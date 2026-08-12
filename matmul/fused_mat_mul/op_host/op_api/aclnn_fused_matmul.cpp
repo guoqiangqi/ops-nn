@@ -43,7 +43,6 @@ const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_BUILT_IN = {
 static constexpr size_t DIM_LEN_MIN = 2;
 static constexpr size_t DIM_LEN_MAX = 3;
 static constexpr size_t DIM_LEN_MAX_RELU = 6;
-constexpr char SCALE_ADD_OP_TYPE[] = "scale_add";
 
 static const std::vector<const char*> kAllSupportedOpTypes = {"",         "16cast32",  "add", "mul",
                                                               "gelu_erf", "gelu_tanh", "relu"};
@@ -618,7 +617,7 @@ static const aclTensor* BuildDirectFusedMatMulGraph(const aclTensor* x, const ac
         CHECK_RET(contiguousX3 != nullptr, nullptr);
     }
     int64_t innerPrecise = GetInnerPrecise(x, x2, x3, fusedOpType, cubeMathType);
-    const char* internalFusedOpType = hasScaleInput ? SCALE_ADD_OP_TYPE : fusedOpType;
+    const char* internalFusedOpType = hasScaleInput ? "scale_add" : fusedOpType;
     return BuildDirectFusedMatMulOutput(selfCastOut, mat2CastOut, contiguousBias, contiguousX3, alpha, beta, y,
                                         mmOpInfo, internalFusedOpType, innerPrecise, executor);
 }
