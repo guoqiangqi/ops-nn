@@ -27,7 +27,7 @@ constexpr static int64_t CONST_SIX = 6;
 constexpr static int64_t CONST_EIGHT = 8;
 constexpr static int64_t M_TILE_MIN_SIZE = 16;
 constexpr static int64_t TRANSPOSE_128B_LIMIT = 128;
-constexpr static int64_t TRANSPOSE_M_THRESHOLD = 8192;
+constexpr static int64_t TRANSPOSE_M_THRESHOLD = 256;
 
 constexpr int64_t DEFAULT_GAMMA_BETA_M_FACTOR = 128;
 #ifdef DAVID_FPGA
