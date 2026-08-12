@@ -11,7 +11,7 @@
 /*!
  * \file conv3d_dx_v2_vec_tiling.h
  * \brief Conv3D backprop input Vector mode tiling, independent template registered at priority 2.
- *        Applicable when: FP16 data type + ND format filter.
+ *        Applicable when: raw FP16 data type + NCDHW/ND format filter, groups=1.
  *        Does not call GetTbeTiling; uses element-wise scalar operations instead of Cube L1 tiling.
  */
 #ifndef CONV3D_DX_V2_VEC_TILING_H

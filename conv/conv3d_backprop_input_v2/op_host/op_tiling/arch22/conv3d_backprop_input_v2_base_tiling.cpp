@@ -240,6 +240,10 @@ bool Conv3DBackpropInputV2Tiling::IsCapable()
     if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510) {
         return false;
     }
+    // raw FP16 NCDHW/ND 场景由 Conv3DDXV2VecTiling (priority 2) 处理，跳过 Cube 路径
+    if (IsVecRawFp16Ncdhw(context_)) {
+        return false;
+    }
     // FP16/BF16 + ND格式filter 由 Conv3DDXV2VecTiling (priority 2) 处理，跳过 Cube 路径
     auto filterDesc = context_->GetInputDesc(FILTER_INDEX);
     if (filterDesc != nullptr && filterDesc->GetStorageFormat() == ge::FORMAT_ND) {

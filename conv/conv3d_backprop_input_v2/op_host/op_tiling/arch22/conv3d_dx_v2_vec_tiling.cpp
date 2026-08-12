@@ -12,7 +12,7 @@
  * \file conv3d_dx_v2_vec_tiling.cpp
  * \brief Conv3D backprop input Vector mode tiling implementation.
  *        Registered at priority 2 as an independent template.
- *        Capability: FP16 + ND format filter, non-arch3510.
+ *        Capability: raw FP16 + NCDHW/ND format filter, groups=1, non-arch3510.
  *        Unlike Cube path, this template does NOT call GetTbeTiling;
  *        it directly computes tiling via ComputeVecTiling().
  */
@@ -27,8 +27,6 @@
 namespace {
 constexpr int32_t BYTE_BLOCK = 32;
 constexpr uint32_t B16_BITS = 4;
-constexpr uint32_t F16_DATA_SIZE = 2; // FP16/BF16 均为2字节
-const size_t FILTER_INDEX = 1;
 } // namespace
 
 namespace Ops {
@@ -46,13 +44,12 @@ bool Conv3DDXV2VecTiling::IsCapable()
         return false;
     }
 
-    // Vec 模式适用条件：FP16 数据类型 + ND 格式 filter
+    // Vec 模式适用条件：raw FP16 + NCDHW/ND 格式（out_backprop/y 为 NCDHW），且仅支持 groups=1
     // runInfo_ 已在 GetShapeAttrsInfo() 中通过 SetRunInfoToV2 填充
-    bool isFp16 = (runInfo_.a_dtype_bytes == static_cast<int32_t>(F16_DATA_SIZE));
-    bool isNdFormat = (runInfo_.filterFormat == ge::FORMAT_ND &&
-                       context_->GetInputDesc(FILTER_INDEX) != nullptr &&
-                       context_->GetInputDesc(FILTER_INDEX)->GetStorageFormat() == ge::FORMAT_ND);
-    return isFp16 && isNdFormat;
+    if (!IsVecRawFp16Ncdhw(context_)) {
+        return false;
+    }
+    return runInfo_.groups == 1 && runInfo_.real_g == 1;
 }
 
 ge::graphStatus Conv3DDXV2VecTiling::GetShapeAttrsInfo()
@@ -187,13 +184,9 @@ void Conv3DDXV2VecTiling::ComputeVecTiling()
                           dx.dataPerBlock;
     dx.alignedDilatedW = ((dx.dilatedWk + dx.dataPerBlock - 1) / dx.dataPerBlock) * dx.dataPerBlock;
 
-    // 检查 UB 容量，决定是否使用整窗策略
-    auto platform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
-    uint64_t ubSize = 0;
-    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    uint32_t hwWindowSize = dx.dilatedHk * dx.alignedDilatedW;
-    uint32_t ubNeeded = hwWindowSize * dtypeByte_ * 3;
-    dx.useWholeWindow = (ubNeeded <= ubSize / 2) ? 1 : 0;
+    // 整窗策略：kernel 侧统一走 ComputeWholeWindow（滑动窗口直接读 GM/workspace），
+    // 不依赖 UB 容量，因此恒为 1
+    dx.useWholeWindow = 1;
 
     // 阶段D：强制单核 + 重置 Cube 字段
     tilingData_.params.coreNum = 1;
@@ -246,10 +239,10 @@ ge::graphStatus Conv3DDXV2VecTiling::GetWorkspaceSize()
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
 
-    // Vec 模式 workspace 用于存放展开后的 gradOutput
+    // Vec 模式 workspace 仅用于存放当前 (n, co, do) 平面展开后的 gradOutput，
+    // 单平面复用，大小为 gradOutPadH * gradOutPadW
     auto& dx = tilingData_.conv3DDxTiling;
-    size_t workspaceSize = static_cast<size_t>(dx.batch) * dx.cout * dx.gradOutPadD *
-                           dx.gradOutPadH * dx.gradOutPadW * dx.dtypeBytes;
+    size_t workspaceSize = static_cast<size_t>(dx.gradOutPadH) * dx.gradOutPadW * dx.dtypeBytes;
     workspaces[0] = workspaceSize;
     return ge::GRAPH_SUCCESS;
 }

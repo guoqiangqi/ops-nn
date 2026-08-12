@@ -897,25 +897,29 @@ static bool GetShapeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo&
         auto out_backprop_format = static_cast<ge::Format>(ge::GetPrimaryFormat(out_backprop_desc->GetStorageFormat()));
         auto filter_format = static_cast<ge::Format>(ge::GetPrimaryFormat(filter_desc->GetStorageFormat()));
         auto y_format = static_cast<ge::Format>(ge::GetPrimaryFormat(y_desc->GetStorageFormat()));
-        OP_CHECK_IF(out_backprop_format != ge::FORMAT_NDC1HWC0 || filter_format != ge::FORMAT_FRACTAL_Z_3D,
-                    OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
-                        op_name, "out_backprop and filter",
-                        (ge::TypeUtils::FormatToSerialString(out_backprop_format) + " and " +
-                         ge::TypeUtils::FormatToSerialString(filter_format))
-                            .c_str(),
-                        "The formats of out_backprop and filter must be NDC1HWC0 and FRACTAL_Z_3D"),
-                    return false);
-        if (!isV2Impl || op_type == optiling::OpTypeV2::kConv3DTransposeV2 ||
-            op_type == optiling::OpTypeV2::kExtendConvTranspose) {
-            OP_CHECK_IF(y_format != ge::FORMAT_NDC1HWC0,
-                        OP_LOGE_FOR_INVALID_FORMAT(op_name, "y", ge::TypeUtils::FormatToSerialString(y_format).c_str(),
-                                                   "NDC1HWC0"),
+        if (!IsVecRawFp16Ncdhw(context)) {
+            OP_CHECK_IF(out_backprop_format != ge::FORMAT_NDC1HWC0 || filter_format != ge::FORMAT_FRACTAL_Z_3D,
+                        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+                            op_name, "out_backprop and filter",
+                            (ge::TypeUtils::FormatToSerialString(out_backprop_format) + " and " +
+                             ge::TypeUtils::FormatToSerialString(filter_format))
+                                .c_str(),
+                            "The formats of out_backprop and filter must be NDC1HWC0 and FRACTAL_Z_3D"),
                         return false);
-        } else {
-            OP_CHECK_IF(y_format != ge::FORMAT_NDC1HWC0 && y_format != ge::FORMAT_NCDHW,
-                        OP_LOGE_FOR_INVALID_FORMAT(op_name, "y", ge::TypeUtils::FormatToSerialString(y_format).c_str(),
-                                                   "NDC1HWC0 or NCDHW"),
-                        return false);
+            if (!isV2Impl || op_type == optiling::OpTypeV2::kConv3DTransposeV2 ||
+                op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+                OP_CHECK_IF(y_format != ge::FORMAT_NDC1HWC0,
+                            OP_LOGE_FOR_INVALID_FORMAT(op_name, "y",
+                                                       ge::TypeUtils::FormatToSerialString(y_format).c_str(),
+                                                       "NDC1HWC0"),
+                            return false);
+            } else {
+                OP_CHECK_IF(y_format != ge::FORMAT_NDC1HWC0 && y_format != ge::FORMAT_NCDHW,
+                            OP_LOGE_FOR_INVALID_FORMAT(op_name, "y",
+                                                       ge::TypeUtils::FormatToSerialString(y_format).c_str(),
+                                                       "NDC1HWC0 or NCDHW"),
+                            return false);
+            }
         }
     }
 
@@ -1288,7 +1292,9 @@ static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runIn
         }
     }
 
-    if (!IsArchAfter35(context) && !IsSocVersionFuse(context)) {
+    // raw FP16 NCDHW/ND 场景下 storage shape 是原始 5D 布局，没有 Fractal 维度，
+    // 这里仅做 Fractal 存储维度的合法性校验，Vec 路径跳过
+    if (!IsArchAfter35(context) && !IsSocVersionFuse(context) && !IsVecRawFp16Ncdhw(context)) {
         int64_t filterGDkCi1gHW = static_cast<int64_t>(runInfoV2.real_g) * otherParams.b_shape.d * otherParams.ci1g *
                                   otherParams.b_shape.h * otherParams.b_shape.w;
 
@@ -2636,6 +2642,29 @@ bool IsSocVersionFuse(const gert::TilingContext* context)
         return true;
     }
     return false;
+}
+
+bool IsVecRawFp16Ncdhw(const gert::TilingContext* context)
+{
+    if (context == nullptr) {
+        return false;
+    }
+    const auto out_backprop_desc = context->GetInputDesc(OUT_BACKPROP_INDEX);
+    const auto filter_desc = context->GetInputDesc(FILTER_INDEX);
+    const auto y_desc = context->GetOutputDesc(Y_INDEX);
+    if (out_backprop_desc == nullptr || filter_desc == nullptr || y_desc == nullptr) {
+        return false;
+    }
+
+    bool isFp16 = out_backprop_desc->GetDataType() == ge::DT_FLOAT16 &&
+                  filter_desc->GetDataType() == ge::DT_FLOAT16 &&
+                  y_desc->GetDataType() == ge::DT_FLOAT16;
+    auto out_backprop_format = static_cast<ge::Format>(ge::GetPrimaryFormat(out_backprop_desc->GetStorageFormat()));
+    auto filter_format = static_cast<ge::Format>(ge::GetPrimaryFormat(filter_desc->GetStorageFormat()));
+    auto y_format = static_cast<ge::Format>(ge::GetPrimaryFormat(y_desc->GetStorageFormat()));
+    bool rawNcdhw = (filter_format == ge::FORMAT_NCDHW || filter_format == ge::FORMAT_ND) &&
+                    out_backprop_format == ge::FORMAT_NCDHW && y_format == ge::FORMAT_NCDHW;
+    return isFp16 && rawNcdhw;
 }
 
 bool SetRunInfoToV2(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, optiling::OpTypeV2 opType)
