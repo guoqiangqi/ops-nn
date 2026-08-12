@@ -173,7 +173,7 @@ ge::graphStatus Conv3DDXV2BasicBlockTiling::DoLibApiTiling()
 
 uint64_t Conv3DDXV2BasicBlockTiling::GetTilingKey() const
 {
-    const uint64_t tilingKey = GET_TPL_TILING_KEY(loadB2Condition_, false, true);
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(loadB2Condition_, false, true, false);
     OP_LOGD(context_->GetNodeName(), "tilingKey is: [%lu]", tilingKey);
     OP_LOGD(context_->GetNodeName(), "loadB2Condition is: [%u]", loadB2Condition_);
     return tilingKey;
