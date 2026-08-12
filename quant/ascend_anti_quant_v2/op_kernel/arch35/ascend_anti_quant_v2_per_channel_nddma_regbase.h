@@ -169,8 +169,8 @@ __aicore__ inline void AscendAntiQuantV2PerChannelNddmaRegbase<T, T1, T2, U, Sqr
     int64_t sLen, int64_t sInOffset)
 {
     LocalTensor<T1> sLocal = inQueueScale_.AllocTensor<T1>();
-    static constexpr AscendC::MultiCopyConfig copyConfig = {false, 0, 0, false};
-    MultiCopyLoopInfo<AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::MULTI_COPY_DIM> copyLoopInfo;
+    static constexpr AscendC::NdDmaConfig copyConfig = {false, 0, 0, false};
+    NdDmaLoopInfo<AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::MULTI_COPY_DIM> copyLoopInfo;
     copyLoopInfo.loopSrcStride[0] = 1;
     copyLoopInfo.loopSrcStride[1] = 0;
     copyLoopInfo.loopDstStride[0] = 1;
@@ -179,8 +179,8 @@ __aicore__ inline void AscendAntiQuantV2PerChannelNddmaRegbase<T, T1, T2, U, Sqr
     copyLoopInfo.loopSize[1] = tilingData_->baseN;
 
     T1 constValue = 0;
-    AscendC::MultiCopyParams<T1, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::MULTI_COPY_DIM> copyParams = {
-        copyLoopInfo, constValue};
+    AscendC::NdDmaParams<T1, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::MULTI_COPY_DIM> copyParams = {copyLoopInfo,
+                                                                                                          constValue};
     AscendC::DataCopy<T1, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::MULTI_COPY_DIM, copyConfig>(
         sLocal, scaleGm_[sInOffset], copyParams);
     inQueueScale_.EnQue(sLocal);
@@ -191,8 +191,8 @@ __aicore__ inline void AscendAntiQuantV2PerChannelNddmaRegbase<T, T1, T2, U, Sqr
     int64_t sLen, int64_t sInOffset)
 {
     LocalTensor<T2> oLocal = inQueueOffset_.AllocTensor<T2>();
-    static constexpr AscendC::MultiCopyConfig copyConfig = {false, 0, 0, false};
-    MultiCopyLoopInfo<AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::MULTI_COPY_DIM> copyLoopInfo;
+    static constexpr AscendC::NdDmaConfig copyConfig = {false, 0, 0, false};
+    NdDmaLoopInfo<AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::MULTI_COPY_DIM> copyLoopInfo;
     copyLoopInfo.loopSrcStride[0] = 1;
     copyLoopInfo.loopSrcStride[1] = 0;
     copyLoopInfo.loopDstStride[0] = 1;
@@ -201,8 +201,8 @@ __aicore__ inline void AscendAntiQuantV2PerChannelNddmaRegbase<T, T1, T2, U, Sqr
     copyLoopInfo.loopSize[1] = tilingData_->baseN;
 
     T2 constValue = 0;
-    AscendC::MultiCopyParams<T2, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::MULTI_COPY_DIM> copyParams = {
-        copyLoopInfo, constValue};
+    AscendC::NdDmaParams<T2, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::MULTI_COPY_DIM> copyParams = {copyLoopInfo,
+                                                                                                          constValue};
     AscendC::DataCopy<T2, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::MULTI_COPY_DIM, copyConfig>(
         oLocal, offsetGm_[sInOffset], copyParams);
     inQueueOffset_.EnQue(oLocal);
@@ -257,9 +257,9 @@ __aicore__ inline void AscendAntiQuantV2PerChannelNddmaRegbase<T, T1, T2, U, Sqr
     LocalTensor<xCopyDtype> xLocal = inQueueX_.DeQue<xCopyDtype>();
     LocalTensor<U> outLocal = outQueueY_.AllocTensor<U>();
 
-    __local_mem__ xCopyDtype* xLocalAddr = (__local_mem__ xCopyDtype*)xLocal.GetPhyAddr();
-    __local_mem__ T1* scaleLocalAddr = (__local_mem__ T1*)sLocal.GetPhyAddr();
-    __local_mem__ U* outLocalAddr = (__local_mem__ U*)outLocal.GetPhyAddr();
+    __ubuf__ xCopyDtype* xLocalAddr = (__ubuf__ xCopyDtype*)xLocal.GetPhyAddr();
+    __ubuf__ T1* scaleLocalAddr = (__ubuf__ T1*)sLocal.GetPhyAddr();
+    __ubuf__ U* outLocalAddr = (__ubuf__ U*)outLocal.GetPhyAddr();
 
     uint16_t VL = AscendC::VECTOR_REG_WIDTH / sizeof(float);
     uint16_t HalfVL = VL / 2;
@@ -288,8 +288,7 @@ __aicore__ inline void AscendAntiQuantV2PerChannelNddmaRegbase<T, T1, T2, U, Sqr
         for (uint16_t i = 0; i < vfLoopNum; i++) {
             mask = AscendC::Reg::UpdateMask<float>(count);
             // ld and cast for x
-            __local_mem__ xCopyDtype* xSrc = IsSameType<T, int4b_t>::value ? xLocalAddr + i * HalfVL :
-                                                                             xLocalAddr + i * VL;
+            __ubuf__ xCopyDtype* xSrc = IsSameType<T, int4b_t>::value ? xLocalAddr + i * HalfVL : xLocalAddr + i * VL;
             this->template LoadCastXToFloat<T>(vregX, vregFloatX, xSrc, mask);
 
             // ld and cast for scale
@@ -306,7 +305,7 @@ __aicore__ inline void AscendAntiQuantV2PerChannelNddmaRegbase<T, T1, T2, U, Sqr
             // compute
             if constexpr (HasOffset) {
                 // ld and cast for offset
-                __local_mem__ T2* offsetLocalAddr = (__local_mem__ T2*)oLocal.GetPhyAddr();
+                __ubuf__ T2* offsetLocalAddr = (__ubuf__ T2*)oLocal.GetPhyAddr();
                 if constexpr (IsSameType<T2, float>::value) {
                     AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vregFloatO,
                                                                                      offsetLocalAddr + i * VL);
