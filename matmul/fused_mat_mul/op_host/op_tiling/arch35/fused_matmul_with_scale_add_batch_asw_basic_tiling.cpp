@@ -9,11 +9,12 @@
  */
 
 /* !
- * \file fused_matmul_v2_batch_asw_basic_tiling.cpp
- * \brief FusedMatMulV2 adaptation of the fused BMM ASW basic tiling.
+ * \file fused_matmul_with_scale_add_batch_asw_basic_tiling.cpp
+ * \brief FusedMatMul with scale/add adaptation of the
+ * fused BMM ASW basic tiling.
  */
 
-#include "fused_matmul_v2_batch_asw_basic_tiling.h"
+#include "fused_matmul_with_scale_add_batch_asw_basic_tiling.h"
 
 #include "error_util.h"
 #include "fused_matmul_common.h"
@@ -48,7 +49,7 @@ bool IsSupported16BitNdInput(const gert::TilingContext* context, size_t index)
 
 } // namespace
 
-bool FusedMatMulV2BatchAswBasicTiling::CheckOptionalScalar(size_t index) const
+bool FusedMatMulWithScaleAddBatchAswBasicTiling::CheckOptionalScalar(size_t index) const
 {
     const auto* desc = context_->GetOptionalInputDesc(index);
     const auto* shape = context_->GetOptionalInputShape(index);
@@ -62,7 +63,7 @@ bool FusedMatMulV2BatchAswBasicTiling::CheckOptionalScalar(size_t index) const
     return shape->GetOriginShape().GetShapeSize() == 1;
 }
 
-bool FusedMatMulV2BatchAswBasicTiling::CheckTensorContract() const
+bool FusedMatMulWithScaleAddBatchAswBasicTiling::CheckTensorContract() const
 {
     const auto* x1Shape = context_->GetInputShape(X1_INDEX);
     const auto* x2Shape = context_->GetInputShape(X2_INDEX);
@@ -102,7 +103,7 @@ bool FusedMatMulV2BatchAswBasicTiling::CheckTensorContract() const
            y.GetDim(1) == m && y.GetDim(2) == n;
 }
 
-bool FusedMatMulV2BatchAswBasicTiling::IsCapable()
+bool FusedMatMulWithScaleAddBatchAswBasicTiling::IsCapable()
 {
     if (compileInfo_.npuArch != NpuArch::DAV_3510 || compileInfo_.aicNum == 0 ||
         compileInfo_.aivNum != compileInfo_.aicNum * 2 || args_.isATrans || args_.isBTrans || args_.isHf32 ||
@@ -116,21 +117,21 @@ bool FusedMatMulV2BatchAswBasicTiling::IsCapable()
     return CheckOptionalScalar(ALPHA_INDEX) && CheckOptionalScalar(BETA_INDEX);
 }
 
-uint64_t FusedMatMulV2BatchAswBasicTiling::GetTilingKey() const
+uint64_t FusedMatMulWithScaleAddBatchAswBasicTiling::GetTilingKey() const
 {
     return GET_TPL_TILING_KEY(MAT_MUL_BASIC_LEVEL, F_NO_TRANS, MAT_MUL_FOR_FUSED_BATCH, MAT_MUL_BASIC,
-                              MAT_MUL_NO_FULL_LOAD, MAT_MUL_1V2_ND_ALIG_FIXPIPE, F_OPTYPE_FMM_WITH_SCALE_ADD,
+                              MAT_MUL_NO_FULL_LOAD, MAT_MUL_1V2_ND_ALIG_FIXPIPE, F_OPTYPE_SCALE_ADD,
                               F_INNER_PRECISE_HIGH_PERFORMANCE);
 }
 
-ge::graphStatus FusedMatMulV2TilingFunc(gert::TilingContext* context)
+ge::graphStatus FusedMatMulWithScaleAddTilingFunc(gert::TilingContext* context)
 {
     OP_TILING_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("FusedMatMul", "context is null"),
                     return ge::GRAPH_FAILED);
 
     const auto* attrs = context->GetAttrs();
     if (attrs == nullptr || attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX) == nullptr ||
-        std::string(attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX)) != FMM_WITH_SCALE_ADD_OP_TYPE) {
+        std::string(attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX)) != SCALE_ADD_OP_TYPE) {
         return ge::GRAPH_PARAM_INVALID;
     }
 
@@ -206,7 +207,7 @@ ge::graphStatus FusedMatMulV2TilingFunc(gert::TilingContext* context)
     args.batchInfo = &batchInfo;
 
     MatMulTilingCfg tilingCfg(false, context->GetCompileInfo(), &args);
-    FusedMatMulV2BatchAswBasicTiling tiling(context, tilingCfg);
+    FusedMatMulWithScaleAddBatchAswBasicTiling tiling(context, tilingCfg);
     return tiling.DoTiling();
 }
 
