@@ -52,7 +52,7 @@ uint64_t AddRmsNormDynamicMxQuantSplitRTiling::GetMaxBaseN(uint64_t initialN)
 
     while (powerSplit > 1 && NUM_TWO * initialN <= binaryAddElemtMaxLen) {
         uint64_t candidateN = NUM_TWO * initialN;
-        uint64_t xInputBuf = NUM_TWO * candidateN * xDtypeSize_ * DOUBLE_BUFFER;
+        uint64_t xInputBuf = (NUM_TWO + hasX0_) * candidateN * xDtypeSize_ * DOUBLE_BUFFER;
         uint64_t gammaBetaBuf = (1 + betaFlag_) * candidateN * gammaDtypeSize_ * DOUBLE_BUFFER;
         uint64_t yBuf = 0;
         if (Y_SUPPORT_DTYPE_FP8_SET.count(yDtype_) != 0) {
@@ -152,6 +152,7 @@ void AddRmsNormDynamicMxQuantSplitRTiling::SetTilingData()
     // Flags
     tilingData.betaFlag = betaFlag_;
     tilingData.rstdFlag = rstdFlag_;
+    tilingData.hasX0 = hasX0_;
 }
 
 void AddRmsNormDynamicMxQuantSplitRTiling::PrintTilingData()
@@ -166,9 +167,9 @@ void AddRmsNormDynamicMxQuantSplitRTiling::PrintTilingData()
             tilingData.mainFoldCount, tilingData.foldTail, tilingData.epsilon, tilingData.avgFactor);
     OP_LOGI(context_->GetNodeName(),
             "TilingData roundMode: %lu, mxBlockSize: %lu, scaleAlg: %ld, "
-            "mxScaleSize: %lu, betaFlag: %u, rstdFlag: %u.",
+            "mxScaleSize: %lu, betaFlag: %u, rstdFlag: %u, hasX0: %u.",
             tilingData.roundMode, tilingData.mxBlockSize, tilingData.scaleAlg, tilingData.mxScaleSize,
-            tilingData.betaFlag, tilingData.rstdFlag);
+            tilingData.betaFlag, tilingData.rstdFlag, tilingData.hasX0);
 }
 
 ge::graphStatus AddRmsNormDynamicMxQuantSplitRTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
@@ -207,6 +208,7 @@ uint64_t AddRmsNormDynamicMxQuantSplitRTiling::GetTilingKey() const
     } else if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
         tilingKey.SetYDataType(YDataType::FP4);
     }
+    tilingKey.SetHasX0(hasX0_ ? HasX0::TRUE : HasX0::FALSE);
     return tilingKey.GetTilingKey();
 }
 

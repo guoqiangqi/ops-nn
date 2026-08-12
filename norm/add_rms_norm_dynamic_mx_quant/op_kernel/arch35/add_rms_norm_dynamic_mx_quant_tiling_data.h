@@ -32,6 +32,7 @@ struct AddRmsNormDynamicMxQuantTilingData {
     float avgFactor;   // 1.0 / R
     uint32_t betaFlag; // whether beta input exists
     uint32_t rstdFlag; // whether rstd output is needed
+    uint32_t hasX0;    // whether x0 optional input exists
 };
 
 struct AddRmsNormDynamicMxQuantReduceEmptyTilingData {
@@ -45,6 +46,7 @@ struct AddRmsNormDynamicMxQuantReduceEmptyTilingData {
     uint64_t lastCoreLastLoopElements; // elements for last loop (last core)
     uint64_t numRow;
     uint32_t rstdFlag; // whether rstd output is needed
+    uint32_t hasX0;    // whether x0 optional input exists
 };
 
 struct AddRmsNormDynamicMxQuantSplitRTilingData {
@@ -68,6 +70,7 @@ struct AddRmsNormDynamicMxQuantSplitRTilingData {
     float avgFactor;   // 1.0 / R
     uint32_t betaFlag; // whether beta input exists
     uint32_t rstdFlag; // whether rstd output is needed
+    uint32_t hasX0;    // whether x0 optional input exists
 };
 
 #endif

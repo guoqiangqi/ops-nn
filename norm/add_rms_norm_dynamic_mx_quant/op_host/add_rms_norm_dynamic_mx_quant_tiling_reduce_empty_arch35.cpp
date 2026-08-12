@@ -38,6 +38,7 @@ ge::graphStatus AddRmsNormDynamicMxQuantReduceEmptyTiling::DoOpTiling()
     OP_LOGD(context_->GetNodeName(), "Enter ReduceEmpty DoOpTiling.");
 
     td_.rstdFlag = rstdFlag_;
+    td_.hasX0 = hasX0_;
     td_.numRow = numRow_;
 
     if (rstdFlag_ == 0 || numRow_ == 0) {
@@ -115,6 +116,7 @@ uint64_t AddRmsNormDynamicMxQuantReduceEmptyTiling::GetTilingKey() const
     AddRmsNormDynamicMxQuantTilingKey tilingKey;
     tilingKey.SetComputeMode(ComputeMode::REDUCE_EMPTY);
     tilingKey.SetYDataType(YDataType::FP8);
+    tilingKey.SetHasX0(hasX0_ ? HasX0::TRUE : HasX0::FALSE);
     return tilingKey.GetTilingKey();
 }
 
