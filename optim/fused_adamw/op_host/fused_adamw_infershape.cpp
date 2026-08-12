@@ -22,11 +22,10 @@ static constexpr size_t INPUT_GRADS_INDEX = 1;
 static constexpr size_t INPUT_EXP_AVGS_INDEX = 2;
 static constexpr size_t INPUT_EXP_AVG_SQS_INDEX = 3;
 static constexpr size_t INPUT_MAX_EXP_AVG_SQS_INDEX = 4;
-static constexpr size_t INPUT_STATE_STEPS_INDEX = 5;
 static constexpr size_t OUTPUT_PARAMS_INDEX = 0;
-static constexpr size_t OUTPUT_GRADS_INDEX = 1;
-static constexpr size_t OUTPUT_EXP_AVGS_INDEX = 2;
-static constexpr size_t OUTPUT_EXP_AVG_SQS_INDEX = 3;
+static constexpr size_t OUTPUT_EXP_AVGS_INDEX = 1;
+static constexpr size_t OUTPUT_EXP_AVG_SQS_INDEX = 2;
+static constexpr size_t OUTPUT_MAX_EXP_AVG_SQS_INDEX = 3;
 
 namespace ops {
 static ge::graphStatus InferShapeForFusedAdamW(gert::InferShapeContext* context)
@@ -45,9 +44,13 @@ static ge::graphStatus InferShapeForFusedAdamW(gert::InferShapeContext* context)
     }
 
     auto paramsOutInstanceInfo = context->GetIrOutputInstanceInfo(OUTPUT_PARAMS_INDEX);
-    auto gradsOutInstanceInfo = context->GetIrOutputInstanceInfo(OUTPUT_GRADS_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, paramsOutInstanceInfo);
     auto expAvgsOutInstanceInfo = context->GetIrOutputInstanceInfo(OUTPUT_EXP_AVGS_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, expAvgsOutInstanceInfo);
     auto expAvgSqsOutInstanceInfo = context->GetIrOutputInstanceInfo(OUTPUT_EXP_AVG_SQS_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, expAvgSqsOutInstanceInfo);
+    auto maxExpAvgSqsOutInstanceInfo = context->GetIrOutputInstanceInfo(OUTPUT_MAX_EXP_AVG_SQS_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, maxExpAvgSqsOutInstanceInfo);
 
     for (uint32_t i = 0; i < inputNum; i++) {
         const gert::Shape* paramsShape = context->GetDynamicInputShape(INPUT_PARAMS_INDEX, i);
@@ -58,25 +61,29 @@ static ge::graphStatus InferShapeForFusedAdamW(gert::InferShapeContext* context)
         OP_CHECK_NULL_WITH_CONTEXT(context, expAvgsShape);
         const gert::Shape* expAvgSqsShape = context->GetDynamicInputShape(INPUT_EXP_AVG_SQS_INDEX, i);
         OP_CHECK_NULL_WITH_CONTEXT(context, expAvgSqsShape);
+        const gert::Shape* maxExpAvgSqsShape = context->GetDynamicInputShape(INPUT_MAX_EXP_AVG_SQS_INDEX, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, maxExpAvgSqsShape);
 
-        if (*paramsShape != *gradsShape || *paramsShape != *expAvgsShape || *paramsShape != *expAvgSqsShape) {
-            OP_LOGE(context, "params, grads, exp_avgs and exp_avg_sqs should have the same shape");
+        if (*paramsShape != *gradsShape || *paramsShape != *expAvgsShape || *paramsShape != *expAvgSqsShape ||
+            *paramsShape != *maxExpAvgSqsShape) {
+            OP_LOGE(context, "params, grads, exp_avgs, exp_avg_sqs and max_exp_avg_sqs should have the same shape");
             return ge::GRAPH_FAILED;
         }
 
         gert::Shape* paramsRefShape = context->GetOutputShape(paramsOutInstanceInfo->GetInstanceStart() + i);
         OP_CHECK_NULL_WITH_CONTEXT(context, paramsRefShape);
-        gert::Shape* gradsRefShape = context->GetOutputShape(gradsOutInstanceInfo->GetInstanceStart() + i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, gradsRefShape);
         gert::Shape* expAvgsRefShape = context->GetOutputShape(expAvgsOutInstanceInfo->GetInstanceStart() + i);
         OP_CHECK_NULL_WITH_CONTEXT(context, expAvgsRefShape);
         gert::Shape* expAvgSqsRefShape = context->GetOutputShape(expAvgSqsOutInstanceInfo->GetInstanceStart() + i);
         OP_CHECK_NULL_WITH_CONTEXT(context, expAvgSqsRefShape);
+        gert::Shape* maxExpAvgSqsRefShape = context->GetOutputShape(maxExpAvgSqsOutInstanceInfo->GetInstanceStart() +
+                                                                    i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, maxExpAvgSqsRefShape);
 
         *paramsRefShape = *paramsShape;
-        *gradsRefShape = *gradsShape;
         *expAvgsRefShape = *expAvgsShape;
         *expAvgSqsRefShape = *expAvgSqsShape;
+        *maxExpAvgSqsRefShape = *maxExpAvgSqsShape;
     }
 
     OP_LOGD(context, "End to do InferShapeForFusedAdamW.");
@@ -93,19 +100,23 @@ static graphStatus InferDataTypeForFusedAdamW(gert::InferDataTypeContext* contex
     auto inputNum = paramsInstanceInfo->GetInstanceNum();
 
     auto paramsOutInstanceInfo = context->GetIrOutputInstanceInfo(OUTPUT_PARAMS_INDEX);
-    auto gradsOutInstanceInfo = context->GetIrOutputInstanceInfo(OUTPUT_GRADS_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, paramsOutInstanceInfo);
     auto expAvgsOutInstanceInfo = context->GetIrOutputInstanceInfo(OUTPUT_EXP_AVGS_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, expAvgsOutInstanceInfo);
     auto expAvgSqsOutInstanceInfo = context->GetIrOutputInstanceInfo(OUTPUT_EXP_AVG_SQS_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, expAvgSqsOutInstanceInfo);
+    auto maxExpAvgSqsOutInstanceInfo = context->GetIrOutputInstanceInfo(OUTPUT_MAX_EXP_AVG_SQS_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, maxExpAvgSqsOutInstanceInfo);
 
     for (uint32_t i = 0; i < inputNum; i++) {
         context->SetOutputDataType(paramsOutInstanceInfo->GetInstanceStart() + i,
                                    context->GetDynamicInputDataType(INPUT_PARAMS_INDEX, i));
-        context->SetOutputDataType(gradsOutInstanceInfo->GetInstanceStart() + i,
-                                   context->GetDynamicInputDataType(INPUT_GRADS_INDEX, i));
         context->SetOutputDataType(expAvgsOutInstanceInfo->GetInstanceStart() + i,
                                    context->GetDynamicInputDataType(INPUT_EXP_AVGS_INDEX, i));
         context->SetOutputDataType(expAvgSqsOutInstanceInfo->GetInstanceStart() + i,
                                    context->GetDynamicInputDataType(INPUT_EXP_AVG_SQS_INDEX, i));
+        context->SetOutputDataType(maxExpAvgSqsOutInstanceInfo->GetInstanceStart() + i,
+                                   context->GetDynamicInputDataType(INPUT_MAX_EXP_AVG_SQS_INDEX, i));
     }
     return GRAPH_SUCCESS;
 }
