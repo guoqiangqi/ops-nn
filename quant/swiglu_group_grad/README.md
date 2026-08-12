@@ -69,7 +69,7 @@
     <tr>
       <td>weight</td>
       <td>可选输入</td>
-      <td>MoE top-k 路由权重，shape (T, 1) 或 (B, S, 1)，dtype FP32。缺省视作全1。</td>
+      <td>MoE top-k 路由权重，非标量 Tensor，元素个数等于 T 或 B×S；支持 (T)、(T, 1)、(B, S)、(B, S, 1) 等形态，dtype FP32。缺省视作全1。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
@@ -104,7 +104,7 @@
     <tr>
       <td>grad_weight</td>
       <td>可选输出</td>
-      <td>weight 的梯度，shape (T, 1) 或 (B, S, 1)，dtype FP32。仅 weight 和 y_origin 同时提供时计算。</td>
+      <td>weight 的梯度，shape 与 weight 相同，dtype FP32。仅 weight 和 y_origin 同时提供时计算。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
@@ -115,6 +115,7 @@
 - H > 0
 - x.shape[-1] = 2 × H（grad_y.shape[-1]）
 - grad_y 与 x 的前导维度必须一致，且二者均为 2D 或 3D Tensor
+- weight 必须为非标量 Tensor，元素个数等于 grad_y 前导维度的乘积
 - weight 和 y_origin 必须同时提供才能计算 grad_weight
 - clamp_limit 缺省时禁用 clamp（等价 c = +∞）
 - group_index 非空时必须是一维非空 Tensor（G > 0）

@@ -69,7 +69,7 @@ torch.ops.cann_ops_nn.swiglu_group_backward(
 | --- | --- | --- | --- | --- | --- |
 | `grad_output`| Tensor | 必选 | 上游梯度。 | `torch.float16`、`torch.bfloat16`、`torch.float32`| 2维或3维 |
 | `x`| Tensor | 必选 | 前向输入，包含 gate 和 up 分支。 | `torch.float16`、`torch.bfloat16`、`torch.float32`| 2维或3维，最后一维为 `2 * grad_output.shape[-1]`|
-| `weight`| Tensor | 可选 | MoE top-k路由权重，缺省视作全1。 | `torch.float32`| 与`grad_output`前导维度一致，最后一维为1 |
+| `weight`| Tensor | 可选 | MoE top-k路由权重，缺省视作全1。 | `torch.float32`| 非标量 Tensor，元素个数等于`grad_output`前导维度的乘积 |
 | `y_origin`| Tensor | 可选 | 前向输出 y，weight存在时y已乘该权重。 | 与`grad_output`相同 | 与`grad_output`相同 |
 | `group_index`| Tensor | 可选 | 各分组token数量索引，缺省视作全部行有效。 | `torch.int64`| 1维 |
 | `clamp_limit`| float | 可选 | 截断门限，默认`0.0`表示不clamp。 | - | - |
