@@ -17,6 +17,7 @@
 #include <util/math_util.h>
 #include <unordered_set>
 #include <cstdarg>
+#include <limits>
 #include "error_util.h"
 #include "conv/common/op_host/op_tiling/conv_math_util.h"
 #include "conv/common/op_host/op_tiling/conv_platform_util.h"
@@ -500,13 +501,6 @@ static void GetNCDHWShape(const T& origin_shape, Shape& ncdhw_shape, const ge::F
         ncdhw_shape.d = origin_shape[0];     // 0: D
         ncdhw_shape.h = origin_shape[1];     // 1: H
         ncdhw_shape.w = origin_shape[2];     // 2: W
-    } else if (origin_format == ge::FORMAT_NCHW) {
-        // test
-        ncdhw_shape.batch = origin_shape[1]; // 1: N
-        ncdhw_shape.c = origin_shape[0];     // 0: C
-        ncdhw_shape.d = 1;                   // 0: D
-        ncdhw_shape.h = origin_shape[2];     // 2: H
-        ncdhw_shape.w = origin_shape[3];     // 3: W
     }
 }
 
@@ -748,23 +742,21 @@ static void ExtractStorageShapeInfo(const gert::TilingContext* context, size_t f
 
     otherParams.a_shape.batch = out_backprop_shape->GetStorageShape().GetDim(kNDimNDC1HWC0Idx);
     otherParams.c_shape.batch = y_shape->GetStorageShape().GetDim(kNDimNDC1HWC0Idx);
-    otherParams.filter_gdkci1ghw = filter_shape->GetStorageShape().GetDim(kDkCin1HkWkFRACTALZ3DIdx);
-    // NOTE only support shape of filter is (g'*dk*ci1_g'*hk*wk, co1', co0, ci0)
-    otherParams.co1g = filter_shape->GetStorageShape().GetDim(kCo1FRACTALZ3DIdx);
     if (!IsArchAfter35(context) && !IsSocVersionFuse(context)) {
+        // Legacy FRACTAL_Z_3D 使用四轴折叠 storage；Arch35/Fuse 使用 5D filter 语义，不在这里解释物理轴。
+        otherParams.filter_gdkci1ghw = filter_shape->GetStorageShape().GetDim(kDkCin1HkWkFRACTALZ3DIdx);
         otherParams.co1g = filter_shape->GetStorageShape().GetDim(kCo1FRACTALZ3DIdx);
         if (context->GetOutputDesc(Y_INDEX)->GetDataType() == ge::DT_FLOAT && runInfoV2.groups > 1) {
             otherParams.co1g *= 2; // 2: BLOCK_NUM / FP32_C0
         }
         otherParams.filter_co0 = filter_shape->GetStorageShape().GetDim(kCo0FRACTALZ3DIdx);
         otherParams.filter_ci0 = filter_shape->GetStorageShape().GetDim(kCin0FRACTALZ3DIdx);
+        otherParams.co1g_reduce = otherParams.co1g;
     } else {
+        // Arch35/Fuse 的 co1g 在完成 5D origin shape 解析后由 CalRealG 统一计算。
         otherParams.filter_co0 = BYTE_BLOCK / runInfoV2.b_dtype_bytes;
-        otherParams.co1g = Ops::Base::CeilDiv(
-            otherParams.multiple_extend * otherParams.b_shape.batch / runInfoV2.groups, otherParams.b_shape.c0);
         otherParams.filter_ci0 = kBlockSize;
     }
-    otherParams.co1g_reduce = otherParams.co1g;
 }
 
 static bool ValidateOriginShapeDims(const gert::TilingContext* context, const gert::Shape& out_backprop_ori_shape,
@@ -776,20 +768,12 @@ static bool ValidateOriginShapeDims(const gert::TilingContext* context, const ge
                                              std::to_string(out_backprop_ori_shape.GetDimNum()).c_str(),
                                              std::to_string(K_ORI_SHAPE_DIM_3D).c_str()),
                 return false);
-    if (IsSocVersionFuse(context)) {
-        OP_CHECK_IF(
-            filter_ori_shape.GetDimNum() != K_ORI_SHAPE_DIM_3D && filter_ori_shape.GetDimNum() != K_ORI_SHAPE_DIM_2D,
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(op_name, "filter",
-                                                     std::to_string(filter_ori_shape.GetDimNum()).c_str(),
-                                                     "The shape dim of filter must be within the range {4, 5}"),
-            return false);
-    } else {
-        OP_CHECK_IF(
-            filter_ori_shape.GetDimNum() != K_ORI_SHAPE_DIM_3D,
-            OP_LOGE_FOR_INVALID_SHAPEDIM(op_name, "filter", std::to_string(filter_ori_shape.GetDimNum()).c_str(),
-                                         std::to_string(K_ORI_SHAPE_DIM_3D).c_str()),
-            return false);
-    }
+    // Conv2D 融合通路会在进入本算子前补齐 D 轴，因此 Conv3DBackpropInputV2 始终接收 5D filter。
+    // 当前 Direct FRACTAL_Z 的能力边界是 D=1，而不是接收 4D filter。
+    OP_CHECK_IF(filter_ori_shape.GetDimNum() != K_ORI_SHAPE_DIM_3D,
+                OP_LOGE_FOR_INVALID_SHAPEDIM(op_name, "filter", std::to_string(filter_ori_shape.GetDimNum()).c_str(),
+                                             std::to_string(K_ORI_SHAPE_DIM_3D).c_str()),
+                return false);
     OP_CHECK_IF(y_ori_shape.GetDimNum() != K_ORI_SHAPE_DIM_3D,
                 OP_LOGE_FOR_INVALID_SHAPEDIM(op_name, "y", std::to_string(y_ori_shape.GetDimNum()).c_str(),
                                              std::to_string(K_ORI_SHAPE_DIM_3D).c_str()),
@@ -880,10 +864,10 @@ static bool GetShapeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo&
                 return false);
     if (IsArchAfter35(context) || IsSocVersionFuse(context)) {
         OP_CHECK_IF(filter_ori_format != ge::FORMAT_NDHWC && filter_ori_format != ge::FORMAT_NCDHW &&
-                        filter_ori_format != ge::FORMAT_DHWCN && filter_ori_format != ge::FORMAT_NCHW,
+                        filter_ori_format != ge::FORMAT_DHWCN,
                     OP_LOGE_FOR_INVALID_FORMAT(op_name, "filter",
                                                ge::TypeUtils::FormatToSerialString(filter_ori_format).c_str(),
-                                               "NDHWC or NCDHW or DHWCN or NCHW"),
+                                               "NDHWC or NCDHW or DHWCN"),
                     return false);
         OP_CHECK_IF(!CheckStorageFormat(context, filter_input_index, out_backprop_input_index, op_type),
                     OP_LOGE(op_name, "Check storage format From Desc fail."), return false);
@@ -975,10 +959,11 @@ static bool CalGroups(gert::TilingContext* context, OtherParams& otherParams, Co
         return false);
 
     if (IsArchAfter35(context) || IsSocVersionFuse(context)) {
+        const bool isFuseDirectFz = IsSocVersionFuse(context) && runInfoV2.filterFormat == ge::FORMAT_FRACTAL_Z;
         bool invalidFilterFormat = runInfoV2.filterFormat != ge::FORMAT_NCDHW &&
                                    runInfoV2.filterFormat != ge::FORMAT_NDHWC &&
                                    runInfoV2.filterFormat != ge::FORMAT_DHWCN &&
-                                   runInfoV2.filterFormat != ge::FORMAT_FRACTAL_Z;
+                                   !isFuseDirectFz;
         bool invalidOutBackpropFormat = runInfoV2.outBackpropFormat != ge::FORMAT_NCDHW &&
                                         runInfoV2.outBackpropFormat != ge::FORMAT_NDHWC;
         bool invalidYFormat = runInfoV2.yFormat != ge::FORMAT_NCDHW && runInfoV2.yFormat != ge::FORMAT_NDHWC;
@@ -987,7 +972,7 @@ static bool CalGroups(gert::TilingContext* context, OtherParams& otherParams, Co
                     CUBE_INNER_ERR_REPORT(context->GetNodeName(),
                                           "When groups(%d) > 1, out_backprop_format[%s] is limited to NCDHW/NDHWC, "
                                           "y_format[%s] is limited to NCDHW/NDHWC, "
-                                          "filter_format[%s] are limited to NCDHW/NDHWC/DHWCN.",
+                                          "filter_format[%s] are limited to NCDHW/NDHWC/DHWCN/FRACTAL_Z.",
                                           runInfoV2.groups,
                                           ge::TypeUtils::FormatToSerialString(runInfoV2.outBackpropFormat).c_str(),
                                           ge::TypeUtils::FormatToSerialString(runInfoV2.yFormat).c_str(),
@@ -1231,8 +1216,32 @@ static bool IsNeedTilingHkWk(gert::TilingContext* context, const Conv3dBpInputV2
     return true;
 }
 
+static bool SafeMulU64(uint64_t lhs, uint64_t rhs, uint64_t& result)
+{
+    if (lhs != 0 && rhs > std::numeric_limits<uint64_t>::max() / lhs) {
+        return false;
+    }
+    result = lhs * rhs;
+    return true;
+}
+
 static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, OtherParams& otherParams)
 {
+    const bool isDirectFz = IsSocVersionFuse(context) && runInfoV2.filterFormat == ge::FORMAT_FRACTAL_Z;
+    const bool isDirectGroupFz = isDirectFz && runInfoV2.groups > 1;
+    // Direct FRACTAL_Z 仍使用 5D Conv3D filter 语义；当前直搬地址公式只支持 D 轴长度为 1。
+    OP_CHECK_IF(isDirectFz && otherParams.b_shape.d != 1,
+                CUBE_INNER_ERR_REPORT(context->GetNodeName(),
+                                      "FRACTAL_Z filter only supports kernel_d == 1, but got kernel_d = %ld.",
+                                      otherParams.b_shape.d),
+                return false);
+    // 当前 FZ 直搬实现只能完整加载 Hk/Wk 平面。该限制与 enlarge 是否为 1 无关，
+    // 因此 ORIGIN 和 ENLARGE 两种 FZ SEL 都不能准入 Hk 或 HkWk 切分。
+    OP_CHECK_IF(isDirectFz && IsNeedTilingHkWk(context, runInfoV2, otherParams),
+                CUBE_INNER_ERR_REPORT(context->GetNodeName(),
+                                      "FRACTAL_Z filter does not support tiling Hk/Wk."),
+                return false);
+
     // calc real g and check shape
     int32_t dy_c_ori = otherParams.a_shape.c / runInfoV2.groups;
     OP_CHECK_IF(
@@ -1242,13 +1251,16 @@ static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runIn
             (std::to_string(otherParams.a_shape.c) + " and " + std::to_string(runInfoV2.groups)).c_str(),
             FormatString("The value of out_backporp of C must be at least group(%d)", runInfoV2.groups).c_str()),
         return false);
-    int32_t dx_c_extend = MathUtil::Lcm(otherParams.b_shape.c, otherParams.c_shape.c0) / otherParams.b_shape.c;
+    // 普通路径保持原有输出 C0 的 enlarge 公式；Direct FZ 才按 TransData 权重物理 C0 计算。
+    // 这样既不改变普通混合类型语义，也为后续 A16W8 Direct FZ 使用权重 C0 预留一致的计算方式。
+    const int64_t enlargeC0 = isDirectFz ? otherParams.b_shape.c0 : otherParams.c_shape.c0;
+    int32_t dx_c_extend = MathUtil::Lcm(otherParams.b_shape.c, enlargeC0) / otherParams.b_shape.c;
     int32_t dy_c_extend = MathUtil::Lcm(dy_c_ori, kBlockSize) / dy_c_ori;
     otherParams.multiple_extend = std::min(MathUtil::Lcm(dx_c_extend, dy_c_extend),
                                            static_cast<int64_t>(runInfoV2.groups));
     runInfoV2.real_g = (static_cast<int64_t>(runInfoV2.groups) + otherParams.multiple_extend - 1) /
                        otherParams.multiple_extend;
-    otherParams.ci1g = Ops::Base::CeilDiv(otherParams.multiple_extend * otherParams.b_shape.c, otherParams.c_shape.c0);
+    otherParams.ci1g = Ops::Base::CeilDiv(otherParams.multiple_extend * otherParams.b_shape.c, enlargeC0);
     int32_t co1g = (otherParams.multiple_extend * dy_c_ori + kBlockSize - 1) / kBlockSize;
     if (context->GetOutputDesc(Y_INDEX)->GetDataType() == ge::DT_FLOAT && runInfoV2.groups > 1) {
         co1g *= 2; // 2: BLOCK_NUM / FP32_C0
@@ -1260,31 +1272,45 @@ static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runIn
         otherParams.co1g = Ops::Base::CeilDiv(
             otherParams.multiple_extend * otherParams.b_shape.batch / runInfoV2.groups, otherParams.b_shape.c0);
 
-        size_t filter_input_idx = static_cast<size_t>(FILTER_INDEX);
-        size_t out_backprop_input_idx = static_cast<size_t>(OUT_BACKPROP_INDEX);
-        const auto out_backprop_desc = context->GetInputDesc(out_backprop_input_idx);
-        const auto filter_desc = context->GetInputDesc(filter_input_idx);
+        if (isDirectGroupFz) {
+            // FZ group 始终由 AIC 直接搬运：enlarge 为 1 时各原始 group 独立存放，使用 ORIGIN SEL；
+            // enlarge 大于 1 时 TransData 已生成块对角权重，使用 ENLARGE SEL。两种情况都不能再根据
+            // Conv3DDX 的 UB 容量或 dtype 修改 enlarge，否则会改变对 GM 物理布局的解释。
+        } else {
+            size_t filter_input_idx = static_cast<size_t>(FILTER_INDEX);
+            size_t out_backprop_input_idx = static_cast<size_t>(OUT_BACKPROP_INDEX);
+            const auto out_backprop_desc = context->GetInputDesc(out_backprop_input_idx);
+            const auto filter_desc = context->GetInputDesc(filter_input_idx);
 
-        constexpr uint32_t ENLARGE_BUFFER_NUM = 2;
-        constexpr uint32_t REG_SIZE = 256;
-        bool disableGroupEnlarge = static_cast<uint64_t>(ENLARGE_BUFFER_NUM) *
-                                           (otherParams.co1g * otherParams.b_shape.h * otherParams.b_shape.w *
-                                            otherParams.ci1g * kBlockSize * otherParams.b_shape.c0) *
-                                           runInfoV2.b_dtype_bytes +
-                                       REG_SIZE >
-                                   context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->ub_size;
+            constexpr uint32_t ENLARGE_BUFFER_NUM = 2;
+            constexpr uint32_t REG_SIZE = 256;
+            uint64_t enlargeBufferBytes = ENLARGE_BUFFER_NUM;
+            const bool enlargeSizeValid =
+                SafeMulU64(enlargeBufferBytes, static_cast<uint64_t>(otherParams.co1g), enlargeBufferBytes) &&
+                SafeMulU64(enlargeBufferBytes, static_cast<uint64_t>(otherParams.b_shape.h), enlargeBufferBytes) &&
+                SafeMulU64(enlargeBufferBytes, static_cast<uint64_t>(otherParams.b_shape.w), enlargeBufferBytes) &&
+                SafeMulU64(enlargeBufferBytes, static_cast<uint64_t>(otherParams.ci1g), enlargeBufferBytes) &&
+                SafeMulU64(enlargeBufferBytes, static_cast<uint64_t>(kBlockSize), enlargeBufferBytes) &&
+                SafeMulU64(enlargeBufferBytes, static_cast<uint64_t>(otherParams.b_shape.c0), enlargeBufferBytes) &&
+                SafeMulU64(enlargeBufferBytes, static_cast<uint64_t>(runInfoV2.b_dtype_bytes), enlargeBufferBytes);
+            const uint64_t ubSize =
+                context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->ub_size;
+            const bool disableGroupEnlarge = !enlargeSizeValid || enlargeBufferBytes > ubSize ||
+                                             REG_SIZE > ubSize - enlargeBufferBytes;
 
-        bool nonExtendedDtype = (filter_desc->GetDataType() == ge::DT_FLOAT8_E4M3FN ||
-                                 filter_desc->GetDataType() == ge::DT_HIFLOAT8 ||
-                                 filter_desc->GetDataType() == ge::DT_INT8) ||
-                                (out_backprop_desc->GetDataType() == ge::DT_FLOAT8_E4M3FN ||
-                                 out_backprop_desc->GetDataType() == ge::DT_HIFLOAT8 ||
-                                 out_backprop_desc->GetDataType() == ge::DT_INT8);
-        if (disableGroupEnlarge || nonExtendedDtype || IsNeedTilingHkWk(context, runInfoV2, otherParams)) {
-            otherParams.multiple_extend = 1;
-            runInfoV2.real_g = runInfoV2.groups;
-            otherParams.ci1g = Ops::Base::CeilDiv(otherParams.b_shape.c, static_cast<int64_t>(kBlockSize));
-            otherParams.co1g = Ops::Base::CeilDiv(otherParams.b_shape.batch / runInfoV2.groups, otherParams.b_shape.c0);
+            bool nonExtendedDtype = (filter_desc->GetDataType() == ge::DT_FLOAT8_E4M3FN ||
+                                     filter_desc->GetDataType() == ge::DT_HIFLOAT8 ||
+                                     filter_desc->GetDataType() == ge::DT_INT8) ||
+                                    (out_backprop_desc->GetDataType() == ge::DT_FLOAT8_E4M3FN ||
+                                     out_backprop_desc->GetDataType() == ge::DT_HIFLOAT8 ||
+                                     out_backprop_desc->GetDataType() == ge::DT_INT8);
+            if (disableGroupEnlarge || nonExtendedDtype || IsNeedTilingHkWk(context, runInfoV2, otherParams)) {
+                otherParams.multiple_extend = 1;
+                runInfoV2.real_g = runInfoV2.groups;
+                otherParams.ci1g = Ops::Base::CeilDiv(otherParams.b_shape.c, static_cast<int64_t>(kBlockSize));
+                otherParams.co1g =
+                    Ops::Base::CeilDiv(otherParams.b_shape.batch / runInfoV2.groups, otherParams.b_shape.c0);
+            }
         }
     }
 
