@@ -892,22 +892,6 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                             DataCopyPadExtParams<half>{});
                 /* 310P RULE 30: no in-place vector ops (dst != src required). */
                 LocalTensor<half> tmpHalf = tmpBuff_.GetWithOffset<half>(accCount, accCount * sizeof(half));
-#ifdef QBMM_V200_DEBUG
-                /* P14: before Add, print prevUb[0..7] and mmOutUb[0..7] via
-                 * GetValue (reliable vs DumpTensor which gets swallowed). */
-                if (GetBlockIdx() == 0 && cubeCount_ == 0) {
-                    AscendC::PRINTF("V200:acc prev[0:8]=");
-                    for (uint32_t i = 0; i < 8; i++) {
-                        AscendC::PRINTF(" %d", static_cast<int>(prevUb.GetValue(i)));
-                    }
-                    AscendC::PRINTF("\n");
-                    AscendC::PRINTF("V200:acc mmOut[0:8]=");
-                    for (uint32_t i = 0; i < 8; i++) {
-                        AscendC::PRINTF(" %d", static_cast<int>(mmOutUb.GetValue(i)));
-                    }
-                    AscendC::PRINTF("\n");
-                }
-#endif
                 Add(tmpHalf, prevUb, mmOutUb, accCount);
                 /* Add is async V-pipe; DataCopyCustom (MTE3) reads tmpHalf.
                  * loopK=1 lacks the V_MTE3 event used after VDEQ16, so MTE3
@@ -915,16 +899,6 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                  * (observed: acc result = mmOutUb, not prevUb+mmOutUb). */
                 PipeBarrier<PIPE_V>();
                 DataCopyCustom(mmOutGlobal_[workSpaceOffset], tmpHalf, accCount);
-#ifdef QBMM_V200_DEBUG
-                /* P13 (desc=62): after loopK=1 accumulation, mmOut[0..7].
-                 * Expect -1055 (loopK0 -544 + loopK1 -511 for col0 hi row).
-                 * NaN/garbage here means accumulation itself is broken. */
-                if (GetBlockIdx() == 0 && cubeCount_ == 0) {
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                    DumpTensor(mmOutGlobal_[workSpaceOffset], 62, 8);
-                    AscendC::PipeBarrier<PIPE_ALL>();
-                }
-#endif
             }
             vecInQueue_.FreeTensor(mmOutUb);
         }
