@@ -12,7 +12,7 @@
 
 /*!
  * \file test_mvn_v2_infershape.cpp
- * \brief MvnV2 InferShape 独立逻辑测试
+ * \brief MVNV2 InferShape 独立逻辑测试
  *
  * 测试策略：从 mvn_v2_infershape.cpp 复制 static 函数逻辑，
  * 不依赖 CANN faker 框架，使用独立编译验证形状推导正确性。
@@ -63,13 +63,13 @@ static std::string g_currentTest;
 
 using Shape = std::vector<int64_t>;
 
-static Shape InferShape4MvnV2(const Shape& inputShape) { return inputShape; }
+static Shape InferShape4MVNV2(const Shape& inputShape) { return inputShape; }
 
 void test_infershape_basic_4d()
 {
     TEST_BEGIN("infershape_basic_4d");
     Shape inputShape = {1, 3, 4, 4};
-    Shape outputShape = InferShape4MvnV2(inputShape);
+    Shape outputShape = InferShape4MVNV2(inputShape);
     ASSERT_EQ(outputShape.size(), inputShape.size());
     ASSERT_EQ(outputShape, inputShape);
     TEST_END();
@@ -79,7 +79,16 @@ void test_infershape_4d_large()
 {
     TEST_BEGIN("infershape_4d_large");
     Shape inputShape = {2, 64, 224, 224};
-    Shape outputShape = InferShape4MvnV2(inputShape);
+    Shape outputShape = InferShape4MVNV2(inputShape);
+    ASSERT_EQ(outputShape, inputShape);
+    TEST_END();
+}
+
+void test_infershape_rank8()
+{
+    TEST_BEGIN("infershape_rank8");
+    Shape inputShape = {2, 3, 4, 5, 6, 7, 8, 9};
+    Shape outputShape = InferShape4MVNV2(inputShape);
     ASSERT_EQ(outputShape, inputShape);
     TEST_END();
 }
@@ -88,7 +97,7 @@ void test_infershape_empty_input()
 {
     TEST_BEGIN("infershape_empty_input");
     Shape inputShape = {0, 3, 4, 4};
-    Shape outputShape = InferShape4MvnV2(inputShape);
+    Shape outputShape = InferShape4MVNV2(inputShape);
     ASSERT_EQ(outputShape.size(), 4U);
     ASSERT_EQ(outputShape[0], 0);
     TEST_END();
@@ -98,7 +107,7 @@ void test_infershape_single_element()
 {
     TEST_BEGIN("infershape_single_element");
     Shape inputShape = {1, 1, 1, 1};
-    Shape outputShape = InferShape4MvnV2(inputShape);
+    Shape outputShape = InferShape4MVNV2(inputShape);
     ASSERT_EQ(outputShape, inputShape);
     TEST_END();
 }
@@ -107,7 +116,7 @@ void test_infershape_dynamic_dim()
 {
     TEST_BEGIN("infershape_dynamic_dim");
     Shape inputShape = {-1, 3, 4, 4};
-    Shape outputShape = InferShape4MvnV2(inputShape);
+    Shape outputShape = InferShape4MVNV2(inputShape);
     ASSERT_EQ(outputShape, inputShape);
     ASSERT_EQ(outputShape[0], -1);
     TEST_END();
@@ -117,17 +126,18 @@ void test_infershape_unknown_shape()
 {
     TEST_BEGIN("infershape_unknown_shape");
     Shape inputShape = {-2};
-    Shape outputShape = InferShape4MvnV2(inputShape);
+    Shape outputShape = InferShape4MVNV2(inputShape);
     ASSERT_EQ(outputShape, inputShape);
     TEST_END();
 }
 
 int main()
 {
-    printf("=== MvnV2 InferShape UT ===\n\n");
+    printf("=== MVNV2 InferShape UT ===\n\n");
 
     test_infershape_basic_4d();
     test_infershape_4d_large();
+    test_infershape_rank8();
     test_infershape_empty_input();
     test_infershape_single_element();
     test_infershape_dynamic_dim();

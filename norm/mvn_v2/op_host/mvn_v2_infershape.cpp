@@ -23,7 +23,7 @@ using namespace ge;
 
 namespace ops {
 
-static ge::graphStatus InferShape4MvnV2(gert::InferShapeContext* context)
+static ge::graphStatus InferShape4MVNV2(gert::InferShapeContext* context)
 {
     const gert::Shape* input_shape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, input_shape);
@@ -36,6 +36,6 @@ static ge::graphStatus InferShape4MvnV2(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(MvnV2).InferShape(InferShape4MvnV2);
+IMPL_OP(MVNV2).InferShape(InferShape4MVNV2);
 
 } // namespace ops

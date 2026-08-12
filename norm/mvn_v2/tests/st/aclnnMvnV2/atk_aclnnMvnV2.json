@@ -1,8 +1,8 @@
 [
     {
         "id": 0,
-        "name": "MvnV2",
-        "aclnn_name": "MvnV2",
+        "name": "MVNV2",
+        "aclnn_name": "MVNV2",
         "api_type": "geir_mvn_v2",
         "aclnn_api_type": "sample_geir_api",
         "standard": {
