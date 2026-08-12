@@ -226,3 +226,75 @@ def avg_pool3_d_grad_golden_arch35(
         except ImportError:
             return res.astype(np.float32)
     return res.astype(np.float32)
+
+
+# ---------------------------------------------------------------------------
+# E2E TestSpec (torch). Merged from avg_pool3_d_grad_graph_spec.py.
+# __spec__ is scanned by TestSpecManager; __golden__ above by CustomPluginManager,
+# the two loaders are independent, so both can live in this file.
+# ---------------------------------------------------------------------------
+import torch
+import torch.nn as nn
+
+try:
+    import cann_ops_nn  # noqa: F401  # ensure torch.ops.cann_ops_nn.avg_pool3_d_grad is registered
+except ImportError:
+    pass
+
+__spec__ = {
+    "torch.ops.aten.avg_pool3d_backward": "AvgPool3DGradTestSpec",
+    "torch.ops.cann_ops_nn.avg_pool3_d_grad": "CannOpsNnAvgPool3DGradTestSpec",
+}
+
+
+class AvgPool3DGradTestSpec:
+    @staticmethod
+    def golden(grad_output, self_tensor, kernel_size, stride, padding, ceil_mode,
+               count_include_pad, divisor_override, **kwargs):
+        orig_dtype = grad_output.dtype
+        out = torch.ops.aten.avg_pool3d_backward(
+            grad_output.float(),
+            self_tensor.float(),
+            kernel_size,
+            stride,
+            padding,
+            ceil_mode,
+            count_include_pad,
+            divisor_override,
+        )
+        return [out.to(orig_dtype)]
+
+
+class CannOpsNnAvgPool3DGradGraph(nn.Module):
+    def forward(self, grad_output, self_tensor, kernel_size, stride, padding,
+                ceil_mode, count_include_pad, divisor_override):
+        return torch.ops.cann_ops_nn.avg_pool3_d_grad(
+            grad_output,
+            self_tensor,
+            list(kernel_size),
+            list(stride),
+            list(padding),
+            ceil_mode,
+            count_include_pad,
+            divisor_override,
+        )
+
+
+class CannOpsNnAvgPool3DGradTestSpec:
+    torch_graph = CannOpsNnAvgPool3DGradGraph
+
+    @staticmethod
+    def golden(grad_output, self_tensor, kernel_size, stride, padding, ceil_mode,
+               count_include_pad, divisor_override, **kwargs):
+        orig_dtype = grad_output.dtype
+        out = torch.ops.aten.avg_pool3d_backward(
+            grad_output.float(),
+            self_tensor.float(),
+            kernel_size,
+            stride,
+            padding,
+            ceil_mode,
+            count_include_pad,
+            divisor_override,
+        )
+        return [out.to(orig_dtype)]
