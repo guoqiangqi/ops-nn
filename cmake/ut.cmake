@@ -257,6 +257,12 @@ function(add_op_graph_ut_modules OP_GRAPH_MODULE_NAME)
     )
     add_dependencies(${OP_GRAPH_MODULE_NAME}_static_lib build_es_math build_es_nn)
     target_link_libraries(${OP_GRAPH_MODULE_NAME}_static_lib PRIVATE es_math es_nn)
+
+    # 版本层 obj 不在 base 里，需并入 UT 否则融合规则链接缺实现；此刻可能未创建，故用生成表达式
+    foreach(VER ${OPGRAPH_VERSION_LAYERS})
+        target_sources(${OP_GRAPH_MODULE_NAME}_static_lib PRIVATE
+            $<$<TARGET_EXISTS:${GRAPH_PLUGIN_${VER}_NAME}_obj>:$<TARGET_OBJECTS:${GRAPH_PLUGIN_${VER}_NAME}_obj>>)
+    endforeach()
 endfunction()
 
 if(UT_TEST_ALL OR OP_KERNEL_AICPU_UT)
