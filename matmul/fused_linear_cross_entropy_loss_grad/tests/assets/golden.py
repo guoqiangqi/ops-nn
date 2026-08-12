@@ -2,6 +2,22 @@ __spec__ = {"aclnnFusedLinearCrossEntropyLossGrad": "AclnnFusedLinearCrossEntrop
 
 import torch
 
+from ttk.utilities.simple_param_extractor import ParamInfo, register_api_params
+
+register_api_params("aclnnFusedLinearCrossEntropyLossGrad", [
+    ParamInfo(name="grad", type="Tensor"),
+    ParamInfo(name="input", type="Tensor"),
+    ParamInfo(name="weight", type="Tensor"),
+    ParamInfo(name="targetMask", type="Tensor"),
+    ParamInfo(name="maskedTarget", type="Tensor"),
+    ParamInfo(name="labelSmoothing", type="float", default=0.0, is_optional=True),
+    ParamInfo(name="logitsMaxOptional", type="Tensor", is_optional=True),
+    ParamInfo(name="sumExpLogitsOptional", type="Tensor", is_optional=True),
+    ParamInfo(name="softmaxOptional", type="Tensor", is_optional=True),
+    ParamInfo(name="inputGradOut", type="Tensor"),
+    ParamInfo(name="weightGradOut", type="Tensor"),
+], source="manual")
+
 
 def _golden_impl(grad, input, weight, targetMask, maskedTarget,
                  labelSmoothing, logitsMaxOptional, sumExpLogitsOptional,
