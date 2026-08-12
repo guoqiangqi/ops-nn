@@ -811,6 +811,11 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             SetFlag<HardEvent::MTE2_V>(EVENT_ID2);
             WaitFlag<HardEvent::MTE2_V>(EVENT_ID2);
             PipeBarrier<PIPE_V>();
+#ifdef QBMM_V200_DEBUG
+            if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 0) {
+                AscendC::PRINTF("V200:scale done\n");
+            }
+#endif
 
             LocalTensor<half> mmOutUb = vecInQueue_.AllocTensor<half>();
             DataCopyParams dcParams;
@@ -845,9 +850,18 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             /* Signal M that VDEQ16 has finished reading L0C.
              * Next iteration's Mmad waits on this before overwriting L0C. */
             SetFlag<HardEvent::V_M>(EVENT_ID0);
-
+#ifdef QBMM_V200_DEBUG
+            if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 0) {
+                AscendC::PRINTF("V200:VDEQ issued\n");
+            }
+#endif
             SetFlag<HardEvent::V_MTE3>(EVENT_ID1);
             WaitFlag<HardEvent::V_MTE3>(EVENT_ID1);
+#ifdef QBMM_V200_DEBUG
+            if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 0) {
+                AscendC::PRINTF("V200:V_MTE3 done\n");
+            }
+#endif
             mmOutUb = vecInQueue_.DeQue<half>();
 #ifdef QBMM_V200_DEBUG
             /* P10: VDEQ16 output tail (desc=41) — verify full 512 half written
