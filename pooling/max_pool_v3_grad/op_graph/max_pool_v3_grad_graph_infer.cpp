@@ -12,32 +12,85 @@
 
 /*!
  * \file max_pool_v3_grad_graph_infer.cpp
- * \brief max_pool_v3_grad operator graph infer resource
- *
- * Dtype 推导规则: out_grad.dtype = orig_input.dtype
- * (三个输入 dtype 必须一致，由 infershape/tiling 双重校验保证)
+ * \brief Data type inference implementation for MaxPoolV3Grad.
  */
 
-#include "register/op_impl_registry.h"
+#include <cstddef>
+
 #include "log/log.h"
+#include "register/op_impl_registry.h"
 
 namespace ops {
-using namespace ge;
+namespace {
 
-static constexpr int64_t IDX_0 = 0;
+constexpr size_t ORIG_INPUT_INDEX = 0;
+constexpr size_t ORIG_OUTPUT_INDEX = 1;
+constexpr size_t GRAD_INDEX = 2;
+constexpr size_t OUT_GRAD_INDEX = 0;
 
-static ge::graphStatus InferDataTypeMaxPoolV3Grad(gert::InferDataTypeContext* context)
+bool IsSupportedDataType(ge::DataType dataType)
 {
-    OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeMaxPoolV3Grad");
-
-    // 输出 dtype = orig_input (IDX_0) dtype
-    ge::DataType outDtype = context->GetInputDataType(IDX_0);
-    context->SetOutputDataType(IDX_0, outDtype);
-
-    OP_LOGD(context->GetNodeName(), "End to do InferDataTypeMaxPoolV3Grad");
-    return GRAPH_SUCCESS;
+    switch (dataType) {
+        case ge::DT_DOUBLE:
+        case ge::DT_FLOAT:
+        case ge::DT_FLOAT16:
+        case ge::DT_INT16:
+        case ge::DT_INT32:
+        case ge::DT_INT64:
+        case ge::DT_INT8:
+        case ge::DT_UINT16:
+        case ge::DT_UINT32:
+        case ge::DT_UINT64:
+        case ge::DT_UINT8:
+        case ge::DT_BF16:
+            return true;
+        default:
+            return false;
+    }
 }
 
-IMPL_OP(MaxPoolV3Grad).InferDataType(InferDataTypeMaxPoolV3Grad);
+ge::graphStatus InferDataTypeMaxPoolV3Grad(gert::InferDataTypeContext* context)
+{
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
 
-}; // namespace ops
+    OP_LOGD(context->GetNodeName(), "Begin InferDataTypeMaxPoolV3Grad.");
+
+    const ge::DataType origInputDtype =
+        context->GetInputDataType(ORIG_INPUT_INDEX);
+    const ge::DataType origOutputDtype =
+        context->GetInputDataType(ORIG_OUTPUT_INDEX);
+    const ge::DataType gradDtype =
+        context->GetInputDataType(GRAD_INDEX);
+
+    if (!IsSupportedDataType(origInputDtype) ||
+        !IsSupportedDataType(origOutputDtype) ||
+        !IsSupportedDataType(gradDtype)) {
+        OP_LOGE(
+            context->GetNodeName(),
+            "orig_input, orig_output and grad must use a dtype from "
+            "TensorType::RealNumberType().");
+        return ge::GRAPH_FAILED;
+    }
+
+    if (origInputDtype != origOutputDtype ||
+        origInputDtype != gradDtype) {
+        OP_LOGE(
+            context->GetNodeName(),
+            "orig_input, orig_output and grad must have the same dtype.");
+        return ge::GRAPH_FAILED;
+    }
+
+    context->SetOutputDataType(OUT_GRAD_INDEX, origInputDtype);
+
+    OP_LOGD(context->GetNodeName(), "End InferDataTypeMaxPoolV3Grad.");
+    return ge::GRAPH_SUCCESS;
+}
+
+}  // namespace
+
+IMPL_OP(MaxPoolV3Grad)
+    .InferDataType(InferDataTypeMaxPoolV3Grad);
+
+}  // namespace ops

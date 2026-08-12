@@ -12,8 +12,9 @@
 
 /*!
  * \file max_pool_v3_grad_proto.h
- * \brief Proto declaration for max_pool_v3_grad operator (MaxPoolV3 backward propagation)
+ * \brief Proto declaration for MaxPoolV3Grad operator.
  */
+
 #ifndef OPS_OP_PROTO_INC_MAXPOOLV3GRAD_H_
 #define OPS_OP_PROTO_INC_MAXPOOLV3GRAD_H_
 
@@ -23,27 +24,45 @@
 namespace ge {
 
 /**
- *@brief Computes gradients of MaxPoolV3 function.
- *@par Inputs:
- *Three inputs, including:
- * @li orig_input: A 4D Tensor of NCHW or NHWC format. Must be one of the following types: float16, float32.
- * @li orig_output: A 4D Tensor of NCHW or NHWC format. Must be one of the following types: float16, float32.
- * @li grad: A 4D Tensor of NCHW or NHWC format. Must be one of the following types: float16, float32. \n
-
- *@par Outputs:
- *out_grad: A 4D Tensor of NCHW or NHWC format. Must be one of the following types: float16, float32.
- *@par Attributes:
- * @li ksize: A required list of int64. The kernel size of max pool.
- * @li strides: A required list of int64. The stride of max pool.
- * @li padding_mode: An optional string. The padding mode, either "CALCULATED", "SAME" or "VALID". Defaults to
- "CALCULATED".
- * @li pads: An optional list of int64. The padding values [pad_top, pad_bottom, pad_left, pad_right], effective only
- under "CALCULATED" mode. Defaults to {0, 0, 0, 0}.
- * @li data_format: An optional string. The logical data format, either "NCHW" or "NHWC". Defaults to "NCHW".
- * @li global_pooling: An optional bool. Whether to use global pooling, must be false. Defaults to false.
- * @li ceil_mode: An optional bool. Whether to use ceil mode to compute output size. Defaults to false.
- *@par Third-party framework compatibility
- *Compatible with the TensorFlow operator MaxPoolGrad.
+ * @brief Computes gradients of the MaxPoolV3 function.
+ *
+ * @par Inputs:
+ * Three inputs:
+ * @li orig_input: A 4D Tensor in NCHW or NHWC logical format.
+ *     Must be one of the following types: float16, float32.
+ * @li orig_output: A 4D Tensor representing the output of the forward
+ *     MaxPoolV3 operation. Its data type must be the same as orig_input.
+ *     Must be one of the following types: float16, float32.
+ * @li grad: A 4D Tensor representing the gradient of orig_output.
+ *     Its shape and data type must be the same as orig_output.
+ *     Must be one of the following types: float16, float32.
+ *
+ * @par Outputs:
+ * @li out_grad: A 4D Tensor representing the gradient of orig_input.
+ *     Its shape and data type must be the same as orig_input.
+ *
+ * @par Attributes:
+ * @li ksize: A required list of int64 values specifying the pooling
+ *     kernel size.
+ * @li strides: A required list of int64 values specifying the pooling
+ *     strides.
+ * @li padding_mode: An optional string specifying the padding mode.
+ *     Supported values are "CALCULATED", "SAME", and "VALID".
+ *     Defaults to "CALCULATED".
+ * @li pads: An optional list of int64 values in the order
+ *     [pad_top, pad_bottom, pad_left, pad_right]. It takes effect only
+ *     when padding_mode is "CALCULATED". Defaults to {0, 0, 0, 0}.
+ * @li data_format: An optional string specifying the logical data format.
+ *     Supported values are "NCHW" and "NHWC". Defaults to "NCHW".
+ * @li global_pooling: An optional bool specifying whether global pooling
+ *     is enabled. When true, the entire input H/W area is used as one
+ *     pooling window, and ksize and padding settings do not take effect.
+ *     Defaults to false.
+ * @li ceil_mode: An optional bool specifying whether ceil mode is used
+ *     to calculate the output spatial size. Defaults to false.
+ *
+ * @par Third-party framework compatibility
+ * Compatible with the TensorFlow operator MaxPoolGrad.
  */
 REG_OP(MaxPoolV3Grad)
     .INPUT(orig_input, TensorType::RealNumberType())
@@ -59,6 +78,6 @@ REG_OP(MaxPoolV3Grad)
     .ATTR(ceil_mode, Bool, false)
     .OP_END_FACTORY_REG(MaxPoolV3Grad)
 
-} // namespace ge
+}  // namespace ge
 
-#endif // OPS_OP_PROTO_INC_MAXPOOLV3GRAD_H_
+#endif  // OPS_OP_PROTO_INC_MAXPOOLV3GRAD_H_

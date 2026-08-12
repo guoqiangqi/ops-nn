@@ -12,44 +12,34 @@
 
 /*!
  * \file max_pool_v3_grad_tiling_data.h
- * \brief Tiling data struct for max_pool_v3_grad operator (4D NCHW/NHWC format)
- *
- * 字段顺序与含义：
- *   totalOutputPos     - N * C * Ho * Wo，总输出位置数（计算 pass 的 grid-stride 上限）
- *   totalInputElements - N * C * H * W，总输入元素数（init/convert pass 的 grid-stride 上限）
- *   needCoreNum        - 实际启动核数
- *   HoWo               - Ho * Wo，输出空间总位置（用于索引分解）
- *   Wo                 - 输出宽度（ho = ho_wo / Wo, wo = ho_wo % Wo）
- *   C                  - 通道数 C（用于 n = n_c / C, c = n_c % C）
- *   HW                 - H * W，输入空间总位置（用于输入地址计算）
- *   W                  - 输入宽度（hi * W + wi）
- *   inputFormat        - 0: NCHW, 1: NHWC（决定 GM 地址计算公式）
- *   kh / kw            - 池化核高/宽 [1, 255]
- *   sh / sw            - 步长高/宽 [1, 63]
- *   padTop / padLeft   - 上/左 padding
- *   overlapMode        - 0: 非重叠（直接写），1: 重叠（atomicAdd）
+ * \brief Tiling data for MaxPoolV3Grad.
  */
 
 #ifndef MAX_POOL_V3_GRAD_TILING_DATA_H_
 #define MAX_POOL_V3_GRAD_TILING_DATA_H_
 
+#include <cstdint>
+
 struct MaxPoolV3GradTilingData {
     int64_t totalOutputPos = 0;
     int64_t totalInputElements = 0;
-    int32_t needCoreNum = 0;
     int64_t HoWo = 0;
     int64_t Wo = 0;
     int64_t C = 0;
     int64_t HW = 0;
     int64_t W = 0;
-    int32_t inputFormat = 0; // 0: NCHW, 1: NHWC
+    int64_t H = 0;
+    int64_t Ho = 0;
     int64_t kh = 0;
     int64_t kw = 0;
     int64_t sh = 0;
     int64_t sw = 0;
     int64_t padTop = 0;
     int64_t padLeft = 0;
-    int32_t overlapMode = 0; // 0: 非重叠（直接写），1: 重叠（atomicAdd）
+    int32_t needCoreNum = 0;
+    int32_t inputFormat = 0; // 0: NCHW, 1: NHWC
+    int32_t overlapMode = 0; // 0: direct route, 1: gather
+    int32_t reserved = 0;
 };
 
 #endif // MAX_POOL_V3_GRAD_TILING_DATA_H_
