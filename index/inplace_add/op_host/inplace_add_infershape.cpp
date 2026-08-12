@@ -22,10 +22,8 @@ ge::graphStatus InplaceAddInferShape(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus InplaceAddInferDataType(gert::InferDataTypeContext* context)
-{
-    return context->SetOutputDataType(0, context->GetInputDataType(0));
-}
 } // namespace
 
-IMPL_OP_INFERSHAPE(InplaceAdd).InferShape(InplaceAddInferShape).InferDataType(InplaceAddInferDataType);
+// InferDataType 仅图场景使用，已按交付件划分挪到 op_graph/inplace_add_graph_infer.cpp；
+// 此处只挂图与单算子共用的 InferShape。
+IMPL_OP_INFERSHAPE(InplaceAdd).InferShape(InplaceAddInferShape);

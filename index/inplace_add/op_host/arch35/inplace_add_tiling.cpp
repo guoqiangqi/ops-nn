@@ -317,6 +317,28 @@ static ge::graphStatus SetLocalMemoryAndWorkspace(gert::TilingContext* context,
     workspace[0] = ascendcPlatform.GetLibApiWorkSpaceSize();
     return ge::GRAPH_SUCCESS;
 }
+
+// 取回四个 Shape 并做形状/维度范围校验，只把后续 tiling 真正要用的 xShape、indicesShape 带出去。
+static ge::graphStatus PrepareShapes(gert::TilingContext* context, gert::Shape& xShape, gert::Shape& indicesShape)
+{
+    auto xShapePtr = context->GetInputShape(INPUT_X_IDX);
+    auto indicesShapePtr = context->GetInputShape(INPUT_INDICES_IDX);
+    auto vShapePtr = context->GetInputShape(INPUT_V_IDX);
+    auto yShapePtr = context->GetOutputShape(OUTPUT_Y_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
+    OP_CHECK_NULL_WITH_CONTEXT(context, indicesShapePtr);
+    OP_CHECK_NULL_WITH_CONTEXT(context, vShapePtr);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
+
+    xShape = xShapePtr->GetStorageShape();
+    indicesShape = indicesShapePtr->GetStorageShape();
+    auto vShape = vShapePtr->GetStorageShape();
+    auto yShape = yShapePtr->GetStorageShape();
+    if (CheckInputShape(context, xShape, indicesShape, vShape, yShape) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    return CheckTilingDimRange(context, xShape, indicesShape);
+}
 } // namespace
 
 static ge::graphStatus TilingPrepare4InplaceAdd(gert::TilingParseContext* context)
@@ -351,23 +373,9 @@ static ge::graphStatus Tiling4InplaceAdd(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    auto xShapePtr = context->GetInputShape(INPUT_X_IDX);
-    auto indicesShapePtr = context->GetInputShape(INPUT_INDICES_IDX);
-    auto vShapePtr = context->GetInputShape(INPUT_V_IDX);
-    auto yShapePtr = context->GetOutputShape(OUTPUT_Y_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
-    OP_CHECK_NULL_WITH_CONTEXT(context, indicesShapePtr);
-    OP_CHECK_NULL_WITH_CONTEXT(context, vShapePtr);
-    OP_CHECK_NULL_WITH_CONTEXT(context, yShapePtr);
-
-    auto xShape = xShapePtr->GetStorageShape();
-    auto indicesShape = indicesShapePtr->GetStorageShape();
-    auto vShape = vShapePtr->GetStorageShape();
-    auto yShape = yShapePtr->GetStorageShape();
-    if (CheckInputShape(context, xShape, indicesShape, vShape, yShape) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    if (CheckTilingDimRange(context, xShape, indicesShape) != ge::GRAPH_SUCCESS) {
+    gert::Shape xShape;
+    gert::Shape indicesShape;
+    if (PrepareShapes(context, xShape, indicesShape) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     int32_t n = static_cast<int32_t>(xShape.GetDim(0));

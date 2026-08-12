@@ -8,6 +8,16 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/*!
+ * \file test_inplace_add_infershape.cpp
+ * \brief InferShape UT —— y 的 shape 恒等于 x，indices/v 不参与推导。
+ *
+ *   InferDataType（y 的 dtype 恒随 x）已按交付件划分挪到
+ *   op_graph/inplace_add_graph_infer.cpp。op_graph UT 模块只链 graph_plugin_obj，
+ *   不含 tests/ut/common 的 infershape 公共对象，此处调不到 infer_datatype；
+ *   与仓内其他把 InferDataType 放 op_graph 的算子保持一致，本文件不再覆盖该分支。
+ */
+
 #include <gtest/gtest.h>
 
 #include "infershape_test_util.h"
@@ -80,25 +90,3 @@ TEST_F(InplaceAddInferShapeTest, rankEight)
 TEST_F(InplaceAddInferShapeTest, dynamicShape) { CheckInferShapeOnlyUsesX({2, -1, 16}, {3}, {3, -1, 16}); }
 
 TEST_F(InplaceAddInferShapeTest, unknownRank) { CheckInferShapeOnlyUsesX({-2}, {1}, {1}); }
-
-TEST_F(InplaceAddInferShapeTest, inferDataTypeOnlyUsesX)
-{
-    SetAscend950Platform();
-    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceAdd");
-    ASSERT_NE(opImpl, nullptr);
-    ASSERT_NE(opImpl->infer_datatype, nullptr);
-
-    auto holder = gert::InferDataTypeContextFaker()
-                      .NodeIoNum(3, 1)
-                      .IrInstanceNum({1, 1, 1}, {1})
-                      .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(2, ge::DT_DOUBLE, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .Build();
-
-    auto context = holder.GetContext<gert::InferDataTypeContext>();
-    ASSERT_NE(context, nullptr);
-    ASSERT_EQ(opImpl->infer_datatype(context), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_BF16);
-}
