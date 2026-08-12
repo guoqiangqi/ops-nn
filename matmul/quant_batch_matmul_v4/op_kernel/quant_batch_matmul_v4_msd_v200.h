@@ -903,11 +903,6 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 /* 310P RULE 30: no in-place vector ops (dst != src required). */
                 LocalTensor<half> tmpHalf = tmpBuff_.GetWithOffset<half>(accCount, accCount * sizeof(half));
                 Add(tmpHalf, prevUb, mmOutUb, accCount);
-                /* Add is async V-pipe; DataCopyCustom (MTE3) reads tmpHalf.
-                 * loopK=1 lacks the V_MTE3 event used after VDEQ16, so MTE3
-                 * could read stale tmpHalf -> mmOut kept only loopK=1 value
-                 * (observed: acc result = mmOutUb, not prevUb+mmOutUb). */
-                PipeBarrier<PIPE_V>();
                 DataCopyCustom(mmOutGlobal_[workSpaceOffset], tmpHalf, accCount);
             }
             vecInQueue_.FreeTensor(mmOutUb);
