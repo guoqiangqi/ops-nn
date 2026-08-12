@@ -18,6 +18,8 @@
 #define DOUBLE_BUFFER_NUM 2
 #define SINGLE_BUFFER_NUM 1
 
+constexpr int32_t GLOBAL_OVERFLOW_MODE_CTRL = 60;
+
 enum class SigmoidTilingKey : uint32_t {
     TILING_KEY_DB = 0,
     TILING_KEY_NDB = 1,
@@ -26,6 +28,12 @@ enum class SigmoidTilingKey : uint32_t {
 template <uint32_t schMode>
 __global__ __aicore__ void sigmoid(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
+    int64_t oriGlobalOverflowMode = 0;
+    if constexpr (std::is_same_v<DTYPE_X, half>) {
+        oriGlobalOverflowMode = AscendC::GetCtrlSpr<GLOBAL_OVERFLOW_MODE_CTRL, GLOBAL_OVERFLOW_MODE_CTRL>();
+        AscendC::SetCtrlSpr<GLOBAL_OVERFLOW_MODE_CTRL, GLOBAL_OVERFLOW_MODE_CTRL>(1);
+    }
+
     REGISTER_TILING_DEFAULT(SigmoidTilingData);
     GET_TILING_DATA_WITH_STRUCT(SigmoidTilingData, tilingData, tiling);
     AscendC::TPipe pipe;
@@ -38,5 +46,9 @@ __global__ __aicore__ void sigmoid(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_A
         SigmoidArch32::KernelSigmoid<DTYPE_X, SINGLE_BUFFER_NUM> op;
         op.Init(x, y, &tilingData, &pipe);
         op.Process();
+    }
+
+    if constexpr (std::is_same_v<DTYPE_X, half>) {
+        AscendC::SetCtrlSpr<GLOBAL_OVERFLOW_MODE_CTRL, GLOBAL_OVERFLOW_MODE_CTRL>(oriGlobalOverflowMode);
     }
 }
