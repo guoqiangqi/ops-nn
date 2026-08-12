@@ -11,6 +11,9 @@
 #ifndef OPS_NN_PROTO_H_
 #define OPS_NN_PROTO_H_
 
+#ifndef OPS_PROTO_DEF_ADAPTIVEMAXPOOL2D
+#define OPS_PROTO_DEF_ADAPTIVEMAXPOOL2D
+
 namespace ge {
 /**
  * @brief Applies a 2D adaptive max pooling over an input signal conposed of several input planes.
@@ -28,6 +31,7 @@ namespace ge {
  * @par Third-party framework compatibility
  * Compatible with the Pytorch operator AdaptiveMaxPool2d.
  */
+
 REG_OP(AdaptiveMaxPool2d)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT32, DT_DOUBLE}))
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT32, DT_DOUBLE}))
@@ -5954,4 +5958,6 @@ REG_OP(AdaptiveMaxPool2d)
     .OP_END_FACTORY_REG(Einsum)
 
 } // namespace ge
+
+#endif
 #endif

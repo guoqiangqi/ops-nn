@@ -1,18 +1,20 @@
 /**
-  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
-  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
-  * CANN Open Software License Agreement Version 2.0 (the "License").
-  * Please refer to the License for details. You may not use this file except in compliance with the License.
-  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
-  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
-  * See LICENSE in the root of the software repository for the full text of the License.
-  */
-
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
 
 #ifndef OPS_POOLING_MAX_POOL_WITH_ARGMAX_V1_PROTO_H_
 #define OPS_POOLING_MAX_POOL_WITH_ARGMAX_V1_PROTO_H_
 
 #include "graph/operator_reg.h"
+
+#ifndef OPS_PROTO_DEF_MAXPOOLWITHARGMAXV1
+#define OPS_PROTO_DEF_MAXPOOLWITHARGMAXV1
 
 namespace ge {
 /**
@@ -38,9 +40,10 @@ namespace ge {
 
 * @par Outputs:
 * @li y: A tensor. Has the same type and format as input "x".
-* @li argmax:  A tensor. type:uint16, int32. 
+* @li argmax:  A tensor. type:uint16, int32.
 * Format NCHW can only support int32, format NC1HWC0 can only support uint16,
-* specifying when the dtype of argmax is int32, argmax must be index; when the dtype of argmax is uint16, argmax must be mask. \n
+* specifying when the dtype of argmax is int32, argmax must be index; when the dtype of argmax is uint16, argmax must be
+mask. \n
 
 * @attention Constraints:
 * @li The MaxPoolWithArgmaxV2 operator has the same function, and it is recommended to use the V2 operator.
@@ -52,8 +55,8 @@ namespace ge {
 * pads[0] = 1, pads[3] = 1, 0 <= pads[1] <= (ksize[1]//2), 0 <= pads[2] <= (ksize[2]//2).
 
 * @par Third-party framework compatibility
-* Compatible with the PyTorch operator max_pool2d_with_indices.
-*/
+ * Compatible with the PyTorch operator max_pool2d_with_indices.
+ */
 REG_OP(MaxPoolWithArgmaxV1)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT32}))
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT32}))
@@ -67,4 +70,6 @@ REG_OP(MaxPoolWithArgmaxV1)
     .OP_END_FACTORY_REG(MaxPoolWithArgmaxV1)
 
 } // namespace ge
+
+#endif
 #endif

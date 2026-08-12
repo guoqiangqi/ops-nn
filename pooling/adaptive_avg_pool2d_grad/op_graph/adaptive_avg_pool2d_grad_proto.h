@@ -18,6 +18,9 @@
 #include "graph/operator_reg.h"
 #include "graph/operator.h"
 
+#ifndef OPS_PROTO_DEF_ADAPTIVEAVGPOOL2DGRAD
+#define OPS_PROTO_DEF_ADAPTIVEAVGPOOL2DGRAD
+
 namespace ge {
 /**
 * @brief Compute gradients of adaptive average pooling function.
@@ -42,4 +45,6 @@ REG_OP(AdaptiveAvgPool2dGrad)
     .OP_END_FACTORY_REG(AdaptiveAvgPool2dGrad)
 
 } // namespace ge
+
+#endif
 #endif // OPS_POOLING_ADAPTIVE_AVG_POOL2D_GRAD_PROTO_H_
