@@ -170,11 +170,11 @@ public:
     {
         LocalTensor<VarType> outLocal = outQueueVar_.AllocTensor<VarType>();
 
-        __local_mem__ UpdatesType* updateLocalAddr = (__local_mem__ UpdatesType*)updateLocal.GetPhyAddr() +
-                                                     bsIdx * copyBlockCount_ * tilingData_.updateOriLastDimAlign;
-        __local_mem__ ScalesType* scaleLocalAddr = (__local_mem__ ScalesType*)scaleLocal.GetPhyAddr();
-        __local_mem__ OffsetsType* offsetLocalAddr = (__local_mem__ OffsetsType*)offsetLocal.GetPhyAddr();
-        __local_mem__ VarType* outLocalAddr = (__local_mem__ VarType*)outLocal.GetPhyAddr();
+        __ubuf__ UpdatesType* updateLocalAddr = (__ubuf__ UpdatesType*)updateLocal.GetPhyAddr() +
+                                                bsIdx * copyBlockCount_ * tilingData_.updateOriLastDimAlign;
+        __ubuf__ ScalesType* scaleLocalAddr = (__ubuf__ ScalesType*)scaleLocal.GetPhyAddr();
+        __ubuf__ OffsetsType* offsetLocalAddr = (__ubuf__ OffsetsType*)offsetLocal.GetPhyAddr();
+        __ubuf__ VarType* outLocalAddr = (__ubuf__ VarType*)outLocal.GetPhyAddr();
 
         uint16_t VL = AscendC::VECTOR_REG_WIDTH / sizeof(float);
         uint32_t xLocalOffset = static_cast<uint32_t>(tilingData_.updateOriLastDimAlign);
@@ -298,10 +298,10 @@ public:
     {
         LocalTensor<VarType> outLocal = outQueueVar_.AllocTensor<VarType>();
 
-        __local_mem__ UpdatesType* updateLocalAddr = (__local_mem__ UpdatesType*)updateLocal.GetPhyAddr() +
-                                                     bsIdx * copyBlockCount_ * tilingData_.updateOriLastDimAlign;
-        __local_mem__ ScalesType* scaleLocalAddr = (__local_mem__ ScalesType*)scaleLocal.GetPhyAddr();
-        __local_mem__ VarType* outLocalAddr = (__local_mem__ VarType*)outLocal.GetPhyAddr();
+        __ubuf__ UpdatesType* updateLocalAddr = (__ubuf__ UpdatesType*)updateLocal.GetPhyAddr() +
+                                                bsIdx * copyBlockCount_ * tilingData_.updateOriLastDimAlign;
+        __ubuf__ ScalesType* scaleLocalAddr = (__ubuf__ ScalesType*)scaleLocal.GetPhyAddr();
+        __ubuf__ VarType* outLocalAddr = (__ubuf__ VarType*)outLocal.GetPhyAddr();
 
         uint16_t VL = AscendC::VECTOR_REG_WIDTH / sizeof(float);
         uint32_t xLocalOffset = static_cast<uint32_t>(tilingData_.updateOriLastDimAlign);
