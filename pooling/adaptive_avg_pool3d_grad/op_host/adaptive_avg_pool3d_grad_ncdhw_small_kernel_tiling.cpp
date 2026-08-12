@@ -139,8 +139,10 @@ bool AdaptiveAvgPool3dGradTilingSmallKernel::IsCapable()
         return false;
     }
 
+    const int64_t kernelSizeSmall = (inputData.inputDtype == ge::DT_FLOAT) ? KERNEL_SIZE_SMALL_FP32 :
+                                                                             KERNEL_SIZE_SMALL_FP16;
     if (gradInputW > gradOutputW && gradOutputD > gradInputD && gradOutputH > gradInputH &&
-        kernelD * kernelH * kernelW <= KERNEL_SIZE_SMALL) {
+        kernelD * kernelH * kernelW <= kernelSizeSmall) {
         return false;
     }
 
