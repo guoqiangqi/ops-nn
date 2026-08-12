@@ -56,6 +56,31 @@ $$
 | :--- | :--- | :--- |
 | GE图模式 | [test_geir_mvn_v2](./examples/test_geir_mvn_v2.cpp) | 通过算子IR定义[op_graph/mvn_v2_proto.h](./op_graph/mvn_v2_proto.h)接入Graph Engine图模式。 |
 
+## 编译与验证
+
+### 编译算子并安装
+
+```bash
+bash build.sh --pkg --soc=ascend950 --ops=mvn_v2 -j16
+bash build_out/cann-ops-nn-custom_linux-x86_64.run --install-path=/home/ylj/Ascend_mvn_v2
+```
+
+### example验证
+
+```bash
+# GEIR图模式
+bash build.sh --run_example mvn_v2 graph cust --vendor_name=custom --soc=ascend950
+```
+
+### UT验证
+
+```bash
+# op_host UT（InferShape + Tiling）
+bash build.sh --ophost -u --ops=mvn_v2 --soc=ascend950
+# op_kernel UT
+bash build.sh -u --opkernel --ops=mvn_v2 --soc=ascend950
+```
+
 ## 参考资源
 
 - ONNX MeanVarianceNormalization：https://github.com/onnx/onnx/blob/main/docs/Operators.md#MeanVarianceNormalization
