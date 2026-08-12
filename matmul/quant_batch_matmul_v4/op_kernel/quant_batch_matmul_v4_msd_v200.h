@@ -871,8 +871,12 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 /* accumulate fp16 in UB then write back.
                  * Don't use vecInQueue_.AllocTensor for prevUb — vecInQueue_ has
                  * BUFFER_NUM=1 and mmOutUb still holds the slot. AllocTensor would
-                 * deadlock waiting for a free slot. Use tmpBuff_ instead. */
-                uint32_t accCount = curSingleM * curSingleN;
+                 * deadlock waiting for a free slot. Use tmpBuff_ instead.
+                 * FIX: accCount must cover the FULL NZ output baseM_×curSingleN
+                 * (16×256=4096 half). Old curSingleM×curSingleN (2×256=512)
+                 * accumulated only fractal 0..1 (col 0..31), dropping loopK=1
+                 * contribution for col 32+ (host saw wrong values after col 32). */
+                uint32_t accCount = baseM_ * curSingleN;
                 LocalTensor<half> prevUb = tmpBuff_.GetWithOffset<half>(accCount, 0);
                 DataCopyPadCustom(prevUb, mmOutGlobal_[workSpaceOffset],
                             DataCopyExtParams{1, static_cast<uint32_t>(accCount * sizeof(half)), 0, 0, 0},
