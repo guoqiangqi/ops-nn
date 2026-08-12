@@ -73,7 +73,7 @@ __aicore__ inline void DataCopyCastVecToOutput(Intf* self, const GlobalTensor<ty
             output[dstOffset], self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::DstT>(), mte3Param);
     } else {
         DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(
-            output[dstOffset], self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(), mte3Param);
+            output[dstOffset], self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::DstT>(), mte3Param);
     }
 #endif
 }
@@ -118,8 +118,9 @@ __aicore__ inline void CastToDstType(Intf* self, const GlobalTensor<typename Int
         WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
 
         // fp32 cast to Dst Type
-        Cast(self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(), self->ctx.castVecTensor_,
-             RoundMode::CAST_RINT, self->ctx.baseUseM_ * self->ctx.baseUseN_);
+        Cast(self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::DstT>(), self->ctx.castVecTensor_,
+             std::is_same<typename Intf::DstT, hifloat8_t>::value ? RoundMode::CAST_ROUND : RoundMode::CAST_RINT,
+             self->ctx.baseUseM_ * self->ctx.baseUseN_);
 
         event_t eventIdVecToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
         SetFlag<HardEvent::V_MTE3>(eventIdVecToMte3);
@@ -176,7 +177,7 @@ __aicore__ inline void MoveFromUsrSpaceToUbCast(Intf* self, const GlobalTensor<t
             WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToVec);
 
             // fp32 → DstT cast
-            Cast(self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::SrcT>(), self->ctx.castVecTensor_,
+            Cast(self->ctx.castVecTensor_.template ReinterpretCast<typename Intf::DstT>(), self->ctx.castVecTensor_,
                  std::is_same<typename Intf::DstT, hifloat8_t>::value ? RoundMode::CAST_ROUND : RoundMode::CAST_RINT,
                  curSegM * self->ctx.baseUseN_);
 
