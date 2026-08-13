@@ -86,9 +86,6 @@ protected:
     ge::graphStatus PostTiling() override;
     uint64_t GetTilingKey() const override;
     bool NeedInt64(int64_t isize, int64_t osize) const;
-    // Per-block SIMT thread count picked from the shape. Shared by GetTilingKey
-    // (which encodes it as a template dimension) and PostTiling (which derives
-    // the block count from it), so the two can never disagree.
     int64_t GetSimtThreadNum() const;
 };
 

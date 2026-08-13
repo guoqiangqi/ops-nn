@@ -21,13 +21,7 @@ namespace optiling {
 static constexpr uint64_t DCACHE_SIZE = 128 * 1024UL;
 static constexpr int64_t MAX_THREAD_NUM = 1024;
 static constexpr int64_t MIN_THREAD_NUM = 512;
-// 空间尺寸阈值：低于此值时启动延迟占主导，需要宽 block；
-// 高于此值时每线程的 gather 较重，窄 block 可缓解 UB/cache 争抢。
 static constexpr int64_t SMALL_SPATIAL_THRESHOLD = 512;
-// 上述规则的例外：空间尺寸极小且每个输出点归约很深时，宽 block 的额外线程
-// 没有独立输出元素可做，只会挤占同一批 cache line，而归约深度已让线程足够忙，
-// 收窄宽度可减少争抢且不损失占用率。两个边界缺一不可：窄而浅仍受延迟约束，
-// 深归约但空间较大时独立元素足够，都仍需宽 block。
 static constexpr int64_t TINY_SPATIAL_THRESHOLD = 4;
 static constexpr int64_t DEEP_REDUCE_THRESHOLD = 64;
 const int64_t MAX_INT32 = 2147483647;
@@ -63,7 +57,6 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingSimt::DoOpTiling()
     tilingData_->dOutDim = inputData.dGrad;
     tilingData_->hOutDim = inputData.hGrad;
     tilingData_->wOutDim = inputData.wGrad;
-    // 线程宽度随 shape 变化，但不进 tilingKey，改由 kernel 读该字段运行时分发。
     tilingData_->threadMode = (GetSimtThreadNum() == MIN_THREAD_NUM) ? TPL_THREAD_512 : TPL_THREAD_1024;
     return ge::GRAPH_SUCCESS;
 }

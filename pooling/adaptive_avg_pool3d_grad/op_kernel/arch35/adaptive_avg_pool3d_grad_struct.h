@@ -28,8 +28,6 @@ namespace AdaptiveAvgPool3dGradOp {
 #define TPL_INT32 1
 #define TPL_INT64 2
 
-// SIMT 每块线程数档位。不进 tilingKey，由 tiling 字段 threadMode 在 kernel 入口
-// 运行时分发；两种宽度各自实例化，保证 LAUNCH_BOUND 与 dim3() 一致。
 #define TPL_THREAD_512 0
 #define TPL_THREAD_1024 1
 
@@ -65,8 +63,6 @@ struct AdaptiveAvgPool3dGradTilingDataV35 {
     int64_t dOutDim = 0;
     int64_t hOutDim = 0;
     int64_t wOutDim = 0;
-    // SIMT 线程宽度档位（TPL_THREAD_512 / TPL_THREAD_1024）。
-    // 与 blockNum 同由 host 下发，避免 host/kernel 各算一遍启发式而不一致。
     int64_t threadMode = 0;
 };
 
