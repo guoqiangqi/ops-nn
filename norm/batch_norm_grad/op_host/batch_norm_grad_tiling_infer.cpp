@@ -239,10 +239,7 @@ ge::graphStatus BatchNormGradInferTiling::DoOpTilingForStage1()
     // dgamma和dbeta的UB间二分累加buffer各占3KB
     // mean rstd gamma各占128字节，共512字节
     // 总共7KB
-    constexpr uint64_t BINARY_ADD_BUF_SIZE = 512;
-    constexpr uint64_t DGAMMA_DBETA_FOLD_BUF_SIZE = 6 * 1024;
-    constexpr uint64_t MEAN_RSTD_GAMMA_BUF_SIZE = 1 * 1024;
-    constexpr uint64_t extraUbSize = DGAMMA_DBETA_FOLD_BUF_SIZE + MEAN_RSTD_GAMMA_BUF_SIZE + BINARY_ADD_BUF_SIZE;
+    constexpr uint64_t extraUbSize = 7 * 1024 + 512;
     binaryAddBufSize = (aicoreParams_.ubSize - extraUbSize) / TWO / DOUBLE_BUFFER;
 
     // R0不可全载，核内切R0

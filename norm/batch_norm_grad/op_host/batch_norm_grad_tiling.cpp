@@ -530,10 +530,7 @@ bool BatchNormGradRARRecomputeTilingBase::IsCapable()
     // dgamma和dbeta的UB间二分累加buffer各占3KB
     // mean rstd gamma各占128字节，共512字节
     // 总共7KB
-    constexpr uint64_t BINARY_ADD_BUF_SIZE = 512;
-    constexpr uint64_t DGAMMA_DBETA_FOLD_BUF_SIZE = 6 * 1024;
-    constexpr uint64_t MEAN_RSTD_GAMMA_BUF_SIZE = 1 * 1024;
-    constexpr uint64_t extraUbSize = DGAMMA_DBETA_FOLD_BUF_SIZE + MEAN_RSTD_GAMMA_BUF_SIZE + BINARY_ADD_BUF_SIZE;
+    constexpr uint64_t extraUbSize = 7 * 1024 + 512;
     binaryAddBufSize = (ubSize - extraUbSize) / TWO / DOUBLE_BUFFER;
 
     // R0不可全载，核内切R0
@@ -687,7 +684,6 @@ bool BatchNormGradRAFullLoadTilingBase::IsCapable()
 {
     int64_t dtypeSize = dyDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
     int64_t weightDtypeSize = weightDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
-    // 阈值由 UB 容量与各 dtype 的 buffer 占用推导得出,用于判断是否可进入 full-load 模式
     constexpr static int64_t B32_B32_MODE_THRESHOLD = 958;
     constexpr static int64_t B16_B16_MODE_THRESHOLD = 766;
     constexpr static int64_t B16_B32_MODE_THRESHOLD = 766;
@@ -716,7 +712,7 @@ ge::graphStatus BatchNormGradRAFullLoadTilingBase::DoOpTiling()
     int64_t weightDtypeSize = weightDtype == ge::DataType::DT_FLOAT ? FLOAT_BYTE_NUMBER : FLOAT16_BYTE_NUMBER;
     int64_t rDim_ = tilingData.baseTilingData.get_r1Dim();
     int64_t aDim_ = tilingData.baseTilingData.get_aDim();
-    int64_t power2k = 1L << (ULONG_BIT_LEN - 1 - __builtin_clzl(rDim_ - 1));
+    int64_t power2k = 1L << (63 - __builtin_clzl(rDim_ - 1));
 
     SetBlockFactors(aDim_, dtypeSize);
     CalculateLoopFactors(dtypeSize, weightDtypeSize, rDim_, power2k);

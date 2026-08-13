@@ -252,7 +252,7 @@ public:
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
                 pMask = AscendC::MicroAPI::UpdateMask<float>(count);
                 uint16_t recursionTimes = 5;
-                uint16_t loopTimes = ELEM_PER_REP_FP32;
+                uint16_t loopTimes = 64;
                 for (uint16_t k = 0; k < recursionTimes; ++k) {
                     loopTimes = loopTimes >> 1;
                     LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();

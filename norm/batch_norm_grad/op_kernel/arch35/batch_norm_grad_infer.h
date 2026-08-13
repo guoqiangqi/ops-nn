@@ -1038,12 +1038,12 @@ public:
         return ((basiBlockIdx + 1) & (ONE_LEVEL_BINARRY_ADD_CACHE_CAPACITY - 1)) == 0;
     }
 
-    __aicore__ inline bool IsNeedUpdateLevel2Cache(uint64_t basiBlockIdx) { return ((basiBlockIdx + 1) & LEVEL2_CACHE_UPDATE_MASK) == 0; }
+    __aicore__ inline bool IsNeedUpdateLevel2Cache(uint64_t basiBlockIdx) { return ((basiBlockIdx + 1) & 0xffff) == 0; }
 
     __aicore__ inline void UpdateCache(uint64_t basiBlockIdx)
     {
         if (IsNeedUpdateLevel1Cache(basiBlockIdx)) {
-            uint64_t updateIdx = ((basiBlockIdx & LEVEL1_CACHE_MASK) >> LEVEL1_CACHE_SHIFT);
+            uint64_t updateIdx = ((basiBlockIdx & 0xff00) >> 8);
             if constexpr (EN_DBETA) {
                 CustomReduceSum(dBetaCacheLocal_[CACHE_LEVEL1_INDEX], dBetaCacheLocal_[CACHE_LEVEL0_INDEX], updateIdx);
             }
@@ -1053,7 +1053,7 @@ public:
             }
         }
         if (IsNeedUpdateLevel2Cache(basiBlockIdx)) {
-            uint64_t updateIdx = (basiBlockIdx >> LEVEL2_CACHE_SHIFT);
+            uint64_t updateIdx = (basiBlockIdx >> 16);
             if constexpr (EN_DBETA) {
                 CustomReduceSum(dBetaCacheLocal_[CACHE_LEVEL2_INDEX], dBetaCacheLocal_[CACHE_LEVEL1_INDEX], updateIdx);
             }

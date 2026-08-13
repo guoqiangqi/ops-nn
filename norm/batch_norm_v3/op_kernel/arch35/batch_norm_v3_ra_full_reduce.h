@@ -772,9 +772,9 @@ private:
     static constexpr uint32_t ROW_SIX_OFFSET = 6;
     static constexpr uint32_t ROW_SEVEN_OFFSET = 7;
 
-    float epsilon = DEFAULT_EPSILON;
+    float epsilon = 1e-5;
     static constexpr float POS_INF = 3.40282366920938E+38;
-    float momentum = DEFAULT_MOMENTUM;
+    float momentum = 0.1;
     float besselCorrectionFactor;
     float oneSubMomentum;
     float nFactor;

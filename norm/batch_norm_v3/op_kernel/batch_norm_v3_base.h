@@ -22,9 +22,6 @@
 namespace BatchNormV3Ops {
 using namespace AscendC;
 
-constexpr static float DEFAULT_EPSILON = 1e-5f;
-constexpr static float DEFAULT_MOMENTUM = 0.1f;
-
 template <typename T1, typename T2>
 class BatchNormV3Base {
 public:
@@ -45,8 +42,8 @@ protected:
     GlobalTensor<float> runningVarOutGm;
 
     /* variable */
-    float epsilon = DEFAULT_EPSILON;
-    float momentum = DEFAULT_MOMENTUM;
+    float epsilon = 1e-5;
+    float momentum = 0.1;
     float momentumReverse;
     float batchVarScale;
 
