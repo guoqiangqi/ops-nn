@@ -261,6 +261,17 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T>::CopyOutStrided(int64_t baseOffs
     int64_t nPlaneUb = tileInfo.depth * tileInfo.height * tileInfo.width * channel;
     int64_t dPlaneUb = tileInfo.height * tileInfo.width * channel;
     int64_t hRowUb = tileInfo.width * channel;
+    if (sW == 1 && sH == 1 && sD == 1) {
+        DataCopyExtParams extParams;
+        extParams.blockCount = 1;
+        extParams.blockLen = static_cast<uint32_t>(tileInfo.n * nPlaneUb * sizeof(T));
+        extParams.srcStride = 0;
+        extParams.dstStride = 0;
+        extParams.rsv = 0;
+        DataCopyPad<T>(yGm_[baseOffset], yLocal, extParams);
+        outputQue_.FreeTensor(yLocal);
+        return;
+    }
 
     for (uint32_t n = 0; n < tileInfo.n; n++) {
         int64_t nDst = baseOffset + n * nPlaneOut;
@@ -279,14 +290,13 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T>::CopyOutStrided(int64_t baseOffs
                     extParams.dstStride = 0;
                     DataCopyPad<T>(yGm_[hDst], yLocal[hSrc], extParams);
                 } else {
-                    for (uint32_t w = 0; w < tileInfo.width; w++) {
-                        DataCopyExtParams extParams;
-                        extParams.blockCount = 1;
-                        extParams.blockLen = static_cast<uint32_t>(channel * sizeof(T));
-                        extParams.srcStride = 0;
-                        extParams.dstStride = 0;
-                        DataCopyPad<T>(yGm_[hDst + w * sW * channel], yLocal[hSrc + w * channel], extParams);
-                    }
+                    DataCopyExtParams extParams;
+                    extParams.blockCount = static_cast<uint32_t>(tileInfo.width);
+                    extParams.blockLen = static_cast<uint32_t>(channel * sizeof(T));
+                    extParams.srcStride = 0;
+                    extParams.dstStride = static_cast<uint32_t>((sW - 1) * channel * sizeof(T));
+                    extParams.rsv = 0;
+                    DataCopyPad<T>(yGm_[hDst], yLocal[hSrc], extParams);
                 }
             }
         }
