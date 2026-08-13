@@ -313,7 +313,8 @@ Status CreateMatMulNodeWithBias(const GraphPtr& graph, const GNode& matmulOpNode
         {transAttr2, ge::es::CompliantNodeBuilder::kEsAttrRequired, "Bool", ge::es::CreateFrom(false)},
     };
     if (hasOffsetW) {
-        attrs.push_back({kAttrOffsetX, ge::es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()});
+        attrs.push_back({kAttrOffsetX, ge::es::CompliantNodeBuilder::kEsAttrOptional, "Int",
+                         ge::es::CreateFrom(static_cast<int64_t>(0))});
     }
 
     auto* rawGraph = graph.get();
