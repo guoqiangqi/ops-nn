@@ -1,90 +1,57 @@
-// [REF_SAMPLE] BEGIN: original sample host infer-shape implementation (disabled)
-#if 0
-// =============================================================================
-// bn_training_reduce_package/op_host/bn_training_reduce_infershape.cpp
-// =============================================================================
-//
-// ROLE: Shape inference for the BNTrainingReduce operator.
-//   When the Graph Engine compiles a graph with dynamic shapes (or when
-//   shape propagation is needed), it calls the infer-shape function to
-//   determine the output shape from the input shapes.
-//
-//   For BNTrainingReduce (y = x * scale + bias), the output shape is identical
-//   to the input x's shape because scale and bias are broadcast to x.
-//   This is the simplest case of shape inference — a direct copy.
-//
-// CONTENTS:
-//   - InferShape4BNTrainingReduce() — copies input shape to output shape
-//   - IMPL_OP_INFERSHAPE(BNTrainingReduce).InferShape(...) — registration macro
-//
-// OPERATOR NAME VARIANTS:
-//   PascalCase   : BNTrainingReduce   — IMPL_OP_INFERSHAPE argument, function name suffix
-//   snake_case   : bn_training_reduce  — filename
-//   UPPER_SNAKE  : BN_TRAINING_REDUCE  — (not used directly)
-//
-// NAME REPLACEMENT RULES (to create FooBar operator):
-//   BNTrainingReduce → FooBar                           (IMPL_OP_INFERSHAPE, function suffix)
-//   InferShape4BNTrainingReduce → InferShape4FooBar     (function name)
-//   bn_training_reduce_infershape → foo_bar_infershape   (filename)
-//
-//   For operators that change shape (e.g., reshape, concat), the infer shape
-//   function would compute the output shape based on input shapes and attributes.
-//   For element-wise ops like BNTrainingReduce, output shape = input shape.
-//
-// =============================================================================
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
 
-#include "register/op_impl_registry.h"                  // IMPL_OP_INFERSHAPE macro
-#include "exe_graph/runtime/infer_shape_context.h"      // InferShapeContext, gert::Shape
-#include "op_common/log/log.h"                          // OP_CHECK_NULL_WITH_CONTEXT macro
+#include "exe_graph/runtime/infer_shape_context.h"
+#include "op_common/log/log.h"
+#include "register/op_impl_registry.h"
 
 using namespace ge;
 
 namespace ops {
-
-// ---------------------------------------------------------------------------
-// InferShape4BNTrainingReduce(context) — shape inference function
-//
-// Copies the shape of input[0] (x) to output[0] (y).
-// This works because BNTrainingReduce is element-wise with broadcasting:
-// the output always has the same shape as the primary input x.
-//
-// Parameters:
-//   context — InferShapeContext providing access to input shapes and
-//             allowing setting of output shapes
-//
-// Returns:
-//   ge::graphStatus — ge::GRAPH_SUCCESS on success
-//
-// MACRO: OP_CHECK_NULL_WITH_CONTEXT(context, ptr)
-//   Checks that ptr is not null; if null, logs an error with context info
-//   and returns GRAPH_FAILED.
-//
-// To create FooBar: rename to InferShape4FooBar.
-//   For element-wise ops, this copy logic works unchanged.
-//   For shape-changing ops, compute output shape from input shapes + attrs.
-// ---------------------------------------------------------------------------
 static ge::graphStatus InferShape4BNTrainingReduce(gert::InferShapeContext* context)
 {
-    // GetInputShape(0): reads the shape of the first input (index 0 = x)
-    const gert::Shape* input_shape = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, input_shape);
+    if (context == nullptr) {
+        return GRAPH_FAILED;
+    }
+    const gert::Shape* xShape = context->GetInputShape(0);
+    const gert::CompileTimeTensorDesc* xDesc = context->GetInputDesc(0);
+    gert::Shape* sumShape = context->GetOutputShape(0);
+    gert::Shape* squareSumShape = context->GetOutputShape(1);
+    if (xShape == nullptr || xDesc == nullptr || sumShape == nullptr || squareSumShape == nullptr) {
+        OP_LOGE(context->GetNodeName(), "BNTrainingReduce requires input x and two outputs.");
+        return GRAPH_FAILED;
+    }
 
-    // GetOutputShape(0): gets a mutable reference to output y's shape descriptor
-    gert::Shape* output_shape = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, output_shape);
+    const bool isUnknownRank = xShape->GetDimNum() == 1 && xShape->GetDim(0) == UNKNOWN_DIM_NUM;
+    if (isUnknownRank) {
+        *sumShape = *xShape;
+        *squareSumShape = *xShape;
+        return GRAPH_SUCCESS;
+    }
+    if (xShape->GetDimNum() != 4) {
+        OP_LOGE(context->GetNodeName(), "BNTrainingReduce input x rank must be 4, but got %zu.", xShape->GetDimNum());
+        return GRAPH_FAILED;
+    }
+    if (xDesc->GetOriginFormat() != FORMAT_NCHW) {
+        OP_LOGE(context->GetNodeName(), "BNTrainingReduce input x format must be NCHW, but got %d.",
+                static_cast<int32_t>(xDesc->GetOriginFormat()));
+        return GRAPH_FAILED;
+    }
 
-    // Copy: output shape = input shape (element-wise, scale/bias are broadcast)
-    *output_shape = *input_shape;
-
-    return ge::GRAPH_SUCCESS;
+    const int64_t channel = xShape->GetDim(1);
+    sumShape->SetDimNum(1);
+    sumShape->SetDim(0, channel);
+    squareSumShape->SetDimNum(1);
+    squareSumShape->SetDim(0, channel);
+    return GRAPH_SUCCESS;
 }
 
-// IMPL_OP_INFERSHAPE(BNTrainingReduce).InferShape(func):
-//   Registers InferShape4BNTrainingReduce as the shape inference function
-//   for the BNTrainingReduce operator type.
-//   To create FooBar: change BNTrainingReduce → FooBar.
 IMPL_OP_INFERSHAPE(BNTrainingReduce).InferShape(InferShape4BNTrainingReduce);
-
 } // namespace ops
-#endif
-// [REF_SAMPLE] END: original sample host infer-shape implementation
