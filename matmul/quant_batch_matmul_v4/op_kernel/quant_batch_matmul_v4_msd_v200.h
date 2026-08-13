@@ -9,9 +9,6 @@
 #ifndef QUANT_BATCH_MATMUL_V4_MSD_V200_H
 #define QUANT_BATCH_MATMUL_V4_MSD_V200_H
 
-/* TEMP DEBUG (P7b round: core1 yLocalInUb + yGlobal writeback, remove after) */
-#define QBMM_V200_DEBUG 1
-
 #include "kernel_operator.h"
 #include "kernel_operator_intf.h"
 #include "quant_batch_matmul_v4_tiling_data.h"
