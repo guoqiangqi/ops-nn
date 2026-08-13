@@ -38,8 +38,5 @@ private:
     bool CheckOptionalScalar(size_t index, ge::DataType dataType) const;
 };
 
-// Entry used by the regular FusedMatMul tiling dispatcher when the scale/add marker is present.
-ge::graphStatus FusedMatMulWithScaleAddTilingFunc(gert::TilingContext* context);
-
 } // namespace fused_matmul
 } // namespace optiling
