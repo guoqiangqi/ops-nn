@@ -616,8 +616,8 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::CompactCo
                                                                                       int64_t hoGlobalStart,
                                                                                       int64_t hoNum)
 {
-    int64_t hIn = this->tilingData_->hIn;
-    int64_t hOut = this->tilingData_->hOut;
+    int32_t hIn32 = static_cast<int32_t>(this->tilingData_->hIn);
+    int32_t hOut32 = static_cast<int32_t>(this->tilingData_->hOut);
     uint64_t hwOutStride = ops::CeilAlign(static_cast<uint64_t>(compactHoNum * this->wOutAlign_),
                                           static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
     int64_t ncBase = ncIdx * this->tilingData_->ncFactor;
@@ -645,8 +645,9 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::CompactCo
         int64_t prevKH = -1;
         for (int64_t ho = 0; ho < hoNum; ho++) {
             int64_t hoGlobal = hoGlobalStart + ho;
-            int64_t hStart = (hoGlobal * hIn) / hOut;
-            int64_t kH = ((hoGlobal + 1) * hIn + hOut - 1) / hOut - hStart;
+            int32_t ho32 = static_cast<int32_t>(hoGlobal);
+            int64_t hStart = static_cast<int64_t>((ho32 * hIn32) / hOut32);
+            int64_t kH = static_cast<int64_t>(((ho32 + 1) * hIn32 + hOut32 - 1) / hOut32) - hStart;
             if (ho > 0 && (kH != 1 || prevKH != 1 || hStart != prevHStart)) {
                 ci++;
             }
@@ -672,8 +673,9 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::CompactCo
         int64_t prevKH = -1;
         for (int64_t ho = 0; ho < hoNum; ho++) {
             int64_t hoGlobal = hoGlobalStart + ho;
-            int64_t hStart = (hoGlobal * hIn) / hOut;
-            int64_t kH = ((hoGlobal + 1) * hIn + hOut - 1) / hOut - hStart;
+            int32_t ho32 = static_cast<int32_t>(hoGlobal);
+            int64_t hStart = static_cast<int64_t>((ho32 * hIn32) / hOut32);
+            int64_t kH = static_cast<int64_t>(((ho32 + 1) * hIn32 + hOut32 - 1) / hOut32) - hStart;
             if (ho > 0 && (kH != 1 || prevKH != 1 || hStart != prevHStart)) {
                 ci++;
             }
@@ -693,8 +695,8 @@ template <typename T, typename ID_T, const uint32_t NC_FACTOR>
 __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::CompactEarlyCastCopyOut(
     int64_t ncIdx, int64_t ncNum, int64_t compactHoNum, int64_t hoGlobalStart, int64_t hoNum)
 {
-    int64_t hIn = this->tilingData_->hIn;
-    int64_t hOut = this->tilingData_->hOut;
+    int32_t hIn32 = static_cast<int32_t>(this->tilingData_->hIn);
+    int32_t hOut32 = static_cast<int32_t>(this->tilingData_->hOut);
     uint64_t hwOutStride = ops::CeilAlign(static_cast<uint64_t>(compactHoNum * this->wOutAlign_),
                                           static_cast<uint64_t>(AAP_TRANS_ADDR_LEN));
     int64_t ncBase = ncIdx * this->tilingData_->ncFactor;
@@ -721,8 +723,9 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::CompactEa
     int64_t prevKH = -1;
     for (int64_t ho = 0; ho < hoNum; ho++) {
         int64_t hoGlobal = hoGlobalStart + ho;
-        int64_t hStart = (hoGlobal * hIn) / hOut;
-        int64_t kH = ((hoGlobal + 1) * hIn + hOut - 1) / hOut - hStart;
+        int32_t ho32 = static_cast<int32_t>(hoGlobal);
+        int64_t hStart = static_cast<int64_t>((ho32 * hIn32) / hOut32);
+        int64_t kH = static_cast<int64_t>(((ho32 + 1) * hIn32 + hOut32 - 1) / hOut32) - hStart;
         if (ho > 0 && (kH != 1 || prevKH != 1 || hStart != prevHStart)) {
             ci++;
         }
