@@ -663,3 +663,63 @@ TEST_F(BN3DTrainingReduceTilingTest, tiling_c_round_capped_020)
     EXPECT_EQ(r.td.cRound, 512U); // 被 C_ROUND_CAP 截断
     EXPECT_LE(r.td.cRound, r.td.cPerCore);
 }
+
+// A == 1 时 R1 折进 R0：折叠后 numN 恒为 1、numR0 == 原 R1 * R0，归约集合不变。
+// 折叠的动因是精度——R0 < VL_FP32 时 Kernel 每次向量加只有 R0 个 lane 有效，
+// R0 == 1 即退化为 lane 0 上链长为 R1 的串行标量累加，R1 到百万量级会超 stat_rel_err
+// 阈值（实测 (3900000,1,1) 的 Σx² 相对误差 2.7e-3 / 阈值 1.22e-4）。
+TEST_F(BN3DTrainingReduceTilingTest, tiling_single_channel_r1_folded_into_r0_021)
+{
+    gert::StorageShape x_shape = {{3900000, 1, 1}, {3900000, 1, 1}};
+    gert::StorageShape out_shape = {{1}, {1}};
+    auto r = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW);
+
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.key, TILINGKEY_DENSE_CHANNEL);
+    EXPECT_EQ(r.td.numC, 1U);
+    EXPECT_EQ(r.td.numN, 1U);          // R1 已折走
+    EXPECT_EQ(r.td.numR0, 3900000U);   // R0' = R1 * R0
+    EXPECT_EQ(r.td.isSubR, 1U);        // 单行放不下 UB → 满宽 sub-R 分块
+    EXPECT_GT(r.td.numChunks, 1U);
+}
+
+// A == 1 且 R0 本身够大时同样折叠，且不改变"单行放不下就走 sub-R"的既有判定。
+TEST_F(BN3DTrainingReduceTilingTest, tiling_single_channel_fold_keeps_full_load_022)
+{
+    gert::StorageShape x_shape = {{8, 1, 64}, {8, 1, 64}};
+    gert::StorageShape out_shape = {{1}, {1}};
+    auto r = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW);
+
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.td.numN, 1U);
+    EXPECT_EQ(r.td.numR0, 512U);       // 8 * 64
+    EXPECT_EQ(r.td.isSubR, 0U);        // 512 个 fp32 一行放得下 → 仍走全载
+    EXPECT_EQ(r.td.nTile, 1U);         // R1' == 1
+}
+
+// A > 1 时不得折叠：通道数据在 GM 上被其他通道隔开，折叠会把别的通道算进来。
+TEST_F(BN3DTrainingReduceTilingTest, tiling_multi_channel_not_folded_023)
+{
+    gert::StorageShape x_shape = {{64, 3, 1}, {64, 3, 1}};
+    gert::StorageShape out_shape = {{3}, {3}};
+    auto r = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW);
+
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.td.numC, 3U);
+    EXPECT_EQ(r.td.numN, 64U);         // 原样保留
+    EXPECT_EQ(r.td.numR0, 1U);
+}
+
+// NDC1HWC0 且 C1 == 1 时也折叠，且 R0' 仍是 C0 的整数倍（lane ↔ c0 映射不被破坏）。
+TEST_F(BN3DTrainingReduceTilingTest, tiling_ndc1hwc0_c1_1_folded_024)
+{
+    gert::StorageShape x_shape = {{4, 8, 1, 2, 2, 16}, {4, 8, 1, 2, 2, 16}};
+    gert::StorageShape out_shape = {{1, 1, 1, 1, 1, 16}, {1, 1, 1, 1, 1, 16}};
+    auto r = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0);
+
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.key, TILINGKEY_NDC1HWC0_CHANNEL);
+    EXPECT_EQ(r.td.numN, 1U);
+    EXPECT_EQ(r.td.numR0, 2048U);      // R1(4*8) * R0(2*2*16) = 32 * 64
+    EXPECT_EQ(r.td.numR0 % r.td.numC0, 0U); // 折叠后仍是 C0 的整数倍
+}
