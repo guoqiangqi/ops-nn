@@ -37,6 +37,12 @@ static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = 
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_BF16, op::DataType::DT_FLOAT16};
 
+static bool IsPrivateFormat(ge::Format format)
+{
+    return format == ge::FORMAT_NC1HWC0 || format == ge::FORMAT_FRACTAL_Z || format == ge::FORMAT_NDC1HWC0 ||
+           format == ge::FORMAT_FRACTAL_Z_3D || format == ge::FORMAT_FRACTAL_NZ || format == ge::FORMAT_NC1HWC0_C04;
+}
+
 static inline const std::initializer_list<op::DataType>& GetDtypeSupportList()
 {
     if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
@@ -79,6 +85,25 @@ static bool CheckShape(const aclTensor* gradOutput, const aclTensor* self, const
     return true;
 }
 
+static bool CheckFormat(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* out)
+{
+    const auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (!Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+        return true;
+    }
+    OP_CHECK(
+        !::IsPrivateFormat(gradOutput->GetStorageFormat()),
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "HardsigmoidBackward does not support private gradOutput format on RegBase."),
+        return false);
+    OP_CHECK(!::IsPrivateFormat(self->GetStorageFormat()),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "HardsigmoidBackward does not support private self format on RegBase."),
+             return false);
+    OP_CHECK(!::IsPrivateFormat(out->GetStorageFormat()),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "HardsigmoidBackward does not support private output format on RegBase."),
+             return false);
+    return true;
+}
+
 static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* out)
 {
     // 1. 检查参数是否为空指针
@@ -89,6 +114,8 @@ static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* sel
 
     // 3. 检查shape是否支持
     CHECK_RET(CheckShape(gradOutput, self, out), ACLNN_ERR_PARAM_INVALID);
+
+    CHECK_RET(CheckFormat(gradOutput, self, out), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
