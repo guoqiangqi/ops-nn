@@ -209,8 +209,8 @@ __aicore__ inline void FakeQuantWithMinMaxVars<BUFFER_MODE>::Compute(int64_t cur
     LocalTensor<float> yLocal = outQueueY.template AllocTensor<float>();
 
     if (!allZeros_) {
-        __local_mem__ float* xLocalAddr = reinterpret_cast<__local_mem__ float*>(xLocal.GetPhyAddr());
-        __local_mem__ float* yLocalAddr = reinterpret_cast<__local_mem__ float*>(yLocal.GetPhyAddr());
+        __ubuf__ float* xLocalAddr = reinterpret_cast<__ubuf__ float*>(xLocal.GetPhyAddr());
+        __ubuf__ float* yLocalAddr = reinterpret_cast<__ubuf__ float*>(yLocal.GetPhyAddr());
 
         uint16_t VL = AscendC::VECTOR_REG_WIDTH / sizeof(float);
 
@@ -234,7 +234,7 @@ __aicore__ inline void FakeQuantWithMinMaxVars<BUFFER_MODE>::Compute(int64_t cur
             for (uint16_t i = 0; i < vfLoopNum; i++) {
                 mask = AscendC::MicroAPI::UpdateMask<float>(count);
 
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vregX, xLocalAddr + i * VL);
+                AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vregX, xLocalAddr + i * VL);
 
                 AscendC::MicroAPI::Compare<float, AscendC::CMPMODE::GE>(vmaskCmp, vregX, vregNmin, mask);
                 AscendC::MicroAPI::Select<float>(vregX, vregX, vregNmin, vmaskCmp);
@@ -248,8 +248,8 @@ __aicore__ inline void FakeQuantWithMinMaxVars<BUFFER_MODE>::Compute(int64_t cur
                 AscendC::MicroAPI::Cast<float, int32_t, CAST_TRAIT_INT32_TO_FP32>(vregY, vregI32, mask);
                 AscendC::MicroAPI::Mul(vregY, vregY, vregScale, mask);
 
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_NORM>(yLocalAddr + i * VL, vregY,
-                                                                                            mask);
+                AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_NORM>(yLocalAddr + i * VL,
+                                                                                              vregY, mask);
             }
         }
     } else {

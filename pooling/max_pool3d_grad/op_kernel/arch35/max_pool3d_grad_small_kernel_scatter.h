@@ -80,20 +80,18 @@ __aicore__ inline MicroAPI::MaskReg GenT2Mask(uint32_t& maskCount)
 }
 
 template <typename T>
-__aicore__ inline void GradientAcc(__local_mem__ computeType* yAddr, MicroAPI::RegTensor<computeType>& gradReg,
+__aicore__ inline void GradientAcc(__ubuf__ computeType* yAddr, MicroAPI::RegTensor<computeType>& gradReg,
                                    MicroAPI::RegTensor<T>& argmaxReg, MicroAPI::MaskReg& pregArgmax)
 {
     AscendC::MicroAPI::RegTensor<computeType> scatterAccResReg;
-    AscendC::MicroAPI::DataCopyGather(scatterAccResReg, yAddr, (AscendC::MicroAPI::RegTensor<uint32_t>&)argmaxReg,
-                                      pregArgmax);
+    AscendC::MicroAPI::Gather(scatterAccResReg, yAddr, (AscendC::MicroAPI::RegTensor<uint32_t>&)argmaxReg, pregArgmax);
     AscendC::MicroAPI::Add(scatterAccResReg, scatterAccResReg, gradReg, pregArgmax);
-    AscendC::MicroAPI::DataCopyScatter(yAddr, scatterAccResReg, (AscendC::MicroAPI::RegTensor<uint32_t>&)argmaxReg,
-                                       pregArgmax);
+    AscendC::MicroAPI::Scatter(yAddr, scatterAccResReg, (AscendC::MicroAPI::RegTensor<uint32_t>&)argmaxReg, pregArgmax);
 }
 
 template <typename T1, typename T2, typename T3>
 __aicore__ inline void GetConCurrentInput(MicroAPI::RegTensor<T3>& argmaxReg, MicroAPI::RegTensor<computeType>& gradReg,
-                                          __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr,
+                                          __ubuf__ T1* gradAddr, __ubuf__ T2* argmaxAddr,
                                           MicroAPI::RegTensor<uint32_t>& parallelRegIndex,
                                           MicroAPI::RegTensor<uint32_t>& parallelRegGrad, MicroAPI::MaskReg& pregT1,
                                           MicroAPI::MaskReg& pregT2)
@@ -105,22 +103,22 @@ __aicore__ inline void GetConCurrentInput(MicroAPI::RegTensor<T3>& argmaxReg, Mi
             allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
         AscendC::MicroAPI::Cast<uint16_t, uint32_t, castTraitU32U16>(parallelRegGradU16, parallelRegGrad, allMaskU32);
         AscendC::MicroAPI::Pack(parallelRegGradU16, (AscendC::MicroAPI::RegTensor<int32_t>&)parallelRegGradU16);
-        AscendC::MicroAPI::DataCopyGather(gradRegT1, gradAddr, parallelRegGradU16, pregT1);
+        AscendC::MicroAPI::Gather(gradRegT1, gradAddr, parallelRegGradU16, pregT1);
         AscendC::MicroAPI::UnPack((AscendC::MicroAPI::RegTensor<uint32_t>&)gradRegT1,
                                   (AscendC::MicroAPI::RegTensor<uint16_t>&)gradRegT1);
         AscendC::MicroAPI::Cast<computeType, T1, castTraitT1ComputeType>(gradReg, gradRegT1, allMaskU32);
     } else {
-        AscendC::MicroAPI::DataCopyGather(gradReg, gradAddr, parallelRegGrad, pregT1);
+        AscendC::MicroAPI::Gather(gradReg, gradAddr, parallelRegGrad, pregT1);
     }
 
     if constexpr (std::is_same<T3, int32_t>::value && std::is_same<T2, int32_t>::value) {
-        AscendC::MicroAPI::DataCopyGather(argmaxReg, argmaxAddr, parallelRegIndex, pregT2);
+        AscendC::MicroAPI::Gather(argmaxReg, argmaxAddr, parallelRegIndex, pregT2);
     } else if constexpr (std::is_same<T3, int32_t>::value && std::is_same<T2, int64_t>::value) {
         AscendC::MicroAPI::RegTensor<T2, AscendC::MicroAPI::RegTraitNumTwo> argmaxRegTwo;
-        AscendC::MicroAPI::DataCopyGather(argmaxRegTwo, argmaxAddr, parallelRegIndex, pregT2);
+        AscendC::MicroAPI::Gather(argmaxRegTwo, argmaxAddr, parallelRegIndex, pregT2);
         argmaxReg = (AscendC::MicroAPI::RegTensor<T3>&)argmaxRegTwo.reg[0];
     } else if constexpr (std::is_same<T3, int64_t>::value && std::is_same<T2, int64_t>::value) {
-        AscendC::MicroAPI::DataCopyGather(argmaxReg, argmaxAddr, parallelRegIndex, pregT2);
+        AscendC::MicroAPI::Gather(argmaxReg, argmaxAddr, parallelRegIndex, pregT2);
     }
 }
 
@@ -303,12 +301,12 @@ __aicore__ inline void FilterMask3D(MicroAPI::MaskReg& preg, MicroAPI::RegTensor
 
     AscendC::MicroAPI::Compare<int32_t, CMPMODE::GE>(gtMask, dIndexReg, zeroConstReg, gtMask);
     AscendC::MicroAPI::Compare<int32_t, CMPMODE::GT>(gtMask, dMaxReg, dIndexReg, gtMask);
-    AscendC::MicroAPI::MaskAnd(preg, preg, gtMask, allMask);
+    AscendC::MicroAPI::And(preg, preg, gtMask, allMask);
 }
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void DoSingleNCNchw(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
-                                      __local_mem__ T2* argmaxAddr, MicroAPI::RegTensor<uint32_t>& parallelRegIndex,
+__aicore__ inline void DoSingleNCNchw(__ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, __ubuf__ T2* argmaxAddr,
+                                      MicroAPI::RegTensor<uint32_t>& parallelRegIndex,
                                       MicroAPI::RegTensor<uint32_t>& parallelRegGrad, uint32_t argmaxMaskCount,
                                       MicroAPI::RegTensor<T3>& hwOutputConstReg,
                                       MicroAPI::RegTensor<T3>& wOutputConstReg, int64_t curDIndex, int64_t curHIndex,
@@ -342,8 +340,8 @@ __aicore__ inline void DoSingleNCNchw(__local_mem__ computeType* yAddr, __local_
 }
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void DoSingleNCNcdhw(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
-                                       __local_mem__ T2* argmaxAddr, MicroAPI::RegTensor<uint32_t>& parallelRegIndex,
+__aicore__ inline void DoSingleNCNcdhw(__ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, __ubuf__ T2* argmaxAddr,
+                                       MicroAPI::RegTensor<uint32_t>& parallelRegIndex,
                                        MicroAPI::RegTensor<uint32_t>& parallelRegGrad, uint32_t argmaxMaskCount,
                                        MicroAPI::RegTensor<T3>& hwOutputConstReg,
                                        MicroAPI::RegTensor<T3>& wOutputConstReg, int64_t curDIndex, int64_t curHIndex,
@@ -376,8 +374,8 @@ __aicore__ inline void DoSingleNCNcdhw(__local_mem__ computeType* yAddr, __local
 }
 
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void DoMulNCNcdhw(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
-                                    __local_mem__ T2* argmaxAddr, MicroAPI::RegTensor<uint32_t>& parallelRegIndex,
+__aicore__ inline void DoMulNCNcdhw(__ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, __ubuf__ T2* argmaxAddr,
+                                    MicroAPI::RegTensor<uint32_t>& parallelRegIndex,
                                     MicroAPI::RegTensor<uint32_t>& parallelRegGrad, uint32_t argmaxMaskCount,
                                     MicroAPI::RegTensor<T3>& hwOutputConstReg, MicroAPI::RegTensor<T3>& wOutputConstReg,
                                     int64_t curDIndex, int64_t curHIndex, int64_t curWIndex, int32_t wOutputAligned,
@@ -385,7 +383,7 @@ __aicore__ inline void DoMulNCNcdhw(__local_mem__ computeType* yAddr, __local_me
                                     MicroAPI::RegTensor<int32_t>& zeroConstReg, MicroAPI::RegTensor<int32_t>& dMaxReg,
                                     MicroAPI::RegTensor<int32_t>& hMaxReg, MicroAPI::RegTensor<int32_t>& wMaxReg,
                                     int32_t highOutputPlaneActual, int32_t highArgmaxPlaneActual,
-                                    __local_mem__ uint32_t* helpAddr)
+                                    __ubuf__ uint32_t* helpAddr)
 {
     AscendC::MicroAPI::RegTensor<computeType> gradReg;
     AscendC::MicroAPI::RegTensor<T3> argmaxReg;
@@ -622,7 +620,7 @@ __aicore__ inline void GenInitial4DIndices(MicroAPI::RegTensor<T>& indexReg, int
     AscendC::MicroAPI::Muls(wReg, hReg, T(fullBatchColNum), preg);
     AscendC::MicroAPI::Sub(wReg, hwReg, wReg, preg);
 
-    //组装offset
+    // 组装offset
     AscendC::MicroAPI::RegTensor<T> highPartReg;
     AscendC::MicroAPI::RegTensor<T> dPartReg;
     AscendC::MicroAPI::RegTensor<T> hPartReg;

@@ -194,7 +194,7 @@ public:
         }
 
         PipeBarrier<PIPE_V>();
-        ReduceSum(mrgRsLocal, mrgRsValLocal, mrgRsLocal, partTotalMrg); // 基础API
+        Reduce<ReduceType::SUM>(mrgRsLocal, mrgRsValLocal, mrgRsLocal, partTotalMrg); // 基础API
         SetFlag<HardEvent::V_S>(eventIDVToS);
         WaitFlag<HardEvent::V_S>(eventIDVToS);
         uint32_t topPNum = 0;

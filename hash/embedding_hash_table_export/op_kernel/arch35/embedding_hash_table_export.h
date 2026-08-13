@@ -324,8 +324,8 @@ __aicore__ inline void EmbeddingHashTableExport<T>::Process()
                                        blockIdx_, usedCoreNum_, usedThreadNum_, normalThreadProcessKeys_,
                                        tailThreadProcessKeys_, tableAddr_, keyWidthByte_, normalCoreProcessKeys_,
                                        exportMode_, (__ubuf__ int64_t*)threadCountKeysToExportUB_.GetPhyAddr());
-        ReduceSum<int64_t>(threadCountKeysToExportUB_[maxThreadNum_], threadCountKeysToExportUB_,
-                           threadCountReFreshExportFlagUB_, usedThreadNum_);
+        Reduce<ReduceType::SUM, int64_t>(threadCountKeysToExportUB_[maxThreadNum_], threadCountKeysToExportUB_,
+                                         threadCountReFreshExportFlagUB_, usedThreadNum_);
         asc_vf_call<SaveToCoreSyncWorkspace<T>>(dim3{static_cast<uint32_t>(1)}, maxCoreNum_, maxThreadNum_, tableIndx,
                                                 blockIdx_, usedCoreNum_, coreSyncWorkspaceGm_.GetPhyAddr(0),
                                                 (__ubuf__ int64_t*)threadCountKeysToExportUB_.GetPhyAddr());
@@ -342,8 +342,8 @@ __aicore__ inline void EmbeddingHashTableExport<T>::Process()
             outCounterGm_.GetPhyAddr(0), outFilterFlagGm_.GetPhyAddr(0), outValueGm_.GetPhyAddr(0),
             (__ubuf__ int64_t*)threadCountReFreshExportFlagUB_.GetPhyAddr(),
             (__ubuf__ int64_t*)threadCountKeysToExportSumUB_.GetPhyAddr());
-        ReduceSum<int64_t>(threadCountReFreshExportFlagUB_[maxThreadNum_], threadCountReFreshExportFlagUB_,
-                           threadCountKeysToExportUB_, usedThreadNum_);
+        Reduce<ReduceType::SUM, int64_t>(threadCountReFreshExportFlagUB_[maxThreadNum_],
+                                         threadCountReFreshExportFlagUB_, threadCountKeysToExportUB_, usedThreadNum_);
         asc_vf_call<AtomicSubToGm<T>>(dim3{static_cast<uint32_t>(1)}, maxCoreNum_, maxThreadNum_, blockIdx_,
                                       usedCoreNum_, tableHandleStructGm_.GetPhyAddr(0),
                                       (__ubuf__ int64_t*)threadCountReFreshExportFlagUB_.GetPhyAddr());

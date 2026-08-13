@@ -41,7 +41,7 @@ public:
                                    TBuf<>& workLocalUB, uint32_t dataCount)
     {
         LocalTensor<T> maxOutLocal = maxUB.Get<T>();
-        ReduceMax<T>(maxOutLocal, xLocal, xLocal, dataCount, true);
+        Reduce<ReduceType::MAX, T>(maxOutLocal, xLocal, xLocal, dataCount, true);
         // pipev
     }
 
@@ -69,7 +69,7 @@ public:
         LocalTensor<float> maxOutLocal = maxUB.Get<float>();
         Cast(castToFP32, xLocal, RoundMode::CAST_NONE, dataCount);
         // pipev
-        ReduceMax<float>(maxOutLocal, castToFP32, castToFP32, dataCount, true);
+        Reduce<ReduceType::MAX, float>(maxOutLocal, castToFP32, castToFP32, dataCount, true);
         // pipev
     }
 
@@ -319,7 +319,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3BigKernelMulCore<T1, T2, TINDEX>::Comp
     LocalTensor<uint8_t> maskNanLocal = maskNanUB.Get<uint8_t>();
     LocalTensor<float> castBuffLocal = castBuff.Get<float>();
     LocalTensor<T2> maxOutLocal = maxUBOutput.Get<T2>();
-    ReduceMax<T2>(maxOutLocal, maxUBLocal, maxUBLocal, tilingData->multiCoreNum, true);
+    Reduce<ReduceType::MAX, T2>(maxOutLocal, maxUBLocal, maxUBLocal, tilingData->multiCoreNum, true);
 
     event_t eventIdVtoS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
     SetFlag<HardEvent::V_S>(eventIdVtoS);
@@ -347,7 +347,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3BigKernelMulCore<T1, T2, TINDEX>::Comp
         LocalTensor<float> nanMaxIndex = nanMaxIndexUB.Get<float>();
         Select(castBuffLocal, maskNanLocal, indicesLocal, float(-1), SELMODE::VSEL_TENSOR_SCALAR_MODE,
                tilingData->multiCoreNum);
-        ReduceMax<float>(nanMaxIndex, castBuffLocal, castBuffLocal, tilingData->multiCoreNum, false);
+        Reduce<ReduceType::MAX, float>(nanMaxIndex, castBuffLocal, castBuffLocal, tilingData->multiCoreNum, false);
 
         event_t eventIdVtoS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(eventIdVtoS);
@@ -512,7 +512,7 @@ __aicore__ inline void MaxPoolWithArgmaxV3BigKernelMulCore<T1, T2, TINDEX>::GetI
 
     LocalTensor<float> nanMaxIndex = nanMaxIndexUB.Get<float>();
 
-    ReduceMax<float>(nanMaxIndex, indicesMaxLocal, indicesMaxLocal, dataCount, false);
+    Reduce<ReduceType::MAX, float>(nanMaxIndex, indicesMaxLocal, indicesMaxLocal, dataCount, false);
 
     event_t eventIdVtoS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
     SetFlag<HardEvent::V_S>(eventIdVtoS);

@@ -292,7 +292,7 @@ private:
             AscendC::MicroAPI::RegTensor<float>
                 vreg10; // Duplicate之后的scale，为了和input一起得到y————isSymmetric可复用
 
-            AscendC::MicroAPI::RegTensor<float> vreg16; // input/scale————isSymmetric可复用，作为input/scale+offset
+            AscendC::MicroAPI::RegTensor<float> vreg16;      // input/scale————isSymmetric可复用，作为input/scale+offset
             AscendC::MicroAPI::RegTensor<int16_t> vreg17;    // cast成最终y之前的int16类型
             AscendC::MicroAPI::RegTensor<half> vreg18;       // cast成最终y之前的half类型
             AscendC::MicroAPI::RegTensor<yCopyDtype> vreg19; // 最终y
@@ -331,10 +331,10 @@ private:
             if constexpr (isSymmetrical == true) {
                 for (uint16_t j = 0; j < vfLoop; j++) {
                     preg0 = AscendC::MicroAPI::UpdateMask<float>(sreg0);
-                    AscendC::MicroAPI::DataCopy<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                    AscendC::MicroAPI::LoadAlign<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
                         vreg1, xAddr + multiRow * rowCount + j * VL);
                     AscendC::MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vreg3, vreg1, preg0);
-                    AscendC::MicroAPI::DataCopy<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                    AscendC::MicroAPI::LoadAlign<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
                         vreg2, smoothAddr + j * VL);
                     AscendC::MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vreg4, vreg2, preg0);
                     AscendC::MicroAPI::Mul(vreg3, vreg3, vreg4, preg0);
@@ -352,10 +352,10 @@ private:
                 AscendC::MicroAPI::Duplicate(vregMinX, POS_INFINITY);
                 for (uint16_t j = 0; j < vfLoop - 1; j++) {
                     preg0 = AscendC::MicroAPI::UpdateMask<float>(sreg0);
-                    AscendC::MicroAPI::DataCopy<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                    AscendC::MicroAPI::LoadAlign<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
                         vreg1, xAddr + multiRow * rowCount + j * VL);
                     AscendC::MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vreg3, vreg1, preg0);
-                    AscendC::MicroAPI::DataCopy<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                    AscendC::MicroAPI::LoadAlign<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
                         vreg2, smoothAddr + j * VL);
                     AscendC::MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vreg4, vreg2, preg0);
                     AscendC::MicroAPI::Mul(vreg3, vreg3, vreg4, preg0);
@@ -366,10 +366,10 @@ private:
                 AscendC::MicroAPI::Reduce<MicroAPI::ReduceType::MIN>(vregReduceMinX, vregMinX, preg1);
 
                 preg4 = AscendC::MicroAPI::UpdateMask<float>(tailNum);
-                AscendC::MicroAPI::DataCopy<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                AscendC::MicroAPI::LoadAlign<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
                     vreg1, xAddr + multiRow * rowCount + (vfLoop - 1) * VL);
                 AscendC::MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vreg3, vreg1, preg4);
-                AscendC::MicroAPI::DataCopy<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                AscendC::MicroAPI::LoadAlign<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
                     vreg2, smoothAddr + (vfLoop - 1) * VL);
                 AscendC::MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vreg4, vreg2, preg4);
                 AscendC::MicroAPI::Mul(vreg3, vreg3, vreg4, preg4);
@@ -398,11 +398,11 @@ private:
             for (uint16_t j = 0; j < vfLoop; j++) {
                 auto addr = yAddr + multiRow * outAlignLen + j * VL;
                 preg2 = AscendC::MicroAPI::UpdateMask<float>(sreg1);
-                AscendC::MicroAPI::DataCopy<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                AscendC::MicroAPI::LoadAlign<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
                     vreg1, xAddr + multiRow * rowCount + j * VL);
                 AscendC::MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vreg3, vreg1, preg2);
-                AscendC::MicroAPI::DataCopy<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg2,
-                                                                                                  smoothAddr + j * VL);
+                AscendC::MicroAPI::LoadAlign<xDtype, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg2,
+                                                                                                   smoothAddr + j * VL);
                 AscendC::MicroAPI::Cast<float, xDtype, castTraitB16ToB32>(vreg4, vreg2, preg2);
                 AscendC::MicroAPI::Mul(vreg3, vreg3, vreg4, preg2);
                 if constexpr (isSymmetrical == true) {
@@ -430,11 +430,11 @@ private:
                     addr = yAddr + (multiRow * outAlignLen + j * VL) / 2;
                 }
                 if constexpr (IsSameType<yDtype, int4b_t>::value) {
-                    AscendC::MicroAPI::DataCopy<yCopyDtype, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(addr, vreg19,
-                                                                                                          preg3);
+                    AscendC::MicroAPI::StoreAlign<yCopyDtype, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
+                        addr, vreg19, preg3);
                 } else {
-                    AscendC::MicroAPI::DataCopy<yCopyDtype, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(addr, vreg19,
-                                                                                                          preg2);
+                    AscendC::MicroAPI::StoreAlign<yCopyDtype, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
+                        addr, vreg19, preg2);
                 }
             }
             AscendC::MicroAPI::StoreUnAlignPost(scaleAddr, ureg0, 0);

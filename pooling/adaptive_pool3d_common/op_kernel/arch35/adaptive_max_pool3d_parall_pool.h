@@ -354,35 +354,35 @@ __aicore__ inline void AdaptiveMaxPool3dParaPool<T, U>::CustomSelect(
             auto dstOfset = outAddr + dstStrideOfset;
             auto dstIdxOfset = outIndexAddr + dstStrideOfset;
 
-            MicroAPI::DataCopy(maxReg, srcOfset);
-            MicroAPI::DataCopy(maxIndexReg, srcIdxOfset);
+            MicroAPI::LoadAlign(maxReg, srcOfset);
+            MicroAPI::LoadAlign(maxIndexReg, srcIdxOfset);
             if constexpr (!IsSameType<T, float>::value) {
-                MicroAPI::DataCopy(maxIndexReg1, srcIdxOfset + vfLenInt);
+                MicroAPI::LoadAlign(maxIndexReg1, srcIdxOfset + vfLenInt);
             }
             for (uint16_t k = 1; k < kernelSize; k++) {
-                MicroAPI::DataCopy(inputReg, srcOfset + k * vfLen);
+                MicroAPI::LoadAlign(inputReg, srcOfset + k * vfLen);
                 MicroAPI::Compare<T, CMPMODE::GT>(cmpMask, inputReg, maxReg, fullMask);
                 MicroAPI::Compare<T, CMPMODE::NE>(cmpMaskNan, inputReg, inputReg, fullMask);
                 MicroAPI::Or(cmpMask, cmpMask, cmpMaskNan, fullMask);
                 AscendC::MicroAPI::Select(maxReg, inputReg, maxReg, cmpMask);
 
-                MicroAPI::DataCopy(inputIndexReg, srcIdxOfset + k * vfLen);
+                MicroAPI::LoadAlign(inputIndexReg, srcIdxOfset + k * vfLen);
                 if constexpr (IsSameType<T, float>::value) {
                     AscendC::MicroAPI::Select(maxIndexReg, inputIndexReg, maxIndexReg, cmpMask);
                 } else {
                     AscendC::MicroAPI::UnPack<AscendC::MicroAPI::HighLowPart::LOWEST>(cmpIndexMask, cmpMask);
                     AscendC::MicroAPI::Select(maxIndexReg, inputIndexReg, maxIndexReg, cmpIndexMask);
 
-                    MicroAPI::DataCopy(inputIndexReg, srcIdxOfset + k * vfLen + vfLenInt);
+                    MicroAPI::LoadAlign(inputIndexReg, srcIdxOfset + k * vfLen + vfLenInt);
                     AscendC::MicroAPI::UnPack<AscendC::MicroAPI::HighLowPart::HIGHEST>(cmpIndexMask, cmpMask);
                     AscendC::MicroAPI::Select(maxIndexReg1, inputIndexReg, maxIndexReg1, cmpIndexMask);
                 }
             }
 
-            MicroAPI::DataCopy(dstOfset, maxReg, fullMask);
-            MicroAPI::DataCopy(dstIdxOfset, maxIndexReg, indexMask);
+            MicroAPI::LoadAlign(dstOfset, maxReg, fullMask);
+            MicroAPI::LoadAlign(dstIdxOfset, maxIndexReg, indexMask);
             if constexpr (!IsSameType<T, float>::value) {
-                MicroAPI::DataCopy(dstIdxOfset + vfLenInt, maxIndexReg1, indexMask);
+                MicroAPI::StoreAlign(dstIdxOfset + vfLenInt, maxIndexReg1, indexMask);
             }
         }
     }
@@ -427,14 +427,14 @@ __aicore__ inline void AdaptiveMaxPool3dParaPool<T, U>::CustomSelectOnW(
                 auto dstIdxOfset = dstIdxOfsetOnD + hIdx * vfLen;
                 auto assistIdx = assistIdxOnD + hIdx * tilingData_.wIn + indexOfset;
 
-                MicroAPI::DataCopy(maxReg, srcOfset);
+                MicroAPI::LoadAlign(maxReg, srcOfset);
                 MicroAPI::Duplicate(inputIndexReg, assistIdx);
                 MicroAPI::Duplicate(maxIndexReg, assistIdx);
                 if constexpr (!IsSameType<T, float>::value) {
                     MicroAPI::Duplicate(maxIndexReg1, assistIdx);
                 }
                 for (uint16_t k = 1; k < kernelSize; k++) {
-                    MicroAPI::DataCopy(inputReg, srcOfset + k * vfLen);
+                    MicroAPI::LoadAlign(inputReg, srcOfset + k * vfLen);
                     MicroAPI::Compare<T, CMPMODE::GT>(cmpMask, inputReg, maxReg, fullMask);
                     MicroAPI::Compare<T, CMPMODE::NE>(cmpMaskNan, inputReg, inputReg, fullMask);
                     MicroAPI::Or(cmpMask, cmpMask, cmpMaskNan, fullMask);
@@ -451,10 +451,10 @@ __aicore__ inline void AdaptiveMaxPool3dParaPool<T, U>::CustomSelectOnW(
                         AscendC::MicroAPI::Select(maxIndexReg1, inputIndexReg, maxIndexReg1, cmpIndexMask);
                     }
                 }
-                MicroAPI::DataCopy(dstIdxOfset, maxIndexReg, indexMask);
-                MicroAPI::DataCopy(dstOfset, maxReg, fullMask);
+                MicroAPI::LoadAlign(dstIdxOfset, maxIndexReg, indexMask);
+                MicroAPI::LoadAlign(dstOfset, maxReg, fullMask);
                 if constexpr (!IsSameType<T, float>::value) {
-                    MicroAPI::DataCopy(dstIdxOfset + vfLenInt, maxIndexReg1, indexMask);
+                    MicroAPI::StoreAlign(dstIdxOfset + vfLenInt, maxIndexReg1, indexMask);
                 }
             }
         }

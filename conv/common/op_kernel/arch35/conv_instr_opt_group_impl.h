@@ -70,12 +70,12 @@ public:
             copyParamsHWC.loopInfo.loopSrcStride[NDDMA_LOOP1_INDEX] = curSrcCoOpt;
             copyParamsHWC.loopInfo.loopSrcStride[NDDMA_LOOP3_INDEX] = curSrcCoOpt * self_->ctx.ciPerGroup;
             copyParamsHWC.loopInfo.loopSize[NDDMA_LOOP2_INDEX] = self_->ctx.singleGroups;
-            DataCopy<typename Intf::WeightT, NDDMA_HWC_DIMS, kDefaultMultiCopyConfig>(
-                ndTensor, self_->ctx.bgm[gmOffset], copyParamsHWC);
+            LoadAlign<typename Intf::WeightT, NDDMA_HWC_DIMS, kDefaultNdDmaConfig>(ndTensor, self_->ctx.bgm[gmOffset],
+                                                                                   copyParamsHWC);
         } else {
             copyParams.loopInfo.loopSize[NDDMA_LOOP2_INDEX] = self_->ctx.singleGroups;
-            DataCopy<typename Intf::WeightT, NDDMA_DIMS, kDefaultMultiCopyConfig>(ndTensor, self_->ctx.bgm[gmOffset],
-                                                                                  copyParams);
+            LoadAlign<typename Intf::WeightT, NDDMA_DIMS, kDefaultNdDmaConfig>(ndTensor, self_->ctx.bgm[gmOffset],
+                                                                               copyParams);
         }
     }
 
@@ -116,8 +116,8 @@ private:
 
 private:
     Intf* self_ = nullptr;
-    MultiCopyParams<typename Intf::WeightT, NDDMA_DIMS> copyParams;
-    MultiCopyParams<typename Intf::WeightT, NDDMA_HWC_DIMS> copyParamsHWC;
+    NdDmaParams<typename Intf::WeightT, NDDMA_DIMS> copyParams;
+    NdDmaParams<typename Intf::WeightT, NDDMA_HWC_DIMS> copyParamsHWC;
     LocalTensor<typename Intf::WeightT> ndTensor;
 };
 
@@ -176,7 +176,7 @@ private:
         SetFlag<HardEvent::S_V>(eventId);
         WaitFlag<HardEvent::S_V>(eventId);
 
-        __local_mem__ IndexT* indexAddr = (__local_mem__ IndexT*)indexTensor.GetPhyAddr();
+        __ubuf__ IndexT* indexAddr = (__ubuf__ IndexT*)indexTensor.GetPhyAddr();
         uint16_t repeatTimes = static_cast<uint16_t>(REG_SIZE / sizeof(IndexT) / Intf::k0 - 1);
         uint8_t dstOffset = Intf::k0;
         uint8_t elesPerRepeat = Intf::k0;
@@ -191,12 +191,12 @@ private:
         __VEC_SCOPE__
         {
             MicroAPI::RegTensor<IndexT> indexReg;
-            MicroAPI::DataCopy<IndexT>(indexReg, indexAddr);
+            MicroAPI::LoadAlign<IndexT>(indexReg, indexAddr);
             MicroAPI::MaskReg maskReg = MicroAPI::UpdateMask<IndexT>(maskL);
 
             for (uint16_t repeat = 0; repeat < repeatTimes; ++repeat) {
                 MicroAPI::Adds<IndexT, IndexT>(indexReg, indexReg, nStride, maskReg);
-                MicroAPI::DataCopy<IndexT>(indexAddr + dstOffset, indexReg, maskReg);
+                MicroAPI::StoreAlign<IndexT>(indexAddr + dstOffset, indexReg, maskReg);
                 dstOffset += elesPerRepeat;
             }
         }
@@ -225,11 +225,11 @@ private:
                 vstsMaskReg = MicroAPI::CreateMask<DstT, MicroAPI::MaskPattern::ALL>();
             }
 
-            __local_mem__ SrcT* srcAddr = (__local_mem__ SrcT*)ndTensor.GetPhyAddr();
-            __local_mem__ DstT* dstAddr = (__local_mem__ DstT*)self_->ctx.nzTensor.GetPhyAddr();
-            __local_mem__ IndexT* indexAddr = (__local_mem__ IndexT*)indexTensor.GetPhyAddr();
+            __ubuf__ SrcT* srcAddr = (__ubuf__ SrcT*)ndTensor.GetPhyAddr();
+            __ubuf__ DstT* dstAddr = (__ubuf__ DstT*)self_->ctx.nzTensor.GetPhyAddr();
+            __ubuf__ IndexT* indexAddr = (__ubuf__ IndexT*)indexTensor.GetPhyAddr();
 
-            MicroAPI::DataCopy<IndexT>(indexReg, indexAddr);
+            MicroAPI::LoadAlign<IndexT>(indexReg, indexAddr);
 
             for (uint16_t ci1OptIndex = 0; ci1OptIndex < ciLoopTimes; ++ci1OptIndex) {
                 for (uint16_t khkwIndex = 0; khkwIndex < khkwLoopTimes; ++khkwIndex) {
@@ -238,18 +238,17 @@ private:
                         uint32_t dstOffset = ci1OptIndex * dstCiStride + khkwIndex * dstKhKwStride +
                                              coOptIndex * dstCoStride;
 
-                        MicroAPI::DataCopyGather<RegT, SrcT, IndexT>(gatherReg, srcAddr + srcOffset, indexReg,
-                                                                     gatherMaskReg);
+                        MicroAPI::Gather<RegT, SrcT, IndexT>(gatherReg, srcAddr + srcOffset, indexReg, gatherMaskReg);
 
                         if constexpr (Intf::isQuantScene) {
                             // Remove the higher zeros of the int16_t data gathered by the Micro Gather instr
                             MicroAPI::Pack<uint8_t, RegT, MicroAPI::HighLowPart::LOWEST>(
                                 (MicroAPI::RegTensor<uint8_t>&)gatherReg, gatherReg);
-                            MicroAPI::DataCopy<DstT>(dstAddr + dstOffset, (MicroAPI::RegTensor<DstT>&)gatherReg,
-                                                     vstsMaskReg);
+                            MicroAPI::StoreAlign<DstT>(dstAddr + dstOffset, (MicroAPI::RegTensor<DstT>&)gatherReg,
+                                                       vstsMaskReg);
                         } else {
-                            MicroAPI::DataCopy<DstT>(dstAddr + dstOffset, (MicroAPI::RegTensor<DstT>&)gatherReg,
-                                                     vstsMaskReg);
+                            MicroAPI::StoreAlign<DstT>(dstAddr + dstOffset, (MicroAPI::RegTensor<DstT>&)gatherReg,
+                                                       vstsMaskReg);
                         }
                     }
                 }
@@ -283,11 +282,11 @@ private:
                 vstsMaskReg = MicroAPI::CreateMask<DstT, MicroAPI::MaskPattern::ALL>();
             }
 
-            __local_mem__ SrcT* srcAddr = (__local_mem__ SrcT*)ndTensor.GetPhyAddr();
-            __local_mem__ DstT* dstAddr = (__local_mem__ DstT*)self_->ctx.nzTensor.GetPhyAddr();
-            __local_mem__ IndexT* indexAddr = (__local_mem__ IndexT*)indexTensor.GetPhyAddr();
+            __ubuf__ SrcT* srcAddr = (__ubuf__ SrcT*)ndTensor.GetPhyAddr();
+            __ubuf__ DstT* dstAddr = (__ubuf__ DstT*)self_->ctx.nzTensor.GetPhyAddr();
+            __ubuf__ IndexT* indexAddr = (__ubuf__ IndexT*)indexTensor.GetPhyAddr();
 
-            MicroAPI::DataCopy<IndexT>(indexReg, indexAddr);
+            MicroAPI::LoadAlign<IndexT>(indexReg, indexAddr);
 
             for (uint16_t kdIndex = 0; kdIndex < kdLoopTimes; ++kdIndex) {
                 for (uint16_t ci1OptIndex = 0; ci1OptIndex < ciLoopTimes; ++ci1OptIndex) {
@@ -298,16 +297,16 @@ private:
                             uint32_t dstOffset = kdIndex * dstKdStride + ci1OptIndex * dstCiStride +
                                                  khkwIndex * dstKhKwStride + coOptIndex * dstCoStride;
 
-                            MicroAPI::DataCopyGather<RegT, SrcT, IndexT>(gatherReg, srcAddr + srcOffset, indexReg,
-                                                                         gatherMaskReg);
+                            MicroAPI::Gather<RegT, SrcT, IndexT>(gatherReg, srcAddr + srcOffset, indexReg,
+                                                                 gatherMaskReg);
 
                             if constexpr (Intf::isQuantScene) {
                                 MicroAPI::Pack<uint8_t, RegT, MicroAPI::HighLowPart::LOWEST>(
                                     (MicroAPI::RegTensor<uint8_t>&)gatherReg, gatherReg);
-                                MicroAPI::DataCopy<DstT>(dstAddr + dstOffset, (MicroAPI::RegTensor<DstT>&)gatherReg,
-                                                         vstsMaskReg);
+                                MicroAPI::StoreAlign<DstT>(dstAddr + dstOffset, (MicroAPI::RegTensor<DstT>&)gatherReg,
+                                                           vstsMaskReg);
                             } else {
-                                MicroAPI::DataCopy<DstT>(dstAddr + dstOffset, gatherReg, vstsMaskReg);
+                                MicroAPI::StoreAlign<DstT>(dstAddr + dstOffset, gatherReg, vstsMaskReg);
                             }
                         }
                     }
@@ -344,11 +343,11 @@ private:
                 vstsMaskReg = MicroAPI::CreateMask<DstT, MicroAPI::MaskPattern::ALL>();
             }
 
-            __local_mem__ SrcT* srcAddr = (__local_mem__ SrcT*)ndTensor.GetPhyAddr();
-            __local_mem__ DstT* dstAddr = (__local_mem__ DstT*)self_->ctx.nzTensor.GetPhyAddr();
-            __local_mem__ IndexT* indexAddr = (__local_mem__ IndexT*)indexTensor.GetPhyAddr();
+            __ubuf__ SrcT* srcAddr = (__ubuf__ SrcT*)ndTensor.GetPhyAddr();
+            __ubuf__ DstT* dstAddr = (__ubuf__ DstT*)self_->ctx.nzTensor.GetPhyAddr();
+            __ubuf__ IndexT* indexAddr = (__ubuf__ IndexT*)indexTensor.GetPhyAddr();
 
-            MicroAPI::DataCopy<IndexT>(indexReg, indexAddr);
+            MicroAPI::LoadAlign<IndexT>(indexReg, indexAddr);
 
             for (uint16_t kdIndex = 0; kdIndex < kdLoopTimes; ++kdIndex) {
                 for (uint16_t ci1OptIndex = 0; ci1OptIndex < ciLoopTimes; ++ci1OptIndex) {
@@ -359,16 +358,16 @@ private:
                             uint32_t dstOffset = kdIndex * dstKdStride + ci1OptIndex * dstCiStride +
                                                  khkwIndex * dstKhKwStride + coOptIndex * dstCoStride;
 
-                            MicroAPI::DataCopyGather<RegT, SrcT, IndexT>(gatherReg, srcAddr + srcOffset, indexReg,
-                                                                         gatherMaskReg);
+                            MicroAPI::Gather<RegT, SrcT, IndexT>(gatherReg, srcAddr + srcOffset, indexReg,
+                                                                 gatherMaskReg);
                             if constexpr (Intf::isQuantScene) {
                                 // Remove the higher zeros of the int16_t data gathered by the Micro Gather instr
                                 MicroAPI::Pack<uint8_t, RegT, MicroAPI::HighLowPart::LOWEST>(
                                     (MicroAPI::RegTensor<uint8_t>&)gatherReg, gatherReg);
-                                MicroAPI::DataCopy<DstT>(dstAddr + dstOffset, (MicroAPI::RegTensor<DstT>&)gatherReg,
-                                                         vstsMaskReg);
+                                MicroAPI::StoreAlign<DstT>(dstAddr + dstOffset, (MicroAPI::RegTensor<DstT>&)gatherReg,
+                                                           vstsMaskReg);
                             } else {
-                                MicroAPI::DataCopy<DstT>(dstAddr + dstOffset, gatherReg, vstsMaskReg);
+                                MicroAPI::StoreAlign<DstT>(dstAddr + dstOffset, gatherReg, vstsMaskReg);
                             }
                         }
                     }
@@ -401,11 +400,11 @@ private:
                 vstsMaskReg = MicroAPI::CreateMask<DstT, MicroAPI::MaskPattern::ALL>();
             }
 
-            __local_mem__ SrcT* srcAddr = (__local_mem__ SrcT*)ndTensor.GetPhyAddr();
-            __local_mem__ DstT* dstAddr = (__local_mem__ DstT*)self_->ctx.nzTensor.GetPhyAddr();
-            __local_mem__ IndexT* indexAddr = (__local_mem__ IndexT*)indexTensor.GetPhyAddr();
+            __ubuf__ SrcT* srcAddr = (__ubuf__ SrcT*)ndTensor.GetPhyAddr();
+            __ubuf__ DstT* dstAddr = (__ubuf__ DstT*)self_->ctx.nzTensor.GetPhyAddr();
+            __ubuf__ IndexT* indexAddr = (__ubuf__ IndexT*)indexTensor.GetPhyAddr();
 
-            MicroAPI::DataCopy<IndexT>(indexReg, indexAddr);
+            MicroAPI::LoadAlign<IndexT>(indexReg, indexAddr);
 
             for (uint16_t ci1OptIndex = 0; ci1OptIndex < ciLoopTimes; ++ci1OptIndex) {
                 for (uint16_t khkwIndex = 0; khkwIndex < khkwLoopTimes; ++khkwIndex) {
@@ -414,16 +413,15 @@ private:
                                              coOptIndex * srcCoStride;
                         uint32_t dstOffset = ci1OptIndex * dstCiStride + khkwIndex * dstKhKwStride +
                                              coOptIndex * dstCoStride;
-                        MicroAPI::DataCopyGather<RegT, SrcT, IndexT>(gatherReg, srcAddr + srcOffset, indexReg,
-                                                                     gatherMaskReg);
+                        MicroAPI::Gather<RegT, SrcT, IndexT>(gatherReg, srcAddr + srcOffset, indexReg, gatherMaskReg);
                         if constexpr (Intf::isQuantScene) {
                             // Remove the higher zeros of the int16_t data gathered by the Micro Gather instr
                             MicroAPI::Pack<uint8_t, RegT, MicroAPI::HighLowPart::LOWEST>(
                                 (MicroAPI::RegTensor<uint8_t>&)gatherReg, gatherReg);
-                            MicroAPI::DataCopy<DstT>(dstAddr + dstOffset, (MicroAPI::RegTensor<DstT>&)gatherReg,
-                                                     vstsMaskReg);
+                            MicroAPI::StoreAlign<DstT>(dstAddr + dstOffset, (MicroAPI::RegTensor<DstT>&)gatherReg,
+                                                       vstsMaskReg);
                         } else {
-                            MicroAPI::DataCopy<DstT>(dstAddr + dstOffset, gatherReg, vstsMaskReg);
+                            MicroAPI::StoreAlign<DstT>(dstAddr + dstOffset, gatherReg, vstsMaskReg);
                         }
                     }
                 }
@@ -463,10 +461,10 @@ public:
         }
 
         if constexpr (!Intf::bL1DBFlag) {
-            DataCopy<typename Intf::WeightT>(self_->ctx.bl1, self_->ctx.nzTensor[srcOffset], copyParams);
+            LoadAlign<typename Intf::WeightT>(self_->ctx.bl1, self_->ctx.nzTensor[srcOffset], copyParams);
         } else {
-            DataCopy<typename Intf::WeightT>(self_->ctx.bl1[self_->ctx.pingPongFlag * self_->ctx.bL1SpaceSize],
-                                             self_->ctx.nzTensor[srcOffset], copyParams);
+            LoadAlign<typename Intf::WeightT>(self_->ctx.bl1[self_->ctx.pingPongFlag * self_->ctx.bL1SpaceSize],
+                                              self_->ctx.nzTensor[srcOffset], copyParams);
             self_->ctx.pingPongFlag ^= 1;
         }
     }

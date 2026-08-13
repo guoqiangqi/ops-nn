@@ -208,8 +208,8 @@ __aicore__ inline void HeavisideND<T>::Compute(int64_t dataCount)
         PipeBarrier<PIPE_V>();
 
         // 复用selMaskOne，标记0元素用于取对应位置values值
-        CompareScalar(selMaskOne, x1TensorCast, (float)0, CMPMODE::NE, tmpDataCount);
-        CompareScalar(selMaskTwo, x1TensorCast, (float)0, CMPMODE::LE, tmpDataCount);
+        Compares(selMaskOne, x1TensorCast, (float)0, CMPMODE::NE, tmpDataCount);
+        Compares(selMaskTwo, x1TensorCast, (float)0, CMPMODE::LE, tmpDataCount);
         PipeBarrier<PIPE_V>();
 
         Maxs(x1TensorCast, x1TensorCast, (float)0, tmpDataCount);
@@ -236,8 +236,8 @@ __aicore__ inline void HeavisideND<T>::Compute(int64_t dataCount)
         PipeBarrier<PIPE_V>();
 
         // 复用selMaskOne，标记0元素位置
-        CompareScalar(selMaskOne, x1Tensor, (T)0, CMPMODE::NE, tmpDataCount);
-        CompareScalar(selMaskTwo, x1Tensor, (T)0, CMPMODE::LE, tmpDataCount);
+        Compares(selMaskOne, x1Tensor, (T)0, CMPMODE::NE, tmpDataCount);
+        Compares(selMaskTwo, x1Tensor, (T)0, CMPMODE::LE, tmpDataCount);
         PipeBarrier<PIPE_V>();
 
         Maxs(x1Tensor, x1Tensor, (T)0, tmpDataCount);

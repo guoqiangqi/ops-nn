@@ -219,10 +219,10 @@ __aicore__ inline void LogitGradND<T>::ComputeStepTwo(int64_t dataCount)
     float hi = static_cast<float>(1.0) - epslion;
 
     auto tmpDataCount = (dataCount + ONE_REPEAT_ELE_NUM_FP32 - 1) / ONE_REPEAT_ELE_NUM_FP32 * ONE_REPEAT_ELE_NUM_FP32;
-    CompareScalar(selMaskOne, x1TensorFp32, (float)lo, CMPMODE::GE, tmpDataCount);
+    Compares(selMaskOne, x1TensorFp32, (float)lo, CMPMODE::GE, tmpDataCount);
     PipeBarrier<PIPE_V>();
 
-    CompareScalar(selMaskTwo, x1TensorFp32, (float)hi, CMPMODE::LE, tmpDataCount);
+    Compares(selMaskTwo, x1TensorFp32, (float)hi, CMPMODE::LE, tmpDataCount);
     PipeBarrier<PIPE_V>();
 
     auto tmpMaskOne = selMaskOne.template ReinterpretCast<uint16_t>();

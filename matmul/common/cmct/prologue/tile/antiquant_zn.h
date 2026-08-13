@@ -67,11 +67,11 @@ struct AntiquantImpl<
 
             for (uint16_t loopN1Idx = 0; loopN1Idx < static_cast<uint16_t>(loopN1); loopN1Idx++) {
                 // DIST_BLK 的含义为读取一个32B(即16个数)的数据，广播到256B(即128个数)
-                MicroAPI::DataCopy<DtypeOut, LD_DIST_SCALE>(antiQuantScaleVreg,
-                                                            addrScale + loopN1Idx * AscendC::BLOCK_CUBE);
+                MicroAPI::LoadAlign<DtypeOut, LD_DIST_SCALE>(antiQuantScaleVreg,
+                                                             addrScale + loopN1Idx * AscendC::BLOCK_CUBE);
                 if constexpr (HasAntiQuantOffset) {
-                    MicroAPI::DataCopy<DtypeOut, LD_DIST_SCALE>(antiQuantOffsetVreg,
-                                                                addrOffset + loopN1Idx * AscendC::BLOCK_CUBE);
+                    MicroAPI::LoadAlign<DtypeOut, LD_DIST_SCALE>(antiQuantOffsetVreg,
+                                                                 addrOffset + loopN1Idx * AscendC::BLOCK_CUBE);
                 }
 
                 for (uint16_t LoopInnerNumIdx = 0; LoopInnerNumIdx < static_cast<uint16_t>(loopInnerNum);
@@ -79,7 +79,7 @@ struct AntiquantImpl<
                     // DIST_UNPACK4_B8 表示搬运模式如下，Vn中一个数字4bit(0.5Byte)：
                     // Vn 0 1 2 3 4 5 6 7 8 9 a b c d e f
                     // Vd 0 1 x x x x x x 2 3 x x x x x x
-                    MicroAPI::DataCopy<DtypeIn, LD_DIST_W>(
+                    MicroAPI::LoadAlign<DtypeIn, LD_DIST_W>(
                         weightS4Vreg, (__ubuf__ DtypeIn*)(addrIn + loopN1Idx * (AscendC::BLOCK_CUBE >> 1) * Policy::K +
                                                           LoopInnerNumIdx * (AscendC::VECTOR_REG_WIDTH >> 2)));
                     // PART_P0 表示按照如下形式处理做cast：
@@ -93,8 +93,8 @@ struct AntiquantImpl<
 
                     MicroAPI::AddrReg weightF16PhyAddrReg = MicroAPI::CreateAddrReg<DtypeOut>(
                         loopN1Idx, loopN1DstStride, LoopInnerNumIdx, innerDstStride);
-                    MicroAPI::DataCopy<DtypeOut, MicroAPI::StoreDist::DIST_NORM_B16>(addrOut, weightF16Vreg,
-                                                                                     weightF16PhyAddrReg, maskAll);
+                    MicroAPI::StoreAlign<DtypeOut, MicroAPI::StoreDist::DIST_NORM_B16>(addrOut, weightF16Vreg,
+                                                                                       weightF16PhyAddrReg, maskAll);
                 }
             }
         }
@@ -113,7 +113,6 @@ struct AntiquantImpl<
                                        AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, AscendC::int4b_t> &&
                                        QUANT_TYPE<decltype(TensorTraitScale{}.GetShape())> == QuantType::PER_GROUP>> {
     using DtypeIn = AscendC::PrimT<TensorTraitIn>;
-    using DtypeOut = AscendC::PrimT<AscendC::Std::remove_cvref_t<decltype(TensorOut{}.GetTensorTrait())>>;
     using Policy = AntiquantFixTilePrivate<N, K, BufNum, HasAntiQuantOffset>;
 
     __aicore__ inline static void Run(const TensorOut& tensorOut, const AscendC::LocalTensor<TensorTraitIn>& tensorIn,
@@ -222,9 +221,9 @@ private:
                 MicroAPI::AddrReg aregScale = MicroAPI::CreateAddrReg<DtypeOut>(n1Idx, BLK_ELEM<DtypeOut>, groupIdx,
                                                                                 Policy::N);
                 // 每次处理 128 个数, scale broadcast 为 128 个数 (256B)
-                MicroAPI::DataCopy<DtypeOut, MicroAPI::LoadDist::DIST_BLK>(scale, p.addrScale, aregScale);
+                MicroAPI::LoadAlign<DtypeOut, MicroAPI::LoadDist::DIST_BLK>(scale, p.addrScale, aregScale);
                 if constexpr (Policy::HAS_OFFSET) {
-                    MicroAPI::DataCopy<DtypeOut, MicroAPI::LoadDist::DIST_BLK>(offset, p.addrOffset, aregScale);
+                    MicroAPI::LoadAlign<DtypeOut, MicroAPI::LoadDist::DIST_BLK>(offset, p.addrOffset, aregScale);
                 }
                 for (uint16_t regIdx = 0; regIdx < p.regNumInMainGroup; ++regIdx) { // 按 128 个数迭代
                     // UNPK4_B8 表示按照如下形式载入：
@@ -232,7 +231,7 @@ private:
                     // Vd 1 2 0 0 0 0 0 0 3 4 0 0 0 0 0 0
                     MicroAPI::AddrReg aregWeightIn = MicroAPI::CreateAddrReg<uint8_t>(
                         n1Idx, p.n1SrcExtend, groupIdx, p.groupNumSrcExtend, regIdx, p.innerSrcExtend);
-                    MicroAPI::DataCopy<int4x2_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
+                    MicroAPI::LoadAlign<int4x2_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
                         wNzS4, (__ubuf__ int4x2_t*)(p.addrIn), aregWeightIn);
 
                     MicroAPI::Cast<DtypeOut, int4x2_t, S4_TO_FP16_TRAIT_ODD>(wNzF16, wNzS4, preg);
@@ -243,8 +242,8 @@ private:
 
                     MicroAPI::AddrReg aregWeightOut = MicroAPI::CreateAddrReg<DtypeOut>(
                         n1Idx, p.n1DstExtend, groupIdx, p.groupNumDstExtend, regIdx, p.innerDstExtend);
-                    MicroAPI::DataCopy<DtypeOut, MicroAPI::StoreDist::DIST_NORM_B16>(p.addrOut, wNzF16, aregWeightOut,
-                                                                                     preg);
+                    MicroAPI::StoreAlign<DtypeOut, MicroAPI::StoreDist::DIST_NORM_B16>(p.addrOut, wNzF16, aregWeightOut,
+                                                                                       preg);
                 }
             }
         }
@@ -290,9 +289,9 @@ private:
                 MicroAPI::AddrReg aregScale = MicroAPI::CreateAddrReg<DtypeOut>(n1Idx, BLK_ELEM<DtypeOut>, groupIdx,
                                                                                 Policy::N);
                 // 每次处理 128 个数, scale broadcast 为 128 个数 (256B)
-                MicroAPI::DataCopy<DtypeOut, MicroAPI::LoadDist::DIST_BLK>(scale, p.addrScale, aregScale);
+                MicroAPI::LoadAlign<DtypeOut, MicroAPI::LoadDist::DIST_BLK>(scale, p.addrScale, aregScale);
                 if constexpr (Policy::HAS_OFFSET) {
-                    MicroAPI::DataCopy<DtypeOut, MicroAPI::LoadDist::DIST_BLK>(offset, p.addrOffset, aregScale);
+                    MicroAPI::LoadAlign<DtypeOut, MicroAPI::LoadDist::DIST_BLK>(offset, p.addrOffset, aregScale);
                 }
                 for (uint16_t regIdx = 0; regIdx < p.regNumInMainGroup; ++regIdx) { // 按 128 个数迭代
                     // UNPK4_B8 表示按照如下形式载入：
@@ -300,7 +299,7 @@ private:
                     // Vd 1 2 0 0 0 0 0 0 3 4 0 0 0 0 0 0
                     MicroAPI::AddrReg aregWeightIn = MicroAPI::CreateAddrReg<uint8_t>(
                         n1Idx, p.n1SrcExtend, groupIdx, p.groupNumSrcExtend, regIdx, p.innerSrcExtend);
-                    MicroAPI::DataCopy<int4x2_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
+                    MicroAPI::LoadAlign<int4x2_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
                         wNzS4, (__ubuf__ int4x2_t*)(p.addrIn), aregWeightIn);
 
                     MicroAPI::Cast<DtypeOut, int4x2_t, S4_TO_FP16_TRAIT_ODD>(wNzF16, wNzS4, preg);
@@ -311,25 +310,25 @@ private:
 
                     MicroAPI::AddrReg aregWeightOut = MicroAPI::CreateAddrReg<DtypeOut>(
                         n1Idx, p.n1DstExtend, groupIdx, p.groupNumDstExtend, regIdx, p.innerDstExtend);
-                    MicroAPI::DataCopy<DtypeOut, MicroAPI::StoreDist::DIST_NORM_B16>(p.addrOut, wNzF16, aregWeightOut,
-                                                                                     preg);
+                    MicroAPI::StoreAlign<DtypeOut, MicroAPI::StoreDist::DIST_NORM_B16>(p.addrOut, wNzF16, aregWeightOut,
+                                                                                       preg);
                 }
             }
-            MicroAPI::DataCopy<DtypeOut, MicroAPI::LoadDist::DIST_BLK>(scale,
-                                                                       p.addrScaleTail + n1Idx * BLK_ELEM<DtypeOut>);
+            MicroAPI::LoadAlign<DtypeOut, MicroAPI::LoadDist::DIST_BLK>(scale,
+                                                                        p.addrScaleTail + n1Idx * BLK_ELEM<DtypeOut>);
             if constexpr (Policy::HAS_OFFSET) {
-                MicroAPI::DataCopy<DtypeOut, MicroAPI::LoadDist::DIST_BLK>(
+                MicroAPI::LoadAlign<DtypeOut, MicroAPI::LoadDist::DIST_BLK>(
                     offset, p.addrOffsetTail + n1Idx * BLK_ELEM<DtypeOut>);
             }
             for (uint16_t regIdx = 0; regIdx < p.regNumInTailGroup; ++regIdx) { // 按 128 个数迭代
-                MicroAPI::DataCopy<int4x2_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
+                MicroAPI::LoadAlign<int4x2_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
                     wNzS4, (__ubuf__ int4x2_t*)(p.addrInTail + n1Idx * p.n1SrcExtend + regIdx * p.innerSrcExtend));
                 MicroAPI::Cast<DtypeOut, int4x2_t, S4_TO_FP16_TRAIT_ODD>(wNzF16, wNzS4, preg);
                 if constexpr (Policy::HAS_OFFSET) {
                     MicroAPI::Add(wNzF16, wNzF16, offset, preg);
                 }
                 MicroAPI::Mul(wNzF16, wNzF16, scale, preg);
-                MicroAPI::DataCopy<DtypeOut, MicroAPI::StoreDist::DIST_NORM_B16>(
+                MicroAPI::StoreAlign<DtypeOut, MicroAPI::StoreDist::DIST_NORM_B16>(
                     p.addrOutTail + n1Idx * p.n1DstExtend + regIdx * p.innerDstExtend, wNzF16, preg);
             }
         }
@@ -347,7 +346,6 @@ struct AntiquantImpl<
                                        AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, fp4x2_e2m1_t> &&
                                        QUANT_TYPE<decltype(TensorTraitScale{}.GetShape())> == QuantType::PER_GROUP>> {
     using DtypeIn = AscendC::PrimT<AscendC::Std::remove_cvref_t<TensorTraitIn>>;
-    using DtypeOut = AscendC::PrimT<AscendC::Std::remove_cvref_t<decltype(TensorOut{}.GetTensorTrait())>>;
     using Policy = AntiquantFixTilePrivate<N, K, BufNum, HasAntiQuantOffset>;
     static constexpr uint64_t MX_GROUPSIZE = 32UL;
     static constexpr uint64_t BLOCK_CUBE = 16UL;

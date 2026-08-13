@@ -24,7 +24,7 @@
  *   2. UB: reserve SELECT_TMP_BYTES (8KB, Select mode1/2 framework tmp, MED-1)
  *      first, then size the per-tile element count by a conservative
  *      UB_FP32_SLOTS budget, capped at TILE_ELEM_NUM_TARGET (2048) and aligned
- *      DOWN to 64 elements (256B, MED-2) so CompareScalar/Select satisfy the
+ *      DOWN to 64 elements (256B, MED-2) so Compares/Select satisfy the
  *      256B count rule.
  *   3. TilingKey via ASCENDC_TPL_SEL_PARAM(dTypeVar, padTail, hasL1).  HAS_L1 is
  *      forced to 1 (host cannot read the Device GM scalar l1 at tiling time); the
@@ -56,7 +56,7 @@ using Ops::Base::GetUbBlockSize;
 // this ascend910b registry-invoke implementation -- see DESIGN s3.8 / MED-A.)
 constexpr uint32_t USER_WORKSPACE_SIZE = 0U;
 constexpr int64_t TYPE_SIZE_FP32 = 4; // internal compute dtype is fp32.
-// CompareScalar / Select count must be 256B aligned -> 256B / sizeof(fp32) = 64.
+// Compares / Select count must be 256B aligned -> 256B / sizeof(fp32) = 64.
 constexpr int64_t kCmpAlignElem = 256 / TYPE_SIZE_FP32;
 // Per-tile target element count (256B aligned: 2048 = 32 * 64).
 constexpr int64_t TILE_ELEM_NUM_TARGET = 2048;
@@ -230,7 +230,7 @@ static ge::graphStatus CalcUbFactor(gert::TilingContext* context, uint64_t ubSiz
         ubFactor = blockFactor;
     }
     ubFactor = FloorAlign(ubFactor, kCmpAlignElem);
-    // Floor at one 256B compute block so CompareScalar/Select alignment + tail
+    // Floor at one 256B compute block so Compares/Select alignment + tail
     // round-up (alignedNum) stay within the per-tile scratch buffers.
     if (ubFactor < kCmpAlignElem) {
         ubFactor = kCmpAlignElem;

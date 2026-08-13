@@ -170,7 +170,7 @@ __aicore__ inline void KernelSoftplusV2Grad<T>::Compute(int32_t progress)
 
     // 优化后的计算流程
     Muls(intermediate, selfFloat, this->betaVal, computeLength);
-    CompareScalar(linearMask, intermediate, this->thresholdVal, CMPMODE::GT, computeLength);
+    Compares(linearMask, intermediate, this->thresholdVal, CMPMODE::GT, computeLength);
 
     Muls(intermediate, intermediate, neg_one, computeLength);
     Exp(temp1, intermediate, computeLength);

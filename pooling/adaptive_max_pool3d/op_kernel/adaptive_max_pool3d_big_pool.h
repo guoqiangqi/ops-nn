@@ -38,7 +38,7 @@ public:
     {
         LocalTensor<T> maxOutLocal = maxUB.Get<T>();
         LocalTensor<T> workLocal = workLocalUB.Get<T>();
-        ReduceMax<T>(maxOutLocal, xLocal, workLocal, dataCount, true);
+        Reduce<ReduceType::MAX, T>(maxOutLocal, xLocal, workLocal, dataCount, true);
         PipeBarrier<PIPE_V>();
     }
 
@@ -68,7 +68,7 @@ public:
         LocalTensor<float> workLocal = workLocalUB.Get<float>();
         Cast(castToFP32, xLocal, RoundMode::CAST_NONE, dataCount);
         PipeBarrier<PIPE_V>();
-        ReduceMax<float>(maxOutLocal, castToFP32, workLocal, dataCount, true);
+        Reduce<ReduceType::MAX, float>(maxOutLocal, castToFP32, workLocal, dataCount, true);
         PipeBarrier<PIPE_V>();
     }
 
@@ -532,7 +532,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigPool<T1, T2>::GetIndexWithLastNan(Loc
 
     LocalTensor<float> workLocal = reduceWorkLocalUB.Get<float>();
     LocalTensor<float> nanMaxIndex = nanMaxIndexUB.Get<float>();
-    ReduceMax<float>(nanMaxIndex, indicesMaxLocal, workLocal, dataCount, false);
+    Reduce<ReduceType::MAX, float>(nanMaxIndex, indicesMaxLocal, workLocal, dataCount, false);
     PipeBarrier<PIPE_V>();
 
     event_t eventIDVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));

@@ -228,7 +228,7 @@ template <typename T_IN, int BUFFER_MODE>
 __aicore__ inline float MseLossV2<T_IN, BUFFER_MODE>::LocalReduceSum(LocalTensor<float>& src, int64_t count)
 {
     LocalTensor<float> red = reduceBuf_.Get<float>();
-    ReduceSum(red, src, red, static_cast<int32_t>(count));
+    Reduce<ReduceType::SUM>(red, src, red, static_cast<int32_t>(count));
     event_t evtVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
     SetFlag<HardEvent::V_S>(evtVS);
     WaitFlag<HardEvent::V_S>(evtVS);

@@ -53,18 +53,18 @@ struct EluCustom : public Vec::ElemwiseQuaternaryOP<T, T, float, float, float> {
                 for (uint16_t loopIdx = 0; loopIdx < static_cast<uint16_t>(loopNum); loopIdx++) {
                     mask = MicroAPI::UpdateMask<T, MicroAPI::RegTraitNumOne>(count);
                     // OpCopyIn
-                    MicroAPI::DataCopy(vregInput, (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
+                    MicroAPI::LoadAlign(vregInput, (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
                     MicroAPI::Muls(vregNeg, vregInput, inputScale, mask);
                     MicroAPI::Exp(vregNeg, vregNeg, mask);
                     MicroAPI::Adds(vregNeg, vregNeg, constNegOne, mask);
                     MicroAPI::Muls(vregNeg, vregNeg, alpha, mask);
 
-                    MicroAPI::CompareScalar<T, CMPMODE::GT>(cmpMask, vregInput, (float)0.0, mask);
+                    MicroAPI::Compares<T, CMPMODE::GT>(cmpMask, vregInput, (float)0.0, mask);
                     MicroAPI::Select<T>(vregOutput, vregInput, vregNeg, cmpMask);
                     MicroAPI::Muls(vregOutput, vregOutput, scale, mask);
 
                     // OpCopyOut
-                    MicroAPI::DataCopy((__ubuf__ T*)(dstAddr + loopIdx * vlSize), vregOutput, mask);
+                    MicroAPI::StoreAlign((__ubuf__ T*)(dstAddr + loopIdx * vlSize), vregOutput, mask);
                 }
             }
         }

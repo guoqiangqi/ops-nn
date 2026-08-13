@@ -126,9 +126,9 @@ public:
         LocalTensor<int32_t> cumsum = cumsumTQue_.AllocTensor<int32_t>();
 
         uint64_t cumsumAlignedSize = AlignB(attrs_.cumsumNums * sizeof(int32_t));
-        DataCopy<int32_t>(cumsum, cumsumGm_, cumsumAlignedSize / sizeof(uint32_t));
-        DataCopy<T>(dataMax, dataMaxGm_, ALIGN_LENGTH / sizeof(T));
-        DataCopy<T>(dataMin, dataMinGm_, ALIGN_LENGTH / sizeof(T));
+        LoadAlign<int32_t>(cumsum, cumsumGm_, cumsumAlignedSize / sizeof(uint32_t));
+        LoadAlign<T>(dataMax, dataMaxGm_, ALIGN_LENGTH / sizeof(T));
+        LoadAlign<T>(dataMin, dataMinGm_, ALIGN_LENGTH / sizeof(T));
 
         dataMaxTQue_.EnQue(dataMax);
         dataMinTQue_.EnQue(dataMin);
@@ -279,7 +279,7 @@ __aicore__ inline void KernelIfmr<T>::GetMinMaxIndex(LocalTensor<float>& minInde
                                 AscendCUtils::GetBitSize(sizeof(uint8_t));
     LocalTensor<uint8_t> compareResult = tempBuf_.GetWithOffset<uint8_t>(compareResultSize,
                                                                          AlignB(attrs_.cumsumNums * sizeof(float)));
-    CompareScalar(compareResult, cdf, attrs_.maxPercentile, CMPMODE::LT, attrs_.cumsumNums);
+    Compares(compareResult, cdf, attrs_.maxPercentile, CMPMODE::LT, attrs_.cumsumNums);
 
     LocalTensor<float> selectResult = tempBuf_.GetWithOffset<float>(
         attrs_.cumsumNums, AlignB(attrs_.cumsumNums * sizeof(float)) + AlignB(compareResultSize * sizeof(uint8_t)));
@@ -294,17 +294,17 @@ __aicore__ inline void KernelIfmr<T>::GetMinMaxIndex(LocalTensor<float>& minInde
     pipe_.InitBuffer(workSpaceTbuf, 1 * sizeof(float));
     LocalTensor<float> workSpaceTensor = workSpaceTbuf.Get<float>();
 
-    ReduceSum(maxIndex, selectResult, workSpaceTensor, attrs_.cumsumNums);
+    Reduce<ReduceType::SUM>(maxIndex, selectResult, workSpaceTensor, attrs_.cumsumNums);
     PipeBarrier<PIPE_ALL>();
 
     // get min index
-    CompareScalar(compareResult, cdf, 1 - attrs_.minPercentile, CMPMODE::LT, attrs_.cumsumNums);
+    Compares(compareResult, cdf, 1 - attrs_.minPercentile, CMPMODE::LT, attrs_.cumsumNums);
     Duplicate(selectResult, 1.0f, attrs_.cumsumNums);
     PipeBarrier<PIPE_ALL>();
 
     Select(selectResult, compareResult, selectResult, 0.0f, SELMODE::VSEL_TENSOR_SCALAR_MODE, attrs_.cumsumNums);
     PipeBarrier<PIPE_ALL>();
-    ReduceSum(minIndex, selectResult, workSpaceTensor, attrs_.cumsumNums);
+    Reduce<ReduceType::SUM>(minIndex, selectResult, workSpaceTensor, attrs_.cumsumNums);
     PipeBarrier<PIPE_ALL>();
 }
 
@@ -431,7 +431,7 @@ __aicore__ inline void KernelIfmr<T>::ComputeEachMSELoss(const LocalTensor<float
         // calculate mse loss
         Sub(tempData, tempData, data, calNum);
         Mul(tempData, tempData, tempData, calNum);
-        ReduceSum(tempData, tempData, tempData, calNum);
+        Reduce<ReduceType::SUM>(tempData, tempData, tempData, calNum);
         event_t eventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(eventID);
         WaitFlag<HardEvent::V_S>(eventID);
@@ -485,7 +485,7 @@ __aicore__ inline void KernelIfmr<T>::ReduceAndOutput(const LocalTensor<float>& 
         WaitFlag<HardEvent::MTE2_V>(eventID);
         Add(tempLoss, tempLoss, localLoss, attrs_.stepNums);
     }
-    ReduceMin(tempLoss, tempLoss, tempLoss, attrs_.stepNums, true);
+    Reduce<ReduceType::MIN>(tempLoss, tempLoss, tempLoss, attrs_.stepNums, true);
     event_t eventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
     SetFlag<HardEvent::V_S>(eventID);
     WaitFlag<HardEvent::V_S>(eventID);

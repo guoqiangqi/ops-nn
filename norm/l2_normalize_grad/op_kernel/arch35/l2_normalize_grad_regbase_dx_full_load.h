@@ -113,11 +113,11 @@ public:
         int64_t colsBlk = colsAlignBlock_;
         uint16_t repeatCount = static_cast<uint16_t>(DivCeil(cols_, static_cast<int64_t>(oneRepeat)));
 
-        __local_mem__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
-        __local_mem__ T_X* yAddr = (__ubuf__ T_X*)yLocal.GetPhyAddr();
-        __local_mem__ T_X* dyAddr = (__ubuf__ T_X*)dyLocal.GetPhyAddr();
-        __local_mem__ float* reduceSqAddr = (__ubuf__ float*)reduceSqLocal.GetPhyAddr();
-        __local_mem__ float* reduceSAddr = (__ubuf__ float*)reduceSLocal.GetPhyAddr();
+        __ubuf__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
+        __ubuf__ T_X* yAddr = (__ubuf__ T_X*)yLocal.GetPhyAddr();
+        __ubuf__ T_X* dyAddr = (__ubuf__ T_X*)dyLocal.GetPhyAddr();
+        __ubuf__ float* reduceSqAddr = (__ubuf__ float*)reduceSqLocal.GetPhyAddr();
+        __ubuf__ float* reduceSAddr = (__ubuf__ float*)reduceSLocal.GetPhyAddr();
 
         // Pass 1: two reductions. Masked (ZEROING) so the last partial VL only touches valid lanes.
         __VEC_SCOPE__
@@ -130,23 +130,25 @@ public:
                     maskReg = UpdateMask<float>(sreg);
                     LoadAndCast(xReg, xAddr, maskReg, r * colsBlk + i * oneRepeat);
                     Mul(sqReg, xReg, xReg, maskReg);
-                    DataCopy(reduceSqAddr + static_cast<uint32_t>(r * colsAlign2VL_ + i * oneRepeat), sqReg, maskReg);
+                    StoreAlign(reduceSqAddr + static_cast<uint32_t>(r * colsAlign2VL_ + i * oneRepeat), sqReg, maskReg);
                     LoadAndCast(yReg, yAddr, maskReg, r * colsBlk + i * oneRepeat);
                     LoadAndCast(dyReg, dyAddr, maskReg, r * colsBlk + i * oneRepeat);
                     Mul(sReg, yReg, dyReg, maskReg);
-                    DataCopy(reduceSAddr + static_cast<uint32_t>(r * colsAlign2VL_ + i * oneRepeat), sReg, maskReg);
+                    StoreAlign(reduceSAddr + static_cast<uint32_t>(r * colsAlign2VL_ + i * oneRepeat), sReg, maskReg);
                 }
             }
         }
 
         uint32_t srcShape[2] = {static_cast<uint32_t>(calcRowNumSub), static_cast<uint32_t>(colsAlign2VL_)};
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(tmpSumSqLocal, reduceSqLocal, srcShape, false);
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(tmpSumSLocal, reduceSLocal, srcShape, false);
+        AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::AR, true>(tmpSumSqLocal, reduceSqLocal,
+                                                                                    srcShape, false);
+        AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::AR, true>(tmpSumSLocal, reduceSLocal,
+                                                                                    srcShape, false);
 
         LocalTensor<float> dxLocal = outQueueDx_.AllocTensor<float>();
-        __local_mem__ float* sqSumAddr = (__ubuf__ float*)tmpSumSqLocal.GetPhyAddr();
-        __local_mem__ float* sSumAddr = (__ubuf__ float*)tmpSumSLocal.GetPhyAddr();
-        __local_mem__ T_X* dxAddr = (__ubuf__ T_X*)dxLocal.GetPhyAddr();
+        __ubuf__ float* sqSumAddr = (__ubuf__ float*)tmpSumSqLocal.GetPhyAddr();
+        __ubuf__ float* sSumAddr = (__ubuf__ float*)tmpSumSLocal.GetPhyAddr();
+        __ubuf__ T_X* dxAddr = (__ubuf__ T_X*)dxLocal.GetPhyAddr();
 
         // Pass 2: dx = (dy - y*s) / max(sqrt(sq), eps), broadcasting the per-row scalars.
         __VEC_SCOPE__
@@ -154,8 +156,8 @@ public:
             RegTensor<float> yReg, dyReg, sqReg, sReg, nReg, ysReg, subReg, dxReg;
             for (uint16_t r = 0; r < loopRow; r++) {
                 MaskReg maskAll = CreateMask<float, MaskPattern::ALL>();
-                DataCopy<float, LoadDist::DIST_BRC_B32>(sqReg, sqSumAddr + static_cast<uint32_t>(r));
-                DataCopy<float, LoadDist::DIST_BRC_B32>(sReg, sSumAddr + static_cast<uint32_t>(r));
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(sqReg, sqSumAddr + static_cast<uint32_t>(r));
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(sReg, sSumAddr + static_cast<uint32_t>(r));
                 Sqrt(nReg, sqReg, maskAll);
                 Maxs(nReg, nReg, eps_, maskAll);
                 uint32_t sreg = static_cast<uint32_t>(cols_);

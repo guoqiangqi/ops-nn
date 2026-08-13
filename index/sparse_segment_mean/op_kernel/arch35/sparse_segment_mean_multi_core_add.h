@@ -99,7 +99,8 @@ __aicore__ inline void SparseSegmentMeanMultiCoreKernel<T1>::Compute(uint32_t rS
     LocalTensor<uint8_t> sharedTmpLocal = sharedTBuf_.Get<uint8_t>();
     uint32_t shape[] = {rSize, aSize};
     constexpr bool isReuse = true;
-    AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, isReuse>(sumLocal, xLocal, sharedTmpLocal, shape, true);
+    AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::RA, isReuse>(sumLocal, xLocal, sharedTmpLocal,
+                                                                                   shape, true);
     xQue_.FreeTensor(xLocal);
 }
 

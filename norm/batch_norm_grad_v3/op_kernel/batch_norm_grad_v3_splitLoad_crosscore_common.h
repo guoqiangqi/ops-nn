@@ -120,7 +120,7 @@ public:
     __aicore__ inline void ComputeDBiasForCrossCore()
     {
         PipeBarrier<PIPE_V>();
-        ReduceSum(this->reduceUbTensor, this->reduceUbTensor, this->reduceUbTensor, this->cUbBlock);
+        Reduce<ReduceType::SUM>(this->reduceUbTensor, this->reduceUbTensor, this->reduceUbTensor, this->cUbBlock);
         PipeBarrier<PIPE_V>();
         this->reduceQueue.EnQue(this->reduceUbTensor);
         this->reduceUbTensor = this->reduceQueue.template DeQue<float>();
@@ -136,7 +136,8 @@ public:
     __aicore__ inline void ComputeDWeightForCrossCore()
     {
         PipeBarrier<PIPE_V>();
-        ReduceSum(this->reduceInputUbTensor, this->reduceInputUbTensor, this->reduceInputUbTensor, this->cUbBlock);
+        Reduce<ReduceType::SUM>(this->reduceInputUbTensor, this->reduceInputUbTensor, this->reduceInputUbTensor,
+                                this->cUbBlock);
         PipeBarrier<PIPE_V>();
         this->reduceInputQueue.EnQue(this->reduceInputUbTensor);
 

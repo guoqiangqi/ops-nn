@@ -297,8 +297,8 @@ __aicore__ inline void GroupNormSiluSmallB16<T1, T2>::AccumulateXandX2OneLoop(co
     Mul(x2Ub32, x1Ub32, x1Ub32, tiling->loopTail);
 
     // accumulate x and x^2
-    ReduceSum<float>(tmpMean, x1Ub32, xUb32, tiling->loopTail);
-    ReduceSum<float>(x2Ub32, x2Ub32, xUb32, tiling->loopTail);
+    Reduce<ReduceType::SUM, float>(tmpMean, x1Ub32, xUb32, tiling->loopTail);
+    Reduce<ReduceType::SUM, float>(x2Ub32, x2Ub32, xUb32, tiling->loopTail);
 }
 
 template <typename T1, typename T2>
@@ -326,8 +326,8 @@ __aicore__ inline void GroupNormSiluSmallB16<T1, T2>::AccumulateXandX2MultipleLo
         ComputeSumX(tiling->loopTail);
     }
     // accumulate x and x^2
-    ReduceSum<float>(tmpMean, x1Ub32, xUb32, processSize);
-    ReduceSum<float>(x2Ub32, x2Ub32, xUb32, processSize);
+    Reduce<ReduceType::SUM, float>(tmpMean, x1Ub32, xUb32, processSize);
+    Reduce<ReduceType::SUM, float>(x2Ub32, x2Ub32, xUb32, processSize);
 }
 
 template <typename T1, typename T2>

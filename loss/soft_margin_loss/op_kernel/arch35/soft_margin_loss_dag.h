@@ -66,21 +66,6 @@ struct SoftMarginLossSumDag {
     using ConstZero = MAKE_CONST(float, 0);
     using ConstOne = MAKE_CONST(float, 1);
 
-    using OpCopyIn0 = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
-    using OpCopyIn1 = Bind<Vec::CopyIn<T>, Placeholder::In1<T>>;
-    using OpCast0 = Bind<Vec::Cast<PromoteT, T, 0>, OpCopyIn0>;
-    using OpCast1 = Bind<Vec::Cast<PromoteT, T, 0>, OpCopyIn1>;
-
-    using OpMulTx = Bind<Vec::Mul<PromoteT>, OpCast1, OpCast0>;
-    using OpNegTx = Bind<Vec::Muls<PromoteT>, OpMulTx, ConstNegOne>;
-    using OpAbsTx = Bind<Vec::Abs<PromoteT>, OpMulTx>;
-    using OpNegAbsTx = Bind<Vec::Muls<PromoteT>, OpAbsTx, ConstNegOne>;
-    using OpExp = Bind<Vec::Exp<PromoteT>, OpNegAbsTx>;
-    using OpAddOne = Bind<Vec::Adds<PromoteT>, OpExp, ConstOne>;
-    using OpLog = Bind<Vec::Log<PromoteT>, OpAddOne>;
-    using OpMax = Bind<Vec::Maxs<PromoteT>, OpNegTx, ConstZero>;
-    using OpResult = Bind<Vec::Add<PromoteT>, OpMax, OpLog>;
-
     using ReduceOp0 = Bind<Vec::ReduceSumOp<PromoteT>, OpResult>;
     using Cast1 = Bind<Vec::Cast<T, PromoteT, 1>, ReduceOp0>;
     using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, Cast1>;
@@ -96,28 +81,10 @@ struct SoftMarginLossMeanDag {
     using ConstZero = MAKE_CONST(float, 0);
     using ConstOne = MAKE_CONST(float, 1);
 
-    using OpCopyIn0 = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
-    using OpCopyIn1 = Bind<Vec::CopyIn<T>, Placeholder::In1<T>>;
-    using OpCast0 = Bind<Vec::Cast<PromoteT, T, 0>, OpCopyIn0>;
-    using OpCast1 = Bind<Vec::Cast<PromoteT, T, 0>, OpCopyIn1>;
-
-    using OpMulTx = Bind<Vec::Mul<PromoteT>, OpCast1, OpCast0>;
-    using OpNegTx = Bind<Vec::Muls<PromoteT>, OpMulTx, ConstNegOne>;
-    using OpAbsTx = Bind<Vec::Abs<PromoteT>, OpMulTx>;
-    using OpNegAbsTx = Bind<Vec::Muls<PromoteT>, OpAbsTx, ConstNegOne>;
-    using OpExp = Bind<Vec::Exp<PromoteT>, OpNegAbsTx>;
-    using OpAddOne = Bind<Vec::Adds<PromoteT>, OpExp, ConstOne>;
-    using OpLog = Bind<Vec::Log<PromoteT>, OpAddOne>;
-    using OpMax = Bind<Vec::Maxs<PromoteT>, OpNegTx, ConstZero>;
-    using OpResult = Bind<Vec::Add<PromoteT>, OpMax, OpLog>;
-
-    using ReduceOp0 = Bind<Vec::ReduceSumOp<PromoteT>, OpResult>;
     using Mul0 = Bind<Vec::Muls<PromoteT>, ReduceOp0, Placeholder::Var<PromoteT, 0>>;
     using Cast1 = Bind<Vec::Cast<T, PromoteT, 1>, Mul0>;
-    using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, Cast1>;
 
     using Outputs = Elems<OpCopyOut>;
-    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 

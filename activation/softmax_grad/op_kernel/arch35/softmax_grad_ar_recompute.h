@@ -161,7 +161,7 @@ __aicore__ inline void SoftmaxGradArRecompute<T>::CalcReduceSum(int64_t xDimOffs
         // 计算UB内二分累加
         int64_t cacheId = GetCacheID(basicBlockIdx);
         uint32_t srcShape[2] = {uint32_t(A_IN_IN), uint32_t(tl_->ubFactor)};
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(xSum, xTmp, srcShape, false);
+        AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::AR, true>(xSum, xTmp, srcShape, false);
         UpdateCache(cacheLocal, xSum, cacheId, A_IN_IN * AR_RECOMPUTE_SUM_LEN, A_IN_IN);
     }
 
@@ -170,7 +170,7 @@ __aicore__ inline void SoftmaxGradArRecompute<T>::CalcReduceSum(int64_t xDimOffs
         CopyInX(xDimOffset, tl_->ubFactor);
         MainBlockVF(xTmpLocal, tl_->ubFactor);
         uint32_t srcShape[2] = {uint32_t(A_IN_IN), uint32_t(tl_->ubFactor)};
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(xSum, xTmp, srcShape, false);
+        AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::AR, true>(xSum, xTmp, srcShape, false);
     }
 
     yQueue_.FreeTensor(xTmp);

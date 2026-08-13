@@ -95,7 +95,7 @@ __aicore__ inline void CrossEntropyLossGradWeightNotNone<T>::TargetWeightSum(uin
 {
     Mul(weightMaskLocal, this->ignoreSelect, targetWeightLocal, targetNum);
     if (targetNum != 0) {
-        ReduceSum(blockBuf2Local, weightMaskLocal, weightMaskLocal, targetNum);
+        Reduce<ReduceType::SUM>(blockBuf2Local, weightMaskLocal, weightMaskLocal, targetNum);
     }
     DataCopyPad(workspaceGm[this->coreIndex], blockBuf2Local, {1, (uint32_t)(1 * sizeof(float)), 0, 0, 0});
 #ifndef __CCE_KT_TEST__
@@ -104,7 +104,8 @@ __aicore__ inline void CrossEntropyLossGradWeightNotNone<T>::TargetWeightSum(uin
     DataCopyPad(weightMaskLocal, workspaceGm, {1, (uint32_t)(this->usedCoreNum * sizeof(float)), 0, 0, 0},
                 {false, 0, 0, 0});
     this->PipeM2V();
-    ReduceSum(blockBuf2Local, weightMaskLocal, weightMaskLocal, this->usedCoreNum); // blockBuf2Local为48个数的和
+    Reduce<ReduceType::SUM>(blockBuf2Local, weightMaskLocal, weightMaskLocal,
+                            this->usedCoreNum); // blockBuf2Local为48个数的和
 }
 
 template <typename T>

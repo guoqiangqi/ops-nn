@@ -546,8 +546,8 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
     Cast(targetTensorFp32, targetTensor, RoundMode::CAST_RINT, calCount);
     PipeBarrier<PIPE_V>();
 
-    CompareScalar(compareTensor, targetTensorFp32, vocabStartIndex_, CMPMODE::LT, calCountAlignedRepeat);
-    CompareScalar(targetMaskOutTensor, targetTensorFp32, vocabEndIndex_, CMPMODE::GE, calCountAlignedRepeat);
+    Compares(compareTensor, targetTensorFp32, vocabStartIndex_, CMPMODE::LT, calCountAlignedRepeat);
+    Compares(targetMaskOutTensor, targetTensorFp32, vocabEndIndex_, CMPMODE::GE, calCountAlignedRepeat);
     Adds(targetTensorFp32, targetTensorFp32, float(-vocabStartIndex_), calCount);
     PipeBarrier<PIPE_V>();
     Add(targetMaskOutTensor.template ReinterpretCast<int32_t>(),
@@ -854,9 +854,9 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
     Muls(vecIndexTensor, vecIndexTensor, int32_t(BYTES_B32 * mnConfig.baseN), loopNum);
     PipeBarrier<PIPE_V>();
     UnaryRepeatParams unaryParams{DEFAULT_BLK_STRIDE, DEFAULT_BLK_STRIDE, DEFAULT_REPEAT_STRIDE, DEFAULT_REPEAT_STRIDE};
-    CompareScalar(compareLtTensor, maskedTargetTensorFp32, float(0), CMPMODE::LT, uint64_t(loopNum), 1, unaryParams);
-    CompareScalar(compareGeTensor, maskedTargetTensorFp32, float(static_cast<int32_t>(curSingleN)), CMPMODE::GE,
-                  uint64_t(loopNum), 1, unaryParams);
+    Compares(compareLtTensor, maskedTargetTensorFp32, float(0), CMPMODE::LT, uint64_t(loopNum), 1, unaryParams);
+    Compares(compareGeTensor, maskedTargetTensorFp32, float(static_cast<int32_t>(curSingleN)), CMPMODE::GE,
+             uint64_t(loopNum), 1, unaryParams);
     PipeBarrier<PIPE_V>();
     Add(compareLtTensor.template ReinterpretCast<int32_t>(), compareLtTensor.template ReinterpretCast<int32_t>(),
         compareGeTensor.template ReinterpretCast<int32_t>(), mmTilingData_->baseM / NUM_TWO / BITS_B32);
@@ -1062,10 +1062,10 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
     Cast(targetTensor[loopPpOffset].template ReinterpretCast<float>(), targetTensor[loopPpOffset], RoundMode::CAST_RINT,
          calCount);
     PipeBarrier<PIPE_ALL>();
-    CompareScalar(compareLtTensor[cmpResPpOffset], targetTensor[loopPpOffset].template ReinterpretCast<float>(),
-                  vocabStartIndex_, CMPMODE::LT, uint64_t(calCount), 1, unaryParams);
-    CompareScalar(compareGeTensor[cmpResPpOffset], targetTensor[loopPpOffset].template ReinterpretCast<float>(),
-                  vocabEndIndex_, CMPMODE::GE, uint64_t(calCount), 1, unaryParams);
+    Compares(compareLtTensor[cmpResPpOffset], targetTensor[loopPpOffset].template ReinterpretCast<float>(),
+             vocabStartIndex_, CMPMODE::LT, uint64_t(calCount), 1, unaryParams);
+    Compares(compareGeTensor[cmpResPpOffset], targetTensor[loopPpOffset].template ReinterpretCast<float>(),
+             vocabEndIndex_, CMPMODE::GE, uint64_t(calCount), 1, unaryParams);
     PipeBarrier<PIPE_V>();
     Sub(predictedLogitsTensor[loopPpOffset], predictedLogitsTensor[loopPpOffset], maxOutTensor[loopPpOffset], calCount);
     Add(compareLtTensor[cmpResPpOffset].template ReinterpretCast<int32_t>(),

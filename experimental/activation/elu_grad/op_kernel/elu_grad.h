@@ -133,8 +133,7 @@ __aicore__ inline void KernelEluGrad<TYPE_GRADS>::Compute(int32_t progress)
         AscendC::LocalTensor<uint8_t> mask1Local = tmpQueueMask1.AllocTensor<uint8_t>();
         AscendC::Cast(tmp0Local, activationsLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
         AscendC::Adds(tmp1Local, tmp0Local, static_cast<float>(1.0), this->processDataNum);
-        AscendC::CompareScalar(mask1Local, tmp0Local, static_cast<float>(0.0), AscendC::CMPMODE::LE,
-                               this->processDataNum);
+        AscendC::Compares(mask1Local, tmp0Local, static_cast<float>(0.0), AscendC::CMPMODE::LE, this->processDataNum);
         AscendC::Select(tmp1Local, mask1Local, tmp1Local, static_cast<float>(1.0),
                         AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
         AscendC::Cast(tmp0Local, gradsLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
@@ -149,8 +148,8 @@ __aicore__ inline void KernelEluGrad<TYPE_GRADS>::Compute(int32_t progress)
         AscendC::LocalTensor<float> yLocal = outQueueY.AllocTensor<float>();
         AscendC::LocalTensor<uint8_t> mask1Local = tmpQueueMask1.AllocTensor<uint8_t>();
         AscendC::Adds(yLocal, activationsLocal, static_cast<float>(1.0), this->processDataNum);
-        AscendC::CompareScalar(mask1Local, activationsLocal, static_cast<float>(0.0), AscendC::CMPMODE::LE,
-                               this->processDataNum);
+        AscendC::Compares(mask1Local, activationsLocal, static_cast<float>(0.0), AscendC::CMPMODE::LE,
+                          this->processDataNum);
         AscendC::Select(yLocal, mask1Local, yLocal, static_cast<float>(1.0), AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE,
                         this->processDataNum);
         AscendC::Mul(yLocal, yLocal, gradsLocal, this->processDataNum);

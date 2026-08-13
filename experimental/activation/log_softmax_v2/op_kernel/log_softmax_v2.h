@@ -137,9 +137,9 @@ public:
 
             if (align_n == LogSoftmaxConst::ONE_TWENTY_EIGHT) {
                 for (int j = 0; j != lines; j++) {
-                    ReduceMax<half>(workLocal1[j * LogSoftmaxConst::ONE_TWENTY_EIGHT],
-                                    workLocal1[j * LogSoftmaxConst::ONE_TWENTY_EIGHT],
-                                    workLocal1[j * LogSoftmaxConst::ONE_TWENTY_EIGHT], n, true);
+                    Reduce<ReduceType::MAX, half>(workLocal1[j * LogSoftmaxConst::ONE_TWENTY_EIGHT],
+                                                  workLocal1[j * LogSoftmaxConst::ONE_TWENTY_EIGHT],
+                                                  workLocal1[j * LogSoftmaxConst::ONE_TWENTY_EIGHT], n, true);
                     half maxIndex = workLocal1.GetValue(LogSoftmaxConst::ONE + j * LogSoftmaxConst::ONE_TWENTY_EIGHT);
                     uint16_t realIndex = *reinterpret_cast<uint16_t*>(&maxIndex);
                     Adds(outLocal[j * LogSoftmaxConst::ONE_TWENTY_EIGHT],
@@ -148,9 +148,9 @@ public:
                 }
             } else if (align_n == LogSoftmaxConst::TWO_THOUSAND_FORTY_EIGHT) {
                 for (int j = 0; j != lines; j++) {
-                    ReduceMax<half>(workLocal1[j * LogSoftmaxConst::TWO_THOUSAND_FORTY_EIGHT],
-                                    workLocal1[j * LogSoftmaxConst::TWO_THOUSAND_FORTY_EIGHT],
-                                    workLocal1[j * LogSoftmaxConst::TWO_THOUSAND_FORTY_EIGHT], n, true);
+                    Reduce<ReduceType::MAX, half>(workLocal1[j * LogSoftmaxConst::TWO_THOUSAND_FORTY_EIGHT],
+                                                  workLocal1[j * LogSoftmaxConst::TWO_THOUSAND_FORTY_EIGHT],
+                                                  workLocal1[j * LogSoftmaxConst::TWO_THOUSAND_FORTY_EIGHT], n, true);
                     half maxIndex = workLocal1.GetValue(LogSoftmaxConst::ONE +
                                                         j * LogSoftmaxConst::TWO_THOUSAND_FORTY_EIGHT);
                     uint16_t realIndex = *reinterpret_cast<uint16_t*>(&maxIndex);
@@ -159,7 +159,7 @@ public:
                          -float(inputLocal(j * LogSoftmaxConst::TWO_THOUSAND_FORTY_EIGHT + realIndex)), n);
                 }
             } else {
-                ReduceMax<half>(workLocal1, workLocal1, workLocal1, n, true);
+                Reduce<ReduceType::MAX, half>(workLocal1, workLocal1, workLocal1, n, true);
                 half maxIndex = workLocal1.GetValue(LogSoftmaxConst::ONE);
                 uint16_t realIndex = *reinterpret_cast<uint16_t*>(&maxIndex);
                 Adds(outLocal, inputLocal, -float(inputLocal(realIndex)), n);

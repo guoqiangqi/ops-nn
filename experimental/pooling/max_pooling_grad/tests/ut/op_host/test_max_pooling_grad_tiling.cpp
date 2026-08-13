@@ -67,7 +67,7 @@ static void RunSuccessCase(const TilingCaseParam& param)
     TilingInfo tilingInfo;
     ASSERT_TRUE(ExecuteTiling(tilingContextPara, tilingInfo));
     EXPECT_EQ(tilingInfo.tilingKey, param.expectTilingKey);
-    // workspace 为 CompareScalar/Select 高级向量 API 的系统 workspace (GetLibApiWorkSpaceSize)，
+    // workspace 为 Compares/Select 高级向量 API 的系统 workspace (GetLibApiWorkSpaceSize)，
     // 取值平台相关，仅校验 tiling 设置了 1 个 workspace 槽位。
     ASSERT_EQ(tilingInfo.workspaceSizes.size(), 1U);
     ASSERT_GE(tilingInfo.tilingDataSize, sizeof(MaxPoolingGradTilingData));

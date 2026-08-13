@@ -120,7 +120,8 @@ public:
             castTimes++;
         }
         PipeBarrier<PIPE_V>();
-        ReduceSum<float>(float32Tensor, float32Tensor[maxCastDataCount], float32Tensor[maxCastDataCount], castTimes);
+        Reduce<ReduceType::SUM, float>(float32Tensor, float32Tensor[maxCastDataCount], float32Tensor[maxCastDataCount],
+                                       castTimes);
 
         event_t eventIDVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(eventIDVToS);
@@ -137,7 +138,7 @@ public:
     {
         if (dataCount > 1) {
             PipeBarrier<PIPE_V>();
-            ReduceSum<float>(dataLocal, dataLocal, dataLocal, dataCount);
+            Reduce<ReduceType::SUM, float>(dataLocal, dataLocal, dataLocal, dataCount);
         }
         PipeBarrier<PIPE_V>();
         normAdapter.ReciprocalPowerAdapt(dataLocal, dataLocal, 1);
@@ -158,7 +159,7 @@ private:
         PipeBarrier<PIPE_V>();
         normAdapter.AbsAndPowerAdapt(float32Tensor, dataCount);
         PipeBarrier<PIPE_V>();
-        ReduceSum<float>(float32Tensor, float32Tensor, float32Tensor, dataCount);
+        Reduce<ReduceType::SUM, float>(float32Tensor, float32Tensor, float32Tensor, dataCount);
 
         event_t eventIDVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(eventIDVToS);
@@ -181,7 +182,7 @@ public:
         PipeBarrier<PIPE_V>();
         normAdapter.AbsAndPowerAdapt(dataLocal, dataCount);
         PipeBarrier<PIPE_V>();
-        ReduceSum<float>(dataLocal, dataLocal, dataLocal, dataCount);
+        Reduce<ReduceType::SUM, float>(dataLocal, dataLocal, dataLocal, dataCount);
         PipeBarrier<PIPE_V>();
         event_t eventIDVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(eventIDVToS);
@@ -197,7 +198,7 @@ public:
     {
         if (dataCount > 1) {
             PipeBarrier<PIPE_V>();
-            ReduceSum<float>(dataLocal, dataLocal, dataLocal, dataCount);
+            Reduce<ReduceType::SUM, float>(dataLocal, dataLocal, dataLocal, dataCount);
         }
         PipeBarrier<PIPE_V>();
         normAdapter.ReciprocalPowerAdapt(dataLocal, outLocal, 1);
@@ -341,8 +342,8 @@ private:
             if (cachedPartialCount == cachedPartialCountMax || i == copyTimes - 1) {
                 if (cachedPartialCount > 1) {
                     PipeBarrier<PIPE_V>();
-                    ReduceSum<P>(tempLocal[partialStartOffset], tempLocal[partialStartOffset],
-                                 tempLocal[partialStartOffset], cachedPartialCount);
+                    Reduce<ReduceType::SUM, P>(tempLocal[partialStartOffset], tempLocal[partialStartOffset],
+                                               tempLocal[partialStartOffset], cachedPartialCount);
                 }
                 PipeBarrier<PIPE_V>();
                 Add(tempLocal, tempLocal, tempLocal[partialStartOffset], 1);

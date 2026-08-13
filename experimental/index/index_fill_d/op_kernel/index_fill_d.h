@@ -107,14 +107,14 @@ __aicore__ inline void KernelIndexFillD<TYPE_X, TYPE_Y, BUFFER_NUM>::DoRunOp(int
         auto yLocalFp = xLocal.template ReinterpretCast<float>();
 
         Cast(castLocal, assist1Local, RoundMode::CAST_NONE, this->processDataNum);
-        CompareScalar(maskLocal, castLocal, (float)0.0, CMPMODE::GT, this->processDataNum);
+        Compares(maskLocal, castLocal, (float)0.0, CMPMODE::GT, this->processDataNum);
         Cast(castLocal, xLocal, RoundMode::CAST_NONE, this->processDataNum);
         Cast(yLocalFp, assist2Local, RoundMode::CAST_NONE, this->processDataNum);
         Select(yLocalFp, maskLocal, castLocal, yLocalFp, SELMODE::VSEL_TENSOR_TENSOR_MODE, this->processDataNum);
         Cast(yLocal, yLocalFp, RoundMode::CAST_RINT, this->processDataNum);
     } else if constexpr (IsSameType<TYPE_X, float>::value || IsSameType<TYPE_X, half>::value) {
         auto maskLocal = maskBuf.Get<uint8_t>();
-        CompareScalar(maskLocal, assist1Local, (TYPE_X)0.0, CMPMODE::GT, this->processDataNum);
+        Compares(maskLocal, assist1Local, (TYPE_X)0.0, CMPMODE::GT, this->processDataNum);
         Select(yLocal, maskLocal, xLocal, assist2Local, SELMODE::VSEL_TENSOR_TENSOR_MODE, this->processDataNum);
     } else if constexpr (IsSameType<TYPE_X, int32_t>::value) {
         Mul(xLocal, xLocal, assist1Local, this->processDataNum);

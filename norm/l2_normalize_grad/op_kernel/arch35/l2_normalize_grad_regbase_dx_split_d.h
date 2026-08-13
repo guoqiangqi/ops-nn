@@ -101,8 +101,10 @@ public:
         LocalTensor<float> tmpSumSqLocal = tmpSumSqBuf_.Get<float>();
         LocalTensor<float> tmpSumSLocal = tmpSumSBuf_.Get<float>();
         uint32_t accShape[2] = {1U, static_cast<uint32_t>(accumAlign)};
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(tmpSumSqLocal, accumSqLocal, accShape, false);
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(tmpSumSLocal, accumSLocal, accShape, false);
+        AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::AR, true>(tmpSumSqLocal, accumSqLocal,
+                                                                                    accShape, false);
+        AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::AR, true>(tmpSumSLocal, accumSLocal, accShape,
+                                                                                    false);
     }
 
     // Load one chunk, compute sum(x*x) and sum(y*dy) over it, store into accum[chunkIdx].
@@ -124,11 +126,11 @@ public:
 
         constexpr uint32_t oneRepeat = V_LENGTH;
         uint16_t repeatCount = static_cast<uint16_t>(DivCeil(cnt, static_cast<int64_t>(oneRepeat)));
-        __local_mem__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
-        __local_mem__ T_X* yAddr = (__ubuf__ T_X*)yLocal.GetPhyAddr();
-        __local_mem__ T_X* dyAddr = (__ubuf__ T_X*)dyLocal.GetPhyAddr();
-        __local_mem__ float* reduceSqAddr = (__ubuf__ float*)reduceSqLocal.GetPhyAddr();
-        __local_mem__ float* reduceSAddr = (__ubuf__ float*)reduceSLocal.GetPhyAddr();
+        __ubuf__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
+        __ubuf__ T_X* yAddr = (__ubuf__ T_X*)yLocal.GetPhyAddr();
+        __ubuf__ T_X* dyAddr = (__ubuf__ T_X*)dyLocal.GetPhyAddr();
+        __ubuf__ float* reduceSqAddr = (__ubuf__ float*)reduceSqLocal.GetPhyAddr();
+        __ubuf__ float* reduceSAddr = (__ubuf__ float*)reduceSLocal.GetPhyAddr();
         __VEC_SCOPE__
         {
             RegTensor<float> xReg, yReg, dyReg, sqReg, sReg;
@@ -138,11 +140,11 @@ public:
                 maskReg = UpdateMask<float>(sreg);
                 LoadAndCast(xReg, xAddr, maskReg, i * oneRepeat);
                 Mul(sqReg, xReg, xReg, maskReg);
-                DataCopy(reduceSqAddr + static_cast<uint32_t>(i * oneRepeat), sqReg, maskReg);
+                StoreAlign(reduceSqAddr + static_cast<uint32_t>(i * oneRepeat), sqReg, maskReg);
                 LoadAndCast(yReg, yAddr, maskReg, i * oneRepeat);
                 LoadAndCast(dyReg, dyAddr, maskReg, i * oneRepeat);
                 Mul(sReg, yReg, dyReg, maskReg);
-                DataCopy(reduceSAddr + static_cast<uint32_t>(i * oneRepeat), sReg, maskReg);
+                StoreAlign(reduceSAddr + static_cast<uint32_t>(i * oneRepeat), sReg, maskReg);
             }
         }
         inQueueX_.FreeTensor(xLocal);
@@ -150,10 +152,10 @@ public:
         inQueueDy_.FreeTensor(dyLocal);
 
         uint32_t chunkShape[2] = {1U, static_cast<uint32_t>(cntAlign2VL)};
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(accumSqLocal[chunkIdx], reduceSqLocal, chunkShape,
-                                                                      false);
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(accumSLocal[chunkIdx], reduceSLocal, chunkShape,
-                                                                      false);
+        AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::AR, true>(accumSqLocal[chunkIdx],
+                                                                                    reduceSqLocal, chunkShape, false);
+        AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::AR, true>(accumSLocal[chunkIdx], reduceSLocal,
+                                                                                    chunkShape, false);
     }
 
     // Re-stream the row and write dx = (dy - y*s) / max(sqrt(sq), eps).
@@ -161,8 +163,8 @@ public:
     {
         LocalTensor<float> tmpSumSqLocal = tmpSumSqBuf_.Get<float>();
         LocalTensor<float> tmpSumSLocal = tmpSumSBuf_.Get<float>();
-        __local_mem__ float* sqSumAddr = (__ubuf__ float*)tmpSumSqLocal.GetPhyAddr();
-        __local_mem__ float* sSumAddr = (__ubuf__ float*)tmpSumSLocal.GetPhyAddr();
+        __ubuf__ float* sqSumAddr = (__ubuf__ float*)tmpSumSqLocal.GetPhyAddr();
+        __ubuf__ float* sSumAddr = (__ubuf__ float*)tmpSumSLocal.GetPhyAddr();
 
         for (int64_t colIdx = 0; colIdx < cols_; colIdx += ubFactorD_) {
             int64_t cnt = Min(ubFactorD_, cols_ - colIdx);
@@ -174,15 +176,15 @@ public:
 
             constexpr uint32_t oneRepeat = V_LENGTH;
             uint16_t repeatCount = static_cast<uint16_t>(DivCeil(cnt, static_cast<int64_t>(oneRepeat)));
-            __local_mem__ T_X* yAddr = (__ubuf__ T_X*)yLocal.GetPhyAddr();
-            __local_mem__ T_X* dyAddr = (__ubuf__ T_X*)dyLocal.GetPhyAddr();
-            __local_mem__ T_X* dxAddr = (__ubuf__ T_X*)dxLocal.GetPhyAddr();
+            __ubuf__ T_X* yAddr = (__ubuf__ T_X*)yLocal.GetPhyAddr();
+            __ubuf__ T_X* dyAddr = (__ubuf__ T_X*)dyLocal.GetPhyAddr();
+            __ubuf__ T_X* dxAddr = (__ubuf__ T_X*)dxLocal.GetPhyAddr();
             __VEC_SCOPE__
             {
                 RegTensor<float> yReg, dyReg, sqReg, sReg, nReg, ysReg, subReg, dxReg;
                 MaskReg maskAll = CreateMask<float, MaskPattern::ALL>();
-                DataCopy<float, LoadDist::DIST_BRC_B32>(sqReg, sqSumAddr);
-                DataCopy<float, LoadDist::DIST_BRC_B32>(sReg, sSumAddr);
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(sqReg, sqSumAddr);
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(sReg, sSumAddr);
                 Sqrt(nReg, sqReg, maskAll);
                 Maxs(nReg, nReg, eps_, maskAll);
                 uint32_t sreg = static_cast<uint32_t>(cnt);

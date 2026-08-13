@@ -196,8 +196,8 @@ private:
         int64_t cacheID = GetCacheID(basicBlockIdx);
         uint32_t srcShape[2] = {static_cast<uint32_t>(mfactor), static_cast<uint32_t>(nfactor)};
 
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(reduceOutTmpTensor_, dgammaCalcTensor_, srcShape,
-                                                                      false);
+        AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::RA, true>(reduceOutTmpTensor_,
+                                                                                    dgammaCalcTensor_, srcShape, false);
 
         UpdateCache(reduceCacheTensor_, reduceOutTmpTensor_, cacheID, td_->dgammaNfactorBlockAligned, nfactor);
     }
@@ -401,7 +401,7 @@ private:
             uint32_t srcShape[2] = {static_cast<uint32_t>(td_->dgammaUsedCoreNum),
                                     static_cast<uint32_t>(td_->dgammaAInnerAlignedStg1)};
 
-            ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(dgammaOut, dgammaTmpIn, srcShape, false);
+            Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::RA, true>(dgammaOut, dgammaTmpIn, srcShape, false);
             dgammaTmpInQue_.FreeTensor(dgammaTmpIn);
             dgammaOutQue_.EnQue(dgammaOut);
             CopyOutDgamma(offset, curAInnerLen);

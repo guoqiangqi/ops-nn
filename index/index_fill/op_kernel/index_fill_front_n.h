@@ -102,7 +102,7 @@ public:
                                                                   COMPARE_ALIGNED);
                 this->compareMaskLocal = this->allUbLocal[compareMaskStart];
                 uint32_t compareNums = this->AlignedToTarget(NNums * this->Q, COMPARE_ALIGNED);
-                CompareScalar(this->compareMaskLocal, this->wsLocalQ, static_cast<half>(0), CMPMODE::EQ, compareNums);
+                Compares(this->compareMaskLocal, this->wsLocalQ, static_cast<half>(0), CMPMODE::EQ, compareNums);
                 this->PIPE_V_S();
                 // 搬入xLocal
                 uint64_t xLocalStart = compareMaskStart +

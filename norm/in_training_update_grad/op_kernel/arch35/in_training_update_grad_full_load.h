@@ -136,16 +136,15 @@ private:
         LocalTensor<float> cGammaLocal = cGammaBuf_.Get<float>();
         LocalTensor<float> cBetaLocal = cBetaBuf_.Get<float>();
 
-        __local_mem__ float* varAddr = (__local_mem__ float*)varLocal.GetPhyAddr();
-        __local_mem__ float* meanAddr = (__local_mem__ float*)meanLocal.GetPhyAddr();
-        __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdLocal.GetPhyAddr();
+        __ubuf__ float* varAddr = (__ubuf__ float*)varLocal.GetPhyAddr();
+        __ubuf__ float* meanAddr = (__ubuf__ float*)meanLocal.GetPhyAddr();
+        __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
         ComputeRstd(varAddr, rstdAddr, numC0_, epsilon_);
 
-        AccumulateGroupC0<T_DY>((__local_mem__ T_DY*)dyLocal.GetPhyAddr(), (__local_mem__ T_DY*)xLocal.GetPhyAddr(),
-                                meanAddr, rstdAddr, (__local_mem__ float*)gammaOut.GetPhyAddr(),
-                                (__local_mem__ float*)betaOut.GetPhyAddr(),
-                                (__local_mem__ float*)cGammaLocal.GetPhyAddr(),
-                                (__local_mem__ float*)cBetaLocal.GetPhyAddr(), reduceR_, numC0_, true);
+        AccumulateGroupC0<T_DY>((__ubuf__ T_DY*)dyLocal.GetPhyAddr(), (__ubuf__ T_DY*)xLocal.GetPhyAddr(), meanAddr,
+                                rstdAddr, (__ubuf__ float*)gammaOut.GetPhyAddr(), (__ubuf__ float*)betaOut.GetPhyAddr(),
+                                (__ubuf__ float*)cGammaLocal.GetPhyAddr(), (__ubuf__ float*)cBetaLocal.GetPhyAddr(),
+                                reduceR_, numC0_, true);
 
         dyQueue_.FreeTensor(dyLocal);
         xQueue_.FreeTensor(xLocal);

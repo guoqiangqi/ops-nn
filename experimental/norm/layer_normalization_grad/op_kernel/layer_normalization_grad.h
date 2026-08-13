@@ -409,12 +409,13 @@ private:
         AscendC::Mul(dxhatLocal, dyLocal, gammaLocal, tileAlignedCount);
 
         AscendC::Mul(tmpLocal, dxhatLocal, xhatLocal, tileAlignedCount);
-        AscendC::ReduceSum<T>(reduceLocal, tmpLocal, reduceLocal, static_cast<int32_t>(tileAlignedCount));
+        AscendC::Reduce<ReduceType::SUM, T>(reduceLocal, tmpLocal, reduceLocal, static_cast<int32_t>(tileAlignedCount));
         WaitVectorScalarSync();
         float ds = ToFloatValue(reduceLocal.GetValue(0));
         rowDsLocal.SetValue(localRow, rowDsLocal.GetValue(localRow) + ds);
 
-        AscendC::ReduceSum<T>(reduceLocal, dxhatLocal, reduceLocal, static_cast<int32_t>(tileAlignedCount));
+        AscendC::Reduce<ReduceType::SUM, T>(reduceLocal, dxhatLocal, reduceLocal,
+                                            static_cast<int32_t>(tileAlignedCount));
         WaitVectorScalarSync();
         float db = ToFloatValue(reduceLocal.GetValue(0));
         rowDbLocal.SetValue(localRow, rowDbLocal.GetValue(localRow) + db);
@@ -584,11 +585,11 @@ private:
 
         AscendC::Mul(tmpLocal, dxhatLocal, xhatLocal, this->DPadded);
         AscendC::LocalTensor<T> reduceLocal = reduceBuf.Get<T>();
-        AscendC::ReduceSum<T>(reduceLocal, tmpLocal, reduceLocal, static_cast<int32_t>(this->DPadded));
+        AscendC::Reduce<ReduceType::SUM, T>(reduceLocal, tmpLocal, reduceLocal, static_cast<int32_t>(this->DPadded));
         WaitVectorScalarSync();
         float ds_f = ToFloatValue(reduceLocal.GetValue(0));
 
-        AscendC::ReduceSum<T>(reduceLocal, dxhatLocal, reduceLocal, static_cast<int32_t>(this->DPadded));
+        AscendC::Reduce<ReduceType::SUM, T>(reduceLocal, dxhatLocal, reduceLocal, static_cast<int32_t>(this->DPadded));
         WaitVectorScalarSync();
         float db_f = ToFloatValue(reduceLocal.GetValue(0));
 
@@ -966,11 +967,13 @@ private:
         AscendC::Mul(dxhatLocal, dxhatLocal, gammaLocal, tileAlignedCount);
 
         AscendC::Mul(tmpLocal, dxhatLocal, xhatLocal, tileAlignedCount);
-        AscendC::ReduceSum<float>(reduceLocal, tmpLocal, reduceLocal, static_cast<int32_t>(tileAlignedCount));
+        AscendC::Reduce<ReduceType::SUM, float>(reduceLocal, tmpLocal, reduceLocal,
+                                                static_cast<int32_t>(tileAlignedCount));
         WaitVectorScalarSync();
         rowDsLocal.SetValue(localRow, rowDsLocal.GetValue(localRow) + reduceLocal.GetValue(0));
 
-        AscendC::ReduceSum<float>(reduceLocal, dxhatLocal, reduceLocal, static_cast<int32_t>(tileAlignedCount));
+        AscendC::Reduce<ReduceType::SUM, float>(reduceLocal, dxhatLocal, reduceLocal,
+                                                static_cast<int32_t>(tileAlignedCount));
         WaitVectorScalarSync();
         rowDbLocal.SetValue(localRow, rowDbLocal.GetValue(localRow) + reduceLocal.GetValue(0));
 
@@ -1153,11 +1156,13 @@ private:
 
         AscendC::LocalTensor<float> reduceLocal = reduceBuf.Get<float>();
         AscendC::Mul(tmpLocal, dxhatLocal, xhatLocal, this->DPadded);
-        AscendC::ReduceSum<float>(reduceLocal, tmpLocal, reduceLocal, static_cast<int32_t>(this->DPadded));
+        AscendC::Reduce<ReduceType::SUM, float>(reduceLocal, tmpLocal, reduceLocal,
+                                                static_cast<int32_t>(this->DPadded));
         WaitVectorScalarSync();
         float ds_f = reduceLocal.GetValue(0);
 
-        AscendC::ReduceSum<float>(reduceLocal, dxhatLocal, reduceLocal, static_cast<int32_t>(this->DPadded));
+        AscendC::Reduce<ReduceType::SUM, float>(reduceLocal, dxhatLocal, reduceLocal,
+                                                static_cast<int32_t>(this->DPadded));
         WaitVectorScalarSync();
         float db_f = reduceLocal.GetValue(0);
 

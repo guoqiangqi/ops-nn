@@ -488,7 +488,7 @@ private:
                                                   uint32_t countLen, float* rowMax, uint32_t& rowMaxIdx,
                                                   uint32_t indexOffset, const GlobalTensor<float>& dist)
     {
-        ReduceMax(reduceMaxMiddle, src, reduceMaxMiddle, countLen, true);
+        Reduce<ReduceType::MAX>(reduceMaxMiddle, src, reduceMaxMiddle, countLen, true);
         PipeBarrier<PIPE_V>();
         SetFlag<HardEvent::V_S>(EVENT_ID0);
         WaitFlag<HardEvent::V_S>(EVENT_ID0);
@@ -581,8 +581,8 @@ private:
 
             // 与minp比较
             GatherMaskParams gatherMaskParams{1, 1, 8, 8};
-            CompareScalar(compareIndexMask, logitsLocal, minPThd, CMPMODE::GE,
-                          SafeCeil(countLen, SIXTY_FOUR) * SIXTY_FOUR); // 大于等于，256字节对齐
+            Compares(compareIndexMask, logitsLocal, minPThd, CMPMODE::GE,
+                     SafeCeil(countLen, SIXTY_FOUR) * SIXTY_FOUR); // 大于等于，256字节对齐
             PipeBarrier<PIPE_V>();
 
             // 取出
@@ -615,7 +615,7 @@ private:
     __aicore__ inline void GetRowMaxInner(LocalTensor<float>& src, LocalTensor<float>& reduceMaxMiddle,
                                           uint32_t countLen, float* rowMax, const GlobalTensor<float>& dist)
     {
-        ReduceMax(reduceMaxMiddle, src, reduceMaxMiddle, countLen, false);
+        Reduce<ReduceType::MAX>(reduceMaxMiddle, src, reduceMaxMiddle, countLen, false);
         PipeBarrier<PIPE_V>();
         SetFlag<HardEvent::V_S>(EVENT_ID0);
         WaitFlag<HardEvent::V_S>(EVENT_ID0);
@@ -699,7 +699,7 @@ private:
                 // 将EXP结果存储到globalUser里
             }
 
-            ReduceSum(reduceSumVal, valueLocalMiddle, reduceSumVal, countLen); // 基础API
+            Reduce<ReduceType::SUM>(reduceSumVal, valueLocalMiddle, reduceSumVal, countLen); // 基础API
             PipeBarrier<PIPE_V>();
             SetFlag<HardEvent::V_S>(EVENT_ID0);
             WaitFlag<HardEvent::V_S>(EVENT_ID0);
@@ -761,7 +761,7 @@ private:
                 PipeBarrier<PIPE_V>();
                 Div(localValueCast, localValueCast, sampleDistTemp, countLen);
                 PipeBarrier<PIPE_V>();
-                ReduceMax(localValueCast, localValueCast, localValueCast, countLen, true);
+                Reduce<ReduceType::MAX>(localValueCast, localValueCast, localValueCast, countLen, true);
                 PipeBarrier<PIPE_V>();
                 SetWaitFlag<HardEvent::V_S>(HardEvent::V_S);
                 float valueLocalFP = localValueCast.GetValue(0);
@@ -877,7 +877,7 @@ private:
         LocalTensor<uint8_t> compareIndexMask = buf5.Get<uint8_t>();
 
         float firstTopk = mrgSortResult.GetValue(firstTopkIndex);
-        CompareScalar(compareIndexMask, srcData, firstTopk, CMPMODE::GT, SafeCeil(dataLen, SIXTY_FOUR) * SIXTY_FOUR);
+        Compares(compareIndexMask, srcData, firstTopk, CMPMODE::GT, SafeCeil(dataLen, SIXTY_FOUR) * SIXTY_FOUR);
         PipeBarrier<PIPE_V>();
         GatherMask(srcData, srcData, compareIndexMask.ReinterpretCast<uint32_t>(), true, dataLen, gatherMaskParams,
                    rsvdCnt);
@@ -954,7 +954,7 @@ private:
         PipeBarrier<PIPE_V>();
         Exp(sampleLogitsLocal, sampleLogitsLocal, count);
         PipeBarrier<PIPE_V>();
-        ReduceSum(tempLocalSoftmax, sampleLogitsLocal, tempLocalSoftmax, count);
+        Reduce<ReduceType::SUM>(tempLocalSoftmax, sampleLogitsLocal, tempLocalSoftmax, count);
         PipeBarrier<PIPE_V>();
         auto topKExpSum = tempLocalSoftmax.GetValue(static_cast<uint32_t>(0));
         Duplicate(tempLocalSoftmax, topKExpSum, count);
@@ -1040,7 +1040,7 @@ private:
             PipeBarrier<PIPE_V>();
             Div(localValueCast, localValueCast, sampleDist, countLen);
             PipeBarrier<PIPE_V>();
-            ReduceMax(localValueCast, localValueCast, localValueCast, countLen, true);
+            Reduce<ReduceType::MAX>(localValueCast, localValueCast, localValueCast, countLen, true);
             PipeBarrier<PIPE_V>();
             SetWaitFlag<HardEvent::V_S>(HardEvent::V_S);
             float value = localValueCast.GetValue(0);
@@ -1390,7 +1390,7 @@ private:
     // argmax and gather
     __aicore__ inline void ArgMaxAndGather(uint32_t calCnt, uint32_t& maxIndex)
     {
-        ReduceMax(sampleLogitsLocal, sampleLogitsLocal, sampleLogitsLocal, calCnt, true);
+        Reduce<ReduceType::MAX>(sampleLogitsLocal, sampleLogitsLocal, sampleLogitsLocal, calCnt, true);
         SetWaitFlag<HardEvent::V_S>(HardEvent::V_S);
         float maxIndexSrc = sampleLogitsLocal.GetValue(1);
         maxIndex = *reinterpret_cast<uint32_t*>(&maxIndexSrc);

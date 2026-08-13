@@ -68,7 +68,7 @@ public:
     __aicore__ inline float ReduceSumCustom(const LocalTensor<float>& src_local, int32_t count)
     {
         LocalTensor<float> dst_local = x_buf_fp32.Get<float>();
-        ReduceSum(dst_local, src_local, dst_local, count);
+        Reduce<ReduceType::SUM>(dst_local, src_local, dst_local, count);
         SetFlag<HardEvent::V_S>(EVENT_ID0);
         WaitFlag<HardEvent::V_S>(EVENT_ID0);
         float rstd_value = GetAccVal<float>();

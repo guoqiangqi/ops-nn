@@ -29,11 +29,11 @@ namespace WeightQuantBatchMatmulV2::Arch35 {
 
 template <typename yType>
 struct LocalAddressYParam {
-    __local_mem__ int32_t* yOriginPhyAddr;
-    __local_mem__ float* cScalePhyAddr;
-    __local_mem__ float* kScalePhyAddr;
-    __local_mem__ float* biasPhyAddr;
-    __local_mem__ yType* yPhyAddr;
+    __ubuf__ int32_t* yOriginPhyAddr;
+    __ubuf__ float* cScalePhyAddr;
+    __ubuf__ float* kScalePhyAddr;
+    __ubuf__ float* biasPhyAddr;
+    __ubuf__ yType* yPhyAddr;
 };
 
 static constexpr MicroAPI::CastTrait C32_TO_FP32_TRAIT = {MicroAPI::RegLayout::UNKNOWN, MicroAPI::SatMode::UNKNOWN,
@@ -60,20 +60,20 @@ __aicore__ inline void AntiQuantYB32(LocalAddressYParam<yType>& localAddressPara
         uint32_t nRealL0Temp = nRealL0Size;
         for (uint16_t nId = 0; nId < ubLoopN; nId++) {
             if constexpr (hasBias) {
-                MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(
+                MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(
                     biasVreg, localAddressParam.biasPhyAddr + nId * nRealVRegSize);
             }
-            MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(
+            MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(
                 antiQuantCScaleVreg, localAddressParam.cScalePhyAddr + nId * nRealVRegSize);
 
             MicroAPI::MaskReg yResultMask = MicroAPI::UpdateMask<float>(nRealL0Temp);
             for (uint16_t mId = 0; mId < ubLoopM; mId++) {
                 uint64_t yOffset = nId * nRealVRegSize + mId * nRealL0Size;
                 uint64_t ubYOffset = (nId * nRealVRegSize >> 1) + mId * nRealL0Size;
-                MicroAPI::DataCopy<int32_t, MicroAPI::LoadDist::DIST_NORM>(yOriginVreg,
-                                                                           localAddressParam.yOriginPhyAddr + yOffset);
-                MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(antiQuantKScaleVreg,
-                                                                            localAddressParam.kScalePhyAddr + mId);
+                MicroAPI::LoadAlign<int32_t, MicroAPI::LoadDist::DIST_NORM>(yOriginVreg,
+                                                                            localAddressParam.yOriginPhyAddr + yOffset);
+                MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_BRC_B32>(antiQuantKScaleVreg,
+                                                                             localAddressParam.kScalePhyAddr + mId);
 
                 MicroAPI::Cast<float, int32_t, C32_TO_FP32_TRAIT>(yVreg, yOriginVreg, maskAll);
                 MicroAPI::Mul(yVreg, yVreg, antiQuantCScaleVreg, maskAll);
@@ -84,7 +84,7 @@ __aicore__ inline void AntiQuantYB32(LocalAddressYParam<yType>& localAddressPara
 
                 MicroAPI::Cast<yType, float, FP32_TO_F16>(yF16Vreg, yVreg, maskAll);
 
-                MicroAPI::DataCopy<yType, MicroAPI::StoreDist::DIST_PACK_B32>(
+                MicroAPI::StoreAlign<yType, MicroAPI::StoreDist::DIST_PACK_B32>(
                     localAddressParam.yPhyAddr + ubYOffset * 2, yF16Vreg, yResultMask);
             }
         }

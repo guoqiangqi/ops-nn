@@ -86,7 +86,7 @@ template <typename T>
 __simt_callee__ __aicore__ inline void SimtMergeOneUBElement(int32_t outIdx, int32_t pairSize, int32_t mergeWidth,
                                                              int64_t tileLen, int32_t rOff, int32_t wOff,
                                                              __gm__ T* inputFlat, int64_t rowLen,
-                                                             __local_mem__ int64_t* ubBuf)
+                                                             __ubuf__ int64_t* ubBuf)
 {
     int32_t pairIdx = outIdx / pairSize;
     int32_t leftStart = pairIdx * pairSize;
@@ -140,8 +140,7 @@ __simt_callee__ __aicore__ inline void SimtMergeOneUBElement(int32_t outIdx, int
 // ============================================================
 template <typename T>
 __simt_callee__ __aicore__ inline bool SimtTileMergeRounds(int32_t tid, int32_t threadNum, int64_t tileLen,
-                                                           __gm__ T* inputFlat, int64_t rowLen,
-                                                           __local_mem__ int64_t* ubBuf)
+                                                           __gm__ T* inputFlat, int64_t rowLen, __ubuf__ int64_t* ubBuf)
 {
     constexpr int32_t HALF = SIMT_TILE_SIZE;
     bool readFirst = true;
@@ -169,8 +168,7 @@ __simt_callee__ __aicore__ inline bool SimtTileMergeRounds(int32_t tid, int32_t 
 template <typename T>
 __simt_callee__ __aicore__ inline void SimtSortOneTile(int32_t tid, int32_t threadNum, int64_t tileLen,
                                                        int64_t tileGlobalStart, __gm__ uint32_t* indices,
-                                                       __gm__ T* inputFlat, int64_t rowLen,
-                                                       __local_mem__ int64_t* ubBuf)
+                                                       __gm__ T* inputFlat, int64_t rowLen, __ubuf__ int64_t* ubBuf)
 {
     constexpr int32_t HALF = SIMT_TILE_SIZE;
 
@@ -261,7 +259,7 @@ __simt_callee__ __aicore__ inline void SimtMergeTilesGM(int32_t tid, int32_t thr
 template <typename T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM) inline void SimtPhase1AllInOne(
     int64_t coreStart, int64_t coreLen, int64_t tileSize, int64_t numLocalTiles, __gm__ uint32_t* indices,
-    __gm__ uint32_t* sortBuf, __gm__ T* inputFlat, int64_t rowLen, __local_mem__ int64_t* ubBuf)
+    __gm__ uint32_t* sortBuf, __gm__ T* inputFlat, int64_t rowLen, __ubuf__ int64_t* ubBuf)
 {
     if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);

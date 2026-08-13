@@ -205,7 +205,7 @@ __aicore__ inline void ActULQClampMaxGradKernel<DType, MaskType>::MergeTmpBufVf(
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// ReduceRPattern：ReduceSum<fp32, AR>（All Reduce 恒 tail-R）
+// ReduceRPattern：Reduce<ReduceType::SUM, fp32, AR>（All Reduce 恒 tail-R）
 //   src = tmpBuf[0]，dst = tmpBuf[1]（src/dst 不可重叠）
 // ════════════════════════════════════════════════════════════════════════════
 template <typename DType, typename MaskType>
@@ -219,8 +219,8 @@ __aicore__ inline void ActULQClampMaxGradKernel<DType, MaskType>::ReduceRPattern
     const uint32_t rBundle = static_cast<uint32_t>(rUbFactorAlign_ * innerRProdAlign_);
 
     uint32_t srcShape[2] = {aBundle, rBundle};
-    AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, /*isReuseSource=*/true>(dst, src, srcShape,
-                                                                                    /*srcInnerPad=*/true);
+    AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::AR, /*isReuseSource=*/true>(dst, src, srcShape,
+                                                                                                  /*srcInnerPad=*/true);
 }
 
 // ════════════════════════════════════════════════════════════════════════════

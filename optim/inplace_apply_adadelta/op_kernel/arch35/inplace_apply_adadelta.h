@@ -82,7 +82,7 @@ class InplaceApplyAdadelta {
     // FTZ threshold: smallest positive fp32 NORMAL number (FLT_MIN). Any finite
     // value with |x| < FLT_MIN is a subnormal and is flushed to signed zero.
     static constexpr float FTZ_FLT_MIN = 1.17549435e-38f;
-    // CompareScalar requires the element count to occupy a 256B-aligned span.
+    // Compares requires the element count to occupy a 256B-aligned span.
     // For fp32 that is 64 elements (256 / 4). We round the per-loop element
     // count up to this granularity before running the FTZ vector ops; the
     // padded lanes stay within the UB buffer (ubFactor is aligned to 64 in
@@ -170,7 +170,7 @@ private:
     TBuf<QuePosition::VECCALC> fp32_accum_update_buf;
     TBuf<QuePosition::VECCALC> fp32_grad_buf;
 
-    // FTZ mask buffer: holds the uint8 bit-mask produced by CompareScalar
+    // FTZ mask buffer: holds the uint8 bit-mask produced by Compares
     // (1 bit per fp32 element, so ubFactor/8 bytes, rounded to a UB block).
     TBuf<QuePosition::VECCALC> ftz_mask_buf;
     // Dedicated fp32 scratch for Abs and signed-zero construction in ApplyFtz.
@@ -341,7 +341,7 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::CopyIn(int64_t prog
 //
 // Algorithm (NaN/Inf-safe):
 //   1. scratch = |x|                                  (Abs)
-//   2. mask   = (|x| < FLT_MIN) ? 1 : 0  per element  (CompareScalar, CMPMODE::LT)
+//   2. mask   = (|x| < FLT_MIN) ? 1 : 0  per element  (Compares, CMPMODE::LT)
 //        - subnormal  -> |x| < FLT_MIN == true  -> bit 1
 //        - normal     -> false                  -> bit 0
 //        - NaN / Inf  -> comparison is false     -> bit 0   (NOT flushed)
@@ -349,7 +349,7 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::CopyIn(int64_t prog
 //   4. x = Select(mask ? scratch : x)                 (Select mode2, tensor-tensor)
 //        bit 1 -> src0 (signed zero), bit 0 -> src1 (original x)
 //
-// CompareScalar requires the element count to span a 256B-aligned region, so
+// Compares requires the element count to span a 256B-aligned region, so
 // we round up to FTZ_ALIGN_ELEMS (64 fp32). ubFactor is aligned to 64 in
 // Tiling, so the padded lanes are inside the UB buffers and never reach GM.
 template <typename T, int BUFFER_MODE>
@@ -364,7 +364,7 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ApplyFtz(const Loca
     PipeBarrier<PIPE_V>();
     Abs(scratch, x, static_cast<int32_t>(aligned_num));
     PipeBarrier<PIPE_V>();
-    CompareScalar(mask, scratch, FTZ_FLT_MIN, CMPMODE::LT, static_cast<uint32_t>(aligned_num));
+    Compares(mask, scratch, FTZ_FLT_MIN, CMPMODE::LT, static_cast<uint32_t>(aligned_num));
     PipeBarrier<PIPE_V>();
     Muls(scratch, x, FP32_ZERO, static_cast<int32_t>(aligned_num));
     PipeBarrier<PIPE_V>();
@@ -384,8 +384,8 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::RefinedRsqrt(const 
     const uint16_t loopCount = static_cast<uint16_t>((current_num + vectorLength - 1) / vectorLength);
     uint32_t remain = static_cast<uint32_t>(current_num);
 
-    __local_mem__ float* srcAddr = (__local_mem__ float*)src.GetPhyAddr();
-    __local_mem__ float* dstAddr = (__local_mem__ float*)dst.GetPhyAddr();
+    __ubuf__ float* srcAddr = (__ubuf__ float*)src.GetPhyAddr();
+    __ubuf__ float* dstAddr = (__ubuf__ float*)dst.GetPhyAddr();
 
     __VEC_SCOPE__
     {
@@ -404,7 +404,7 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::RefinedRsqrt(const 
 
         for (uint16_t loop = 0; loop < loopCount; ++loop) {
             validMask = MicroAPI::UpdateMask<float>(remain);
-            MicroAPI::DataCopy(valueReg, srcAddr + loop * vectorLength);
+            MicroAPI::LoadAlign(valueReg, srcAddr + loop * vectorLength);
 
             // The reference CPU first obtains an approximate reciprocal-square-root
             // seed, then applies exactly one Newton step. Use the native Sqrt/Div
@@ -432,7 +432,7 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::RefinedRsqrt(const 
             // seed in the same cases as the reference implementation.
             MicroAPI::Compare<float, CMPMODE::EQ>(refinedIsNumberMask, refinedReg, refinedReg, validMask);
             MicroAPI::Select(resultReg, refinedReg, seedReg, refinedIsNumberMask);
-            MicroAPI::DataCopy(dstAddr + loop * vectorLength, resultReg, validMask);
+            MicroAPI::StoreAlign(dstAddr + loop * vectorLength, resultReg, validMask);
         }
     }
 #else
@@ -455,8 +455,8 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ExactSqrt(const Loc
     const uint16_t loopCount = static_cast<uint16_t>((current_num + vectorLength - 1) / vectorLength);
     uint32_t remain = static_cast<uint32_t>(current_num);
 
-    __local_mem__ float* srcAddr = (__local_mem__ float*)src.GetPhyAddr();
-    __local_mem__ float* dstAddr = (__local_mem__ float*)dst.GetPhyAddr();
+    __ubuf__ float* srcAddr = (__ubuf__ float*)src.GetPhyAddr();
+    __ubuf__ float* dstAddr = (__ubuf__ float*)dst.GetPhyAddr();
 
     __VEC_SCOPE__
     {
@@ -468,9 +468,9 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ExactSqrt(const Loc
 
         for (uint16_t loop = 0; loop < loopCount; ++loop) {
             validMask = MicroAPI::UpdateMask<float>(remain);
-            MicroAPI::DataCopy(valueReg, srcAddr + loop * vectorLength);
+            MicroAPI::LoadAlign(valueReg, srcAddr + loop * vectorLength);
             MicroAPI::Sqrt<float, &kSqrtMode>(resultReg, valueReg, validMask);
-            MicroAPI::DataCopy(dstAddr + loop * vectorLength, resultReg, validMask);
+            MicroAPI::StoreAlign(dstAddr + loop * vectorLength, resultReg, validMask);
         }
     }
 #else
@@ -488,8 +488,8 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ExactReciprocal(con
     const uint16_t loopCount = static_cast<uint16_t>((current_num + vectorLength - 1) / vectorLength);
     uint32_t remain = static_cast<uint32_t>(current_num);
 
-    __local_mem__ float* srcAddr = (__local_mem__ float*)src.GetPhyAddr();
-    __local_mem__ float* dstAddr = (__local_mem__ float*)dst.GetPhyAddr();
+    __ubuf__ float* srcAddr = (__ubuf__ float*)src.GetPhyAddr();
+    __ubuf__ float* dstAddr = (__ubuf__ float*)dst.GetPhyAddr();
 
     __VEC_SCOPE__
     {
@@ -503,10 +503,10 @@ __aicore__ inline void InplaceApplyAdadelta<T, BUFFER_MODE>::ExactReciprocal(con
 
         for (uint16_t loop = 0; loop < loopCount; ++loop) {
             validMask = MicroAPI::UpdateMask<float>(remain);
-            MicroAPI::DataCopy(valueReg, srcAddr + loop * vectorLength);
+            MicroAPI::LoadAlign(valueReg, srcAddr + loop * vectorLength);
             MicroAPI::Duplicate(oneReg, FP32_ONE, validMask);
             MicroAPI::Div<float, &kDivMode>(resultReg, oneReg, valueReg, validMask);
-            MicroAPI::DataCopy(dstAddr + loop * vectorLength, resultReg, validMask);
+            MicroAPI::StoreAlign(dstAddr + loop * vectorLength, resultReg, validMask);
         }
     }
 #else

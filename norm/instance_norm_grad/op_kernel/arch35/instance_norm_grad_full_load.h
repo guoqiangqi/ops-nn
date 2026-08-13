@@ -63,26 +63,26 @@ private:
 
         this->LoadTaskParams(n, cStart, cLen);
 
-        __local_mem__ T* xUb = (__local_mem__ T*)xLocal.GetPhyAddr();
-        __local_mem__ T* dyUb = (__local_mem__ T*)dyLocal.GetPhyAddr();
-        __local_mem__ float* meanUb = (__local_mem__ float*)this->meanBuf_.template Get<float>().GetPhyAddr();
-        __local_mem__ float* rstdUb = (__local_mem__ float*)this->rstdBuf_.template Get<float>().GetPhyAddr();
-        __local_mem__ float* gammaUb = (__local_mem__ float*)this->gammaBuf_.template Get<float>().GetPhyAddr();
-        __local_mem__ float* pdVarUb = (__local_mem__ float*)this->pdVarBuf_.template Get<float>().GetPhyAddr();
-        __local_mem__ float* pdMeanUb = (__local_mem__ float*)this->pdMeanBuf_.template Get<float>().GetPhyAddr();
-        __local_mem__ float* accDgUb = (__local_mem__ float*)this->accDgammaBuf_.template Get<float>().GetPhyAddr();
-        __local_mem__ float* accDbUb = (__local_mem__ float*)this->accDbetaBuf_.template Get<float>().GetPhyAddr();
-        __local_mem__ float* cDgUb = (__local_mem__ float*)this->cDgammaBuf_.template Get<float>().GetPhyAddr();
-        __local_mem__ float* cDbUb = (__local_mem__ float*)this->cDbetaBuf_.template Get<float>().GetPhyAddr();
-        __local_mem__ float* cPvUb = (__local_mem__ float*)this->cPdVarBuf_.template Get<float>().GetPhyAddr();
-        __local_mem__ float* cPmUb = (__local_mem__ float*)this->cPdMeanBuf_.template Get<float>().GetPhyAddr();
+        __ubuf__ T* xUb = (__ubuf__ T*)xLocal.GetPhyAddr();
+        __ubuf__ T* dyUb = (__ubuf__ T*)dyLocal.GetPhyAddr();
+        __ubuf__ float* meanUb = (__ubuf__ float*)this->meanBuf_.template Get<float>().GetPhyAddr();
+        __ubuf__ float* rstdUb = (__ubuf__ float*)this->rstdBuf_.template Get<float>().GetPhyAddr();
+        __ubuf__ float* gammaUb = (__ubuf__ float*)this->gammaBuf_.template Get<float>().GetPhyAddr();
+        __ubuf__ float* pdVarUb = (__ubuf__ float*)this->pdVarBuf_.template Get<float>().GetPhyAddr();
+        __ubuf__ float* pdMeanUb = (__ubuf__ float*)this->pdMeanBuf_.template Get<float>().GetPhyAddr();
+        __ubuf__ float* accDgUb = (__ubuf__ float*)this->accDgammaBuf_.template Get<float>().GetPhyAddr();
+        __ubuf__ float* accDbUb = (__ubuf__ float*)this->accDbetaBuf_.template Get<float>().GetPhyAddr();
+        __ubuf__ float* cDgUb = (__ubuf__ float*)this->cDgammaBuf_.template Get<float>().GetPhyAddr();
+        __ubuf__ float* cDbUb = (__ubuf__ float*)this->cDbetaBuf_.template Get<float>().GetPhyAddr();
+        __ubuf__ float* cPvUb = (__ubuf__ float*)this->cPdVarBuf_.template Get<float>().GetPhyAddr();
+        __ubuf__ float* cPmUb = (__ubuf__ float*)this->cPdMeanBuf_.template Get<float>().GetPhyAddr();
 
         Pass1Accumulate<T>(xUb, dyUb, meanUb, rstdUb, gammaUb, pdVarUb, pdMeanUb, accDgUb, accDbUb, cDgUb, cDbUb, cPvUb,
                            cPmUb, rows, cLen, rowStride);
         this->WritePartialOrOutput(n, cStart, cLen);
 
         LocalTensor<T> pdxLocal = this->outQuePdx_.template AllocTensor<T>();
-        __local_mem__ T* pdxUb = (__local_mem__ T*)pdxLocal.GetPhyAddr();
+        __ubuf__ T* pdxUb = (__ubuf__ T*)pdxLocal.GetPhyAddr();
         float oneOverM = 1.0f / static_cast<float>(this->M_);
         float twoOverM = 2.0f * oneOverM;
         ComputePdx<T>(xUb, dyUb, pdxUb, meanUb, rstdUb, gammaUb, pdVarUb, pdMeanUb, rows, cLen, rowStride, twoOverM,

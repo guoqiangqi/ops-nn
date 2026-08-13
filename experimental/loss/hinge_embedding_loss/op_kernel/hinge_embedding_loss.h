@@ -132,7 +132,7 @@ private:
             }
             lossQueue_.EnQue(output);
         } else {
-            ReduceSum<float>(result, result, result, count);
+            Reduce<ReduceType::SUM, float>(result, result, result, count);
             PipeBarrier<PIPE_V>();
             Add(partial, partial, result, 1);
         }
@@ -208,7 +208,7 @@ private:
         DataCopy(merged, workspaceGm_, blockNum_ * workspaceFloatsPerCore_);
         downloadQueue_.EnQue(merged);
         merged = downloadQueue_.template DeQue<float>();
-        ReduceSum<float>(merged, merged, merged, blockNum_ * workspaceFloatsPerCore_);
+        Reduce<ReduceType::SUM, float>(merged, merged, merged, blockNum_ * workspaceFloatsPerCore_);
         PipeBarrier<PIPE_V>();
         WriteReduction(merged);
         downloadQueue_.FreeTensor(merged);

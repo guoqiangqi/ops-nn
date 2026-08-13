@@ -621,7 +621,7 @@ private:
             Add(calcTensor, calcTensor, calcTensor[sumNum], sumNum);
             PipeBarrier<PIPE_V>();
         }
-        ReduceSum(calcTensor, calcTensor, calcTensor, sumNum);
+        Reduce<ReduceType::SUM>(calcTensor, calcTensor, calcTensor, sumNum);
         PipeBarrier<PIPE_V>();
         acc_val = GetAccVal();
         sumValue = *reinterpret_cast<float*>(&acc_val);

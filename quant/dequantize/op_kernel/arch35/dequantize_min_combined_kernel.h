@@ -121,9 +121,9 @@ class DequantizeMinCombinedKernel {
     AscendC::GlobalTensor<float> gmInMax_;
     AscendC::GlobalTensor<float> gmOut_;
     AscendC::TBuf<AscendC::TPosition::VECCALC> buf_[kPhysNodes];
-    AscendC::MultiCopyParams<T, ND> nddmaParamsX_;
-    AscendC::MultiCopyParams<float, ND> nddmaParamsMin_;
-    AscendC::MultiCopyParams<float, ND> nddmaParamsMax_;
+    AscendC::NdDmaParams<T, ND> nddmaParamsX_;
+    AscendC::NdDmaParams<float, ND> nddmaParamsMin_;
+    AscendC::NdDmaParams<float, ND> nddmaParamsMax_;
     int64_t nddmaOuterItersX_;
     int64_t nddmaOuterItersMin_;
     int64_t nddmaOuterItersMax_;
@@ -217,7 +217,7 @@ public:
 
 private:
     template <typename U>
-    __aicore__ inline void SetupNddmaParams(AscendC::MultiCopyParams<U, ND>& params, int64_t slot, int64_t& outerIters,
+    __aicore__ inline void SetupNddmaParams(AscendC::NdDmaParams<U, ND>& params, int64_t slot, int64_t& outerIters,
                                             int64_t k, const int64_t* dstShape)
     {
         int64_t inner = 1;
@@ -285,7 +285,7 @@ private:
                                                      AscendC::NdDmaConfig::unsetPad, false};
 
         if constexpr (RANK <= 5) {
-            AscendC::DataCopy<T, ND, cfg>(buf_[slot].template Get<T>(), gmInX_[off], params);
+            AscendC::LoadAlign<T, ND, cfg>(buf_[slot].template Get<T>(), gmInX_[off], params);
         } else {
             AscendC::LocalTensor<T> buf = buf_[slot].template Get<T>();
             int64_t elem_base = off;
@@ -296,7 +296,7 @@ private:
                     elem_adj += (tmp % sz) * td_->input_strides[0][d];
                     tmp /= sz;
                 }
-                AscendC::DataCopy<T, ND, cfg>(buf[oi * inner], gmInX_[elem_base + elem_adj], params);
+                AscendC::LoadAlign<T, ND, cfg>(buf[oi * inner], gmInX_[elem_base + elem_adj], params);
             }
         }
     }
@@ -325,7 +325,7 @@ private:
         auto& gmIn = isMin ? gmInMin_ : gmInMax_;
 
         if constexpr (RANK <= 5) {
-            AscendC::DataCopy<float, ND, cfg>(buf_[slot].template Get<float>(), gmIn[off], params);
+            AscendC::LoadAlign<float, ND, cfg>(buf_[slot].template Get<float>(), gmIn[off], params);
         } else {
             AscendC::LocalTensor<float> buf = buf_[slot].template Get<float>();
             int64_t elem_base = off;
@@ -336,7 +336,7 @@ private:
                     elem_adj += (tmp % sz) * td_->input_strides[inpIdx][d];
                     tmp /= sz;
                 }
-                AscendC::DataCopy<float, ND, cfg>(buf[oi * inner], gmIn[elem_base + elem_adj], params);
+                AscendC::LoadAlign<float, ND, cfg>(buf[oi * inner], gmIn[elem_base + elem_adj], params);
             }
         }
     }

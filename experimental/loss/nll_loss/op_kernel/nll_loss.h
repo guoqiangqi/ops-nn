@@ -337,9 +337,9 @@ private:
         LocalTensor<float> redTmp = this->redTmpBuf.template Get<float>();
         LocalTensor<float> redOut = this->redOutBuf.template Get<float>();
         if (this->reduction != 0) {
-            ReduceSum(redOut, accLoss, redTmp, static_cast<int32_t>(this->trA));
+            Reduce<ReduceType::SUM>(redOut, accLoss, redTmp, static_cast<int32_t>(this->trA));
         }
-        ReduceSum(redOut[BLK_ELEM], accW, redTmp, static_cast<int32_t>(this->trA));
+        Reduce<ReduceType::SUM>(redOut[BLK_ELEM], accW, redTmp, static_cast<int32_t>(this->trA));
         event_t eRS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(eRS);
         WaitFlag<HardEvent::V_S>(eRS);
@@ -398,7 +398,7 @@ private:
 
         uint32_t cmpCount = CeilAlign(cur, VEC_ALIGN);
         float ignoreF = static_cast<float>(this->ignoreIndex);
-        CompareScalar(mask, tF, ignoreF, CMPMODE::NE, cmpCount);
+        Compares(mask, tF, ignoreF, CMPMODE::NE, cmpCount);
 
         Maxs(tF, tF, 0.0f, curI);
         Mins(tF, tF, static_cast<float>(static_cast<int32_t>(this->C) - 1), curI);
@@ -504,7 +504,7 @@ private:
                 Duplicate(lossAll[cnt], 0.0f, static_cast<int32_t>(this->segLen - cnt));
                 PipeBarrier<PIPE_V>();
             }
-            ReduceSum(redOut, lossAll, redTmp, static_cast<int32_t>(this->segLen));
+            Reduce<ReduceType::SUM>(redOut, lossAll, redTmp, static_cast<int32_t>(this->segLen));
             event_t eidFL = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
             SetFlag<HardEvent::V_S>(eidFL);
             WaitFlag<HardEvent::V_S>(eidFL);
@@ -520,7 +520,7 @@ private:
             Duplicate(wAll[cnt], 0.0f, static_cast<int32_t>(this->segLen - cnt));
             PipeBarrier<PIPE_V>();
         }
-        ReduceSum(redOut, wAll, redTmp, static_cast<int32_t>(this->segLen));
+        Reduce<ReduceType::SUM>(redOut, wAll, redTmp, static_cast<int32_t>(this->segLen));
         event_t eidFW = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(eidFW);
         WaitFlag<HardEvent::V_S>(eidFW);

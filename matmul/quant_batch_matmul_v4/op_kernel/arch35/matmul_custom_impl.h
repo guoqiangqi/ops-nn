@@ -162,8 +162,8 @@ __aicore__ inline void MatmulCustomImpl<xType, wType, biasType, yType, scaleType
                                              32L);                                        // 单位32B
     aL0Load2dParams.mStep = CeilDiv(singleM_, static_cast<int64_t>(AscendC::BLOCK_CUBE)); // 单位16元素
     aL0Load2dParams.kStep = CeilDiv(baseK, 32);                                           // 单位32B
-    aL0Load2dParams.srcStride = CeilDiv(mAL1Size_ * 32, 512L); // 32为K0，stride单位为512B
-    aL0Load2dParams.dstStride = aL0Load2dParams.srcStride;     // L1和L0 M大小一样，k方向stride也一样
+    aL0Load2dParams.srcStride = CeilDiv(mAL1Size_ * 32, 512L);                            // 32为K0，stride单位为512B
+    aL0Load2dParams.dstStride = aL0Load2dParams.srcStride; // L1和L0 M大小一样，k方向stride也一样
     AscendC::LoadData2DMxParams aL0Load2dMx;
     aL0Load2dMx.xStartPosition = 0;
     aL0Load2dMx.yStartPosition = CeilDiv(kL0Idx * matmulTiling_->baseK, 64);          // 单位是32B
@@ -186,8 +186,8 @@ __aicore__ inline void MatmulCustomImpl<xType, wType, biasType, yType, scaleType
                                              32L);                                        // 单位32B
     bL0Load2dParams.mStep = CeilDiv(singleN_, static_cast<int64_t>(AscendC::BLOCK_CUBE)); // 单位16元素
     bL0Load2dParams.kStep = CeilDiv(baseK, 32);                                           // 单位32B
-    bL0Load2dParams.srcStride = CeilDiv(nBL1Size_ * 32, 512L); // 32为K0，stride单位为512B
-    bL0Load2dParams.dstStride = bL0Load2dParams.srcStride;     // L1和L0 N方向大小一样，k方向stride也一样
+    bL0Load2dParams.srcStride = CeilDiv(nBL1Size_ * 32, 512L);                            // 32为K0，stride单位为512B
+    bL0Load2dParams.dstStride = bL0Load2dParams.srcStride; // L1和L0 N方向大小一样，k方向stride也一样
     AscendC::LoadData2DMxParams bL0Load2dMx;
     bL0Load2dMx.xStartPosition = 0;
     bL0Load2dMx.yStartPosition = CeilDiv(kL0Idx * matmulTiling_->baseK, 64);          // 单位是32B
@@ -272,7 +272,7 @@ __aicore__ inline void MatmulCustomImpl<xType, wType, biasType, yType, scaleType
                                         inputWType>::GetTensorC(const GlobalTensor<yType>& outTensor)
 {
     LocalTensor<float> cL0Tensor = cL0Tensor_[(madLoopIdx_ & 1) << BUFFER_HALF_SHL];
-    AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixParams;
+    AscendC::FixpipeParamsArch3510<AscendC::CO2Layout::ROW_MAJOR> fixParams;
     fixParams.nSize = singleN_;
     fixParams.mSize = singleM_;
     fixParams.srcStride = CeilAlign(singleM_, static_cast<int64_t>(AscendC::BLOCK_CUBE));

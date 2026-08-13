@@ -33,7 +33,7 @@ struct ApplyFtrlTilingData {
     // neighbouring cores' GM regions non-overlapping).
     int64_t blockFactor = 0;
     // Number of elements processed per UB iteration (256B / 64-element aligned, so the
-    // CompareScalar / Select count satisfies the 256B alignment rule).
+    // Compares / Select count satisfies the 256B alignment rule).
     int64_t ubFactor = 0;
 };
 

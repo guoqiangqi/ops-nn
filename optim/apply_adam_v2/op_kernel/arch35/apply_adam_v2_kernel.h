@@ -287,7 +287,7 @@ class ApplyAdamV2Kernel {
     __gm__ T* gmInPtr_[kMaxInputSlots];
     // TBuf for UB management (Broadcast paradigm: TBuf only, no TQue)
     AscendC::TBuf<AscendC::TPosition::VECCALC> buf_[kPhysNodes];
-    AscendC::MultiCopyParams<T, ND> nddmaParams_[kMaxInputSlots];
+    AscendC::NdDmaParams<T, ND> nddmaParams_[kMaxInputSlots];
     int64_t nddmaOuterIters_[kMaxInputSlots];
     int64_t nddma_dims_;
 

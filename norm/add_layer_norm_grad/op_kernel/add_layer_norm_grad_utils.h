@@ -93,7 +93,7 @@ __aicore__ inline void SafeDataCopy(const AscendC::GlobalTensor<T>& dstGlobal, c
 {
     constexpr int typeSize = sizeof(T);                                // 元素字节数
     constexpr int numElemsPerBlock = AscendC::ONE_BLK_SIZE / typeSize; // 32byte元素数
-    if constexpr (IsDataCopyPadSupport() && sizeof(T) < 8) { // 如果支持DataCopyPad则直接DataCopyPad拷贝
+    if constexpr (IsDataCopyPadSupport() && sizeof(T) < 8) {           // 如果支持DataCopyPad则直接DataCopyPad拷贝
         AscendC::DataCopyParams copyParams{1, static_cast<uint16_t>(calCount * typeSize), 0, 0};
         DataCopyPad(dstGlobal, srcLocal, copyParams);
     } else {
@@ -175,7 +175,7 @@ __aicore__ inline uint64_t* DuplicateWithMask(uint32_t maskCount, uint32_t maskC
 
 __aicore__ inline float ReduceSumCustom(const LocalTensor<float>& src_local, int32_t count)
 {
-    ReduceSum(src_local, src_local, src_local, count);
+    Reduce<ReduceType::SUM>(src_local, src_local, src_local, count);
     event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
     SetFlag<HardEvent::V_S>(event_v_s);
     WaitFlag<HardEvent::V_S>(event_v_s);
@@ -194,7 +194,7 @@ __aicore__ inline void DataCopyCustomWithSmallShape(GlobalTensor<T>& dstTensor, 
     int32_t blkLength = blockNum * blockNumel;
     int32_t repeatTimes = blockCount / CONSTANT_EIGHT;
     int32_t repeatTimesTail = blockCount % CONSTANT_EIGHT;
-    bool canCompute = tail * blockCount > blockNumel; //如果cancompute为false理论上必越界
+    bool canCompute = tail * blockCount > blockNumel; // 如果cancompute为false理论上必越界
     if (tail == 0) {
         return;
     } else {

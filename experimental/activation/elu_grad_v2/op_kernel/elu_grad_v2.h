@@ -328,9 +328,9 @@ private:
             Cast(gradsF32, gradsRaw, RoundMode::CAST_NONE, execLength);
             Cast(actF32, actRaw, RoundMode::CAST_NONE, execLength);
             PipeBarrier<PIPE_V>();
-            CompareScalar(mask, actF32, 0.0F, CMPMODE::LE, execLength);
+            Compares(mask, actF32, 0.0F, CMPMODE::LE, execLength);
         } else {
-            CompareScalar(mask, actRaw, static_cast<T>(0.0f), CMPMODE::LE, execLength);
+            Compares(mask, actRaw, static_cast<T>(0.0f), CMPMODE::LE, execLength);
             Cast(gradsF32, gradsRaw, RoundMode::CAST_NONE, execLength);
             Cast(actF32, actRaw, RoundMode::CAST_NONE, execLength);
             PipeBarrier<PIPE_V>();
@@ -370,7 +370,7 @@ private:
 
         if (length <= computeChunk_) {
             uint32_t execLength = GetExecLength(length);
-            CompareScalar(mask, actRaw, 0.0F, CMPMODE::LE, execLength);
+            Compares(mask, actRaw, 0.0F, CMPMODE::LE, execLength);
             Adds(tmp, actRaw, factorNegBias_, execLength);
             if (!IsNearlyOne(inputScale_)) {
                 Muls(tmp, tmp, inputScale_, execLength);
@@ -389,7 +389,7 @@ private:
             LocalTensor<float> actChunk = actRaw[offset];
             LocalTensor<float> yChunk = yRaw[offset];
 
-            CompareScalar(mask, actChunk, 0.0F, CMPMODE::LE, execLength);
+            Compares(mask, actChunk, 0.0F, CMPMODE::LE, execLength);
             Adds(tmp, actChunk, factorNegBias_, execLength);
             if (!IsNearlyOne(inputScale_)) {
                 Muls(tmp, tmp, inputScale_, execLength);
@@ -414,7 +414,7 @@ private:
             LocalTensor<float> actChunk = actRaw[offset];
             LocalTensor<float> yChunk = yRaw[offset];
 
-            CompareScalar(mask, actChunk, 0.0F, CMPMODE::LE, execLength);
+            Compares(mask, actChunk, 0.0F, CMPMODE::LE, execLength);
             Muls(tmp, actChunk, inputScale_, execLength);
             Exp(tmp, tmp, execLength);
             Muls(tmp, tmp, factorNeg_, execLength);
@@ -438,7 +438,7 @@ private:
             if constexpr (kIsSameType<T, bfloat16_t>) {
                 LocalTensor<float> tmp = tmpBufF32_.Get<float>();
                 PipeBarrier<PIPE_V>();
-                CompareScalar(mask, actF32, 0.0F, CMPMODE::LE, execLength);
+                Compares(mask, actF32, 0.0F, CMPMODE::LE, execLength);
                 Adds(tmp, actF32, factorNegBias_, execLength);
                 Muls(tmp, tmp, inputScale_, execLength);
                 Mul(tmp, tmp, gradsF32, execLength);
@@ -450,7 +450,7 @@ private:
                 PipeBarrier<PIPE_V>();
             } else {
                 LocalTensor<float> tmp = tmpBufF32_.Get<float>();
-                CompareScalar(mask, actRaw, static_cast<T>(0.0f), CMPMODE::LE, execLength);
+                Compares(mask, actRaw, static_cast<T>(0.0f), CMPMODE::LE, execLength);
                 PipeBarrier<PIPE_V>();
                 Adds(tmp, actF32, factorNegBias_, execLength);
                 Muls(tmp, tmp, inputScale_, execLength);
@@ -478,7 +478,7 @@ private:
             if constexpr (kIsSameType<T, bfloat16_t>) {
                 LocalTensor<float> tmp = tmpBufF32_.Get<float>();
                 PipeBarrier<PIPE_V>();
-                CompareScalar(mask, actF32, 0.0F, CMPMODE::LE, execLength);
+                Compares(mask, actF32, 0.0F, CMPMODE::LE, execLength);
                 Adds(tmp, actF32, factorNegBias_, execLength);
                 Muls(tmp, tmp, inputScale_, execLength);
                 Mul(tmp, tmp, gradsF32, execLength);
@@ -490,7 +490,7 @@ private:
                 PipeBarrier<PIPE_V>();
             } else {
                 LocalTensor<float> tmp = tmpBufF32_.Get<float>();
-                CompareScalar(mask, actChunkRaw, static_cast<T>(0.0f), CMPMODE::LE, execLength);
+                Compares(mask, actChunkRaw, static_cast<T>(0.0f), CMPMODE::LE, execLength);
                 PipeBarrier<PIPE_V>();
                 Adds(tmp, actF32, factorNegBias_, execLength);
                 Muls(tmp, tmp, inputScale_, execLength);
@@ -525,7 +525,7 @@ private:
             if constexpr (kIsSameType<T, bfloat16_t>) {
                 PipeBarrier<PIPE_V>();
                 LocalTensor<float> tmp = tmpBufF32_.Get<float>();
-                CompareScalar(mask, actF32, 0.0F, CMPMODE::LE, execLength);
+                Compares(mask, actF32, 0.0F, CMPMODE::LE, execLength);
                 Muls(tmp, actF32, inputScale_, execLength);
                 Exp(tmp, tmp, execLength);
                 Muls(tmp, tmp, factorNeg_, execLength);
@@ -540,7 +540,7 @@ private:
             } else {
                 LocalTensor<float> tmp = tmpBufF32_.Get<float>();
                 PipeBarrier<PIPE_V>();
-                CompareScalar(mask, actF32, 0.0F, CMPMODE::LE, execLength);
+                Compares(mask, actF32, 0.0F, CMPMODE::LE, execLength);
                 Muls(tmp, actF32, inputScale_, execLength);
                 Exp(tmp, tmp, execLength);
                 Muls(tmp, tmp, factorNeg_, execLength);
@@ -845,9 +845,9 @@ private:
             Cast(actF32, actChunkRaw, RoundMode::CAST_NONE, execLength);
             if constexpr (kIsSameType<Tin, bfloat16_t>) {
                 PipeBarrier<PIPE_V>();
-                CompareScalar(mask, actF32, 0.0F, CMPMODE::LE, execLength);
+                Compares(mask, actF32, 0.0F, CMPMODE::LE, execLength);
             } else {
-                CompareScalar(mask, actChunkRaw, static_cast<Tin>(0.0f), CMPMODE::LE, execLength);
+                Compares(mask, actChunkRaw, static_cast<Tin>(0.0f), CMPMODE::LE, execLength);
                 PipeBarrier<PIPE_V>();
             }
 
@@ -1033,7 +1033,7 @@ private:
                                               LocalTensor<float> yRaw)
     {
         LocalTensor<uint8_t> mask = maskBuf_.Get<uint8_t>();
-        CompareScalar(mask, actRaw, 0.0F, CMPMODE::LE, execLength_);
+        Compares(mask, actRaw, 0.0F, CMPMODE::LE, execLength_);
 
         if constexpr (IS_RESULT_MODE) {
             LocalTensor<float> tmp = tmpBufF32_.Get<float>();
@@ -1067,9 +1067,9 @@ private:
             Cast(gradsF32, gradsRaw, RoundMode::CAST_NONE, execLength_);
             Cast(actF32, actRaw, RoundMode::CAST_NONE, execLength_);
             PipeBarrier<PIPE_V>();
-            CompareScalar(mask, actF32, 0.0F, CMPMODE::LE, execLength_);
+            Compares(mask, actF32, 0.0F, CMPMODE::LE, execLength_);
         } else {
-            CompareScalar(mask, actRaw, static_cast<T>(0.0f), CMPMODE::LE, execLength_);
+            Compares(mask, actRaw, static_cast<T>(0.0f), CMPMODE::LE, execLength_);
             Cast(gradsF32, gradsRaw, RoundMode::CAST_NONE, execLength_);
             Cast(actF32, actRaw, RoundMode::CAST_NONE, execLength_);
             PipeBarrier<PIPE_V>();
@@ -1303,7 +1303,7 @@ private:
             LocalTensor<T> actChunkRaw = actRaw[offset];
             LocalTensor<T> yChunkRaw = yRaw[offset];
 
-            CompareScalar(mask, actChunkRaw, static_cast<T>(0.0f), CMPMODE::LE, execLength);
+            Compares(mask, actChunkRaw, static_cast<T>(0.0f), CMPMODE::LE, execLength);
             Cast(gradsF32, gradsChunkRaw, RoundMode::CAST_NONE, execLength);
             Cast(actF32, actChunkRaw, RoundMode::CAST_NONE, execLength);
             PipeBarrier<PIPE_V>();
@@ -1538,7 +1538,7 @@ private:
             LocalTensor<T> actChunkRaw = actRaw[offset];
             LocalTensor<T> yChunkRaw = yRaw[offset];
 
-            CompareScalar(mask, actChunkRaw, static_cast<T>(0.0f), CMPMODE::LE, execLength);
+            Compares(mask, actChunkRaw, static_cast<T>(0.0f), CMPMODE::LE, execLength);
             Cast(gradsF32, gradsChunkRaw, RoundMode::CAST_NONE, execLength);
             Cast(actF32, actChunkRaw, RoundMode::CAST_NONE, execLength);
             PipeBarrier<PIPE_V>();
@@ -1578,7 +1578,7 @@ private:
             Cast(gradsF32, gradsChunkRaw, RoundMode::CAST_NONE, execLength);
             Cast(actF32, actChunkRaw, RoundMode::CAST_NONE, execLength);
             PipeBarrier<PIPE_V>();
-            CompareScalar(mask, actF32, 0.0F, CMPMODE::LE, execLength);
+            Compares(mask, actF32, 0.0F, CMPMODE::LE, execLength);
             if constexpr (IS_RESULT_MODE) {
                 Adds(actF32, actF32, factorNegBias_, execLength);
                 Muls(actF32, actF32, inputScale_, execLength);

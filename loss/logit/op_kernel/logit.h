@@ -173,10 +173,10 @@ __aicore__ inline void LogitND<T>::ComputeStepOne(int64_t dataCount)
 
 #if defined(__CCE_AICORE__) && (__CCE_AICORE__ == 310)
     if (eps > static_cast<float>(0.5)) {
-        CompareScalar(selMaskOne, x1TensorFp32, (float)eps, CMPMODE::GE, tmpDataCount);
+        Compares(selMaskOne, x1TensorFp32, (float)eps, CMPMODE::GE, tmpDataCount);
         PipeBarrier<PIPE_V>();
 
-        CompareScalar(selMaskTwo, x1TensorFp32, (float)hi, CMPMODE::LE, tmpDataCount);
+        Compares(selMaskTwo, x1TensorFp32, (float)hi, CMPMODE::LE, tmpDataCount);
         PipeBarrier<PIPE_V>();
 
         Select(x1TensorFp32, selMaskTwo, x1TensorFp32, (float)hi, SELMODE::VSEL_TENSOR_SCALAR_MODE, dataCount);
@@ -192,10 +192,10 @@ __aicore__ inline void LogitND<T>::ComputeStepOne(int64_t dataCount)
         PipeBarrier<PIPE_V>();
     }
 #else
-    CompareScalar(selMaskOne, x1TensorFp32, (float)eps, CMPMODE::GE, tmpDataCount);
+    Compares(selMaskOne, x1TensorFp32, (float)eps, CMPMODE::GE, tmpDataCount);
     PipeBarrier<PIPE_V>();
 
-    CompareScalar(selMaskTwo, x1TensorFp32, (float)hi, CMPMODE::LE, tmpDataCount);
+    Compares(selMaskTwo, x1TensorFp32, (float)hi, CMPMODE::LE, tmpDataCount);
     PipeBarrier<PIPE_V>();
 
     Select(x1TensorFp32, selMaskTwo, x1TensorFp32, (float)hi, SELMODE::VSEL_TENSOR_SCALAR_MODE, dataCount);
@@ -221,19 +221,19 @@ __aicore__ inline void LogitND<T>::ComputeStepTwo(int64_t dataCount)
         constexpr uint32_t vfLen = AscendC::VECTOR_REG_WIDTH / sizeof(float);
         uint32_t count = static_cast<uint32_t>(dataCount);
         uint16_t vfLoopNum = static_cast<uint16_t>((count + vfLen - 1) / vfLen);
-        __local_mem__ float* x1Addr = (__local_mem__ float*)x1TensorFp32.GetPhyAddr();
+        __ubuf__ float* x1Addr = (__ubuf__ float*)x1TensorFp32.GetPhyAddr();
         for (uint16_t i = 0; i < vfLoopNum; i++) {
             uint32_t rem = count - static_cast<uint32_t>(i) * vfLen;
             preg0 = AscendC::MicroAPI::UpdateMask<float>(rem);
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(regX, x1Addr + i * vfLen);
+            AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(regX, x1Addr + i * vfLen);
             AscendC::MicroAPI::Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
                 regTmp, regX, static_cast<float>(-1.0), preg0);
             AscendC::MicroAPI::Adds<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
                 regTmp, regTmp, static_cast<float>(1.0), preg0);
             AscendC::MicroAPI::Div<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(regX, regX, regTmp, preg0);
             AscendC::MicroAPI::Log(regX, regX, preg0);
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(x1Addr + i * vfLen, regX,
-                                                                                            preg0);
+            AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(x1Addr + i * vfLen, regX,
+                                                                                              preg0);
         }
     }
     PipeBarrier<PIPE_V>();

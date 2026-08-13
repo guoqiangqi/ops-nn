@@ -107,7 +107,8 @@ private:
                                              bool isTailBL1);
     __aicore__ inline void CopyInA1Nd2Nz(const AscendC::GlobalTensor<AType>& aGlobal, uint64_t kOffset, bool isTailAL1);
     __aicore__ inline void CopyInB1Nd2Nz(const AscendC::GlobalTensor<BType>& bGlobal, uint64_t kOffset, bool isTailBL1);
-    __aicore__ inline void CopyInB1WeightNz(const AscendC::GlobalTensor<BType>& bGlobal, uint64_t kOffset, bool isTailBL1);
+    __aicore__ inline void CopyInB1WeightNz(const AscendC::GlobalTensor<BType>& bGlobal, uint64_t kOffset,
+                                            bool isTailBL1);
     __aicore__ inline void CopyInA2(uint64_t mAL1Offset, uint64_t kAL1Offset, uint64_t kOffset, bool isTailAL1);
     __aicore__ inline void CopyInB2(uint64_t nBL1Offset, uint64_t kBL1Offset, uint64_t kOffset, bool isTailBL1);
     __aicore__ inline void MmadBase(uint64_t kOffset);
@@ -373,7 +374,7 @@ __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAM
         AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(l0PingPongID_ + QBMM_CUBE_SYNC_MTE1_FLAG);
         AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0PingPongID_);
         AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0PingPongID_);
-        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams(
+        AscendC::FixpipeParamsArch3510<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams(
             mmParams_.fixpipeN, mmParams_.fixpipeM, mmParams_.srcStride, UB_TWO_BANK_ELEMS_B32); // dstStride is 128
         fixpipeParams.dualDstCtl = mmParams_.fixpipeSplitN ? 2 : 1; // 2 means splitting N with ratio 1:2
         // When nz2nd loop in copyout, srcndstride is unit of c0Size, dstndstride is unit of one element.
@@ -484,11 +485,12 @@ __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAM
         uint64_t curAlignN = Cmct::Gemm::CeilAlign(curN, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
         dataCopyParams.blockCount = Cmct::Gemm::CeilDiv(curK, static_cast<uint64_t>(B_C0_SIZE));
         dataCopyParams.blockLen = curAlignN * B_C0_SIZE;
-        dataCopyParams.srcStride =
-            (Cmct::Gemm::CeilAlign(nProblem, static_cast<uint64_t>(AscendC::BLOCK_CUBE)) - curAlignN) * B_C0_SIZE;
+        dataCopyParams.srcStride = (Cmct::Gemm::CeilAlign(nProblem, static_cast<uint64_t>(AscendC::BLOCK_CUBE)) -
+                                    curAlignN) *
+                                   B_C0_SIZE;
         dataCopyParams.dstStride = 0;
-        gmOffset = (kOffset / B_C0_SIZE) *
-                   Cmct::Gemm::CeilAlign(nProblem, static_cast<uint64_t>(AscendC::BLOCK_CUBE)) * B_C0_SIZE;
+        gmOffset = (kOffset / B_C0_SIZE) * Cmct::Gemm::CeilAlign(nProblem, static_cast<uint64_t>(AscendC::BLOCK_CUBE)) *
+                   B_C0_SIZE;
     } else {
         // B[K,N] NZ layout: (n1, kAlign16, n0=c0), slice along K to kOffset
         uint64_t curAlignN = Cmct::Gemm::CeilAlign(curN, static_cast<uint64_t>(B_C0_SIZE));
@@ -496,8 +498,9 @@ __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAM
         uint64_t l1KPad = Cmct::Gemm::Align(curK, static_cast<uint64_t>(QBMM_DATA_BLOCK));
         dataCopyParams.blockCount = curAlignN / B_C0_SIZE;
         dataCopyParams.blockLen = curKNZ * B_C0_SIZE;
-        dataCopyParams.srcStride =
-            (Cmct::Gemm::CeilAlign(kProblem, static_cast<uint64_t>(AscendC::BLOCK_CUBE)) - curKNZ) * B_C0_SIZE;
+        dataCopyParams.srcStride = (Cmct::Gemm::CeilAlign(kProblem, static_cast<uint64_t>(AscendC::BLOCK_CUBE)) -
+                                    curKNZ) *
+                                   B_C0_SIZE;
         dataCopyParams.dstStride = l1KPad - curKNZ;
         gmOffset = kOffset * B_C0_SIZE;
     }

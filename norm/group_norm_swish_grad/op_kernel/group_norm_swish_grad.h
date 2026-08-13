@@ -1014,7 +1014,7 @@ private:
                                                const LocalTensor<float>& workLocal, const int32_t calCount)
     {
         float temp_value = 0;
-        ReduceSum<float>(dstLocal, srcLocal, workLocal, calCount);
+        Reduce<ReduceType::SUM, float>(dstLocal, srcLocal, workLocal, calCount);
         temp_value = dstLocal.GetValue(0);
         return temp_value;
     }

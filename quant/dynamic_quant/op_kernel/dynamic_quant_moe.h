@@ -192,7 +192,7 @@ private:
             PipeBarrier<PIPE_V>();
             Abs(temp, tempFp32, tilingData_.rowLen);
             PipeBarrier<PIPE_V>();
-            ReduceMax(temp, temp, temp, tilingData_.rowLen, false);
+            Reduce<ReduceType::MAX>(temp, temp, temp, tilingData_.rowLen, false);
             PipeBarrier<PIPE_V>();
 
             Div(temp, constScale, temp, MAX_VALUE_NUM);
@@ -252,10 +252,10 @@ private:
             }
             Mul(tempFp32, tempFp32, smoothLocal, tilingData_.rowLen);
             PipeBarrier<PIPE_V>();
-            ReduceMax(temp, tempFp32, temp, tilingData_.rowLen, false);
+            Reduce<ReduceType::MAX>(temp, tempFp32, temp, tilingData_.rowLen, false);
             PipeBarrier<PIPE_V>();
             max_value = temp.GetValue(0);
-            ReduceMin(temp, tempFp32, temp, tilingData_.rowLen, false);
+            Reduce<ReduceType::MIN>(temp, tempFp32, temp, tilingData_.rowLen, false);
             PipeBarrier<PIPE_V>();
             min_value = temp.GetValue(0);
             GetScaleAndOffset(max_value, min_value, scale, offset);

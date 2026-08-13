@@ -251,8 +251,8 @@ __aicore__ inline void FakeQuantWithMinMaxVarsGradientRegbase<SchMode>::ComputeP
         uint32_t count = static_cast<uint32_t>(dataCount);
         for (uint16_t i = 0; i < vfLoopNum; ++i) {
             mask = AscendC::Reg::UpdateMask<float>(count);
-            AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vG, gAddr + i * VL);
-            AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_NORM_B32>(yAddr + i * VL, vG, mask);
+            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vG, gAddr + i * VL);
+            AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_NORM_B32>(yAddr + i * VL, vG, mask);
         }
     }
 
@@ -311,13 +311,13 @@ __aicore__ inline void FakeQuantWithMinMaxVarsGradientRegbase<SchMode>::ComputeN
         for (uint16_t i = 0; i < vfLoopNum; ++i) {
             mask = AscendC::Reg::UpdateMask<float>(count);
 
-            AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vG, gAddr + i * VL);
-            AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vX, xAddr + i * VL);
+            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vG, gAddr + i * VL);
+            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vX, xAddr + i * VL);
 
             // mask = (x >= nudgedMin) && (x <= nudgedMax)
-            AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::GE>(geMask, vX, nudgedMin, mask);
+            AscendC::Reg::Compares<float, AscendC::CMPMODE::GE>(geMask, vX, nudgedMin, mask);
             AscendC::Reg::Select<float>(vMask, vOne, vZero, geMask);
-            AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::LE>(leMask, vX, nudgedMax, mask);
+            AscendC::Reg::Compares<float, AscendC::CMPMODE::LE>(leMask, vX, nudgedMax, mask);
             AscendC::Reg::Select<float>(vMask, vMask, vZero, leMask);
 
             // backprops_wrt_x = gradients * mask + sign-bit re-injection
@@ -325,14 +325,14 @@ __aicore__ inline void FakeQuantWithMinMaxVarsGradientRegbase<SchMode>::ComputeN
             AscendC::Reg::And(vSignG, (AscendC::Reg::RegTensor<uint32_t>&)vG, vSignMask, mask);
             AscendC::Reg::Or((AscendC::Reg::RegTensor<uint32_t>&)vOut, (AscendC::Reg::RegTensor<uint32_t>&)vOut, vSignG,
                              mask);
-            AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_NORM_B32>(yAddr + i * VL, vOut, mask);
+            AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_NORM_B32>(yAddr + i * VL, vOut, mask);
 
             // below_min: x < nudgedMin → Select(vG, vZero, ltMask)
-            AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::LT>(geMask, vX, nudgedMin, mask);
+            AscendC::Reg::Compares<float, AscendC::CMPMODE::LT>(geMask, vX, nudgedMin, mask);
             AscendC::Reg::Select<float>(vBelow, vG, vZero, geMask);
 
             // above_max: x > nudgedMax → Select(vG, vZero, gtMask)
-            AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::GT>(leMask, vX, nudgedMax, mask);
+            AscendC::Reg::Compares<float, AscendC::CMPMODE::GT>(leMask, vX, nudgedMax, mask);
             AscendC::Reg::Select<float>(vAbove, vG, vZero, leMask);
 
             // Vector accumulate across all vf iterations (use ALL mask)
@@ -343,13 +343,13 @@ __aicore__ inline void FakeQuantWithMinMaxVarsGradientRegbase<SchMode>::ComputeN
         // ReduceSum: VL lanes → 1 scalar in lane 0
         AscendC::Reg::RegTensor<float> vSumMin;
         AscendC::Reg::RegTensor<float> vSumMax;
-        AscendC::Reg::ReduceSum<float>(vSumMin, vAccMin, preg1);
-        AscendC::Reg::ReduceSum<float>(vSumMax, vAccMax, preg1);
+        AscendC::Reg::Reduce<ReduceType::SUM, float>(vSumMin, vAccMin, preg1);
+        AscendC::Reg::Reduce<ReduceType::SUM, float>(vSumMax, vAccMax, preg1);
 
         // Write reduced scalars to minLocal / maxLocal UB
         AscendC::Reg::MaskReg vl1Mask = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::VL1>();
-        AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_NORM_B32>(minAddr, vSumMin, vl1Mask);
-        AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_NORM_B32>(maxAddr, vSumMax, vl1Mask);
+        AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_NORM_B32>(minAddr, vSumMin, vl1Mask);
+        AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_NORM_B32>(maxAddr, vSumMax, vl1Mask);
     }
 
     outQueueY_.EnQue(yLocal);

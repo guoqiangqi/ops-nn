@@ -284,8 +284,6 @@ public:
 
 class AddbmmAlpha0Graph : public Ops::NN::MatmulGraphImpl {
 public:
-    using MatmulGraphImpl::MatmulGraphImpl;
-
     aclnnStatus PreProcess() override { return ACLNN_SUCCESS; };
 
     aclnnStatus Impl() override
@@ -316,8 +314,6 @@ public:
 
 class AddbmmBeta0Graph : public Ops::NN::MatmulGraphImpl {
 public:
-    using MatmulGraphImpl::MatmulGraphImpl;
-
     aclnnStatus PreProcess() override { return ACLNN_SUCCESS; };
 
     aclnnStatus Impl() override
@@ -354,8 +350,6 @@ public:
 
 class AddbmmMmOpWithBiasGraph : public Ops::NN::MatmulGraphImpl {
 public:
-    using MatmulGraphImpl::MatmulGraphImpl;
-
     aclnnStatus PreProcess() override { return ACLNN_SUCCESS; };
 
     aclnnStatus Impl() override
@@ -386,8 +380,6 @@ public:
 
 class AddbmmMatmulGraph : public Ops::NN::MatmulGraphImpl {
 public:
-    using MatmulGraphImpl::MatmulGraphImpl;
-
     aclnnStatus PreProcess() override { return ACLNN_SUCCESS; };
 
     aclnnStatus Impl() override

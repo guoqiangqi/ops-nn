@@ -738,10 +738,10 @@ __simd_vf__ inline void GroupNormSwishGrad<T, isDeterministic>::SwishGradMulXRed
         AscendC::MicroAPI::Mul(vDyNew1, vDswish1, vDy1, maskFull1);
         AscendC::MicroAPI::Mul(vXMulDy0, vX0, vDyNew0, maskFull0);
         AscendC::MicroAPI::Mul(vXMulDy1, vX1, vDyNew1, maskFull1);
-        AscendC::MicroAPI::ReduceSum(vYMul0, vDyNew0, maskFull0);
-        AscendC::MicroAPI::ReduceSum(vYMul1, vDyNew1, maskFull1);
-        AscendC::MicroAPI::ReduceSum(vDenScaled0, vXMulDy0, maskFull0);
-        AscendC::MicroAPI::ReduceSum(vDenScaled1, vXMulDy1, maskFull1);
+        AscendC::MicroAPI::Reduce<ReduceType::SUM>(vYMul0, vDyNew0, maskFull0);
+        AscendC::MicroAPI::Reduce<ReduceType::SUM>(vYMul1, vDyNew1, maskFull1);
+        AscendC::MicroAPI::Reduce<ReduceType::SUM>(vDenScaled0, vXMulDy0, maskFull0);
+        AscendC::MicroAPI::Reduce<ReduceType::SUM>(vDenScaled1, vXMulDy1, maskFull1);
         AscendC::MicroAPI::StoreUnAlign(dyNewSumStorePtr, vYMul0, uStoreDyNewSum, static_cast<uint32_t>(1));
         AscendC::MicroAPI::StoreUnAlign(dyNewSumStorePtr, vYMul1, uStoreDyNewSum, static_cast<uint32_t>(1));
         AscendC::MicroAPI::StoreUnAlign(xMulDySumStorePtr, vDenScaled0, uStoreXMulDySum, static_cast<uint32_t>(1));
@@ -761,8 +761,8 @@ __simd_vf__ inline void GroupNormSwishGrad<T, isDeterministic>::SwishGradMulXRed
         uint32_t offset = i * oneRepeatSizeB32;
         AscendC::MicroAPI::LoadAlign(vDyNew0, dyNewSumPtr + offset);
         AscendC::MicroAPI::LoadAlign(vXMulDy0, xMulDySumPtr + offset);
-        AscendC::MicroAPI::ReduceSum(vYMul0, vDyNew0, maskFull0);
-        AscendC::MicroAPI::ReduceSum(vDenScaled0, vXMulDy0, maskFull0);
+        AscendC::MicroAPI::Reduce<ReduceType::SUM>(vYMul0, vDyNew0, maskFull0);
+        AscendC::MicroAPI::Reduce<ReduceType::SUM>(vDenScaled0, vXMulDy0, maskFull0);
         AscendC::MicroAPI::StoreUnAlign(dyNewSumStorePtr, vYMul0, uStoreDyNewSum, static_cast<uint32_t>(1));
         AscendC::MicroAPI::StoreUnAlign(xMulDySumStorePtr, vDenScaled0, uStoreXMulDySum, static_cast<uint32_t>(1));
     }
@@ -781,8 +781,8 @@ __simd_vf__ inline void GroupNormSwishGrad<T, isDeterministic>::SwishGradMulXRed
         uint32_t offset = i * oneRepeatSizeB32;
         AscendC::MicroAPI::LoadAlign(vDyNew0, dyNewSumPtr + offset);
         AscendC::MicroAPI::LoadAlign(vXMulDy0, xMulDySumPtr + offset);
-        AscendC::MicroAPI::ReduceSum(vYMul0, vDyNew0, maskFull0);
-        AscendC::MicroAPI::ReduceSum(vDenScaled0, vXMulDy0, maskFull1);
+        AscendC::MicroAPI::Reduce<ReduceType::SUM>(vYMul0, vDyNew0, maskFull0);
+        AscendC::MicroAPI::Reduce<ReduceType::SUM>(vDenScaled0, vXMulDy0, maskFull1);
         AscendC::MicroAPI::StoreUnAlign(dyNewSumStorePtr, vYMul0, uStoreDyNewSum, static_cast<uint32_t>(1));
         AscendC::MicroAPI::StoreUnAlign(xMulDySumStorePtr, vDenScaled0, uStoreXMulDySum, static_cast<uint32_t>(1));
     }
@@ -796,8 +796,8 @@ __simd_vf__ inline void GroupNormSwishGrad<T, isDeterministic>::SwishGradMulXRed
     maskFull1 = AscendC::MicroAPI::UpdateMask<float>(lastReduceCount1);
     AscendC::MicroAPI::LoadAlign(vDyNew0, dyNewSumPtr);
     AscendC::MicroAPI::LoadAlign(vXMulDy0, xMulDySumPtr);
-    AscendC::MicroAPI::ReduceSum(vYMul0, vDyNew0, maskFull0);
-    AscendC::MicroAPI::ReduceSum(vDenScaled0, vXMulDy0, maskFull1);
+    AscendC::MicroAPI::Reduce<ReduceType::SUM>(vYMul0, vDyNew0, maskFull0);
+    AscendC::MicroAPI::Reduce<ReduceType::SUM>(vDenScaled0, vXMulDy0, maskFull1);
     __ubuf__ float* temp1LoadPtr = temp1Ptr + cGIdx;
     __ubuf__ float* temp2LoadPtr = temp2Ptr + cGIdx;
     __ubuf__ float* temp1StorePtr = temp1Ptr + cGIdx;
@@ -842,8 +842,8 @@ __simd_vf__ inline void GroupNormSwishGrad<T, isDeterministic>::DualMulReduceSum
         AscendC::MicroAPI::LoadAlign(vDst2, oriDstLocal2 + offset);
         AscendC::MicroAPI::Mul(vTmp1, vDst0, vDst2, maskTail);
         AscendC::MicroAPI::Mul(vTmp2, vDst1, vDst2, maskTail);
-        AscendC::MicroAPI::ReduceSum(vSum1, vTmp1, maskTail);
-        AscendC::MicroAPI::ReduceSum(vSum2, vTmp2, maskTail);
+        AscendC::MicroAPI::Reduce<ReduceType::SUM>(vSum1, vTmp1, maskTail);
+        AscendC::MicroAPI::Reduce<ReduceType::SUM>(vSum2, vTmp2, maskTail);
         AscendC::MicroAPI::StoreUnAlign(dstLocal0, vSum1, uStoreDst0, static_cast<uint32_t>(1));
         AscendC::MicroAPI::StoreUnAlign(dstLocal1, vSum2, uStoreDst1, static_cast<uint32_t>(1));
     }
@@ -853,8 +853,8 @@ __simd_vf__ inline void GroupNormSwishGrad<T, isDeterministic>::DualMulReduceSum
     AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
     AscendC::MicroAPI::LoadAlign(vDst1, oriDstLocal0);
     AscendC::MicroAPI::LoadAlign(vDst2, oriDstLocal1);
-    AscendC::MicroAPI::ReduceSum(vSum1, vDst1, reduceMask);
-    AscendC::MicroAPI::ReduceSum(vSum2, vDst2, reduceMask);
+    AscendC::MicroAPI::Reduce<ReduceType::SUM>(vSum1, vDst1, reduceMask);
+    AscendC::MicroAPI::Reduce<ReduceType::SUM>(vSum2, vDst2, reduceMask);
     AscendC::MicroAPI::Muls(vTmp1, vSum1, normFactor, maskScalar);
     AscendC::MicroAPI::Muls(vTmp2, vSum2, normFactor, maskScalar);
     AscendC::MicroAPI::StoreUnAlign(oriDstLocal0, vTmp1, uStoreDst0, static_cast<uint32_t>(1));

@@ -59,9 +59,9 @@ __aicore__ inline void SetGlobalBufferForGlu(GlobalTensor<T>& xGm, GlobalTensor<
 template <typename T>
 __aicore__ inline void ComputeSigmoidAndMulCore(AscendC::MicroAPI::RegTensor<T>& vregA,
                                                 AscendC::MicroAPI::RegTensor<T>& vregB,
-                                                AscendC::MicroAPI::RegTensor<T>& vregOutput,
-                                                __local_mem__ T* outLocalPtr, uint16_t loopIdx, uint32_t vlSize,
-                                                AscendC::MicroAPI::MaskReg& preg0, AscendC::MicroAPI::MaskReg& maskAll8,
+                                                AscendC::MicroAPI::RegTensor<T>& vregOutput, __ubuf__ T* outLocalPtr,
+                                                uint16_t loopIdx, uint32_t vlSize, AscendC::MicroAPI::MaskReg& preg0,
+                                                AscendC::MicroAPI::MaskReg& maskAll8,
                                                 AscendC::MicroAPI::RegTensor<float>& vreg0)
 {
     AscendC::MicroAPI::RegTensor<float> vreg1;
@@ -110,7 +110,7 @@ __aicore__ inline void ComputeSigmoidAndMulCore(AscendC::MicroAPI::RegTensor<T>&
         AscendC::Reg::Or((MicroAPI::RegTensor<uint16_t>&)vregOutput, (MicroAPI::RegTensor<uint16_t>&)vreg15,
                          (MicroAPI::RegTensor<uint16_t>&)vreg16, maskAll8);
 
-        AscendC::MicroAPI::DataCopy(outLocalPtr + loopIdx * vlSize, vregOutput, preg0);
+        AscendC::MicroAPI::StoreAlign(outLocalPtr + loopIdx * vlSize, vregOutput, preg0);
     } else {
         AscendC::MicroAPI::Muls<T, T, AscendC::MicroAPI::MaskMergeMode::ZEROING>(vreg1, vregB, static_cast<T>(-1),
                                                                                  preg0);
@@ -121,13 +121,13 @@ __aicore__ inline void ComputeSigmoidAndMulCore(AscendC::MicroAPI::RegTensor<T>&
 
         AscendC::MicroAPI::Mul<T, AscendC::MicroAPI::MaskMergeMode::ZEROING>(vregOutput, vreg4, vregA, preg0);
 
-        AscendC::MicroAPI::DataCopy(outLocalPtr + loopIdx * vlSize, vregOutput, preg0);
+        AscendC::MicroAPI::StoreAlign(outLocalPtr + loopIdx * vlSize, vregOutput, preg0);
     }
 }
 
 template <typename T>
-__aicore__ inline void ComputeSigmoidAndMulImpl(__local_mem__ T* x1LocalPtr, __local_mem__ T* x2LocalPtr,
-                                                __local_mem__ T* outLocalPtr, const int64_t& count)
+__aicore__ inline void ComputeSigmoidAndMulImpl(__ubuf__ T* x1LocalPtr, __ubuf__ T* x2LocalPtr, __ubuf__ T* outLocalPtr,
+                                                const int64_t& count)
 {
     using namespace Ops::Base;
     constexpr uint32_t VECTOR_LENGTH = GetVRegSize();
@@ -152,8 +152,8 @@ __aicore__ inline void ComputeSigmoidAndMulImpl(__local_mem__ T* x1LocalPtr, __l
 
         for (uint16_t loopIdx = 0; loopIdx < loopNum; loopIdx++) {
             preg0 = AscendC::MicroAPI::UpdateMask<T>(size);
-            AscendC::MicroAPI::DataCopy(vregInput1, (__ubuf__ T*)(x1LocalPtr + loopIdx * vlSize));
-            AscendC::MicroAPI::DataCopy(vregInput2, (__ubuf__ T*)(x2LocalPtr + loopIdx * vlSize));
+            AscendC::MicroAPI::LoadAlign(vregInput1, (__ubuf__ T*)(x1LocalPtr + loopIdx * vlSize));
+            AscendC::MicroAPI::LoadAlign(vregInput2, (__ubuf__ T*)(x2LocalPtr + loopIdx * vlSize));
 
             ComputeSigmoidAndMulCore<T>(vregInput1, vregInput2, vregOutput, outLocalPtr, loopIdx, vlSize, preg0,
                                         maskAll8, vreg0);
@@ -162,10 +162,9 @@ __aicore__ inline void ComputeSigmoidAndMulImpl(__local_mem__ T* x1LocalPtr, __l
 }
 
 template <typename T>
-__aicore__ inline void ComputeSigmoidAndMulWithDeInterleave(__local_mem__ T* xLocalPtr, __local_mem__ T* outLocalPtr,
+__aicore__ inline void ComputeSigmoidAndMulWithDeInterleave(__ubuf__ T* xLocalPtr, __ubuf__ T* outLocalPtr,
                                                             const int64_t& count)
 {
-    using namespace Ops::Base;
     constexpr uint32_t VECTOR_LENGTH = GetVRegSize();
     uint32_t dtypeSize = sizeof(T);
     uint32_t vl = VECTOR_LENGTH / dtypeSize;
@@ -191,8 +190,8 @@ __aicore__ inline void ComputeSigmoidAndMulWithDeInterleave(__local_mem__ T* xLo
 
         for (uint16_t loopIdx = 0; loopIdx < loopNum; loopIdx++) {
             preg0 = AscendC::MicroAPI::UpdateMask<T>(size);
-            AscendC::MicroAPI::DataCopy(vregInput1, (__ubuf__ T*)(xLocalPtr + loopIdx * 2 * vlSize));
-            AscendC::MicroAPI::DataCopy(vregInput2, (__ubuf__ T*)(xLocalPtr + loopIdx * 2 * vlSize + vlSize));
+            AscendC::MicroAPI::LoadAlign(vregInput1, (__ubuf__ T*)(xLocalPtr + loopIdx * 2 * vlSize));
+            AscendC::MicroAPI::LoadAlign(vregInput2, (__ubuf__ T*)(xLocalPtr + loopIdx * 2 * vlSize + vlSize));
 
             MicroAPI::DeInterleave<T>(vreg1, vreg2, vregInput1, vregInput2);
 

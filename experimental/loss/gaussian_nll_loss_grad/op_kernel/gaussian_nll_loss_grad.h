@@ -262,7 +262,7 @@ private:
     {
         LocalTensor<float> output = floatOutputBuf_.Get<float>();
         LocalTensor<float> tmp = floatTmpBuf_.Get<float>();
-        ReduceSum<float>(output, output, tmp, count);
+        Reduce<ReduceType::SUM, float>(output, output, tmp, count);
         PipeBarrier<PIPE_ALL>();
         return output.GetValue(0);
     }

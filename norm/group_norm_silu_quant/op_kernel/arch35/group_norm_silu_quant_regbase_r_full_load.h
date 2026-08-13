@@ -49,7 +49,7 @@ private:
             auto evVToMte2PongF = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::V_MTE2>());
             auto evMte3ToVPingF = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE3_V>());
             auto evMte3ToVPongF = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE3_V>());
-            __local_mem__ float* dichotomyAddLocal = (__local_mem__ float*)dichotomyAddTensor.GetPhyAddr();
+            __ubuf__ float* dichotomyAddLocal = (__ubuf__ float*)dichotomyAddTensor.GetPhyAddr();
             for (int64_t i = 0; i < numPerCoreExtent; i++) {
                 ProcessTwoPassTileGen(i, numPerCoreExtent, numPerCoreProcess, numPerCoreTail, xGmBaseOffset, offset,
                                       dichotomyAddLocal, evMte2ToVPingF, evMte2ToVPongF, evVToMte3PingF, evVToMte3PongF,
@@ -72,7 +72,7 @@ private:
             uint64_t xGmBaseOffset = blockIdx * tiling->numPerCore * elemNum + offset * elemNum;
             ProcessGammaAndBeta(offset);
             PingPongEvents ev = AllocPingPongEvents();
-            __local_mem__ float* dichotomyAddLocal = (__local_mem__ float*)dichotomyAddTensor.GetPhyAddr();
+            __ubuf__ float* dichotomyAddLocal = (__ubuf__ float*)dichotomyAddTensor.GetPhyAddr();
             for (int64_t i = 0; i < numPerCoreExtent; i++) {
                 ProcessTwoPassTile(i, numPerCoreExtent, numPerCoreProcess, numPerCoreTail, xGmBaseOffset, offset,
                                    dichotomyAddLocal, ev.mte2ToVPing, ev.mte2ToVPong, ev.vToMte3Ping, ev.vToMte3Pong,
@@ -85,7 +85,7 @@ private:
     // 常规版 two-pass 全载双缓冲流水的单次迭代。逐行原样保留(CalMeanAndRstd 与 NormalizeAndSwish 均不动)。
     __aicore__ inline void ProcessTwoPassTile(int64_t i, int64_t numPerCoreExtent, uint32_t& numPerCoreProcess,
                                               uint32_t numPerCoreTail, uint64_t xGmBaseOffset, uint64_t offset,
-                                              __local_mem__ float* dichotomyAddLocal, event_t eventIDMte2ToVPing,
+                                              __ubuf__ float* dichotomyAddLocal, event_t eventIDMte2ToVPing,
                                               event_t eventIDMte2ToVPong, event_t eventIDVToMte3Ping,
                                               event_t eventIDVToMte3Pong, event_t eventIDVToMte2Ping,
                                               event_t eventIDVToMte2Pong, event_t eventIDMte3ToVPing,
@@ -104,9 +104,9 @@ private:
         CopyX2UB<T1>(xGm[xGmOffset], xTensor[xUbOffset], numPerCoreProcess, elemNum);
         SetFlag<HardEvent::MTE2_V>(isPing ? eventIDMte2ToVPing : eventIDMte2ToVPong);
         WaitFlag<HardEvent::MTE2_V>(isPing ? eventIDMte2ToVPing : eventIDMte2ToVPong);
-        __local_mem__ T1* xLocal = (__local_mem__ T1*)xTensor[xUbOffset].GetPhyAddr();
-        __local_mem__ float* meanLocal = (__local_mem__ float*)meanTensor[onceNumPerCore * i].GetPhyAddr();
-        __local_mem__ float* rstdLocal = (__local_mem__ float*)rstdTensor[onceNumPerCore * i].GetPhyAddr();
+        __ubuf__ T1* xLocal = (__ubuf__ T1*)xTensor[xUbOffset].GetPhyAddr();
+        __ubuf__ float* meanLocal = (__ubuf__ float*)meanTensor[onceNumPerCore * i].GetPhyAddr();
+        __ubuf__ float* rstdLocal = (__ubuf__ float*)rstdTensor[onceNumPerCore * i].GetPhyAddr();
         if (i > 1) {
             WaitFlag<HardEvent::MTE3_V>(isPing ? eventIDMte3ToVPing : eventIDMte3ToVPong);
         }
@@ -127,7 +127,7 @@ private:
     // 泛化版 two-pass 全载双缓冲流水的单次迭代。逐行原样保留(CalMeanAndRstd 与 NormalizeAndSwish 均不动)。
     __aicore__ inline void ProcessTwoPassTileGen(int64_t i, int64_t numPerCoreExtent, uint32_t& numPerCoreProcess,
                                                  uint32_t numPerCoreTail, uint64_t xGmBaseOffset, uint64_t offset,
-                                                 __local_mem__ float* dichotomyAddLocal, event_t eventIDMte2ToVPing,
+                                                 __ubuf__ float* dichotomyAddLocal, event_t eventIDMte2ToVPing,
                                                  event_t eventIDMte2ToVPong, event_t eventIDVToMte3Ping,
                                                  event_t eventIDVToMte3Pong, event_t eventIDVToMte2,
                                                  event_t eventIDVToMte2Ping, event_t eventIDVToMte2Pong,
@@ -146,9 +146,9 @@ private:
         CopyX2UB<T1>(xGm[xGmOffsetG], xTensor[xUbOffsetG], numPerCoreProcess, elemNum);
         SetFlag<HardEvent::MTE2_V>(isPingG ? eventIDMte2ToVPing : eventIDMte2ToVPong);
         WaitFlag<HardEvent::MTE2_V>(isPingG ? eventIDMte2ToVPing : eventIDMte2ToVPong);
-        __local_mem__ T1* xLocalG = (__local_mem__ T1*)xTensor[xUbOffsetG].GetPhyAddr();
-        __local_mem__ float* meanLocalG = (__local_mem__ float*)meanTensor[onceNumPerCore * i].GetPhyAddr();
-        __local_mem__ float* rstdLocalG = (__local_mem__ float*)rstdTensor[onceNumPerCore * i].GetPhyAddr();
+        __ubuf__ T1* xLocalG = (__ubuf__ T1*)xTensor[xUbOffsetG].GetPhyAddr();
+        __ubuf__ float* meanLocalG = (__ubuf__ float*)meanTensor[onceNumPerCore * i].GetPhyAddr();
+        __ubuf__ float* rstdLocalG = (__ubuf__ float*)rstdTensor[onceNumPerCore * i].GetPhyAddr();
         if (i > 1) {
             WaitFlag<HardEvent::MTE3_V>(isPingG ? eventIDMte3ToVPing : eventIDMte3ToVPong);
         }
@@ -182,16 +182,15 @@ private:
             for (int64_t i = 0; i < numPerCoreProcess; i++) {
                 uint64_t gammaOffset = ((blockIdx * tiling->numPerCore + numPerCoreoffset + i) % numGroups) * shapeD;
                 uint64_t betaOffset = gammaOffset;
-                __local_mem__ T1* xLocal = (__local_mem__ T1*)xTensor[xUbOffset + i * elemNumAlign].GetPhyAddr();
-                __local_mem__ int8_t* yOutLocal = (__local_mem__ int8_t*)yTensor[outputUbOffset + i * yRowStride]
-                                                      .GetPhyAddr();
-                __local_mem__ float* meanLocal = (__local_mem__ float*)meanTensor[numPerCoreLoop * onceNumPerCore + i]
-                                                     .GetPhyAddr();
-                __local_mem__ float* rstdLocal = (__local_mem__ float*)rstdTensor[numPerCoreLoop * onceNumPerCore + i]
-                                                     .GetPhyAddr();
-                __local_mem__ T2* gammaLocal = hasGamma ? (__local_mem__ T2*)gammaTensor.GetPhyAddr() : nullptr;
-                __local_mem__ T2* betaLocal = hasBeta ? (__local_mem__ T2*)betaTensor.GetPhyAddr() : nullptr;
-                __local_mem__ float* quantScaleLocal = (__local_mem__ float*)quantScaleTensor.GetPhyAddr();
+                __ubuf__ T1* xLocal = (__ubuf__ T1*)xTensor[xUbOffset + i * elemNumAlign].GetPhyAddr();
+                __ubuf__ int8_t* yOutLocal = (__ubuf__ int8_t*)yTensor[outputUbOffset + i * yRowStride].GetPhyAddr();
+                __ubuf__ float* meanLocal = (__ubuf__ float*)meanTensor[numPerCoreLoop * onceNumPerCore + i]
+                                                .GetPhyAddr();
+                __ubuf__ float* rstdLocal = (__ubuf__ float*)rstdTensor[numPerCoreLoop * onceNumPerCore + i]
+                                                .GetPhyAddr();
+                __ubuf__ T2* gammaLocal = hasGamma ? (__ubuf__ T2*)gammaTensor.GetPhyAddr() : nullptr;
+                __ubuf__ T2* betaLocal = hasBeta ? (__ubuf__ T2*)betaTensor.GetPhyAddr() : nullptr;
+                __ubuf__ float* quantScaleLocal = (__ubuf__ float*)quantScaleTensor.GetPhyAddr();
                 if (i > 0) {
                     WaitFlag<HardEvent::V_MTE2>(eventIDVToMte2);
                 }
@@ -225,19 +224,15 @@ private:
         for (int64_t i = 0; i < numPerCoreProcess; i++) {
             uint64_t gammaOffset = ((blockIdx * tiling->numPerCore + numPerCoreoffset + i) % numGroups) * shapeD;
             uint64_t betaOffset = gammaOffset;
-            __local_mem__ T1* xLocal = (__local_mem__ T1*)xTensor[xUbOffset + i * elemNumAlign].GetPhyAddr();
-            __local_mem__ int8_t* yOutLocal = (__local_mem__ int8_t*)yTensor[yUbOffset + i * yRowStride].GetPhyAddr();
-            __local_mem__ T2* gammaLocal = hasGamma ? (__local_mem__ T2*)gammaTensor[gammaOffset].GetPhyAddr() :
-                                                      nullptr;
-            __local_mem__ T2* betaLocal = hasBeta ? (__local_mem__ T2*)betaTensor[betaOffset].GetPhyAddr() : nullptr;
-            __local_mem__ float* meanLocal = (__local_mem__ float*)meanTensor[numPerCoreLoop * onceNumPerCore + i]
-                                                 .GetPhyAddr();
-            __local_mem__ float* rstdLocal = (__local_mem__ float*)rstdTensor[numPerCoreLoop * onceNumPerCore + i]
-                                                 .GetPhyAddr();
-            __local_mem__ float* quantScaleLocal = perChannelScale ?
-                                                       (__local_mem__ float*)quantScaleTensor[gammaOffset]
-                                                           .GetPhyAddr() :
-                                                       (__local_mem__ float*)quantScaleTensor.GetPhyAddr();
+            __ubuf__ T1* xLocal = (__ubuf__ T1*)xTensor[xUbOffset + i * elemNumAlign].GetPhyAddr();
+            __ubuf__ int8_t* yOutLocal = (__ubuf__ int8_t*)yTensor[yUbOffset + i * yRowStride].GetPhyAddr();
+            __ubuf__ T2* gammaLocal = hasGamma ? (__ubuf__ T2*)gammaTensor[gammaOffset].GetPhyAddr() : nullptr;
+            __ubuf__ T2* betaLocal = hasBeta ? (__ubuf__ T2*)betaTensor[betaOffset].GetPhyAddr() : nullptr;
+            __ubuf__ float* meanLocal = (__ubuf__ float*)meanTensor[numPerCoreLoop * onceNumPerCore + i].GetPhyAddr();
+            __ubuf__ float* rstdLocal = (__ubuf__ float*)rstdTensor[numPerCoreLoop * onceNumPerCore + i].GetPhyAddr();
+            __ubuf__ float* quantScaleLocal = perChannelScale ?
+                                                  (__ubuf__ float*)quantScaleTensor[gammaOffset].GetPhyAddr() :
+                                                  (__ubuf__ float*)quantScaleTensor.GetPhyAddr();
             VFNormalizeAndSwishQuantUnAlign<T1, T2>(xLocal, gammaLocal, betaLocal, meanLocal, rstdLocal,
                                                     quantScaleLocal, yOutLocal, shapeD, hwNum, activateSilu, hasGamma,
                                                     hasBeta, perChannelScale);
@@ -261,17 +256,17 @@ private:
         uint64_t curNumPerCoreTailDownAlign = (curNumPerCoreTail / numGroups) * numGroups;
         uint64_t gammaOffset = ((blockIdx * tiling->numPerCore + numPerCoreoffset) % numGroups) * elemNumAlign;
         uint64_t betaOffset = gammaOffset;
-        __local_mem__ T1* xLocal = (__local_mem__ T1*)xTensor[xUbOffset].GetPhyAddr();
-        __local_mem__ int8_t* yOutLocal = (__local_mem__ int8_t*)yTensor[yUbOffset].GetPhyAddr();
-        __local_mem__ T2* gammaLocal = hasGamma ? (__local_mem__ T2*)gammaTensor[gammaOffset].GetPhyAddr() : nullptr;
-        __local_mem__ T2* betaLocal = hasBeta ? (__local_mem__ T2*)betaTensor[betaOffset].GetPhyAddr() : nullptr;
-        __local_mem__ float* meanLocal = (__local_mem__ float*)meanTensor[numPerCoreLoop * onceNumPerCore].GetPhyAddr();
-        __local_mem__ float* rstdLocal = (__local_mem__ float*)rstdTensor[numPerCoreLoop * onceNumPerCore].GetPhyAddr();
+        __ubuf__ T1* xLocal = (__ubuf__ T1*)xTensor[xUbOffset].GetPhyAddr();
+        __ubuf__ int8_t* yOutLocal = (__ubuf__ int8_t*)yTensor[yUbOffset].GetPhyAddr();
+        __ubuf__ T2* gammaLocal = hasGamma ? (__ubuf__ T2*)gammaTensor[gammaOffset].GetPhyAddr() : nullptr;
+        __ubuf__ T2* betaLocal = hasBeta ? (__ubuf__ T2*)betaTensor[betaOffset].GetPhyAddr() : nullptr;
+        __ubuf__ float* meanLocal = (__ubuf__ float*)meanTensor[numPerCoreLoop * onceNumPerCore].GetPhyAddr();
+        __ubuf__ float* rstdLocal = (__ubuf__ float*)rstdTensor[numPerCoreLoop * onceNumPerCore].GetPhyAddr();
         // per-tensor: 广播 quantScaleTensor[0]; per-channel: quantScale 已按 fold 布局 NDDMA 复制(同 gamma), 用
         // gammaOffset。
-        __local_mem__ float* quantScaleLocal = perChannelScale ?
-                                                   (__local_mem__ float*)quantScaleTensor[gammaOffset].GetPhyAddr() :
-                                                   (__local_mem__ float*)quantScaleTensor.GetPhyAddr();
+        __ubuf__ float* quantScaleLocal = perChannelScale ?
+                                              (__ubuf__ float*)quantScaleTensor[gammaOffset].GetPhyAddr() :
+                                              (__ubuf__ float*)quantScaleTensor.GetPhyAddr();
         // case1
         if (curNumPerCoreTailDownAlign < curNumPerCoreHeadUpAlign) {
             VFNormalizeAndSwishQuantFold(xLocal, gammaLocal, betaLocal, meanLocal, rstdLocal, quantScaleLocal,
@@ -293,8 +288,8 @@ private:
     }
 
     // fold case2 的对齐组(区间2)+尾部(区间3): 指针在传入基础上前进后各调一次 VF。逐行原样保留。
-    __aicore__ inline void NormalizeFoldAlignedTail(__local_mem__ T1* xLocal, __local_mem__ int8_t* yOutLocal,
-                                                    __local_mem__ float* meanLocal, __local_mem__ float* rstdLocal,
+    __aicore__ inline void NormalizeFoldAlignedTail(__ubuf__ T1* xLocal, __ubuf__ int8_t* yOutLocal,
+                                                    __ubuf__ float* meanLocal, __ubuf__ float* rstdLocal,
                                                     uint64_t curNumPerCoreHead, uint64_t curNumPerCoreHeadUpAlign,
                                                     uint64_t curNumPerCoreTailDownAlign, uint64_t curNumPerCoreTail)
     {
@@ -304,10 +299,9 @@ private:
         yOutLocal = yOutLocal + (curNumPerCoreHeadUpAlign - curNumPerCoreHead) * yRowStride;
         meanLocal = meanLocal + (curNumPerCoreHeadUpAlign - curNumPerCoreHead);
         rstdLocal = rstdLocal + (curNumPerCoreHeadUpAlign - curNumPerCoreHead);
-        __local_mem__ T2* gammaLocal = hasGamma ? (__local_mem__ T2*)gammaTensor.GetPhyAddr() : nullptr;
-        __local_mem__ T2* betaLocal = hasBeta ? (__local_mem__ T2*)betaTensor.GetPhyAddr() : nullptr;
-        __local_mem__ float* quantScaleLocal = (__local_mem__ float*)
-                                                   quantScaleTensor.GetPhyAddr(); // 对齐组: 同 gamma 回到 base
+        __ubuf__ T2* gammaLocal = hasGamma ? (__ubuf__ T2*)gammaTensor.GetPhyAddr() : nullptr;
+        __ubuf__ T2* betaLocal = hasBeta ? (__ubuf__ T2*)betaTensor.GetPhyAddr() : nullptr;
+        __ubuf__ float* quantScaleLocal = (__ubuf__ float*)quantScaleTensor.GetPhyAddr(); // 对齐组: 同 gamma 回到 base
         if (groupsCount > 0) {
             VFNormalizeAndSwishQuantFold(xLocal, gammaLocal, betaLocal, meanLocal, rstdLocal, quantScaleLocal,
                                          yOutLocal, groupsCount, numGroups, shapeD * hwNum, activateSilu, hasGamma,

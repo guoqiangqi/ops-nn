@@ -154,8 +154,7 @@ __aicore__ inline void KernelMishGrad<TYPE_X>::Compute(int32_t progress)
             AscendC::LocalTensor<half> tmpMask1Local = tmpQueueMask3.AllocTensor<half>();
             AscendC::LocalTensor<half> tmpMask2Local = tmpQueueMask4.AllocTensor<half>();
             AscendC::Cast(tmp4Local, xLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-            AscendC::CompareScalar(mask1Local, tmp4Local, static_cast<float>(0), AscendC::CMPMODE::GT,
-                                   this->processDataNum);
+            AscendC::Compares(mask1Local, tmp4Local, static_cast<float>(0), AscendC::CMPMODE::GT, this->processDataNum);
             AscendC::Muls(tmp1Local, tmp4Local, static_cast<float>(-1.0), this->processDataNum);
             AscendC::Muls(tmp2Local, tmp4Local, static_cast<float>(-2.0), this->processDataNum);
             AscendC::Exp(tmp1Local, tmp1Local, this->processDataNum);
@@ -175,8 +174,7 @@ __aicore__ inline void KernelMishGrad<TYPE_X>::Compute(int32_t progress)
             AscendC::Add(tmp0Local, tmp5Local, tmp0Local, this->processDataNum);
             AscendC::Select(tmp5Local, mask1Local, tmp0Local, static_cast<float>(0),
                             AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
-            AscendC::CompareScalar(mask2Local, tmp4Local, static_cast<float>(0), AscendC::CMPMODE::LE,
-                                   this->processDataNum);
+            AscendC::Compares(mask2Local, tmp4Local, static_cast<float>(0), AscendC::CMPMODE::LE, this->processDataNum);
             AscendC::Muls(tmp0Local, tmp4Local, static_cast<float>(2.0), this->processDataNum);
             AscendC::Exp(tmp1Local, tmp4Local, this->processDataNum);
             AscendC::Muls(tmp2Local, tmp1Local, static_cast<float>(2.0), this->processDataNum);
@@ -236,8 +234,7 @@ __aicore__ inline void KernelMishGrad<TYPE_X>::Compute(int32_t progress)
             AscendC::LocalTensor<uint8_t> mask2Local = tmpQueueMask2.AllocTensor<uint8_t>();
             AscendC::LocalTensor<half> tmpMask1Local = tmpQueueMask3.AllocTensor<half>();
             AscendC::LocalTensor<half> tmpMask2Local = tmpQueueMask4.AllocTensor<half>();
-            AscendC::CompareScalar(mask1Local, xLocal, static_cast<float>(0), AscendC::CMPMODE::GT,
-                                   this->processDataNum);
+            AscendC::Compares(mask1Local, xLocal, static_cast<float>(0), AscendC::CMPMODE::GT, this->processDataNum);
             AscendC::Muls(tmp1Local, xLocal, static_cast<float>(-1.0), this->processDataNum);
             AscendC::Muls(tmp2Local, xLocal, static_cast<float>(-2.0), this->processDataNum);
             AscendC::Exp(tmp1Local, tmp1Local, this->processDataNum);
@@ -257,8 +254,7 @@ __aicore__ inline void KernelMishGrad<TYPE_X>::Compute(int32_t progress)
             AscendC::Add(tmp0Local, outLocal, tmp0Local, this->processDataNum);
             AscendC::Select(outLocal, mask1Local, tmp0Local, static_cast<float>(0),
                             AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, this->processDataNum);
-            AscendC::CompareScalar(mask2Local, xLocal, static_cast<float>(0), AscendC::CMPMODE::LE,
-                                   this->processDataNum);
+            AscendC::Compares(mask2Local, xLocal, static_cast<float>(0), AscendC::CMPMODE::LE, this->processDataNum);
             AscendC::Muls(tmp0Local, xLocal, static_cast<float>(2.0), this->processDataNum);
             AscendC::Exp(tmp1Local, xLocal, this->processDataNum);
             AscendC::Muls(tmp2Local, tmp1Local, static_cast<float>(2.0), this->processDataNum);

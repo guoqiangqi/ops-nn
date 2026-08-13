@@ -191,9 +191,9 @@ template <typename T, int BUFFER_MODE>
 __aicore__ inline void DeepNorm<T, BUFFER_MODE>::CalcH(LocalTensor<T>& xLocal, LocalTensor<T>& gxLocal,
                                                        LocalTensor<float>& hLocal)
 {
-    __local_mem__ T* xUb = (__local_mem__ T*)xLocal.GetPhyAddr();
-    __local_mem__ T* gxUb = (__local_mem__ T*)gxLocal.GetPhyAddr();
-    __local_mem__ float* hUb = (__local_mem__ float*)hLocal.GetPhyAddr();
+    __ubuf__ T* xUb = (__ubuf__ T*)xLocal.GetPhyAddr();
+    __ubuf__ T* gxUb = (__ubuf__ T*)gxLocal.GetPhyAddr();
+    __ubuf__ float* hUb = (__ubuf__ float*)hLocal.GetPhyAddr();
     uint32_t alignLen = numColAlign_;
     uint16_t loopCount = static_cast<uint16_t>((alignLen + DEEP_NORM_VL_FP32 - 1) / DEEP_NORM_VL_FP32);
     float alpha = alpha_;
@@ -211,7 +211,7 @@ __aicore__ inline void DeepNorm<T, BUFFER_MODE>::CalcH(LocalTensor<T>& xLocal, L
             NormCommon::NormCommonRegbase::LoadRegForDtype<T>(gxUb, gxr, preg, off);
             Muls(xr, xr, alpha, preg);
             Add(hr, xr, gxr, preg);
-            DataCopy<float, StoreDist::DIST_NORM_B32>(hUb + off, hr, preg);
+            StoreAlign<float, StoreDist::DIST_NORM_B32>(hUb + off, hr, preg);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
     }
@@ -223,9 +223,9 @@ __aicore__ inline void DeepNorm<T, BUFFER_MODE>::CalcMeanCenter(LocalTensor<floa
                                                                 LocalTensor<float>& sumLocal,
                                                                 LocalTensor<float>& meanLocal)
 {
-    __local_mem__ float* hUb = (__local_mem__ float*)hLocal.GetPhyAddr();
-    __local_mem__ float* sumUb = (__local_mem__ float*)sumLocal.GetPhyAddr();
-    __local_mem__ float* meanUb = (__local_mem__ float*)meanLocal.GetPhyAddr();
+    __ubuf__ float* hUb = (__ubuf__ float*)hLocal.GetPhyAddr();
+    __ubuf__ float* sumUb = (__ubuf__ float*)sumLocal.GetPhyAddr();
+    __ubuf__ float* meanUb = (__ubuf__ float*)meanLocal.GetPhyAddr();
     // Center only the real [0:numCol) span; the block/VL pad tail is never read by the square-reduce
     // or CalcY (both run over numCol), so leaving it uncentered is fine.
     uint32_t centerLen = numCol_;
@@ -240,16 +240,16 @@ __aicore__ inline void DeepNorm<T, BUFFER_MODE>::CalcMeanCenter(LocalTensor<floa
         RegTensor<float> hcr;
         MaskReg pregMain = CreateMask<float, MaskPattern::ALL>();
         MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
-        DataCopy<float, LoadDist::DIST_BRC_B32>(sumr, sumUb);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(sumr, sumUb);
         Muls(meanr, sumr, avg, pregMain);
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanUb, meanr, pregMerge);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(meanUb, meanr, pregMerge);
         uint32_t sreg = centerLen;
         for (uint16_t i = 0; i < loopCount; ++i) {
             MaskReg preg = UpdateMask<float>(sreg);
             uint32_t off = static_cast<uint32_t>(i) * DEEP_NORM_VL_FP32;
             DataCopy(hr, hUb + off);
             Sub(hcr, hr, meanr, preg);
-            DataCopy<float, StoreDist::DIST_NORM_B32>(hUb + off, hcr, preg);
+            StoreAlign<float, StoreDist::DIST_NORM_B32>(hUb + off, hcr, preg);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
     }
@@ -261,11 +261,11 @@ __aicore__ inline void DeepNorm<T, BUFFER_MODE>::CalcY(LocalTensor<float>& hcLoc
                                                        LocalTensor<T>& betaLocal, LocalTensor<float>& rstdLocal,
                                                        LocalTensor<T>& yLocal)
 {
-    __local_mem__ float* hcUb = (__local_mem__ float*)hcLocal.GetPhyAddr();
-    __local_mem__ T* gammaUb = (__local_mem__ T*)gammaLocal.GetPhyAddr();
-    __local_mem__ T* betaUb = (__local_mem__ T*)betaLocal.GetPhyAddr();
-    __local_mem__ float* rstdUb = (__local_mem__ float*)rstdLocal.GetPhyAddr();
-    __local_mem__ T* yUb = (__local_mem__ T*)yLocal.GetPhyAddr();
+    __ubuf__ float* hcUb = (__ubuf__ float*)hcLocal.GetPhyAddr();
+    __ubuf__ T* gammaUb = (__ubuf__ T*)gammaLocal.GetPhyAddr();
+    __ubuf__ T* betaUb = (__ubuf__ T*)betaLocal.GetPhyAddr();
+    __ubuf__ float* rstdUb = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+    __ubuf__ T* yUb = (__ubuf__ T*)yLocal.GetPhyAddr();
     uint32_t reduceNum = numCol_;
     uint16_t loopCount = static_cast<uint16_t>((reduceNum + DEEP_NORM_VL_FP32 - 1) / DEEP_NORM_VL_FP32);
     __VEC_SCOPE__
@@ -278,7 +278,7 @@ __aicore__ inline void DeepNorm<T, BUFFER_MODE>::CalcY(LocalTensor<float>& hcLoc
         RegTensor<float> tr;
         RegTensor<float> yr;
         MaskReg preg;
-        DataCopy<float, LoadDist::DIST_BRC_B32>(rstdr, rstdUb);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdr, rstdUb);
         uint32_t sreg = reduceNum;
         for (uint16_t i = 0; i < loopCount; ++i) {
             preg = UpdateMask<float>(sreg);

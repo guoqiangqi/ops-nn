@@ -82,28 +82,27 @@ __aicore__ inline T Min(T left, T right)
 
 // Load a VL of T from UB into a fp32 RegTensor, casting fp16 -> fp32 (fp32 passes through).
 template <typename T>
-__aicore__ inline void LoadAndCast(RegTensor<float>& dstReg, __local_mem__ T* srcAddr, MaskReg& maskReg,
-                                   uint32_t srcOffset)
+__aicore__ inline void LoadAndCast(RegTensor<float>& dstReg, __ubuf__ T* srcAddr, MaskReg& maskReg, uint32_t srcOffset)
 {
     if constexpr (IsSameType<T, float>::value) {
-        DataCopy(dstReg, srcAddr + srcOffset);
+        LoadAlign(dstReg, srcAddr + srcOffset);
     } else {
         RegTensor<T> dstRegB16;
-        DataCopy<T, LoadDist::DIST_UNPACK_B16>(dstRegB16, srcAddr + srcOffset);
+        LoadAlign<T, LoadDist::DIST_UNPACK_B16>(dstRegB16, srcAddr + srcOffset);
         Cast<float, T, castTraitB162B32>(dstReg, dstRegB16, maskReg);
     }
 }
 
 // Store a fp32 dx RegTensor to UB as T (fp32 passes through, fp16 casts + packs).
 template <typename T>
-__aicore__ inline void StoreDx(__local_mem__ T* dstAddr, uint32_t dstOffset, RegTensor<float>& dxReg, MaskReg& maskReg)
+__aicore__ inline void StoreDx(__ubuf__ T* dstAddr, uint32_t dstOffset, RegTensor<float>& dxReg, MaskReg& maskReg)
 {
     if constexpr (IsSameType<T, float>::value) {
-        DataCopy(dstAddr + dstOffset, dxReg, maskReg);
+        StoreAlign(dstAddr + dstOffset, dxReg, maskReg);
     } else {
         RegTensor<T> dxRegB16;
         Cast<T, float, castTraitB322B16>(dxRegB16, dxReg, maskReg);
-        DataCopy<T, StoreDist::DIST_PACK_B32>(dstAddr + dstOffset, dxRegB16, maskReg);
+        StoreAlign<T, StoreDist::DIST_PACK_B32>(dstAddr + dstOffset, dxRegB16, maskReg);
     }
 }
 

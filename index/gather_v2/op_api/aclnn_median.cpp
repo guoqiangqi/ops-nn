@@ -366,7 +366,7 @@ static const aclTensor* GetFirstNanIndices(const aclTensor* sortValues, const ac
     int64_t appendDim[1] = {dim};
     auto dimArray = executor->AllocIntArray(appendDim, 1);
     OP_CHECK(dimArray != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocIntArray return nullptr."), return nullptr);
-    auto reduceMinTensor = l0op::ReduceMin(maskedFillTensor, dimArray, true, executor);
+    auto reduceMinTensor = l0op::Reduce<ReduceType::MIN>(maskedFillTensor, dimArray, true, executor);
     OP_CHECK(reduceMinTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ReduceMin return nullptr."), return nullptr);
 
     return reduceMinTensor;

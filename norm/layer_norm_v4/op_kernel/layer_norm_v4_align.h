@@ -202,7 +202,8 @@ private:
         // calculate mean row-by-row
         for (uint32_t rowIdx = 0; rowIdx < rowNum; ++rowIdx) {
             uint32_t currentRowOffset = rowIdx * rowAlign;
-            ReduceSum<float>(yLocal[currentRowOffset], yLocal[currentRowOffset], yLocal[currentRowOffset], rowSize);
+            Reduce<ReduceType::SUM, float>(yLocal[currentRowOffset], yLocal[currentRowOffset], yLocal[currentRowOffset],
+                                           rowSize);
             SetEvtFlag<HardEvent::V_S>();
             float value = yLocal.GetValue(currentRowOffset);
             SetEvtFlag<HardEvent::S_V>();
@@ -226,7 +227,8 @@ private:
         // process rstd row-by-row
         for (uint32_t rowIdx = 0; rowIdx < rowNum; ++rowIdx) {
             uint32_t currentRowOffset = rowIdx * rowAlign;
-            ReduceSum<float>(xLocal[currentRowOffset], xLocal[currentRowOffset], xLocal[currentRowOffset], rowSize);
+            Reduce<ReduceType::SUM, float>(xLocal[currentRowOffset], xLocal[currentRowOffset], xLocal[currentRowOffset],
+                                           rowSize);
             SetEvtFlag<HardEvent::S_MTE3>();
             float value = xLocal.GetValue(currentRowOffset);
             float rstdValue = static_cast<float>(1.0) / sqrt(value + static_cast<float>(eps));

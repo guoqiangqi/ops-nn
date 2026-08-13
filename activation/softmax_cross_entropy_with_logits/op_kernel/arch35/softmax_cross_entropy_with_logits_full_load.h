@@ -218,7 +218,7 @@ __aicore__ inline void SoftmaxCrossEntropyWithLogitsFullLoad<T, schId, featuresB
     featuresQueue_.FreeTensor(featuresBuf);
 
     LocalTensor<float> sumBuf = sumBuf_.Get<float>();
-    AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, false>(sumBuf, temp1Buf, srcShape, false);
+    AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::AR, false>(sumBuf, temp1Buf, srcShape, false);
 
     if constexpr (labelsBrc != 0) {
         CopyInNDDMA(labelsQueue_, labelsGm_, tileNum, aOffset, labelsBrcDim_, labelsBrc);
@@ -234,7 +234,7 @@ __aicore__ inline void SoftmaxCrossEntropyWithLogitsFullLoad<T, schId, featuresB
     CopyOutPadBackProp(backPropGm_, backPropQueue_, tileNum, aOffset * r_, r_);
 
     LocalTensor<T> lossBuf = lossQueue_.AllocTensor<T>();
-    AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(temp1Buf, temp2Buf, srcShape, false);
+    AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::AR, true>(temp1Buf, temp2Buf, srcShape, false);
     if constexpr (sizeof(T) == 2) {
         AscendC::Cast(lossBuf, temp1Buf, AscendC::RoundMode::CAST_RINT, tileNum);
     } else {
@@ -303,7 +303,7 @@ __aicore__ inline void SoftmaxCrossEntropyWithLogitsFullLoad<T, schId, featuresB
     loopInfo.loopDstStride[0] = 1;
     loopInfo.loopDstStride[1] = rNumAlign;
     NdDmaParams<T, 2> paramsMain = {loopInfo, constValue};
-    DataCopy<T, 2, config>(dstBuf, srcTensor[offset], paramsMain);
+    LoadAlign<T, 2, config>(dstBuf, srcTensor[offset], paramsMain);
     dstQueue.EnQue<T>(dstBuf);
 }
 

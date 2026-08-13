@@ -111,7 +111,7 @@ __aicore__ inline void EluV2<T>::Compute(uint32_t processDataNum)
     AscendC::LocalTensor<T> yLocal = outQueueY.AllocTensor<T>();
     AscendC::LocalTensor<uint8_t> selMask = selMaskBuf.Get<uint8_t>();
     if constexpr (std::is_same_v<T, float>) {
-        AscendC::CompareScalar(selMask, xLocal, 0.0f, AscendC::CMPMODE::GE, processDataNum);
+        AscendC::Compares(selMask, xLocal, 0.0f, AscendC::CMPMODE::GE, processDataNum);
         AscendC::Muls(yLocal, xLocal, inputScale, processDataNum);
         AscendC::Exp(yLocal, yLocal, processDataNum);
         AscendC::Adds(yLocal, yLocal, -1.0f, processDataNum);
@@ -123,7 +123,7 @@ __aicore__ inline void EluV2<T>::Compute(uint32_t processDataNum)
         AscendC::LocalTensor<float> yCast = castYBuf.Get<float>();
 
         AscendC::Cast(xCast, xLocal, AscendC::RoundMode::CAST_NONE, processDataNum);
-        AscendC::CompareScalar(selMask, xCast, 0.0f, AscendC::CMPMODE::GE, processDataNum);
+        AscendC::Compares(selMask, xCast, 0.0f, AscendC::CMPMODE::GE, processDataNum);
         AscendC::Muls(yCast, xCast, inputScale, processDataNum);
         AscendC::Exp(yCast, yCast, processDataNum);
         AscendC::Adds(yCast, yCast, -1.0f, processDataNum);

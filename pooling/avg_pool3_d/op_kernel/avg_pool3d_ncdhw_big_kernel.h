@@ -404,7 +404,7 @@ __aicore__ inline void KernelAvgPool3dBigKernel<T, QUEUE_DEPTH>::ReduceMeanWindo
 
     // ReduceSum
     LocalTensor<float> reduceWorkLocalUB = inputCastUB.Get<float>();
-    ReduceSum<float>(avgOutLocal, sumBufLocal, reduceWorkLocalUB, maxCount_);
+    Reduce<ReduceType::SUM, float>(avgOutLocal, sumBufLocal, reduceWorkLocalUB, maxCount_);
     PipeBarrier<PIPE_V>();
 
     // divided after ReduceSum

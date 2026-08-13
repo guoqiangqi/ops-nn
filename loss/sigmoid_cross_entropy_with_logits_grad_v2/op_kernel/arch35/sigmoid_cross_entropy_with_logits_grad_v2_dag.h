@@ -71,14 +71,15 @@ __aicore__ inline void SigmoidCrossEntropyWithLogitsGradV2Impl(LocalTensor<float
         MicroAPI::MaskReg mask;
         for (uint16_t loopIdx = 0; loopIdx < loopNum; loopIdx++) {
             mask = MicroAPI::UpdateMask<float, MicroAPI::RegTraitNumOne>(count);
-            MicroAPI::DataCopy<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(predictReg, predictAddr, vlSize);
-            MicroAPI::DataCopy<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(targetReg, targetAddr, vlSize);
-            MicroAPI::DataCopy<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(doutReg, doutAddr, vlSize);
+            MicroAPI::LoadAlign<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(predictReg, predictAddr, vlSize);
+            MicroAPI::LoadAlign<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(targetReg, targetAddr, vlSize);
+            MicroAPI::LoadAlign<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(doutReg, doutAddr, vlSize);
             if constexpr (HAS_WEIGHT) {
-                MicroAPI::DataCopy<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(weightReg, weightAddr, vlSize);
+                MicroAPI::LoadAlign<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(weightReg, weightAddr, vlSize);
             }
             if constexpr (HAS_POS_WEIGHT) {
-                MicroAPI::DataCopy<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(posWeightReg, posWeightAddr, vlSize);
+                MicroAPI::LoadAlign<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(posWeightReg, posWeightAddr,
+                                                                                    vlSize);
             }
 
             SigmoidCustomImpl(gradientReg, predictReg, oneReg, mask);
@@ -103,7 +104,7 @@ __aicore__ inline void SigmoidCrossEntropyWithLogitsGradV2Impl(LocalTensor<float
                 MicroAPI::Muls(gradientReg, gradientReg, scale, mask);
             }
 
-            MicroAPI::DataCopy<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(dstAddr, gradientReg, vlSize, mask);
+            MicroAPI::StoreAlign<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(dstAddr, gradientReg, vlSize, mask);
         }
     }
 #endif
@@ -181,70 +182,38 @@ struct SigmoidCrossEntropyWithLogitsGradV2DagWeightPosWight {
 
 template <typename T, uint32_t IS_MEAN>
 struct SigmoidCrossEntropyWithLogitsGradV2DagWeight {
-    using InputPredictT = Bind<Vec::CopyInBrc<T>, Placeholder::In0<T>>;
-    using InputTargetT = Bind<Vec::CopyInBrc<T>, Placeholder::In1<T>>;
-    using InputDoutT = Bind<Vec::CopyInBrc<T>, Placeholder::In2<T>>;
-    using InputWeightT = Bind<Vec::CopyInBrc<T>, Placeholder::In3<T>>;
-
     // cast
-    using InputPredict = Bind<Vec::Cast<float, T, 0>, InputPredictT>;
-    using InputTarget = Bind<Vec::Cast<float, T, 0>, InputTargetT>;
-    using InputDout = Bind<Vec::Cast<float, T, 0>, InputDoutT>;
-    using InputWeight = Bind<Vec::Cast<float, T, 0>, InputWeightT>;
 
     using OpResult = Bind<DagWeightCompute<1, 0, IS_MEAN>, InputPredict, InputTarget, InputDout, InputWeight,
                           Placeholder::Var<float, 0>>;
-    using OpCastRes = Bind<Vec::Cast<T, float, 1>, OpResult>;
-    using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, OpCastRes>;
 
     // 指定输出节点
     using Outputs = Elems<OpCopyOut>;
-    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 
 template <typename T, uint32_t IS_MEAN>
 struct SigmoidCrossEntropyWithLogitsGradV2DagPosWeight {
-    using InputPredictT = Bind<Vec::CopyInBrc<T>, Placeholder::In0<T>>;
-    using InputTargetT = Bind<Vec::CopyInBrc<T>, Placeholder::In1<T>>;
-    using InputDoutT = Bind<Vec::CopyInBrc<T>, Placeholder::In2<T>>;
     using InputPosWeightT = Bind<Vec::CopyInBrc<T>, Placeholder::In3<T>>;
 
     // cast
-    using InputPredict = Bind<Vec::Cast<float, T, 0>, InputPredictT>;
-    using InputTarget = Bind<Vec::Cast<float, T, 0>, InputTargetT>;
-    using InputDout = Bind<Vec::Cast<float, T, 0>, InputDoutT>;
-    using InputPosWeight = Bind<Vec::Cast<float, T, 0>, InputPosWeightT>;
 
     using OpResult = Bind<DagPosWeightCompute<0, 1, IS_MEAN>, InputPredict, InputTarget, InputDout, InputPosWeight,
                           Placeholder::Var<float, 0>>;
-    using OpCastRes = Bind<Vec::Cast<T, float, 1>, OpResult>;
-    using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, OpCastRes>;
 
     // 指定输出节点
     using Outputs = Elems<OpCopyOut>;
-    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 
 template <typename T, uint32_t IS_MEAN>
 struct SigmoidCrossEntropyWithLogitsGradV2Dag {
-    using InputPredictT = Bind<Vec::CopyInBrc<T>, Placeholder::In0<T>>;
-    using InputTargetT = Bind<Vec::CopyInBrc<T>, Placeholder::In1<T>>;
-    using InputDoutT = Bind<Vec::CopyInBrc<T>, Placeholder::In2<T>>;
-
     // cast
-    using InputPredict = Bind<Vec::Cast<float, T, 0>, InputPredictT>;
-    using InputTarget = Bind<Vec::Cast<float, T, 0>, InputTargetT>;
-    using InputDout = Bind<Vec::Cast<float, T, 0>, InputDoutT>;
 
     using OpResult = Bind<DagCompute<0, 0, IS_MEAN>, InputPredict, InputTarget, InputDout, Placeholder::Var<float, 0>>;
-    using OpCastRes = Bind<Vec::Cast<T, float, 1>, OpResult>;
-    using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, OpCastRes>;
 
     // 指定输出节点
     using Outputs = Elems<OpCopyOut>;
-    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 

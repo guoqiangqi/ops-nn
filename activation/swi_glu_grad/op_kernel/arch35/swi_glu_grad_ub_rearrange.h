@@ -324,7 +324,7 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::GenerateGatherIndex(ui
 
         Add(indexCast, v1, v2, pIndex); // e = c + d
 
-        MicroAPI::DataCopy(indexAddr, indexCast, pIndex);
+        MicroAPI::StoreAlign(indexAddr, indexCast, pIndex);
     }
 }
 
@@ -359,7 +359,7 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::RearrangeUbInByGather(
         MicroAPI::RegTensor<T> vregA;
         MicroAPI::RegTensor<T> vregB;
 
-        MicroAPI::DataCopy(index, indexAddr);
+        MicroAPI::LoadAlign(index, indexAddr);
 
         MicroAPI::MaskReg pMain = MicroAPI::UpdateMask<T>(main);
         MicroAPI::MaskReg pTail = MicroAPI::UpdateMask<T>(tail);
@@ -423,7 +423,7 @@ __aicore__ inline void SwiGluGradUbRearrangeKernel<T, U>::RearrangeUbOutByScatte
         MicroAPI::UnalignRegForLoad uSrcA;
         MicroAPI::UnalignRegForLoad uSrcB;
 
-        MicroAPI::DataCopy(index, indexAddr);
+        MicroAPI::LoadAlign(index, indexAddr);
 
         MicroAPI::MaskReg pMain = MicroAPI::UpdateMask<T>(main);
         MicroAPI::MaskReg pTail = MicroAPI::UpdateMask<T>(tail);

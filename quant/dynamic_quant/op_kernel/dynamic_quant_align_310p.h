@@ -78,7 +78,7 @@ public:
             Abs(temp, inLocal[idx], sizeH_);
             AscendC::PipeBarrier<PIPE_V>();
 
-            ReduceMax(temp, temp, temp, sizeH_, false);
+            Reduce<ReduceType::MAX>(temp, temp, temp, sizeH_, false);
             AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
             AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
             maxValue = static_cast<float>(temp.GetValue(0));
@@ -262,7 +262,7 @@ public:
             Abs(temp, tempf32, sizeH_);
             AscendC::PipeBarrier<PIPE_V>();
 
-            ReduceMax(temp, temp, temp, sizeH_, false);
+            Reduce<ReduceType::MAX>(temp, temp, temp, sizeH_, false);
             AscendC::SetFlag<HardEvent::V_S>(EVENT_ID0);
             AscendC::WaitFlag<HardEvent::V_S>(EVENT_ID0);
             maxValue = temp.GetValue(0);
@@ -306,12 +306,12 @@ public:
         float offset;
         for (uint32_t i = 0; i < calRow; i++) {
             idx = i * sizeX_;
-            ReduceMax(temp, inLocal[idx], temp, sizeH_, false);
+            Reduce<ReduceType::MAX>(temp, inLocal[idx], temp, sizeH_, false);
             AscendC::SetFlag<HardEvent::V_S>(EVENT_ID0);
             AscendC::WaitFlag<HardEvent::V_S>(EVENT_ID0);
             maxValue = static_cast<float>(temp.GetValue(0));
 
-            ReduceMin(temp, inLocal[idx], temp, sizeH_, false);
+            Reduce<ReduceType::MIN>(temp, inLocal[idx], temp, sizeH_, false);
             AscendC::SetFlag<HardEvent::V_S>(EVENT_ID0);
             AscendC::WaitFlag<HardEvent::V_S>(EVENT_ID0);
             minValue = static_cast<float>(temp.GetValue(0));

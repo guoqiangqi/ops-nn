@@ -32,7 +32,7 @@ __aicore__ inline bool CopyFusionX3NdDma(LocalTensor inputLocal, AscendC::Global
         return false;
     }
     int64_t curBatch = stageSize / curAivNAlign / curAivM;
-    AscendC::MultiCopyParams<DataTypeIn, DIM_SIZE_THREE> ndDmaParams;
+    AscendC::NdDmaParams<DataTypeIn, DIM_SIZE_THREE> ndDmaParams;
     ndDmaParams.loopInfo.loopSrcStride[FIRST_DIM] = 1;
     ndDmaParams.loopInfo.loopSrcStride[SECOND_DIM] = static_cast<uint32_t>(strideN);
     ndDmaParams.loopInfo.loopSrcStride[THIRD_DIM] = 0;

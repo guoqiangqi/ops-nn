@@ -182,9 +182,9 @@ __aicore__ inline void GroupNormSiluG32<T>::ReduceSumXAndX2(const int64_t& group
     ComputeSum(x2Buf, tiling->loopTail);
 
     // reduseSum(x)
-    ReduceSum<float>(tmpTensor.Get<float>(), xBuf, workLocal.Get<float>(), reduseNum);
+    Reduce<ReduceType::SUM, float>(tmpTensor.Get<float>(), xBuf, workLocal.Get<float>(), reduseNum);
     // reduseSum(x^2)
-    ReduceSum<float>(xBuf, x2Buf, workLocal.Get<float>(), reduseNum);
+    Reduce<ReduceType::SUM, float>(xBuf, x2Buf, workLocal.Get<float>(), reduseNum);
     outQueueY.FreeTensor(x2Buf);
 }
 
@@ -300,7 +300,7 @@ template <typename T>
 __aicore__ inline void GroupNormSiluG32<T>::CopyOutY(const int64_t& startAddr, const int64_t& copyNum)
 {
     LocalTensor<T> outY = outQueueY.DeQue<T>();
-    DataCopy(yGm[startAddr], outY, copyNum);
+    StoreAlign(yGm[startAddr], outY, copyNum);
     outQueueY.FreeTensor(outY);
 }
 
@@ -320,15 +320,15 @@ __aicore__ inline void GroupNormSiluG32<T>::CopyOutYWithPad(const float& scale, 
     outQueueY.FreeTensor(outY);
 #else
     if (tiling->hwNum % elementsPerBlock == 0) {
-        DataCopy(yGm[startAddr], outY, copyNum);
+        StoreAlign(yGm[startAddr], outY, copyNum);
         outQueueY.FreeTensor(outY);
     } else {
         if (tiling->hwNum < elementsPerBlock) {
-            DataCopy(yGm[startAddr], outY, elementsPerBlock);
+            StoreAlign(yGm[startAddr], outY, elementsPerBlock);
             outQueueY.FreeTensor(outY);
         } else {
             if (copyNum >= elementsPerBlock) {
-                DataCopy(yGm[startAddr], outY, copyNum);
+                StoreAlign(yGm[startAddr], outY, copyNum);
             }
             outQueueY.FreeTensor(outY);
             CopyInX(startAddr + copyNum - elementsPerBlock, elementsPerBlock);
@@ -364,8 +364,8 @@ __aicore__ inline void GroupNormSiluG32<T>::CopyOutMeanAndRstdAlign(const int64_
 {
     LocalTensor<T> meanOut = outQueueMean.DeQue<T>();
     LocalTensor<T> rstdOut = outQueueRstd.DeQue<T>();
-    DataCopy(meanGm[blockIdx * tiling->numPerCore + startAddr], meanOut, innerNumPerCore);
-    DataCopy(rstdGm[blockIdx * tiling->numPerCore + startAddr], rstdOut, innerNumPerCore);
+    StoreAlign(meanGm[blockIdx * tiling->numPerCore + startAddr], meanOut, innerNumPerCore);
+    StoreAlign(rstdGm[blockIdx * tiling->numPerCore + startAddr], rstdOut, innerNumPerCore);
     outQueueMean.FreeTensor(meanOut);
     outQueueRstd.FreeTensor(rstdOut);
 }

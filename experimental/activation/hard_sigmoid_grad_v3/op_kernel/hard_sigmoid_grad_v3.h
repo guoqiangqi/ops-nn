@@ -166,8 +166,8 @@ __aicore__ inline void HardSigmoidGradV3<T, BUFFER_MODE>::ComputeFull()
         AscendC::PipeBarrier<PIPE_V>();
         AscendC::Abs(selfLocal, selfLocal, static_cast<uint32_t>(ubLength_));
         AscendC::PipeBarrier<PIPE_V>();
-        AscendC::CompareScalar(compareMask, selfLocal, static_cast<T>(UPPER_BOUND), AscendC::CMPMODE::LT,
-                               static_cast<uint32_t>(ubLength_));
+        AscendC::Compares(compareMask, selfLocal, static_cast<T>(UPPER_BOUND), AscendC::CMPMODE::LT,
+                          static_cast<uint32_t>(ubLength_));
         AscendC::PipeBarrier<PIPE_V>();
         AscendC::Select<T, uint8_t>(resultLocal, compareMask, resultLocal, static_cast<T>(0),
                                     AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, static_cast<uint32_t>(ubLength_));

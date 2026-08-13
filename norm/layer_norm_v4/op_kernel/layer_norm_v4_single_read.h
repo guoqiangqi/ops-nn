@@ -159,7 +159,8 @@ private:
         // calculate mean row-by-row
         for (uint32_t rowIdx = 0; rowIdx < nRow; ++rowIdx) {
             uint32_t currentRowOffset = rowIdx * rowAlign;
-            ReduceSum(yLocal[currentRowOffset], yLocal[currentRowOffset], yLocal[currentRowOffset], rowSize);
+            Reduce<ReduceType::SUM>(yLocal[currentRowOffset], yLocal[currentRowOffset], yLocal[currentRowOffset],
+                                    rowSize);
             acc_val = GetAccVal();
             value = *reinterpret_cast<float*>(&acc_val);
             meanLocal.SetValue(rowIdx, static_cast<float>(value));
@@ -199,7 +200,8 @@ private:
         // process rstd row-by-row
         for (uint32_t rowIdx = 0; rowIdx < nRow; ++rowIdx) {
             uint32_t currentRowOffset = rowIdx * rowAlign;
-            ReduceSum(xLocal[currentRowOffset], xLocal[currentRowOffset], xLocal[currentRowOffset], rowSize);
+            Reduce<ReduceType::SUM>(xLocal[currentRowOffset], xLocal[currentRowOffset], xLocal[currentRowOffset],
+                                    rowSize);
             acc_val = GetAccVal();
             value = *reinterpret_cast<float*>(&acc_val);
             float rstdValue = static_cast<float>(1.0) / sqrt(value + static_cast<float>(eps));

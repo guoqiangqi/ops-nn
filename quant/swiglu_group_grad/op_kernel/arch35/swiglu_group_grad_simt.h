@@ -15,7 +15,7 @@
  * SIMT programming model (per DESIGN.md §14):
  *   - __simt_vf__ per-thread scalar computation, no TPipe/TQue/TBuf
  *   - Direct __gm__ T* array indexing for GM read/write (no UB staging)
- *   - C-style conditionals for mask (no CompareScalar/MaskReg/Select)
+ *   - C-style conditionals for mask (no Compares/MaskReg/Select)
  *   - Scalar math for sigmoid/clamp/clip
  *   - gradWeight follows golden NumPy float32 pairwise summation exactly
  *   - Simt::VF_CALL launch mechanism

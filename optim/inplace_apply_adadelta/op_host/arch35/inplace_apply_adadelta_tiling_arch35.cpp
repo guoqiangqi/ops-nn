@@ -52,7 +52,7 @@ constexpr int32_t USE_LOCKING_DISABLED = 0;
 constexpr int32_t USE_LOCKING_ENABLED = 1;
 constexpr size_t USE_LOCKING_ATTR_INDEX = 0;
 
-// ubFactor element alignment. FTZ uses CompareScalar, which requires the
+// ubFactor element alignment. FTZ uses Compares, which requires the
 // element count to span a 256B-aligned region (64 fp32 elements). Aligning
 // ubFactor to 64 guarantees the kernel's round-up (CeilAlign(current_num, 64))
 // never exceeds the allocated UB buffers. 64 elems is also a multiple of the

@@ -78,15 +78,15 @@ struct CalcBCEWithLogitsV2 : public Vec::ElemwiseQuaternaryOP<T, T, T, T, T> {
             for (uint16_t loop = 0; loop < (uint16_t)repeatTimes; loop++) {
                 pregUp = MicroAPI::UpdateMask<T>(totalLen);
                 AscendC::MicroAPI::Duplicate(regOne, (T)1.0f, pregUp);
-                MicroAPI::DataCopy<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regX, xAddr, (int32_t)oneRepeat);
-                MicroAPI::DataCopy<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regY, yAddr, (int32_t)oneRepeat);
+                MicroAPI::LoadAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regX, xAddr, (int32_t)oneRepeat);
+                MicroAPI::LoadAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regY, yAddr, (int32_t)oneRepeat);
                 if constexpr (HAS_WEIGHT) {
-                    MicroAPI::DataCopy<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regWeight, weightAddr,
-                                                                                   (int32_t)oneRepeat);
+                    MicroAPI::LoadAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regWeight, weightAddr,
+                                                                                    (int32_t)oneRepeat);
                 }
                 if constexpr (HAS_POS_WEIGHT) {
-                    MicroAPI::DataCopy<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regPosWeight, posWeightAddr,
-                                                                                   (int32_t)oneRepeat);
+                    MicroAPI::LoadAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regPosWeight, posWeightAddr,
+                                                                                    (int32_t)oneRepeat);
                 }
 
                 MicroAPI::Mins(regMinVal, regX, (T)0.0f, pregUp);
@@ -113,8 +113,8 @@ struct CalcBCEWithLogitsV2 : public Vec::ElemwiseQuaternaryOP<T, T, T, T, T> {
                     MicroAPI::Mul(regLoss, regLoss, regWeight, pregUp);
                 }
 
-                MicroAPI::DataCopy<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(lossAddr, regLoss, (int32_t)oneRepeat,
-                                                                               pregUp);
+                MicroAPI::StoreAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(lossAddr, regLoss, (int32_t)oneRepeat,
+                                                                                 pregUp);
             }
         }
 #endif
@@ -124,7 +124,6 @@ struct CalcBCEWithLogitsV2 : public Vec::ElemwiseQuaternaryOP<T, T, T, T, T> {
 
 namespace SigmoidCrossEntropyWithLogitsV2 {
 using namespace AscendC;
-using namespace Ops::Base;
 
 const bool HAS_WEIGHT = true;
 const bool NO_WEIGHT = false;
@@ -157,65 +156,36 @@ struct SigmoidCEWithLogitsV2HasTwoWeight {
 template <typename U, typename R, typename T = float>
 struct SigmoidCEWithLogitsV2WeightOnly {
     constexpr static int CAST_MODE_RINT = 1;
-    using OpCopyX = Bind<Vec::CopyInBrc<U>, Placeholder::In0<U>>;
-    using OpCopyY = Bind<Vec::CopyInBrc<U>, Placeholder::In1<U>>;
-    using OpCopyWeight = Bind<Vec::CopyInBrc<U>, Placeholder::In2<U>>;
 
-    using OpCopyXCast = Bind<Vec::Cast<T, U, 0>, OpCopyX>;
-    using OpCopyYCast = Bind<Vec::Cast<T, U, 0>, OpCopyY>;
-    using OpCopyWeightCast = Bind<Vec::Cast<T, U, 0>, OpCopyWeight>;
     // X冗余传入作为占位符
     using OpLoss = Bind<CalcBCEWithLogitsV2<T, true, false>, OpCopyXCast, OpCopyYCast, OpCopyWeightCast, OpCopyXCast>;
 
-    using OpRes = Bind<Vec::Cast<R, T, CAST_MODE_RINT>, OpLoss>;
-
-    using OpCopyOut = Bind<Vec::CopyOut<R>, Placeholder::Out0<R>, OpRes>;
     using Outputs = Elems<OpCopyOut>;
 
-    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 
 template <typename U, typename R, typename T = float>
 struct SigmoidCEWithLogitsV2PosWeightOnly {
     constexpr static int CAST_MODE_RINT = 1;
-    using OpCopyX = Bind<Vec::CopyInBrc<U>, Placeholder::In0<U>>;
-    using OpCopyY = Bind<Vec::CopyInBrc<U>, Placeholder::In1<U>>;
     using OpCopyPosWeight = Bind<Vec::CopyInBrc<U>, Placeholder::In2<U>>;
-
-    using OpCopyXCast = Bind<Vec::Cast<T, U, 0>, OpCopyX>;
-    using OpCopyYCast = Bind<Vec::Cast<T, U, 0>, OpCopyY>;
-    using OpCopyPosWeightCast = Bind<Vec::Cast<T, U, 0>, OpCopyPosWeight>;
 
     using OpLoss = Bind<CalcBCEWithLogitsV2<T, false, true>, OpCopyXCast, OpCopyYCast, OpCopyXCast,
                         OpCopyPosWeightCast>;
 
-    using OpRes = Bind<Vec::Cast<R, T, CAST_MODE_RINT>, OpLoss>;
-
-    using OpCopyOut = Bind<Vec::CopyOut<R>, Placeholder::Out0<R>, OpRes>;
     using Outputs = Elems<OpCopyOut>;
 
-    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 
 template <typename U, typename R, typename T = float>
 struct SigmoidCEWithLogitsV2 {
     constexpr static int CAST_MODE_RINT = 1;
-    using OpCopyX = Bind<Vec::CopyInBrc<U>, Placeholder::In0<U>>;
-    using OpCopyY = Bind<Vec::CopyInBrc<U>, Placeholder::In1<U>>;
-
-    using OpCopyXCast = Bind<Vec::Cast<T, U, 0>, OpCopyX>;
-    using OpCopyYCast = Bind<Vec::Cast<T, U, 0>, OpCopyY>;
 
     using OpLoss = Bind<CalcBCEWithLogitsV2<T, false, false>, OpCopyXCast, OpCopyYCast, OpCopyXCast, OpCopyXCast>;
 
-    using OpRes = Bind<Vec::Cast<R, T, CAST_MODE_RINT>, OpLoss>;
-
-    using OpCopyOut = Bind<Vec::CopyOut<R>, Placeholder::Out0<R>, OpRes>;
     using Outputs = Elems<OpCopyOut>;
 
-    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 } // namespace SigmoidCrossEntropyWithLogitsV2

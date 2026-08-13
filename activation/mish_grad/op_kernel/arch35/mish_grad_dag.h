@@ -55,10 +55,10 @@ struct MishGradCustom : public Vec::ElemwiseBinaryOP<T, T, T> {
                 for (uint16_t loopIdx = 0; loopIdx < loopNum; loopIdx++) {
                     mask = MicroAPI::UpdateMask<float, MicroAPI::RegTraitNumOne>(count);
                     // OpCopyIn
-                    MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_NORM>(vregInput,
-                                                                         (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
-                    MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_NORM>(vregInput2,
-                                                                         (__ubuf__ T*)(src2Addr + loopIdx * vlSize));
+                    MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_NORM>(vregInput,
+                                                                          (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
+                    MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_NORM>(vregInput2,
+                                                                          (__ubuf__ T*)(src2Addr + loopIdx * vlSize));
 
                     MicroAPI::Mul(vregInputSqr, vregInput2, vregInput2, mask); // vregInput2 = tanh(z)
                     MicroAPI::Adds(vregInputSqr, vregInputSqr, FP32_NEG_ONE, mask);
@@ -71,8 +71,8 @@ struct MishGradCustom : public Vec::ElemwiseBinaryOP<T, T, T> {
                     MicroAPI::Div(vregInputExp2, vregInputSqr, vregInputExp2, mask);
                     MicroAPI::Sub(vregOutput, vregInput2, vregInputExp2, mask);
                     // OpCopyOut
-                    MicroAPI::DataCopy<T, MicroAPI::StoreDist::DIST_NORM_B32>((__ubuf__ T*)(dstAddr + loopIdx * vlSize),
-                                                                              vregOutput, mask);
+                    MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_NORM_B32>(
+                        (__ubuf__ T*)(dstAddr + loopIdx * vlSize), vregOutput, mask);
                 }
             }
         }
@@ -109,8 +109,8 @@ struct MishCustom : public Vec::ElemwiseUnaryOP<T, T> {
             for (uint16_t loopIdx = 0; loopIdx < loopNum; loopIdx++) {
                 mask = MicroAPI::UpdateMask<float, MicroAPI::RegTraitNumOne>(count);
                 // OpCopyIn
-                MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_NORM>(vregInput,
-                                                                     (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
+                MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_NORM>(vregInput,
+                                                                      (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
 
                 MicroAPI::Muls(vregInputNeg, vregInput, FP32_NEG_ONE, mask);
                 MicroAPI::Muls(vregInputNeg2, vregInput, FP32_NEG_TWO, mask);
@@ -133,8 +133,8 @@ struct MishCustom : public Vec::ElemwiseUnaryOP<T, T> {
                 MicroAPI::Compares<float, CMPMODE::LT>(cmpMaskReg, vregInput, FP32_ZERO, mask);
                 MicroAPI::Select(vregOutput, vregInputMid, vregOutput, cmpMaskReg);
                 // OpCopyOut
-                MicroAPI::DataCopy<T, MicroAPI::StoreDist::DIST_NORM_B32>((__ubuf__ T*)(dstAddr + loopIdx * vlSize),
-                                                                          vregOutput, mask);
+                MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_NORM_B32>((__ubuf__ T*)(dstAddr + loopIdx * vlSize),
+                                                                            vregOutput, mask);
             }
         }
 #endif
@@ -165,19 +165,10 @@ struct MishGradFullDAG {
 
 template <typename U, typename T = float>
 struct MishGradDAG {
-    using OpCopyIn0 = Bind<Vec::CopyIn<U>, Placeholder::In0<U>>;
-    using OpCopyIn1 = Bind<Vec::CopyIn<U>, Placeholder::In1<U>>;
-    using OpCopyIn0Cast = Bind<Vec::Cast<T, U, CAST_MODE_NONE>, OpCopyIn0>;
-    using OpCopyIn1Cast = Bind<Vec::Cast<T, U, CAST_MODE_NONE>, OpCopyIn1>;
-
     using OpResult1 = Bind<MishDag1::MishCustom<float>, OpCopyIn1Cast>;
     using OpResult2 = Bind<MishGradDag1::MishGradCustom<T>, OpCopyIn1Cast, OpResult1>;
-    using OpResultMul = Bind<Vec::Mul<T>, OpResult2, OpCopyIn0Cast>;
-    using OpResultCast = Bind<Vec::Cast<U, T, CAST_MODE_RINT>, OpResultMul>;
-    using OpCopyOut = Bind<Vec::CopyOut<U>, Placeholder::Out0<U>, OpResultCast>;
 
     using Outputs = Elems<OpCopyOut>;
-    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 } // namespace MishGradOp

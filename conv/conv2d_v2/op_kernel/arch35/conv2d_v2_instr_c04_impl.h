@@ -56,8 +56,8 @@ public:
             SetHWCNGM2UBParams();
         }
 
-        DataCopy<typename Intf::WeightT, NDDMA_DIMS, kDefaultMultiCopyConfig>(self_->ctx.ndTensor,
-                                                                              self_->ctx.bgm[srcOffset], copyParams);
+        LoadAlign<typename Intf::WeightT, NDDMA_DIMS, kDefaultNdDmaConfig>(self_->ctx.ndTensor,
+                                                                           self_->ctx.bgm[srcOffset], copyParams);
     }
 
 private:
@@ -124,7 +124,7 @@ private:
 
 private:
     Intf* self_ = nullptr;
-    MultiCopyParams<typename Intf::WeightT, NDDMA_DIMS> copyParams;
+    NdDmaParams<typename Intf::WeightT, NDDMA_DIMS> copyParams;
     uint64_t srcOffset = 0;
 };
 
@@ -160,23 +160,23 @@ public:
             MicroAPI::RegTensor<IndexT> indexReg;
             MicroAPI::MaskReg maskReg = MicroAPI::CreateMask<typename Intf::WeightT, MicroAPI::MaskPattern::ALL>();
 
-            __local_mem__ typename Intf::WeightT* srcAddr = (__local_mem__
-                                                             typename Intf::WeightT*)self_->ctx.ndTensor.GetPhyAddr();
-            __local_mem__ typename Intf::WeightT* dstAddr = (__local_mem__
-                                                             typename Intf::WeightT*)self_->ctx.nzTensor.GetPhyAddr();
-            __local_mem__ IndexT* indexAddr = (__local_mem__ IndexT*)indexTensor.GetPhyAddr();
+            __ubuf__
+                typename Intf::WeightT* srcAddr = (__ubuf__ typename Intf::WeightT*)self_->ctx.ndTensor.GetPhyAddr();
+            __ubuf__
+                typename Intf::WeightT* dstAddr = (__ubuf__ typename Intf::WeightT*)self_->ctx.nzTensor.GetPhyAddr();
+            __ubuf__ IndexT* indexAddr = (__ubuf__ IndexT*)indexTensor.GetPhyAddr();
 
-            MicroAPI::DataCopy<IndexT>(indexReg, indexAddr);
+            MicroAPI::LoadAlign<IndexT>(indexReg, indexAddr);
 
             for (uint16_t kIndex = 0; kIndex < kLoopTimes; ++kIndex) {
                 for (uint16_t nIndex = 0; nIndex < nLoopTimes; ++nIndex) {
                     uint32_t srcOffset = kIndex * srcKStride + nIndex * srcNStride;
                     uint32_t dstOffset = kIndex * dstKStride + nIndex * dstNStride;
 
-                    MicroAPI::DataCopyGather<typename Intf::WeightT, typename Intf::WeightT, IndexT>(
+                    MicroAPI::Gather<typename Intf::WeightT, typename Intf::WeightT, IndexT>(
                         gatherReg, srcAddr + srcOffset, indexReg, maskReg);
 
-                    MicroAPI::DataCopy<typename Intf::WeightT>(
+                    MicroAPI::StoreAlign<typename Intf::WeightT>(
                         dstAddr + dstOffset, (MicroAPI::RegTensor<typename Intf::WeightT>&)gatherReg, maskReg);
                 }
             }
@@ -195,7 +195,7 @@ private:
         SetFlag<HardEvent::S_V>(eventId);
         WaitFlag<HardEvent::S_V>(eventId);
 
-        __local_mem__ IndexT* indexAddr = (__local_mem__ IndexT*)indexTensor.GetPhyAddr();
+        __ubuf__ IndexT* indexAddr = (__ubuf__ IndexT*)indexTensor.GetPhyAddr();
         uint16_t repeatTimes = static_cast<uint16_t>(REG_SIZE / sizeof(IndexT) / Intf::k0 - 1);
         uint8_t dstOffset = Intf::k0;
         uint8_t elesPerRepeat = Intf::k0;
@@ -205,12 +205,12 @@ private:
         __VEC_SCOPE__
         {
             MicroAPI::RegTensor<IndexT> indexReg;
-            MicroAPI::DataCopy<IndexT>(indexReg, indexAddr);
+            MicroAPI::LoadAlign<IndexT>(indexReg, indexAddr);
             MicroAPI::MaskReg maskReg = MicroAPI::UpdateMask<IndexT>(maskL);
 
             for (uint16_t repeat = 0; repeat < repeatTimes; ++repeat) {
                 MicroAPI::Adds<IndexT, IndexT>(indexReg, indexReg, nStride, maskReg);
-                MicroAPI::DataCopy<IndexT>(indexAddr + dstOffset, indexReg, maskReg);
+                MicroAPI::StoreAlign<IndexT>(indexAddr + dstOffset, indexReg, maskReg);
                 dstOffset += elesPerRepeat;
             }
         }
@@ -252,7 +252,7 @@ public:
             }
         }
 
-        DataCopy<typename Intf::WeightT>(self_->ctx.bl1[dstOffset], self_->ctx.nzTensor, copyParams);
+        LoadAlign<typename Intf::WeightT>(self_->ctx.bl1[dstOffset], self_->ctx.nzTensor, copyParams);
     }
 
 private:

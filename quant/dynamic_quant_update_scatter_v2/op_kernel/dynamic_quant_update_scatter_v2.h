@@ -100,10 +100,10 @@ private:
             // x fp16->fp32
             Cast(tempFp32, inLocal[i * sizeHalfLen], RoundMode::CAST_NONE, tilingData_.rowLen);
             PipeBarrier<PIPE_V>();
-            ReduceMax(temp, tempFp32, temp, tilingData_.rowLen, false);
+            Reduce<ReduceType::MAX>(temp, tempFp32, temp, tilingData_.rowLen, false);
             PipeBarrier<PIPE_V>();
             maxValue = temp.GetValue(0);
-            ReduceMin(temp, tempFp32, temp, tilingData_.rowLen, false);
+            Reduce<ReduceType::MIN>(temp, tempFp32, temp, tilingData_.rowLen, false);
             PipeBarrier<PIPE_V>();
             minValue = temp.GetValue(0);
             GetScaleAndOffset(maxValue, minValue, scale, offset);

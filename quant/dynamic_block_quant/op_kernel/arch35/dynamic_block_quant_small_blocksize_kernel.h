@@ -370,7 +370,7 @@ __aicore__ inline void DynamicBlockQuantSmallBlockSize<T, U, RMode>::ComputeVF(i
             // comput Max(x) - float32 使用 uint32_t 位运算
             for (uint16_t i = 0; i < inputVfLoop; i++) {
                 preg0 = AscendC::MicroAPI::UpdateMask<T>(inputNum);
-                AscendC::MicroAPI::DataCopy(vreg1, xAddr + i * vfLen);
+                AscendC::MicroAPI::LoadAlign(vreg1, xAddr + i * vfLen);
                 AscendC::MicroAPI::And((AscendC::MicroAPI::RegTensor<uint32_t>&)vreg3,
                                        (AscendC::MicroAPI::RegTensor<uint32_t>&)vreg1,
                                        (AscendC::MicroAPI::RegTensor<uint32_t>&)vreg2, preg0);
@@ -395,13 +395,13 @@ __aicore__ inline void DynamicBlockQuantSmallBlockSize<T, U, RMode>::ComputeVF(i
                 scaleMaskReg, (AscendC::MicroAPI::RegTensor<uint32_t>&)scaleRegTensor, infValue_, ymaskAll);
             AscendC::MicroAPI::Min<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(scaleRegTensor, scaleRegTensor,
                                                                                      reciprocalScale, scaleMaskReg);
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
+            AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 scaleOutAddr, scaleRegTensor, ymaskAll);
 
             // compute y - float32 直接加载，不需要 UNPACK
             for (uint16_t i = 0; i < vfLoop; i++) {
                 yMaskReg0 = AscendC::MicroAPI::UpdateMask<float>(outputNum);
-                AscendC::MicroAPI::DataCopy(yReg1, xAddr + i * vfNum);
+                AscendC::MicroAPI::LoadAlign(yReg1, xAddr + i * vfNum);
                 AscendC::MicroAPI::Div<float, &mode>(yReg3, yReg1, scaleRegTensor, yMaskReg0);
 
                 if constexpr (IsSameType<U, hifloat8_t>::value) {
@@ -413,8 +413,8 @@ __aicore__ inline void DynamicBlockQuantSmallBlockSize<T, U, RMode>::ComputeVF(i
                 } else {
                     AscendC::MicroAPI::Cast<U, float, castTrait32tofp8>(outReg, yReg3, yMaskReg0);
                 }
-                AscendC::MicroAPI::DataCopy<U, MicroAPI::StoreDist::DIST_PACK4_B32>(yOutAddr + i * vfNum, outReg,
-                                                                                    yMaskReg0);
+                AscendC::MicroAPI::StoreAlign<U, MicroAPI::StoreDist::DIST_PACK4_B32>(yOutAddr + i * vfNum, outReg,
+                                                                                      yMaskReg0);
             }
         } else {
             // ===== FP16/BF16 类型处理 =====
@@ -430,7 +430,7 @@ __aicore__ inline void DynamicBlockQuantSmallBlockSize<T, U, RMode>::ComputeVF(i
             // comput Max(x) - FP16/BF16 使用 uint16_t 位运算
             for (uint16_t i = 0; i < inputVfLoop; i++) {
                 preg0 = AscendC::MicroAPI::UpdateMask<T>(inputNum);
-                AscendC::MicroAPI::DataCopy(vreg1, xAddr + i * vfLen);
+                AscendC::MicroAPI::LoadAlign(vreg1, xAddr + i * vfLen);
                 AscendC::MicroAPI::And((AscendC::MicroAPI::RegTensor<uint16_t>&)vreg3,
                                        (AscendC::MicroAPI::RegTensor<uint16_t>&)vreg1,
                                        (AscendC::MicroAPI::RegTensor<uint16_t>&)vreg2, preg0);
@@ -454,13 +454,13 @@ __aicore__ inline void DynamicBlockQuantSmallBlockSize<T, U, RMode>::ComputeVF(i
                 scaleMaskReg, (AscendC::MicroAPI::RegTensor<uint32_t>&)scaleRegTensor, infValue_, ymaskAll);
             AscendC::MicroAPI::Min<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(scaleRegTensor, scaleRegTensor,
                                                                                      reciprocalScale, scaleMaskReg);
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
+            AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
                 scaleOutAddr, scaleRegTensor, ymaskAll);
 
             // compute y
             for (uint16_t i = 0; i < vfLoop; i++) {
                 yMaskReg0 = AscendC::MicroAPI::UpdateMask<float>(outputNum);
-                AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(yReg1, xAddr + i * vfNum);
+                AscendC::MicroAPI::LoadAlign<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(yReg1, xAddr + i * vfNum);
                 AscendC::MicroAPI::Cast<float, T, castTrait0>(yReg2, yReg1, yMaskReg0);
                 AscendC::MicroAPI::Div<float, &mode>(yReg3, yReg2, scaleRegTensor, yMaskReg0);
 
@@ -473,8 +473,8 @@ __aicore__ inline void DynamicBlockQuantSmallBlockSize<T, U, RMode>::ComputeVF(i
                 } else {
                     AscendC::MicroAPI::Cast<U, float, castTrait32tofp8>(outReg, yReg3, yMaskReg0);
                 }
-                AscendC::MicroAPI::DataCopy<U, MicroAPI::StoreDist::DIST_PACK4_B32>(yOutAddr + i * vfNum, outReg,
-                                                                                    yMaskReg0);
+                AscendC::MicroAPI::StoreAlign<U, MicroAPI::StoreDist::DIST_PACK4_B32>(yOutAddr + i * vfNum, outReg,
+                                                                                      yMaskReg0);
             }
         }
     }

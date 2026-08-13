@@ -617,19 +617,19 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
         AscendC::MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vreg8_1;
         AscendC::MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vreg8_2;
         if constexpr (isSymmetrical == false) {
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg6_1, maxLocalAddr);
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg6_2, minLocalAddr);
+            AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg6_1, maxLocalAddr);
+            AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg6_2, minLocalAddr);
         } else {
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg6_1, scaleLocalAddr);
+            AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg6_1, scaleLocalAddr);
         }
         AscendC::MicroAPI::MaskReg mask;
         for (uint16_t i = 0; i < static_cast<uint16_t>(vfLoopNum - 1); i++) {
             maskNum = elementNum - i * VL;
             mask = AscendC::MicroAPI::UpdateMask<float>(maskNum);
-            AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, inLocalAddr + i * VL);
+            AscendC::MicroAPI::LoadAlign<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, inLocalAddr + i * VL);
             AscendC::MicroAPI::Cast<float, T, castTrait0>(vreg1, vreg0, mask);
-            AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg2,
-                                                                                         smoothLocalAddr + i * VL);
+            AscendC::MicroAPI::LoadAlign<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg2,
+                                                                                          smoothLocalAddr + i * VL);
             AscendC::MicroAPI::Cast<float, T, castTrait0>(vreg3, vreg2, mask);
             AscendC::MicroAPI::Mul(vreg1, vreg1, vreg3, mask);
             if constexpr (isSymmetrical == false) {
@@ -648,10 +648,10 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
         for (uint16_t i = vfLoopNum - 1; i < vfLoopNum; i++) {
             maskNum = elementNum - i * VL;
             mask = AscendC::MicroAPI::UpdateMask<float>(maskNum);
-            AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, inLocalAddr + i * VL);
+            AscendC::MicroAPI::LoadAlign<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, inLocalAddr + i * VL);
             AscendC::MicroAPI::Cast<float, T, castTrait0>(vreg1, vreg0, mask);
-            AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg2,
-                                                                                         smoothLocalAddr + i * VL);
+            AscendC::MicroAPI::LoadAlign<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg2,
+                                                                                          smoothLocalAddr + i * VL);
             AscendC::MicroAPI::Cast<float, T, castTrait0>(vreg3, vreg2, mask);
             AscendC::MicroAPI::Mul(vreg1, vreg1, vreg3, mask);
             if constexpr (isSymmetrical == false) {
@@ -672,13 +672,13 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
             }
         }
         if constexpr (isSymmetrical == false) {
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(maxLocalAddr,
-                                                                                                     vreg8_1, mask);
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(minLocalAddr,
-                                                                                                     vreg8_2, mask);
+            AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(maxLocalAddr,
+                                                                                                       vreg8_1, mask);
+            AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(minLocalAddr,
+                                                                                                       vreg8_2, mask);
         } else {
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleLocalAddr,
-                                                                                                     vreg8_1, mask);
+            AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleLocalAddr,
+                                                                                                       vreg8_1, mask);
         }
     }
 }
@@ -697,25 +697,25 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
         AscendC::MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vreg0_1, vreg0_2, vreg1_1, vreg1_2, vreg2_1,
             vreg2_2, vreg3_1, vreg3_2;
         if constexpr (isSymmetrical == false) {
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg1_1, maxOutLocalAddr);
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg1_2, minOutLocalAddr);
+            AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg1_1, maxOutLocalAddr);
+            AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg1_2, minOutLocalAddr);
         } else {
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg1_1, scaleOutLocalAddr);
+            AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg1_1, scaleOutLocalAddr);
         }
         AscendC::MicroAPI::MaskReg mask = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
         for (uint16_t i = 0; i < static_cast<uint16_t>(vfLoopNum - 1); i++) {
             maskNum = elementNum - i * VL;
             mask = AscendC::MicroAPI::UpdateMask<float>(maskNum);
             if constexpr (isSymmetrical == false) {
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg0_1,
-                                                                                           maxLocalAddr + i * VL);
+                AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg0_1,
+                                                                                            maxLocalAddr + i * VL);
                 AscendC::MicroAPI::Max(vreg1_1, vreg0_1, vreg1_1, mask);
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg0_2,
-                                                                                           minLocalAddr + i * VL);
+                AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg0_2,
+                                                                                            minLocalAddr + i * VL);
                 AscendC::MicroAPI::Min(vreg1_2, vreg0_2, vreg1_2, mask);
             } else {
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg0_1,
-                                                                                           scaleLocalAddr + i * VL);
+                AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg0_1,
+                                                                                            scaleLocalAddr + i * VL);
                 AscendC::MicroAPI::Max(vreg1_1, vreg0_1, vreg1_1, mask);
             }
         }
@@ -729,32 +729,32 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
             maskNum = elementNum - i * VL;
             mask = AscendC::MicroAPI::UpdateMask<float>(maskNum);
             if constexpr (isSymmetrical == false) {
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg0_1,
-                                                                                           maxLocalAddr + i * VL);
+                AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg0_1,
+                                                                                            maxLocalAddr + i * VL);
                 AscendC::MicroAPI::Max(vreg1_1, vreg0_1, vreg1_1, mask);
                 AscendC::MicroAPI::Reduce<MicroAPI::ReduceType::MAX, float>(vreg3_1, vreg1_1, mask);
                 AscendC::MicroAPI::Max(vreg3_1, vreg2_1, vreg3_1, mask);
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg0_2,
-                                                                                           minLocalAddr + i * VL);
+                AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg0_2,
+                                                                                            minLocalAddr + i * VL);
                 AscendC::MicroAPI::Min(vreg1_2, vreg0_2, vreg1_2, mask);
                 AscendC::MicroAPI::Reduce<MicroAPI::ReduceType::MIN, float>(vreg3_2, vreg1_2, mask);
                 AscendC::MicroAPI::Min(vreg3_2, vreg2_2, vreg3_2, mask);
             } else {
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg0_1,
-                                                                                           scaleLocalAddr + i * VL);
+                AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg0_1,
+                                                                                            scaleLocalAddr + i * VL);
                 AscendC::MicroAPI::Max(vreg1_1, vreg0_1, vreg1_1, mask);
                 AscendC::MicroAPI::Reduce<MicroAPI::ReduceType::MAX, float>(vreg3_1, vreg1_1, mask);
                 AscendC::MicroAPI::Max(vreg3_1, vreg2_1, vreg3_1, mask);
             }
         }
         if constexpr (isSymmetrical == false) {
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(maxOutLocalAddr,
-                                                                                                     vreg3_1, mask);
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(minOutLocalAddr,
-                                                                                                     vreg3_2, mask);
+            AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(maxOutLocalAddr,
+                                                                                                       vreg3_1, mask);
+            AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(minOutLocalAddr,
+                                                                                                       vreg3_2, mask);
         } else {
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleOutLocalAddr,
-                                                                                                     vreg3_1, mask);
+            AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
+                scaleOutLocalAddr, vreg3_1, mask);
         }
     }
 }
@@ -773,12 +773,12 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
         for (uint16_t i = 0; i < vfLoopNum; i++) {
             maskNum = elementNum - i * VL;
             mask = AscendC::MicroAPI::UpdateMask<float>(maskNum);
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg0, maxLocalAddr + i * VL);
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg1, minLocalAddr + i * VL);
+            AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg0, maxLocalAddr + i * VL);
+            AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg1, minLocalAddr + i * VL);
             AscendC::MicroAPI::Sub(vreg1, vreg0, vreg1, mask);
             AscendC::MicroAPI::Muls(vreg1, vreg1, float(1.0) / maxValueNoSym, mask);
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleLocalAddr,
-                                                                                                     vreg1, mask);
+            AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleLocalAddr,
+                                                                                                       vreg1, mask);
         }
     }
 }
@@ -798,13 +798,13 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
         for (uint16_t i = 0; i < vfLoopNum; i++) {
             maskNum = elementNum - i * VL;
             mask = AscendC::MicroAPI::UpdateMask<float>(maskNum);
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg0, maxLocalAddr + i * VL);
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg1, scaleLocalAddr + i * VL);
+            AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg0, maxLocalAddr + i * VL);
+            AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg1, scaleLocalAddr + i * VL);
             AscendC::MicroAPI::Div<float, &mode>(vreg1, vreg0, vreg1, mask);
             AscendC::MicroAPI::Muls(vreg1, vreg1, float(-1.0), mask);
             AscendC::MicroAPI::Adds(vreg1, vreg1, maxValue, mask);
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(offsetLocalAddr,
-                                                                                                     vreg1, mask);
+            AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(offsetLocalAddr,
+                                                                                                       vreg1, mask);
         }
     }
 }
@@ -846,18 +846,19 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
         AscendC::MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vreg9;
         AscendC::MicroAPI::RegTensor<float, MicroAPI::RegTraitNumOne> vreg_offset;
 
-        AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg9, scaleLocalAddr);
+        AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg9, scaleLocalAddr);
         if constexpr (isSymmetrical == false) {
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg_offset, offsetLocalAddr);
+            AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg_offset,
+                                                                                           offsetLocalAddr);
         }
         AscendC::MicroAPI::MaskReg mask = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
         AscendC::MicroAPI::MaskReg mask2 = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::H>();
         for (uint16_t i = 0; i < vfLoopNum; i++) {
             auto addr = outAddr + i * VL;
-            AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, inLocalAddr + i * VL);
+            AscendC::MicroAPI::LoadAlign<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0, inLocalAddr + i * VL);
             AscendC::MicroAPI::Cast<float, T, castTrait0>(vreg1, vreg0, mask);
-            AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg2,
-                                                                                         smoothLocalAddr + i * VL);
+            AscendC::MicroAPI::LoadAlign<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg2,
+                                                                                          smoothLocalAddr + i * VL);
             AscendC::MicroAPI::Cast<float, T, castTrait0>(vreg3, vreg2, mask);
             AscendC::MicroAPI::Mul(vreg4, vreg1, vreg3, mask);
             AscendC::MicroAPI::Div(vreg5, vreg4, vreg9, mask);
@@ -882,11 +883,11 @@ __aicore__ inline void DynamicQuantMoeLargeShapePertensor<T, yDtype, hasSmooth, 
                 AscendC::MicroAPI::Cast<yDtype, float, castTrait32tofp8>(vreg8, vreg5, mask);
             }
             if constexpr (IsSameType<yDtype, int4b_t>::value) {
-                AscendC::MicroAPI::DataCopy<yCopyDtype, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(addr, vreg8,
-                                                                                                      mask2);
+                AscendC::MicroAPI::StoreAlign<yCopyDtype, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(addr, vreg8,
+                                                                                                        mask2);
             } else {
-                AscendC::MicroAPI::DataCopy<yCopyDtype, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(addr, vreg8,
-                                                                                                      mask);
+                AscendC::MicroAPI::StoreAlign<yCopyDtype, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(addr, vreg8,
+                                                                                                        mask);
             }
         }
     }

@@ -321,7 +321,7 @@ private:
     // Row loss = sum_{k in target labels} sum_{i not in target} max(0, 1 - x[k] + x[i]), matching PyTorch
     // MultiLabelMarginLoss. Outer scalar loop over valid target labels (data-dependent length, -1 sentinel
     // break, out-of-range guard); inner work fully VECTORISED over all C classes:
-    //   margin[i] = relu((1 - x[k]) + x[i])   via Adds + CompareScalar(>0) + Select (strict >0 = torch z>0, nan-safe)
+    //   margin[i] = relu((1 - x[k]) + x[i])   via Adds + Compares(>0) + Select (strict >0 = torch z>0, nan-safe)
     //   drop target positions (i in T) with Select on the non-target mask, NOT a multiply by (1 - isPos):
     //     x[i] = +/-inf at a target position would give inf*0 = NaN and corrupt the sum; Select replaces
     //     the value (no arithmetic), so target slots become an exact 0 and non-target inf/nan propagate
@@ -331,7 +331,7 @@ private:
     // 内层按 C 用 RegTensor 硬件向量循环(VF, 尾块 UpdateMask)。语义与 A2 完全一致:
     //   margin[i] = relu((1 - x[k]) + x[i]) 严格 >0 select(nan-safe,对齐 torch `if(z>0)`),
     //   非目标位用 Select 屏蔽(非乘法,避免 target 位 inf*0=NaN)。逐 k 累加进 UB 的 accVec,
-    //   最后跨块 masked-add 汇到 sumReg 再 ReduceSum(sum_k sum_i == sum_i sum_k)。
+    //   最后跨块 masked-add 汇到 sumReg 再 Reduce<ReduceType::SUM>(sum_k sum_i == sum_i sum_k)。
     __aicore__ inline float AccumulateRowLoss(uint32_t cnt, LocalTensor<float>& xRow, LocalTensor<int32_t>& tgtIn,
                                               LocalTensor<float>& isPos)
     {
@@ -360,7 +360,7 @@ private:
                 for (uint16_t i = 0; i < repeatTimes; i++) {
                     preg = UpdateMask<float>(sreg);
                     Duplicate(z, 0.0f, preg);
-                    DataCopy(accAddr + i * VL, z, preg);
+                    StoreAlign(accAddr + i * VL, z, preg);
                 }
             }
         }
@@ -381,17 +381,17 @@ private:
                 MaskReg preg, posM, tgtM;
                 for (uint16_t i = 0; i < repeatTimes; i++) {
                     preg = UpdateMask<float>(sreg);
-                    DataCopy(xr, xAddr + i * VL);
-                    DataCopy(posr, posAddr + i * VL);
-                    DataCopy(accr, accAddr + i * VL);
+                    LoadAlign(xr, xAddr + i * VL);
+                    LoadAlign(posr, posAddr + i * VL);
+                    LoadAlign(accr, accAddr + i * VL);
                     Duplicate(zero, 0.0f, preg);
-                    Adds(tmp, xr, s, preg);                                   // (1 - x[k]) + x[i]
-                    CompareScalar<float, CMPMODE::GT>(posM, tmp, 0.0f, preg); // tmp > 0 (严格)
-                    Select(tmp, tmp, zero, posM); // relu 严格 >0 (nan/负 -> 0, +inf 保留)
-                    CompareScalar<float, CMPMODE::GT>(tgtM, posr, 0.5f, preg); // isPos > 0.5 (目标位)
-                    Select(tmp, zero, tmp, tgtM);                              // 目标位 -> 0, 非目标位保留 tmp
+                    Adds(tmp, xr, s, preg);                               // (1 - x[k]) + x[i]
+                    Compares<float, CMPMODE::GT>(posM, tmp, 0.0f, preg);  // tmp > 0 (严格)
+                    Select(tmp, tmp, zero, posM);                         // relu 严格 >0 (nan/负 -> 0, +inf 保留)
+                    Compares<float, CMPMODE::GT>(tgtM, posr, 0.5f, preg); // isPos > 0.5 (目标位)
+                    Select(tmp, zero, tmp, tgtM);                         // 目标位 -> 0, 非目标位保留 tmp
                     Add(accr, accr, tmp, preg);
-                    DataCopy(accAddr + i * VL, accr, preg);
+                    StoreAlign(accAddr + i * VL, accr, preg);
                 }
             }
         }

@@ -126,15 +126,15 @@ __aicore__ inline void KernelHardtanhGrad<TYPE_X, TYPE_Y>::CalculateMask(AscendC
     LocalTensor<uint8_t> maskTmp1 = maskLocal;
     LocalTensor<uint8_t> maskTmp2 = maskLocal[this->maskTileDataNum];
     LocalTensor<uint8_t> maskTmp3 = maskLocal[2 * this->maskTileDataNum];
-    CompareScalar(maskTmp1, xLocal, (float)(1.0), CMPMODE::LE, length);
-    CompareScalar(maskTmp2, xLocal, (float)(1.0), CMPMODE::GT, length);
+    Compares(maskTmp1, xLocal, (float)(1.0), CMPMODE::LE, length);
+    Compares(maskTmp2, xLocal, (float)(1.0), CMPMODE::GT, length);
     AscendC::PipeBarrier<PIPE_V>();
     Or(maskTmp1.ReinterpretCast<uint16_t>(), maskTmp1.ReinterpretCast<uint16_t>(), maskTmp2.ReinterpretCast<uint16_t>(),
        (length / BITS_PER_INT16));
     AscendC::PipeBarrier<PIPE_V>();
     Not(maskTmp1.ReinterpretCast<uint16_t>(), maskTmp1.ReinterpretCast<uint16_t>(), (length / BITS_PER_INT16));
-    CompareScalar(maskTmp3, xLocal, (float)(this->max), CMPMODE::LE, length);
-    CompareScalar(maskTmp2, xLocal, (float)(this->min), CMPMODE::GE, length);
+    Compares(maskTmp3, xLocal, (float)(this->max), CMPMODE::LE, length);
+    Compares(maskTmp2, xLocal, (float)(this->min), CMPMODE::GE, length);
     AscendC::PipeBarrier<PIPE_V>();
     And(maskTmp2.ReinterpretCast<uint16_t>(), maskTmp2.ReinterpretCast<uint16_t>(),
         maskTmp3.ReinterpretCast<uint16_t>(), (length / BITS_PER_INT16));
@@ -257,16 +257,16 @@ __aicore__ inline void KernelHardtanhGrad_NoDB<TYPE_X, TYPE_Y>::Init(GM_ADDR res
         LocalTensor<float> x2Local = xLocal;
         LocalTensor<float> x1Local = xLocal[MAX_TILEDATA];
 
-        CompareScalar(maskTmp1, x2Local, (float)(1.0), CMPMODE::LE, this->processDataNum);
-        CompareScalar(maskTmp2, x2Local, (float)(1.0), CMPMODE::GT, this->processDataNum);
+        Compares(maskTmp1, x2Local, (float)(1.0), CMPMODE::LE, this->processDataNum);
+        Compares(maskTmp2, x2Local, (float)(1.0), CMPMODE::GT, this->processDataNum);
         AscendC::PipeBarrier<PIPE_V>();
         Or(maskTmp1.ReinterpretCast<uint16_t>(), maskTmp1.ReinterpretCast<uint16_t>(),
            maskTmp2.ReinterpretCast<uint16_t>(), (this->processDataNum / BITS_PER_INT16));
         AscendC::PipeBarrier<PIPE_V>();
         Not(maskTmp1.ReinterpretCast<uint16_t>(), maskTmp1.ReinterpretCast<uint16_t>(),
             (this->processDataNum / BITS_PER_INT16));
-        CompareScalar(maskTmp3, x2Local, (float)(this->max), CMPMODE::LE, this->processDataNum);
-        CompareScalar(maskTmp2, x2Local, (float)(this->min), CMPMODE::GE, this->processDataNum);
+        Compares(maskTmp3, x2Local, (float)(this->max), CMPMODE::LE, this->processDataNum);
+        Compares(maskTmp2, x2Local, (float)(this->min), CMPMODE::GE, this->processDataNum);
         AscendC::PipeBarrier<PIPE_V>();
         And(maskTmp2.ReinterpretCast<uint16_t>(), maskTmp2.ReinterpretCast<uint16_t>(),
             maskTmp3.ReinterpretCast<uint16_t>(), (this->processDataNum / BITS_PER_INT16));
@@ -293,16 +293,16 @@ __aicore__ inline void KernelHardtanhGrad_NoDB<TYPE_X, TYPE_Y>::Init(GM_ADDR res
         LocalTensor<float> p1 = tmpBuf.Get<float>();
         Cast(p1, x2Local, RoundMode::CAST_NONE, this->processDataNum);
         AscendC::PipeBarrier<PIPE_V>();
-        CompareScalar(maskTmp1, p1, (float)(1.0), CMPMODE::LE, this->processDataNum);
-        CompareScalar(maskTmp2, p1, (float)(1.0), CMPMODE::GT, this->processDataNum);
+        Compares(maskTmp1, p1, (float)(1.0), CMPMODE::LE, this->processDataNum);
+        Compares(maskTmp2, p1, (float)(1.0), CMPMODE::GT, this->processDataNum);
         AscendC::PipeBarrier<PIPE_V>();
         Or(maskTmp1.ReinterpretCast<uint16_t>(), maskTmp1.ReinterpretCast<uint16_t>(),
            maskTmp2.ReinterpretCast<uint16_t>(), (this->processDataNum / BITS_PER_INT16));
         AscendC::PipeBarrier<PIPE_V>();
         Not(maskTmp1.ReinterpretCast<uint16_t>(), maskTmp1.ReinterpretCast<uint16_t>(),
             (this->processDataNum / BITS_PER_INT16));
-        CompareScalar(maskTmp3, p1, (float)(this->max), CMPMODE::LE, this->processDataNum);
-        CompareScalar(maskTmp2, p1, (float)(this->min), CMPMODE::GE, this->processDataNum);
+        Compares(maskTmp3, p1, (float)(this->max), CMPMODE::LE, this->processDataNum);
+        Compares(maskTmp2, p1, (float)(this->min), CMPMODE::GE, this->processDataNum);
         AscendC::PipeBarrier<PIPE_V>();
         And(maskTmp2.ReinterpretCast<uint16_t>(), maskTmp2.ReinterpretCast<uint16_t>(),
             maskTmp3.ReinterpretCast<uint16_t>(), (this->processDataNum / BITS_PER_INT16));
@@ -328,16 +328,16 @@ __aicore__ inline void KernelHardtanhGrad_NoDB<TYPE_X, TYPE_Y>::Init(GM_ADDR res
         LocalTensor<float> p1 = tmpBuf.Get<float>();
         Cast(p1, x2Local, RoundMode::CAST_NONE, this->processDataNum);
         AscendC::PipeBarrier<PIPE_V>();
-        CompareScalar(maskTmp1, p1, (float)(1.0f), CMPMODE::LE, this->processDataNum);
-        CompareScalar(maskTmp2, p1, (float)(1.0f), CMPMODE::GT, this->processDataNum);
+        Compares(maskTmp1, p1, (float)(1.0f), CMPMODE::LE, this->processDataNum);
+        Compares(maskTmp2, p1, (float)(1.0f), CMPMODE::GT, this->processDataNum);
         AscendC::PipeBarrier<PIPE_V>();
         Or(maskTmp1.ReinterpretCast<uint16_t>(), maskTmp1.ReinterpretCast<uint16_t>(),
            maskTmp2.ReinterpretCast<uint16_t>(), (this->processDataNum / BITS_PER_INT16));
         AscendC::PipeBarrier<PIPE_V>();
         Not(maskTmp1.ReinterpretCast<uint16_t>(), maskTmp1.ReinterpretCast<uint16_t>(),
             (this->processDataNum / BITS_PER_INT16));
-        CompareScalar(maskTmp3, p1, this->max, CMPMODE::LE, this->processDataNum);
-        CompareScalar(maskTmp2, p1, this->min, CMPMODE::GE, this->processDataNum);
+        Compares(maskTmp3, p1, this->max, CMPMODE::LE, this->processDataNum);
+        Compares(maskTmp2, p1, this->min, CMPMODE::GE, this->processDataNum);
         AscendC::PipeBarrier<PIPE_V>();
         And(maskTmp2.ReinterpretCast<uint16_t>(), maskTmp2.ReinterpretCast<uint16_t>(),
             maskTmp3.ReinterpretCast<uint16_t>(), (this->processDataNum / BITS_PER_INT16));

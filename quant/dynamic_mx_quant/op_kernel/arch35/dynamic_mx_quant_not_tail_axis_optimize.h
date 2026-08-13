@@ -261,7 +261,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::ComputeC
         Reg::Max(absReg, xMaxReg, absReg, tailPnumMask);
         Reg::Move<calcTypeInt, Reg::MaskMergeMode::MERGING>(xMaxReg, absReg, tailPnumMask);
         // 二分法求rowsSingleLoop行中的最大行
-        Reg::DataCopy(maxExpAddr, xMaxReg, pnumMask);
+        Reg::StoreAlign(maxExpAddr, xMaxReg, pnumMask);
         Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
         uint32_t maskNum = dataLenSingleLoop - expOffset;
         Reg::MaskReg mask = Reg::UpdateMask<calcTypeInt>(maskNum);
@@ -272,7 +272,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::ComputeC
         Reg::Max(absReg, xMaxReg, absReg, mask);
         Reg::Move<calcTypeInt, Reg::MaskMergeMode::MERGING>(xMaxReg, absReg, mask);
         for (uint16_t i = 0; i < loopSize; i++) {
-            Reg::DataCopy(maxExpAddr, xMaxReg, pnumMask);
+            Reg::StoreAlign(maxExpAddr, xMaxReg, pnumMask);
             Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
             expOffset /= DIGIT_TWO;
             maskNum = expOffset;
@@ -443,7 +443,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::ComputeO
             Reg::Max(absReg, xMaxReg, absReg, tailPnumMask);
             Reg::Move<calcTypeInt, Reg::MaskMergeMode::MERGING>(xMaxReg, absReg, tailPnumMask);
             // 二分法求rowsSingleLoop行中的最大行
-            Reg::DataCopy(maxExpAddr, xMaxReg, pnumMask);
+            Reg::StoreAlign(maxExpAddr, xMaxReg, pnumMask);
             Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
             Reg::LoadUnAlignPre(u0, maxExpAddr);
             Reg::LoadUnAlign(xMaxReg, u0, maxExpAddr);
@@ -452,7 +452,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::ComputeO
             Reg::Max(absReg, xMaxReg, absReg, mask);
             Reg::Move<calcTypeInt, Reg::MaskMergeMode::MERGING>(xMaxReg, absReg, mask);
             for (uint16_t i = 0; i < loopSize; i++) {
-                Reg::DataCopy(maxExpAddr, xMaxReg, pnumMask);
+                Reg::StoreAlign(maxExpAddr, xMaxReg, pnumMask);
                 Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
                 expOffset /= DIGIT_TWO;
                 maskNum = expOffset;
@@ -487,7 +487,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::ComputeO
             Reg::Max(expReg, expMaxReg, expReg, tailPnumMask);
             Reg::Move<calcTypeInt, Reg::MaskMergeMode::MERGING>(expMaxReg, expReg, tailPnumMask);
             // 二分法求rowsSingleLoop行中的最大行
-            Reg::DataCopy(maxExpAddr, expMaxReg, pnumMask);
+            Reg::StoreAlign(maxExpAddr, expMaxReg, pnumMask);
             Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
             Reg::LoadUnAlignPre(u0, maxExpAddr);
             Reg::LoadUnAlign(expMaxReg, u0, maxExpAddr);
@@ -496,7 +496,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::ComputeO
             Reg::Max(expReg, expMaxReg, expReg, mask);
             Reg::Move<calcTypeInt, Reg::MaskMergeMode::MERGING>(expMaxReg, expReg, mask);
             for (uint16_t i = 0; i < loopSize; i++) {
-                Reg::DataCopy(maxExpAddr, expMaxReg, pnumMask);
+                Reg::StoreAlign(maxExpAddr, expMaxReg, pnumMask);
                 Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
                 expOffset /= DIGIT_TWO;
                 maskNum = expOffset;

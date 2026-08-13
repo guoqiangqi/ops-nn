@@ -147,7 +147,7 @@ private:
     __aicore__ inline void CalcReduceSum(uint32_t curTileA0Len, uint32_t totalRLen)
     {
         uint32_t srcShape[2] = {uint32_t(totalRLen), uint32_t(tl_->tileA0Len)};
-        AscendC::ReduceSum<float, Pattern::Reduce::RA, true>(sumLocal_, tmpLocal_, srcShape, false);
+        AscendC::Reduce<ReduceType::SUM, float, Pattern::Reduce::RA, true>(sumLocal_, tmpLocal_, srcShape, false);
     }
 
     __aicore__ inline void CalcOutput(uint32_t curTileA0Len, uint32_t totalRLen)
@@ -282,7 +282,7 @@ private:
         NdDmaParams<Tx, CONST_TWO> params = {copyLoopInfo, 0};
 
         LocalTensor<Tx> xLocal_ = xQueue_.AllocTensor<Tx>();
-        DataCopy<Tx, CONST_TWO, config>(xLocal_, xGm_[xGmOffset], params);
+        StoreAlign<Tx, CONST_TWO, config>(xLocal_, xGm_[xGmOffset], params);
         xQueue_.EnQue(xLocal_);
     }
 

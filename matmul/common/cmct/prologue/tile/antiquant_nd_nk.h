@@ -99,14 +99,13 @@ __simd_callee__ inline void CastLowBitToF16(RegTensor<DtypeOut>& weightF16Vreg, 
 }
 
 template <typename DtypeOut, typename DtypeIn, uint64_t OuterSize>
-__aicore__ inline void WeightF16NdRegToNzUb(__local_mem__ DtypeOut*& weightF16PhyAddr0,
-                                            __local_mem__ DtypeOut*& weightF16PhyAddr1,
-                                            RegTensor<DtypeOut>& weightF16Vreg0, RegTensor<DtypeOut>& weightF16Vreg1,
-                                            MicroAPI::MaskReg& maskAll)
+__aicore__ inline void WeightF16NdRegToNzUb(__ubuf__ DtypeOut*& weightF16PhyAddr0,
+                                            __ubuf__ DtypeOut*& weightF16PhyAddr1, RegTensor<DtypeOut>& weightF16Vreg0,
+                                            RegTensor<DtypeOut>& weightF16Vreg1, MicroAPI::MaskReg& maskAll)
 {
-    MicroAPI::DataCopy<DtypeOut, MicroAPI::DataCopyMode::DATA_BLOCK_COPY, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+    MicroAPI::StoreAlign<DtypeOut, MicroAPI::DataCopyMode::DATA_BLOCK_COPY, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
         weightF16PhyAddr0, weightF16Vreg0, OuterSize + 1, 1, maskAll);
-    MicroAPI::DataCopy<DtypeOut, MicroAPI::DataCopyMode::DATA_BLOCK_COPY, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+    MicroAPI::StoreAlign<DtypeOut, MicroAPI::DataCopyMode::DATA_BLOCK_COPY, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
         weightF16PhyAddr1, weightF16Vreg1, OuterSize + 1, 1, maskAll);
 }
 
@@ -121,8 +120,8 @@ struct AntiquantImpl<
     typename AscendC::Std::enable_if_t<IsRowMajor2D<decltype(TensorTraitIn{}.GetLayout())>::value &&
                                        (AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, int8_t> ||
                                         AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, AscendC::int4b_t> ||
-                                        AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, hifloat8_t>)&&AscendC::
-                                           Std::is_same_v<TensorScale, half>>> {
+                                        AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, hifloat8_t>) &&
+                                       AscendC::Std::is_same_v<TensorScale, half>>> {
     using DtypeIn = AscendC::Std::conditional_t<
         AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, AscendC::int4b_t>, int4x2_t,
         AscendC::PrimT<TensorTraitIn>>;
@@ -137,11 +136,11 @@ struct AntiquantImpl<
                                       const TensorScale& tensorScale, const TensorScale& tensorOffset,
                                       const Shape& shape)
     {
-        __local_mem__ DtypeIn* weightLowBitPhyAddr0 = (__local_mem__ DtypeIn*)tensorIn.GetPhyAddr();
-        __local_mem__ DtypeIn* weightLowBitPhyAddr1 = weightLowBitPhyAddr0 +
-                                                      ElemToByte<DtypeIn>(VECTOR_REG_SIZE<DtypeOut, DtypeIn>);
-        __local_mem__ DtypeOut* weightF16PhyAddr0 = (__local_mem__ DtypeOut*)tensorOut.GetPhyAddr();
-        __local_mem__ DtypeOut* weightF16PhyAddr1 = weightF16PhyAddr0 + (Policy::N + 1) * VECTOR_REG_SIZE<DtypeOut>;
+        __ubuf__ DtypeIn* weightLowBitPhyAddr0 = (__ubuf__ DtypeIn*)tensorIn.GetPhyAddr();
+        __ubuf__ DtypeIn* weightLowBitPhyAddr1 = weightLowBitPhyAddr0 +
+                                                 ElemToByte<DtypeIn>(VECTOR_REG_SIZE<DtypeOut, DtypeIn>);
+        __ubuf__ DtypeOut* weightF16PhyAddr0 = (__ubuf__ DtypeOut*)tensorOut.GetPhyAddr();
+        __ubuf__ DtypeOut* weightF16PhyAddr1 = weightF16PhyAddr0 + (Policy::N + 1) * VECTOR_REG_SIZE<DtypeOut>;
         uint16_t ubLoopN = static_cast<uint16_t>(Cmct::Gemm::Get<0>(shape));
 
         __VEC_SCOPE__
@@ -156,9 +155,9 @@ struct AntiquantImpl<
                 // UNPK_B8 表示按照如下形式载入:
                 // Vn 1 2 3 4 5 6 7 8 9 a b c d e f g .....
                 // Vd 1 0 2 0 3 0 4 0 5 0 6 0 7 0 8 0 .....
-                MicroAPI::DataCopy<DtypeIn, LD_DIST>(
+                MicroAPI::LoadAlign<DtypeIn, LD_DIST>(
                     weightVreg0, weightLowBitPhyAddr0 + ubLoopNIdx * ElemToByte<DtypeIn>(Policy::K));
-                MicroAPI::DataCopy<DtypeIn, LD_DIST>(
+                MicroAPI::LoadAlign<DtypeIn, LD_DIST>(
                     weightVreg1, weightLowBitPhyAddr1 + ubLoopNIdx * ElemToByte<DtypeIn>(Policy::K));
                 CastLowBitToF16(weightF16Vreg0, weightVreg0, maskAll);
                 CastLowBitToF16(weightF16Vreg1, weightVreg1, maskAll);
@@ -186,12 +185,11 @@ struct AntiquantImpl<
     typename AscendC::Std::enable_if_t<IsRowMajor2D<decltype(TensorTraitIn{}.GetLayout())>::value &&
                                        (AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, int8_t> ||
                                         AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, AscendC::int4b_t> ||
-                                        AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, hifloat8_t>)&&AscendC::
-                                           Std::is_same_v<TensorScale, bfloat16_t>>> {
+                                        AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, hifloat8_t>) &&
+                                       AscendC::Std::is_same_v<TensorScale, bfloat16_t>>> {
     using DtypeIn = AscendC::Std::conditional_t<
         AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, AscendC::int4b_t>, int4x2_t,
         AscendC::PrimT<TensorTraitIn>>;
-    using DtypeOut = AscendC::PrimT<AscendC::Std::remove_cvref_t<decltype(TensorOut{}.GetTensorTrait())>>;
     // fix n to 64
     using Policy = AntiquantFixTile<64, K, HasAntiQuantOffset>;
     static constexpr MicroAPI::LoadDist LD_DIST = AscendC::Std::is_same_v<DtypeIn, int4x2_t> ?
@@ -202,11 +200,11 @@ struct AntiquantImpl<
                                       const TensorScale& tensorScale, const TensorScale& tensorOffset,
                                       const Shape& shape)
     {
-        __local_mem__ DtypeIn* weightLowBitPhyAddr0 = (__local_mem__ DtypeIn*)tensorIn.GetPhyAddr();
-        __local_mem__ DtypeIn* weightLowBitPhyAddr1 = weightLowBitPhyAddr0 +
-                                                      ElemToByte<DtypeIn>(VECTOR_REG_SIZE<DtypeOut, DtypeIn>);
-        __local_mem__ DtypeOut* weightF16PhyAddr0 = (__local_mem__ DtypeOut*)tensorOut.GetPhyAddr();
-        __local_mem__ DtypeOut* weightF16PhyAddr1 = weightF16PhyAddr0 + (Policy::N + 1) * VECTOR_REG_SIZE<DtypeOut>;
+        __ubuf__ DtypeIn* weightLowBitPhyAddr0 = (__ubuf__ DtypeIn*)tensorIn.GetPhyAddr();
+        __ubuf__ DtypeIn* weightLowBitPhyAddr1 = weightLowBitPhyAddr0 +
+                                                 ElemToByte<DtypeIn>(VECTOR_REG_SIZE<DtypeOut, DtypeIn>);
+        __ubuf__ DtypeOut* weightF16PhyAddr0 = (__ubuf__ DtypeOut*)tensorOut.GetPhyAddr();
+        __ubuf__ DtypeOut* weightF16PhyAddr1 = weightF16PhyAddr0 + (Policy::N + 1) * VECTOR_REG_SIZE<DtypeOut>;
         uint16_t ubLoopN = static_cast<uint16_t>(Cmct::Gemm::Get<0>(shape));
 
         __VEC_SCOPE__
@@ -223,9 +221,9 @@ struct AntiquantImpl<
                 // UNPK_B8 表示按照如下形式载入:
                 // Vn 1 2 3 4 5 6 7 8 9 a b c d e f g .....
                 // Vd 1 0 2 0 3 0 4 0 5 0 6 0 7 0 8 0 .....
-                MicroAPI::DataCopy<DtypeIn, LD_DIST>(
+                MicroAPI::LoadAlign<DtypeIn, LD_DIST>(
                     weightVreg0, weightLowBitPhyAddr0 + ubLoopNIdx * ElemToByte<DtypeIn>(Policy::K));
-                MicroAPI::DataCopy<DtypeIn, LD_DIST>(
+                MicroAPI::LoadAlign<DtypeIn, LD_DIST>(
                     weightVreg1, weightLowBitPhyAddr1 + ubLoopNIdx * ElemToByte<DtypeIn>(Policy::K));
                 CastLowBitToF16(weightF16Vreg0, weightVreg0, maskAll);
                 CastLowBitToF16(weightF16Vreg1, weightVreg1, maskAll);
@@ -256,14 +254,11 @@ struct AntiquantImpl<
         IsRowMajor2D<decltype(TensorTraitIn{}.GetLayout())>::value &&
         (AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, int8_t> ||
          AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, AscendC::int4b_t> ||
-         AscendC::Std::is_same_v<
-             AscendC::PrimT<TensorTraitIn>,
-             hifloat8_t>)&&QUANT_TYPE<AscendC::Std::remove_cvref_t<decltype(TensorTraitScale{}.GetShape())>> ==
-            QuantType::PER_CHANNEL>> {
+         AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, hifloat8_t>) &&
+        QUANT_TYPE<AscendC::Std::remove_cvref_t<decltype(TensorTraitScale{}.GetShape())>> == QuantType::PER_CHANNEL>> {
     using DtypeIn = AscendC::Std::conditional_t<
         AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, AscendC::int4b_t>, int4x2_t,
         AscendC::PrimT<TensorTraitIn>>;
-    using DtypeOut = AscendC::PrimT<AscendC::Std::remove_cvref_t<decltype(TensorOut{}.GetTensorTrait())>>;
     // fix n to 64
     using Policy = AntiquantFixTile<64, K, HasAntiQuantOffset>;
     static constexpr MicroAPI::LoadDist LD_DIST_SCALE = MicroAPI::LoadDist::DIST_BRC_B16;
@@ -274,13 +269,13 @@ struct AntiquantImpl<
                                       const AscendC::LocalTensor<TensorTraitScale>& tensorScale,
                                       const AscendC::LocalTensor<TensorTraitScale>& tensorOffset, const Shape& shape)
     {
-        __local_mem__ DtypeOut* antiQuantScaleBasePhyAddr = (__local_mem__ DtypeOut*)tensorScale.GetPhyAddr();
-        __local_mem__ DtypeOut* antiQuantOffsetBasePhyAddr = (__local_mem__ DtypeOut*)tensorOffset.GetPhyAddr();
-        __local_mem__ DtypeIn* weightLowBitPhyAddr0 = (__local_mem__ DtypeIn*)tensorIn.GetPhyAddr();
-        __local_mem__ DtypeIn* weightLowBitPhyAddr1 = weightLowBitPhyAddr0 +
-                                                      ElemToByte<DtypeIn>(VECTOR_REG_SIZE<DtypeOut, DtypeIn>);
-        __local_mem__ DtypeOut* weightF16PhyAddr0 = (__local_mem__ DtypeOut*)tensorOut.GetPhyAddr();
-        __local_mem__ DtypeOut* weightF16PhyAddr1 = weightF16PhyAddr0 + (Policy::N + 1) * VECTOR_REG_SIZE<DtypeOut>;
+        __ubuf__ DtypeOut* antiQuantScaleBasePhyAddr = (__ubuf__ DtypeOut*)tensorScale.GetPhyAddr();
+        __ubuf__ DtypeOut* antiQuantOffsetBasePhyAddr = (__ubuf__ DtypeOut*)tensorOffset.GetPhyAddr();
+        __ubuf__ DtypeIn* weightLowBitPhyAddr0 = (__ubuf__ DtypeIn*)tensorIn.GetPhyAddr();
+        __ubuf__ DtypeIn* weightLowBitPhyAddr1 = weightLowBitPhyAddr0 +
+                                                 ElemToByte<DtypeIn>(VECTOR_REG_SIZE<DtypeOut, DtypeIn>);
+        __ubuf__ DtypeOut* weightF16PhyAddr0 = (__ubuf__ DtypeOut*)tensorOut.GetPhyAddr();
+        __ubuf__ DtypeOut* weightF16PhyAddr1 = weightF16PhyAddr0 + (Policy::N + 1) * VECTOR_REG_SIZE<DtypeOut>;
         uint16_t ubLoopN = static_cast<uint16_t>(Cmct::Gemm::Get<0>(shape));
         __VEC_SCOPE__
         {
@@ -296,16 +291,17 @@ struct AntiquantImpl<
 
             for (uint16_t ubLoopNIdx = 0; ubLoopNIdx < ubLoopN; ubLoopNIdx++) {
                 if constexpr (HasAntiQuantOffset) {
-                    MicroAPI::DataCopy<DtypeOut, LD_DIST_SCALE>(antiQuantOffsetVreg,
-                                                                antiQuantOffsetBasePhyAddr + ubLoopNIdx);
+                    MicroAPI::LoadAlign<DtypeOut, LD_DIST_SCALE>(antiQuantOffsetVreg,
+                                                                 antiQuantOffsetBasePhyAddr + ubLoopNIdx);
                 }
-                MicroAPI::DataCopy<DtypeOut, LD_DIST_SCALE>(antiQuantScaleVreg, antiQuantScaleBasePhyAddr + ubLoopNIdx);
+                MicroAPI::LoadAlign<DtypeOut, LD_DIST_SCALE>(antiQuantScaleVreg,
+                                                             antiQuantScaleBasePhyAddr + ubLoopNIdx);
                 // UNPK_B8 表示按照如下形式载入:
                 // Vn 1 2 3 4 5 6 7 8 9 a b c d e f g .....
                 // Vd 1 0 2 0 3 0 4 0 5 0 6 0 7 0 8 0 .....
-                MicroAPI::DataCopy<DtypeIn, LD_DIST_W>(
+                MicroAPI::LoadAlign<DtypeIn, LD_DIST_W>(
                     weightVreg0, weightLowBitPhyAddr0 + ubLoopNIdx * ElemToByte<DtypeIn>(Policy::K));
-                MicroAPI::DataCopy<DtypeIn, LD_DIST_W>(
+                MicroAPI::LoadAlign<DtypeIn, LD_DIST_W>(
                     weightVreg1, weightLowBitPhyAddr1 + ubLoopNIdx * ElemToByte<DtypeIn>(Policy::K));
                 CastLowBitToF16(weightF16Vreg0, weightVreg0, maskAll);
                 CastLowBitToF16(weightF16Vreg1, weightVreg1, maskAll);
@@ -331,14 +327,11 @@ struct AntiquantImpl<
     // fix n to 64
     DAV3510, AntiquantFixTile<64, K, HasAntiQuantOffset>, TensorOut, AscendC::LocalTensor<TensorTraitIn>,
     AscendC::LocalTensor<TensorTraitScale>, AscendC::LocalTensor<TensorTraitScale>, Shape,
-    typename AscendC::Std::enable_if_t<
-        IsRowMajor2D<decltype(TensorTraitIn{}.GetLayout())>::value &&
-        (AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, fp8_e5m2_t> ||
-         AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>,
-                                 fp8_e4m3fn_t>)&&QUANT_TYPE<decltype(TensorTraitScale{}.GetShape())> ==
-            QuantType::PER_CHANNEL>> {
+    typename AscendC::Std::enable_if_t<IsRowMajor2D<decltype(TensorTraitIn{}.GetLayout())>::value &&
+                                       (AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, fp8_e5m2_t> ||
+                                        AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, fp8_e4m3fn_t>) &&
+                                       QUANT_TYPE<decltype(TensorTraitScale{}.GetShape())> == QuantType::PER_CHANNEL>> {
     using DtypeIn = AscendC::PrimT<TensorTraitIn>;
-    using DtypeOut = AscendC::PrimT<AscendC::Std::remove_cvref_t<decltype(TensorOut{}.GetTensorTrait())>>;
     // fix n to 64
     using Policy = AntiquantFixTile<64, K, HasAntiQuantOffset>;
     static constexpr MicroAPI::LoadDist LD_DIST_SCALE = MicroAPI::LoadDist::DIST_BRC_B16;
@@ -347,12 +340,12 @@ struct AntiquantImpl<
                                       const AscendC::LocalTensor<TensorTraitScale>& tensorScale,
                                       const AscendC::LocalTensor<TensorTraitScale>& tensorOffset, const Shape& shape)
     {
-        __local_mem__ DtypeOut* antiQuantOffsetBasePhyAddr = (__local_mem__ DtypeOut*)tensorOffset.GetPhyAddr();
-        __local_mem__ DtypeOut* antiQuantScaleBasePhyAddr = (__local_mem__ DtypeOut*)tensorScale.GetPhyAddr();
-        __local_mem__ DtypeIn* weightLowBitPhyAddr0 = (__local_mem__ DtypeIn*)tensorIn.GetPhyAddr();
-        __local_mem__ DtypeIn* weightLowBitPhyAddr1 = weightLowBitPhyAddr0 + VECTOR_REG_SIZE<DtypeOut>;
-        __local_mem__ DtypeOut* weightF16PhyAddr0 = (__local_mem__ DtypeOut*)tensorOut.GetPhyAddr();
-        __local_mem__ DtypeOut* weightF16PhyAddr1 = weightF16PhyAddr0 + (Policy::N + 1) * VECTOR_REG_SIZE<DtypeOut>;
+        __ubuf__ DtypeOut* antiQuantOffsetBasePhyAddr = (__ubuf__ DtypeOut*)tensorOffset.GetPhyAddr();
+        __ubuf__ DtypeOut* antiQuantScaleBasePhyAddr = (__ubuf__ DtypeOut*)tensorScale.GetPhyAddr();
+        __ubuf__ DtypeIn* weightLowBitPhyAddr0 = (__ubuf__ DtypeIn*)tensorIn.GetPhyAddr();
+        __ubuf__ DtypeIn* weightLowBitPhyAddr1 = weightLowBitPhyAddr0 + VECTOR_REG_SIZE<DtypeOut>;
+        __ubuf__ DtypeOut* weightF16PhyAddr0 = (__ubuf__ DtypeOut*)tensorOut.GetPhyAddr();
+        __ubuf__ DtypeOut* weightF16PhyAddr1 = weightF16PhyAddr0 + (Policy::N + 1) * VECTOR_REG_SIZE<DtypeOut>;
         uint16_t ubLoopN = static_cast<uint16_t>(Cmct::Gemm::Get<0>(shape));
         __VEC_SCOPE__
         {
@@ -364,15 +357,16 @@ struct AntiquantImpl<
 
             for (uint16_t ubLoopNIdx = 0; ubLoopNIdx < ubLoopN; ubLoopNIdx++) {
                 if constexpr (HasAntiQuantOffset) {
-                    MicroAPI::DataCopy<DtypeOut, LD_DIST_SCALE>(antiQuantOffsetVreg,
-                                                                antiQuantOffsetBasePhyAddr + ubLoopNIdx);
+                    MicroAPI::LoadAlign<DtypeOut, LD_DIST_SCALE>(antiQuantOffsetVreg,
+                                                                 antiQuantOffsetBasePhyAddr + ubLoopNIdx);
                 }
-                MicroAPI::DataCopy<DtypeOut, LD_DIST_SCALE>(antiQuantScaleVreg, antiQuantScaleBasePhyAddr + ubLoopNIdx);
+                MicroAPI::LoadAlign<DtypeOut, LD_DIST_SCALE>(antiQuantScaleVreg,
+                                                             antiQuantScaleBasePhyAddr + ubLoopNIdx);
                 // UNPK_B8 表示按照如下形式载入:
                 // Vn 1 2 3 4 5 6 7 8 9 a b c d e f g .....
                 // Vd 1 0 2 0 3 0 4 0 5 0 6 0 7 0 8 0 .....
-                MicroAPI::DataCopy<DtypeIn, LD_DIST_W>(weightF8Vreg0, weightLowBitPhyAddr0 + ubLoopNIdx * Policy::K);
-                MicroAPI::DataCopy<DtypeIn, LD_DIST_W>(weightF8Vreg1, weightLowBitPhyAddr1 + ubLoopNIdx * Policy::K);
+                MicroAPI::LoadAlign<DtypeIn, LD_DIST_W>(weightF8Vreg0, weightLowBitPhyAddr0 + ubLoopNIdx * Policy::K);
+                MicroAPI::LoadAlign<DtypeIn, LD_DIST_W>(weightF8Vreg1, weightLowBitPhyAddr1 + ubLoopNIdx * Policy::K);
                 // 奇数、偶数位置分散到2个fp32寄存器存储
                 MicroAPI::Cast<float, DtypeIn, FP8_TO_FP32_TRAIT_0>(weightF32Vreg0, weightF8Vreg0, maskAll);
                 MicroAPI::Cast<float, DtypeIn, FP8_TO_FP32_TRAIT_0>(weightF32Vreg2, weightF8Vreg1, maskAll);
@@ -417,8 +411,6 @@ struct AntiquantImpl<
     typename AscendC::Std::enable_if_t<IsRowMajor2D<decltype(TensorTraitIn{}.GetLayout())>::value &&
                                        AscendC::Std::is_same_v<AscendC::PrimT<TensorTraitIn>, fp4x2_e2m1_t> &&
                                        QUANT_TYPE<decltype(TensorTraitScale{}.GetShape())> == QuantType::PER_GROUP>> {
-    using DtypeIn = AscendC::PrimT<TensorTraitIn>;
-    using DtypeOut = AscendC::PrimT<AscendC::Std::remove_cvref_t<decltype(TensorOut{}.GetTensorTrait())>>;
     // fix N to 64
     using Policy = AntiquantFixTile<64, K, HasAntiQuantOffset>;
     static constexpr MicroAPI::LoadDist LD_DIST_SCALE = MicroAPI::LoadDist::DIST_E2B_B16;
@@ -460,9 +452,9 @@ struct AntiquantImpl<
                 // Vn  1 2 3 4 5 6 7 8 9 a b c d e f g .....
                 // Vd  1 2 x x x x x x 3 4 x x x x x x .....
                 MicroAPI::LoadAlign<DtypeIn, LD_DIST_W>(
-                    weightFp4Vreg0, (__local_mem__ DtypeIn*)(weightLowBitPhyAddr0 + ubLoopNIdx * (Policy::K >> 1)));
+                    weightFp4Vreg0, (__ubuf__ DtypeIn*)(weightLowBitPhyAddr0 + ubLoopNIdx * (Policy::K >> 1)));
                 MicroAPI::LoadAlign<DtypeIn, LD_DIST_W>(
-                    weightFp4Vreg1, (__local_mem__ DtypeIn*)(weightLowBitPhyAddr1 + ubLoopNIdx * (Policy::K >> 1)));
+                    weightFp4Vreg1, (__ubuf__ DtypeIn*)(weightLowBitPhyAddr1 + ubLoopNIdx * (Policy::K >> 1)));
                 CastLowBitToF16<DtypeOut, DtypeIn>(weightF16Vreg0, weightFp4Vreg0, maskAll);
                 CastLowBitToF16<DtypeOut, DtypeIn>(weightF16Vreg1, weightFp4Vreg1, maskAll);
                 MicroAPI::Mul(weightF16Vreg0, weightF16Vreg0, antiQuantScaleF16Vreg0, maskAll);

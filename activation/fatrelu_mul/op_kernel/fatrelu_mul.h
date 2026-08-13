@@ -196,7 +196,7 @@ __aicore__ inline void FatreluMulND<T>::Compute(int64_t dataCount)
 
     auto tmpDataCount = (dataCount + ONE_REPEAT_ELE_NUM_FP32 - 1) / ONE_REPEAT_ELE_NUM_FP32 * ONE_REPEAT_ELE_NUM_FP32;
 
-    CompareScalar(selMask, x1TensorFp32, (float)threshold, CMPMODE::GT, tmpDataCount);
+    Compares(selMask, x1TensorFp32, (float)threshold, CMPMODE::GT, tmpDataCount);
     PipeBarrier<PIPE_V>();
 
     Select(x1TensorFp32, selMask, x1TensorFp32, (float)0.0, SELMODE::VSEL_TENSOR_SCALAR_MODE, dataCount);
@@ -223,7 +223,7 @@ __aicore__ inline void FatreluMulND<bfloat16_t>::Compute(int64_t dataCount)
     auto tmpDataCount = (dataCount + ONE_REPEAT_ELE_NUM_FP32 - 1) / ONE_REPEAT_ELE_NUM_FP32 * ONE_REPEAT_ELE_NUM_FP32;
 
     float tmpThreshold = ToFloat(threshold);
-    CompareScalar(selMask, x1TensorFp32, tmpThreshold, CMPMODE::GT, tmpDataCount);
+    Compares(selMask, x1TensorFp32, tmpThreshold, CMPMODE::GT, tmpDataCount);
     PipeBarrier<PIPE_V>();
 
     Select(x1TensorFp32, selMask, x1TensorFp32, (float)0.0, SELMODE::VSEL_TENSOR_SCALAR_MODE, dataCount);

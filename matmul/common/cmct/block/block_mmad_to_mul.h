@@ -91,7 +91,7 @@ public:
                                    const AscendC::LocalTensor<float>& aubLocal)
     {
         if (dataCopyMode_) {
-            AscendC::MultiCopyParams<float, DIMENSION> ndDmaParams;
+            AscendC::NdDmaParams<float, DIMENSION> ndDmaParams;
             ndDmaParams.loopInfo.loopSrcStride[0] = 0;
             ndDmaParams.loopInfo.loopSrcStride[1] = 1;
             ndDmaParams.loopInfo.loopDstStride[0] = 1;
@@ -104,7 +104,7 @@ public:
             ndDmaParams.loopInfo.loopRpSize[1] = 0;
             AscendC::DataCopy(aubLocal, aGlobal, ndDmaParams);
         } else {
-            AscendC::MultiCopyParams<float, DIMENSION> ndDmaParams;
+            AscendC::NdDmaParams<float, DIMENSION> ndDmaParams;
             ndDmaParams.loopInfo.loopSrcStride[0] = 1;
             ndDmaParams.loopInfo.loopSrcStride[1] = 0;
             ndDmaParams.loopInfo.loopDstStride[0] = 1;
@@ -223,12 +223,12 @@ public:
         AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(0x0);
         if (dataCopyMode_) {
             uint32_t shape[] = {static_cast<uint32_t>(baseK_), static_cast<uint32_t>(baseMN_)};
-            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, isReuse>(ubLocal_[ubOffsetOut], ubLocal_[ubOffsetC],
-                                                                             shape, true);
+            AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::RA, isReuse>(
+                ubLocal_[ubOffsetOut], ubLocal_[ubOffsetC], shape, true);
         } else {
             uint32_t shape[] = {static_cast<uint32_t>(baseMN_), static_cast<uint32_t>(baseK_)};
-            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, isReuse>(ubLocal_[ubOffsetOut], ubLocal_[ubOffsetC],
-                                                                             shape, true);
+            AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::AR, isReuse>(
+                ubLocal_[ubOffsetOut], ubLocal_[ubOffsetC], shape, true);
         }
         if (hasBias_) {
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(SYNC_FLAG2);

@@ -23,8 +23,8 @@ using FixpipeParamsNZ = AscendC::FixpipeParamsV220;
 using FixpipeParamsRowMajor = AscendC::FixpipeParamsV220;
 #elif __CCE_AICORE__ == 310
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-using FixpipeParamsNZ = AscendC::FixpipeParamsC310<CO2Layout::NZ>;
-using FixpipeParamsRowMajor = AscendC::FixpipeParamsC310<CO2Layout::ROW_MAJOR>;
+using FixpipeParamsNZ = AscendC::FixpipeParamsArch3510<CO2Layout::NZ>;
+using FixpipeParamsRowMajor = AscendC::FixpipeParamsArch3510<CO2Layout::ROW_MAJOR>;
 #endif
 #endif
 constexpr int32_t L0C_M = TOTAL_L0C_SIZE / 64; // TOTAL_LOC_SIZE / (BLOCK_CUBE * sizeof(float))

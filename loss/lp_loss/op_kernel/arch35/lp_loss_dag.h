@@ -45,12 +45,6 @@ struct LpLossOp {
 };
 template <typename T, typename PromteT>
 struct LpLossSumDag {
-    using OpCopyIn0 = Ops::Base::Bind<Ops::Base::Vec::CopyIn<T>, Ops::Base::Placeholder::In0<T>>;
-    using OpCopyIn1 = Ops::Base::Bind<Ops::Base::Vec::CopyIn<T>, Ops::Base::Placeholder::In1<T>>;
-    using OpCopyIn0Cast = Ops::Base::Bind<Ops::Base::Vec::Cast<PromteT, T, 0>, OpCopyIn0>;
-    using OpCopyIn1Cast = Ops::Base::Bind<Ops::Base::Vec::Cast<PromteT, T, 0>, OpCopyIn1>;
-    using OpSub = Ops::Base::Bind<Ops::Base::Vec::Sub<PromteT>, OpCopyIn0Cast, OpCopyIn1Cast>;
-    using OpAbs = Ops::Base::Bind<Ops::Base::Vec::Abs<PromteT>, OpSub>;
     using ReduceOp0 = Ops::Base::Bind<Ops::Base::Vec::ReduceSumOp<PromteT>, OpAbs>;
     using Cast1 = Ops::Base::Bind<Ops::Base::Vec::Cast<T, PromteT, 1>, ReduceOp0>;
     using OpCopyOut = Ops::Base::Bind<Ops::Base::Vec::CopyOut<T>, Ops::Base::Placeholder::Out0<T>, Cast1>;
@@ -61,19 +55,8 @@ struct LpLossSumDag {
 
 template <typename T, typename PromteT>
 struct LpLossMeanDag {
-    using OpCopyIn0 = Ops::Base::Bind<Ops::Base::Vec::CopyIn<T>, Ops::Base::Placeholder::In0<T>>;
-    using OpCopyIn1 = Ops::Base::Bind<Ops::Base::Vec::CopyIn<T>, Ops::Base::Placeholder::In1<T>>;
-    using OpCopyIn0Cast = Ops::Base::Bind<Ops::Base::Vec::Cast<PromteT, T, 0>, OpCopyIn0>;
-    using OpCopyIn1Cast = Ops::Base::Bind<Ops::Base::Vec::Cast<PromteT, T, 0>, OpCopyIn1>;
-    using OpSub = Ops::Base::Bind<Ops::Base::Vec::Sub<PromteT>, OpCopyIn0Cast, OpCopyIn1Cast>;
-    using OpAbs = Ops::Base::Bind<Ops::Base::Vec::Abs<PromteT>, OpSub>;
-    using ReduceOp0 = Ops::Base::Bind<Ops::Base::Vec::ReduceSumOp<PromteT>, OpAbs>;
     using Mul0 = Ops::Base::Bind<Ops::Base::Vec::Muls<PromteT>, ReduceOp0, Ops::Base::Placeholder::Var<PromteT, 0>>;
     using Cast1 = Ops::Base::Bind<Ops::Base::Vec::Cast<T, PromteT, 1>, Mul0>;
-    using OpCopyOut = Ops::Base::Bind<Ops::Base::Vec::CopyOut<T>, Ops::Base::Placeholder::Out0<T>, Cast1>;
-    using Outputs = Ops::Base::Elems<OpCopyOut>;
-    using MemCfg = Ops::Base::MemOptCfg<Ops::Base::MemLevel::LEVEL_2>;
-    using OpDag = Ops::Base::DAGSch<Outputs, void, MemCfg>;
 };
 } // namespace LpLoss
 

@@ -20,12 +20,12 @@
  * Computes: grad_input = grad_output * alpha  if 0 < alpha*x + beta < 1
  *                        0                    otherwise
  *
- * Implementation uses two-pass CompareScalar+Select approach:
+ * Implementation uses two-pass Compares+Select approach:
  * 1. Compute tmp = alpha * x + beta
- * 2. CompareScalar(mask, tmp, 0, GT) => bitmask where tmp > 0
+ * 2. Compares(mask, tmp, 0, GT) => bitmask where tmp > 0
  * 3. result = grad_output * alpha
  * 4. Select(result, mask, result, 0.0) => zero where tmp <= 0
- * 5. CompareScalar(mask, tmp, 1, LT) => bitmask where tmp < 1
+ * 5. Compares(mask, tmp, 1, LT) => bitmask where tmp < 1
  * 6. Select(result, mask, result, 0.0) => zero where tmp >= 1
  */
 #ifndef HARD_SIGMOID_GRAD_H
@@ -133,7 +133,7 @@ __aicore__ inline void HardSigmoidGrad<T>::Compute(int64_t currentNum)
     LocalTensor<T> tmpLocal = tmpBuf.Get<T>();
     LocalTensor<uint8_t> maskLocal = maskBuf.Get<uint8_t>();
 
-    // Align count to 256-byte boundary for CompareScalar
+    // Align count to 256-byte boundary for Compares
     // For float32: 256 bytes / 4 = 64 elements
     // For float16: 256 bytes / 2 = 128 elements
     constexpr int64_t COMPARE_ALIGN = static_cast<int64_t>(256 / sizeof(T));
@@ -147,11 +147,11 @@ __aicore__ inline void HardSigmoidGrad<T>::Compute(int64_t currentNum)
     Muls(resultLocal, gradLocal, static_cast<T>(alpha_), currentNum);
 
     // Step 3: mask = (tmp > 0), select result where mask=1, else 0
-    CompareScalar(maskLocal, tmpLocal, static_cast<T>(0), CMPMODE::GT, alignedCount);
+    Compares(maskLocal, tmpLocal, static_cast<T>(0), CMPMODE::GT, alignedCount);
     Select(resultLocal, maskLocal, resultLocal, static_cast<T>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, currentNum);
 
     // Step 4: mask = (tmp < 1), select result where mask=1, else 0
-    CompareScalar(maskLocal, tmpLocal, static_cast<T>(1), CMPMODE::LT, alignedCount);
+    Compares(maskLocal, tmpLocal, static_cast<T>(1), CMPMODE::LT, alignedCount);
     Select(resultLocal, maskLocal, resultLocal, static_cast<T>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, currentNum);
 
     gradInputQueue.template EnQue<T>(resultLocal);

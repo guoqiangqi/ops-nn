@@ -283,9 +283,9 @@ __aicore__ inline void GroupedDynamicBlockQuantLargeBlock<T, U, RMode>::ProcessO
         }
     }
 
-    AscendC::ReduceMax<uint16_t>((AscendC::LocalTensor<uint16_t>&)xLocalMaxTmp,
-                                 (AscendC::LocalTensor<uint16_t>&)xLocalMaxTmp,
-                                 (AscendC::LocalTensor<uint16_t>&)xLocalMaxTmp, xLocalMaxTmp.GetSize());
+    AscendC::Reduce<ReduceType::MAX, uint16_t>((AscendC::LocalTensor<uint16_t>&)xLocalMaxTmp,
+                                               (AscendC::LocalTensor<uint16_t>&)xLocalMaxTmp,
+                                               (AscendC::LocalTensor<uint16_t>&)xLocalMaxTmp, xLocalMaxTmp.GetSize());
     LocalTensor<float> scaleLocal = scaleQueue_.AllocTensor<float>();
     __ubuf__ float* scaleLocalAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
     ComputeScaleVF(scaleLocalAddr, xLocalMaxTmpAddr);
@@ -342,18 +342,18 @@ __aicore__ inline void GroupedDynamicBlockQuantLargeBlock<T, U, RMode>::ComputeX
         AscendC::MicroAPI::MaskReg
             maskAll = AscendC::MicroAPI::CreateMask<uint16_t, AscendC::MicroAPI::MaskPattern::ALL>();
 
-        AscendC::MicroAPI::DataCopy(vLocalTmpMaxReg, xLocalMaxTmp);
+        AscendC::MicroAPI::StoreAlign(vLocalTmpMaxReg, xLocalMaxTmp);
 
         for (uint16_t i = 0; i < vfLoop; i++) {
             preg0 = AscendC::MicroAPI::UpdateMask<T>(xTotalNum);
-            AscendC::MicroAPI::DataCopy(vreg1, xLocalAddr + i * VL);
+            AscendC::MicroAPI::LoadAlign(vreg1, xLocalAddr + i * VL);
             AscendC::MicroAPI::And((AscendC::MicroAPI::RegTensor<uint16_t>&)vreg3,
                                    (AscendC::MicroAPI::RegTensor<uint16_t>&)vreg1,
                                    (AscendC::MicroAPI::RegTensor<uint16_t>&)vreg2, preg0);
             AscendC::MicroAPI::Max<T, AscendC::MicroAPI::MaskMergeMode::MERGING>(vLocalTmpMaxReg, vLocalTmpMaxReg,
                                                                                  vreg3, preg0);
         }
-        AscendC::MicroAPI::DataCopy(xLocalMaxTmp, vLocalTmpMaxReg, maskAll);
+        AscendC::MicroAPI::StoreAlign(xLocalMaxTmp, vLocalTmpMaxReg, maskAll);
     }
 }
 
@@ -383,7 +383,7 @@ __aicore__ inline void GroupedDynamicBlockQuantLargeBlock<T, U, RMode>::ComputeS
         AscendC::MicroAPI::Duplicate(minScaleReg, minScale_);
         AscendC::MicroAPI::Div<float, &mode>(reciprocalScale, reciprocalScale, minScaleReg, preg0);
 
-        AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg1, xLocalMaxTmp);
+        AscendC::MicroAPI::LoadAlign<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg1, xLocalMaxTmp);
         AscendC::MicroAPI::Cast<float, T, castTraitT2Float>(vreg2, vreg1, preg0);
 
         AscendC::MicroAPI::Div<float, &mode>(vreg5, vreg2, vreg3, preg0);
@@ -393,8 +393,8 @@ __aicore__ inline void GroupedDynamicBlockQuantLargeBlock<T, U, RMode>::ComputeS
         AscendC::MicroAPI::Min<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(vreg5, vreg5, reciprocalScale,
                                                                                  scaleMaskReg);
 
-        AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleLocalTmp, vreg5,
-                                                                                                 preg0);
+        AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(scaleLocalTmp, vreg5,
+                                                                                                   preg0);
     }
 }
 
@@ -424,16 +424,16 @@ __aicore__ inline void GroupedDynamicBlockQuantLargeBlock<T, U, RMode>::ComputeO
 
         preg0 = AscendC::MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
 
-        AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg2, scaleLocal);
+        AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vreg2, scaleLocal);
         for (uint16_t i = 0; i < static_cast<uint16_t>(vfLoop); i++) {
             preg0 = AscendC::MicroAPI::UpdateMask<float>(dataNum);
-            AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg1, xLocalAddr + i * VL);
+            AscendC::MicroAPI::LoadAlign<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg1, xLocalAddr + i * VL);
             AscendC::MicroAPI::Cast<float, T, castTraitT2Float>(vreg4, vreg1, preg0);
             AscendC::MicroAPI::Div<float, &mode>(vreg5, vreg4, vreg2, preg0);
 
             AscendC::MicroAPI::Cast<U, float, castTrait32to8>(outReg, vreg5, preg0);
 
-            MicroAPI::DataCopy<U, MicroAPI::StoreDist::DIST_PACK4_B32>(outLocal + i * VL, outReg, preg0);
+            MicroAPI::StoreAlign<U, MicroAPI::StoreDist::DIST_PACK4_B32>(outLocal + i * VL, outReg, preg0);
         }
     }
 }

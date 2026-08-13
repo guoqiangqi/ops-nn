@@ -73,8 +73,8 @@ public:
 
         LocalTensor<float> sumPartial = sumPartialBuf_->Get<float>();
         LocalTensor<float> sqPartial = sqPartialBuf_->Get<float>();
-        __local_mem__ float* sumPartUb = (__local_mem__ float*)sumPartial.GetPhyAddr();
-        __local_mem__ float* sqPartUb = (__local_mem__ float*)sqPartial.GetPhyAddr();
+        __ubuf__ float* sumPartUb = (__ubuf__ float*)sumPartial.GetPhyAddr();
+        __ubuf__ float* sqPartUb = (__ubuf__ float*)sqPartial.GetPhyAddr();
 
         for (uint64_t row = startRow; row < endRow; ++row) {
             uint64_t rowBase = row * numR_;
@@ -111,10 +111,10 @@ private:
         inQueueX_->EnQue(xLocal);
     }
 
-    __aicore__ inline void ReduceChunkSubR(LocalTensor<T_X>& xLocal, __local_mem__ float* sumPartUb,
-                                           __local_mem__ float* sqPartUb, uint32_t chunkIdx, uint32_t count)
+    __aicore__ inline void ReduceChunkSubR(LocalTensor<T_X>& xLocal, __ubuf__ float* sumPartUb,
+                                           __ubuf__ float* sqPartUb, uint32_t chunkIdx, uint32_t count)
     {
-        __local_mem__ T_X* xUb = (__local_mem__ T_X*)xLocal.GetPhyAddr();
+        __ubuf__ T_X* xUb = (__ubuf__ T_X*)xLocal.GetPhyAddr();
         uint32_t numSeg = (count + VL_FP32 - 1) / VL_FP32;
         __VEC_SCOPE__
         {
@@ -141,18 +141,18 @@ private:
                 Mul(sqReg, xReg, xReg, pregFull);          // HIGH-1：先逐元素平方
                 Add(sqAccReg, sqAccReg, sqReg, pregFull);  // Σx²：累进已平方值
             }
-            ReduceSum(sumScalar, sumAccReg, pregFull);
-            ReduceSum(sqScalar, sqAccReg, pregFull);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sumPartUb + chunkIdx, sumScalar, pregOne);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sqPartUb + chunkIdx, sqScalar, pregOne);
+            Reduce<ReduceType::SUM>(sumScalar, sumAccReg, pregFull);
+            Reduce<ReduceType::SUM>(sqScalar, sqAccReg, pregFull);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sumPartUb + chunkIdx, sumScalar, pregOne);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sqPartUb + chunkIdx, sqScalar, pregOne);
         }
     }
 
-    __aicore__ inline void FinalizeRowSubR(__local_mem__ float* sumPartUb, __local_mem__ float* sqPartUb,
+    __aicore__ inline void FinalizeRowSubR(__ubuf__ float* sumPartUb, __ubuf__ float* sqPartUb,
                                            LocalTensor<T_SUM>& sumLocal, LocalTensor<T_SUM>& sqLocal)
     {
-        __local_mem__ float* sumOutUb = (__local_mem__ float*)sumLocal.GetPhyAddr();
-        __local_mem__ float* sqOutUb = (__local_mem__ float*)sqLocal.GetPhyAddr();
+        __ubuf__ float* sumOutUb = (__ubuf__ float*)sumLocal.GetPhyAddr();
+        __ubuf__ float* sqOutUb = (__ubuf__ float*)sqLocal.GetPhyAddr();
         uint32_t nChunks = numChunks_;
         uint32_t numSeg = (nChunks + VL_FP32 - 1) / VL_FP32;
         __VEC_SCOPE__
@@ -175,18 +175,18 @@ private:
             uint16_t numSeg16 = static_cast<uint16_t>(numSeg);
             for (uint16_t s = 0; s < numSeg16; ++s) {
                 MaskReg pregSeg = UpdateMask<float>(sreg);
-                DataCopy<float, LoadDist::DIST_NORM>(sumReg, sumPartUb + s * VL_FP32);
-                DataCopy<float, LoadDist::DIST_NORM>(sqReg, sqPartUb + s * VL_FP32);
+                LoadAlign<float, LoadDist::DIST_NORM>(sumReg, sumPartUb + s * VL_FP32);
+                LoadAlign<float, LoadDist::DIST_NORM>(sqReg, sqPartUb + s * VL_FP32);
                 ShiftLefts((RegTensor<uint32_t>&)sumReg, (RegTensor<uint32_t>&)sumReg, static_cast<int16_t>(0),
                            pregSeg);
                 ShiftLefts((RegTensor<uint32_t>&)sqReg, (RegTensor<uint32_t>&)sqReg, static_cast<int16_t>(0), pregSeg);
                 Add(sumAccReg, sumAccReg, sumReg, pregFull);
                 Add(sqAccReg, sqAccReg, sqReg, pregFull);
             }
-            ReduceSum(sumScalar, sumAccReg, pregFull);
-            ReduceSum(sqScalar, sqAccReg, pregFull);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sumOutUb, sumScalar, pregOne);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sqOutUb, sqScalar, pregOne);
+            Reduce<ReduceType::SUM>(sumScalar, sumAccReg, pregFull);
+            Reduce<ReduceType::SUM>(sqScalar, sqAccReg, pregFull);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sumOutUb, sumScalar, pregOne);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(sqOutUb, sqScalar, pregOne);
         }
     }
 

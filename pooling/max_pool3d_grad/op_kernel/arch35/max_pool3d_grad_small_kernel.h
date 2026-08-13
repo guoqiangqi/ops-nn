@@ -45,7 +45,7 @@ public:
                                                        TYPE_ARGMAX hIndexBase, TYPE_ARGMAX hInput,
                                                        TYPE_ARGMAX dIndexBase, MicroAPI::RegTensor<TYPE_ARGMAX>& dstReg,
                                                        int32_t ncInputOffset);
-    __aicore__ inline void ProcessW(__local_mem__ TYPE_ORIG_X* computeAddr, int32_t hOffset, uint16_t wStrideOffset,
+    __aicore__ inline void ProcessW(__ubuf__ TYPE_ORIG_X* computeAddr, int32_t hOffset, uint16_t wStrideOffset,
                                     uint16_t hInputActualPad, MicroAPI::RegTensor<int32_t>& indexReg, uint16_t dKernel,
                                     uint16_t hKernel, uint16_t wKernel, uint16_t repeatElem,
                                     MicroAPI::RegTensor<int32_t>& maxIndexReg, uint32_t dDilation, uint32_t hDilation,
@@ -54,38 +54,31 @@ public:
         MicroAPI::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset, int32_t hInputActualPad, TYPE_ARGMAX left,
         TYPE_ARGMAX wInput, TYPE_ARGMAX hIndexBase, TYPE_ARGMAX hInput, TYPE_ARGMAX dIndexBase,
         MicroAPI::RegTensor<TYPE_ARGMAX>& dstReg, int32_t ncInputOffset, int32_t ncOutputCount, int32_t inputNcSize);
-    __aicore__ inline void MultiNcGather(__local_mem__ TYPE_ORIG_X* computeAddr, __local_mem__ TYPE_ARGMAX* argmaxAddr);
-    __aicore__ inline void MultiDepGather(__local_mem__ TYPE_ORIG_X* computeAddr,
-                                          __local_mem__ TYPE_ARGMAX* argmaxAddr);
-    __aicore__ inline void MultiRowGather(__local_mem__ TYPE_ORIG_X* computeAddr,
-                                          __local_mem__ TYPE_ARGMAX* argmaxAddr);
-    __aicore__ inline void SingleRowGather(__local_mem__ TYPE_ORIG_X* computeAddr,
-                                           __local_mem__ TYPE_ARGMAX* argmaxAddr);
-    __aicore__ inline void DupBufferNegInf(__local_mem__ TYPE_ORIG_X* dstAddr, uint32_t repeatElm, uint16_t loop,
+    __aicore__ inline void MultiNcGather(__ubuf__ TYPE_ORIG_X* computeAddr, __ubuf__ TYPE_ARGMAX* argmaxAddr);
+    __aicore__ inline void MultiDepGather(__ubuf__ TYPE_ORIG_X* computeAddr, __ubuf__ TYPE_ARGMAX* argmaxAddr);
+    __aicore__ inline void MultiRowGather(__ubuf__ TYPE_ORIG_X* computeAddr, __ubuf__ TYPE_ARGMAX* argmaxAddr);
+    __aicore__ inline void SingleRowGather(__ubuf__ TYPE_ORIG_X* computeAddr, __ubuf__ TYPE_ARGMAX* argmaxAddr);
+    __aicore__ inline void DupBufferNegInf(__ubuf__ TYPE_ORIG_X* dstAddr, uint32_t repeatElm, uint16_t loop,
                                            uint32_t tail);
-    __aicore__ inline void CopyToCalcBuffer(__local_mem__ TYPE_ORIG_X* dstAddr, __local_mem__ TYPE_ORIG_X* srcAddr,
+    __aicore__ inline void CopyToCalcBuffer(__ubuf__ TYPE_ORIG_X* dstAddr, __ubuf__ TYPE_ORIG_X* srcAddr,
                                             uint16_t batch, uint16_t deps, uint16_t rows, uint16_t loopCols,
                                             uint16_t tailCols, uint32_t repeatElm, uint32_t srcBatchStride,
                                             uint32_t srcDepStride, uint32_t srcRowStride, uint32_t dstBatchStride,
                                             uint32_t dstDepStride, uint32_t dstRowStride, uint32_t dstDepOffset,
                                             uint32_t dstRowOffset, uint32_t dstColOffset);
 
-    __aicore__ inline void DupAndCopyToCalcBuffer(__local_mem__ TYPE_ORIG_X* dstAddr,
-                                                  __local_mem__ TYPE_ORIG_X* srcAddr);
+    __aicore__ inline void DupAndCopyToCalcBuffer(__ubuf__ TYPE_ORIG_X* dstAddr, __ubuf__ TYPE_ORIG_X* srcAddr);
 
     __aicore__ inline void ScalarCompute(int64_t loopNum);
     __aicore__ inline void ParseTilingData(const Pool3DGradNCDHWTilingData& tilingData);
-    __aicore__ inline void singleLineProcessVF(__local_mem__ computeType* yAddr, __local_mem__ TYPE_ORIG_X* gradAddr,
-                                               __local_mem__ TYPE_ARGMAX* argmaxAddr);
-    __aicore__ inline void multipleLineProcessVF2(__local_mem__ computeType* yAddr, __local_mem__ TYPE_ORIG_X* gradAddr,
-                                                  __local_mem__ TYPE_ARGMAX* argmaxAddr,
-                                                  __local_mem__ uint32_t* helpAddr);
-    __aicore__ inline void multipleLineHwProcessVF(__local_mem__ computeType* yAddr,
-                                                   __local_mem__ TYPE_ORIG_X* gradAddr,
-                                                   __local_mem__ TYPE_ARGMAX* argmaxAddr);
-    __aicore__ inline void multipleLineDhwProcessVF(__local_mem__ computeType* yAddr,
-                                                    __local_mem__ TYPE_ORIG_X* gradAddr,
-                                                    __local_mem__ TYPE_ARGMAX* argmaxAddr);
+    __aicore__ inline void singleLineProcessVF(__ubuf__ computeType* yAddr, __ubuf__ TYPE_ORIG_X* gradAddr,
+                                               __ubuf__ TYPE_ARGMAX* argmaxAddr);
+    __aicore__ inline void multipleLineProcessVF2(__ubuf__ computeType* yAddr, __ubuf__ TYPE_ORIG_X* gradAddr,
+                                                  __ubuf__ TYPE_ARGMAX* argmaxAddr, __ubuf__ uint32_t* helpAddr);
+    __aicore__ inline void multipleLineHwProcessVF(__ubuf__ computeType* yAddr, __ubuf__ TYPE_ORIG_X* gradAddr,
+                                                   __ubuf__ TYPE_ARGMAX* argmaxAddr);
+    __aicore__ inline void multipleLineDhwProcessVF(__ubuf__ computeType* yAddr, __ubuf__ TYPE_ORIG_X* gradAddr,
+                                                    __ubuf__ TYPE_ARGMAX* argmaxAddr);
     __aicore__ inline void ProcessNoArgmaxBlock();
 
     TPipe& pipe_;
@@ -264,12 +257,12 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 {
     LocalTensor<TYPE_ORIG_X> inputLocal = inputQue_.DeQue<TYPE_ORIG_X>();
     LocalTensor<TYPE_ORIG_X> caclBuffLocal;
-    __local_mem__ TYPE_ORIG_X* inputBuffAddr;
-    __local_mem__ TYPE_ORIG_X* inputQueAddr = (__local_mem__ TYPE_ORIG_X*)inputLocal.GetPhyAddr();
-    __local_mem__ TYPE_ORIG_X* computeAddr = inputQueAddr;
+    __ubuf__ TYPE_ORIG_X* inputBuffAddr;
+    __ubuf__ TYPE_ORIG_X* inputQueAddr = (__ubuf__ TYPE_ORIG_X*)inputLocal.GetPhyAddr();
+    __ubuf__ TYPE_ORIG_X* computeAddr = inputQueAddr;
     if (IS_PAD) {
         caclBuffLocal = inputCalcBuff_.Get<TYPE_ORIG_X>();
-        inputBuffAddr = (__local_mem__ TYPE_ORIG_X*)caclBuffLocal.GetPhyAddr();
+        inputBuffAddr = (__ubuf__ TYPE_ORIG_X*)caclBuffLocal.GetPhyAddr();
         DupAndCopyToCalcBuffer(inputBuffAddr, inputQueAddr);
         computeAddr = inputBuffAddr;
     }
@@ -279,9 +272,9 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     LocalTensor<TYPE_ORIG_X> gradLocal = gradQue_.DeQue<TYPE_ORIG_X>();
     LocalTensor<TYPE_ARGMAX> argmaxLocal = argmaxBuff_.Get<TYPE_ARGMAX>();
     Duplicate(argmaxLocal, TYPE_ARGMAX(0), tilingData_.argmaxBufferSize / sizeof(TYPE_ARGMAX));
-    __local_mem__ computeType* yAddr = (__local_mem__ computeType*)yLocal.GetPhyAddr();
-    __local_mem__ TYPE_ORIG_X* gradAddr = (__local_mem__ TYPE_ORIG_X*)gradLocal.GetPhyAddr();
-    __local_mem__ TYPE_ARGMAX* argmaxAddr = (__local_mem__ TYPE_ARGMAX*)argmaxLocal.GetPhyAddr();
+    __ubuf__ computeType* yAddr = (__ubuf__ computeType*)yLocal.GetPhyAddr();
+    __ubuf__ TYPE_ORIG_X* gradAddr = (__ubuf__ TYPE_ORIG_X*)gradLocal.GetPhyAddr();
+    __ubuf__ TYPE_ARGMAX* argmaxAddr = (__ubuf__ TYPE_ARGMAX*)argmaxLocal.GetPhyAddr();
     uint32_t wConcurrentCount = wArgmaxActual_ / curWProBatchSize_;
     uint32_t hConcurrentCount = hArgmaxActual_ / curHProBatchSize_;
     uint32_t dConcurrentCount = dArgmaxActual_ / curDProBatchSize_;
@@ -304,7 +297,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
         multipleLineDhwProcessVF(yAddr, gradAddr, argmaxAddr);
     } else {
         LocalTensor<uint32_t> helpTensor = helpBuf_.Get<uint32_t>();
-        __local_mem__ uint32_t* helpAddr = (__local_mem__ uint32_t*)helpTensor.GetPhyAddr();
+        __ubuf__ uint32_t* helpAddr = (__ubuf__ uint32_t*)helpTensor.GetPhyAddr();
         multipleLineProcessVF2(yAddr, gradAddr, argmaxAddr, helpAddr);
     }
 
@@ -393,7 +386,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     wOutputAligned_ = (wOutputActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK *
                       MAX_DATA_NUM_IN_ONE_BLOCK;
     dArgmaxActualStart = PStart(dAxisIndex_ * dOutputInner_, padD_, kernelD_, dilationD_,
-                                strideD_); //当处理的大窗口大小
+                                strideD_); // 当处理的大窗口大小
     dArgmaxActualEnd = PEnd(dAxisIndex_ * dOutputInner_ + dOutputActual_ - 1, padD_, strideD_, dArgmax_);
     hArgmaxActualStart = PStart(hAxisIndex_ * hOutputInner_, padH_, kernelH_, dilationH_, strideH_);
     hArgmaxActualEnd = PEnd(hAxisIndex_ * hOutputInner_ + hOutputActual_ - 1, padH_, strideH_, hArgmax_);

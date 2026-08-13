@@ -183,8 +183,8 @@ __aicore__ inline void SparseSegmentMeanSimdKernel<T1, T2, T3>::ComputeSum(uint3
         AscendC::Cast(xLocal.template ReinterpretCast<float>(), xLocal[xLocalOffsetStart],
                       AscendC::RoundMode::CAST_NONE, count);
     }
-    AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, isReuse>(sumLocal, xLocal.template ReinterpretCast<float>(),
-                                                                     sharedTmpLocal, shape, true);
+    AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::RA, isReuse>(
+        sumLocal, xLocal.template ReinterpretCast<float>(), sharedTmpLocal, shape, true);
     xQue_.FreeTensor(xLocal);
 }
 
@@ -279,7 +279,7 @@ __aicore__ inline void SparseSegmentMeanSimdKernel<T1, T2, T3>::ProcessSingleSeg
             yQue_.EnQue(yLocal);
             int64_t writePostion = isFirst ? 0 : 1;
             CopyOutWorkspace(writePostion, curLoopInnerNum, innerOffset); // 既是头又是尾的情况只写头
-            if (innerAxisIndex_ == 0) { // 只有第一列的核需要写num 和segmentid
+            if (innerAxisIndex_ == 0) {                                   // 只有第一列的核需要写num 和segmentid
                 constexpr int64_t numOffset = GM_NUM_OFFSET / sizeof(int64_t);
                 int64_t resultWorkspaceOffset = DOUBLE * indicesAxisIndex_ * numOffset;
                 if (isFirst && isLast) { // 既是头又是尾的情况需要写头，尾填-1

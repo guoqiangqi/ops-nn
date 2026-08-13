@@ -105,19 +105,19 @@ private:
         meanLocal = meanQueue_.DeQue<float>();
 
         LocalTensor<float> rstdLocal = rstdBuf_.Get<float>();
-        __local_mem__ float* meanAddr = (__local_mem__ float*)meanLocal.GetPhyAddr();
-        __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdLocal.GetPhyAddr();
-        ComputeRstd((__local_mem__ float*)varLocal.GetPhyAddr(), rstdAddr, numC0_, epsilon_);
+        __ubuf__ float* meanAddr = (__ubuf__ float*)meanLocal.GetPhyAddr();
+        __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+        ComputeRstd((__ubuf__ float*)varLocal.GetPhyAddr(), rstdAddr, numC0_, epsilon_);
 
         // C0 accumulators live in the output UB tensors; init to 0, accumulate across chunks.
         LocalTensor<float> gammaOut = gammaOutQueue_.AllocTensor<float>();
         LocalTensor<float> betaOut = betaOutQueue_.AllocTensor<float>();
-        __local_mem__ float* gammaAddr = (__local_mem__ float*)gammaOut.GetPhyAddr();
-        __local_mem__ float* betaAddr = (__local_mem__ float*)betaOut.GetPhyAddr();
+        __ubuf__ float* gammaAddr = (__ubuf__ float*)gammaOut.GetPhyAddr();
+        __ubuf__ float* betaAddr = (__ubuf__ float*)betaOut.GetPhyAddr();
         // Kahan compensation, resident across chunks (must persist like the accumulators, else a
         // huge-M stream reduction drops the compensation per chunk and regresses to naive error).
-        __local_mem__ float* cGammaAddr = (__local_mem__ float*)cGammaBuf_.Get<float>().GetPhyAddr();
-        __local_mem__ float* cBetaAddr = (__local_mem__ float*)cBetaBuf_.Get<float>().GetPhyAddr();
+        __ubuf__ float* cGammaAddr = (__ubuf__ float*)cGammaBuf_.Get<float>().GetPhyAddr();
+        __ubuf__ float* cBetaAddr = (__ubuf__ float*)cBetaBuf_.Get<float>().GetPhyAddr();
         ZeroC0(gammaAddr, numC0_);
         ZeroC0(betaAddr, numC0_);
         ZeroC0(cGammaAddr, numC0_);
@@ -140,10 +140,10 @@ private:
         CopyOut(scalarOffset);
     }
 
-    __aicore__ inline void AccumulateChunk(uint64_t chunkOffset, uint32_t rows, __local_mem__ float* meanAddr,
-                                           __local_mem__ float* rstdAddr, __local_mem__ float* gammaAddr,
-                                           __local_mem__ float* betaAddr, __local_mem__ float* cGammaAddr,
-                                           __local_mem__ float* cBetaAddr)
+    __aicore__ inline void AccumulateChunk(uint64_t chunkOffset, uint32_t rows, __ubuf__ float* meanAddr,
+                                           __ubuf__ float* rstdAddr, __ubuf__ float* gammaAddr,
+                                           __ubuf__ float* betaAddr, __ubuf__ float* cGammaAddr,
+                                           __ubuf__ float* cBetaAddr)
     {
         LocalTensor<T_DY> dyLocal = dyQueue_.AllocTensor<T_DY>();
         LocalTensor<T_DY> xLocal = xQueue_.AllocTensor<T_DY>();
@@ -164,8 +164,8 @@ private:
         dyLocal = dyQueue_.template DeQue<T_DY>();
         xLocal = xQueue_.template DeQue<T_DY>();
 
-        AccumulateGroupC0<T_DY>((__local_mem__ T_DY*)dyLocal.GetPhyAddr(), (__local_mem__ T_DY*)xLocal.GetPhyAddr(),
-                                meanAddr, rstdAddr, gammaAddr, betaAddr, cGammaAddr, cBetaAddr, rows, numC0_, false);
+        AccumulateGroupC0<T_DY>((__ubuf__ T_DY*)dyLocal.GetPhyAddr(), (__ubuf__ T_DY*)xLocal.GetPhyAddr(), meanAddr,
+                                rstdAddr, gammaAddr, betaAddr, cGammaAddr, cBetaAddr, rows, numC0_, false);
 
         dyQueue_.FreeTensor(dyLocal);
         xQueue_.FreeTensor(xLocal);

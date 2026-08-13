@@ -511,13 +511,13 @@ __aicore__ inline void BasicBlockLibVectorAntiQuantCompute<xType, wType, antiQua
     uint64_t ubMte2BufferIdx = ubMte2LoopIdx_ % vecConfig.ubMte2BufferNum;
     MxFp4NdScaleParams<xType> mxFp4NdScaleParams;
     mxFp4NdScaleParams
-        .antiQuantScaleBasePhyAddr = (__local_mem__ uint8_t*)
+        .antiQuantScaleBasePhyAddr = (__ubuf__ uint8_t*)
                                          ubAntiQuantScaleTotalBuffer_[ubMte2BufferIdx *
                                                                       UB_BUFFER_INFO.antiQuantScaleUbSingleBufferSize]
                                              .GetPhyAddr();
 
     mxFp4NdScaleParams
-        .antiQuantScaleF16PhyAddr0 = (__local_mem__ xType*)ubAntiQuantScaleAfterCastTotalBuffer_
+        .antiQuantScaleF16PhyAddr0 = (__ubuf__ xType*)ubAntiQuantScaleAfterCastTotalBuffer_
                                          [ubMte2BufferIdx * UB_BUFFER_INFO.antiQuantScaleAfterCastUbSingleBufferSize]
                                              .GetPhyAddr();
 
@@ -743,14 +743,14 @@ BasicBlockLibVectorAntiQuantCompute<xType, wType, antiQuantScaleType, yType, wqm
     }
 
     MxFp4NdWeightParams<xType, wType> mxFp4NdWeightParams;
-    mxFp4NdWeightParams.antiQuantScaleF16PhyAddr0 = (__local_mem__ xType*)ubAntiQuantScaleAfterCastTotalBuffer_
-                                                        .GetPhyAddr(antiQuantScaleAfterCastBufOffset) +
+    mxFp4NdWeightParams.antiQuantScaleF16PhyAddr0 = (__ubuf__ xType*)ubAntiQuantScaleAfterCastTotalBuffer_.GetPhyAddr(
+                                                        antiQuantScaleAfterCastBufOffset) +
                                                     antiQuantScaleAfterCastOffset;
-    mxFp4NdWeightParams.weightLowBitPhyAddr0 = (__local_mem__ wType*)ubWeightInputLowBitTotalBuffer_.GetPhyAddr(
+    mxFp4NdWeightParams.weightLowBitPhyAddr0 = (__ubuf__ wType*)ubWeightInputLowBitTotalBuffer_.GetPhyAddr(
                                                    weightLowBitBufOffset) +
                                                weightLowBitOffset;
     mxFp4NdWeightParams.weightLowBitPhyAddr1 = mxFp4NdWeightParams.weightLowBitPhyAddr0 + (VECTOR_REG_WIDTH >> 2);
-    mxFp4NdWeightParams.weightF16PhyAddr0 = (__local_mem__ xType*)ubHighBitTotalBuffer_.GetPhyAddr(
+    mxFp4NdWeightParams.weightF16PhyAddr0 = (__ubuf__ xType*)ubHighBitTotalBuffer_.GetPhyAddr(
         weightF16BufIdx * UB_BUFFER_INFO.highBitDataUbSingleBufferSize);
     mxFp4NdWeightParams.weightF16PhyAddr1 = mxFp4NdWeightParams.weightF16PhyAddr0 +
                                             WEIGHT_F16_UB_NZ_STRIDE * (VECTOR_REG_WIDTH >> 1);
@@ -785,10 +785,10 @@ BasicBlockLibVectorAntiQuantCompute<xType, wType, antiQuantScaleType, yType, wqm
                                                         UB_BUFFER_INFO.antiQuantScaleAfterCastUbSingleBufferSize +
                                                     nWeightLowBitUbOffset;
         fp4NzParams
-            .antiQuantScaleBasePhyAddr = (__local_mem__ xType*)
+            .antiQuantScaleBasePhyAddr = (__ubuf__ xType*)
                                              ubAntiQuantScaleAfterCastTotalBuffer_[antiQuantScaleAfterCastBufOffset]
                                                  .GetPhyAddr();
-        fp4NzParams.weightLowBitPhyAddr = (__local_mem__ wType*)ubWeightInputLowBitTotalBuffer_
+        fp4NzParams.weightLowBitPhyAddr = (__ubuf__ wType*)ubWeightInputLowBitTotalBuffer_
                                               [ubMte2BufferIdx * UB_BUFFER_INFO.weightInputLowBitUbSingleBufferSize]
                                                   .GetPhyAddr() +
                                           ((nWeightLowBitUbOffset * vecConfig.ubMte2InnerSize +
@@ -796,7 +796,7 @@ BasicBlockLibVectorAntiQuantCompute<xType, wType, antiQuantScaleType, yType, wqm
                                            1);
 
         fp4NzParams
-            .weightHighBitPhyAddr = (__local_mem__ xType*)
+            .weightHighBitPhyAddr = (__ubuf__ xType*)
                                         ubHighBitTotalBuffer_[(ubComputeLoopIdx_ &
                                                                (UB_BUFFER_INFO.ubWeightOutputHighBitBufferNum - 1)) *
                                                               VEC_MAX_ELEM_B16]
@@ -917,35 +917,35 @@ __aicore__ inline void BasicBlockLibVectorAntiQuantCompute<
     if constexpr (IsSameType<xType, int8_t>::value) {
         ubMte2BufferIdx = (ubMte2LoopIdx_ - 1) % vecConfig.ubMte2BufferNum;
         int4NzParams
-            .antiQuantScaleBasePhyAddr = (__local_mem__ antiQuantScaleType*)ubAntiQuantScaleTotalBuffer_
+            .antiQuantScaleBasePhyAddr = (__ubuf__ antiQuantScaleType*)ubAntiQuantScaleTotalBuffer_
                                              [ubMte2BufferIdx * UB_BUFFER_INFO.antiQuantScaleUbSingleBufferSize +
                                               kWeightLowBitUbOffset / antiQuantGroupSize_ * VEC_MAX_ELEM_B16 +
                                               nWeightLowBitUbOffset]
                                                  .GetPhyAddr();
-        int4NzParams.antiQuantScaleMaskPhyAddr = (__local_mem__ uint8_t*)ubAntiQuantScaleMaskBuffer_.GetPhyAddr();
+        int4NzParams.antiQuantScaleMaskPhyAddr = (__ubuf__ uint8_t*)ubAntiQuantScaleMaskBuffer_.GetPhyAddr();
     } else {
         ubMte2BufferIdx = (ubMte2LoopIdx_ - 1) & (vecConfig.ubMte2BufferNum - 1);
         int4NzParams
-            .antiQuantScaleBasePhyAddr = (__local_mem__ antiQuantScaleType*)ubAntiQuantScaleTotalBuffer_
+            .antiQuantScaleBasePhyAddr = (__ubuf__ antiQuantScaleType*)ubAntiQuantScaleTotalBuffer_
                                              [ubMte2BufferIdx * UB_BUFFER_INFO.antiQuantScaleUbSingleBufferSize +
                                               nWeightLowBitUbOffset]
                                                  .GetPhyAddr();
         int4NzParams
-            .antiQuantOffsetBasePhyAddr = (__local_mem__ xType*)ubAntiQuantOffsetTotalBuffer_
+            .antiQuantOffsetBasePhyAddr = (__ubuf__ xType*)ubAntiQuantOffsetTotalBuffer_
                                               [ubMte2BufferIdx * UB_BUFFER_INFO.antiQuantScaleUbSingleBufferSize +
                                                nWeightLowBitUbOffset]
                                                   .GetPhyAddr();
     }
 
     int4NzParams
-        .weightLowBitPhyAddr = (__local_mem__ wType*)
+        .weightLowBitPhyAddr = (__ubuf__ wType*)
                                    ubWeightInputLowBitTotalBuffer_[ubMte2BufferIdx *
                                                                    UB_BUFFER_INFO.weightInputLowBitUbSingleBufferSize]
                                        .GetPhyAddr() +
                                ((nWeightLowBitUbOffset * vecConfig.ubMte2InnerSize + kWeightLowBitUbOffset * C0_SIZE) >>
                                 1);
 
-    int4NzParams.weightHighBitPhyAddr = (__local_mem__ xType*)ubHighBitTotalBuffer_
+    int4NzParams.weightHighBitPhyAddr = (__ubuf__ xType*)ubHighBitTotalBuffer_
                                             [(ubComputeLoopIdx_ & (UB_BUFFER_INFO.ubWeightOutputHighBitBufferNum - 1)) *
                                              VEC_MAX_ELEM_B16]
                                                 .GetPhyAddr();
@@ -960,10 +960,10 @@ BasicBlockLibVectorAntiQuantCompute<xType, wType, antiQuantScaleType, yType, wqm
     uint64_t mte2BufIdx = (ubMte2LoopIdx_ - 1) & (vecConfig.ubMte2BufferNum - 1);
     uint64_t antiquantParamOffset = mte2BufIdx * UB_BUFFER_INFO.antiQuantScaleUbSingleBufferSize +
                                     nWeightLowBitUbOffset;
-    localAddressParam.antiQuantScaleBasePhyAddr = (__local_mem__ xType*)ubAntiQuantScaleTotalBuffer_.GetPhyAddr(
+    localAddressParam.antiQuantScaleBasePhyAddr = (__ubuf__ xType*)ubAntiQuantScaleTotalBuffer_.GetPhyAddr(
         antiquantParamOffset);
     localAddressParam.antiQuantScaleBasePhyAddr1 = localAddressParam.antiQuantScaleBasePhyAddr + VEC_MAX_ELEM_B16;
-    localAddressParam.antiQuantOffsetBasePhyAddr = (__local_mem__ xType*)ubAntiQuantOffsetTotalBuffer_.GetPhyAddr(
+    localAddressParam.antiQuantOffsetBasePhyAddr = (__ubuf__ xType*)ubAntiQuantOffsetTotalBuffer_.GetPhyAddr(
         antiquantParamOffset);
     localAddressParam.antiQuantOffsetBasePhyAddr1 = localAddressParam.antiQuantOffsetBasePhyAddr + VEC_MAX_ELEM_B16;
 
@@ -979,7 +979,7 @@ BasicBlockLibVectorAntiQuantCompute<xType, wType, antiQuantScaleType, yType, wqm
     }
 
     uint64_t weightLowBitBufOffset = mte2BufIdx * UB_BUFFER_INFO.weightInputLowBitUbSingleBufferSize;
-    localAddressParam.weightLowBitPhyAddr0 = (__local_mem__ wType*)ubWeightInputLowBitTotalBuffer_.GetPhyAddr(
+    localAddressParam.weightLowBitPhyAddr0 = (__ubuf__ wType*)ubWeightInputLowBitTotalBuffer_.GetPhyAddr(
                                                  weightLowBitBufOffset) +
                                              weightLowBitOffset;
     if constexpr (IsSameType<wType, int4b_t>::value) {
@@ -990,7 +990,7 @@ BasicBlockLibVectorAntiQuantCompute<xType, wType, antiQuantScaleType, yType, wqm
     }
 
     uint64_t weightF16BufIdx = ubComputeLoopIdx_ & 1;
-    localAddressParam.weightF16PhyAddr0 = (__local_mem__ xType*)ubHighBitTotalBuffer_.GetPhyAddr(
+    localAddressParam.weightF16PhyAddr0 = (__ubuf__ xType*)ubHighBitTotalBuffer_.GetPhyAddr(
         weightF16BufIdx * UB_BUFFER_INFO.highBitDataUbSingleBufferSize);
     localAddressParam.weightF16PhyAddr1 = localAddressParam.weightF16PhyAddr0 +
                                           WEIGHT_F16_UB_NZ_STRIDE * (VECTOR_REG_WIDTH >> 1);
@@ -1127,15 +1127,14 @@ BasicBlockLibVectorAntiQuantCompute<xType, wType, antiQuantScaleType, yType, wqm
 {
     uint64_t mte3BufIdx = (ubMte2AntiquantYLoopIdx_ - 1) & (UB_ANTI_QUANT_Y_BUFFER_NUM - 1);
     uint64_t antiquantParamOffset = mte3BufIdx * ANTI_QUANT_Y_PER_CHANNEL_SCALE_SINGLE_BUFFER_SIZE;
-    localAddressParam.yOriginPhyAddr = (__local_mem__ int32_t*)ubHighBitTotalBuffer_.GetPhyAddr();
-    localAddressParam.yPhyAddr = (__local_mem__ yType*)localAddressParam.yOriginPhyAddr;
-    localAddressParam.cScalePhyAddr = (__local_mem__ float*)ubAntiQuantYPerChannelScaleTotalBuffer_.GetPhyAddr(
+    localAddressParam.yOriginPhyAddr = (__ubuf__ int32_t*)ubHighBitTotalBuffer_.GetPhyAddr();
+    localAddressParam.yPhyAddr = (__ubuf__ yType*)localAddressParam.yOriginPhyAddr;
+    localAddressParam.cScalePhyAddr = (__ubuf__ float*)ubAntiQuantYPerChannelScaleTotalBuffer_.GetPhyAddr(
         antiquantParamOffset);
-    localAddressParam.kScalePhyAddr = (__local_mem__ float*)ubAntiQuantYPerTokenScaleTotalBuffer_.GetPhyAddr(
+    localAddressParam.kScalePhyAddr = (__ubuf__ float*)ubAntiQuantYPerTokenScaleTotalBuffer_.GetPhyAddr(
         antiquantParamOffset);
     if (hasBias_) {
-        localAddressParam.biasPhyAddr = (__local_mem__ float*)ubAntiQuantYBiasTotalBuffer_.GetPhyAddr(
-            antiquantParamOffset);
+        localAddressParam.biasPhyAddr = (__ubuf__ float*)ubAntiQuantYBiasTotalBuffer_.GetPhyAddr(antiquantParamOffset);
     }
 }
 

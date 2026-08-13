@@ -155,9 +155,9 @@ __aicore__ inline void FakeQuantWithMinMaxArgsGradientRegbase<SchMode>::Compute(
     LocalTensor<float> xLocal = inQueueX_.DeQue<float>();
     LocalTensor<float> yLocal = outQueueY_.AllocTensor<float>();
 
-    __local_mem__ float* gAddr = (__local_mem__ float*)gLocal.GetPhyAddr();
-    __local_mem__ float* xAddr = (__local_mem__ float*)xLocal.GetPhyAddr();
-    __local_mem__ float* yAddr = (__local_mem__ float*)yLocal.GetPhyAddr();
+    __ubuf__ float* gAddr = (__ubuf__ float*)gLocal.GetPhyAddr();
+    __ubuf__ float* xAddr = (__ubuf__ float*)xLocal.GetPhyAddr();
+    __ubuf__ float* yAddr = (__ubuf__ float*)yLocal.GetPhyAddr();
 
     const uint16_t VL = AscendC::VECTOR_REG_WIDTH / sizeof(float);
     const uint32_t vfLoopNum = static_cast<uint32_t>((dataCount + VL - 1) / VL);
@@ -188,14 +188,14 @@ __aicore__ inline void FakeQuantWithMinMaxArgsGradientRegbase<SchMode>::Compute(
             mask = AscendC::Reg::UpdateMask<float>(count);
 
             // Step 0: load grad / x.
-            AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vG, gAddr + i * VL);
-            AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vX, xAddr + i * VL);
+            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vG, gAddr + i * VL);
+            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vX, xAddr + i * VL);
 
             // Step 1: build float 0/1 mask = (x>=nudgedMin) && (x<=nudgedMax).
             //         NaN-safe: NaN compares false on both >= and <=, => mask=0.
-            AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::GE>(geMask, vX, nudgedMin, mask);
+            AscendC::Reg::Compares<float, AscendC::CMPMODE::GE>(geMask, vX, nudgedMin, mask);
             AscendC::Reg::Select<float>(vMask, vOne, vZero, geMask);
-            AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::LE>(leMask, vX, nudgedMax, mask);
+            AscendC::Reg::Compares<float, AscendC::CMPMODE::LE>(leMask, vX, nudgedMax, mask);
             AscendC::Reg::Select<float>(vMask, vMask, vZero, leMask);
 
             // Step 2: multiplicative gating y = grad * mask  (NaN grad propagates via NaN*0=NaN).
@@ -208,7 +208,7 @@ __aicore__ inline void FakeQuantWithMinMaxArgsGradientRegbase<SchMode>::Compute(
                              mask);
 
             // Step 3: store.
-            AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_NORM_B32>(yAddr + i * VL, vOut, mask);
+            AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_NORM_B32>(yAddr + i * VL, vOut, mask);
         }
     }
 

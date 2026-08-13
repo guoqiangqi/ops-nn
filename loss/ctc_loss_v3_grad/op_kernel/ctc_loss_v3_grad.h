@@ -580,7 +580,7 @@ private:
             Exp(scalarLcabTensor, scalarLcabTensor, DOUBLE);
             PipeBarrier<PIPE_V>();
             ;
-            ReduceSum<float>(scalarLcabTensor, scalarLcabTensor, scalarLcabTensor, DOUBLE);
+            Reduce<ReduceType::SUM, float>(scalarLcabTensor, scalarLcabTensor, scalarLcabTensor, DOUBLE);
             PipeBarrier<PIPE_V>();
             ;
             Log(logScalarLcabTensor, scalarLcabTensor, 1);
@@ -622,7 +622,7 @@ private:
                SELMODE::VSEL_TENSOR_TENSOR_MODE, doubleSiAlign);
         PipeBarrier<PIPE_V>();
         ;
-        CompareScalar(ifNeginfMaskTensor, maxBetaTensor, -INFINITY, CMPMODE::EQ, doubleSiAlign);
+        Compares(ifNeginfMaskTensor, maxBetaTensor, -INFINITY, CMPMODE::EQ, doubleSiAlign);
         PipeBarrier<PIPE_V>();
         ;
         Select(maxBetaTensor, ifNeginfMaskTensor, allZeroTensor, maxBetaTensor, SELMODE::VSEL_TENSOR_TENSOR_MODE,
@@ -806,8 +806,8 @@ private:
             }
             PipeBarrier<PIPE_V>();
             ;
-            CompareScalar(downMaskTensor, castFloatTargetsTensor, downLimit, CMPMODE::GE, siAlign);
-            CompareScalar(upMaskTensor, castFloatTargetsTensor, upLimit, CMPMODE::LT, siAlign);
+            Compares(downMaskTensor, castFloatTargetsTensor, downLimit, CMPMODE::GE, siAlign);
+            Compares(upMaskTensor, castFloatTargetsTensor, upLimit, CMPMODE::LT, siAlign);
             // Determine the positions of valid data through comparison.
             Adds(changedTargetsTensor, castFloatTargetsTensor, negDownLimit, targetLength);
             // Subtract the threshold from uintTargetsTensor
@@ -926,8 +926,8 @@ private:
              RoundMode::CAST_NONE, maxTargetLength + 1);
         PipeBarrier<PIPE_V>();
         ;
-        CompareScalar(evenMaskTensor, allOneTensor.ReinterpretCast<int32_t>(), 1, CMPMODE::EQ,
-                      CeilAlign(maxTargetLength + 1, HALF_NUM_PER_REPEAT) * DOUBLE);
+        Compares(evenMaskTensor, allOneTensor.ReinterpretCast<int32_t>(), 1, CMPMODE::EQ,
+                 CeilAlign(maxTargetLength + 1, HALF_NUM_PER_REPEAT) * DOUBLE);
     }
 
     __aicore__ inline void CopyInTargetsTensor(int64_t batchOffsetTargets, int64_t batchId)

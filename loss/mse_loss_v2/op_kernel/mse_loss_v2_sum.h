@@ -100,7 +100,8 @@ protected:
             // Vector waits MTE2
             this->downloadQue.template EnQue<float>(dstLocal);
             dstLocal = this->downloadQue.template DeQue<float>();
-            AscendC::ReduceSum<float>(dstLocal, dstLocal, dstLocal, AscendC::GetBlockNum() * this->FLOATS_PER_BLOCK);
+            AscendC::Reduce<ReduceType::SUM, float>(dstLocal, dstLocal, dstLocal,
+                                                    AscendC::GetBlockNum() * this->FLOATS_PER_BLOCK);
 
             AscendC::LocalTensor<T> castLocal = this->uploadQue.template AllocTensor<T>();
 #if __CCE_AICORE__ == 200 // 310p
@@ -221,7 +222,8 @@ protected:
             // Vector waits MTE2
             this->downloadQue.template EnQue<float>(dstLocal);
             dstLocal = this->downloadQue.template DeQue<float>();
-            AscendC::ReduceSum<float>(dstLocal, dstLocal, dstLocal, AscendC::GetBlockNum() * this->FLOATS_PER_BLOCK);
+            AscendC::Reduce<ReduceType::SUM, float>(dstLocal, dstLocal, dstLocal,
+                                                    AscendC::GetBlockNum() * this->FLOATS_PER_BLOCK);
 
             // Scalar waits Vector
             this->downloadQue.template EnQue<float>(dstLocal);

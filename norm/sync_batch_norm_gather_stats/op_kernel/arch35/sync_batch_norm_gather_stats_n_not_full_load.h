@@ -289,8 +289,8 @@ private:
             int64_t cacheId = GetCacheId(basicBlockIdx);
             int64_t tempIndex = this->cacheBufferCount * BS_INT64;
             uint32_t shape[] = {1, static_cast<uint32_t>(this->nFactor)};
-            ReduceSum<int64_t, AscendC::Pattern::Reduce::AR, true>(countAllCacheUb[tempIndex], countBuffUb, shape,
-                                                                   false);
+            Reduce<ReduceType::SUM, int64_t, AscendC::Pattern::Reduce::AR, true>(countAllCacheUb[tempIndex],
+                                                                                 countBuffUb, shape, false);
             UpdateCache<int64_t>(countAllCacheUb, countAllCacheUb[tempIndex], cacheId, BS_INT64, 1);
         }
     }
@@ -427,12 +427,12 @@ private:
             int64_t tempIndex = this->cacheBufferCount * this->cFactor;
             uint32_t shape[] = {static_cast<uint32_t>(this->nFactor), static_cast<uint32_t>(currentCAlignNum)};
             if constexpr (std::is_same<T, float>::value) {
-                ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(sumSquareAllCacheUb[tempIndex], sum1Ub, shape,
-                                                                     false);
+                Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::RA, true>(sumSquareAllCacheUb[tempIndex],
+                                                                                   sum1Ub, shape, false);
                 inQueue.FreeTensor(sum1Ub);
             } else {
-                ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(sumSquareAllCacheUb[tempIndex], sumSquareBuffUb,
-                                                                     shape, false);
+                Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::RA, true>(sumSquareAllCacheUb[tempIndex],
+                                                                                   sumSquareBuffUb, shape, false);
             }
             UpdateCache<float>(sumSquareAllCacheUb, sumSquareAllCacheUb[tempIndex], cacheId, this->cFactor,
                                currentCNum);

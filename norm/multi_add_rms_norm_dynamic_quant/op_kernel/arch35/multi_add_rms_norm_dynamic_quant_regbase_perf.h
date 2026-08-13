@@ -321,10 +321,10 @@ private:
     __aicore__ inline void CalculateXAdd(LocalTensor<float>& xLocal1, LocalTensor<T_X>& xLocal2,
                                          LocalTensor<T_X>& xOutLocal, LocalTensor<float>& xOutTmpLocal, uint32_t realM)
     {
-        __local_mem__ float* x1InUb = (__local_mem__ float*)xLocal1.GetPhyAddr(); // Σx1 已是 fp32
-        __local_mem__ T_X* x2InUb = (__local_mem__ T_X*)xLocal2.GetPhyAddr();
-        __local_mem__ T_X* xOutInUb = (__local_mem__ T_X*)xOutLocal.GetPhyAddr();
-        __local_mem__ float* xOutTmp = (__local_mem__ float*)xOutTmpLocal.GetPhyAddr();
+        __ubuf__ float* x1InUb = (__ubuf__ float*)xLocal1.GetPhyAddr(); // Σx1 已是 fp32
+        __ubuf__ T_X* x2InUb = (__ubuf__ T_X*)xLocal2.GetPhyAddr();
+        __ubuf__ T_X* xOutInUb = (__ubuf__ T_X*)xOutLocal.GetPhyAddr();
+        __ubuf__ float* xOutTmp = (__ubuf__ float*)xOutTmpLocal.GetPhyAddr();
 
         uint32_t sreg = realM * baseNDtypeAlign_;
         uint16_t loopCount = (sreg + V_LENGTH - 1) / V_LENGTH;
@@ -342,7 +342,7 @@ private:
                 LoadRegForDtype<T_X>(x2InUb, x2, pregLoop, offset);
                 Add(xSum, x1, x2, pregLoop);
                 StoreRegForDtype<T_X>(xOutInUb, xSum, pregLoop, offset);
-                DataCopy<float, StoreDist::DIST_NORM_B32>(xOutTmp + offset, xSum, pregLoop);
+                StoreAlign<float, StoreDist::DIST_NORM_B32>(xOutTmp + offset, xSum, pregLoop);
             }
         }
     }
@@ -357,19 +357,19 @@ private:
     {
         uint16_t repeatTimes = (uint16_t)CeilDivision(calCount, V_LENGTH);
         uint16_t curAloops = static_cast<uint16_t>(realM);
-        __local_mem__ T_XPF32* xAddr = (__ubuf__ T_XPF32*)xLocal.GetPhyAddr();
-        __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
-        __local_mem__ T_GAMMA* gammaAddr = (__ubuf__ T_GAMMA*)gammaLocal.GetPhyAddr();
-        __local_mem__ T_GAMMA* betaAddr;
+        __ubuf__ T_XPF32* xAddr = (__ubuf__ T_XPF32*)xLocal.GetPhyAddr();
+        __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+        __ubuf__ T_GAMMA* gammaAddr = (__ubuf__ T_GAMMA*)gammaLocal.GetPhyAddr();
+        __ubuf__ T_GAMMA* betaAddr;
         if constexpr (HAS_BETA) {
             betaAddr = (__ubuf__ T_GAMMA*)betaLocal.GetPhyAddr();
         }
-        __local_mem__ T_SMOOTHSCALE* smoothScaleAddr;
+        __ubuf__ T_SMOOTHSCALE* smoothScaleAddr;
         if constexpr (HAS_SMOOTH_SCALE) {
             smoothScaleAddr = (__ubuf__ T_SMOOTHSCALE*)smoothScaleLocal.GetPhyAddr();
         }
-        __local_mem__ float* scaleAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
-        __local_mem__ float* yTmpAddr = (__ubuf__ float*)yTmpLocal.GetPhyAddr();
+        __ubuf__ float* scaleAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
+        __ubuf__ float* yTmpAddr = (__ubuf__ float*)yTmpLocal.GetPhyAddr();
 
         __VEC_SCOPE__
         {
@@ -382,7 +382,7 @@ private:
 
             for (uint16_t curA = 0; curA < curAloops; curA++) {
                 Duplicate(scaleReg, static_cast<float>(-INFINITY), maskRegFull); // Abs before reducemax, scaleReg >= 0
-                DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(curA));
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(curA));
                 uint32_t sregElewiseNum = calCount;
                 for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
                     maskReg = UpdateMask<float>(sregElewiseNum);
@@ -401,16 +401,16 @@ private:
                     }
                     if constexpr (HAS_SMOOTH_SCALE) {
                         Mul(yRegFp32, xRegFp32, smoothScaleRegFp32, maskReg);
-                        DataCopy<float>(yTmpAddr + curA * baseNB32Align_ + idx * V_LENGTH, yRegFp32, maskReg);
+                        StoreAlign<float>(yTmpAddr + curA * baseNB32Align_ + idx * V_LENGTH, yRegFp32, maskReg);
                         Abs(yRegFp32, yRegFp32, maskReg);               // VF abs is zeroing mode
                         Max(scaleReg, scaleReg, yRegFp32, maskRegFull); // Using full mask
                     } else {
-                        DataCopy<float>(yTmpAddr + curA * baseNB32Align_ + idx * V_LENGTH, xRegFp32, maskReg);
+                        StoreAlign<float>(yTmpAddr + curA * baseNB32Align_ + idx * V_LENGTH, xRegFp32, maskReg);
                         Abs(yRegFp32, xRegFp32, maskReg);               // VF abs is zeroing mode
                         Max(scaleReg, scaleReg, yRegFp32, maskRegFull); // Using full mask
                     }
                 }
-                ReduceMax(scaleReg, scaleReg, maskRegFull);
+                Reduce<ReduceType::MAX>(scaleReg, scaleReg, maskRegFull);
                 if constexpr (IsSameType<T_YB8, int8_t>::value) {
                     Muls(scaleReg, scaleReg, DIV_FACTOR_INT8, maskRegOne);
                 } else if constexpr (IsSameType<T_YB8, fp8_e4m3fn_t>::value) {
@@ -420,7 +420,7 @@ private:
                 } else if constexpr (IsSameType<T_YB8, hifloat8_t>::value) {
                     Muls(scaleReg, scaleReg, DIV_FACTOR_HIFP8, maskRegOne);
                 }
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr + curA, scaleReg, maskRegOne);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr + curA, scaleReg, maskRegOne);
             }
         }
     }
@@ -432,9 +432,9 @@ private:
         uint16_t repeatTimes = (uint16_t)CeilDivision(calCount, V_LENGTH);
         uint16_t curAloops = static_cast<uint16_t>(realM);
 
-        __local_mem__ T_YB8* yAddr = (__ubuf__ T_YB8*)yLocal.GetPhyAddr();
-        __local_mem__ float* scaleAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
-        __local_mem__ float* yTmpAddr = (__ubuf__ float*)yTmpLocal.GetPhyAddr();
+        __ubuf__ T_YB8* yAddr = (__ubuf__ T_YB8*)yLocal.GetPhyAddr();
+        __ubuf__ float* scaleAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
+        __ubuf__ float* yTmpAddr = (__ubuf__ float*)yTmpLocal.GetPhyAddr();
 
         __VEC_SCOPE__
         {
@@ -445,10 +445,10 @@ private:
             MaskReg maskReg;
             for (uint16_t curA = 0; curA < curAloops; curA++) {
                 uint32_t sregElewiseNum = calCount;
-                DataCopy<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr + curA);
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr + curA);
                 for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
                     maskReg = UpdateMask<float>(sregElewiseNum);
-                    DataCopy<float>(yRegFp32, yTmpAddr + curA * baseNB32Align_ + idx * V_LENGTH);
+                    LoadAlign<float>(yRegFp32, yTmpAddr + curA * baseNB32Align_ + idx * V_LENGTH);
                     Div(yRegFp32, yRegFp32, scaleReg, maskReg);
                     if constexpr (IsSameType<T_YB8, int8_t>::value) {
                         Truncate<float, RoundMode::CAST_RINT>(yRegFp32Tmp, yRegFp32, maskReg);
@@ -460,8 +460,8 @@ private:
                     } else if constexpr (IsSameType<T_YB8, hifloat8_t>::value) {
                         Cast<T_YB8, float, castTraitFp322Hifp8>(yReg, yRegFp32, maskReg);
                     }
-                    DataCopy<T_YB8, StoreDist::DIST_PACK4_B32>(yAddr + curA * baseNB8Align_ + idx * V_LENGTH, yReg,
-                                                               maskReg);
+                    StoreAlign<T_YB8, StoreDist::DIST_PACK4_B32>(yAddr + curA * baseNB8Align_ + idx * V_LENGTH, yReg,
+                                                                 maskReg);
                 }
             }
         }

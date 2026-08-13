@@ -112,7 +112,7 @@ private:
         const uint64_t width = n < kMask ? n : kMask;
         const int32_t repeat = static_cast<int32_t>((n + width - 1) / width);
         UnaryRepeatParams cmpParams{1, 1, 8, 8};
-        CompareScalar(mask, abs, delta_, CMPMODE::LE, width, repeat, cmpParams);
+        Compares(mask, abs, delta_, CMPMODE::LE, width, repeat, cmpParams);
         PipeBarrier<PIPE_V>();
         BinaryRepeatParams selParams{1, 1, 1, 8, 8, 8};
         if constexpr (kUpcast) {

@@ -23,7 +23,7 @@ __aicore__ inline void AdaLayerNormND<X_DTYPE, WEIGHT_DTYPE, OP_CODE>::ComputeMe
     PipeBarrier<PIPE_V>();
     SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
     WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
-    ReduceSum(tmpFloat, tmpFloat, tmpFloat, dataCount);
+    Reduce<ReduceType::SUM>(tmpFloat, tmpFloat, tmpFloat, dataCount);
     SetFlag<HardEvent::V_S>(eventIdVToS);
     WaitFlag<HardEvent::V_S>(eventIdVToS);
     meanValue += tmpFloat.GetValue(0);
@@ -41,7 +41,7 @@ __aicore__ inline void AdaLayerNormND<X_DTYPE, WEIGHT_DTYPE, OP_CODE>::ComputeVa
     PipeBarrier<PIPE_V>();
     Muls(tmpFloat, tmpFloat, aveFactor, dataCount);
     PipeBarrier<PIPE_V>();
-    ReduceSum(tmpFloat, tmpFloat, tmpFloat, dataCount);
+    Reduce<ReduceType::SUM>(tmpFloat, tmpFloat, tmpFloat, dataCount);
     SetFlag<HardEvent::V_S>(eventIdVToS);
     WaitFlag<HardEvent::V_S>(eventIdVToS);
     varValue += tmpFloat.GetValue(0);
@@ -159,7 +159,8 @@ __aicore__ inline void AdaLayerNormND<X_DTYPE, WEIGHT_DTYPE, OP_CODE>::MultiCalM
     Muls(meanFloat, xFloat, aveFactor, range.dataCount);
     PipeBarrier<PIPE_V>();
     for (int64_t rowIdx = 0; rowIdx < range.actualRowNum; rowIdx++) {
-        ReduceSum(reduceFloat[rowIdx], meanFloat[rowIdx * hiddenDimCeil], meanFloat[rowIdx * hiddenDimCeil], hiddenDim);
+        Reduce<ReduceType::SUM>(reduceFloat[rowIdx], meanFloat[rowIdx * hiddenDimCeil],
+                                meanFloat[rowIdx * hiddenDimCeil], hiddenDim);
     }
     PipeBarrier<PIPE_V>();
     if constexpr (OP_CODE == BASE_V2_OP_CODE) {
@@ -178,7 +179,8 @@ __aicore__ inline void AdaLayerNormND<X_DTYPE, WEIGHT_DTYPE, OP_CODE>::MultiCalM
     Muls(xFloat, xFloat, aveFactor, range.dataCount);
     PipeBarrier<PIPE_V>();
     for (int64_t rowIdx = 0; rowIdx < range.actualRowNum; rowIdx++) {
-        ReduceSum(reduceFloat[rowIdx], xFloat[rowIdx * hiddenDimCeil], xFloat[rowIdx * hiddenDimCeil], hiddenDim);
+        Reduce<ReduceType::SUM>(reduceFloat[rowIdx], xFloat[rowIdx * hiddenDimCeil], xFloat[rowIdx * hiddenDimCeil],
+                                hiddenDim);
     }
     PipeBarrier<PIPE_V>();
     Adds(reduceFloat, reduceFloat, epsilon, range.actualRowNum);
@@ -226,7 +228,7 @@ __aicore__ inline void AdaLayerNormND<X_DTYPE, WEIGHT_DTYPE, OP_CODE>::SingleLay
 {
     Muls(meanFloat, xFloat, aveFactor, hiddenDim);
     PipeBarrier<PIPE_V>();
-    ReduceSum(reduceFloat, meanFloat, meanFloat, hiddenDim);
+    Reduce<ReduceType::SUM>(reduceFloat, meanFloat, meanFloat, hiddenDim);
     SetFlag<HardEvent::V_S>(eventIdVToS);
     WaitFlag<HardEvent::V_S>(eventIdVToS);
     float meanValue = reduceFloat.GetValue(0);
@@ -240,7 +242,7 @@ __aicore__ inline void AdaLayerNormND<X_DTYPE, WEIGHT_DTYPE, OP_CODE>::SingleLay
     PipeBarrier<PIPE_V>();
     Muls(xFloat, xFloat, aveFactor, hiddenDim);
     PipeBarrier<PIPE_V>();
-    ReduceSum(reduceFloat, xFloat, xFloat, hiddenDim);
+    Reduce<ReduceType::SUM>(reduceFloat, xFloat, xFloat, hiddenDim);
     if constexpr (OP_CODE != QUANT_OP_CODE) {
         SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
         WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);

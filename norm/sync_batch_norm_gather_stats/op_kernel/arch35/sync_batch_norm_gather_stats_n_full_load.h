@@ -112,7 +112,7 @@ public:
 
         Cast(castCountUb, countUb, RoundMode::CAST_NONE, this->nLen);
         uint32_t shape[] = {1, static_cast<uint32_t>(this->nLen)};
-        ReduceSum<int64_t, AscendC::Pattern::Reduce::AR, true>(countAllUb, castCountUb, shape, false);
+        Reduce<ReduceType::SUM, int64_t, AscendC::Pattern::Reduce::AR, true>(countAllUb, castCountUb, shape, false);
         countQueue.FreeTensor(countUb);
 
         int32_t eventIDSToV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
@@ -146,14 +146,16 @@ private:
         if constexpr (std::is_same<T, float16_t>::value || std::is_same<T, bfloat16_t>::value) {
             LocalTensor<float> fp32SumUb = castSumBuff.Get<float>();
             Cast(fp32SumUb, sumUb, RoundMode::CAST_NONE, this->nLen * currentCAlignNum);
-            ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(sumAllUb, fp32SumUb, shape, false);
+            Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::RA, true>(sumAllUb, fp32SumUb, shape, false);
 
             LocalTensor<float> fp32SquareSumUb = castSquareSumBuff.Get<float>();
             Cast(fp32SquareSumUb, squareSumUb, RoundMode::CAST_NONE, this->nLen * currentCAlignNum);
-            ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(squareSumAllUb, fp32SquareSumUb, shape, false);
+            Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::RA, true>(squareSumAllUb, fp32SquareSumUb, shape,
+                                                                               false);
         } else {
-            ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(sumAllUb, sumUb, shape, false);
-            ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(squareSumAllUb, squareSumUb, shape, false);
+            Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::RA, true>(sumAllUb, sumUb, shape, false);
+            Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::RA, true>(squareSumAllUb, squareSumUb, shape,
+                                                                               false);
         }
 
         sumQueue.FreeTensor(sumUb);

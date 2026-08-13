@@ -34,7 +34,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::singleLineProcessVF(
-    __local_mem__ computeType* yAddr, __local_mem__ TYPE_ORIG_X* gradAddr, __local_mem__ TYPE_ARGMAX* argmaxAddr)
+    __ubuf__ computeType* yAddr, __ubuf__ TYPE_ORIG_X* gradAddr, __ubuf__ TYPE_ARGMAX* argmaxAddr)
 {
     int64_t wOutput = wOutput_;
     int64_t wOutputActual = wOutputActual_;
@@ -165,7 +165,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 }
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::multipleLineHwProcessVF(
-    __local_mem__ computeType* yAddr, __local_mem__ TYPE_ORIG_X* gradAddr, __local_mem__ TYPE_ARGMAX* argmaxAddr)
+    __ubuf__ computeType* yAddr, __ubuf__ TYPE_ORIG_X* gradAddr, __ubuf__ TYPE_ARGMAX* argmaxAddr)
 {
     int64_t wOutput = wOutput_;
     int64_t hOutput = hOutput_;
@@ -435,7 +435,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::multipleLineDhwProcessVF(
-    __local_mem__ computeType* yAddr, __local_mem__ TYPE_ORIG_X* gradAddr, __local_mem__ TYPE_ARGMAX* argmaxAddr)
+    __ubuf__ computeType* yAddr, __ubuf__ TYPE_ORIG_X* gradAddr, __ubuf__ TYPE_ARGMAX* argmaxAddr)
 {
     int64_t wOutput = wOutput_;
     int64_t hOutput = hOutput_;
@@ -1028,8 +1028,8 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::multipleLineProcessVF2(
-    __local_mem__ computeType* yAddr, __local_mem__ TYPE_ORIG_X* gradAddr, __local_mem__ TYPE_ARGMAX* argmaxAddr,
-    __local_mem__ uint32_t* helpAddr)
+    __ubuf__ computeType* yAddr, __ubuf__ TYPE_ORIG_X* gradAddr, __ubuf__ TYPE_ARGMAX* argmaxAddr,
+    __ubuf__ uint32_t* helpAddr)
 {
     int64_t wOutput = wOutput_;
     int64_t wOutputActual = wOutputActual_;
@@ -1107,17 +1107,18 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                       wArgmaxAligned);
         AscendC::MicroAPI::MaskReg
             allMask = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-        AscendC::MicroAPI::DataCopy(helpAddr, initial4DRegGrad, allMask);
-        AscendC::MicroAPI::DataCopy(helpAddr + V_REG_SIZE / sizeof(uint32_t), initial4DRegGradOne, allMask);
-        AscendC::MicroAPI::DataCopy(helpAddr + INDEX_TWO * V_REG_SIZE / sizeof(uint32_t), initial3DRegGrad, allMask);
-        AscendC::MicroAPI::DataCopy(helpAddr + INDEX_THREE * V_REG_SIZE / sizeof(uint32_t), initial3DRegGradOne,
-                                    allMask);
-        AscendC::MicroAPI::DataCopy(helpAddr + INDEX_FOUR * V_REG_SIZE / sizeof(uint32_t), initial2DRegGrad, allMask);
-        AscendC::MicroAPI::DataCopy(helpAddr + INDEX_FIVE * V_REG_SIZE / sizeof(uint32_t), initial2DRegGradOne,
-                                    allMask);
-        AscendC::MicroAPI::DataCopy(helpAddr + INDEX_SIX * V_REG_SIZE / sizeof(uint32_t), initial4DRegGradDW, allMask);
-        AscendC::MicroAPI::DataCopy(helpAddr + INDEX_SEVEN * V_REG_SIZE / sizeof(uint32_t), initial4DRegGradOneHD,
-                                    allMask);
+        AscendC::MicroAPI::StoreAlign(helpAddr, initial4DRegGrad, allMask);
+        AscendC::MicroAPI::StoreAlign(helpAddr + V_REG_SIZE / sizeof(uint32_t), initial4DRegGradOne, allMask);
+        AscendC::MicroAPI::StoreAlign(helpAddr + INDEX_TWO * V_REG_SIZE / sizeof(uint32_t), initial3DRegGrad, allMask);
+        AscendC::MicroAPI::StoreAlign(helpAddr + INDEX_THREE * V_REG_SIZE / sizeof(uint32_t), initial3DRegGradOne,
+                                      allMask);
+        AscendC::MicroAPI::StoreAlign(helpAddr + INDEX_FOUR * V_REG_SIZE / sizeof(uint32_t), initial2DRegGrad, allMask);
+        AscendC::MicroAPI::StoreAlign(helpAddr + INDEX_FIVE * V_REG_SIZE / sizeof(uint32_t), initial2DRegGradOne,
+                                      allMask);
+        AscendC::MicroAPI::StoreAlign(helpAddr + INDEX_SIX * V_REG_SIZE / sizeof(uint32_t), initial4DRegGradDW,
+                                      allMask);
+        AscendC::MicroAPI::StoreAlign(helpAddr + INDEX_SEVEN * V_REG_SIZE / sizeof(uint32_t), initial4DRegGradOneHD,
+                                      allMask);
     }
     __VEC_SCOPE__
     {
@@ -1149,14 +1150,14 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                             dArgmaxActual * hArgmaxActual, wArgmaxActual, wFullBatchCount);
         Gen2DIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initial2DRegIndexOne, dArgmaxActual * hArgmaxActual,
                       wArgmaxActual);
-        AscendC::MicroAPI::DataCopy(helpAddr + 8 * V_REG_SIZE / sizeof(uint32_t), initial4DRegIndex, allMask);
-        AscendC::MicroAPI::DataCopy(helpAddr + 9 * V_REG_SIZE / sizeof(uint32_t), initial4DRegIndexOne, allMask);
-        AscendC::MicroAPI::DataCopy(helpAddr + 10 * V_REG_SIZE / sizeof(uint32_t), initial3DRegIndex, allMask);
-        AscendC::MicroAPI::DataCopy(helpAddr + 11 * V_REG_SIZE / sizeof(uint32_t), initial3DRegIndexOne, allMask);
-        AscendC::MicroAPI::DataCopy(helpAddr + 12 * V_REG_SIZE / sizeof(uint32_t), initial2DRegIndex, allMask);
-        AscendC::MicroAPI::DataCopy(helpAddr + 13 * V_REG_SIZE / sizeof(uint32_t), initial2DRegIndexOne, allMask);
-        AscendC::MicroAPI::DataCopy(helpAddr + 14 * V_REG_SIZE / sizeof(uint32_t), initial4DRegIndexDW, allMask);
-        AscendC::MicroAPI::DataCopy(helpAddr + 15 * V_REG_SIZE / sizeof(uint32_t), initial4DRegIndexOneHD, allMask);
+        AscendC::MicroAPI::StoreAlign(helpAddr + 8 * V_REG_SIZE / sizeof(uint32_t), initial4DRegIndex, allMask);
+        AscendC::MicroAPI::StoreAlign(helpAddr + 9 * V_REG_SIZE / sizeof(uint32_t), initial4DRegIndexOne, allMask);
+        AscendC::MicroAPI::StoreAlign(helpAddr + 10 * V_REG_SIZE / sizeof(uint32_t), initial3DRegIndex, allMask);
+        AscendC::MicroAPI::StoreAlign(helpAddr + 11 * V_REG_SIZE / sizeof(uint32_t), initial3DRegIndexOne, allMask);
+        AscendC::MicroAPI::StoreAlign(helpAddr + 12 * V_REG_SIZE / sizeof(uint32_t), initial2DRegIndex, allMask);
+        AscendC::MicroAPI::StoreAlign(helpAddr + 13 * V_REG_SIZE / sizeof(uint32_t), initial2DRegIndexOne, allMask);
+        AscendC::MicroAPI::StoreAlign(helpAddr + 14 * V_REG_SIZE / sizeof(uint32_t), initial4DRegIndexDW, allMask);
+        AscendC::MicroAPI::StoreAlign(helpAddr + 15 * V_REG_SIZE / sizeof(uint32_t), initial4DRegIndexOneHD, allMask);
     }
     for (uint16_t highBlockIdx = 0; highBlockIdx < highBlockConcurrentCount; ++highBlockIdx) {
         uint32_t highArgmaxOffset = highBlockIdx * highConcurrentCount * dArgmaxActual * hArgmaxActual * wArgmaxAligned;
@@ -1191,8 +1192,8 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                         AscendC::MicroAPI::Duplicate(hwOutputConstReg, T3(wOutput_ * hOutput_));
                         AscendC::MicroAPI::MaskReg
                             allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                        AscendC::MicroAPI::DataCopy(initial4DRegGrad, helpAddr);
-                        AscendC::MicroAPI::DataCopy(initial4DRegIndex, helpAddr + 8 * V_REG_SIZE / sizeof(uint32_t));
+                        AscendC::MicroAPI::LoadAlign(initial4DRegGrad, helpAddr);
+                        AscendC::MicroAPI::LoadAlign(initial4DRegIndex, helpAddr + 8 * V_REG_SIZE / sizeof(uint32_t));
 
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial4DRegIndex, indexOffset, allMaskU32);
                         AscendC::MicroAPI::Adds(parallelRegGrad, initial4DRegGrad, offset, allMaskU32);
@@ -1233,8 +1234,9 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                         AscendC::MicroAPI::Duplicate(hwOutputConstReg, T3(wOutput_ * hOutput_));
                         AscendC::MicroAPI::MaskReg
                             allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                        AscendC::MicroAPI::DataCopy(initial4DRegGradOne, helpAddr + V_REG_SIZE / sizeof(uint32_t));
-                        AscendC::MicroAPI::DataCopy(initial4DRegIndexOne, helpAddr + 9 * V_REG_SIZE / sizeof(uint32_t));
+                        AscendC::MicroAPI::LoadAlign(initial4DRegGradOne, helpAddr + V_REG_SIZE / sizeof(uint32_t));
+                        AscendC::MicroAPI::LoadAlign(initial4DRegIndexOne,
+                                                     helpAddr + 9 * V_REG_SIZE / sizeof(uint32_t));
 
                         AscendC::MicroAPI::Adds(parallelRegGrad, initial4DRegGradOne, offset, allMaskU32);
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial4DRegIndexOne, indexOffset, allMaskU32);
@@ -1282,9 +1284,10 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                         AscendC::MicroAPI::Duplicate(hwOutputConstReg, T3(wOutput_ * hOutput_));
                         AscendC::MicroAPI::MaskReg
                             allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                        AscendC::MicroAPI::DataCopy(initial4DRegGradDW,
-                                                    helpAddr + INDEX_SIX * V_REG_SIZE / sizeof(uint32_t));
-                        AscendC::MicroAPI::DataCopy(initial4DRegIndexDW, helpAddr + 14 * V_REG_SIZE / sizeof(uint32_t));
+                        AscendC::MicroAPI::LoadAlign(initial4DRegGradDW,
+                                                     helpAddr + INDEX_SIX * V_REG_SIZE / sizeof(uint32_t));
+                        AscendC::MicroAPI::LoadAlign(initial4DRegIndexDW,
+                                                     helpAddr + 14 * V_REG_SIZE / sizeof(uint32_t));
 
                         AscendC::MicroAPI::Adds(parallelRegGrad, initial4DRegGradDW, offset, allMaskU32);
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial4DRegIndexDW, indexOffset, allMaskU32);
@@ -1324,10 +1327,10 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                         AscendC::MicroAPI::Duplicate(hwOutputConstReg, T3(wOutput_ * hOutput_));
                         AscendC::MicroAPI::MaskReg
                             allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                        AscendC::MicroAPI::DataCopy(initial4DRegGradOneHD,
-                                                    helpAddr + INDEX_SEVEN * V_REG_SIZE / sizeof(uint32_t));
-                        AscendC::MicroAPI::DataCopy(initial4DRegIndexOneHD,
-                                                    helpAddr + 15 * V_REG_SIZE / sizeof(uint32_t));
+                        AscendC::MicroAPI::LoadAlign(initial4DRegGradOneHD,
+                                                     helpAddr + INDEX_SEVEN * V_REG_SIZE / sizeof(uint32_t));
+                        AscendC::MicroAPI::LoadAlign(initial4DRegIndexOneHD,
+                                                     helpAddr + 15 * V_REG_SIZE / sizeof(uint32_t));
 
                         AscendC::MicroAPI::Adds(parallelRegGrad, initial4DRegGradOneHD, offset, allMaskU32);
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial4DRegIndexOneHD, indexOffset, allMaskU32);
@@ -1379,9 +1382,9 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                         AscendC::MicroAPI::Duplicate(hwOutputConstReg, T3(wOutput_ * hOutput_));
                         AscendC::MicroAPI::MaskReg
                             allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                        AscendC::MicroAPI::DataCopy(initial3DRegGrad,
-                                                    helpAddr + INDEX_TWO * V_REG_SIZE / sizeof(uint32_t));
-                        AscendC::MicroAPI::DataCopy(initial3DRegIndex, helpAddr + 10 * V_REG_SIZE / sizeof(uint32_t));
+                        AscendC::MicroAPI::LoadAlign(initial3DRegGrad,
+                                                     helpAddr + INDEX_TWO * V_REG_SIZE / sizeof(uint32_t));
+                        AscendC::MicroAPI::LoadAlign(initial3DRegIndex, helpAddr + 10 * V_REG_SIZE / sizeof(uint32_t));
 
                         AscendC::MicroAPI::Adds(parallelRegGrad, initial3DRegGrad, offset, allMaskU32);
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial3DRegIndex, indexOffset, allMaskU32);
@@ -1424,10 +1427,10 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                         AscendC::MicroAPI::Duplicate(hwOutputConstReg, T3(wOutput_ * hOutput_));
                         AscendC::MicroAPI::MaskReg
                             allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                        AscendC::MicroAPI::DataCopy(initial3DRegGradOne,
-                                                    helpAddr + INDEX_THREE * V_REG_SIZE / sizeof(uint32_t));
-                        AscendC::MicroAPI::DataCopy(initial3DRegIndexOne,
-                                                    helpAddr + 11 * V_REG_SIZE / sizeof(uint32_t));
+                        AscendC::MicroAPI::LoadAlign(initial3DRegGradOne,
+                                                     helpAddr + INDEX_THREE * V_REG_SIZE / sizeof(uint32_t));
+                        AscendC::MicroAPI::LoadAlign(initial3DRegIndexOne,
+                                                     helpAddr + 11 * V_REG_SIZE / sizeof(uint32_t));
 
                         AscendC::MicroAPI::Adds(parallelRegGrad, initial3DRegGradOne, offset, allMaskU32);
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial3DRegIndexOne, indexOffset, allMaskU32);
@@ -1479,9 +1482,9 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                         AscendC::MicroAPI::Duplicate(hwOutputConstReg, T3(wOutput_ * hOutput_));
                         AscendC::MicroAPI::MaskReg
                             allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                        AscendC::MicroAPI::DataCopy(initial2DRegGrad,
-                                                    helpAddr + INDEX_FOUR * V_REG_SIZE / sizeof(uint32_t));
-                        AscendC::MicroAPI::DataCopy(initial2DRegIndex, helpAddr + 12 * V_REG_SIZE / sizeof(uint32_t));
+                        AscendC::MicroAPI::LoadAlign(initial2DRegGrad,
+                                                     helpAddr + INDEX_FOUR * V_REG_SIZE / sizeof(uint32_t));
+                        AscendC::MicroAPI::LoadAlign(initial2DRegIndex, helpAddr + 12 * V_REG_SIZE / sizeof(uint32_t));
 
                         AscendC::MicroAPI::Adds(parallelRegGrad, initial2DRegGrad, offset, allMaskU32);
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial2DRegIndex, indexOffset, allMaskU32);
@@ -1525,10 +1528,10 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                         AscendC::MicroAPI::Duplicate(hwOutputConstReg, T3(wOutput_ * hOutput_));
                         AscendC::MicroAPI::MaskReg
                             allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                        AscendC::MicroAPI::DataCopy(initial2DRegGradOne,
-                                                    helpAddr + INDEX_FIVE * V_REG_SIZE / sizeof(uint32_t));
-                        AscendC::MicroAPI::DataCopy(initial2DRegIndexOne,
-                                                    helpAddr + 13 * V_REG_SIZE / sizeof(uint32_t));
+                        AscendC::MicroAPI::LoadAlign(initial2DRegGradOne,
+                                                     helpAddr + INDEX_FIVE * V_REG_SIZE / sizeof(uint32_t));
+                        AscendC::MicroAPI::LoadAlign(initial2DRegIndexOne,
+                                                     helpAddr + 13 * V_REG_SIZE / sizeof(uint32_t));
 
                         AscendC::MicroAPI::Adds(parallelRegGrad, initial2DRegGradOne, offset, allMaskU32);
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial2DRegIndexOne, indexOffset, allMaskU32);
@@ -1578,8 +1581,8 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                     AscendC::MicroAPI::Duplicate(hwOutputConstReg, T3(wOutput_ * hOutput_));
                     AscendC::MicroAPI::MaskReg
                         allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                    AscendC::MicroAPI::DataCopy(initial4DRegGrad, helpAddr);
-                    AscendC::MicroAPI::DataCopy(initial4DRegIndex, helpAddr + 8 * V_REG_SIZE / sizeof(uint32_t));
+                    AscendC::MicroAPI::LoadAlign(initial4DRegGrad, helpAddr);
+                    AscendC::MicroAPI::LoadAlign(initial4DRegIndex, helpAddr + 8 * V_REG_SIZE / sizeof(uint32_t));
 
                     AscendC::MicroAPI::Adds(parallelRegGrad, initial4DRegGrad, offset, allMaskU32);
                     AscendC::MicroAPI::Adds(parallelRegIndex, initial4DRegIndex, indexOffset, allMaskU32);
@@ -1617,8 +1620,8 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                     AscendC::MicroAPI::Duplicate(hwOutputConstReg, T3(wOutput_ * hOutput_));
                     AscendC::MicroAPI::MaskReg
                         allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                    AscendC::MicroAPI::DataCopy(initial4DRegGradOne, helpAddr + V_REG_SIZE / sizeof(uint32_t));
-                    AscendC::MicroAPI::DataCopy(initial4DRegIndexOne, helpAddr + 9 * V_REG_SIZE / sizeof(uint32_t));
+                    AscendC::MicroAPI::LoadAlign(initial4DRegGradOne, helpAddr + V_REG_SIZE / sizeof(uint32_t));
+                    AscendC::MicroAPI::LoadAlign(initial4DRegIndexOne, helpAddr + 9 * V_REG_SIZE / sizeof(uint32_t));
 
                     AscendC::MicroAPI::Adds(parallelRegGrad, initial4DRegGradOne, offset, allMaskU32);
                     AscendC::MicroAPI::Adds(parallelRegIndex, initial4DRegIndexOne, indexOffset, allMaskU32);
@@ -1661,9 +1664,9 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                     AscendC::MicroAPI::Duplicate(hwOutputConstReg, T3(wOutput_ * hOutput_));
                     AscendC::MicroAPI::MaskReg
                         allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                    AscendC::MicroAPI::DataCopy(initial4DRegGradDW,
-                                                helpAddr + INDEX_SIX * V_REG_SIZE / sizeof(uint32_t));
-                    AscendC::MicroAPI::DataCopy(initial4DRegIndexDW, helpAddr + 14 * V_REG_SIZE / sizeof(uint32_t));
+                    AscendC::MicroAPI::LoadAlign(initial4DRegGradDW,
+                                                 helpAddr + INDEX_SIX * V_REG_SIZE / sizeof(uint32_t));
+                    AscendC::MicroAPI::LoadAlign(initial4DRegIndexDW, helpAddr + 14 * V_REG_SIZE / sizeof(uint32_t));
 
                     AscendC::MicroAPI::Adds(parallelRegGrad, initial4DRegGradDW, offset, allMaskU32);
                     AscendC::MicroAPI::Adds(parallelRegIndex, initial4DRegIndexDW, indexOffset, allMaskU32);
@@ -1703,9 +1706,9 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                     AscendC::MicroAPI::Duplicate(hwOutputConstReg, T3(wOutput_ * hOutput_));
                     AscendC::MicroAPI::MaskReg
                         allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                    AscendC::MicroAPI::DataCopy(initial4DRegGradOneHD,
-                                                helpAddr + INDEX_SEVEN * V_REG_SIZE / sizeof(uint32_t));
-                    AscendC::MicroAPI::DataCopy(initial4DRegIndexOneHD, helpAddr + 15 * V_REG_SIZE / sizeof(uint32_t));
+                    AscendC::MicroAPI::LoadAlign(initial4DRegGradOneHD,
+                                                 helpAddr + INDEX_SEVEN * V_REG_SIZE / sizeof(uint32_t));
+                    AscendC::MicroAPI::LoadAlign(initial4DRegIndexOneHD, helpAddr + 15 * V_REG_SIZE / sizeof(uint32_t));
 
                     AscendC::MicroAPI::Adds(parallelRegGrad, initial4DRegGradOneHD, offset, allMaskU32);
                     AscendC::MicroAPI::Adds(parallelRegIndex, initial4DRegIndexOneHD, indexOffset, allMaskU32);
@@ -1753,8 +1756,9 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                     AscendC::MicroAPI::Duplicate(hwOutputConstReg, T3(wOutput_ * hOutput_));
                     AscendC::MicroAPI::MaskReg
                         allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                    AscendC::MicroAPI::DataCopy(initial3DRegGrad, helpAddr + INDEX_TWO * V_REG_SIZE / sizeof(uint32_t));
-                    AscendC::MicroAPI::DataCopy(initial3DRegIndex, helpAddr + 10 * V_REG_SIZE / sizeof(uint32_t));
+                    AscendC::MicroAPI::LoadAlign(initial3DRegGrad,
+                                                 helpAddr + INDEX_TWO * V_REG_SIZE / sizeof(uint32_t));
+                    AscendC::MicroAPI::LoadAlign(initial3DRegIndex, helpAddr + 10 * V_REG_SIZE / sizeof(uint32_t));
 
                     AscendC::MicroAPI::Adds(parallelRegGrad, initial3DRegGrad, offset, allMaskU32);
                     AscendC::MicroAPI::Adds(parallelRegIndex, initial3DRegIndex, indexOffset, allMaskU32);
@@ -1797,9 +1801,9 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                     AscendC::MicroAPI::Duplicate(hwOutputConstReg, T3(wOutput_ * hOutput_));
                     AscendC::MicroAPI::MaskReg
                         allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                    AscendC::MicroAPI::DataCopy(initial3DRegGradOne,
-                                                helpAddr + INDEX_THREE * V_REG_SIZE / sizeof(uint32_t));
-                    AscendC::MicroAPI::DataCopy(initial3DRegIndexOne, helpAddr + 11 * V_REG_SIZE / sizeof(uint32_t));
+                    AscendC::MicroAPI::LoadAlign(initial3DRegGradOne,
+                                                 helpAddr + INDEX_THREE * V_REG_SIZE / sizeof(uint32_t));
+                    AscendC::MicroAPI::LoadAlign(initial3DRegIndexOne, helpAddr + 11 * V_REG_SIZE / sizeof(uint32_t));
 
                     AscendC::MicroAPI::Adds(parallelRegGrad, initial3DRegGradOne, offset, allMaskU32);
                     AscendC::MicroAPI::Adds(parallelRegIndex, initial3DRegIndexOne, indexOffset, allMaskU32);
@@ -1847,9 +1851,9 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                     AscendC::MicroAPI::Duplicate(hwOutputConstReg, T3(wOutput_ * hOutput_));
                     AscendC::MicroAPI::MaskReg
                         allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                    AscendC::MicroAPI::DataCopy(initial2DRegGrad,
-                                                helpAddr + INDEX_FOUR * V_REG_SIZE / sizeof(uint32_t));
-                    AscendC::MicroAPI::DataCopy(initial2DRegIndex, helpAddr + 12 * V_REG_SIZE / sizeof(uint32_t));
+                    AscendC::MicroAPI::LoadAlign(initial2DRegGrad,
+                                                 helpAddr + INDEX_FOUR * V_REG_SIZE / sizeof(uint32_t));
+                    AscendC::MicroAPI::LoadAlign(initial2DRegIndex, helpAddr + 12 * V_REG_SIZE / sizeof(uint32_t));
 
                     AscendC::MicroAPI::Adds(parallelRegGrad, initial2DRegGrad, offset, allMaskU32);
                     AscendC::MicroAPI::Adds(parallelRegIndex, initial2DRegIndex, indexOffset, allMaskU32);
@@ -1894,9 +1898,9 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                     AscendC::MicroAPI::Duplicate(hwOutputConstReg, T3(wOutput_ * hOutput_));
                     AscendC::MicroAPI::MaskReg
                         allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                    AscendC::MicroAPI::DataCopy(initial2DRegGradOne,
-                                                helpAddr + INDEX_FIVE * V_REG_SIZE / sizeof(uint32_t));
-                    AscendC::MicroAPI::DataCopy(initial2DRegIndexOne, helpAddr + 13 * V_REG_SIZE / sizeof(uint32_t));
+                    AscendC::MicroAPI::LoadAlign(initial2DRegGradOne,
+                                                 helpAddr + INDEX_FIVE * V_REG_SIZE / sizeof(uint32_t));
+                    AscendC::MicroAPI::LoadAlign(initial2DRegIndexOne, helpAddr + 13 * V_REG_SIZE / sizeof(uint32_t));
 
                     AscendC::MicroAPI::Adds(parallelRegGrad, initial2DRegGradOne, offset, allMaskU32);
                     AscendC::MicroAPI::Adds(parallelRegIndex, initial2DRegIndexOne, indexOffset, allMaskU32);

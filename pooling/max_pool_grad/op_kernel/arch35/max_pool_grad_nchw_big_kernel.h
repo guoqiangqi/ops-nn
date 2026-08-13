@@ -169,9 +169,9 @@ private:
 
         LocalTensor<T1> gradLocal = Base::gradQue_.template DeQue<T1>();
         LocalTensor<int32_t> argmaxLocal = Base::argmaxBuf_.template Get<int32_t>();
-        __local_mem__ computeType* yAddr = (__local_mem__ computeType*)yLocal.GetPhyAddr();
-        __local_mem__ T1* gradAddr = (__local_mem__ T1*)gradLocal.GetPhyAddr();
-        __local_mem__ int32_t* argmaxAddr = (__local_mem__ int32_t*)argmaxLocal.GetPhyAddr();
+        __ubuf__ computeType* yAddr = (__ubuf__ computeType*)yLocal.GetPhyAddr();
+        __ubuf__ T1* gradAddr = (__ubuf__ T1*)gradLocal.GetPhyAddr();
+        __ubuf__ int32_t* argmaxAddr = (__ubuf__ int32_t*)argmaxLocal.GetPhyAddr();
 
         Base::BackwardCompute(yAddr, gradAddr, argmaxAddr);
         PipeBarrier<PIPE_ALL>();
@@ -305,10 +305,10 @@ private:
     __aicore__ inline void InitMergeBuffer(int64_t bufferOffset, int64_t initIndex)
     {
         LocalTensor<int32_t> argmaxLocal = Base::argmaxBuf_.template Get<int32_t>();
-        __local_mem__ int32_t* argmaxAddr = (__local_mem__ int32_t*)argmaxLocal.GetPhyAddr();
+        __ubuf__ int32_t* argmaxAddr = (__ubuf__ int32_t*)argmaxLocal.GetPhyAddr();
 
         LocalTensor<float> maxValLocal = maxValBuf_.template Get<float>();
-        __local_mem__ float* maxValAddr = (__local_mem__ float*)maxValLocal.GetPhyAddr();
+        __ubuf__ float* maxValAddr = (__ubuf__ float*)maxValLocal.GetPhyAddr();
 
         const float negInf = AscendC::NumericLimits<float>::NegativeInfinity();
 
@@ -332,13 +332,13 @@ private:
     {
         LocalTensor<T1> xLocal = inputQue_.DeQue<T1>();
 
-        __local_mem__ T1* xLocalAddr = (__local_mem__ T1*)xLocal.GetPhyAddr();
+        __ubuf__ T1* xLocalAddr = (__ubuf__ T1*)xLocal.GetPhyAddr();
 
         LocalTensor<int32_t> argmaxLocal = Base::argmaxBuf_.template Get<int32_t>();
-        __local_mem__ int32_t* argmaxAddr = (__local_mem__ int32_t*)argmaxLocal.GetPhyAddr();
+        __ubuf__ int32_t* argmaxAddr = (__ubuf__ int32_t*)argmaxLocal.GetPhyAddr();
 
         LocalTensor<float> maxValLocal = maxValBuf_.template Get<float>();
-        __local_mem__ float* maxValAddr = (__local_mem__ float*)maxValLocal.GetPhyAddr();
+        __ubuf__ float* maxValAddr = (__ubuf__ float*)maxValLocal.GetPhyAddr();
 
         const float negInf = AscendC::NumericLimits<float>::NegativeInfinity();
 
@@ -373,7 +373,7 @@ private:
 
                 MicroAPI::Compare<float, CMPMODE::NE>(nanMaskReg, vd0, vd0, maskAll);
                 MicroAPI::Compare<float, CMPMODE::GT>(cmpMaskReg, vd0, res, maskAll);
-                MicroAPI::MaskXor(cmpMaskReg, cmpMaskReg, nanMaskReg, maskAll);
+                MicroAPI::Xor(cmpMaskReg, cmpMaskReg, nanMaskReg, maskAll);
                 MicroAPI::Select(res, vd0, res, cmpMaskReg);
                 MicroAPI::Select(resIndex, index, resIndex, cmpMaskReg);
                 MicroAPI::Adds(index, index, repeatElm, maskAll);
@@ -398,7 +398,7 @@ private:
 
                 MicroAPI::Compare<float, CMPMODE::NE>(curNanMaskReg, res, res, maskAll);
                 MicroAPI::Compare<float, CMPMODE::GT>(selReg, res, lastRes, maskAll);
-                MicroAPI::MaskXor(selReg, selReg, curNanMaskReg, maskAll);
+                MicroAPI::Xor(selReg, selReg, curNanMaskReg, maskAll);
 
                 MicroAPI::Select(res, res, lastRes, selReg);
                 MicroAPI::Select(realResIndex, realResIndex, lastResIndex, selReg);

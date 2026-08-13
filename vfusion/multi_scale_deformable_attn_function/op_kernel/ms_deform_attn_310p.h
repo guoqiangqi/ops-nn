@@ -424,18 +424,18 @@ __aicore__ inline void KernelMultiScaleDeformableAttn310P<T>::CoordinatesGetMask
     LocalTensor<uint8_t> maskTmpXUb, LocalTensor<uint8_t> maskTmpYUb)
 {
     // maskTmpXUb存的是大于0的合法点
-    CompareScalar<float, uint8_t, false>(maskTmpXUb, iXFpUb, 0.0f, CMPMODE::GE, MASK_PLACEHOLDER,
-                                         CAL_H_W_BLOCK / B32_MASK, {1, 1, 8, 8});
+    Compares<float, uint8_t, false>(maskTmpXUb, iXFpUb, 0.0f, CMPMODE::GE, MASK_PLACEHOLDER, CAL_H_W_BLOCK / B32_MASK,
+                                    {1, 1, 8, 8});
 
     // maskXUb存的是小于inputW_的合法点
-    CompareScalar<float, uint8_t, false>(maskXUb, iXFpUb, static_cast<float>(inputW_ - 1), CMPMODE::LE,
-                                         MASK_PLACEHOLDER, CAL_H_W_BLOCK / B32_MASK, {1, 1, 8, 8});
+    Compares<float, uint8_t, false>(maskXUb, iXFpUb, static_cast<float>(inputW_ - 1), CMPMODE::LE, MASK_PLACEHOLDER,
+                                    CAL_H_W_BLOCK / B32_MASK, {1, 1, 8, 8});
     // maskTmpYUb存的是大于0的合法点
-    CompareScalar<float, uint8_t, false>(maskTmpYUb, iYFpUb, 0.0f, CMPMODE::GE, MASK_PLACEHOLDER,
-                                         CAL_H_W_BLOCK / B32_MASK, {1, 1, 8, 8});
+    Compares<float, uint8_t, false>(maskTmpYUb, iYFpUb, 0.0f, CMPMODE::GE, MASK_PLACEHOLDER, CAL_H_W_BLOCK / B32_MASK,
+                                    {1, 1, 8, 8});
     // maskYUb存的是小于inputH_的合法点
-    CompareScalar<float, uint8_t, false>(maskYUb, iYFpUb, static_cast<float>(inputH_ - 1), CMPMODE::LE,
-                                         MASK_PLACEHOLDER, CAL_H_W_BLOCK / B32_MASK, {1, 1, 8, 8});
+    Compares<float, uint8_t, false>(maskYUb, iYFpUb, static_cast<float>(inputH_ - 1), CMPMODE::LE, MASK_PLACEHOLDER,
+                                    CAL_H_W_BLOCK / B32_MASK, {1, 1, 8, 8});
 
     PipeBarrier<PIPE_V>();
     ;

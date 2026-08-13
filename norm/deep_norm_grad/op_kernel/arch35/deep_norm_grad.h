@@ -77,8 +77,7 @@ private:
                                               uint32_t rows);
     __aicore__ inline void CopyOutFloat(TQue<QuePosition::VECOUT, 1>& queue, GlobalTensor<float>& gm, uint64_t offset,
                                         uint32_t count);
-    __aicore__ inline void StoreOutputForDtype(__local_mem__ T* dst, RegTensor<float>& src, MaskReg& mask,
-                                               uint32_t offset);
+    __aicore__ inline void StoreOutputForDtype(__ubuf__ T* dst, RegTensor<float>& src, MaskReg& mask, uint32_t offset);
     __aicore__ inline void InitScalar(LocalTensor<float>& scalar);
     __aicore__ inline void AccumulateScalar(LocalTensor<float>& dst, LocalTensor<float>& src);
     __aicore__ inline void ScaleScalar(LocalTensor<float>& scalar, float scale);
@@ -319,40 +318,40 @@ __aicore__ inline void DeepNormGrad<T>::CopyOutFloat(TQue<QuePosition::VECOUT, 1
 }
 
 template <typename T>
-__aicore__ inline void DeepNormGrad<T>::StoreOutputForDtype(__local_mem__ T* dst, RegTensor<float>& src, MaskReg& mask,
+__aicore__ inline void DeepNormGrad<T>::StoreOutputForDtype(__ubuf__ T* dst, RegTensor<float>& src, MaskReg& mask,
                                                             uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
-        DataCopy<T, StoreDist::DIST_NORM>(dst + offset, src, mask);
+        StoreAlign<T, StoreDist::DIST_NORM>(dst + offset, src, mask);
     } else if constexpr (IsSameType<T, half>::value) {
         RegTensor<half> dstReg;
         Cast<half, float, CAST_TRAIT_B32_TO_F16>(dstReg, src, mask);
-        DataCopy<half, StoreDist::DIST_PACK_B32>(dst + offset, dstReg, mask);
+        StoreAlign<half, StoreDist::DIST_PACK_B32>(dst + offset, dstReg, mask);
     } else {
         RegTensor<bfloat16_t> dstReg;
         Cast<bfloat16_t, float, CAST_TRAIT_B32_TO_BF16>(dstReg, src, mask);
-        DataCopy<bfloat16_t, StoreDist::DIST_PACK_B32>(dst + offset, dstReg, mask);
+        StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(dst + offset, dstReg, mask);
     }
 }
 
 template <typename T>
 __aicore__ inline void DeepNormGrad<T>::InitScalar(LocalTensor<float>& scalar)
 {
-    __local_mem__ float* ptr = (__local_mem__ float*)scalar.GetPhyAddr();
+    __ubuf__ float* ptr = (__ubuf__ float*)scalar.GetPhyAddr();
     __VEC_SCOPE__
     {
         RegTensor<float> value;
         MaskReg mask = CreateMask<float, MaskPattern::VL1>();
         Duplicate(value, 0.0f, mask);
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ptr, value, mask);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ptr, value, mask);
     }
 }
 
 template <typename T>
 __aicore__ inline void DeepNormGrad<T>::AccumulateScalar(LocalTensor<float>& dst, LocalTensor<float>& src)
 {
-    __local_mem__ float* dstPtr = (__local_mem__ float*)dst.GetPhyAddr();
-    __local_mem__ float* srcPtr = (__local_mem__ float*)src.GetPhyAddr();
+    __ubuf__ float* dstPtr = (__ubuf__ float*)dst.GetPhyAddr();
+    __ubuf__ float* srcPtr = (__ubuf__ float*)src.GetPhyAddr();
     __VEC_SCOPE__
     {
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
@@ -360,26 +359,26 @@ __aicore__ inline void DeepNormGrad<T>::AccumulateScalar(LocalTensor<float>& dst
         RegTensor<float> srcReg;
         RegTensor<float> outReg;
         MaskReg mask = CreateMask<float, MaskPattern::VL1>();
-        DataCopy<float, LoadDist::DIST_BRC_B32>(dstReg, dstPtr);
-        DataCopy<float, LoadDist::DIST_BRC_B32>(srcReg, srcPtr);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(dstReg, dstPtr);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(srcReg, srcPtr);
         Add(outReg, dstReg, srcReg, mask);
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr, outReg, mask);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr, outReg, mask);
     }
 }
 
 template <typename T>
 __aicore__ inline void DeepNormGrad<T>::ScaleScalar(LocalTensor<float>& scalar, float scale)
 {
-    __local_mem__ float* ptr = (__local_mem__ float*)scalar.GetPhyAddr();
+    __ubuf__ float* ptr = (__ubuf__ float*)scalar.GetPhyAddr();
     __VEC_SCOPE__
     {
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         RegTensor<float> value;
         RegTensor<float> result;
         MaskReg mask = CreateMask<float, MaskPattern::VL1>();
-        DataCopy<float, LoadDist::DIST_BRC_B32>(value, ptr);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(value, ptr);
         Muls(result, value, scale, mask);
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ptr, result, mask);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ptr, result, mask);
     }
 }
 
@@ -398,14 +397,14 @@ __aicore__ inline void DeepNormGrad<T>::ComputeFirstPass(LocalTensor<T>& dy, Loc
                                                          LocalTensor<T>& gamma, LocalTensor<float>& mean,
                                                          LocalTensor<float>& rstd, uint32_t count)
 {
-    __local_mem__ T* dyPtr = (__local_mem__ T*)dy.GetPhyAddr();
-    __local_mem__ T* xPtr = (__local_mem__ T*)x.GetPhyAddr();
-    __local_mem__ T* gxPtr = (__local_mem__ T*)gx.GetPhyAddr();
-    __local_mem__ T* gammaPtr = (__local_mem__ T*)gamma.GetPhyAddr();
-    __local_mem__ float* meanPtr = (__local_mem__ float*)mean.GetPhyAddr();
-    __local_mem__ float* rstdPtr = (__local_mem__ float*)rstd.GetPhyAddr();
-    __local_mem__ float* tmpPtr = (__local_mem__ float*)calc0Buf_.Get<float>().GetPhyAddr();
-    __local_mem__ float* tmpNormPtr = (__local_mem__ float*)calc1Buf_.Get<float>().GetPhyAddr();
+    __ubuf__ T* dyPtr = (__ubuf__ T*)dy.GetPhyAddr();
+    __ubuf__ T* xPtr = (__ubuf__ T*)x.GetPhyAddr();
+    __ubuf__ T* gxPtr = (__ubuf__ T*)gx.GetPhyAddr();
+    __ubuf__ T* gammaPtr = (__ubuf__ T*)gamma.GetPhyAddr();
+    __ubuf__ float* meanPtr = (__ubuf__ float*)mean.GetPhyAddr();
+    __ubuf__ float* rstdPtr = (__ubuf__ float*)rstd.GetPhyAddr();
+    __ubuf__ float* tmpPtr = (__ubuf__ float*)calc0Buf_.Get<float>().GetPhyAddr();
+    __ubuf__ float* tmpNormPtr = (__ubuf__ float*)calc1Buf_.Get<float>().GetPhyAddr();
     uint16_t loops = static_cast<uint16_t>((count + VL_FP32 - 1) / VL_FP32);
     uint32_t remaining = count;
     float alpha = alpha_;
@@ -421,8 +420,8 @@ __aicore__ inline void DeepNormGrad<T>::ComputeFirstPass(LocalTensor<T>& dy, Loc
         RegTensor<float> normReg;
         RegTensor<float> productReg;
         MaskReg mask;
-        DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanPtr);
-        DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdPtr);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(meanReg, meanPtr);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdPtr);
         for (uint16_t i = 0; i < loops; ++i) {
             uint32_t valid = Min(remaining, VL_FP32);
             remaining -= valid;
@@ -441,8 +440,8 @@ __aicore__ inline void DeepNormGrad<T>::ComputeFirstPass(LocalTensor<T>& dy, Loc
             Mul(productReg, productReg, normReg, mask);
             Mul(productReg, productReg, tmpReg, mask);
             Mul(normReg, tmpReg, rstdReg, mask);
-            DataCopy<float, StoreDist::DIST_NORM_B32>(tmpPtr + offset, productReg, mask);
-            DataCopy<float, StoreDist::DIST_NORM_B32>(tmpNormPtr + offset, normReg, mask);
+            StoreAlign<float, StoreDist::DIST_NORM_B32>(tmpPtr + offset, productReg, mask);
+            StoreAlign<float, StoreDist::DIST_NORM_B32>(tmpNormPtr + offset, normReg, mask);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
     }
@@ -456,16 +455,16 @@ __aicore__ inline void DeepNormGrad<T>::ComputeSecondPass(LocalTensor<T>& dy, Lo
 {
     LocalTensor<T> dx = dxQueue_.template AllocTensor<T>();
     LocalTensor<T> dgx = dgxQueue_.template AllocTensor<T>();
-    __local_mem__ T* dyPtr = (__local_mem__ T*)dy.GetPhyAddr();
-    __local_mem__ T* xPtr = (__local_mem__ T*)x.GetPhyAddr();
-    __local_mem__ T* gxPtr = (__local_mem__ T*)gx.GetPhyAddr();
-    __local_mem__ T* gammaPtr = (__local_mem__ T*)gamma.GetPhyAddr();
-    __local_mem__ T* dxPtr = (__local_mem__ T*)dx.GetPhyAddr();
-    __local_mem__ T* dgxPtr = (__local_mem__ T*)dgx.GetPhyAddr();
-    __local_mem__ float* meanPtr = (__local_mem__ float*)mean.GetPhyAddr();
-    __local_mem__ float* rstdPtr = (__local_mem__ float*)rstd.GetPhyAddr();
-    __local_mem__ float* avgTmpPtr = (__local_mem__ float*)avgTmp.GetPhyAddr();
-    __local_mem__ float* avgTmpNormPtr = (__local_mem__ float*)avgTmpNorm.GetPhyAddr();
+    __ubuf__ T* dyPtr = (__ubuf__ T*)dy.GetPhyAddr();
+    __ubuf__ T* xPtr = (__ubuf__ T*)x.GetPhyAddr();
+    __ubuf__ T* gxPtr = (__ubuf__ T*)gx.GetPhyAddr();
+    __ubuf__ T* gammaPtr = (__ubuf__ T*)gamma.GetPhyAddr();
+    __ubuf__ T* dxPtr = (__ubuf__ T*)dx.GetPhyAddr();
+    __ubuf__ T* dgxPtr = (__ubuf__ T*)dgx.GetPhyAddr();
+    __ubuf__ float* meanPtr = (__ubuf__ float*)mean.GetPhyAddr();
+    __ubuf__ float* rstdPtr = (__ubuf__ float*)rstd.GetPhyAddr();
+    __ubuf__ float* avgTmpPtr = (__ubuf__ float*)avgTmp.GetPhyAddr();
+    __ubuf__ float* avgTmpNormPtr = (__ubuf__ float*)avgTmpNorm.GetPhyAddr();
     uint16_t loops = static_cast<uint16_t>((count + VL_FP32 - 1) / VL_FP32);
     uint32_t remaining = count;
     float alpha = alpha_;
@@ -485,10 +484,10 @@ __aicore__ inline void DeepNormGrad<T>::ComputeSecondPass(LocalTensor<T>& dy, Lo
         RegTensor<float> dgxReg;
         RegTensor<float> dxReg;
         MaskReg mask;
-        DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanPtr);
-        DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdPtr);
-        DataCopy<float, LoadDist::DIST_BRC_B32>(avgTmpReg, avgTmpPtr);
-        DataCopy<float, LoadDist::DIST_BRC_B32>(avgTmpNormReg, avgTmpNormPtr);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(meanReg, meanPtr);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdPtr);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(avgTmpReg, avgTmpPtr);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(avgTmpNormReg, avgTmpNormPtr);
         for (uint16_t i = 0; i < loops; ++i) {
             uint32_t valid = Min(remaining, VL_FP32);
             remaining -= valid;
@@ -521,13 +520,13 @@ __aicore__ inline void DeepNormGrad<T>::ComputeGammaBeta(LocalTensor<T>& dy, Loc
                                                          LocalTensor<float>& dgamma, LocalTensor<float>& dbeta,
                                                          uint32_t count)
 {
-    __local_mem__ T* dyPtr = (__local_mem__ T*)dy.GetPhyAddr();
-    __local_mem__ T* xPtr = (__local_mem__ T*)x.GetPhyAddr();
-    __local_mem__ T* gxPtr = (__local_mem__ T*)gx.GetPhyAddr();
-    __local_mem__ float* meanPtr = (__local_mem__ float*)mean.GetPhyAddr();
-    __local_mem__ float* rstdPtr = (__local_mem__ float*)rstd.GetPhyAddr();
-    __local_mem__ float* dgammaPtr = (__local_mem__ float*)dgamma.GetPhyAddr();
-    __local_mem__ float* dbetaPtr = (__local_mem__ float*)dbeta.GetPhyAddr();
+    __ubuf__ T* dyPtr = (__ubuf__ T*)dy.GetPhyAddr();
+    __ubuf__ T* xPtr = (__ubuf__ T*)x.GetPhyAddr();
+    __ubuf__ T* gxPtr = (__ubuf__ T*)gx.GetPhyAddr();
+    __ubuf__ float* meanPtr = (__ubuf__ float*)mean.GetPhyAddr();
+    __ubuf__ float* rstdPtr = (__ubuf__ float*)rstd.GetPhyAddr();
+    __ubuf__ float* dgammaPtr = (__ubuf__ float*)dgamma.GetPhyAddr();
+    __ubuf__ float* dbetaPtr = (__ubuf__ float*)dbeta.GetPhyAddr();
     uint16_t loops = static_cast<uint16_t>((count + VL_FP32 - 1) / VL_FP32);
     uint32_t remaining = count;
     float alpha = alpha_;
@@ -544,8 +543,8 @@ __aicore__ inline void DeepNormGrad<T>::ComputeGammaBeta(LocalTensor<T>& dy, Loc
         RegTensor<float> dbetaReg;
         RegTensor<float> productReg;
         MaskReg mask;
-        DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanPtr);
-        DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdPtr);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(meanReg, meanPtr);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdPtr);
         for (uint16_t i = 0; i < loops; ++i) {
             uint32_t valid = Min(remaining, VL_FP32);
             remaining -= valid;
@@ -563,8 +562,8 @@ __aicore__ inline void DeepNormGrad<T>::ComputeGammaBeta(LocalTensor<T>& dy, Loc
             Mul(productReg, dyReg, normReg, mask);
             Add(dgammaReg, dgammaReg, productReg, mask);
             Add(dbetaReg, dbetaReg, dyReg, mask);
-            DataCopy<float, StoreDist::DIST_NORM_B32>(dgammaPtr + offset, dgammaReg, mask);
-            DataCopy<float, StoreDist::DIST_NORM_B32>(dbetaPtr + offset, dbetaReg, mask);
+            StoreAlign<float, StoreDist::DIST_NORM_B32>(dgammaPtr + offset, dgammaReg, mask);
+            StoreAlign<float, StoreDist::DIST_NORM_B32>(dbetaPtr + offset, dbetaReg, mask);
         }
     }
 }
@@ -576,20 +575,20 @@ __aicore__ inline void DeepNormGrad<T>::ComputeSmallDSecondPass(
     LocalTensor<T>& dgx, LocalTensor<float>& dgamma, LocalTensor<float>& dbeta, LocalTensor<float>& dgammaComp,
     LocalTensor<float>& dbetaComp, uint32_t count)
 {
-    __local_mem__ T* dyPtr = (__local_mem__ T*)dy.GetPhyAddr();
-    __local_mem__ T* xPtr = (__local_mem__ T*)x.GetPhyAddr();
-    __local_mem__ T* gxPtr = (__local_mem__ T*)gx.GetPhyAddr();
-    __local_mem__ T* gammaPtr = (__local_mem__ T*)gamma.GetPhyAddr();
-    __local_mem__ T* dxPtr = (__local_mem__ T*)dx.GetPhyAddr();
-    __local_mem__ T* dgxPtr = (__local_mem__ T*)dgx.GetPhyAddr();
-    __local_mem__ float* meanPtr = (__local_mem__ float*)mean.GetPhyAddr();
-    __local_mem__ float* rstdPtr = (__local_mem__ float*)rstd.GetPhyAddr();
-    __local_mem__ float* avgTmpPtr = (__local_mem__ float*)avgTmp.GetPhyAddr();
-    __local_mem__ float* avgTmpNormPtr = (__local_mem__ float*)avgTmpNorm.GetPhyAddr();
-    __local_mem__ float* dgammaPtr = (__local_mem__ float*)dgamma.GetPhyAddr();
-    __local_mem__ float* dbetaPtr = (__local_mem__ float*)dbeta.GetPhyAddr();
-    __local_mem__ float* dgammaCompPtr = (__local_mem__ float*)dgammaComp.GetPhyAddr();
-    __local_mem__ float* dbetaCompPtr = (__local_mem__ float*)dbetaComp.GetPhyAddr();
+    __ubuf__ T* dyPtr = (__ubuf__ T*)dy.GetPhyAddr();
+    __ubuf__ T* xPtr = (__ubuf__ T*)x.GetPhyAddr();
+    __ubuf__ T* gxPtr = (__ubuf__ T*)gx.GetPhyAddr();
+    __ubuf__ T* gammaPtr = (__ubuf__ T*)gamma.GetPhyAddr();
+    __ubuf__ T* dxPtr = (__ubuf__ T*)dx.GetPhyAddr();
+    __ubuf__ T* dgxPtr = (__ubuf__ T*)dgx.GetPhyAddr();
+    __ubuf__ float* meanPtr = (__ubuf__ float*)mean.GetPhyAddr();
+    __ubuf__ float* rstdPtr = (__ubuf__ float*)rstd.GetPhyAddr();
+    __ubuf__ float* avgTmpPtr = (__ubuf__ float*)avgTmp.GetPhyAddr();
+    __ubuf__ float* avgTmpNormPtr = (__ubuf__ float*)avgTmpNorm.GetPhyAddr();
+    __ubuf__ float* dgammaPtr = (__ubuf__ float*)dgamma.GetPhyAddr();
+    __ubuf__ float* dbetaPtr = (__ubuf__ float*)dbeta.GetPhyAddr();
+    __ubuf__ float* dgammaCompPtr = (__ubuf__ float*)dgammaComp.GetPhyAddr();
+    __ubuf__ float* dbetaCompPtr = (__ubuf__ float*)dbetaComp.GetPhyAddr();
     uint16_t loops = static_cast<uint16_t>((count + VL_FP32 - 1) / VL_FP32);
     uint32_t remaining = count;
     float alpha = alpha_;
@@ -615,10 +614,10 @@ __aicore__ inline void DeepNormGrad<T>::ComputeSmallDSecondPass(
         RegTensor<float> newSumReg;
         RegTensor<float> deltaReg;
         MaskReg mask;
-        DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanPtr);
-        DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdPtr);
-        DataCopy<float, LoadDist::DIST_BRC_B32>(avgTmpReg, avgTmpPtr);
-        DataCopy<float, LoadDist::DIST_BRC_B32>(avgTmpNormReg, avgTmpNormPtr);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(meanReg, meanPtr);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdPtr);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(avgTmpReg, avgTmpPtr);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(avgTmpNormReg, avgTmpNormPtr);
         for (uint16_t i = 0; i < loops; ++i) {
             uint32_t valid = Min(remaining, VL_FP32);
             remaining -= valid;
@@ -640,8 +639,8 @@ __aicore__ inline void DeepNormGrad<T>::ComputeSmallDSecondPass(
             Add(newSumReg, sumReg, adjustedReg, mask);
             Sub(deltaReg, newSumReg, sumReg, mask);
             Sub(compReg, deltaReg, adjustedReg, mask);
-            DataCopy<float, StoreDist::DIST_NORM_B32>(dgammaPtr + offset, newSumReg, mask);
-            DataCopy<float, StoreDist::DIST_NORM_B32>(dgammaCompPtr + offset, compReg, mask);
+            StoreAlign<float, StoreDist::DIST_NORM_B32>(dgammaPtr + offset, newSumReg, mask);
+            StoreAlign<float, StoreDist::DIST_NORM_B32>(dgammaCompPtr + offset, compReg, mask);
 
             DataCopy(sumReg, dbetaPtr + offset);
             DataCopy(compReg, dbetaCompPtr + offset);
@@ -649,8 +648,8 @@ __aicore__ inline void DeepNormGrad<T>::ComputeSmallDSecondPass(
             Add(newSumReg, sumReg, adjustedReg, mask);
             Sub(deltaReg, newSumReg, sumReg, mask);
             Sub(compReg, deltaReg, adjustedReg, mask);
-            DataCopy<float, StoreDist::DIST_NORM_B32>(dbetaPtr + offset, newSumReg, mask);
-            DataCopy<float, StoreDist::DIST_NORM_B32>(dbetaCompPtr + offset, compReg, mask);
+            StoreAlign<float, StoreDist::DIST_NORM_B32>(dbetaPtr + offset, newSumReg, mask);
+            StoreAlign<float, StoreDist::DIST_NORM_B32>(dbetaCompPtr + offset, compReg, mask);
 
             Mul(dyGammaReg, dyReg, gammaReg, mask);
             Mul(dgxReg, dyGammaReg, rstdReg, mask);
@@ -674,18 +673,18 @@ __aicore__ inline void DeepNormGrad<T>::ComputeTinyDBatch(LocalTensor<T>& dy, Lo
                                                           LocalTensor<float>& dbetaComp, uint32_t rows)
 {
     static_assert(COLS == 1 || COLS == 2, "tiny-D batch only supports one or two columns");
-    __local_mem__ T* dyPtr = (__local_mem__ T*)dy.GetPhyAddr();
-    __local_mem__ T* xPtr = (__local_mem__ T*)x.GetPhyAddr();
-    __local_mem__ T* gxPtr = (__local_mem__ T*)gx.GetPhyAddr();
-    __local_mem__ T* gammaPtr = (__local_mem__ T*)gamma.GetPhyAddr();
-    __local_mem__ T* dxPtr = (__local_mem__ T*)dx.GetPhyAddr();
-    __local_mem__ T* dgxPtr = (__local_mem__ T*)dgx.GetPhyAddr();
-    __local_mem__ float* meanPtr = (__local_mem__ float*)mean.GetPhyAddr();
-    __local_mem__ float* rstdPtr = (__local_mem__ float*)rstd.GetPhyAddr();
-    __local_mem__ float* dgammaPtr = (__local_mem__ float*)dgamma.GetPhyAddr();
-    __local_mem__ float* dbetaPtr = (__local_mem__ float*)dbeta.GetPhyAddr();
-    __local_mem__ float* dgammaCompPtr = (__local_mem__ float*)dgammaComp.GetPhyAddr();
-    __local_mem__ float* dbetaCompPtr = (__local_mem__ float*)dbetaComp.GetPhyAddr();
+    __ubuf__ T* dyPtr = (__ubuf__ T*)dy.GetPhyAddr();
+    __ubuf__ T* xPtr = (__ubuf__ T*)x.GetPhyAddr();
+    __ubuf__ T* gxPtr = (__ubuf__ T*)gx.GetPhyAddr();
+    __ubuf__ T* gammaPtr = (__ubuf__ T*)gamma.GetPhyAddr();
+    __ubuf__ T* dxPtr = (__ubuf__ T*)dx.GetPhyAddr();
+    __ubuf__ T* dgxPtr = (__ubuf__ T*)dgx.GetPhyAddr();
+    __ubuf__ float* meanPtr = (__ubuf__ float*)mean.GetPhyAddr();
+    __ubuf__ float* rstdPtr = (__ubuf__ float*)rstd.GetPhyAddr();
+    __ubuf__ float* dgammaPtr = (__ubuf__ float*)dgamma.GetPhyAddr();
+    __ubuf__ float* dbetaPtr = (__ubuf__ float*)dbeta.GetPhyAddr();
+    __ubuf__ float* dgammaCompPtr = (__ubuf__ float*)dgammaComp.GetPhyAddr();
+    __ubuf__ float* dbetaCompPtr = (__ubuf__ float*)dbetaComp.GetPhyAddr();
     uint32_t rowStride = tiling_->smallRowStride;
     float alpha = alpha_;
     float negInvCols = -invCols_;
@@ -729,8 +728,8 @@ __aicore__ inline void DeepNormGrad<T>::ComputeTinyDBatch(LocalTensor<T>& dy, Lo
             NormCommon::NormCommonRegbase::LoadRegForDtype<T>(dyPtr, dyReg, mask, offset);
             NormCommon::NormCommonRegbase::LoadRegForDtype<T>(xPtr, xReg, mask, offset);
             NormCommon::NormCommonRegbase::LoadRegForDtype<T>(gxPtr, gxReg, mask, offset);
-            DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanPtr + localRow);
-            DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdPtr + localRow);
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(meanReg, meanPtr + localRow);
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdPtr + localRow);
 
             Muls(xReg, xReg, alpha, mask);
             Add(normReg, xReg, gxReg, mask);
@@ -742,13 +741,13 @@ __aicore__ inline void DeepNormGrad<T>::ComputeTinyDBatch(LocalTensor<T>& dy, Lo
             Add(newSumReg, dgammaSumReg, adjustedReg, mask);
             Sub(deltaReg, newSumReg, dgammaSumReg, mask);
             Sub(dgammaCompReg, deltaReg, adjustedReg, mask);
-            AscendC::MicroAPI::Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(dgammaSumReg, newSumReg, mask);
+            AscendC::MicroAPI::Move<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(dgammaSumReg, newSumReg, mask);
 
             Sub(adjustedReg, dyReg, dbetaCompReg, mask);
             Add(newSumReg, dbetaSumReg, adjustedReg, mask);
             Sub(deltaReg, newSumReg, dbetaSumReg, mask);
             Sub(dbetaCompReg, deltaReg, adjustedReg, mask);
-            AscendC::MicroAPI::Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(dbetaSumReg, newSumReg, mask);
+            AscendC::MicroAPI::Move<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(dbetaSumReg, newSumReg, mask);
 
             Mul(dyGammaReg, dyReg, gammaReg, mask);
             Mul(tmpNormReg, dyGammaReg, rstdReg, mask);
@@ -763,10 +762,10 @@ __aicore__ inline void DeepNormGrad<T>::ComputeTinyDBatch(LocalTensor<T>& dy, Lo
                 Add(dgxReg, tmpNormReg, dgxReg, mask);
                 Add(dgxReg, dgxReg, avgTmpNormReg, mask);
             } else {
-                ReduceSum(avgTmpReg, productReg, mask);
+                Reduce<ReduceType::SUM>(avgTmpReg, productReg, mask);
                 Muls(avgTmpReg, avgTmpReg, negInvCols, scalarMask);
                 Duplicate(avgTmpDupReg, avgTmpReg, mask);
-                ReduceSum(avgTmpNormReg, tmpNormReg, mask);
+                Reduce<ReduceType::SUM>(avgTmpNormReg, tmpNormReg, mask);
                 Muls(avgTmpNormReg, avgTmpNormReg, negInvCols, scalarMask);
                 Duplicate(avgTmpNormDupReg, avgTmpNormReg, mask);
                 Mul(dgxReg, normReg, avgTmpDupReg, mask);
@@ -777,10 +776,10 @@ __aicore__ inline void DeepNormGrad<T>::ComputeTinyDBatch(LocalTensor<T>& dy, Lo
             StoreOutputForDtype(dgxPtr, dgxReg, mask, offset);
             StoreOutputForDtype(dxPtr, dxReg, mask, offset);
         }
-        DataCopy<float, StoreDist::DIST_NORM_B32>(dgammaPtr, dgammaSumReg, mask);
-        DataCopy<float, StoreDist::DIST_NORM_B32>(dbetaPtr, dbetaSumReg, mask);
-        DataCopy<float, StoreDist::DIST_NORM_B32>(dgammaCompPtr, dgammaCompReg, mask);
-        DataCopy<float, StoreDist::DIST_NORM_B32>(dbetaCompPtr, dbetaCompReg, mask);
+        StoreAlign<float, StoreDist::DIST_NORM_B32>(dgammaPtr, dgammaSumReg, mask);
+        StoreAlign<float, StoreDist::DIST_NORM_B32>(dbetaPtr, dbetaSumReg, mask);
+        StoreAlign<float, StoreDist::DIST_NORM_B32>(dgammaCompPtr, dgammaCompReg, mask);
+        StoreAlign<float, StoreDist::DIST_NORM_B32>(dbetaCompPtr, dbetaCompReg, mask);
     }
 }
 
@@ -788,9 +787,9 @@ template <typename T>
 __aicore__ inline void DeepNormGrad<T>::AccumulateKahan(LocalTensor<float>& sum, LocalTensor<float>& compensation,
                                                         LocalTensor<float>& value, uint32_t count)
 {
-    __local_mem__ float* sumPtr = (__local_mem__ float*)sum.GetPhyAddr();
-    __local_mem__ float* compensationPtr = (__local_mem__ float*)compensation.GetPhyAddr();
-    __local_mem__ float* valuePtr = (__local_mem__ float*)value.GetPhyAddr();
+    __ubuf__ float* sumPtr = (__ubuf__ float*)sum.GetPhyAddr();
+    __ubuf__ float* compensationPtr = (__ubuf__ float*)compensation.GetPhyAddr();
+    __ubuf__ float* valuePtr = (__ubuf__ float*)value.GetPhyAddr();
     uint16_t loops = static_cast<uint16_t>((count + VL_FP32 - 1) / VL_FP32);
     uint32_t remaining = count;
     __VEC_SCOPE__
@@ -815,8 +814,8 @@ __aicore__ inline void DeepNormGrad<T>::AccumulateKahan(LocalTensor<float>& sum,
             Add(newSumReg, sumReg, adjustedReg, mask);
             Sub(deltaReg, newSumReg, sumReg, mask);
             Sub(compensationReg, deltaReg, adjustedReg, mask);
-            DataCopy<float, StoreDist::DIST_NORM_B32>(sumPtr + offset, newSumReg, mask);
-            DataCopy<float, StoreDist::DIST_NORM_B32>(compensationPtr + offset, compensationReg, mask);
+            StoreAlign<float, StoreDist::DIST_NORM_B32>(sumPtr + offset, newSumReg, mask);
+            StoreAlign<float, StoreDist::DIST_NORM_B32>(compensationPtr + offset, compensationReg, mask);
         }
     }
 }

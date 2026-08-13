@@ -122,7 +122,7 @@ public:
                 // [1, rowLen] -> [ubRows, rowLen]
                 SetMaskCount();
                 SetVectorMask<float, MaskMode::COUNTER>(tilingD_->rowLen);
-                Copy<float, false>(inputCast, smoothLocalFp32, AscendC::MASK_PLACEHOLDER, ubRows,
+                Move<float, false>(inputCast, smoothLocalFp32, AscendC::MASK_PLACEHOLDER, ubRows,
                                    {1, 1, static_cast<uint16_t>(tilingD_->rowLen / BLOCK_ELEM_F32), 0});
                 SetMaskNorm();
                 ResetMask();
@@ -160,7 +160,7 @@ public:
             // [ubRows, Block] -> [ubRows, tilingD_->rowLen]
             SetMaskCount();
             SetVectorMask<float, MaskMode::COUNTER>(tilingD_->rowLen);
-            Copy<float, false>(inputCast, temp, AscendC::MASK_PLACEHOLDER, ubRows,
+            Move<float, false>(inputCast, temp, AscendC::MASK_PLACEHOLDER, ubRows,
                                {1, 0, static_cast<uint16_t>(tilingD_->rowLen / BLOCK_ELEM_F32), 1});
             SetMaskNorm();
             ResetMask();
@@ -251,7 +251,7 @@ public:
             PipeBarrier<PIPE_V>();
             SetMaskCount();
             SetVectorMask<float, MaskMode::COUNTER>(tilingD_->rowLen);
-            Copy<float, false>(inLocalFp32, temp, AscendC::MASK_PLACEHOLDER, ubRows,
+            Move<float, false>(inLocalFp32, temp, AscendC::MASK_PLACEHOLDER, ubRows,
                                {1, 0, static_cast<uint16_t>(tilingD_->rowLen / BLOCK_ELEM_F32), 1});
             SetMaskNorm();
             ResetMask();

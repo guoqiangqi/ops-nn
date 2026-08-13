@@ -398,7 +398,8 @@ const aclTensor* MaskedFill(const aclTensor* self, const aclTensor* mask, const 
 const aclTensor* Mod(const aclTensor* self, const aclTensor* other, aclOpExecutor* executor) { return self; }
 const aclTensor* NotEqual(const aclTensor* self, const aclTensor* other, aclOpExecutor* executor) { return self; }
 const aclTensor* Pow(const aclTensor* self, const aclTensor* exponent, aclOpExecutor* executor) { return self; }
-const aclTensor* ReduceMin(const aclTensor* self, const aclIntArray* dims, bool keepDim, aclOpExecutor* executor)
+const aclTensor* Reduce<ReduceType::MIN>(const aclTensor* self, const aclIntArray* dims, bool keepDim,
+                                         aclOpExecutor* executor)
 {
     return self;
 }

@@ -52,10 +52,10 @@ public:
                                    LocalTensor<T> outLocal, int64_t dataCount)
     {
         // input + scalar * tensor1 * tensor2
-        __local_mem__ T* inUbAddr = (__ubuf__ T*)inLocal.GetPhyAddr();
-        __local_mem__ T* tensorOneUbAddr = (__ubuf__ T*)tensorOneLocal.GetPhyAddr();
-        __local_mem__ T* tensorTwoUbAddr = (__ubuf__ T*)tensorTwoLocal.GetPhyAddr();
-        __local_mem__ T* outUbAddr = (__ubuf__ T*)outLocal.GetPhyAddr();
+        __ubuf__ T* inUbAddr = (__ubuf__ T*)inLocal.GetPhyAddr();
+        __ubuf__ T* tensorOneUbAddr = (__ubuf__ T*)tensorOneLocal.GetPhyAddr();
+        __ubuf__ T* tensorTwoUbAddr = (__ubuf__ T*)tensorTwoLocal.GetPhyAddr();
+        __ubuf__ T* outUbAddr = (__ubuf__ T*)outLocal.GetPhyAddr();
 
         uint32_t dataCountPerLoop = VL_SIZE / sizeof(float);
         uint16_t repeatTimes = CeilDivision(dataCount, dataCountPerLoop);
@@ -88,13 +88,13 @@ public:
                 RegTensor<T> tensorTwoReg;
                 for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
                     maskReg = UpdateMask<float>(sreg);
-                    DataCopy(inReg, inUbAddr + i * dataCountPerLoop);
-                    DataCopy(tensorOneReg, tensorOneUbAddr + i * dataCountPerLoop);
-                    DataCopy(tensorTwoReg, tensorTwoUbAddr + i * dataCountPerLoop);
+                    LoadAlign(inReg, inUbAddr + i * dataCountPerLoop);
+                    LoadAlign(tensorOneReg, tensorOneUbAddr + i * dataCountPerLoop);
+                    LoadAlign(tensorTwoReg, tensorTwoUbAddr + i * dataCountPerLoop);
                     Mul(tensorOneReg, tensorOneReg, tensorTwoReg, maskReg);
                     Muls(tensorOneReg, tensorOneReg, scalarVal, maskReg);
                     Add(inReg, inReg, tensorOneReg, maskReg);
-                    DataCopy(outUbAddr + i * dataCountPerLoop, inReg, maskReg);
+                    StoreAlign(outUbAddr + i * dataCountPerLoop, inReg, maskReg);
                 }
             }
         }

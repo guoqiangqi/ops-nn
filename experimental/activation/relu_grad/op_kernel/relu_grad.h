@@ -136,8 +136,8 @@ __aicore__ inline void KernelReluGrad<TYPE_GRADIENTS>::Compute(int32_t progress)
         AscendC::LocalTensor<float> yLocal = inQueueY.DeQue<float>();
         AscendC::LocalTensor<float> outLocal = outQueueOut.AllocTensor<float>();
         AscendC::LocalTensor<uint8_t> mask1Local = tmpQueueMask1.AllocTensor<uint8_t>();
-        AscendC::CompareScalar(mask1Local, yLocal, static_cast<float>(scalar_float), AscendC::CMPMODE::LE,
-                               this->processDataNum);
+        AscendC::Compares(mask1Local, yLocal, static_cast<float>(scalar_float), AscendC::CMPMODE::LE,
+                          this->processDataNum);
         AscendC::Duplicate(yLocal, static_cast<float>(scalar_float), this->processDataNum);
         AscendC::Select(outLocal, mask1Local, yLocal, xLocal, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE,
                         this->processDataNum);
@@ -150,8 +150,8 @@ __aicore__ inline void KernelReluGrad<TYPE_GRADIENTS>::Compute(int32_t progress)
         AscendC::LocalTensor<TYPE_GRADIENTS> outLocal = outQueueOut.AllocTensor<TYPE_GRADIENTS>();
         if constexpr (std::is_same_v<TYPE_GRADIENTS, float16_t>) {
             AscendC::LocalTensor<uint8_t> mask1Local = tmpQueueMask1.AllocTensor<uint8_t>();
-            AscendC::CompareScalar(mask1Local, yLocal, static_cast<half>(scalar_half), AscendC::CMPMODE::LE,
-                                   this->processDataNum);
+            AscendC::Compares(mask1Local, yLocal, static_cast<half>(scalar_half), AscendC::CMPMODE::LE,
+                              this->processDataNum);
             AscendC::Duplicate(yLocal, static_cast<half>(scalar_half), this->processDataNum);
             AscendC::Select(outLocal, mask1Local, yLocal, xLocal, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE,
                             this->processDataNum);

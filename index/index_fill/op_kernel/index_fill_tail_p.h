@@ -113,7 +113,7 @@ public:
         }
         // compare出mask
         uint64_t compareNums = this->AlignedToTarget(this->pBlockLength * this->N, COMPARE_ALIGNED);
-        CompareScalar(this->compareMaskLocal, wsPNLocal, static_cast<half>(0), CMPMODE::EQ, compareNums);
+        Compares(this->compareMaskLocal, wsPNLocal, static_cast<half>(0), CMPMODE::EQ, compareNums);
         this->PIPE_V_S();
     }
 

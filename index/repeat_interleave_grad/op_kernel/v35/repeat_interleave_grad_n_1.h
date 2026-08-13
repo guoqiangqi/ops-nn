@@ -273,7 +273,8 @@ private:
             Add(computeLeft, computeLeft, computeRight, dimA * dimRAlign);
             bufPool_.FreeTensor(computeRight);
             uint32_t srcShape[2] = {static_cast<uint32_t>(dimA), static_cast<uint32_t>(dimRAlign)};
-            ReduceSum<PromoteDataT, AscendC::Pattern::Reduce::AR, true>(computeRes_, computeLeft, srcShape, false);
+            Reduce<ReduceType::SUM, PromoteDataT, AscendC::Pattern::Reduce::AR, true>(computeRes_, computeLeft,
+                                                                                      srcShape, false);
 
             // fp32 tensorLeft和computeLeft是同一个tensor，fp16 computeLeft在free时不用index
             bufPool_.FreeTensor(computeLeft);
@@ -290,7 +291,8 @@ private:
 
             CopyInData<false>(i, tensor, computeLeft, inputDataOffset, dimA, dimR, dimA, dimRAlign);
             uint32_t srcShape[2] = {static_cast<uint32_t>(dimA), static_cast<uint32_t>(dimRAlign)};
-            ReduceSum<PromoteDataT, AscendC::Pattern::Reduce::AR, true>(computeRes_, computeLeft, srcShape, false);
+            Reduce<ReduceType::SUM, PromoteDataT, AscendC::Pattern::Reduce::AR, true>(computeRes_, computeLeft,
+                                                                                      srcShape, false);
 
             bufPool_.FreeTensor(computeLeft);
             int64_t cacheID = __RIGUtil::GetCacheID(i);
@@ -315,7 +317,8 @@ private:
         CopyInData<false>(0, tensor, computeTensor, inputDataOffset, dimA, dimR, dimA, dimR);
         int32_t dimRAlign = ops::CeilAlign(dimR, static_cast<int32_t>(BLOCK_SIZE_BYTE / sizeof(DataT)));
         uint32_t srcShape[2] = {static_cast<uint32_t>(dimA), static_cast<uint32_t>(dimRAlign)};
-        ReduceSum<PromoteDataT, AscendC::Pattern::Reduce::AR, true>(computeRes_, computeTensor, srcShape, false);
+        Reduce<ReduceType::SUM, PromoteDataT, AscendC::Pattern::Reduce::AR, true>(computeRes_, computeTensor, srcShape,
+                                                                                  false);
         bufPool_.FreeTensor(computeTensor);
         CopyOut(yGm_[outputDataOffset], computeRes_, dimA);
         __RIGUtil::SetEvent<HardEvent::MTE3_V>(HardEvent::MTE3_V);
@@ -422,20 +425,20 @@ private:
 
         __VEC_SCOPE__
         {
-            __local_mem__ PromoteDataT* dst = (__local_mem__ PromoteDataT*)dstTensor.GetPhyAddr();
-            __local_mem__ PromoteDataT* cah = (__local_mem__ PromoteDataT*)dstTensor.GetPhyAddr() + cacheID * stride;
-            __local_mem__ PromoteDataT* src = (__local_mem__ PromoteDataT*)srcTensor.GetPhyAddr();
+            __ubuf__ PromoteDataT* dst = (__ubuf__ PromoteDataT*)dstTensor.GetPhyAddr();
+            __ubuf__ PromoteDataT* cah = (__ubuf__ PromoteDataT*)dstTensor.GetPhyAddr() + cacheID * stride;
+            __ubuf__ PromoteDataT* src = (__ubuf__ PromoteDataT*)srcTensor.GetPhyAddr();
             uint32_t sreg = static_cast<uint32_t>(count);
             AscendC::MicroAPI::RegTensor<PromoteDataT> aReg, bReg;
             AscendC::MicroAPI::MaskReg pMask;
             for (uint16_t i = 0; i < outerLoopTimes; ++i) { // outerLoopTimes是dimA的大小
                 pMask = AscendC::MicroAPI::UpdateMask<PromoteDataT>(sreg);
-                DataCopy(aReg, (__local_mem__ PromoteDataT*)src + i * outerLoopStride);
+                LoadAlign(aReg, (__ubuf__ PromoteDataT*)src + i * outerLoopStride);
                 for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                    DataCopy(bReg, (__local_mem__ PromoteDataT*)dst + i * outerLoopStride + j * innerLoopStride);
+                    LoadAlign(bReg, (__ubuf__ PromoteDataT*)dst + i * outerLoopStride + j * innerLoopStride);
                     Add<PromoteDataT, AscendC::MicroAPI::MaskMergeMode::ZEROING>(aReg, aReg, bReg, pMask);
                 }
-                DataCopy((__local_mem__ PromoteDataT*)cah + i * outerLoopStride, aReg, pMask);
+                StoreAlign((__ubuf__ PromoteDataT*)cah + i * outerLoopStride, aReg, pMask);
             }
         }
     }

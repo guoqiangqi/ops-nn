@@ -226,12 +226,13 @@ public:
             Muls(this->calcLocal_, this->calcLocal_, this->coefficient_, curXLength);
             PipeBarrier<PIPE_V>();
 
-            ReduceSum<float>(this->yLocal_[i], this->calcLocal_, this->tmpLocal_, curXLength);
+            Reduce<ReduceType::SUM, float>(this->yLocal_[i], this->calcLocal_, this->tmpLocal_, curXLength);
             SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
             WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
         }
         PipeBarrier<PIPE_V>();
-        ReduceSum<float>(this->meanLocal_[this->curMeanIndex_], this->yLocal_, this->tmpLocal_, xLoopCount);
+        Reduce<ReduceType::SUM, float>(this->meanLocal_[this->curMeanIndex_], this->yLocal_, this->tmpLocal_,
+                                       xLoopCount);
         PipeBarrier<PIPE_V>();
 
         SetFlag<HardEvent::V_S>(eventIdVToS);
@@ -248,12 +249,12 @@ public:
             Mul(this->calcLocal_, this->calcLocal_, this->calcLocal_, curXLength);
             PipeBarrier<PIPE_V>();
 
-            ReduceSum<float>(this->yLocal_[i], this->calcLocal_, this->tmpLocal_, curXLength);
+            Reduce<ReduceType::SUM, float>(this->yLocal_[i], this->calcLocal_, this->tmpLocal_, curXLength);
             SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
             WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
         }
         PipeBarrier<PIPE_V>();
-        ReduceSum<float>(this->yLocal_, this->yLocal_, this->tmpLocal_, xLoopCount);
+        Reduce<ReduceType::SUM, float>(this->yLocal_, this->yLocal_, this->tmpLocal_, xLoopCount);
         PipeBarrier<PIPE_V>();
 
         SetFlag<HardEvent::V_S>(eventIdVToS);

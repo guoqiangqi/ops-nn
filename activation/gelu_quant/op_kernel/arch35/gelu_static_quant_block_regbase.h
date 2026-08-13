@@ -315,10 +315,10 @@ __aicore__ inline void StaticQuantBlock<T1, T2>::ComputeScale(LocalTensor<float>
             for (uint16_t j = 0; j < loopNum; j++) {
                 auto tmpOutAddr = geluResAddr + i * colActualAlignTo32_ + j * vl;
                 preg0 = AscendC::MicroAPI::UpdateMask<float>(sreg0);
-                AscendC::MicroAPI::DataCopy(vregGeluRes, geluResAddr + i * colActualAlignTo32_ + j * vl);
-                AscendC::MicroAPI::DataCopy(vregScale, scaleAddr + j * vl);
+                AscendC::MicroAPI::LoadAlign(vregGeluRes, geluResAddr + i * colActualAlignTo32_ + j * vl);
+                AscendC::MicroAPI::LoadAlign(vregScale, scaleAddr + j * vl);
                 AscendC::MicroAPI::Mul(vregTmpRes, vregGeluRes, vregScale, preg0);
-                AscendC::MicroAPI::DataCopy<float>(tmpOutAddr, vregTmpRes, preg0);
+                AscendC::MicroAPI::StoreAlign<float>(tmpOutAddr, vregTmpRes, preg0);
             }
         }
     }
@@ -351,10 +351,10 @@ __aicore__ inline void StaticQuantBlock<T1, T2>::ComputeOffset(LocalTensor<float
             for (uint16_t j = 0; j < loopNum; j++) {
                 auto tmpOutAddr = geluResAddr + i * colActualAlignTo32_ + j * vl;
                 preg0 = AscendC::MicroAPI::UpdateMask<float>(sreg0);
-                AscendC::MicroAPI::DataCopy(vregGeluRes, geluResAddr + i * colActualAlignTo32_ + j * vl);
-                AscendC::MicroAPI::DataCopy(vregOffset, offsetAddr + j * vl);
+                AscendC::MicroAPI::LoadAlign(vregGeluRes, geluResAddr + i * colActualAlignTo32_ + j * vl);
+                AscendC::MicroAPI::LoadAlign(vregOffset, offsetAddr + j * vl);
                 AscendC::MicroAPI::Add(vregTmpRes, vregGeluRes, vregOffset, preg0);
-                AscendC::MicroAPI::DataCopy<float>(tmpOutAddr, vregTmpRes, preg0);
+                AscendC::MicroAPI::StoreAlign<float>(tmpOutAddr, vregTmpRes, preg0);
             }
         }
     }
@@ -388,7 +388,7 @@ __aicore__ inline void StaticQuantBlock<T1, T2>::ComputeCast(LocalTensor<float>&
             for (uint16_t j = 0; j < loopNum; j++) {
                 auto yOutAddr = yAddr + i * colActualAlignTo8_ + j * vl;
                 preg0 = AscendC::MicroAPI::UpdateMask<float>(sreg0);
-                AscendC::MicroAPI::DataCopy(vregGeluRes, geluResAddr + i * colActualAlignTo32_ + j * vl);
+                AscendC::MicroAPI::LoadAlign(vregGeluRes, geluResAddr + i * colActualAlignTo32_ + j * vl);
 
                 if constexpr (IsSameType<dstType, int8_t>::value) {
                     AscendC::MicroAPI::Cast<half, float, castTraitF32ToF16>(vregHalf, vregGeluRes, preg0);
@@ -403,8 +403,8 @@ __aicore__ inline void StaticQuantBlock<T1, T2>::ComputeCast(LocalTensor<float>&
                                      roundMode == AscendC::RoundMode::CAST_ROUND) {
                     AscendC::MicroAPI::Cast<dstType, float, castTraitF32ToH8Round>(vregRes, vregGeluRes, preg0);
                 }
-                AscendC::MicroAPI::DataCopy<dstType, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(yOutAddr, vregRes,
-                                                                                                   preg0);
+                AscendC::MicroAPI::StoreAlign<dstType, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(yOutAddr, vregRes,
+                                                                                                     preg0);
             }
         }
     }

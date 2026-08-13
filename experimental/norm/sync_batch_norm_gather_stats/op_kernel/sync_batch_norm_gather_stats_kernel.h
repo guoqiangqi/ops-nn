@@ -139,15 +139,15 @@ private:
         const uint64_t reduceCount = currentN * cAlignT;
         uint32_t shape[] = {static_cast<uint32_t>(currentN), static_cast<uint32_t>(cAlignT)};
         if constexpr (std::is_same<T, float>::value) {
-            ReduceSum<float, Pattern::Reduce::RA, true>(sumAcc, sumIn, shape, true);
-            ReduceSum<float, Pattern::Reduce::RA, true>(squareAcc, squareIn, shape, true);
+            Reduce<ReduceType::SUM, float, Pattern::Reduce::RA, true>(sumAcc, sumIn, shape, true);
+            Reduce<ReduceType::SUM, float, Pattern::Reduce::RA, true>(squareAcc, squareIn, shape, true);
         } else {
             LocalTensor<float> sumFp32 = sumCastBuf.Get<float>();
             LocalTensor<float> squareFp32 = squareSumCastBuf.Get<float>();
             Cast(sumFp32, sumIn, RoundMode::CAST_NONE, static_cast<uint32_t>(reduceCount));
             Cast(squareFp32, squareIn, RoundMode::CAST_NONE, static_cast<uint32_t>(reduceCount));
-            ReduceSum<float, Pattern::Reduce::RA, true>(sumAcc, sumFp32, shape, true);
-            ReduceSum<float, Pattern::Reduce::RA, true>(squareAcc, squareFp32, shape, true);
+            Reduce<ReduceType::SUM, float, Pattern::Reduce::RA, true>(sumAcc, sumFp32, shape, true);
+            Reduce<ReduceType::SUM, float, Pattern::Reduce::RA, true>(squareAcc, squareFp32, shape, true);
         }
     }
 
@@ -289,15 +289,15 @@ private:
         LocalTensor<float> squarePart = tmp2Buf.Get<float>();
         uint32_t shape[] = {static_cast<uint32_t>(currentN), static_cast<uint32_t>(cAlignT)};
         if constexpr (std::is_same<T, float>::value) {
-            ReduceSum<float, Pattern::Reduce::RA, true>(sumPart, sumIn, shape, true);
-            ReduceSum<float, Pattern::Reduce::RA, true>(squarePart, squareIn, shape, true);
+            Reduce<ReduceType::SUM, float, Pattern::Reduce::RA, true>(sumPart, sumIn, shape, true);
+            Reduce<ReduceType::SUM, float, Pattern::Reduce::RA, true>(squarePart, squareIn, shape, true);
         } else {
             LocalTensor<float> sumFp32 = sumCastBuf.Get<float>();
             LocalTensor<float> squareFp32 = squareSumCastBuf.Get<float>();
             Cast(sumFp32, sumIn, RoundMode::CAST_NONE, static_cast<uint32_t>(reduceCount));
             Cast(squareFp32, squareIn, RoundMode::CAST_NONE, static_cast<uint32_t>(reduceCount));
-            ReduceSum<float, Pattern::Reduce::RA, true>(sumPart, sumFp32, shape, true);
-            ReduceSum<float, Pattern::Reduce::RA, true>(squarePart, squareFp32, shape, true);
+            Reduce<ReduceType::SUM, float, Pattern::Reduce::RA, true>(sumPart, sumFp32, shape, true);
+            Reduce<ReduceType::SUM, float, Pattern::Reduce::RA, true>(squarePart, squareFp32, shape, true);
         }
         Add(sumAcc, sumAcc, sumPart, static_cast<uint32_t>(cAlignT));
         Add(squareAcc, squareAcc, squarePart, static_cast<uint32_t>(cAlignT));

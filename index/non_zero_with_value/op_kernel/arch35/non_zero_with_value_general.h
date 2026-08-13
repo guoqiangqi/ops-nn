@@ -129,7 +129,7 @@ private:
     }
 
     // sub-32bit 索引压缩:一个 VF 寄存器装 4×/2× 于 int32 的元素,int32 idsReg 一次只能放 V32 个索引。
-    // 重算 int8/int16 mask 后用 MaskUnPack 拆成 4/2 个 int32 宽度 mask,逐块 Arange(推进 V32)+ GatherMask
+    // 重算 int8/int16 mask 后用 UnPack 拆成 4/2 个 int32 宽度 mask,逐块 Arange(推进 V32)+ GatherMask
     // 生成压缩索引(照搬母算子 non_zero VfComputeIds/VfPerCoreNonZeroNum 的宽度膨胀处理)。4 字节不走此函数。
     __aicore__ inline void CompactIdxSub32(int32_t num, int64_t gmBase, LocalTensor<TValue>& xUb,
                                            LocalTensor<int32_t>& idxUb, uint64_t& arNum)
@@ -144,7 +144,7 @@ private:
         __VEC_SCOPE__
         {
             AscendC::MicroAPI::ClearSpr<SpecialPurposeReg::AR>();
-            AscendC::MicroAPI::UnalignReg uregIdx;
+            AscendC::MicroAPI::UnalignRegForLoad uregIdx;
             RegTensor<int32_t> idsReg;
             RegTensor<int32_t> sqzIdx;
             RegTensor<TValue> xReg;
@@ -160,46 +160,46 @@ private:
                 AscendC::MicroAPI::AddrReg xOffset = AscendC::MicroAPI::CreateAddrReg<TValue>(i, repeatElm);
                 DataCopy(xReg, xPtr, xOffset);
                 Select(xReg, xReg, zeroXReg, pnum);
-                CompareScalar<TValue, CMPMODE::NE>(cmpReg, xReg, (TValue)0, pnum);
+                Compares<TValue, CMPMODE::NE>(cmpReg, xReg, (TValue)0, pnum);
                 using GM = AscendC::MicroAPI::GatherMaskMode;
                 using HL = AscendC::MicroAPI::HighLowPart;
                 using PL = AscendC::MicroAPI::PostLiteral;
                 if constexpr (sizeof(TValue) == 1) {
-                    AscendC::MicroAPI::MaskUnPack<HL::LOWEST>(mL, cmpReg);
-                    AscendC::MicroAPI::MaskUnPack<HL::HIGHEST>(mH, cmpReg);
-                    AscendC::MicroAPI::MaskUnPack<HL::LOWEST>(m0, mL);
-                    AscendC::MicroAPI::MaskUnPack<HL::HIGHEST>(m1, mL);
-                    AscendC::MicroAPI::MaskUnPack<HL::LOWEST>(m2, mH);
-                    AscendC::MicroAPI::MaskUnPack<HL::HIGHEST>(m3, mH);
+                    AscendC::MicroAPI::UnPack<HL::LOWEST>(mL, cmpReg);
+                    AscendC::MicroAPI::UnPack<HL::HIGHEST>(mH, cmpReg);
+                    AscendC::MicroAPI::UnPack<HL::LOWEST>(m0, mL);
+                    AscendC::MicroAPI::UnPack<HL::HIGHEST>(m1, mL);
+                    AscendC::MicroAPI::UnPack<HL::LOWEST>(m2, mH);
+                    AscendC::MicroAPI::UnPack<HL::HIGHEST>(m3, mH);
                     AscendC::MicroAPI::GatherMask<int32_t, GM::STORE_REG>(sqzIdx, idsReg, m0);
-                    AscendC::MicroAPI::DataCopyUnAlign<int32_t, PL::POST_MODE_UPDATE>(idxPtr, sqzIdx, uregIdx);
+                    AscendC::MicroAPI::LoadUnAlign<int32_t, PL::POST_MODE_UPDATE>(idxPtr, sqzIdx, uregIdx);
                     AscendC::MicroAPI::Adds(idsReg, idsReg, vfLenInt32, preg);
                     AscendC::MicroAPI::GatherMask<int32_t, GM::STORE_REG>(sqzIdx, idsReg, m1);
-                    AscendC::MicroAPI::DataCopyUnAlign<int32_t, PL::POST_MODE_UPDATE>(idxPtr, sqzIdx, uregIdx);
+                    AscendC::MicroAPI::LoadUnAlign<int32_t, PL::POST_MODE_UPDATE>(idxPtr, sqzIdx, uregIdx);
                     AscendC::MicroAPI::Adds(idsReg, idsReg, vfLenInt32, preg);
                     AscendC::MicroAPI::GatherMask<int32_t, GM::STORE_REG>(sqzIdx, idsReg, m2);
-                    AscendC::MicroAPI::DataCopyUnAlign<int32_t, PL::POST_MODE_UPDATE>(idxPtr, sqzIdx, uregIdx);
+                    AscendC::MicroAPI::LoadUnAlign<int32_t, PL::POST_MODE_UPDATE>(idxPtr, sqzIdx, uregIdx);
                     AscendC::MicroAPI::Adds(idsReg, idsReg, vfLenInt32, preg);
                     AscendC::MicroAPI::GatherMask<int32_t, GM::STORE_REG>(sqzIdx, idsReg, m3);
-                    AscendC::MicroAPI::DataCopyUnAlign<int32_t, PL::POST_MODE_UPDATE>(idxPtr, sqzIdx, uregIdx);
+                    AscendC::MicroAPI::LoadUnAlign<int32_t, PL::POST_MODE_UPDATE>(idxPtr, sqzIdx, uregIdx);
                     AscendC::MicroAPI::Adds(idsReg, idsReg, vfLenInt32, preg);
                 } else {
-                    AscendC::MicroAPI::MaskUnPack<HL::LOWEST>(m0, cmpReg);
-                    AscendC::MicroAPI::MaskUnPack<HL::HIGHEST>(m1, cmpReg);
+                    AscendC::MicroAPI::UnPack<HL::LOWEST>(m0, cmpReg);
+                    AscendC::MicroAPI::UnPack<HL::HIGHEST>(m1, cmpReg);
                     AscendC::MicroAPI::GatherMask<int32_t, GM::STORE_REG>(sqzIdx, idsReg, m0);
-                    AscendC::MicroAPI::DataCopyUnAlign<int32_t, PL::POST_MODE_UPDATE>(idxPtr, sqzIdx, uregIdx);
+                    AscendC::MicroAPI::LoadUnAlign<int32_t, PL::POST_MODE_UPDATE>(idxPtr, sqzIdx, uregIdx);
                     AscendC::MicroAPI::Adds(idsReg, idsReg, vfLenInt32, preg);
                     AscendC::MicroAPI::GatherMask<int32_t, GM::STORE_REG>(sqzIdx, idsReg, m1);
-                    AscendC::MicroAPI::DataCopyUnAlign<int32_t, PL::POST_MODE_UPDATE>(idxPtr, sqzIdx, uregIdx);
+                    AscendC::MicroAPI::LoadUnAlign<int32_t, PL::POST_MODE_UPDATE>(idxPtr, sqzIdx, uregIdx);
                     AscendC::MicroAPI::Adds(idsReg, idsReg, vfLenInt32, preg);
                 }
             }
-            AscendC::MicroAPI::DataCopyUnAlignPost(idxPtr, uregIdx);
+            AscendC::MicroAPI::StoreUnAlignPost(idxPtr, uregIdx);
         }
         arNum = (AscendC::MicroAPI::GetSpr<SpecialPurposeReg::AR>()) / sizeof(int32_t);
     }
 
-    // 8 字节索引压缩:reinterpret int64,CompareScalar<int64>(double 左移丢符号位),MaskPack 把 int64 mask
+    // 8 字节索引压缩:reinterpret int64,Compares<int64>(double 左移丢符号位),Pack 把 int64 mask
     // 压到 int32,GatherMask<int32> 压缩线性 idx;idsReg 每 iter 推进 vfLenV_(=V32/2 个 int64 元素)。
     __aicore__ inline void CompactIdxB64(int32_t num, int64_t gmBase, LocalTensor<TValue>& xUb,
                                          LocalTensor<int32_t>& idxUb, uint64_t& arNum)
@@ -215,7 +215,7 @@ private:
         __VEC_SCOPE__
         {
             AscendC::MicroAPI::ClearSpr<SpecialPurposeReg::AR>();
-            AscendC::MicroAPI::UnalignReg uregIdx;
+            AscendC::MicroAPI::UnalignRegForLoad uregIdx;
             RegTensor<int32_t> idsReg;
             RegTensor<int32_t> sqzIdx;
             RegTensor<int64_t> xReg;
@@ -231,26 +231,26 @@ private:
                 DataCopy(xReg, xUbPtr, xOffset);
                 if constexpr (isFp) {
                     AscendC::MicroAPI::ShiftLefts(shiftReg, xReg, (int16_t)1, pnum);
-                    CompareScalar<int64_t, CMPMODE::NE>(cmpReg, shiftReg, (int64_t)0, pnum);
+                    Compares<int64_t, CMPMODE::NE>(cmpReg, shiftReg, (int64_t)0, pnum);
                 } else {
-                    CompareScalar<int64_t, CMPMODE::NE>(cmpReg, xReg, (int64_t)0, pnum);
+                    Compares<int64_t, CMPMODE::NE>(cmpReg, xReg, (int64_t)0, pnum);
                 }
-                AscendC::MicroAPI::MaskPack<AscendC::MicroAPI::HighLowPart::LOWEST>(packedMask, cmpReg);
+                AscendC::MicroAPI::Pack<AscendC::MicroAPI::HighLowPart::LOWEST>(packedMask, cmpReg);
                 AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(sqzIdx, idsReg,
                                                                                                      packedMask);
-                AscendC::MicroAPI::DataCopyUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                AscendC::MicroAPI::LoadUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                     idxPtr, sqzIdx, uregIdx);
                 AscendC::MicroAPI::Adds(idsReg, idsReg, advance, preg);
             }
-            AscendC::MicroAPI::DataCopyUnAlignPost(idxPtr, uregIdx);
+            AscendC::MicroAPI::StoreUnAlignPost(idxPtr, uregIdx);
         }
         arNum = (AscendC::MicroAPI::GetSpr<SpecialPurposeReg::AR>()) / sizeof(int32_t);
     }
 
     // 8 字节值(double/int64/uint64):CompactIdx 已把非零的全局线性位置压缩进 idxUb[0:count](连续)。
-    // 照 gather_v2 两段式:逐寄存器读连续位置 → 减 gmBase 得 tile 局部 → DataCopyGather 从 xUb gather 原始
+    // 照 gather_v2 两段式:逐寄存器读连续位置 → 减 gmBase 得 tile 局部 → Gather 从 xUb gather 原始
     // 8 字节值(目标寄存器 RegTraitNumTwo:int64 占两个 32 位槽,否则只搬对低 32 位)→ 对齐 DataCopy 写。
-    // 因位置已压缩连续,输出位=输入位(1:1),不需 DataCopyUnAlign(其也不支持 RegTraitNumTwo);位置已排除
+    // 因位置已压缩连续,输出位=输入位(1:1),不需 LoadUnAlign(其也不支持 RegTraitNumTwo);位置已排除
     // -0.0(计数遍 ShiftLefts 处理),直接 gather 原值即可(不必再动符号位)。
     __aicore__ inline void CompactValueB64(int64_t gmBase, uint64_t count, LocalTensor<int32_t>& idxUb,
                                            LocalTensor<TValue>& xUb, LocalTensor<TValue>& valUb)
@@ -272,8 +272,8 @@ private:
                 AscendC::MicroAPI::AddrReg off = AscendC::MicroAPI::CreateAddrReg<int32_t>(i, vfLen32);
                 DataCopy(posReg, idxPtr, off);
                 AscendC::MicroAPI::Adds(localPos, posReg, gmBaseNeg, preg); // 全局位置 → tile 局部
-                AscendC::MicroAPI::DataCopyGather(valReg, xUbPtr, (RegTensor<uint32_t>&)localPos, preg);
-                DataCopy(valPtr + (uint64_t)i * vfLen32, valReg, preg); // 1:1 对齐写(gather_v2 模式)
+                AscendC::MicroAPI::Gather(valReg, xUbPtr, (RegTensor<uint32_t>&)localPos, preg);
+                LoadAlign(valPtr + (uint64_t)i * vfLen32, valReg, preg); // 1:1 对齐写(gather_v2 模式)
             }
         }
     }
@@ -300,7 +300,7 @@ private:
             __VEC_SCOPE__
             {
                 AscendC::MicroAPI::ClearSpr<SpecialPurposeReg::AR>();
-                AscendC::MicroAPI::UnalignReg uregIdx;
+                AscendC::MicroAPI::UnalignRegForLoad uregIdx;
                 RegTensor<int32_t> idsReg;
                 RegTensor<int32_t> sqzIdx;
                 RegTensor<TValue> xReg;
@@ -314,15 +314,15 @@ private:
                     MaskReg pnum = UpdateMask<TValue>(sreg1);
                     AscendC::MicroAPI::AddrReg xOffset = AscendC::MicroAPI::CreateAddrReg<uint32_t>(i, repeatElm);
                     DataCopy(xReg, xPtr, xOffset);
-                    Select(xReg, xReg, zeroXReg, pnum);                                // 尾部脏 UB 清 0
-                    CompareScalar<TValue, CMPMODE::NE>(cmpReg, xReg, (TValue)0, pnum); // nan!=0 → nan 计非零
+                    Select(xReg, xReg, zeroXReg, pnum);                           // 尾部脏 UB 清 0
+                    Compares<TValue, CMPMODE::NE>(cmpReg, xReg, (TValue)0, pnum); // nan!=0 → nan 计非零
                     AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(sqzIdx, idsReg,
                                                                                                          cmpReg);
-                    AscendC::MicroAPI::DataCopyUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                    AscendC::MicroAPI::LoadUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                         idxPtr, sqzIdx, uregIdx);
                     AscendC::MicroAPI::Adds(idsReg, idsReg, (int32_t)repeatElm, preg);
                 }
-                AscendC::MicroAPI::DataCopyUnAlignPost(idxPtr, uregIdx);
+                AscendC::MicroAPI::StoreUnAlignPost(idxPtr, uregIdx);
             }
             arNum = (AscendC::MicroAPI::GetSpr<SpecialPurposeReg::AR>()) / sizeof(int32_t);
         }
@@ -347,7 +347,7 @@ private:
             __VEC_SCOPE__
             {
                 AscendC::MicroAPI::ClearSpr<SpecialPurposeReg::AR>();
-                AscendC::MicroAPI::UnalignReg uregVal;
+                AscendC::MicroAPI::UnalignRegForStore uregVal;
                 RegTensor<TValue> sqzVal;
                 RegTensor<TValue> xReg;
                 RegTensor<TValue> zeroXReg;
@@ -359,13 +359,13 @@ private:
                     AscendC::MicroAPI::AddrReg xOffset = AscendC::MicroAPI::CreateAddrReg<TValue>(i, repeatElm);
                     DataCopy(xReg, xPtr, xOffset);
                     Select(xReg, xReg, zeroXReg, pnum);
-                    CompareScalar<TValue, CMPMODE::NE>(cmpReg, xReg, (TValue)0, pnum);
+                    Compares<TValue, CMPMODE::NE>(cmpReg, xReg, (TValue)0, pnum);
                     AscendC::MicroAPI::GatherMask<TValue, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(sqzVal, xReg,
                                                                                                         cmpReg);
-                    AscendC::MicroAPI::DataCopyUnAlign<TValue, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                    AscendC::MicroAPI::LoadUnAlign<TValue, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                         valPtr, sqzVal, uregVal);
                 }
-                AscendC::MicroAPI::DataCopyUnAlignPost(valPtr, uregVal);
+                AscendC::MicroAPI::StoreUnAlignPost(valPtr, uregVal);
             }
         }
     }
@@ -404,8 +404,8 @@ private:
                 // col = idx - row*col
                 Muls(tmp, rowReg, colVal, preg);
                 Sub(colReg, idsReg, tmp, preg);
-                DataCopy(rowPtr, rowReg, off, preg);
-                DataCopy(colPtr, colReg, off, preg);
+                LoadAlign(rowPtr, rowReg, off, preg);
+                LoadAlign(colPtr, colReg, off, preg);
             }
         }
         // 坐标主序 CopyOut:index[gmOffset+loopGm-arNum .. ] = row 平面;index[numel + ...] = col 平面

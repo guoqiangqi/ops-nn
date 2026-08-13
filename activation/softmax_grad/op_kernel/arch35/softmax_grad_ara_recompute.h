@@ -223,7 +223,8 @@ private:
     {
         int64_t cacheID = GetCacheID(basicBlockIdx);
         uint32_t srcShape[2] = {uint32_t(binAddRLen), uint32_t(tilingData_->tileA0Len)};
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(tempTensor_, yMain_, srcShape, false);
+        AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::RA, true>(tempTensor_, yMain_, srcShape,
+                                                                                    false);
         yQueue_.FreeTensor(yMain_);
         UpdateCache(cacheTensor_, tempTensor_, cacheID, tilingData_->tileA0Len, tilingData_->tileA0Len);
     }

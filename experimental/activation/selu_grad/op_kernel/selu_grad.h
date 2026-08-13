@@ -147,7 +147,7 @@ __aicore__ inline void SeluGrad<RawT, ComputeT, NeedCast>::Compute(int64_t curre
     constexpr int64_t vectorAlign = VECTOR_BYTES / sizeof(ComputeT);
     const int64_t vectorNum = currentNum / vectorAlign * vectorAlign;
     if (vectorNum > 0) {
-        CompareScalar(mask, outputsCompute, static_cast<ComputeT>(0), CMPMODE::LT, vectorNum);
+        Compares(mask, outputsCompute, static_cast<ComputeT>(0), CMPMODE::LT, vectorNum);
         Adds(tmp, outputsCompute, static_cast<ComputeT>(SCALE_ALPHA_PRODUCT), vectorNum);
         PipeBarrier<PIPE_V>();
         Select(outputsCompute, mask, tmp, static_cast<ComputeT>(SCALE), SELMODE::VSEL_TENSOR_SCALAR_MODE, vectorNum);

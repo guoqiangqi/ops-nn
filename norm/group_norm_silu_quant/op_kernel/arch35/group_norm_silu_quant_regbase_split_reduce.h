@@ -163,11 +163,11 @@ public:
             PipeBarrier<PIPE_V>();
             Mul(sq, xf, xf, cur);
             PipeBarrier<PIPE_V>();
-            ReduceSum(acc[16], xf, wk, cur);
+            Reduce<ReduceType::SUM>(acc[16], xf, wk, cur);
             PipeBarrier<PIPE_V>();
             Add(acc, acc, acc[16], 1);
             PipeBarrier<PIPE_V>();
-            ReduceSum(acc[16], sq, wk, cur);
+            Reduce<ReduceType::SUM>(acc[16], sq, wk, cur);
             PipeBarrier<PIPE_V>();
             Add(acc[8], acc[8], acc[16], 1);
             PipeBarrier<PIPE_V>();

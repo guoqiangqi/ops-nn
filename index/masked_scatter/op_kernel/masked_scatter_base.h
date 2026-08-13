@@ -112,7 +112,7 @@ protected:
         LocalTensor<uint8_t> maskLocalUint8Tensor = maskLocalTensor.ReinterpretCast<uint8_t>();
         Cast(maskLocalHfTensor, maskLocalUint8Tensor, RoundMode::CAST_NONE, calCount);
         Cast(maskLocalFp32Tensor, maskLocalHfTensor, RoundMode::CAST_NONE, calCount);
-        ReduceSum<float>(maskFp32Temp, maskLocalFp32Tensor, reduceLocalBuf, calCount);
+        Reduce<ReduceType::SUM, float>(maskFp32Temp, maskLocalFp32Tensor, reduceLocalBuf, calCount);
         Cast(calInt32Temp, maskFp32Temp, RoundMode::CAST_RINT, calCount);
         PipeBarrier<PIPE_ALL>();
 

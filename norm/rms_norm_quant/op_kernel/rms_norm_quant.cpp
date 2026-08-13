@@ -185,7 +185,7 @@ private:
         Muls(sqx, sqx, avg_factor_, num_col_);
         AscendC::PipeBarrier<PIPE_V>();
 #if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
-        ReduceSum(sum, sqx, work, num_col_);
+        Reduce<ReduceType::SUM>(sum, sqx, work, num_col_);
 #else
         ReduceSumCustom(sum, sqx, work, num_col_);
 #endif
@@ -244,7 +244,7 @@ private:
 #if __CCE_AICORE__ == 100
         ReduceSumCustom(sum, sqx, work, numel);
 #else
-        ReduceSum(sum, sqx, work, numel);
+        Reduce<ReduceType::SUM>(sum, sqx, work, numel);
 #endif
         AscendC::SetFlag<HardEvent::V_S>(EVENT_ID0);
         AscendC::WaitFlag<HardEvent::V_S>(EVENT_ID0);

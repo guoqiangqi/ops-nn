@@ -294,7 +294,7 @@ __aicore__ inline void KernelAdaptiveAvgPool3dSplitW<T, QUEUE_DEPTH>::Process()
         Duplicate<T>(zeroTensor, 0, numPerBlock);
         int64_t curOutputPointIdx = lastPointOffset;
         for (int i = 0; i < atomicAddNum; i++, curOutputPointIdx--) {
-            DataCopy<T>(outputGlobal[curOutputPointIdx * cLength], zeroTensor, numPerBlock);
+            LoadAlign<T>(outputGlobal[curOutputPointIdx * cLength], zeroTensor, numPerBlock);
         }
     }
 #endif

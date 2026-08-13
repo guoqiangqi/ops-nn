@@ -425,7 +425,7 @@ public:
     __aicore__ inline float ReducePhase0(const LocalTensor<float>& src, const LocalTensor<float>& tmp,
                                          int64_t reduceNum)
     {
-        ReduceSum(tmp, src, tmp, reduceNum);
+        Reduce<ReduceType::SUM>(tmp, src, tmp, reduceNum);
         event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(eventVS);
         WaitFlag<HardEvent::V_S>(eventVS);
@@ -439,9 +439,9 @@ public:
         buffer1 = queIn1.AllocTensor<float>();
         DataCopyExtParams intriParams = {1, static_cast<uint32_t>(calcNum * sizeof(float)), 0, 0, 0};
         DataCopyPadExtParams padParams = {false, 0, 0, 0.0f};
-        DataCopyPad(buffer0, mul1WorkspaceGM[ubIndex * ubFormer], intriParams, padParams); //取出(x-mean)*rstd
+        DataCopyPad(buffer0, mul1WorkspaceGM[ubIndex * ubFormer], intriParams, padParams); // 取出(x-mean)*rstd
         queIn0.EnQue(buffer0);
-        DataCopyPad(buffer1, mul3WorkspaceGM[ubIndex * ubFormer], intriParams, padParams); //取出dy*gamma*(1+scale)
+        DataCopyPad(buffer1, mul3WorkspaceGM[ubIndex * ubFormer], intriParams, padParams); // 取出dy*gamma*(1+scale)
         queIn1.EnQue(buffer1);
     }
 

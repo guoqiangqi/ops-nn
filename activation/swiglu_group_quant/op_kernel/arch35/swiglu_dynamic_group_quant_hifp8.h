@@ -195,7 +195,7 @@ __aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::ComputeTileMax(Loc
     if (tileIdx == this->numTiles_ - 1) {
         uint32_t reduceCount = (this->numTiles_ > 1) ? static_cast<uint32_t>(this->tileLength_) :
                                                        static_cast<uint32_t>(computeSize);
-        ReduceMax<float>(reduceMaxLocalTensor, reduceMaxLocalTensor, tmpLocalTensor, reduceCount, false);
+        Reduce<ReduceType::MAX, float>(reduceMaxLocalTensor, reduceMaxLocalTensor, tmpLocalTensor, reduceCount, false);
         PipeBarrier<PIPE_V>();
     }
 }
@@ -221,8 +221,8 @@ __aicore__ inline void SwigluGroupQuantDynamicHifp8Kernel<T>::ComputeGlobalMax()
         DataCopyPad(reduceMaxLocalTensor, coreMaxGm_, coreMaxCopyParams, padParams);
         reduceMaxQueue_.EnQue<float>(reduceMaxLocalTensor);
         reduceMaxLocalTensor = reduceMaxQueue_.template DeQue<float>();
-        ReduceMax<float>(reduceMaxLocalTensor, reduceMaxLocalTensor, tmpLocalTensor,
-                         static_cast<uint32_t>(this->usedCoreNum_), false);
+        Reduce<ReduceType::MAX, float>(reduceMaxLocalTensor, reduceMaxLocalTensor, tmpLocalTensor,
+                                       static_cast<uint32_t>(this->usedCoreNum_), false);
         PipeBarrier<PIPE_V>();
         Divs(reduceMaxLocalTensor, reduceMaxLocalTensor, dstTypeMax_, 1);
         this->WaitVToMte3();

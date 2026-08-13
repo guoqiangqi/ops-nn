@@ -97,14 +97,14 @@ public:
         partialSumGm_.SetGlobalBuffer((__gm__ uint32_t*)(ws_ + tiling->partialSumOffset));
         globalPrefixGm_.SetGlobalBuffer((__gm__ uint32_t*)(ws_ + tiling->globalPrefixOffset));
 
-        // UB single buffer: 2 * tileSize * 8B = 8KB (fits __local_mem__ limit)
+        // UB single buffer: 2 * tileSize * 8B = 8KB (fits __ubuf__ limit)
         // First half [0..tileSize-1] = bufA, second half [tileSize..2*tileSize-1] = bufB
         uint32_t blockSize = GetDataBlockSizeInBytes();
         int64_t sortBufUbSize = CeilAlign(tileSize_ * sizeof(int64_t), blockSize);
         pipe_->InitBuffer(ubBuf_, 2 * sortBufUbSize);
 
         // Cache UB pointer for Simt (single pointer, halves via index offset)
-        ubBufPtr64_ = (__local_mem__ int64_t*)ubBuf_.Get<int64_t>().GetPhyAddr();
+        ubBufPtr64_ = (__ubuf__ int64_t*)ubBuf_.Get<int64_t>().GetPhyAddr();
 
         int64_t shapeBufSize = CeilAlign(SHAPE_LEN * sizeof(uint64_t), blockSize);
         pipe_->InitBuffer(shapeBuf_, shapeBufSize);
@@ -523,7 +523,7 @@ private:
     TBuf<TPosition::VECCALC> shapeBuf_;
 
     // Cached UB pointer for Simt (single pointer, halves via index offset)
-    __local_mem__ int64_t* ubBufPtr64_ = nullptr;
+    __ubuf__ int64_t* ubBufPtr64_ = nullptr;
 
     // GM workspace sub-buffers (uint32_t to save ~50% workspace memory)
     GM_ADDR ws_;

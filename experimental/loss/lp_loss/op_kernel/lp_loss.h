@@ -197,7 +197,7 @@ private:
 
     __aicore__ inline void AccumulateTileSum(AscendC::LocalTensor<float>& floatRes, uint64_t processLen)
     {
-        AscendC::ReduceSum<float>(floatRes, floatRes, floatRes, processLen);
+        AscendC::Reduce<ReduceType::SUM, float>(floatRes, floatRes, floatRes, processLen);
         AscendC::PipeBarrier<PIPE_ALL>();
 
         AscendC::LocalTensor<float> coreAccum = reduceAccumBuf.template Get<float>();
@@ -315,7 +315,7 @@ private:
             AscendC::DataCopyPad(allCoreSums, usrWorkspaceBase, wsReadParams, wsReadPadParams);
             AscendC::PipeBarrier<PIPE_ALL>();
 
-            AscendC::ReduceSum<float>(allCoreSums, allCoreSums, allCoreSums, this->totalReduceCount);
+            AscendC::Reduce<ReduceType::SUM, float>(allCoreSums, allCoreSums, allCoreSums, this->totalReduceCount);
             AscendC::PipeBarrier<PIPE_ALL>();
 
             if (this->reduction == 1) { // reduction mode: Mean

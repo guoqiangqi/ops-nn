@@ -384,7 +384,7 @@ __aicore__ inline void SoftMarginLossReduce<T>::ComputeAndReduce(int64_t current
     }
 
     // ReduceSum over this tile
-    AscendC::ReduceSum<float>(lossLocal, lossLocal, reduceTmp, currentNum);
+    AscendC::Reduce<ReduceType::SUM, float>(lossLocal, lossLocal, reduceTmp, currentNum);
     localSum += lossLocal.GetValue(0);
 
     selfQueue.FreeTensor(selfLocal);

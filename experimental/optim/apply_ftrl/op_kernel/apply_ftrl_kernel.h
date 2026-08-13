@@ -51,7 +51,7 @@
 
 namespace NsApplyFtrl {
 
-// Internal compute dtype is always fp32 -> CompareScalar / Select count must be
+// Internal compute dtype is always fp32 -> Compares / Select count must be
 // 256B aligned.  256B / sizeof(float) = 64 elements; tile tails round up to this.
 constexpr int64_t kCmpAlignElemFp32 = 256 / static_cast<int64_t>(sizeof(float));
 
@@ -73,7 +73,7 @@ using AscendC::Add;
 using AscendC::Adds;
 using AscendC::Cast;
 using AscendC::CMPMODE;
-using AscendC::CompareScalar;
+using AscendC::Compares;
 using AscendC::DataCopyExtParams;
 using AscendC::DataCopyPad;
 using AscendC::DataCopyPadExtParams;
@@ -146,7 +146,7 @@ private:
     TBuf<QuePosition::VECCALC> bQuad_;
     TBuf<QuePosition::VECCALC> bTmpA_;
     TBuf<QuePosition::VECCALC> bTmpB_;
-    // uint8 mask buffer (for CompareScalar + Select).
+    // uint8 mask buffer (for Compares + Select).
     TBuf<QuePosition::VECCALC> bMask_;
     // Scalar staging buffers (only allocated on the bf16 borrow path).
     TBuf<QuePosition::VECCALC> bScalarRaw_;
@@ -317,7 +317,7 @@ __aicore__ inline void ApplyFtrl<T, PAD_TAIL, HAS_L1>::CopyInTile(int64_t gmOffs
 // =============================================================================
 // Compute: full FTRL chain in fp32, then convert back to T.
 //   nDma  = real + 32B-pad valid lanes (from DataCopyPad);
-//   nComp = 256B/64-elem compute width (CompareScalar/Select count rule), n.
+//   nComp = 256B/64-elem compute width (Compares/Select count rule), n.
 //   The fp32 sources are made valid over [0, nComp): real+32B-pad in [0, nDma)
 //   plus Ln-safe defaults (accum=1.0, others=0.0) in the [nDma, nComp) gap
 //   (NPU-validated two-level alignment; 507035 root cause).
@@ -426,7 +426,7 @@ __aicore__ inline void ApplyFtrl<T, PAD_TAIL, HAS_L1>::Compute(int64_t nDma, int
             Muls(bTmpA, bLinearNew, -1.0f, n);        // -linear_t
             Adds(bTmpA, bTmpA, l1Scalar_, n);         // posVal = l1 - linear_t
             Adds(bTmpB, bTmpA, -2.0f * l1Scalar_, n); // negVal = -l1 - linear_t
-            CompareScalar(mask, bLinearNew, 0.0f, CMPMODE::GE, n);
+            Compares(mask, bLinearNew, 0.0f, CMPMODE::GE, n);
             Select(bPowNew, mask, bTmpA, bTmpB, SELMODE::VSEL_TENSOR_TENSOR_MODE, n); // x_res
 
             // var_true = x_res / quadratic
@@ -434,7 +434,7 @@ __aicore__ inline void ApplyFtrl<T, PAD_TAIL, HAS_L1>::Compute(int64_t nDma, int
 
             // gate: |linear_t| > l1 ? var_true : 0
             Abs(bTmpB, bLinearNew, n);
-            CompareScalar(mask, bTmpB, l1Scalar_, CMPMODE::GT, n);
+            Compares(mask, bTmpB, l1Scalar_, CMPMODE::GT, n);
             Duplicate(bPowNew, 0.0f, n);                                              // zeros (bPowNew free after S6)
             Select(bTmpB, mask, bTmpA, bPowNew, SELMODE::VSEL_TENSOR_TENSOR_MODE, n); // var
         }

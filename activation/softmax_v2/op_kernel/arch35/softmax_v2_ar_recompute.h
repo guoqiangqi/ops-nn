@@ -205,7 +205,8 @@ __aicore__ inline void SoftmaxV2ArRecompute<Tx, Ty>::Process()
             // 计算UB内二分累加，并用UpdateCache计算UB间的和
             int64_t cacheId = GetCacheId(basicBlockIdx);
             uint32_t srcShape[2] = {uint32_t(A_IN_IN), uint32_t(tl_->ubFactor)};
-            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(xSumLocal, xTmpLocal, srcShape, false);
+            AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::AR, true>(xSumLocal, xTmpLocal, srcShape,
+                                                                                        false);
             UpdateCache(cacheLocal, xSumLocal, cacheId, A_IN_IN * AR_RECOMPUTE_SUM_LEN, A_IN_IN);
         }
 
@@ -220,7 +221,8 @@ __aicore__ inline void SoftmaxV2ArRecompute<Tx, Ty>::Process()
             MainBlockCastSubExpVF(xTmpFp32Ptr, x1Ptr, xMaxPtr, A_IN_IN, tl_->ubFactor);
             xQueue_.FreeTensor(x1Local);
             uint32_t srcShape[2] = {uint32_t(A_IN_IN), uint32_t(tl_->ubFactor)};
-            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(xSumLocal, xTmpLocal, srcShape, false);
+            AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::AR, true>(xSumLocal, xTmpLocal, srcShape,
+                                                                                        false);
         }
         // 不做UB间二分累加时直接获取结果
         totalSumLocal_ = tl_->basicBlockLoop > 0 ? cacheLocal[resultCacheID_ * AR_RECOMPUTE_SUM_LEN] : xSumLocal;

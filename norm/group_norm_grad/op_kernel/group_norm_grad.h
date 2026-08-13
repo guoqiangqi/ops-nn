@@ -1303,11 +1303,11 @@ private:
                         calCount = innerOffset;
                     }
                 }
-                ReduceSum<float>(dstLocal, dstLocal, workLocal, MASK);
+                Reduce<ReduceType::SUM, float>(dstLocal, dstLocal, workLocal, MASK);
                 temp_value = dstLocal.GetValue(0);
             }
         } else {
-            ReduceSum<float>(dstLocal, srcLocal, workLocal, calCount);
+            Reduce<ReduceType::SUM, float>(dstLocal, srcLocal, workLocal, calCount);
             temp_value = dstLocal.GetValue(0);
         }
         return temp_value;

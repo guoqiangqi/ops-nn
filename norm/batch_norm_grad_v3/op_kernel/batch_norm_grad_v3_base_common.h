@@ -313,8 +313,8 @@ protected:
         // 3. 否则，逐行使用ReduceSum累加。
         // 由于开发时间问题，直接走3中逻辑
         for (int64_t i = 0; i < nLength; i++) {
-            ReduceSum(reduceTensor[i * B32_BLOCK_ALIGN_NUM], inputTensor[i * lengthAlign],
-                      reduceTensor[i * lengthAlign], length);
+            Reduce<ReduceType::SUM>(reduceTensor[i * B32_BLOCK_ALIGN_NUM], inputTensor[i * lengthAlign],
+                                    reduceTensor[i * lengthAlign], length);
         }
         TPipeSetWaitFlag<HardEvent::V_S>();
         for (int64_t i = 0; i < nLength; i++) {

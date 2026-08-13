@@ -66,7 +66,7 @@ struct LogSigmoidCustom : public Vec::ElemwiseUnaryOP<T, T> {
             for (uint16_t loopIdx = 0; loopIdx < loopNum; loopIdx++) {
                 // regCopyIn
                 mask = MicroAPI::UpdateMask<T, MicroAPI::RegTraitNumOne>(count);
-                MicroAPI::DataCopy(x, (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
+                MicroAPI::LoadAlign(x, (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
                 MicroAPI::Min(minRes, x, zeroReg, mask);        // x1 = min(x, 0)
                 MicroAPI::Abs(xAbs, x, mask);                   // x2 = abs(x)
                 MicroAPI::Muls(xAbsNeg, xAbs, valNegOne, mask); // x3 = -x2
@@ -82,7 +82,7 @@ struct LogSigmoidCustom : public Vec::ElemwiseUnaryOP<T, T> {
                 MicroAPI::Sub(ans, minRes, selectRes, mask);                     // z2 = x1 - z1
 
                 // regCopyOut
-                MicroAPI::DataCopy((__ubuf__ T*)(dstAddr + loopIdx * vlSize), ans, mask);
+                MicroAPI::StoreAlign((__ubuf__ T*)(dstAddr + loopIdx * vlSize), ans, mask);
             }
         }
 #endif

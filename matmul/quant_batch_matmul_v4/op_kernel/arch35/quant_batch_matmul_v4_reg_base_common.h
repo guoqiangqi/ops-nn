@@ -330,11 +330,11 @@ public:
     LocalTensor<biasType> biasL1Buf0_;
     LocalTensor<biasType> biasL1Buf1_;
 
-    __local_mem__ int8_t* weightInUbBaseAddr_;
-    __local_mem__ scaleType* scaleBaseAddr1_;
-    __local_mem__ xType* offsetBaseAddr1_;
-    __local_mem__ xType* weightOutUbAddr_;
-    __local_mem__ xType* weightOutUbAddr1_;
+    __ubuf__ int8_t* weightInUbBaseAddr_;
+    __ubuf__ scaleType* scaleBaseAddr1_;
+    __ubuf__ xType* offsetBaseAddr1_;
+    __ubuf__ xType* weightOutUbAddr_;
+    __ubuf__ xType* weightOutUbAddr1_;
 
 protected:
     static constexpr uint64_t FLAG_ID_MAX = 16;
@@ -690,7 +690,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     // 处理一块 (kBub, nBub), 数据格式为 (nBub1, kBub1, kBub0, nBub0)
     // 每次处理 256 个数，按照 256 个数 (256B) 输出, 对于每个 256B, 间隔 1024B 存放, 避免 bank 冲突
     ParamsGroupKN<xType, wType, scaleType> params;
-    params.scaleMaskBaseAddr = (__local_mem__ uint8_t*)scaleMaskUb_.GetPhyAddr();
+    params.scaleMaskBaseAddr = (__ubuf__ uint8_t*)scaleMaskUb_.GetPhyAddr();
     params.groupNumUb = bubKLen / tiling_->groupSize;
     params.vLLoopNumInGroup = tiling_->groupSize * C0_SIZE_B8 / VECTOR_REG_WIDTH;
     params.n1LoopNum = CeilDiv(bubNLen, C0_SIZE_B8);
@@ -1443,9 +1443,9 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     maskB8Tail1 = Max(bubKLen % VECTOR_REG_WIDTH_FOR_4BITS - VECTOR_REG_WIDTH, 0) +
                   bubKLen / VECTOR_REG_WIDTH_FOR_4BITS * VECTOR_REG_WIDTH;
 
-    __local_mem__ int8_t* weightInUbBaseAddr = weightInUbBaseAddr_;
-    __local_mem__ xType* weightOutUbAddr = weightOutUbAddr_;
-    __local_mem__ xType* weightOutUbAddr1 = weightOutUbAddr1_;
+    __ubuf__ int8_t* weightInUbBaseAddr = weightInUbBaseAddr_;
+    __ubuf__ xType* weightOutUbAddr = weightOutUbAddr_;
+    __ubuf__ xType* weightOutUbAddr1 = weightOutUbAddr1_;
 
 #ifndef __CCE_KT_TEST__
     __VEC_SCOPE__
@@ -1469,7 +1469,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                 MaskRegB8Tail1 = MicroAPI::UpdateMask<uint8_t>(maskWeight1Tmp);
                 MicroAPI::AddrReg aregWeightB8 = MicroAPI::CreateAddrReg<uint8_t>(outIdx, bubKLen >> 1, repeatIdx,
                                                                                   VEC_MAX_ELEM_B8);
-                MicroAPI::DataCopy(wLoad0, (__local_mem__ uint8_t*&)weightInUbBaseAddr, aregWeightB8);
+                MicroAPI::LoadAlign(wLoad0, (__ubuf__ uint8_t*&)weightInUbBaseAddr, aregWeightB8);
                 // 提取E/M
                 MicroAPI::ShiftRight(wShr, wLoad0, wdup0, preg); // vr1
                 MicroAPI::And(wShr, wShr, wdup1, preg);          // vr1
@@ -1483,12 +1483,12 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                 MicroAPI::Or(wOr0, wShr, sAnd1, preg); // odd
                 MicroAPI::Or(wOr1, wShl, sAnd0, preg); // even
                 MicroAPI::Interleave(wDIntlv0, wDIntlv1, wOr1, wOr0);
-                MicroAPI::DataCopy<uint8_t, MicroAPI::DataCopyMode::DATA_BLOCK_COPY,
-                                   MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                    (__local_mem__ uint8_t*&)weightOutUbAddr, wDIntlv0, dataBlockStride, repeatStride, MaskRegB8Tail0);
-                MicroAPI::DataCopy<uint8_t, MicroAPI::DataCopyMode::DATA_BLOCK_COPY,
-                                   MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-                    (__local_mem__ uint8_t*&)weightOutUbAddr1, wDIntlv1, dataBlockStride, repeatStride, MaskRegB8Tail1);
+                MicroAPI::StoreAlign<uint8_t, MicroAPI::DataCopyMode::DATA_BLOCK_COPY,
+                                     MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                    (__ubuf__ uint8_t*&)weightOutUbAddr, wDIntlv0, dataBlockStride, repeatStride, MaskRegB8Tail0);
+                MicroAPI::StoreAlign<uint8_t, MicroAPI::DataCopyMode::DATA_BLOCK_COPY,
+                                     MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                    (__ubuf__ uint8_t*&)weightOutUbAddr1, wDIntlv1, dataBlockStride, repeatStride, MaskRegB8Tail1);
             }
             weightOutUbAddr += outDimOffset;
             weightOutUbAddr1 += outDimOffset;
@@ -1519,9 +1519,9 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     uint32_t innerSrcExtend = VECTOR_REG_WIDTH >> 1;
     MicroAPI::MaskReg MaskRegB8Tail0;
     maskB8Tail0 = bubKLen;
-    __local_mem__ int8_t* weightInUbBaseAddr = weightInUbBaseAddr_;
-    __local_mem__ xType* weightOutUbAddr = weightOutUbAddr_;
-    __local_mem__ xType* weightOutUbAddr1 = weightOutUbAddr1_;
+    __ubuf__ int8_t* weightInUbBaseAddr = weightInUbBaseAddr_;
+    __ubuf__ xType* weightOutUbAddr = weightOutUbAddr_;
+    __ubuf__ xType* weightOutUbAddr1 = weightOutUbAddr1_;
 
 #ifndef __CCE_KT_TEST__
     __VEC_SCOPE__
@@ -1538,15 +1538,15 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
         for (uint16_t repeatIdx = 0; repeatIdx < innerExtend; ++repeatIdx) {
             MicroAPI::AddrReg aregWeightB8In = MicroAPI::CreateAddrReg<uint8_t>(repeatIdx, innerSrcExtend);
             MicroAPI::AddrReg aregWeightB8Out = MicroAPI::CreateAddrReg<uint8_t>(repeatIdx, innerDstExtend);
-            MicroAPI::DataCopy<uint8_t, MicroAPI::LoadDist::DIST_US_B8>(
-                (MicroAPI::RegTensor<uint8_t>&)wLoad0, (__local_mem__ uint8_t*&)weightInUbBaseAddr, aregWeightB8In);
+            MicroAPI::LoadAlign<uint8_t, MicroAPI::LoadDist::DIST_US_B8>(
+                (MicroAPI::RegTensor<uint8_t>&)wLoad0, (__ubuf__ uint8_t*&)weightInUbBaseAddr, aregWeightB8In);
             MicroAPI::ShiftRight(wShr0, wLoad0, wdup0, preg);
             MicroAPI::ShiftLeft(wShl, wLoad0, wdup1, preg);
             MicroAPI::ShiftRight(wShr1, wShl, wdup0, preg);
             MicroAPI::Select(wSel0, wShr1, wShr0, pregVsel);
             MicroAPI::And(sAnd0, wSel0, wdup2, preg);
-            MicroAPI::DataCopy<uint8_t, MicroAPI::StoreDist::DIST_NORM_B8>(
-                (__local_mem__ uint8_t*&)weightOutUbAddr, (MicroAPI::RegTensor<uint8_t>&)sAnd0, aregWeightB8Out, preg);
+            MicroAPI::StoreAlign<uint8_t, MicroAPI::StoreDist::DIST_NORM_B8>(
+                (__ubuf__ uint8_t*&)weightOutUbAddr, (MicroAPI::RegTensor<uint8_t>&)sAnd0, aregWeightB8Out, preg);
         }
     }
 #endif
@@ -1577,12 +1577,12 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
         scaleUbOffset = ubScalePongFlag_ * (vecScaleOffsetLen_ / sizeof(scaleType) / vecPingpong_);
     }
 
-    weightInUbBaseAddr_ = (__local_mem__ int8_t*)weightInUb_[weightInUbOffset].GetPhyAddr();
-    scaleBaseAddr1_ = (__local_mem__ scaleType*)scaleInUb_[scaleUbOffset].GetPhyAddr();
+    weightInUbBaseAddr_ = (__ubuf__ int8_t*)weightInUb_[weightInUbOffset].GetPhyAddr();
+    scaleBaseAddr1_ = (__ubuf__ scaleType*)scaleInUb_[scaleUbOffset].GetPhyAddr();
     if constexpr (hasAntiQuantOffset) {
-        offsetBaseAddr1_ = (__local_mem__ xType*)offsetInUb_[scaleUbOffset].GetPhyAddr();
+        offsetBaseAddr1_ = (__ubuf__ xType*)offsetInUb_[scaleUbOffset].GetPhyAddr();
     }
-    weightOutUbAddr_ = (__local_mem__ xType*)weightOutUb_[weightOutUbOffset].GetPhyAddr();
+    weightOutUbAddr_ = (__ubuf__ xType*)weightOutUb_[weightOutUbOffset].GetPhyAddr();
 
     if constexpr (bTrans) {
         if constexpr (antiQuantType == QuantType::PER_GROUP || antiQuantType == QuantType::MX) {

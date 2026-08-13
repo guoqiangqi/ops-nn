@@ -23,7 +23,7 @@
  *    a. Cast bf16 -> fp32 for both inputs
  *    b. tmp = alpha * selfFp32 + beta (in fp32)
  *    c. result = gradOutputFp32 * alpha (in fp32)
- *    d. mask = (tmp > 0) && (tmp < 1) via two-pass CompareScalar+Select
+ *    d. mask = (tmp > 0) && (tmp < 1) via two-pass Compares+Select
  *    e. Cast fp32 result -> bf16
  * 3. CopyOut: DataCopyPad bf16 result from UB to GM
  *
@@ -66,7 +66,7 @@ private:
     TBuf<QuePosition::VECCALC> gradFp32Buf;
     TBuf<QuePosition::VECCALC> selfFp32Buf;
     TBuf<QuePosition::VECCALC> tmpBuf;
-    // mask buffer for CompareScalar bitmask
+    // mask buffer for Compares bitmask
     TBuf<QuePosition::VECCALC> maskBuf;
 
     GlobalTensor<bfloat16_t> gmGradOutput;
@@ -141,7 +141,7 @@ __aicore__ inline void HardSigmoidGradBf16::Compute(int64_t currentNum)
     LocalTensor<float> tmp = tmpBuf.Get<float>();
     LocalTensor<uint8_t> mask = maskBuf.Get<uint8_t>();
 
-    // Align count to 256-byte boundary for fp32 CompareScalar (256/4 = 64 elements)
+    // Align count to 256-byte boundary for fp32 Compares (256/4 = 64 elements)
     constexpr int64_t COMPARE_ALIGN = 64;
     int64_t alignedCount = (currentNum + COMPARE_ALIGN - 1) / COMPARE_ALIGN * COMPARE_ALIGN;
 
@@ -157,11 +157,11 @@ __aicore__ inline void HardSigmoidGradBf16::Compute(int64_t currentNum)
     Muls(selfFp32, gradFp32, alpha_, currentNum);
 
     // Step 4: mask = (tmp > 0), select
-    CompareScalar(mask, tmp, 0.0f, CMPMODE::GT, alignedCount);
+    Compares(mask, tmp, 0.0f, CMPMODE::GT, alignedCount);
     Select(selfFp32, mask, selfFp32, 0.0f, SELMODE::VSEL_TENSOR_SCALAR_MODE, currentNum);
 
     // Step 5: mask = (tmp < 1), select
-    CompareScalar(mask, tmp, 1.0f, CMPMODE::LT, alignedCount);
+    Compares(mask, tmp, 1.0f, CMPMODE::LT, alignedCount);
     Select(selfFp32, mask, selfFp32, 0.0f, SELMODE::VSEL_TENSOR_SCALAR_MODE, currentNum);
 
     // Step 6: Cast fp32 result -> bf16

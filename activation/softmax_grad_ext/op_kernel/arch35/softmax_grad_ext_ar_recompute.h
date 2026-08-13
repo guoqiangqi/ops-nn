@@ -251,7 +251,7 @@ __aicore__ inline void SoftmaxGradExtARRecompute<T>::MainBlockVF(__ubuf__ float*
 
             Mul(reg0, reg0, reg1, pregMask);
 
-            AscendC::MicroAPI::DataCopy(dst + offset, reg0, pregMask);
+            AscendC::MicroAPI::StoreAlign(dst + offset, reg0, pregMask);
         }
     }
     x0Queue_.FreeTensor(x0);
@@ -285,12 +285,12 @@ __aicore__ inline void SoftmaxGradExtARRecompute<T>::FoldBlockVF(__ubuf__ float*
 
             Mul(reg0, reg1, reg0, pregMask);
 
-            AscendC::MicroAPI::DataCopy(reg1, dst + offset);
+            AscendC::MicroAPI::LoadAlign(reg1, dst + offset);
 
             AscendC::MicroAPI::Add(reg0, reg1, reg0, pregMask);
             AscendC::MicroAPI::Move<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(reg1, reg0, pregMask);
 
-            AscendC::MicroAPI::DataCopy(dst + offset, reg1, maskFull);
+            AscendC::MicroAPI::StoreAlign(dst + offset, reg1, maskFull);
         }
     }
 
@@ -323,7 +323,7 @@ __aicore__ inline void SoftmaxGradExtARRecompute<T>::CalcOutVF(uint32_t ubFactor
         uint32_t sreg = ubFactor;
         uint16_t loopTimes = CeilDivision(ubFactor, VL_FP32);
 
-        AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(sumReg, xSumLocal);
+        AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(sumReg, xSumLocal);
         for (uint16_t j = 0; j < loopTimes; j++) {
             pregMask = AscendC::MicroAPI::UpdateMask<float>(sreg);
             uint32_t offset = j * VL_FP32;
@@ -371,7 +371,7 @@ __aicore__ inline void SoftmaxGradExtARRecompute<T>::CalcOutVFSameShape(uint32_t
         uint32_t sreg = ubFactor;
         uint16_t loopTimes = CeilDivision(ubFactor, VL_FP32);
 
-        AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(sumReg, xSumLocal);
+        AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(sumReg, xSumLocal);
         for (uint16_t j = 0; j < loopTimes; j++) {
             pregMask = AscendC::MicroAPI::UpdateMask<float>(sreg);
             uint32_t offset = j * VL_FP32;
@@ -404,10 +404,10 @@ __aicore__ inline void SoftmaxGradExtARRecompute<T>::LoadTensorForDtypeT(__ubuf_
                                                                          uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
-        DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(dst, (__ubuf__ float*)src + offset);
+        LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(dst, (__ubuf__ float*)src + offset);
     } else { // fp16、bf16
         AscendC::MicroAPI::RegTensor<T> xFp16;
-        DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(xFp16, ((__ubuf__ T*)src + offset));
+        LoadAlign<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(xFp16, ((__ubuf__ T*)src + offset));
         Cast<float, T, castTraitFp16ToFp32>(dst, xFp16, pregMask);
     }
 }
@@ -420,11 +420,11 @@ __aicore__ inline void SoftmaxGradExtARRecompute<T>::StoreTensorForDtypeTOut(__u
                                                                              uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
-        DataCopy<T, AscendC::MicroAPI::StoreDist::DIST_NORM>(dst + offset, src, preg);
+        StoreAlign<T, AscendC::MicroAPI::StoreDist::DIST_NORM>(dst + offset, src, preg);
     } else {
         AscendC::MicroAPI::RegTensor<T> xFp16;
         Cast<T, float, castTraitFp32ToFp16>(xFp16, src, preg);
-        DataCopy<T, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(dst + offset, xFp16, preg);
+        StoreAlign<T, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(dst + offset, xFp16, preg);
     }
 }
 
@@ -582,7 +582,7 @@ __aicore__ inline void SoftmaxGradExtARRecompute<T>::LastReduceSum(const LocalTe
                 LoadAlign(aReg, (__ubuf__ float*)tailSrcA + i * outerLoopStride + j * innerLoopStride);
                 LoadAlign(bReg, (__ubuf__ float*)tailSrcB + i * outerLoopStride + j * innerLoopStride);
                 Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
-                Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(aReg, cReg, pMask);
+                Move<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(aReg, cReg, pMask);
                 Reduce<ReduceType::SUM>(bReg, aReg, pFull);
                 AscendC::MicroAPI::StoreUnAlign((__ubuf__ float*&)dst, bReg, UReg, 1);
             }
@@ -632,7 +632,7 @@ __aicore__ inline void SoftmaxGradExtARRecompute<T>::LastReduceSumSmallR(const L
             for (uint16_t i = 0; i < loopTimes; ++i) {
                 AscendC::MicroAPI::LoadAlign(aReg, (__ubuf__ float*)src + i * stride);
                 AscendC::MicroAPI::Reduce<ReduceType::SUM>(bReg, aReg, pMask);
-                AscendC::MicroAPI::DataCopy(sumReg, dst);
+                AscendC::MicroAPI::LoadAlign(sumReg, dst);
                 AscendC::MicroAPI::Add(bReg, bReg, sumReg, maskOne);
                 AscendC::MicroAPI::StoreUnAlign((__ubuf__ float*&)dst, bReg, UReg, 1);
             }
@@ -660,7 +660,7 @@ __aicore__ inline void SoftmaxGradExtARRecompute<T>::LastReduceSumSmallR(const L
                 AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(cReg, aReg, bReg, pMask);
                 AscendC::MicroAPI::Move<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(aReg, cReg, pMask);
                 AscendC::MicroAPI::Reduce<ReduceType::SUM>(bReg, aReg, pFull);
-                AscendC::MicroAPI::DataCopy(sumReg, dst);
+                AscendC::MicroAPI::LoadAlign(sumReg, dst);
                 AscendC::MicroAPI::Add(bReg, bReg, sumReg, maskOne);
                 AscendC::MicroAPI::StoreUnAlign((__ubuf__ float*&)dst, bReg, UReg, 1);
             }

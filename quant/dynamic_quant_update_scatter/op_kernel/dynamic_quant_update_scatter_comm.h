@@ -219,7 +219,7 @@ public:
             smoothScalesInQueue.FreeTensor(smoothScalesLocal);
         }
         Abs(tempUpdatesCast, tempUpdatesCast, elements);
-        ReduceMax(temp, tempUpdatesCast, tempUpdatesCast, elements, false);
+        Reduce<ReduceType::MAX>(temp, tempUpdatesCast, tempUpdatesCast, elements, false);
         float max_value = temp.GetValue(0);
         maxUpdatesValue = (maxUpdatesValue > max_value) ? maxUpdatesValue : max_value;
 #else
@@ -229,7 +229,7 @@ public:
             smoothScalesInQueue.FreeTensor(smoothScalesLocal);
         }
         Abs(updatesLocal, updatesLocal, elements);
-        ReduceMax(temp, updatesLocal, updatesLocal, elements, false);
+        Reduce<ReduceType::MAX>(temp, updatesLocal, updatesLocal, elements, false);
         float max_value = temp.GetValue(0);
         maxUpdatesValue = (maxUpdatesValue > max_value) ? maxUpdatesValue : max_value;
 #endif
@@ -372,7 +372,7 @@ public:
         }
         Abs(temp, Updates, tilingPtr->varOrigLastDimSize);
         Div(temp, temp127, temp, tilingPtr->varOrigLastDimSize);
-        ReduceMin(temp, temp, temp, tilingPtr->varOrigLastDimSize, false);
+        Reduce<ReduceType::MIN>(temp, temp, temp, tilingPtr->varOrigLastDimSize, false);
         scalesQuant = 1 / temp.GetValue(0);
         Muls(Updates, Updates, temp.GetValue(0), tilingPtr->varOrigLastDimSize);
 #if defined(ORIG_DTYPE_VAR) && (ORIG_DTYPE_VAR == DT_INT32)
@@ -407,7 +407,7 @@ public:
             }
             Abs(temp, Updates[offset], tilingPtr->varOrigLastDimSize);
             Div(temp, temp127, temp, tilingPtr->varOrigLastDimSize);
-            ReduceMin(temp, temp, temp, tilingPtr->varOrigLastDimSize, false);
+            Reduce<ReduceType::MIN>(temp, temp, temp, tilingPtr->varOrigLastDimSize, false);
 
             varScaleOutLocal.SetValue(i, 1 / temp.GetValue(0));
             Muls(Updates[offset], Updates[offset], temp.GetValue(0), tilingPtr->varOrigLastDimSize);

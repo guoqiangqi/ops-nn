@@ -117,7 +117,7 @@ public:
         this->PIPE_MTE2_S();
         // half Tensor转mask Tensor
         uint32_t compareNums = this->AlignedToTarget(this->ubPBlockLength * this->N * this->Q, COMPARE_ALIGNED);
-        CompareScalar(this->compareMaskLocal, repeatMarkerLocal, static_cast<half>(0), CMPMODE::EQ, compareNums);
+        Compares(this->compareMaskLocal, repeatMarkerLocal, static_cast<half>(0), CMPMODE::EQ, compareNums);
         this->PIPE_V_S();
     }
 

@@ -145,7 +145,7 @@ __aicore__ inline void SoftShrinkGrad<T, BUFFER_NUM>::Compute(uint32_t currentNu
     if constexpr (std::is_same<T, float>::value) {
         Abs(xLocal, xLocal, computeNum);
         PipeBarrier<PIPE_V>();
-        CompareScalar(maskLocal, xLocal, lambd_, CMPMODE::LE, computeNum);
+        Compares(maskLocal, xLocal, lambd_, CMPMODE::LE, computeNum);
         PipeBarrier<PIPE_V>();
         Duplicate(xLocal, 0.0f, computeNum);
         PipeBarrier<PIPE_V>();
@@ -160,7 +160,7 @@ __aicore__ inline void SoftShrinkGrad<T, BUFFER_NUM>::Compute(uint32_t currentNu
         PipeBarrier<PIPE_V>();
         Abs(xFloat, xFloat, computeNum);
         PipeBarrier<PIPE_V>();
-        CompareScalar(maskLocal, xFloat, lambd_, CMPMODE::LE, computeNum);
+        Compares(maskLocal, xFloat, lambd_, CMPMODE::LE, computeNum);
         PipeBarrier<PIPE_V>();
         Duplicate(xFloat, 0.0f, computeNum);
         PipeBarrier<PIPE_V>();

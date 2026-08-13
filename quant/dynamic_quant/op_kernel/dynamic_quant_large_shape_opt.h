@@ -370,11 +370,11 @@ private:
             PipeBarrier<PIPE_V>();
             smoothQueue.FreeTensor(smoothLocal);
         }
-        ReduceMax(temp, tempFp32, temp, elementNum, false);
+        Reduce<ReduceType::MAX>(temp, tempFp32, temp, elementNum, false);
         PipeBarrier<PIPE_V>();
         float maxValue = temp.GetValue(0);
         maxUpdateValue = (maxUpdateValue > maxValue) ? maxUpdateValue : maxValue;
-        ReduceMin(temp, tempFp32, temp, elementNum, false);
+        Reduce<ReduceType::MIN>(temp, tempFp32, temp, elementNum, false);
         PipeBarrier<PIPE_V>();
         float minValue = temp.GetValue(0);
         minUpdateValue = (minUpdateValue > minValue) ? minValue : minUpdateValue;

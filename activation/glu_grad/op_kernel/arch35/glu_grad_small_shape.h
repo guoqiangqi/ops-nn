@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -27,8 +27,8 @@ template <typename T>
 class GluGradSmallShape {
 public:
     __aicore__ inline GluGradSmallShape(){};
-    __aicore__ inline void Init(
-        GM_ADDR gradOut, GM_ADDR self, GM_ADDR out, GM_ADDR workspace, const GluGradTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR gradOut, GM_ADDR self, GM_ADDR out, GM_ADDR workspace,
+                                const GluGradTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -73,8 +73,8 @@ private:
 };
 
 template <typename T>
-__aicore__ inline void GluGradSmallShape<T>::Init(
-    GM_ADDR gradOut, GM_ADDR self, GM_ADDR out, GM_ADDR workspace, const GluGradTilingData* tilingData)
+__aicore__ inline void GluGradSmallShape<T>::Init(GM_ADDR gradOut, GM_ADDR self, GM_ADDR out, GM_ADDR workspace,
+                                                  const GluGradTilingData* tilingData)
 {
     blockIdx = GetBlockIdx();
     if (blockIdx >= tilingData->realCoreNum) {
@@ -218,11 +218,11 @@ __aicore__ inline void GluGradSmallShape<T>::ComputeGluGrad(const int64_t& count
     LocalTensor<T> outALocal = outQueueA.AllocTensor<T>();
     LocalTensor<T> outBLocal = outQueueB.AllocTensor<T>();
 
-    __local_mem__ T* aLocalPtr = (__local_mem__ T*)aLocal.GetPhyAddr();
-    __local_mem__ T* bLocalPtr = (__local_mem__ T*)bLocal.GetPhyAddr();
-    __local_mem__ T* gradLocalPtr = (__local_mem__ T*)gradLocal.GetPhyAddr();
-    __local_mem__ T* outALocalPtr = (__local_mem__ T*)outALocal.GetPhyAddr();
-    __local_mem__ T* outBLocalPtr = (__local_mem__ T*)outBLocal.GetPhyAddr();
+    __ubuf__ T* aLocalPtr = (__ubuf__ T*)aLocal.GetPhyAddr();
+    __ubuf__ T* bLocalPtr = (__ubuf__ T*)bLocal.GetPhyAddr();
+    __ubuf__ T* gradLocalPtr = (__ubuf__ T*)gradLocal.GetPhyAddr();
+    __ubuf__ T* outALocalPtr = (__ubuf__ T*)outALocal.GetPhyAddr();
+    __ubuf__ T* outBLocalPtr = (__ubuf__ T*)outBLocal.GetPhyAddr();
 
     ComputeGluGradImpl<T>(aLocalPtr, bLocalPtr, gradLocalPtr, outALocalPtr, outBLocalPtr, count);
 
@@ -234,8 +234,7 @@ __aicore__ inline void GluGradSmallShape<T>::ComputeGluGrad(const int64_t& count
 }
 
 template <typename T>
-__aicore__ inline void GluGradSmallShape<T>::CopyOut(
-    const int64_t& index, const int64_t& ub_num, const int64_t& group)
+__aicore__ inline void GluGradSmallShape<T>::CopyOut(const int64_t& index, const int64_t& ub_num, const int64_t& group)
 {
     LocalTensor<T> outALocal = outQueueA.DeQue<T>();
     LocalTensor<T> outBLocal = outQueueB.DeQue<T>();

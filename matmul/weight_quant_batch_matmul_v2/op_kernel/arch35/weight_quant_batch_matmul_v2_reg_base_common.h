@@ -424,11 +424,11 @@ public:
     LocalTensor<biasType> biasL1LocalBuf0_;
     LocalTensor<biasType> biasL1LocalBuf1_;
 
-    __local_mem__ int8_t* weightInUbBaseAddr_;
-    __local_mem__ xType* scaleBaseAddr1_;
-    __local_mem__ xType* offsetBaseAddr1_;
-    __local_mem__ xType* weightOutUbAddr_;
-    __local_mem__ xType* weightOutUbAddr1_;
+    __ubuf__ int8_t* weightInUbBaseAddr_;
+    __ubuf__ xType* scaleBaseAddr1_;
+    __ubuf__ xType* offsetBaseAddr1_;
+    __ubuf__ xType* weightOutUbAddr_;
+    __ubuf__ xType* weightOutUbAddr1_;
 
 protected:
     static constexpr uint64_t FLAG_ID_MAX = 16;
@@ -973,10 +973,10 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
     uint32_t innerDstExtend = VEC_MAX_ELEM_B16 * bubpingpong_;
 
     // 向VF中传入局部变量
-    __local_mem__ xType* scaleBaseAddr = scaleBaseAddr1_;
-    __local_mem__ xType* offsetBaseAddr = offsetBaseAddr1_;
-    __local_mem__ int8_t* weightInUbBaseAddr = weightInUbBaseAddr_;
-    __local_mem__ xType* weightOutUbBaseAddr = weightOutUbAddr_;
+    __ubuf__ xType* scaleBaseAddr = scaleBaseAddr1_;
+    __ubuf__ xType* offsetBaseAddr = offsetBaseAddr1_;
+    __ubuf__ int8_t* weightInUbBaseAddr = weightInUbBaseAddr_;
+    __ubuf__ xType* weightOutUbBaseAddr = weightOutUbAddr_;
 
     int64_t mainGroupSize = mainGroupNum * tiling_->groupSize;
     if (unlikely(bubKLen > mainGroupSize)) {
@@ -989,13 +989,13 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
         uint32_t n1DstExtend = CeilAlign((CeilAlign(bubKLen, BLOCK_CUBE) * BLOCK_CUBE) * sizeof(xType),
                                          VECTOR_REG_WIDTH) /
                                sizeof(xType) * bubpingpong_;
-        __local_mem__ xType* tailScaleBaseAddr = scaleBaseAddr1_ + mainGroupNum * nbubAlign;
-        __local_mem__ xType* tailOffsetBaseAddr = offsetBaseAddr1_ + mainGroupNum * nbubAlign;
-        __local_mem__ int8_t* tailWeightInUbBaseAddr = weightInUbBaseAddr_ + mainGroupSize * BLOCK_CUBE_INT4;
-        __local_mem__ xType* tailWeightOutUbBaseAddr = weightOutUbAddr_ +
-                                                       CeilAlign(mainGroupSize * BLOCK_CUBE * sizeof(xType),
-                                                                 VECTOR_REG_WIDTH) /
-                                                           sizeof(xType) * bubpingpong_;
+        __ubuf__ xType* tailScaleBaseAddr = scaleBaseAddr1_ + mainGroupNum * nbubAlign;
+        __ubuf__ xType* tailOffsetBaseAddr = offsetBaseAddr1_ + mainGroupNum * nbubAlign;
+        __ubuf__ int8_t* tailWeightInUbBaseAddr = weightInUbBaseAddr_ + mainGroupSize * BLOCK_CUBE_INT4;
+        __ubuf__ xType* tailWeightOutUbBaseAddr = weightOutUbAddr_ +
+                                                  CeilAlign(mainGroupSize * BLOCK_CUBE * sizeof(xType),
+                                                            VECTOR_REG_WIDTH) /
+                                                      sizeof(xType) * bubpingpong_;
         __VEC_SCOPE__
         {
             MicroAPI::RegTensor<xType> wNzF16Part0, scale, offset;
@@ -1008,21 +1008,20 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
                     MicroAPI::AddrReg aregScale = MicroAPI::CreateAddrReg<xType>(n1Idx, BLOCK_CUBE, groupIdx,
                                                                                  nbubAlign);
                     // 每次处理 128 个数, scale broadcast 为 128 个数 (256B)
-                    MicroAPI::DataCopy<xType, MicroAPI::LoadDist::DIST_BLK>(scale, scaleBaseAddr, aregScale);
+                    MicroAPI::LoadAlign<xType, MicroAPI::LoadDist::DIST_BLK>(scale, scaleBaseAddr, aregScale);
 
                     if constexpr (hasAntiQuantOffset) {
-                        MicroAPI::DataCopy<xType, MicroAPI::LoadDist::DIST_BLK>(offset, offsetBaseAddr, aregScale);
+                        MicroAPI::LoadAlign<xType, MicroAPI::LoadDist::DIST_BLK>(offset, offsetBaseAddr, aregScale);
                     }
                     for (uint16_t innerIdx = 0; innerIdx < (uint16_t)mainInnerNum; ++innerIdx) { // 按 128 个数迭代
                         // UNPK4_B8 表示按照如下形式载入：
                         // Vn 1 2 3 4 5 6 7 8 9 a b c d e f g
                         // Vd 1 2 0 0 0 0 0 0 3 4 0 0 0 0 0 0
-                        MicroAPI::DataCopy<typename RegTensorActualT<wType>::T, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
+                        MicroAPI::LoadAlign<typename RegTensorActualT<wType>::T, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
                             wNz4BitPart0,
-                            (__local_mem__ typename RegTensorActualT<wType>::T*)(weightInUbBaseAddr +
-                                                                                 n1Idx * n1SrcExtend +
-                                                                                 groupIdx * mainGroupNumSrcExtend +
-                                                                                 innerIdx * innerSrcExtend));
+                            (__ubuf__ typename RegTensorActualT<wType>::T*)(weightInUbBaseAddr + n1Idx * n1SrcExtend +
+                                                                            groupIdx * mainGroupNumSrcExtend +
+                                                                            innerIdx * innerSrcExtend));
                         if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value) {
                             if constexpr (!IsSameType<xType, half>::value) {
                                 MicroAPI::Cast<xType, wType, CAST_FP4_TO_BF16_TRAIT>(wNzF16Part0, wNz4BitPart0, preg);
@@ -1041,26 +1040,26 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
                             MicroAPI::Add(wNzF16Part0, wNzF16Part0, offset, preg);
                         }
                         MicroAPI::Mul(wNzF16Part0, wNzF16Part0, scale, preg);
-                        MicroAPI::DataCopy<xType, MicroAPI::StoreDist::DIST_NORM_B16>(
+                        MicroAPI::StoreAlign<xType, MicroAPI::StoreDist::DIST_NORM_B16>(
                             weightOutUbBaseAddr + n1Idx * n1DstExtend + groupIdx * mainGroupNumDstExtend +
                                 innerIdx * innerDstExtend,
                             wNzF16Part0, preg);
                     }
                 }
                 // 每次处理 128 个数, scale broadcast 为 128 个数 (256B)
-                MicroAPI::DataCopy<xType, MicroAPI::LoadDist::DIST_BLK>(scale, tailScaleBaseAddr + n1Idx * BLOCK_CUBE);
+                MicroAPI::LoadAlign<xType, MicroAPI::LoadDist::DIST_BLK>(scale, tailScaleBaseAddr + n1Idx * BLOCK_CUBE);
                 if constexpr (hasAntiQuantOffset) {
-                    MicroAPI::DataCopy<xType, MicroAPI::LoadDist::DIST_BLK>(offset,
-                                                                            tailOffsetBaseAddr + n1Idx * BLOCK_CUBE);
+                    MicroAPI::LoadAlign<xType, MicroAPI::LoadDist::DIST_BLK>(offset,
+                                                                             tailOffsetBaseAddr + n1Idx * BLOCK_CUBE);
                 }
                 for (uint16_t innerIdx = 0; innerIdx < (uint16_t)tailInnerNum; ++innerIdx) { // 按 128 个数迭代
                     // UNPK4_B8 表示按照如下形式载入：
                     // Vn 1 2 3 4 5 6 7 8 9 a b c d e f g
                     // Vd 1 2 0 0 0 0 0 0 3 4 0 0 0 0 0 0
-                    MicroAPI::DataCopy<typename RegTensorActualT<wType>::T, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
-                        wNz4BitPart0, (__local_mem__ typename RegTensorActualT<wType>::T*)(tailWeightInUbBaseAddr +
-                                                                                           n1Idx * n1SrcExtend +
-                                                                                           innerIdx * innerSrcExtend));
+                    MicroAPI::LoadAlign<typename RegTensorActualT<wType>::T, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
+                        wNz4BitPart0,
+                        (__ubuf__ typename RegTensorActualT<wType>::T*)(tailWeightInUbBaseAddr + n1Idx * n1SrcExtend +
+                                                                        innerIdx * innerSrcExtend));
                     if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value) {
                         if constexpr (!IsSameType<xType, half>::value) {
                             MicroAPI::Cast<xType, wType, CAST_FP4_TO_BF16_TRAIT>(wNzF16Part0, wNz4BitPart0, preg);
@@ -1078,7 +1077,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
                         MicroAPI::Add(wNzF16Part0, wNzF16Part0, offset, preg);
                     }
                     MicroAPI::Mul(wNzF16Part0, wNzF16Part0, scale, preg);
-                    MicroAPI::DataCopy<xType, MicroAPI::StoreDist::DIST_NORM_B16>(
+                    MicroAPI::StoreAlign<xType, MicroAPI::StoreDist::DIST_NORM_B16>(
                         tailWeightOutUbBaseAddr + n1Idx * n1DstExtend + innerIdx * innerDstExtend, wNzF16Part0, preg);
                 }
             }
@@ -1103,9 +1102,9 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
                     MicroAPI::AddrReg aregScale = MicroAPI::CreateAddrReg<xType>(n1Idx, BLOCK_CUBE, groupIdx,
                                                                                  nbubAlign);
                     // 每次处理 128 个数, scale broadcast 为 128 个数 (256B)
-                    MicroAPI::DataCopy<xType, MicroAPI::LoadDist::DIST_BLK>(scale, scaleBaseAddr, aregScale);
+                    MicroAPI::LoadAlign<xType, MicroAPI::LoadDist::DIST_BLK>(scale, scaleBaseAddr, aregScale);
                     if constexpr (hasAntiQuantOffset) {
-                        MicroAPI::DataCopy<xType, MicroAPI::LoadDist::DIST_BLK>(offset, offsetBaseAddr, aregScale);
+                        MicroAPI::LoadAlign<xType, MicroAPI::LoadDist::DIST_BLK>(offset, offsetBaseAddr, aregScale);
                     }
                     for (uint16_t innerIdx = 0; innerIdx < (uint16_t)mainInnerNum; ++innerIdx) { // 按 128 个数迭代
                         // UNPK4_B8 表示按照如下形式载入：
@@ -1116,9 +1115,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
                         MicroAPI::AddrReg aregWeightOut = MicroAPI::CreateAddrReg<xType>(
                             n1Idx, n1DstExtend, groupIdx, groupNumDstExtend, innerIdx, innerDstExtend);
                         RegTensor<typename RegTensorActualT<wType>::T> wNz4Bit;
-                        MicroAPI::DataCopy<typename RegTensorActualT<wType>::T, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
-                            wNz4Bit, (__local_mem__ typename RegTensorActualT<wType>::T*)(weightInUbBaseAddr),
-                            aregWeightIn);
+                        MicroAPI::LoadAlign<typename RegTensorActualT<wType>::T, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
+                            wNz4Bit, (__ubuf__ typename RegTensorActualT<wType>::T*)(weightInUbBaseAddr), aregWeightIn);
                         if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value) {
                             if constexpr (!IsSameType<xType, half>::value) {
                                 MicroAPI::Cast<xType, wType, CAST_FP4_TO_BF16_TRAIT>(wNzF16, wNz4Bit, preg);
@@ -1136,8 +1134,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2RegBaseCommonKernel<
                             MicroAPI::Add(wNzF16, wNzF16, offset, preg);
                         }
                         MicroAPI::Mul(wNzF16, wNzF16, scale, preg);
-                        MicroAPI::DataCopy<xType, MicroAPI::StoreDist::DIST_NORM_B16>(weightOutUbBaseAddr, wNzF16,
-                                                                                      aregWeightOut, preg);
+                        MicroAPI::StoreAlign<xType, MicroAPI::StoreDist::DIST_NORM_B16>(weightOutUbBaseAddr, wNzF16,
+                                                                                        aregWeightOut, preg);
                     }
                 }
             }
@@ -1482,12 +1480,12 @@ WeightQuantBatchMatmulV2RegBaseCommonKernel<xType, wType, biasType, yType, aTran
         weightOutUbOffset = ubOutBufIdx_ * vecWeightOutSize_;
     }
 
-    weightInUbBaseAddr_ = (__local_mem__ int8_t*)weightInUb_[weightInUbOffset].GetPhyAddr();
+    weightInUbBaseAddr_ = (__ubuf__ int8_t*)weightInUb_[weightInUbOffset].GetPhyAddr();
     if constexpr (antiQuantType != QuantType::PER_TENSOR) {
-        scaleBaseAddr1_ = (__local_mem__ xType*)scaleInUb_[scaleUbOffset].GetPhyAddr();
-        offsetBaseAddr1_ = (__local_mem__ xType*)offsetInUb_[scaleUbOffset].GetPhyAddr();
+        scaleBaseAddr1_ = (__ubuf__ xType*)scaleInUb_[scaleUbOffset].GetPhyAddr();
+        offsetBaseAddr1_ = (__ubuf__ xType*)offsetInUb_[scaleUbOffset].GetPhyAddr();
     }
-    weightOutUbAddr_ = (__local_mem__ xType*)weightOutUb_[weightOutUbOffset].GetPhyAddr();
+    weightOutUbAddr_ = (__ubuf__ xType*)weightOutUb_[weightOutUbOffset].GetPhyAddr();
 
     if constexpr (bTrans) {
         if constexpr (IsSameType<wType, int4b_t>::value && antiQuantType == QuantType::PER_GROUP && !weightNz) {

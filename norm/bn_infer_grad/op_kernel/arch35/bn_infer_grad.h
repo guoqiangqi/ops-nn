@@ -110,9 +110,9 @@ class BNInferGradKernel {
     AscendC::GlobalTensor<T> gmOut_;          // GM 输出 x_backprop
     // ⛔ Broadcast 算子一律用 TBuf 管理 UB，禁止 TQue / 裸指针
     AscendC::TBuf<AscendC::TPosition::VECCALC> buf_[kPhysNodes]; // UB buffer (P 槽位)
-    AscendC::MultiCopyParams<T, ND> nddmaParamsGrads_;
-    AscendC::MultiCopyParams<float, ND> nddmaParamsScale_;
-    AscendC::MultiCopyParams<float, ND> nddmaParamsVariance_;
+    AscendC::NdDmaParams<T, ND> nddmaParamsGrads_;
+    AscendC::NdDmaParams<float, ND> nddmaParamsScale_;
+    AscendC::NdDmaParams<float, ND> nddmaParamsVariance_;
     int64_t nddmaOuterItersGrads_;
     int64_t nddmaOuterItersScale_;
     int64_t nddmaOuterItersVariance_;
@@ -151,7 +151,7 @@ public:
 
 private:
     template <typename U>
-    __aicore__ inline void SetupNddmaParams(AscendC::MultiCopyParams<U, ND>& params, int inputIdx, int64_t& outerIters,
+    __aicore__ inline void SetupNddmaParams(AscendC::NdDmaParams<U, ND>& params, int inputIdx, int64_t& outerIters,
                                             int64_t k, const int64_t* dstShape)
     {
         int64_t inner = 1;
@@ -181,8 +181,8 @@ private:
     // NDDMA 多维搬入（随路广播）：参照 adam_apply_one_assign_kernel.h:359-395
     template <typename U>
     __aicore__ inline void CopyInBrc(const int64_t* coord, int inputIdx, int slot, int64_t a_i_seg,
-                                     AscendC::GlobalTensor<U>& gmInput,
-                                     const AscendC::MultiCopyParams<U, ND>& baseParams, int64_t outerIters)
+                                     AscendC::GlobalTensor<U>& gmInput, const AscendC::NdDmaParams<U, ND>& baseParams,
+                                     int64_t outerIters)
     {
         int64_t k = td_->split.axis;
         int64_t off = CalcInputOffset(coord, td_->input_strides[inputIdx], RANK);
@@ -202,7 +202,7 @@ private:
                                                      AscendC::NdDmaConfig::unsetPad, false};
 
         if constexpr (RANK <= kMaxNdDmaDims) {
-            AscendC::DataCopy<U, ND, cfg>(buf_[slot].template Get<U>(), gmInput[off], params);
+            AscendC::LoadAlign<U, ND, cfg>(buf_[slot].template Get<U>(), gmInput[off], params);
         } else {
             AscendC::LocalTensor<U> buf = buf_[slot].template Get<U>();
             int64_t elem_base = off;
@@ -213,7 +213,7 @@ private:
                     elem_adj += (tmp % sz) * td_->input_strides[inputIdx][d];
                     tmp /= sz;
                 }
-                AscendC::DataCopy<U, ND, cfg>(buf[oi * inner], gmInput[elem_base + elem_adj], params);
+                AscendC::LoadAlign<U, ND, cfg>(buf[oi * inner], gmInput[elem_base + elem_adj], params);
             }
         }
     }

@@ -254,8 +254,8 @@ __aicore__ inline void GroupNormSiluB32<T>::AccumulateXandX2OneLoop(const int64_
     Mul(x1Ub32, xUb, xUb, tiling->loopTail);
 
     // accumulate x and x^2
-    ReduceSum<float>(tmpMean, xUb, workLocalUb, tiling->loopTail);
-    ReduceSum<float>(x1Ub32, x1Ub32, workLocalUb, tiling->loopTail);
+    Reduce<ReduceType::SUM, float>(tmpMean, xUb, workLocalUb, tiling->loopTail);
+    Reduce<ReduceType::SUM, float>(x1Ub32, x1Ub32, workLocalUb, tiling->loopTail);
     inQueueX.FreeTensor(xUb);
 }
 
@@ -281,8 +281,8 @@ __aicore__ inline void GroupNormSiluB32<T>::AccumulateXandX2MultipleLoop(const i
         ComputeSumX(x2Ub32, tiling->loopTail);
     }
     // accumulate x and x^2
-    ReduceSum<float>(tmpMean, x1Ub32, workLocalUb, tiling->processSize);
-    ReduceSum<float>(x1Ub32, x2Ub32, workLocalUb, tiling->processSize);
+    Reduce<ReduceType::SUM, float>(tmpMean, x1Ub32, workLocalUb, tiling->processSize);
+    Reduce<ReduceType::SUM, float>(x1Ub32, x2Ub32, workLocalUb, tiling->processSize);
     outQueueSilu.FreeTensor(x2Ub32);
 }
 

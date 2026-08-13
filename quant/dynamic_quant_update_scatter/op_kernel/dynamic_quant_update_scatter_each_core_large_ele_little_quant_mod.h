@@ -143,7 +143,7 @@ private:
         Div(temp, temp127, temp, elements);
         for (int idx = 0; idx < rpt; idx++) {
             int64_t offset = idx * tilingPtr->varOrigLastDimSize;
-            ReduceMin(temp, temp[offset], temp, tilingPtr->varOrigLastDimSize, false);
+            Reduce<ReduceType::MIN>(temp, temp[offset], temp, tilingPtr->varOrigLastDimSize, false);
             varScaleOutLocal.SetValue(idx, 1 / temp.GetValue(0));
             Muls(Updates[offset], Updates[offset], temp.GetValue(0), tilingPtr->varOrigLastDimSize);
         }

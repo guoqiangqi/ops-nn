@@ -142,8 +142,8 @@ private:
 
         xSumTensor_ = xSumBuffer_.Get<float>();
         uint32_t srcShape[2] = {uint32_t(tilingData_->totalRLen), uint32_t(tilingData_->tileA0Len)};
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(xSumTensor_, yMain_[a0BlockOffset], srcShape,
-                                                                      false);
+        AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::RA, true>(xSumTensor_, yMain_[a0BlockOffset],
+                                                                                    srcShape, false);
     }
 
     __aicore__ inline void CalcOutput(const __ubuf__ T* x0Local, const __ubuf__ T* x1Local, uint32_t curTileA0Len,

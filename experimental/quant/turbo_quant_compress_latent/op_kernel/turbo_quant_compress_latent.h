@@ -159,7 +159,7 @@ private:
         PipeBarrier<PIPE_V>();
         // The L2 reduction is per token; each result lands in its own slot so one V->S sync covers them all.
         for (uint32_t i = 0; i < count; ++i) {
-            ReduceSum(norm[i * NORM_SLOT_FLOATS], tmp[i * headDim_], work, headDim_);
+            Reduce<ReduceType::SUM>(norm[i * NORM_SLOT_FLOATS], tmp[i * headDim_], work, headDim_);
         }
         PipeBarrier<PIPE_V>();
         WaitVectorToScalar();
@@ -172,7 +172,7 @@ private:
         Duplicate(nib, 0.0f, elems);
         PipeBarrier<PIPE_V>();
         for (uint32_t b = 0; b + 1 < N_CENT; ++b) {
-            CompareScalar(mask, u, bnd_[b], CMPMODE::GE, elems); // mask = u >= bnd[b]
+            Compares(mask, u, bnd_[b], CMPMODE::GE, elems); // mask = u >= bnd[b]
             PipeBarrier<PIPE_V>();
             Select(sel, mask, one, 0.0f, SELMODE::VSEL_TENSOR_SCALAR_MODE, elems);
             PipeBarrier<PIPE_V>();
@@ -183,7 +183,7 @@ private:
         // int4b_t HW pack: nib(0..15, dim order) -> signed s(-8..7) -> half -> int4b_t (low nibble first).
         // s = (nib < 8) ? nib : nib - 16, i.e. the same 4 bits reinterpreted as two's complement.
         LocalTensor<half> packHalf = packHalfBuf_.Get<half>();
-        CompareScalar(mask, nib, NIBBLE_SIGN_THRESHOLD, CMPMODE::LT, elems);
+        Compares(mask, nib, NIBBLE_SIGN_THRESHOLD, CMPMODE::LT, elems);
         PipeBarrier<PIPE_V>();
         Adds(sel, nib, NIBBLE_SIGN_OFFSET, elems);
         PipeBarrier<PIPE_V>();

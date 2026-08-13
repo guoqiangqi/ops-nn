@@ -233,7 +233,7 @@ public:
         LocalTensor<int64_t> offsetLocal = offsetCntBuf_.Get<int64_t>();
         CopyInCounts(countLocal);
         SimpleNativePipeSync<HardEvent::MTE2_V>();
-        ReduceSum(offsetLocal, countLocal, offsetLocal, coreIdx_);
+        Reduce<ReduceType::SUM>(offsetLocal, countLocal, offsetLocal, coreIdx_);
         SimpleNativePipeSync<HardEvent::V_S>();
         yOffset = offsetLocal.GetValue(0);
         if constexpr (COUNT_OUT) {

@@ -34,8 +34,8 @@ private:
     __aicore__ inline void CopyOut(int64_t offset, int64_t len);
     __aicore__ inline void DataCopyOutNonPad(LocalTensor<T>& outputLocal, int64_t offset, int64_t validDataLen);
     __aicore__ inline void ReduceMean(int64_t outputPointIdx, int64_t bufIdx);
-    __aicore__ inline void ReduceSum(const Index& index, LocalTensor<float>& sumBufLocal, int64_t cOffset, int64_t len,
-                                     int64_t nOffset);
+    __aicore__ inline void Reduce<ReduceType::SUM>(const Index& index, LocalTensor<float>& sumBufLocal, int64_t cOffset,
+                                                   int64_t len, int64_t nOffset);
 
     TPipe* pipe;
     TQue<QuePosition::VECIN, QUEUE_DEPTH> inputQueue;
@@ -147,7 +147,7 @@ __aicore__ inline void KernelAdaptiveAvgPool3dSplitC<T, QUEUE_DEPTH>::DataCopyOu
             GatherMask(outputLocal[gatherOffset], outputLocal[gatherOffset], bufPattern, true, mask, {1, 1, 8, 8},
                        rsvdCnt);
         }
-        DataCopy(outputGlobal[nextCoreAddrOffset - numPerBlock], outputLocal[gatherOffset], numPerBlock);
+        StoreAlign(outputGlobal[nextCoreAddrOffset - numPerBlock], outputLocal[gatherOffset], numPerBlock);
     } else {
         DataCopy(outputGlobal[offset], outputLocal, cTailAlign);
     }
@@ -172,10 +172,8 @@ __aicore__ inline void KernelAdaptiveAvgPool3dSplitC<T, QUEUE_DEPTH>::CopyOut(in
 }
 
 template <typename T, int32_t QUEUE_DEPTH>
-__aicore__ inline void KernelAdaptiveAvgPool3dSplitC<T, QUEUE_DEPTH>::ReduceSum(const Index& index,
-                                                                                LocalTensor<float>& sumBufLocal,
-                                                                                int64_t cOffset, int64_t len,
-                                                                                int64_t nOffset)
+__aicore__ inline void KernelAdaptiveAvgPool3dSplitC<T, QUEUE_DEPTH>::Reduce<ReduceType::SUM>(
+    const Index& index, LocalTensor<float>& sumBufLocal, int64_t cOffset, int64_t len, int64_t nOffset)
 {
     int64_t dstart = index.dstart;
     int64_t dend = index.dend;
@@ -226,7 +224,7 @@ __aicore__ inline void KernelAdaptiveAvgPool3dSplitC<T, QUEUE_DEPTH>::ReduceMean
         LocalTensor<float> sumBufLocal = sumBuf.Get<float>();
         Duplicate(sumBufLocal, 0.0f, count);
 
-        ReduceSum(index, sumBufLocal, cOffset, count, nOffset);
+        Reduce<ReduceType::SUM>(index, sumBufLocal, cOffset, count, nOffset);
         Muls(sumBufLocal, sumBufLocal, factor, count);
 
         LocalTensor<T> outputLocal = outputQueue.template AllocTensor<T>();
@@ -287,7 +285,7 @@ __aicore__ inline void KernelAdaptiveAvgPool3dSplitC<T, QUEUE_DEPTH>::Process()
         Duplicate<T>(zeroTensor, 0, numPerBlock);
         int64_t curOutputPointIdx = outputPointNum + outputPointOffset - 1;
         for (int i = 0; i < atomicAddNum; i++, curOutputPointIdx--) {
-            DataCopy<T>(outputGlobal[curOutputPointIdx * cTailLength], zeroTensor, numPerBlock);
+            LoadAlign<T>(outputGlobal[curOutputPointIdx * cTailLength], zeroTensor, numPerBlock);
         }
     }
 #endif

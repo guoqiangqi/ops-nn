@@ -413,10 +413,10 @@ __aicore__ inline void DequantSwigluQuantBase<TEMPLATE_DSQ_ARGS>::ComputeSwiGLU(
         // Copy dequant result: xLocalF32[gateOffset] -> tmpUbF32Gate, [proDimsx,H]
         SetMaskCount();
         SetVectorMask<float, MaskMode::COUNTER>(tl_->UbFactorDimy);
-        Copy<float, false>(tmpUbF32Act, xLocalF32[actOffset_], AscendC::MASK_PLACEHOLDER, proDimsx,
+        Move<float, false>(tmpUbF32Act, xLocalF32[actOffset_], AscendC::MASK_PLACEHOLDER, proDimsx,
                            {1, 1, static_cast<uint16_t>(tl_->UbFactorDimy / BLOCK_ELEM),
                             static_cast<uint16_t>(tl_->UbFactorDimy / BLOCK_ELEM * SWI_FACTOR)});
-        Copy<float, false>(tmpUbF32Gate, xLocalF32[gateOffset_], AscendC::MASK_PLACEHOLDER, proDimsx,
+        Move<float, false>(tmpUbF32Gate, xLocalF32[gateOffset_], AscendC::MASK_PLACEHOLDER, proDimsx,
                            {1, 1, static_cast<uint16_t>(tl_->UbFactorDimy / BLOCK_ELEM),
                             static_cast<uint16_t>(tl_->UbFactorDimy / BLOCK_ELEM * SWI_FACTOR)});
         SetMaskNorm();
@@ -656,7 +656,7 @@ __aicore__ inline void DequantSwigluQuantBase<TEMPLATE_DSQ_ARGS>::DynamicQuant(c
         // Copy quant scale: [1,H] -> [proDimsx,H]
         SetMaskCount();
         SetVectorMask<float, MaskMode::COUNTER>(tl_->UbFactorDimy);
-        Copy<float, false>(tmpUbF32Gate, inScaleLocal, AscendC::MASK_PLACEHOLDER, proDimsx,
+        Move<float, false>(tmpUbF32Gate, inScaleLocal, AscendC::MASK_PLACEHOLDER, proDimsx,
                            {1, 1, static_cast<uint16_t>(tl_->UbFactorDimy / BLOCK_ELEM), 0});
         SetMaskNorm();
         ResetMask();
@@ -692,7 +692,7 @@ __aicore__ inline void DequantSwigluQuantBase<TEMPLATE_DSQ_ARGS>::DynamicQuant(c
     // Copy scale: [proDimsx,8] -> [proDimsx,H]
     SetMaskCount();
     SetVectorMask<float, MaskMode::COUNTER>(tl_->UbFactorDimy);
-    Copy<float, false>(tmpUbF32Gate, outLocal, AscendC::MASK_PLACEHOLDER, proDimsx,
+    Move<float, false>(tmpUbF32Gate, outLocal, AscendC::MASK_PLACEHOLDER, proDimsx,
                        {1, 0, static_cast<uint16_t>(tl_->UbFactorDimy / BLOCK_ELEM), 1});
     SetMaskNorm();
     ResetMask();
@@ -722,7 +722,7 @@ __aicore__ inline void DequantSwigluQuantBase<TEMPLATE_DSQ_ARGS>::StaticQuant(co
             // Copy quant scale: [1,H] -> [proDimsx,H]
             SetMaskCount();
             SetVectorMask<float, MaskMode::COUNTER>(tl_->UbFactorDimy);
-            Copy<float, false>(tmpUbF32Gate, inScaleLocal, AscendC::MASK_PLACEHOLDER, proDimsx,
+            Move<float, false>(tmpUbF32Gate, inScaleLocal, AscendC::MASK_PLACEHOLDER, proDimsx,
                                {1, 1, static_cast<uint16_t>(tl_->UbFactorDimy / BLOCK_ELEM), 0});
             SetMaskNorm();
             ResetMask();
@@ -734,7 +734,7 @@ __aicore__ inline void DequantSwigluQuantBase<TEMPLATE_DSQ_ARGS>::StaticQuant(co
             // Copy quant offset: [1,H] -> [proDimsx,H]
             SetMaskCount();
             SetVectorMask<float, MaskMode::COUNTER>(tl_->UbFactorDimy);
-            Copy<float, false>(tmpUbF32Gate, inScaleLocal[tl_->outDimy], AscendC::MASK_PLACEHOLDER, proDimsx,
+            Move<float, false>(tmpUbF32Gate, inScaleLocal[tl_->outDimy], AscendC::MASK_PLACEHOLDER, proDimsx,
                                {1, 1, static_cast<uint16_t>(tl_->UbFactorDimy / BLOCK_ELEM), 0});
             SetMaskNorm();
             ResetMask();
@@ -779,7 +779,7 @@ __aicore__ inline void DequantSwigluQuantBase<TEMPLATE_DSQ_ARGS>::CopyReshape(Lo
 {
     SetMaskCount();
     SetVectorMask<T, MaskMode::COUNTER>(colNum);
-    Copy<T, false>(dstTensor, oriTensor, AscendC::MASK_PLACEHOLDER, rowNum, param);
+    Move<T, false>(dstTensor, oriTensor, AscendC::MASK_PLACEHOLDER, rowNum, param);
     SetMaskNorm();
     ResetMask();
 }

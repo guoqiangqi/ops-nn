@@ -146,8 +146,8 @@ __aicore__ inline void KernelAvgPool3dSplitC<T, QUEUE_DEPTH>::DataCopyOutNonPad(
                        rsvdCnt);
         }
         VToMTE3Sync();
-        DataCopy(poolMem.outputGlobal[poolMem.nextCoreAddrOffset - poolMem.numPerBlock], outputLocal[gatherOffset],
-                 poolMem.numPerBlock);
+        StoreAlign(poolMem.outputGlobal[poolMem.nextCoreAddrOffset - poolMem.numPerBlock], outputLocal[gatherOffset],
+                   poolMem.numPerBlock);
     } else {
         DataCopy(poolMem.outputGlobal[offset], outputLocal, cTailAlign);
     }

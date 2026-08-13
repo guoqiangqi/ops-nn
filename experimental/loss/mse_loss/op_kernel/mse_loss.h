@@ -177,7 +177,7 @@ __aicore__ inline void MseLoss<T>::Accumulate(int64_t currentNum, LocalTensor<fl
     PipeBarrier<PIPE_V>();
     Mul(tmpFloat, tmpFloat, tmpFloat, currentNum);
     PipeBarrier<PIPE_V>();
-    ReduceSum<float>(tmpFloat, tmpFloat, tmpFloat, currentNum);
+    Reduce<ReduceType::SUM, float>(tmpFloat, tmpFloat, tmpFloat, currentNum);
     PipeBarrier<PIPE_V>();
     Add(partialLocal, partialLocal, tmpFloat, 1);
 
@@ -219,7 +219,7 @@ __aicore__ inline void MseLoss<T>::CopyOutReduce(LocalTensor<float>& partialLoca
     DataCopy(mergeLocal, workspaceGM, blockNum_ * workspaceFloatsPerCore_);
     downloadQueue.template EnQue<float>(mergeLocal);
     mergeLocal = downloadQueue.template DeQue<float>();
-    ReduceSum<float>(mergeLocal, mergeLocal, mergeLocal, blockNum_ * workspaceFloatsPerCore_);
+    Reduce<ReduceType::SUM, float>(mergeLocal, mergeLocal, mergeLocal, blockNum_ * workspaceFloatsPerCore_);
     PipeBarrier<PIPE_V>();
     if (reduction_ == 2) {
         Muls(mergeLocal, mergeLocal, meanScale_, 1);

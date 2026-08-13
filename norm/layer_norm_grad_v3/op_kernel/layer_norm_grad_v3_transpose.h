@@ -443,8 +443,8 @@ private:
         */
         LocalTensor<float> TempReduceResult = tmpBuf0.Get<float>();
         for (int64_t i = 0; i < col; i++) {
-            ReduceSum(TempReduceResult[i], srcTensor[i * colLineElements], tmpTensor[i * colLineElements],
-                      colLineElements);
+            Reduce<ReduceType::SUM>(TempReduceResult[i], srcTensor[i * colLineElements], tmpTensor[i * colLineElements],
+                                    colLineElements);
         }
         PipeBarrier<PIPE_V>();
         Add(dstTensor, dstTensor, TempReduceResult, col);

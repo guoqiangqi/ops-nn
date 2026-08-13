@@ -120,11 +120,11 @@ template <typename T1, typename T2>
 __aicore__ inline void GroupNormSiluSD<T1, T2>::CastGammaAndBeta(const int64_t& groups, const int64_t& startAddr)
 {
     LocalTensor<T2> gamma = inQueueGamma.AllocTensor<T2>();
-    DataCopy(gamma, gammaGm[startAddr], tiling->numGroups);
+    LoadAlign(gamma, gammaGm[startAddr], tiling->numGroups);
     inQueueGamma.EnQue(gamma);
 
     LocalTensor<T2> beta = inQueueBeta.AllocTensor<T2>();
-    DataCopy(beta, betaGm[startAddr], tiling->numGroups);
+    LoadAlign(beta, betaGm[startAddr], tiling->numGroups);
     inQueueBeta.EnQue(beta);
 
     LocalTensor<T2> gammaUb = inQueueGamma.DeQue<T2>();
@@ -207,8 +207,8 @@ __aicore__ inline void GroupNormSiluSD<T1, T2>::ReduceXandX2(const int64_t& star
             SumXandX2(tiling->loopTail);
         }
         // accumulate x and x^2
-        ReduceSum<float>(tmpMean, x1Ub32, xUb32, tiling->processSize);
-        ReduceSum<float>(x2Ub32, x2Ub32, xUb32, tiling->processSize);
+        Reduce<ReduceType::SUM, float>(tmpMean, x1Ub32, xUb32, tiling->processSize);
+        Reduce<ReduceType::SUM, float>(x2Ub32, x2Ub32, xUb32, tiling->processSize);
     } else {
         // process the first loop
         CopyInX(startAddr, tiling->loopTail);
@@ -217,8 +217,8 @@ __aicore__ inline void GroupNormSiluSD<T1, T2>::ReduceXandX2(const int64_t& star
         inQueueX.FreeTensor(xUb);
         Mul(x2Ub32, x1Ub32, x1Ub32, tiling->loopTail);
         // accumulate x and x^2
-        ReduceSum<float>(tmpMean, x1Ub32, xUb32, tiling->loopTail);
-        ReduceSum<float>(x2Ub32, x2Ub32, xUb32, tiling->loopTail);
+        Reduce<ReduceType::SUM, float>(tmpMean, x1Ub32, xUb32, tiling->loopTail);
+        Reduce<ReduceType::SUM, float>(x2Ub32, x2Ub32, xUb32, tiling->loopTail);
     }
 }
 
@@ -226,7 +226,7 @@ template <typename T1, typename T2>
 __aicore__ inline void GroupNormSiluSD<T1, T2>::CopyInX(const int64_t& startAddr, const int64_t& copyNum)
 {
     LocalTensor<T1> xUb = inQueueX.AllocTensor<T1>();
-    DataCopy(xUb, xGm[startAddr], copyNum);
+    StoreAlign(xUb, xGm[startAddr], copyNum);
     inQueueX.EnQue(xUb);
 }
 
@@ -331,7 +331,7 @@ template <typename T1, typename T2>
 __aicore__ inline void GroupNormSiluSD<T1, T2>::CopyOutY(const int64_t& startAddr, const int64_t& copyNum)
 {
     LocalTensor<T1> outSilu = outQueueSilu.DeQue<T1>();
-    DataCopy(siluGm[startAddr], outSilu, copyNum);
+    StoreAlign(siluGm[startAddr], outSilu, copyNum);
     outQueueSilu.FreeTensor(outSilu);
 }
 

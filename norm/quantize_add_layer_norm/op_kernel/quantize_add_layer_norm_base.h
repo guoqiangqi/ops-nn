@@ -97,7 +97,7 @@ __aicore__ inline float ReduceSumFP32(const LocalTensor<float>& src_local, int32
     assert(count <= MAX_REPEAT_TIMES * elementNumPerRep);
 #endif
     float value = 0.0;
-    ReduceSum(src_local, src_local, src_local, count);
+    Reduce<ReduceType::SUM>(src_local, src_local, src_local, count);
     TEventID eventID = GetTPipePtr()->AllocEventID<HardEvent::V_S>();
     SetFlag<HardEvent::V_S>(eventID);
     WaitFlag<HardEvent::V_S>(eventID);

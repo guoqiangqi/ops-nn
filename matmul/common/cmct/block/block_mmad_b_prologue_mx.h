@@ -332,7 +332,7 @@ private:
     __aicore__ inline void GetTensorC(const TensorC& tensorC)
     {
         LocalTensor<float> cL0Tensor = cL0Tensor_[(madLoopIdx_ & 1) << BUFFER_HALF_SHL];
-        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixParams;
+        AscendC::FixpipeParamsArch3510<AscendC::CO2Layout::ROW_MAJOR> fixParams;
         fixParams.nSize = nL0Len_;
         fixParams.mSize = mL0Len_;
         fixParams.srcStride = CeilAlign(mL0Len_, static_cast<int64_t>(BLOCK_CUBE));

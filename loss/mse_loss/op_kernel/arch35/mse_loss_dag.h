@@ -47,12 +47,6 @@ struct MseLossOp {
 };
 template <typename T, typename PromteT>
 struct MseLossSumDag {
-    using OpCopyIn0 = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
-    using OpCopyIn1 = Bind<Vec::CopyIn<T>, Placeholder::In1<T>>;
-    using OpCopyIn0Cast = Bind<Vec::Cast<PromteT, T, 0>, OpCopyIn0>;
-    using OpCopyIn1Cast = Bind<Vec::Cast<PromteT, T, 0>, OpCopyIn1>;
-    using OpSub = Bind<Vec::Sub<PromteT>, OpCopyIn0Cast, OpCopyIn1Cast>;
-    using OpMul = Bind<Vec::Mul<PromteT>, OpSub, OpSub>;
     using ReduceOp0 = Bind<Vec::ReduceSumOp<PromteT>, OpMul>;
     using Cast1 = Bind<Vec::Cast<T, PromteT, 1>, ReduceOp0>;
     using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, Cast1>;
@@ -63,18 +57,9 @@ struct MseLossSumDag {
 
 template <typename T, typename PromteT>
 struct MseLossMeanDag {
-    using OpCopyIn0 = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
-    using OpCopyIn1 = Bind<Vec::CopyIn<T>, Placeholder::In1<T>>;
-    using OpCopyIn0Cast = Bind<Vec::Cast<PromteT, T, 0>, OpCopyIn0>;
-    using OpCopyIn1Cast = Bind<Vec::Cast<PromteT, T, 0>, OpCopyIn1>;
-    using OpSub = Bind<Vec::Sub<PromteT>, OpCopyIn0Cast, OpCopyIn1Cast>;
-    using OpMul = Bind<Vec::Mul<PromteT>, OpSub, OpSub>;
-    using ReduceOp0 = Bind<Vec::ReduceSumOp<PromteT>, OpMul>;
     using Mul0 = Bind<Vec::Muls<PromteT>, ReduceOp0, Placeholder::Var<PromteT, 0>>;
     using Cast1 = Bind<Vec::Cast<T, PromteT, 1>, Mul0>;
-    using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, Cast1>;
     using Outputs = Elems<OpCopyOut>;
-    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 } // namespace MseLoss

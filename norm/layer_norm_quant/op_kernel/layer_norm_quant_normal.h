@@ -172,7 +172,7 @@ private:
         AscendC::PipeBarrier<PIPE_V>();
         Mul(z_fp32_local, x_local_fp32, y_local_fp32, num_last_dim);
         AscendC::PipeBarrier<PIPE_V>();
-        ReduceSum(ave_local, z_fp32_local, y_local_fp32, num_last_dim);
+        Reduce<ReduceType::SUM>(ave_local, z_fp32_local, y_local_fp32, num_last_dim);
         AscendC::PipeBarrier<PIPE_V>();
         AscendC::SetFlag<HardEvent::V_S>(EVENT_ID0);
         AscendC::WaitFlag<HardEvent::V_S>(EVENT_ID0);
@@ -193,7 +193,7 @@ private:
         AscendC::PipeBarrier<PIPE_V>();
         Muls(y_local_fp32, x_local_fp32, aveNum, num_last_dim);
         AscendC::PipeBarrier<PIPE_V>();
-        ReduceSum(var_local, y_local_fp32, x_local_fp32, num_last_dim);
+        Reduce<ReduceType::SUM>(var_local, y_local_fp32, x_local_fp32, num_last_dim);
         AscendC::PipeBarrier<PIPE_V>();
         Adds(var_local, var_local, eps, BLOCK_NUMEL / half_num);
         AscendC::PipeBarrier<PIPE_V>();

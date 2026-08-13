@@ -76,32 +76,19 @@ struct RenormP0Dag {
 
 template <typename T, typename PromoteT, typename OutT>
 struct RenormP1Dag {
-    using OpCopyIn0 = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
-
-    using Cast0 = Bind<Vec::Cast<PromoteT, T, CAST_MODE_NONE>, OpCopyIn0>;
     using Abs0 = Bind<Vec::Abs<PromoteT>, Cast0>;
     using ReduceOp0 = Bind<Vec::ReduceSumOp<PromoteT>, Abs0>;
 
     // 竞品没有max, epsilon通过tiling参数传递
-    using OpMaxs = Bind<Vec::Maxs<PromoteT>, ReduceOp0, Placeholder::Var<PromoteT, 0>>;
     // 计算缩放因子
-    using Mins0 = Bind<Vec::Mins<PromoteT>, OpMaxs, Placeholder::Var<PromoteT, 1>>;
-    using Div0 = Bind<Vec::Div<PromoteT>, Mins0, OpMaxs>;
 
-    using Cast1 = Bind<Vec::Cast<OutT, PromoteT, CAST_MODE_RINT>, Div0>;
-
-    using OpCopyOut = Bind<Vec::CopyOut<OutT>, Placeholder::Out0<OutT>, Cast1>;
     using Outputs = Elems<OpCopyOut>;
-    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 
 // sqrt(sum(x*x))
 template <typename T, typename PromoteT, typename OutT>
 struct RenormP2Dag {
-    using OpCopyIn0 = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
-
-    using Cast0 = Bind<Vec::Cast<PromoteT, T, CAST_MODE_NONE>, OpCopyIn0>;
     using Mul0 = Bind<Vec::Mul<PromoteT>, Cast0, Cast0>;
     using ReduceOp0 = Bind<Vec::ReduceSumOp<PromoteT>, Mul0>;
     using Sqrt0 = Bind<Vec::Sqrt<PromoteT>, ReduceOp0>;
@@ -110,24 +97,14 @@ struct RenormP2Dag {
     using OpMaxs = Bind<Vec::Maxs<PromoteT>, Sqrt0, Placeholder::Var<PromoteT, 0>>;
 
     // 计算缩放因子
-    using Mins0 = Bind<Vec::Mins<PromoteT>, OpMaxs, Placeholder::Var<PromoteT, 1>>;
-    using Div0 = Bind<Vec::Div<PromoteT>, Mins0, OpMaxs>;
 
-    using Cast1 = Bind<Vec::Cast<OutT, PromoteT, CAST_MODE_RINT>, Div0>;
-
-    using OpCopyOut = Bind<Vec::CopyOut<OutT>, Placeholder::Out0<OutT>, Cast1>;
     using Outputs = Elems<OpCopyOut>;
-    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 
 // sum(abs(x)^3)^(1/3)
 template <typename T, typename PromoteT, typename OutT>
 struct RenormP3Dag {
-    using OpCopyIn0 = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
-
-    using Cast0 = Bind<Vec::Cast<PromoteT, T, CAST_MODE_NONE>, OpCopyIn0>;
-    using Abs0 = Bind<Vec::Abs<PromoteT>, Cast0>;
     using Mul0 = Bind<Vec::Mul<PromoteT>, Abs0, Abs0>;
     using Mul1 = Bind<Vec::Mul<PromoteT>, Mul0, Abs0>;
     using ReduceOp0 = Bind<Vec::ReduceSumOp<PromoteT>, Mul1>;
@@ -138,87 +115,50 @@ struct RenormP3Dag {
 
     // 计算缩放因子
     using Mins0 = Bind<Vec::Mins<PromoteT>, OpMaxs, Placeholder::Var<PromoteT, 2>>;
-    using Div0 = Bind<Vec::Div<PromoteT>, Mins0, OpMaxs>;
 
-    using Cast1 = Bind<Vec::Cast<OutT, PromoteT, CAST_MODE_RINT>, Div0>;
-
-    using OpCopyOut = Bind<Vec::CopyOut<OutT>, Placeholder::Out0<OutT>, Cast1>;
     using Outputs = Elems<OpCopyOut>;
-    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 
 // // inf: max(abs(x))
 template <typename T, typename PromoteT = T, typename OutT = T>
 struct RenormPInfDag {
-    using OpCopyIn0 = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
-
-    using Cast0 = Bind<Vec::Cast<PromoteT, T, CAST_MODE_NONE>, OpCopyIn0>;
-    using Abs0 = Bind<Vec::Abs<PromoteT>, Cast0>;
     using ReduceOp0 = Bind<Vec::ReduceMaxOp<PromoteT>, Abs0>;
 
     // 竞品没有max, epsilon通过tiling参数传递
-    using OpMaxs = Bind<Vec::Maxs<PromoteT>, ReduceOp0, Placeholder::Var<PromoteT, 0>>;
 
     // 计算缩放因子
-    using Mins0 = Bind<Vec::Mins<PromoteT>, OpMaxs, Placeholder::Var<PromoteT, 1>>;
-    using Div0 = Bind<Vec::Div<PromoteT>, Mins0, OpMaxs>;
 
-    using Cast1 = Bind<Vec::Cast<OutT, PromoteT, CAST_MODE_RINT>, Div0>;
-
-    using OpCopyOut = Bind<Vec::CopyOut<OutT>, Placeholder::Out0<OutT>, Cast1>;
     using Outputs = Elems<OpCopyOut>;
-    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 
 // -inf: min(abs(x))
 template <typename T, typename PromoteT = T, typename OutT = T>
 struct RenormPNInfDag {
-    using OpCopyIn0 = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
-
-    using Cast0 = Bind<Vec::Cast<PromoteT, T, CAST_MODE_NONE>, OpCopyIn0>;
-    using Abs0 = Bind<Vec::Abs<PromoteT>, Cast0>;
     using ReduceOp0 = Bind<Vec::ReduceMinOp<PromoteT>, Abs0>;
 
     // 竞品没有max, epsilon通过tiling参数传递
-    using OpMaxs = Bind<Vec::Maxs<PromoteT>, ReduceOp0, Placeholder::Var<PromoteT, 0>>;
 
     // 计算缩放因子
-    using Mins0 = Bind<Vec::Mins<PromoteT>, OpMaxs, Placeholder::Var<PromoteT, 1>>;
-    using Div0 = Bind<Vec::Div<PromoteT>, Mins0, OpMaxs>;
 
-    using Cast1 = Bind<Vec::Cast<OutT, PromoteT, CAST_MODE_RINT>, Div0>;
-
-    using OpCopyOut = Bind<Vec::CopyOut<OutT>, Placeholder::Out0<OutT>, Cast1>;
     using Outputs = Elems<OpCopyOut>;
-    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 
 // sum(abs(x)^p)^(1/p)
 template <typename T, typename PromoteT, typename OutT>
 struct RenormPOtherDag {
-    using OpCopyIn0 = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
-
-    using Cast0 = Bind<Vec::Cast<PromoteT, T, CAST_MODE_NONE>, OpCopyIn0>;
-    using Abs0 = Bind<Vec::Abs<PromoteT>, Cast0>;
     using Pow0 = Bind<Vec::Power<PromoteT>, Abs0, Placeholder::Var<PromoteT, VAR_INDEX_1>>;
     using ReduceOp0 = Bind<Vec::ReduceSumOp<PromoteT>, Pow0>;
     using Pow1 = Bind<Vec::Power<PromoteT>, ReduceOp0, Placeholder::Var<PromoteT, VAR_INDEX_2>>;
 
     // 竞品没有max, epsilon通过tiling参数传递
-    using OpMaxs = Bind<Vec::Maxs<PromoteT>, Pow1, Placeholder::Var<PromoteT, 0>>;
 
     // 计算缩放因子
     using Mins0 = Bind<Vec::Mins<PromoteT>, OpMaxs, Placeholder::Var<PromoteT, 3>>;
-    using Div0 = Bind<Vec::Div<PromoteT>, Mins0, OpMaxs>;
 
-    using Cast1 = Bind<Vec::Cast<OutT, PromoteT, CAST_MODE_RINT>, Div0>;
-
-    using OpCopyOut = Bind<Vec::CopyOut<OutT>, Placeholder::Out0<OutT>, Cast1>;
     using Outputs = Elems<OpCopyOut>;
-    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 

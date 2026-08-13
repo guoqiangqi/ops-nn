@@ -55,9 +55,9 @@ struct CalcInput : public ElemwiseBinaryOP<U, U, T> {
             // gt = maximizeFactor * gt
             for (uint16_t loop = 0; loop < (uint16_t)repeatTimes; loop++) {
                 pregUp = MicroAPI::UpdateMask<U>(totalLen);
-                MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regGrad, gradAddr, (int32_t)oneRepeat);
-                MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(gradOutAddr, regGrad, (int32_t)oneRepeat,
-                                                                               pregUp);
+                MicroAPI::LoadAlign<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regGrad, gradAddr, (int32_t)oneRepeat);
+                MicroAPI::StoreAlign<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(gradOutAddr, regGrad,
+                                                                                 (int32_t)oneRepeat, pregUp);
             }
         }
 #endif
@@ -67,7 +67,6 @@ struct CalcInput : public ElemwiseBinaryOP<U, U, T> {
 } // namespace AscendC
 namespace KlDivLossGrad {
 using namespace AscendC;
-using namespace Ops::Base;
 
 template <typename U, typename T = float>
 struct KDLGLogTargetTrue {
@@ -98,13 +97,9 @@ struct KDLGLogTargetTrue {
 template <typename U, typename T = float>
 struct KDLGLogTargetFalse {
     constexpr static int CAST_MODE_RINT = 1;
-    using OpCopyGrad = Bind<Vec::CopyInBrc<U>, Placeholder::In0<U>>;
     // using OpCopyInput = Bind<Vec::CopyInBrc<U>, Placeholder::In1<U>>;
-    using OpCopyTarget = Bind<Vec::CopyInBrc<U>, Placeholder::In2<U>>;
 
-    using OpCopyGradCast = Bind<Vec::Cast<T, U, 0>, OpCopyGrad>;
     // using OpCopyInputCast = Bind<Vec::Cast<T, U, 0>, OpCopyInput>;
-    using OpCopyTargetCast = Bind<Vec::Cast<T, U, 0>, OpCopyTarget>;
 
     // -target * Grad + 0*input
     using OpSubOne = MAKE_CONST(T, -1);
@@ -114,12 +109,7 @@ struct KDLGLogTargetFalse {
     using OpCustom = Bind<KlDivLossGradVec::CalcInput<U, T>, OpSubTargetMulGrad,
                           Placeholder::In1<U, Placeholder::ScalarAttr<true>>>;
 
-    using Oprst = Bind<Vec::Muls<T>, OpCustom, Placeholder::Var<T, 0>>;
-
-    using OpRes = Bind<Vec::Cast<U, T, CAST_MODE_RINT>, Oprst>;
-    using OpCopyYOut = Bind<Vec::CopyOut<U>, Placeholder::Out0<U>, OpRes>;
     using Outputs = Elems<OpCopyYOut>;
-    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 

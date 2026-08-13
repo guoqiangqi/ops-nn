@@ -53,7 +53,7 @@ static Status ParseOpToGraphGlobalMaxPool(const ge::Operator& op, ge::Graph& gra
     std::vector<int> axes = {-1, 2};
     auto tensor_axes = Vec2Tensor(axes, {2}, ge::DT_INT32);
     auto const_axes = ge::op::Const((ori_name + "_Const_0").c_str()).set_attr_value(tensor_axes);
-    auto global_max_pool = ge::op::ReduceMax((ori_name + "_RedeceMax").c_str())
+    auto global_max_pool = ge::op::Reduce<ReduceType::MAX>((ori_name + "_RedeceMax").c_str())
                                .set_input_x(data0)
                                .set_input_axes(const_axes)
                                .set_attr_keep_dims(keep_dims);

@@ -118,15 +118,15 @@ private:
     int64_t blockFactor;     // a轴分核，主核数据量
     int64_t tailBlockFactor; // a轴分核，尾核数据量
     int64_t rUbNumFactor;    // R轴切分，一次UB可以放下的数据量，全载模板下等于r，注意32b对齐
-    int64_t aUbNumFactor; // A轴切分，一次UB可以放下的数据量，非全载模板下等于1，注意32b对齐
-    int64_t aLoopTimes;   // 主核A方向循环搬移数据的次数
-    int64_t aLoopTimesT;  // 尾核A方向循环搬移数据的次数
-    int64_t aLoopTail;    // 主核A方向尾块的数据量
-    int64_t aLoopTailT;   // 尾核A方向尾块的数据量
-    int64_t rLoopTime;    // 不能全载时，R轴反向的循环次数
-    int64_t rLoopTile;    // 不能全载时，R轴反向的尾块数据量
-    int64_t kTimesTail;   // 不能全载时，完全二分累加，存在主尾块相加的次数
-    int64_t kTimes;       // 不能全载时，完全二分累加，2的k次方内循环次数
+    int64_t aUbNumFactor;    // A轴切分，一次UB可以放下的数据量，非全载模板下等于1，注意32b对齐
+    int64_t aLoopTimes;      // 主核A方向循环搬移数据的次数
+    int64_t aLoopTimesT;     // 尾核A方向循环搬移数据的次数
+    int64_t aLoopTail;       // 主核A方向尾块的数据量
+    int64_t aLoopTailT;      // 尾核A方向尾块的数据量
+    int64_t rLoopTime;       // 不能全载时，R轴反向的循环次数
+    int64_t rLoopTile;       // 不能全载时，R轴反向的尾块数据量
+    int64_t kTimesTail;      // 不能全载时，完全二分累加，存在主尾块相加的次数
+    int64_t kTimes;          // 不能全载时，完全二分累加，2的k次方内循环次数
     int64_t updateStart_;
     int64_t rLoopTileAlign;
     int64_t coreStartOffset;
@@ -327,7 +327,7 @@ __aicore__ inline void SparseSoftmaxCrossEntropyWithLogitsSplitR<T1, T2, schId, 
         DataCopyFeaturePad(nTailNum, onceR, alignR, offset);
         LocalTensor<T1> featureUb = featuresQueue_.DeQue<T1>();
         uint32_t srcShape[2] = {static_cast<uint32_t>(nTailNum), static_cast<uint32_t>(alignR)};
-        AscendC::ReduceMax<T1, AscendC::Pattern::Reduce::AR, true>(onceMaxUb, featureUb, srcShape, false);
+        AscendC::Reduce<ReduceType::MAX, T1, AscendC::Pattern::Reduce::AR, true>(onceMaxUb, featureUb, srcShape, false);
         featuresQueue_.FreeTensor(featureUb);
         ComputeMaxLast(nTailNum, onceMaxUb);
     }
@@ -594,7 +594,7 @@ __aicore__ inline void SparseSoftmaxCrossEntropyWithLogitsSplitR<T1, T2, schId, 
         ComputeSubExpTailBlock(tailNum, once, tailC, align, outUbFp32);
 
         uint32_t srcShape[2] = {static_cast<uint32_t>(tailNum), static_cast<uint32_t>(rUbNumFactor)};
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(sumUb, outUbFp32, srcShape, false);
+        AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::AR, true>(sumUb, outUbFp32, srcShape, false);
         UpdateCache(sumUb, i, tailNum);
     }
     for (int32_t ci = tail; ci < loopTimes; ++ci) {
@@ -609,7 +609,7 @@ __aicore__ inline void SparseSoftmaxCrossEntropyWithLogitsSplitR<T1, T2, schId, 
         DataCopyFeature(tailNum, tailC, offset);
         ComputeSubExpAlignBlock(tailNum, tailC, align, outUbFp32);
         uint32_t srcShape[2] = {static_cast<uint32_t>(tailNum), static_cast<uint32_t>(align)};
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(sumUb, outUbFp32, srcShape, false);
+        AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::AR, true>(sumUb, outUbFp32, srcShape, false);
         UpdateCache(sumUb, ci, tailNum);
     }
     lossQueue_.FreeTensor(outUbFp32);

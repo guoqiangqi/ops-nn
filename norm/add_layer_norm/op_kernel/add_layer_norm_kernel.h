@@ -347,7 +347,7 @@ public:
                 }
                 Mul(y_local_fp32, x_local_fp32[col_offset], z_local_fp32, process_count);
                 PipeBarrier<PIPE_V>();
-                ReduceSum(y_local_fp32, y_local_fp32, y_local_fp32, process_count);
+                Reduce<ReduceType::SUM>(y_local_fp32, y_local_fp32, y_local_fp32, process_count);
                 SetFlag<HardEvent::V_S>(EVENT_ID0);
                 WaitFlag<HardEvent::V_S>(EVENT_ID0);
                 ave_tmp += y_local_fp32.GetValue(0);
@@ -363,7 +363,7 @@ public:
                 PipeBarrier<PIPE_V>();
                 Muls(y_local_fp32, y_local_fp32, aveNum, process_count_2);
                 PipeBarrier<PIPE_V>();
-                ReduceSum(y_local_fp32, y_local_fp32, y_local_fp32, process_count_2);
+                Reduce<ReduceType::SUM>(y_local_fp32, y_local_fp32, y_local_fp32, process_count_2);
                 SetFlag<HardEvent::V_S>(EVENT_ID0);
                 WaitFlag<HardEvent::V_S>(EVENT_ID0);
                 var_tmp_2 += y_local_fp32.GetValue(0);
@@ -533,7 +533,7 @@ public:
                 CopyInAddSlice(row_idx, process_count, col_offset);
                 Muls(y_local_fp32, x_local_fp32, aveNum, process_count);
                 PipeBarrier<PIPE_V>();
-                ReduceSum(y_local_fp32, y_local_fp32, y_local_fp32, process_count);
+                Reduce<ReduceType::SUM>(y_local_fp32, y_local_fp32, y_local_fp32, process_count);
                 SetFlag<HardEvent::V_S>(EVENT_ID0);
                 WaitFlag<HardEvent::V_S>(EVENT_ID0);
                 ave_tmp += y_local_fp32.GetValue(0);
@@ -550,7 +550,7 @@ public:
                 PipeBarrier<PIPE_V>();
                 Muls(y_local_fp32, y_local_fp32, aveNum, process_count);
                 PipeBarrier<PIPE_V>();
-                ReduceSum(y_local_fp32, y_local_fp32, y_local_fp32, process_count);
+                Reduce<ReduceType::SUM>(y_local_fp32, y_local_fp32, y_local_fp32, process_count);
                 SetFlag<HardEvent::V_S>(EVENT_ID0);
                 WaitFlag<HardEvent::V_S>(EVENT_ID0);
                 var_tmp += y_local_fp32.GetValue(0);

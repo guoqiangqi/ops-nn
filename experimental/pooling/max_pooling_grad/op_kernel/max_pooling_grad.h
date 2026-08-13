@@ -33,10 +33,10 @@ namespace NsMaxPoolingGrad {
 
 using namespace AscendC;
 
-constexpr int32_t BUFFER_NUM = 1;   // CompareScalar/Select 高级 API 场景使用单缓冲
-constexpr int32_t BLOCK_SIZE = 256; // CompareScalar/Select API 要求 256B 对齐
+constexpr int32_t BUFFER_NUM = 1;   // Compares/Select 高级 API 场景使用单缓冲
+constexpr int32_t BLOCK_SIZE = 256; // Compares/Select API 要求 256B 对齐
 
-// half 类型: CompareScalar 输出 uint8_t 掩码; float 类型: 输出 T 类型掩码
+// half 类型: Compares 输出 uint8_t 掩码; float 类型: 输出 T 类型掩码
 template <typename T>
 struct SelectorType {
     using type = T;
@@ -159,7 +159,7 @@ private:
 
         // selector = (diff == 0): 标记最大值位置
         T zeroVal = static_cast<T>(0);
-        CompareScalar(selector, diff, zeroVal, CMPMODE::EQ, computeDataNum);
+        Compares(selector, diff, zeroVal, CMPMODE::EQ, computeDataNum);
 
         // zeroTens 用于非最大值位置填充
         Duplicate(zeroTens, zeroVal, computeDataNum);

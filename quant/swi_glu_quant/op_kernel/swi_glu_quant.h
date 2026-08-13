@@ -299,7 +299,7 @@ private:
 
             Abs(tmpLocal, tempFp32, basicColLen);
             PipeBarrier<PIPE_V>();
-            ReduceMax(tmpLocal, tmpLocal, tmpLocal, basicColLen, false);
+            Reduce<ReduceType::MAX>(tmpLocal, tmpLocal, tmpLocal, basicColLen, false);
             PipeBarrier<PIPE_V>();
 
             Div(tmpLocal, constScale, tmpLocal, MAX_VALUE_NUM);

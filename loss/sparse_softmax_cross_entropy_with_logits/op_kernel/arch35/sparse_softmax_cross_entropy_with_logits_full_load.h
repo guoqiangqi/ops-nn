@@ -220,7 +220,7 @@ __aicore__ inline void SparseSoftmaxCrossEntropyWithLogitsFullLoad<T1, T2, schId
     featuresQueue_.FreeTensor(featuresBuf);
 
     LocalTensor<float> sumBuf = sumBuf_.Get<float>();
-    AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, false>(sumBuf, temp1Buf, srcShape, false);
+    AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::AR, false>(sumBuf, temp1Buf, srcShape, false);
 
     CopyInPadLabels(labelsQueue_, labelsGm_, tileNum, aOffset);
     LocalTensor<T2> labelsBuf = labelsQueue_.DeQue<T2>();

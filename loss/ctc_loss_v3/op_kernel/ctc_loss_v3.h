@@ -386,8 +386,8 @@ private:
         Cast(allOneTensor, allOneTensor.ReinterpretCast<int32_t>()[CeilAlign(maxTargetLength + 1, BLOCK_BYTES)],
              RoundMode::CAST_NONE, maxTargetLength + 1);
         PipeBarrier<PIPE_V>();
-        CompareScalar(evenMaskTensor, allOneTensor.ReinterpretCast<int32_t>(), 1, CMPMODE::EQ,
-                      CeilAlign(maxTargetLength + 1, BLOCK_BYTES) * DOUBLE);
+        Compares(evenMaskTensor, allOneTensor.ReinterpretCast<int32_t>(), 1, CMPMODE::EQ,
+                 CeilAlign(maxTargetLength + 1, BLOCK_BYTES) * DOUBLE);
     }
 
     __aicore__ inline void InitTargetLengthBuffer()
@@ -689,7 +689,7 @@ private:
             Select(maxAlphaTensor, gtAlpha1MaskTensor, logAlpha3Tensor, maxAlphaTensor, // Correct maxAlphaTensor
                    SELMODE::VSEL_TENSOR_TENSOR_MODE, doubleSiAlign);
             PipeBarrier<PIPE_V>();
-            CompareScalar(ifNeginfMaskTensor, maxAlphaTensor, -INFINITY, CMPMODE::EQ, doubleSiAlign);
+            Compares(ifNeginfMaskTensor, maxAlphaTensor, -INFINITY, CMPMODE::EQ, doubleSiAlign);
             PipeBarrier<PIPE_V>();
             Select(maxAlphaTensor, ifNeginfMaskTensor, allZeroTensor, maxAlphaTensor, SELMODE::VSEL_TENSOR_TENSOR_MODE,
                    NUM_PER_REPEAT, doubleSiAlign / NUM_PER_REPEAT, repeatNeginfSelect);
@@ -727,8 +727,8 @@ private:
                     sliceLengthCur = sliceLengthTail;
                 }
                 PipeBarrier<PIPE_V>();
-                CompareScalar(downMaskTensor, castFloatTargetsTensor, downLimit, CMPMODE::GE, siAlign);
-                CompareScalar(upMaskTensor, castFloatTargetsTensor, upLimit, CMPMODE::LT, siAlign);
+                Compares(downMaskTensor, castFloatTargetsTensor, downLimit, CMPMODE::GE, siAlign);
+                Compares(upMaskTensor, castFloatTargetsTensor, upLimit, CMPMODE::LT, siAlign);
                 // Determine the positions of valid data through comparison.
                 Adds(changedTargetsTensor, castFloatTargetsTensor, negDownLimit, targetLength);
                 // Subtract the threshold from uintTargetsTensor

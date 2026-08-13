@@ -32,7 +32,7 @@ using Ops::Base::GetUbBlockSize;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
 // ─── UB buffer plan (after P0/P1 fixes; counts measured in fp32-equivalent slots
-//     because all CompareScalar / arithmetic work happens on fp32 buffers) ───
+//     because all Compares / arithmetic work happens on fp32 buffers) ───
 //
 // Single unified kernel HardSigmoidGrad<T> in hard_sigmoid_grad.h; two pipelines
 // selected via `if constexpr (std::is_same_v<T, float>)`:
@@ -56,9 +56,9 @@ constexpr uint32_t WS_SYS_SIZE = 0U;
 //   for mask + tail-pad in the same spirit as the fp32 path.
 //
 // All paths align ubFactor on max(ubBlockSize, 256B) (alignElem = 64 fp32 elements)
-// so CompareScalar's 256B-rounded tail read (alignedCount ≤ ubLength_) never crosses
+// so Compares's 256B-rounded tail read (alignedCount ≤ ubLength_) never crosses
 // the InitBuffer boundary regardless of currentNum.
-constexpr int64_t COMPARE_ALIGN_BYTES = 256; // CompareScalar requires 256B alignment
+constexpr int64_t COMPARE_ALIGN_BYTES = 256; // Compares requires 256B alignment
 constexpr int64_t MIN_SPLIT_THRESHOLD = 1024;
 
 static const gert::Shape g_vec_1_shape = {1};
@@ -114,7 +114,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     // SEC-2: validate attribute numerics. alpha must be finite & non-zero (alpha=0
     // collapses HardSigmoid into a constant beta, output gradient is identically 0
     // which is degenerate); beta must be finite. NaN/Inf would propagate through
-    // Muls/Adds/CompareScalar leading to undefined behavior.
+    // Muls/Adds/Compares leading to undefined behavior.
     OP_CHECK_IF(!std::isfinite(alpha) || alpha == 0.0f,
                 OP_LOGE(context, "HardSigmoidGrad: alpha must be finite and nonzero, got %f", alpha),
                 return ge::GRAPH_FAILED);
@@ -150,7 +150,7 @@ static ge::graphStatus SetEmptyTensorTiling(gert::TilingContext* context, ge::Da
 }
 
 // Helper: pick (bufferNum, typeSize) for the UB partitioning based on dtype.
-// typeSize is intentionally fixed at sizeof(fp32) because all CompareScalar/Muls/Adds
+// typeSize is intentionally fixed at sizeof(fp32) because all Compares/Muls/Adds
 // compute happens on fp32 buffers (bf16/fp16 paths Cast→fp32 internally).
 static void GetBufferConfig(ge::DataType dataType, int64_t& bufferNum, int64_t& typeSize)
 {
@@ -166,7 +166,7 @@ static void GetBufferConfig(ge::DataType dataType, int64_t& bufferNum, int64_t& 
 
 // Helper: compute multi-core split + UB tile size and fill the HardSigmoidGradTilingData.
 // PERF-3: small workloads collapse to single core. API-2: ubFactor aligned on
-// max(ubBlockSize, 256B) so CompareScalar's alignedCount never overflows the tmpBuf.
+// max(ubBlockSize, 256B) so Compares's alignedCount never overflows the tmpBuf.
 static ge::graphStatus FillTilingData(gert::TilingContext* context, int64_t totalLength, ge::DataType dataType,
                                       uint64_t ubSize, int64_t coreNum, float alpha, float beta)
 {

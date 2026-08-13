@@ -491,7 +491,7 @@ private:
     }
 
     // ══════════════════════════════════════════════════════════════════════
-    // ReduceSum (Level 2 API, outside VF scope)
+    // Reduce<ReduceType::SUM>(Level 2 API, outside VF scope)
     // Uses separate dst (cacheBuf slice) to avoid src==dst overlap violation.
     // ══════════════════════════════════════════════════════════════════════
     __aicore__ inline void ReduceSumOnTmp0()
@@ -507,7 +507,7 @@ private:
         // UB layout is [A_bundle, R_bundle] from CopyInChunk → shape {A, R}
         // Pattern::Reduce::AR: first dim (A) kept, second dim (R) reduced
         uint32_t shape[] = {static_cast<uint32_t>(aUbFactorAlign_), static_cast<uint32_t>(rUbFactorAlign_)};
-        ReduceSum<float, Pattern::Reduce::AR, true>(reduceDst, reduceSrc, shape, true);
+        Reduce<ReduceType::SUM, float, Pattern::Reduce::AR, true>(reduceDst, reduceSrc, shape, true);
 
         // Copy result from cacheBuf offset back to tmpBuf[0]
         int64_t copyElems = aUbFactorAlign_;

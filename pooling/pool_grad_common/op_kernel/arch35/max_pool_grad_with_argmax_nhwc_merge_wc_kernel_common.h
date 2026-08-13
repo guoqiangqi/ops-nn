@@ -23,8 +23,8 @@ template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE =
 class MaxPoolGradWithArgmaxKernelNHWCMergeWCBase
     : public MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER> {
 public:
-    __aicore__ inline void ConCMergeWProcVF(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
-                                            __local_mem__ T2* argmaxAddr, __local_mem__ uint32_t* helpAddr)
+    __aicore__ inline void ConCMergeWProcVF(__ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, __ubuf__ T2* argmaxAddr,
+                                            __ubuf__ uint32_t* helpAddr)
     {
         int64_t wOutput = this->wOutput_;
         uint16_t cOutputActual = this->cOutputActual_;
@@ -62,7 +62,7 @@ public:
                                 wArgmaxActual, wFullBatchCount, cOutputActual, cOutputAligned);
             AscendC::MicroAPI::MaskReg
                 allMask = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-            AscendC::MicroAPI::DataCopy(helpAddr, initialRegIndex, allMask);
+            AscendC::MicroAPI::StoreAlign(helpAddr, initialRegIndex, allMask);
         }
 
         for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
@@ -79,7 +79,7 @@ public:
 
                 AscendC::MicroAPI::MaskReg
                     allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
+                AscendC::MicroAPI::LoadAlign(initialRegIndex, helpAddr);
                 for (uint16_t hIdx = 0; hIdx < hArgmaxActual; hIdx++) {
                     for (uint16_t wRepeatIdx = 0; wRepeatIdx < repeatimes; wRepeatIdx++) {
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
@@ -114,7 +114,7 @@ public:
 
                     AscendC::MicroAPI::MaskReg
                         allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                    AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
+                    AscendC::MicroAPI::LoadAlign(initialRegIndex, helpAddr);
                     // batch  mask
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                         T2 offset = (wBatchIdx + repeatimes * concurrencyCount * wProBatchSize + hIdx * wArgmaxActual) *
@@ -140,7 +140,7 @@ public:
 
             AscendC::MicroAPI::MaskReg
                 allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-            AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
+            AscendC::MicroAPI::LoadAlign(initialRegIndex, helpAddr);
 
             for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
                 uint32_t nOffset = nIdx * hOutputActual * wOutputActual * cOutputAligned;
@@ -170,12 +170,12 @@ public:
         LocalTensor<T1> gradLocal = (this->gradQue_).template DeQue<T1>();
         LocalTensor<T2> argmaxLocal = (this->argmaxQue_).template DeQue<T2>();
 
-        __local_mem__ computeType* yAddr = (__local_mem__ computeType*)yLocal.GetPhyAddr();
-        __local_mem__ T1* gradAddr = (__local_mem__ T1*)gradLocal.GetPhyAddr();
-        __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
+        __ubuf__ computeType* yAddr = (__ubuf__ computeType*)yLocal.GetPhyAddr();
+        __ubuf__ T1* gradAddr = (__ubuf__ T1*)gradLocal.GetPhyAddr();
+        __ubuf__ T2* argmaxAddr = (__ubuf__ T2*)argmaxLocal.GetPhyAddr();
 
         LocalTensor<uint32_t> helpTensor = (this->helpBuf_).template Get<uint32_t>();
-        __local_mem__ uint32_t* helpAddr = (__local_mem__ uint32_t*)helpTensor.GetPhyAddr();
+        __ubuf__ uint32_t* helpAddr = (__ubuf__ uint32_t*)helpTensor.GetPhyAddr();
 
         ConCMergeWProcVF(yAddr, gradAddr, argmaxAddr, helpAddr);
 

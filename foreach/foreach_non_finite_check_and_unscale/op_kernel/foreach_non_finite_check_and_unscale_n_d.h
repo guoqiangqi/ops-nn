@@ -186,7 +186,7 @@ __aicore__ inline void ForeachNonFiniteCheckAndUnscaleND<T>::Compute(uint16_t in
 #endif
     if (!haveFoundInf) { // Inside the same Core, just find it once.
         LocalTensor<float> workLocal = tempValQueue.AllocTensor<float>();
-        ReduceMax<float>(workLocal, computeInLT, workLocal, dataCount, false);
+        Reduce<ReduceType::MAX, float>(workLocal, computeInLT, workLocal, dataCount, false);
         event_t eventIDVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(eventIDVToS);
         WaitFlag<HardEvent::V_S>(eventIDVToS);
@@ -196,7 +196,7 @@ __aicore__ inline void ForeachNonFiniteCheckAndUnscaleND<T>::Compute(uint16_t in
             haveFoundInf = true;
         }
         if (!haveFoundInf) {
-            ReduceMin<float>(workLocal, computeInLT, workLocal, dataCount, false);
+            Reduce<ReduceType::MIN, float>(workLocal, computeInLT, workLocal, dataCount, false);
             event_t eventIDVToS1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
             SetFlag<HardEvent::V_S>(eventIDVToS1);
             WaitFlag<HardEvent::V_S>(eventIDVToS1);

@@ -386,7 +386,7 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
                                                                                                float clampLimit,
                                                                                                MaskReg& activeMask)
 {
-    CompareScalar<float, CMPMODE::LT>(gateInRangeMask, gate, clampLimit, activeMask);
+    Compares<float, CMPMODE::LT>(gateInRangeMask, gate, clampLimit, activeMask);
 }
 
 template <typename DataType, uint64_t HAS_CLAMP, uint64_t HAS_WEIGHT, uint64_t HAS_Y_ORIGIN, uint64_t HAS_GROUP_INDEX>
@@ -403,9 +403,9 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
     MaskReg& upBelowUpperMask, MaskReg& upAboveLowerMask, RegTensor<float>& negativeUp, RegTensor<float>& up,
     float clampLimit, MaskReg& activeMask)
 {
-    CompareScalar<float, CMPMODE::LT>(upBelowUpperMask, up, clampLimit, activeMask);
+    Compares<float, CMPMODE::LT>(upBelowUpperMask, up, clampLimit, activeMask);
     Muls(negativeUp, up, float(-1.0), activeMask);
-    CompareScalar<float, CMPMODE::LT>(upAboveLowerMask, negativeUp, clampLimit, activeMask);
+    Compares<float, CMPMODE::LT>(upAboveLowerMask, negativeUp, clampLimit, activeMask);
 }
 
 template <typename DataType, uint64_t HAS_CLAMP, uint64_t HAS_WEIGHT, uint64_t HAS_Y_ORIGIN, uint64_t HAS_GROUP_INDEX>
@@ -442,7 +442,7 @@ __simd_callee__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT,
 {
     MaskReg negInfMask;
     RegTensor<float> rawSilu;
-    CompareScalar<float, CMPMODE::EQ>(negInfMask, gate, -__builtin_inff(), activeMask);
+    Compares<float, CMPMODE::EQ>(negInfMask, gate, -__builtin_inff(), activeMask);
     Mul(rawSilu, gate, sigmoid, activeMask);
     Select<float>(gate, zeros, rawSilu, negInfMask);
 }
@@ -455,7 +455,7 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
 {
     MaskReg posInfMask;
     RegTensor<float> rawSiluPrime;
-    CompareScalar<float, CMPMODE::EQ>(posInfMask, silu, __builtin_inff(), activeMask);
+    Compares<float, CMPMODE::EQ>(posInfMask, silu, __builtin_inff(), activeMask);
     Mul(siluTimesSigmoid, silu, sigmoid, activeMask);
     Add(rawSiluPrime, sigmoid, silu, activeMask);
     Sub(rawSiluPrime, rawSiluPrime, siluTimesSigmoid, activeMask);
@@ -784,7 +784,7 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
             StoreAlign((__ubuf__ float*)gradGateAddress + offset, gradGate, activeMask);
         } else {
             Cast<DataType, float, CAST_TRAIT_B32_TO_B16>(gradGateOutput, gradGate, activeMask);
-            DataCopy<DataType, StoreDist::DIST_PACK_B32>(gradGateAddress + offset, gradGateOutput, activeMask);
+            StoreAlign<DataType, StoreDist::DIST_PACK_B32>(gradGateAddress + offset, gradGateOutput, activeMask);
         }
 
         ComputeGradUp(gradUp, gradY, gate, weight, upClampMask, rowMaskValue, activeMask);
@@ -792,7 +792,7 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
             StoreAlign((__ubuf__ float*)gradUpAddress + offset, gradUp, activeMask);
         } else {
             Cast<DataType, float, CAST_TRAIT_B32_TO_B16>(gradUpOutput, gradUp, activeMask);
-            DataCopy<DataType, StoreDist::DIST_PACK_B32>(gradUpAddress + offset, gradUpOutput, activeMask);
+            StoreAlign<DataType, StoreDist::DIST_PACK_B32>(gradUpAddress + offset, gradUpOutput, activeMask);
         }
     }
 }
@@ -837,15 +837,15 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
             Div(sigmoid0, ones, gradUp0, fullMask);
             Div(sigmoid1, ones, gradUp1, fullMask);
             MaskReg negInf0, negInf1;
-            CompareScalar<float, CMPMODE::EQ>(negInf0, gate0, -__builtin_inff(), fullMask);
-            CompareScalar<float, CMPMODE::EQ>(negInf1, gate1, -__builtin_inff(), fullMask);
+            Compares<float, CMPMODE::EQ>(negInf0, gate0, -__builtin_inff(), fullMask);
+            Compares<float, CMPMODE::EQ>(negInf1, gate1, -__builtin_inff(), fullMask);
             Mul(gradGate0, gate0, sigmoid0, fullMask);
             Mul(gradGate1, gate1, sigmoid1, fullMask);
             Select<float>(gate0, zeros, gradGate0, negInf0);
             Select<float>(gate1, zeros, gradGate1, negInf1);
             MaskReg posInf0, posInf1;
-            CompareScalar<float, CMPMODE::EQ>(posInf0, gate0, __builtin_inff(), fullMask);
-            CompareScalar<float, CMPMODE::EQ>(posInf1, gate1, __builtin_inff(), fullMask);
+            Compares<float, CMPMODE::EQ>(posInf0, gate0, __builtin_inff(), fullMask);
+            Compares<float, CMPMODE::EQ>(posInf1, gate1, __builtin_inff(), fullMask);
             Mul(temp0, gate0, sigmoid0, fullMask);
             Mul(temp1, gate1, sigmoid1, fullMask);
             Add(gradUp0, sigmoid0, gate0, fullMask);
@@ -870,10 +870,10 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
                 Cast<DataType, float, CAST_TRAIT_B32_TO_B16>(gradUpOutput0, gradUp0, fullMask);
                 Cast<DataType, float, CAST_TRAIT_B32_TO_B16>(gradGateOutput1, gradGate1, fullMask);
                 Cast<DataType, float, CAST_TRAIT_B32_TO_B16>(gradUpOutput1, gradUp1, fullMask);
-                DataCopy<DataType, StoreDist::DIST_PACK_B32>(gradGateAddress + offset0, gradGateOutput0, fullMask);
-                DataCopy<DataType, StoreDist::DIST_PACK_B32>(gradUpAddress + offset0, gradUpOutput0, fullMask);
-                DataCopy<DataType, StoreDist::DIST_PACK_B32>(gradGateAddress + offset1, gradGateOutput1, fullMask);
-                DataCopy<DataType, StoreDist::DIST_PACK_B32>(gradUpAddress + offset1, gradUpOutput1, fullMask);
+                StoreAlign<DataType, StoreDist::DIST_PACK_B32>(gradGateAddress + offset0, gradGateOutput0, fullMask);
+                StoreAlign<DataType, StoreDist::DIST_PACK_B32>(gradUpAddress + offset0, gradUpOutput0, fullMask);
+                StoreAlign<DataType, StoreDist::DIST_PACK_B32>(gradGateAddress + offset1, gradGateOutput1, fullMask);
+                StoreAlign<DataType, StoreDist::DIST_PACK_B32>(gradUpAddress + offset1, gradUpOutput1, fullMask);
             }
         }
         if (pairedRepeatCount != fullRepeatCount) {
@@ -886,11 +886,11 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
             Adds(gradUp0, gradGate0, float(1.0), fullMask);
             Div(sigmoid0, ones, gradUp0, fullMask);
             MaskReg negInf0;
-            CompareScalar<float, CMPMODE::EQ>(negInf0, gate0, -__builtin_inff(), fullMask);
+            Compares<float, CMPMODE::EQ>(negInf0, gate0, -__builtin_inff(), fullMask);
             Mul(gradGate0, gate0, sigmoid0, fullMask);
             Select<float>(gate0, zeros, gradGate0, negInf0);
             MaskReg posInf0;
-            CompareScalar<float, CMPMODE::EQ>(posInf0, gate0, __builtin_inff(), fullMask);
+            Compares<float, CMPMODE::EQ>(posInf0, gate0, __builtin_inff(), fullMask);
             Mul(temp0, gate0, sigmoid0, fullMask);
             Add(gradUp0, sigmoid0, gate0, fullMask);
             Sub(gradUp0, gradUp0, temp0, fullMask);
@@ -904,8 +904,8 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
             } else {
                 Cast<DataType, float, CAST_TRAIT_B32_TO_B16>(gradGateOutput0, gradGate0, fullMask);
                 Cast<DataType, float, CAST_TRAIT_B32_TO_B16>(gradUpOutput0, gradUp0, fullMask);
-                DataCopy<DataType, StoreDist::DIST_PACK_B32>(gradGateAddress + off, gradGateOutput0, fullMask);
-                DataCopy<DataType, StoreDist::DIST_PACK_B32>(gradUpAddress + off, gradUpOutput0, fullMask);
+                StoreAlign<DataType, StoreDist::DIST_PACK_B32>(gradGateAddress + off, gradGateOutput0, fullMask);
+                StoreAlign<DataType, StoreDist::DIST_PACK_B32>(gradUpAddress + off, gradUpOutput0, fullMask);
             }
         }
         if (tailElementCount != 0) {
@@ -919,11 +919,11 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
             Adds(gradUp0, gradGate0, float(1.0), tailMask);
             Div(sigmoid0, ones, gradUp0, tailMask);
             MaskReg negInf0;
-            CompareScalar<float, CMPMODE::EQ>(negInf0, gate0, -__builtin_inff(), tailMask);
+            Compares<float, CMPMODE::EQ>(negInf0, gate0, -__builtin_inff(), tailMask);
             Mul(gradGate0, gate0, sigmoid0, tailMask);
             Select<float>(gate0, zeros, gradGate0, negInf0);
             MaskReg posInf0;
-            CompareScalar<float, CMPMODE::EQ>(posInf0, gate0, __builtin_inff(), tailMask);
+            Compares<float, CMPMODE::EQ>(posInf0, gate0, __builtin_inff(), tailMask);
             Mul(temp0, gate0, sigmoid0, tailMask);
             Add(gradUp0, sigmoid0, gate0, tailMask);
             Sub(gradUp0, gradUp0, temp0, tailMask);
@@ -937,8 +937,8 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
             } else {
                 Cast<DataType, float, CAST_TRAIT_B32_TO_B16>(gradGateOutput0, gradGate0, tailMask);
                 Cast<DataType, float, CAST_TRAIT_B32_TO_B16>(gradUpOutput0, gradUp0, tailMask);
-                DataCopy<DataType, StoreDist::DIST_PACK_B32>(gradGateAddress + off, gradGateOutput0, tailMask);
-                DataCopy<DataType, StoreDist::DIST_PACK_B32>(gradUpAddress + off, gradUpOutput0, tailMask);
+                StoreAlign<DataType, StoreDist::DIST_PACK_B32>(gradGateAddress + off, gradGateOutput0, tailMask);
+                StoreAlign<DataType, StoreDist::DIST_PACK_B32>(gradUpAddress + off, gradUpOutput0, tailMask);
             }
         }
     }
@@ -1011,10 +1011,10 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
             Div(sigmoid1, ones, temp1, fullMask);
             Div(sigmoid2, ones, temp2, fullMask);
             Div(sigmoid3, ones, temp3, fullMask);
-            CompareScalar<float, CMPMODE::EQ>(specialValueMask0, gate0, -__builtin_inff(), fullMask);
-            CompareScalar<float, CMPMODE::EQ>(specialValueMask1, gate1, -__builtin_inff(), fullMask);
-            CompareScalar<float, CMPMODE::EQ>(specialValueMask2, gate2, -__builtin_inff(), fullMask);
-            CompareScalar<float, CMPMODE::EQ>(specialValueMask3, gate3, -__builtin_inff(), fullMask);
+            Compares<float, CMPMODE::EQ>(specialValueMask0, gate0, -__builtin_inff(), fullMask);
+            Compares<float, CMPMODE::EQ>(specialValueMask1, gate1, -__builtin_inff(), fullMask);
+            Compares<float, CMPMODE::EQ>(specialValueMask2, gate2, -__builtin_inff(), fullMask);
+            Compares<float, CMPMODE::EQ>(specialValueMask3, gate3, -__builtin_inff(), fullMask);
             Mul(temp0, gate0, sigmoid0, fullMask);
             Mul(temp1, gate1, sigmoid1, fullMask);
             Mul(temp2, gate2, sigmoid2, fullMask);
@@ -1023,10 +1023,10 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
             Select<float>(gate1, zeros, temp1, specialValueMask1);
             Select<float>(gate2, zeros, temp2, specialValueMask2);
             Select<float>(gate3, zeros, temp3, specialValueMask3);
-            CompareScalar<float, CMPMODE::EQ>(specialValueMask0, gate0, __builtin_inff(), fullMask);
-            CompareScalar<float, CMPMODE::EQ>(specialValueMask1, gate1, __builtin_inff(), fullMask);
-            CompareScalar<float, CMPMODE::EQ>(specialValueMask2, gate2, __builtin_inff(), fullMask);
-            CompareScalar<float, CMPMODE::EQ>(specialValueMask3, gate3, __builtin_inff(), fullMask);
+            Compares<float, CMPMODE::EQ>(specialValueMask0, gate0, __builtin_inff(), fullMask);
+            Compares<float, CMPMODE::EQ>(specialValueMask1, gate1, __builtin_inff(), fullMask);
+            Compares<float, CMPMODE::EQ>(specialValueMask2, gate2, __builtin_inff(), fullMask);
+            Compares<float, CMPMODE::EQ>(specialValueMask3, gate3, __builtin_inff(), fullMask);
             Mul(temp0, gate0, sigmoid0, fullMask);
             Mul(temp1, gate1, sigmoid1, fullMask);
             Mul(temp2, gate2, sigmoid2, fullMask);
@@ -1056,21 +1056,21 @@ SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_Y_ORIGIN, HAS_GROUP_IND
             Mul(gradUp2, gradY2, gate2, fullMask);
             Mul(gradUp3, gradY3, gate3, fullMask);
             Cast<bfloat16_t, float, CAST_TRAIT_B32_TO_B16>(outputBfloat, gradGate0, fullMask);
-            DataCopy<bfloat16_t, StoreDist::DIST_PACK_B32>(gradGateAddress + offset0, outputBfloat, fullMask);
+            StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(gradGateAddress + offset0, outputBfloat, fullMask);
             Cast<bfloat16_t, float, CAST_TRAIT_B32_TO_B16>(outputBfloat, gradUp0, fullMask);
-            DataCopy<bfloat16_t, StoreDist::DIST_PACK_B32>(gradUpAddress + offset0, outputBfloat, fullMask);
+            StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(gradUpAddress + offset0, outputBfloat, fullMask);
             Cast<bfloat16_t, float, CAST_TRAIT_B32_TO_B16>(outputBfloat, gradGate1, fullMask);
-            DataCopy<bfloat16_t, StoreDist::DIST_PACK_B32>(gradGateAddress + offset1, outputBfloat, fullMask);
+            StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(gradGateAddress + offset1, outputBfloat, fullMask);
             Cast<bfloat16_t, float, CAST_TRAIT_B32_TO_B16>(outputBfloat, gradUp1, fullMask);
-            DataCopy<bfloat16_t, StoreDist::DIST_PACK_B32>(gradUpAddress + offset1, outputBfloat, fullMask);
+            StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(gradUpAddress + offset1, outputBfloat, fullMask);
             Cast<bfloat16_t, float, CAST_TRAIT_B32_TO_B16>(outputBfloat, gradGate2, fullMask);
-            DataCopy<bfloat16_t, StoreDist::DIST_PACK_B32>(gradGateAddress + offset2, outputBfloat, fullMask);
+            StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(gradGateAddress + offset2, outputBfloat, fullMask);
             Cast<bfloat16_t, float, CAST_TRAIT_B32_TO_B16>(outputBfloat, gradUp2, fullMask);
-            DataCopy<bfloat16_t, StoreDist::DIST_PACK_B32>(gradUpAddress + offset2, outputBfloat, fullMask);
+            StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(gradUpAddress + offset2, outputBfloat, fullMask);
             Cast<bfloat16_t, float, CAST_TRAIT_B32_TO_B16>(outputBfloat, gradGate3, fullMask);
-            DataCopy<bfloat16_t, StoreDist::DIST_PACK_B32>(gradGateAddress + offset3, outputBfloat, fullMask);
+            StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(gradGateAddress + offset3, outputBfloat, fullMask);
             Cast<bfloat16_t, float, CAST_TRAIT_B32_TO_B16>(outputBfloat, gradUp3, fullMask);
-            DataCopy<bfloat16_t, StoreDist::DIST_PACK_B32>(gradUpAddress + offset3, outputBfloat, fullMask);
+            StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(gradUpAddress + offset3, outputBfloat, fullMask);
         }
     }
 }

@@ -85,7 +85,7 @@ __aicore__ inline void SoftShrinkGrad<T, BUFFER_MODE>::Init(GM_ADDR inputGrad, G
     pipe.InitBuffer(outputQueue, BUFFER_NUM, ubLength_ * sizeof(T));
 
     // Allocate intermediate calculation buffer
-    // CompareScalar/Compare require count to occupy 256B-aligned space.
+    // Compares/Compare require count to occupy 256B-aligned space.
     // ubLength_ is already 256B-aligned from tiling.
     // We need 2 separate mask buffers: cmpMask for threshold comparison,
     // nanMask for NaN detection. Each needs ubLength_/8 bytes, 32B-aligned
@@ -145,7 +145,7 @@ __aicore__ inline void SoftShrinkGrad<T, BUFFER_MODE>::Compute(int64_t currentNu
     LocalTensor<T> xLocal = inputQueueX.template DeQue<T>();
     LocalTensor<T> outLocal = outputQueue.template AllocTensor<T>();
 
-    // CompareScalar and Compare require count to occupy a 256B-aligned span.
+    // Compares and Compare require count to occupy a 256B-aligned span.
     // For FP32 data, 256B / 4B = 64 elements alignment.
     // ubFormer from tiling is already 256B aligned, but the tail block (currentNum)
     // may not be. We align up for comparison APIs. The extra elements in the
@@ -187,15 +187,15 @@ __aicore__ inline void SoftShrinkGrad<T, BUFFER_MODE>::Compute(int64_t currentNu
         Abs(absX, xFP32, alignedNum);
 
         // Compare |x| > lambd -> cmpMask (uint8 bitmask)
-        // Use alignedNum (256B aligned) for CompareScalar as required by API
-        CompareScalar(cmpMask, absX, lambd_, CMPMODE::GT, alignedNum);
+        // Use alignedNum (256B aligned) for Compares as required by API
+        Compares(cmpMask, absX, lambd_, CMPMODE::GT, alignedNum);
 
         // Select: cmpMask=1 -> gradFP32, cmpMask=0 -> 0.0f
         // Using Select mode 1 (VSEL_TENSOR_SCALAR_MODE): tensor + scalar
         Select(outFP32, cmpMask, gradFP32, 0.0f, SELMODE::VSEL_TENSOR_SCALAR_MODE, alignedNum);
 
         // NaN protection: for NaN positions in input_x, output should be input_grad.
-        // IEEE 754: NaN comparisons always return false, so CompareScalar(GT) with NaN
+        // IEEE 754: NaN comparisons always return false, so Compares(GT) with NaN
         // gives cmpMask=0, Select gives 0. Override those positions with grad.
         // Detect NaN: x != x is true for NaN (IEEE 754)
         Compare(nanMask, xFP32, xFP32, CMPMODE::NE, alignedNum);
@@ -218,7 +218,7 @@ __aicore__ inline void SoftShrinkGrad<T, BUFFER_MODE>::Compute(int64_t currentNu
         Abs(absX, xLocal, alignedNum);
 
         // Compare |x| > lambd (256B aligned count)
-        CompareScalar(cmpMask, absX, lambd_, CMPMODE::GT, alignedNum);
+        Compares(cmpMask, absX, lambd_, CMPMODE::GT, alignedNum);
 
         // Select: cmpMask=1 -> grad, cmpMask=0 -> 0
         Select(outLocal, cmpMask, gradLocal, static_cast<T>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, alignedNum);

@@ -43,11 +43,11 @@ constexpr int64_t CONST_ONE = 1;
 // single 双缓冲驻留 1 个 tile,pair 需 4 buffer 驻留 2 个 tile。
 constexpr uint64_t FUSED_SINGLE_INBUF_NUM = 2;
 constexpr uint64_t FUSED_PAIR_INBUF_NUM = 4;
-constexpr int64_t MIN_RIVAL_CORES = 2; // 切A的备选模板至少能用 2 核时才与切R竞争(仅1核=单核全载,小/中R反更快)
+constexpr int64_t MIN_RIVAL_CORES = 2;          // 切A的备选模板至少能用 2 核时才与切R竞争(仅1核=单核全载,小/中R反更快)
 constexpr int64_t UNIFORM_BINARY_BLOCK_CNT = 2; // uniformFold 判据:二分归约恰 2 块
 constexpr int64_t A_LOOP_TIMES_PAIR = 2;        // fused-pair:A 轴两次循环(双 tile)
 constexpr uint64_t PAIRED_BUFFER_NUM = 2;       // 成对张量各占一份缓冲(dy/x、dbeta/dgamma、mean/rstd 段)
-constexpr uint64_t MERGED_ADIM_QUEUE_NUM = 5; // fused aDim 队列合计:meanInQue(×2)+gammaInQue(×1)+dbetaWsOutQue(×2)
+constexpr uint64_t MERGED_ADIM_QUEUE_NUM = 5;   // fused aDim 队列合计:meanInQue(×2)+gammaInQue(×1)+dbetaWsOutQue(×2)
 
 int64_t BatchNormGradV3TilingRASplitR::CalcBlockFactor() const
 {
@@ -177,7 +177,7 @@ uint64_t BatchNormGradV3TilingRASplitR::GetTilingKey() const
     uint64_t aDimSize = static_cast<uint64_t>(aFactorAlign_) * FLOAT_BYTE_SIZE;
     uint64_t coreReduceSize = static_cast<uint64_t>(usedCoreNum_) * aFactorAlign_ * FLOAT_BYTE_SIZE;
     // dbetaWsInQue_ 里 dbeta/dgamma 两段各按 VL 取整预留(kernel Stage1VlAlignedSpan()):
-    // ReduceSum<RA> 原地折叠时末次迭代按 fullMask 写满一个 VL,不足 VL 的尾部也要有可写空间。
+    // Reduce<ReduceType::SUM, RA> 原地折叠时末次迭代按 fullMask 写满一个 VL,不足 VL 的尾部也要有可写空间。
     uint64_t vlBytes = static_cast<uint64_t>(Ops::Base::GetVRegSize(context_));
     uint64_t stage1InSize = PAIRED_BUFFER_NUM * Ops::Base::CeilAlign(coreReduceSize, vlBytes);
     uint64_t inBuf = alignBlk(rDimSize * dyTypeSize_);
@@ -187,7 +187,7 @@ uint64_t BatchNormGradV3TilingRASplitR::GetTilingKey() const
                                  alignBlk(aDimSize) + // meanInQue_(×2) + gammaInQue_(×1) + dbetaWsOutQue_(×2)
                              PAIRED_BUFFER_NUM *
                                  alignBlk(aDimSize * cacheBuffCnt_) + // dbetaCacheBuffer_ + dgammaCacheBuffer_
-                             alignBlk(stage1InSize) + // dbetaWsInQue_(dbeta+dgamma,0 号核全核归约)
+                             alignBlk(stage1InSize) +                 // dbetaWsInQue_(dbeta+dgamma,0 号核全核归约)
                              PAIRED_BUFFER_NUM * alignBlk(aDimSize) + // dbetaOutQue_(dbeta+dgamma 输出,0 号核)
                              alignBlk(static_cast<uint64_t>(blockFactor_) * aFactorAlign_ * dyTypeSize_); // dxOutQue_
     uint64_t fusedSingleUb = fusedCommonUb +

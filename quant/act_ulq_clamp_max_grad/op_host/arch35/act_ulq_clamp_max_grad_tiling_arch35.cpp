@@ -61,9 +61,9 @@ static constexpr int32_t kMaxAxisNum = MAX_PATTERN_RANK;
 static constexpr int64_t kCacheBufBytes = 16 * 1024; // cacheBuf 固定 16 KB
 static constexpr int64_t kFp32Bytes = 4;             // ComputeT = fp32
 static constexpr int64_t kDbFactor = 2;              // 主链路 DB
-static constexpr int64_t kNPreSlots = 3;    // preIn 三路独立槽（y_grad / clamp_max_mask / x_clamped_loss）
-static constexpr int64_t kNOut = 1;         // clamp_max_grad 单输出
-static constexpr int64_t kTmpBufCopies = 2; // tmpBuf 主+尾 2 份 fp32
+static constexpr int64_t kNPreSlots = 3;             // preIn 三路独立槽（y_grad / clamp_max_mask / x_clamped_loss）
+static constexpr int64_t kNOut = 1;                  // clamp_max_grad 单输出
+static constexpr int64_t kTmpBufCopies = 2;          // tmpBuf 主+尾 2 份 fp32
 // VL（向量寄存器宽度）= 256B = 64 fp32。Kernel VF 内 LoadAlign/StoreAlign 以整寄存器（64 fp32 lane）
 //   为粒度读写，最后一个 repeat 会写满一整寄存器（越过逻辑尾部至 CeilAlign(unit,64)）。
 //   故承载 fp32 视图的 UB buffer 必须按 VL(256B) 对齐分配，否则末 repeat 整寄存器 Store 越界 → 507015
@@ -462,13 +462,13 @@ static void ComputeAUbFactor(Ctx& ctx)
 //   ⚠ 预算须与 kernel 实际 InitBuffer 逐项一致，否则大 R tile 下反解 rUbFactor 偏大 → 实分配超 UB → 507015：
 //     - preIn 三路各 DB=2 = kNPreSlots(3) × kDbFactor(2) = 6 份 dtype（kernel Init：yGradQue_/maskQue_/xLossQue_ 均
 //     bufNum=2）；
-//     - ReduceSum<AR> 的二分归约内部 scratch（库从 TPipe 剩余 UB 申请）：预留 2 份 fp32；
+//     - Reduce<ReduceType::SUM, AR> 的二分归约内部 scratch（库从 TPipe 剩余 UB 申请）：预留 2 份 fp32；
 //     - bool mask 分支新增的 maskHalfBuf(half=2B) + maskF32Buf(fp32=4B) 两块 tile；
 //     - group 模式 Phase2 额外 InitBuffer 的 wsInQue_（bufNum=1，复用 preReduceUbSize 口径）：预留 1 份 fp32。
 static int64_t BytesPerRElem(const Ctx& ctx)
 {
     int64_t b = (kNPreSlots * kDbFactor) * ctx.dtypeSize + kTmpBufCopies * kFp32Bytes;
-    b += 2 * kFp32Bytes; // ReduceSum<AR> 二分归约内部 scratch 预留（大 R tile 关键）
+    b += 2 * kFp32Bytes; // Reduce<ReduceType::SUM, AR> 二分归约内部 scratch 预留（大 R tile 关键）
     // bool mask：kernel 为 bool 分支额外 InitBuffer 两块 = maskHalfBuf_(tmpBufUbSize) + maskF32Buf_(tmpBufUbSize)，
     //   二者均按 tmpBufUbSize=unit*fp32 分配（各 kFp32Bytes/Relem）。rUbFactor 在 dtype 分派前统一反解，
     //   故按最坏情形（bool）恒预留 2 份 fp32 tile，保证 fp16/fp32/bool 各 dtype 下均不溢出。

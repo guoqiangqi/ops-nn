@@ -377,8 +377,8 @@ public:
             }
             int64_t alignLength = CeilAlign(length, EIGHT_BLOCK_IDX_LEN);
             CopyInData(1, xRealCountLength);
-            CompareScalar(downMaskTensor_, castFloatTargetTensor, downLimit, CMPMODE::GE, alignLength);
-            CompareScalar(upMaskTensor_, castFloatTargetTensor, upLimit, CMPMODE::LT, alignLength);
+            Compares(downMaskTensor_, castFloatTargetTensor, downLimit, CMPMODE::GE, alignLength);
+            Compares(upMaskTensor_, castFloatTargetTensor, upLimit, CMPMODE::LT, alignLength);
             PipeBarrier<PIPE_V>();
             Adds(indexTensor_[ubStorageIdxCount_], indexTensor_, negDownLimit, length);
             Select(castFloatTargetTensor[ubStorageIdxCount_], downMaskTensor_,

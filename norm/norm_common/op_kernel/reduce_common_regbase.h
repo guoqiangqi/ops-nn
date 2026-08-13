@@ -85,7 +85,7 @@ constexpr AscendC::MicroAPI::CastTrait castTraitB322B16 = {
     AscendC::RoundMode::CAST_RINT,
 };
 
-__aicore__ inline void DichotomyAdd(RegTensor<float>& dstReg, __local_mem__ float* src, uint16_t outerLoop,
+__aicore__ inline void DichotomyAdd(RegTensor<float>& dstReg, __ubuf__ float* src, uint16_t outerLoop,
                                     uint16_t innerLoop, uint32_t lastNum)
 {
     RegTensor<float> tmpReg1;
@@ -99,26 +99,25 @@ __aicore__ inline void DichotomyAdd(RegTensor<float>& dstReg, __local_mem__ floa
             DataCopy(tmpReg1, src + i * V_LENGTH);
             DataCopy(tmpReg2, src + (i + innerLoop) * V_LENGTH);
             Add(tmpReg3, tmpReg1, tmpReg2, pregMain);
-            DataCopy(src + i * V_LENGTH, tmpReg3, pregMain);
+            StoreAlign(src + i * V_LENGTH, tmpReg3, pregMain);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
     }
     uint32_t sreg0 = lastNum;
     MaskReg pregLoop = UpdateMask<float>(sreg0);
     DataCopy(tmpReg3, src);
-    ReduceSum(dstReg, tmpReg3, pregLoop);
+    Reduce<ReduceType::SUM>(dstReg, tmpReg3, pregLoop);
 }
 
 template <typename U>
-__aicore__ inline void LoadTwoCloseRegVF(RegTensor<U>& dstA, RegTensor<U>& dstB, __local_mem__ U* srcAddr,
-                                         uint16_t offset)
+__aicore__ inline void LoadTwoCloseRegVF(RegTensor<U>& dstA, RegTensor<U>& dstB, __ubuf__ U* srcAddr, uint16_t offset)
 {
     if constexpr (IsSameType<U, float>::value) {
-        DataCopy(dstA, srcAddr + offset);
-        DataCopy(dstB, srcAddr + offset + V_LENGTH);
+        LoadAlign(dstA, srcAddr + offset);
+        LoadAlign(dstB, srcAddr + offset + V_LENGTH);
     } else {
-        DataCopy<U, LoadDist::DIST_UNPACK_B16>(dstA, srcAddr + offset);
-        DataCopy<U, LoadDist::DIST_UNPACK_B16>(dstB, srcAddr + offset + V_LENGTH);
+        LoadAlign<U, LoadDist::DIST_UNPACK_B16>(dstA, srcAddr + offset);
+        LoadAlign<U, LoadDist::DIST_UNPACK_B16>(dstB, srcAddr + offset + V_LENGTH);
     }
 }
 
@@ -141,31 +140,31 @@ __aicore__ inline void CastAddVF(RegTensor<float>& dstReg, RegTensor<U>& src1Reg
  * @param offset idx of VF loop.
  */
 template <typename T>
-__aicore__ inline void LoadCastRegVF(RegTensor<float>& dstTensor, __local_mem__ T* srcAddr, uint16_t offset,
+__aicore__ inline void LoadCastRegVF(RegTensor<float>& dstTensor, __ubuf__ T* srcAddr, uint16_t offset,
                                      MaskReg& pregLoop)
 {
     if constexpr (IsSameType<T, float>::value) {
-        DataCopy(dstTensor, srcAddr + offset * V_LENGTH);
+        LoadAlign(dstTensor, srcAddr + offset * V_LENGTH);
     } else {
         RegTensor<T> loadTmp;
-        DataCopy<T, LoadDist::DIST_UNPACK_B16>(loadTmp, srcAddr + offset * V_LENGTH);
+        LoadAlign<T, LoadDist::DIST_UNPACK_B16>(loadTmp, srcAddr + offset * V_LENGTH);
         Cast<float, T, castTraitB162B32>(dstTensor, loadTmp, pregLoop);
     }
 }
 
 template <typename T>
-__aicore__ inline void CastStoreTwoCloseRegVF(__local_mem__ T* dstAddr, RegTensor<float>& srcA, RegTensor<float>& srcB,
+__aicore__ inline void CastStoreTwoCloseRegVF(__ubuf__ T* dstAddr, RegTensor<float>& srcA, RegTensor<float>& srcB,
                                               uint16_t offset, MaskReg& pregLoop)
 {
     if constexpr (IsSameType<T, float>::value) {
-        DataCopy(dstAddr + offset, srcA, pregLoop);
-        DataCopy(dstAddr + offset + V_LENGTH, srcB, pregLoop);
+        StoreAlign(dstAddr + offset, srcA, pregLoop);
+        StoreAlign(dstAddr + offset + V_LENGTH, srcB, pregLoop);
     } else {
         RegTensor<T> srcATmp, srcBTmp;
         Cast<T, float, castTraitB322B16>(srcATmp, srcA, pregLoop);
         Cast<T, float, castTraitB322B16>(srcBTmp, srcB, pregLoop);
-        DataCopy<T, StoreDist::DIST_PACK_B32>(dstAddr + offset, srcATmp, pregLoop);
-        DataCopy<T, StoreDist::DIST_PACK_B32>(dstAddr + offset + V_LENGTH, srcBTmp, pregLoop);
+        StoreAlign<T, StoreDist::DIST_PACK_B32>(dstAddr + offset, srcATmp, pregLoop);
+        StoreAlign<T, StoreDist::DIST_PACK_B32>(dstAddr + offset + V_LENGTH, srcBTmp, pregLoop);
     }
 }
 
@@ -198,30 +197,30 @@ __aicore__ inline void ReduceSumRstd(LocalTensor<float>& dstLocal, LocalTensor<U
     uint32_t meanTile = mergeRepeats == 0 ? mergeTile : mergeRepeats;
     uint32_t meanSreg = meanTile;
 
-    __local_mem__ U* x1MainAddr = (__ubuf__ U*)x1Local.GetPhyAddr();
-    __local_mem__ U* x1TailAddr = (__ubuf__ U*)x1Local.GetPhyAddr() + int64_t(powerSplit);
-    __local_mem__ U* x1MasterAddr = (__ubuf__ U*)x1Local.GetPhyAddr() + int64_t(remainTile);
-    __local_mem__ U* x2MainAddr = (__ubuf__ U*)x2Local.GetPhyAddr();
-    __local_mem__ U* x2TailAddr = (__ubuf__ U*)x2Local.GetPhyAddr() + int64_t(powerSplit);
-    __local_mem__ U* x2MasterAddr = (__ubuf__ U*)x2Local.GetPhyAddr() + int64_t(remainTile);
-    __local_mem__ U* xOutMainAddr;
-    __local_mem__ U* xOutTailAddr;
-    __local_mem__ U* xOutMasterAddr;
+    __ubuf__ U* x1MainAddr = (__ubuf__ U*)x1Local.GetPhyAddr();
+    __ubuf__ U* x1TailAddr = (__ubuf__ U*)x1Local.GetPhyAddr() + int64_t(powerSplit);
+    __ubuf__ U* x1MasterAddr = (__ubuf__ U*)x1Local.GetPhyAddr() + int64_t(remainTile);
+    __ubuf__ U* x2MainAddr = (__ubuf__ U*)x2Local.GetPhyAddr();
+    __ubuf__ U* x2TailAddr = (__ubuf__ U*)x2Local.GetPhyAddr() + int64_t(powerSplit);
+    __ubuf__ U* x2MasterAddr = (__ubuf__ U*)x2Local.GetPhyAddr() + int64_t(remainTile);
+    __ubuf__ U* xOutMainAddr;
+    __ubuf__ U* xOutTailAddr;
+    __ubuf__ U* xOutMasterAddr;
     if constexpr (HAS_XOUT) {
         xOutMainAddr = (__ubuf__ U*)xOutLocal.GetPhyAddr();
         xOutTailAddr = (__ubuf__ U*)xOutLocal.GetPhyAddr() + int64_t(powerSplit);
         xOutMasterAddr = (__ubuf__ U*)xOutLocal.GetPhyAddr() + int64_t(remainTile);
     }
-    __local_mem__ float* xOutFp32MainAddr;
-    __local_mem__ float* xOutFp32TailAddr;
-    __local_mem__ float* xOutFp32MasterAddr;
+    __ubuf__ float* xOutFp32MainAddr;
+    __ubuf__ float* xOutFp32TailAddr;
+    __ubuf__ float* xOutFp32MasterAddr;
     if constexpr (HAS_XOUT_FP32) {
         xOutFp32MainAddr = (__ubuf__ float*)xOutFp32Local.GetPhyAddr();
         xOutFp32TailAddr = (__ubuf__ float*)xOutFp32Local.GetPhyAddr() + int64_t(powerSplit);
         xOutFp32MasterAddr = (__ubuf__ float*)xOutFp32Local.GetPhyAddr() + int64_t(remainTile);
     }
-    __local_mem__ float* workAddr = (__ubuf__ float*)workLocal.GetPhyAddr();
-    __local_mem__ float* dstAddr = (__ubuf__ float*)dstLocal.GetPhyAddr();
+    __ubuf__ float* workAddr = (__ubuf__ float*)workLocal.GetPhyAddr();
+    __ubuf__ float* dstAddr = (__ubuf__ float*)dstLocal.GetPhyAddr();
 
     __VEC_SCOPE__
     {
@@ -260,8 +259,8 @@ __aicore__ inline void ReduceSumRstd(LocalTensor<float>& dstLocal, LocalTensor<U
             Add(mainA, mainA, tailA, pregLoop);
             Add(mainB, mainB, tailB, pregLoop);
             Add(mainA, mainA, mainB, pregLoop);
-            ReduceSum(vSum, mainA, pregLoop);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vSum, pregMerge);
+            Reduce<ReduceType::SUM>(vSum, mainA, pregLoop);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vSum, pregMerge);
         }
         for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
             uint16_t offset = i * 2 * V_LENGTH;
@@ -282,8 +281,8 @@ __aicore__ inline void ReduceSumRstd(LocalTensor<float>& dstLocal, LocalTensor<U
             Mul(mainA, mainA, mainA, pregLoop);
             Mul(mainB, mainB, mainB, pregLoop);
             Add(mainA, mainA, mainB, pregLoop);
-            ReduceSum(vSum, mainA, pregLoop);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + remainRepeats + i, vSum, pregMerge);
+            Reduce<ReduceType::SUM>(vSum, mainA, pregLoop);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + remainRepeats + i, vSum, pregMerge);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
@@ -291,13 +290,13 @@ __aicore__ inline void ReduceSumRstd(LocalTensor<float>& dstLocal, LocalTensor<U
             uint16_t offset = i * 2 * V_LENGTH;
             LoadTwoCloseRegVF(mainA, mainB, workAddr, offset);
             Add(mainA, mainA, mainB, pregLoop);
-            ReduceSum(vSum, mainA, pregLoop);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vSum, pregMerge);
+            Reduce<ReduceType::SUM>(vSum, mainA, pregLoop);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vSum, pregMerge);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         pregLoop = UpdateMask<float>(meanSreg);
         DataCopy(mainA, workAddr);
-        ReduceSum(vSum, mainA, pregLoop);
+        Reduce<ReduceType::SUM>(vSum, mainA, pregLoop);
         if constexpr (IS_RSTD) {
             Muls(vSum, vSum, avgFactor, pregMerge);
             Adds(vSum, vSum, epsilon, pregMerge);
@@ -305,7 +304,7 @@ __aicore__ inline void ReduceSumRstd(LocalTensor<float>& dstLocal, LocalTensor<U
             Duplicate(vDupReg, float(1.0), pregMerge);
             Div(vSum, vDupReg, vSum, pregMerge);
         }
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstAddr + dstOffset, vSum, pregMerge);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstAddr + dstOffset, vSum, pregMerge);
     }
 }
 
@@ -335,26 +334,26 @@ __aicore__ inline void ReduceSumRstdMulti(LocalTensor<float>& rstdLocal, LocalTe
 
     uint32_t meanTile = mergeRepeats == 0 ? mergeTile : mergeRepeats;
 
-    __local_mem__ U* x1MainAddr = (__ubuf__ U*)x1Local.GetPhyAddr();
-    __local_mem__ U* x1TailAddr = (__ubuf__ U*)x1Local.GetPhyAddr() + int64_t(powerSplit);
-    __local_mem__ U* x1MasterAddr = (__ubuf__ U*)x1Local.GetPhyAddr() + int64_t(remainTile);
-    __local_mem__ U* x2MainAddr = (__ubuf__ U*)x2Local.GetPhyAddr();
-    __local_mem__ U* x2TailAddr = (__ubuf__ U*)x2Local.GetPhyAddr() + int64_t(powerSplit);
-    __local_mem__ U* x2MasterAddr = (__ubuf__ U*)x2Local.GetPhyAddr() + int64_t(remainTile);
-    __local_mem__ U *xOutMainAddr, *xOutTailAddr, *xOutMasterAddr;
+    __ubuf__ U* x1MainAddr = (__ubuf__ U*)x1Local.GetPhyAddr();
+    __ubuf__ U* x1TailAddr = (__ubuf__ U*)x1Local.GetPhyAddr() + int64_t(powerSplit);
+    __ubuf__ U* x1MasterAddr = (__ubuf__ U*)x1Local.GetPhyAddr() + int64_t(remainTile);
+    __ubuf__ U* x2MainAddr = (__ubuf__ U*)x2Local.GetPhyAddr();
+    __ubuf__ U* x2TailAddr = (__ubuf__ U*)x2Local.GetPhyAddr() + int64_t(powerSplit);
+    __ubuf__ U* x2MasterAddr = (__ubuf__ U*)x2Local.GetPhyAddr() + int64_t(remainTile);
+    __ubuf__ U *xOutMainAddr, *xOutTailAddr, *xOutMasterAddr;
     if constexpr (HAS_XOUT) {
         xOutMainAddr = (__ubuf__ U*)xOutLocal.GetPhyAddr();
         xOutTailAddr = (__ubuf__ U*)xOutLocal.GetPhyAddr() + int64_t(powerSplit);
         xOutMasterAddr = (__ubuf__ U*)xOutLocal.GetPhyAddr() + int64_t(remainTile);
     }
-    __local_mem__ float *xOutFp32MainAddr, *xOutFp32TailAddr, *xOutFp32MasterAddr;
+    __ubuf__ float *xOutFp32MainAddr, *xOutFp32TailAddr, *xOutFp32MasterAddr;
     if constexpr (HAS_XOUT_FP32) {
         xOutFp32MainAddr = (__ubuf__ float*)xOutFp32Local.GetPhyAddr();
         xOutFp32TailAddr = (__ubuf__ float*)xOutFp32Local.GetPhyAddr() + int64_t(powerSplit);
         xOutFp32MasterAddr = (__ubuf__ float*)xOutFp32Local.GetPhyAddr() + int64_t(remainTile);
     }
-    __local_mem__ float* workAddr = (__ubuf__ float*)workLocal.GetPhyAddr();
-    __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+    __ubuf__ float* workAddr = (__ubuf__ float*)workLocal.GetPhyAddr();
+    __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
 
     __VEC_SCOPE__
     {
@@ -399,8 +398,8 @@ __aicore__ inline void ReduceSumRstdMulti(LocalTensor<float>& rstdLocal, LocalTe
                 Add(mainA, mainA, tailA, pregLoop);
                 Add(mainB, mainB, tailB, pregLoop);
                 Add(mainA, mainA, mainB, pregLoop);
-                ReduceSum(vSum, mainA, pregLoop);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vSum, pregMerge);
+                Reduce<ReduceType::SUM>(vSum, mainA, pregLoop);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vSum, pregMerge);
             }
             for (uint16_t i = 0; i < (uint16_t)masterRepeats; ++i) {
                 pregLoop = UpdateMask<float>(masterSreg);
@@ -421,8 +420,8 @@ __aicore__ inline void ReduceSumRstdMulti(LocalTensor<float>& rstdLocal, LocalTe
                 Mul(mainA, mainA, mainA, pregLoop);
                 Mul(mainB, mainB, mainB, pregLoop);
                 Add(mainA, mainA, mainB, pregLoop);
-                ReduceSum(vSum, mainA, pregLoop);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + remainRepeats + i, vSum, pregMerge);
+                Reduce<ReduceType::SUM>(vSum, mainA, pregLoop);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + remainRepeats + i, vSum, pregMerge);
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
             for (uint16_t i = 0; i < (uint16_t)mergeRepeats; ++i) {
@@ -430,13 +429,13 @@ __aicore__ inline void ReduceSumRstdMulti(LocalTensor<float>& rstdLocal, LocalTe
                 uint16_t offset = i * 2 * V_LENGTH;
                 LoadTwoCloseRegVF(mainA, mainB, workAddr, offset);
                 Add(mainA, mainA, mainB, pregLoop);
-                ReduceSum(vSum, mainA, pregLoop);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vSum, pregMerge);
+                Reduce<ReduceType::SUM>(vSum, mainA, pregLoop);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(workAddr + i, vSum, pregMerge);
             }
             LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
             pregLoop = UpdateMask<float>(meanSreg);
             DataCopy(mainA, workAddr);
-            ReduceSum(vSum, mainA, pregLoop);
+            Reduce<ReduceType::SUM>(vSum, mainA, pregLoop);
             if constexpr (IS_RSTD) {
                 Muls(vSum, vSum, avgFactor, pregMerge);
                 Adds(vSum, vSum, epsilon, pregMerge);
@@ -444,7 +443,7 @@ __aicore__ inline void ReduceSumRstdMulti(LocalTensor<float>& rstdLocal, LocalTe
                 Duplicate(vDupReg, float(1.0), pregMerge);
                 Div(rstdReg, vDupReg, vSum, pregMerge);
             }
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdAddr + rstdOffset, rstdReg, pregMerge);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(rstdAddr + rstdOffset, rstdReg, pregMerge);
 
             rstdOffset++;
             x1MainAddr += int64_t(count);
@@ -515,66 +514,66 @@ __aicore__ inline void ComputeRstdNewtonRaphsonReg(RegTensor<float>& var, RegTen
     Mula(s, var, r, preg);
     Mul(s, s, rstd, preg);
     Mula(rstd, s, scalar1, preg);
-    CompareScalar(cmpRegZero, var, POS_INF, preg);
+    Compares(cmpRegZero, var, POS_INF, preg);
     Select(rstd, scalarZero, rstd, cmpRegZero);
-    CompareScalar(cmpRegInf, var, float(0.0), preg);
+    Compares(cmpRegInf, var, float(0.0), preg);
     Select(rstd, scalarInf, rstd, cmpRegInf);
 }
 
 template <typename T>
-__aicore__ inline void LoadTensorUnAlignForDtypeT(__local_mem__ T*& src, RegTensor<float>& dst,
-                                                  AscendC::MicroAPI::UnalignReg& uSrc, MaskReg& preg,
+__aicore__ inline void LoadTensorUnAlignForDtypeT(__ubuf__ T*& src, RegTensor<float>& dst,
+                                                  AscendC::MicroAPI::UnalignRegForLoad& uSrc, MaskReg& preg,
                                                   uint32_t postUpdateStride)
 {
     if constexpr (IsSameType<T, float>::value) {
-        AscendC::MicroAPI::DataCopyUnAlign<float, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(dst, uSrc, src,
-                                                                                                    postUpdateStride);
+        AscendC::MicroAPI::LoadUnAlign<float, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(dst, uSrc, src,
+                                                                                                postUpdateStride);
     } else {
         RegTensor<T> xB16;
         RegTensor<T> xB16Unpack;
-        AscendC::MicroAPI::DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(xB16, uSrc, src,
-                                                                                                postUpdateStride);
+        AscendC::MicroAPI::LoadUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(xB16, uSrc, src,
+                                                                                            postUpdateStride);
         UnPack((RegTensor<uint32_t>&)xB16Unpack, (RegTensor<uint16_t>&)xB16);
         Cast<float, T, castTraitB162B32>(dst, xB16Unpack, preg);
     }
 }
 
 template <typename T>
-__aicore__ inline void StoreTensorUnAlignForDtypeT(__local_mem__ T*& dst, RegTensor<float>& src,
-                                                   AscendC::MicroAPI::UnalignReg& uDst, MaskReg& preg,
+__aicore__ inline void StoreTensorUnAlignForDtypeT(__ubuf__ T*& dst, RegTensor<float>& src,
+                                                   AscendC::MicroAPI::UnalignRegForStore& uDst, MaskReg& preg,
                                                    uint32_t postUpdateStride)
 {
     if constexpr (IsSameType<T, float>::value) {
-        AscendC::MicroAPI::DataCopyUnAlign<float, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(dst, src, uDst,
-                                                                                                    postUpdateStride);
+        AscendC::MicroAPI::StoreUnAlign<float, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(dst, src, uDst,
+                                                                                                 postUpdateStride);
     } else {
         RegTensor<T> xB16;
         RegTensor<T> xB16Pack;
         Cast<T, float, castTraitB322B16>(xB16, src, preg);
         Pack((RegTensor<uint16_t>&)xB16Pack, (RegTensor<uint32_t>&)xB16);
-        AscendC::MicroAPI::DataCopyUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(dst, xB16Pack, uDst,
-                                                                                                postUpdateStride);
+        AscendC::MicroAPI::StoreUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(dst, xB16Pack, uDst,
+                                                                                             postUpdateStride);
     }
 }
 
 template <typename T>
-__aicore__ inline void LoadTensorUnAlignForDtypeT(__local_mem__ T* src, RegTensor<float>& dst, MaskReg& preg,
+__aicore__ inline void LoadTensorUnAlignForDtypeT(__ubuf__ T* src, RegTensor<float>& dst, MaskReg& preg,
                                                   uint32_t postUpdateStride)
 {
-    AscendC::MicroAPI::UnalignReg uSrc;
-    __local_mem__ T* srcTmp = src;
-    AscendC::MicroAPI::DataCopyUnAlignPre(uSrc, srcTmp);
+    AscendC::MicroAPI::UnalignRegForLoad uSrc;
+    __ubuf__ T* srcTmp = src;
+    AscendC::MicroAPI::LoadUnAlignPre(uSrc, srcTmp);
     LoadTensorUnAlignForDtypeT(srcTmp, dst, uSrc, preg, postUpdateStride);
 }
 
 template <typename T>
-__aicore__ inline void StoreTensorUnAlignForDtypeT(__local_mem__ T* dst, RegTensor<float>& src, MaskReg& preg,
+__aicore__ inline void StoreTensorUnAlignForDtypeT(__ubuf__ T* dst, RegTensor<float>& src, MaskReg& preg,
                                                    uint32_t postUpdateStride)
 {
-    AscendC::MicroAPI::UnalignReg uDst;
-    __local_mem__ T* dstTmp = dst;
+    AscendC::MicroAPI::UnalignRegForLoad uDst;
+    __ubuf__ T* dstTmp = dst;
     StoreTensorUnAlignForDtypeT(dstTmp, src, uDst, preg, postUpdateStride);
-    AscendC::MicroAPI::DataCopyUnAlignPost(dstTmp, uDst, 0);
+    AscendC::MicroAPI::StoreUnAlignPost(dstTmp, uDst, 0);
 }
 
 // NOTE: x is overwritten in place (x = (x - mean) * scale * rstd); only y is the
@@ -590,7 +589,7 @@ __aicore__ inline void NormalizeWithScaleBiasReg(RegTensor<float>& x, RegTensor<
 }
 
 template <bool NEED_MAX = true, bool NEED_AVG_FACTOR = false>
-__aicore__ inline void ComputeRstdNewtonRaphson(__local_mem__ float* src, __local_mem__ float* dst, uint32_t rowCount,
+__aicore__ inline void ComputeRstdNewtonRaphson(__ubuf__ float* src, __ubuf__ float* dst, uint32_t rowCount,
                                                 float epsilon, float avgFactor = 1.0f, uint32_t vectorLen = V_LENGTH)
 {
     uint16_t loopRows = static_cast<uint16_t>((rowCount + vectorLen - 1) / vectorLen);
@@ -608,7 +607,7 @@ __aicore__ inline void ComputeRstdNewtonRaphson(__local_mem__ float* src, __loca
                 Muls(var, var, avgFactor, pregLoop);
             }
             ComputeRstdNewtonRaphsonReg<NEED_MAX>(var, rstd, pregLoop, epsilon);
-            DataCopy(dst + i * vectorLen, rstd, pregLoop);
+            StoreAlign(dst + i * vectorLen, rstd, pregLoop);
         }
     }
 }
@@ -618,8 +617,8 @@ __aicore__ inline void ComputeRstdNewtonRaphson(LocalTensor<float> srcLocal, Loc
                                                 uint32_t rowCount, float epsilon, float avgFactor = 1.0f,
                                                 uint32_t vectorLen = V_LENGTH)
 {
-    __local_mem__ float* src = (__local_mem__ float*)srcLocal.GetPhyAddr();
-    __local_mem__ float* dst = (__local_mem__ float*)dstLocal.GetPhyAddr();
+    __ubuf__ float* src = (__ubuf__ float*)srcLocal.GetPhyAddr();
+    __ubuf__ float* dst = (__ubuf__ float*)dstLocal.GetPhyAddr();
     ComputeRstdNewtonRaphson<NEED_MAX, NEED_AVG_FACTOR>(src, dst, rowCount, epsilon, avgFactor, vectorLen);
 }
 
@@ -643,11 +642,11 @@ __aicore__ inline void LevelMergeRstd(LocalTensor<float>& dstLocal, LocalTensor<
     uint16_t repeatTimes = CeilDivision(calCount, V_LENGTH);
     uint32_t meanTile = repeatTimes;
 
-    __local_mem__ float* src1Addr = (__ubuf__ float*)srcLocal.GetPhyAddr() + 0 * calCount;
-    __local_mem__ float* src2Addr = (__ubuf__ float*)srcLocal.GetPhyAddr() + 1 * calCount;
-    __local_mem__ float* src3Addr = (__ubuf__ float*)srcLocal.GetPhyAddr() + 2 * calCount;
-    __local_mem__ float* src4Addr = (__ubuf__ float*)srcLocal.GetPhyAddr() + 3 * calCount;
-    __local_mem__ float* dstAddr = (__ubuf__ float*)dstLocal.GetPhyAddr();
+    __ubuf__ float* src1Addr = (__ubuf__ float*)srcLocal.GetPhyAddr() + 0 * calCount;
+    __ubuf__ float* src2Addr = (__ubuf__ float*)srcLocal.GetPhyAddr() + 1 * calCount;
+    __ubuf__ float* src3Addr = (__ubuf__ float*)srcLocal.GetPhyAddr() + 2 * calCount;
+    __ubuf__ float* src4Addr = (__ubuf__ float*)srcLocal.GetPhyAddr() + 3 * calCount;
+    __ubuf__ float* dstAddr = (__ubuf__ float*)dstLocal.GetPhyAddr();
 
     __VEC_SCOPE__
     {
@@ -656,14 +655,14 @@ __aicore__ inline void LevelMergeRstd(LocalTensor<float>& dstLocal, LocalTensor<
         MaskReg pregLoop;
         for (uint16_t i = 0; i < repeatTimes; ++i) {
             pregLoop = UpdateMask<float>(sreg);
-            DataCopy(vRegA, src1Addr + i * V_LENGTH);
-            DataCopy(vRegB, src2Addr + i * V_LENGTH);
-            DataCopy(vRegC, src3Addr + i * V_LENGTH);
-            DataCopy(vRegD, src4Addr + i * V_LENGTH);
+            LoadAlign(vRegA, src1Addr + i * V_LENGTH);
+            LoadAlign(vRegB, src2Addr + i * V_LENGTH);
+            LoadAlign(vRegC, src3Addr + i * V_LENGTH);
+            LoadAlign(vRegD, src4Addr + i * V_LENGTH);
             Add(vRegA, vRegA, vRegB, pregLoop);
             Add(vRegC, vRegC, vRegD, pregLoop);
             Add(dstReg, vRegA, vRegC, pregLoop);
-            ReduceSum(vSum, dstReg, pregLoop);
+            Reduce<ReduceType::SUM>(vSum, dstReg, pregLoop);
             if constexpr (IS_RSTD) {
                 Muls(vSum, vSum, avgFactor, pregMerge);
                 Adds(vSum, vSum, epsilon, pregMerge);
@@ -671,7 +670,7 @@ __aicore__ inline void LevelMergeRstd(LocalTensor<float>& dstLocal, LocalTensor<
                 Duplicate(vDupReg, float(1.0), pregMerge);
                 Div(vSum, vDupReg, vSum, pregMerge);
             }
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstAddr + offset, vSum, pregMerge);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstAddr + offset, vSum, pregMerge);
         }
     }
 }
@@ -710,33 +709,33 @@ namespace NormCommonRegbase {
 
 template <typename T, LoadDist FLOAT_LOAD_DIST = LoadDist::DIST_NORM,
           LoadDist NON_FLOAT_LOAD_DIST = LoadDist::DIST_UNPACK_B16>
-__aicore__ inline void LoadRegForDtype(__local_mem__ T* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
+__aicore__ inline void LoadRegForDtype(__ubuf__ T* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
-        DataCopy<float, FLOAT_LOAD_DIST>(dst, src + offset);
+        LoadAlign<float, FLOAT_LOAD_DIST>(dst, src + offset);
     } else {
         RegTensor<T> srcReg;
-        DataCopy<T, NON_FLOAT_LOAD_DIST>(srcReg, src + offset);
+        LoadAlign<T, NON_FLOAT_LOAD_DIST>(srcReg, src + offset);
         Cast<float, T, castTraitB162B32>(dst, srcReg, preg);
     }
 }
 
 template <typename T, StoreDist FLOAT_STORE_DIST = StoreDist::DIST_NORM,
           StoreDist NON_FLOAT_STORE_DIST = StoreDist::DIST_PACK_B32>
-__aicore__ inline void StoreRegForDtype(__local_mem__ T* dst, RegTensor<float>& src, MaskReg& preg, uint32_t offset)
+__aicore__ inline void StoreRegForDtype(__ubuf__ T* dst, RegTensor<float>& src, MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
-        DataCopy<T, FLOAT_STORE_DIST>(dst + offset, src, preg);
+        StoreAlign<T, FLOAT_STORE_DIST>(dst + offset, src, preg);
     } else {
         RegTensor<T> dstReg;
         Cast<T, float, castTraitB322B16>(dstReg, src, preg);
-        DataCopy<T, NON_FLOAT_STORE_DIST>(dst + offset, dstReg, preg);
+        StoreAlign<T, NON_FLOAT_STORE_DIST>(dst + offset, dstReg, preg);
     }
 }
 
 template <typename T>
-__aicore__ inline void CalculateSquareReduceSumLessThanVL(__local_mem__ T* xPtr, __local_mem__ float* dstPtr,
-                                                          uint16_t rows, uint32_t rowStride, uint32_t reduceNum)
+__aicore__ inline void CalculateSquareReduceSumLessThanVL(__ubuf__ T* xPtr, __ubuf__ float* dstPtr, uint16_t rows,
+                                                          uint32_t rowStride, uint32_t reduceNum)
 {
     __VEC_SCOPE__
     {
@@ -747,15 +746,15 @@ __aicore__ inline void CalculateSquareReduceSumLessThanVL(__local_mem__ T* xPtr,
         for (uint16_t i = 0; i < rows; ++i) {
             LoadRegForDtype<T>(xPtr, xReg, pregLoop, static_cast<uint32_t>(i) * rowStride);
             Mul(xReg, xReg, xReg, pregLoop);
-            ReduceSum(sumReg, xReg, pregLoop);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr + i, sumReg, pregOne);
+            Reduce<ReduceType::SUM>(sumReg, xReg, pregLoop);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr + i, sumReg, pregOne);
         }
     }
 }
 
 template <typename T>
-__aicore__ inline void CalculateSquareReduceSumLessThanTwoVL(__local_mem__ T* xPtr, __local_mem__ float* dstPtr,
-                                                             uint16_t rows, uint32_t rowStride, uint32_t reduceNum)
+__aicore__ inline void CalculateSquareReduceSumLessThanTwoVL(__ubuf__ T* xPtr, __ubuf__ float* dstPtr, uint16_t rows,
+                                                             uint32_t rowStride, uint32_t reduceNum)
 {
     uint32_t tailLen = reduceNum - V_LENGTH;
     __VEC_SCOPE__
@@ -776,16 +775,16 @@ __aicore__ inline void CalculateSquareReduceSumLessThanTwoVL(__local_mem__ T* xP
             ShiftLefts((RegTensor<uint32_t>&)xFoldReg, (RegTensor<uint32_t>&)xFoldReg, static_cast<int16_t>(0),
                        pregTail);
             Add(sumReg, xReg, xFoldReg, pregFull);
-            ReduceSum(reduceReg, sumReg, pregFull);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr + i, reduceReg, pregOne);
+            Reduce<ReduceType::SUM>(reduceReg, sumReg, pregFull);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr + i, reduceReg, pregOne);
         }
     }
 }
 
 template <typename T, int32_t LAST_LOOP_NUMS>
-__aicore__ inline void CalculateSquareReduceSumCommon(__local_mem__ T* xPtr, __local_mem__ float* dstPtr,
-                                                      __local_mem__ float* tmpPtr, uint16_t rows, uint32_t rowStride,
-                                                      uint32_t reduceNum, uint32_t foldPoint, uint32_t tmpStride)
+__aicore__ inline void CalculateSquareReduceSumCommon(__ubuf__ T* xPtr, __ubuf__ float* dstPtr, __ubuf__ float* tmpPtr,
+                                                      uint16_t rows, uint32_t rowStride, uint32_t reduceNum,
+                                                      uint32_t foldPoint, uint32_t tmpStride)
 {
     uint16_t foldLoops = static_cast<uint16_t>((foldPoint + V_LENGTH - 1) / V_LENGTH);
     uint32_t lastNum = foldPoint / V_LENGTH;
@@ -815,16 +814,16 @@ __aicore__ inline void CalculateSquareReduceSumCommon(__local_mem__ T* xPtr, __l
                 LoadRegForDtype<T>(xPtr + foldPoint, xFoldReg, pregFull, offset);
                 Mul(xFoldReg, xFoldReg, xFoldReg, pregLoop);
                 Add(sumReg, xReg, xFoldReg, pregFull);
-                ReduceSum(reduceReg, sumReg, pregFull);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpPtr + tmpOffset + j, reduceReg, pregOne);
+                Reduce<ReduceType::SUM>(reduceReg, sumReg, pregFull);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpPtr + tmpOffset + j, reduceReg, pregOne);
             }
             for (uint16_t j = 0; j < firstFlodWithOutAddLoops; ++j) {
                 uint32_t offset = static_cast<uint32_t>(tailCeilLoops + j) * V_LENGTH + baseOffset;
                 LoadRegForDtype<T>(xPtr, xReg, pregFull, offset);
                 Mul(xReg, xReg, xReg, pregFull);
-                ReduceSum(reduceReg, xReg, pregFull);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpPtr + tmpOffset + tailCeilLoops + j, reduceReg,
-                                                                   pregOne);
+                Reduce<ReduceType::SUM>(reduceReg, xReg, pregFull);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpPtr + tmpOffset + tailCeilLoops + j, reduceReg,
+                                                                     pregOne);
             }
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
@@ -832,8 +831,8 @@ __aicore__ inline void CalculateSquareReduceSumCommon(__local_mem__ T* xPtr, __l
             MaskReg pregLast = UpdateMask<float>(lastNum);
             for (uint16_t i = 0; i < rows; ++i) {
                 DataCopy(xReg, tmpPtr + static_cast<uint32_t>(i) * tmpStride);
-                ReduceSum(reduceReg, xReg, pregLast);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr + i, reduceReg, pregOne);
+                Reduce<ReduceType::SUM>(reduceReg, xReg, pregLast);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr + i, reduceReg, pregOne);
             }
         } else if constexpr (LAST_LOOP_NUMS == DICHOTOMY_ADD_COEFF) {
             lastNum -= V_LENGTH;
@@ -845,8 +844,8 @@ __aicore__ inline void CalculateSquareReduceSumCommon(__local_mem__ T* xPtr, __l
                 ShiftLefts((RegTensor<uint32_t>&)xFoldReg, (RegTensor<uint32_t>&)xFoldReg, static_cast<int16_t>(0),
                            pregLast);
                 Add(sumReg, xReg, xFoldReg, pregFull);
-                ReduceSum(reduceReg, sumReg, pregFull);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr + i, reduceReg, pregOne);
+                Reduce<ReduceType::SUM>(reduceReg, sumReg, pregFull);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr + i, reduceReg, pregOne);
             }
         }
     }
@@ -854,10 +853,9 @@ __aicore__ inline void CalculateSquareReduceSumCommon(__local_mem__ T* xPtr, __l
 
 template <typename T>
 // Squares input values inside this function, then reduces each row.
-__aicore__ inline void CalculateSquareReduceSum(__local_mem__ T* xPtr, __local_mem__ float* dstPtr,
-                                                __local_mem__ float* tmpPtr, uint16_t rows, uint32_t rowStride,
-                                                uint32_t reduceNum, uint32_t foldPoint, uint32_t tmpStride,
-                                                uint32_t branchNum = 0)
+__aicore__ inline void CalculateSquareReduceSum(__ubuf__ T* xPtr, __ubuf__ float* dstPtr, __ubuf__ float* tmpPtr,
+                                                uint16_t rows, uint32_t rowStride, uint32_t reduceNum,
+                                                uint32_t foldPoint, uint32_t tmpStride, uint32_t branchNum = 0)
 {
     uint32_t reduceBranchNum = branchNum == 0 ? reduceNum : branchNum;
     if (reduceBranchNum <= V_LENGTH) {
@@ -878,9 +876,9 @@ __aicore__ inline void CalculateSquareReduceSum(LocalTensor<T>& xLocal, LocalTen
                                                 uint32_t reduceNum, uint32_t foldPoint, uint32_t blockAlign,
                                                 uint32_t branchNum = 0)
 {
-    __local_mem__ T* xPtr = (__local_mem__ T*)xLocal.GetPhyAddr();
-    __local_mem__ float* dstPtr = (__local_mem__ float*)dstLocal.GetPhyAddr();
-    __local_mem__ float* tmpPtr = (__local_mem__ float*)tmpLocal.GetPhyAddr();
+    __ubuf__ T* xPtr = (__ubuf__ T*)xLocal.GetPhyAddr();
+    __ubuf__ float* dstPtr = (__ubuf__ float*)dstLocal.GetPhyAddr();
+    __ubuf__ float* tmpPtr = (__ubuf__ float*)tmpLocal.GetPhyAddr();
     uint32_t foldLoops = (foldPoint + V_LENGTH - 1) / V_LENGTH;
     uint32_t tmpStride = (foldLoops + blockAlign - 1) / blockAlign * blockAlign;
     CalculateSquareReduceSum<T>(xPtr, dstPtr, tmpPtr, rows, rowStride, reduceNum, foldPoint, tmpStride, branchNum);
@@ -897,8 +895,7 @@ __aicore__ inline void CalculateSquareReduceSum(LocalTensor<T>& xLocal, LocalTen
                                 branchNum);
 }
 
-__aicore__ inline void CalculateReduceSumLessThanVL(__local_mem__ float* xPtr, __local_mem__ float* dstPtr,
-                                                    uint32_t reduceNum)
+__aicore__ inline void CalculateReduceSumLessThanVL(__ubuf__ float* xPtr, __ubuf__ float* dstPtr, uint32_t reduceNum)
 {
     __VEC_SCOPE__
     {
@@ -906,14 +903,13 @@ __aicore__ inline void CalculateReduceSumLessThanVL(__local_mem__ float* xPtr, _
         RegTensor<float> sumReg;
         MaskReg pregLoop = UpdateMask<float>(reduceNum);
         MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-        DataCopy<float, LoadDist::DIST_NORM>(xReg, xPtr);
-        ReduceSum(sumReg, xReg, pregLoop);
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr, sumReg, pregOne);
+        LoadAlign<float, LoadDist::DIST_NORM>(xReg, xPtr);
+        Reduce<ReduceType::SUM>(sumReg, xReg, pregLoop);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr, sumReg, pregOne);
     }
 }
 
-__aicore__ inline void CalculateReduceSumLessThanTwoVL(__local_mem__ float* xPtr, __local_mem__ float* dstPtr,
-                                                       uint32_t reduceNum)
+__aicore__ inline void CalculateReduceSumLessThanTwoVL(__ubuf__ float* xPtr, __ubuf__ float* dstPtr, uint32_t reduceNum)
 {
     uint32_t tailLen = reduceNum - V_LENGTH;
     __VEC_SCOPE__
@@ -925,18 +921,18 @@ __aicore__ inline void CalculateReduceSumLessThanTwoVL(__local_mem__ float* xPtr
         MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
         MaskReg pregTail = UpdateMask<float>(tailLen);
         MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-        DataCopy<float, LoadDist::DIST_NORM>(xReg, xPtr);
-        DataCopy<float, LoadDist::DIST_NORM>(xFoldReg, xPtr + V_LENGTH);
+        LoadAlign<float, LoadDist::DIST_NORM>(xReg, xPtr);
+        LoadAlign<float, LoadDist::DIST_NORM>(xFoldReg, xPtr + V_LENGTH);
         ShiftLefts((RegTensor<uint32_t>&)xFoldReg, (RegTensor<uint32_t>&)xFoldReg, static_cast<int16_t>(0), pregTail);
         Add(sumReg, xReg, xFoldReg, pregFull);
-        ReduceSum(reduceReg, sumReg, pregFull);
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr, reduceReg, pregOne);
+        Reduce<ReduceType::SUM>(reduceReg, sumReg, pregFull);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr, reduceReg, pregOne);
     }
 }
 
 template <int32_t LAST_LOOP_NUMS>
-__aicore__ inline void CalculateReduceSumCommon(__local_mem__ float* xPtr, __local_mem__ float* dstPtr,
-                                                __local_mem__ float* tmpPtr, uint32_t reduceNum, uint32_t foldPoint)
+__aicore__ inline void CalculateReduceSumCommon(__ubuf__ float* xPtr, __ubuf__ float* dstPtr, __ubuf__ float* tmpPtr,
+                                                uint32_t reduceNum, uint32_t foldPoint)
 {
     uint16_t foldLoops = static_cast<uint16_t>((foldPoint + V_LENGTH - 1) / V_LENGTH);
     uint32_t lastNum = foldPoint / V_LENGTH;
@@ -956,54 +952,54 @@ __aicore__ inline void CalculateReduceSumCommon(__local_mem__ float* xPtr, __loc
 
         for (uint16_t r = 0; r < tailFullLoops; ++r) {
             uint32_t offset = static_cast<uint32_t>(r) * V_LENGTH;
-            DataCopy<float, LoadDist::DIST_NORM>(xReg, xPtr + offset);
-            DataCopy<float, LoadDist::DIST_NORM>(xFoldReg, xPtr + foldPoint + offset);
+            LoadAlign<float, LoadDist::DIST_NORM>(xReg, xPtr + offset);
+            LoadAlign<float, LoadDist::DIST_NORM>(xFoldReg, xPtr + foldPoint + offset);
             Add(sumReg, xReg, xFoldReg, pregFull);
-            ReduceSum(reduceReg, sumReg, pregFull);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpPtr + r, reduceReg, pregOne);
+            Reduce<ReduceType::SUM>(reduceReg, sumReg, pregFull);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpPtr + r, reduceReg, pregOne);
         }
         uint32_t tailRemain = tail - static_cast<uint32_t>(tailFullLoops) * V_LENGTH;
         if (tailRemain != 0) {
             pregLoop = UpdateMask<float>(tailRemain);
             uint32_t offset = static_cast<uint32_t>(tailFullLoops) * V_LENGTH;
-            DataCopy<float, LoadDist::DIST_NORM>(xReg, xPtr + offset);
-            DataCopy<float, LoadDist::DIST_NORM>(xFoldReg, xPtr + foldPoint + offset);
+            LoadAlign<float, LoadDist::DIST_NORM>(xReg, xPtr + offset);
+            LoadAlign<float, LoadDist::DIST_NORM>(xFoldReg, xPtr + foldPoint + offset);
             ShiftLefts((RegTensor<uint32_t>&)xFoldReg, (RegTensor<uint32_t>&)xFoldReg, static_cast<int16_t>(0),
                        pregLoop);
             Add(sumReg, xReg, xFoldReg, pregFull);
-            ReduceSum(reduceReg, sumReg, pregFull);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpPtr + tailFullLoops, reduceReg, pregOne);
+            Reduce<ReduceType::SUM>(reduceReg, sumReg, pregFull);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpPtr + tailFullLoops, reduceReg, pregOne);
         }
         // Fix the original local implementations' fixed-offset bug in the remaining reduce blocks.
         for (uint16_t r = 0; r < static_cast<uint16_t>(foldLoops - tailCeilLoops); ++r) {
             uint32_t offset = static_cast<uint32_t>(tailCeilLoops + r);
-            DataCopy<float, LoadDist::DIST_NORM>(xReg, xPtr + offset * V_LENGTH);
-            ReduceSum(reduceReg, xReg, pregFull);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpPtr + offset, reduceReg, pregOne);
+            LoadAlign<float, LoadDist::DIST_NORM>(xReg, xPtr + offset * V_LENGTH);
+            Reduce<ReduceType::SUM>(reduceReg, xReg, pregFull);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(tmpPtr + offset, reduceReg, pregOne);
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         if constexpr (LAST_LOOP_NUMS == 1) {
             MaskReg pregLast = UpdateMask<float>(lastNum);
-            DataCopy<float, LoadDist::DIST_NORM>(xReg, tmpPtr);
-            ReduceSum(reduceReg, xReg, pregLast);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr, reduceReg, pregOne);
+            LoadAlign<float, LoadDist::DIST_NORM>(xReg, tmpPtr);
+            Reduce<ReduceType::SUM>(reduceReg, xReg, pregLast);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr, reduceReg, pregOne);
         } else if constexpr (LAST_LOOP_NUMS == DICHOTOMY_ADD_COEFF) {
             lastNum -= V_LENGTH;
             MaskReg pregLast = UpdateMask<float>(lastNum);
-            DataCopy<float, LoadDist::DIST_NORM>(xReg, tmpPtr);
-            DataCopy<float, LoadDist::DIST_NORM>(xFoldReg, tmpPtr + V_LENGTH);
+            LoadAlign<float, LoadDist::DIST_NORM>(xReg, tmpPtr);
+            LoadAlign<float, LoadDist::DIST_NORM>(xFoldReg, tmpPtr + V_LENGTH);
             ShiftLefts((RegTensor<uint32_t>&)xFoldReg, (RegTensor<uint32_t>&)xFoldReg, static_cast<int16_t>(0),
                        pregLast);
             Add(sumReg, xReg, xFoldReg, pregFull);
-            ReduceSum(reduceReg, sumReg, pregFull);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr, reduceReg, pregOne);
+            Reduce<ReduceType::SUM>(reduceReg, sumReg, pregFull);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr, reduceReg, pregOne);
         }
     }
 }
 
 // Reduces an fp32 buffer whose values have already been squared by the caller.
-__aicore__ inline void CalculateReduceSum(__local_mem__ float* xPtr, __local_mem__ float* dstPtr,
-                                          __local_mem__ float* tmpPtr, uint32_t reduceNum, uint32_t foldPoint)
+__aicore__ inline void CalculateReduceSum(__ubuf__ float* xPtr, __ubuf__ float* dstPtr, __ubuf__ float* tmpPtr,
+                                          uint32_t reduceNum, uint32_t foldPoint)
 {
     if (reduceNum <= V_LENGTH) {
         CalculateReduceSumLessThanVL(xPtr, dstPtr, reduceNum);
@@ -1019,9 +1015,9 @@ __aicore__ inline void CalculateReduceSum(__local_mem__ float* xPtr, __local_mem
 __aicore__ inline void CalculateReduceSum(LocalTensor<float>& xLocal, LocalTensor<float>& dstLocal,
                                           LocalTensor<float>& tmpLocal, uint32_t reduceNum, uint32_t foldPoint)
 {
-    __local_mem__ float* xPtr = (__local_mem__ float*)xLocal.GetPhyAddr();
-    __local_mem__ float* dstPtr = (__local_mem__ float*)dstLocal.GetPhyAddr();
-    __local_mem__ float* tmpPtr = (__local_mem__ float*)tmpLocal.GetPhyAddr();
+    __ubuf__ float* xPtr = (__ubuf__ float*)xLocal.GetPhyAddr();
+    __ubuf__ float* dstPtr = (__ubuf__ float*)dstLocal.GetPhyAddr();
+    __ubuf__ float* tmpPtr = (__ubuf__ float*)tmpLocal.GetPhyAddr();
     CalculateReduceSum(xPtr, dstPtr, tmpPtr, reduceNum, foldPoint);
 }
 

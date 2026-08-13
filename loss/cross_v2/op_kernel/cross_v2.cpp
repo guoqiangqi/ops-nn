@@ -28,9 +28,9 @@ const uint32_t IDX_1 = 1;
 const uint32_t IDX_2 = 2;
 const half HALF_ZERO = 0;
 const half HALF_256 = 256;
-const uint16_t GATHER_MASK_UINT16_0 = 0b1001'0010'0100'1001; // 每个repeat内每三个元素取第一个元素
-const uint16_t GATHER_MASK_UINT16_1 = 0b0010'0100'1001'0010; // 每个repeat内每三个元素取第二个元素
-const uint16_t GATHER_MASK_UINT16_2 = 0b0100'1001'0010'0100; // 每个repeat内每三个元素取第三个元素
+const uint16_t GATHER_MASK_UINT16_0 = 0b1001'0010'0100'1001;                     // 每个repeat内每三个元素取第一个元素
+const uint16_t GATHER_MASK_UINT16_1 = 0b0010'0100'1001'0010;                     // 每个repeat内每三个元素取第二个元素
+const uint16_t GATHER_MASK_UINT16_2 = 0b0100'1001'0010'0100;                     // 每个repeat内每三个元素取第三个元素
 const uint32_t GATHER_MASK_UINT32_0 = 0b0100'1001'0010'0100'1001'0010'0100'1001; // 每个repeat内每三个元素取第一个元素
 const uint32_t GATHER_MASK_UINT32_1 = 0b1001'0010'0100'1001'0010'0100'1001'0010; // 每个repeat内每三个元素取第二个元素
 const uint32_t GATHER_MASK_UINT32_2 = 0b0010'0100'1001'0010'0100'1001'0010'0100; // 每个repeat内每三个元素取第三个元素
@@ -225,9 +225,9 @@ private:
             LocalTensor<half> z3Tmp = z2Buf.Get<half>();
             uint32_t calCount = RoundUp(static_cast<uint32_t>(this->processDataNum * sizeof(half)), UINT8_ALIGN_SIZE) /
                                 sizeof(half);
-            CompareScalar(maskX, x3, HALF_ZERO, CMPMODE::LT, calCount);
-            CompareScalar(maskY, y3, HALF_ZERO, CMPMODE::LT, calCount);
-            CompareScalar(maskZ, z3, HALF_ZERO, CMPMODE::LT, calCount);
+            Compares(maskX, x3, HALF_ZERO, CMPMODE::LT, calCount);
+            Compares(maskY, y3, HALF_ZERO, CMPMODE::LT, calCount);
+            Compares(maskZ, z3, HALF_ZERO, CMPMODE::LT, calCount);
             Adds(x3Tmp, x3, HALF_256, this->processDataNum);
             Adds(y3Tmp, y3, HALF_256, this->processDataNum);
             Adds(z3Tmp, z3, HALF_256, this->processDataNum);
@@ -557,9 +557,9 @@ private:
             LocalTensor<U> z3Tmp = z2Buf.Get<U>();
             uint32_t calCount = RoundUp(static_cast<uint32_t>(this->processDataNum * sizeof(U)), UINT8_ALIGN_SIZE) /
                                 sizeof(U);
-            CompareScalar(maskX, x3, HALF_ZERO, CMPMODE::LT, calCount);
-            CompareScalar(maskY, y3, HALF_ZERO, CMPMODE::LT, calCount);
-            CompareScalar(maskZ, z3, HALF_ZERO, CMPMODE::LT, calCount);
+            Compares(maskX, x3, HALF_ZERO, CMPMODE::LT, calCount);
+            Compares(maskY, y3, HALF_ZERO, CMPMODE::LT, calCount);
+            Compares(maskZ, z3, HALF_ZERO, CMPMODE::LT, calCount);
             Adds(x3Tmp, x3, HALF_256, this->processDataNum);
             Adds(z3Tmp, z3, HALF_256, this->processDataNum);
             Adds(y3Tmp, y3, HALF_256, this->processDataNum);

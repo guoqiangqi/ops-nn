@@ -199,7 +199,7 @@ __aicore__ inline void KernelMish<TYPE_X, TYPE_Y>::ComputeHighPerf16(LocalTensor
     AscendC::Cast(xLocalfp32, xLocal, RoundMode::CAST_NONE, this->processDataNum);
     AscendC::PipeBarrier<PIPE_V>();
     uint32_t comparelength = (this->processDataNum + COMPARE_ALIGN - 1) / COMPARE_ALIGN * COMPARE_ALIGN;
-    AscendC::CompareScalar(cmp1, xLocalfp32, float(0), CMPMODE::GT, comparelength);
+    AscendC::Compares(cmp1, xLocalfp32, float(0), CMPMODE::GT, comparelength);
     AscendC::PipeBarrier<PIPE_V>();
 
     AscendC::Muls(tmp1Local, xLocalfp32, float(-1), this->processDataNum);
@@ -253,7 +253,7 @@ __aicore__ inline void KernelMish<TYPE_X, TYPE_Y>::ComputeHighPerf(LocalTensor<T
     AscendC::LocalTensor<uint8_t> cmp1 = tmpBuffer3.Get<uint8_t>();
 
     uint32_t comparelength = (this->processDataNum + COMPARE_ALIGN - 1) / COMPARE_ALIGN * COMPARE_ALIGN;
-    AscendC::CompareScalar(cmp1, xLocal, TYPE_X(0), CMPMODE::GT, comparelength);
+    AscendC::Compares(cmp1, xLocal, TYPE_X(0), CMPMODE::GT, comparelength);
     AscendC::PipeBarrier<PIPE_V>();
     AscendC::Muls(tmp1Local, xLocal, TYPE_X(-1), this->processDataNum);
     AscendC::PipeBarrier<PIPE_V>();

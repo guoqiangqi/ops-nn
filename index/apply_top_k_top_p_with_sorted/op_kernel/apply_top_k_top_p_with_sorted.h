@@ -464,7 +464,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ReduceSum
     PipeBarrier<PIPE_V>();
     Exp(softMaxRes, softMaxRes, loopDataNum);
     PipeBarrier<PIPE_V>();
-    ReduceSum(reduceLocal, softMaxRes, reduceLocal, loopDataNum);
+    Reduce<ReduceType::SUM>(reduceLocal, softMaxRes, reduceLocal, loopDataNum);
 }
 
 template <typename inputT, typename calT, typename outputT>

@@ -58,13 +58,13 @@ struct SwishNegOneDagCalc : public Vec::ElemwiseBinaryOP<T, T, float> {
             {
                 for (uint16_t loopIdx = 0; loopIdx < static_cast<uint16_t>(loopNum); loopIdx++) {
                     mask = MicroAPI::UpdateMask<float, MicroAPI::RegTraitNumOne>(count);
-                    MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_NORM>(vregInputfloat,
-                                                                         (__ubuf__ T*)(src1Addr + loopIdx * vlSize));
+                    MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_NORM>(vregInputfloat,
+                                                                          (__ubuf__ T*)(src1Addr + loopIdx * vlSize));
                     MicroAPI::Exp(expResult, vregInputfloat, mask);
                     MicroAPI::Adds(addsResult, expResult, 1, mask);
                     MicroAPI::Div(divResult, vregInputfloat, addsResult, mask);
-                    MicroAPI::DataCopy<T, MicroAPI::StoreDist::DIST_NORM_B32>((__ubuf__ T*)(dstAddr + loopIdx * vlSize),
-                                                                              divResult, mask);
+                    MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_NORM_B32>(
+                        (__ubuf__ T*)(dstAddr + loopIdx * vlSize), divResult, mask);
                 }
             }
         } else {
@@ -75,15 +75,15 @@ struct SwishNegOneDagCalc : public Vec::ElemwiseBinaryOP<T, T, float> {
                 // 不需要cast
                 for (uint16_t loopIdx = 0; loopIdx < static_cast<uint16_t>(loopNum); loopIdx++) {
                     mask = MicroAPI::UpdateMask<float, MicroAPI::RegTraitNumOne>(count);
-                    MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                    MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(
                         vregInputT, (__ubuf__ T*)(src1Addr + loopIdx * vlSize));
                     MicroAPI::Cast<float, T, castTrait0>(vregInputfloat, vregInputT, mask);
                     MicroAPI::Exp(expResult, vregInputfloat, mask);
                     MicroAPI::Adds(addsResult, expResult, 1, mask);
                     MicroAPI::Div(divResult, vregInputfloat, addsResult, mask);
                     MicroAPI::Cast<T, float, castTrait1>(divResultT, divResult, mask);
-                    MicroAPI::DataCopy<T, MicroAPI::StoreDist::DIST_PACK_B32>((__ubuf__ T*)(dstAddr + loopIdx * vlSize),
-                                                                              divResultT, mask);
+                    MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_PACK_B32>(
+                        (__ubuf__ T*)(dstAddr + loopIdx * vlSize), divResultT, mask);
                 }
             }
         }
@@ -118,15 +118,15 @@ struct SwishCalc : public Vec::ElemwiseBinaryOP<T, T, float> {
             {
                 for (uint16_t loopIdx = 0; loopIdx < static_cast<uint16_t>(loopNum); loopIdx++) {
                     mask = MicroAPI::UpdateMask<float, MicroAPI::RegTraitNumOne>(count);
-                    MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_NORM>(vregInputfloat,
-                                                                         (__ubuf__ T*)(src1Addr + loopIdx * vlSize));
+                    MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_NORM>(vregInputfloat,
+                                                                          (__ubuf__ T*)(src1Addr + loopIdx * vlSize));
                     MicroAPI::Muls(MulsResult, vregInputfloat, NEGATIVE_ONE, mask);
                     MicroAPI::Muls(MulsResult, MulsResult, scale, mask);
                     MicroAPI::Exp(expResult, MulsResult, mask);
                     MicroAPI::Adds(addsResult, expResult, 1, mask);
                     MicroAPI::Div(divResult, vregInputfloat, addsResult, mask);
-                    MicroAPI::DataCopy<T, MicroAPI::StoreDist::DIST_NORM_B32>((__ubuf__ T*)(dstAddr + loopIdx * vlSize),
-                                                                              divResult, mask);
+                    MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_NORM_B32>(
+                        (__ubuf__ T*)(dstAddr + loopIdx * vlSize), divResult, mask);
                 }
             }
         } else {
@@ -137,7 +137,7 @@ struct SwishCalc : public Vec::ElemwiseBinaryOP<T, T, float> {
                 // 不需要cast
                 for (uint16_t loopIdx = 0; loopIdx < static_cast<uint16_t>(loopNum); loopIdx++) {
                     mask = MicroAPI::UpdateMask<float, MicroAPI::RegTraitNumOne>(count);
-                    MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                    MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(
                         vregInputT, (__ubuf__ T*)(src1Addr + loopIdx * vlSize));
                     MicroAPI::Cast<float, T, castTrait0>(vregInputfloat, vregInputT, mask);
                     MicroAPI::Muls(MulsResult, vregInputfloat, NEGATIVE_ONE, mask);
@@ -146,8 +146,8 @@ struct SwishCalc : public Vec::ElemwiseBinaryOP<T, T, float> {
                     MicroAPI::Adds(addsResult, expResult, 1, mask);
                     MicroAPI::Div(divResult, vregInputfloat, addsResult, mask);
                     MicroAPI::Cast<T, float, castTrait1>(divResultT, divResult, mask);
-                    MicroAPI::DataCopy<T, MicroAPI::StoreDist::DIST_PACK_B32>((__ubuf__ T*)(dstAddr + loopIdx * vlSize),
-                                                                              divResultT, mask);
+                    MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_PACK_B32>(
+                        (__ubuf__ T*)(dstAddr + loopIdx * vlSize), divResultT, mask);
                 }
             }
         }
@@ -175,7 +175,6 @@ template <typename T>
 struct SwishZero {
     // scale输入为0场景
     // 数据搬入
-    using InputX1T = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
     // cast
     using InputX1 = Bind<Vec::Cast<float, T, 0>, InputX1T>;
     // 计算
@@ -187,23 +186,19 @@ struct SwishZero {
     using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, OpResultCast>;
 
     using Outputs = Elems<OpCopyOut>;
-    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 template <typename T>
 struct SwishOther {
     // scale输入为其他数字场景
     // 数据搬入
-    using InputX1T = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
 
     // 计算
     using OpResult = Bind<SwishCalc<T>, InputX1T, Placeholder::Var<float, 0>>;
 
     // Copy out
-    using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, OpResult>;
 
     using Outputs = Elems<OpCopyOut>;
-    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 } // namespace SwishDag

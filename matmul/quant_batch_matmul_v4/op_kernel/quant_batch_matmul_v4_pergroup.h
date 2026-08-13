@@ -300,7 +300,7 @@ private:
         // // 文档未说明此处tmpbuffer会用多大，但已X1BCastMulX2Offset为起点的ub空间不会踩踏前面有用的空间
         // // 后面再用到X1BCastMulX2Offset时通过pipe_V隔离
         uint32_t shape[] = {curAivM, groupSizeK_};
-        ReduceSum<float, Pattern::Reduce::AR, false>(
+        Reduce<ReduceType::SUM, float, Pattern::Reduce::AR, false>(
             X1RowSum, X1Fp32, /*tmp*/ X1BCastMulX2Offset.ReinterpretCast<uint8_t>(), shape, true);
         PipeBarrier<PIPE_V>();
         uint32_t dstShape_[] = {curAivM, curAivN};

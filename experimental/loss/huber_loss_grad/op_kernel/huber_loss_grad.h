@@ -189,7 +189,7 @@ __aicore__ inline void KernelHuberLossGrad<T>::Compute(int32_t progress)
     uint64_t mask0 = (this->processDataNum >= maxMask) ? maxMask : this->processDataNum;
     int32_t repeat0 = (this->processDataNum + mask0 - 1) / mask0;
     UnaryRepeatParams repeatParams0 = {1, 1, 8, 8};
-    CompareScalar(mask, absDiff, static_cast<T>(this->delta), CMPMODE::LE, mask0, repeat0, repeatParams0);
+    Compares(mask, absDiff, static_cast<T>(this->delta), CMPMODE::LE, mask0, repeat0, repeatParams0);
 
     // gradLarge = delta * sign(e)
     Muls(gradLarge, signVal, static_cast<T>(this->delta), this->processDataNum);
@@ -358,7 +358,7 @@ __aicore__ inline void NsHuberLossGrad::KernelHuberLossGrad<bfloat16_t>::Compute
     uint64_t mask0 = (this->processDataNum >= maxMaskFloat32) ? maxMaskFloat32 : this->processDataNum;
     int32_t repeat0 = (this->processDataNum + mask0 - 1) / mask0;
     UnaryRepeatParams repeatParams0 = {1, 1, 8, 8};
-    CompareScalar(mask, absDiff, static_cast<float>(this->delta), CMPMODE::LE, mask0, repeat0, repeatParams0);
+    Compares(mask, absDiff, static_cast<float>(this->delta), CMPMODE::LE, mask0, repeat0, repeatParams0);
 
     Muls(gradLarge, signVal, static_cast<float>(this->delta), this->processDataNum);
 

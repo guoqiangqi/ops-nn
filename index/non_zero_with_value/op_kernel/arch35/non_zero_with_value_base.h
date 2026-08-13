@@ -79,7 +79,7 @@ protected:
     // 注:输出遍(general.h CompactIdxAndValue)按 tile 重算 mask,不读这里存的 mask,
     //     故不落 mask 到 UB —— 存下的 mask 是死代码,且多 tile 时 loop*maskLoopNum 偏移
     //     既未对齐 32B 又越界(buffer 只按单 tile 尺寸分配)→ VEC_ERROR,直接去掉。
-    // sub-32bit(1/2 字节)计数:一个 VF 寄存器装 4×/2× 于 int32 的元素,CompareScalar 出的 mask 也是
+    // sub-32bit(1/2 字节)计数:一个 VF 寄存器装 4×/2× 于 int32 的元素,Compares 出的 mask 也是
     // TValue 宽度。Select 到 TValue 宽度 0/1,再 UnPack 展宽到 int32(1字节拆4、2字节拆2)分别累加,
     // 正确统计所有车道(照搬母算子 non_zero VfPerCoreNonZeroNum 的 UnPack 写法)。4 字节路径不走此函数。
     __aicore__ inline void VfFindNonZeroSub32(int32_t computeNum, LocalTensor<TValue>& xUb,
@@ -119,7 +119,7 @@ protected:
                 AscendC::MicroAPI::AddrReg srcOffset = AscendC::MicroAPI::CreateAddrReg<TValue>(i, repeatElm);
                 DataCopy(xSrcReg, xUbPtr, srcOffset);
                 Select(xSrcReg, xSrcReg, zeroXReg, preg);
-                CompareScalar<TValue, CMPMODE::NE>(cmpReg, xSrcReg, (TValue)0, preg);
+                Compares<TValue, CMPMODE::NE>(cmpReg, xSrcReg, (TValue)0, preg);
                 Select(selectReg, src1Reg, src0Reg, cmpReg);
                 if constexpr (sizeof(TValue) == 1) {
                     AscendC::MicroAPI::UnPack<uint16_t, uint8_t, AscendC::MicroAPI::HighLowPart::LOWEST>(u16a,
@@ -148,8 +148,8 @@ protected:
     }
 
     // 8 字节(double/int64/uint64)计数:一个 VF 寄存器只装 V32/2 个元素,mask 也是 int64 宽度。
-    // reinterpret 成 int64 后 CompareScalar<int64>(double 先左移 1 位丢符号位,使 -0.0 与 +0.0 都判零);
-    // MaskPack 把 int64 mask 压到 int32 宽度,再 Select uint32 + Add(复用 uint32 累加器)。GatherMask 不支持
+    // reinterpret 成 int64 后 Compares<int64>(double 先左移 1 位丢符号位,使 -0.0 与 +0.0 都判零);
+    // Pack 把 int64 mask 压到 int32 宽度,再 Select uint32 + Add(复用 uint32 累加器)。GatherMask 不支持
     // 64 位,故不能像 4 字节那样直接压;照母算子 non_zero B64 套路。
     __aicore__ inline void VfFindNonZeroB64(int32_t computeNum, LocalTensor<TValue>& xUb, LocalTensor<uint32_t>& addUb)
     {
@@ -182,11 +182,11 @@ protected:
                 DataCopy(xSrcReg, xUbPtr, srcOffset);
                 if constexpr (isFp) {
                     AscendC::MicroAPI::ShiftLefts(shiftReg, xSrcReg, (int16_t)1, preg); // 丢符号位:-0.0/+0.0 都→0
-                    CompareScalar<int64_t, CMPMODE::NE>(cmpReg, shiftReg, (int64_t)0, preg);
+                    Compares<int64_t, CMPMODE::NE>(cmpReg, shiftReg, (int64_t)0, preg);
                 } else {
-                    CompareScalar<int64_t, CMPMODE::NE>(cmpReg, xSrcReg, (int64_t)0, preg);
+                    Compares<int64_t, CMPMODE::NE>(cmpReg, xSrcReg, (int64_t)0, preg);
                 }
-                AscendC::MicroAPI::MaskPack<AscendC::MicroAPI::HighLowPart::LOWEST>(packedMask, cmpReg);
+                AscendC::MicroAPI::Pack<AscendC::MicroAPI::HighLowPart::LOWEST>(packedMask, cmpReg);
                 Select(selectReg, src1Reg, src0Reg, packedMask);
                 Add(addReg, selectReg, addReg, addComReg);
             }
@@ -234,7 +234,7 @@ protected:
                     // DataCopyPad 仅载入 computeNum 个元素,VF 读满整寄存器 → 尾部车道为脏 UB。
                     // 显式将非活跃车道(超出本次 preg)清 0,避免脏非零值被误计数/误压缩。
                     Select(xSrcReg, xSrcReg, zeroXReg, preg);
-                    CompareScalar<TValue, CMPMODE::NE>(cmpReg, xSrcReg, (TValue)0, preg); // nan!=0 为真 → nan 计非零
+                    Compares<TValue, CMPMODE::NE>(cmpReg, xSrcReg, (TValue)0, preg); // nan!=0 为真 → nan 计非零
                     Select(selectReg, src1Reg, src0Reg, cmpReg);
                     Add(addReg, selectReg, addReg, addComReg);
                 }
@@ -258,7 +258,7 @@ protected:
             addMask = UpdateMask<uint32_t>(mask);
             oneMaskReg = UpdateMask<uint32_t>(oneMask);
             DataCopy(addReg, addUbPtr);
-            ReduceSum(dstReg, addReg, addMask);
+            Reduce<ReduceType::SUM>(dstReg, addReg, addMask);
             DataCopy(addUbPtr, dstReg, oneMaskReg);
         }
     }

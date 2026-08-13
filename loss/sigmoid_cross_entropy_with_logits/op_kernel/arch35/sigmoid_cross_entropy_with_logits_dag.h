@@ -67,8 +67,8 @@ struct CalcSigmoidCrossEntropyWithLogits : public Vec::ElemwiseBinaryOP<T, T, T>
             for (uint16_t loopIdx = 0; loopIdx < loopNum; loopIdx++) {
                 mask = MicroAPI::UpdateMask<T, MicroAPI::RegTraitNumOne>(count);
 
-                MicroAPI::DataCopy(vregPredict, (__ubuf__ T*)(src0Addr + loopIdx * vlSize));
-                MicroAPI::DataCopy(vregTarget, (__ubuf__ T*)(src1Addr + loopIdx * vlSize));
+                MicroAPI::LoadAlign(vregPredict, (__ubuf__ T*)(src0Addr + loopIdx * vlSize));
+                MicroAPI::LoadAlign(vregTarget, (__ubuf__ T*)(src1Addr + loopIdx * vlSize));
 
                 MicroAPI::Duplicate(vregOneAddExp, (T)1.0f, mask);
 
@@ -89,7 +89,7 @@ struct CalcSigmoidCrossEntropyWithLogits : public Vec::ElemwiseBinaryOP<T, T, T>
                 MicroAPI::Sub(vregOutput, vregMaxPredict, vregMulPredictTarget, mask);
                 MicroAPI::Add(vregOutput, vregOutput, vregLog, mask);
 
-                MicroAPI::DataCopy((__ubuf__ T*)(dstAddr + loopIdx * vlSize), vregOutput, mask);
+                MicroAPI::StoreAlign((__ubuf__ T*)(dstAddr + loopIdx * vlSize), vregOutput, mask);
             }
         }
 #endif
@@ -101,7 +101,6 @@ struct CalcSigmoidCrossEntropyWithLogits : public Vec::ElemwiseBinaryOP<T, T, T>
 
 namespace SigmoidCrossEntropyWithLogitsOp {
 using namespace AscendC;
-using namespace Ops::Base;
 
 template <typename T>
 struct SigmoidCrossEntropyWithLogitsDagNoCast {
@@ -137,7 +136,6 @@ struct SigmoidCrossEntropyWithLogitsDagWithCast {
     using OpCopyOut = Bind<Vec::CopyOut<U>, Placeholder::Out0<U>, OpResCast>;
 
     using Outputs = Elems<OpCopyOut>;
-    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 

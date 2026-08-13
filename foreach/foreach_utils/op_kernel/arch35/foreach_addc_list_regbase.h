@@ -47,10 +47,9 @@ public:
     }
 
     // fp16/bf16/fp32 path: load + promote to fp32, y = in + scalar*(t1 OP t2), store back as T.
-    __aicore__ inline void ComputeFloatPath(__local_mem__ T* inUbAddr, __local_mem__ T* tensorOneUbAddr,
-                                            __local_mem__ T* tensorTwoUbAddr, __local_mem__ T* outUbAddr,
-                                            float scalarVal, uint16_t repeatTimes, uint32_t sreg,
-                                            uint32_t dataCountPerLoop)
+    __aicore__ inline void ComputeFloatPath(__ubuf__ T* inUbAddr, __ubuf__ T* tensorOneUbAddr,
+                                            __ubuf__ T* tensorTwoUbAddr, __ubuf__ T* outUbAddr, float scalarVal,
+                                            uint16_t repeatTimes, uint32_t sreg, uint32_t dataCountPerLoop)
     {
         __VEC_SCOPE__
         {
@@ -75,10 +74,9 @@ public:
     }
 
     // int32 path: compute in int RegTensor, y = in + scalar*(t1 OP t2).
-    __aicore__ inline void ComputeIntPath(__local_mem__ T* inUbAddr, __local_mem__ T* tensorOneUbAddr,
-                                          __local_mem__ T* tensorTwoUbAddr, __local_mem__ T* outUbAddr,
-                                          int32_t scalarVal, uint16_t repeatTimes, uint32_t sreg,
-                                          uint32_t dataCountPerLoop)
+    __aicore__ inline void ComputeIntPath(__ubuf__ T* inUbAddr, __ubuf__ T* tensorOneUbAddr,
+                                          __ubuf__ T* tensorTwoUbAddr, __ubuf__ T* outUbAddr, int32_t scalarVal,
+                                          uint16_t repeatTimes, uint32_t sreg, uint32_t dataCountPerLoop)
     {
         __VEC_SCOPE__
         {
@@ -88,9 +86,9 @@ public:
             RegTensor<T> tensorTwoReg;
             for (uint16_t i = 0; i < repeatTimes; i++) {
                 maskReg = UpdateMask<float>(sreg);
-                DataCopy(inReg, inUbAddr + i * dataCountPerLoop);
-                DataCopy(tensorOneReg, tensorOneUbAddr + i * dataCountPerLoop);
-                DataCopy(tensorTwoReg, tensorTwoUbAddr + i * dataCountPerLoop);
+                LoadAlign(inReg, inUbAddr + i * dataCountPerLoop);
+                LoadAlign(tensorOneReg, tensorOneUbAddr + i * dataCountPerLoop);
+                LoadAlign(tensorTwoReg, tensorTwoUbAddr + i * dataCountPerLoop);
                 if constexpr (OP == AddcOp::MUL) {
                     Mul(tensorOneReg, tensorOneReg, tensorTwoReg, maskReg);
                 } else {
@@ -98,7 +96,7 @@ public:
                 }
                 Muls(tensorOneReg, tensorOneReg, scalarVal, maskReg);
                 Add(inReg, inReg, tensorOneReg, maskReg);
-                DataCopy(outUbAddr + i * dataCountPerLoop, inReg, maskReg);
+                StoreAlign(outUbAddr + i * dataCountPerLoop, inReg, maskReg);
             }
         }
     }
@@ -107,10 +105,10 @@ public:
                                    LocalTensor<T> outLocal, int64_t tensorIndex, int64_t dataCount)
     {
         // y = input + scalars[tensorIndex] * (tensor1 OP tensor2)
-        __local_mem__ T* inUbAddr = (__ubuf__ T*)inLocal.GetPhyAddr();
-        __local_mem__ T* tensorOneUbAddr = (__ubuf__ T*)tensorOneLocal.GetPhyAddr();
-        __local_mem__ T* tensorTwoUbAddr = (__ubuf__ T*)tensorTwoLocal.GetPhyAddr();
-        __local_mem__ T* outUbAddr = (__ubuf__ T*)outLocal.GetPhyAddr();
+        __ubuf__ T* inUbAddr = (__ubuf__ T*)inLocal.GetPhyAddr();
+        __ubuf__ T* tensorOneUbAddr = (__ubuf__ T*)tensorOneLocal.GetPhyAddr();
+        __ubuf__ T* tensorTwoUbAddr = (__ubuf__ T*)tensorTwoLocal.GetPhyAddr();
+        __ubuf__ T* outUbAddr = (__ubuf__ T*)outLocal.GetPhyAddr();
         uint32_t dataCountPerLoop = VL_SIZE / sizeof(float);
         uint16_t repeatTimes = CeilDivision(dataCount, static_cast<int64_t>(dataCountPerLoop));
         uint32_t sreg = (uint32_t)dataCount;

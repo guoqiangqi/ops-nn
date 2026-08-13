@@ -211,13 +211,13 @@ __aicore__ inline void FusedQuantMatmulSwiglu<FUSED_SWIGLU_TEMPLATE_FUNC_PARAMS>
         RegTensor<half> vreg6;
         MaskReg preg0;
 
-        __local_mem__ half* bufferAddr = (__local_mem__ half*)buffer.GetPhyAddr();
-        __local_mem__ half* swishResAddr = (__local_mem__ half*)swishRes.GetPhyAddr();
+        __ubuf__ half* bufferAddr = (__ubuf__ half*)buffer.GetPhyAddr();
+        __ubuf__ half* swishResAddr = (__ubuf__ half*)swishRes.GetPhyAddr();
 
         for (uint16_t i = 0; i < vfLoopNum; i++) {
             preg0 = AscendC::MicroAPI::UpdateMask<float>(size);
-            AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0,
-                                                                                            bufferAddr + i * calSize);
+            AscendC::MicroAPI::LoadAlign<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0,
+                                                                                             bufferAddr + i * calSize);
             AscendC::MicroAPI::Cast<float, half, castTraitHalf2Float>(vreg1, vreg0, preg0);
             AscendC::MicroAPI::Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
                 vreg2, vreg1, static_cast<float>(-1.0), preg0);
@@ -226,8 +226,8 @@ __aicore__ inline void FusedQuantMatmulSwiglu<FUSED_SWIGLU_TEMPLATE_FUNC_PARAMS>
                 vreg4, vreg3, static_cast<float>(1.0), preg0);
             AscendC::MicroAPI::Div<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(vreg5, vreg1, vreg4, preg0);
             AscendC::MicroAPI::Cast<half, float, castTraitFloat2Half>(vreg6, vreg5, preg0);
-            AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(swishResAddr + i * calSize,
-                                                                                           vreg6, preg0);
+            AscendC::MicroAPI::StoreAlign<half, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(swishResAddr + i * calSize,
+                                                                                             vreg6, preg0);
         }
     }
     AscendC::PipeBarrier<PIPE_V>();
@@ -261,31 +261,31 @@ __aicore__ inline void FusedQuantMatmulSwiglu<FUSED_SWIGLU_TEMPLATE_FUNC_PARAMS>
         RegTensor<int8_t> vreg8;
         MaskReg preg0;
 
-        __local_mem__ half* leftAddr = (__local_mem__ half*)left.GetPhyAddr();
-        __local_mem__ half* rightAddr = (__local_mem__ half*)right.GetPhyAddr();
-        __local_mem__ float* scaleAddr = (__local_mem__ float*)scale.GetPhyAddr();
-        __local_mem__ int8_t* outAddr = (__local_mem__ int8_t*)left.GetPhyAddr(); // out复用swish计算结果内存
+        __ubuf__ half* leftAddr = (__ubuf__ half*)left.GetPhyAddr();
+        __ubuf__ half* rightAddr = (__ubuf__ half*)right.GetPhyAddr();
+        __ubuf__ float* scaleAddr = (__ubuf__ float*)scale.GetPhyAddr();
+        __ubuf__ int8_t* outAddr = (__ubuf__ int8_t*)left.GetPhyAddr(); // out复用swish计算结果内存
         for (uint16_t j = 0; j < static_cast<uint16_t>(curAicM); j++) {
             uint32_t count = curAicN;
             for (uint16_t i = 0; i < vfLoopNum; i++) {
                 preg0 = AscendC::MicroAPI::UpdateMask<float>(count);
-                AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                AscendC::MicroAPI::LoadAlign<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
                     vreg0, leftAddr + j * curAicN + i * calSize);
                 AscendC::MicroAPI::Cast<float, half, castTraitHalf2Float>(vreg1, vreg0, preg0);
-                AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                AscendC::MicroAPI::LoadAlign<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
                     vreg2, rightAddr + j * curAicN + i * calSize);
                 AscendC::MicroAPI::Cast<float, half, castTraitHalf2Float>(vreg3, vreg2, preg0);
 
                 AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(vreg4, vreg1, vreg3, preg0);
 
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg5,
-                                                                                           scaleAddr + i * calSize);
+                AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vreg5,
+                                                                                            scaleAddr + i * calSize);
                 AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(vreg6, vreg4, vreg5, preg0);
 
                 AscendC::MicroAPI::Cast<half, float, castTraitFloat2Half>(vreg7, vreg6, preg0);
                 AscendC::MicroAPI::Cast<int8_t, half, castTraitHalf2Int8>(vreg8, vreg7, preg0);
 
-                AscendC::MicroAPI::DataCopy<int8_t, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
+                AscendC::MicroAPI::StoreAlign<int8_t, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
                     outAddr + j * curAicN + i * calSize, vreg8, preg0);
             }
         }
@@ -318,24 +318,24 @@ __aicore__ inline void FusedQuantMatmulSwiglu<FUSED_SWIGLU_TEMPLATE_FUNC_PARAMS>
         RegTensor<half> vreg5;
         MaskReg preg0;
 
-        __local_mem__ half* leftAddr = (__local_mem__ half*)left.GetPhyAddr();
-        __local_mem__ half* rightAddr = (__local_mem__ half*)right.GetPhyAddr();
-        __local_mem__ half* outAddr = (__local_mem__ half*)left.GetPhyAddr(); // out复用swish计算结果内存
+        __ubuf__ half* leftAddr = (__ubuf__ half*)left.GetPhyAddr();
+        __ubuf__ half* rightAddr = (__ubuf__ half*)right.GetPhyAddr();
+        __ubuf__ half* outAddr = (__ubuf__ half*)left.GetPhyAddr(); // out复用swish计算结果内存
 
         for (uint16_t i = 0; i < vfLoopNum; i++) {
             preg0 = AscendC::MicroAPI::UpdateMask<float>(size);
-            AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0,
-                                                                                            leftAddr + i * calSize);
+            AscendC::MicroAPI::LoadAlign<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg0,
+                                                                                             leftAddr + i * calSize);
             AscendC::MicroAPI::Cast<float, half, castTraitHalf2Float>(vreg1, vreg0, preg0);
-            AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg2,
-                                                                                            rightAddr + i * calSize);
+            AscendC::MicroAPI::LoadAlign<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vreg2,
+                                                                                             rightAddr + i * calSize);
             AscendC::MicroAPI::Cast<float, half, castTraitHalf2Float>(vreg3, vreg2, preg0);
 
             AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(vreg4, vreg1, vreg3, preg0);
 
             AscendC::MicroAPI::Cast<half, float, castTraitFloat2Half>(vreg5, vreg4, preg0);
-            AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(outAddr + i * calSize, vreg5,
-                                                                                           preg0);
+            AscendC::MicroAPI::StoreAlign<half, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(outAddr + i * calSize,
+                                                                                             vreg5, preg0);
         }
     }
     AscendC::TEventID eventID = GetTPipePtr()->AllocEventID<AscendC::HardEvent::V_MTE3>();

@@ -67,7 +67,6 @@ using AscendC::Cast;
 using AscendC::CMPMODE;
 using AscendC::Compare;
 using AscendC::Compares;
-using AscendC::CompareScalar;
 using AscendC::DataCopyExtParams;
 using AscendC::DataCopyPad;
 using AscendC::DataCopyPadExtParams;
@@ -540,7 +539,7 @@ __aicore__ inline void ApplyProximalAdagrad<T, PAD_TAIL, HAS_L1>::ComputeFp32Cor
             // varOutF32 is not read again until the final Div writes it.
             Muls(scaleTmp, threshTmp, -1.0f, n);
             LocalTensor<uint8_t> maskTensor = varOutF32.template ReinterpretCast<uint8_t>();
-            CompareScalar(maskTensor, proxTmp, 0.0f, CMPMODE::GE, n);
+            Compares(maskTensor, proxTmp, 0.0f, CMPMODE::GE, n);
             Select(proxTmp, maskTensor, threshTmp, scaleTmp, SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
 
             // S5: var = signed_thresh / (1 + eta*l2)

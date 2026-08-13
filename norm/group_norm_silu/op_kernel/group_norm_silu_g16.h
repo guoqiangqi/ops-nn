@@ -234,9 +234,9 @@ template <typename T1, typename T2>
 __aicore__ inline void GroupNormSiluG16<T1, T2>::ReduceSumXAndX2(const int64_t& reduseNum)
 {
     // reduseSum(x)
-    ReduceSum<float>(tmpTensor.Get<float>(), x1Buf32.Get<float>(), xBuf32.Get<float>(), reduseNum);
+    Reduce<ReduceType::SUM, float>(tmpTensor.Get<float>(), x1Buf32.Get<float>(), xBuf32.Get<float>(), reduseNum);
     // reduseSum(x^2)
-    ReduceSum<float>(x2Buf32.Get<float>(), x2Buf32.Get<float>(), xBuf32.Get<float>(), reduseNum);
+    Reduce<ReduceType::SUM, float>(x2Buf32.Get<float>(), x2Buf32.Get<float>(), xBuf32.Get<float>(), reduseNum);
 }
 
 template <typename T1, typename T2>
@@ -351,7 +351,7 @@ template <typename T1, typename T2>
 __aicore__ inline void GroupNormSiluG16<T1, T2>::CopyOutY(const int64_t& startAddr, const int64_t& copyNum)
 {
     LocalTensor<T1> outY = outQueueY.DeQue<T1>();
-    DataCopy(yGm[startAddr], outY, copyNum);
+    StoreAlign(yGm[startAddr], outY, copyNum);
     outQueueY.FreeTensor(outY);
 }
 
@@ -372,15 +372,15 @@ __aicore__ inline void GroupNormSiluG16<T1, T2>::CopyOutYWithPad(const float& sc
     outQueueY.FreeTensor(outY);
 #else
     if (tiling->hwNum % elementsPerBlockT1 == 0) {
-        DataCopy(yGm[startAddr], outY, copyNum);
+        StoreAlign(yGm[startAddr], outY, copyNum);
         outQueueY.FreeTensor(outY);
     } else {
         if (tiling->hwNum < elementsPerBlockT1) {
-            DataCopy(yGm[startAddr], outY, elementsPerBlockT1);
+            StoreAlign(yGm[startAddr], outY, elementsPerBlockT1);
             outQueueY.FreeTensor(outY);
         } else {
             if (copyNum >= elementsPerBlockT1) {
-                DataCopy(yGm[startAddr], outY, copyNum);
+                StoreAlign(yGm[startAddr], outY, copyNum);
             }
             outQueueY.FreeTensor(outY);
             CopyInX(startAddr + copyNum - elementsPerBlockT1, elementsPerBlockT1);
@@ -429,8 +429,8 @@ __aicore__ inline void GroupNormSiluG16<T1, T2>::CopyOutMeanAndRstdAlign(const i
 {
     LocalTensor<T1> meanOut = outQueueMean.DeQue<T1>();
     LocalTensor<T1> rstdOut = outQueueRstd.DeQue<T1>();
-    DataCopy(meanGm[blockIdx * tiling->numPerCore + startAddr], meanOut, innerNumPerCore);
-    DataCopy(rstdGm[blockIdx * tiling->numPerCore + startAddr], rstdOut, innerNumPerCore);
+    StoreAlign(meanGm[blockIdx * tiling->numPerCore + startAddr], meanOut, innerNumPerCore);
+    StoreAlign(rstdGm[blockIdx * tiling->numPerCore + startAddr], rstdOut, innerNumPerCore);
     outQueueMean.FreeTensor(meanOut);
     outQueueRstd.FreeTensor(rstdOut);
 }

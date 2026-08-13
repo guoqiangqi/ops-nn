@@ -133,16 +133,16 @@ protected:
         LoadOneParamToF32(varGm_, n * C_ + cStart, cLen, varBuf_.template Get<float>());
         LoadOneParamToF32(meanGm_, n * C_ + cStart, cLen, meanBuf_.template Get<float>());
         LoadOneParamToF32(gammaGm_, cStart, cLen, gammaBuf_.template Get<float>());
-        ComputeRstd((__local_mem__ float*)varBuf_.template Get<float>().GetPhyAddr(),
-                    (__local_mem__ float*)rstdBuf_.template Get<float>().GetPhyAddr(), cLen);
-        ZeroF32((__local_mem__ float*)pdVarBuf_.template Get<float>().GetPhyAddr(), cLen);
-        ZeroF32((__local_mem__ float*)pdMeanBuf_.template Get<float>().GetPhyAddr(), cLen);
-        ZeroF32((__local_mem__ float*)accDgammaBuf_.template Get<float>().GetPhyAddr(), cLen);
-        ZeroF32((__local_mem__ float*)accDbetaBuf_.template Get<float>().GetPhyAddr(), cLen);
-        ZeroF32((__local_mem__ float*)cDgammaBuf_.template Get<float>().GetPhyAddr(), cLen);
-        ZeroF32((__local_mem__ float*)cDbetaBuf_.template Get<float>().GetPhyAddr(), cLen);
-        ZeroF32((__local_mem__ float*)cPdVarBuf_.template Get<float>().GetPhyAddr(), cLen);
-        ZeroF32((__local_mem__ float*)cPdMeanBuf_.template Get<float>().GetPhyAddr(), cLen);
+        ComputeRstd((__ubuf__ float*)varBuf_.template Get<float>().GetPhyAddr(),
+                    (__ubuf__ float*)rstdBuf_.template Get<float>().GetPhyAddr(), cLen);
+        ZeroF32((__ubuf__ float*)pdVarBuf_.template Get<float>().GetPhyAddr(), cLen);
+        ZeroF32((__ubuf__ float*)pdMeanBuf_.template Get<float>().GetPhyAddr(), cLen);
+        ZeroF32((__ubuf__ float*)accDgammaBuf_.template Get<float>().GetPhyAddr(), cLen);
+        ZeroF32((__ubuf__ float*)accDbetaBuf_.template Get<float>().GetPhyAddr(), cLen);
+        ZeroF32((__ubuf__ float*)cDgammaBuf_.template Get<float>().GetPhyAddr(), cLen);
+        ZeroF32((__ubuf__ float*)cDbetaBuf_.template Get<float>().GetPhyAddr(), cLen);
+        ZeroF32((__ubuf__ float*)cPdVarBuf_.template Get<float>().GetPhyAddr(), cLen);
+        ZeroF32((__ubuf__ float*)cPdMeanBuf_.template Get<float>().GetPhyAddr(), cLen);
     }
 
     __aicore__ inline void LoadOneParamToF32(const GlobalTensor<T>& gm, int64_t gmOffset, uint32_t cLen,
@@ -171,8 +171,8 @@ protected:
 
     __aicore__ inline void CastTToF32(const LocalTensor<T>& src, const LocalTensor<float>& dst, uint32_t cLen)
     {
-        __local_mem__ T* s = (__local_mem__ T*)src.GetPhyAddr();
-        __local_mem__ float* d = (__local_mem__ float*)dst.GetPhyAddr();
+        __ubuf__ T* s = (__ubuf__ T*)src.GetPhyAddr();
+        __ubuf__ float* d = (__ubuf__ float*)dst.GetPhyAddr();
         uint16_t loopCnt = (cLen + VL_FP32 - 1) / VL_FP32;
         __VEC_SCOPE__
         {
@@ -182,7 +182,7 @@ protected:
             for (uint16_t i = 0; i < loopCnt; ++i) {
                 preg = UpdateMask<float>(sreg);
                 LoadTAsF32<T>(s, v, preg, i * VL_FP32);
-                DataCopy(d + i * VL_FP32, v, preg);
+                StoreAlign(d + i * VL_FP32, v, preg);
             }
         }
     }
@@ -214,12 +214,12 @@ protected:
         LocalTensor<float> accDb = accDbetaBuf_.template Get<float>();
         if (N_ <= 1) {
             LocalTensor<T> tmp = tmpParamBuf_.template Get<T>();
-            CastF32ToT<T>((__local_mem__ float*)accDg.GetPhyAddr(), (__local_mem__ T*)tmp.GetPhyAddr(), cLen);
+            CastF32ToT<T>((__ubuf__ float*)accDg.GetPhyAddr(), (__ubuf__ T*)tmp.GetPhyAddr(), cLen);
             SyncVToMte3();
             DataCopyExtParams p{1, static_cast<uint32_t>(cLen * sizeof(T)), 0, 0, 0};
             DataCopyPad(pdGammaGm_[cStart], tmp, p);
             SyncMte3ToV();
-            CastF32ToT<T>((__local_mem__ float*)accDb.GetPhyAddr(), (__local_mem__ T*)tmp.GetPhyAddr(), cLen);
+            CastF32ToT<T>((__ubuf__ float*)accDb.GetPhyAddr(), (__ubuf__ T*)tmp.GetPhyAddr(), cLen);
             SyncVToMte3();
             DataCopyPad(pdBetaGm_[cStart], tmp, p);
             SyncMte3ToV();
@@ -271,21 +271,21 @@ protected:
         LocalTensor<float> accDb = s2AccDbBuf_.template Get<float>();
         LocalTensor<float> cDg = s2CDgBuf_.template Get<float>();
         LocalTensor<float> cDb = s2CDbBuf_.template Get<float>();
-        ZeroF32((__local_mem__ float*)accDg.GetPhyAddr(), cw);
-        ZeroF32((__local_mem__ float*)accDb.GetPhyAddr(), cw);
-        ZeroF32((__local_mem__ float*)cDg.GetPhyAddr(), cw);
-        ZeroF32((__local_mem__ float*)cDb.GetPhyAddr(), cw);
+        ZeroF32((__ubuf__ float*)accDg.GetPhyAddr(), cw);
+        ZeroF32((__ubuf__ float*)accDb.GetPhyAddr(), cw);
+        ZeroF32((__ubuf__ float*)cDg.GetPhyAddr(), cw);
+        ZeroF32((__ubuf__ float*)cDb.GetPhyAddr(), cw);
         for (int64_t n = 0; n < reduceNCnt_; ++n) {
             AddWsRow(dgammaWs_, n * C_ + cStart, cw, accDg, cDg);
             AddWsRow(dbetaWs_, n * C_ + cStart, cw, accDb, cDb);
         }
         LocalTensor<T> out = s2OutBuf_.template Get<T>();
-        CastF32ToT<T>((__local_mem__ float*)accDg.GetPhyAddr(), (__local_mem__ T*)out.GetPhyAddr(), cw);
+        CastF32ToT<T>((__ubuf__ float*)accDg.GetPhyAddr(), (__ubuf__ T*)out.GetPhyAddr(), cw);
         SyncVToMte3();
         DataCopyExtParams p{1, static_cast<uint32_t>(cw * sizeof(T)), 0, 0, 0};
         DataCopyPad(pdGammaGm_[cStart], out, p);
         SyncMte3ToV();
-        CastF32ToT<T>((__local_mem__ float*)accDb.GetPhyAddr(), (__local_mem__ T*)out.GetPhyAddr(), cw);
+        CastF32ToT<T>((__ubuf__ float*)accDb.GetPhyAddr(), (__ubuf__ T*)out.GetPhyAddr(), cw);
         SyncVToMte3();
         DataCopyPad(pdBetaGm_[cStart], out, p);
         SyncMte3ToV();
@@ -303,9 +303,9 @@ protected:
         DataCopyPad(in, ws[off], p, pad);
         s2InQue_.EnQue(in);
         in = s2InQue_.template DeQue<float>();
-        __local_mem__ float* accUb = (__local_mem__ float*)acc.GetPhyAddr();
-        __local_mem__ float* inUb = (__local_mem__ float*)in.GetPhyAddr();
-        __local_mem__ float* compUb = (__local_mem__ float*)comp.GetPhyAddr();
+        __ubuf__ float* accUb = (__ubuf__ float*)acc.GetPhyAddr();
+        __ubuf__ float* inUb = (__ubuf__ float*)in.GetPhyAddr();
+        __ubuf__ float* compUb = (__ubuf__ float*)comp.GetPhyAddr();
         uint16_t loopCnt = (cw + VL_FP32 - 1) / VL_FP32;
         __VEC_SCOPE__
         {
@@ -326,8 +326,8 @@ protected:
                 Compare<float, CMPMODE::EQ>(nanMask, c, c, preg);
                 Select(c, c, zeroReg, nanMask); // nan -> 0, keep sum at inf
                 Move(a, kT, preg);
-                DataCopy(accUb + i * VL_FP32, a, preg);
-                DataCopy(compUb + i * VL_FP32, c, preg);
+                StoreAlign(accUb + i * VL_FP32, a, preg);
+                StoreAlign(compUb + i * VL_FP32, c, preg);
             }
         }
         s2InQue_.FreeTensor(in);

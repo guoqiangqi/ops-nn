@@ -50,20 +50,20 @@ __aicore__ inline uint32_t CeilDiv(uint32_t a, uint32_t b) { return (b == 0) ? 0
 
 // Load one register of `T` from UB at `offset`, promoting fp16 -> fp32 (fp32 loads directly).
 template <typename T>
-__aicore__ inline void LoadTensorT(__local_mem__ T* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
+__aicore__ inline void LoadTensorT(__ubuf__ T* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
-        DataCopy<float, LoadDist::DIST_NORM>(dst, src + offset);
+        LoadAlign<float, LoadDist::DIST_NORM>(dst, src + offset);
     } else {
         RegTensor<T> raw;
-        DataCopy<T, LoadDist::DIST_UNPACK_B16>(raw, src + offset);
+        LoadAlign<T, LoadDist::DIST_UNPACK_B16>(raw, src + offset);
         Cast<float, T, castTraitB162B32>(dst, raw, preg);
     }
 }
 
 // rstd = rsqrt(variance + eps), Newton-Raphson (copied from instance_norm CalculateRstd),
 // with the IEEE guards var==+inf -> rstd=0 and var==0 -> rstd=+inf. Operates on `count` fp32 elements.
-__aicore__ inline void ComputeRstd(__local_mem__ float* varUb, __local_mem__ float* rstdUb, uint32_t count, float eps)
+__aicore__ inline void ComputeRstd(__ubuf__ float* varUb, __ubuf__ float* rstdUb, uint32_t count, float eps)
 {
     uint16_t aLoop = static_cast<uint16_t>(CeilDiv(count, VL_FP32));
     __VEC_SCOPE__
@@ -112,17 +112,17 @@ __aicore__ inline void ComputeRstd(__local_mem__ float* varUb, __local_mem__ flo
             Mula(s, var, r, pregLoop);
             Mul(s, s, rstd, pregLoop);
             Mula(rstd, s, scalar1, pregLoop);
-            CompareScalar(cmpRegZero, var, RSTD_POS_INF, pregLoop);
+            Compares(cmpRegZero, var, RSTD_POS_INF, pregLoop);
             Select(rstd, scalarZero, rstd, cmpRegZero);
-            CompareScalar(cmpRegInf, var, RSTD_ZERO, pregLoop);
+            Compares(cmpRegInf, var, RSTD_ZERO, pregLoop);
             Select(rstd, scalarInf, rstd, cmpRegInf);
-            DataCopy(rstdUb + a * VL_FP32, rstd, pregLoop);
+            StoreAlign(rstdUb + a * VL_FP32, rstd, pregLoop);
         }
     }
 }
 
 // Zero out `c0` fp32 lanes of a C0-wide accumulator in UB.
-__aicore__ inline void ZeroC0(__local_mem__ float* accUb, uint32_t c0)
+__aicore__ inline void ZeroC0(__ubuf__ float* accUb, uint32_t c0)
 {
     __VEC_SCOPE__
     {
@@ -130,7 +130,7 @@ __aicore__ inline void ZeroC0(__local_mem__ float* accUb, uint32_t c0)
         uint32_t sreg = c0;
         MaskReg preg = UpdateMask<float>(sreg);
         Duplicate(zero, 0.0f, preg);
-        DataCopy(accUb, zero, preg);
+        StoreAlign(accUb, zero, preg);
     }
 }
 
@@ -142,10 +142,10 @@ __aicore__ inline void ZeroC0(__local_mem__ float* accUb, uint32_t c0)
 // NO horizontal ReduceSum here. When initAcc is false the accumulators are reloaded from UB first
 // (Stream reuses them across chunks). fp16 inputs are promoted to fp32; all math is fp32.
 template <typename T>
-__aicore__ inline void AccumulateGroupC0(__local_mem__ T* dyUb, __local_mem__ T* xUb, __local_mem__ float* meanUb,
-                                         __local_mem__ float* rstdUb, __local_mem__ float* accGammaUb,
-                                         __local_mem__ float* accBetaUb, __local_mem__ float* cGammaUb,
-                                         __local_mem__ float* cBetaUb, uint32_t rowCount, uint32_t c0, bool initAcc)
+__aicore__ inline void AccumulateGroupC0(__ubuf__ T* dyUb, __ubuf__ T* xUb, __ubuf__ float* meanUb,
+                                         __ubuf__ float* rstdUb, __ubuf__ float* accGammaUb, __ubuf__ float* accBetaUb,
+                                         __ubuf__ float* cGammaUb, __ubuf__ float* cBetaUb, uint32_t rowCount,
+                                         uint32_t c0, bool initAcc)
 {
     __VEC_SCOPE__
     {
@@ -217,10 +217,10 @@ __aicore__ inline void AccumulateGroupC0(__local_mem__ T* dyUb, __local_mem__ T*
             Select(cBeta, cBeta, zeroReg, nanMask);
             Move(accBeta, tReg, preg);
         }
-        DataCopy(accGammaUb, accGamma, preg);
-        DataCopy(accBetaUb, accBeta, preg);
-        DataCopy(cGammaUb, cGamma, preg);
-        DataCopy(cBetaUb, cBeta, preg);
+        StoreAlign(accGammaUb, accGamma, preg);
+        StoreAlign(accBetaUb, accBeta, preg);
+        StoreAlign(cGammaUb, cGamma, preg);
+        StoreAlign(cBetaUb, cBeta, preg);
     }
 }
 } // namespace InTrainingUpdateGrad

@@ -200,7 +200,7 @@ __aicore__ inline void L2Loss<T, schMode>::L2LossAxesAll()
 
         AscendC::Muls(tileFloat, tileFloat, INV_SQRT2, tileLen);
         AscendC::Mul(tileFloat, tileFloat, tileFloat, tileLen);
-        AscendC::ReduceSum(tileSumTensor, tileFloat, reduceWork, tileLen);
+        AscendC::Reduce<ReduceType::SUM>(tileSumTensor, tileFloat, reduceWork, tileLen);
         localSum += tileSumTensor.GetValue(0);
 
         inQueueInput.FreeTensor(tileLocal);
@@ -223,7 +223,7 @@ __aicore__ inline void L2Loss<T, schMode>::L2LossAxesAll()
 
         AscendC::Muls(tileFloat, tileFloat, INV_SQRT2, lastTileLen);
         AscendC::Mul(tileFloat, tileFloat, tileFloat, lastTileLen);
-        AscendC::ReduceSum(tileSumTensor, tileFloat, reduceWork, lastTileLen);
+        AscendC::Reduce<ReduceType::SUM>(tileSumTensor, tileFloat, reduceWork, lastTileLen);
         localSum += tileSumTensor.GetValue(0);
 
         inQueueInput.FreeTensor(tileLocal);

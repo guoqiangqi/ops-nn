@@ -47,7 +47,7 @@ private:
     constexpr static int64_t WS_RESERVE = 1024 * 1024;
     constexpr static int64_t ALIGN_BYTES = 32;
     constexpr static int64_t VF_BYTES = platform::GetVRegSize();
-    constexpr static int64_t FLOAT_ALIGN_ELEM = ALIGN_BYTES / sizeof(float);  // 8
+    constexpr static int64_t FLOAT_ALIGN_ELEM = ALIGN_BYTES / sizeof(float); // 8
     constexpr static int64_t ALIGN_64 = 64;
 
     TPipe pipe_;
@@ -114,7 +114,8 @@ __aicore__ inline void GroupedQuantMaxRegbase<T, U, RoundMode>::Init(GM_ADDR x, 
     pipe_.InitBuffer(outQueueY_, bufferNum_, ubFactor_ * sizeof(U));
     pipe_.InitBuffer(scaleBuf_, numGroups_ * sizeof(float));
     pipe_.InitBuffer(groupListBuf_, numGroups_ * sizeof(int64_t));
-    pipe_.InitBuffer(maxBuf_, ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(float));
+    pipe_.InitBuffer(maxBuf_,
+                     ((numGroups_ + FLOAT_ALIGN_ELEM - 1) / FLOAT_ALIGN_ELEM * FLOAT_ALIGN_ELEM) * sizeof(float));
     pipe_.InitBuffer(zeroBuf_, numGroups_ * sizeof(float));
     pipe_.InitBuffer(
         inQueueGroupMax_, Num_1,
@@ -213,7 +214,7 @@ __aicore__ inline void GroupedQuantMaxRegbase<T, U, RoundMode>::Process()
     int32_t eventIDVToMTE3 = GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3);
     SetFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
     WaitFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
-    
+
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(numGroups_ * sizeof(float)), 0, 0, 0};
     DataCopyPad<float>(coreGroupMaxGm_[coreIdx_ * numGroups_], tileMaxLocal, copyParams);
 }
@@ -243,9 +244,9 @@ __aicore__ inline void GroupedQuantMaxRegbase<T, U, RoundMode>::Compute(int64_t 
     LocalTensor<T> xLocal = inQueueX_.DeQue<T>();
     LocalTensor<U> outLocal = outQueueY_.AllocTensor<U>();
 
-    __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
-    __local_mem__ U* outLocalAddr = (__local_mem__ U*)outLocal.GetPhyAddr();
-    __local_mem__ float* maxAddr = (__local_mem__ float*)maxLocal.GetPhyAddr();
+    __ubuf__ T* xLocalAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
+    __ubuf__ U* outLocalAddr = (__ubuf__ U*)outLocal.GetPhyAddr();
+    __ubuf__ float* maxAddr = (__ubuf__ float*)maxLocal.GetPhyAddr();
 
     uint16_t vfLoopNum = (dataCount + VL_ - 1) / VL_;
 
@@ -306,8 +307,8 @@ __aicore__ inline void GroupedQuantMaxRegbase<T, U, RoundMode>::Compute(int64_t 
         }
 
         AscendC::Reg::Reduce<Reg::ReduceType::MAX>(vregTileMaxFp32, vregTileMaxFp32, maskAll);
-        AscendC::Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-            ((__local_mem__ float*)maxAddr + groupIndex), vregTileMaxFp32, maskOne);
+        AscendC::Reg::StoreAlign<float, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)maxAddr + groupIndex),
+                                                                                vregTileMaxFp32, maskOne);
     }
 
     inQueueX_.FreeTensor(xLocal);
@@ -341,8 +342,8 @@ __aicore__ inline void GroupedQuantMaxRegbase<T, U, RoundMode>::MergeAmax()
     inQueueGroupMax_.EnQue(groupMaxLocal);
     groupMaxLocal = inQueueGroupMax_.DeQue<float>();
 
-    __local_mem__ float* groupMaxLocalAddr = (__local_mem__ float*)groupMaxLocal.GetPhyAddr();
-    __local_mem__ T* amaxLocalAddr = (__local_mem__ T*)amaxLocal.GetPhyAddr();
+    __ubuf__ float* groupMaxLocalAddr = (__ubuf__ float*)groupMaxLocal.GetPhyAddr();
+    __ubuf__ T* amaxLocalAddr = (__ubuf__ T*)amaxLocal.GetPhyAddr();
 
     __VEC_SCOPE__
     {

@@ -219,7 +219,7 @@ __aicore__ inline void SoftmaxGradExtAR<T>::NormComputeSmallR(const int64_t aSiz
                 Mul(reg2_1, reg0_1, reg1_1, pMask);
 
                 Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(reg2_1, reg2, reg2_1, pMask);
-                Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(reg2, reg2_1, pMask);
+                Move<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(reg2, reg2_1, pMask);
                 Reduce<ReduceType::SUM>(reg2, reg2, pFull);
                 Duplicate(reg2, reg2, pFull);
 
@@ -264,10 +264,10 @@ __aicore__ inline void SoftmaxGradExtAR<T>::NormCompute(const int64_t aSize)
     uint16_t outerLoopTimes = aSize;                                                     // 外部循环次数
     uint16_t tailFoldLoopTimes = ceilVLCount - floorVLCount;                             // 尾部折叠次数
     uint32_t tailFoldElemCount = static_cast<uint32_t>(tl_->r - floorVLCount * VL_FP32); // 尾部折叠部分的数据量
-    uint16_t mainFoldLoopTimes = floorVLCount - foldPoint;          // 主折叠循环的循环次数
-    uint16_t unFoldLoopTimes = foldPoint + foldPoint - ceilVLCount; // 未折叠展开部分的循环次数
-    uint32_t outerLoopStride = tl_->rAligned;                       // 总列数，对齐后维度
-    uint32_t innerLoopStride = VL_FP32;                             // 向量寄存器大小
+    uint16_t mainFoldLoopTimes = floorVLCount - foldPoint;                               // 主折叠循环的循环次数
+    uint16_t unFoldLoopTimes = foldPoint + foldPoint - ceilVLCount;                      // 未折叠展开部分的循环次数
+    uint32_t outerLoopStride = tl_->rAligned;                                            // 总列数，对齐后维度
+    uint32_t innerLoopStride = VL_FP32;                                                  // 向量寄存器大小
     uint32_t outerLoopDstStride = ops::Aligned(
         static_cast<int64_t>(foldPoint), static_cast<int64_t>(platform::GetUbBlockSize() / sizeof(float))); // 外部循环
 
@@ -293,11 +293,11 @@ __aicore__ inline void SoftmaxGradExtAR<T>::NormCompute(const int64_t aSize)
     {
         AscendC::MicroAPI::MaskReg pFull = AscendC::MicroAPI::CreateMask<
             float, AscendC::MicroAPI::MaskPattern::ALL>(); // 创建一个全掩码pFull，表示所有元素都参与计算
-        AscendC::MicroAPI::UnalignRegForStore UReg; // 创建一个未对齐寄存器Ureg，用于处理非对齐内存访问
+        AscendC::MicroAPI::UnalignRegForStore UReg;        // 创建一个未对齐寄存器Ureg，用于处理非对齐内存访问
 
         for (uint16_t i = 0; i < outerLoopTimes; i++) { // 外部循环
             dst = (__ubuf__ float*)reduceSumTempTensor.GetPhyAddr() +
-                  i * outerLoopDstStride; // 每次更新目标地址，指向当前外循环迭代的起始位置
+                  i * outerLoopDstStride;                      // 每次更新目标地址，指向当前外循环迭代的起始位置
             for (uint16_t j = 0; j < mainFoldLoopTimes; j++) { // 主折叠循环
                 AscendC::MicroAPI::RegTensor<float> reg0, reg1, reg0_1, reg1_1, reg2, reg2_1;
                 LoadTensorForDtypeTIn(foldX0A, reg0, pFull, i * outerLoopStride + j * innerLoopStride);
@@ -331,7 +331,7 @@ __aicore__ inline void SoftmaxGradExtAR<T>::NormCompute(const int64_t aSize)
                 Mul(reg2_1, reg1, reg1_1, pMask);
 
                 Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(reg2_1, reg2, reg2_1, pMask);
-                Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(reg2, reg2_1, pMask);
+                Move<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(reg2, reg2_1, pMask);
                 Reduce<ReduceType::SUM>(reg2, reg2, pFull);
                 AscendC::MicroAPI::StoreUnAlign((__ubuf__ float*&)dst, reg2, UReg, 1);
             }
@@ -431,7 +431,7 @@ __aicore__ inline void SoftmaxGradExtAR<T>::NormComputePost(
                 LoadAlign(reg0, (__ubuf__ float*)sumTmpA + i * stride);
                 LoadAlign(reg1, (__ubuf__ float*)sumTmpB + i * stride);
                 Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(reg1, reg0, reg1, pMask);
-                Copy<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(reg0, reg1, pMask);
+                Move<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(reg0, reg1, pMask);
                 Reduce<ReduceType::SUM>(reg2, reg0, pFull);
                 Duplicate(reg2, reg2, pFull);
                 uint32_t sreg0 = static_cast<uint32_t>(oriR);
@@ -459,10 +459,10 @@ __aicore__ inline void SoftmaxGradExtAR<T>::LoadTensorForDtypeTIn(__ubuf__ T* sr
                                                                   uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
-        DataCopy<float, LoadDist::DIST_NORM>(dst, (__ubuf__ float*)src + offset);
+        LoadAlign<float, LoadDist::DIST_NORM>(dst, (__ubuf__ float*)src + offset);
     } else { // fp16、bf16
         RegTensor<T> xFp16;
-        DataCopy<T, LoadDist::DIST_UNPACK_B16>(xFp16, ((__ubuf__ T*)src + offset));
+        LoadAlign<T, LoadDist::DIST_UNPACK_B16>(xFp16, ((__ubuf__ T*)src + offset));
         Cast<float, T, castTraitFp16ToFp32>(dst, xFp16, preg);
     }
 }
@@ -508,11 +508,11 @@ __aicore__ inline void SoftmaxGradExtAR<T>::StoreTensorForDtypeTOut(__ubuf__ T* 
                                                                     AscendC::MicroAPI::MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
-        DataCopy<T, AscendC::MicroAPI::StoreDist::DIST_NORM>(dst + offset, src, preg);
+        StoreAlign<T, AscendC::MicroAPI::StoreDist::DIST_NORM>(dst + offset, src, preg);
     } else {
         AscendC::MicroAPI::RegTensor<T> xFp16;
         Cast<T, float, castTraitFp32ToFp16>(xFp16, src, preg);
-        DataCopy<T, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(dst + offset, xFp16, preg);
+        StoreAlign<T, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(dst + offset, xFp16, preg);
     }
 }
 

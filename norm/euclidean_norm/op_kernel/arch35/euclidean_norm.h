@@ -235,10 +235,10 @@ __simd_vf__ inline void Phase2PostElewiseVfImpl(__ubuf__ float* srcPtr, __ubuf__
 
 // UB 内一根轴的描述（innermost-first 排列）
 struct UBAxisDesc {
-    int32_t gmIdx;  // 该轴在 tilingdata.axisShape / axisStride 中的下标
-    int64_t ubSize; // 该轴在 UB 中的有效长度（split 轴为 aLen/rLen，其它为整根 axisShape）
+    int32_t gmIdx;      // 该轴在 tilingdata.axisShape / axisStride 中的下标
+    int64_t ubSize;     // 该轴在 UB 中的有效长度（split 轴为 aLen/rLen，其它为整根 axisShape）
     int64_t paddedSize; // 该轴在 UB 中的占位长度（含 LastA/LastR 行宽 CeilAlign / split 轴 rUbFactor·aUbFactor[Align]）
-    int64_t gmStride; // 该轴在 GM 上的 stride（元素，来自 axisStride）
+    int64_t gmStride;   // 该轴在 GM 上的 stride（元素，来自 axisStride）
 };
 
 template <typename DType, bool isTailR>
@@ -964,7 +964,7 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::MergeTmpBufVf()
 }
 
 // ════════════════════════════════════════════════════════════════════════════
-// ReduceRPattern：AscendC::ReduceSum<fp32, AR/RA>
+// ReduceRPattern：AscendC::Reduce<ReduceType::SUM, fp32, AR/RA>
 //   src = tmpBuf[0]，dst = tmpBuf[1]（src/dst 不可重叠）
 //
 // srcShape 顺序：{外层维, 内层维}。
@@ -984,12 +984,14 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::ReduceRPattern()
 
     if constexpr (isTailR) {
         uint32_t srcShape[2] = {aBundle, rBundle};
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, /*isReuseSource=*/true>(dst, src, srcShape,
-                                                                                        /*srcInnerPad=*/true);
+        AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::AR, /*isReuseSource=*/true>(
+            dst, src, srcShape,
+            /*srcInnerPad=*/true);
     } else {
         uint32_t srcShape[2] = {rBundle, aBundle};
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, /*isReuseSource=*/true>(dst, src, srcShape,
-                                                                                        /*srcInnerPad=*/true);
+        AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::RA, /*isReuseSource=*/true>(
+            dst, src, srcShape,
+            /*srcInnerPad=*/true);
     }
 }
 
@@ -1233,7 +1235,7 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::DoOneAChunkGroup(int
             }
         }
         MergeTmpBufVf();            // VF: tmpBuf[0] += tmpBuf[1]
-        ReduceRPattern();           // ReduceSum<AR/RA>: tmpBuf[0]→tmpBuf[1]，消解内层 R
+        ReduceRPattern();           // Reduce<ReduceType::SUM, AR/RA>: tmpBuf[0]→tmpBuf[1]，消解内层 R
         DoCachingVf(GetCacheID(i)); // VF: tmpBuf[1] → cacheBuf[GetCacheID(i)]，二分累加
     }
 
@@ -1328,7 +1330,7 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::Phase1OutputToWorksp
 // 数据流（每个 aLoop）:
 //   workspace[0:rGroupCnt_-1][a_off:a_off+aLen-1]
 //     ──(MTE2 DataCopyPad)→ preInBuf [rGroupCnt_, a_len_ub]  fp32
-//     ──(ReduceSum<RA, srcInnerPad=true>)→ tmpBuf[0]          fp32, shape [a_len_ub]
+//     ──(Reduce<ReduceType::SUM, RA, srcInnerPad=true>)→ tmpBuf[0]          fp32, shape [a_len_ub]
 //     ──(VF Sqrt + Cast→D_T)→ outBuf                          D_T, shape [a_len]
 //     ──(MTE3 DataCopyPad)→ yGm_[a_off:a_off+aLen-1]          D_T
 // ────────────────────────────────────────────────────────────────────────────
@@ -1414,7 +1416,7 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::Phase2Process()
         preInQue_.EnQue(preInLocal);
         auto preInDeq = preInQue_.DeQue<float>();
 
-        // ── 3b) ReduceSum<fp32, RA, srcInnerPad=true> ──
+        // ── 3b) Reduce<ReduceType::SUM, fp32, RA, srcInnerPad=true> ──
         // Pattern RA: srcShape = {outerR, innerA} = {rGroupCnt_, a_len_ub}
         //   沿 outer R 维 reduce，保留 inner A 维 → dst shape [a_len_ub]
         // srcInnerPad=true: inner A 维有 right-padding (a_len_ub ≥ a_len)，
@@ -1423,7 +1425,7 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::Phase2Process()
         {
             auto tmpAll = tmpBuf_.Get<float>();
             uint32_t srcShape[2] = {static_cast<uint32_t>(rGroupCnt_), static_cast<uint32_t>(a_len_ub)};
-            ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(tmpAll, preInDeq, srcShape, true);
+            Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::RA, true>(tmpAll, preInDeq, srcShape, true);
         }
         preInQue_.FreeTensor(preInDeq); // Reduce 后立即释放，不等到循环末尾
 

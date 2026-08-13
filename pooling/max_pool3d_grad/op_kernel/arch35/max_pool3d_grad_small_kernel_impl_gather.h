@@ -79,7 +79,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::ProcessW(
-    __local_mem__ TYPE_ORIG_X* computeAddr, int32_t hOffset, uint16_t wStrideOffset, uint16_t hInputActualPad,
+    __ubuf__ TYPE_ORIG_X* computeAddr, int32_t hOffset, uint16_t wStrideOffset, uint16_t hInputActualPad,
     MicroAPI::RegTensor<int32_t>& indexReg, uint16_t dKernel, uint16_t hKernel, uint16_t wKernel, uint16_t repeatElem,
     MicroAPI::RegTensor<int32_t>& maxIndexReg, uint32_t dDilation, uint32_t hDilation, uint32_t wDilation)
 {
@@ -93,7 +93,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     MicroAPI::MaskReg neMask;
     MicroAPI::MaskReg gtMask;
     MicroAPI::MaskReg tmpMask;
-    MicroAPI::UnalignReg u0;
+    MicroAPI::UnalignRegForStore u0;
 
     SetNegInfReg<TYPE_ORIG_X>(maxReg);
 
@@ -107,20 +107,19 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                 int32_t offset = static_cast<int32_t>(hOffset + relIndex);
                 MicroAPI::Adds(indexWithOffset, indexReg, offset, allMaskU32);
                 if constexpr (std::is_same<TYPE_ORIG_X, float>::value) {
-                    MicroAPI::DataCopyGather(calcReg, computeAddr, (MicroAPI::RegTensor<uint32_t>&)indexWithOffset,
-                                             gatherMask);
+                    MicroAPI::Gather(calcReg, computeAddr, (MicroAPI::RegTensor<uint32_t>&)indexWithOffset, gatherMask);
                 } else {
                     MicroAPI::RegTensor<uint16_t> indexConvert;
                     MicroAPI::Pack(indexConvert, indexWithOffset);
-                    MicroAPI::DataCopyGather(calcReg, computeAddr, indexConvert, gatherMask);
+                    MicroAPI::Gather(calcReg, computeAddr, indexConvert, gatherMask);
                 }
                 MicroAPI::Compare<TYPE_ORIG_X, CMPMODE::GT>(gtMask, calcReg, maxReg, gatherMask);
                 MicroAPI::Compare<TYPE_ORIG_X, CMPMODE::NE>(neMask, calcReg, calcReg, gatherMask);
-                MicroAPI::MaskOr(gtMask, gtMask, neMask, gatherMask);
+                MicroAPI::Or(gtMask, gtMask, neMask, gatherMask);
                 if constexpr (sizeof(int32_t) / sizeof(TYPE_ORIG_X) == 1) {
                     MicroAPI::Select(maxIndexReg, indexWithOffset, maxIndexReg, gtMask);
                 } else {
-                    MicroAPI::MaskUnPack(tmpMask, gtMask);
+                    MicroAPI::UnPack(tmpMask, gtMask);
                     MicroAPI::Select(maxIndexReg, indexWithOffset, maxIndexReg, tmpMask);
                 }
                 MicroAPI::Max(maxReg, maxReg, calcReg, gatherMask);
@@ -152,7 +151,7 @@ Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::ConvertInde
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::MultiNcGather(
-    __local_mem__ TYPE_ORIG_X* computeAddr, __local_mem__ TYPE_ARGMAX* argmaxAddr)
+    __ubuf__ TYPE_ORIG_X* computeAddr, __ubuf__ TYPE_ARGMAX* argmaxAddr)
 {
     uint16_t dKernel = tilingData_.dKernel;
     uint16_t hKernel = tilingData_.hKernel;
@@ -193,8 +192,8 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
         MicroAPI::RegTensor<int32_t> indexReg;
         MicroAPI::RegTensor<int32_t> maxIndexReg;
         MicroAPI::RegTensor<TYPE_ARGMAX> maxIndexConvertReg;
-        MicroAPI::UnalignReg u1;
-        __local_mem__ TYPE_ARGMAX* argmaxAddrLocal = argmaxAddr;
+        MicroAPI::UnalignRegForStore u1;
+        __ubuf__ TYPE_ARGMAX* argmaxAddrLocal = argmaxAddr;
         CalGatterIndex4D<int32_t>(indexReg, rate4D, num3D, rate3D, num2D, rate2D, wOutputActual, wStride);
         for (uint16_t nc = 0; nc < ncLoopTimes; nc++) {
             uint32_t wOffset = nc * ncBatchCount * dInputActualPad * hInputActualPad * wInputActualAlignedPad;
@@ -202,23 +201,23 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                      repeatsElem, maxIndexReg, dDilation, hDilation, wDilation);
             ConvertIndexWithoutPadAlignNc(maxIndexReg, wInputActualAlignedPad, hInputActualPad, left, wInput,
                                           hIndexBase, hInput, dIndexBase, maxIndexConvertReg, wOffset, num3D, rate4D);
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, repeatsElem);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, repeatsElem);
+            MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
         }
         uint32_t wOffsetTail = ncLoopTimes * ncBatchCount * dInputActualPad * hInputActualPad * wInputActualAlignedPad;
         ProcessW(computeAddr, wOffsetTail, wInputActualAlignedPad, hInputActualPad, indexReg, dKernel, hKernel, wKernel,
                  tailRepeatsElem, maxIndexReg, dDilation, hDilation, wDilation);
         ConvertIndexWithoutPadAlignNc(maxIndexReg, wInputActualAlignedPad, hInputActualPad, left, wInput, hIndexBase,
                                       hInput, dIndexBase, maxIndexConvertReg, wOffsetTail, num3D, rate4D);
-        MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, tailRepeatsElem);
-        MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+        MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, tailRepeatsElem);
+        MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
     }
     return;
 }
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::MultiDepGather(
-    __local_mem__ TYPE_ORIG_X* computeAddr, __local_mem__ TYPE_ARGMAX* argmaxAddr)
+    __ubuf__ TYPE_ORIG_X* computeAddr, __ubuf__ TYPE_ARGMAX* argmaxAddr)
 {
     uint16_t wKernel = tilingData_.wKernel;
     uint16_t hKernel = tilingData_.hKernel;
@@ -261,8 +260,8 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
             MicroAPI::RegTensor<int32_t> indexReg;
             MicroAPI::RegTensor<int32_t> maxIndexReg;
             MicroAPI::RegTensor<TYPE_ARGMAX> maxIndexConvertReg;
-            MicroAPI::UnalignReg u1;
-            __local_mem__ TYPE_ARGMAX* argmaxAddrLocal = argmaxAddr;
+            MicroAPI::UnalignRegForStore u1;
+            __ubuf__ TYPE_ARGMAX* argmaxAddrLocal = argmaxAddr;
             CalGatterIndex3D<int32_t>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
             argmaxAddrLocal = argmaxAddr + nc * dOutputActual * hOutputActual * wOutputActual;
             int32_t ncInputOffset = nc * dInputActualPad * hInputActualPad * wInputActualAlignedPad;
@@ -273,8 +272,8 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                          wKernel, repeatsElem, maxIndexReg, dDilation, hDilation, wDilation);
                 ConvertIndexWithoutPadAlign(maxIndexReg, wInputActualAlignedPad, hInputActualPad, left, wInput,
                                             hIndexBase, hInput, dIndexBase, maxIndexConvertReg, ncInputOffset);
-                MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, repeatsElem);
-                MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+                MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, repeatsElem);
+                MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
             }
             int32_t wOffsetTail = ncInputOffset +
                                   dLoopTimes * dBatchCount * dStride * hInputActualPad * wInputActualAlignedPad;
@@ -282,8 +281,8 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                      wKernel, tailRepeatsElem, maxIndexReg, dDilation, hDilation, wDilation);
             ConvertIndexWithoutPadAlign(maxIndexReg, wInputActualAlignedPad, hInputActualPad, left, wInput, hIndexBase,
                                         hInput, dIndexBase, maxIndexConvertReg, ncInputOffset);
-            MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, tailRepeatsElem);
-            MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+            MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, tailRepeatsElem);
+            MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
         }
     }
     return;
@@ -291,7 +290,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::MultiRowGather(
-    __local_mem__ TYPE_ORIG_X* computeAddr, __local_mem__ TYPE_ARGMAX* argmaxAddr)
+    __ubuf__ TYPE_ORIG_X* computeAddr, __ubuf__ TYPE_ARGMAX* argmaxAddr)
 {
     uint16_t dKernel = tilingData_.dKernel;
     uint32_t wStride = tilingData_.wStride;
@@ -333,8 +332,8 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                 MicroAPI::RegTensor<int32_t> indexReg;
                 MicroAPI::RegTensor<int32_t> maxIndexReg;
                 MicroAPI::RegTensor<TYPE_ARGMAX> maxIndexConvertReg;
-                MicroAPI::UnalignReg u1;
-                __local_mem__ TYPE_ARGMAX* argmaxAddrLocal;
+                MicroAPI::UnalignRegForStore u1;
+                __ubuf__ TYPE_ARGMAX* argmaxAddrLocal;
                 int32_t ncInputOffset = nc * dInputActualPad * hInputActualPad * wInputActualAlignedPad;
                 argmaxAddrLocal = argmaxAddr + nc * dOutputActual * hOutputActual * wOutputActual +
                                   dLoop * hOutputActual * wOutputActual;
@@ -346,8 +345,8 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                              wKernel, repeatsElem, maxIndexReg, dDilation, hDilation, wDilation);
                     ConvertIndexWithoutPadAlign(maxIndexReg, wInputActualAlignedPad, hInputActualPad, left, wInput,
                                                 hIndexBase, hInput, dIndexBase, maxIndexConvertReg, ncInputOffset);
-                    MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, repeatsElem);
-                    MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+                    MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, repeatsElem);
+                    MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
                 }
                 int32_t wOffsetTail = ncInputOffset + dLoop * dStride * hInputActualPad * wInputActualAlignedPad +
                                       hLoopTimes * hBatchCount * hStride * wInputActualAlignedPad;
@@ -355,8 +354,8 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                          wKernel, tailRepeatsElem, maxIndexReg, dDilation, hDilation, wDilation);
                 ConvertIndexWithoutPadAlign(maxIndexReg, wInputActualAlignedPad, hInputActualPad, left, wInput,
                                             hIndexBase, hInput, dIndexBase, maxIndexConvertReg, ncInputOffset);
-                MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, tailRepeatsElem);
-                MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+                MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, tailRepeatsElem);
+                MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
             }
         }
     }
@@ -365,7 +364,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::SingleRowGather(
-    __local_mem__ TYPE_ORIG_X* computeAddr, __local_mem__ TYPE_ARGMAX* argmaxAddr)
+    __ubuf__ TYPE_ORIG_X* computeAddr, __ubuf__ TYPE_ARGMAX* argmaxAddr)
 {
     uint16_t loopW = wArgmaxActual_ / vlT2_;
     uint16_t repeatsElem = vlT2_;
@@ -404,7 +403,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                     MicroAPI::RegTensor<int32_t> indexReg;
                     MicroAPI::RegTensor<int32_t> maxIndexReg;
                     MicroAPI::RegTensor<TYPE_ARGMAX> maxIndexConvertReg;
-                    MicroAPI::UnalignReg u1;
+                    MicroAPI::UnalignRegForStore u1;
                     MicroAPI::Arange(indexReg, static_cast<int32_t>(0));
                     MicroAPI::MaskReg preg = MicroAPI::CreateMask<TYPE_ORIG_X, MicroAPI::MaskPattern::ALL>();
                     MicroAPI::Muls(indexReg, indexReg, static_cast<int32_t>(wStride), preg);
@@ -413,7 +412,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                     int32_t ncOutOffset = nc * dOutputActual * hOutputActual * wOutputActual;
                     int32_t vfMaxAddrOffset = ncOutOffset + dLoop * hOutputActual * wOutputActual +
                                               hLoop * wOutputActual;
-                    __local_mem__ TYPE_ARGMAX* argmaxAddrLocal = argmaxAddr + vfMaxAddrOffset;
+                    __ubuf__ TYPE_ARGMAX* argmaxAddrLocal = argmaxAddr + vfMaxAddrOffset;
                     for (uint16_t wLoop = 0; wLoop < loopW; wLoop++) {
                         int32_t wOffset = ncInOffset + dLoop * dStride * hInputActualPad * wInputActualAlignedPad +
                                           hLoop * wInputActualAlignedPad * hStride + wLoop * repeatsElem * wStride;
@@ -422,8 +421,8 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 
                         ConvertIndexWithoutPadAlign(maxIndexReg, wInputActualAlignedPad, hInputActualPad, left, wInput,
                                                     hIndexBase, hInput, dIndexBase, maxIndexConvertReg, ncInOffset);
-                        MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, repeatsElem);
-                        MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+                        MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, repeatsElem);
+                        MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
                     }
                     int32_t wOffsetTail = ncInOffset + dLoop * dStride * hInputActualPad * wInputActualAlignedPad +
                                           hLoop * wInputActualAlignedPad * hStride + loopW * repeatsElem * wStride;
@@ -431,8 +430,8 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                              hKernel, wKernel, tailRepeatsElem, maxIndexReg, dDilation, hDilation, wDilation);
                     ConvertIndexWithoutPadAlign(maxIndexReg, wInputActualAlignedPad, hInputActualPad, left, wInput,
                                                 hIndexBase, hInput, dIndexBase, maxIndexConvertReg, ncInOffset);
-                    MicroAPI::DataCopyUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, tailRepeatsElem);
-                    MicroAPI::DataCopyUnAlignPost(argmaxAddrLocal, u1, 0);
+                    MicroAPI::StoreUnAlign(argmaxAddrLocal, maxIndexConvertReg, u1, tailRepeatsElem);
+                    MicroAPI::StoreUnAlignPost(argmaxAddrLocal, u1, 0);
                 }
             }
         }
@@ -442,43 +441,42 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::DupBufferNegInf(
-    __local_mem__ TYPE_ORIG_X* dstAddr, uint32_t repeatElm, uint16_t loop, uint32_t tail)
+    __ubuf__ TYPE_ORIG_X* dstAddr, uint32_t repeatElm, uint16_t loop, uint32_t tail)
 {
     MicroAPI::RegTensor<TYPE_ORIG_X> v0;
     SetNegInfReg<TYPE_ORIG_X>(v0);
     MicroAPI::MaskReg preg = MicroAPI::CreateMask<TYPE_ORIG_X, MicroAPI::MaskPattern::ALL>();
     uint32_t maskCount = tail;
     for (uint16_t i = 0; i < loop; i++) {
-        MicroAPI::DataCopy<TYPE_ORIG_X, MicroAPI::PostLiteral::POST_MODE_UPDATE>(dstAddr, v0, repeatElm, preg);
+        MicroAPI::StoreAlign<TYPE_ORIG_X, MicroAPI::PostLiteral::POST_MODE_UPDATE>(dstAddr, v0, repeatElm, preg);
     }
     preg = MicroAPI::UpdateMask<TYPE_ORIG_X>(maskCount);
-    MicroAPI::DataCopy<TYPE_ORIG_X, MicroAPI::PostLiteral::POST_MODE_UPDATE>(dstAddr, v0, repeatElm, preg);
+    MicroAPI::StoreAlign<TYPE_ORIG_X, MicroAPI::PostLiteral::POST_MODE_UPDATE>(dstAddr, v0, repeatElm, preg);
 }
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::CopyToCalcBuffer(
-    __local_mem__ TYPE_ORIG_X* dstAddr, __local_mem__ TYPE_ORIG_X* srcAddr, uint16_t batch, uint16_t deps,
-    uint16_t rows, uint16_t loopCols, uint16_t tailCols, uint32_t repeatElm, uint32_t srcBatchStride,
-    uint32_t srcDepStride, uint32_t srcRowStride, uint32_t dstBatchStride, uint32_t dstDepStride, uint32_t dstRowStride,
-    uint32_t dstDepOffset, uint32_t dstRowOffset, uint32_t dstColOffset)
+    __ubuf__ TYPE_ORIG_X* dstAddr, __ubuf__ TYPE_ORIG_X* srcAddr, uint16_t batch, uint16_t deps, uint16_t rows,
+    uint16_t loopCols, uint16_t tailCols, uint32_t repeatElm, uint32_t srcBatchStride, uint32_t srcDepStride,
+    uint32_t srcRowStride, uint32_t dstBatchStride, uint32_t dstDepStride, uint32_t dstRowStride, uint32_t dstDepOffset,
+    uint32_t dstRowOffset, uint32_t dstColOffset)
 {
     MicroAPI::RegTensor<TYPE_ORIG_X> v0;
-    MicroAPI::UnalignReg u0;
+    MicroAPI::UnalignRegForStore u0;
     for (uint16_t i = 0; i < batch; i++) {
         for (uint16_t t = 0; t < deps; t++) {
             for (uint16_t j = 0; j < rows; j++) {
-                __local_mem__ TYPE_ORIG_X* curSrcAddr = srcAddr + i * srcBatchStride + t * srcDepStride +
-                                                        j * srcRowStride;
-                __local_mem__ TYPE_ORIG_X* curDstAddr = dstAddr + i * dstBatchStride +
-                                                        (t + dstDepOffset) * dstDepStride +
-                                                        (j + dstRowOffset) * dstRowStride + dstColOffset;
+                __ubuf__ TYPE_ORIG_X* curSrcAddr = srcAddr + i * srcBatchStride + t * srcDepStride + j * srcRowStride;
+                __ubuf__ TYPE_ORIG_X* curDstAddr = dstAddr + i * dstBatchStride + (t + dstDepOffset) * dstDepStride +
+                                                   (j + dstRowOffset) * dstRowStride + dstColOffset;
                 for (uint16_t k = 0; k < loopCols; k++) {
-                    MicroAPI::DataCopy<TYPE_ORIG_X, MicroAPI::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, repeatElm);
-                    MicroAPI::DataCopyUnAlign(curDstAddr, v0, u0, repeatElm);
+                    MicroAPI::LoadAlign<TYPE_ORIG_X, MicroAPI::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr,
+                                                                                              repeatElm);
+                    MicroAPI::StoreUnAlign(curDstAddr, v0, u0, repeatElm);
                 }
-                MicroAPI::DataCopy<TYPE_ORIG_X, MicroAPI::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, repeatElm);
-                MicroAPI::DataCopyUnAlign(curDstAddr, v0, u0, tailCols);
-                MicroAPI::DataCopyUnAlignPost(curDstAddr, u0, 0);
+                MicroAPI::LoadAlign<TYPE_ORIG_X, MicroAPI::PostLiteral::POST_MODE_UPDATE>(v0, curSrcAddr, repeatElm);
+                MicroAPI::StoreUnAlign(curDstAddr, v0, u0, tailCols);
+                MicroAPI::StoreUnAlignPost(curDstAddr, u0, 0);
             }
         }
     }
@@ -486,7 +484,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::DupAndCopyToCalcBuffer(
-    __local_mem__ TYPE_ORIG_X* dstAddr, __local_mem__ TYPE_ORIG_X* srcAddr)
+    __ubuf__ TYPE_ORIG_X* dstAddr, __ubuf__ TYPE_ORIG_X* srcAddr)
 {
     uint16_t loopCols = wInputActualNoPad_ / vlT1_;
     uint16_t tailCols = wInputActualNoPad_ - loopCols * vlT1_;

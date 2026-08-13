@@ -41,8 +41,8 @@ template <typename T>
 __aicore__ inline void SubwordWidenToI32(const LocalTensor<int32_t>& dst, const LocalTensor<T>& src, uint32_t n)
 {
     constexpr uint32_t VL_B32 = GetVecLen() / sizeof(uint32_t);
-    __local_mem__ T* srcAddr = (__local_mem__ T*)src.GetPhyAddr();
-    __local_mem__ int32_t* dstAddr = (__local_mem__ int32_t*)dst.GetPhyAddr();
+    __ubuf__ T* srcAddr = (__ubuf__ T*)src.GetPhyAddr();
+    __ubuf__ int32_t* dstAddr = (__ubuf__ int32_t*)dst.GetPhyAddr();
     uint16_t loopTimes = (n + VL_B32 - 1) / VL_B32;
     __VEC_SCOPE__
     {
@@ -53,8 +53,8 @@ __aicore__ inline void SubwordWidenToI32(const LocalTensor<int32_t>& dst, const 
             auto dstReg = MicroAPI::CreateAddrReg<int32_t>(i, static_cast<uint16_t>(VL_B32));
             auto srcReg = MicroAPI::CreateAddrReg<T>(i, static_cast<uint16_t>(VL_B32));
             preg = MicroAPI::UpdateMask<int32_t>(sregMask);
-            MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK4_B8>(srcValue, srcAddr, srcReg);
-            MicroAPI::DataCopy<int32_t, MicroAPI::StoreDist::DIST_NORM>(
+            MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_UNPACK4_B8>(srcValue, srcAddr, srcReg);
+            MicroAPI::StoreAlign<int32_t, MicroAPI::StoreDist::DIST_NORM>(
                 dstAddr, (MicroAPI::RegTensor<int32_t>&)srcValue, dstReg, preg);
         }
     }
@@ -64,8 +64,8 @@ template <typename T>
 __aicore__ inline void SubwordNarrowFromI32(const LocalTensor<T>& dst, const LocalTensor<int32_t>& src, uint32_t n)
 {
     constexpr uint32_t VL_B32 = GetVecLen() / sizeof(uint32_t);
-    __local_mem__ int32_t* srcAddr = (__local_mem__ int32_t*)src.GetPhyAddr();
-    __local_mem__ T* dstAddr = (__local_mem__ T*)dst.GetPhyAddr();
+    __ubuf__ int32_t* srcAddr = (__ubuf__ int32_t*)src.GetPhyAddr();
+    __ubuf__ T* dstAddr = (__ubuf__ T*)dst.GetPhyAddr();
     uint16_t loopTimes = (n + VL_B32 - 1) / VL_B32;
     __VEC_SCOPE__
     {
@@ -76,9 +76,9 @@ __aicore__ inline void SubwordNarrowFromI32(const LocalTensor<T>& dst, const Loc
             auto srcReg = MicroAPI::CreateAddrReg<int32_t>(i, static_cast<uint16_t>(VL_B32));
             auto dstReg = MicroAPI::CreateAddrReg<T>(i, static_cast<uint16_t>(VL_B32));
             preg = MicroAPI::UpdateMask<int32_t>(sregMask);
-            MicroAPI::DataCopy<int32_t, MicroAPI::LoadDist::DIST_NORM>(srcValue, srcAddr, srcReg);
-            MicroAPI::DataCopy<T, MicroAPI::StoreDist::DIST_PACK4_B32>(dstAddr, (MicroAPI::RegTensor<T>&)srcValue,
-                                                                       dstReg, preg);
+            MicroAPI::LoadAlign<int32_t, MicroAPI::LoadDist::DIST_NORM>(srcValue, srcAddr, srcReg);
+            MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_PACK4_B32>(dstAddr, (MicroAPI::RegTensor<T>&)srcValue,
+                                                                         dstReg, preg);
         }
     }
 }

@@ -63,32 +63,32 @@ constexpr AscendC::MicroAPI::CastTrait castTraitB322B16 = {
 
 // Load T (fp16/fp32) from UB into an fp32 register (fp16 is unpacked+cast).
 template <typename T>
-__aicore__ inline void LoadTAsF32(__local_mem__ T* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
+__aicore__ inline void LoadTAsF32(__ubuf__ T* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
-        DataCopy<float, LoadDist::DIST_NORM>(dst, src + offset);
+        LoadAlign<float, LoadDist::DIST_NORM>(dst, src + offset);
     } else {
         RegTensor<T> tmp;
-        DataCopy<T, LoadDist::DIST_UNPACK_B16>(tmp, src + offset);
+        LoadAlign<T, LoadDist::DIST_UNPACK_B16>(tmp, src + offset);
         Cast<float, T, castTraitB162B32>(dst, tmp, preg);
     }
 }
 
 // Store an fp32 register into UB as T (fp16 is cast+packed).
 template <typename T>
-__aicore__ inline void StoreF32AsT(__local_mem__ T* dst, RegTensor<float>& src, MaskReg& preg, uint32_t offset)
+__aicore__ inline void StoreF32AsT(__ubuf__ T* dst, RegTensor<float>& src, MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
-        DataCopy<float, StoreDist::DIST_NORM>(dst + offset, src, preg);
+        StoreAlign<float, StoreDist::DIST_NORM>(dst + offset, src, preg);
     } else {
         RegTensor<T> tmp;
         Cast<T, float, castTraitB322B16>(tmp, src, preg);
-        DataCopy<T, StoreDist::DIST_PACK_B32>(dst + offset, tmp, preg);
+        StoreAlign<T, StoreDist::DIST_PACK_B32>(dst + offset, tmp, preg);
     }
 }
 
 // rstd = (variance + eps)^(-1/2) over cLen fp32 elements (var/rstd are separate fp32 UB buffers).
-__aicore__ inline void ComputeRstd(__local_mem__ float* varUb, __local_mem__ float* rstdUb, uint32_t cLen)
+__aicore__ inline void ComputeRstd(__ubuf__ float* varUb, __ubuf__ float* rstdUb, uint32_t cLen)
 {
     uint16_t loopCnt = (cLen + VL_FP32 - 1) / VL_FP32;
     __VEC_SCOPE__
@@ -106,13 +106,13 @@ __aicore__ inline void ComputeRstd(__local_mem__ float* varUb, __local_mem__ flo
             Sqrt(s, var, preg);
             Duplicate(one, 1.0f, preg);
             Div(rstd, one, s, preg);
-            DataCopy(rstdUb + i * VL_FP32, rstd, preg);
+            StoreAlign(rstdUb + i * VL_FP32, rstd, preg);
         }
     }
 }
 
 // Zero a length-cLen fp32 accumulator buffer.
-__aicore__ inline void ZeroF32(__local_mem__ float* buf, uint32_t cLen)
+__aicore__ inline void ZeroF32(__ubuf__ float* buf, uint32_t cLen)
 {
     uint16_t loopCnt = (cLen + VL_FP32 - 1) / VL_FP32;
     __VEC_SCOPE__
@@ -123,7 +123,7 @@ __aicore__ inline void ZeroF32(__local_mem__ float* buf, uint32_t cLen)
         for (uint16_t i = 0; i < loopCnt; ++i) {
             preg = UpdateMask<float>(sreg);
             Duplicate(zero, 0.0f, preg);
-            DataCopy(buf + i * VL_FP32, zero, preg);
+            StoreAlign(buf + i * VL_FP32, zero, preg);
         }
     }
 }
@@ -138,12 +138,11 @@ __aicore__ inline void ZeroF32(__local_mem__ float* buf, uint32_t cLen)
  * mean/rstd/gamma and the four accumulators are fp32 UB buffers of length cAlign(>= cLen).
  */
 template <typename T>
-__aicore__ inline void Pass1Accumulate(__local_mem__ T* xUb, __local_mem__ T* dyUb, __local_mem__ float* meanUb,
-                                       __local_mem__ float* rstdUb, __local_mem__ float* gammaUb,
-                                       __local_mem__ float* accPdVarUb, __local_mem__ float* accPdMeanUb,
-                                       __local_mem__ float* accDgammaUb, __local_mem__ float* accDbetaUb,
-                                       __local_mem__ float* cDgammaUb, __local_mem__ float* cDbetaUb,
-                                       __local_mem__ float* cPdVarUb, __local_mem__ float* cPdMeanUb, uint32_t rows,
+__aicore__ inline void Pass1Accumulate(__ubuf__ T* xUb, __ubuf__ T* dyUb, __ubuf__ float* meanUb,
+                                       __ubuf__ float* rstdUb, __ubuf__ float* gammaUb, __ubuf__ float* accPdVarUb,
+                                       __ubuf__ float* accPdMeanUb, __ubuf__ float* accDgammaUb,
+                                       __ubuf__ float* accDbetaUb, __ubuf__ float* cDgammaUb, __ubuf__ float* cDbetaUb,
+                                       __ubuf__ float* cPdVarUb, __ubuf__ float* cPdMeanUb, uint32_t rows,
                                        uint32_t cLen, uint32_t rowStride)
 {
     uint16_t cLoop = (cLen + VL_FP32 - 1) / VL_FP32;
@@ -233,14 +232,14 @@ __aicore__ inline void Pass1Accumulate(__local_mem__ T* xUb, __local_mem__ T* dy
                 Select(cPdVar, cPdVar, zeroReg, nanMask);
                 Move(accPdVar, kT, preg);
             }
-            DataCopy(accPdVarUb + cOff, accPdVar, preg);
-            DataCopy(accPdMeanUb + cOff, accPdMean, preg);
-            DataCopy(accDgammaUb + cOff, accDgamma, preg);
-            DataCopy(accDbetaUb + cOff, accDbeta, preg);
-            DataCopy(cDgammaUb + cOff, cDgamma, preg);
-            DataCopy(cDbetaUb + cOff, cDbeta, preg);
-            DataCopy(cPdVarUb + cOff, cPdVar, preg);
-            DataCopy(cPdMeanUb + cOff, cPdMean, preg);
+            StoreAlign(accPdVarUb + cOff, accPdVar, preg);
+            StoreAlign(accPdMeanUb + cOff, accPdMean, preg);
+            StoreAlign(accDgammaUb + cOff, accDgamma, preg);
+            StoreAlign(accDbetaUb + cOff, accDbeta, preg);
+            StoreAlign(cDgammaUb + cOff, cDgamma, preg);
+            StoreAlign(cDbetaUb + cOff, cDbeta, preg);
+            StoreAlign(cPdVarUb + cOff, cPdVar, preg);
+            StoreAlign(cPdMeanUb + cOff, cPdMean, preg);
         }
     }
 }
@@ -250,10 +249,9 @@ __aicore__ inline void Pass1Accumulate(__local_mem__ T* xUb, __local_mem__ T* dy
  * pdVar/pdMean are the FINAL per-channel reductions (fp32 UB); pd_x written as T.
  */
 template <typename T>
-__aicore__ inline void ComputePdx(__local_mem__ T* xUb, __local_mem__ T* dyUb, __local_mem__ T* pdxUb,
-                                  __local_mem__ float* meanUb, __local_mem__ float* rstdUb,
-                                  __local_mem__ float* gammaUb, __local_mem__ float* pdVarUb,
-                                  __local_mem__ float* pdMeanUb, uint32_t rows, uint32_t cLen, uint32_t rowStride,
+__aicore__ inline void ComputePdx(__ubuf__ T* xUb, __ubuf__ T* dyUb, __ubuf__ T* pdxUb, __ubuf__ float* meanUb,
+                                  __ubuf__ float* rstdUb, __ubuf__ float* gammaUb, __ubuf__ float* pdVarUb,
+                                  __ubuf__ float* pdMeanUb, uint32_t rows, uint32_t cLen, uint32_t rowStride,
                                   float twoOverM, float oneOverM)
 {
     uint16_t cLoop = (cLen + VL_FP32 - 1) / VL_FP32;
@@ -290,7 +288,7 @@ __aicore__ inline void ComputePdx(__local_mem__ T* xUb, __local_mem__ T* dyUb, _
 
 // Cast a length-cLen fp32 buffer to T (used for writing dgamma/dbeta directly when N == 1).
 template <typename T>
-__aicore__ inline void CastF32ToT(__local_mem__ float* srcUb, __local_mem__ T* dstUb, uint32_t cLen)
+__aicore__ inline void CastF32ToT(__ubuf__ float* srcUb, __ubuf__ T* dstUb, uint32_t cLen)
 {
     uint16_t loopCnt = (cLen + VL_FP32 - 1) / VL_FP32;
     __VEC_SCOPE__

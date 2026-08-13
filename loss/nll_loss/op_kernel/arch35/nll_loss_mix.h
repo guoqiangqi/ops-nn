@@ -568,7 +568,8 @@ public:
         SetFlag<HardEvent::MTE2_V>(eventMTE2ToV);
         WaitFlag<HardEvent::MTE2_V>(eventMTE2ToV);
         uint32_t srcShape[2] = {static_cast<uint32_t>(1), static_cast<uint32_t>(coreNum_)};
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(outBuffer, tmpBuffer, srcShape, false);
+        AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::AR, true>(outBuffer, tmpBuffer, srcShape,
+                                                                                    false);
     }
 
     __aicore__ inline void Process()

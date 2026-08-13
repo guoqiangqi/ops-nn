@@ -296,11 +296,11 @@ __aicore__ inline void SwigluGroupQuantGrad<T>::ApplyClampMask(LocalTensor<float
     LocalTensor<float> maskX0Local = x0TruncatedLocalTensor;
     LocalTensor<float> maskX1Local = x1TruncatedLocalTensor;
 
-    CompareScalar(maskX0U8Local, x0TruncatedLocalTensor, clampLimit, CMPMODE::LT, computeSize);
+    Compares(maskX0U8Local, x0TruncatedLocalTensor, clampLimit, CMPMODE::LT, computeSize);
     PipeBarrier<PIPE_V>();
-    CompareScalar(maskX1LeftU8Local, x1TruncatedLocalTensor, -clampLimit, CMPMODE::GT, computeSize);
+    Compares(maskX1LeftU8Local, x1TruncatedLocalTensor, -clampLimit, CMPMODE::GT, computeSize);
     PipeBarrier<PIPE_V>();
-    CompareScalar(maskX1RightU8Local, x1TruncatedLocalTensor, clampLimit, CMPMODE::LT, computeSize);
+    Compares(maskX1RightU8Local, x1TruncatedLocalTensor, clampLimit, CMPMODE::LT, computeSize);
     PipeBarrier<PIPE_V>();
     And(maskX1U8Local, maskX1LeftU8Local, maskX1RightU8Local, computeSize);
     PipeBarrier<PIPE_V>();
@@ -346,8 +346,8 @@ __aicore__ inline void SwigluGroupQuantGrad<T>::AccumulateGradWeight(LocalTensor
 
     if (hIdx == numHTiles - 1) {
         for (uint32_t t = 0; t < currentTileTokens; t++) {
-            ReduceSum<float>(gradWeightAccumLocalTensor[t * tileH], gradWeightAccumLocalTensor[t * tileH],
-                             tmpLocalTensor, tileH);
+            Reduce<ReduceType::SUM, float>(gradWeightAccumLocalTensor[t * tileH], gradWeightAccumLocalTensor[t * tileH],
+                                           tmpLocalTensor, tileH);
             PipeBarrier<PIPE_V>();
         }
     }

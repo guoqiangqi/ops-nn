@@ -69,7 +69,6 @@ using AscendC::Adds;
 using AscendC::CMPMODE;
 using AscendC::Compare;
 using AscendC::Compares;
-using AscendC::CompareScalar;
 using AscendC::DataCopyExtParams;
 using AscendC::DataCopyPad;
 using AscendC::DataCopyPadExtParams;
@@ -366,7 +365,7 @@ __aicore__ inline void ApplyProximalAdagrad<T, PAD_TAIL, HAS_L1>::Compute(int64_
                 // replaced by a dedicated mask buffer (e.g. add a maskBuf_ in
                 // Init or carve out the tail of threshBuf_).
                 LocalTensor<uint8_t> maskTensor = varOutLocal.template ReinterpretCast<uint8_t>();
-                CompareScalar(maskTensor, proxTmp, 0.0f, CMPMODE::GE, n);
+                Compares(maskTensor, proxTmp, 0.0f, CMPMODE::GE, n);
                 Select(proxTmp, maskTensor, threshTmp, scaleTmp, SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
 
                 // S5: scale = 1 + eta*l2

@@ -386,7 +386,7 @@ __aicore__ inline void SparseSliceDimension<T>::CopyInIndices(int64_t offset, in
         {(uint8_t)rightPaddingNum, (uint8_t)0},
     };
     NdDmaParams<int64_t, INDICES_TENSOR_RANK> params{loopInfo, NUM_ZERO};
-    DataCopy<int64_t, INDICES_TENSOR_RANK, config>(indicesUb, indicesGm_[offset * rankNumbers_], params);
+    StoreAlign<int64_t, INDICES_TENSOR_RANK, config>(indicesUb, indicesGm_[offset * rankNumbers_], params);
     indicesQueue_.EnQue(indicesUb);
 }
 
@@ -462,13 +462,13 @@ __aicore__ inline void SparseSliceDimension<T>::CompareMultiDim(const LocalTenso
 
         for (uint16_t dim = 0; dim < rankNum; dim++) {
             uint32_t sreg0 = count;
-            MicroAPI::DataCopy<uint32_t, MicroAPI::LoadDist::DIST_BRC_B32>(
+            MicroAPI::LoadAlign<uint32_t, MicroAPI::LoadDist::DIST_BRC_B32>(
                 vregLowerBoundLowerHalf, (__ubuf__ uint32_t*)(sliceStartAddr) + dim * DIGIT_TWO);
-            MicroAPI::DataCopy<int32_t, MicroAPI::LoadDist::DIST_BRC_B32>(
+            MicroAPI::LoadAlign<int32_t, MicroAPI::LoadDist::DIST_BRC_B32>(
                 vregLowerBoundHigherHalf, (__ubuf__ int32_t*)(sliceStartAddr) + dim * DIGIT_TWO + 1);
-            MicroAPI::DataCopy<uint32_t, MicroAPI::LoadDist::DIST_BRC_B32>(
+            MicroAPI::LoadAlign<uint32_t, MicroAPI::LoadDist::DIST_BRC_B32>(
                 vregUpperBoundLowerHalf, (__ubuf__ uint32_t*)(sliceEndAddr) + dim * DIGIT_TWO);
-            MicroAPI::DataCopy<int32_t, MicroAPI::LoadDist::DIST_BRC_B32>(
+            MicroAPI::LoadAlign<int32_t, MicroAPI::LoadDist::DIST_BRC_B32>(
                 vregUpperBoundHigherHalf, (__ubuf__ int32_t*)(sliceEndAddr) + dim * DIGIT_TWO + 1);
 
             AscendC::MicroAPI::LocalMemBar<AscendC::MicroAPI::MemType::VEC_STORE,
@@ -476,13 +476,13 @@ __aicore__ inline void SparseSliceDimension<T>::CompareMultiDim(const LocalTenso
             for (uint16_t loopIndex = 0; loopIndex < loopNum; loopIndex++) {
                 // use b32 updatemask since there's twice copyin of int64 from ub to register
                 pregIndicesB32 = MicroAPI::UpdateMask<int32_t>(sreg0);
-                MicroAPI::DataCopy(vregInputOne,
-                                   (__ubuf__ int64_t*)(indicesUbAddr + dim * offsetPerLoop + loopIndex * vl));
-                MicroAPI::DataCopy(vregInputTwo,
-                                   (__ubuf__ int64_t*)(indicesUbAddr + dim * offsetPerLoop + loopIndex * vl + vlSize));
+                MicroAPI::LoadAlign(vregInputOne,
+                                    (__ubuf__ int64_t*)(indicesUbAddr + dim * offsetPerLoop + loopIndex * vl));
+                MicroAPI::LoadAlign(vregInputTwo,
+                                    (__ubuf__ int64_t*)(indicesUbAddr + dim * offsetPerLoop + loopIndex * vl + vlSize));
 
                 // copyin b8 mask and unpack it to b32 mask
-                MicroAPI::DataCopy<int8_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
+                MicroAPI::LoadAlign<int8_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
                     vregInMask, (__ubuf__ int8_t*)(maskUbAddr + loopIndex * vl));
 
                 // split lower part and higher part to compare
@@ -512,24 +512,24 @@ __aicore__ inline void SparseSliceDimension<T>::CompareMultiDim(const LocalTenso
 
                 MicroAPI::Select((MicroAPI::RegTensor<int32_t>&)vregOutMask, (MicroAPI::RegTensor<int32_t>&)vregInMask,
                                  vregZeros, flagResultB32);
-                MicroAPI::DataCopy<int8_t, MicroAPI::StoreDist::DIST_PACK4_B32>(
+                MicroAPI::StoreAlign<int8_t, MicroAPI::StoreDist::DIST_PACK4_B32>(
                     (__ubuf__ int8_t*)(maskUbAddr + loopIndex * vl), vregOutMask, pregIndicesB32);
             }
         }
         // reduce part
         AscendC::MicroAPI::LocalMemBar<AscendC::MicroAPI::MemType::VEC_STORE, AscendC::MicroAPI::MemType::VEC_LOAD>();
         uint32_t sreg0 = count;
-        MicroAPI::DataCopy<int32_t, MicroAPI::LoadDist::DIST_NORM>(vregCounterIn, (__ubuf__ int32_t*)(counterUbAddr));
+        MicroAPI::LoadAlign<int32_t, MicroAPI::LoadDist::DIST_NORM>(vregCounterIn, (__ubuf__ int32_t*)(counterUbAddr));
         for (uint16_t loopIndex = 0; loopIndex < loopNum; loopIndex++) {
             pregIndicesB32 = MicroAPI::UpdateMask<int32_t>(sreg0);
-            MicroAPI::DataCopy<int8_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
+            MicroAPI::LoadAlign<int8_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
                 vregInMask, (__ubuf__ int8_t*)(maskUbAddr + loopIndex * vl));
             MicroAPI::Reduce<ReduceType::SUM, int32_t>(reduceResult, (MicroAPI::RegTensor<int32_t>&)vregInMask,
                                                        pregIndicesB32);
             MicroAPI::Add(vregCounterIn, vregCounterIn, reduceResult, pregB32First);
         }
-        MicroAPI::DataCopy<int32_t, MicroAPI::StoreDist::DIST_NORM>((__ubuf__ int32_t*)(counterUbAddr), vregCounterIn,
-                                                                    pregB32First);
+        MicroAPI::StoreAlign<int32_t, MicroAPI::StoreDist::DIST_NORM>((__ubuf__ int32_t*)(counterUbAddr), vregCounterIn,
+                                                                      pregB32First);
     } // vf ends
 }
 
@@ -696,17 +696,17 @@ __aicore__ inline void SparseSliceDimension<T>::GatherIndicesMultiDim(__ubuf__ i
             MicroAPI::ClearSpr<SpecialPurposeReg::AR>();
             uint32_t sreg0 = count;
             __ubuf__ int64_t* yIndicesCurDimAddr = (__ubuf__ int64_t*)(yIndicesUbAddr) + dim * count;
-            MicroAPI::DataCopy<uint32_t, MicroAPI::LoadDist::DIST_BRC_B32>(
+            MicroAPI::LoadAlign<uint32_t, MicroAPI::LoadDist::DIST_BRC_B32>(
                 vregLowerBoundLowerHalf, (__ubuf__ uint32_t*)(sliceStartAddr) + dim * DIGIT_TWO);
-            MicroAPI::DataCopy<int32_t, MicroAPI::LoadDist::DIST_BRC_B32>(
+            MicroAPI::LoadAlign<int32_t, MicroAPI::LoadDist::DIST_BRC_B32>(
                 vregLowerBoundHigherHalf, (__ubuf__ int32_t*)(sliceStartAddr) + dim * DIGIT_TWO + 1);
             carryOut = MicroAPI::CreateMask<uint8_t>();
             for (uint16_t loopIndex = 0; loopIndex < loopNum; loopIndex++) {
                 pregIndices = MicroAPI::UpdateMask<int32_t>(sreg0);
                 MicroAPI::LoadAlign(vregInputOne, (__ubuf__ int64_t*)(indicesUbAddr + dim * count + loopIndex * vl));
-                MicroAPI::DataCopy(vregInputTwo,
-                                   (__ubuf__ int64_t*)(indicesUbAddr + dim * count + loopIndex * vl + vlSize));
-                MicroAPI::DataCopy<int8_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
+                MicroAPI::LoadAlign(vregInputTwo,
+                                    (__ubuf__ int64_t*)(indicesUbAddr + dim * count + loopIndex * vl + vlSize));
+                MicroAPI::LoadAlign<int8_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
                     vregInMask, (__ubuf__ int8_t*)(maskUbAddr + loopIndex * vl));
                 MicroAPI::Compare<int32_t, CMPMODE::EQ>(pregSelect, (MicroAPI::RegTensor<int32_t>&)vregInMask, vregOnes,
                                                         pregIndices);
@@ -793,8 +793,8 @@ __aicore__ inline void SparseSliceDimension<T>::GatherValues(__ubuf__ int8_t* ma
         AscendC::MicroAPI::ClearSpr<SpecialPurposeReg::AR>();
         for (uint16_t loopIdx = 0; loopIdx < loopNum; loopIdx++) {
             pregInput = MicroAPI::UpdateMask<T1>(sreg0);
-            MicroAPI::DataCopy(vregInput, valuesUbAddr + loopIdx * repeatElm);
-            MicroAPI::DataCopy(vregMask, maskUbAddr + loopIdx * repeatElm);
+            MicroAPI::LoadAlign(vregInput, valuesUbAddr + loopIdx * repeatElm);
+            MicroAPI::LoadAlign(vregMask, maskUbAddr + loopIdx * repeatElm);
             if constexpr (sizeof(T1) == sizeof(int8_t)) {
                 pregCompare = pregInput;
             } else if constexpr (sizeof(T1) == sizeof(int16_t)) {
@@ -901,7 +901,7 @@ __aicore__ inline void SparseSliceDimension<T>::Transpose2D(LocalTensor<int64_t>
         for (uint16_t loopIndex = 0; loopIndex < loopNum; loopIndex++) {
             preg = MicroAPI::UpdateMask<int64_t>(sreg0);
             MicroAPI::Pack<MicroAPI::HighLowPart::LOWEST>(pregB32, preg);
-            MicroAPI::DataCopy(vregInput, yIndicesTransposedAddr + loopIndex * vlSize);
+            MicroAPI::LoadAlign(vregInput, yIndicesTransposedAddr + loopIndex * vlSize);
             MicroAPI::Arange<int32_t>(vregSrcIndex, (int32_t)(loopIndex * vlSize));
             MicroAPI::Div(vreg0, vregSrcIndex, vregCol, pregB32);
             MicroAPI::Mul(vreg1, vreg0, vregCol, pregB32);
@@ -938,12 +938,12 @@ __aicore__ inline void SparseSliceDimension<T>::Transpose2D2Dim(LocalTensor<int6
     {
         for (uint16_t loopIndex = 0; loopIndex < loopNum; loopIndex++) {
             preg = MicroAPI::UpdateMask<int64_t, MicroAPI::RegTraitNumTwo>(sreg0);
-            MicroAPI::DataCopy(vregInputDim0, yIndicesTransposedAddr + loopIndex * vlSize);
-            MicroAPI::DataCopy(vregInputDim1, yIndicesTransposedAddr + loopIndex * vlSize + colNum);
+            MicroAPI::LoadAlign(vregInputDim0, yIndicesTransposedAddr + loopIndex * vlSize);
+            MicroAPI::LoadAlign(vregInputDim1, yIndicesTransposedAddr + loopIndex * vlSize + colNum);
             MicroAPI::Interleave(vregOutputPart0, vregOutputPart1, vregInputDim0, vregInputDim1);
-            MicroAPI::DataCopy<int64_t, MicroAPI::StoreDist::DIST_NORM>(yIndicesAddr + loopIndex * vlSize * DIGIT_TWO,
-                                                                        vregOutputPart0, preg);
-            MicroAPI::DataCopy<int64_t, MicroAPI::StoreDist::DIST_NORM>(
+            MicroAPI::StoreAlign<int64_t, MicroAPI::StoreDist::DIST_NORM>(yIndicesAddr + loopIndex * vlSize * DIGIT_TWO,
+                                                                          vregOutputPart0, preg);
+            MicroAPI::StoreAlign<int64_t, MicroAPI::StoreDist::DIST_NORM>(
                 yIndicesAddr + loopIndex * vlSize * DIGIT_TWO + vlSize, vregOutputPart1, preg);
         }
     }

@@ -118,7 +118,7 @@ class FusedMulApplyKerasMomentumKernel {
     AscendC::GlobalTensor<T> gmVarOut_;
     AscendC::GlobalTensor<T> gmAccumOut_;
     AscendC::TBuf<AscendC::TPosition::VECCALC> buf_[kPhysNodes];
-    AscendC::MultiCopyParams<T, ND> nddmaParams_[kNumTensorInputs];
+    AscendC::NdDmaParams<T, ND> nddmaParams_[kNumTensorInputs];
     int64_t nddmaOuterIters_[kNumTensorInputs];
     int64_t nddma_dims_;
 
@@ -373,11 +373,11 @@ private:
                                                      AscendC::NdDmaConfig::unsetPad, false};
         if constexpr (RANK <= kMaxNdDim) {
             if (tensorSlot == 0) {
-                AscendC::DataCopy<T, ND, cfg>(buf_[bufSlot].template Get<T>(), gmVar_[off], params);
+                AscendC::LoadAlign<T, ND, cfg>(buf_[bufSlot].template Get<T>(), gmVar_[off], params);
             } else if (tensorSlot == 1) {
-                AscendC::DataCopy<T, ND, cfg>(buf_[bufSlot].template Get<T>(), gmAccum_[off], params);
+                AscendC::LoadAlign<T, ND, cfg>(buf_[bufSlot].template Get<T>(), gmAccum_[off], params);
             } else {
-                AscendC::DataCopy<T, ND, cfg>(buf_[bufSlot].template Get<T>(), gmX1_[off], params);
+                AscendC::LoadAlign<T, ND, cfg>(buf_[bufSlot].template Get<T>(), gmX1_[off], params);
             }
         } else {
             const int64_t* dstShape = td_->max_bro_shape; // 仅 RANK>kMaxNdDim 分段搬运时需要
@@ -391,11 +391,11 @@ private:
                     tmp /= sz;
                 }
                 if (tensorSlot == 0) {
-                    AscendC::DataCopy<T, ND, cfg>(buf[oi * inner], gmVar_[elem_base + elem_adj], params);
+                    AscendC::LoadAlign<T, ND, cfg>(buf[oi * inner], gmVar_[elem_base + elem_adj], params);
                 } else if (tensorSlot == 1) {
-                    AscendC::DataCopy<T, ND, cfg>(buf[oi * inner], gmAccum_[elem_base + elem_adj], params);
+                    AscendC::LoadAlign<T, ND, cfg>(buf[oi * inner], gmAccum_[elem_base + elem_adj], params);
                 } else {
-                    AscendC::DataCopy<T, ND, cfg>(buf[oi * inner], gmX1_[elem_base + elem_adj], params);
+                    AscendC::LoadAlign<T, ND, cfg>(buf[oi * inner], gmX1_[elem_base + elem_adj], params);
                 }
             }
         }

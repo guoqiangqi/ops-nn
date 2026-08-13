@@ -85,8 +85,8 @@ private:
     template <typename U, int64_t GatherMode>
     __aicore__ inline void ComputeSplitB(int64_t srcOffset, int64_t bStart, int64_t dimBNum);
     template <typename U>
-    __aicore__ inline void ComputeSplitBGather(__local_mem__ T* srcAddr, __local_mem__ T* dstAddr, int32_t totalNum);
-    __aicore__ inline void ComputeSplitBNotGather(__local_mem__ int8_t* srcAddr, __local_mem__ int8_t* dstAddr);
+    __aicore__ inline void ComputeSplitBGather(__ubuf__ T* srcAddr, __ubuf__ T* dstAddr, int32_t totalNum);
+    __aicore__ inline void ComputeSplitBNotGather(__ubuf__ int8_t* srcAddr, __ubuf__ int8_t* dstAddr);
     __aicore__ inline void CopyInMultiDim(int64_t offset, int64_t blockCount, int64_t blockLen);
     __aicore__ inline void CopyOutMultiDim(int64_t offset, int64_t blockCount, int64_t blockLen);
     __aicore__ inline void CopyInSingleDim(int64_t offset, int64_t blockLen);
@@ -130,8 +130,6 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::Init(GM_ADDR x, GM_ADDR s
 template <typename T, typename SeqType>
 __aicore__ inline void ReverseSequenceBSA<T, SeqType>::Process()
 {
-    using indiceType = typename IndexTypeGet<T>::type;
-
     if (tilingData_->splitMode == SPLIT_DIM_S) {
         if (tilingData_->gatherMode != NOT_GATHER) {
             BaseCompute<indiceType, GATHER_DIM_S, SPLIT_DIM_S>();
@@ -293,7 +291,7 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitS(int64_t src
         if (sStart + dimSNum < seqLen_) {
             ComputeSplitSGatherSmallA<U>(srcOffset, bStart, sStart, dimSNum);
         } else if (sStart >= seqLen_) {
-            //直接搬入搬出
+            // 直接搬入搬出
             ComputeSplitSCopyA(srcOffset, dimSNum);
         } else {
             int64_t reverseDims = seqLen_ - sStart;
@@ -306,7 +304,7 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitS(int64_t src
         if (sStart + dimSNum < seqLen_) {
             ComputeSplitSReverseBigA(srcOffset, bStart, sStart, dimSNum);
         } else if (sStart >= seqLen_) {
-            //直接搬入搬出
+            // 直接搬入搬出
             ComputeSplitSCopyA(srcOffset, dimSNum);
         } else {
             int64_t reverseDims = seqLen_ - sStart;
@@ -357,7 +355,7 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::GenDimSGatherIndex(int64_
             MicroAPI::Mul(vd5, vd1, v1, p0);
             MicroAPI::Sub(vd6, v0, vd5, p0); // i % dimA
             MicroAPI::Add(vd7, vd4, vd6, p0);
-            MicroAPI::DataCopy(dstAddr + i * repeatNum, vd7, p0);
+            MicroAPI::StoreAlign(dstAddr + i * repeatNum, vd7, p0);
         }
     }
 }
@@ -372,8 +370,8 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitSGatherSmallA
     GenDimSGatherIndex<U>(dimSNum, tilingData_->aDim, indexLocal);
     LocalTensor<T> yLocal = outQue_.AllocTensor<T>();
     LocalTensor<T> xLocal = inputQue_.DeQue<T>();
-    __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
-    __local_mem__ T* yLocalAddr = (__local_mem__ T*)yLocal.GetPhyAddr();
+    __ubuf__ T* xLocalAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
+    __ubuf__ T* yLocalAddr = (__ubuf__ T*)yLocal.GetPhyAddr();
     auto indexAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
     uint32_t repeatNum = platform::GetVRegSize() / sizeof(U);
     uint16_t totalNum = dimSNum * tilingData_->aDim;
@@ -392,15 +390,15 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitSGatherSmallA
         MicroAPI::MaskReg pMaskB8;
         for (uint16_t i = 0; i < loop; i++) {
             pMask = MicroAPI::UpdateMask<U>(updateNum);
-            MicroAPI::DataCopy(v0, indexAddr + i * repeatNum);
+            MicroAPI::LoadAlign(v0, indexAddr + i * repeatNum);
             if constexpr (sizeof(T) == 1) {
-                MicroAPI::DataCopyGather(vd0, xLocalAddr, v0, pMask);
+                MicroAPI::Gather(vd0, xLocalAddr, v0, pMask);
                 MicroAPI::Pack((MicroAPI::RegTensor<uint8_t>&)vd1, vd0);
-                MicroAPI::MaskPack<AscendC::MicroAPI::HighLowPart::LOWEST>(pMaskB8, pMask);
-                MicroAPI::DataCopy(yLocalAddr + i * repeatNum, vd1, pMaskB8);
+                MicroAPI::Pack<AscendC::MicroAPI::HighLowPart::LOWEST>(pMaskB8, pMask);
+                MicroAPI::StoreAlign(yLocalAddr + i * repeatNum, vd1, pMaskB8);
             } else {
-                MicroAPI::DataCopyGather(vd1, xLocalAddr, v0, pMask);
-                MicroAPI::DataCopy(yLocalAddr + i * repeatNum, vd1, pMask);
+                MicroAPI::Gather(vd1, xLocalAddr, v0, pMask);
+                MicroAPI::StoreAlign(yLocalAddr + i * repeatNum, vd1, pMask);
             }
         }
     }
@@ -417,8 +415,8 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitSCopyA(int64_
     CopyInMultiDim(srcOffset, 1, copyDims * tilingData_->aDim);
     LocalTensor<T> yLocal = outQue_.AllocTensor<T>();
     LocalTensor<T> xLocal = inputQue_.DeQue<T>();
-    __local_mem__ int8_t* xLocalAddr = (__local_mem__ int8_t*)xLocal.GetPhyAddr();
-    __local_mem__ int8_t* yLocalAddr = (__local_mem__ int8_t*)yLocal.GetPhyAddr();
+    __ubuf__ int8_t* xLocalAddr = (__ubuf__ int8_t*)xLocal.GetPhyAddr();
+    __ubuf__ int8_t* yLocalAddr = (__ubuf__ int8_t*)yLocal.GetPhyAddr();
     uint16_t repeatNum = platform::GetVRegSize();
     uint32_t totalNum = copyDims * tilingData_->aDim * tilingData_->dtypeSize;
     uint16_t loop = (totalNum + repeatNum - 1) / repeatNum;
@@ -429,8 +427,8 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitSCopyA(int64_
         AscendC::MicroAPI::MaskReg preg;
         for (uint16_t i = 0; i < loop; i++) {
             preg = AscendC::MicroAPI::UpdateMask<int8_t>(updateNum);
-            MicroAPI::DataCopy(v0, xLocalAddr + i * repeatNum);
-            MicroAPI::DataCopy(yLocalAddr + i * repeatNum, v0, preg);
+            MicroAPI::LoadAlign(v0, xLocalAddr + i * repeatNum);
+            MicroAPI::StoreAlign(yLocalAddr + i * repeatNum, v0, preg);
         }
     }
     inputQue_.FreeTensor(xLocal);
@@ -445,8 +443,8 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitSReverseBigA(
     CopyInMultiDim(srcOffset, dimSNum, tilingData_->aDim);
     LocalTensor<T> yLocal = outQue_.AllocTensor<T>();
     LocalTensor<T> xLocal = inputQue_.DeQue<T>();
-    __local_mem__ int8_t* xLocalAddr = (__local_mem__ int8_t*)xLocal.GetPhyAddr();
-    __local_mem__ int8_t* yLocalAddr = (__local_mem__ int8_t*)yLocal.GetPhyAddr();
+    __ubuf__ int8_t* xLocalAddr = (__ubuf__ int8_t*)xLocal.GetPhyAddr();
+    __ubuf__ int8_t* yLocalAddr = (__ubuf__ int8_t*)yLocal.GetPhyAddr();
     uint16_t repeatNum = platform::GetVRegSize();
     uint16_t dimASize = tilingData_->aDim * tilingData_->dtypeSize;
     uint16_t dimALoop = (dimASize + repeatNum - 1) / repeatNum;
@@ -465,8 +463,8 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitSReverseBigA(
                 preg = AscendC::MicroAPI::UpdateMask<int8_t>(updateNum);
                 auto curSrcAddr = srcAddr + j * repeatNum;
                 auto curDstAddr = dstAddr + j * repeatNum;
-                AscendC::MicroAPI::DataCopy(inReg, curSrcAddr);
-                AscendC::MicroAPI::DataCopy(curDstAddr, inReg, preg);
+                AscendC::MicroAPI::LoadAlign(inReg, curSrcAddr);
+                AscendC::MicroAPI::StoreAlign(curDstAddr, inReg, preg);
             }
         }
     }
@@ -493,7 +491,6 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::GenGatherDimBIndex(int64_
     uint16_t tailNum = notReverseTotalNum - notReverseLoopNum * repeatNum;
     __VEC_SCOPE__
     {
-        using regType = typename VciTypeGet<U>::type;
         uint32_t updateNum = startNum;
         MicroAPI::RegTensor<U> vd1;
         MicroAPI::RegTensor<U> vd2;
@@ -521,18 +518,18 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::GenGatherDimBIndex(int64_
             // i % dimA
             MicroAPI::Sub(vd6, v0, vd5, p0);
             MicroAPI::Add(vd7, vd4, vd6, p0);
-            MicroAPI::DataCopy(dstAddr + i * repeatNum, vd7, p0);
+            MicroAPI::StoreAlign(dstAddr + i * repeatNum, vd7, p0);
         }
 
         MicroAPI::RegTensor<U> v5;
-        MicroAPI::UnalignReg u0;
+        MicroAPI::UnalignRegForStore u0;
         for (uint16_t i = 0; i < notReverseLoopNum; i++) {
             MicroAPI::Arange((MicroAPI::RegTensor<regType>&)v5, startNum + i * repeatNum);
-            MicroAPI::DataCopyUnAlign(dstAddr1, v5, u0, repeatNum);
+            MicroAPI::StoreUnAlign(dstAddr1, v5, u0, repeatNum);
         }
         MicroAPI::Arange((MicroAPI::RegTensor<regType>&)v5, startNum + notReverseLoopNum * repeatNum);
-        MicroAPI::DataCopyUnAlign(dstAddr1, v5, u0, tailNum);
-        MicroAPI::DataCopyUnAlignPost(dstAddr1, u0, 0);
+        MicroAPI::StoreUnAlign(dstAddr1, v5, u0, tailNum);
+        MicroAPI::StoreUnAlignPost(dstAddr1, u0, 0);
     }
 }
 
@@ -545,8 +542,8 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitB(int64_t src
         LocalTensor<U> indexLocal = indexBuf_.Get<U>();
         LocalTensor<T> yLocal = outQue_.AllocTensor<T>();
         LocalTensor<T> xLocal = inputQue_.DeQue<T>();
-        __local_mem__ T* xLocalAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
-        __local_mem__ T* yLocalAddr = (__local_mem__ T*)yLocal.GetPhyAddr();
+        __ubuf__ T* xLocalAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
+        __ubuf__ T* yLocalAddr = (__ubuf__ T*)yLocal.GetPhyAddr();
         int32_t dimBStride = ops::Aligned(tilingData_->aDim * tilingData_->sDim, eleBlk_);
         int32_t totalNum = tilingData_->aDim * tilingData_->sDim;
         for (int64_t i = 0; i < dimBNum; i++) {
@@ -564,8 +561,8 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitB(int64_t src
         CopyInMultiDim(srcOffset, dimBNum * tilingData_->sDim, tilingData_->aDim); // A对齐拷入拷出
         LocalTensor<T> yLocal = outQue_.AllocTensor<T>();
         LocalTensor<T> xLocal = inputQue_.DeQue<T>();
-        __local_mem__ int8_t* xLocalAddr = (__local_mem__ int8_t*)xLocal.GetPhyAddr();
-        __local_mem__ int8_t* yLocalAddr = (__local_mem__ int8_t*)yLocal.GetPhyAddr();
+        __ubuf__ int8_t* xLocalAddr = (__ubuf__ int8_t*)xLocal.GetPhyAddr();
+        __ubuf__ int8_t* yLocalAddr = (__ubuf__ int8_t*)yLocal.GetPhyAddr();
         int32_t dimBStride = tilingData_->sDim * ops::Aligned(tilingData_->aDim * tilingData_->dtypeSize, ubBlockSize_);
         for (int64_t i = 0; i < dimBNum; i++) {
             GetCurrentSeqLength(bStart + i);
@@ -581,8 +578,8 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitB(int64_t src
 
 template <typename T, typename SeqType>
 template <typename U>
-__aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitBGather(__local_mem__ T* srcAddr,
-                                                                           __local_mem__ T* dstAddr, int32_t totalNum)
+__aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitBGather(__ubuf__ T* srcAddr, __ubuf__ T* dstAddr,
+                                                                           int32_t totalNum)
 {
     LocalTensor<U> indexLocal = indexBuf_.Get<U>();
     auto indexAddr = (__ubuf__ U*)indexLocal.GetPhyAddr();
@@ -595,7 +592,6 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitBGather(__loc
     {
         using RegDstT = typename std::conditional<sizeof(T) == B64, MicroAPI::RegTensor<T, MicroAPI::RegTraitNumTwo>,
                                                   MicroAPI::RegTensor<T>>::type;
-        using gatherType = typename GetGatherType<T>::type;
         uint32_t updateNum = gatherNum;
         MicroAPI::RegTensor<U> v0;
         MicroAPI::RegTensor<gatherType> vd0;
@@ -604,23 +600,23 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitBGather(__loc
         MicroAPI::MaskReg pMaskB8;
         for (uint16_t i = 0; i < loop; i++) {
             pMask = MicroAPI::UpdateMask<U>(updateNum);
-            MicroAPI::DataCopy(v0, indexAddr + i * repeatNum);
+            MicroAPI::LoadAlign(v0, indexAddr + i * repeatNum);
             if constexpr (sizeof(T) == 1) {
-                MicroAPI::DataCopyGather(vd0, srcAddr1, v0, pMask);
+                MicroAPI::Gather(vd0, srcAddr1, v0, pMask);
                 MicroAPI::Pack((MicroAPI::RegTensor<uint8_t>&)vd1, vd0);
-                MicroAPI::MaskPack<AscendC::MicroAPI::HighLowPart::LOWEST>(pMaskB8, pMask);
-                MicroAPI::DataCopy(dstAddr1 + i * repeatNum, vd1, pMaskB8);
+                MicroAPI::Pack<AscendC::MicroAPI::HighLowPart::LOWEST>(pMaskB8, pMask);
+                MicroAPI::StoreAlign(dstAddr1 + i * repeatNum, vd1, pMaskB8);
             } else {
-                MicroAPI::DataCopyGather(vd1, srcAddr1, v0, pMask);
-                MicroAPI::DataCopy(dstAddr1 + i * repeatNum, vd1, pMask);
+                MicroAPI::Gather(vd1, srcAddr1, v0, pMask);
+                MicroAPI::StoreAlign(dstAddr1 + i * repeatNum, vd1, pMask);
             }
         }
     }
 }
 
 template <typename T, typename SeqType>
-__aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitBNotGather(__local_mem__ int8_t* srcAddr,
-                                                                              __local_mem__ int8_t* dstAddr)
+__aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitBNotGather(__ubuf__ int8_t* srcAddr,
+                                                                              __ubuf__ int8_t* dstAddr)
 {
     uint16_t repeatNum = platform::GetVRegSize();
     uint32_t dimASize = tilingData_->aDim * tilingData_->dtypeSize;
@@ -643,8 +639,8 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitBNotGather(__
                 preg = AscendC::MicroAPI::UpdateMask<int8_t>(updateNum);
                 auto curSrcAddr = srcAddr1 + j * repeatNum;
                 auto curDstAddr = dstAddr1 + j * repeatNum;
-                AscendC::MicroAPI::DataCopy(inReg, curSrcAddr);
-                AscendC::MicroAPI::DataCopy(curDstAddr, inReg, preg);
+                AscendC::MicroAPI::LoadAlign(inReg, curSrcAddr);
+                AscendC::MicroAPI::StoreAlign(curDstAddr, inReg, preg);
             }
         }
         uint32_t notReverseNum = notRevrseTotalNum;
@@ -652,8 +648,8 @@ __aicore__ inline void ReverseSequenceBSA<T, SeqType>::ComputeSplitBNotGather(__
         AscendC::MicroAPI::MaskReg preg1;
         for (uint16_t i = 0; i < notRevrseLoop; i++) {
             preg1 = AscendC::MicroAPI::UpdateMask<int8_t>(notReverseNum);
-            MicroAPI::DataCopy(v0, srcAddr2 + i * repeatNum);
-            MicroAPI::DataCopy(dstAddr2 + i * repeatNum, v0, preg1);
+            MicroAPI::LoadAlign(v0, srcAddr2 + i * repeatNum);
+            MicroAPI::StoreAlign(dstAddr2 + i * repeatNum, v0, preg1);
         }
     }
 }

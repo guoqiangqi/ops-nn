@@ -30,7 +30,7 @@ namespace Tile {
  * @param [in] InputType: the type of the input tensor
  */
 template <class OutputType, class InputType>
-struct Copy<Arch::DAV3510, CopyOutSplitMWithParams, void, OutputType, InputType,
+struct Move<Arch::DAV3510, CopyOutSplitMWithParams, void, OutputType, InputType,
             AscendC::Std::enable_if_t<PosIsUB<OutputType::pos>() && IsNDOrAlign<OutputType>() &&       // UB ND/ND_ALIGN
                                       !IsQuantSenario<typename OutputType::T, typename InputType::T>() // no quant
                                       > > {
@@ -69,7 +69,7 @@ public:
                                                  1) +
                             static_cast<int64_t>(curCol * baseN);
 
-        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> params;
+        AscendC::FixpipeParamsArch3510<AscendC::CO2Layout::ROW_MAJOR> params;
         params.nSize = static_cast<uint16_t>(l0CTileW);
         if constexpr (OutputType::format == CubeFormat::ND_ALIGN) {
             params.nSize = AscendC::Ceil(params.nSize, blockCount) * blockCount;
@@ -103,14 +103,11 @@ public:
  * @param [in] InputType: the type of the input tensor
  */
 template <class OutputType, class InputType>
-struct Copy<Arch::DAV3510, CopyOutSplitMWithParams, void, OutputType, InputType,
+struct Move<Arch::DAV3510, CopyOutSplitMWithParams, void, OutputType, InputType,
             AscendC::Std::enable_if_t<PosIsUB<OutputType::pos>() && IsNz<OutputType>() &&              // UB NZ
                                       !IsQuantSenario<typename OutputType::T, typename InputType::T>() // no quant
                                       > > {
 public:
-    using DstT = typename OutputType::T;
-    using SrcT = typename AscendC::GetMmDstType<typename InputType::T>::Type;
-
     /**
      * @brief Overloaded operator() for implementing data copy operations
      * @param [in] dst: destination local tensor
@@ -137,7 +134,7 @@ public:
                             static_cast<int64_t>(curRow * baseM) * AscendC::BLOCK_CUBE;
         dstOffset = dstOffset >> 1; // splitM or splitN
 
-        AscendC::FixpipeParamsC310<AscendC::CO2Layout::NZ> params;
+        AscendC::FixpipeParamsArch3510<AscendC::CO2Layout::NZ> params;
         int32_t baseBlockWidth = AscendC::Ceil(l0CTileW, AscendC::BLOCK_CUBE);
         params.mSize = static_cast<uint16_t>(l0CTileH);
         params.nSize = static_cast<uint16_t>(baseBlockWidth * AscendC::BLOCK_CUBE);
@@ -168,14 +165,11 @@ public:
  * @param [in] InputType: the type of the input tensor
  */
 template <class OutputType, class InputType>
-struct Copy<Arch::DAV3510, CopyOutSplitMWithParams, void, OutputType, InputType,
+struct Move<Arch::DAV3510, CopyOutSplitMWithParams, void, OutputType, InputType,
             AscendC::Std::enable_if_t<PosIsUB<OutputType::pos>() && IsNDOrAlign<OutputType>() &&      // UB ND/ND_ALIGN
                                       IsQuantSenario<typename OutputType::T, typename InputType::T>() // quant
                                       > > {
 public:
-    using DstT = typename OutputType::T;
-    using SrcT = typename AscendC::GetMmDstType<typename InputType::T>::Type;
-
     /**
      * @brief Overloaded operator() for implementing data copy operations
      * @param [in] dst: destination local tensor
@@ -200,7 +194,7 @@ public:
         uint32_t stride = l0CTileW;
         int64_t dstOffset = 0;
         constexpr uint32_t blockCount = AscendC::ONE_BLK_SIZE / sizeof(DstT);
-        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> params;
+        AscendC::FixpipeParamsArch3510<AscendC::CO2Layout::ROW_MAJOR> params;
         params.nSize = static_cast<uint16_t>(l0CTileW);
         if constexpr (OutputType::format == CubeFormat::ND_ALIGN) {
             params.nSize = AscendC::Ceil(static_cast<uint64_t>(params.nSize), static_cast<uint64_t>(blockCount)) *

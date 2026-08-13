@@ -145,9 +145,9 @@ private:
     __aicore__ inline void ComputeMinMaxVF(const LocalTensor<XType>& xLocal, const LocalTensor<float>& paramsLocal,
                                            uint32_t count)
     {
-        __local_mem__ XType* xAddr = reinterpret_cast<__local_mem__ XType*>(xLocal.GetPhyAddr());
-        __local_mem__ float* paramsAddr = reinterpret_cast<__local_mem__ float*>(paramsLocal.GetPhyAddr());
-        __local_mem__ float* minAddr = paramsAddr + PARAM_BLOCK_ELEMENTS;
+        __ubuf__ XType* xAddr = reinterpret_cast<__ubuf__ XType*>(xLocal.GetPhyAddr());
+        __ubuf__ float* paramsAddr = reinterpret_cast<__ubuf__ float*>(paramsLocal.GetPhyAddr());
+        __ubuf__ float* minAddr = paramsAddr + PARAM_BLOCK_ELEMENTS;
 
         __VEC_SCOPE__
         {
@@ -163,35 +163,34 @@ private:
             MicroAPI::RegTensor<float> finalMin;
             MicroAPI::MaskReg all = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
             MicroAPI::MaskReg first = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::VL1>();
-            MicroAPI::UnalignReg maxUnalign;
-            MicroAPI::UnalignReg minUnalign;
+            MicroAPI::UnalignRegForStore maxUnalign;
+            MicroAPI::UnalignRegForStore minUnalign;
 
             MicroAPI::Duplicate(maxValue, MIN_FLOAT_VALUE, all);
             MicroAPI::Duplicate(minValue, MAX_FLOAT_VALUE, all);
             const uint16_t fullLoops = static_cast<uint16_t>((count - 1) / VL);
             for (uint16_t loop = 0; loop < fullLoops; ++loop) {
-                MicroAPI::DataCopy<XType, MicroAPI::LoadDist::DIST_UNPACK_B16>(inputB16, xAddr + loop * VL);
+                MicroAPI::LoadAlign<XType, MicroAPI::LoadDist::DIST_UNPACK_B16>(inputB16, xAddr + loop * VL);
                 MicroAPI::Cast<float, XType, CAST_B16_TO_FP32>(inputFp32, inputB16, all);
                 MicroAPI::Max(maxValue, inputFp32, maxValue, all);
                 MicroAPI::Min(minValue, inputFp32, minValue, all);
             }
-            MicroAPI::ReduceMax(reducedMax, maxValue, all);
-            MicroAPI::ReduceMin(reducedMin, minValue, all);
+            MicroAPI::Reduce<ReduceType::MAX>(reducedMax, maxValue, all);
+            MicroAPI::Reduce<ReduceType::MIN>(reducedMin, minValue, all);
 
             uint32_t tailCount = count - fullLoops * VL;
             MicroAPI::MaskReg tailMask = MicroAPI::UpdateMask<float>(tailCount);
-            MicroAPI::DataCopy<XType, MicroAPI::LoadDist::DIST_UNPACK_B16>(inputB16, xAddr + fullLoops * VL);
+            MicroAPI::LoadAlign<XType, MicroAPI::LoadDist::DIST_UNPACK_B16>(inputB16, xAddr + fullLoops * VL);
             MicroAPI::Cast<float, XType, CAST_B16_TO_FP32>(inputFp32, inputB16, tailMask);
-            MicroAPI::ReduceMax(tailMax, inputFp32, tailMask);
-            MicroAPI::ReduceMin(tailMin, inputFp32, tailMask);
+            MicroAPI::Reduce<ReduceType::MAX>(tailMax, inputFp32, tailMask);
+            MicroAPI::Reduce<ReduceType::MIN>(tailMin, inputFp32, tailMask);
             MicroAPI::Max(finalMax, reducedMax, tailMax, first);
             MicroAPI::Min(finalMin, reducedMin, tailMin, first);
 
-            MicroAPI::DataCopyUnAlign<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(paramsAddr, finalMax, maxUnalign,
-                                                                                      1);
-            MicroAPI::DataCopyUnAlignPost(paramsAddr, maxUnalign, 0);
-            MicroAPI::DataCopyUnAlign<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(minAddr, finalMin, minUnalign, 1);
-            MicroAPI::DataCopyUnAlignPost(minAddr, minUnalign, 0);
+            MicroAPI::StoreUnAlign<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(paramsAddr, finalMax, maxUnalign, 1);
+            MicroAPI::StoreUnAlignPost(paramsAddr, maxUnalign, 0);
+            MicroAPI::StoreUnAlign<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(minAddr, finalMin, minUnalign, 1);
+            MicroAPI::StoreUnAlignPost(minAddr, minUnalign, 0);
             MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
         }
     }
@@ -199,8 +198,8 @@ private:
     __aicore__ inline void QuantizeVF(const LocalTensor<XType>& xLocal, const LocalTensor<uint8_t>& outLocal,
                                       uint32_t count, float backScale, float offset)
     {
-        __local_mem__ XType* xAddr = reinterpret_cast<__local_mem__ XType*>(xLocal.GetPhyAddr());
-        __local_mem__ uint8_t* outAddr = reinterpret_cast<__local_mem__ uint8_t*>(outLocal.GetPhyAddr());
+        __ubuf__ XType* xAddr = reinterpret_cast<__ubuf__ XType*>(xLocal.GetPhyAddr());
+        __ubuf__ uint8_t* outAddr = reinterpret_cast<__ubuf__ uint8_t*>(outLocal.GetPhyAddr());
 
         __VEC_SCOPE__
         {
@@ -219,7 +218,7 @@ private:
             const uint16_t loops = static_cast<uint16_t>((count - 1) / VL + 1);
             for (uint16_t loop = 0; loop < loops; ++loop) {
                 mask = MicroAPI::UpdateMask<float>(remaining);
-                MicroAPI::DataCopy<XType, MicroAPI::LoadDist::DIST_UNPACK_B16>(inputB16, xAddr + loop * VL);
+                MicroAPI::LoadAlign<XType, MicroAPI::LoadDist::DIST_UNPACK_B16>(inputB16, xAddr + loop * VL);
                 MicroAPI::Cast<float, XType, CAST_B16_TO_FP32>(inputFp32, inputB16, mask);
                 MicroAPI::Muls(scaledInput, inputFp32, backScale, mask);
                 MicroAPI::Adds(quantizedFp32, scaledInput, offset, mask);
@@ -228,8 +227,8 @@ private:
                 MicroAPI::Pack(packedFp16, (MicroAPI::RegTensor<uint32_t>&)quantizedFp16);
                 MicroAPI::Cast<int4x2_t, half, CAST_FP16_TO_INT8>((MicroAPI::RegTensor<int4x2_t>&)quantizedInt4,
                                                                   (MicroAPI::RegTensor<half>&)packedFp16, mask);
-                MicroAPI::DataCopy<uint8_t, MicroAPI::StoreDist::DIST_PACK4_B32>(outAddr + loop * VL / 2, quantizedInt4,
-                                                                                 packMask);
+                MicroAPI::StoreAlign<uint8_t, MicroAPI::StoreDist::DIST_PACK4_B32>(outAddr + loop * VL / 2,
+                                                                                   quantizedInt4, packMask);
             }
         }
     }

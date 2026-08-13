@@ -186,20 +186,20 @@ __aicore__ inline void ComputeYScale(LocalTensor<T_Y>& yLocal, LocalTensor<float
 {
     uint16_t repeatTimes = (uint16_t)CeilDivision(calCount, V_LENGTH);
 
-    __local_mem__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
-    __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
-    __local_mem__ T_GAMMA* gammaAddr = (__ubuf__ T_GAMMA*)gammaLocal.GetPhyAddr();
-    __local_mem__ T_SMOOTH_SCALE* smoothScaleAddr;
+    __ubuf__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
+    __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+    __ubuf__ T_GAMMA* gammaAddr = (__ubuf__ T_GAMMA*)gammaLocal.GetPhyAddr();
+    __ubuf__ T_SMOOTH_SCALE* smoothScaleAddr;
     if constexpr (HAS_SMOOTH_SCALE) {
         smoothScaleAddr = (__ubuf__ T_SMOOTH_SCALE*)smoothScaleLocal.GetPhyAddr();
     }
-    __local_mem__ T_GAMMA* betaAddr;
+    __ubuf__ T_GAMMA* betaAddr;
     if constexpr (HAS_BETA) {
         betaAddr = (__ubuf__ T_GAMMA*)betaLocal.GetPhyAddr();
     }
-    __local_mem__ T_Y* yAddr = (__ubuf__ T_Y*)yLocal.GetPhyAddr();
-    __local_mem__ float* scaleAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
-    __local_mem__ float* yTmpAddr = (__ubuf__ float*)yTmpLocal.GetPhyAddr();
+    __ubuf__ T_Y* yAddr = (__ubuf__ T_Y*)yLocal.GetPhyAddr();
+    __ubuf__ float* scaleAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
+    __ubuf__ float* yTmpAddr = (__ubuf__ float*)yTmpLocal.GetPhyAddr();
 
     __VEC_SCOPE__
     {
@@ -211,7 +211,7 @@ __aicore__ inline void ComputeYScale(LocalTensor<T_Y>& yLocal, LocalTensor<float
         MaskReg maskReg;
 
         Duplicate(scaleReg, static_cast<float>(-INFINITY), maskRegFull); // Abs before reducemax, scaleReg >= 0
-        DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdScaleOffset);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdScaleOffset);
         for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
             maskReg = UpdateMask<float>(calCount);
             NormCommon::LoadCastRegVF(xRegFp32, xAddr, idx, maskReg);
@@ -229,16 +229,16 @@ __aicore__ inline void ComputeYScale(LocalTensor<T_Y>& yLocal, LocalTensor<float
             }
             if constexpr (HAS_SMOOTH_SCALE) {
                 Mul(yRegFp32, xRegFp32, smoothScaleRegFp32, maskReg);
-                DataCopy<float>(yTmpAddr + idx * V_LENGTH, yRegFp32, maskReg);
+                StoreAlign<float>(yTmpAddr + idx * V_LENGTH, yRegFp32, maskReg);
                 Abs(yRegFp32, yRegFp32, maskReg);               // VF abs is zeroing mode
                 Max(scaleReg, scaleReg, yRegFp32, maskRegFull); // Using full mask
             } else {
-                DataCopy<float>(yTmpAddr + idx * V_LENGTH, xRegFp32, maskReg);
+                StoreAlign<float>(yTmpAddr + idx * V_LENGTH, xRegFp32, maskReg);
                 Abs(yRegFp32, xRegFp32, maskReg);               // VF abs is zeroing mode
                 Max(scaleReg, scaleReg, yRegFp32, maskRegFull); // Using full mask
             }
         }
-        ReduceMax(scaleReg, scaleReg, maskRegFull);
+        Reduce<ReduceType::MAX>(scaleReg, scaleReg, maskRegFull);
         if constexpr (IsSameType<T_Y, int8_t>::value) {
             Muls(scaleReg, scaleReg, DIV_FACTOR_INT8, maskRegOne);
         } else if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value) {
@@ -248,7 +248,7 @@ __aicore__ inline void ComputeYScale(LocalTensor<T_Y>& yLocal, LocalTensor<float
         } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
             Muls(scaleReg, scaleReg, DIV_FACTOR_HIFP8, maskRegOne);
         }
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr + rstdScaleOffset, scaleReg, maskRegOne);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr + rstdScaleOffset, scaleReg, maskRegOne);
     }
     PipeBarrier<PIPE_V>();
 
@@ -261,10 +261,10 @@ __aicore__ inline void ComputeYScale(LocalTensor<T_Y>& yLocal, LocalTensor<float
         RegTensor<T_Y> yReg;
         MaskReg maskReg;
 
-        DataCopy<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr + rstdScaleOffset);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr + rstdScaleOffset);
         for (uint16_t idx = 0; idx < (uint16_t)repeatTimes2; idx++) {
             maskReg = UpdateMask<float>(calCount);
-            DataCopy<float>(yRegFp32, yTmpAddr + idx * V_LENGTH);
+            LoadAlign<float>(yRegFp32, yTmpAddr + idx * V_LENGTH);
             Div(yRegFp32, yRegFp32, scaleReg, maskReg);
             if constexpr (IsSameType<T_Y, int8_t>::value) {
                 Truncate<float, RoundMode::CAST_RINT>(yRegFp32Tmp, yRegFp32, maskReg);
@@ -275,7 +275,7 @@ __aicore__ inline void ComputeYScale(LocalTensor<T_Y>& yLocal, LocalTensor<float
             } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
                 Cast<T_Y, float, castTraitFp322Hifp8>(yReg, yRegFp32, maskReg);
             }
-            DataCopy<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + idx * V_LENGTH, yReg, maskReg);
+            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + idx * V_LENGTH, yReg, maskReg);
         }
     }
 }
@@ -290,19 +290,19 @@ __aicore__ inline void ComputeReduceMax(LocalTensor<float>& scaleLocal, LocalTen
 {
     uint16_t repeatTimes = (uint16_t)CeilDivision(calCount, V_LENGTH);
 
-    __local_mem__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
-    __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
-    __local_mem__ T_GAMMA* gammaAddr = (__ubuf__ T_GAMMA*)gammaLocal.GetPhyAddr();
-    __local_mem__ T_GAMMA* betaAddr;
+    __ubuf__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
+    __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+    __ubuf__ T_GAMMA* gammaAddr = (__ubuf__ T_GAMMA*)gammaLocal.GetPhyAddr();
+    __ubuf__ T_GAMMA* betaAddr;
     if constexpr (HAS_BETA) {
         betaAddr = (__ubuf__ T_GAMMA*)betaLocal.GetPhyAddr();
     }
-    __local_mem__ T_SMOOTH_SCALE* smoothScaleAddr;
+    __ubuf__ T_SMOOTH_SCALE* smoothScaleAddr;
     if constexpr (HAS_SMOOTH_SCALE) {
         smoothScaleAddr = (__ubuf__ T_SMOOTH_SCALE*)smoothScaleLocal.GetPhyAddr();
     }
-    __local_mem__ float* scaleAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
-    __local_mem__ float* yTmpAddr = (__ubuf__ float*)yTmpLocal.GetPhyAddr();
+    __ubuf__ float* scaleAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
+    __ubuf__ float* yTmpAddr = (__ubuf__ float*)yTmpLocal.GetPhyAddr();
 
     __VEC_SCOPE__
     {
@@ -313,8 +313,8 @@ __aicore__ inline void ComputeReduceMax(LocalTensor<float>& scaleLocal, LocalTen
         MaskReg maskReg;
 
         Duplicate(scaleReg, static_cast<float>(-INFINITY), maskRegFull); // Abs before reducemax, scaleReg >= 0
-        DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdScaleOffset);
-        DataCopy<float>(scaleLastReg, scaleAddr + rstdScaleOffset);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdScaleOffset);
+        LoadAlign<float>(scaleLastReg, scaleAddr + rstdScaleOffset);
         for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
             maskReg = UpdateMask<float>(calCount);
             NormCommon::LoadCastRegVF(xRegFp32, xAddr, idx, maskReg);
@@ -332,32 +332,32 @@ __aicore__ inline void ComputeReduceMax(LocalTensor<float>& scaleLocal, LocalTen
             }
             if constexpr (HAS_SMOOTH_SCALE) {
                 Mul(yRegFp32, xRegFp32, smoothScaleRegFp32, maskReg);
-                DataCopy<float>(yTmpAddr + idx * V_LENGTH, yRegFp32, maskReg);
+                StoreAlign<float>(yTmpAddr + idx * V_LENGTH, yRegFp32, maskReg);
                 Abs(yRegFp32, yRegFp32, maskReg);               // VF abs is zeroing mode
                 Max(scaleReg, scaleReg, yRegFp32, maskRegFull); // Using full mask
             } else {
-                DataCopy<float>(yTmpAddr + idx * V_LENGTH, xRegFp32, maskReg);
+                StoreAlign<float>(yTmpAddr + idx * V_LENGTH, xRegFp32, maskReg);
                 Abs(yRegFp32, xRegFp32, maskReg);               // VF abs is zeroing mode
                 Max(scaleReg, scaleReg, yRegFp32, maskRegFull); // Using full mask
             }
         }
-        ReduceMax(scaleReg, scaleReg, maskRegFull);
+        Reduce<ReduceType::MAX>(scaleReg, scaleReg, maskRegFull);
         Max(scaleReg, scaleReg, scaleLastReg, maskRegOne);
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr + rstdScaleOffset, scaleReg, maskRegOne);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr + rstdScaleOffset, scaleReg, maskRegOne);
     }
 }
 
 template <typename T_Y>
 __aicore__ inline void ComputeScale(LocalTensor<float>& scaleLocal, uint32_t rstdScaleOffset)
 {
-    __local_mem__ float* scaleAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
+    __ubuf__ float* scaleAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
 
     __VEC_SCOPE__
     {
         RegTensor<float> scaleReg;
         MaskReg maskRegOne = CreateMask<float, MaskPattern::VL1>();
 
-        DataCopy<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr + rstdScaleOffset);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr + rstdScaleOffset);
         if constexpr (IsSameType<T_Y, int8_t>::value) {
             Muls(scaleReg, scaleReg, DIV_FACTOR_INT8, maskRegOne);
         } else if constexpr (IsSameType<T_Y, fp8_e4m3fn_t>::value) {
@@ -367,7 +367,7 @@ __aicore__ inline void ComputeScale(LocalTensor<float>& scaleLocal, uint32_t rst
         } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
             Muls(scaleReg, scaleReg, DIV_FACTOR_HIFP8, maskRegOne);
         }
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr + rstdScaleOffset, scaleReg, maskRegOne);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(scaleAddr + rstdScaleOffset, scaleReg, maskRegOne);
     }
 }
 
@@ -377,9 +377,9 @@ __aicore__ inline void ComputeY(LocalTensor<T_Y>& yLocal, LocalTensor<float>& sc
 {
     uint16_t repeatTimes = (uint16_t)CeilDivision(calCount, V_LENGTH);
 
-    __local_mem__ T_Y* yAddr = (__ubuf__ T_Y*)yLocal.GetPhyAddr();
-    __local_mem__ float* scaleAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
-    __local_mem__ float* xAddr = (__ubuf__ float*)xLocal.GetPhyAddr();
+    __ubuf__ T_Y* yAddr = (__ubuf__ T_Y*)yLocal.GetPhyAddr();
+    __ubuf__ float* scaleAddr = (__ubuf__ float*)scaleLocal.GetPhyAddr();
+    __ubuf__ float* xAddr = (__ubuf__ float*)xLocal.GetPhyAddr();
 
     __VEC_SCOPE__
     {
@@ -388,10 +388,10 @@ __aicore__ inline void ComputeY(LocalTensor<T_Y>& yLocal, LocalTensor<float>& sc
         RegTensor<T_Y> yReg;
         MaskReg maskReg;
 
-        DataCopy<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr + rstdScaleOffset);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(scaleReg, scaleAddr + rstdScaleOffset);
         for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
             maskReg = UpdateMask<float>(calCount);
-            DataCopy<float>(yRegFp32, xAddr + idx * V_LENGTH);
+            LoadAlign<float>(yRegFp32, xAddr + idx * V_LENGTH);
             Div(yRegFp32, yRegFp32, scaleReg, maskReg);
             if constexpr (IsSameType<T_Y, int8_t>::value) {
                 Truncate<float, RoundMode::CAST_RINT>(yRegFp32Tmp, yRegFp32, maskReg);
@@ -402,7 +402,7 @@ __aicore__ inline void ComputeY(LocalTensor<T_Y>& yLocal, LocalTensor<float>& sc
             } else if constexpr (IsSameType<T_Y, hifloat8_t>::value) {
                 Cast<T_Y, float, castTraitFp322Hifp8>(yReg, yRegFp32, maskReg);
             }
-            DataCopy<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + idx * V_LENGTH, yReg, maskReg);
+            StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + idx * V_LENGTH, yReg, maskReg);
         }
     }
 }
@@ -415,20 +415,20 @@ __aicore__ inline void ComputeYOut(LocalTensor<T_X>& yLocal, LocalTensor<float>&
 {
     uint16_t repeatTimes = (uint16_t)CeilDivision(calCount, V_LENGTH);
 
-    __local_mem__ float* xAddr = (__ubuf__ float*)xLocal.GetPhyAddr();
-    __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
-    __local_mem__ T_GAMMA* gammaAddr = (__ubuf__ T_GAMMA*)gammaLocal.GetPhyAddr();
-    __local_mem__ T_X* yAddr = (__ubuf__ T_X*)yLocal.GetPhyAddr();
+    __ubuf__ float* xAddr = (__ubuf__ float*)xLocal.GetPhyAddr();
+    __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+    __ubuf__ T_GAMMA* gammaAddr = (__ubuf__ T_GAMMA*)gammaLocal.GetPhyAddr();
+    __ubuf__ T_X* yAddr = (__ubuf__ T_X*)yLocal.GetPhyAddr();
 
     __VEC_SCOPE__
     {
         RegTensor<float> rstdReg, xRegFp32, gammaRegFp32;
         MaskReg maskReg;
 
-        DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdOffset);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdOffset);
         for (uint16_t idx = 0; idx < (uint16_t)repeatTimes; idx++) {
             maskReg = UpdateMask<float>(calCount);
-            DataCopy<float>(xRegFp32, xAddr + idx * V_LENGTH);
+            LoadAlign<float>(xRegFp32, xAddr + idx * V_LENGTH);
             NormCommon::LoadCastRegVF(gammaRegFp32, gammaAddr, idx, maskReg);
             Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
             Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);

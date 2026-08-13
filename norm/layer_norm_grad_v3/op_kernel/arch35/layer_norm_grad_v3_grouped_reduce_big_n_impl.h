@@ -493,7 +493,7 @@ __aicore__ inline void LayerNormGradV3GroupedReduceBigNBackward<T, U>::PostProlo
     uint32_t srcShape[2] = {static_cast<uint32_t>(td_->backwardBlockDim),
                             static_cast<uint32_t>(td_->backwardMfactorBlockAligned)};
 
-    AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(sum1Tensor, tempSum1, srcShape, false);
+    AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::RA, true>(sum1Tensor, tempSum1, srcShape, false);
     inQueueDy.FreeTensor(tempSum1);
 
     LocalTensor<float> tempSum2 = inQueueX.template AllocTensor<float>();
@@ -502,7 +502,7 @@ __aicore__ inline void LayerNormGradV3GroupedReduceBigNBackward<T, U>::PostProlo
     inQueueX.EnQue(tempSum2);
     tempSum2 = inQueueX.template DeQue<float>();
 
-    AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(sum2Tensor, tempSum2, srcShape, false);
+    AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::RA, true>(sum2Tensor, tempSum2, srcShape, false);
     inQueueX.FreeTensor(tempSum2);
 }
 

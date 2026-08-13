@@ -280,13 +280,13 @@ __aicore__ inline void KernelPoissonNllLoss<T_IN, T_COMPUTE, BUFFER_MODE>::CopyO
 }
 
 // Whole-reduce a fp32 LocalTensor of `count` elements to a single fp32 value.
-// Uses ReduceSum(dst, src, work, count) — the proven arch35 whole-reduce form.
+// Uses Reduce<ReduceType::SUM>(dst, src, work, count) — the proven arch35 whole-reduce form.
 template <typename T_IN, typename T_COMPUTE, int BUFFER_MODE>
 __aicore__ inline float KernelPoissonNllLoss<T_IN, T_COMPUTE, BUFFER_MODE>::LocalReduceSum(LocalTensor<T_COMPUTE>& src,
                                                                                            int64_t count)
 {
     LocalTensor<T_COMPUTE> red = reduceBuf_.Get<T_COMPUTE>();
-    ReduceSum(red, src, red, static_cast<int32_t>(count));
+    Reduce<ReduceType::SUM>(red, src, red, static_cast<int32_t>(count));
     event_t evtVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
     SetFlag<HardEvent::V_S>(evtVS);
     WaitFlag<HardEvent::V_S>(evtVS);

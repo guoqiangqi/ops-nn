@@ -32,14 +32,14 @@ namespace WeightQuantBatchMatmulV2::Arch35 {
 
 template <typename xType, typename wType>
 struct LocalAddressParam {
-    __local_mem__ xType* antiQuantScaleBasePhyAddr;
-    __local_mem__ xType* antiQuantScaleBasePhyAddr1;
-    __local_mem__ xType* antiQuantOffsetBasePhyAddr;
-    __local_mem__ xType* antiQuantOffsetBasePhyAddr1;
-    __local_mem__ wType* weightLowBitPhyAddr0;
-    __local_mem__ wType* weightLowBitPhyAddr1;
-    __local_mem__ xType* weightF16PhyAddr0;
-    __local_mem__ xType* weightF16PhyAddr1;
+    __ubuf__ xType* antiQuantScaleBasePhyAddr;
+    __ubuf__ xType* antiQuantScaleBasePhyAddr1;
+    __ubuf__ xType* antiQuantOffsetBasePhyAddr;
+    __ubuf__ xType* antiQuantOffsetBasePhyAddr1;
+    __ubuf__ wType* weightLowBitPhyAddr0;
+    __ubuf__ wType* weightLowBitPhyAddr1;
+    __ubuf__ xType* weightF16PhyAddr0;
+    __ubuf__ xType* weightF16PhyAddr1;
 };
 
 template <typename xType>
@@ -77,14 +77,14 @@ __aicore__ inline void AntiQuantFP8NdNkVfLoadScaleOffset(RegTensor<xType>& antiQ
                                                          const CalculateParam<xType>& calculateParam, uint16_t nIdx)
 {
     if constexpr (hasAntiQuantOffset) {
-        MicroAPI::DataCopy<xType, MicroAPI::LoadDist::DIST_BRC_B16>(
+        MicroAPI::LoadAlign<xType, MicroAPI::LoadDist::DIST_BRC_B16>(
             antiQuantOffsetVreg, localAddressParam.antiQuantOffsetBasePhyAddr + nIdx);
     }
     if constexpr (antiQuantType == QuantType::PER_TENSOR) {
         MicroAPI::Duplicate(antiQuantScaleVreg, calculateParam.scaleValue);
     } else {
-        MicroAPI::DataCopy<xType, MicroAPI::LoadDist::DIST_BRC_B16>(antiQuantScaleVreg,
-                                                                    localAddressParam.antiQuantScaleBasePhyAddr + nIdx);
+        MicroAPI::LoadAlign<xType, MicroAPI::LoadDist::DIST_BRC_B16>(
+            antiQuantScaleVreg, localAddressParam.antiQuantScaleBasePhyAddr + nIdx);
     }
 }
 
@@ -95,9 +95,9 @@ __aicore__ inline void AntiQuantFP8NdNkVfLoadWeight(RegTensor<wType>& weightF8Vr
     // UNPK_B8 表示按照如下形式载入:
     // Vn 1 2 3 4 5 6 7 8 9 a b c d e f g .....
     // Vd 1 0 2 0 3 0 4 0 5 0 6 0 7 0 8 0 .....
-    MicroAPI::DataCopy<wType, MicroAPI::LoadDist::DIST_UNPACK_B8>(
+    MicroAPI::LoadAlign<wType, MicroAPI::LoadDist::DIST_UNPACK_B8>(
         weightF8Vreg0, localAddressParam.weightLowBitPhyAddr0 + nIdx * ubMte2InnerSize);
-    MicroAPI::DataCopy<wType, MicroAPI::LoadDist::DIST_UNPACK_B8>(
+    MicroAPI::LoadAlign<wType, MicroAPI::LoadDist::DIST_UNPACK_B8>(
         weightF8Vreg1, localAddressParam.weightLowBitPhyAddr1 + nIdx * ubMte2InnerSize);
 }
 
@@ -147,9 +147,9 @@ __aicore__ inline void AntiQuantFP8NdNkVf(LocalAddressParam<xType, wType>& local
         MicroAPI::Mul(weightF16Vreg0, weightF16Vreg0, antiQuantScaleVreg, maskAll);
         MicroAPI::Mul(weightF16Vreg2, weightF16Vreg2, antiQuantScaleVreg, maskAll);
 
-        MicroAPI::DataCopy<xType, MicroAPI::DataCopyMode::DATA_BLOCK_COPY, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+        MicroAPI::StoreAlign<xType, MicroAPI::DataCopyMode::DATA_BLOCK_COPY, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
             localAddressParam.weightF16PhyAddr0, weightF16Vreg0, WEIGHT_F16_UB_NZ_STRIDE, 1, maskAll);
-        MicroAPI::DataCopy<xType, MicroAPI::DataCopyMode::DATA_BLOCK_COPY, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+        MicroAPI::StoreAlign<xType, MicroAPI::DataCopyMode::DATA_BLOCK_COPY, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
             localAddressParam.weightF16PhyAddr1, weightF16Vreg2, WEIGHT_F16_UB_NZ_STRIDE, 1, maskAll);
     }
 }
@@ -160,10 +160,10 @@ __aicore__ inline void AntiQuantFP8NdKnVfLoadOffset(RegTensor<xType>& antiQuantO
                                                     LocalAddressParam<xType, wType>& localAddressParam)
 {
     if constexpr (hasAntiQuantOffset) {
-        MicroAPI::DataCopy<xType, MicroAPI::LoadDist::DIST_NORM>(antiQuantOffsetVreg0,
-                                                                 localAddressParam.antiQuantOffsetBasePhyAddr);
-        MicroAPI::DataCopy<xType, MicroAPI::LoadDist::DIST_NORM>(antiQuantOffsetVreg1,
-                                                                 localAddressParam.antiQuantOffsetBasePhyAddr1);
+        MicroAPI::LoadAlign<xType, MicroAPI::LoadDist::DIST_NORM>(antiQuantOffsetVreg0,
+                                                                  localAddressParam.antiQuantOffsetBasePhyAddr);
+        MicroAPI::LoadAlign<xType, MicroAPI::LoadDist::DIST_NORM>(antiQuantOffsetVreg1,
+                                                                  localAddressParam.antiQuantOffsetBasePhyAddr1);
     }
 }
 
@@ -177,10 +177,10 @@ __aicore__ inline void AntiQuantFP8NdKnVfLoadScale(RegTensor<xType>& antiQuantSc
         MicroAPI::Duplicate(antiQuantScaleVreg0, calculateParam.scaleValue);
         MicroAPI::Duplicate(antiQuantScaleVreg1, calculateParam.scaleValue);
     } else {
-        MicroAPI::DataCopy<xType, MicroAPI::LoadDist::DIST_NORM>(antiQuantScaleVreg0,
-                                                                 localAddressParam.antiQuantScaleBasePhyAddr);
-        MicroAPI::DataCopy<xType, MicroAPI::LoadDist::DIST_NORM>(antiQuantScaleVreg1,
-                                                                 localAddressParam.antiQuantScaleBasePhyAddr1);
+        MicroAPI::LoadAlign<xType, MicroAPI::LoadDist::DIST_NORM>(antiQuantScaleVreg0,
+                                                                  localAddressParam.antiQuantScaleBasePhyAddr);
+        MicroAPI::LoadAlign<xType, MicroAPI::LoadDist::DIST_NORM>(antiQuantScaleVreg1,
+                                                                  localAddressParam.antiQuantScaleBasePhyAddr1);
     }
 }
 
@@ -191,9 +191,9 @@ __aicore__ inline void AntiQuantFP8NdKnVfLoadWeight(RegTensor<wType>& weightF8Vr
     // UNPK_B8 表示按照如下形式载入:
     // Vn 1 2 3 4 5 6 7 8 9 a b c d e f g .....
     // Vd 1 0 2 0 3 0 4 0 5 0 6 0 7 0 8 0 .....
-    MicroAPI::DataCopy<wType, MicroAPI::LoadDist::DIST_UNPACK_B8>(
+    MicroAPI::LoadAlign<wType, MicroAPI::LoadDist::DIST_UNPACK_B8>(
         weightF8Vreg0, localAddressParam.weightLowBitPhyAddr0 + kIdx * ubMte2InnerSize);
-    MicroAPI::DataCopy<wType, MicroAPI::LoadDist::DIST_UNPACK_B8>(
+    MicroAPI::LoadAlign<wType, MicroAPI::LoadDist::DIST_UNPACK_B8>(
         weightF8Vreg1, localAddressParam.weightLowBitPhyAddr1 + kIdx * ubMte2InnerSize);
 }
 
@@ -201,9 +201,9 @@ template <typename xType, typename wType>
 __aicore__ inline void AntiQuantFP8NdKnVfStoreWeight(RegTensor<xType>& weightF16Vreg0, RegTensor<xType>& weightF16Vreg2,
                                                      LocalAddressParam<xType, wType>& localAddressParam, MaskReg& mask)
 {
-    MicroAPI::DataCopy<xType, MicroAPI::DataCopyMode::DATA_BLOCK_COPY, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+    MicroAPI::StoreAlign<xType, MicroAPI::DataCopyMode::DATA_BLOCK_COPY, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
         localAddressParam.weightF16PhyAddr0, weightF16Vreg0, WEIGHT_F16_UB_NZ_STRIDE, 1, mask);
-    MicroAPI::DataCopy<xType, MicroAPI::DataCopyMode::DATA_BLOCK_COPY, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+    MicroAPI::StoreAlign<xType, MicroAPI::DataCopyMode::DATA_BLOCK_COPY, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
         localAddressParam.weightF16PhyAddr1, weightF16Vreg2, WEIGHT_F16_UB_NZ_STRIDE, 1, mask);
 }
 
@@ -290,14 +290,13 @@ __aicore__ inline void AddMulWeightF16RegTensorNdKn(RegTensor<xType>& weightF16V
 }
 
 template <typename xType, typename wType>
-__aicore__ inline void WeightF16NdRegTensorToNzUb(__local_mem__ xType*& weightF16PhyAddr0,
-                                                  __local_mem__ xType*& weightF16PhyAddr1,
-                                                  RegTensor<xType>& weightF16Vreg0, RegTensor<xType>& weightF16Vreg1,
-                                                  MicroAPI::MaskReg& maskAll)
+__aicore__ inline void WeightF16NdRegTensorToNzUb(__ubuf__ xType*& weightF16PhyAddr0,
+                                                  __ubuf__ xType*& weightF16PhyAddr1, RegTensor<xType>& weightF16Vreg0,
+                                                  RegTensor<xType>& weightF16Vreg1, MicroAPI::MaskReg& maskAll)
 {
-    MicroAPI::DataCopy<xType, MicroAPI::DataCopyMode::DATA_BLOCK_COPY, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+    MicroAPI::StoreAlign<xType, MicroAPI::DataCopyMode::DATA_BLOCK_COPY, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
         weightF16PhyAddr0, weightF16Vreg0, WEIGHT_F16_UB_NZ_STRIDE, 1, maskAll);
-    MicroAPI::DataCopy<xType, MicroAPI::DataCopyMode::DATA_BLOCK_COPY, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+    MicroAPI::StoreAlign<xType, MicroAPI::DataCopyMode::DATA_BLOCK_COPY, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
         weightF16PhyAddr1, weightF16Vreg1, WEIGHT_F16_UB_NZ_STRIDE, 1, maskAll);
 }
 
@@ -322,56 +321,55 @@ __aicore__ inline void AddMulWeightF16RegTensorNdNk(RegTensor<xType>& weightF16V
 }
 
 template <typename xType, const WqmmConfig& wqmmConfig>
-__aicore__ inline void NdNkLoadScaleOffset(__local_mem__ xType* antiQuantScaleBasePhyAddr,
-                                           __local_mem__ xType* antiQuantOffsetBasePhyAddr,
+__aicore__ inline void NdNkLoadScaleOffset(__ubuf__ xType* antiQuantScaleBasePhyAddr,
+                                           __ubuf__ xType* antiQuantOffsetBasePhyAddr,
                                            RegTensor<xType>& antiQuantScaleVreg, RegTensor<xType>& antiQuantOffsetVreg,
                                            xType scaleValue, uint64_t ubLoopNIdx)
 {
     if constexpr (wqmmConfig.hasAntiQuantOffset) {
-        MicroAPI::DataCopy<xType, MicroAPI::LoadDist::DIST_BRC_B16>(antiQuantOffsetVreg,
-                                                                    antiQuantOffsetBasePhyAddr + ubLoopNIdx);
+        MicroAPI::LoadAlign<xType, MicroAPI::LoadDist::DIST_BRC_B16>(antiQuantOffsetVreg,
+                                                                     antiQuantOffsetBasePhyAddr + ubLoopNIdx);
     }
     if constexpr (wqmmConfig.antiQuantType == QuantType::PER_TENSOR) {
         MicroAPI::Duplicate(antiQuantScaleVreg, scaleValue);
     } else {
-        MicroAPI::DataCopy<xType, MicroAPI::LoadDist::DIST_BRC_B16>(antiQuantScaleVreg,
-                                                                    antiQuantScaleBasePhyAddr + ubLoopNIdx);
+        MicroAPI::LoadAlign<xType, MicroAPI::LoadDist::DIST_BRC_B16>(antiQuantScaleVreg,
+                                                                     antiQuantScaleBasePhyAddr + ubLoopNIdx);
     }
 }
 
 template <typename xType, const WqmmConfig& wqmmConfig>
-__aicore__ inline void NdKnLoadScaleOffset(__local_mem__ xType* antiQuantScaleBasePhyAddr,
-                                           __local_mem__ xType* antiQuantScaleBasePhyAddr1,
-                                           __local_mem__ xType* antiQuantOffsetBasePhyAddr,
-                                           __local_mem__ xType* antiQuantOffsetBasePhyAddr1,
+__aicore__ inline void NdKnLoadScaleOffset(__ubuf__ xType* antiQuantScaleBasePhyAddr,
+                                           __ubuf__ xType* antiQuantScaleBasePhyAddr1,
+                                           __ubuf__ xType* antiQuantOffsetBasePhyAddr,
+                                           __ubuf__ xType* antiQuantOffsetBasePhyAddr1,
                                            RegTensor<xType>& antiQuantScaleVreg, RegTensor<xType>& antiQuantScaleVreg1,
                                            RegTensor<xType>& antiQuantOffsetVreg,
                                            RegTensor<xType>& antiQuantOffsetVreg1, xType scaleValue)
 {
     if constexpr (wqmmConfig.hasAntiQuantOffset) {
-        MicroAPI::DataCopy<xType, MicroAPI::LoadDist::DIST_NORM>(antiQuantOffsetVreg, antiQuantOffsetBasePhyAddr);
-        MicroAPI::DataCopy<xType, MicroAPI::LoadDist::DIST_NORM>(antiQuantOffsetVreg1, antiQuantOffsetBasePhyAddr1);
+        MicroAPI::LoadAlign<xType, MicroAPI::LoadDist::DIST_NORM>(antiQuantOffsetVreg, antiQuantOffsetBasePhyAddr);
+        MicroAPI::LoadAlign<xType, MicroAPI::LoadDist::DIST_NORM>(antiQuantOffsetVreg1, antiQuantOffsetBasePhyAddr1);
     }
     if constexpr (wqmmConfig.antiQuantType == QuantType::PER_TENSOR) {
         MicroAPI::Duplicate(antiQuantScaleVreg, scaleValue);
         MicroAPI::Duplicate(antiQuantScaleVreg1, scaleValue);
     } else {
-        MicroAPI::DataCopy<xType, MicroAPI::LoadDist::DIST_NORM>(antiQuantScaleVreg, antiQuantScaleBasePhyAddr);
-        MicroAPI::DataCopy<xType, MicroAPI::LoadDist::DIST_NORM>(antiQuantScaleVreg1, antiQuantScaleBasePhyAddr1);
+        MicroAPI::LoadAlign<xType, MicroAPI::LoadDist::DIST_NORM>(antiQuantScaleVreg, antiQuantScaleBasePhyAddr);
+        MicroAPI::LoadAlign<xType, MicroAPI::LoadDist::DIST_NORM>(antiQuantScaleVreg1, antiQuantScaleBasePhyAddr1);
     }
 }
 
 template <typename xType, typename wType, const WqmmConfig& wqmmConfig, const VecAntiQuantConfig& vecConfig>
-__aicore__ inline void AntiQuantB8CommonNdKn(__local_mem__ xType* antiQuantScaleBasePhyAddr,
-                                             __local_mem__ xType* antiQuantOffsetBasePhyAddr,
-                                             __local_mem__ wType* weightLowBitPhyAddr0,
-                                             __local_mem__ xType* weightF16PhyAddr0, xType scaleValue,
-                                             xType offsetValue, uint64_t ubLoopK)
+__aicore__ inline void AntiQuantB8CommonNdKn(__ubuf__ xType* antiQuantScaleBasePhyAddr,
+                                             __ubuf__ xType* antiQuantOffsetBasePhyAddr,
+                                             __ubuf__ wType* weightLowBitPhyAddr0, __ubuf__ xType* weightF16PhyAddr0,
+                                             xType scaleValue, xType offsetValue, uint64_t ubLoopK)
 {
-    __local_mem__ xType* antiQuantScaleBasePhyAddr1 = antiQuantScaleBasePhyAddr + VEC_MAX_ELEM_B16;
-    __local_mem__ xType* antiQuantOffsetBasePhyAddr1 = antiQuantOffsetBasePhyAddr + VEC_MAX_ELEM_B16;
-    __local_mem__ wType* weightLowBitPhyAddr1 = weightLowBitPhyAddr0 + (VECTOR_REG_WIDTH >> 1);
-    __local_mem__ xType* weightF16PhyAddr1 = weightF16PhyAddr0 + WEIGHT_F16_UB_NZ_STRIDE * (VECTOR_REG_WIDTH >> 1);
+    __ubuf__ xType* antiQuantScaleBasePhyAddr1 = antiQuantScaleBasePhyAddr + VEC_MAX_ELEM_B16;
+    __ubuf__ xType* antiQuantOffsetBasePhyAddr1 = antiQuantOffsetBasePhyAddr + VEC_MAX_ELEM_B16;
+    __ubuf__ wType* weightLowBitPhyAddr1 = weightLowBitPhyAddr0 + (VECTOR_REG_WIDTH >> 1);
+    __ubuf__ xType* weightF16PhyAddr1 = weightF16PhyAddr0 + WEIGHT_F16_UB_NZ_STRIDE * (VECTOR_REG_WIDTH >> 1);
 
     __VEC_SCOPE__
     {
@@ -396,9 +394,9 @@ __aicore__ inline void AntiQuantB8CommonNdKn(__local_mem__ xType* antiQuantScale
             // UNPK_B8 表示按照如下形式载入:
             // Vn 1 2 3 4 5 6 7 8 9 a b c d e f g .....
             // Vd 1 0 2 0 3 0 4 0 5 0 6 0 7 0 8 0 .....
-            MicroAPI::DataCopy<wType, MicroAPI::LoadDist::DIST_UNPACK_B8>(
+            MicroAPI::LoadAlign<wType, MicroAPI::LoadDist::DIST_UNPACK_B8>(
                 weightS8Vreg0, weightLowBitPhyAddr0 + ubLoopKIdx * vecConfig.ubMte2InnerSize);
-            MicroAPI::DataCopy<wType, MicroAPI::LoadDist::DIST_UNPACK_B8>(
+            MicroAPI::LoadAlign<wType, MicroAPI::LoadDist::DIST_UNPACK_B8>(
                 weightS8Vreg1, weightLowBitPhyAddr1 + ubLoopKIdx * vecConfig.ubMte2InnerSize);
             CastS8RegTensorToF16RegTensor<xType, wType>(weightF16Vreg0, weightS8Vreg0, weightFp16Vreg0, maskAll);
             CastS8RegTensorToF16RegTensor<xType, wType>(weightF16Vreg1, weightS8Vreg1, weightFp16Vreg1, maskAll);
@@ -412,14 +410,13 @@ __aicore__ inline void AntiQuantB8CommonNdKn(__local_mem__ xType* antiQuantScale
 }
 
 template <typename xType, typename wType, const WqmmConfig& wqmmConfig, const VecAntiQuantConfig& vecConfig>
-__aicore__ inline void AntiQuantB8CommonNdNk(__local_mem__ xType* antiQuantScaleBasePhyAddr,
-                                             __local_mem__ xType* antiQuantOffsetBasePhyAddr,
-                                             __local_mem__ wType* weightLowBitPhyAddr0,
-                                             __local_mem__ xType* weightF16PhyAddr0, xType scaleValue,
-                                             xType offsetValue, uint64_t ubLoopN)
+__aicore__ inline void AntiQuantB8CommonNdNk(__ubuf__ xType* antiQuantScaleBasePhyAddr,
+                                             __ubuf__ xType* antiQuantOffsetBasePhyAddr,
+                                             __ubuf__ wType* weightLowBitPhyAddr0, __ubuf__ xType* weightF16PhyAddr0,
+                                             xType scaleValue, xType offsetValue, uint64_t ubLoopN)
 {
-    __local_mem__ wType* weightLowBitPhyAddr1 = weightLowBitPhyAddr0 + (VECTOR_REG_WIDTH >> 1);
-    __local_mem__ xType* weightF16PhyAddr1 = weightF16PhyAddr0 + WEIGHT_F16_UB_NZ_STRIDE * (VECTOR_REG_WIDTH >> 1);
+    __ubuf__ wType* weightLowBitPhyAddr1 = weightLowBitPhyAddr0 + (VECTOR_REG_WIDTH >> 1);
+    __ubuf__ xType* weightF16PhyAddr1 = weightF16PhyAddr0 + WEIGHT_F16_UB_NZ_STRIDE * (VECTOR_REG_WIDTH >> 1);
 
     __VEC_SCOPE__
     {
@@ -440,9 +437,9 @@ __aicore__ inline void AntiQuantB8CommonNdNk(__local_mem__ xType* antiQuantScale
             // UNPK_B8 表示按照如下形式载入:
             // Vn 1 2 3 4 5 6 7 8 9 a b c d e f g .....
             // Vd 1 0 2 0 3 0 4 0 5 0 6 0 7 0 8 0 .....
-            MicroAPI::DataCopy<wType, MicroAPI::LoadDist::DIST_UNPACK_B8>(
+            MicroAPI::LoadAlign<wType, MicroAPI::LoadDist::DIST_UNPACK_B8>(
                 weightS8Vreg0, weightLowBitPhyAddr0 + ubLoopNIdx * vecConfig.ubMte2InnerSize);
-            MicroAPI::DataCopy<wType, MicroAPI::LoadDist::DIST_UNPACK_B8>(
+            MicroAPI::LoadAlign<wType, MicroAPI::LoadDist::DIST_UNPACK_B8>(
                 weightS8Vreg1, weightLowBitPhyAddr1 + ubLoopNIdx * vecConfig.ubMte2InnerSize);
             CastS8RegTensorToF16RegTensor<xType, wType>(weightF16Vreg0, weightS8Vreg0, weightFp16Vreg0, maskAll);
             CastS8RegTensorToF16RegTensor<xType, wType>(weightF16Vreg1, weightS8Vreg1, weightFp16Vreg1, maskAll);
@@ -456,15 +453,14 @@ __aicore__ inline void AntiQuantB8CommonNdNk(__local_mem__ xType* antiQuantScale
 }
 
 template <typename xType, typename wType, const WqmmConfig& wqmmConfig, const VecAntiQuantConfig& vecConfig>
-__aicore__ inline void AntiQuantInt4NdNk(__local_mem__ xType* antiQuantScaleBasePhyAddr,
-                                         __local_mem__ xType* antiQuantOffsetBasePhyAddr,
-                                         __local_mem__ wType* weightLowBitPhyAddr0,
-                                         __local_mem__ xType* weightF16PhyAddr0, xType scaleValue, xType offsetValue,
-                                         uint64_t ubLoopN)
+__aicore__ inline void AntiQuantInt4NdNk(__ubuf__ xType* antiQuantScaleBasePhyAddr,
+                                         __ubuf__ xType* antiQuantOffsetBasePhyAddr,
+                                         __ubuf__ wType* weightLowBitPhyAddr0, __ubuf__ xType* weightF16PhyAddr0,
+                                         xType scaleValue, xType offsetValue, uint64_t ubLoopN)
 {
     // int4每次处理128个数即为64B, 256>>2=64
-    __local_mem__ wType* weightLowBitPhyAddr1 = weightLowBitPhyAddr0 + (VECTOR_REG_WIDTH >> 2);
-    __local_mem__ xType* weightF16PhyAddr1 = weightF16PhyAddr0 + WEIGHT_F16_UB_NZ_STRIDE * (VECTOR_REG_WIDTH >> 1);
+    __ubuf__ wType* weightLowBitPhyAddr1 = weightLowBitPhyAddr0 + (VECTOR_REG_WIDTH >> 2);
+    __ubuf__ xType* weightF16PhyAddr1 = weightF16PhyAddr0 + WEIGHT_F16_UB_NZ_STRIDE * (VECTOR_REG_WIDTH >> 1);
     __VEC_SCOPE__
     {
         RegTensor<xType> antiQuantScaleVreg;
@@ -484,13 +480,13 @@ __aicore__ inline void AntiQuantInt4NdNk(__local_mem__ xType* antiQuantScaleBase
             // DIST_UNPACK4_B8 表示搬运模式如下，Vn中一个数字4bit(0.5Byte)：
             // Vn 0 1 2 3 4 5 6 7 8 9 a b c d e f
             // Vd 0 1 x x x x x x 2 3 x x x x x x
-            MicroAPI::DataCopy<int4x2_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
+            MicroAPI::LoadAlign<int4x2_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
                 weightS4Vreg0,
-                (__local_mem__ int4x2_t*)(weightLowBitPhyAddr0 + ubLoopNIdx * (vecConfig.ubMte2InnerSize >> 1)));
+                (__ubuf__ int4x2_t*)(weightLowBitPhyAddr0 + ubLoopNIdx * (vecConfig.ubMte2InnerSize >> 1)));
 
-            MicroAPI::DataCopy<int4x2_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
+            MicroAPI::LoadAlign<int4x2_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
                 weightS4Vreg1,
-                (__local_mem__ int4x2_t*)(weightLowBitPhyAddr1 + ubLoopNIdx * (vecConfig.ubMte2InnerSize >> 1)));
+                (__ubuf__ int4x2_t*)(weightLowBitPhyAddr1 + ubLoopNIdx * (vecConfig.ubMte2InnerSize >> 1)));
 
             // PART_P0 表示按照如下形式处理做cast：
             // Vn 1 2 0 0 0 0 0 0 3 4 0 0 0 0 0 0
@@ -507,16 +503,15 @@ __aicore__ inline void AntiQuantInt4NdNk(__local_mem__ xType* antiQuantScaleBase
 }
 
 template <typename xType, typename wType, const WqmmConfig& wqmmConfig, const VecAntiQuantConfig& vecConfig>
-__aicore__ inline void AntiQuantInt4NdKn(__local_mem__ xType* antiQuantScaleBasePhyAddr,
-                                         __local_mem__ xType* antiQuantOffsetBasePhyAddr,
-                                         __local_mem__ wType* weightLowBitPhyAddr0,
-                                         __local_mem__ xType* weightF16PhyAddr0, xType scaleValue, xType offsetValue,
-                                         uint64_t ubLoopK)
+__aicore__ inline void AntiQuantInt4NdKn(__ubuf__ xType* antiQuantScaleBasePhyAddr,
+                                         __ubuf__ xType* antiQuantOffsetBasePhyAddr,
+                                         __ubuf__ wType* weightLowBitPhyAddr0, __ubuf__ xType* weightF16PhyAddr0,
+                                         xType scaleValue, xType offsetValue, uint64_t ubLoopK)
 {
-    __local_mem__ xType* antiQuantScaleBasePhyAddr1 = antiQuantScaleBasePhyAddr + VEC_MAX_ELEM_B16;
-    __local_mem__ xType* antiQuantOffsetBasePhyAddr1 = antiQuantOffsetBasePhyAddr + VEC_MAX_ELEM_B16;
-    __local_mem__ wType* weightLowBitPhyAddr1 = weightLowBitPhyAddr0 + (VECTOR_REG_WIDTH >> 2);
-    __local_mem__ xType* weightF16PhyAddr1 = weightF16PhyAddr0 + WEIGHT_F16_UB_NZ_STRIDE * (VECTOR_REG_WIDTH >> 1);
+    __ubuf__ xType* antiQuantScaleBasePhyAddr1 = antiQuantScaleBasePhyAddr + VEC_MAX_ELEM_B16;
+    __ubuf__ xType* antiQuantOffsetBasePhyAddr1 = antiQuantOffsetBasePhyAddr + VEC_MAX_ELEM_B16;
+    __ubuf__ wType* weightLowBitPhyAddr1 = weightLowBitPhyAddr0 + (VECTOR_REG_WIDTH >> 2);
+    __ubuf__ xType* weightF16PhyAddr1 = weightF16PhyAddr0 + WEIGHT_F16_UB_NZ_STRIDE * (VECTOR_REG_WIDTH >> 1);
     __VEC_SCOPE__
     {
         RegTensor<xType> antiQuantScaleVreg, antiQuantOffsetVreg, antiQuantScaleVreg1, antiQuantOffsetVreg1;
@@ -535,13 +530,13 @@ __aicore__ inline void AntiQuantInt4NdKn(__local_mem__ xType* antiQuantScaleBase
             // DIST_UNPACK4_B8 表示搬运模式如下，Vn中一个数字4bit(0.5Byte)：
             // Vn 0 1 2 3 4 5 6 7 8 9 a b c d e f
             // Vd 0 1 x x x x x x 2 3 x x x x x x
-            MicroAPI::DataCopy<int4x2_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
+            MicroAPI::LoadAlign<int4x2_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
                 weightS4Vreg0,
-                (__local_mem__ int4x2_t*)(weightLowBitPhyAddr0 + ubLoopKIdx * (vecConfig.ubMte2InnerSize >> 1)));
+                (__ubuf__ int4x2_t*)(weightLowBitPhyAddr0 + ubLoopKIdx * (vecConfig.ubMte2InnerSize >> 1)));
 
-            MicroAPI::DataCopy<int4x2_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
+            MicroAPI::LoadAlign<int4x2_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
                 weightS4Vreg1,
-                (__local_mem__ int4x2_t*)(weightLowBitPhyAddr1 + ubLoopKIdx * (vecConfig.ubMte2InnerSize >> 1)));
+                (__ubuf__ int4x2_t*)(weightLowBitPhyAddr1 + ubLoopKIdx * (vecConfig.ubMte2InnerSize >> 1)));
 
             // PART_P0 表示按照如下形式处理做cast：
             // Vn 1 2 0 0 0 0 0 0 3 4 0 0 0 0 0 0

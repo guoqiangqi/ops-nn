@@ -76,11 +76,11 @@ template <typename T>
 __aicore__ inline float OptimizedTransducer<T>::logsumexp(LocalTensor<float>& a, int32_t count)
 {
     LocalTensor<float> buf1 = B1.Get<float>();
-    ReduceMax<float>(buf1, a, buf1, count, false);
+    Reduce<ReduceType::MAX, float>(buf1, a, buf1, count, false);
     float maxv = buf1.GetValue(0);
     Adds(buf1, a, -maxv, count);
     Exp(buf1, buf1, count);
-    ReduceSum<float>(buf1, buf1, buf1, count);
+    Reduce<ReduceType::SUM, float>(buf1, buf1, buf1, count);
     Log(buf1, buf1, 1);
     return maxv + buf1.GetValue(0);
 }

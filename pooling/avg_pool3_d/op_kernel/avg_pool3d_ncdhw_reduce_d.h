@@ -126,8 +126,8 @@ __aicore__ inline void KernelAvgPool3dReduceD<T, QUEUE_DEPTH>::DataCopyOutNonPad
         uint32_t mask = poolMem.numPerBlock * 2;
         uint64_t gatherOffset = hwTailAlign - mask;
         HandleTailMask(outputLocal, gatherOffset, poolMem, mask);
-        DataCopy(poolMem.outputGlobal[poolMem.nextCoreAddrOffset - poolMem.numPerBlock], outputLocal[gatherOffset],
-                 poolMem.numPerBlock);
+        StoreAlign(poolMem.outputGlobal[poolMem.nextCoreAddrOffset - poolMem.numPerBlock], outputLocal[gatherOffset],
+                   poolMem.numPerBlock);
     } else {
         DataCopy(poolMem.outputGlobal[offset], outputLocal, hwTailAlign);
     }

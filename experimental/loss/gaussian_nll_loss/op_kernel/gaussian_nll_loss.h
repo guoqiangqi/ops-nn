@@ -201,7 +201,7 @@ private:
         }
 
         if constexpr (kNeedsReduction) {
-            ReduceSum<float>(result, result, result, elementCount);
+            Reduce<ReduceType::SUM, float>(result, result, result, elementCount);
             PipeBarrier<PIPE_V>();
             Add(partialSum, partialSum, result, 1);
         } else {
@@ -262,7 +262,8 @@ private:
         DataCopy(allPartialSums, workspaceGm_, blockNum_ * workspaceFloatsPerCore_);
         allCorePartialQueue_.EnQue(allPartialSums);
         allPartialSums = allCorePartialQueue_.template DeQue<float>();
-        ReduceSum<float>(allPartialSums, allPartialSums, allPartialSums, blockNum_ * workspaceFloatsPerCore_);
+        Reduce<ReduceType::SUM, float>(allPartialSums, allPartialSums, allPartialSums,
+                                       blockNum_ * workspaceFloatsPerCore_);
         PipeBarrier<PIPE_V>();
         WriteReduction(allPartialSums);
         allCorePartialQueue_.FreeTensor(allPartialSums);

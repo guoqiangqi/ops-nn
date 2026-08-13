@@ -537,7 +537,8 @@ private:
                                              const LayerNormGradV3TilingDataSingleRead* tilingData)
     {
         for (int64_t i = 0; i < curRowsNum; i++) {
-            ReduceSum(dst[i], src[i * tilingData->colAlignV], tmp[i * tilingData->colAlignV], tilingData->colAlignV);
+            Reduce<ReduceType::SUM>(dst[i], src[i * tilingData->colAlignV], tmp[i * tilingData->colAlignV],
+                                    tilingData->colAlignV);
         }
         PipeBarrier<PIPE_V>();
         Muls(dst, dst, coff, curRowsNum);

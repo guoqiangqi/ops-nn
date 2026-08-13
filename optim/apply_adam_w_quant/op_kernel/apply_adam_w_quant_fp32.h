@@ -338,9 +338,9 @@ private:
         AscendC::Sign<T>(dqState, dqState, singleSize);
 #endif
         AscendC::PipeBarrier<PIPE_V>();
-        AscendC::CompareScalar<T, uint8_t>(negMask, dqState, 0.0f, AscendC::CMPMODE::LT, singleSize);
+        AscendC::Compares<T, uint8_t>(negMask, dqState, 0.0f, AscendC::CMPMODE::LT, singleSize);
         AscendC::PipeBarrier<PIPE_V>();
-        AscendC::CompareScalar<T, uint8_t>(posMask, dqState, 0.0f, AscendC::CMPMODE::GT, singleSize);
+        AscendC::Compares<T, uint8_t>(posMask, dqState, 0.0f, AscendC::CMPMODE::GT, singleSize);
 
         AscendC::LocalTensor<T> signNormState = gatherOffset.template ReinterpretCast<T>();
         AscendC::Sign<T>(signNormState, normState, singleSize);

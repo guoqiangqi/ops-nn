@@ -165,7 +165,7 @@ private:
         Cast(floatLocal, workingLocal, RoundMode::CAST_NONE, count);
         PipeBarrier<PIPE_V>();
 
-        ReduceMin(floatLocal, floatLocal, workLocal, static_cast<int32_t>(count), false);
+        Reduce<ReduceType::MIN>(floatLocal, floatLocal, workLocal, static_cast<int32_t>(count), false);
         PipeBarrier<PIPE_V>();
         SetFlag<HardEvent::V_S>(EVENT_ID0);
         WaitFlag<HardEvent::V_S>(EVENT_ID0);
@@ -199,7 +199,7 @@ private:
         Cast(floatLocal, workingLocal, RoundMode::CAST_NONE, count);
         PipeBarrier<PIPE_V>();
 
-        ReduceMax(floatLocal, floatLocal, workLocal, static_cast<int32_t>(count), false);
+        Reduce<ReduceType::MAX>(floatLocal, floatLocal, workLocal, static_cast<int32_t>(count), false);
         PipeBarrier<PIPE_V>();
         SetFlag<HardEvent::V_S>(EVENT_ID0);
         WaitFlag<HardEvent::V_S>(EVENT_ID0);

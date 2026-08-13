@@ -74,8 +74,8 @@ struct CalcBinaryYLogX : public Ops::Base::Vec::ElemwiseBinaryOP<U, U, U> {
 
             for (uint16_t loop = 0; loop < (uint16_t)repeatTimes; loop++) {
                 pregUp = MicroAPI::UpdateMask<U>(totalLen);
-                MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regX, xAddr, (int32_t)oneRepeat);
-                MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regY, yAddr, (int32_t)oneRepeat);
+                MicroAPI::LoadAlign<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regX, xAddr, (int32_t)oneRepeat);
+                MicroAPI::LoadAlign<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regY, yAddr, (int32_t)oneRepeat);
 
                 CalcYLogX<U>(regYLogX, regX, regY, pregUp);
                 MicroAPI::Duplicate(regTensorOne, (U)1.0f, pregUp);
@@ -85,8 +85,8 @@ struct CalcBinaryYLogX : public Ops::Base::Vec::ElemwiseBinaryOP<U, U, U> {
                 MicroAPI::Add(regDataSum, regYLogX, regOneSubYLogX, pregUp);
                 MicroAPI::Muls(regBinaryYLogX, regDataSum, (U)-1.0f, pregUp);
 
-                MicroAPI::DataCopy<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(yLogXTAddr, regBinaryYLogX,
-                                                                               (int32_t)oneRepeat, pregUp);
+                MicroAPI::StoreAlign<U, MicroAPI::PostLiteral::POST_MODE_UPDATE>(yLogXTAddr, regBinaryYLogX,
+                                                                                 (int32_t)oneRepeat, pregUp);
             }
         }
 #endif
@@ -121,95 +121,38 @@ struct BCEHasWeightElewise {
 template <typename U, typename T = float>
 struct BCEElewise {
     constexpr static int CAST_MODE_RINT = 1;
-    using OpCopyX = Ops::Base::Bind<Ops::Base::Vec::CopyIn<U>, Ops::Base::Placeholder::In0<U>>;
-    using OpCopyY = Ops::Base::Bind<Ops::Base::Vec::CopyIn<U>, Ops::Base::Placeholder::In1<U>>;
-    using OpCopyXCast = Ops::Base::Bind<Ops::Base::Vec::Cast<T, U, 0>, OpCopyX>;
-    using OpCopyYCast = Ops::Base::Bind<Ops::Base::Vec::Cast<T, U, 0>, OpCopyY>;
     // -(y * log(x) + (1 - y) * log(1 - x))
-    using OpResNeg = Ops::Base::Bind<AscendC::Vec::CalcBinaryYLogX<T>, OpCopyXCast, OpCopyYCast>;
     using OpRes = Ops::Base::Bind<Ops::Base::Vec::Cast<U, T, CAST_MODE_RINT>, OpResNeg>;
-
-    using OpCopyOut = Ops::Base::Bind<Ops::Base::Vec::CopyOut<U>, Ops::Base::Placeholder::Out0<U>, OpRes>;
-    using Outputs = Ops::Base::Elems<OpCopyOut>;
-
-    using MemCfg = Ops::Base::MemOptCfg<Ops::Base::MemLevel::LEVEL_2>;
-    using OpDag = Ops::Base::DAGSch<Outputs, void, MemCfg>;
 };
 
 template <typename U, typename T = float>
 struct BCESumDag {
     constexpr static int CAST_MODE_RINT = 1;
-    using OpCopyX = Ops::Base::Bind<Ops::Base::Vec::CopyIn<U>, Ops::Base::Placeholder::In0<U>>;
-    using OpCopyY = Ops::Base::Bind<Ops::Base::Vec::CopyIn<U>, Ops::Base::Placeholder::In1<U>>;
-    using OpCopyXCast = Ops::Base::Bind<Ops::Base::Vec::Cast<T, U, 0>, OpCopyX>;
-    using OpCopyYCast = Ops::Base::Bind<Ops::Base::Vec::Cast<T, U, 0>, OpCopyY>;
     // -(y * log(x) + (1 - y) * log(1 - x))
     using OpMulRes = Ops::Base::Bind<AscendC::Vec::CalcBinaryYLogX<T>, OpCopyXCast, OpCopyYCast>;
     using ReduceOpRes = Ops::Base::Bind<Ops::Base::Vec::ReduceSumOp<T>, OpMulRes>;
     using OpRes = Ops::Base::Bind<Ops::Base::Vec::Cast<U, T, CAST_MODE_RINT>, ReduceOpRes>;
-    using OpCopyOut = Ops::Base::Bind<Ops::Base::Vec::CopyOut<U>, Ops::Base::Placeholder::Out0<U>, OpRes>;
-    using Outputs = Ops::Base::Elems<OpCopyOut>;
-    using MemCfg = Ops::Base::MemOptCfg<Ops::Base::MemLevel::LEVEL_2>;
-    using OpDag = Ops::Base::DAGSch<Outputs, void, MemCfg>;
 };
 
 template <typename U, typename T = float>
 struct BCEMeanDag {
     constexpr static int CAST_MODE_RINT = 1;
-    using OpCopyX = Ops::Base::Bind<Ops::Base::Vec::CopyIn<U>, Ops::Base::Placeholder::In0<U>>;
-    using OpCopyY = Ops::Base::Bind<Ops::Base::Vec::CopyIn<U>, Ops::Base::Placeholder::In1<U>>;
-    using OpCopyXCast = Ops::Base::Bind<Ops::Base::Vec::Cast<T, U, 0>, OpCopyX>;
-    using OpCopyYCast = Ops::Base::Bind<Ops::Base::Vec::Cast<T, U, 0>, OpCopyY>;
     // -(y * log(x) + (1 - y) * log(1 - x))
-    using OpMulRes = Ops::Base::Bind<AscendC::Vec::CalcBinaryYLogX<T>, OpCopyXCast, OpCopyYCast>;
     using OpMeanRes = Ops::Base::Bind<Ops::Base::Vec::Muls<T>, OpMulRes, Ops::Base::Placeholder::Var<T, 0>>;
     using ReduceOpRes = Ops::Base::Bind<Ops::Base::Vec::ReduceSumOp<T>, OpMeanRes>;
-    using OpRes = Ops::Base::Bind<Ops::Base::Vec::Cast<U, T, CAST_MODE_RINT>, ReduceOpRes>;
-    using OpCopyOut = Ops::Base::Bind<Ops::Base::Vec::CopyOut<U>, Ops::Base::Placeholder::Out0<U>, OpRes>;
-    using Outputs = Ops::Base::Elems<OpCopyOut>;
-    using MemCfg = Ops::Base::MemOptCfg<Ops::Base::MemLevel::LEVEL_2>;
-    using OpDag = Ops::Base::DAGSch<Outputs, void, MemCfg>;
 };
 
 template <typename U, typename T = float>
 struct BCEHasWeightSumDag {
     constexpr static int CAST_MODE_RINT = 1;
-    using OpCopyX = Ops::Base::Bind<Ops::Base::Vec::CopyIn<U>, Ops::Base::Placeholder::In0<U>>;
-    using OpCopyY = Ops::Base::Bind<Ops::Base::Vec::CopyIn<U>, Ops::Base::Placeholder::In1<U>>;
-    using OpCopyWeight = Ops::Base::Bind<Ops::Base::Vec::CopyIn<U>, Ops::Base::Placeholder::In2<U>>;
-    using OpCopyXCast = Ops::Base::Bind<Ops::Base::Vec::Cast<T, U, 0>, OpCopyX>;
-    using OpCopyYCast = Ops::Base::Bind<Ops::Base::Vec::Cast<T, U, 0>, OpCopyY>;
-    using OpCopyWeightCast = Ops::Base::Bind<Ops::Base::Vec::Cast<T, U, 0>, OpCopyWeight>;
-    using OpResNeg = Ops::Base::Bind<AscendC::Vec::CalcBinaryYLogX<T>, OpCopyXCast, OpCopyYCast>;
     // -weight * (y * log(x) + (1 - y) * log(1 - x))
     using OpMulRes = Ops::Base::Bind<Ops::Base::Vec::Mul<T>, OpResNeg, OpCopyWeightCast>;
-    using ReduceOpRes = Ops::Base::Bind<Ops::Base::Vec::ReduceSumOp<T>, OpMulRes>;
-    using OpRes = Ops::Base::Bind<Ops::Base::Vec::Cast<U, T, CAST_MODE_RINT>, ReduceOpRes>;
-    using OpCopyOut = Ops::Base::Bind<Ops::Base::Vec::CopyOut<U>, Ops::Base::Placeholder::Out0<U>, OpRes>;
-    using Outputs = Ops::Base::Elems<OpCopyOut>;
-    using MemCfg = Ops::Base::MemOptCfg<Ops::Base::MemLevel::LEVEL_2>;
-    using OpDag = Ops::Base::DAGSch<Outputs, void, MemCfg>;
 };
 
 template <typename U, typename T = float>
 struct BCEHasWeightMeanDag {
     constexpr static int CAST_MODE_RINT = 1;
-    using OpCopyX = Ops::Base::Bind<Ops::Base::Vec::CopyIn<U>, Ops::Base::Placeholder::In0<U>>;
-    using OpCopyY = Ops::Base::Bind<Ops::Base::Vec::CopyIn<U>, Ops::Base::Placeholder::In1<U>>;
-    using OpCopyWeight = Ops::Base::Bind<Ops::Base::Vec::CopyIn<U>, Ops::Base::Placeholder::In2<U>>;
-    using OpCopyXCast = Ops::Base::Bind<Ops::Base::Vec::Cast<T, U, 0>, OpCopyX>;
-    using OpCopyYCast = Ops::Base::Bind<Ops::Base::Vec::Cast<T, U, 0>, OpCopyY>;
-    using OpCopyWeightCast = Ops::Base::Bind<Ops::Base::Vec::Cast<T, U, 0>, OpCopyWeight>;
-    using OpResNeg = Ops::Base::Bind<AscendC::Vec::CalcBinaryYLogX<T>, OpCopyXCast, OpCopyYCast>;
     // -weight * (y * log(x) + (1 - y) * log(1 - x))
-    using OpMulRes = Ops::Base::Bind<Ops::Base::Vec::Mul<T>, OpResNeg, OpCopyWeightCast>;
-    using OpMeanRes = Ops::Base::Bind<Ops::Base::Vec::Muls<T>, OpMulRes, Ops::Base::Placeholder::Var<T, 0>>;
-    using ReduceOpRes = Ops::Base::Bind<Ops::Base::Vec::ReduceSumOp<T>, OpMeanRes>;
-    using OpRes = Ops::Base::Bind<Ops::Base::Vec::Cast<U, T, CAST_MODE_RINT>, ReduceOpRes>;
-    using OpCopyOut = Ops::Base::Bind<Ops::Base::Vec::CopyOut<U>, Ops::Base::Placeholder::Out0<U>, OpRes>;
-    using Outputs = Ops::Base::Elems<OpCopyOut>;
-    using MemCfg = Ops::Base::MemOptCfg<Ops::Base::MemLevel::LEVEL_2>;
-    using OpDag = Ops::Base::DAGSch<Outputs, void, MemCfg>;
 };
 } // namespace BinaryCrossEntropy
 #endif // ASCENDC_BINARY_CROSS_ENTROPY_DAG_H_

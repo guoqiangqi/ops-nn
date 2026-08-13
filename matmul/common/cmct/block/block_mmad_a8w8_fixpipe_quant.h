@@ -550,7 +550,7 @@ private:
                                              AscendC::LocalTensor<L0CType>& c1Local, MmadParams& mmadParams,
                                              uint64_t& scalarX2Scale)
     {
-        AscendC::FixpipeParamsC310 intriParams;
+        AscendC::FixpipeParamsArch3510 intriParams;
         intriParams.nSize = mmadParams.n;
         intriParams.mSize = mmadParams.m;
         intriParams.dstStride = n_;
@@ -588,7 +588,7 @@ private:
                                              AscendC::LocalTensor<L0CType>& c1Local, MmadParams& mmadParams,
                                              const AscendC::LocalTensor<uint64_t>& tensorX2Scale)
     {
-        AscendC::FixpipeParamsC310 intriParams;
+        AscendC::FixpipeParamsArch3510 intriParams;
         intriParams.nSize = mmadParams.n;
         intriParams.mSize = mmadParams.m;
         intriParams.dstStride = n_;

@@ -235,8 +235,8 @@ __aicore__ inline void Kernel<T>::PrepareNudgedChunk(uint32_t dOffset, uint32_t 
         uint32_t remain = dCount;
         for (uint16_t i = 0; i < loopNum; ++i) {
             pMask = AscendC::MicroAPI::UpdateMask<float>(remain);
-            AscendC::MicroAPI::DataCopy(vMin, minPtr + i * FP32_VL);
-            AscendC::MicroAPI::DataCopy(vMax, maxPtr + i * FP32_VL);
+            AscendC::MicroAPI::LoadAlign(vMin, minPtr + i * FP32_VL);
+            AscendC::MicroAPI::LoadAlign(vMax, maxPtr + i * FP32_VL);
 
             AscendC::MicroAPI::Sub(vScale, vMax, vMin, pMask);
             AscendC::MicroAPI::Compare<float, CMPMODE::LE>(cmpDegenerate, vScale, vZero, pMask);
@@ -266,8 +266,8 @@ __aicore__ inline void Kernel<T>::PrepareNudgedChunk(uint32_t dOffset, uint32_t 
             AscendC::MicroAPI::Select(vNudgedMin, vNegInf, vNudgedMin, cmpDegenerate);
             AscendC::MicroAPI::Select(vNudgedMax, vPosInf, vNudgedMax, cmpDegenerate);
 
-            AscendC::MicroAPI::DataCopy(minPtr + i * FP32_VL, vNudgedMin, pMask);
-            AscendC::MicroAPI::DataCopy(maxPtr + i * FP32_VL, vNudgedMax, pMask);
+            AscendC::MicroAPI::StoreAlign(minPtr + i * FP32_VL, vNudgedMin, pMask);
+            AscendC::MicroAPI::StoreAlign(maxPtr + i * FP32_VL, vNudgedMax, pMask);
         }
     }
 #endif
@@ -295,10 +295,10 @@ __aicore__ inline void Kernel<T>::ZeroAccChunk(uint32_t dCount)
         uint32_t remain = dCount;
         for (uint16_t i = 0; i < loopNum; ++i) {
             pMask = AscendC::MicroAPI::UpdateMask<float>(remain);
-            AscendC::MicroAPI::DataCopy(accMinPtr + i * FP32_VL, vZero, pMask);
-            AscendC::MicroAPI::DataCopy(accMaxPtr + i * FP32_VL, vZero, pMask);
-            AscendC::MicroAPI::DataCopy(compMinPtr + i * FP32_VL, vZero, pMask);
-            AscendC::MicroAPI::DataCopy(compMaxPtr + i * FP32_VL, vZero, pMask);
+            AscendC::MicroAPI::StoreAlign(accMinPtr + i * FP32_VL, vZero, pMask);
+            AscendC::MicroAPI::StoreAlign(accMaxPtr + i * FP32_VL, vZero, pMask);
+            AscendC::MicroAPI::StoreAlign(compMinPtr + i * FP32_VL, vZero, pMask);
+            AscendC::MicroAPI::StoreAlign(compMaxPtr + i * FP32_VL, vZero, pMask);
         }
     }
 #endif
@@ -340,15 +340,15 @@ __aicore__ inline void Kernel<T>::ComputeChunkRegbase(__ubuf__ T* gPtr, __ubuf__
         for (uint16_t i = 0; i < loopNum; ++i) {
             pMask = AscendC::MicroAPI::UpdateMask<float>(remain);
 
-            AscendC::MicroAPI::DataCopy(vG, gPtr + i * FP32_VL);
-            AscendC::MicroAPI::DataCopy(vX, xPtr + i * FP32_VL);
-            AscendC::MicroAPI::DataCopy(vLo, loPtr + i * FP32_VL);
-            AscendC::MicroAPI::DataCopy(vHi, hiPtr + i * FP32_VL);
+            AscendC::MicroAPI::LoadAlign(vG, gPtr + i * FP32_VL);
+            AscendC::MicroAPI::LoadAlign(vX, xPtr + i * FP32_VL);
+            AscendC::MicroAPI::LoadAlign(vLo, loPtr + i * FP32_VL);
+            AscendC::MicroAPI::LoadAlign(vHi, hiPtr + i * FP32_VL);
             if (accumulate) {
-                AscendC::MicroAPI::DataCopy(vBpMinAcc, bpMinAccPtr + i * FP32_VL);
-                AscendC::MicroAPI::DataCopy(vBpMaxAcc, bpMaxAccPtr + i * FP32_VL);
-                AscendC::MicroAPI::DataCopy(vCMin, bpMinCompPtr + i * FP32_VL);
-                AscendC::MicroAPI::DataCopy(vCMax, bpMaxCompPtr + i * FP32_VL);
+                AscendC::MicroAPI::LoadAlign(vBpMinAcc, bpMinAccPtr + i * FP32_VL);
+                AscendC::MicroAPI::LoadAlign(vBpMaxAcc, bpMaxAccPtr + i * FP32_VL);
+                AscendC::MicroAPI::LoadAlign(vCMin, bpMinCompPtr + i * FP32_VL);
+                AscendC::MicroAPI::LoadAlign(vCMax, bpMaxCompPtr + i * FP32_VL);
             }
 
             AscendC::MicroAPI::Compare<float, CMPMODE::LT>(cmpLo, vX, vLo, pMask);
@@ -360,7 +360,7 @@ __aicore__ inline void Kernel<T>::ComputeChunkRegbase(__ubuf__ T* gPtr, __ubuf__
             AscendC::MicroAPI::Select(vMask, vZero, vOne, cmpLo);  // 0 if x<lo else 1
             AscendC::MicroAPI::Select(vMask, vZero, vMask, cmpHi); // 0 if x>hi else keep
             AscendC::MicroAPI::Mul(vBpx, vG, vMask, pMask);
-            AscendC::MicroAPI::DataCopy(bpxPtr + i * FP32_VL, vBpx, pMask);
+            AscendC::MicroAPI::StoreAlign(bpxPtr + i * FP32_VL, vBpx, pMask);
 
             if (accumulate) {
                 // Kahan compensated summation for bp_min:
@@ -371,8 +371,8 @@ __aicore__ inline void Kernel<T>::ComputeChunkRegbase(__ubuf__ T* gPtr, __ubuf__
                 AscendC::MicroAPI::Add(vT, vBpMinAcc, vY, pMask);
                 AscendC::MicroAPI::Sub(vCMin, vT, vBpMinAcc, pMask);
                 AscendC::MicroAPI::Sub(vCMin, vCMin, vY, pMask);
-                AscendC::MicroAPI::DataCopy(bpMinCompPtr + i * FP32_VL, vCMin, pMask);
-                AscendC::MicroAPI::DataCopy(bpMinAccPtr + i * FP32_VL, vT, pMask);
+                AscendC::MicroAPI::StoreAlign(bpMinCompPtr + i * FP32_VL, vCMin, pMask);
+                AscendC::MicroAPI::StoreAlign(bpMinAccPtr + i * FP32_VL, vT, pMask);
 
                 // Kahan compensated summation for bp_max
                 AscendC::MicroAPI::Select(vMask, vOne, vZero, cmpHi);
@@ -381,8 +381,8 @@ __aicore__ inline void Kernel<T>::ComputeChunkRegbase(__ubuf__ T* gPtr, __ubuf__
                 AscendC::MicroAPI::Add(vT, vBpMaxAcc, vY, pMask);
                 AscendC::MicroAPI::Sub(vCMax, vT, vBpMaxAcc, pMask);
                 AscendC::MicroAPI::Sub(vCMax, vCMax, vY, pMask);
-                AscendC::MicroAPI::DataCopy(bpMaxCompPtr + i * FP32_VL, vCMax, pMask);
-                AscendC::MicroAPI::DataCopy(bpMaxAccPtr + i * FP32_VL, vT, pMask);
+                AscendC::MicroAPI::StoreAlign(bpMaxCompPtr + i * FP32_VL, vCMax, pMask);
+                AscendC::MicroAPI::StoreAlign(bpMaxAccPtr + i * FP32_VL, vT, pMask);
             }
         }
     }
@@ -494,8 +494,8 @@ __aicore__ inline void Kernel<T>::ZeroWorkspaceSlot()
         uint32_t remain = channelNum_;
         for (uint16_t i = 0; i < loopNum; ++i) {
             pMask = AscendC::MicroAPI::UpdateMask<float>(remain);
-            AscendC::MicroAPI::DataCopy(minPtr + i * FP32_VL, vZero, pMask);
-            AscendC::MicroAPI::DataCopy(maxPtr + i * FP32_VL, vZero, pMask);
+            AscendC::MicroAPI::StoreAlign(minPtr + i * FP32_VL, vZero, pMask);
+            AscendC::MicroAPI::StoreAlign(maxPtr + i * FP32_VL, vZero, pMask);
         }
     }
 #endif
@@ -588,15 +588,15 @@ __aicore__ inline void Kernel<T>::MergePhase()
                 uint32_t remain = dCount;
                 for (uint16_t i = 0; i < loopNum; ++i) {
                     pMask = AscendC::MicroAPI::UpdateMask<float>(remain);
-                    AscendC::MicroAPI::DataCopy(vAcc, accMinPtr + i * FP32_VL);
-                    AscendC::MicroAPI::DataCopy(vSrc, srcMinPtr + i * FP32_VL);
+                    AscendC::MicroAPI::LoadAlign(vAcc, accMinPtr + i * FP32_VL);
+                    AscendC::MicroAPI::LoadAlign(vSrc, srcMinPtr + i * FP32_VL);
                     AscendC::MicroAPI::Add(vAcc, vAcc, vSrc, pMask);
-                    AscendC::MicroAPI::DataCopy(accMinPtr + i * FP32_VL, vAcc, pMask);
+                    AscendC::MicroAPI::StoreAlign(accMinPtr + i * FP32_VL, vAcc, pMask);
 
-                    AscendC::MicroAPI::DataCopy(vAcc, accMaxPtr + i * FP32_VL);
-                    AscendC::MicroAPI::DataCopy(vSrc, srcMaxPtr + i * FP32_VL);
+                    AscendC::MicroAPI::LoadAlign(vAcc, accMaxPtr + i * FP32_VL);
+                    AscendC::MicroAPI::LoadAlign(vSrc, srcMaxPtr + i * FP32_VL);
                     AscendC::MicroAPI::Add(vAcc, vAcc, vSrc, pMask);
-                    AscendC::MicroAPI::DataCopy(accMaxPtr + i * FP32_VL, vAcc, pMask);
+                    AscendC::MicroAPI::StoreAlign(accMaxPtr + i * FP32_VL, vAcc, pMask);
                 }
             }
 #endif

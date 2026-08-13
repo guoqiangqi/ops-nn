@@ -32,7 +32,7 @@
 
 namespace optiling {
 
-constexpr uint32_t BLOCK_SIZE = 256; // CompareScalar/Select API 要求的字节对齐
+constexpr uint32_t BLOCK_SIZE = 256; // Compares/Select API 要求的字节对齐
 constexpr uint32_t BUFFER_NUM = 1;   // 高级向量 API 场景使用单缓冲
 constexpr uint32_t UB_PART_NUM = 8;  // UB 内 buffer 等效数量
 
@@ -139,7 +139,7 @@ static ge::graphStatus MaxPoolingGradTilingFunc(gert::TilingContext* context)
     // 6. 设置 BlockDim
     context->SetBlockDim(coreNum);
 
-    // 7. workspace: CompareScalar/Select 为高级向量 API，需要系统 workspace
+    // 7. workspace: Compares/Select 为高级向量 API，需要系统 workspace
     size_t systemWorkspaceSize = platform_ascendc::PlatformAscendC(context->GetPlatformInfo()).GetLibApiWorkSpaceSize();
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     if (currentWorkspace == nullptr) {

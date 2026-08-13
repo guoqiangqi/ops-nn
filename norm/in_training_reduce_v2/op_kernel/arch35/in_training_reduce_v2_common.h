@@ -50,24 +50,23 @@ constexpr AscendC::Reg::CastTrait castTraitB162B32 = {
 
 // 加载一整段（VL 宽）输入到 fp32 寄存器：fp32 直载；fp16 解包后 Cast 提升 fp32。
 template <typename T_IN>
-__aicore__ inline void LoadTensorForDtypeTIn(__local_mem__ T_IN* src, RegTensor<float>& dst, MaskReg& preg,
-                                             uint32_t offset)
+__aicore__ inline void LoadTensorForDtypeTIn(__ubuf__ T_IN* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T_IN, float>::value) {
-        DataCopy<float, LoadDist::DIST_NORM>(dst, src + offset);
+        LoadAlign<float, LoadDist::DIST_NORM>(dst, src + offset);
     } else {
         RegTensor<T_IN> xIn;
-        DataCopy<T_IN, LoadDist::DIST_UNPACK_B16>(xIn, src + offset);
+        LoadAlign<T_IN, LoadDist::DIST_UNPACK_B16>(xIn, src + offset);
         Cast<float, T_IN, castTraitB162B32>(dst, xIn, preg);
     }
 }
 
 // 输出恒 fp32：把 fp32 寄存器的首元素（reduce 结果）写回 UB。
 template <typename T_OUT>
-__aicore__ inline void StoreOneElementForDtypeTOut(__local_mem__ T_OUT* dst, RegTensor<float>& src, MaskReg& preg,
+__aicore__ inline void StoreOneElementForDtypeTOut(__ubuf__ T_OUT* dst, RegTensor<float>& src, MaskReg& preg,
                                                    uint32_t offset)
 {
-    DataCopy<T_OUT, StoreDist::DIST_FIRST_ELEMENT_B32>(dst + offset, src, preg);
+    StoreAlign<T_OUT, StoreDist::DIST_FIRST_ELEMENT_B32>(dst + offset, src, preg);
 }
 } // namespace INTrainingReduceV2Ops
 #endif // IN_TRAINING_REDUCE_V2_COMMON_H_

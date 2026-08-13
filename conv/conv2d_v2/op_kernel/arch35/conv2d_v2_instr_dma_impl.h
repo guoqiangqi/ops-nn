@@ -126,7 +126,7 @@ public:
                 if (unlikely(kwUbOnPadLeft != 0)) {
                     dstOffset += kwUbOnPadLeft * dstKwStride;
                 }
-                DataCopy<typename Intf::FmapT, NDDMA_DIMS_LOAD_FMAP, kDefaultMultiCopyConfig>(
+                LoadAlign<typename Intf::FmapT, NDDMA_DIMS_LOAD_FMAP, kDefaultNdDmaConfig>(
                     self_->ctx.img2ColTensor[dstOffset], self_->ctx.agm[srcOffset], copyParams);
             }
         }
@@ -222,8 +222,8 @@ private:
 
 private:
     Intf* self_ = nullptr;
-    // MultiCopyParams<typename Intf::FmapT, NDDMA_DIMS_BASE> copyParams;
-    MultiCopyParams<typename Intf::FmapT, NDDMA_DIMS_LOAD_FMAP> copyParams;
+    // NdDmaParams<typename Intf::FmapT, NDDMA_DIMS_BASE> copyParams;
+    NdDmaParams<typename Intf::FmapT, NDDMA_DIMS_LOAD_FMAP> copyParams;
     uint32_t srcCiStride = 0;
     uint32_t srcKhStride = 0;
     uint32_t srcKwStride = 0;
@@ -281,7 +281,7 @@ public:
             dstOffset += self_->ctx.vec0TotalSize;
         }
 
-        DataCopy<typename Intf::FmapT>(self_->ctx.al1[dstOffset], self_->ctx.img2ColTensor, copyParams);
+        LoadAlign<typename Intf::FmapT>(self_->ctx.al1[dstOffset], self_->ctx.img2ColTensor, copyParams);
     }
 
 private:

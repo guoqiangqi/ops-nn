@@ -95,7 +95,7 @@ __aicore__ inline void ReduceSumFP32(uint32_t idx, LocalTensor<float>& dst_local
             PipeBarrier<PIPE_V>();
         }
         AscendCUtils::SetMask<float>(elementNumPerRep);
-        ReduceSum(dst_local[start_addr], work_local, work_local, elementNumPerRep);
+        Reduce<ReduceType::SUM>(dst_local[start_addr], work_local, work_local, elementNumPerRep);
         PipeBarrier<PIPE_V>();
     }
 }
@@ -116,7 +116,7 @@ __aicore__ inline float ReduceSumFP32_V2(const LocalTensor<float>& src_local, in
     if (g_coreType == AIV) {
         if (likely(repeatTimes > 0)) {
             AscendCUtils::SetMask<float>(elementNumPerRep);
-            ReduceSum(src_local, src_local, src_local, elementNumPerRep);
+            Reduce<ReduceType::SUM>(src_local, src_local, src_local, elementNumPerRep);
             event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
             SetFlag<HardEvent::V_S>(eventId);
             WaitFlag<HardEvent::V_S>(eventId);
@@ -129,7 +129,7 @@ __aicore__ inline float ReduceSumFP32_V2(const LocalTensor<float>& src_local, in
         }
         if (unlikely(tailCount != 0)) {
             AscendCUtils::SetMask<float>(tailCount);
-            ReduceSum(src_local[bodyCount], src_local[bodyCount], src_local[bodyCount], tailCount);
+            Reduce<ReduceType::SUM>(src_local[bodyCount], src_local[bodyCount], src_local[bodyCount], tailCount);
             event_t eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
             SetFlag<HardEvent::V_S>(eventId);
             WaitFlag<HardEvent::V_S>(eventId);

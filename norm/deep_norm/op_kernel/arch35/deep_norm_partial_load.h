@@ -161,21 +161,21 @@ __aicore__ inline void DeepNormPartialLoad<T>::CopyOutScalar(GlobalTensor<float>
 template <typename T>
 __aicore__ inline void DeepNormPartialLoad<T>::InitScalar(LocalTensor<float>& scalar)
 {
-    __local_mem__ float* ptr = (__local_mem__ float*)scalar.GetPhyAddr();
+    __ubuf__ float* ptr = (__ubuf__ float*)scalar.GetPhyAddr();
     __VEC_SCOPE__
     {
         RegTensor<float> value;
         MaskReg mask = CreateMask<float, MaskPattern::VL1>();
         Duplicate(value, 0.0f, mask);
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ptr, value, mask);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ptr, value, mask);
     }
 }
 
 template <typename T>
 __aicore__ inline void DeepNormPartialLoad<T>::AccumulateScalar(LocalTensor<float>& dst, LocalTensor<float>& src)
 {
-    __local_mem__ float* dstPtr = (__local_mem__ float*)dst.GetPhyAddr();
-    __local_mem__ float* srcPtr = (__local_mem__ float*)src.GetPhyAddr();
+    __ubuf__ float* dstPtr = (__ubuf__ float*)dst.GetPhyAddr();
+    __ubuf__ float* srcPtr = (__ubuf__ float*)src.GetPhyAddr();
     __VEC_SCOPE__
     {
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
@@ -183,26 +183,26 @@ __aicore__ inline void DeepNormPartialLoad<T>::AccumulateScalar(LocalTensor<floa
         RegTensor<float> srcReg;
         RegTensor<float> result;
         MaskReg mask = CreateMask<float, MaskPattern::VL1>();
-        DataCopy<float, LoadDist::DIST_BRC_B32>(dstReg, dstPtr);
-        DataCopy<float, LoadDist::DIST_BRC_B32>(srcReg, srcPtr);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(dstReg, dstPtr);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(srcReg, srcPtr);
         Add(result, dstReg, srcReg, mask);
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr, result, mask);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr, result, mask);
     }
 }
 
 template <typename T>
 __aicore__ inline void DeepNormPartialLoad<T>::ScaleScalar(LocalTensor<float>& scalar, float scale)
 {
-    __local_mem__ float* ptr = (__local_mem__ float*)scalar.GetPhyAddr();
+    __ubuf__ float* ptr = (__ubuf__ float*)scalar.GetPhyAddr();
     __VEC_SCOPE__
     {
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
         RegTensor<float> value;
         RegTensor<float> result;
         MaskReg mask = CreateMask<float, MaskPattern::VL1>();
-        DataCopy<float, LoadDist::DIST_BRC_B32>(value, ptr);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(value, ptr);
         Muls(result, value, scale, mask);
-        DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ptr, result, mask);
+        StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(ptr, result, mask);
     }
 }
 
@@ -220,9 +220,9 @@ template <typename T>
 __aicore__ inline void DeepNormPartialLoad<T>::ComputeH(LocalTensor<T>& x, LocalTensor<T>& gx, LocalTensor<float>& h,
                                                         uint32_t count)
 {
-    __local_mem__ T* xPtr = (__local_mem__ T*)x.GetPhyAddr();
-    __local_mem__ T* gxPtr = (__local_mem__ T*)gx.GetPhyAddr();
-    __local_mem__ float* hPtr = (__local_mem__ float*)h.GetPhyAddr();
+    __ubuf__ T* xPtr = (__ubuf__ T*)x.GetPhyAddr();
+    __ubuf__ T* gxPtr = (__ubuf__ T*)gx.GetPhyAddr();
+    __ubuf__ float* hPtr = (__ubuf__ float*)h.GetPhyAddr();
     uint16_t loops = static_cast<uint16_t>((count + DEEP_NORM_VL_FP32 - 1) / DEEP_NORM_VL_FP32);
     uint32_t remaining = count;
     float alpha = alpha_;
@@ -239,7 +239,7 @@ __aicore__ inline void DeepNormPartialLoad<T>::ComputeH(LocalTensor<T>& x, Local
             NormCommon::NormCommonRegbase::LoadRegForDtype<T>(gxPtr, gxReg, mask, offset);
             Muls(xReg, xReg, alpha, mask);
             Add(hReg, xReg, gxReg, mask);
-            DataCopy<float, StoreDist::DIST_NORM_B32>(hPtr + offset, hReg, mask);
+            StoreAlign<float, StoreDist::DIST_NORM_B32>(hPtr + offset, hReg, mask);
             remaining -= valid;
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
@@ -251,10 +251,10 @@ __aicore__ inline void DeepNormPartialLoad<T>::ComputeCenteredSquare(LocalTensor
                                                                      LocalTensor<float>& mean,
                                                                      LocalTensor<float>& square, uint32_t count)
 {
-    __local_mem__ T* xPtr = (__local_mem__ T*)x.GetPhyAddr();
-    __local_mem__ T* gxPtr = (__local_mem__ T*)gx.GetPhyAddr();
-    __local_mem__ float* meanPtr = (__local_mem__ float*)mean.GetPhyAddr();
-    __local_mem__ float* squarePtr = (__local_mem__ float*)square.GetPhyAddr();
+    __ubuf__ T* xPtr = (__ubuf__ T*)x.GetPhyAddr();
+    __ubuf__ T* gxPtr = (__ubuf__ T*)gx.GetPhyAddr();
+    __ubuf__ float* meanPtr = (__ubuf__ float*)mean.GetPhyAddr();
+    __ubuf__ float* squarePtr = (__ubuf__ float*)square.GetPhyAddr();
     uint16_t loops = static_cast<uint16_t>((count + DEEP_NORM_VL_FP32 - 1) / DEEP_NORM_VL_FP32);
     uint32_t remaining = count;
     float alpha = alpha_;
@@ -266,7 +266,7 @@ __aicore__ inline void DeepNormPartialLoad<T>::ComputeCenteredSquare(LocalTensor
         RegTensor<float> meanReg;
         RegTensor<float> centeredReg;
         RegTensor<float> squareReg;
-        DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanPtr);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(meanReg, meanPtr);
         for (uint16_t i = 0; i < loops; ++i) {
             uint32_t valid = DeepNormMin(remaining, DEEP_NORM_VL_FP32);
             MaskReg mask = UpdateMask<float>(valid);
@@ -277,7 +277,7 @@ __aicore__ inline void DeepNormPartialLoad<T>::ComputeCenteredSquare(LocalTensor
             Add(centeredReg, xReg, gxReg, mask);
             Sub(centeredReg, centeredReg, meanReg, mask);
             Mul(squareReg, centeredReg, centeredReg, mask);
-            DataCopy<float, StoreDist::DIST_NORM_B32>(squarePtr + offset, squareReg, mask);
+            StoreAlign<float, StoreDist::DIST_NORM_B32>(squarePtr + offset, squareReg, mask);
             remaining -= valid;
         }
         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
@@ -289,13 +289,13 @@ __aicore__ inline void DeepNormPartialLoad<T>::ComputeY(LocalTensor<T>& x, Local
                                                         LocalTensor<T>& beta, LocalTensor<float>& mean,
                                                         LocalTensor<float>& rstd, LocalTensor<T>& y, uint32_t count)
 {
-    __local_mem__ T* xPtr = (__local_mem__ T*)x.GetPhyAddr();
-    __local_mem__ T* gxPtr = (__local_mem__ T*)gx.GetPhyAddr();
-    __local_mem__ T* gammaPtr = (__local_mem__ T*)gamma.GetPhyAddr();
-    __local_mem__ T* betaPtr = (__local_mem__ T*)beta.GetPhyAddr();
-    __local_mem__ float* meanPtr = (__local_mem__ float*)mean.GetPhyAddr();
-    __local_mem__ float* rstdPtr = (__local_mem__ float*)rstd.GetPhyAddr();
-    __local_mem__ T* yPtr = (__local_mem__ T*)y.GetPhyAddr();
+    __ubuf__ T* xPtr = (__ubuf__ T*)x.GetPhyAddr();
+    __ubuf__ T* gxPtr = (__ubuf__ T*)gx.GetPhyAddr();
+    __ubuf__ T* gammaPtr = (__ubuf__ T*)gamma.GetPhyAddr();
+    __ubuf__ T* betaPtr = (__ubuf__ T*)beta.GetPhyAddr();
+    __ubuf__ float* meanPtr = (__ubuf__ float*)mean.GetPhyAddr();
+    __ubuf__ float* rstdPtr = (__ubuf__ float*)rstd.GetPhyAddr();
+    __ubuf__ T* yPtr = (__ubuf__ T*)y.GetPhyAddr();
     uint16_t loops = static_cast<uint16_t>((count + DEEP_NORM_VL_FP32 - 1) / DEEP_NORM_VL_FP32);
     uint32_t remaining = count;
     float alpha = alpha_;
@@ -309,8 +309,8 @@ __aicore__ inline void DeepNormPartialLoad<T>::ComputeY(LocalTensor<T>& x, Local
         RegTensor<float> meanReg;
         RegTensor<float> rstdReg;
         RegTensor<float> yReg;
-        DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanPtr);
-        DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdPtr);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(meanReg, meanPtr);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdPtr);
         for (uint16_t i = 0; i < loops; ++i) {
             uint32_t valid = DeepNormMin(remaining, DEEP_NORM_VL_FP32);
             MaskReg mask = UpdateMask<float>(valid);

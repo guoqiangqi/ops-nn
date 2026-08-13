@@ -573,10 +573,10 @@ private:
         for (uint32_t off = 0; off < L_; off += C) {
             uint32_t clen = (L_ - off < C) ? (L_ - off) : C;
             uint32_t cl = ((clen + 63) / 64) * 64;
-            CompareScalar(mk_, data_[off], m, CMPMODE::LE, cl);
+            Compares(mk_, data_[off], m, CMPMODE::LE, cl);
             Duplicate<float>(ind_, 1.0f, cl);
             Select(ind_, mk_, ind_, 0.0f, SELMODE::VSEL_TENSOR_SCALAR_MODE, cl);
-            ReduceSum<float>(red_[nc * 8], ind_, rdw_, cl);
+            Reduce<ReduceType::SUM, float>(red_[nc * 8], ind_, rdw_, cl);
             ++nc;
         }
         // V→S 同步：1 次 PipeBarrier 即可（ReduceSum 输出在 V，GetValue 在 S）
@@ -597,8 +597,8 @@ private:
         uint32_t nr = 0;
         for (uint32_t off = 0; off < L_; off += C) {
             uint32_t clen = (L_ - off < C) ? (L_ - off) : C;
-            ReduceMin<float>(red_[nr * 16], data_[off], rdw_, clen);
-            ReduceMax<float>(red_[nr * 16 + 8], data_[off], rdw_, clen);
+            Reduce<ReduceType::MIN, float>(red_[nr * 16], data_[off], rdw_, clen);
+            Reduce<ReduceType::MAX, float>(red_[nr * 16 + 8], data_[off], rdw_, clen);
             ++nr;
         }
         PipeBarrier<PIPE_V>();
@@ -629,9 +629,9 @@ private:
             for (uint32_t off = 0; off < L_; off += C) {
                 uint32_t clen = (L_ - off < C) ? (L_ - off) : C;
                 uint32_t cl = ((clen + 63) / 64) * 64;
-                CompareScalar(mk_, data_[off], lo, CMPMODE::GT, cl);
+                Compares(mk_, data_[off], lo, CMPMODE::GT, cl);
                 Select(ind_, mk_, data_[off], POS, SELMODE::VSEL_TENSOR_SCALAR_MODE, cl);
-                ReduceMin<float>(red_[nc * 8], ind_, rdw_, cl);
+                Reduce<ReduceType::MIN, float>(red_[nc * 8], ind_, rdw_, cl);
                 ++nc;
             }
             PipeBarrier<PIPE_V>();
@@ -650,11 +650,11 @@ private:
             for (uint32_t off = 0; off < L_; off += C) {
                 uint32_t clen = (L_ - off < C) ? (L_ - off) : C;
                 uint32_t cl = ((clen + 63) / 64) * 64;
-                CompareScalar(mk_, data_[off], v, CMPMODE::EQ, cl);
+                Compares(mk_, data_[off], v, CMPMODE::EQ, cl);
                 CreateVecIndex(ind_.template ReinterpretCast<int32_t>(), (int32_t)off, cl);
                 Cast<float, int32_t>(ind_, ind_.template ReinterpretCast<int32_t>(), RoundMode::CAST_RINT, cl);
                 Select(ind_, mk_, ind_, POS, SELMODE::VSEL_TENSOR_SCALAR_MODE, cl);
-                ReduceMin<float>(red_[nc * 8], ind_, rdw_, cl);
+                Reduce<ReduceType::MIN, float>(red_[nc * 8], ind_, rdw_, cl);
                 ++nc;
             }
             PipeBarrier<PIPE_V>();
@@ -789,8 +789,8 @@ private:
         for (uint32_t off = 0; off < L_; off += BIG_CHUNK) {
             uint32_t clen = (L_ - off < BIG_CHUNK) ? (L_ - off) : BIG_CHUNK;
             LoadChunk(r, off, clen);
-            ReduceMin<float>(red_, sc_, rdw_, clen);
-            ReduceMax<float>(red_[8], sc_, rdw_, clen);
+            Reduce<ReduceType::MIN, float>(red_, sc_, rdw_, clen);
+            Reduce<ReduceType::MAX, float>(red_[8], sc_, rdw_, clen);
             PipeBarrier<PIPE_V>();
             float mn = red_.GetValue(0);
             float mx = red_[8].GetValue(0);
@@ -809,10 +809,10 @@ private:
                 uint32_t clen = (L_ - off < BIG_CHUNK) ? (L_ - off) : BIG_CHUNK;
                 LoadChunk(r, off, clen);
                 uint32_t cl = ((clen + 63) / 64) * 64;
-                CompareScalar(mk_, sc_, m, CMPMODE::LE, cl);
+                Compares(mk_, sc_, m, CMPMODE::LE, cl);
                 Duplicate<float>(sc_, 1.0f, clen);
                 Select(sc_, mk_, sc_, 0.0f, SELMODE::VSEL_TENSOR_SCALAR_MODE, clen);
-                ReduceSum<float>(red_, sc_, rdw_, clen);
+                Reduce<ReduceType::SUM, float>(red_, sc_, rdw_, clen);
                 PipeBarrier<PIPE_V>();
                 le += red_.GetValue(0);
             }
@@ -1301,8 +1301,8 @@ public:
         for (uint32_t off = 0; off < myLen_; off += BIG_CHUNK) {
             uint32_t clen = (myLen_ - off < BIG_CHUNK) ? (myLen_ - off) : BIG_CHUNK;
             LoadChunk(off, clen);
-            ReduceMin<float>(red_, sc_, rdw_, clen);
-            ReduceMax<float>(red_[8], sc_, rdw_, clen);
+            Reduce<ReduceType::MIN, float>(red_, sc_, rdw_, clen);
+            Reduce<ReduceType::MAX, float>(red_[8], sc_, rdw_, clen);
             PipeBarrier<PIPE_V>();
             float mn = red_.GetValue(0), mx = red_[8].GetValue(0);
             if (mn < lmin)
@@ -1340,10 +1340,10 @@ public:
                 uint32_t cl = ((clen + 63) / 64) * 64;
                 for (int j = 0; j < NP; ++j) { // sc_ 整段常驻 → NP 个探针共用
                     float pj = oldlo + step * (float)(j + 1);
-                    CompareScalar(mk_, sc_, pj, CMPMODE::LE, cl);
+                    Compares(mk_, sc_, pj, CMPMODE::LE, cl);
                     Duplicate<float>(cntScratch_, 1.0f, clen);
                     Select(cntScratch_, mk_, cntScratch_, 0.0f, SELMODE::VSEL_TENSOR_SCALAR_MODE, clen);
-                    ReduceSum<float>(red_, cntScratch_, rdw_, clen);
+                    Reduce<ReduceType::SUM, float>(red_, cntScratch_, rdw_, clen);
                     PipeBarrier<PIPE_V>();
                     cnts[j] += red_.GetValue(0);
                 }

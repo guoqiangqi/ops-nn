@@ -374,7 +374,7 @@ private:
         LocalTensor<float> xFp32 = xBufFp32.Get<float>();
         LocalTensor<float> yFp32 = yBufFp32.Get<float>();
         LocalTensor<float> tmpReduce = yBufFp32.Get<float>();
-        ReduceSum(tmpReduce, xFp32, yFp32, curSliceSize);
+        Reduce<ReduceType::SUM>(tmpReduce, xFp32, yFp32, curSliceSize);
         PipeBarrier<PIPE_V>();
         Add(sumTensor, sumTensor, tmpReduce, 1);
         event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
@@ -422,7 +422,7 @@ private:
             Mul(yFp32, zFp32, zFp32, curSliceSize);
             PipeBarrier<PIPE_V>();
 
-            ReduceSum(tmpReduce, yFp32, zFp32, curSliceSize);
+            Reduce<ReduceType::SUM>(tmpReduce, yFp32, zFp32, curSliceSize);
             PipeBarrier<PIPE_V>();
             Add(ssdTensor, ssdTensor, tmpReduce, 1);
             event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));

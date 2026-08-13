@@ -340,7 +340,7 @@ __aicore__ inline void EmbeddingBagRegBaseIndx2d<W, I, P>::CopyInWeightAndMax(in
             event_t eventIdMTE2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
             SetFlag<HardEvent::MTE2_V>(eventIdMTE2ToV);
             WaitFlag<HardEvent::MTE2_V>(eventIdMTE2ToV);
-            CompareScalar(compareMaskBuf, maxIndicesOutBuf, static_cast<P>(-1), CMPMODE::EQ, weightDimLen);
+            Compares(compareMaskBuf, maxIndicesOutBuf, static_cast<P>(-1), CMPMODE::EQ, weightDimLen);
             Select(maxIndicesOutBuf, compareMaskBuf, maxIndicesCalcBuf, maxIndicesOutBuf,
                    SELMODE::VSEL_TENSOR_TENSOR_MODE, weightDimLen);
             Select(weightLocalOut, compareMaskBuf, weightLocal, weightLocalOut, SELMODE::VSEL_TENSOR_TENSOR_MODE,

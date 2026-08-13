@@ -240,24 +240,24 @@ __aicore__ inline void SoftmaxGradExtARSmallR<T>::CalcReduceSum(const __ubuf__ T
             for (uint16_t k = 0; k < loopA0Num; k++) {
                 pregMask = MicroAPI::UpdateMask<float>(sreg);
                 uint32_t xOffset = i * aLen + k * VL_FP32;
-                MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(vregSum,
-                                                                         (__ubuf__ float*)xSumLocalAddr + k * VL_FP32);
+                MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(vregSum,
+                                                                          (__ubuf__ float*)xSumLocalAddr + k * VL_FP32);
                 if constexpr (xIsFp32_) {
-                    MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(vregX0,
-                                                                             (__ubuf__ float*)gradLocalAddr + xOffset);
-                    MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(vregX1,
-                                                                             (__ubuf__ float*)x1LocalAddr + xOffset);
+                    MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(vregX0,
+                                                                              (__ubuf__ float*)gradLocalAddr + xOffset);
+                    MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(vregX1,
+                                                                              (__ubuf__ float*)x1LocalAddr + xOffset);
                 } else { // fp16, bf16
-                    MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX0B16,
-                                                                               ((__ubuf__ T*)gradLocalAddr + xOffset));
-                    MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX1B16,
-                                                                               ((__ubuf__ T*)x1LocalAddr + xOffset));
+                    MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX0B16,
+                                                                                ((__ubuf__ T*)gradLocalAddr + xOffset));
+                    MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX1B16,
+                                                                                ((__ubuf__ T*)x1LocalAddr + xOffset));
                     MicroAPI::Cast<float, T, castTraitFp16ToFp32>(vregX0, vregX0B16, pregMask);
                     MicroAPI::Cast<float, T, castTraitFp16ToFp32>(vregX1, vregX1B16, pregMask);
                 }
                 MicroAPI::MulAddDst(vregSum, vregX0, vregX1, pregMask);
-                MicroAPI::DataCopy<float, MicroAPI::StoreDist::DIST_NORM>((__ubuf__ float*)xSumLocalAddr + k * VL_FP32,
-                                                                          vregSum, pregMask);
+                MicroAPI::StoreAlign<float, MicroAPI::StoreDist::DIST_NORM>(
+                    (__ubuf__ float*)xSumLocalAddr + k * VL_FP32, vregSum, pregMask);
             }
         }
     }
@@ -295,22 +295,22 @@ __aicore__ inline void SoftmaxGradExtARSmallR<T>::CalcOutput(const __ubuf__ T* g
             for (uint16_t k = 0; k < loopA0Num; k++) {
                 pregMask = MicroAPI::UpdateMask<float>(sreg);
                 uint32_t xOffset = i * aLen + k * VL_FP32;
-                MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(vregSum,
-                                                                         (__ubuf__ float*)xSumLocalAddr + k * VL_FP32);
+                MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(vregSum,
+                                                                          (__ubuf__ float*)xSumLocalAddr + k * VL_FP32);
                 if constexpr (xIsFp32_) {
-                    MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(vregX0,
-                                                                             (__ubuf__ float*)gradLocalAddr + xOffset);
-                    MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(vregX1,
-                                                                             (__ubuf__ float*)x1LocalAddr + xOffset);
-                    MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(vregX2,
-                                                                             (__ubuf__ float*)x2LocalAddr + xOffset);
+                    MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(vregX0,
+                                                                              (__ubuf__ float*)gradLocalAddr + xOffset);
+                    MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(vregX1,
+                                                                              (__ubuf__ float*)x1LocalAddr + xOffset);
+                    MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_NORM>(vregX2,
+                                                                              (__ubuf__ float*)x2LocalAddr + xOffset);
                 } else {
-                    MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX0B16,
-                                                                               ((__ubuf__ T*)gradLocalAddr + xOffset));
-                    MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX1B16,
-                                                                               ((__ubuf__ T*)x1LocalAddr + xOffset));
-                    MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX2B16,
-                                                                               ((__ubuf__ T*)x2LocalAddr + xOffset));
+                    MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX0B16,
+                                                                                ((__ubuf__ T*)gradLocalAddr + xOffset));
+                    MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX1B16,
+                                                                                ((__ubuf__ T*)x1LocalAddr + xOffset));
+                    MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX2B16,
+                                                                                ((__ubuf__ T*)x2LocalAddr + xOffset));
                     MicroAPI::Cast<float, T, castTraitFp16ToFp32>(vregX0, vregX0B16, pregMask);
                     MicroAPI::Cast<float, T, castTraitFp16ToFp32>(vregX1, vregX1B16, pregMask);
                     MicroAPI::Cast<float, T, castTraitFp16ToFp32>(vregX2, vregX2B16, pregMask);
@@ -323,8 +323,8 @@ __aicore__ inline void SoftmaxGradExtARSmallR<T>::CalcOutput(const __ubuf__ T* g
                     MicroAPI::StoreAlign((__ubuf__ float*)yTempLocalAddr + xOffset, vregResult, pregMask);
                 } else { // fp16、bf16
                     MicroAPI::Cast<T, float, castTraitFp32ToFp16>(vregResultB16, vregResult, pregMask);
-                    MicroAPI::DataCopy<T, MicroAPI::StoreDist::DIST_PACK_B32>((__ubuf__ T*)yTempLocalAddr + xOffset,
-                                                                              vregResultB16, pregMask);
+                    MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_PACK_B32>((__ubuf__ T*)yTempLocalAddr + xOffset,
+                                                                                vregResultB16, pregMask);
                 }
             }
         }
@@ -420,11 +420,11 @@ __aicore__ inline void SoftmaxGradExtARSmallR<T>::CopyInAndTransPose(int64_t xGm
     NdDmaParams<T, CONST_TWO> params = {copyLoopInfo, 0};
 
     LocalTensor<T> gradLocal_ = gradQueue_.AllocTensor<T>();
-    DataCopy<T, CONST_TWO, config>(gradLocal_, gradGm_[xGmOffset], params);
+    StoreAlign<T, CONST_TWO, config>(gradLocal_, gradGm_[xGmOffset], params);
     gradQueue_.EnQue(gradLocal_);
 
     LocalTensor<T> x1Local_ = x1Queue_.AllocTensor<T>();
-    DataCopy<T, CONST_TWO, config>(x1Local_, x1Gm_[xGmOffset], params);
+    StoreAlign<T, CONST_TWO, config>(x1Local_, x1Gm_[xGmOffset], params);
     x1Queue_.EnQue(x1Local_);
 
     if (tilingData_->x2IsScalar == 1) {
@@ -437,7 +437,7 @@ __aicore__ inline void SoftmaxGradExtARSmallR<T>::CopyInAndTransPose(int64_t xGm
         x2Queue_.EnQue(x2Local_);
     } else {
         LocalTensor<T> x2Local_ = x2Queue_.AllocTensor<T>();
-        DataCopy<T, CONST_TWO, config>(x2Local_, x2Gm_[xGmOffset], params);
+        StoreAlign<T, CONST_TWO, config>(x2Local_, x2Gm_[xGmOffset], params);
         x2Queue_.EnQue(x2Local_);
     }
 }

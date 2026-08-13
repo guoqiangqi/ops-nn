@@ -247,14 +247,14 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Comp
         uint32_t count = static_cast<uint32_t>(aRows);
         AscendC::MicroAPI::RegTensor<float> sumReg, predReg, logReg, oneReg, invReg;
         AscendC::MicroAPI::MaskReg pMask = AscendC::MicroAPI::UpdateMask<float>(count);
-        AscendC::MicroAPI::DataCopy(sumReg, sumAddr);
-        AscendC::MicroAPI::DataCopy(predReg, predAddr);
+        AscendC::MicroAPI::LoadAlign(sumReg, sumAddr);
+        AscendC::MicroAPI::LoadAlign(predReg, predAddr);
         AscendC::MicroAPI::Log(logReg, sumReg, pMask);
         AscendC::MicroAPI::Sub(logReg, logReg, predReg, pMask);
-        AscendC::MicroAPI::DataCopy(lossAddr, logReg, pMask);
+        AscendC::MicroAPI::StoreAlign(lossAddr, logReg, pMask);
         AscendC::MicroAPI::Duplicate(oneReg, 1.0f, pMask);
         AscendC::MicroAPI::Div(invReg, oneReg, sumReg, pMask);
-        AscendC::MicroAPI::DataCopy(invAddr, invReg, pMask);
+        AscendC::MicroAPI::StoreAlign(invAddr, invReg, pMask);
     }
 }
 
@@ -282,10 +282,10 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Load
     __ubuf__ T* src, AscendC::MicroAPI::RegTensor<float>& dst, AscendC::MicroAPI::MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
-        AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(dst, src + offset);
+        AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(dst, src + offset);
     } else {
         AscendC::MicroAPI::RegTensor<T> b16Reg;
-        AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(b16Reg, src + offset);
+        AscendC::MicroAPI::LoadAlign<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(b16Reg, src + offset);
         AscendC::MicroAPI::Cast<float, T, castTraitB16ToFp32>(dst, b16Reg, preg);
     }
 }
@@ -312,15 +312,15 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Comp
             fullMask = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
         for (uint16_t j = 0; j < aRowsU16; j++) {
             // 每行的 max / inv_sum 广播加载进寄存器
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(maxReg, maxAddr + j);
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(invReg, invAddr + j);
+            AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(maxReg, maxAddr + j);
+            AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(invReg, invAddr + j);
             uint32_t offset = j * rowStride;
             for (uint16_t i = 0; i < fullLoops; i++) {
                 LoadVocabToFp32(vocabAddr, xReg, fullMask, offset);
                 AscendC::MicroAPI::Sub(yReg, xReg, maxReg, fullMask);
                 AscendC::MicroAPI::Exp(yReg, yReg, fullMask);
                 AscendC::MicroAPI::Mul(yReg, yReg, invReg, fullMask);
-                AscendC::MicroAPI::DataCopy(outAddr + offset, yReg, fullMask);
+                AscendC::MicroAPI::StoreAlign(outAddr + offset, yReg, fullMask);
                 offset += VL_FP32;
             }
             for (uint16_t i = fullLoops; i < totalLoops; i++) {
@@ -330,7 +330,7 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Comp
                 AscendC::MicroAPI::Sub(yReg, xReg, maxReg, tailMask);
                 AscendC::MicroAPI::Exp(yReg, yReg, tailMask);
                 AscendC::MicroAPI::Mul(yReg, yReg, invReg, tailMask);
-                AscendC::MicroAPI::DataCopy(outAddr + offset, yReg, tailMask);
+                AscendC::MicroAPI::StoreAlign(outAddr + offset, yReg, tailMask);
             }
         }
     }
@@ -401,21 +401,21 @@ __aicore__ inline void FusedCrossEntropyLossWithMaxSumRegBase<T, fullPath>::Comp
             fullMask = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
         uint32_t offset = 0;
         for (uint16_t i = 0; i < fullLoops; i++) {
-            AscendC::MicroAPI::DataCopy(sumReg, sumAddr + offset);
-            AscendC::MicroAPI::DataCopy(predReg, predAddr + offset);
+            AscendC::MicroAPI::LoadAlign(sumReg, sumAddr + offset);
+            AscendC::MicroAPI::LoadAlign(predReg, predAddr + offset);
             AscendC::MicroAPI::Log(logReg, sumReg, fullMask);
             AscendC::MicroAPI::Sub(logReg, logReg, predReg, fullMask);
-            AscendC::MicroAPI::DataCopy(lossAddr + offset, logReg, fullMask);
+            AscendC::MicroAPI::StoreAlign(lossAddr + offset, logReg, fullMask);
             offset += VL_FP32;
         }
         for (uint16_t i = fullLoops; i < totalLoops; i++) {
             uint32_t tail = tailCount;
             AscendC::MicroAPI::MaskReg tailMask = AscendC::MicroAPI::UpdateMask<float>(tail);
-            AscendC::MicroAPI::DataCopy(sumReg, sumAddr + offset);
-            AscendC::MicroAPI::DataCopy(predReg, predAddr + offset);
+            AscendC::MicroAPI::LoadAlign(sumReg, sumAddr + offset);
+            AscendC::MicroAPI::LoadAlign(predReg, predAddr + offset);
             AscendC::MicroAPI::Log(logReg, sumReg, tailMask);
             AscendC::MicroAPI::Sub(logReg, logReg, predReg, tailMask);
-            AscendC::MicroAPI::DataCopy(lossAddr + offset, logReg, tailMask);
+            AscendC::MicroAPI::StoreAlign(lossAddr + offset, logReg, tailMask);
         }
     }
 }

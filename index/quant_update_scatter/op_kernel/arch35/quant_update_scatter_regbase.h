@@ -208,12 +208,12 @@ public:
                     // ld and cast for update
                     if constexpr (IsSameType<UpdatesType, half>::value) {
                         // fp16
-                        AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                        AscendC::MicroAPI::LoadAlign<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
                             vregX, updateLocalAddr + i * VL + j * xLocalOffset);
                         AscendC::MicroAPI::Cast<float, half, Base::CAST_TRAIT_HALF_TO_FP32>(vregFloatX, vregX, mask);
                     } else if constexpr (IsSameType<UpdatesType, bfloat16_t>::value) {
                         // bf16
-                        AscendC::MicroAPI::DataCopy<UpdatesType, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                        AscendC::MicroAPI::LoadAlign<UpdatesType, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
                             vregX, updateLocalAddr + i * VL + j * xLocalOffset);
                         AscendC::MicroAPI::Cast<float, UpdatesType, Base::CAST_TRAIT_BF16_TO_FP32>(vregFloatX, vregX,
                                                                                                    mask);
@@ -222,11 +222,11 @@ public:
                     // ld and cast for scale
                     if constexpr (IsSameType<ScalesType, float>::value) {
                         // fp32
-                        AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(
+                        AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(
                             vregFloatS, scaleLocalAddr + i * VL);
                     } else if constexpr (IsSameType<ScalesType, bfloat16_t>::value) {
                         // bf16
-                        AscendC::MicroAPI::DataCopy<ScalesType, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                        AscendC::MicroAPI::LoadAlign<ScalesType, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
                             vregS, scaleLocalAddr + i * VL);
                         AscendC::MicroAPI::Cast<float, ScalesType, Base::CAST_TRAIT_BF16_TO_FP32>(vregFloatS, vregS,
                                                                                                   mask);
@@ -235,13 +235,13 @@ public:
                     // ld and cast for offset
                     if constexpr (IsSameType<OffsetsType, int32_t>::value) {
                         // int32
-                        AscendC::MicroAPI::DataCopy<OffsetsType, AscendC::MicroAPI::LoadDist::DIST_NORM>(
+                        AscendC::MicroAPI::LoadAlign<OffsetsType, AscendC::MicroAPI::LoadDist::DIST_NORM>(
                             vregO, offsetLocalAddr + i * VL);
                         AscendC::MicroAPI::Cast<float, OffsetsType, Base::CAST_TRAIT_INT32_TO_FP32>(vregFloatO, vregO,
                                                                                                     mask);
                     } else if constexpr (IsSameType<OffsetsType, bfloat16_t>::value) {
                         // bf16
-                        AscendC::MicroAPI::DataCopy<OffsetsType, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                        AscendC::MicroAPI::LoadAlign<OffsetsType, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
                             vregO, offsetLocalAddr + i * VL);
                         AscendC::MicroAPI::Cast<float, OffsetsType, Base::CAST_TRAIT_BF16_TO_FP32>(vregFloatO, vregO,
                                                                                                    mask);
@@ -262,19 +262,19 @@ public:
                         // hifp8
                         AscendC::MicroAPI::Cast<VarType, float, Base::CAST_TRAIT_FP32_TO_HIFP8>(vregY, vregFloatY,
                                                                                                 mask);
-                        AscendC::MicroAPI::DataCopy<VarType, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
+                        AscendC::MicroAPI::StoreAlign<VarType, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
                             outLocalAddr + i * VL + j * xLocalOffset, vregY, mask);
                     } else if constexpr (IsSameType<VarType, fp8_e5m2_t>::value) {
                         // fp8_e5m2
                         AscendC::MicroAPI::Cast<VarType, float, Base::CAST_TRAIT_FP32_TO_FP8E5M2>(vregY, vregFloatY,
                                                                                                   mask);
-                        AscendC::MicroAPI::DataCopy<VarType, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
+                        AscendC::MicroAPI::StoreAlign<VarType, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
                             outLocalAddr + i * VL + j * xLocalOffset, vregY, mask);
                     } else if constexpr (IsSameType<VarType, fp8_e4m3fn_t>::value) {
                         // fp8_e4m3
                         AscendC::MicroAPI::Cast<VarType, float, Base::CAST_TRAIT_FP32_TO_FP8E4M3>(vregY, vregFloatY,
                                                                                                   mask);
-                        AscendC::MicroAPI::DataCopy<VarType, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
+                        AscendC::MicroAPI::StoreAlign<VarType, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
                             outLocalAddr + i * VL + j * xLocalOffset, vregY, mask);
                     } else if constexpr (IsSameType<VarType, int8_t>::value) {
                         // int8
@@ -283,7 +283,7 @@ public:
                         AscendC::MicroAPI::Cast<half, int16_t, Base::CAST_TRAIT_INT16_TO_HALF>(vregHalfY, vregInt16Y,
                                                                                                mask);
                         AscendC::MicroAPI::Cast<int8_t, half, Base::CAST_TRAIT_HALF_TO_INT8>(vregY, vregHalfY, mask);
-                        AscendC::MicroAPI::DataCopy<VarType, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
+                        AscendC::MicroAPI::StoreAlign<VarType, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
                             outLocalAddr + i * VL + j * xLocalOffset, vregY, mask);
                     }
                 }
@@ -331,12 +331,12 @@ public:
                     // ld and cast for update
                     if constexpr (IsSameType<UpdatesType, half>::value) {
                         // fp16
-                        AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                        AscendC::MicroAPI::LoadAlign<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
                             vregX, updateLocalAddr + i * VL + j * xLocalOffset);
                         AscendC::MicroAPI::Cast<float, half, Base::CAST_TRAIT_HALF_TO_FP32>(vregFloatX, vregX, mask);
                     } else if constexpr (IsSameType<UpdatesType, bfloat16_t>::value) {
                         // bf16
-                        AscendC::MicroAPI::DataCopy<UpdatesType, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                        AscendC::MicroAPI::LoadAlign<UpdatesType, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
                             vregX, updateLocalAddr + i * VL + j * xLocalOffset);
                         AscendC::MicroAPI::Cast<float, UpdatesType, Base::CAST_TRAIT_BF16_TO_FP32>(vregFloatX, vregX,
                                                                                                    mask);
@@ -345,11 +345,11 @@ public:
                     // ld and cast for scale
                     if constexpr (IsSameType<ScalesType, float>::value) {
                         // fp32
-                        AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(
+                        AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(
                             vregFloatS, scaleLocalAddr + i * VL);
                     } else if constexpr (IsSameType<ScalesType, bfloat16_t>::value) {
                         // bf16
-                        AscendC::MicroAPI::DataCopy<ScalesType, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                        AscendC::MicroAPI::LoadAlign<ScalesType, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
                             vregS, scaleLocalAddr + i * VL);
                         AscendC::MicroAPI::Cast<float, ScalesType, Base::CAST_TRAIT_BF16_TO_FP32>(vregFloatS, vregS,
                                                                                                   mask);
@@ -367,19 +367,19 @@ public:
                         // hifp8
                         AscendC::MicroAPI::Cast<VarType, float, Base::CAST_TRAIT_FP32_TO_HIFP8>(vregY, vregFloatY,
                                                                                                 mask);
-                        AscendC::MicroAPI::DataCopy<VarType, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
+                        AscendC::MicroAPI::StoreAlign<VarType, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
                             outLocalAddr + i * VL + j * xLocalOffset, vregY, mask);
                     } else if constexpr (IsSameType<VarType, fp8_e5m2_t>::value) {
                         // fp8_e5m2
                         AscendC::MicroAPI::Cast<VarType, float, Base::CAST_TRAIT_FP32_TO_FP8E5M2>(vregY, vregFloatY,
                                                                                                   mask);
-                        AscendC::MicroAPI::DataCopy<VarType, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
+                        AscendC::MicroAPI::StoreAlign<VarType, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
                             outLocalAddr + i * VL + j * xLocalOffset, vregY, mask);
                     } else if constexpr (IsSameType<VarType, fp8_e4m3fn_t>::value) {
                         // fp8_e4m3
                         AscendC::MicroAPI::Cast<VarType, float, Base::CAST_TRAIT_FP32_TO_FP8E4M3>(vregY, vregFloatY,
                                                                                                   mask);
-                        AscendC::MicroAPI::DataCopy<VarType, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
+                        AscendC::MicroAPI::StoreAlign<VarType, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
                             outLocalAddr + i * VL + j * xLocalOffset, vregY, mask);
                     } else if constexpr (IsSameType<VarType, int8_t>::value) {
                         // int8
@@ -388,7 +388,7 @@ public:
                         AscendC::MicroAPI::Cast<half, int16_t, Base::CAST_TRAIT_INT16_TO_HALF>(vregHalfY, vregInt16Y,
                                                                                                mask);
                         AscendC::MicroAPI::Cast<int8_t, half, Base::CAST_TRAIT_HALF_TO_INT8>(vregY, vregHalfY, mask);
-                        AscendC::MicroAPI::DataCopy<VarType, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
+                        AscendC::MicroAPI::StoreAlign<VarType, AscendC::MicroAPI::StoreDist::DIST_PACK4_B32>(
                             outLocalAddr + i * VL + j * xLocalOffset, vregY, mask);
                     }
                 }

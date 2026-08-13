@@ -31,7 +31,7 @@
  * live in hard_sigmoid_grad_common.h.
  *
  * NOTE: Host ubFactor is aligned on max(ubBlockSize, 256B/sizeof(fp32))=64 fp32
- * elements, so CompareScalar's 256B-rounded read window stays inside tmpBuf for
+ * elements, so Compares's 256B-rounded read window stays inside tmpBuf for
  * any currentNum ≤ ubLength_.
  */
 #ifndef HARD_SIGMOID_GRAD_H
@@ -120,7 +120,7 @@ private:
     TQue<QuePosition::VECOUT, BUFFER_NUM> gradInputQueue;
     // Always allocated: tmp buffer for alpha*x+beta (fp32 for cast path, T=float for fp32 path).
     TBuf<QuePosition::VECCALC> tmpBuf;
-    // Mask buffer for CompareScalar bitmask.
+    // Mask buffer for Compares bitmask.
     TBuf<QuePosition::VECCALC> maskBuf;
     // Cast-path scratch (only InitBuffer'd when kCastNeeded; declared unconditionally
     // because TBuf is a thin handle and unused declarations have no UB footprint).
@@ -157,7 +157,7 @@ __aicore__ inline void HardSigmoidGrad<T>::Init(GM_ADDR gradOutput, GM_ADDR self
     pipe.InitBuffer(gradOutputQueue, BUFFER_NUM, ubLength_ * sizeof(T));
     pipe.InitBuffer(selfQueue, BUFFER_NUM, ubLength_ * sizeof(T));
     pipe.InitBuffer(gradInputQueue, BUFFER_NUM, ubLength_ * sizeof(T));
-    // tmp buffer: fp32 element size for the cast path (CompareScalar/Muls/Adds
+    // tmp buffer: fp32 element size for the cast path (Compares/Muls/Adds
     // happen in fp32), T-sized for the fp32 native path. Both branches produce
     // a buffer large enough for ubLength_ elements of the compute precision.
     if constexpr (kCastNeeded) {
@@ -201,8 +201,8 @@ __aicore__ inline void HardSigmoidGrad<T>::Compute(int64_t currentNum)
     LocalTensor<T> resultLocal = gradInputQueue.template AllocTensor<T>();
     LocalTensor<uint8_t> maskLocal = maskBuf.Get<uint8_t>();
 
-    // Align count to 256-byte boundary for CompareScalar.
-    // CompareScalar always works in fp32 for the cast path → 256/4 = 64 elements.
+    // Align count to 256-byte boundary for Compares.
+    // Compares always works in fp32 for the cast path → 256/4 = 64 elements.
     // For fp32 native path → 256/sizeof(T) = 64 (T=float).
     constexpr int64_t COMPARE_ALIGN = kCastNeeded ? static_cast<int64_t>(64) : static_cast<int64_t>(256 / sizeof(T));
     int64_t alignedCount = (currentNum + COMPARE_ALIGN - 1) / COMPARE_ALIGN * COMPARE_ALIGN;
@@ -214,7 +214,7 @@ __aicore__ inline void HardSigmoidGrad<T>::Compute(int64_t currentNum)
         LocalTensor<float> tmp = tmpBuf.Get<float>();
 
         // API-1 fix: pre-fill the FULL alignedCount window with -1.0 (outside (0,1))
-        // BEFORE compute. Guarantees CompareScalar tail bits at [currentNum, alignedCount)
+        // BEFORE compute. Guarantees Compares tail bits at [currentNum, alignedCount)
         // are deterministic. Host-side ubFactor is 256B-aligned ⇒ alignedCount ≤ ubLength_.
         Duplicate(tmp, -1.0f, alignedCount);
 
@@ -230,11 +230,11 @@ __aicore__ inline void HardSigmoidGrad<T>::Compute(int64_t currentNum)
         Muls(selfFp32, gradFp32, alpha_, currentNum);
 
         // Step 4: mask = (tmp > 0), select.
-        CompareScalar(maskLocal, tmp, 0.0f, CMPMODE::GT, alignedCount);
+        Compares(maskLocal, tmp, 0.0f, CMPMODE::GT, alignedCount);
         Select(selfFp32, maskLocal, selfFp32, 0.0f, SELMODE::VSEL_TENSOR_SCALAR_MODE, currentNum);
 
         // Step 5: mask = (tmp < 1), select.
-        CompareScalar(maskLocal, tmp, 1.0f, CMPMODE::LT, alignedCount);
+        Compares(maskLocal, tmp, 1.0f, CMPMODE::LT, alignedCount);
         Select(selfFp32, maskLocal, selfFp32, 0.0f, SELMODE::VSEL_TENSOR_SCALAR_MODE, currentNum);
 
         // Step 6: Cast fp32 result → T (per-T RoundMode trait).
@@ -253,11 +253,11 @@ __aicore__ inline void HardSigmoidGrad<T>::Compute(int64_t currentNum)
         Muls(resultLocal, gradLocal, static_cast<T>(alpha_), currentNum);
 
         // Step 3: mask = (tmp > 0), select.
-        CompareScalar(maskLocal, tmpLocal, static_cast<T>(0), CMPMODE::GT, alignedCount);
+        Compares(maskLocal, tmpLocal, static_cast<T>(0), CMPMODE::GT, alignedCount);
         Select(resultLocal, maskLocal, resultLocal, static_cast<T>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, currentNum);
 
         // Step 4: mask = (tmp < 1), select.
-        CompareScalar(maskLocal, tmpLocal, static_cast<T>(1), CMPMODE::LT, alignedCount);
+        Compares(maskLocal, tmpLocal, static_cast<T>(1), CMPMODE::LT, alignedCount);
         Select(resultLocal, maskLocal, resultLocal, static_cast<T>(0), SELMODE::VSEL_TENSOR_SCALAR_MODE, currentNum);
     }
 

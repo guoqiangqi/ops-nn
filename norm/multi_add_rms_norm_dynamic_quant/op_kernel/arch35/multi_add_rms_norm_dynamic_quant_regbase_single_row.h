@@ -134,8 +134,8 @@ private:
                                             AscendC::LocalTensor<float>& srcTensor, uint32_t count)
     {
         uint16_t repeatTimes = static_cast<uint16_t>(CeilDivision(count, V_LENGTH));
-        __local_mem__ T_Y* dstAddr = (__ubuf__ T_Y*)dstTensor.GetPhyAddr();
-        __local_mem__ float* srcAddr = (__ubuf__ float*)srcTensor.GetPhyAddr();
+        __ubuf__ T_Y* dstAddr = (__ubuf__ T_Y*)dstTensor.GetPhyAddr();
+        __ubuf__ float* srcAddr = (__ubuf__ float*)srcTensor.GetPhyAddr();
 
         __VEC_SCOPE__
         {
@@ -147,7 +147,7 @@ private:
 
             for (uint16_t idx = 0; idx < repeatTimes; idx++) {
                 maskReg = UpdateMask<float>(count);
-                DataCopy<float>(srcReg, srcAddr + idx * V_LENGTH);
+                LoadAlign<float>(srcReg, srcAddr + idx * V_LENGTH);
 
                 if constexpr (IsSameType<T_Y, int8_t>::value) {
                     Truncate<float, RoundMode::CAST_RINT>(tmpReg, srcReg, maskReg);
@@ -159,7 +159,7 @@ private:
                     Cast<T_Y, float, castTraitFp322Hifp8>(dstReg, srcReg, maskReg);
                 }
 
-                DataCopy<T_Y, StoreDist::DIST_PACK4_B32>(dstAddr + idx * V_LENGTH, dstReg, maskReg);
+                StoreAlign<T_Y, StoreDist::DIST_PACK4_B32>(dstAddr + idx * V_LENGTH, dstReg, maskReg);
             }
         }
         PipeBarrier<PIPE_V>();

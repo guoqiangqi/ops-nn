@@ -98,14 +98,14 @@ __simd_vf__ inline void SmoothL1LossGradVFBf16(__ubuf__ bfloat16_t* dstAddr, __u
     AscendC::MicroAPI::MaskReg mask;
     for (uint16_t i = 0; i < repeatTimes; ++i) {
         mask = AscendC::MicroAPI::UpdateMask<float>(count);
-        AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+        AscendC::MicroAPI::LoadAlign<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
             predictRegB, predictAddr + i * fp32Lane);
         AscendC::MicroAPI::Cast<float, bfloat16_t, g_castWiden>(predictRegF, predictRegB, mask);
-        AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(labelRegB,
-                                                                                              labelAddr + i * fp32Lane);
+        AscendC::MicroAPI::LoadAlign<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+            labelRegB, labelAddr + i * fp32Lane);
         AscendC::MicroAPI::Cast<float, bfloat16_t, g_castWiden>(labelRegF, labelRegB, mask);
-        AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(doutRegB,
-                                                                                              doutAddr + i * fp32Lane);
+        AscendC::MicroAPI::LoadAlign<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(doutRegB,
+                                                                                               doutAddr + i * fp32Lane);
         AscendC::MicroAPI::Cast<float, bfloat16_t, g_castWiden>(doutRegF, doutRegB, mask);
         AscendC::MicroAPI::Sub(diffReg, predictRegF, labelRegF, mask);
         AscendC::MicroAPI::Mins(cReg, diffReg, sigmaVal, mask);
@@ -113,8 +113,8 @@ __simd_vf__ inline void SmoothL1LossGradVFBf16(__ubuf__ bfloat16_t* dstAddr, __u
         AscendC::MicroAPI::Muls(sReg, cReg, recipSigmaVal, mask);
         AscendC::MicroAPI::Mul(gradReg, sReg, doutRegF, mask);
         AscendC::MicroAPI::Cast<bfloat16_t, float, g_castNarrow>(dstRegB, gradReg, mask);
-        AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(dstAddr + i * fp32Lane,
-                                                                                             dstRegB, mask);
+        AscendC::MicroAPI::StoreAlign<bfloat16_t, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(dstAddr + i * fp32Lane,
+                                                                                               dstRegB, mask);
     }
 }
 

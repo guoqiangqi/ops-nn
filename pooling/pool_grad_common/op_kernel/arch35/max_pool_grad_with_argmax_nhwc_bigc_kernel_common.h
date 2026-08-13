@@ -23,8 +23,7 @@ template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE =
 class MaxPoolGradWithArgmaxKernelNHWCBigcBase
     : public MaxPoolGradWithArgmaxKernelNHWCBase<T1, T2, T3, IS_CHECK_RANGE, VER> {
 public:
-    __aicore__ inline void ConCProcVF(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
-                                      __local_mem__ T2* argmaxAddr)
+    __aicore__ inline void ConCProcVF(__ubuf__ computeType* yAddr, __ubuf__ T1* gradAddr, __ubuf__ T2* argmaxAddr)
     {
         int64_t wOutput = this->wOutput_;
         int64_t cOutput = this->cOutput_;
@@ -122,9 +121,9 @@ public:
         LocalTensor<T1> gradLocal = (this->gradQue_).template DeQue<T1>();
         LocalTensor<T2> argmaxLocal = (this->argmaxQue_).template DeQue<T2>();
 
-        __local_mem__ computeType* yAddr = (__local_mem__ computeType*)yLocal.GetPhyAddr();
-        __local_mem__ T1* gradAddr = (__local_mem__ T1*)gradLocal.GetPhyAddr();
-        __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
+        __ubuf__ computeType* yAddr = (__ubuf__ computeType*)yLocal.GetPhyAddr();
+        __ubuf__ T1* gradAddr = (__ubuf__ T1*)gradLocal.GetPhyAddr();
+        __ubuf__ T2* argmaxAddr = (__ubuf__ T2*)argmaxLocal.GetPhyAddr();
 
         ConCProcVF(yAddr, gradAddr, argmaxAddr);
 

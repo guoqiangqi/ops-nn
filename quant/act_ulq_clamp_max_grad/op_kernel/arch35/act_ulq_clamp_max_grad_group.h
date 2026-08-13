@@ -233,7 +233,7 @@ __aicore__ inline void ActULQClampMaxGradKernel<DType, MaskType>::Phase2Process(
             //   原实现 srcInnerPad=true 会让 API 在 a_len_ub 之上再叠一层内层对齐，越界读 → 507015。
             auto tmpAll = tmpBuf_.Get<float>();
             uint32_t srcShape[2] = {static_cast<uint32_t>(rGroupCnt_), static_cast<uint32_t>(a_len_ub)};
-            ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(tmpAll, preInDeq, srcShape, false);
+            Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::RA, true>(tmpAll, preInDeq, srcShape, false);
         }
         wsInQue_.FreeTensor(preInDeq);
 

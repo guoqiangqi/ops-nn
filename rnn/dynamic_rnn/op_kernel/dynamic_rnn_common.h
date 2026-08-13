@@ -550,8 +550,8 @@ __aicore__ inline void LstmMmSplitNDNDBase<T>::TanhPartialHighPrecision(LocalTen
     // tanhMaskTensor: mask for abs(x) <= 0.55, inplace
     auto tanhMaskTensor = temp1Tensor.template ReinterpretCast<uint8_t>();
     int64_t cnt256B = SIZE_256 / sizeof(float);
-    CompareScalar(tanhMaskTensor, temp1Tensor, 0.55f, CMPMODE::LE,
-                  Ceil(calcSizeAlign, cnt256B) * cnt256B); // Tanh多项式实现范围
+    Compares(tanhMaskTensor, temp1Tensor, 0.55f, CMPMODE::LE,
+             Ceil(calcSizeAlign, cnt256B) * cnt256B); // Tanh多项式实现范围
     PipeBarrier<PIPE_V>();
     // pick higher result into tanhLowTensor
     Select(tanhLowTensor, tanhMaskTensor, temp2Tensor, tanhLowTensor, SELMODE::VSEL_TENSOR_TENSOR_MODE, calcSizeAlign);

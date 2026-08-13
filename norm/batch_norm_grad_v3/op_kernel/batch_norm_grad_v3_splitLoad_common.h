@@ -268,7 +268,7 @@ protected:
     __aicore__ inline void computeDBias()
     {
         PipeBarrier<PIPE_V>();
-        ReduceSum(reduceUbTensor, reduceUbTensor, reduceUbTensor, this->cUbBlock);
+        Reduce<ReduceType::SUM>(reduceUbTensor, reduceUbTensor, reduceUbTensor, this->cUbBlock);
         PipeBarrier<PIPE_V>();
         reduceQueue.EnQue(reduceUbTensor);
     }
@@ -276,7 +276,7 @@ protected:
     __aicore__ inline void computeDWeight()
     {
         PipeBarrier<PIPE_V>();
-        ReduceSum(reduceInputUbTensor, reduceInputUbTensor, reduceInputUbTensor, this->cUbBlock);
+        Reduce<ReduceType::SUM>(reduceInputUbTensor, reduceInputUbTensor, reduceInputUbTensor, this->cUbBlock);
         PipeBarrier<PIPE_V>();
         reduceInputQueue.EnQue(reduceInputUbTensor);
     }

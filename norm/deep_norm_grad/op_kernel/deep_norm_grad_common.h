@@ -125,7 +125,7 @@ public:
 
     __aicore__ inline float ReduceSumCustom(const LocalTensor<float>& src_local, int32_t count)
     {
-        ReduceSum(src_local, src_local, src_local, count);
+        Reduce<ReduceType::SUM>(src_local, src_local, src_local, count);
         event_t eventVs = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(eventVs);
         WaitFlag<HardEvent::V_S>(eventVs);

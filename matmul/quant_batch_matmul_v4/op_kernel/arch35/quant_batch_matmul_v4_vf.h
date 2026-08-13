@@ -37,11 +37,11 @@ struct ParamsGroupSize32 {
     uint32_t dataBlockStride;
     uint32_t repeatStride;
     int32_t outDimOffset;
-    __local_mem__ xType* offsetBaseAddr;
-    __local_mem__ scaleType* scaleBaseAddr;
-    __local_mem__ int8_t* weightInBaseAddr0;
-    __local_mem__ int8_t* weightInBaseAddr1;
-    __local_mem__ xType* weightOutBaseAddr;
+    __ubuf__ xType* offsetBaseAddr;
+    __ubuf__ scaleType* scaleBaseAddr;
+    __ubuf__ int8_t* weightInBaseAddr0;
+    __ubuf__ int8_t* weightInBaseAddr1;
+    __ubuf__ xType* weightOutBaseAddr;
 };
 
 template <typename xType, typename wType, typename scaleType>
@@ -56,12 +56,12 @@ struct ParamsGroupKN {
     uint32_t weightOutN1Stride;
     uint32_t weightOutGroupIdStride;
     uint32_t weightOutVlStride;
-    __local_mem__ scaleType* scaleBaseAddr0;
-    __local_mem__ scaleType* scaleBaseAddr1;
-    __local_mem__ uint8_t* scaleMaskBaseAddr;
-    __local_mem__ int8_t* weightInBaseAddr0;
-    __local_mem__ int8_t* weightInBaseAddr1;
-    __local_mem__ xType* weightOutBaseAddr;
+    __ubuf__ scaleType* scaleBaseAddr0;
+    __ubuf__ scaleType* scaleBaseAddr1;
+    __ubuf__ uint8_t* scaleMaskBaseAddr;
+    __ubuf__ int8_t* weightInBaseAddr0;
+    __ubuf__ int8_t* weightInBaseAddr1;
+    __ubuf__ xType* weightOutBaseAddr;
 };
 
 constexpr MicroAPI::CastTrait castF162F32Trait0 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
@@ -146,7 +146,7 @@ __aicore__ inline void AntiquantW4Pergroup32NK(ParamsGroupSize32<xType, wType, s
             // DIST_E2B_B16 表示搬运模式为
             // SRC ： 0 1 2 3 4 5 6 7
             // DST ： 00000000000000001111111111111111222222222222222233333333333333333.............7777777777777777
-            MicroAPI::DataCopy<scaleType, MicroAPI::LoadDist::DIST_E2B_B16>(scaleLoad, p.scaleBaseAddr, addrRegScale);
+            MicroAPI::LoadAlign<scaleType, MicroAPI::LoadDist::DIST_E2B_B16>(scaleLoad, p.scaleBaseAddr, addrRegScale);
             // Interleave后变为
             // scale0:
             // 00000000000000000000000000000000111111111111111111111111111111111.............333333333333333333333333333333333
@@ -157,10 +157,10 @@ __aicore__ inline void AntiquantW4Pergroup32NK(ParamsGroupSize32<xType, wType, s
             // Vn 0 1 2 3 4 5 6 7 8 9 a b c d e f
             // Vd 0 1 x x x x x x 2 3 x x x x x x
             // 对于256个数来说， 分2次处理， 每次处理128个数，即64B，应为地址按照int8存的，所以每次偏移64个int8的数
-            MicroAPI::DataCopy<uint8_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
-                (MicroAPI::RegTensor<uint8_t>&)wLoad0, (__local_mem__ uint8_t*)p.weightInBaseAddr0, addrRegWeight);
-            MicroAPI::DataCopy<uint8_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
-                (MicroAPI::RegTensor<uint8_t>&)wLoad1, (__local_mem__ uint8_t*)p.weightInBaseAddr1, addrRegWeight);
+            MicroAPI::LoadAlign<uint8_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
+                (MicroAPI::RegTensor<uint8_t>&)wLoad0, (__ubuf__ uint8_t*)p.weightInBaseAddr0, addrRegWeight);
+            MicroAPI::LoadAlign<uint8_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
+                (MicroAPI::RegTensor<uint8_t>&)wLoad1, (__ubuf__ uint8_t*)p.weightInBaseAddr1, addrRegWeight);
 
             CastWeightF4ToF16<wType, scaleType>(wCvt0, wCvt1, wLoad0, wLoad1, maskRegB4);
 
@@ -182,7 +182,8 @@ __aicore__ inline void AntiquantW4Pergroup32NK(ParamsGroupSize32<xType, wType, s
             // 去除无效数据
             MicroAPI::DeInterleave(wDIntlv0, wDIntlv1, wSel0, wSel1);
 
-            MicroAPI::DataCopy<xType, MicroAPI::DataCopyMode::DATA_BLOCK_COPY, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+            MicroAPI::StoreAlign<xType, MicroAPI::DataCopyMode::DATA_BLOCK_COPY,
+                                 MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                 p.weightOutBaseAddr, wDIntlv0, p.dataBlockStride, p.repeatStride, maskWeight);
         }
         p.weightOutBaseAddr += p.outDimOffset;
@@ -200,15 +201,15 @@ __aicore__ inline void AntiquantW4PergroupKN(ParamsGroupKN<xType, wType, scaleTy
     MicroAPI::MaskReg maskRegALL = MicroAPI::CreateMask<uint8_t, AscendC::MicroAPI::MaskPattern::ALL>();
     MicroAPI::MaskReg maskRegVsel = MicroAPI::CreateMask<uint8_t, AscendC::MicroAPI::MaskPattern::M4>();
 
-    MicroAPI::DataCopy(scaleMaskReg, param.scaleMaskBaseAddr);
+    MicroAPI::LoadAlign(scaleMaskReg, param.scaleMaskBaseAddr);
     for (uint16_t n1Idx = 0; n1Idx < param.n1LoopNum; n1Idx++) {
         for (uint16_t groupIdx = 0; groupIdx < param.groupNumUb; groupIdx++) {
             MicroAPI::AddrReg scaleAddrReg = MicroAPI::CreateAddrReg<scaleType>(n1Idx, param.scaleN1Stride, groupIdx,
                                                                                 param.bubNLen);
-            MicroAPI::DataCopy<scaleType, MicroAPI::LoadDist::DIST_BLK>(scaleRegCompute, param.scaleBaseAddr0,
-                                                                        scaleAddrReg);
-            MicroAPI::DataCopy<scaleType, MicroAPI::LoadDist::DIST_BLK>(scaleRegAssist, param.scaleBaseAddr1,
-                                                                        scaleAddrReg);
+            MicroAPI::LoadAlign<scaleType, MicroAPI::LoadDist::DIST_BLK>(scaleRegCompute, param.scaleBaseAddr0,
+                                                                         scaleAddrReg);
+            MicroAPI::LoadAlign<scaleType, MicroAPI::LoadDist::DIST_BLK>(scaleRegAssist, param.scaleBaseAddr1,
+                                                                         scaleAddrReg);
             MicroAPI::Select(scaleRegCompute, scaleRegCompute, scaleRegAssist, scaleMaskReg);
             for (uint16_t vLIdx = 0; vLIdx < param.vLLoopNumInGroup; vLIdx++) {
                 MicroAPI::AddrReg weightInAddrReg = MicroAPI::CreateAddrReg<uint8_t>(
@@ -216,11 +217,11 @@ __aicore__ inline void AntiquantW4PergroupKN(ParamsGroupKN<xType, wType, scaleTy
                 MicroAPI::AddrReg weightOutAddrReg = MicroAPI::CreateAddrReg<uint8_t>(
                     n1Idx, param.weightOutN1Stride, groupIdx, param.weightOutGroupIdStride, vLIdx,
                     param.weightOutVlStride);
-                MicroAPI::DataCopy<uint8_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
-                    (MicroAPI::RegTensor<uint8_t>&)weightInReg0, (__local_mem__ uint8_t*)param.weightInBaseAddr0,
+                MicroAPI::LoadAlign<uint8_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
+                    (MicroAPI::RegTensor<uint8_t>&)weightInReg0, (__ubuf__ uint8_t*)param.weightInBaseAddr0,
                     weightInAddrReg);
-                MicroAPI::DataCopy<uint8_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
-                    (MicroAPI::RegTensor<uint8_t>&)weightInReg1, (__local_mem__ uint8_t*)param.weightInBaseAddr1,
+                MicroAPI::LoadAlign<uint8_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
+                    (MicroAPI::RegTensor<uint8_t>&)weightInReg1, (__ubuf__ uint8_t*)param.weightInBaseAddr1,
                     weightInAddrReg);
                 CastWeightF4ToF16<wType, scaleType>(weightF16Reg0, weightF16Reg1, weightInReg0, weightInReg1,
                                                     maskRegALL);
@@ -238,10 +239,10 @@ __aicore__ inline void AntiquantW4PergroupKN(ParamsGroupKN<xType, wType, scaleTy
                 MicroAPI::Select(weightF8SelReg0, weightF8Reg0, weightF8Reg1, maskRegVsel);
                 MicroAPI::Select(weightF8SelReg1, weightF8Reg2, weightF8Reg3, maskRegVsel);
 
-                MicroAPI::DataCopy<xType, MicroAPI::StoreDist::DIST_PACK_B16>(param.weightOutBaseAddr, weightF8SelReg0,
-                                                                              weightOutAddrReg, maskRegALL);
+                MicroAPI::StoreAlign<xType, MicroAPI::StoreDist::DIST_PACK_B16>(
+                    param.weightOutBaseAddr, weightF8SelReg0, weightOutAddrReg, maskRegALL);
                 // 第二次数据搬运，UB偏置为128个fp8
-                MicroAPI::DataCopy<xType, MicroAPI::StoreDist::DIST_PACK_B16>(
+                MicroAPI::StoreAlign<xType, MicroAPI::StoreDist::DIST_PACK_B16>(
                     param.weightOutBaseAddr + 128, weightF8SelReg1, weightOutAddrReg, maskRegALL);
             }
         }

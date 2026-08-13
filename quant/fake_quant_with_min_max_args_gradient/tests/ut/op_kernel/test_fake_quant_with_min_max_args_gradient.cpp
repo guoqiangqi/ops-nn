@@ -223,7 +223,7 @@ TEST_F(FakeQuantWithMinMaxArgsGradientTest, test_case_fp32_small_shape)
 // NOTE on the CPU simulator (tikicpulib + ICPU_RUN_KF):
 //   This kernel is an arch35 / DAV_3510 RegBase implementation. Its hot loop
 //   uses AscendC::Reg::* vector intrinsics inside __VEC_SCOPE__ (Reg::DataCopy
-//   / CompareScalar / Select / Mul / And / Or / etc.). The tikicpulib CPU
+//   / Compares / Select / Mul / And / Or / etc.). The tikicpulib CPU
 //   simulator shipped with CANN 9.0.0-beta.2 does NOT currently lower these
 //   RegBase intrinsics -- it logs "scalar_pv.cc:204 exec unknown instr->name()"
 //   and exits without producing output, so y stays at whatever GmAlloc gave

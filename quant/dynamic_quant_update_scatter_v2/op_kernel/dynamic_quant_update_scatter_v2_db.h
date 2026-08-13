@@ -124,12 +124,12 @@ private:
             // cast to fp32
             Cast(tempCast, inLocal[i * sizeHalfLen], RoundMode::CAST_NONE, tilingData_.rowLen);
             PipeBarrier<PIPE_V>();
-            ReduceMax(temp, tempCast, temp, tilingData_.rowLen, false);
+            Reduce<ReduceType::MAX>(temp, tempCast, temp, tilingData_.rowLen, false);
             event_t event_v_s_max = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
             SetFlag<HardEvent::V_S>(event_v_s_max);
             WaitFlag<HardEvent::V_S>(event_v_s_max);
             maxValue = temp.GetValue(0);
-            ReduceMin(temp, tempCast, temp, tilingData_.rowLen, false);
+            Reduce<ReduceType::MIN>(temp, tempCast, temp, tilingData_.rowLen, false);
             event_t event_v_s_min = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
             SetFlag<HardEvent::V_S>(event_v_s_min);
             WaitFlag<HardEvent::V_S>(event_v_s_min);

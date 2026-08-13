@@ -155,8 +155,8 @@ __aicore__ inline void FakeQuantWithMinMaxArgsRegbase<SchMode>::Compute(int64_t 
     LocalTensor<float> xLocal = inQueueX_.DeQue<float>();
     LocalTensor<float> yLocal = outQueueY_.AllocTensor<float>();
 
-    __local_mem__ float* xLocalAddr = (__local_mem__ float*)xLocal.GetPhyAddr();
-    __local_mem__ float* yLocalAddr = (__local_mem__ float*)yLocal.GetPhyAddr();
+    __ubuf__ float* xLocalAddr = (__ubuf__ float*)xLocal.GetPhyAddr();
+    __ubuf__ float* yLocalAddr = (__ubuf__ float*)yLocal.GetPhyAddr();
 
     const uint16_t VL = AscendC::VECTOR_REG_WIDTH / sizeof(float);
     const uint16_t vfLoopNum = (dataCount + VL - 1) / VL;
@@ -193,17 +193,17 @@ __aicore__ inline void FakeQuantWithMinMaxArgsRegbase<SchMode>::Compute(int64_t 
             mask = AscendC::Reg::UpdateMask<float>(count);
 
             // Step 0: load x.
-            AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(vX, xLocalAddr + i * VL);
+            AscendC::Reg::LoadAlign<float, AscendC::Reg::LoadDist::DIST_NORM>(vX, xLocalAddr + i * VL);
 
             // Step 1: NaN mask = (x != x). IEEE754: only NaN compares NE with itself.
             AscendC::Reg::Compare<float, AscendC::CMPMODE::NE>(nanMask, vX, vX, mask);
 
             // Step 2a: upper clamp -- (x > nudgedMax) ? nudgedMax : x  (NaN-safe via Select).
-            AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::GT>(gtMask, vX, nudgedMax, mask);
+            AscendC::Reg::Compares<float, AscendC::CMPMODE::GT>(gtMask, vX, nudgedMax, mask);
             AscendC::Reg::Select<float>(vClamped, vNMax, vX, gtMask);
 
             // Step 2b: lower clamp -- (clamped < nudgedMin) ? nudgedMin : clamped.
-            AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::LT>(ltMask, vClamped, nudgedMin, mask);
+            AscendC::Reg::Compares<float, AscendC::CMPMODE::LT>(ltMask, vClamped, nudgedMin, mask);
             AscendC::Reg::Select<float>(vClamped, vNMin, vClamped, ltMask);
 
             // Step 3: scheme A -- shifted = clamped + (-nudgedMin); scaled = shifted * scaleInv.
@@ -222,7 +222,7 @@ __aicore__ inline void FakeQuantWithMinMaxArgsRegbase<SchMode>::Compute(int64_t 
             AscendC::Reg::Select<float>(vY, vX, vY, nanMask);
 
             // Step 7: store y.
-            AscendC::Reg::DataCopy<float, AscendC::Reg::StoreDist::DIST_NORM_B32>(yLocalAddr + i * VL, vY, mask);
+            AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_NORM_B32>(yLocalAddr + i * VL, vY, mask);
         }
     }
 

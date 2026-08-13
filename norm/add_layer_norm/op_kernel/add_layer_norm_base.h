@@ -105,7 +105,7 @@ __aicore__ inline float ReduceSumFP32(const LocalTensor<float>& src_local, int32
 #endif
     float value = 0.0;
     ResetMask();
-    ReduceSum(src_local, src_local, src_local, count);
+    Reduce<ReduceType::SUM>(src_local, src_local, src_local, count);
     value = GetAccVal<float>();
     return value;
 }
@@ -220,7 +220,7 @@ __aicore__ inline void CCEBroadCastShortAscendC(const LocalTensor<int16_t>& dstA
     Duplicate<int16_t, false>(orOffsetINT16Addr, (int16_t)0, MASK_PLACEHOLDER, 1, (uint16_t)0, (uint8_t)0); // all zero
     ResetMask();
 
-    DataCopy<float>(transposeSrcAddr.ReinterpretCast<float>(), srcAddr, repStride * FLOAT_BLOCK_ELEM);
+    StoreAlign<float>(transposeSrcAddr.ReinterpretCast<float>(), srcAddr, repStride * FLOAT_BLOCK_ELEM);
     PipeBarrier<PIPE_V>();
 
     Transpose(transposeDstAddr.ReinterpretCast<uint16_t>(), transposeSrcAddr.ReinterpretCast<uint16_t>());

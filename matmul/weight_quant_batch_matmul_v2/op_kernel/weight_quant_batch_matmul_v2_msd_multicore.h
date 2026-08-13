@@ -190,7 +190,7 @@ __aicore__ inline void RowMaxFixTmpTensor(const LocalTensor<T>& dst, const Local
         PipeBarrier<PIPE_V>();
         BlockReduceMax<float>(dst, tmpTensor, 1, 8 * m, 8, 1, 8);
     } else {
-        ReduceMax(dst, tmpTensor, tmpTensor, k, m, CeilDiv(k, 32U));
+        Reduce<ReduceType::MAX>(dst, tmpTensor, tmpTensor, k, m, CeilDiv(k, 32U));
     }
 
     PipeBarrier<PIPE_V>();
@@ -230,7 +230,7 @@ __aicore__ inline void RowSumFixTmpTensor(const LocalTensor<T>& dst, const Local
         PipeBarrier<PIPE_V>();
         BlockReduceSum<float>(dst, tmpTensor, 1, 8 * m, 8, 1, 8);
     } else {
-        ReduceSum(dst, tmpTensor, tmpTensor, k, m, CeilDiv(k, 32U));
+        Reduce<ReduceType::SUM>(dst, tmpTensor, tmpTensor, k, m, CeilDiv(k, 32U));
     }
     PipeBarrier<PIPE_V>();
     Brcb(dst, dst, (m + 7) / 8, {1, 8});

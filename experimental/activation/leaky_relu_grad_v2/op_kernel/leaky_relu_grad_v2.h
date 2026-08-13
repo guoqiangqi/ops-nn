@@ -127,7 +127,7 @@ __aicore__ inline void LeakyReluGradV2<T>::Compute(int32_t progress)
     AscendC::LocalTensor<uint8_t> temp = tmpBuffer.Get<uint8_t>();
     AscendC::LocalTensor<T> negativePart = tmp1Buffer.Get<T>();
     // LeakyReLU梯度计算: dx = (x > 0) ? dy : negativeSlope * dy
-    AscendC::CompareScalar(temp, xLocal, static_cast<T>(0.0f), AscendC::CMPMODE::GT, this->processDataNum);
+    AscendC::Compares(temp, xLocal, static_cast<T>(0.0f), AscendC::CMPMODE::GT, this->processDataNum);
     AscendC::DataCopy(negativePart, dyLocal, this->processDataNum);
     AscendC::Muls(negativePart, negativePart, static_cast<T>(this->negativeSlope), this->processDataNum);
     AscendC::Select(dxLocal, temp, dyLocal, negativePart, AscendC::SELMODE::VSEL_TENSOR_TENSOR_MODE,

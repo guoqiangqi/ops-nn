@@ -167,7 +167,7 @@ __aicore__ inline T ComputeSum(const AscendC::LocalTensor<T>& in, const AscendC:
     sum += tmp.GetValue(0);
     return sum;
 #else
-    ReduceSum(tmp, in, workLocal, count);
+    Reduce<ReduceType::SUM>(tmp, in, workLocal, count);
     AscendC::SetFlag<HardEvent::V_S>(EVENT_ID0);
     AscendC::WaitFlag<HardEvent::V_S>(EVENT_ID0);
     return tmp.GetValue(0);
@@ -398,8 +398,6 @@ __aicore__ inline void FigureOutNorm(AscendC::LocalTensor<float>& sqx, AscendC::
     AscendC::PipeBarrier<PIPE_V>();
 }
 #endif
-
-using AscendC::HardEvent;
 
 template <typename S, typename O>
 __aicore__ inline void GetQuantInfo(S& varScale, O& varOffset, __gm__ uint8_t* scale, __gm__ uint8_t* offset,

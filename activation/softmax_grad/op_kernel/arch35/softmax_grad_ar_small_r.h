@@ -150,7 +150,8 @@ private:
 
         xSumTensor_ = xSumBuffer_.Get<float>();
         uint32_t srcShape[2] = {uint32_t(tilingData_->totalRLen), uint32_t(tilingData_->tileA0Len)};
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(xSumTensor_, tmpLocal_, srcShape, false);
+        AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::RA, true>(xSumTensor_, tmpLocal_, srcShape,
+                                                                                    false);
     }
 
     __aicore__ inline void CalcOutput(const __ubuf__ T* x0Local, uint32_t curTileA0Len)
@@ -287,11 +288,11 @@ private:
         NdDmaParams<T, CONST_TWO> params = {copyLoopInfo, 0};
 
         LocalTensor<T> x0Local_ = x0Queue_.AllocTensor<T>();
-        DataCopy<T, CONST_TWO, config>(x0Local_, x0Gm_[xGmOffset], params);
+        StoreAlign<T, CONST_TWO, config>(x0Local_, x0Gm_[xGmOffset], params);
         x0Queue_.EnQue(x0Local_);
 
         LocalTensor<T> x1Local_ = x1Queue_.AllocTensor<T>();
-        DataCopy<T, CONST_TWO, config>(x1Local_, x1Gm_[xGmOffset], params);
+        StoreAlign<T, CONST_TWO, config>(x1Local_, x1Gm_[xGmOffset], params);
         x1Queue_.EnQue(x1Local_);
     }
 

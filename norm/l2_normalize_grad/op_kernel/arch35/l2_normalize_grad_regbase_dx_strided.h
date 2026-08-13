@@ -103,10 +103,10 @@ public:
         int64_t rowStride = IsSameType<T_X, float>::value ? AlignUp(colTile, static_cast<int64_t>(FLOAT_NUM_BLOCK)) :
                                                             AlignUp(colTile, static_cast<int64_t>(HALF_NUM_BLOCK));
         uint16_t dLoop = static_cast<uint16_t>(D_);
-        __local_mem__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
-        __local_mem__ T_X* yAddr = (__ubuf__ T_X*)yLocal.GetPhyAddr();
-        __local_mem__ T_X* dyAddr = (__ubuf__ T_X*)dyLocal.GetPhyAddr();
-        __local_mem__ T_X* dxAddr = (__ubuf__ T_X*)dxLocal.GetPhyAddr();
+        __ubuf__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
+        __ubuf__ T_X* yAddr = (__ubuf__ T_X*)yLocal.GetPhyAddr();
+        __ubuf__ T_X* dyAddr = (__ubuf__ T_X*)dyLocal.GetPhyAddr();
+        __ubuf__ T_X* dxAddr = (__ubuf__ T_X*)dxLocal.GetPhyAddr();
 
         __VEC_SCOPE__
         {

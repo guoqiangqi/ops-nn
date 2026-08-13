@@ -54,16 +54,16 @@ struct PReluGradDxCustom : public Vec::ElemwiseTernaryOP<T, T, T, T> {
             for (uint16_t loopIdx = 0; loopIdx < loopNum; loopIdx++) {
                 mask = MicroAPI::UpdateMask<T, MicroAPI::RegTraitNumOne>(sregMask);
                 // OpCopyIn
-                MicroAPI::DataCopy(vRegTensorInputGradients, (__ubuf__ T*)(src0Addr + loopIdx * vlSize));
-                MicroAPI::DataCopy(vRegTensorInputFeatures, (__ubuf__ T*)(src1Addr + loopIdx * vlSize));
-                MicroAPI::DataCopy(vRegTensorInputWeights, (__ubuf__ T*)(src2Addr + loopIdx * vlSize));
+                MicroAPI::LoadAlign(vRegTensorInputGradients, (__ubuf__ T*)(src0Addr + loopIdx * vlSize));
+                MicroAPI::LoadAlign(vRegTensorInputFeatures, (__ubuf__ T*)(src1Addr + loopIdx * vlSize));
+                MicroAPI::LoadAlign(vRegTensorInputWeights, (__ubuf__ T*)(src2Addr + loopIdx * vlSize));
 
                 // compute
                 MicroAPI::Mul(vRegTensorOutputDx, vRegTensorInputWeights, vRegTensorInputGradients, mask);
                 MicroAPI::Compare<T, CMPMODE::GT>(cmpMaskReg, vRegTensorInputFeatures, vRegTensorInputZero, mask);
                 MicroAPI::Select<T>(vRegTensorOutputDx, vRegTensorInputGradients, vRegTensorOutputDx, cmpMaskReg);
                 // OpCopyOut
-                MicroAPI::DataCopy((__ubuf__ T*)(dstAddr + loopIdx * vlSize), vRegTensorOutputDx, mask);
+                MicroAPI::StoreAlign((__ubuf__ T*)(dstAddr + loopIdx * vlSize), vRegTensorOutputDx, mask);
             }
         }
 #endif
@@ -97,15 +97,15 @@ struct PReluGradDaCustom : public Vec::ElemwiseBinaryOP<T, T, T> {
             for (uint16_t loopIdx = 0; loopIdx < loopNum; loopIdx++) {
                 mask = MicroAPI::UpdateMask<T, MicroAPI::RegTraitNumOne>(sregMask);
                 // OpCopyIn
-                MicroAPI::DataCopy(vRegTensorInputGradients, (__ubuf__ T*)(src0Addr + loopIdx * vlSize));
-                MicroAPI::DataCopy(vRegTensorInputFeatures, (__ubuf__ T*)(src1Addr + loopIdx * vlSize));
+                MicroAPI::LoadAlign(vRegTensorInputGradients, (__ubuf__ T*)(src0Addr + loopIdx * vlSize));
+                MicroAPI::LoadAlign(vRegTensorInputFeatures, (__ubuf__ T*)(src1Addr + loopIdx * vlSize));
 
                 // compute
                 MicroAPI::Mul(vRegTensorOutputDa, vRegTensorInputFeatures, vRegTensorInputGradients, mask);
                 MicroAPI::Compare<T, CMPMODE::GT>(cmpMaskReg, vRegTensorInputFeatures, vRegTensorInputZero, mask);
                 MicroAPI::Select<T>(vRegTensorOutputDa, vRegTensorInputZero, vRegTensorOutputDa, cmpMaskReg);
                 // OpCopyOut
-                MicroAPI::DataCopy((__ubuf__ T*)(dstAddr + loopIdx * vlSize), vRegTensorOutputDa, mask);
+                MicroAPI::StoreAlign((__ubuf__ T*)(dstAddr + loopIdx * vlSize), vRegTensorOutputDa, mask);
             }
         }
 #endif

@@ -280,14 +280,14 @@ __aicore__ inline void KernelGroupNormalizationGrad<TYPE_X>::ProcessSingleGroup(
         // s1 = sum(dy * gamma)
         AscendC::Mul(tmp0, dyFloat, gammaFloat, currentDataNum);
         AscendC::PipeBarrier<PIPE_V>();
-        AscendC::ReduceSum(scalarTensor, tmp0, reduceTensor, currentDataNum);
+        AscendC::Reduce<ReduceType::SUM>(scalarTensor, tmp0, reduceTensor, currentDataNum);
         AscendC::PipeBarrier<PIPE_V>();
         sumDyGamma += scalarTensor.GetValue(0);
 
         // s2 = sum(dy * gamma * x_hat)
         AscendC::Mul(tmp1, tmp0, xhat, currentDataNum);
         AscendC::PipeBarrier<PIPE_V>();
-        AscendC::ReduceSum(scalarTensor, tmp1, reduceTensor, currentDataNum);
+        AscendC::Reduce<ReduceType::SUM>(scalarTensor, tmp1, reduceTensor, currentDataNum);
         AscendC::PipeBarrier<PIPE_V>();
         sumDyGammaXhat += scalarTensor.GetValue(0);
 

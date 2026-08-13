@@ -79,7 +79,7 @@ private:
             idx = i * calCol;
             Abs(temp, inLocal[idx], calCol);
             AscendC::PipeBarrier<PIPE_V>();
-            ReduceMax(temp, temp, temp, calCol, false);
+            Reduce<ReduceType::MAX>(temp, temp, temp, calCol, false);
             AscendC::SetFlag<HardEvent::V_S>(EVENT_ID0);
             AscendC::WaitFlag<HardEvent::V_S>(EVENT_ID0);
             maxValue = static_cast<float>(temp.GetValue(0));
@@ -113,7 +113,7 @@ private:
             AscendC::WaitFlag<HardEvent::V_S>(EVENT_ID0);
             Abs(temp, inLocal[idx], calCol);
             AscendC::PipeBarrier<PIPE_V>();
-            ReduceMax(temp, temp, temp, calCol, false);
+            Reduce<ReduceType::MAX>(temp, temp, temp, calCol, false);
             maxValue = static_cast<float>(temp.GetValue(0));
             maxValue = (rowMax > maxValue) ? rowMax : maxValue;
             if (maxValue <= DYNAMIC_QUANT_EPSINON) {

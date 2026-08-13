@@ -204,8 +204,8 @@ __aicore__ inline void AscendAntiQuantRegbase<T, U, SqrtMode>::Compute(LocalTens
     // Reinterpret the uint8_t UB buffer as T-typed pointer for the MicroAPI
     // load.  All ops on the fp8/hifloat8 values stay strictly pointer-based
     // inside __VEC_SCOPE__.
-    __local_mem__ T* xAddr = (__local_mem__ T*)xLocal.GetPhyAddr();
-    __local_mem__ U* outAddr = (__local_mem__ U*)outLocal.GetPhyAddr();
+    __ubuf__ T* xAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
+    __ubuf__ U* outAddr = (__ubuf__ U*)outLocal.GetPhyAddr();
 
     // Capture host-side scalar attrs by value into VEC scope (compiler-managed
     // scalar regs); no UB staging / broadcast load required. `SqrtMode` is a
@@ -234,16 +234,16 @@ __aicore__ inline void AscendAntiQuantRegbase<T, U, SqrtMode>::Compute(LocalTens
 
             // ---- load + cast input -> float --------------------------------
             if constexpr (IsSameType<T, hifloat8_t>::value) {
-                AscendC::Reg::DataCopy<T, AscendC::Reg::LoadDist::DIST_UNPACK4_B8>(vregX, xAddr + i * VL);
+                AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK4_B8>(vregX, xAddr + i * VL);
                 AscendC::Reg::Cast<float, T, AAQ_CT_HIFP8_TO_FP32>(vregFloatX, vregX, mask);
             } else if constexpr (IsSameType<T, fp8_e5m2_t>::value) {
-                AscendC::Reg::DataCopy<T, AscendC::Reg::LoadDist::DIST_UNPACK4_B8>(vregX, xAddr + i * VL);
+                AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK4_B8>(vregX, xAddr + i * VL);
                 AscendC::Reg::Cast<float, T, AAQ_CT_FP8E5M2_TO_FP32>(vregFloatX, vregX, mask);
             } else if constexpr (IsSameType<T, fp8_e4m3fn_t>::value) {
-                AscendC::Reg::DataCopy<T, AscendC::Reg::LoadDist::DIST_UNPACK4_B8>(vregX, xAddr + i * VL);
+                AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK4_B8>(vregX, xAddr + i * VL);
                 AscendC::Reg::Cast<float, T, AAQ_CT_FP8E4M3_TO_FP32>(vregFloatX, vregX, mask);
             } else if constexpr (IsSameType<T, int8_t>::value) {
-                AscendC::Reg::DataCopy<T, AscendC::Reg::LoadDist::DIST_UNPACK4_B8>(vregX, xAddr + i * VL);
+                AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK4_B8>(vregX, xAddr + i * VL);
                 AscendC::Reg::Cast<half, T, AAQ_CT_INT8_TO_HALF>(vregHalfX, vregX, mask);
                 AscendC::Reg::Cast<float, half, AAQ_CT_HALF_TO_FP32>(vregFloatX, vregHalfX, mask);
             }
@@ -262,9 +262,9 @@ __aicore__ inline void AscendAntiQuantRegbase<T, U, SqrtMode>::Compute(LocalTens
             // ---- cast + store output --------------------------------------
             if constexpr (IsSameType<U, half>::value) {
                 AscendC::Reg::Cast<half, float, AAQ_CT_FP32_TO_HALF>(vregY, vregFloatY, mask);
-                AscendC::Reg::DataCopy<U, AscendC::Reg::StoreDist::DIST_PACK_B32>(outAddr + i * VL, vregY, mask);
+                AscendC::Reg::StoreAlign<U, AscendC::Reg::StoreDist::DIST_PACK_B32>(outAddr + i * VL, vregY, mask);
             } else { // float
-                AscendC::Reg::DataCopy<U, AscendC::Reg::StoreDist::DIST_NORM>(outAddr + i * VL, vregFloatY, mask);
+                AscendC::Reg::StoreAlign<U, AscendC::Reg::StoreDist::DIST_NORM>(outAddr + i * VL, vregFloatY, mask);
             }
         }
     }

@@ -169,8 +169,8 @@ DequantBiasKernel<DTYPE_X, DTYPE_WS, DTYPE_B, DTYPE_Y, HAS_BIAS, HAS_ACTIVATE>::
     int64_t paramLen)
 {
     auto paramLocal = inQueue.template AllocTensor<dtypeCopyIn>();
-    static constexpr AscendC::MultiCopyConfig copyConfig = {false, 0, 0, false};
-    MultiCopyLoopInfo<MULTI_COPY_DIM> mc;
+    static constexpr AscendC::NdDmaConfig copyConfig = {false, 0, 0, false};
+    NdDmaLoopInfo<MULTI_COPY_DIM> mc;
     mc.loopSrcStride[0] = 1;
     mc.loopSrcStride[1] = 0;
     mc.loopDstStride[0] = 1;
@@ -180,8 +180,8 @@ DequantBiasKernel<DTYPE_X, DTYPE_WS, DTYPE_B, DTYPE_Y, HAS_BIAS, HAS_ACTIVATE>::
     mc.loopRpSize[0] = alignLen - paramLen;
     mc.loopSize[1] = tiling_.baseN;
     dtypeCopyIn constValue = 0;
-    AscendC::MultiCopyParams<dtypeCopyIn, MULTI_COPY_DIM> params = {mc, constValue};
-    AscendC::DataCopy<dtypeCopyIn, MULTI_COPY_DIM, copyConfig>(paramLocal, inGm[paramOffset], params);
+    AscendC::NdDmaParams<dtypeCopyIn, MULTI_COPY_DIM> params = {mc, constValue};
+    AscendC::StoreAlign<dtypeCopyIn, MULTI_COPY_DIM, copyConfig>(paramLocal, inGm[paramOffset], params);
     inQueue.EnQue(paramLocal);
 }
 
@@ -194,8 +194,8 @@ DequantBiasKernel<DTYPE_X, DTYPE_WS, DTYPE_B, DTYPE_Y, HAS_BIAS, HAS_ACTIVATE>::
     int64_t paramLen)
 {
     auto paramLocal = inQueue.template AllocTensor<dtypeCopyIn>();
-    static constexpr AscendC::MultiCopyConfig copyConfig = {false, 0, 0, false};
-    MultiCopyLoopInfo<MULTI_COPY_DIM> mc;
+    static constexpr AscendC::NdDmaConfig copyConfig = {false, 0, 0, false};
+    NdDmaLoopInfo<MULTI_COPY_DIM> mc;
     mc.loopSrcStride[0] = 0;
     mc.loopSrcStride[1] = 1;
     mc.loopDstStride[0] = 1;
@@ -204,8 +204,8 @@ DequantBiasKernel<DTYPE_X, DTYPE_WS, DTYPE_B, DTYPE_Y, HAS_BIAS, HAS_ACTIVATE>::
     mc.loopSize[0] = alignLen;
     mc.loopSize[1] = tiling_.baseN;
     dtypeCopyIn constValue = 0;
-    AscendC::MultiCopyParams<dtypeCopyIn, MULTI_COPY_DIM> params = {mc, constValue};
-    AscendC::DataCopy<dtypeCopyIn, MULTI_COPY_DIM, copyConfig>(paramLocal, inGm[paramOffset], params);
+    AscendC::NdDmaParams<dtypeCopyIn, MULTI_COPY_DIM> params = {mc, constValue};
+    AscendC::StoreAlign<dtypeCopyIn, MULTI_COPY_DIM, copyConfig>(paramLocal, inGm[paramOffset], params);
     inQueue.EnQue(paramLocal);
 }
 
@@ -251,22 +251,22 @@ __aicore__ inline void DequantBiasKernel<DTYPE_X, DTYPE_WS, DTYPE_B, DTYPE_Y, HA
     LocalTensor<DTYPE_WS> wsLocal = inQueueWS_.DeQue<DTYPE_WS>();
     LocalTensor<DTYPE_Y> outLocal = outQueueY_.AllocTensor<DTYPE_Y>();
 
-    __local_mem__ int32_t* xAddr = (__local_mem__ int32_t*)xLocal.GetPhyAddr();
-    __local_mem__ DTYPE_WS* wsAddr = (__local_mem__ DTYPE_WS*)wsLocal.GetPhyAddr();
-    __local_mem__ DTYPE_Y* outAddr = (__local_mem__ DTYPE_Y*)outLocal.GetPhyAddr();
+    __ubuf__ int32_t* xAddr = (__ubuf__ int32_t*)xLocal.GetPhyAddr();
+    __ubuf__ DTYPE_WS* wsAddr = (__ubuf__ DTYPE_WS*)wsLocal.GetPhyAddr();
+    __ubuf__ DTYPE_Y* outAddr = (__ubuf__ DTYPE_Y*)outLocal.GetPhyAddr();
 
-    __local_mem__ float* asAddr = nullptr;
+    __ubuf__ float* asAddr = nullptr;
     LocalTensor<float> asLocal;
     if constexpr (HAS_ACTIVATE) {
         asLocal = inQueueAS_.DeQue<float>();
-        asAddr = (__local_mem__ float*)asLocal.GetPhyAddr();
+        asAddr = (__ubuf__ float*)asLocal.GetPhyAddr();
     }
 
-    __local_mem__ DTYPE_B* biasAddr = nullptr;
+    __ubuf__ DTYPE_B* biasAddr = nullptr;
     LocalTensor<DTYPE_B> biasLocal;
     if constexpr (HAS_BIAS) {
         biasLocal = inQueueBias_.DeQue<DTYPE_B>();
-        biasAddr = (__local_mem__ DTYPE_B*)biasLocal.GetPhyAddr();
+        biasAddr = (__ubuf__ DTYPE_B*)biasLocal.GetPhyAddr();
     }
 
     uint16_t VL = AscendC::VECTOR_REG_WIDTH / sizeof(float);
@@ -290,11 +290,11 @@ __aicore__ inline void DequantBiasKernel<DTYPE_X, DTYPE_WS, DTYPE_B, DTYPE_Y, HA
         for (uint16_t i = 0; i < vfLoopNum; i++) {
             mask = AscendC::MicroAPI::UpdateMask<float>(totalCount);
 
-            AscendC::MicroAPI::DataCopy<int32_t, AscendC::MicroAPI::LoadDist::DIST_NORM>(vregX, xAddr + i * VL);
+            AscendC::MicroAPI::LoadAlign<int32_t, AscendC::MicroAPI::LoadDist::DIST_NORM>(vregX, xAddr + i * VL);
 
             if constexpr (HAS_BIAS && std::is_same_v<DTYPE_B, int32_t>) {
-                AscendC::MicroAPI::DataCopy<int32_t, AscendC::MicroAPI::LoadDist::DIST_NORM>(vregBiasI32,
-                                                                                             biasAddr + i * VL);
+                AscendC::MicroAPI::LoadAlign<int32_t, AscendC::MicroAPI::LoadDist::DIST_NORM>(vregBiasI32,
+                                                                                              biasAddr + i * VL);
                 AscendC::MicroAPI::Add<int32_t, AscendC::MicroAPI::MaskMergeMode::ZEROING>(vregX, vregX, vregBiasI32,
                                                                                            mask);
             }
@@ -302,27 +302,27 @@ __aicore__ inline void DequantBiasKernel<DTYPE_X, DTYPE_WS, DTYPE_B, DTYPE_Y, HA
             AscendC::MicroAPI::Cast<float, int32_t, CT_I32_TO_F32>(vregXF32, vregX, mask);
 
             if constexpr (std::is_same_v<DTYPE_WS, float>) {
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vregWSF32, wsAddr + i * VL);
+                AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vregWSF32, wsAddr + i * VL);
             } else {
-                AscendC::MicroAPI::DataCopy<DTYPE_WS, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vregWS,
-                                                                                                    wsAddr + i * VL);
+                AscendC::MicroAPI::LoadAlign<DTYPE_WS, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vregWS,
+                                                                                                     wsAddr + i * VL);
                 AscendC::MicroAPI::Cast<float, DTYPE_WS, CT_BF16_TO_F32>(vregWSF32, vregWS, mask);
             }
             AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(vregCalc, vregXF32, vregWSF32,
                                                                                      mask);
 
             if constexpr (HAS_ACTIVATE) {
-                AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vregAS, asAddr + i * VL);
+                AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vregAS, asAddr + i * VL);
                 AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(vregCalc, vregCalc, vregAS,
                                                                                          mask);
             }
 
             if constexpr (HAS_BIAS && !std::is_same_v<DTYPE_B, int32_t>) {
                 if constexpr (std::is_same_v<DTYPE_B, float>) {
-                    AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vregBiasF32,
-                                                                                               biasAddr + i * VL);
+                    AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(vregBiasF32,
+                                                                                                biasAddr + i * VL);
                 } else {
-                    AscendC::MicroAPI::DataCopy<DTYPE_B, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                    AscendC::MicroAPI::LoadAlign<DTYPE_B, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
                         vregBias, biasAddr + i * VL);
                     AscendC::MicroAPI::Cast<float, DTYPE_B, CT_BF16_TO_F32>(vregBiasF32, vregBias, mask);
                 }
@@ -332,12 +332,12 @@ __aicore__ inline void DequantBiasKernel<DTYPE_X, DTYPE_WS, DTYPE_B, DTYPE_Y, HA
 
             if constexpr (std::is_same_v<DTYPE_Y, bfloat16_t>) {
                 AscendC::MicroAPI::Cast<bfloat16_t, float, CT_F32_TO_BF16>(vregY, vregCalc, mask);
-                AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(outAddr + i * VL,
-                                                                                                     vregY, mask);
+                AscendC::MicroAPI::StoreAlign<bfloat16_t, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(outAddr + i * VL,
+                                                                                                       vregY, mask);
             } else {
                 AscendC::MicroAPI::Cast<half, float, CT_F32_TO_F16>(vregY, vregCalc, mask);
-                AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(outAddr + i * VL, vregY,
-                                                                                               mask);
+                AscendC::MicroAPI::StoreAlign<half, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(outAddr + i * VL,
+                                                                                                 vregY, mask);
             }
         }
     }

@@ -361,13 +361,15 @@ __aicore__ inline void LayerNormGradV3GroupedReduceBigMGammaBeta<T, PD_GAMMA_TYP
     int64_t cacheID = GetCacheID(basicBlockIdx);
     uint32_t srcShape[2] = {static_cast<uint32_t>(mfactor), static_cast<uint32_t>(nfactor)};
     if (td_->pdbetaIsRequire) {
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(tempTensor, dyMain_, srcShape, false);
+        AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::RA, true>(tempTensor, dyMain_, srcShape,
+                                                                                    false);
         inQueueDy.FreeTensor(dyMain_);
         UpdateCache(cacheTensor0, tempTensor, cacheID, td_->gammaBetaNfactorBlockAligned, nfactor);
     }
 
     if (td_->pdgammaIsRequire) {
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(tempTensor, xMain_, srcShape, false);
+        AscendC::Reduce<ReduceType::SUM, float, AscendC::Pattern::Reduce::RA, true>(tempTensor, xMain_, srcShape,
+                                                                                    false);
         inQueueX.FreeTensor(xMain_);
         UpdateCache(cacheTensor1, tempTensor, cacheID, td_->gammaBetaNfactorBlockAligned, nfactor);
     }

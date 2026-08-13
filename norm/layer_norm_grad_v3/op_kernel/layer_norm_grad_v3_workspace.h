@@ -261,7 +261,7 @@ public:
     __aicore__ inline float ReducePhase0(const LocalTensor<float>& src, const LocalTensor<float>& tmp,
                                          int64_t reduceNum)
     {
-        ReduceSum(tmp, src, tmp, reduceNum);
+        Reduce<ReduceType::SUM>(tmp, src, tmp, reduceNum);
         event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(eventVS);
         WaitFlag<HardEvent::V_S>(eventVS);

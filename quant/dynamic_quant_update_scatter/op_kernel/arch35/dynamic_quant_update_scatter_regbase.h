@@ -197,15 +197,15 @@ private:
     __aicore__ inline void InitMaxValue()
     {
         LocalTensor<float> scaleLocal = scaleBuffer_.Get<float>();
-        __local_mem__ float* scaleAddr = reinterpret_cast<__local_mem__ float*>(scaleLocal.GetPhyAddr());
+        __ubuf__ float* scaleAddr = reinterpret_cast<__ubuf__ float*>(scaleLocal.GetPhyAddr());
         __VEC_SCOPE__
         {
             MicroAPI::RegTensor<float> zero;
             MicroAPI::MaskReg all = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-            MicroAPI::UnalignReg unalign;
+            MicroAPI::UnalignRegForStore unalign;
             MicroAPI::Duplicate(zero, 0.0f, all);
-            MicroAPI::DataCopyUnAlign<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(scaleAddr, zero, unalign, 1);
-            MicroAPI::DataCopyUnAlignPost(scaleAddr, unalign, 0);
+            MicroAPI::StoreUnAlign<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(scaleAddr, zero, unalign, 1);
+            MicroAPI::StoreUnAlignPost(scaleAddr, unalign, 0);
             MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
         }
     }
@@ -229,13 +229,12 @@ private:
                                                   LocalTensor<UpdatesType>& smoothLocal, uint32_t count)
     {
         LocalTensor<float> scaleLocal = scaleBuffer_.Get<float>();
-        __local_mem__ UpdatesType* updatesAddr = reinterpret_cast<__local_mem__ UpdatesType*>(
-            updatesLocal.GetPhyAddr());
-        __local_mem__ UpdatesType* smoothAddr = nullptr;
+        __ubuf__ UpdatesType* updatesAddr = reinterpret_cast<__ubuf__ UpdatesType*>(updatesLocal.GetPhyAddr());
+        __ubuf__ UpdatesType* smoothAddr = nullptr;
         if constexpr (HasSmoothScales) {
-            smoothAddr = reinterpret_cast<__local_mem__ UpdatesType*>(smoothLocal.GetPhyAddr());
+            smoothAddr = reinterpret_cast<__ubuf__ UpdatesType*>(smoothLocal.GetPhyAddr());
         }
-        __local_mem__ float* scaleAddr = reinterpret_cast<__local_mem__ float*>(scaleLocal.GetPhyAddr());
+        __ubuf__ float* scaleAddr = reinterpret_cast<__ubuf__ float*>(scaleLocal.GetPhyAddr());
 
         __VEC_SCOPE__
         {
@@ -248,17 +247,17 @@ private:
             MicroAPI::RegTensor<float> reducedMax;
             MicroAPI::MaskReg all = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
             MicroAPI::MaskReg mask;
-            MicroAPI::UnalignReg unalign;
-            MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(maxValue, scaleAddr);
+            MicroAPI::UnalignRegForStore unalign;
+            MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_BRC_B32>(maxValue, scaleAddr);
             uint32_t remaining = count;
             const uint16_t loops = static_cast<uint16_t>((count + VECTOR_LENGTH_FP32 - 1) / VECTOR_LENGTH_FP32);
             for (uint16_t loop = 0; loop < loops; ++loop) {
                 mask = MicroAPI::UpdateMask<float>(remaining);
-                MicroAPI::DataCopy<UpdatesType, MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                MicroAPI::LoadAlign<UpdatesType, MicroAPI::LoadDist::DIST_UNPACK_B16>(
                     inputB16, updatesAddr + loop * VECTOR_LENGTH_FP32);
                 MicroAPI::Cast<float, UpdatesType, CAST_B16_TO_FP32>(inputFp32, inputB16, mask);
                 if constexpr (HasSmoothScales) {
-                    MicroAPI::DataCopy<UpdatesType, MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                    MicroAPI::LoadAlign<UpdatesType, MicroAPI::LoadDist::DIST_UNPACK_B16>(
                         smoothB16, smoothAddr + loop * VECTOR_LENGTH_FP32);
                     MicroAPI::Cast<float, UpdatesType, CAST_B16_TO_FP32>(smoothFp32, smoothB16, mask);
                     MicroAPI::Mul(inputFp32, inputFp32, smoothFp32, mask);
@@ -266,10 +265,9 @@ private:
                 MicroAPI::Abs(absValue, inputFp32, mask);
                 MicroAPI::Max(maxValue, absValue, maxValue, all);
             }
-            MicroAPI::ReduceMax(reducedMax, maxValue, all);
-            MicroAPI::DataCopyUnAlign<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(scaleAddr, reducedMax, unalign,
-                                                                                      1);
-            MicroAPI::DataCopyUnAlignPost(scaleAddr, unalign, 0);
+            MicroAPI::Reduce<ReduceType::MAX>(reducedMax, maxValue, all);
+            MicroAPI::StoreUnAlign<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(scaleAddr, reducedMax, unalign, 1);
+            MicroAPI::StoreUnAlignPost(scaleAddr, unalign, 0);
             MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
         }
     }
@@ -277,8 +275,8 @@ private:
     __aicore__ inline void FinalizeScale()
     {
         LocalTensor<float> scaleLocal = scaleBuffer_.Get<float>();
-        __local_mem__ float* scaleAddr = reinterpret_cast<__local_mem__ float*>(scaleLocal.GetPhyAddr());
-        __local_mem__ float* multiplierAddr = scaleAddr + 1;
+        __ubuf__ float* scaleAddr = reinterpret_cast<__ubuf__ float*>(scaleLocal.GetPhyAddr());
+        __ubuf__ float* multiplierAddr = scaleAddr + 1;
         __VEC_SCOPE__
         {
             MicroAPI::RegTensor<float> maxValue;
@@ -290,9 +288,9 @@ private:
             MicroAPI::RegTensor<float> multiplier;
             MicroAPI::MaskReg all = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
             MicroAPI::MaskReg zeroMask;
-            MicroAPI::UnalignReg scaleUnalign;
-            MicroAPI::UnalignReg multiplierUnalign;
-            MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(maxValue, scaleAddr);
+            MicroAPI::UnalignRegForStore scaleUnalign;
+            MicroAPI::UnalignRegForStore multiplierUnalign;
+            MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_BRC_B32>(maxValue, scaleAddr);
             MicroAPI::Duplicate(zero, 0.0f, all);
             MicroAPI::Duplicate(one, 1.0f, all);
             MicroAPI::Duplicate(quantMax, QUANT_MAX, all);
@@ -302,12 +300,12 @@ private:
             MicroAPI::Div<float, &DIV_MODE>(outputScale, one, multiplier, all);
             MicroAPI::Select(multiplier, zero, multiplier, zeroMask);
             MicroAPI::Select(outputScale, zero, outputScale, zeroMask);
-            MicroAPI::DataCopyUnAlign<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(scaleAddr, outputScale,
-                                                                                      scaleUnalign, 1);
-            MicroAPI::DataCopyUnAlignPost(scaleAddr, scaleUnalign, 0);
-            MicroAPI::DataCopyUnAlign<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(multiplierAddr, multiplier,
-                                                                                      multiplierUnalign, 1);
-            MicroAPI::DataCopyUnAlignPost(multiplierAddr, multiplierUnalign, 0);
+            MicroAPI::StoreUnAlign<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(scaleAddr, outputScale, scaleUnalign,
+                                                                                   1);
+            MicroAPI::StoreUnAlignPost(scaleAddr, scaleUnalign, 0);
+            MicroAPI::StoreUnAlign<float, MicroAPI::PostLiteral::POST_MODE_UPDATE>(multiplierAddr, multiplier,
+                                                                                   multiplierUnalign, 1);
+            MicroAPI::StoreUnAlignPost(multiplierAddr, multiplierUnalign, 0);
             MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
         }
     }
@@ -345,14 +343,13 @@ private:
     {
         LocalTensor<int8_t> outputLocal = outputQueue_.AllocTensor<int8_t>();
         LocalTensor<float> scaleLocal = scaleBuffer_.Get<float>();
-        __local_mem__ UpdatesType* updatesAddr = reinterpret_cast<__local_mem__ UpdatesType*>(
-            updatesLocal.GetPhyAddr());
-        __local_mem__ UpdatesType* smoothAddr = nullptr;
+        __ubuf__ UpdatesType* updatesAddr = reinterpret_cast<__ubuf__ UpdatesType*>(updatesLocal.GetPhyAddr());
+        __ubuf__ UpdatesType* smoothAddr = nullptr;
         if constexpr (HasSmoothScales) {
-            smoothAddr = reinterpret_cast<__local_mem__ UpdatesType*>(smoothLocal.GetPhyAddr());
+            smoothAddr = reinterpret_cast<__ubuf__ UpdatesType*>(smoothLocal.GetPhyAddr());
         }
-        __local_mem__ int8_t* outputAddr = reinterpret_cast<__local_mem__ int8_t*>(outputLocal.GetPhyAddr());
-        __local_mem__ float* scaleAddr = reinterpret_cast<__local_mem__ float*>(scaleLocal.GetPhyAddr());
+        __ubuf__ int8_t* outputAddr = reinterpret_cast<__ubuf__ int8_t*>(outputLocal.GetPhyAddr());
+        __ubuf__ float* scaleAddr = reinterpret_cast<__ubuf__ float*>(scaleLocal.GetPhyAddr());
 
         __VEC_SCOPE__
         {
@@ -366,16 +363,16 @@ private:
             MicroAPI::RegTensor<half> quantizedFp16;
             MicroAPI::RegTensor<int8_t> quantizedInt8;
             MicroAPI::MaskReg mask;
-            MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(multiplier, scaleAddr + 1);
+            MicroAPI::LoadAlign<float, MicroAPI::LoadDist::DIST_BRC_B32>(multiplier, scaleAddr + 1);
             uint32_t remaining = count;
             const uint16_t loops = static_cast<uint16_t>((count + VECTOR_LENGTH_FP32 - 1) / VECTOR_LENGTH_FP32);
             for (uint16_t loop = 0; loop < loops; ++loop) {
                 mask = MicroAPI::UpdateMask<float>(remaining);
-                MicroAPI::DataCopy<UpdatesType, MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                MicroAPI::LoadAlign<UpdatesType, MicroAPI::LoadDist::DIST_UNPACK_B16>(
                     inputB16, updatesAddr + loop * VECTOR_LENGTH_FP32);
                 MicroAPI::Cast<float, UpdatesType, CAST_B16_TO_FP32>(inputFp32, inputB16, mask);
                 if constexpr (HasSmoothScales) {
-                    MicroAPI::DataCopy<UpdatesType, MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                    MicroAPI::LoadAlign<UpdatesType, MicroAPI::LoadDist::DIST_UNPACK_B16>(
                         smoothB16, smoothAddr + loop * VECTOR_LENGTH_FP32);
                     MicroAPI::Cast<float, UpdatesType, CAST_B16_TO_FP32>(smoothFp32, smoothB16, mask);
                     MicroAPI::Mul(inputFp32, inputFp32, smoothFp32, mask);
@@ -384,8 +381,8 @@ private:
                 MicroAPI::Cast<int16_t, float, CAST_FP32_TO_INT16>(quantizedInt16, quantizedFp32, mask);
                 MicroAPI::Cast<half, int16_t, CAST_INT16_TO_FP16>(quantizedFp16, quantizedInt16, mask);
                 MicroAPI::Cast<int8_t, half, CAST_FP16_TO_INT8>(quantizedInt8, quantizedFp16, mask);
-                MicroAPI::DataCopy<int8_t, MicroAPI::StoreDist::DIST_PACK4_B32>(outputAddr + loop * VECTOR_LENGTH_FP32,
-                                                                                quantizedInt8, mask);
+                MicroAPI::StoreAlign<int8_t, MicroAPI::StoreDist::DIST_PACK4_B32>(
+                    outputAddr + loop * VECTOR_LENGTH_FP32, quantizedInt8, mask);
             }
         }
 

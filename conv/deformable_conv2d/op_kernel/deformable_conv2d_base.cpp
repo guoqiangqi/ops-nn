@@ -151,14 +151,14 @@ __aicore__ inline void DeformableConv2dND<T>::CalculateWeight(SlideRange range)
     Cast(xyFloorTensor, xyIntFloorTensor, RoundMode::CAST_NONE, range.xyDataCount);
     Cast(xyCeilTensor, xyIntCeilTensor, RoundMode::CAST_NONE, range.xyDataCount);
     PipeBarrier<PIPE_V>();
-    CompareScalar(ltMaskLocal0, xyFloorTensor, 0.0f, CMPMODE::GE, range.dataCount);                      // 0 <= x0
-    CompareScalar(ltMaskLocal1, xyFloorTensor, floatInW, CMPMODE::LT, range.dataCount);                  // x0 < inW
-    CompareScalar(lbMaskLocal0, xyFloorTensor[range.dataCount], 0.0f, CMPMODE::GE, range.dataCount);     // 0 <= y0
-    CompareScalar(lbMaskLocal1, xyFloorTensor[range.dataCount], floatInH, CMPMODE::LT, range.dataCount); // y0 < inH
-    CompareScalar(rtMaskLocal0, xyCeilTensor, 0.0f, CMPMODE::GE, range.dataCount);                       // 0 <= x1
-    CompareScalar(rtMaskLocal1, xyCeilTensor, floatInW, CMPMODE::LT, range.dataCount);                   // x1 < inW
-    CompareScalar(rbMaskLocal0, xyCeilTensor[range.dataCount], 0.0f, CMPMODE::GE, range.dataCount);      // 0 <= y1
-    CompareScalar(rbMaskLocal1, xyCeilTensor[range.dataCount], floatInH, CMPMODE::LT, range.dataCount);  // y1 < inH
+    Compares(ltMaskLocal0, xyFloorTensor, 0.0f, CMPMODE::GE, range.dataCount);                      // 0 <= x0
+    Compares(ltMaskLocal1, xyFloorTensor, floatInW, CMPMODE::LT, range.dataCount);                  // x0 < inW
+    Compares(lbMaskLocal0, xyFloorTensor[range.dataCount], 0.0f, CMPMODE::GE, range.dataCount);     // 0 <= y0
+    Compares(lbMaskLocal1, xyFloorTensor[range.dataCount], floatInH, CMPMODE::LT, range.dataCount); // y0 < inH
+    Compares(rtMaskLocal0, xyCeilTensor, 0.0f, CMPMODE::GE, range.dataCount);                       // 0 <= x1
+    Compares(rtMaskLocal1, xyCeilTensor, floatInW, CMPMODE::LT, range.dataCount);                   // x1 < inW
+    Compares(rbMaskLocal0, xyCeilTensor[range.dataCount], 0.0f, CMPMODE::GE, range.dataCount);      // 0 <= y1
+    Compares(rbMaskLocal1, xyCeilTensor[range.dataCount], floatInH, CMPMODE::LT, range.dataCount);  // y1 < inH
     PipeBarrier<PIPE_V>();
     And(ltMaskLocal0Tmp, ltMaskLocal0Tmp, ltMaskLocal1Tmp, AND_SIZE); // 0 <= x0 < inW
     And(lbMaskLocal0Tmp, lbMaskLocal0Tmp, lbMaskLocal1Tmp, AND_SIZE); // 0 <= y0 < inH

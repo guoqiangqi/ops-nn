@@ -260,7 +260,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeFP8<T, U, isTail>::Compu
         Reg::Max(exp, expMax, exp, tailPnumMask);
         Reg::Move<uint16_t, Reg::MaskMergeMode::MERGING>(expMax, exp, tailPnumMask);
         // 二分法求rowsSingleLoop行中的最大行
-        Reg::DataCopy(maxExpAddr, expMax, pnumMask);
+        Reg::StoreAlign(maxExpAddr, expMax, pnumMask);
         Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
         uint32_t maskNum = dataLenSingleLoop - expOffset;
         Reg::MaskReg mask = Reg::UpdateMask<uint16_t>(maskNum);
@@ -271,7 +271,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeFP8<T, U, isTail>::Compu
         Reg::Max(exp, expMax, exp, mask);
         Reg::Move<uint16_t, Reg::MaskMergeMode::MERGING>(expMax, exp, mask);
         for (uint16_t i = 0; i < loopSize; i++) {
-            Reg::DataCopy(maxExpAddr, expMax, pnumMask);
+            Reg::StoreAlign(maxExpAddr, expMax, pnumMask);
             Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
             expOffset /= DIGIT_TWO;
             maskNum = expOffset;
@@ -475,7 +475,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeFP8<T, U, isTail>::Compu
         Reg::Move<uint16_t, Reg::MaskMergeMode::MERGING>(expMax, exp, tailPnumMask);
 
         // 二分法求rowsSingleLoop行中的最大行
-        Reg::DataCopy(maxExpAddr, expMax, pnumMask);
+        Reg::StoreAlign(maxExpAddr, expMax, pnumMask);
         Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
         uint32_t maskNum = dataLenSingleLoop - expOffset;
         Reg::MaskReg mask = Reg::UpdateMask<uint16_t>(maskNum);
@@ -484,7 +484,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeFP8<T, U, isTail>::Compu
         Reg::Max(exp, expMax, exp, mask);
         Reg::Move<uint16_t, Reg::MaskMergeMode::MERGING>(expMax, exp, mask);
         for (uint16_t i = 0; i < loopSize; i++) {
-            Reg::DataCopy(maxExpAddr, expMax, pnumMask);
+            Reg::StoreAlign(maxExpAddr, expMax, pnumMask);
             Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
             expOffset /= DIGIT_TWO;
             maskNum = expOffset;

@@ -79,7 +79,7 @@ public:
                 // classic topK and topP
                 this->k = topKGlobal.GetValue(rowId);
                 kCount = this->k;
-                this->k_pad = Align(this->k, EIGHT); // logits转成float32后，需满足32字节对齐，k值必须为8的整倍数
+                this->k_pad = Align(this->k, EIGHT);  // logits转成float32后，需满足32字节对齐，k值必须为8的整倍数
                 TopKLoopProcess(rowId, kCount);       // 排序且取前k个，存在了localValueRs中
                 SoftMaxCompute(kCount, localValueRs); // SoftMaxCompute的计算结果固定存在了sampleLogitsLocal中
                 if (fp32P > 0 && fp32P < TOPP_MAX) {
@@ -104,7 +104,7 @@ public:
                 bool ifGetIndex = false;
                 // 不做排序，全长度Softmax取maxIndex
                 SoftMaxAll(rowId, kCount, logitsGlobal, this->ifQSampleCompute, maxIndex,
-                           this->isNeedLogits); //不做Qsample时，拿到的是sortmax全排序后的一行
+                           this->isNeedLogits); // 不做Qsample时，拿到的是sortmax全排序后的一行
                 if (!this->ifQSampleCompute) {
                     ifGetIndex = true;
                 }
@@ -115,7 +115,7 @@ public:
                 this->k_pad = Align(kCount, EIGHT);
                 SoftMaxAll(
                     rowId, kCount, logitsGlobal, false, maxIndex,
-                    false); //做了Softmax但是没做sort的存在了logitsGlobalUser里，做了softmax继续做了sort的存在了buf3里
+                    false); // 做了Softmax但是没做sort的存在了logitsGlobalUser里，做了softmax继续做了sort的存在了buf3里
                 TopPCompute(rowId, kCount, fp32P); // 因为已经做完softmax了
                 if (this->ifFind == 1) {           // 猜到了
                     SoftMaxCompute(this->topPNum, localValueRs);
@@ -269,7 +269,7 @@ private:
     __aicore__ inline void GetRowMaxInner(LocalTensor<float>& src, LocalTensor<float>& reduceMaxMiddle,
                                           uint32_t countLen, float* rowMax, const GlobalTensor<float>& dist)
     {
-        ReduceMax(reduceMaxMiddle, src, reduceMaxMiddle, countLen, false);
+        Reduce<ReduceType::MAX>(reduceMaxMiddle, src, reduceMaxMiddle, countLen, false);
         PipeBarrier<PIPE_V>();
         SetFlag<HardEvent::V_S>(EVENT_ID0);
         WaitFlag<HardEvent::V_S>(EVENT_ID0);
@@ -339,8 +339,8 @@ private:
             SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
             WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
             DataCopyPad(logitsGlobalUser[gmOffset], valueLocalMiddle,
-                        {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0});   // 将EXP结果存储到globalUser里
-            ReduceSum(reduceSumVal, valueLocalMiddle, reduceSumVal, countLen); // 基础API
+                        {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0}); // 将EXP结果存储到globalUser里
+            Reduce<ReduceType::SUM>(reduceSumVal, valueLocalMiddle, reduceSumVal, countLen); // 基础API
             PipeBarrier<PIPE_V>();
             SetFlag<HardEvent::V_S>(EVENT_ID0);
             WaitFlag<HardEvent::V_S>(EVENT_ID0);
@@ -441,7 +441,8 @@ private:
             PipeBarrier<PIPE_V>();
             Div(localValueCast, localValueCast, sampleDist, countLen);
             PipeBarrier<PIPE_V>();
-            ReduceMax(localValueCast, localValueCast, localValueCast, countLen, true); // 基础API 返回最大值和最大值索引
+            Reduce<ReduceType::MAX>(localValueCast, localValueCast, localValueCast, countLen,
+                                    true); // 基础API 返回最大值和最大值索引
             PipeBarrier<PIPE_V>();
             SetWaitFlag<HardEvent::V_S>(HardEvent::V_S);
             float value = localValueCast.GetValue(0);
@@ -577,7 +578,7 @@ private:
         LocalTensor<uint8_t> compareIndexMask = buf5.Get<uint8_t>();
 
         float firstTopk = mrgSortResult.GetValue(firstTopkIndex);
-        CompareScalar(compareIndexMask, srcData, firstTopk, CMPMODE::GT, SafeCeil(dataLen, SIXTY_FOUR) * SIXTY_FOUR);
+        Compares(compareIndexMask, srcData, firstTopk, CMPMODE::GT, SafeCeil(dataLen, SIXTY_FOUR) * SIXTY_FOUR);
         PipeBarrier<PIPE_V>();
         GatherMask(srcData, srcData, compareIndexMask.ReinterpretCast<uint32_t>(), true, dataLen, gatherMaskParams,
                    rsvdCnt);
@@ -647,7 +648,7 @@ private:
         PipeBarrier<PIPE_V>();
         Exp(sampleLogitsLocal, sampleLogitsLocal, count);
         PipeBarrier<PIPE_V>();
-        ReduceSum(tempLocalSoftmax, sampleLogitsLocal, tempLocalSoftmax, count);
+        Reduce<ReduceType::SUM>(tempLocalSoftmax, sampleLogitsLocal, tempLocalSoftmax, count);
         PipeBarrier<PIPE_V>();
         auto topKExpSum = tempLocalSoftmax.GetValue(static_cast<uint32_t>(0));
         Duplicate(tempLocalSoftmax, topKExpSum, count);
@@ -689,7 +690,7 @@ private:
     // argmax and gather
     __aicore__ inline void ArgMaxAndGather(uint32_t calCnt, uint32_t& maxIndex)
     {
-        ReduceMax(sampleLogitsLocal, sampleLogitsLocal, sampleLogitsLocal, calCnt, true);
+        Reduce<ReduceType::MAX>(sampleLogitsLocal, sampleLogitsLocal, sampleLogitsLocal, calCnt, true);
         SetWaitFlag<HardEvent::V_S>(HardEvent::V_S);
         float maxIndexSrc = sampleLogitsLocal.GetValue(1);
         maxIndex = *reinterpret_cast<uint32_t*>(&maxIndexSrc);
@@ -848,6 +849,6 @@ private:
 
     const float* FP32_NEG_INF_PTR = reinterpret_cast<const float*>(&FP32_NEG_INF_BITS);
     const float SEL_LOGITS_DEF_VAL = *FP32_NEG_INF_PTR;
-};     // namespace TopKTopPSample
-};     // namespace TopKTopPSample
+}; // namespace TopKTopPSample
+}; // namespace TopKTopPSample
 #endif // TOP_K_TOP_P_SAMPLE_H

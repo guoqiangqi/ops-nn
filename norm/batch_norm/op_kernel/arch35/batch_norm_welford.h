@@ -784,7 +784,7 @@ private:
                 Muls(dichotomyAddMeanL, dichotomyAddMeanL, tailCountScale, pregMain);
                 Muls(dichotomyAddMeanR, dichotomyAddMeanR, countScale, pregLoop);
                 Muls(tmp, dichotomyAddMeanR, coeff, pregLoop1);
-                Copy<float, MaskMergeMode::MERGING>(dichotomyAddMeanR, tmp, pregLoop1);
+                Move < float, MaskMergeMode::MERGING(dichotomyAddMeanR, tmp, pregLoop1);
                 Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
                 Reduce<ReduceType::SUM>(mean, sumMean, pregMain);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i + welfordDiffLoopCount, mean,
@@ -856,7 +856,7 @@ private:
                 Mul(deltaR, deltaR, deltaR, pregLoop);
                 Muls(deltaR, deltaR, cnt, pregLoop);
                 Muls(tmp, deltaR, coeff, pregLoop1);
-                Copy<float, MaskMergeMode::MERGING>(deltaR, tmp, pregLoop1);
+                Move < float, MaskMergeMode::MERGING(deltaR, tmp, pregLoop1);
 
                 LoadAlign(dichotomyAddVarL, tmpVarLocal + (i + welfordDiffLoopCount) * VL_FP32);
                 Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
@@ -989,7 +989,7 @@ private:
                 Muls(dichotomyAddMeanL, dichotomyAddMeanL, countScale, pregMain);
                 Muls(dichotomyAddMeanR, dichotomyAddMeanR, countScale, pregLoop);
                 Muls(tmp, dichotomyAddMeanL, coeff, pregLoop1);
-                Copy<float, MaskMergeMode::MERGING>(dichotomyAddMeanL, tmp, pregLoop1);
+                Move < float, MaskMergeMode::MERGING(dichotomyAddMeanL, tmp, pregLoop1);
                 Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
                 Reduce<ReduceType::SUM>(mean, sumMean, pregMain);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i + welfordDiffLoopCount, mean,
@@ -1061,7 +1061,7 @@ private:
                 Mul(deltaR, deltaR, deltaR, pregLoop);
                 Muls(deltaR, deltaR, cnt, pregLoop);
                 Muls(tmp, deltaL, coeff, pregLoop1);
-                Copy<float, MaskMergeMode::MERGING>(deltaL, tmp, pregLoop1);
+                Move < float, MaskMergeMode::MERGING(deltaL, tmp, pregLoop1);
 
                 LoadAlign(dichotomyAddVarL, tmpVarLocal + (i + welfordDiffLoopCount) * VL_FP32);
                 Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
@@ -1202,7 +1202,7 @@ private:
                           tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + dichotomyAddReminderRoundUp);
                 Muls(dichotomyAddMeanL, dichotomyAddMeanL, countScale, pregMain);
                 Muls(tmp, dichotomyAddMeanL, coeff, pregLoop);
-                Copy<float, MaskMergeMode::MERGING>(dichotomyAddMeanL, tmp, pregLoop);
+                Move < float, MaskMergeMode::MERGING(dichotomyAddMeanL, tmp, pregLoop);
                 Reduce<ReduceType::SUM>(mean, dichotomyAddMeanL, pregMain);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                     dichotomyAddLocal + dichotomyAddReminderLoopCount + welfordDiffLoopCount + i, mean, pregMerge);
@@ -1273,7 +1273,7 @@ private:
                 Mul(deltaL, deltaL, deltaL, pregMain);
                 Muls(deltaL, deltaL, cnt, pregMain);
                 Muls(tmp, deltaL, coeff, pregLoop);
-                Copy<float, MaskMergeMode::MERGING>(deltaL, tmp, pregLoop);
+                Move < float, MaskMergeMode::MERGING(deltaL, tmp, pregLoop);
                 LoadAlign(dichotomyAddVarL,
                           tmpVarLocal + (i + welfordDiffLoopCount) * VL_FP32 + dichotomyAddReminderRoundUp);
                 Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);

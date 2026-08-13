@@ -76,10 +76,10 @@ protected:
                                                   this->tmpTensor[elementByte * NUM_TWO + elementByte / NUM_TWO];
 
         // step1
-        CompareScalar(this->maskGreater, this->selfTensorFp32, this->negative, CMPMODE::GT, tmpDataCount);
+        Compares(this->maskGreater, this->selfTensorFp32, this->negative, CMPMODE::GT, tmpDataCount);
         PipeBarrier<PIPE_V>();
 
-        CompareScalar(this->maskLessThan, this->selfTensorFp32, this->positive, CMPMODE::LT, tmpDataCount);
+        Compares(this->maskLessThan, this->selfTensorFp32, this->positive, CMPMODE::LT, tmpDataCount);
         PipeBarrier<PIPE_V>();
 
         // step2

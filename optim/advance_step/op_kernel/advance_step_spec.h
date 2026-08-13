@@ -348,7 +348,7 @@ __aicore__ inline void KernelAdvanceStepSpec<T>::ComputeInputTokens(int64_t loop
         LocalTensor<float> temp = sampledTokenIdsLocalFp32;
         SetWaitFlag<HardEvent::S_V>(HardEvent::S_V);
         // 取出sampledTokenIds一行的第一个-1的索引，将lastTokens存放在bufferLocal中
-        ReduceMin(temp, temp, temp, specNum_ + 2, true);
+        Reduce<ReduceType::MIN>(temp, temp, temp, specNum_ + 2, true);
         SetWaitFlag<HardEvent::V_S>(HardEvent::V_S);
         float tempIndex = temp.GetValue(1);
         uint32_t minIndex = *reinterpret_cast<uint32_t*>(&tempIndex);
