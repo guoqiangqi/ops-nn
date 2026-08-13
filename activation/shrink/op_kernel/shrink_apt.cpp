@@ -16,18 +16,17 @@
  * @file shrink_apt.cpp
  * @brief Shrink kernel entry (arch35)
  *
- * Template parameters (matching shrink_tiling_key.h):
- *   - D_T_X: Data type, from ASCENDC_TPL_DATATYPE_DECL
- *   - BUFFER_MODE: Buffer mode (0=single, 1=double), from ASCENDC_TPL_UINT_DECL
+ * dtype is injected from the op def profile as DTYPE_INPUT_X. TilingKey only
+ * carries BUFFER_MODE because it controls the queue depth.
  */
 #include "arch35/shrink.h"
 
-template <typename D_T_X, int BUFFER_MODE>
+template <int BUFFER_MODE>
 __global__ __aicore__ void shrink(GM_ADDR self, GM_ADDR out, [[maybe_unused]] GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(ShrinkTilingData);
     GET_TILING_DATA_WITH_STRUCT(ShrinkTilingData, tilingData, tiling);
-    NsShrink::Shrink<D_T_X, BUFFER_MODE> op;
+    NsShrink::Shrink<DTYPE_INPUT_X, BUFFER_MODE> op;
     op.Init(self, out, &tilingData);
     op.Process();
 }

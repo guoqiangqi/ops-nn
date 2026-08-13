@@ -16,12 +16,12 @@
  */
 
 #include <cmath>
+#include <set>
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "../../op_kernel/arch35/hard_sigmoid_grad_tiling_data.h"
-#include "../../op_kernel/arch35/hard_sigmoid_grad_tiling_key.h"
 
 namespace optiling {
 
@@ -60,6 +60,7 @@ constexpr uint32_t WS_SYS_SIZE = 0U;
 // the InitBuffer boundary regardless of currentNum.
 constexpr int64_t COMPARE_ALIGN_BYTES = 256; // CompareScalar requires 256B alignment
 constexpr int64_t MIN_SPLIT_THRESHOLD = 1024;
+constexpr size_t MAX_DIM_NUM = 8;
 
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -88,15 +89,27 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
 {
     auto inputGrad = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputGrad);
-    auto gradShape = EnsureNotScalar(inputGrad->GetStorageShape());
+    const auto& gradStorageShape = inputGrad->GetStorageShape();
+    OP_CHECK_IF(gradStorageShape.GetDimNum() > MAX_DIM_NUM,
+                OP_LOGE(context, "HardSigmoidGrad: gradients rank must be <= 8, got %zu", gradStorageShape.GetDimNum()),
+                return ge::GRAPH_FAILED);
+    auto gradShape = EnsureNotScalar(gradStorageShape);
 
     auto inputSelf = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputSelf);
-    auto selfShape = EnsureNotScalar(inputSelf->GetStorageShape());
+    const auto& selfStorageShape = inputSelf->GetStorageShape();
+    OP_CHECK_IF(selfStorageShape.GetDimNum() > MAX_DIM_NUM,
+                OP_LOGE(context, "HardSigmoidGrad: input_x rank must be <= 8, got %zu", selfStorageShape.GetDimNum()),
+                return ge::GRAPH_FAILED);
+    auto output = context->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, output);
+    const auto& outStorageShape = output->GetStorageShape();
+    OP_CHECK_IF(outStorageShape.GetDimNum() > MAX_DIM_NUM,
+                OP_LOGE(context, "HardSigmoidGrad: output rank must be <= 8, got %zu", outStorageShape.GetDimNum()),
+                return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(gradShape.GetShapeSize() != selfShape.GetShapeSize(),
-                OP_LOGE(context, "HardSigmoidGrad: input shape mismatch: grad=%ld, self=%ld", gradShape.GetShapeSize(),
-                        selfShape.GetShapeSize()),
+    OP_CHECK_IF(gradStorageShape != selfStorageShape || gradStorageShape != outStorageShape,
+                OP_LOGE(context, "HardSigmoidGrad: input and output shapes must be identical"),
                 return ge::GRAPH_FAILED);
 
     totalLength = gradShape.GetShapeSize();
@@ -104,10 +117,24 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     dataType = inputDesc->GetDataType();
+    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
+    OP_CHECK_IF(supportedDtype.count(dataType) == 0,
+                OP_LOGE(context, "HardSigmoidGrad: unsupported gradients dtype %d", static_cast<int>(dataType)),
+                return ge::GRAPH_FAILED);
+
+    auto selfDesc = context->GetInputDesc(1);
+    auto outDesc = context->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, selfDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outDesc);
+    OP_CHECK_IF(selfDesc->GetDataType() != dataType || outDesc->GetDataType() != dataType,
+                OP_LOGE(context, "HardSigmoidGrad: input and output dtypes must be identical"),
+                return ge::GRAPH_FAILED);
 
     // Get alpha and beta from attrs (with defaults)
-    const auto* alphaAttr = context->GetAttrs()->GetFloat(0);
-    const auto* betaAttr = context->GetAttrs()->GetFloat(1);
+    const auto* attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const auto* alphaAttr = attrs->GetFloat(0);
+    const auto* betaAttr = attrs->GetFloat(1);
     alpha = (alphaAttr != nullptr) ? static_cast<float>(*alphaAttr) : (1.0f / 6.0f);
     beta = (betaAttr != nullptr) ? static_cast<float>(*betaAttr) : 0.5f;
 
@@ -132,20 +159,14 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-// Helper: handle the empty-tensor fast path. Sets all-zero tiling, block_dim=1,
-// and a dtype-consistent schMode for tooling/TilingKey introspection.
-// TIL-3 fix: pick schMode matching real input dtype rather than hard-coding fp32.
-static ge::graphStatus SetEmptyTensorTiling(gert::TilingContext* context, ge::DataType dataType)
+// Helper: handle the empty-tensor fast path. Sets all-zero tiling and block_dim=1.
+static ge::graphStatus SetEmptyTensorTiling(gert::TilingContext* context)
 {
     HardSigmoidGradTilingData* tiling = context->GetTilingData<HardSigmoidGradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(HardSigmoidGradTilingData), 0, sizeof(HardSigmoidGradTilingData)) != EOK,
                 OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
     context->SetBlockDim(1);
-    uint32_t schMode = (dataType == ge::DT_BF16)    ? HARD_SIGMOID_GRAD_MODE_BFLOAT16 :
-                       (dataType == ge::DT_FLOAT16) ? HARD_SIGMOID_GRAD_MODE_FLOAT16 :
-                                                      HARD_SIGMOID_GRAD_MODE_FLOAT32;
-    ASCENDC_TPL_SEL_PARAM(context, schMode);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -202,11 +223,6 @@ static ge::graphStatus FillTilingData(gert::TilingContext* context, int64_t tota
     tiling->alpha = alpha;
     tiling->beta = beta;
     context->SetBlockDim(usedCoreNum);
-
-    uint32_t schMode = (dataType == ge::DT_BF16)    ? HARD_SIGMOID_GRAD_MODE_BFLOAT16 :
-                       (dataType == ge::DT_FLOAT16) ? HARD_SIGMOID_GRAD_MODE_FLOAT16 :
-                                                      HARD_SIGMOID_GRAD_MODE_FLOAT32;
-    ASCENDC_TPL_SEL_PARAM(context, schMode);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -228,7 +244,7 @@ static ge::graphStatus HardSigmoidGradTilingFunc(gert::TilingContext* context)
                 return ge::GRAPH_FAILED);
 
     if (totalLength == 0) {
-        return SetEmptyTensorTiling(context, dataType);
+        return SetEmptyTensorTiling(context);
     }
     return FillTilingData(context, totalLength, dataType, ubSize, coreNum, alpha, beta);
 }
