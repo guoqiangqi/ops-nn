@@ -658,8 +658,11 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             }
 #endif
 
+            /* Wait for previous loopK's Mmad to finish reading L0A before
+             * overwriting it. PIPE_M barrier (M pipe empty = Mmad done) is
+             * reliable on 310P shared control unit; M_MTE1 event was not. */
             if (loopK > 0) {
-                WaitFlag<HardEvent::M_MTE1>(EVENT_ID0);
+                PipeBarrier<PIPE_M>();
             }
 
             /* ── x1: GM → L1 direct (per-K-column, srcStride, int8_t) ──
@@ -772,11 +775,12 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
 
             SetFlag<HardEvent::MTE1_M>(EVENT_ID0);
             WaitFlag<HardEvent::MTE1_M>(EVENT_ID0);
-            /* Wait for previous iteration's VDEQ16 to finish reading L0C
-             * before this Mmad overwrites it. dbL0C=1 (single buffer).
-             * Multi-core experiment: use pipe barrier instead of V_M event. */
+            /* Wait for previous iteration's VDEQ16 (MTE1 pipe) to finish
+             * reading L0C before this Mmad overwrites it. dbL0C=1 (single
+             * buffer). PIPE_MTE1 barrier (MTE1 empty = VDEQ16 done) is
+             * reliable; V_M event was not under multi-core concurrency. */
             if (loopK > 0) {
-                PipeBarrier<PIPE_ALL>();
+                PipeBarrier<PIPE_MTE1>();
             }
 
             /* Per-group fresh L0C: the group's K-fractals accumulate inside this
@@ -804,21 +808,10 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
 #endif
-            SetFlag<HardEvent::M_MTE1>(EVENT_ID0);
-#ifdef QBMM_V200_DEBUG
-            if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 0) {
-                AscendC::PRINTF("V200:MV before wait\n");
-            }
-#endif
-            /* Multi-core race experiment: replace M_V event (shared control
-             * unit on 310P may mishandle M_V under 8-core concurrency) with
-             * a full pipe barrier - Mmad done, L0C valid for VDEQ16. */
-            PipeBarrier<PIPE_ALL>();
-#ifdef QBMM_V200_DEBUG
-            if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 0) {
-                AscendC::PRINTF("V200:MV after wait\n");
-            }
-#endif
+            /* Mmad done: L0C valid for VDEQ16. PIPE_M barrier (M pipe empty)
+             * is reliable on 310P shared control unit; M_V event was not
+             * under multi-core concurrency. */
+            PipeBarrier<PIPE_M>();
 
             /* per-group VDEQ16 with per-group scale.
              * Scale offset: loopK*nSize_ (one scale vector of length nSize_
@@ -863,20 +856,11 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             enParams.blockMode    = BlockMode::BLOCK_MODE_MATRIX;
 
             DataCopy(mmOutUb, l0c, dcParams, enParams);
-            /* VDEQ16 is an MTE1 write to UB. EnQue/DeQue only sync MTE2->V,
-             * so loopK=1 (reusing the same vecInQueue_ buffer) could DeQue
-             * before MTE1 finishes -> NaN/half-written output (observed:
-             * loopK=1 mmOutUb read as loopK=0 residue). Barrier MTE1 first. */
+            /* VDEQ16 is an MTE1 write to mmOutUb; PIPE_MTE1 barrier ensures
+             * the write completes before EnQue/DeQue consumers read it.
+             * No V_M flag needed: next loopK waits via PIPE_MTE1 barrier. */
             PipeBarrier<PIPE_MTE1>();
             vecInQueue_.EnQue(mmOutUb);
-            /* Signal M that VDEQ16 has finished reading L0C.
-             * Next iteration's Mmad waits on this before overwriting L0C.
-             * FIX: SetFlag<V_M> must come AFTER VDEQ16 actually completed
-             * reading L0C. EnQue only queues; VDEQ16 (async) may still be
-             * reading L0C when loopK+1's Mmad overwrites it -> race.
-             * Full barrier before signaling makes the flag trustworthy. */
-            PipeBarrier<PIPE_ALL>();
-            SetFlag<HardEvent::V_M>(EVENT_ID0);
 #ifdef QBMM_V200_DEBUG
             if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 0) {
                 AscendC::PRINTF("V200:VDEQ issued\n");
