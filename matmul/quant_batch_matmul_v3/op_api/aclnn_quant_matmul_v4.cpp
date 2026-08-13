@@ -2004,7 +2004,20 @@ bool checkNotSupportParam(TupleTensor mandatoryTensors, const aclTensor* pertoke
         };
         return isQuant(a) && isQuant(b);
     };
-    bool isPerblockGroup = isPerblockQuantInput(x1, x2) && isFloatScale2D(pertokenScale) && isFloatScale2D(scale);
+    const bool isPerblockGroup = isPerblockQuantInput(x1, x2) && isFloatScale2D(pertokenScale) && isFloatScale2D(scale);
+    const bool isInt8Input = x1->GetDataType() == op::DataType::DT_INT8 && x2->GetDataType() == op::DataType::DT_INT8;
+    const bool hasUnsupportedScaleDim = (pertokenScale != nullptr && pertokenScale->GetViewShape().GetDimNum() != 1) ||
+                                        scale->GetViewShape().GetDimNum() != 1;
+    if (isInt8Input && hasUnsupportedScaleDim) {
+        const std::string x1ScaleShape = pertokenScale == nullptr ?
+                                             "null" :
+                                             op::ToString(pertokenScale->GetViewShape()).GetString();
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "When x1 and x2 dtypes are INT8, x1Scale must be null or 1D and x2Scale must be 1D, but actual shapes "
+                "are %s and %s.",
+                x1ScaleShape.c_str(), op::ToString(scale->GetViewShape()).GetString());
+        return false;
+    }
 
     if (!(isA8W4Float(x1, x2) || isMx(scale))) {
         if (yScale != nullptr && yScale->GetViewShape().GetShapeSize() != 0) {
