@@ -90,6 +90,36 @@
 
   与swiglu_mode为1的区别在于x\_glu与x\_linear的切分方式：swiglu_mode为2时，x\_glu表示dequantOut<sub>i</sub>的前半部分，x\_linear表示dequantOut<sub>i</sub>的后半部分（与swiglu_mode为0的切分方式一致）；swiglu_mode为1时为奇偶索引交错切分。
 
+- swiglu_mode为3时的计算公式：
+
+  切分方式与swiglu_mode为2时一致（连续前后半分块），区别在于clamp的位置：swiglu_mode为2时x\_glu的clamp在silu之前，swiglu_mode为3时该clamp移到silu之后（作用于out\_glu）；x\_linear分支两者一致。
+
+  $$
+  dequantOut_i = Dequant(x_i)
+  $$
+
+  $$
+  x\_linear = x\_linear.clamp(min=-clamp\_limit, max=clamp\_limit)
+  $$
+
+  $$
+  out\_glu = x\_glu * sigmoid(glu\_alpha * x\_glu)
+  $$
+
+  $$
+  out\_glu = out\_glu.clamp(min=None, max=clamp\_limit)
+  $$
+
+  $$
+  swigluOut_i = out\_glu * (x\_linear + glu\_bias)
+  $$
+
+  $$
+  out_i = Quant(swigluOut_i)
+  $$
+
+  其中，x\_glu表示dequantOut<sub>i</sub>的前半部分，x\_linear表示dequantOut<sub>i</sub>的后半部分（与swiglu_mode为0/2的切分方式一致）。
+
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 951px"><colgroup>
@@ -195,7 +225,7 @@
        <tr>
       <td>swiglu_mode</td>
       <td>属性</td>
-      <td>表示swiglu的计算模式，取值0/1/2：0为传统swiglu；1为变体swiglu（奇偶分块）；2为变体swiglu（连续前后半分块）。</td>
+      <td>表示swiglu的计算模式，取值0/1/2/3：0为传统swiglu；1为变体swiglu（奇偶分块）；2为变体swiglu（连续前后半分块）；3为变体swiglu（连续前后半分块，clamp在silu之后）。</td>
       <td>INT64</td>
       <td>-</td>
     </tr>
