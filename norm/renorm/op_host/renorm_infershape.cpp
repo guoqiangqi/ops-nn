@@ -39,13 +39,5 @@ static ge::graphStatus InferShape4Renorm(gert::InferShapeContext* context)
     return GRAPH_SUCCESS;
 }
 
-static graphStatus InferDataType4Renorm(gert::InferDataTypeContext* context)
-{
-    OP_LOGD(context, "Begin to do InferDataType4Renorm");
-    context->SetOutputDataType(0, context->GetInputDataType(0));
-    OP_LOGD(context, "End to do InferDataType4Renorm");
-    return GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(Renorm).InferShape(InferShape4Renorm).InferDataType(InferDataType4Renorm);
+IMPL_OP_INFERSHAPE(Renorm).InferShape(InferShape4Renorm);
 } // namespace ops
