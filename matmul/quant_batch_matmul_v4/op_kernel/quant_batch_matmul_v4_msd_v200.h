@@ -948,6 +948,11 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 DataCopyPadCustom(prevUb, mmOutGlobal_[workSpaceOffset],
                             DataCopyExtParams{1, static_cast<uint32_t>(accCount * sizeof(half)), 0, 0, 0},
                             DataCopyPadExtParams<half>{});
+                /* prevUb is an MTE2 GM->UB write; Add (V pipe) reads it.
+                 * Sync MTE2->V so Add does not read a half-written buffer
+                 * (kernel stalls otherwise in loopK=1 accumulation). */
+                SetFlag<HardEvent::MTE2_V>(EVENT_ID2);
+                WaitFlag<HardEvent::MTE2_V>(EVENT_ID2);
                 /* 310P RULE 30: no in-place vector ops (dst != src required). */
                 LocalTensor<half> tmpHalf = tmpBuff_.GetWithOffset<half>(accCount, accCount * sizeof(half));
 #ifdef QBMM_V200_DEBUG
@@ -967,6 +972,11 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 }
 #endif
                 Add(tmpHalf, prevUb, mmOutUb, accCount);
+                /* Add (V pipe) is async; DataCopyCustom (MTE3) reads tmpHalf.
+                 * Without V->MTE3 sync MTE3 reads stale tmpHalf. Also prevUb
+                 * load (MTE2 GM->UB) must complete before Add reads it. */
+                SetFlag<HardEvent::V_MTE3>(EVENT_ID1);
+                WaitFlag<HardEvent::V_MTE3>(EVENT_ID1);
                 DataCopyCustom(mmOutGlobal_[workSpaceOffset], tmpHalf, accCount);
 #ifdef QBMM_V200_DEBUG
                 /* P13 (desc=62): after loopK=1 accumulation, mmOut[0..7].
