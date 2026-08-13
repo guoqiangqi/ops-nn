@@ -230,15 +230,23 @@ protected:
 
     // Adaptive-pooling H window arithmetic, shared by every split template:
     //   ho covers input rows [hStart, hEnd) with hStart = ho*hIn/hOut, hEnd = ceil((ho+1)*hIn/hOut).
+    //
+    // The divides run in 32 bits on purpose: the A5 scalar unit has no >32-bit integer divide, and
+    // a 64-bit one makes the backend abort with "Div of bitwidth greater than 32 not supported".
+    // hIn/hOut are spatial extents and hoGlobal < hOut, so hoGlobal*hIn stays far below 2^31 --
+    // the operands fit int32 even though tilingData_ stores them as int64. [A5/DAV_3510]
     __aicore__ inline int64_t CalHoStart(int64_t hoGlobal) const
     {
-        return (hoGlobal * tilingData_->hIn) / tilingData_->hOut;
+        int32_t hIn = static_cast<int32_t>(tilingData_->hIn);
+        int32_t hOut = static_cast<int32_t>(tilingData_->hOut);
+        return static_cast<int64_t>((static_cast<int32_t>(hoGlobal) * hIn) / hOut);
     }
 
     __aicore__ inline int64_t CalHoEnd(int64_t hoGlobal) const
     {
-        int64_t hOut = tilingData_->hOut;
-        return ((hoGlobal + 1) * tilingData_->hIn + hOut - 1) / hOut;
+        int32_t hIn = static_cast<int32_t>(tilingData_->hIn);
+        int32_t hOut = static_cast<int32_t>(tilingData_->hOut);
+        return static_cast<int64_t>(((static_cast<int32_t>(hoGlobal) + 1) * hIn + hOut - 1) / hOut);
     }
 
     __aicore__ inline int64_t CalKernelH(int64_t hoGlobal) const { return CalHoEnd(hoGlobal) - CalHoStart(hoGlobal); }
