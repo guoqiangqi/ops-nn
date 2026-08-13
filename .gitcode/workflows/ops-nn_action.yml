@@ -19,7 +19,7 @@ on:
 
 env:
   org_name: "cann"
-  repo_name: "ops-nn"
+  repo_name: "ops-nn_3653"
   MERGE_ID: ${{atomgit.event.pull_request.number}}
   TARGET_BRANCH: ${{atomgit.ref_name}}
   SOURCE_BRANCH: ${{atomgit.head_ref}}
