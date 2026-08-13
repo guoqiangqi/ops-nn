@@ -21,6 +21,22 @@ static constexpr uint64_t TEMPLATE_UBADD = 4000;
 static constexpr uint64_t DCACHE_SIZE = static_cast<uint64_t>(32 * 1024);
 static constexpr uint64_t BUFFER_ADD_NUM = 2;
 static constexpr uint64_t UB_MIN_FACTOR = 2048;
+static constexpr uint64_t SIMT_BLOCK_DIM_MAX = 2048;  // 单 SIMT 线程块线程上限
+static constexpr uint64_t PARALLEL_NUM_CAP = 1024;    // P 上限，留寄存器余量（硬件上限 2048）
+static constexpr uint64_t ROW_UB_LOOPS_TARGET = 1024; // 期望单 UB tile 行数，保 DMA 效率
+
+// 下取 2 的幂
+static uint32_t FloorPow2(uint32_t x)
+{
+    if (x == 0U) {
+        return 0U;
+    }
+    uint32_t r = 1U;
+    while ((r << 1U) <= x && (r << 1U) != 0U) {
+        r <<= 1U;
+    }
+    return r;
+}
 
 bool UnsortedSegmentOutFlTiling::IsCapable()
 {
@@ -76,10 +92,79 @@ ge::graphStatus UnsortedSegmentOutFlTiling::UbAddBranch()
         usedCoreNum_ = std::min(Ops::Base::CeilDiv(inputOuterDim_, maxIndexNum_), totalCoreNum_);
     }
     uint64_t oneRowinnerDimSize = innerDim_ * dataTypeBytes_;
-    uint64_t outTailSize = Ops::Base::CeilAlign(outputOuterDim_ * innerDim_ * dataTypeBytes_, ubBlockSize_) * ROW_NUM;
-    uint64_t remainUbSize = (ubSize_ - outTailSize) / BUFFER_ADD_NUM;
-    // one ubBlockSize_ is left for input align
-    rowNumUb_ = (remainUbSize - ubBlockSize_ - ubBlockSize_) / (oneRowinnerDimSize + idTypeBytes_);
+    // 单份累加器有效长度（32B 对齐）与 padding 后 stride（措施 B：使 stride 占 32B 块数为奇数，
+    // 与 UB bank_num=16 互质，消除同 warp 多线程的 bank 串行化）
+    uint64_t outSize = outputOuterDim_ * innerDim_;
+    uint64_t oneRowOutNumAlignBytes = Ops::Base::CeilAlign(outSize * dataTypeBytes_, ubBlockSize_);
+    oneRowOutNumAlign_ = oneRowOutNumAlignBytes / dataTypeBytes_;
+    uint64_t accStrideBytes = oneRowOutNumAlignBytes;
+    if ((accStrideBytes / ubBlockSize_) % 2UL == 0UL) {
+        accStrideBytes += ubBlockSize_;  // 块数补为奇数
+    }
+    accStride_ = accStrideBytes / dataTypeBytes_;
+
+    // 措施 A：自适应 P。P_thread 受单 block 线程上限约束 cols*P<=2048；上限 1024 留寄存器余量
+    uint32_t pThreadRaw = innerDim_ > 0UL ? static_cast<uint32_t>(SIMT_BLOCK_DIM_MAX / innerDim_) : 1U;
+    uint32_t pThread = FloorPow2(std::min(pThreadRaw, static_cast<uint32_t>(PARALLEL_NUM_CAP)));
+    // P_row：每核行数下取 2 幂，避免累加器多于行数造成浪费（与 P_thread 取小，但不低于 16）
+    uint32_t pRow = FloorPow2(static_cast<uint32_t>(std::max(maxIndexNum_, static_cast<uint64_t>(ROW_NUM))));
+    uint32_t pCap = std::min(pThread, pRow);
+    if (pCap < ROW_NUM) {
+        pCap = ROW_NUM;  // 下限 16 保证不劣化于现状
+    }
+    // v3-a：枚举 P（2 幂，从大到小），优先 loop=1（单 tile 覆盖每核所有行，DMA 最优）；
+    // 若行数过大无法 loop=1（大 seg），退而取 rowUb≥目标 的最大 P（保 DMA 效率 + 尽量大并行）。
+    // 小 seg 大 N 用例：归约非瓶颈、搬运才是，故优先 loop=1 避免 P 过大挤压 rowUb 致 DMA 碎裂。
+    uint32_t chosenP = ROW_NUM;
+    uint64_t chosenRowUb = 0UL;
+    // F2实验：loop=1 路径的 P 上限临时设 P_LOOP1_CAP（测 vec bound 用例是否 P 减更优）
+    constexpr uint32_t P_LOOP1_CAP = 128U;
+    uint32_t pCapLoop1 = std::min(pCap, P_LOOP1_CAP);
+    // 第一轮：找 rowUb >= maxIndexNum_（loop=1）的最大 P
+    for (uint32_t p = pCapLoop1; p >= ROW_NUM; p >>= 1U) {
+        uint64_t tmpBufSize = accStrideBytes * p;
+        if (tmpBufSize >= ubSize_) {
+            continue;
+        }
+        uint64_t remainUbSize = (ubSize_ - tmpBufSize) / BUFFER_ADD_NUM;
+        uint64_t rowUb = 0UL;
+        if (remainUbSize > ubBlockSize_ + ubBlockSize_) {
+            rowUb = (remainUbSize - ubBlockSize_ - ubBlockSize_) / (oneRowinnerDimSize + idTypeBytes_);
+        }
+        if (rowUb >= maxIndexNum_) {  // loop=1：单 tile 装下每核所有行
+            chosenP = p;
+            chosenRowUb = maxIndexNum_;
+            break;
+        }
+    }
+    // 第二轮：无 loop=1（大 seg，每核行数过多），取 rowUb≥目标 的最大 P
+    if (chosenRowUb == 0UL) {
+        for (uint32_t p = pCap; p >= ROW_NUM; p >>= 1U) {
+            uint64_t tmpBufSize = accStrideBytes * p;
+            if (tmpBufSize >= ubSize_) {
+                continue;
+            }
+            uint64_t remainUbSize = (ubSize_ - tmpBufSize) / BUFFER_ADD_NUM;
+            uint64_t rowUb = 0UL;
+            if (remainUbSize > ubBlockSize_ + ubBlockSize_) {
+                // one ubBlockSize_ is left for input align
+                rowUb = (remainUbSize - ubBlockSize_ - ubBlockSize_) / (oneRowinnerDimSize + idTypeBytes_);
+            }
+            if (rowUb > maxIndexNum_) {
+                rowUb = maxIndexNum_;
+            }
+            if (rowUb >= ROW_UB_LOOPS_TARGET || p == ROW_NUM) {
+                chosenP = p;
+                chosenRowUb = rowUb;
+                break;
+            }
+        }
+    }
+    if (chosenRowUb == 0UL) {
+        chosenRowUb = 1UL;  // 极端兜底，保证循环至少处理 1 行
+    }
+    parallelNum_ = chosenP;
+    rowNumUb_ = chosenRowUb;
     oneCoreUbLoopTimes_ = (maxIndexNum_ + rowNumUb_ - 1UL) / rowNumUb_;
     return ge::GRAPH_SUCCESS;
 }
@@ -101,6 +186,9 @@ void UnsortedSegmentOutFlTiling::SetTilingData()
     tilingData->maxIndexNum = maxIndexNum_;
     tilingData->oneCoreUbLoopTimes = oneCoreUbLoopTimes_;
     tilingData->rowNumUb = rowNumUb_;
+    tilingData->parallelNum = parallelNum_;
+    tilingData->oneRowOutNumAlign = oneRowOutNumAlign_;
+    tilingData->accStride = accStride_;
 }
 
 ge::graphStatus UnsortedSegmentOutFlTiling::PostTiling()
@@ -125,6 +213,9 @@ void UnsortedSegmentOutFlTiling::DumpTilingInfo()
     info << ", maxIndexNum: " << tilingData->maxIndexNum;
     info << ", oneCoreUbLoopTimes: " << tilingData->oneCoreUbLoopTimes;
     info << ", rowNumUb: " << tilingData->rowNumUb;
+    info << ", parallelNum: " << tilingData->parallelNum;
+    info << ", oneRowOutNumAlign: " << tilingData->oneRowOutNumAlign;
+    info << ", accStride: " << tilingData->accStride;
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
 
