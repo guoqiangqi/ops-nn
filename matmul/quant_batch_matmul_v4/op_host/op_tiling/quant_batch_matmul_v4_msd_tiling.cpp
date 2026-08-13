@@ -456,12 +456,6 @@ bool QuantBatchMatmulV4MsdTiling::SetMatmulTilingPerGroup()
             baseN = BASEN[i];
         }
     }
-    /* FIX (2026-08-13): clamp baseN <= 128. VDEQ16 (DataCopyEnhanced)
-     * stalls when dcParams.blockLen > 8 (16 for baseN=256: 16*256*2/512);
-     * blockLen=8 (baseN=128) is the verified-safe limit on 310P. */
-    if (baseN > 128) {
-        baseN = 128;
-    }
     matmul_tiling::PlatformInfo platformInfo;
     InitPlatformInfo(&compileInfo_, platformInfo);
     matmul_tiling::MultiCoreMatmulTiling mm(platformInfo);
