@@ -77,6 +77,9 @@ public:
         tailLen_ = static_cast<uint32_t>(tilingData->tailLen);
         // 每通道产出的 fp32 个数：非 C0 打包恒为 1；C0 打包为 numC0。
         outPerChannel_ = C0_PACKED ? static_cast<uint32_t>(tilingData->numC0) : 1U;
+        // 整通道能被一次 DataCopyPad 搬完（非 sub-R 且 nTile 覆盖全部 R1）→ 走融合快路。
+        // 此时 numN_ <= nTile_ <= BLOCK_COUNT_MAX(65535)，故可安全窄化为 uint16_t 作行数。
+        fusedSingleTile_ = (isSubR_ == 0) && (nTile_ >= numN_);
     }
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR sum, GM_ADDR squareSum)
@@ -130,6 +133,14 @@ public:
 
             for (uint32_t j = 0; j < curRound; ++j) {
                 const uint64_t c = cBase + j;
+                // 单 tile 且非 C0 打包时走融合快路，省掉 2 次 __VEC_SCOPE__ 进出与累加器
+                // 的 UB 往返（小通道场景下这些固定开销是主导项，见 ProcessChannelFused）。
+                if constexpr (!C0_PACKED) {
+                    if (fusedSingleTile_) {
+                        ProcessChannelFused(c, sumUb, squareSumUb, j);
+                        continue;
+                    }
+                }
                 ResetAcc(accUb);
                 if (isSubR_ != 0) {
                     AccumulateChannelSubR(c, accUb);
@@ -243,6 +254,65 @@ private:
             DataCopy<float, StoreDist::DIST_NORM>(accUb, accSum, pregFull);
             DataCopy<float, StoreDist::DIST_NORM>(accUb + VL_FP32, accSq, pregFull);
         }
+    }
+
+    // ---------- 单 tile 融合快路（仅 channel-first）----------
+    // 整个通道一次 DataCopyPad 就搬完时，把 reset / 累加 / 收尾合并进**一个** __VEC_SCOPE__，
+    // 累加器全程留在寄存器里，不经 UB 往返。
+    //
+    // 动因是 scalar 瓶颈而非算力：常规路径每通道要进 3 次 __VEC_SCOPE__（ResetAcc /
+    // AccumulateRows / FinalizeChannel），每次进出都是一次流水同步。通道很小时这些固定
+    // 开销完全盖过实际计算——msprof 实测 (2,512,4,8)/fp32 上 aiv_scalar_ratio 高达 0.551、
+    // aiv_vec_ratio 仅 0.303（健康用例分别是 0.065 / 0.900），80.9us 跑 32K 个元素。
+    // 融合后省掉 2 次 scope 进出、3 次整宽 store（ResetAcc）与 4 次 UB 读写（累加器往返）。
+    //
+    // 只对 C0_PACKED == false 启用：C0 折叠要从 accUb + VL_FP32 + k * numC0 处按 numC0
+    // 递进地整宽载入，依赖累加器落在 UB 上，寄存器版做不到。
+    __aicore__ inline void ProcessChannelFused(uint64_t c, __local_mem__ float* sumUb,
+                                               __local_mem__ float* squareSumUb, uint32_t slot)
+    {
+        const uint16_t rows = static_cast<uint16_t>(numN_);
+        CopyInRows(c, 0, rows);
+        LocalTensor<T_X> xLocal = inQueueX_.DeQue<T_X>();
+        __local_mem__ T_X* xUb = (__local_mem__ T_X*)xLocal.GetPhyAddr();
+
+        const uint32_t rowStride = static_cast<uint32_t>(r0Align_);
+        const uint32_t validLen = static_cast<uint32_t>(numR0_);
+        const uint16_t chunks = static_cast<uint16_t>((validLen + VL_FP32 - 1) / VL_FP32);
+        __VEC_SCOPE__
+        {
+            RegTensor<float> accSum;
+            RegTensor<float> accSq;
+            RegTensor<float> x;
+            RegTensor<float> xSquare;
+            RegTensor<float> vSum;
+            RegTensor<float> vSquare;
+            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+
+            Duplicate(accSum, static_cast<float>(0.0), pregFull);
+            Duplicate(accSq, static_cast<float>(0.0), pregFull);
+
+            for (uint16_t i = 0; i < rows; ++i) {
+                const uint32_t baseOffset = i * rowStride;
+                uint32_t width = validLen; // UpdateMask 按引用逐次消耗，故每行重置
+                for (uint16_t k = 0; k < chunks; ++k) {
+                    MaskReg preg = UpdateMask<float>(width);
+                    LoadTensorForDtypeTIn<T_X>(xUb, x, preg, baseOffset + k * VL_FP32);
+                    // 尾块无效 lane 先清零，再以全掩码累加（理由同 AccumulateRows）。
+                    ShiftLefts((RegTensor<uint32_t>&)x, (RegTensor<uint32_t>&)x, static_cast<int16_t>(0), preg);
+                    Add(accSum, accSum, x, pregFull);
+                    Mul(xSquare, x, x, pregFull);
+                    Add(accSq, accSq, xSquare, pregFull);
+                }
+            }
+
+            ReduceSum(vSum, accSum, pregFull);
+            ReduceSum(vSquare, accSq, pregFull);
+            StoreOneFp32(sumUb, vSum, pregOne, slot);
+            StoreOneFp32(squareSumUb, vSquare, pregOne, slot);
+        }
+        inQueueX_.FreeTensor(xLocal);
     }
 
     __aicore__ inline void ResetAcc(__local_mem__ float* accUb)
@@ -365,6 +435,7 @@ private:
     uint32_t numChunks_{0};
     uint32_t tailLen_{0};
     uint32_t outPerChannel_{1};
+    bool fusedSingleTile_{false}; // 整通道一次 tile 搬完 → 可走融合快路
 };
 } // namespace BN3DTrainingReduceOps
 #endif // BN3D_TRAINING_REDUCE_DENSE_CHANNEL_H_
