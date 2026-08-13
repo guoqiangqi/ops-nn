@@ -483,7 +483,7 @@ bool Conv3DDXV2SmallKernelTiling::HasSmallKernelGroupUbBudget() const
 
 bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
 {
-    if (!context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510 && !IsSocVersionFuse(context_))) {
+    if (!context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510 && !IsSocVersionFuse(context_)) {
         return false;
     }
     // group>1 按 FP16、A8W8、A16W8 profile 准入。
