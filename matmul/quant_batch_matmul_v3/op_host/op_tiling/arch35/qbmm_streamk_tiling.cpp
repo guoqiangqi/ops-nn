@@ -985,6 +985,15 @@ bool QBMMV3StreamKTiling::IsCapable()
         OP_LOGD(inputParams_.opName, "QBMM StreamK requires Tensor API runtime support.");
         return false;
     }
+    // Temporary performance probe: force the two requested MXFP8 false/true ND shapes into StreamK.
+    if (isMxInput && !inputParams_.transA && inputParams_.transB && inputParams_.aFormat == ge::FORMAT_ND &&
+        inputParams_.bFormat == ge::FORMAT_ND && inputParams_.mSize == 96UL && inputParams_.kSize == 7168UL &&
+        (inputParams_.nSize == 1536UL || inputParams_.nSize == 512UL)) {
+        OP_LOGD(inputParams_.opName,
+                "QBMM StreamK is forced for MXFP8 performance evaluation: m=%lu n=%lu k=%lu transA=%d transB=%d.",
+                inputParams_.mSize, inputParams_.nSize, inputParams_.kSize, inputParams_.transA, inputParams_.transB);
+        return true;
+    }
     BenefitGateEval benefitGate = EvaluateStreamKBenefitGate(inputParams_, compileInfo_);
     LogBenefitGateEval(inputParams_.opName, inputParams_, benefitGate);
     if (!benefitGate.admit) {
