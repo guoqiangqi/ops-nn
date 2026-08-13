@@ -463,7 +463,6 @@ __aicore__ inline void MxQuantComputeScalecuBLAS(__ubuf__ uint16_t* maxExpAddr, 
             AscendC::MicroAPI::Cast<float, T_X, castTraitHalf2Float>(
                 (AscendC::MicroAPI::RegTensor<float>&)max32, (AscendC::MicroAPI::RegTensor<T_X>&)max16, preMaskScale);
             AscendC::MicroAPI::Compare<uint32_t, CMPMODE::LT>(cmpResult, max32, expMask, preMaskScale);
-            AscendC::MicroAPI::Compare<uint32_t, CMPMODE::NE>(zeroMask, max32, zeroRegTensor32, preMaskScale);
             AscendC::MicroAPI::Mul((AscendC::MicroAPI::RegTensor<float>&)max32,
                                    (AscendC::MicroAPI::RegTensor<float>&)max32,
                                    (AscendC::MicroAPI::RegTensor<float>&)invMax, preMaskScale);
@@ -481,10 +480,10 @@ __aicore__ inline void MxQuantComputeScalecuBLAS(__ubuf__ uint16_t* maxExpAddr, 
             AscendC::MicroAPI::Adds(expAddOne32, exp32, 1, preMaskScale);
             AscendC::MicroAPI::Select(extractExp, expAddOne32, exp32, p0);
             AscendC::MicroAPI::Select<uint32_t>(extractExp, extractExp, fp8NanRegTensor, cmpResult);
-            AscendC::MicroAPI::Select<uint32_t>(extractExp, extractExp, zeroRegTensor32, zeroMask);
             AscendC::MicroAPI::Pack<uint16_t, uint32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(expOut, extractExp);
             AscendC::MicroAPI::StoreAlign<uint16_t, AscendC::MicroAPI::StoreDist::DIST_PACK_B16>(
                 mxScaleLocalAddr + i * ThirtyTwo, expOut, maskHalf);
+            AscendC::MicroAPI::Compare<uint32_t, CMPMODE::NE>(zeroMask, extractExp, zeroRegTensor32, preMaskScale);
             AscendC::MicroAPI::ShiftLefts(extractExp, extractExp, SHR_NUM_FOR_BF16, preMaskScale);
             AscendC::MicroAPI::Sub(halfScale, scaleBias, extractExp, preMaskScale);
             AscendC::MicroAPI::Select<uint32_t>(halfScale, halfScale, nanRegTensor, cmpResult);
