@@ -28,6 +28,8 @@ constexpr uint32_t FLOAT_ONE_FIXED_POINT = 1065353216UL; // IEEE 754 representat
 constexpr uint32_t INVALID_GROUP_ITER = ~0u;
 
 static constexpr event_t EVT_MTE2_DONE = static_cast<event_t>(2);
+static constexpr event_t EVT_BATCH_BUF0 = static_cast<event_t>(2);
+static constexpr event_t EVT_BATCH_BUF1 = static_cast<event_t>(3);
 
 template <typename ChannelWiseT>
 __aicore__ inline void LoadChannelWiseL1FullLoad(const LocalTensor<ChannelWiseT>& tensorL1,
@@ -68,7 +70,7 @@ public:
 protected:
     static constexpr uint32_t L0C_ELEMS = L0C_SIZE / sizeof(L0cT);
     __aicore__ inline void InitCommon(const Conv2DTilingData& tiling);
-    __aicore__ inline void LoadFmapL1(GM_ADDR x);
+    __aicore__ inline void LoadFmapL1(GM_ADDR x, uint32_t bufIdx = 0);
     __aicore__ inline void LoadFmapL1HwMode(LocalTensor<FmapT>& al1, GM_ADDR x);
     __aicore__ inline void LoadFmapL1MMode(LocalTensor<FmapT>& al1, GM_ADDR x);
     __aicore__ inline void LoadFmapL1MModeForGroup(LocalTensor<FmapT>& al1, GM_ADDR x, uint32_t groupIter);
@@ -112,6 +114,11 @@ protected:
     uint32_t nIdx_;
     uint32_t mIdx_;
 
+    uint32_t innerBatchIter_;
+    uint32_t curBatchIdx_;
+    uint32_t singleCoreBatch_;
+    uint32_t batchStart_;
+
     uint32_t mIdxStart_;
     uint32_t actualM_;
     uint32_t ml0_;
@@ -149,6 +156,8 @@ protected:
     uint64_t curGroupCoutOff_; // per-iteration output GM offset (set by ProcessMMode)
 
     uint32_t al1ElemCount_;
+    uint32_t al1ElemPerBuf_;
+    uint32_t al1BufBytes_;
     uint32_t bl1ElemCount_;
 
     uint32_t bl1OffBytes_;
@@ -227,6 +236,21 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         nIdx_ = rem / tiling_->hoDim;
         mIdx_ = rem % tiling_->hoDim;
     }
+
+    uint32_t configured = static_cast<uint32_t>(tiling_->singleCoreBatch);
+    if (configured == 0) {
+        configured = 1;
+    }
+    uint32_t batchStart = batchIdx_ * configured;
+    batchStart_ = batchStart;
+    if (batchStart >= static_cast<uint32_t>(tiling_->batch)) {
+        singleCoreBatch_ = 0;
+    } else {
+        uint32_t remaining = static_cast<uint32_t>(tiling_->batch) - batchStart;
+        singleCoreBatch_ = (remaining < configured) ? remaining : configured;
+    }
+    innerBatchIter_ = 0;
+    curBatchIdx_ = batchStart;
 
     cinAligned_ = AlignB(tiling_->singleCoreCi, GK0);
     orgWin_ = static_cast<uint32_t>(tiling_->win);
@@ -515,8 +539,11 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     }
 
     // L1 layout (512KB unified): [fmap | weight | bias | (scale)]
-    al1ElemCount_ = curHiLoadL1_ * orgWin_ * cinAligned_;
-    bl1OffBytes_ = al1ElemCount_ * sizeof(FmapT);
+    al1ElemPerBuf_ = curHiLoadL1_ * orgWin_ * cinAligned_;
+    al1BufBytes_ = al1ElemPerBuf_ * sizeof(FmapT);
+    uint32_t al1BufCount = (singleCoreBatch_ > 1) ? 2 : 1;
+    al1ElemCount_ = al1BufCount * al1ElemPerBuf_;
+    bl1OffBytes_ = al1BufCount * al1BufBytes_;
     bl1ElemCount_ = k1Total_ * n1PerCore_ * GN0 * GK0;
     uint32_t afterBl1 = bl1OffBytes_ + bl1ElemCount_ * sizeof(WeightT);
     biasL1OffBytes_ = AlignB(afterBl1, ADDR_ALIGN_SIZE);
@@ -545,7 +572,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     GlobalTensor<FmapT> fmapGm;
     if constexpr (isNHWCin) {
         // NHWC input: [N,H,W,C]
-        uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * tiling_->hin * tiling_->win * tiling_->cin;
+        uint64_t batchFmapOff = static_cast<uint64_t>(curBatchIdx_) * tiling_->hin * tiling_->win * tiling_->cin;
         fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff);
 
         Nd2NzParams p;
@@ -572,7 +599,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         DataCopy(al1, fmapGm[gmOff], p);
     } else {
         // NCHW input: [N,C,H,W]
-        uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * tiling_->cin * tiling_->hin * tiling_->win;
+        uint64_t batchFmapOff = static_cast<uint64_t>(curBatchIdx_) * tiling_->cin * tiling_->hin * tiling_->win;
         fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff);
 
         Dn2NzParams p;
@@ -608,7 +635,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     GlobalTensor<FmapT> fmapGm;
     if constexpr (isNHWCin) {
         // NHWC input: [N,H,W,C], use Nd2NzParams
-        uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * tiling_->hin * tiling_->win * tiling_->cin;
+        uint64_t batchFmapOff = static_cast<uint64_t>(curBatchIdx_) * tiling_->hin * tiling_->win * tiling_->cin;
         fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff +
                                static_cast<uint64_t>(hiLoadStart_) * orgWin_ * tiling_->cin);
 
@@ -623,7 +650,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         DataCopy(al1, fmapGm, p);
     } else {
         // NCHW input: [N,C,H,W], use Dn2NzParams
-        uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * tiling_->cin * tiling_->hin * tiling_->win;
+        uint64_t batchFmapOff = static_cast<uint64_t>(curBatchIdx_) * tiling_->cin * tiling_->hin * tiling_->win;
         fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff +
                                static_cast<uint64_t>(hiLoadStart_) * orgWin_);
 
@@ -653,7 +680,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                             static_cast<uint64_t>(groupCinStep_);
     if constexpr (isNHWCin) {
         // NHWC fmap: [batch, hin, win, cin], group offset is in channels.
-        uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * tiling_->hin * tiling_->win * tiling_->cin;
+        uint64_t batchFmapOff = static_cast<uint64_t>(curBatchIdx_) * tiling_->hin * tiling_->win * tiling_->cin;
         fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff +
                                static_cast<uint64_t>(hiLoadStart_) * orgWin_ * tiling_->cin + groupChanOff);
 
@@ -668,7 +695,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         DataCopy(al1, fmapGm, p);
     } else {
         // NCHW fmap: [batch, cin, hin, win], group offset is in cin*hin*win.
-        uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * tiling_->cin * tiling_->hin * tiling_->win;
+        uint64_t batchFmapOff = static_cast<uint64_t>(curBatchIdx_) * tiling_->cin * tiling_->hin * tiling_->win;
         uint64_t groupOff = groupChanOff * static_cast<uint64_t>(tiling_->hin) * tiling_->win;
         fmapGm.SetGlobalBuffer(reinterpret_cast<__gm__ FmapT*>(x) + batchFmapOff + groupOff +
                                static_cast<uint64_t>(hiLoadStart_) * orgWin_);
@@ -690,9 +717,10 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
-                                         WeightFmt, IsHwMode>::LoadFmapL1(GM_ADDR x)
+                                         WeightFmt, IsHwMode>::LoadFmapL1(GM_ADDR x, uint32_t bufIdx)
 {
-    LocalTensor<FmapT> al1(TPosition::A1, 0, al1ElemCount_);
+    uint32_t bufByteOff = bufIdx * al1BufBytes_;
+    LocalTensor<FmapT> al1(TPosition::A1, bufByteOff, al1ElemPerBuf_);
 
     if constexpr (IsHwMode) {
         LoadFmapL1HwMode(al1, x);
@@ -1088,7 +1116,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
     constexpr CO2Layout Layout = isNHWCout ? CO2Layout::ROW_MAJOR : CO2Layout::COLUMN_MAJOR;
     uint64_t hwOut = static_cast<uint64_t>(tiling_->hout) * tiling_->wout;
-    uint64_t batchOutOff = static_cast<uint64_t>(batchIdx_) * hwOut * tiling_->cout;
+    uint64_t batchOutOff = static_cast<uint64_t>(curBatchIdx_) * hwOut * tiling_->cout;
     uint64_t nOutOff;
     uint32_t dstStride;
     uint64_t outOff;
@@ -1258,48 +1286,115 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         curGroupCoutOff_ = (static_cast<uint64_t>(groupIdx_) * groupBlockStride_ + groupIter) *
                            static_cast<uint64_t>(groupCoutStep_);
 
-        // Stage 1: Load fmap/weight/bias for this group iteration.
-        LoadFmapL1MModeForGroup(al1, x, groupIter);
-        LoadWeightL1ForGroup(filter, groupIter);
-        LoadBiasScaleL1ForGroup(bias, extendParams, groupIter);
-        SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
-        WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
-        SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
-        WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+        if (singleCoreBatch_ <= 1) {
+            // Stage 1: Load fmap/weight/bias for this group iteration.
+            LoadFmapL1MModeForGroup(al1, x, groupIter);
+            LoadWeightL1ForGroup(filter, groupIter);
+            LoadBiasScaleL1ForGroup(bias, extendParams, groupIter);
+            SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+            WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+            SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+            WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
 
-        // Stage 2: Setup Load3D invariant + bias->BT once per group iteration.
-        if (tiling_->hasBias) {
-            LoadBiasToBT();
-        }
-        SetupLoad3DBase();
-
-        uint32_t curMmadN = AlignB(curActualCo, GN0);
-
-        // M-loop -> K-loop -> Fixpipe.
-        for (uint32_t mOff = 0; mOff < actualM_; mOff += hoL0_) {
-            uint32_t curM = hoL0_;
-            if (mOff + curM > actualM_) {
-                curM = actualM_ - mOff;
+            // Stage 2: Setup Load3D invariant + bias->BT once per group iteration.
+            if (tiling_->hasBias) {
+                LoadBiasToBT();
             }
-            uint32_t curMAlign = AlignB(curM, GM0);
-            uint32_t posM = mOff + (mIdxStart_ % static_cast<uint32_t>(tiling_->wout));
+            SetupLoad3DBase();
 
-            load3dXmTmp_ = ((static_cast<uint64_t>(curMAlign) & MASK_16) << MSTEP_OFFSET) |
-                           ((static_cast<uint64_t>(posM) & MASK_16) << POSM_OFFSET);
-#if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
-            SetLoadDataRepeatWithStride(LoadDataRepeatParamWithStride(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
-#else
-            SetLoadDataRepeat(LoadDataRepeatParam(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
-#endif
+            uint32_t curMmadN = AlignB(curActualCo, GN0);
 
-            LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
-            MmadAccumulateTile(al1, bl1, cl0, curMAlign, curMmadN, kL0MaxIter);
+            // M-loop -> K-loop -> Fixpipe.
+            for (uint32_t mOff = 0; mOff < actualM_; mOff += hoL0_) {
+                uint32_t curM = hoL0_;
+                if (mOff + curM > actualM_) {
+                    curM = actualM_ - mOff;
+                }
+                uint32_t curMAlign = AlignB(curM, GM0);
+                uint32_t posM = mOff + (mIdxStart_ % static_cast<uint32_t>(tiling_->wout));
 
-            CopyOutResult(cl0, y, extendParams, mIdxStart_ + mOff, curM, curMAlign, 1, static_cast<uint32_t>(hwOut));
+                load3dXmTmp_ = ((static_cast<uint64_t>(curMAlign) & MASK_16) << MSTEP_OFFSET) |
+                            ((static_cast<uint64_t>(posM) & MASK_16) << POSM_OFFSET);
+    #if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
+                SetLoadDataRepeatWithStride(LoadDataRepeatParamWithStride(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
+    #else
+                SetLoadDataRepeat(LoadDataRepeatParam(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
+    #endif
+
+                LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
+                MmadAccumulateTile(al1, bl1, cl0, curMAlign, curMmadN, kL0MaxIter);
+
+                CopyOutResult(cl0, y, extendParams, mIdxStart_ + mOff, curM, curMAlign, 1, static_cast<uint32_t>(hwOut));
+            }
+
+            SetFlag<HardEvent::FIX_MTE2>(static_cast<event_t>(0));
+            WaitFlag<HardEvent::FIX_MTE2>(static_cast<event_t>(0));
+        } else {
+            LoadWeightL1ForGroup(filter, groupIter);
+            LoadBiasScaleL1ForGroup(bias, extendParams, groupIter);
+            SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+            WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+            SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+            WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+
+            if (tiling_->hasBias) {
+                LoadBiasToBT();
+            }
+            SetupLoad3DBase();
+
+            uint32_t curMmadN = AlignB(curActualCo, GN0);
+
+            innerBatchIter_ = 0;
+            curBatchIdx_ = batchStart_;
+            {
+                LocalTensor<FmapT> al1Buf0(TPosition::A1, 0, al1ElemPerBuf_);
+                LoadFmapL1MModeForGroup(al1, x, groupIter);
+            }
+            SetFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
+            SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
+            // M-loop -> K-loop -> Fixpipe.
+            for (innerBatchIter_ = 0; innerBatchIter_ < singleCoreBatch_; innerBatchIter_++) {
+                uint32_t curBuf = innerBatchIter_ % 2;
+                uint32_t nextBuf = 1 - curBuf;
+                if (innerBatchIter_ + 1 < singleCoreBatch_) {
+                    curBatchIdx_ = batchStart_ + innerBatchIter_ + 1;
+                    LocalTensor<FmapT> al1Next(TPosition::A1, nextBuf * al1BufBytes_, al1ElemPerBuf_);
+                    LoadFmapL1MModeForGroup(al1Next, x, groupIter);
+                    SetFlag<HardEvent::MTE2_MTE1>(nextBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
+                }
+                WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
+                WaitFlag<HardEvent::MTE2_MTE1>(curBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
+                curBatchIdx_ = batchStart_ + innerBatchIter_;
+                
+                LocalTensor<FmapT> al1Cur(TPosition::A1, curBuf * al1BufBytes_, al1ElemPerBuf_);
+                for (uint32_t mOff = 0; mOff < actualM_; mOff += hoL0_) {
+                    uint32_t curM = hoL0_;
+                    if (mOff + curM > actualM_) {
+                        curM = actualM_ - mOff;
+                    }
+                    uint32_t curMAlign = AlignB(curM, GM0);
+                    uint32_t posM = mOff + (mIdxStart_ % static_cast<uint32_t>(tiling_->wout));
+
+                    load3dXmTmp_ = ((static_cast<uint64_t>(curMAlign) & MASK_16) << MSTEP_OFFSET) |
+                                ((static_cast<uint64_t>(posM) & MASK_16) << POSM_OFFSET);
+        #if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
+                    SetLoadDataRepeatWithStride(LoadDataRepeatParamWithStride(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
+        #else
+                    SetLoadDataRepeat(LoadDataRepeatParam(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
+        #endif
+
+                    LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
+                    MmadAccumulateTile(al1Cur, bl1, cl0, curMAlign, curMmadN, kL0MaxIter);
+
+                    CopyOutResult(cl0, y, extendParams, mIdxStart_ + mOff, curM, curMAlign, 1, static_cast<uint32_t>(hwOut));
+                }
+
+                SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
+            }
         }
-
-        SetFlag<HardEvent::FIX_MTE2>(static_cast<event_t>(0));
-        WaitFlag<HardEvent::FIX_MTE2>(static_cast<event_t>(0));
+        
+        SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
+        WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
     }
 }
 
@@ -1320,19 +1415,55 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     uint32_t mmadN = AlignB(actualCo_, GN0);
 
     if constexpr (IsHwMode) {
-        // HW-mode: groups==1, load once outside the loop.
-        LoadFmapL1(x);
-        LoadWeightL1(filter);
-        LoadBiasScaleL1(bias, extendParams);
-        SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
-        WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
-        SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
-        WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
-        if (tiling_->hasBias) {
-            LoadBiasToBT();
+        if (singleCoreBatch_ <= 1) {
+            // HW-mode: groups==1, load once outside the loop.
+            LoadFmapL1(x);
+            LoadWeightL1(filter);
+            LoadBiasScaleL1(bias, extendParams);
+            SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+            WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+            SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+            WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+            if (tiling_->hasBias) {
+                LoadBiasToBT();
+            }
+            SetupLoad3DBase();
+            ProcessHwMode(al1, bl1, mmadN, kL0MaxIter, hwOut, y, extendParams);
+        } else {
+            LoadWeightL1(filter);
+            LoadBiasScaleL1(bias, extendParams);
+            SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+            WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
+            SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+            WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
+            if (tiling_->hasBias) {
+                LoadBiasToBT();
+            }
+            SetupLoad3DBase();
+            
+            innerBatchIter_ = 0;
+            curBatchIdx_ = batchStart_;
+            LoadFmapL1(x, 0);
+            SetFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
+            SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
+
+            for (innerBatchIter_ = 0; innerBatchIter_ < singleCoreBatch_; innerBatchIter_++) {
+                uint32_t curBuf = innerBatchIter_ % 2;
+                uint32_t nextBuf = 1 - curBuf;
+                if (innerBatchIter_ + 1 < singleCoreBatch_) {
+                    curBatchIdx_ = batchStart_ + innerBatchIter_ + 1;
+                    LoadFmapL1(x, nextBuf);
+                    SetFlag<HardEvent::MTE2_MTE1>(nextBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
+                }
+                WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
+                WaitFlag<HardEvent::MTE2_MTE1>(curBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
+                curBatchIdx_ = batchStart_ + innerBatchIter_;
+
+                LocalTensor<FmapT> al1Cur(TPosition::A1, curBuf * al1BufBytes_, al1ElemPerBuf_);
+                ProcessHwMode(al1Cur, bl1, mmadN, kL0MaxIter, hwOut, y, extendParams);
+                SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
+            }
         }
-        SetupLoad3DBase();
-        ProcessHwMode(al1, bl1, mmadN, kL0MaxIter, hwOut, y, extendParams);
     } else {
         // M-mode: group-axis loop handles per-group loading inside ProcessMMode.
         ProcessMMode(al1, bl1, mmadN, kL0MaxIter, hwOut, y, extendParams, x, filter, bias);
