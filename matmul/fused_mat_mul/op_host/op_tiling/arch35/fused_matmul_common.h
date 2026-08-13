@@ -28,7 +28,6 @@ constexpr size_t INPUT_BIAS_IDX = 2UL;
 constexpr size_t INPUT_X3_IDX = 3UL;
 constexpr size_t INPUT_ALPHA_IDX = 4UL;
 constexpr size_t INPUT_BETA_IDX = 5UL;
-constexpr size_t OUTPUT_Y_IDX = 4UL;
 
 constexpr size_t ATTR_TRANS_X1_IDX = 0UL;
 constexpr size_t ATTR_TRANS_X2_IDX = 1UL;
@@ -58,6 +57,7 @@ enum class FusedOpType : std::uint8_t {
     CAST32 = F_OPTYPE_16CAST32,
     QUANT = F_OPTYPE_QUANT,
     RELU_QUANT = F_OPTYPE_RELU_QUANT,
+    SCALE_ADD = F_OPTYPE_SCALE_ADD,
 };
 
 enum class FusedInnerPrecise : std::uint8_t {
@@ -73,13 +73,16 @@ const std::map<std::string, FusedOpType> FUSED_OP_TYPE_MAP = {{"", FusedOpType::
                                                               {"relu", FusedOpType::RELU},
                                                               {"16cast32", FusedOpType::CAST32},
                                                               {"quant", FusedOpType::QUANT},
-                                                              {"relu_quant", FusedOpType::RELU_QUANT}};
+                                                              {"relu_quant", FusedOpType::RELU_QUANT},
+                                                              {"scale_add", FusedOpType::SCALE_ADD}};
 
 const std::set<std::string> FusedOpTypeSupportStreamK = {"", "relu", "16cast32", "add", "mul"};
 
 inline bool IsQuantOpType(const std::string& opType) { return opType == "quant" || opType == "relu_quant"; }
 
 inline bool IsAddMulOpType(const std::string& opType) { return opType == "add" || opType == "mul"; }
+
+inline bool IsScaleAddOpType(const std::string& opType) { return opType == "scale_add"; }
 
 inline bool IsGeluOpType(const std::string& opType) { return opType == "gelu_erf" || opType == "gelu_tanh"; }
 
