@@ -394,7 +394,6 @@ protected:
         auto sliceInfo = MatMulV3TilingHelper::GetSliceInfo(context_, runInfo_.baseM, args_.isATrans);
         tilingData.sliceM = sliceInfo.sliceM;
         tilingData.srcNdStride = sliceInfo.srcNdStride;
-        tilingData.rowStride = sliceInfo.rowStride;
         tilingData.innerBatch = runInfo_.innerBatch;
         tilingData.iterBatchL1 = static_cast<uint32_t>(runInfo_.iterBatchL1);
         tilingData.iterBatchL0 = static_cast<uint32_t>(runInfo_.iterBatchL0);

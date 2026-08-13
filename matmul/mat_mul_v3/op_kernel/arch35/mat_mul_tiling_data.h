@@ -94,7 +94,6 @@ struct BatchMatMulV3TilingData {
     uint8_t l0cDB = 1;        // ub默认不开db为1
     uint32_t sliceM = 1;      // 非连续3d slice场景m轴
     uint32_t srcNdStride = 1; // 非连续3d slice场景b轴stride
-    uint32_t rowStride = 1;   // 非连续场景m轴stride
     uint32_t innerBatch = 1;  // 非连续transpose场景内轴batch值
     uint32_t iterBatchL1 = 1;
     uint32_t iterBatchL0 = 1;
