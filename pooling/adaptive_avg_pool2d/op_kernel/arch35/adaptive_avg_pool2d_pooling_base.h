@@ -230,15 +230,20 @@ protected:
 
     // Adaptive-pooling H window arithmetic, shared by every split template:
     //   ho covers input rows [hStart, hEnd) with hStart = ho*hIn/hOut, hEnd = ceil((ho+1)*hIn/hOut).
+    // A5 标量单元不支持 64 位整数除法，此处降为 32 位计算。hIn/hOut 为空间尺寸且 hoGlobal < hOut，
+    // 乘积远小于 2^31，不会溢出。
     __aicore__ inline int64_t CalHoStart(int64_t hoGlobal) const
     {
-        return (hoGlobal * tilingData_->hIn) / tilingData_->hOut;
+        int32_t hIn = static_cast<int32_t>(tilingData_->hIn);
+        int32_t hOut = static_cast<int32_t>(tilingData_->hOut);
+        return static_cast<int64_t>((static_cast<int32_t>(hoGlobal) * hIn) / hOut);
     }
 
     __aicore__ inline int64_t CalHoEnd(int64_t hoGlobal) const
     {
-        int64_t hOut = tilingData_->hOut;
-        return ((hoGlobal + 1) * tilingData_->hIn + hOut - 1) / hOut;
+        int32_t hIn = static_cast<int32_t>(tilingData_->hIn);
+        int32_t hOut = static_cast<int32_t>(tilingData_->hOut);
+        return static_cast<int64_t>(((static_cast<int32_t>(hoGlobal) + 1) * hIn + hOut - 1) / hOut);
     }
 
     __aicore__ inline int64_t CalKernelH(int64_t hoGlobal) const { return CalHoEnd(hoGlobal) - CalHoStart(hoGlobal); }
