@@ -11,7 +11,7 @@
 #include <iostream>
 #include <gtest/gtest.h>
 #include "register/op_impl_registry.h"
-#include "kernel_run_context_faker.h"
+#include "kernel_run_context_facker.h"
 #include "../../../op_graph/inplace_apply_ftrl_v2_proto.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
