@@ -263,6 +263,8 @@ static ge::graphStatus FillTilingData(gert::TilingContext* context, int64_t dim0
 
     uint64_t usVal = static_cast<uint64_t>(updateSlots ? 1 : 0);
     ASCENDC_TPL_SEL_PARAM(context, usVal);
+    OP_LOGI(context->GetNodeName(), "[TilingData] dim0=%ld, coreNum=%d, blockFormer=%ld, blockNum=%ld, ubFormer=%ld",
+            tiling->dim0, tiling->coreNum, tiling->blockFormer, tiling->blockNum, tiling->ubFormer);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -270,6 +272,7 @@ static ge::graphStatus FillTilingData(gert::TilingContext* context, int64_t dim0
 static ge::graphStatus InplaceApplyAdagradV2TilingFunc(gert::TilingContext* context)
 {
     OP_LOGI(context, "Enter InplaceApplyAdagradV2TilingFunc");
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     // 1. 获取平台信息
     uint64_t ubSize;
     int64_t availableCoreNum;
