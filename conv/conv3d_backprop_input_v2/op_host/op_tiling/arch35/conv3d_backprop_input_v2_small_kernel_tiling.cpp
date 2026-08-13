@@ -31,6 +31,10 @@ constexpr uint8_t NO_SPLIT_KERNEL = 0;
 constexpr uint64_t SMALL_KERNEL_COMPUTE_THRESHOLD = 144 * 2048 * 2048;
 constexpr uint64_t CORE_SCORE_TAIL_WEIGHT = 1000;
 constexpr uint64_t CORE_SCORE_IDLE_WEIGHT = 10;
+constexpr uint64_t NDDMA_LOOP_SIZE_LIMIT = 1UL << 20;
+constexpr uint64_t NDDMA_SRC_STRIDE_LIMIT = 1UL << 40;
+constexpr uint64_t LOAD2D_STEP_LIMIT = 255;
+constexpr uint64_t GATHER_OFFSET_LIMIT = 1UL << 16;
 } // namespace
 
 namespace Ops {
@@ -49,7 +53,8 @@ bool Conv3DDXV2SmallKernelTiling::IsCapable()
         return false;
     }
 
-    if (Conv3DDXV2InnerProductTiling::GetTilingFromRepo()) {
+    // group small-kernel 暂不复用知识库 tiling。
+    if (runInfo_.groups == 1 && Conv3DDXV2InnerProductTiling::GetTilingFromRepo()) {
         isGetTilingFromRepo = true;
     }
     return true;
@@ -132,7 +137,7 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
     l0Params.baseN = static_cast<uint32_t>(cinAlign);
 
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
-    uint64_t batchDepth = static_cast<uint64_t>(runInfo_.batch_n) * runInfo_.dedx_d;
+    uint64_t batchDepth = static_cast<uint64_t>(runInfo_.batch_n) * runInfo_.dedx_d * runInfo_.real_g;
     uint64_t coreNum = static_cast<uint64_t>(coreNum_);
     uint64_t m0 = static_cast<uint64_t>(tilingRunInfo_.m0);
     if (batchDepth == 0 || coreNum == 0 || m0 == 0) {
@@ -167,6 +172,14 @@ uint64_t Conv3DDXV2SmallKernelTiling::SelectSmallKernelCoreMWithBuffering(uint64
     uint64_t bestSingleCoreM = SelectSmallKernelCoreM(
         hwI, batchDepth, coreNum, m0,
         std::min({maxSingleCoreMByL0C, CalcSmallKernelMaxMByL0A(DB_OFF), CalcMaxSingleCoreMByL1(maxM, DB_OFF)}));
+    bool hasGroupChannelWiseData = runInfo_.groups > 1 &&
+                                   (hasBiasFlag_ ||
+                                    (hasScaleFlag_ &&
+                                     runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)));
+    if (hasGroupChannelWiseData) {
+        enableA1Db_ = false;
+        return bestSingleCoreM;
+    }
     uint64_t baseMCnt = Ops::Base::CeilDiv(hwI, bestSingleCoreM);
     uint64_t baseTotalCnt = batchDepth * baseMCnt;
     uint64_t baseUsedCoreNum = std::min(baseTotalCnt, coreNum);
@@ -274,7 +287,7 @@ void Conv3DDXV2SmallKernelTiling::SetTilingCondition(const CoreTilingParams& cor
     loadB1Condition_ = ENABLE_SMALL_KERNEL;
     loadB2Condition_ = (runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z) ? B2_NO_TRANSPOSE_NO_REVERSE : REVERSE_ONLY;
     kernelSplitMode_ = NO_SPLIT_KERNEL;
-    groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
+    groupConvMode_ = runInfo_.enlarge > 1 ? TILING_GROUP_MODE_ENLARGE : TILING_GROUP_MODE_ORIGIN;
     tilingRunInfo_.enableVecTransFlag = false;
 }
 
@@ -347,7 +360,14 @@ uint64_t Conv3DDXV2SmallKernelTiling::CalcMaxSingleCoreMByL1(uint64_t maxM, uint
 
 bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelDimensions() const
 {
-    return runInfo_.kernel_d == 1 && runInfo_.dedx_d == 1 && runInfo_.dedy_d == 1 && runInfo_.groups == 1;
+    if (runInfo_.kernel_d != 1 || runInfo_.dedx_d != 1 || runInfo_.dedy_d != 1 || runInfo_.groups < 1) {
+        return false;
+    }
+    if (runInfo_.groups == 1) {
+        return true;
+    }
+    return runInfo_.stride_d == 1 && runInfo_.dilation_d == 1 && runInfo_.backprop_pad_h == 0 &&
+           runInfo_.backprop_pad_t == 0;
 }
 
 bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelFormats() const
@@ -356,11 +376,39 @@ bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelFormats() const
            (runInfo_.filterFormat == ge::FORMAT_NDHWC || runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z);
 }
 
+bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelGroupProfile() const
+{
+    if (runInfo_.groups == 1) {
+        return true;
+    }
+    if (runInfo_.filterFormat != ge::FORMAT_NDHWC) {
+        return false;
+    }
+
+    bool isFp16 = runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
+                  runInfo_.b_dtype_bytes == ge::GetSizeByDataType(ge::DT_FLOAT16);
+    if (isFp16) {
+        return true;
+    }
+
+    bool isA8W8 = runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8) &&
+                  runInfo_.b_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8);
+    bool isA16W8 = runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
+                   runInfo_.b_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8);
+    return runInfo_.enlarge == 1 && (isA8W8 || isA16W8);
+}
+
 bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelPadding() const
 {
-    return runInfo_.backprop_pad_l >= 0 && runInfo_.backprop_pad_r >= 0 && runInfo_.backprop_pad_u >= 0 &&
+    // 与 SetBackpropPadInfo() 保持一致，按输出形状计算有效右 padding。
+    // 原始 backprop_pad_r 可能为负，但有效值仍可为 0。
+    const int64_t effectiveRightPad =
+        static_cast<int64_t>(runInfo_.dedx_w) -
+        (static_cast<int64_t>(runInfo_.dedy_w - 1) * runInfo_.stride_w + 1) +
+        static_cast<int64_t>(runInfo_.kernel_w - 1) * runInfo_.dilation_w - runInfo_.backprop_pad_l;
+    return runInfo_.backprop_pad_l >= 0 && effectiveRightPad >= 0 && runInfo_.backprop_pad_u >= 0 &&
            runInfo_.backprop_pad_d >= 0 && runInfo_.backprop_pad_l <= PAD_DIM_UP &&
-           runInfo_.backprop_pad_r <= PAD_DIM_UP && runInfo_.backprop_pad_u <= PAD_DIM_UP &&
+           effectiveRightPad <= PAD_DIM_UP && runInfo_.backprop_pad_u <= PAD_DIM_UP &&
            runInfo_.backprop_pad_d <= PAD_DIM_UP;
 }
 
@@ -398,18 +446,50 @@ bool Conv3DDXV2SmallKernelTiling::HasSmallKernelBufferBudget() const
     uint64_t maxSingleCoreM = CalcMaxSingleCoreMByL1(std::min(hwI, static_cast<uint64_t>(MAX_BASE_MN)), DB_OFF);
     uint64_t l1UsedSize = CalcSmallKernelL1FixedSize() + CalcSmallKernelA1Size(maxSingleCoreM);
     return maxMByL0C >= tilingRunInfo_.m0 && maxMByL0A >= tilingRunInfo_.m0 && maxSingleCoreM >= tilingRunInfo_.m0 &&
-           l1UsedSize <= platformInfo_.l1_size;
+           l1UsedSize <= platformInfo_.l1_size && HasSmallKernelGroupUbBudget();
+}
+
+bool Conv3DDXV2SmallKernelTiling::HasSmallKernelGroupUbBudget() const
+{
+    if (runInfo_.groups == 1 || runInfo_.enlarge <= 1) {
+        return true;
+    }
+    const uint64_t cinAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
+                                                    static_cast<uint64_t>(tilingRunInfo_.n0));
+    const uint64_t coutAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedy_cout_g),
+                                                     static_cast<uint64_t>(tilingRunInfo_.k0));
+    const uint64_t hkwk = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
+    const uint64_t b1ElementCount = coutAlign * hkwk * cinAlign;
+    const uint64_t b1Bytes = b1ElementCount * ge::GetSizeByDataType(ge::DT_FLOAT16);
+    if (platformInfo_.ub_size <= static_cast<uint64_t>(VECTOR_REG_WIDTH)) {
+        return false;
+    }
+    const uint64_t halfUbSize = (platformInfo_.ub_size - VECTOR_REG_WIDTH) / TWO;
+
+    // Gather 偏移为 uint16，LoadData2D 的 m/k step 为 8 bit。
+    const bool apiRangeValid = cinAlign * hkwk * tilingRunInfo_.k0 < GATHER_OFFSET_LIMIT &&
+                               cinAlign / tilingRunInfo_.n0 <= LOAD2D_STEP_LIMIT && hkwk <= LOAD2D_STEP_LIMIT;
+
+    // 四维 NDDMA 直接读取 NDHWC group filter，循环和源步长须满足硬件范围。
+    // 相关乘积同时受 UB 容量限制。
+    const uint64_t cinPerGroup = static_cast<uint64_t>(runInfo_.dedx_cin) / runInfo_.groups;
+    const uint64_t coutPerGroup = static_cast<uint64_t>(runInfo_.dedy_cout) / runInfo_.groups;
+    const bool nddmaRangeValid = cinPerGroup < NDDMA_LOOP_SIZE_LIMIT && coutPerGroup < NDDMA_LOOP_SIZE_LIMIT &&
+                                 hkwk < NDDMA_LOOP_SIZE_LIMIT && cinPerGroup * hkwk < NDDMA_SRC_STRIDE_LIMIT &&
+                                 cinPerGroup * hkwk * coutPerGroup < NDDMA_SRC_STRIDE_LIMIT;
+    return b1Bytes <= halfUbSize && b1Bytes * TWO + VECTOR_REG_WIDTH <= platformInfo_.ub_size && apiRangeValid &&
+           nddmaRangeValid;
 }
 
 bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
 {
-    if (!IsSocVersionFuse(context_)) {
+    if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510 && !IsSocVersionFuse(context_)) {
         return false;
     }
-    // 维度要求: D=1, group=1
-    // format要求: outBackprop/y=NCDHW, filter=NDHWC
+    // group>1 按 FP16、A8W8、A16W8 profile 准入。
     if (!HasSupportedSmallKernelDimensions() || !HasSupportedSmallKernelFormats() ||
-        !HasSupportedSmallKernelPadding() || !HasSmallKernelComputationBudget()) {
+        !HasSupportedSmallKernelGroupProfile() || !HasSupportedSmallKernelPadding() ||
+        !HasSmallKernelComputationBudget()) {
         return false;
     }
     return HasSmallKernelBufferBudget();
