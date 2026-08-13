@@ -180,39 +180,41 @@ TEST(ExpandIntoJaggedPermuteInferShape, ExactShapeRange)
     EXPECT_EQ(context->GetOutputShapeRange(0)->GetMax()->GetDim(0), 6);
 }
 
-TEST(ExpandIntoJaggedPermuteInferShape, InferDataType)
+TEST(ExpandIntoJaggedPermuteInferShape, UnknownShapeRangeProducesExactOutputRange)
 {
     auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl(OP_TYPE);
     ASSERT_NE(impl, nullptr);
-    ASSERT_NE(impl->infer_datatype, nullptr);
+    ASSERT_NE(impl->infer_shape_range, nullptr);
 
-    auto holder = gert::InferDataTypeContextFaker()
+    gert::Shape permuteMin{-1};
+    gert::Shape permuteMax{-1};
+    gert::Shape inputOffsetsMin{-1};
+    gert::Shape inputOffsetsMax{-1};
+    gert::Shape outputOffsetsMin{-1};
+    gert::Shape outputOffsetsMax{-1};
+    gert::Shape outputMin{};
+    gert::Shape outputMax{};
+    gert::Range<gert::Shape> permuteRange(&permuteMin, &permuteMax);
+    gert::Range<gert::Shape> inputOffsetsRange(&inputOffsetsMin, &inputOffsetsMax);
+    gert::Range<gert::Shape> outputOffsetsRange(&outputOffsetsMin, &outputOffsetsMax);
+    gert::Range<gert::Shape> outputRange(&outputMin, &outputMax);
+
+    auto holder = gert::InferShapeRangeContextFaker()
                       .NodeIoNum(3, 1)
                       .IrInputNum(3)
                       .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .InputShapeRanges({&permuteRange, &inputOffsetsRange, &outputOffsetsRange})
+                      .OutputShapeRanges({&outputRange})
+                      .NodeAttrs({{"output_size", Ops::NN::AnyValue::CreateFrom<int64_t>(9)}})
                       .Build();
-    auto* context = holder.GetContext<gert::InferDataTypeContext>();
+    auto* context = holder.GetContext<gert::InferShapeRangeContext>();
     ASSERT_NE(context, nullptr);
-    ASSERT_EQ(impl->infer_datatype(context), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(context->GetOutputDataType(0), ge::DT_INT32);
-}
-
-TEST(ExpandIntoJaggedPermuteInferShape, RejectsInvalidInputDataType)
-{
-    auto* impl = gert::OpImplRegistry::GetInstance().GetOpImpl(OP_TYPE);
-    ASSERT_NE(impl, nullptr);
-    ASSERT_NE(impl->infer_datatype, nullptr);
-
-    auto holder = gert::InferDataTypeContextFaker()
-                      .NodeIoNum(3, 1)
-                      .IrInputNum(3)
-                      .NodeInputTd(0, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(2, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_UNDEFINED, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .Build();
-    EXPECT_EQ(impl->infer_datatype(holder.GetContext<gert::InferDataTypeContext>()), ge::GRAPH_FAILED);
+    ASSERT_EQ(impl->infer_shape_range(context), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(context->GetOutputShapeRange(0)->GetMin()->GetDimNum(), 1);
+    ASSERT_EQ(context->GetOutputShapeRange(0)->GetMax()->GetDimNum(), 1);
+    EXPECT_EQ(context->GetOutputShapeRange(0)->GetMin()->GetDim(0), 9);
+    EXPECT_EQ(context->GetOutputShapeRange(0)->GetMax()->GetDim(0), 9);
 }

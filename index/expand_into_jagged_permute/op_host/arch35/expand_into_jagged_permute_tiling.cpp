@@ -274,13 +274,15 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, PlatformInf
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, info.ubSize);
     info.systemWorkspaceSize = platform.GetLibApiWorkSpaceSize();
     if (info.coreNum <= 0 || info.coreNum > std::numeric_limits<uint32_t>::max()) {
-        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "AIV core count", std::to_string(info.coreNum).c_str(),
-                                  "an integer in [1, UINT32_MAX]");
+        OP_LOGE(context->GetNodeName(),
+                "Invalid internal AIV core count, actual=%s, reason=expected an integer in [1, UINT32_MAX]",
+                std::to_string(info.coreNum).c_str());
         return ge::GRAPH_FAILED;
     }
     if (info.ubSize < MIN_UB_BYTES) {
-        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "UB size", std::to_string(info.ubSize).c_str(),
-                                  "at least 40960 bytes for the DCache reserve");
+        OP_LOGE(context->GetNodeName(),
+                "Invalid internal UB size, actual=%s, reason=expected at least 40960 bytes for the DCache reserve",
+                std::to_string(info.ubSize).c_str());
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -302,15 +304,19 @@ static ge::graphStatus ComputeTiling(gert::TilingContext* context, int64_t segme
     const int64_t unaligned = std::max(ideal, PER_CORE_MIN);
     const int64_t warpUnits = Ops::Base::CeilDiv(unaligned, WARP_SIZE);
     if (warpUnits > std::numeric_limits<int64_t>::max() / WARP_SIZE) {
-        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "per-core output size", std::to_string(unaligned).c_str(),
-                                  "a value whose warp alignment fits in int64");
+        OP_LOGE(context->GetNodeName(),
+                "Invalid internal per-core output size, actual=%s, "
+                "reason=expected a value whose warp alignment fits in int64",
+                std::to_string(unaligned).c_str());
         return ge::GRAPH_FAILED;
     }
     const int64_t perCore = warpUnits * WARP_SIZE;
     const int64_t needed = std::min(Ops::Base::CeilDiv(outputSize, perCore), physicalCoreNum);
     if (needed <= 0 || needed > std::numeric_limits<uint32_t>::max()) {
-        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "required AIV core count", std::to_string(needed).c_str(),
-                                  "an integer in [1, UINT32_MAX]");
+        OP_LOGE(context->GetNodeName(),
+                "Invalid internal required AIV core count, actual=%s, "
+                "reason=expected an integer in [1, UINT32_MAX]",
+                std::to_string(needed).c_str());
         return ge::GRAPH_FAILED;
     }
     tiling->perCoreOutput = perCore;
@@ -333,9 +339,9 @@ static ge::graphStatus SetRuntimeConfig(gert::TilingContext* context, const Plat
     size_t* workspaceSizes = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaceSizes);
     if (platform.systemWorkspaceSize > static_cast<uint64_t>(std::numeric_limits<size_t>::max())) {
-        OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "system workspace size",
-                                  std::to_string(platform.systemWorkspaceSize).c_str(),
-                                  "a value representable by size_t");
+        OP_LOGE(context->GetNodeName(),
+                "Invalid internal system workspace size, actual=%s, reason=expected a value representable by size_t",
+                std::to_string(platform.systemWorkspaceSize).c_str());
         return ge::GRAPH_FAILED;
     }
     workspaceSizes[0] = static_cast<size_t>(platform.systemWorkspaceSize);
