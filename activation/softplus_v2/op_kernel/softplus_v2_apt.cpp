@@ -14,18 +14,16 @@
  * \file softplus_v2_apt.cpp
  * \brief SoftplusV2 kernel entry (arch35/ascend950)
  *
- * Template parameter:
- *   - D_T_X: data type (float / half / bfloat16_t)
+ * dtype is injected from the op def profile as DTYPE_X.
  */
 
 #include "arch35/softplus_v2.h"
 
-template <typename D_T_X>
 __global__ __aicore__ void softplus_v2(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(SoftplusV2TilingData);
     GET_TILING_DATA_WITH_STRUCT(SoftplusV2TilingData, tilingData, tiling);
-    NsSoftplusV2::SoftplusV2<D_T_X> op;
+    NsSoftplusV2::SoftplusV2<DTYPE_X> op;
     op.Init(x, y, &tilingData);
     op.Process();
 }

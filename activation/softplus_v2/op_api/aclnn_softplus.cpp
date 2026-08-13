@@ -22,6 +22,7 @@
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/op_api_def.h"
 #include "op_api/level2_base.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -51,6 +52,12 @@ static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST =
 
 static const std::initializer_list<op::DataType> ASCEND950_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
+
+static bool IsPrivateFormat(ge::Format format)
+{
+    return format == ge::FORMAT_NC1HWC0 || format == ge::FORMAT_FRACTAL_Z || format == ge::FORMAT_NDC1HWC0 ||
+           format == ge::FORMAT_FRACTAL_Z_3D || format == ge::FORMAT_FRACTAL_NZ || format == ge::FORMAT_NC1HWC0_C04;
+}
 
 static bool CheckNotNull(const aclTensor* self, const aclScalar* beta, const aclScalar* threshold, const aclTensor* out)
 {
@@ -94,6 +101,21 @@ static bool CheckShape(const aclTensor* self, const aclTensor* out)
     return true;
 }
 
+static bool CheckFormat(const aclTensor* self, const aclTensor* out)
+{
+    const auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (!Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+        return true;
+    }
+    OP_CHECK(!::IsPrivateFormat(self->GetStorageFormat()),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Softplus does not support private input format on RegBase."),
+             return false);
+    OP_CHECK(!::IsPrivateFormat(out->GetStorageFormat()),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Softplus does not support private output format on RegBase."),
+             return false);
+    return true;
+}
+
 static aclnnStatus CheckParams(const aclTensor* self, const aclScalar* beta, const aclScalar* threshold,
                                const aclTensor* out)
 {
@@ -105,6 +127,8 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclScalar* beta, con
 
     // 4. 检查输入shape是否符合，输入输出shape是否一致
     CHECK_RET(CheckShape(self, out), ACLNN_ERR_PARAM_INVALID);
+
+    CHECK_RET(CheckFormat(self, out), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
 }
