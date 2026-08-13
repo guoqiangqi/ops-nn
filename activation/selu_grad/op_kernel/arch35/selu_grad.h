@@ -86,7 +86,7 @@ __aicore__ inline void SeluGradSelectFp32(const LocalTensor<float>& yFp32, const
 }
 
 __simd_vf__ inline void SeluGradCastFp32ToInt32VF(__ubuf__ int32_t* dst, __ubuf__ float* src, uint32_t count,
-                                                   uint32_t oneRepeatSize, uint16_t repeatTimes)
+                                                  uint32_t oneRepeatSize, uint16_t repeatTimes)
 {
     AscendC::Reg::RegTensor<float> srcReg;
     AscendC::Reg::RegTensor<int32_t> dstReg;

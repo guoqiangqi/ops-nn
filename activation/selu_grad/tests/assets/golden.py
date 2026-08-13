@@ -75,7 +75,8 @@ def _selu_grad_reference(gradients, outputs):
     output_dtype = gradients.dtype
     compute_dtype = (
         torch.float32
-        if output_dtype in (torch.float16, torch.bfloat16) or not gradients.is_floating_point()
+        if output_dtype in (torch.float16, torch.bfloat16)
+        or not gradients.is_floating_point()
         else output_dtype
     )
 
@@ -104,7 +105,9 @@ class SeluGradKernelSpec:
     @staticmethod
     def golden(gradients, outputs, **kwargs):
         target_dtype = np.asarray(gradients).dtype
-        result = _selu_grad_reference(_numpy_to_torch(gradients), _numpy_to_torch(outputs))
+        result = _selu_grad_reference(
+            _numpy_to_torch(gradients), _numpy_to_torch(outputs)
+        )
         return [_torch_to_numpy(result, target_dtype)]
 
     class ThirdPartyImpl:
@@ -114,7 +117,11 @@ class SeluGradKernelSpec:
             pass
 
         def __call__(self, gradients, outputs, **kwargs):
-            return [torch.ops.aten.elu_backward(gradients, _ALPHA, _SCALE, 1.0, True, outputs)]
+            return [
+                torch.ops.aten.elu_backward(
+                    gradients, _ALPHA, _SCALE, 1.0, True, outputs
+                )
+            ]
 
     third_party = {"torch": ThirdPartyImpl}
     tolerance = _KERNEL_TOLERANCE
@@ -134,7 +141,11 @@ class SeluGradAclnnSpec:
             pass
 
         def __call__(self, gradOutput, result, gradInput=None, **kwargs):
-            return [torch.ops.aten.elu_backward(gradOutput, _ALPHA, _SCALE, 1.0, True, result)]
+            return [
+                torch.ops.aten.elu_backward(
+                    gradOutput, _ALPHA, _SCALE, 1.0, True, result
+                )
+            ]
 
     third_party = {"torch": ThirdPartyImpl}
     tolerance = _ACLNN_TOLERANCE
@@ -148,11 +159,16 @@ def selu_grad_input(gradients, outputs, **kwargs):
 
     if testcase_name == "selu_grad_int32_direct_cast":
         gradients[...] = np.array(
-            [2049, 4097, 65504, 1, -2049, 16777215, 16777216, 16777217], dtype=gradients.dtype
+            [2049, 4097, 65504, 1, -2049, 16777215, 16777216, 16777217],
+            dtype=gradients.dtype,
         ).reshape(gradients.shape)
-        outputs[...] = np.array([1, 1, 1, 0, -1, 1, 1, 1], dtype=outputs.dtype).reshape(outputs.shape)
+        outputs[...] = np.array([1, 1, 1, 0, -1, 1, 1, 1], dtype=outputs.dtype).reshape(
+            outputs.shape
+        )
     elif testcase_name == "selu_grad_float32_zero_boundary":
-        gradients[...] = np.array([1.0, -1.0, 2.0, -2.0], dtype=gradients.dtype).reshape(gradients.shape)
+        gradients[...] = np.array(
+            [1.0, -1.0, 2.0, -2.0], dtype=gradients.dtype
+        ).reshape(gradients.shape)
         outputs[...] = np.zeros(outputs.shape, dtype=outputs.dtype)
 
     return [gradients, outputs]
