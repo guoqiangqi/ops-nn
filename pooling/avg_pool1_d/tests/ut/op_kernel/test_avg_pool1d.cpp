@@ -50,7 +50,7 @@ private:
 };
 
 const std::string AvgPool1dTest::rootPath = "../../../../";
-const std::string AvgPool1dTest::dataPath = rootPath + "pooling/avg_pool1d/tests/ut/op_kernel/avg_pool1d_data";
+const std::string AvgPool1dTest::dataPath = rootPath + "pooling/avg_pool1_d/tests/ut/op_kernel/avg_pool1d_data";
 
 TEST_F(AvgPool1dTest, test_case_0)
 {

@@ -149,5 +149,5 @@ static ge::graphStatus InferDataTypeAvgPool1D(gert::InferDataTypeContext* contex
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(AvgPool1d).InferShape(InferShapeAvgPool1D).InferDataType(InferDataTypeAvgPool1D);
+IMPL_OP_INFERSHAPE(AvgPool1D).InferShape(InferShapeAvgPool1D).InferDataType(InferDataTypeAvgPool1D);
 }  // namespace ops

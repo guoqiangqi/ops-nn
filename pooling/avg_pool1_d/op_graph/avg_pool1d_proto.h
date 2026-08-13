@@ -40,7 +40,7 @@ namespace ge {
  */
 #ifndef OPS_PROTO_DEF_AVGPOOL1D
 #define OPS_PROTO_DEF_AVGPOOL1D
-REG_OP(AvgPool1d)
+REG_OP(AvgPool1D)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
     .REQUIRED_ATTR(ksize, Int)
@@ -48,7 +48,7 @@ REG_OP(AvgPool1d)
     .REQUIRED_ATTR(pads, ListInt)
     .ATTR(ceil_mode, Bool, false)
     .ATTR(count_include_pad, Bool, false)
-    .OP_END_FACTORY_REG(AvgPool1d)
+    .OP_END_FACTORY_REG(AvgPool1D)
 #endif
 
 } // namespace ge

@@ -48,9 +48,9 @@ static int64_t ComputeLOut(int64_t L, int64_t ksize, int64_t strides,
     return LOut;
 }
 
-static ge::graphStatus InferShapeAvgPool1d(gert::InferShapeContext *context)
+static ge::graphStatus InferShapeAvgPool1D(gert::InferShapeContext *context)
 {
-    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeAvgPool1d");
+    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeAvgPool1D");
 
     const gert::Shape *xShape = context->GetInputShape(IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
@@ -121,13 +121,13 @@ static ge::graphStatus InferShapeAvgPool1d(gert::InferShapeContext *context)
         }
     }
 
-    OP_LOGD(context->GetNodeName(), "End to do InferShapeAvgPool1d, L_out=%ld", LOut);
+    OP_LOGD(context->GetNodeName(), "End to do InferShapeAvgPool1D, L_out=%ld", LOut);
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataTypeAvgPool1d(gert::InferDataTypeContext *context)
+static ge::graphStatus InferDataTypeAvgPool1D(gert::InferDataTypeContext *context)
 {
-    OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeAvgPool1d");
+    OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeAvgPool1D");
 
     ge::DataType xDtype = context->GetInputDataType(IDX_0);
     // SE §2.2 / §5.3: x dtype ∈ {float16, float32}
@@ -137,12 +137,12 @@ static ge::graphStatus InferDataTypeAvgPool1d(gert::InferDataTypeContext *contex
         return ge::GRAPH_FAILED);
     context->SetOutputDataType(IDX_0, xDtype);
 
-    OP_LOGD(context->GetNodeName(), "End to do InferDataTypeAvgPool1d");
+    OP_LOGD(context->GetNodeName(), "End to do InferDataTypeAvgPool1D");
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP(AvgPool1d)
-    .InferShape(InferShapeAvgPool1d)
-    .InferDataType(InferDataTypeAvgPool1d);
+IMPL_OP(AvgPool1D)
+    .InferShape(InferShapeAvgPool1D)
+    .InferDataType(InferDataTypeAvgPool1D);
 
 }; // namespace ops

@@ -71,7 +71,7 @@ static void DoTilingCase(const TilingCaseInput& in, const TilingCaseExpect& exp)
     pf.Init();
 
     // 2. TilingParse（设置 CompileInfo）
-    auto opType = std::string("AvgPool1d");
+    auto opType = std::string("AvgPool1D");
     auto tilingParseFn = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
     std::string ciStr = R"({"device_id":null})";
     auto kh = gert::KernelRunContextFaker().KernelIONum(2, 1)

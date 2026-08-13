@@ -48,7 +48,7 @@ struct InferShapeCaseExpect {
 
 static void DoInferShapeCase(const InferShapeCaseInput& in, const InferShapeCaseExpect& exp)
 {
-    auto func = gert::OpImplRegistry::GetInstance().GetOpImpl("AvgPool1d")->infer_shape;
+    auto func = gert::OpImplRegistry::GetInstance().GetOpImpl("AvgPool1D")->infer_shape;
     ASSERT_NE(func, nullptr);
 
     gert::StorageShape x = {in.xShape, in.xShape};

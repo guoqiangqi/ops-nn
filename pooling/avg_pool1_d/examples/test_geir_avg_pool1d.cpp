@@ -198,7 +198,7 @@ int CreateOppInGraph(RunMode mode, DataType inDtype,
 {
     Status ret = SUCCESS;
     // 自定义代码：添加单算子定义到图中
-    auto add1 = op::AvgPool1d("avg_pool1d_1");
+    auto add1 = op::AvgPool1D("avg_pool1d_1");
     ADD_INPUT_MODE(1, x, inDtype, xShape, mode);
 
     ADD_OUTPUT_MODE(1, y, inDtype, yShape, mode);

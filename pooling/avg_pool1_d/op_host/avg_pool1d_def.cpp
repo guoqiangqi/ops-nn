@@ -17,9 +17,9 @@
 
 namespace ops {
 
-class AvgPool1d : public OpDef {
+class AvgPool1D : public OpDef {
 public:
-    explicit AvgPool1d(const char* name) : OpDef(name)
+    explicit AvgPool1D(const char* name) : OpDef(name)
     {
         // 输入 x: float16/float32, ND 格式 (SE §2.2)
         this->Input("x")
@@ -58,5 +58,5 @@ public:
     }
 };
 
-OP_ADD(AvgPool1d);
+OP_ADD(AvgPool1D);
 }  // namespace ops
