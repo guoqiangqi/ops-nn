@@ -222,6 +222,9 @@ aclnnStatus aclnnLogSoftmax(
 
 - 确定性计算：
   - aclnnLogSoftmax默认确定性实现。
+  <!-- npu="950" id8 -->
+  - <term>Ascend 950PR/Ascend 950DT</term>：支持通过aclrtCtxSetSysParamOpt开启Batch一致性，开启后部分场景性能可能劣化。
+  <!-- end id8 -->
 
 ## 调用示例
 
