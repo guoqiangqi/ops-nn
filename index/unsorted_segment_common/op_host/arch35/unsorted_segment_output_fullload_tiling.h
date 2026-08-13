@@ -39,6 +39,9 @@ protected:
     uint64_t maxIndexNum_{0};
     uint64_t oneCoreUbLoopTimes_{0};
     uint64_t rowNumUb_{0};
+    uint64_t parallelNum_{16};       // 自适应核内并行累加器数 P（措施 A），默认 16 退化为原行为
+    uint64_t oneRowOutNumAlign_{0};  // 单份累加器有效元素数（32B 对齐）
+    uint64_t accStride_{0};          // padding 后单份累加器 stride（元素数，措施 B 消 bank 冲突）
 };
 } // namespace optiling
 #endif // UNSORTED_SEGMENT_OUTPUT_FULLLOAD_TILING_H

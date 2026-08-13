@@ -34,6 +34,7 @@ struct UnsortedSegmentSortSimtTilingData {
     uint64_t usedCoreNum;
     uint64_t sortTmpSize;
     uint64_t tailIndexNum;
+    uint64_t narrowSortKey;  // v6：1=排序 key 由 int64 窄化为 int32（radix passes 减半）；0=保持原样
 };
 
 struct UnsortedSegmentSimdSplitColTilingData {
@@ -85,6 +86,9 @@ struct UnsortedSegmentOutFlTilingData {
     uint64_t maxIndexNum;
     uint64_t oneCoreUbLoopTimes;
     uint64_t rowNumUb;
+    uint64_t parallelNum;       // 自适应核内并行累加器数 P（替代固定 ROW_NUM=16），cols 越小 UB 越充裕则越大
+    uint64_t oneRowOutNumAlign;  // 单份累加器有效元素数（32B 对齐），树归约 count
+    uint64_t accStride;          // padding 后单份累加器 stride（元素数），使 stride/32B 为奇数以消 UB bank 冲突
 };
 
 } // namespace UnsortedSegment

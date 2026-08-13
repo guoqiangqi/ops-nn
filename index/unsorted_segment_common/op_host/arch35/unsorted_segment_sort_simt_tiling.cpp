@@ -22,6 +22,7 @@ static constexpr uint32_t MAX_INDEX_NUM = 1024;
 static constexpr int64_t DOUBLE = 2;
 static constexpr uint64_t TEMPLATE_SORT_SIMT = 4100;
 static constexpr uint32_t ALIGN_SIZE = 128;
+static constexpr uint32_t BITS_PER_BYTE = 8;  // v6：钳位掩码按 bit 存放
 
 bool UnsortedSegmentSortSimtTiling::IsCapable()
 {
@@ -47,12 +48,30 @@ ge::graphStatus UnsortedSegmentSortSimtTiling::CalcTiling()
     int64_t mid = 0;
     int64_t sortTmpSize = 0;
     ubSize_ = ubSize_ - DCACHE_SIZE;
+    // v6：排序 key 窄化。radix sort 的 pass 数正比于 key 字节宽，int64(8B) 需 8 passes。
+    // segment_ids 的有效值域是 [0, outputOuterDim)，越界值下游本就丢弃，故 outputOuterDim 不超过
+    // int32 上限时，可用 int32 作排序 key（passes 减半）。越界值在 kernel 侧钳位为 -1 后再窄化，
+    // 保证语义与精度完全等价（详见 unsorted_segment_sort_simt.h 的 NarrowSortKey）。
+    bool narrowSortKey = (idTypeBytes_ == static_cast<uint32_t>(sizeof(int64_t))) &&
+                         (outputOuterDim_ <= static_cast<uint64_t>(INT32_MAX));
+    uint64_t sortKeyBytes = narrowSortKey ? static_cast<uint64_t>(sizeof(int32_t)) :
+                                            static_cast<uint64_t>(idTypeBytes_);
+    ge::DataType sortKeyType = narrowSortKey ? ge::DT_INT32 : idType_;
     while (end - start > 1) {
         mid = (end + start) / DOUBLE;
+        // 依次为：inQueueIndex_(双缓冲，仍为原始 id 宽度)、窄化 key 暂存（仅 narrow 时）、
+        // 排序结果 + 首尾哨兵、cumSum
         int64_t totalIndexSize = Ops::Base::CeilAlign(mid * idTypeBytes_, ubBlockSize_) * DOUBLE +
-                                 Ops::Base::CeilAlign(mid * idTypeBytes_, ubBlockSize_) + ubBlockSize_ * DOUBLE +
+                                 Ops::Base::CeilAlign(mid * sortKeyBytes, ubBlockSize_) + ubBlockSize_ * DOUBLE +
                                  Ops::Base::CeilAlign(mid * sizeof(uint32_t), ubBlockSize_);
-        sortTmpSize = GetSortTmpSize(idType_, mid, false);
+        if (narrowSortKey) {
+            totalIndexSize += Ops::Base::CeilAlign(mid * sortKeyBytes, ubBlockSize_);  // 窄化 key 暂存
+            // 钳位比较掩码（每元素 1 bit）+ 1 个 block 余量，与 kernel 的 maskBuf_ 严格对应
+            totalIndexSize += Ops::Base::CeilAlign(mid / static_cast<int64_t>(BITS_PER_BYTE) + 1,
+                                                   static_cast<int64_t>(ubBlockSize_)) +
+                              static_cast<int64_t>(ubBlockSize_);
+        }
+        sortTmpSize = GetSortTmpSize(sortKeyType, mid, false);
         sortTmpSize = Ops::Base::CeilAlign(sortTmpSize, static_cast<int64_t>(ubBlockSize_));
         int64_t tmpTotalSize = totalIndexSize + sortTmpSize +
                                Ops::Base::CeilAlign(mid * innerDim_ * dataTypeBytes_, ubBlockSize_) * DOUBLE;
@@ -92,6 +111,7 @@ ge::graphStatus UnsortedSegmentSortSimtTiling::CalcTiling()
     tilingData->usedCoreNum = usedCoreNum_;
     tilingData->sortTmpSize = sortTmpSize;
     tilingData->tailIndexNum = tailIndexNum;
+    tilingData->narrowSortKey = narrowSortKey ? 1UL : 0UL;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -125,6 +145,7 @@ void UnsortedSegmentSortSimtTiling::DumpTilingInfo()
     info << ", usedCoreNum: " << tilingData->usedCoreNum;
     info << ", sortTmpSize: " << tilingData->sortTmpSize;
     info << ", tailIndexNum: " << tilingData->tailIndexNum;
+    info << ", narrowSortKey: " << tilingData->narrowSortKey;
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
 

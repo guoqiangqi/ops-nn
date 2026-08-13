@@ -138,11 +138,31 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_DIM_LAUNCH_BOUND) inline void Co
 template <typename TX, typename Index, typename SimtGatherFunc>
 __simt_vf__ __aicore__ LAUNCH_BOUND(SORT_THREAD_DIM_LAUNCH_BOUND) inline void SimtGatherValue(
     __ubuf__ TX* midResPtr, __ubuf__ TX* xUbLocalPtr, __ubuf__ Index* indexUb, const uint32_t outputOuterDimSize,
-    const uint32_t innerDimSize, const uint32_t needIndexOneUb, const uint32_t outputOffset)
+    const uint32_t innerDimSize, const uint32_t needIndexOneUb, const uint32_t outputOffset,
+    const uint32_t parallelNum)
 {
+    // v5-A4：innerDimSize==1 特化。此时 threadIdx.x 恒为 0，行内偏移与两处乘法均恒等，
+    // 但 innerDimSize 是运行时量、编译器无法消除。特化后每次迭代省去 2 次乘法与 1 次加法，
+    // 降低标量开销（实测该循环开销主导 aiv_vec）。
+    // 精度：innerDimSize==1 时 x*1==x、+0 恒等，纯代数化简，与通用分支逐位等价。
+    if (innerDimSize == 1U) {
+        // v5-A6：循环计数与目标偏移改用 32bit。offset 上界为 needIndexOneUb(uint32)，
+        // dstOffset 上界为 UB 内累加器总长（远小于 2^32），故 32bit 足够且无溢出风险；
+        // indexVal 仍保持 Index(可能为 int64) 以保证越界判断对任意用户输入都正确。
+        uint32_t offset32 = static_cast<uint32_t>(threadIdx.y);
+        uint32_t midBase32 = static_cast<uint32_t>(threadIdx.y) * outputOffset;
+        for (; offset32 < needIndexOneUb; offset32 += parallelNum) {
+            Index indexVal = indexUb[offset32];
+            if (indexVal >= 0 && indexVal < outputOuterDimSize) {
+                uint32_t dstOffset = midBase32 + static_cast<uint32_t>(indexVal);
+                midResPtr[dstOffset] = SimtGatherFunc()(midResPtr[dstOffset], xUbLocalPtr[offset32]);
+            }
+        }
+        return;
+    }
     Index midBaseOffset = threadIdx.y * outputOffset;
     Index offset = threadIdx.y;
-    for (; offset < needIndexOneUb; offset += ROW_NUM) {
+    for (; offset < needIndexOneUb; offset += parallelNum) {
         Index indexVal = indexUb[offset];
         if (indexVal >= 0 && indexVal < outputOuterDimSize) {
             Index midResOffSet = indexVal * innerDimSize;
