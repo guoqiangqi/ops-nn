@@ -19,6 +19,8 @@
 #include "graph/operator_reg.h"
 #include "graph/operator.h"
 
+#ifndef OPS_PROTO_DEF_MAXPOOLGRAD
+#define OPS_PROTO_DEF_MAXPOOLGRAD
 namespace ge {
 
 /**
@@ -56,5 +58,6 @@ REG_OP(MaxPoolGrad)
     .ATTR(data_format, String, "NHWC")
     .OP_END_FACTORY_REG(MaxPoolGrad)
 }
+#endif
     
 #endif  // OPS_BUILT_IN_OP_PROTO_INC_NN_POOLING_OPS_H

@@ -14,6 +14,8 @@
 
 #include "graph/operator_reg.h"
 
+#ifndef OPS_PROTO_DEF_MAXPOOLWITHARGMAXV1
+#define OPS_PROTO_DEF_MAXPOOLWITHARGMAXV1
 namespace ge {
 /**
 * @brief Performs max pooling on the input and outputs both max values and indices.
@@ -67,4 +69,5 @@ REG_OP(MaxPoolWithArgmaxV1)
     .OP_END_FACTORY_REG(MaxPoolWithArgmaxV1)
 
 } // namespace ge
+#endif
 #endif

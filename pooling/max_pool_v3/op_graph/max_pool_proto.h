@@ -13,6 +13,8 @@
 
 #include "graph/operator_reg.h"
 
+#ifndef OPS_PROTO_DEF_MAXPOOL
+#define OPS_PROTO_DEF_MAXPOOL
 namespace ge {
 /**
 * @brief Performs max pooling on the input .
@@ -74,4 +76,5 @@ REG_OP(MaxPool)
     .OP_END_FACTORY_REG(MaxPool)
 
 } // namespace ge
+#endif
 #endif
