@@ -167,7 +167,7 @@ void Conv3DDWV2BasicBlockTilingArch35::CalcRealGroup()
     ciPerGroup = Ops::Base::CeilAlign(ciPerGroup, static_cast<int64_t>(BLOCK_CUBE));
     coPerGroup = Ops::Base::CeilAlign(coPerGroup, static_cast<int64_t>(BLOCK_CUBE));
 
-    if (!CanEnableGroupEnlarge(groups, ciPerGroup, coPerGroup)) {
+    if (!EnableGroupEnlarge(groups, ciPerGroup, coPerGroup)) {
         disableGroupEnlarge();
         return;
     }
@@ -180,7 +180,7 @@ void Conv3DDWV2BasicBlockTilingArch35::CalcRealGroup()
     blockTiling_.groupEnlarge = true;
 }
 
-bool Conv3DDWV2BasicBlockTilingArch35::CanEnableGroupEnlarge(int32_t groups, int64_t ciPerGroup, int64_t coPerGroup)
+bool Conv3DDWV2BasicBlockTilingArch35::EnableGroupEnlarge(int32_t groups, int64_t ciPerGroup, int64_t coPerGroup)
 {
     // 先计算是否超过l0c大小
     bool exceedL0cSize = static_cast<uint64_t>(ciPerGroup) * coPerGroup * runInfo_.kh * runInfo_.kw * C04_COUT_SIZE >
