@@ -425,7 +425,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     while (curBlock < curCount) {
         uint32_t mIdx = curBlock / blockDimN_;
         uint32_t nIdx = curBlock % blockDimN_;
-        workSpaceOffset_ = mmBaseBlockOffset * (coreIdx_ + (cubeCount_ % tilingData_->parallNum) * tilingData_->coreNum);
+        workSpaceOffset_ = mmBaseBlockOffset * cubeCount_;
         // if (cubeCount_ == 0) {
         //     printf("V200:blk=%d loop0 mIdx=%u nIdx=%u parallNum=%u\n", GetBlockIdx(), mIdx, nIdx, tilingData_->parallNum);
         // }
