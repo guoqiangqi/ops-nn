@@ -16,12 +16,12 @@
  */
 
 #include <limits>
+#include <set>
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "../../op_kernel/arch35/softplus_v2_tiling_data.h"
-#include "../../op_kernel/arch35/softplus_v2_tiling_key.h"
 
 namespace optiling {
 
@@ -31,6 +31,7 @@ using Ops::Base::FloorDiv;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr uint32_t SIZE_8 = 8;
+constexpr size_t MAX_DIM_NUM = 8;
 
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -153,12 +154,35 @@ static ge::graphStatus GetInputInfo(gert::TilingContext* context, int64_t& total
 {
     auto inputX = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
-    auto inputShapeX = EnsureNotScalar(inputX->GetStorageShape());
+    const auto& inputStorageShape = inputX->GetStorageShape();
+    OP_CHECK_IF(inputStorageShape.GetDimNum() > MAX_DIM_NUM,
+                OP_LOGE(context, "SoftplusV2: input rank must be <= 8, got %zu", inputStorageShape.GetDimNum()),
+                return ge::GRAPH_FAILED);
+    auto inputShapeX = EnsureNotScalar(inputStorageShape);
     totalLength = inputShapeX.GetShapeSize();
+
+    auto output = context->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, output);
+    const auto& outputStorageShape = output->GetStorageShape();
+    OP_CHECK_IF(outputStorageShape.GetDimNum() > MAX_DIM_NUM,
+                OP_LOGE(context, "SoftplusV2: output rank must be <= 8, got %zu", outputStorageShape.GetDimNum()),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputStorageShape != outputStorageShape,
+                OP_LOGE(context, "SoftplusV2: input and output shapes must be identical"), return ge::GRAPH_FAILED);
 
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     dataType = inputDesc->GetDataType();
+    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
+    OP_CHECK_IF(supportedDtype.count(dataType) == 0,
+                OP_LOGE(context, "SoftplusV2: unsupported input dtype %d", static_cast<int>(dataType)),
+                return ge::GRAPH_FAILED);
+    auto outputDesc = context->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
+    OP_CHECK_IF(outputDesc->GetDataType() != dataType,
+                OP_LOGE(context, "SoftplusV2: output dtype must match input dtype: input=%d, output=%d",
+                        static_cast<int>(dataType), static_cast<int>(outputDesc->GetDataType())),
+                return ge::GRAPH_FAILED);
 
     const gert::RuntimeAttrs* attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
@@ -169,8 +193,7 @@ static ge::graphStatus GetInputInfo(gert::TilingContext* context, int64_t& total
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus HandleEmptyTensor(gert::TilingContext* context, ge::DataType dataType, float beta,
-                                         float threshold)
+static ge::graphStatus HandleEmptyTensor(gert::TilingContext* context, float beta, float threshold)
 {
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
                 return ge::GRAPH_FAILED);
@@ -182,8 +205,6 @@ static ge::graphStatus HandleEmptyTensor(gert::TilingContext* context, ge::DataT
     tiling->threshold = threshold;
     tiling->invBeta = SafeInvBeta(beta);
     context->SetBlockDim(1);
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -210,7 +231,7 @@ static int64_t ComputeUsedCoreNum(int64_t totalLength, ge::DataType dataType, in
 }
 
 static ge::graphStatus FillTilingData(gert::TilingContext* context, int64_t totalLength, int64_t usedCoreNum,
-                                      uint32_t tileLength, ge::DataType dataType, float beta, float threshold)
+                                      uint32_t tileLength, float beta, float threshold)
 {
     SoftplusV2TilingData* tiling = context->GetTilingData<SoftplusV2TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
@@ -234,8 +255,6 @@ static ge::graphStatus FillTilingData(gert::TilingContext* context, int64_t tota
             tiling->totalLength, tiling->blockFactor, tiling->tileLength, tiling->beta, tiling->threshold,
             tiling->invBeta);
 
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -256,7 +275,7 @@ static ge::graphStatus SoftplusV2TilingFunc(gert::TilingContext* context)
 
     // 3. Empty tensor early return
     if (totalLength == 0) {
-        return HandleEmptyTensor(context, dataType, beta, threshold);
+        return HandleEmptyTensor(context, beta, threshold);
     }
 
     // 4. Workspace
@@ -267,8 +286,8 @@ static ge::graphStatus SoftplusV2TilingFunc(gert::TilingContext* context)
     uint32_t tileLength = ComputeTileLength(dataType, ubSize);
     int64_t usedCoreNum = ComputeUsedCoreNum(totalLength, dataType, coreNum);
 
-    // 6. Fill TilingData and set BlockDim/TilingKey
-    return FillTilingData(context, totalLength, usedCoreNum, tileLength, dataType, beta, threshold);
+    // 6. Fill TilingData and set BlockDim
+    return FillTilingData(context, totalLength, usedCoreNum, tileLength, beta, threshold);
 }
 
 static ge::graphStatus TilingParseForSoftplusV2([[maybe_unused]] gert::TilingParseContext* context)
