@@ -419,7 +419,9 @@ void QuantBatchMatmulV4MsdTiling::SetMatmulTilingFromBasicTiling()
 bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerGroup()
 {
     constexpr uint32_t vBaseMSize = 32;
-    tilingData_->coreNum = compileInfo_.aicNum;
+    /* DEBUG (2026-08-13): force single core to isolate multi-core race in
+     * K_G MMCompute/VectorCompute sync. Restore to compileInfo_.aicNum after. */
+    tilingData_->coreNum = 1;
     tilingData_->groupSize = inputParams_.groupSize;
     tilingData_->kSize = inputParams_.kSize;
     tilingData_->nSize = inputParams_.nSize;
