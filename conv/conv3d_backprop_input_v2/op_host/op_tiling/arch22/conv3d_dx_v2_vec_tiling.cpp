@@ -239,11 +239,10 @@ ge::graphStatus Conv3DDXV2VecTiling::GetWorkspaceSize()
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
 
-    // Vec 模式 workspace 仅用于存放当前 (n, co, do) 平面展开后的 gradOutput，
-    // 单平面复用，大小为 gradOutPadH * gradOutPadW
-    auto& dx = tilingData_.conv3DDxTiling;
-    size_t workspaceSize = static_cast<size_t>(dx.gradOutPadH) * dx.gradOutPadW * dx.dtypeBytes;
-    workspaces[0] = workspaceSize;
+    // Vec 模式直接按 gradInput 坐标反推读取 gradOutput，不使用 workspace。
+    // 仍返回一个非 0 的小值，保证 kernel 侧 workSpace 参数非空
+    // （kernel 入口存在 workSpace == nullptr 的提前返回保护）。
+    workspaces[0] = 1024;
     return ge::GRAPH_SUCCESS;
 }
 

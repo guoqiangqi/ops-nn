@@ -11,10 +11,11 @@
 /*!
  * \file conv3d_dx_v2_vec_impl.h
  * \brief Pure vector implementation of Conv3DBackpropInput for raw FP16 NCDHW/ND format fallback.
- *        Sliding-window algorithm on a single-plane workspace:
- *          1. ExpandGradOutputHW: 将 (n, co, do) 平面按反向卷积 padding 展开到 workspace
- *          2. ComputeWholeWindow: 对每个 gradInput 像素，用翻转后的权重做窗口内点积累加
- *        Only supports groups == 1 (enforced by Conv3DDXV2VecTiling::IsCapable).
+ *        Sliding-window algorithm reading gradOutput directly from GM (no workspace dependency):
+ *          for each gradInput pixel, accumulate gradOutput * weight over the valid window taps.
+ *        The whole loop runs on the AIV core only; the AIC core in the MIX task skips it,
+ *        which avoids the AIC/AIV dual-core race on the same GM output buffer.
+ *        Only supports groups == 1 and stride == 1 (enforced by tiling/attr checks).
  */
 
 #ifndef CONV3D_DX_V2_VEC_IMPL_H
@@ -55,133 +56,85 @@ public:
         dilationW = dx.dilationW;
 
         padFront = static_cast<int32_t>(dx.padFront);
-        padUDx = dx.padUDx;
-        padLDx = dx.padLDx;
-
-        gradOutPadH = dx.gradOutPadH;
-        gradOutPadW = dx.gradOutPadW;
-        dilatedHk = dx.dilatedHk;
-        dilatedWk = dx.dilatedWk;
-        alignedDilatedW = dx.alignedDilatedW;
+        padUp = static_cast<int32_t>(dx.padUp);
+        padLeft = static_cast<int32_t>(dx.padLeft);
 
         uint64_t totalGradOut = static_cast<uint64_t>(batch) * gradOutC * gradOutD * gradOutH * gradOutW;
         uint64_t totalWeight = static_cast<uint64_t>(gradOutC) * gradInC * kernelD * kernelH * kernelW;
         uint64_t totalGradIn = static_cast<uint64_t>(batch) * gradInC * gradInD * gradInH * gradInW;
-        uint64_t totalWorkspace = static_cast<uint64_t>(gradOutPadH) * gradOutPadW;
 
         gradOutputGm.SetGlobalBuffer((__gm__ T*)gradOutput, totalGradOut);
         weightGm.SetGlobalBuffer((__gm__ T*)weight, totalWeight);
         gradInputGm.SetGlobalBuffer((__gm__ T*)gradInput, totalGradIn);
-        workspaceGm.SetGlobalBuffer((__gm__ T*)workspace, totalWorkspace);
-
-        // 权重膨胀后的窗口缓冲区（UB），供 ComputeWholeWindow 复用。
-        // 行数必须是 dilatedHk（dh 最大为 (kernelH-1)*dilationH），而不是 kernelH
-        pipe.InitBuffer(tmpBufWeightDilated, dilatedHk * alignedDilatedW * sizeof(T));
     }
 
     __aicore__ inline void Process()
     {
-        // 清空 gradInput：必须覆盖 batch * cin * di * hi * wi 全部元素
-        uint64_t totalGradIn = static_cast<uint64_t>(batch) * gradInC * gradInD * gradInH * gradInW;
-        for (uint64_t i = 0; i < totalGradIn; i++) {
-            gradInputGm.SetValue(i, T(0));
+        // MIX task: AIC core skips the whole scalar loop, AIV core does the computation.
+        // This prevents both cores writing the same gradInput buffer concurrently.
+        if constexpr (g_coreType == AscendC::AIC) {
+            return;
         }
 
         for (uint32_t n = 0; n < batch; n++) {
-            for (uint32_t co = 0; co < gradOutC; co++) {
-                for (uint32_t doIdx = 0; doIdx < gradOutD; doIdx++) {
-                    ExpandGradOutputHW(n, co, doIdx);
-
-                    for (uint32_t ci = 0; ci < gradInC; ci++) {
-                        for (uint32_t dk = 0; dk < kernelD; dk++) {
-                            // 反向卷积 D 轴映射：di = do*strideD - padFront + dk*dilationD
-                            int32_t di = static_cast<int32_t>(doIdx) * static_cast<int32_t>(strideD) +
-                                         static_cast<int32_t>(dk) * static_cast<int32_t>(dilationD) - padFront;
-                            if (di < 0 || di >= static_cast<int32_t>(gradInD)) {
-                                continue;
+            for (uint32_t ci = 0; ci < gradInC; ci++) {
+                for (uint32_t di = 0; di < gradInD; di++) {
+                    for (uint32_t hi = 0; hi < gradInH; hi++) {
+                        for (uint32_t wi = 0; wi < gradInW; wi++) {
+                            float acc = 0.0f;
+                            for (uint32_t co = 0; co < gradOutC; co++) {
+                                for (uint32_t dk = 0; dk < kernelD; dk++) {
+                                    int64_t doNum = static_cast<int64_t>(di) + padFront -
+                                                    static_cast<int64_t>(dk) * dilationD;
+                                    if (doNum < 0 || doNum % strideD != 0) {
+                                        continue;
+                                    }
+                                    int64_t doIdx = doNum / strideD;
+                                    if (doIdx >= static_cast<int64_t>(gradOutD)) {
+                                        continue;
+                                    }
+                                    for (uint32_t kh = 0; kh < kernelH; kh++) {
+                                        int64_t hoNum = static_cast<int64_t>(hi) + padUp -
+                                                        static_cast<int64_t>(kh) * dilationH;
+                                        if (hoNum < 0 || hoNum % strideH != 0) {
+                                            continue;
+                                        }
+                                        int64_t hoIdx = hoNum / strideH;
+                                        if (hoIdx >= static_cast<int64_t>(gradOutH)) {
+                                            continue;
+                                        }
+                                        for (uint32_t kw = 0; kw < kernelW; kw++) {
+                                            int64_t woNum = static_cast<int64_t>(wi) + padLeft -
+                                                            static_cast<int64_t>(kw) * dilationW;
+                                            if (woNum < 0 || woNum % strideW != 0) {
+                                                continue;
+                                            }
+                                            int64_t woIdx = woNum / strideW;
+                                            if (woIdx >= static_cast<int64_t>(gradOutW)) {
+                                                continue;
+                                            }
+                                            uint64_t goOffset = (static_cast<uint64_t>(n) * gradOutC + co) *
+                                                                    gradOutD * gradOutH * gradOutW +
+                                                                static_cast<uint64_t>(doIdx) * gradOutH * gradOutW +
+                                                                static_cast<uint64_t>(hoIdx) * gradOutW + woIdx;
+                                            uint64_t wOffset = (static_cast<uint64_t>(co) * gradInC + ci) *
+                                                                    kernelD * kernelH * kernelW +
+                                                                static_cast<uint64_t>(dk) * kernelH * kernelW +
+                                                                static_cast<uint64_t>(kh) * kernelW + kw;
+                                            T goVal = gradOutputGm.GetValue(goOffset);
+                                            T wVal = weightGm.GetValue(wOffset);
+                                            acc += static_cast<float>(goVal) * static_cast<float>(wVal);
+                                        }
+                                    }
+                                }
                             }
-                            ComputeWholeWindow(n, ci, co, dk, static_cast<uint32_t>(di));
+                            uint64_t giOffset = (static_cast<uint64_t>(n) * gradInC + ci) * gradInD * gradInH * gradInW +
+                                                static_cast<uint64_t>(di) * gradInH * gradInW +
+                                                static_cast<uint64_t>(hi) * gradInW + wi;
+                            gradInputGm.SetValue(giOffset, T(acc));
                         }
                     }
                 }
-            }
-        }
-    }
-
-private:
-    __aicore__ inline void ExpandGradOutputHW(uint32_t n, uint32_t co, uint32_t doIdx)
-    {
-        // 单平面 workspace 复用：先整体清零，保证 padding 区为 0
-        uint64_t planeSize = static_cast<uint64_t>(gradOutPadH) * gradOutPadW;
-        for (uint64_t i = 0; i < planeSize; i++) {
-            workspaceGm.SetValue(i, T(0));
-        }
-
-        uint64_t goBase = (static_cast<uint64_t>(n) * gradOutC + co) * gradOutD * gradOutH * gradOutW +
-                          static_cast<uint64_t>(doIdx) * gradOutH * gradOutW;
-
-        for (uint32_t ho = 0; ho < gradOutH; ho++) {
-            for (uint32_t wo = 0; wo < gradOutW; wo++) {
-                int32_t wsH = static_cast<int32_t>(ho * strideH) + padUDx;
-                int32_t wsW = static_cast<int32_t>(wo * strideW) + padLDx;
-                if (wsH < 0 || wsH >= static_cast<int32_t>(gradOutPadH) ||
-                    wsW < 0 || wsW >= static_cast<int32_t>(gradOutPadW)) {
-                    continue;
-                }
-                T val = gradOutputGm.GetValue(goBase + static_cast<uint64_t>(ho) * gradOutW + wo);
-                workspaceGm.SetValue(static_cast<uint64_t>(wsH) * gradOutPadW + static_cast<uint64_t>(wsW), val);
-            }
-        }
-    }
-
-    __aicore__ inline void ComputeWholeWindow(uint32_t n, uint32_t ci, uint32_t co,
-                                               uint32_t dk, uint32_t di)
-    {
-        // 权重布局：[Cout, Cin, kD, kH, kW]，按 (co, ci, dk) 取当前 D 平面
-        uint64_t wBase = (static_cast<uint64_t>(co) * gradInC + ci) * kernelD * kernelH * kernelW +
-                         static_cast<uint64_t>(dk) * kernelH * kernelW;
-
-        // 将 H/W 权重翻转到膨胀窗口：wFlip[dh][dw] = w[kh][kw]，dh=(kernelH-1-kh)*dilationH
-        LocalTensor<T> weightDilated = tmpBufWeightDilated.Get<T>();
-        for (uint32_t i = 0; i < dilatedHk * alignedDilatedW; i++) {
-            weightDilated.SetValue(i, T(0));
-        }
-        for (uint32_t kh = 0; kh < kernelH; kh++) {
-            for (uint32_t kw = 0; kw < kernelW; kw++) {
-                T wVal = weightGm.GetValue(wBase + kh * kernelW + kw);
-                uint32_t dh = (kernelH - 1 - kh) * dilationH;
-                uint32_t dw = (kernelW - 1 - kw) * dilationW;
-                weightDilated.SetValue(dh * alignedDilatedW + dw, wVal);
-            }
-        }
-
-        for (uint32_t hi = 0; hi < gradInH; hi++) {
-            for (uint32_t wi = 0; wi < gradInW; wi++) {
-                float result = 0.0f;
-
-                for (uint32_t dh = 0; dh < dilatedHk; dh++) {
-                    int32_t wsH = static_cast<int32_t>(dh) + static_cast<int32_t>(hi);
-                    if (wsH < 0 || wsH >= static_cast<int32_t>(gradOutPadH)) {
-                        continue;
-                    }
-                    for (uint32_t dw = 0; dw < dilatedWk; dw++) {
-                        int32_t wsW = static_cast<int32_t>(dw) + static_cast<int32_t>(wi);
-                        if (wsW < 0 || wsW >= static_cast<int32_t>(gradOutPadW)) {
-                            continue;
-                        }
-                        T wsVal = workspaceGm.GetValue(static_cast<uint64_t>(wsH) * gradOutPadW +
-                                                       static_cast<uint64_t>(wsW));
-                        T wVal = weightDilated.GetValue(dh * alignedDilatedW + dw);
-                        result = result + static_cast<float>(wsVal) * static_cast<float>(wVal);
-                    }
-                }
-
-                uint64_t giOffset = (static_cast<uint64_t>(n) * gradInC + ci) * gradInD * gradInH * gradInW +
-                                    static_cast<uint64_t>(di) * gradInH * gradInW +
-                                    static_cast<uint64_t>(hi) * gradInW + wi;
-                T current = gradInputGm.GetValue(giOffset);
-                float sum = static_cast<float>(current) + result;
-                gradInputGm.SetValue(giOffset, T(sum));
             }
         }
     }
@@ -192,18 +145,11 @@ private:
     uint32_t kernelD, kernelH, kernelW;
     uint32_t strideD, strideH, strideW;
     uint32_t dilationD, dilationH, dilationW;
-    int32_t padFront, padUDx, padLDx;
-    uint32_t gradOutPadH, gradOutPadW;
-    uint32_t dilatedHk, dilatedWk;
-    uint32_t alignedDilatedW;
-
-    TPipe pipe;
-    TBuf<QuePosition::VECCALC> tmpBufWeightDilated;
+    int32_t padFront, padUp, padLeft;
 
     GlobalTensor<T> gradOutputGm;
     GlobalTensor<T> weightGm;
     GlobalTensor<T> gradInputGm;
-    GlobalTensor<T> workspaceGm;
 };
 
 #endif // CONV3D_DX_V2_VEC_IMPL_H

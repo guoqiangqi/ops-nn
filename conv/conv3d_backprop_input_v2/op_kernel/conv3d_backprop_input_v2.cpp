@@ -61,7 +61,7 @@ __global__ __aicore__ void conv3d_backprop_input_v2(GM_ADDR input_size, GM_ADDR 
 
     if constexpr (useVecMode) {
         KernelConv3dBackpropInputVecImpl<half> op;
-        op.Init(out_backprop, filter, y, usrWsp, &tilingData);
+        op.Init(out_backprop, filter, y, workSpace, &tilingData);
         op.Process();
         return;
     }
