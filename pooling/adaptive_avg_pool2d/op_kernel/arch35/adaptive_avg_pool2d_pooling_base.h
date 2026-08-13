@@ -57,12 +57,9 @@ struct BlockParam {
     int64_t hoNum;
 };
 
-// int64 index math needs a two-register tensor; int32 fits one. Declared at namespace scope so
-// the free VF functions below can name it too (the class re-exports it as IndexRegType).
-template <typename ID_T>
-using AapIndexRegType = typename std::conditional<
-    IsSameType<ID_T, int64_t>::value, typename AscendC::MicroAPI::RegTensor<int64_t, AscendC::MicroAPI::RegTraitNumTwo>,
-    typename AscendC::MicroAPI::RegTensor<int32_t>>::type;
+// Index math runs in b32 on the vector unit. ID_T only selects between the vectorized b32 path
+// and a scalar wide-index fallback (see CalWKernelInfoDispatch): the A5 vector unit has no
+// >32-bit integer divide, so there is no int64 RegTensor variant of these index kernels.
 
 // ---------------------------------------------------------------------------
 // VF functions extracted from the base class vector-scope blocks. They must be
@@ -82,52 +79,62 @@ __simd_vf__ inline void ClearOutBufVf(__ubuf__ float* outAddr, uint16_t loopSize
     }
 }
 
-template <typename ID_T>
+// int64 index range: the A5 vector unit has no >32-bit integer divide (the compiler rejects it
+// with "Div of bitwidth greater than 32 not supported"), so the wide-index variant computes the
+// same wStart/wKerSize values with scalar arithmetic instead of a VF. Slower, but this path only
+// runs when hIn*hOut or wIn*wOut >= 2^31, and the results are identical to the vectorized b32
+// path below. [A5/DAV_3510]
+__aicore__ inline void CalWKernelInfoScalar(__ubuf__ int32_t* wStartAddr, __ubuf__ int32_t* wKerSizeAddr,
+                                            uint32_t dataLen, int64_t wIn, int64_t wOutDim)
+{
+    for (uint32_t wo = 0; wo < dataLen; wo++) {
+        int64_t start = (static_cast<int64_t>(wo) * wIn) / wOutDim;
+        int64_t end = ((static_cast<int64_t>(wo) + 1) * wIn + wOutDim - 1) / wOutDim;
+        // start <= wIn and end-start <= wIn, both far below 2^31, so the narrowing is exact.
+        wStartAddr[wo] = static_cast<int32_t>(start);
+        wKerSizeAddr[wo] = static_cast<int32_t>(end - start);
+    }
+}
+
 __simd_vf__ inline void CalWKernelInfoVf(__ubuf__ int32_t* wStartAddr, __ubuf__ int32_t* wKerSizeAddr,
                                          uint16_t loopSize, uint32_t dataLen, uint16_t vfLen, int64_t wIn,
                                          int64_t wOutDim)
 {
-    AapIndexRegType<ID_T> startIdxReg;
-    AapIndexRegType<ID_T> endIdxReg;
-    AapIndexRegType<ID_T> kerSizeReg;
-    AapIndexRegType<ID_T> dupReg;
-    // Pack narrows b64->b32 and only supports unsigned destinations; wStart/wKerSize
-    // are non-negative and far below 2^31, so the uint32->int32 store is value-preserving.
-    MicroAPI::RegTensor<uint32_t> startDstReg;
-    MicroAPI::RegTensor<uint32_t> kSizeDstReg;
+    MicroAPI::RegTensor<int32_t> startIdxReg;
+    MicroAPI::RegTensor<int32_t> endIdxReg;
+    MicroAPI::RegTensor<int32_t> kerSizeReg;
+    MicroAPI::RegTensor<int32_t> dupReg;
     MicroAPI::MaskReg calMask;
 
-    MicroAPI::Duplicate(dupReg, static_cast<ID_T>(wOutDim));
+    MicroAPI::Duplicate(dupReg, static_cast<int32_t>(wOutDim));
     for (uint16_t i = 0; i < loopSize; i++) {
-        if constexpr (IsSameType<ID_T, int64_t>::value) {
-            calMask = MicroAPI::UpdateMask<ID_T, MicroAPI::RegTraitNumTwo>(dataLen);
-        } else {
-            calMask = MicroAPI::UpdateMask<ID_T>(dataLen);
-        }
-        ID_T startIdx = i * vfLen;
+        calMask = MicroAPI::UpdateMask<int32_t>(dataLen);
+        int32_t startIdx = i * vfLen;
         MicroAPI::Arange(startIdxReg, startIdx);
-        MicroAPI::Adds(endIdxReg, startIdxReg, static_cast<ID_T>(1), calMask);
-        MicroAPI::Muls(startIdxReg, startIdxReg, static_cast<ID_T>(wIn), calMask);
-        MicroAPI::Muls(endIdxReg, endIdxReg, static_cast<ID_T>(wIn), calMask);
-        MicroAPI::Adds(endIdxReg, endIdxReg, static_cast<ID_T>(wOutDim - 1), calMask);
+        MicroAPI::Adds(endIdxReg, startIdxReg, static_cast<int32_t>(1), calMask);
+        MicroAPI::Muls(startIdxReg, startIdxReg, static_cast<int32_t>(wIn), calMask);
+        MicroAPI::Muls(endIdxReg, endIdxReg, static_cast<int32_t>(wIn), calMask);
+        MicroAPI::Adds(endIdxReg, endIdxReg, static_cast<int32_t>(wOutDim - 1), calMask);
 
         MicroAPI::Div(startIdxReg, startIdxReg, dupReg, calMask);
         MicroAPI::Div(endIdxReg, endIdxReg, dupReg, calMask);
         MicroAPI::Sub(kerSizeReg, endIdxReg, startIdxReg, calMask);
 
-        if constexpr (IsSameType<ID_T, int64_t>::value) {
-            // Narrow b64 indices to b32 for the int32 UB buffers. Under RegTraitNumTwo the
-            // low words of all 64 elements live in reg[0] (reg[1] holds the high words), so
-            // Pack reduces to a copy of reg[0] -- matching the vfLen=64 store stride and the
-            // b32 mask that UpdateMask<int64_t, RegTraitNumTwo> produces.
-            MicroAPI::Pack<uint32_t, ID_T, MicroAPI::HighLowPart::LOWEST>(startDstReg, startIdxReg);
-            MicroAPI::Pack<uint32_t, ID_T, MicroAPI::HighLowPart::LOWEST>(kSizeDstReg, kerSizeReg);
-            MicroAPI::DataCopy((__ubuf__ uint32_t*)wStartAddr + i * vfLen, startDstReg, calMask);
-            MicroAPI::DataCopy((__ubuf__ uint32_t*)wKerSizeAddr + i * vfLen, kSizeDstReg, calMask);
-        } else {
-            MicroAPI::DataCopy(wStartAddr + i * vfLen, startIdxReg, calMask);
-            MicroAPI::DataCopy(wKerSizeAddr + i * vfLen, kerSizeReg, calMask);
-        }
+        MicroAPI::DataCopy(wStartAddr + i * vfLen, startIdxReg, calMask);
+        MicroAPI::DataCopy(wKerSizeAddr + i * vfLen, kerSizeReg, calMask);
+    }
+}
+
+// Dispatches to the scalar wide-index path or the vectorized b32 path.
+template <typename ID_T>
+__aicore__ inline void CalWKernelInfoDispatch(__ubuf__ int32_t* wStartAddr, __ubuf__ int32_t* wKerSizeAddr,
+                                              uint16_t loopSize, uint32_t dataLen, uint16_t vfLen, int64_t wIn,
+                                              int64_t wOutDim)
+{
+    if constexpr (IsSameType<ID_T, int64_t>::value) {
+        CalWKernelInfoScalar(wStartAddr, wKerSizeAddr, dataLen, wIn, wOutDim);
+    } else {
+        CalWKernelInfoVf(wStartAddr, wKerSizeAddr, loopSize, dataLen, vfLen, wIn, wOutDim);
     }
 }
 
@@ -274,7 +281,6 @@ protected:
     uint32_t wOutAlign_;
 
     const TilingT* tilingData_;
-    using IndexRegType = AapIndexRegType<ID_T>;
 };
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>
@@ -412,7 +418,7 @@ __aicore__ inline void AdaptiveAvgPool2dPoolingBase<T, ID_T, NC_FACTOR, TilingT>
     uint16_t loopSize = ops::CeilDiv(static_cast<uint16_t>(wOut), vfLen);
     uint32_t dataLen = wOut;
 
-    CalWKernelInfoVf<ID_T>(wStartAddr, wKerSizeAddr, loopSize, dataLen, vfLen, wIn, wOutDim);
+    CalWKernelInfoDispatch<ID_T>(wStartAddr, wKerSizeAddr, loopSize, dataLen, vfLen, wIn, wOutDim);
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR, typename TilingT>

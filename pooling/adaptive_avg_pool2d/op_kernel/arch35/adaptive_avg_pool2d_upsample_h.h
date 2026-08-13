@@ -151,48 +151,56 @@ __simd_vf__ inline void UpsampleHAccumulateWUpsampleVf(__ubuf__ T* inputAddr, __
     }
 }
 
-template <typename ID_T>
+// Scalar wide-index counterpart: see CalWKernelInfoScalar in the pooling base for why the
+// int64 path cannot use a VF (no >32-bit vector divide on A5). Same wiWoStart/wiWoCount values.
+__aicore__ inline void UpsampleHCalWiToWoInfoScalar(__ubuf__ int32_t* wiWoStartAddr, __ubuf__ int32_t* wiWoCountAddr,
+                                                    uint32_t dataLen, int64_t wInDim, int64_t wOutDim)
+{
+    for (uint32_t wi = 0; wi < dataLen; wi++) {
+        int64_t start = (static_cast<int64_t>(wi) * wOutDim) / wInDim;
+        int64_t end = ((static_cast<int64_t>(wi) + 1) * wOutDim + wInDim - 1) / wInDim;
+        wiWoStartAddr[wi] = static_cast<int32_t>(start);
+        wiWoCountAddr[wi] = static_cast<int32_t>(end - start);
+    }
+}
+
 __simd_vf__ inline void UpsampleHCalWiToWoInfoVf(__ubuf__ int32_t* wiWoStartAddr, __ubuf__ int32_t* wiWoCountAddr,
                                                  uint16_t loopSize, uint32_t dataLen, uint16_t vfLen, int64_t wInDim,
                                                  int64_t wOutDim)
 {
-    AapIndexRegType<ID_T> startIdxReg;
-    AapIndexRegType<ID_T> endIdxReg;
-    AapIndexRegType<ID_T> countReg;
-    AapIndexRegType<ID_T> dupReg;
-    // See CalWKernelInfo: Pack narrows b64->b32 and requires an unsigned destination.
-    MicroAPI::RegTensor<uint32_t> startDstReg;
-    MicroAPI::RegTensor<uint32_t> countDstReg;
+    MicroAPI::RegTensor<int32_t> startIdxReg;
+    MicroAPI::RegTensor<int32_t> endIdxReg;
+    MicroAPI::RegTensor<int32_t> countReg;
+    MicroAPI::RegTensor<int32_t> dupReg;
     MicroAPI::MaskReg calMask;
 
-    MicroAPI::Duplicate(dupReg, static_cast<ID_T>(wInDim));
+    MicroAPI::Duplicate(dupReg, static_cast<int32_t>(wInDim));
     for (uint16_t i = 0; i < loopSize; i++) {
-        if constexpr (IsSameType<ID_T, int64_t>::value) {
-            calMask = MicroAPI::UpdateMask<ID_T, MicroAPI::RegTraitNumTwo>(dataLen);
-        } else {
-            calMask = MicroAPI::UpdateMask<ID_T>(dataLen);
-        }
-        ID_T startIdx = i * vfLen;
+        calMask = MicroAPI::UpdateMask<int32_t>(dataLen);
+        int32_t startIdx = i * vfLen;
         MicroAPI::Arange(startIdxReg, startIdx);
-        MicroAPI::Adds(endIdxReg, startIdxReg, static_cast<ID_T>(1), calMask);
-        MicroAPI::Muls(startIdxReg, startIdxReg, static_cast<ID_T>(wOutDim), calMask);
-        MicroAPI::Muls(endIdxReg, endIdxReg, static_cast<ID_T>(wOutDim), calMask);
-        MicroAPI::Adds(endIdxReg, endIdxReg, static_cast<ID_T>(wInDim - 1), calMask);
+        MicroAPI::Adds(endIdxReg, startIdxReg, static_cast<int32_t>(1), calMask);
+        MicroAPI::Muls(startIdxReg, startIdxReg, static_cast<int32_t>(wOutDim), calMask);
+        MicroAPI::Muls(endIdxReg, endIdxReg, static_cast<int32_t>(wOutDim), calMask);
+        MicroAPI::Adds(endIdxReg, endIdxReg, static_cast<int32_t>(wInDim - 1), calMask);
         MicroAPI::Div(startIdxReg, startIdxReg, dupReg, calMask);
         MicroAPI::Div(endIdxReg, endIdxReg, dupReg, calMask);
         MicroAPI::Sub(countReg, endIdxReg, startIdxReg, calMask);
 
-        if constexpr (IsSameType<ID_T, int64_t>::value) {
-            // Narrow b64 indices to b32; see CalWKernelInfo. Under RegTraitNumTwo
-            // reg[0] already holds the low words of all 64 elements.
-            MicroAPI::Pack<uint32_t, ID_T, MicroAPI::HighLowPart::LOWEST>(startDstReg, startIdxReg);
-            MicroAPI::Pack<uint32_t, ID_T, MicroAPI::HighLowPart::LOWEST>(countDstReg, countReg);
-            MicroAPI::DataCopy((__ubuf__ uint32_t*)wiWoStartAddr + i * vfLen, startDstReg, calMask);
-            MicroAPI::DataCopy((__ubuf__ uint32_t*)wiWoCountAddr + i * vfLen, countDstReg, calMask);
-        } else {
-            MicroAPI::DataCopy(wiWoStartAddr + i * vfLen, startIdxReg, calMask);
-            MicroAPI::DataCopy(wiWoCountAddr + i * vfLen, countReg, calMask);
-        }
+        MicroAPI::DataCopy(wiWoStartAddr + i * vfLen, startIdxReg, calMask);
+        MicroAPI::DataCopy(wiWoCountAddr + i * vfLen, countReg, calMask);
+    }
+}
+
+template <typename ID_T>
+__aicore__ inline void UpsampleHCalWiToWoInfoDispatch(__ubuf__ int32_t* wiWoStartAddr, __ubuf__ int32_t* wiWoCountAddr,
+                                                      uint16_t loopSize, uint32_t dataLen, uint16_t vfLen,
+                                                      int64_t wInDim, int64_t wOutDim)
+{
+    if constexpr (IsSameType<ID_T, int64_t>::value) {
+        UpsampleHCalWiToWoInfoScalar(wiWoStartAddr, wiWoCountAddr, dataLen, wInDim, wOutDim);
+    } else {
+        UpsampleHCalWiToWoInfoVf(wiWoStartAddr, wiWoCountAddr, loopSize, dataLen, vfLen, wInDim, wOutDim);
     }
 }
 
@@ -465,7 +473,7 @@ __aicore__ inline void AdaptiveAvgPool2dUpsampleH<T, ID_T, NC_FACTOR>::CalWiToWo
     uint16_t loopSize = ops::CeilDiv(static_cast<uint16_t>(wIn), vfLen);
     uint32_t dataLen = wIn;
 
-    UpsampleHCalWiToWoInfoVf<ID_T>(wiWoStartAddr, wiWoCountAddr, loopSize, dataLen, vfLen, wInDim, wOutDim);
+    UpsampleHCalWiToWoInfoDispatch<ID_T>(wiWoStartAddr, wiWoCountAddr, loopSize, dataLen, vfLen, wInDim, wOutDim);
 }
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
