@@ -864,7 +864,6 @@ bool ScatterNdUpdateTiling::IsPcieThrough()
 
 void ScatterNdUpdateTiling::DoOpTilingForDeterministicSplitCol()
 {
-    isPcieThrough_ = 1;
     isDeterminSimt_ = 0;
 
     usedCoreNumForCol_ = std::min(
