@@ -200,10 +200,30 @@ ge::graphStatus KlDivTargetLossGradTiling::DoOpTiling()
     const bool* getLogtarget = attrs->GetAttrPointer<bool>(LOGTARGET_INDEX);
     this->logTarget_ = (getLogtarget != nullptr) ? *getLogtarget : false;
     OP_LOGD(context_->GetNodeName(), "logTarget is %d", static_cast<int32_t>(this->logTarget_));
-    auto inputShape = context_->GetInputShape(INPUT_INPUT_INDEX);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape);
-    auto inputLabelShape = EnsureNotScalar(inputShape->GetStorageShape());
-    this->reducationCof_ = CalcReductionCof(inputLabelShape);
+    auto selfShapeInput = context_->GetInputShape(INPUT_INPUT_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, selfShapeInput);
+    auto targetShapeInput = context_->GetInputShape(INPUT_TARGET_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, targetShapeInput);
+    auto selfShape = EnsureNotScalar(selfShapeInput->GetStorageShape());
+    auto targetShape = EnsureNotScalar(targetShapeInput->GetStorageShape());
+
+    // 手动计算 broadcast(self, target)
+    size_t selfDimNum = selfShape.GetDimNum();
+    size_t targetDimNum = targetShape.GetDimNum();
+    size_t maxDimNum = (selfDimNum > targetDimNum) ? selfDimNum : targetDimNum;
+    gert::Shape broadcastLabelShape;
+    broadcastLabelShape.SetDimNum(maxDimNum);
+    for (size_t i = 0; i < maxDimNum; i++) {
+        int64_t selfDim = (i < maxDimNum - selfDimNum) ? 1 : selfShape.GetDim(i - (maxDimNum - selfDimNum));
+        int64_t targetDim = (i < maxDimNum - targetDimNum) ? 1 : targetShape.GetDim(i - (maxDimNum - targetDimNum));
+        if (selfDim != targetDim && selfDim != 1 && targetDim != 1) {
+            OP_LOGE(context_->GetNodeName(), "self shape and target shape can not broadcast");
+            return ge::GRAPH_FAILED;
+        }
+        broadcastLabelShape.SetDim(i, (selfDim > targetDim) ? selfDim : targetDim);
+    }
+    this->reducationCof_ = CalcReductionCof(broadcastLabelShape);
+
     OP_CHECK_IF(this->reducationCof_ < 0.0f, OP_LOGE(context_->GetNodeName(), "reducationCof must > 0"),
                 return ge::GRAPH_FAILED);
     if (input0DType == ge::DT_FLOAT16 || input0DType == ge::DT_BF16) {

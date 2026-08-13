@@ -89,12 +89,9 @@ struct KDTLGLogTargetFalse {
     using OpGradMulSelf = Bind<Vec::Mul<T>, OpGradWithReduction, OpCopySelfCast>; // gradOutput * self
     using OpTargetLog = Bind<Vec::Log<T>, OpCopyTargetCast>;                      // log(target)
     using OpXLogy = Bind<Vec::Mul<T>, OpGradWithReduction, OpTargetLog>;          // gradOutput * log(target)
-    using OpLogSubGrad = Bind<Vec::Sub<T>, OpXLogy, OpGradMulSelf>; // gradOutput * log(target) - gradOutput * self
-    using OpGradMulTarget = Bind<Vec::Mul<T>, OpGradWithReduction, OpCopyTargetCast>; // gradOutput * target
-    using OpGradMulTargetDivTarget = Bind<Vec::Div<T>, OpGradMulTarget,
-                                          OpCopyTargetCast>;                    // gradOutput * target / target
-    using OpCustom = Bind<Vec::Add<T>, OpLogSubGrad, OpGradMulTargetDivTarget>; // gradOutput * log(target) - gradOutput
-                                                                                // * self + gradOutput * target / target
+    using OpLogSubGrad = Bind<Vec::Sub<T>, OpXLogy,
+                              OpGradMulSelf>; // gradOutput * log(target) - gradOutput * self target
+    using OpCustom = Bind<Vec::Add<T>, OpLogSubGrad, OpGradWithReduction>;
 
     // 转换回输出类型
     using OpRes = Bind<Vec::Cast<U, T, CAST_MODE_RINT>, OpCustom>;

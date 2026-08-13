@@ -40,7 +40,7 @@ $$
 $$
 
 $$
-\text{grad\_input} = \text{softmax} \cdot \text{weight}^T \in \mathbb{R}^{BT \times H}
+\text{grad\_input} = \text{softmax} \cdot \text{weight} \in \mathbb{R}^{BT \times H}
 $$
 
 $$
