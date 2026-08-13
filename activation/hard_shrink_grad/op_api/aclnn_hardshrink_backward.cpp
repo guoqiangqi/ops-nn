@@ -27,6 +27,7 @@
 #include "aclnn_kernels/transdata.h"
 #include "opdev/op_dfx.h"
 #include "opdev/platform.h"
+#include "opdev/format_utils.h"
 #include "op_api/aclnn_util.h"
 
 using namespace op;
@@ -39,6 +40,12 @@ static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = 
                                                                                  op::DataType::DT_FLOAT16};
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_BF16, op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
+
+static bool IsPrivateFormat(ge::Format format)
+{
+    return format == ge::FORMAT_NC1HWC0 || format == ge::FORMAT_FRACTAL_Z || format == ge::FORMAT_NDC1HWC0 ||
+           format == ge::FORMAT_FRACTAL_Z_3D || format == ge::FORMAT_FRACTAL_NZ || format == ge::FORMAT_NC1HWC0_C04;
+}
 
 static inline const std::initializer_list<op::DataType>& GetDtypeSupportList()
 {
@@ -107,6 +114,25 @@ inline static bool CheckShape(const aclTensor* gradOutput, const aclTensor* self
     return true;
 }
 
+inline static bool CheckFormat(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gradInput)
+{
+    const auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (!Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+        return true;
+    }
+    OP_CHECK(
+        !::IsPrivateFormat(gradOutput->GetStorageFormat()),
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "HardshrinkBackward does not support private gradOutput format on RegBase."),
+        return false);
+    OP_CHECK(!::IsPrivateFormat(self->GetStorageFormat()),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "HardshrinkBackward does not support private self format on RegBase."),
+             return false);
+    OP_CHECK(!::IsPrivateFormat(gradInput->GetStorageFormat()),
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "HardshrinkBackward does not support private output format on RegBase."),
+             return false);
+    return true;
+}
+
 static bool CheckShapeBroadcast(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* gradInput,
                                 op::Shape& resultShape)
 {
@@ -126,7 +152,8 @@ static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* sel
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(gradOutput, self, lambd, gradInput), ACLNN_ERR_PARAM_INVALID);
 
-    // 3. ND算子不检查数据格式
+    // 3. RegBase kernel does not accept private storage formats.
+    CHECK_RET(CheckFormat(gradOutput, self, gradInput), ACLNN_ERR_PARAM_INVALID);
 
     // 4. 检查shape是否符合约束
     CHECK_RET(CheckShape(gradOutput, self, gradInput), ACLNN_ERR_PARAM_INVALID);
