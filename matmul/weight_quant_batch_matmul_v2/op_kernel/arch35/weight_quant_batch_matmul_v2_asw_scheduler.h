@@ -29,6 +29,7 @@
 
 #include "cmct/utils/common_utils.h"
 #include "cmct/utils/tuple_utils.h"
+#include "weight_quant_batch_matmul_v2_arch35_tiling_data.h"
 
 namespace WeightQuantBatchMatmulV2::Arch35 {
 
@@ -38,13 +39,8 @@ public:
     using BlockShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
     using BlockCoord = AscendC::Coord<int64_t, int64_t, int64_t, int64_t>;
     using ProblemShape = ProblemShape_;
-
-    struct Params {
-        int64_t baseM;
-        int64_t baseN;
-        int64_t mTailTile; // 尾窗口基本块 m 方向再切分数
-        int64_t nTailTile; // 尾窗口基本块 n 方向再切分数
-    };
+    // 与 host 侧 tiling data 布局一致，kernel 装配层指针直传后解引用按值传入
+    using Params = wqbmmv2_tiling::WeightQuantBatchMatmulV2AswSchParams;
 
     static constexpr int64_t WINDOW_LEN = 4;
 

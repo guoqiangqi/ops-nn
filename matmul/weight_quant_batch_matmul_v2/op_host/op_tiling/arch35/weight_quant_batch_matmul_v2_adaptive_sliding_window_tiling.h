@@ -92,13 +92,12 @@ protected:
     void SetBatchParams();
     wqbmmv2_tiling::L2CacheMode SetDisableL2cache(uint32_t mL1, uint32_t kaL1, uint32_t kbL1, uint32_t nL1) const;
     BasicTiling basicTiling_;
+    // 滑窗相关信息（ASW 单 batch 子模板复用，需保持 protected）
+    AdaptiveSlidingWindow adaptiveWin_;
 
 private:
     OptimizationAlgorithmSubCategory algorithmSubCategory_ = OptimizationAlgorithmSubCategory::ASW;
     Mte2Configuration mte2Config_ = Mte2Configuration::MTE2_INNER_SIZE_512_BUF_NUM_2;
-
-    // 滑窗相关信息
-    AdaptiveSlidingWindow adaptiveWin_;
 };
 } // namespace weight_quant_batch_matmul_v2
 } // namespace optiling

@@ -52,6 +52,7 @@ enum class OptimizationAlgorithmSubCategory : uint8_t {
     ANTI_REG_SCSC = 5,
     ITERATE_BATCH = 6,
     ITERATE_BATCH_NO_BATCH_OUT = 8,
+    ASW_SINGLE_BATCH = 9,
 };
 
 // 对应6-9位 fixp模板自定义组合

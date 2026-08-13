@@ -67,28 +67,16 @@ public:
     // x1,x2,x1Scale,x2Scale,bias,y
     using BlockOffset = AscendC::Shape<int64_t, int64_t, int64_t, int64_t, int64_t, int64_t>;
     using CoordClass = Coordinate<transA, transB, CubeFormat::ND, FormatB, CubeFormat::ND>;
-    using BlockSchedulerParams = typename BlockSchedulerOp::Params;
-
-    // batch == 1 场景：batch 各维与 biasThreeDim 恒为定值，不再占用 tiling 字段
-    struct WQBmmTiling {
-        uint32_t x2QuantMode;
-        uint32_t kAL1;
-        uint32_t kBL1;
-        uint32_t nBufferNum;
-        uint32_t baseM;
-        uint32_t baseN;
-        uint32_t baseK;
-        uint32_t isBias;
-        uint32_t dbL0C;
-        uint32_t shiftValue;
-        uint32_t l2CacheDisable;
-    };
+    // batch == 1 场景：batch 各维与 biasThreeDim 恒为定值，不再占用 tiling 字段；
+    // 布局与 host 侧 tiling data 一致，装配层指针直传
+    using WQBmmTiling = wqbmmv2_tiling::WeightQuantBatchMatmulV2AswKernelTiling;
+    using BlockSchedulerParams = wqbmmv2_tiling::WeightQuantBatchMatmulV2AswSchParams;
 
     struct Params {
         ProblemShape problemShape;
         BlockMmadParams mmadParams;
-        BlockSchedulerParams schParams;
-        WQBmmTiling wqbmmParams;
+        const BlockSchedulerParams* schParams;
+        const WQBmmTiling* wqbmmParams;
     };
 
     __aicore__ inline void operator()(const Params& params) { Run(params); }
@@ -96,15 +84,15 @@ public:
     __aicore__ inline void Run(const Params& params)
     {
         Init(params);
-        BlockSchedulerOp bs(params.problemShape, params.schParams);
+        BlockSchedulerOp bs(params.problemShape, *params.schParams);
         problemShape_ = {params.problemShape.m, params.problemShape.n, params.problemShape.k};
 
-        BlockShape l0TileShape{params.wqbmmParams.baseM, params.wqbmmParams.baseN, params.wqbmmParams.baseK, 0};
-        bool enableL0CPingPong = (params.wqbmmParams.dbL0C > 1);
-        mmadOp_.Init(problemShape_, l0TileShape, params.wqbmmParams.kAL1, params.wqbmmParams.kBL1,
-                     params.wqbmmParams.nBufferNum,
-                     static_cast<QuantMode>(params.wqbmmParams.x2QuantMode), isBias_, enableL0CPingPong,
-                     static_cast<uint8_t>(params.wqbmmParams.shiftValue));
+        BlockShape l0TileShape{params.wqbmmParams->baseM, params.wqbmmParams->baseN, params.wqbmmParams->baseK, 0};
+        bool enableL0CPingPong = (params.wqbmmParams->dbL0C > 1);
+        mmadOp_.Init(problemShape_, l0TileShape, params.wqbmmParams->kAL1, params.wqbmmParams->kBL1,
+                     params.wqbmmParams->nBufferNum,
+                     static_cast<QuantMode>(params.wqbmmParams->x2QuantMode), isBias_, enableL0CPingPong,
+                     static_cast<uint8_t>(params.wqbmmParams->shiftValue));
 
         ProcessSingleBatch(params, bs);
     }
@@ -118,28 +106,28 @@ private:
         aGlobal_.SetGlobalBuffer((__gm__ AType*)params.mmadParams.aGmAddr);
         bGlobal_.SetGlobalBuffer((__gm__ BType*)params.mmadParams.bGmAddr);
         cGlobal_.SetGlobalBuffer((__gm__ CType*)params.mmadParams.cGmAddr);
-        if (params.wqbmmParams.isBias == 1) {
+        if (params.wqbmmParams->isBias == 1) {
             isBias_ = true;
             biasGlobal_.SetGlobalBuffer((__gm__ BiasType*)params.mmadParams.biasGmAddr);
         }
         x2ScaleGlobal_.SetGlobalBuffer((__gm__ X2ScaleType*)params.mmadParams.x2ScaleGmAddr);
-        if (static_cast<QuantMode>(params.wqbmmParams.x2QuantMode) == QuantMode::PERTENSOR_MODE) {
+        if (static_cast<QuantMode>(params.wqbmmParams->x2QuantMode) == QuantMode::PERTENSOR_MODE) {
             scaleScalar_ = x2ScaleGlobal_.GetValue(0);
         }
         // L2 cache hint（仅5102生效）
         SetL2CacheHintHelper<AType, BType, BiasType, CType>(
-            static_cast<wqbmmv2_tiling::L2CacheMode>(params.wqbmmParams.l2CacheDisable), aGlobal_, bGlobal_);
+            static_cast<wqbmmv2_tiling::L2CacheMode>(params.wqbmmParams->l2CacheDisable), aGlobal_, bGlobal_);
     }
 
     __aicore__ inline void ProcessSingleBatch(const Params& params, BlockSchedulerOp& bs)
     {
         CoordClass coord(params.problemShape.m, params.problemShape.n, params.problemShape.k,
-                         params.wqbmmParams.baseM, params.wqbmmParams.baseN, params.wqbmmParams.baseK);
+                         params.wqbmmParams->baseM, params.wqbmmParams->baseN, params.wqbmmParams->baseK);
         BlockCoord blockIdx;
         // 尾窗口基本块再切分：尾轮存在空闲核时，将尾块按 mTailTile * nTailTile 分摊给更多核
-        if ((bs.GetEndBlockIdx() + 1) * params.schParams.mTailTile * params.schParams.nTailTile <=
+        if ((bs.GetEndBlockIdx() + 1) * params.schParams->mTailTile * params.schParams->nTailTile <=
             AscendC::GetBlockNum()) {
-            bs.UpdateTailTile(params.schParams.mTailTile, params.schParams.nTailTile);
+            bs.UpdateTailTile(params.schParams->mTailTile, params.schParams->nTailTile);
         }
         while (bs.GetTileIdx(blockIdx)) {
             BlockShape singleShape = bs.GetBlockShape(blockIdx);
@@ -152,7 +140,7 @@ private:
                 Get<IDX_M_TAIL_SPLIT_TILEIDX>(singleShape), Get<IDX_N_TAIL_SPLIT_TILEIDX>(singleShape),
                 loadBalanceInfo);
 
-            if (static_cast<QuantMode>(params.wqbmmParams.x2QuantMode) == QuantMode::PERCHANNEL_MODE) { // perchannel
+            if (static_cast<QuantMode>(params.wqbmmParams->x2QuantMode) == QuantMode::PERCHANNEL_MODE) { // perchannel
                 mmadOp_(aGlobal_[Get<IDX_A_OFFSET>(blockOffset_)], bGlobal_[Get<IDX_B_OFFSET>(blockOffset_)],
                         x2ScaleGlobal_[Get<IDX_X2SCALE_OFFSET>(blockOffset_)],
                         biasGlobal_[Get<IDX_BIAS_OFFSET>(blockOffset_)],

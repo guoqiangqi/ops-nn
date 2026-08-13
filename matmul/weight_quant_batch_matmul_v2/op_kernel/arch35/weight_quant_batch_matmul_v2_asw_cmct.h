@@ -65,31 +65,18 @@ __aicore__ inline void WeightQuantBmmV2AswCmctKernel(GM_ADDR x, GM_ADDR weight, 
     using BlockEpilogue = Block::BlockEpilogueEmpty;
     using MatmulKernel = WeightQuantBmmV2AswCubeKernel<MatmulShape, BlockMmad, BlockEpilogue>;
 
-    const auto* tiling = static_cast<const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams*>(tilingData);
-    const auto& mmTiling = tiling->matmulTiling;
+    const auto* tiling =
+        static_cast<const wqbmmv2_tiling::WeightQuantBatchMatmulV2AswCmctTilingData*>(tilingData);
 
-    // 仅支持 batch == 1：多 batch 场景由 iterbatch 模板承接，此处不再做 batch 字段映射
-    using WQBmmTiling = typename MatmulKernel::WQBmmTiling;
-    WQBmmTiling wqParams{antiQuantType == QuantType::PER_CHANNEL ?
-                             static_cast<uint32_t>(QuantMode::PERCHANNEL_MODE) :
-                             static_cast<uint32_t>(QuantMode::PERTENSOR_MODE),
-                         static_cast<uint32_t>(mmTiling.stepKa * mmTiling.baseK),  // kAL1
-                         static_cast<uint32_t>(mmTiling.stepKb * mmTiling.baseK),  // kBL1
-                         2,                                                        // nBufferNum: A/B L1双buffer
-                         static_cast<uint32_t>(mmTiling.baseM),
-                         static_cast<uint32_t>(mmTiling.baseN),
-                         static_cast<uint32_t>(mmTiling.baseK),
-                         static_cast<uint32_t>(mmTiling.isBias),
-                         static_cast<uint32_t>(mmTiling.dbL0C),
-                         tiling->shiftValue,
-                         static_cast<uint32_t>(tiling->l2CacheDisable)};
-
+    // 仅支持 batch == 1：多 batch 场景由 iterbatch/旧手写 ASW kernel 承接；
+    // tiling 布局与 kernel 参数布局一致，schParams/wqTiling 指针直传，无适配层
     using Params = typename MatmulKernel::Params;
     // problemShape 的 batch 固定为 1，kernel 恒走单 batch 路径
-    Params params = {{mmTiling.M, mmTiling.N, mmTiling.Ka, 1},                        // m n k batch（固定为1）
-                     {x, weight, y, bias, nullptr, antiquantScale},                   // gm addr
-                     {mmTiling.baseM, mmTiling.baseN, tiling->mTailTile, tiling->nTailTile}, // scheduler params
-                     wqParams};
+    Params params = {{static_cast<int64_t>(tiling->mSize), static_cast<int64_t>(tiling->nSize),
+                      static_cast<int64_t>(tiling->kSize), 1},       // m n k batch（固定为1）
+                     {x, weight, y, bias, nullptr, antiquantScale},  // gm addr
+                     &tiling->schParams,                             // scheduler 参数指针直传
+                     &tiling->wqTiling};                             // WQBmmTiling 指针直传
     MatmulKernel mm;
     mm(params);
 }
