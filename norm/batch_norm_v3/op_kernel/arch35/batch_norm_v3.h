@@ -692,8 +692,8 @@ private:
 
     static constexpr uint32_t VL_F32 = VECTOR_REG_WIDTH / sizeof(float);
 
-    float epsilon = 1e-5;
-    float momentum = 0.1;
+    float epsilon = DEFAULT_EPSILON;
+    float momentum = DEFAULT_MOMENTUM;
     float besselCorrectionFactor;
     float oneSubMomentum;
 

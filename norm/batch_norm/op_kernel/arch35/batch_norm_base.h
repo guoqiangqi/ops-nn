@@ -48,6 +48,12 @@ constexpr static int64_t NDDMA_THRESHOLD = 32;
 constexpr static int64_t NDDMA_SECOND_DIM = 1;
 constexpr static int64_t NDDMA_THIRD_DIM = 2;
 constexpr static int64_t NDDMA_DIM_NUM = 3;
+constexpr static float DEFAULT_EPSILON = 1e-5f;
+constexpr static float DEFAULT_MOMENTUM = 0.1f;
+constexpr static float NR_HALF = 0.5f;
+constexpr static float NR_THREE_HALVES = 1.5f;
+constexpr static float NR_NEG_HALF = -0.5f;
+constexpr static float NR_NEG_ONE = -1.0f;
 constexpr static AscendC::MicroAPI::CastTrait castTraitB162B32 = {
     AscendC::MicroAPI::RegLayout::ZERO,
     AscendC::MicroAPI::SatMode::UNKNOWN,

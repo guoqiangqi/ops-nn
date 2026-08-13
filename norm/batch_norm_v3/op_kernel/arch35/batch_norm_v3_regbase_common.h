@@ -40,6 +40,12 @@ constexpr static uint32_t BATCH_NORM_V3_INDEX_FOUR = 4;
 constexpr static uint32_t BATCH_NORM_V3_INDEX_EIGHT = 8;
 constexpr static uint32_t BATCH_NORM_V3_INDEX_SIXTEEN = 16;
 constexpr static int64_t MERGED_QUE_NODE_NUM = 2;
+constexpr static float DEFAULT_EPSILON = 1e-5f;
+constexpr static float DEFAULT_MOMENTUM = 0.1f;
+constexpr static float NR_HALF = 0.5f;
+constexpr static float NR_THREE_HALVES = 1.5f;
+constexpr static float NR_NEG_HALF = -0.5f;
+constexpr static float NR_NEG_ONE = -1.0f;
 constexpr static float BATCH_NORM_V3_POS_INF = 3.40282366920938E+38;
 
 constexpr static AscendC::MicroAPI::CastTrait castTraitB162B32 = {
@@ -978,10 +984,10 @@ __aicore__ inline void CalculateRunningMeanVarWithRstdVF(
         uint32_t sreg2 = currentANum;
         for (uint16_t k = 0; k < aLoop; k++) {
             pregLoop = UpdateMask<float>(sreg2);
-            Duplicate(scalar1, float(0.5), pregLoop);
+            Duplicate(scalar1, NR_HALF, pregLoop);
             Duplicate(scalarInf, BATCH_NORM_V3_POS_INF, pregLoop);
             Duplicate(scalarZero, float(0.0), pregLoop);
-            Duplicate(t1, float(1.5), pregLoop);
+            Duplicate(t1, NR_THREE_HALVES, pregLoop);
             Duplicate(s, float(1.0), pregLoop);
             if constexpr (!IsSameType<T_RUNNING_MEAN, float>::value) {
                 RegTensor<T_RUNNING_MEAN> runningVarTmp;
@@ -1008,13 +1014,13 @@ __aicore__ inline void CalculateRunningMeanVarWithRstdVF(
             Adds(var, var, epsilon, pregLoop);
             Div(r, one, var, pregLoop);
             Sqrt(y, r, pregLoop);
-            Muls(t, var, float(-0.5), pregLoop);
+            Muls(t, var, NR_NEG_HALF, pregLoop);
             Mul(t, t, y, pregLoop);
             Mula(t1, t, y, pregLoop);
             Mul(rstd, y, t1, pregLoop);
-            Muls(t3, var, float(-1.0), pregLoop);
+            Muls(t3, var, NR_NEG_ONE, pregLoop);
             Mula(s, t3, r, pregLoop);
-            Muls(t4, rstd, float(-1.0), pregLoop);
+            Muls(t4, rstd, NR_NEG_ONE, pregLoop);
             Mula(r, t4, rstd, pregLoop);
             Mula(s, var, r, pregLoop);
             Mul(s, s, rstd, pregLoop);

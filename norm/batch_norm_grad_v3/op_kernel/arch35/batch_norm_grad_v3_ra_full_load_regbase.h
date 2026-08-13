@@ -168,9 +168,9 @@ public:
         LocalTensor<WEIGHT_TYPE> dbeta = dbetaOutQue_.template AllocTensor<WEIGHT_TYPE>();
         LocalTensor<WEIGHT_TYPE> dgamma = dgammaOutQue_.template AllocTensor<WEIGHT_TYPE>();
         LocalTensor<DY_TYPE> dx = dxOutQue_.template AllocTensor<DY_TYPE>();
-        uint16_t outerLoop = (factor + 63) / 64;
+        uint16_t outerLoop = (factor + ELEM_PER_REP_FP32 - 1) / ELEM_PER_REP_FP32;
         uint16_t innerLoop = rDim_;
-        uint32_t outerStride = 64;
+        uint32_t outerStride = ELEM_PER_REP_FP32;
         uint32_t innerStride = stride;
         float reciprocal = 1.0f / (float)rDim_;
 

@@ -56,8 +56,8 @@ protected:
 
 private:
     BatchNormGradV3FullLoadTilingData tilingData_;
-    const int64_t fullloadTrainLimit = 12000;
-    const int64_t fullloadInferLimit = 16000;
+    static constexpr int64_t fullloadTrainLimit = 12000;
+    static constexpr int64_t fullloadInferLimit = 16000;
 };
 
 ge::graphStatus BatchNormGradV3FullLoadTiling::DoOpTiling()

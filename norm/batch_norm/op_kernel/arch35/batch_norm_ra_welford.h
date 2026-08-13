@@ -783,10 +783,10 @@ private:
             uint32_t sreg2 = currentANum;
             for (uint16_t k = 0; k < aLoop; k++) {
                 pregLoop = UpdateMask<float>(sreg2);
-                Duplicate(scalar1, float(0.5), pregLoop);
+                Duplicate(scalar1, NR_HALF, pregLoop);
                 Duplicate(scalarInf, POS_INF, pregLoop);
                 Duplicate(scalarZero, float(0.0), pregLoop);
-                Duplicate(t1, float(1.5), pregLoop);
+                Duplicate(t1, NR_THREE_HALVES, pregLoop);
                 Duplicate(s, float(1.0), pregLoop);
                 // running var
                 LoadAlign(var, ((__ubuf__ float*)batchRstdInUbAddr + k * VL_FP32));
@@ -804,13 +804,13 @@ private:
                 Adds(var, var, epsilon, pregLoop);
                 Div(r, one, var, pregLoop);
                 Sqrt(y, r, pregLoop);
-                Muls(t, var, float(-0.5), pregLoop);
+                Muls(t, var, NR_NEG_HALF, pregLoop);
                 Mul(t, t, y, pregLoop);                // -0.5 * x * y
                 Mula(t1, t, y, pregLoop);              // 1.5 + (-0.5 * x * y) * y
                 Mul(rstd, y, t1, pregLoop);            // y = y * (1.5 - 0.5 * x * y)
-                Muls(t3, var, float(-1.0), pregLoop);  // -1 * x
+                Muls(t3, var, NR_NEG_ONE, pregLoop);  // -1 * x
                 Mula(s, t3, r, pregLoop);              // 1 + (-1) * x * r
-                Muls(t4, rstd, float(-1.0), pregLoop); // (-1) * y
+                Muls(t4, rstd, NR_NEG_ONE, pregLoop); // (-1) * y
                 Mula(r, t4, rstd, pregLoop);           // r + (-1) * y * y
                 Mula(s, var, r, pregLoop);             // s + x * t
                 Mul(s, s, rstd, pregLoop);             // e * y
@@ -994,8 +994,8 @@ private:
     static constexpr uint32_t ROW_SIX_OFFSET = 6;
     static constexpr uint32_t ROW_SEVEN_OFFSET = 7;
 
-    float epsilon = 1e-5;
-    float momentum = 0.1;
+    float epsilon = DEFAULT_EPSILON;
+    float momentum = DEFAULT_MOMENTUM;
     float besselCorrectionFactor;
     float oneSubMomentum;
     float nFactor;
