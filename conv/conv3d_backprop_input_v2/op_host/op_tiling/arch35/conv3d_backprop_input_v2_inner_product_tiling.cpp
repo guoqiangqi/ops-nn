@@ -1976,7 +1976,7 @@ bool Conv3DDXV2InnerProductTiling::PrintInputsAttrs(optiling::Conv3DBackpropInpu
 }
 
 void Conv3DDXV2InnerProductTiling::PrintOpAttrs(const std::string& opName,
-                                                conv_bp_v2_kernel::TConv3DInputV2Tiling& tiling)
+                                                optiling::Conv3DBackpropInputArch35TilingData& tiling)
 {
     auto stridesShape = GetAttrVector(context_, strideIndex, kConv3DbpDim, "strides");
     // pads打印需要修改，可能从padding获取

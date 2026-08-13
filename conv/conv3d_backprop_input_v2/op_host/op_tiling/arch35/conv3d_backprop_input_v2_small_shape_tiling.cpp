@@ -116,15 +116,13 @@ ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-void Conv3DDXV2SmallShapeTiling::EvalBaseMNCandidate(uint64_t i, uint64_t j, uint64_t hwI, uint64_t batchDepth,
-                                                     uint64_t kernelHW, uint64_t& maxTotalCnt, uint64_t& minTotalCnt,
-                                                     uint64_t& minL1LoadSize, L0TilingParams& l0Params,
-                                                     uint64_t& singleCoreM)
+void Conv3DDXV2SmallShapeTiling::EvalBaseMNCandidate(uint64_t i, uint64_t j, BaseMNSearchCtx& ctx,
+                                                     L0TilingParams& l0Params, uint64_t& singleCoreM)
 {
-    uint64_t tmpBaseM = Ops::Base::CeilAlign(Ops::Base::CeilDiv(hwI, i), static_cast<uint64_t>(tilingRunInfo_.m0));
+    uint64_t tmpBaseM = Ops::Base::CeilAlign(Ops::Base::CeilDiv(ctx.hwI, i), static_cast<uint64_t>(tilingRunInfo_.m0));
     uint64_t tmpSingleCoreM = tmpBaseM;
     uint64_t alignedWiAl1 = std::max(tmpBaseM / runInfo_.dedx_w, ONE_U64) * runInfo_.dedx_w;
-    if (Ops::Base::CeilDiv(hwI, alignedWiAl1) == Ops::Base::CeilDiv(hwI, tmpBaseM)) {
+    if (Ops::Base::CeilDiv(ctx.hwI, alignedWiAl1) == Ops::Base::CeilDiv(ctx.hwI, tmpBaseM)) {
         tmpSingleCoreM = alignedWiAl1;
         tmpBaseM = Ops::Base::CeilAlign(alignedWiAl1, static_cast<uint64_t>(tilingRunInfo_.m0));
     }
@@ -133,21 +131,21 @@ void Conv3DDXV2SmallShapeTiling::EvalBaseMNCandidate(uint64_t i, uint64_t j, uin
     if (tmpBaseM * tmpBaseN * ge::GetSizeByDataType(ge::DT_FLOAT) > platformInfo_.l0_c_size) {
         return;
     }
-    uint64_t tmpTotalCnt = batchDepth * Ops::Base::CeilDiv(hwI, tmpSingleCoreM) *
+    uint64_t tmpTotalCnt = ctx.batchDepth * Ops::Base::CeilDiv(ctx.hwI, tmpSingleCoreM) *
                            Ops::Base::CeilDiv(tilingRunInfo_.nValue, tmpBaseN);
     uint64_t tmpMaxTotalCnt = Ops::Base::CeilAlign(tmpTotalCnt, static_cast<uint64_t>(coreNum_));
-    if (tmpMaxTotalCnt > maxTotalCnt) {
+    if (tmpMaxTotalCnt > ctx.maxTotalCnt) {
         return;
     }
     // 1.少计算一轮为更好策略
     // 1.同样计算轮次的，载入量更均衡的为更好策略
-    uint64_t tmpL1LoadSize = dtypeByteL0b_ * (tmpBaseN * kernelHW * runInfo_.dedy_cout) +
+    uint64_t tmpL1LoadSize = dtypeByteL0b_ * (tmpBaseN * ctx.kernelHW * runInfo_.dedy_cout) +
                              dtypeByteL0a_ * (static_cast<uint64_t>(CalFmapH(tmpSingleCoreM)) * runInfo_.dedy_w *
                                               runInfo_.stride_w * runInfo_.dedy_cout);
-    if (tmpMaxTotalCnt < maxTotalCnt || (tmpTotalCnt >= minTotalCnt && tmpL1LoadSize <= minL1LoadSize)) {
-        maxTotalCnt = tmpMaxTotalCnt;
-        minTotalCnt = tmpTotalCnt;
-        minL1LoadSize = tmpL1LoadSize;
+    if (tmpMaxTotalCnt < ctx.maxTotalCnt || (tmpTotalCnt >= ctx.minTotalCnt && tmpL1LoadSize <= ctx.minL1LoadSize)) {
+        ctx.maxTotalCnt = tmpMaxTotalCnt;
+        ctx.minTotalCnt = tmpTotalCnt;
+        ctx.minL1LoadSize = tmpL1LoadSize;
         l0Params.baseM = tmpBaseM;
         l0Params.baseN = tmpBaseN;
         singleCoreM = tmpSingleCoreM;
@@ -159,29 +157,29 @@ void Conv3DDXV2SmallShapeTiling::AdjustSingleCoreAndL0Info(CoreTilingParams& cor
     // 内积模板不切K，stepM和stepN固定为1
     coreParams.singleCoreCout = static_cast<uint32_t>(runInfo_.dedy_cout_g);
     coreParams.singleCoreM = l0Params.baseM;
-    uint64_t batchDepth = static_cast<uint64_t>(runInfo_.batch_n) * runInfo_.dedx_d;
-    uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
-    uint64_t kernelHW = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
+    BaseMNSearchCtx ctx;
+    ctx.batchDepth = static_cast<uint64_t>(runInfo_.batch_n) * runInfo_.dedx_d;
+    ctx.hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
+    ctx.kernelHW = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
     // 分核不均时，总耗时等效于最慢的核乘以核数
-    uint64_t minTotalCnt = batchDepth * Ops::Base::CeilDiv(hwI, static_cast<uint64_t>(l0Params.baseM)) *
-                           Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(l0Params.baseN));
-    uint64_t maxTotalCnt = Ops::Base::CeilAlign(minTotalCnt, static_cast<uint64_t>(coreNum_));
-    uint64_t minL1LoadSize = dtypeByteL0b_ * (l0Params.baseN * kernelHW * runInfo_.dedy_cout) +
-                             dtypeByteL0a_ * (static_cast<uint64_t>(CalFmapH(l0Params.baseM)) * runInfo_.dedy_w *
-                                              runInfo_.stride_w * runInfo_.dedy_cout);
+    ctx.minTotalCnt = ctx.batchDepth * Ops::Base::CeilDiv(ctx.hwI, static_cast<uint64_t>(l0Params.baseM)) *
+                      Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(l0Params.baseN));
+    ctx.maxTotalCnt = Ops::Base::CeilAlign(ctx.minTotalCnt, static_cast<uint64_t>(coreNum_));
+    ctx.minL1LoadSize = dtypeByteL0b_ * (l0Params.baseN * ctx.kernelHW * runInfo_.dedy_cout) +
+                        dtypeByteL0a_ * (static_cast<uint64_t>(CalFmapH(l0Params.baseM)) * runInfo_.dedy_w *
+                                         runInfo_.stride_w * runInfo_.dedy_cout);
     // 基本块小于64进入MTE1和scalar bound的区间，暂不从这个区间寻找负载均衡收益
     uint32_t maxBaseM = tilingRunInfo_.nValue <= static_cast<uint64_t>(tilingRunInfo_.n0) ? BASIC_BLOCK_SIZE_512 :
                                                                                             MAX_BASE_MN;
     uint32_t maxBaseN = tilingRunInfo_.mValue <= static_cast<uint64_t>(tilingRunInfo_.m0) ? BASIC_BLOCK_SIZE_512 :
                                                                                             MAX_BASE_MN;
-    uint64_t minMCnt = Ops::Base::CeilDiv(hwI, static_cast<uint64_t>(maxBaseM));
-    uint64_t maxMCnt = Ops::Base::CeilDiv(hwI, static_cast<uint64_t>(BASIC_BLOCK_SIZE_64));
+    uint64_t minMCnt = Ops::Base::CeilDiv(ctx.hwI, static_cast<uint64_t>(maxBaseM));
+    uint64_t maxMCnt = Ops::Base::CeilDiv(ctx.hwI, static_cast<uint64_t>(BASIC_BLOCK_SIZE_64));
     uint64_t minNCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(maxBaseN));
     uint64_t maxNCnt = Ops::Base::CeilDiv(tilingRunInfo_.nValue, static_cast<uint64_t>(BASIC_BLOCK_SIZE_64));
     for (uint64_t i = minMCnt; i <= maxMCnt; ++i) {
         for (uint64_t j = minNCnt; j <= maxNCnt; ++j) {
-            EvalBaseMNCandidate(i, j, hwI, batchDepth, kernelHW, maxTotalCnt, minTotalCnt, minL1LoadSize, l0Params,
-                                coreParams.singleCoreM);
+            EvalBaseMNCandidate(i, j, ctx, l0Params, coreParams.singleCoreM);
         }
     }
     AdjustBaseMNK(l0Params, tilingRunInfo_);
