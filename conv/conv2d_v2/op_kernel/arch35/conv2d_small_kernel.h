@@ -84,6 +84,7 @@ protected:
     __aicore__ inline void MmadAccumulateTile(LocalTensor<FmapT>& al1, LocalTensor<WeightT>& bl1,
                                               LocalTensor<L0cT>& cl0, uint32_t curMAlign, uint32_t mmadN,
                                               uint32_t kL0MaxIter);
+    __aicore__ inline void InitMmadParams(MmadParams& mp, uint32_t m, uint32_t n);
     __aicore__ inline void CopyOutResult(LocalTensor<L0cT>& cl0, GM_ADDR y, const ExtendParams* extendParams,
                                          uint32_t outOff, uint32_t fpMSize, uint32_t curMAlign, uint32_t fpDnNum,
                                          uint32_t fpDstDnStride);
@@ -366,6 +367,22 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
           bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
 __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                                         WeightFmt, IsHwMode>::InitMmadParams(MmadParams& mp, uint32_t m, uint32_t n)
+{
+#if defined(__DAV_35_FAMILY__)
+    if constexpr (AscendC::IsSameType<FmapType, half>::value) {
+        mp.fixShiftVal = tiling_->fixedShiftValue;
+    }
+#endif
+    mp.m = m;
+    mp.n = n;
+    mp.cmatrixInitVal = !(tiling_->hasBias);
+    mp.cmatrixSource = (tiling_->hasBias != 0);
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, ConvFormat WeightFmt, bool IsHwMode>
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
                                          WeightFmt, IsHwMode>::MmadAccumulateTile(LocalTensor<FmapT>& al1,
                                                                                   LocalTensor<WeightT>& bl1,
                                                                                   LocalTensor<L0cT>& cl0,
@@ -373,15 +390,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                                                                                   uint32_t kL0MaxIter)
 {
     MmadParams mp;
-#if defined(__DAV_35_FAMILY__)
-    if constexpr (AscendC::IsSameType<FmapType, half>::value) {
-        mp.fixShiftVal = tiling_->fixedShiftValue;
-    }
-#endif
-    mp.m = curMAlign;
-    mp.n = mmadN;
-    mp.cmatrixInitVal = !(tiling_->hasBias);
-    mp.cmatrixSource = (tiling_->hasBias != 0);
+    InitMmadParams(mp, curMAlign, mmadN);
 
     SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
     SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
