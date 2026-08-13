@@ -911,6 +911,14 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 DumpTensor(grpScale, 64, 8);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
+            /* P16 (desc=65/66): core1 L0C after Mmad and x2 L1 after load.
+             * scale OK but VDEQ16=inf -> suspect L0C garbage (L0A/L0B load). */
+            if (GetBlockIdx() == 1 && cubeCount_ == 0 && loopK == 0) {
+                AscendC::PipeBarrier<PIPE_ALL>();
+                DumpTensor(l0c, 65, 16);
+                DumpTensor(x2L1Buf_.Get<int8_t>(), 66, 32);
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
 #endif
 
             if (loopK == 0) {
