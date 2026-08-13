@@ -8,125 +8,179 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
+"""TensorFlow competitor Golden for Kernel and GEIR test paths.
+
+Kernel and GEIR pass ``numpy.ndarray`` inputs to ``golden`` and share the
+``max_pool_3d_grad_grad`` registration key.  The optional third-party provider
+receives TensorFlow tensors and calls the same TensorFlow RawOp.
+
+TensorFlow 2.21 CPU has no FP16 kernel for ``MaxPool3DGradGrad``.  This spec
+therefore computes the TensorFlow reference in FP32 and casts the result back
+to FP16.  It is suitable for the standard TensorFlow-compatible path.  It does
+not reproduce the legacy Ascend fallback for unmatched/NaN ``orig_y`` values
+or the visible SAME-padding sentinel behavior of the original NumPy Golden.
+"""
 
 import numpy as np
+import tensorflow as tf
 
 
-__golden__ = {
-    "kernel": {"max_pool_3d_grad_grad": "max_pool_3d_grad_grad_golden"},
+__spec__ = {
+    "max_pool_3d_grad_grad": "MaxPool3DGradGradKernelGeirSpec",
+    "MaxPool3DGradGrad": "MaxPool3DGradGradKernelGeirSpec",
 }
 
 
-def _parse_spatial(values, name):
-    values = tuple(int(v) for v in values)
+def _canonical_5d(values, name):
+    """Convert a scalar/3D/5D pooling attribute to TensorFlow NDHWC form."""
+    values = tuple(int(value) for value in values)
     if len(values) == 1:
-        out = (values[0],) * 3
+        spatial = values * 3
     elif len(values) == 3:
-        out = values
+        spatial = values
     elif len(values) == 5:
         if values[0] != 1 or values[4] != 1:
             raise ValueError(f"{name} must not pool N/C axes")
-        out = values[1:4]
+        spatial = values[1:4]
     else:
         raise ValueError(f"{name} length must be 1, 3 or 5")
-    if any(v <= 0 for v in out):
+    if any(value <= 0 for value in spatial):
         raise ValueError(f"{name} spatial values must be positive")
-    return out
+    return [1, spatial[0], spatial[1], spatial[2], 1]
 
 
-def max_pool_3d_grad_grad_golden(
-    orig_x, orig_y, grads, *, ksize, strides, pads, data_format="NDHWC", **kwargs
+def _padding_from_pads(pads):
+    pads = tuple(int(value) for value in pads)
+    if len(pads) != 6 or any(value < 0 for value in pads):
+        raise ValueError("pads must contain 6 non-negative integers")
+    return "VALID" if all(value == 0 for value in pads) else "SAME"
+
+
+def _tensorflow_max_pool_3d_grad_grad(
+    orig_x, orig_y, grads, *, ksize, strides, pads, data_format="NDHWC"
 ):
-    """Golden function for max_pool_3d_grad_grad.
-
-    Parameters follow the SE section 6 REG_OP prototype without output ``y``:
-    ``orig_x``, ``orig_y``, ``grads``, then keyword-only attributes
-    ``ksize``, ``strides``, ``pads`` and ``data_format``. All Tensor inputs are
-    ``numpy.ndarray`` objects in logical NDHWC order.
-
-    Args:
-        **kwargs: TTK metadata including input/output dtypes, original shapes,
-            formats, original formats, SoC versions and testcase name.
-
-    Returns:
-        numpy.ndarray: FP16 ``y`` with the same shape as ``orig_y``. A matched
-        window gathers the first D-H-W ``grads`` value; an unmatched/NaN target
-        returns the fixed-order FP16 sum of valid window gradients.
-    """
+    """Run the same-name TensorFlow RawOp on CPU and preserve input dtype."""
     if data_format != "NDHWC":
         raise ValueError("only logical NDHWC is supported")
-    orig_x = np.asarray(orig_x)
-    orig_y = np.asarray(orig_y)
-    grads = np.asarray(grads)
-    dtype_names = (orig_x.dtype.name, orig_y.dtype.name, grads.dtype.name)
-    if any(dtype_name != "float16" for dtype_name in dtype_names):
+
+    x_tensor = tf.convert_to_tensor(orig_x)
+    y_tensor = tf.convert_to_tensor(orig_y)
+    grads_tensor = tf.convert_to_tensor(grads)
+    if x_tensor.dtype != y_tensor.dtype or x_tensor.dtype != grads_tensor.dtype:
+        raise TypeError("orig_x, orig_y and grads must have the same dtype")
+    if x_tensor.dtype != tf.float16:
         raise TypeError("this delivery supports float16 only")
-    if orig_x.ndim != 5 or orig_y.ndim != 5 or grads.ndim != 5:
-        raise ValueError("all tensors must be rank 5")
-    if orig_x.shape != grads.shape:
+    if (
+        x_tensor.shape.rank != 5
+        or y_tensor.shape.rank != 5
+        or grads_tensor.shape.rank != 5
+    ):
+        raise ValueError("orig_x, orig_y and grads must be rank 5")
+    if x_tensor.shape != grads_tensor.shape:
         raise ValueError("orig_x and grads must have the same shape")
-    if any(dim <= 0 for dim in orig_x.shape + orig_y.shape):
-        raise ValueError("empty tensors are not supported")
 
-    kd, kh, kw = _parse_spatial(ksize, "ksize")
-    sd, sh, sw = _parse_spatial(strides, "strides")
-    pads = tuple(int(v) for v in pads)
-    if len(pads) != 6 or any(v < 0 for v in pads):
-        raise ValueError("pads must contain 6 non-negative integers")
+    output = tf.raw_ops.MaxPool3DGradGrad(
+        orig_input=tf.cast(x_tensor, tf.float32),
+        orig_output=tf.cast(y_tensor, tf.float32),
+        grad=tf.cast(grads_tensor, tf.float32),
+        ksize=_canonical_5d(ksize, "ksize"),
+        strides=_canonical_5d(strides, "strides"),
+        padding=_padding_from_pads(pads),
+        data_format=data_format,
+    )
+    return tf.cast(output, x_tensor.dtype)
 
-    n_size, d_size, h_size, w_size, c_size = orig_x.shape
-    same = any(v != 0 for v in pads)
 
-    def out_and_pad(in_size, kernel, stride):
-        if same:
-            out_size = (in_size + stride - 1) // stride
-            total = max((out_size - 1) * stride + kernel - in_size, 0)
-            return out_size, total // 2, total - total // 2
-        out_size = (in_size - kernel + 1 + stride - 1) // stride
-        return out_size, 0, 0
+class MaxPool3DGradGradKernelGeirSpec:
+    """Kernel/GEIR TestSpec using TensorFlow MaxPool3DGradGrad on CPU."""
 
-    do, pad_front, _ = out_and_pad(d_size, kd, sd)
-    ho, pad_top, _ = out_and_pad(h_size, kh, sh)
-    wo, pad_left, _ = out_and_pad(w_size, kw, sw)
-    expected = (n_size, do, ho, wo, c_size)
-    if orig_y.shape != expected:
-        raise ValueError(f"orig_y shape must be {expected}, got {orig_y.shape}")
+    def customize_inputs(
+        orig_x,
+        orig_y,
+        grads,
+        *,
+        ksize,
+        strides,
+        pads,
+        data_format="NDHWC",
+        **kwargs,
+    ):
+        """Build a TensorFlow-compatible forward output for generated ST data."""
+        del kwargs
+        if data_format != "NDHWC":
+            raise ValueError("only logical NDHWC is supported")
+        x_array = np.ascontiguousarray(orig_x, dtype=np.float16)
+        grads_array = np.ascontiguousarray(grads, dtype=np.float16)
+        pooled = tf.nn.max_pool3d(
+            tf.cast(tf.convert_to_tensor(x_array), tf.float32),
+            ksize=_canonical_5d(ksize, "ksize"),
+            strides=_canonical_5d(strides, "strides"),
+            padding=_padding_from_pads(pads),
+            data_format=data_format,
+        )
+        pooled_array = np.ascontiguousarray(tf.cast(pooled, tf.float16).numpy())
+        if pooled_array.shape != orig_y.shape:
+            raise ValueError(
+                f"TensorFlow forward shape {pooled_array.shape} does not match "
+                f"orig_y shape {orig_y.shape}"
+            )
+        return x_array, pooled_array, grads_array
 
-    result = np.zeros_like(orig_y)
-    sentinel = np.float16(-65504.0)
-    zero = np.float16(0.0)
+    def golden(
+        orig_x,
+        orig_y,
+        grads,
+        *,
+        ksize,
+        strides,
+        pads,
+        data_format="NDHWC",
+        **kwargs,
+    ):
+        """Return a one-slot list containing the NumPy Golden output."""
+        del kwargs
+        result = _tensorflow_max_pool_3d_grad_grad(
+            orig_x,
+            orig_y,
+            grads,
+            ksize=ksize,
+            strides=strides,
+            pads=pads,
+            data_format=data_format,
+        )
+        return [np.ascontiguousarray(result.numpy())]
 
-    for n in range(n_size):
-        for od in range(do):
-            d0 = od * sd - pad_front
-            for oh in range(ho):
-                h0 = oh * sh - pad_top
-                for ow in range(wo):
-                    w0 = ow * sw - pad_left
-                    for c in range(c_size):
-                        target = orig_y[n, od, oh, ow, c]
-                        found = False
-                        selected = zero
-                        window_sum = zero
-                        for zd in range(kd):
-                            di = d0 + zd
-                            for yh in range(kh):
-                                hi = h0 + yh
-                                for xw in range(kw):
-                                    wi = w0 + xw
-                                    d_bad = di < 0 or di >= d_size
-                                    h_bad = hi < 0 or hi >= h_size
-                                    w_bad = wi < 0 or wi >= w_size
-                                    pad_hits = int(d_bad) + int(h_bad) + int(w_bad)
-                                    if pad_hits == 0:
-                                        xv = orig_x[n, di, hi, wi, c]
-                                        gv = grads[n, di, hi, wi, c]
-                                        window_sum = np.float16(window_sum + gv)
-                                    else:
-                                        xv = sentinel if pad_hits == 1 else np.float16(-np.inf)
-                                        gv = zero
-                                    if (not found) and bool(xv == target):
-                                        found = True
-                                        selected = gv
-                        result[n, od, oh, ow, c] = selected if found else window_sum
-    return result
+    class TensorFlowThirdPartyImpl:
+        """TensorFlow provider implementation used by optional cross-checks."""
+
+        def __init__(
+            self,
+            *,
+            ksize,
+            strides,
+            pads,
+            data_format="NDHWC",
+            **kwargs,
+        ):
+            del kwargs
+            self.ksize = ksize
+            self.strides = strides
+            self.pads = pads
+            self.data_format = data_format
+
+        def __call__(self, orig_x, orig_y, grads, **kwargs):
+            del kwargs
+            return [
+                _tensorflow_max_pool_3d_grad_grad(
+                    orig_x,
+                    orig_y,
+                    grads,
+                    ksize=self.ksize,
+                    strides=self.strides,
+                    pads=self.pads,
+                    data_format=self.data_format,
+                )
+            ]
+
+    third_party = {"tf": TensorFlowThirdPartyImpl}
+    tolerance = {"float16": {"standard": "cross_check", "level": "L1"}}
