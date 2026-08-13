@@ -643,9 +643,9 @@ Status MatMulBiasAddFusionPass::Run(GraphPtr& graph, CustomPassContext& passCont
     return changed ? SUCCESS : GRAPH_NOT_CHANGED;
 }
 
-#if GE_COMPILER_VERSION_NUM >= 90100000
-REG_FUSION_PASS(MatMulBiasAddFusionPass)
-    .Stage(IsTargetVersion() ? CustomPassStage::kCompatibleInherited : CustomPassStage::kAfterInferShape);
-#endif
+// #if GE_COMPILER_VERSION_NUM >= 90100000
+// REG_FUSION_PASS(MatMulBiasAddFusionPass)
+//     .Stage(IsTargetVersion() ? CustomPassStage::kCompatibleInherited : CustomPassStage::kAfterInferShape);
+// #endif
 
 } // namespace ops
