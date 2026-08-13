@@ -313,8 +313,8 @@ aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(const aclTensor* grad, c
         auto outContiguous = l0op::Contiguous(out, uniqueExecutor.get());
         CHECK_RET(outContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-        // 调用ZerosLike算子kernel
-        auto zeroOut = l0op::ZerosLike(outContiguous, uniqueExecutor.get());
+        // 调用InplaceZerosLike算子kernel，复用outContiguous避免新建tensor
+        auto zeroOut = l0op::InplaceZerosLike(outContiguous, uniqueExecutor.get());
         CHECK_RET(zeroOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         auto viewCopyOut = l0op::ViewCopy(zeroOut, out, uniqueExecutor.get());
@@ -383,7 +383,7 @@ aclnnStatus aclnnEmbeddingDenseBackwardGetWorkspaceSize(const aclTensor* grad, c
             auto sortIndice = result.first;
             auto posIdx = result.second;
             CHECK_RET(sortIndice != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            auto outZero = l0op::ZerosLike(outs, uniqueExecutor.get());
+            auto outZero = l0op::InplaceZerosLike(outs, uniqueExecutor.get());
             CHECK_RET(outZero != nullptr, ACLNN_ERR_INNER_NULLPTR);
             embeddingDenseBackwardResult = l0op::EmbeddingDenseGradV2(
                 gradCasted, sortIndice, posIdx, outZero, numWeights, paddingIdx, scaleGradByFreq, uniqueExecutor.get());
