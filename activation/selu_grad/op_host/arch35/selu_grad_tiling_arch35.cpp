@@ -95,9 +95,16 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         *totalElements = yShape.GetShapeSize();
     }
 
-    auto inputDesc = context->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-    *dataType = inputDesc->GetDataType();
+    auto gradientsDesc = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradientsDesc);
+    auto outputsDesc = context->GetInputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputsDesc);
+    OP_CHECK_IF(outputsDesc->GetDataType() != gradientsDesc->GetDataType(),
+                OP_LOGE(context, "gradients and outputs must have the same dtype, gradients=%d, outputs=%d",
+                        static_cast<int32_t>(gradientsDesc->GetDataType()),
+                        static_cast<int32_t>(outputsDesc->GetDataType())),
+                return ge::GRAPH_FAILED);
+    *dataType = gradientsDesc->GetDataType();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -188,7 +195,7 @@ static int64_t GetBytesPerElem(ge::DataType dataType)
         case ge::DT_BF16:
             return 3 * 2 + 7 * 4; // 34: 3 bf16 队列 + 7 float
         case ge::DT_INT32:
-            return 3 * 4 + 2 * 2 + 7 * 4; // 44: 3 int32 队列 + 2 half + 7 float
+            return 3 * 4 + 7 * 4; // 40: 3 int32 队列 + 7 float（int32 直接 Cast，不经 half）
         case ge::DT_INT8:
             return 3 * 1 + 2 * 2 + 7 * 4; // 35: 3 int8 队列 + 2 half + 7 float
         case ge::DT_UINT8:
