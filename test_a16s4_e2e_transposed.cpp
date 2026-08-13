@@ -8,16 +8,20 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/**
+ * A16S4 INT4 NZ 路径转置 weight 拒绝测试（负向）
+ * SRS 已确认事项 5/11: Ascend 950 平台 A16S4 NZ 场景仅支持非转置 weight
+ * (strides [N, 1])，转置 weight 必须返回 ACLNN_ERR_PARAM_INVALID。
+ *
+ * 用例:
+ *   1. 转置 weight ([K,N] strides [1,K]) + NZ_C0_16 输出 (per-channel) -> 期望 161002
+ *   2. 转置 weight + NZ_C0_16 输出 (per-group scale [G,N])          -> 期望 161002
+ *   3. 非转置 weight + NZ_C0_16 输出 (per-channel)                   -> 期望成功(正向对照)
+ */
 #include <iostream>
-#include <memory>
 #include <vector>
-#include <cstring>
-#include <cmath>
-#include <random>
-#include <iomanip>
 #include "acl/acl.h"
 #include "aclnn_weight_quant_preprocess.h"
-#include "aclnn_weight_quant_batch_matmul_nz.h"
 
 #define CHECK_RET(cond, msg)                            \
     do {                                                \
@@ -35,240 +39,96 @@
         }                                                                        \
     } while (0)
 
-uint16_t float_to_fp16(float f)
+static constexpr int ACLNN_ERR_PARAM_INVALID_EXPECTED = 161002;
+
+// 返回 preprocess GetWorkspaceSize 的返回码
+int RunPreprocess(int64_t K, int64_t N, bool transposedWeight, int64_t groupSize)
 {
-    uint32_t x = *reinterpret_cast<uint32_t*>(&f);
-    uint16_t h = ((x >> 16) & 0x8000) | ((((x & 0x7f800000) - 0x38000000) >> 13) & 0x7c00) | ((x >> 13) & 0x03ff);
-    return h;
-}
+    int64_t G = (groupSize > 0) ? (K / groupSize) : 1;
 
-float fp16_to_float(uint16_t h)
-{
-    uint32_t sign = (h & 0x8000) << 16;
-    uint32_t exponent = (h & 0x7c00) >> 10;
-    uint32_t mantissa = (h & 0x03ff);
-
-    if (exponent == 0) {
-        if (mantissa == 0) {
-            uint32_t result = sign;
-            return *reinterpret_cast<float*>(&result);
-        }
-        exponent = 1;
-    }
-
-    uint32_t result = sign | ((exponent + 112) << 23) | (mantissa << 13);
-    return *reinterpret_cast<float*>(&result);
-}
-
-int test_per_channel(int64_t M, int64_t K, int64_t N)
-{
-    std::cout << "\n========== Test Per-Channel (Transposed ViewShape) ==========" << std::endl;
-    std::cout << "M=" << M << ", K=" << K << ", N=" << N << std::endl;
-
-    // Generate weight: first row all 1s, rest all 0s
-    std::vector<int8_t> weight_int4_packed(K * N / 2);
-    std::vector<int8_t> weight_int4_unpacked(K * N);
-    for (int64_t k = 0; k < K; k++) {
-        for (int64_t n = 0; n < N; n++) {
-            int64_t idx = k * N + n;
-            weight_int4_unpacked[idx] = (k == 0) ? 1 : 0;
-        }
-    }
-    for (int64_t i = 0; i < K * N; i += 2) {
-        int8_t val1 = weight_int4_unpacked[i];
-        int8_t val2 = weight_int4_unpacked[i + 1];
-        uint8_t uval1 = static_cast<uint8_t>(val1 & 0x0F);
-        uint8_t uval2 = static_cast<uint8_t>(val2 & 0x0F);
-        weight_int4_packed[i / 2] = static_cast<int8_t>((uval2 << 4) | uval1);
-    }
-
-    // Generate scale: all 1.0
-    std::vector<float> scale_fp32(N, 1.0f);
-    std::vector<uint16_t> scale(N);
-    for (int64_t i = 0; i < N; i++) {
-        scale[i] = float_to_fp16(scale_fp32[i]);
-    }
-
-    // Generate x: all 1.0
-    std::vector<float> x_fp32(M * K, 1.0f);
-    std::vector<uint16_t> x(M * K);
-    for (int64_t i = 0; i < M * K; i++) {
-        x[i] = float_to_fp16(x_fp32[i]);
-    }
-
-    // CPU Golden: y[m][n] = sum_k x[m][k] * weight[k][n] * scale[n]
-    // Since only weight[0][n] = 1, y[m][n] = x[m][0] * 1 * 1 = 1
-    std::vector<float> y_golden(M * N, 1.0f);
-
-    aclDataType xDtype = ACL_FLOAT16;
-    aclDataType weightDtype = ACL_INT4;
-    aclDataType scaleDtype = ACL_FLOAT16;
-    aclDataType xScaleDtype = ACL_DT_UNDEFINED;
-    int64_t kGroupSize = 0;
-    int antiquantGroupSize = 0;
-
-    void *xDevice = nullptr, *weightDevice = nullptr, *scaleDevice = nullptr;
-    void *outWeightDevice = nullptr, *outScaleDevice = nullptr;
-    void *yDevice = nullptr, *workspace = nullptr;
-
-    CHECK_ACL(aclrtMalloc(&xDevice, M * K * 2, ACL_MEM_MALLOC_HUGE_FIRST), "malloc x");
+    void *weightDevice = nullptr, *scaleDevice = nullptr, *outWeightDevice = nullptr, *outScaleDevice = nullptr;
     CHECK_ACL(aclrtMalloc(&weightDevice, K * N / 2, ACL_MEM_MALLOC_HUGE_FIRST), "malloc weight");
-    CHECK_ACL(aclrtMalloc(&scaleDevice, N * 2, ACL_MEM_MALLOC_HUGE_FIRST), "malloc scale");
-
-    int64_t outK = (K + 15) / 16;
-    int64_t outN = (N + 15) / 16;
-    CHECK_ACL(aclrtMalloc(&outWeightDevice, outK * outN * 16 * 16, ACL_MEM_MALLOC_HUGE_FIRST), "malloc outWeight");
-    CHECK_ACL(aclrtMalloc(&outScaleDevice, N * 2, ACL_MEM_MALLOC_HUGE_FIRST), "malloc outScale");
-    CHECK_ACL(aclrtMalloc(&yDevice, M * N * 2, ACL_MEM_MALLOC_HUGE_FIRST), "malloc y");
-
-    CHECK_ACL(aclrtMemcpy(xDevice, M * K * 2, x.data(), M * K * 2, ACL_MEMCPY_HOST_TO_DEVICE), "memcpy x");
-    CHECK_ACL(aclrtMemcpy(weightDevice, K * N / 2, weight_int4_packed.data(), K * N / 2, ACL_MEMCPY_HOST_TO_DEVICE),
-              "memcpy weight");
-    CHECK_ACL(aclrtMemcpy(scaleDevice, N * 2, scale.data(), N * 2, ACL_MEMCPY_HOST_TO_DEVICE), "memcpy scale");
-
-    std::vector<int64_t> xShape = {M, K};
-    std::vector<int64_t> xStride = {K, 1};
-    aclTensor* xTensor = aclCreateTensor(xShape.data(), xShape.size(), xDtype, xStride.data(), 0, ACL_FORMAT_ND,
-                                         nullptr, 0, xDevice);
+    CHECK_ACL(aclrtMalloc(&scaleDevice, G * N * 2, ACL_MEM_MALLOC_HUGE_FIRST), "malloc scale");
+    int64_t outWeightBytes = ((K + 15) / 16) * ((N + 15) / 16) * 16 * 16 / 2;
+    CHECK_ACL(aclrtMalloc(&outWeightDevice, outWeightBytes, ACL_MEM_MALLOC_HUGE_FIRST), "malloc outWeight");
+    CHECK_ACL(aclrtMalloc(&outScaleDevice, G * N * 2, ACL_MEM_MALLOC_HUGE_FIRST), "malloc outScale");
 
     std::vector<int64_t> weightShape = {K, N};
-    std::vector<int64_t> weightStride = {N, 1};
-    std::vector<int64_t> weightStorageShape = {K, N};
-    aclTensor* weightTensor = aclCreateTensor(weightShape.data(), weightShape.size(), weightDtype, weightStride.data(),
-                                              0, ACL_FORMAT_ND, weightStorageShape.data(), weightStorageShape.size(),
-                                              weightDevice);
+    std::vector<int64_t> weightStride = transposedWeight ? std::vector<int64_t>{1, K} : std::vector<int64_t>{N, 1};
+    aclTensor* weightTensor = aclCreateTensor(weightShape.data(), weightShape.size(), ACL_INT4, weightStride.data(), 0,
+                                              ACL_FORMAT_ND, weightShape.data(), weightShape.size(), weightDevice);
 
-    std::vector<int64_t> scaleShape = {N};
-    std::vector<int64_t> scaleStride = {1};
-    aclTensor* scaleTensor = aclCreateTensor(scaleShape.data(), scaleShape.size(), scaleDtype, scaleStride.data(), 0,
+    std::vector<int64_t> scaleShape = (groupSize > 0) ? std::vector<int64_t>{G, N} : std::vector<int64_t>{N};
+    std::vector<int64_t> scaleStride = (groupSize > 0) ? std::vector<int64_t>{N, 1} : std::vector<int64_t>{1};
+    aclTensor* scaleTensor = aclCreateTensor(scaleShape.data(), scaleShape.size(), ACL_FLOAT16, scaleStride.data(), 0,
                                              ACL_FORMAT_ND, scaleShape.data(), scaleShape.size(), scaleDevice);
 
-    // Try transposed viewShape [N, K] for output weight
-    std::vector<int64_t> outWeightViewShape = {N, K}; // Transposed!
-    std::vector<int64_t> outWeightStorageShape = {outK, outN, 16, 16};
-    std::cout << "Testing with transposed viewShape [N, K] = [" << N << ", " << K << "]" << std::endl;
-    aclTensor* outWeightTensor = aclCreateTensor(outWeightViewShape.data(), outWeightViewShape.size(), weightDtype,
+    std::vector<int64_t> outWeightViewShape = {K, N};
+    std::vector<int64_t> outWeightStorageShape = {(N + 15) / 16, (K + 15) / 16, 16, 16};
+    aclTensor* outWeightTensor = aclCreateTensor(outWeightViewShape.data(), outWeightViewShape.size(), ACL_INT4,
                                                  nullptr, 0, ACL_FORMAT_FRACTAL_NZ_C0_16, outWeightStorageShape.data(),
                                                  outWeightStorageShape.size(), outWeightDevice);
 
-    aclTensor* outScaleTensor = aclCreateTensor(scaleShape.data(), scaleShape.size(), scaleDtype, scaleStride.data(), 0,
-                                                ACL_FORMAT_ND, scaleShape.data(), scaleShape.size(), outScaleDevice);
+    aclTensor* outScaleTensor = aclCreateTensor(scaleShape.data(), scaleShape.size(), ACL_FLOAT16, scaleStride.data(),
+                                                0, ACL_FORMAT_ND, scaleShape.data(), scaleShape.size(), outScaleDevice);
 
-    std::vector<int64_t> yShape = {M, N};
-    std::vector<int64_t> yStride = {N, 1};
-    aclTensor* yTensor = aclCreateTensor(yShape.data(), yShape.size(), xDtype, yStride.data(), 0, ACL_FORMAT_ND,
-                                         nullptr, 0, yDevice);
-
-    // Preprocess
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
-
-    std::cout << "Calling preprocess with transposed viewShape..." << std::endl;
-    auto ret = aclnnWeightQuantPreprocessGetWorkspaceSize(weightTensor, scaleTensor, nullptr, nullptr, xDtype,
-                                                          xScaleDtype, kGroupSize, outWeightTensor, outScaleTensor,
+    auto ret = aclnnWeightQuantPreprocessGetWorkspaceSize(weightTensor, scaleTensor, nullptr, nullptr, ACL_FLOAT16,
+                                                          ACL_DT_UNDEFINED, groupSize, outWeightTensor, outScaleTensor,
                                                           nullptr, nullptr, &workspaceSize, &executor);
-    std::cout << "preprocess GetWorkspaceSize returned: " << ret << std::endl;
-    if (ret != ACL_SUCCESS) {
-        std::cerr << "Preprocess failed with transposed viewShape" << std::endl;
-        return 1;
-    }
 
-    if (workspaceSize > 0) {
-        CHECK_ACL(aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST), "malloc workspace");
-    }
-
-    aclrtStream stream = nullptr;
-    CHECK_ACL(aclrtCreateStream(&stream), "create stream");
-    CHECK_ACL(aclnnWeightQuantPreprocess(workspace, workspaceSize, executor, stream), "preprocess");
-    CHECK_ACL(aclrtSynchronizeStream(stream), "sync preprocess");
-    std::cout << "preprocess completed" << std::endl;
-
-    // wqbmmNz
-    workspaceSize = 0;
-    executor = nullptr;
-    CHECK_ACL(aclnnWeightQuantBatchMatmulNzGetWorkspaceSize(xTensor, outWeightTensor, outScaleTensor, nullptr, nullptr,
-                                                            nullptr, nullptr, antiquantGroupSize, yTensor,
-                                                            &workspaceSize, &executor),
-              "wqbmmNz GetWorkspaceSize");
-
-    if (workspaceSize > 0) {
-        if (workspace)
-            aclrtFree(workspace);
-        CHECK_ACL(aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST), "malloc workspace for wqbmmNz");
-    }
-
-    CHECK_ACL(aclnnWeightQuantBatchMatmulNz(workspace, workspaceSize, executor, stream), "wqbmmNz");
-    CHECK_ACL(aclrtSynchronizeStream(stream), "sync wqbmmNz");
-
-    std::vector<uint16_t> y_actual_fp16(M * N);
-    CHECK_ACL(aclrtMemcpy(y_actual_fp16.data(), M * N * 2, yDevice, M * N * 2, ACL_MEMCPY_DEVICE_TO_HOST), "memcpy y");
-
-    std::vector<float> y_actual(M * N);
-    for (int64_t i = 0; i < M * N; i++) {
-        y_actual[i] = fp16_to_float(y_actual_fp16[i]);
-    }
-
-    std::cout << "\nComparing with golden..." << std::endl;
-    int mismatch_count = 0;
-    float max_diff = 0.0f;
-    for (size_t i = 0; i < y_golden.size(); i++) {
-        float diff = std::abs(y_golden[i] - y_actual[i]);
-        max_diff = std::max(max_diff, diff);
-        if (diff > 0.5f) {
-            if (mismatch_count < 10) {
-                std::cerr << "Mismatch at [" << i << "]: golden=" << y_golden[i] << ", actual=" << y_actual[i]
-                          << ", diff=" << diff << std::endl;
-            }
-            mismatch_count++;
-        }
-    }
-
-    std::cout << "Max abs diff: " << max_diff << std::endl;
-    std::cout << "Mismatch count: " << mismatch_count << " / " << y_golden.size() << std::endl;
-
-    // Cleanup
-    aclDestroyTensor(xTensor);
     aclDestroyTensor(weightTensor);
     aclDestroyTensor(scaleTensor);
     aclDestroyTensor(outWeightTensor);
     aclDestroyTensor(outScaleTensor);
-    aclDestroyTensor(yTensor);
-    if (workspace)
-        aclrtFree(workspace);
-    aclrtFree(xDevice);
     aclrtFree(weightDevice);
     aclrtFree(scaleDevice);
     aclrtFree(outWeightDevice);
     aclrtFree(outScaleDevice);
-    aclrtFree(yDevice);
-    aclrtDestroyStream(stream);
+    return static_cast<int>(ret);
+}
 
-    if (mismatch_count == 0) {
-        std::cout << "✓ Per-Channel test PASSED" << std::endl;
+int ExpectResult(const char* name, int actual, int expected)
+{
+    if (actual == expected) {
+        std::cout << "✓ " << name << ": got expected ret=" << actual << std::endl;
         return 0;
-    } else {
-        std::cerr << "✗ Per-Channel test FAILED" << std::endl;
-        return 1;
     }
+    std::cerr << "✗ " << name << ": expected ret=" << expected << ", got " << actual << std::endl;
+    return 1;
 }
 
 int main()
 {
-    std::cout << "=== A16S4 INT4 End-to-End Test with Transposed ViewShape ===" << std::endl;
+    std::cout << "=== A16S4 INT4 NZ Transposed-Weight Rejection Test ===" << std::endl;
 
     CHECK_ACL(aclInit(nullptr), "aclInit");
     CHECK_ACL(aclrtSetDevice(0), "aclrtSetDevice");
 
-    int ret = test_per_channel(16, 256, 128);
+    int ret = 0;
+
+    // 1. per-channel + 转置 weight -> 期望 161002
+    ret |= ExpectResult("per-channel NZ + transposed weight", RunPreprocess(256, 128, true, 0),
+                        ACLNN_ERR_PARAM_INVALID_EXPECTED);
+
+    // 2. per-group + 转置 weight -> 期望 161002
+    ret |= ExpectResult("per-group NZ + transposed weight", RunPreprocess(256, 128, true, 64),
+                        ACLNN_ERR_PARAM_INVALID_EXPECTED);
+
+    // 3. per-channel + 非转置 weight -> 期望成功(正向对照)
+    ret |= ExpectResult("per-channel NZ + non-transposed weight", RunPreprocess(256, 128, false, 0), 0);
+
+    // 4. per-group + 非转置 weight -> 期望成功(正向对照)
+    ret |= ExpectResult("per-group NZ + non-transposed weight", RunPreprocess(256, 128, false, 64), 0);
 
     aclrtResetDevice(0);
     aclFinalize();
 
     if (ret == 0) {
-        std::cout << "\n========== TEST PASSED ==========" << std::endl;
+        std::cout << "\n========== ALL NEGATIVE/CONTROL TESTS PASSED ==========" << std::endl;
         return 0;
-    } else {
-        std::cerr << "\n========== TEST FAILED ==========" << std::endl;
-        return 1;
     }
+    std::cerr << "\n========== SOME TESTS FAILED ==========" << std::endl;
+    return 1;
 }
