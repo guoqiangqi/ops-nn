@@ -7,7 +7,11 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
+<<<<<<< HEAD
 set(OPTENSOR_TAG_ID 6d0ca6e16abfe355586cd7213845cdc1b180e38f)
+=======
+set(OPTENSOR_TAG_ID 86f6c5140d1baaeb6ea106ad9378964a09b4aeff)
+>>>>>>> 71afc079f (fixid)
 
 if(EXISTS "${PROJECT_SOURCE_DIR}/../ops-tensor")
   get_filename_component(OPTENSOR_SOURCE_PATH
@@ -92,7 +96,7 @@ else()
 
   FetchContent_Declare(
     ops-tensor
-    GIT_REPOSITORY ${OPTENSOR_GIT_URL}
+    GIT_REPOSITORY https://gitcode.com/szhexin/ops-tensor.git
     GIT_TAG ${OPTENSOR_TAG_ID}
     GIT_PROGRESS TRUE
     SOURCE_DIR ${CANN_3RD_LIB_PATH}/ops-tensor)
