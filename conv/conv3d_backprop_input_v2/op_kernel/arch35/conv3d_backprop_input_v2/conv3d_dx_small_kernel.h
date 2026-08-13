@@ -47,6 +47,8 @@ template <typename filterType, int filterFormat, typename dedyType, int dedyForm
 class Conv3dDxSmallKernel {
 public:
     using L0cT = typename Convolution3DBackprop::GetDstType<dedyType>::Type;
+    using GroupGatherIndexT =
+        typename AscendC::Conditional<AscendC::IsSameType<filterType, float>::value, uint32_t, uint16_t>::type;
 
     __aicore__ inline Conv3dDxSmallKernel() {}
 
@@ -600,32 +602,33 @@ private:
 
     __aicore__ inline void SetSmallKernelGroupGatherIndex()
     {
-        LocalTensor<uint16_t> index = idxVecBuf_.Get<uint16_t>();
-        uint16_t value = 0;
-        uint16_t coutStride = static_cast<uint16_t>(Convolution3DBackpropFunc::AlignUp16(tiling_->cinG) * hkWk_);
+        LocalTensor<GroupGatherIndexT> index = idxVecBuf_.Get<GroupGatherIndexT>();
+        GroupGatherIndexT value = 0;
+        GroupGatherIndexT coutStride =
+            static_cast<GroupGatherIndexT>(Convolution3DBackpropFunc::AlignUp16(tiling_->cinG) * hkWk_);
         for (uint8_t idx = 0; idx < 16; ++idx) {
             index.SetValue(idx, value);
-            value = static_cast<uint16_t>(value + coutStride);
+            value = static_cast<GroupGatherIndexT>(value + coutStride);
         }
         event_t eventId = static_cast<event_t>(pipe_.FetchEventID(HardEvent::S_V));
         SetFlag<HardEvent::S_V>(eventId);
         WaitFlag<HardEvent::S_V>(eventId);
-        auto indexAddr = reinterpret_cast<__ubuf__ uint16_t*>(index.GetPhyAddr());
-        constexpr uint16_t valuesPerRegister = VECTOR_REG_WIDTH / sizeof(uint16_t);
+        auto indexAddr = reinterpret_cast<__ubuf__ GroupGatherIndexT*>(index.GetPhyAddr());
+        constexpr uint16_t valuesPerRegister = VECTOR_REG_WIDTH / sizeof(GroupGatherIndexT);
         constexpr uint16_t repeatTimes = valuesPerRegister / 16 - 1;
-        Convolution3DBackpropFunc::ExpandGatherIdxByStride<uint16_t>(indexAddr, repeatTimes, 16, 16, 16,
-                                                                     static_cast<uint16_t>(hkWk_));
+        Convolution3DBackpropFunc::ExpandGatherIdxByStride<GroupGatherIndexT>(
+            indexAddr, repeatTimes, 16, 16, 16, static_cast<GroupGatherIndexT>(hkWk_));
         PipeBarrier<PIPE_V>();
     }
 
     __aicore__ inline void SmallKernelGroupDn2Nz(const LocalTensor<filterType>& nd,
                                                  const LocalTensor<filterType>& nz)
     {
-        LocalTensor<uint16_t> index = idxVecBuf_.Get<uint16_t>();
-        auto indexAddr = reinterpret_cast<__ubuf__ uint16_t*>(index.GetPhyAddr());
+        LocalTensor<GroupGatherIndexT> index = idxVecBuf_.Get<GroupGatherIndexT>();
+        auto indexAddr = reinterpret_cast<__ubuf__ GroupGatherIndexT*>(index.GetPhyAddr());
         auto srcAddr = reinterpret_cast<__ubuf__ filterType*>(nd.GetPhyAddr());
         auto dstAddr = reinterpret_cast<__ubuf__ filterType*>(nz.GetPhyAddr());
-        constexpr uint32_t coutValuesPerRegister = VECTOR_REG_WIDTH / (sizeof(uint16_t) * 16);
+        constexpr uint32_t coutValuesPerRegister = VECTOR_REG_WIDTH / (sizeof(GroupGatherIndexT) * 16);
         constexpr uint32_t coutLoops = 16 / coutValuesPerRegister;
         uint32_t computeN = Convolution3DBackpropFunc::AlignUp16(tiling_->cinG);
         uint32_t srcCoutBlockStride = 16 * computeN * hkWk_;
@@ -633,7 +636,7 @@ private:
         uint32_t dstCoutBlockStride = hkWk_ * computeN * 16;
         uint32_t dstKStride = computeN * 16;
         uint32_t dstCinIterStride = coutValuesPerRegister * 16;
-        Convolution3DBackpropFunc::GatherDn2Nz4Group<filterType, uint16_t>(
+        Convolution3DBackpropFunc::GatherDn2Nz4Group<filterType, GroupGatherIndexT>(
             indexAddr, srcAddr, dstAddr, static_cast<uint16_t>(coutAlign_ / 16), static_cast<uint16_t>(hkWk_),
             static_cast<uint16_t>(computeN / 16 * coutLoops), srcCoutBlockStride, srcCinIterStride,
             dstCoutBlockStride, dstKStride, dstCinIterStride);
