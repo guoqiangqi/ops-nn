@@ -459,10 +459,10 @@ bool CheckTransposeAttr(gert::TilingContext* context, OtherParams& otherParams)
             const auto fusion_mode = attrs->GetAttrPointer<int64_t>(K_FUSION_MODE_CONV3D_TRANSPOSE_IDX);
             OP_CHECK_IF(fusion_mode == nullptr,
                         CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get fusion_mode attrs"), return false);
-            OP_CHECK_IF(*fusion_mode != 0 && *fusion_mode != 1,
+            OP_CHECK_IF(*fusion_mode < 0 || *fusion_mode > 3,
                         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "fusion_mode",
                                                               std::to_string(*fusion_mode).c_str(),
-                                                              "The value of fusion_mode must be in {0, 1}"),
+                                                              "The value of fusion_mode must be in {0, 1, 2, 3}"),
                         return false);
         }
         if (attrs->GetAttrNum() > K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX) {
@@ -1797,11 +1797,14 @@ bool GetFusionMode(Conv3dBpInputV2RunInfo& runInfoV2, const char* opName, const 
     size_t idx = K_FUSION_MODE_CONV3D_TRANSPOSE_IDX;
     if (idx < attrs->GetAttrNum()) {
         const int64_t* fusionMode = attrs->GetAttrPointer<int64_t>(idx);
-        if (fusionMode != nullptr && *fusionMode == 1) {
-            runInfoV2.enRelu = 1;
+        if (fusionMode != nullptr) {
+            // fusion_mode 位编码：bit0 = y0 relu, bit1 = y1 relu（0=都关, 1=只y0, 2=只y1, 3=都开）
+            runInfoV2.enRelu = (*fusionMode & 0x1) ? 1 : 0;
+            runInfoV2.enRelu1 = (*fusionMode & 0x2) ? 1 : 0;
         } else {
             OP_LOGW(opName, "relu flag is not support, so we set 0 as default");
             runInfoV2.enRelu = 0; // for extendConvTranspose fixpipe fusion pass, default value is 0
+            runInfoV2.enRelu1 = 0;
         }
     }
     return true;
