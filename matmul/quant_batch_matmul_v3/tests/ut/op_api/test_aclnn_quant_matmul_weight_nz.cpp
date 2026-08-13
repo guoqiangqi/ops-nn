@@ -306,8 +306,7 @@ TEST_P(l2_QuantBatchMatmulWeightNz_test, QuantBatchMatmulWeightNzFromCsv)
 }
 
 static aclnnStatus RunInt8WeightNzScaleShapeCase(const std::vector<int64_t>& x1ScaleShape,
-                                                  const std::vector<int64_t>& x2ScaleShape,
-                                                  uint64_t& workspaceSize)
+                                                 const std::vector<int64_t>& x2ScaleShape, uint64_t& workspaceSize)
 {
     TensorDesc x1Desc({128, 128}, ACL_INT8, ACL_FORMAT_ND);
     TensorDesc x2Desc({128, 256}, ACL_INT8, ACL_FORMAT_FRACTAL_NZ, {}, 0, {8, 8, 16, 32});
@@ -315,10 +314,10 @@ static aclnnStatus RunInt8WeightNzScaleShapeCase(const std::vector<int64_t>& x1S
     TensorDesc x2ScaleDesc(x2ScaleShape, ACL_FLOAT, ACL_FORMAT_ND);
     TensorDesc outDesc({128, 256}, ACL_BF16, ACL_FORMAT_ND);
 
-    auto ut = OP_API_UT(aclnnQuantMatmulWeightNz,
-                        INPUT(x1Desc, x2Desc, x1ScaleDesc, x2ScaleDesc, nullptr, nullptr, nullptr, nullptr, nullptr,
-                              false, false, 0),
-                        OUTPUT(outDesc));
+    auto ut = OP_API_UT(
+        aclnnQuantMatmulWeightNz,
+        INPUT(x1Desc, x2Desc, x1ScaleDesc, x2ScaleDesc, nullptr, nullptr, nullptr, nullptr, nullptr, false, false, 0),
+        OUTPUT(outDesc));
     return ut.TestGetWorkspaceSize(&workspaceSize);
 }
 
@@ -326,11 +325,7 @@ TEST(QuantBatchMatmulWeightNzError, RejectsInt8UnsupportedScaleShapesBeforeTilin
 {
     op::NpuArchManager archManager(NpuArch::DAV_3510);
     const std::vector<std::pair<std::vector<int64_t>, std::vector<int64_t>>> scaleShapes = {
-        {{128, 1}, {1, 2}},
-        {{128, 1}, {256}},
-        {{128}, {1, 2}},
-        {{7}, {256}},
-        {{128}, {7}},
+        {{128, 1}, {1, 2}}, {{128, 1}, {256}}, {{128}, {1, 2}}, {{7}, {256}}, {{128}, {7}},
     };
 
     for (const auto& [x1ScaleShape, x2ScaleShape] : scaleShapes) {

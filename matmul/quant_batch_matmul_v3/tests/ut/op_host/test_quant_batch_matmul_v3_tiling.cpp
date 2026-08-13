@@ -152,13 +152,9 @@ public:
     gert::Shape x2Shape_{32, 128};
 };
 
-static void ClearReportedErrors()
-{
-    (void)ErrorManager::GetInstance().GetRawErrorMessages();
-}
+static void ClearReportedErrors() { (void)ErrorManager::GetInstance().GetRawErrorMessages(); }
 
-static void ExpectOnlyReportedError(const std::string& errorId,
-                                    const std::map<std::string, std::string>& expectedArgs,
+static void ExpectOnlyReportedError(const std::string& errorId, const std::map<std::string, std::string>& expectedArgs,
                                     const std::string& expectedMessage)
 {
     const auto errors = ErrorManager::GetInstance().GetRawErrorMessages();
@@ -929,9 +925,9 @@ TEST(QuantBatchMatmulV3QuantModeError, ReportsX2ScaleShapeMismatch)
     input.nSize = 128UL;
     BasicQuantMode quantMode = BasicQuantMode::DEFAULT;
     const gert::Shape scaleShape({7});
-    const std::string reason =
-        "for x2 dtype DT_INT8, the shapes of x2 and scale must match one of the quantization modes "
-        "[pertensor, perchannel]";
+    const std::string
+        reason = "for x2 dtype DT_INT8, the shapes of x2 and scale must match one of the quantization modes "
+                 "[pertensor, perchannel]";
 
     ClearReportedErrors();
     EXPECT_FALSE(tiling.SetX2QuantMode(quantMode, false, scaleShape));
@@ -941,8 +937,7 @@ TEST(QuantBatchMatmulV3QuantModeError, ReportsX2ScaleShapeMismatch)
          {"op_name", "QuantBatchMatmulV3"},
          {"incorrect_shapes", "[32, 128], [7]"},
          {"reason", reason}},
-        "Parameters x2, scale of QuantBatchMatmulV3 have incorrect shapes [32, 128], [7]. Reason: " + reason +
-            ".");
+        "Parameters x2, scale of QuantBatchMatmulV3 have incorrect shapes [32, 128], [7]. Reason: " + reason + ".");
 }
 
 TEST(QuantBatchMatmulV3QuantModeError, ReportsX1PertokenScaleShapeMismatch)
@@ -955,9 +950,9 @@ TEST(QuantBatchMatmulV3QuantModeError, ReportsX1PertokenScaleShapeMismatch)
     input.mSize = 64UL;
     BasicQuantMode quantMode = BasicQuantMode::DEFAULT;
     const gert::StorageShape pertokenShape({7}, {7});
-    const std::string reason =
-        "for x1 dtype DT_INT8, the shapes of x1 and pertokenScale must match one of the quantization modes "
-        "[pertensor, pertoken]";
+    const std::string
+        reason = "for x1 dtype DT_INT8, the shapes of x1 and pertokenScale must match one of the quantization modes "
+                 "[pertensor, pertoken]";
 
     ClearReportedErrors();
     EXPECT_FALSE(tiling.SetX1QuantMode(quantMode, false, &pertokenShape));

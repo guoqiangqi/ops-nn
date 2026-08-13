@@ -2004,21 +2004,17 @@ bool checkNotSupportParam(TupleTensor mandatoryTensors, const aclTensor* pertoke
         };
         return isQuant(a) && isQuant(b);
     };
-    const bool isPerblockGroup =
-        isPerblockQuantInput(x1, x2) && isFloatScale2D(pertokenScale) && isFloatScale2D(scale);
-    const bool isInt8Input =
-        x1->GetDataType() == op::DataType::DT_INT8 && x2->GetDataType() == op::DataType::DT_INT8;
-    const bool hasUnsupportedScaleDim =
-        (pertokenScale != nullptr && pertokenScale->GetViewShape().GetDimNum() != 1) ||
-        scale->GetViewShape().GetDimNum() != 1;
+    const bool isPerblockGroup = isPerblockQuantInput(x1, x2) && isFloatScale2D(pertokenScale) && isFloatScale2D(scale);
+    const bool isInt8Input = x1->GetDataType() == op::DataType::DT_INT8 && x2->GetDataType() == op::DataType::DT_INT8;
+    const bool hasUnsupportedScaleDim = (pertokenScale != nullptr && pertokenScale->GetViewShape().GetDimNum() != 1) ||
+                                        scale->GetViewShape().GetDimNum() != 1;
     if (isInt8Input && hasUnsupportedScaleDim) {
-        const std::string x1ScaleShape =
-            pertokenScale == nullptr ? "null" : op::ToString(pertokenScale->GetViewShape()).GetString();
+        const std::string x1ScaleShape = pertokenScale == nullptr ?
+                                             "null" :
+                                             op::ToString(pertokenScale->GetViewShape()).GetString();
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1Scale, x2Scale",
-            FormatString("%s, %s", x1ScaleShape.c_str(),
-                         op::ToString(scale->GetViewShape()).GetString())
-                .c_str(),
+            FormatString("%s, %s", x1ScaleShape.c_str(), op::ToString(scale->GetViewShape()).GetString()).c_str(),
             "when x1 and x2 dtypes are INT8, x1Scale must be null or 1D and x2Scale must be 1D");
         return false;
     }

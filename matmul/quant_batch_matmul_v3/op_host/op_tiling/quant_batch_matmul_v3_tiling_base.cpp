@@ -340,10 +340,11 @@ but x1 deminsion: %zu, x2 deminsion: %zu",
                     return false);
 
     if (inputParams_.aDtype == ge::DT_INT4 && !inputParams_.isPertoken) {
-        OP_TILING_CHECK(x2ShapeLen != A4W4_X2_LEN,
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "If input dtype is int4 and without pertoken scale, \
+        OP_TILING_CHECK(
+            x2ShapeLen != A4W4_X2_LEN,
+            CUBE_INNER_ERR_REPORT(inputParams_.opName, "If input dtype is int4 and without pertoken scale, \
 the dimension of x2 must be 2."),
-                        return false);
+            return false);
     }
     return true;
 }
@@ -471,17 +472,16 @@ bool QuantBatchMatmulV3TilingBase::SetX2QuantMode(BasicQuantMode& x2QuantMode, b
         x2QuantMode = BasicQuantMode::PERCHANNEL_MODE;
     } else {
         auto x2QuantModeList = X2_QUANT_MODE_MAP.find(inputParams_.bDtype);
-        OP_TILING_CHECK(x2QuantModeList == X2_QUANT_MODE_MAP.end(),
-                        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                            inputParams_.opName, "x2",
-                            ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
-                            "dtype not found in x2 quant mode map"),
-                        return false);
+        OP_TILING_CHECK(
+            x2QuantModeList == X2_QUANT_MODE_MAP.end(),
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "x2",
+                                                  ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype).c_str(),
+                                                  "dtype not found in x2 quant mode map"),
+            return false);
         const std::string shapeValues = Shape2String(GetX2Shape(GetX2Idx())) + ", " + Shape2String(scaleShape);
-        const std::string reason =
-            "for x2 dtype " + ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype) +
-            ", the shapes of x2 and scale must match one of the quantization modes " +
-            QuantModeMapToString(x2QuantModeList->second);
+        const std::string reason = "for x2 dtype " + ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype) +
+                                   ", the shapes of x2 and scale must match one of the quantization modes " +
+                                   QuantModeMapToString(x2QuantModeList->second);
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(inputParams_.opName, "x2, scale", shapeValues.c_str(), reason.c_str());
         return false;
     }
@@ -506,17 +506,16 @@ bool QuantBatchMatmulV3TilingBase::SetX1QuantMode(BasicQuantMode& x1QuantMode, b
         x1QuantMode = BasicQuantMode::PERTOKEN_MODE;
     } else {
         auto x1QuantModeList = X1_QUANT_MODE_MAP.find(inputParams_.aDtype);
-        OP_TILING_CHECK(x1QuantModeList == X1_QUANT_MODE_MAP.end(),
-                        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                            inputParams_.opName, "x1",
-                            ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
-                            "dtype not found in x1 quant mode map"),
-                        return false);
+        OP_TILING_CHECK(
+            x1QuantModeList == X1_QUANT_MODE_MAP.end(),
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(inputParams_.opName, "x1",
+                                                  ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype).c_str(),
+                                                  "dtype not found in x1 quant mode map"),
+            return false);
         const std::string shapeValues = Shape2String(GetX1Shape(GetX1Idx())) + ", " + Shape2String(pertoken);
-        const std::string reason =
-            "for x1 dtype " + ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype) +
-            ", the shapes of x1 and pertokenScale must match one of the quantization modes " +
-            QuantModeMapToString(x1QuantModeList->second);
+        const std::string reason = "for x1 dtype " + ge::TypeUtils::DataTypeToSerialString(inputParams_.aDtype) +
+                                   ", the shapes of x1 and pertokenScale must match one of the quantization modes " +
+                                   QuantModeMapToString(x1QuantModeList->second);
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(inputParams_.opName, "x1, pertokenScale", shapeValues.c_str(),
                                                reason.c_str());
         return false;
@@ -559,13 +558,12 @@ bool QuantBatchMatmulV3TilingBase::SetQuantMode(const gert::Shape& scaleShape, c
     inputParams_.isMxPerGroup = x1QuantMode == BasicQuantMode::MX_PERGROUP_MODE && x1QuantMode == x2QuantMode;
     inputParams_.isPerBlock = x1QuantMode == BasicQuantMode::PERBLOCK_MODE;
     const std::string quantModeValues = QuantModeToString(x1QuantMode) + ", " + QuantModeToString(x2QuantMode);
-    OP_TILING_CHECK(
-        !(inputParams_.isPerChannel || inputParams_.isDoubleScale || inputParams_.isPerTensor ||
-          inputParams_.isPertoken || inputParams_.isMxPerGroup || inputParams_.isPerBlock),
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(inputParams_.opName, "quantization mode of x1, quantization mode of x2",
-                                               quantModeValues.c_str(),
-                                               "the combination of quantization modes of x1 and x2 is not supported"),
-        return false);
+    OP_TILING_CHECK(!(inputParams_.isPerChannel || inputParams_.isDoubleScale || inputParams_.isPerTensor ||
+                      inputParams_.isPertoken || inputParams_.isMxPerGroup || inputParams_.isPerBlock),
+                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                        inputParams_.opName, "quantization mode of x1, quantization mode of x2",
+                        quantModeValues.c_str(), "the combination of quantization modes of x1 and x2 is not supported"),
+                    return false);
     return true;
 }
 
@@ -589,7 +587,7 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeInputs()
     auto x1Outer = x1Shape.GetDim(x1ShapeLen - LAST_SECOND_DIM_INDEX);
     auto x2Inner = x2Shape.GetDim(x2ShapeLen - LAST_FIRST_DIM_INDEX);
     auto x2Outer = x2Shape.GetDim(x2ShapeLen - LAST_SECOND_DIM_INDEX);
-    
+
     const std::vector<int64_t> dimValueOfMKN = {x1Inner, x1Outer, x2Inner, x2Outer};
     inputParams_.mSize = static_cast<uint64_t>(inputParams_.transA ? x1Inner : x1Outer);
     inputParams_.kSize = static_cast<uint64_t>(inputParams_.transA ? x1Outer : x1Inner);
@@ -694,7 +692,7 @@ by the %s dimension of %s [%lu], the real group_size in %s dimension can not be 
 }
 
 bool QuantBatchMatmulV3TilingBase::AnalyzeMxGroupInfo(const gert::Shape& scaleShape, const gert::Shape& pertoken,
-                                                     size_t pertokenShapeLen, size_t scaleShapeLen)
+                                                      size_t pertokenShapeLen, size_t scaleShapeLen)
 {
     const size_t mxScaleNonBatchDimNum = 3;
     const uint64_t microScalingAlign = 2;
@@ -703,19 +701,18 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeMxGroupInfo(const gert::Shape& scaleSh
     }
     size_t pertokenBatchDimNum = pertokenShapeLen - mxScaleNonBatchDimNum;
     size_t scaleBatchDimNum = scaleShapeLen - mxScaleNonBatchDimNum;
-    uint64_t mxPertokenMSize =
-        static_cast<uint64_t>(pertoken.GetDim(pertokenBatchDimNum + (inputParams_.transA ? 1 : 0)));
+    uint64_t mxPertokenMSize = static_cast<uint64_t>(
+        pertoken.GetDim(pertokenBatchDimNum + (inputParams_.transA ? 1 : 0)));
     if (!ReCalcGroupSize(inputParams_.groupSizeM, inputParams_.mSize, mxPertokenMSize, "m")) {
         return false;
     }
-    uint64_t mxPertokenKSize =
-        static_cast<uint64_t>(pertoken.GetDim(pertokenBatchDimNum + (inputParams_.transA ? 0 : 1))) *
-        microScalingAlign;
+    uint64_t mxPertokenKSize = static_cast<uint64_t>(
+                                   pertoken.GetDim(pertokenBatchDimNum + (inputParams_.transA ? 0 : 1))) *
+                               microScalingAlign;
     if (!ReCalcGroupSize(inputParams_.groupSizeK, inputParams_.kSize, mxPertokenKSize, "k")) {
         return false;
     }
-    uint64_t mxScaleNSize =
-        static_cast<uint64_t>(scaleShape.GetDim(scaleBatchDimNum + (inputParams_.transB ? 0 : 1)));
+    uint64_t mxScaleNSize = static_cast<uint64_t>(scaleShape.GetDim(scaleBatchDimNum + (inputParams_.transB ? 0 : 1)));
     if (!ReCalcGroupSize(inputParams_.groupSizeN, inputParams_.nSize, mxScaleNSize, "n")) {
         return false;
     }
