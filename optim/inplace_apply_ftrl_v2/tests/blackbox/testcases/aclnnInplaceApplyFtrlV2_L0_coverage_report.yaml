@@ -1,0 +1,557 @@
+summary:
+  level: L0
+  strategy: single_factor_coverage
+  total_factors: 37
+  total_factor_values: 181
+  covered_factor_values: 181
+  uncovered_factor_values: 0
+  coverage_rate: 100.00%
+  minimal_case_count: 181
+details:
+  multiplyLinearByLr.value_range:
+    target_values:
+    - '[0, 0]'
+    - '[1, 1]'
+    covered_values:
+    - '[0, 0]'
+    - '[1, 1]'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  linear.value_range:
+    target_values:
+    - '[-0.001, 0.001]'
+    - '[-0.01, 0.01]'
+    - '[-1, -0.001]'
+    - '[-1, 1]'
+    - '[-10, -1]'
+    - '[-100, 100]'
+    - '[-1000, -10]'
+    - '[-5, 5]'
+    - '[0, 0]'
+    - '[0.001, 1]'
+    - '[1, 10]'
+    - '[10, 1000]'
+    covered_values:
+    - '[-0.001, 0.001]'
+    - '[-0.01, 0.01]'
+    - '[-1, -0.001]'
+    - '[-1, 1]'
+    - '[-10, -1]'
+    - '[-100, 100]'
+    - '[-1000, -10]'
+    - '[-5, 5]'
+    - '[0, 0]'
+    - '[0.001, 1]'
+    - '[1, 10]'
+    - '[10, 1000]'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  var_out.dimensions:
+    target_values:
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'
+    covered_values:
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  lr_power.dtype:
+    target_values:
+    - bfloat16
+    - float16
+    - float32
+    covered_values:
+    - bfloat16
+    - float16
+    - float32
+    uncovered_values: []
+    coverage_rate: 100.00%
+  l1.dimensions:
+    target_values:
+    - '1'
+    covered_values:
+    - '1'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  linear.dtype:
+    target_values:
+    - bfloat16
+    - float16
+    - float32
+    covered_values:
+    - bfloat16
+    - float16
+    - float32
+    uncovered_values: []
+    coverage_rate: 100.00%
+  lr_power.value_range:
+    target_values:
+    - '[-0.5, -0.5]'
+    - '[-0.5, 0]'
+    - '[-1, -0.5]'
+    - '[-1, -1]'
+    covered_values:
+    - '[-0.5, -0.5]'
+    - '[-0.5, 0]'
+    - '[-1, -0.5]'
+    - '[-1, -1]'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  linear_out.dtype:
+    target_values:
+    - bfloat16
+    - float16
+    - float32
+    covered_values:
+    - bfloat16
+    - float16
+    - float32
+    uncovered_values: []
+    coverage_rate: 100.00%
+  grad.dimensions:
+    target_values:
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'
+    covered_values:
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  linear.dimensions:
+    target_values:
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'
+    covered_values:
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  linear_out.dimensions:
+    target_values:
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'
+    covered_values:
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  accum_out.dtype:
+    target_values:
+    - bfloat16
+    - float16
+    - float32
+    covered_values:
+    - bfloat16
+    - float16
+    - float32
+    uncovered_values: []
+    coverage_rate: 100.00%
+  var.value_range:
+    target_values:
+    - '[-0.001, 0.001]'
+    - '[-0.01, 0.01]'
+    - '[-1, -0.001]'
+    - '[-1, 1]'
+    - '[-10, -1]'
+    - '[-100, 100]'
+    - '[-1000, -10]'
+    - '[-5, 5]'
+    - '[0, 0]'
+    - '[0.001, 1]'
+    - '[1, 10]'
+    - '[10, 1000]'
+    covered_values:
+    - '[-0.001, 0.001]'
+    - '[-0.01, 0.01]'
+    - '[-1, -0.001]'
+    - '[-1, 1]'
+    - '[-10, -1]'
+    - '[-100, 100]'
+    - '[-1000, -10]'
+    - '[-5, 5]'
+    - '[0, 0]'
+    - '[0.001, 1]'
+    - '[1, 10]'
+    - '[10, 1000]'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  useLocking.value_range:
+    target_values:
+    - '[0, 0]'
+    covered_values:
+    - '[0, 0]'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  l1.value_range:
+    target_values:
+    - '[0, 0.001]'
+    - '[0, 0]'
+    - '[0.001, 0.01]'
+    - '[0.01, 0.01]'
+    - '[0.01, 0.1]'
+    - '[0.1, 0.1]'
+    - '[0.1, 1]'
+    - '[1, 1]'
+    covered_values:
+    - '[0, 0.001]'
+    - '[0, 0]'
+    - '[0.001, 0.01]'
+    - '[0.01, 0.01]'
+    - '[0.01, 0.1]'
+    - '[0.1, 0.1]'
+    - '[0.1, 1]'
+    - '[1, 1]'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  var.dimensions:
+    target_values:
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'
+    covered_values:
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  l1.dtype:
+    target_values:
+    - bfloat16
+    - float16
+    - float32
+    covered_values:
+    - bfloat16
+    - float16
+    - float32
+    uncovered_values: []
+    coverage_rate: 100.00%
+  lr.dimensions:
+    target_values:
+    - '1'
+    covered_values:
+    - '1'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  grad.value_range:
+    target_values:
+    - '[-0.001, 0.001]'
+    - '[-0.001, 0]'
+    - '[-1, -0.001]'
+    - '[-1, 1]'
+    - '[-10, -1]'
+    - '[-100, 100]'
+    - '[-5, 5]'
+    - '[0, 0.001]'
+    - '[0, 0]'
+    - '[0.001, 1]'
+    - '[1, 10]'
+    covered_values:
+    - '[-0.001, 0.001]'
+    - '[-0.001, 0]'
+    - '[-1, -0.001]'
+    - '[-1, 1]'
+    - '[-10, -1]'
+    - '[-100, 100]'
+    - '[-5, 5]'
+    - '[0, 0.001]'
+    - '[0, 0]'
+    - '[0.001, 1]'
+    - '[1, 10]'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  l2_shrinkage.dtype:
+    target_values:
+    - bfloat16
+    - float16
+    - float32
+    covered_values:
+    - bfloat16
+    - float16
+    - float32
+    uncovered_values: []
+    coverage_rate: 100.00%
+  l2.dtype:
+    target_values:
+    - bfloat16
+    - float16
+    - float32
+    covered_values:
+    - bfloat16
+    - float16
+    - float32
+    uncovered_values: []
+    coverage_rate: 100.00%
+  multiplyLinearByLr.dtype:
+    target_values:
+    - bool
+    covered_values:
+    - bool
+    uncovered_values: []
+    coverage_rate: 100.00%
+  var.dtype:
+    target_values:
+    - bfloat16
+    - float16
+    - float32
+    covered_values:
+    - bfloat16
+    - float16
+    - float32
+    uncovered_values: []
+    coverage_rate: 100.00%
+  lr.dtype:
+    target_values:
+    - bfloat16
+    - float16
+    - float32
+    covered_values:
+    - bfloat16
+    - float16
+    - float32
+    uncovered_values: []
+    coverage_rate: 100.00%
+  accum.dtype:
+    target_values:
+    - bfloat16
+    - float16
+    - float32
+    covered_values:
+    - bfloat16
+    - float16
+    - float32
+    uncovered_values: []
+    coverage_rate: 100.00%
+  accum_out.dimensions:
+    target_values:
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'
+    covered_values:
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  l2_shrinkage.dimensions:
+    target_values:
+    - '1'
+    covered_values:
+    - '1'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  l2.value_range:
+    target_values:
+    - '[0, 0.001]'
+    - '[0, 0]'
+    - '[0.001, 0.01]'
+    - '[0.01, 0.01]'
+    - '[0.01, 0.1]'
+    - '[0.1, 0.1]'
+    - '[0.1, 1]'
+    - '[1, 1]'
+    covered_values:
+    - '[0, 0.001]'
+    - '[0, 0]'
+    - '[0.001, 0.01]'
+    - '[0.01, 0.01]'
+    - '[0.01, 0.1]'
+    - '[0.1, 0.1]'
+    - '[0.1, 1]'
+    - '[1, 1]'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  lr.value_range:
+    target_values:
+    - '[0.0001, 0.001]'
+    - '[0.001, 0.01]'
+    - '[0.01, 0.01]'
+    - '[0.01, 0.1]'
+    - '[0.1, 0.1]'
+    - '[0.1, 1]'
+    - '[1, 1]'
+    - '[1, 2]'
+    covered_values:
+    - '[0.0001, 0.001]'
+    - '[0.001, 0.01]'
+    - '[0.01, 0.01]'
+    - '[0.01, 0.1]'
+    - '[0.1, 0.1]'
+    - '[0.1, 1]'
+    - '[1, 1]'
+    - '[1, 2]'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  l2.dimensions:
+    target_values:
+    - '1'
+    covered_values:
+    - '1'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  var_out.dtype:
+    target_values:
+    - bfloat16
+    - float16
+    - float32
+    covered_values:
+    - bfloat16
+    - float16
+    - float32
+    uncovered_values: []
+    coverage_rate: 100.00%
+  l2_shrinkage.value_range:
+    target_values:
+    - '[0, 0.001]'
+    - '[0, 0]'
+    - '[0.001, 0.01]'
+    - '[0.01, 0.01]'
+    - '[0.01, 0.1]'
+    - '[0.1, 0.1]'
+    - '[0.1, 1]'
+    - '[1, 1]'
+    covered_values:
+    - '[0, 0.001]'
+    - '[0, 0]'
+    - '[0.001, 0.01]'
+    - '[0.01, 0.01]'
+    - '[0.01, 0.1]'
+    - '[0.1, 0.1]'
+    - '[0.1, 1]'
+    - '[1, 1]'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  lr_power.dimensions:
+    target_values:
+    - '1'
+    covered_values:
+    - '1'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  accum.dimensions:
+    target_values:
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'
+    covered_values:
+    - '1'
+    - '2'
+    - '3'
+    - '4'
+    - '5'
+    - '6'
+    - '7'
+    - '8'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  accum.value_range:
+    target_values:
+    - '[0, 0.001]'
+    - '[0, 0.01]'
+    - '[0, 0]'
+    - '[0.001, 0.01]'
+    - '[0.01, 0.1]'
+    - '[0.01, 1]'
+    - '[1, 10]'
+    - '[10, 1000]'
+    covered_values:
+    - '[0, 0.001]'
+    - '[0, 0.01]'
+    - '[0, 0]'
+    - '[0.001, 0.01]'
+    - '[0.01, 0.1]'
+    - '[0.01, 1]'
+    - '[1, 10]'
+    - '[10, 1000]'
+    uncovered_values: []
+    coverage_rate: 100.00%
+  grad.dtype:
+    target_values:
+    - bfloat16
+    - float16
+    - float32
+    covered_values:
+    - bfloat16
+    - float16
+    - float32
+    uncovered_values: []
+    coverage_rate: 100.00%
+  useLocking.dtype:
+    target_values:
+    - bool
+    covered_values:
+    - bool
+    uncovered_values: []
+    coverage_rate: 100.00%
