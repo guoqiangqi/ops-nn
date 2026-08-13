@@ -17,7 +17,7 @@
 
 #include "blaze/epilogue/block/block_epilogue_fmm_with_scale_add.h"
 #include "blaze/gemm/block/block_scheduler_matmul_basic.h"
-#include "blaze/gemm/kernel/kernel_matmul_fixpipe_opti.h"
+#include "blaze/gemm/kernel/kernel_matmul_with_scale_add.h"
 #include "../../mat_mul_v3/arch35/mat_mul_tiling_data.h"
 
 namespace FusedMatMulAdvanced {
@@ -30,8 +30,8 @@ __aicore__ inline void FusedMatMulWithScaleAddAswBasicKernel(GM_ADDR x1Gm, GM_AD
     using AccType = float;
     using Layout = AscendC::Te::NDExtLayoutPtn;
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
-    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockFullLoadOrFixpipe<
-        Blaze::Gemm::ND_ALIG_1V2_FIXPIPE, Blaze::Gemm::NONE_FULL_LOAD_MODE, 0, Blaze::Gemm::KernelMmadFmmWithScaleAdd>;
+    using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockFixpipeOpti<Blaze::Gemm::ND_ALIG_1V2_FIXPIPE, 0,
+                                                                    Blaze::Gemm::KernelMmadFmmWithScaleAdd>;
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, Blaze::Gemm::NONE_FULL_LOAD_MODE,
                                                                          false, true>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, ElementType, Layout, ElementType, Layout, AccType,
