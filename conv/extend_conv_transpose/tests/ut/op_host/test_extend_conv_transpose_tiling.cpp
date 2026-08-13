@@ -85,6 +85,7 @@ struct ExtendConvTransposeTilingTestParam {
     std::string tiling_data;
     std::string tiling_data_in_repo;
     bool dual_output = false;
+    bool legacy_dtype_attrs = false;
 };
 
 class ExtendConvTransposeTilingRunTime : public testing::TestWithParam<ExtendConvTransposeTilingTestParam> {
@@ -279,6 +280,23 @@ TEST_P(ExtendConvTransposeTilingRunTime, general_cases)
         nodeNum--;
         inputShape = {&input_size, &out_backprop_shape, &filter_shape};
     }
+    std::vector<std::pair<std::string, Ops::NN::AnyValue>> node_attrs = {
+        {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.strides)},
+        {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.pads)},
+        {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.dilations)},
+        {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groups)},
+        {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(param.data_format)},
+        {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.output_padding)},
+        {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+        {"fusion_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(param.fusion_mode)},
+        {"y_quant_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+        {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(param.dual_output)}};
+    if (param.legacy_dtype_attrs) {
+        node_attrs.emplace_back("dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1));
+        node_attrs.emplace_back("dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1));
+    }
+    node_attrs.emplace_back("fixed_shift_value", Ops::NN::AnyValue::CreateFrom<int64_t>(0));
+
     auto holder = gert::TilingContextFaker()
                       .SetOpType(op_type)
                       .NodeIoNum(nodeNum, 2)
@@ -286,18 +304,7 @@ TEST_P(ExtendConvTransposeTilingRunTime, general_cases)
                       .InputShapes(inputShape)
                       .OutputShapes(output_shapes_ref)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeAttrs({{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.strides)},
-                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.pads)},
-                                  {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.dilations)},
-                                  {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groups)},
-                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(param.data_format)},
-                                  {"output_padding",
-                                   Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.output_padding)},
-                                  {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
-                                  {"fusion_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(param.fusion_mode)},
-                                  {"y_quant_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
-                                  {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(param.dual_output)},
-                                  {"fixed_shift_value", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                      .NodeAttrs(node_attrs)
                       .NodeInputTd(0, DT_INT32, param.input_size_format, param.input_size_format)
                       .NodeInputTd(1, param.x_dtype, param.out_backprop_ori_format, param.out_backprop_format)
                       .NodeInputTd(2, param.filter_dtype, param.filter_ori_format, param.filter_format)
@@ -970,7 +977,10 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      8,
      150994946,
      "1 1 1 1 1 1 8 2 2 1 2 1 1 16 4 4 1 0 0 1 0 0 2 4 64 256 64 256 16 4 16 4 1 40 32 1 80 64 1 2 2 1 1 1 2 2 0 0 0 0 "
-     "0 0 0 1 1 1 1 1 1 1 1 256 64 1 768 16 64 1 1 1 1 768 0 0 0 0 0 0 0 0 0 2 2 79 63 4 4 42 "},
+     "0 0 0 1 1 1 1 1 1 1 1 256 64 1 768 16 64 1 1 1 1 768 0 0 0 0 0 0 0 0 0 2 2 79 63 4 4 42 ",
+     {},
+     false,
+     true},
 
     {"net_ndhwc_a16w8_multi_batch",
      "SOC_L1_1024",

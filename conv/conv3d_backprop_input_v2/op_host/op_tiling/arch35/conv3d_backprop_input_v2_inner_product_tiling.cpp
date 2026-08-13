@@ -230,7 +230,8 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
         const auto fixedShiftVal = context_->GetAttrs()->GetAttrPointer<int64_t>(FIXED_SHIFT_VAL_INDEX);
         auto fixedShiftValDefault = runInfo_.b_dtype_bytes == 1 ? DEFAULT_FIXED_SHIFT_VAL_A16W8 :
                                                                   DEFAULT_FIXED_SHIFT_VAL;
-        if (fixedShiftVal == nullptr || static_cast<uint8_t>(*fixedShiftVal) == 0) {
+        if (fixedShiftVal == nullptr || *fixedShiftVal <= 0 ||
+            *fixedShiftVal > static_cast<int64_t>(fixedShiftValDefault)) {
             runInfo_.fixedShiftVal = fixedShiftValDefault;
         } else {
             runInfo_.fixedShiftVal = static_cast<uint8_t>(*fixedShiftVal);

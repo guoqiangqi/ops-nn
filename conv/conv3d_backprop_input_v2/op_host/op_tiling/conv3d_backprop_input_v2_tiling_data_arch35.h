@@ -108,7 +108,7 @@ TILING_DATA_FIELD_DEF(uint64_t, dkHkWk);
 TILING_DATA_FIELD_DEF(uint64_t, hkWk);
 TILING_DATA_FIELD_DEF(uint8_t, fixedShiftVal);
 TILING_DATA_FIELD_DEF(uint8_t, dualOutput);
-TILING_DATA_FIELD_DEF_ARR(uint8_t, 8, reserved);
+TILING_DATA_FIELD_DEF_ARR(uint8_t, 7, reserved);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(Conv3DBackpropInputV2, Conv3DBackpropInputArch35TilingData);
