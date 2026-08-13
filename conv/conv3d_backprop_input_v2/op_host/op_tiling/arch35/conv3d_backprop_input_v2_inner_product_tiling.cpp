@@ -252,7 +252,8 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
     if (opType_ == optiling::OpTypeV2::kExtendConvTranspose) {
         const auto dualOutput =
             context_->GetAttrs()->GetAttrPointer<bool>(DUAL_OUTPUT_EXTEND_CONV_TRANSPOSE_INDEX);
-        tilingData_.set_dualOutput(dualOutput != nullptr && *dualOutput);
+        hasDualOutput_ = dualOutput != nullptr && *dualOutput;
+        tilingData_.set_dualOutput(hasDualOutput_);
     }
 
     return ge::GRAPH_SUCCESS;
@@ -1234,6 +1235,11 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
     uint64_t scaleSize = 0;
     if (hasScaleFlag_ && runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)) {
         scaleSize = ge::GetSizeByDataType(ge::DT_INT64) * l0Params.baseN;
+        // 双输出时 Kernel 侧会额外 InitBuffer(scale1L1Que_, 1, scaleSize) 占用同等 L1，
+        // Tiling 侧 L1 预算须计入 scale1，否则 LegalProtection 基于不完整预算选块可能越界。
+        if (hasDualOutput_) {
+            scaleSize *= 2U;
+        }
     }
     if (hasBiasFlag_) {
         uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
@@ -1989,7 +1995,8 @@ bool Conv3DDXV2InnerProductTiling::PrintInputsAttrs(optiling::Conv3DBackpropInpu
     OP_CHECK_IF(groups == nullptr, CUBE_INNER_ERR_REPORT(op_name, "get groups from context fail."), return false);
     if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2) {
         auto output_paddingShape = GetAttrVector(context_, OUTPUT_PADDING_INDEX, kConv3DbpDim, "output_padding");
-        const auto offset = attrs->GetAttrPointer<bool>(OFFSET_X_INDEX);
+        const auto offset = attrs->GetAttrPointer<int64_t>(OFFSET_X_INDEX);
+        OP_CHECK_IF(offset == nullptr, CUBE_INNER_ERR_REPORT(op_name, "get offset_x attr fail."), return false);
         OP_LOGD(
             op_name,
             "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, enable_hf32: %d, output_padding: %s, offset_x: %ld",
@@ -1997,9 +2004,11 @@ bool Conv3DDXV2InnerProductTiling::PrintInputsAttrs(optiling::Conv3DBackpropInpu
             *groups, *enableHf32, DebugString(output_paddingShape).c_str(), *offset);
     } else if (opType_ == optiling::OpTypeV2::kExtendConvTranspose) {
         auto output_paddingShape = GetAttrVector(context_, OUTPUT_PADDING_INDEX, kConv3DbpDim, "output_padding");
-        const auto offset = attrs->GetAttrPointer<bool>(OFFSET_X_INDEX);
-        const auto fusion_mode = attrs->GetAttrPointer<int32_t>(K_FUSION_MODE_CONV3D_TRANSPOSE_IDX);
-        const auto y_quant_mode = attrs->GetAttrPointer<int32_t>(K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX);
+        const auto offset = attrs->GetAttrPointer<int64_t>(OFFSET_X_INDEX);
+        const auto fusion_mode = attrs->GetAttrPointer<int64_t>(K_FUSION_MODE_CONV3D_TRANSPOSE_IDX);
+        const auto y_quant_mode = attrs->GetAttrPointer<int64_t>(K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX);
+        OP_CHECK_IF(offset == nullptr || fusion_mode == nullptr || y_quant_mode == nullptr,
+            CUBE_INNER_ERR_REPORT(op_name, "get offset/fusion_mode/y_quant_mode attr fail."), return false);
         OP_LOGD(op_name,
                 "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, output_padding: %s, offset_x: %ld, "
                 "fusion_mode: %s, y_quant_mode: %s",
