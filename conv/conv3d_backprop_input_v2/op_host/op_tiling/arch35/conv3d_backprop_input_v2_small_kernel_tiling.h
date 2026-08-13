@@ -10,7 +10,7 @@
 
 /*!
  * \file conv3d_backprop_input_v2_small_kernel_tiling.h
- * \brief small kernel tiling template: N-axis full load, M-axis split, maximize core utilization
+ * \brief small kernel tiling template: baseM/baseN/baseK physical block, dynamic M/N core split
  */
 #ifndef CONV3D_BACKPROP_INPUT_V2_SMALL_KERNEL_TILING_H
 #define CONV3D_BACKPROP_INPUT_V2_SMALL_KERNEL_TILING_H
@@ -50,17 +50,20 @@ private:
     uint64_t SelectSmallKernelCoreM(uint64_t hwI, uint64_t batchDepth, uint64_t coreNum, uint64_t m0,
                                     uint64_t maxMByBuffer) const;
     uint64_t SelectSmallKernelCoreMWithBuffering(uint64_t hwI, uint64_t batchDepth, uint64_t coreNum, uint64_t m0,
-                                                 uint64_t maxM, uint64_t maxSingleCoreMByL0C);
+                                                 uint64_t maxM, uint64_t maxSingleCoreMByL0C,
+                                                 uint64_t singleCoreCin, bool& enableA1Db) const;
     bool HasSupportedSmallKernelDimensions() const;
     bool HasSupportedSmallKernelFormats() const;
+    bool HasSupportedSmallKernelGroupProfile() const;
     bool HasSupportedSmallKernelPadding() const;
     bool HasSmallKernelComputationBudget() const;
     bool HasSmallKernelBufferBudget() const;
+    bool HasSmallKernelGroupUbBudget() const;
     // for small kernel optimize
     uint64_t CalSmallKernelLocalHo(uint64_t maxM, uint64_t wi, uint64_t hk, uint64_t dilationH, uint64_t hoExpand);
     uint64_t CalcSmallKernelA1Size(uint64_t baseM) const;
-    uint64_t CalcSmallKernelL1FixedSize() const;
-    uint64_t CalcMaxSingleCoreMByL1(uint64_t maxM, uint32_t a1Pbuffer) const;
+    uint64_t CalcSmallKernelL1FixedSize(uint64_t singleCoreCin) const;
+    uint64_t CalcMaxSingleCoreMByL1(uint64_t maxM, uint32_t a1Pbuffer, uint64_t singleCoreCin) const;
     bool CheckSmallKernelEnable();
 
     bool enableA1Db_ = false;
