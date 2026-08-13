@@ -926,6 +926,14 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 DumpTensor(l0c, 67, 16);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
+            /* P18 (desc=68-71): L0C for cores 2,3,4,5 after Mmad (loopK=0).
+             * Test die-sharing hypothesis: same-NPU cores share L0C. */
+            if ((GetBlockIdx() == 2 || GetBlockIdx() == 3 || GetBlockIdx() == 4 || GetBlockIdx() == 5)
+                && cubeCount_ == 0 && loopK == 0) {
+                AscendC::PipeBarrier<PIPE_ALL>();
+                DumpTensor(l0c, 68 + GetBlockIdx(), 16);
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
 #endif
 
             if (loopK == 0) {
