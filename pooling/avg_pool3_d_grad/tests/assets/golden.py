@@ -40,7 +40,9 @@ def avg_pool3_d_grad_golden(
     Returns:
         Output tensor
     """
-    if _is_arch35(kwargs.get("short_soc_version", "")):
+    # NDHWC (4D/5D) or arch35 SoC: use torch-based golden which supports both layouts.
+    is_ndhwc = (data_format == "NDHWC" and len(grads.shape) != 6)
+    if _is_arch35(kwargs.get("short_soc_version", "")) or is_ndhwc:
         return avg_pool3_d_grad_golden_arch35(
             orig_input_shape,
             grads,
