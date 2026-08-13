@@ -15,7 +15,9 @@
 #ifndef CONV3D_TRANSPOSE_V2_BASE_TILING_H
 #define CONV3D_TRANSPOSE_V2_BASE_TILING_H
 
-#include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch22/conv3d_backprop_input_v2_base_tiling.h"
+// Conv3DBackpropInputV2 已回退到 tr51，tr51 时期 arch 命名为 arch32（master 46514deb7 统一改名为 arch22），
+// 故 Conv3DTransposeV2 的 tiling 目录跟随基类迁回 arch32，include 路径相应改为 arch32。
+#include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch32/conv3d_backprop_input_v2_base_tiling.h"
 
 namespace Ops {
 namespace NN {
