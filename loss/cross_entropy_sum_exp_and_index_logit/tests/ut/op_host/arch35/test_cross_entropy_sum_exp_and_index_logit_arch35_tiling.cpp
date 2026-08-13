@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file test_cross_entropy_sumexp_and_index_logit_arch35_tiling.cpp
+ * \file test_cross_entropy_sum_exp_and_index_logit_arch35_tiling.cpp
  * \brief A5 (ascend950) tiling UT — TilingContextFaker 驱动，覆盖正常/异常分支
  */
 #include <iostream>
@@ -26,7 +26,7 @@
 #include "ut_op_util.h"
 #include "ut_op_common.h"
 #include "platform/platform_infos_def.h"
-#include "../../../../op_kernel/arch35/cross_entropy_sumexp_and_index_logit_struct.h"
+#include "../../../../op_kernel/arch35/cross_entropy_sum_exp_and_index_logit_struct.h"
 
 using namespace std;
 using namespace ge;
@@ -37,7 +37,7 @@ constexpr int64_t ROW_BLOCK_MIN = 4;   // tiling 内 rowBlockMax 下界
 constexpr int64_t ROW_BLOCK_MAX = 40;  // tiling 内 rowBlockMax 上界
 
 // 与 op_host/arch35/*.h 中 CompileInfo 布局保持一致（TilingContextFaker 按字节覆盖）
-struct CrossEntropySumexpAndIndexLogitCompileInfo {
+struct CrossEntropySumExpAndIndexLogitCompileInfo {
     int32_t totalCoreNum = 64;
     uint64_t ubSizePlatForm = 0;
     uint64_t workspaceSize = 0;
@@ -47,7 +47,7 @@ struct CeTilingRunResult {
     ge::graphStatus status = ge::GRAPH_FAILED;
     uint64_t tilingKey = 0;
     uint32_t blockDim = 0;
-    CrossEntropySumexpAndIndexLogitRegBaseTilingData tiling;
+    CrossEntropySumExpAndIndexLogitRegBaseTilingData tiling;
 };
 
 struct Shapes3 {
@@ -70,12 +70,12 @@ Shapes3 MakeShapes3(const vector<int64_t>& logitsShape, int64_t targetElems, int
 }
 } // namespace
 
-class CrossEntropySumexpAndIndexLogitTilingArch35 : public testing::Test {
+class CrossEntropySumExpAndIndexLogitTilingArch35 : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "CrossEntropySumexpAndIndexLogitTilingArch35 SetUp" << std::endl; }
+    static void SetUpTestCase() { std::cout << "CrossEntropySumExpAndIndexLogitTilingArch35 SetUp" << std::endl; }
     static void TearDownTestCase()
     {
-        std::cout << "CrossEntropySumexpAndIndexLogitTilingArch35 TearDown" << std::endl;
+        std::cout << "CrossEntropySumExpAndIndexLogitTilingArch35 TearDown" << std::endl;
     }
 };
 
@@ -87,7 +87,7 @@ static CeTilingRunResult RunTiling(gert::StorageShape* logitsShape, gert::Storag
                                    ge::DataType maskDtype, int64_t vocabStart, int64_t vocabEnd)
 {
     CeTilingRunResult result;
-    const std::string opType("CrossEntropySumexpAndIndexLogit");
+    const std::string opType("CrossEntropySumExpAndIndexLogit");
     const auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str());
     if (opImpl == nullptr) {
         return result;
@@ -111,7 +111,7 @@ static CeTilingRunResult RunTiling(gert::StorageShape* logitsShape, gert::Storag
 
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
-    CrossEntropySumexpAndIndexLogitCompileInfo compileInfo;
+    CrossEntropySumExpAndIndexLogitCompileInfo compileInfo;
 
     // tilingParseFunc simulate（TilingPrepare 经 platform 填 compileInfo）
     auto kernelHolder = gert::KernelRunContextFaker()
@@ -184,7 +184,7 @@ static CeTilingRunResult RunTiling(gert::StorageShape* logitsShape, gert::Storag
     if (result.status == ge::GRAPH_SUCCESS && tilingContext->GetRawTilingData() != nullptr &&
         tilingContext->GetRawTilingData()->GetData() != nullptr) {
         memcpy(&result.tiling, tilingContext->GetRawTilingData()->GetData(),
-               sizeof(CrossEntropySumexpAndIndexLogitRegBaseTilingData));
+               sizeof(CrossEntropySumExpAndIndexLogitRegBaseTilingData));
     }
     return result;
 }
@@ -201,7 +201,7 @@ static CeTilingRunResult RunTilingValid(gert::StorageShape* logitsShape, gert::S
 
 // ==================== 正常用例 ====================
 // FP32 2D [4, 32]：单核（N < coreNum），vocab 区间 [0, 32)
-TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_fp32_2d)
+TEST_F(CrossEntropySumExpAndIndexLogitTilingArch35, ce_fp32_2d)
 {
     auto shapes = MakeShapes3({4, 32}, 4, 4);
     auto result = RunTilingValid(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_FLOAT, ge::DT_INT32,
@@ -232,7 +232,7 @@ TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_fp32_2d)
 }
 
 // BF16 2D [4, 32]：单 TilingKey，其余与 FP32 一致
-TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_bf16_2d)
+TEST_F(CrossEntropySumExpAndIndexLogitTilingArch35, ce_bf16_2d)
 {
     auto shapes = MakeShapes3({4, 32}, 4, 4);
     auto result = RunTilingValid(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_BF16, ge::DT_INT32,
@@ -249,7 +249,7 @@ TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_bf16_2d)
 }
 
 // FP32 大 N=881 满核：核间 floor+remainder 均衡
-TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_fp32_multi_core)
+TEST_F(CrossEntropySumExpAndIndexLogitTilingArch35, ce_fp32_multi_core)
 {
     auto shapes = MakeShapes3({881, 64}, 881, 881);
     auto result = RunTilingValid(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_FLOAT, ge::DT_INT32,
@@ -273,7 +273,7 @@ TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_fp32_multi_core)
 }
 
 // FP32 大 V=37888 [4096, 37888]：核内 V 多轮切分（vLoopNum > 1）+ 满核整除
-TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_fp32_large_v_multi_vloop)
+TEST_F(CrossEntropySumExpAndIndexLogitTilingArch35, ce_fp32_large_v_multi_vloop)
 {
     auto shapes = MakeShapes3({4096, 37888}, 4096, 4096);
     auto result = RunTilingValid(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_FLOAT, ge::DT_INT32,
@@ -309,7 +309,7 @@ TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_fp32_large_v_multi_vloop)
 }
 
 // ==================== 异常用例 ====================
-TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_attr_vocab_end_le_start)
+TEST_F(CrossEntropySumExpAndIndexLogitTilingArch35, ce_attr_vocab_end_le_start)
 {
     auto shapes = MakeShapes3({4, 32}, 4, 4);
     EXPECT_EQ(RunTilingValid(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT,
@@ -317,7 +317,7 @@ TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_attr_vocab_end_le_start)
               ge::GRAPH_FAILED);
 }
 
-TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_logits_wrong_dtype)
+TEST_F(CrossEntropySumExpAndIndexLogitTilingArch35, ce_logits_wrong_dtype)
 {
     auto shapes = MakeShapes3({4, 32}, 4, 4);
     EXPECT_EQ(RunTilingValid(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_INT32, ge::DT_INT32, ge::DT_FLOAT,
@@ -325,7 +325,7 @@ TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_logits_wrong_dtype)
               ge::GRAPH_FAILED);
 }
 
-TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_logits_wrong_dims_1d)
+TEST_F(CrossEntropySumExpAndIndexLogitTilingArch35, ce_logits_wrong_dims_1d)
 {
     auto shapes = MakeShapes3({32}, 32, 32);
     EXPECT_EQ(RunTilingValid(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT,
@@ -333,7 +333,7 @@ TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_logits_wrong_dims_1d)
               ge::GRAPH_FAILED);
 }
 
-TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_logits_N_out_of_upper)
+TEST_F(CrossEntropySumExpAndIndexLogitTilingArch35, ce_logits_N_out_of_upper)
 {
     auto shapes = MakeShapes3({32769, 16}, 32769, 32769);
     EXPECT_EQ(RunTilingValid(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT,
@@ -341,7 +341,7 @@ TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_logits_N_out_of_upper)
               ge::GRAPH_FAILED);
 }
 
-TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_logits_V_out_of_lower)
+TEST_F(CrossEntropySumExpAndIndexLogitTilingArch35, ce_logits_V_out_of_lower)
 {
     auto shapes = MakeShapes3({1, 8}, 1, 1);
     EXPECT_EQ(RunTilingValid(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT,
@@ -349,7 +349,7 @@ TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_logits_V_out_of_lower)
               ge::GRAPH_FAILED);
 }
 
-TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_logits_V_not_aligned)
+TEST_F(CrossEntropySumExpAndIndexLogitTilingArch35, ce_logits_V_not_aligned)
 {
     auto shapes = MakeShapes3({1, 17}, 1, 1);
     EXPECT_EQ(RunTilingValid(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT,
@@ -357,7 +357,7 @@ TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_logits_V_not_aligned)
               ge::GRAPH_FAILED);
 }
 
-TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_logits_vocab_mismatch)
+TEST_F(CrossEntropySumExpAndIndexLogitTilingArch35, ce_logits_vocab_mismatch)
 {
     auto shapes = MakeShapes3({4, 32}, 4, 4);
     EXPECT_EQ(RunTilingValid(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT,
@@ -365,7 +365,7 @@ TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_logits_vocab_mismatch)
               ge::GRAPH_FAILED);
 }
 
-TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_target_wrong_dtype)
+TEST_F(CrossEntropySumExpAndIndexLogitTilingArch35, ce_target_wrong_dtype)
 {
     auto shapes = MakeShapes3({4, 32}, 4, 4);
     EXPECT_EQ(RunTilingValid(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
@@ -373,7 +373,7 @@ TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_target_wrong_dtype)
               ge::GRAPH_FAILED);
 }
 
-TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_target_wrong_elems)
+TEST_F(CrossEntropySumExpAndIndexLogitTilingArch35, ce_target_wrong_elems)
 {
     auto shapes = MakeShapes3({4, 32}, 3, 4);
     EXPECT_EQ(RunTilingValid(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT,
@@ -381,7 +381,7 @@ TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_target_wrong_elems)
               ge::GRAPH_FAILED);
 }
 
-TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_globalmax_wrong_dtype)
+TEST_F(CrossEntropySumExpAndIndexLogitTilingArch35, ce_globalmax_wrong_dtype)
 {
     auto shapes = MakeShapes3({4, 32}, 4, 4);
     EXPECT_EQ(RunTilingValid(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_FLOAT, ge::DT_INT32, ge::DT_INT32,
@@ -389,7 +389,7 @@ TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_globalmax_wrong_dtype)
               ge::GRAPH_FAILED);
 }
 
-TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_globalmax_dtype_mismatch)
+TEST_F(CrossEntropySumExpAndIndexLogitTilingArch35, ce_globalmax_dtype_mismatch)
 {
     auto shapes = MakeShapes3({4, 32}, 4, 4);
     EXPECT_EQ(RunTilingValid(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_FLOAT, ge::DT_INT32, ge::DT_BF16,
@@ -397,7 +397,7 @@ TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_globalmax_dtype_mismatch)
               ge::GRAPH_FAILED);
 }
 
-TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_globalmax_wrong_elems)
+TEST_F(CrossEntropySumExpAndIndexLogitTilingArch35, ce_globalmax_wrong_elems)
 {
     auto shapes = MakeShapes3({4, 32}, 4, 3);
     EXPECT_EQ(RunTilingValid(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT,
@@ -405,7 +405,7 @@ TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_globalmax_wrong_elems)
               ge::GRAPH_FAILED);
 }
 
-TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_out_predicted_dtype)
+TEST_F(CrossEntropySumExpAndIndexLogitTilingArch35, ce_out_predicted_dtype)
 {
     auto shapes = MakeShapes3({4, 32}, 4, 4);
     EXPECT_EQ(RunTiling(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT,
@@ -413,7 +413,7 @@ TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_out_predicted_dtype)
               ge::GRAPH_FAILED);
 }
 
-TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_out_offset_dtype)
+TEST_F(CrossEntropySumExpAndIndexLogitTilingArch35, ce_out_offset_dtype)
 {
     auto shapes = MakeShapes3({4, 32}, 4, 4);
     EXPECT_EQ(RunTiling(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT,
@@ -421,7 +421,7 @@ TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_out_offset_dtype)
               ge::GRAPH_FAILED);
 }
 
-TEST_F(CrossEntropySumexpAndIndexLogitTilingArch35, ce_out_mask_dtype)
+TEST_F(CrossEntropySumExpAndIndexLogitTilingArch35, ce_out_mask_dtype)
 {
     auto shapes = MakeShapes3({4, 32}, 4, 4);
     EXPECT_EQ(RunTiling(&shapes.logits, &shapes.target, &shapes.gmax, ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT,

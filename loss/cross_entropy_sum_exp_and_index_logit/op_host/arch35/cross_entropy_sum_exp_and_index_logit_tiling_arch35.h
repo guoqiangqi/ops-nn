@@ -9,18 +9,18 @@
  */
 
 /*!
- * \file cross_entropy_sumexp_and_index_logit_tiling_arch35.h
+ * \file cross_entropy_sum_exp_and_index_logit_tiling_arch35.h
  * \brief A5 (ascend950) tiling data struct
  */
-#ifndef OPS_BUILT_IN_OP_TILING_ARCH35_CROSS_ENTROPY_SUMEXP_AND_INDEX_LOGIT_H
-#define OPS_BUILT_IN_OP_TILING_ARCH35_CROSS_ENTROPY_SUMEXP_AND_INDEX_LOGIT_H
+#ifndef OPS_BUILT_IN_OP_TILING_ARCH35_CROSS_ENTROPY_SUM_EXP_AND_INDEX_LOGIT_H
+#define OPS_BUILT_IN_OP_TILING_ARCH35_CROSS_ENTROPY_SUM_EXP_AND_INDEX_LOGIT_H
 
 #include "register/tilingdata_base.h"
-#include "loss/cross_entropy_sumexp_and_index_logit/op_kernel/arch35/cross_entropy_sumexp_and_index_logit_struct.h"
+#include "loss/cross_entropy_sum_exp_and_index_logit/op_kernel/arch35/cross_entropy_sum_exp_and_index_logit_struct.h"
 
 namespace optiling {
 
-struct CrossEntropySumexpAndIndexLogitCompileInfo {
+struct CrossEntropySumExpAndIndexLogitCompileInfo {
     int32_t totalCoreNum = 40;
     uint64_t ubSizePlatForm = 0;
     uint64_t workspaceSize = 0;
@@ -28,4 +28,4 @@ struct CrossEntropySumexpAndIndexLogitCompileInfo {
 
 } // namespace optiling
 
-#endif // OPS_BUILT_IN_OP_TILING_ARCH35_CROSS_ENTROPY_SUMEXP_AND_INDEX_LOGIT_H
+#endif // OPS_BUILT_IN_OP_TILING_ARCH35_CROSS_ENTROPY_SUM_EXP_AND_INDEX_LOGIT_H

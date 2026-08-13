@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file cross_entropy_sumexp_and_index_logit_struct.h
+ * \file cross_entropy_sum_exp_and_index_logit_struct.h
  * \brief A5 (ascend950) kernel-side tiling data struct
  */
-#ifndef CROSS_ENTROPY_SUMEXP_AND_INDEX_LOGIT_ARCH35_STRUCT_H_
-#define CROSS_ENTROPY_SUMEXP_AND_INDEX_LOGIT_ARCH35_STRUCT_H_
+#ifndef CROSS_ENTROPY_SUM_EXP_AND_INDEX_LOGIT_ARCH35_STRUCT_H_
+#define CROSS_ENTROPY_SUM_EXP_AND_INDEX_LOGIT_ARCH35_STRUCT_H_
 
 #include "kernel_tiling/kernel_tiling.h"
 
@@ -21,7 +21,7 @@
 //   核间：N/usedCores → tokensPerCore(头核) / tokensPerCoreTail(尾核)，headCoreNum=N%usedCores
 //   核内：每核 tokens 按 rowBlockMax(UB 反推) 切，blockNum=ceil(tokens/rowBlockMax)
 
-struct CrossEntropySumexpAndIndexLogitRegBaseTilingData {
+struct CrossEntropySumExpAndIndexLogitRegBaseTilingData {
     uint32_t N;                  // 展平后 token 总数 = prod(logits.shape[:-1])
     uint32_t vLocal;             // 最后一维长度 V_local
     uint32_t usedCores;          // 实际使用核数 = min(N, aivNum)
@@ -39,4 +39,4 @@ struct CrossEntropySumexpAndIndexLogitRegBaseTilingData {
     int64_t vocabEnd;            // vocab_end_index
 };
 
-#endif // CROSS_ENTROPY_SUMEXP_AND_INDEX_LOGIT_ARCH35_STRUCT_H_
+#endif // CROSS_ENTROPY_SUM_EXP_AND_INDEX_LOGIT_ARCH35_STRUCT_H_

@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file cross_entropy_sumexp_and_index_logit_tiling_arch35.cpp
+ * \file cross_entropy_sum_exp_and_index_logit_tiling_arch35.cpp
  * \brief A5 (ascend950) tiling logic — 核间 floor+remainder 均衡 + 每核独立内循环，单 TilingKey 100
  */
 
@@ -20,7 +20,7 @@
 #include "register/op_impl_registry.h"
 #include "platform/platform_infos_def.h"
 #include "op_common/atvoss/reduce/reduce_tiling.h"
-#include "cross_entropy_sumexp_and_index_logit_tiling_arch35.h"
+#include "cross_entropy_sum_exp_and_index_logit_tiling_arch35.h"
 
 using namespace std;
 
@@ -93,10 +93,10 @@ int64_t QueryReduceSumTmpBytes(const int64_t rows, const int64_t vTile)
 } // namespace
 
 namespace optiling {
-class CrossEntropySumexpAndIndexLogitTiling
+class CrossEntropySumExpAndIndexLogitTiling
 {
 public:
-    explicit CrossEntropySumexpAndIndexLogitTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit CrossEntropySumExpAndIndexLogitTiling(gert::TilingContext* context) : tilingContext(context){};
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
 
@@ -106,7 +106,7 @@ private:
     bool CheckParam();
     bool CoreSplit();
     bool UbSplit();
-    CrossEntropySumexpAndIndexLogitRegBaseTilingData* tilingData_{nullptr};
+    CrossEntropySumExpAndIndexLogitRegBaseTilingData* tilingData_{nullptr};
     gert::TilingContext* tilingContext = nullptr;
     uint32_t tilingKey = 0;
     int32_t coreNum = 1;
@@ -135,7 +135,7 @@ private:
     int64_t lastVTile_ = 0;
 };
 
-bool CrossEntropySumexpAndIndexLogitTiling::CheckParam()
+bool CrossEntropySumExpAndIndexLogitTiling::CheckParam()
 {
     if (tilingContext->GetInputShape(LOGITS_INDEX) == nullptr || tilingContext->GetInputDesc(LOGITS_INDEX) == nullptr ||
         tilingContext->GetInputShape(TARGET_INDEX) == nullptr || tilingContext->GetInputDesc(TARGET_INDEX) == nullptr ||
@@ -264,7 +264,7 @@ bool CrossEntropySumexpAndIndexLogitTiling::CheckParam()
     return true;
 }
 
-ge::graphStatus CrossEntropySumexpAndIndexLogitTiling::Init()
+ge::graphStatus CrossEntropySumExpAndIndexLogitTiling::Init()
 {
     if (tilingContext == nullptr) {
         OP_LOGE(tilingContext, "tilingContext is nullptr.");
@@ -281,7 +281,7 @@ ge::graphStatus CrossEntropySumexpAndIndexLogitTiling::Init()
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
         ubSize = ubSizePlatform;
     } else {
-        auto compileInfo = static_cast<const CrossEntropySumexpAndIndexLogitCompileInfo*>(
+        auto compileInfo = static_cast<const CrossEntropySumExpAndIndexLogitCompileInfo*>(
             tilingContext->GetCompileInfo());
         OP_CHECK_NULL_WITH_CONTEXT(tilingContext, compileInfo);
         coreNum = static_cast<int32_t>(compileInfo->totalCoreNum);
@@ -307,7 +307,7 @@ ge::graphStatus CrossEntropySumexpAndIndexLogitTiling::Init()
     return ge::GRAPH_SUCCESS;
 }
 
-bool CrossEntropySumexpAndIndexLogitTiling::CoreSplit()
+bool CrossEntropySumExpAndIndexLogitTiling::CoreSplit()
 {
     // Step1: rowBlockMax（UB 反推 vTile 下最大行数）
     int64_t inTSize = (logitsType_ == ge::DT_BF16) ? BF16_SIZE : FP32_SIZE;
@@ -353,7 +353,7 @@ bool CrossEntropySumexpAndIndexLogitTiling::CoreSplit()
     return true;
 }
 
-bool CrossEntropySumexpAndIndexLogitTiling::UbSplit()
+bool CrossEntropySumExpAndIndexLogitTiling::UbSplit()
 {
     // 核内切分：V_local 按固定 vTile=2048（16(BF16)/8(FP32) 倍数，两 dtype 32B 对齐通用）
     vTile_ = std::min(V_TILE, vLocal_);
@@ -368,7 +368,7 @@ bool CrossEntropySumexpAndIndexLogitTiling::UbSplit()
     return true;
 }
 
-ge::graphStatus CrossEntropySumexpAndIndexLogitTiling::RunKernelTiling()
+ge::graphStatus CrossEntropySumExpAndIndexLogitTiling::RunKernelTiling()
 {
     OP_LOGD(tilingContext, "Tiling start.");
     tilingKey = CE_REGBASE;
@@ -383,9 +383,9 @@ ge::graphStatus CrossEntropySumexpAndIndexLogitTiling::RunKernelTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-void CrossEntropySumexpAndIndexLogitTiling::TilingDataSet()
+void CrossEntropySumExpAndIndexLogitTiling::TilingDataSet()
 {
-    tilingData_ = tilingContext->GetTilingData<CrossEntropySumexpAndIndexLogitRegBaseTilingData>();
+    tilingData_ = tilingContext->GetTilingData<CrossEntropySumExpAndIndexLogitRegBaseTilingData>();
     tilingData_->N = N_;
     tilingData_->vLocal = vLocal_;
     tilingData_->usedCores = usedCores_;
@@ -410,7 +410,7 @@ void CrossEntropySumexpAndIndexLogitTiling::TilingDataSet()
     currentWorkspace[0] = workspaceSize;
 }
 
-void CrossEntropySumexpAndIndexLogitTiling::TilingDataPrint() const
+void CrossEntropySumExpAndIndexLogitTiling::TilingDataPrint() const
 {
     OP_LOGI(tilingContext, "N: %u.", tilingData_->N);
     OP_LOGI(tilingContext, "vLocal: %u.", tilingData_->vLocal);
@@ -431,19 +431,19 @@ void CrossEntropySumexpAndIndexLogitTiling::TilingDataPrint() const
     OP_LOGI(tilingContext, "blockDim: %u.", tilingData_->usedCores);
 }
 
-ge::graphStatus TilingCrossEntropySumexpAndIndexLogit(gert::TilingContext* context)
+ge::graphStatus TilingCrossEntropySumExpAndIndexLogit(gert::TilingContext* context)
 {
-    CrossEntropySumexpAndIndexLogitTiling tilingObject(context);
+    CrossEntropySumExpAndIndexLogitTiling tilingObject(context);
     if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     return tilingObject.RunKernelTiling();
 }
 
-ge::graphStatus TilingPrepareForCrossEntropySumexpAndIndexLogit(gert::TilingParseContext* context)
+ge::graphStatus TilingPrepareForCrossEntropySumExpAndIndexLogit(gert::TilingParseContext* context)
 {
-    OP_LOGD(context, "TilingPrepareForCrossEntropySumexpAndIndexLogit start.");
-    auto compileInfo = context->GetCompiledInfo<CrossEntropySumexpAndIndexLogitCompileInfo>();
+    OP_LOGD(context, "TilingPrepareForCrossEntropySumExpAndIndexLogit start.");
+    auto compileInfo = context->GetCompiledInfo<CrossEntropySumExpAndIndexLogitCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
@@ -456,12 +456,12 @@ ge::graphStatus TilingPrepareForCrossEntropySumexpAndIndexLogit(gert::TilingPars
     OP_CHECK_IF((compileInfo->ubSizePlatForm <= 0), OP_LOGE(context, "Failed to get ub size."),
         return ge::GRAPH_FAILED);
     OP_LOGD(context, "ub_size_platform is %lu.", compileInfo->ubSizePlatForm);
-    OP_LOGD(context, "TilingPrepareForCrossEntropySumexpAndIndexLogit end.");
+    OP_LOGD(context, "TilingPrepareForCrossEntropySumExpAndIndexLogit end.");
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(CrossEntropySumexpAndIndexLogit)
-    .Tiling(TilingCrossEntropySumexpAndIndexLogit)
-    .TilingParse<CrossEntropySumexpAndIndexLogitCompileInfo>(
-        TilingPrepareForCrossEntropySumexpAndIndexLogit);
+IMPL_OP_OPTILING(CrossEntropySumExpAndIndexLogit)
+    .Tiling(TilingCrossEntropySumExpAndIndexLogit)
+    .TilingParse<CrossEntropySumExpAndIndexLogitCompileInfo>(
+        TilingPrepareForCrossEntropySumExpAndIndexLogit);
 } // namespace optiling

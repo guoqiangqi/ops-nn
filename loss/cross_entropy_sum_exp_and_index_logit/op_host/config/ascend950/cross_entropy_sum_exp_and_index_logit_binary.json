@@ -1,8 +1,8 @@
 {
-  "op_type": "CrossEntropySumexpAndIndexLogit",
+  "op_type": "CrossEntropySumExpAndIndexLogit",
   "op_list": [
     {
-      "bin_filename": "CrossEntropySumexpAndIndexLogit_float32",
+      "bin_filename": "CrossEntropySumExpAndIndexLogit_float32",
       "inputs": [
         {
           "name": "vocab_parallel_logits",
@@ -109,7 +109,7 @@
       ]
     },
     {
-      "bin_filename": "CrossEntropySumexpAndIndexLogit_bfloat16",
+      "bin_filename": "CrossEntropySumExpAndIndexLogit_bfloat16",
       "inputs": [
         {
           "name": "vocab_parallel_logits",

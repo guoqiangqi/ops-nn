@@ -12,13 +12,13 @@
  * \file compute.h
  * \brief A5 (ascend950) Vector Functions (__simd_vf__)
  */
-#ifndef CROSS_ENTROPY_SUMEXP_AND_INDEX_LOGIT_ARCH35_VF_COMPUTE_H_
-#define CROSS_ENTROPY_SUMEXP_AND_INDEX_LOGIT_ARCH35_VF_COMPUTE_H_
+#ifndef CROSS_ENTROPY_SUM_EXP_AND_INDEX_LOGIT_ARCH35_VF_COMPUTE_H_
+#define CROSS_ENTROPY_SUM_EXP_AND_INDEX_LOGIT_ARCH35_VF_COMPUTE_H_
 
 #include "kernel_operator.h"
-#include "../cross_entropy_sumexp_and_index_logit_common.h"
+#include "../cross_entropy_sum_exp_and_index_logit_common.h"
 
-namespace CrossEntropySumexpAndIndexLogit {
+namespace CrossEntropySumExpAndIndexLogit {
 using namespace AscendC;
 
 // ===== VF1：mask/offset 计算（独立 VF，循环次数与 VF3 不等价，不融合）=====
@@ -99,6 +99,6 @@ __simd_vf__ inline void ExpSumTileVF(__ubuf__ T* inAddr, __ubuf__ float* expOutA
     }
 }
 
-}  // namespace CrossEntropySumexpAndIndexLogit
+}  // namespace CrossEntropySumExpAndIndexLogit
 
-#endif  // CROSS_ENTROPY_SUMEXP_AND_INDEX_LOGIT_ARCH35_VF_COMPUTE_H_
+#endif  // CROSS_ENTROPY_SUM_EXP_AND_INDEX_LOGIT_ARCH35_VF_COMPUTE_H_

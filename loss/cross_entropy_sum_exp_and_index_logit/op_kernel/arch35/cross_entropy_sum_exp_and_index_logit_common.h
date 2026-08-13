@@ -9,15 +9,15 @@
  */
 
 /*!
- * \file cross_entropy_sumexp_and_index_logit_common.h
+ * \file cross_entropy_sum_exp_and_index_logit_common.h
  * \brief A5 (ascend950) common utilities and constants
  */
-#ifndef CROSS_ENTROPY_SUMEXP_AND_INDEX_LOGIT_ARCH35_COMMON_H_
-#define CROSS_ENTROPY_SUMEXP_AND_INDEX_LOGIT_ARCH35_COMMON_H_
+#ifndef CROSS_ENTROPY_SUM_EXP_AND_INDEX_LOGIT_ARCH35_COMMON_H_
+#define CROSS_ENTROPY_SUM_EXP_AND_INDEX_LOGIT_ARCH35_COMMON_H_
 
 #include "kernel_operator.h"
 
-namespace CrossEntropySumexpAndIndexLogit {
+namespace CrossEntropySumExpAndIndexLogit {
 using namespace AscendC;
 
 constexpr int64_t NUM_ZERO = 0;
@@ -67,6 +67,6 @@ __aicore__ inline int64_t AlignUp256(int64_t n)
     return (n + perRepeat - NUM_ONE) / perRepeat * perRepeat;
 }
 
-}  // namespace CrossEntropySumexpAndIndexLogit
+}  // namespace CrossEntropySumExpAndIndexLogit
 
-#endif  // CROSS_ENTROPY_SUMEXP_AND_INDEX_LOGIT_ARCH35_COMMON_H_
+#endif  // CROSS_ENTROPY_SUM_EXP_AND_INDEX_LOGIT_ARCH35_COMMON_H_

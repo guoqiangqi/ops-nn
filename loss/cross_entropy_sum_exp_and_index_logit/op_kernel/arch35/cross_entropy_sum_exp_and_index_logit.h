@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file cross_entropy_sumexp_and_index_logit.h
+ * \file cross_entropy_sum_exp_and_index_logit.h
  * \brief A5 (ascend950) kernel — VF（Vector Function / __simd_vf__ + MicroAPI RegTensor）编程范式。
  *
  *   语义（vocab 并行 CrossEntropy 本地计算融合算子，all_reduce(SUM) 之前）：
@@ -21,16 +21,16 @@
  *
  *   TilingKey 单 key 100（CE_REGBASE），入口经 DTYPE 宏实例化 float / bfloat16_t（if constexpr 裁剪）。
  */
-#ifndef CROSS_ENTROPY_SUMEXP_AND_INDEX_LOGIT_ARCH35_H_
-#define CROSS_ENTROPY_SUMEXP_AND_INDEX_LOGIT_ARCH35_H_
+#ifndef CROSS_ENTROPY_SUM_EXP_AND_INDEX_LOGIT_ARCH35_H_
+#define CROSS_ENTROPY_SUM_EXP_AND_INDEX_LOGIT_ARCH35_H_
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "cross_entropy_sumexp_and_index_logit_struct.h"
-#include "cross_entropy_sumexp_and_index_logit_common.h"
+#include "cross_entropy_sum_exp_and_index_logit_struct.h"
+#include "cross_entropy_sum_exp_and_index_logit_common.h"
 #include "vf/compute.h"
 
-namespace CrossEntropySumexpAndIndexLogit {
+namespace CrossEntropySumExpAndIndexLogit {
 using namespace AscendC;
 
 // ===== Kernel 主类 =====
@@ -42,7 +42,7 @@ class KernelCrossEntropyRegbase {
 public:
     __aicore__ inline void Init(GM_ADDR vocabParallelLogits, GM_ADDR target, GM_ADDR globalLogitsMax,
         GM_ADDR predictedLogits, GM_ADDR sumExpLogits, GM_ADDR expLogits, GM_ADDR targetOffset, GM_ADDR targetMask,
-        const CrossEntropySumexpAndIndexLogitRegBaseTilingData* t)
+        const CrossEntropySumExpAndIndexLogitRegBaseTilingData* t)
     {
         vLocal_ = t->vLocal;
         vTile_ = t->vTile;
@@ -401,6 +401,6 @@ private:
     int64_t baseToken_{0};         // 本核起始 token 偏移
 };
 
-}  // namespace CrossEntropySumexpAndIndexLogit
+}  // namespace CrossEntropySumExpAndIndexLogit
 
-#endif  // CROSS_ENTROPY_SUMEXP_AND_INDEX_LOGIT_ARCH35_H_
+#endif  // CROSS_ENTROPY_SUM_EXP_AND_INDEX_LOGIT_ARCH35_H_
