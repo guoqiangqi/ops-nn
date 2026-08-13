@@ -82,20 +82,18 @@ inline static void PrintTilingData(const gert::TilingContext* context, GroupedDy
 {
     OP_LOGI(context,
             "tilingData is tilingKey:%ld, totalCoreNum:%ld, ubSize:%ld, vfLen:%ld, usedCoreNum:%ld, headCoreNum:%ld, "
-            "tailCoreNum:%ld, minScale:%f,"
+            "minScale:%f,"
             "roundMode:%ld, dstType:%ld, rowBlockSize:%ld, colBlockSize:%ld, dstTypeMax:%f, batchNum:%ld, rowNum:%ld, "
             "colNum:%ld,"
             "scaleRowNum:%ld, scaleColNum:%ld, uo:%ld, groupNum:%ld, blockFactor:%ld, tailBlockFactor:%ld, "
-            "groupBlockNumHeadCore:%ld,"
-            "groupBlockNumTailCore:%ld, maxUbRow:%ld",
+            "maxUbRow:%ld",
             tilingData.get_tilingKey(), tilingData.get_totalCoreNum(), tilingData.get_ubSize(), tilingData.get_vfLen(),
-            tilingData.get_usedCoreNum(), tilingData.get_headCoreNum(), tilingData.get_tailCoreNum(),
-            tilingData.get_minScale(), tilingData.get_roundMode(), tilingData.get_dstType(),
+            tilingData.get_usedCoreNum(), tilingData.get_headCoreNum(), tilingData.get_minScale(),
+            tilingData.get_roundMode(), tilingData.get_dstType(),
             tilingData.get_rowBlockSize(), tilingData.get_colBlockSize(), tilingData.get_dstTypeMax(),
             tilingData.get_batchNum(), tilingData.get_rowNum(), tilingData.get_colNum(), tilingData.get_scaleRowNum(),
             tilingData.get_scaleColNum(), tilingData.get_uo(), tilingData.get_groupNum(), tilingData.get_blockFactor(),
-            tilingData.get_tailBlockFactor(), tilingData.get_groupBlockNumHeadCore(),
-            tilingData.get_groupBlockNumTailCore(), tilingData.get_maxUbRow());
+            tilingData.get_tailBlockFactor(), tilingData.get_maxUbRow());
 }
 
 static RoundModeList GetRoundMode(const std::string& roundMode)
@@ -466,7 +464,6 @@ inline static void SetTilingData(GroupedDynamicBlockQuantTilingData& tilingData,
     tilingData.set_vfLen(tilingParam.vfLen);
     tilingData.set_usedCoreNum(tilingParam.usedCoreNum);
     tilingData.set_headCoreNum(tilingParam.headCoreNum);
-    tilingData.set_tailCoreNum(tilingParam.tailCoreNum);
     tilingData.set_minScale(tilingParam.minScale);
     tilingData.set_roundMode(tilingParam.roundMode);
     tilingData.set_dstType(tilingParam.dstType);
@@ -482,8 +479,6 @@ inline static void SetTilingData(GroupedDynamicBlockQuantTilingData& tilingData,
     tilingData.set_groupNum(tilingParam.groupNum);
     tilingData.set_blockFactor(tilingParam.blockFactor);
     tilingData.set_tailBlockFactor(tilingParam.tailBlockFactor);
-    tilingData.set_groupBlockNumHeadCore(tilingParam.groupBlockNumHeadCore);
-    tilingData.set_groupBlockNumTailCore(tilingParam.groupBlockNumTailCore);
     tilingData.set_maxUbRow(tilingParam.maxUbRow);
 }
 

@@ -86,8 +86,6 @@ private:
     float minScale_ = 0;
     // 目标数据类型的最大值
     float dstTypeMax_ = 0.0f;
-    int64_t fullBlockNum = 0;
-    int64_t resBlockRowNum = 0;
     float fp8MaxExpValue = 0.0;
     uint32_t infValue_ = 0;
     constexpr static int64_t DB_BUFFER = 2;
@@ -221,8 +219,7 @@ __aicore__ inline void GroupedDynamicBlockQuantSmallBlock<T, U, RMode>::CopyOut(
         // wide-N: 一次搬出nBatch个scale，UB中每个scale间距SCALE_ALIGN_NUM*float，GM中连续
         int64_t scaleCount = dataLen / colBlockSize_;
         scaleCopyParams_ = {static_cast<uint16_t>(scaleCount), static_cast<uint32_t>(sizeof(float)),
-                            static_cast<uint32_t>(SCALE_ALIGN_NUM * sizeof(float) - sizeof(float)),
-                            static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
+                            static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
     } else {
         scaleCopyParams_ = {static_cast<uint16_t>(ops::Ceil(blockCount, rowBlockSize_)),
                             static_cast<uint32_t>(1 * sizeof(float)), static_cast<uint32_t>(0),
