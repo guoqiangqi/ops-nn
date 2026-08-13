@@ -16,7 +16,7 @@
 #define MAX_POOL3D_GRAD_COMMON_H
 
 #include "kernel_tiling/kernel_tiling.h"
-#include "op_kernel/kernel_utils.h"
+#include "../../inc/kernel_utils.h"
 
 namespace MaxPool3DGradCommon {
 using namespace AscendC;
@@ -38,6 +38,8 @@ struct is_same<Tp, Tp> : public true_type {};
 
 // 公共函数
 using ops::CeilDiv;
+
+__aicore__ inline uint64_t CeilDiv(uint64_t x, uint64_t y) { return ops::CeilDiv(x, y); }
 
 // 公共结构体
 struct BlockParamsCommon {

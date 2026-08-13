@@ -18,10 +18,12 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "op_kernel/kernel_utils.h"
+#include "../inc/kernel_utils.h"
 
 using namespace AscendC;
 using ops::CeilDiv;
+
+__aicore__ inline uint64_t CeilDiv(uint64_t x, uint64_t y) { return ops::CeilDiv(x, y); }
 
 __aicore__ inline uint64_t FloorValue(uint64_t x, uint64_t y) { return y == 0 ? x : x / y * y; }
 __aicore__ inline uint64_t CeilValue(uint64_t x, uint64_t y) { return y == 0 ? x : (x + y - 1) / y * y; }
