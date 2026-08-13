@@ -885,15 +885,14 @@ void ScatterNdUpdateTiling::CalcSplitColUbFactor()
     int64_t ubSize = static_cast<int64_t>(ubSize_ - RESERVE_SIZE);
     int64_t strideBytes = MAX_SHAPE_RANK * indicesTypeSize_;
 
-    // kernel inQueue_ 为 depth=2 double buffer，每个 buffer 独立 CeilAlign
-    // tiling 必须用 2 * CeilAlign(single, 32) 而非 CeilAlign(single * 2, 32)
+    // kernel inQueue_开启了double buffer，每个buffer独立CeilAlign向上对齐, tiling必须用 2 * CeilAlign(single, 32)
     int64_t normColBytes = Ops::Base::CeilAlign(normBlockColNum_ * varTypeSize_, UB_AGLIN_VALUE);
     int64_t updateDbBytes = 2 * Ops::Base::CeilAlign(normBlockColNum_ * varTypeSize_, UB_AGLIN_VALUE);
 
-    // 分支 A 完整 UB 需求：double buffer update + 至少 1 个 index 的 indicesQue/outOfst + stride + reserve
-    int64_t minIndicesQueBytes = Ops::Base::CeilAlign(rankSize_ * indicesTypeSize_, UB_AGLIN_VALUE);
-    int64_t minOutOfstBytes = Ops::Base::CeilAlign(outOfSetTypeSize_, UB_AGLIN_VALUE);
-    int64_t minOverhead = minIndicesQueBytes + minOutOfstBytes + strideBytes;
+    // 分支A完整UB需求：double buffer update + 至少1个index的indicesQue/outOfst + stride
+    int64_t oneIndicesQueBytes = Ops::Base::CeilAlign(rankSize_ * indicesTypeSize_, UB_AGLIN_VALUE);
+    int64_t oneOutOfstBytes = Ops::Base::CeilAlign(outOfSetTypeSize_, UB_AGLIN_VALUE);
+    int64_t minOverhead = oneIndicesQueBytes + oneOutOfstBytes + strideBytes;
     bool colFitsInUb = updateDbBytes + minOverhead <= ubSize;
 
     if (!colFitsInUb) {
