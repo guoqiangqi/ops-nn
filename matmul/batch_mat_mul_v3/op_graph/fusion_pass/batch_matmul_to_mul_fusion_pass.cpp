@@ -267,25 +267,9 @@ bool CheckProduct(const std::vector<int64_t>& shape, std::size_t len)
     return true;
 }
 
-bool IsMatchScenario1(const GNode& bmmNode)
+bool IsMatchReduceScenario(const GNode& bmmNode)
 {
     // BatchMatMulV2 --> ReduceSumD --> Output
-    if (bmmNode.GetInputsSize() != 2) {
-        return false;
-    }
-    auto outNodes = bmmNode.GetOutDataNodesAndPortIndexs(0);
-    if (outNodes.size() != 1) {
-        return false;
-    }
-    AscendString nextType;
-    if (outNodes[0].first->GetType(nextType) != GRAPH_SUCCESS) {
-        return false;
-    }
-    return nextType == kOpTypeReduceSumD;
-}
-
-bool IsMatchScenario2(const GNode& bmmNode)
-{
     // BatchMatMulV2 --> Cast32 --> ReduceSumD --> Output
     if (bmmNode.GetInputsSize() != 2) {
         return false;
@@ -296,7 +280,15 @@ bool IsMatchScenario2(const GNode& bmmNode)
     }
     auto nextNode = outNodes[0].first;
     AscendString nextType;
-    if (nextNode->GetType(nextType) != GRAPH_SUCCESS || nextType != kOpTypeCast) {
+    if (nextNode->GetType(nextType) != GRAPH_SUCCESS) {
+        return false;
+    }
+    // Scenario1: direct ReduceSumD
+    if (nextType == kOpTypeReduceSumD) {
+        return true;
+    }
+    // Scenario2: Cast(fp16->fp32) -> ReduceSumD
+    if (nextType != kOpTypeCast) {
         return false;
     }
     TensorDesc bmmOutDesc;
@@ -340,7 +332,7 @@ bool CheckNeedChange(const GNode& bmmNode, const std::vector<int64_t>& shapeX, c
             return false;
         }
         bool needChange = CheckProduct(productShapeX, 2) && CheckProduct(productShapeY, 2) &&
-                          (IsMatchScenario2(bmmNode) || IsMatchScenario1(bmmNode));
+                          IsMatchReduceScenario(bmmNode);
         if (needChange) {
             return true;
         }
