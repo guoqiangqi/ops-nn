@@ -476,7 +476,6 @@ void AvgPool3DGradNDHWCTiling::SetTilingData()
     tilingData->wProBatchSize = baseData.wProBatchSize;
     tilingData->divisorOverride = inputData.divisorOverride;
     tilingData->countIncludePad = inputData.countIncludePad;
-    tilingData->tilingKey = GetTilingKey();
 }
 
 ge::graphStatus AvgPool3DGradNDHWCTiling::DoOpTiling()

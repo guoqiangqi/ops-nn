@@ -86,6 +86,8 @@ ge::graphStatus AvgPool3DGradSimtTiling::DoOpTiling()
     int64_t blockNum = Ops::Base::CeilDiv(outputDataCount, threads);
     blockNum = std::min(blockNum, static_cast<int64_t>(coreNum));
     context_->SetBlockDim(blockNum);
+    // SIMT kernel requires AIV scheduling mode (same as other SIMT pooling ops).
+    context_->SetScheduleMode(1);
     return ge::GRAPH_SUCCESS;
 }
 

@@ -17,7 +17,7 @@ from cann_ops_nn.op_builder import OpBuilder, get_as_library
 
 class AvgPool3DGradOpBuilder(OpBuilder):
     def __init__(self):
-        super().__init__("avg_pool3_d_grad", "pooling")
+        super().__init__("avg_pool3_d_grad")
 
     def sources(self) -> list:
         return ["csrc/pooling/avg_pool3_d_grad.cpp"]
@@ -66,7 +66,6 @@ avg_pool3_d_grad_builder = AvgPool3DGradOpBuilder()
 avg_pool3_d_grad_builder._ensure_initialized()
 
 
-@impl(get_as_library(), avg_pool3_d_grad_builder.name, "PrivateUse1")
 def avg_pool3_d_grad(
     grad_output: torch.Tensor,
     self: torch.Tensor,
@@ -77,25 +76,6 @@ def avg_pool3_d_grad(
     count_include_pad: bool,
     divisor_override: int = None,
 ):
-    op_module = avg_pool3_d_grad_builder.load()
-    return op_module.avg_pool3_d_grad(
-        grad_output, self, kernel_size, stride, padding, ceil_mode, count_include_pad, divisor_override
-    )
-
-
-@impl(get_as_library(), avg_pool3_d_grad_builder.name + ".grad_input", "PrivateUse1")
-def avg_pool3_d_grad_grad_input(
-    grad_output: torch.Tensor,
-    self: torch.Tensor,
-    kernel_size: list,
-    stride: list,
-    padding: list,
-    ceil_mode: bool,
-    count_include_pad: bool,
-    divisor_override: int = None,
-    grad_input: torch.Tensor = None,
-):
-    op_module = avg_pool3_d_grad_builder.load()
-    return op_module.avg_pool3_d_grad_grad_input(
-        grad_output, self, kernel_size, stride, padding, ceil_mode, count_include_pad, divisor_override, grad_input
+    raise NotImplementedError(
+        "avg_pool3_d_grad eager direct call was removed; use torch graph mode (torch.compile)."
     )

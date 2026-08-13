@@ -24,6 +24,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
+#include "opdev/platform.h"
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 
@@ -781,25 +782,32 @@ static aclnnStatus BuildAvgPool2dBackwardTo3dGraph(const aclTensor* gradOutput, 
     auto gradOutput5d = l0op::Reshape(gradOutput4d, gradOutputshapeArray, executor);
     CHECK_RET(gradOutput5d != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // Transpose NCDHW->NDHWC
-    FVector<int64_t> transPreDim = {DIM0, DIM2, DIM3, DIM4, DIM1};
-    auto permPre = executor->AllocIntArray(transPreDim.data(), transPreDim.size());
-    CHECK_RET(permPre != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    gradOutput5d = l0op::Transpose(gradOutput5d, permPre, executor);
-    CHECK_RET(gradOutput5d != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    // Arch35 (DAV_3510) 按 NCDHW 传递,避免 shapeOrigInput(NCDHW 序)与 dataFormat(NDHWC)不匹配;
+    // 老芯片(910B/910_93)保持原 NDHWC 路径不变。
+    bool isArch35 = GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510;
+    if (!isArch35) {
+        // Transpose NCDHW->NDHWC
+        FVector<int64_t> transPreDim = {DIM0, DIM2, DIM3, DIM4, DIM1};
+        auto permPre = executor->AllocIntArray(transPreDim.data(), transPreDim.size());
+        CHECK_RET(permPre != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        gradOutput5d = l0op::Transpose(gradOutput5d, permPre, executor);
+        CHECK_RET(gradOutput5d != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
 
     const aclTensor* shapeOrigInput = CopyShape2OneDim(self5d, executor);
-    std::string dataFormat = "NDHWC";
+    std::string dataFormat = isArch35 ? "NCDHW" : "NDHWC";
     auto avgPool3dBackwardResult = l0op::AvgPool3DGrad(self5d, shapeOrigInput, gradOutput5d, ksize, strides, pads,
                                                        ceilMode, countIncludePad, divisorOverride, dataFormat,
                                                        executor);
     CHECK_RET(avgPool3dBackwardResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    // Transpose NDHWC to NCDHW
-    FVector<int64_t> transAfterDim = {DIM0, DIM4, DIM1, DIM2, DIM3};
-    auto permAfter = executor->AllocIntArray(transAfterDim.data(), transAfterDim.size());
-    CHECK_RET(permAfter != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    avgPool3dBackwardResult = l0op::Transpose(avgPool3dBackwardResult, permAfter, executor);
-    CHECK_RET(avgPool3dBackwardResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    if (!isArch35) {
+        // Transpose NDHWC to NCDHW
+        FVector<int64_t> transAfterDim = {DIM0, DIM4, DIM1, DIM2, DIM3};
+        auto permAfter = executor->AllocIntArray(transAfterDim.data(), transAfterDim.size());
+        CHECK_RET(permAfter != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        avgPool3dBackwardResult = l0op::Transpose(avgPool3dBackwardResult, permAfter, executor);
+        CHECK_RET(avgPool3dBackwardResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
 
     // Reshape
     auto gradInputShape = op::ToShapeVector(gradInput->GetViewShape());

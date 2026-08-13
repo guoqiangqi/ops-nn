@@ -20,16 +20,13 @@ try:
 except ImportError:
     _TORCHAIR_AVAILABLE = False
 
-# Ascend950 (arch35)'s SoC version threshold. See torch_npu._inductor.config: Ascend950 = 260.
-_ARCH35_SOC_VERSION = 260
-
-
 def _is_arch35():
     try:
-        from torch_npu.npu._backends import get_soc_version
+        import torch_npu
 
-        return get_soc_version() >= _ARCH35_SOC_VERSION
-    except (ImportError, RuntimeError):
+        device_name = torch_npu.npu.get_device_name()
+        return "Ascend910_95" in device_name or "Ascend950" in device_name
+    except (ImportError) as e:
         return False
 
 
