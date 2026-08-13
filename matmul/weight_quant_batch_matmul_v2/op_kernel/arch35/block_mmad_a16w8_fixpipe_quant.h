@@ -10,7 +10,7 @@
 
 /*!
  * \file block_mmad_a16w8_fixpipe_quant.h
- * \brief A16W8 权重反量化 matmul 的 BlockMmad 实现（cmct 风格），配合 QuantBatchMatmulV3Scheduler 与
+ * \brief A16W8 权重反量化 matmul 的 BlockMmad 实现（cmct 风格），配合 BlockSchedulerWqbmmAsw 与
  *        WeightQuantBmmV2AswCubeKernel 使用。
  *        数据流：GM -> L1(Nd2Nz) -> L0(LoadData2D) -> Mmad -> L0C(int32) -> Fixpipe(随路反量化) -> GM。
  *        与 cmct BlockMmadA8W8FixpipeQuant 的差异：
