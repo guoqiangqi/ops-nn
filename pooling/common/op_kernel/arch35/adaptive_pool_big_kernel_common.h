@@ -27,7 +27,13 @@ constexpr MicroAPI::CastTrait CASTB2TOB4 = {MicroAPI::RegLayout::ZERO, MicroAPI:
                                             MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 constexpr int32_t DIGHT4 = 4;
 constexpr uint32_t BUFFER_NUM = 2;
-constexpr uint32_t PIPE_V_S = 0;
+
+__aicore__ inline void SyncVectorToScalar()
+{
+    event_t eventIDVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(eventIDVToS);
+    WaitFlag<HardEvent::V_S>(eventIDVToS);
+}
 
 template <typename T, typename U>
 __aicore__ inline void StoreOneValue(const __local_mem__ void* dstAddr, MicroAPI::RegTensor<U>& srcReg,
@@ -146,7 +152,7 @@ __aicore__ inline void TransInputCommon(KernelT& kernel, TQue<QuePosition::VECIN
         kernel.TransposeB16(dstLocal, srcLocal, rowNum, colNum);
     }
 
-    PIPE_V_S();
+    SyncVectorToScalar();
 
     inputQue.FreeTensor(srcLocal);
     transQue.EnQue(dstLocal);
