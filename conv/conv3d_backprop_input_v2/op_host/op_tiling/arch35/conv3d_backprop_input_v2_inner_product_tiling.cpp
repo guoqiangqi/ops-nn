@@ -1869,6 +1869,7 @@ void Conv3DDXV2InnerProductTiling::SetRunInfoTiling(optiling::Conv3DBackpropInpu
     dxt.set_isBiasFullLoad(isBiasFullLoad_);
     dxt.set_singleIterateDk(singleIterateDk_);
     dxt.set_enRelu(runInfo_.enRelu);
+    dxt.set_enRelu1(runInfo_.enRelu1);
     dxt.set_quantMode(runInfo_.quantMode);
     dxt.set_offsetX(runInfo_.offsetX);
     dxt.set_fixedShiftVal(runInfo_.fixedShiftVal);
@@ -2066,6 +2067,7 @@ void Conv3DDXV2InnerProductTiling::PrintTilingData()
        << " enableFullLoad: " << static_cast<uint32_t>(tiling.get_enableFullLoad())
        << " quantMode: " << static_cast<uint32_t>(tiling.get_quantMode()) << " enRelu: " << tiling.get_enRelu()
        << " dualOutput: " << static_cast<uint32_t>(tiling.get_dualOutput())
+       << " enRelu1: " << static_cast<uint32_t>(tiling.get_enRelu1())
        << " enableSplitK: " << static_cast<uint32_t>(tiling.get_enableSplitK())
        << " useUbAccumForSplitK: " << static_cast<uint32_t>(tiling.get_useUbAccumForSplitK())
        << " kSegment: " << tiling.get_kSegment() << " kSegmentTail: " << tiling.get_kSegmentTail()

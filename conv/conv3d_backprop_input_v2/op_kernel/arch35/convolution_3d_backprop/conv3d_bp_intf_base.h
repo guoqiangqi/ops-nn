@@ -27,6 +27,8 @@ template <class Config_, template <typename, class> class Impl>
 struct ConvBpIntf {
     using Config = Config_;
     using Ext = Impl<ConvBpIntf, Config>;
+    // 透传 Config 的 IsSecondOutput（基类 ConvBpContext 为 false；Output1Intf 覆盖为 true）。
+    constexpr static bool IsSecondOutput = Config::IsSecondOutput;
     using SrcT = typename Config::SrcT;
     using SrcBT = typename Config::SrcBT;
     using SrcAT = typename Config::SrcAT;

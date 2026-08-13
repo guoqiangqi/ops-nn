@@ -314,6 +314,10 @@ __aicore__ inline void CopyOut(const LocalTensor<L0cT>& c0, uint32_t batchIdx, u
     if (hasSecondOutput_) {
         FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> params1 = params;
         SetFixpipeQuant<y1Type>(params1, true);
+#if __FIXED_POINT_ONLY_CUBE_TO_L0C__
+        // 第二路输出（y1）独立 relu：覆盖为 enRelu1（params 继承的是 y0 的 enRelu）。
+        params1.preReluMode = static_cast<ReluMode>(tiling_->enRelu1);
+#endif
         if (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
             tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
             LocalTensor<scaleType> scale1L1(TPosition::A1, GetScale1L1OffBytes(), tiling_->singleCoreCin);

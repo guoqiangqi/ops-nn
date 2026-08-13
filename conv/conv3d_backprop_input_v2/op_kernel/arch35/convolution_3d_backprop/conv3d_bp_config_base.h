@@ -117,6 +117,9 @@ constexpr Conv3dConfig CONV3D_CFG_DEFAULT = GetDefaultConfig();
 // 打包字段，内部实现的上下文，包含了用户构造的ConvBpParam
 template <class A, class B, class C, class D, class E, class F, class G = D>
 struct ConvBpContext {
+    // 标识当前 Intf 是否对应第二路输出（y1）。基类为 false，Output1Intf 覆盖为 true。
+    // Kernel 写回路径据此区分 enRelu(0)/enRelu1(1)，实现 y0/y1 独立 relu 控制。
+    constexpr static bool IsSecondOutput = false;
     using xType = A;
     using cType = C;
     using dType = D;
@@ -159,6 +162,8 @@ struct Output1Config : public Intf::Config {
 
 template <class Intf>
 struct Output1Intf {
+    // 第二路输出（y1）视图：复用基类 ctx 内存，但 relu 控制走 tiling_->enRelu1。
+    constexpr static bool IsSecondOutput = true;
     using Config = Output1Config<Intf>;
     using SrcT = typename Intf::SrcT;
     using SrcAT = typename Intf::SrcAT;
