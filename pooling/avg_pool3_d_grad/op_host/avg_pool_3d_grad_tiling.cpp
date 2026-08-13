@@ -653,7 +653,7 @@ void AvgPool3dGradTiling::CalcCoreNumAndDetermineFlag(const AvgPool3DGradCubeCom
         coreNum_ = std::min(compileInfo->core_num, static_cast<uint32_t>(taskCount));
     }
 
-    bool isDeterministic = (tilingContext_->GetDeterministic() == 1);
+    bool isDeterministic = (tilingContext_->GetDeterministic() != 0);
     if (!isDeterministic || isOverlap_ != 1) {
         return;
     }
