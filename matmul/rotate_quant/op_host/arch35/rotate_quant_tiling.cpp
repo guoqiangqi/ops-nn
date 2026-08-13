@@ -247,13 +247,19 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeAttrs()
 
 ge::graphStatus RotateQuantAptTiling::CheckAlphaInput()
 {
-    if (context_->GetComputeNodeInfo()->GetInputsNum() > ALPHA_INDEX) {
+    auto computeNodeInfo = context_->GetComputeNodeInfo();
+    OP_TILING_CHECK(computeNodeInfo == nullptr, OP_LOGE(inputParams_.opName, "GetComputeNodeInfo failed."),
+                    return ge::GRAPH_FAILED);
+    if (computeNodeInfo->GetInputsNum() > ALPHA_INDEX) {
         auto alphaDesc = context_->GetInputDesc(ALPHA_INDEX);
         if (alphaDesc != nullptr) {
             auto alphaDtype = alphaDesc->GetDataType();
             OP_TILING_CHECK(alphaDtype != ge::DT_BF16, OP_LOGE(inputParams_.opName, "alpha dtype should be bf16."),
                             return ge::GRAPH_FAILED);
-            auto alphaShape = context_->GetInputShape(ALPHA_INDEX)->GetStorageShape();
+            auto alphaShapePtr = context_->GetInputShape(ALPHA_INDEX);
+            OP_TILING_CHECK(alphaShapePtr == nullptr, OP_LOGE(inputParams_.opName, "alpha input shape is nullptr."),
+                            return ge::GRAPH_FAILED);
+            const auto& alphaShape = alphaShapePtr->GetStorageShape();
             OP_TILING_CHECK(alphaShape.GetDimNum() != ALPHA_DIM_NUM || alphaShape.GetDim(0) != ALPHA_DIM_SIZE,
                             OP_LOGE(inputParams_.opName, "alpha shape should be (1,)."), return ge::GRAPH_FAILED);
             inputParams_.hasAlpha = true;
@@ -520,6 +526,8 @@ ge::graphStatus RotateQuantAptTiling::PostTiling()
     }
     context_->GetRawTilingData()->SetDataSize(tilingDataSize_);
     size_t* workspaces = context_->GetWorkspaceSizes(WORKSPACE_NUM);
+    OP_TILING_CHECK(workspaces == nullptr, OP_LOGE(context_->GetNodeName(), "GetWorkspaceSizes returned nullptr."),
+                    return ge::GRAPH_FAILED);
     workspaces[0] = workspaceSize_;
     return ge::GRAPH_SUCCESS;
 }
