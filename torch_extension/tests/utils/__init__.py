@@ -9,4 +9,3 @@
 # -----------------------------------------------------------------------------------------------------------
 
 from .common import generate_test_data, compare_results, get_tolerance
-from .metrics import calculate_metrics

@@ -14,7 +14,7 @@ try:
 
     import torch
     from torchair.ge import attr
-    from torchair._ge_concrete_graph._ge_graph import Tensor, TensorSpec
+    from torchair.ge._ge_graph import Tensor, TensorSpec
     from torchair._ge_concrete_graph.compat_ir import ge_op, IrDef
     from torchair._ge_concrete_graph.fx2ge_converter import (
         register_fx_node_ge_converter,

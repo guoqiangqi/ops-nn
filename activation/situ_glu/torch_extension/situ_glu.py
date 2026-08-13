@@ -36,7 +36,7 @@ class SituGluOpBuilder(OpBuilder):
         super().__init__("situ_glu")
 
     def sources(self):
-        return ["csrc/activation/situ_glu.cpp"]
+        return [self.resolve_source("situ_glu.cpp")]
 
     def schema(self):
         return (

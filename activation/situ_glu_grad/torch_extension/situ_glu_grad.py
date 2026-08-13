@@ -18,7 +18,7 @@ class SituGluGradOpBuilder(OpBuilder):
         super().__init__("situ_glu_grad")
 
     def sources(self):
-        return ["csrc/activation/situ_glu_grad.cpp"]
+        return [self.resolve_source("situ_glu_grad.cpp")]
 
     def schema(self):
         return (
