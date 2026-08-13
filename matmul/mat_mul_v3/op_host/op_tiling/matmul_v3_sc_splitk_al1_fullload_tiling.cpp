@@ -22,6 +22,7 @@ namespace matmul_v3 {
 namespace {
 
 constexpr uint64_t kL1RpcReserve = 256UL;
+
 constexpr uint64_t kBaseKAlign = BASIC_ALIGN_32;
 constexpr uint64_t kMinBaseK = kBaseKAlign;
 constexpr uint64_t kMaxBaseK = BASIC_BLOCK_SIZE_256;
