@@ -252,10 +252,9 @@ void WeightQuantBatchMatmulV2Tiling::ConfigureReuseScenarios()
         matmulInfoPtr_->bDtype = ge::DT_FLOAT4_E2M1;
         OP_LOGI(opName_, "The conversion of weight from fp32 to fp4 is completed.");
     }
-    if (matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ_C0_2 ||
-        matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ_C0_16) {
+    if (matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ_C0_2) {
         matmulInfoPtr_->bFormat = ge::FORMAT_FRACTAL_NZ;
-        OP_LOGI(opName_, "The conversion of weight format from fractal_nz_c0_x to fractal_nz is completed.");
+        OP_LOGI(opName_, "The conversion of weight format from fractal_nz_c0_2 to fractal_nz is completed.");
     }
 }
 
@@ -700,7 +699,7 @@ bool CheckShape(gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputP
                         antiQuantScaleShape->GetStorageShape().GetShapeSize() == 0,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "Not yet support empty tensor"), return false);
     inputParams->bFormat = GetInputStorageFormat(context, 1);
-    if (inputParams->bFormat == ge::FORMAT_FRACTAL_NZ_C0_2 || inputParams->bFormat == ge::FORMAT_FRACTAL_NZ_C0_16) {
+    if (inputParams->bFormat == ge::FORMAT_FRACTAL_NZ_C0_2) {
         inputParams->bFormat = ge::FORMAT_FRACTAL_NZ;
     }
     OP_TILING_CHECK(inputParams->bFormat == ge::FORMAT_NULL,

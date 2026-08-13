@@ -59,13 +59,13 @@ int main()
     aclrtMemset(scaleDevice, scaleSize, 0, scaleSize);
 
     aclTensor* weightScale = aclCreateTensor(scaleShape.data(), scaleShape.size(), scaleDtype, scaleStride.data(), 0,
-                                             ACL_FORMAT_ND, nullptr, 0, scaleDevice);
+                                             ACL_FORMAT_ND, scaleShape.data(), scaleShape.size(), scaleDevice);
 
-    // outWeight: INT4, NZ_C0_16, storage shape = (ceil(K/16), ceil(N/16), 16, 16)
+    // outWeight: INT4, NZ_C0_16, storage shape = (ceil(N/16), ceil(K/16), 16, 16) (N-first)
     int64_t outK = (K + 15) / 16;
     int64_t outN = (N + 15) / 16;
     std::vector<int64_t> outWeightViewShape = {K, N};
-    std::vector<int64_t> outWeightStorageShape = {outK, outN, 16, 16};
+    std::vector<int64_t> outWeightStorageShape = {outN, outK, 16, 16};
     std::vector<int64_t> outWeightViewStride = {N, 1};
     std::vector<int64_t> outWeightStorageStride = {outN * 16 * 16, 16 * 16, 16, 1};
     uint64_t outWeightSize = outK * outN * 16 * 16;
@@ -81,7 +81,7 @@ int main()
     aclrtMalloc(&outScaleDevice, scaleSize, ACL_MEM_MALLOC_HUGE_FIRST);
 
     aclTensor* outWeightScale = aclCreateTensor(scaleShape.data(), scaleShape.size(), scaleDtype, scaleStride.data(), 0,
-                                                ACL_FORMAT_ND, nullptr, 0, outScaleDevice);
+                                                ACL_FORMAT_ND, scaleShape.data(), scaleShape.size(), outScaleDevice);
 
     // preprocess GetWorkspaceSize
     uint64_t preprocessWorkspaceSize = 0;

@@ -1526,6 +1526,7 @@ static aclnnStatus PackedWeightPreProcess(const aclTensor* weight, const aclTens
                   ACLNN_ERR_PARAM_INVALID);
         OP_LOGD("The conversion of weight from fp32 to fp4 is completed.");
     }
+
     return ACLNN_SUCCESS;
 }
 
@@ -1545,35 +1546,16 @@ static aclnnStatus TensorPreProcess(TupleTensor mandatoryTensors, TupleTensor op
     } else if (weight->GetDataType() == DataType::DT_INT4 &&
                weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ_C0_16 &&
                op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
-        // DAV_3510: INT4 with NZ_C0_16 format
-        // Convert NZ_C0_16 to FRACTAL_NZ for kernel compatibility
         auto weightTemp = executor->CreateView(weight, weight->GetViewShape(), weight->GetViewOffset());
         CHECK_RET(weightTemp != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        // 对于 NZ 格式，view strides 应该反映物理内存布局
+        // NZ 的物理布局是 [N/16, K/16, 16, 16]，所以 strides 应该基于这个布局计算
+        // 但这里我们保持原始的 view strides，因为 kernel 会根据 storage shape 来访问内存
         weightTemp->SetViewStrides(weight->GetViewStrides());
         weightTemp->SetStorageShape(weight->GetStorageShape());
-        // For DAV_3510 INT4 NZ_C0_16, originalShape should be (k, n)
         weightTemp->SetOriginalShape(weight->GetViewShape());
-        // Convert NZ_C0_16 to FRACTAL_NZ
-        CHECK_RET(SetNZC0FormatToNZFormat(weightTemp) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+        weightTemp->SetStorageFormat(Format::FORMAT_FRACTAL_NZ);
         tensorWeight = weightTemp;
-        std::cout << "[DEBUG] INT4 NZ_C0_16 -> FRACTAL_NZ: viewShape=[";
-        for (size_t i = 0; i < weightTemp->GetViewShape().GetDimNum(); i++)
-            std::cout << weightTemp->GetViewShape().GetDim(i)
-                      << (i + 1 < weightTemp->GetViewShape().GetDimNum() ? "," : "");
-        std::cout << "], storageShape=[";
-        for (size_t i = 0; i < weightTemp->GetStorageShape().GetDimNum(); i++)
-            std::cout << weightTemp->GetStorageShape().GetDim(i)
-                      << (i + 1 < weightTemp->GetStorageShape().GetDimNum() ? "," : "");
-        std::cout << "], originalShape=[";
-        for (size_t i = 0; i < weightTemp->GetOriginalShape().GetDimNum(); i++)
-            std::cout << weightTemp->GetOriginalShape().GetDim(i)
-                      << (i + 1 < weightTemp->GetOriginalShape().GetDimNum() ? "," : "");
-        std::cout << "], viewStrides=[";
-        for (size_t i = 0; i < weightTemp->GetViewStrides().size(); i++)
-            std::cout << weightTemp->GetViewStrides()[i] << (i + 1 < weightTemp->GetViewStrides().size() ? "," : "");
-        std::cout << "], format=" << static_cast<int>(weightTemp->GetStorageFormat())
-                  << ", transposeWeight=" << IsTransposeLastTwoDims(weight) << std::endl;
-        OP_LOGD("INT4 with NZ_C0_16 converted to FRACTAL_NZ for DAV_3510 kernel.");
     } else if (weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ &&
                (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
                 GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
