@@ -221,6 +221,12 @@ ge::graphStatus ActsUlqTiling::GetShapeInfo()
     OP_CHECK_IF(!CheckBroadcastShape(normal_input_shapes_, normal_output_shapes_, rank_),
                 OP_LOGE(ctx_->GetNodeName(), "check broadcast shape failed"), return ge::GRAPH_FAILED);
 
+    int64_t x_elems = 1;
+    for (auto dim : raw_input_shapes_[0]) {
+        x_elems *= dim;
+    }
+    is_empty_ = (x_elems == 0);
+
     return GRAPH_SUCCESS;
 }
 
@@ -241,6 +247,12 @@ ge::graphStatus ActsUlqTiling::DoTilingAndSet()
 
     FindSplitAxis(max_bro_shape_, ub_per_core, phys_nodes, tiling->split);
     MultiCoreSplit(max_bro_shape_, tiling->split, (int64_t)compileInfo->coreNum, tiling->multicore);
+    if (is_empty_) {
+        tiling->multicore.total_tiles = 0;
+        tiling->multicore.tiles_main = 0;
+        tiling->multicore.cores_tail = 0;
+        tiling->multicore.num_cores = 1;
+    }
     tiling->per_buf_bytes = per_buf_bytes;
     tiling->per_buf_elems = per_buf_bytes / sizeof(float);
 
@@ -308,7 +320,7 @@ ge::graphStatus ActsUlqTiling::DoTilingAndSet()
         tiling->num_bits = 8;
     }
 
-    ctx_->SetBlockDim(tiling->multicore.num_cores);
+    ctx_->SetBlockDim(is_empty_ ? 1 : tiling->multicore.num_cores);
 
     return GRAPH_SUCCESS;
 }
