@@ -16,35 +16,22 @@
 #define OPS_BUILT_IN_OP_TILING_RUNTIME_CONV_BASE_UTILS_H
 #include "../cube_tiling.h"
 #include "conv_template_utils.h"
+#include "common/op_host/conv_npu_arch_resolver.h"
 #include "platform/platform_infos_def.h"
 namespace optiling {
 namespace conv_ops_tiling {
 
-// check whether cube and vector are fused (cube_vector_combine == "fuse")
-inline bool IsCubeVectorFuseSoc(fe::PlatFormInfos* platformInfoPtr)
+inline bool IsCubeVectorFuseSoc(fe::PlatFormInfos& platformInfo)
 {
-    if (platformInfoPtr == nullptr) {
-        return false;
-    }
-    std::string cubeVecState;
-    platformInfoPtr->GetPlatformRes("SoCInfo", "cube_vector_combine", cubeVecState);
-    return cubeVecState == "fuse";
+    return conv_arch::IsCubeVectorFuseSoc(platformInfo);
 }
 
-// arch key constants for map-based support list lookup
 const std::string NPU_ARCH_KEY_3510 = "3510";
 const std::string NPU_ARCH_KEY_FUSE = "FUSE";
 
-// map isCubeVectorFuse flag to arch key string
-inline const std::string& GetNpuArchKey(bool isCubeVectorFuse)
+inline const std::string& GetNpuArchKey(fe::PlatFormInfos& platformInfo)
 {
-    return isCubeVectorFuse ? NPU_ARCH_KEY_FUSE : NPU_ARCH_KEY_3510;
-}
-
-// map platform info to arch key string
-inline std::string GetNpuArchKey(fe::PlatFormInfos* platformInfoPtr)
-{
-    return IsCubeVectorFuseSoc(platformInfoPtr) ? NPU_ARCH_KEY_FUSE : NPU_ARCH_KEY_3510;
+    return conv_arch::GetNpuArchKey(platformInfo);
 }
 
 enum class QuantMode : std::uint8_t { NO_QUANT = 0, SCALAR_QUANT, VECTOR_QUANT, UNDEFINED };
