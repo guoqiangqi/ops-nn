@@ -32,10 +32,9 @@ template <>
 struct ScalarStorageType<int32_t> {
     using type = int32_t;
 };
-template <>
-struct ScalarStorageType<int> {
-    using type = int32_t;
-};
+// 注意：不再单独特化 ScalarStorageType<int>。
+// 在该平台 int32_t 即为 int 的 typedef，同时特化二者会导致 "redefinition" 编译错误。
+// int32_t 特化已覆盖 int。
 
 template <typename T>
 using ScalarT = typename ScalarStorageType<T>::type;
