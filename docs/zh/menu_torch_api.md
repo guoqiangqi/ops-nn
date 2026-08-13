@@ -9,3 +9,4 @@
 - [quant_matmul_activation_quant](../../matmul/quant_matmul_activation_quant/docs/torchapi_quant_matmul_activation_quant.md)
 - [flat_quant](../../quant/flat_quant/docs/torchapi_flat_quant.md)
 - [mx_to_block_mx_quant](../../quant/mx_to_block_mx_quant/docs/torchapi_mx_to_block_mx_quant.md)
+- [avg_pool3d_backward](../../pooling/avg_pool3_d_grad/docs/torchapi_avg_pool3_d_grad.md)
