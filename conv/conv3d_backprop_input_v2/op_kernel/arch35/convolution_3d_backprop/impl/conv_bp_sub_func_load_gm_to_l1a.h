@@ -179,18 +179,6 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams4KernelSplit(Intf* self, ui
             curOriHoIdx -= self->ctx.subPadUpList_[splitIndex];
         }
     }
-    // =============================================================================================
-    // 【修复前原写法｜OLD｜仅供对照，不参与编译】
-    // OLD | if (self->ctx.tiling_->backpropPadLeft == 0) {
-    // OLD |     if (self->ctx.subPadLeftList_[splitIndex] < 0) {
-    // OLD |         woOffset -= self->ctx.subPadLeftList_[splitIndex];
-    // OLD |     }
-    // OLD |     CalcRealWo4KernelSplit(self, realWo);
-    // OLD | }
-    // OLD | 问题：全局 backpropPadLeft/Right<0 时不会进入这段逻辑，既没有移动当前子 kernel
-    // OLD |       的 GM 起始列，也没有扣除左右裁掉的列数。
-    // 【修复后现用代码｜NEW｜从下一行开始】
-    // =============================================================================================
     // 任一侧全局 W backprop pad 为负，即进入 W 裁边场景。
     bool isNegativeWPad =
         self->ctx.tiling_->backpropPadLeft < 0 || self->ctx.tiling_->backpropPadRight < 0;
