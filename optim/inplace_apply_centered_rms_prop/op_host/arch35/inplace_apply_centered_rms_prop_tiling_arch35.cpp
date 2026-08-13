@@ -204,6 +204,7 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 static ge::graphStatus InplaceApplyCenteredRmsPropTilingFunc(gert::TilingContext* context)
 {
     OP_LOGI(context->GetNodeName(), "Enter InplaceApplyCenteredRMSPropTilingFunc");
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     // Step 1: 获取平台运行信息
     uint64_t ubSize = 0;
     int64_t availableCoreNum = 0;
@@ -305,6 +306,11 @@ static ge::graphStatus InplaceApplyCenteredRmsPropTilingFunc(gert::TilingContext
             "blockNum=%ld, ubFormer=%ld, lr=%f, rho=%f, momentum=%f, epsilon=%f",
             ge::TypeUtils::DataTypeToAscendString(dataType).GetString(), dim0, tiling->coreNum, tiling->blockFormer,
             tiling->blockNum, tiling->ubFormer, lr, rho, momentum, epsilon);
+
+    OP_LOGI(context->GetNodeName(),
+            "[TilingData] dim0=%ld, coreNum=%d, blockFormer=%ld, blockNum=%ld, ubFormer=%ld, scalarsValid=%d",
+            tiling->dim0, tiling->coreNum, tiling->blockFormer, tiling->blockNum, tiling->ubFormer,
+            tiling->scalarsValid);
 
     return ge::GRAPH_SUCCESS;
 }

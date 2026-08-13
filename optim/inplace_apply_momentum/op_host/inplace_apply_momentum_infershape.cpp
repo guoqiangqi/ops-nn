@@ -44,9 +44,18 @@ static ge::graphStatus InferShape4InplaceApplyMomentum(gert::InferShapeContext* 
     OP_CHECK_NULL_WITH_CONTEXT(context, accumOutShape);
     *accumOutShape = *accumShape;
 
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%ld",
+            static_cast<int64_t>(varOutShape->GetDimNum()));
+
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(InplaceApplyMomentum).InferShape(InferShape4InplaceApplyMomentum);
+static ge::graphStatus InferDataType4InplaceApplyMomentum(gert::InferDataTypeContext* context)
+{
+    context->SetOutputDataType(0, context->GetInputDataType(0));
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(InplaceApplyMomentum).InferShape(InferShape4InplaceApplyMomentum).InferDataType(InferDataType4InplaceApplyMomentum);
 
 } // namespace ops

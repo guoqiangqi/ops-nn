@@ -421,6 +421,12 @@ ge::graphStatus ApplyAdamV2Tiling::DoTilingAndSet()
         OP_LOGI(ctx_->GetNodeName(), "TilingData output[%ld]: shape=%s stride=%s", i,
                 Arr2String(tiling->outputShapes[i], R).c_str(), Arr2String(tiling->outputStrides[i], R).c_str());
 
+    OP_LOGI(ctx_->GetNodeName(),
+            "[TilingData] rank=%ld, perBufBytes=%ld, perBufElems=%ld, numInputs=%ld, numOutputs=%ld, numCores=%ld, "
+            "adamModeFlag=%ld",
+            tiling->rank, tiling->perBufBytes, tiling->perBufElems, tiling->numInputs, tiling->numOutputs,
+            tiling->multicore.numCores, tiling->adamModeFlag);
+
     return GRAPH_SUCCESS;
 }
 
@@ -447,6 +453,7 @@ ge::graphStatus ApplyAdamV2Tiling::RunTiling()
 static ge::graphStatus TilingFuncApplyAdamV2(gert::TilingContext* context)
 {
     OP_LOGI(context->GetNodeName(), "Enter ApplyAdamV2TilingFunc");
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
 
     // Read platform info
     fe::PlatFormInfos* platformInfo = context->GetPlatformInfo();

@@ -39,6 +39,8 @@ static ge::graphStatus InferShape4InplaceApplyKerasMomentum(gert::InferShapeCont
     OP_CHECK_NULL_WITH_CONTEXT(context, accumRefShape);
     *accumRefShape = *varShape;
 
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%ld", static_cast<int64_t>(varRefShape->GetDimNum()));
+
     return ge::GRAPH_SUCCESS;
 }
 
