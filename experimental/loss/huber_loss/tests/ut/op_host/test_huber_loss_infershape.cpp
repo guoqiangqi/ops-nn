@@ -13,7 +13,7 @@
 #include "register/op_impl_registry.h"
 
 namespace {
-ge::graphStatus RunInferShape(const std::initializer_list<int64_t>& predictionDims,
+ge::graphStatus RunInferShape(const std::initializer_list<int64_t>& inputDims,
                               const std::initializer_list<int64_t>& targetDims, gert::Shape& outputShape)
 {
     const auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("HuberLoss");
@@ -21,12 +21,12 @@ ge::graphStatus RunInferShape(const std::initializer_list<int64_t>& predictionDi
         return ge::GRAPH_FAILED;
     }
 
-    gert::Shape predictionShape(predictionDims);
+    gert::Shape inputShape(inputDims);
     gert::Shape targetShape(targetDims);
     auto holder = gert::InferShapeContextFaker()
                       .SetOpType("HuberLoss")
                       .NodeIoNum(2, 1)
-                      .InputShapes({&predictionShape, &targetShape})
+                      .InputShapes({&inputShape, &targetShape})
                       .OutputShapes({&outputShape})
                       .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -47,17 +47,16 @@ ge::graphStatus RunInferShape(const std::initializer_list<int64_t>& predictionDi
     return status;
 }
 
-TEST(HuberLossInferShapeTest, CopiesInputShape)
+// 说明：InferShapeContextFaker 不支持注入运行时属性，本文件覆盖 reduction 默认值
+// （mean，输出 0 维标量）与输入校验失败路径；reduction 0/1/2 的解析由 tiling UT 覆盖。
+TEST(HuberLossInferShapeTest, DefaultReductionOutputsScalar)
 {
     gert::Shape outputShape;
     ASSERT_EQ(RunInferShape({2, 3, 4}, {2, 3, 4}, outputShape), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(outputShape.GetDimNum(), 3);
-    EXPECT_EQ(outputShape.GetDim(0), 2);
-    EXPECT_EQ(outputShape.GetDim(1), 3);
-    EXPECT_EQ(outputShape.GetDim(2), 4);
+    EXPECT_EQ(outputShape.GetDimNum(), 0);
 }
 
-TEST(HuberLossInferShapeTest, SupportsScalarAndEmptyShapes)
+TEST(HuberLossInferShapeTest, DefaultReductionSupportsScalarAndEmptyShapes)
 {
     gert::Shape scalarOutput;
     EXPECT_EQ(RunInferShape({}, {}, scalarOutput), ge::GRAPH_SUCCESS);
@@ -65,17 +64,7 @@ TEST(HuberLossInferShapeTest, SupportsScalarAndEmptyShapes)
 
     gert::Shape emptyOutput;
     ASSERT_EQ(RunInferShape({0, 3}, {0, 3}, emptyOutput), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(emptyOutput.GetDimNum(), 2);
-    EXPECT_EQ(emptyOutput.GetDim(0), 0);
-    EXPECT_EQ(emptyOutput.GetDim(1), 3);
-}
-
-TEST(HuberLossInferShapeTest, CopiesMatchingDynamicShape)
-{
-    gert::Shape outputShape;
-    ASSERT_EQ(RunInferShape({-1, 3}, {-1, 3}, outputShape), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(outputShape.GetDim(0), -1);
-    EXPECT_EQ(outputShape.GetDim(1), 3);
+    EXPECT_EQ(emptyOutput.GetDimNum(), 0);
 }
 
 TEST(HuberLossInferShapeTest, RejectsMismatchedInputShapes)

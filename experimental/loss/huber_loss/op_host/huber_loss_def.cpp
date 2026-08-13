@@ -14,26 +14,37 @@ class HuberLoss : public OpDef {
 public:
     explicit HuberLoss(const char* name) : OpDef(name)
     {
-        this->Input("predictions")
+        this->Input("input")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        this->Input("targets")
+        this->Input("target")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
         this->Attr("delta").AttrType(OPTIONAL).Float(1.0);
-        this->Output("loss")
+        this->Attr("reduction").AttrType(OPTIONAL).Int(1);
+        this->Output("output")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
-        this->AICore().AddConfig("ascend910b");
+        // 参照 CANN 9.0.0 权威工程（cann/ops-nn branch 9.0.0 experimental/loss/binary_cross_entropy_grad_v2）
+        // 与已合入 master 的 huber_loss_grad，使用现代 OpAICoreConfig 声明动态编译能力。
+        OpAICoreConfig aicoreConfig;
+        aicoreConfig.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(false)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .PrecisionReduceFlag(true)
+            .ExtendCfgInfo("opFile.value", "huber_loss");
+        this->AICore().AddConfig("ascend910b", aicoreConfig);
     }
 };
 OP_ADD(HuberLoss);

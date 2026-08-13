@@ -58,11 +58,11 @@ aclError CreateFloatTensor(const std::vector<float>& hostData, const std::vector
     return ACL_SUCCESS;
 }
 
-std::vector<float> ComputeGolden(const std::vector<float>& predictions, const std::vector<float>& targets, float delta)
+std::vector<float> ComputeGolden(const std::vector<float>& input, const std::vector<float>& target, float delta)
 {
-    std::vector<float> golden(predictions.size());
-    for (size_t i = 0; i < predictions.size(); ++i) {
-        const float error = predictions[i] - targets[i];
+    std::vector<float> golden(input.size());
+    for (size_t i = 0; i < input.size(); ++i) {
+        const float error = input[i] - target[i];
         const float absError = std::fabs(error);
         golden[i] = absError <= delta ? 0.5f * error * error : delta * (absError - 0.5f * delta);
     }
@@ -84,22 +84,21 @@ int main()
     constexpr float delta = 1.0f;
     constexpr float tolerance = 1e-5f;
     const std::vector<int64_t> shape = {7};
-    const std::vector<float> predictionsHost = {-2.0f, -1.0f, -0.5f, 0.0f, 0.5f, 1.0f, 2.0f};
-    const std::vector<float> targetsHost(predictionsHost.size(), 0.0f);
-    const std::vector<float> golden = ComputeGolden(predictionsHost, targetsHost, delta);
-    std::vector<float> lossHost(predictionsHost.size(), 0.0f);
+    const std::vector<float> inputHost = {-2.0f, -1.0f, -0.5f, 0.0f, 0.5f, 1.0f, 2.0f};
+    const std::vector<float> targetHost(inputHost.size(), 0.0f);
+    const std::vector<float> golden = ComputeGolden(inputHost, targetHost, delta);
 
     int32_t deviceId = 0;
     if (const char* value = std::getenv("ASCEND_DEVICE_ID")) {
         deviceId = std::atoi(value);
     }
     aclrtStream stream = nullptr;
-    aclTensor* predictions = nullptr;
-    aclTensor* targets = nullptr;
-    aclTensor* loss = nullptr;
-    void* predictionsDevice = nullptr;
-    void* targetsDevice = nullptr;
-    void* lossDevice = nullptr;
+    aclTensor* input = nullptr;
+    aclTensor* target = nullptr;
+    aclTensor* output = nullptr;
+    void* inputDevice = nullptr;
+    void* targetDevice = nullptr;
+    void* outputDevice = nullptr;
     void* workspace = nullptr;
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
@@ -108,20 +107,20 @@ int main()
     bool deviceSet = false;
 
     auto cleanup = [&]() {
-        if (predictions != nullptr)
-            aclDestroyTensor(predictions);
-        if (targets != nullptr)
-            aclDestroyTensor(targets);
-        if (loss != nullptr)
-            aclDestroyTensor(loss);
+        if (input != nullptr)
+            aclDestroyTensor(input);
+        if (target != nullptr)
+            aclDestroyTensor(target);
+        if (output != nullptr)
+            aclDestroyTensor(output);
         if (workspace != nullptr)
             aclrtFree(workspace);
-        if (predictionsDevice != nullptr)
-            aclrtFree(predictionsDevice);
-        if (targetsDevice != nullptr)
-            aclrtFree(targetsDevice);
-        if (lossDevice != nullptr)
-            aclrtFree(lossDevice);
+        if (inputDevice != nullptr)
+            aclrtFree(inputDevice);
+        if (targetDevice != nullptr)
+            aclrtFree(targetDevice);
+        if (outputDevice != nullptr)
+            aclrtFree(outputDevice);
         if (stream != nullptr)
             aclrtDestroyStream(stream);
         if (deviceSet)
@@ -151,58 +150,94 @@ int main()
         finalRet = ret;
         return cleanup();
     }
-    ret = CreateFloatTensor(predictionsHost, shape, &predictionsDevice, &predictions);
+    ret = CreateFloatTensor(inputHost, shape, &inputDevice, &input);
     if (ret == ACL_SUCCESS)
-        ret = CreateFloatTensor(targetsHost, shape, &targetsDevice, &targets);
-    if (ret == ACL_SUCCESS)
-        ret = CreateFloatTensor(lossHost, shape, &lossDevice, &loss);
+        ret = CreateFloatTensor(targetHost, shape, &targetDevice, &target);
     if (ret != ACL_SUCCESS) {
         std::printf("CreateFloatTensor failed. ERROR: %d\n", ret);
         finalRet = ret;
         return cleanup();
     }
 
-    ret = aclnnHuberLossGetWorkspaceSize(predictions, targets, delta, loss, &workspaceSize, &executor);
-    if (ret != ACL_SUCCESS) {
-        std::printf("aclnnHuberLossGetWorkspaceSize failed. ERROR: %d\n", ret);
-        finalRet = ret;
-        return cleanup();
-    }
-    if (workspaceSize > 0) {
-        ret = aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+    for (int64_t reduction = 0; reduction <= 2; ++reduction) {
+        // reduction=0 输出与输入同 shape；reduction=1/2 输出 0 维标量。
+        const std::vector<int64_t> resultShape = reduction == 0 ? shape : std::vector<int64_t>{};
+        const size_t resultCount = static_cast<size_t>(GetShapeSize(resultShape));
+        std::vector<float> resultHost(resultCount, 0.0f);
+        ret = CreateFloatTensor(resultHost, resultShape, &outputDevice, &output);
         if (ret != ACL_SUCCESS) {
-            std::printf("aclrtMalloc workspace failed. ERROR: %d\n", ret);
+            std::printf("CreateFloatTensor failed. ERROR: %d\n", ret);
             finalRet = ret;
             return cleanup();
         }
-    }
-    ret = aclnnHuberLoss(workspace, workspaceSize, executor, stream);
-    if (ret == ACL_SUCCESS)
-        ret = aclrtSynchronizeStream(stream);
-    if (ret == ACL_SUCCESS) {
-        ret = aclrtMemcpy(lossHost.data(), lossHost.size() * sizeof(float), lossDevice, lossHost.size() * sizeof(float),
-                          ACL_MEMCPY_DEVICE_TO_HOST);
-    }
-    if (ret != ACL_SUCCESS) {
-        std::printf("HuberLoss execution failed. ERROR: %d\n", ret);
-        finalRet = ret;
-        return cleanup();
-    }
 
-    float maxError = 0.0f;
-    for (size_t i = 0; i < lossHost.size(); ++i) {
-        maxError = std::max(maxError, std::fabs(lossHost[i] - golden[i]));
+        ret = aclnnHuberLossGetWorkspaceSize(input, target, delta, reduction, output, &workspaceSize, &executor);
+        if (ret != ACL_SUCCESS) {
+            std::printf("aclnnHuberLossGetWorkspaceSize failed. ERROR: %d\n", ret);
+            finalRet = ret;
+            return cleanup();
+        }
+        if (workspaceSize > 0) {
+            ret = aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+            if (ret != ACL_SUCCESS) {
+                std::printf("aclrtMalloc workspace failed. ERROR: %d\n", ret);
+                finalRet = ret;
+                return cleanup();
+            }
+        }
+        ret = aclnnHuberLoss(workspace, workspaceSize, executor, stream);
+        if (ret == ACL_SUCCESS)
+            ret = aclrtSynchronizeStream(stream);
+        if (ret == ACL_SUCCESS) {
+            ret = aclrtMemcpy(resultHost.data(), resultHost.size() * sizeof(float), outputDevice,
+                              resultHost.size() * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
+        }
+        if (ret != ACL_SUCCESS) {
+            std::printf("HuberLoss execution failed. ERROR: %d\n", ret);
+            finalRet = ret;
+            return cleanup();
+        }
+
+        float maxError = 0.0f;
+        double expected = 0.0;
+        if (reduction == 0) {
+            for (size_t i = 0; i < resultHost.size(); ++i) {
+                maxError = std::max(maxError, std::fabs(resultHost[i] - golden[i]));
+            }
+        } else {
+            for (float v : golden) {
+                expected += static_cast<double>(v);
+            }
+            if (reduction == 1) {
+                expected /= static_cast<double>(golden.size());
+            }
+            maxError = std::fabs(static_cast<double>(resultHost[0]) - expected);
+        }
+        PrintVector("输入 input", inputHost);
+        PrintVector("输入 target", targetHost);
+        std::printf("delta: %.4f, reduction: %ld\n", delta, reduction);
+        if (reduction == 0) {
+            PrintVector("Golden loss", golden);
+            PrintVector("NPU loss", resultHost);
+        } else {
+            std::printf("Golden result: %.6f\nNPU result: %.6f\n", expected, resultHost[0]);
+        }
+        std::printf("最大误差（loss）: %.6f\n", maxError);
+        const bool passed = maxError <= tolerance;
+        std::printf("验证结果: %s\n", passed ? "PASS" : "FAIL");
+        std::printf("------------------------------------------------------------\n");
+        if (!passed)
+            finalRet = ACL_ERROR_FAILURE;
+
+        aclDestroyTensor(output);
+        output = nullptr;
+        aclrtFree(outputDevice);
+        outputDevice = nullptr;
+        if (workspace != nullptr) {
+            aclrtFree(workspace);
+            workspace = nullptr;
+            workspaceSize = 0;
+        }
     }
-    PrintVector("输入 predictions", predictionsHost);
-    PrintVector("输入 targets", targetsHost);
-    std::printf("delta: %.4f\n", delta);
-    PrintVector("Golden loss", golden);
-    PrintVector("NPU loss", lossHost);
-    std::printf("最大误差（loss）: %.6f\n", maxError);
-    const bool passed = maxError <= tolerance;
-    std::printf("验证结果: %s\n", passed ? "PASS" : "FAIL");
-    std::printf("------------------------------------------------------------\n");
-    if (!passed)
-        finalRet = ACL_ERROR_FAILURE;
     return cleanup();
 }

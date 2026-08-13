@@ -8,9 +8,9 @@
 
 ## 功能说明
 
-计算预测值 `predictions` 与目标值 `targets` 之间的逐元素 Huber 损失。该算子不执行广播和规约，输出 `loss` 的 shape、数据类型与输入保持一致。
+计算输入张量 `input` 与目标张量 `target` 之间的 Huber 损失，支持 reduction 模式 `none`、`mean`、`sum`。
 
-设 $e = predictions - targets$，则逐元素损失为：
+设 $e = input - target$，则逐元素损失为：
 
 $$
 loss =
@@ -20,7 +20,7 @@ delta(|e| - 0.5delta), & |e| > delta
 \end{cases}
 $$
 
-对于 `FLOAT16` 和 `BFLOAT16`，Kernel 内部转换为 `FLOAT` 进行计算，再转换回输出数据类型。
+当 `reduction` 为 `mean` 或 `sum` 时，输出为对全部元素损失归约得到的 0 维标量。对于 `FLOAT16` 和 `BFLOAT16`，Kernel 内部转换为 `FLOAT` 进行计算，归约结果再转换回输出数据类型。
 
 ## 函数原型
 
@@ -28,10 +28,11 @@ $$
 
 ```Cpp
 aclnnStatus aclnnHuberLossGetWorkspaceSize(
-    const aclTensor* predictions,
-    const aclTensor* targets,
-    float            delta,
-    aclTensor*       loss,
+    const aclTensor* input,
+    const aclTensor* target,
+    double           delta,
+    int64_t          reduction,
+    const aclTensor* out,
     uint64_t*        workspaceSize,
     aclOpExecutor**  executor)
 ```
@@ -69,46 +70,55 @@ aclnnStatus aclnnHuberLoss(
     </tr></thead>
   <tbody>
     <tr>
-      <td>predictions（aclTensor*）</td>
+      <td>input（aclTensor*）</td>
       <td>输入</td>
       <td>预测值输入。</td>
-      <td>shape 需要与 `targets`、`loss` 完全一致。数据类型需与 `targets`、`loss` 保持一致。</td>
+      <td>shape 需要与 `target` 完全一致，不支持 broadcast。数据类型需与 `target`、`output` 保持一致。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>任意维</td>
     </tr>
     <tr>
-      <td>targets（aclTensor*）</td>
+      <td>target（aclTensor*）</td>
       <td>输入</td>
       <td>目标值输入。</td>
-      <td>shape 需要与 `predictions`、`loss` 完全一致。数据类型需与 `predictions`、`loss` 保持一致。</td>
+      <td>shape 需要与 `input` 完全一致，不支持 broadcast。数据类型需与 `input`、`output` 保持一致。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>与 `predictions` 一致</td>
+      <td>与 `input` 一致</td>
     </tr>
     <tr>
-      <td>delta（float）</td>
+      <td>delta（double）</td>
       <td>输入</td>
       <td>Huber 损失的分段阈值。</td>
-      <td>必须大于 `0`。算子属性默认值为 `1.0`；ACLNN 接口调用时需显式传入。</td>
-      <td>FLOAT</td>
+      <td>必须大于 `0`。算子属性默认值为 `1.0`；ACLNN 接口调用时需显式传入。参数位置在 `reduction` 之前（与 op_def 中属性声明顺序一致）。</td>
+      <td>DOUBLE</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>loss（aclTensor*）</td>
+      <td>reduction（int64_t）</td>
+      <td>输入</td>
+      <td>归约模式。</td>
+      <td>支持 `0(none)|1(mean)|2(sum)`，分别表示逐元素输出、取均值、求和。默认值为 `1`。</td>
+      <td>INT64</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>output（aclTensor*）</td>
       <td>输出</td>
-      <td>逐元素 Huber 损失。</td>
-      <td>shape 和数据类型需与 `predictions`、`targets` 保持一致。</td>
+      <td>Huber 损失输出。</td>
+      <td>`reduction=0` 时 shape 与 `input`/`target` 一致；`reduction=1/2` 时输出 0 维标量。数据类型需与 `input`、`target` 保持一致。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>与 `predictions` 一致</td>
+      <td>与 `input` 一致或标量</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
       <td>返回需要在 Device 侧申请的 workspace 大小。</td>
-      <td>-</td>
+      <td>始终包含框架系统预留区；`reduction` 为 `mean`/`sum` 时额外包含跨核归约所需的用户区。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -130,9 +140,11 @@ aclnnStatus aclnnHuberLoss(
 
   第一段接口完成入参校验，常见报错场景包括：
 
-  - `predictions`、`targets` 或 `loss` 是空指针。
-  - `predictions`、`targets` 或 `loss` 的数据类型不在支持范围内，或三者数据类型不一致。
-  - `predictions`、`targets` 与 `loss` 的 shape 不一致。
+  - `input`、`target` 或 `output` 是空指针。
+  - `input`、`target` 或 `output` 的数据类型不在支持范围内，或三者数据类型不一致。
+  - `input` 与 `target` 的 shape 不一致。
+  - `reduction` 不在 `0/1/2` 范围内。
+  - `reduction=0` 时，`output` shape 与输入 shape 不一致。
   - `delta` 小于或等于 `0`。
 
 ## aclnnHuberLoss
@@ -154,7 +166,7 @@ aclnnStatus aclnnHuberLoss(
       <tr>
         <td>workspace</td>
         <td>输入</td>
-        <td>在 Device 侧申请的 workspace 内存地址。本算子无用户 workspace；仍应以第一段接口返回值为准。</td>
+        <td>在 Device 侧申请的 workspace 内存地址，由第一段接口返回的大小分配。</td>
       </tr>
       <tr>
         <td>workspaceSize</td>
@@ -180,11 +192,13 @@ aclnnStatus aclnnHuberLoss(
 
 ## 约束说明
 
-- 输入张量 `predictions`、`targets` 与输出张量 `loss` 的 shape 必须完全一致，不支持广播。
-- 输入张量 `predictions`、`targets` 与输出张量 `loss` 的数据类型必须一致。
+- 输入张量 `input`、`target` 的 shape 必须完全一致，不支持广播。
+- 输入张量 `input`、`target` 与输出张量 `output` 的数据类型必须一致。
 - 数据类型仅支持 `FLOAT`、`FLOAT16`、`BFLOAT16`，数据格式仅支持 `ND`。
 - `delta` 必须大于 `0`，算子属性默认值为 `1.0`。
-- 不支持 reduction，不需要用户 workspace，无跨核归约。
+- `reduction=0` 输出逐元素结果；`reduction=1/2` 输出 0 维标量。
+- 空张量（任一维度为 `0`）时与 PyTorch 语义一致：`reduction=0` 输出空张量，`reduction=2`（sum）输出 `0`，`reduction=1`（mean）输出 `NaN`。
+- 支持非连续 Tensor，框架会自动插入连续化处理。
 - 支持动态 rank 和动态 shape。
 - 仅支持 Atlas A2 训练系列产品。
 
@@ -246,27 +260,28 @@ int main()
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
   const std::vector<int64_t> shape = {7};
-  const std::vector<float> predictionsHost = {-2.0, -1.0, -0.5, 0.0, 0.5, 1.0, 2.0};
-  const std::vector<float> targetsHost(predictionsHost.size(), 0.0);
-  std::vector<float> lossHost(predictionsHost.size(), 0.0);
-  constexpr float delta = 1.0f;
+  const std::vector<float> inputHost = {-2.0, -1.0, -0.5, 0.0, 0.5, 1.0, 2.0};
+  const std::vector<float> targetHost(inputHost.size(), 0.0);
+  std::vector<float> outputHost(inputHost.size(), 0.0);
+  constexpr double delta = 1.0;      // 参数位置在 reduction 之前
+  constexpr int64_t reduction = 0;   // 0:none, 1:mean, 2:sum
 
-  void* predictionsDevice = nullptr;
-  void* targetsDevice = nullptr;
-  void* lossDevice = nullptr;
-  aclTensor* predictions = nullptr;
-  aclTensor* targets = nullptr;
-  aclTensor* loss = nullptr;
-  ret = CreateAclTensor(predictionsHost, shape, &predictionsDevice, &predictions);
+  void* inputDevice = nullptr;
+  void* targetDevice = nullptr;
+  void* outputDevice = nullptr;
+  aclTensor* input = nullptr;
+  aclTensor* target = nullptr;
+  aclTensor* output = nullptr;
+  ret = CreateAclTensor(inputHost, shape, &inputDevice, &input);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(targetsHost, shape, &targetsDevice, &targets);
+  ret = CreateAclTensor(targetHost, shape, &targetDevice, &target);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(lossHost, shape, &lossDevice, &loss);
+  ret = CreateAclTensor(outputHost, shape, &outputDevice, &output);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor = nullptr;
-  ret = aclnnHuberLossGetWorkspaceSize(predictions, targets, delta, loss, &workspaceSize, &executor);
+  ret = aclnnHuberLossGetWorkspaceSize(input, target, delta, reduction, output, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
   void* workspace = nullptr;
@@ -279,22 +294,22 @@ int main()
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = aclrtMemcpy(
-    lossHost.data(), lossHost.size() * sizeof(float), lossDevice, lossHost.size() * sizeof(float),
+    outputHost.data(), outputHost.size() * sizeof(float), outputDevice, outputHost.size() * sizeof(float),
     ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
   std::printf("NPU loss: [");
-  for (size_t i = 0; i < lossHost.size(); ++i) {
-    std::printf(i + 1 == lossHost.size() ? "%.6f" : "%.6f, ", lossHost[i]);
+  for (size_t i = 0; i < outputHost.size(); ++i) {
+    std::printf(i + 1 == outputHost.size() ? "%.6f" : "%.6f, ", outputHost[i]);
   }
   std::printf("]\n");
 
-  aclDestroyTensor(predictions);
-  aclDestroyTensor(targets);
-  aclDestroyTensor(loss);
-  aclrtFree(predictionsDevice);
-  aclrtFree(targetsDevice);
-  aclrtFree(lossDevice);
+  aclDestroyTensor(input);
+  aclDestroyTensor(target);
+  aclDestroyTensor(output);
+  aclrtFree(inputDevice);
+  aclrtFree(targetDevice);
+  aclrtFree(outputDevice);
   if (workspace != nullptr) {
     aclrtFree(workspace);
   }
