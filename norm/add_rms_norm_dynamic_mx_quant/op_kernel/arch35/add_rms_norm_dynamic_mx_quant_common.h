@@ -463,7 +463,6 @@ __aicore__ inline void MxQuantComputeScalecuBLAS(__ubuf__ uint16_t* maxExpAddr, 
             AscendC::MicroAPI::Cast<float, T_X, castTraitHalf2Float>(
                 (AscendC::MicroAPI::RegTensor<float>&)max32, (AscendC::MicroAPI::RegTensor<T_X>&)max16, preMaskScale);
             AscendC::MicroAPI::Compare<uint32_t, CMPMODE::LT>(cmpResult, max32, expMask, preMaskScale);
-            AscendC::MicroAPI::Compare<uint32_t, CMPMODE::NE>(zeroMask, max32, zeroRegTensor32, preMaskScale);
             AscendC::MicroAPI::Mul((AscendC::MicroAPI::RegTensor<float>&)max32,
                                    (AscendC::MicroAPI::RegTensor<float>&)max32,
                                    (AscendC::MicroAPI::RegTensor<float>&)invMax, preMaskScale);
@@ -481,10 +480,13 @@ __aicore__ inline void MxQuantComputeScalecuBLAS(__ubuf__ uint16_t* maxExpAddr, 
             AscendC::MicroAPI::Adds(expAddOne32, exp32, 1, preMaskScale);
             AscendC::MicroAPI::Select(extractExp, expAddOne32, exp32, p0);
             AscendC::MicroAPI::Select<uint32_t>(extractExp, extractExp, fp8NanRegTensor, cmpResult);
-            AscendC::MicroAPI::Select<uint32_t>(extractExp, extractExp, zeroRegTensor32, zeroMask);
             AscendC::MicroAPI::Pack<uint16_t, uint32_t, AscendC::MicroAPI::HighLowPart::LOWEST>(expOut, extractExp);
             AscendC::MicroAPI::StoreAlign<uint16_t, AscendC::MicroAPI::StoreDist::DIST_PACK_B16>(
                 mxScaleLocalAddr + i * ThirtyTwo, expOut, maskHalf);
+            // shared exponent 为 0（E8M0 最小值 2^-127）表示数据过小、无法正常量化，此时必须清零
+            // halfScale，与 OCP 路径 MxQuantComputeScaleOCP 一致。判定对象只能是钳位后的
+            // extractExp：判 max32 会漏掉“max 非零但指数不大于 dtypeEmax”的整段区间。
+            AscendC::MicroAPI::Compare<uint32_t, CMPMODE::NE>(zeroMask, extractExp, zeroRegTensor32, preMaskScale);
             AscendC::MicroAPI::ShiftLefts(extractExp, extractExp, SHR_NUM_FOR_BF16, preMaskScale);
             AscendC::MicroAPI::Sub(halfScale, scaleBias, extractExp, preMaskScale);
             AscendC::MicroAPI::Select<uint32_t>(halfScale, halfScale, nanRegTensor, cmpResult);
