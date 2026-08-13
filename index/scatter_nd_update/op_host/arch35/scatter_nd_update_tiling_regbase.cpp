@@ -907,7 +907,7 @@ void ScatterNdUpdateTiling::CalcSplitColUbFactor()
     } else {
         // 列数据放得下UB：update一次搬完（double buffer），indices占剩余空间
         updateColUbFactor_ = normBlockColNum_;
-        int64_t remainingUb = ubSize - updateUbBytes;
+        int64_t remainingUb = ubSize - strideBytes - updateUbBytes;
         // kernel对indicesQue和outOfstBuf分别CeilAlign，最多多出 2*(32-1)=62B padding
         int64_t perIndexBytes = rankSize_ * indicesTypeSize_ + outOfSetTypeSize_;
         int64_t alignPadding = 2 * (UB_AGLIN_VALUE - 1);

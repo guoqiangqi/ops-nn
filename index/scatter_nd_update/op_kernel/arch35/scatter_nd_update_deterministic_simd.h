@@ -77,27 +77,21 @@ __aicore__ inline void ScatterNdUpdateDeterministicSimd<PARAMS_T, INDICES_T, TYP
         return;
     }
 
-    int64_t colCount = (this->blockIdx == this->tiling_.usedCoreNumForCol - 1)
-                           ? this->tiling_.tailBlockColNum
-                           : this->tiling_.normBlockColNum;
+    int64_t colCount = (this->blockIdx == this->tiling_.usedCoreNumForCol - 1) ? this->tiling_.tailBlockColNum : this->tiling_.normBlockColNum;
     int64_t colUbFactor = this->tiling_.updateColUbFactor;
     colBlockLoop_ = Ops::Base::CeilDiv(colCount, colUbFactor);
     colBlockTail_ = colCount - colUbFactor * (colBlockLoop_ - 1);
     colOffset_ = this->blockIdx * this->tiling_.normBlockColNum;
 
-    this->pipe_.InitBuffer(
-        this->indicesQue_, 1,
-        Ops::Base::CeilAlign(this->indicesUbFactor * this->rankSize_ * sizeof(INDICES_T), UB_AGLIN_VALUE));
+    this->pipe_.InitBuffer(this->indicesQue_, 1, Ops::Base::CeilAlign(this->indicesUbFactor * this->rankSize_ * sizeof(INDICES_T), UB_AGLIN_VALUE));
     this->pipe_.InitBuffer(this->strideBuf_, MAX_SHAPE_RANK * sizeof(INDICES_T));
-    this->pipe_.InitBuffer(
-        this->outOfstBuf_, Ops::Base::CeilAlign(this->indicesUbFactor * sizeof(OFFSET_T), UB_AGLIN_VALUE));
+    this->pipe_.InitBuffer(this->outOfstBuf_, Ops::Base::CeilAlign(this->indicesUbFactor * sizeof(OFFSET_T), UB_AGLIN_VALUE));
+    this->pipe_.InitBuffer(inQueue_, 2, Ops::Base::CeilAlign(colUbFactor * sizeof(PARAMS_T), UB_AGLIN_VALUE));
 
     LocalTensor<INDICES_T> strideLocal = this->strideBuf_.template Get<INDICES_T>();
     for (uint32_t i = 0; i < MAX_SHAPE_RANK; i++) {
         strideLocal(i) = static_cast<INDICES_T>(this->tiling_.strideList[i]);
     }
-
-    this->pipe_.InitBuffer(inQueue_, 2, Ops::Base::CeilAlign(colUbFactor * sizeof(PARAMS_T), UB_AGLIN_VALUE));
 }
 
 template <typename PARAMS_T, typename INDICES_T, typename TYPE_T, typename OFFSET_T>
