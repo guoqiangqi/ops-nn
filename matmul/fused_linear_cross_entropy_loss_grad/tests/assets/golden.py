@@ -28,7 +28,7 @@ def _golden_impl(grad, input, weight, targetMask, maskedTarget,
 
     input_f32 = input.float()
     weight_f32 = weight.float()
-    grad_f32 = torch.ones(BT, dtype=torch.float32)
+    grad_f32 = grad.float() if hasattr(grad, 'dim') and grad.dim() >= 1 else torch.ones(BT, dtype=torch.float32)
 
     if softmaxOptional is not None and hasattr(softmaxOptional, 'dim') and softmaxOptional.dim() >= 2:
         return _golden_high_perf(grad_f32, input_f32, weight_f32, targetMask, maskedTarget, softmaxOptional, BT, V, H)
@@ -38,11 +38,10 @@ def _golden_impl(grad, input, weight, targetMask, maskedTarget,
 
 def _golden_high_perf(grad_f32, input_f32, weight_f32, targetMask, maskedTarget, softmax, BT, V, H):
     grad_logits = softmax.float().clone()
-    for i in range(BT):
-        tm_val = _unpack_target_mask(targetMask, i)
-        mt_idx = int(maskedTarget[i].item())
-        mt_idx = max(0, min(mt_idx, V - 1))
-        grad_logits[i, mt_idx] -= (1.0 - tm_val)
+    tm = _unpack_target_mask_vec(targetMask, BT)
+    mt = maskedTarget.long().clamp(0, V - 1)
+    update = 1.0 - tm
+    grad_logits[torch.arange(BT), mt] -= update
     grad_logits = grad_logits * grad_f32.unsqueeze(1)
     input_grad = torch.matmul(grad_logits, weight_f32)
     weight_grad = torch.matmul(grad_logits.t(), input_f32)
@@ -54,31 +53,32 @@ def _golden_mem_friendly(grad_f32, input_f32, weight_f32, targetMask, maskedTarg
     lm = logitsMax.float().unsqueeze(1) if logitsMax is not None and hasattr(logitsMax, 'dim') and logitsMax.dim() >= 1 else logits.max(dim=1, keepdim=True)[0]
     se = sumExp.float().unsqueeze(1) if sumExp is not None and hasattr(sumExp, 'dim') and sumExp.dim() >= 1 else torch.exp(logits - lm).sum(dim=1, keepdim=True)
     grad_logits = torch.exp(logits - lm) / se
-    for i in range(BT):
-        tm_val = _unpack_target_mask(targetMask, i)
-        mt_idx = int(maskedTarget[i].item())
-        mt_idx = max(0, min(mt_idx, V - 1))
-        grad_logits[i, mt_idx] -= (1.0 - tm_val)
+    tm = _unpack_target_mask_vec(targetMask, BT)
+    mt = maskedTarget.long().clamp(0, V - 1)
+    update = 1.0 - tm
+    grad_logits[torch.arange(BT), mt] -= update
     grad_logits = grad_logits * grad_f32.unsqueeze(1)
     input_grad = torch.matmul(grad_logits, weight_f32)
     weight_grad = torch.matmul(grad_logits.t(), input_f32)
     return [input_grad.to(input_f32.dtype), weight_grad.to(input_f32.dtype)]
 
 
-def _unpack_target_mask(targetMask, idx):
+def _unpack_target_mask_vec(targetMask, BT):
     if targetMask.dtype == torch.bool:
-        return 1.0 if targetMask[idx].item() else 0.0
+        return targetMask[:BT].float()
     elif targetMask.dtype == torch.uint8:
-        byte_idx = idx // 8
-        bit_idx = idx % 8
-        if byte_idx < targetMask.shape[0]:
-            return 1.0 if (targetMask[byte_idx].item() >> bit_idx) & 1 else 0.0
-        return 0.0
-    return 1.0 if targetMask[idx].float().item() != 0.0 else 0.0
+        result = torch.zeros(BT, dtype=torch.float32)
+        for i in range(BT):
+            byte_idx = i // 8
+            bit_idx = i % 8
+            if byte_idx < targetMask.shape[0]:
+                result[i] = 1.0 if (targetMask[byte_idx].item() >> bit_idx) & 1 else 0.0
+        return result
+    return targetMask[:BT].float()
 
 
 class AclnnFusedLinearCrossEntropyLossGradTestSpec:
-    golden = _golden_impl
+    golden = staticmethod(_golden_impl)
     tolerance = {
         "float16": {"standard": "stat_rel_err"},
         "bfloat16": {"standard": "stat_rel_err"},
