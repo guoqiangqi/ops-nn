@@ -882,7 +882,7 @@ void ScatterNdUpdateTiling::CalcSplitColCoreSplit()
 
 void ScatterNdUpdateTiling::CalcSplitColUbFactor()
 {
-    int64_t ubSize = static_cast<int64_t>(ubSize_);
+    int64_t ubSize = static_cast<int64_t>(ubSize_ - RESERVE_SIZE);
     int64_t strideBytes = MAX_SHAPE_RANK * indicesTypeSize_;
 
     // kernel inQueue_ 为 depth=2 double buffer，每个 buffer 独立 CeilAlign
@@ -893,7 +893,7 @@ void ScatterNdUpdateTiling::CalcSplitColUbFactor()
     // 分支 A 完整 UB 需求：double buffer update + 至少 1 个 index 的 indicesQue/outOfst + stride + reserve
     int64_t minIndicesQueBytes = Ops::Base::CeilAlign(rankSize_ * indicesTypeSize_, UB_AGLIN_VALUE);
     int64_t minOutOfstBytes = Ops::Base::CeilAlign(outOfSetTypeSize_, UB_AGLIN_VALUE);
-    int64_t minOverhead = minIndicesQueBytes + minOutOfstBytes + strideBytes + static_cast<int64_t>(RESERVE_SIZE);
+    int64_t minOverhead = minIndicesQueBytes + minOutOfstBytes + strideBytes;
     bool colFitsInUb = updateDbBytes + minOverhead <= ubSize;
 
     if (!colFitsInUb) {
@@ -902,7 +902,7 @@ void ScatterNdUpdateTiling::CalcSplitColUbFactor()
         indicesUbFactor_ = Ops::Base::CeilAlign(indicesBytes, UB_AGLIN_VALUE) / indicesTypeSize_;
         int64_t indicesQueBytes = Ops::Base::CeilAlign(indicesUbFactor_ * rankSize_ * indicesTypeSize_, UB_AGLIN_VALUE);
         int64_t outOfstBytes = Ops::Base::CeilAlign(indicesUbFactor_ * outOfSetTypeSize_, UB_AGLIN_VALUE);
-        int64_t fixedOverhead = indicesQueBytes + outOfstBytes + strideBytes + static_cast<int64_t>(RESERVE_SIZE);
+        int64_t fixedOverhead = indicesQueBytes + outOfstBytes + strideBytes;
         int64_t remainingUb = ubSize - fixedOverhead;
         // kernel inQueue_ 每个_buffer 独立 CeilAlign，需按单 buffer 对齐后分配
         int64_t perBufBytes = Ops::Base::FloorAlign(remainingUb / 2, UB_AGLIN_VALUE);
@@ -911,7 +911,7 @@ void ScatterNdUpdateTiling::CalcSplitColUbFactor()
     } else {
         // 列数据放得下 UB：update 一次搬完（double buffer），indices 占剩余空间
         updateColUbFactor_ = normBlockColNum_;
-        int64_t remainingUb = ubSize - updateDbBytes - static_cast<int64_t>(RESERVE_SIZE);
+        int64_t remainingUb = ubSize - updateDbBytes;
         // kernel 对 indicesQue 和 outOfstBuf 分别 CeilAlign，最多多出 2*(32-1)=62B padding
         int64_t perIndexBytes = rankSize_ * indicesTypeSize_ + outOfSetTypeSize_;
         int64_t alignPadding = 2 * (UB_AGLIN_VALUE - 1);
