@@ -66,7 +66,6 @@ protected:
     void DoOpTilingForDeterministicSplitCol();
     void CalcSplitColCoreSplit();
     void CalcSplitColUbFactor();
-    void CalcSplitColIndicesBatch();
     uint64_t GetTilingKey() const override;
     void ComputeCoreSplitAfterAxis();
     void InitFactors(int64_t halfUbSize, int64_t indicesSize, int64_t alignNum);

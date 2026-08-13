@@ -867,7 +867,6 @@ void ScatterNdUpdateTiling::DoOpTilingForDeterministicSplitCol()
     isDeterminSimt_ = 0;
     CalcSplitColCoreSplit();
     CalcSplitColUbFactor();
-    CalcSplitColIndicesBatch();
 }
 
 void ScatterNdUpdateTiling::CalcSplitColCoreSplit()
@@ -906,7 +905,7 @@ void ScatterNdUpdateTiling::CalcSplitColUbFactor()
         updateColUbFactor_ = perBufBytes / varTypeSize_;
         updateColUbFactor_ = std::min(updateColUbFactor_, normColBytes / varTypeSize_);
     } else {
-        // 列数据放得下 UB：update一次搬完（double buffer），indices占剩余空间
+        // 列数据放得下UB：update一次搬完（double buffer），indices占剩余空间
         updateColUbFactor_ = normBlockColNum_;
         int64_t remainingUb = ubSize - updateUbBytes;
         // kernel对indicesQue和outOfstBuf分别CeilAlign，最多多出 2*(32-1)=62B padding
@@ -916,10 +915,7 @@ void ScatterNdUpdateTiling::CalcSplitColUbFactor()
         indicesUbFactor_ = std::max(1, Ops::Base::FloorAlign(availForIndices, UB_AGLIN_VALUE) / perIndexBytes);
         indicesUbFactor_ = std::min(indicesUbFactor_, indicesAxis_);
     }
-}
 
-void ScatterNdUpdateTiling::CalcSplitColIndicesBatch()
-{
     colIndicesLoopSize_ = Ops::Base::CeilDiv(indicesAxis_, indicesUbFactor_);
     colIndicesTailNum_ = indicesAxis_ - (colIndicesLoopSize_ - 1) * indicesUbFactor_;
 }
