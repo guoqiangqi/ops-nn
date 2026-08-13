@@ -8,50 +8,13 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "exe_graph/runtime/infer_shape_context.h"
 #include "op_common/log/log.h"
 #include "register/op_impl_registry.h"
 
-namespace ge {
-graphStatus InferShape(gert::InferShapeContext* context)
-{
-    if (context == nullptr) {
-        return GRAPH_FAILED;
-    }
-    const gert::Shape* xShape = context->GetInputShape(0);
-    const gert::CompileTimeTensorDesc* xDesc = context->GetInputDesc(0);
-    gert::Shape* sumShape = context->GetOutputShape(0);
-    gert::Shape* squareSumShape = context->GetOutputShape(1);
-    if (xShape == nullptr || xDesc == nullptr || sumShape == nullptr || squareSumShape == nullptr) {
-        OP_LOGE(context->GetNodeName(), "BNTrainingReduce requires input x and two outputs.");
-        return GRAPH_FAILED;
-    }
+using namespace ge;
 
-    const bool isUnknownRank = xShape->GetDimNum() == 1 && xShape->GetDim(0) == UNKNOWN_DIM_NUM;
-    if (isUnknownRank) {
-        *sumShape = *xShape;
-        *squareSumShape = *xShape;
-        return GRAPH_SUCCESS;
-    }
-    if (xShape->GetDimNum() != 4) {
-        OP_LOGE(context->GetNodeName(), "BNTrainingReduce input x rank must be 4, but got %zu.", xShape->GetDimNum());
-        return GRAPH_FAILED;
-    }
-    if (xDesc->GetOriginFormat() != FORMAT_NCHW) {
-        OP_LOGE(context->GetNodeName(), "BNTrainingReduce input x format must be NCHW, but got %d.",
-                static_cast<int32_t>(xDesc->GetOriginFormat()));
-        return GRAPH_FAILED;
-    }
-
-    const int64_t channel = xShape->GetDim(1);
-    sumShape->SetDimNum(1);
-    sumShape->SetDim(0, channel);
-    squareSumShape->SetDimNum(1);
-    squareSumShape->SetDim(0, channel);
-    return GRAPH_SUCCESS;
-}
-
-graphStatus InferDataType(gert::InferDataTypeContext* context)
+namespace ops {
+static ge::graphStatus InferDataType4BNTrainingReduce(gert::InferDataTypeContext* context)
 {
     if (context == nullptr) {
         return GRAPH_FAILED;
@@ -72,9 +35,6 @@ graphStatus InferDataType(gert::InferDataTypeContext* context)
     }
     return GRAPH_SUCCESS;
 }
-} // namespace ge
 
-namespace ops {
-IMPL_OP_INFERSHAPE(BNTrainingReduce).InferShape(ge::InferShape);
-IMPL_OP(BNTrainingReduce).InferDataType(ge::InferDataType);
+IMPL_OP(BNTrainingReduce).InferDataType(InferDataType4BNTrainingReduce);
 } // namespace ops
