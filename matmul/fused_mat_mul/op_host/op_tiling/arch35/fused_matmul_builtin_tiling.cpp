@@ -62,6 +62,12 @@ static const std::vector<std::vector<ge::DataType>> DTYPE_LIST_ADDMUL_DAV_3510 =
     {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_UNDEFINED, ge::DT_FLOAT},
 };
 
+// opType: scale_add (x3 required, no bias, x1/x2/x3/y use the same fp16/bf16 dtype)
+static const std::vector<std::vector<ge::DataType>> DTYPE_LIST_SCALE_ADD_DAV_3510 = {
+    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_UNDEFINED, ge::DT_FLOAT16},
+    {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_UNDEFINED, ge::DT_BF16},
+};
+
 // opType group: 16cast32 (no x3, only DAV_3510)
 static const std::vector<std::vector<ge::DataType>> DTYPE_LIST_16CAST32_DAV_3510 = {
     {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_UNDEFINED},
@@ -123,7 +129,7 @@ ge::graphStatus FusedMatMulBuiltInTiling::DetectOptionalInputs()
         args_.hasBias = true;
     }
     opType_ = context_->GetAttrs()->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (IsAddMulOpType(opType_) || IsQuantOpType(opType_)) {
+    if (IsAddMulOpType(opType_) || IsQuantOpType(opType_) || IsScaleAddOpType(opType_)) {
         OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOptionalInputDesc(INPUT_X3_IDX));
         OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOptionalInputShape(INPUT_X3_IDX));
         args_.hasX3Input = true;
@@ -175,15 +181,15 @@ ge::graphStatus FusedMatMulBuiltInTiling::ValidateOpSpecific()
         }
     }
 
-    // add/mul: basic API capability + x3 format + x3 M/N shape
-    if (IsAddMulOpType(opType_)) {
+    // add/mul/scale_add: basic API capability + x3 format + x3 M/N shape
+    if (IsAddMulOpType(opType_) || IsScaleAddOpType(opType_)) {
         auto compileInfo = reinterpret_cast<const MatmulV3CompileInfo*>(context_->GetCompileInfo());
         OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
         if (compileInfo->aivNum != (compileInfo->aicNum * NUM_TWO)) {
             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
                 args_.opName, "aivNum, aicNum",
                 Ops::NN::FormatString("%lu, %lu", compileInfo->aivNum, compileInfo->aicNum).c_str(),
-                "FusedMatMul add/mul basic API requires aivNum == aicNum * 2");
+                "FusedMatMul add/mul/scale_add basic API requires aivNum == aicNum * 2");
             return ge::GRAPH_FAILED;
         }
         auto x3Desc = context_->GetOptionalInputDesc(INPUT_X3_IDX);
@@ -195,7 +201,7 @@ ge::graphStatus FusedMatMulBuiltInTiling::ValidateOpSpecific()
                                       ge::TypeUtils::FormatToSerialString(args_.bFormat).c_str(),
                                       ge::TypeUtils::FormatToSerialString(x3Desc->GetStorageFormat()).c_str())
                     .c_str(),
-                "The storage formats of x1, x2 and x3 must be ND for add/mul op type");
+                "The storage formats of x1, x2 and x3 must be ND for add/mul/scale_add op type");
             return ge::GRAPH_FAILED;
         }
         const gert::Shape& x3Shape = context_->GetOptionalInputShape(INPUT_X3_IDX)->GetOriginShape();
@@ -234,11 +240,11 @@ ge::graphStatus FusedMatMulBuiltInTiling::ValidateOpSpecific()
 // ====== Phase 7: ValidateBias (bias shape constraints: no batch bias) ======
 ge::graphStatus FusedMatMulBuiltInTiling::ValidateBias()
 {
-    // gelu op type does not support bias
-    if ((IsGeluOpType(opType_)) && args_.hasBias) {
+    // gelu/scale_add op type does not support bias
+    if ((IsGeluOpType(opType_) || IsScaleAddOpType(opType_)) && args_.hasBias) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             args_.opName, "fusedOpType, bias", Ops::NN::FormatString("%s, not null", opType_.c_str()).c_str(),
-            Ops::NN::FormatString("The input %s is not supported for gelu op type", "bias").c_str());
+            Ops::NN::FormatString("The input %s is not supported for %s op type", "bias", opType_.c_str()).c_str());
         return ge::GRAPH_FAILED;
     }
     if (!args_.hasBias) {
@@ -279,6 +285,9 @@ ge::graphStatus FusedMatMulBuiltInTiling::ValidateBias()
 // ====== Phase 7: GetDtypeSupportList (opType group + npuArch) ======
 std::vector<std::vector<ge::DataType>> FusedMatMulBuiltInTiling::GetDtypeSupportList() const
 {
+    if (IsScaleAddOpType(opType_)) {
+        return DTYPE_LIST_SCALE_ADD_DAV_3510;
+    }
     if (IsQuantOpType(opType_)) {
         return DTYPE_LIST_QUANT_DAV_RESV;
     }
@@ -387,6 +396,9 @@ ge::graphStatus FusedMatMulBuiltInTiling::ValidateOptionalBatchInfo()
 // ====== Phase 10: Registry priorities ======
 std::vector<int32_t> FusedMatMulBuiltInTiling::GetRegistryPriorities(NpuArch npuArch) const
 {
+    if (IsScaleAddOpType(opType_)) {
+        return {strategy::SCALE_ADD_ASWT_BASIC_INHERITED_FROM_BMMV3};
+    }
     return strategy::GetFusedMatMulPriorities(npuArch);
 }
 
