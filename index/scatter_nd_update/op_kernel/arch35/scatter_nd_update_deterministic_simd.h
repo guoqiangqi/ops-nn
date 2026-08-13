@@ -168,6 +168,7 @@ __aicore__ inline void ScatterNdUpdateDeterministicSimd<PARAMS_T, INDICES_T, TYP
     int64_t varFullDimSize = this->tiling_.outputStorageShapeSize;
     uint32_t indicesCount = static_cast<uint32_t>(this->indicesUbFactor);
 
+    // 每个核均处理所有的索引，不同之处在于每个核处理的update列不同.
     for (uint64_t idx = 0; idx < this->tiling_.colIndicesLoopSize; idx++) {
         if (idx == this->tiling_.colIndicesLoopSize - 1) {
             indicesCount = static_cast<uint32_t>(this->tiling_.colIndicesTailNum);
@@ -180,8 +181,7 @@ __aicore__ inline void ScatterNdUpdateDeterministicSimd<PARAMS_T, INDICES_T, TYP
         event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
-        this->ComputeOutOfset(indicesLocal, flatOfstLocal, static_cast<int32_t>(indicesCount),
-                              static_cast<int32_t>(this->rankSize_));
+        this->ComputeOutOfset(indicesLocal, flatOfstLocal, static_cast<int32_t>(indicesCount), static_cast<int32_t>(this->rankSize_));
         this->indicesQue_.FreeTensor(indicesLocal);
 
         event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
@@ -194,14 +194,10 @@ __aicore__ inline void ScatterNdUpdateDeterministicSimd<PARAMS_T, INDICES_T, TYP
                 continue;
             }
 
-            uint64_t updatesGmOffset =
-                (indicesGmOffset + i) * static_cast<uint64_t>(this->tiling_.sliceSize) + colOffset_;
+            uint64_t updatesGmOffset = (indicesGmOffset + i) * static_cast<uint64_t>(this->tiling_.sliceSize) + colOffset_;
             uint64_t varGmOffset = static_cast<uint64_t>(indicesValue) + colOffset_;
-
             for (int64_t j = 0; j < colBlockLoop_; j++) {
-                this->updateCount = (j == colBlockLoop_ - 1)
-                                        ? static_cast<int32_t>(colBlockTail_)
-                                        : static_cast<int32_t>(colUbFactor);
+                this->updateCount = (j == colBlockLoop_ - 1) ? static_cast<int32_t>(colBlockTail_) : static_cast<int32_t>(colUbFactor);
                 this->updateOffSet = updatesGmOffset + j * colUbFactor;
                 uint64_t varOutOffset = varGmOffset + j * colUbFactor;
 
