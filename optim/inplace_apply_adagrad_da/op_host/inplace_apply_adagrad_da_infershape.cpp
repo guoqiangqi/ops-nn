@@ -45,6 +45,8 @@ static ge::graphStatus InferShape4InplaceApplyAdagradDA(gert::InferShapeContext*
         *outShape = *varShape;
     }
 
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%ld",
+            static_cast<int64_t>(varShape->GetDimNum()));
     return ge::GRAPH_SUCCESS;
 }
 

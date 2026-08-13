@@ -289,6 +289,7 @@ static void ComputeTiling(gert::TilingContext* context, int64_t dim0, int32_t dt
 static ge::graphStatus InplaceApplyPowerSignTilingFunc(gert::TilingContext* context)
 {
     OP_LOGI(context->GetNodeName(), "Enter InplaceApplyPowerSignTilingFunc");
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
 
     uint64_t ubSize;
     int64_t availableCoreNum;
@@ -320,6 +321,8 @@ static ge::graphStatus InplaceApplyPowerSignTilingFunc(gert::TilingContext* cont
     }
 
     ComputeTiling(context, dim0, dtypeSize, ubSize, availableCoreNum, tilingData);
+    OP_LOGI(context->GetNodeName(), "[TilingData] dim0=%ld, coreNum=%d, blockFormer=%ld, blockNum=%ld, ubFormer=%d",
+            tilingData.dim0, tilingData.coreNum, tilingData.blockFormer, tilingData.blockNum, tilingData.ubFormer);
 
     return FinalizeTilingData(context);
 }

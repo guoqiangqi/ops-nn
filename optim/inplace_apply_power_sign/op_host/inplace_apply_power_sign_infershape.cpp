@@ -47,6 +47,8 @@ static ge::graphStatus InferShape4InplaceApplyPowerSign(gert::InferShapeContext*
     *varOutShape = *varShape;
     *mOutShape = *mShape;
 
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%ld",
+            static_cast<int64_t>(varShape->GetDimNum()));
     return ge::GRAPH_SUCCESS;
 }
 

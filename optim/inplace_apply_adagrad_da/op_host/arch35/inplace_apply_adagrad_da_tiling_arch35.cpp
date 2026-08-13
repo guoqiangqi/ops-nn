@@ -186,6 +186,8 @@ static ge::graphStatus FillTilingData(gert::TilingContext* context, int64_t tota
     tiling->chunkSize = chunkSize;
     tiling->globalStepDtype = (gsDtype == ge::DT_INT64) ? 1 : 0;
     context->SetBlockDim(usedCoreNum);
+    OP_LOGI(context->GetNodeName(), "[TilingData] totalElements=%ld, chunkSize=%ld, globalStepDtype=%u",
+            tiling->totalElements, tiling->chunkSize, tiling->globalStepDtype);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -194,6 +196,7 @@ static ge::graphStatus FillTilingData(gert::TilingContext* context, int64_t tota
 static ge::graphStatus InplaceApplyAdagradDATilingFunc(gert::TilingContext* context)
 {
     OP_LOGI(context->GetNodeName(), "Enter InplaceApplyAdagradDATilingFunc");
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     uint64_t ubSize;
     int64_t coreNum;
     OP_CHECK_IF(
