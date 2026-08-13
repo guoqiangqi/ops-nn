@@ -49,22 +49,37 @@ using optiling::qmmv3_tiling_const::MX_GROUP_SIZE;
 using optiling::qmmv3_tiling_const::MXFP_DIVISOR_SIZE;
 using optiling::qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE;
 using optiling::qmmv3_tiling_const::NUM_HALF;
-// Benefit thresholds are tuned for DAV_3510/Ascend950 QBMM MX StreamK. Sizes are bytes, time is ns, and permille
-// values use 1000 as the denominator. The transfer model uses 4 TB/s for MTE2/AIV paths; the fixed overhead and
-// safety margin come from ops-test-kit single-op profiling and cover StreamK scheduling/reduce overhead.
-// The StreamK RPC workspace is sized in MiB and is reserved for the multi-block reduce synchronization path.
+// The measured AIV model is calibrated from 609 DAV_3510 MX StreamK cases. Sizes are bytes/elements, time is ns,
+// and bandwidth is bytes/ns. The critical-path bandwidth, linear Reduce/writeback coefficients, and one-sided
+// margins come from paired S0-S7 single-op measurements. ta0tb1 uses its measured P95 underprediction margin.
 constexpr uint64_t STREAMK_RPC_WORKSPACE_SIZE = STREAMK_RPC_WORKSPACE_MB * 1024UL * 1024UL;
 constexpr uint64_t BENEFIT_MIN_K_THRESHOLD = 4096UL;
 constexpr uint64_t BENEFIT_TA0TB1_MIN_MN_THRESHOLD = 32UL;
 constexpr uint64_t BENEFIT_TA0TB1_MIN_K_THRESHOLD = 8192UL;
-constexpr uint64_t BENEFIT_MTE2_MIN_SAVED_BYTES = 2UL * 1024UL * 1024UL;
-constexpr uint64_t BENEFIT_MTE2_MIN_SAVED_PERMILLE = 330UL;
-constexpr uint64_t BENEFIT_MTE2_BW_BYTES_PER_NS = 4000UL;
-constexpr uint64_t BENEFIT_AIV_BW_BYTES_PER_NS = 4000UL;
-constexpr uint64_t BENEFIT_STREAMK_FIXED_OVERHEAD_NS = 500UL;
-constexpr uint64_t BENEFIT_STREAMK_MIN_MARGIN_NS = 300UL;
-constexpr uint64_t BENEFIT_TIME_SAFETY_NUM = 6UL;
-constexpr uint64_t BENEFIT_TIME_SAFETY_DEN = 5UL;
+constexpr uint64_t LEGACY_MTE2_MIN_SAVED_BYTES = 2UL * 1024UL * 1024UL;
+constexpr uint64_t LEGACY_MTE2_MIN_SAVED_PERMILLE = 330UL;
+constexpr uint64_t LEGACY_MTE2_BW_BYTES_PER_NS = 4000UL;
+constexpr uint64_t LEGACY_AIV_BW_BYTES_PER_NS = 4000UL;
+constexpr uint64_t LEGACY_STREAMK_FIXED_OVERHEAD_NS = 500UL;
+constexpr uint64_t LEGACY_STREAMK_MIN_MARGIN_NS = 300UL;
+constexpr uint64_t LEGACY_TIME_SAFETY_NUM = 6UL;
+constexpr uint64_t LEGACY_TIME_SAFETY_DEN = 5UL;
+
+constexpr uint64_t MODEL_TOTAL_MTE2_BW_BYTES_PER_NS = 5200UL;
+constexpr uint64_t MODEL_CRITICAL_MTE2_BW_BYTES_PER_NS = 325UL;
+constexpr uint64_t MODEL_AIV_TASK_RATIO = 2UL;
+constexpr uint64_t MODEL_MAIN_WINDOW = 4UL;
+constexpr uint64_t MODEL_ROW_GAP_UNIT = 32UL;
+constexpr uint64_t MODEL_BURST_ALIGN_ELEMENTS = 8UL;
+constexpr uint64_t MODEL_WORKSPACE_ELEMENT_BYTES = 4UL;
+constexpr uint64_t MODEL_CONTROL_TIME_NS = 770UL;
+constexpr uint64_t MODEL_REDUCE_FIXED_TIME_NS = 99UL;
+constexpr uint64_t MODEL_REDUCE_SLOPE_NUM = 17791UL;
+constexpr uint64_t MODEL_WRITEBACK_FIXED_TIME_NS = 349UL;
+constexpr uint64_t MODEL_WRITEBACK_SLOPE_NUM = 29956UL;
+constexpr uint64_t MODEL_LINEAR_SLOPE_DEN = 1000000UL;
+constexpr uint64_t MODEL_P90_MARGIN_NS = 1110UL;
+constexpr uint64_t MODEL_TA0TB1_P95_MARGIN_NS = 2260UL;
 
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::MX_STREAMK;
@@ -121,6 +136,26 @@ uint64_t SaturatingMulDiv(uint64_t value, uint64_t numerator, uint64_t denominat
     }
     auto result = static_cast<unsigned __int128>(value) * numerator / denominator;
     return result > UINT64_SATURATED ? UINT64_SATURATED : static_cast<uint64_t>(result);
+}
+
+uint64_t SaturatingMulCeilDiv(uint64_t value, uint64_t numerator, uint64_t denominator)
+{
+    if (denominator == 0UL) {
+        return UINT64_SATURATED;
+    }
+    auto product = static_cast<unsigned __int128>(value) * numerator;
+    auto result = product / denominator + static_cast<uint64_t>(product % denominator != 0UL);
+    return result > UINT64_SATURATED ? UINT64_SATURATED : static_cast<uint64_t>(result);
+}
+
+bool CheckedCeilAlign(uint64_t value, uint64_t alignment, uint64_t& result)
+{
+    if (alignment == 0UL || value > UINT64_SATURATED - (alignment - 1UL)) {
+        result = UINT64_SATURATED;
+        return false;
+    }
+    result = ops::CeilAlign(value, alignment);
+    return true;
 }
 
 uint64_t CalcTransferTimeNs(uint64_t bytes, uint64_t bytesPerNs) { return SafeCeilDiv(bytes, bytesPerNs); }
@@ -467,15 +502,27 @@ bool BuildActualStreamKCandidate(const optiling::QuantBatchMatmulInfo& inputPara
 }
 
 struct BenefitExtraCost {
+    bool valid = true;
+    bool useMeasuredModel = false;
     uint64_t workspaceReadBytes = 0UL;
     uint64_t outputWriteBytes = 0UL;
-    uint64_t fixedOverheadNs = BENEFIT_STREAMK_FIXED_OVERHEAD_NS;
+    uint64_t criticalWorkspaceBytes = 0UL;
+    uint64_t criticalAddElements = 0UL;
+    uint64_t criticalOutputElements = 0UL;
+    uint64_t activeAivCnt = 0UL;
+    uint64_t maxBurstLen = 0UL;
+    uint64_t workspaceTimeNs = 0UL;
+    uint64_t reduceTimeNs = 0UL;
+    uint64_t writebackTimeNs = 0UL;
+    uint64_t fixedOverheadNs = LEGACY_STREAMK_FIXED_OVERHEAD_NS;
+    uint64_t centerTimeNs = 0UL;
+    uint64_t marginTimeNs = 0UL;
     uint64_t totalBytes = 0UL;
     uint64_t totalTimeNs = 0UL;
 };
 
-BenefitExtraCost EstimateStreamKExtraBytes(const BenefitCandidate& candidate,
-                                           const optiling::QuantBatchMatmulInfo& inputParams, uint64_t coreNum)
+BenefitExtraCost EstimateLegacyStreamKExtraCost(const BenefitCandidate& candidate,
+                                                const optiling::QuantBatchMatmulInfo& inputParams, uint64_t coreNum)
 {
     BenefitExtraCost cost;
     uint64_t streamKTailMnCnt = GetStreamKTailMnCnt(candidate.mnCnt, coreNum);
@@ -485,8 +532,50 @@ BenefitExtraCost EstimateStreamKExtraBytes(const BenefitCandidate& candidate,
     cost.workspaceReadBytes = SaturatingMul(SaturatingMul(streamKTailMnCnt, candidate.splitK), workspaceTileBytes);
     cost.outputWriteBytes = SaturatingMul(streamKTailMnCnt, outputTileBytes);
     cost.totalBytes = SaturatingAdd(cost.workspaceReadBytes, cost.outputWriteBytes);
-    cost.totalTimeNs = SaturatingAdd(CalcTransferTimeNs(cost.totalBytes, BENEFIT_AIV_BW_BYTES_PER_NS),
+    cost.totalTimeNs = SaturatingAdd(CalcTransferTimeNs(cost.totalBytes, LEGACY_AIV_BW_BYTES_PER_NS),
                                      cost.fixedOverheadNs);
+    cost.centerTimeNs = cost.totalTimeNs;
+    return cost;
+}
+
+BenefitExtraCost EstimateMeasuredStreamKExtraCost(const BenefitCandidate& candidate,
+                                                  const optiling::QuantBatchMatmulInfo& inputParams, uint64_t coreNum)
+{
+    BenefitExtraCost cost;
+    cost.valid = false;
+    optiling::streamk_cost_model::AivCostModelInput modelInput;
+    modelInput.m = inputParams.mSize;
+    modelInput.n = inputParams.nSize;
+    modelInput.baseM = candidate.baseM;
+    modelInput.baseN = candidate.baseN;
+    modelInput.mCnt = candidate.mCnt;
+    modelInput.nCnt = candidate.nCnt;
+    modelInput.mnCnt = candidate.mnCnt;
+    modelInput.splitK = candidate.splitK;
+    modelInput.coreNum = coreNum;
+    modelInput.transA = inputParams.transA;
+    modelInput.transB = inputParams.transB;
+    optiling::streamk_cost_model::AivCostModelResult model = optiling::streamk_cost_model::EstimateAivCost(modelInput);
+    if (!model.valid) {
+        return cost;
+    }
+
+    cost.valid = true;
+    cost.useMeasuredModel = true;
+    cost.workspaceReadBytes = model.totalWorkspaceBytes;
+    cost.criticalWorkspaceBytes = model.criticalWorkspaceBytes;
+    cost.criticalAddElements = model.criticalAddElements;
+    cost.criticalOutputElements = model.criticalOutputElements;
+    cost.activeAivCnt = model.activeAivCnt;
+    cost.maxBurstLen = model.maxBurstLen;
+    cost.workspaceTimeNs = model.workspaceMte2TimeNs;
+    cost.reduceTimeNs = model.reduceTimeNs;
+    cost.writebackTimeNs = model.writebackTimeNs;
+    cost.fixedOverheadNs = model.controlTimeNs;
+    cost.centerTimeNs = model.centerTimeNs;
+    cost.marginTimeNs = model.marginTimeNs;
+    cost.totalBytes = model.totalWorkspaceBytes;
+    cost.totalTimeNs = model.gateTimeNs;
     return cost;
 }
 
@@ -505,14 +594,22 @@ struct BenefitGateEval {
     uint64_t skSplitK = 1UL;
     uint64_t skMte2Bytes = 0UL;
     uint64_t savedMte2Bytes = 0UL;
-    uint64_t extraBytes = 0UL;
+    bool extraCostValid = true;
+    bool useMeasuredModel = false;
     uint64_t workspaceExtraBytes = 0UL;
-    uint64_t reduceExtraBytes = 0UL;
+    uint64_t criticalWorkspaceBytes = 0UL;
+    uint64_t criticalAddElements = 0UL;
+    uint64_t criticalOutputElements = 0UL;
+    uint64_t activeAivCnt = 0UL;
+    uint64_t maxBurstLen = 0UL;
     uint64_t fixedOverheadNs = 0UL;
-    uint64_t transposeExtraBytes = 0UL;
+    uint64_t workspaceTimeNs = 0UL;
+    uint64_t reduceTimeNs = 0UL;
+    uint64_t writebackTimeNs = 0UL;
+    uint64_t modelMarginTimeNs = 0UL;
+    uint64_t modelCenterTimeNs = 0UL;
     uint64_t requiredSavedBytes = 0UL;
     uint64_t savedMte2Permille = 0UL;
-    uint64_t extraCostPermille = 0UL;
     uint64_t requiredSavedPermille = 0UL;
     uint64_t savedMte2TimeNs = 0UL;
     uint64_t extraCostTimeNs = 0UL;
@@ -633,7 +730,9 @@ void FillEvalWithAswtUtilCandidate(const optiling::QuantBatchMatmulInfo& inputPa
 void FillEvalWithActualStreamK(const optiling::QuantBatchMatmulInfo& inputParams, const BenefitCandidate& actualSk,
                                uint64_t coreNum, BenefitGateEval& eval)
 {
-    BenefitExtraCost extraCost = EstimateStreamKExtraBytes(actualSk, inputParams, coreNum);
+    BenefitExtraCost extraCost = inputParams.isMxPerGroup ?
+                                     EstimateMeasuredStreamKExtraCost(actualSk, inputParams, coreNum) :
+                                     EstimateLegacyStreamKExtraCost(actualSk, inputParams, coreNum);
     eval.skBaseM = actualSk.baseM;
     eval.skBaseN = actualSk.baseN;
     eval.skBaseK = actualSk.baseK;
@@ -641,11 +740,20 @@ void FillEvalWithActualStreamK(const optiling::QuantBatchMatmulInfo& inputParams
     eval.skSingleCoreK = actualSk.singleCoreK;
     eval.skSplitK = actualSk.splitK;
     eval.skMte2Bytes = actualSk.mte2Bytes;
-    eval.extraBytes = extraCost.totalBytes;
+    eval.extraCostValid = extraCost.valid;
+    eval.useMeasuredModel = extraCost.useMeasuredModel;
     eval.workspaceExtraBytes = extraCost.workspaceReadBytes;
-    eval.reduceExtraBytes = extraCost.outputWriteBytes;
+    eval.criticalWorkspaceBytes = extraCost.criticalWorkspaceBytes;
+    eval.criticalAddElements = extraCost.criticalAddElements;
+    eval.criticalOutputElements = extraCost.criticalOutputElements;
+    eval.activeAivCnt = extraCost.activeAivCnt;
+    eval.maxBurstLen = extraCost.maxBurstLen;
     eval.fixedOverheadNs = extraCost.fixedOverheadNs;
-    eval.transposeExtraBytes = 0UL;
+    eval.workspaceTimeNs = extraCost.workspaceTimeNs;
+    eval.reduceTimeNs = extraCost.reduceTimeNs;
+    eval.writebackTimeNs = extraCost.writebackTimeNs;
+    eval.modelMarginTimeNs = extraCost.marginTimeNs;
+    eval.modelCenterTimeNs = extraCost.centerTimeNs;
     eval.extraCostTimeNs = extraCost.totalTimeNs;
     eval.skUtilPermille = CalcPermille(std::min(SaturatingMul(actualSk.mnCnt, actualSk.splitK), coreNum), coreNum);
 }
@@ -683,13 +791,19 @@ void FillMte2SavingEval(const BenefitGateSearchResult& result, BenefitGateEval& 
                               bestAswtFullMte2.mte2Bytes - actualSk.mte2Bytes :
                               0UL;
     eval.savedMte2Permille = CalcPermille(eval.savedMte2Bytes, eval.aswtMte2Bytes);
-    eval.extraCostPermille = CalcPermille(eval.extraBytes, eval.aswtMte2Bytes);
-    eval.savedMte2TimeNs = CalcTransferTimeNs(eval.savedMte2Bytes, BENEFIT_MTE2_BW_BYTES_PER_NS);
-    eval.requiredSavedTimeNs = SaturatingAdd(
-        SaturatingMulDiv(eval.extraCostTimeNs, BENEFIT_TIME_SAFETY_NUM, BENEFIT_TIME_SAFETY_DEN),
-        BENEFIT_STREAMK_MIN_MARGIN_NS);
-    eval.requiredSavedBytes = std::max(BENEFIT_MTE2_MIN_SAVED_BYTES,
-                                       SaturatingMul(eval.requiredSavedTimeNs, BENEFIT_MTE2_BW_BYTES_PER_NS));
+    if (eval.useMeasuredModel) {
+        // Floor the estimated saving and keep all modeled costs rounded up, making the comparison conservative.
+        eval.savedMte2TimeNs = eval.savedMte2Bytes / MODEL_TOTAL_MTE2_BW_BYTES_PER_NS;
+        eval.requiredSavedTimeNs = eval.extraCostTimeNs;
+        eval.requiredSavedBytes = SaturatingMul(eval.requiredSavedTimeNs, MODEL_TOTAL_MTE2_BW_BYTES_PER_NS);
+    } else {
+        eval.savedMte2TimeNs = CalcTransferTimeNs(eval.savedMte2Bytes, LEGACY_MTE2_BW_BYTES_PER_NS);
+        eval.requiredSavedTimeNs = SaturatingAdd(
+            SaturatingMulDiv(eval.extraCostTimeNs, LEGACY_TIME_SAFETY_NUM, LEGACY_TIME_SAFETY_DEN),
+            LEGACY_STREAMK_MIN_MARGIN_NS);
+        eval.requiredSavedBytes = std::max(LEGACY_MTE2_MIN_SAVED_BYTES,
+                                           SaturatingMul(eval.requiredSavedTimeNs, LEGACY_MTE2_BW_BYTES_PER_NS));
+    }
     eval.requiredSavedPermille = CalcPermille(eval.requiredSavedBytes, eval.aswtMte2Bytes);
 }
 
@@ -699,8 +813,13 @@ void FinishMte2BenefitGate(const BenefitGateSearchResult& result, BenefitGateEva
         eval.reason = "mte2_no_splitk";
         return;
     }
-    eval.admit = eval.savedMte2Bytes >= BENEFIT_MTE2_MIN_SAVED_BYTES &&
-                 eval.savedMte2Permille >= BENEFIT_MTE2_MIN_SAVED_PERMILLE &&
+    if (eval.useMeasuredModel) {
+        eval.admit = eval.savedMte2TimeNs >= eval.requiredSavedTimeNs;
+        eval.reason = eval.admit ? "mte2_measured_model_saving" : "mte2_measured_model_cost";
+        return;
+    }
+    eval.admit = eval.savedMte2Bytes >= LEGACY_MTE2_MIN_SAVED_BYTES &&
+                 eval.savedMte2Permille >= LEGACY_MTE2_MIN_SAVED_PERMILLE &&
                  eval.savedMte2TimeNs >= eval.requiredSavedTimeNs;
     eval.reason = eval.admit ? "mte2_reuse_saving" : "mte2_extra_cost";
 }
@@ -729,6 +848,10 @@ BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo&
         eval.reason = "sk_util_lower_than_aswt";
         return eval;
     }
+    if (result.hasActualSk && !eval.extraCostValid) {
+        eval.reason = "invalid_extra_cost_model";
+        return eval;
+    }
     if (FinishSmallMnBenefitGate(inputParams, result, coreNum, eval)) {
         return eval;
     }
@@ -747,33 +870,181 @@ BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo&
     return eval;
 }
 
+struct AivTileShape {
+    uint64_t m = 0UL;
+    uint64_t n = 0UL;
+};
+
+bool GetAivTileShape(const optiling::streamk_cost_model::AivCostModelInput& input, uint64_t tailMnCnt, uint64_t index,
+                     AivTileShape& shape)
+{
+    const uint64_t mainWindow = std::min(MODEL_MAIN_WINDOW, input.mCnt);
+    if (mainWindow == 0UL) {
+        return false;
+    }
+    const uint64_t mainRow = input.mCnt / mainWindow - 1UL;
+    const uint64_t tailWindow = input.mCnt - mainRow * mainWindow;
+    if (tailWindow == 0UL) {
+        return false;
+    }
+
+    const uint64_t cIndex = input.mnCnt - tailMnCnt + index;
+    uint64_t rowIndex = cIndex / input.nCnt / mainWindow;
+    uint64_t mIndex = 0UL;
+    uint64_t nIndex = 0UL;
+    if (rowIndex < mainRow) {
+        mIndex = rowIndex * mainWindow + cIndex % mainWindow;
+        nIndex = cIndex / mainWindow % input.nCnt;
+    } else {
+        rowIndex = mainRow;
+        const uint64_t tailIndex = cIndex - mainRow * mainWindow * input.nCnt;
+        mIndex = mainRow * mainWindow + tailIndex % tailWindow;
+        nIndex = tailIndex / tailWindow % input.nCnt;
+    }
+    if (rowIndex % MODEL_AIV_TASK_RATIO != 0UL) {
+        nIndex = input.nCnt - 1UL - nIndex;
+    }
+    if (mIndex >= input.mCnt || nIndex >= input.nCnt) {
+        return false;
+    }
+
+    shape.m = mIndex == input.mCnt - 1UL ? input.m - (input.mCnt - 1UL) * input.baseM : input.baseM;
+    shape.n = nIndex == input.nCnt - 1UL ? input.n - (input.nCnt - 1UL) * input.baseN : input.baseN;
+    return shape.m != 0UL && shape.n != 0UL;
+}
+
+bool AccumulateAivTileCost(const optiling::streamk_cost_model::AivCostModelInput& input, const AivTileShape& shape,
+                           optiling::streamk_cost_model::AivCostModelResult& result)
+{
+    uint64_t splitTaskCnt = 0UL;
+    if (!CheckedMul(input.splitK, MODEL_AIV_TASK_RATIO, splitTaskCnt) || splitTaskCnt == 0UL) {
+        return false;
+    }
+    const uint64_t rowAlign = SafeCeilDiv(MODEL_ROW_GAP_UNIT, shape.n);
+    if (rowAlign == 0UL) {
+        return false;
+    }
+    uint64_t mBurstBase = 0UL;
+    if (!CheckedCeilAlign(SafeCeilDiv(shape.m, splitTaskCnt), rowAlign, mBurstBase)) {
+        return false;
+    }
+    const uint64_t mBurstCnt = SafeCeilDiv(shape.m, mBurstBase);
+    if (mBurstBase == 0UL || mBurstCnt == 0UL) {
+        return false;
+    }
+
+    for (uint64_t aivIndex = 0UL; aivIndex < mBurstCnt; ++aivIndex) {
+        const uint64_t mBurst = aivIndex == mBurstCnt - 1UL ? shape.m - (mBurstCnt - 1UL) * mBurstBase : mBurstBase;
+        const uint64_t outputElements = SaturatingMul(mBurst, shape.n);
+        if (outputElements == UINT64_SATURATED) {
+            return false;
+        }
+        uint64_t burstLen = 0UL;
+        if (!CheckedCeilAlign(outputElements, MODEL_BURST_ALIGN_ELEMENTS, burstLen)) {
+            return false;
+        }
+        const uint64_t workspaceBytes = SaturatingMul(SaturatingMul(burstLen, input.splitK),
+                                                      MODEL_WORKSPACE_ELEMENT_BYTES);
+        result.activeAivCnt = SaturatingAdd(result.activeAivCnt, 1UL);
+        result.maxBurstLen = std::max(result.maxBurstLen, burstLen);
+        result.criticalOutputElements = std::max(result.criticalOutputElements, outputElements);
+        result.totalWorkspaceBytes = SaturatingAdd(result.totalWorkspaceBytes, workspaceBytes);
+    }
+    return true;
+}
+
+bool FinalizeAivCost(const optiling::streamk_cost_model::AivCostModelInput& input,
+                     optiling::streamk_cost_model::AivCostModelResult& result)
+{
+    result.criticalAddElements = SaturatingMul(result.maxBurstLen, input.splitK - 1UL);
+    result.criticalWorkspaceBytes = SaturatingMul(SaturatingMul(result.maxBurstLen, input.splitK),
+                                                  MODEL_WORKSPACE_ELEMENT_BYTES);
+    if (result.activeAivCnt == UINT64_SATURATED || result.maxBurstLen == 0UL ||
+        result.criticalOutputElements == UINT64_SATURATED || result.criticalAddElements == UINT64_SATURATED ||
+        result.criticalWorkspaceBytes == UINT64_SATURATED || result.totalWorkspaceBytes == UINT64_SATURATED) {
+        return false;
+    }
+
+    result.criticalMte2TimeNs = CalcTransferTimeNs(result.criticalWorkspaceBytes, MODEL_CRITICAL_MTE2_BW_BYTES_PER_NS);
+    result.totalMte2TimeNs = CalcTransferTimeNs(result.totalWorkspaceBytes, MODEL_TOTAL_MTE2_BW_BYTES_PER_NS);
+    result.workspaceMte2TimeNs = std::max(result.criticalMte2TimeNs, result.totalMte2TimeNs);
+    result.reduceTimeNs = SaturatingAdd(
+        MODEL_REDUCE_FIXED_TIME_NS,
+        SaturatingMulCeilDiv(result.criticalAddElements, MODEL_REDUCE_SLOPE_NUM, MODEL_LINEAR_SLOPE_DEN));
+    result.writebackTimeNs = SaturatingAdd(
+        MODEL_WRITEBACK_FIXED_TIME_NS,
+        SaturatingMulCeilDiv(result.criticalOutputElements, MODEL_WRITEBACK_SLOPE_NUM, MODEL_LINEAR_SLOPE_DEN));
+    result.controlTimeNs = MODEL_CONTROL_TIME_NS;
+    result.centerTimeNs = SaturatingAdd(SaturatingAdd(result.controlTimeNs, result.workspaceMte2TimeNs),
+                                        SaturatingAdd(result.reduceTimeNs, result.writebackTimeNs));
+    result.marginTimeNs = !input.transA && input.transB ? MODEL_TA0TB1_P95_MARGIN_NS : MODEL_P90_MARGIN_NS;
+    result.gateTimeNs = SaturatingAdd(result.centerTimeNs, result.marginTimeNs);
+    return result.gateTimeNs != UINT64_SATURATED;
+}
+
 void LogBenefitGateEval(const char* opName, const optiling::QuantBatchMatmulInfo& inputParams,
                         const BenefitGateEval& benefitGate)
 {
     OP_LOGD(opName,
             "QBMM_STREAMK_BENEFIT_GATE_%s reason=%s m=%lu n=%lu k=%lu transA=%d transB=%d "
+            "costModel=%s "
             "aswtUtilPermille=%lu skUtilPermille=%lu aswtBaseM=%lu aswtBaseN=%lu aswtMnCnt=%lu "
             "aswtMCnt=%lu aswtNCnt=%lu aswtAFullLoad=%d "
             "skBaseM=%lu skBaseN=%lu skBaseK=%lu skMnCnt=%lu skSingleCoreK=%lu skSplitK=%lu "
-            "aswtMte2Bytes=%lu skMte2Bytes=%lu savedMte2Bytes=%lu extraBytes=%lu "
-            "workspaceExtraBytes=%lu reduceExtraBytes=%lu fixedOverheadNs=%lu transposeExtraBytes=%lu "
-            "requiredSavedBytes=%lu savedMte2Permille=%lu extraCostPermille=%lu requiredSavedPermille=%lu "
-            "savedMte2TimeNs=%lu extraCostTimeNs=%lu requiredSavedTimeNs=%lu.",
+            "aswtMte2Bytes=%lu skMte2Bytes=%lu savedMte2Bytes=%lu savedMte2Permille=%lu "
+            "activeAivCnt=%lu maxBurstLen=%lu criticalWorkspaceBytes=%lu totalWorkspaceBytes=%lu "
+            "criticalAddElements=%lu criticalOutputElements=%lu controlTimeNs=%lu workspaceTimeNs=%lu "
+            "reduceTimeNs=%lu writebackTimeNs=%lu modelCenterTimeNs=%lu modelMarginTimeNs=%lu "
+            "requiredSavedBytes=%lu requiredSavedPermille=%lu savedMte2TimeNs=%lu requiredSavedTimeNs=%lu.",
             benefitGate.admit ? "ADMIT" : "REJECT", benefitGate.reason, inputParams.mSize, inputParams.nSize,
-            inputParams.kSize, inputParams.transA, inputParams.transB, benefitGate.aswtUtilPermille,
+            inputParams.kSize, inputParams.transA, inputParams.transB,
+            benefitGate.useMeasuredModel ? "measured_s0_s7" : "legacy", benefitGate.aswtUtilPermille,
             benefitGate.skUtilPermille, benefitGate.aswtBaseM, benefitGate.aswtBaseN, benefitGate.aswtMnCnt,
             benefitGate.aswtMCnt, benefitGate.aswtNCnt, static_cast<int32_t>(benefitGate.aswtAFullLoad),
             benefitGate.skBaseM, benefitGate.skBaseN, benefitGate.skBaseK, benefitGate.skMnCnt,
             benefitGate.skSingleCoreK, benefitGate.skSplitK, benefitGate.aswtMte2Bytes, benefitGate.skMte2Bytes,
-            benefitGate.savedMte2Bytes, benefitGate.extraBytes, benefitGate.workspaceExtraBytes,
-            benefitGate.reduceExtraBytes, benefitGate.fixedOverheadNs, benefitGate.transposeExtraBytes,
-            benefitGate.requiredSavedBytes, benefitGate.savedMte2Permille, benefitGate.extraCostPermille,
-            benefitGate.requiredSavedPermille, benefitGate.savedMte2TimeNs, benefitGate.extraCostTimeNs,
-            benefitGate.requiredSavedTimeNs);
+            benefitGate.savedMte2Bytes, benefitGate.savedMte2Permille, benefitGate.activeAivCnt,
+            benefitGate.maxBurstLen, benefitGate.criticalWorkspaceBytes, benefitGate.workspaceExtraBytes,
+            benefitGate.criticalAddElements, benefitGate.criticalOutputElements, benefitGate.fixedOverheadNs,
+            benefitGate.workspaceTimeNs, benefitGate.reduceTimeNs, benefitGate.writebackTimeNs,
+            benefitGate.modelCenterTimeNs, benefitGate.modelMarginTimeNs, benefitGate.requiredSavedBytes,
+            benefitGate.requiredSavedPermille, benefitGate.savedMte2TimeNs, benefitGate.requiredSavedTimeNs);
 }
 } // namespace
 
 namespace optiling {
+
+namespace streamk_cost_model {
+
+AivCostModelResult EstimateAivCost(const AivCostModelInput& input)
+{
+    AivCostModelResult result;
+    if (input.m == 0UL || input.n == 0UL || input.baseM == 0UL || input.baseN == 0UL || input.mCnt == 0UL ||
+        input.nCnt == 0UL || input.mnCnt == 0UL || input.splitK == 0UL || input.coreNum == 0UL) {
+        return result;
+    }
+    uint64_t expectedMnCnt = 0UL;
+    if (!CheckedMul(input.mCnt, input.nCnt, expectedMnCnt) || expectedMnCnt != input.mnCnt) {
+        return result;
+    }
+
+    const uint64_t tailMnCnt = GetStreamKTailMnCnt(input.mnCnt, input.coreNum);
+    if (tailMnCnt == 0UL) {
+        return result;
+    }
+
+    for (uint64_t index = 0UL; index < tailMnCnt; ++index) {
+        AivTileShape shape;
+        if (!GetAivTileShape(input, tailMnCnt, index, shape) || !AccumulateAivTileCost(input, shape, result)) {
+            return AivCostModelResult{};
+        }
+    }
+
+    result.valid = FinalizeAivCost(input, result);
+    return result;
+}
+
+} // namespace streamk_cost_model
 
 QBMMV3StreamKTiling::QBMMV3StreamKTiling(gert::TilingContext* context)
     : QuantBatchMatmulV3TilingBase(context, false), tilingData_(tilingDataSelf_)

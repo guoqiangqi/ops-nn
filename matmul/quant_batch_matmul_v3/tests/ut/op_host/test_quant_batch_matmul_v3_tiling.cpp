@@ -951,6 +951,74 @@ TEST(QuantBatchMatmulV3StreamKSingleCoreKAlign, CubeStreamKKeepsByteAlignmentWhe
     EXPECT_NE(result.singleCoreK % result.baseK, 0UL);
 }
 
+TEST(QuantBatchMatmulV3StreamKCostModel, MatchesKernelAivPartitionAndMeasuredCoefficients)
+{
+    streamk_cost_model::AivCostModelInput input;
+    input.m = 768UL;
+    input.n = 768UL;
+    input.baseM = 256UL;
+    input.baseN = 256UL;
+    input.mCnt = 3UL;
+    input.nCnt = 3UL;
+    input.mnCnt = 9UL;
+    input.splitK = 3UL;
+    input.coreNum = 32UL;
+
+    const auto result = streamk_cost_model::EstimateAivCost(input);
+
+    ASSERT_TRUE(result.valid);
+    EXPECT_EQ(result.activeAivCnt, 54UL);
+    EXPECT_EQ(result.maxBurstLen, 11008UL);
+    EXPECT_EQ(result.criticalOutputElements, 11008UL);
+    EXPECT_EQ(result.criticalAddElements, 22016UL);
+    EXPECT_EQ(result.criticalWorkspaceBytes, 132096UL);
+    EXPECT_EQ(result.totalWorkspaceBytes, 7077888UL);
+    EXPECT_EQ(result.workspaceMte2TimeNs, 1362UL);
+    EXPECT_EQ(result.reduceTimeNs, 491UL);
+    EXPECT_EQ(result.writebackTimeNs, 679UL);
+    EXPECT_EQ(result.centerTimeNs, 3302UL);
+    EXPECT_EQ(result.marginTimeNs, 1110UL);
+    EXPECT_EQ(result.gateTimeNs, 4412UL);
+}
+
+TEST(QuantBatchMatmulV3StreamKCostModel, UsesMeasuredTa0Tb1UnderpredictionMargin)
+{
+    streamk_cost_model::AivCostModelInput input;
+    input.m = 768UL;
+    input.n = 768UL;
+    input.baseM = 256UL;
+    input.baseN = 256UL;
+    input.mCnt = 3UL;
+    input.nCnt = 3UL;
+    input.mnCnt = 9UL;
+    input.splitK = 3UL;
+    input.coreNum = 32UL;
+    input.transB = true;
+
+    const auto result = streamk_cost_model::EstimateAivCost(input);
+
+    ASSERT_TRUE(result.valid);
+    EXPECT_EQ(result.centerTimeNs, 3302UL);
+    EXPECT_EQ(result.marginTimeNs, 2260UL);
+    EXPECT_EQ(result.gateTimeNs, 5562UL);
+}
+
+TEST(QuantBatchMatmulV3StreamKCostModel, RejectsInconsistentMnCount)
+{
+    streamk_cost_model::AivCostModelInput input;
+    input.m = 256UL;
+    input.n = 256UL;
+    input.baseM = 256UL;
+    input.baseN = 256UL;
+    input.mCnt = 1UL;
+    input.nCnt = 1UL;
+    input.mnCnt = 2UL;
+    input.splitK = 2UL;
+    input.coreNum = 32UL;
+
+    EXPECT_FALSE(streamk_cost_model::EstimateAivCost(input).valid);
+}
+
 TEST(QuantBatchMatmulV3StreamKAllSk, DoubleFp32ScaleRequiresAllSkOnlyWithPostBias)
 {
     QBMMV3StreamKTiling tiling(nullptr);
