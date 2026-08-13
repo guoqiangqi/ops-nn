@@ -25,145 +25,51 @@ public:
     {
         this->Input("orig_input")
             .ParamType(REQUIRED)
-            .DataType({
-                ge::DT_DOUBLE,
-                ge::DT_FLOAT,
-                ge::DT_FLOAT16,
-                ge::DT_INT16,
-                ge::DT_INT32,
-                ge::DT_INT64,
-                ge::DT_INT8,
-                ge::DT_UINT16,
-                ge::DT_UINT32,
-                ge::DT_UINT64,
-                ge::DT_UINT8,
-                ge::DT_BF16
-            })
-            .Format({
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
-            })
-            .UnknownShapeFormat({
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
-            })
+            .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT16, ge::DT_INT32, ge::DT_INT64, ge::DT_INT8,
+                       ge::DT_UINT16, ge::DT_UINT8, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+                     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+                                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
         this->Input("orig_output")
             .ParamType(REQUIRED)
-            .DataType({
-                ge::DT_DOUBLE,
-                ge::DT_FLOAT,
-                ge::DT_FLOAT16,
-                ge::DT_INT16,
-                ge::DT_INT32,
-                ge::DT_INT64,
-                ge::DT_INT8,
-                ge::DT_UINT16,
-                ge::DT_UINT32,
-                ge::DT_UINT64,
-                ge::DT_UINT8,
-                ge::DT_BF16
-            })
-            .Format({
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
-            })
-            .UnknownShapeFormat({
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
-            })
+            .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT16, ge::DT_INT32, ge::DT_INT64, ge::DT_INT8,
+                       ge::DT_UINT16, ge::DT_UINT8, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+                     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+                                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
         this->Input("grad")
             .ParamType(REQUIRED)
-            .DataType({
-                ge::DT_DOUBLE,
-                ge::DT_FLOAT,
-                ge::DT_FLOAT16,
-                ge::DT_INT16,
-                ge::DT_INT32,
-                ge::DT_INT64,
-                ge::DT_INT8,
-                ge::DT_UINT16,
-                ge::DT_UINT32,
-                ge::DT_UINT64,
-                ge::DT_UINT8,
-                ge::DT_BF16
-            })
-            .Format({
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
-            })
-            .UnknownShapeFormat({
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
-            })
+            .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT16, ge::DT_INT32, ge::DT_INT64, ge::DT_INT8,
+                       ge::DT_UINT16, ge::DT_UINT8, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+                     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+                                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
         this->Output("out_grad")
             .ParamType(REQUIRED)
-            .DataType({
-                ge::DT_DOUBLE,
-                ge::DT_FLOAT,
-                ge::DT_FLOAT16,
-                ge::DT_INT16,
-                ge::DT_INT32,
-                ge::DT_INT64,
-                ge::DT_INT8,
-                ge::DT_UINT16,
-                ge::DT_UINT32,
-                ge::DT_UINT64,
-                ge::DT_UINT8,
-                ge::DT_BF16
-            })
-            .Format({
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
-            })
-            .UnknownShapeFormat({
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND
-            })
+            .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT16, ge::DT_INT32, ge::DT_INT64, ge::DT_INT8,
+                       ge::DT_UINT16, ge::DT_UINT8, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+                     ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+                                 ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
-        this->Attr("ksize")
-            .AttrType(REQUIRED)
-            .ListInt();
-        this->Attr("strides")
-            .AttrType(REQUIRED)
-            .ListInt();
-        this->Attr("padding_mode")
-            .AttrType(OPTIONAL)
-            .String("CALCULATED");
-        this->Attr("pads")
-            .AttrType(OPTIONAL)
-            .ListInt({0, 0, 0, 0});
-        this->Attr("data_format")
-            .AttrType(OPTIONAL)
-            .String("NCHW");
-        this->Attr("global_pooling")
-            .AttrType(OPTIONAL)
-            .Bool(false);
-        this->Attr("ceil_mode")
-            .AttrType(OPTIONAL)
-            .Bool(false);
+        this->Attr("ksize").AttrType(REQUIRED).ListInt();
+        this->Attr("strides").AttrType(REQUIRED).ListInt();
+        this->Attr("padding_mode").AttrType(OPTIONAL).String("CALCULATED");
+        this->Attr("pads").AttrType(OPTIONAL).ListInt({0, 0, 0, 0});
+        this->Attr("data_format").AttrType(OPTIONAL).String("NCHW");
+        this->Attr("global_pooling").AttrType(OPTIONAL).Bool(false);
+        this->Attr("ceil_mode").AttrType(OPTIONAL).Bool(false);
 
         OpAICoreConfig aiCoreConfig;
         aiCoreConfig.DynamicCompileStaticFlag(true)
@@ -180,4 +86,4 @@ public:
 
 OP_ADD(MaxPoolV3Grad);
 
-}  // namespace ops
+} // namespace ops

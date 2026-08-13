@@ -34,8 +34,8 @@ namespace ge {
  * @li grad: A 4D Tensor representing the gradient of orig_output.
  * Its shape and data type must be the same as orig_output.
  *
- * The supported data types of all inputs are double, float32, float16,
- * int16, int32, int64, int8, uint16, uint32, uint64, uint8 and bfloat16.
+ * The supported data types of all inputs are float32, float16, int16,
+ * int32, int64, int8, uint16, uint8 and bfloat16.
  *
  * @par Outputs:
  * @li out_grad: A 4D Tensor representing the gradient of orig_input.
@@ -76,6 +76,6 @@ REG_OP(MaxPoolV3Grad)
     .ATTR(ceil_mode, Bool, false)
     .OP_END_FACTORY_REG(MaxPoolV3Grad)
 
-}  // namespace ge
+} // namespace ge
 
-#endif  // OPS_OP_PROTO_INC_MAXPOOLV3GRAD_H_
+#endif // OPS_OP_PROTO_INC_MAXPOOLV3GRAD_H_

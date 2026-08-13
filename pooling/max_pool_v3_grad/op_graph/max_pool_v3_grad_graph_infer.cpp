@@ -30,7 +30,6 @@ constexpr size_t OUT_GRAD_INDEX = 0;
 bool IsSupportedDataType(ge::DataType dataType)
 {
     switch (dataType) {
-        case ge::DT_DOUBLE:
         case ge::DT_FLOAT:
         case ge::DT_FLOAT16:
         case ge::DT_INT16:
@@ -38,8 +37,6 @@ bool IsSupportedDataType(ge::DataType dataType)
         case ge::DT_INT64:
         case ge::DT_INT8:
         case ge::DT_UINT16:
-        case ge::DT_UINT32:
-        case ge::DT_UINT64:
         case ge::DT_UINT8:
         case ge::DT_BF16:
             return true;
