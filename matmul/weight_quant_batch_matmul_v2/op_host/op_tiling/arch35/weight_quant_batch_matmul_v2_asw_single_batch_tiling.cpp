@@ -94,9 +94,22 @@ void WeightQuantBatchMatmulV2TilingAswSingleBatch::SetTilingData()
     wqTiling.dbL0C = basicTiling_.dbL0c;
     wqTiling.shiftValue = shiftValue_;
     wqTiling.l2CacheDisable = static_cast<uint32_t>(SetDisableL2cache(basicTiling_.baseM,
-                                                                      basicTiling_.stepKa * basicTiling_.baseK,
-                                                                      basicTiling_.stepKb * basicTiling_.baseK,
-                                                                      basicTiling_.baseN));
+                                                                       basicTiling_.stepKa * basicTiling_.baseK,
+                                                                       basicTiling_.stepKb * basicTiling_.baseK,
+                                                                       basicTiling_.baseN));
+
+    OP_LOGI(opName_,
+            "WeightQuantBatchMatmulV2AswCmctTilingData fields:\n"
+            "  mSize=%llu, nSize=%llu, kSize=%llu\n"
+            "  schParams: baseM=%lld, baseN=%lld, mTailTile=%lld, nTailTile=%lld\n"
+            "  wqTiling: x2QuantMode=%u, kAL1=%u, kBL1=%u, nBufferNum=%u, baseM=%u, baseN=%u, baseK=%u, "
+            "isBias=%u, dbL0C=%u, shiftValue=%u, l2CacheDisable=%u, reserved=%u",
+            tilingData_->mSize, tilingData_->nSize, tilingData_->kSize,
+            tilingData_->schParams.baseM, tilingData_->schParams.baseN, tilingData_->schParams.mTailTile,
+            tilingData_->schParams.nTailTile,
+            wqTiling.x2QuantMode, wqTiling.kAL1, wqTiling.kBL1, wqTiling.nBufferNum, wqTiling.baseM, wqTiling.baseN,
+            wqTiling.baseK, wqTiling.isBias, wqTiling.dbL0C, wqTiling.shiftValue, wqTiling.l2CacheDisable,
+            wqTiling.reserved);
 }
 
 ge::graphStatus WeightQuantBatchMatmulV2TilingAswSingleBatch::DoLibApiTiling()
