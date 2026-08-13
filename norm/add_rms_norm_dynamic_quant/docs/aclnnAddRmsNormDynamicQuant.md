@@ -477,7 +477,7 @@ int main()
     // 2. 构造输入与输出，需要根据API的接口自定义构造
     std::vector<int64_t> xShape = {2, 8};
     std::vector<int64_t> gammaShape = {8};
-    std::vector<int64_t> reduceShape = {2, 1};
+    std::vector<int64_t> reduceShape = {2};
 
     void* x1DeviceAddr = nullptr;
     void* x2DeviceAddr = nullptr;
@@ -563,7 +563,7 @@ int main()
     void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     }
     // 调用aclnnAddRmsNormDynamicQuant第二段接口
     ret = aclnnAddRmsNormDynamicQuant(workspaceAddr, workspaceSize, executor, stream);
