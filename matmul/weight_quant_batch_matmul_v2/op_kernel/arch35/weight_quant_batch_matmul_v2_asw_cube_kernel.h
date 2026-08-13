@@ -15,7 +15,9 @@
  *        1. 增加 shiftValue / l2CacheDisable 的 tiling 穿透（5102 定点架构需要 fixShiftVal）；
  *        2. scale 仅支持 per-tensor 标量（uint64）与 per-channel 向量（uint64）两种形态，
  *           不支持 double-scale；antiquantScale 在该路径上已是 fixpipe 要求的 uint64 打包格式；
- *        3. 去掉了 isAtomicAdd（本算子 ASW 路径不需要）。
+ *        3. 去掉了 isAtomicAdd（本算子 ASW 路径不需要）；
+ *        4. 仅支持 batch == 1：多 batch 场景由 iterbatch 模板承接，调度使用算子内实现的
+ *           无 batch 滑窗调度器 BlockSchedulerWqbmmAsw（weight_quant_batch_matmul_v2_asw_scheduler.h）。
  */
 #pragma once
 
@@ -26,13 +28,13 @@
 #include "kernel_operator_intf.h"
 #endif
 
-#include "cmct/block/block_scheduler_qbmm.h"
 #include "cmct/utils/common_utils.h"
 #include "cmct/utils/coord_utils.h"
 #include "cmct/utils/layout_utils.h"
 #include "cmct/utils/quant_batch_matmul_constant.h"
 #include "cmct/utils/tuple_utils.h"
 #include "weight_quant_batch_matmul_v2_arch35_tiling_data.h"
+#include "weight_quant_batch_matmul_v2_asw_scheduler.h"
 #include "weight_quant_batch_matmul_v2_kernel_util.h"
 
 namespace WeightQuantBatchMatmulV2::Arch35 {
@@ -41,7 +43,7 @@ using namespace Cmct;
 using namespace Cmct::Gemm;
 using namespace Cmct::Gemm::QuantBatchMatmul;
 
-template <class ProblemShape, class BlockMmad, class BlockEpilogue, class BlockScheduler>
+template <class ProblemShape, class BlockMmad, class BlockEpilogue>
 class WeightQuantBmmV2AswCubeKernel {
 public:
     __aicore__ inline WeightQuantBmmV2AswCubeKernel() {}
@@ -52,9 +54,7 @@ public:
 
     using BlockMmadParams = typename BlockMmad::Params;
     using AType = typename BlockMmad::AType;
-    using BlockSchedulerOp = typename Block::BlockSchedulerSelector<ProblemShape, typename BlockMmad::L1TileShape,
-                                                                    typename BlockMmad::L0TileShape, BlockScheduler,
-                                                                    transA, transB, AType>::SchedulerOp;
+    using BlockSchedulerOp = BlockSchedulerWqbmmAsw<ProblemShape, transA, transB>;
     using BType = typename BlockMmad::BType;
     using CType = typename BlockMmad::CType;
     using X2ScaleType = uint64_t;
@@ -69,20 +69,8 @@ public:
     using CoordClass = Coordinate<transA, transB, CubeFormat::ND, FormatB, CubeFormat::ND>;
     using BlockSchedulerParams = typename BlockSchedulerOp::Params;
 
+    // batch == 1 场景：batch 各维与 biasThreeDim 恒为定值，不再占用 tiling 字段
     struct WQBmmTiling {
-        uint32_t batchA1;
-        uint32_t batchA2;
-        uint32_t batchA3;
-        uint32_t batchA4;
-        uint32_t batchB1;
-        uint32_t batchB2;
-        uint32_t batchB3;
-        uint32_t batchB4;
-        uint32_t batchC1;
-        uint32_t batchC2;
-        uint32_t batchC3;
-        uint32_t batchC4;
-        uint32_t biasThreeDim;
         uint32_t x2QuantMode;
         uint32_t kAL1;
         uint32_t kBL1;
@@ -118,11 +106,7 @@ public:
                      static_cast<QuantMode>(params.wqbmmParams.x2QuantMode), isBias_, enableL0CPingPong,
                      static_cast<uint8_t>(params.wqbmmParams.shiftValue));
 
-        if (params.problemShape.b == 1) {
-            ProcessSingleBatch(params, bs, 0, true);
-            return;
-        }
-        ProcessWithBatch(params, bs);
+        ProcessSingleBatch(params, bs);
     }
 
 private:
@@ -147,78 +131,18 @@ private:
             static_cast<wqbmmv2_tiling::L2CacheMode>(params.wqbmmParams.l2CacheDisable), aGlobal_, bGlobal_);
     }
 
-    __aicore__ inline void ProcessWithBatch(const Params& params, BlockSchedulerOp& bs)
-    {
-        uint64_t batchC3C4 = static_cast<uint64_t>(params.wqbmmParams.batchC3) * params.wqbmmParams.batchC4;
-        uint64_t batchC2C3C4 = params.wqbmmParams.batchC2 * batchC3C4;
-        uint64_t batchB3B4 = static_cast<uint64_t>(params.wqbmmParams.batchB3) * params.wqbmmParams.batchB4;
-        uint64_t batchB2B3B4 = params.wqbmmParams.batchB2 * batchB3B4;
-        uint64_t batchA3A4 = static_cast<uint64_t>(params.wqbmmParams.batchA3) * params.wqbmmParams.batchA4;
-        uint64_t batchA2A3A4 = params.wqbmmParams.batchA2 * batchA3A4;
-        uint32_t multiA1C1 = params.wqbmmParams.batchA1 / params.wqbmmParams.batchC1;
-        uint32_t multiA2C2 = params.wqbmmParams.batchA2 / params.wqbmmParams.batchC2;
-        uint32_t multiA3C3 = params.wqbmmParams.batchA3 / params.wqbmmParams.batchC3;
-        uint32_t multiA4C4 = params.wqbmmParams.batchA4 / params.wqbmmParams.batchC4;
-        uint32_t multiB1C1 = params.wqbmmParams.batchB1 / params.wqbmmParams.batchC1;
-        uint32_t multiB2C2 = params.wqbmmParams.batchB2 / params.wqbmmParams.batchC2;
-        uint32_t multiB3C3 = params.wqbmmParams.batchB3 / params.wqbmmParams.batchC3;
-        uint32_t multiB4C4 = params.wqbmmParams.batchB4 / params.wqbmmParams.batchC4;
-
-        uint64_t batchC1Offset = 0;
-        uint64_t batchA1Offset = 0;
-        uint64_t batchB1Offset = 0;
-        uint64_t curBatchC = 1UL;
-        uint64_t totalCnt = bs.GetTotalCnt() * params.problemShape.b;
-        uint64_t nonTailRoundCnt = (totalCnt / AscendC::GetBlockNum()) * AscendC::GetBlockNum();
-        for (uint64_t b1Index = 0; b1Index < params.wqbmmParams.batchC1; ++b1Index) {
-            uint64_t batchC2Offset = batchC1Offset;
-            uint64_t batchA2Offset = batchA1Offset;
-            uint64_t batchB2Offset = batchB1Offset;
-            for (uint64_t b2Index = 0; b2Index < params.wqbmmParams.batchC2; ++b2Index) {
-                uint64_t batchC3Offset = batchC2Offset;
-                uint64_t batchA3Offset = batchA2Offset;
-                uint64_t batchB3Offset = batchB2Offset;
-                for (uint64_t b3Index = 0; b3Index < params.wqbmmParams.batchC3; ++b3Index) {
-                    batchCOffset_ = batchC3Offset;
-                    batchAOffset_ = batchA3Offset;
-                    batchBOffset_ = batchB3Offset;
-                    for (uint64_t b4Index = 0; b4Index < params.wqbmmParams.batchC4; ++b4Index) {
-                        bool isTailRound = curBatchC * bs.GetTotalCnt() > nonTailRoundCnt;
-                        ProcessSingleBatch(params, bs, (params.problemShape.b - curBatchC), isTailRound);
-                        curBatchC++;
-                        batchCOffset_ += 1;
-                        batchAOffset_ += multiA4C4;
-                        batchBOffset_ += multiB4C4;
-                    }
-                    batchC3Offset += params.wqbmmParams.batchC4;
-                    batchA3Offset += params.wqbmmParams.batchA4 * static_cast<uint64_t>(multiA3C3);
-                    batchB3Offset += params.wqbmmParams.batchB4 * multiB3C3;
-                }
-                batchC2Offset += batchC3C4;
-                batchA2Offset += batchA3A4 * multiA2C2;
-                batchB2Offset += batchB3B4 * multiB2C2;
-            }
-            batchC1Offset += batchC2C3C4;
-            batchA1Offset += batchA2A3A4 * multiA1C1;
-            batchB1Offset += batchB2B3B4 * multiB1C1;
-        }
-    }
-
-    __aicore__ inline void ProcessSingleBatch(const Params& params, BlockSchedulerOp& bs, uint64_t restBatch,
-                                              bool isTailRound)
+    __aicore__ inline void ProcessSingleBatch(const Params& params, BlockSchedulerOp& bs)
     {
         CoordClass coord(params.problemShape.m, params.problemShape.n, params.problemShape.k,
                          params.wqbmmParams.baseM, params.wqbmmParams.baseN, params.wqbmmParams.baseK);
         BlockCoord blockIdx;
-        // both tail of current batch and rest batch are tail round
-        if (needUpdateTail_ || (isTailRound && ((bs.GetEndBlockIdx() + 1) + (restBatch * bs.GetTotalCnt())) *
-                                                       params.schParams.mTailTile * params.schParams.nTailTile <=
-                                                   AscendC::GetBlockNum())) {
-            needUpdateTail_ = true;
+        // 尾窗口基本块再切分：尾轮存在空闲核时，将尾块按 mTailTile * nTailTile 分摊给更多核
+        if ((bs.GetEndBlockIdx() + 1) * params.schParams.mTailTile * params.schParams.nTailTile <=
+            AscendC::GetBlockNum()) {
             bs.UpdateTailTile(params.schParams.mTailTile, params.schParams.nTailTile);
         }
         while (bs.GetTileIdx(blockIdx)) {
-            BlockShape singleShape = bs.template GetBlockShape<QuantMode::DEFAULT, QuantMode::DEFAULT>(blockIdx);
+            BlockShape singleShape = bs.GetBlockShape(blockIdx);
             if (Get<MNK_M>(singleShape) <= 0 || Get<MNK_N>(singleShape) <= 0) {
                 return;
             }
@@ -227,14 +151,6 @@ private:
                 Get<IDX_M_TILEIDX>(blockIdx), Get<IDX_N_TILEIDX>(blockIdx),
                 Get<IDX_M_TAIL_SPLIT_TILEIDX>(singleShape), Get<IDX_N_TAIL_SPLIT_TILEIDX>(singleShape),
                 loadBalanceInfo);
-
-            Get<IDX_A_OFFSET>(blockOffset_) += batchAOffset_ * params.problemShape.m * params.problemShape.k;
-            Get<IDX_B_OFFSET>(blockOffset_) += batchBOffset_ * params.problemShape.n * params.problemShape.k;
-            Get<IDX_C_OFFSET>(blockOffset_) += batchCOffset_ * params.problemShape.m * params.problemShape.n;
-
-            if (static_cast<bool>(params.wqbmmParams.biasThreeDim)) {
-                Get<IDX_BIAS_OFFSET>(blockOffset_) += batchCOffset_ * params.problemShape.n;
-            }
 
             if (static_cast<QuantMode>(params.wqbmmParams.x2QuantMode) == QuantMode::PERCHANNEL_MODE) { // perchannel
                 mmadOp_(aGlobal_[Get<IDX_A_OFFSET>(blockOffset_)], bGlobal_[Get<IDX_B_OFFSET>(blockOffset_)],
@@ -247,7 +163,6 @@ private:
                         cGlobal_[Get<IDX_C_OFFSET>(blockOffset_)], singleShape);
             }
         }
-        bs.UpdateNextBatchBlockRoundParams();
     }
 
 private:
@@ -259,11 +174,7 @@ private:
     AscendC::GlobalTensor<CType> cGlobal_;
     AscendC::GlobalTensor<BiasType> biasGlobal_;
     AscendC::GlobalTensor<X2ScaleType> x2ScaleGlobal_;
-    uint64_t batchCOffset_{0};
-    uint64_t batchAOffset_{0};
-    uint64_t batchBOffset_{0};
     bool isBias_{false};
     uint64_t scaleScalar_{0};
-    bool needUpdateTail_{false};
 };
 } // namespace WeightQuantBatchMatmulV2::Arch35
