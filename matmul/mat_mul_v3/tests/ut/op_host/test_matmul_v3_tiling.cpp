@@ -40,8 +40,10 @@ string get_map_string(const std::map<string, string>& map, const string& key)
 
 bool IsDisplayTilingdata(const string& case_name, size_t index, uint64_t tilingKey)
 {
-    // 0-18 22-27 30-32 48-57 表示mm实际用到的tilingdata
-    if (index < 18UL || (index >= 22UL && index <= 27UL) || (index >= 30UL && index <= 32UL) ||
+    // 0-18 23-27 30-32 48-57 表示mm实际用到的tilingdata
+    // 新增rowStride后原字段innerBatch的index=22 按照之前设计, 非连续字段不在参数化用例中验证，单独设计ut验证即可
+    // 特修改此处index >= 23UL，跳过innerBatch slice rowStride这些字段
+    if (index < 18UL || (index >= 23UL && index <= 27UL) || (index >= 30UL && index <= 32UL) ||
         (index >= 48UL && index <= 57UL)) {
         return true;
     }
