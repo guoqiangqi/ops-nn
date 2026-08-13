@@ -541,7 +541,7 @@ static bool CheckTensorListFormat(const aclTensorList* tensorList, const char* t
 {
     for (uint64_t i = 0; i < tensorList->Size(); i++) {
         if (op::IsPrivateFormat((*tensorList)[i]->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s don't support private format.", tensorName);
+            OP_LOGW("%s don't support private format.", tensorName);
             return false;
         }
     }
@@ -553,9 +553,9 @@ static bool CheckFormat(const aclTensor* input, const aclTensorList* params, boo
                         const aclTensorList* jOut, const aclTensorList* fOut, const aclTensorList* oOut,
                         const aclTensorList* hOut, const aclTensorList* cOut, const aclTensorList* tanhCOut)
 {
-    // 如果输入格式是私有格式，记录日志，直接报错
+    // 如果输入格式是私有格式，记录告警日志
     if (op::IsPrivateFormat(input->GetStorageFormat())) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "input don't support private format.");
+        OP_LOGW("input don't support private format.");
         return false;
     }
 
@@ -568,17 +568,17 @@ static bool CheckFormat(const aclTensor* input, const aclTensorList* params, boo
     }
 
     if (op::IsPrivateFormat(output->GetStorageFormat())) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "output don't support private format.");
+        OP_LOGW("output don't support private format.");
         return false;
     }
 
     if (op::IsPrivateFormat(hy->GetStorageFormat())) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "hy don't support private format.");
+        OP_LOGW("hy don't support private format.");
         return false;
     }
 
     if (op::IsPrivateFormat(cy->GetStorageFormat())) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "cy don't support private format.");
+        OP_LOGW("cy don't support private format.");
         return false;
     }
 
@@ -624,9 +624,14 @@ static aclnnStatus CheckParams(const aclTensor* input, const aclTensorList* para
                          iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut),
               ACLNN_ERR_PARAM_INVALID);
 
-    // 6. 检查格式是否支持
-    CHECK_RET(CheckFormat(input, params, train, hx, output, hy, cy, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut),
-              ACLNN_ERR_PARAM_INVALID);
+    // 6. 检查格式是否支持：A5平台不支持私有格式，直接报错；A2/A3平台仅做格式检查，记录告警不拦截
+    SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
+    if (socVersion == SocVersion::ASCEND950) {
+        CHECK_RET(CheckFormat(input, params, train, hx, output, hy, cy, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut),
+                  ACLNN_ERR_PARAM_INVALID);
+    } else {
+        CheckFormat(input, params, train, hx, output, hy, cy, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut);
+    }
 
     return ACLNN_SUCCESS;
 }
