@@ -44,9 +44,23 @@ main() {
 
     log_file="${output_path}/build_logs/${key}.log"
 
+    # Extract kernel name from cmd to create per-kernel lock
+    kernel_name=$(echo "${cmd_task}" | grep -oP '(?<=--output=)[^ ]+' | head -1)
+    if [ -z "${kernel_name}" ]; then
+      kernel_name="default"
+    fi
+    lock_dir="${TMPDIR:-/tmp}/asc_opc_lock_$(basename ${kernel_name})_$(whoami)"
+    mkdir -p "${lock_dir}" 2>/dev/null || lock_dir="${HOME}/asc_opc_lock_$(basename ${kernel_name})"
+    mkdir -p "${lock_dir}" 2>/dev/null || { echo "[ERROR] Cannot create lock dir: ${lock_dir}"; exit 1; }
+    lock_file="${lock_dir}/kernel.lock"
+
     start_timestamp=$(date '+%Y-%m-%d %H:%M:%S')
     echo "[$start_timestamp] Build started: ${cmd_task}" > "$log_file"
-    timeout --foreground 2h ${cmd_task} >> "$log_file" 2>&1
+    # Use flock to serialize asc_opc calls that share the same kernel_meta directory
+    (
+      flock -x 200
+      timeout --foreground 2h ${cmd_task} >> "$log_file" 2>&1
+    ) 200>"${lock_file}"
     compile_rc=$?
     set -e
     end_time=$(date +%s)
