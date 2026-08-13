@@ -912,7 +912,7 @@ void ScatterNdUpdateTiling::CalcSplitColUbFactor()
         int64_t perIndexBytes = rankSize_ * indicesTypeSize_ + outOfSetTypeSize_;
         int64_t alignPadding = 2 * (UB_AGLIN_VALUE - 1);
         int64_t availForIndices = remainingUb - alignPadding;
-        indicesUbFactor_ = std::max(1, Ops::Base::FloorAlign(availForIndices, UB_AGLIN_VALUE) / perIndexBytes);
+        indicesUbFactor_ = std::max<int64_t>(1, Ops::Base::FloorAlign(availForIndices, UB_AGLIN_VALUE) / perIndexBytes);
         indicesUbFactor_ = std::min(indicesUbFactor_, indicesAxis_);
     }
 
