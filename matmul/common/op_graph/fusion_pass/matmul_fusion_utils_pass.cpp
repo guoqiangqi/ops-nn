@@ -230,7 +230,7 @@ EsTensorHolder CreateMatMulLikeNode(EsGraphBuilder& graphBuilder, const char* op
     };
     if (HasOffsetW(opType)) {
         attrs.push_back(
-            {"offset_x", CompliantNodeBuilder::kEsAttrOptional, "Int", CreateFrom(static_cast<int64_t>(0))});
+            {kAttrOffsetX, CompliantNodeBuilder::kEsAttrOptional, "Int", CreateFrom(static_cast<int64_t>(0))});
     }
 
     auto node = CompliantNodeBuilder(graph)
