@@ -863,7 +863,12 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             PipeBarrier<PIPE_MTE1>();
             vecInQueue_.EnQue(mmOutUb);
             /* Signal M that VDEQ16 has finished reading L0C.
-             * Next iteration's Mmad waits on this before overwriting L0C. */
+             * Next iteration's Mmad waits on this before overwriting L0C.
+             * FIX: SetFlag<V_M> must come AFTER VDEQ16 actually completed
+             * reading L0C. EnQue only queues; VDEQ16 (async) may still be
+             * reading L0C when loopK+1's Mmad overwrites it -> race.
+             * Full barrier before signaling makes the flag trustworthy. */
+            PipeBarrier<PIPE_ALL>();
             SetFlag<HardEvent::V_M>(EVENT_ID0);
 #ifdef QBMM_V200_DEBUG
             if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 0) {
