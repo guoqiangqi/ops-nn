@@ -1499,6 +1499,8 @@ const aclTensor* MatmulCommonProcess(const aclTensor* self, const aclTensor* mat
         // reformat为ND
         self = l0op::ReFormat(self, op::Format::FORMAT_ND);
         CHECK_RET(self != nullptr, nullptr);
+        selfCastOut = l0op::ReFormat(selfCastOut, op::Format::FORMAT_ND);
+        CHECK_RET(selfCastOut != nullptr, nullptr);
         if (mat2->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ) {
             OP_LOGI("mat2 StorageFormat not FORMAT_FRACTAL_NZ.");
             mat2 = l0op::ReFormat(mat2, op::Format::FORMAT_ND);
