@@ -23,14 +23,14 @@
  *   - beta=0: invBeta = +inf, NaN propagated via GT mask (aligned with TBE)
  *   - NaN input: propagated through GT mask -> Select (aligned with TBE)
  *
- * TilingKey_0 (FP32 direct):
+ * FP32 direct path:
  *   - inQueue/outQueue(depth=2) + tmpBuf + workBuf + cmpMask + logMask
  *   - Compute chain: Muls(beta*x) -> Dup+Cmp(>threshold) -> Dup(0)+Select(mask) -> Exp(e)
  *     -> accurate log1p(e)=log(1+e): Adds(1)=u -> Dup+Cmp(==1.0,mask1) -> Adds(-1)=v -> Log=log(u)
  *        -> Div(e/v)=ratio -> Mul(log(u)*ratio)=out -> Select(mask1:e,out) -> Adds(1)+Cmp(1+e==inf,mask2)
  *        -> Select(mask2:inf) -> Muls(invBeta)=softplus -> Select(threshold mask: x, softplus)
  *
- * TilingKey_1 (FP16 cast to FP32) / TilingKey_2 (BF16 cast to FP32):
+ * FP16/BF16 cast-to-FP32 path:
  *   - in/out depth=2 at sizeof(T)=2 + castBuf(fp32) + tmpBuf(fp32) + workBuf(fp32) + cmpMask + logMask
  *   - Compute chain: Cast -> Muls(beta*x) -> Dup+Cmp(>threshold) -> Dup(0)+Select(mask) -> Exp(e)
  *     -> accurate log1p (same as FP32; softplus left in workBuf) -> re-Cast(x into castBuf) -> Select -> Cast
@@ -53,7 +53,6 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "softplus_v2_tiling_data.h"
-#include "softplus_v2_tiling_key.h"
 
 namespace NsSoftplusV2 {
 
@@ -74,11 +73,11 @@ private:
     __aicore__ inline void Compute(int64_t currentNum);
     __aicore__ inline void CopyOut(int64_t progress, int64_t currentNum);
 
-    // FP32 direct compute path (TilingKey_0)
+    // FP32 direct compute path
     __aicore__ inline void ComputeFp32(AscendC::LocalTensor<float>& xLocal, AscendC::LocalTensor<float>& yLocal,
                                        int64_t currentNum);
 
-    // FP16/BF16 cast-to-fp32 compute path (TilingKey_1 / TilingKey_2)
+    // FP16/BF16 cast-to-fp32 compute path
     // Uses two-pass Cast approach validated by probe results
     __aicore__ inline void ComputeCast(AscendC::LocalTensor<T>& xLocal, AscendC::LocalTensor<T>& yLocal,
                                        int64_t currentNum);

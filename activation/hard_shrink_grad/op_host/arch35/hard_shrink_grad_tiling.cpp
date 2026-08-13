@@ -41,6 +41,7 @@ constexpr int64_t MIN_SPLIT_THRESHOLD = 1024;
 constexpr int64_t SIZE_2 = 2;
 constexpr int64_t SIZE_4 = 4;
 constexpr int64_t SIZE_256 = 256;
+constexpr size_t MAX_DIM_NUM = 8;
 
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -74,23 +75,29 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     auto inputShapeGrad = inputGrad->GetStorageShape();
     OP_CHECK_IF(CheckNotScalar(context, inputShapeGrad) != ge::GRAPH_SUCCESS, OP_LOGE(context, "gradients is scalar"),
                 return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputShapeGrad.GetDimNum() > MAX_DIM_NUM,
+                OP_LOGE(context, "HardShrinkGrad: gradients rank must be <= 8, got %zu", inputShapeGrad.GetDimNum()),
+                return ge::GRAPH_FAILED);
 
     auto inputSelf = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputSelf);
     auto inputShapeSelf = inputSelf->GetStorageShape();
     OP_CHECK_IF(CheckNotScalar(context, inputShapeSelf) != ge::GRAPH_SUCCESS, OP_LOGE(context, "features is scalar"),
                 return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputShapeSelf.GetDimNum() > MAX_DIM_NUM,
+                OP_LOGE(context, "HardShrinkGrad: features rank must be <= 8, got %zu", inputShapeSelf.GetDimNum()),
+                return ge::GRAPH_FAILED);
 
     auto output = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, output);
     auto outShape = output->GetStorageShape();
+    OP_CHECK_IF(outShape.GetDimNum() > MAX_DIM_NUM,
+                OP_LOGE(context, "HardShrinkGrad: backprops rank must be <= 8, got %zu", outShape.GetDimNum()),
+                return ge::GRAPH_FAILED);
 
     // shape 校验
-    OP_CHECK_IF(inputShapeGrad.GetShapeSize() != inputShapeSelf.GetShapeSize() ||
-                    inputShapeGrad.GetShapeSize() != outShape.GetShapeSize(),
-                OP_LOGE(context, "HardShrinkGrad: shape size mismatch: gradients=%ld, features=%ld, backprops=%ld",
-                        inputShapeGrad.GetShapeSize(), inputShapeSelf.GetShapeSize(), outShape.GetShapeSize()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(inputShapeGrad != inputShapeSelf || inputShapeGrad != outShape,
+                OP_LOGE(context, "HardShrinkGrad: input and output shapes must be identical"), return ge::GRAPH_FAILED);
 
     totalIdx = inputShapeGrad.GetShapeSize();
 
@@ -119,6 +126,11 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     auto selfFormat = selfDesc->GetStorageFormat();
     auto outDesc = context->GetOutputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outDesc);
+    if (outDesc->GetDataType() != dataType) {
+        OP_LOGE(context, "HardShrinkGrad: output dtype must match input dtype: input=%d, output=%d",
+                static_cast<int>(dataType), static_cast<int>(outDesc->GetDataType()));
+        return ge::GRAPH_FAILED;
+    }
     auto outFormat = outDesc->GetStorageFormat();
     if (op::IsPrivateFormat(gradFormat) || op::IsPrivateFormat(selfFormat) || op::IsPrivateFormat(outFormat)) {
         OP_LOGE(context, "HardShrinkGrad: private format not supported: gradients=%d, features=%d, backprops=%d",
@@ -132,6 +144,9 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     const float* lambdPtr = attrs->GetAttrPointer<float>(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, lambdPtr);
     lambd = *lambdPtr;
+    OP_CHECK_IF(!std::isfinite(lambd) || lambd < 0.0f,
+                OP_LOGE(context, "HardShrinkGrad: lambd must be finite and nonnegative, got %f", lambd),
+                return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
