@@ -15,6 +15,7 @@
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
+#include "opdev/platform.h"
 
 class l2_softplus_test : public testing::Test {
 protected:
@@ -335,4 +336,30 @@ TEST_F(l2_softplus_test, abnormal_shape_self_out_not_equal)
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_softplus_test, regbase_rejects_nc1hwc0_input)
+{
+    op::NpuArchManager archManager(::NpuArch::DAV_3510);
+    auto selfDesc = TensorDesc({1, 1, 2, 2, 16}, ACL_FLOAT16, ACL_FORMAT_NC1HWC0);
+    auto betaDesc = ScalarDesc(1.0f);
+    auto thresholdDesc = ScalarDesc(20.0f);
+    auto outDesc = TensorDesc({1, 1, 2, 2, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnSoftplus, INPUT(selfDesc, betaDesc, thresholdDesc), OUTPUT(outDesc));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_softplus_test, regbase_rejects_fractal_z_output)
+{
+    op::NpuArchManager archManager(::NpuArch::DAV_3510);
+    auto selfDesc = TensorDesc({16, 16, 16, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto betaDesc = ScalarDesc(1.0f);
+    auto thresholdDesc = ScalarDesc(20.0f);
+    auto outDesc = TensorDesc({16, 16, 16, 16}, ACL_FLOAT, ACL_FORMAT_FRACTAL_Z);
+
+    auto ut = OP_API_UT(aclnnSoftplus, INPUT(selfDesc, betaDesc, thresholdDesc), OUTPUT(outDesc));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
 }

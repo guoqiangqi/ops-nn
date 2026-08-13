@@ -27,10 +27,14 @@ fi
 gcc --version
 source /home/jenkins/Ascend/cann/bin/setenv.bash
 set +e
-if [[ "${task_name}" == compile_single* ]]; then
-    echo "buildout_package=single.tar.gz" >> $ATOMGIT_OUTPUT
+if [[ "${task_name}" == "compile_single_ubuntu24" ]]; then
+    single_package="single_ubuntu24.tar.gz"
+    echo "buildout_package=${single_package}" >> $ATOMGIT_OUTPUT
+elif [[ "${task_name}" == "compile_single" ]]; then
+    single_package="single.tar.gz"
+    echo "buildout_package=${single_package}" >> $ATOMGIT_OUTPUT
 else
-    echo "buildout_package=build_out/*.run" >> $ATOMGIT_OUTPUT
+    echo "buildout_package=build_out/*" >> $ATOMGIT_OUTPUT
 fi
 
 case "${task_name}" in
@@ -96,10 +100,20 @@ case "${task_name}" in
             bash scripts/ci/check_pkg.sh "pr_filelist.txt" "-j16"
             echo "exec cmd: [bash scripts/ci/check_pkg.sh pr_filelist.txt]"
         fi
-        if [ ! -f ${WORKSPACE}/single.tar.gz ];then
-            echo "not need build single"
-            touch single.tar.gz
+        if [[ "${single_package}" != "single.tar.gz" && -f "${WORKSPACE}/single.tar.gz" ]]; then
+            mv "${WORKSPACE}/single.tar.gz" "${WORKSPACE}/${single_package}"
         fi
+        if [ ! -f "${WORKSPACE}/${single_package}" ];then
+            echo "not need build single"
+            touch "${single_package}"
+        fi
+        if [[ "${TARGET_BRANCH}" == "master" ]] && ! tar -tzf "${WORKSPACE}/${single_package}" >/dev/null; then
+            echo "invalid single-op archive: ${single_package}"
+            exit 1
+        fi
+        mkdir -p "${WORKSPACE}/build_out"
+        find "${WORKSPACE}/build_out" -maxdepth 1 -type f \( -name '*.run' -o -name '*.run.json' \) -delete
+        cp "${WORKSPACE}/${single_package}" "${WORKSPACE}/build_out/${single_package}"
         ;;
     arm_compile*)
         bash build.sh --pkg --jit --cann_3rd_lib_path=/home/jenkins/opensource -j16
@@ -160,7 +174,7 @@ if [[ "${task_name}" =~ x86_compile_ubuntu24 ]] && [ -f "build_out/"*.run ] && [
 else
     echo "api-check=continue" >> "${ATOMGIT_OUTPUT}"
 fi
-if [ ! -f "build_out/"*.run ]; then
+if [[ "${task_name}" != compile_single* ]] && [ ! -f "build_out/"*.run ]; then
     mkdir -p build_out
     touch build_out/cann-ops-nn-test_linux-aarch64.run
 fi

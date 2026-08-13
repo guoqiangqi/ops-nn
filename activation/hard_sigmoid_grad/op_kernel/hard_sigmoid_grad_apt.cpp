@@ -14,35 +14,19 @@
  * \file hard_sigmoid_grad_apt.cpp
  * \brief HardSigmoidGrad kernel entry (arch35)
  *
- * Template parameters (from hard_sigmoid_grad_tiling_key.h):
- *   - schMode: scheduling mode (0=float32, 1=float16, 2=bfloat16)
- *
- * All three dtypes share a unified template class HardSigmoidGrad<T> declared in
- * arch35/hard_sigmoid_grad.h. For T=float the class compiles into the fp32-native
- * pipeline; for T=half/bfloat16_t it compiles into the Cast→fp32→Cast pipeline
- * (PREC-1: avoids fp16 ε≈9.77e-4 boundary precision risk at x≈±3).
+ * dtype is injected from the op def profile as DTYPE_GRADS. The unified kernel
+ * class selects its native or cast compute path from that type.
  */
 
 #include "arch35/hard_sigmoid_grad.h"
 
-template <uint32_t schMode>
 __global__ __aicore__ void hard_sigmoid_grad(GM_ADDR gradOutput, GM_ADDR self, GM_ADDR gradInput, GM_ADDR workspace,
                                              GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(HardSigmoidGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(HardSigmoidGradTilingData, tilingData, tiling);
 
-    if constexpr (schMode == HARD_SIGMOID_GRAD_MODE_FLOAT32) {
-        NsHardSigmoidGrad::HardSigmoidGrad<float> op;
-        op.Init(gradOutput, self, gradInput, &tilingData);
-        op.Process();
-    } else if constexpr (schMode == HARD_SIGMOID_GRAD_MODE_FLOAT16) {
-        NsHardSigmoidGrad::HardSigmoidGrad<half> op;
-        op.Init(gradOutput, self, gradInput, &tilingData);
-        op.Process();
-    } else if constexpr (schMode == HARD_SIGMOID_GRAD_MODE_BFLOAT16) {
-        NsHardSigmoidGrad::HardSigmoidGrad<bfloat16_t> op;
-        op.Init(gradOutput, self, gradInput, &tilingData);
-        op.Process();
-    }
+    NsHardSigmoidGrad::HardSigmoidGrad<DTYPE_GRADS> op;
+    op.Init(gradOutput, self, gradInput, &tilingData);
+    op.Process();
 }

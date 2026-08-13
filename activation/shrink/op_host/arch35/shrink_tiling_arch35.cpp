@@ -24,6 +24,7 @@
 #include "../../op_kernel/arch35/shrink_tiling_key.h"
 
 #include <cmath>
+#include <set>
 
 namespace optiling {
 
@@ -36,6 +37,7 @@ constexpr uint32_t WS_SYS_SIZE = 0U;
 // Double buffer switching threshold.
 // 1024 elements is the minimum threshold; fp16 1024 elems = 2KB, fp32 1024 elems = 4KB.
 constexpr int64_t MIN_SPLIT_THRESHOLD = 1024;
+constexpr size_t MAX_DIM_NUM = 8;
 
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -65,16 +67,21 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
 {
     auto input = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, input);
-    auto inputShape = EnsureNotScalar(input->GetStorageShape());
+    const auto& inputStorageShape = input->GetStorageShape();
+    OP_CHECK_IF(inputStorageShape.GetDimNum() > MAX_DIM_NUM,
+                OP_LOGE(context, "Shrink: input rank must be <= 8, got %zu", inputStorageShape.GetDimNum()),
+                return ge::GRAPH_FAILED);
+    auto inputShape = EnsureNotScalar(inputStorageShape);
 
     auto output = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, output);
-    auto outShape = EnsureNotScalar(output->GetStorageShape());
-
-    OP_CHECK_IF(inputShape.GetShapeSize() != outShape.GetShapeSize(),
-                OP_LOGE(context, "Shrink: shape size mismatch: input=%ld, out=%ld", inputShape.GetShapeSize(),
-                        outShape.GetShapeSize()),
+    const auto& outputStorageShape = output->GetStorageShape();
+    OP_CHECK_IF(outputStorageShape.GetDimNum() > MAX_DIM_NUM,
+                OP_LOGE(context, "Shrink: output rank must be <= 8, got %zu", outputStorageShape.GetDimNum()),
                 return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(inputStorageShape != outputStorageShape,
+                OP_LOGE(context, "Shrink: input and output shapes must be identical"), return ge::GRAPH_FAILED);
 
     totalIdx = inputShape.GetShapeSize();
 
@@ -86,12 +93,20 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
         OP_LOGE(context, "Shrink: invalid dtype %d", static_cast<int>(dataType));
         return ge::GRAPH_FAILED;
     }
+    auto outputDesc = context->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
+    OP_CHECK_IF(outputDesc->GetDataType() != dataType,
+                OP_LOGE(context, "Shrink: output dtype must match input dtype: input=%d, output=%d",
+                        static_cast<int>(dataType), static_cast<int>(outputDesc->GetDataType())),
+                return ge::GRAPH_FAILED);
 
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const float* lambdPtr = attrs->GetAttrPointer<float>(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, lambdPtr);
     lambd = *lambdPtr;
+    OP_CHECK_IF(!std::isfinite(lambd), OP_LOGE(context, "Shrink: lambd must be finite, got %f", lambd),
+                return ge::GRAPH_FAILED);
 
     const float* biasPtr = attrs->GetAttrPointer<float>(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, biasPtr);
@@ -162,6 +177,17 @@ static ge::graphStatus ShrinkTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(memset_s(tiling, sizeof(ShrinkTilingData), 0, sizeof(ShrinkTilingData)) != EOK,
                 OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
+    if (totalIdx == 0) {
+        tiling->totalNum = 0;
+        tiling->blockFactor = 0;
+        tiling->ubFactor = 0;
+        tiling->lambd = (lambd < 0.0f) ? 0.0f : lambd;
+        tiling->bias = bias;
+        context->SetBlockDim(1);
+        ASCENDC_TPL_SEL_PARAM(context, 0);
+        return ge::GRAPH_SUCCESS;
+    }
+
     tiling->totalNum = totalIdx;
     tiling->blockFactor = CeilDiv(totalIdx, coreNum);
     int64_t usedCoreNum = CeilDiv(totalIdx, tiling->blockFactor);
@@ -174,8 +200,7 @@ static ge::graphStatus ShrinkTilingFunc(gert::TilingContext* context)
 
     context->SetBlockDim(usedCoreNum);
 
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX, useDoubleBuffer);
+    ASCENDC_TPL_SEL_PARAM(context, useDoubleBuffer);
 
     return ge::GRAPH_SUCCESS;
 }
