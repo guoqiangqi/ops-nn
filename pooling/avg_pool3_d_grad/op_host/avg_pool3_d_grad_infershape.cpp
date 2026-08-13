@@ -18,11 +18,14 @@
 #include "error_util.h"
 #include "graph/utils/type_utils.h"
 #include "exe_graph/runtime/infer_shape_context.h"
+#include "platform/platform_infos_def.h"
+#include "platform/platform_info.h"
 
 namespace {
 constexpr size_t IDX_0 = 0;
 constexpr size_t IDX_1 = 1;
 constexpr size_t kConv3dDimSizeLimit = 5;
+constexpr size_t CDHW_DIM_NUM = 4;
 constexpr int32_t UNKNOWN_SHAPE_DIM = -1;
 
 inline bool IsConstTensor(const gert::Tensor* input_tensor)
@@ -116,7 +119,21 @@ static graphStatus InferShapeForAvg(InferShapeContext* context, size_t const_ten
 static graphStatus InferShapeForAvgPool3DGrad(InferShapeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Enter avgpool3dgrad shape infer.");
-    return InferShapeForAvg(context, 0, "orig_input_shape", kConv3dDimSizeLimit);
+    // Ascend950 (arch35) supports 4D (CDHW) orig_input_shape; other SoCs keep 5D only.
+    // Default to 5D when platform info is unavailable (e.g. UT faker without platform).
+    bool isAscend950 = false;
+    fe::PlatformInfo platform_info;
+    fe::OptionalInfo optional_info;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) ==
+        ge::GRAPH_SUCCESS) {
+        isAscend950 = (platform_info.str_info.short_soc_version == "Ascend950");
+    }
+    auto const_tensor = context->GetInputTensor(0);
+    OP_CHECK_IF(const_tensor == nullptr, CUBE_INNER_ERR_REPORT("", "Get %s failed.", "orig_input_shape"),
+                return GRAPH_FAILED);
+    size_t elem_num = static_cast<size_t>(const_tensor->GetOriginShape().GetShapeSize());
+    size_t dim_num = (isAscend950 && elem_num == CDHW_DIM_NUM) ? CDHW_DIM_NUM : kConv3dDimSizeLimit;
+    return InferShapeForAvg(context, 0, "orig_input_shape", dim_num);
 }
 
 IMPL_OP_INFERSHAPE(AvgPool3DGrad)
