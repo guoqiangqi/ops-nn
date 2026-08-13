@@ -9,14 +9,12 @@
  */
 
 /**
- * A16S4 INT4 NZ 路径转置 weight 拒绝测试（负向）
- * SRS 已确认事项 5/11: Ascend 950 平台 A16S4 NZ 场景仅支持非转置 weight
- * (strides [N, 1])，转置 weight 必须返回 ACLNN_ERR_PARAM_INVALID。
- *
- * 用例:
- *   1. 转置 weight ([K,N] strides [1,K]) + NZ_C0_16 输出 (per-channel) -> 期望 161002
- *   2. 转置 weight + NZ_C0_16 输出 (per-group scale [G,N])          -> 期望 161002
- *   3. 非转置 weight + NZ_C0_16 输出 (per-channel)                   -> 期望成功(正向对照)
+ * A16S4 INT4 参数拒绝测试（负向）
+ * 1. NZ 路径转置 weight 拒绝（SRS 已确认事项 5/11）:
+ *    转置 weight ([K,N] strides [1,K]) + NZ_C0_16 输出 -> 期望 161002
+ * 2. 紧凑 INT4 打包维偶数校验（SRS 已确认事项 10）:
+ *    非转置沿 N 打包（N 须偶数）、转置沿 K 打包（K 须偶数）-> 奇数期望 161002
+ * 3. 正向对照：合法输入期望成功
  */
 #include <iostream>
 #include <vector>
@@ -42,12 +40,12 @@
 static constexpr int ACLNN_ERR_PARAM_INVALID_EXPECTED = 161002;
 
 // 返回 preprocess GetWorkspaceSize 的返回码
-int RunPreprocess(int64_t K, int64_t N, bool transposedWeight, int64_t groupSize)
+int RunPreprocess(int64_t K, int64_t N, bool transposedWeight, int64_t groupSize, bool outNd = false)
 {
     int64_t G = (groupSize > 0) ? (K / groupSize) : 1;
 
     void *weightDevice = nullptr, *scaleDevice = nullptr, *outWeightDevice = nullptr, *outScaleDevice = nullptr;
-    CHECK_ACL(aclrtMalloc(&weightDevice, K * N / 2, ACL_MEM_MALLOC_HUGE_FIRST), "malloc weight");
+    CHECK_ACL(aclrtMalloc(&weightDevice, K * N / 2 + 2, ACL_MEM_MALLOC_HUGE_FIRST), "malloc weight");
     CHECK_ACL(aclrtMalloc(&scaleDevice, G * N * 2, ACL_MEM_MALLOC_HUGE_FIRST), "malloc scale");
     int64_t outWeightBytes = ((K + 15) / 16) * ((N + 15) / 16) * 16 * 16 / 2;
     CHECK_ACL(aclrtMalloc(&outWeightDevice, outWeightBytes, ACL_MEM_MALLOC_HUGE_FIRST), "malloc outWeight");
@@ -65,9 +63,16 @@ int RunPreprocess(int64_t K, int64_t N, bool transposedWeight, int64_t groupSize
 
     std::vector<int64_t> outWeightViewShape = {K, N};
     std::vector<int64_t> outWeightStorageShape = {(N + 15) / 16, (K + 15) / 16, 16, 16};
-    aclTensor* outWeightTensor = aclCreateTensor(outWeightViewShape.data(), outWeightViewShape.size(), ACL_INT4,
-                                                 nullptr, 0, ACL_FORMAT_FRACTAL_NZ_C0_16, outWeightStorageShape.data(),
-                                                 outWeightStorageShape.size(), outWeightDevice);
+    aclTensor* outWeightTensor = nullptr;
+    if (outNd) {
+        outWeightTensor = aclCreateTensor(outWeightViewShape.data(), outWeightViewShape.size(), ACL_INT4,
+                                          weightStride.data(), 0, ACL_FORMAT_ND, outWeightViewShape.data(),
+                                          outWeightViewShape.size(), outWeightDevice);
+    } else {
+        outWeightTensor = aclCreateTensor(outWeightViewShape.data(), outWeightViewShape.size(), ACL_INT4, nullptr, 0,
+                                          ACL_FORMAT_FRACTAL_NZ_C0_16, outWeightStorageShape.data(),
+                                          outWeightStorageShape.size(), outWeightDevice);
+    }
 
     aclTensor* outScaleTensor = aclCreateTensor(scaleShape.data(), scaleShape.size(), ACL_FLOAT16, scaleStride.data(),
                                                 0, ACL_FORMAT_ND, scaleShape.data(), scaleShape.size(), outScaleDevice);
@@ -101,26 +106,34 @@ int ExpectResult(const char* name, int actual, int expected)
 
 int main()
 {
-    std::cout << "=== A16S4 INT4 NZ Transposed-Weight Rejection Test ===" << std::endl;
+    std::cout << "=== A16S4 INT4 Rejection Test (transpose + odd packing dim) ===" << std::endl;
 
     CHECK_ACL(aclInit(nullptr), "aclInit");
     CHECK_ACL(aclrtSetDevice(0), "aclrtSetDevice");
 
     int ret = 0;
 
-    // 1. per-channel + 转置 weight -> 期望 161002
+    // ---- 转置 weight + NZ 输出 -> 期望 161002 ----
     ret |= ExpectResult("per-channel NZ + transposed weight", RunPreprocess(256, 128, true, 0),
                         ACLNN_ERR_PARAM_INVALID_EXPECTED);
-
-    // 2. per-group + 转置 weight -> 期望 161002
     ret |= ExpectResult("per-group NZ + transposed weight", RunPreprocess(256, 128, true, 64),
                         ACLNN_ERR_PARAM_INVALID_EXPECTED);
 
-    // 3. per-channel + 非转置 weight -> 期望成功(正向对照)
-    ret |= ExpectResult("per-channel NZ + non-transposed weight", RunPreprocess(256, 128, false, 0), 0);
+    // ---- 打包维为奇数 -> 期望 161002 ----
+    // 非转置沿 N 打包:N 为奇数
+    ret |= ExpectResult("per-channel NZ + odd N", RunPreprocess(256, 127, false, 0), ACLNN_ERR_PARAM_INVALID_EXPECTED);
+    ret |= ExpectResult("per-group NZ + odd N", RunPreprocess(256, 127, false, 64), ACLNN_ERR_PARAM_INVALID_EXPECTED);
+    ret |= ExpectResult("ND pertensor + odd N", RunPreprocess(256, 127, false, 0, true),
+                        ACLNN_ERR_PARAM_INVALID_EXPECTED);
+    // 转置沿 K 打包:K 为奇数(ND pertensor 允许转置,但 K 须为偶数)
+    ret |= ExpectResult("ND pertensor + transposed + odd K", RunPreprocess(255, 128, true, 0, true),
+                        ACLNN_ERR_PARAM_INVALID_EXPECTED);
 
-    // 4. per-group + 非转置 weight -> 期望成功(正向对照)
-    ret |= ExpectResult("per-group NZ + non-transposed weight", RunPreprocess(256, 128, false, 64), 0);
+    // ---- 正向对照:期望成功 ----
+    ret |= ExpectResult("per-channel NZ + non-transposed", RunPreprocess(256, 128, false, 0), 0);
+    ret |= ExpectResult("per-group NZ + non-transposed", RunPreprocess(256, 128, false, 64), 0);
+    ret |= ExpectResult("ND pertensor + non-transposed", RunPreprocess(256, 128, false, 0, true), 0);
+    ret |= ExpectResult("ND pertensor + transposed", RunPreprocess(256, 128, true, 0, true), 0);
 
     aclrtResetDevice(0);
     aclFinalize();
