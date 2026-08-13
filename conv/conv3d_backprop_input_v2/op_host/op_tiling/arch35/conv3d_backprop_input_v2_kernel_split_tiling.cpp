@@ -288,6 +288,14 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitHWEnable(bool isEnableKernelSp
                                                            const int32_t kernelSplitStrideVal,
                                                            const uint32_t bestBaseMN)
 {
+    // 双输出场景下 KernelSplitHW 的 workspace 重排路径（kSUseWorkSpace_）未为 output1 单独写入
+    // workspace：AIC 侧仅用基类 Intf(output0) 写一次 workspace（存 y0Type 量化结果），AIV 侧
+    // Rearrange2Gm<Intf1> 复用该 workspace 用 scale1 重新解释，但量化不可逆且 y0/y1 dtype 不同时
+    // blockLen/偏移错配。双输出的 H/NO_SPLIT 路径 output1 走 LoadL0c2GmDual/
+    // AccumulateSegmentOnWorkspace 已正确实现，故双输出时禁用 HW，fallback 到 H 或 NO_SPLIT。
+    if (hasDualOutput_) {
+        return false;
+    }
     // cout=cin=1,kernel_h/w=2的场景，假设使能kernel拆分会拆成1*1的子kernel同时cin/cout极小会造成算力浪费，无明显收益，故暂不支持kernel拆分
     if (!kernelSplitPara_.isA16W8GroupNoEnlarge && runInfo_.dedx_cin_g == 1 && runInfo_.dedy_cout_g == 1 &&
         isEnableKernelSplitFlag2) {
