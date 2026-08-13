@@ -29,8 +29,7 @@ __aicore__ inline void InitL1ZeroValue(const LocalTensor<srcType>& tensor, bool 
             padValue = (static_cast<uint16_t>(offsetX)) << 8 | (static_cast<uint16_t>(offsetX));
         }
     }
-    if constexpr (std::is_same<srcType, hifloat8_t>::value || std::is_same<srcType, fp8_e4m3fn_t>::value ||
-                  std::is_same<srcType, int8_t>::value) {
+    if constexpr (std::is_same<srcType, int8_t>::value) {
         InitConstValue(tensor.template ReinterpretCast<uint16_t>(),
                        {1, static_cast<uint16_t>(len / ONE_BLK_SIZE), 0, padValue});
     } else {
