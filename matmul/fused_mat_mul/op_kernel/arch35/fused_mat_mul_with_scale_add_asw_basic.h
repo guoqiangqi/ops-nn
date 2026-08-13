@@ -9,8 +9,8 @@
  */
 
 /* !
- * \file fused_matmul_v2_asw_basic.h
- * \brief Blaze assembly for BF16/FP16 FusedMatMulV2 on DAV_3510.
+ * \file fused_mat_mul_with_scale_add_asw_basic.h
+ * \brief Blaze assembly for the BF16/FP16 FusedMatMul scale/add template on DAV_3510.
  */
 
 #pragma once
@@ -23,9 +23,9 @@
 namespace FusedMatMulAdvanced {
 
 template <typename ElementType>
-__aicore__ inline void FusedMatMulV2AswBasicKernel(GM_ADDR x1Gm, GM_ADDR x2Gm, GM_ADDR x3Gm, GM_ADDR alphaGm,
-                                                   GM_ADDR betaGm, GM_ADDR yGm, GM_ADDR workspaceGm,
-                                                   const BatchMatMulV3BasicTilingData& tilingData)
+__aicore__ inline void FusedMatMulWithScaleAddAswBasicKernel(GM_ADDR x1Gm, GM_ADDR x2Gm, GM_ADDR x3Gm, GM_ADDR alphaGm,
+                                                             GM_ADDR betaGm, GM_ADDR yGm, GM_ADDR workspaceGm,
+                                                             const BatchMatMulV3BasicTilingData& tilingData)
 {
     using AccType = float;
     using Layout = AscendC::Te::NDExtLayoutPtn;
