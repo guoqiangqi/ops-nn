@@ -337,15 +337,6 @@ stages:
             uses: checkout
             with:
               token: ${{secrets.GIT_TOKEN}}
-              path: "./runner"
-          -
-            name: Checkout gitcode
-            identifier: process_checkout_gitcode
-            uses: checkout
-            with:
-              repository: "https://gitcode.com/cann/.gitcode.git"
-              ref: master
-              path: "./runner/ci"
           -
             name: download
             uses: obs-download
@@ -366,6 +357,7 @@ stages:
             run: |
                 set -e
                 # set env
+                export WORKSPACE=${{ steps.process_checkout.outputs.path }}
                 export single_tar_url=${{jobs.JOB_compile_single.outputs.arm_run_url}}
                 export experimental_run_url=${{jobs.JOB_Compile_Ascend_experimental_ubuntu24.outputs.arm_run_url}}
                 export fatrelu_run_url=${{jobs.JOB_Pre_compile.outputs.arm_run_url}}
