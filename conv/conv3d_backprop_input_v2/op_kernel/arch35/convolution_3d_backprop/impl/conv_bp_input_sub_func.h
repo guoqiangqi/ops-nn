@@ -193,8 +193,8 @@ __aicore__ inline void FullLoadBias(Intf* self)
     if ASCEND_IS_AIV_SHOULD_RETURN {
         return;
     }
-    // GM -> L1
-    LocalTensor<typename Intf::BiasT> useBiasL1 = self->ctx.biasL1Que_.template AllocTensor<typename Intf::BiasT>();
+    // GM -> L1 (biasL1Buf_ is a TBuf view from l1TBuf_, no AllocTensor needed)
+    LocalTensor<typename Intf::BiasT> useBiasL1 = self->ctx.biasL1Buf_;
     uint16_t blockBytes = self->ctx.singleShapeCin_ * sizeof(typename Intf::BiasT);
     // 如果搬运的字节数在pad补齐后，没有64字节对齐，则有可能出现脏数据污染BT，需要主动清零L1BiasBuf
     if (blockBytes == 0 || ((blockBytes - 1) / ONE_BLK_SIZE) % 2 == 0) {
@@ -207,8 +207,6 @@ __aicore__ inline void FullLoadBias(Intf* self)
 #ifndef __CCE_KT_TEST__
     DataCopyPad<typename Intf::BiasT>(useBiasL1, self->ctx.biasGlobal_, dataCopyParams, padParams);
 #endif
-    self->ctx.biasL1Que_.EnQue(useBiasL1);
-    self->ctx.biasL1Buf_ = self->ctx.biasL1Que_.template DeQue<typename Intf::BiasT>();
 
     // L1 -> BT
     LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTQue_.template AllocTensor<typename Intf::L0cT>();
@@ -232,8 +230,8 @@ __aicore__ inline void LoadBiasToBT(Intf* self)
     }
     uint32_t btCinSize = self->ctx.singleShapeCin_ < self->ctx.baseUseN_ ? self->ctx.singleShapeCin_ :
                                                                            self->ctx.baseUseN_;
-    // GM -> L1
-    LocalTensor<typename Intf::BiasT> useBiasL1 = self->ctx.biasL1Que_.template AllocTensor<typename Intf::BiasT>();
+    // GM -> L1 (biasL1Buf_ is a TBuf view from l1TBuf_, no AllocTensor needed)
+    LocalTensor<typename Intf::BiasT> useBiasL1 = self->ctx.biasL1Buf_;
     uint16_t blockBytes = btCinSize * sizeof(typename Intf::BiasT);
     // 如果搬运的字节数在pad补齐后，没有64字节对齐，则有可能出现脏数据污染BT，需要主动清零L1BiasBuf
     if (blockBytes == 0 || ((blockBytes - 1) / ONE_BLK_SIZE) % 2 == 0) {
@@ -246,15 +244,12 @@ __aicore__ inline void LoadBiasToBT(Intf* self)
 #ifndef __CCE_KT_TEST__
     DataCopyPad<typename Intf::BiasT>(useBiasL1, self->ctx.biasGlobal_[biasOffset], dataCopyParams, padParams);
 #endif
-    self->ctx.biasL1Que_.EnQue(useBiasL1);
-    self->ctx.biasL1Buf_ = self->ctx.biasL1Que_.template DeQue<typename Intf::BiasT>();
 
     // L1 -> BT
     LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTQue_.template AllocTensor<typename Intf::L0cT>();
     // BT Buffer 需要64字节对齐
     dataCopyParams.blockLen = DivCeil(blockBytes, 64) << 1;
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
-    self->ctx.biasL1Que_.FreeTensor(self->ctx.biasL1Buf_);
     self->ctx.biasBTQue_.EnQue(useBT);
     self->ctx.biasBTBuf_ = self->ctx.biasBTQue_.template DeQue<typename Intf::L0cT>();
 }
@@ -265,15 +260,15 @@ __aicore__ inline void FullLoadToScaleL1(Intf* self)
     if ASCEND_IS_AIV_SHOULD_RETURN {
         return;
     }
-    LocalTensor<typename Intf::ScaleT> useScaleL1 = self->ctx.scaleL1Que_.template AllocTensor<typename Intf::ScaleT>();
+    // scaleL1Buf_ is a TBuf view from l1TBuf_, no AllocTensor needed
+    LocalTensor<typename Intf::ScaleT> useScaleL1 = self->ctx.scaleL1Buf_;
     uint16_t blockLen = self->ctx.singleShapeCin_ * sizeof(typename Intf::ScaleT);
     DataCopyParams dataCopyParams(1, blockLen, 0, 0);
     // 4 is B64 data num per block, currently scale is always uint64
     uint8_t rightPadding = DivCeil(self->ctx.singleShapeCin_, 4) * 4 - self->ctx.singleShapeCin_;
     DataCopyPadParams padParams(true, 0, rightPadding, 0);
     DataCopyPad<typename Intf::ScaleT>(useScaleL1, self->ctx.scaleGlobal_, dataCopyParams, padParams);
-    self->ctx.scaleL1Que_.EnQue(useScaleL1);
-    self->ctx.scaleL1Buf_ = self->ctx.scaleL1Que_.template DeQue<typename Intf::ScaleT>();
+    self->ctx.scaleL1Buf_ = useScaleL1;
 }
 
 } // namespace Convolution3DBackpropFunc

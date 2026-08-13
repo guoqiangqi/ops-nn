@@ -25,6 +25,7 @@
 using AscendC::LoadData2DParams;
 using AscendC::LoadData3DParamsV2;
 using AscendC::MmadParams;
+using AscendC::TBuf;
 using AscendC::TPipe;
 using AscendC::TQue;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || __DAV_35_FAMILY__
@@ -72,16 +73,19 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, tailM_);
         DEFINE_STUCT_FIELD(uint32_t, tailN_);
         DEFINE_STUCT_FIELD(uint32_t, tailK_);
-        DEFINE_STUCT_TEMPLATE_FIELD(TQue, inQueL1A_, TPosition::A1, 2); // 有Preload, 队列深度2
-        DEFINE_STUCT_TEMPLATE_FIELD(TQue, inQueL1B_, TPosition::B1, 2);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, l0cPing_, TPosition::CO1, 1);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, l0cPong_, TPosition::CO1, 1);
         DEFINE_STUCT_FIELD(uint8_t, l0cPingPongFlag_);
-        DEFINE_STUCT_TEMPLATE_FIELD(TQue, biasL1Que_, TPosition::A1, 1);
-        DEFINE_STUCT_TEMPLATE_FIELD(TQue, scaleL1Que_, TPosition::A1, 1);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, biasBTQue_, TPosition::C2, 1);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0aBuf_, TPosition::A2);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0bBuf_, TPosition::B2);
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l1TBuf_, TPosition::A1);
+        DEFINE_STUCT_FIELD(LocalTensor<typename Intf::SrcAT>, a1L1Ping_);
+        DEFINE_STUCT_FIELD(LocalTensor<typename Intf::SrcAT>, a1L1Pong_);
+        DEFINE_STUCT_FIELD(LocalTensor<typename Intf::SrcBT>, b1L1Ping_);
+        DEFINE_STUCT_FIELD(LocalTensor<typename Intf::SrcBT>, b1L1Pong_);
+        DEFINE_STUCT_FIELD(uint8_t, a1PingPongFlag_);
+        DEFINE_STUCT_FIELD(uint8_t, b1PingPongFlag_);
         DEFINE_STUCT_FIELD(uint32_t, curLoadKbl1_);
         DEFINE_STUCT_FIELD(uint32_t, curNIdx_);
         DEFINE_STUCT_FIELD(uint64_t, curMIdx_);

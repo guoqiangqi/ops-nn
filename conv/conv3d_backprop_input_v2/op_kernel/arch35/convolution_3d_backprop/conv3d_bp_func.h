@@ -260,6 +260,8 @@ __aicore__ inline void InitParamsPart2(Intf* self)
     self->ctx.isLoadB1_ = true;
     self->ctx.isFreeA1_ = false;
     self->ctx.isFreeB1_ = false;
+    self->ctx.a1PingPongFlag_ = 0;
+    self->ctx.b1PingPongFlag_ = 0;
     self->ctx.isLastKSegment_ = false;
     self->ctx.needComputeFlag_ = true;
     self->ctx.realMSize_ = 0;
@@ -387,7 +389,8 @@ __aicore__ inline void InitBiasTque(Intf* self)
     uint32_t biasSize = self->ctx.tiling_->isBiasFullLoad ?
                             (DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::BiasT), 64) << 6) :
                             (DivCeil(self->ctx.tiling_->baseN * sizeof(typename Intf::BiasT), 64) << 6);
-    self->ctx.pipe_.InitBuffer(self->ctx.biasL1Que_, 1, biasSize);
+    // Bias L1 is allocated from l1TBuf_ at a fixed offset
+    // BT buffer uses separate TQue since it's in C2 position
     self->ctx.pipe_.InitBuffer(self->ctx.biasBTQue_, 1, biasSize);
 }
 
@@ -396,9 +399,7 @@ __aicore__ inline void InitScaleTque(Intf* self)
 {
     if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
         self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-        uint32_t scaleSize = DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::ScaleT), ONE_BLK_SIZE) *
-                             ONE_BLK_SIZE;
-        self->ctx.pipe_.InitBuffer(self->ctx.scaleL1Que_, 1, scaleSize);
+        // Scale L1 is allocated from l1TBuf_ at a fixed offset
     }
 }
 
@@ -414,19 +415,44 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
     ascendc_assert((usedBufferSize <= TOTAL_L1_SIZE), "l1 size exceeds limit");
 #endif
 
-    if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
-        if ASCEND_IS_AIC_SCALAR {
-            self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_, self->ctx.tiling_->bl1Pbuffer, bMatrixByteSize);
-        }
-    } else {
-        self->ctx.pipe_.InitBuffer(self->ctx.b1UbPing_, bMatrixByteSize);
-        if (self->ctx.tiling_->bl1Pbuffer > 1) {
-            self->ctx.pipe_.InitBuffer(self->ctx.b1UbPong_, bMatrixByteSize);
-        }
+    constexpr uint32_t L1_MAX_SIZE_910B_NO_BIAS = 512 * 1024;
+    constexpr uint32_t L1_MAX_SIZE_910B_HAS_BIAS = 511 * 1024;
+    constexpr uint32_t L1_BANK_SIZE = 256 * 1024;
+
+    uint32_t totalL1Size = hasBias ? L1_MAX_SIZE_910B_HAS_BIAS : L1_MAX_SIZE_910B_NO_BIAS;
+    if ASCEND_IS_AIC_SCALAR {
+        self->ctx.pipe_.InitBuffer(self->ctx.l1TBuf_, totalL1Size);
     }
 
+    uint32_t b1PingOffset = 0;
+    uint32_t a1PingOffset = bMatrixByteSize;
+    uint32_t biasL1Offset = a1PingOffset + aMatrixByteSize;
+
+    uint32_t b1PongOffset = L1_BANK_SIZE;
+    uint32_t a1PongOffset = b1PongOffset + bMatrixByteSize;
+    uint32_t scaleL1Offset = a1PongOffset + aMatrixByteSize;
+
     if ASCEND_IS_AIC_SCALAR {
-        self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, self->ctx.tiling_->al1Pbuffer, aMatrixByteSize);
+        self->ctx.b1L1Ping_ = self->ctx.l1TBuf_.template Get<typename Intf::SrcBT>()[b1PingOffset];
+        if (self->ctx.tiling_->bl1Pbuffer > 1) {
+            self->ctx.b1L1Pong_ = self->ctx.l1TBuf_.template Get<typename Intf::SrcBT>()[b1PongOffset];
+        }
+        self->ctx.a1L1Ping_ = self->ctx.l1TBuf_.template Get<typename Intf::SrcAT>()[a1PingOffset];
+        if (self->ctx.tiling_->al1Pbuffer > 1) {
+            self->ctx.a1L1Pong_ = self->ctx.l1TBuf_.template Get<typename Intf::SrcAT>()[a1PongOffset];
+        }
+        if (unlikely(hasBias)) {
+            self->ctx.biasL1Buf_ = self->ctx.l1TBuf_.template Get<typename Intf::BiasT>()[biasL1Offset];
+            InitBiasTque(self);
+        }
+        if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
+            self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            self->ctx.scaleL1Buf_ = self->ctx.l1TBuf_.template Get<typename Intf::ScaleT>()[scaleL1Offset];
+        }
+        InitScaleTque(self);
+        self->ctx.a1PingPongFlag_ = 0;
+        self->ctx.b1PingPongFlag_ = 0;
+
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
             uint32_t l0cSize = TOTAL_L0C_SIZE >> 1;
             self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, l0cSize);
@@ -436,10 +462,13 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         }
         self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
         self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
-        if (unlikely(hasBias)) {
-            InitBiasTque(self);
+    }
+
+    if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE || Intf::conv3dConfig.enableC04Flag) {
+        self->ctx.pipe_.InitBuffer(self->ctx.b1UbPing_, bMatrixByteSize);
+        if (self->ctx.tiling_->bl1Pbuffer > 1) {
+            self->ctx.pipe_.InitBuffer(self->ctx.b1UbPong_, bMatrixByteSize);
         }
-        InitScaleTque(self);
     }
 
     InitUbByteSize(self);
@@ -449,14 +478,10 @@ template <class Intf>
 static __aicore__ inline void FreeFullLoadL1Tensor(Intf* self)
 {
     if ASCEND_IS_AIC_SCALAR {
-        // 全载场景，如果Tensor已经被载入了，进行释放
         if (self->ctx.isB1FullLoadFlag_ && self->ctx.isFreeB1_ && !self->ctx.isLoadB1_) {
-            self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
             self->ctx.isLoadB1_ = true;
         }
-
         if (self->ctx.isA1FullLoadFlag_ && self->ctx.isFreeA1_ && !self->ctx.isLoadA1_) {
-            self->ctx.inQueL1A_.FreeTensor(self->ctx.cacheA1Buf_);
             self->ctx.isLoadA1_ = true;
         }
     }
@@ -806,7 +831,6 @@ struct FreeBiasTensor {
     static __aicore__ inline void call(Intf* self)
     {
         if ASCEND_IS_AIC_SCALAR {
-            self->ctx.biasL1Que_.FreeTensor(self->ctx.biasL1Buf_);
             self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
         }
     }
@@ -933,6 +957,8 @@ static __aicore__ inline void InitFirstIterState(Intf* self)
     self->ctx.isFirstIter_ = false;
     self->ctx.isLoadA1_ = true;
     self->ctx.isFreeA1_ = false;
+    self->ctx.a1PingPongFlag_ = 0;
+    self->ctx.b1PingPongFlag_ = 0;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         self->ctx.rearrangeHIndex_ = 0;
         self->ctx.rearrangeWIndex_ = 0;
@@ -1047,7 +1073,6 @@ struct IterateAll {
         if (unlikely(hasBias && self->ctx.tiling_->isBiasFullLoad)) {
             if (freeBiasFlag_) {
                 if ASCEND_IS_AIC_SCALAR {
-                    self->ctx.biasL1Que_.FreeTensor(self->ctx.biasL1Buf_);
                     self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
                 }
             }
@@ -1072,9 +1097,7 @@ struct IterateAll {
 
         if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
             self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-            if ASCEND_IS_AIC_SCALAR {
-                self->ctx.scaleL1Que_.FreeTensor(self->ctx.scaleL1Buf_);
-            }
+            // Scale L1 is part of l1TBuf_, no FreeTensor needed
         }
         self->ctx.isFirstIter_ = true;
     }
@@ -1146,22 +1169,14 @@ struct End {
     {
         CrossCoreWaitTailForMix<Intf>(self);
 
-        self->ctx.inQueL1A_.FreeAllEvent();
-        self->ctx.inQueL1B_.FreeAllEvent();
-
+        // l1TBuf_ is automatically managed by TPipe, no FreeAllEvent needed
         self->ctx.l0cPing_.FreeAllEvent();
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
             self->ctx.l0cPong_.FreeAllEvent();
         }
 
         if (unlikely(self->ctx.hasBias_)) {
-            self->ctx.biasL1Que_.FreeAllEvent();
             self->ctx.biasBTQue_.FreeAllEvent();
-        }
-
-        if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
-            self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-            self->ctx.scaleL1Que_.FreeAllEvent();
         }
 
         if (self->ctx.tiling_->hf32Flag) {

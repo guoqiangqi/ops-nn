@@ -137,7 +137,10 @@ static __aicore__ inline void ComputeL0AForKernelSplit(Intf* self, uint32_t l0aK
     if (unlikely(l0aKIdx == 0 &&
                  (!self->ctx.isA1FullLoadFlag_ || (self->ctx.isA1FullLoadFlag_ && self->ctx.isLoadA1_)))) {
         self->ctx.isLoadA1_ = false;
-        self->ctx.cacheA1Buf_ = self->ctx.inQueL1A_.template DeQue<typename Intf::SrcAT>();
+        if ASCEND_IS_AIC_SCALAR {
+            WaitFlag<HardEvent::MTE2_MTE1>(self->ctx.a1PingPongFlag_ & 1);
+        }
+        self->ctx.cacheA1Buf_ = (self->ctx.a1PingPongFlag_ & 1) ? self->ctx.a1L1Pong_ : self->ctx.a1L1Ping_;
     }
 
     LoadToA2<Intf>(self, self->ctx.cacheA1Buf_, l0a);
@@ -145,7 +148,10 @@ static __aicore__ inline void ComputeL0AForKernelSplit(Intf* self, uint32_t l0aK
     if ((l0aKIdx == curStepKa - 1) &&
         (!self->ctx.isA1FullLoadFlag_ || (self->ctx.isA1FullLoadFlag_ && self->ctx.isFreeA1_))) {
         self->ctx.isLoadA1_ = true;
-        self->ctx.inQueL1A_.FreeTensor(self->ctx.cacheA1Buf_);
+        if ASCEND_IS_AIC_SCALAR {
+            SetFlag<HardEvent::MTE1_MTE2>(self->ctx.a1PingPongFlag_ & 1);
+            self->ctx.a1PingPongFlag_ ^= 1;
+        }
     }
 }
 
@@ -154,13 +160,19 @@ static __aicore__ inline void ComputeL0A(Intf* self, uint32_t l0aKIdx, uint32_t 
                                          LocalTensor<typename Intf::SrcAT>& l0a)
 {
     if (unlikely(l0aKIdx == 0)) {
-        self->ctx.cacheA1Buf_ = self->ctx.inQueL1A_.template DeQue<typename Intf::SrcAT>();
+        if ASCEND_IS_AIC_SCALAR {
+            WaitFlag<HardEvent::MTE2_MTE1>(self->ctx.a1PingPongFlag_ & 1);
+        }
+        self->ctx.cacheA1Buf_ = (self->ctx.a1PingPongFlag_ & 1) ? self->ctx.a1L1Pong_ : self->ctx.a1L1Ping_;
     }
 
     LoadToA2<Intf>(self, self->ctx.cacheA1Buf_, l0a);
 
     if (l0aKIdx == curStepKa - 1) {
-        self->ctx.inQueL1A_.FreeTensor(self->ctx.cacheA1Buf_);
+        if ASCEND_IS_AIC_SCALAR {
+            SetFlag<HardEvent::MTE1_MTE2>(self->ctx.a1PingPongFlag_ & 1);
+            self->ctx.a1PingPongFlag_ ^= 1;
+        }
     }
 }
 
@@ -171,7 +183,10 @@ static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx
     if (unlikely(l0bKIdx == 0 &&
                  (!self->ctx.isB1FullLoadFlag_ || (self->ctx.isB1FullLoadFlag_ && self->ctx.isLoadB1_)))) {
         self->ctx.isLoadB1_ = false;
-        self->ctx.cacheB1Buf_ = self->ctx.inQueL1B_.template DeQue<typename Intf::SrcBT>();
+        if ASCEND_IS_AIC_SCALAR {
+            WaitFlag<HardEvent::MTE2_MTE1>(self->ctx.b1PingPongFlag_ & 1);
+        }
+        self->ctx.cacheB1Buf_ = (self->ctx.b1PingPongFlag_ & 1) ? self->ctx.b1L1Pong_ : self->ctx.b1L1Ping_;
     }
 
     LoadToB2<Intf, ksCoutFullLoad>(self, self->ctx.cacheB1Buf_, l0bKIdx, l0b);
@@ -179,7 +194,10 @@ static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx
     if ((l0bKIdx == curStepKb - 1) &&
         (!self->ctx.isB1FullLoadFlag_ || (self->ctx.isB1FullLoadFlag_ && self->ctx.isFreeB1_))) {
         self->ctx.isLoadB1_ = true;
-        self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
+        if ASCEND_IS_AIC_SCALAR {
+            SetFlag<HardEvent::MTE1_MTE2>(self->ctx.b1PingPongFlag_ & 1);
+            self->ctx.b1PingPongFlag_ ^= 1;
+        }
         if (hasBias && (!self->ctx.tiling_->isBiasFullLoad)) {
             self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
         }

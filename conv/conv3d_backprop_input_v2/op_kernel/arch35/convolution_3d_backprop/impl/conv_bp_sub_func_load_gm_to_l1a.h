@@ -503,14 +503,18 @@ __aicore__ inline void LoadToA1(Intf* self, uint32_t kIdx, uint32_t curDoutIdx, 
     if (!loadFlag || unlikely(kIdx >= self->ctx.kIter_ || (self->ctx.isA1FullLoadFlag_ && !self->ctx.isLoadA1_))) {
         return;
     }
-    LocalTensor<typename Intf::SrcAT> useA1Buf = self->ctx.inQueL1A_.template AllocTensor<typename Intf::SrcAT>();
+    // Use pre-allocated TBuf views instead of TQue AllocTensor
+    LocalTensor<typename Intf::SrcAT> useA1Buf = (self->ctx.a1PingPongFlag_ & 1) ? self->ctx.a1L1Pong_ :
+                                                                                   self->ctx.a1L1Ping_;
 
     if constexpr (Intf::Config::cType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
         LoadToA1ForDn2Nz<Intf, typename Intf::SrcAT, ksCoutFullLoad>(self, useA1Buf, kIdx, curDoutIdx);
     } else {
         LoadToA1ForNd2Nz<Intf, typename Intf::SrcAT>(self, useA1Buf, kIdx, curDoutIdx);
     }
-    self->ctx.inQueL1A_.EnQue(useA1Buf);
+    // Use SetFlag instead of EnQue for TBuf-based buffer management
+    SetFlag<HardEvent::MTE2_MTE1>(self->ctx.a1PingPongFlag_ & 1);
+    self->ctx.a1PingPongFlag_ ^= 1;
 }
 } // namespace Convolution3DBackpropFunc
 

@@ -429,7 +429,9 @@ __aicore__ inline void LoadGmDataToB1DHWCN2NzTranspose(Intf* self, uint32_t curC
 template <class Intf, class src1_T, bool ksCoutFullLoad>
 __aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkIdx)
 {
-    LocalTensor<typename Intf::SrcBT> useB1Buf = self->ctx.inQueL1B_.template AllocTensor<typename Intf::SrcBT>();
+    // Use pre-allocated TBuf views instead of TQue AllocTensor
+    LocalTensor<typename Intf::SrcBT> useB1Buf = (self->ctx.b1PingPongFlag_ & 1) ? self->ctx.b1L1Pong_ :
+                                                                                   self->ctx.b1L1Ping_;
 
     uint32_t curCinIdx = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
     uint32_t curCinSize = CalcCurCinSizeB1(self, curCinIdx);
@@ -481,7 +483,9 @@ __aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkI
         }
     }
 
-    self->ctx.inQueL1B_.EnQue(useB1Buf);
+    // Use SetFlag instead of EnQue for TBuf-based buffer management
+    SetFlag<HardEvent::MTE2_MTE1>(self->ctx.b1PingPongFlag_ & 1);
+    self->ctx.b1PingPongFlag_ ^= 1;
 }
 
 template <class Intf, class src1_T, bool ksCoutFullLoad>
