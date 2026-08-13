@@ -52,6 +52,11 @@ constexpr uint32_t ACC_SLOT_NUM = 2;
 // 载入，最远读到 3 * VL_FP32 - numC0，多留一个 VL 宽的保护槽以免越出 accBuf_。
 // Host 侧 accBytes 按同一常量计算，两侧必须一致。
 constexpr uint32_t ACC_BUF_SLOT_NUM = ACC_SLOT_NUM + 1;
+// 二级累加的组大小：每累够 ACC_GROUP 个 chunk 就把寄存器里的局部累加器汇进 UB 累加器，
+// 把线性依赖链从 rows*chunks 降到 max(ACC_GROUP, rows*chunks/ACC_GROUP)。取值依据见
+// AccumulateRows 的注释（8 与 16 都能与竞品树形归约持平，32 起退化，故取 8）。
+// 纯寄存器级，不占 UB，不影响 accBuf_ 的槽数。
+constexpr uint16_t ACC_GROUP = 8;
 
 template <typename T_X, bool C0_PACKED>
 class BN3DTrainingReduceDenseChannel {
@@ -210,6 +215,22 @@ private:
     }
 
     // ---------- VF：把 UB 中 rows 行、每行 validLen 个有效元素累进 UB 累加器 ----------
+    //
+    // ★二级累加★：不直接往 accSum / accSq 上累，先攒进寄存器里的 locSum / locSq，
+    // 每 ACC_GROUP 次 chunk 汇一次。理由是数值而非性能：
+    //
+    //   单级累加时每个 lane 上是一条长度为 rows * chunks 的线性依赖链（典型 2048），
+    //   fp32 全正序列线性累加的相对误差随链长线性增长；竞品 torch.sum 走的是树形
+    //   归约，误差只随 log 增长。实测 (4,3,32768) / bf16 / 区间(0.01,0.1) 上
+    //   cross_check 的 mare ratio 达 117（阈值 5.0），即我们比竞品差两个数量级。
+    //
+    //   二级累加把链长从 rows*chunks 降到 max(ACC_GROUP, rows*chunks/ACC_GROUP)。
+    //   数值模型（同分布同链长）：ratio 117 → 1.0，与树形归约持平。ACC_GROUP 取 8
+    //   即已收敛（16 同样是 1.0，32 退化到 11.7），故取 8 不再加大——加大只会
+    //   让 loc 那一级自己变成长链。
+    //
+    //   代价是每 ACC_GROUP 次 chunk 多 2 次 Add + 2 次 Duplicate（约 +17% 向量指令）。
+    //   本算子是访存瓶颈（一遍读 x、写回极小），这点开销被 MTE2 掩住。
     __aicore__ inline void AccumulateRows(__local_mem__ T_X* xUb, __local_mem__ float* accUb, uint16_t rows,
                                           uint32_t rowStride, uint32_t validLen)
     {
@@ -218,13 +239,20 @@ private:
         {
             RegTensor<float> accSum;
             RegTensor<float> accSq;
+            RegTensor<float> locSum;
+            RegTensor<float> locSq;
             RegTensor<float> x;
             RegTensor<float> xSquare;
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
 
             DataCopy<float, LoadDist::DIST_NORM>(accSum, accUb);
             DataCopy<float, LoadDist::DIST_NORM>(accSq, accUb + VL_FP32);
+            Duplicate(locSum, static_cast<float>(0.0), pregFull);
+            Duplicate(locSq, static_cast<float>(0.0), pregFull);
 
+            // 组计数器跨行连续，不在行边界重置：R0 很小时（chunks == 1）每行只有一个
+            // chunk，若按行分组则二级累加退化为无效——链长仍等于 rows。
+            uint16_t cnt = 0;
             for (uint16_t i = 0; i < rows; ++i) {
                 const uint32_t baseOffset = i * rowStride;
                 uint32_t width = validLen; // UpdateMask 按引用逐次消耗，故每行重置
@@ -234,11 +262,23 @@ private:
                     // 尾块无效 lane 先清零，再以全掩码累加。
                     // 不能直接用 preg 累加：ZEROING 语义会把累加器在无效 lane 上清掉。
                     ShiftLefts((RegTensor<uint32_t>&)x, (RegTensor<uint32_t>&)x, static_cast<int16_t>(0), preg);
-                    Add(accSum, accSum, x, pregFull);
+                    Add(locSum, locSum, x, pregFull);
                     Mul(xSquare, x, x, pregFull); // 已清零的 lane 平方后仍为 0，不污染 Σx²
-                    Add(accSq, accSq, xSquare, pregFull);
+                    Add(locSq, locSq, xSquare, pregFull);
+                    ++cnt;
+                    if (cnt == ACC_GROUP) {
+                        Add(accSum, accSum, locSum, pregFull);
+                        Add(accSq, accSq, locSq, pregFull);
+                        Duplicate(locSum, static_cast<float>(0.0), pregFull);
+                        Duplicate(locSq, static_cast<float>(0.0), pregFull);
+                        cnt = 0;
+                    }
                 }
             }
+            // 收尾：最后一组不满 ACC_GROUP 也要汇进去（cnt == 0 时 loc 恒为 0，加了无害，
+            // 不加分支可省一次标量判断）。
+            Add(accSum, accSum, locSum, pregFull);
+            Add(accSq, accSq, locSq, pregFull);
 
             DataCopy<float, StoreDist::DIST_NORM>(accUb, accSum, pregFull);
             DataCopy<float, StoreDist::DIST_NORM>(accUb + VL_FP32, accSq, pregFull);
