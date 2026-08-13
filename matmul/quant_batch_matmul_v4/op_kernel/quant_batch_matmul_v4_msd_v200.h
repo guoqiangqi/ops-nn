@@ -899,6 +899,15 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 DumpTensor(mmOutUb[768], 61, 8);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
+            /* P15 (desc=63/64): core1 (nIdx=1) VDEQ16 output and its scale.
+             * Multi-core shows col 256+ = inf; check if core1 VDEQ16 wrote
+             * valid data or scale is garbage. */
+            if (GetBlockIdx() == 1 && cubeCount_ == 0 && loopK == 0) {
+                AscendC::PipeBarrier<PIPE_ALL>();
+                DumpTensor(mmOutUb[0], 63, 16);
+                DumpTensor(grpScale, 64, 8);
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
 #endif
 
             if (loopK == 0) {
