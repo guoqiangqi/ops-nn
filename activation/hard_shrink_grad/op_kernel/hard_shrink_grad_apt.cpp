@@ -14,20 +14,23 @@
  * \file hard_shrink_grad_apt.cpp
  * \brief HardShrinkGrad kernel entry (arch35)
  *
+ * def 驱动 dtype 模式: dtype 由 _def.cpp 的 DataType profile 展开为 DTYPE_GRADIENTS 编译宏,
+ * kernel 通过该宏获取实际类型 T, 不再从 TilingKey 模板参数获取。
+ *
  * Template parameters (matching hard_shrink_grad_tiling_key.h):
- *   - D_T_X: Data type, from ASCENDC_TPL_DATATYPE_DECL
  *   - BUFFER_MODE: Buffer mode (0=single, 1=double), from ASCENDC_TPL_UINT_DECL
  */
 
 #include "arch35/hard_shrink_grad.h"
 
-template <typename D_T_X, int BUFFER_MODE>
+template <int BUFFER_MODE>
 __global__ __aicore__ void hard_shrink_grad(GM_ADDR selfGrad, GM_ADDR self, GM_ADDR out, GM_ADDR workspace,
                                             GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(HardShrinkGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(HardShrinkGradTilingData, tilingData, tiling);
-    NsHardShrinkGrad::HardShrinkGrad<D_T_X, BUFFER_MODE> op;
+    using T = DTYPE_GRADIENTS;
+    NsHardShrinkGrad::HardShrinkGrad<T, BUFFER_MODE> op;
     op.Init(selfGrad, self, out, &tilingData);
     op.Process();
 }

@@ -20,6 +20,7 @@
 #include "opdev/op_log.h"
 #include "opdev/platform.h"
 #include "opdev/tensor_view_utils.h"
+#include "op_api/aclnn_util.h"
 #include "aclnn_shrink.h"
 
 using namespace op;
@@ -28,6 +29,12 @@ extern "C" {
 #endif
 
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16};
+
+static bool IsPrivateFormat(ge::Format format)
+{
+    return format == ge::FORMAT_NC1HWC0 || format == ge::FORMAT_FRACTAL_Z || format == ge::FORMAT_NDC1HWC0 ||
+           format == ge::FORMAT_FRACTAL_Z_3D || format == ge::FORMAT_FRACTAL_NZ || format == ge::FORMAT_NC1HWC0_C04;
+}
 
 static bool CheckDtypeValid(const aclTensor* self, const aclTensor* out)
 {
@@ -64,9 +71,14 @@ static inline bool CheckLambdValue(const aclScalar* lambd)
 
 inline static bool CheckFormat(const aclTensor* self, const aclTensor* out)
 {
-    if (op::IsPrivateFormat(self->GetStorageFormat())) {
-        OP_LOGW("Format only support ND、NCHW、NHWC、HWCN、NDHWC、NCDHW、NCL. Actual: self:[%s], output:[%s] ",
-                op::ToString(self->GetViewFormat()).GetString(), op::ToString(out->GetViewFormat()).GetString());
+    const auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+        OP_CHECK(!::IsPrivateFormat(self->GetStorageFormat()),
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Shrink does not support private input format on RegBase."),
+                 return false);
+        OP_CHECK(!::IsPrivateFormat(out->GetStorageFormat()),
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Shrink does not support private output format on RegBase."),
+                 return false);
     }
     OP_CHECK(self->GetViewFormat() == out->GetViewFormat(),
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of input and output should be equal, self [%s], output [%s].",
