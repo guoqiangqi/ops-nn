@@ -53,9 +53,11 @@ private:
                                                  uint64_t maxM, uint64_t maxSingleCoreMByL0C);
     bool HasSupportedSmallKernelDimensions() const;
     bool HasSupportedSmallKernelFormats() const;
+    bool HasSupportedSmallKernelGroupProfile() const;
     bool HasSupportedSmallKernelPadding() const;
     bool HasSmallKernelComputationBudget() const;
     bool HasSmallKernelBufferBudget() const;
+    bool HasSmallKernelGroupUbBudget() const;
     // for small kernel optimize
     uint64_t CalSmallKernelLocalHo(uint64_t maxM, uint64_t wi, uint64_t hk, uint64_t dilationH, uint64_t hoExpand);
     uint64_t CalcSmallKernelA1Size(uint64_t baseM) const;
