@@ -19,7 +19,7 @@
 
 #include "kernel_operator.h"
 #include "adv_api/math/power.h"
-#include "inplace_apply_ftrl_v2_tiling_struct.h"
+#include "inplace_apply_ftrl_v2_tiling_key.h"
 
 namespace NsInplaceApplyFtrl {
 using namespace AscendC;
