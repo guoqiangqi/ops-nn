@@ -14,7 +14,7 @@
  */
 #pragma once
 
-#include "blaze/gemm/kernel/kernel_qbmm_streamk.h"
+#include "blaze/gemm/kernel/kernel_qbmm_mx_streamk.h"
 #include "blaze/epilogue/block/block_epilogue_matmul_streamk.h"
 #include "blaze/gemm/block/block_scheduler_matmul_streamk.h"
 #include "blaze/gemm/block/block_mmad_qbmm_mx.h"
