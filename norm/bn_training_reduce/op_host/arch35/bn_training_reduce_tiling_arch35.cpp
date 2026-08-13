@@ -1,6 +1,17 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 #include "bn_training_reduce_tiling_arch35.h"
 
 #include "bn_training_reduce_tiling_public.h"
+#include <algorithm>
 #include <limits>
 
 #include "op_common/op_host/util/platform_util.h"
@@ -13,6 +24,101 @@
 
 namespace optiling {
 namespace {
+constexpr int64_t kSmallRTileChannels = 64;
+constexpr int64_t kBlockBytes = 32;
+
+int64_t DTypeBytes(BNTrainingReducePublicDType dtype)
+{
+    if (dtype == BNTrainingReducePublicDType::FLOAT32) {
+        return 4;
+    }
+    if (dtype == BNTrainingReducePublicDType::FLOAT16 || dtype == BNTrainingReducePublicDType::BFLOAT16) {
+        return 2;
+    }
+    return 0;
+}
+
+int64_t AlignBytes(int64_t bytes) { return (bytes + kBlockBytes - 1) / kBlockBytes * kBlockBytes; }
+
+bool IsFirstRoundSmallR(int64_t reduceLen)
+{
+    return reduceLen == 1 || reduceLen == 3 || reduceLen == 10 || reduceLen == 17;
+}
+
+bool TryBuildSmallRConfig(const BNTrainingReducePublicInputs& inputs, BNTrainingReducePublicResult& result)
+{
+    const int64_t n = inputs.shape[0];
+    const int64_t channels = inputs.shape[1];
+    const int64_t h = inputs.shape[2];
+    const int64_t w = inputs.shape[3];
+    const int64_t dtypeBytes = DTypeBytes(inputs.inputDtype);
+    if (!inputs.inputPresent || inputs.rank != 4 || inputs.format != BNTrainingReducePublicFormat::NCHW || n != 1 ||
+        channels <= 0 || h <= 0 || w <= 0 || dtypeBytes == 0 || inputs.coreNum <= 0 || inputs.ubSize <= 0 ||
+        h > std::numeric_limits<int64_t>::max() / w) {
+        return false;
+    }
+    const int64_t reduceLen = h * w;
+    if (!IsFirstRoundSmallR(reduceLen)) {
+        return false;
+    }
+
+    const int64_t inputBytes = AlignBytes(kSmallRTileChannels * reduceLen * dtypeBytes);
+    const int64_t outputBytes = AlignBytes(kSmallRTileChannels * static_cast<int64_t>(sizeof(float)));
+    if (inputBytes > inputs.ubSize || outputBytes > inputs.ubSize - inputBytes ||
+        outputBytes > inputs.ubSize - inputBytes - outputBytes) {
+        return false;
+    }
+
+    const int64_t tileCount = (channels + kSmallRTileChannels - 1) / kSmallRTileChannels;
+    const int32_t usedCores = static_cast<int32_t>(std::min<int64_t>(tileCount, inputs.coreNum));
+    if (usedCores <= 0) {
+        return false;
+    }
+    const int64_t smallLoops = tileCount / usedCores;
+    const int32_t bigCores = static_cast<int32_t>(tileCount % usedCores);
+
+    result.status = BNTrainingReducePublicStatus::SUCCESS;
+    result.emptyKind = BNTrainingReduceEmptyKind::NORMAL;
+    result.tilingKey = 6;
+    result.blockDim = static_cast<uint32_t>(usedCores);
+    result.workspaceSize = inputs.systemWorkspaceSize;
+    result.scheduleMode = 0;
+    result.ubGatePassed = true;
+    result.cacheGatePassed = true;
+    auto& td = result.tilingData;
+    td.axisNum = 2;
+    for (int32_t i = 0; i < MAX_PATTERN_RANK; ++i) {
+        td.axisShape[i] = 1;
+        td.axisStride[i] = 0;
+    }
+    td.axisShape[0] = channels;
+    td.axisShape[1] = reduceLen;
+    td.axisStride[0] = reduceLen;
+    td.axisStride[1] = 1;
+    td.aLoopCntTotal = tileCount;
+    td.aSplitChunkCnt = tileCount;
+    td.aBigCoreLoopCnt = smallLoops + (bigCores > 0 ? 1 : 0);
+    td.aSmallCoreLoopCnt = smallLoops;
+    td.aBigCoreCnt = bigCores;
+    td.usedCoreNum = usedCores;
+    td.aSplitAxisIdx = 0;
+    td.rSplitAxisIdx = 1;
+    td.aUbFactor = kSmallRTileChannels;
+    td.aUbFactorAlign = kSmallRTileChannels;
+    td.rUbFactor = reduceLen;
+    td.rUbFactorAlign = reduceLen;
+    td.innerAProd = 1;
+    td.innerAProdAlign = 1;
+    td.innerRProd = 1;
+    td.innerRProdAlign = 1;
+    td.rLoopCntTotal = 1;
+    td.preReduceUbSize = inputBytes;
+    td.postReduceUbSize = outputBytes;
+    td.tmpBufUbSize = outputBytes;
+    td.cacheBufUbSize = 0;
+    td.rGroupCnt = 0;
+    return true;
+}
 
 BNTrainingReducePublicDType ConvertDType(ge::DataType dtype)
 {
@@ -28,12 +134,10 @@ BNTrainingReducePublicDType ConvertDType(ge::DataType dtype)
     }
 }
 
-bool NormalizeOutputShape(const gert::Shape& outputShape,
-                          int32_t& rank, int64_t& channel)
+bool NormalizeOutputShape(const gert::Shape& outputShape, int32_t& rank, int64_t& channel)
 {
     const size_t outputRank = outputShape.GetDimNum();
-    if (outputRank > static_cast<size_t>(
-                         std::numeric_limits<int32_t>::max())) {
+    if (outputRank > static_cast<size_t>(std::numeric_limits<int32_t>::max())) {
         return false;
     }
 
@@ -41,16 +145,14 @@ bool NormalizeOutputShape(const gert::Shape& outputShape,
     channel = rank == 1 ? outputShape.GetDim(0) : 0;
     // ACLNN uses an internal NCHW view and squeezes it back to the public
     // one-dimensional (C) output after the AICore launch.
-    if (rank == 4 && outputShape.GetDim(0) == 1 &&
-        outputShape.GetDim(2) == 1 && outputShape.GetDim(3) == 1) {
+    if (rank == 4 && outputShape.GetDim(0) == 1 && outputShape.GetDim(2) == 1 && outputShape.GetDim(3) == 1) {
         rank = 1;
         channel = outputShape.GetDim(1);
     }
     return true;
 }
 
-bool PopulateInterfaceInputs(gert::TilingContext* context,
-                             BNTrainingReducePublicInputs& inputs)
+bool PopulateInterfaceInputs(gert::TilingContext* context, BNTrainingReducePublicInputs& inputs)
 {
     const auto* inputShape = context->GetInputShape(0);
     const auto* inputDesc = context->GetInputDesc(0);
@@ -61,8 +163,7 @@ bool PopulateInterfaceInputs(gert::TilingContext* context,
 
     const auto& xShape = inputShape->GetStorageShape();
     const size_t inputRank = xShape.GetDimNum();
-    if (inputRank > static_cast<size_t>(
-                        std::numeric_limits<int32_t>::max())) {
+    if (inputRank > static_cast<size_t>(std::numeric_limits<int32_t>::max())) {
         return false;
     }
     inputs.rank = static_cast<int32_t>(inputRank);
@@ -72,38 +173,33 @@ bool PopulateInterfaceInputs(gert::TilingContext* context,
         }
     }
     const ge::Format storageFormat = inputDesc->GetStorageFormat();
-    inputs.format =
-        storageFormat == ge::FORMAT_NCHW || storageFormat == ge::FORMAT_ND
-            ? BNTrainingReducePublicFormat::NCHW
-            : BNTrainingReducePublicFormat::NHWC;
+    inputs.format = storageFormat == ge::FORMAT_NCHW || storageFormat == ge::FORMAT_ND ?
+                        BNTrainingReducePublicFormat::NCHW :
+                        BNTrainingReducePublicFormat::NHWC;
     inputs.inputDtype = ConvertDType(inputDesc->GetDataType());
 
     const auto* sumShape = context->GetOutputShape(0);
     const auto* squareSumShape = context->GetOutputShape(1);
     const auto* sumDesc = context->GetOutputDesc(0);
     const auto* squareSumDesc = context->GetOutputDesc(1);
-    if (sumShape == nullptr || squareSumShape == nullptr ||
-        sumDesc == nullptr || squareSumDesc == nullptr) {
+    if (sumShape == nullptr || squareSumShape == nullptr || sumDesc == nullptr || squareSumDesc == nullptr) {
         return false;
     }
 
     const auto& sumStorageShape = sumShape->GetStorageShape();
-    if (!NormalizeOutputShape(sumStorageShape, inputs.sumRank,
-                              inputs.sumDim0)) {
+    if (!NormalizeOutputShape(sumStorageShape, inputs.sumRank, inputs.sumDim0)) {
         return false;
     }
     inputs.sumDtype = ConvertDType(sumDesc->GetDataType());
     const auto& squareSumStorageShape = squareSumShape->GetStorageShape();
-    if (!NormalizeOutputShape(squareSumStorageShape, inputs.squareSumRank,
-                              inputs.squareSumDim0)) {
+    if (!NormalizeOutputShape(squareSumStorageShape, inputs.squareSumRank, inputs.squareSumDim0)) {
         return false;
     }
     inputs.squareSumDtype = ConvertDType(squareSumDesc->GetDataType());
     return true;
 }
 
-bool PopulatePlatformInputs(gert::TilingContext* context,
-                            BNTrainingReducePublicInputs& inputs)
+bool PopulatePlatformInputs(gert::TilingContext* context, BNTrainingReducePublicInputs& inputs)
 {
     auto* platformInfo = context->GetPlatformInfo();
     if (platformInfo == nullptr) {
@@ -114,20 +210,16 @@ bool PopulatePlatformInputs(gert::TilingContext* context,
     uint64_t ubSize = 0;
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     inputs.ubSize = static_cast<int64_t>(ubSize);
-    inputs.blockSize =
-        static_cast<int64_t>(Ops::Base::GetUbBlockSize(context));
-    inputs.cacheLineSize =
-        static_cast<int64_t>(Ops::Base::GetCacheLineSize(context));
-    inputs.vectorSize =
-        static_cast<int64_t>(Ops::Base::GetVRegSize(context));
+    inputs.blockSize = static_cast<int64_t>(Ops::Base::GetUbBlockSize(context));
+    inputs.cacheLineSize = static_cast<int64_t>(Ops::Base::GetCacheLineSize(context));
+    inputs.vectorSize = static_cast<int64_t>(Ops::Base::GetVRegSize(context));
     inputs.systemWorkspaceSize = platform.GetLibApiWorkSpaceSize();
     return true;
 }
 
 bool IsLegalTilingKey(int64_t tilingKey)
 {
-    return tilingKey == 0 || tilingKey == 1 || tilingKey == 2 ||
-           tilingKey == 4 || tilingKey == 5;
+    return tilingKey == 0 || tilingKey == 1 || tilingKey == 2 || tilingKey == 4 || tilingKey == 5 || tilingKey == 6;
 }
 
 } // namespace
@@ -140,14 +232,14 @@ ge::graphStatus TilingFunc(gert::TilingContext* context)
 
     OP_LOGI(context->GetNodeName(), "Enter TilingFunc");
     BNTrainingReducePublicInputs inputs;
-    if (!PopulateInterfaceInputs(context, inputs) ||
-        !PopulatePlatformInputs(context, inputs)) {
+    if (!PopulateInterfaceInputs(context, inputs) || !PopulatePlatformInputs(context, inputs)) {
         return ge::GRAPH_FAILED;
     }
-    const BNTrainingReducePublicResult result =
-        ComputeBNTrainingReducePublicTiling(inputs);
-    if (result.status != BNTrainingReducePublicStatus::SUCCESS ||
-        !IsLegalTilingKey(result.tilingKey)) {
+    BNTrainingReducePublicResult result;
+    if (!TryBuildSmallRConfig(inputs, result)) {
+        result = ComputeBNTrainingReducePublicTiling(inputs);
+    }
+    if (result.status != BNTrainingReducePublicStatus::SUCCESS || !IsLegalTilingKey(result.tilingKey)) {
         return ge::GRAPH_FAILED;
     }
 
@@ -156,12 +248,10 @@ ge::graphStatus TilingFunc(gert::TilingContext* context)
     if (tilingData == nullptr || workspaceSizes == nullptr) {
         return ge::GRAPH_FAILED;
     }
-    if (result.scheduleMode == 1 &&
-        context->SetScheduleMode(1) != ge::GRAPH_SUCCESS) {
+    if (result.scheduleMode == 1 && context->SetScheduleMode(1) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    if (context->SetTilingKey(static_cast<uint64_t>(result.tilingKey)) !=
-            ge::GRAPH_SUCCESS ||
+    if (context->SetTilingKey(static_cast<uint64_t>(result.tilingKey)) != ge::GRAPH_SUCCESS ||
         context->SetBlockDim(result.blockDim) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
