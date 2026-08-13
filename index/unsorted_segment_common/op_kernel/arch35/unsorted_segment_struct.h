@@ -47,6 +47,19 @@ struct UnsortedSegmentSimdSplitColTilingData {
     uint64_t baseA;
 };
 
+// prod v10: SplitCol input 行分核(整数专用)。仅 UnsortedSegmentProd 使用,
+// max/min/sum 不引用本结构体。
+struct UnsortedSegmentProdInputPartTilingData {
+    uint64_t inputOuterDim;
+    uint64_t outputOuterDim;
+    uint64_t innerDim;
+    uint64_t normRowNum;   // 每核负责的 input 行数
+    uint64_t baseS;        // 单次 CopyIn 的 input 行数
+    uint64_t partCoreNum;  // stage1 实际产出部分积的核数(= merge 需累乘的份数)
+    uint64_t mergeNormNum; // stage2 每核负责的 output 元素数(innerAlign 的整数倍)
+    uint64_t mergeChunk;   // stage2 单次 merge 的元素数(innerAlign 的整数倍)
+};
+
 struct UnsortedSegmentSimdNonSortTilingData {
     uint64_t inputOuterDim;
     uint64_t outputOuterDim;
@@ -89,6 +102,17 @@ struct UnsortedSegmentOutFlTilingData {
     uint64_t parallelNum;
     uint64_t oneRowOutNumAlign;
     uint64_t accStride;
+};
+
+// prod v13: segment 排序归约(全局并行归并排序 + 每核连续段累乘)。仅 UnsortedSegmentProd 使用,
+// max/min/sum 不引用本结构体。语义: 按 segment_ids 全局排序后, 每核按 count-balanced 位置区间
+// 拥有若干 segment, 对各自 segment 的 input 行整行连乘, 独占写 output(零 CAS)。
+struct UnsortedSegmentProdSegmentSortTilingData {
+    uint64_t blockNum;            // 实际使用的核数
+    uint64_t blockTilingSize;     // 每个前置核负责的 x 元素数 = perCoreRows × innerDim
+    uint64_t tailBlockTilingSize; // 末核负责的 x 元素数
+    uint64_t innerDim;            // 每个 segment 的元素数(x/output 的行宽)
+    uint64_t outputOuterDim;      // output 行数(= segment 数, 亦为 segment_id 上界)
 };
 
 } // namespace UnsortedSegment
