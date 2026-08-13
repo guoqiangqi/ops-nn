@@ -17,6 +17,7 @@
 #include "inplace_add_tiling_data.h"
 #include "simt_api/common_functions.h"
 #include "simt_api/asc_simt.h"
+#include "simt_api/device_sync_functions.h"
 #include <limits>
 #include <type_traits>
 
@@ -71,34 +72,143 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void InplaceAddCompu
         return;
     }
 
-    for (int64_t row = startRow; row < endRow; ++row) {
-        int64_t rowBase = row * rowSize;
-        int64_t offset = static_cast<int64_t>(threadIdx.x);
-        while (offset < rowSize) {
-            yGm[rowBase + offset] = xGm[rowBase + offset];
-            if (rowSize - offset <= static_cast<int64_t>(THREAD_NUM)) {
-                break;
-            }
-            offset += static_cast<int64_t>(THREAD_NUM);
-        }
+    const int64_t threadId = static_cast<int64_t>(threadIdx.x);
+    const int64_t threadNum = static_cast<int64_t>(THREAD_NUM);
+
+    // Copy phase. The core's rows are flattened into one element range so that
+    // thread occupancy no longer depends on rowSize: a rank-1 tensor has
+    // rowSize == 1, which used to leave 1023 of the 1024 threads idle on every
+    // row and turned the copy into one element per iteration.
+    const int64_t copyBase = startRow * rowSize;
+    const int64_t copyCount = (endRow - startRow) * rowSize;
+    for (int64_t offset = threadId; offset < copyCount; offset += threadNum) {
+        yGm[copyBase + offset] = xGm[copyBase + offset];
     }
 
-    for (int64_t kIdx = 0; kIdx < static_cast<int64_t>(k); ++kIdx) {
+    // The two phases touch the same rows, so the block must finish copying before
+    // any thread starts accumulating; without this a fast warp could add into a
+    // row that a slower warp then overwrites with the pristine x value.
+    asc_syncthreads();
+
+    // Accumulate phase. The block is split into groups of `groupSize` threads;
+    // each group owns whole indices and its threads share the row.
+    //
+    // The original code was the groupSize == THREAD_NUM special case: the whole
+    // block walked one index at a time, so the scan was serial and every
+    // iteration paid a full, unpipelined GM round trip for indicesGm[kIdx]
+    // (measured at ~0.92us, which made the kernel's cost a function of K alone --
+    // 60ms at K = 65536 regardless of dtype or shape).
+    //
+    // groupSize is the largest power of two with groupSize * k <= THREAD_NUM, so
+    // the two ends behave sensibly and the middle interpolates:
+    //   k >= THREAD_NUM -> groupSize 1: every thread owns its own indices and the
+    //                      scan is THREAD_NUM-way parallel.
+    //   k <= 1          -> groupSize THREAD_NUM: the whole block shares one row,
+    //                      exactly the original behaviour.
+    // Sizing instead from the number of indices *expected* to survive the row
+    // filter was tried and measured worse overall (mean folded G/N 1.43 -> 1.02):
+    // it idles most of the block on the many-cores-few-matches shapes.
+    int64_t claimed = static_cast<int64_t>(k);
+    if (claimed < 1) {
+        claimed = 1;
+    }
+    int64_t groupSize = 1;
+    int32_t groupShift = 0;
+    while (groupSize * 2 * claimed <= threadNum) {
+        groupSize *= 2;
+        ++groupShift;
+    }
+    // groupSize is a power of two by construction, so the split is a shift and a
+    // mask; a runtime divide here costs more than the work it schedules.
+    const int64_t groupCount = threadNum >> groupShift;
+    const int64_t groupId = threadId >> groupShift;
+    const int64_t laneId = threadId & (groupSize - 1);
+
+    // Staging the index loads INDEX_BATCH at a time to overlap their latency was
+    // tried and measured worse everywhere (mean G/N 1.02 -> 0.78): the batch array
+    // costs registers and breaks the coalescing of the straight-line scan.
+    const int64_t kCount = static_cast<int64_t>(k);
+    for (int64_t kIdx = groupId; kIdx < kCount; kIdx += groupCount) {
         int64_t dstRow = NormalizeIndex(indicesGm[kIdx], n);
         if (dstRow < startRow || dstRow >= endRow) {
             continue;
         }
         int64_t vBase = kIdx * rowSize;
-        int64_t yBase = static_cast<int64_t>(dstRow) * rowSize;
-        int64_t offset = static_cast<int64_t>(threadIdx.x);
-        while (offset < rowSize) {
+        int64_t yBase = dstRow * rowSize;
+        for (int64_t offset = laneId; offset < rowSize; offset += groupSize) {
             yGm[yBase + offset] = AddValue(yGm[yBase + offset], vGm[vBase + offset]);
-            if (rowSize - offset <= static_cast<int64_t>(THREAD_NUM)) {
-                break;
-            }
-            offset += static_cast<int64_t>(THREAD_NUM);
         }
     }
+}
+
+// Column split, used when the tensor has fewer rows than there are cores.
+//
+// The row split above hands each core a range of rows, so a 16-row tensor puts
+// work on 16 of the 56 cores and idles the other 40 -- measured at 388us for a
+// 16 x 65536 int32 case, an effective 31 GB/s against the 1122 GB/s the copy
+// reaches when every core is busy. Splitting the row instead of the tensor keeps
+// all of them fed: core c owns columns [colStart, colEnd) of *every* row.
+//
+// Ownership is still disjoint across cores -- a core only ever touches its own
+// columns, in both phases -- so this needs no cross-core barrier, unlike an index
+// split (see the performance record for why that route is blocked).
+template <typename T>
+__simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void InplaceAddComputeByColumn(
+    int64_t colStart, int64_t colEnd, int32_t n, int32_t k, int64_t rowSize, int32_t groupShift, __gm__ T* xGm,
+    __gm__ int32_t* indicesGm, __gm__ T* vGm, __gm__ T* yGm)
+{
+    const int64_t colWidth = colEnd - colStart;
+    if (colWidth <= 0) {
+        return;
+    }
+    const int64_t threadId = static_cast<int64_t>(threadIdx.x);
+    const int64_t threadNum = static_cast<int64_t>(THREAD_NUM);
+
+    // Copy phase. The core's slice is n segments of colWidth elements; flattening
+    // them costs one divide per element but keeps every thread busy even when the
+    // slice is narrower than the block, which is the whole point of this path.
+    const int64_t copyTotal = static_cast<int64_t>(n) * colWidth;
+    for (int64_t element = threadId; element < copyTotal; element += threadNum) {
+        const int64_t row = element / colWidth;
+        const int64_t index = row * rowSize + colStart + (element - row * colWidth);
+        yGm[index] = xGm[index];
+    }
+
+    asc_syncthreads();
+
+    // Accumulate phase. Every index lands somewhere in this core's columns -- there
+    // is no row-ownership filter to fail -- so the group size follows k directly,
+    // exactly as in the row split.
+    const int64_t groupSize = static_cast<int64_t>(1) << groupShift;
+    const int64_t groupCount = threadNum >> groupShift;
+    const int64_t groupId = threadId >> groupShift;
+    const int64_t laneId = threadId & (groupSize - 1);
+
+    const int64_t kCount = static_cast<int64_t>(k);
+    for (int64_t kIdx = groupId; kIdx < kCount; kIdx += groupCount) {
+        const int64_t yBase = NormalizeIndex(indicesGm[kIdx], n) * rowSize;
+        const int64_t vBase = kIdx * rowSize;
+        for (int64_t offset = colStart + laneId; offset < colEnd; offset += groupSize) {
+            yGm[yBase + offset] = AddValue(yGm[yBase + offset], vGm[vBase + offset]);
+        }
+    }
+}
+
+// Largest power of two with groupSize * k <= THREAD_NUM.
+__aicore__ inline int32_t PickGroupShift(int32_t k)
+{
+    const int64_t threadNum = static_cast<int64_t>(THREAD_NUM);
+    int64_t claimed = static_cast<int64_t>(k);
+    if (claimed < 1) {
+        claimed = 1;
+    }
+    int64_t groupSize = 1;
+    int32_t groupShift = 0;
+    while (groupSize * 2 * claimed <= threadNum) {
+        groupSize *= 2;
+        ++groupShift;
+    }
+    return groupShift;
 }
 
 template <typename T, int64_t ELEMENTS_PER_VALUE = INPLACE_ADD_SCALAR_COMPONENT_COUNT>
@@ -108,8 +218,29 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR indices, GM_ADDR v, GM_ADDR y,
     __gm__ int32_t* indicesGm = reinterpret_cast<__gm__ int32_t*>(indices);
     __gm__ T* vGm = reinterpret_cast<__gm__ T*>(v);
     __gm__ T* yGm = reinterpret_cast<__gm__ T*>(y);
-    int64_t coreIdx = static_cast<int64_t>(GetBlockIdx());
-    int64_t rowSize = tilingData->innerSize * ELEMENTS_PER_VALUE;
+    const int64_t coreIdx = static_cast<int64_t>(GetBlockIdx());
+    const int64_t rowSize = tilingData->innerSize * ELEMENTS_PER_VALUE;
+    const int64_t coreNum = static_cast<int64_t>(tilingData->needCoreNum);
+    const int64_t n = static_cast<int64_t>(tilingData->n);
+
+    // Fewer rows than cores means the row split cannot fill the grid, so cut the
+    // row instead. The second condition keeps the tiny shapes on the row split:
+    // if the row is also shorter than the core count there is nothing to gain and
+    // the whole tensor is a few thousand elements anyway.
+    if (n < coreNum && rowSize >= coreNum) {
+        const int64_t perCoreCol = (rowSize + coreNum - 1) / coreNum;
+        int64_t colStart = coreIdx * perCoreCol;
+        int64_t colEnd = colStart + perCoreCol;
+        if (colStart > rowSize) {
+            colStart = rowSize;
+        }
+        if (colEnd > rowSize) {
+            colEnd = rowSize;
+        }
+        asc_vf_call<InplaceAddComputeByColumn<T>>(dim3(THREAD_NUM), colStart, colEnd, tilingData->n, tilingData->k,
+                                                  rowSize, PickGroupShift(tilingData->k), xGm, indicesGm, vGm, yGm);
+        return;
+    }
 
     asc_vf_call<InplaceAddCompute<T>>(dim3(THREAD_NUM), tilingData->needCoreNum, coreIdx, tilingData->n, tilingData->k,
                                       rowSize, tilingData->perCoreN, xGm, indicesGm, vGm, yGm);
