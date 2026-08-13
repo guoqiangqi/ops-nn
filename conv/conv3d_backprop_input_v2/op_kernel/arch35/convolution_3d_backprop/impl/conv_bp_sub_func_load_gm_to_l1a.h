@@ -206,17 +206,6 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams4KernelSplit(Intf* self, ui
     uint32_t curCoutSize = 0;
     CalcCurCoutSizeA1<Intf, ksCoutFullLoad>(self, kIdx, curCoutIdx, curCoutSize);
     CalcCurHoSize4KernelSplit(self, curDoutIdx, curOriHoIdx, woOffset, realWo, curHoSize);
-    // =============================================================================================
-    // 【修复前原写法｜OLD｜仅供对照，不参与编译】
-    // OLD | // 目前只支持各方向pad相等，只判断左pad，简化计算，kernel=1*1 只需要搬第一块子dedy，不用分开搬运
-    // OLD | if (self->ctx.tiling_->backpropPadLeft == 0 &&
-    // OLD |     (self->ctx.tiling_->wk != 1 || self->ctx.tiling_->hk != 1)) {
-    // OLD |     // 下方 dn2NzParams 的逐行搬运参数与现代码相同。
-    // OLD | } else {
-    // OLD |     // 负 W pad 会错误落到这里，按 dnNum=1、nValue=curHoSize*realWo 连续搬运。
-    // OLD | }
-    // 【修复后现用代码｜NEW｜从下一行开始】
-    // =============================================================================================
     // W 方向裁剪后，GM 中相邻有效行并不连续：本行有效尾部与下一行有效头部之间还隔着
     // 被裁掉的列。此时必须把每个 H 行描述为一个独立 Dn 矩阵，并用原始 wo 作为源行跨度。
     // 如果仍使用 dnNum=1、nValue=curHoSize*realWo 连续搬运，源起点右移后会跨越真实行边界，
@@ -470,19 +459,6 @@ __aicore__ inline void LoadToA1ForDn2Nz(Intf* self, LocalTensor<typename Intf::S
         }
     }
     hoOffset = curOriHoIdx * self->ctx.tiling_->wo;
-    // =============================================================================================
-    // 【修复前原写法｜OLD｜仅供对照，不参与编译】
-    // OLD | if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
-    // OLD |     woOffset +=
-    // OLD |         (self->ctx.curWoLeftIdx_ <= 0 ? 0 :
-    // OLD |          DivCeil(self->ctx.curWoLeftIdx_, self->ctx.tiling_->strideW));
-    // OLD | } else if (self->ctx.tiling_->backpropPadLeft < 0) {
-    // OLD |     woOffset += DivCeil(abs(self->ctx.tiling_->backpropPadLeft),
-    // OLD |                         self->ctx.tiling_->strideW);
-    // OLD | }
-    // OLD | 问题：HW kernel-split 已按 subPadLeftList_ 加过 leftCrop，这里又叠加一次全局偏移。
-    // 【修复后现用代码｜NEW｜从下一行开始】
-    // =============================================================================================
     if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
         woOffset += (self->ctx.curWoLeftIdx_ <= 0 ? 0 : DivCeil(self->ctx.curWoLeftIdx_, self->ctx.tiling_->strideW));
     } else if (self->ctx.tiling_->backpropPadLeft < 0) {

@@ -636,31 +636,6 @@ static __aicore__ inline bool CheckFreeA1ForKernelSplit(Intf* self)
     // subPadLeftList_/subPadRightList_ 决定。不同子 kernel 可能具有不同裁边组合，例如
     // W pad=3、K=2、stride=2 时可出现“左裁1/右裁2”和“左裁2/右裁1”。
     // 因此即使 A1 采用全载模式，也不能让后一子 kernel 复用前一子 kernel 的裁剪结果。
-    // =============================================================================================
-    // 【修复前原写法｜OLD｜仅供对照，不参与编译】
-    // OLD | // kernel拆分HW场景，如果subpad为负数，需要重新加载A矩阵
-    // OLD | if (self->ctx.tiling_->backpropPadUp == 0) {
-    // OLD |     for (int splitIndex = 0;
-    // OLD |          splitIndex < self->ctx.tiling_->strideW * self->ctx.tiling_->strideH;
-    // OLD |          splitIndex++) {
-    // OLD |         if (self->ctx.subPadUpList_[splitIndex] < 0) {
-    // OLD |             return true;
-    // OLD |         }
-    // OLD |     }
-    // OLD | }
-    // OLD | if (self->ctx.tiling_->backpropPadLeft == 0) {
-    // OLD |     for (int splitIndex = 0;
-    // OLD |          splitIndex < self->ctx.tiling_->strideW * self->ctx.tiling_->strideH;
-    // OLD |          splitIndex++) {
-    // OLD |         if (self->ctx.subPadLeftList_[splitIndex] < 0) {
-    // OLD |             return true;
-    // OLD |         }
-    // OLD |     }
-    // OLD | }
-    // OLD | return false;
-    // OLD | 问题：全局 backpropPadLeft/Right<0 时两个条件均不命中，A1 会被错误复用。
-    // 【修复后现用代码｜NEW｜从下一行开始】
-    // =============================================================================================
     if (self->ctx.tiling_->backpropPadLeft < 0 || self->ctx.tiling_->backpropPadRight < 0) {
         // 保守地在每次子 kernel 切换时重载，保证 A1 与当前 splitIndex 的有效 W 区间一致。
         return true;
