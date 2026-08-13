@@ -110,3 +110,29 @@ TEST_F(l2_shrink_test, case_6)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_NULLPTR);
 }
+
+TEST_F(l2_shrink_test, regbase_rejects_nc1hwc0_input)
+{
+    op::NpuArchManager archManager(::NpuArch::DAV_3510);
+    auto inputDesc = TensorDesc({1, 1, 2, 2, 16}, ACL_FLOAT16, ACL_FORMAT_NC1HWC0);
+    auto lambdDesc = ScalarDesc(0.5f);
+    auto biasDesc = ScalarDesc(0.0f);
+    auto outDesc = TensorDesc({1, 1, 2, 2, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnShrink, INPUT(inputDesc, lambdDesc, biasDesc), OUTPUT(outDesc));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_shrink_test, regbase_rejects_fractal_z_output)
+{
+    op::NpuArchManager archManager(::NpuArch::DAV_3510);
+    auto inputDesc = TensorDesc({16, 16, 16, 16}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto lambdDesc = ScalarDesc(0.5f);
+    auto biasDesc = ScalarDesc(0.0f);
+    auto outDesc = TensorDesc({16, 16, 16, 16}, ACL_FLOAT, ACL_FORMAT_FRACTAL_Z);
+
+    auto ut = OP_API_UT(aclnnShrink, INPUT(inputDesc, lambdDesc, biasDesc), OUTPUT(outDesc));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}

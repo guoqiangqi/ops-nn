@@ -133,6 +133,7 @@ TEST_F(SoftplusV2TilingTest, fp32_basic_shape_1024_default_params)
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"beta", Ops::NN::AnyValue::CreateFrom<float>(1.0)},
                                   {"threshold", Ops::NN::AnyValue::CreateFrom<float>(20.0)}})
                       .TilingData(param.get())

@@ -40,7 +40,6 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "hard_sigmoid_grad_tiling_data.h"
-#include "hard_sigmoid_grad_tiling_key.h"
 
 namespace NsHardSigmoidGrad {
 
