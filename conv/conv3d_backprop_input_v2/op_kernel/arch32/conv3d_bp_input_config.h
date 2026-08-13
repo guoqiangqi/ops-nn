@@ -9,23 +9,29 @@
  */
 
 /*!
- * \file conv3d_bp_input_intf.h
+ * \file conv3d_bp_input_config.h
  * \brief
  */
 
-#ifndef CONV3D_BP_INPUT_INTF_H
-#define CONV3D_BP_INPUT_INTF_H
+#ifndef CONV3D_BP_INPUT_CONFIG_H
+#define CONV3D_BP_INPUT_CONFIG_H
 
-#include "./conv3d_backprop_input_impl/conv3d_bp_func.h"
-#include "./conv3d_backprop_input_impl/conv3d_bp_util.h"
+#include "./conv3d_backprop_input_impl/conv3d_bp_config_base.h"
 
 namespace Convolution3DBackprop {
-template <class Config_, template <typename, class> class Impl>
-struct Conv3DBpInputIntf : public ConvBpIntf<Config_, Impl> {
+
+template <class A, class B, class C, class D, const Conv3dConfig& CONV3D_CONFIG = CONV3D_CFG_DEFAULT>
+struct Conv3DBpInputCfg : public ConvBpContext<A, B, C, D> {
 public:
-    __aicore__ inline Conv3DBpInputIntf() {}
+    __aicore__ inline Conv3DBpInputCfg()
+    {}
+
+    using ContextData = struct _ : public ConvBpContext<A, B, C, D>::ContextData {
+        __aicore__ inline _()
+        {}
+    };
+    constexpr static Conv3dConfig conv3dConfig_ = CONV3D_CONFIG;
 };
 
 } // namespace Convolution3DBackprop
-
 #endif

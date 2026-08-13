@@ -9,23 +9,31 @@
  */
 
 /*!
- * \file conv3d_bp_register.h
+ * \file conv3d_bp_input_impl.h
  * \brief
  */
 
-#ifndef CONV3D_BP_REGISTER_H
-#define CONV3D_BP_REGISTER_H
+#ifndef CONV3D_BP_INPUT_IMPL_H
+#define CONV3D_BP_INPUT_IMPL_H
 
-#include "conv3d_bp_config_base.h"
-#include "conv3d_bp_impl_base.h"
-#include "conv3d_bp_intf_base.h"
+#include "./conv3d_backprop_input_impl/conv3d_bp_func.h"
+#include "./conv3d_backprop_input_impl/conv3d_bp_impl_base.h"
+#include "./conv3d_backprop_input_impl/conv3d_bp_util.h"
+#include "conv3d_bp_input_config.h"
+#include "kernel_common.h"
 
 namespace Convolution3DBackprop {
-// 注册，通过别名定义用户接口
-#define REGISTER_DX_IMPL(name, context, impl, intf)                   \
-    template <class X_T, class W_TYPE, class DEDY_T, class Y_T,       \
-              const Conv3dConfig& CONV3D_CONFIG = CONV3D_CFG_DEFAULT> \
-    using name = intf<context<X_T, W_TYPE, DEDY_T, Y_T, CONV3D_CONFIG>, impl>
+template <typename Intf_, class Config_>
+struct Conv3DBpInputImpl : public ConvBpImpl<Intf_, Config_> {
+public:
+    __aicore__ inline Conv3DBpInputImpl()
+    {}
+    struct ContextData : public ConvBpImpl<Intf_, Config_>::ContextData {
+        __aicore__ inline ContextData()
+        {}
+    };
+};
+
 } // namespace Convolution3DBackprop
 
 #endif
