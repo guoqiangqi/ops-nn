@@ -26,9 +26,6 @@
 using namespace AscendC;
 
 namespace AdaptiveAvgPool3dGradOp {
-// 每块线程数是各 kernel 的模板参数 THREADS 而非此处常量，
-// 以保证 LAUNCH_BOUND 与实际启动宽度一致。档位定义见
-// adaptive_avg_pool3d_grad_struct.h 的 TPL_THREAD_*。
 constexpr static uint32_t SIMT_PARAMS_NUM = 16;
 constexpr static uint32_t MAGIC_C_IDX = 0;
 constexpr static uint32_t MAGIC_IN_D_IDX = 2;
@@ -307,11 +304,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSi
     const DIV_T threadStride = static_cast<DIV_T>(gridDim.x) * static_cast<DIV_T>(blockDim.x);
 
     // 两个退化轴各只有一个输出点、覆盖整条输入轴，故感受野大小即输入轴长。
-    // 其乘积在整个 kernel 内是循环不变量，作为下方除数，与 golden 的逐项除法一致。
     const DIV_T degSize = (AXIS == 0) ? (inH * inW) : ((AXIS == 1) ? (inD * inW) : (inD * inH));
-
-    // 只有一个输出轴长度 > 1，其相邻输出点的间距与 AXIS 无关：
-    // NCDHW 为 1，NDHWC 为 cDims。
     const DIV_T outAxis = (AXIS == 0) ? outD : ((AXIS == 1) ? outH : outW);
     const DIV_T outStride = (CHANNEL_LAST == 1) ? static_cast<DIV_T>(cDims) : static_cast<DIV_T>(1);
     const DIV_T outBatch = outAxis * outStride;
@@ -363,7 +356,6 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSi
             const DIV_T i0 = StartIndexOut2In<DIV_T>(oi, inAxis, magicOsize, shiftOsize);
             const DIV_T i1 = EndIndexOut2In<DIV_T>(oi, outAxis, inAxis, magicOsize, shiftOsize);
             const INDEX_T outIdx = base + static_cast<INDEX_T>(oi) * static_cast<INDEX_T>(outStride);
-            // 逐项一次浮点除法，顺序与 golden 一致，保证结果逐位相同。
             gradient += static_cast<float>(gradY[outIdx]) / static_cast<float>(degSize * (i1 - i0));
         }
         gradX[index] = static_cast<VALUE_T>(gradient);
@@ -371,16 +363,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSi
 }
 
 // “一个归约轴 + 两个直通轴”的特化 kernel（仅 NCDHW）。
-//
-// 适用条件：恰有一个轴上采样（out > in），另两个轴整除（in % out == 0），
-// 使这两轴的感受野各自只覆盖一个输出点，通用 kernel 的两层内循环得以塌缩。
-// 判据必须是整除而非 out <= in：否则会出现输入元素跨越两个输出窗口的情况，
-// 直通假设不成立，结果会漏项算错。
-//
 // AXIS：0 = D 归约，1 = H 归约，2 = W 归约。
-//
 // 两个直通轴的窗口大小折进除数 degK；归约轴保留逐项窗口，且除法留在循环内、
-// 累加顺序与 golden 一致，因此与通用路径逐位相同而非近似。
 template <typename VALUE_T, typename OFFSET_T, uint32_t AXIS, uint32_t THREADS>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSingleReduce(
     __ubuf__ OFFSET_T* simtParams, const __gm__ VALUE_T* gradY, const SimtDivT<OFFSET_T> nDims,
@@ -455,7 +439,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSi
             degK *= (iw1 - iw0);
         }
 
-        // 两个直通轴已解析完毕后的输出基址。
+        // 两个直通轴解析完后的输出基址。
         const INDEX_T base = static_cast<INDEX_T>(nc) * static_cast<INDEX_T>(outDHW) +
                              static_cast<INDEX_T>(odFix) * static_cast<INDEX_T>(outHW) +
                              static_cast<INDEX_T>(ohFix) * static_cast<INDEX_T>(outW) +
@@ -476,6 +460,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSi
     }
 }
 
+// 通用 kernel 对每个输入点要三层循环遍历 D/H/W 上所有相关的输出点。
+// 某些 shape 下部分轴只会命中一个输出点，对应的循环可以省掉，故做特化。
 template <int64_t CHANNEL_LAST, typename VALUE_T, typename OFFSET_T, uint32_t THREADS>
 __aicore__ inline void LaunchAdaptiveAvgPool3dGradSimtKernel(__ubuf__ OFFSET_T* simtParams, const __gm__ VALUE_T* gradY,
                                                              SimtDivT<OFFSET_T> nDims, SimtDivT<OFFSET_T> cDims,
@@ -485,6 +471,7 @@ __aicore__ inline void LaunchAdaptiveAvgPool3dGradSimtKernel(__ubuf__ OFFSET_T* 
                                                              __gm__ VALUE_T* gradX)
 {
     if (outH == 1 && outW == 1) {
+        // 输出轴长度为 1 时该轴只有一个输出点，两层循环退化，只剩 D 轴要遍历。
         asc_vf_call<AdaptiveAvgPool3dGradSingleAxis<VALUE_T, OFFSET_T, CHANNEL_LAST, 0, THREADS>>(
             dim3(THREADS), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
     } else if (outD == 1 && outW == 1) {
@@ -497,9 +484,9 @@ __aicore__ inline void LaunchAdaptiveAvgPool3dGradSimtKernel(__ubuf__ OFFSET_T* 
         asc_vf_call<AdaptiveAvgPool3dGradNdhwc<VALUE_T, OFFSET_T, THREADS>>(
             dim3(THREADS), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
     } else if (outD > inD && outH <= inH && outW <= inW && inH % outH == 0 && inW % outW == 0) {
-        // 仅 D 轴上采样，H、W 整除故各自只映射到一个输出点，
-        // 通用 kernel 的两层内循环得以塌缩。判据必须是整除而非 out <= in，
-        // 否则输入元素可能跨越两个输出窗口，直通假设不成立。
+        // 只有 D 轴上采样需要归约；H、W 不放大且整除，每个输入点在这两轴上
+        // 恰好落进一个输出窗口，故两层循环退化。整除不可放宽为 out <= in：
+        // 如 inH=4、outH=3 时窗口为 [0,2)、[1,3)、[2,4)，输入点 1 跨了两个窗口。
         asc_vf_call<AdaptiveAvgPool3dGradSingleReduce<VALUE_T, OFFSET_T, 0, THREADS>>(
             dim3(THREADS), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
     } else if (outH > inH && outD <= inD && outW <= inW && inD % outD == 0 && inW % outW == 0) {
