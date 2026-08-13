@@ -8,6 +8,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
+from .avg_pool3_d_grad import avg_pool3_d_grad
 from .graph_convert_avg_pool3_d_grad import convert_avg_pool3_d_grad
 
-__all__ = ["convert_avg_pool3_d_grad"]
+__all__ = ["avg_pool3_d_grad", "convert_avg_pool3_d_grad"]
