@@ -72,8 +72,8 @@ REG_OP(InplaceApplyFtrl)
     .OUTPUT(var, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OUTPUT(accum, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OUTPUT(linear, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .OPTIONAL_ATTR(use_locking, Bool, false)
-    .OPTIONAL_ATTR(multiply_linear_by_lr, Bool, false)
+    .ATTR(use_locking, Bool, false)
+    .ATTR(multiply_linear_by_lr, Bool, false)
     .OP_END_FACTORY_REG(InplaceApplyFtrl)
 } // namespace ge
 
