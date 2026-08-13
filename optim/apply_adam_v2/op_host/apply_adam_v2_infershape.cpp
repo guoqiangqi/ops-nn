@@ -27,6 +27,8 @@ static ge::graphStatus InferShapeForApplyAdamV2(gert::InferShapeContext* context
     ret = Ops::Base::InferShape4Elewise(context);
     OP_CHECK_IF(ret == ge::GRAPH_FAILED, OP_LOGE(context, "InferShapeForApplyAdamV2 failed."), return ge::GRAPH_FAILED);
     OP_LOGD(context, "InferShapeForApplyAdamV2 end");
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%ld",
+            static_cast<int64_t>(context->GetOutputShape(0)->GetDimNum()));
     return ret;
 }
 

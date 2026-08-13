@@ -207,6 +207,7 @@ static void CalcUbLoopInfo(InplaceApplyMomentumTilingData* tiling, int64_t total
 static ge::graphStatus InplaceApplyMomentumTilingFunc(gert::TilingContext* context)
 {
     OP_LOGI(context->GetNodeName(), "Enter InplaceApplyMomentumTilingFunc");
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
 
     uint64_t ubSize;
     int64_t coreNum;
@@ -249,6 +250,12 @@ static ge::graphStatus InplaceApplyMomentumTilingFunc(gert::TilingContext* conte
     tiling->useNesterov = useNesterov;
 
     context->SetBlockDim(tiling->blockDim);
+
+    OP_LOGI(context->GetNodeName(),
+            "[TilingData] totalElements=%u, tileLength=%u, blockDim=%u, blockFormer=%u, blockNum=%u, ubFormer=%u, "
+            "useNesterov=%u",
+            tiling->totalElements, tiling->tileLength, tiling->blockDim, tiling->blockFormer, tiling->blockNum,
+            tiling->ubFormer, tiling->useNesterov);
 
     return ge::GRAPH_SUCCESS;
 }

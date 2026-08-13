@@ -236,6 +236,7 @@ static void CalcBlockTiling(InplaceApplyKerasMomentumTilingData* tiling, int64_t
 static ge::graphStatus InplaceApplyKerasMomentumTilingFunc(gert::TilingContext* context)
 {
     OP_LOGI(context->GetNodeName(), "Enter InplaceApplyKerasMomentumTilingFunc");
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
 
     uint64_t ubSize;
     int64_t coreNum;
@@ -280,6 +281,10 @@ static ge::graphStatus InplaceApplyKerasMomentumTilingFunc(gert::TilingContext* 
             "totalElements=%ld, tileLength=%u, blockFormer=%u, blockNum=%u",
             static_cast<int>(dataType), useNesterov, totalElements, tiling->tileLength, tiling->blockFormer,
             tiling->blockNum);
+
+    OP_LOGI(context->GetNodeName(),
+            "[TilingData] totalElements=%u, tileLength=%u, blockFormer=%u, blockNum=%u, useNesterov=%u",
+            tiling->totalElements, tiling->tileLength, tiling->blockFormer, tiling->blockNum, tiling->useNesterov);
 
     return ge::GRAPH_SUCCESS;
 }

@@ -45,6 +45,9 @@ static graphStatus InferShape4InplaceApplyCenteredRmsProp(gert::InferShapeContex
         *outputShape = *inputShape;
     }
 
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%ld",
+            static_cast<int64_t>(context->GetOutputShape(0)->GetDimNum()));
+
     return ge::GRAPH_SUCCESS;
 }
 
