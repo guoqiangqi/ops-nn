@@ -21,20 +21,29 @@
 namespace ge {
 
 /**
- * @brief ActsULQ fake quantization operator for QAT
- * @par Inputs:
- * @li data: A Tensor. Must be one of: float16, float32.
- * @li clamp_min: A Tensor. Same dtype as data.
- * @li clamp_max: A Tensor. Same dtype as data.
- * @par Attributes:
- * @li fixed_min: Bool. Default false.
- * @li num_bits: Int. Default 8.
- * @par Outputs:
- * @li output: A Tensor. Same dtype as data.
- * @li clamp_min_mask: A Tensor. Same dtype as data.
- * @li clamp_max_mask: A Tensor. Same dtype as data.
- * @li x_clamped_loss: A Tensor. Same dtype as data.
- */
+*@brief Activations Universal Linear Quantization. \n
+
+*@par Inputs:
+*@li x: A Tensor of feature map.
+*@li clamp _min: A Tensor of min clamp value of feature map.
+*@li clamp _max: A Tensor of max clamp value of feature map.
+
+*@par Attributes:
+*@li fixed_min: fix min to zero.
+*@li num_bits: quant bits. \n
+
+*@par Outputs:
+*@li y: output fake quant feature map.
+*@li clamp_min_mask: where x > clamp_min.
+*@li clamp_min_mask: where x < clamp_max.
+*@li x_clamped_loss: clamp loss. \n
+
+*@par Third-party framework compatibility
+*Compatible with mindspore
+
+*@par Restrictions:
+*Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
+*/
 #ifndef OPS_PROTO_DEF_ACTSULQ
 #define OPS_PROTO_DEF_ACTSULQ
 REG_OP(ActsULQ)
