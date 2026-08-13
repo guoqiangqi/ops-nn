@@ -419,9 +419,8 @@ void QuantBatchMatmulV4MsdTiling::SetMatmulTilingFromBasicTiling()
 bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerGroup()
 {
     constexpr uint32_t vBaseMSize = 32;
-    /* Experiment: 2-core to test if VDEQ16 corruption scales with core count
-     * (core1 output garbage at 8 cores; UB/L0C addresses appear shared). */
-    tilingData_->coreNum = (compileInfo_.aicNum > 2) ? 2 : compileInfo_.aicNum;
+    /* Multi-core for die-sharing L0C test (4 NPU x 2 die hypothesis). */
+    tilingData_->coreNum = compileInfo_.aicNum;
     tilingData_->groupSize = inputParams_.groupSize;
     tilingData_->kSize = inputParams_.kSize;
     tilingData_->nSize = inputParams_.nSize;
