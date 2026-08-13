@@ -157,8 +157,7 @@ __aicore__ inline void SwigluGroupQuantGrad<T>::CopyInX(uint32_t tokenIdx, uint3
         xTLocalTensor = xQueue.DeQue<T>();
         LocalTensor<float> xFloatLocalTensor = xTLocalTensor.template ReinterpretCast<float>();
         Cast(xFloatLocalTensor, xTLocalTensor[castSrcBaseIdx], RoundMode::CAST_NONE, copySize);
-        Cast(xFloatLocalTensor[tileLength], xTLocalTensor[castSrcBaseIdx + tileLength], RoundMode::CAST_NONE,
-             copySize);
+        Cast(xFloatLocalTensor[tileLength], xTLocalTensor[castSrcBaseIdx + tileLength], RoundMode::CAST_NONE, copySize);
         PipeBarrier<PIPE_V>();
         xQueue.EnQue<float>(xFloatLocalTensor);
     }
