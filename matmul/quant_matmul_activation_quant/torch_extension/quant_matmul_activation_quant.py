@@ -132,7 +132,7 @@ class QuantMatmulActivationQuantOpBuilder(OpBuilder):
             return y, scale
 
 
-# 实例化 Builder（仅注册 schema + meta，不触发 C++ 编译）
+# 实例化 Builder 并加载 C++ 扩展模块
 quant_matmul_activation_quant_builder = QuantMatmulActivationQuantOpBuilder()
 quant_matmul_activation_quant_builder._ensure_initialized()
 

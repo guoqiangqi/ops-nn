@@ -71,6 +71,15 @@ def _load_op(name, target):
             globals()[name] = getattr(_mod, name)
         else:
             globals()[name] = _mod
+         try: 
+             _gmod = importlib.import_module( 
+                 "%s.graph_convert_%s" % (target.rsplit(".", 1)[0], name) 
+             ) 
+             _func = "convert_%s" % name 
+             if hasattr(_gmod, _func): 
+                 globals()[_func] = getattr(_gmod, _func) 
+         except ImportError: 
+             pass
     except (ImportError, RuntimeError) as e:
         logger.warning("Failed to load op '%s': %s", name, e)
 
