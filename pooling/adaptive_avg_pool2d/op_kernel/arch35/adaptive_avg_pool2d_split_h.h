@@ -1236,10 +1236,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
     int64_t hOut = this->tilingData_->hOut;
     int64_t wIn = this->tilingData_->wIn;
     int64_t wOut = this->tilingData_->wOut;
-    // The A5 scalar unit has no >32-bit integer divide (a 64-bit one makes the backend abort with
-    // "Div of bitwidth greater than 32 not supported"), so the ho<->hi window arithmetic below runs
-    // in 32 bits. hoGlobal < hOut and hIn/hOut are spatial extents, so hoGlobal*hIn stays far below
-    // 2^31. [A5/DAV_3510]
+    // A5 标量单元不支持 64 位整数除法，此处降为 32 位计算。hIn/hOut 为空间尺寸且 hoGlobal < hOut，
+    // 乘积远小于 2^31，不会溢出。
     int32_t hIn32 = static_cast<int32_t>(hIn);
     int32_t hOut32 = static_cast<int32_t>(hOut);
 
