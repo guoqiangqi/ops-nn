@@ -58,13 +58,7 @@ using WeightQuantBatchMatmulV2::InvokeKernel;
 #if __CUBE_S8S4_S4S4__
 #include "weight_quant_batch_matmul_v2_adaptive_sliding_window.h"
 #include "weight_quant_batch_matmul_v2_iterbatch.h"
-// WQBMMV2_ASW_CMCT=1：ASW路径使用cmct实现（WeightQuantBmmV2AswCmctKernel）；=0：回退旧手写实现，用于新旧双跑对比
-#ifndef WQBMMV2_ASW_CMCT
-#define WQBMMV2_ASW_CMCT 1
-#endif
-#if WQBMMV2_ASW_CMCT
 #include "weight_quant_batch_matmul_v2_asw_cmct.h"
-#endif
 #endif
 
 using namespace WeightQuantBatchMatmulV2;
@@ -122,18 +116,7 @@ static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_5 = VEC_ANTIQUANT_CONFI
 #endif
 
 #if __CUBE_S8S4_S4S4__
-#if WQBMMV2_ASW_CMCT
-#define INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL(templateClass, aTrans, bTrans, antiquantType, hasAntiquantOffset,      \
-                                            quantType)                                                           \
-    do {                                                                                                         \
-        GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams, tilingDataIn,   \
-                                    tiling);                                                                     \
-        if ASCEND_IS_NOT_AIV {                                                                                   \
-            WeightQuantBmmV2AswCmctKernel<DTYPE_X, DTYPE_WEIGHT, DTYPE_BIAS, DTYPE_Y, aTrans, bTrans,            \
-                                          antiquantType>(x, weight, antiquantScale, bias, y, &tilingDataIn);     \
-        }                                                                                                        \
-    } while (0)
-#else
+// 旧手写 ASW kernel（SUB_ALGO_ASW，多 batch 兜底）
 #define INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL(templateClass, ...)                                                      \
     do {                                                                                                             \
         GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams, tilingDataIn,       \
@@ -143,7 +126,17 @@ static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_5 = VEC_ANTIQUANT_CONFI
                 &tPipe);                                                                                             \
         op.Process();                                                                                                \
     } while (0)
-#endif
+
+// cmct 单 batch kernel（SUB_ALGO_ASW_SINGLE_BATCH，batch == 1 专用）
+#define INVOKE_WEIGHT_QUANT_BMM_OP_ASW_SINGLE_BATCH_IMPL(aTrans, bTrans, antiquantType)                          \
+    do {                                                                                                         \
+        GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2AswCmctTilingData, tilingDataIn,     \
+                                    tiling);                                                                     \
+        if ASCEND_IS_NOT_AIV {                                                                                   \
+            WeightQuantBmmV2AswCmctKernel<DTYPE_X, DTYPE_WEIGHT, DTYPE_BIAS, DTYPE_Y, aTrans, bTrans,            \
+                                          antiquantType>(x, weight, antiquantScale, bias, y, &tilingDataIn);     \
+        }                                                                                                        \
+    } while (0)
 
 #define INVOKE_WEIGHT_QUANT_BMM_ITERBATCH_IMPL(templateClass, ...)                                                   \
     do {                                                                                                             \
@@ -469,6 +462,150 @@ __global__ __aicore__ void weight_quant_batch_matmul_v2(GM_ADDR x, GM_ADDR weigh
                          HAS_BIAS == false && IS_BIAS_FP32 == false && IS_WEIGHT_NZ == false) {
         INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL(WeightQuantBatchMatmulV2ASWKernel, true, false, QuantType::PER_CHANNEL,
                                             false, QuantType::PER_TENSOR);
+    } else if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_SUPPORT_MMAD_S8S4 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT &&
+                  ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_FIXPIPE_ANTIQUANT &&
+                  SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ASW_SINGLE_BATCH &&
+                  TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_2 &&
+                  API_CONSTEXPR == WQBMMV2_DEFAULT && TRANS_A == false && TRANS_B == false &&
+                  ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_TENSOR && QUANT_TYPE == WQBMMV2_QUANT_TYPE_PER_TENSOR &&
+                  HAS_ANTIQUANT_OFFSET == false && HAS_BIAS == false && IS_BIAS_FP32 == false &&
+                  IS_WEIGHT_NZ == false) {
+        INVOKE_WEIGHT_QUANT_BMM_OP_ASW_SINGLE_BATCH_IMPL(false, false, QuantType::PER_TENSOR);
+    } else if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_SUPPORT_MMAD_S8S4 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT &&
+                         ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_FIXPIPE_ANTIQUANT &&
+                         SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ASW_SINGLE_BATCH &&
+                         TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_2 &&
+                         API_CONSTEXPR == WQBMMV2_DEFAULT && TRANS_A == false && TRANS_B == false &&
+                         ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL &&
+                         QUANT_TYPE == WQBMMV2_QUANT_TYPE_PER_TENSOR && HAS_ANTIQUANT_OFFSET == false &&
+                         HAS_BIAS == false && IS_BIAS_FP32 == false && IS_WEIGHT_NZ == false) {
+        INVOKE_WEIGHT_QUANT_BMM_OP_ASW_SINGLE_BATCH_IMPL(false, false, QuantType::PER_CHANNEL);
+    } else if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_SUPPORT_MMAD_S8S4 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT &&
+                         ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_FIXPIPE_ANTIQUANT &&
+                         SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ASW_SINGLE_BATCH &&
+                         TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_2 &&
+                         API_CONSTEXPR == WQBMMV2_DEFAULT && TRANS_A == true && TRANS_B == true &&
+                         ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_TENSOR &&
+                         QUANT_TYPE == WQBMMV2_QUANT_TYPE_PER_TENSOR && HAS_ANTIQUANT_OFFSET == false &&
+                         HAS_BIAS == true && IS_BIAS_FP32 == false && IS_WEIGHT_NZ == false) {
+        INVOKE_WEIGHT_QUANT_BMM_OP_ASW_SINGLE_BATCH_IMPL(true, true, QuantType::PER_TENSOR);
+    } else if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_SUPPORT_MMAD_S8S4 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT &&
+                         ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_FIXPIPE_ANTIQUANT &&
+                         SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ASW_SINGLE_BATCH &&
+                         TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_2 &&
+                         API_CONSTEXPR == WQBMMV2_DEFAULT && TRANS_A == true && TRANS_B == true &&
+                         ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_TENSOR &&
+                         QUANT_TYPE == WQBMMV2_QUANT_TYPE_PER_TENSOR && HAS_ANTIQUANT_OFFSET == false &&
+                         HAS_BIAS == false && IS_BIAS_FP32 == false && IS_WEIGHT_NZ == false) {
+        INVOKE_WEIGHT_QUANT_BMM_OP_ASW_SINGLE_BATCH_IMPL(true, true, QuantType::PER_TENSOR);
+    } else if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_SUPPORT_MMAD_S8S4 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT &&
+                         ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_FIXPIPE_ANTIQUANT &&
+                         SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ASW_SINGLE_BATCH &&
+                         TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_2 &&
+                         API_CONSTEXPR == WQBMMV2_DEFAULT && TRANS_A == true && TRANS_B == true &&
+                         ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL &&
+                         QUANT_TYPE == WQBMMV2_QUANT_TYPE_PER_TENSOR && HAS_ANTIQUANT_OFFSET == false &&
+                         HAS_BIAS == true && IS_BIAS_FP32 == false && IS_WEIGHT_NZ == false) {
+        INVOKE_WEIGHT_QUANT_BMM_OP_ASW_SINGLE_BATCH_IMPL(true, true, QuantType::PER_CHANNEL);
+    } else if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_SUPPORT_MMAD_S8S4 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT &&
+                         ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_FIXPIPE_ANTIQUANT &&
+                         SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ASW_SINGLE_BATCH &&
+                         TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_2 &&
+                         API_CONSTEXPR == WQBMMV2_DEFAULT && TRANS_A == true && TRANS_B == true &&
+                         ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL &&
+                         QUANT_TYPE == WQBMMV2_QUANT_TYPE_PER_TENSOR && HAS_ANTIQUANT_OFFSET == false &&
+                         HAS_BIAS == false && IS_BIAS_FP32 == false && IS_WEIGHT_NZ == false) {
+        INVOKE_WEIGHT_QUANT_BMM_OP_ASW_SINGLE_BATCH_IMPL(true, true, QuantType::PER_CHANNEL);
+    } else if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_SUPPORT_MMAD_S8S4 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT &&
+                         ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_FIXPIPE_ANTIQUANT &&
+                         SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ASW_SINGLE_BATCH &&
+                         TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_2 &&
+                         API_CONSTEXPR == WQBMMV2_DEFAULT && TRANS_A == false && TRANS_B == false &&
+                         ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_TENSOR &&
+                         QUANT_TYPE == WQBMMV2_QUANT_TYPE_PER_TENSOR && HAS_ANTIQUANT_OFFSET == false &&
+                         HAS_BIAS == true && IS_BIAS_FP32 == false && IS_WEIGHT_NZ == false) {
+        INVOKE_WEIGHT_QUANT_BMM_OP_ASW_SINGLE_BATCH_IMPL(false, false, QuantType::PER_TENSOR);
+    } else if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_SUPPORT_MMAD_S8S4 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT &&
+                         ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_FIXPIPE_ANTIQUANT &&
+                         SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ASW_SINGLE_BATCH &&
+                         TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_2 &&
+                         API_CONSTEXPR == WQBMMV2_DEFAULT && TRANS_A == false && TRANS_B == true &&
+                         ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_TENSOR &&
+                         QUANT_TYPE == WQBMMV2_QUANT_TYPE_PER_TENSOR && HAS_ANTIQUANT_OFFSET == false &&
+                         HAS_BIAS == true && IS_BIAS_FP32 == false && IS_WEIGHT_NZ == false) {
+        INVOKE_WEIGHT_QUANT_BMM_OP_ASW_SINGLE_BATCH_IMPL(false, true, QuantType::PER_TENSOR);
+    } else if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_SUPPORT_MMAD_S8S4 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT &&
+                         ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_FIXPIPE_ANTIQUANT &&
+                         SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ASW_SINGLE_BATCH &&
+                         TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_2 &&
+                         API_CONSTEXPR == WQBMMV2_DEFAULT && TRANS_A == true && TRANS_B == false &&
+                         ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_TENSOR &&
+                         QUANT_TYPE == WQBMMV2_QUANT_TYPE_PER_TENSOR && HAS_ANTIQUANT_OFFSET == false &&
+                         HAS_BIAS == true && IS_BIAS_FP32 == false && IS_WEIGHT_NZ == false) {
+        INVOKE_WEIGHT_QUANT_BMM_OP_ASW_SINGLE_BATCH_IMPL(true, false, QuantType::PER_TENSOR);
+    } else if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_SUPPORT_MMAD_S8S4 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT &&
+                         ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_FIXPIPE_ANTIQUANT &&
+                         SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ASW_SINGLE_BATCH &&
+                         TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_2 &&
+                         API_CONSTEXPR == WQBMMV2_DEFAULT && TRANS_A == false && TRANS_B == true &&
+                         ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_TENSOR &&
+                         QUANT_TYPE == WQBMMV2_QUANT_TYPE_PER_TENSOR && HAS_ANTIQUANT_OFFSET == false &&
+                         HAS_BIAS == false && IS_BIAS_FP32 == false && IS_WEIGHT_NZ == false) {
+        INVOKE_WEIGHT_QUANT_BMM_OP_ASW_SINGLE_BATCH_IMPL(false, true, QuantType::PER_TENSOR);
+    } else if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_SUPPORT_MMAD_S8S4 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT &&
+                         ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_FIXPIPE_ANTIQUANT &&
+                         SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ASW_SINGLE_BATCH &&
+                         TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_2 &&
+                         API_CONSTEXPR == WQBMMV2_DEFAULT && TRANS_A == true && TRANS_B == false &&
+                         ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_TENSOR &&
+                         QUANT_TYPE == WQBMMV2_QUANT_TYPE_PER_TENSOR && HAS_ANTIQUANT_OFFSET == false &&
+                         HAS_BIAS == false && IS_BIAS_FP32 == false && IS_WEIGHT_NZ == false) {
+        INVOKE_WEIGHT_QUANT_BMM_OP_ASW_SINGLE_BATCH_IMPL(true, false, QuantType::PER_TENSOR);
+    } else if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_SUPPORT_MMAD_S8S4 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT &&
+                         ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_FIXPIPE_ANTIQUANT &&
+                         SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ASW_SINGLE_BATCH &&
+                         TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_2 &&
+                         API_CONSTEXPR == WQBMMV2_DEFAULT && TRANS_A == false && TRANS_B == false &&
+                         ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL &&
+                         QUANT_TYPE == WQBMMV2_QUANT_TYPE_PER_TENSOR && HAS_ANTIQUANT_OFFSET == false &&
+                         HAS_BIAS == true && IS_BIAS_FP32 == false && IS_WEIGHT_NZ == false) {
+        INVOKE_WEIGHT_QUANT_BMM_OP_ASW_SINGLE_BATCH_IMPL(false, false, QuantType::PER_CHANNEL);
+    } else if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_SUPPORT_MMAD_S8S4 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT &&
+                         ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_FIXPIPE_ANTIQUANT &&
+                         SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ASW_SINGLE_BATCH &&
+                         TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_2 &&
+                         API_CONSTEXPR == WQBMMV2_DEFAULT && TRANS_A == false && TRANS_B == true &&
+                         ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL &&
+                         QUANT_TYPE == WQBMMV2_QUANT_TYPE_PER_TENSOR && HAS_ANTIQUANT_OFFSET == false &&
+                         HAS_BIAS == true && IS_BIAS_FP32 == false && IS_WEIGHT_NZ == false) {
+        INVOKE_WEIGHT_QUANT_BMM_OP_ASW_SINGLE_BATCH_IMPL(false, true, QuantType::PER_CHANNEL);
+    } else if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_SUPPORT_MMAD_S8S4 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT &&
+                         ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_FIXPIPE_ANTIQUANT &&
+                         SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ASW_SINGLE_BATCH &&
+                         TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_2 &&
+                         API_CONSTEXPR == WQBMMV2_DEFAULT && TRANS_A == true && TRANS_B == false &&
+                         ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL &&
+                         QUANT_TYPE == WQBMMV2_QUANT_TYPE_PER_TENSOR && HAS_ANTIQUANT_OFFSET == false &&
+                         HAS_BIAS == true && IS_BIAS_FP32 == false && IS_WEIGHT_NZ == false) {
+        INVOKE_WEIGHT_QUANT_BMM_OP_ASW_SINGLE_BATCH_IMPL(true, false, QuantType::PER_CHANNEL);
+    } else if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_SUPPORT_MMAD_S8S4 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT &&
+                         ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_FIXPIPE_ANTIQUANT &&
+                         SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ASW_SINGLE_BATCH &&
+                         TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_2 &&
+                         API_CONSTEXPR == WQBMMV2_DEFAULT && TRANS_A == false && TRANS_B == true &&
+                         ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL &&
+                         QUANT_TYPE == WQBMMV2_QUANT_TYPE_PER_TENSOR && HAS_ANTIQUANT_OFFSET == false &&
+                         HAS_BIAS == false && IS_BIAS_FP32 == false && IS_WEIGHT_NZ == false) {
+        INVOKE_WEIGHT_QUANT_BMM_OP_ASW_SINGLE_BATCH_IMPL(false, true, QuantType::PER_CHANNEL);
+    } else if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_SUPPORT_MMAD_S8S4 && SUB_SOC_VERSION_TYPE == WQBMMV2_DEFAULT &&
+                         ANTIQUANT_SCENARIO == WQBMMV2_DEFAULT && ALGORITHM == WQBMMV2_ALGO_FIXPIPE_ANTIQUANT &&
+                         SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ASW_SINGLE_BATCH &&
+                         TEMPLATE_CUSTOM == WQBMMV2_TEMPLATE_MTE2_INNER_SIZE_512_BUF_NUM_2 &&
+                         API_CONSTEXPR == WQBMMV2_DEFAULT && TRANS_A == true && TRANS_B == false &&
+                         ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_CHANNEL &&
+                         QUANT_TYPE == WQBMMV2_QUANT_TYPE_PER_TENSOR && HAS_ANTIQUANT_OFFSET == false &&
+                         HAS_BIAS == false && IS_BIAS_FP32 == false && IS_WEIGHT_NZ == false) {
+        INVOKE_WEIGHT_QUANT_BMM_OP_ASW_SINGLE_BATCH_IMPL(true, false, QuantType::PER_CHANNEL);
     } else if constexpr (SOC_VERSION_TYPE == WQBMMV2_SOC_SUPPORT_MMAD_S8S4 &&
                          SUB_ALGORITHM == WQBMMV2_SUB_ALGO_ITERATE_BATCH &&
                          ANTIQUANT_TYPE == WQBMMV2_ANTIQUANT_TYPE_PER_TENSOR) {
