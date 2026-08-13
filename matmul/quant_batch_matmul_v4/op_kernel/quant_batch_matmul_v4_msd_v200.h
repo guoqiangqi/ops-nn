@@ -432,8 +432,8 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
 
         MMCompute(mIdx, nIdx, workSpaceOffset_);
 #ifdef QBMM_V200_DEBUG
-        if (GetBlockIdx() == 0) {
-            AscendC::PRINTF("V200:MMCompute done mIdx=%u nIdx=%u\n", mIdx, nIdx);
+        {
+            AscendC::PRINTF("V200:MMCompute done core=%u mIdx=%u nIdx=%u\n", GetBlockIdx(), mIdx, nIdx);
         }
 #endif
         /* MTE3→MTE2 sync: MMCompute writes mmOut to GM workspace via MTE3
