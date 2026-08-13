@@ -334,7 +334,10 @@ private:
         uint16_t burstLen = Cmct::Gemm::Align(nL1Align / BIAS_C0, btAlign);
         AscendC::DataCopyParams biasParam{1, burstLen, 0, 0};
 #if __NPU_ARCH__ == 5102
-        biasParam.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - shiftValue_;
+        if constexpr (AscendC::IsSameType<BiasType, half>::value || AscendC::IsSameType<BiasType, bfloat16_t>::value ||  
+                      AscendC::IsSameType<BiasType, float>::value) {
+            biasParam.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - shiftValue_;
+        }
 #endif
         AscendC::DataCopy(biasBt_, biasL1Local_[biasL1ByteOffset_ / sizeof(BiasType)], biasParam);
         // bias在L1上的空间随MTE1读完成即可释放
@@ -352,7 +355,9 @@ private:
         mmadParams.unitFlag = isLastK ? FINAL_ACCUMULATION : NON_FINAL_ACCUMULATION;
         mmadParams.cmatrixInitVal = (isFirstK && !needBias);
 #if __NPU_ARCH__ == 5102
+        if constexpr (AscendC::IsSameType<AType, half>::value) {
         mmadParams.fixShiftVal = shiftValue_;
+        }
 #endif
         if (needBias) {
             mmadParams.cmatrixSource = true;
@@ -386,7 +391,10 @@ private:
         fixpipeParams.unitFlag = FINAL_ACCUMULATION;
         fixpipeParams.params = {1, 1, 1};
 #if __NPU_ARCH__ == 5102
-        fixpipeParams.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - shiftValue_;
+        if constexpr (AscendC::IsSameType<AType, half>::value && AscendC::IsSameType<CType, half>::value &&
+                      AscendC::IsSameType<BType, half>::value) {
+            fixpipeParams.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - shiftValue_;
+        }
 #endif
         AscendC::Fixpipe(cGlobal, c1Local, fixpipeParams);
     }
@@ -411,7 +419,10 @@ private:
         fixpipeParams.unitFlag = FINAL_ACCUMULATION;
         fixpipeParams.params = {1, 1, 1};
 #if __NPU_ARCH__ == 5102
-        fixpipeParams.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - shiftValue_;
+        if constexpr (AscendC::IsSameType<AType, half>::value && AscendC::IsSameType<CType, half>::value &&
+                      AscendC::IsSameType<BType, half>::value) {
+            fixpipeParams.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - shiftValue_;
+        }
 #endif
         AscendC::Fixpipe(cGlobal, c1Local, scaleL1Local_[scaleL1ByteOffset_ / sizeof(uint64_t)], fixpipeParams);
     }
