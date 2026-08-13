@@ -37,12 +37,12 @@ __aicore__ void AddcMulScalarAdapterForFloat(const LocalTensor<T>& tensorLocal1,
 template <typename T>
 __aicore__ void AddcMulScalarAdapterForInt(const LocalTensor<T>& tensorLocal1, const LocalTensor<T>& tensorLocal2,
                                            const LocalTensor<T>& tensorLocal3, const LocalTensor<float>& float32Tensor,
-                                           const float scalarValue, const uint32_t maxCastDataCount,
+                                           const int32_t scalarValue, const uint32_t maxCastDataCount,
                                            const int64_t dataCount)
 {
     Mul(tensorLocal2, tensorLocal2, tensorLocal3, dataCount);
     PipeBarrier<PIPE_V>();
-    Muls(tensorLocal2, tensorLocal2, (int32_t)scalarValue, dataCount);
+    Muls(tensorLocal2, tensorLocal2, scalarValue, dataCount);
     PipeBarrier<PIPE_V>();
     Add(tensorLocal1, tensorLocal1, tensorLocal2, dataCount);
 }
