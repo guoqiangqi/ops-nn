@@ -1041,9 +1041,9 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                        + static_cast<uint64_t>(nIdx) * baseN_;
     if (mIdx == blockDimM_ - 1) { curCubeSingleM = mSize_ - mIdx * curCubeSingleM; }
 #ifdef QBMM_V200_DEBUG
-    if (GetBlockIdx() == 0) {
-        AscendC::PRINTF("V200:blk=0 nSize=%u mSize=%u baseN=%u baseM=%u bdN=%u bdM=%u outOffset=%llu workSpaceOffset=%llu\n",
-            nSize_, mSize_, baseN_, baseM_, blockDimN_, blockDimM_,
+    {
+        AscendC::PRINTF("V200:blk=%u nSize=%u mSize=%u baseN=%u baseM=%u bdN=%u bdM=%u coreNum=%u outOffset=%llu workSpaceOffset=%llu\n",
+            GetBlockIdx(), nSize_, mSize_, baseN_, baseM_, blockDimN_, blockDimM_, tilingData_->coreNum,
             static_cast<unsigned long long>(outOffset), static_cast<unsigned long long>(workSpaceOffset));
     }
 #endif
