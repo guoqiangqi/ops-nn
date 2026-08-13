@@ -74,9 +74,3 @@ pr_filelist.txt
 oat_reports/
 
 log/
-.claude/
-.opencode/
-
-# 本地重构草稿/工具目录
-Biasadd/
-Fusion_Pass_Rebuild_Skill/
