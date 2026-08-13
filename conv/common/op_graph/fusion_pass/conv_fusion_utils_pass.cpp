@@ -21,6 +21,8 @@ namespace ConvFusionUtils {
 using namespace ge;
 using namespace fe;
 using namespace fusion;
+using conv_arch::GetNpuArchKey;
+using conv_arch::IsCubeVectorFuseSoc;
 
 bool ConvFusionUtilsPass::AddSubgraphInput(std::unique_ptr<SubgraphBoundary>& boundary, const GNode& node,
                                            const int64_t subgraphIndex, const int64_t boundaryIndex)
@@ -81,6 +83,18 @@ bool ConvFusionUtilsPass::CheckSocList(const std::map<std::string, NpuArch>& soc
 
     OP_LOGD(UTIL_NAME, "Current soc %s not in check list %s.", soc.c_str(), SocListToString(socList).c_str());
     return false;
+}
+
+const std::string& ConvFusionUtilsPass::GetArchKey()
+{
+    fe::PlatFormInfos platFormInfos;
+    fe::OptionalInfos optionalInfos;
+    if (PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platFormInfos, optionalInfos) !=
+        GRAPH_SUCCESS) {
+        OP_LOGW(UTIL_NAME, "Get PlatFormInfos failed, fallback to 3510.");
+        return NPU_ARCH_KEY_3510;
+    }
+    return GetNpuArchKey(platFormInfos);
 }
 
 bool ConvFusionUtilsPass::GetConvBaseAttr(const GNode& convNode, ConvBaseAttrs& baseAttrs,
