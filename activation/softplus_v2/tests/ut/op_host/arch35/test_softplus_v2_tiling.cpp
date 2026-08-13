@@ -14,19 +14,14 @@
  */
 
 #include <iostream>
-#include <fstream>
 #include <vector>
 #include <gtest/gtest.h>
 #include "log/log.h"
-#include "kernel_run_context_facker.h"
+#include "kernel_run_context_faker.h"
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "platform/platform_infos_def.h"
-#include "ut_op_util.h"
-#include "../../../../op_kernel/arch35/softplus_v2_tiling_data.h"
-#include "tiling_case_executor.h"
-// #include "../../../../op_graph/softplus_v2_proto.h"
 
 namespace SoftplusV2UT {
 
