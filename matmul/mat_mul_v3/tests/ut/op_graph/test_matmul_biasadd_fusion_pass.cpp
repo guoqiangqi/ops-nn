@@ -108,7 +108,8 @@ std::vector<CompliantNodeBuilder::IrAttrDef> BuildMatMulIrAttrs(const char* opTy
     };
     bool irHasOffsetW = (strcmp(opType, "MatMulV2") == 0 || strcmp(opType, "BatchMatMulV2") == 0);
     if (irHasOffsetW) {
-        irAttrs.push_back({"offset_x", CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()});
+        irAttrs.push_back(
+            {"offset_x", CompliantNodeBuilder::kEsAttrOptional, "Int", CreateFrom(static_cast<int64_t>(0))});
     }
     return irAttrs;
 }
