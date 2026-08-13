@@ -388,7 +388,7 @@ __aicore__ inline void InitBiasTque(Intf* self)
                             (DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::BiasT), 64) << 6) :
                             (DivCeil(self->ctx.tiling_->baseN * sizeof(typename Intf::BiasT), 64) << 6);
     self->ctx.pipe_.InitBuffer(self->ctx.biasL1TBuf_, biasSize);
-    self->ctx.pipe_.InitBuffer(self->ctx.biasBTQue_, 1, biasSize);
+    self->ctx.pipe_.InitBuffer(self->ctx.biasBTTBuf_, biasSize);
 }
 
 template <class Intf>
@@ -818,8 +818,7 @@ struct FreeBiasTensor {
     static __aicore__ inline void call(Intf* self)
     {
         if ASCEND_IS_AIC_SCALAR {
-            // biasL1Buf_ is TBuf-based, no FreeTensor needed
-            self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
+            // biasBTTBuf_ is TBuf-based, no FreeTensor needed
         }
     }
 };
@@ -1061,8 +1060,7 @@ struct IterateAll {
         if (unlikely(hasBias && self->ctx.tiling_->isBiasFullLoad)) {
             if (freeBiasFlag_) {
                 if ASCEND_IS_AIC_SCALAR {
-                    // biasL1Buf_ is TBuf-based, no FreeTensor needed
-                    self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
+                    // biasBTTBuf_ is TBuf-based, no FreeTensor needed
                 }
             }
             if (fullLoadBiasFlag_) {
@@ -1158,10 +1156,7 @@ struct End {
     {
         CrossCoreWaitTailForMix<Intf>(self);
 
-        // l0cPing_/l0cPong_ are TBuf, no FreeAllEvent needed
-        if (unlikely(self->ctx.hasBias_)) {
-            self->ctx.biasBTQue_.FreeAllEvent();
-        }
+        // All buffers are TBuf-based, no FreeAllEvent needed
 
         if (self->ctx.tiling_->hf32Flag) {
             SetHF32Mode(false);

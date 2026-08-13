@@ -209,8 +209,8 @@ __aicore__ inline void FullLoadBias(Intf* self)
 #endif
     self->ctx.biasL1Buf_ = useBiasL1;
 
-    // L1 -> BT
-    LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTQue_.template AllocTensor<typename Intf::L0cT>();
+    // L1 -> BT (biasBTTBuf_ is TBuf, use Get<T>() instead of AllocTensor)
+    LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTTBuf_.template Get<typename Intf::L0cT>();
     // BT Buffer 需要64字节对齐
     dataCopyParams.blockLen = DivCeil(blockBytes, 64) << 1;
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
@@ -219,8 +219,7 @@ __aicore__ inline void FullLoadBias(Intf* self)
     }
 #endif
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
-    self->ctx.biasBTQue_.EnQue(useBT);
-    self->ctx.biasBTBuf_ = self->ctx.biasBTQue_.template DeQue<typename Intf::L0cT>();
+    self->ctx.biasBTBuf_ = useBT;
 }
 
 template <class Intf>
@@ -247,13 +246,12 @@ __aicore__ inline void LoadBiasToBT(Intf* self)
 #endif
     self->ctx.biasL1Buf_ = useBiasL1;
 
-    // L1 -> BT
-    LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTQue_.template AllocTensor<typename Intf::L0cT>();
+    // L1 -> BT (biasBTTBuf_ is TBuf, use Get<T>() instead of AllocTensor)
+    LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTTBuf_.template Get<typename Intf::L0cT>();
     // BT Buffer 需要64字节对齐
     dataCopyParams.blockLen = DivCeil(blockBytes, 64) << 1;
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
-    self->ctx.biasBTQue_.EnQue(useBT);
-    self->ctx.biasBTBuf_ = self->ctx.biasBTQue_.template DeQue<typename Intf::L0cT>();
+    self->ctx.biasBTBuf_ = useBT;
 }
 
 template <class Intf>
