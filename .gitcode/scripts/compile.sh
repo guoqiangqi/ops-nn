@@ -27,10 +27,14 @@ fi
 gcc --version
 source /home/jenkins/Ascend/cann/bin/setenv.bash
 set +e
-if [[ "${task_name}" == compile_single* ]]; then
-    echo "buildout_package=single.tar.gz" >> $ATOMGIT_OUTPUT
+if [[ "${task_name}" == "compile_single_ubuntu24" ]]; then
+    single_package="single_ubuntu24.tar.gz"
+    echo "buildout_package=${single_package}" >> $ATOMGIT_OUTPUT
+elif [[ "${task_name}" == "compile_single" ]]; then
+    single_package="single.tar.gz"
+    echo "buildout_package=${single_package}" >> $ATOMGIT_OUTPUT
 else
-    echo "buildout_package=build_out/*.run" >> $ATOMGIT_OUTPUT
+    echo "buildout_package=build_out/*" >> $ATOMGIT_OUTPUT
 fi
 
 case "${task_name}" in
@@ -96,9 +100,12 @@ case "${task_name}" in
             bash scripts/ci/check_pkg.sh "pr_filelist.txt" "-j16"
             echo "exec cmd: [bash scripts/ci/check_pkg.sh pr_filelist.txt]"
         fi
-        if [ ! -f ${WORKSPACE}/single.tar.gz ];then
+        if [[ "${single_package}" != "single.tar.gz" && -f "${WORKSPACE}/single.tar.gz" ]]; then
+            mv "${WORKSPACE}/single.tar.gz" "${WORKSPACE}/${single_package}"
+        fi
+        if [ ! -f "${WORKSPACE}/${single_package}" ];then
             echo "not need build single"
-            touch single.tar.gz
+            touch "${single_package}"
         fi
         ;;
     arm_compile*)
