@@ -6142,3 +6142,374 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternRDoubleFusesAndKeepsByp
     ASSERT_EQ(identitySource.first->GetType(sourceType), GRAPH_SUCCESS);
     EXPECT_STREQ(sourceType.GetString(), "Reshape");
 }
+
+// L-09：L-03 的无 FixPipe 平台变体（复刻旧 v100_2）。Variable 作为 Add 的 bias 时不得融合；
+// 拒绝融合后，原 Conv2D、Add 和两条输入边必须保持不变。
+TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyVariableAddNonFixpipeDoesNotFuse)
+{
+    const std::vector<int64_t> dimsX{1, 56, 56, 64};
+    const std::vector<int64_t> dimsFilter{64, 1, 1, 64};
+    const std::vector<int64_t> dimsBias{64};
+    const std::vector<int64_t> dimsOut{1, 28, 28, 64};
+    TensorDesc filterDesc(Shape(dimsFilter), FORMAT_NHWC, DT_FLOAT);
+    filterDesc.SetOriginShape(Shape(dimsFilter));
+    filterDesc.SetOriginFormat(FORMAT_NHWC);
+    TensorDesc biasDesc(Shape(dimsBias), FORMAT_NHWC, DT_FLOAT);
+    biasDesc.SetOriginShape(Shape(dimsBias));
+    biasDesc.SetOriginFormat(FORMAT_NHWC);
+    TensorDesc outputDesc(Shape(dimsOut), FORMAT_NHWC, DT_FLOAT);
+    outputDesc.SetOriginShape(Shape(dimsOut));
+    outputDesc.SetOriginFormat(FORMAT_NHWC);
+    es::EsGraphBuilder graphBuilder("acceptance_l09_variable_add");
+    auto x = graphBuilder.CreateInput(0, "acceptance_l09_x", DT_FLOAT, FORMAT_NHWC, dimsX);
+    auto graph = graphBuilder.GetCGraphBuilder()->GetGraph();
+
+    // 直接创建 Variable filter 和 Variable bias。
+    GNode filterNode = es::CompliantNodeBuilder(graph)
+        .OpType("Variable")
+        .Name("acceptance_l09_filter")
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .Build();
+    ASSERT_EQ(filterNode.UpdateOutputDesc(0, filterDesc), GRAPH_SUCCESS);
+    GNode biasNode = es::CompliantNodeBuilder(graph)
+        .OpType("Variable")
+        .Name("acceptance_l09_bias")
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .Build();
+    ASSERT_EQ(biasNode.UpdateOutputDesc(0, biasDesc), GRAPH_SUCCESS);
+
+    // 创建不带 bias 的 Conv2D，并仅连接 input0=x、input1=filter。
+    GNode convNode = es::CompliantNodeBuilder(graph)
+        .OpType("Conv2D")
+        .Name("acceptance_l09_conv")
+        .IrDefInputs({
+            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
+        })
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .IrDefAttrs({
+            {"strides", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
+            {"pads", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
+            {"dilations", es::CompliantNodeBuilder::kEsAttrOptional, "ListInt", AttrValue()},
+            {"groups", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
+            {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()},
+            {"offset_x", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
+        })
+        .Build();
+    ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
+        GRAPH_SUCCESS);
+    ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
+    std::vector<int64_t> strides{1, 2, 2, 1};
+    std::vector<int64_t> pads{1, 1, 1, 1};
+    AscendString dataFormat("NHWC");
+    ASSERT_EQ(convNode.SetAttr("strides", strides), GRAPH_SUCCESS);
+    ASSERT_EQ(convNode.SetAttr("pads", pads), GRAPH_SUCCESS);
+    ASSERT_EQ(convNode.SetAttr("data_format", dataFormat), GRAPH_SUCCESS);
+    ASSERT_EQ(convNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
+
+    // 创建 Add，并固定 input0=Conv2D、input1=Variable bias。
+    GNode addNode = es::CompliantNodeBuilder(graph)
+        .OpType("Add")
+        .Name("acceptance_l09_add")
+        .IrDefInputs({
+            {"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
+        })
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .Build();
+    ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, addNode, 0), GRAPH_SUCCESS);
+    ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, biasNode, 0, addNode, 1), GRAPH_SUCCESS);
+    ASSERT_EQ(addNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
+    auto addOutput = es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(addNode, 0));
+
+    // 执行 Pass；该拒绝路径必须返回 GRAPH_NOT_CHANGED。
+    std::shared_ptr<Graph> graphPtr = graphBuilder.BuildAndReset({addOutput});
+    ASSERT_NE(graphPtr, nullptr);
+    CustomPassContext passContext;
+    passContext.SetPassName("BiasaddConvFusionPass");
+    BiasaddConvFusionPass pass;
+    ASSERT_EQ(pass.Run(graphPtr, passContext), GRAPH_NOT_CHANGED);
+
+    // 确认拒绝融合：Conv2D 与 Add 均保留，Conv input2 仍未连接。
+    int32_t convCount = 0;
+    int32_t addCount = 0;
+    for (const auto &node : graphPtr->GetAllNodes()) {
+        AscendString type;
+        ASSERT_EQ(node.GetType(type), GRAPH_SUCCESS);
+        if (type == "Conv2D") {
+            ++convCount;
+        } else if (type == "Add") {
+            ++addCount;
+        }
+    }
+    EXPECT_EQ(convCount, 1);
+    EXPECT_EQ(addCount, 1);
+    EXPECT_EQ(convNode.GetInDataNodesAndPortIndexs(2).first, nullptr);
+
+    // 确认原 Add 的两条输入边未被部分修改。
+    const auto addInput0 = addNode.GetInDataNodesAndPortIndexs(0);
+    const auto addInput1 = addNode.GetInDataNodesAndPortIndexs(1);
+    ASSERT_NE(addInput0.first, nullptr);
+    ASSERT_NE(addInput1.first, nullptr);
+    AscendString sourceName;
+    ASSERT_EQ(addInput0.first->GetName(sourceName), GRAPH_SUCCESS);
+    EXPECT_STREQ(sourceName.GetString(), "acceptance_l09_conv");
+    ASSERT_EQ(addInput1.first->GetName(sourceName), GRAPH_SUCCESS);
+    EXPECT_STREQ(sourceName.GetString(), "acceptance_l09_bias");
+}
+
+// L-10：L-04 的无 FixPipe 平台变体（复刻旧 v100_3）。原 Conv2D 的 input2 已连接 bias 时不得再次融合 BiasAdd。
+TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyConvWithBiasNonFixpipeDoesNotFuse)
+{
+    const std::vector<int64_t> dimsX{1, 56, 56, 64};
+    const std::vector<int64_t> dimsFilter{64, 1, 1, 64};
+    const std::vector<int64_t> dimsBias{64};
+    const std::vector<int64_t> dimsOut{1, 28, 28, 64};
+    TensorDesc filterDesc(Shape(dimsFilter), FORMAT_NHWC, DT_FLOAT);
+    filterDesc.SetOriginShape(Shape(dimsFilter));
+    filterDesc.SetOriginFormat(FORMAT_NHWC);
+    TensorDesc biasDesc(Shape(dimsBias), FORMAT_NHWC, DT_FLOAT);
+    biasDesc.SetOriginShape(Shape(dimsBias));
+    biasDesc.SetOriginFormat(FORMAT_NHWC);
+    TensorDesc outputDesc(Shape(dimsOut), FORMAT_NHWC, DT_FLOAT);
+    outputDesc.SetOriginShape(Shape(dimsOut));
+    outputDesc.SetOriginFormat(FORMAT_NHWC);
+    es::EsGraphBuilder graphBuilder("acceptance_l10_conv_with_bias");
+    auto x = graphBuilder.CreateInput(0, "acceptance_l10_x", DT_FLOAT, FORMAT_NHWC, dimsX);
+    auto graph = graphBuilder.GetCGraphBuilder()->GetGraph();
+
+    // 创建 filter、Conv 原 bias 和 BiasAdd bias 三个 Const。
+    GNode filterNode = es::CompliantNodeBuilder(graph)
+        .OpType("Const").Name("acceptance_l10_filter")
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+    ASSERT_EQ(filterNode.UpdateOutputDesc(0, filterDesc), GRAPH_SUCCESS);
+    std::vector<uint8_t> filterBytes(64U * 64U * sizeof(float), 0U);
+    Tensor filterValue(filterDesc, filterBytes);
+    ASSERT_EQ(filterNode.SetAttr("value", filterValue), GRAPH_SUCCESS);
+    GNode convBiasNode = es::CompliantNodeBuilder(graph)
+        .OpType("Const").Name("acceptance_l10_conv_bias")
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+    ASSERT_EQ(convBiasNode.UpdateOutputDesc(0, biasDesc), GRAPH_SUCCESS);
+    std::vector<uint8_t> biasBytes(64U * sizeof(float), 0U);
+    Tensor convBiasValue(biasDesc, biasBytes);
+    ASSERT_EQ(convBiasNode.SetAttr("value", convBiasValue), GRAPH_SUCCESS);
+    GNode addBiasNode = es::CompliantNodeBuilder(graph)
+        .OpType("Const").Name("acceptance_l10_add_bias")
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+    ASSERT_EQ(addBiasNode.UpdateOutputDesc(0, biasDesc), GRAPH_SUCCESS);
+    Tensor addBiasValue(biasDesc, biasBytes);
+    ASSERT_EQ(addBiasNode.SetAttr("value", addBiasValue), GRAPH_SUCCESS);
+
+    // 创建 input0、input1、input2 均已连接的 Conv2D。
+    GNode convNode = es::CompliantNodeBuilder(graph)
+        .OpType("Conv2D").Name("acceptance_l10_conv")
+        .IrDefInputs({
+            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
+        })
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .IrDefAttrs({
+            {"strides", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
+            {"pads", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
+            {"dilations", es::CompliantNodeBuilder::kEsAttrOptional, "ListInt", AttrValue()},
+            {"groups", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
+            {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()},
+            {"offset_x", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
+        }).Build();
+    ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
+        GRAPH_SUCCESS);
+    ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
+    ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convBiasNode, 0, convNode, 2), GRAPH_SUCCESS);
+    std::vector<int64_t> strides{1, 2, 2, 1};
+    std::vector<int64_t> pads{1, 1, 1, 1};
+    AscendString dataFormat("NHWC");
+    ASSERT_EQ(convNode.SetAttr("strides", strides), GRAPH_SUCCESS);
+    ASSERT_EQ(convNode.SetAttr("pads", pads), GRAPH_SUCCESS);
+    ASSERT_EQ(convNode.SetAttr("data_format", dataFormat), GRAPH_SUCCESS);
+    ASSERT_EQ(convNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
+
+    // 创建 BiasAdd，input1 使用与 Conv 原 bias 不同的 Const。
+    GNode biasAddNode = es::CompliantNodeBuilder(graph)
+        .OpType("BiasAdd").Name("acceptance_l10_biasadd")
+        .IrDefInputs({
+            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
+        })
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .IrDefAttrs({{"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()}})
+        .Build();
+    ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, biasAddNode, 0), GRAPH_SUCCESS);
+    ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, addBiasNode, 0, biasAddNode, 1), GRAPH_SUCCESS);
+    ASSERT_EQ(biasAddNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
+    auto addOutput = es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(biasAddNode, 0));
+
+    std::shared_ptr<Graph> graphPtr = graphBuilder.BuildAndReset({addOutput});
+    ASSERT_NE(graphPtr, nullptr);
+    CustomPassContext passContext;
+    passContext.SetPassName("BiasaddConvFusionPass");
+    BiasaddConvFusionPass pass;
+    ASSERT_EQ(pass.Run(graphPtr, passContext), GRAPH_NOT_CHANGED);
+
+    // Conv 与 BiasAdd 保留；Conv input2 仍来自原 conv_bias，BiasAdd input1 仍来自 add_bias。
+    int32_t convCount = 0;
+    int32_t addCount = 0;
+    for (const auto &node : graphPtr->GetAllNodes()) {
+        AscendString type;
+        ASSERT_EQ(node.GetType(type), GRAPH_SUCCESS);
+        convCount += (type == "Conv2D");
+        addCount += (type == "BiasAdd");
+    }
+    EXPECT_EQ(convCount, 1);
+    EXPECT_EQ(addCount, 1);
+    const auto convBiasSource = convNode.GetInDataNodesAndPortIndexs(2);
+    const auto addConvSource = biasAddNode.GetInDataNodesAndPortIndexs(0);
+    const auto addBiasSource = biasAddNode.GetInDataNodesAndPortIndexs(1);
+    ASSERT_NE(convBiasSource.first, nullptr);
+    ASSERT_NE(addConvSource.first, nullptr);
+    ASSERT_NE(addBiasSource.first, nullptr);
+    AscendString sourceName;
+    ASSERT_EQ(convBiasSource.first->GetName(sourceName), GRAPH_SUCCESS);
+    EXPECT_STREQ(sourceName.GetString(), "acceptance_l10_conv_bias");
+    ASSERT_EQ(addConvSource.first->GetName(sourceName), GRAPH_SUCCESS);
+    EXPECT_STREQ(sourceName.GetString(), "acceptance_l10_conv");
+    ASSERT_EQ(addBiasSource.first->GetName(sourceName), GRAPH_SUCCESS);
+    EXPECT_STREQ(sourceName.GetString(), "acceptance_l10_add_bias");
+}
+
+// L-11：L-05 的无 FixPipe 平台变体（复刻旧 v100_4，R 反例）。Reshape 的数据输入为直接 Data、shape 为 Const 时不融合。
+TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyReshapeDataBiasNonFixpipeDoesNotFuse)
+{
+    const std::vector<int64_t> dimsX{4, 16, 64, 64, 64};
+    const std::vector<int64_t> dimsFilter{4, 16, 1, 1, 1};
+    const std::vector<int64_t> dimsBiasData{4, 4, 64, 4096};
+    const std::vector<int64_t> dimsShape{5};
+    const std::vector<int64_t> dimsOut{4, 4, 64, 64, 64};
+    TensorDesc filterDesc(Shape(dimsFilter), FORMAT_NCDHW, DT_FLOAT);
+    filterDesc.SetOriginShape(Shape(dimsFilter));
+    filterDesc.SetOriginFormat(FORMAT_NCDHW);
+    TensorDesc shapeDesc(Shape(dimsShape), FORMAT_ND, DT_INT64);
+    shapeDesc.SetOriginShape(Shape(dimsShape));
+    shapeDesc.SetOriginFormat(FORMAT_ND);
+    TensorDesc outputDesc(Shape(dimsOut), FORMAT_ND, DT_FLOAT);
+    outputDesc.SetOriginShape(Shape(dimsOut));
+    outputDesc.SetOriginFormat(FORMAT_ND);
+    es::EsGraphBuilder graphBuilder("acceptance_l11_r_data_bias");
+    auto x = graphBuilder.CreateInput(0, "acceptance_l11_x", DT_FLOAT, FORMAT_ND, dimsX);
+    auto biasData = graphBuilder.CreateInput(1, "acceptance_l11_bias_data", DT_FLOAT, FORMAT_NCHW, dimsBiasData);
+    auto graph = graphBuilder.GetCGraphBuilder()->GetGraph();
+
+    GNode filterNode = es::CompliantNodeBuilder(graph)
+        .OpType("Const").Name("acceptance_l11_filter")
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+    ASSERT_EQ(filterNode.UpdateOutputDesc(0, filterDesc), GRAPH_SUCCESS);
+    std::vector<uint8_t> filterBytes(4U * 16U * sizeof(float), 0U);
+    Tensor filterValue(filterDesc, filterBytes);
+    ASSERT_EQ(filterNode.SetAttr("value", filterValue), GRAPH_SUCCESS);
+
+    // shape 是合法的 int64 Const，payload 表示 Reshape 的目标五维 shape。
+    GNode shapeNode = es::CompliantNodeBuilder(graph)
+        .OpType("Const").Name("acceptance_l11_shape")
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+    ASSERT_EQ(shapeNode.UpdateOutputDesc(0, shapeDesc), GRAPH_SUCCESS);
+    const std::vector<int64_t> shapeValues{4, 4, 64, 64, 64};
+    std::vector<uint8_t> shapeBytes(shapeValues.size() * sizeof(int64_t), 0U);
+    std::memcpy(shapeBytes.data(), shapeValues.data(), shapeBytes.size());
+    Tensor shapeValue(shapeDesc, shapeBytes);
+    ASSERT_EQ(shapeNode.SetAttr("value", shapeValue), GRAPH_SUCCESS);
+
+    GNode convNode = es::CompliantNodeBuilder(graph)
+        .OpType("Conv3D").Name("acceptance_l11_conv3d")
+        .IrDefInputs({
+            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
+        })
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .IrDefAttrs({
+            {"strides", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
+            {"pads", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
+            {"dilations", es::CompliantNodeBuilder::kEsAttrOptional, "ListInt", AttrValue()},
+            {"groups", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
+            {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()},
+            {"offset_x", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
+        }).Build();
+    ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
+        GRAPH_SUCCESS);
+    ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
+    std::vector<int64_t> strides{1, 1, 1, 1, 1};
+    std::vector<int64_t> pads{0, 0, 0, 0, 0, 0};
+    AscendString dataFormat("NCDHW");
+    ASSERT_EQ(convNode.SetAttr("strides", strides), GRAPH_SUCCESS);
+    ASSERT_EQ(convNode.SetAttr("pads", pads), GRAPH_SUCCESS);
+    ASSERT_EQ(convNode.SetAttr("data_format", dataFormat), GRAPH_SUCCESS);
+    ASSERT_EQ(convNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
+
+    GNode reshapeNode = es::CompliantNodeBuilder(graph)
+        .OpType("Reshape").Name("acceptance_l11_reshape")
+        .IrDefInputs({
+            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
+        })
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .IrDefAttrs({
+            {"axis", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
+            {"num_axes", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
+        }).Build();
+    ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *biasData.GetProducer(), biasData.GetProducerOutIndex(),
+        reshapeNode, 0), GRAPH_SUCCESS);
+    ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, shapeNode, 0, reshapeNode, 1), GRAPH_SUCCESS);
+    ASSERT_EQ(reshapeNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
+
+    GNode addNode = es::CompliantNodeBuilder(graph)
+        .OpType("Add").Name("acceptance_l11_add")
+        .IrDefInputs({
+            {"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
+        })
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+    ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, addNode, 0), GRAPH_SUCCESS);
+    ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, reshapeNode, 0, addNode, 1), GRAPH_SUCCESS);
+    ASSERT_EQ(addNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
+    auto addOutput = es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(addNode, 0));
+
+    std::shared_ptr<Graph> graphPtr = graphBuilder.BuildAndReset({addOutput});
+    ASSERT_NE(graphPtr, nullptr);
+    CustomPassContext passContext;
+    passContext.SetPassName("BiasaddConvFusionPass");
+    BiasaddConvFusionPass pass;
+    ASSERT_EQ(pass.Run(graphPtr, passContext), GRAPH_NOT_CHANGED);
+
+    // 三个主节点均保留，所有四条关键输入边保持原来源。
+    int32_t convCount = 0;
+    int32_t reshapeCount = 0;
+    int32_t addCount = 0;
+    for (const auto &node : graphPtr->GetAllNodes()) {
+        AscendString type;
+        ASSERT_EQ(node.GetType(type), GRAPH_SUCCESS);
+        convCount += (type == "Conv3D");
+        reshapeCount += (type == "Reshape");
+        addCount += (type == "Add");
+    }
+    EXPECT_EQ(convCount, 1);
+    EXPECT_EQ(reshapeCount, 1);
+    EXPECT_EQ(addCount, 1);
+    const auto reshapeBiasSource = reshapeNode.GetInDataNodesAndPortIndexs(0);
+    const auto reshapeShapeSource = reshapeNode.GetInDataNodesAndPortIndexs(1);
+    const auto addConvSource = addNode.GetInDataNodesAndPortIndexs(0);
+    const auto addReshapeSource = addNode.GetInDataNodesAndPortIndexs(1);
+    ASSERT_NE(reshapeBiasSource.first, nullptr);
+    ASSERT_NE(reshapeShapeSource.first, nullptr);
+    ASSERT_NE(addConvSource.first, nullptr);
+    ASSERT_NE(addReshapeSource.first, nullptr);
+    AscendString sourceName;
+    ASSERT_EQ(reshapeBiasSource.first->GetName(sourceName), GRAPH_SUCCESS);
+    EXPECT_STREQ(sourceName.GetString(), "acceptance_l11_bias_data");
+    ASSERT_EQ(reshapeShapeSource.first->GetName(sourceName), GRAPH_SUCCESS);
+    EXPECT_STREQ(sourceName.GetString(), "acceptance_l11_shape");
+    ASSERT_EQ(addConvSource.first->GetName(sourceName), GRAPH_SUCCESS);
+    EXPECT_STREQ(sourceName.GetString(), "acceptance_l11_conv3d");
+    ASSERT_EQ(addReshapeSource.first->GetName(sourceName), GRAPH_SUCCESS);
+    EXPECT_STREQ(sourceName.GetString(), "acceptance_l11_reshape");
+}
