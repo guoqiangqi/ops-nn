@@ -425,7 +425,10 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     while (curBlock < curCount) {
         uint32_t mIdx = curBlock / blockDimN_;
         uint32_t nIdx = curBlock % blockDimN_;
-        workSpaceOffset_ = mmBaseBlockOffset * cubeCount_;
+        /* Per-block workspace slot. Multi-core: coreIdx picks a distinct slot
+         * (cubeCount=0 per core when blockDimN<=coreNum). Single-core serial:
+         * cubeCount increments -> slot per block. Both modes disjoint. */
+        workSpaceOffset_ = mmBaseBlockOffset * (coreIdx_ + cubeCount_ * tilingData_->coreNum);
         // if (cubeCount_ == 0) {
         //     printf("V200:blk=%d loop0 mIdx=%u nIdx=%u parallNum=%u\n", GetBlockIdx(), mIdx, nIdx, tilingData_->parallNum);
         // }
