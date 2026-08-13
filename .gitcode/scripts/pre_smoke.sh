@@ -45,7 +45,7 @@ DOWNLOAD_FILE=$(basename "${single_tar_url}")
 echo "Starting to download file: ${DOWNLOAD_FILE}"
 wget -nv --no-clobber "${single_tar_url}"
 
-if [ ! -f "${DOWNLOAD_FILE}" ] || [ ! -s "${DOWNLOAD_FILE}" ]; then
+if [ ! -f "${DOWNLOAD_FILE}" ]; then
     echo "File ${DOWNLOAD_FILE} does not exist, no need to execute smoke test task"
     exit 0
 fi
