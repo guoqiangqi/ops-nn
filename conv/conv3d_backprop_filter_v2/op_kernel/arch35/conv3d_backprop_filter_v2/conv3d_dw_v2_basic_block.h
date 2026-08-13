@@ -49,6 +49,7 @@ public:
         // streamk场景，由于需要从l0c搬入GM，在从GM搬入UB,所以需要申请额外GM空间
         if (streamkType_ != NO_STREAMK_CALC) {
             this->workspaceGm_.SetGlobalBuffer((__gm__ float*)workSpace);
+            this->workspaceGm_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
         }
     }
 
