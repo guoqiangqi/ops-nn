@@ -434,6 +434,12 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ProcessOneBl
     int64_t hIn = this->tilingData_->hIn;
     int64_t hoNum = blockPara.hoNum;
     int64_t hOut = this->tilingData_->hOut;
+    // The A5 scalar unit has no >32-bit integer divide (a 64-bit one makes the backend abort with
+    // "Div of bitwidth greater than 32 not supported"), so the ho->hi window arithmetic in the
+    // loops below runs in 32 bits. hoGlobal < hOut and hIn/hOut are spatial extents, so
+    // hoGlobal*hIn stays far below 2^31. [A5/DAV_3510]
+    int32_t hIn32 = static_cast<int32_t>(hIn);
+    int32_t hOut32 = static_cast<int32_t>(hOut);
 
     this->ClearOutBuf();
 
@@ -466,8 +472,9 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ProcessOneBl
                     int64_t hoScatterCount = 0;
                     for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
                         int64_t hoGlobal = hoGlobalStart + hoLocal;
-                        int64_t hStart = (hoGlobal * hIn) / hOut;
-                        int64_t hEnd = ((hoGlobal + 1) * hIn + hOut - 1) / hOut;
+                        int32_t ho32 = static_cast<int32_t>(hoGlobal);
+                        int64_t hStart = static_cast<int64_t>((ho32 * hIn32) / hOut32);
+                        int64_t hEnd = static_cast<int64_t>(((ho32 + 1) * hIn32 + hOut32 - 1) / hOut32);
                         if (hi >= hStart && hi < hEnd) {
                             if (hoScatterStart < 0) {
                                 hoScatterStart = hoLocal;
@@ -490,8 +497,9 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ProcessOneBl
             if (!isHUpsample) {
                 for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
                     int64_t hoGlobal = hoGlobalStart + hoLocal;
-                    int64_t hStart = (hoGlobal * hIn) / hOut;
-                    int64_t hEnd = ((hoGlobal + 1) * hIn + hOut - 1) / hOut;
+                    int32_t ho32 = static_cast<int32_t>(hoGlobal);
+                    int64_t hStart = static_cast<int64_t>((ho32 * hIn32) / hOut32);
+                    int64_t hEnd = static_cast<int64_t>(((ho32 + 1) * hIn32 + hOut32 - 1) / hOut32);
                     int64_t hiStartClamped = hStart > hiBase ? hStart : hiBase;
                     int64_t hiEndClamped = hEnd < (hiBase + hiBatch) ? hEnd : (hiBase + hiBatch);
                     if (hiStartClamped < hiEndClamped) {
@@ -506,8 +514,9 @@ __aicore__ inline void AdaptiveAvgPool2dSplitC<T, ID_T, NC_FACTOR>::ProcessOneBl
 
     for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
         int64_t hoGlobal = hoGlobalStart + hoLocal;
-        int64_t hStart = (hoGlobal * hIn) / hOut;
-        int64_t kernelH = ((hoGlobal + 1) * hIn + hOut - 1) / hOut - hStart;
+        int32_t ho32 = static_cast<int32_t>(hoGlobal);
+        int64_t hStart = static_cast<int64_t>((ho32 * hIn32) / hOut32);
+        int64_t kernelH = static_cast<int64_t>(((ho32 + 1) * hIn32 + hOut32 - 1) / hOut32) - hStart;
         this->CalAvgOneHo(kernelH, hoLocal);
     }
 
