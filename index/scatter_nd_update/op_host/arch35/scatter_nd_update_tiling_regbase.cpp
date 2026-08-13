@@ -866,9 +866,7 @@ void ScatterNdUpdateTiling::DoOpTilingForDeterministicSplitCol()
 {
     isDeterminSimt_ = 0;
 
-    usedCoreNumForCol_ = std::min(
-        Ops::Base::CeilDiv(afterAxis_ * varTypeSize_, static_cast<int64_t>(DETERMINISTIC_MIN_COL)),
-        totalCoreNum_);
+    usedCoreNumForCol_ = std::min(Ops::Base::CeilDiv(afterAxis_ * varTypeSize_, static_cast<int64_t>(DETERMINISTIC_MIN_COL)), totalCoreNum_);
     normBlockColNum_ = std::max(
         static_cast<int64_t>(DETERMINISTIC_MIN_COL) / varTypeSize_,
         Ops::Base::CeilDiv(afterAxis_, usedCoreNumForCol_));
