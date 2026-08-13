@@ -17,7 +17,7 @@ from cann_ops_nn.op_builder import OpBuilder, get_as_library
 
 class AvgPool3DGradOpBuilder(OpBuilder):
     def __init__(self):
-        super().__init__("avg_pool3_d_grad", "pooling")
+        super().__init__("avg_pool3_d_grad")
 
     def sources(self) -> list:
         return ["csrc/pooling/avg_pool3_d_grad.cpp"]
