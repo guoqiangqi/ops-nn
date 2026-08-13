@@ -28,6 +28,9 @@ namespace AdaptiveAvgPool3dGradOp {
 #define TPL_INT32 1
 #define TPL_INT64 2
 
+#define TPL_THREAD_512 0
+#define TPL_THREAD_1024 1
+
 ASCENDC_TPL_ARGS_DECL(AdaptiveAvgPool3dGrad,
                       ASCENDC_TPL_UINT_DECL(TEMPLATE_MODE, ASCENDC_TPL_4_BW, ASCENDC_TPL_UI_LIST, TPL_SMALL_KERNEL,
                                             TPL_BIG_KERNEL, TPL_SIMT_KERNEL),
@@ -60,6 +63,7 @@ struct AdaptiveAvgPool3dGradTilingDataV35 {
     int64_t dOutDim = 0;
     int64_t hOutDim = 0;
     int64_t wOutDim = 0;
+    int64_t threadMode = 0;
 };
 
 // 小 kernel tiling data

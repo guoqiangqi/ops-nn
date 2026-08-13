@@ -20,9 +20,31 @@ namespace optiling {
 
 static constexpr uint64_t DCACHE_SIZE = 128 * 1024UL;
 static constexpr int64_t MAX_THREAD_NUM = 1024;
+static constexpr int64_t MIN_THREAD_NUM = 512;
+static constexpr int64_t SMALL_SPATIAL_THRESHOLD = 512;
+static constexpr int64_t TINY_SPATIAL_THRESHOLD = 4;
+static constexpr int64_t DEEP_REDUCE_THRESHOLD = 64;
 const int64_t MAX_INT32 = 2147483647;
 
 bool AdaptiveAvgPool3dGradTilingSimt::IsCapable() { return true; }
+
+int64_t AdaptiveAvgPool3dGradTilingSimt::GetSimtThreadNum() const
+{
+    const int64_t outSpatial = inputData.dX * inputData.hX * inputData.wX;
+    // 每个输出元素累加的梯度点数：各轴上采样比的乘积，不上采样的轴记 1。
+    const int64_t reduceD =
+        (inputData.dGrad > inputData.dX) ? Ops::Base::CeilDiv(inputData.dGrad, inputData.dX) : 1;
+    const int64_t reduceH =
+        (inputData.hGrad > inputData.hX) ? Ops::Base::CeilDiv(inputData.hGrad, inputData.hX) : 1;
+    const int64_t reduceW =
+        (inputData.wGrad > inputData.wX) ? Ops::Base::CeilDiv(inputData.wGrad, inputData.wX) : 1;
+    const int64_t reduceVolume = reduceD * reduceH * reduceW;
+
+    if (outSpatial < TINY_SPATIAL_THRESHOLD && reduceVolume >= DEEP_REDUCE_THRESHOLD) {
+        return MIN_THREAD_NUM;
+    }
+    return (outSpatial < SMALL_SPATIAL_THRESHOLD) ? MAX_THREAD_NUM : MIN_THREAD_NUM;
+}
 
 ge::graphStatus AdaptiveAvgPool3dGradTilingSimt::DoOpTiling()
 {
@@ -35,13 +57,14 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingSimt::DoOpTiling()
     tilingData_->dOutDim = inputData.dGrad;
     tilingData_->hOutDim = inputData.hGrad;
     tilingData_->wOutDim = inputData.wGrad;
+    tilingData_->threadMode = (GetSimtThreadNum() == MIN_THREAD_NUM) ? TPL_THREAD_512 : TPL_THREAD_1024;
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus AdaptiveAvgPool3dGradTilingSimt::PostTiling()
 {
     int64_t outDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
-    int64_t threads = std::min(outDataCount, MAX_THREAD_NUM);
+    int64_t threads = std::min(outDataCount, GetSimtThreadNum());
     int64_t blockNum = Ops::Base::CeilDiv(outDataCount, threads);
     blockNum = std::min(blockNum, static_cast<int64_t>(coreNum_));
     context_->SetBlockDim(blockNum);
