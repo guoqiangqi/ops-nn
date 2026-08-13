@@ -144,9 +144,10 @@ bool AdamApplyOneWithDecayAssignTiling::CheckIsScalar(int32_t inputIdx, std::str
 
 ge::graphStatus AdamApplyOneWithDecayAssignTiling::CheckShape()
 {
-    if (!CheckIsScalar(INPUT4_INDEX, "η") || !CheckIsScalar(BETA1_INDEX, "β1") || !CheckIsScalar(BETA2_INDEX, "β2") ||
-        !CheckIsScalar(BETA3_INDEX, "β3") || !CheckIsScalar(BETA4_INDEX, "β4") || !CheckIsScalar(BETA5_INDEX, "λ") ||
-        !CheckIsScalar(ADD2_INDEX, "ϵ")) {
+    if (!CheckIsScalar(INPUT4_INDEX, "input4") || !CheckIsScalar(BETA1_INDEX, "mul0_x") ||
+        !CheckIsScalar(BETA2_INDEX, "mul1_x") || !CheckIsScalar(BETA3_INDEX, "mul2_x") ||
+        !CheckIsScalar(BETA4_INDEX, "mul3_x") || !CheckIsScalar(BETA5_INDEX, "mul4_x") ||
+        !CheckIsScalar(ADD2_INDEX, "add2_y")) {
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;

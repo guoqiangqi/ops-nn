@@ -213,7 +213,7 @@ ge::graphStatus SwigluMxQuantWithDualAxisTiling::CheckScaleShape(const gert::Sha
                                       ", mx_scale2 shape[1] must be equal to x_shape[1] / 2";
     OP_CHECK_IF(
         mxScale2Shape.GetDim(1) != tilingParams_.dimN,
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "mx_cale2",
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "mx_scale2",
                                               Ops::Base::ToString(mxScale2Shape).c_str(), reasonScale2MsgDim1.c_str()),
         return ge::GRAPH_FAILED);
     int64_t mxScaleShapeDim2 = tilingParams_.isGroupIdx == 1 ?

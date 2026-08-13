@@ -150,7 +150,7 @@ static bool CheckTargetAndOutShapeParameterValue(const aclTensor* logProbs, cons
             inputN = logProbs->GetViewShape().GetDim(LOG_PROBS_3D_DIM_N);
         }
         if (targets->GetViewShape().GetDim(0) != inputN || targets->GetViewShape().GetDim(1) < maxTargetLengths) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Target's shape expect [%ld, >=%ld], but get current shape %s.", inputN,
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Target's shape expect [%ld, >=%ld], but got current shape %s.", inputN,
                     maxTargetLengths, op::ToString(targets->GetViewShape()).GetString());
             return false;
         }
@@ -158,7 +158,7 @@ static bool CheckTargetAndOutShapeParameterValue(const aclTensor* logProbs, cons
         // 当target的shape为1维,则必须满足shape(sum(targetLengths))
         int64_t targetLengthsSum = std::get<1>(targetLengthMaxAndSum);
         if (targets->GetViewShape().GetDim(0) != targetLengthsSum) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Target's shape expect [%ld], but get current shape %s.", targetLengthsSum,
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Target's shape expect [%ld], but got current shape %s.", targetLengthsSum,
                     op::ToString(targets->GetViewShape()).GetString());
             return false;
         }

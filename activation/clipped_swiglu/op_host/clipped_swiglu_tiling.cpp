@@ -175,7 +175,7 @@ ge::graphStatus ClippedSwigluTiling::CheckAndGetXAndAttrs()
     xDims_ = inputShapeX.GetDimNum();
     OP_CHECK_IF(
         (cutDim_ > (xDims_ - 1) || cutDim_ < -1 * xDims_),
-        OP_LOGE(context_->GetNodeName(), "dim should in [-%ld, %ld], but get %ld,", xDims_, xDims_ - 1, cutDim_),
+        OP_LOGE(context_->GetNodeName(), "dim should be in [-%ld, %ld], but got %ld.", xDims_, xDims_ - 1, cutDim_),
         return ge::GRAPH_FAILED);
     cutDim_ = cutDim_ < 0 ? (cutDim_ + xDims_) : cutDim_; // cutDim统一为正数
     xCutDimNum_ = inputShapeX.GetDim(cutDim_);
@@ -193,7 +193,7 @@ ge::graphStatus ClippedSwigluTiling::CheckAndGetXAndAttrs()
     }
     OP_CHECK_IF(
         (inputShapeX.GetDim(cutDim_) % 2 == 1),
-        OP_LOGE(context_->GetNodeName(), "x[dim] should be divisible by 2, but get %ld", inputShapeX.GetDim(cutDim_)),
+        OP_LOGE(context_->GetNodeName(), "x[dim] should be divisible by 2, but got %ld", inputShapeX.GetDim(cutDim_)),
         return ge::GRAPH_FAILED);
     auto descX = context_->GetInputDesc(X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, descX);
@@ -218,7 +218,7 @@ ge::graphStatus ClippedSwigluTiling::CheckAndGetGroupIndex()
         auto groupIndexDtype = descGroupIndex->GetDataType();
         OP_CHECK_IF((groupIndexDim != 1),
                     OP_LOGE(context_->GetNodeName(),
-                            "the number of dimensions of group_index should be 1, but get %ld.", groupIndexDim),
+                            "the number of dimensions of group_index should be 1, but got %ld.", groupIndexDim),
                     return ge::GRAPH_FAILED);
         OP_CHECK_IF((groupIndexDtype != ge::DT_INT64),
                     OP_LOGE(context_->GetNodeName(), "groupIndex dtype only support int64, please check."),
@@ -239,14 +239,14 @@ ge::graphStatus ClippedSwigluTiling::CheckY()
     auto yDtype = descY->GetDataType();
     OP_CHECK_IF((yDims != xDims_),
                 OP_LOGE(context_->GetNodeName(),
-                        "the number of dimensions of y should be equal to dimensions of x, but get %ld.", yDims),
+                        "the number of dimensions of y should be equal to dimensions of x, but got %ld.", yDims),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF((inputShapeY.GetDim(cutDim_) != (xCutDimNum_ / 2)),
-                OP_LOGE(context_->GetNodeName(), "y[dim] should be equal to x[dim] divided by 2, but get %ld.",
+                OP_LOGE(context_->GetNodeName(), "y[dim] should be equal to x[dim] divided by 2, but got %ld.",
                         inputShapeY.GetDim(cutDim_)),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF((yDtype != xDtype_),
-                OP_LOGE(context_->GetNodeName(), "y dtype should be the same as x, please cheack."),
+                OP_LOGE(context_->GetNodeName(), "y dtype should be the same as x, please check."),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
