@@ -61,6 +61,13 @@ ge::graphStatus Conv3DDXV2BasicBlockTiling::GetShapeAttrsInfo()
         return ge::GRAPH_SUCCESS;
     }
 
+    // raw FP16 NCDHW/ND 场景由 Vec 模板（priority 2）处理，
+    // 这里提前返回 GRAPH_PARAM_INVALID，避免 priority 0 抢跑并调用 GetTbeTiling
+    if (IsVecRawFp16Ncdhw(context_)) {
+        OP_LOGD(context_->GetNodeName(), "raw FP16 NCDHW/ND is handled by vec template, skip basic block");
+        return ge::GRAPH_PARAM_INVALID;
+    }
+
     if (Conv3DBackpropInputV2Tiling::GetShapeAttrsInfo() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
@@ -97,6 +104,10 @@ ge::graphStatus Conv3DDXV2BasicBlockTiling::GetShapeAttrsInfo()
 bool Conv3DDXV2BasicBlockTiling::IsCapable()
 {
     if (context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510) {
+        return false;
+    }
+    // raw FP16 NCDHW/ND 场景由 Vec 模板（priority 2）处理
+    if (IsVecRawFp16Ncdhw(context_)) {
         return false;
     }
     enableKernelSplit_ = CheckKernelSplitEnable();
@@ -173,7 +184,7 @@ ge::graphStatus Conv3DDXV2BasicBlockTiling::DoLibApiTiling()
 
 uint64_t Conv3DDXV2BasicBlockTiling::GetTilingKey() const
 {
-    const uint64_t tilingKey = GET_TPL_TILING_KEY(loadB2Condition_, false, true);
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(loadB2Condition_, false, true, false);
     OP_LOGD(context_->GetNodeName(), "tilingKey is: [%lu]", tilingKey);
     OP_LOGD(context_->GetNodeName(), "loadB2Condition is: [%u]", loadB2Condition_);
     return tilingKey;

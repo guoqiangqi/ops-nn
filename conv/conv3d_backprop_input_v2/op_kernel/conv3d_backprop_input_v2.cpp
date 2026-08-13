@@ -22,6 +22,7 @@
 #include "./arch22/conv3d_dx_v2_basic_block.h"
 #include "./arch22/conv3d_backprop_input_v2_init_output.h"
 #include "./arch22/conv3d_backprop_input_v2.h"
+#include "./arch22/conv3d_dx_v2_vec_impl.h"
 #include "conv3d_backprop_input_v2_tiling_key.h"
 #endif
 
@@ -40,7 +41,7 @@ __global__ __aicore__ void conv3d_backprop_input_v2(GM_ADDR input_size, GM_ADDR 
 #endif
 }
 #else
-template <uint8_t loadB2Condition, bool enableKernelSplit, bool useBasicBlock>
+template <uint8_t loadB2Condition, bool enableKernelSplit, bool useBasicBlock, bool useVecMode>
 __global__ __aicore__ void conv3d_backprop_input_v2(GM_ADDR input_size, GM_ADDR filter, GM_ADDR out_backprop, GM_ADDR y,
                                                     GM_ADDR workSpace, GM_ADDR tiling)
 {
@@ -56,9 +57,19 @@ __global__ __aicore__ void conv3d_backprop_input_v2(GM_ADDR input_size, GM_ADDR 
     GET_TILING_DATA_WITH_STRUCT(Conv3DBackpropInputV2TilingData, tilingData, tiling);
 #if __CCE_AICORE__ == 220
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
+    if constexpr (useVecMode) {
+        KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+    }
 #endif
+
+    if constexpr (useVecMode) {
+        KernelConv3dBackpropInputVecImpl<half> op;
+        op.Init(out_backprop, filter, y, workSpace, &tilingData);
+        op.Process();
+        return;
+    }
+
     if (tilingData.conv3DDxTiling.initOutputFlag == static_cast<int32_t>(InitOutputFlag::L0_INIT)) {
-        // init output with L0C now
         Conv3dDxInitOutput<DTYPE_Y, FORMAT_Y, InitOutputFlag::L0_INIT> opInitOutput;
         opInitOutput.Init(y, &tilingData);
         opInitOutput.Process();
