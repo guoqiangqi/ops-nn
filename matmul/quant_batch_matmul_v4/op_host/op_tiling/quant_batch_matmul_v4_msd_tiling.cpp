@@ -419,11 +419,8 @@ void QuantBatchMatmulV4MsdTiling::SetMatmulTilingFromBasicTiling()
 bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerGroup()
 {
     constexpr uint32_t vBaseMSize = 32;
-    /* FIX (2026-08-13): serialize to single core. Multi-core (aicNum=8)
-     * K_G MMCompute/VectorCompute races (cores stall at random points,
-     * kernel times out). Data path verified correct on single core.
-     * Parallelism to be restored with proper cross-core sync later. */
-    tilingData_->coreNum = 1;
+    /* Multi-core restored for race investigation (was coreNum=1 serial). */
+    tilingData_->coreNum = compileInfo_.aicNum;
     tilingData_->groupSize = inputParams_.groupSize;
     tilingData_->kSize = inputParams_.kSize;
     tilingData_->nSize = inputParams_.nSize;

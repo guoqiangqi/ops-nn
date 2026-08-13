@@ -773,9 +773,10 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             SetFlag<HardEvent::MTE1_M>(EVENT_ID0);
             WaitFlag<HardEvent::MTE1_M>(EVENT_ID0);
             /* Wait for previous iteration's VDEQ16 to finish reading L0C
-             * before this Mmad overwrites it. dbL0C=1 (single buffer). */
+             * before this Mmad overwrites it. dbL0C=1 (single buffer).
+             * Multi-core experiment: use pipe barrier instead of V_M event. */
             if (loopK > 0) {
-                WaitFlag<HardEvent::V_M>(EVENT_ID0);
+                PipeBarrier<PIPE_ALL>();
             }
 
             /* Per-group fresh L0C: the group's K-fractals accumulate inside this
@@ -809,8 +810,10 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 AscendC::PRINTF("V200:MV before wait\n");
             }
 #endif
-            SetFlag<HardEvent::M_V>(EVENT_ID0);
-            WaitFlag<HardEvent::M_V>(EVENT_ID0);
+            /* Multi-core race experiment: replace M_V event (shared control
+             * unit on 310P may mishandle M_V under 8-core concurrency) with
+             * a full pipe barrier - Mmad done, L0C valid for VDEQ16. */
+            PipeBarrier<PIPE_ALL>();
 #ifdef QBMM_V200_DEBUG
             if (GetBlockIdx() == 0 && cubeCount_ == 0 && loopK == 0) {
                 AscendC::PRINTF("V200:MV after wait\n");
