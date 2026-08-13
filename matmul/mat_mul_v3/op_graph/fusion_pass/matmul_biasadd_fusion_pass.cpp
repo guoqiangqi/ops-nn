@@ -234,21 +234,157 @@ Status LinkMatMulEdges(Graph& rawGraph, const GNode& matmulOpNode, GNode& biasDa
     return SUCCESS;
 }
 
-void CopyNodeAttrsAndDescs(const GNode& matmulOpNode, GNode& biasDataNode, const AscendString& opTypeStr,
-                           GNode& newNode)
+void CopyAllProbeAttrs(GNode& srcNode, GNode& dstNode)
 {
+    struct CopyAttr {
+        const char* name;
+        const char* type;
+    };
+    const CopyAttr copyList[] = {
+        {"transpose_x", "Bool"},
+        {"adjoint_a", "Bool"},
+        {"adjoint_b", "Bool"},
+        {"offset_x", "Int"},
+        {"enable_hf32", "Bool"},
+        {"inner_precise", "Int"},
+        {"antiquant_group_size", "ListInt"},
+        {"fused_op_type", "String"},
+    };
+    for (const auto& a : copyList) {
+        AscendString attrName(a.name);
+        if (!srcNode.HasAttr(attrName)) {
+            continue;
+        }
+        if (std::string(a.type) == "Bool") {
+            bool val = false;
+            if (srcNode.GetAttr(attrName, val) == GRAPH_SUCCESS) {
+                if (dstNode.SetAttr(attrName, val) == GRAPH_SUCCESS) {
+                    OPS_LOG_I(kPassName, "Copy %s = %d ok.", a.name, static_cast<int32_t>(val));
+                } else {
+                    OPS_LOG_W(kPassName, "Copy %s = %d setAttr failed.", a.name, static_cast<int32_t>(val));
+                }
+            }
+        } else if (std::string(a.type) == "Int") {
+            int64_t val = 0;
+            if (srcNode.GetAttr(attrName, val) == GRAPH_SUCCESS) {
+                if (dstNode.SetAttr(attrName, val) == GRAPH_SUCCESS) {
+                    OPS_LOG_I(kPassName, "Copy %s = %lld ok.", a.name, static_cast<long long>(val));
+                } else {
+                    OPS_LOG_W(kPassName, "Copy %s = %lld setAttr failed.", a.name, static_cast<long long>(val));
+                }
+            }
+        } else if (std::string(a.type) == "String") {
+            AscendString val;
+            if (srcNode.GetAttr(attrName, val) == GRAPH_SUCCESS) {
+                if (dstNode.SetAttr(attrName, val) == GRAPH_SUCCESS) {
+                    OPS_LOG_I(kPassName, "Copy %s = %s ok.", a.name, val.GetString());
+                } else {
+                    OPS_LOG_W(kPassName, "Copy %s = %s setAttr failed.", a.name, val.GetString());
+                }
+            }
+        } else if (std::string(a.type) == "ListInt") {
+            std::vector<int64_t> val;
+            if (srcNode.GetAttr(attrName, val) == GRAPH_SUCCESS) {
+                if (dstNode.SetAttr(attrName, val) == GRAPH_SUCCESS) {
+                    OPS_LOG_I(kPassName, "Copy %s ListInt size=%zu ok.", a.name, val.size());
+                } else {
+                    OPS_LOG_W(kPassName, "Copy %s ListInt setAttr failed.", a.name);
+                }
+            }
+        }
+    }
+}
+
+void DumpNodeAttrs(GNode& node, const char* label)
+{
+    AscendString nodeName;
+    AscendString nodeType;
+    (void)node.GetName(nodeName);
+    (void)node.GetType(nodeType);
+    OPS_LOG_I(kPassName, "=== DumpAttrs [%s] name=%s type=%s ===", label, nodeName.GetString(), nodeType.GetString());
+
+    struct ProbeAttr {
+        const char* name;
+        const char* type;
+    };
+    const ProbeAttr probeList[] = {
+        {"transpose_x1", "Bool"},
+        {"transpose_x2", "Bool"},
+        {"adj_x1", "Bool"},
+        {"adj_x2", "Bool"},
+        {"transpose_a", "Bool"},
+        {"transpose_b", "Bool"},
+        {"transpose_x", "Bool"},
+        {"adjoint_a", "Bool"},
+        {"adjoint_b", "Bool"},
+        {"offset_x", "Int"},
+        {"has_bias", "Bool"},
+        {"enable_hf32", "Bool"},
+        {"inner_precise", "Int"},
+        {"fixed_shift_value", "Int"},
+        {"_op_impl_mode_enum", "Int"},
+        {"enable_uncache", "Int"},
+        {"antiquant_group_size", "ListInt"},
+        {"_user_stream_label", "String"},
+        {"_user_stream_priority", "String"},
+        {"_super_kernel_scope", "String"},
+        {"_super_kernel_options", "String"},
+        {"_op_aicore_num", "String"},
+        {"_op_vectorcore_num", "String"},
+        {"fused_op_type", "String"},
+    };
+    for (const auto& a : probeList) {
+        AscendString attrName(a.name);
+        if (!node.HasAttr(attrName)) {
+            continue;
+        }
+        if (std::string(a.type) == "Bool") {
+            bool val = false;
+            (void)node.GetAttr(attrName, val);
+            OPS_LOG_I(kPassName, "  Attr[%s] type=Bool val=%d", a.name, static_cast<int32_t>(val));
+        } else if (std::string(a.type) == "Int") {
+            int64_t val = 0;
+            (void)node.GetAttr(attrName, val);
+            OPS_LOG_I(kPassName, "  Attr[%s] type=Int val=%lld", a.name, static_cast<long long>(val));
+        } else if (std::string(a.type) == "String") {
+            AscendString val;
+            (void)node.GetAttr(attrName, val);
+            OPS_LOG_I(kPassName, "  Attr[%s] type=String val=%s", a.name, val.GetString());
+        } else if (std::string(a.type) == "ListInt") {
+            std::vector<int64_t> val;
+            (void)node.GetAttr(attrName, val);
+            std::string s = "[";
+            for (size_t i = 0; i < val.size(); ++i) {
+                if (i > 0) {
+                    s += ",";
+                }
+                s += std::to_string(val[i]);
+            }
+            s += "]";
+            OPS_LOG_I(kPassName, "  Attr[%s] type=ListInt size=%zu vals=%s", a.name, val.size(), s.c_str());
+        }
+    }
+    OPS_LOG_I(kPassName, "=== DumpAttrs [%s] end ===", label);
+}
+
+void CopyNodeAttrsAndDescs(GNode& matmulOpNode, GNode& biasDataNode, const AscendString& opTypeStr, GNode& newNode)
+{
+    DumpNodeAttrs(matmulOpNode, "old matmul node");
+
     bool isBatch = IsBatchOpType(opTypeStr);
     const char* transAttr1 = isBatch ? kAttrAdjX1 : kAttrTransposeX1;
     const char* transAttr2 = isBatch ? kAttrAdjX2 : kAttrTransposeX2;
 
     bool transX1 = false;
     bool transX2 = false;
-    if (matmulOpNode.GetAttr(transAttr1, transX1) != GRAPH_SUCCESS) {
-        OPS_LOG_D(kPassName, "Get %s attr failed, use default false.", transAttr1);
+    if (matmulOpNode.GetAttr(AscendString(transAttr1), transX1) != GRAPH_SUCCESS) {
+        OPS_LOG_W(kPassName, "Get %s attr failed, use default false.", transAttr1);
         transX1 = false;
+    } else {
+        OPS_LOG_I(kPassName, "Got %s = %d from old node.", transAttr1, static_cast<int32_t>(transX1));
     }
-    if (matmulOpNode.GetAttr(transAttr2, transX2) != GRAPH_SUCCESS) {
-        OPS_LOG_D(kPassName, "Get %s attr failed, use default false.", transAttr2);
+    if (matmulOpNode.GetAttr(AscendString(transAttr2), transX2) != GRAPH_SUCCESS) {
+        OPS_LOG_W(kPassName, "Get %s attr failed, use default false.", transAttr2);
         transX2 = false;
     }
     newNode.SetAttr(transAttr1, transX1);
@@ -261,6 +397,10 @@ void CopyNodeAttrsAndDescs(const GNode& matmulOpNode, GNode& biasDataNode, const
     }
 
     CopyOtherAttrs(matmulOpNode, newNode, kPassName);
+
+    CopyAllProbeAttrs(matmulOpNode, newNode);
+
+    DumpNodeAttrs(newNode, "new matmul node");
 
     TensorDesc desc;
     for (int64_t idx = 0; idx < kBaseNodeNum; idx++) {
@@ -278,7 +418,7 @@ void CopyNodeAttrsAndDescs(const GNode& matmulOpNode, GNode& biasDataNode, const
     }
 }
 
-Status CreateMatMulNodeWithBias(const GraphPtr& graph, const GNode& matmulOpNode, GNode& biasDataNode, GNode& newNode)
+Status CreateMatMulNodeWithBias(const GraphPtr& graph, GNode& matmulOpNode, GNode& biasDataNode, GNode& newNode)
 {
     AscendString opTypeStr;
     FUSION_PASS_CHECK(matmulOpNode.GetType(opTypeStr) != GRAPH_SUCCESS, OPS_LOG_E(kPassName, "Get matmul type failed."),
@@ -503,9 +643,9 @@ Status MatMulBiasAddFusionPass::Run(GraphPtr& graph, CustomPassContext& passCont
     return changed ? SUCCESS : GRAPH_NOT_CHANGED;
 }
 
-#if GE_COMPILER_VERSION_NUM >= 90100000
-REG_FUSION_PASS(MatMulBiasAddFusionPass)
-    .Stage(IsTargetVersion() ? CustomPassStage::kCompatibleInherited : CustomPassStage::kAfterInferShape);
-#endif
+// #if GE_COMPILER_VERSION_NUM >= 90100000
+// REG_FUSION_PASS(MatMulBiasAddFusionPass)
+//     .Stage(IsTargetVersion() ? CustomPassStage::kCompatibleInherited : CustomPassStage::kAfterInferShape);
+// #endif
 
 } // namespace ops
