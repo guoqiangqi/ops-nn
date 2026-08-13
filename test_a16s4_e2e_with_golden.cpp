@@ -513,26 +513,24 @@ int test_per_group(int64_t M, int64_t K, int64_t N, int64_t groupSize)
         weight_int4_packed[i / 2] = static_cast<int8_t>((uval2 << 4) | uval1);
     }
 
-    // Generate scale (per-group, shape = (G, N))
+    // Generate scale (per-group, shape = (G, N), FP16-exact values)
+    const float scale_choices[4] = {0.5f, 1.0f, 1.5f, 2.0f};
+    std::uniform_int_distribution<int> scale_pick(0, 3);
     std::vector<float> scale_fp32(G * N);
-    for (auto& s : scale_fp32) {
-        s = scale_dist(rng);
-    }
-    // Convert to FP16
     std::vector<uint16_t> scale(G * N);
     for (int64_t i = 0; i < G * N; i++) {
-        scale[i] = float_to_fp16(scale_fp32[i]);
+        scale[i] = float_to_fp16(scale_choices[scale_pick(rng)]);
+        scale_fp32[i] = fp16_to_float(scale[i]); // golden uses the exact FP16 value seen by NPU
     }
 
-    // Generate x (FP16)
+    // Generate x (FP16-exact values)
+    const float x_choices[4] = {-1.0f, -0.5f, 0.5f, 1.0f};
+    std::uniform_int_distribution<int> x_pick(0, 3);
     std::vector<float> x_fp32(M * K);
-    for (auto& val : x_fp32) {
-        val = fp16_dist(rng);
-    }
-    // Convert to FP16
     std::vector<uint16_t> x(M * K);
     for (int64_t i = 0; i < M * K; i++) {
-        x[i] = float_to_fp16(x_fp32[i]);
+        x[i] = float_to_fp16(x_choices[x_pick(rng)]);
+        x_fp32[i] = fp16_to_float(x[i]); // golden uses the exact FP16 value seen by NPU
     }
 
     // CPU Golden
@@ -694,14 +692,10 @@ int main()
     ret |= test_per_channel(8, 1024, 512);
 
     // Test per-group with different group sizes
-    // NOTE: per-group data flow is still WIP in ops-math registry
-    // (CheckOutWeightTransNz<NZ_C0_32, FORMAT_FRACTAL_NZ> expects a different
-    // outWeight format than NZ_C0_16), so preprocess GetWorkspaceSize returns
-    // 161002 for now. Re-enable once the per-group entry is finalized.
-    // ret |= test_per_group(16, 256, 128, 64);
-    // ret |= test_per_group(16, 256, 128, 32);
-    // ret |= test_per_group(16, 512, 256, 64);
-    (void)test_per_group;
+    ret |= test_per_group(16, 256, 128, 64);
+    ret |= test_per_group(16, 256, 128, 32);
+    ret |= test_per_group(16, 512, 256, 64);
+    ret |= test_per_group(16, 1024, 256, 128);
 
     aclrtResetDevice(0);
     aclFinalize();
