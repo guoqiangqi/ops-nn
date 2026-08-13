@@ -71,16 +71,27 @@ __global__ __aicore__ void extend_conv_transpose(GM_ADDR input_size, GM_ADDR x, 
     }
 #endif
 
-    if constexpr (kernelSplitMode == TPL_NO_SPLIT_KERNEL && groupConvMode == TPL_GROUP_MODE_ORIGIN &&
-                  isBasicBlockTiling == true && loadB1Condition == TPL_SMALL_KERNEL) {
+    constexpr bool isSmallKernelOrigin = kernelSplitMode == TPL_NO_SPLIT_KERNEL &&
+                                         groupConvMode == TPL_GROUP_MODE_ORIGIN && isBasicBlockTiling == true &&
+                                         loadB1Condition == TPL_SMALL_KERNEL;
+    constexpr bool isA16W8 = std::is_same<DTYPE_X, half>::value && std::is_same<DTYPE_FILTER, int8_t>::value;
+
+    // A16W8 当前仅支持非 enlarge 的 small-kernel。
+    if constexpr (isA16W8) {
+#if __FIXED_POINT_ONLY_CUBE_TO_L0C__
+        if constexpr (isSmallKernelOrigin) {
+            EXTEND_CONV_TRANSPOSE_RUN_OP(
+                Conv3dDxSmallKernel<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y, DTYPE_BIAS,
+                                    FORMAT_BIAS, loadB2Condition, kernelSplitMode, groupConvMode, loadB1Condition, false,
+                                    DTYPE_SCALE, FORMAT_SCALE>);
+        }
+#endif
+    } else if constexpr (isSmallKernelOrigin) {
         EXTEND_CONV_TRANSPOSE_RUN_OP(
             Conv3dDxSmallKernel<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y, DTYPE_BIAS,
                                 FORMAT_BIAS, loadB2Condition, kernelSplitMode, groupConvMode, loadB1Condition, false,
                                 DTYPE_SCALE, FORMAT_SCALE>);
-        return;
-    }
-
-    if constexpr (kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
+    } else if constexpr (kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
         EXTEND_CONV_TRANSPOSE_RUN_OP(Conv3dDxKsBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y,
                                                      DTYPE_BIAS, FORMAT_BIAS, loadB2Condition, kernelSplitMode,
                                                      groupConvMode, loadB1Condition, false, DTYPE_SCALE, FORMAT_SCALE>);
