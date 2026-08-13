@@ -736,8 +736,8 @@ private:
     int64_t binaryAddK;
     int64_t binaryAddLastNum;
 
-    float epsilon = DEFAULT_EPSILON;
-    float momentum = DEFAULT_MOMENTUM;
+    float epsilon = KERNEL_DEFAULT_EPSILON;
+    float momentum = KERNEL_DEFAULT_MOMENTUM;
     float besselCorrectionFactor;
     float oneSubMomentum;
 

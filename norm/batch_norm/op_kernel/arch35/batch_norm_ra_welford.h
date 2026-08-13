@@ -994,8 +994,8 @@ private:
     static constexpr uint32_t ROW_SIX_OFFSET = 6;
     static constexpr uint32_t ROW_SEVEN_OFFSET = 7;
 
-    float epsilon = DEFAULT_EPSILON;
-    float momentum = DEFAULT_MOMENTUM;
+    float epsilon = KERNEL_DEFAULT_EPSILON;
+    float momentum = KERNEL_DEFAULT_MOMENTUM;
     float besselCorrectionFactor;
     float oneSubMomentum;
     float nFactor;
