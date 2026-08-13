@@ -74,7 +74,7 @@ ge::graphStatus L2LossTiling::TilingReduce()
     }
 
     OP_CHECK_IF((status == ge::GRAPH_FAILED),
-                OP_LOGE(tilingContext->GetNodeName(), "ReduceOp Tiling failed, dtype shoude be in (half/bf16/float)"),
+                OP_LOGE(tilingContext->GetNodeName(), "ReduceOp Tiling failed, dtype should be in (half/bf16/float)"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }

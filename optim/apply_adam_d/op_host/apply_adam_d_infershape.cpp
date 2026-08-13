@@ -56,11 +56,13 @@ static ge::graphStatus InferShape4ApplyAdamD(gert::InferShapeContext* context)
     constexpr size_t output_m_idx = 1;
     constexpr size_t output_v_idx = 2;
     OP_CHECK_IF(CopyShapeInput2OutputWithIdxInApply(context, input_var_idx, output_var_idx) != GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "%s", ConcatString("elewise one ", input_var_idx, " error!").c_str()),
+                OP_LOGE(context->GetNodeName(), "%s",
+                        ConcatString("Failed to copy shape from input ", input_var_idx, " to output.").c_str()),
                 return GRAPH_FAILED);
 
     OP_CHECK_IF(CopyShapeInput2OutputWithIdxInApply(context, input_m_idx, output_m_idx) != GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "%s", ConcatString("elewise one ", input_m_idx, " error!").c_str()),
+                OP_LOGE(context->GetNodeName(), "%s",
+                        ConcatString("Failed to copy shape from input ", input_m_idx, " to output.").c_str()),
                 return GRAPH_FAILED);
 
     return CopyShapeInput2OutputWithIdxInApply(context, input_v_idx, output_v_idx);

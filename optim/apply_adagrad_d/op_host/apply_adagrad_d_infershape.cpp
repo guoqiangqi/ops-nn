@@ -36,7 +36,8 @@ static ge::graphStatus InferShape4ApplyAdagradD(gert::InferShapeContext* context
     constexpr size_t output_var_idx = 0;
     constexpr size_t output_accum_idx = 1;
     OP_CHECK_IF(CopyShapeInputToOutputWithIdx(context, input_var_idx, output_var_idx) != GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "elewise one %zu error!", input_var_idx), return GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "Failed to copy shape from input %zu to output.", input_var_idx),
+                return GRAPH_FAILED);
 
     return CopyShapeInputToOutputWithIdx(context, input_accum_idx, output_accum_idx);
 }

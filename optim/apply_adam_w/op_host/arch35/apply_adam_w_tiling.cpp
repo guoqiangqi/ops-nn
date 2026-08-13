@@ -101,7 +101,7 @@ ge::graphStatus ApplyAdamWTiling::CheckShapeAndType()
                     OP_LOGE(tilingContext_->GetNodeName(), "Input %s must be scalar.", pair.second.c_str()),
                     return ge::GRAPH_FAILED);
         OP_CHECK_IF(CheckSameDtype(pair.first, inputDtype) != ge::GRAPH_SUCCESS,
-                    OP_LOGE(tilingContext_->GetNodeName(), "the shape of input %s is different from that of input var.",
+                    OP_LOGE(tilingContext_->GetNodeName(), "the dtype of input %s is different from that of input var.",
                             pair.second.c_str()),
                     return ge::GRAPH_FAILED);
     }
@@ -111,7 +111,7 @@ ge::graphStatus ApplyAdamWTiling::CheckShapeAndType()
                             pair.second.c_str()),
                     return ge::GRAPH_FAILED);
         OP_CHECK_IF(CheckSameDtype(pair.first, inputDtype) != ge::GRAPH_SUCCESS,
-                    OP_LOGE(tilingContext_->GetNodeName(), "the shape of input %s is different from that of input var.",
+                    OP_LOGE(tilingContext_->GetNodeName(), "the dtype of input %s is different from that of input var.",
                             pair.second.c_str()),
                     return ge::GRAPH_FAILED);
     }
