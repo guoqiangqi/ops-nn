@@ -865,44 +865,68 @@ bool ScatterNdUpdateTiling::IsPcieThrough()
 void ScatterNdUpdateTiling::DoOpTilingForDeterministicSplitCol()
 {
     isDeterminSimt_ = 0;
+    CalcSplitColCoreSplit();
+    CalcSplitColUbFactor();
+    CalcSplitColIndicesBatch();
+}
 
-    usedCoreNumForCol_ = std::min(Ops::Base::CeilDiv(afterAxis_ * varTypeSize_, static_cast<int64_t>(DETERMINISTIC_MIN_COL)), totalCoreNum_);
+void ScatterNdUpdateTiling::CalcSplitColCoreSplit()
+{
+    // afterAxis_ 按列分核，每核至少处理 DETERMINISTIC_MIN_COL 字节
+    int64_t minColPerCore = static_cast<int64_t>(DETERMINISTIC_MIN_COL) / varTypeSize_;
+    usedCoreNumForCol_ = std::min(Ops::Base::CeilDiv(afterAxis_, minColPerCore), totalCoreNum_);
     normBlockColNum_ = Ops::Base::CeilDiv(afterAxis_, usedCoreNumForCol_);
     usedCoreNumForCol_ = Ops::Base::CeilDiv(afterAxis_, normBlockColNum_);
     tailBlockColNum_ = afterAxis_ - normBlockColNum_ * (usedCoreNumForCol_ - 1);
+}
 
-    int64_t normColAlign = Ops::Base::CeilAlign(normBlockColNum_ * varTypeSize_, static_cast<int64_t>(UB_AGLIN_VALUE));
-    if (normColAlign > static_cast<int64_t>(ubSize_ - MIN_INDICES_SIZE_FOR_COL)) {
-        indicesUbFactor_ = Ops::Base::CeilAlign(
-            std::min(static_cast<int64_t>(MIN_INDICES_SIZE_FOR_COL),
-                     indicesAxis_ * indicesTypeSize_),
-            static_cast<int64_t>(UB_AGLIN_VALUE)) / indicesTypeSize_;
-        updateColUbFactor_ = Ops::Base::FloorAlign(
-            static_cast<int64_t>(ubSize_) - indicesUbFactor_ * indicesTypeSize_,
-            static_cast<int64_t>(UB_AGLIN_VALUE)) / varTypeSize_;
-        updateColUbFactor_ = std::min(
-            updateColUbFactor_,
-            Ops::Base::CeilAlign(normBlockColNum_ * varTypeSize_, static_cast<int64_t>(UB_AGLIN_VALUE)) / varTypeSize_);
+void ScatterNdUpdateTiling::CalcSplitColUbFactor()
+{
+    int64_t ubSize = static_cast<int64_t>(ubSize_);
+    int64_t ubAlign = static_cast<int64_t>(UB_AGLIN_VALUE);
+    int64_t minIndicesUb = static_cast<int64_t>(MIN_INDICES_SIZE_FOR_COL);
+    int64_t strideBytes = MAX_SHAPE_RANK * indicesTypeSize_;
+
+    // kernel inQueue_ 为 depth=2 double buffer，每个 buffer 独立 CeilAlign
+    // tiling 必须用 2 * CeilAlign(single, 32) 而非 CeilAlign(single * 2, 32)
+    int64_t normColBytes = Ops::Base::CeilAlign(normBlockColNum_ * varTypeSize_, ubAlign);
+    int64_t updateDbBytes = 2 * Ops::Base::CeilAlign(normBlockColNum_ * varTypeSize_, ubAlign);
+
+    // 分支 A 完整 UB 需求：double buffer update + 至少 1 个 index 的 indicesQue/outOfst + stride + reserve
+    int64_t minIndicesQueBytes = Ops::Base::CeilAlign(rankSize_ * indicesTypeSize_, ubAlign);
+    int64_t minOutOfstBytes = Ops::Base::CeilAlign(outOfSetTypeSize_, ubAlign);
+    int64_t minOverhead = minIndicesQueBytes + minOutOfstBytes + strideBytes + static_cast<int64_t>(RESERVE_SIZE);
+    bool colFitsInUb = updateDbBytes + minOverhead <= ubSize;
+
+    if (!colFitsInUb) {
+        // 列数据放不下 UB：indices 限制在 minIndicesUb，update 占剩余空间
+        int64_t indicesBytes = std::min(minIndicesUb, indicesAxis_ * indicesTypeSize_);
+        indicesUbFactor_ = Ops::Base::CeilAlign(indicesBytes, ubAlign) / indicesTypeSize_;
+        int64_t indicesQueBytes = Ops::Base::CeilAlign(indicesUbFactor_ * rankSize_ * indicesTypeSize_, ubAlign);
+        int64_t outOfstBytes = Ops::Base::CeilAlign(indicesUbFactor_ * outOfSetTypeSize_, ubAlign);
+        int64_t fixedOverhead = indicesQueBytes + outOfstBytes + strideBytes + static_cast<int64_t>(RESERVE_SIZE);
+        int64_t remainingUb = ubSize - fixedOverhead;
+        // kernel inQueue_ 每个_buffer 独立 CeilAlign，需按单 buffer 对齐后分配
+        int64_t perBufBytes = Ops::Base::FloorAlign(remainingUb / 2, ubAlign);
+        updateColUbFactor_ = perBufBytes / varTypeSize_;
+        updateColUbFactor_ = std::min(updateColUbFactor_, normColBytes / varTypeSize_);
     } else {
+        // 列数据放得下 UB：update 一次搬完（double buffer），indices 占剩余空间
         updateColUbFactor_ = normBlockColNum_;
-        int64_t remainingUb = static_cast<int64_t>(ubSize_) -
-                              Ops::Base::CeilAlign(updateColUbFactor_ * varTypeSize_ * 2, static_cast<int64_t>(UB_AGLIN_VALUE)) -
-                              static_cast<int64_t>(RESERVE_SIZE);
-        indicesUbFactor_ = Ops::Base::FloorAlign(remainingUb, static_cast<int64_t>(UB_AGLIN_VALUE)) /
-                           (rankSize_ * indicesTypeSize_ + outOfSetTypeSize_);
+        int64_t remainingUb = ubSize - updateDbBytes - static_cast<int64_t>(RESERVE_SIZE);
+        // kernel 对 indicesQue 和 outOfstBuf 分别 CeilAlign，最多多出 2*(32-1)=62B padding
+        int64_t perIndexBytes = rankSize_ * indicesTypeSize_ + outOfSetTypeSize_;
+        int64_t alignPadding = 2 * (ubAlign - 1);
+        int64_t availForIndices = remainingUb - alignPadding;
+        indicesUbFactor_ = std::max<int64_t>(1, Ops::Base::FloorAlign(availForIndices, ubAlign) / perIndexBytes);
         indicesUbFactor_ = std::min(indicesUbFactor_, indicesAxis_);
     }
+}
 
+void ScatterNdUpdateTiling::CalcSplitColIndicesBatch()
+{
     colIndicesLoopSize_ = Ops::Base::CeilDiv(indicesAxis_, indicesUbFactor_);
     colIndicesTailNum_ = indicesAxis_ - (colIndicesLoopSize_ - 1) * indicesUbFactor_;
-
-    usedCoreNumBefore_ = usedCoreNumForCol_;
-    eachCoreIndexCount_ = normBlockColNum_;
-    tailCoreIndexCount_ = tailBlockColNum_;
-    indicesFactor_ = indicesUbFactor_;
-    afterAxisFactor_ = updateColUbFactor_;
-    updateLoopSize_ = Ops::Base::CeilDiv(normBlockColNum_, updateColUbFactor_);
-    updateTailNum_ = normBlockColNum_ - (updateLoopSize_ - 1) * updateColUbFactor_;
 }
 
 void ScatterNdUpdateTiling::DoOpTilingForDeterministic()
