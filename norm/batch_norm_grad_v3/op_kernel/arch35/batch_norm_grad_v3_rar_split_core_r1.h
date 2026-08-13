@@ -25,7 +25,6 @@ using namespace AscendC;
 using namespace AscendC::MicroAPI;
 
 static constexpr int64_t CONST_ONE = 1;
-static constexpr int64_t CONST_TWO = 2;
 static constexpr int64_t ULONG_BIT_LEN = 64;
 static constexpr int32_t BUFFER_NUM = 2;
 static constexpr int32_t BUFFER_DEPTH = 1;
@@ -80,7 +79,7 @@ public:
         if constexpr (IsSameType<DY_DTYPE, float>::value) {
             pipe_->InitBuffer(reduceInTmpBuffer_, dyLen * sizeof(float));
         } else {
-            pipe_->InitBuffer(reduceInTmpBuffer_, dyLen * sizeof(float) * CONST_TWO);
+            pipe_->InitBuffer(reduceInTmpBuffer_, dyLen * sizeof(float) * MERGED_QUE_NODE_NUM);
             reduceTmpBufOffset_ = dyLen;
         }
 
