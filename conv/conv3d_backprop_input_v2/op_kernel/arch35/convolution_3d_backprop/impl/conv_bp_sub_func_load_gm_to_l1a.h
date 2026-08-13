@@ -162,16 +162,40 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams4KernelSplit(Intf* self, ui
                                                                   uint32_t curDoutIdx, int64_t& curOriHoIdx,
                                                                   uint64_t& woOffset)
 {
+    // 功能：为 HW kernel-split 路径计算 out_backprop(GM) -> A1 的 Dn2Nz 搬运参数。
+    //
+    // 两套坐标需要区分：
+    // 1. tiling_->backpropPad* 是整个反向卷积换算后的内部 pad；负值表示中间展开数据需要裁边。
+    // 2. subPad*List_ 是当前 H/W 子 kernel 的实际 pad；不同子 kernel 的裁边量可能不同。
+    // 因此不能只用全局 backpropPadLeft 推导一次源地址，必须按 splitIndex 计算当前子 kernel 的
+    // leftCrop/rightCrop，并同步修改 GM 起始列和每行有效宽度。
     uint32_t curHoSize = self->ctx.curHoSize_;
     uint32_t realWo = self->ctx.tiling_->wo;
-    // 反向pad为0时，子kernel的A矩阵需要跳过脏数据，目前只支持各方向pad相等
+    // splitIndex 将二维子 kernel 坐标 (splitHIndex_, splitWIndex_) 映射到各 subPad 数组。
     uint32_t splitIndex = self->ctx.splitHIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWIndex_;
     if (self->ctx.tiling_->backpropPadUp == 0) {
         if (self->ctx.subPadUpList_[splitIndex] < 0) {
+            // subPadUp<0 表示当前子 kernel 顶部存在无效行；向下移动实际 H 起点以跳过该区域。
             curOriHoIdx -= self->ctx.subPadUpList_[splitIndex];
         }
     }
-    if (self->ctx.tiling_->backpropPadLeft == 0) {
+    // 任一侧全局 W backprop pad 为负，即进入 W 裁边场景。
+    bool isNegativeWPad =
+        self->ctx.tiling_->backpropPadLeft < 0 || self->ctx.tiling_->backpropPadRight < 0;
+    if (isNegativeWPad) {
+        // subPad 为负时，其绝对值是当前子 kernel 在 out_backprop 坐标中需要裁掉的列数。
+        // subPad 非负的一侧无需裁剪，对应 crop 取 0。
+        uint32_t leftCrop = self->ctx.subPadLeftList_[splitIndex] < 0 ?
+                                static_cast<uint32_t>(-self->ctx.subPadLeftList_[splitIndex]) :
+                                0;
+        uint32_t rightCrop = self->ctx.subPadRightList_[splitIndex] < 0 ?
+                                 static_cast<uint32_t>(-self->ctx.subPadRightList_[splitIndex]) :
+                                 0;
+        // 左裁剪改变本行 GM 起始列；左右裁剪共同缩短本行真正需要搬运的宽度。
+        woOffset += leftCrop;
+        realWo -= leftCrop + rightCrop;
+    } else if (self->ctx.tiling_->backpropPadLeft == 0) {
+        // 保留既有 backpropPadLeft==0 分支：按子 kernel 跳过无效列并计算有效 W。
         if (self->ctx.subPadLeftList_[splitIndex] < 0) {
             woOffset -= self->ctx.subPadLeftList_[splitIndex];
         }
@@ -182,17 +206,28 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams4KernelSplit(Intf* self, ui
     uint32_t curCoutSize = 0;
     CalcCurCoutSizeA1<Intf, ksCoutFullLoad>(self, kIdx, curCoutIdx, curCoutSize);
     CalcCurHoSize4KernelSplit(self, curDoutIdx, curOriHoIdx, woOffset, realWo, curHoSize);
-    // 目前只支持各方向pad相等，只判断左pad，简化计算，kernel=1*1 只需要搬第一块子dedy，不用分开搬运
-    if (self->ctx.tiling_->backpropPadLeft == 0 && (self->ctx.tiling_->wk != 1 || self->ctx.tiling_->hk != 1)) {
+    // W 方向裁剪后，GM 中相邻有效行并不连续：本行有效尾部与下一行有效头部之间还隔着
+    // 被裁掉的列。此时必须把每个 H 行描述为一个独立 Dn 矩阵，并用原始 wo 作为源行跨度。
+    // 如果仍使用 dnNum=1、nValue=curHoSize*realWo 连续搬运，源起点右移后会跨越真实行边界，
+    // 将上一行尾部和下一行头部拼错；这正是对称 W pad>=2 时出现全宽精度错误的原因。
+    // backpropPadLeft==0 且 kernel 非 1x1 时继续沿用原有逐行逻辑，用于跳过子 kernel 脏数据。
+    bool needRowByRowCopy = isNegativeWPad ||
+                             (self->ctx.tiling_->backpropPadLeft == 0 &&
+                              (self->ctx.tiling_->wk != 1 || self->ctx.tiling_->hk != 1));
+    if (needRowByRowCopy) {
+        // 每个 H 行搬一个 Dn 矩阵；每行只搬 realWo 个有效 W 元素。
         dn2NzParams.dnNum = curHoSize;
         dn2NzParams.nValue = realWo;
         dn2NzParams.dValue = curCoutSize;
+        // 下一源行仍按 GM 原始整行宽度 wo 前进，不能按裁剪后的 realWo 前进。
         dn2NzParams.srcDnMatrixStride = self->ctx.tiling_->wo;
         dn2NzParams.srcDValue = self->ctx.doHoWo_;
+        // A1 中只保存有效区域，所以目的布局按 curHoSize*realWo 紧凑排列。
         dn2NzParams.dstNzC0Stride = curHoSize * realWo;
         dn2NzParams.dstNzNStride = 1;
         dn2NzParams.dstNzMatrixStride = realWo << self->ctx.tiling_->c0BitsA;
     } else {
+        // 无 W 裁剪且无需跳脏数据时，Ho*Wo 在 GM 中连续，可合成一次搬运。
         dn2NzParams.dnNum = 1;
         dn2NzParams.nValue = curHoSize * realWo; // A1全载，howo连续
         dn2NzParams.dValue = curCoutSize;
@@ -385,6 +420,9 @@ template <class Intf, class src0_T, bool ksCoutFullLoad>
 __aicore__ inline void LoadToA1ForDn2Nz(Intf* self, LocalTensor<typename Intf::SrcAT>& useA1Buf, uint32_t kIdx,
                                         uint32_t curDoutIdx)
 {
+    // 功能：根据 tiling 分支计算 A1 搬运参数和 GM 源地址，然后执行 out_backprop -> A1 的 Dn2Nz 搬运。
+    // 本轮修复的关键约束是：HW kernel-split 的负 W pad 偏移已由
+    // CalcLoadToA1Dn2NzParams4KernelSplit 按当前子 kernel 写入 woOffset，这里不能再次叠加全局偏移。
     Dn2NzParams dn2NzParams;
     uint64_t out2A1DstAddrOffset = 0;
     uint64_t coOffset = 0;
@@ -424,7 +462,11 @@ __aicore__ inline void LoadToA1ForDn2Nz(Intf* self, LocalTensor<typename Intf::S
     if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
         woOffset += (self->ctx.curWoLeftIdx_ <= 0 ? 0 : DivCeil(self->ctx.curWoLeftIdx_, self->ctx.tiling_->strideW));
     } else if (self->ctx.tiling_->backpropPadLeft < 0) {
-        woOffset += DivCeil(abs(self->ctx.tiling_->backpropPadLeft), self->ctx.tiling_->strideW);
+        // no-split/H-split 没有在 HW 子 kernel 参数函数中处理裁剪，仍在这里加全局左偏移。
+        // HW-split 已经用 subPadLeftList_[splitIndex] 计算过 leftCrop；若再次叠加会导致源地址二次右移。
+        if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
+            woOffset += DivCeil(abs(self->ctx.tiling_->backpropPadLeft), self->ctx.tiling_->strideW);
+        }
     }
     uint64_t doOffset = static_cast<uint64_t>(curDoutIdx) * self->ctx.hoWo_;
     uint64_t out2A1SrcAddrOffset = coOffset + doOffset + hoOffset + woOffset;

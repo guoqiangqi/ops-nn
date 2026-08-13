@@ -629,7 +629,19 @@ static __aicore__ inline void UpdateKComputeStatus(Intf* self)
 template <class Intf>
 static __aicore__ inline bool CheckFreeA1ForKernelSplit(Intf* self)
 {
-    // kernel拆分HW场景，如果subpad为负数，需要重新加载A矩阵
+    // 功能：判断 HW kernel-split 切换到下一个子 kernel 前，当前 A1 缓存能否继续复用。
+    // 返回 true 表示必须释放/重载 A1；返回 false 才允许复用当前 A1 数据。
+    //
+    // 负 W backprop pad 时，A1 的 GM 起始列和有效宽度由当前子 kernel 的
+    // subPadLeftList_/subPadRightList_ 决定。不同子 kernel 可能具有不同裁边组合，例如
+    // W pad=3、K=2、stride=2 时可出现“左裁1/右裁2”和“左裁2/右裁1”。
+    // 因此即使 A1 采用全载模式，也不能让后一子 kernel 复用前一子 kernel 的裁剪结果。
+    if (self->ctx.tiling_->backpropPadLeft < 0 || self->ctx.tiling_->backpropPadRight < 0) {
+        // 保守地在每次子 kernel 切换时重载，保证 A1 与当前 splitIndex 的有效 W 区间一致。
+        return true;
+    }
+    // 以下保留原有边界处理：全局 backprop pad 恰好为 0 时，若任一子 kernel 的 H subPad
+    // 为负，同样说明不同子 kernel 需要跳过不同的顶部区域，A1 不可复用。
     if (self->ctx.tiling_->backpropPadUp == 0) {
         for (int splitIndex = 0; splitIndex < self->ctx.tiling_->strideW * self->ctx.tiling_->strideH; splitIndex++) {
             if (self->ctx.subPadUpList_[splitIndex] < 0) {
@@ -637,6 +649,7 @@ static __aicore__ inline bool CheckFreeA1ForKernelSplit(Intf* self)
             }
         }
     }
+    // 同理，backpropPadLeft==0 但某个 W 子 kernel 的 subPadLeft<0 时，需要为其重新加载 A1。
     if (self->ctx.tiling_->backpropPadLeft == 0) {
         for (int splitIndex = 0; splitIndex < self->ctx.tiling_->strideW * self->ctx.tiling_->strideH; splitIndex++) {
             if (self->ctx.subPadLeftList_[splitIndex] < 0) {
