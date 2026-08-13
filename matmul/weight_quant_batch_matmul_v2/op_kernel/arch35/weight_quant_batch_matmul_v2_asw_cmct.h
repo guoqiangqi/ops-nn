@@ -12,8 +12,10 @@
  * \file weight_quant_batch_matmul_v2_asw_cmct.h
  * \brief WeightQuantBatchMatmulV2 ASW 场景的 cmct 装配层，对标 MatmulV3Advanced::MatMulActKernel：
  *        完成类型/布局/策略组装与 tiling 字段映射，驱动 WeightQuantBmmV2AswCubeKernel 执行。
- *        调度（ASW 滑窗 + 尾块再切分 + 4 维 batch 广播）复用 cmct QuantBatchMatmulV3Scheduler；
+ *        调度（ASW 滑窗 + 尾块再切分）复用 cmct QuantBatchMatmulV3Scheduler；
  *        计算使用 A16W8 专用的 BlockMmadA16W8FixpipeQuant（fixpipe 随路反量化）。
+ *        注意：本路径仅支持无 batch（batch == 1）场景，多 batch 场景由 iterbatch 模板承接，
+ *        host 侧 tiling 需保证不会把 batchC > 1 的输入路由到本 kernel。
  */
 #pragma once
 
@@ -69,20 +71,22 @@ __aicore__ inline void WeightQuantBmmV2AswCmctKernel(GM_ADDR x, GM_ADDR weight, 
     const auto* tiling = static_cast<const wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams*>(tilingData);
     const auto& mmTiling = tiling->matmulTiling;
 
+    // 仅支持 batch == 1：batch 各维固定为 1，bias 不带 batch 维，
+    // 多 batch 场景由 iterbatch 模板承接，此处不再做 4 维 batch 广播映射
     using WQBmmTiling = typename MatmulKernel::WQBmmTiling;
-    WQBmmTiling wqParams{static_cast<uint32_t>(tiling->params.batchA1),
-                         static_cast<uint32_t>(tiling->params.batchA2),
-                         static_cast<uint32_t>(tiling->params.batchA3),
-                         static_cast<uint32_t>(tiling->params.batchA4),
-                         static_cast<uint32_t>(tiling->params.batchB1),
-                         static_cast<uint32_t>(tiling->params.batchB2),
-                         static_cast<uint32_t>(tiling->params.batchB3),
-                         static_cast<uint32_t>(tiling->params.batchB4),
-                         static_cast<uint32_t>(tiling->params.batchC1),
-                         static_cast<uint32_t>(tiling->params.batchC2),
-                         static_cast<uint32_t>(tiling->params.batchC3),
-                         static_cast<uint32_t>(tiling->params.batchC4),
-                         static_cast<uint32_t>(tiling->params.biasWithBatch),
+    WQBmmTiling wqParams{1,                                                         // batchA1
+                         1,                                                         // batchA2
+                         1,                                                         // batchA3
+                         1,                                                         // batchA4
+                         1,                                                         // batchB1
+                         1,                                                         // batchB2
+                         1,                                                         // batchB3
+                         1,                                                         // batchB4
+                         1,                                                         // batchC1
+                         1,                                                         // batchC2
+                         1,                                                         // batchC3
+                         1,                                                         // batchC4
+                         0,                                                         // biasThreeDim
                          antiQuantType == QuantType::PER_CHANNEL ?
                              static_cast<uint32_t>(QuantMode::PERCHANNEL_MODE) :
                              static_cast<uint32_t>(QuantMode::PERTENSOR_MODE),
@@ -99,8 +103,9 @@ __aicore__ inline void WeightQuantBmmV2AswCmctKernel(GM_ADDR x, GM_ADDR weight, 
 
     using Params = typename MatmulKernel::Params;
     // mTailTile/nTailTile之外，尾块沿baseM/baseN的再切分（mBaseTailSplitCnt等）本场景不使用，固定为1
-    Params params = {{mmTiling.M, mmTiling.N, mmTiling.Ka, static_cast<int64_t>(tiling->params.batchC)}, // m n k batch
-                     {x, weight, y, bias, nullptr, antiquantScale},                                      // gm addr
+    // problemShape 的 batch 固定为 1，kernel 恒走 ProcessSingleBatch 路径
+    Params params = {{mmTiling.M, mmTiling.N, mmTiling.Ka, 1}, // m n k batch（固定为1）
+                     {x, weight, y, bias, nullptr, antiquantScale}, // gm addr
                      {mmTiling.baseM, mmTiling.baseN, tiling->mTailTile, tiling->nTailTile, 1, 1, 0, 0},
                      wqParams};
     MatmulKernel mm;
