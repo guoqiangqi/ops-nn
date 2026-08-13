@@ -456,7 +456,7 @@ bool CheckTransposeAttr(gert::TilingContext* context, OtherParams& otherParams)
     }
     if (IsSocVersionFuse(context)) {
         if (attrs->GetAttrNum() > K_FUSION_MODE_CONV3D_TRANSPOSE_IDX) {
-            const auto fusion_mode = attrs->GetAttrPointer<int32_t>(K_FUSION_MODE_CONV3D_TRANSPOSE_IDX);
+            const auto fusion_mode = attrs->GetAttrPointer<int64_t>(K_FUSION_MODE_CONV3D_TRANSPOSE_IDX);
             OP_CHECK_IF(fusion_mode == nullptr,
                         CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get fusion_mode attrs"), return false);
             OP_CHECK_IF(*fusion_mode != 0 && *fusion_mode != 1,
@@ -466,7 +466,7 @@ bool CheckTransposeAttr(gert::TilingContext* context, OtherParams& otherParams)
                         return false);
         }
         if (attrs->GetAttrNum() > K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX) {
-            const auto y_quant_mode = attrs->GetAttrPointer<int32_t>(K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX);
+            const auto y_quant_mode = attrs->GetAttrPointer<int64_t>(K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX);
             OP_CHECK_IF(y_quant_mode == nullptr,
                         CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get quant_mode attrs"), return false);
             OP_CHECK_IF(*y_quant_mode != 0,
@@ -1796,7 +1796,7 @@ bool GetFusionMode(Conv3dBpInputV2RunInfo& runInfoV2, const char* opName, const 
     OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITH_INVALID_ATTR(opName, "attrs", "null", "non_empty_value"), return false);
     size_t idx = K_FUSION_MODE_CONV3D_TRANSPOSE_IDX;
     if (idx < attrs->GetAttrNum()) {
-        const int32_t* fusionMode = attrs->GetAttrPointer<int32_t>(idx);
+        const int64_t* fusionMode = attrs->GetAttrPointer<int64_t>(idx);
         if (fusionMode != nullptr && *fusionMode == 1) {
             runInfoV2.enRelu = 1;
         } else {
