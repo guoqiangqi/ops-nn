@@ -842,10 +842,14 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
              * halves input unit): baseM_*curSingleN*2B / 512B = 16 for N=256.
              * Using curSingleM (=2) here truncated output to 2 fractals (32
              * cols) — host saw zeros after col 32. Verified via desc=44/45:
-             * fractal rows 2..15 are emitted (as garbage). */
-            dcParams.blockLen   = static_cast<uint16_t>(
-                ops::CeilDiv(baseM_ * curSingleN * sizeof(half), 512UL));
-            if (dcParams.blockLen == 0) { dcParams.blockLen = 1; }
+             * fractal rows 2..15 are emitted (as garbage).
+             * FIX (2026-08-13): blockCount must be curSingleN/16 with
+             * blockLen=1 (one 16-col fractal per block) so VDEQ16 reads one
+             * 16-uint64 scale group per fractal. blockCount=1 with blockLen=8
+             * only consumed the first scale group -> cols 16+ got wrong scale
+             * (non-1.0 x2_scale exposed it). */
+            dcParams.blockCount = static_cast<uint16_t>(curSingleN / 16);
+            dcParams.blockLen   = 1;
             dcParams.srcStride  = 0;
             dcParams.dstStride  = 0;
 
