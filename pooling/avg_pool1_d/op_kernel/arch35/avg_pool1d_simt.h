@@ -46,14 +46,14 @@ static constexpr uint32_t THREAD_NUM = 1024;
  */
 template <typename T>
 __simt_callee__ inline void ProcessOneElement(
-    uint32_t idx, int64_t L, int32_t ksize, int32_t strides,
+    uint64_t idx, int64_t L, int32_t ksize, int32_t strides,
     int32_t pad_left, int32_t pad_right, int32_t count_include_pad,
     uint32_t lOut, uint32_t magic, uint32_t shift,
     __gm__ T* x_gm, __gm__ T* y_gm)
 {
     // 1. 索引分解：idx -> (n_c_idx, w)，UintDiv 快除
-    uint32_t n_c_idx = Simt::UintDiv<uint32_t>(idx, magic, shift);
-    uint32_t w = idx - n_c_idx * lOut;
+    uint32_t n_c_idx = Simt::UintDiv<uint32_t>(static_cast<uint32_t>(idx), magic, shift);
+    uint32_t w = static_cast<uint32_t>(idx) - n_c_idx * lOut;
 
     // 2. 计算输入基址
     int64_t input_base = static_cast<int64_t>(n_c_idx) * L;
@@ -117,9 +117,9 @@ inline void OpAvgPool1DSimtKernel(
     const uint32_t shift = uintDivUB[2];
 
     // Grid-Stride 循环遍历输出元素
-    for (uint32_t idx = static_cast<uint32_t>(blockIdx.x * blockDim.x + threadIdx.x);
-         idx < static_cast<uint32_t>(totalOutputElements);
-         idx += static_cast<uint32_t>(blockDim.x * gridDim.x))
+    for (uint64_t idx = static_cast<uint64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+         idx < static_cast<uint64_t>(totalOutputElements);
+         idx += static_cast<uint64_t>(blockDim.x) * gridDim.x)
     {
         ProcessOneElement<T>(idx, L, ksize, strides, pad_left, pad_right,
             count_include_pad, lOut, magic, shift, x_gm, y_gm);

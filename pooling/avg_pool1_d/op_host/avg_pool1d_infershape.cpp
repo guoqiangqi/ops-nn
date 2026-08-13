@@ -132,22 +132,5 @@ static ge::graphStatus InferShapeAvgPool1D(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataTypeAvgPool1D(gert::InferDataTypeContext* context)
-{
-    OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeAvgPool1D");
-
-    ge::DataType xDtype = context->GetInputDataType(IDX_X);
-    // SE §2.2 / §5.3: x dtype ∈ {float16, float32}
-    OP_CHECK_IF(xDtype != ge::DT_FLOAT16 && xDtype != ge::DT_FLOAT,
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x",
-            Ops::Base::ToString(xDtype).c_str(), "dtype must be float16 or float32"),
-        return ge::GRAPH_FAILED);
-    // SE §6.5: 输出 dtype = 输入 dtype
-    context->SetOutputDataType(IDX_Y, xDtype);
-
-    OP_LOGD(context->GetNodeName(), "End to do InferDataTypeAvgPool1D");
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(AvgPool1D).InferShape(InferShapeAvgPool1D).InferDataType(InferDataTypeAvgPool1D);
+IMPL_OP_INFERSHAPE(AvgPool1D).InferShape(InferShapeAvgPool1D);
 }  // namespace ops
