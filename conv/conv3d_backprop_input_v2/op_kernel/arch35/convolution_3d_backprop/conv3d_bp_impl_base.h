@@ -29,6 +29,7 @@ using AscendC::LoadData3DParamsV2;
 using AscendC::MmadParams;
 using AscendC::TPipe;
 using AscendC::TQue;
+using AscendC::TBuf;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || __DAV_35_FAMILY__
 using AscendC::LoadData2DParamsV2;
 #endif
@@ -78,11 +79,11 @@ public:
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, a1Pong_, TPosition::A1);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, b1Ping_, TPosition::B1);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, b1Pong_, TPosition::B1);
-        DEFINE_STUCT_TEMPLATE_FIELD(TQue, l0cPing_, TPosition::CO1, 1);
-        DEFINE_STUCT_TEMPLATE_FIELD(TQue, l0cPong_, TPosition::CO1, 1);
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0cPing_, TPosition::CO1);
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0cPong_, TPosition::CO1);
         DEFINE_STUCT_FIELD(uint8_t, l0cPingPongFlag_);
-        DEFINE_STUCT_TEMPLATE_FIELD(TQue, biasL1Que_, TPosition::A1, 1);
-        DEFINE_STUCT_TEMPLATE_FIELD(TQue, scaleL1Que_, TPosition::A1, 1);
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, biasL1TBuf_, TPosition::A1);
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, scaleL1TBuf_, TPosition::A1);
         DEFINE_STUCT_TEMPLATE_FIELD(TQue, biasBTQue_, TPosition::C2, 1);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0aBuf_, TPosition::A2);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0bBuf_, TPosition::B2);
