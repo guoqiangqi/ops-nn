@@ -13,6 +13,8 @@
 
 #include "graph/operator_reg.h"
 
+#ifndef OPS_PROTO_DEF_MAXPOOLGRADWITHARGMAXV1
+#define OPS_PROTO_DEF_MAXPOOLGRADWITHARGMAXV1
 namespace ge {
 /**
 * @brief Performs the backpropagation of MaxPoolWithArgmaxV1.
@@ -73,4 +75,5 @@ REG_OP(MaxPoolGradWithArgmaxV1)
     .ATTR(ceil_mode, Bool, false)
     .OP_END_FACTORY_REG(MaxPoolGradWithArgmaxV1)
 } // namespace ge
+#endif
 #endif

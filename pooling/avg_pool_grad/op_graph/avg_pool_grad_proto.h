@@ -14,6 +14,8 @@
 #include "graph/operator_reg.h"
 #include "graph/operator.h"
 
+#ifndef OPS_PROTO_DEF_AVGPOOLGRAD
+#define OPS_PROTO_DEF_AVGPOOLGRAD
 namespace ge {
 
 /**
@@ -62,4 +64,5 @@ REG_OP(AvgPoolGrad)
     .OP_END_FACTORY_REG(AvgPoolGrad)
 
 } // namespace ge
+#endif
 #endif // OP_PROTO_AVG_POOL_GRAD_H_

@@ -18,6 +18,8 @@
 #include "graph/operator_reg.h"
 #include "graph/operator.h"
 
+#ifndef OPS_PROTO_DEF_ADAPTIVEAVGPOOL2D
+#define OPS_PROTO_DEF_ADAPTIVEAVGPOOL2D
 namespace ge {
 /**
 * @brief Applies a 2D adaptive average pooling over
@@ -45,5 +47,6 @@ REG_OP(AdaptiveAvgPool2d)
     .REQUIRED_ATTR(output_size, ListInt)
     .OP_END_FACTORY_REG(AdaptiveAvgPool2d)
 } // namespace ge
+#endif
 
 #endif // OPS_POOLING_ADAPTIVE_AVG_POOL2D_PROTO_H_
