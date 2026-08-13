@@ -163,15 +163,13 @@ TEST(ConvBaseUtilsTest, ExtendConv2dFormatListNotEmpty)
 // ============================================================================
 // IsCubeVectorFuseSoc: check whether cube_vector_combine == "fuse"
 // ============================================================================
-TEST(ConvBaseUtilsTest, IsCubeVectorFuseSocNullptrReturnsFalse) { EXPECT_FALSE(IsCubeVectorFuseSoc(nullptr)); }
-
 TEST(ConvBaseUtilsTest, IsCubeVectorFuseSocFuseReturnsTrue)
 {
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
     std::map<std::string, std::string> socInfos = {{"cube_vector_combine", "fuse"}};
     platformInfo.SetPlatformRes("SoCInfo", socInfos);
-    EXPECT_TRUE(IsCubeVectorFuseSoc(&platformInfo));
+    EXPECT_TRUE(IsCubeVectorFuseSoc(platformInfo));
 }
 
 TEST(ConvBaseUtilsTest, IsCubeVectorFuseSocSplitReturnsFalse)
@@ -180,7 +178,7 @@ TEST(ConvBaseUtilsTest, IsCubeVectorFuseSocSplitReturnsFalse)
     platformInfo.Init();
     std::map<std::string, std::string> socInfos = {{"cube_vector_combine", "split"}};
     platformInfo.SetPlatformRes("SoCInfo", socInfos);
-    EXPECT_FALSE(IsCubeVectorFuseSoc(&platformInfo));
+    EXPECT_FALSE(IsCubeVectorFuseSoc(platformInfo));
 }
 
 TEST(ConvBaseUtilsTest, IsCubeVectorFuseSocEmptyValueReturnsFalse)
@@ -189,7 +187,7 @@ TEST(ConvBaseUtilsTest, IsCubeVectorFuseSocEmptyValueReturnsFalse)
     platformInfo.Init();
     std::map<std::string, std::string> socInfos = {{"cube_vector_combine", ""}};
     platformInfo.SetPlatformRes("SoCInfo", socInfos);
-    EXPECT_FALSE(IsCubeVectorFuseSoc(&platformInfo));
+    EXPECT_FALSE(IsCubeVectorFuseSoc(platformInfo));
 }
 
 TEST(ConvBaseUtilsTest, IsCubeVectorFuseSocMissingKeyReturnsFalse)
@@ -198,7 +196,7 @@ TEST(ConvBaseUtilsTest, IsCubeVectorFuseSocMissingKeyReturnsFalse)
     platformInfo.Init();
     std::map<std::string, std::string> socInfos = {{"ai_core_cnt", "32"}};
     platformInfo.SetPlatformRes("SoCInfo", socInfos);
-    EXPECT_FALSE(IsCubeVectorFuseSoc(&platformInfo));
+    EXPECT_FALSE(IsCubeVectorFuseSoc(platformInfo));
 }
 
 // ============================================================================

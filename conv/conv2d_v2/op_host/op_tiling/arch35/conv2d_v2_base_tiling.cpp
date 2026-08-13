@@ -32,7 +32,9 @@ ge::graphStatus Conv2dBaseTiling::GetPlatformInfoInner()
     opInfo_ = tilingCache.GetPlatFormInfo();
     npuArch = tilingCache.GetSocVersion();
     fe::PlatFormInfos* platformInfoPtr = context_->GetPlatformInfo();
-    opInfo_->isCubeVectorFuse = IsCubeVectorFuseSoc(platformInfoPtr);
+    if (platformInfoPtr != nullptr) {
+        opInfo_->isCubeVectorFuse = IsCubeVectorFuseSoc(*platformInfoPtr);
+    }
     if (npuArch == NpuArch::DAV_RESV) {
         OPS_CHECK_NULL_WITH_CONTEXT(context_, platformInfoPtr);
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);

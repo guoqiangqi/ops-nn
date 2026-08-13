@@ -58,7 +58,7 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::MeetRequirements(const GNode& convN
 
     // Check cur node's formats whether it is supported.
     std::vector<Format> convFormats = {convDescInfo.fmapFormat, convDescInfo.filterFormat, convDescInfo.outputFormat};
-    auto convSupportFormats = CONV_SUPPORT_FORMATS_MAP.at(GetNpuArchKey(npuArch));
+    auto convSupportFormats = CONV_SUPPORT_FORMATS_MAP.at(ConvFusionUtilsPass::GetArchKey());
     FUSION_PASS_CHECK(!ConvFusionUtilsPass::CheckSupportList<Format>(convSupportFormats, convFormats),
                       OP_LOGD(convDescInfo.nodeNameStr, "Conv2D format not supported, no fusion."), return false);
 
@@ -274,7 +274,7 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::CheckConvPostCubeDtype(const GNodeP
             TypeUtils::DataTypeToSerialString(postCubeInDtype).c_str(),
             TypeUtils::DataTypeToSerialString(postCubeOutDtype).c_str());
 
-    auto supportedDtypes = SUPPORTED_DTYPES_WITH_POST_CUBE_MAP.at(GetNpuArchKey(npuArch));
+    auto supportedDtypes = SUPPORTED_DTYPES_WITH_POST_CUBE_MAP.at(ConvFusionUtilsPass::GetArchKey());
     if (!ConvFusionUtilsPass::CheckSupportList<DataType>(supportedDtypes, checkDtypes)) {
         std::string incorrectDtypes = VectorToString(checkDtypes);
         std::string reason = "The dtypes of these parameters support only the following combinations: " +

@@ -20,31 +20,52 @@
 namespace optiling {
 namespace conv_ops_tiling {
 
-// check whether cube and vector are fused (cube_vector_combine == "fuse")
-inline bool IsCubeVectorFuseSoc(fe::PlatFormInfos* platformInfoPtr)
-{
-    if (platformInfoPtr == nullptr) {
-        return false;
+class NpuArchResolver {
+public:
+    virtual ~NpuArchResolver() = default;
+    virtual const std::string& GetArchKey() const = 0;
+    static const NpuArchResolver& GetInstance(fe::PlatFormInfos& platformInfo);
+};
+
+class FuseNpuArchResolver : public NpuArchResolver {
+public:
+    const std::string& GetArchKey() const override
+    {
+        static const std::string key = "FUSE";
+        return key;
     }
+};
+
+class DefaultNpuArchResolver : public NpuArchResolver {
+public:
+    const std::string& GetArchKey() const override
+    {
+        static const std::string key = "3510";
+        return key;
+    }
+};
+
+inline bool IsCubeVectorFuseSoc(fe::PlatFormInfos& platformInfo)
+{
     std::string cubeVecState;
-    platformInfoPtr->GetPlatformRes("SoCInfo", "cube_vector_combine", cubeVecState);
+    platformInfo.GetPlatformRes("SoCInfo", "cube_vector_combine", cubeVecState);
     return cubeVecState == "fuse";
 }
 
-// arch key constants for map-based support list lookup
+inline const NpuArchResolver& NpuArchResolver::GetInstance(fe::PlatFormInfos& platformInfo)
+{
+    static const FuseNpuArchResolver fuseResolver;
+    static const DefaultNpuArchResolver defaultResolver;
+    return IsCubeVectorFuseSoc(platformInfo) ? static_cast<const NpuArchResolver&>(fuseResolver) :
+                                               static_cast<const NpuArchResolver&>(defaultResolver);
+}
+
 const std::string NPU_ARCH_KEY_3510 = "3510";
 const std::string NPU_ARCH_KEY_FUSE = "FUSE";
 
-// map isCubeVectorFuse flag to arch key string
-inline const std::string& GetNpuArchKey(bool isCubeVectorFuse)
+inline const std::string& GetNpuArchKey(fe::PlatFormInfos& platformInfo)
 {
-    return isCubeVectorFuse ? NPU_ARCH_KEY_FUSE : NPU_ARCH_KEY_3510;
-}
-
-// map platform info to arch key string
-inline std::string GetNpuArchKey(fe::PlatFormInfos* platformInfoPtr)
-{
-    return IsCubeVectorFuseSoc(platformInfoPtr) ? NPU_ARCH_KEY_FUSE : NPU_ARCH_KEY_3510;
+    return NpuArchResolver::GetInstance(platformInfo).GetArchKey();
 }
 
 enum class QuantMode : std::uint8_t { NO_QUANT = 0, SCALAR_QUANT, VECTOR_QUANT, UNDEFINED };

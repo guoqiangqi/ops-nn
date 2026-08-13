@@ -83,6 +83,18 @@ bool ConvFusionUtilsPass::CheckSocList(const std::map<std::string, NpuArch>& soc
     return false;
 }
 
+const std::string& ConvFusionUtilsPass::GetArchKey()
+{
+    fe::PlatFormInfos platFormInfos;
+    fe::OptionalInfos optionalInfos;
+    if (PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platFormInfos, optionalInfos) !=
+        GRAPH_SUCCESS) {
+        OP_LOGW(UTIL_NAME, "Get PlatFormInfos failed, fallback to 3510.");
+        return NPU_ARCH_KEY_3510;
+    }
+    return GetNpuArchKey(platFormInfos);
+}
+
 bool ConvFusionUtilsPass::GetConvBaseAttr(const GNode& convNode, ConvBaseAttrs& baseAttrs,
                                           const ConvDescInfo& convDescInfo)
 {
