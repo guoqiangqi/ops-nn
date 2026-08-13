@@ -419,9 +419,9 @@ void QuantBatchMatmulV4MsdTiling::SetMatmulTilingFromBasicTiling()
 bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerGroup()
 {
     constexpr uint32_t vBaseMSize = 32;
-    /* L0C-sharing test: 2 cores. If core0/core1 are on different dies they
-     * should have independent L0C and both be correct. */
-    tilingData_->coreNum = (compileInfo_.aicNum > 2) ? 2 : compileInfo_.aicNum;
+    /* L0C-sharing test: 4 cores. 2-core showed core0 nIdx=1 corrupted by
+     * concurrent core1 Mmad -> L0C shared per die; try 1 core per die. */
+    tilingData_->coreNum = (compileInfo_.aicNum > 4) ? 4 : compileInfo_.aicNum;
     tilingData_->groupSize = inputParams_.groupSize;
     tilingData_->kSize = inputParams_.kSize;
     tilingData_->nSize = inputParams_.nSize;
