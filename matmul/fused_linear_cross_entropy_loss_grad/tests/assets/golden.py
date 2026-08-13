@@ -1,27 +1,82 @@
-__spec__ = {"aclnnFusedLinearCrossEntropyLossGrad": "AclnnFusedLinearCrossEntropyLossGradTestSpec"}
+#!/usr/bin/env python3
+# -*- coding: UTF-8 -*-
+# ----------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
+import numpy as np
+from ml_dtypes import bfloat16
 
-import torch
-
-from ttk.utilities.simple_param_extractor import ParamInfo, register_api_params
-
-register_api_params("aclnnFusedLinearCrossEntropyLossGrad", [
-    ParamInfo(name="grad", type="Tensor"),
-    ParamInfo(name="input", type="Tensor"),
-    ParamInfo(name="weight", type="Tensor"),
-    ParamInfo(name="targetMask", type="Tensor"),
-    ParamInfo(name="maskedTarget", type="Tensor"),
-    ParamInfo(name="labelSmoothing", type="float", default=0.0, is_optional=True),
-    ParamInfo(name="logitsMaxOptional", type="Tensor", is_optional=True),
-    ParamInfo(name="sumExpLogitsOptional", type="Tensor", is_optional=True),
-    ParamInfo(name="softmaxOptional", type="Tensor", is_optional=True),
-    ParamInfo(name="inputGradOut", type="Tensor"),
-    ParamInfo(name="weightGradOut", type="Tensor"),
-], source="manual")
+__golden__ = {
+    "kernel": {
+        "fused_linear_cross_entropy_loss_grad": "fused_linear_cross_entropy_loss_grad_golden"
+    },
+    "aclnn": {
+        "aclnnFusedLinearCrossEntropyLossGrad": "aclnn_fused_linear_cross_entropy_loss_grad_golden"
+    }
+}
 
 
-def _golden_impl(grad, input, weight, targetMask, maskedTarget,
-                 labelSmoothing, logitsMaxOptional, sumExpLogitsOptional,
-                 softmaxOptional, inputGradOut, weightGradOut, **kwargs):
+def _unpack_target_mask_vec(target_mask, BT):
+    if target_mask.dtype == np.bool_:
+        return target_mask[:BT].astype(np.float32)
+    elif target_mask.dtype == np.uint8:
+        result = np.zeros(BT, dtype=np.float32)
+        for i in range(BT):
+            byte_idx = i // 8
+            bit_idx = i % 8
+            if byte_idx < target_mask.shape[0]:
+                result[i] = 1.0 if (target_mask[byte_idx] >> bit_idx) & 1 else 0.0
+        return result
+    return target_mask[:BT].astype(np.float32)
+
+
+def fused_linear_cross_entropy_loss_grad_golden(grad, input, weight, target_mask,
+                                                masked_target, logits_max=None,
+                                                sum_exp_logits=None, softmax=None, **kwargs):
+    """Kernel golden (numpy). Params follow def.cpp inputs (without outputs)."""
+    BT = input.shape[0]
+    V = weight.shape[0]
+    H = weight.shape[1]
+
+    input_f32 = input.astype(np.float32)
+    weight_f32 = weight.astype(np.float32)
+    grad_f32 = grad.astype(np.float32) if grad.ndim >= 1 else np.ones(BT, dtype=np.float32)
+
+    if softmax is not None and softmax.ndim >= 2:
+        grad_logits = softmax.astype(np.float32).copy()
+    else:
+        logits = np.matmul(input_f32, weight_f32.T)
+        lm = logits_max.astype(np.float32).reshape(-1, 1) if logits_max is not None and logits_max.ndim >= 1 else logits.max(axis=1, keepdims=True)
+        se = sum_exp_logits.astype(np.float32).reshape(-1, 1) if sum_exp_logits is not None and sum_exp_logits.ndim >= 1 else np.exp(logits - lm).sum(axis=1, keepdims=True)
+        grad_logits = np.exp(logits - lm) / se
+
+    tm = _unpack_target_mask_vec(target_mask, BT)
+    mt = np.clip(masked_target.astype(np.int64), 0, V - 1)
+    update = 1.0 - tm
+    grad_logits[np.arange(BT), mt] -= update
+    grad_logits = grad_logits * grad_f32.reshape(-1, 1)
+
+    input_grad = np.matmul(grad_logits, weight_f32)
+    weight_grad = np.matmul(grad_logits.T, input_f32)
+
+    out_dtype = input.dtype
+    return [input_grad.astype(out_dtype), weight_grad.astype(out_dtype)]
+
+
+def aclnn_fused_linear_cross_entropy_loss_grad_golden(grad, input, weight, targetMask,
+                                                      maskedTarget, labelSmoothing=0.0,
+                                                      logitsMaxOptional=None, sumExpLogitsOptional=None,
+                                                      softmaxOptional=None,
+                                                      inputGradOut=None, weightGradOut=None, **kwargs):
+    """ACLNN golden (torch). Params follow aclnnGetWorkspaceSize signature."""
+    import torch
+
     BT = input.shape[0]
     V = weight.shape[0]
     H = weight.shape[1]
@@ -31,39 +86,28 @@ def _golden_impl(grad, input, weight, targetMask, maskedTarget,
     grad_f32 = grad.float() if hasattr(grad, 'dim') and grad.dim() >= 1 else torch.ones(BT, dtype=torch.float32)
 
     if softmaxOptional is not None and hasattr(softmaxOptional, 'dim') and softmaxOptional.dim() >= 2:
-        return _golden_high_perf(grad_f32, input_f32, weight_f32, targetMask, maskedTarget, softmaxOptional, BT, V, H)
+        grad_logits = softmaxOptional.float().clone()
     else:
-        return _golden_mem_friendly(grad_f32, input_f32, weight_f32, targetMask, maskedTarget, logitsMaxOptional, sumExpLogitsOptional, BT, V, H)
+        logits = torch.matmul(input_f32, weight_f32.t())
+        lm = logitsMaxOptional.float().unsqueeze(1) if logitsMaxOptional is not None and hasattr(logitsMaxOptional, 'dim') and logitsMaxOptional.dim() >= 1 else logits.max(dim=1, keepdim=True)[0]
+        se = sumExpLogitsOptional.float().unsqueeze(1) if sumExpLogitsOptional is not None and hasattr(sumExpLogitsOptional, 'dim') and sumExpLogitsOptional.dim() >= 1 else torch.exp(logits - lm).sum(dim=1, keepdim=True)
+        grad_logits = torch.exp(logits - lm) / se
 
-
-def _golden_high_perf(grad_f32, input_f32, weight_f32, targetMask, maskedTarget, softmax, BT, V, H):
-    grad_logits = softmax.float().clone()
-    tm = _unpack_target_mask_vec(targetMask, BT)
+    tm = _unpack_target_mask_vec_torch(targetMask, BT)
     mt = maskedTarget.long().clamp(0, V - 1)
     update = 1.0 - tm
     grad_logits[torch.arange(BT), mt] -= update
     grad_logits = grad_logits * grad_f32.unsqueeze(1)
+
     input_grad = torch.matmul(grad_logits, weight_f32)
     weight_grad = torch.matmul(grad_logits.t(), input_f32)
-    return [input_grad.to(input_f32.dtype), weight_grad.to(input_f32.dtype)]
+
+    out_dtype = input.dtype
+    return [input_grad.to(out_dtype), weight_grad.to(out_dtype)]
 
 
-def _golden_mem_friendly(grad_f32, input_f32, weight_f32, targetMask, maskedTarget, logitsMax, sumExp, BT, V, H):
-    logits = torch.matmul(input_f32, weight_f32.t())
-    lm = logitsMax.float().unsqueeze(1) if logitsMax is not None and hasattr(logitsMax, 'dim') and logitsMax.dim() >= 1 else logits.max(dim=1, keepdim=True)[0]
-    se = sumExp.float().unsqueeze(1) if sumExp is not None and hasattr(sumExp, 'dim') and sumExp.dim() >= 1 else torch.exp(logits - lm).sum(dim=1, keepdim=True)
-    grad_logits = torch.exp(logits - lm) / se
-    tm = _unpack_target_mask_vec(targetMask, BT)
-    mt = maskedTarget.long().clamp(0, V - 1)
-    update = 1.0 - tm
-    grad_logits[torch.arange(BT), mt] -= update
-    grad_logits = grad_logits * grad_f32.unsqueeze(1)
-    input_grad = torch.matmul(grad_logits, weight_f32)
-    weight_grad = torch.matmul(grad_logits.t(), input_f32)
-    return [input_grad.to(input_f32.dtype), weight_grad.to(input_f32.dtype)]
-
-
-def _unpack_target_mask_vec(targetMask, BT):
+def _unpack_target_mask_vec_torch(targetMask, BT):
+    import torch
     if targetMask.dtype == torch.bool:
         return targetMask[:BT].float()
     elif targetMask.dtype == torch.uint8:
@@ -75,11 +119,3 @@ def _unpack_target_mask_vec(targetMask, BT):
                 result[i] = 1.0 if (targetMask[byte_idx].item() >> bit_idx) & 1 else 0.0
         return result
     return targetMask[:BT].float()
-
-
-class AclnnFusedLinearCrossEntropyLossGradTestSpec:
-    golden = staticmethod(_golden_impl)
-    tolerance = {
-        "float16": {"standard": "stat_rel_err"},
-        "bfloat16": {"standard": "stat_rel_err"},
-    }
