@@ -12,9 +12,8 @@
  * \file renorm_proto.h
  * \brief
  */
-#ifndef OPS_PROTO_DEF_RENORM
-#define OPS_PROTO_DEF_RENORM
-
+#ifndef RENORM_PROTO_H
+#define RENORM_PROTO_H
 #include "graph/operator_reg.h"
 
 namespace ge {
@@ -37,6 +36,8 @@ namespace ge {
 *  y: A tensor. The scaled result tensor. Support dtype: [float16, float32, bfloat16], support format: [ND].
 *  Has the same type and shape as input x.
 */
+#ifndef OPS_PROTO_DEF_RENORM
+#define OPS_PROTO_DEF_RENORM
 REG_OP(Renorm)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
@@ -44,5 +45,6 @@ REG_OP(Renorm)
     .REQUIRED_ATTR(dim, Int)
     .REQUIRED_ATTR(maxnorm, Float)
     .OP_END_FACTORY_REG(Renorm)
-} // namespace ge
 #endif // OPS_PROTO_DEF_RENORM
+} // namespace ge
+#endif // RENORM_PROTO_H
