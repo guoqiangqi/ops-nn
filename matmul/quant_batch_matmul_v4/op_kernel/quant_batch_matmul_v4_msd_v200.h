@@ -919,6 +919,13 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 DumpTensor(x2L1Buf_.Get<int8_t>(), 66, 32);
                 AscendC::PipeBarrier<PIPE_ALL>();
             }
+            /* P17 (desc=67): core1 L0C AFTER VDEQ16 - if L0C changed vs desc=65,
+             * another core's Mmad overwrote it (shared L0C race). */
+            if (GetBlockIdx() == 1 && cubeCount_ == 0 && loopK == 0) {
+                AscendC::PipeBarrier<PIPE_ALL>();
+                DumpTensor(l0c, 67, 16);
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
 #endif
 
             if (loopK == 0) {
