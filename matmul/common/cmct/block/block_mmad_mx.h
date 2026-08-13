@@ -20,6 +20,7 @@
 #include "../utils/tuple_utils.h"
 #include "../policy/dispatch_policy.h"
 #include "..//tile/tile_copy.h"
+#include "mxfp8_scaleB_NN.h"
 
 namespace Cmct {
 namespace Gemm {
@@ -463,16 +464,7 @@ public:
             dn2nzParams.dstNzMatrixStride = 0;
             AscendC::DataCopy(bScaleL1LocalImpl, bScaleGlobalB16[offsetScaleBGM], dn2nzParams);
         } else {
-            AscendC::Nd2NzParams nd2nzParams;
-            nd2nzParams.ndNum = 1;
-            nd2nzParams.nValue = nDim;
-            nd2nzParams.dValue = dDim;
-            nd2nzParams.srcNdMatrixStride = 0;
-            nd2nzParams.srcDValue = n_;
-            nd2nzParams.dstNzC0Stride = Cmct::Gemm::CeilDiv(scaleKL1_, MXFP_DIVISOR_SIZE);
-            nd2nzParams.dstNzNStride = 1;
-            nd2nzParams.dstNzMatrixStride = 0;
-            AscendC::DataCopy(bScaleL1LocalImpl, bScaleGlobalB16[offsetScaleBGM], nd2nzParams);
+            CopyScaleBGM2L1_NN(bScaleGlobal, bScaleL1Local, curNL1, kL1Offset, curScaleKL1, k_, n_, scaleKL1_);
         }
     }
 
