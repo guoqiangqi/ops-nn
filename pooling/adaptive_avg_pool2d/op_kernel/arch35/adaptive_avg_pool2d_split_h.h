@@ -748,6 +748,9 @@ private:
     TBuf<QuePosition::VECCALC> wiWoCountBuf_;
     TBuf<QuePosition::VECCALC> extraWoIdxBuf_;
     TBuf<QuePosition::VECCALC> tempSumBuf_;
+    // ho→hi 窗口边界暂存（hStart/hEnd 每 block 预计算一次写入，供标量循环逐读）
+    TBuf<QuePosition::VECCALC> hoStartBuf_;
+    TBuf<QuePosition::VECCALC> hoEndBuf_;
 };
 
 template <typename T, typename ID_T, const uint32_t NC_FACTOR>
@@ -823,8 +826,55 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::Init(GM_ADDR
         this->pipe_->InitBuffer(wiWoStartBuf_, wiBufSize);
         this->pipe_->InitBuffer(wiWoCountBuf_, wiBufSize);
     }
-    if (wOut <= wIn) {
-        this->pipe_->InitBuffer(extraWoIdxBuf_, extraWoIdxBufSize);
+    // ho→hi 窗口边界暂存：每个 ho 一个 int32，预计算一次供标量循环逐读
+    uint64_t hoWinBufSize = ops::CeilAlign(static_cast<uint64_t>(hOut) * sizeof(int32_t), dataBlock);
+    this->pipe_->InitBuffer(this->hoStartBuf_, hoWinBufSize);
+    this->pipe_->InitBuffer(this->hoEndBuf_, hoWinBufSize);
+}
+
+// 计算自 hoGlobalBase 起 hoNum 个 ho 的 hStart/hEnd，写回两个 int32 buffer。
+// 在 __VEC_SCOPE__ 向量语境里用 MicroAPI::Div：int64 索引走 RegTraitNumTwo 双寄存器，
+// 全程无截断，与 int64 整数除法完全一致；同时规避 A5 标量单元不支持的 64 位整除
+// （"Div of bitwidth greater than 32 not supported"）。int64 结果经 Pack 窄化回 b32。
+template <typename ID_T>
+__simd_vf__ inline void SplitHCalHoWinVf(__ubuf__ int32_t* hoStartAddr, __ubuf__ int32_t* hoEndAddr,
+                                         uint16_t loopSize, uint32_t dataLen, uint16_t vfLen,
+                                         int64_t hoGlobalBase, int64_t hIn, int64_t hOut)
+{
+    AapIndexRegType<ID_T> startReg;
+    AapIndexRegType<ID_T> endReg;
+    AapIndexRegType<ID_T> dupReg;
+    MicroAPI::RegTensor<uint32_t> startDstReg;
+    MicroAPI::RegTensor<uint32_t> endDstReg;
+    MicroAPI::MaskReg calMask;
+
+    MicroAPI::Duplicate(dupReg, static_cast<ID_T>(hOut));
+    for (uint16_t i = 0; i < loopSize; i++) {
+        if constexpr (IsSameType<ID_T, int64_t>::value) {
+            calMask = MicroAPI::UpdateMask<ID_T, MicroAPI::RegTraitNumTwo>(dataLen);
+        } else {
+            calMask = MicroAPI::UpdateMask<ID_T>(dataLen);
+        }
+        ID_T hoBase = hoGlobalBase + i * vfLen;
+        // hStart = hoGlobal*hIn / hOut
+        MicroAPI::Arange(startReg, hoBase);
+        MicroAPI::Muls(startReg, startReg, static_cast<ID_T>(hIn), calMask);
+        MicroAPI::Div(startReg, startReg, dupReg, calMask);
+        // hEnd = ((hoGlobal+1)*hIn + hOut-1) / hOut
+        MicroAPI::Arange(endReg, hoBase + 1);
+        MicroAPI::Muls(endReg, endReg, static_cast<ID_T>(hIn), calMask);
+        MicroAPI::Adds(endReg, endReg, static_cast<ID_T>(hOut - 1), calMask);
+        MicroAPI::Div(endReg, endReg, dupReg, calMask);
+
+        if constexpr (IsSameType<ID_T, int64_t>::value) {
+            MicroAPI::Pack<uint32_t, ID_T, MicroAPI::HighLowPart::LOWEST>(startDstReg, startReg);
+            MicroAPI::Pack<uint32_t, ID_T, MicroAPI::HighLowPart::LOWEST>(endDstReg, endReg);
+            MicroAPI::DataCopy((__ubuf__ uint32_t*)hoStartAddr + i * vfLen, startDstReg, calMask);
+            MicroAPI::DataCopy((__ubuf__ uint32_t*)hoEndAddr + i * vfLen, endDstReg, calMask);
+        } else {
+            MicroAPI::DataCopy(hoStartAddr + i * vfLen, startReg, calMask);
+            MicroAPI::DataCopy(hoEndAddr + i * vfLen, endReg, calMask);
+        }
     }
 }
 
@@ -1248,6 +1298,21 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
     // general path (which bounds its column loops by kernelW).
     bool isKwGe2 = (wOut < wIn);
 
+    // 预先用向量除法算整段 ho 的窗口边界。hStart/hEnd 只依赖 hIn/hOut 与 ho 下标，
+    // 与 hi 批次无关，故在 hiBase 循环外一次算好写入 hoStartBuf_/hoEndBuf_，循环内逐读。
+    // 向量 MicroAPI::Div：int64 走双寄存器无截断，规避标量 64 位整除报错与 int32 溢出。
+    LocalTensor<int32_t> hoStartLocal = this->hoStartBuf_.template Get<int32_t>();
+    LocalTensor<int32_t> hoEndLocal = this->hoEndBuf_.template Get<int32_t>();
+    {
+        __ubuf__ int32_t* hoStartAddr = (__ubuf__ int32_t*)hoStartLocal.GetPhyAddr();
+        __ubuf__ int32_t* hoEndAddr = (__ubuf__ int32_t*)hoEndLocal.GetPhyAddr();
+        uint16_t vfLen = AAP_V_REG_SIZE / sizeof(int32_t);
+        uint16_t loopSize = ops::CeilDiv(static_cast<uint16_t>(hOut), vfLen);
+        SplitHCalHoWinVf<ID_T>(hoStartAddr, hoEndAddr, loopSize, static_cast<uint32_t>(hOut), vfLen,
+                               /*hoGlobalBase=*/0, hIn, hOut);
+    }
+
+
     if (!isKW1 && !isWDown) {
         this->ClearOutBuf();
     }
@@ -1273,9 +1338,9 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
             hoScan = hoGlobalStart;
         }
         for (int64_t hoGlobal = hoScan; hoGlobal < hoGlobalStart + hoNum; hoGlobal++) {
-            int32_t ho32 = static_cast<int32_t>(hoGlobal);
-            int64_t hStart = static_cast<int64_t>((ho32 * hIn32) / hOut32);
-            int64_t hEnd = static_cast<int64_t>(((ho32 + 1) * hIn32 + hOut32 - 1) / hOut32);
+            // 从预计算的 buffer 逐读，无除法
+            int64_t hStart = (int64_t)hoStartLocal[static_cast<uint32_t>(hoGlobal)];
+            int64_t hEnd = (int64_t)hoEndLocal[static_cast<uint32_t>(hoGlobal)];
             if (hEnd <= batchLo) {
                 continue;
             }
@@ -1330,9 +1395,9 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
 
     for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
         int64_t hoGlobal = hoGlobalStart + hoLocal;
-        int32_t ho32 = static_cast<int32_t>(hoGlobal);
-        int64_t hStart = static_cast<int64_t>((ho32 * hIn32) / hOut32);
-        int64_t hEnd = static_cast<int64_t>(((ho32 + 1) * hIn32 + hOut32 - 1) / hOut32);
+        // 从预计算的 buffer 逐读，无除法
+        int64_t hStart = (int64_t)hoStartLocal[static_cast<uint32_t>(hoGlobal)];
+        int64_t hEnd = (int64_t)hoEndLocal[static_cast<uint32_t>(hoGlobal)];
         int64_t kernelH = hEnd - hStart;
         if (isKW1 && kernelH == 1) {
             continue;
