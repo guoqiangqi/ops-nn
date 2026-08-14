@@ -500,7 +500,16 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessCumsumAnd
         }
 
         if (vocabSize_ > halfLen * 2) {
-            firstIdx = vocabSize_ - 1;
+            DataCopyPad(cumsumLocal, softMaxGm[sfGmBase + secondHalfLen - 1],
+                        {1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
+            MTE2ToSSync();
+            float secondHalfCumsum = cumsumLocal.GetValue(0);
+            float totalCumsum = firstHalfCumsum + secondHalfCumsum;
+            if (totalCumsum > pValue) {
+                firstIdx = vocabSize_ - 1;
+            } else {
+                firstIdx = vocabSize_;
+            }
         } else {
             firstIdx = vocabSize_;
         }

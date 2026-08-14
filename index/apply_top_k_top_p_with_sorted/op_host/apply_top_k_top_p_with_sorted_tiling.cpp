@@ -283,7 +283,7 @@ ge::graphStatus ApplyTopKTopPWithSortedTiling::RunKernelTiling()
 
     uint32_t syncWorkspaceSize = SYS_WORKSPACESIZE;
     size_t* currentWorkspace = tilingcontext->GetWorkspaceSizes(1);
-    if (tilingKey_ == OPT_TOP_P_KEY || tilingKey_ == OPT_TOP_K_TOP_P_KEY) {
+    if (tilingKey_ == OPT_TOP_P_KEY || tilingKey_ == OPT_TOP_K_TOP_P_KEY || tilingKey_ == OPT_TOP_K_KEY) {
         currentWorkspace[0] = syncWorkspaceSize;
     } else if (tilingKey_ == ONLY_TOP_P_KEY) {
         currentWorkspace[0] = syncWorkspaceSize + batchSize_ * vocabSize_ * FLOAT_BYTES;
