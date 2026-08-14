@@ -7,8 +7,10 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#include "matmul_util.h"
 #include "cube_util.h"
+#include "matmul.h"
+#include "matmul_util.h"
+#include "matmul_v2tov3.h"
 
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/common/op_error_check.h"
@@ -19,7 +21,6 @@
 #include "level0/fill.h"
 #include "level0/padv3.h"
 #include "level0/mul.h"
-#include "matmul/common/op_host/op_api/matmul_v2tov3.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
@@ -30,9 +31,7 @@
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
 #include "op_api/op_api_def.h"
-#include "matmul/common/op_host/op_api/cube_util.h"
 #include "matmul/common/op_host/math_util.h"
-#include "matmul/common/op_host/op_api/matmul.h"
 
 using namespace std;
 using namespace op;
@@ -73,6 +72,12 @@ static const int64_t ALIGN_UNIT_16 = 16;
 static const int64_t ALIGN_UNIT_128 = 128;
 static const int64_t MIN_V3_SHAPE_310 = 2048;
 static const int64_t MAX_V3_SHAPE_310 = 5504;
+static const int64_t SC_SPLITK_AL1_FULLLOAD_M_MIN = 1;
+static const int64_t SC_SPLITK_AL1_FULLLOAD_M_MAX = 256;
+static const int64_t SC_SPLITK_AL1_FULLLOAD_K_MIN = 9216;
+static const int64_t SC_SPLITK_AL1_FULLLOAD_K_MAX = 20480;
+static const int64_t SC_SPLITK_AL1_FULLLOAD_N_MIN = 9216;
+static const int64_t SC_SPLITK_AL1_FULLLOAD_N_MAX = 32768;
 static const int64_t SINGLE_CORE_SPLIT_K = 27392;
 static const int64_t BLOCK_CUBE = 16;
 static const int64_t BLOCK_BYTE_SIZE = 32;
@@ -399,9 +404,55 @@ static bool CheckAscendCScenario(const aclTensor* x1, const aclTensor* x2, const
                                                       mmOpInfo.support_info.mat2_format, mmOpInfo.supporSplitK));
 }
 
+// 单核切K + aL1全载模板：matmulv2切换到matmulv3的准入
+static bool CheckScSplitKAl1FullLoadScenario(const aclTensor* x1, const aclTensor* x2, const MmOpInfo& mmOpInfo,
+                                             const bool transposeX1, const bool transposeX2)
+{
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    if (npuArch != NpuArch::DAV_2201) {
+        return false;
+    }
+    // 1. 数据类型fp16/bf16，数据格式全ND
+    bool dtypeCorrect = (x1->GetDataType() == DataType::DT_FLOAT16 && x2->GetDataType() == DataType::DT_FLOAT16) ||
+                        (x1->GetDataType() == DataType::DT_BF16 && x2->GetDataType() == DataType::DT_BF16);
+    if (!dtypeCorrect) {
+        return false;
+    }
+    if (mmOpInfo.support_info.self_format != ge::FORMAT_ND || mmOpInfo.support_info.mat2_format != ge::FORMAT_ND ||
+        mmOpInfo.support_info.output_format != ge::FORMAT_ND) {
+        return false;
+    }
+    // 3. transposeX1 == false
+    if (transposeX1) {
+        return false;
+    }
+    op::Shape shapeX1 = x1->GetViewShape();
+    op::Shape shapeX2 = x2->GetViewShape();
+    int64_t mDim = shapeX1[shapeX1.GetDimNum() - 2];
+    int64_t kDim = shapeX1[shapeX1.GetDimNum() - 1];
+    int64_t nDim = transposeX2 ? shapeX2[shapeX2.GetDimNum() - 2] : shapeX2[shapeX2.GetDimNum() - 1];
+    // 2. 1<=m<=256, 9216<=k<=20480, 9216<n<=32768
+    if (mDim < SC_SPLITK_AL1_FULLLOAD_M_MIN || mDim > SC_SPLITK_AL1_FULLLOAD_M_MAX ||
+        kDim < SC_SPLITK_AL1_FULLLOAD_K_MIN || kDim > SC_SPLITK_AL1_FULLLOAD_K_MAX ||
+        nDim <= SC_SPLITK_AL1_FULLLOAD_N_MIN || nDim > SC_SPLITK_AL1_FULLLOAD_N_MAX) {
+        return false;
+    }
+    // 4. 内轴256B对齐（fp16/bf16下为128元素对齐）
+    int dtypeSize = ge::GetSizeByDataType(x1->GetDataType());
+    if (dtypeSize <= 0 || (kDim * dtypeSize) % static_cast<int64_t>(BASIC_BLOCK_SIZE_256) != 0 ||
+        (nDim * dtypeSize) % static_cast<int64_t>(BASIC_BLOCK_SIZE_256) != 0) {
+        return false;
+    }
+    OP_LOGI("Hit mat_mul_v3 ScSplitK AL1FullLoad scenario.");
+    return true;
+}
+
 static bool CheckAscendCScenario2(const aclTensor* x1, const aclTensor* x2, const MmOpInfo& mmOpInfo,
                                   const bool transposeX1, const bool transposeX2)
 {
+    if (CheckScSplitKAl1FullLoadScenario(x1, x2, mmOpInfo, transposeX1, transposeX2)) {
+        return true;
+    }
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     if (npuArch != NpuArch::DAV_2002) {
         return false;
@@ -1248,9 +1299,7 @@ const aclTensor* ExecMmOpWithBias(const aclTensor* self, const aclTensor* mat2, 
     CHECK_RET(self != nullptr, nullptr);
     CHECK_RET(mat2 != nullptr, nullptr);
     CHECK_RET(CheckDtypeValid(self, mat2, bias, nullptr, cubeMathType), nullptr);
-    // 左输入矩阵非连续
-    bool isSelfSlice = IsSliceNonContiguous(self, mat2);
-    CHECK_RET(CheckShapeValid(self, mat2, transposeX2, isSelfSlice), nullptr);
+    CHECK_RET(CheckShapeValid(self, mat2, transposeX2, false), nullptr);
     CHECK_RET(CheckMathType(self, mat2, cubeMathType), nullptr);
     // 空Tensor处理逻辑
     if (self->IsEmpty() || mat2->IsEmpty()) {
@@ -1260,48 +1309,21 @@ const aclTensor* ExecMmOpWithBias(const aclTensor* self, const aclTensor* mat2, 
             op::ToString(mat2->GetStorageShape()).GetString());
 
     // 解析当前规格matmulop支持的dtype、format能力
-    MmOpInfo mmOpInfo = GetMatmulOpInfo(self, mat2, bias, out, cubeMathType, isSelfSlice, isFusion);
+    MmOpInfo mmOpInfo = GetMatmulOpInfo(self, mat2, bias, out, cubeMathType, false, isFusion);
     // weightNZ转置属性刷新
     mmOpInfo.shapeInfo.transposeX2 = mmOpInfo.shapeInfo.transposeX2 || transposeX2;
-    bool needFoldBatch = false;
-    // 校验非连续Slice场景shape
-    if (isSelfSlice && !CheckNonContiguousShapeSupport(mmOpInfo)) {
-        OP_LOGI("Current shape is not supported for slice.");
-        isSelfSlice = false;
-        needFoldBatch = true;
-    }
-    // 非ND转ND
+
     auto selfCastOut = self;
-    if (isSelfSlice) {
-        // 刷新oriShape
-        selfCastOut = executor->CreateView(self, self->GetViewShape(), self->GetStorageShape(), self->GetViewStrides(),
-                                           self->GetViewOffset());
-        CHECK_RET(selfCastOut != nullptr, nullptr);
-        // 非ND修改format为ND
-        selfCastOut = SetTensorToNDFormat(selfCastOut);
-    } else {
-        // 转连续
-        bool selfCastRes = ContiguousAndCast(self, selfCastOut, mmOpInfo.shapeInfo.transposeX1,
-                                             mmOpInfo.support_info.self_dtype, executor);
-        CHECK_RET(selfCastRes, nullptr);
-        // 再次合并batch和M
-        if (needFoldBatch) {
-            // Fold the batch into the first dimension
-            auto dimTensor1 = selfCastOut->GetViewShape().GetDimNum();
-            op::Shape shape{-1, selfCastOut->GetViewShape().GetDim(dimTensor1 - 1)};
-            selfCastOut = l0op::Reshape(selfCastOut, shape, executor);
-            CHECK_RET(selfCastOut != nullptr, nullptr);
-            // 更新m n k
-            mmOpInfo = GetMatmulOpInfo(self, mat2, bias, out, cubeMathType, isSelfSlice, isFusion);
-        }
-        // reformat为ND
-        self = l0op::ReFormat(self, op::Format::FORMAT_ND);
-        CHECK_RET(self != nullptr, nullptr);
-        if (mat2->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ) {
-            OP_LOGI("mat2 StorageFormat not FORMAT_FRACTAL_NZ.");
-            mat2 = l0op::ReFormat(mat2, op::Format::FORMAT_ND);
-            CHECK_RET(mat2 != nullptr, nullptr);
-        }
+    bool selfCastRes = ContiguousAndCast(self, selfCastOut, mmOpInfo.shapeInfo.transposeX1,
+                                         mmOpInfo.support_info.self_dtype, executor);
+    CHECK_RET(selfCastRes, nullptr);
+    // reformat为ND
+    self = l0op::ReFormat(self, op::Format::FORMAT_ND);
+    CHECK_RET(self != nullptr, nullptr);
+    if (mat2->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ) {
+        OP_LOGI("mat2 StorageFormat not FORMAT_FRACTAL_NZ.");
+        mat2 = l0op::ReFormat(mat2, op::Format::FORMAT_ND);
+        CHECK_RET(mat2 != nullptr, nullptr);
     }
     OP_LOGI("mat2 origin storage shape is  [%s].", op::ToString(mat2->GetStorageShape()).GetString());
     // bias非连续转连续以及转换dtype
@@ -1328,17 +1350,12 @@ const aclTensor* ExecMmOpWithBias(const aclTensor* self, const aclTensor* mat2, 
     auto selfReshapeOutput = selfCastOut;
     auto mat2ReshapeOutput = mat2CastOut;
     bool ifKEqual1 = false;
-    if (!isSelfSlice) {
-        CHECK_RET(ProcessSpecialCases(selfCastOut, mat2CastOut, mmOpInfo, contiguousBias, selfReshapeOutput,
-                                      mat2ReshapeOutput, executor, ifKEqual1) != -1,
-                  nullptr);
-    }
+    CHECK_RET(ProcessSpecialCases(selfCastOut, mat2CastOut, mmOpInfo, contiguousBias, selfReshapeOutput,
+                                  mat2ReshapeOutput, executor, ifKEqual1) != -1,
+              nullptr);
 
-    auto selfTransdataOut = selfReshapeOutput;
-    if (!isSelfSlice) {
-        selfTransdataOut = l0op::TransData(selfReshapeOutput, mmOpInfo.support_info.self_format, 0, executor);
-        CHECK_RET(selfTransdataOut != nullptr, nullptr);
-    }
+    auto selfTransdataOut = l0op::TransData(selfReshapeOutput, mmOpInfo.support_info.self_format, 0, executor);
+    CHECK_RET(selfTransdataOut != nullptr, nullptr);
     OP_LOGI("Format of self is selfTransdataOut [%s].", op::ToString(selfTransdataOut->GetStorageShape()).GetString());
 
     auto mat2TransdataOut = l0op::TransData(mat2ReshapeOutput, mmOpInfo.support_info.mat2_format, 0, executor);
@@ -1350,11 +1367,7 @@ const aclTensor* ExecMmOpWithBias(const aclTensor* self, const aclTensor* mat2, 
     bool enable16In32Out = NeedEnableFp32Output(self->GetDataType(), mat2->GetDataType(), outDtype, cubeMathType, bias);
     auto selfCastfp32 = selfTransdataOut;
     auto mat2Castfp32 = mat2TransdataOut;
-    if (isSelfSlice) {
-        mmOut = GetMatMulOp(selfTransdataOut, mat2TransdataOut, contiguousBias, mmOpInfo,
-                            mmOpInfo.shapeInfo.transposeX1, mmOpInfo.shapeInfo.transposeX2, 0, mmOpInfo.opImplModeEnum,
-                            executor);
-    } else if (ifKEqual1) {
+    if (ifKEqual1) {
         if (enable16In32Out) {
             // 16in32out场景下升精度处理
             selfCastfp32 = l0op::Cast(selfTransdataOut, op::DataType::DT_FLOAT, executor);

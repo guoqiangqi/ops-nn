@@ -19,6 +19,7 @@
 #include "conv3d_bp_common_func.h"
 #include "conv3d_bp_large_attribute_func.h"
 #include "conv3d_bp_kernel_split_func.h"
+#include "../../../inc/macro.h"
 
 DECLARE_CHECK_IMPL(Init);
 DECLARE_CHECK_IMPL(SetOutBackprop);
@@ -204,7 +205,7 @@ __aicore__ inline void InitC04Params(Intf* self)
 template <class Intf>
 __aicore__ inline void InitParamsPart3(Intf* self)
 {
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || __DAV_35_FAMILY__
     self->ctx.dstB2Stride_ = 0;
     self->ctx.startAddrOffset_ = 0;
     self->ctx.headWi_ = 0;
@@ -314,7 +315,7 @@ __aicore__ inline void InitParams(Intf* self)
     } else {
         InitParamsForNormal<Intf>(self);
     }
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || __DAV_35_FAMILY__
     self->ctx.hoWo_ = static_cast<uint64_t>(self->ctx.tiling_->ho) * self->ctx.tiling_->wo;
     self->ctx.doHoWo_ = self->ctx.tiling_->dout * self->ctx.hoWo_;
     self->ctx.hiWi_ = static_cast<uint64_t>(self->ctx.tiling_->hi) * self->ctx.tiling_->wi;
@@ -782,12 +783,13 @@ template <class Intf>
 struct Init {
     // 定义call函数的默认重载函数，支持任意类型任意数量的参数
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
-    static __aicore__ inline void call(Intf* self, const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling,
+    static __aicore__ inline void call(Intf* self, const Conv3DBackpropInputArch35TilingData& tiling,
                                        const bool hasBias)
     {
         self->ctx.hasBias_ = hasBias;
-        self->ctx.tiling_ = tiling;
-        if (tiling->hf32Flag) {
+        // kernel侧通过ctx持有tiling指针，供后续全流程访问，避免向kernel内部逐层传递引用
+        self->ctx.tiling_ = &(tiling);
+        if (self->ctx.tiling_->hf32Flag) {
             SetHF32Mode(true);
         }
         CheckTiling<Intf>(self);

@@ -42,17 +42,26 @@ constexpr uint64_t PER_BLOCK_SIZE = 128UL;
 constexpr uint32_t DOUBLE_BUFFER_NUM = 2U;
 constexpr uint32_t DATA_SIZE_L0C = 4U;
 constexpr uint8_t L1_TWO_BUFFER = 2U;
+constexpr uint8_t L1_THREE_BUFFER = 3U;
 constexpr uint8_t L1_FOUR_BUFFER = 4U;
 constexpr uint32_t NUM_HALF = 2U;
 // Mix/per-block templates require the AIC:AIV core ratio to be 1:2.
 constexpr uint32_t CORE_RATIO = 2U;
 constexpr uint64_t WINDOW_LEN = 4UL;
+constexpr uint32_t BATCH_DIM_NUM = 4U;
 constexpr uint64_t AFULLLOAD_SINGLE_CORE_A_SCALER = 2UL;
 constexpr uint64_t AFULLLOAD_SINGLE_CORE_B_SCALER = 2UL;
 // Heuristic cap for reserved MX scaleKL1 size.
 constexpr uint64_t ESTIMATED_SCALE_K = 4096UL;
 constexpr uint32_t SCALER_FACTOR_MAX = 127U;
 constexpr uint32_t SCALER_FACTOR_MIN = 1U;
+// Fixed Ascend 950 theoretical parameters used by the DAV_3510 MX performance model.
+constexpr double ASCEND_950_MAX_HBM_BW_TBPS = 4.0;
+constexpr double ASCEND_950_MAX_L2_BW_TBPS = 5.2;
+// One TB/s transfers 10^6 bytes per microsecond.
+constexpr double BYTES_PER_US_PER_TBPS = 1000.0 * 1000.0;
+constexpr double ASCEND_950_CUBE_FREQ_MHZ = 1650.0;
+constexpr uint64_t MXFP8_CUBE_MACS_PER_CYCLE = 16UL * 32UL * 16UL;
 } // namespace qmmv3_tiling_const
 
 struct BasicRunInfoTiling {
@@ -78,7 +87,7 @@ struct BasicRunInfoTiling {
     uint32_t iterBatch = 0;
 };
 
-enum class BiasMode : uint32_t { EXCLUEDE_FROM_TEMPLATE = 0, CUBE_BIAS_BF16_TEMPLATE = 1, CUBE_BIAS_FP16_TEMPLATE = 2 };
+enum class BatchMode : uint32_t { WITH_BATCH = 0, WITHOUT_BATCH = 1 };
 
 enum class QMMApiLevel : uint32_t { HIGH_LEVEL = 0, BASIC_LEVEL = 1, BLAZE_LEVEL = 2 };
 
@@ -106,6 +115,30 @@ inline uint64_t GetSizeWithDataType(uint64_t shape, ge::DataType dtype)
         return (shape + 1UL) >> 1UL;
     }
     return shape * static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
+}
+
+inline bool IsBInnerAxisAligned(const QuantBatchMatmulInfo& inputParams)
+{
+    const uint64_t bInnerAxis = inputParams.transB ? inputParams.kSize : inputParams.nSize;
+    const uint64_t bInnerAxisBytes = GetSizeWithDataType(bInnerAxis, inputParams.bDtype);
+    return bInnerAxisBytes != 0UL && bInnerAxisBytes % qmmv3_tiling_const::L2_ALIGN_SIZE == 0UL;
+}
+
+inline bool IsBBatchBroadcast(const QuantBatchMatmulInfo& inputParams)
+{
+    const uint64_t batchB[] = {inputParams.batchB1, inputParams.batchB2, inputParams.batchB3, inputParams.batchB4};
+    const uint64_t batchC[] = {inputParams.batchC1, inputParams.batchC2, inputParams.batchC3, inputParams.batchC4};
+    for (uint32_t batchIdx = 0U; batchIdx < qmmv3_tiling_const::BATCH_DIM_NUM; ++batchIdx) {
+        if (batchB[batchIdx] == 1UL && batchC[batchIdx] > 1UL) {
+            return true;
+        }
+    }
+    return false;
+}
+
+inline bool IsWeightMustHitL2(const QuantBatchMatmulInfo& inputParams, uint64_t baseM)
+{
+    return baseM < inputParams.mSize || IsBBatchBroadcast(inputParams) || !IsBInnerAxisAligned(inputParams);
 }
 
 inline bool IsCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
@@ -152,6 +185,19 @@ inline bool IsFp8OrHif8TTFloatBiasMix(const QuantBatchMatmulInfo& inputParams)
     return isFp8OrHif8Input && isPertensorDoubleScale && isFp32Scale && hasFp32Bias;
 }
 
+inline bool IsMixTensorapi(const QuantBatchMatmulInfo& inputParams)
+{
+    // INT8 + BF16 output path: A is INT8, C is BF16, bias (if any) is BF16 or FP32
+    bool isInt8Input = inputParams.aDtype == ge::DT_INT8 && inputParams.cDtype == ge::DT_BF16 &&
+                       (!inputParams.hasBias || inputParams.biasDtype == ge::DT_BF16 ||
+                        inputParams.biasDtype == ge::DT_FLOAT);
+    // FP8 / HiFloat8 path: A is FP8 or HiFloat8, bias (if any) must be FP32
+    bool isFp8OrHif8Input = (inputParams.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams.aDtype == ge::DT_HIFLOAT8) &&
+                            (!inputParams.hasBias || inputParams.biasDtype == ge::DT_FLOAT);
+    return (isInt8Input || isFp8OrHif8Input) && inputParams.aDtype == inputParams.bDtype &&
+           inputParams.cDtype != ge::DT_INT32;
+}
+
 inline bool IsNonMxCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 {
     return IsCubeBasicApiCapable(inputParams) && !IsMxBasicApiCapable(inputParams) &&
@@ -175,14 +221,8 @@ enum class QMMKernelType : uint32_t {
     NO_VEC_EPILOGUE_WITH_BMMAPI = 6,
     NO_VEC_EPILOGUE_WITH_BMMAPI_NO_BATCH_OUT = 7,
     NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI = 8,
-    NO_VEC_EPILOGUE_WITH_MMAPI_WITHOUT_BATCH = 9,
-    NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_WITHOUT_BATCH = 10,
-    NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG = 11,
-    NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG = 12,
-    NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG_WITHOUT_BATCH = 13,
-    NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG_WITHOUT_BATCH = 14,
-    VEC_EPILOGUE_WITH_MMAPI_WITHOUT_BATCH = 16,
-    VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_WITHOUT_BATCH = 17
+    NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG = 9,
+    NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_L0C_PINGPONG = 10
 };
 
 class QuantBatchMatMulV3TilingUtil {
@@ -221,8 +261,5 @@ public:
                            const QuantBatchMatmulV3CompileInfo& compileInfo,
                            const std::vector<gert::Shape*>& mandatoryShape, const gert::StorageShape* biasShape,
                            const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN);
-    static uint64_t GetKernelType(const QuantBatchMatmulInfo& inputParams, const BasicRunInfoTiling& basicTiling,
-                                  bool isBf16Mix, bool isAFullLoad, bool isBFullLoad, bool isABFullLoad);
-    static uint64_t GetBiasMode(const QuantBatchMatmulInfo& inputParams);
 };
 } // namespace optiling
