@@ -1,6 +1,11 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * Licensed under CANN Open Software License Agreement Version 2.0.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
  * \file nonzero.h
@@ -61,8 +66,8 @@ __aicore__ inline void Nonzero<T>::Init(GM_ADDR x, GM_ADDR workspace, GM_ADDR ou
     xGm.SetGlobalBuffer((__gm__ T*)x);
     wsGm.SetGlobalBuffer((__gm__ int32_t*)workspace);
     outGm.SetGlobalBuffer((__gm__ int64_t*)output);
-    pipe.InitBuffer(outQueue, BUFFER_NUM, ALIGN_BYTES);   // 4 int64s = 32 bytes
-    pipe.InitBuffer(wsQueue, BUFFER_NUM, ALIGN_BYTES);    // 8 int32s = 32 bytes
+    pipe.InitBuffer(outQueue, BUFFER_NUM, ALIGN_BYTES); // 4 int64s = 32 bytes
+    pipe.InitBuffer(wsQueue, BUFFER_NUM, ALIGN_BYTES);  // 8 int32s = 32 bytes
 }
 
 template <typename T>
@@ -85,8 +90,10 @@ __aicore__ inline void Nonzero<T>::Process()
 {
     int64_t startRow = (int64_t)blockIdx * rowsPerCore;
     int64_t endRow = startRow + rowsPerCore;
-    if (endRow > totalRows) endRow = totalRows;
-    if (startRow >= endRow) return;
+    if (endRow > totalRows)
+        endRow = totalRows;
+    if (startRow >= endRow)
+        return;
 
     int64_t rowsThisCore = endRow - startRow;
     int64_t totalNonzeros = 0;
@@ -104,19 +111,24 @@ __aicore__ inline void Nonzero<T>::Process()
                 batch[batchCount * 2] = actualRow;
                 batch[batchCount * 2 + 1] = (int64_t)c;
                 batchCount++;
-                if (batchCount == 2) { FlushBatch(outPos, batch); batchCount = 0; }
+                if (batchCount == 2) {
+                    FlushBatch(outPos, batch);
+                    batchCount = 0;
+                }
             }
         }
     }
 
     if (batchCount > 0) {
-        for (int32_t i = batchCount * 2; i < 4; i++) batch[i] = 0;
+        for (int32_t i = batchCount * 2; i < 4; i++)
+            batch[i] = 0;
         FlushBatch(outPos, batch);
     }
 
     int32_t wsVals[8] = {static_cast<int32_t>(totalNonzeros), 0, 0, 0, 0, 0, 0, 0};
     LocalTensor<int32_t> cntLocal = wsQueue.AllocTensor<int32_t>();
-    for (int32_t i = 0; i < 8; i++) cntLocal.SetValue(i, wsVals[i]);
+    for (int32_t i = 0; i < 8; i++)
+        cntLocal.SetValue(i, wsVals[i]);
     wsQueue.EnQue<int32_t>(cntLocal);
     LocalTensor<int32_t> cntDeq = wsQueue.DeQue<int32_t>();
     DataCopy(wsGm[(int64_t)blockIdx * 8], cntDeq, 8);

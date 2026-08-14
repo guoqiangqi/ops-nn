@@ -1,6 +1,11 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * Licensed under CANN Open Software License Agreement Version 2.0.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
  * \file nonzero_tiling_data.h
@@ -13,10 +18,10 @@
 #include <cstdint>
 
 struct NonzeroTilingData {
-    int64_t totalRows;     // number of rows in 2D-flattened input
-    int64_t cols;          // number of columns (product of dims beyond first)
-    int64_t rowsPerCore;   // rows assigned per core
-    int64_t rowStride;     // logical stride(0) of input tensor (== cols for contiguous)
+    int64_t totalRows;   // number of rows in 2D-flattened input
+    int64_t cols;        // number of columns (product of dims beyond first)
+    int64_t rowsPerCore; // rows assigned per core
+    int64_t rowStride;   // logical stride(0) of input tensor (== cols for contiguous)
 };
 
 #endif // __NONZERO_TILING_DATA_H__

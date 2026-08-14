@@ -1,6 +1,11 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * Licensed under CANN Open Software License Agreement Version 2.0.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 /*!
  * \file nonzero_tiling.cpp
@@ -15,7 +20,7 @@
 
 namespace optiling {
 
-constexpr int64_t WS_PER_CORE = 8;  // 8 int32s per core workspace
+constexpr int64_t WS_PER_CORE = 8; // 8 int32s per core workspace
 
 static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 {
@@ -33,9 +38,8 @@ static ge::graphStatus NonzeroTilingFunc(gert::TilingContext* context)
 {
     NonzeroTilingData* tiling = context->GetTilingData<NonzeroTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(
-        memset_s(tiling, sizeof(NonzeroTilingData), 0, sizeof(NonzeroTilingData)) != EOK,
-        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(memset_s(tiling, sizeof(NonzeroTilingData), 0, sizeof(NonzeroTilingData)) != EOK,
+                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
     // ---------- 1. Platform ----------
     uint64_t ubSize;
@@ -60,18 +64,19 @@ static ge::graphStatus NonzeroTilingFunc(gert::TilingContext* context)
     if (static_cast<uint32_t>(totalRows) < coreNum && totalRows > 0) {
         usedCoreNum = static_cast<uint32_t>(totalRows);
     }
-    if (usedCoreNum == 0) usedCoreNum = 1;
+    if (usedCoreNum == 0)
+        usedCoreNum = 1;
     int64_t rowsPerCore = (totalRows + usedCoreNum - 1) / usedCoreNum;
 
     // ---------- 4. Write tiling ----------
-    tiling->totalRows   = totalRows;
-    tiling->cols        = cols;
+    tiling->totalRows = totalRows;
+    tiling->cols = cols;
     tiling->rowsPerCore = rowsPerCore;
-    tiling->rowStride   = cols;  // contiguous after reshape
+    tiling->rowStride = cols; // contiguous after reshape
 
     // ---------- 5. Workspace / blockDim ----------
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+                return ge::GRAPH_FAILED);
     context->SetBlockDim(usedCoreNum);
 
     return ge::GRAPH_SUCCESS;
@@ -80,7 +85,9 @@ static ge::graphStatus NonzeroTilingFunc(gert::TilingContext* context)
 struct NonzeroCompileInfo {};
 
 static ge::graphStatus TilingParseForNonzero([[maybe_unused]] gert::TilingParseContext* context)
-{ return ge::GRAPH_SUCCESS; }
+{
+    return ge::GRAPH_SUCCESS;
+}
 
 IMPL_OP_OPTILING(Nonzero).Tiling(NonzeroTilingFunc).TilingParse<NonzeroCompileInfo>(TilingParseForNonzero);
 } // namespace optiling
