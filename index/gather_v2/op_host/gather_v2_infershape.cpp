@@ -215,9 +215,18 @@ static ge::graphStatus InferShapeForGather(gert::InferShapeContext* context)
     return GatherCommonInfer(context, x_shape, indies_shape, out_shape, gatherinfo);
 }
 
+static ge::graphStatus InferDataType4GatherV2(gert::InferDataTypeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin to do GatherV2 InferDataType.");
+    auto input_dtype = context->GetInputDataType(0);
+    context->SetOutputDataType(0, input_dtype);
+    return ge::GRAPH_SUCCESS;
+}
+
 IMPL_OP_INFERSHAPE(GatherV2)
     .InferShape(InferShapeForGatherV2)
     .InputsDataDependency({INPUT_IDX_AXIS})
+    .InferDataType(InferDataType4GatherV2)
 #if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
     .SetSupportPcieThrough()
 #endif

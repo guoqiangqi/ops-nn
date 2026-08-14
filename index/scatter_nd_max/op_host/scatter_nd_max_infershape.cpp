@@ -44,7 +44,15 @@ static ge::graphStatus InferShape4ScatterCommonInfer(gert::InferShapeContext* co
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(ScatterNdMax).InferShape(InferShape4ScatterCommonInfer);
+static ge::graphStatus InferDataType4ScatterNdMax(gert::InferDataTypeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin to do ScatterNdMax InferDataType.");
+    auto input_dtype = context->GetInputDataType(0);
+    context->SetOutputDataType(0, input_dtype);
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(ScatterNdMax).InferShape(InferShape4ScatterCommonInfer).InferDataType(InferDataType4ScatterNdMax);
 // ---------------ScatterNdMax Ops END-----------------
 
 } // namespace ops

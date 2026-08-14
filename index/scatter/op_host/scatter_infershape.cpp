@@ -48,9 +48,18 @@ static ge::graphStatus InferShape4Scatter(gert::InferShapeContext* context)
 
     return ge::GRAPH_SUCCESS;
 }
-// register infershape for Scatter op
+
+static ge::graphStatus InferDataType4Scatter(gert::InferDataTypeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin to do Scatter InferDataType.");
+    auto input_dtype = context->GetInputDataType(0);
+    context->SetOutputDataType(0, input_dtype);
+    return ge::GRAPH_SUCCESS;
+}
+// register infershape & inferdatatype for Scatter op
 IMPL_OP_INFERSHAPE(Scatter)
     .InferShape(InferShape4Scatter)
+    .InferDataType(InferDataType4Scatter)
 #if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
     .SetSupportPcieThrough()
 #endif
