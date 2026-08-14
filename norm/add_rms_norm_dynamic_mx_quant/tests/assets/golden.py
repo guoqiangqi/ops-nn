@@ -59,7 +59,8 @@ DATA_TYPE_INT_TO_STR = _dynamic_mx_quant_golden.DATA_TYPE_INT_TO_STR
 __golden__ = {
     "kernel": {"add_rms_norm_dynamic_mx_quant": "add_rms_norm_dynamic_mx_quant_golden"},
     "aclnn": {
-        "aclnnAddRmsNormDynamicMxQuant": "aclnn_add_rms_norm_dynamic_mx_quant_golden"
+        "aclnnAddRmsNormDynamicMxQuant": "aclnn_add_rms_norm_dynamic_mx_quant_golden",
+        "aclnnAddRmsNormDynamicMxQuantV2": "aclnn_add_rms_norm_dynamic_mx_quant_golden",
     },
 }
 
@@ -94,31 +95,32 @@ def add_rms_norm_dynamic_mx_quant_golden(
         (y, x, mxscale, rstd) matching the op def output order.  rstd is None
         when output_rstd is False (TTK skips None outputs).
     """
-    in_dtype = x1.dtype  # np dtype: float16 or ml_dtypes.bfloat16
+    in_dtype = x1.dtype
 
     x1_f = _to_fp32(x1)
     x2_f = _to_fp32(x2)
     gamma_f = _to_fp32(gamma)
 
-    # x = x1 + x2  (or x = x0 + x1 + x2 when x0 present)
     if x0 is not None:
         x = _to_fp32(x0) + x1_f + x2_f
     else:
         x = x1_f + x2_f
 
-    # rstd = rsqrt(mean(x^2, -1, keepdim) + eps)
+    x_out = x.astype(in_dtype)
+
     var = np.mean(x * x, axis=-1, keepdims=True)
     rstd = 1.0 / np.sqrt(var + float(epsilon))
 
-    # normed = x * rstd * gamma  (+ beta if present)
     normed = x * rstd * gamma_f
     if beta is not None:
         normed = normed + _to_fp32(beta)
 
-    # MX quantize: _mx_quantize returns (scale_array, ele_array)
+    normed_cast = normed.astype(in_dtype)
+    normed_f = _to_fp32(normed_cast)
+
     dst_type_str = DATA_TYPE_INT_TO_STR[dst_type]
     scale_array, ele_array = _mx_quantize(
-        normed,
+        normed_f,
         mx_ele_dtype=dst_type_str,
         axis=-1,
         block_size=32,
@@ -126,13 +128,8 @@ def add_rms_norm_dynamic_mx_quant_golden(
         scale_alg=scale_alg,
     )
 
-    # x output: cast fp32 add result back to input dtype
-    x_out = x.astype(in_dtype)
-
-    # rstd output: None when output_rstd is False (TTK skips None)
     rstd_out = rstd.astype(np.float32) if output_rstd else None
 
-    # Output order: y, x, mxscale, rstd
     return ele_array, x_out, scale_array, rstd_out
 
 
@@ -140,34 +137,48 @@ def aclnn_add_rms_norm_dynamic_mx_quant_golden(*args, **kwargs):
     """ACLNN golden wrapper.
 
     TTK aclnn mode passes tensors and scalars positionally via build_args,
-    matching the aclnnAddRmsNormDynamicMxQuantGetWorkspaceSize signature
-    (output tensors are skipped). Scalar params may also arrive via kwargs
-    (attributes). This wrapper normalizes both paths and delegates to the
-    kernel golden which implements the actual computation.
+    matching the aclnnGetWorkspaceSize signature (output tensors skipped).
 
-    aclnn interface param order (outputs skipped by TTK):
+    V1 (aclnnAddRmsNormDynamicMxQuant) param order:
+      x1, x2, gamma, beta, epsilon, scaleAlg, roundMode, dstType, outputRstd
+    V2 (aclnnAddRmsNormDynamicMxQuantV2) param order:
       x1, x2, gamma, beta, x0, epsilon, scaleAlg, roundMode, dstType, outputRstd
+
+    V1 has 4 tensors + 5 scalars = 9 positional args (no x0).
+    V2 has 5 tensors + 5 scalars = 10 positional args (with x0, which may be None).
+    Distinguish by arg count: len(args) >= 10 means V2 (x0 slot always present,
+    even when x0 is None).  The old check `hasattr(args[4], "shape")` broke when
+    V2 was called with x0=None — args[4] was None (no .shape), so the golden
+    misdetected V2 as V1 and read epsilon from the wrong position.
     """
     x1 = args[0] if len(args) > 0 else kwargs.get("x1")
     x2 = args[1] if len(args) > 1 else kwargs.get("x2")
     gamma = args[2] if len(args) > 2 else kwargs.get("gamma")
     beta = args[3] if len(args) > 3 else kwargs.get("beta")
-    x0 = args[4] if len(args) > 4 else kwargs.get("x0")
-    epsilon = args[5] if len(args) > 5 else kwargs.get("epsilon", 1e-6)
+
+    is_v2 = len(args) >= 10
+    if is_v2:
+        x0 = args[4]
+        offset = 5
+    else:
+        x0 = None
+        offset = 4
+
+    epsilon = args[offset] if len(args) > offset else kwargs.get("epsilon", 1e-6)
     scale_alg = (
-        args[6] if len(args) > 6 else kwargs.get("scaleAlg", kwargs.get("scale_alg", 0))
+        args[offset + 1] if len(args) > offset + 1 else kwargs.get("scaleAlg", kwargs.get("scale_alg", 0))
     )
     round_mode = (
-        args[7]
-        if len(args) > 7
+        args[offset + 2]
+        if len(args) > offset + 2
         else kwargs.get("roundMode", kwargs.get("round_mode", "rint"))
     )
     dst_type = (
-        args[8] if len(args) > 8 else kwargs.get("dstType", kwargs.get("dst_type", 40))
+        args[offset + 3] if len(args) > offset + 3 else kwargs.get("dstType", kwargs.get("dst_type", 40))
     )
     output_rstd = (
-        args[9]
-        if len(args) > 9
+        args[offset + 4]
+        if len(args) > offset + 4
         else kwargs.get("outputRstd", kwargs.get("output_rstd", False))
     )
 
@@ -277,5 +288,54 @@ if __name__ == "__main__":
         output_rstd=True,
     )
     print(f"[with beta] y={y5.shape}/{y5.dtype}")
+
+    # Verify beta actually affects y (y must differ from no-beta case)
+    assert not np.array_equal(y1, y5), "beta did NOT affect y output!"
+
+    # Case 6: aclnn V1 (no x0) — 9 positional args
+    y_v1 = aclnn_add_rms_norm_dynamic_mx_quant_golden(
+        x1, x2, gamma, beta, 1e-6, 0, "rint", 36, True
+    )
+    assert np.array_equal(y_v1[0], y5), "aclnn V1 y mismatch with kernel golden"
+    assert y_v1[3] is not None, "aclnn V1 rstd should not be None when outputRstd=True"
+    print(f"[aclnn V1, 9 args] y={y_v1[0].shape}, rstd is not None: OK")
+
+    # Case 7: aclnn V2 with x0 present — 10 positional args
+    y_ref_v2 = add_rms_norm_dynamic_mx_quant_golden(
+        x1, x2, gamma, beta, x0, 1e-6, 0, "rint", 36, True
+    )
+    y_v2 = aclnn_add_rms_norm_dynamic_mx_quant_golden(
+        x1, x2, gamma, beta, x0, 1e-6, 0, "rint", 36, True
+    )
+    assert np.array_equal(y_v2[0], y_ref_v2[0]), "aclnn V2 (x0 present) y mismatch"
+    assert np.array_equal(y_v2[1], y_ref_v2[1]), "aclnn V2 (x0 present) x mismatch"
+    print(f"[aclnn V2, 10 args, x0 present] y={y_v2[0].shape}: OK")
+
+    # Case 8: aclnn V2 with x0=None — 10 positional args (the bug case)
+    y_ref_none = add_rms_norm_dynamic_mx_quant_golden(
+        x1, x2, gamma, beta, None, 1e-6, 0, "rint", 36, True
+    )
+    y_v2_none = aclnn_add_rms_norm_dynamic_mx_quant_golden(
+        x1, x2, gamma, beta, None, 1e-6, 0, "rint", 36, True
+    )
+    assert np.array_equal(y_v2_none[0], y_ref_none[0]), "aclnn V2 (x0=None) y mismatch — route detection bug!"
+    assert np.array_equal(y_v2_none[1], y_ref_none[1]), "aclnn V2 (x0=None) x mismatch"
+    print(f"[aclnn V2, 10 args, x0=None] matches kernel golden: OK")
+
+    # Case 9: aclnn V1 with beta=None — 9 positional args
+    y_v1_nb = aclnn_add_rms_norm_dynamic_mx_quant_golden(
+        x1, x2, gamma, None, 1e-6, 0, "rint", 40, False
+    )
+    assert y_v1_nb[3] is None, "aclnn V1 rstd should be None when outputRstd=False"
+    print(f"[aclnn V1, beta=None, output_rstd=False] rstd=None: OK")
+
+    # Case 10: all 4 dst_types with both scale_algs
+    for dt in [40, 41, 36, 35]:
+        for sa in ([0, 1] if dt in (35, 36) else [0]):
+            y_t, _, _, rstd_t = add_rms_norm_dynamic_mx_quant_golden(
+                x1, x2, gamma, beta=beta, x0=x0, dst_type=dt, scale_alg=sa, output_rstd=True
+            )
+            assert y_t is not None, f"Failed for dst_type={dt} scale_alg={sa}"
+    print("[all dst_type×scale_alg combos] OK")
 
     print("SELF-TEST OK")

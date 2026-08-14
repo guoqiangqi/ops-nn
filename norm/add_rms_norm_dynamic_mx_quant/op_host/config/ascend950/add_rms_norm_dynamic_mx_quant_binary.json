@@ -1,5 +1,6 @@
 {
   "op_type": "AddRmsNormDynamicMxQuant",
+  "optional_input_mode": "gen_placeholder",
   "op_list": [
     {
       "bin_filename": "AddRmsNormDynamicMxQuant_fp16_fp16_toe2m1",
