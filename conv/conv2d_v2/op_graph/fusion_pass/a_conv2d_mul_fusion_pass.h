@@ -1,0 +1,71 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#ifndef A_CONV2D_MUL_FUSION_PASS_H
+#define A_CONV2D_MUL_FUSION_PASS_H
+
+#include <set>
+
+#include "../../conv/common/op_graph/fusion_pass/conv_fusion_base_pass.h"
+#include "graph/gnode.h"
+
+namespace Ops {
+namespace NN {
+namespace Conv {
+namespace AConv2dMulFusion {
+
+const ge::AscendString MUL = "Mul";
+const std::string FUSION_NAME = "AConv2dMulFusionPass";
+
+constexpr int32_t MUL_INPUT_NUMS = 2;
+constexpr int32_t CONV2D_DIM_SIZE = 4;
+constexpr int32_t CONV3D_DIM_SIZE = 5;
+constexpr int32_t NCHW_C_POSITION = 1;
+constexpr int32_t NHWC_C_POSITION = 3;
+constexpr int32_t NDHWC_C_POSITION = 4;
+constexpr size_t SINGLE_CONSUMER_CNT = 1;
+constexpr size_t FIRST_CONSUMER_IDX = 0;
+
+} // namespace AConv2dMulFusion
+
+class __attribute__((visibility("default"))) AConv2dMulFusionPass : public ConvFusionBasePass {
+protected:
+    void InitMember() override;
+    bool CheckMatchStructure(const ge::GNode& matchNode) override;
+    bool MeetRequirements(const ge::GNode& convNode) override;
+    std::set<ge::AscendString> GetNodeTypes() const override;
+    void PrintGraphStructure() const override;
+    bool ConvFusionReplaceImpl(ge::GraphPtr& graph, ge::GNode& convNode,
+                                ge::CustomPassContext& passContext) override;
+
+private:
+    bool DetermineMulInputIndices(const ge::GNode& convNode);
+    bool CheckWeightConst(const ge::GNode& convNode);
+    bool CheckScaleShape(const ge::GNode& convNode) const;
+    bool CheckScaleShapeConv2d() const;
+    bool CheckScaleShapeConv3d() const;
+    bool CreateScaleMulNode(ge::Graph& graph, const ge::AscendString& name, const ge::TensorDesc& dataDesc,
+                             const ge::TensorDesc& outDesc, ge::GNode& scaleMulNode) const;
+    bool RelinkConvOutputToMulConsumers(ge::Graph& graph, ge::GNode& convNode);
+    bool InsertFilterMul(ge::Graph& graph, ge::GNode& convNode);
+    bool InsertBiasMul(ge::Graph& graph, ge::GNode& convNode);
+
+    ge::GNodePtr mulNode = nullptr;
+    ge::GNodePtr scaleNode = nullptr;
+    ge::GNodePtr filterNode = nullptr;
+    ge::GNodePtr biasNode = nullptr;
+    int32_t nonConstIdx = -1;
+    int32_t constIdx = -1;
+};
+
+} // namespace Conv
+} // namespace NN
+} // namespace Ops
+#endif // A_CONV2D_MUL_FUSION_PASS_H
