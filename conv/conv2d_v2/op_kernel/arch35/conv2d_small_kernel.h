@@ -1354,7 +1354,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             curBatchIdx_ = batchStart_;
             {
                 LocalTensor<FmapT> al1Buf0(TPosition::A1, 0, al1ElemPerBuf_);
-                LoadFmapL1MModeForGroup(al1, x, groupIter);
+                LoadFmapL1MModeForGroup(al1Buf0, x, groupIter);
             }
             SetFlag<HardEvent::MTE2_MTE1>(EVT_BATCH_BUF0);
             SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
