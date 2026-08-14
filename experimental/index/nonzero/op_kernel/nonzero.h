@@ -12,7 +12,8 @@
  * \brief NonZero AscendC kernel — scalar GM reads with batched output
  *
  * Algorithm:
- *   - dtype is compile-time DTYPE_X (fp32/fp16/bf16/int32), compare via float cast (half/bf16 can't do direct !=)
+ *   - dtype is compile-time DTYPE_X (fp32/fp16/bf16/int32); fp32/fp16/int32 compare via float cast,
+ *     bf16 via raw-bit zero test (scalar bf16 != folds to an unselectable bf16 setcc on the backend)
  *   - Scalar GlobalTensor::GetValue for each element (bypasses TQue VECIN issues)
  *   - Batch 2 index pairs (4 int64s = 32 bytes) per output flush for 32B alignment
  *   - Workspace: WS_PER_CORE=8 int32s per core, first element = local non-zero count
@@ -26,9 +27,31 @@
 #include "nonzero_tiling_data.h"
 #include "nonzero_tiling_key.h"
 
+#include <type_traits>
+
 namespace NsNonzero {
 
 using namespace AscendC;
+
+// Reinterpret a bf16 scalar as its raw 16-bit pattern without invoking the
+// bf16 comparison path (which the backend cannot select).
+union Bf16Bits {
+    bfloat16_t bf;
+    uint16_t u;
+};
+
+template <typename T>
+__aicore__ inline bool IsNonzeroValue(T val)
+{
+    if constexpr (std::is_same<T, bfloat16_t>::value) {
+        // bf16: +0.0 and -0.0 both have zero magnitude bits; anything else is nonzero.
+        Bf16Bits bits;
+        bits.bf = val;
+        return (bits.u & 0x7FFFu) != 0u;
+    } else {
+        return static_cast<float>(val) != 0.0f;
+    }
+}
 
 constexpr int32_t BUFFER_NUM = 2;
 constexpr int32_t ALIGN_BYTES = 32;
@@ -106,7 +129,7 @@ __aicore__ inline void Nonzero<T>::Process()
         int64_t baseOffset = actualRow * rowStride;
         for (int64_t c = 0; c < cols; c++) {
             T val = xGm.GetValue(baseOffset + c);
-            if (static_cast<float>(val) != 0.0f) {
+            if (IsNonzeroValue(val)) {
                 totalNonzeros++;
                 batch[batchCount * 2] = actualRow;
                 batch[batchCount * 2 + 1] = (int64_t)c;
