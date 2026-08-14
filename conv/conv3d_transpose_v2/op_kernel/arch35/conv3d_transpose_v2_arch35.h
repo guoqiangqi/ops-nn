@@ -18,7 +18,8 @@
 #include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_dx_kernel_split_block.h"
 #include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_init_output.h"
 #include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_vec_transpose.h"
-#include "../conv3d_backprop_input_v2/arch35/conv3d_backprop_input_v2/conv3d_dx_small_kernel.h"
+// Conv3DBackpropInputV2 已回退到 tr51，tr51 无 small kernel 实现（conv3d_dx_small_kernel.h 及
+// Conv3dDxSmallKernel 均被回退删除），故移除该 include 与下方 small kernel 分支。
 
 using namespace AscendC;
 
@@ -71,13 +72,7 @@ __global__ __aicore__ void conv3d_transpose_v2_arch35(GM_ADDR input_size, GM_ADD
         }
     }
 
-    if constexpr (kernelSplitMode == TPL_NO_SPLIT_KERNEL && groupConvMode == TPL_GROUP_MODE_ORIGIN &&
-                  isBasicBlockTiling == true && loadB1Condition == TPL_SMALL_KERNEL) {
-        CONV3D_DX_TRANSPOSE_RUN_OP(
-            Conv3dDxSmallKernel<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y, DTYPE_BIAS,
-                                FORMAT_BIAS, loadB2Condition, kernelSplitMode, groupConvMode, loadB1Condition>);
-        return;
-    }
+    // small kernel 分支已移除：tr51 回退后 conv3d_dx_small_kernel.h 与 Conv3dDxSmallKernel 均不存在。
 
     if constexpr (kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
         CONV3D_DX_TRANSPOSE_RUN_OP(
