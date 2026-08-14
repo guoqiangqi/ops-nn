@@ -36,6 +36,13 @@ constexpr uint32_t UB_USED = 1024;
 constexpr uint32_t UB_RESERVE_FOR_RSTDALIGN = 1024;
 constexpr uint32_t MODE_NORMAL = 1000;
 constexpr uint32_t MODE_SPLIT_D = 2000;
+constexpr uint32_t MODE_SPLIT_AR = 3000;
+constexpr uint32_t MODE_TRANSPOSE = 4000;
+constexpr int32_t BATCH_INVARIANT_LEVEL = 3;
+constexpr uint32_t DATA_BLOCK_COUNT = 16;
+constexpr uint32_t MAX_A_LEN = 128;
+constexpr uint32_t MIN_A_LEN = 5;
+constexpr uint32_t TRANS_MAX_A_LEN = 160;
 constexpr uint32_t QUE_NUM = 5;
 constexpr uint32_t QUE_MODE_NORMAL_NUM = 4;
 constexpr uint64_t ALING_FACTOR_256 = 256;
@@ -89,6 +96,104 @@ uint32_t ComputeTotalBufSize(uint32_t bufferNum, ge::DataType dtype, uint32_t dt
         tmpBufSzie = length * FLOAT_BYTE_SIZE;
     }
     return queBufSize + tmpBufSzie + RETAINED_SIZE;
+}
+
+ge::graphStatus TilingSplitD(gert::TilingContext* context, uint64_t numRow, uint64_t numCol, uint32_t numCore,
+                             uint64_t ubSize, ge::DataType dataType, uint32_t curElementByte, uint64_t ubBlockSize,
+                             float epsilon, float avgFactor)
+{
+    uint64_t numColAlign = CeilDiv(numCol * curElementByte, ALING_FACTOR_512) * ALING_FACTOR_512 / curElementByte;
+    uint64_t rowFactor = FLOAT_PER_REAPEAT;
+    uint64_t ubFactor = 1U;
+    uint32_t ubLoop{0};
+    uint64_t colBuferLength{0};
+    uint64_t blockFactor = CeilDiv(numRow, static_cast<uint64_t>(numCore));
+    uint32_t useCoreNum = CeilDiv(numRow, blockFactor);
+    while (ComputeTotalBufSize(DOUBLE_BUFFER_NUM, dataType, curElementByte, ubFactor * MULTI_FACTOR_2, true) < ubSize) {
+        ubFactor *= MULTI_FACTOR_2;
+    }
+    if (ubFactor > numCol) {
+        ubFactor = numCol;
+    }
+    ubLoop = 1U;
+    while (ubLoop * MULTI_FACTOR_2 * ubFactor <= numCol) {
+        ubLoop *= MULTI_FACTOR_2;
+    }
+    colBuferLength = ubFactor;
+    uint32_t isNddma = numCol >= NDDMA_BETTER_STAGE ? 0U : 1U;
+
+    AddRMSNormRegbaseTilingData tiling;
+    tiling.set_numRow(numRow);
+    tiling.set_numCol(numCol);
+    tiling.set_numColAlign(numColAlign);
+    tiling.set_blockFactor(blockFactor);
+    tiling.set_rowFactor(rowFactor);
+    tiling.set_ubFactor(ubFactor);
+    tiling.set_epsilon(epsilon);
+    tiling.set_avgFactor(avgFactor);
+    tiling.set_ubLoop(ubLoop);
+    tiling.set_colBuferLength(colBuferLength);
+    tiling.set_multiNNum(0);
+    tiling.set_isNddma(isNddma);
+    OP_LOGI(context,
+            "TilingData(SplitD) numCore: %u, ubSize: %lu, numRow: %lu, numCol: %lu, numColAlign: %lu, "
+            "colBuferLength: %lu, blockFactor: %lu, rowFactor: %lu, ubFactor: %lu, "
+            "epsilon: %f, avgFactor: %f, ubLoop: %u, isNddma: %u.",
+            numCore, ubSize, tiling.get_numRow(), tiling.get_numCol(), tiling.get_numColAlign(),
+            tiling.get_colBuferLength(), tiling.get_blockFactor(), tiling.get_rowFactor(), tiling.get_ubFactor(),
+            tiling.get_epsilon(), tiling.get_avgFactor(), tiling.get_ubLoop(), tiling.get_isNddma());
+
+    context->SetBlockDim(useCoreNum);
+    tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
+    context->SetTilingKey(MODE_SPLIT_D);
+    context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus TilingSplitAR(gert::TilingContext* context, uint64_t numRow, uint64_t numCol, uint32_t numCore,
+                              uint64_t ubSize, ge::DataType dataType, uint32_t curElementByte, uint32_t dataPerBlock,
+                              uint64_t ubBlockSize, uint64_t vlfp32, float epsilon, float avgFactor)
+{
+    // 每行分配的核数
+    uint64_t coresPerGroup = static_cast<uint64_t>(numCore) / numRow;
+    if (coresPerGroup < 2) {
+        return TilingSplitD(context, numRow, numCol, numCore, ubSize, dataType, curElementByte, ubBlockSize, epsilon,
+                            avgFactor);
+    }
+    // R 轴切分
+    uint64_t rBlockFactor = CeilDiv(numCol, coresPerGroup);
+    rBlockFactor = Ops::Base::CeilAlign(rBlockFactor, static_cast<uint64_t>(dataPerBlock));
+    uint64_t rBlockNum = CeilDiv(numCol, rBlockFactor);
+    if (rBlockNum > coresPerGroup) {
+        rBlockNum = coresPerGroup;
+    }
+    uint64_t tailR = numCol - (rBlockNum - 1) * rBlockFactor;
+    uint64_t useCoreNum = numRow * rBlockNum;
+
+    // workspace: 16MB 系统 + 每核 1 个 float partial sum
+    constexpr uint64_t RESERVED_WS = 16UL * 1024UL * 1024UL;
+    size_t usrWsSize = static_cast<size_t>(useCoreNum * sizeof(float));
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    currentWorkspace[0] = RESERVED_WS + usrWsSize;
+
+    AddRMSNormRegbaseSplitARTilingData tiling;
+    tiling.set_numRow(numRow);
+    tiling.set_numCol(numCol);
+    tiling.set_rBlockFactor(rBlockFactor);
+    tiling.set_rBlockNum(rBlockNum);
+    tiling.set_tailR(tailR);
+    tiling.set_epsilon(epsilon);
+    tiling.set_avgFactor(avgFactor);
+    OP_LOGI(context,
+            "TilingData(SplitAR) numCore: %u, numRow: %lu, numCol: %lu, coresPerGroup: %lu, "
+            "rBlockFactor: %lu, rBlockNum: %lu, tailR: %lu, useCoreNum: %lu, wsSize: %zu",
+            numCore, numRow, numCol, coresPerGroup, rBlockFactor, rBlockNum, tailR, useCoreNum,
+            RESERVED_WS + usrWsSize);
+    context->SetBlockDim(useCoreNum);
+    tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
+    context->SetTilingKey(MODE_SPLIT_AR);
+    context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
@@ -150,6 +255,9 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
     uint64_t colBuferLength{0};
     uint64_t multiNNum{0};
 
+    bool enableBatchInvariant = (context->GetDeterministicLevel() == BATCH_INVARIANT_LEVEL);
+    OP_LOGD(context, " TilingAddRmsNormRegbase enableBatchInvariant: %d", enableBatchInvariant);
+
     ubSize = ubSize - UB_USED;
     uint32_t dataPerBlock;
     SetByDtype(dataType, dtypeKey, dataPerBlock);
@@ -178,7 +286,62 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
                                numColAlign * sizeof(float) + sizeof(float) * (DOUBLE_BUFFER_NUM + 1) +
                                binAddBufferOneline * sizeof(float));
     }
-    if (rowFactor >= 1) {
+    // 优先判断转置模板（R<=16 且非 batch 一致性）
+    // 参考 softmax_v2 ar_small_r：当 numRow >= numCore*MIN_A_LEN 时让位给 R 全载
+    bool inFullLoadPreferredRange = (numRow >= static_cast<uint64_t>(numCore) * MIN_A_LEN);
+    if (!enableBatchInvariant && numCol <= DATA_BLOCK_COUNT && dataType != ge::DT_FLOAT && !inFullLoadPreferredRange) {
+        // 转置模板：R <= 16 且非 batch 一致性（fp32 已被准入条件排除）
+        uint64_t rTileBase = DATA_BLOCK_COUNT;
+        uint64_t rAligned = CeilDiv(numCol, rTileBase) * rTileBase;
+        uint64_t a0TileBase = vlfp32;
+        uint64_t rFactor = rAligned * (curElementByte * DOUBLE_BUFFER_NUM + curElementByte * DOUBLE_BUFFER_NUM +
+                                       FLOAT_BYTE_SIZE * DOUBLE_BUFFER_NUM);
+        int64_t a0TileNumMax = static_cast<int64_t>(ubSize) /
+                               static_cast<int64_t>(a0TileBase * (rFactor + FLOAT_BYTE_SIZE));
+        if (a0TileNumMax >= 1) {
+            uint64_t a0TileNumTmp = CeilDiv(numRow, a0TileBase);
+            uint64_t a0TileNum = std::min(static_cast<uint64_t>(a0TileNumMax), a0TileNumTmp);
+            a0TileNum = std::min(a0TileNum, static_cast<uint64_t>(MAX_A_LEN / a0TileBase));
+            // numCol < 16 时 ReduceSum<RA> 要求 tileA0Len > VL_FP32，强制 a0TileNum >= 2
+            if (numCol < DATA_BLOCK_COUNT && a0TileNum < 2 && a0TileNumMax >= 2) {
+                a0TileNum = 2;
+            }
+            uint64_t tileA0Len = a0TileNum * a0TileBase;
+            uint64_t a0Outer = CeilDiv(numRow, tileA0Len);
+            uint64_t tileA0Tail = numRow - tileA0Len * (a0Outer - 1);
+            uint64_t tilesPerCore = CeilDiv(a0Outer, static_cast<uint64_t>(numCore));
+            uint32_t usedCoreNum = CeilDiv(a0Outer, tilesPerCore);
+
+            AddRMSNormRegbaseTransTilingData tiling;
+            tiling.set_numRow(numRow);
+            tiling.set_numCol(numCol);
+            tiling.set_rAligned(rAligned);
+            tiling.set_rTileBase(rTileBase);
+            tiling.set_totalTiles(a0Outer);
+            tiling.set_tilesPerCore(tilesPerCore);
+            tiling.set_tileA0Len(tileA0Len);
+            tiling.set_tileA0Tail(tileA0Tail);
+            tiling.set_epsilon(*epsilon);
+            tiling.set_avgFactor(avgFactor);
+            context->SetBlockDim(usedCoreNum);
+            OP_LOGI(context,
+                    "TransTiling numCore: %u, numRow: %lu, numCol: %lu, rAligned: %lu, rTileBase: %lu, "
+                    "tileA0Len: %lu, tileA0Tail: %lu, totalTiles: %lu, tilesPerCore: %lu, usedCoreNum: %u",
+                    numCore, numRow, numCol, rAligned, rTileBase, tileA0Len, tileA0Tail, a0Outer, tilesPerCore,
+                    usedCoreNum);
+            tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
+            context->SetTilingKey(MODE_TRANSPOSE);
+            context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
+        } else {
+            // UB 不够，fallback 到切 R
+            return TilingSplitD(context, numRow, numCol, numCore, ubSize, dataType, curElementByte, ubBlockSize,
+                                *epsilon, avgFactor);
+        }
+    } else if (!enableBatchInvariant && numRow < numCore) {
+        // 多核切 reduce 模板：A 全切，剩余切 R
+        return TilingSplitAR(context, numRow, numCol, numCore, ubSize, dataType, curElementByte, dataPerBlock,
+                             ubBlockSize, vlfp32, *epsilon, avgFactor);
+    } else if (rowFactor >= 1) {
         // R能够全载
         rowFactor = std::min(rowFactor, blockFactor); // 实际需要全载的行数
         AddRMSNormRegbaseRFullLoadTilingData tiling;
@@ -202,45 +365,9 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
         context->SetTilingKey(MODE_NORMAL);
         context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
     } else {
-        numColAlign = CeilDiv(numCol * curElementByte, ALING_FACTOR_512) * ALING_FACTOR_512 / curElementByte;
-        rowFactor = FLOAT_PER_REAPEAT;
-        ubFactor = 1U;
-        while (ComputeTotalBufSize(DOUBLE_BUFFER_NUM, dataType, curElementByte, ubFactor * MULTI_FACTOR_2, true) <
-               ubSize) {
-            ubFactor *= MULTI_FACTOR_2;
-        }
-        ubLoop = 1U;
-        while (ubLoop * MULTI_FACTOR_2 * ubFactor <= numCol) {
-            ubLoop *= MULTI_FACTOR_2;
-        }
-        colBuferLength = ubFactor;
-        uint32_t isNddma = numCol >= NDDMA_BETTER_STAGE ? 0U : 1U;
-
-        AddRMSNormRegbaseTilingData tiling;
-        tiling.set_numRow(numRow);
-        tiling.set_numCol(numCol);
-        tiling.set_numColAlign(numColAlign);
-        tiling.set_blockFactor(blockFactor);
-        tiling.set_rowFactor(rowFactor);
-        tiling.set_ubFactor(ubFactor);
-        tiling.set_epsilon(*epsilon);
-        tiling.set_avgFactor(avgFactor);
-        tiling.set_ubLoop(ubLoop);
-        tiling.set_colBuferLength(colBuferLength);
-        tiling.set_multiNNum(multiNNum);
-        tiling.set_isNddma(isNddma);
-        OP_LOGI(context,
-                "TilingData numCore: %u, ubSize: %lu, numRow: %u, numCol: %u, numColAlign: %u, colBuferLength: %u, "
-                "blockFactor: %u, rowFactor: %u, ubFactor: %u, "
-                "epsilon: %f, avgFactor: %f, ubLoop: %u, multiNNum: %u, isNddma: %u.",
-                numCore, ubSize, tiling.get_numRow(), tiling.get_numCol(), tiling.get_numColAlign(),
-                tiling.get_colBuferLength(), tiling.get_blockFactor(), tiling.get_rowFactor(), tiling.get_ubFactor(),
-                tiling.get_epsilon(), tiling.get_avgFactor(), tiling.get_ubLoop(), tiling.get_multiNNum(),
-                tiling.get_isNddma());
-
-        tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
-        context->SetTilingKey(MODE_SPLIT_D);
-        context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
+        // 切 R fallback
+        return TilingSplitD(context, numRow, numCol, numCore, ubSize, dataType, curElementByte, ubBlockSize, *epsilon,
+                            avgFactor);
     }
     return ge::GRAPH_SUCCESS;
 }
