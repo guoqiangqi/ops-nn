@@ -48,7 +48,6 @@ constexpr uint64_t NUM_ONE = 1;
 constexpr uint64_t N_ALIGNED = 16;
 constexpr uint64_t BLOCK_BYTE_SIZE = 32;
 constexpr uint64_t CACHELINE = 512;
-constexpr uint64_t RPC_WORKSIZE = 20;
 constexpr uint64_t MB_SIZE = 1024UL * 1024UL;
 constexpr uint64_t KB_SIZE = 1024;
 constexpr uint64_t BASIC_BLOCK_SIZE_128 = 128;
@@ -1318,7 +1317,6 @@ ge::graphStatus BatchMatmulV3BaseTiling::PostTiling()
         (tilingEnable_.tilingEnableLoadMode == TilingEnableLoadMode::BASE) &&
         (tilingEnable_.tilingEnableMixNd2Nz == TilingEnableMixNd2Nz::IS_TRUE)) {
         CalculateNd2nzWorkspaceSize();
-        workspaceSize_ += RPC_WORKSIZE * MB_SIZE;
     }
     workspaceSize_ = std::max(workspaceSize_, DEFAULT_SIZE);
     size_t* workspaces = context_->GetWorkspaceSizes(1);

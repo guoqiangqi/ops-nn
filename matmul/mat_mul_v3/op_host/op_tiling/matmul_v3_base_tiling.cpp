@@ -2825,7 +2825,7 @@ uint64_t MatmulV3BaseTiling::GetDeterministicSplitKWorkspaceSize(uint64_t /*alig
         }
     }
 
-    return static_cast<uint64_t>(tiling.usedCoreNum) * singleSize * DB_SIZE * DATA_SIZE_FP32 + RPC_WORKSIZE * MB_SIZE;
+    return static_cast<uint64_t>(tiling.usedCoreNum) * singleSize * DB_SIZE * DATA_SIZE_FP32;
 }
 
 void MatmulV3BaseTiling::GetVecNz2ndUnAlignedOutWorkspaceSize()
@@ -2886,7 +2886,7 @@ ge::graphStatus MatmulV3BaseTiling::GetWorkspaceSize()
     alignedM = std::max(alignedM, static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreM));
     alignedN = std::max(alignedN, static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreN));
 
-    const uint64_t rpcSize = RPC_WORKSIZE * MB_SIZE;
+    const uint64_t rpcSize = 0;
     uint64_t singleCoreSplitKSize = 0;
     uint64_t deterministicSplitKSize = 0;
     uint64_t alignOutSize = 0;
