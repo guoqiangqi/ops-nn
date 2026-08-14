@@ -134,7 +134,7 @@ void Conv3DDXV2SmallShapeTiling::EvalBaseMNCandidate(uint64_t i, uint64_t j, uin
         return;
     }
     uint64_t tmpTotalCnt = batchDepth * Ops::Base::CeilDiv(hwI, tmpSingleCoreM) *
-                            Ops::Base::CeilDiv(tilingRunInfo_.nValue, tmpBaseN) * runInfo_.real_g;
+                           Ops::Base::CeilDiv(tilingRunInfo_.nValue, tmpBaseN) * runInfo_.real_g;
     uint64_t tmpMaxTotalCnt = Ops::Base::CeilAlign(tmpTotalCnt, static_cast<uint64_t>(coreNum_));
     if (tmpMaxTotalCnt > maxTotalCnt) {
         return;
