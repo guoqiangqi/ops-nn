@@ -478,16 +478,18 @@ ge::graphStatus SwigluGroupGradArch35Tiling::GetShapeAttrsInfo()
 
 bool SwigluGroupGradArch35Tiling::IsCapable()
 {
-    // Preserve the library admission policy. Large-H/small-T shapes admitted
-    // here are expanded over the (row, hiddenChunk) task grid by RegBase.
+    // Short rows are better handled by SIMT: each thread owns one row and the
+    // scalar lanes are not wasted. H == 1 also has a dedicated SIMT fast path.
     bool vectorLaneUsable = H_ >= VL_FP32_ARCH35 / 2;
-    bool rowsCanFillAllCores = totalRows_ >= coreNumAll_;
+    if (!vectorLaneUsable || totalRows_ <= 0) {
+        return false;
+    }
+
+    int64_t usefulCoreTarget = std::max<int64_t>(1, CeilDivHost(coreNumAll_, 2));
     int64_t hiddenVectorTileNum = CeilDivHost(H_, VEC_ALIGN_HOST);
-    int64_t hiddenTilesNeededForTargetCore = CeilDivHost(coreNumAll_, totalRows_);
-    constexpr int64_t HIDDEN_MULTICORE_MIN_ELEMENTS = 2048;
-    bool hiddenCanFillAllCores = H_ >= HIDDEN_MULTICORE_MIN_ELEMENTS &&
-                                 hiddenVectorTileNum >= hiddenTilesNeededForTargetCore;
-    return vectorLaneUsable && (rowsCanFillAllCores || hiddenCanFillAllCores);
+    int64_t hiddenTilesNeededPerRow = CeilDivHost(usefulCoreTarget, totalRows_);
+
+    return hiddenVectorTileNum >= hiddenTilesNeededPerRow;
 }
 
 ge::graphStatus SwigluGroupGradArch35Tiling::DoOpTiling()
