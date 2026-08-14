@@ -3,11 +3,11 @@ name: st_test_action
 on:
   pr_comment:
     types: [created]
-    keyword: '^(?:\/)?st\b'
+    keyword: '^(?:\/)?st_950\b'
   pull_request_comment:
     types: [created]
     branches: ['*']
-    comments: ['^(?:\/)?st\b']
+    comments: ['^(?:\/)?st_950\b']
   workflow_call:
     inputs:
       x86_run_key:
