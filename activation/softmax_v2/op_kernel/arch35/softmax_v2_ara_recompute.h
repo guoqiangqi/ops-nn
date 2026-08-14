@@ -66,7 +66,6 @@ public:
 
         pipe_->InitBuffer(cacheBuffer_, tilingData_->binAddCacheBufferCount * tilingData_->tileA0Len * sizeof(float));
         pipe_->InitBuffer(tempBuffer_, tilingData_->tileA0Len * sizeof(float));
-        pipe_->InitBuffer(reduceSumTempBuffer_, CONST_EIGHT * tilingData_->tileA0Len * sizeof(float));
     }
 
     __aicore__ inline void Process()
@@ -171,7 +170,6 @@ private:
 
         tempTensor_ = tempBuffer_.Get<float>();
         cacheTensor_ = cacheBuffer_.Get<float>();
-        reduceSumTempTensor_ = reduceSumTempBuffer_.Get<float>();
 
         for (int64_t basicBlockIdx = 0; basicBlockIdx < tilingData_->binAddBasicBlockLoop; basicBlockIdx++) {
             ProcessMainBlock(tilingData_->binAddRFactor, curTileA0Len,
@@ -303,8 +301,8 @@ private:
     __aicore__ inline void ProcessSummation(const int64_t basicBlockIdx, int64_t binAddRLen)
     {
         int64_t cacheID = GetCacheID(basicBlockIdx);
-        NlastReduceSum(tempTensor_, yMain_, reduceSumTempTensor_, binAddRLen, tilingData_->tileA0Len,
-                       tilingData_->tileA0Len);
+        uint32_t srcShape[2] = {uint32_t(binAddRLen), uint32_t(tilingData_->tileA0Len)};
+        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, true>(tempTensor_, yMain_, srcShape, false);
         yQueue_.FreeTensor(yMain_);
         UpdateCache(cacheTensor_, tempTensor_, cacheID, tilingData_->tileA0Len, tilingData_->tileA0Len);
     }
@@ -422,11 +420,9 @@ private:
     // bin add
     TBuf<TPosition::VECCALC> cacheBuffer_;
     TBuf<TPosition::VECCALC> tempBuffer_;
-    TBuf<TPosition::VECCALC> reduceSumTempBuffer_;
 
     LocalTensor<float> tempTensor_;
     LocalTensor<float> cacheTensor_;
-    LocalTensor<float> reduceSumTempTensor_;
 
     LocalTensor<float> yMain_;
 };
