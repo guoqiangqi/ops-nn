@@ -44,10 +44,6 @@
 namespace NsMaxPoolV3Grad {
 using namespace AscendC;
 
-// 系统 LibApi workspace 预留大小，与 tiling 侧 SYSTEM_WORKSPACE_SIZE 保持一致。
-// 用户 workspace（argmax）从该偏移之后开始。
-constexpr uint64_t SYSTEM_WORKSPACE_SIZE = 16UL * 1024UL * 1024UL;
-
 template <typename IDX_T>
 static constexpr uint32_t THREADS = (sizeof(IDX_T) == 4) ? 1024 : 512;
 
@@ -525,8 +521,7 @@ __aicore__ inline void Process(GM_ADDR origInput, GM_ADDR origOutput, GM_ADDR gr
     __gm__ T* origInputGm = reinterpret_cast<__gm__ T*>(origInput);
     __gm__ T* gradGm = reinterpret_cast<__gm__ T*>(grad);
     __gm__ volatile T* outGradGm = reinterpret_cast<__gm__ volatile T*>(outGrad);
-    __gm__ uint8_t* userWorkspace = reinterpret_cast<__gm__ uint8_t*>(workspace) + SYSTEM_WORKSPACE_SIZE;
-    __gm__ volatile int32_t* argmaxGm = reinterpret_cast<__gm__ volatile int32_t*>(userWorkspace);
+    __gm__ volatile int32_t* argmaxGm = reinterpret_cast<__gm__ volatile int32_t*>(workspace);
 
     const int64_t HoWo = static_cast<int64_t>(tilingData->outHW);
     const int64_t Wo = static_cast<int64_t>(tilingData->wOut);

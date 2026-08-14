@@ -33,7 +33,6 @@ namespace optiling {
 
 constexpr uint64_t DCACHE_SIZE = 128UL * 1024UL;
 constexpr int64_t PER_CORE_MIN_ELEMENTS = 1024;
-constexpr uint64_t SYSTEM_WORKSPACE_SIZE = 16UL * 1024UL * 1024UL;
 constexpr uint64_t WORKSPACE_ALIGN_SIZE = 32UL;
 
 constexpr int32_t ATTR_INDEX_KSIZE = 0;
@@ -486,9 +485,9 @@ ge::graphStatus MaxPoolV3GradTilingFunc(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    // 重叠（stride < kernel）路径需要在系统 workspace 之后额外申请 argmax 空间，
-    // 每个输出位置一个 int32_t，并按 WORKSPACE_ALIGN_SIZE 对齐。kernel 侧通过
-    // 相同的 SYSTEM_WORKSPACE_SIZE 偏移跳过系统空间。
+    // 重叠（stride < kernel）路径需要额外申请 argmax 空间，每个输出位置一个
+    // int32_t，并按 WORKSPACE_ALIGN_SIZE 对齐。系统 workspace（LibApi）由框架
+    // 预留，kernel 拿到的 workspace 起始即用户 workspace（argmax）。
     const bool overlapMode = strideHeight < kernelHeight || strideWidth < kernelWidth;
     uint64_t argmaxWorkspaceSize = 0;
     if (overlapMode) {
