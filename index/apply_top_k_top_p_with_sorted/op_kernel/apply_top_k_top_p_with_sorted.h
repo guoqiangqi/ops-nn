@@ -521,7 +521,15 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::InitProce
         pValue = float(1.0) - tmpLocal.GetValue(0);
     }
     maxValue = -calLocalFp32[ubFactorElementAligned_].GetValue(dataNumInit_ - 1);
-    if constexpr (IsSameType<inputT, float>::value) {
+    if (kValue <= 0 || static_cast<uint32_t>(kValue) >= vocabSize_) {
+        if constexpr (IsSameType<inputT, float>::value) {
+            kthValue = mGmSortedValue_[baseGmIdx_].GetValue(0);
+        } else if constexpr (IsSameType<inputT, half>::value) {
+            kthValue = static_cast<float>(mGmSortedValue_[baseGmIdx_].GetValue(0));
+        } else {
+            kthValue = ToFloat(mGmSortedValue_[baseGmIdx_].GetValue(0));
+        }
+    } else if constexpr (IsSameType<inputT, float>::value) {
         kthValue = mGmSortedValue_[baseGmIdx_ + vocabSize_ - kValue].GetValue(0);
     } else if constexpr (IsSameType<inputT, half>::value) {
         kthValue = static_cast<float>(mGmSortedValue_[baseGmIdx_ + vocabSize_ - kValue].GetValue(0));
@@ -762,6 +770,13 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessTo
         baseGmIdx_ = batchOffset_ * vocabSize_ + loopBatch * vocabSize_;
         hadGreaterKFirstLoop = false;
         hadGreaterK = false;
+
+        int32_t kValue = mGmK_.GetValue(batchOffset_ + loopBatch);
+        if (kValue <= 0 || static_cast<uint32_t>(kValue) >= vocabSize_) {
+            SetCumsumGTIndex(loopBatch, 0);
+            continue;
+        }
+
         InitProcessTopK(loopBatch);
         /* The difference lies in that for the max branch, some data is less than the kthvalue,
         so part of the data can be filtered out in advance;
