@@ -37,12 +37,12 @@ extern "C" {
 
 namespace {
 
-const std::initializer_list<op::DataType> INPUT_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16,
+static const std::initializer_list<op::DataType> INPUT_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16,
                                                                       op::DataType::DT_BF16};
 
-const std::initializer_list<op::DataType> STEP_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT, op::DataType::DT_INT64};
+static const std::initializer_list<op::DataType> STEP_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT, op::DataType::DT_INT64};
 
-bool CheckNotNull(const aclTensorList* paramsRef, const aclTensorList* grads, const aclTensorList* expAvgsRef,
+static bool CheckNotNull(const aclTensorList* paramsRef, const aclTensorList* grads, const aclTensorList* expAvgsRef,
                   const aclTensorList* expAvgSqsRef, const aclTensorList* stateSteps,
                   const aclTensorList* maxExpAvgSqsRef)
 {
@@ -74,7 +74,7 @@ bool CheckNotNull(const aclTensorList* paramsRef, const aclTensorList* grads, co
     return true;
 }
 
-bool CheckTensorListCount(const aclTensorList* paramsRef, const aclTensorList* grads, const aclTensorList* expAvgsRef,
+static bool CheckTensorListCount(const aclTensorList* paramsRef, const aclTensorList* grads, const aclTensorList* expAvgsRef,
                           const aclTensorList* expAvgSqsRef, const aclTensorList* stateSteps,
                           const aclTensorList* maxExpAvgSqsRef)
 {
@@ -106,7 +106,7 @@ bool CheckTensorListCount(const aclTensorList* paramsRef, const aclTensorList* g
     return true;
 }
 
-bool CheckDtype(const aclTensorList* paramsRef, const aclTensorList* grads, const aclTensorList* expAvgsRef,
+static bool CheckDtype(const aclTensorList* paramsRef, const aclTensorList* grads, const aclTensorList* expAvgsRef,
                 const aclTensorList* expAvgSqsRef, const aclTensorList* stateSteps,
                 const aclTensorList* maxExpAvgSqsRef)
 {
@@ -143,7 +143,7 @@ bool CheckDtype(const aclTensorList* paramsRef, const aclTensorList* grads, cons
     return true;
 }
 
-void CheckOptionalTensorEmpty(const aclTensor*& tensor)
+static void CheckOptionalTensorEmpty(const aclTensor*& tensor)
 {
     if (tensor == nullptr) {
         OP_LOGI("gradScaleOptional is nullptr");
@@ -155,7 +155,7 @@ void CheckOptionalTensorEmpty(const aclTensor*& tensor)
     }
 }
 
-bool CheckAttr(float lr, float beta1, float beta2, float weightDecay, float eps, bool amsgrad,
+static bool CheckAttr(float lr, float beta1, float beta2, float weightDecay, float eps, bool amsgrad,
                const aclTensorList* maxExpAvgSqsRef)
 {
     if (lr < 0) {
@@ -185,7 +185,7 @@ bool CheckAttr(float lr, float beta1, float beta2, float weightDecay, float eps,
     return true;
 }
 
-bool CheckShape(const aclTensorList* paramsRef, const aclTensorList* grads, const aclTensorList* expAvgsRef,
+static bool CheckShape(const aclTensorList* paramsRef, const aclTensorList* grads, const aclTensorList* expAvgsRef,
                 const aclTensorList* expAvgSqsRef, const aclTensorList* maxExpAvgSqsRef)
 {
     for (uint64_t i = 0; i < paramsRef->Size(); i++) {
@@ -202,7 +202,7 @@ bool CheckShape(const aclTensorList* paramsRef, const aclTensorList* grads, cons
     return true;
 }
 
-aclnnStatus CheckParams(const aclTensorList* paramsRef, const aclTensorList* grads, const aclTensorList* expAvgsRef,
+static aclnnStatus CheckParams(const aclTensorList* paramsRef, const aclTensorList* grads, const aclTensorList* expAvgsRef,
                         const aclTensorList* expAvgSqsRef, const aclTensorList* maxExpAvgSqsRef,
                         const aclTensorList* stateSteps, float lr, float beta1, float beta2, float weightDecay,
                         float eps, bool amsgrad)
@@ -218,7 +218,7 @@ aclnnStatus CheckParams(const aclTensorList* paramsRef, const aclTensorList* gra
     return ACLNN_SUCCESS;
 }
 
-const aclTensor* FlattenDimsForTensor(const aclTensor* tensor, aclOpExecutor* executor)
+static const aclTensor* FlattenDimsForTensor(const aclTensor* tensor, aclOpExecutor* executor)
 {
     op::Shape shapeTensor = tensor->GetViewShape();
     int64_t dimNum = shapeTensor.GetDimNum();
@@ -236,7 +236,7 @@ const aclTensor* FlattenDimsForTensor(const aclTensor* tensor, aclOpExecutor* ex
     return reshapeTensor;
 }
 
-const aclTensorList* MakeContiguousTensorList(const aclTensorList* tensorList, aclOpExecutor* executor)
+static const aclTensorList* MakeContiguousTensorList(const aclTensorList* tensorList, aclOpExecutor* executor)
 {
     op::FVector<const aclTensor*> contiguousTensors;
     for (uint64_t i = 0; i < tensorList->Size(); i++) {
@@ -251,7 +251,7 @@ const aclTensorList* MakeContiguousTensorList(const aclTensorList* tensorList, a
     return executor->AllocTensorList(contiguousTensors.data(), contiguousTensors.size());
 }
 
-const aclTensorList* CastStateStepsToFloat(const aclTensorList* stateSteps, aclOpExecutor* executor)
+static const aclTensorList* CastStateStepsToFloat(const aclTensorList* stateSteps, aclOpExecutor* executor)
 {
     op::FVector<const aclTensor*> castedTensors;
     for (uint64_t i = 0; i < stateSteps->Size(); i++) {
@@ -262,7 +262,7 @@ const aclTensorList* CastStateStepsToFloat(const aclTensorList* stateSteps, aclO
     return executor->AllocTensorList(castedTensors.data(), castedTensors.size());
 }
 
-void ViewCopyTensorList(const aclTensorList* src, const aclTensorList* dst, aclOpExecutor* executor)
+static void ViewCopyTensorList(const aclTensorList* src, const aclTensorList* dst, aclOpExecutor* executor)
 {
     uint64_t cnt = 0;
     for (uint64_t i = 0; i < dst->Size(); i++) {
