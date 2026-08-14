@@ -326,7 +326,7 @@ aclnnStatus aclnnBatchNorm(
 ## 约束说明
 
 - 确定性计算：
-  - aclnnBatchNorm默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - aclnnBatchNorm默认确定性实现。
 
 ## 调用示例
 
