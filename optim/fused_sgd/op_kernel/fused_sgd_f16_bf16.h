@@ -139,8 +139,12 @@ __aicore__ inline void FusedSgdF16Bf16<T>::Compute(const uint64_t index, const u
 
     // Step 1: 梯度缩放，并Cast回原始类型写回
     if (hasGradScaleF16) {
-        float invGradScale = 1.0f / gradScaleValueF16;
-        Muls(inLocalC[gradsOffsetF16], inLocalC[gradsOffsetF16], invGradScale, dataCount);
+        // float invGradScale = 1.0f / gradScaleValueF16;
+        // Muls(inLocalC[gradsOffsetF16], inLocalC[gradsOffsetF16], invGradScale, dataCount);
+        // float invGradScale = static_cast<float>(1.0f / static_cast<double>(gradScaleValue));
+        AscendC::Duplicate(outLocal[gradsOffset], gradScaleValue, dataCount);
+        // Muls(inLocalC[gradsOffset], inLocalC[gradsOffset], invGradScale, dataCount);
+        AscendC::Div(inLocalC[gradsOffset], inLocalC[gradsOffset], outLocal[gradsOffset], dataCount);
         PipeBarrier<PIPE_V>();
         Cast(inLocal[gradsOffsetF16], inLocalC[gradsOffsetF16], RoundMode::CAST_RINT, dataCount);
         PipeSync<AscendC::HardEvent::V_MTE3>();

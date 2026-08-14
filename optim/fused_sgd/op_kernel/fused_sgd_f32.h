@@ -122,8 +122,10 @@ __aicore__ inline void FusedSgdF32<T>::Compute(const uint64_t index, const uint6
 
     // Step 1: 梯度缩放 (grad = grad / grad_scale)，并回写缩放后的梯度
     if (hasGradScale) {
-        float invGradScale = 1.0f / gradScaleValue;
-        Muls(inLocal[gradsOffset], inLocal[gradsOffset], invGradScale, dataCount);
+        // float invGradScale = 1.0f / gradScaleValue;
+        // Muls(inLocal[gradsOffset], inLocal[gradsOffset], invGradScale, dataCount);
+        AscendC::Duplicate(outLocal[gradsOffset], gradScaleValue, dataCount);
+        AscendC::Div(inLocal[gradsOffset], inLocal[gradsOffset], outLocal[gradsOffset], dataCount);
         PipeBarrier<PIPE_V>();
         PipeSync<AscendC::HardEvent::V_MTE3>();
         DataCopyPad(gmGradsRef[offset], inLocal[gradsOffset], copyParams);
