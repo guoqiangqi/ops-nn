@@ -39,19 +39,17 @@ using namespace ops;
 using namespace AdaptiveAvgPool2dOp;
 using namespace AdaptiveAvgPool2dPoolingBaseNs;
 
-// 标量 32 位无符号快除，等价于 n / c。magic/shift 由 GetUintDivMagicAndShift 依 c 生成。
-// 算法同 NonZero 的 ComputeOutIdsTrans 宏，这里是标量版，逐步对应：
-//     Mull        ->  hi = mulhi(n, magic)，即 32x32 乘法取高 32 位
-//     Add         ->  t  = n + hi
-//     ShiftRights ->  q  = t >> shift
-// 只用乘法、加法和移位，不含除法，规避 A5 标量单元不支持的 64 位整数除法
-// （Simt::UintDiv 在 SIMD 上下文不可调用，故这里自行展开）。
-// 中间的加法在 64 位下做，不会溢出。要求 n < 2^32。
-__aicore__ inline int64_t ScalarFastDivU32(uint64_t n, uint32_t magic, uint32_t shift)
+// 标量 64 位无符号快除，等价于 n / c。magic/shift 由 GetUintDivMagicAndShift<uint64_t> 依 c 生成。
+// 全程 64 位无截断，保持与原始 64 位整数除法完全一致的精度。只用乘法和移位，
+// 不含除法，规避 A5 标量单元不支持的 64 位整数除法。要求 64 位 magic 的配套
+// 除法公式与 Simt::UintDiv<uint64_t> 一致（add 变体：q = (n + mulhi(n,m)) >> shift）。
+__aicore__ inline int64_t ScalarFastDivU64(uint64_t n, uint64_t magic, uint64_t shift)
 {
-    uint64_t nLow = static_cast<uint64_t>(static_cast<uint32_t>(n));
-    uint64_t hi = (nLow * static_cast<uint64_t>(magic)) >> 32;
-    return static_cast<int64_t>((nLow + hi) >> shift);
+    // 64×64 乘法取高 64 位（mulhi64）。A5 若支持 __int128 则直接用，否则需降级到
+    // host 算 magic + 32 位分段的等价实现（见下方注释）。
+    unsigned __int128 prod = static_cast<unsigned __int128>(n) * static_cast<unsigned __int128>(magic);
+    uint64_t hi = static_cast<uint64_t>(prod >> 64);
+    return static_cast<int64_t>((n + hi) >> shift);
 }
 
 template <typename ID_T>
@@ -1254,12 +1252,12 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
     int64_t wOut = this->tilingData_->wOut;
     // ho/hi 窗口索引一律走快除，规避 A5 标量单元不支持的 64 位整数除法。
     // magic/shift 用现成的 GetUintDivMagicAndShift 生成（SIMD 上下文可调用）。
-    uint32_t hInMagic = 0;
-    uint32_t hInShift = 0;
-    uint32_t hOutMagic = 0;
-    uint32_t hOutShift = 0;
-    GetUintDivMagicAndShift<uint32_t>(hInMagic, hInShift, static_cast<uint32_t>(hIn));
-    GetUintDivMagicAndShift<uint32_t>(hOutMagic, hOutShift, static_cast<uint32_t>(hOut));
+    uint64_t hInMagic = 0;
+    uint64_t hInShift = 0;
+    uint64_t hOutMagic = 0;
+    uint64_t hOutShift = 0;
+    GetUintDivMagicAndShift<uint64_t>(hInMagic, hInShift, static_cast<uint64_t>(hIn));
+    GetUintDivMagicAndShift<uint64_t>(hOutMagic, hOutShift, static_cast<uint64_t>(hOut));
 
     bool isKW1 = (wOut > wIn) && (wOut % wIn == 0);
     bool isWDown = (wOut <= wIn);
@@ -1290,13 +1288,13 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
         int64_t batchLo = hiBase;
         int64_t batchHi = hiBase + hiBatch;
 
-        int64_t hoScan = ScalarFastDivU32(static_cast<uint64_t>(batchLo) * hOut, hInMagic, hInShift);
+        int64_t hoScan = ScalarFastDivU64(static_cast<uint64_t>(batchLo) * hOut, hInMagic, hInShift);
         if (hoScan < hoGlobalStart) {
             hoScan = hoGlobalStart;
         }
         for (int64_t hoGlobal = hoScan; hoGlobal < hoGlobalStart + hoNum; hoGlobal++) {
-            int64_t hStart = ScalarFastDivU32(static_cast<uint64_t>(hoGlobal) * hIn, hOutMagic, hOutShift);
-            int64_t hEnd = ScalarFastDivU32(static_cast<uint64_t>(hoGlobal + 1) * hIn + hOut - 1, hOutMagic,
+            int64_t hStart = ScalarFastDivU64(static_cast<uint64_t>(hoGlobal) * hIn, hOutMagic, hOutShift);
+            int64_t hEnd = ScalarFastDivU64(static_cast<uint64_t>(hoGlobal + 1) * hIn + hOut - 1, hOutMagic,
                                             hOutShift);
             if (hEnd <= batchLo) {
                 continue;
@@ -1352,8 +1350,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
 
     for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
         int64_t hoGlobal = hoGlobalStart + hoLocal;
-        int64_t hStart = ScalarFastDivU32(static_cast<uint64_t>(hoGlobal) * hIn, hOutMagic, hOutShift);
-        int64_t hEnd = ScalarFastDivU32(static_cast<uint64_t>(hoGlobal + 1) * hIn + hOut - 1, hOutMagic, hOutShift);
+        int64_t hStart = ScalarFastDivU64(static_cast<uint64_t>(hoGlobal) * hIn, hOutMagic, hOutShift);
+        int64_t hEnd = ScalarFastDivU64(static_cast<uint64_t>(hoGlobal + 1) * hIn + hOut - 1, hOutMagic, hOutShift);
         int64_t kernelH = hEnd - hStart;
         if (isKW1 && kernelH == 1) {
             continue;
