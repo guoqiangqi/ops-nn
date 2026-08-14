@@ -82,8 +82,17 @@ static graphStatus InferShape4UnsortedSegmentProd(gert::InferShapeContext* conte
     return UnsortedSegmentInferShapeImpl(num_segments, x_shape, segment_ids_shape, output_shape);
 }
 
+static ge::graphStatus InferDataType4UnsortedSegmentProd(gert::InferDataTypeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "Begin to do UnsortedSegmentProd InferDataType.");
+    auto input_dtype = context->GetInputDataType(0);
+    context->SetOutputDataType(0, input_dtype);
+    return ge::GRAPH_SUCCESS;
+}
+
 IMPL_OP_INFERSHAPE(UnsortedSegmentProd)
     .InferShape(InferShape4UnsortedSegmentProd)
-    .InputsDataDependency({INPUT_NUM_SEGMENTS_IDX});
+    .InputsDataDependency({INPUT_NUM_SEGMENTS_IDX})
+    .InferDataType(InferDataType4UnsortedSegmentProd);
 
 } // namespace ops
