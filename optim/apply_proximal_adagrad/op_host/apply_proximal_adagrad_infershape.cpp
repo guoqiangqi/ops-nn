@@ -26,7 +26,6 @@
 
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
-#include "exe_graph/runtime/infer_datatype_context.h"
 #include "op_common/log/log.h"
 
 using namespace ge;
@@ -50,15 +49,7 @@ static ge::graphStatus InferShape4ApplyProximalAdagrad(gert::InferShapeContext* 
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4ApplyProximalAdagrad(gert::InferDataTypeContext* context)
-{
-    // Output dtype follows input var (must be fp32 / fp16 / bf16 per spec).
-    context->SetOutputDataType(0, context->GetInputDataType(0));
-    return ge::GRAPH_SUCCESS;
-}
-
 IMPL_OP_INFERSHAPE(ApplyProximalAdagrad)
-    .InferShape(InferShape4ApplyProximalAdagrad)
-    .InferDataType(InferDataType4ApplyProximalAdagrad);
+    .InferShape(InferShape4ApplyProximalAdagrad);
 
 } // namespace ops

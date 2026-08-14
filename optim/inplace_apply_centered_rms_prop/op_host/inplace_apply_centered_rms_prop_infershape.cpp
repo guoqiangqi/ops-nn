@@ -51,17 +51,7 @@ static graphStatus InferShape4InplaceApplyCenteredRmsProp(gert::InferShapeContex
     return ge::GRAPH_SUCCESS;
 }
 
-static graphStatus InferDataType4InplaceApplyCenteredRmsProp(gert::InferDataTypeContext* context)
-{
-    // 4 个输出 dtype = 对应输入 dtype（var_out↔var, mg_out↔mg, ms_out↔ms, mom_out↔mom）
-    for (size_t i = 0; i < 4; i++) {
-        context->SetOutputDataType(i, context->GetInputDataType(i));
-    }
-    return GRAPH_SUCCESS;
-}
-
 IMPL_OP_INFERSHAPE(InplaceApplyCenteredRMSProp)
-    .InferShape(InferShape4InplaceApplyCenteredRmsProp)
-    .InferDataType(InferDataType4InplaceApplyCenteredRmsProp);
+    .InferShape(InferShape4InplaceApplyCenteredRmsProp);
 
 } // namespace ops
