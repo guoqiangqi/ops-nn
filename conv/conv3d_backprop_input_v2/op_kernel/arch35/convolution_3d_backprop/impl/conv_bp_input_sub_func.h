@@ -16,22 +16,11 @@
 #ifndef CONV3D_BP_INPUT_SUB_FUNC_ADVANCE_H
 #define CONV3D_BP_INPUT_SUB_FUNC_ADVANCE_H
 
-#include "conv_bp_input_sub_func_utils.h"
-#include "conv_bp_input_sub_func_sync.h"
-#include "conv_bp_input_sub_func_index_calc.h"
-#include "conv_bp_input_sub_func_vector_intrinsics.h"
-#include "conv_bp_input_sub_func_ub_init.h"
-#include "conv_bp_input_sub_func_store_l0c_fixpipe.h"
 #include "conv_bp_input_sub_func_load_gm_to_l1.h"
 #include "conv_bp_input_sub_func_load_l1_to_l0.h"
-#include "conv_bp_sub_func_load_gm_to_l1a.h"
 #include "conv_bp_input_sub_func_store_l0c.h"
 #include "conv_bp_input_sub_func_store_l0c_dispatch.h"
-#include "conv_bp_input_sub_func_kernelsplit_hw.h"
-#include "conv_bp_input_sub_func_splitk_cast.h"
-#include "conv_bp_input_sub_func_group_transdata.h"
-#include "conv_bp_input_sub_func_c04_transdata.h"
-#include "../../../../inc/macro.h"
+#include "conv_bp_sub_func_load_gm_to_l1a.h"
 
 using AscendC::DivCeil;
 using AscendC::Fixpipe;
@@ -56,8 +45,8 @@ static __aicore__ inline void InitMmadParams(Intf* self)
     self->ctx.mmad_.kDirectionAlign = 0;
     self->ctx.mmad_.cmatrixSource = 0;
     self->ctx.mmad_.cmatrixInitVal = 1;
-#if __FIXED_POINT_ONLY_CUBE_TO_L0C__
-    if constexpr (std::is_same<typename Intf::SrcAT, half>::value) {
+#if (__NPU_ARCH__ == 5102)
+    if (std::is_same<typename Intf::SrcAT, half>::value) {
         self->ctx.mmad_.fixShiftVal = self->ctx.tiling_->fixedShiftVal;
     }
 #endif
@@ -70,9 +59,9 @@ static __aicore__ inline void CalcParamsMmad(Intf* self, uint32_t kPos, bool isF
 }
 
 template <class Intf, bool hasBias>
-static __aicore__ inline void MmadLocal(Intf* self, const LocalTensor<typename Intf::SrcAT>& l0a,
-                                        const LocalTensor<typename Intf::SrcBT>& l0b,
-                                        LocalTensor<typename Intf::L0cT>& l0c)
+static __aicore__ inline void MmadLocal(
+    Intf* self, const LocalTensor<typename Intf::SrcAT>& l0a, const LocalTensor<typename Intf::SrcBT>& l0b,
+    LocalTensor<typename Intf::L0cT>& l0c)
 {
     // eType is bias Class
     if (hasBias) {
@@ -80,8 +69,8 @@ static __aicore__ inline void MmadLocal(Intf* self, const LocalTensor<typename I
             // bias 通路，C矩阵初始值通过BT（C2）进行初始化
             self->ctx.mmad_.cmatrixInitVal = 0; // 不初始化，使用bias的值
             self->ctx.mmad_.cmatrixSource = 1;  // 第一次mmad，cmatrix值从BT buffer获取
-            uint64_t biasOffset = self->ctx.tiling_->isBiasFullLoad ? (self->ctx.curNIdx_ * self->ctx.tiling_->baseN) :
-                                                                      0;
+            uint64_t biasOffset =
+                self->ctx.tiling_->isBiasFullLoad ? (self->ctx.curNIdx_ * self->ctx.tiling_->baseN) : 0;
             Mmad(l0c, l0a, l0b, self->ctx.biasBTBuf_[biasOffset], self->ctx.mmad_);
             self->ctx.mmad_.cmatrixSource = 0; // 后续值从l0c读取
             self->ctx.computeBiasOnce_ = true;
@@ -124,8 +113,9 @@ static __aicore__ inline void UpdateL1KParams(Intf* self, const uint64_t kIdx, u
 }
 
 template <class Intf>
-static __aicore__ inline void LoadL0Zero(Intf* self, const LocalTensor<typename Intf::SrcAT>& l0a, uint32_t baseM,
-                                         const LocalTensor<typename Intf::SrcBT>& l0b, uint32_t baseN)
+static __aicore__ inline void LoadL0Zero(
+    Intf* self, const LocalTensor<typename Intf::SrcAT>& l0a, uint32_t baseM,
+    const LocalTensor<typename Intf::SrcBT>& l0b, uint32_t baseN)
 {
     LocalTensor<typename Intf::SrcAT> dummyL1A(TPosition::A1, 0, 0);
     LocalTensor<typename Intf::SrcBT> dummyL1B(TPosition::B1, 0, 0);
@@ -148,7 +138,6 @@ static __aicore__ inline void LoadL0Zero(Intf* self, const LocalTensor<typename 
     load3dA.channelSize = k0A;
     load3dA.kStartPt = 0;
     load3dA.mStartPt = 0;
-    load3dA.mExtension = AlignUp(baseM, BLOCK_CUBE);
     load3dA.kExtension = k0A;
 
     load3dB.filterW = 1;
@@ -163,12 +152,13 @@ static __aicore__ inline void LoadL0Zero(Intf* self, const LocalTensor<typename 
     load3dB.l1H = 1;
     load3dB.l1W = 32;
 
-    load3dB.channelSize = AlignUp(baseN, BLOCK_CUBE);
+    load3dB.channelSize = k0B;
     load3dB.kStartPt = 0;
     load3dB.mStartPt = 0;
-    load3dB.mExtension = k0B;
-    load3dB.kExtension = AlignUp(baseN, BLOCK_CUBE);
+    load3dB.kExtension = k0B;
 
+    load3dA.mExtension = AlignUp(baseM, BLOCK_CUBE);
+    load3dB.mExtension = AlignUp(baseN, BLOCK_CUBE);
 #if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
     LoadDataRepeatParamWithStride repeat = {};
     repeat.repeatTime = 1;
@@ -201,8 +191,8 @@ __aicore__ inline void FullLoadBias(Intf* self)
         InitZeroValue<Intf, typename Intf::BiasT>(self, useBiasL1);
     }
     DataCopyParams dataCopyParams(1, blockBytes, 0, 0);
-    uint8_t rightPadding = DivCeil(blockBytes, ONE_BLK_SIZE) * ONE_BLK_SIZE / sizeof(typename Intf::BiasT) -
-                           self->ctx.singleShapeCin_;
+    uint8_t rightPadding =
+        DivCeil(blockBytes, ONE_BLK_SIZE) * ONE_BLK_SIZE / sizeof(typename Intf::BiasT) - self->ctx.singleShapeCin_;
     DataCopyPadParams padParams(true, 0, rightPadding, 0);
 #ifndef __CCE_KT_TEST__
     DataCopyPad<typename Intf::BiasT>(useBiasL1, self->ctx.biasGlobal_, dataCopyParams, padParams);
@@ -214,7 +204,7 @@ __aicore__ inline void FullLoadBias(Intf* self)
     LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTQue_.template AllocTensor<typename Intf::L0cT>();
     // BT Buffer 需要64字节对齐
     dataCopyParams.blockLen = DivCeil(blockBytes, 64) << 1;
-#if __FIXED_POINT_ONLY_CUBE_TO_L0C__
+#if (__NPU_ARCH__ == 5102)
     if constexpr (std::is_same<typename Intf::SrcAT, half>::value && std::is_same<typename Intf::SrcBT, half>::value) {
         dataCopyParams.fixShiftVal = SHIFT_VALUE_LEN - static_cast<uint8_t>(self->ctx.tiling_->fixedShiftVal);
     }
@@ -230,8 +220,8 @@ __aicore__ inline void LoadBiasToBT(Intf* self)
     if ASCEND_IS_AIV_SHOULD_RETURN {
         return;
     }
-    uint32_t btCinSize = self->ctx.singleShapeCin_ < self->ctx.baseUseN_ ? self->ctx.singleShapeCin_ :
-                                                                           self->ctx.baseUseN_;
+    uint32_t btCinSize =
+        self->ctx.singleShapeCin_ < self->ctx.baseUseN_ ? self->ctx.singleShapeCin_ : self->ctx.baseUseN_;
     // GM -> L1
     LocalTensor<typename Intf::BiasT> useBiasL1 = self->ctx.biasL1Que_.template AllocTensor<typename Intf::BiasT>();
     uint16_t blockBytes = btCinSize * sizeof(typename Intf::BiasT);
