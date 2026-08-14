@@ -15,7 +15,8 @@
  * \brief SIMT kernel implementation for MaxPoolV3Grad.
  *
  * Each thread owns one input element and gathers gradients from all output
- * windows that select this element as their first matching maximum.
+ * windows whose row-major first maximum is this element. The maximum is
+ * recomputed from orig_input; orig_output is retained only by the operator ABI.
  *
  * Each out_grad element is written by exactly one thread. AtomicAdd and
  * user workspace are therefore not required.
@@ -74,6 +75,23 @@ __simt_callee__ inline T FromAccType(AccType<T> value)
         return static_cast<bfloat16_t>(static_cast<float>(value));
     } else {
         return static_cast<T>(value);
+    }
+}
+
+template <typename T>
+__simt_callee__ inline bool IsNanValue(T value)
+{
+    if constexpr (std::is_same_v<T, half>) {
+        const float floatValue = __half2float(value);
+        return floatValue != floatValue;
+    } else if constexpr (std::is_same_v<T, bfloat16_t>) {
+        const float floatValue = static_cast<float>(value);
+        return floatValue != floatValue;
+    } else if constexpr (std::is_same_v<T, float> || std::is_same_v<T, double>) {
+        return value != value;
+    } else {
+        (void)value;
+        return false;
     }
 }
 
@@ -152,17 +170,11 @@ __simt_callee__ inline uint64_t ComputePoolEnd(uint64_t inputPosition, uint64_t 
 template <typename T, bool IS_NHWC>
 __simt_callee__ inline bool IsSelectedInputPosition(uint64_t targetInputOffset, uint64_t nIndex, uint64_t cIndex,
                                                     uint64_t outputHIndex, uint64_t outputWIndex, uint64_t channel,
-                                                    uint64_t inputHeight, uint64_t inputWidth, uint64_t outputWidth,
-                                                    uint64_t kernelHeight, uint64_t kernelWidth, uint64_t strideHeight,
-                                                    uint64_t strideWidth, uint64_t padTop, uint64_t padLeft,
-                                                    uint64_t inputHW, uint64_t outputHW, const __gm__ T* origInputGm,
-                                                    const __gm__ T* origOutputGm)
+                                                    uint64_t inputHeight, uint64_t inputWidth, uint64_t kernelHeight,
+                                                    uint64_t kernelWidth, uint64_t strideHeight, uint64_t strideWidth,
+                                                    uint64_t padTop, uint64_t padLeft, uint64_t inputHW,
+                                                    const __gm__ T* origInputGm)
 {
-    const uint64_t outputOffset = ComputeOutputOffset<IS_NHWC>(nIndex, cIndex, outputHIndex, outputWIndex, channel,
-                                                               outputWidth, outputHW);
-
-    const T outputValue = origOutputGm[outputOffset];
-
     const uint64_t heightStartPadded = outputHIndex * strideHeight;
     const uint64_t widthStartPadded = outputWIndex * strideWidth;
     const uint64_t heightEndPadded = heightStartPadded + kernelHeight;
@@ -178,25 +190,35 @@ __simt_callee__ inline bool IsSelectedInputPosition(uint64_t targetInputOffset, 
     validHeightEnd = validHeightEnd < inputHeight ? validHeightEnd : inputHeight;
     validWidthEnd = validWidthEnd < inputWidth ? validWidthEnd : inputWidth;
 
+    bool hasMaximum = false;
+    AccType<T> maximumValue = static_cast<AccType<T>>(0);
+    uint64_t maximumInputOffset = 0;
+
     /*
-     * Row-major first-wins:
-     * - equal maximum values select the first matching input;
-     * - NaN does not match itself;
-     * - +Inf and -Inf use normal equality;
-     * - padding positions are excluded.
+     * Recompute the maximum from orig_input in row-major order.
+     * A strict comparison implements first-wins for equal maxima. NaNs and
+     * padding positions do not participate in the maximum selection.
      */
     for (uint64_t inputHIndex = validHeightStart; inputHIndex < validHeightEnd; ++inputHIndex) {
         for (uint64_t inputWIndex = validWidthStart; inputWIndex < validWidthEnd; ++inputWIndex) {
             const uint64_t inputOffset = ComputeInputOffset<IS_NHWC>(nIndex, cIndex, inputHIndex, inputWIndex, channel,
                                                                      inputWidth, inputHW);
+            const T inputValue = origInputGm[inputOffset];
 
-            if (origInputGm[inputOffset] == outputValue) {
-                return inputOffset == targetInputOffset;
+            if (IsNanValue<T>(inputValue)) {
+                continue;
+            }
+
+            const AccType<T> compareValue = ToAccType<T>(inputValue);
+            if (!hasMaximum || compareValue > maximumValue) {
+                hasMaximum = true;
+                maximumValue = compareValue;
+                maximumInputOffset = inputOffset;
             }
         }
     }
 
-    return false;
+    return hasMaximum && maximumInputOffset == targetInputOffset;
 }
 
 template <typename T, bool IS_NHWC>
@@ -204,8 +226,7 @@ __simt_callee__ inline AccType<T> GatherOneInputGradient(
     uint64_t inputOffset, uint64_t nIndex, uint64_t cIndex, uint64_t inputHIndex, uint64_t inputWIndex,
     uint64_t channel, uint64_t inputHeight, uint64_t inputWidth, uint64_t outputHeight, uint64_t outputWidth,
     uint64_t kernelHeight, uint64_t kernelWidth, uint64_t strideHeight, uint64_t strideWidth, uint64_t padTop,
-    uint64_t padLeft, uint64_t inputHW, uint64_t outputHW, const __gm__ T* origInputGm, const __gm__ T* origOutputGm,
-    const __gm__ T* gradGm)
+    uint64_t padLeft, uint64_t inputHW, uint64_t outputHW, const __gm__ T* origInputGm, const __gm__ T* gradGm)
 {
     AccType<T> gradient = static_cast<AccType<T>>(0);
 
@@ -221,9 +242,8 @@ __simt_callee__ inline AccType<T> GatherOneInputGradient(
     for (uint64_t outputHIndex = outputHeightStart; outputHIndex < outputHeightEnd; ++outputHIndex) {
         for (uint64_t outputWIndex = outputWidthStart; outputWIndex < outputWidthEnd; ++outputWIndex) {
             if (!IsSelectedInputPosition<T, IS_NHWC>(inputOffset, nIndex, cIndex, outputHIndex, outputWIndex, channel,
-                                                     inputHeight, inputWidth, outputWidth, kernelHeight, kernelWidth,
-                                                     strideHeight, strideWidth, padTop, padLeft, inputHW, outputHW,
-                                                     origInputGm, origOutputGm)) {
+                                                     inputHeight, inputWidth, kernelHeight, kernelWidth, strideHeight,
+                                                     strideWidth, padTop, padLeft, inputHW, origInputGm)) {
                 continue;
             }
 
@@ -242,7 +262,7 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpMaxPoolV3Grad
     uint64_t totalInputElements, uint64_t n, uint64_t channel, uint64_t inputHeight, uint64_t inputWidth,
     uint64_t outputHeight, uint64_t outputWidth, uint64_t kernelHeight, uint64_t kernelWidth, uint64_t strideHeight,
     uint64_t strideWidth, uint64_t padTop, uint64_t padLeft, uint64_t inputHW, uint64_t outputHW,
-    const __gm__ T* origInputGm, const __gm__ T* origOutputGm, const __gm__ T* gradGm, __gm__ T* outGradGm)
+    const __gm__ T* origInputGm, const __gm__ T* gradGm, __gm__ T* outGradGm)
 {
     (void)n;
 
@@ -260,7 +280,7 @@ __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void OpMaxPoolV3Grad
         const AccType<T> gradient = GatherOneInputGradient<T, IS_NHWC>(
             inputOffset, nIndex, cIndex, inputHIndex, inputWIndex, channel, inputHeight, inputWidth, outputHeight,
             outputWidth, kernelHeight, kernelWidth, strideHeight, strideWidth, padTop, padLeft, inputHW, outputHW,
-            origInputGm, origOutputGm, gradGm);
+            origInputGm, gradGm);
 
         outGradGm[inputOffset] = FromAccType<T>(gradient);
     }
@@ -270,6 +290,7 @@ template <typename T, bool IS_NHWC>
 __aicore__ inline void Process(GM_ADDR origInput, GM_ADDR origOutput, GM_ADDR grad, GM_ADDR outGrad, GM_ADDR workspace,
                                const MaxPoolV3GradTilingData* tilingData)
 {
+    (void)origOutput;
     (void)workspace;
 
     if (tilingData->totalInputElements == 0) {
@@ -277,15 +298,14 @@ __aicore__ inline void Process(GM_ADDR origInput, GM_ADDR origOutput, GM_ADDR gr
     }
 
     const __gm__ T* origInputGm = reinterpret_cast<const __gm__ T*>(origInput);
-    const __gm__ T* origOutputGm = reinterpret_cast<const __gm__ T*>(origOutput);
     const __gm__ T* gradGm = reinterpret_cast<const __gm__ T*>(grad);
     __gm__ T* outGradGm = reinterpret_cast<__gm__ T*>(outGrad);
 
     asc_vf_call<OpMaxPoolV3GradGatherSimt<T, IS_NHWC>>(
         dim3(THREAD_NUM), tilingData->totalInputElements, tilingData->n, tilingData->c, tilingData->hIn,
         tilingData->wIn, tilingData->hOut, tilingData->wOut, tilingData->kH, tilingData->kW, tilingData->sH,
-        tilingData->sW, tilingData->padT, tilingData->padL, tilingData->inHW, tilingData->outHW, origInputGm,
-        origOutputGm, gradGm, outGradGm);
+        tilingData->sW, tilingData->padT, tilingData->padL, tilingData->inHW, tilingData->outHW, origInputGm, gradGm,
+        outGradGm);
 }
 
 } // namespace NsMaxPoolV3Grad
