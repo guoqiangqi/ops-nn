@@ -17,6 +17,7 @@
 #include "fused_matmul_builtin_tiling_strategy.h"
 #include "fused_matmul_common.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
+#include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_common_advanced.h"
 #include "matmul/common/op_host/math_util.h"
 
 namespace optiling {
@@ -36,20 +37,6 @@ bool FusedMatMulStreamKTiling::IsCapable()
     // Only relu and "" and 16cast32 support streamK unconditionally
     if (FusedOpTypeSupportStreamK.find(opType) == FusedOpTypeSupportStreamK.end()) {
         return false;
-    }
-
-    // mul and add only supports pure SK scenario (no DP tiles with fixpipe)
-    if (opType == "add" || opType == "mul") {
-        constexpr uint64_t BASIC_BLOCK_SIZE_256 = 256UL;
-        constexpr uint64_t NUM_TWO = 2UL;
-        uint64_t mCnt = (args_.mValue + BASIC_BLOCK_SIZE_256 - 1) / BASIC_BLOCK_SIZE_256;
-        uint64_t nCnt = (args_.nValue + BASIC_BLOCK_SIZE_256 - 1) / BASIC_BLOCK_SIZE_256;
-        uint64_t totalMNCnt = mCnt * nCnt;
-        // Pure SK requires totalMNCnt <= aicNum / 2
-        // If totalMNCnt > aicNum / 2, will generate DP tiles that cannot do mul and add fusion
-        if (totalMNCnt > compileInfo_.aicNum / NUM_TWO) {
-            return false;
-        }
     }
 
     return MatMulV3BasicStreamKTiling::IsCapable();
@@ -81,6 +68,18 @@ uint64_t FusedMatMulBatchStreamKTiling::GetTilingKey() const
         .SetL0C2Out(GetL0C2OutFlag())
         .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
         .GetTilingKey();
+}
+
+std::vector<size_t> FusedMatMulStreamKTiling::GetWorkspaceSize() const
+{
+    // The shared-UB Mix path does not store intermediate tiles in workspace GM. Preserve the
+    // parent's workspace sizing for the original StreamK path and avoid an unnecessary large
+    // allocation for add/mul.
+    size_t slotBytes = BASIC_BLOCK_SIZE_256 * BASIC_BLOCK_SIZE_256 * DATA_SIZE_FP32; // 256*256*4
+    size_t slots = compileInfo_.aicNum;
+    size_t workspaceSize = slots * slotBytes + RPC_WORKSIZE * MB_SIZE;
+    OP_LOGI(args_.opName, "FusedMatMul streamk workspace size is %lu (slots=%zu)", workspaceSize, slots);
+    return {workspaceSize};
 }
 
 } // namespace fused_matmul

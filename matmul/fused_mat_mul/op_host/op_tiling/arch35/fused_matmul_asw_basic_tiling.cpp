@@ -130,6 +130,13 @@ bool FusedMatMulAswBasicApiTiling::IsCapable()
             return false;
         }
     }
+
+    if (opType == "add" || opType == "mul") {
+        if (ShouldYieldToStreamKMix(args_, compileInfo_.aicNum)) {
+            OP_LOGD(args_.opName, "FusedMatMul aswt yield pure-DP large-K shape to streamk mix");
+            return false;
+        }
+    }
     OP_LOGI(args_.opName, "FusedMatMul tiling enable state basic api");
     return true;
 }
