@@ -13,13 +13,13 @@
 
 ## 功能说明
 
-- 算子功能：SiTU 门控线性单元（SiTU Gated Linear Unit）激活函数的反向梯度计算。根据上游梯度 grad_y 和前向输入 x，计算输入 x 的梯度 grad_x。
+- 算子功能：SiTU门控线性单元（SiTU Gated Linear Unit）激活函数的反向梯度计算。根据上游梯度grad_y和前向输入x，计算输入x的梯度grad_x。
 
 - 计算公式或计算流程：
 
-  对给定的输入张量 x（维度为 [..., cut]，cut 为偶数，令 h = cut // 2）和上游梯度 grad_y（维度为 [..., h]）：
+  对给定的输入张量x（维度为[..., cut]，cut为偶数，令h = cut // 2）和上游梯度grad_y（维度为[..., h]）：
 
-  1. 根据 activate_left 切分 x 为 gate 和 up（各 shape [..., h]）。
+  1. 根据activate_left切分x为gate和up（各shape [..., h]）。
 
   2. 计算前向中间量：
 
@@ -27,7 +27,7 @@
      t = \tanh\left(\frac{gate}{\beta}\right), \quad s = \sigma(gate), \quad situ\_a = \beta \cdot t \cdot s
      $$
 
-     当 linear_beta > 0 时：$up' = linear\_beta \cdot \tanh(up / linear\_beta)$，否则 $up' = up$。
+     当linear_beta > 0时：$up' = linear\_beta \cdot \tanh(up / linear\_beta)$，否则 $up' = up$。
 
   3. 乘积法则：
 
@@ -35,18 +35,18 @@
      grad\_situ\_a = grad\_y \cdot up', \quad grad\_up' = grad\_y \cdot situ\_a
      $$
 
-  4. gate 梯度：
+  4. gate梯度：
 
      $$
      grad\_gate = grad\_situ\_a \cdot s \cdot \left[ (1 - t^2) + \beta \cdot t \cdot (1 - s) \right]
      $$
 
-  5. up 梯度：
+  5. up梯度：
 
-     - linear_beta > 0 时：$grad\_up = grad\_up' \cdot (1 - \tanh^2(up / linear\_beta))$
-     - linear_beta ≤ 0 时：$grad\_up = grad\_up'$
+     - linear_beta > 0时：$grad\_up = grad\_up' \cdot (1 - \tanh^2(up / linear\_beta))$
+     - linear_beta ≤ 0时：$grad\_up = grad\_up'$
 
-  6. 根据 activate_left 将 grad_gate、grad_up 拼接为 grad_x（shape 与 x 一致）。
+  6. 根据activate_left将grad_gate、grad_up拼接为grad_x（shape与x一致）。
 
 ## 参数说明
 
@@ -119,8 +119,8 @@
 
 ## 约束说明
 
-- 不支持非连续 Tensor。
-- beta、linear_beta、activate_left、dim 需与前向 SituGlu 调用时的取值一致，否则梯度结果不正确。
+- 不支持非连续Tensor。
+- beta、linear_beta、activate_left、dim需与前向SituGlu调用时的取值一致，否则梯度结果不正确。
 
 ## 调用说明
 
@@ -128,5 +128,5 @@
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn API  | - | 通过[aclnnSituGluGrad](./docs/aclnnSituGluGrad.md)接口调用SituGluGrad算子。 |
 | GE图模式 | -  | 通过[算子IR](./op_graph/situ_glu_grad_proto.h)构图方式调用SituGluGrad算子。         |
-| PyTorch API |  -  | 通过[situ_glu_grad](../../torch_extension/cann_ops_nn/ops/activation/situ_glu_grad/situ_glu_grad.md)接口调用SituGluGrad算子。         |
+| PyTorch API |  -  | 通过[situ_glu_grad](./docs/torchapi_situ_glu_grad.md)接口调用SituGluGrad算子。         |
 

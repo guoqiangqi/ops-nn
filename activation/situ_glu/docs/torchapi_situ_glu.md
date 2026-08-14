@@ -42,24 +42,24 @@
 
 - 接口功能：
 
-  SiTU 门控线性单元（SiTU Gated Linear Unit）激活函数。对输入张量 `x` 沿指定维度 `dim` 切分为门控（gate）与上路径（up）两半，按 SiTU 公式计算输出。底层封装 `aclnnSituGlu`。
+  SiTU门控线性单元（SiTU Gated Linear Unit）激活函数。对输入张量`x`沿指定维度`dim`切分为门控（gate）与上路径（up）两半，按SiTU公式计算输出。底层封装`aclnnSituGlu`。
 
 - 计算公式：
 
-  对给定的输入张量 `x`，基于输入参数 `dim` 进行合轴，合轴后维度为 `[pre, cut]`，其中 `cut` 必须为偶数。令 `h = cut // 2`。
+  对给定的输入张量`x`，基于输入参数`dim`进行合轴，合轴后维度为`[pre, cut]`，其中`cut`必须为偶数。令`h = cut // 2`。
 
-  根据 `activate_left` 对 `x` 进行前后切分：
+  根据`activate_left`对`x`进行前后切分：
 
   - `activate_left=True`（默认）：`gate = x[..., :h]`，`up = x[..., h:]`
   - `activate_left=False`：`gate = x[..., h:]`，`up = x[..., :h]`
 
-  根据 `beta`、`linear_beta` 进行 SiTU 计算：
+  根据`beta`、`linear_beta`进行SiTU计算：
 
   $$
   situ\_a = \beta \cdot \tanh\left(\frac{gate}{\beta}\right) \cdot \text{sigmoid}(gate)
   $$
 
-  当 `linear_beta > 0` 时：
+  当`linear_beta > 0`时：
 
   $$
   up = linear\_beta \cdot \tanh\left(\frac{up}{linear\_beta}\right)
@@ -71,7 +71,7 @@
   y = situ\_a \cdot up
   $$
 
-  输出张量 `y` 的维度与 `x` 一致，`dim` 轴上的大小为 `x` 的一半，其他维度与 `x` 相同。
+  输出张量`y`的维度与`x`一致，`dim`轴上的大小为`x`的一半，其他维度与`x`相同。
 
 ## 函数原型
 
@@ -90,35 +90,35 @@ cann_ops_nn.situ_glu(
 
 | 参数名 | 参数类型 | 可选/必选 | 描述 | 数据类型 | 维度(shape) |
 | --- | --- | --- | --- | --- | --- |
-| `x` | Tensor | 必选 | SiTU 输入，`dim` 维度会被均分为门控（gate）与上路径（up）两部分。 | float16、float32、bfloat16 | 1-8维，`dim` 维度为偶数 |
-| `dim` | int | 可选 | 切分维度，取值范围 `[-x.dim(), x.dim()-1]`，默认 `-1`。 | - | - |
-| `beta` | float | 可选 | SiTU 门控部分的缩放系数，控制 tanh 非线性强度。建议为非零正值，默认 `1.0`。 | - | - |
-| `linear_beta` | float | 可选 | up 路径线性 tanh 的缩放系数。大于 0 时对 up 施加有界化变换；小于等于 0 时 up 直接透传。默认 `0.0`。 | - | - |
-| `activate_left` | bool | 可选 | 切分 `x` 时 gate 是否为前半部分。`True` 表示 gate 为前半、up 为后半；`False` 表示 gate 为后半、up 为前半。默认 `True`。 | - | - |
+| `x` | Tensor | 必选 | SiTU输入，`dim`维度会被均分为门控（gate）与上路径（up）两部分。 | float16、float32、bfloat16 | 1-8维，`dim`维度为偶数 |
+| `dim` | int | 可选 | 切分维度，取值范围`[-x.dim(), x.dim()-1]`，默认`-1`。 | - | - |
+| `beta` | float | 可选 | SiTU门控部分的缩放系数，控制tanh非线性强度。建议为非零正值，默认`1.0`。 | - | - |
+| `linear_beta` | float | 可选 | up路径线性tanh的缩放系数。大于0时对up施加有界化变换；小于等于0时up直接透传。默认`0.0`。 | - | - |
+| `activate_left` | bool | 可选 | 切分`x`时gate是否为前半部分。`True`表示gate为前半、up为后半；`False`表示gate为后半、up为前半。默认`True`。 | - | - |
 
 ## 返回值说明
 
 | 参数名 | 参数类型 | 描述 | 数据类型 | 维度(shape) |
 | --- | --- | --- | --- | --- |
-| `y` | Tensor | SiTU 激活结果。 | 与 `x` 一致 | 与 `x` 相同，但 `dim` 维度大小为 `x.shape[dim] // 2` |
+| `y` | Tensor | SiTU激活结果。 | 与`x`一致 | 与`x`相同，但`dim`维度大小为`x.shape[dim] // 2` |
 
 ## 约束说明
 
 - 该接口支持训练、推理场景下使用。
-- 该接口支持单算子模式和 TorchAir 图模式调用。
-- `x` 需为 NPU Tensor，数据格式仅支持 ND。
-- 输入数据类型支持 `float16`、`float32`、`bfloat16`。
-- `x` 在 `dim` 维度上的大小必须为偶数。
-- `dim` 取值范围为 `[-x.dim(), x.dim()-1]`。
-- 支持空 Tensor（shape 含 0），输出为对应空 Tensor。
-- 不支持非连续 Tensor。
-- `dim` 非 last 维时，若尾部维度组合不满足半行 32B 对齐，会回退到 Long-H 路径，功能正确但性能略降。
-- 输入不支持包含 ±inf 或 nan。
+- 该接口支持单算子模式和TorchAir图模式调用。
+- `x`需为NPU Tensor，数据格式仅支持ND。
+- 输入数据类型支持`float16`、`float32`、`bfloat16`。
+- `x`在`dim`维度上的大小必须为偶数。
+- `dim`取值范围为`[-x.dim(), x.dim()-1]`。
+- 支持空Tensor（shape含0），输出为对应空Tensor。
+- 不支持非连续Tensor。
+- `dim`非last维时，若尾部维度组合不满足半行32B对齐，会回退到Long-H路径，功能正确但性能略降。
+- 输入不支持包含±inf或nan。
 
 ## 确定性计算
 
 - 默认支持确定性计算。
-- 默认支持 batch invariance。
+- 默认支持batch invariance。
 
 ## 调用示例
 
@@ -140,7 +140,7 @@ cann_ops_nn.situ_glu(
   print(y.shape, y.dtype)
   ```
 
-- TorchAir 图模式调用：
+- TorchAir图模式调用：
 
   ```python
   import torch

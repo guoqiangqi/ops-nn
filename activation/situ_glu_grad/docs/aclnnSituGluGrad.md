@@ -94,7 +94,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用"aclnnSituGluGradGetWorkspaceSize"接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用"aclnnSituGluGrad"接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用"aclnnSituGluGradGetWorkspaceSize"接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用"aclnnSituGluGrad"接口执行计算。
 
 ```cpp
 aclnnStatus aclnnSituGluGradGetWorkspaceSize(
@@ -237,7 +237,7 @@ aclnnStatus aclnnSituGluGrad(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -319,7 +319,7 @@ aclnnStatus aclnnSituGluGrad(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -333,9 +333,11 @@ aclnnStatus aclnnSituGluGrad(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
+<!-- npu="950,A3,910b" id7 -->
 - <term>Ascend 950PR/Ascend 950DT</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：
+<!-- end id7 -->
 
   ```cpp
   #include <iostream>
@@ -473,89 +475,3 @@ aclnnStatus aclnnSituGluGrad(
       return 0;
   }
   ```
-
-## 实现说明（不对外，代码上库评审需要，md文件上gitcode前删除）
-
-<font color="#FF0000">**（暂时只对内，md文件上传gitee前需删除！！）**</font>
-
-### 计算图：
-
-场景：L0接口级计算图，算子内部实现以算子名代替。
-
-```mermaid
-graph LR
-    A[(gradY)] --> O[SituGluGrad]
-    B[(x)] --> O
-    C[dim] --> O
-    D[beta] --> O
-    E[linearBeta] --> O
-    F[activateLeft] --> O
-    O --> G[(grad_x)]
-```
-
-## 附录（不对外，代码上库评审需要，md文件上gitcode前删除）
-
-<font color="#FF0000">**（暂时只对内，md文件上传gitee前需删除！！）**</font>
-
-### 1. 归属领域
-
-算子仓/算子分类：ops-nn/activation
-
-### 2. Pytorch AtenIR
-
-本算子为自定义算子，无对应PyTorch原生AtenIR。算子定义如下：
-
-```
-REG_OP(SituGluGrad)
-    .INPUT(grad_y, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .OUTPUT(grad_x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .ATTR(dim, Int, -1)
-    .ATTR(beta, Float, 1.0)
-    .ATTR(linear_beta, Float, 0.0)
-    .ATTR(activate_left, Bool, true)
-```
-
-### 3. AtenIR参数描述
-
-| 类型 | 名称 | 描述 | NPU支持的数据类型 | CPU支持的数据类型 |
-| ---- | ---- | ---- | ------------------ | ----------------- |
-| 输入 | grad_y | 上游梯度 | FLOAT、FLOAT16、BFLOAT16 | FLOAT、FLOAT16、BFLOAT16 |
-| 输入 | x | 前向输入tensor | FLOAT、FLOAT16、BFLOAT16 | FLOAT、FLOAT16、BFLOAT16 |
-| 属性 | dim | 切分维度 | INT64 | INT64 |
-| 属性 | beta | SiTU门控缩放系数 | FLOAT | FLOAT |
-| 属性 | linear_beta | up路径tanh缩放系数 | FLOAT | FLOAT |
-| 属性 | activate_left | gate是否为前半 | BOOL | BOOL |
-| 输出 | grad_x | 输入梯度tensor | FLOAT、FLOAT16、BFLOAT16 | FLOAT、FLOAT16、BFLOAT16 |
-
-### 4. HostAPI接口约束
-
-| **功能维度** | **已支持** | **应支持但未支持** |
-| ------------ | ---------- | ------------------ |
-| 数据类型 | FLOAT、FLOAT16、BFLOAT16 | 无 |
-| 数据格式 | ND | NA |
-| 空Tensor | 支持 | NA |
-| 非连续Tensor | 不支持 | NA |
-
-### 5. HostAPI异常处理
-
-以下场景会出现参数校验异常：
-
-1. 传入的gradY、x、out是空指针时。
-2. gradY或x的数据类型不在支持的范围之内。
-3. gradY或x的shape维度不在支持的范围之内。
-4. dim不在取值范围[-x.dim(), x.dim()-1]内。
-5. x在dim对应维度上的大小不能被2整除。
-6. gradY的维度数与x不一致。
-7. gradY在dim对应维度上的大小不等于x的一半。
-8. gradY的数据类型与x不匹配。
-
-### 6. 兼容性说明
-
-1. 功能兼容性：自定义算子，兼容SiTU GLU激活函数反向梯度的数学定义；
-2. 平台兼容性：已支持的芯片版本（Ascend 950PR/Ascend 950DT、Atlas A3训练系列产品/Atlas A3推理系列产品、Atlas A2训练系列产品/Atlas A2推理系列产品），功能无差异；
-3. 接口兼容性：新增接口；
-4. 行为兼容性：新增接口；
-5. 性能兼容性：新增接口；
-6. 资源兼容性：新增接口；
-7. 错误处理兼容性：新增接口；
