@@ -21,6 +21,12 @@ namespace optiling {
 
 constexpr int64_t WS_SYS_SIZE = 16 * 1024 * 1024;
 
+// Keep these two boundaries identical to the dedicated branch in
+// swiglu_group_grad_simt.h and to the RegBase IsCapable() rejection.
+constexpr int64_t SIMT_ULTRAWIDE_MAX_ROWS_HOST = 2;
+constexpr int64_t SIMT_ULTRAWIDE_MIN_H_HOST = 256 * 1024;
+constexpr int64_t SIMT_MAX_THREAD_NUM_HOST = 1024;
+
 ge::graphStatus SwigluGroupGradSimtTiling::GetPlatformInfo()
 {
     return GetSwigluGroupGradPlatformInfo(context_, ubSize_, coreNumAll_);
@@ -101,14 +107,41 @@ ge::graphStatus SwigluGroupGradSimtTiling::PostTiling()
 
     if (inputData.totalRows == 0 || inputData.H == 0) {
         context_->SetBlockDim(1);
-    } else {
-        int64_t simtUsedCoreNum = std::min(inputData.totalRows, coreNumAll_);
-        if (simtUsedCoreNum <= 0) {
-            simtUsedCoreNum = 1;
-        }
-        context_->SetBlockDim(simtUsedCoreNum);
+        return ge::GRAPH_SUCCESS;
     }
 
+    // The original SIMT kernel owns work by row, so all established generic
+    // shapes retain the exact original min(totalRows, coreNumAll_) launch.
+    int64_t simtUsedCoreNum = std::min(inputData.totalRows, coreNumAll_);
+
+    // The ultra-wide kernel instead distributes gradX over the global
+    // (block, thread) grid. For T<=2, row-based launch would incorrectly use
+    // only one or two AIV cores and serialize millions of hidden elements.
+    // Estimate blocks from element work exactly like other SIMT tilings:
+    // ceil(totalElements / threadsPerBlock), capped by the platform core count.
+    // This narrow branch has at least 262144 hidden elements per row, so the
+    // target million-element cases naturally use every available AIV core.
+    bool useUltraWideSimt = inputData.totalRows <= SIMT_ULTRAWIDE_MAX_ROWS_HOST &&
+                            inputData.H >= SIMT_ULTRAWIDE_MIN_H_HOST && inputData.isWeight == 1 &&
+                            inputData.isYOrigin == 1;
+    if (useUltraWideSimt) {
+        int64_t totalElementCount = inputData.totalRows * inputData.H;
+        int64_t threads = std::min(totalElementCount, SIMT_MAX_THREAD_NUM_HOST);
+        int64_t blockNumByWork = totalElementCount / threads;
+        if (totalElementCount % threads != 0) {
+            ++blockNumByWork;
+        }
+        simtUsedCoreNum = std::min(blockNumByWork, coreNumAll_);
+    }
+
+    if (simtUsedCoreNum <= 0) {
+        simtUsedCoreNum = 1;
+    }
+    context_->SetBlockDim(simtUsedCoreNum);
+
+    OP_LOGI(context_->GetNodeName(),
+            "Simt PostTiling: totalRows=%ld, H=%ld, ultraWide=%d, usedCoreNum=%ld, coreNumAll=%ld", inputData.totalRows,
+            inputData.H, static_cast<int>(useUltraWideSimt), simtUsedCoreNum, coreNumAll_);
     return ge::GRAPH_SUCCESS;
 }
 

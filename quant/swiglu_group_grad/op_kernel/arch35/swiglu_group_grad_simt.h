@@ -9,8 +9,8 @@
  */
 
 /*!
- * \file swiglu_group_grad_simt.h
- * \brief SwigluGroupGrad SIMT kernel
+ * \file swiglu_group_grad_simt_ultrawide_v1.h
+ * \brief SwigluGroupGrad SIMT kernel with H=1 and tiny-T/ultra-wide-H fast paths
  *
  * SIMT programming model (per DESIGN.md §14):
  *   - __simt_vf__ per-thread scalar computation, no TPipe/TQue/TBuf
