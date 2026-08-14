@@ -16,7 +16,11 @@
 
 #pragma once
 
+#include <memory>
+#include <new>
+
 #include "fused_matmul_batch_asw_basic_tiling.h"
+#include "matmul/fused_mat_mul/op_kernel/arch35/fused_mat_mul_tiling_data.h"
 
 namespace optiling {
 namespace fused_matmul {
@@ -32,10 +36,29 @@ public:
 protected:
     bool IsCapable() override;
     uint64_t GetTilingKey() const override;
+    ge::graphStatus GetTilingData(TilingResult& tiling) const override;
 
 private:
+    // The common helper only handles the standard BatchMatMulV3 tiling-data types. This
+    // wrapper is needed because scale-add carries the additional alpha/beta fields.
+    template <typename TilingDataType>
+    ge::graphStatus GetScaleAddTilingDataImpl(TilingResult& tiling) const
+    {
+        std::shared_ptr<TilingDataType> tilingDataPtr;
+        try {
+            tilingDataPtr = std::make_shared<TilingDataType>();
+        } catch (const std::bad_alloc&) {
+            OP_LOGE(context_->GetNodeName(), "Failed to allocate memory for tilingData ");
+            return ge::GRAPH_FAILED;
+        }
+        const ge::graphStatus getTilingRet = GetTilingDataProcess(*tilingDataPtr);
+        tiling.tilingData = tilingDataPtr;
+        tiling.tilingDataSize = sizeof(TilingDataType);
+        return getTilingRet;
+    }
+
     bool CheckTensorContract() const;
-    bool CheckOptionalScalar(size_t index, ge::DataType dataType) const;
+    ge::graphStatus GetTilingDataProcess(FusedMatMulWithScaleAddTilingData& tilingData) const;
 };
 
 } // namespace fused_matmul

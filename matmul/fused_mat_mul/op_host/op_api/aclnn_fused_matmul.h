@@ -41,7 +41,7 @@ ACLNN_API aclnnStatus aclnnFusedMatmul(void* workspace, uint64_t workspaceSize, 
 
 ACLNN_API aclnnStatus aclnnFusedMatmulV2GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2,
                                                          const aclTensor* bias, const aclTensor* x3,
-                                                         const aclTensor* alphaOptional, const aclTensor* betaOptional,
+                                                         const aclScalar* alphaOptional, const aclScalar* betaOptional,
                                                          const char* fusedOpType, int8_t cubeMathType,
                                                          const aclTensor* y, uint64_t* workspaceSize,
                                                          aclOpExecutor** executor);
