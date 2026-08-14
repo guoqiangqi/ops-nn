@@ -45,7 +45,9 @@ def _situ_glu_forward_float(x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=
     return y
 
 
-def _situ_glu_grad_autograd(grad_y, x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True):
+def _situ_glu_grad_autograd(
+    grad_y, x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True
+):
     dtype = x.dtype
     x_f = x.to(torch.float32).clone().detach().requires_grad_(True)
     grad_y_f = grad_y.to(torch.float32)

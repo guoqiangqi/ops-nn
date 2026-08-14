@@ -10,8 +10,6 @@
 # GE Converter for Graph Mode
 
 try:
-    from typing import Optional
-
     import torch
     from torchair.ge import attr
     from torchair.ge._ge_graph import Tensor, TensorSpec

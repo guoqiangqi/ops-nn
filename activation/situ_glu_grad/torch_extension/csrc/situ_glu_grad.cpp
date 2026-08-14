@@ -29,15 +29,15 @@ void ValidateDim(const at::Tensor& x, int64_t dim)
     if (actualDim < 0) {
         actualDim += x.dim();
     }
-    TORCH_CHECK(actualDim >= 0 && actualDim < x.dim(),
-                "dim should be in [", -x.dim(), ", ", x.dim() - 1, "], but got ", dim);
+    TORCH_CHECK(actualDim >= 0 && actualDim < x.dim(), "dim should be in [", -x.dim(), ", ", x.dim() - 1, "], but got ",
+                dim);
     const int64_t dimSize = x.size(actualDim);
     TORCH_CHECK(dimSize % kSplitFactor == 0, "x size at dim ", actualDim, " should be even, but got ", dimSize);
 }
 } // namespace
 
-at::Tensor situ_glu_grad(const at::Tensor& grad_y, const at::Tensor& x,
-                             int64_t dim, double beta, double linear_beta, bool activate_left)
+at::Tensor situ_glu_grad(const at::Tensor& grad_y, const at::Tensor& x, int64_t dim, double beta, double linear_beta,
+                         bool activate_left)
 {
     CheckNpuTensor(grad_y, "grad_y");
     CheckNpuTensor(x, "x");

@@ -174,10 +174,9 @@ ge::graphStatus SituGluGradTiling::CheckAndGetXAndAttrs()
             dim2H_ *= inputShapeX.GetDim(j);
         }
     }
-    OP_CHECK_IF(
-        (cutDimSize_ % 2 == 1),
-        OP_LOGE(context_->GetNodeName(), "x[dim] should be divisible by 2, but get %ld", cutDimSize_),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((cutDimSize_ % 2 == 1),
+                OP_LOGE(context_->GetNodeName(), "x[dim] should be divisible by 2, but get %ld", cutDimSize_),
+                return ge::GRAPH_FAILED);
     auto descX = context_->GetInputDesc(X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, descX);
     xDtype_ = descX->GetDataType();
@@ -196,12 +195,14 @@ ge::graphStatus SituGluGradTiling::CheckGradY()
     auto descGradY = context_->GetInputDesc(GRADY_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, descGradY);
     auto gradYDtype = descGradY->GetDataType();
-    OP_CHECK_IF((gradYDims != xDims_),
-                OP_LOGE(context_->GetNodeName(),
-                        "the number of dimensions of grad_y should be equal to dimensions of x, but get %ld.", gradYDims),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (gradYDims != xDims_),
+        OP_LOGE(context_->GetNodeName(),
+                "the number of dimensions of grad_y should be equal to dimensions of x, but get %ld.", gradYDims),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF((inputShapeGradY.GetDim(cutDim_) != (cutDimSize_ / SWI_FACTOR)),
-                OP_LOGE(context_->GetNodeName(), "grad_y[dim] should be equal to x[dim] divided by 2, but get %ld, expected %ld.",
+                OP_LOGE(context_->GetNodeName(),
+                        "grad_y[dim] should be equal to x[dim] divided by 2, but get %ld, expected %ld.",
                         inputShapeGradY.GetDim(cutDim_), cutDimSize_ / SWI_FACTOR),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF((gradYDtype != xDtype_),
@@ -220,9 +221,9 @@ ge::graphStatus SituGluGradTiling::CountMaxPair()
         // T-typed queues: gradYQ(2T) + xQ(4T) + gradXQ(2T) = 8T
         // float bufs: gateF+upF+gradYF+5tmp = 8 float bufs
         bytesPerPair = SWI_FACTOR * SWI_FACTOR * static_cast<int64_t>(sizeof(int16_t)) // gradYQueue: DB2*1*T
-                        + SWI_FACTOR * SWI_FACTOR * SWI_FACTOR * static_cast<int64_t>(sizeof(int16_t)) // xQueue: DB2*2*T
-                        + SWI_FACTOR * static_cast<int64_t>(sizeof(int16_t))  // gradXQueue: 1*2*T
-                        + MIXED_TBUFS * static_cast<int64_t>(sizeof(float));
+                       + SWI_FACTOR * SWI_FACTOR * SWI_FACTOR * static_cast<int64_t>(sizeof(int16_t)) // xQueue: DB2*2*T
+                       + SWI_FACTOR * static_cast<int64_t>(sizeof(int16_t)) // gradXQueue: 1*2*T
+                       + MIXED_TBUFS * static_cast<int64_t>(sizeof(float));
         alignElem = BLOCK_SIZE / static_cast<int64_t>(sizeof(int16_t));
     }
     ubMaxPair_ = numerator / bytesPerPair;
@@ -231,8 +232,8 @@ ge::graphStatus SituGluGradTiling::CountMaxPair()
                 OP_LOGE(context_->GetNodeName(), "Input not supported, ub size is too small."),
                 return ge::GRAPH_FAILED);
     int64_t dimH = dim2H_ / SWI_FACTOR;
-    int64_t dsize = (xDtype_ == ge::DT_FLOAT16 || xDtype_ == ge::DT_BF16) ? static_cast<int64_t>(sizeof(int16_t))
-                                                                           : static_cast<int64_t>(sizeof(float));
+    int64_t dsize = (xDtype_ == ge::DT_FLOAT16 || xDtype_ == ge::DT_BF16) ? static_cast<int64_t>(sizeof(int16_t)) :
+                                                                            static_cast<int64_t>(sizeof(float));
     bool halfRowAligned = (dimH * dsize) % BLOCK_SIZE == 0;
     isLongH_ = (ubMaxPair_ < dimH || !halfRowAligned) ? 1 : 0;
     return ge::GRAPH_SUCCESS;

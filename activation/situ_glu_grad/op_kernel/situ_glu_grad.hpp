@@ -59,13 +59,12 @@ public:
     __aicore__ inline void CalTilingParam();
     __aicore__ inline void ProcessSingleLoop(int64_t gradYOffset, int64_t xOffset);
     __aicore__ inline void CopyIn(int64_t gradYOffset, int64_t xOffset);
-    __aicore__ inline void CopyInShortH(LocalTensor<T>& gradYLocal, LocalTensor<T>& xLocal,
-                                        int64_t gradYOffset, int64_t xOffset);
-    __aicore__ inline void CopyInLongH(LocalTensor<T>& gradYLocal, LocalTensor<T>& xLocal,
-                                       int64_t gradYOffset, int64_t xOffset);
-    __aicore__ inline void Compute(LocalTensor<T>& gradYLocal, LocalTensor<T>& xLocal,
-                                   LocalTensor<float>& tmp1, LocalTensor<float>& tmp2,
-                                   LocalTensor<float>& tmp3, LocalTensor<float>& tmp4,
+    __aicore__ inline void CopyInShortH(LocalTensor<T>& gradYLocal, LocalTensor<T>& xLocal, int64_t gradYOffset,
+                                        int64_t xOffset);
+    __aicore__ inline void CopyInLongH(LocalTensor<T>& gradYLocal, LocalTensor<T>& xLocal, int64_t gradYOffset,
+                                       int64_t xOffset);
+    __aicore__ inline void Compute(LocalTensor<T>& gradYLocal, LocalTensor<T>& xLocal, LocalTensor<float>& tmp1,
+                                   LocalTensor<float>& tmp2, LocalTensor<float>& tmp3, LocalTensor<float>& tmp4,
                                    LocalTensor<float>& tmp5, LocalTensor<T>& gradXLocal);
     __aicore__ inline void CopyOut(int64_t xOffset);
 
@@ -76,12 +75,10 @@ private:
     // gradGateOut / gradUpOut receive the final grad_gate / grad_up (float).
     // In the mixed path, gateF is passed as both gate and gradGateOut (safe:
     // gate input is fully consumed before gradGateOut is written).
-    __aicore__ inline void GradCore(LocalTensor<float> gate, LocalTensor<float> up,
-                                    LocalTensor<float> gradY, LocalTensor<float> tmp1,
-                                    LocalTensor<float> tmp2, LocalTensor<float> tmp3,
-                                    LocalTensor<float> tmp4, LocalTensor<float> tmp5,
-                                    LocalTensor<float> gradGateOut, LocalTensor<float> gradUpOut,
-                                    int64_t n);
+    __aicore__ inline void GradCore(LocalTensor<float> gate, LocalTensor<float> up, LocalTensor<float> gradY,
+                                    LocalTensor<float> tmp1, LocalTensor<float> tmp2, LocalTensor<float> tmp3,
+                                    LocalTensor<float> tmp4, LocalTensor<float> tmp5, LocalTensor<float> gradGateOut,
+                                    LocalTensor<float> gradUpOut, int64_t n);
 
 protected:
     GlobalTensor<T> gradYGm_;
@@ -124,7 +121,7 @@ protected:
 
 template <typename T>
 __aicore__ inline void SituGluGradBase<T>::Init(GM_ADDR gradY, GM_ADDR x, GM_ADDR gradX,
-                                               const SituGluGradTilingData* tilingData)
+                                                const SituGluGradTilingData* tilingData)
 {
     tl_ = tilingData;
     dimBatchSize_ = tl_->dimBatchSize;
@@ -262,7 +259,7 @@ __aicore__ inline void SituGluGradBase<T>::CopyIn(int64_t gradYOffset, int64_t x
 
 template <typename T>
 __aicore__ inline void SituGluGradBase<T>::CopyInShortH(LocalTensor<T>& gradYLocal, LocalTensor<T>& xLocal,
-                                                       int64_t gradYOffset, int64_t xOffset)
+                                                        int64_t gradYOffset, int64_t xOffset)
 {
     DataCopyPadParams padParams{false, 0, 0, 0};
     // grad_y: contiguous rows of dimH
@@ -285,7 +282,7 @@ __aicore__ inline void SituGluGradBase<T>::CopyInShortH(LocalTensor<T>& gradYLoc
 
 template <typename T>
 __aicore__ inline void SituGluGradBase<T>::CopyInLongH(LocalTensor<T>& gradYLocal, LocalTensor<T>& xLocal,
-                                                      int64_t gradYOffset, int64_t xOffset)
+                                                       int64_t gradYOffset, int64_t xOffset)
 {
     DataCopyPadParams padParams{false, 0, 0, 0};
     DataCopyParams gradYParams;
@@ -424,9 +421,9 @@ __aicore__ inline void SituGluGradBase<T>::GradCore(LocalTensor<float> gate, Loc
 
 template <typename T>
 __aicore__ inline void SituGluGradBase<T>::Compute(LocalTensor<T>& gradYLocal, LocalTensor<T>& xLocal,
-                                                 LocalTensor<float>& tmp1, LocalTensor<float>& tmp2,
-                                                 LocalTensor<float>& tmp3, LocalTensor<float>& tmp4,
-                                                 LocalTensor<float>& tmp5, LocalTensor<T>& gradXLocal)
+                                                   LocalTensor<float>& tmp1, LocalTensor<float>& tmp2,
+                                                   LocalTensor<float>& tmp3, LocalTensor<float>& tmp4,
+                                                   LocalTensor<float>& tmp5, LocalTensor<T>& gradXLocal)
 {
     int64_t n = pairNum_;
     int64_t gateOff = (activateLeft_ == 1) ? 0 : halfOff_;
@@ -435,9 +432,8 @@ __aicore__ inline void SituGluGradBase<T>::Compute(LocalTensor<T>& gradYLocal, L
     if constexpr (kIsFp32) {
         // fp32 native path: gate/up from xLocal directly, gradY from gradYLocal,
         // grad_gate / grad_up written directly to gradXLocal
-        GradCore(xLocal[gateOff], xLocal[upOff], gradYLocal,
-                 tmp1, tmp2, tmp3, tmp4, tmp5,
-                 gradXLocal[gateOff], gradXLocal[upOff], n);
+        GradCore(xLocal[gateOff], xLocal[upOff], gradYLocal, tmp1, tmp2, tmp3, tmp4, tmp5, gradXLocal[gateOff],
+                 gradXLocal[upOff], n);
         gradYQueue_.FreeTensor(gradYLocal);
         xQueue_.FreeTensor(xLocal);
     } else {
@@ -458,9 +454,7 @@ __aicore__ inline void SituGluGradBase<T>::Compute(LocalTensor<T>& gradYLocal, L
 
         // grad_gate (float) reuses gateF, grad_up (float) reuses upF
         // (safe: gate input fully consumed before grad_gate output is written)
-        GradCore(gateF, upF, gradYF,
-                 tmp1, tmp2, tmp3, tmp4, tmp5,
-                 gateF, upF, n);
+        GradCore(gateF, upF, gradYF, tmp1, tmp2, tmp3, tmp4, tmp5, gateF, upF, n);
 
         // float32 -> T
         // bf16 requires CAST_RINT on all platforms; CAST_NONE produces garbage on non-A2 (e.g. Ascend950)

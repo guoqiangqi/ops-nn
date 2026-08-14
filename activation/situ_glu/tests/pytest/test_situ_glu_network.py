@@ -10,7 +10,6 @@
 
 import pytest
 import torch
-import torch_npu
 import cann_ops_nn
 
 DTYPE_TOLERANCE = {
@@ -71,11 +70,17 @@ def _make_x(shape, dtype):
 def test_situ_glu_network(shape, dtype):
     x = _make_x(shape, dtype)
     y = cann_ops_nn.situ_glu(
-        x, dim=NET_DIM, beta=NET_BETA, linear_beta=NET_LINEAR_BETA,
+        x,
+        dim=NET_DIM,
+        beta=NET_BETA,
+        linear_beta=NET_LINEAR_BETA,
         activate_left=NET_ACTIVATE_LEFT,
     )
     y_cpu = situ_glu_cpu(
-        x.cpu(), dim=NET_DIM, beta=NET_BETA, linear_beta=NET_LINEAR_BETA,
+        x.cpu(),
+        dim=NET_DIM,
+        beta=NET_BETA,
+        linear_beta=NET_LINEAR_BETA,
         activate_left=NET_ACTIVATE_LEFT,
     )
     assert y.dtype == x.dtype

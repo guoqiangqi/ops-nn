@@ -28,7 +28,9 @@ class SituGluGradOpBuilder(OpBuilder):
 
     def register_meta(self):
         @impl(get_as_library(), self.name, "Meta")
-        def situ_glu_grad_meta(grad_y, x, *, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True):
+        def situ_glu_grad_meta(
+            grad_y, x, *, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True
+        ):
             return x.new_empty(x.shape)
 
 

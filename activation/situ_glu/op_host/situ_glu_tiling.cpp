@@ -176,10 +176,9 @@ ge::graphStatus SituGluTiling::CheckAndGetXAndAttrs()
             dim2H_ *= inputShapeX.GetDim(j);
         }
     }
-    OP_CHECK_IF(
-        (cutDimSize_ % 2 == 1),
-        OP_LOGE(context_->GetNodeName(), "x[dim] should be divisible by 2, but get %ld", cutDimSize_),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((cutDimSize_ % 2 == 1),
+                OP_LOGE(context_->GetNodeName(), "x[dim] should be divisible by 2, but get %ld", cutDimSize_),
+                return ge::GRAPH_FAILED);
     auto descX = context_->GetInputDesc(X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, descX);
     xDtype_ = descX->GetDataType();
@@ -202,10 +201,11 @@ ge::graphStatus SituGluTiling::CheckY()
                 OP_LOGE(context_->GetNodeName(),
                         "the number of dimensions of y should be equal to dimensions of x, but get %ld.", yDims),
                 return ge::GRAPH_FAILED);
-    OP_CHECK_IF((inputShapeY.GetDim(cutDim_) != (cutDimSize_ / SWI_FACTOR)),
-                OP_LOGE(context_->GetNodeName(), "y[dim] should be equal to x[dim] divided by 2, but get %ld, expected %ld.",
-                        inputShapeY.GetDim(cutDim_), cutDimSize_ / SWI_FACTOR),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (inputShapeY.GetDim(cutDim_) != (cutDimSize_ / SWI_FACTOR)),
+        OP_LOGE(context_->GetNodeName(), "y[dim] should be equal to x[dim] divided by 2, but get %ld, expected %ld.",
+                inputShapeY.GetDim(cutDim_), cutDimSize_ / SWI_FACTOR),
+        return ge::GRAPH_FAILED);
     OP_CHECK_IF((yDtype != xDtype_),
                 OP_LOGE(context_->GetNodeName(), "y dtype should be the same as x, please cheack."),
                 return ge::GRAPH_FAILED);
@@ -221,10 +221,10 @@ ge::graphStatus SituGluTiling::CountMaxPair()
     int64_t bytesPerPair = FLOATS_PER_PAIR * static_cast<int64_t>(sizeof(float));
     int64_t alignElem = BLOCK_ELEM; // 32B / sizeof(float) = 8
     if (xDtype_ == ge::DT_FLOAT16 || xDtype_ == ge::DT_BF16) {
-        constexpr int64_t MIXED_TBUFS = 5; // tmp1 + tmp2 + gateF + upF + yF
+        constexpr int64_t MIXED_TBUFS = 5;                                             // tmp1 + tmp2 + gateF + upF + yF
         bytesPerPair = SWI_FACTOR * SWI_FACTOR * static_cast<int64_t>(sizeof(int16_t)) // xQueue: 2 halves * DB2 * T
-                        + static_cast<int64_t>(sizeof(int16_t))                        // yQueue: 1 * T
-                        + MIXED_TBUFS * static_cast<int64_t>(sizeof(float));
+                       + static_cast<int64_t>(sizeof(int16_t))                         // yQueue: 1 * T
+                       + MIXED_TBUFS * static_cast<int64_t>(sizeof(float));
         alignElem = BLOCK_SIZE / static_cast<int64_t>(sizeof(int16_t)); // 16, 同时满足 T(16) 与 float(8) 的 32B 对齐
     }
     ubMaxPair_ = numerator / bytesPerPair;
@@ -233,8 +233,8 @@ ge::graphStatus SituGluTiling::CountMaxPair()
                 OP_LOGE(context_->GetNodeName(), "Input not supported, ub size is too small."),
                 return ge::GRAPH_FAILED);
     int64_t dimH = dim2H_ / SWI_FACTOR;
-    int64_t dsize = (xDtype_ == ge::DT_FLOAT16 || xDtype_ == ge::DT_BF16) ? static_cast<int64_t>(sizeof(int16_t))
-                                                                           : static_cast<int64_t>(sizeof(float));
+    int64_t dsize = (xDtype_ == ge::DT_FLOAT16 || xDtype_ == ge::DT_BF16) ? static_cast<int64_t>(sizeof(int16_t)) :
+                                                                            static_cast<int64_t>(sizeof(float));
     // short-H 路径按行 stride 拷贝(blockCount>1)，要求每个半行(dimH*dsize) 32B 对齐；
     // 否则回退到 long-H 连续单块拷贝路径，由 DataCopyPad 处理 sub-block 对齐。
     bool halfRowAligned = (dimH * dsize) % BLOCK_SIZE == 0;
@@ -276,7 +276,5 @@ ge::graphStatus TilingPrepareForSituGlu(gert::TilingParseContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(SituGlu)
-    .Tiling(TilingForSituGlu)
-    .TilingParse<SituGluCompileInfo>(TilingPrepareForSituGlu);
+IMPL_OP_OPTILING(SituGlu).Tiling(TilingForSituGlu).TilingParse<SituGluCompileInfo>(TilingPrepareForSituGlu);
 } // namespace optiling

@@ -128,4 +128,3 @@
 | aclnn API  | [test_aclnn_situ_glu](./examples/test_aclnn_situ_glu.cpp) | 通过[aclnnSituGlu](./docs/aclnnSituGlu.md)接口调用SituGlu算子。 |
 | GE图模式 | -  | 通过[算子IR](./op_graph/situ_glu_proto.h)构图方式调用SituGlu算子。         |
 | PyTorch API |  -  | 通过[situ_glu](./docs/torchapi_situ_glu.md)接口调用SituGlu算子。         |
-

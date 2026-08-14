@@ -55,14 +55,13 @@ public:
     __aicore__ inline void CopyIn(int64_t xOffset);
     __aicore__ inline void CopyInShortH(LocalTensor<T>& xLocal, int64_t xOffset);
     __aicore__ inline void CopyInLongH(LocalTensor<T>& xLocal, int64_t xOffset);
-    __aicore__ inline void Compute(LocalTensor<T>& xLocal, LocalTensor<float>& tmp1,
-                                   LocalTensor<float>& tmp2, LocalTensor<T>& yLocal);
+    __aicore__ inline void Compute(LocalTensor<T>& xLocal, LocalTensor<float>& tmp1, LocalTensor<float>& tmp2,
+                                   LocalTensor<T>& yLocal);
     __aicore__ inline void CopyOut(int64_t yOffset);
 
 private:
-    __aicore__ inline void SituCore(LocalTensor<float> gate, LocalTensor<float> up,
-                                   LocalTensor<float> tmp1, LocalTensor<float> tmp2,
-                                   LocalTensor<float> y, int64_t n);
+    __aicore__ inline void SituCore(LocalTensor<float> gate, LocalTensor<float> up, LocalTensor<float> tmp1,
+                                    LocalTensor<float> tmp2, LocalTensor<float> y, int64_t n);
 
 protected:
     /* global memory address */
@@ -95,7 +94,7 @@ protected:
     int64_t pairLastLoop_ = 0;
     int64_t pairNum_ = 0;
     int64_t batchPreBlock_ = 0;
-    int64_t halfOff_ = 0;  // up half offset inside one xQueue buffer (unit: T element)
+    int64_t halfOff_ = 0;   // up half offset inside one xQueue buffer (unit: T element)
     int64_t xQueSpace_ = 0; // one xQueue buffer size (unit: byte)
     float beta_ = 1.0f;
     float linearBeta_ = 0.0f;
@@ -236,9 +235,9 @@ __aicore__ inline void SituGluBase<T>::CopyInShortH(LocalTensor<T>& xLocal, int6
 {
     DataCopyPadParams padParams{false, 0, 0, 0};
     DataCopyParams dataCopyXParams;
-    dataCopyXParams.blockCount = pairNum_ / dimH_;       // batch rows in this tile
-    dataCopyXParams.blockLen = dimH_ * sizeof(T);        // half row
-    dataCopyXParams.srcStride = dimH_ * sizeof(T);        // skip up half between rows
+    dataCopyXParams.blockCount = pairNum_ / dimH_; // batch rows in this tile
+    dataCopyXParams.blockLen = dimH_ * sizeof(T);  // half row
+    dataCopyXParams.srcStride = dimH_ * sizeof(T); // skip up half between rows
     dataCopyXParams.dstStride = 0;
     DataCopyPad(xLocal, xGm_[xOffset], dataCopyXParams, padParams);
     DataCopyPad(xLocal[halfOff_], xGm_[xOffset + dimH_], dataCopyXParams, padParams);
@@ -260,9 +259,8 @@ __aicore__ inline void SituGluBase<T>::CopyInLongH(LocalTensor<T>& xLocal, int64
 // Common core: situ_a = beta * tanh(gate/beta) * sigmoid(gate); y = situ_a * up'
 // gate, up, y are always LocalTensor<float> regardless of IO dtype T.
 template <typename T>
-__aicore__ inline void SituGluBase<T>::SituCore(LocalTensor<float> gate, LocalTensor<float> up,
-                                               LocalTensor<float> tmp1, LocalTensor<float> tmp2,
-                                               LocalTensor<float> y, int64_t n)
+__aicore__ inline void SituGluBase<T>::SituCore(LocalTensor<float> gate, LocalTensor<float> up, LocalTensor<float> tmp1,
+                                                LocalTensor<float> tmp2, LocalTensor<float> y, int64_t n)
 {
     // situ_a = beta * tanh(gate/beta) * sigmoid(gate)
     Muls(tmp1, gate, 1.0f / beta_, n);

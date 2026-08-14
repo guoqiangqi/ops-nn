@@ -129,4 +129,3 @@
 | aclnn API  | - | 通过[aclnnSituGluGrad](./docs/aclnnSituGluGrad.md)接口调用SituGluGrad算子。 |
 | GE图模式 | -  | 通过[算子IR](./op_graph/situ_glu_grad_proto.h)构图方式调用SituGluGrad算子。         |
 | PyTorch API |  -  | 通过[situ_glu_grad](./docs/torchapi_situ_glu_grad.md)接口调用SituGluGrad算子。         |
-

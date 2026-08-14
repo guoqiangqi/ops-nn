@@ -13,8 +13,8 @@
 #include "situ_glu_grad.hpp"
 
 using namespace AscendC;
-extern "C" __global__ __aicore__ void situ_glu_grad(GM_ADDR gradYGM, GM_ADDR xGM, GM_ADDR gradXGM,
-                                                     GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void situ_glu_grad(GM_ADDR gradYGM, GM_ADDR xGM, GM_ADDR gradXGM, GM_ADDR workspace,
+                                                    GM_ADDR tiling)
 {
     if (workspace == nullptr) {
         return;

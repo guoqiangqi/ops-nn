@@ -44,7 +44,7 @@
 
   `situ_glu`的反向梯度算子。给定前向输出梯度`grad_y`与前向输入`x`，按SiTU门控线性单元公式对`x`求导，返回输入梯度`grad_x`。底层封装`aclnnSituGluGrad`。
 
-  > 前向算子参见 [situ_glu](../situ_glu/situ_glu.md)。
+  > 前向算子参见 [situ_glu](../../situ_glu/docs/torchapi_situ_glu.md)。
 
 - 计算公式：
 

@@ -29,8 +29,8 @@ c10::SmallVector<int64_t, op_infer::SIZE> GetSituGluOutputShape(const at::Tensor
     if (actualDim < 0) {
         actualDim += x.dim();
     }
-    TORCH_CHECK(actualDim >= 0 && actualDim < x.dim(),
-                "dim should be in [", -x.dim(), ", ", x.dim() - 1, "], but got ", dim);
+    TORCH_CHECK(actualDim >= 0 && actualDim < x.dim(), "dim should be in [", -x.dim(), ", ", x.dim() - 1, "], but got ",
+                dim);
     const int64_t dimSize = x.size(actualDim);
     TORCH_CHECK(dimSize % kSplitFactor == 0, "x size at dim ", actualDim, " should be even, but got ", dimSize);
 
@@ -53,7 +53,4 @@ at::Tensor situ_glu(const at::Tensor& x, int64_t dim, double beta, double linear
 } // namespace activation
 } // namespace cann_ops_nn
 
-PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
-{
-    m.def("situ_glu", &cann_ops_nn::activation::situ_glu, "SituGlu on NPU");
-}
+PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) { m.def("situ_glu", &cann_ops_nn::activation::situ_glu, "SituGlu on NPU"); }
