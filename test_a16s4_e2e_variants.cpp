@@ -319,6 +319,15 @@ int main()
     TestCfg pad{16, 250, 120, false, false, false}; // K/N 非 16 对齐
     ret |= RunVariant(pad);
 
+    TestCfg tinyN{16, 256, 4, false, false, false}; // N=4: 偶数但非 16 对齐(单 N-block,重度 padding)
+    ret |= RunVariant(tinyN);
+
+    TestCfg tinyN2{16, 128, 2, false, false, false}; // N=2: 最小偶数
+    ret |= RunVariant(tinyN2);
+
+    TestCfg tinyK{16, 34, 128, false, false, false}; // K 非 16 对齐且非 32 倍数
+    ret |= RunVariant(tinyK);
+
     TestCfg scale2d{16, 256, 128, false, false, true};
     ret |= RunVariant(scale2d);
 
