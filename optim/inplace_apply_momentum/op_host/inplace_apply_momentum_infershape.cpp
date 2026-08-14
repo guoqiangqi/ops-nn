@@ -50,6 +50,12 @@ static ge::graphStatus InferShape4InplaceApplyMomentum(gert::InferShapeContext* 
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(InplaceApplyMomentum).InferShape(InferShape4InplaceApplyMomentum);
+static ge::graphStatus InferDataType4InplaceApplyMomentum(gert::InferDataTypeContext* context)
+{
+    context->SetOutputDataType(0, context->GetInputDataType(0));
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(InplaceApplyMomentum).InferShape(InferShape4InplaceApplyMomentum).InferDataType(InferDataType4InplaceApplyMomentum);
 
 } // namespace ops
