@@ -832,7 +832,7 @@ __aicore__ inline void SwigluGroupGradSimt<inType, HC, HTK, HYO, HGI>::Init(
     GM_ADDR dTopWeightsOutOptional, GM_ADDR workspace, const SwigluGroupGradSimtTilingData* td)
 {
     td_ = td;
-    H_ = td->H;
+    H_ = td->hiddenSize;
     dim2H_ = H_ * 2;
     totalRows_ = td->totalRows;
     c_ = td->clampLimit;

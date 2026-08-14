@@ -38,13 +38,13 @@ void InitRegBaseTiling(SwigluGroupGradTilingData* tiling, int64_t totalRows, int
 {
     tiling->coreNumAll = 1;
     tiling->totalRows = totalRows;
-    tiling->H = hiddenSize;
-    tiling->blkH = totalRows;
-    tiling->splitHidden = 0;
-    tiling->blockFactor = totalRows;
+    tiling->hiddenSize = hiddenSize;
+    tiling->rowsPerTile = totalRows;
+    tiling->splitHiddenMode = 0;
+    tiling->launchedCoreNum = totalRows;
     tiling->groupIndexG = groupCount;
-    tiling->ubChunkH = hiddenSize;
-    tiling->numChunksPerRow = 1;
+    tiling->hiddenChunkSize = hiddenSize;
+    tiling->chunksPerRow = 1;
     tiling->clampLimit = clampLimit;
     tiling->clampLimitRecp = clampLimit > 0.0f ? 1.0f / clampLimit : 0.0f;
 }
@@ -182,10 +182,10 @@ void RunGroupIndexMaskCase(int64_t hiddenSize, bool splitHidden)
     auto* tiling = reinterpret_cast<SwigluGroupGradTilingData*>(tilingBuffer);
     InitRegBaseTiling(tiling, kRows, kHiddenSize, 0.0f, 1);
     if (splitHidden) {
-        tiling->blkH = 1;
-        tiling->splitHidden = 1;
-        tiling->ubChunkH = 64;
-        tiling->numChunksPerRow = 2;
+        tiling->rowsPerTile = 1;
+        tiling->splitHiddenMode = 1;
+        tiling->hiddenChunkSize = 64;
+        tiling->chunksPerRow = 2;
     }
     auto kernelFunc = [](GM_ADDR gradYAddr, GM_ADDR xAddr, GM_ADDR weightAddr, GM_ADDR yOriginAddr,
                          GM_ADDR groupIndexAddr, GM_ADDR gradXAddr, GM_ADDR gradWeightAddr, GM_ADDR workspaceAddr,

@@ -26,9 +26,13 @@ namespace optiling {
 
 constexpr uint64_t WS_SYS_SIZE = 0U;
 constexpr int64_t FP32_BYTES_HOST = 4;
+constexpr int64_t FP16_BYTES_HOST = 2;
 constexpr int64_t FP32_ALIGN_HOST = 8;
 constexpr int64_t VEC_ALIGN_HOST = 64;
 constexpr int64_t UB_MARGIN_BYTES = 8 * 1024;
+constexpr int64_t UB_ALIGN_BYTES = 32;
+// SwiGLU splits the input into gate/up halves, so every row is 2x hidden.
+constexpr int64_t SWIGLU_HALF_COUNT = 2;
 
 // Keep these two admission constants synchronized with
 // swiglu_group_grad_simt_ultrawide_v1.h.
@@ -235,14 +239,14 @@ ge::graphStatus SwigluGroupGradArch35Tiling::ParseAttrs()
 ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
 {
     int64_t HA = AlignUpHost(H_, VEC_ALIGN_HOST);
-    int64_t dim2HA = HA * 2;
+    int64_t dim2HA = HA * SWIGLU_HALF_COUNT;
     int64_t dt = 0;
     if (gradYDtype == ge::DT_FLOAT) {
-        dt = 4;
+        dt = FP32_BYTES_HOST;
     } else if (gradYDtype == ge::DT_FLOAT16 || gradYDtype == ge::DT_BF16) {
-        dt = 2;
+        dt = FP16_BYTES_HOST;
     } else {
-        dt = 4;
+        dt = FP32_BYTES_HOST;
     }
 
     int64_t ubAvailable = static_cast<int64_t>(ubSize_);
@@ -268,12 +272,12 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
                 yOriginBytes += rows * HA * FP32_BYTES_HOST;
             }
         }
-        int64_t weightBytes = isWeight_ ?
-                                  AlignUpHost((rows - 1) * FP32_BYTES_HOST + VEC_ALIGN_HOST * FP32_BYTES_HOST, 32) :
-                                  0;
-        int64_t dwOutBytes = isWeight_ ?
-                                 AlignUpHost((rows - 1) * FP32_BYTES_HOST + VEC_ALIGN_HOST * FP32_BYTES_HOST, 32) :
-                                 0;
+        int64_t weightBytes = isWeight_ ? AlignUpHost((rows - 1) * FP32_BYTES_HOST + VEC_ALIGN_HOST * FP32_BYTES_HOST,
+                                                      UB_ALIGN_BYTES) :
+                                          0;
+        int64_t dwOutBytes = isWeight_ ? AlignUpHost((rows - 1) * FP32_BYTES_HOST + VEC_ALIGN_HOST * FP32_BYTES_HOST,
+                                                     UB_ALIGN_BYTES) :
+                                         0;
         return dyQBytes + xQBytes + dxOutQBytes + veccalcBytes + yOriginBytes + weightBytes + dwOutBytes;
     };
 
@@ -363,9 +367,9 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
                     yOriginBytes += chunkH * FP32_BYTES_HOST;
                 }
             }
-            int64_t dwAccumBytes = AlignUpHost(AlignUpHost(chunks, VEC_ALIGN_HOST) * FP32_BYTES_HOST, 32);
-            int64_t weightBytes = isWeight_ ? AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, 32) : 0;
-            int64_t dwOutBytes = isWeight_ ? AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, 32) : 0;
+            int64_t dwAccumBytes = AlignUpHost(AlignUpHost(chunks, VEC_ALIGN_HOST) * FP32_BYTES_HOST, UB_ALIGN_BYTES);
+            int64_t weightBytes = isWeight_ ? AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, UB_ALIGN_BYTES) : 0;
+            int64_t dwOutBytes = isWeight_ ? AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, UB_ALIGN_BYTES) : 0;
             return dyQBytes + xQBytes + dxOutQBytes + veccalcBytes + yOriginBytes + dwAccumBytes + weightBytes +
                    dwOutBytes;
         };
@@ -380,8 +384,8 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
                 perElementBytes += FP32_BYTES_HOST;
             }
         }
-        int64_t minFixedBytes = AlignUpHost(VEC_ALIGN_HOST * FP32_BYTES_HOST, 32) +
-                                (isWeight_ ? 2 * AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, 32) : 0);
+        int64_t minFixedBytes = AlignUpHost(VEC_ALIGN_HOST * FP32_BYTES_HOST, UB_ALIGN_BYTES) +
+                                (isWeight_ ? 2 * AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, UB_ALIGN_BYTES) : 0);
         OP_CHECK_IF(perElementBytes <= 0 || ubUsable <= minFixedBytes,
                     OP_LOGE(tilingContext->GetNodeName(),
                             "split-hidden UB budget is invalid: ubUsable=%ld, fixedBytes=%ld, perElementBytes=%ld",
@@ -439,16 +443,16 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
 
     tiling->coreNumAll = coreNum;
     tiling->totalRows = totalRows_;
-    tiling->H = H_;
-    tiling->blkH = blkH;
-    tiling->splitHidden = splitHidden;
+    tiling->hiddenSize = H_;
+    tiling->rowsPerTile = blkH;
+    tiling->splitHiddenMode = splitHidden;
     tiling->clampLimit = clampLimit_;
     tiling->groupIndexG = groupIndexG_;
-    tiling->ubChunkH = ubChunkH;
-    tiling->numChunksPerRow = numChunksPerRow;
-    // blockFactor stores the actual launched AIV core count. The RegBase
+    tiling->hiddenChunkSize = ubChunkH;
+    tiling->chunksPerRow = numChunksPerRow;
+    // launchedCoreNum stores the actual launched AIV core count. The RegBase
     // kernel uses it for balanced row ownership and hidden-task strides.
-    tiling->blockFactor = usedCoreNum;
+    tiling->launchedCoreNum = usedCoreNum;
 
     schMode_ = TPL_REGBASE_KERNEL;
 
@@ -513,14 +517,14 @@ ge::graphStatus SwigluGroupGradArch35Tiling::DoOpTiling()
     if (totalRows_ == 0 || H_ == 0) {
         tiling->coreNumAll = coreNumAll_;
         tiling->totalRows = 0;
-        tiling->H = 0;
-        tiling->blkH = 0;
-        tiling->splitHidden = 0;
+        tiling->hiddenSize = 0;
+        tiling->rowsPerTile = 0;
+        tiling->splitHiddenMode = 0;
         tiling->clampLimit = 0.0f;
-        tiling->blockFactor = 0;
+        tiling->launchedCoreNum = 0;
         tiling->groupIndexG = 0;
-        tiling->ubChunkH = 0;
-        tiling->numChunksPerRow = 0;
+        tiling->hiddenChunkSize = 0;
+        tiling->chunksPerRow = 0;
         schMode_ = TPL_REGBASE_KERNEL;
         return ge::GRAPH_SUCCESS;
     }
@@ -547,7 +551,7 @@ ge::graphStatus SwigluGroupGradArch35Tiling::PostTiling()
     if (totalRows_ == 0 || H_ == 0) {
         tilingContext->SetBlockDim(1);
     } else {
-        int64_t usedCoreNum = tiling->blockFactor;
+        int64_t usedCoreNum = tiling->launchedCoreNum;
         if (usedCoreNum <= 0) {
             usedCoreNum = 1;
         }

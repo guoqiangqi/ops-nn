@@ -157,20 +157,20 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
 {
     (void)workspace;
     tilingData_ = tilingData;
-    hiddenSize_ = tilingData->H;
+    hiddenSize_ = tilingData->hiddenSize;
     doubleHiddenSize_ = hiddenSize_ * 2;
     clampLimit_ = tilingData->clampLimit;
     alignedHiddenSize_ = AlignUp(hiddenSize_, VECTOR_ALIGNMENT);
     alignedDoubleHiddenSize_ = alignedHiddenSize_ * 2;
-    splitHiddenMode_ = tilingData->splitHidden;
-    hiddenChunkSize_ = tilingData->ubChunkH;
-    chunksPerRow_ = tilingData->numChunksPerRow;
-    if (tilingData->totalRows == 0 || tilingData->blkH == 0) {
+    splitHiddenMode_ = tilingData->splitHiddenMode;
+    hiddenChunkSize_ = tilingData->hiddenChunkSize;
+    chunksPerRow_ = tilingData->chunksPerRow;
+    if (tilingData->totalRows == 0 || tilingData->rowsPerTile == 0) {
         blockRowOffset_ = 0;
         blockRowCount_ = 0;
         return;
     }
-    usedCoreNum_ = tilingData->blockFactor;
+    usedCoreNum_ = tilingData->launchedCoreNum;
     if (usedCoreNum_ <= 0) {
         usedCoreNum_ = 1;
     }
@@ -186,7 +186,7 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
         blockRowOffset_ = 0;
         blockRowCount_ = tilingData->totalRows;
     }
-    rowsPerTile_ = tilingData->blkH;
+    rowsPerTile_ = tilingData->rowsPerTile;
     bufferRowCapacity_ = rowsPerTile_;
     gradYGlobal_.SetGlobalBuffer((__gm__ DataType*)gradY);
     inputGlobal_.SetGlobalBuffer((__gm__ DataType*)input);
