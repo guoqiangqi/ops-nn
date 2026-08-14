@@ -16,6 +16,9 @@
 #pragma once
 
 #include "weight_quant_batch_matmul_v2_reg_base_common.h"
+#if defined(WQBMMV2_S4) && defined(WEIGHT_ND)
+#include "weight_quant_batch_matmul_v2_reg_base_blaze_w4.h"
+#endif
 
 namespace WeightQuantBatchMatmulV2::Arch35 {
 
@@ -28,6 +31,34 @@ public:
     __aicore__ inline WeightQuantBatchMatmulV2RegBaseKernel(){};
     __aicore__ inline void Process();
 };
+
+#if defined(WQBMMV2_S4) && defined(WEIGHT_ND)
+template <typename xType, typename biasType, bool bTrans, bool hasAntiQuantOffset>
+class WeightQuantBatchMatmulV2RegBaseKernel<
+    xType, AscendC::int4b_t, biasType, xType, false, bTrans, hasAntiQuantOffset, QuantType::PER_GROUP, false> {
+public:
+    using BlazeKernel = WeightQuantBatchMatmulV2RegBaseBlazeW4Kernel<
+        xType, AscendC::int4b_t, biasType, xType, false, bTrans, hasAntiQuantOffset, QuantType::PER_GROUP, false>;
+
+    __aicore__ inline void Init(
+        GM_ADDR x, GM_ADDR weight, GM_ADDR antiquantScale, GM_ADDR antiquantOffset, GM_ADDR quantScale,
+        GM_ADDR quantOffset, GM_ADDR bias, GM_ADDR y, GM_ADDR workspace,
+        const wqbmmv2_tiling::WeightQuantBatchMatmulV2RegBaseTilingDataParams* tilingData, AscendC::TPipe* pipe)
+    {
+        (void)pipe;
+        kernel_.Init(
+            x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace, tilingData);
+    }
+
+    __aicore__ inline void Process() const
+    {
+        kernel_.Process();
+    }
+
+private:
+    BlazeKernel kernel_;
+};
+#endif
 
 /*
  * 该函数作用为通过 IterMatmulOut 每次移动一个 baseM 或 baseN，并循环遍历 KL1，
