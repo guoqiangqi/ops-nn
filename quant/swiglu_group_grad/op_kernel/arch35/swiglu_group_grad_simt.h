@@ -9,8 +9,8 @@
  */
 
 /*!
- * \file swiglu_group_grad_simt.h
- * \brief SwigluGroupGrad SIMT kernel with an isolated H=1 fast path — arch35 Ascend950 (__simt_vf__)
+ * \file swiglu_group_grad_simt_ultrawide_v1.h
+ * \brief SwigluGroupGrad SIMT kernel with H=1 and tiny-T/ultra-wide-H fast paths
  *
  * SIMT programming model (per DESIGN.md §14):
  *   - __simt_vf__ per-thread scalar computation, no TPipe/TQue/TBuf
@@ -49,6 +49,7 @@
 #include "simt_api/asc_simt.h"
 #include "simt_api/math_functions.h"
 #include "simt_api/device_functions.h"
+#include "simt_api/device_sync_functions.h"
 #include "simt_api/asc_fp16.h"
 #include "simt_api/asc_bf16.h"
 #include "swiglu_group_grad_tiling_key.h"
@@ -67,6 +68,16 @@ constexpr int64_t DW_PAIRWISE_BLOCK_SIZE = 128;
 
 // H is int64_t and the leaf size is 128, so a depth of 64 is sufficient.
 constexpr uint32_t DW_PAIRWISE_MAX_DEPTH = 64;
+
+// Dedicated admission boundary for the ultra-wide, very-small-row SIMT path.
+// Keeping this branch narrow guarantees that all existing H==1 and generic
+// row-owned SIMT workloads retain their original execution path.
+constexpr int64_t SIMT_ULTRAWIDE_MAX_ROWS = 2;
+constexpr int64_t SIMT_ULTRAWIDE_MIN_H = 256 * 1024;
+
+// Every leaf produced by NumPy's aligned recursive split contains at least 64
+// elements. This provides a conservative upper bound for temporary metadata.
+constexpr int64_t DW_PAIRWISE_MIN_LEAF_SIZE = 64;
 
 template <typename T>
 __simt_callee__ inline float PromoteToFloat(T val);
@@ -436,6 +447,268 @@ __simt_callee__ inline float SimtDwPairwiseSumFused(__gm__ inType* dyAddr, __gm_
     return SimtFp32Add(0.0f, pairwiseResult);
 }
 
+// Product-only variant used by the ultra-wide cooperative reduction. The
+// original fused helpers above remain untouched for all existing paths.
+template <typename inType>
+__simt_callee__ inline float SimtDwProductOnlyAt(__gm__ inType* dyAddr, __gm__ inType* yOriginAddr, int64_t rowBase,
+                                                 int64_t h)
+{
+    float dyVal = PromoteToFloat<inType>(dyAddr[rowBase + h]);
+    float yoVal = PromoteToFloat<inType>(yOriginAddr[rowBase + h]);
+    return SimtFp32Mul(dyVal, yoVal);
+}
+
+// Exact NumPy pairwise leaf without gradX side effects. Independent leaves
+// can therefore be evaluated by different SIMT threads and merged later in
+// the original tree order.
+template <typename inType>
+__simt_callee__ inline float SimtDwPairwiseLeafOnly(__gm__ inType* dyAddr, __gm__ inType* yOriginAddr, int64_t rowBase,
+                                                    int64_t start, int64_t count)
+{
+    if (count <= 0) {
+        return 0.0f;
+    }
+
+    if (count < 8) {
+        float result = -0.0f;
+        for (int64_t i = 0; i < count; ++i) {
+            result = SimtFp32Add(result, SimtDwProductOnlyAt<inType>(dyAddr, yOriginAddr, rowBase, start + i));
+        }
+        return result;
+    }
+
+    float r0 = SimtDwProductOnlyAt<inType>(dyAddr, yOriginAddr, rowBase, start + 0);
+    float r1 = SimtDwProductOnlyAt<inType>(dyAddr, yOriginAddr, rowBase, start + 1);
+    float r2 = SimtDwProductOnlyAt<inType>(dyAddr, yOriginAddr, rowBase, start + 2);
+    float r3 = SimtDwProductOnlyAt<inType>(dyAddr, yOriginAddr, rowBase, start + 3);
+    float r4 = SimtDwProductOnlyAt<inType>(dyAddr, yOriginAddr, rowBase, start + 4);
+    float r5 = SimtDwProductOnlyAt<inType>(dyAddr, yOriginAddr, rowBase, start + 5);
+    float r6 = SimtDwProductOnlyAt<inType>(dyAddr, yOriginAddr, rowBase, start + 6);
+    float r7 = SimtDwProductOnlyAt<inType>(dyAddr, yOriginAddr, rowBase, start + 7);
+
+    int64_t i = 8;
+    int64_t mainEnd = count - count % 8;
+    for (; i < mainEnd; i += 8) {
+        r0 = SimtFp32Add(r0, SimtDwProductOnlyAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 0));
+        r1 = SimtFp32Add(r1, SimtDwProductOnlyAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 1));
+        r2 = SimtFp32Add(r2, SimtDwProductOnlyAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 2));
+        r3 = SimtFp32Add(r3, SimtDwProductOnlyAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 3));
+        r4 = SimtFp32Add(r4, SimtDwProductOnlyAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 4));
+        r5 = SimtFp32Add(r5, SimtDwProductOnlyAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 5));
+        r6 = SimtFp32Add(r6, SimtDwProductOnlyAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 6));
+        r7 = SimtFp32Add(r7, SimtDwProductOnlyAt<inType>(dyAddr, yOriginAddr, rowBase, start + i + 7));
+    }
+
+    float left01 = SimtFp32Add(r0, r1);
+    float left23 = SimtFp32Add(r2, r3);
+    float right45 = SimtFp32Add(r4, r5);
+    float right67 = SimtFp32Add(r6, r7);
+    float leftHalf = SimtFp32Add(left01, left23);
+    float rightHalf = SimtFp32Add(right45, right67);
+    float result = SimtFp32Add(leftHalf, rightHalf);
+
+    for (; i < count; ++i) {
+        result = SimtFp32Add(result, SimtDwProductOnlyAt<inType>(dyAddr, yOriginAddr, rowBase, start + i));
+    }
+    return result;
+}
+
+__simt_callee__ inline void SimtLocatePairwiseLeaf(int64_t totalCount, int64_t nextLeafStart, int64_t& rangeStart,
+                                                   int64_t& rangeCount, uint64_t& pathBits, uint32_t& depth)
+{
+    rangeStart = 0;
+    rangeCount = totalCount;
+    pathBits = 0;
+    depth = 0;
+    while (rangeCount > DW_PAIRWISE_BLOCK_SIZE) {
+        int64_t leftCount = rangeCount / 2;
+        leftCount -= leftCount % 8;
+        if (nextLeafStart < rangeStart + leftCount) {
+            rangeCount = leftCount;
+        } else {
+            pathBits |= (static_cast<uint64_t>(1) << depth);
+            rangeStart += leftCount;
+            rangeCount -= leftCount;
+        }
+        ++depth;
+    }
+}
+
+// Thread 0 records exact leaf boundaries in a reserved prefix of dx. Storing
+// metadata in output avoids any new workspace contract with tiling.
+__simt_callee__ inline int64_t SimtBuildPairwiseLeafMetadata(__gm__ int64_t* metadataAddr, int64_t count)
+{
+    int64_t nextLeafStart = 0;
+    int64_t leafCount = 0;
+    while (nextLeafStart < count) {
+        int64_t rangeStart;
+        int64_t rangeCount;
+        uint64_t pathBits;
+        uint32_t depth;
+        SimtLocatePairwiseLeaf(count, nextLeafStart, rangeStart, rangeCount, pathBits, depth);
+        metadataAddr[leafCount + 1] = rangeStart;
+        nextLeafStart = rangeStart + rangeCount;
+        ++leafCount;
+    }
+    metadataAddr[leafCount + 1] = count;
+    metadataAddr[0] = leafCount;
+    return leafCount;
+}
+
+// Thread 0 restores the exact left/right merge order after all leaves have
+// been computed cooperatively.
+__simt_callee__ inline float SimtMergePairwiseLeaves(__gm__ float* leafSumAddr, int64_t count, int64_t leafCount)
+{
+    float leftPartial[DW_PAIRWISE_MAX_DEPTH];
+    int64_t nextLeafStart = 0;
+    int64_t leafIndex = 0;
+    float rootResult = -0.0f;
+    while (nextLeafStart < count && leafIndex < leafCount) {
+        int64_t rangeStart;
+        int64_t rangeCount;
+        uint64_t pathBits;
+        uint32_t depth;
+        SimtLocatePairwiseLeaf(count, nextLeafStart, rangeStart, rangeCount, pathBits, depth);
+        float value = leafSumAddr[leafIndex];
+        bool reachedRoot = true;
+        for (int32_t d = static_cast<int32_t>(depth) - 1; d >= 0; --d) {
+            bool isRightChild = ((pathBits >> d) & static_cast<uint64_t>(1)) != 0;
+            if (!isRightChild) {
+                leftPartial[d] = value;
+                reachedRoot = false;
+                break;
+            }
+            value = SimtFp32Add(leftPartial[d], value);
+        }
+        if (reachedRoot) {
+            rootResult = value;
+        }
+        nextLeafStart = rangeStart + rangeCount;
+        ++leafIndex;
+    }
+    return SimtFp32Add(0.0f, rootResult);
+}
+
+template <typename inType>
+__simt_callee__ inline int64_t SimtUltraWideScratchElementOffset(int64_t rowIndex, int64_t H)
+{
+    int64_t scratchElementOffset = 0;
+    if constexpr (sizeof(inType) != sizeof(float)) {
+        // A 16-bit dx row starts at byte offset 4*row*H. Add four bytes when
+        // needed so the int64 metadata remains naturally aligned.
+        scratchElementOffset = ((rowIndex * H) & 1) != 0 ? 2 : 0;
+    }
+    return scratchElementOffset;
+}
+
+template <typename inType>
+__simt_callee__ inline int64_t SimtUltraWideReservedHidden(int64_t rowIndex, int64_t H)
+{
+    int64_t maxLeafCount = (H + DW_PAIRWISE_MIN_LEAF_SIZE - 1) / DW_PAIRWISE_MIN_LEAF_SIZE;
+    int64_t metadataCapacity = maxLeafCount + 2;
+    int64_t alignedMetadataSlots = (metadataCapacity + 3) / 4 * 4;
+    int64_t scratchBytes = alignedMetadataSlots * static_cast<int64_t>(sizeof(int64_t)) +
+                           maxLeafCount * static_cast<int64_t>(sizeof(float));
+    int64_t scratchElements = (scratchBytes + static_cast<int64_t>(sizeof(inType)) - 1) /
+                              static_cast<int64_t>(sizeof(inType));
+    return SimtUltraWideScratchElementOffset<inType>(rowIndex, H) + scratchElements;
+}
+
+// Ultra-wide fast path for T<=2. A reducer block owns each row's dx prefix,
+// while every launched block computes the remaining gradX hidden elements.
+// No other block touches the prefix until its owner has completed and merged
+// the pairwise reduction, so neither cross-block synchronization nor atomics
+// are required.
+template <typename inType, uint64_t HAS_CLAMP, uint64_t IS_WEIGHT, uint64_t IS_Y_ORIGIN, uint64_t IS_GROUP_INDEX>
+__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void ComputeGradSimtUltraWide(
+    __gm__ inType* dyAddr, __gm__ inType* xAddr, __gm__ inType* dxOutAddr, __gm__ float* weightAddr,
+    __gm__ inType* yOriginAddr, __gm__ float* gradWeightAddr, int64_t H, int64_t dim2H, int64_t totalRows,
+    int64_t trunc, float clampValue)
+{
+    uint64_t blockIndex = static_cast<uint64_t>(AscendC::Simt::GetBlockIdx());
+    uint64_t blockCount = static_cast<uint64_t>(AscendC::Simt::GetBlockNum());
+    uint64_t threadIndex = static_cast<uint64_t>(AscendC::Simt::GetThreadIdx());
+    uint64_t threadCount = static_cast<uint64_t>(AscendC::Simt::GetThreadNum());
+    uint64_t globalThreadIndex = blockIndex * threadCount + threadIndex;
+    uint64_t globalThreadCount = blockCount * threadCount;
+
+    // One block at a time owns a row's temporary prefix. With the intended
+    // T=1/2 shapes and a normal multi-core launch, rows reduce concurrently.
+    for (uint64_t row = blockIndex; row < static_cast<uint64_t>(totalRows); row += blockCount) {
+        int64_t rowIndex = static_cast<int64_t>(row);
+        int64_t rowBase = rowIndex * H;
+        int64_t doubleRowBase = rowIndex * dim2H;
+        int64_t scratchElementOffset = SimtUltraWideScratchElementOffset<inType>(rowIndex, H);
+        __gm__ int64_t* metadataAddr = reinterpret_cast<__gm__ int64_t*>(dxOutAddr + doubleRowBase +
+                                                                         scratchElementOffset);
+
+        int64_t maxLeafCount = (H + DW_PAIRWISE_MIN_LEAF_SIZE - 1) / DW_PAIRWISE_MIN_LEAF_SIZE;
+        int64_t metadataCapacity = maxLeafCount + 2;
+        int64_t alignedMetadataSlots = (metadataCapacity + 3) / 4 * 4;
+        __gm__ float* leafSumAddr = reinterpret_cast<__gm__ float*>(metadataAddr + alignedMetadataSlots);
+
+        if (threadIndex == 0) {
+            SimtBuildPairwiseLeafMetadata(metadataAddr, H);
+        }
+        asc_syncthreads();
+
+        int64_t leafCount = metadataAddr[0];
+        for (int64_t leafIndex = static_cast<int64_t>(threadIndex); leafIndex < leafCount;
+             leafIndex += static_cast<int64_t>(threadCount)) {
+            int64_t leafStart = metadataAddr[leafIndex + 1];
+            int64_t leafEnd = metadataAddr[leafIndex + 2];
+            leafSumAddr[leafIndex] = SimtDwPairwiseLeafOnly<inType>(dyAddr, yOriginAddr, rowBase, leafStart,
+                                                                    leafEnd - leafStart);
+        }
+        asc_syncthreads();
+
+        if (threadIndex == 0) {
+            gradWeightAddr[rowIndex] = SimtMergePairwiseLeaves(leafSumAddr, H, leafCount);
+        }
+        // Complete every scratch read before the owner block writes gradX to
+        // the reserved prefix.
+        asc_syncthreads();
+
+        float mrVal = 1.0f;
+        if constexpr (IS_GROUP_INDEX) {
+            mrVal = SimtRowMask(rowIndex, trunc);
+        }
+        float wtVal = weightAddr[rowIndex];
+        int64_t reservedHidden = SimtUltraWideReservedHidden<inType>(rowIndex, H);
+        if (reservedHidden > H) {
+            reservedHidden = H;
+        }
+        for (int64_t h = static_cast<int64_t>(threadIndex); h < reservedHidden;
+             h += static_cast<int64_t>(threadCount)) {
+            (void)SimtComputeGradAt<inType, HAS_CLAMP>(dyAddr, xAddr, dxOutAddr, rowBase, doubleRowBase, H, h, wtVal,
+                                                       mrVal, clampValue);
+        }
+    }
+
+    // All blocks cooperate on the non-scratch region. The row count is at
+    // most two, so this avoids per-element row division and keeps GM accesses
+    // contiguous within each row.
+    for (int64_t rowIndex = 0; rowIndex < totalRows; ++rowIndex) {
+        int64_t reservedHidden = SimtUltraWideReservedHidden<inType>(rowIndex, H);
+        if (reservedHidden > H) {
+            reservedHidden = H;
+        }
+        int64_t rowBase = rowIndex * H;
+        int64_t doubleRowBase = rowIndex * dim2H;
+        float mrVal = 1.0f;
+        if constexpr (IS_GROUP_INDEX) {
+            mrVal = SimtRowMask(rowIndex, trunc);
+        }
+        float wtVal = weightAddr[rowIndex];
+        for (uint64_t hiddenOffset = globalThreadIndex; hiddenOffset < static_cast<uint64_t>(H - reservedHidden);
+             hiddenOffset += globalThreadCount) {
+            int64_t h = reservedHidden + static_cast<int64_t>(hiddenOffset);
+            (void)SimtComputeGradAt<inType, HAS_CLAMP>(dyAddr, xAddr, dxOutAddr, rowBase, doubleRowBase, H, h, wtVal,
+                                                       mrVal, clampValue);
+        }
+    }
+}
+
 template <typename inType, uint64_t HAS_CLAMP, uint64_t IS_WEIGHT, uint64_t IS_Y_ORIGIN, uint64_t IS_GROUP_INDEX>
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void ComputeGradSimtH1(
     __gm__ inType* dyAddr, __gm__ inType* xAddr, __gm__ inType* dxOutAddr, __gm__ float* weightAddr,
@@ -621,6 +894,18 @@ __aicore__ inline void SwigluGroupGradSimt<inType, HC, HTK, HYO, HGI>::Process()
             AscendC::Simt::Dim3(SIMT_THREAD_NUM), dyAddr_, xAddr_, dxOutAddr_, weightAddr_, yOriginAddr_,
             gradWeightAddr_, totalRows_, trunc_, c_);
         return;
+    }
+
+    // This admission condition is intentionally identical to the early
+    // rejection in RegBase IsCapable(). Only weight+y_origin workloads can
+    // enter because this fast path cooperatively computes gradWeight.
+    if constexpr (HTK && HYO) {
+        if (totalRows_ <= SIMT_ULTRAWIDE_MAX_ROWS && H_ >= SIMT_ULTRAWIDE_MIN_H && yOriginAddr_ != nullptr) {
+            AscendC::Simt::VF_CALL<ComputeGradSimtUltraWide<inType, HC, HTK, HYO, HGI>>(
+                AscendC::Simt::Dim3(SIMT_THREAD_NUM), dyAddr_, xAddr_, dxOutAddr_, weightAddr_, yOriginAddr_,
+                gradWeightAddr_, H_, dim2H_, totalRows_, trunc_, c_);
+            return;
+        }
     }
 
     AscendC::Simt::VF_CALL<ComputeGradSimt<inType, HC, HTK, HYO, HGI>>(

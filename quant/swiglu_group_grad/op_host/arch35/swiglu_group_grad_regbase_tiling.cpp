@@ -9,8 +9,8 @@
  */
 
 /*!
- * \file swiglu_group_grad_tiling.cpp
- * \brief SwigluGroupGrad tiling implementation for Ascend950 (DAV_3510)
+ * \file swiglu_group_grad_tiling_ultrawide_simt_v1.cpp
+ * \brief SwigluGroupGrad tiling with tiny-T/ultra-wide-H routing for Ascend950
  */
 
 #include "swiglu_group_grad_regbase_tiling.h"
@@ -29,6 +29,11 @@ constexpr int64_t FP32_BYTES_HOST = 4;
 constexpr int64_t FP32_ALIGN_HOST = 8;
 constexpr int64_t VEC_ALIGN_HOST = 64;
 constexpr int64_t UB_MARGIN_BYTES = 8 * 1024;
+
+// Keep these two admission constants synchronized with
+// swiglu_group_grad_simt_ultrawide_v1.h.
+constexpr int64_t SIMT_ULTRAWIDE_MAX_ROWS_HOST = 2;
+constexpr int64_t SIMT_ULTRAWIDE_MIN_H_HOST = 256 * 1024;
 
 namespace {
 inline int64_t AlignUpHost(int64_t n, int64_t a)
@@ -478,6 +483,17 @@ ge::graphStatus SwigluGroupGradArch35Tiling::GetShapeAttrsInfo()
 
 bool SwigluGroupGradArch35Tiling::IsCapable()
 {
+    // T<=2 with an ultra-wide hidden dimension is a poor RegBase/SIMD shape:
+    // there are too few rows and split-hidden gradWeight requires extra
+    // staging/reduction. Route only this weight+y_origin subdomain to the
+    // matching cooperative SIMT fast path. All other admission decisions
+    // below remain byte-for-byte equivalent to this tiling version.
+    bool useUltraWideSimt = totalRows_ > 0 && totalRows_ <= SIMT_ULTRAWIDE_MAX_ROWS_HOST &&
+                            H_ >= SIMT_ULTRAWIDE_MIN_H_HOST && isWeight_ == 1 && isYOrigin_ == 1;
+    if (useUltraWideSimt) {
+        return false;
+    }
+
     // Short rows are better handled by SIMT: each thread owns one row and the
     // scalar lanes are not wasted. H == 1 also has a dedicated SIMT fast path.
     bool vectorLaneUsable = H_ >= VL_FP32_ARCH35 / 2;
