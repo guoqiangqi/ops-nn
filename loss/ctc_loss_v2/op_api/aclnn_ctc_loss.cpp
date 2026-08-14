@@ -30,7 +30,6 @@
 #include "opdev/shape_utils.h"
 #include "opdev/format_utils.h"
 
-
 using namespace op;
 #ifdef __cplusplus
 extern "C" {

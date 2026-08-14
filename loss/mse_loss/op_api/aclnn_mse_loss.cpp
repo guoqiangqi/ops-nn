@@ -47,7 +47,7 @@ static const int64_t REDUCTION_SUM_NUM_MSE = 2;
 
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST_MSE = {op::DataType::DT_FLOAT,
-                                                                                 op::DataType::DT_FLOAT16};
+                                                                                     op::DataType::DT_FLOAT16};
 
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST_MSE = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
@@ -86,8 +86,9 @@ inline static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* ta
     CHECK_RET(CheckNotNull3Tensor(self, target, out), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
-    CHECK_RET(CheckDtypeValidMseLoss(self, target, out, ASCEND910B_DTYPE_SUPPORT_LIST_MSE, ASCEND910_DTYPE_SUPPORT_LIST_MSE),
-              ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(
+        CheckDtypeValidMseLoss(self, target, out, ASCEND910B_DTYPE_SUPPORT_LIST_MSE, ASCEND910_DTYPE_SUPPORT_LIST_MSE),
+        ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查reduction是否符合规则
     CHECK_RET(CheckReductionMseLoss(reduction, REDUCTION_SUM_NUM_MSE, REDUCTION_NONE_NUM_MSE), ACLNN_ERR_PARAM_INVALID);

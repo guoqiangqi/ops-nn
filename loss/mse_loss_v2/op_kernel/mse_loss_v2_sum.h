@@ -197,7 +197,8 @@ protected:
     {
         uint64_t offsetFp;
         while (tileLength > this->FLOATS_PER_BLOCK) {
-            offsetFp = (tileLength + 15u) >> this->ALIGN_SHIFT << this->OFFSET_SHIFT; // Ceil(Ceil(tileLength, 8), 2) * 8
+            offsetFp = (tileLength + 15u) >> this->ALIGN_SHIFT
+                                                 << this->OFFSET_SHIFT; // Ceil(Ceil(tileLength, 8), 2) * 8
             AscendC::Add<float>(srcLocalFp, srcLocalFp, srcLocalFp[offsetFp], tileLength - offsetFp);
             tileLength = offsetFp;
         }
@@ -221,7 +222,8 @@ protected:
             // Vector waits MTE2
             this->downloadQue.template EnQue<float>(dstLocalFp);
             dstLocalFp = this->downloadQue.template DeQue<float>();
-            AscendC::ReduceSum<float>(dstLocalFp, dstLocalFp, dstLocalFp, AscendC::GetBlockNum() * this->FLOATS_PER_BLOCK);
+            AscendC::ReduceSum<float>(dstLocalFp, dstLocalFp, dstLocalFp,
+                                      AscendC::GetBlockNum() * this->FLOATS_PER_BLOCK);
 
             // Scalar waits Vector
             this->downloadQue.template EnQue<float>(dstLocalFp);
