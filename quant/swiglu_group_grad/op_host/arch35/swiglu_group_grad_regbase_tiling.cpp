@@ -9,8 +9,8 @@
  */
 
 /*!
- * \file swiglu_group_grad_tiling_ultrawide_simt_v1.cpp
- * \brief SwigluGroupGrad tiling with tiny-T/ultra-wide-H routing for Ascend950
+ * \file swiglu_group_grad_regbase_tiling.cpp
+ * \brief brief Tiling implementation for SwigluGroupGrad_regbase_tiling
  */
 
 #include "swiglu_group_grad_regbase_tiling.h"
