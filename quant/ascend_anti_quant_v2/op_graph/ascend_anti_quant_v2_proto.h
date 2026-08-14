@@ -45,6 +45,8 @@ of x.
 * y: The dequantized output tensor of type float16 or bfloat16. The format support ND.
 * Shape support 1D ~ 8D. Has the same shape as input "x". Dtype should be the same as the attribute dst_type. \n
 */
+#ifndef OPS_PROTO_DEF_ASCEND_ANTI_QUANT_V2
+#define OPS_PROTO_DEF_ASCEND_ANTI_QUANT_V2
 REG_OP(AscendAntiQuantV2)
     .INPUT(x, TensorType({DT_INT8, DT_INT4, DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))
     .INPUT(scale, TensorType({DT_FLOAT, DT_BF16}))
@@ -53,5 +55,6 @@ REG_OP(AscendAntiQuantV2)
     .ATTR(dst_type, Int, DT_FLOAT16)
     .ATTR(sqrt_mode, Bool, false)
     .OP_END_FACTORY_REG(AscendAntiQuantV2)
+#endif // OPS_PROTO_DEF_ASCEND_ANTI_QUANT_V2
 } // namespace ge
 #endif // OPS_BUILT_IN_OP_PROTO_INC_QUANTIZE_OPS_H_

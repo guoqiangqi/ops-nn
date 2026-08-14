@@ -41,6 +41,8 @@ namespace ge {
 * @par Third-party framework compatibility
 * It is a custom operator. It has no corresponding operator in Caffe.
 */
+#ifndef OPS_PROTO_DEF_ASCEND_DEQUANT
+#define OPS_PROTO_DEF_ASCEND_DEQUANT
 REG_OP(AscendDequant)
     .INPUT(x, TensorType({DT_INT32}))
     .INPUT(deq_scale, TensorType({DT_FLOAT16, DT_UINT64}))
@@ -49,6 +51,7 @@ REG_OP(AscendDequant)
     .ATTR(relu_flag, Bool, false)
     .ATTR(dtype, Int, DT_FLOAT)
     .OP_END_FACTORY_REG(AscendDequant)
+#endif // OPS_PROTO_DEF_ASCEND_DEQUANT
 } // namespace ge
 
 #endif // OPS_NN_QUANT_OP_GRAPH_ASCEND_DEQUANT_PROTO_H

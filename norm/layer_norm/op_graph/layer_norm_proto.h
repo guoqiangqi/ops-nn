@@ -53,6 +53,8 @@ i). \n
 * @li variance: A ND Tensor. Must be one of the following dtypes: float16, float32, bfloat16.
 * Has the same shape as mean, which is [A1,...,Ai,1,...,1], where there are j 1's after Ai.
 */
+#ifndef OPS_PROTO_DEF_LAYER_NORM
+#define OPS_PROTO_DEF_LAYER_NORM
 REG_OP(LayerNorm)
     .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .INPUT(gamma, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
@@ -64,5 +66,6 @@ REG_OP(LayerNorm)
     .ATTR(begin_params_axis, Int, 0)
     .ATTR(epsilon, Float, 0.0000001f)
     .OP_END_FACTORY_REG(LayerNorm)
+#endif // OPS_PROTO_DEF_LAYER_NORM
 } // namespace ge
 #endif // OPS_NORM_LAYER_NORM_OP_GRAPH_LAYER_NORM_PROTO_H_
