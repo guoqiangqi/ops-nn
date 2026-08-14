@@ -79,7 +79,7 @@ static void CheckFormat2D(const aclTensor* self)
     }
 }
 
-static bool CheckNotNull2D(const aclTensor* self, const aclTensor* target, const aclTensor* weight,
+static bool CheckDtypeValid2D(const aclTensor* self, const aclTensor* target, const aclTensor* weight,
                             const aclTensor* out, const aclTensor* totalWeightOut)
 {
     // 检查self的数据类型是否在支持列表内
@@ -166,7 +166,7 @@ static aclnnStatus CheckParams(const aclTensor* self, const aclTensor* target, c
     CHECK_RET(CheckNotNull2D(self, target, weight, out, totalWeightOut), ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
-    CHECK_RET(CheckNotNull2D(self, target, weight, out, totalWeightOut), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckDtypeValid2D(self, target, weight, out, totalWeightOut), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查reduction是否符合规则
     CHECK_RET(CheckReduction2D(reduction), ACLNN_ERR_PARAM_INVALID);
