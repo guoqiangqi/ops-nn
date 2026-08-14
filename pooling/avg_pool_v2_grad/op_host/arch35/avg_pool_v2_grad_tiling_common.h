@@ -42,6 +42,8 @@ const uint32_t BOTTOM_PAD_INDEX = 1;
 const uint32_t LEFT_PAD_INDEX = 2;
 const uint32_t RIGHT_PAD_INDEX = 3;
 static const gert::Shape g_vec_1_shape = {1};
+static constexpr int64_t FLOAT16_SIZE = 2;
+static constexpr int64_t MAX_INPUT_ELEMENTS = std::numeric_limits<uint16_t>::max();
 
 struct AvgPoolV2GradInputInfo {
     int64_t batches;
