@@ -17,6 +17,7 @@
  *        it directly computes tiling via ComputeVecTiling().
  */
 
+#include <algorithm>
 #include <log/log.h>
 #include <register/op_impl_registry.h>
 #include "conv3d_dx_v2_vec_tiling.h"
@@ -195,8 +196,17 @@ void Conv3DDXV2VecTiling::ComputeVecTiling()
     uint32_t ubNeeded = hwWindowSize * dtypeByte_ * 3;
     dx.useWholeWindow = (ubNeeded <= ubSize / 2) ? 1 : 0;
 
-    // 阶段D：强制单核 + 重置 Cube 字段
-    tilingData_.params.coreNum = 1;
+    // 阶段D：多核分区（Phase1）+ 重置 Cube 字段
+    // 归约维(co,dk)完整保留在单元内，按 gradInput 的 (n,ci,di,hi) 行分区，无竞争
+    int32_t archCores = context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->core_num;
+    if (archCores <= 0) {
+        archCores = 1;
+    }
+    const uint64_t totalRows = static_cast<uint64_t>(dx.batch) * dx.cin * dx.di * dx.hi;
+    const uint32_t usedCores = static_cast<uint32_t>(
+        std::min<uint64_t>(static_cast<uint64_t>(archCores), std::max<uint64_t>(totalRows, 1ULL)));
+    tilingData_.params.coreNum = usedCores;
+    context_->SetBlockDim(usedCores);
     tilingData_.params.batchDim = 1;
     tilingData_.params.groupDim = 1;
     tilingData_.params.mDim = 1;

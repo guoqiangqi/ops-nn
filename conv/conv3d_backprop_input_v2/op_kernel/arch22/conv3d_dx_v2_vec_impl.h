@@ -91,7 +91,139 @@ public:
 
     __aicore__ inline void Process()
     {
-        // Clear gradInput
+        const uint32_t blockIdx = GetBlockIdx();
+        if (blockIdx >= blockDim) { // 启动块数==coreNum，防御性保留
+            return;
+        }
+        if (!useWholeWindow) {
+            // 膨胀核过大装不进UB的极端场景：保持原单核全量路径，语义不变
+            if (blockIdx == 0) {
+                LegacyProcess();
+            }
+            return;
+        }
+
+        // Phase A：并行展开 gradOutput -> workspace，按 (n,co,do) 平面分区（各平面独占写，无竞争）
+        const uint64_t totalExpand = static_cast<uint64_t>(batch) * gradOutC * gradOutD;
+        uint64_t expStart = 0;
+        uint64_t expEnd = 0;
+        Partition(blockIdx, blockDim, totalExpand, expStart, expEnd);
+        for (uint64_t e = expStart; e < expEnd; e++) {
+            uint64_t rest = e;
+            const uint32_t doIdx = rest % gradOutD;
+            rest /= gradOutD;
+            const uint32_t co = rest % gradOutC;
+            rest /= gradOutC;
+            ExpandGradOutputHW(static_cast<uint32_t>(rest), co, doIdx);
+        }
+
+        // Phase B：AIV 间栅栏——workspace 全部写完才能进入滑窗读取
+        if (blockDim > 1) {
+            SyncAll();
+        }
+
+        // Phase C：并行滑窗累加，按 gradInput 的 (n,ci,di,hi) 行分区。
+        // gradInput 元素对 (co,dk) 的归约完整落在单行内，行间无竞争，无需加锁。
+        const uint64_t totalRows = static_cast<uint64_t>(batch) * gradInC * gradInD * gradInH;
+        uint64_t rowStart = 0;
+        uint64_t rowEnd = 0;
+        Partition(blockIdx, blockDim, totalRows, rowStart, rowEnd);
+        for (uint64_t r = rowStart; r < rowEnd; r++) {
+            ComputeRow(r);
+        }
+    }
+
+private:
+    // 将 [0,total) 均分给 cores 个块，返回本块负责的 [start,end)
+    __aicore__ inline void Partition(uint32_t idx, uint32_t cores, uint64_t total, uint64_t &start,
+                                     uint64_t &end) const
+    {
+        const uint64_t per = (total + cores - 1) / cores;
+        start = static_cast<uint64_t>(idx) * per;
+        end = (start + per < total) ? (start + per) : total;
+        if (start > total) {
+            start = total;
+        }
+    }
+
+    // 单行计算：行内先清零（顺带修复了旧版清零循环 di>1 时的错误范围），再累加全部 (co,do,dk) 贡献
+    __aicore__ inline void ComputeRow(uint64_t r)
+    {
+        uint64_t rest = r;
+        const uint32_t hi = rest % gradInH;
+        rest /= gradInH;
+        const uint32_t diRow = rest % gradInD;
+        rest /= gradInD;
+        const uint32_t ci = rest % gradInC;
+        rest /= gradInC;
+        const uint32_t n = static_cast<uint32_t>(rest);
+
+        const uint64_t rowBase = (static_cast<uint64_t>(n) * gradInC + ci) * gradInD * gradInH * gradInW +
+                                 static_cast<uint64_t>(diRow) * gradInH * gradInW +
+                                 static_cast<uint64_t>(hi) * gradInW;
+        for (uint32_t wi = 0; wi < gradInW; wi++) {
+            gradInputGm.SetValue(rowBase + wi, T(0));
+        }
+
+        LocalTensor<T> weightDilated = tmpBufWeightDilated.Get<T>();
+        for (uint32_t co = 0; co < gradOutC; co++) {
+            for (uint32_t doIdx = 0; doIdx < gradOutD; doIdx++) {
+                for (uint32_t dk = 0; dk < kernelD; dk++) {
+                    const int32_t di = static_cast<int32_t>(doIdx) * static_cast<int32_t>(strideD) +
+                                       static_cast<int32_t>(dk) * static_cast<int32_t>(dilationD) - padHDx;
+                    if (di != static_cast<int32_t>(diRow)) {
+                        continue;
+                    }
+
+                    for (uint32_t i = 0; i < kernelH * alignedDilatedW; i++) {
+                        weightDilated.SetValue(i, T(0));
+                    }
+                    const uint64_t wBase =
+                        (static_cast<uint64_t>(co) * gradInC + ci) * kernelD * kernelH * kernelW +
+                        static_cast<uint64_t>(dk) * kernelH * kernelW;
+                    for (uint32_t kh = 0; kh < kernelH; kh++) {
+                        for (uint32_t kw = 0; kw < kernelW; kw++) {
+                            const uint32_t dh = (kernelH - 1 - kh) * dilationH;
+                            const uint32_t dw = (kernelW - 1 - kw) * dilationW;
+                            weightDilated.SetValue(dh * alignedDilatedW + dw,
+                                                   weightGm.GetValue(wBase + kh * kernelW + kw));
+                        }
+                    }
+
+                    const uint64_t wsBase =
+                        (static_cast<uint64_t>(n) * gradOutC + co) * gradOutPadD * gradOutPadH *
+                            gradOutPadW +
+                        static_cast<uint64_t>(doIdx) * gradOutPadH * gradOutPadW;
+                    for (uint32_t wi = 0; wi < gradInW; wi++) {
+                        float result = 0.0f;
+                        for (uint32_t dh = 0; dh < dilatedHk; dh++) {
+                            const uint32_t wsH = dh + hi;
+                            if (wsH >= gradOutPadH) {
+                                continue;
+                            }
+                            for (uint32_t dw = 0; dw < dilatedWk; dw++) {
+                                const uint32_t wsW = dw + wi;
+                                if (wsW >= gradOutPadW) {
+                                    continue;
+                                }
+                                result += static_cast<float>(workspaceGm.GetValue(
+                                              wsBase + wsH * gradOutPadW + wsW)) *
+                                          static_cast<float>(weightDilated.GetValue(dh * alignedDilatedW + dw));
+                            }
+                        }
+                        if (result != 0.0f) {
+                            gradInputGm.SetValue(rowBase + wi,
+                                                 T(static_cast<float>(gradInputGm.GetValue(rowBase + wi)) + result));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 极端场景（useWholeWindow==0）保留的原单核全量路径
+    __aicore__ inline void LegacyProcess()
+    {
         for (uint32_t ci = 0; ci < gradInC * kernelD; ci++) {
             for (uint32_t ih = 0; ih < gradInH; ih++) {
                 for (uint32_t iw = 0; iw < gradInW; iw++) {
