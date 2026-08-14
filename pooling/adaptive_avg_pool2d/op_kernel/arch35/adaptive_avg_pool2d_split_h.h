@@ -39,12 +39,7 @@ using namespace ops;
 using namespace AdaptiveAvgPool2dOp;
 using namespace AdaptiveAvgPool2dPoolingBaseNs;
 
-// 标量 64 位无符号快除，等价于 n / c。magic/shift 由 GetUintDivMagicAndShift<uint64_t> 依 c 生成。
-// 全程 64 位无截断，保持与原始 64 位整数除法完全一致的精度。只用乘法和移位，
-// 不含除法，规避 A5 标量单元不支持的 64 位整数除法。要求 64 位 magic 的配套
-// 除法公式与 Simt::UintDiv<uint64_t> 一致（add 变体：q = (n + mulhi(n,m)) >> shift）。
-// mulhi64（64×64→高 64 位）用 32 位分段实现：__int128 在 device 侧编译不过，故拆成
-// 4 次 32 位乘法，每一步乘积都落在 uint64 内，等价于 unsigned __int128 乘法取高位。
+// 标量 64 位无符号快除。
 __aicore__ inline uint64_t ScalarMulHi64(uint64_t a, uint64_t b)
 {
     uint64_t a0 = a & 0xFFFFFFFFULL;
@@ -1275,7 +1270,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
     int64_t wIn = this->tilingData_->wIn;
     int64_t wOut = this->tilingData_->wOut;
     // ho/hi 窗口索引一律走快除，规避 A5 标量单元不支持的 64 位整数除法。
-    // magic/shift 用现成的 GetUintDivMagicAndShift 生成（SIMD 上下文可调用）。
     uint64_t hInMagic = 0;
     uint64_t hInShift = 0;
     uint64_t hOutMagic = 0;
