@@ -17,6 +17,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "v2/gather_elements_v2_tiling_data.h"
 
 #include <type_traits>
 
@@ -61,6 +62,9 @@ struct GatherElementsTilingData {
     int64_t rounds;
     int64_t rounds_tail;
     int64_t dbFlag;
+    int64_t useV2;
+    int64_t v2Mode;
+    GatherElementsV2TilingData v2Data;
 };
 
 template <typename T>
