@@ -38,8 +38,7 @@ namespace ops {
  *   - logits: FLOAT16, target: INT32  (tiling key 1)
  *   - logits: BFLOAT16, target: INT32   (tiling key 2)
  */
-class CrossEntropyGrad : public OpDef
-{
+class CrossEntropyGrad : public OpDef {
 public:
     explicit CrossEntropyGrad(const char* name) : OpDef(name)
     {
@@ -61,6 +60,9 @@ public:
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
+
+        // ignore_index：target == ignore_index 的样本不参与计算，grad 整行置 0（对齐 PyTorch CrossEntropyLoss）。
+        this->Attr("ignore_index").AttrType(OPTIONAL).Int(-100);
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
