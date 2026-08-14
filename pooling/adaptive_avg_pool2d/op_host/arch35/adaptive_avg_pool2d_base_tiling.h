@@ -322,6 +322,21 @@ protected:
     }
 };
 
+// 生成 32 位无符号快除参数：对任意 0 <= n < 2^32，有 n / c == (n + mulhi(n, magic)) >> shift。
+// 算法同 NonZero 的 CalcQuickDivParams：shift = ceil(log2(c))，magic = ceil(2^(shift+32)/c) - 2^32。
+// 这里的除法在 host（CPU）上执行，不受 A5 标量单元无 64 位整数除法的限制；kernel 侧据此
+// 只做乘加移位，见 SplitH 的 ScalarFastDivU32。
+inline void CalUintDivMagic(uint64_t c, int64_t& magic, int64_t& shift)
+{
+    uint32_t k = 0;
+    while (k < 31 && (1ULL << k) < c) {
+        k++;
+    }
+    uint64_t m = ((1ULL << (k + 32)) + c - 1) / c - (1ULL << 32);
+    magic = static_cast<int64_t>(m);
+    shift = static_cast<int64_t>(k);
+}
+
 template <typename TilingDataT>
 ge::graphStatus FillCommonTilingData(gert::TilingContext* context, const BaseInput& input,
                                      const CommonComputeInfo& computeInfo)
@@ -345,6 +360,8 @@ ge::graphStatus FillCommonTilingData(gert::TilingContext* context, const BaseInp
     tilingData->inputQueSize = static_cast<int64_t>(computeInfo.inputQueSize);
     tilingData->resQue1Size = static_cast<int64_t>(computeInfo.resQue1Size);
     tilingData->resQue2Size = static_cast<int64_t>(computeInfo.resQue2Size);
+    CalUintDivMagic(input.hIn, tilingData->hInMagic, tilingData->hInShift);
+    CalUintDivMagic(input.hOut, tilingData->hOutMagic, tilingData->hOutShift);
     return ge::GRAPH_SUCCESS;
 }
 
