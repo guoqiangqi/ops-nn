@@ -299,11 +299,29 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
     int64_t numChunksPerRow = 1;
     int64_t blkH = 0;
 
+    // Small-T/large-H shapes need hidden-axis tasks to reach the target AIV
+    // count. This keeps IsCapable's hiddenCanFillAllCores promise true in the
+    // actual launch instead of merely checking it at admission time.
+    int64_t hiddenSlicesNeededForTargetCore = CeilDivHost(coreNumAll_, totalRows_);
+    int64_t maxHiddenSlicesByVector = CeilDivHost(HA, VEC_ALIGN_HOST);
+    int64_t targetHiddenSlices = std::min(hiddenSlicesNeededForTargetCore, maxHiddenSlicesByVector);
+    if (targetHiddenSlices <= 0) {
+        targetHiddenSlices = 1;
+    }
+    bool forceHiddenCoreSplit = targetHiddenSlices > 1;
+
     int64_t rawBlkH = ubUsable / totalPerRowNormalLowerBound;
-    if (rawBlkH <= 0) {
+    int64_t rowParallelCoreNum = std::min(coreNumAll_, totalRows_);
+    if (rowParallelCoreNum <= 0) {
+        rowParallelCoreNum = 1;
+    }
+    int64_t maxRowsPerCore = CeilDivHost(totalRows_, rowParallelCoreNum);
+    if (forceHiddenCoreSplit || rawBlkH <= 0) {
         splitHidden = 1;
     } else {
-        blkH = std::min(rawBlkH, totalRows_);
+        // A balanced row partition never gives one core more than
+        // maxRowsPerCore rows, so reserving a larger tile only wastes UB.
+        blkH = std::min(rawBlkH, maxRowsPerCore);
         if (blkH >= FP32_ALIGN_HOST) {
             blkH = FloorAlignHost(blkH, FP32_ALIGN_HOST);
         }
@@ -359,9 +377,11 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
         }
         int64_t minFixedBytes = AlignUpHost(VEC_ALIGN_HOST * FP32_BYTES_HOST, 32) +
                                 (isWeight_ ? 2 * AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, 32) : 0);
-        if (perElementBytes <= 0 || ubUsable <= minFixedBytes) {
-            return ge::GRAPH_FAILED;
-        }
+        OP_CHECK_IF(perElementBytes <= 0 || ubUsable <= minFixedBytes,
+                    OP_LOGE(tilingContext->GetNodeName(),
+                            "split-hidden UB budget is invalid: ubUsable=%ld, fixedBytes=%ld, perElementBytes=%ld",
+                            ubUsable, minFixedBytes, perElementBytes),
+                    return ge::GRAPH_FAILED);
 
         int64_t rawUbChunkH = (ubUsable - minFixedBytes) / perElementBytes;
         ubChunkH = FloorAlignHost(rawUbChunkH, VEC_ALIGN_HOST);
@@ -379,6 +399,18 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
             OP_LOGE(tilingContext->GetNodeName(), "ubChunkH is invalid, ubUsable=%ld, H=%ld, HA=%ld", ubUsable, H_, HA),
             return ge::GRAPH_FAILED);
 
+        if (forceHiddenCoreSplit) {
+            // Use the largest aligned chunk that still creates enough hidden
+            // tasks to occupy the target cores.
+            int64_t targetChunkH = HA;
+            if (targetHiddenSlices > 1) {
+                targetChunkH = FloorAlignHost((HA - 1) / (targetHiddenSlices - 1), VEC_ALIGN_HOST);
+            }
+            targetChunkH = std::max(targetChunkH, VEC_ALIGN_HOST);
+            targetChunkH = std::min(targetChunkH, HA);
+            ubChunkH = std::min(ubChunkH, targetChunkH);
+        }
+
         numChunksPerRow = CeilDivHost(HA, ubChunkH);
         blkH = 1;
     } else {
@@ -387,12 +419,18 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
     }
 
     int64_t coreNum = coreNumAll_;
-    int64_t rFB = CeilDivHost(totalRows_, coreNum);
-    rFB = CeilDivHost(rFB, blkH) * blkH;
-    if (rFB <= 0) {
-        rFB = 1;
+    int64_t totalTasks = totalRows_;
+    if (splitHidden == 1) {
+        if (numChunksPerRow > 0 && totalRows_ > std::numeric_limits<int64_t>::max() / numChunksPerRow) {
+            totalTasks = std::numeric_limits<int64_t>::max();
+        } else {
+            totalTasks = totalRows_ * numChunksPerRow;
+        }
     }
-    int64_t usedCoreNum = CeilDivHost(totalRows_, rFB);
+    int64_t usedCoreNum = std::min(coreNum, totalTasks);
+    if (usedCoreNum <= 0) {
+        usedCoreNum = 1;
+    }
 
     tiling->coreNumAll = coreNum;
     tiling->totalRows = totalRows_;
@@ -403,16 +441,18 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
     tiling->groupIndexG = groupIndexG_;
     tiling->ubChunkH = ubChunkH;
     tiling->numChunksPerRow = numChunksPerRow;
-    tiling->blockFactor = rFB;
+    // blockFactor stores the actual launched AIV core count. The RegBase
+    // kernel uses it for balanced row ownership and hidden-task strides.
+    tiling->blockFactor = usedCoreNum;
 
     schMode_ = TPL_REGBASE_KERNEL;
 
     OP_LOGD(tilingContext->GetNodeName(),
-            "CalcTilingStrategy: coreNum=%ld, T=%ld, H=%ld, HA=%ld, blkH=%ld, rFB=%ld, usedCores=%ld, splitHidden=%ld, "
-            "ubChunkH=%ld, numChunksPerRow=%ld, isWeight=%ld, isYOrigin=%ld, isGroupIndex=%ld, hasClamp=%ld, "
-            "clampLimit=%.2f, schMode=%ld",
-            coreNum, totalRows_, H_, HA, blkH, rFB, usedCoreNum, splitHidden, ubChunkH, numChunksPerRow, isWeight_,
-            isYOrigin_, isGroupIndex_, hasClamp_, clampLimit_, schMode_);
+            "CalcTilingStrategy: coreNum=%ld, T=%ld, H=%ld, HA=%ld, blkH=%ld, usedCores=%ld, splitHidden=%ld, "
+            "ubChunkH=%ld, numChunksPerRow=%ld, totalTasks=%ld, isWeight=%ld, isYOrigin=%ld, isGroupIndex=%ld, "
+            "hasClamp=%ld, clampLimit=%.2f, schMode=%ld",
+            coreNum, totalRows_, H_, HA, blkH, usedCoreNum, splitHidden, ubChunkH, numChunksPerRow, totalTasks,
+            isWeight_, isYOrigin_, isGroupIndex_, hasClamp_, clampLimit_, schMode_);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -438,17 +478,8 @@ ge::graphStatus SwigluGroupGradArch35Tiling::GetShapeAttrsInfo()
 
 bool SwigluGroupGradArch35Tiling::IsCapable()
 {
-    // Keep ultra-wide, one/two-row weight cases in SIMT. The condition is
-    // deliberately narrow so existing RegBase admission remains unchanged.
-    constexpr int64_t SIMT_ULTRA_WIDE_MAX_ROWS = 2;
-    constexpr int64_t SIMT_ULTRA_WIDE_MIN_H = 256 * 1024;
-    bool ultraWideFewRowsPreferSimt = isWeight_ == 1 && isYOrigin_ == 1 && totalRows_ > 0 &&
-                                      totalRows_ <= SIMT_ULTRA_WIDE_MAX_ROWS && H_ >= SIMT_ULTRA_WIDE_MIN_H;
-    if (ultraWideFewRowsPreferSimt) {
-        return false;
-    }
-
-    // Preserve the library admission policy for every non-target shape.
+    // Preserve the library admission policy. Large-H/small-T shapes admitted
+    // here are expanded over the (row, hiddenChunk) task grid by RegBase.
     bool vectorLaneUsable = H_ >= VL_FP32_ARCH35 / 2;
     bool rowsCanFillAllCores = totalRows_ >= coreNumAll_;
     int64_t hiddenVectorTileNum = CeilDivHost(H_, VEC_ALIGN_HOST);
@@ -498,7 +529,7 @@ ge::graphStatus SwigluGroupGradArch35Tiling::PostTiling()
     if (totalRows_ == 0 || H_ == 0) {
         tilingContext->SetBlockDim(1);
     } else {
-        int64_t usedCoreNum = CeilDivHost(totalRows_, tiling->blockFactor);
+        int64_t usedCoreNum = tiling->blockFactor;
         if (usedCoreNum <= 0) {
             usedCoreNum = 1;
         }

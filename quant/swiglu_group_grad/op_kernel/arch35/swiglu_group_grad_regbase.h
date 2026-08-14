@@ -170,28 +170,16 @@ __aicore__ inline void SwigluGroupGradBase<DataType, HAS_CLAMP, HAS_WEIGHT, HAS_
         blockRowCount_ = 0;
         return;
     }
-    // This tiling stores rFB (the regular rows assigned to one core) in
-    // blockFactor and launches ceil(totalRows / rFB) cores.
-    int64_t rowsPerCore = tilingData->blockFactor;
-    if (rowsPerCore <= 0) {
-        rowsPerCore = 1;
-    }
-    usedCoreNum_ = tilingData->totalRows / rowsPerCore;
-    if (tilingData->totalRows % rowsPerCore != 0) {
-        ++usedCoreNum_;
-    }
+    usedCoreNum_ = tilingData->blockFactor;
     if (usedCoreNum_ <= 0) {
         usedCoreNum_ = 1;
     }
     int64_t blockIndex = GetBlockIdx();
     if (splitHiddenMode_ == 0) {
-        blockRowOffset_ = blockIndex * rowsPerCore;
-        int64_t remainingRows = tilingData->totalRows - blockRowOffset_;
-        if (remainingRows <= 0) {
-            blockRowCount_ = 0;
-        } else {
-            blockRowCount_ = remainingRows < rowsPerCore ? remainingRows : rowsPerCore;
-        }
+        int64_t normalRows = tilingData->totalRows / usedCoreNum_;
+        int64_t tailCoreNum = tilingData->totalRows % usedCoreNum_;
+        blockRowCount_ = normalRows + (blockIndex < tailCoreNum ? 1 : 0);
+        blockRowOffset_ = blockIndex * normalRows + (blockIndex < tailCoreNum ? blockIndex : tailCoreNum);
     } else {
         // The hidden-split path schedules the two-dimensional
         // (row, hiddenChunk) task grid in ProcessHiddenChunks.

@@ -9,8 +9,8 @@
  */
 
 /*!
- * \file swiglu_group_grad_simt_h1_no_regression_v2.h
- * \brief SwigluGroupGrad SIMT H=1 no-regression branch — arch35 Ascend950 (__simt_vf__)
+ * \file swiglu_group_grad_simt.h
+ * \brief SwigluGroupGrad SIMT kernel with an isolated H=1 fast path — arch35 Ascend950 (__simt_vf__)
  *
  * SIMT programming model (per DESIGN.md §14):
  *   - __simt_vf__ per-thread scalar computation, no TPipe/TQue/TBuf
