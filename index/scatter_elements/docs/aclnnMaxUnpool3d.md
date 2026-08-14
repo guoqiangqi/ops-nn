@@ -102,7 +102,7 @@ aclnnStatus aclnnMaxUnpool3d(
           <li>当维度为4时，各维度依次表示N、D、H、W，当维度为5时，各维度依次表示N、C、D、H、W。</li>
         </ul>
       </td>
-      <td class="tg-0pky">FLOAT、FLOAT16、INT16、INT32、INT64、INT8、UINT8、DOUBLE</td>
+      <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16、INT16、INT32、INT64、INT8、UINT8、DOUBLE</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">4-5</td>
       <td class="tg-0pky">√</td>
@@ -162,7 +162,7 @@ aclnnStatus aclnnMaxUnpool3d(
           <li>当维度为4时，各维度依次表示N、D、H、W，当维度为5时，各维度依次表示N、C、D、H、W。</li>
         </ul>
       </td>
-      <td class="tg-0pky">FLOAT、FLOAT16、INT16、INT32、INT64、INT8、UINT8、DOUBLE</td>
+      <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16、INT16、INT32、INT64、INT8、UINT8、DOUBLE</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">4-5</td>
       <td class="tg-0pky">√</td>

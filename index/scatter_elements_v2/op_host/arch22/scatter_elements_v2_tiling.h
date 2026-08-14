@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License")
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -68,6 +68,21 @@ TILING_DATA_FIELD_DEF(uint64_t, updatesDim0);
 TILING_DATA_FIELD_DEF(uint64_t, updatesDim1);
 TILING_DATA_FIELD_DEF(uint64_t, batchSize);
 TILING_DATA_FIELD_DEF(uint64_t, realDim);
+// 分桶散射分支参数（末轴 reduction=none 且 varN >> indicesN 的稀疏大 var 场景）：
+// bktMode 非 0 时启用该分支，其余字段仅在该分支下有效。
+// ★ 这些维度不复用 xDim*/indicesDim*（那几个字段被 IsCacheOpTiling 用作 cache-op 的判定依据，
+//   复用会导致本分支被误判成 cache-op），故另设独立字段，与既有分支零耦合。
+TILING_DATA_FIELD_DEF(uint64_t, bktMode);
+TILING_DATA_FIELD_DEF(uint64_t, bktRows);        // 独立散射行数
+TILING_DATA_FIELD_DEF(uint64_t, bktVarN);        // 每行 var 元素数
+TILING_DATA_FIELD_DEF(uint64_t, bktIndicesN);    // 每行更新元素数
+TILING_DATA_FIELD_DEF(uint64_t, bktTileLen);     // 单个输出 tile 元素数（2 的幂）
+TILING_DATA_FIELD_DEF(uint64_t, bktNumTiles);    // ceil(bktVarN / bktTileLen) = 桶数
+TILING_DATA_FIELD_DEF(uint64_t, bktShift);       // log2(bktTileLen)
+TILING_DATA_FIELD_DEF(uint64_t, bktFifoDepth);   // 每桶 UB FIFO 深度（16 的倍数）
+TILING_DATA_FIELD_DEF(uint64_t, bktStride);      // 每核 GM 桶区容量（条目数）
+TILING_DATA_FIELD_DEF(uint64_t, bktRowsPerCore); // 每核基础行数
+TILING_DATA_FIELD_DEF(uint64_t, bktFrontCore);   // 前 bktFrontCore 个核各多处理 1 行
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2, ScatterElementsV2TilingData)
