@@ -1,3 +1,13 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 #ifndef BN_TRAINING_REDUCE_TILING_PUBLIC_H_
 #define BN_TRAINING_REDUCE_TILING_PUBLIC_H_
 
@@ -60,43 +70,16 @@ struct BNTrainingReducePublicInputs {
 };
 
 struct BNTrainingReducePublicResult {
-    BNTrainingReducePublicStatus status =
-        BNTrainingReducePublicStatus::UNIMPLEMENTED;
-    BNTrainingReduceEmptyKind emptyKind =
-        BNTrainingReduceEmptyKind::NORMAL;
+    BNTrainingReducePublicStatus status = BNTrainingReducePublicStatus::UNIMPLEMENTED;
     int64_t tilingKey = std::numeric_limits<int64_t>::min();
     uint32_t blockDim = std::numeric_limits<uint32_t>::max();
     size_t workspaceSize = std::numeric_limits<size_t>::max();
     int32_t scheduleMode = -1;
-    bool ubGatePassed = false;
-    bool cacheGatePassed = false;
     BNTrainingReduceTilingData tilingData = {};
 };
 
-// Side-effect-free Host Tiling implementation shared by the runtime glue and
-// the public TilingUT.
-BNTrainingReducePublicResult ComputeBNTrainingReducePublicTiling(
-    const BNTrainingReducePublicInputs& inputs);
-
-// Branch-0 Normal Tail-A implementation seam.
-BNTrainingReducePublicResult ComputeBNTrainingReduceBranch0Tiling(
-    const BNTrainingReducePublicInputs& inputs);
-
-// Branch-1 Group Tail-A implementation seam.
-BNTrainingReducePublicResult ComputeBNTrainingReduceBranch1Tiling(
-    const BNTrainingReducePublicInputs& inputs);
-
-// Branch-2 Empty implementation seam.
-BNTrainingReducePublicResult ComputeBNTrainingReduceBranch2Tiling(
-    const BNTrainingReducePublicInputs& inputs);
-
-// Branch-4 Normal Tail-R implementation seam.
-BNTrainingReducePublicResult ComputeBNTrainingReduceBranch4Tiling(
-    const BNTrainingReducePublicInputs& inputs);
-
-// Branch-5 Group Tail-R implementation seam.
-BNTrainingReducePublicResult ComputeBNTrainingReduceBranch5Tiling(
-    const BNTrainingReducePublicInputs& inputs);
+// Side-effect-free Host Tiling implementation used by the runtime glue.
+BNTrainingReducePublicResult ComputeBNTrainingReducePublicTiling(const BNTrainingReducePublicInputs& inputs);
 
 } // namespace optiling
 

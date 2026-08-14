@@ -19,7 +19,6 @@
 #include "op_common/log/log.h"
 #include "register/op_impl_registry.h"
 
-#include "../../op_kernel/arch35/bn_training_reduce_struct.h"
 #include "../../op_kernel/arch35/bn_training_reduce_tiling_data.h"
 
 namespace optiling {
@@ -78,13 +77,10 @@ bool TryBuildSmallRConfig(const BNTrainingReducePublicInputs& inputs, BNTraining
     const int32_t bigCores = static_cast<int32_t>(tileCount % usedCores);
 
     result.status = BNTrainingReducePublicStatus::SUCCESS;
-    result.emptyKind = BNTrainingReduceEmptyKind::NORMAL;
     result.tilingKey = 6;
     result.blockDim = static_cast<uint32_t>(usedCores);
     result.workspaceSize = inputs.systemWorkspaceSize;
     result.scheduleMode = 0;
-    result.ubGatePassed = true;
-    result.cacheGatePassed = true;
     auto& td = result.tilingData;
     td.axisNum = 2;
     for (int32_t i = 0; i < MAX_PATTERN_RANK; ++i) {
