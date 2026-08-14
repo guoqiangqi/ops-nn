@@ -1335,9 +1335,6 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
 
                 CopyOutResult(cl0, y, extendParams, mIdxStart_ + mOff, curM, curMAlign, 1, static_cast<uint32_t>(hwOut));
             }
-
-            SetFlag<HardEvent::FIX_MTE2>(static_cast<event_t>(0));
-            WaitFlag<HardEvent::FIX_MTE2>(static_cast<event_t>(0));
         } else {
             LoadWeightL1ForGroup(filter, groupIter);
             LoadBiasScaleL1ForGroup(bias, extendParams, groupIter);
