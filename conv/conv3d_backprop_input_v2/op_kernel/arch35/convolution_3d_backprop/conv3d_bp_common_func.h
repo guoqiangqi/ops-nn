@@ -31,8 +31,7 @@ constexpr event_t EVENT_ID_L1_B1_PONG = static_cast<event_t>(3);
 template <class Intf>
 __aicore__ inline LocalTensor<typename Intf::SrcAT> GetA1TbufByFlag(Intf* self, bool flag)
 {
-    return flag ? self->ctx.a1Ping_.template Get<typename Intf::SrcAT>() :
-                  self->ctx.a1Pong_.template Get<typename Intf::SrcAT>();
+    return flag ? self->ctx.a1Ping_ : self->ctx.a1Pong_;
 }
 
 __aicore__ inline event_t GetA1EventIdByFlag(bool flag) { return flag ? EVENT_ID_L1_A1_PING : EVENT_ID_L1_A1_PONG; }
@@ -42,8 +41,7 @@ __aicore__ inline event_t GetB1EventIdByFlag(bool flag) { return flag ? EVENT_ID
 template <class Intf>
 __aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1TbufByFlag(Intf* self, bool flag)
 {
-    return flag ? self->ctx.b1Ping_.template Get<typename Intf::SrcBT>() :
-                  self->ctx.b1Pong_.template Get<typename Intf::SrcBT>();
+    return flag ? self->ctx.b1Ping_ : self->ctx.b1Pong_;
 }
 } // namespace Convolution3DBackpropFunc
 

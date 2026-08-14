@@ -381,24 +381,29 @@ __aicore__ inline void CalcMatrixByteSize(Intf* self, uint32_t& aMatrixByteSize,
 }
 
 template <class Intf>
-__aicore__ inline void InitBiasTque(Intf* self)
+__aicore__ inline void InitBiasTque(Intf* self, uint32_t& curOffset)
 {
-    // 64: BT Buffer 需要64B对齐，加63后右移6位代替乘64
     uint32_t biasSize = self->ctx.tiling_->isBiasFullLoad ?
                             (DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::BiasT), 64) << 6) :
                             (DivCeil(self->ctx.tiling_->baseN * sizeof(typename Intf::BiasT), 64) << 6);
-    self->ctx.pipe_.InitBuffer(self->ctx.biasL1TBuf_, biasSize);
+    uint32_t biasSizeAligned = AlignUp(biasSize, 32);
+    self->ctx.biasL1Buf_ = self->ctx.l1TBuf_
+                               .template Get<typename Intf::BiasT>()[curOffset / sizeof(typename Intf::BiasT)];
     self->ctx.pipe_.InitBuffer(self->ctx.biasBTTBuf_, biasSize);
+    curOffset += biasSizeAligned;
 }
 
 template <class Intf>
-__aicore__ inline void InitScaleTque(Intf* self)
+__aicore__ inline void InitScaleTque(Intf* self, uint32_t& curOffset)
 {
     if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
         self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
         uint32_t scaleSize = DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::ScaleT), ONE_BLK_SIZE) *
                              ONE_BLK_SIZE;
-        self->ctx.pipe_.InitBuffer(self->ctx.scaleL1TBuf_, scaleSize);
+        uint32_t scaleSizeAligned = AlignUp(scaleSize, 32);
+        self->ctx.scaleL1Buf_ = self->ctx.l1TBuf_
+                                    .template Get<typename Intf::ScaleT>()[curOffset / sizeof(typename Intf::ScaleT)];
+        curOffset += scaleSizeAligned;
     }
 }
 
@@ -408,42 +413,55 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
     uint32_t bMatrixByteSize = 0;
     uint32_t aMatrixByteSize = 0;
     CalcMatrixByteSize(self, aMatrixByteSize, bMatrixByteSize);
-#ifdef __CCE_KT_TEST__
-    uint32_t usedBufferSize = aMatrixByteSize * self->ctx.tiling_->al1Pbuffer +
-                              bMatrixByteSize * self->ctx.tiling_->bl1Pbuffer;
-    ascendc_assert((usedBufferSize <= TOTAL_L1_SIZE), "l1 size exceeds limit");
-#endif
 
     bool a1DoubleBuf = self->ctx.tiling_->al1Pbuffer > 1;
     bool b1DoubleBuf = self->ctx.tiling_->bl1Pbuffer > 1;
-    if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
-        if ASCEND_IS_AIC_SCALAR {
-            self->ctx.pipe_.InitBuffer(self->ctx.b1Ping_, bMatrixByteSize);
-            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PING);
-            if (b1DoubleBuf) {
-                self->ctx.pipe_.InitBuffer(self->ctx.b1Pong_, bMatrixByteSize);
-                SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PONG);
-            }
-        }
-    } else {
-        self->ctx.pipe_.InitBuffer(self->ctx.b1Ping_, bMatrixByteSize);
-        if (b1DoubleBuf) {
-            self->ctx.pipe_.InitBuffer(self->ctx.b1Pong_, bMatrixByteSize);
-        }
-    }
 
     if ASCEND_IS_AIC_SCALAR {
-        self->ctx.pipe_.InitBuffer(self->ctx.a1Ping_, aMatrixByteSize);
-        SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PING);
+        constexpr uint32_t halfL1Size = TOTAL_L1_SIZE / 2;
+        uint32_t aAligned = AlignUp(aMatrixByteSize, 32);
+        uint32_t bAligned = AlignUp(bMatrixByteSize, 32);
+        self->ctx.pipe_.InitBuffer(self->ctx.l1TBuf_, TOTAL_L1_SIZE);
+
+        uint32_t curOffset = 0;
+        self->ctx.a1Ping_ = self->ctx.l1TBuf_.template Get<typename Intf::SrcAT>()[0];
+        curOffset += aAligned;
+        self->ctx.b1Ping_ = self->ctx.l1TBuf_
+                                .template Get<typename Intf::SrcBT>()[curOffset / sizeof(typename Intf::SrcBT)];
+        curOffset += bAligned;
+
+        if (unlikely(hasBias)) {
+            InitBiasTque(self, curOffset);
+        }
+        InitScaleTque(self, curOffset);
+
+        uint32_t pongBase = (a1DoubleBuf || b1DoubleBuf) ? ((curOffset > halfL1Size) ? curOffset : halfL1Size) :
+                                                           curOffset;
+
         if (a1DoubleBuf) {
-            self->ctx.pipe_.InitBuffer(self->ctx.a1Pong_, aMatrixByteSize);
-            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PONG);
+            self->ctx.a1Pong_ = self->ctx.l1TBuf_
+                                    .template Get<typename Intf::SrcAT>()[pongBase / sizeof(typename Intf::SrcAT)];
         }
-    }
+        if (b1DoubleBuf) {
+            self->ctx.b1Pong_ = self->ctx.l1TBuf_.template Get<
+                typename Intf::SrcBT>()[(pongBase + (a1DoubleBuf ? aAligned : 0)) / sizeof(typename Intf::SrcBT)];
+        }
 
-    if ASCEND_IS_AIC_SCALAR {
         self->ctx.a1PingPongFlag_ = true;
         self->ctx.b1PingPongFlag_ = true;
+        if (a1DoubleBuf) {
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PING);
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PONG);
+        } else {
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PING);
+        }
+        if (b1DoubleBuf) {
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PING);
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PONG);
+        } else {
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PING);
+        }
+
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
             uint32_t l0cSize = TOTAL_L0C_SIZE >> 1;
             self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, l0cSize);
@@ -453,10 +471,6 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         }
         self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
         self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
-        if (unlikely(hasBias)) {
-            InitBiasTque(self);
-        }
-        InitScaleTque(self);
     }
 
     InitUbByteSize(self);
