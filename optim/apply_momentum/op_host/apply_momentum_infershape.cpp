@@ -17,7 +17,6 @@
 #include "op_host/infershape_elewise_util.h"
 
 using namespace ge;
-static constexpr size_t VAR_INDEX = 0;
 
 namespace ops {
 static ge::graphStatus InferShapeForApplyMomentum(gert::InferShapeContext* context)
@@ -33,11 +32,5 @@ static ge::graphStatus InferShapeForApplyMomentum(gert::InferShapeContext* conte
     return ret;
 }
 
-static graphStatus InferDataTypeForApplyMomentum(gert::InferDataTypeContext* context)
-{
-    context->SetOutputDataType(VAR_INDEX, context->GetInputDataType(VAR_INDEX));
-    return GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(ApplyMomentum).InferShape(InferShapeForApplyMomentum).InferDataType(InferDataTypeForApplyMomentum);
+IMPL_OP_INFERSHAPE(ApplyMomentum).InferShape(InferShapeForApplyMomentum);
 } // namespace ops

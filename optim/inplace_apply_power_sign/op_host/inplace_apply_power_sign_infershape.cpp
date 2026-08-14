@@ -17,7 +17,6 @@
 
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
-#include "exe_graph/runtime/infer_datatype_context.h"
 #include "log/log.h"
 
 using namespace ge;
@@ -52,21 +51,6 @@ static ge::graphStatus InferShape4InplaceApplyPowerSign(gert::InferShapeContext*
     return ge::GRAPH_SUCCESS;
 }
 
-// GE IR graph mode calls InferDtypeByRegisteredFuncOrRule during InferShapePass;
-// without a registered InferDataType it fails with "Can not find ... custom
-// infer_datatype func". var/m are in-place outputs, so each output dtype
-// mirrors its corresponding input dtype.
-static ge::graphStatus InferDataType4InplaceApplyPowerSign(gert::InferDataTypeContext* context)
-{
-    context->SetOutputDataType(OUT_VAR, context->GetInputDataType(IDX_VAR));
-    context->SetOutputDataType(OUT_M, context->GetInputDataType(IDX_M));
-    return ge::GRAPH_SUCCESS;
-}
-
 IMPL_OP_INFERSHAPE(InplaceApplyPowerSign).InferShape(InferShape4InplaceApplyPowerSign);
-
-// CANN 9.0.0 has no dedicated IMPL_OP_INFERDATATYPE macro; register datatype
-// inference via the generic IMPL_OP macro, coexisting with IMPL_OP_INFERSHAPE.
-IMPL_OP(InplaceApplyPowerSign).InferDataType(InferDataType4InplaceApplyPowerSign);
 
 } // namespace ops

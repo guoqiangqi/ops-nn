@@ -27,7 +27,6 @@
 
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
-#include "exe_graph/runtime/infer_datatype_context.h"
 #include "op_common/log/log.h"
 
 using namespace ge;
@@ -72,16 +71,7 @@ static ge::graphStatus InferShape4InplaceApplyAdagradV2(gert::InferShapeContext*
     return ge::GRAPH_SUCCESS;
 }
 
-// 输出 dtype 跟随输入：var(0)→output var(0)，accum(1)→output accum(1)
-static ge::graphStatus InferDataType4InplaceApplyAdagradV2(gert::InferDataTypeContext* context)
-{
-    context->SetOutputDataType(0, context->GetInputDataType(0));
-    context->SetOutputDataType(1, context->GetInputDataType(1));
-    return ge::GRAPH_SUCCESS;
-}
-
 IMPL_OP_INFERSHAPE(InplaceApplyAdagradV2)
-    .InferShape(InferShape4InplaceApplyAdagradV2)
-    .InferDataType(InferDataType4InplaceApplyAdagradV2);
+    .InferShape(InferShape4InplaceApplyAdagradV2);
 
 } // namespace ops

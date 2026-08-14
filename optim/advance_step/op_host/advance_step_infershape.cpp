@@ -56,21 +56,5 @@ static ge::graphStatus InferShape4AdvanceStep(gert::InferShapeContext* context)
     return GRAPH_SUCCESS;
 }
 
-static graphStatus InferDataType4AdvanceStep(gert::InferDataTypeContext* context)
-{
-    OP_LOGD(context, "Begin to do InferDataType4AdvanceStep");
-
-    auto input_dtype = context->GetInputDataType(IDX_0);
-
-    context->SetOutputDataType(IDX_0, input_dtype);
-    context->SetOutputDataType(IDX_1, input_dtype);
-    context->SetOutputDataType(IDX_2, input_dtype);
-    context->SetOutputDataType(IDX_3, input_dtype);
-
-    OP_LOGD(context, "End to do InferDataType4AdvanceStep");
-
-    return GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(AdvanceStep).InferShape(InferShape4AdvanceStep).InferDataType(InferDataType4AdvanceStep);
+IMPL_OP_INFERSHAPE(AdvanceStep).InferShape(InferShape4AdvanceStep);
 } // namespace ops
