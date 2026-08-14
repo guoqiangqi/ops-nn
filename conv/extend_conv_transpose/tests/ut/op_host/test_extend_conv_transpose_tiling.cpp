@@ -345,7 +345,7 @@ const string COMPILE_INFO_STR_FUSE = R"({"_pattern": "Extend_conv_transpose", "t
                           "intrinsic_fix_pipe_l0c2out_f322bf16": true,
                           "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": true,
                           "Intrinsic_fix_pipe_pre_conv_cast": true,
-                          "Intrinsic_data_move_l12bt": true,
+                          "Intrinsic_data_move_l12bt": true, "socVersion": "Ascend950",
                           "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 1048576,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 8,
                           "cube_core_cnt": 8, "vector_core_cnt": 8, "core_type_list": "CubeCore,VectorCore"}
@@ -625,7 +625,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      true,
      8,
      16777218,
-     "1 1 1 1 1 1 8 1 1 2 2 2 1 16 4 4 1 0 0 1 0 0 2 1 128 64 32 16 4 8 1 2 1 32 60 1 64 120 1 2 2 4 4 1 2 2 0 0 0 0 0 "
+     "1 1 1 1 1 1 8 1 1 2 2 1 1 16 4 4 1 0 0 1 0 1 2 1 128 64 32 16 4 8 1 2 1 32 60 1 64 120 1 2 2 4 4 1 2 2 0 0 0 0 0 "
      "0 0 1 1 1 1 1 1 1 1 16 32 1 960 32 32 2 2 1 1 960 0 0 0 0 0 0 0 0 0 2 2 63 119 4 4 42 "},
 
     {"net_ndhwc_a16w8_2_fp16_stride_2",
