@@ -43,6 +43,7 @@ const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_BUILT_IN = {
 static constexpr size_t DIM_LEN_MIN = 2;
 static constexpr size_t DIM_LEN_MAX = 3;
 static constexpr size_t DIM_LEN_MAX_RELU = 6;
+static constexpr float FUSED_MATMUL_DEFAULT_SCALE_VALUE = 1.0F;
 
 static const std::vector<const char*> kAllSupportedOpTypes = {"",         "16cast32",  "add", "mul",
                                                               "gelu_erf", "gelu_tanh", "relu"};
@@ -328,33 +329,52 @@ static inline bool CheckShape(const aclTensor* x, const aclTensor* x2, const acl
     return true;
 }
 
-static bool CheckOptionalScale(const aclTensor* scaleOptional, const char* name)
+static bool HasNonDefaultScale(const aclScalar* scaleOptional)
+{
+    return scaleOptional != nullptr && scaleOptional->ToFloat() != FUSED_MATMUL_DEFAULT_SCALE_VALUE;
+}
+
+static bool CheckScaleParam(const aclTensor* x, const aclScalar* scaleOptional, const char* name)
 {
     if (scaleOptional == nullptr) {
         return true;
     }
-    auto dataType = scaleOptional->GetDataType();
-    if (dataType != DataType::DT_FLOAT && dataType != DataType::DT_FLOAT16 && dataType != DataType::DT_BF16) {
+    // For low-precision matmul, a scale is either the input dtype or FP32:
+    // FP16 input accepts FP16/FP32, and BF16 input accepts BF16/FP32.
+    const auto inputType = x->GetDataType();
+    const bool isLowPrecisionInput = inputType == DataType::DT_FLOAT16 || inputType == DataType::DT_BF16;
+    const auto scaleType = scaleOptional->GetDataType();
+    if (scaleType != DataType::DT_FLOAT && scaleType != DataType::DT_FLOAT16 && scaleType != DataType::DT_BF16) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s only supports float32, float16 or bfloat16.", name);
         return false;
     }
-    if (scaleOptional->GetViewShape().GetShapeSize() != 1) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s must be a scalar or one-element tensor.", name);
+    if (isLowPrecisionInput && scaleType != DataType::DT_FLOAT && scaleType != inputType) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "alpha and beta dtype must match x dtype or be FP32; supported scale dtypes are FP16, BF16 and FP32.");
         return false;
     }
     return true;
 }
 
+static bool CheckScaleParams(const aclTensor* x, const aclScalar* alphaOptional, const aclScalar* betaOptional)
+{
+    if (alphaOptional != nullptr && betaOptional != nullptr &&
+        alphaOptional->GetDataType() != betaOptional->GetDataType()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "alpha and beta must have the same dtype when both are provided.");
+        return false;
+    }
+    return CheckScaleParam(x, alphaOptional, "alphaOptional") && CheckScaleParam(x, betaOptional, "betaOptional");
+}
+
 static bool CheckFmmWithScaleAddScenario(const aclTensor* x, const aclTensor* x2, const aclTensor* bias,
-                                         const aclTensor* x3, const aclTensor* alphaOptional,
-                                         const aclTensor* betaOptional, const char* fusedOpType, const aclTensor* y)
+                                         const aclTensor* x3, const char* fusedOpType, const aclTensor* y)
 {
     if (std::strcmp(fusedOpType, "add") != 0) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Alpha or beta input is only supported when fusedOpType is add.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Alpha or beta scale is only supported when fusedOpType is add.");
         return false;
     }
     if (!IsNpuArch3510Series()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Alpha or beta input is only supported on Ascend 950.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Alpha or beta scale is only supported on Ascend 950.");
         return false;
     }
     if (bias != nullptr) {
@@ -367,11 +387,10 @@ static bool CheckFmmWithScaleAddScenario(const aclTensor* x, const aclTensor* x2
     }
     auto dataType = x->GetDataType();
     if ((dataType != DataType::DT_FLOAT16 && dataType != DataType::DT_BF16) || x2->GetDataType() != dataType ||
-        x3->GetDataType() != dataType || y->GetDataType() != dataType ||
-        (alphaOptional != nullptr && alphaOptional->GetDataType() != dataType) ||
-        (betaOptional != nullptr && betaOptional->GetDataType() != dataType)) {
+        x3->GetDataType() != dataType || y->GetDataType() != dataType) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "The scale_add scenario requires x, x2, x3, y, alpha and beta to have the same FP16 or BF16 dtype.");
+                "The scale_add scenario requires x, x2, x3 and y to have the same FP16 or BF16 dtype; "
+                "alpha and beta must use the same dtype, which must be that dtype or FP32.");
         return false;
     }
     if (IsTransposeLastTwoDims(x) || IsTransposeLastTwoDims(x2)) {
@@ -405,7 +424,7 @@ static bool CheckFmmWithScaleAddScenario(const aclTensor* x, const aclTensor* x2
 }
 
 static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* x2, const aclTensor* bias, const aclTensor* x3,
-                               const aclTensor* alphaOptional, const aclTensor* betaOptional, const char* fusedOpType,
+                               const aclScalar* alphaOptional, const aclScalar* betaOptional, const char* fusedOpType,
                                int8_t cubeMathType, const aclTensor* y)
 {
     // 检验fusedOpType类型是否合法
@@ -427,11 +446,9 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* x2, const ac
     // 5. 检查cubeMathType
     CHECK_RET(CheckMathType(x, x2, cubeMathType), ACLNN_ERR_PARAM_INVALID);
 
-    CHECK_RET(CheckOptionalScale(alphaOptional, "alphaOptional"), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckOptionalScale(betaOptional, "betaOptional"), ACLNN_ERR_PARAM_INVALID);
-    if (alphaOptional != nullptr || betaOptional != nullptr) {
-        CHECK_RET(CheckFmmWithScaleAddScenario(x, x2, bias, x3, alphaOptional, betaOptional, fusedOpType, y),
-                  ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckScaleParams(x, alphaOptional, betaOptional), ACLNN_ERR_PARAM_INVALID);
+    if (HasNonDefaultScale(alphaOptional) || HasNonDefaultScale(betaOptional)) {
+        CHECK_RET(CheckFmmWithScaleAddScenario(x, x2, bias, x3, fusedOpType, y), ACLNN_ERR_PARAM_INVALID);
     }
 
     return ACLNN_SUCCESS;
@@ -549,20 +566,22 @@ static const aclTensor* BuildSplitFusedMatMulGraph(const aclTensor* x, const acl
 }
 
 static const aclTensor* BuildDirectFusedMatMulOutput(const aclTensor* x, const aclTensor* x2, const aclTensor* bias,
-                                                     const aclTensor* x3, const aclTensor* alpha, const aclTensor* beta,
-                                                     const aclTensor* y, const MmOpInfo& mmOpInfo,
-                                                     const char* fusedOpType, int64_t innerPrecise,
-                                                     aclOpExecutor* executor)
+                                                     const aclTensor* x3, float alpha, float beta, const aclTensor* y,
+                                                     const MmOpInfo& mmOpInfo, const char* fusedOpType,
+                                                     int64_t innerPrecise, aclOpExecutor* executor)
 {
     const aclTensor* mmOut = nullptr;
-    if (std::strcmp(fusedOpType, "16cast32") == 0) {
-        mmOut = l0op::FusedMatMul16Cast32(x, x2, bias, x3, alpha, beta, mmOpInfo.shapeInfo.transposeX1,
+    if (std::strcmp(fusedOpType, "scale_add") == 0) {
+        mmOut = l0op::FusedMatMulWithScaleAddNd(x, x2, bias, x3, alpha, beta, mmOpInfo.shapeInfo.transposeX1,
+                                                mmOpInfo.shapeInfo.transposeX2, mmOpInfo.enableHf32, innerPrecise,
+                                                executor);
+    } else if (std::strcmp(fusedOpType, "16cast32") == 0) {
+        mmOut = l0op::FusedMatMul16Cast32(x, x2, bias, x3, mmOpInfo.shapeInfo.transposeX1,
                                           mmOpInfo.shapeInfo.transposeX2, mmOpInfo.enableHf32, fusedOpType,
                                           innerPrecise, executor);
     } else {
-        mmOut = l0op::FusedMatMulNd(x, x2, bias, x3, alpha, beta, mmOpInfo.shapeInfo.transposeX1,
-                                    mmOpInfo.shapeInfo.transposeX2, mmOpInfo.enableHf32, fusedOpType, innerPrecise,
-                                    executor);
+        mmOut = l0op::FusedMatMulNd(x, x2, bias, x3, mmOpInfo.shapeInfo.transposeX1, mmOpInfo.shapeInfo.transposeX2,
+                                    mmOpInfo.enableHf32, fusedOpType, innerPrecise, executor);
     }
     CHECK_RET(mmOut != nullptr, nullptr);
     // output cast
@@ -575,9 +594,9 @@ static const aclTensor* BuildDirectFusedMatMulOutput(const aclTensor* x, const a
 }
 
 static const aclTensor* BuildDirectFusedMatMulGraph(const aclTensor* x, const aclTensor* x2, const aclTensor* bias,
-                                                    const aclTensor* x3, const aclTensor* alpha, const aclTensor* beta,
-                                                    const aclTensor* y, MmOpInfo mmOpInfo, const char* fusedOpType,
-                                                    int8_t cubeMathType, bool hasScaleInput, aclOpExecutor* executor)
+                                                    const aclTensor* x3, float alpha, float beta, const aclTensor* y,
+                                                    MmOpInfo mmOpInfo, const char* fusedOpType, int8_t cubeMathType,
+                                                    bool hasScaleInput, aclOpExecutor* executor)
 {
     auto selfCastOut = x;
     bool selfCastRes = ContiguousAndCast(x, selfCastOut, mmOpInfo.shapeInfo.transposeX1,
@@ -627,9 +646,9 @@ static const aclTensor* BuildDirectFusedMatMulGraph(const aclTensor* x, const ac
 }
 
 static const aclTensor* BuildFusedMatMulGraph(const aclTensor* x, const aclTensor* x2, const aclTensor* bias,
-                                              const aclTensor* x3, const aclTensor* alpha, const aclTensor* beta,
-                                              const aclTensor* y, const char* fusedOpType, int8_t cubeMathType,
-                                              bool hasScaleInput, aclOpExecutor* executor)
+                                              const aclTensor* x3, float alpha, float beta, const aclTensor* y,
+                                              const char* fusedOpType, int8_t cubeMathType, bool hasScaleInput,
+                                              aclOpExecutor* executor)
 {
     // 空tensor 处理，对于非16Cast32放开空tensor
     bool allowEmptyTensor = IsInSupportedOpTypes(fusedOpType, kSupportedEmptyTensorOpTypes);
@@ -681,7 +700,8 @@ aclnnStatus aclnnFusedMatmulGetWorkspaceSize(const aclTensor* x1, const aclTenso
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 构造fusedmatmul计算器
-    auto matmulOut = BuildFusedMatMulGraph(x1, x2, bias, x3, nullptr, nullptr, y, fusedOpType, cubeMathType, false,
+    auto matmulOut = BuildFusedMatMulGraph(x1, x2, bias, x3, FUSED_MATMUL_DEFAULT_SCALE_VALUE,
+                                           FUSED_MATMUL_DEFAULT_SCALE_VALUE, y, fusedOpType, cubeMathType, false,
                                            uniqueExecutor.get());
     CHECK_RET(matmulOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     if (matmulOut->IsEmpty()) {
@@ -706,8 +726,8 @@ aclnnStatus aclnnFusedMatmul(void* workspace, uint64_t workspaceSize, aclOpExecu
 }
 
 aclnnStatus aclnnFusedMatmulV2GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias,
-                                               const aclTensor* x3, const aclTensor* alphaOptional,
-                                               const aclTensor* betaOptional, const char* fusedOpType,
+                                               const aclTensor* x3, const aclScalar* alphaOptional,
+                                               const aclScalar* betaOptional, const char* fusedOpType,
                                                int8_t cubeMathType, const aclTensor* y, uint64_t* workspaceSize,
                                                aclOpExecutor** executor)
 {
@@ -719,8 +739,10 @@ aclnnStatus aclnnFusedMatmulV2GetWorkspaceSize(const aclTensor* x1, const aclTen
     auto ret = CheckParams(x1, x2, bias, x3, alphaOptional, betaOptional, fusedOpType, cubeMathType, y);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    const bool hasScaleInput = alphaOptional != nullptr || betaOptional != nullptr;
-    auto matmulOut = BuildFusedMatMulGraph(x1, x2, bias, x3, alphaOptional, betaOptional, y, fusedOpType, cubeMathType,
+    const float alphaValue = alphaOptional == nullptr ? FUSED_MATMUL_DEFAULT_SCALE_VALUE : alphaOptional->ToFloat();
+    const float betaValue = betaOptional == nullptr ? FUSED_MATMUL_DEFAULT_SCALE_VALUE : betaOptional->ToFloat();
+    const bool hasScaleInput = HasNonDefaultScale(alphaOptional) || HasNonDefaultScale(betaOptional);
+    auto matmulOut = BuildFusedMatMulGraph(x1, x2, bias, x3, alphaValue, betaValue, y, fusedOpType, cubeMathType,
                                            hasScaleInput, uniqueExecutor.get());
     CHECK_RET(matmulOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     if (matmulOut->IsEmpty()) {

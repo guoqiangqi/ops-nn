@@ -26,17 +26,18 @@ constexpr size_t INPUT_X1_IDX = 0UL;
 constexpr size_t INPUT_X2_IDX = 1UL;
 constexpr size_t INPUT_BIAS_IDX = 2UL;
 constexpr size_t INPUT_X3_IDX = 3UL;
-constexpr size_t INPUT_ALPHA_IDX = 4UL;
-constexpr size_t INPUT_BETA_IDX = 5UL;
 
 constexpr size_t ATTR_TRANS_X1_IDX = 0UL;
 constexpr size_t ATTR_TRANS_X2_IDX = 1UL;
 constexpr size_t ATTR_ENABLE_HF32_IDX = 2UL;
 constexpr size_t ATTR_OP_TYPE_IDX = 3UL;
 constexpr size_t ATTR_INNER_PRECISE_IDX = 4UL;
+constexpr size_t ATTR_ALPHA_IDX = 5UL;
+constexpr size_t ATTR_BETA_IDX = 6UL;
 
 constexpr size_t TRANS_MODE_BIT_WIDTH = 4UL;
 constexpr size_t FUSED_MATMUL_MATMUL_DIM_NUM = 2UL;
+constexpr size_t FUSED_MATMUL_BATCH_MATMUL_DIM_NUM = 3UL;
 constexpr int64_t INNER_PRECISE_HIGH_PRECISION = 0L;
 constexpr int64_t INNER_PRECISE_HIGH_PERFORMANCE = 1L;
 
