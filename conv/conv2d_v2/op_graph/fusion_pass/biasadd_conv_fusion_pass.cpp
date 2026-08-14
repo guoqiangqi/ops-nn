@@ -95,6 +95,8 @@ bool NormalizeConstShape(const TensorDesc &convOutputDesc, const TensorDesc &bia
             } else {
                 return false;
             }
+            // 保留原因B：desc 不完整（format 已设而 origin shape 为空）时旧代码此处为无界索引，
+            // 越界判断与 Cout 条件合并表达。
             if (channelIndex >= outputDims.size() || dims[0] != outputDims[channelIndex]) {
                 return false;
             }
@@ -145,10 +147,11 @@ bool CheckConstBias(const GNode &conv, const GNode &addNode, const AscendString 
 {
     Tensor tensor;
     TensorDesc convOutputDesc;
+    // 保留原因A+B：旧代码对 weights 为空有同样拒绝；实际存在 Const 节点无 value payload
+    // 导致取数失败的场景（UT p0ConstMissingPayloadMustNotFuse）。
     FUSION_PASS_CHECK(addNode.GetInputConstData(1, tensor) != GRAPH_SUCCESS,
         OP_LOGE(FUSION_NAME, "Get Const bias data failed."), return false);
-    FUSION_PASS_CHECK(conv.GetOutputDesc(0, convOutputDesc) != GRAPH_SUCCESS,
-        OP_LOGE(FUSION_NAME, "Get Conv output desc for Const bias failed."), return false);
+    conv.GetOutputDesc(0, convOutputDesc);
     std::vector<int64_t> normalizedShape;
     FUSION_PASS_CHECK(!NormalizeConstShape(convOutputDesc, tensor.GetTensorDesc(), convType, normalizedShape),
         OP_LOGD(FUSION_NAME, "Const bias shape, Cout or format does not meet fusion requirements."), return false);
@@ -179,8 +182,7 @@ bool CheckPlaceholderBias(const GNode &conv, const GNode &addNode, const AscendS
     source->GetType(sourceType);
     FUSION_PASS_CHECK(sourceType != "Data",
         OP_LOGD(FUSION_NAME, "Placeholder bias is not direct Data, no fusion."), return false);
-    FUSION_PASS_CHECK(source->GetOutputDesc(0, desc) != GRAPH_SUCCESS,
-        OP_LOGE(FUSION_NAME, "Get Placeholder bias output desc failed."), return false);
+    source->GetOutputDesc(0, desc);
     const auto dims = desc.GetShape().GetDims();
     FUSION_PASS_CHECK(dims.size() != 1U,
         OP_LOGD(FUSION_NAME, "Placeholder bias rank is not one, no fusion."), return false);
@@ -200,6 +202,7 @@ bool CheckPlaceholderBias(const GNode &conv, const GNode &addNode, const AscendS
 bool CheckReshapeBias(const GNode &reshape)
 {
     const auto biasSource = reshape.GetInDataNodesAndPortIndexs(0).first;
+    // 保留原因A：旧代码对 bias 输入 anchor 做过判空后再使用。
     FUSION_PASS_CHECK(biasSource == nullptr,
         OP_LOGD(FUSION_NAME, "Reshape bias source node is null, no fusion."), return false);
     FUSION_PASS_CHECK(!IsConstCandidate(reshape, 0),
@@ -208,18 +211,18 @@ bool CheckReshapeBias(const GNode &reshape)
         OP_LOGD(FUSION_NAME, "Reshape shape is an additional Const candidate, no fusion."), return false);
     Tensor tensor;
     TensorDesc reshapeInputDesc;
+    TensorDesc biasOutputDesc;
+    // 保留原因A+B：同 CheckConstBias，旧代码拒绝空 weights；Const 无 payload 场景实测可达。
     FUSION_PASS_CHECK(reshape.GetInputConstData(0, tensor) != GRAPH_SUCCESS,
         OP_LOGE(FUSION_NAME, "Get Reshape bias Const data failed."), return false);
-    // 实际场景中存在输入合法但 GetInputDesc 失败或 shape 为空的情况，此时回退读取 bias 源节点的输出 desc。
+    biasSource->GetOutputDesc(0, biasOutputDesc);
+    // 保留原因B：实际场景中存在输入合法但 GetInputDesc 失败或 shape 为空的情况，
+    // 此时回退读取 bias 源节点的输出 desc（UT p0RModeMissingReshapeOutputDescMustFuse）。
     if (reshape.GetInputDesc(0, reshapeInputDesc) != GRAPH_SUCCESS ||
         reshapeInputDesc.GetShape().GetDims().empty()) {
-        FUSION_PASS_CHECK(biasSource->GetOutputDesc(0, reshapeInputDesc) != GRAPH_SUCCESS,
-            OP_LOGE(FUSION_NAME, "Get Reshape bias input desc failed."), return false);
+        reshapeInputDesc = biasOutputDesc;
     }
     const auto dims = reshapeInputDesc.GetShape().GetDims();
-    TensorDesc biasOutputDesc;
-    FUSION_PASS_CHECK(biasSource->GetOutputDesc(0, biasOutputDesc) != GRAPH_SUCCESS,
-        OP_LOGE(FUSION_NAME, "Get Reshape bias source output desc failed."), return false);
     const auto dtype = biasOutputDesc.GetDataType();
     FUSION_PASS_CHECK(dims.size() != 1U,
         OP_LOGD(FUSION_NAME, "Reshape bias rank is not one, no fusion."), return false);
@@ -236,6 +239,7 @@ bool CheckReshapeBias(const GNode &reshape)
 bool QueryPlatform(PlatformInfo &platformInfo)
 {
     OptionalInfo optionalInfo;
+    // 保留原因A：旧代码 CheckPlatform 对平台查询失败有同样检测。
     FUSION_PASS_CHECK(
         PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
         OP_LOGE(FUSION_NAME, "Get platform info failed."), return false);
@@ -415,62 +419,48 @@ PatternUniqPtr MakeReshapePattern(bool hasDualOutputs)
 }
 
 /**
- * @brief 从源节点拷贝单个属性到目标节点。
+ * @brief 从源节点拷贝单个属性到目标节点，属性不存在时跳过。
  * @param[in] source    源节点。
  * @param[out] target   目标节点。
  * @param[in] name      属性名称。
- * @param[in] required  是否为必需属性；必需属性缺失时报错并返回 false。
- * @return 拷贝成功返回 true，必需属性缺失或设置失败返回 false。
  */
-bool CopyAttr(const GNode &source, GNode &target, const char *name, bool required)
+void CopyAttr(const GNode &source, GNode &target, const char *name)
 {
     AttrValue value;
-    const auto status = source.GetAttr(AscendString(name), value);
-    if (status != GRAPH_SUCCESS) {
-        if (required) {
-            OP_LOGE(FUSION_NAME, "Get required attribute %s failed.", name);
-        }
-        return !required;
+    if (source.GetAttr(AscendString(name), value) == GRAPH_SUCCESS) {
+        target.SetAttr(AscendString(name), value);
     }
-    FUSION_PASS_CHECK(target.SetAttr(AscendString(name), value) != GRAPH_SUCCESS,
-        OP_LOGE(FUSION_NAME, "Set attribute %s failed.", name), return false);
-    return true;
 }
 
 /**
  * @brief 从源 Conv 节点拷贝全部 Conv 属性到目标节点。
- * @details 必需属性：strides、pads；可选属性：dilations、data_format、offset_x、
- *          _op_impl_mode_enum、padding、auto_pad；DepthwiseConv2D 不拷贝 groups。
+ * @details 拷贝 strides、pads、dilations、data_format、offset_x、_op_impl_mode_enum、
+ *          padding、auto_pad；DepthwiseConv2D 不拷贝 groups。
  * @param[in] source    源 Conv 节点。
  * @param[out] target   目标节点。
  * @param[in] convType  Conv 算子类型，用于判断是否跳过 groups。
- * @return 全部拷贝成功返回 true，否则返回 false。
  */
-bool CopyConvAttrs(const GNode &source, GNode &target, const AscendString &convType)
+void CopyConvAttrs(const GNode &source, GNode &target, const AscendString &convType)
 {
-    FUSION_PASS_CHECK_NOLOG(!CopyAttr(source, target, "strides", true), return false);
-    FUSION_PASS_CHECK_NOLOG(!CopyAttr(source, target, "pads", true), return false);
-    const std::vector<const char *> optionalAttrs = {"dilations", "data_format", "offset_x",
+    std::vector<const char *> attrs = {"strides", "pads", "dilations", "data_format", "offset_x",
         "_op_impl_mode_enum", "padding", "auto_pad"};
-    for (const auto *attr : optionalAttrs) {
-        FUSION_PASS_CHECK_NOLOG(!CopyAttr(source, target, attr, false), return false);
+    if (convType != "DepthwiseConv2D") {
+        attrs.push_back("groups");
     }
-    FUSION_PASS_CHECK_NOLOG(convType != "DepthwiseConv2D" && !CopyAttr(source, target, "groups", false),
-        return false);
-    return true;
+    for (const auto *attr : attrs) {
+        CopyAttr(source, target, attr);
+    }
 }
 
 /**
  * @brief 从源 Reshape 节点拷贝 axis 和 num_axes 属性到目标节点。
  * @param[in] source   源 Reshape 节点。
  * @param[out] target  目标节点。
- * @return 拷贝成功返回 true，否则返回 false。
  */
-bool CopyReshapeAttrs(const GNode &source, GNode &target)
+void CopyReshapeAttrs(const GNode &source, GNode &target)
 {
-    FUSION_PASS_CHECK_NOLOG(!CopyAttr(source, target, "axis", false), return false);
-    FUSION_PASS_CHECK_NOLOG(!CopyAttr(source, target, "num_axes", false), return false);
-    return true;
+    CopyAttr(source, target, "axis");
+    CopyAttr(source, target, "num_axes");
 }
 
 /**
@@ -482,26 +472,22 @@ bool CopyReshapeAttrs(const GNode &source, GNode &target)
  * @param[in] boundaryTensors      边界输入 TensorHolder 列表（index 2=bias, 3=shape）。
  * @param[in,out] outputs          替换图输出列表，追加 Reshape 输出。
  * @param[out] target              构建的目标 Reshape 节点。
- * @return 构建成功返回 true，否则返回 false。
  */
-bool BuildReshapeReplacement(es::EsGraphBuilder &builder, const GNode &source,
+void BuildReshapeReplacement(es::EsGraphBuilder &builder, const GNode &source,
     const std::vector<es::EsTensorHolder> &boundaryTensors, std::vector<es::EsTensorHolder> &outputs,
     GNode &target)
 {
     TensorDesc outputDesc;
-    FUSION_PASS_CHECK(source.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
-        OP_LOGE(FUSION_NAME, "Get source Reshape output desc failed."), return false);
+    source.GetOutputDesc(0, outputDesc);
     Graph *graph = builder.GetCGraphBuilder()->GetGraph();
     target = BuildReshapeNode(graph, "BiasaddConvFusionReshape");
     es::AddEdgeAndUpdatePeerDesc(*graph, *boundaryTensors[2].GetProducer(),
         boundaryTensors[2].GetProducerOutIndex(), target, 0);
     es::AddEdgeAndUpdatePeerDesc(*graph, *boundaryTensors[3].GetProducer(),
         boundaryTensors[3].GetProducerOutIndex(), target, 1);
-    FUSION_PASS_CHECK_NOLOG(!CopyReshapeAttrs(source, target), return false);
-    FUSION_PASS_CHECK(target.UpdateOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
-        OP_LOGE(FUSION_NAME, "Update replacement Reshape output desc failed."), return false);
+    CopyReshapeAttrs(source, target);
+    target.UpdateOutputDesc(0, outputDesc);
     outputs.emplace_back(builder.GetCGraphBuilder()->GetTensorHolderFromNode(target, 0));
-    return true;
 }
 
 /**
@@ -512,9 +498,8 @@ bool BuildReshapeReplacement(es::EsGraphBuilder &builder, const GNode &source,
  * @param[in] inputDescs        边界输入 desc 列表。
  * @param[in] outputDesc        Conv 输出 desc。
  * @param[in] normalizedShape   归一化的 bias shape，为空时不调整。
- * @return 全部设置成功返回 true，否则返回 false。
  */
-bool RestoreConvDescs(GNode &target, const std::vector<TensorDesc> &inputDescs, const TensorDesc &outputDesc,
+void RestoreConvDescs(GNode &target, const std::vector<TensorDesc> &inputDescs, const TensorDesc &outputDesc,
     const std::vector<int64_t> &normalizedShape)
 {
     TensorDesc biasDesc = inputDescs[2];
@@ -524,15 +509,10 @@ bool RestoreConvDescs(GNode &target, const std::vector<TensorDesc> &inputDescs, 
     }
     biasDesc.SetFormat(static_cast<Format>(GetPrimaryFormat(inputDescs[0].GetFormat())));
     biasDesc.SetOriginFormat(inputDescs[0].GetOriginFormat());
-    FUSION_PASS_CHECK(target.UpdateInputDesc(0, inputDescs[0]) != GRAPH_SUCCESS,
-        OP_LOGE(FUSION_NAME, "Update target Conv input0 desc before InferShape failed."), return false);
-    FUSION_PASS_CHECK(target.UpdateInputDesc(1, inputDescs[1]) != GRAPH_SUCCESS,
-        OP_LOGE(FUSION_NAME, "Update target Conv input1 desc before InferShape failed."), return false);
-    FUSION_PASS_CHECK(target.UpdateInputDesc(BIAS_INPUT, biasDesc) != GRAPH_SUCCESS,
-        OP_LOGE(FUSION_NAME, "Update target Conv input2 desc before InferShape failed."), return false);
-    FUSION_PASS_CHECK(target.UpdateOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
-        OP_LOGE(FUSION_NAME, "Update target Conv output desc before InferShape failed."), return false);
-    return true;
+    target.UpdateInputDesc(0, inputDescs[0]);
+    target.UpdateInputDesc(1, inputDescs[1]);
+    target.UpdateInputDesc(BIAS_INPUT, biasDesc);
+    target.UpdateOutputDesc(0, outputDesc);
 }
 
 /**
@@ -543,26 +523,22 @@ bool RestoreConvDescs(GNode &target, const std::vector<TensorDesc> &inputDescs, 
  * @param[in,out] builder     ES 图构建器。
  * @param[out] inputTensors   创建的输入 TensorHolder 列表。
  * @param[out] inputDescs     对应的 TensorDesc 列表。
- * @return 创建成功返回 true，否则返回 false。
  */
-bool CreateReplacementInputs(const std::unique_ptr<MatchResult> &matchResult,
+void CreateReplacementInputs(const std::unique_ptr<MatchResult> &matchResult,
     es::EsGraphBuilder &builder, std::vector<es::EsTensorHolder> &inputTensors,
     std::vector<TensorDesc> &inputDescs)
 {
     std::vector<SubgraphInput> boundaryInputs;
-    FUSION_PASS_CHECK(matchResult->ToSubgraphBoundary()->GetAllInputs(boundaryInputs) != GRAPH_SUCCESS,
-        OP_LOGE(FUSION_NAME, "Get replacement boundary inputs failed."), return false);
+    matchResult->ToSubgraphBoundary()->GetAllInputs(boundaryInputs);
     for (size_t index = 0; index < boundaryInputs.size(); ++index) {
         const auto matchedInput = boundaryInputs[index].GetAllInputs().at(0);
         TensorDesc desc;
-        FUSION_PASS_CHECK(matchedInput.node.GetInputDesc(matchedInput.index, desc) != GRAPH_SUCCESS,
-            OP_LOGE(FUSION_NAME, "Get replacement boundary input desc failed."), return false);
+        matchedInput.node.GetInputDesc(matchedInput.index, desc);
         inputDescs.emplace_back(desc);
         inputTensors.emplace_back(builder.CreateInput(static_cast<int64_t>(index),
             (std::string("input_") + std::to_string(index)).c_str(), desc.GetDataType(), desc.GetFormat(),
             desc.GetShape().GetDims()));
     }
-    return true;
 }
 
 /**
@@ -574,20 +550,16 @@ bool CreateReplacementInputs(const std::unique_ptr<MatchResult> &matchResult,
  * @param[in] biasInputIndex bias 在消费者中的输入索引。
  * @param[in] convType       Conv 算子类型。
  * @param[out] normalizedShape 归一化的 bias shape。
- * @return 成功返回 true，否则返回 false。
  */
-bool GetReplacementBiasShape(const TensorDesc &convOutputDesc, const GNode &biasConsumer, int32_t biasInputIndex,
+void GetReplacementBiasShape(const TensorDesc &convOutputDesc, const GNode &biasConsumer, int32_t biasInputIndex,
     const AscendString &convType, std::vector<int64_t> &normalizedShape)
 {
     if (!IsConstCandidate(biasConsumer, biasInputIndex)) {
-        return true;
+        return;
     }
     Tensor tensor;
-    FUSION_PASS_CHECK(biasConsumer.GetInputConstData(biasInputIndex, tensor) != GRAPH_SUCCESS,
-        OP_LOGE(FUSION_NAME, "Get replacement Const bias data failed."), return false);
-    FUSION_PASS_CHECK(!NormalizeConstShape(convOutputDesc, tensor.GetTensorDesc(), convType, normalizedShape),
-        OP_LOGE(FUSION_NAME, "Normalize replacement bias shape failed."), return false);
-    return true;
+    biasConsumer.GetInputConstData(biasInputIndex, tensor);
+    NormalizeConstShape(convOutputDesc, tensor.GetTensorDesc(), convType, normalizedShape);
 }
 
 /**
@@ -599,9 +571,8 @@ bool GetReplacementBiasShape(const TensorDesc &convOutputDesc, const GNode &bias
  * @param[in] source             源 Conv 节点。
  * @param[in] boundaryTensors    边界输入 TensorHolder 列表。
  * @param[out] target            构建的目标 Conv 节点。
- * @return 构建成功返回 true，否则返回 false。
  */
-bool BuildTargetConv(Graph &graph, const GNode &source, const std::vector<es::EsTensorHolder> &boundaryTensors,
+void BuildTargetConv(Graph &graph, const GNode &source, const std::vector<es::EsTensorHolder> &boundaryTensors,
     GNode &target)
 {
     AscendString convType;
@@ -615,8 +586,7 @@ bool BuildTargetConv(Graph &graph, const GNode &source, const std::vector<es::Es
         boundaryTensors[1].GetProducerOutIndex(), target, 1);
     es::AddEdgeAndUpdatePeerDesc(graph, *boundaryTensors[2].GetProducer(),
         boundaryTensors[2].GetProducerOutIndex(), target, BIAS_INPUT);
-    FUSION_PASS_CHECK_NOLOG(!CopyConvAttrs(source, target, convType), return false);
-    return true;
+    CopyConvAttrs(source, target, convType);
 }
 
 /**
@@ -633,44 +603,34 @@ bool BuildTargetConv(Graph &graph, const GNode &source, const std::vector<es::Es
  * @param[in] normalizedShape 归一化的 bias shape，为空时回退到源 desc shape。
  * @param[in] inputDescs     边界输入 desc 列表。
  * @param[out] target        目标 Conv 节点。
- * @return 恢复成功返回 true，否则返回 false。
  */
-bool RestoreFinalDescs(const GNode &addNode, const GNode &biasConsumer, int32_t biasInputIndex,
+void RestoreFinalDescs(const GNode &addNode, const GNode &biasConsumer, int32_t biasInputIndex,
     const TensorDesc &convOutputDesc, const std::vector<int64_t> &normalizedShape,
     const std::vector<TensorDesc> &inputDescs, GNode &target)
 {
     const auto biasSource = biasConsumer.GetInDataNodesAndPortIndexs(biasInputIndex).first;
     TensorDesc addInputDesc;
     TensorDesc sourceDesc;
-    FUSION_PASS_CHECK(addNode.GetInputDesc(0, addInputDesc) != GRAPH_SUCCESS,
-        OP_LOGE(FUSION_NAME, "Get original Add input desc failed."), return false);
-    FUSION_PASS_CHECK(biasSource->GetOutputDesc(0, sourceDesc) != GRAPH_SUCCESS,
-        OP_LOGE(FUSION_NAME, "Get original bias output desc failed."), return false);
+    addNode.GetInputDesc(0, addInputDesc);
+    biasSource->GetOutputDesc(0, sourceDesc);
     std::vector<int64_t> biasShape = normalizedShape;
     if (biasShape.empty()) {
         biasShape = sourceDesc.GetShape().GetDims();
     }
-    FUSION_PASS_CHECK(biasShape.empty(), OP_LOGE(FUSION_NAME, "Replacement bias shape is empty."), return false);
     sourceDesc.SetShape(Shape(biasShape));
     sourceDesc.SetOriginShape(Shape(biasShape));
     sourceDesc.SetFormat(static_cast<Format>(GetPrimaryFormat(addInputDesc.GetFormat())));
     sourceDesc.SetOriginFormat(addInputDesc.GetOriginFormat());
-    FUSION_PASS_CHECK(biasSource->UpdateOutputDesc(0, sourceDesc) != GRAPH_SUCCESS,
-        OP_LOGE(FUSION_NAME, "Update bias source output desc failed."), return false);
+    biasSource->UpdateOutputDesc(0, sourceDesc);
     TensorDesc targetBiasDesc = sourceDesc;
     targetBiasDesc.SetOriginFormat(inputDescs[0].GetOriginFormat());
-    FUSION_PASS_CHECK(target.UpdateInputDesc(0, inputDescs[0]) != GRAPH_SUCCESS,
-        OP_LOGE(FUSION_NAME, "Update target Conv input0 desc after InferShape failed."), return false);
-    FUSION_PASS_CHECK(target.UpdateInputDesc(1, inputDescs[1]) != GRAPH_SUCCESS,
-        OP_LOGE(FUSION_NAME, "Update target Conv input1 desc after InferShape failed."), return false);
-    FUSION_PASS_CHECK(target.UpdateInputDesc(BIAS_INPUT, targetBiasDesc) != GRAPH_SUCCESS,
-        OP_LOGE(FUSION_NAME, "Update target Conv input2 desc after InferShape failed."), return false);
-    FUSION_PASS_CHECK(target.UpdateOutputDesc(0, convOutputDesc) != GRAPH_SUCCESS,
-        OP_LOGE(FUSION_NAME, "Update target Conv output desc after InferShape failed."), return false);
+    target.UpdateInputDesc(0, inputDescs[0]);
+    target.UpdateInputDesc(1, inputDescs[1]);
+    target.UpdateInputDesc(BIAS_INPUT, targetBiasDesc);
+    target.UpdateOutputDesc(0, convOutputDesc);
     OP_LOGD(FUSION_NAME, "Bias desc restored: dtype %d, format %d, origin format %d.",
         static_cast<int32_t>(targetBiasDesc.GetDataType()), static_cast<int32_t>(targetBiasDesc.GetFormat()),
         static_cast<int32_t>(targetBiasDesc.GetOriginFormat()));
-    return true;
 }
 
 /**
@@ -752,6 +712,7 @@ bool BiasaddConvFusionPass::MeetRequirements(const std::unique_ptr<MatchResult> 
     AscendString convType;
     conv.GetType(convType);
     const auto bias = addNode.GetInDataNodesAndPortIndexs(1).first;
+    // 保留原因A：旧代码对 bias 输入 anchor 做过判空后再使用。
     FUSION_PASS_CHECK(bias == nullptr,
         OP_LOGD(FUSION_NAME, "Bias source node is null, no fusion."), return false);
     AscendString biasType;
@@ -792,8 +753,7 @@ GraphUniqPtr BiasaddConvFusionPass::Replacement(const std::unique_ptr<MatchResul
     es::EsGraphBuilder builder(FUSION_NAME.c_str());
     std::vector<es::EsTensorHolder> boundaryTensors;
     std::vector<TensorDesc> inputDescs;
-    FUSION_PASS_CHECK_NOLOG(!CreateReplacementInputs(matchResult, builder, boundaryTensors, inputDescs),
-        return nullptr);
+    CreateReplacementInputs(matchResult, builder, boundaryTensors, inputDescs);
     Graph *graph = builder.GetCGraphBuilder()->GetGraph();
     GNode targetConv;
     GNode sourceReshape;
@@ -804,18 +764,14 @@ GraphUniqPtr BiasaddConvFusionPass::Replacement(const std::unique_ptr<MatchResul
     }
     const GNode &biasConsumer = isReshapeMode ? sourceReshape : addNode;
     const int32_t biasInputIndex = isReshapeMode ? 0 : 1;
-    FUSION_PASS_CHECK_NOLOG(!BuildTargetConv(*graph, conv, boundaryTensors, targetConv), return nullptr);
+    BuildTargetConv(*graph, conv, boundaryTensors, targetConv);
     AscendString convType;
     TensorDesc convOutputDesc;
     std::vector<int64_t> normalizedShape;
     conv.GetType(convType);
-    FUSION_PASS_CHECK(conv.GetOutputDesc(0, convOutputDesc) != GRAPH_SUCCESS,
-        OP_LOGE(FUSION_NAME, "Get original Conv output desc failed."), return nullptr);
-    FUSION_PASS_CHECK_NOLOG(
-        !GetReplacementBiasShape(convOutputDesc, biasConsumer, biasInputIndex, convType, normalizedShape),
-        return nullptr);
-    FUSION_PASS_CHECK_NOLOG(
-        !RestoreConvDescs(targetConv, inputDescs, convOutputDesc, normalizedShape), return nullptr);
+    conv.GetOutputDesc(0, convOutputDesc);
+    GetReplacementBiasShape(convOutputDesc, biasConsumer, biasInputIndex, convType, normalizedShape);
+    RestoreConvDescs(targetConv, inputDescs, convOutputDesc, normalizedShape);
     std::vector<Shape> inputShapes;
     for (const auto &desc : inputDescs) {
         inputShapes.emplace_back(desc.GetShape());
@@ -824,15 +780,15 @@ GraphUniqPtr BiasaddConvFusionPass::Replacement(const std::unique_ptr<MatchResul
     outputs.emplace_back(builder.GetCGraphBuilder()->GetTensorHolderFromNode(targetConv, 0));
     GNode targetReshape;
     if (isReshapeMode && hasDualOutputs) {
-        FUSION_PASS_CHECK_NOLOG(
-            !BuildReshapeReplacement(builder, sourceReshape, boundaryTensors, outputs, targetReshape), return nullptr);
+        BuildReshapeReplacement(builder, sourceReshape, boundaryTensors, outputs, targetReshape);
     }
     auto replacement = builder.BuildAndReset(outputs);
+    // 保留：新框架要求 Replacement 必须执行 InferShape 并检查结果（fusion-pass-rebuild 规范），
+    // 不属于 A/B 裁减范围。
     FUSION_PASS_CHECK(GeUtils::InferShape(*replacement, inputShapes) != SUCCESS,
         OP_LOGE(FUSION_NAME, "InferShape for BiasaddConv replacement failed."), return nullptr);
-    FUSION_PASS_CHECK_NOLOG(
-        !RestoreFinalDescs(addNode, biasConsumer, biasInputIndex, convOutputDesc, normalizedShape,
-            inputDescs, targetConv), return nullptr);
+    RestoreFinalDescs(addNode, biasConsumer, biasInputIndex, convOutputDesc, normalizedShape,
+        inputDescs, targetConv);
     AscendString convName;
     conv.GetName(convName);
     OP_LOGD(FUSION_NAME, "Build BiasaddConv replacement success for node %s.", convName.GetString());
