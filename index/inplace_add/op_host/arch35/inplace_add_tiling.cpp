@@ -27,6 +27,8 @@
 namespace optiling {
 namespace {
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;
+// 调度模式 1 = batch mode，所有核同时启动，kernel 里的 SyncAll 才有意义。
+constexpr uint32_t BATCH_MODE = 1;
 constexpr uint32_t STATIC_UB_ESTIMATE = 0;
 constexpr int64_t MIN_ELEMENTS_PER_CORE = 1024;
 constexpr size_t MIN_DATA_RANK = 1;
@@ -315,6 +317,10 @@ static ge::graphStatus SetLocalMemoryAndWorkspace(gert::TilingContext* context,
     auto workspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspace);
     workspace[0] = ascendcPlatform.GetLibApiWorkSpaceSize();
+    // kernel 的两个相位之间用 SyncAll 做跨核屏障，必须设为 batch mode 让所有核同时启动；
+    // 不设的话核不共驻，SyncAll 直接返回，累加相会读到还没被拷贝相写过的 y。
+    OP_CHECK_IF(context->SetScheduleMode(BATCH_MODE) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "Failed to set the schedule mode."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

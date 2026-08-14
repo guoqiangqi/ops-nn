@@ -18,6 +18,7 @@
 #include "simt_api/common_functions.h"
 #include "simt_api/asc_simt.h"
 #include "simt_api/device_sync_functions.h"
+#include "simt_api/cpp/kernel_simt_math_intf.h"
 #include <limits>
 #include <type_traits>
 
@@ -25,6 +26,12 @@ namespace {
 using namespace AscendC;
 
 constexpr uint32_t THREAD_NUM = 1024;
+// Copy-phase staging buffer. Double buffered, so 2 x 16KB of UB; the SIMT
+// runtime keeps its own reservation and this has to fit alongside it.
+constexpr uint32_t UB_CHUNK_BYTES = 16384;
+constexpr int32_t DB_BUFFER = 2;
+// Keep every core's slice starting on a 512B boundary so the DMA never straddles.
+constexpr int64_t GM_ALIGN_BYTES = 512;
 
 template <typename T>
 __simt_callee__ __aicore__ inline T AddValue(T lhs, T rhs)
@@ -46,8 +53,15 @@ __simt_callee__ __aicore__ inline T AddValue(T lhs, T rhs)
     return static_cast<T>(lhs + rhs);
 }
 
+// Indices are normalized modulo n, so out-of-range values wrap instead of being
+// rejected. The in-range test in front is not an optimization of the modulo but
+// of the divide: every element of a row re-reads its index, and a runtime 64-bit
+// remainder on that path costs more than the add it guards.
 __simt_callee__ __aicore__ inline int64_t NormalizeIndex(int32_t index, int32_t n)
 {
+    if (index >= 0 && index < n) {
+        return static_cast<int64_t>(index);
+    }
     int64_t normalized = static_cast<int64_t>(index) % static_cast<int64_t>(n);
     if (normalized < 0) {
         normalized += static_cast<int64_t>(n);
@@ -55,160 +69,131 @@ __simt_callee__ __aicore__ inline int64_t NormalizeIndex(int32_t index, int32_t 
     return normalized;
 }
 
+// Phase one: y = x, over MTE, as one contiguous slice per core.
+//
+// The decomposition is flat rather than by rows on purpose. Splitting by rows
+// ties thread occupancy to the row width and core occupancy to the row count,
+// and both bind in practice: a rank-1 tensor has rowSize == 1, which left 1023
+// of the 1024 threads idle, and an n = 16 tensor left 40 of the 56 cores idle
+// whatever its row width. A flat range has neither property.
+//
+// The transport is DataCopy and not a SIMT vector store, and that is the part
+// that took the longest to find. SyncAll raises its cross-core signal on
+// PIPE_MTE3, so it publishes MTE traffic and only MTE traffic. Writing this
+// phase with vf stores left them outside the barrier's reach, and no
+// combination of PipeBarrier<PIPE_ALL>, DataCacheCleanAndInvalid and
+// DataSyncBarrier<ALL> closed the window: peers kept reading rows this core had
+// already written, at a steady ~0.3-0.5% of scattered destinations, every one
+// of them holding the pristine x value. inplace_index_add_simt.h stages the
+// same handoff through DataCopy for the same reason.
 template <typename T>
-__simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void InplaceAddCompute(
-    int32_t needCoreNum, int64_t coreId, int32_t n, int32_t k, int64_t rowSize, int32_t perCoreN, __gm__ T* xGm,
-    __gm__ int32_t* indicesGm, __gm__ T* vGm, __gm__ T* yGm)
+__aicore__ inline void InplaceAddCopy(int64_t total, int64_t coreIdx, int64_t coreNum, __gm__ T* xGm, __gm__ T* yGm,
+                                      TPipe& pipe)
 {
-    if (needCoreNum <= 0 || coreId < 0 || coreId >= static_cast<int64_t>(needCoreNum)) {
-        return;
+    constexpr int64_t chunkElems = static_cast<int64_t>(UB_CHUNK_BYTES / sizeof(T));
+    constexpr int64_t alignElems = static_cast<int64_t>(GM_ALIGN_BYTES / sizeof(T));
+
+    int64_t perCore = (total + coreNum - 1) / coreNum;
+    perCore = ((perCore + alignElems - 1) / alignElems) * alignElems;
+    int64_t start = coreIdx * perCore;
+    int64_t end = start + perCore;
+    if (start > total) {
+        start = total;
     }
-    int64_t startRow = coreId * static_cast<int64_t>(perCoreN);
-    int64_t endRow = startRow + static_cast<int64_t>(perCoreN);
-    if (endRow > static_cast<int64_t>(n)) {
-        endRow = static_cast<int64_t>(n);
-    }
-    if (startRow >= endRow) {
-        return;
+    if (end > total) {
+        end = total;
     }
 
-    const int64_t threadId = static_cast<int64_t>(threadIdx.x);
-    const int64_t threadNum = static_cast<int64_t>(THREAD_NUM);
+    // TQueBind and not TQue: the queue position picks the sync events, and a
+    // VECIN-only queue inserts MTE2->V, which does not hold the store back until
+    // the load has landed. GM->UB->GM needs VECIN->VECOUT.
+    TQueBind<QuePosition::VECIN, QuePosition::VECOUT, DB_BUFFER> que;
+    pipe.InitBuffer(que, DB_BUFFER, UB_CHUNK_BYTES);
+    GlobalTensor<T> xGlobal;
+    GlobalTensor<T> yGlobal;
+    xGlobal.SetGlobalBuffer(xGm);
+    yGlobal.SetGlobalBuffer(yGm);
 
-    // Copy phase. The core's rows are flattened into one element range so that
-    // thread occupancy no longer depends on rowSize: a rank-1 tensor has
-    // rowSize == 1, which used to leave 1023 of the 1024 threads idle on every
-    // row and turned the copy into one element per iteration.
-    const int64_t copyBase = startRow * rowSize;
-    const int64_t copyCount = (endRow - startRow) * rowSize;
-    for (int64_t offset = threadId; offset < copyCount; offset += threadNum) {
-        yGm[copyBase + offset] = xGm[copyBase + offset];
-    }
-
-    // The two phases touch the same rows, so the block must finish copying before
-    // any thread starts accumulating; without this a fast warp could add into a
-    // row that a slower warp then overwrites with the pristine x value.
-    asc_syncthreads();
-
-    // Accumulate phase. The block is split into groups of `groupSize` threads;
-    // each group owns whole indices and its threads share the row.
-    //
-    // The original code was the groupSize == THREAD_NUM special case: the whole
-    // block walked one index at a time, so the scan was serial and every
-    // iteration paid a full, unpipelined GM round trip for indicesGm[kIdx]
-    // (measured at ~0.92us, which made the kernel's cost a function of K alone --
-    // 60ms at K = 65536 regardless of dtype or shape).
-    //
-    // groupSize is the largest power of two with groupSize * k <= THREAD_NUM, so
-    // the two ends behave sensibly and the middle interpolates:
-    //   k >= THREAD_NUM -> groupSize 1: every thread owns its own indices and the
-    //                      scan is THREAD_NUM-way parallel.
-    //   k <= 1          -> groupSize THREAD_NUM: the whole block shares one row,
-    //                      exactly the original behaviour.
-    // Sizing instead from the number of indices *expected* to survive the row
-    // filter was tried and measured worse overall (mean folded G/N 1.43 -> 1.02):
-    // it idles most of the block on the many-cores-few-matches shapes.
-    int64_t claimed = static_cast<int64_t>(k);
-    if (claimed < 1) {
-        claimed = 1;
-    }
-    int64_t groupSize = 1;
-    int32_t groupShift = 0;
-    while (groupSize * 2 * claimed <= threadNum) {
-        groupSize *= 2;
-        ++groupShift;
-    }
-    // groupSize is a power of two by construction, so the split is a shift and a
-    // mask; a runtime divide here costs more than the work it schedules.
-    const int64_t groupCount = threadNum >> groupShift;
-    const int64_t groupId = threadId >> groupShift;
-    const int64_t laneId = threadId & (groupSize - 1);
-
-    // Staging the index loads INDEX_BATCH at a time to overlap their latency was
-    // tried and measured worse everywhere (mean G/N 1.02 -> 0.78): the batch array
-    // costs registers and breaks the coalescing of the straight-line scan.
-    const int64_t kCount = static_cast<int64_t>(k);
-    for (int64_t kIdx = groupId; kIdx < kCount; kIdx += groupCount) {
-        int64_t dstRow = NormalizeIndex(indicesGm[kIdx], n);
-        if (dstRow < startRow || dstRow >= endRow) {
-            continue;
+    for (int64_t offset = start; offset < end; offset += chunkElems) {
+        int64_t len = end - offset;
+        if (len > chunkElems) {
+            len = chunkElems;
         }
-        int64_t vBase = kIdx * rowSize;
-        int64_t yBase = dstRow * rowSize;
-        for (int64_t offset = laneId; offset < rowSize; offset += groupSize) {
-            yGm[yBase + offset] = AddValue(yGm[yBase + offset], vGm[vBase + offset]);
-        }
+        DataCopyExtParams params{1, static_cast<uint32_t>(len * sizeof(T)), 0, 0, 0};
+        DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
+        LocalTensor<T> inLocal = que.AllocTensor<T>();
+        DataCopyPad(inLocal, xGlobal[offset], params, padParams);
+        que.EnQue(inLocal);
+        LocalTensor<T> outLocal = que.DeQue<T>();
+        DataCopyPad(yGlobal[offset], outLocal, params);
+        que.FreeTensor(outLocal);
     }
 }
 
-// Column split, used when the tensor has fewer rows than there are cores.
+// Phase two: y[indices[kIdx]] += v[kIdx], as one flat grid-stride pass over the
+// k * rowSize elements of v.
 //
-// The row split above hands each core a range of rows, so a 16-row tensor puts
-// work on 16 of the 56 cores and idles the other 40 -- measured at 388us for a
-// 16 x 65536 int32 case, an effective 31 GB/s against the 1122 GB/s the copy
-// reaches when every core is busy. Splitting the row instead of the tensor keeps
-// all of them fed: core c owns columns [colStart, colEnd) of *every* row.
+// This is the split that needs the cross-core barrier: a core writes rows it
+// does not own, so every core must have finished phase one first. Before that
+// barrier worked, each core had to scan the whole index array and keep only the
+// hits landing in its own rows, which made the kernel's cost a function of K
+// alone -- a flat ~1.3ns per index that no amount of intra-block parallelism
+// removed, because the scan itself was the work.
 //
-// Ownership is still disjoint across cores -- a core only ever touches its own
-// columns, in both phases -- so this needs no cross-core barrier, unlike an index
-// split (see the performance record for why that route is blocked).
-template <typename T>
-__simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void InplaceAddComputeByColumn(
-    int64_t colStart, int64_t colEnd, int32_t n, int32_t k, int64_t rowSize, int32_t groupShift, __gm__ T* xGm,
+// No atomics: the operator's contract normalizes indices into [0, n) and
+// requires them to be unique there, so two elements of v never target the same
+// element of y. Duplicate indices are explicitly undefined behaviour (see
+// 03_spec.yaml) and are only required to stay memory-safe, which plain stores
+// are. Sibling operators that do allow duplicates pay for asc_atomic_add, which
+// on GM covers only int32/uint32/int64/uint64/float and forces int8/int16 through
+// a widened workspace; staying non-atomic keeps all 13 dtypes on one path.
+template <typename T, typename COMP_T, bool ROW_SIZE_ONE>
+__simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM) inline void InplaceAddAccumulate(
+    COMP_T total, COMP_T blockIdx, COMP_T blockNum, COMP_T rowSize, COMP_T magic, COMP_T shift, int32_t n,
     __gm__ int32_t* indicesGm, __gm__ T* vGm, __gm__ T* yGm)
 {
-    const int64_t colWidth = colEnd - colStart;
-    if (colWidth <= 0) {
-        return;
-    }
-    const int64_t threadId = static_cast<int64_t>(threadIdx.x);
-    const int64_t threadNum = static_cast<int64_t>(THREAD_NUM);
-
-    // Copy phase. The core's slice is n segments of colWidth elements; flattening
-    // them costs one divide per element but keeps every thread busy even when the
-    // slice is narrower than the block, which is the whole point of this path.
-    const int64_t copyTotal = static_cast<int64_t>(n) * colWidth;
-    for (int64_t element = threadId; element < copyTotal; element += threadNum) {
-        const int64_t row = element / colWidth;
-        const int64_t index = row * rowSize + colStart + (element - row * colWidth);
-        yGm[index] = xGm[index];
-    }
-
-    asc_syncthreads();
-
-    // Accumulate phase. Every index lands somewhere in this core's columns -- there
-    // is no row-ownership filter to fail -- so the group size follows k directly,
-    // exactly as in the row split.
-    const int64_t groupSize = static_cast<int64_t>(1) << groupShift;
-    const int64_t groupCount = threadNum >> groupShift;
-    const int64_t groupId = threadId >> groupShift;
-    const int64_t laneId = threadId & (groupSize - 1);
-
-    const int64_t kCount = static_cast<int64_t>(k);
-    for (int64_t kIdx = groupId; kIdx < kCount; kIdx += groupCount) {
-        const int64_t yBase = NormalizeIndex(indicesGm[kIdx], n) * rowSize;
-        const int64_t vBase = kIdx * rowSize;
-        for (int64_t offset = colStart + laneId; offset < colEnd; offset += groupSize) {
-            yGm[yBase + offset] = AddValue(yGm[yBase + offset], vGm[vBase + offset]);
+    const COMP_T stride = blockNum * static_cast<COMP_T>(THREAD_NUM);
+    for (COMP_T element = blockIdx * static_cast<COMP_T>(THREAD_NUM) + static_cast<COMP_T>(threadIdx.x);
+         element < total; element += stride) {
+        COMP_T kIdx;
+        COMP_T offset;
+        if constexpr (ROW_SIZE_ONE) {
+            // rowSize == 1 is the rank-1 shape family, and also the one where the
+            // index cost dominates; the divide is skipped rather than handed a
+            // magic pair for divisor 1.
+            kIdx = element;
+            offset = 0;
+        } else {
+            kIdx = Simt::UintDiv(element, magic, shift);
+            offset = element - kIdx * rowSize;
         }
+        const COMP_T dst = static_cast<COMP_T>(NormalizeIndex(indicesGm[kIdx], n)) * rowSize + offset;
+        yGm[dst] = AddValue(yGm[dst], vGm[element]);
     }
 }
 
-// Largest power of two with groupSize * k <= THREAD_NUM.
-__aicore__ inline int32_t PickGroupShift(int32_t k)
+// COMP_T is the flat element index type. Every offset in both phases is bounded
+// by max(n, k) * rowSize, so a single 32-bit test covers them all; the 64-bit
+// instantiation exists for the shapes that genuinely exceed it, where the wider
+// UintDiv is the cheaper of the two problems.
+template <typename T, typename COMP_T>
+__aicore__ inline void LaunchAccumulate(int64_t accTotal, int64_t rowSize, int32_t n, int64_t coreIdx, int64_t coreNum,
+                                        __gm__ int32_t* indicesGm, __gm__ T* vGm, __gm__ T* yGm)
 {
-    const int64_t threadNum = static_cast<int64_t>(THREAD_NUM);
-    int64_t claimed = static_cast<int64_t>(k);
-    if (claimed < 1) {
-        claimed = 1;
+    const COMP_T blockIdx = static_cast<COMP_T>(coreIdx);
+    const COMP_T blockNum = static_cast<COMP_T>(coreNum);
+    if (rowSize == 1) {
+        asc_vf_call<InplaceAddAccumulate<T, COMP_T, true>>(dim3(THREAD_NUM), static_cast<COMP_T>(accTotal), blockIdx,
+                                                           blockNum, static_cast<COMP_T>(1), static_cast<COMP_T>(0),
+                                                           static_cast<COMP_T>(0), n, indicesGm, vGm, yGm);
+        return;
     }
-    int64_t groupSize = 1;
-    int32_t groupShift = 0;
-    while (groupSize * 2 * claimed <= threadNum) {
-        groupSize *= 2;
-        ++groupShift;
-    }
-    return groupShift;
+    COMP_T magic = 1;
+    COMP_T shift = 1;
+    GetUintDivMagicAndShift(magic, shift, static_cast<COMP_T>(rowSize));
+    asc_vf_call<InplaceAddAccumulate<T, COMP_T, false>>(dim3(THREAD_NUM), static_cast<COMP_T>(accTotal), blockIdx,
+                                                        blockNum, static_cast<COMP_T>(rowSize), magic, shift, n,
+                                                        indicesGm, vGm, yGm);
 }
 
 template <typename T, int64_t ELEMENTS_PER_VALUE = INPLACE_ADD_SCALAR_COMPONENT_COUNT>
@@ -218,32 +203,35 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR indices, GM_ADDR v, GM_ADDR y,
     __gm__ int32_t* indicesGm = reinterpret_cast<__gm__ int32_t*>(indices);
     __gm__ T* vGm = reinterpret_cast<__gm__ T*>(v);
     __gm__ T* yGm = reinterpret_cast<__gm__ T*>(y);
-    const int64_t coreIdx = static_cast<int64_t>(GetBlockIdx());
-    const int64_t rowSize = tilingData->innerSize * ELEMENTS_PER_VALUE;
-    const int64_t coreNum = static_cast<int64_t>(tilingData->needCoreNum);
-    const int64_t n = static_cast<int64_t>(tilingData->n);
 
-    // Fewer rows than cores means the row split cannot fill the grid, so cut the
-    // row instead. The second condition keeps the tiny shapes on the row split:
-    // if the row is also shorter than the core count there is nothing to gain and
-    // the whole tensor is a few thousand elements anyway.
-    if (n < coreNum && rowSize >= coreNum) {
-        const int64_t perCoreCol = (rowSize + coreNum - 1) / coreNum;
-        int64_t colStart = coreIdx * perCoreCol;
-        int64_t colEnd = colStart + perCoreCol;
-        if (colStart > rowSize) {
-            colStart = rowSize;
-        }
-        if (colEnd > rowSize) {
-            colEnd = rowSize;
-        }
-        asc_vf_call<InplaceAddComputeByColumn<T>>(dim3(THREAD_NUM), colStart, colEnd, tilingData->n, tilingData->k,
-                                                  rowSize, PickGroupShift(tilingData->k), xGm, indicesGm, vGm, yGm);
+    const int64_t coreIdx = static_cast<int64_t>(GetBlockIdx());
+    const int64_t coreNum = static_cast<int64_t>(tilingData->needCoreNum);
+    const int64_t rowSize = tilingData->innerSize * ELEMENTS_PER_VALUE;
+    const int64_t n = static_cast<int64_t>(tilingData->n);
+    const int64_t k = static_cast<int64_t>(tilingData->k);
+    const int64_t copyTotal = n * rowSize;
+    const int64_t accTotal = k * rowSize;
+    const int64_t widest = copyTotal > accTotal ? copyTotal : accTotal;
+
+    TPipe pipe;
+    InplaceAddCopy<T>(copyTotal, coreIdx, coreNum, xGm, yGm, pipe);
+
+    // The cross-core barrier. Two things have to be true for it to hold:
+    // the copy above must be MTE traffic (SyncAll signals on PIPE_MTE3), and the
+    // host tiling must declare batch mode (SetScheduleMode(1)) so the cores are
+    // co-resident -- without it SyncAll returns immediately and every core's
+    // index chunk loses its head element to the peer that copied it.
+    // Every core reaches this, including the ones with no accumulate work.
+    SyncAll();
+
+    if (accTotal <= 0) {
         return;
     }
-
-    asc_vf_call<InplaceAddCompute<T>>(dim3(THREAD_NUM), tilingData->needCoreNum, coreIdx, tilingData->n, tilingData->k,
-                                      rowSize, tilingData->perCoreN, xGm, indicesGm, vGm, yGm);
+    if (widest <= static_cast<int64_t>(std::numeric_limits<uint32_t>::max())) {
+        LaunchAccumulate<T, uint32_t>(accTotal, rowSize, tilingData->n, coreIdx, coreNum, indicesGm, vGm, yGm);
+    } else {
+        LaunchAccumulate<T, uint64_t>(accTotal, rowSize, tilingData->n, coreIdx, coreNum, indicesGm, vGm, yGm);
+    }
 }
 
 } // namespace
@@ -253,6 +241,9 @@ extern "C" __global__ __aicore__ void inplace_add(GM_ADDR x, GM_ADDR indices, GM
 {
     REGISTER_TILING_DEFAULT(InplaceAddTilingData);
     GET_TILING_DATA_WITH_STRUCT(InplaceAddTilingData, tilingData, tiling);
+    // Every core must take the same branch here: the cores that skip the work
+    // must also skip the SyncAll inside Process, or the ones that reach it wait
+    // for peers that never arrive.
     if (tilingData.needCoreNum == 0 || tilingData.n <= 0 || tilingData.innerSize <= 0) {
         return;
     }
