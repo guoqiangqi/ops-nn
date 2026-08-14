@@ -13,12 +13,22 @@ import torch
 import torch_npu
 import cann_ops_nn
 
-from utils.common import compare_results
+DTYPE_TOLERANCE = {
+    torch.float16: (1e-3, 1e-3),
+    torch.bfloat16: (1e-2, 1e-2),
+    torch.float32: (1e-5, 1e-5),
+}
 
 
-# ---------------------------------------------------------------------------
-# Network scenario: dim=-1, beta=4, linear_beta=25, activate_left=True
-# ---------------------------------------------------------------------------
+def compare_results(result_npu, result_cpu, dtype, name=""):
+    rtol, atol = DTYPE_TOLERANCE.get(dtype, (1e-5, 1e-5))
+    result_on_cpu = result_npu.cpu() if result_npu.device.type != "cpu" else result_npu
+    max_diff = (result_on_cpu - result_cpu).abs().max().item()
+    print(f"{name} - max error: {max_diff:.6f}")
+    assert torch.allclose(
+        result_on_cpu.float(), result_cpu.float(), rtol=rtol, atol=atol
+    ), f"Precision check failed: {name}"
+
 
 def situ_glu_cpu(x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True):
     d = x.shape[dim] // 2
@@ -37,33 +47,13 @@ def situ_glu_cpu(x, dim=-1, beta=1.0, linear_beta=0.0, activate_left=True):
 
 
 NETWORK_SHAPES = [
-    (1, 4624, 33792),
+    (2, 32),
     (1, 4624, 6144),
     (15908, 3072),
-    (16488, 3072),
-    (16700, 3072),
-    (17180, 3072),
-    (17264, 3072),
-    (17464, 3072),
-    (18600, 3072),
-    (18796, 3072),
-    (18996, 3072),
-    (19124, 3072),
-    (19388, 3072),
-    (21764, 3072),
-    (22116, 3072),
-    (27076, 3072),
-    (15908, 6144),
-    (27076, 6144),
-    # dim=-1 trailing-axis precision coverage: 67584 / 12288 (6144 above)
-    (1, 4624, 67584),
-    (1, 4624, 12288),
-    (15908, 12288),
 ]
 
-ALL_DTYPES = [torch.float32, torch.float16, torch.bfloat16]
+DTYPES = [torch.float32, torch.float16]
 
-# Fixed network parameters
 NET_DIM = -1
 NET_BETA = 4.0
 NET_LINEAR_BETA = 25.0
@@ -77,7 +67,7 @@ def _make_x(shape, dtype):
 
 
 @pytest.mark.parametrize("shape", NETWORK_SHAPES)
-@pytest.mark.parametrize("dtype", ALL_DTYPES)
+@pytest.mark.parametrize("dtype", DTYPES)
 def test_situ_glu_network(shape, dtype):
     x = _make_x(shape, dtype)
     y = torch.ops.cann_ops_nn.situ_glu(

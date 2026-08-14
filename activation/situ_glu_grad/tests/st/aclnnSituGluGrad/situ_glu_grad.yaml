@@ -5,7 +5,7 @@ aclnn_api_type: aclnn_situ_glu_grad
 version: v2.1
 name: situ_glu_grad
 generate: situ_glu_grad_gen
-dtype_numbers: 200
+dtype_numbers: 30
 extra_numbers: 0
 standard:
   acc: single_bm

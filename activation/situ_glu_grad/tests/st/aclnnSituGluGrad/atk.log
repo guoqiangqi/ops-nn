@@ -1,0 +1,14 @@
+[2026-08-13 20:40:43,993] [INFO] [MainProcess] [730503] [decorators.py:34]  situ_glu_grad_gen is already registered, repeated registration will coverage it, new module path is situ_glu_grad_generator
+[2026-08-13 20:40:46,255] [INFO] [MainProcess] [730503] [decorators.py:34]  Extra cases with amount: {'scalar': 0, 'lower_border': 0, 'upper_border': 0, 'empty': 0, 'infnan': 0}
+[2026-08-13 20:40:46,283] [INFO] [MainProcess] [730503] [decorators.py:34]  Generate Case cost time: 2.2656 s
+[2026-08-13 20:40:46,284] [INFO] [MainProcess] [730503] [decorators.py:34]  Case Metrics: {'oversize_case': False, 'shape_intervals': [[674427688, 0.0], [67442769, 0.8116666666666666], [6744277, 0.8583333333333333]], 'case_repetition_rate': 0.0, 'result': False}
+[2026-08-13 20:40:46,456] [INFO] [MainProcess] [730503] [decorators.py:34]  save case json file: result/situ_glu_grad/json/all_situ_glu_grad.json
+[2026-08-13 20:40:47,585] [INFO] [MainProcess] [730503] [decorators.py:34]  save case excel file: result/situ_glu_grad/excel/situ_glu_grad20260813204044.xlsx
+[2026-08-13 20:40:47,679] [INFO] [MainProcess] [730503] [decorators.py:34]  save case csv file: result/situ_glu_grad/csv/situ_glu_grad20260813204044.csv
+[2026-08-13 20:41:12,685] [INFO] [MainProcess] [732036] [decorators.py:34]  situ_glu_grad_gen is already registered, repeated registration will coverage it, new module path is situ_glu_grad_generator
+[2026-08-13 20:41:13,045] [INFO] [MainProcess] [732036] [decorators.py:34]  Extra cases with amount: {'scalar': 0, 'lower_border': 0, 'upper_border': 0, 'empty': 0, 'infnan': 0}
+[2026-08-13 20:41:13,051] [INFO] [MainProcess] [732036] [decorators.py:34]  Generate Case cost time: 0.3503 s
+[2026-08-13 20:41:13,051] [INFO] [MainProcess] [732036] [decorators.py:34]  Case Metrics: {'oversize_case': False, 'shape_intervals': [[674427688, 0.0], [67442769, 0.8222222222222222], [6744277, 0.9]], 'case_repetition_rate': 0.0, 'result': False}
+[2026-08-13 20:41:13,094] [INFO] [MainProcess] [732036] [decorators.py:34]  save case json file: result/situ_glu_grad/json/all_situ_glu_grad.json
+[2026-08-13 20:41:13,248] [INFO] [MainProcess] [732036] [decorators.py:34]  save case excel file: result/situ_glu_grad/excel/situ_glu_grad20260813204112.xlsx
+[2026-08-13 20:41:13,274] [INFO] [MainProcess] [732036] [decorators.py:34]  save case csv file: result/situ_glu_grad/csv/situ_glu_grad20260813204112.csv
