@@ -50,12 +50,6 @@ static ge::graphStatus InferShape4ApplyRMSProp(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4ApplyRMSProp(gert::InferDataTypeContext* context)
-{
-    context->SetOutputDataType(0, context->GetInputDataType(0));
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(ApplyRMSProp).InferShape(InferShape4ApplyRMSProp).InferDataType(InferDataType4ApplyRMSProp);
+IMPL_OP_INFERSHAPE(ApplyRMSProp).InferShape(InferShape4ApplyRMSProp);
 
 } // namespace ops
