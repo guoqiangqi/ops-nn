@@ -31,12 +31,20 @@
 #define ADAPTIVE_AVG_POOL2D_SPLIT_H_H_
 
 #include "adaptive_avg_pool2d_pooling_base.h"
+#include "simt_api/asc_simt.h"
 
 namespace AdaptivePool2dSplitHNamespace {
 using namespace AscendC;
 using namespace ops;
 using namespace AdaptiveAvgPool2dOp;
 using namespace AdaptiveAvgPool2dPoolingBaseNs;
+
+// 标量快除：等价于 n / c，magic/shift 由 GetUintDivMagicAndShift 依 c 生成，二者配套使用。
+// 用于规避 A5 标量单元不支持的 64 位整数除法（"Div of bitwidth greater than 32 not supported"）。
+__aicore__ inline int64_t ScalarFastDivU32(uint64_t n, uint32_t magic, uint32_t shift)
+{
+    return static_cast<int64_t>(Simt::UintDiv<uint32_t>(static_cast<uint32_t>(n), magic, shift));
+}
 
 template <typename ID_T>
 __simd_vf__ inline void SplitHCalWiToWoInfoVf(__ubuf__ int32_t* wiWoStartAddr, __ubuf__ int32_t* wiWoCountAddr,
@@ -1236,6 +1244,14 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
     int64_t hOut = this->tilingData_->hOut;
     int64_t wIn = this->tilingData_->wIn;
     int64_t wOut = this->tilingData_->wOut;
+    // ho/hi 窗口索引一律走快除，规避 A5 标量单元不支持的 64 位整数除法。
+    // magic/shift 由现成的 GetUintDivMagicAndShift 生成（simt.h 亦在普通 __aicore__ 函数中这样用）。
+    uint32_t hInMagic = 0;
+    uint32_t hInShift = 0;
+    uint32_t hOutMagic = 0;
+    uint32_t hOutShift = 0;
+    GetUintDivMagicAndShift<uint32_t>(hInMagic, hInShift, static_cast<uint32_t>(hIn));
+    GetUintDivMagicAndShift<uint32_t>(hOutMagic, hOutShift, static_cast<uint32_t>(hOut));
 
     bool isKW1 = (wOut > wIn) && (wOut % wIn == 0);
     bool isWDown = (wOut <= wIn);
@@ -1266,92 +1282,70 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
         int64_t batchLo = hiBase;
         int64_t batchHi = hiBase + hiBatch;
 
-        int64_t hoScan = (batchLo * hOut) / hIn;
+        int64_t hoScan = ScalarFastDivU32(static_cast<uint64_t>(batchLo) * hOut, hInMagic, hInShift);
         if (hoScan < hoGlobalStart) {
             hoScan = hoGlobalStart;
         }
-        // 内层 ho 循环里的 n/hOut 会被编译成 64 位标量除法，而 A5 标量单元不支持。
-        // 改为循环外取一次商和余数，循环内用加法递推：ho 每加 1 分子恒增 hIn，
-        // 因 rStep < hOut 且 rem < hOut，至多进位一次。结果与原式逐元素相同，
-        // 不损失精度，循环内也不再有除法。
-        int64_t qStep = hIn / hOut;
-        int64_t rStep = hIn - qStep * hOut;
-        int64_t numS = hoScan * hIn;
-        int64_t hStart = numS / hOut;
-        int64_t remS = numS - hStart * hOut;
-        int64_t numE = numS + hIn + hOut - 1;
-        int64_t hEnd = numE / hOut;
-        int64_t remE = numE - hEnd * hOut;
         for (int64_t hoGlobal = hoScan; hoGlobal < hoGlobalStart + hoNum; hoGlobal++) {
-            // hStart < hEnd 恒成立，故原先的 hEnd<=batchLo（continue）与
-            // hStart>=batchHi（break）互斥，先判 break 不改变语义。
+            int64_t hStart = ScalarFastDivU32(static_cast<uint64_t>(hoGlobal) * hIn, hOutMagic, hOutShift);
+            int64_t hEnd = ScalarFastDivU32(static_cast<uint64_t>(hoGlobal + 1) * hIn + hOut - 1, hOutMagic,
+                                            hOutShift);
+            if (hEnd <= batchLo) {
+                continue;
+            }
             if (hStart >= batchHi) {
                 break;
             }
-            if (hEnd > batchLo) {
-                int64_t ovLo = hStart > batchLo ? hStart : batchLo;
-                int64_t ovHi = hEnd < batchHi ? hEnd : batchHi;
-                int64_t rowLoStart = ovLo - batchLo;
-                int64_t rowLoEnd = ovHi - batchLo;
-                int64_t rowCount = rowLoEnd - rowLoStart;
-                bool isFirst = (hStart >= batchLo);
-                if (isKW1) {
+            int64_t ovLo = hStart > batchLo ? hStart : batchLo;
+            int64_t ovHi = hEnd < batchHi ? hEnd : batchHi;
+            int64_t rowLoStart = ovLo - batchLo;
+            int64_t rowLoEnd = ovHi - batchLo;
+            int64_t rowCount = rowLoEnd - rowLoStart;
+            bool isFirst = (hStart >= batchLo);
+            if (isKW1) {
+                if (isFirst) {
+                    AccumulateRowsToHoWUpsampleKW1<true>(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd);
+                } else {
+                    AccumulateRowsToHoWUpsampleKW1<false>(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd);
+                }
+            } else if (wOut > wIn) {
+                if (useTempBuf) {
                     if (isFirst) {
-                        AccumulateRowsToHoWUpsampleKW1<true>(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd);
-                    } else {
-                        AccumulateRowsToHoWUpsampleKW1<false>(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd);
+                        ClearTempBuf();
                     }
-                } else if (wOut > wIn) {
-                    if (useTempBuf) {
-                        if (isFirst) {
-                            ClearTempBuf();
-                        }
-                        AccumulateRowsToTempBuf(rowLoStart, rowLoEnd);
-                        if (hEnd <= batchHi) {
-                            ScatterTempToOutBuf(hoGlobal - hoGlobalStart);
-                        }
-                    } else {
-                        AccumulateRowsToHoWUpsample(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd);
-                    }
-                } else if (rowCount == 2 && isKwGe2) {
-                    if (isFirst) {
-                        AccumulateRowsToHoRows2<true>(hoGlobal - hoGlobalStart, rowLoStart);
-                    } else {
-                        AccumulateRowsToHoRows2<false>(hoGlobal - hoGlobalStart, rowLoStart);
-                    }
-                } else if (rowCount == 3 && isKwGe2) {
-                    if (isFirst) {
-                        AccumulateRowsToHoRows3<true>(hoGlobal - hoGlobalStart, rowLoStart);
-                    } else {
-                        AccumulateRowsToHoRows3<false>(hoGlobal - hoGlobalStart, rowLoStart);
+                    AccumulateRowsToTempBuf(rowLoStart, rowLoEnd);
+                    if (hEnd <= batchHi) {
+                        ScatterTempToOutBuf(hoGlobal - hoGlobalStart);
                     }
                 } else {
-                    if (isFirst) {
-                        AccumulateRowsToHo<true>(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd);
-                    } else {
-                        AccumulateRowsToHo<false>(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd);
-                    }
+                    AccumulateRowsToHoWUpsample(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd);
                 }
-            }
-            hStart += qStep;
-            remS += rStep;
-            if (remS >= hOut) {
-                remS -= hOut;
-                hStart++;
-            }
-            hEnd += qStep;
-            remE += rStep;
-            if (remE >= hOut) {
-                remE -= hOut;
-                hEnd++;
+            } else if (rowCount == 2 && isKwGe2) {
+                if (isFirst) {
+                    AccumulateRowsToHoRows2<true>(hoGlobal - hoGlobalStart, rowLoStart);
+                } else {
+                    AccumulateRowsToHoRows2<false>(hoGlobal - hoGlobalStart, rowLoStart);
+                }
+            } else if (rowCount == 3 && isKwGe2) {
+                if (isFirst) {
+                    AccumulateRowsToHoRows3<true>(hoGlobal - hoGlobalStart, rowLoStart);
+                } else {
+                    AccumulateRowsToHoRows3<false>(hoGlobal - hoGlobalStart, rowLoStart);
+                }
+            } else {
+                if (isFirst) {
+                    AccumulateRowsToHo<true>(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd);
+                } else {
+                    AccumulateRowsToHo<false>(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd);
+                }
             }
         }
     }
 
     for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
         int64_t hoGlobal = hoGlobalStart + hoLocal;
-        int64_t hStart = (hoGlobal * hIn) / hOut;
-        int64_t hEnd = ((hoGlobal + 1) * hIn + hOut - 1) / hOut;
+        int64_t hStart = ScalarFastDivU32(static_cast<uint64_t>(hoGlobal) * hIn, hOutMagic, hOutShift);
+        int64_t hEnd = ScalarFastDivU32(static_cast<uint64_t>(hoGlobal + 1) * hIn + hOut - 1, hOutMagic, hOutShift);
         int64_t kernelH = hEnd - hStart;
         if (isKW1 && kernelH == 1) {
             continue;
