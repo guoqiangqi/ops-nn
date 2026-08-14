@@ -23,15 +23,45 @@
 using namespace AscendC;
 
 // Unqualified printf/DumpTensor resolve to AscendC APIs and keep feature precompile detection working.
-#define DEBUG_DUMP_TENSOR(tensor, dataLen)                                                                    \
-    do {                                                                                                      \
-        if (AscendC::GetBlockIdx() == 0) {                                                                    \
-            const uint32_t debugDataLen = static_cast<uint32_t>(dataLen);                                     \
-            printf("[SingleLayerLstmGrad][DumpTensor][BEGIN][line=%d] tensor=" #tensor ", dataLen=%u\n", \
-                   __LINE__, debugDataLen);                                                                   \
-            DumpTensor(tensor, 5, debugDataLen);                                                              \
-            printf("[SingleLayerLstmGrad][DumpTensor][END][line=%d] tensor=" #tensor "\n", __LINE__);      \
-        }                                                                                                     \
+#define DEBUG_DUMP_GROUP(site, op)                                                                              \
+    do {                                                                                                        \
+        if (AscendC::GetBlockIdx() == 0) {                                                                      \
+            printf("\n================ [SingleLayerLstmGrad][GROUP] site=" site ", op=" op                   \
+                   ", line=%d ================\n",                                                           \
+                   __LINE__);                                                                                   \
+        }                                                                                                       \
+    } while (0)
+
+#define DEBUG_DUMP_ROLE(role, index, tensor, dataLen)                                                           \
+    do {                                                                                                        \
+        if (AscendC::GetBlockIdx() == 0) {                                                                      \
+            const uint32_t debugDataLen = static_cast<uint32_t>(dataLen);                                       \
+            printf("[SingleLayerLstmGrad][" role " %d] tensor=" #tensor ", dataLen=%u\n", index,             \
+                   debugDataLen);                                                                               \
+            DumpTensor(tensor, 5, debugDataLen);                                                                \
+        }                                                                                                       \
+    } while (0)
+
+#define DEBUG_DUMP_INPUT(index, tensor, dataLen) DEBUG_DUMP_ROLE("INPUT", index, tensor, dataLen)
+#define DEBUG_DUMP_OUTPUT(index, tensor, dataLen) DEBUG_DUMP_ROLE("OUTPUT", index, tensor, dataLen)
+
+#define DEBUG_DUMP_TIME_CONTEXT(tIdx, actTIdx)                                                                  \
+    do {                                                                                                        \
+        if (AscendC::GetBlockIdx() == 0) {                                                                      \
+            printf("[SingleLayerLstmGrad][CONTEXT] phase=BackwardTimeStep, tIdx=%d, actTIdx=%d\n",             \
+                   static_cast<int32_t>(tIdx), static_cast<int32_t>(actTIdx));                                   \
+        }                                                                                                       \
+    } while (0)
+
+#define DEBUG_DUMP_DGATE_TILE_CONTEXT(actTIdx, dataLen)                                                         \
+    do {                                                                                                        \
+        if (AscendC::GetBlockIdx() == 0) {                                                                      \
+            printf("[SingleLayerLstmGrad][CONTEXT] phase=DgateTile, actTIdx=%d, coreM=%d, coreN=%d, "          \
+                   "blockM=%d, blockN=%d, dataLen=%u\n",                                                       \
+                   static_cast<int32_t>(actTIdx), static_cast<int32_t>(core_.mCntIndex),                         \
+                   static_cast<int32_t>(core_.nCntIndex), static_cast<int32_t>(block_.mCntIndex),                \
+                   static_cast<int32_t>(block_.nCntIndex), static_cast<uint32_t>(dataLen));                      \
+        }                                                                                                       \
     } while (0)
 
 constexpr int64_t LSTM_GATE_SIZE = 4;
@@ -132,20 +162,25 @@ public:
             InitCastWFp32();
             SyncAll();
         }
-        DEBUG_DUMP_TENSOR(outputGm.wFp32Gm,
-                        tiling.hiddenSize * LSTM_GATE_SIZE * (tiling.inputSize + tiling.hiddenSize));
+        DEBUG_DUMP_GROUP("Process/weight_ready", "StageOutput");
+        DEBUG_DUMP_OUTPUT(0, outputGm.wFp32Gm,
+                          tiling.hiddenSize * LSTM_GATE_SIZE * (tiling.inputSize + tiling.hiddenSize));
         for (int64_t tIdx = tiling.timeStep - 1; tIdx >= 0; tIdx--) {
             bool firstLoop = tIdx == tiling.timeStep - 1;
             bool useInitCH = tIdx == 0;
             // Loop forward or backward
             int64_t actTIdx = tiling.direction == DIRECTION_BACKWARD ? tiling.timeStep - tIdx - 1 : tIdx;
+            DEBUG_DUMP_TIME_CONTEXT(tIdx, actTIdx);
             InitVectorBuf();
             ProcessDgates(actTIdx, firstLoop, useInitCH); // Calcu dgates
             SyncAll();
-            DEBUG_DUMP_TENSOR(outputGm.dgateGm[actTIdx * allCellSize], allCellSize);
+            DEBUG_DUMP_GROUP("Process/dgate_mm", "MatMul");
+            DEBUG_DUMP_INPUT(0, outputGm.dgateGm[actTIdx * allCellSize], allCellSize);
+            DEBUG_DUMP_INPUT(1, outputGm.wFp32Gm,
+                             tiling.hiddenSize * LSTM_GATE_SIZE * (tiling.inputSize + tiling.hiddenSize));
             ProcessDgateMM(actTIdx); // Dgate mm
             SyncAll();
-            DEBUG_DUMP_TENSOR(outputGm.dxhGm, tiling.batch * (tiling.hiddenSize + tiling.inputSize));
+            DEBUG_DUMP_OUTPUT(0, outputGm.dxhGm, tiling.batch * (tiling.hiddenSize + tiling.inputSize));
             InitSubDataBuf();
             if constexpr (DXH_HUGE) {
                 ProcessDxhSplitLarge(actTIdx, firstLoop, useInitCH);
@@ -163,13 +198,14 @@ public:
             ProcessConcatXh();
         } // Concat xh for dw mm
         SyncAll();
-        DEBUG_DUMP_TENSOR(outputGm.dgateGm, tiling.timeStep * allCellSize);
-        DEBUG_DUMP_TENSOR(outputGm.xhGm,
-                        tiling.timeStep * tiling.batch * (tiling.hiddenSize + tiling.inputSize));
+        DEBUG_DUMP_GROUP("Process/dw_mm", "MatMul");
+        DEBUG_DUMP_INPUT(0, outputGm.dgateGm, tiling.timeStep * allCellSize);
+        DEBUG_DUMP_INPUT(1, outputGm.xhGm,
+                         tiling.timeStep * tiling.batch * (tiling.hiddenSize + tiling.inputSize));
         ProcessDWMM(); // Dw mm
         SyncAll();
-        DEBUG_DUMP_TENSOR(outputGm.dwFp32Gm,
-                        tiling.hiddenSize * LSTM_GATE_SIZE * (tiling.inputSize + tiling.hiddenSize));
+        DEBUG_DUMP_OUTPUT(0, outputGm.dwFp32Gm,
+                          tiling.hiddenSize * LSTM_GATE_SIZE * (tiling.inputSize + tiling.hiddenSize));
         if (tiling.isBias) {
             SyncAll();
             ProcessReduce(); // Reduce and ProcessDWMM can be parallelized, but additional memory is required.
@@ -376,10 +412,11 @@ private:
                 DataCopyExtParams copyParamsIn = {1, static_cast<uint32_t>(calcNum * sizeof(T)), 0, 0, 0};
                 DataCopyPad(wTensor, inputGm.weightGm[loopIndex * maxCalcNum], copyParamsIn, padInTParams);
                 MTE2ToVSync();
-                DEBUG_DUMP_TENSOR(wTensor, calcNum);
+                DEBUG_DUMP_GROUP("InitCastWFp32/weight_cast", "Cast");
+                DEBUG_DUMP_INPUT(0, wTensor, calcNum);
                 Cast(wCastTensor, wTensor, RoundMode::CAST_NONE, calcNum);
                 VToMTE3Sync();
-                DEBUG_DUMP_TENSOR(wCastTensor, calcNum);
+                DEBUG_DUMP_OUTPUT(0, wCastTensor, calcNum);
                 VToMTE2Sync();
                 DataCopyExtParams copyParamsOut = {1, static_cast<uint32_t>(calcNum * FLOAT_BYTES), 0, 0, 0};
                 DataCopyPad(outputGm.wFp32Gm[loopIndex * maxCalcNum], wCastTensor, copyParamsOut);
@@ -406,14 +443,15 @@ private:
                 DataCopyExtParams copyParamsIn = {1, static_cast<uint32_t>(calcNum * FLOAT_BYTES), 0, 0, 0};
                 DataCopyPad(dwCastTensor, outputGm.dwFp32Gm[loopIndex * maxCalcNum], copyParamsIn, padInFloatParams);
                 MTE2ToVSync();
-                DEBUG_DUMP_TENSOR(dwCastTensor, calcNum);
+                DEBUG_DUMP_GROUP("CastDwBack/dw_cast", "Cast");
+                DEBUG_DUMP_INPUT(0, dwCastTensor, calcNum);
                 if constexpr (std::is_same<T, half>::value) {
                     Cast(dwTensor, dwCastTensor, RoundMode::CAST_NONE, calcNum);
                 } else if constexpr (std::is_same<T, bfloat16_t>::value) {
                     Cast(dwTensor, dwCastTensor, RoundMode::CAST_RINT, calcNum);
                 }
                 VToMTE3Sync();
-                DEBUG_DUMP_TENSOR(dwTensor, calcNum);
+                DEBUG_DUMP_OUTPUT(0, dwTensor, calcNum);
                 VToMTE2Sync();
                 DataCopyExtParams copyParamsOut = {1, static_cast<uint32_t>(calcNum * HALF_BYTES), 0, 0, 0};
                 DataCopyPad(outputGm.dwGm[loopIndex * maxCalcNum], dwTensor, copyParamsOut);
@@ -837,19 +875,20 @@ private:
                 CopyTInput<float>(dcnextTensor, outputGm.dcPrevGm, 0);
             }
             MTE2ToVSync();
+            DEBUG_DUMP_GROUP("LoadDgatesInputData/fp32_inputs", "StageOutput");
             if (tiling.isSeqLength == SEQ_LENGTH_ENABLED) {
-                DEBUG_DUMP_TENSOR(seqTensor, calcSizeAlign);
+                DEBUG_DUMP_OUTPUT(10, seqTensor, calcSizeAlign);
             }
-            DEBUG_DUMP_TENSOR(dyTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(otTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(itTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(jtTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(ftTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(ctTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(ctPreTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(tanhTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(dhnextTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(dcnextTensor, calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(0, dyTensor, calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(1, otTensor, calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(2, itTensor, calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(3, jtTensor, calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(4, ftTensor, calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(5, ctTensor, calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(6, ctPreTensor, calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(7, tanhTensor, calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(8, dhnextTensor, calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(9, dcnextTensor, calcSizeAlign);
         } else if constexpr (std::is_same<T, half>::value || std::is_same<T, bfloat16_t>::value) {
             if (tiling.isSeqLength == SEQ_LENGTH_ENABLED) {
                 CopyTInput<T>(seqTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.seqLengthGm, tIdx);
@@ -875,16 +914,18 @@ private:
                 CopyTInput<T>(dhnextTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.dhGm, 0);
                 CopyTInput<T>(dcnextTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.dcGm, 0);
                 MTE2ToVSync();
-                DEBUG_DUMP_TENSOR(dhnextTensor.template ReinterpretCast<T>()[calcSizeAlign], calcSizeAlign);
+                DEBUG_DUMP_GROUP("LoadDgatesInputData/dhnext_cast", "Cast");
+                DEBUG_DUMP_INPUT(0, dhnextTensor.template ReinterpretCast<T>()[calcSizeAlign], calcSizeAlign);
                 Cast(dhnextTensor, dhnextTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE,
                      calcSizeAlign);
                 PipeBarrier<PIPE_V>();
-                DEBUG_DUMP_TENSOR(dhnextTensor, calcSizeAlign);
-                DEBUG_DUMP_TENSOR(dcnextTensor.template ReinterpretCast<T>()[calcSizeAlign], calcSizeAlign);
+                DEBUG_DUMP_OUTPUT(0, dhnextTensor, calcSizeAlign);
+                DEBUG_DUMP_GROUP("LoadDgatesInputData/dcnext_cast", "Cast");
+                DEBUG_DUMP_INPUT(0, dcnextTensor.template ReinterpretCast<T>()[calcSizeAlign], calcSizeAlign);
                 Cast(dcnextTensor, dcnextTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE,
                      calcSizeAlign);
                 PipeBarrier<PIPE_V>();
-                DEBUG_DUMP_TENSOR(dcnextTensor, calcSizeAlign);
+                DEBUG_DUMP_OUTPUT(0, dcnextTensor, calcSizeAlign);
             } else {
                 CopyTInput16Aligned<float>(dhnextTensor, outputGm.dhPrevFp32Gm, 0);
                 CopyTInput16Aligned<float>(dcnextTensor, outputGm.dcPrevFp32Gm, 0);
@@ -893,233 +934,306 @@ private:
             MTE2ToVSync();
 
             if (tiling.isSeqLength == SEQ_LENGTH_ENABLED) {
-                DEBUG_DUMP_TENSOR(seqTensor.template ReinterpretCast<T>()[calcSizeAlign], calcSizeAlign);
+                DEBUG_DUMP_GROUP("LoadDgatesInputData/sequence_cast", "Cast");
+                DEBUG_DUMP_INPUT(0, seqTensor.template ReinterpretCast<T>()[calcSizeAlign], calcSizeAlign);
                 Cast(seqTensor, seqTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE,
                      calcSizeAlign);
                 PipeBarrier<PIPE_V>();
-                DEBUG_DUMP_TENSOR(seqTensor, calcSizeAlign);
+                DEBUG_DUMP_OUTPUT(0, seqTensor, calcSizeAlign);
             }
-            DEBUG_DUMP_TENSOR(dyTensor.template ReinterpretCast<T>()[calcSizeAlign], calcSizeAlign);
+            DEBUG_DUMP_GROUP("LoadDgatesInputData/dy_cast", "Cast");
+            DEBUG_DUMP_INPUT(0, dyTensor.template ReinterpretCast<T>()[calcSizeAlign], calcSizeAlign);
             Cast(dyTensor, dyTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
             PipeBarrier<PIPE_V>();
-            DEBUG_DUMP_TENSOR(dyTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(otTensor.template ReinterpretCast<T>()[calcSizeAlign], calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(0, dyTensor, calcSizeAlign);
+            DEBUG_DUMP_GROUP("LoadDgatesInputData/ot_cast", "Cast");
+            DEBUG_DUMP_INPUT(0, otTensor.template ReinterpretCast<T>()[calcSizeAlign], calcSizeAlign);
             Cast(otTensor, otTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
             PipeBarrier<PIPE_V>();
-            DEBUG_DUMP_TENSOR(otTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(itTensor.template ReinterpretCast<T>()[calcSizeAlign], calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(0, otTensor, calcSizeAlign);
+            DEBUG_DUMP_GROUP("LoadDgatesInputData/it_cast", "Cast");
+            DEBUG_DUMP_INPUT(0, itTensor.template ReinterpretCast<T>()[calcSizeAlign], calcSizeAlign);
             Cast(itTensor, itTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
             PipeBarrier<PIPE_V>();
-            DEBUG_DUMP_TENSOR(itTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(jtTensor.template ReinterpretCast<T>()[calcSizeAlign], calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(0, itTensor, calcSizeAlign);
+            DEBUG_DUMP_GROUP("LoadDgatesInputData/jt_cast", "Cast");
+            DEBUG_DUMP_INPUT(0, jtTensor.template ReinterpretCast<T>()[calcSizeAlign], calcSizeAlign);
             Cast(jtTensor, jtTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
             PipeBarrier<PIPE_V>();
-            DEBUG_DUMP_TENSOR(jtTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(ftTensor.template ReinterpretCast<T>()[calcSizeAlign], calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(0, jtTensor, calcSizeAlign);
+            DEBUG_DUMP_GROUP("LoadDgatesInputData/ft_cast", "Cast");
+            DEBUG_DUMP_INPUT(0, ftTensor.template ReinterpretCast<T>()[calcSizeAlign], calcSizeAlign);
             Cast(ftTensor, ftTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
             PipeBarrier<PIPE_V>();
-            DEBUG_DUMP_TENSOR(ftTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(ctTensor.template ReinterpretCast<T>()[calcSizeAlign], calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(0, ftTensor, calcSizeAlign);
+            DEBUG_DUMP_GROUP("LoadDgatesInputData/ct_cast", "Cast");
+            DEBUG_DUMP_INPUT(0, ctTensor.template ReinterpretCast<T>()[calcSizeAlign], calcSizeAlign);
             Cast(ctTensor, ctTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
             PipeBarrier<PIPE_V>();
-            DEBUG_DUMP_TENSOR(ctTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(ctPreTensor.template ReinterpretCast<T>()[calcSizeAlign], calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(0, ctTensor, calcSizeAlign);
+            DEBUG_DUMP_GROUP("LoadDgatesInputData/ct_pre_cast", "Cast");
+            DEBUG_DUMP_INPUT(0, ctPreTensor.template ReinterpretCast<T>()[calcSizeAlign], calcSizeAlign);
             Cast(ctPreTensor, ctPreTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE,
                  calcSizeAlign);
             PipeBarrier<PIPE_V>();
-            DEBUG_DUMP_TENSOR(ctPreTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(tanhTensor.template ReinterpretCast<T>()[calcSizeAlign], calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(0, ctPreTensor, calcSizeAlign);
+            DEBUG_DUMP_GROUP("LoadDgatesInputData/tanh_cast", "Cast");
+            DEBUG_DUMP_INPUT(0, tanhTensor.template ReinterpretCast<T>()[calcSizeAlign], calcSizeAlign);
             Cast(tanhTensor, tanhTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE,
                  calcSizeAlign);
 
             PipeBarrier<PIPE_V>();
-            DEBUG_DUMP_TENSOR(tanhTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(dhnextTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(dcnextTensor, calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(0, tanhTensor, calcSizeAlign);
+            DEBUG_DUMP_GROUP("LoadDgatesInputData/recurrent_gradients_ready", "StageOutput");
+            DEBUG_DUMP_OUTPUT(0, dhnextTensor, calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(1, dcnextTensor, calcSizeAlign);
         }
     }
 
     __aicore__ inline void ComputeDgates(int64_t calcSizeAlign)
     {
         // dh(t)
-        DEBUG_DUMP_TENSOR(dyTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(dhnextTensor, calcSizeAlign);
+        DEBUG_DUMP_GROUP("ComputeDgates/dht_add", "Add");
+        DEBUG_DUMP_INPUT(0, dyTensor, calcSizeAlign);
+        DEBUG_DUMP_INPUT(1, dhnextTensor, calcSizeAlign);
         Add(dhtTensor, dyTensor, dhnextTensor, calcSizeAlign);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(dhtTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(tanhTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(tanhTensor, calcSizeAlign);
+        DEBUG_DUMP_OUTPUT(0, dhtTensor, calcSizeAlign);
+
+        DEBUG_DUMP_GROUP("ComputeDgates/tanh_square", "Mul");
+        DEBUG_DUMP_INPUT(0, tanhTensor, calcSizeAlign);
+        DEBUG_DUMP_INPUT(1, tanhTensor, calcSizeAlign);
         Mul(dctTensor, tanhTensor, tanhTensor, calcSizeAlign);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(dctTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(otTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(dhtTensor, calcSizeAlign);
+        DEBUG_DUMP_OUTPUT(0, dctTensor, calcSizeAlign);
+
+        DEBUG_DUMP_GROUP("ComputeDgates/ot_mul_dht", "Mul");
+        DEBUG_DUMP_INPUT(0, otTensor, calcSizeAlign);
+        DEBUG_DUMP_INPUT(1, dhtTensor, calcSizeAlign);
         Mul(tmpCTensor, otTensor, dhtTensor, calcSizeAlign);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(tmpCTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(dctTensor, calcSizeAlign);
+        DEBUG_DUMP_OUTPUT(0, tmpCTensor, calcSizeAlign);
+
+        DEBUG_DUMP_GROUP("ComputeDgates/negate_tanh_square", "Muls(-1)");
+        DEBUG_DUMP_INPUT(0, dctTensor, calcSizeAlign);
         Muls(dctTensor, dctTensor, FLOAT_NEG_ONE, calcSizeAlign);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(dctTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(dctTensor, calcSizeAlign);
+        DEBUG_DUMP_OUTPUT(0, dctTensor, calcSizeAlign);
+
+        DEBUG_DUMP_GROUP("ComputeDgates/one_minus_tanh_square", "Adds(1)");
+        DEBUG_DUMP_INPUT(0, dctTensor, calcSizeAlign);
         Adds(dctTensor, dctTensor, FLOAT_ONE, calcSizeAlign);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(dctTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(dctTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(tmpCTensor, calcSizeAlign);
+        DEBUG_DUMP_OUTPUT(0, dctTensor, calcSizeAlign);
+
+        DEBUG_DUMP_GROUP("ComputeDgates/dct_mul_tmpc", "Mul");
+        DEBUG_DUMP_INPUT(0, dctTensor, calcSizeAlign);
+        DEBUG_DUMP_INPUT(1, tmpCTensor, calcSizeAlign);
         Mul(dctTensor, dctTensor, tmpCTensor, calcSizeAlign);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(dctTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(dctTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(dcnextTensor, calcSizeAlign);
+        DEBUG_DUMP_OUTPUT(0, dctTensor, calcSizeAlign);
+
+        DEBUG_DUMP_GROUP("ComputeDgates/dct_add_dcnext", "Add");
+        DEBUG_DUMP_INPUT(0, dctTensor, calcSizeAlign);
+        DEBUG_DUMP_INPUT(1, dcnextTensor, calcSizeAlign);
         Add(dctTensor, dctTensor, dcnextTensor, calcSizeAlign);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(dctTensor, calcSizeAlign);
+        DEBUG_DUMP_OUTPUT(0, dctTensor, calcSizeAlign);
 
         // do(t)
-        DEBUG_DUMP_TENSOR(otTensor, calcSizeAlign);
+        DEBUG_DUMP_GROUP("ComputeDgates/negate_ot", "Muls(-1)");
+        DEBUG_DUMP_INPUT(0, otTensor, calcSizeAlign);
         Muls(otTensor, otTensor, FLOAT_NEG_ONE, calcSizeAlign);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(otTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(otTensor, calcSizeAlign);
+        DEBUG_DUMP_OUTPUT(0, otTensor, calcSizeAlign);
+
+        DEBUG_DUMP_GROUP("ComputeDgates/one_minus_ot", "Adds(1)");
+        DEBUG_DUMP_INPUT(0, otTensor, calcSizeAlign);
         Adds(otTensor, otTensor, FLOAT_ONE, calcSizeAlign);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(otTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(tmpCTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(tanhTensor, calcSizeAlign);
+        DEBUG_DUMP_OUTPUT(0, otTensor, calcSizeAlign);
+
+        DEBUG_DUMP_GROUP("ComputeDgates/dot_base", "Mul");
+        DEBUG_DUMP_INPUT(0, tmpCTensor, calcSizeAlign);
+        DEBUG_DUMP_INPUT(1, tanhTensor, calcSizeAlign);
         Mul(dotTensor, tmpCTensor, tanhTensor, calcSizeAlign);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(dotTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(dotTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(otTensor, calcSizeAlign);
+        DEBUG_DUMP_OUTPUT(0, dotTensor, calcSizeAlign);
+
+        DEBUG_DUMP_GROUP("ComputeDgates/dot_mul_sigmoid_grad", "Mul");
+        DEBUG_DUMP_INPUT(0, dotTensor, calcSizeAlign);
+        DEBUG_DUMP_INPUT(1, otTensor, calcSizeAlign);
         Mul(dotTensor, dotTensor, otTensor, calcSizeAlign);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(dotTensor, calcSizeAlign);
+        DEBUG_DUMP_OUTPUT(0, dotTensor, calcSizeAlign);
 
         // dj(t)
-        DEBUG_DUMP_TENSOR(jtTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(jtTensor, calcSizeAlign);
+        DEBUG_DUMP_GROUP("ComputeDgates/jt_square", "Mul");
+        DEBUG_DUMP_INPUT(0, jtTensor, calcSizeAlign);
+        DEBUG_DUMP_INPUT(1, jtTensor, calcSizeAlign);
         Mul(djtTensor, jtTensor, jtTensor, calcSizeAlign);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(djtTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(djtTensor, calcSizeAlign);
+        DEBUG_DUMP_OUTPUT(0, djtTensor, calcSizeAlign);
+
+        DEBUG_DUMP_GROUP("ComputeDgates/negate_jt_square", "Muls(-1)");
+        DEBUG_DUMP_INPUT(0, djtTensor, calcSizeAlign);
         Muls(djtTensor, djtTensor, FLOAT_NEG_ONE, calcSizeAlign);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(djtTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(djtTensor, calcSizeAlign);
+        DEBUG_DUMP_OUTPUT(0, djtTensor, calcSizeAlign);
+
+        DEBUG_DUMP_GROUP("ComputeDgates/one_minus_jt_square", "Adds(1)");
+        DEBUG_DUMP_INPUT(0, djtTensor, calcSizeAlign);
         Adds(djtTensor, djtTensor, FLOAT_ONE, calcSizeAlign);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(djtTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(dctTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(itTensor, calcSizeAlign);
+        DEBUG_DUMP_OUTPUT(0, djtTensor, calcSizeAlign);
+
+        DEBUG_DUMP_GROUP("ComputeDgates/dct_mul_it", "Mul");
+        DEBUG_DUMP_INPUT(0, dctTensor, calcSizeAlign);
+        DEBUG_DUMP_INPUT(1, itTensor, calcSizeAlign);
         Mul(tmpJTensor, dctTensor, itTensor, calcSizeAlign);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(tmpJTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(tmpJTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(djtTensor, calcSizeAlign);
+        DEBUG_DUMP_OUTPUT(0, tmpJTensor, calcSizeAlign);
+
+        DEBUG_DUMP_GROUP("ComputeDgates/djt_mul_tmpj", "Mul");
+        DEBUG_DUMP_INPUT(0, tmpJTensor, calcSizeAlign);
+        DEBUG_DUMP_INPUT(1, djtTensor, calcSizeAlign);
         Mul(djtTensor, tmpJTensor, djtTensor, calcSizeAlign);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(djtTensor, calcSizeAlign);
+        DEBUG_DUMP_OUTPUT(0, djtTensor, calcSizeAlign);
 
         // di(t)
-        DEBUG_DUMP_TENSOR(itTensor, calcSizeAlign);
+        DEBUG_DUMP_GROUP("ComputeDgates/negate_it", "Muls(-1)");
+        DEBUG_DUMP_INPUT(0, itTensor, calcSizeAlign);
         Muls(ditTensor, itTensor, FLOAT_NEG_ONE, calcSizeAlign);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(ditTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(ditTensor, calcSizeAlign);
+        DEBUG_DUMP_OUTPUT(0, ditTensor, calcSizeAlign);
+
+        DEBUG_DUMP_GROUP("ComputeDgates/one_minus_it", "Adds(1)");
+        DEBUG_DUMP_INPUT(0, ditTensor, calcSizeAlign);
         Adds(ditTensor, ditTensor, FLOAT_ONE, calcSizeAlign);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(ditTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(ditTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(jtTensor, calcSizeAlign);
+        DEBUG_DUMP_OUTPUT(0, ditTensor, calcSizeAlign);
+
+        DEBUG_DUMP_GROUP("ComputeDgates/dit_mul_jt", "Mul");
+        DEBUG_DUMP_INPUT(0, ditTensor, calcSizeAlign);
+        DEBUG_DUMP_INPUT(1, jtTensor, calcSizeAlign);
         Mul(ditTensor, ditTensor, jtTensor, calcSizeAlign);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(ditTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(ditTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(tmpJTensor, calcSizeAlign);
+        DEBUG_DUMP_OUTPUT(0, ditTensor, calcSizeAlign);
+
+        DEBUG_DUMP_GROUP("ComputeDgates/dit_mul_tmpj", "Mul");
+        DEBUG_DUMP_INPUT(0, ditTensor, calcSizeAlign);
+        DEBUG_DUMP_INPUT(1, tmpJTensor, calcSizeAlign);
         Mul(ditTensor, ditTensor, tmpJTensor, calcSizeAlign);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(ditTensor, calcSizeAlign);
+        DEBUG_DUMP_OUTPUT(0, ditTensor, calcSizeAlign);
 
         // df(t)
-        DEBUG_DUMP_TENSOR(ftTensor, calcSizeAlign);
+        DEBUG_DUMP_GROUP("ComputeDgates/negate_ft", "Muls(-1)");
+        DEBUG_DUMP_INPUT(0, ftTensor, calcSizeAlign);
         Muls(dftTensor, ftTensor, FLOAT_NEG_ONE, calcSizeAlign);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(dftTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(dftTensor, calcSizeAlign);
+        DEBUG_DUMP_OUTPUT(0, dftTensor, calcSizeAlign);
+
+        DEBUG_DUMP_GROUP("ComputeDgates/one_minus_ft", "Adds(1)");
+        DEBUG_DUMP_INPUT(0, dftTensor, calcSizeAlign);
         Adds(dftTensor, dftTensor, FLOAT_ONE, calcSizeAlign);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(dftTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(dftTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(ftTensor, calcSizeAlign);
+        DEBUG_DUMP_OUTPUT(0, dftTensor, calcSizeAlign);
+
+        DEBUG_DUMP_GROUP("ComputeDgates/dft_mul_ft", "Mul");
+        DEBUG_DUMP_INPUT(0, dftTensor, calcSizeAlign);
+        DEBUG_DUMP_INPUT(1, ftTensor, calcSizeAlign);
         Mul(dftTensor, dftTensor, ftTensor, calcSizeAlign);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(dftTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(dftTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(dctTensor, calcSizeAlign);
+        DEBUG_DUMP_OUTPUT(0, dftTensor, calcSizeAlign);
+
+        DEBUG_DUMP_GROUP("ComputeDgates/dft_mul_dct", "Mul");
+        DEBUG_DUMP_INPUT(0, dftTensor, calcSizeAlign);
+        DEBUG_DUMP_INPUT(1, dctTensor, calcSizeAlign);
         Mul(dftTensor, dftTensor, dctTensor, calcSizeAlign);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(dftTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(dftTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(ctPreTensor, calcSizeAlign);
+        DEBUG_DUMP_OUTPUT(0, dftTensor, calcSizeAlign);
+
+        DEBUG_DUMP_GROUP("ComputeDgates/dft_mul_ct_pre", "Mul");
+        DEBUG_DUMP_INPUT(0, dftTensor, calcSizeAlign);
+        DEBUG_DUMP_INPUT(1, ctPreTensor, calcSizeAlign);
         Mul(dftTensor, dftTensor, ctPreTensor, calcSizeAlign);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(dftTensor, calcSizeAlign);
+        DEBUG_DUMP_OUTPUT(0, dftTensor, calcSizeAlign);
 
         // dc_prev
-        DEBUG_DUMP_TENSOR(dctTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(ftTensor, calcSizeAlign);
+        DEBUG_DUMP_GROUP("ComputeDgates/dc_prev", "Mul");
+        DEBUG_DUMP_INPUT(0, dctTensor, calcSizeAlign);
+        DEBUG_DUMP_INPUT(1, ftTensor, calcSizeAlign);
         Mul(dctTensor, dctTensor, ftTensor, calcSizeAlign);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(dctTensor, calcSizeAlign);
+        DEBUG_DUMP_OUTPUT(0, dctTensor, calcSizeAlign);
 
         // apply seqlength
         if (tiling.isSeqLength == SEQ_LENGTH_ENABLED) {
             PipeBarrier<PIPE_V>();
-            DEBUG_DUMP_TENSOR(ditTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(seqTensor, calcSizeAlign);
+            DEBUG_DUMP_GROUP("ComputeDgates/mask_dit", "Mul");
+            DEBUG_DUMP_INPUT(0, ditTensor, calcSizeAlign);
+            DEBUG_DUMP_INPUT(1, seqTensor, calcSizeAlign);
             Mul(ditTensor, ditTensor, seqTensor, calcSizeAlign);
             PipeBarrier<PIPE_V>();
-            DEBUG_DUMP_TENSOR(ditTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(djtTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(seqTensor, calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(0, ditTensor, calcSizeAlign);
+
+            DEBUG_DUMP_GROUP("ComputeDgates/mask_djt", "Mul");
+            DEBUG_DUMP_INPUT(0, djtTensor, calcSizeAlign);
+            DEBUG_DUMP_INPUT(1, seqTensor, calcSizeAlign);
             Mul(djtTensor, djtTensor, seqTensor, calcSizeAlign);
             PipeBarrier<PIPE_V>();
-            DEBUG_DUMP_TENSOR(djtTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(dftTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(seqTensor, calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(0, djtTensor, calcSizeAlign);
+
+            DEBUG_DUMP_GROUP("ComputeDgates/mask_dft", "Mul");
+            DEBUG_DUMP_INPUT(0, dftTensor, calcSizeAlign);
+            DEBUG_DUMP_INPUT(1, seqTensor, calcSizeAlign);
             Mul(dftTensor, dftTensor, seqTensor, calcSizeAlign);
             PipeBarrier<PIPE_V>();
-            DEBUG_DUMP_TENSOR(dftTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(dotTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(seqTensor, calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(0, dftTensor, calcSizeAlign);
+
+            DEBUG_DUMP_GROUP("ComputeDgates/mask_dot", "Mul");
+            DEBUG_DUMP_INPUT(0, dotTensor, calcSizeAlign);
+            DEBUG_DUMP_INPUT(1, seqTensor, calcSizeAlign);
             Mul(dotTensor, dotTensor, seqTensor, calcSizeAlign);
             PipeBarrier<PIPE_V>();
-            DEBUG_DUMP_TENSOR(dotTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(dctTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(seqTensor, calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(0, dotTensor, calcSizeAlign);
+
+            DEBUG_DUMP_GROUP("ComputeDgates/mask_dc_prev", "Mul");
+            DEBUG_DUMP_INPUT(0, dctTensor, calcSizeAlign);
+            DEBUG_DUMP_INPUT(1, seqTensor, calcSizeAlign);
             Mul(dctTensor, dctTensor, seqTensor, calcSizeAlign); // mask * dc_prev
             PipeBarrier<PIPE_V>();
-            DEBUG_DUMP_TENSOR(dctTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(seqTensor, calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(0, dctTensor, calcSizeAlign);
+
+            DEBUG_DUMP_GROUP("ComputeDgates/negate_sequence_mask", "Muls(-1)");
+            DEBUG_DUMP_INPUT(0, seqTensor, calcSizeAlign);
             Muls(seqTensor, seqTensor, -1.0f, calcSizeAlign);
             PipeBarrier<PIPE_V>();
-            DEBUG_DUMP_TENSOR(seqTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(seqTensor, calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(0, seqTensor, calcSizeAlign);
+
+            DEBUG_DUMP_GROUP("ComputeDgates/invert_sequence_mask", "Adds(1)");
+            DEBUG_DUMP_INPUT(0, seqTensor, calcSizeAlign);
             Adds(seqTensor, seqTensor, 1.0f, calcSizeAlign);
             PipeBarrier<PIPE_V>();
-            DEBUG_DUMP_TENSOR(seqTensor, calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(0, seqTensor, calcSizeAlign);
+
             // (1 - mask) * dc_t, dc_t is equal to dc_next when padding
-            DEBUG_DUMP_TENSOR(dcnextTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(seqTensor, calcSizeAlign);
+            DEBUG_DUMP_GROUP("ComputeDgates/mask_dcnext", "Mul");
+            DEBUG_DUMP_INPUT(0, dcnextTensor, calcSizeAlign);
+            DEBUG_DUMP_INPUT(1, seqTensor, calcSizeAlign);
             Mul(dcnextTensor, dcnextTensor, seqTensor, calcSizeAlign);
             PipeBarrier<PIPE_V>();
-            DEBUG_DUMP_TENSOR(dcnextTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(dctTensor, calcSizeAlign);
-            DEBUG_DUMP_TENSOR(dcnextTensor, calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(0, dcnextTensor, calcSizeAlign);
+
+            DEBUG_DUMP_GROUP("ComputeDgates/merge_dc_prev", "Add");
+            DEBUG_DUMP_INPUT(0, dctTensor, calcSizeAlign);
+            DEBUG_DUMP_INPUT(1, dcnextTensor, calcSizeAlign);
             Add(dctTensor, dctTensor, dcnextTensor, calcSizeAlign);
             PipeBarrier<PIPE_V>();
-            DEBUG_DUMP_TENSOR(dctTensor, calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(0, dctTensor, calcSizeAlign);
         }
         VToMTE3Sync();
     }
@@ -1127,10 +1241,11 @@ private:
     __aicore__ inline void StoreDgatesResults(int64_t tIdx, GlobalTensor<float>& mixGm, bool useInitCH,
                                               int64_t nShapeAligned, int64_t calcSizeAlign)
     {
-        DEBUG_DUMP_TENSOR(ditTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(djtTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(dftTensor, calcSizeAlign);
-        DEBUG_DUMP_TENSOR(dotTensor, calcSizeAlign);
+        DEBUG_DUMP_GROUP("StoreDgatesResults/gates", "StageInput");
+        DEBUG_DUMP_INPUT(0, ditTensor, calcSizeAlign);
+        DEBUG_DUMP_INPUT(1, djtTensor, calcSizeAlign);
+        DEBUG_DUMP_INPUT(2, dftTensor, calcSizeAlign);
+        DEBUG_DUMP_INPUT(3, dotTensor, calcSizeAlign);
         if (tiling.gateOrder == GATE_ORDER_IJFO) { // ijfo
             CopyOutputGate(mixGm, ditTensor, OFFSET_I, nShapeAligned);
             CopyOutputGate(mixGm, djtTensor, OFFSET_J, nShapeAligned);
@@ -1144,18 +1259,23 @@ private:
         }
 
         // copy dc_prev out
-        DEBUG_DUMP_TENSOR(dctTensor, calcSizeAlign);
+        DEBUG_DUMP_GROUP("StoreDgatesResults/dc_prev", "StageInput");
+        DEBUG_DUMP_INPUT(0, dctTensor, calcSizeAlign);
         if (useInitCH && std::is_same<T, half>::value) {
             PipeBarrier<PIPE_V>();
+            DEBUG_DUMP_GROUP("StoreDgatesResults/dc_prev_cast_fp16", "Cast");
+            DEBUG_DUMP_INPUT(0, dctTensor, calcSizeAlign);
             Cast(dctTensor.template ReinterpretCast<T>(), dctTensor, RoundMode::CAST_NONE, calcSizeAlign);
             VToMTE3Sync();
-            DEBUG_DUMP_TENSOR(dctTensor.template ReinterpretCast<T>(), calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(0, dctTensor.template ReinterpretCast<T>(), calcSizeAlign);
             CopyOutputDcPrev(outputGm.dcPrevGm, dctTensor.template ReinterpretCast<T>(), nShapeAligned);
         } else if (useInitCH && std::is_same<T, bfloat16_t>::value) {
             PipeBarrier<PIPE_V>();
+            DEBUG_DUMP_GROUP("StoreDgatesResults/dc_prev_cast_bf16", "Cast");
+            DEBUG_DUMP_INPUT(0, dctTensor, calcSizeAlign);
             Cast(dctTensor.template ReinterpretCast<T>(), dctTensor, RoundMode::CAST_RINT, calcSizeAlign);
             VToMTE3Sync();
-            DEBUG_DUMP_TENSOR(dctTensor.template ReinterpretCast<T>(), calcSizeAlign);
+            DEBUG_DUMP_OUTPUT(0, dctTensor.template ReinterpretCast<T>(), calcSizeAlign);
             CopyOutputDcPrev(outputGm.dcPrevGm, dctTensor.template ReinterpretCast<T>(), nShapeAligned);
         } else {
             CopyOutputDcPrev(outputGm.dcPrevFp32Gm, dctTensor, nShapeAligned);
@@ -1167,6 +1287,7 @@ private:
     {
         int64_t nShapeAligned = Ceil(block_.nShape, calBlockSize) * calBlockSize;
         calcSizeAlign = block_.mShape * nShapeAligned;
+        DEBUG_DUMP_DGATE_TILE_CONTEXT(tIdx, calcSizeAlign);
 
         LoadDgatesInputData(tIdx, firstLoop, useInitCH, calcSizeAlign);
 
@@ -1321,18 +1442,25 @@ private:
                                        tiling.inputSize],
                         dataCopyInDhParams, padInFloatParams);
             MTE2ToVSync();
-            DEBUG_DUMP_TENSOR(dxhUb, curMLines * (tiling.inputSizeAligned + tiling.hiddenSizeAligned));
             if constexpr (std::is_same<T, half>::value) {
+                DEBUG_DUMP_GROUP("ProcessDxhSplit/dx_cast_fp16", "Cast");
+                DEBUG_DUMP_INPUT(0, dxhUb, tiling.inputSizeAligned * curMLines);
                 MTE2ToVSync();
                 Cast(dxhUb.template ReinterpretCast<T>(), dxhUb, RoundMode::CAST_NONE,
                      tiling.inputSizeAligned * curMLines);
                 VToMTE3Sync();
+                DEBUG_DUMP_OUTPUT(0, dxhUb.template ReinterpretCast<T>(), tiling.inputSizeAligned * curMLines);
             } else if constexpr (std::is_same<T, bfloat16_t>::value) {
+                DEBUG_DUMP_GROUP("ProcessDxhSplit/dx_cast_bf16", "Cast");
+                DEBUG_DUMP_INPUT(0, dxhUb, tiling.inputSizeAligned * curMLines);
                 MTE2ToVSync();
                 Cast(dxhUb.template ReinterpretCast<T>(), dxhUb, RoundMode::CAST_RINT,
                      tiling.inputSizeAligned * curMLines);
                 VToMTE3Sync();
+                DEBUG_DUMP_OUTPUT(0, dxhUb.template ReinterpretCast<T>(), tiling.inputSizeAligned * curMLines);
             } else {
+                DEBUG_DUMP_GROUP("ProcessDxhSplit/dxh_loaded", "StageOutput");
+                DEBUG_DUMP_OUTPUT(0, dxhUb, curMLines * (tiling.inputSizeAligned + tiling.hiddenSizeAligned));
                 MTE2ToMTE3Sync();
             }
             // dx copy out
@@ -1354,11 +1482,12 @@ private:
         auto dhStartAddr = dxhUb[curMLines * tiling.inputSizeAligned];
         if (useInitCH && std::is_same<T, half>::value) {
             MTE2ToVSync();
-            DEBUG_DUMP_TENSOR(dhStartAddr, tiling.hiddenSizeAligned * curMLines);
+            DEBUG_DUMP_GROUP("CopyOutDh/dh_prev_cast_fp16", "Cast");
+            DEBUG_DUMP_INPUT(0, dhStartAddr, tiling.hiddenSizeAligned * curMLines);
             Cast(dhStartAddr.template ReinterpretCast<T>(), dhStartAddr, RoundMode::CAST_NONE,
                  tiling.hiddenSizeAligned * curMLines);
             VToMTE3Sync();
-            DEBUG_DUMP_TENSOR(dhStartAddr.template ReinterpretCast<T>(), tiling.hiddenSizeAligned * curMLines);
+            DEBUG_DUMP_OUTPUT(0, dhStartAddr.template ReinterpretCast<T>(), tiling.hiddenSizeAligned * curMLines);
             DataCopyExtParams dataCopyDhParams{
                 static_cast<uint16_t>(curMLines), static_cast<uint32_t>(tiling.hiddenSize * paraBytes),
                 static_cast<uint32_t>((tiling.hiddenSizeAligned - tiling.hiddenSize) / calBlockSize), 0, 0};
@@ -1366,18 +1495,20 @@ private:
                         dhStartAddr.template ReinterpretCast<T>(), dataCopyDhParams);
         } else if (useInitCH && std::is_same<T, bfloat16_t>::value) {
             MTE2ToVSync();
-            DEBUG_DUMP_TENSOR(dhStartAddr, tiling.hiddenSizeAligned * curMLines);
+            DEBUG_DUMP_GROUP("CopyOutDh/dh_prev_cast_bf16", "Cast");
+            DEBUG_DUMP_INPUT(0, dhStartAddr, tiling.hiddenSizeAligned * curMLines);
             Cast(dhStartAddr.template ReinterpretCast<T>(), dhStartAddr, RoundMode::CAST_RINT,
                  tiling.hiddenSizeAligned * curMLines);
             VToMTE3Sync();
-            DEBUG_DUMP_TENSOR(dhStartAddr.template ReinterpretCast<T>(), tiling.hiddenSizeAligned * curMLines);
+            DEBUG_DUMP_OUTPUT(0, dhStartAddr.template ReinterpretCast<T>(), tiling.hiddenSizeAligned * curMLines);
             DataCopyExtParams dataCopyDhParams{
                 static_cast<uint16_t>(curMLines), static_cast<uint32_t>(tiling.hiddenSize * paraBytes),
                 static_cast<uint32_t>((tiling.hiddenSizeAligned - tiling.hiddenSize) / calBlockSize), 0, 0};
             DataCopyPad(outputGm.dhPrevGm[taskIdx * tiling.hiddenSize * dxhInputTiling.copyMLines],
                         dhStartAddr.template ReinterpretCast<T>(), dataCopyDhParams);
         } else {
-            DEBUG_DUMP_TENSOR(dhStartAddr, tiling.hiddenSizeAligned * curMLines);
+            DEBUG_DUMP_GROUP("CopyOutDh/dh_prev", "StageInput");
+            DEBUG_DUMP_INPUT(0, dhStartAddr, tiling.hiddenSizeAligned * curMLines);
             DataCopyExtParams dataCopyDhParams{
                 static_cast<uint16_t>(curMLines), static_cast<uint32_t>(tiling.hiddenSize * FLOAT_BYTES),
                 static_cast<uint32_t>((tiling.hiddenSizeAligned - tiling.hiddenSize) / SRC_STRIDE_OFFSET_DIVISOR), 0,
@@ -1494,43 +1625,52 @@ private:
 
         // cast
         if constexpr (!std::is_same<T, float>::value) {
-            DEBUG_DUMP_TENSOR(seqUb, curCopyNLengthAligned * curMLines);
+            DEBUG_DUMP_GROUP("ProcessDhSequenceLengthMask/sequence_cast", "Cast");
+            DEBUG_DUMP_INPUT(0, seqUb, curCopyNLengthAligned * curMLines);
             Cast(seqFp32Ub, seqUb, RoundMode::CAST_NONE, curCopyNLengthAligned * curMLines);
             PipeBarrier<PIPE_V>();
-            DEBUG_DUMP_TENSOR(seqFp32Ub, curCopyNLengthAligned * curMLines);
+            DEBUG_DUMP_OUTPUT(0, seqFp32Ub, curCopyNLengthAligned * curMLines);
             if (firstLoop) {
-                DEBUG_DUMP_TENSOR(dhNextUb, curCopyNLengthAligned * curMLines);
+                DEBUG_DUMP_GROUP("ProcessDhSequenceLengthMask/dh_next_cast", "Cast");
+                DEBUG_DUMP_INPUT(0, dhNextUb, curCopyNLengthAligned * curMLines);
                 Cast(dhNextFp32Ub, dhNextUb, RoundMode::CAST_NONE, curCopyNLengthAligned * curMLines);
                 PipeBarrier<PIPE_V>();
-                DEBUG_DUMP_TENSOR(dhNextFp32Ub, curCopyNLengthAligned * curMLines);
+                DEBUG_DUMP_OUTPUT(0, dhNextFp32Ub, curCopyNLengthAligned * curMLines);
             }
             PipeBarrier<PIPE_V>();
         }
-        DEBUG_DUMP_TENSOR(dhPrevFp32Ub, curCopyNLengthAligned * curMLines);
-        DEBUG_DUMP_TENSOR(seqFp32Ub, curCopyNLengthAligned * curMLines);
-        DEBUG_DUMP_TENSOR(dhNextFp32Ub, curCopyNLengthAligned * curMLines);
+        DEBUG_DUMP_GROUP("ProcessDhSequenceLengthMask/inputs_ready", "StageOutput");
+        DEBUG_DUMP_OUTPUT(0, dhPrevFp32Ub, curCopyNLengthAligned * curMLines);
+        DEBUG_DUMP_OUTPUT(1, seqFp32Ub, curCopyNLengthAligned * curMLines);
+        DEBUG_DUMP_OUTPUT(2, dhNextFp32Ub, curCopyNLengthAligned * curMLines);
 
         // 1 - mask
-        DEBUG_DUMP_TENSOR(seqFp32Ub, curCopyNLengthAligned * curMLines);
+        DEBUG_DUMP_GROUP("ProcessDhSequenceLengthMask/negate_mask", "Muls(-1)");
+        DEBUG_DUMP_INPUT(0, seqFp32Ub, curCopyNLengthAligned * curMLines);
         Muls(seqFp32Ub, seqFp32Ub, -1.0f, curCopyNLengthAligned * curMLines);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(seqFp32Ub, curCopyNLengthAligned * curMLines);
-        DEBUG_DUMP_TENSOR(seqFp32Ub, curCopyNLengthAligned * curMLines);
+        DEBUG_DUMP_OUTPUT(0, seqFp32Ub, curCopyNLengthAligned * curMLines);
+
+        DEBUG_DUMP_GROUP("ProcessDhSequenceLengthMask/invert_mask", "Adds(1)");
+        DEBUG_DUMP_INPUT(0, seqFp32Ub, curCopyNLengthAligned * curMLines);
         Adds(seqFp32Ub, seqFp32Ub, 1.0f, curCopyNLengthAligned * curMLines);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(seqFp32Ub, curCopyNLengthAligned * curMLines);
+        DEBUG_DUMP_OUTPUT(0, seqFp32Ub, curCopyNLengthAligned * curMLines);
 
         // dhPrev + (1 - mask) * dhNext
-        DEBUG_DUMP_TENSOR(dhNextFp32Ub, curCopyNLengthAligned * curMLines);
-        DEBUG_DUMP_TENSOR(seqFp32Ub, curCopyNLengthAligned * curMLines);
+        DEBUG_DUMP_GROUP("ProcessDhSequenceLengthMask/mask_dh_next", "Mul");
+        DEBUG_DUMP_INPUT(0, dhNextFp32Ub, curCopyNLengthAligned * curMLines);
+        DEBUG_DUMP_INPUT(1, seqFp32Ub, curCopyNLengthAligned * curMLines);
         Mul(dhNextFp32Ub, dhNextFp32Ub, seqFp32Ub, curCopyNLengthAligned * curMLines);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(dhNextFp32Ub, curCopyNLengthAligned * curMLines);
-        DEBUG_DUMP_TENSOR(dhPrevFp32Ub, curCopyNLengthAligned * curMLines);
-        DEBUG_DUMP_TENSOR(dhNextFp32Ub, curCopyNLengthAligned * curMLines);
+        DEBUG_DUMP_OUTPUT(0, dhNextFp32Ub, curCopyNLengthAligned * curMLines);
+
+        DEBUG_DUMP_GROUP("ProcessDhSequenceLengthMask/merge_dh_prev", "Add");
+        DEBUG_DUMP_INPUT(0, dhPrevFp32Ub, curCopyNLengthAligned * curMLines);
+        DEBUG_DUMP_INPUT(1, dhNextFp32Ub, curCopyNLengthAligned * curMLines);
         Add(dhPrevFp32Ub, dhPrevFp32Ub, dhNextFp32Ub, curCopyNLengthAligned * curMLines);
         PipeBarrier<PIPE_V>();
-        DEBUG_DUMP_TENSOR(dhPrevFp32Ub, curCopyNLengthAligned * curMLines);
+        DEBUG_DUMP_OUTPUT(0, dhPrevFp32Ub, curCopyNLengthAligned * curMLines);
     }
 
     __aicore__ inline void ProcessDhSplitLarge(int64_t tIdx, bool firstLoop, bool useInitCH)
@@ -1594,7 +1734,8 @@ private:
                                                 taskIdx, nLoopIdx, calBlockSize);
                 } else {
                     MTE2ToVSync();
-                    DEBUG_DUMP_TENSOR(dhPrevFp32Ub, curCopyNLengthAligned * curMLines);
+                    DEBUG_DUMP_GROUP("ProcessDhSplitLarge/dh_prev_loaded", "StageOutput");
+                    DEBUG_DUMP_OUTPUT(0, dhPrevFp32Ub, curCopyNLengthAligned * curMLines);
                 }
                 // copy out
                 CopyOutDhPrevLarge(useInitCH, curMLines, curCopyNLength, curCopyNLengthAligned, taskIdx, nLoopIdx);
@@ -1612,10 +1753,11 @@ private:
             } else {
                 PipeBarrier<PIPE_V>();
             }
-            DEBUG_DUMP_TENSOR(dhPrevFp32Ub, curCopyNLengthAligned * curMLines);
+            DEBUG_DUMP_GROUP("CopyOutDhPrevLarge/dh_prev_cast", "Cast");
+            DEBUG_DUMP_INPUT(0, dhPrevFp32Ub, curCopyNLengthAligned * curMLines);
             Cast(dhPrevUb, dhPrevFp32Ub, roundMode, curCopyNLengthAligned * curMLines);
             VToMTE3Sync();
-            DEBUG_DUMP_TENSOR(dhPrevUb, curCopyNLengthAligned * curMLines);
+            DEBUG_DUMP_OUTPUT(0, dhPrevUb, curCopyNLengthAligned * curMLines);
             VToMTE2Sync();
             DataCopyExtParams dataCopyDhParams{
                 static_cast<uint16_t>(curMLines), static_cast<uint32_t>(curCopyNLength * paraBytes),
@@ -1630,7 +1772,8 @@ private:
             } else {
                 VToMTE3Sync();
             }
-            DEBUG_DUMP_TENSOR(dhPrevFp32Ub, curCopyNLengthAligned * curMLines);
+            DEBUG_DUMP_GROUP("CopyOutDhPrevLarge/dh_prev", "StageInput");
+            DEBUG_DUMP_INPUT(0, dhPrevFp32Ub, curCopyNLengthAligned * curMLines);
             DataCopyExtParams dataCopyDhParams{
                 static_cast<uint16_t>(curMLines), static_cast<uint32_t>(curCopyNLength * FLOAT_BYTES),
                 static_cast<uint32_t>((curCopyNLengthAligned - curCopyNLength) / SRC_STRIDE_OFFSET_DIVISOR), 0, 0};
@@ -1718,15 +1861,17 @@ private:
     {
         if constexpr (!std::is_same<T, float>::value) {
             MTE2ToVSync();
-            DEBUG_DUMP_TENSOR(xUb, curMLines * tiling.inputSizeAligned);
+            DEBUG_DUMP_GROUP("CastConcatXh/x_cast", "Cast");
+            DEBUG_DUMP_INPUT(0, xUb, curMLines * tiling.inputSizeAligned);
             Cast(xFp32Ub, xUb, RoundMode::CAST_NONE, curMLines * tiling.inputSizeAligned);
             Cast(hFp32Ub, hUb, RoundMode::CAST_NONE, curMLines * tiling.hiddenSizeAligned);
             VToMTE3Sync();
-            DEBUG_DUMP_TENSOR(xFp32Ub, curMLines * tiling.inputSizeAligned);
+            DEBUG_DUMP_OUTPUT(0, xFp32Ub, curMLines * tiling.inputSizeAligned);
             VToMTE2Sync();
         } else {
             MTE2ToMTE3Sync();
-            DEBUG_DUMP_TENSOR(outXUb, curMLines * tiling.inputSizeAligned);
+            DEBUG_DUMP_GROUP("CastConcatXh/x_ready", "StageOutput");
+            DEBUG_DUMP_OUTPUT(0, outXUb, curMLines * tiling.inputSizeAligned);
         }
     }
 
@@ -1797,14 +1942,16 @@ private:
                             dataCopyXParams, padInTParams);
                 if constexpr (!std::is_same<T, float>::value) {
                     MTE2ToVSync();
-                    DEBUG_DUMP_TENSOR(xUb, curMLines * curCopyNLengthAligned);
+                    DEBUG_DUMP_GROUP("ProcessCopyInputXLarge/x_cast", "Cast");
+                    DEBUG_DUMP_INPUT(0, xUb, curMLines * curCopyNLengthAligned);
                     Cast(xFp32Ub, xUb, RoundMode::CAST_NONE, curMLines * curCopyNLengthAligned);
                     VToMTE3Sync();
-                    DEBUG_DUMP_TENSOR(xFp32Ub, curMLines * curCopyNLengthAligned);
+                    DEBUG_DUMP_OUTPUT(0, xFp32Ub, curMLines * curCopyNLengthAligned);
                     VToMTE2Sync();
                 } else {
                     MTE2ToMTE3Sync();
-                    DEBUG_DUMP_TENSOR(outXUb, curMLines * curCopyNLengthAligned);
+                    DEBUG_DUMP_GROUP("ProcessCopyInputXLarge/x_ready", "StageOutput");
+                    DEBUG_DUMP_OUTPUT(0, outXUb, curMLines * curCopyNLengthAligned);
                 }
                 DataCopyExtParams dataCopyOutXParams{
                     static_cast<uint16_t>(curMLines), static_cast<uint32_t>(curCopyNLength * FLOAT_BYTES),
@@ -1905,6 +2052,11 @@ private:
     }
 };
 
-#undef DEBUG_DUMP_TENSOR
+#undef DEBUG_DUMP_DGATE_TILE_CONTEXT
+#undef DEBUG_DUMP_TIME_CONTEXT
+#undef DEBUG_DUMP_OUTPUT
+#undef DEBUG_DUMP_INPUT
+#undef DEBUG_DUMP_ROLE
+#undef DEBUG_DUMP_GROUP
 
 #endif
