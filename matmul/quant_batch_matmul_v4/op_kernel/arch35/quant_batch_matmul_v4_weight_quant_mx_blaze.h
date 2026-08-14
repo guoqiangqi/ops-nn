@@ -21,7 +21,7 @@
 #include "kernel_operator.h"
 #endif
 
-#include "blaze/gemm/kernel/kernel_wqmm_mx_mix_prologue.h"
+#include "blaze/gemm/kernel/kernel_wqmm_mx_mix.h"
 #include "quant_batch_matmul_v4_tiling_data_apt.h"
 
 namespace QuantBatchMatmulV4 {
