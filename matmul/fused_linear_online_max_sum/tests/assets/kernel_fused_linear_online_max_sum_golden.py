@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+# -*- coding: UTF-8 -*-
+import numpy as np
+import torch
+
+__spec__ = {"fused_linear_online_max_sum": "FusedLinearOnlineMaxSumKernelSpec"}
+
+
+class FusedLinearOnlineMaxSumKernelSpec:
+    @staticmethod
+    def golden(input, weight, target, vocab_start_index=0, vocab_end_index=0,
+               vocab_parallel_logits_out_flag=False, **kwargs):
+        input_t = torch.from_numpy(input)
+        weight_t = torch.from_numpy(weight)
+        target_t = torch.from_numpy(target)
+        vpl = torch.matmul(input_t.to(torch.float64), weight_t.t().to(torch.float64)).to(torch.float32)
+        logits_max_local = torch.max(vpl, dim=-1)[0]
+        logits_sub = vpl - logits_max_local.unsqueeze(dim=-1)
+        target_mask = (target_t < vocab_start_index) | (target_t >= vocab_end_index)
+        masked_target = target_t.clone() - vocab_start_index
+        masked_target[target_mask] = 0
+        bt = target_t.shape[0]
+        pad_num = (bt + 7) // 8 * 8 - bt
+        if pad_num > 0:
+            target_pad = torch.nn.functional.pad(target_t, (0, pad_num), "constant", 0)
+            target_mask_pad = (target_pad < vocab_start_index) | (target_pad >= vocab_end_index)
+        else:
+            target_mask_pad = target_mask.clone()
+        tm_uint8 = target_mask_pad.to(torch.uint8).cpu().numpy().reshape([-1, 8])
+        tm_flip = np.flip(tm_uint8, axis=1)
+        target_mask_out = np.packbits(tm_flip, axis=1).reshape(-1)
+        partition_vocab_size = vpl.size()[-1]
+        logits_2d = logits_sub.view(-1, partition_vocab_size)
+        masked_target_1d = masked_target.view(-1)
+        arange_1d = torch.arange(start=0, end=logits_2d.size()[0])
+        predicted_logits_1d = logits_2d[arange_1d, masked_target_1d]
+        predicted_logits = predicted_logits_1d.view_as(target_t)
+        predicted_logits[target_mask] = 0.0
+        logits_exp = torch.exp(logits_sub)
+        sum_exp_logits = torch.sum(logits_exp, dim=-1)
+        results = [
+            logits_max_local.numpy().astype(np.float32),
+            sum_exp_logits.numpy().astype(np.float32),
+            predicted_logits.numpy().astype(np.float32),
+            target_mask_out.astype(np.uint8),
+            masked_target.numpy(),
+        ]
+        if vocab_parallel_logits_out_flag:
+            results.append(vpl.to(input_t.dtype).numpy())
+        else:
+            results.append(None)
+        return results
+
+    tolerance = {
+        "float32": {"standard": "stat_rel_err", "rtol": 0.001, "atol": 0.001},
+        "float16": {"standard": "stat_rel_err", "rtol": 0.01, "atol": 0.01},
+        "bfloat16": {"standard": "stat_rel_err", "rtol": 0.01, "atol": 0.01},
+        "uint8": {"standard": "binary_equal"},
+        "int32": {"standard": "binary_equal"},
+        "int64": {"standard": "binary_equal"},
+    }

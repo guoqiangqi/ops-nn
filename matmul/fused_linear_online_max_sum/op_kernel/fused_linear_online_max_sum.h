@@ -56,14 +56,20 @@ constexpr uint64_t SYNC_MODE_CROSS_CORE = 4;
 #else
 constexpr uint64_t SYNC_MODE_CROSS_CORE = 2;
 #endif
+constexpr uint64_t FLAG_ID_MAX = 16;
 constexpr uint64_t SYNC_AIC_AIV_FLAG_FIVE = 5;
 constexpr uint64_t SYNC_AIV_AIC_FLAG_SIX = 6;
 constexpr uint64_t SYNC_AIV_AIC_FLAG_SEVEN = 7;
 constexpr int32_t FLOAT32_NEG_INF = 0xFF800000;
 constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;
 constexpr uint16_t BF16_NEG_INF = 0xFF80;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+constexpr MatmulConfig matmulCFGUnitFlag = GetMDLConfig(false, false, 0, false, false, false, true, true,
+                                                        false, false, false);
+#else
 constexpr MatmulConfig matmulCFGUnitFlag{false, false, true, 0, 0, 0, false, false, false, false,
                                          false, 0,     0,    0, 0, 0, 0,     0,     true};
+#endif
 
 struct MNConfig {
     uint64_t m = 0;
@@ -287,7 +293,13 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
     blockIdx_ = GetBlockIdx();
     cubeCoreNumAligned_ = ((cubeCoreNum_ + DATA_PER_BLOCK_B32 - 1) / DATA_PER_BLOCK_B32 * DATA_PER_BLOCK_B32);
     if (matmulInputEmptyFlag_ == 0) {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        if ASCEND_IS_AIC {
+            mm_.Init(mmTilingData_, pipe_);
+        }
+#else
         mm_.Init(mmTilingData_, pipe_);
+#endif
     }
 
     coreIdx_ = blockIdx_;
@@ -462,7 +474,8 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
         MNBlockIdxCompute(mnConfig, curBlock, 0, thresholdM_dimN);
         if ASCEND_IS_AIC {
             if (count >= ppCount) {
-                CrossCoreWaitFlag(SYNC_AIV_AIC_FLAG_LIST[pp]);
+                CrossCoreWaitFlag<SYNC_MODE_CROSS_CORE, PIPE_FIX>(SYNC_AIV_AIC_FLAG_LIST[pp]);
+                CrossCoreWaitFlag<SYNC_MODE_CROSS_CORE, PIPE_FIX>(SYNC_AIV_AIC_FLAG_LIST[pp] + FLAG_ID_MAX);
             }
             tailN = mnConfig.nIdx * mnConfig.singleN;
             if constexpr (mmOutFlag) {
@@ -473,9 +486,10 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
                 MMCompute(mnConfig, tailN, outOffset, true);
             }
             CrossCoreSetFlag<SYNC_MODE_CROSS_CORE, PIPE_FIX>(SYNC_AIC_AIV_FLAG_FIVE);
+            CrossCoreSetFlag<SYNC_MODE_CROSS_CORE, PIPE_FIX>(SYNC_AIC_AIV_FLAG_FIVE + FLAG_ID_MAX);
         }
         if ASCEND_IS_AIV {
-            CrossCoreWaitFlag(SYNC_AIC_AIV_FLAG_FIVE);
+            CrossCoreWaitFlag<SYNC_MODE_CROSS_CORE, PIPE_V>(SYNC_AIC_AIV_FLAG_FIVE);
             tailN = mnConfig.nIdx * mnConfig.singleN;
             if constexpr (mmOutFlag) {
                 outOffset = mnConfig.mIdx * mnConfig.singleM * mnConfig.n + tailN;
@@ -484,7 +498,7 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
             }
             OnlineMaxSumProcess(mnConfig, mnConfig.rowSize, tailN, outOffset);
             if ((count + ppCount < loopCount) && (loopCount > ppCount)) {
-                CrossCoreSetFlag<SYNC_MODE_CROSS_CORE, PIPE_MTE3>(SYNC_AIV_AIC_FLAG_LIST[pp]);
+                CrossCoreSetFlag<SYNC_MODE_CROSS_CORE, PIPE_V>(SYNC_AIV_AIC_FLAG_LIST[pp]);
             }
         }
         pp = 1 - pp;
@@ -698,7 +712,12 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
     mm_.SetSingleShape(curSingleM, curSingleN, mnConfig.k);
     mm_.SetTensorA(gmInput_[xOffset], false);
     mm_.SetTensorB(gmWeight_[mnConfig.nIdx * mnConfig.k * mnConfig.baseN], true);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+    mm_.Iterate();
+    mm_.GetTensorC(mmOutTensor_[outOffset]);
+#else
     mm_.template IterateAll<false>(mmOutTensor_[outOffset], 0, enSequentialWrite);
+#endif
 }
 
 template <typename inputT, typename targetT, typename mmT, uint64_t mmOutFlag>

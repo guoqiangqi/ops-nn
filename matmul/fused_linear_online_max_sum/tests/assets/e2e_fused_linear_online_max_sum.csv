@@ -1,0 +1,2 @@
+testcase_name,api_name,tensor_view_shapes,tensor_dtypes,attributes,golden_api,is_enabled
+e2e_fused_linear_online_max_sum_01,torch_npu.npu_fused_linear_online_max_sum,"((128,64),(256,64),(128,))","('float16','float16','int32')","{'vocab_start_index': 0, 'vocab_end_index': 256}",disable,False
