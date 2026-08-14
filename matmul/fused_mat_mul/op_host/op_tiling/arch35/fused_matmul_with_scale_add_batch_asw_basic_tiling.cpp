@@ -84,7 +84,7 @@ bool FusedMatMulWithScaleAddBatchAswBasicTiling::CheckTensorContract() const
 bool FusedMatMulWithScaleAddBatchAswBasicTiling::IsCapable()
 {
     if (batchInfo_ == nullptr || batchInfo_->batchA != batchInfo_->batchB || batchInfo_->batchA != batchInfo_->batchC ||
-        !BatchMatMulV3AswBasicTiling::IsCapable()) {
+        batchInfo_->batchBias > 1UL) {
         return false;
     }
     if (compileInfo_.npuArch != NpuArch::DAV_3510 || compileInfo_.aicNum == 0 ||
