@@ -43,12 +43,36 @@ using namespace AdaptiveAvgPool2dPoolingBaseNs;
 // 全程 64 位无截断，保持与原始 64 位整数除法完全一致的精度。只用乘法和移位，
 // 不含除法，规避 A5 标量单元不支持的 64 位整数除法。要求 64 位 magic 的配套
 // 除法公式与 Simt::UintDiv<uint64_t> 一致（add 变体：q = (n + mulhi(n,m)) >> shift）。
+// mulhi64（64×64→高 64 位）用 32 位分段实现：__int128 在 device 侧编译不过，故拆成
+// 4 次 32 位乘法，每一步乘积都落在 uint64 内，等价于 unsigned __int128 乘法取高位。
+__aicore__ inline uint64_t ScalarMulHi64(uint64_t a, uint64_t b)
+{
+    uint64_t a0 = a & 0xFFFFFFFFULL;
+    uint64_t a1 = a >> 32;
+    uint64_t b0 = b & 0xFFFFFFFFULL;
+    uint64_t b1 = b >> 32;
+    // a*b 高 64 位 = a1*b1 + floor((a0*b1 + a1*b0 + floor(a0*b0/2^32)) / 2^32)
+    // 直接按高位公式组合：
+    uint64_t a0b1 = a0 * b1;  // < 2^64
+    uint64_t a1b0 = a1 * b0;
+    uint64_t a0b0_hi = (a0 * b0) >> 32;  // floor(a0*b0/2^32)
+    uint64_t sum = a0b1 + a1b0;
+    uint64_t hi = a1 * b1;
+    // (a0b1+a1b0) 可能溢出 64 位，需带上进位
+    if (sum < a0b1) {
+        hi += 1ULL << 32;
+    }
+    uint64_t sum2 = sum + a0b0_hi;
+    if (sum2 < sum) {
+        hi += 1ULL << 32;
+    }
+    hi += sum2 >> 32;
+    return hi;
+}
+
 __aicore__ inline int64_t ScalarFastDivU64(uint64_t n, uint64_t magic, uint64_t shift)
 {
-    // 64×64 乘法取高 64 位（mulhi64）。A5 若支持 __int128 则直接用，否则需降级到
-    // host 算 magic + 32 位分段的等价实现（见下方注释）。
-    unsigned __int128 prod = static_cast<unsigned __int128>(n) * static_cast<unsigned __int128>(magic);
-    uint64_t hi = static_cast<uint64_t>(prod >> 64);
+    uint64_t hi = ScalarMulHi64(n, magic);
     return static_cast<int64_t>((n + hi) >> shift);
 }
 
