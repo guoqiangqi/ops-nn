@@ -15,9 +15,7 @@
 #ifndef CONV3D_BACKPROP_INPUT_V2_INIT_OUTPUT_ADVANCE_H
 #define CONV3D_BACKPROP_INPUT_V2_INIT_OUTPUT_ADVANCE_H
 
-#include "../../../inc/macro.h"
 #include "utils/init_global_memory.h"
-
 namespace AscendC {
 constexpr uint8_t VEC_FALG_ID = 5;
 

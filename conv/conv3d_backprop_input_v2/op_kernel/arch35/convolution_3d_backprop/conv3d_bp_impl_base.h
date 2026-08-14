@@ -21,14 +21,13 @@
 #include "conv3d_bp_util.h"
 #include "basic_api/kernel_basic_intf.h"
 #include "kernel_common.h"
-#include "../../../inc/macro.h"
 
 using AscendC::LoadData2DParams;
 using AscendC::LoadData3DParamsV2;
 using AscendC::MmadParams;
+using AscendC::TBuf;
 using AscendC::TPipe;
 using AscendC::TQue;
-using AscendC::TBuf;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || __DAV_35_FAMILY__
 using AscendC::LoadData2DParamsV2;
 #endif
@@ -67,7 +66,7 @@ public:
     struct ContextData : public Config::ContextData {
         __aicore__ inline ContextData(){};
         DEFINE_STUCT_FIELD(TPipe, pipe_);
-        DEFINE_STUCT_FIELD(const conv_bp_v2_kernel::TConv3DInputV2Tiling*, tiling_);
+        DEFINE_STUCT_FIELD(const Conv3DBackpropInputArch35TilingData*, tiling_);
         DEFINE_STUCT_FIELD(uint64_t, mIter_);
         DEFINE_STUCT_FIELD(uint32_t, nIter_);
         DEFINE_STUCT_FIELD(uint64_t, kIter_);
