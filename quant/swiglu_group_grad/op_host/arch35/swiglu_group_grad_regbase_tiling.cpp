@@ -29,7 +29,6 @@ constexpr int64_t FP32_BYTES_HOST = 4;
 constexpr int64_t FP32_ALIGN_HOST = 8;
 constexpr int64_t VEC_ALIGN_HOST = 64;
 constexpr int64_t UB_MARGIN_BYTES = 8 * 1024;
-constexpr int64_t HIDDEN_MULTICORE_MIN_ELEMENTS = 2048;
 
 namespace {
 inline int64_t AlignUpHost(int64_t n, int64_t a)
@@ -75,6 +74,8 @@ ge::graphStatus SwigluGroupGradArch35Tiling::GetPlatformInfo()
         ubSize_ = compileInfoPtr->ubSize;
     }
     OP_CHECK_IF(coreNumAll_ == 0, OP_LOGE(tilingContext->GetNodeName(), "coreNumAll is 0"), return ge::GRAPH_FAILED);
+    OP_LOGD(tilingContext->GetNodeName(), "SwigluGroupGradArch35Tiling GetPlatformInfo: coreNum=%ld, ubSize=%lu",
+            coreNumAll_, ubSize_);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -160,6 +161,7 @@ ge::graphStatus SwigluGroupGradArch35Tiling::ParseOptionalInputs()
     isGroupIndex_ = (groupIndexStorageShape != nullptr && groupIndexStorageShape->GetStorageShape().GetDimNum() > 0) ?
                         1 :
                         0;
+
     OP_CHECK_IF(isWeight_ != isYOrigin_,
                 OP_LOGE(tilingContext->GetNodeName(), "weight and y_origin must be provided together"),
                 return ge::GRAPH_FAILED);
@@ -256,16 +258,17 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
         }
         int64_t yOriginBytes = 0;
         if (isWeight_ && isYOrigin_) {
-            // The normal SIMD path prefetches the next y_origin tile while
-            // computing the current tile, so VECIN uses two buffers.
-            yOriginBytes += 2 * rows * HA * dt;
+            yOriginBytes += rows * HA * dt;
             if (dt < FP32_BYTES_HOST) {
                 yOriginBytes += rows * HA * FP32_BYTES_HOST;
             }
         }
-        int64_t weightSingleBufferBytes = AlignUpHost(rows * FP32_BYTES_HOST, 32);
-        int64_t weightBytes = isWeight_ ? 2 * weightSingleBufferBytes : 0;
-        int64_t dwOutBytes = isWeight_ ? weightSingleBufferBytes : 0;
+        int64_t weightBytes = isWeight_ ?
+                                  AlignUpHost((rows - 1) * FP32_BYTES_HOST + VEC_ALIGN_HOST * FP32_BYTES_HOST, 32) :
+                                  0;
+        int64_t dwOutBytes = isWeight_ ?
+                                 AlignUpHost((rows - 1) * FP32_BYTES_HOST + VEC_ALIGN_HOST * FP32_BYTES_HOST, 32) :
+                                 0;
         return dyQBytes + xQBytes + dxOutQBytes + veccalcBytes + yOriginBytes + weightBytes + dwOutBytes;
     };
 
@@ -279,13 +282,13 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
     }
     int64_t yOriginPerRow = 0;
     if (isWeight_ && isYOrigin_) {
-        yOriginPerRow += 2 * HA * dt;
+        yOriginPerRow += HA * dt;
         if (dt < FP32_BYTES_HOST) {
             yOriginPerRow += HA * FP32_BYTES_HOST;
         }
     }
     int64_t totalPerRowNormalLowerBound = dyQPerRow + xQPerRow + dxOutQPerRow + veccalcPerRow + yOriginPerRow +
-                                          (isWeight_ ? 3 * FP32_BYTES_HOST : 0);
+                                          (isWeight_ ? 2 * FP32_BYTES_HOST : 0);
     OP_CHECK_IF(
         totalPerRowNormalLowerBound <= 0,
         OP_LOGE(tilingContext->GetNodeName(), "totalPerRowNormal is invalid, value=%ld", totalPerRowNormalLowerBound),
@@ -296,31 +299,11 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
     int64_t numChunksPerRow = 1;
     int64_t blkH = 0;
 
-    // Follow the target-core-first strategy used by the reference tiling:
-    // first determine how many hidden tiles are required to supplement the
-    // row axis, then keep at least one vector of work in every hidden tile.
-    int64_t hiddenSlicesNeededForTargetCore = CeilDivHost(coreNumAll_, totalRows_);
-    int64_t maxHiddenSlicesByVector = CeilDivHost(HA, VEC_ALIGN_HOST);
-    int64_t targetHiddenSlices = std::min(hiddenSlicesNeededForTargetCore, maxHiddenSlicesByVector);
-    if (targetHiddenSlices <= 0) {
-        targetHiddenSlices = 1;
-    }
-    bool hiddenCoreSplitRequested = targetHiddenSlices > 1;
-    // Hidden splitting parallelizes gradX. When weight is present, the kernel
-    // keeps gradWeight row-owned and performs its ordered partial reduction in
-    // UB, so no cross-core workspace is required.
-    bool forceHiddenCoreSplit = hiddenCoreSplitRequested;
-
     int64_t rawBlkH = ubUsable / totalPerRowNormalLowerBound;
-    int64_t rowParallelCoreNum = std::min(coreNumAll_, totalRows_);
-    int64_t maxRowsPerCore = CeilDivHost(totalRows_, rowParallelCoreNum);
-    if (forceHiddenCoreSplit || rawBlkH <= 0) {
+    if (rawBlkH <= 0) {
         splitHidden = 1;
     } else {
-        // A core never owns more than maxRowsPerCore rows. Capping blkH here
-        // avoids reserving UB for rows that cannot occur in the balanced
-        // row partition, especially when T is close to the physical core count.
-        blkH = std::min(rawBlkH, maxRowsPerCore);
+        blkH = std::min(rawBlkH, totalRows_);
         if (blkH >= FP32_ALIGN_HOST) {
             blkH = FloorAlignHost(blkH, FP32_ALIGN_HOST);
         }
@@ -338,6 +321,7 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
             splitHidden = 1;
         }
     }
+
     if (splitHidden == 1) {
         auto calcSplitBytes = [&](int64_t chunkH) -> int64_t {
             int64_t chunks = CeilDivHost(HA, chunkH);
@@ -356,10 +340,11 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
                     yOriginBytes += chunkH * FP32_BYTES_HOST;
                 }
             }
-            int64_t gradWeightPartialBytes = isWeight_ ? AlignUpHost(chunks * FP32_BYTES_HOST, 32) : 0;
+            int64_t dwAccumBytes = AlignUpHost(AlignUpHost(chunks, VEC_ALIGN_HOST) * FP32_BYTES_HOST, 32);
             int64_t weightBytes = isWeight_ ? AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, 32) : 0;
-            return dyQBytes + xQBytes + dxOutQBytes + veccalcBytes + yOriginBytes + gradWeightPartialBytes +
-                   weightBytes;
+            int64_t dwOutBytes = isWeight_ ? AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, 32) : 0;
+            return dyQBytes + xQBytes + dxOutQBytes + veccalcBytes + yOriginBytes + dwAccumBytes + weightBytes +
+                   dwOutBytes;
         };
 
         int64_t perElementBytes = 5 * dt;
@@ -372,9 +357,8 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
                 perElementBytes += FP32_BYTES_HOST;
             }
         }
-        int64_t minFixedBytes = isWeight_ ? AlignUpHost(FP32_BYTES_HOST, 32) +
-                                                AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, 32) :
-                                            0;
+        int64_t minFixedBytes = AlignUpHost(VEC_ALIGN_HOST * FP32_BYTES_HOST, 32) +
+                                (isWeight_ ? 2 * AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, 32) : 0);
         if (perElementBytes <= 0 || ubUsable <= minFixedBytes) {
             return ge::GRAPH_FAILED;
         }
@@ -395,20 +379,6 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
             OP_LOGE(tilingContext->GetNodeName(), "ubChunkH is invalid, ubUsable=%ld, H=%ld, HA=%ld", ubUsable, H_, HA),
             return ge::GRAPH_FAILED);
 
-        if (forceHiddenCoreSplit) {
-            // Choose the largest vector-aligned chunk that still creates at
-            // least targetHiddenSlices. This is the one-dimensional equivalent
-            // of the reference implementation's target-core + UB candidate
-            // selection and maximizes UB usage under that core constraint.
-            int64_t targetChunkH = HA;
-            if (targetHiddenSlices > 1) {
-                targetChunkH = FloorAlignHost((HA - 1) / (targetHiddenSlices - 1), VEC_ALIGN_HOST);
-            }
-            targetChunkH = std::max(targetChunkH, VEC_ALIGN_HOST);
-            targetChunkH = std::min(targetChunkH, HA);
-            ubChunkH = std::min(ubChunkH, targetChunkH);
-        }
-
         numChunksPerRow = CeilDivHost(HA, ubChunkH);
         blkH = 1;
     } else {
@@ -417,22 +387,12 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
     }
 
     int64_t coreNum = coreNumAll_;
-    int64_t totalTasks = totalRows_;
-    if (splitHidden == 1) {
-        if (numChunksPerRow > 0 && totalRows_ > std::numeric_limits<int64_t>::max() / numChunksPerRow) {
-            totalTasks = std::numeric_limits<int64_t>::max();
-        } else {
-            totalTasks = totalRows_ * numChunksPerRow;
-        }
+    int64_t rFB = CeilDivHost(totalRows_, coreNum);
+    rFB = CeilDivHost(rFB, blkH) * blkH;
+    if (rFB <= 0) {
+        rFB = 1;
     }
-    // A task is one point in the two-dimensional (row, hiddenChunk) grid.
-    // Weight and non-weight paths use the same grid for gradX. The weight path
-    // computes gradWeight separately with deterministic row ownership.
-    int64_t schedulingTasks = totalTasks;
-    int64_t usedCoreNum = std::min(coreNum, schedulingTasks);
-    if (usedCoreNum <= 0) {
-        usedCoreNum = 1;
-    }
+    int64_t usedCoreNum = CeilDivHost(totalRows_, rFB);
 
     tiling->coreNumAll = coreNum;
     tiling->totalRows = totalRows_;
@@ -443,12 +403,16 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
     tiling->groupIndexG = groupIndexG_;
     tiling->ubChunkH = ubChunkH;
     tiling->numChunksPerRow = numChunksPerRow;
-    // blockFactor stores the actual used core count. The kernel derives a
-    // balanced row range or a row-by-hidden task range from this value.
-    tiling->blockFactor = usedCoreNum;
+    tiling->blockFactor = rFB;
 
     schMode_ = TPL_REGBASE_KERNEL;
 
+    OP_LOGD(tilingContext->GetNodeName(),
+            "CalcTilingStrategy: coreNum=%ld, T=%ld, H=%ld, HA=%ld, blkH=%ld, rFB=%ld, usedCores=%ld, splitHidden=%ld, "
+            "ubChunkH=%ld, numChunksPerRow=%ld, isWeight=%ld, isYOrigin=%ld, isGroupIndex=%ld, hasClamp=%ld, "
+            "clampLimit=%.2f, schMode=%ld",
+            coreNum, totalRows_, H_, HA, blkH, rFB, usedCoreNum, splitHidden, ubChunkH, numChunksPerRow, isWeight_,
+            isYOrigin_, isGroupIndex_, hasClamp_, clampLimit_, schMode_);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -474,25 +438,25 @@ ge::graphStatus SwigluGroupGradArch35Tiling::GetShapeAttrsInfo()
 
 bool SwigluGroupGradArch35Tiling::IsCapable()
 {
-    // H below half a vector cannot efficiently use the SIMD lanes. Even when
-    // T is very large, the SIMT row path is better because one thread owns a
-    // short row and reuses its weight/mask values.
+    // Keep ultra-wide, one/two-row weight cases in SIMT. The condition is
+    // deliberately narrow so existing RegBase admission remains unchanged.
+    constexpr int64_t SIMT_ULTRA_WIDE_MAX_ROWS = 2;
+    constexpr int64_t SIMT_ULTRA_WIDE_MIN_H = 256 * 1024;
+    bool ultraWideFewRowsPreferSimt = isWeight_ == 1 && isYOrigin_ == 1 && totalRows_ > 0 &&
+                                      totalRows_ <= SIMT_ULTRA_WIDE_MAX_ROWS && H_ >= SIMT_ULTRA_WIDE_MIN_H;
+    if (ultraWideFewRowsPreferSimt) {
+        return false;
+    }
+
+    // Preserve the library admission policy for every non-target shape.
     bool vectorLaneUsable = H_ >= VL_FP32_ARCH35 / 2;
-
-    // A row-parallel SIMD launch is admitted only when every physical AIV can
-    // receive at least one row. Small-T/medium-H workloads remain in SIMT,
-    // where multiple blocks may cooperate on the hidden axis.
     bool rowsCanFillAllCores = totalRows_ >= coreNumAll_;
-
-    // For large H, admit the two-dimensional RegBase path only when the
-    // vector-aligned (row, hiddenChunk) task grid can actually reach the
-    // target core count. This mirrors IsMeetTargetCoreNum in the reference.
     int64_t hiddenVectorTileNum = CeilDivHost(H_, VEC_ALIGN_HOST);
     int64_t hiddenTilesNeededForTargetCore = CeilDivHost(coreNumAll_, totalRows_);
+    constexpr int64_t HIDDEN_MULTICORE_MIN_ELEMENTS = 2048;
     bool hiddenCanFillAllCores = H_ >= HIDDEN_MULTICORE_MIN_ELEMENTS &&
                                  hiddenVectorTileNum >= hiddenTilesNeededForTargetCore;
-    bool capable = vectorLaneUsable && (rowsCanFillAllCores || hiddenCanFillAllCores);
-    return capable;
+    return vectorLaneUsable && (rowsCanFillAllCores || hiddenCanFillAllCores);
 }
 
 ge::graphStatus SwigluGroupGradArch35Tiling::DoOpTiling()
@@ -534,7 +498,7 @@ ge::graphStatus SwigluGroupGradArch35Tiling::PostTiling()
     if (totalRows_ == 0 || H_ == 0) {
         tilingContext->SetBlockDim(1);
     } else {
-        int64_t usedCoreNum = tiling->blockFactor;
+        int64_t usedCoreNum = CeilDivHost(totalRows_, tiling->blockFactor);
         if (usedCoreNum <= 0) {
             usedCoreNum = 1;
         }
@@ -548,6 +512,9 @@ uint64_t SwigluGroupGradArch35Tiling::GetTilingKey() const
     uint64_t key = GET_TPL_TILING_KEY(static_cast<uint32_t>(schMode_), static_cast<uint32_t>(hasClamp_),
                                       static_cast<uint32_t>(isWeight_), static_cast<uint32_t>(isYOrigin_),
                                       static_cast<uint32_t>(isGroupIndex_));
+    OP_LOGI(tilingContext->GetNodeName(),
+            "GetTilingKey: key=%lu, schMode=%ld, hasClamp=%ld, isWeight=%ld, isYOrigin=%ld, isGroupIndex=%ld", key,
+            schMode_, hasClamp_, isWeight_, isYOrigin_, isGroupIndex_);
     return key;
 }
 

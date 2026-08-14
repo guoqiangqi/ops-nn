@@ -9,8 +9,8 @@
  */
 
 /*!
- * \file swiglu_group_grad_simt.h
- * \brief SwigluGroupGrad SIMT kernel — arch35 Ascend950 (__simt_vf__)
+ * \file swiglu_group_grad_simt_h1_no_regression_v2.h
+ * \brief SwigluGroupGrad SIMT H=1 no-regression branch — arch35 Ascend950 (__simt_vf__)
  *
  * SIMT programming model (per DESIGN.md §14):
  *   - __simt_vf__ per-thread scalar computation, no TPipe/TQue/TBuf
@@ -213,10 +213,9 @@ __simt_callee__ inline float SimtFp32Add(float lhs, float rhs)
 }
 
 template <typename inType, uint64_t HAS_CLAMP>
-__simt_callee__ inline float SimtComputeGradAt(
-    __gm__ inType* dyAddr, __gm__ inType* xAddr, __gm__ inType* dxOutAddr,
-    int64_t rowBase, int64_t doubleRowBase, int64_t H, int64_t h,
-    float wtVal, float mrVal, float clampValue)
+__simt_callee__ inline float SimtComputeGradAt(__gm__ inType* dyAddr, __gm__ inType* xAddr, __gm__ inType* dxOutAddr,
+                                               int64_t rowBase, int64_t doubleRowBase, int64_t H, int64_t h,
+                                               float wtVal, float mrVal, float clampValue)
 {
     float dyVal = PromoteToFloat<inType>(dyAddr[rowBase + h]);
     float gVal = PromoteToFloat<inType>(xAddr[doubleRowBase + h]);
@@ -242,26 +241,25 @@ __simt_callee__ inline float SimtComputeGradAt(
 }
 
 template <typename inType, uint64_t HAS_CLAMP>
-__simt_callee__ inline float SimtDwProductAndGradAt(
-    __gm__ inType* dyAddr, __gm__ inType* xAddr, __gm__ inType* dxOutAddr,
-    __gm__ inType* yOriginAddr, int64_t rowBase, int64_t doubleRowBase,
-    int64_t H, int64_t h, float wtVal, float mrVal, float clampValue)
+__simt_callee__ inline float SimtDwProductAndGradAt(__gm__ inType* dyAddr, __gm__ inType* xAddr,
+                                                    __gm__ inType* dxOutAddr, __gm__ inType* yOriginAddr,
+                                                    int64_t rowBase, int64_t doubleRowBase, int64_t H, int64_t h,
+                                                    float wtVal, float mrVal, float clampValue)
 {
-    float dyVal = SimtComputeGradAt<inType, HAS_CLAMP>(
-        dyAddr, xAddr, dxOutAddr, rowBase, doubleRowBase, H, h, wtVal, mrVal, clampValue);
+    float dyVal = SimtComputeGradAt<inType, HAS_CLAMP>(dyAddr, xAddr, dxOutAddr, rowBase, doubleRowBase, H, h, wtVal,
+                                                       mrVal, clampValue);
     float yoVal = PromoteToFloat<inType>(yOriginAddr[rowBase + h]);
     return SimtFp32Mul(dyVal, yoVal);
 }
 
 template <typename inType, uint64_t HAS_CLAMP>
-__simt_callee__ inline void SimtComputeGradRow(
-    __gm__ inType* dyAddr, __gm__ inType* xAddr, __gm__ inType* dxOutAddr,
-    int64_t rowBase, int64_t doubleRowBase, int64_t H,
-    float wtVal, float mrVal, float clampValue)
+__simt_callee__ inline void SimtComputeGradRow(__gm__ inType* dyAddr, __gm__ inType* xAddr, __gm__ inType* dxOutAddr,
+                                               int64_t rowBase, int64_t doubleRowBase, int64_t H, float wtVal,
+                                               float mrVal, float clampValue)
 {
     for (int64_t h = 0; h < H; h++) {
-        (void)SimtComputeGradAt<inType, HAS_CLAMP>(
-            dyAddr, xAddr, dxOutAddr, rowBase, doubleRowBase, H, h, wtVal, mrVal, clampValue);
+        (void)SimtComputeGradAt<inType, HAS_CLAMP>(dyAddr, xAddr, dxOutAddr, rowBase, doubleRowBase, H, h, wtVal, mrVal,
+                                                   clampValue);
     }
 }
 
@@ -271,10 +269,10 @@ __simt_callee__ inline void SimtComputeGradRow(
 //   8 <= count <= 128:
 //       eight accumulators, fixed binary merge, then sequential tail.
 template <typename inType, uint64_t HAS_CLAMP>
-__simt_callee__ inline float SimtDwPairwiseLeafFused(
-    __gm__ inType* dyAddr, __gm__ inType* xAddr, __gm__ inType* dxOutAddr,
-    __gm__ inType* yOriginAddr, int64_t rowBase, int64_t doubleRowBase,
-    int64_t H, int64_t start, int64_t count, float wtVal, float mrVal, float clampValue)
+__simt_callee__ inline float SimtDwPairwiseLeafFused(__gm__ inType* dyAddr, __gm__ inType* xAddr,
+                                                     __gm__ inType* dxOutAddr, __gm__ inType* yOriginAddr,
+                                                     int64_t rowBase, int64_t doubleRowBase, int64_t H, int64_t start,
+                                                     int64_t count, float wtVal, float mrVal, float clampValue)
 {
     if (count <= 0) {
         return 0.0f;
@@ -284,65 +282,56 @@ __simt_callee__ inline float SimtDwPairwiseLeafFused(
         float result = -0.0f;
         for (int64_t i = 0; i < count; ++i) {
             float product = SimtDwProductAndGradAt<inType, HAS_CLAMP>(
-                dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
-                H, start + i, wtVal, mrVal, clampValue);
+                dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase, H, start + i, wtVal, mrVal, clampValue);
             result = SimtFp32Add(result, product);
         }
         return result;
     }
 
-    float r0 = SimtDwProductAndGradAt<inType, HAS_CLAMP>(
-        dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
-        H, start + 0, wtVal, mrVal, clampValue);
-    float r1 = SimtDwProductAndGradAt<inType, HAS_CLAMP>(
-        dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
-        H, start + 1, wtVal, mrVal, clampValue);
-    float r2 = SimtDwProductAndGradAt<inType, HAS_CLAMP>(
-        dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
-        H, start + 2, wtVal, mrVal, clampValue);
-    float r3 = SimtDwProductAndGradAt<inType, HAS_CLAMP>(
-        dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
-        H, start + 3, wtVal, mrVal, clampValue);
-    float r4 = SimtDwProductAndGradAt<inType, HAS_CLAMP>(
-        dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
-        H, start + 4, wtVal, mrVal, clampValue);
-    float r5 = SimtDwProductAndGradAt<inType, HAS_CLAMP>(
-        dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
-        H, start + 5, wtVal, mrVal, clampValue);
-    float r6 = SimtDwProductAndGradAt<inType, HAS_CLAMP>(
-        dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
-        H, start + 6, wtVal, mrVal, clampValue);
-    float r7 = SimtDwProductAndGradAt<inType, HAS_CLAMP>(
-        dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
-        H, start + 7, wtVal, mrVal, clampValue);
+    float r0 = SimtDwProductAndGradAt<inType, HAS_CLAMP>(dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
+                                                         H, start + 0, wtVal, mrVal, clampValue);
+    float r1 = SimtDwProductAndGradAt<inType, HAS_CLAMP>(dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
+                                                         H, start + 1, wtVal, mrVal, clampValue);
+    float r2 = SimtDwProductAndGradAt<inType, HAS_CLAMP>(dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
+                                                         H, start + 2, wtVal, mrVal, clampValue);
+    float r3 = SimtDwProductAndGradAt<inType, HAS_CLAMP>(dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
+                                                         H, start + 3, wtVal, mrVal, clampValue);
+    float r4 = SimtDwProductAndGradAt<inType, HAS_CLAMP>(dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
+                                                         H, start + 4, wtVal, mrVal, clampValue);
+    float r5 = SimtDwProductAndGradAt<inType, HAS_CLAMP>(dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
+                                                         H, start + 5, wtVal, mrVal, clampValue);
+    float r6 = SimtDwProductAndGradAt<inType, HAS_CLAMP>(dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
+                                                         H, start + 6, wtVal, mrVal, clampValue);
+    float r7 = SimtDwProductAndGradAt<inType, HAS_CLAMP>(dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
+                                                         H, start + 7, wtVal, mrVal, clampValue);
 
     int64_t i = 8;
     int64_t mainEnd = count - count % 8;
     for (; i < mainEnd; i += 8) {
-        r0 = SimtFp32Add(r0, SimtDwProductAndGradAt<inType, HAS_CLAMP>(
-            dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
-            H, start + i + 0, wtVal, mrVal, clampValue));
-        r1 = SimtFp32Add(r1, SimtDwProductAndGradAt<inType, HAS_CLAMP>(
-            dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
-            H, start + i + 1, wtVal, mrVal, clampValue));
-        r2 = SimtFp32Add(r2, SimtDwProductAndGradAt<inType, HAS_CLAMP>(
-            dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
-            H, start + i + 2, wtVal, mrVal, clampValue));
-        r3 = SimtFp32Add(r3, SimtDwProductAndGradAt<inType, HAS_CLAMP>(
-            dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
-            H, start + i + 3, wtVal, mrVal, clampValue));
-        r4 = SimtFp32Add(r4, SimtDwProductAndGradAt<inType, HAS_CLAMP>(
-            dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
-            H, start + i + 4, wtVal, mrVal, clampValue));
-        r5 = SimtFp32Add(r5, SimtDwProductAndGradAt<inType, HAS_CLAMP>(
-            dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
-            H, start + i + 5, wtVal, mrVal, clampValue));
-        r6 = SimtFp32Add(r6, SimtDwProductAndGradAt<inType, HAS_CLAMP>(
-            dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
-            H, start + i + 6, wtVal, mrVal, clampValue));
-        r7 = SimtFp32Add(r7, SimtDwProductAndGradAt<inType, HAS_CLAMP>(
-            dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
-            H, start + i + 7, wtVal, mrVal, clampValue));
+        r0 = SimtFp32Add(
+            r0, SimtDwProductAndGradAt<inType, HAS_CLAMP>(dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
+                                                          H, start + i + 0, wtVal, mrVal, clampValue));
+        r1 = SimtFp32Add(
+            r1, SimtDwProductAndGradAt<inType, HAS_CLAMP>(dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
+                                                          H, start + i + 1, wtVal, mrVal, clampValue));
+        r2 = SimtFp32Add(
+            r2, SimtDwProductAndGradAt<inType, HAS_CLAMP>(dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
+                                                          H, start + i + 2, wtVal, mrVal, clampValue));
+        r3 = SimtFp32Add(
+            r3, SimtDwProductAndGradAt<inType, HAS_CLAMP>(dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
+                                                          H, start + i + 3, wtVal, mrVal, clampValue));
+        r4 = SimtFp32Add(
+            r4, SimtDwProductAndGradAt<inType, HAS_CLAMP>(dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
+                                                          H, start + i + 4, wtVal, mrVal, clampValue));
+        r5 = SimtFp32Add(
+            r5, SimtDwProductAndGradAt<inType, HAS_CLAMP>(dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
+                                                          H, start + i + 5, wtVal, mrVal, clampValue));
+        r6 = SimtFp32Add(
+            r6, SimtDwProductAndGradAt<inType, HAS_CLAMP>(dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
+                                                          H, start + i + 6, wtVal, mrVal, clampValue));
+        r7 = SimtFp32Add(
+            r7, SimtDwProductAndGradAt<inType, HAS_CLAMP>(dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
+                                                          H, start + i + 7, wtVal, mrVal, clampValue));
     }
 
     // Exact NumPy merge shape:
@@ -358,8 +347,7 @@ __simt_callee__ inline float SimtDwPairwiseLeafFused(
     // NumPy processes the non-multiple-of-eight tail after merging the lanes.
     for (; i < count; ++i) {
         float product = SimtDwProductAndGradAt<inType, HAS_CLAMP>(
-            dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
-            H, start + i, wtVal, mrVal, clampValue);
+            dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase, H, start + i, wtVal, mrVal, clampValue);
         result = SimtFp32Add(result, product);
     }
 
@@ -377,10 +365,10 @@ __simt_callee__ inline float SimtDwPairwiseLeafFused(
 // operand order while using only one fixed-size array of completed left
 // children.
 template <typename inType, uint64_t HAS_CLAMP>
-__simt_callee__ inline float SimtDwPairwiseSumFused(
-    __gm__ inType* dyAddr, __gm__ inType* xAddr, __gm__ inType* dxOutAddr,
-    __gm__ inType* yOriginAddr, int64_t rowBase, int64_t doubleRowBase,
-    int64_t H, float wtVal, float mrVal, float clampValue)
+__simt_callee__ inline float SimtDwPairwiseSumFused(__gm__ inType* dyAddr, __gm__ inType* xAddr,
+                                                    __gm__ inType* dxOutAddr, __gm__ inType* yOriginAddr,
+                                                    int64_t rowBase, int64_t doubleRowBase, int64_t H, float wtVal,
+                                                    float mrVal, float clampValue)
 {
     if (H <= 0) {
         return 0.0f;
@@ -388,9 +376,8 @@ __simt_callee__ inline float SimtDwPairwiseSumFused(
 
     float pairwiseResult;
     if (H <= DW_PAIRWISE_BLOCK_SIZE) {
-        pairwiseResult = SimtDwPairwiseLeafFused<inType, HAS_CLAMP>(
-            dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
-            H, 0, H, wtVal, mrVal, clampValue);
+        pairwiseResult = SimtDwPairwiseLeafFused<inType, HAS_CLAMP>(dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase,
+                                                                    doubleRowBase, H, 0, H, wtVal, mrVal, clampValue);
     } else {
         float leftPartial[DW_PAIRWISE_MAX_DEPTH];
         int64_t nextLeafStart = 0;
@@ -417,9 +404,9 @@ __simt_callee__ inline float SimtDwPairwiseSumFused(
                 ++depth;
             }
 
-            float value = SimtDwPairwiseLeafFused<inType, HAS_CLAMP>(
-                dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
-                H, rangeStart, rangeCount, wtVal, mrVal, clampValue);
+            float value = SimtDwPairwiseLeafFused<inType, HAS_CLAMP>(dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase,
+                                                                     doubleRowBase, H, rangeStart, rangeCount, wtVal,
+                                                                     mrVal, clampValue);
 
             // Post-order merge. For a left child, save and wait for its right
             // sibling. For a right child, merge as left + right.
@@ -450,6 +437,49 @@ __simt_callee__ inline float SimtDwPairwiseSumFused(
 }
 
 template <typename inType, uint64_t HAS_CLAMP, uint64_t IS_WEIGHT, uint64_t IS_Y_ORIGIN, uint64_t IS_GROUP_INDEX>
+__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void ComputeGradSimtH1(
+    __gm__ inType* dyAddr, __gm__ inType* xAddr, __gm__ inType* dxOutAddr, __gm__ float* weightAddr,
+    __gm__ inType* yOriginAddr, __gm__ float* gradWeightAddr, int64_t totalRows, int64_t trunc, float clampValue)
+{
+    uint64_t tid = static_cast<uint64_t>(AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum() +
+                                         AscendC::Simt::GetThreadIdx());
+    uint64_t stride = static_cast<uint64_t>(AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum());
+
+    for (uint64_t r = tid; r < static_cast<uint64_t>(totalRows); r += stride) {
+        float mrVal = 1.0f;
+        if constexpr (IS_GROUP_INDEX) {
+            mrVal = SimtRowMask(static_cast<int64_t>(r), trunc);
+        }
+
+        float wtVal = 1.0f;
+        if constexpr (IS_WEIGHT) {
+            wtVal = weightAddr[r];
+        }
+
+        int64_t rowBase = static_cast<int64_t>(r);
+        int64_t doubleRowBase = static_cast<int64_t>(r) * 2;
+        if constexpr (IS_WEIGHT && IS_Y_ORIGIN) {
+            if (yOriginAddr != nullptr) {
+                float product = SimtDwProductAndGradAt<inType, HAS_CLAMP>(
+                    dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase, 1, 0, wtVal, mrVal, clampValue);
+                float pairwiseResult = SimtFp32Add(-0.0f, product);
+                gradWeightAddr[r] = SimtFp32Add(0.0f, pairwiseResult);
+            } else {
+                (void)SimtComputeGradAt<inType, HAS_CLAMP>(dyAddr, xAddr, dxOutAddr, rowBase, doubleRowBase, 1, 0,
+                                                           wtVal, mrVal, clampValue);
+                gradWeightAddr[r] = 0.0f;
+            }
+        } else {
+            (void)SimtComputeGradAt<inType, HAS_CLAMP>(dyAddr, xAddr, dxOutAddr, rowBase, doubleRowBase, 1, 0, wtVal,
+                                                       mrVal, clampValue);
+            if constexpr (IS_WEIGHT) {
+                gradWeightAddr[r] = 0.0f;
+            }
+        }
+    }
+}
+
+template <typename inType, uint64_t HAS_CLAMP, uint64_t IS_WEIGHT, uint64_t IS_Y_ORIGIN, uint64_t IS_GROUP_INDEX>
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void ComputeGradSimt(
     __gm__ inType* dyAddr, __gm__ inType* xAddr, __gm__ inType* dxOutAddr, __gm__ float* weightAddr,
     __gm__ inType* yOriginAddr, __gm__ float* gradWeightAddr, int64_t H, int64_t dim2H, int64_t totalRows,
@@ -477,16 +507,15 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void ComputeGradSimt
         if constexpr (IS_WEIGHT && IS_Y_ORIGIN) {
             if (yOriginAddr != nullptr) {
                 gradWeightAddr[r] = SimtDwPairwiseSumFused<inType, HAS_CLAMP>(
-                    dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase,
-                    H, wtVal, mrVal, clampValue);
+                    dyAddr, xAddr, dxOutAddr, yOriginAddr, rowBase, doubleRowBase, H, wtVal, mrVal, clampValue);
             } else {
-                SimtComputeGradRow<inType, HAS_CLAMP>(
-                    dyAddr, xAddr, dxOutAddr, rowBase, doubleRowBase, H, wtVal, mrVal, clampValue);
+                SimtComputeGradRow<inType, HAS_CLAMP>(dyAddr, xAddr, dxOutAddr, rowBase, doubleRowBase, H, wtVal, mrVal,
+                                                      clampValue);
                 gradWeightAddr[r] = 0.0f;
             }
         } else {
-            SimtComputeGradRow<inType, HAS_CLAMP>(
-                dyAddr, xAddr, dxOutAddr, rowBase, doubleRowBase, H, wtVal, mrVal, clampValue);
+            SimtComputeGradRow<inType, HAS_CLAMP>(dyAddr, xAddr, dxOutAddr, rowBase, doubleRowBase, H, wtVal, mrVal,
+                                                  clampValue);
             if constexpr (IS_WEIGHT) {
                 gradWeightAddr[r] = 0.0f;
             }
@@ -563,7 +592,12 @@ __aicore__ inline int64_t SwigluGroupGradSimt<inType, HC, HTK, HYO, HGI>::Comput
         trunc = 0;
         int64_t G = td_->groupIndexG;
         for (int64_t g = 0; g < G; g++) {
-            trunc += groupIndexGm_.GetValue(g);
+            int64_t groupRowCount = groupIndexGm_.GetValue(g);
+            if (groupRowCount >= totalRows_ - trunc) {
+                trunc = totalRows_;
+                break;
+            }
+            trunc += groupRowCount;
         }
         if (trunc > totalRows_) {
             trunc = totalRows_;
@@ -579,6 +613,13 @@ template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HGI
 __aicore__ inline void SwigluGroupGradSimt<inType, HC, HTK, HYO, HGI>::Process()
 {
     if (totalRows_ == 0) {
+        return;
+    }
+
+    if (H_ == 1) {
+        AscendC::Simt::VF_CALL<ComputeGradSimtH1<inType, HC, HTK, HYO, HGI>>(
+            AscendC::Simt::Dim3(SIMT_THREAD_NUM), dyAddr_, xAddr_, dxOutAddr_, weightAddr_, yOriginAddr_,
+            gradWeightAddr_, totalRows_, trunc_, c_);
         return;
     }
 
