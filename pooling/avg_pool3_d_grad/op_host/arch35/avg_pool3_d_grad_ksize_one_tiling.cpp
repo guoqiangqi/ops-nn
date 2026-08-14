@@ -40,8 +40,9 @@ void AvgPool3DGradKsizeOneTiling::InitializationVars()
     availableUb_ = static_cast<int64_t>(ubSize - UB_RESERVED_SIZE) / inputData.dtypeSize;
     availableUb_ = availableUb_ / DOUBLE_BUFFER / COEXISTING_QUANTITY;
     availableUb_ -= oneBlockNum_;
+    int64_t alignedCol = Ops::Base::CeilAlign(inputData.channels, oneBlockNum_);
+    availableUb_ = availableUb_ / alignedCol;
     if (inputData.inputFormat == ge::Format::FORMAT_NDHWC && inputData.channels != 1) {
-        availableUb_ = availableUb_ / inputData.channels;
         dataFormat_ = FORMAT_NDHWC;
     } else {
         dataFormat_ = FORMAT_NCDHW;
@@ -142,13 +143,14 @@ void AvgPool3DGradKsizeOneTiling::DoBlockTiling()
     blockFactor_ = totalLoop / static_cast<int64_t>(coreNum);
     blockTail_ = totalLoop - blockFactor_ * static_cast<int64_t>(coreNum);
     usedCoreNum_ = (blockFactor_ == 0) ? blockTail_ : static_cast<int64_t>(coreNum);
-    inUbSize_ = Ops::Base::CeilAlign(ubFactorN_ * outUbFactorD_ * outUbFactorH_ * outUbFactorW_ * inputData.channels,
+    int64_t alignedCol = Ops::Base::CeilAlign(inputData.channels, oneBlockNum_);
+    inUbSize_ = Ops::Base::CeilAlign(ubFactorN_ * outUbFactorD_ * outUbFactorH_ * outUbFactorW_ * alignedCol,
                                      oneBlockNum_);
 }
 
 void AvgPool3DGradKsizeOneTiling::CalcDivisor()
 {
-    if (inputData.divisorOverride != 0L) {
+    if (inputData.divisorOverride > 0L) {
         divisor_ = inputData.divisorOverride;
     } else {
         divisor_ = 1;
