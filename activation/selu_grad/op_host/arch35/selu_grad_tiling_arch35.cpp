@@ -195,7 +195,7 @@ static int64_t GetBytesPerElem(ge::DataType dataType)
         case ge::DT_BF16:
             return 3 * 2 + 7 * 4; // 34: 3 bf16 队列 + 7 float
         case ge::DT_INT32:
-            return 3 * 4 + 7 * 4; // 40: 3 int32 队列 + 7 float（int32 直接 Cast，不经 half）
+            return 3 * 4 + 2 * 2 + 7 * 4; // 44: 3 int32 队列 + 2 half + 7 float
         case ge::DT_INT8:
             return 3 * 1 + 2 * 2 + 7 * 4; // 35: 3 int8 队列 + 2 half + 7 float
         case ge::DT_UINT8:

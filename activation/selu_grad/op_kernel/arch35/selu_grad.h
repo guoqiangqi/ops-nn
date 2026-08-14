@@ -19,13 +19,13 @@
  * 设计：计算逻辑封装为两个 "Kit"，搬运/切分逻辑封装为两个驱动类，二者组合：
  *   - SeluGradDirectKit<T>  : float 直算（在 T==float 上原地计算）
  *   - SeluGradTransitKit<T> : half/bfloat16/int32/int8/uint8 FP32 中转
- *                             (half/bf16/int32 单步 Cast；int8/uint8 经 half 两步 Cast)
+ *                             (half/bf16 单步 Cast；int32/int8/uint8 经 half 两步 Cast)
  *   - SeluGradOneDim<T, Kit>    : 连续分块搬运 + 多核切分
  *   - SeluGradBroadcast<T, Kit> : 多维 stride 偏移 + 内维分块逐行搬运
  *
  * 公式：
- *   y = SCALE * gradients                            if outputs > 0
- *   y = gradients * (outputs + SCALE_ALPHA_PRODUCT)  if outputs <= 0
+ *   y = SCALE * gradients                            if outputs >= 0
+ *   y = gradients * (outputs + SCALE_ALPHA_PRODUCT)  if outputs < 0
  */
 
 #ifndef SELU_GRAD_H
@@ -44,17 +44,10 @@ using namespace AscendC;
 constexpr float SCALE_F = 1.0507009873554804934193349852946f;
 constexpr float SCALE_ALPHA_PRODUCT_F = 1.7580993408473768599402175208123f;
 
-// 基础 Cast(float -> int32) 在 DAV_3510 上使用 SAT 路径，会把超过 FP16
-// 最大有限值的合法 int32 结果错误饱和为 INT_MAX。int32 输出单独使用
-// RegBase NO_SAT + CAST_RINT，既绕过 FP16 中转，也保留既有就近取整语义。
-constexpr static AscendC::Reg::CastTrait CAST_TRAIT_FP32_TO_INT32_RINT = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT, AscendC::Reg::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT};
-
-// 需要经 half 两步 Cast（int → half → float）的 dtype。
-// DAV_3510 支持 int32↔float 直接 Cast，int32 经 half 会在 |x| > 2048 时损失整数精度。
+// 需要经 half 两步 Cast（int → half → float）的 dtype（DAV_3510 不支持 int↔float 直接 Cast）
 template <typename T>
-constexpr bool kNeedsHalfTransit = std::is_same_v<T, int8_t> || std::is_same_v<T, uint8_t>;
+constexpr bool kNeedsHalfTransit = std::is_same_v<T, int32_t> || std::is_same_v<T, int8_t> ||
+                                   std::is_same_v<T, uint8_t>;
 
 // ============================================================================
 // 公共自由函数：搬运参数 / 计算核 / Cast / 广播偏移
@@ -85,23 +78,7 @@ __aicore__ inline void SeluGradSelectFp32(const LocalTensor<float>& yFp32, const
     Select(yFp32, selMask, branchB, branchA, SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
 }
 
-__simd_vf__ inline void SeluGradCastFp32ToInt32VF(__ubuf__ int32_t* dst, __ubuf__ float* src, uint32_t count,
-                                                  uint32_t oneRepeatSize, uint16_t repeatTimes)
-{
-    AscendC::Reg::RegTensor<float> srcReg;
-    AscendC::Reg::RegTensor<int32_t> dstReg;
-    AscendC::Reg::MaskReg mask;
-    uint32_t remaining = count;
-    for (uint16_t i = 0; i < repeatTimes; ++i) {
-        uint32_t offset = static_cast<uint32_t>(i) * oneRepeatSize;
-        mask = AscendC::Reg::UpdateMask<float>(remaining);
-        AscendC::Reg::LoadAlign(srcReg, src + offset);
-        AscendC::Reg::Cast<int32_t, float, CAST_TRAIT_FP32_TO_INT32_RINT>(dstReg, srcReg, mask);
-        AscendC::Reg::StoreAlign(dst + offset, dstReg, mask);
-    }
-}
-
-// 输入 Cast: T → float（int8/uint8 经 half 两步，其余单步）
+// 输入 Cast: T → float（整型经 half 两步，浮点单步）
 template <typename T>
 __aicore__ inline void SeluGradCastInToFp32(const LocalTensor<float>& gradFp32, const LocalTensor<float>& outFp32,
                                             const LocalTensor<T>& gradLocal, const LocalTensor<T>& outLocal,
@@ -119,19 +96,12 @@ __aicore__ inline void SeluGradCastInToFp32(const LocalTensor<float>& gradFp32, 
     }
 }
 
-// 输出 Cast: int32 使用 RegBase NO_SAT + RINT；int8/uint8 经 half 两步；其余单步。
+// 输出 Cast: float → T（整型经 half 两步，浮点单步），统一 CAST_RINT
 template <typename T>
 __aicore__ inline void SeluGradCastFp32ToOut(const LocalTensor<T>& yLocal, const LocalTensor<float>& yFp32,
                                              const LocalTensor<half>& yHalf, int64_t n)
 {
-    if constexpr (std::is_same_v<T, int32_t>) {
-        uint32_t count = static_cast<uint32_t>(n);
-        uint32_t oneRepeatSize = AscendC::GetVecLen() / sizeof(float);
-        uint16_t repeatTimes = AscendC::CeilDivision(count, oneRepeatSize);
-        asc_vf_call<SeluGradCastFp32ToInt32VF>(reinterpret_cast<__ubuf__ int32_t*>(yLocal.GetPhyAddr()),
-                                               reinterpret_cast<__ubuf__ float*>(yFp32.GetPhyAddr()), count,
-                                               oneRepeatSize, repeatTimes);
-    } else if constexpr (kNeedsHalfTransit<T>) {
+    if constexpr (kNeedsHalfTransit<T>) {
         Cast(yHalf, yFp32, RoundMode::CAST_RINT, n);
         Cast(yLocal, yHalf, RoundMode::CAST_RINT, n);
     } else {
