@@ -1,4 +1,4 @@
-name: st_test_action
+name: st_test_950_action
 
 on:
   pr_comment:
