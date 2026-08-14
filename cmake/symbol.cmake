@@ -1,9 +1,9 @@
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
@@ -56,8 +56,8 @@ function(gen_es_nn_lib_ready)
       -Wl,--as-needed
     )
   target_link_directories(proto_${PKG_NAME} PRIVATE ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64)
-  
-  # 生成 es_nn 
+
+  # 生成 es_nn
   add_es_library_and_whl(
     ES_LINKABLE_AND_ALL_TARGET es_${PKG_NAME}
     OPP_PROTO_TARGET proto_${PKG_NAME}
@@ -83,7 +83,7 @@ endfunction()
 
 # gen es_nn for custom
 function(gen_es_nn_lib_ready_cust)
-  # 合并proto.h生成ops_proto_nn.h和ops_proto_nn.cpp 
+  # 合并proto.h生成ops_proto_nn.h和ops_proto_nn.cpp
   merge_graph_headers(TARGET merge_ops_proto_${PKG_NAME}_cust OUT_DIR ${ASCEND_GRAPH_CONF_DST})
   add_library(
     proto_${PKG_NAME}_cust SHARED
@@ -99,8 +99,8 @@ function(gen_es_nn_lib_ready_cust)
       -Wl,--as-needed
     )
   target_link_directories(proto_${PKG_NAME}_cust PRIVATE ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64)
-  
-  # 生成 es_nn 
+
+  # 生成 es_nn
   add_es_library(
     ES_LINKABLE_AND_ALL_TARGET es_${PKG_NAME}
     OPP_PROTO_TARGET proto_${PKG_NAME}_cust
@@ -118,27 +118,23 @@ function(gen_es_nn_lib_ready_cust)
   )
 endfunction()
 
-# graph_plugin shared
-function(gen_opgraph_symbol)
-  merge_graph_headers(TARGET merge_ops_proto_${PKG_NAME} OUT_DIR ${ASCEND_GRAPH_CONF_DST})
-
-  gen_es_nn_lib_ready()
-  
+# 内部函数：参数化自原 gen_opgraph_symbol，生成单个 opgraph .so（base 或版本层）
+function(_gen_opgraph_shared_lib SO_NAME OBJ_TARGET)
   add_library(
-    ${OPGRAPH_NAME} SHARED
-    $<$<TARGET_EXISTS:${GRAPH_PLUGIN_NAME}_obj>:$<TARGET_OBJECTS:${GRAPH_PLUGIN_NAME}_obj>>
+    ${SO_NAME} SHARED
+    $<$<TARGET_EXISTS:${OBJ_TARGET}>:$<TARGET_OBJECTS:${OBJ_TARGET}>>
     $<$<TARGET_EXISTS:${CUBE_UTILS_PLUGIN_NAME}_obj>:$<TARGET_OBJECTS:${CUBE_UTILS_PLUGIN_NAME}_obj>>
     $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
     $<$<TARGET_EXISTS:opbase_infer_objs>:$<TARGET_OBJECTS:opbase_infer_objs>>
   )
-  add_dependencies(${OPGRAPH_NAME} merge_ops_proto_${PKG_NAME})
-  target_sources( 
-    ${OPGRAPH_NAME} 
-    PRIVATE 
-    ${ASCEND_GRAPH_CONF_DST}/ops_proto_nn.cpp 
+  add_dependencies(${SO_NAME} merge_ops_proto_${PKG_NAME})
+  target_sources(
+    ${SO_NAME}
+    PRIVATE
+    ${ASCEND_GRAPH_CONF_DST}/ops_proto_nn.cpp
   )
   target_link_libraries(
-    ${OPGRAPH_NAME}
+    ${SO_NAME}
     PRIVATE $<BUILD_INTERFACE:intf_pub_cxx17>
             c_sec
             -Wl,--no-as-needed
@@ -152,27 +148,27 @@ function(gen_opgraph_symbol)
             unified_dlog
             ascendalog
   )
-  target_link_directories(${OPGRAPH_NAME} PRIVATE 
+  target_link_directories(${SO_NAME} PRIVATE
     ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64
     ${CMAKE_BINARY_DIR}/es_packages/lib64
   )
 
-  if(TARGET ${GRAPH_PLUGIN_NAME}_obj)
+  if(TARGET ${OBJ_TARGET})
     unset(GRAPH_SOURCE)
-    get_target_property(GRAPH_SOURCE ${GRAPH_PLUGIN_NAME}_obj SOURCES)
+    get_target_property(GRAPH_SOURCE ${OBJ_TARGET} SOURCES)
     if(GRAPH_SOURCE)
-      add_dependencies(${GRAPH_PLUGIN_NAME}_obj
+      add_dependencies(${OBJ_TARGET}
         build_es_math
         build_es_nn
       )
-      target_link_libraries(${GRAPH_PLUGIN_NAME}_obj
+      target_link_libraries(${OBJ_TARGET}
         PRIVATE
         es_math
         es_nn
       )
       target_link_libraries(
-        ${OPGRAPH_NAME}
-        PRIVATE 
+        ${SO_NAME}
+        PRIVATE
                 -Wl,--no-as-needed
                 es_math
                 es_nn
@@ -181,13 +177,37 @@ function(gen_opgraph_symbol)
     endif()
   endif()
 
-  set_target_properties(${OPGRAPH_NAME} PROPERTIES 
+  set_target_properties(${SO_NAME} PROPERTIES
         LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/opp/built-in/op_proto
   )
   install(
-    TARGETS ${OPGRAPH_NAME}
+    TARGETS ${SO_NAME}
     LIBRARY DESTINATION ${OPGRAPH_LIB_INSTALL_DIR}
   )
+endfunction()
+
+# graph_plugin shared
+function(gen_opgraph_symbol)
+  merge_graph_headers(TARGET merge_ops_proto_${PKG_NAME} OUT_DIR ${ASCEND_GRAPH_CONF_DST})
+
+  gen_es_nn_lib_ready()
+
+  # base .so
+  if(TARGET ${GRAPH_PLUGIN_NAME}_obj)
+    _gen_opgraph_shared_lib(${OPGRAPH_NAME} ${GRAPH_PLUGIN_NAME}_obj)
+  endif()
+
+  # 版本层 .so
+  foreach(VER ${OPGRAPH_VERSION_LAYERS})
+    if(TARGET ${GRAPH_PLUGIN_${VER}_NAME}_obj)
+      _gen_opgraph_shared_lib(${OPGRAPH_${VER}_NAME} ${GRAPH_PLUGIN_${VER}_NAME}_obj)
+      # base 依赖版本层，使 --opgraph/--pkg 顺带编出
+      if(TARGET ${OPGRAPH_NAME} AND TARGET ${OPGRAPH_${VER}_NAME})
+        add_dependencies(${OPGRAPH_NAME} ${OPGRAPH_${VER}_NAME})
+      endif()
+    endif()
+  endforeach()
+
   install(
     FILES ${ASCEND_GRAPH_CONF_DST}/ops_proto_nn.h
     DESTINATION ${OPGRAPH_INC_INSTALL_DIR}
@@ -300,6 +320,24 @@ function(gen_cust_proto_symbol)
       )
     endif()
   endif()
+  # 版本层 obj 同样需要 es_nn 依赖（custom 模式下 _gen_opgraph_shared_lib 不被调用）
+  foreach(VER ${OPGRAPH_VERSION_LAYERS})
+    if(TARGET ${GRAPH_PLUGIN_${VER}_NAME}_obj)
+      unset(GRAPH_SOURCE)
+      get_target_property(GRAPH_SOURCE ${GRAPH_PLUGIN_${VER}_NAME}_obj SOURCES)
+      if(GRAPH_SOURCE)
+        add_dependencies(${GRAPH_PLUGIN_${VER}_NAME}_obj
+          build_es_math
+          build_es_nn
+        )
+        target_link_libraries(${GRAPH_PLUGIN_${VER}_NAME}_obj
+          PRIVATE
+          es_math
+          es_nn
+        )
+      endif()
+    endif()
+  endforeach()
   add_dependencies(cust_proto merge_ops_proto_${PKG_NAME}_cust)
   target_sources(
     cust_proto
@@ -307,10 +345,10 @@ function(gen_cust_proto_symbol)
            $<$<TARGET_EXISTS:${GRAPH_PLUGIN_NAME}_obj>:$<TARGET_OBJECTS:${GRAPH_PLUGIN_NAME}_obj>>
            $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
            $<$<TARGET_EXISTS:opbase_infer_objs>:$<TARGET_OBJECTS:opbase_infer_objs>>
-    PRIVATE 
-          ${ASCEND_GRAPH_CONF_DST}/ops_proto_nn.cpp 
+    PRIVATE
+          ${ASCEND_GRAPH_CONF_DST}/ops_proto_nn.cpp
     )
-  
+
   target_link_libraries(
     cust_proto
     PUBLIC $<BUILD_INTERFACE:intf_pub_cxx17>

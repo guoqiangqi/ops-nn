@@ -53,7 +53,7 @@ ARCH_INFO=$(grep -e "arch" "$RUN_PKG_INFO_FILE" | cut --only-delimited -d"=" -f2
 # 包内路径
 GRAPH_SO_PATH="${CURR_PATH}/../../../../opp/built-in/op_graph/lib/linux/${ARCH_INFO}/libopgraph_nn.so"
 HOST_SO_PATH="${CURR_PATH}/../../../../opp/built-in/op_impl/ai_core/tbe/op_host/lib/linux/${ARCH_INFO}/libophost_nn.so"
-# defaluts info determinated by user's inputs
+# defaluts info determined by user's inputs
 ASCEND_INSTALL_INFO="ascend_install.info"
 TARGET_INSTALL_PATH="${DEFAULT_INSTALL_PATH}" #--input-path
 TARGET_USERNAME="${CURR_OPERATE_USER}"
@@ -223,7 +223,7 @@ check_install_path() {
   if [ x"${temp_path}" = "x" ]; then
     temp_path="/"
   fi
-  # covert relative path to absolute path
+  # convert relative path to absolute path
   local prefix=$(echo "${temp_path}" | cut -d"/" -f1 | cut -d"~" -f1)
   if [ "x${prefix}" = "x" ]; then
     TARGET_INSTALL_PATH="${temp_path}"
@@ -237,7 +237,7 @@ check_install_path() {
       exit 1
     fi
   fi
-  # covert '~' to home path
+  # convert '~' to home path
   local home=$(echo "${TARGET_INSTALL_PATH}" | cut -d"~" -f1)
   if [ "x${home}" = "x" ]; then
     local temp_path_value=$(echo "${TARGET_INSTALL_PATH}" | cut -d"~" -f2)
@@ -634,8 +634,10 @@ uninstall_package() {
 
   # 删除异构so文件和空目录
   local graph_so_path="${TARGET_VERSION_DIR}/opp/built-in/op_graph/lib/linux/${target_arch}/libopgraph_nn.so"
+  local graph_910_so_path="${TARGET_VERSION_DIR}/opp/built-in/op_graph/lib/linux/${target_arch}/libopgraph_nn_910.so"
   local host_so_path="${TARGET_VERSION_DIR}/opp/built-in/op_impl/ai_core/tbe/op_host/lib/linux/${target_arch}/libophost_nn.so"
   remove_so_and_empty_dir "${graph_so_path}"
+  remove_so_and_empty_dir "${graph_910_so_path}"
   remove_so_and_empty_dir "${host_so_path}"
 
   if [ "${architecture}" != ${ARCH_INFO} ]; then
