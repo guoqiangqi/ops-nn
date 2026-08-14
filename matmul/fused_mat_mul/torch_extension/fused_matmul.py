@@ -48,7 +48,7 @@ class FusedMatmulOpBuilder(OpBuilder):
     def schema(self) -> str:
         return (
             "fused_matmul(Tensor x, Tensor x2, *, Tensor? bias=None, Tensor? x3=None, "
-            'Tensor? alpha=None, Tensor? beta=None, str fused_op_type="") -> Tensor'
+            'Scalar? alpha=None, Scalar? beta=None, str fused_op_type="") -> Tensor'
         )
 
     def register_meta(self):
@@ -79,8 +79,8 @@ def fused_matmul(
     *,
     bias: Optional[torch.Tensor] = None,
     x3: Optional[torch.Tensor] = None,
-    alpha: Optional[torch.Tensor] = None,
-    beta: Optional[torch.Tensor] = None,
+    alpha: Optional[float] = None,
+    beta: Optional[float] = None,
     fused_op_type: str = "",
 ) -> torch.Tensor:
     _check_fused_matmul_inputs(x, x2, x3, fused_op_type)

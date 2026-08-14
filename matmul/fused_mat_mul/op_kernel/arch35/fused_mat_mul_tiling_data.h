@@ -32,3 +32,11 @@ struct FusedMatMulTilingData {
     uint32_t hasBias = 0;
 };
 #pragma pack(pop)
+
+#pragma pack(push, 8)
+struct FusedMatMulWithScaleAddTilingData {
+    BatchMatMulV3BasicTilingData matMulTilingData;
+    float alpha = 1.0F;
+    float beta = 1.0F;
+};
+#pragma pack(pop)
