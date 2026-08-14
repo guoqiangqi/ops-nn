@@ -127,10 +127,6 @@ def gen_data_and_golden(shape_str, d_type="float32"):
 
         # Save outputs (reuse same input files as ref, since output uses same tensor lists)
         save_arr(p, d_type, f"{d_type}_input_t_params_ref_{index}.bin")
-        if use_grad_scale:
-            save_arr(grad_to_store, d_type, f"{d_type}_input_t_grads_ref_{index}.bin")
-        else:
-            save_arr(grads, d_type, f"{d_type}_input_t_grads_ref_{index}.bin")
         save_arr(m, d_type, f"{d_type}_input_t_exp_avgs_ref_{index}.bin")
         save_arr(v, d_type, f"{d_type}_input_t_exp_avg_sqs_ref_{index}.bin")
         if amsgrad:
@@ -138,7 +134,6 @@ def gen_data_and_golden(shape_str, d_type="float32"):
 
         # Save golden outputs
         save_arr(p, d_type, f"{d_type}_golden_t_params_ref_{index}.bin")
-        save_arr(grad_to_store, d_type, f"{d_type}_golden_t_grads_ref_{index}.bin")
         save_arr(m, d_type, f"{d_type}_golden_t_exp_avgs_ref_{index}.bin")
         save_arr(v, d_type, f"{d_type}_golden_t_exp_avg_sqs_ref_{index}.bin")
         if amsgrad:
