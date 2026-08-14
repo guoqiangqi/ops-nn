@@ -1236,8 +1236,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
     int64_t hOut = this->tilingData_->hOut;
     int64_t wIn = this->tilingData_->wIn;
     int64_t wOut = this->tilingData_->wOut;
-    int32_t hIn32 = static_cast<int32_t>(hIn);
-    int32_t hOut32 = static_cast<int32_t>(hOut);
 
     bool isKW1 = (wOut > wIn) && (wOut % wIn == 0);
     bool isWDown = (wOut <= wIn);
@@ -1268,14 +1266,13 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
         int64_t batchLo = hiBase;
         int64_t batchHi = hiBase + hiBatch;
 
-        int64_t hoScan = static_cast<int64_t>((static_cast<int32_t>(batchLo) * hOut32) / hIn32);
-        if (hoScan < hoGlobalStart) {
-            hoScan = hoGlobalStart;
-        }
-        for (int64_t hoGlobal = hoScan; hoGlobal < hoGlobalStart + hoNum; hoGlobal++) {
-            int32_t ho32 = static_cast<int32_t>(hoGlobal);
-            int64_t hStart = static_cast<int64_t>((ho32 * hIn32) / hOut32);
-            int64_t hEnd = static_cast<int64_t>(((ho32 + 1) * hIn32 + hOut32 - 1) / hOut32);
+        // 内层循环起点取常量 0：起点若为运行期变量（原先的 hoScan），编译器无法对下面的
+        // hStart/hEnd 建立归纳关系做强度削减，只能发射 64 位标量除法，而 A5 标量单元不支持。
+        // hoScan 之前的 ho 必然满足 hEnd <= batchLo，由下面的 continue 跳过，语义不变。
+        for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
+            int64_t hoGlobal = hoGlobalStart + hoLocal;
+            int64_t hStart = (hoGlobal * hIn) / hOut;
+            int64_t hEnd = ((hoGlobal + 1) * hIn + hOut - 1) / hOut;
             if (hEnd <= batchLo) {
                 continue;
             }
@@ -1330,9 +1327,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
 
     for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
         int64_t hoGlobal = hoGlobalStart + hoLocal;
-        int32_t ho32 = static_cast<int32_t>(hoGlobal);
-        int64_t hStart = static_cast<int64_t>((ho32 * hIn32) / hOut32);
-        int64_t hEnd = static_cast<int64_t>(((ho32 + 1) * hIn32 + hOut32 - 1) / hOut32);
+        int64_t hStart = (hoGlobal * hIn) / hOut;
+        int64_t hEnd = ((hoGlobal + 1) * hIn + hOut - 1) / hOut;
         int64_t kernelH = hEnd - hStart;
         if (isKW1 && kernelH == 1) {
             continue;
