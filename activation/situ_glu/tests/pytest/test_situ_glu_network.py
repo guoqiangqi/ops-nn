@@ -70,7 +70,7 @@ def _make_x(shape, dtype):
 @pytest.mark.parametrize("dtype", DTYPES)
 def test_situ_glu_network(shape, dtype):
     x = _make_x(shape, dtype)
-    y = torch.ops.cann_ops_nn.situ_glu(
+    y = cann_ops_nn.situ_glu(
         x, dim=NET_DIM, beta=NET_BETA, linear_beta=NET_LINEAR_BETA,
         activate_left=NET_ACTIVATE_LEFT,
     )

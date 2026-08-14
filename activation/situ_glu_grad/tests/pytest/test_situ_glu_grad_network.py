@@ -116,7 +116,7 @@ def _make_grad_y_for(x, dim=-1):
 def test_situ_glu_grad_network(shape, dtype):
     x = _make_x(shape, dtype)
     grad_y = _make_grad_y_for(x, dim=NET_DIM)
-    grad_x = torch.ops.cann_ops_nn.situ_glu_grad(
+    grad_x = cann_ops_nn.situ_glu_grad(
         grad_y, x, dim=NET_DIM, beta=NET_BETA, linear_beta=NET_LINEAR_BETA,
         activate_left=NET_ACTIVATE_LEFT,
     )
