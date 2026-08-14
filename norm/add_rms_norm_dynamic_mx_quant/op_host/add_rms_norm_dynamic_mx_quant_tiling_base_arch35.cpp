@@ -56,6 +56,43 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckOptionalInput()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckX0Input()
+{
+    OP_LOGD(context_->GetNodeName(), "Enter CheckX0Input.");
+    hasX0_ = 0;
+    const gert::StorageShape* x0Shape = context_->GetOptionalInputShape(X0_INDEX);
+    if (x0Shape == nullptr) {
+        return ge::GRAPH_SUCCESS;
+    }
+
+    hasX0_ = 1;
+
+    int64_t x0ShapeSize = x0Shape->GetOriginShape().GetShapeSize();
+    if (x0ShapeSize == 0) {
+        OP_LOGI(context_->GetNodeName(), "x0 is present but empty (shapeSize=0), hasX0=1.");
+    }
+
+    const gert::StorageShape* x1Shape = context_->GetInputShape(X1_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, x1Shape);
+    OP_CHECK_IF(!NormCheck::CheckShapeSame(x1Shape, x0Shape, nodeName, "x1", "x0"),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x0",
+                                                      Ops::Base::ToString(x0Shape->GetStorageShape()).c_str(),
+                                                      "same as x1 when x0 is present"),
+                return ge::GRAPH_FAILED);
+
+    const gert::Tensor* x0Tensor = context_->GetOptionalInputTensor(X0_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, x0Tensor);
+    ge::DataType x0Dtype = x0Tensor->GetDataType();
+    OP_CHECK_IF(x0Dtype != xDtype_,
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    context_->GetNodeName(), "x0", Ops::Base::ToString(static_cast<ge::DataType>(x0Dtype)).c_str(),
+                    ("same as x1 (" + Ops::Base::ToString(static_cast<ge::DataType>(xDtype_)) + ")").c_str()),
+                return ge::GRAPH_FAILED);
+
+    OP_LOGI(context_->GetNodeName(), "x0 optional input is present, hasX0=1.");
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckInputShapeDim()
 {
     OP_LOGD(context_->GetNodeName(), "Enter CheckInputShapeDim.");
@@ -469,6 +506,8 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::GetShapeAttrsInfo()
     OP_CHECK_IF(CheckInputShapeValue() != ge::GRAPH_SUCCESS,
                 OP_LOGE(context_->GetNodeName(), "Input shape value invalid."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckInputDtype() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Input dtype invalid."),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckX0Input() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "x0 input check failed."),
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(CheckOutputDtype() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Output dtype invalid."),

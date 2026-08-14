@@ -52,7 +52,7 @@ uint64_t AddRmsNormDynamicMxQuantSplitRTiling::GetMaxBaseN(uint64_t initialN)
 
     while (powerSplit > 1 && NUM_TWO * initialN <= binaryAddElemtMaxLen) {
         uint64_t candidateN = NUM_TWO * initialN;
-        uint64_t xInputBuf = NUM_TWO * candidateN * xDtypeSize_ * DOUBLE_BUFFER;
+        uint64_t xInputBuf = (NUM_TWO + hasX0_) * candidateN * xDtypeSize_ * DOUBLE_BUFFER;
         uint64_t gammaBetaBuf = (1 + betaFlag_) * candidateN * gammaDtypeSize_ * DOUBLE_BUFFER;
         uint64_t yBuf = 0;
         if (Y_SUPPORT_DTYPE_FP8_SET.count(yDtype_) != 0) {
@@ -207,7 +207,7 @@ uint64_t AddRmsNormDynamicMxQuantSplitRTiling::GetTilingKey() const
     } else if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
         tilingKey.SetYDataType(YDataType::FP4);
     }
-    return tilingKey.GetTilingKey();
+    return tilingKey.GetTilingKey(hasX0_);
 }
 
 REGISTER_OPS_TILING_TEMPLATE(AddRmsNormDynamicMxQuant, AddRmsNormDynamicMxQuantSplitRTiling, ARND_SPLIT_R_PRIORITY);
