@@ -19,6 +19,7 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "log/log.h"
+#include <cstdlib>
 #include <iostream>
 #include "op_common/op_host/util/platform_util.h"
 #include "register/op_impl_registry.h"
@@ -27,6 +28,15 @@ using namespace Ops::Base;
 using namespace AscendC;
 
 namespace optiling {
+namespace {
+constexpr char BATCH_INVARIANT_ENV[] = "VLLM_BATCH_INVARIANT";
+
+bool IsBatchInvariantEnabled()
+{
+    const char* value = std::getenv(BATCH_INVARIANT_ENV);
+    return value != nullptr && value[0] == '1' && value[1] == '\0';
+}
+}  // namespace
 
 const gert::Shape g_vec_1_shape = {1};
 /**
@@ -200,9 +210,8 @@ ge::graphStatus SoftmaxV2TilingBase::GetShapeAttrsInfo()
 {
     OP_CHECK_IF(context_ == nullptr, OP_LOGE("SoftmaxV2TilingBase", "context is nullptr."), return ge::GRAPH_FAILED);
 
-    // 获取确定性级别，如果为3开启batch一致性
-    enableBatchInvariant_ = context_->GetDeterministicLevel() == BATCH_INVARIANT_LEVEL;
-    OP_LOGD(context_->GetNodeName(), "deterministic_level=%d", context_->GetDeterministicLevel());
+    enableBatchInvariant_ = IsBatchInvariantEnabled();
+    OP_LOGD(context_->GetNodeName(), "%s=%d", BATCH_INVARIANT_ENV, enableBatchInvariant_);
 
     OP_CHECK_IF(GetAndCheckDtypes() != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
     OP_CHECK_IF(GetDimsAndCheckShapeValid() != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);

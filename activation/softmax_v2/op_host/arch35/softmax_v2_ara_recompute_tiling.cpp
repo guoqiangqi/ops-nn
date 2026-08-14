@@ -24,7 +24,7 @@ using namespace Ops::Base;
 namespace optiling {
 
 constexpr int64_t DEFAULT_BIN_ADD_R_FACTOR = 128;
-constexpr int64_t UB_COMPUTE_FACTOR = 11;
+constexpr int64_t UB_COMPUTE_FACTOR = 3;
 
 bool SoftmaxV2ARARecomputeTiling::IsCapable() { return true; }
 
