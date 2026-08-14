@@ -185,14 +185,14 @@ private:
 
         AscendC::Sub<float>(src0LocalFp, src0LocalFp, src1LocalFp, tileLengthFp);
         AscendC::Mul<float>(src1LocalFp, src0LocalFp, src0LocalFp, tileLengthFp);
-        this->ReduceSumBisectFp(src1LocalFp, tileLengthFp, 1.0f);
+        this->ReduceSumBisect(src1LocalFp, tileLengthFp, 1.0f);
 
         this->inQue0.template FreeTensor<float>(src0LocalFp);
         this->inQue1.template FreeTensor<float>(src1LocalFp);
     }
 
 protected:
-    __aicore__ inline void ReduceSumBisectFp(const AscendC::LocalTensor<float>& srcLocalFp, uint64_t tileLength,
+    __aicore__ inline void ReduceSumBisect(const AscendC::LocalTensor<float>& srcLocalFp, uint64_t tileLength,
                                            const float scale)
     {
         uint64_t offsetFp;
