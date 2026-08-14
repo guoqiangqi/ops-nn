@@ -650,7 +650,7 @@ bool ScatterUpdateTiling::IsPcieThrough()
 {
     // TODO: 判断 var/updates/y 等 tensor 地址是否在 PCIe 地址范围内
     // 伪码留白，待后续根据实际 PCIe 地址判定接口补充
-    return false;
+    return true;
 }
 
 ge::graphStatus ScatterUpdateTiling::DoOpTiling()
