@@ -19,12 +19,12 @@
 
 namespace AddRmsNormDynamicMxQuant {
 
-template <typename T_X, typename T_GAMMA, typename T_Y>
+template <typename T_X, typename T_GAMMA, typename T_Y, bool HAS_X0>
 class AddRmsNormDynamicMxQuantFP8RFullLoad {
 public:
     __aicore__ inline AddRmsNormDynamicMxQuantFP8RFullLoad(TPipe* pipe) { pPipe = pipe; }
 
-    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR x,
+    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR x0, GM_ADDR y, GM_ADDR x,
                                 GM_ADDR mxscale, GM_ADDR workspace, GM_ADDR rstd,
                                 const AddRmsNormDynamicMxQuantTilingData* tiling)
     {
@@ -55,6 +55,9 @@ public:
         uint64_t blockOffset = GetBlockIdx() * blockFactor_ * numCol_;
         x1Gm.SetGlobalBuffer((__gm__ T_X*)x1 + blockOffset, rowWork * numCol_);
         x2Gm.SetGlobalBuffer((__gm__ T_X*)x2 + blockOffset, rowWork * numCol_);
+        if constexpr (HAS_X0) {
+            x0Gm.SetGlobalBuffer((__gm__ T_X*)x0 + blockOffset, rowWork * numCol_);
+        }
         gammaGm.SetGlobalBuffer((__gm__ T_GAMMA*)gamma, numCol_);
         if (betaFlag_ != 0) {
             betaGm.SetGlobalBuffer((__gm__ T_GAMMA*)beta, numCol_);
@@ -92,6 +95,10 @@ public:
                           CeilAlign(numColAlign_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_);
         pPipe->InitBuffer(inQueueX2, DOUBLE_BUFFER_NUM,
                           CeilAlign(numColAlign_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_);
+        if constexpr (HAS_X0) {
+            pPipe->InitBuffer(inQueueX0, DOUBLE_BUFFER_NUM,
+                              CeilAlign(numColAlign_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_);
+        }
         if (betaFlag_ != 0) {
             pPipe->InitBuffer(inQueueGammabeta, 1,
                               DIGIT_TWO * CeilAlign(numCol_, UB_BLOCK_SIZE / sizeof(T_GAMMA)) * sizeof(T_GAMMA));
@@ -140,16 +147,24 @@ private:
         LocalTensor<T_X> xOutLocal = outQueueX.AllocTensor<T_X>();
         LocalTensor<float> xFp32Local = xFp32Buff.Get<float>();
 
-        // --- x = x1 + x2 ---
-        CalculateXAdd(xLocal1, xLocal2, xOutLocal, xFp32Local, curRows);
+        LocalTensor<T_X> xLocal0;
+        if constexpr (HAS_X0) {
+            xLocal0 = inQueueX0.DeQue<T_X>();
+        }
+
+        // --- x = x1 + x2 (+ x0) ---
+        CalculateXAdd<T_X, HAS_X0>(xLocal1, xLocal2, xOutLocal, xFp32Local, curRows, HAS_X0 ? &xLocal0 : nullptr);
         inQueueX1.FreeTensor(xLocal1);
         inQueueX2.FreeTensor(xLocal2);
+        if constexpr (HAS_X0) {
+            inQueueX0.FreeTensor(xLocal0);
+        }
         outQueueX.EnQue<T_X>(xOutLocal);
 
         // --- CopyOut x ---
         CopyOutX(offset, curRows);
 
-        // --- ReduceSum(x^2) ---
+        // --- Reduce<ReduceType::SUM>(x^2) ---
         LocalTensor<float> rstdLocal = outQueueRstd.AllocTensor<float>();
         LocalTensor<float> xReduceLocal = xReduceBuff.Get<float>();
         NormCommon::NormCommonRegbase::CalculateSquareReduceSum<float>(
@@ -195,52 +210,25 @@ private:
         CopyOutMxScale(rowRepeat, curRows);
     }
 
-    __aicore__ inline void CalculateXAdd(LocalTensor<T_X>& xLocal1, LocalTensor<T_X>& xLocal2,
-                                         LocalTensor<T_X>& xOutLocal, LocalTensor<float>& xFp32Local, uint32_t curRows)
-    {
-        __local_mem__ T_X* x1InUb = (__local_mem__ T_X*)xLocal1.GetPhyAddr();
-        __local_mem__ T_X* x2InUb = (__local_mem__ T_X*)xLocal2.GetPhyAddr();
-        __local_mem__ T_X* xOutInUb = (__local_mem__ T_X*)xOutLocal.GetPhyAddr();
-        __local_mem__ float* xFp32Tmp = (__local_mem__ float*)xFp32Local.GetPhyAddr();
-
-        uint32_t sreg = curRows * numColAlign_;
-        uint16_t loopCount = (sreg + VL_F32 - 1) / VL_F32;
-
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x1, x2, xSum;
-            MaskReg pregLoop;
-            for (uint16_t i = 0; i < loopCount; ++i) {
-                uint32_t offset = i * VL_F32;
-                pregLoop = UpdateMask<float>(sreg);
-                LoadTensorForDtypeTIn<T_X>(x1InUb, x1, pregLoop, offset);
-                LoadTensorForDtypeTIn<T_X>(x2InUb, x2, pregLoop, offset);
-                AscendC::MicroAPI::Add(xSum, x1, x2, pregLoop);
-                StoreTensorForDtypeTOut<T_X>(xOutInUb, xSum, pregLoop, offset);
-                AscendC::MicroAPI::DataCopy<float, StoreDist::DIST_NORM_B32>(xFp32Tmp + offset, xSum, pregLoop);
-            }
-        }
-    }
-
     template <bool hasBeta>
     __aicore__ inline void CalculateY(LocalTensor<float>& xFp32Local, LocalTensor<T_X>& yLocal,
                                       LocalTensor<float>& rstdLocal, uint32_t curRows)
     {
         uint32_t numColAlign = static_cast<uint32_t>(numColAlign_);
         uint32_t numCol = static_cast<uint32_t>(numCol_);
-        __local_mem__ float* xFp32Tmp = (__local_mem__ float*)xFp32Local.GetPhyAddr();
-        __local_mem__ T_GAMMA* gammaInUb = (__local_mem__ T_GAMMA*)gammaLocal.GetPhyAddr();
-        __local_mem__ T_X* yInUb = (__local_mem__ T_X*)yLocal.GetPhyAddr();
-        __local_mem__ float* rstdInUb = (__local_mem__ float*)rstdLocal.GetPhyAddr();
-        __local_mem__ T_GAMMA* betaInUb;
+        __ubuf__ float* xFp32Tmp = (__ubuf__ float*)xFp32Local.GetPhyAddr();
+        __ubuf__ T_GAMMA* gammaInUb = (__ubuf__ T_GAMMA*)gammaLocal.GetPhyAddr();
+        __ubuf__ T_X* yInUb = (__ubuf__ T_X*)yLocal.GetPhyAddr();
+        __ubuf__ float* rstdInUb = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+        __ubuf__ T_GAMMA* betaInUb;
         if constexpr (hasBeta) {
-            betaInUb = (__local_mem__ T_GAMMA*)betaLocal.GetPhyAddr();
+            betaInUb = (__ubuf__ T_GAMMA*)betaLocal.GetPhyAddr();
         }
 
         uint16_t loopRows = static_cast<uint16_t>(curRows);
         uint16_t loopCols = static_cast<uint16_t>((numCol + VL_F32 - 1) / VL_F32);
-        uint16_t loopRowsFold = loopRows / 2;
-        uint16_t loopRowsHasLast = loopRows % 2;
+        uint16_t loopRowsFold = loopRows / DIGIT_TWO;
+        uint16_t loopRowsHasLast = loopRows % DIGIT_TWO;
 
         __VEC_SCOPE__
         {
@@ -249,11 +237,11 @@ private:
 
             for (uint16_t i = 0; i < loopRowsFold; ++i) {
                 uint32_t sregCount = numCol;
-                AscendC::MicroAPI::DataCopy<float, LoadDist::DIST_BRC_B32>(rstd1Reg, rstdInUb + 2 * i);
-                AscendC::MicroAPI::DataCopy<float, LoadDist::DIST_BRC_B32>(rstd2Reg, rstdInUb + (2 * i + 1));
+                AscendC::MicroAPI::LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd1Reg, rstdInUb + DIGIT_TWO * i);
+                AscendC::MicroAPI::LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd2Reg, rstdInUb + (DIGIT_TWO * i + 1));
                 for (uint16_t r = 0; r < loopCols; ++r) {
-                    uint32_t offset1 = (2 * i) * numColAlign + r * VL_F32;
-                    uint32_t offset2 = (2 * i + 1) * numColAlign + r * VL_F32;
+                    uint32_t offset1 = (DIGIT_TWO * i) * numColAlign + r * VL_F32;
+                    uint32_t offset2 = (DIGIT_TWO * i + 1) * numColAlign + r * VL_F32;
                     MaskReg regCurLoop = UpdateMask<float>(sregCount);
                     LoadTensorForDtypeTIn<float>(xFp32Tmp, x1Reg, regCurLoop, offset1);
                     LoadTensorForDtypeTIn<float>(xFp32Tmp, x2Reg, regCurLoop, offset2);
@@ -273,9 +261,10 @@ private:
             }
             for (uint16_t i = 0; i < loopRowsHasLast; ++i) {
                 uint32_t sregCount = numCol;
-                AscendC::MicroAPI::DataCopy<float, LoadDist::DIST_BRC_B32>(rstd1Reg, rstdInUb + 2 * loopRowsFold);
+                AscendC::MicroAPI::LoadAlign<float, LoadDist::DIST_BRC_B32>(rstd1Reg,
+                                                                            rstdInUb + DIGIT_TWO * loopRowsFold);
                 for (uint16_t r = 0; r < loopCols; ++r) {
-                    uint32_t offset = (2 * loopRowsFold) * numColAlign + r * VL_F32;
+                    uint32_t offset = (DIGIT_TWO * loopRowsFold) * numColAlign + r * VL_F32;
                     MaskReg regCurLoop = UpdateMask<float>(sregCount);
                     LoadTensorForDtypeTIn<float>(xFp32Tmp, x1Reg, regCurLoop, offset);
                     AscendC::MicroAPI::Mul(mul1Reg, x1Reg, rstd1Reg, regCurLoop);
@@ -340,16 +329,16 @@ private:
     {
         __VEC_SCOPE__
         {
-            AscendC::MicroAPI::UnalignReg uIn;
-            AscendC::MicroAPI::UnalignReg uOut;
+            AscendC::MicroAPI::UnalignRegForLoad uIn;
+            AscendC::MicroAPI::UnalignRegForStore uOut;
             AscendC::MicroAPI::RegTensor<int8_t> inputRegTensor;
             for (uint16_t i = 0; i < loopNum; i++) {
-                AscendC::MicroAPI::DataCopyUnAlignPre(uIn, outBufferLocalAddr);
-                AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                AscendC::MicroAPI::LoadUnAlignPre(uIn, outBufferLocalAddr);
+                AscendC::MicroAPI::LoadUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                     inputRegTensor, uIn, outBufferLocalAddr, inputUpdateStride);
-                AscendC::MicroAPI::DataCopyUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                AscendC::MicroAPI::StoreUnAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                     outLocalAddr, inputRegTensor, uOut, outputUpdateStride);
-                AscendC::MicroAPI::DataCopyUnAlignPost(outLocalAddr, uOut, 0);
+                AscendC::MicroAPI::StoreUnAlignPost(outLocalAddr, uOut, 0);
             }
         }
         return;
@@ -369,6 +358,12 @@ private:
         DataCopyPad(xLocal2, x2Gm[offset], extParams, padParams);
         inQueueX1.EnQue(xLocal1);
         inQueueX2.EnQue(xLocal2);
+
+        if constexpr (HAS_X0) {
+            LocalTensor<T_X> xLocal0 = inQueueX0.AllocTensor<T_X>();
+            DataCopyPad(xLocal0, x0Gm[offset], extParams, padParams);
+            inQueueX0.EnQue(xLocal0);
+        }
     }
 
     __aicore__ inline void CopyInGammabeta(LocalTensor<uint8_t> gammabetaLocal)
@@ -423,6 +418,7 @@ private:
     // AddRmsNorm queues and buffers
     TQue<QuePosition::VECIN, 1> inQueueX1;
     TQue<QuePosition::VECIN, 1> inQueueX2;
+    TQue<QuePosition::VECIN, 1> inQueueX0;
     TQue<QuePosition::VECIN, 1> inQueueGammabeta;
     TQue<QuePosition::VECOUT, 1> outQueueX;
     TQue<QuePosition::VECOUT, 1> outQueueRstd;
@@ -442,6 +438,7 @@ private:
     // GM tensors
     GlobalTensor<T_X> x1Gm;
     GlobalTensor<T_X> x2Gm;
+    GlobalTensor<T_X> x0Gm;
     GlobalTensor<T_GAMMA> gammaGm;
     GlobalTensor<T_GAMMA> betaGm;
     GlobalTensor<T_X> xOutGm;

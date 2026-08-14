@@ -114,8 +114,12 @@ uint64_t AddRmsNormDynamicMxQuantReduceEmptyTiling::GetTilingKey() const
 {
     AddRmsNormDynamicMxQuantTilingKey tilingKey;
     tilingKey.SetComputeMode(ComputeMode::REDUCE_EMPTY);
-    tilingKey.SetYDataType(YDataType::FP8);
-    return tilingKey.GetTilingKey();
+    if (Y_SUPPORT_DTYPE_FP8_SET.count(yDtype_) != 0) {
+        tilingKey.SetYDataType(YDataType::FP8);
+    } else if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
+        tilingKey.SetYDataType(YDataType::FP4);
+    }
+    return tilingKey.GetTilingKey(hasX0_);
 }
 
 ge::graphStatus AddRmsNormDynamicMxQuantReduceEmptyTiling::PostTiling()
