@@ -15,22 +15,7 @@ __all__ = [
     "swiglu_group_quant",
 ]
 
-# These imports succeed in the installed whl (where operator subdirs have
-# __init__.py from torch_extension staging) but fail gracefully in the source
-# tree (where operator subdirs are CMake directories without __init__.py).
-try:
-    from .situ_glu import situ_glu
-except ImportError:
-    pass
-try:
-    from .situ_glu_grad import situ_glu_grad
-except ImportError:
-    pass
-try:
-    from .swiglu_group import swiglu_group
-except ImportError:
-    pass
-try:
-    from .swiglu_group_quant import swiglu_group_quant
-except ImportError:
-    pass
+from .situ_glu import situ_glu
+from .situ_glu_grad import situ_glu_grad
+from .swiglu_group import swiglu_group
+from .swiglu_group_quant import swiglu_group_quant
