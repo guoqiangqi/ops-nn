@@ -106,6 +106,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
     .ParseParamsFn(ParseParamsUnique)
     .ParseOpToGraphFn(ParseOpToGraphUnique)
     .ImplyType(ImplyType::TVM);
+<<<<<<< HEAD
 } // namespace domi
 <<<<<<< HEAD
 =======
@@ -209,3 +210,6 @@ REGISTER_CUSTOM_OP("PartitionedCall")
 >>>>>>> 672f3f2cf... 关联4279，迁移算子插件:common/src/framework/unique_onnx_plugin.cpp
 =======
 >>>>>>> e3a0d2d38... Revert "算子插件迁解冲突移"
+=======
+} // namespace domi
+>>>>>>> d59be3643... 关联4279，迁移算子插件
