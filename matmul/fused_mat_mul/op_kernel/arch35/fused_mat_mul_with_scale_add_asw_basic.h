@@ -18,14 +18,14 @@
 #include "blaze/epilogue/block/block_epilogue_fmm_with_scale_add.h"
 #include "blaze/gemm/block/block_scheduler_matmul_basic.h"
 #include "blaze/gemm/kernel/kernel_matmul_with_scale_add.h"
-#include "../../mat_mul_v3/arch35/mat_mul_tiling_data.h"
+#include "fused_mat_mul_tiling_data.h"
 
 namespace FusedMatMulAdvanced {
 
 template <typename ElementType>
-__aicore__ inline void FusedMatMulWithScaleAddAswBasicKernel(GM_ADDR x1Gm, GM_ADDR x2Gm, GM_ADDR x3Gm, GM_ADDR alphaGm,
-                                                             GM_ADDR betaGm, GM_ADDR yGm, GM_ADDR workspaceGm,
-                                                             const BatchMatMulV3BasicTilingData& tilingData)
+__aicore__ inline void FusedMatMulWithScaleAddAswBasicKernel(GM_ADDR x1Gm, GM_ADDR x2Gm, GM_ADDR x3Gm, GM_ADDR yGm,
+                                                             GM_ADDR workspaceGm,
+                                                             const FusedMatMulWithScaleAddTilingData& tilingData)
 {
     using AccType = float;
     using Layout = AscendC::Te::NDExtLayoutPtn;
@@ -37,22 +37,25 @@ __aicore__ inline void FusedMatMulWithScaleAddAswBasicKernel(GM_ADDR x1Gm, GM_AD
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, ElementType, Layout, ElementType, Layout, AccType,
                                                     Layout, ElementType, Layout>;
     using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueFmmWithScaleAdd<DispatchPolicy, ElementType>;
-    using Kernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+    using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+    using KernelParams = typename MatmulKernel::Params;
 
     const auto& matmulTiling = tilingData.matMulTilingData;
-    typename Kernel::Params params = {
-        {matmulTiling.m, matmulTiling.n, matmulTiling.k, tilingData.batchDimAll},
-        {x1Gm, x2Gm, nullptr, nullptr, nullptr, workspaceGm, matmulTiling.k, matmulTiling.mL1, matmulTiling.nL1,
-         matmulTiling.kL1, matmulTiling.baseM, matmulTiling.baseN, matmulTiling.baseK, matmulTiling.l1BufferNum,
-         matmulTiling.l0cDB, 1, 1},
-        {x3Gm, yGm, alphaGm, betaGm},
-        {matmulTiling.mL1, matmulTiling.nL1, matmulTiling.kL1, matmulTiling.baseM, matmulTiling.baseN,
-         matmulTiling.baseK, matmulTiling.mTailCnt, matmulTiling.nTailCnt, matmulTiling.mBaseTailSplitCnt,
-         matmulTiling.nBaseTailSplitCnt, matmulTiling.mTailMain, matmulTiling.nTailMain, matmulTiling.mmadParam,
-         static_cast<uint32_t>(matmulTiling.l2CacheDisable), matmulTiling.sliceM, matmulTiling.srcNdStride,
-         matmulTiling.innerBatch}};
+    const auto& matmulBaseTiling = matmulTiling.matMulTilingData;
 
-    Kernel kernel;
+    KernelParams params = {
+        {matmulBaseTiling.m, matmulBaseTiling.n, matmulBaseTiling.k, matmulTiling.batchDimAll},
+        {x1Gm, x2Gm, nullptr, nullptr, nullptr, workspaceGm, matmulBaseTiling.k, matmulBaseTiling.mL1,
+         matmulBaseTiling.nL1, matmulBaseTiling.kL1, matmulBaseTiling.baseM, matmulBaseTiling.baseN,
+         matmulBaseTiling.baseK, matmulBaseTiling.l1BufferNum, matmulBaseTiling.l0cDB, 1, 1},
+        {x3Gm, yGm, tilingData.alpha, tilingData.beta},
+        {matmulBaseTiling.mL1, matmulBaseTiling.nL1, matmulBaseTiling.kL1, matmulBaseTiling.baseM,
+         matmulBaseTiling.baseN, matmulBaseTiling.baseK, matmulBaseTiling.mTailCnt, matmulBaseTiling.nTailCnt,
+         matmulBaseTiling.mBaseTailSplitCnt, matmulBaseTiling.nBaseTailSplitCnt, matmulBaseTiling.mTailMain,
+         matmulBaseTiling.nTailMain, matmulBaseTiling.mmadParam, static_cast<uint32_t>(matmulBaseTiling.l2CacheDisable),
+         matmulBaseTiling.sliceM, matmulBaseTiling.srcNdStride, matmulBaseTiling.innerBatch}};
+
+    MatmulKernel kernel;
     kernel(params);
 }
 
