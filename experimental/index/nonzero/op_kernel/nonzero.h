@@ -12,7 +12,7 @@
  * \brief NonZero AscendC kernel — scalar GM reads with batched output
  *
  * Algorithm:
- *   - dtype is compile-time DTYPE_X (fp32/fp16/bf16/int32), native compare val != (T)0
+ *   - dtype is compile-time DTYPE_X (fp32/fp16/bf16/int32), compare via float cast (half/bf16 can't do direct !=)
  *   - Scalar GlobalTensor::GetValue for each element (bypasses TQue VECIN issues)
  *   - Batch 2 index pairs (4 int64s = 32 bytes) per output flush for 32B alignment
  *   - Workspace: WS_PER_CORE=8 int32s per core, first element = local non-zero count
@@ -106,7 +106,7 @@ __aicore__ inline void Nonzero<T>::Process()
         int64_t baseOffset = actualRow * rowStride;
         for (int64_t c = 0; c < cols; c++) {
             T val = xGm.GetValue(baseOffset + c);
-            if (val != (T)0.0f) {
+            if (static_cast<float>(val) != 0.0f) {
                 totalNonzeros++;
                 batch[batchCount * 2] = actualRow;
                 batch[batchCount * 2 + 1] = (int64_t)c;
