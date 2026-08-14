@@ -1266,61 +1266,84 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
         int64_t batchLo = hiBase;
         int64_t batchHi = hiBase + hiBatch;
 
-        // 内层循环起点取常量 0：起点若为运行期变量（原先的 hoScan），编译器无法对下面的
-        // hStart/hEnd 建立归纳关系做强度削减，只能发射 64 位标量除法，而 A5 标量单元不支持。
-        // hoScan 之前的 ho 必然满足 hEnd <= batchLo，由下面的 continue 跳过，语义不变。
-        for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
-            int64_t hoGlobal = hoGlobalStart + hoLocal;
-            int64_t hStart = (hoGlobal * hIn) / hOut;
-            int64_t hEnd = ((hoGlobal + 1) * hIn + hOut - 1) / hOut;
-            if (hEnd <= batchLo) {
-                continue;
-            }
+        int64_t hoScan = (batchLo * hOut) / hIn;
+        if (hoScan < hoGlobalStart) {
+            hoScan = hoGlobalStart;
+        }
+        // 内层 ho 循环里的 n/hOut 会被编译成 64 位标量除法，而 A5 标量单元不支持。
+        // 改为循环外取一次商和余数，循环内用加法递推：ho 每加 1 分子恒增 hIn，
+        // 因 rStep < hOut 且 rem < hOut，至多进位一次。结果与原式逐元素相同，
+        // 不损失精度，循环内也不再有除法。
+        int64_t qStep = hIn / hOut;
+        int64_t rStep = hIn - qStep * hOut;
+        int64_t numS = hoScan * hIn;
+        int64_t hStart = numS / hOut;
+        int64_t remS = numS - hStart * hOut;
+        int64_t numE = numS + hIn + hOut - 1;
+        int64_t hEnd = numE / hOut;
+        int64_t remE = numE - hEnd * hOut;
+        for (int64_t hoGlobal = hoScan; hoGlobal < hoGlobalStart + hoNum; hoGlobal++) {
+            // hStart < hEnd 恒成立，故原先的 hEnd<=batchLo（continue）与
+            // hStart>=batchHi（break）互斥，先判 break 不改变语义。
             if (hStart >= batchHi) {
                 break;
             }
-            int64_t ovLo = hStart > batchLo ? hStart : batchLo;
-            int64_t ovHi = hEnd < batchHi ? hEnd : batchHi;
-            int64_t rowLoStart = ovLo - batchLo;
-            int64_t rowLoEnd = ovHi - batchLo;
-            int64_t rowCount = rowLoEnd - rowLoStart;
-            bool isFirst = (hStart >= batchLo);
-            if (isKW1) {
-                if (isFirst) {
-                    AccumulateRowsToHoWUpsampleKW1<true>(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd);
-                } else {
-                    AccumulateRowsToHoWUpsampleKW1<false>(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd);
-                }
-            } else if (wOut > wIn) {
-                if (useTempBuf) {
+            if (hEnd > batchLo) {
+                int64_t ovLo = hStart > batchLo ? hStart : batchLo;
+                int64_t ovHi = hEnd < batchHi ? hEnd : batchHi;
+                int64_t rowLoStart = ovLo - batchLo;
+                int64_t rowLoEnd = ovHi - batchLo;
+                int64_t rowCount = rowLoEnd - rowLoStart;
+                bool isFirst = (hStart >= batchLo);
+                if (isKW1) {
                     if (isFirst) {
-                        ClearTempBuf();
+                        AccumulateRowsToHoWUpsampleKW1<true>(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd);
+                    } else {
+                        AccumulateRowsToHoWUpsampleKW1<false>(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd);
                     }
-                    AccumulateRowsToTempBuf(rowLoStart, rowLoEnd);
-                    if (hEnd <= batchHi) {
-                        ScatterTempToOutBuf(hoGlobal - hoGlobalStart);
+                } else if (wOut > wIn) {
+                    if (useTempBuf) {
+                        if (isFirst) {
+                            ClearTempBuf();
+                        }
+                        AccumulateRowsToTempBuf(rowLoStart, rowLoEnd);
+                        if (hEnd <= batchHi) {
+                            ScatterTempToOutBuf(hoGlobal - hoGlobalStart);
+                        }
+                    } else {
+                        AccumulateRowsToHoWUpsample(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd);
+                    }
+                } else if (rowCount == 2 && isKwGe2) {
+                    if (isFirst) {
+                        AccumulateRowsToHoRows2<true>(hoGlobal - hoGlobalStart, rowLoStart);
+                    } else {
+                        AccumulateRowsToHoRows2<false>(hoGlobal - hoGlobalStart, rowLoStart);
+                    }
+                } else if (rowCount == 3 && isKwGe2) {
+                    if (isFirst) {
+                        AccumulateRowsToHoRows3<true>(hoGlobal - hoGlobalStart, rowLoStart);
+                    } else {
+                        AccumulateRowsToHoRows3<false>(hoGlobal - hoGlobalStart, rowLoStart);
                     }
                 } else {
-                    AccumulateRowsToHoWUpsample(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd);
+                    if (isFirst) {
+                        AccumulateRowsToHo<true>(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd);
+                    } else {
+                        AccumulateRowsToHo<false>(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd);
+                    }
                 }
-            } else if (rowCount == 2 && isKwGe2) {
-                if (isFirst) {
-                    AccumulateRowsToHoRows2<true>(hoGlobal - hoGlobalStart, rowLoStart);
-                } else {
-                    AccumulateRowsToHoRows2<false>(hoGlobal - hoGlobalStart, rowLoStart);
-                }
-            } else if (rowCount == 3 && isKwGe2) {
-                if (isFirst) {
-                    AccumulateRowsToHoRows3<true>(hoGlobal - hoGlobalStart, rowLoStart);
-                } else {
-                    AccumulateRowsToHoRows3<false>(hoGlobal - hoGlobalStart, rowLoStart);
-                }
-            } else {
-                if (isFirst) {
-                    AccumulateRowsToHo<true>(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd);
-                } else {
-                    AccumulateRowsToHo<false>(hoGlobal - hoGlobalStart, rowLoStart, rowLoEnd);
-                }
+            }
+            hStart += qStep;
+            remS += rStep;
+            if (remS >= hOut) {
+                remS -= hOut;
+                hStart++;
+            }
+            hEnd += qStep;
+            remE += rStep;
+            if (remE >= hOut) {
+                remE -= hOut;
+                hEnd++;
             }
         }
     }
