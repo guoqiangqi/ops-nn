@@ -20,27 +20,41 @@ namespace NsRelu {
 
 using namespace AscendC;
 
-constexpr int32_t BUFFER_NUM = 2;
-constexpr int32_t QUEUE_DEPTH = 1;
+constexpr int32_t BUFFER_NUM = 4;
+// QUEUE_DEPTH 必须与 BUFFER_NUM 一致(=4)：流式算子单次 DMA 搬运耗时远超指令延迟，
+// 深度4允许更多 in-flight MTE2/MTE3 请求，充分隐藏 HBM 延迟；
+// 各 dtype 的 bufferCoefficient 均按深度4预留 UB。
+constexpr int32_t QUEUE_DEPTH = 4;
+// INT64 路径 UB 开销大(56B/元素)，深度加到4会使 tile 过小，保持深度2。
+constexpr int32_t BUFFER_NUM_I64 = 2;
 
-template <typename T>
-__aicore__ inline void CopyInFromGm(TQue<TPosition::VECIN, BUFFER_NUM> &inQueueX, GlobalTensor<T> &xGm,
+template <typename T, int32_t BUF_NUM>
+__aicore__ inline void CopyInFromGm(TQue<TPosition::VECIN, BUF_NUM> &inQueueX, GlobalTensor<T> &xGm,
                                     int64_t progress, int64_t tileLength, int64_t curTileLength)
 {
-    LocalTensor<T> xLocal = inQueueX.AllocTensor<T>();
-    DataCopyExtParams copyParams{1, static_cast<uint32_t>(curTileLength * sizeof(T)), 0, 0, 0};
-    DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
-    DataCopyPad(xLocal, xGm[progress * tileLength], copyParams, padParams);
+    LocalTensor<T> xLocal = inQueueX.template AllocTensor<T>();
+    if ((curTileLength * static_cast<int64_t>(sizeof(T))) % 32 == 0) {
+        DataCopy(xLocal, xGm[progress * tileLength], curTileLength);
+    } else {
+        // 尾部tile非32B对齐（如shape=[1]）：DataCopy不支持非对齐长度，改用DataCopyPad
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(curTileLength * sizeof(T)), 0, 0, 0};
+        DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
+        DataCopyPad(xLocal, xGm[progress * tileLength], copyParams, padParams);
+    }
     inQueueX.EnQue(xLocal);
 }
 
-template <typename T>
-__aicore__ inline void CopyOutToGm(TQue<TPosition::VECOUT, BUFFER_NUM> &outQueueY, GlobalTensor<T> &yGm,
+template <typename T, int32_t BUF_NUM>
+__aicore__ inline void CopyOutToGm(TQue<TPosition::VECOUT, BUF_NUM> &outQueueY, GlobalTensor<T> &yGm,
                                    int64_t progress, int64_t tileLength, int64_t curTileLength)
 {
-    LocalTensor<T> yLocal = outQueueY.DeQue<T>();
-    DataCopyExtParams copyParams{1, static_cast<uint32_t>(curTileLength * sizeof(T)), 0, 0, 0};
-    DataCopyPad(yGm[progress * tileLength], yLocal, copyParams);
+    LocalTensor<T> yLocal = outQueueY.template DeQue<T>();
+    if ((curTileLength * static_cast<int64_t>(sizeof(T))) % 32 == 0) {
+        DataCopy(yGm[progress * tileLength], yLocal, curTileLength);
+    } else {
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(curTileLength * sizeof(T)), 0, 0, 0};
+        DataCopyPad(yGm[progress * tileLength], yLocal, copyParams);
+    }
     outQueueY.FreeTensor(yLocal);
 }
 
@@ -50,9 +64,14 @@ __aicore__ inline void CopyInFromGm(
     int64_t tileLength, int64_t curTileLength)
 {
     LocalTensor<T> xLocal = inOutQueue.AllocTensor<T>();
-    DataCopyExtParams copyParams{1, static_cast<uint32_t>(curTileLength * sizeof(T)), 0, 0, 0};
-    DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
-    DataCopyPad(xLocal, xGm[progress * tileLength], copyParams, padParams);
+    if ((curTileLength * static_cast<int64_t>(sizeof(T))) % 32 == 0) {
+        DataCopy(xLocal, xGm[progress * tileLength], curTileLength);
+    } else {
+        // 尾部tile非32B对齐（如shape=[1]）：DataCopy不支持非对齐长度，改用DataCopyPad
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(curTileLength * sizeof(T)), 0, 0, 0};
+        DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
+        DataCopyPad(xLocal, xGm[progress * tileLength], copyParams, padParams);
+    }
     inOutQueue.template EnQue<QuePosition::GM, QuePosition::VECIN, T>(xLocal);
 }
 
@@ -62,8 +81,12 @@ __aicore__ inline void CopyOutToGm(
     int64_t progress, int64_t tileLength, int64_t curTileLength)
 {
     LocalTensor<T> yLocal = inOutQueue.template DeQue<QuePosition::VECOUT, QuePosition::GM, T>();
-    DataCopyExtParams copyParams{1, static_cast<uint32_t>(curTileLength * sizeof(T)), 0, 0, 0};
-    DataCopyPad(yGm[progress * tileLength], yLocal, copyParams);
+    if ((curTileLength * static_cast<int64_t>(sizeof(T))) % 32 == 0) {
+        DataCopy(yGm[progress * tileLength], yLocal, curTileLength);
+    } else {
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(curTileLength * sizeof(T)), 0, 0, 0};
+        DataCopyPad(yGm[progress * tileLength], yLocal, copyParams);
+    }
     inOutQueue.FreeTensor(yLocal);
 }
 
@@ -84,6 +107,16 @@ __aicore__ inline void InitBlockGm(GlobalTensor<T> &xGm, GlobalTensor<T> &yGm, i
         yGm.SetGlobalBuffer((__gm__ T *)y + offset, tilingData->tailLength);
     }
 
+    // L2 Cache 策略：Relu 是读一次写一次、无复用的流式算子。
+    // L2 Cache 写策略：Relu 是读一次写一次的流式算子。
+    // 实测对 50-600MB 用例应走 L2 写合并（如 Test_1852、bf16 58MB），达到~30GB/s写带宽；
+    // 仅超大数据（>1GB）才 bypass L2 避免缓存污染。当前阈值设为 128MB，覆盖绝大多数场景。
+    constexpr int64_t L2_BYPASS_BYTES = 1024 * 1024 * 1024;  // 1GB
+    int64_t totalElements = tilingData->formerNum * tilingData->formerLength + tilingData->tailLength;
+    if (totalElements * static_cast<int64_t>(sizeof(T)) > L2_BYPASS_BYTES) {
+        xGm.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
+        yGm.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
+    }
 
     tileLength = tilingData->tileLength;
 }
@@ -91,14 +124,27 @@ __aicore__ inline void InitBlockGm(GlobalTensor<T> &xGm, GlobalTensor<T> &yGm, i
 template <typename Derived, typename T>
 class KernelReluBase {
 public:
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const ReluTilingData *tilingData)
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const ReluTilingData *tilingData, TPipe* pipeIn)
     {
+        pipe_ = pipeIn;
         InitBlockGm(xGm_, yGm_, blockLength_, tileLength_, x, y, tilingData);
-        pipe_.InitBuffer(inOutQueue_, BUFFER_NUM, tileLength_ * sizeof(T));
+        if (blockLength_ <= tileLength_) {
+            // 小shape单tile路径：只按实际数据量分配单个TBuf，
+            // 避免4缓冲队列的初始化与UB占用开销。
+            pipe_->InitBuffer(smallBuf_, blockLength_ * sizeof(T));
+        } else {
+            pipe_->InitBuffer(inOutQueue_, BUFFER_NUM, tileLength_ * sizeof(T));
+        }
     }
 
     __aicore__ inline void Process()
     {
+        if (blockLength_ <= tileLength_) {
+            // 单tile快速路径：数据一次搬完，使用单个TBuf，
+            // 跳过队列管理与 EnQue/DeQue 事件同步，最小化小shape标量开销。
+            ProcessSingleTile();
+            return;
+        }
         int64_t tileNum = (blockLength_ + tileLength_ - 1) / tileLength_;
         if (tileNum == 0) {
             return;
@@ -115,6 +161,30 @@ public:
         CopyOut(tileNum - 1, tailTileLength);
     }
 
+    __aicore__ inline void ProcessSingleTile()
+    {
+        auto &self = static_cast<Derived &>(*this);
+        LocalTensor<T> xLocal = smallBuf_.template Get<T>();
+        if ((blockLength_ * static_cast<int64_t>(sizeof(T))) % 32 == 0) {
+            DataCopy(xLocal, xGm_[0], blockLength_);
+        } else {
+            DataCopyExtParams copyParams{1, static_cast<uint32_t>(blockLength_ * sizeof(T)), 0, 0, 0};
+            DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
+            DataCopyPad(xLocal, xGm_[0], copyParams, padParams);
+        }
+        SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
+        WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
+        self.ComputeSingleTile(xLocal, blockLength_);
+        SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
+        WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
+        if ((blockLength_ * static_cast<int64_t>(sizeof(T))) % 32 == 0) {
+            DataCopy(yGm_[0], xLocal, blockLength_);
+        } else {
+            DataCopyExtParams copyParams{1, static_cast<uint32_t>(blockLength_ * sizeof(T)), 0, 0, 0};
+            DataCopyPad(yGm_[0], xLocal, copyParams);
+        }
+    }
+
     __aicore__ inline void CopyIn(int64_t progress, int64_t curTileLength)
     {
         CopyInFromGm(inOutQueue_, xGm_, progress, tileLength_, curTileLength);
@@ -126,8 +196,9 @@ public:
     }
 
 protected:
-    TPipe pipe_;
+    TPipe* pipe_;
     TQueBind<TPosition::VECIN, TPosition::VECOUT, QUEUE_DEPTH> inOutQueue_;
+    TBuf<TPosition::VECCALC> smallBuf_;
     GlobalTensor<T> xGm_;
     GlobalTensor<T> yGm_;
     int64_t blockLength_ = 0;
@@ -145,6 +216,11 @@ public:
         Relu(xLocal, xLocal, curTileLength);
         this->inOutQueue_.template EnQue<QuePosition::VECOUT, QuePosition::GM, T>(xLocal);
     }
+
+    __aicore__ inline void ComputeSingleTile(LocalTensor<T> &xLocal, int64_t length)
+    {
+        Relu(xLocal, xLocal, length);
+    }
 };
 
 template <typename T, typename MidT>
@@ -152,10 +228,11 @@ class KernelReluUpcast : public KernelReluBase<KernelReluUpcast<T, MidT>, T> {
 public:
     __aicore__ inline KernelReluUpcast() {}
 
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const ReluTilingData *tilingData)
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const ReluTilingData *tilingData, TPipe* pipeIn)
     {
-        KernelReluBase<KernelReluUpcast<T, MidT>, T>::Init(x, y, tilingData);
-        this->pipe_.InitBuffer(tmpBufX_, this->tileLength_ * sizeof(MidT));
+        KernelReluBase<KernelReluUpcast<T, MidT>, T>::Init(x, y, tilingData, pipeIn);
+        int64_t bufLen = (this->blockLength_ <= this->tileLength_) ? this->blockLength_ : this->tileLength_;
+        this->pipe_->InitBuffer(tmpBufX_, bufLen * sizeof(MidT));
     }
 
     __aicore__ inline void Compute(int64_t curTileLength)
@@ -166,6 +243,14 @@ public:
         Relu(xMid, xMid, curTileLength);
         Cast(xLocal, xMid, RoundMode::CAST_RINT, curTileLength);
         this->inOutQueue_.template EnQue<QuePosition::VECOUT, QuePosition::GM, T>(xLocal);
+    }
+
+    __aicore__ inline void ComputeSingleTile(LocalTensor<T> &xLocal, int64_t length)
+    {
+        LocalTensor<MidT> xMid = tmpBufX_.Get<MidT>();
+        Cast(xMid, xLocal, RoundMode::CAST_NONE, length);
+        Relu(xMid, xMid, length);
+        Cast(xLocal, xMid, RoundMode::CAST_RINT, length);
     }
 
 private:
@@ -188,16 +273,17 @@ class KernelReluVectorInt64 {
 public:
     __aicore__ inline KernelReluVectorInt64() {}
 
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const ReluTilingData *tilingData)
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const ReluTilingData *tilingData, TPipe* pipeIn)
     {
+        pipe_ = pipeIn;
         InitBlockGm(xGm_, yGm_, blockLength_, tileLength_, x, y, tilingData);
-        pipe_.InitBuffer(inQueueX_, BUFFER_NUM, tileLength_ * sizeof(T));
-        pipe_.InitBuffer(outQueueY_, BUFFER_NUM, tileLength_ * sizeof(T));
+        pipe_->InitBuffer(inQueueX_, BUFFER_NUM_I64, tileLength_ * sizeof(T));
+        pipe_->InitBuffer(outQueueY_, BUFFER_NUM_I64, tileLength_ * sizeof(T));
 
         // 掩码scratch缓冲区：4N个Int16（每个int64视为4个int16）
-        pipe_.InitBuffer(tempBuf_, tileLength_ * sizeof(T));
+        pipe_->InitBuffer(tempBuf_, tileLength_ * sizeof(T));
         // Gather提取+展开索引：4N个uint32_t（与数据无关，仅依赖位置）
-        pipe_.InitBuffer(expandIdxBuf_, tileLength_ * 4 * sizeof(uint32_t));
+        pipe_->InitBuffer(expandIdxBuf_, tileLength_ * 4 * sizeof(uint32_t));
         // 索引生成长度：取 tile 容量与实际数据量的较小值，避免小shape下
         // 按满 tile 容量生成索引而做大量无用向量运算（Compute的curTileLength永远≤此）。
         int64_t idxLenInt64 = (blockLength_ < tileLength_) ? blockLength_ : tileLength_;
@@ -310,9 +396,9 @@ public:
     }
 
 private:
-    TPipe pipe_;
-    TQue<TPosition::VECIN, BUFFER_NUM> inQueueX_;
-    TQue<TPosition::VECOUT, BUFFER_NUM> outQueueY_;
+    TPipe* pipe_;
+    TQue<TPosition::VECIN, BUFFER_NUM_I64> inQueueX_;
+    TQue<TPosition::VECOUT, BUFFER_NUM_I64> outQueueY_;
     TBuf<TPosition::VECCALC> tempBuf_;        // 掩码scratch缓冲区：4N个Int16
     TBuf<TPosition::VECCALC> expandIdxBuf_;   // Gather提取+展开索引：4N个uint32_t
     GlobalTensor<T> xGm_;

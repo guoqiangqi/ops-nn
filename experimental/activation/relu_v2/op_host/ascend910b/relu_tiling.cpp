@@ -23,7 +23,7 @@ namespace optiling {
 using namespace Ops::NN::OpTiling;
 
 constexpr int64_t CACHE_LINE_BYTE_LENGTH = 512;
-constexpr int64_t MIN_BYTES_PER_CORE = 4 * 1024;  // 4KB: 降低阈值，激活更多core处理小shape
+constexpr int64_t MIN_BYTES_PER_CORE = 8 * 1024;  // 8KB/core: 保证每核数据量足够摊薄固定开销
 
 struct ReluCompileInfo {};
 
@@ -128,15 +128,19 @@ static void FillNormalTiling(ReluTilingData *tiling, int64_t totalLength, uint64
     int64_t formerLength = totalLengthCoreAlign;
     int64_t tailLength = totalLength - formerNum * formerLength;
 
-    int64_t bufferCoefficient = 8;
+    // bufferCoefficient = 每元素 UB 占用字节数，须与 kernel 的队列深度(QUEUE_DEPTH=4)一致
+    // FLOAT/INT32: inOutQueue(4×4B) + tmpBufX(1×4B，KernelReluUpcast路径复用) = 20B/元素
+    int64_t bufferCoefficient = 20;
     if (dataType == ge::DT_FLOAT16) {
-        bufferCoefficient = 4;
+        bufferCoefficient = 8;
     } else if (dataType == ge::DT_BF16 || dataType == ge::DT_INT16) {
         // BF16/INT16 使用 FLOAT 中间类型
-        // UB消耗: inOutQueue(2×2B) + tmpBufX(1×4B) = 8B/元素
-        bufferCoefficient = 8;
+        // UB消耗: inOutQueue(4×2B) + tmpBufX(1×4B) = 12B/元素
+        bufferCoefficient = 12;
     } else if (dataType == ge::DT_INT8) {
-        bufferCoefficient = 4;
+        // INT8 Cast路径(int8→half→Relu→half→int8): memory-bound物理最优
+        // UB消耗: inOutQueue(4×1B) + tmpBufX(1×2B half) = 6B/元素
+        bufferCoefficient = 6;
     } else if (dataType == ge::DT_INT64) {
         // INT64 全向量化方案（Gather提取展开+ShiftRight+Not+And，全程int16同视图）
         // UB消耗: inQueue(2×8B=16B) + outQueue(2×8B=16B) + tempBuf(4×2B=8B) + expandIdxBuf(4×4B=16B) = 56B/element
@@ -148,6 +152,25 @@ static void FillNormalTiling(ReluTilingData *tiling, int64_t totalLength, uint64
     int64_t tileLength = (maxTileElements / alignElements) * alignElements;
     if (tileLength <= 0) {
         tileLength = alignElements;
+    }
+
+    // 【memory-bound 流水线优化】当每核数据量较小、单核仅 1 个 tile 时，
+    // 队列无法积累足够 in-flight DMA 事务。将其拆成多个 tile 以填充深度4缓冲流水，
+    // 提升有效带宽。INT64 为 compute-bound，保持原策略不参与拆分。
+    if (dataType != ge::DT_INT64) {
+        constexpr int64_t PIPE_TILES = 4;             // 每核目标 tile 数，配合深度 4 缓冲流水
+        constexpr int64_t MIN_TILE_BYTES = 16 * 1024; // tile 下限 16KB，保证单条 DMA 事务效率
+        int64_t coreLen = std::max<int64_t>(formerLength, tailLength);
+        int64_t pipelineTile = (coreLen + PIPE_TILES - 1) / PIPE_TILES;
+        int64_t minTileElements = std::max<int64_t>(alignElements, MIN_TILE_BYTES / dtypeSize);
+        // 单tile可容纳整核数据时不拆分：kernel 走单tile快速路径（无事件同步开销）
+        if (coreLen > tileLength && pipelineTile < tileLength) {
+            int64_t candidate = std::max<int64_t>(pipelineTile, minTileElements);
+            candidate = (candidate / alignElements) * alignElements;
+            if (candidate > 0 && candidate < tileLength) {
+                tileLength = candidate;
+            }
+        }
     }
 
     tiling->formerNum = formerNum;
