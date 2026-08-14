@@ -1,5 +1,13 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
+# -*- coding: UTF-8 -*-
+# ----------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 # BNTrainingReduce golden — BN 训练统计量归约算子（torch 小算子拼接实现）
 # 依据：reference/cann/ops-nn/norm/bn_training_reduce/
@@ -29,7 +37,10 @@ from typing import Optional, Sequence
 import numpy as np
 import torch
 
-__golden__ = {"kernel": {"bn_training_reduce": "bn_training_reduce_golden"}}
+__golden__ = {
+    "kernel": {"bn_training_reduce": "bn_training_reduce_golden"},
+    "aclnn": {"aclnnBatchNormReduce": "bn_training_reduce_golden"},
+}
 
 
 def _as_np(x) -> Optional[np.ndarray]:
