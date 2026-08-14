@@ -19,12 +19,12 @@
 
 namespace AddRmsNormDynamicMxQuant {
 
-template <typename T_X, typename T_GAMMA, typename T_Y>
+template <typename T_X, typename T_GAMMA, typename T_Y, bool HAS_X0>
 class AddRmsNormDynamicMxQuantFP4RFullLoad {
 public:
     __aicore__ inline AddRmsNormDynamicMxQuantFP4RFullLoad(TPipe* pipe) { pPipe = pipe; }
 
-    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR y, GM_ADDR x,
+    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR beta, GM_ADDR x0, GM_ADDR y, GM_ADDR x,
                                 GM_ADDR mxscale, GM_ADDR workspace, GM_ADDR rstd,
                                 const AddRmsNormDynamicMxQuantTilingData* tiling)
     {
@@ -54,6 +54,9 @@ public:
         uint64_t blockOffset = GetBlockIdx() * blockFactor_ * numCol_;
         x1Gm.SetGlobalBuffer((__gm__ T_X*)x1 + blockOffset, rowWork * numCol_);
         x2Gm.SetGlobalBuffer((__gm__ T_X*)x2 + blockOffset, rowWork * numCol_);
+        if constexpr (HAS_X0) {
+            x0Gm.SetGlobalBuffer((__gm__ T_X*)x0 + blockOffset, rowWork * numCol_);
+        }
         gammaGm.SetGlobalBuffer((__gm__ T_GAMMA*)gamma, numCol_);
         if (betaFlag_ != 0) {
             betaGm.SetGlobalBuffer((__gm__ T_GAMMA*)beta, numCol_);
@@ -85,6 +88,12 @@ public:
                           CeilAlign(numColAlign_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_);
         pPipe->InitBuffer(inQueueX2, DOUBLE_BUFFER_NUM,
                           CeilAlign(numColAlign_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_);
+        if constexpr (HAS_X0) {
+            pPipe->InitBuffer(inQueueX0, DOUBLE_BUFFER_NUM,
+                              CeilAlign(numColAlign_ * sizeof(T_X), UB_BLOCK_SIZE) * rowFactor_);
+        } else {
+            pPipe->InitBuffer(inQueueX0, 1, UB_BLOCK_SIZE);
+        }
         if (betaFlag_ != 0) {
             pPipe->InitBuffer(inQueueGammabeta, 1,
                               DIGIT_TWO * CeilAlign(numCol_, UB_BLOCK_SIZE / sizeof(T_GAMMA)) * sizeof(T_GAMMA));
@@ -129,9 +138,17 @@ private:
         LocalTensor<T_X> xOutLocal = outQueueX.AllocTensor<T_X>();
         LocalTensor<float> xFp32Local = xFp32Buff.Get<float>();
 
-        CalculateXAdd(xLocal1, xLocal2, xOutLocal, xFp32Local, curRows);
+        LocalTensor<T_X> xLocal0;
+        if constexpr (HAS_X0) {
+            xLocal0 = inQueueX0.DeQue<T_X>();
+        }
+
+        CalculateXAdd(xLocal1, xLocal2, xOutLocal, xFp32Local, curRows, HAS_X0 ? &xLocal0 : nullptr);
         inQueueX1.FreeTensor(xLocal1);
         inQueueX2.FreeTensor(xLocal2);
+        if constexpr (HAS_X0) {
+            inQueueX0.FreeTensor(xLocal0);
+        }
         outQueueX.EnQue<T_X>(xOutLocal);
 
         CopyOutX(offset, curRows);
@@ -181,12 +198,14 @@ private:
     }
 
     __aicore__ inline void CalculateXAdd(LocalTensor<T_X>& xLocal1, LocalTensor<T_X>& xLocal2,
-                                         LocalTensor<T_X>& xOutLocal, LocalTensor<float>& xFp32Local, uint32_t curRows)
+                                         LocalTensor<T_X>& xOutLocal, LocalTensor<float>& xFp32Local, uint32_t curRows,
+                                         LocalTensor<T_X>* x0Local = nullptr)
     {
         __ubuf__ T_X* x1InUb = (__ubuf__ T_X*)xLocal1.GetPhyAddr();
         __ubuf__ T_X* x2InUb = (__ubuf__ T_X*)xLocal2.GetPhyAddr();
         __ubuf__ T_X* xOutInUb = (__ubuf__ T_X*)xOutLocal.GetPhyAddr();
         __ubuf__ float* xFp32Tmp = (__ubuf__ float*)xFp32Local.GetPhyAddr();
+        __ubuf__ T_X* x0InUb = (x0Local != nullptr) ? (__ubuf__ T_X*)x0Local->GetPhyAddr() : nullptr;
 
         uint32_t sreg = curRows * numColAlign_;
         uint16_t loopCount = (sreg + VL_F32 - 1) / VL_F32;
@@ -196,6 +215,7 @@ private:
             RegTensor<float> x1;
             RegTensor<float> x2;
             RegTensor<float> xSum;
+            RegTensor<float> x0;
             MaskReg pregLoop;
             for (uint16_t i = 0; i < loopCount; ++i) {
                 uint32_t offset = i * VL_F32;
@@ -203,6 +223,10 @@ private:
                 LoadTensorForDtypeTIn<T_X>(x1InUb, x1, pregLoop, offset);
                 LoadTensorForDtypeTIn<T_X>(x2InUb, x2, pregLoop, offset);
                 AscendC::MicroAPI::Add(xSum, x1, x2, pregLoop);
+                if constexpr (HAS_X0) {
+                    LoadTensorForDtypeTIn<T_X>(x0InUb, x0, pregLoop, offset);
+                    AscendC::MicroAPI::Add(xSum, x0, xSum, pregLoop);
+                }
                 StoreTensorForDtypeTOut<T_X>(xOutInUb, xSum, pregLoop, offset);
                 AscendC::MicroAPI::StoreAlign<float, StoreDist::DIST_NORM_B32>(xFp32Tmp + offset, xSum, pregLoop);
             }
@@ -330,6 +354,12 @@ private:
         DataCopyPad(xLocal2, x2Gm[offset], extParams, padParams);
         inQueueX1.EnQue(xLocal1);
         inQueueX2.EnQue(xLocal2);
+
+        if constexpr (HAS_X0) {
+            LocalTensor<T_X> xLocal0 = inQueueX0.AllocTensor<T_X>();
+            DataCopyPad(xLocal0, x0Gm[offset], extParams, padParams);
+            inQueueX0.EnQue(xLocal0);
+        }
     }
 
     __aicore__ inline void CopyInGammabeta(LocalTensor<uint8_t> gammabetaLocal)
@@ -384,6 +414,7 @@ private:
 
     TQue<QuePosition::VECIN, 1> inQueueX1;
     TQue<QuePosition::VECIN, 1> inQueueX2;
+    TQue<QuePosition::VECIN, 1> inQueueX0;
     TQue<QuePosition::VECIN, 1> inQueueGammabeta;
     TQue<QuePosition::VECOUT, 1> outQueueX;
     TQue<QuePosition::VECOUT, 1> outQueueRstd;
@@ -400,6 +431,7 @@ private:
 
     GlobalTensor<T_X> x1Gm;
     GlobalTensor<T_X> x2Gm;
+    GlobalTensor<T_X> x0Gm;
     GlobalTensor<T_GAMMA> gammaGm;
     GlobalTensor<T_GAMMA> betaGm;
     GlobalTensor<T_X> xOutGm;

@@ -38,6 +38,7 @@ uint64_t AddRmsNormDynamicMxQuantRFullLoadTiling::CalUBTotalSize()
     // InQue
     uint64_t x1Buf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
     uint64_t x2Buf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
+    uint64_t x0Buf = hasX0_ ? DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_) : 0;
 
     // OutQue
     uint64_t yBuf = 0;
@@ -58,7 +59,7 @@ uint64_t AddRmsNormDynamicMxQuantRFullLoadTiling::CalUBTotalSize()
     uint64_t maxTmpBuf = maxTmpPerRow;
     uint64_t halfTmpBuf = halfTmpPerRow;
 
-    uint64_t total = x1Buf + x2Buf + yBuf + xOutBuf + mxscaleBuf + rstdBuf + xTmpBuf + binAddBuf + xReduceBuff +
+    uint64_t total = x1Buf + x2Buf + x0Buf + yBuf + xOutBuf + mxscaleBuf + rstdBuf + xTmpBuf + binAddBuf + xReduceBuff +
                      maxTmpBuf + halfTmpBuf;
 
     return total;
@@ -190,6 +191,9 @@ ge::graphStatus AddRmsNormDynamicMxQuantRFullLoadTiling::PostTiling()
                 OP_LOGE(context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",
                         sizeof(tilingData), rawTilingData->GetCapacity()),
                 return ge::GRAPH_FAILED);
+    OP_LOGI(context_->GetNodeName(),
+            "PostTiling sizeof(tilingData)=%zu, capacity=%zu, betaFlag=%u, rstdFlag=%u", sizeof(tilingData),
+            rawTilingData->GetCapacity(), tilingData.betaFlag, tilingData.rstdFlag);
     auto capSize = rawTilingData->GetCapacity();
     void* ptrData = rawTilingData->GetData();
     OP_CHECK_NULL_WITH_CONTEXT(context_, ptrData);
@@ -214,6 +218,7 @@ uint64_t AddRmsNormDynamicMxQuantRFullLoadTiling::GetTilingKey() const
     } else if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
         tilingKey.SetYDataType(YDataType::FP4);
     }
+    tilingKey.SetHasX0(hasX0_ ? HasX0::TRUE : HasX0::FALSE);
     return tilingKey.GetTilingKey();
 }
 
