@@ -27,8 +27,9 @@ template <typename T1, typename T2, typename T3>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtOneCoreCompute0(
     __gm__ T1* updatesGm, __gm__ T2* indicesGm, __gm__ T1* outputGm, __local_mem__ T3* factorArr,
     __local_mem__ T3* coefArr, __local_mem__ T3* shiftArr, __local_mem__ T3* mArr, int64_t startOffset,
-    int32_t batchNum)
+    int32_t batchNum, int32_t outputCount)
 {
+    bool valid = true;
     for (uint32_t idx = threadIdx.x; idx < batchNum; idx += blockDim.x) {
         // Todo: change int32_t to int64_t
         int32_t addr = startOffset + idx;
@@ -36,16 +37,22 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtOneCoreCompute0(
         uint32_t j;
         CalcIndex2<T3>(addr, i, j, factorArr, shiftArr, mArr);
         int32_t dstOffset = addr + i * coefArr[0] + j * coefArr[1] + (int32_t)(indicesGm[i]) * coefArr[7];
+        if (dstOffset < 0 || dstOffset >= outputCount) {
+            valid = false;
+            break;
+        }
         outputGm[dstOffset] = updatesGm[startOffset + idx];
     }
+    assert(valid);
 }
 
 template <typename T1, typename T2, typename T3>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtOneCoreCompute1(
     __gm__ T1* updatesGm, __gm__ T2* indicesGm, __gm__ T1* outputGm, __local_mem__ T3* factorArr,
     __local_mem__ T3* coefArr, __local_mem__ T3* shiftArr, __local_mem__ T3* mArr, int64_t startOffset,
-    int32_t batchNum)
+    int32_t batchNum, int32_t outputCount)
 {
+    bool valid = true;
     for (uint32_t idx = threadIdx.x; idx < batchNum; idx += blockDim.x) {
         // Todo: change int32_t to int64_t
         int32_t addr = startOffset + idx;
@@ -55,16 +62,22 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtOneCoreCompute1(
         CalcIndex3<T3>(addr, i, j, k, factorArr, shiftArr, mArr);
 
         int32_t dstOffset = addr + i * coefArr[4] + j * coefArr[5] + k * coefArr[6] + (int32_t)indicesGm[i];
+        if (dstOffset < 0 || dstOffset >= outputCount) {
+            valid = false;
+            break;
+        }
         outputGm[dstOffset] = updatesGm[startOffset + idx];
     }
+    assert(valid);
 }
 
 template <typename T1, typename T2, typename T3>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtOneCoreCompute2(
     __gm__ T1* updatesGm, __gm__ T2* indicesGm, __gm__ T1* outputGm, __local_mem__ T3* factorArr,
     __local_mem__ T3* coefArr, __local_mem__ T3* shiftArr, __local_mem__ T3* mArr, int64_t startOffset,
-    int32_t batchNum)
+    int32_t batchNum, int32_t outputCount)
 {
+    bool valid = true;
     for (uint32_t idx = threadIdx.x; idx < batchNum; idx += blockDim.x) {
         // Todo: change int32_t to int64_t
         int32_t addr = startOffset + idx;
@@ -73,16 +86,22 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtOneCoreCompute2(
         CalcIndex2<T3>(addr, i, j, factorArr, shiftArr, mArr);
         uint32_t dstOffset = addr + (uint32_t)indicesGm[i * 2] * coefArr[2] - i * coefArr[3] + j * coefArr[1] +
                              ((uint32_t)indicesGm[i * 2 + 1]) * coefArr[7];
+        if (dstOffset >= static_cast<uint32_t>(outputCount)) {
+            valid = false;
+            break;
+        }
         outputGm[dstOffset] = updatesGm[startOffset + idx];
     }
+    assert(valid);
 }
 
 template <typename T1, typename T2, typename T3>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtOneCoreCompute3(
     __gm__ T1* updatesGm, __gm__ T2* indicesGm, __gm__ T1* outputGm, __local_mem__ T3* factorArr,
     __local_mem__ T3* coefArr, __local_mem__ T3* shiftArr, __local_mem__ T3* mArr, int64_t startOffset,
-    int32_t batchNum)
+    int32_t batchNum, int32_t outputCount)
 {
+    bool valid = true;
     for (uint32_t idx = threadIdx.x; idx < batchNum; idx += blockDim.x) {
         // Todo: change int32_t to int64_t
         int32_t addr = startOffset + idx;
@@ -92,8 +111,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtOneCoreCompute3(
         CalcIndex3<T3>(addr, i, j, k, factorArr, shiftArr, mArr);
         int32_t dstOffset = addr + (int32_t)indicesGm[i * 2] * coefArr[2] - i * factorArr[0] + j * coefArr[5] +
                             k * coefArr[6] + (int32_t)indicesGm[i * 2 + 1];
+        if (dstOffset < 0 || dstOffset >= outputCount) {
+            valid = false;
+            break;
+        }
         outputGm[dstOffset] = updatesGm[startOffset + idx];
     }
+    assert(valid);
 }
 
 template <typename T1, typename T2, typename T3>
@@ -102,29 +126,35 @@ public:
     __aicore__ inline ScatterSimt(){};
 
     inline __aicore__ void ScatterOneCoreComputeUint32(GlobalTensor<T1> updatesGm, GlobalTensor<T2> indicesGm,
-                                                       __local_mem__ T3* factorArr, __local_mem__ T3* coefArr,
-                                                       __local_mem__ T3* shiftArr, __local_mem__ T3* mArr,
-                                                       int64_t startOffset, int32_t batchNum)
+                                                        __local_mem__ T3* factorArr, __local_mem__ T3* coefArr,
+                                                        __local_mem__ T3* shiftArr, __local_mem__ T3* mArr,
+                                                        int64_t startOffset, int32_t batchNum)
     {
+        int32_t outputCount = static_cast<int32_t>(tiling->inputDim0) * tiling->inputDim1 *
+                              tiling->inputDim2 * tiling->inputDim3;
         if (tiling->indicesDim == 1) {
             if (tiling->axis == SECOND_LAST_DIM) {
                 asc_vf_call<SimtOneCoreCompute0<T1, T2, T3>>(
                     dim3(THREAD_NUM), (__gm__ T1*)(updatesGm.GetPhyAddr()), (__gm__ T2*)(indicesGm.GetPhyAddr()),
-                    (__gm__ T1*)(outputGm.GetPhyAddr()), factorArr, coefArr, shiftArr, mArr, startOffset, batchNum);
+                    (__gm__ T1*)(outputGm.GetPhyAddr()), factorArr, coefArr, shiftArr, mArr, startOffset, batchNum,
+                    outputCount);
             } else {
                 asc_vf_call<SimtOneCoreCompute1<T1, T2, T3>>(
                     dim3(THREAD_NUM), (__gm__ T1*)(updatesGm.GetPhyAddr()), (__gm__ T2*)(indicesGm.GetPhyAddr()),
-                    (__gm__ T1*)(outputGm.GetPhyAddr()), factorArr, coefArr, shiftArr, mArr, startOffset, batchNum);
+                    (__gm__ T1*)(outputGm.GetPhyAddr()), factorArr, coefArr, shiftArr, mArr, startOffset, batchNum,
+                    outputCount);
             }
         } else {
             if (tiling->axis == SECOND_LAST_DIM) {
                 asc_vf_call<SimtOneCoreCompute2<T1, T2, T3>>(
                     dim3(THREAD_NUM), (__gm__ T1*)(updatesGm.GetPhyAddr()), (__gm__ T2*)(indicesGm.GetPhyAddr()),
-                    (__gm__ T1*)(outputGm.GetPhyAddr()), factorArr, coefArr, shiftArr, mArr, startOffset, batchNum);
+                    (__gm__ T1*)(outputGm.GetPhyAddr()), factorArr, coefArr, shiftArr, mArr, startOffset, batchNum,
+                    outputCount);
             } else {
                 asc_vf_call<SimtOneCoreCompute3<T1, T2, T3>>(
                     dim3(THREAD_NUM), (__gm__ T1*)(updatesGm.GetPhyAddr()), (__gm__ T2*)(indicesGm.GetPhyAddr()),
-                    (__gm__ T1*)(outputGm.GetPhyAddr()), factorArr, coefArr, shiftArr, mArr, startOffset, batchNum);
+                    (__gm__ T1*)(outputGm.GetPhyAddr()), factorArr, coefArr, shiftArr, mArr, startOffset, batchNum,
+                    outputCount);
             }
         }
     }
