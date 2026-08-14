@@ -1318,7 +1318,7 @@ ge::graphStatus BatchMatmulV3BaseTiling::PostTiling()
         (tilingEnable_.tilingEnableLoadMode == TilingEnableLoadMode::BASE) &&
         (tilingEnable_.tilingEnableMixNd2Nz == TilingEnableMixNd2Nz::IS_TRUE)) {
         CalculateNd2nzWorkspaceSize();
-        workspaceSize_ += RPC_WORKSIZE * MB_SIZE;
+        workspaceSize_ += 0 * MB_SIZE;
     }
     workspaceSize_ = std::max(workspaceSize_, DEFAULT_SIZE);
     size_t* workspaces = context_->GetWorkspaceSizes(1);
