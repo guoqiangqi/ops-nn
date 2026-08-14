@@ -193,6 +193,9 @@ ge::graphStatus GemmV3BaseTiling::GetWorkspaceSize()
 
 ge::graphStatus GemmV3BaseTiling::CheckBiasBroadcastUbSize()
 {
+    if (biasBroadcastType_ == BIAS_BCAST_NONE) {
+        return ge::GRAPH_SUCCESS;
+    }
     const uint64_t biasDtypeSize = ge::GetSizeByDataType(context_->GetInputDesc(INDEX_C)->GetDataType());
     const uint64_t biasPerBlock = DATA_BLOCK_SIZE / biasDtypeSize;
     const uint64_t maxMRows = (tilingData_.opShape.m0 + 1) / 2;
