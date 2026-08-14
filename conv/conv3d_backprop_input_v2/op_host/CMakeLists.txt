@@ -8,6 +8,4 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-# ACLNNTYPE aclnn: 触发 opbuild 自动生成 aclnn_conv3d_backprop_input_v2 接口，
-# 使 Conv3DBackpropInputV2 算子（含 arch22 vec/cube kernel）可通过 aclnn 直接调用。
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE conv3d_backprop_input_v2 ACLNNTYPE aclnn DEPENDENCIES convolution_backward)
+add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE conv3d_backprop_input_v2 ACLNNTYPE aclnn_exclude DEPENDENCIES convolution_backward)

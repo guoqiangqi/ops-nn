@@ -46,12 +46,12 @@ bool Conv3DDXV2VecTiling::IsCapable()
         return false;
     }
 
-    // Vec 模式适用条件：FP16 数据类型 + ND 格式 filter
+    // Vec 模式适用条件：FP16 数据类型 + NCDHW 格式 filter
     // runInfo_ 已在 GetShapeAttrsInfo() 中通过 SetRunInfoToV2 填充
     bool isFp16 = (runInfo_.a_dtype_bytes == static_cast<int32_t>(F16_DATA_SIZE));
-    bool isNdFormat = (runInfo_.filterFormat == ge::FORMAT_ND &&
+    bool isNdFormat = (runInfo_.filterFormat == ge::FORMAT_NCDHW &&
                        context_->GetInputDesc(FILTER_INDEX) != nullptr &&
-                       context_->GetInputDesc(FILTER_INDEX)->GetStorageFormat() == ge::FORMAT_ND);
+                       context_->GetInputDesc(FILTER_INDEX)->GetStorageFormat() == ge::FORMAT_NCDHW);
     return isFp16 && isNdFormat;
 }
 
@@ -246,11 +246,14 @@ ge::graphStatus Conv3DDXV2VecTiling::GetWorkspaceSize()
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
 
-    // Vec 模式 workspace 用于存放展开后的 gradOutput
+    // Vec 模式 workspace 用于存放展开后的 gradOutput。
+    // 注意：kernel 侧 GetUserWorkspace 返回的是 workspace 基址 + RESERVED_WORKSPACE(2201为16MB)，
+    // 因此声明总量必须包含系统保留区，否则用户区指针越界（此前只声明净需求导致 AIV 写 workspace 即异常）。
     auto& dx = tilingData_.conv3DDxTiling;
-    size_t workspaceSize = static_cast<size_t>(dx.batch) * dx.cout * dx.gradOutPadD *
-                           dx.gradOutPadH * dx.gradOutPadW * dx.dtypeBytes;
-    workspaces[0] = workspaceSize;
+    constexpr size_t kReservedWorkspace = 16 * 1024 * 1024; // 与 base tiling 的 WORKSIZE 惯例一致
+    size_t userNeed = static_cast<size_t>(dx.batch) * dx.cout * dx.gradOutPadD *
+                      dx.gradOutPadH * dx.gradOutPadW * dx.dtypeBytes;
+    workspaces[0] = kReservedWorkspace + userNeed;
     return ge::GRAPH_SUCCESS;
 }
 

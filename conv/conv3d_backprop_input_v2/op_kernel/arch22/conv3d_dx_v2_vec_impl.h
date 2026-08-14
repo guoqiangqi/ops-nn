@@ -83,13 +83,10 @@ public:
         gradInputGm.SetGlobalBuffer((__gm__ T*)gradInput, totalGradIn);
         workspaceGm.SetGlobalBuffer((__gm__ T*)workspace, totalWorkspace);
 
-        pipe.InitBuffer(inQueueGradOut, VEC_BUF_NUM, gradOutH * alignedWo * sizeof(T));
-        pipe.InitBuffer(inQueueWeight, VEC_BUF_NUM, kernelH * alignedDilatedW * sizeof(T));
-        pipe.InitBuffer(outQueueFmap, VEC_BUF_NUM, kernelH * alignedDilatedW * sizeof(T));
-        pipe.InitBuffer(tmpBufOffset, alignedWo * sizeof(T));
-        pipe.InitBuffer(tmpBufGradExp, gradOutH * alignedWoStride * sizeof(T));
+        // UB 资源极其有限：本实现为单核标量兜底，仅保留实际使用的 weightDilated 展开缓冲
+        //（原实现按 ho*alignedWo 双缓冲分配 inQueueGradOut 会占满/超出 UB，且 DataCopy blockLen
+        //  单位为32B块、gradOutW*2B 常非整数块导致 MTE 越界——搬运已改为纯量化读写，不再需要队列）
         pipe.InitBuffer(tmpBufWeightDilated, kernelH * alignedDilatedW * sizeof(T));
-        pipe.InitBuffer(tmpBufResult, (alignedDilatedW + 16) * sizeof(T));
     }
 
     __aicore__ inline void Process()
@@ -140,22 +137,15 @@ private:
         uint32_t goBase = (n * gradOutC + co) * gradOutD * gradOutH * gradOutW
                         + doIdx * gradOutH * gradOutW;
 
-        LocalTensor<T> grad = inQueueGradOut.AllocTensor<T>();
-
         for (uint32_t ho = 0; ho < gradOutH; ho++) {
             uint32_t srcOff = goBase + ho * gradOutW;
-            DataCopy(grad[ho * alignedWo], gradOutputGm[srcOff],
-                     DataCopyParams{1, gradOutW * sizeof(T), 0, 0});
-
+            uint32_t wsH = ho * strideH + padUDx;
             for (uint32_t wo = 0; wo < gradOutW; wo++) {
-                T val = grad.GetValue(ho * alignedWo + wo);
-                uint32_t wsH = ho * strideH + padUDx;
+                T val = gradOutputGm.GetValue(srcOff + wo);
                 uint32_t wsW = wo * strideW + padLDx;
                 workspaceGm.SetValue(wsBase + wsH * gradOutPadW + wsW, val);
             }
         }
-
-        inQueueGradOut.FreeTensor(grad);
     }
 
     __aicore__ inline void ComputeWholeWindow(uint32_t n, uint32_t ci, uint32_t co,
@@ -254,13 +244,7 @@ private:
     uint8_t dtypeBytes;
 
     TPipe pipe;
-    TQue<QuePosition::VECIN, VEC_BUF_NUM> inQueueGradOut;
-    TQue<QuePosition::VECIN, VEC_BUF_NUM> inQueueWeight;
-    TQue<QuePosition::VECOUT, VEC_BUF_NUM> outQueueFmap;
-    TBuf<QuePosition::VECCALC> tmpBufOffset;
-    TBuf<QuePosition::VECCALC> tmpBufGradExp;
     TBuf<QuePosition::VECCALC> tmpBufWeightDilated;
-    TBuf<QuePosition::VECCALC> tmpBufResult;
 
     GlobalTensor<T> gradOutputGm;
     GlobalTensor<T> weightGm;
