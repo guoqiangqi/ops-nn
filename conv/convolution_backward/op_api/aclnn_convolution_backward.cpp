@@ -2293,9 +2293,9 @@ static bool IsGreaterL2CacheForDw1x1(const ConvolutionBackwardInputTensor& input
         return false;
     }
     const int64_t l2CacheSize = 128 * 1024 * 1024;
-    // 是否是超大shape, 超过l2cache(128MB)进行拦截
+    // 数据量超过l2cache(128MB)时不走matmul路径
     if ((m * k + k * n + n * m) * typeSize > l2CacheSize) {
-        OP_LOGD("Original ConvBackprop Filter(dw 1x1) can not convert to Matmul, m = %ld, k = %ld, n = %ld", m, k, n);
+        OP_LOGD("dw 1x1 shape exceeds L2Cache, can not convert to Matmul, m = %ld, k = %ld, n = %ld", m, k, n);
         return true;
     }
     return false;
@@ -2303,6 +2303,10 @@ static bool IsGreaterL2CacheForDw1x1(const ConvolutionBackwardInputTensor& input
 
 static bool Is1x1DwTransToMm(const ConvolutionBackwardInputTensor& inputTensor, const ConvolutionBackwardParams& params)
 {
+    // only support  ASCEND950
+    if (!(Ops::NN::AclnnUtil::IsRegbase())) {
+        return false;
+    }
     op::Shape weightShape = inputTensor.weight->GetViewShape();
     // 5D NCDHW weight + 1x1x1 kernel
     if (weightShape.GetDimNum() != CONV3DINPUTDIM || weightShape[dDimNCDHWIdx] != 1 || weightShape[hDimNCDHWIdx] != 1 ||
