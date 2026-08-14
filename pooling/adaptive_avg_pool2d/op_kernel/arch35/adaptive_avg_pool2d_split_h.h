@@ -31,45 +31,12 @@
 #define ADAPTIVE_AVG_POOL2D_SPLIT_H_H_
 
 #include "adaptive_avg_pool2d_pooling_base.h"
-#include "simt_api/asc_simt.h"
 
 namespace AdaptivePool2dSplitHNamespace {
 using namespace AscendC;
 using namespace ops;
 using namespace AdaptiveAvgPool2dOp;
 using namespace AdaptiveAvgPool2dPoolingBaseNs;
-
-// 标量 64 位无符号快除。
-__aicore__ inline uint64_t ScalarMulHi64(uint64_t a, uint64_t b)
-{
-    uint64_t a0 = a & 0xFFFFFFFFULL;
-    uint64_t a1 = a >> 32;
-    uint64_t b0 = b & 0xFFFFFFFFULL;
-    uint64_t b1 = b >> 32;
-    // a*b 高 64 位 = a1*b1 + floor((a0*b1 + a1*b0 + floor(a0*b0/2^32)) / 2^32)
-    // 直接按高位公式组合：
-    uint64_t a0b1 = a0 * b1;  // < 2^64
-    uint64_t a1b0 = a1 * b0;
-    uint64_t a0b0_hi = (a0 * b0) >> 32;  // floor(a0*b0/2^32)
-    uint64_t sum = a0b1 + a1b0;
-    uint64_t hi = a1 * b1;
-    // (a0b1+a1b0) 可能溢出 64 位，需带上进位
-    if (sum < a0b1) {
-        hi += 1ULL << 32;
-    }
-    uint64_t sum2 = sum + a0b0_hi;
-    if (sum2 < sum) {
-        hi += 1ULL << 32;
-    }
-    hi += sum2 >> 32;
-    return hi;
-}
-
-__aicore__ inline int64_t ScalarFastDivU64(uint64_t n, uint64_t magic, uint64_t shift)
-{
-    uint64_t hi = ScalarMulHi64(n, magic);
-    return static_cast<int64_t>((n + hi) >> shift);
-}
 
 template <typename ID_T>
 __simd_vf__ inline void SplitHCalWiToWoInfoVf(__ubuf__ int32_t* wiWoStartAddr, __ubuf__ int32_t* wiWoCountAddr,
@@ -1269,13 +1236,8 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
     int64_t hOut = this->tilingData_->hOut;
     int64_t wIn = this->tilingData_->wIn;
     int64_t wOut = this->tilingData_->wOut;
-    // ho/hi 窗口索引一律走快除，规避 A5 标量单元不支持的 64 位整数除法。
-    uint64_t hInMagic = 0;
-    uint64_t hInShift = 0;
-    uint64_t hOutMagic = 0;
-    uint64_t hOutShift = 0;
-    GetUintDivMagicAndShift<uint64_t>(hInMagic, hInShift, static_cast<uint64_t>(hIn));
-    GetUintDivMagicAndShift<uint64_t>(hOutMagic, hOutShift, static_cast<uint64_t>(hOut));
+    int32_t hIn32 = static_cast<int32_t>(hIn);
+    int32_t hOut32 = static_cast<int32_t>(hOut);
 
     bool isKW1 = (wOut > wIn) && (wOut % wIn == 0);
     bool isWDown = (wOut <= wIn);
@@ -1306,14 +1268,14 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
         int64_t batchLo = hiBase;
         int64_t batchHi = hiBase + hiBatch;
 
-        int64_t hoScan = ScalarFastDivU64(static_cast<uint64_t>(batchLo) * hOut, hInMagic, hInShift);
+        int64_t hoScan = static_cast<int64_t>((static_cast<int32_t>(batchLo) * hOut32) / hIn32);
         if (hoScan < hoGlobalStart) {
             hoScan = hoGlobalStart;
         }
         for (int64_t hoGlobal = hoScan; hoGlobal < hoGlobalStart + hoNum; hoGlobal++) {
-            int64_t hStart = ScalarFastDivU64(static_cast<uint64_t>(hoGlobal) * hIn, hOutMagic, hOutShift);
-            int64_t hEnd = ScalarFastDivU64(static_cast<uint64_t>(hoGlobal + 1) * hIn + hOut - 1, hOutMagic,
-                                            hOutShift);
+            int32_t ho32 = static_cast<int32_t>(hoGlobal);
+            int64_t hStart = static_cast<int64_t>((ho32 * hIn32) / hOut32);
+            int64_t hEnd = static_cast<int64_t>(((ho32 + 1) * hIn32 + hOut32 - 1) / hOut32);
             if (hEnd <= batchLo) {
                 continue;
             }
@@ -1368,8 +1330,9 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
 
     for (int64_t hoLocal = 0; hoLocal < hoNum; hoLocal++) {
         int64_t hoGlobal = hoGlobalStart + hoLocal;
-        int64_t hStart = ScalarFastDivU64(static_cast<uint64_t>(hoGlobal) * hIn, hOutMagic, hOutShift);
-        int64_t hEnd = ScalarFastDivU64(static_cast<uint64_t>(hoGlobal + 1) * hIn + hOut - 1, hOutMagic, hOutShift);
+        int32_t ho32 = static_cast<int32_t>(hoGlobal);
+        int64_t hStart = static_cast<int64_t>((ho32 * hIn32) / hOut32);
+        int64_t hEnd = static_cast<int64_t>(((ho32 + 1) * hIn32 + hOut32 - 1) / hOut32);
         int64_t kernelH = hEnd - hStart;
         if (isKW1 && kernelH == 1) {
             continue;
