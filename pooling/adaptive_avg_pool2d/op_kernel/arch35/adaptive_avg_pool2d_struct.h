@@ -157,13 +157,6 @@ public:
     int64_t inputQueSize = 1;
     int64_t resQue1Size = 1;
     int64_t resQue2Size = 1;
-    // 32 位无符号快除参数，host 侧由 CalUintDivMagic 生成（magic 的计算式本身含除法，
-    // 只能放在 host 算）。kernel 侧 n/c 等价为 (n + mulhi(n, magic)) >> shift，
-    // 用于规避 A5 标量单元不支持的 64 位整数除法，见 SplitH 的 ScalarFastDivU32。
-    int64_t hInMagic = 0;
-    int64_t hInShift = 0;
-    int64_t hOutMagic = 0;
-    int64_t hOutShift = 0;
 };
 
 using AdaptivePool2dSplitHTilingData = AdaptivePool2dCommonSplitTilingData;

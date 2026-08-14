@@ -31,6 +31,7 @@
 #define ADAPTIVE_AVG_POOL2D_SPLIT_H_H_
 
 #include "adaptive_avg_pool2d_pooling_base.h"
+#include "simt_api/asc_simt.h"
 
 namespace AdaptivePool2dSplitHNamespace {
 using namespace AscendC;
@@ -38,12 +39,13 @@ using namespace ops;
 using namespace AdaptiveAvgPool2dOp;
 using namespace AdaptiveAvgPool2dPoolingBaseNs;
 
-// 标量 32 位无符号快除，等价于 n / c。magic/shift 由 host 的 CalUintDivMagic 依 c 生成。
+// 标量 32 位无符号快除，等价于 n / c。magic/shift 由 GetUintDivMagicAndShift 依 c 生成。
 // 算法同 NonZero 的 ComputeOutIdsTrans 宏，这里是标量版，逐步对应：
 //     Mull        ->  hi = mulhi(n, magic)，即 32x32 乘法取高 32 位
 //     Add         ->  t  = n + hi
 //     ShiftRights ->  q  = t >> shift
-// 只用乘法、加法和移位，不含除法，规避 A5 标量单元不支持的 64 位整数除法。
+// 只用乘法、加法和移位，不含除法，规避 A5 标量单元不支持的 64 位整数除法
+// （Simt::UintDiv 在 SIMD 上下文不可调用，故这里自行展开）。
 // 中间的加法在 64 位下做，不会溢出。要求 n < 2^32。
 __aicore__ inline int64_t ScalarFastDivU32(uint64_t n, uint32_t magic, uint32_t shift)
 {
@@ -1251,10 +1253,13 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
     int64_t wIn = this->tilingData_->wIn;
     int64_t wOut = this->tilingData_->wOut;
     // ho/hi 窗口索引一律走快除，规避 A5 标量单元不支持的 64 位整数除法。
-    uint32_t hInMagic = static_cast<uint32_t>(this->tilingData_->hInMagic);
-    uint32_t hInShift = static_cast<uint32_t>(this->tilingData_->hInShift);
-    uint32_t hOutMagic = static_cast<uint32_t>(this->tilingData_->hOutMagic);
-    uint32_t hOutShift = static_cast<uint32_t>(this->tilingData_->hOutShift);
+    // magic/shift 用现成的 GetUintDivMagicAndShift 生成（SIMD 上下文可调用）。
+    uint32_t hInMagic = 0;
+    uint32_t hInShift = 0;
+    uint32_t hOutMagic = 0;
+    uint32_t hOutShift = 0;
+    GetUintDivMagicAndShift<uint32_t>(hInMagic, hInShift, static_cast<uint32_t>(hIn));
+    GetUintDivMagicAndShift<uint32_t>(hOutMagic, hOutShift, static_cast<uint32_t>(hOut));
 
     bool isKW1 = (wOut > wIn) && (wOut % wIn == 0);
     bool isWDown = (wOut <= wIn);
