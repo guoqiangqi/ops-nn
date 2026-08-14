@@ -856,9 +856,13 @@ static bool CheckNotNull(const aclTensor* x, const aclTensor* weight, const aclT
 static bool CheckWeightFormat(const aclTensor* weight)
 {
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
-        if (weight->GetStorageFormat() != op::Format::FORMAT_ND) {
+        // A16S4 紧凑 INT4 NZ_C0_16 由 TensorPreProcess 转换为 FRACTAL_NZ 后走 NZ kernel
+        bool formatValid = weight->GetStorageFormat() == op::Format::FORMAT_ND ||
+                           (weight->GetDataType() == DataType::DT_INT4 &&
+                            weight->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ_C0_16);
+        if (!formatValid) {
             OP_LOGE_FOR_INVALID_FORMAT(kOpName, "weight", op::ToString(weight->GetStorageFormat()).GetString(),
-                                       "FORMAT_ND");
+                                       "FORMAT_ND, or FORMAT_FRACTAL_NZ_C0_16 for INT4");
             return false;
         }
     }
