@@ -13,7 +13,7 @@
  *
  * Algorithm:
  *   - dtype is compile-time DTYPE_X (fp32/fp16/bf16/int32); fp32/fp16/int32 compare via float cast,
- *     bf16 via raw-bit zero test (scalar bf16 != folds to an unselectable bf16 setcc on the backend)
+ *     bf16 via vector Cast->float + CompareScalar (scalar bf16 comparison is unselectable on the backend)
  *   - Scalar GlobalTensor::GetValue for each element (bypasses TQue VECIN issues)
  *   - Batch 2 index pairs (4 int64s = 32 bytes) per output flush for 32B alignment
  *   - Workspace: WS_PER_CORE=8 int32s per core, first element = local non-zero count
@@ -33,28 +33,10 @@ namespace NsNonzero {
 
 using namespace AscendC;
 
-// Reinterpret a bf16 scalar as its raw 16-bit pattern without invoking the
-// bf16 comparison path (which the backend cannot select).
-union Bf16Bits {
-    bfloat16_t bf;
-    uint16_t u;
-};
-
-template <typename T>
-__aicore__ inline bool IsNonzeroValue(T val)
-{
-    if constexpr (std::is_same<T, bfloat16_t>::value) {
-        // bf16: +0.0 and -0.0 both have zero magnitude bits; anything else is nonzero.
-        Bf16Bits bits;
-        bits.bf = val;
-        return (bits.u & 0x7FFFu) != 0u;
-    } else {
-        return static_cast<float>(val) != 0.0f;
-    }
-}
-
 constexpr int32_t BUFFER_NUM = 2;
 constexpr int32_t ALIGN_BYTES = 32;
+// bf16 vector tile: 1024 elems = 2048B (256B-aligned). Cast buffer: 4096B, uint8 mask: 1024B.
+constexpr int32_t TILE_ELEMS = 1024;
 
 template <typename T>
 class Nonzero {
@@ -69,6 +51,9 @@ private:
     TPipe pipe;
     TQue<TPosition::VECOUT, BUFFER_NUM> outQueue;
     TQue<TPosition::VECOUT, BUFFER_NUM> wsQueue;
+    TBuf<TPosition::VECIN> dataBuf;
+    TBuf<TPosition::VECCALC> castBuf;
+    TBuf<TPosition::VECCALC> maskBuf;
     GlobalTensor<T> xGm;
     GlobalTensor<int32_t> wsGm;
     GlobalTensor<int64_t> outGm;
@@ -91,6 +76,11 @@ __aicore__ inline void Nonzero<T>::Init(GM_ADDR x, GM_ADDR workspace, GM_ADDR ou
     outGm.SetGlobalBuffer((__gm__ int64_t*)output);
     pipe.InitBuffer(outQueue, BUFFER_NUM, ALIGN_BYTES); // 4 int64s = 32 bytes
     pipe.InitBuffer(wsQueue, BUFFER_NUM, ALIGN_BYTES);  // 8 int32s = 32 bytes
+    if constexpr (std::is_same<T, bfloat16_t>::value) {
+        pipe.InitBuffer(dataBuf, TILE_ELEMS * sizeof(bfloat16_t));
+        pipe.InitBuffer(castBuf, TILE_ELEMS * sizeof(float));
+        pipe.InitBuffer(maskBuf, TILE_ELEMS * sizeof(uint8_t));
+    }
 }
 
 template <typename T>
@@ -124,19 +114,59 @@ __aicore__ inline void Nonzero<T>::Process()
     int64_t batch[4] = {0, 0, 0, 0};
     int32_t batchCount = 0;
 
-    for (int64_t r = 0; r < rowsThisCore; r++) {
-        int64_t actualRow = startRow + r;
-        int64_t baseOffset = actualRow * rowStride;
-        for (int64_t c = 0; c < cols; c++) {
-            T val = xGm.GetValue(baseOffset + c);
-            if (IsNonzeroValue(val)) {
-                totalNonzeros++;
-                batch[batchCount * 2] = actualRow;
-                batch[batchCount * 2 + 1] = (int64_t)c;
-                batchCount++;
-                if (batchCount == 2) {
-                    FlushBatch(outPos, batch);
-                    batchCount = 0;
+    if constexpr (std::is_same<T, bfloat16_t>::value) {
+        // bf16: scalar != folds to an unselectable bf16 setcc on the backend, so compare
+        // through the vector unit (Cast bf16->float + CompareScalar). The contiguous core
+        // slice is processed in 256B-aligned tiles; DataCopyPad zero-extends the tail, so
+        // tail mask bits read 0 and are never emitted.
+        int64_t baseOffset = startRow * rowStride;
+        int64_t totalElems = rowsThisCore * cols;
+        for (int64_t off = 0; off < totalElems; off += TILE_ELEMS) {
+            int32_t cur = static_cast<int32_t>(totalElems - off > TILE_ELEMS ? TILE_ELEMS : totalElems - off);
+            LocalTensor<bfloat16_t> dataLocal = dataBuf.Get<bfloat16_t>();
+            DataCopyParams cp;
+            cp.blockCount = 1;
+            cp.blockLen = static_cast<uint16_t>(cur * sizeof(bfloat16_t));
+            cp.srcStride = 0;
+            cp.dstStride = 0;
+            DataCopyPad(dataLocal, xGm[baseOffset + off], cp, {false, 0, 0, 0});
+            PipeBarrier<PIPE_ALL>();
+            LocalTensor<float> castLocal = castBuf.Get<float>();
+            Cast(castLocal, dataLocal, RoundMode::CAST_NONE, TILE_ELEMS);
+            LocalTensor<uint8_t> maskLocal = maskBuf.Get<uint8_t>();
+            CompareScalar(maskLocal, castLocal, 0.0f, CMPMODE::NE, TILE_ELEMS);
+            PipeBarrier<PIPE_ALL>();
+            for (int32_t i = 0; i < cur; i++) {
+                if (maskLocal.GetValue(i) != 0) {
+                    int64_t e = off + i;
+                    int64_t row = startRow + e / cols;
+                    int64_t col = e % cols;
+                    totalNonzeros++;
+                    batch[batchCount * 2] = row;
+                    batch[batchCount * 2 + 1] = col;
+                    batchCount++;
+                    if (batchCount == 2) {
+                        FlushBatch(outPos, batch);
+                        batchCount = 0;
+                    }
+                }
+            }
+        }
+    } else {
+        for (int64_t r = 0; r < rowsThisCore; r++) {
+            int64_t actualRow = startRow + r;
+            int64_t baseOffset = actualRow * rowStride;
+            for (int64_t c = 0; c < cols; c++) {
+                T val = xGm.GetValue(baseOffset + c);
+                if (static_cast<float>(val) != 0.0f) {
+                    totalNonzeros++;
+                    batch[batchCount * 2] = actualRow;
+                    batch[batchCount * 2 + 1] = (int64_t)c;
+                    batchCount++;
+                    if (batchCount == 2) {
+                        FlushBatch(outPos, batch);
+                        batchCount = 0;
+                    }
                 }
             }
         }
