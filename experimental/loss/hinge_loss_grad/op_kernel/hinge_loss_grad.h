@@ -59,10 +59,10 @@ private:
 
 private:
     TPipe pipe;
-    TQue<QuePosition::VECIN, BUFFER_NUM> predictQueue;
-    TQue<QuePosition::VECIN, BUFFER_NUM> targetQueue;
-    TQue<QuePosition::VECIN, BUFFER_NUM> gradOutputQueue;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> gradInputQueue;
+    TQue<QuePosition::VECIN, 1> predictQueue;
+    TQue<QuePosition::VECIN, 1> targetQueue;
+    TQue<QuePosition::VECIN, 1> gradOutputQueue;
+    TQue<QuePosition::VECOUT, 1> gradInputQueue;
     TBuf<QuePosition::VECCALC> tmpBuf0;
     TBuf<QuePosition::VECCALC> tmpBuf1;
     TBuf<QuePosition::VECCALC> tmpBuf2;

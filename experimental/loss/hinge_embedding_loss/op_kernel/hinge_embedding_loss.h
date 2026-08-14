@@ -215,8 +215,8 @@ private:
     }
 
     TPipe pipe_;
-    TQue<QuePosition::VECIN, kBufferNum> inputQueue_, targetQueue_;
-    TQue<QuePosition::VECOUT, kBufferNum> lossQueue_;
+    TQue<QuePosition::VECIN, 1> inputQueue_, targetQueue_;
+    TQue<QuePosition::VECOUT, 1> lossQueue_;
     TQue<QuePosition::VECIN, 1> downloadQueue_;
     TBuf<TPosition::VECCALC> inputFloatBuf_, targetFloatBuf_, negativeBuf_, partialBuf_;
     GlobalTensor<T> inputGm_, targetGm_, lossGm_;

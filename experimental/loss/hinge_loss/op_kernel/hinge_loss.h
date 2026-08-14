@@ -33,9 +33,9 @@ private:
     __aicore__ inline void Compute();
     __aicore__ inline void CopyOut(uint64_t progress);
 
-    TQue<QuePosition::VECIN, BUFFER_NUM> predictQueue;
-    TQue<QuePosition::VECIN, BUFFER_NUM> targetQueue;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> lossQueue;
+    TQue<QuePosition::VECIN, 1> predictQueue;
+    TQue<QuePosition::VECIN, 1> targetQueue;
+    TQue<QuePosition::VECOUT, 1> lossQueue;
     TBuf<QuePosition::VECCALC> tmpBuf;
     TBuf<QuePosition::VECCALC> castPredictBuf;
     TBuf<QuePosition::VECCALC> castTargetBuf;

@@ -58,8 +58,8 @@ private:
 
 private:
     TPipe pipe;
-    TQue<QuePosition::VECIN, BUFFER_NUM> inQueue;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> outQueue;
+    TQue<QuePosition::VECIN, 1> inQueue;
+    TQue<QuePosition::VECOUT, 1> outQueue;
     GlobalTensor<T> xGm;
     GlobalTensor<T> yGm;
     GlobalTensor<float> workGm;

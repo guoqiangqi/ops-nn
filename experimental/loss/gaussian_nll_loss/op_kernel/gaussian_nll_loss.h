@@ -269,8 +269,8 @@ private:
     }
 
     TPipe* pipe_ = nullptr;
-    TQue<QuePosition::VECIN, kBufferDepth> inputQueue_, targetQueue_, varQueue_;
-    TQue<QuePosition::VECOUT, kBufferDepth> lossQueue_;
+    TQue<QuePosition::VECIN, 1> inputQueue_, targetQueue_, varQueue_;
+    TQue<QuePosition::VECOUT, 1> lossQueue_;
     TQue<QuePosition::VECIN, 1> allCorePartialQueue_;
     TBuf<TPosition::VECCALC> inputFloatBuf_, targetFloatBuf_, varFloatBuf_;
     TBuf<TPosition::VECCALC> resultFloatBuf_, temporaryFloatBuf_, partialSumBuf_;

@@ -174,9 +174,9 @@ private:
     }
 
     TPipe* pipe;
-    TQue<QuePosition::VECIN, RELU_GRAD_V3_BUFFER_NUM> xQueue;
-    TQue<QuePosition::VECIN, RELU_GRAD_V3_BUFFER_NUM> yQueue;
-    TQue<QuePosition::VECOUT, RELU_GRAD_V3_BUFFER_NUM> zQueue;
+    TQue<QuePosition::VECIN, 1> xQueue;
+    TQue<QuePosition::VECIN, 1> yQueue;
+    TQue<QuePosition::VECOUT, 1> zQueue;
     TBuf<QuePosition::VECCALC> tmpBuf0;
     TBuf<QuePosition::VECCALC> bufXFloat;
     TBuf<QuePosition::VECCALC> bufYFloat;

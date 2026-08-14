@@ -173,8 +173,8 @@ protected:
 
 protected:
     TPipe pipe;
-    TQue<TPosition::VECCALC, BUFFER_NUM> outQueue;
-    TQue<TPosition::VECIN, BUFFER_NUM> gradOutQueue;
+    TQue<TPosition::VECCALC, 1> outQueue;
+    TQue<TPosition::VECIN, 1> gradOutQueue;
     GlobalTensor<float> gradOutputGm;
     GlobalTensor<float> gradInputGm;
 
