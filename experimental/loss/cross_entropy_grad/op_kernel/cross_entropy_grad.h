@@ -59,6 +59,7 @@ public:
         this->colSplitMode = tilingData->colSplitMode;
         this->tileCols = tilingData->tileCols;
         this->numColPasses = tilingData->numColPasses;
+        this->ignoreIndex = tilingData->ignoreIndex;
 
         uint32_t coreIdx = AscendC::GetBlockIdx();
         uint32_t bigCoreNum = tilingData->bigCoreNum;
@@ -274,7 +275,11 @@ private:
 
         for (uint32_t row = 0; row < processRowNum; row++) {
             TargetT targetIdx = targetLocal.GetValue(row);
-            oneHotTmp.SetValue(row * rowLenAlign32 + targetIdx, static_cast<T>(1.0));
+            int64_t idx = static_cast<int64_t>(targetIdx);
+            // 仅合法且非 ignore_index 才写 1；越界(含负值)跳过，避免 UB 越界访存
+            if (idx >= 0 && idx < static_cast<int64_t>(rowLen) && idx != this->ignoreIndex) {
+                oneHotTmp.SetValue(row * rowLenAlign32 + targetIdx, static_cast<T>(1.0));
+            }
         }
         AscendC::PipeBarrier<PIPE_ALL>();
 
@@ -283,6 +288,16 @@ private:
                          logitsLocal[row * rowLenAlign32],
                          oneHotTmp[row * rowLenAlign32], rowLen);
             AscendC::PipeBarrier<PIPE_ALL>();
+        }
+        AscendC::PipeBarrier<PIPE_V>();
+
+        // ignore_index 命中的样本 grad 整行置 0（对齐 PyTorch：忽略样本不传梯度）
+        for (uint32_t row = 0; row < processRowNum; row++) {
+            TargetT targetIdx = targetLocal.GetValue(row);
+            if (static_cast<int64_t>(targetIdx) == this->ignoreIndex) {
+                AscendC::Duplicate(gradLocal[row * rowLenAlign32], static_cast<T>(0.0), rowLen);
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
         }
         AscendC::PipeBarrier<PIPE_V>();
 
@@ -497,6 +512,11 @@ private:
 
         for (uint32_t row = 0; row < processRowNum; row++) {
             TargetT targetIdx = targetLocal.GetValue(row);
+            int64_t idx = static_cast<int64_t>(targetIdx);
+            // 跳过 ignore_index 与越界(含负值) target
+            if (idx == this->ignoreIndex || idx < 0 || idx >= static_cast<int64_t>(rowLen)) {
+                continue;
+            }
             uint32_t targetCol = static_cast<uint32_t>(targetIdx);
             if (targetCol >= colStart && targetCol < colStart + tileCols) {
                 oneHotTmp.SetValue(row * tileColsAlign32 + (targetCol - colStart), static_cast<T>(1.0));
@@ -505,6 +525,16 @@ private:
         AscendC::PipeBarrier<PIPE_V>();
 
         AscendC::Sub(gradLocal, logitsLocal, oneHotTmp, totalAlign);
+        AscendC::PipeBarrier<PIPE_V>();
+
+        // ignore_index 命中的样本：本列块对应行置 0（跨所有列块累计即整行 0）
+        for (uint32_t row = 0; row < processRowNum; row++) {
+            TargetT targetIdx = targetLocal.GetValue(row);
+            if (static_cast<int64_t>(targetIdx) == this->ignoreIndex) {
+                AscendC::Duplicate(gradLocal[row * tileColsAlign32], static_cast<T>(0.0), tileCols);
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
+        }
         AscendC::PipeBarrier<PIPE_V>();
 
         outputQueueGrad.EnQue(gradLocal);
@@ -538,6 +568,7 @@ private:
     uint32_t tailRowNum = 0;
     uint32_t processRowNum = 0;
     uint32_t typeBytes = 0;
+    int64_t ignoreIndex = -100;
 
     uint32_t colSplitMode = 0;
     uint32_t tileCols = 0;
@@ -562,6 +593,7 @@ public:
         this->colSplitMode = tilingData->colSplitMode;
         this->tileCols = tilingData->tileCols;
         this->numColPasses = tilingData->numColPasses;
+        this->ignoreIndex = tilingData->ignoreIndex;
 
         uint32_t coreIdx = AscendC::GetBlockIdx();
         uint32_t bigCoreNum = tilingData->bigCoreNum;
@@ -769,7 +801,11 @@ private:
 
         for (uint32_t row = 0; row < processRowNum; row++) {
             int32_t targetIdx = targetLocal.GetValue(row);
-            gradFloat.SetValue(row * rowLenAlign32F32 + targetIdx, 1.0f);
+            int64_t idx = static_cast<int64_t>(targetIdx);
+            // 仅合法且非 ignore_index 才写 1；越界(含负值)跳过
+            if (idx >= 0 && idx < static_cast<int64_t>(rowLen) && idx != this->ignoreIndex) {
+                gradFloat.SetValue(row * rowLenAlign32F32 + targetIdx, 1.0f);
+            }
         }
         AscendC::PipeBarrier<PIPE_ALL>();
 
@@ -778,6 +814,16 @@ private:
                          logitsFloat[row * rowLenAlign32F32],
                          gradFloat[row * rowLenAlign32F32], rowLen);
             AscendC::PipeBarrier<PIPE_ALL>();
+        }
+        AscendC::PipeBarrier<PIPE_V>();
+
+        // ignore_index 命中的样本 grad 整行置 0
+        for (uint32_t row = 0; row < processRowNum; row++) {
+            int32_t targetIdx = targetLocal.GetValue(row);
+            if (static_cast<int64_t>(targetIdx) == this->ignoreIndex) {
+                AscendC::Duplicate(gradFloat[row * rowLenAlign32F32], 0.0f, rowLen);
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
         }
         AscendC::PipeBarrier<PIPE_V>();
 
@@ -980,6 +1026,11 @@ private:
         AscendC::PipeBarrier<PIPE_V>();
         for (uint32_t row = 0; row < processRowNum; row++) {
             int32_t targetIdx = targetLocal.GetValue(row);
+            int64_t idx = static_cast<int64_t>(targetIdx);
+            // 跳过 ignore_index 与越界(含负值) target
+            if (idx == this->ignoreIndex || idx < 0 || idx >= static_cast<int64_t>(rowLen)) {
+                continue;
+            }
             uint32_t targetCol = static_cast<uint32_t>(targetIdx);
             if (targetCol >= colStart && targetCol < colStart + tileCols)
                 gradFloat.SetValue(row * tileColsAlign32F32 + (targetCol - colStart), 1.0f);
@@ -987,6 +1038,16 @@ private:
         AscendC::PipeBarrier<PIPE_V>();
 
         AscendC::Sub(gradFloat, logitsFloat, gradFloat, totalAlign);
+        AscendC::PipeBarrier<PIPE_V>();
+
+        // ignore_index 命中的样本：本列块对应行置 0
+        for (uint32_t row = 0; row < processRowNum; row++) {
+            int32_t targetIdx = targetLocal.GetValue(row);
+            if (static_cast<int64_t>(targetIdx) == this->ignoreIndex) {
+                AscendC::Duplicate(gradFloat[row * tileColsAlign32F32], 0.0f, tileCols);
+                AscendC::PipeBarrier<PIPE_ALL>();
+            }
+        }
         AscendC::PipeBarrier<PIPE_V>();
 
         for (uint32_t row = 0; row < processRowNum; row++) {
@@ -1030,6 +1091,7 @@ private:
     uint32_t numColPasses = 0;
     uint32_t tileColsAlign32 = 0;
     uint32_t tileColsAlign32F32 = 0;
+    int64_t ignoreIndex = -100;
 };
 
 #endif // CROSS_ENTROPY_GRAD_H_

@@ -27,10 +27,10 @@ def parse_str_to_shape_list(shape_str):
     return np.array(shape_list)
 
 
-def cross_entropy_grad_golden(logits, target):
+def cross_entropy_grad_golden(logits, target, ignore_index=-100):
     """纯 numpy 实现 cross_entropy_grad golden 计算：
     grad = softmax(logits) - one_hot(target)
-    target[i] 是第 i 行的正确类别索引
+    target[i] 是第 i 行的正确类别索引；target[i] == ignore_index 的样本 grad 整行置 0（对齐 PyTorch）。
     """
     logits_f32 = logits.astype(np.float32)
     num_classes = logits_f32.shape[-1]
@@ -40,13 +40,22 @@ def cross_entropy_grad_golden(logits, target):
     exp_vals = np.exp(logits_f32 - max_vals)
     softmax_vals = exp_vals / np.sum(exp_vals, axis=-1, keepdims=True)
 
-    # one_hot
+    # one_hot（跳过 ignore_index 与越界 target）
     one_hot = np.zeros_like(softmax_vals)
     rows = logits_f32.shape[0]
     for i in range(rows):
-        one_hot[i, int(target[i])] = 1.0
+        t = int(target[i])
+        if t != ignore_index and 0 <= t < num_classes:
+            one_hot[i, t] = 1.0
 
-    return softmax_vals - one_hot
+    grad = softmax_vals - one_hot
+
+    # ignore_index 命中的样本 grad 整行置 0（忽略样本不传梯度）
+    for i in range(rows):
+        if int(target[i]) == ignore_index:
+            grad[i, :] = 0.0
+
+    return grad
 
 
 def pack_as_bf16(arr_fp32):
@@ -57,7 +66,7 @@ def pack_as_bf16(arr_fp32):
     return bf16_u16
 
 
-def gen_data_and_golden(shape_str, d_type="float32"):
+def gen_data_and_golden(shape_str, d_type="float32", ignore_index=-100):
     d_type_dict = {
         "float32": np.float32,
         "float16": np.float16,
@@ -74,9 +83,14 @@ def gen_data_and_golden(shape_str, d_type="float32"):
     tmp_logits = np.random.choice(val_pool, size=size).reshape(shape)
     tmp_target = np.random.randint(0, num_classes, size=num_rows)
 
+    # 确定性地注入 ignore_index 样本（每隔 8 行），覆盖忽略语义
+    # （target == ignore_index → 该样本 grad 整行 0）
+    if ignore_index is not None:
+        tmp_target[::8] = ignore_index
+
     if d_type == "bfloat16":
         # golden 在 float32 下计算
-        golden = cross_entropy_grad_golden(tmp_logits, tmp_target)
+        golden = cross_entropy_grad_golden(tmp_logits, tmp_target, ignore_index)
         pack_as_bf16(tmp_logits).tofile(
             "bfloat16_logits_t_cross_entropy_grad.bin"
         )
@@ -88,7 +102,7 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         )
     else:
         tmp_logits = tmp_logits.astype(np_type)
-        golden = cross_entropy_grad_golden(tmp_logits, tmp_target)
+        golden = cross_entropy_grad_golden(tmp_logits, tmp_target, ignore_index)
 
         tmp_logits.tofile(f"{d_type}_logits_t_cross_entropy_grad.bin")
         tmp_target.astype(np.int32).tofile(f"{d_type}_target_t_cross_entropy_grad.bin")
@@ -97,8 +111,9 @@ def gen_data_and_golden(shape_str, d_type="float32"):
 
 if __name__ == "__main__":
     if len(sys.argv) < 3:
-        print("Usage: gen_data.py <shape_str> <d_type>")
+        print("Usage: gen_data.py <shape_str> <d_type> [ignore_index]")
         exit(1)
     # 清理旧 bin 文件
     os.system("rm -rf *.bin")
-    gen_data_and_golden(sys.argv[1], sys.argv[2])
+    ignore_index = int(sys.argv[3]) if len(sys.argv) > 3 else -100
+    gen_data_and_golden(sys.argv[1], sys.argv[2], ignore_index)

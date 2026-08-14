@@ -112,6 +112,7 @@ int main()
     void* targetDeviceAddr = nullptr;
     std::vector<int64_t> targetShape = {8};
     std::vector<int32_t> targetHostData(8, 0);
+    targetHostData[0] = -100; // 演示 ignore_index：第 0 个样本被忽略，grad 对应行整行置 0
     ret = CreateAclTensor(targetHostData, targetShape, &targetDeviceAddr, aclDataType::ACL_INT32, &target);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
@@ -122,11 +123,14 @@ int main()
     ret = CreateAclTensor(gradInputHostData, gradInputShape, &gradInputDeviceAddr, aclDataType::ACL_FLOAT, &gradInput);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
+    // CrossEntropyGrad ignore_index 属性（默认 -100）：target == ignore_index 的样本 grad 整行置 0（对齐 PyTorch）
+    int64_t ignoreIndex = -100;
+
     // 3. 调用第一段接口获取workspace大小
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
 
-    ret = aclnnCrossEntropyGradGetWorkspaceSize(logits, target, gradInput, &workspaceSize, &executor);
+    ret = aclnnCrossEntropyGradGetWorkspaceSize(logits, target, ignoreIndex, gradInput, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCrossEntropyGradGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     // 4. 申请workspace内存

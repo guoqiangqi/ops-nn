@@ -94,6 +94,7 @@ TEST_F(CrossEntropyGradTest, test_case_float32_1)
     tilingData->numColPasses = 1;
     tilingData->dataTypeId = 0;
     tilingData->typeBytes = 4;
+    tilingData->ignoreIndex = -100;
 
     // 4. 执行 kernel
     ICPU_SET_TILING_KEY(0);
@@ -164,6 +165,7 @@ TEST_F(CrossEntropyGradTest, test_case_float16_1)
     tilingData->numColPasses = 1;
     tilingData->dataTypeId = 1;
     tilingData->typeBytes = 2;
+    tilingData->ignoreIndex = -100;
 
     // 4. 执行 kernel
     ICPU_SET_TILING_KEY(0);
@@ -235,6 +237,7 @@ TEST_F(CrossEntropyGradTest, test_case_bfloat16_1)
     tilingData->numColPasses = 1;
     tilingData->dataTypeId = 2;
     tilingData->typeBytes = 2;
+    tilingData->ignoreIndex = -100;
 
     // 4. 执行 kernel
     ICPU_SET_TILING_KEY(0);

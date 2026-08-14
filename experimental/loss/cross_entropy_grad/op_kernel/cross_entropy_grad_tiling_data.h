@@ -41,6 +41,7 @@ struct CrossEntropyGradTilingData {
     uint32_t numColPasses = 0;
     uint32_t dataTypeId = 0;
     uint32_t typeBytes = 0;
+    int64_t ignoreIndex = -100;
 };
 
 #endif // CROSS_ENTROPY_GRAD_TILING_DATA_H_

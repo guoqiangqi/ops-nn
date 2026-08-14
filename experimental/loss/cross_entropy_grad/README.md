@@ -62,6 +62,13 @@ $$
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
+    <tr>
+      <td>ignore_index</td>
+      <td>属性</td>
+      <td>忽略标记值（默认 -100）。target == ignore_index 的样本不参与计算，其 grad 整行置 0（对齐 PyTorch CrossEntropyLoss 的 ignore_index 语义）。</td>
+      <td>INT</td>
+      <td>-</td>
+    </tr>
   </tbody></table>
 
 ## 约束说明
@@ -70,6 +77,7 @@ $$
 - logits: FLOAT16 仅可与 target: INT32 搭配使用。
 - logits: BFLOAT16 仅可与 target: INT32 搭配使用。
 - 当 logits 最后维度（num_classes）过大导致 UB 无法容纳完整行时，自动启用列分割模式。
+- target 取值约定：合法类别索引 `target ∈ [0, num_classes)`；`target == ignore_index`（默认 -100）表示该样本被忽略，其 grad 整行置 0（对齐 PyTorch）。其余越界 target（负值或 ≥ num_classes 且不等于 ignore_index）为非法输入，算子做防御性跳过（该样本 grad 保持 softmax、不崩不静默错），但其数值不保证，应由调用方保证 target 合法。
 
 ## 调用说明
 

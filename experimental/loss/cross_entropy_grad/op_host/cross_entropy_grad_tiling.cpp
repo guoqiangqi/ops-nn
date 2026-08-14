@@ -48,11 +48,12 @@ struct TilingCache {
     uint32_t targetBytes;
     uint32_t blockDim;
     uint32_t tilingKey;
+    int64_t ignoreIndex;
     CrossEntropyGradTilingData data;
     bool valid;
 };
 
-static thread_local TilingCache g_tilingCache = {0, 0, 0, 0, 0, 0, {}, false};
+static thread_local TilingCache g_tilingCache = {0, 0, 0, 0, 0, 0, -100, {}, false};
 
 static uint32_t CalcUbUsageFull(uint32_t trn, uint32_t effectiveColLen, uint32_t typeBytes, uint32_t targetBytes)
 {
@@ -131,6 +132,16 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 
 static ge::graphStatus CrossEntropyGradTilingFunc(gert::TilingContext* context)
 {
+    // 0. 读取属性 ignore_index（本算子第 0 个属性，int64；OPTIONAL，缺失/未提供时用默认 -100）
+    int64_t ignoreIndex = -100;
+    auto attrs = context->GetAttrs();
+    if (attrs != nullptr) {
+        const int64_t* pIgnore = attrs->GetInt(0);
+        if (pIgnore != nullptr) {
+            ignoreIndex = *pIgnore;
+        }
+    }
+
     // 1. 获取平台运行时信息
     uint64_t ubSize;
     int64_t coreNum;
@@ -181,7 +192,8 @@ static ge::graphStatus CrossEntropyGradTilingFunc(gert::TilingContext* context)
         cache.rowLen == rowLen &&
         cache.totalRows == totalRows &&
         cache.typeBytes == typeBytes &&
-        cache.targetBytes == targetBytes) {
+        cache.targetBytes == targetBytes &&
+        cache.ignoreIndex == ignoreIndex) {
         context->SetTilingKey(cache.tilingKey);
         context->SetBlockDim(cache.blockDim);
 
@@ -294,6 +306,7 @@ static ge::graphStatus CrossEntropyGradTilingFunc(gert::TilingContext* context)
     tiling->numColPasses = numColPasses;
     tiling->dataTypeId = dt;
     tiling->typeBytes = typeBytes;
+    tiling->ignoreIndex = ignoreIndex;
 
     context->SetBlockDim(usedCoreNum);
     context->SetTilingKey(GET_TPL_TILING_KEY(CROSS_ENTROPY_GRAD_TPL_SCH_MODE_0));
@@ -303,6 +316,7 @@ static ge::graphStatus CrossEntropyGradTilingFunc(gert::TilingContext* context)
     cache.totalRows = totalRows;
     cache.typeBytes = typeBytes;
     cache.targetBytes = targetBytes;
+    cache.ignoreIndex = ignoreIndex;
     cache.blockDim = usedCoreNum;
     cache.tilingKey = GET_TPL_TILING_KEY(CROSS_ENTROPY_GRAD_TPL_SCH_MODE_0);
     cache.data = *tiling;
