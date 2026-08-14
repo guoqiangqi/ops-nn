@@ -172,6 +172,13 @@ static bool IsScatterElementsV2Better(const aclTensor* data, const aclTensor* in
     int inputOnePiece = (data->GetViewShape().GetDim(axis) - 1) / pieces + 1;
     int inputLoop = (inputOnePiece - 1) / dataNum + 1;
     OP_LOGD("ScatterElementsV2 checked: inputLoop=%d, pieces=%u.", inputLoop, pieces);
+    // BFLOAT16 全规模在 AICORE 上计算，不回落 AICPU：V2_MAX_LOOPS 是"主路径按整行分轮搬运时
+    // 性能是否占优"的经验阈值，而非能力边界（tiling 按 UB 容量动态计算 inputLoop/indicesLoop 下发，
+    // kernel 支持任意循环次数）。超阈值的 BFLOAT16 稀疏场景由 ScatterElementsV2 的分桶散射分支
+    // 承接，其复杂度只与更新数相关、不随 var 末轴增长，故不受该阈值约束。其余 dtype 行为不变。
+    if (dataType == op::DataType::DT_BF16) {
+        return true;
+    }
     if (pieces * inputLoop > V2_MAX_LOOPS) {
         OP_LOGD("Loops more than 50, do not use ScatterElementsV2.");
         return false;

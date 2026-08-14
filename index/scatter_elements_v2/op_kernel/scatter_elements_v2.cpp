@@ -17,6 +17,13 @@
 #else
 #include "scatter_elements_v2.h"
 #include "scatter_elements_v2_low_memory/exec_transpose_and_scatter_elements.h"
+#include "scatter_elements_v2_bucket_scatter.h"
+
+// 分桶散射分支：由 host 侧 BucketScatterSupport() 判定并置 bktMode，仅 BFLOAT16 稀疏大 var 场景启用
+__aicore__ inline bool IsBucketScatterTiling(const ScatterElementsV2TilingData* tiling_data)
+{
+    return tiling_data->bktMode != 0;
+}
 
 __aicore__ inline bool IsCacheOpTiling(const ScatterElementsV2TilingData* tiling_data)
 {
@@ -42,6 +49,16 @@ __aicore__ inline void ExecCacheScatterOp(GM_ADDR var, GM_ADDR indices, GM_ADDR 
 }
 
 template <typename T, typename U>
+__aicore__ inline void ExecBucketScatterOp(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
+                                           ScatterElementsV2TilingData* tiling_data, AscendC::TPipe* pipe,
+                                           GM_ADDR workspace)
+{
+    ScatterElementsV2NS::BucketScatterElements<T, U> op;
+    op.Init(var, indices, updates, tiling_data, pipe, GetUserWorkspace(workspace));
+    op.Process();
+}
+
+template <typename T, typename U>
 __aicore__ inline void ExecLegacyScatterOp(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
                                            ScatterElementsV2TilingData* tiling_data, AscendC::TPipe* pipe)
 {
@@ -59,7 +76,10 @@ __aicore__ inline void ExecScatterOpImpl(GM_ADDR var, GM_ADDR indices, GM_ADDR u
                                          ScatterElementsV2TilingData* tiling_data, AscendC::TPipe* pipe,
                                          GM_ADDR workspace)
 {
-    if (IsCacheOpTiling(tiling_data)) {
+    // 分桶分支优先判定：其 tiling 不设置 xDim*/indicesDim* 等 cache-op 字段，与既有判定互斥
+    if (IsBucketScatterTiling(tiling_data)) {
+        ExecBucketScatterOp<T, U>(var, indices, updates, tiling_data, pipe, workspace);
+    } else if (IsCacheOpTiling(tiling_data)) {
         ExecCacheScatterOp<T, U, IsScalar>(var, indices, updates, tiling_data, pipe, workspace);
     } else {
         ExecLegacyScatterOp<T, U>(var, indices, updates, tiling_data, pipe);
