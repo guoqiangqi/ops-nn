@@ -22,8 +22,7 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-    uint32_t coreNum = 0;
-    ascendcPlatform.GetCoreNum(coreNum);
+    uint32_t coreNum = ascendcPlatform.GetCoreNum();
     size_t usrSize = coreNum * WS_PER_CORE * sizeof(int32_t);
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     currentWorkspace[0] = usrSize + sysWorkspaceSize;
