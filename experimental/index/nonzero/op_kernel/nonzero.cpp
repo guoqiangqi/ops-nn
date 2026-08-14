@@ -4,27 +4,17 @@
  */
 /*!
  * \file nonzero.cpp
- * \brief NonZero kernel entry points — fp32 and int32 variants.
- * fp16/bf16 are cast to fp32 on host side before kernel launch.
+ * \brief NonZero kernel entry — dtype decided by compile-time DTYPE_X (fp32/fp16/bf16/int32)
  */
 #include "nonzero.h"
 
-extern "C" __global__ __aicore__ void nonzero_fp32(
-    GM_ADDR x, GM_ADDR workspace, GM_ADDR output,
-    int64_t totalRows, int64_t cols, int64_t rowsPerCore,
-    int64_t tileRows, int64_t colsAlign, int64_t rowStride)
+template <uint32_t schMode>
+__global__ __aicore__ void nonzero(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
-    KernelNonzero<float> op;
-    op.Init(x, workspace, output, totalRows, cols, rowsPerCore, tileRows, colsAlign, rowStride);
-    op.Process();
-}
+    REGISTER_TILING_DEFAULT(NonzeroTilingData);
+    GET_TILING_DATA_WITH_STRUCT(NonzeroTilingData, tilingData, tiling);
 
-extern "C" __global__ __aicore__ void nonzero_int32(
-    GM_ADDR x, GM_ADDR workspace, GM_ADDR output,
-    int64_t totalRows, int64_t cols, int64_t rowsPerCore,
-    int64_t tileRows, int64_t colsAlign, int64_t rowStride)
-{
-    KernelNonzero<int32_t> op;
-    op.Init(x, workspace, output, totalRows, cols, rowsPerCore, tileRows, colsAlign, rowStride);
+    NsNonzero::Nonzero<DTYPE_X> op;
+    op.Init(x, workspace, y, &tilingData);
     op.Process();
 }

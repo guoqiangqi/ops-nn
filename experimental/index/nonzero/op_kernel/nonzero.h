@@ -7,68 +7,66 @@
  * \brief NonZero AscendC kernel — scalar GM reads with batched output
  *
  * Algorithm:
- *   - Host casts fp16/bf16 to fp32 → kernel only handles fp32 and int32
+ *   - dtype is compile-time DTYPE_X (fp32/fp16/bf16/int32), native compare val != (T)0
  *   - Scalar GlobalTensor::GetValue for each element (bypasses TQue VECIN issues)
  *   - Batch 2 index pairs (4 int64s = 32 bytes) per output flush for 32B alignment
  *   - Workspace: WS_PER_CORE=8 int32s per core, first element = local non-zero count
- *   - Host reads workspace, computes prefix sum, slices output to [totalK, 2]
+ *   - Host reads workspace, computes prefix sum, slices output to [totalK, ndim]
  */
 #ifndef __NONZERO_H__
 #define __NONZERO_H__
 
 #include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
+#include "nonzero_tiling_data.h"
+#include "nonzero_tiling_key.h"
+
+namespace NsNonzero {
 
 using namespace AscendC;
 
-template<typename T>
-class KernelNonzero {
+constexpr int32_t BUFFER_NUM = 2;
+constexpr int32_t ALIGN_BYTES = 32;
+
+template <typename T>
+class Nonzero {
 public:
-    __aicore__ inline KernelNonzero() {}
-
-    __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR workspace, GM_ADDR output,
-        int64_t totalRows, int64_t cols, int64_t rowsPerCore,
-        int64_t tileRows, int64_t colsAlign, int64_t rowStride);
-
+    __aicore__ inline Nonzero(){};
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR workspace, GM_ADDR output, const NonzeroTilingData* t);
     __aicore__ inline void Process();
 
 private:
     __aicore__ inline void FlushBatch(int64_t& outPos, const int64_t* data);
 
     TPipe pipe;
-    TQue<TPosition::VECOUT, 1> outQueue;
-    TQue<TPosition::VECOUT, 1> wsQueue;
+    TQue<TPosition::VECOUT, BUFFER_NUM> outQueue;
+    TQue<TPosition::VECOUT, BUFFER_NUM> wsQueue;
     GlobalTensor<T> xGm;
     GlobalTensor<int32_t> wsGm;
     GlobalTensor<int64_t> outGm;
     uint32_t blockIdx;
-    int64_t totalRows, cols, rowsPerCore, rowStride, tileRows, colsAlign;
+    int64_t totalRows, cols, rowsPerCore, rowStride;
 };
 
 // --- Implementation (inlined for single-source kernel build) ---
 
-template<typename T>
-__aicore__ inline void KernelNonzero<T>::Init(
-    GM_ADDR x, GM_ADDR workspace, GM_ADDR output,
-    int64_t totalRows, int64_t cols, int64_t rowsPerCore,
-    int64_t tileRows, int64_t colsAlign, int64_t rowStride)
+template <typename T>
+__aicore__ inline void Nonzero<T>::Init(GM_ADDR x, GM_ADDR workspace, GM_ADDR output, const NonzeroTilingData* t)
 {
     this->blockIdx = GetBlockIdx();
-    this->totalRows = totalRows;
-    this->cols = cols;
-    this->rowsPerCore = rowsPerCore;
-    this->rowStride = rowStride;
-    this->tileRows = tileRows;
-    this->colsAlign = colsAlign;
+    this->totalRows = t->totalRows;
+    this->cols = t->cols;
+    this->rowsPerCore = t->rowsPerCore;
+    this->rowStride = t->rowStride;
     xGm.SetGlobalBuffer((__gm__ T*)x);
     wsGm.SetGlobalBuffer((__gm__ int32_t*)workspace);
     outGm.SetGlobalBuffer((__gm__ int64_t*)output);
-    pipe.InitBuffer(outQueue, 2, 32);   // 4 int64s = 32 bytes
-    pipe.InitBuffer(wsQueue, 2, 32);    // 8 int32s = 32 bytes
+    pipe.InitBuffer(outQueue, BUFFER_NUM, ALIGN_BYTES);   // 4 int64s = 32 bytes
+    pipe.InitBuffer(wsQueue, BUFFER_NUM, ALIGN_BYTES);    // 8 int32s = 32 bytes
 }
 
-template<typename T>
-__aicore__ inline void KernelNonzero<T>::FlushBatch(int64_t& outPos, const int64_t* data)
+template <typename T>
+__aicore__ inline void Nonzero<T>::FlushBatch(int64_t& outPos, const int64_t* data)
 {
     LocalTensor<int64_t> outLocal = outQueue.AllocTensor<int64_t>();
     outLocal.SetValue(0, data[0]);
@@ -82,8 +80,8 @@ __aicore__ inline void KernelNonzero<T>::FlushBatch(int64_t& outPos, const int64
     outQueue.FreeTensor(outDeq);
 }
 
-template<typename T>
-__aicore__ inline void KernelNonzero<T>::Process()
+template <typename T>
+__aicore__ inline void Nonzero<T>::Process()
 {
     int64_t startRow = (int64_t)blockIdx * rowsPerCore;
     int64_t endRow = startRow + rowsPerCore;
@@ -101,7 +99,7 @@ __aicore__ inline void KernelNonzero<T>::Process()
         int64_t baseOffset = actualRow * rowStride;
         for (int64_t c = 0; c < cols; c++) {
             T val = xGm.GetValue(baseOffset + c);
-            if (val != (T)0) {
+            if (val != (T)0.0f) {
                 totalNonzeros++;
                 batch[batchCount * 2] = actualRow;
                 batch[batchCount * 2 + 1] = (int64_t)c;
@@ -116,7 +114,7 @@ __aicore__ inline void KernelNonzero<T>::Process()
         FlushBatch(outPos, batch);
     }
 
-    int32_t wsVals[8] = {totalNonzeros, 0, 0, 0, 0, 0, 0, 0};
+    int32_t wsVals[8] = {static_cast<int32_t>(totalNonzeros), 0, 0, 0, 0, 0, 0, 0};
     LocalTensor<int32_t> cntLocal = wsQueue.AllocTensor<int32_t>();
     for (int32_t i = 0; i < 8; i++) cntLocal.SetValue(i, wsVals[i]);
     wsQueue.EnQue<int32_t>(cntLocal);
@@ -124,5 +122,7 @@ __aicore__ inline void KernelNonzero<T>::Process()
     DataCopy(wsGm[(int64_t)blockIdx * 8], cntDeq, 8);
     wsQueue.FreeTensor(cntDeq);
 }
+
+} // namespace NsNonzero
 
 #endif // __NONZERO_H__

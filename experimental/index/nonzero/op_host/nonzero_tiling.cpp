@@ -4,7 +4,7 @@
  */
 /*!
  * \file nonzero_tiling.cpp
- * \brief NonZero tiling — computes rowsPerCore, colsAlign, and workspace size
+ * \brief NonZero tiling — computes rowsPerCore and workspace size
  */
 #include "log/log.h"
 #include "util/math_util.h"
@@ -56,20 +56,7 @@ static ge::graphStatus NonzeroTilingFunc(gert::TilingContext* context)
         cols *= static_cast<int64_t>(xShape.GetDim(d));
     }
 
-    // ---------- 3. Dtype flag ----------
-    int32_t dtypeFlag = 0;
-    auto descPtr = context->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, descPtr);
-    auto dt = descPtr->GetDataType();
-    switch (dt) {
-        case ge::DT_FLOAT:   dtypeFlag = 0; break;
-        case ge::DT_FLOAT16: dtypeFlag = 0; break;  // cast to fp32 on host
-        case ge::DT_BF16:    dtypeFlag = 0; break;  // cast to fp32 on host
-        case ge::DT_INT32:   dtypeFlag = 1; break;
-        default: break;
-    }
-
-    // ---------- 4. Core assignment ----------
+    // ---------- 3. Core assignment ----------
     uint32_t usedCoreNum = coreNum;
     if (static_cast<uint32_t>(totalRows) < coreNum && totalRows > 0) {
         usedCoreNum = static_cast<uint32_t>(totalRows);
@@ -77,20 +64,13 @@ static ge::graphStatus NonzeroTilingFunc(gert::TilingContext* context)
     if (usedCoreNum == 0) usedCoreNum = 1;
     int64_t rowsPerCore = (totalRows + usedCoreNum - 1) / usedCoreNum;
 
-    // ---------- 5. Alignment ----------
-    int64_t elemSize = 4;  // fp32 or int32
-    int64_t colsAlign = ((cols * elemSize + 31) / 32) * 32 / elemSize;
-
-    // ---------- 6. Write tiling ----------
+    // ---------- 4. Write tiling ----------
     tiling->totalRows   = totalRows;
     tiling->cols        = cols;
     tiling->rowsPerCore = rowsPerCore;
-    tiling->tileRows    = 1;
-    tiling->colsAlign   = colsAlign;
     tiling->rowStride   = cols;  // contiguous after reshape
-    tiling->dtypeFlag   = dtypeFlag;
 
-    // ---------- 7. Workspace / blockDim ----------
+    // ---------- 5. Workspace / blockDim ----------
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
         OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
     context->SetBlockDim(usedCoreNum);
@@ -98,8 +78,10 @@ static ge::graphStatus NonzeroTilingFunc(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+struct NonzeroCompileInfo {};
+
 static ge::graphStatus TilingParseForNonzero([[maybe_unused]] gert::TilingParseContext* context)
 { return ge::GRAPH_SUCCESS; }
 
-IMPL_OP_OPTILING(Nonzero).Tiling(NonzeroTilingFunc).TilingParse(NonzeroTilingParseForCompileInfo, TilingParseForNonzero);
+IMPL_OP_OPTILING(Nonzero).Tiling(NonzeroTilingFunc).TilingParse<NonzeroCompileInfo>(TilingParseForNonzero);
 } // namespace optiling
