@@ -261,8 +261,10 @@ ge::graphStatus Conv3DDXV2VecTiling::GetWorkspaceSize()
     // 因此声明总量必须包含系统保留区，否则用户区指针越界（此前只声明净需求导致 AIV 写 workspace 即异常）。
     auto& dx = tilingData_.conv3DDxTiling;
     constexpr size_t kReservedWorkspace = 16 * 1024 * 1024; // 与 base tiling 的 WORKSIZE 惯例一致
-    size_t userNeed = static_cast<size_t>(dx.batch) * dx.cout * dx.gradOutPadD *
-                      dx.gradOutPadH * dx.gradOutPadW * dx.dtypeBytes;
+    // workspace 存 dilatedWk 份错位副本（replica）：tap dw 读第 dw 份行首（对齐），
+    // 错位在写入侧消化，向量读取无需 lane 偏移
+    // vec 路径直接从 gradOutput GM 读取，无 workspace 展开；仅预留 RESERVED 供 GetUserWorkspace 返回非空
+    size_t userNeed = 0;
     workspaces[0] = kReservedWorkspace + userNeed;
     return ge::GRAPH_SUCCESS;
 }
