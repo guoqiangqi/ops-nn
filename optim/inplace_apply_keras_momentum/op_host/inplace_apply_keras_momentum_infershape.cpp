@@ -44,13 +44,6 @@ static ge::graphStatus InferShape4InplaceApplyKerasMomentum(gert::InferShapeCont
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4InplaceApplyKerasMomentum(gert::InferDataTypeContext* context)
-{
-    context->SetOutputDataType(VAR_INDEX, context->GetInputDataType(VAR_INDEX));
-    context->SetOutputDataType(ACCUM_INDEX, context->GetInputDataType(VAR_INDEX));
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(InplaceApplyKerasMomentum).InferShape(InferShape4InplaceApplyKerasMomentum).InferDataType(InferDataType4InplaceApplyKerasMomentum);
+IMPL_OP_INFERSHAPE(InplaceApplyKerasMomentum).InferShape(InferShape4InplaceApplyKerasMomentum);
 
 } // namespace ops
