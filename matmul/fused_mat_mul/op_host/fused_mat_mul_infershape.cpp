@@ -28,8 +28,6 @@ const int kMatmulV2MinShapeSize = 2;
 const int kMatmulV2MaxShapeSize = 3;
 const int kMatmulV2ReluMaxShapeSize = 6;
 const int kFusedMatMulX3Idx = 3;
-const int kFusedMatMulAlphaIdx = 4;
-const int kFusedMatMulBetaIdx = 5;
 const int kInnerPreciseIdx = 4;
 const int kOutputIdx = 0;
 const int DIM_SIZE_TWO = 2;
@@ -51,28 +49,6 @@ bool IsInSupportedOpTypes(const char* fusedOpType, const std::vector<const char*
         }
     }
     return false;
-}
-
-ge::graphStatus CheckOptionalScaleTensor(InferShapeContext* context, int inputIdx, const char* inputName)
-{
-    auto tensor = context->GetOptionalInputDesc(inputIdx);
-    if (tensor == nullptr) {
-        return ge::GRAPH_SUCCESS;
-    }
-
-    auto shape = context->GetOptionalInputShape(inputIdx);
-    OP_CHECK_IF(shape == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "shape of %s is null", inputName),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(shape->GetShapeSize() != 1,
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "%s must be a scalar or one-element tensor", inputName),
-                return ge::GRAPH_FAILED);
-
-    const ge::DataType dtype = tensor->GetDataType();
-    OP_CHECK_IF(
-        dtype != ge::DT_FLOAT && dtype != ge::DT_FLOAT16 && dtype != ge::DT_BF16,
-        CUBE_INNER_ERR_REPORT(context->GetNodeName(), "%s dtype only supports float32/float16/bfloat16", inputName),
-        return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus InferShapeForFusedMatMul(InferShapeContext* context)
@@ -132,11 +108,6 @@ ge::graphStatus InferShapeForFusedMatMul(InferShapeContext* context)
                         op_name, "shape c must have no data when fused_op_type is ''/16cast32/gelu_tanh/gelu_erf/relu"),
                     return ge::GRAPH_FAILED);
     }
-    if (CheckOptionalScaleTensor(context, kFusedMatMulAlphaIdx, "alpha") != ge::GRAPH_SUCCESS ||
-        CheckOptionalScaleTensor(context, kFusedMatMulBetaIdx, "beta") != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-
     OP_LOGD(context->GetNodeName(), "a_shape: %s, b_shape: %s, transpose_a: %d, transpose_b: %d",
             Shape2String(*shape_a).c_str(), Shape2String(*shape_b).c_str(), *trans_a, *trans_b);
 

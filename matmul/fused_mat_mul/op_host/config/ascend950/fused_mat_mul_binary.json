@@ -45,26 +45,6 @@
             "shape": [
               -2
             ]
-          },
-          {
-            "name": "alpha",
-            "index": 4,
-            "dtype": "float16",
-            "format": "ND",
-            "paramType": "optional",
-            "shape": [
-              -2
-            ]
-          },
-          {
-            "name": "beta",
-            "index": 5,
-            "dtype": "float16",
-            "format": "ND",
-            "paramType": "optional",
-            "shape": [
-              -2
-            ]
           }
         ],
         "outputs": [
@@ -104,6 +84,16 @@
             "name": "inner_precise",
             "dtype": "int",
             "value": 1
+          },
+          {
+            "name": "alpha",
+            "dtype": "float",
+            "value": 1.0
+          },
+          {
+            "name": "beta",
+            "dtype": "float",
+            "value": 1.0
           }
         ]
       },
@@ -150,26 +140,6 @@
             "shape": [
               -2
             ]
-          },
-          {
-            "name": "alpha",
-            "index": 4,
-            "dtype": "float16",
-            "format": "ND",
-            "paramType": "optional",
-            "shape": [
-              -2
-            ]
-          },
-          {
-            "name": "beta",
-            "index": 5,
-            "dtype": "float16",
-            "format": "ND",
-            "paramType": "optional",
-            "shape": [
-              -2
-            ]
           }
         ],
         "outputs": [
@@ -209,6 +179,16 @@
             "name": "inner_precise",
             "dtype": "int",
             "value": 1
+          },
+          {
+            "name": "alpha",
+            "dtype": "float",
+            "value": 1.0
+          },
+          {
+            "name": "beta",
+            "dtype": "float",
+            "value": 1.0
           }
         ]
       },
@@ -255,26 +235,6 @@
             "shape": [
               -2
             ]
-          },
-          {
-            "name": "alpha",
-            "index": 4,
-            "dtype": "bfloat16",
-            "format": "ND",
-            "paramType": "optional",
-            "shape": [
-              -2
-            ]
-          },
-          {
-            "name": "beta",
-            "index": 5,
-            "dtype": "bfloat16",
-            "format": "ND",
-            "paramType": "optional",
-            "shape": [
-              -2
-            ]
           }
         ],
         "outputs": [
@@ -314,8 +274,17 @@
             "name": "inner_precise",
             "dtype": "int",
             "value": 1
+          },
+          {
+            "name": "alpha",
+            "dtype": "float",
+            "value": 1.0
+          },
+          {
+            "name": "beta",
+            "dtype": "float",
+            "value": 1.0
           }
-
         ]
       },
       {
@@ -361,26 +330,6 @@
             "shape": [
               -2
             ]
-          },
-          {
-            "name": "alpha",
-            "index": 4,
-            "dtype": "bfloat16",
-            "format": "ND",
-            "paramType": "optional",
-            "shape": [
-              -2
-            ]
-          },
-          {
-            "name": "beta",
-            "index": 5,
-            "dtype": "bfloat16",
-            "format": "ND",
-            "paramType": "optional",
-            "shape": [
-              -2
-            ]
           }
         ],
         "outputs": [
@@ -420,8 +369,17 @@
             "name": "inner_precise",
             "dtype": "int",
             "value": 1
+          },
+          {
+            "name": "alpha",
+            "dtype": "float",
+            "value": 1.0
+          },
+          {
+            "name": "beta",
+            "dtype": "float",
+            "value": 1.0
           }
-
         ]
       },
       {
@@ -467,26 +425,6 @@
             "shape": [
               -2
             ]
-          },
-          {
-            "name": "alpha",
-            "index": 4,
-            "dtype": "float32",
-            "format": "ND",
-            "paramType": "optional",
-            "shape": [
-              -2
-            ]
-          },
-          {
-            "name": "beta",
-            "index": 5,
-            "dtype": "float32",
-            "format": "ND",
-            "paramType": "optional",
-            "shape": [
-              -2
-            ]
           }
         ],
         "outputs": [
@@ -526,6 +464,16 @@
             "name": "inner_precise",
             "dtype": "int",
             "value": 1
+          },
+          {
+            "name": "alpha",
+            "dtype": "float",
+            "value": 1.0
+          },
+          {
+            "name": "beta",
+            "dtype": "float",
+            "value": 1.0
           }
         ]
       },
@@ -572,26 +520,6 @@
             "shape": [
               -2
             ]
-          },
-          {
-            "name": "alpha",
-            "index": 4,
-            "dtype": "float16",
-            "format": "ND",
-            "paramType": "optional",
-            "shape": [
-              -2
-            ]
-          },
-          {
-            "name": "beta",
-            "index": 5,
-            "dtype": "float16",
-            "format": "ND",
-            "paramType": "optional",
-            "shape": [
-              -2
-            ]
           }
         ],
         "outputs": [
@@ -631,6 +559,16 @@
             "name": "inner_precise",
             "dtype": "int",
             "value": 1
+          },
+          {
+            "name": "alpha",
+            "dtype": "float",
+            "value": 1.0
+          },
+          {
+            "name": "beta",
+            "dtype": "float",
+            "value": 1.0
           }
         ]
       },
@@ -677,26 +615,6 @@
             "shape": [
               -2
             ]
-          },
-          {
-            "name": "alpha",
-            "index": 4,
-            "dtype": "float16",
-            "format": "ND",
-            "paramType": "optional",
-            "shape": [
-              -2
-            ]
-          },
-          {
-            "name": "beta",
-            "index": 5,
-            "dtype": "float16",
-            "format": "ND",
-            "paramType": "optional",
-            "shape": [
-              -2
-            ]
           }
         ],
         "outputs": [
@@ -736,6 +654,16 @@
             "name": "inner_precise",
             "dtype": "int",
             "value": 1
+          },
+          {
+            "name": "alpha",
+            "dtype": "float",
+            "value": 1.0
+          },
+          {
+            "name": "beta",
+            "dtype": "float",
+            "value": 1.0
           }
         ]
       },
@@ -782,26 +710,6 @@
             "shape": [
               -2
             ]
-          },
-          {
-            "name": "alpha",
-            "index": 4,
-            "dtype": "bfloat16",
-            "format": "ND",
-            "paramType": "optional",
-            "shape": [
-              -2
-            ]
-          },
-          {
-            "name": "beta",
-            "index": 5,
-            "dtype": "bfloat16",
-            "format": "ND",
-            "paramType": "optional",
-            "shape": [
-              -2
-            ]
           }
         ],
         "outputs": [
@@ -841,6 +749,16 @@
             "name": "inner_precise",
             "dtype": "int",
             "value": 1
+          },
+          {
+            "name": "alpha",
+            "dtype": "float",
+            "value": 1.0
+          },
+          {
+            "name": "beta",
+            "dtype": "float",
+            "value": 1.0
           }
         ]
       },
@@ -887,26 +805,6 @@
             "shape": [
               -2
             ]
-          },
-          {
-            "name": "alpha",
-            "index": 4,
-            "dtype": "bfloat16",
-            "format": "ND",
-            "paramType": "optional",
-            "shape": [
-              -2
-            ]
-          },
-          {
-            "name": "beta",
-            "index": 5,
-            "dtype": "bfloat16",
-            "format": "ND",
-            "paramType": "optional",
-            "shape": [
-              -2
-            ]
           }
         ],
         "outputs": [
@@ -946,6 +844,16 @@
             "name": "inner_precise",
             "dtype": "int",
             "value": 1
+          },
+          {
+            "name": "alpha",
+            "dtype": "float",
+            "value": 1.0
+          },
+          {
+            "name": "beta",
+            "dtype": "float",
+            "value": 1.0
           }
         ]
       }

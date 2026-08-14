@@ -1312,8 +1312,8 @@ const aclTensor* ExecFusedmmOp(const aclTensor* bias, const aclTensor* self, con
     // 执行fusedmm l0接口
     OP_LOGI("Entering l0op::FusedMatMulNd.");
     const char* fusedOpType = "add";
-    const aclTensor* bmmOpOut = l0op::FusedMatMulNd(contiguousSelf, mat2Cast, nullptr, contiguousBias, nullptr, nullptr,
-                                                    transposeSelf, transposeMat2, cubeMathType, fusedOpType,
+    const aclTensor* bmmOpOut = l0op::FusedMatMulNd(contiguousSelf, mat2Cast, nullptr, contiguousBias, transposeSelf,
+                                                    transposeMat2, cubeMathType, fusedOpType,
                                                     FUSED_MATMUL_INNER_PRECISE_HIGH_PERFORMANCE, executor);
     return bmmOpOut;
 }

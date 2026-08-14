@@ -86,8 +86,8 @@ void CheckFusedMatmulInputs(const at::Tensor& x, const at::Tensor& x2, const c10
 } // namespace
 
 at::Tensor fused_matmul(const at::Tensor& x, const at::Tensor& x2, const c10::optional<at::Tensor>& bias,
-                        const c10::optional<at::Tensor>& x3, const c10::optional<at::Tensor>& alpha,
-                        const c10::optional<at::Tensor>& beta, c10::string_view fusedOpType)
+                        const c10::optional<at::Tensor>& x3, const c10::optional<at::Scalar>& alpha,
+                        const c10::optional<at::Scalar>& beta, c10::string_view fusedOpType)
 {
     TORCH_CHECK(fusedOpType.size() <= FUSED_TYPE_ARRAY_SIZE, "the length of fused_op_type cannot be greater than ",
                 FUSED_TYPE_ARRAY_SIZE);

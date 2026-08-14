@@ -29,54 +29,33 @@ MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulWithScaleAddBatchAswBasicTil
 
 namespace {
 
-constexpr size_t X1_INDEX = 0;
-constexpr size_t X2_INDEX = 1;
-constexpr size_t BIAS_INDEX = 2;
-constexpr size_t X3_INDEX = INPUT_X3_IDX;
-constexpr size_t ALPHA_INDEX = INPUT_ALPHA_IDX;
-constexpr size_t BETA_INDEX = INPUT_BETA_IDX;
-constexpr size_t Y_INDEX = 0;
-constexpr size_t EXPECTED_RANK = 3;
+constexpr size_t Y_INDEX = 0UL;
 
 bool IsSupported16BitNdInput(const gert::TilingContext* context, size_t index)
 {
-    const auto* desc = index == X1_INDEX || index == X2_INDEX ? context->GetInputDesc(index) :
-                                                                context->GetOptionalInputDesc(index);
+    const auto* desc = index == INPUT_X1_IDX || index == INPUT_X2_IDX ? context->GetInputDesc(index) :
+                                                                        context->GetOptionalInputDesc(index);
     return desc != nullptr && (desc->GetDataType() == ge::DT_BF16 || desc->GetDataType() == ge::DT_FLOAT16) &&
            desc->GetStorageFormat() == ge::FORMAT_ND;
 }
 
 } // namespace
 
-bool FusedMatMulWithScaleAddBatchAswBasicTiling::CheckOptionalScalar(size_t index, ge::DataType dataType) const
-{
-    const auto* desc = context_->GetOptionalInputDesc(index);
-    const auto* shape = context_->GetOptionalInputShape(index);
-    if (desc == nullptr && shape == nullptr) {
-        return true;
-    }
-    if (desc == nullptr || shape == nullptr || desc->GetDataType() != dataType ||
-        desc->GetStorageFormat() != ge::FORMAT_ND) {
-        return false;
-    }
-    return shape->GetOriginShape().GetShapeSize() == 1;
-}
-
 bool FusedMatMulWithScaleAddBatchAswBasicTiling::CheckTensorContract() const
 {
-    const auto* x1Shape = context_->GetInputShape(X1_INDEX);
-    const auto* x2Shape = context_->GetInputShape(X2_INDEX);
-    const auto* biasShape = context_->GetOptionalInputShape(BIAS_INDEX);
-    const auto* x3Shape = context_->GetOptionalInputShape(X3_INDEX);
+    const auto* x1Shape = context_->GetInputShape(INPUT_X1_IDX);
+    const auto* x2Shape = context_->GetInputShape(INPUT_X2_IDX);
+    const auto* biasShape = context_->GetOptionalInputShape(INPUT_BIAS_IDX);
+    const auto* x3Shape = context_->GetOptionalInputShape(INPUT_X3_IDX);
     const auto* yShape = context_->GetOutputShape(Y_INDEX);
-    const auto* x1Desc = context_->GetInputDesc(X1_INDEX);
-    const auto* x2Desc = context_->GetInputDesc(X2_INDEX);
-    const auto* x3Desc = context_->GetOptionalInputDesc(X3_INDEX);
+    const auto* x1Desc = context_->GetInputDesc(INPUT_X1_IDX);
+    const auto* x2Desc = context_->GetInputDesc(INPUT_X2_IDX);
+    const auto* x3Desc = context_->GetOptionalInputDesc(INPUT_X3_IDX);
     const auto* yDesc = context_->GetOutputDesc(Y_INDEX);
+    const bool hasBias = biasShape != nullptr && biasShape->GetOriginShape().GetDimNum() != 0UL;
     if (x1Shape == nullptr || x2Shape == nullptr || x3Shape == nullptr || yShape == nullptr || yDesc == nullptr ||
-        !IsSupported16BitNdInput(context_, X1_INDEX) || !IsSupported16BitNdInput(context_, X2_INDEX) ||
-        !IsSupported16BitNdInput(context_, X3_INDEX) || yDesc->GetStorageFormat() != ge::FORMAT_ND ||
-        biasShape != nullptr) {
+        !IsSupported16BitNdInput(context_, INPUT_X1_IDX) || !IsSupported16BitNdInput(context_, INPUT_X2_IDX) ||
+        !IsSupported16BitNdInput(context_, INPUT_X3_IDX) || yDesc->GetStorageFormat() != ge::FORMAT_ND || hasBias) {
         return false;
     }
     const ge::DataType inputType = x1Desc->GetDataType();
@@ -88,8 +67,8 @@ bool FusedMatMulWithScaleAddBatchAswBasicTiling::CheckTensorContract() const
     const auto x2 = x2Shape->GetOriginShape();
     const auto x3 = x3Shape->GetOriginShape();
     const auto y = yShape->GetOriginShape();
-    if (x1.GetDimNum() != EXPECTED_RANK || x2.GetDimNum() != EXPECTED_RANK || x3.GetDimNum() != EXPECTED_RANK ||
-        y.GetDimNum() != EXPECTED_RANK) {
+    if (x1.GetDimNum() != FUSED_MATMUL_BATCH_MATMUL_DIM_NUM || x2.GetDimNum() != FUSED_MATMUL_BATCH_MATMUL_DIM_NUM ||
+        x3.GetDimNum() != FUSED_MATMUL_BATCH_MATMUL_DIM_NUM || y.GetDimNum() != FUSED_MATMUL_BATCH_MATMUL_DIM_NUM) {
         return false;
     }
 
@@ -104,16 +83,40 @@ bool FusedMatMulWithScaleAddBatchAswBasicTiling::CheckTensorContract() const
 
 bool FusedMatMulWithScaleAddBatchAswBasicTiling::IsCapable()
 {
+    if (batchInfo_ == nullptr || batchInfo_->batchA != batchInfo_->batchB || batchInfo_->batchA != batchInfo_->batchC ||
+        !BatchMatMulV3AswBasicTiling::IsCapable()) {
+        return false;
+    }
     if (compileInfo_.npuArch != NpuArch::DAV_3510 || compileInfo_.aicNum == 0 ||
         compileInfo_.aivNum != compileInfo_.aicNum * 2 || args_.isATrans || args_.isBTrans || args_.isHf32 ||
         (args_.aType != ge::DT_BF16 && args_.aType != ge::DT_FLOAT16) || args_.bType != args_.aType ||
         args_.cType != args_.aType || args_.aFormat != ge::FORMAT_ND || args_.bFormat != ge::FORMAT_ND ||
-        args_.outFormat != ge::FORMAT_ND || batchInfo_ == nullptr || batchInfo_->batchA != batchInfo_->batchB ||
-        batchInfo_->batchA != batchInfo_->batchC || !CheckTensorContract()) {
+        args_.outFormat != ge::FORMAT_ND || !CheckTensorContract()) {
         return false;
     }
 
-    return CheckOptionalScalar(ALPHA_INDEX, args_.aType) && CheckOptionalScalar(BETA_INDEX, args_.aType);
+    return true;
+}
+
+ge::graphStatus FusedMatMulWithScaleAddBatchAswBasicTiling::GetTilingDataProcess(
+    FusedMatMulWithScaleAddTilingData& tilingData) const
+{
+    const auto* attrs = context_->GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
+    const ge::graphStatus ret = BatchMatMulV3AswBasicTiling::GetTilingDataProcess(tilingData.matMulTilingData);
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+    const auto* alpha = attrs->GetAttrPointer<float>(ATTR_ALPHA_IDX);
+    const auto* beta = attrs->GetAttrPointer<float>(ATTR_BETA_IDX);
+    tilingData.alpha = alpha == nullptr ? 1.0F : *alpha;
+    tilingData.beta = beta == nullptr ? 1.0F : *beta;
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus FusedMatMulWithScaleAddBatchAswBasicTiling::GetTilingData(TilingResult& tiling) const
+{
+    return GetScaleAddTilingDataImpl<FusedMatMulWithScaleAddTilingData>(tiling);
 }
 
 uint64_t FusedMatMulWithScaleAddBatchAswBasicTiling::GetTilingKey() const
