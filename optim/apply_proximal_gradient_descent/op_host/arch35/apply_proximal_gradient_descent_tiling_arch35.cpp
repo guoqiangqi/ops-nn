@@ -66,10 +66,6 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     auto varStorage = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, varStorage);
     auto varShape = EnsureNotScalar(varStorage->GetStorageShape());
-    OP_CHECK_IF(varShape.GetDimNum() > 8,
-                OP_LOGE(context, "ApplyProximalGradientDescent: input dimensions %zu exceeds platform limit 8",
-                        varShape.GetDimNum()),
-                return ge::GRAPH_FAILED);
 
     auto deltaStorage = context->GetInputShape(4);
     OP_CHECK_NULL_WITH_CONTEXT(context, deltaStorage);
@@ -93,21 +89,8 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     dataType = inputDesc->GetDataType();
     if (supportedDtype.count(dataType) == 0) {
-        OP_LOGE(context, "unsupported dtype: %d", static_cast<int>(dataType));
+        OP_LOGE(context, "invalid dtype: %d", static_cast<int>(dataType));
         return ge::GRAPH_FAILED;
-    }
-    for (int32_t i = 1; i <= 4; i++) {
-        auto descI = context->GetInputDesc(static_cast<size_t>(i));
-        OP_CHECK_NULL_WITH_CONTEXT(context, descI);
-        auto dtI = descI->GetDataType();
-        OP_CHECK_IF(
-            supportedDtype.count(dtI) == 0,
-            OP_LOGE(context, "ApplyProximalGradientDescent: input %d unsupported dtype=%d", i, static_cast<int>(dtI)),
-            return ge::GRAPH_FAILED);
-        OP_CHECK_IF(dtI != dataType,
-                    OP_LOGE(context, "ApplyProximalGradientDescent: dtype mismatch var=%d vs input%d=%d",
-                            static_cast<int>(dataType), i, static_cast<int>(dtI)),
-                    return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -150,8 +133,10 @@ static ge::graphStatus ApplyProximalGradientDescentTilingFunc(gert::TilingContex
         tiling->blockFactor = 0;
         tiling->ubFactor = 0;
         context->SetBlockDim(1);
+        // 仍需选择一个合法 TilingKey，缺省选 FP32+DB 即可（不进 kernel）
+        uint32_t dTypeX = static_cast<uint32_t>(dataType);
         uint64_t useDoubleBuffer = 1;
-        ASCENDC_TPL_SEL_PARAM(context, useDoubleBuffer);
+        ASCENDC_TPL_SEL_PARAM(context, dTypeX, useDoubleBuffer);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -182,7 +167,12 @@ static ge::graphStatus ApplyProximalGradientDescentTilingFunc(gert::TilingContex
 
     context->SetBlockDim(usedCoreNum);
 
-    ASCENDC_TPL_SEL_PARAM(context, useDoubleBuffer);
+    // TilingKey 参数：D_T_X + BUFFER_MODE（与 ASCENDC_TPL_ARGS_DECL 顺序一致）
+    // 编码：tilingKey = dtype | (buffer_mode << 8)
+    //   FP32+SB=0   FP16+SB=1   FP32+DB=256   FP16+DB=257
+    // 与 binary 索引（_0/_1/_256/_257）一一对齐
+    uint32_t dTypeX = static_cast<uint32_t>(dataType);
+    ASCENDC_TPL_SEL_PARAM(context, dTypeX, useDoubleBuffer);
     return ge::GRAPH_SUCCESS;
 }
 
