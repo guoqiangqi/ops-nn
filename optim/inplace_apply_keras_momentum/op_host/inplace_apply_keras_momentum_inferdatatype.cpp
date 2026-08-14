@@ -33,6 +33,6 @@ static graphStatus InferDataType4InplaceApplyKerasMomentum(gert::InferDataTypeCo
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(InplaceApplyKerasMomentum).InferDataType(InferDataType4InplaceApplyKerasMomentum);
+IMPL_OP(InplaceApplyKerasMomentum).InferDataType(InferDataType4InplaceApplyKerasMomentum);
 
 } // namespace ops
