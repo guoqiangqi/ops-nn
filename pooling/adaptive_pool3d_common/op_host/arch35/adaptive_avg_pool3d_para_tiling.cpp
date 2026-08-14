@@ -71,7 +71,7 @@ bool AdaptiveAvgPool3dParaPoolTiling::IsCapable()
     ubUseEnough = ubUseEnough && (wiDataLen % avgComptuteInfo_.alignNum) > (avgComptuteInfo_.alignNum / DOUBLE);
     uint64_t ncTotal = input_.nIn * input_.cIn;
     uint64_t kprod = avgComptuteInfo_.kernelDMax * avgComptuteInfo_.kernelHMax * avgComptuteInfo_.kernelWMax;
-    bool isWOutDegenerateVectorized = (input_.wOut == 1) && (kprod >= DOUBLE * avgComptuteInfo_.vfLen);
+    bool isWOutDegenerateVectorized = (input_.wOut * input_.hout == 1) && (kprod >= avgComptuteInfo_.vfLen);
     if (isWOutDegenerateVectorized) {
         ubUseEnough = true;
     }

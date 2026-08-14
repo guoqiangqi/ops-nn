@@ -17,7 +17,8 @@
 #include <cstdint>
 #include "adaptive_avg_pool3d_gather_trans_tiling.h"
 
-constexpr uint64_t GT_KERNEL_SIZE_LIMIT = 350;
+constexpr uint64_t GT_KERNEL_SIZE_LIMIT = 4;
+constexpr uint64_t GT_NC_SIZE_LIMIT = 32000;
 constexpr uint64_t GT_RESERVE_UB_SIZE = 0;
 constexpr uint64_t GT_INT32_MAX_VALUE = 2147483647UL;
 constexpr uint64_t GT_DOUBLE = 2;
@@ -133,7 +134,7 @@ bool AdaptiveAvgPool3dGatherTransTiling::IsCapable()
 
     // 目标画像：小 ksize（窗口小） + 大 NC
     bool isKernelSizeMeet = (gtInfo_.kernelDMax * gtInfo_.kernelHMax * gtInfo_.kernelWMax < GT_KERNEL_SIZE_LIMIT);
-    bool isNcLenEnough = input_.nIn * input_.cIn >= (gtInfo_.vfLen / GT_DOUBLE);
+    bool isNcLenEnough = input_.nIn * input_.cIn >= GT_NC_SIZE_LIMIT;
 
     CalBlockFactor();
     // even a single group per tile must fit in UB, otherwise fall back to another template
