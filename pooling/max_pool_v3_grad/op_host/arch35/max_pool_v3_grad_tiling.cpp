@@ -33,6 +33,8 @@ namespace optiling {
 
 constexpr uint64_t DCACHE_SIZE = 128UL * 1024UL;
 constexpr int64_t PER_CORE_MIN_ELEMENTS = 1024;
+constexpr uint64_t SYSTEM_WORKSPACE_SIZE = 16UL * 1024UL * 1024UL;
+constexpr uint64_t WORKSPACE_ALIGN_SIZE = 32UL;
 
 constexpr int32_t ATTR_INDEX_KSIZE = 0;
 constexpr int32_t ATTR_INDEX_STRIDES = 1;
@@ -484,9 +486,19 @@ ge::graphStatus MaxPoolV3GradTilingFunc(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
+    // 重叠（stride < kernel）路径需要在系统 workspace 之后额外申请 argmax 空间，
+    // 每个输出位置一个 int32_t，并按 WORKSPACE_ALIGN_SIZE 对齐。kernel 侧通过
+    // 相同的 SYSTEM_WORKSPACE_SIZE 偏移跳过系统空间。
+    const bool overlapMode = strideHeight < kernelHeight || strideWidth < kernelWidth;
+    uint64_t argmaxWorkspaceSize = 0;
+    if (overlapMode) {
+        const uint64_t argmaxBytes = static_cast<uint64_t>(totalOutputElements) * sizeof(int32_t);
+        argmaxWorkspaceSize = (argmaxBytes + WORKSPACE_ALIGN_SIZE - 1) / WORKSPACE_ALIGN_SIZE * WORKSPACE_ALIGN_SIZE;
+    }
+
     size_t* workspaceSizes = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaceSizes);
-    workspaceSizes[0] = static_cast<size_t>(systemWorkspaceSize);
+    workspaceSizes[0] = static_cast<size_t>(systemWorkspaceSize + argmaxWorkspaceSize);
 
     MaxPoolV3GradTilingData* tilingData = context->GetTilingData<MaxPoolV3GradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
