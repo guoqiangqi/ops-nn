@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License")
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -49,6 +49,17 @@ const int DT_INT64_INDEX_TYPE = 2;
 const int NONE = 1;
 const int ADD = 2;
 const int MUL = 3;
+// 分桶散射分支参数（与 op_kernel/scatter_elements_v2_bucket_scatter.h 中的常量保持一致）
+const uint64_t BUCKET_MIN_VAR_N = 65536;    // var 末轴长度下限：更小的规模主路径已足够高效
+const uint64_t BUCKET_SPARSE_RATIO = 8;     // 稀疏判据：indicesN * RATIO <= varN 才启用
+const uint64_t BUCKET_UPD_CHUNK_HOST = 8192; // 流式块元素数，须等于 kernel 的 BUCKET_UPD_CHUNK
+// UB 余量：需覆盖 kernel 侧 metaBuf(4*numTiles*sizeof(int32)) 及对齐开销。numTiles 由 tileLen 反算、
+// 与 tileLen 互为依赖，故不精确建模，改用足量固定余量（numTiles 上限约 512 时 metaBuf 约 8KB）。
+const uint64_t BUCKET_UB_MARGIN = 12288;
+const uint64_t BUCKET_FIFO_BUDGET = 24576;  // 所有桶 FIFO 合计字节预算
+const uint64_t BUCKET_ALIGN_HOST = 16;      // 桶起点/容量对齐粒度，须等于 kernel 的 BUCKET_ALIGN
+const uint64_t BUCKET_FIFO_MAX = 64;        // 每桶 FIFO 深度上限
+const uint64_t BUCKET_POW2_BASE = 2;        // tileLen 取 2 的幂时的底数
 const int MIN = 4;
 const int MAX = 5;
 const int MEAN = 6;
@@ -271,6 +282,8 @@ public:
     bool CacheOpSupport();
     ge::graphStatus RunCacheOpTiling();
     ge::graphStatus SetCacheOpTiling();
+    bool BucketScatterSupport() const;
+    ge::graphStatus RunBucketScatterTiling();
 
 private:
     void SetTilingData(ScatterElementsV2TilingData& tiling);
@@ -1039,6 +1052,135 @@ ge::graphStatus ScatterElementsV2Tiling::RunCacheOpTiling()
     return SetCacheOpTiling();
 }
 
+// 分桶散射分支的启用条件。严格收窄：仅 BFLOAT16 末轴 reduction=none 且 var 末轴远大于更新数的
+// 稀疏场景才启用；其余 dtype / 场景的选路与既有实现完全一致，不受影响。
+bool ScatterElementsV2Tiling::BucketScatterSupport() const
+{
+    // 仅覆盖语义（none）适用"末次写赢"；带 reduction 的累积语义不适用
+    if (mode != NONE) {
+        return false;
+    }
+    if (includeSelf != 1 || updatesIsScalar != 0) {
+        return false;
+    }
+    // 末轴无需再判：Init() 已强制 realDim == inputDimNum - 1，否则不会走到这里
+    auto varDesc = tilingContext->GetInputDesc(0);
+    auto idxDesc = tilingContext->GetInputDesc(1);
+    if (varDesc == nullptr || idxDesc == nullptr) {
+        return false;
+    }
+    // 仅本次新增支持的 BFLOAT16 启用，既有 dtype 行为保持不变
+    if (varDesc->GetDataType() != ge::DT_BF16) {
+        return false;
+    }
+    auto idxType = idxDesc->GetDataType();
+    if (idxType != ge::DT_INT32 && idxType != ge::DT_INT64) {
+        return false;
+    }
+    // 形状约束：var 末轴足够大，且更新数远小于它（稀疏），否则主路径已足够高效
+    if (xDim1 < BUCKET_MIN_VAR_N || indicesDim1 == 0 || xDim0 == 0) {
+        return false;
+    }
+    if (indicesDim1 * BUCKET_SPARSE_RATIO > xDim1) {
+        return false;
+    }
+    // kernel 侧以同一个 bktIndicesN 索引 indices 与 updates，故两者末轴长度必须一致；
+    // 行数也必须与 var 对齐，否则按 r*k 计算的行基址会越界
+    if (updatesDim1 != indicesDim1 || indicesDim0 != xDim0 || updatesDim0 != xDim0) {
+        return false;
+    }
+    return true;
+}
+
+// 分桶散射分支的 tiling：计算 tile 划分、每桶 FIFO 深度、GM 桶区容量与行分核。
+ge::graphStatus ScatterElementsV2Tiling::RunBucketScatterTiling()
+{
+    auto platformInfo = tilingContext->GetPlatformInfo();
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    uint64_t ubSize = 0;
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    uint64_t coreNum = ascendcPlatform.GetCoreNumAiv();
+    OP_CHECK_IF(ubSize == 0 || coreNum == 0, OP_LOGE(tilingContext, "invalid platform info for bucket scatter."),
+                return ge::GRAPH_FAILED);
+
+    uint64_t rows = xDim0;
+    uint64_t m = xDim1;
+    uint64_t k = indicesDim1;
+    // var 为 BFLOAT16（2 字节），indices 缓冲按 int32 计
+    const uint64_t vBytes = sizeof(uint16_t);
+    const uint64_t idxBytes = sizeof(int32_t);
+
+    // tileLen：在 UB 预算内取最大的 2 的幂
+    // UB 占用 = tile(tileLen*vBytes) + idxBuf(CHUNK*4) + valBuf(CHUNK*vBytes) + margin
+    uint64_t fixedBytes = BUCKET_UPD_CHUNK_HOST * idxBytes + BUCKET_UPD_CHUNK_HOST * vBytes + BUCKET_UB_MARGIN;
+    uint64_t tileBytesMax = (ubSize > fixedBytes) ? (ubSize - fixedBytes) : vBytes;
+    uint64_t tileLenMax = tileBytesMax / vBytes;
+    if (tileLenMax < 1) {
+        tileLenMax = 1;
+    }
+    uint64_t tileLen = 1;
+    uint64_t shift = 0;
+    while ((tileLen * BUCKET_POW2_BASE) <= tileLenMax) {
+        tileLen *= BUCKET_POW2_BASE;
+        shift++;
+    }
+    uint64_t numTiles = (m + tileLen - 1) / tileLen;
+    OP_CHECK_IF(numTiles == 0, OP_LOGE(tilingContext, "bucket scatter numTiles is 0."), return ge::GRAPH_FAILED);
+
+    // 每桶 FIFO 深度：numTiles*D*(4+2) <= 预算，取 16 的倍数并夹在 [16,64]
+    uint64_t fifoDepth = BUCKET_FIFO_BUDGET / (numTiles * (idxBytes + vBytes));
+    fifoDepth = (fifoDepth / BUCKET_ALIGN_HOST) * BUCKET_ALIGN_HOST;
+    if (fifoDepth < BUCKET_ALIGN_HOST) {
+        fifoDepth = BUCKET_ALIGN_HOST;
+    }
+    if (fifoDepth > BUCKET_FIFO_MAX) {
+        fifoDepth = BUCKET_FIFO_MAX;
+    }
+    // 每核 GM 桶区容量（条目数）：每桶 ceil(cnt,16)+16 guard，最坏 k + 16*numTiles
+    uint64_t bktStride = k + BUCKET_ALIGN_HOST * numTiles;
+
+    // 行分核
+    uint64_t usedCore = rows < coreNum ? rows : coreNum;
+    if (usedCore < 1) {
+        usedCore = 1;
+    }
+    uint64_t rowsPerCore = rows / usedCore;
+    uint64_t frontCore = rows % usedCore;
+
+    tilingData.set_bktMode(1);
+    tilingData.set_bktRows(rows);
+    tilingData.set_bktVarN(m);
+    tilingData.set_bktIndicesN(k);
+    tilingData.set_bktTileLen(tileLen);
+    tilingData.set_bktNumTiles(numTiles);
+    tilingData.set_bktShift(shift);
+    tilingData.set_bktFifoDepth(fifoDepth);
+    tilingData.set_bktStride(bktStride);
+    tilingData.set_bktRowsPerCore(rowsPerCore);
+    tilingData.set_bktFrontCore(frontCore);
+    tilingData.set_usedCoreNum(usedCore);
+    tilingData.set_includeSelf(includeSelf);
+    tilingData.set_mode(static_cast<uint64_t>(mode));
+
+    tilingData.SaveToBuffer(tilingContext->GetRawTilingData()->GetData(),
+                            tilingContext->GetRawTilingData()->GetCapacity());
+    tilingContext->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
+    tilingContext->SetTilingKey(tilingKey);
+    tilingContext->SetBlockDim(usedCore);
+
+    // workspace：系统预留 + 每核 GM 桶区（int32 索引 + var dtype 值）
+    size_t* workspaces = tilingContext->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, workspaces);
+    uint64_t bktBytes = usedCore * bktStride * (idxBytes + vBytes);
+    workspaces[0] = static_cast<size_t>(workspaceSize + bktBytes + ascendcPlatform.GetLibApiWorkSpaceSize());
+
+    OP_LOGD(tilingContext,
+            "bucket scatter tiling: rows=%lu, varN=%lu, indicesN=%lu, tileLen=%lu, numTiles=%lu, fifoDepth=%lu, "
+            "bktStride=%lu, usedCore=%lu.",
+            rows, m, k, tileLen, numTiles, fifoDepth, bktStride, usedCore);
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus TilingScatterElementsV2(gert::TilingContext* context)
 {
     auto compile_info = reinterpret_cast<const ScatterElementsV2CompileInfo*>(context->GetCompileInfo());
@@ -1060,6 +1202,10 @@ ge::graphStatus TilingScatterElementsV2(gert::TilingContext* context)
         } else {
             if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
                 return ge::GRAPH_FAILED;
+            }
+            // BFLOAT16 稀疏大 var 的末轴覆盖场景走分桶散射分支；其余场景与既有实现完全一致
+            if (tilingObject.BucketScatterSupport()) {
+                return tilingObject.RunBucketScatterTiling();
             }
             return tilingObject.RunKernelTiling();
         }
