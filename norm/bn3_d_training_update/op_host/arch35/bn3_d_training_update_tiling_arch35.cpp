@@ -236,6 +236,20 @@ ge::graphStatus TilingFuncBN3DTrainingUpdate(gert::TilingContext* context)
     Bn3dSplitResult ub_split{};
     FindSplitAxisBn3d(max_bro_shape, elem_bytes, kBn3dUbPerCore, kBn3dPhysNodes, ub_split);
 
+    // No single-core cap. The historical cap existed because the per-point
+    // scatter wrote y via S-pipe SetValue through the core's write-back L1
+    // (no cross-core snoop → 64B-line clobber between neighbouring cores),
+    // and an early multi-core DataCopyPad-Compact attempt "failed" — that
+    // failure is now attributed to the MTE3_MTE2 drain bug (drain keyed on
+    // nSpatial while the whole-n remap extended the loop to sCount), fixed
+    // in the kernel. Today every y store is MTE3 DataCopyPad (per-element
+    // Compact blocks / grouped 32B blocks / compact C-contiguous), which
+    // stores to GM directly and is coherent across cores; multi-core
+    // sub-64B RMW stores on shared lines are exercised by case00070 (fp32
+    // W-split, stride 23408 elems) and the NHWC compact multi-core cases,
+    // all passing. Multi-core is therefore restored unconditionally.
+    int64_t eff_max_cores = max_cores;
+
     // num_cores is set AFTER DoTilingAndSet fills the struct (see §8).
     // ----------------------------------------------------------------------
     // 7. §5.1 rank fork → SetTilingKey + dispatch to DoTilingAndSet<RANK>
@@ -252,7 +266,7 @@ ge::graphStatus TilingFuncBN3DTrainingUpdate(gert::TilingContext* context)
     bin.num           = num;
     bin.dtype_id      = dtype_id;
     bin.elem_bytes    = elem_bytes;
-    bin.max_cores     = static_cast<int64_t>(max_cores);
+    bin.max_cores     = static_cast<int64_t>(eff_max_cores);
 
     Bn3dBranch1Inputs bin1{};
     bin1.input_shapes  = input_shapes;
@@ -262,7 +276,7 @@ ge::graphStatus TilingFuncBN3DTrainingUpdate(gert::TilingContext* context)
     bin1.num           = num;
     bin1.dtype_id      = dtype_id;
     bin1.elem_bytes    = elem_bytes;
-    bin1.max_cores     = static_cast<int64_t>(max_cores);
+    bin1.max_cores     = static_cast<int64_t>(eff_max_cores);
 
     const int32_t key = ChooseTilingKeyBn3d(rank_x);
     ge::graphStatus branch_ret = ge::GRAPH_FAILED;

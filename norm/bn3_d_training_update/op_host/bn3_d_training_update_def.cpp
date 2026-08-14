@@ -32,13 +32,6 @@ static const std::vector<ge::Format> xFormats = {
     ge::FORMAT_NDHWC, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC,
 };
 
-static const std::vector<ge::Format> xUnknownFormats = {
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-    ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-};
-
 // (C,) stat tensors: all float32, all FORMAT_ND (12 entries to match x length)
 static const std::vector<ge::DataType> statDTypes = {
     ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
@@ -62,7 +55,7 @@ public:
             .ParamType(REQUIRED)
             .DataType(xDTypes)
             .Format(xFormats)
-            .UnknownShapeFormat(xUnknownFormats)
+            .UnknownShapeFormat(xFormats)
             .AutoContiguous();
         this->Input("sum")
             .ParamType(REQUIRED)
@@ -104,7 +97,7 @@ public:
             .ParamType(REQUIRED)
             .DataType(xDTypes)
             .Format(xFormats)
-            .UnknownShapeFormat(xUnknownFormats)
+            .UnknownShapeFormat(xFormats)
             .AutoContiguous();
         this->Output("mean_out")
             .ParamType(REQUIRED)

@@ -451,16 +451,14 @@ __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::CopyInXPointGatherT(
 //   Writes C channel values of ONE spatial point from compact UB slot[0..C-1]
 //   to GM (which may be NCHW-dense, so consecutive channels land dstStrideElems
 //   elements apart). NDDMA UB→GM does not exist in this CANN release, so the
-//   write uses DataCopyPad with a per-point pattern:
+//   write uses DataCopyPad (MTE3, direct GM store — coherent across cores) with
+//   a per-point pattern:
 //     dstStrideElems==1 → compact: 1 block of C elements (NHWC / HW==1).
-//     otherwise         → per-element scalar GM stores (S-pipe SetValue).
-//                         DataCopyPad cannot be used here: per-element blocks
-//                         read the UB source at slot base + c*elem_bytes
-//                         (not 32B-aligned → MTE "non-atomic address not
-//                         aligned" fault), and the C-block stride form
-//                         (srcStride=0) writes the same source element to
-//                         every channel — raw sums leak into other channels.
-//                         Scalar stores have no alignment constraint.
+//     otherwise         → per-element blocks via PaddingMode::Compact
+//                         (blockLen=sizeof(T), srcStride=0, dstStride=gap):
+//                         one batched MTE3 transfer writes the C strided GM
+//                         positions (the UB source stays compact at the slot
+//                         base — the old S-pipe SetValue element loop is gone).
 // ============================================================
 template <typename T, int64_t RANK>
 __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::CopyOutYPointScatterF(
@@ -475,12 +473,18 @@ __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::CopyOutYPointScatterF(
         ext.dstStride  = 0;
         AscendC::DataCopyPad(gmOutF_[outputIdx][gmOff], buf_[slot].Get<float>(), ext);
     } else {
-        auto src = buf_[slot].Get<float>();
-        for (int64_t c = 0; c < C; ++c) {
-            gmOutF_[outputIdx].SetValue(
-                static_cast<uint64_t>(gmOff + c * dstStrideElems),
-                src.GetValue(static_cast<uint32_t>(c)));
-        }
+        // Per-element blocks via DataCopyPad + PaddingMode::Compact: each block
+        // carries one channel value (sizeof(T) bytes) and the hardware writes
+        // only the valid bytes, so the C strided GM positions are updated
+        // without the S-pipe SetValue (slow, and its L1 write-back caused the
+        // cross-core 64B-line clobber).
+        AscendC::DataCopyExtParams ext;
+        ext.blockCount = static_cast<uint16_t>(C);
+        ext.blockLen   = static_cast<uint32_t>(sizeof(float));
+        ext.srcStride  = 0;
+        ext.dstStride  = static_cast<uint32_t>((dstStrideElems - 1) * sizeof(float));
+        AscendC::DataCopyPad<float, AscendC::PaddingMode::Compact>(
+            gmOutF_[outputIdx][gmOff], buf_[slot].Get<float>(), ext);
     }
 }
 
@@ -497,12 +501,23 @@ __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::CopyOutYPointScatterT(
         ext.dstStride  = 0;
         AscendC::DataCopyPad(gmOut_[0][gmOff], buf_[slot].Get<T>(), ext);  // OUT_Y=0
     } else {
-        auto src = buf_[slot].Get<T>();
-        for (int64_t c = 0; c < C; ++c) {
-            gmOut_[0].SetValue(
-                static_cast<uint64_t>(gmOff + c * dstStrideElems),
-                src.GetValue(static_cast<uint32_t>(c)));  // OUT_Y=0
-        }
+        // Per-element blocks via DataCopyPad + PaddingMode::Compact (MTE3
+        // engine): each block carries one channel value (sizeof(T) bytes) and
+        // the hardware writes only the valid bytes, so the C strided GM
+        // positions are updated in one batched MTE3 transfer instead of the
+        // S-pipe SetValue element loop (slow, and its L1 write-back caused
+        // cross-core 64B-line clobber). bf16 uses the identical form as
+        // fp16 — the earlier "bf16 C>=512 Compact writes wrong / chunking
+        // doesn't help" observation was a symptom of the MTE3_MTE2 drain bug
+        // (now fixed: drain keyed on sCount), not a blockCount hardware
+        // limit: blockCount ∈ [0, 4095] per the DataCopyPad_UBToGM doc and
+        // fp16 C=1024 single-call transfers pass all 750 ST.
+        ext.blockCount = static_cast<uint16_t>(C);
+        ext.blockLen   = static_cast<uint32_t>(sizeof(T));
+        ext.srcStride  = 0;
+        ext.dstStride  = static_cast<uint32_t>((dstStrideElems - 1) * sizeof(T));
+        AscendC::DataCopyPad<T, AscendC::PaddingMode::Compact>(
+            gmOut_[0][gmOff], buf_[slot].Get<T>(), ext);  // OUT_Y=0
     }
 }
 
@@ -609,6 +624,10 @@ __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::Process()
     int32_t evVtoMTE2    = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE2));
     int32_t evVtoMTE3    = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3));
     int32_t evMTE3toMTE2 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_MTE2));
+    // All y writes go through MTE3 DataCopyPad (per-point Compact /
+    // grouped 32B blocks / compact C-contiguous), which stores to GM
+    // directly — no S-pipe SetValue and no core-L1 write-back involvement,
+    // so cross-core 64B-line conflicts cannot arise from stale L1 lines.
 
     int64_t start = 0, end = 0;
     // Schedule against the ACTUAL block count, not the host's num_cores: the
@@ -853,7 +872,14 @@ __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::Process()
             // (e.g. 2·1024·16·8) with G=8 needs 16384 → fall back to the
             // per-point path instead of corrupting the UB slots.
             const int64_t slotElems = td_->per_buf_bytes / 4;
+            // Conservative G selection: if any tile of the row must run
+            // per-point (a_i_tail % G0 != 0), use per-point for ALL tiles of
+            // the row. Originally this avoided mixing S-pipe SetValue stores
+            // with grouped MTE3 stores on shared 64B lines (case00070); with
+            // SetValue gone both paths are MTE3 and could mix freely, so this
+            // condition is a candidate for future relaxation.
             const int64_t G = ((chanStrideY % G0) == 0 && (nSpatial % G0) == 0 &&
+                               (td_->split.a_i_tail % G0) == 0 &&
                                (2 * C * G0) <= slotElems) ? G0 : 1;
             const int64_t k = td_->split.axis;
 
@@ -934,17 +960,20 @@ __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::Process()
                 }
             } else {
                 // ─── Per-point path: one spatial point per iteration ───
-                // Whole-n remap (L1-coherency fix): per-point scatter stores
-                // (SetValue) go through this core's L1; a 64B line straddling
-                // a d-segment tile boundary is written by two cores, and the
-                // neighbour's stale L1 write-back silently clobbers fresh
-                // stores → zero runs at tile boundaries (SZ-nonalign-NCDHW).
-                // When the split is on axis 1 with a strided channel scatter,
-                // the dseg-0 tile of each n processes the WHOLE n (all inner
-                // spatial points); other dsegs skip. The guard
-                // (fullSpatial*C) % 16 == 0 keeps every n boundary on a 64B
-                // line → no line is shared between cores.
-                const bool scalarScatter = (k == 1) && (chanStrideY != 1);
+                // Whole-n remap (perf, not correctness): the dseg-0 tile of
+                // each n processes the WHOLE n (all inner spatial points);
+                // other dsegs skip. Long contiguous loops avoid per-tile
+                // drain bubbles (measured: (64,512,128,16) fp16 is ~25%
+                // faster with the remap). The remap serializes each n onto
+                // one core, so it is applied only when that cannot reduce
+                // parallelism: N >= blockDim keeps every core busy on a
+                // dseg-0 tile, while N < blockDim would idle cores — then
+                // every tile processes its own segment in parallel instead
+                // (safe: all scatters are MTE3 DataCopyPad, coherent across
+                // cores; the SetValue L1 write-back that originally forced
+                // this serialization is gone).
+                const bool scalarScatter = (k == 1) && (chanStrideY != 1) &&
+                    (static_cast<int64_t>(AscendC::GetBlockNum()) <= td_->max_bro_shape[0]);
                 int64_t sCount = nSpatial;
                 int64_t pcoord[8] = {};
                 for (int64_t d = 0; d < RANK; ++d) pcoord[d] = coord[d];
@@ -1011,21 +1040,23 @@ __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::Process()
                     }
 
                     // 5. Scatter C result values → GM y at spatial point s (MTE3).
+                    // The V_MTE3 event orders the Cast/Adds (V) before the
+                    // DataCopyPad reads UB_WORK via the MTE3 port; the former
+                    // PIPE_ALL here was only needed by the S-pipe GetValue in
+                    // the removed SetValue scatter.
                     AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
                     AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-                    // V→S visibility: the V_MTE3 event only orders V against the
-                    // MTE3 pipe; the non-compact scatter reads UB_WORK via S-pipe
-                    // GetValue, which is NOT ordered by that event. Without a
-                    // PIPE_ALL barrier the S-pipe can read the slot's stale
-                    // segment-A content (SZ-tail saw batch_mean leak into y).
-                    AscendC::PipeBarrier<PIPE_ALL>();
                     if constexpr (kIsFp32) {
                         CopyOutYPointScatterF(OUT_Y, UB_WORK, gmOffY, chanStrideY);
+
                     } else {
                         CopyOutYPointScatterT(gmOffY, UB_WORK, chanStrideY);
                     }
                     // Drain MTE3 so next iteration's MTE2 can overwrite UB_WORK/UB_X.
-                    if (s != nSpatial - 1) {
+                    // Draining at the loop boundary must key on the actual loop
+                    // length (sCount): draining early lets the next gather race
+                    // the current VF/Cast (case00020/00067).
+                    if (s != sCount - 1) {
                         AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
                         AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
                     }
@@ -1052,6 +1083,7 @@ __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::Process()
         if (flat != end - 1)
             AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
     }
+
 }
 
 #endif  // BN3_D_TRAINING_UPDATE_KERNEL_H
