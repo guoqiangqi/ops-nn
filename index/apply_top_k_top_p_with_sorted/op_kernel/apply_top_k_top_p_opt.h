@@ -42,9 +42,12 @@ public:
 private:
     __aicore__ inline void GetMaxValue(int64_t baseGmIdx);
     __aicore__ inline void ComputeSoftmaxSum(int64_t sortedBase, float kthVal, uint32_t kthStartIdx);
-    __aicore__ inline void WriteSoftmaxToGm(int64_t sortedBase, int64_t sfGmBase, uint32_t kthStartIdx);
-    __aicore__ inline void CumsumKoggleStone(int64_t sfGmBase);
-    __aicore__ inline void FindFirstIndex(int64_t sfGmBase, uint32_t& firstIdx);
+    __aicore__ inline void WriteSoftmaxToGm(int64_t sortedBase, int64_t sfGmBase, uint32_t kthStartIdx,
+                                            uint32_t dataStart, uint32_t dataLen);
+    __aicore__ inline void CumsumKoggleStone(int64_t sfGmBase, uint32_t dataLen);
+    __aicore__ inline void FindFirstIndex(int64_t sfGmBase, uint32_t dataLen, float cumsumBase, uint32_t& firstIdx);
+    __aicore__ inline void ProcessCumsumAndFind(int64_t sortedBase, int64_t batchGmBase, uint32_t kthStartIdx,
+                                                uint32_t& firstIdx);
     __aicore__ inline void CompareSelectOnLogits(int64_t batchGmBase, inputT thresholdVal, bool useGE);
     __aicore__ inline void ScatterBoundary(int64_t batchGmBase, int64_t sortedBase, uint32_t firstIdx,
                                            inputT thresholdVal);
@@ -194,8 +197,8 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::InitTilingData(
     mGmK_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(k));
     mGmLogits_.SetGlobalBuffer(reinterpret_cast<__gm__ inputT*>(logits));
     mGmOut_.SetGlobalBuffer(reinterpret_cast<__gm__ outputT*>(out));
-    uint32_t sfGmSize = (blockNum_ < batchSize_) ? blockNum_ : batchSize_;
-    softMaxGm.SetGlobalBuffer((__gm__ float*)workspace, static_cast<uint64_t>(sfGmSize) * vocabSize_);
+    softMaxGm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(out),
+                              static_cast<uint64_t>(batchSize_) * vocabSize_ * sizeof(outputT) / sizeof(float));
     iterateTimes = tilingData.iterateTimes;
 }
 
@@ -313,18 +316,22 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ComputeSoftmaxSu
     reduceSumValueInvert = (reduceSumValue > 0.0f) ? (1.0f / reduceSumValue) : 0.0f;
 }
 
-// --- WriteSoftmaxToGm: compute normalized probabilities with TopK masking, write to softMaxGm ---
+// --- WriteSoftmaxToGm: compute normalized probabilities for [dataStart, dataStart+dataLen), write to softMaxGm ---
 template <typename inputT, typename calT, typename outputT>
 __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::WriteSoftmaxToGm(int64_t sortedBase, int64_t sfGmBase,
-                                                                                 uint32_t kthStartIdx)
+                                                                                 uint32_t kthStartIdx,
+                                                                                 uint32_t dataStart, uint32_t dataLen)
 {
+    uint32_t dataEnd = dataStart + dataLen;
+    uint32_t sfTileLoopTimes = CeilDiv(dataLen, softmaxLength);
+    uint32_t sfTileTail = dataLen - (sfTileLoopTimes - 1) * softmaxLength;
     uint32_t loopDataNum = softmaxLength;
-    for (uint32_t loopInner = 0; loopInner < lineSfLoopTimes; loopInner++) {
-        uint32_t tileStart = loopInner * softmaxLength;
+    for (uint32_t loopInner = 0; loopInner < sfTileLoopTimes; loopInner++) {
+        uint32_t tileStart = dataStart + loopInner * softmaxLength;
         int64_t sortedGmIdx = sortedBase + tileStart;
-        int64_t sfGmIdx = sfGmBase + tileStart;
-        if (loopInner == lineSfLoopTimes - 1)
-            loopDataNum = softmaxLengthTail;
+        int64_t sfGmIdx = sfGmBase + loopInner * softmaxLength;
+        if (loopInner == sfTileLoopTimes - 1)
+            loopDataNum = sfTileTail;
         uint32_t tileEnd = tileStart + loopDataNum;
 
         if (tileEnd <= kthStartIdx) {
@@ -367,11 +374,17 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::WriteSoftmaxToGm
 
 // --- CumsumKoggleStone: iterative parallel prefix sum on softMaxGm ---
 template <typename inputT, typename calT, typename outputT>
-__aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::CumsumKoggleStone(int64_t sfGmBase)
+__aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::CumsumKoggleStone(int64_t sfGmBase, uint32_t dataLen)
 {
+    uint32_t localIterTimes = 0;
+    uint32_t tmp = 1;
+    while (tmp < dataLen) {
+        tmp <<= 1;
+        localIterTimes++;
+    }
     int64_t iteratOffset = 1;
-    for (uint32_t iterateTime = 0; iterateTime < iterateTimes; iterateTime++) {
-        uint32_t addLength = vocabSize_ - static_cast<uint32_t>(iteratOffset);
+    for (uint32_t iterateTime = 0; iterateTime < localIterTimes; iterateTime++) {
+        uint32_t addLength = dataLen - static_cast<uint32_t>(iteratOffset);
         uint32_t innerLoopNum = addLength / softmaxLength;
         uint32_t dataTail = addLength - innerLoopNum * softmaxLength;
         uint32_t loopDataNum = softmaxLength;
@@ -407,36 +420,89 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::CumsumKoggleSton
 
 // --- FindFirstIndex: read cumsum from softMaxGm to find threshold crossing ---
 template <typename inputT, typename calT, typename outputT>
-__aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::FindFirstIndex(int64_t sfGmBase, uint32_t& firstIdx)
+__aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::FindFirstIndex(int64_t sfGmBase, uint32_t dataLen,
+                                                                               float cumsumBase, uint32_t& firstIdx)
 {
-    firstIdx = vocabSize_;
+    firstIdx = dataLen;
     bool found = false;
-    uint32_t searchTimes = CeilDiv(vocabSize_, scatterLength);
-    uint32_t searchTail = vocabSize_ - (searchTimes - 1) * scatterLength;
+    float threshold = pValue - cumsumBase;
+    uint32_t searchTimes = CeilDiv(dataLen, scatterLength);
+    uint32_t searchTail = dataLen - (searchTimes - 1) * scatterLength;
     for (uint32_t sIdx = 0; sIdx < searchTimes && !found; sIdx++) {
         uint32_t curLen = (sIdx == searchTimes - 1) ? searchTail : scatterLength;
         int64_t gmOff = sfGmBase + sIdx * scatterLength;
         DataCopyPad(cumsumLocal, softMaxGm[gmOff], {1, static_cast<uint32_t>(curLen * sizeof(float)), 0, 0, 0},
                     {false, 0, 0, 0});
         MTE2ToSSync();
-        if (cumsumLocal.GetValue(curLen - 1) <= pValue) {
+        if (cumsumLocal.GetValue(curLen - 1) <= threshold) {
             continue;
         }
         uint32_t scatterLoop = CeilDiv(curLen, SCATTER_PART_LENGTH);
         uint32_t scatterNumsTail = curLen - (scatterLoop - 1) * SCATTER_PART_LENGTH;
         for (uint32_t si = 0; si < scatterLoop && !found; si++) {
             uint32_t curNums = (si == scatterLoop - 1) ? scatterNumsTail : SCATTER_PART_LENGTH;
-            if (cumsumLocal.GetValue(si * SCATTER_PART_LENGTH + curNums - 1) <= pValue) {
+            if (cumsumLocal.GetValue(si * SCATTER_PART_LENGTH + curNums - 1) <= threshold) {
                 continue;
             }
             for (uint32_t i = 0; i < curNums; i++) {
                 uint32_t off = si * SCATTER_PART_LENGTH + i;
-                if (cumsumLocal.GetValue(off) > pValue) {
+                if (cumsumLocal.GetValue(off) > threshold) {
                     firstIdx = sIdx * scatterLength + off;
                     found = true;
                     break;
                 }
             }
+        }
+    }
+}
+
+// --- ProcessCumsumAndFind: write softmax, cumsum, and find threshold index using output space ---
+template <typename inputT, typename calT, typename outputT>
+__aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessCumsumAndFind(int64_t sortedBase,
+                                                                                     int64_t batchGmBase,
+                                                                                     uint32_t kthStartIdx,
+                                                                                     uint32_t& firstIdx)
+{
+    constexpr uint32_t SF_ELEM_RATIO = sizeof(float) / sizeof(outputT);
+    int64_t sfGmBase = batchGmBase / SF_ELEM_RATIO;
+
+    if constexpr (IsSameType<outputT, float>::value) {
+        WriteSoftmaxToGm(sortedBase, sfGmBase, kthStartIdx, 0, vocabSize_);
+        CumsumKoggleStone(sfGmBase, vocabSize_);
+        FindFirstIndex(sfGmBase, vocabSize_, 0.0f, firstIdx);
+    } else {
+        uint32_t halfLen = vocabSize_ / 2;
+
+        WriteSoftmaxToGm(sortedBase, sfGmBase, kthStartIdx, 0, halfLen);
+        CumsumKoggleStone(sfGmBase, halfLen);
+
+        uint32_t localIdx = halfLen;
+        FindFirstIndex(sfGmBase, halfLen, 0.0f, localIdx);
+        if (localIdx < halfLen) {
+            firstIdx = localIdx;
+            return;
+        }
+
+        DataCopyPad(cumsumLocal, softMaxGm[sfGmBase + halfLen - 1], {1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0},
+                    {false, 0, 0, 0});
+        MTE2ToSSync();
+        float firstHalfCumsum = cumsumLocal.GetValue(0);
+
+        uint32_t secondHalfLen = halfLen;
+        WriteSoftmaxToGm(sortedBase, sfGmBase, kthStartIdx, halfLen, secondHalfLen);
+        CumsumKoggleStone(sfGmBase, secondHalfLen);
+
+        localIdx = secondHalfLen;
+        FindFirstIndex(sfGmBase, secondHalfLen, firstHalfCumsum, localIdx);
+        if (localIdx < secondHalfLen) {
+            firstIdx = halfLen + localIdx;
+            return;
+        }
+
+        if (vocabSize_ > halfLen * 2) {
+            firstIdx = vocabSize_ - 1;
+        } else {
+            firstIdx = vocabSize_;
         }
     }
 }
@@ -861,13 +927,10 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopKTopPO
             continue;
         }
 
-        int64_t sfGmBase = static_cast<int64_t>(blockIdx_) * vocabSize_;
         ComputeSoftmaxSum(sortedBase, kthVal, kthStartIdx);
-        WriteSoftmaxToGm(sortedBase, sfGmBase, kthStartIdx);
-        CumsumKoggleStone(sfGmBase);
 
         uint32_t firstIdx = vocabSize_;
-        FindFirstIndex(sfGmBase, firstIdx);
+        ProcessCumsumAndFind(sortedBase, batchGmBase, kthStartIdx, firstIdx);
         if (firstIdx >= vocabSize_)
             firstIdx = vocabSize_ - 1;
 
@@ -1017,10 +1080,7 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopPOpt()
             continue;
         }
 
-        int64_t sfGmBase = static_cast<int64_t>(blockIdx_) * vocabSize_;
         ComputeSoftmaxSum(sortedBase, 0, 0);
-        WriteSoftmaxToGm(sortedBase, sfGmBase, 0);
-        CumsumKoggleStone(sfGmBase);
 
         if constexpr (IsSameType<inputT, float>::value) {
             pValue = 1.0f - mGmP_[batchOffset_ + loopBatch].GetValue(0);
@@ -1031,7 +1091,7 @@ __aicore__ inline void ApplyTopKTopPOpt<inputT, calT, outputT>::ProcessTopPOpt()
         }
 
         uint32_t firstIdx = vocabSize_;
-        FindFirstIndex(sfGmBase, firstIdx);
+        ProcessCumsumAndFind(sortedBase, batchGmBase, 0, firstIdx);
         if (firstIdx >= vocabSize_)
             firstIdx = vocabSize_ - 1;
 
