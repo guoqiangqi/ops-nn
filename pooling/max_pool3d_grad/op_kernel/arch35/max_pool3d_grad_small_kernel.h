@@ -78,8 +78,7 @@ public:
     __aicore__ inline void singleLineProcessVF(__local_mem__ computeType* yAddr, __local_mem__ TYPE_ORIG_X* gradAddr,
                                                __local_mem__ TYPE_ARGMAX* argmaxAddr);
     __aicore__ inline void multipleLineProcessVF2(__local_mem__ computeType* yAddr, __local_mem__ TYPE_ORIG_X* gradAddr,
-                                                  __local_mem__ TYPE_ARGMAX* argmaxAddr,
-                                                  __local_mem__ uint32_t* helpAddr);
+                                                  __local_mem__ TYPE_ARGMAX* argmaxAddr);
     __aicore__ inline void multipleLineHwProcessVF(__local_mem__ computeType* yAddr,
                                                    __local_mem__ TYPE_ORIG_X* gradAddr,
                                                    __local_mem__ TYPE_ARGMAX* argmaxAddr);
