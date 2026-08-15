@@ -32,12 +32,15 @@ int8_t GetCubeMathTypeWithPassthrough()
     return passthroughCubeMathType >= 0 ? passthroughCubeMathType : cubeMathType;
 }
 
-c10::optional<at::Scalar> ToOptionalFloatScalar(const c10::optional<double>& value)
+aclScalar* CreateOptionalFloatScalar(const c10::optional<double>& value)
 {
     if (!value.has_value()) {
-        return {};
+        return nullptr;
     }
-    return at::Scalar(static_cast<float>(value.value()));
+    static const auto aclCreateScalar = GET_OP_API_FUNC(CreateScalar);
+    TORCH_CHECK(aclCreateScalar != nullptr, "aclCreateScalar is not available");
+    float scalarValue = static_cast<float>(value.value());
+    return aclCreateScalar(&scalarValue, ACL_FLOAT);
 }
 
 bool NeedFusedAddMulHighPrecision(const at::Tensor& x, const at::Tensor& x2, const c10::optional<at::Tensor>& x3,
@@ -109,8 +112,8 @@ at::Tensor fused_matmul(const at::Tensor& x, const at::Tensor& x2, const c10::op
     if (NeedFusedAddMulHighPrecision(x, x2, x3, fusedOpType)) {
         cubeMathType = USE_FP32_ADD;
     }
-    const auto alphaScalar = ToOptionalFloatScalar(alpha);
-    const auto betaScalar = ToOptionalFloatScalar(beta);
+    auto alphaScalar = CreateOptionalFloatScalar(alpha);
+    auto betaScalar = CreateOptionalFloatScalar(beta);
     ACLNN_CMD(aclnnFusedMatmulV2, x, x2, bias, x3, alphaScalar, betaScalar, fusedOpTypeString, cubeMathType, y);
     return y;
 }
