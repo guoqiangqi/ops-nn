@@ -23,8 +23,10 @@ namespace BN3DTrainingReduceOps {
 using namespace AscendC;
 // 直接使用 AscendC::Reg（低阶 VF API 的规范命名空间；AscendC::MicroAPI 只是其别名）。
 // Reg 在 __NPU_ARCH__ == 3510 恒被填充，包构建与 Kernel 直调单文件 .asc 两种编译方式下都稳定解析。
+using AscendC::Reg::Compare;
 using AscendC::Reg::CreateMask;
 using AscendC::Reg::LoadDist;
+using AscendC::Reg::Select;
 // 多累加槽归并要在同一个 __VEC_SCOPE__ 内跨趟复用 UB：本趟 store 必须先于下趟 load 生效。
 using AscendC::Reg::LocalMemBar;
 using AscendC::Reg::MemType;

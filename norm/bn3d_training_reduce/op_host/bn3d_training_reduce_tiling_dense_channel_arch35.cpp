@@ -37,6 +37,9 @@ constexpr int64_t C_ROUND_CAP = 512;
 // 必须与 Kernel 侧 AccBufSlotNum() 保持一致。
 constexpr int64_t ACC_SLOTS_PER_ACCUM = 2;
 constexpr int64_t ACC_GUARD_SLOT_NUM = 1;
+// 每个累加槽还配一份等宽的 Kahan 补偿量（accBuf_ 里累加器区与补偿区各占一半）。
+// 必须与 Kernel 侧 NUM_ACC_AND_COMP 一致。
+constexpr int64_t NUM_ACC_AND_COMP = 2;
 // 多累加槽上限。再大收益递减（链长降到 T/S 后 log2(S) 的归并项开始占比），
 // 且 accBuf_ 会挤占输入缓存把 nTile 压小、反过来伤性能。
 constexpr int64_t ACC_SLOTS_MAX = 32;
@@ -117,7 +120,7 @@ int64_t BN3DTrainingReduceDenseChannelTiling::PickAccSlots(int64_t numSteps, int
 
 int64_t BN3DTrainingReduceDenseChannelTiling::AccBytes(int64_t accSlots) const
 {
-    return (ACC_SLOTS_PER_ACCUM * accSlots + ACC_GUARD_SLOT_NUM) * vlfp32_ * FP32_BYTE;
+    return (ACC_SLOTS_PER_ACCUM * accSlots * NUM_ACC_AND_COMP + ACC_GUARD_SLOT_NUM) * vlfp32_ * FP32_BYTE;
 }
 
 // 两趟求解：先按单槽解出 UB 切分，据此算出轮转次数与总链长、选定槽数，
@@ -179,7 +182,8 @@ bool BN3DTrainingReduceDenseChannelTiling::SolveUbSplitWithSlots(int64_t r0Align
                                  Ops::Base::CeilAlign(static_cast<uint64_t>(cRound * outPerChannel * FP32_BYTE),
                                                       static_cast<uint64_t>(ubBlockSize_)));
     // Kernel 侧 accBuf_：numAccSlots 个累加槽（每槽 Σx / Σx² 各一个 VL 宽，跨 tile 常驻 UB）
-    // + 一个保护槽。槽数在下面两趟求解里定：先按单槽解出轮转次数，再据此选 S 复解。
+    // + 等量的 Kahan 补偿量 + 一个保护槽。
+    // 槽数在下面两趟求解里定：先按单槽解出轮转次数，再据此选 S 复解。
     const int64_t accBytes = AccBytes(accSlots);
     const int64_t inputBudget = ubBudget - outBytes - accBytes;
     if (inputBudget <= 0) {

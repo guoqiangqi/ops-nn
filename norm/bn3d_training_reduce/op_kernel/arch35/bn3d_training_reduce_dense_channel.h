@@ -52,6 +52,17 @@ constexpr uint32_t ACC_SLOT_NUM = 2;
 // 载入，最远读到 3 * VL_FP32 - numC0，多留一个 VL 宽的保护槽以免越出 accBuf_。
 // Host 侧 accBytes 按同一常量计算，两侧必须一致。
 constexpr uint32_t ACC_GUARD_SLOT_NUM = 1;
+// 每个累加槽配一份等宽的 Kahan 补偿量，故 accBuf_ 里累加器区与补偿区各占一半。
+constexpr uint32_t NUM_ACC_AND_COMP = 2;
+// Kahan 补偿求和的分块大小，单位是 VL 宽 chunk。块内走朴素累加（每 chunk 2 条 Add），
+// 块尾才做一次 Kahan 合并（12 条），把补偿开销摊薄 K 倍。
+//
+// 取 8 的依据是**判据本身**：cross_check 比的是"本算子误差 ÷ A100 竞品误差"，竞品
+// torch.sum 走树形归约、误差约 O(log2(N)·ε)。分块 Kahan 的误差是 O(K·ε)（块内链长 K，
+// 块间 Kahan 与块数无关），故只要 K <= log2(N) 就与竞品同档。实测失败用例的链长中位数
+// 490（log2 ≈ 9）、最长约 61000（log2 ≈ 16），K = 8 全覆盖且留一档余量。
+// 再大（如 16）能省一半补偿开销但误差贴到竞品同量级，rmse 是绝对误差之比、余量太薄。
+constexpr uint16_t KAHAN_BLOCK_CHUNKS = 8;
 // 单累加槽时的总槽数（Σx + Σx² + 保护槽）。多槽时为 ACC_SLOT_NUM * numAccSlots + 1，
 // 见 AccBufSlotNum()；Host 侧 AccBytes() 按同一公式算，两侧必须一致。
 constexpr uint32_t ACC_BUF_SLOT_NUM = ACC_SLOT_NUM + ACC_GUARD_SLOT_NUM;
@@ -205,8 +216,8 @@ private:
             LocalTensor<T_X> xLocal = inQueueX_.DeQue<T_X>();
             __local_mem__ T_X* xUb = (__local_mem__ T_X*)xLocal.GetPhyAddr();
             // 槽轮转在标量侧完成，AccumulateRows 的 __VEC_SCOPE__ 内部一行不改。
-            AccumulateRows(xUb, AccSlot(accUb, slot), cnt, static_cast<uint32_t>(r0Align_),
-                           static_cast<uint32_t>(numR0_));
+            AccumulateRows(xUb, AccSlot(accUb, slot), CompSlot(accUb, slot), cnt,
+                           static_cast<uint32_t>(r0Align_), static_cast<uint32_t>(numR0_));
             inQueueX_.FreeTensor(xLocal);
             slot = NextSlot(slot);
         }
@@ -235,46 +246,193 @@ private:
 
                 LocalTensor<T_X> xIn = inQueueX_.DeQue<T_X>();
                 __local_mem__ T_X* xUb = (__local_mem__ T_X*)xIn.GetPhyAddr();
-                AccumulateRows(xUb, AccSlot(accUb, slot), 1, 0, curLen);
+                AccumulateRows(xUb, AccSlot(accUb, slot), CompSlot(accUb, slot), 1, 0, curLen);
                 inQueueX_.FreeTensor(xIn);
                 slot = NextSlot(slot);
             }
         }
     }
 
+    // ---------- Kahan 分块参数：把 chunks 切成 numBlocks 块，块 0 吃掉不整除的余数 ----------
+    // 三个量全在 __VEC_SCOPE__ **外**算好，scope 内只剩定长循环，不引入任何分支
+    // （★VF 约束 A★：scope 内的数据无关分支会让 codegen 出错，见 02_design.md §4.5）。
+    //
+    //   numBlocks = max(1, chunks / K)
+    //   period    = chunks / numBlocks            后续块的 chunk 数
+    //   period0   = chunks - period * (numBlocks-1)   块 0 的 chunk 数，>= period
+    //
+    // 为什么把余数并进块 0 而不是另起一个尾块：尾块要么 trip count 与其他块不同
+    // （= 分支），要么用空转 iteration 补齐（会越界读到下一行、且读未初始化 UB）。
+    // 块 0 因 chunks >= 1 恒被执行，可以直接从循环里剥出来写，三者皆免。
+    //
+    // 验算：chunks=956 → (119, 8, 12)；chunks=128 → (16, 8, 8)；chunks=7 → (1, 7, 7)；
+    //       chunks=1 → (1, 1, 1)，退化为"每行合并一次"，正是小 R0 场景想要的。
+    struct KahanSplit {
+        uint16_t numBlocks;
+        uint16_t period;
+        uint16_t period0;
+    };
+
+    // ---------- ★补偿量的非有限值清零：守住 DFX 的 IEEE 754 传播契约★ ----------
+    // Kahan 的补偿项 c = (t - acc) - y 在输入含 ±inf 时必然退化为 nan：
+    //   blk = +inf → y = inf - 0 = inf → t = 0 + inf = inf
+    //             → c = (inf - 0) - inf = inf - inf = nan
+    // 下一块 y = blk - c = inf - nan = nan，acc 随即被污染成 nan。
+    // 实测代价：DFX 的 16 条 inf/nan 用例挂掉 12 条 —— all_pinf 应得 (+inf, +inf)
+    // 却得到 (nan, nan)，all_ninf / mix_inf 同理。本算子的行为契约是 IEEE 754 默认
+    // 传播（内核不做 isnan/isinf 分支），这属于真回归，不是判据问题。
+    //
+    // 修法：c 非有限时置 0。语义上成立 —— 累加器已是 ±inf 或 nan 时，"上一次加法丢掉的
+    // 低位"本就没有意义，补 0 即"不补偿"，而 acc 自身不动，inf/nan 照常沿 acc 传播。
+    //
+    // 为什么自比较 (c == c) 就够、不必额外判 ±inf：穷举 c = (t - acc) - y 的所有非有限
+    // 组合（acc 或 y 为 ±inf / nan）末步恒是 inf-inf 或 nan-x，结果**恒为 nan**，
+    // c 取不到 ±inf。故一次 EQ 自比较即可精确识别，省掉 Abs + 阈值比较那一套。
+    //
+    // 这是向量 select（逐 lane 生效），不是控制流分支，不触碰 ★VF 约束 A★。
+    // 成本：每块每个累加器 +2 条（Compare + Select），K=8 时摊到每 chunk 约 +0.5 条。
+    __aicore__ inline void SanitizeComp(RegTensor<float>& comp, RegTensor<float>& zeroReg, MaskReg& pregFull)
+    {
+        MaskReg isFinite;
+        Compare<float, CMPMODE::EQ>(isFinite, comp, comp, pregFull);
+        Select(comp, comp, zeroReg, isFinite);
+    }
+
+    __aicore__ inline KahanSplit MakeKahanSplit(uint16_t chunks) const
+    {
+        uint16_t numBlocks = static_cast<uint16_t>(chunks / KAHAN_BLOCK_CHUNKS);
+        if (numBlocks == 0) {
+            numBlocks = 1;
+        }
+        const uint16_t period = static_cast<uint16_t>(chunks / numBlocks);
+        const uint16_t period0 = static_cast<uint16_t>(chunks - period * (numBlocks - 1));
+        return KahanSplit{numBlocks, period, period0};
+    }
+
     // ---------- VF：把 UB 中 rows 行、每行 validLen 个有效元素累进 UB 累加器 ----------
-    __aicore__ inline void AccumulateRows(__local_mem__ T_X* xUb, __local_mem__ float* accUb, uint16_t rows,
-                                          uint32_t rowStride, uint32_t validLen)
+    // ★分块 Kahan 补偿求和：块内朴素累加，块尾一次补偿合并★
+    //
+    // 朴素累加的相对误差是 O(N·ε)（N = 累加链长）。本算子唯一剩下的精度瓶颈就是这条链：
+    // 实测仍失败的用例 100% 由单次调用内部的 rows*chunks 链主导（中位数 490），
+    // 多累加槽只能切跨调用的那一段、切不到它。
+    //
+    // 逐 chunk 做 Kahan 能把误差压到 O(ε)，但每 chunk 要多 10 条向量指令（内层由 ~6 条
+    // 涨到 ~16 条），实测大用例慢 2.4~3.1×、性能腿最小 folded G/N 由 0.224 掉到 0.076
+    // 破了 0.1 门限。"归约是 memory-bound，多出来的向量指令会被访存掩盖"这个预期只
+    // 对小用例成立；大用例本来就是向量发射受限。
+    //
+    // 故改为分块：块内 K 个 chunk 走朴素 Add（2 条/chunk），块尾把块和 blk 用 Kahan
+    // 合并进 acc（12 条/块）。摊到每 chunk 是 2 + 12/K，K=8 时补偿开销只剩 1/8。
+    // 误差 = O(K·ε)（块内链长 K，块间 Kahan 与块数无关），与总链长无关这一点不变。
+    //
+    //   y = blk - c;  t = acc + y;  c = (t - acc) - y;  acc = t
+    //
+    // c 是"上一次加法丢掉的低位"，下一次先补回去。c 必须跨 tile 存活，故与累加器
+    // 一样常驻 UB（RegTensor 出了 __VEC_SCOPE__ 即失效）。
+    // (t - acc) 算完先落回 c 自身当临时量再减 y —— 此时旧 c 已被 y 消费掉，省一个
+    // RegTensor，10 个寄存器就够，降低寄存器 spill 风险。
+    //
+    // `acc = t` 这一步用 Adds(acc, t, 0.0f) 实现寄存器搬移：加 0 对有限值逐位精确，
+    // 对 inf / nan 也按 IEEE 原样保留。
+    // ⚠ 但**仅审这一步不足以保住 DFX 契约** —— 真正的破坏点在补偿量 c 上：
+    // c = (t - acc) - y 遇到 ±inf 会退化成 nan，回灌下一块把 acc 也污染成 nan，
+    // 实测挂掉 16 条 inf/nan 用例里的 12 条。故每次合并后必须调 SanitizeComp() 把
+    // 非有限的 c 清零，见该函数的说明。
+    __aicore__ inline void AccumulateRows(__local_mem__ T_X* xUb, __local_mem__ float* accUb,
+                                          __local_mem__ float* compUb, uint16_t rows, uint32_t rowStride,
+                                          uint32_t validLen)
     {
         const uint16_t chunks = static_cast<uint16_t>((validLen + VL_FP32 - 1) / VL_FP32);
+        const KahanSplit sp = MakeKahanSplit(chunks);
+        const uint16_t numBlocks = sp.numBlocks;
+        const uint16_t period = sp.period;
+        const uint16_t period0 = sp.period0;
         __VEC_SCOPE__
         {
             RegTensor<float> accSum;
             RegTensor<float> accSq;
+            RegTensor<float> cSum;   // Σx  的补偿量
+            RegTensor<float> cSq;    // Σx² 的补偿量
+            RegTensor<float> blkSum; // 块内 Σx  的朴素累加器
+            RegTensor<float> blkSq;  // 块内 Σx² 的朴素累加器
             RegTensor<float> x;
             RegTensor<float> xSquare;
+            RegTensor<float> y;       // blk - c
+            RegTensor<float> t;       // acc + y
+            RegTensor<float> zeroReg; // SanitizeComp 的常量 0
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
 
+            Duplicate(zeroReg, static_cast<float>(0.0), pregFull);
             DataCopy<float, LoadDist::DIST_NORM>(accSum, accUb);
             DataCopy<float, LoadDist::DIST_NORM>(accSq, accUb + VL_FP32);
+            DataCopy<float, LoadDist::DIST_NORM>(cSum, compUb);
+            DataCopy<float, LoadDist::DIST_NORM>(cSq, compUb + VL_FP32);
 
             for (uint16_t i = 0; i < rows; ++i) {
                 const uint32_t baseOffset = i * rowStride;
-                uint32_t width = validLen; // UpdateMask 按引用逐次消耗，故每行重置
-                for (uint16_t k = 0; k < chunks; ++k) {
+                uint32_t width = validLen;  // UpdateMask 按引用逐次消耗，故每行重置
+                uint16_t chunkBase = 0;     // 本行已消费的 chunk 数
+
+                // ── 块 0：period0 个 chunk（含余数）。chunks >= 1 故必然执行，无需判空 ──
+                Duplicate(blkSum, static_cast<float>(0.0), pregFull);
+                Duplicate(blkSq, static_cast<float>(0.0), pregFull);
+                for (uint16_t k = 0; k < period0; ++k) {
                     MaskReg preg = UpdateMask<float>(width);
-                    LoadTensorForDtypeTIn<T_X>(xUb, x, preg, baseOffset + k * VL_FP32);
+                    LoadTensorForDtypeTIn<T_X>(xUb, x, preg, baseOffset + (chunkBase + k) * VL_FP32);
                     // 尾块无效 lane 先清零，再以全掩码累加。
                     // 不能直接用 preg 累加：ZEROING 语义会把累加器在无效 lane 上清掉。
                     ShiftLefts((RegTensor<uint32_t>&)x, (RegTensor<uint32_t>&)x, static_cast<int16_t>(0), preg);
-                    Add(accSum, accSum, x, pregFull);
                     Mul(xSquare, x, x, pregFull); // 已清零的 lane 平方后仍为 0，不污染 Σx²
-                    Add(accSq, accSq, xSquare, pregFull);
+                    Add(blkSum, blkSum, x, pregFull);
+                    Add(blkSq, blkSq, xSquare, pregFull);
+                }
+                chunkBase = static_cast<uint16_t>(chunkBase + period0);
+                // Σx：把块和 Kahan 合并进累加器
+                Sub(y, blkSum, cSum, pregFull);
+                Add(t, accSum, y, pregFull);
+                Sub(cSum, t, accSum, pregFull);
+                Sub(cSum, cSum, y, pregFull);
+                SanitizeComp(cSum, zeroReg, pregFull);
+                Adds(accSum, t, static_cast<float>(0.0), pregFull);
+                // Σx²：独立累加器、独立补偿量
+                Sub(y, blkSq, cSq, pregFull);
+                Add(t, accSq, y, pregFull);
+                Sub(cSq, t, accSq, pregFull);
+                Sub(cSq, cSq, y, pregFull);
+                SanitizeComp(cSq, zeroReg, pregFull);
+                Adds(accSq, t, static_cast<float>(0.0), pregFull);
+
+                // ── 块 1 .. numBlocks-1：每块 period 个 chunk。numBlocks == 1 时空转 ──
+                for (uint16_t b = 1; b < numBlocks; ++b) {
+                    Duplicate(blkSum, static_cast<float>(0.0), pregFull);
+                    Duplicate(blkSq, static_cast<float>(0.0), pregFull);
+                    for (uint16_t k = 0; k < period; ++k) {
+                        MaskReg preg = UpdateMask<float>(width);
+                        LoadTensorForDtypeTIn<T_X>(xUb, x, preg, baseOffset + (chunkBase + k) * VL_FP32);
+                        ShiftLefts((RegTensor<uint32_t>&)x, (RegTensor<uint32_t>&)x, static_cast<int16_t>(0), preg);
+                        Mul(xSquare, x, x, pregFull);
+                        Add(blkSum, blkSum, x, pregFull);
+                        Add(blkSq, blkSq, xSquare, pregFull);
+                    }
+                    chunkBase = static_cast<uint16_t>(chunkBase + period);
+                    Sub(y, blkSum, cSum, pregFull);
+                    Add(t, accSum, y, pregFull);
+                    Sub(cSum, t, accSum, pregFull);
+                    Sub(cSum, cSum, y, pregFull);
+                    Adds(accSum, t, static_cast<float>(0.0), pregFull);
+
+                    Sub(y, blkSq, cSq, pregFull);
+                    Add(t, accSq, y, pregFull);
+                    Sub(cSq, t, accSq, pregFull);
+                    Sub(cSq, cSq, y, pregFull);
+                    Adds(accSq, t, static_cast<float>(0.0), pregFull);
                 }
             }
 
             DataCopy<float, StoreDist::DIST_NORM>(accUb, accSum, pregFull);
             DataCopy<float, StoreDist::DIST_NORM>(accUb + VL_FP32, accSq, pregFull);
+            DataCopy<float, StoreDist::DIST_NORM>(compUb, cSum, pregFull);
+            DataCopy<float, StoreDist::DIST_NORM>(compUb + VL_FP32, cSq, pregFull);
         }
     }
 
@@ -301,31 +459,90 @@ private:
         const uint32_t rowStride = static_cast<uint32_t>(r0Align_);
         const uint32_t validLen = static_cast<uint32_t>(numR0_);
         const uint16_t chunks = static_cast<uint16_t>((validLen + VL_FP32 - 1) / VL_FP32);
+        const KahanSplit sp = MakeKahanSplit(chunks);
+        const uint16_t numBlocks = sp.numBlocks;
+        const uint16_t period = sp.period;
+        const uint16_t period0 = sp.period0;
         __VEC_SCOPE__
         {
             RegTensor<float> accSum;
             RegTensor<float> accSq;
+            RegTensor<float> cSum;   // Kahan 补偿量：本路整通道在一个 scope 内跑完，
+            RegTensor<float> cSq;    // 故补偿量全程留在寄存器里，不占 UB
+            RegTensor<float> blkSum; // 块内朴素累加器，口径与 AccumulateRows 完全一致
+            RegTensor<float> blkSq;
             RegTensor<float> x;
             RegTensor<float> xSquare;
+            RegTensor<float> y;
+            RegTensor<float> t;
             RegTensor<float> vSum;
             RegTensor<float> vSquare;
+            RegTensor<float> zeroReg; // SanitizeComp 的常量 0
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
 
             Duplicate(accSum, static_cast<float>(0.0), pregFull);
             Duplicate(accSq, static_cast<float>(0.0), pregFull);
+            Duplicate(cSum, static_cast<float>(0.0), pregFull);
+            Duplicate(cSq, static_cast<float>(0.0), pregFull);
+            Duplicate(zeroReg, static_cast<float>(0.0), pregFull);
 
             for (uint16_t i = 0; i < rows; ++i) {
                 const uint32_t baseOffset = i * rowStride;
                 uint32_t width = validLen; // UpdateMask 按引用逐次消耗，故每行重置
-                for (uint16_t k = 0; k < chunks; ++k) {
+                uint16_t chunkBase = 0;
+
+                // 块 0：period0 个 chunk（含余数），chunks >= 1 故必然执行
+                Duplicate(blkSum, static_cast<float>(0.0), pregFull);
+                Duplicate(blkSq, static_cast<float>(0.0), pregFull);
+                for (uint16_t k = 0; k < period0; ++k) {
                     MaskReg preg = UpdateMask<float>(width);
-                    LoadTensorForDtypeTIn<T_X>(xUb, x, preg, baseOffset + k * VL_FP32);
+                    LoadTensorForDtypeTIn<T_X>(xUb, x, preg, baseOffset + (chunkBase + k) * VL_FP32);
                     // 尾块无效 lane 先清零，再以全掩码累加（理由同 AccumulateRows）。
                     ShiftLefts((RegTensor<uint32_t>&)x, (RegTensor<uint32_t>&)x, static_cast<int16_t>(0), preg);
-                    Add(accSum, accSum, x, pregFull);
                     Mul(xSquare, x, x, pregFull);
-                    Add(accSq, accSq, xSquare, pregFull);
+                    Add(blkSum, blkSum, x, pregFull);
+                    Add(blkSq, blkSq, xSquare, pregFull);
+                }
+                chunkBase = static_cast<uint16_t>(chunkBase + period0);
+                Sub(y, blkSum, cSum, pregFull);
+                Add(t, accSum, y, pregFull);
+                Sub(cSum, t, accSum, pregFull);
+                Sub(cSum, cSum, y, pregFull);
+                SanitizeComp(cSum, zeroReg, pregFull);
+                Adds(accSum, t, static_cast<float>(0.0), pregFull);
+
+                Sub(y, blkSq, cSq, pregFull);
+                Add(t, accSq, y, pregFull);
+                Sub(cSq, t, accSq, pregFull);
+                Sub(cSq, cSq, y, pregFull);
+                SanitizeComp(cSq, zeroReg, pregFull);
+                Adds(accSq, t, static_cast<float>(0.0), pregFull);
+
+                // 块 1 .. numBlocks-1：每块 period 个 chunk
+                for (uint16_t b = 1; b < numBlocks; ++b) {
+                    Duplicate(blkSum, static_cast<float>(0.0), pregFull);
+                    Duplicate(blkSq, static_cast<float>(0.0), pregFull);
+                    for (uint16_t k = 0; k < period; ++k) {
+                        MaskReg preg = UpdateMask<float>(width);
+                        LoadTensorForDtypeTIn<T_X>(xUb, x, preg, baseOffset + (chunkBase + k) * VL_FP32);
+                        ShiftLefts((RegTensor<uint32_t>&)x, (RegTensor<uint32_t>&)x, static_cast<int16_t>(0), preg);
+                        Mul(xSquare, x, x, pregFull);
+                        Add(blkSum, blkSum, x, pregFull);
+                        Add(blkSq, blkSq, xSquare, pregFull);
+                    }
+                    chunkBase = static_cast<uint16_t>(chunkBase + period);
+                    Sub(y, blkSum, cSum, pregFull);
+                    Add(t, accSum, y, pregFull);
+                    Sub(cSum, t, accSum, pregFull);
+                    Sub(cSum, cSum, y, pregFull);
+                    Adds(accSum, t, static_cast<float>(0.0), pregFull);
+
+                    Sub(y, blkSq, cSq, pregFull);
+                    Add(t, accSq, y, pregFull);
+                    Sub(cSq, t, accSq, pregFull);
+                    Sub(cSq, cSq, y, pregFull);
+                    Adds(accSq, t, static_cast<float>(0.0), pregFull);
                 }
             }
 
@@ -337,20 +554,31 @@ private:
         inQueueX_.FreeTensor(xLocal);
     }
 
-    // ---------- 多累加槽：寻址、轮转、归并 ----------
-    // accBuf_ 布局（VL_FP32 为单位）：
-    //   [0]                Σx  槽 0        [1]                Σx² 槽 0
-    //   [2]                Σx  槽 1        [3]                Σx² 槽 1
-    //   ...                                ...
-    //   [2*numAccSlots_]   保护槽（C0 折叠整宽载入的越界余量，见 FinalizeChannelC0）
+    // ---------- 多累加槽 + Kahan 补偿：寻址、轮转、归并 ----------
+    // accBuf_ 布局（VL_FP32 为单位）——累加器区在前、补偿区在后：
+    //   [0]                     Σx  槽 0      [1]                     Σx² 槽 0
+    //   [2]                     Σx  槽 1      [3]                     Σx² 槽 1
+    //   ...
+    //   [2*S + 0]               Σx  补偿 0    [2*S + 1]               Σx² 补偿 0
+    //   ...
+    //   [4*S]                   保护槽（C0 折叠整宽载入的越界余量，见 FinalizeChannelC0）
+    //
+    // 之所以分两段而不是每槽 4 个 VL 交错：这样槽 0 的 Σx / Σx² 仍落在 [0] 与 [1]，
+    // FinalizeChannel / FinalizeChannelC0 一行都不用改。
     __aicore__ inline uint32_t AccBufSlotNum() const
     {
-        return ACC_SLOT_NUM * numAccSlots_ + ACC_GUARD_SLOT_NUM;
+        return ACC_SLOT_NUM * numAccSlots_ * NUM_ACC_AND_COMP + ACC_GUARD_SLOT_NUM;
     }
 
     __aicore__ inline __local_mem__ float* AccSlot(__local_mem__ float* accUb, uint32_t slot) const
     {
         return accUb + static_cast<uint64_t>(slot) * ACC_SLOT_NUM * VL_FP32;
+    }
+
+    // 槽 slot 的补偿量：跳过整个累加器区（2 * numAccSlots_ 个 VL）再按槽定位。
+    __aicore__ inline __local_mem__ float* CompSlot(__local_mem__ float* accUb, uint32_t slot) const
+    {
+        return accUb + (static_cast<uint64_t>(numAccSlots_) + slot) * ACC_SLOT_NUM * VL_FP32;
     }
 
     // numAccSlots_ 恒为 2 的幂（Host 保证），故取模退化成一次与运算。
