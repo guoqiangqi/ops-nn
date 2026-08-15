@@ -1323,17 +1323,19 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                 uint32_t posM = mOff + (mIdxStart_ % static_cast<uint32_t>(tiling_->wout));
 
                 load3dXmTmp_ = ((static_cast<uint64_t>(curMAlign) & MASK_16) << MSTEP_OFFSET) |
-                            ((static_cast<uint64_t>(posM) & MASK_16) << POSM_OFFSET);
-    #if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
-                SetLoadDataRepeatWithStride(LoadDataRepeatParamWithStride(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
-    #else
+                               ((static_cast<uint64_t>(posM) & MASK_16) << POSM_OFFSET);
+#if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
+                SetLoadDataRepeatWithStride(
+                    LoadDataRepeatParamWithStride(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
+#else
                 SetLoadDataRepeat(LoadDataRepeatParam(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
-    #endif
+#endif
 
                 LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
                 MmadAccumulateTile(al1, bl1, cl0, curMAlign, curMmadN, kL0MaxIter);
 
-                CopyOutResult(cl0, y, extendParams, mIdxStart_ + mOff, curM, curMAlign, 1, static_cast<uint32_t>(hwOut));
+                CopyOutResult(cl0, y, extendParams, mIdxStart_ + mOff, curM, curMAlign, 1,
+                              static_cast<uint32_t>(hwOut));
             }
         } else {
             LoadWeightL1ForGroup(filter, groupIter);
@@ -1371,7 +1373,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                 WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
                 WaitFlag<HardEvent::MTE2_MTE1>(curBuf ? EVT_BATCH_BUF1 : EVT_BATCH_BUF0);
                 curBatchIdx_ = batchStart_ + innerBatchIter_;
-                
+
                 LocalTensor<FmapT> al1Cur(TPosition::A1, curBuf * al1BufBytes_, al1ElemPerBuf_);
                 for (uint32_t mOff = 0; mOff < actualM_; mOff += hoL0_) {
                     uint32_t curM = hoL0_;
@@ -1382,23 +1384,25 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                     uint32_t posM = mOff + (mIdxStart_ % static_cast<uint32_t>(tiling_->wout));
 
                     load3dXmTmp_ = ((static_cast<uint64_t>(curMAlign) & MASK_16) << MSTEP_OFFSET) |
-                                ((static_cast<uint64_t>(posM) & MASK_16) << POSM_OFFSET);
-        #if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
-                    SetLoadDataRepeatWithStride(LoadDataRepeatParamWithStride(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
-        #else
+                                   ((static_cast<uint64_t>(posM) & MASK_16) << POSM_OFFSET);
+#if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
+                    SetLoadDataRepeatWithStride(
+                        LoadDataRepeatParamWithStride(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
+#else
                     SetLoadDataRepeat(LoadDataRepeatParam(0, 1, 0, static_cast<uint16_t>(curMAlign / GM0)));
-        #endif
+#endif
 
                     LocalTensor<L0cT> cl0(TPosition::CO1, 0, L0C_ELEMS);
                     MmadAccumulateTile(al1Cur, bl1, cl0, curMAlign, curMmadN, kL0MaxIter);
 
-                    CopyOutResult(cl0, y, extendParams, mIdxStart_ + mOff, curM, curMAlign, 1, static_cast<uint32_t>(hwOut));
+                    CopyOutResult(cl0, y, extendParams, mIdxStart_ + mOff, curM, curMAlign, 1,
+                                  static_cast<uint32_t>(hwOut));
                 }
 
                 SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
             }
         }
-        
+
         SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
         WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
     }
@@ -1446,7 +1450,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
                 LoadBiasToBT();
             }
             SetupLoad3DBase();
-            
+
             innerBatchIter_ = 0;
             curBatchIdx_ = batchStart_;
             LoadFmapL1(x, 0);
