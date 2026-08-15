@@ -351,10 +351,10 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT
                     pMask = AscendC::MicroAPI::UpdateMask<float>(count);
                     DataCopy(meanReg, mean + j * innerLoopStride);
                     DataCopy(rstdReg, rstd + j * innerLoopStride);
-                    LoadTensorForDtypeT<T>(dy, dyReg, pMask, i * outerLoopStrideDtypeT);
+                    LoadTensorForDtypeT<T>(dy, dyReg, pMask, i * outerLoopStrideDtypeT + j * innerLoopStride);
                     Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dygReg, dyReg, gammaReg, pMask);
                     DataCopy(dyg + i * outerLoopStride + j * innerLoopStride, dygReg, pMask);
-                    LoadTensorForDtypeT<T>(x, xReg, pMask, i * outerLoopStrideDtypeT);
+                    LoadTensorForDtypeT<T>(x, xReg, pMask, i * outerLoopStrideDtypeT + j * innerLoopStride);
                     Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(tmpReg, xReg, meanReg, pMask);
                     Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(xNormReg, tmpReg, rstdReg, pMask);
                     DataCopy(xNorm + i * outerLoopStride + j * innerLoopStride, xNormReg, pMask);
