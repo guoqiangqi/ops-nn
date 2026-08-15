@@ -2400,6 +2400,31 @@ static bool IsGreaterL2CacheForDw1x1(const ConvolutionBackwardInputTensor& input
     return false;
 }
 
+static bool IsGreaterL2CacheForDw1x1BatchN(const ConvolutionBackwardInputTensor& inputTensor)
+{
+    op::Shape weightShape = inputTensor.weight->GetViewShape();
+    op::Shape inputShape = inputTensor.input->GetViewShape();
+    int64_t batchDim = inputShape.GetDim(NCDHW_N_DIM);
+    int64_t cOutDim = weightShape.GetDim(NCDHW_N_DIM);
+    int64_t cInDim = weightShape.GetDim(NCDHW_C_DIM);
+    int64_t dInDim = inputShape.GetDim(NCDHW_D_DIM);
+    int64_t hInDim = inputShape.GetDim(NCDHW_H_DIM);
+    int64_t wInDim = inputShape.GetDim(NCDHW_W_DIM);
+    int64_t m = cOutDim;
+    int64_t k = dInDim * hInDim * wInDim;
+    int64_t n = cInDim;
+    int64_t typeSize = ge::GetSizeByDataType(inputTensor.input->GetDataType());
+    if (typeSize == -1) {
+        return false;
+    }
+    const int64_t l2CacheSize = 56 * 1024 * 1024;
+    if (batchDim * (m * k + k * n + n * m) * typeSize > l2CacheSize) {
+        OP_LOGD("dw 1x1 batchN shape exceeds L2Cache, batch = %ld, m = %ld, k = %ld, n = %ld", batchDim, m, k, n);
+        return true;
+    }
+    return false;
+}
+
 static bool Is1x1DwTransToMm(const ConvolutionBackwardInputTensor& inputTensor, const ConvolutionBackwardParams& params)
 {
     // only support  ASCEND950
@@ -2477,8 +2502,8 @@ static bool Is1x1DwBatchNTransToMm(const ConvolutionBackwardInputTensor& inputTe
         (*params.dilation)[CONV3D_ATTR_W_IDX] != 1) {
         return false;
     }
-    // 是否是超大shape,超过l2cache(128MB)进行拦截
-    if (IsGreaterL2CacheForDw1x1(inputTensor)) {
+    // 是否是超大shape,超过l2cache进行拦截
+    if (IsGreaterL2CacheForDw1x1BatchN(inputTensor)) {
         return false;
     }
     return true;
