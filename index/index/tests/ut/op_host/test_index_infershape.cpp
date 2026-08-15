@@ -145,3 +145,37 @@ TEST_F(IndexTest, index_inferdtype_success_01)
     ASSERT_NE(context, nullptr);
     EXPECT_EQ(context->GetOutputDataType(0), expect_output_dtype);
 }
+
+// indexed_sizes 长度大于 x 的维度数时必须报错，否则会越过按 x 维度数开辟的缓冲区
+TEST_F(IndexTest, index_infershape_failed_indexed_sizes_longer_than_x_rank)
+{
+    vector<int64_t> indexed_sizes_data{0, 0, 1};
+    gert::InfershapeContextPara::TensorDescription x_shape({{16, 32}, {16, 32}}, ge::DT_FLOAT, ge::FORMAT_ND);
+    gert::InfershapeContextPara::TensorDescription indexed_sizes_shape({{3}, {3}}, ge::DT_INT64, ge::FORMAT_ND, true,
+                                                                       indexed_sizes_data.data());
+    gert::InfershapeContextPara::TensorDescription indexed_strides_shape({{1}, {1}}, ge::DT_INT64, ge::FORMAT_ND);
+    gert::InfershapeContextPara::TensorDescription indices_shape({{8}, {8}}, ge::DT_INT64, ge::FORMAT_ND);
+    gert::InfershapeContextPara::TensorDescription y({{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND);
+    gert::InfershapeContextPara infershapeContextPara(
+        "Index", {x_shape, indexed_sizes_shape, indexed_strides_shape, indices_shape}, {y}, {1, 1, 1, 1}, {1});
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_FAILED);
+}
+
+// indexed_sizes 全 0（没有任何维被索引）时算子退化为恒等：y 与 x 同形。
+// 该路径此前会对空 vector 取下标（broadShapeList[0]），属未定义行为。
+TEST_F(IndexTest, index_infershape_success_zero_indexed_axis_identity)
+{
+    vector<int64_t> indexed_sizes_data{0, 0};
+    gert::InfershapeContextPara::TensorDescription x_shape({{16, 32}, {16, 32}}, ge::DT_FLOAT, ge::FORMAT_ND);
+    gert::InfershapeContextPara::TensorDescription indexed_sizes_shape({{2}, {2}}, ge::DT_INT64, ge::FORMAT_ND, true,
+                                                                       indexed_sizes_data.data());
+    gert::InfershapeContextPara::TensorDescription indexed_strides_shape({{1}, {1}}, ge::DT_INT64, ge::FORMAT_ND);
+    gert::InfershapeContextPara::TensorDescription indices_shape({{8}, {8}}, ge::DT_INT64, ge::FORMAT_ND);
+    gert::InfershapeContextPara::TensorDescription y({{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND);
+    gert::InfershapeContextPara infershapeContextPara(
+        "Index", {x_shape, indexed_sizes_shape, indexed_strides_shape, indices_shape}, {y}, {1, 1, 1, 1}, {1});
+    std::vector<std::vector<int64_t>> expectOutputShape = {
+        {16, 32},
+    };
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_SUCCESS, expectOutputShape);
+}
