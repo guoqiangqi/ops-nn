@@ -191,11 +191,10 @@ __simd_callee__ inline void ProcessPerUpdateScalar(__ubuf__ T* resLocalAddr, Mic
 
 template <typename T, typename VGatherIndexDType, typename VGatherIndexDTypeInt, bool updatesIsScalar>
 __simd_vf__ inline void ComputeUpdatesSumRegbaseVf(__ubuf__ T* updatesLocalAddr,
-                                                   __ubuf__ int32_t* uniqueIdCountLocalAddr,
-                                                   __ubuf__ T* resLocalAddr, __ubuf__ T* resLocalBaseAddr,
-                                                   updateAddParams params, uint64_t cols, uint64_t colsAlign,
-                                                   uint32_t loopPerRow, uint32_t vfLenUpdate, T updateScalarValue,
-                                                   uint32_t uniqueIdNum)
+                                                   __ubuf__ int32_t* uniqueIdCountLocalAddr, __ubuf__ T* resLocalAddr,
+                                                   __ubuf__ T* resLocalBaseAddr, updateAddParams params, uint64_t cols,
+                                                   uint64_t colsAlign, uint32_t loopPerRow, uint32_t vfLenUpdate,
+                                                   T updateScalarValue, uint32_t uniqueIdNum)
 {
     int32_t sclar0 = 0;
     for (uint16_t i = 0; i < (uint16_t)uniqueIdNum; ++i) {
@@ -242,8 +241,8 @@ __aicore__ inline void ScatterAddSIMDSortSupportAtomicAdd<T, U, CAST_T, updatesI
 
     ComputeUpdatesSumRegbaseVf<T, VGatherIndexDType, VGatherIndexDTypeInt, updatesIsScalar>(
         (__ubuf__ T*)updatesLocal.GetPhyAddr(), (__ubuf__ int32_t*)uniqueIdCountLocal.GetPhyAddr(),
-        (__ubuf__ T*)resLocal.GetPhyAddr(), (__ubuf__ T*)resLocal.GetPhyAddr(), params, cols, colsAlign,
-        loopPerRow, vfLenUpdate_, updateScalarValue, uniqueIdNum);
+        (__ubuf__ T*)resLocal.GetPhyAddr(), (__ubuf__ T*)resLocal.GetPhyAddr(), params, cols, colsAlign, loopPerRow,
+        vfLenUpdate_, updateScalarValue, uniqueIdNum);
 
     outQueueRes_.EnQue<T>(resLocal);
     if constexpr (updatesIsScalar) {

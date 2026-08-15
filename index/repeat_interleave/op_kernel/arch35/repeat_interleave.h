@@ -35,7 +35,7 @@ __simd_vf__ inline void CopyOneCpToRepeatOutVf(__ubuf__ T* xInLocalPtr, __ubuf__
     AscendC::MicroAPI::RegTensor<T> inputRegTensor;
     AscendC::MicroAPI::LoadUnAlignPre(uIn, xInLocalPtr);
     AscendC::MicroAPI::LoadUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(inputRegTensor, uIn,
-                                                                                            xInLocalPtr, dataCount);
+                                                                                        xInLocalPtr, dataCount);
     for (uint16_t i = 0; i < repeatTimes; i++) {
         AscendC::MicroAPI::StoreUnAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
             xOutLocalPtr, inputRegTensor, uOut, dataCount);

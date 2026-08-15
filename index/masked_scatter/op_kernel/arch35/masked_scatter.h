@@ -45,9 +45,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_NUMS) inline void MaskedScatterS
 }
 
 template <typename T, typename U>
-__simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_NUMS) void MaskedScatterToUBSimt(
-    int64_t curLoopHandleData, U preCoreMaskSum, __ubuf__ T* x, __ubuf__ bool* mask, __gm__ T* updatesGm,
-    __ubuf__ T* y, __gm__ U* prefixSumGm)
+__simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_NUMS) void MaskedScatterToUBSimt(int64_t curLoopHandleData,
+                                                                                 U preCoreMaskSum, __ubuf__ T* x,
+                                                                                 __ubuf__ bool* mask,
+                                                                                 __gm__ T* updatesGm, __ubuf__ T* y,
+                                                                                 __gm__ U* prefixSumGm)
 {
     for (int64_t i = threadIdx.x; i < curLoopHandleData; i += blockDim.x) {
         if (mask[i] == 0) {
@@ -67,7 +69,7 @@ __simd_callee__ inline void CopyMaskToPrefixSumVf(__ubuf__ uint8_t* maskAddr, __
     auto prefixSumTmpAddr = prefixSumAddr;
     for (uint16_t i = 0; i < size0; ++i) {
         AscendC::MicroAPI::LoadAlign<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE,
-                                    MicroAPI::LoadDist::DIST_UNPACK4_B8>(mask, maskAddr, vfLen);
+                                     MicroAPI::LoadDist::DIST_UNPACK4_B8>(mask, maskAddr, vfLen);
         AscendC::MicroAPI::StoreAlign<int32_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
             prefixSumTmpAddr, (AscendC::MicroAPI::RegTensor<int32_t>&)mask, vfLen, p0);
     }

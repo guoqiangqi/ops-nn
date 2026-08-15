@@ -129,14 +129,14 @@ __aicore__ inline int32_t SegmentSumSimt<TX, Index>::GetUniqueSegIdCount(uint32_
                 AscendC::MicroAPI::Pack<AscendC::MicroAPI::HighLowPart::LOWEST>(maskHalf, cmpMask);
                 // vSQZ
                 AscendC::MicroAPI::Squeeze<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                                     maskHalf);
+                                                                                                  maskHalf);
             } else {
                 // vSQZ
                 AscendC::MicroAPI::Squeeze<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                                     cmpMask);
+                                                                                                  cmpMask);
             }
             AscendC::MicroAPI::StoreUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(segIdsPosAddr,
-                                                                                                          selReg, ureg);
+                                                                                                       selReg, ureg);
         }
         AscendC::MicroAPI::StoreUnAlignPost(segIdsPosAddr, ureg);
     }
@@ -146,9 +146,9 @@ __aicore__ inline int32_t SegmentSumSimt<TX, Index>::GetUniqueSegIdCount(uint32_
 template <typename TX, typename Index>
 __simt_vf__ __launch_bounds__(MAX_THREAD_NUM) inline void Compute(__gm__ TX* xAddr, __gm__ Index* segmentIdsAddr,
                                                                   __gm__ TX* outputAddr,
-                                                                  __ubuf__ uint32_t* uniqueIdPosAddr,
-                                                                  uint32_t colSize, uint32_t uniqueIdNum,
-                                                                  uint32_t baseOffset, uint32_t idsNum)
+                                                                  __ubuf__ uint32_t* uniqueIdPosAddr, uint32_t colSize,
+                                                                  uint32_t uniqueIdNum, uint32_t baseOffset,
+                                                                  uint32_t idsNum)
 {
     for (uint32_t i = threadIdx.y; i < uniqueIdNum; i += blockDim.y) {
         TX res = 0;

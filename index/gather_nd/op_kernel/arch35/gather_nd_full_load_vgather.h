@@ -161,7 +161,8 @@ __simd_vf__ inline void DealIndicesBoundVf(__ubuf__ int32_t* curIndicesAddr, __u
             if constexpr (NIS) {
                 AscendC::MicroAPI::Compare<int32_t, CMPMODE::LT>(tmpFixMask, tmpIndicesReg, zeroConstReg, preg);
                 AscendC::MicroAPI::Adds(tmpReg, tmpIndicesReg, tmpGatherDimSize, tmpFixMask);
-                AscendC::MicroAPI::Move<int32_t, AscendC::MicroAPI::MaskMergeMode::MERGING>(tmpIndicesReg, tmpReg, tmpFixMask);
+                AscendC::MicroAPI::Move<int32_t, AscendC::MicroAPI::MaskMergeMode::MERGING>(tmpIndicesReg, tmpReg,
+                                                                                            tmpFixMask);
             }
 
             AscendC::MicroAPI::Compare<int32_t, CMPMODE::LT>(tmpFixMask, tmpIndicesReg, zeroConstReg, preg);
@@ -333,8 +334,7 @@ __aicore__ inline void GatherNdAllLoadV<INDICES_T, NIS>::yProcess(int32_t indice
 template <typename INDICES_T, const bool NIS>
 __aicore__ inline void GatherNdAllLoadV<INDICES_T, NIS>::DealByVgather(int32_t indicesNumCurPro,
                                                                        __ubuf__ int32_t* curIndicesAddr,
-                                                                       __ubuf__ int8_t* xAddr,
-                                                                       __ubuf__ int8_t* yAddr)
+                                                                       __ubuf__ int8_t* xAddr, __ubuf__ int8_t* yAddr)
 {
     constexpr uint16_t b32DtypeSize = 4;
     uint32_t ubBlockSize = platform::GetUbBlockSize();

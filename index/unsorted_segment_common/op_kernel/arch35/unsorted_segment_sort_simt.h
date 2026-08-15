@@ -142,13 +142,13 @@ __simd_vf__ inline void KernelUnsortedSegmentSortSimt<TX, Index, SimtGatherFunc,
             AscendC::MicroAPI::MaskReg maskHalf;
             AscendC::MicroAPI::Pack<AscendC::MicroAPI::HighLowPart::LOWEST>(maskHalf, cmpMask);
             AscendC::MicroAPI::Squeeze<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                                 maskHalf);
+                                                                                              maskHalf);
         } else {
             AscendC::MicroAPI::Squeeze<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                                 cmpMask);
+                                                                                              cmpMask);
         }
-        AscendC::MicroAPI::StoreUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(cumSumAddr,
-                                                                                                      selReg, ureg);
+        AscendC::MicroAPI::StoreUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(cumSumAddr, selReg,
+                                                                                                   ureg);
     }
     AscendC::MicroAPI::StoreUnAlignPost(cumSumAddr, ureg);
 }

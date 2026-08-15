@@ -161,10 +161,10 @@ __simd_vf__ inline void CastToOriginVf(__ubuf__ CAST_T* srcAddr, __ubuf__ T* dst
         MicroAPI::LoadAlign<CAST_T, MicroAPI::LoadDist::DIST_NORM>(srcValue, srcAddr, srcReg);
         if constexpr (IsSameType<T, int16_t>::value) {
             MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_PACK_B32>(dstAddr, (MicroAPI::RegTensor<T>&)srcValue,
-                                                                      dstReg, preg);
+                                                                        dstReg, preg);
         } else {
             MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_PACK4_B32>(dstAddr, (MicroAPI::RegTensor<T>&)srcValue,
-                                                                       dstReg, preg);
+                                                                         dstReg, preg);
         }
     }
 }
@@ -184,11 +184,11 @@ __simd_callee__ inline void LoadOneTensorForDtypeInt(__ubuf__ T* input, MicroAPI
                                                      MicroAPI::MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, int8_t>::value) {
-        AscendC::MicroAPI::LoadAlign<int8_t, MicroAPI::LoadDist::DIST_UNPACK_B8>((MicroAPI::RegTensor<int8_t>&)(dst),
-                                                             ((__ubuf__ int8_t*)(input) + (offset)));
+        AscendC::MicroAPI::LoadAlign<int8_t, MicroAPI::LoadDist::DIST_UNPACK_B8>(
+            (MicroAPI::RegTensor<int8_t>&)(dst), ((__ubuf__ int8_t*)(input) + (offset)));
     } else if constexpr (IsSameType<T, bool>::value) {
         AscendC::MicroAPI::LoadAlign<bool, MicroAPI::LoadDist::DIST_UNPACK_B8>((MicroAPI::RegTensor<bool>&)(dst),
-                                                           ((__ubuf__ bool*)(input) + (offset)));
+                                                                               ((__ubuf__ bool*)(input) + (offset)));
     } else {
         AscendC::MicroAPI::LoadAlign(dst, ((__ubuf__ int16_t*)(input) + (offset)));
     }
@@ -199,11 +199,11 @@ __simd_callee__ inline void StoreOneTensorForDtypeInt(__ubuf__ T* output, MicroA
                                                       MicroAPI::MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, int8_t>::value) {
-        AscendC::MicroAPI::StoreAlign<int8_t, MicroAPI::StoreDist::DIST_PACK_B16>(((__ubuf__ int8_t*)output + offset),
-                                                             (MicroAPI::RegTensor<int8_t>&)src, preg);
+        AscendC::MicroAPI::StoreAlign<int8_t, MicroAPI::StoreDist::DIST_PACK_B16>(
+            ((__ubuf__ int8_t*)output + offset), (MicroAPI::RegTensor<int8_t>&)src, preg);
     } else if constexpr (IsSameType<T, bool>::value) {
         AscendC::MicroAPI::StoreAlign<bool, MicroAPI::StoreDist::DIST_PACK_B16>(((__ubuf__ bool*)output + offset),
-                                                           (MicroAPI::RegTensor<bool>&)src, preg);
+                                                                                (MicroAPI::RegTensor<bool>&)src, preg);
     } else {
         AscendC::MicroAPI::StoreAlign(((__ubuf__ int16_t*)output + offset), src, preg);
     }
@@ -346,7 +346,7 @@ public:
             AscendC::MicroAPI::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
             AscendC::MicroAPI::Pack<AscendC::MicroAPI::HighLowPart::LOWEST>(maskHalf, cmpMask);
             AscendC::MicroAPI::Squeeze<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                                 maskHalf);
+                                                                                              maskHalf);
             AscendC::MicroAPI::StoreUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                 uniqueIdCountsAddr, selReg, uOut);
         }
@@ -372,7 +372,7 @@ public:
             AscendC::MicroAPI::LoadUnAlign<CAST_T>(sortedIdxShiftOneReg, u0, startAddr - 1);
             AscendC::MicroAPI::Compare<CAST_T, CMPMODE::NE>(cmpMask, sortedIdxReg, sortedIdxShiftOneReg, maskReg);
             AscendC::MicroAPI::Squeeze<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                                 cmpMask);
+                                                                                              cmpMask);
             AscendC::MicroAPI::StoreUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                 uniqueIdCountsAddr, selReg, uOut);
         }
@@ -401,11 +401,11 @@ public:
             AscendC::MicroAPI::UnPack<AscendC::MicroAPI::HighLowPart::LOWEST>(maskDouble1, cmpMask);
             AscendC::MicroAPI::UnPack<AscendC::MicroAPI::HighLowPart::HIGHEST>(maskDouble2, cmpMask);
             AscendC::MicroAPI::Squeeze<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                                 maskDouble1);
+                                                                                              maskDouble1);
             AscendC::MicroAPI::StoreUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                 uniqueIdCountsAddr, selReg, uOut);
             AscendC::MicroAPI::Squeeze<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg2, orderReg2,
-                                                                                                 maskDouble2);
+                                                                                              maskDouble2);
             AscendC::MicroAPI::StoreUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                 uniqueIdCountsAddr, selReg2, uOut);
         }
@@ -441,19 +441,19 @@ public:
             AscendC::MicroAPI::UnPack<AscendC::MicroAPI::HighLowPart::LOWEST>(maskFour3, maskFour4);
             AscendC::MicroAPI::UnPack<AscendC::MicroAPI::HighLowPart::HIGHEST>(maskFour4, maskFour4);
             AscendC::MicroAPI::Squeeze<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                                 maskFour1);
+                                                                                              maskFour1);
             AscendC::MicroAPI::StoreUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                 uniqueIdCountsAddr, selReg, uOut);
             AscendC::MicroAPI::Squeeze<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg2, orderReg2,
-                                                                                                 maskFour2);
+                                                                                              maskFour2);
             AscendC::MicroAPI::StoreUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                 uniqueIdCountsAddr, selReg2, uOut);
             AscendC::MicroAPI::Squeeze<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg3, orderReg3,
-                                                                                                 maskFour3);
+                                                                                              maskFour3);
             AscendC::MicroAPI::StoreUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                 uniqueIdCountsAddr, selReg3, uOut);
             AscendC::MicroAPI::Squeeze<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg4, orderReg4,
-                                                                                                 maskFour4);
+                                                                                              maskFour4);
             AscendC::MicroAPI::StoreUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                 uniqueIdCountsAddr, selReg4, uOut);
         }
@@ -479,8 +479,7 @@ public:
     __aicore__ uint32_t inline ComputeUniqueIdNum(LocalTensor<CAST_T> indicesLocal,
                                                   LocalTensor<int32_t> uniqueIdCountLocal, int64_t dataLen)
     {
-        __ubuf__ CAST_T* indicesAddr = (__ubuf__ CAST_T*)indicesLocal[(UB_AGLIN_VALUE / sizeof(CAST_T))]
-                                                .GetPhyAddr();
+        __ubuf__ CAST_T* indicesAddr = (__ubuf__ CAST_T*)indicesLocal[(UB_AGLIN_VALUE / sizeof(CAST_T))].GetPhyAddr();
         __ubuf__ int32_t* uniqueIdCountsAddr = (__ubuf__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
 
         constexpr int64_t vfLen = platform::GetVRegSize() / sizeof(CAST_T);

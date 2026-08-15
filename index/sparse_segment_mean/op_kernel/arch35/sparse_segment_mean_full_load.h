@@ -177,8 +177,7 @@ __aicore__ inline void SparseSegmentMeanFullLoad<X_T, INDICES_T, SEGMENTIDS_T>::
     asc_vf_call<FullLoadOrderAddComputer<X_T, INDICES_T>>(
         dim3{threadNumX, threadNumY}, segOffsetBase_, curCoreSegments_, innerSize, gatherSize,
         (__ubuf__ X_T*)(xLocal.GetPhyAddr()), (__gm__ volatile X_T*)(yGm_.GetPhyAddr()),
-        (__gm__ uint32_t*)(workspaceSegmentOffset_.GetPhyAddr()),
-        (__ubuf__ INDICES_T*)(indicesTensor.GetPhyAddr()));
+        (__gm__ uint32_t*)(workspaceSegmentOffset_.GetPhyAddr()), (__ubuf__ INDICES_T*)(indicesTensor.GetPhyAddr()));
 }
 
 } // namespace SparseSegmentMeanNameSpace
