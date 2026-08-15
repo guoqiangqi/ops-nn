@@ -244,6 +244,45 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
     uint32_t curStepKb = self->ctx.curStepKb_;
     uint32_t l0aKIdx = 0;
     uint32_t l0bKIdx = 0;
+    if (self->ctx.kIter_ == 1) {
+        UpdateL1KParamsForSingleIter<Intf>(self, curStepKa, curStepKb);
+        ComputeL1A<Intf, ksCoutFullLoad>(self, 0, curDoutIdx, l0aKIdx);
+        ComputeL1B<Intf, ksCoutFullLoad>(self, 0, curInnerKdIdx, l0bKIdx);
+        ComputeL1APreLoad<Intf, ksCoutFullLoad>(self, 0, curDoutIdx, l0aKIdx);
+        ComputeL1BPreLoad<Intf, ksCoutFullLoad>(self, 0, curInnerKdIdx, l0bKIdx);
+        if (hasBias) {
+            ComputeBTBias<Intf>(self);
+        }
+
+        if ASCEND_IS_AIC_SCALAR {
+            WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
+            l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
+            l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
+            if (l0PingPongFlag) {
+                l0a = l0a[self->ctx.l0aPingPongAddr_];
+                l0b = l0b[self->ctx.l0bPingPongAddr_];
+            }
+            UpdateLoadToA2ParamsK<Intf>(self, l0aKIdx);
+            if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
+                ComputeL0AForKernelSplit<Intf>(self, l0aKIdx, curInnerKdIdx, curStepKa, l0a);
+            } else {
+                ComputeL0A<Intf>(self, l0aKIdx, curStepKa, l0a);
+            }
+        }
+
+        ComputeL0B<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, 0);
+        if ASCEND_IS_AIC_SCALAR {
+            SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
+            WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);
+            CalcParamsMmad<Intf>(self, 0, isFirstDk);
+            MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
+            SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
+
+            l0PingPongFlag ^= self->ctx.enableL0PingPong_;
+        }
+        return;
+    }
+
     for (uint64_t kIdx = 0; kIdx < self->ctx.kIter_; kIdx++) {
         UpdateL1KParams<Intf>(self, kIdx, curStepKa, curStepKb);
         ComputeL1A<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx);
@@ -282,9 +321,7 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
             l0PingPongFlag ^= self->ctx.enableL0PingPong_;
         }
 
-        if (kIdx + 1 < self->ctx.kIter_) {
-            CalcL0KIdx(l0aKIdx, l0bKIdx, curStepKa, curStepKb);
-        }
+        CalcL0KIdx(l0aKIdx, l0bKIdx, curStepKa, curStepKb);
     }
 }
 
