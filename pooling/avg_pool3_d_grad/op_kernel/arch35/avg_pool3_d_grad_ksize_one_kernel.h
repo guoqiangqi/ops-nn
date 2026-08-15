@@ -29,6 +29,7 @@ using namespace AscendC;
 using namespace AvgPool3DGrad;
 
 constexpr int64_t ZERO_BUF_BYTES = 8192;
+constexpr int64_t ZERO_OUTPUT_LOOP_ELEMS = 512;
 
 struct KsizeOneShapeInfo {
     uint32_t n = 0;
@@ -84,8 +85,7 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T>::FillZeroBuffer()
     __local_mem__ T* zeroAddr = (__local_mem__ T*)zeroLocal.GetPhyAddr();
     uint16_t repeatElm = platform::GetVRegSize() / sizeof(float32_t);
     uint16_t bufElems = static_cast<uint16_t>(ZERO_BUF_BYTES / sizeof(T));
-    uint16_t sreg = bufElems;
-    uint16_t repeatTimes = (bufElems + repeatElm - 1) / repeatElm;
+    uint16_t repeatTimes = ops::CeilDiv(bufElems, repeatElm);
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<T> zeroReg;
@@ -116,7 +116,7 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T>::ZeroOutput()
     if (coreNum <= 0) {
         return;
     }
-    int64_t perCore = (totalOutput + coreNum - 1) / coreNum;
+    int64_t perCore = ops::CeilDiv(totalOutput, coreNum);
     int64_t blockIdx = static_cast<int64_t>(GetBlockIdx());
     int64_t start = blockIdx * perCore;
     int64_t end = (blockIdx == coreNum - 1) ? totalOutput : start + perCore;
@@ -125,7 +125,7 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T>::ZeroOutput()
     }
 
     LocalTensor<T> zeroLocal = zeroBuf_.Get<T>();
-    const int64_t loopElems = 512;
+    const int64_t loopElems = ZERO_OUTPUT_LOOP_ELEMS;
     for (int64_t offset = start; offset < end; offset += loopElems) {
         int64_t chunkLen = (offset + loopElems > end) ? (end - offset) : loopElems;
         DataCopyExtParams extParams;
@@ -205,7 +205,7 @@ template <typename T>
 __aicore__ inline void AvgPool3DGradKsizeOne<T>::CopyInMultiRows(int64_t offset, const KsizeOneShapeInfo& inputInfo)
 {
     LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-    if (tilingData_->dataFormat == 0) {
+    if (tilingData_->dataFormat == FORMAT_NCDHW) {
         MultiCopyLoopInfo<DIGIT_FOUR> loopInfo;
         loopInfo.loopSize[ZERO] = inputInfo.width;
         loopInfo.loopSize[DIGIT_ONE] = inputInfo.height;
@@ -301,7 +301,7 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T>::ComputeAvg(uint32_t datalen)
     __local_mem__ T* dstAddr = (__local_mem__ T*)yLocal.GetPhyAddr();
 
     uint32_t repeatElm = platform::GetVRegSize() / sizeof(float32_t);
-    uint16_t loopNum = static_cast<uint16_t>((datalen + repeatElm - 1) / repeatElm);
+    uint16_t loopNum = static_cast<uint16_t>(ops::CeilDiv(datalen, repeatElm));
     float32_t divisor = static_cast<float32_t>(tilingData_->divisor);
     __VEC_SCOPE__
     {

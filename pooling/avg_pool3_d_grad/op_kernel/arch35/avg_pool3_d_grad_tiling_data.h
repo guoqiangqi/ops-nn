@@ -19,6 +19,9 @@
 
 namespace AvgPool3DGrad {
 
+constexpr int32_t FORMAT_NCDHW = 0;
+constexpr int32_t FORMAT_NDHWC = 1;
+
 class AvgPool3DGradNCDHWTilingData {
 public:
     int64_t ncTotal = 0;

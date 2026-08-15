@@ -31,8 +31,6 @@ static constexpr int64_t COEXISTING_QUANTITY = 2;
 static constexpr int64_t DIGIT_TWO = 2;
 static constexpr int64_t BLOCK_SPLIT_THRESHOLD = 1024;
 static constexpr int64_t MAX_CHANNEL = 256;
-static constexpr int32_t FORMAT_NCDHW = 0;
-static constexpr int32_t FORMAT_NDHWC = 1;
 
 void AvgPool3DGradKsizeOneTiling::InitializationVars()
 {
@@ -40,8 +38,8 @@ void AvgPool3DGradKsizeOneTiling::InitializationVars()
     availableUb_ = static_cast<int64_t>(ubSize - UB_RESERVED_SIZE) / inputData.dtypeSize;
     availableUb_ = availableUb_ / DOUBLE_BUFFER / COEXISTING_QUANTITY;
     availableUb_ -= oneBlockNum_;
-    int64_t alignedCol = Ops::Base::CeilAlign(inputData.channels, oneBlockNum_);
-    availableUb_ = availableUb_ / alignedCol;
+    alignedCol_ = Ops::Base::CeilAlign(inputData.channels, oneBlockNum_);
+    availableUb_ = availableUb_ / alignedCol_;
     if (inputData.inputFormat == ge::Format::FORMAT_NDHWC && inputData.channels != 1) {
         dataFormat_ = FORMAT_NDHWC;
     } else {
@@ -81,7 +79,7 @@ void AvgPool3DGradKsizeOneTiling::DoUBTilingSingle()
         outUbFactorD_ = inputData.gradShape[D_DIM];
         outUbFactorH_ = inputData.gradShape[H_DIM];
         outUbFactorW_ = inputData.gradShape[W_DIM];
-        nLoop_ = (inputData.batches + ubFactorN_ - 1) / ubFactorN_;
+        nLoop_ = Ops::Base::CeilDiv(inputData.batches, ubFactorN_);
         hLoop_ = 1;
         wLoop_ = 1;
         dLoop_ = 1;
@@ -95,7 +93,7 @@ void AvgPool3DGradKsizeOneTiling::DoUBTilingSingle()
         outUbFactorH_ = inputData.gradShape[H_DIM];
         outUbFactorW_ = inputData.gradShape[W_DIM];
         nLoop_ = inputData.batches;
-        dLoop_ = (inputData.gradShape[D_DIM] + outUbFactorD_ - 1) / outUbFactorD_;
+        dLoop_ = Ops::Base::CeilDiv(inputData.gradShape[D_DIM], outUbFactorD_);
         hLoop_ = 1;
         wLoop_ = 1;
         return;
@@ -109,7 +107,7 @@ void AvgPool3DGradKsizeOneTiling::DoUBTilingSingle()
         outUbFactorW_ = inputData.gradShape[W_DIM];
         nLoop_ = inputData.batches;
         dLoop_ = inputData.gradShape[D_DIM];
-        hLoop_ = (inputData.gradShape[H_DIM] + outUbFactorH_ - 1) / outUbFactorH_;
+        hLoop_ = Ops::Base::CeilDiv(inputData.gradShape[H_DIM], outUbFactorH_);
         wLoop_ = 1;
         return;
     }
@@ -121,7 +119,7 @@ void AvgPool3DGradKsizeOneTiling::DoUBTilingSingle()
     nLoop_ = inputData.batches;
     dLoop_ = inputData.gradShape[D_DIM];
     hLoop_ = inputData.gradShape[H_DIM];
-    wLoop_ = (inputData.gradShape[W_DIM] + outUbFactorW_ - 1) / outUbFactorW_;
+    wLoop_ = Ops::Base::CeilDiv(inputData.gradShape[W_DIM], outUbFactorW_);
     return;
 }
 
@@ -143,8 +141,7 @@ void AvgPool3DGradKsizeOneTiling::DoBlockTiling()
     blockFactor_ = totalLoop / static_cast<int64_t>(coreNum);
     blockTail_ = totalLoop - blockFactor_ * static_cast<int64_t>(coreNum);
     usedCoreNum_ = (blockFactor_ == 0) ? blockTail_ : static_cast<int64_t>(coreNum);
-    int64_t alignedCol = Ops::Base::CeilAlign(inputData.channels, oneBlockNum_);
-    inUbSize_ = Ops::Base::CeilAlign(ubFactorN_ * outUbFactorD_ * outUbFactorH_ * outUbFactorW_ * alignedCol,
+    inUbSize_ = Ops::Base::CeilAlign(ubFactorN_ * outUbFactorD_ * outUbFactorH_ * outUbFactorW_ * alignedCol_,
                                      oneBlockNum_);
 }
 

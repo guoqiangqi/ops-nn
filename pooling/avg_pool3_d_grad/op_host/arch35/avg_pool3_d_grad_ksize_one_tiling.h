@@ -46,6 +46,7 @@ private:
     void SetTilingData();
 
     int64_t oneBlockNum_ = 32;
+    int64_t alignedCol_ = 1;
     int64_t availableUb_ = 0;
     int64_t blockFactor_ = 0;
     int64_t blockTail_ = 0;
