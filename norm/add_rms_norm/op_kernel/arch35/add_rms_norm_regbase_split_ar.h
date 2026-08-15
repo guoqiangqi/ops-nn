@@ -74,19 +74,16 @@ public:
     {
         event_t evV2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         event_t evS2M3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
-        event_t evM2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
-        event_t evS2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+        event_t evM2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
 
         DoPass1PartialReduce(evV2S, evS2M3);
         SyncAll();
 
-        float rstdVal = ComputeRstd(evM2S, evV2S);
+        ComputeRstd(evM2V);
 
-        SetFlag<HardEvent::S_V>(evS2V);
-        WaitFlag<HardEvent::S_V>(evS2V);
-
+        PipeBarrier<PIPE_V>();
         CopyInGamma();
-        ComputeYAndOut(rstdVal);
+        ComputeYAndOut();
     }
 
 private:
@@ -158,52 +155,43 @@ private:
         WaitFlag<HardEvent::MTE3_S>(evM32S);
     }
 
-    __aicore__ inline float ComputeRstd(event_t evM2S, event_t evS2V)
+    __aicore__ inline void ComputeRstd(event_t evM2V)
     {
         int64_t groupCoreBase = rowIdx * rBlockNum;
         LocalTensor<float> comb = combBuf.Get<float>();
         DataCopyExtParams cpr{1, (uint32_t)(rBlockNum * sizeof(float)), 0, 0, 0};
         DataCopyPadExtParams<float> padr{false, 0, 0, 0};
         DataCopyPad(comb, wsGm[groupCoreBase], cpr, padr);
-        SetFlag<HardEvent::MTE2_S>(evM2S);
-        WaitFlag<HardEvent::MTE2_S>(evM2S);
+        SetFlag<HardEvent::MTE2_V>(evM2V);
+        WaitFlag<HardEvent::MTE2_V>(evM2V);
 
-        float gSum = 0.0f;
-        for (int64_t i = 0; i < static_cast<int64_t>(rBlockNum); i++) {
-            gSum += comb.GetValue(i);
-        }
-
-        float mean = gSum * avgFactor;
-        float meanEps = mean + epsilon;
-
-        LocalTensor<float> sbuf = rstdBuf.Get<float>();
         LocalTensor<float> onev = workBuf.Get<float>();
-        sbuf.SetValue(0, meanEps);
-        event_t evS2V2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-        SetFlag<HardEvent::S_V>(evS2V2);
-        WaitFlag<HardEvent::S_V>(evS2V2);
-        Duplicate(onev, 1.0f, VL_FP32);
-        PipeBarrier<PIPE_V>();
-        Sqrt(sbuf, sbuf, VL_FP32);
-        PipeBarrier<PIPE_V>();
-        Div(onev, onev, sbuf, VL_FP32);
-        PipeBarrier<PIPE_V>();
-        event_t evV2S2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-        SetFlag<HardEvent::V_S>(evV2S2);
-        WaitFlag<HardEvent::V_S>(evV2S2);
-        float rstdVal = onev.GetValue(0);
+        __local_mem__ float* combTmp = (__local_mem__ float*)comb.GetPhyAddr();
+        __local_mem__ float* oneTmp = (__local_mem__ float*)onev.GetPhyAddr();
+
+        __VEC_SCOPE__
+        {
+            RegTensor<float> combReg, sumReg, oneReg, rstdReg;
+            MaskReg pregLoop = UpdateMask<float>(static_cast<uint32_t>(rBlockNum));
+            MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
+
+            DataCopy(combReg, combTmp);
+            ReduceSum(sumReg, combReg, pregLoop);
+            Muls(sumReg, sumReg, avgFactor, pregMerge);
+            Adds(sumReg, sumReg, epsilon, pregMerge);
+            Sqrt(sumReg, sumReg, pregMerge);
+            Duplicate(oneReg, float(1.0), pregMerge);
+            Div(rstdReg, oneReg, sumReg, pregMerge);
+            DataCopy<float, StoreDist::DIST_NORM_B32>(oneTmp, rstdReg, pregMerge);
+        }
 
         if (rBlockIdx == 0) {
-            LocalTensor<float> rstdLocal = partBuf.Get<float>();
-            rstdLocal.SetValue(0, rstdVal);
-            event_t evS2M3r = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
-            SetFlag<HardEvent::S_MTE3>(evS2M3r);
-            WaitFlag<HardEvent::S_MTE3>(evS2M3r);
+            event_t evV2M3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+            SetFlag<HardEvent::V_MTE3>(evV2M3);
+            WaitFlag<HardEvent::V_MTE3>(evV2M3);
             DataCopyExtParams rpr{1, (uint32_t)(sizeof(float)), 0, 0, 0};
-            DataCopyPad(rstdGm, rstdLocal, rpr);
+            DataCopyPad(rstdGm, onev, rpr);
         }
-
-        return rstdVal;
     }
 
     __aicore__ inline void CopyInGamma()
@@ -215,7 +203,7 @@ private:
         inQueGamma.EnQue(gammaLocal);
     }
 
-    __aicore__ inline void ComputeYAndOut(float rstdVal)
+    __aicore__ inline void ComputeYAndOut()
     {
         LocalTensor<T> xOutLocal = outQueX.DeQue<T>();
         LocalTensor<float> xFp32 = xFp32Buf.Get<float>();
