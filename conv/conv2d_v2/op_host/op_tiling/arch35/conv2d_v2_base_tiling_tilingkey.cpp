@@ -211,7 +211,8 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
     bool dtypeOk = (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 || descInfo_.fMapDtype == ge::DataType::DT_BF16 ||
                     descInfo_.fMapDtype == ge::DataType::DT_FLOAT);
     if (flagInfo_.mSplitModeFlag && descInfo_.fMapFormat == ge::FORMAT_NCHW && paramInfo_.nodeType == "Conv2DV2" &&
-        flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV && dtypeOk) {
+        flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV && dtypeOk &&
+        static_cast<uint64_t>(tilingData_.get_singleCoreBatch()) == 1) {
         return CONV_SMALL_KERNEL;
     }
     return CONV_NOT_SMALL_KERNEL;
