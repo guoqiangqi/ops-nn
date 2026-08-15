@@ -41,7 +41,7 @@ public:
 
         int64_t blockIdx = GetBlockIdx();
         rowIdx = blockIdx / rBlockNum;
-        rBlockIdx = blockIdx % rBlockNum;
+        rBlockIdx = blockIdx - rowIdx * rBlockNum;
         curRStart = rBlockIdx * rBlockFactor;
         curRLen = (rBlockIdx == static_cast<int64_t>(rBlockNum) - 1) ? tailR : rBlockFactor;
 
@@ -61,7 +61,6 @@ public:
         pPipe->InitBuffer(outQueX, DOUBLE_BUFFER_NUM, rAlign * sizeof(T));
         pPipe->InitBuffer(inQueGamma, 1, rAlign * sizeof(T));
         pPipe->InitBuffer(xFp32Buf, rAlign * sizeof(float));
-        pPipe->InitBuffer(sqBuf, rAlign * sizeof(float));
         pPipe->InitBuffer(workBuf, (rAlign > VL_FP32 ? rAlign : VL_FP32) * sizeof(float));
         pPipe->InitBuffer(partBuf, BLOCK_SIZE);
         pPipe->InitBuffer(combBuf, rBlockNum * sizeof(float) + BLOCK_SIZE);
@@ -246,7 +245,6 @@ private:
     TQue<QuePosition::VECOUT, DOUBLE_BUFFER_NUM> outQueY;
     TQue<QuePosition::VECOUT, DOUBLE_BUFFER_NUM> outQueX;
     TBuf<TPosition::VECCALC> xFp32Buf;
-    TBuf<TPosition::VECCALC> sqBuf;
     TBuf<TPosition::VECCALC> workBuf;
     TBuf<TPosition::VECCALC> partBuf;
     TBuf<TPosition::VECCALC> combBuf;

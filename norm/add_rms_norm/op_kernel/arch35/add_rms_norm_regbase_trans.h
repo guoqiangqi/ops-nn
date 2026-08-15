@@ -32,8 +32,7 @@ class KernelAddRmsNormRegBaseTrans {
     static constexpr uint32_t BLOCK_SIZE = platform::GetUbBlockSize();
     static constexpr uint32_t VL_FP32 = platform::GetVRegSize() / sizeof(float);
 
-    static constexpr AscendC::RoundMode CAST_DOWN = IsSameType<T, bfloat16_t>::value ? AscendC::RoundMode::CAST_RINT :
-                                                                                       AscendC::RoundMode::CAST_NONE;
+    static constexpr AscendC::RoundMode CAST_DOWN = AscendC::RoundMode::CAST_RINT;
     static constexpr AscendC::RoundMode CAST_UP = AscendC::RoundMode::CAST_NONE;
 
 public:
