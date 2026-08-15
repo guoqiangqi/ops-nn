@@ -72,11 +72,9 @@ public:
 
     __aicore__ inline void Process()
     {
-        event_t evV2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-        event_t evS2M3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
         event_t evM2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
 
-        DoPass1PartialReduce(evV2S, evS2M3);
+        DoPass1PartialReduce();
         SyncAll();
 
         ComputeRstd(evM2V);
@@ -87,7 +85,7 @@ public:
     }
 
 private:
-    __aicore__ inline void DoPass1PartialReduce(event_t evV2S, event_t evS2M3)
+    __aicore__ inline void DoPass1PartialReduce()
     {
         LocalTensor<T> x1Local = inQueX1.AllocTensor<T>();
         LocalTensor<T> x2Local = inQueX2.AllocTensor<T>();
@@ -101,14 +99,14 @@ private:
         x2Local = inQueX2.DeQue<T>();
 
         LocalTensor<float> xFp32 = xFp32Buf.Get<float>();
-        LocalTensor<float> acc = accBuf.Get<float>();
+        LocalTensor<float> part = partBuf.Get<float>();
         LocalTensor<T> xOutLocal = outQueX.AllocTensor<T>();
 
         __local_mem__ T* x1InUb = (__local_mem__ T*)x1Local.GetPhyAddr();
         __local_mem__ T* x2InUb = (__local_mem__ T*)x2Local.GetPhyAddr();
         __local_mem__ T* xOutInUb = (__local_mem__ T*)xOutLocal.GetPhyAddr();
         __local_mem__ float* xFp32Tmp = (__local_mem__ float*)xFp32.GetPhyAddr();
-        __local_mem__ float* accTmp = (__local_mem__ float*)acc.GetPhyAddr();
+        __local_mem__ float* partTmp = (__local_mem__ float*)part.GetPhyAddr();
 
         uint32_t sreg = static_cast<uint32_t>(curRLen);
         uint16_t loopCount = (sreg + VL_FP32 - 1) / VL_FP32;
@@ -133,21 +131,16 @@ private:
                 ReduceSum(vMean, sqReg, pregLoop);
                 Add(totalSum, totalSum, vMean, pregMerge);
             }
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(accTmp, totalSum, pregMerge);
+            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(partTmp, totalSum, pregMerge);
         }
 
         outQueX.EnQue<T>(xOutLocal);
         inQueX1.FreeTensor(x1Local);
         inQueX2.FreeTensor(x2Local);
 
-        SetFlag<HardEvent::V_S>(evV2S);
-        WaitFlag<HardEvent::V_S>(evV2S);
-        float sqSum = acc.GetValue(0);
-
-        LocalTensor<float> part = partBuf.Get<float>();
-        part.SetValue(0, sqSum);
-        SetFlag<HardEvent::S_MTE3>(evS2M3);
-        WaitFlag<HardEvent::S_MTE3>(evS2M3);
+        event_t evV2M3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+        SetFlag<HardEvent::V_MTE3>(evV2M3);
+        WaitFlag<HardEvent::V_MTE3>(evV2M3);
         DataCopyExtParams cpp{1, (uint32_t)(sizeof(float)), 0, 0, 0};
         DataCopyPad(wsGm[GetBlockIdx()], part, cpp);
         event_t evM32S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
