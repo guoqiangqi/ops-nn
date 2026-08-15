@@ -14,6 +14,10 @@
  */
 
 #include "add_layer_norm_grad_tiling.h"
+#include "add_layer_norm_grad_tiling_arch35.h"
+#include "op_host/tiling_util.h"
+
+using Ops::NN::OpTiling::IsRegbaseSocVersion;
 
 namespace optiling {
 static constexpr uint32_t FLOAT_DTYPE_KEY = 1;
@@ -597,7 +601,23 @@ static ge::graphStatus TilingPrepare4AddLayerNormGrad(gert::TilingParseContext* 
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus TilingForAddLayerNormGrad(gert::TilingContext* context)
+{
+    if (IsRegbaseSocVersion(context)) {
+        return add_layer_norm_grad_arch35::Tiling4AddLayerNormGrad(context);
+    }
+    return Tiling4AddLayerNormGrad(context);
+}
+
+static ge::graphStatus TilingPrepareForAddLayerNormGrad(gert::TilingParseContext* context)
+{
+    if (IsRegbaseSocVersion(context)) {
+        return add_layer_norm_grad_arch35::TilingPrepare4AddLayerNormGrad(context);
+    }
+    return TilingPrepare4AddLayerNormGrad(context);
+}
+
 IMPL_OP_OPTILING(AddLayerNormGrad)
-    .Tiling(Tiling4AddLayerNormGrad)
-    .TilingParse<AddLayerNormGradCompileInfo>(TilingPrepare4AddLayerNormGrad);
+    .Tiling(TilingForAddLayerNormGrad)
+    .TilingParse<AddLayerNormGradCompileInfo>(TilingPrepareForAddLayerNormGrad);
 } // namespace optiling
