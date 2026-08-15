@@ -103,7 +103,17 @@ __global__ __aicore__ void ascend_quant_v2(GM_ADDR x, GM_ADDR scale, GM_ADDR off
                                            GM_ADDR tiling)
 {
 #if (__NPU_ARCH__ == 3510)
-    int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
+    // Scheme A: the float overflow-mode SPR only needs saving/restoring when the output dtype is a
+    // float8 type (fp8_e5m2 / fp8_e4m3fn / hifloat8) -- the only case SetFloatOverflowModeForRegbase()
+    // mutates it. For int8/int4/int32 outputs the save/restore is a dead pair of scalar SPR barriers on
+    // the hot path, so guard it out at compile time.
+    constexpr bool kNeedOverflowModeGuard = AscendC::IsSameType<DTYPE_Y, fp8_e5m2_t>::value ||
+                                            AscendC::IsSameType<DTYPE_Y, fp8_e4m3fn_t>::value ||
+                                            AscendC::IsSameType<DTYPE_Y, hifloat8_t>::value;
+    int64_t oriOverflowMode = 0;
+    if constexpr (kNeedOverflowModeGuard) {
+        oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
+    }
 #endif
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     if constexpr (perMode == TPL_PER_TENSOR) {
@@ -126,6 +136,8 @@ __global__ __aicore__ void ascend_quant_v2(GM_ADDR x, GM_ADDR scale, GM_ADDR off
         }
     }
 #if (__NPU_ARCH__ == 3510)
-    AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
+    if constexpr (kNeedOverflowModeGuard) {
+        AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
+    }
 #endif
 }

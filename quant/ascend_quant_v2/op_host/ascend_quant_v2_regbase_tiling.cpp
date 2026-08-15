@@ -542,7 +542,7 @@ void AscendQuantV2Regbase::CalcPerHeadTiling()
     int64_t shape1 = xInputShape_.GetDim(g_SecondShapeDim);
     int64_t shape2 = xInputShape_.GetDim(g_ThirdShapeDim);
     int64_t dtypeSize = ge::GetSizeByDataType(xDtype_);
-    OP_CHECK_IF(dtypeSize == 0, OP_LOGE(context_->GetNodeName(), "dtypeSize should not be zero."), return );
+    OP_CHECK_IF(dtypeSize == 0, OP_LOGE(context_->GetNodeName(), "dtypeSize should not be zero."), return);
 
     if (cacheLine_ == 0 || dtypeSize == 0) {
         return;
@@ -659,8 +659,12 @@ void AscendQuantV2Regbase::CalcTilingKey()
 
 void AscendQuantV2Regbase::WriteTilingData()
 {
-    OP_LOGD(context_->GetNodeName(), "coreNum:%ld, tilingKey:%lu", coreNum_, tilingKey_);
-    context_->SetBlockDim(coreNum_);
+    OP_LOGD(context_->GetNodeName(), "coreNum:%ld, actCoreNum:%ld, tilingKey:%lu", coreNum_, actCoreNum_, tilingKey_);
+    // Scheme A: launch only the cores that actually do work (actCoreNum_) instead of all vector cores
+    // (coreNum_). The kernel already returns early for blockIdx >= numCore(==actCoreNum_), so the extra
+    // (coreNum_ - actCoreNum_) cores only pay the entry prologue/epilogue SPR-barrier cost for nothing.
+    // Converging BlockDim to actCoreNum_ removes that idle-core overhead on small shapes.
+    context_->SetBlockDim(actCoreNum_ > 0 ? actCoreNum_ : coreNum_);
     context_->SetTilingKey(tilingKey_);
 
     OP_LOGD(context_->GetNodeName(), "hasOffset:%d, sqrtMode:%d, roundMode:%d, dstType:%d", hasOffset_, sqrtMode_,
