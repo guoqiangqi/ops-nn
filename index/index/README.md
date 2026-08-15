@@ -14,8 +14,8 @@
 ## 功能说明
 
 - 算子功能：按 `indices` 指定的下标对输入 `x` 进行多维高级索引（advanced indexing），取出对应坐标的数据得到输出 `y`。各输入与功能的关系如下：
-  - `indexed_sizes`：一维 INT64 张量，长度等于 `x` 的维度数，逐维标记 `x` 的每一维是否参与索引：取值为 `1` 表示该维由索引选择（消耗一个 `indices` 输入），取值大于 `1` 表示该维整体保留。
-  - `indexed_strides`：一维 INT64 张量，长度等于 `x` 的维度数，给出按索引取数时在 `x` 中每一维上的步长。
+  - `indexed_sizes`：一维 INT64 张量，逐维标记 `x` 的每一维是否参与索引：取值为 `1` 表示该维由索引选择（消耗一个 `indices` 输入），取值为 `0` 表示该维整体保留。长度不能大于 `x` 的维度数；短于 `x` 的维度数时，未覆盖的尾部维度按整体保留处理。
+  - `indexed_strides`：一维 INT64 张量，取值为输出 `y` 的 shape。该输入不参与取数计算，取数步长由 `x` 的 shape 推导。
   - `indices`：动态输入，个数等于 `indexed_sizes` 中取值为 `1` 的维度数量，作为对应被索引维度的下标；多个 `indices` 之间按广播规则对齐。
   - `y`：按上述规则从 `x` 中取出的数据，数据类型与 `x` 一致。
 
@@ -47,14 +47,14 @@
     <tr>
       <td>indexed_sizes</td>
       <td>输入</td>
-      <td>索引个数。</td>
+      <td>逐维标记x的每一维是否参与索引。</td>
       <td>INT64</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>indexed_strides</td>
       <td>输入</td>
-      <td>索引步长。</td>
+      <td>输出y的shape，不参与取数计算。</td>
       <td>INT64</td>
       <td>ND</td>
     </tr>

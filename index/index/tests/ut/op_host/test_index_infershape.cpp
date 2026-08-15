@@ -190,3 +190,81 @@ TEST_F(IndexTest, index_inferdtype_success_01)
     ASSERT_NE(context, nullptr);
     EXPECT_EQ(context->GetOutputDataType(0), expect_output_dtype);
 }
+// indexed_sizes 长度大于 x 的维度数时必须报错，否则会越过按 x 维度数开辟的缓冲区
+TEST_F(IndexTest, index_infershape_failed_indexed_sizes_longer_than_x_rank)
+{
+    gert::StorageShape x_shape = {{16, 32}, {16, 32}};
+    gert::StorageShape indexed_sizes_shape = {{1, 1, 1}, {1, 1, 1}};
+    gert::StorageShape indexed_strides_shape = {{1}, {1}};
+    gert::StorageShape indices_shape = {{8}, {8}};
+    gert::Shape y_shape = {{1}};
+
+    vector<int64_t> indexed_sizes_data{0, 0, 1};
+    size_t total_size = 0;
+    auto tensor_holder = gert::Tensor::CreateFollowing(indexed_sizes_shape.GetStorageShape().GetDimNum(), ge::DT_INT64,
+                                                       total_size);
+    auto tensor = reinterpret_cast<gert::Tensor*>(tensor_holder.get());
+    tensor->MutableStorageShape().AppendDim(indexed_sizes_shape.GetStorageShape().GetDimNum());
+    tensor->MutableOriginShape().AppendDim(indexed_sizes_shape.GetOriginShape().GetDimNum());
+    tensor->SetOriginFormat(ge::FORMAT_ND);
+    tensor->SetStorageFormat(ge::FORMAT_ND);
+    (void)memcpy_s(tensor->GetData<uint8_t>(), total_size - sizeof(gert::Tensor), indexed_sizes_data.data(),
+                   indexed_sizes_data.size() * sizeof(int64_t));
+
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Index")->infer_shape;
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(4, 1)
+                      .IrInstanceNum({1, 1, 1, 1})
+                      .InputShapes({&x_shape, tensor, &indexed_strides_shape, &indices_shape})
+                      .OutputShapes({&y_shape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
+}
+
+// indexed_sizes 全 0（K=0，没有任何维被索引）时算子退化为恒等：y 与 x 同形。
+// 该路径此前会对空 vector 取下标（broadShapeList[0]），属未定义行为。
+TEST_F(IndexTest, index_infershape_success_zero_indexed_axis_identity)
+{
+    gert::StorageShape x_shape = {{16, 32}, {16, 32}};
+    gert::StorageShape indexed_sizes_shape = {{1, 1}, {1, 1}};
+    gert::StorageShape indexed_strides_shape = {{1}, {1}};
+    gert::StorageShape indices_shape = {{8}, {8}};
+    gert::Shape y_shape = {{1}};
+    gert::Shape expect_y_shape = {{16, 32}};
+
+    vector<int64_t> indexed_sizes_data{0, 0};
+    size_t total_size = 0;
+    auto tensor_holder = gert::Tensor::CreateFollowing(indexed_sizes_shape.GetStorageShape().GetDimNum(), ge::DT_INT64,
+                                                       total_size);
+    auto tensor = reinterpret_cast<gert::Tensor*>(tensor_holder.get());
+    tensor->MutableStorageShape().AppendDim(indexed_sizes_shape.GetStorageShape().GetDimNum());
+    tensor->MutableOriginShape().AppendDim(indexed_sizes_shape.GetOriginShape().GetDimNum());
+    tensor->SetOriginFormat(ge::FORMAT_ND);
+    tensor->SetStorageFormat(ge::FORMAT_ND);
+    (void)memcpy_s(tensor->GetData<uint8_t>(), total_size - sizeof(gert::Tensor), indexed_sizes_data.data(),
+                   indexed_sizes_data.size() * sizeof(int64_t));
+
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Index")->infer_shape;
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(4, 1)
+                      .IrInstanceNum({1, 1, 1, 1})
+                      .InputShapes({&x_shape, tensor, &indexed_strides_shape, &indices_shape})
+                      .OutputShapes({&y_shape})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .Build();
+
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
+    ASSERT_NE(context, nullptr);
+    EXPECT_EQ(*context->GetOutputShape(0), expect_y_shape);
+}

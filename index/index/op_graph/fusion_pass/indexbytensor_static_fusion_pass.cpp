@@ -48,6 +48,23 @@ static bool IsDynamicShape(const std::vector<int64_t>& dims)
     return std::any_of(dims.begin(), dims.end(), [](int64_t d) { return d < 0; });
 }
 
+// Index 只在 Ascend950 注册 AICore 实现，因此该改写只允许在 Ascend950 生效，
+// 其余平台保持 IndexByTensor 原有的处理链路不变
+static bool IsPlatformSupported()
+{
+    PlatformInfo platformInfo;
+    OptionalInfo optionalInfo;
+    OP_LOGE_IF(PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
+               false, kPassName.c_str(), "Get platform_info failed.");
+    const std::string soc = platformInfo.str_info.short_soc_version;
+    OPS_LOG_D(kPassName.c_str(), "Platform short soc: %s", soc.c_str());
+    if (soc != "Ascend950") {
+        OPS_LOG_D(kPassName.c_str(), "Platform is not supported, only work on Ascend950.");
+        return false;
+    }
+    return true;
+}
+
 // 判断节点是否为 IndexByTensor 且满足替换条件
 static bool MeetRequirements(const GNode& node)
 {
@@ -98,6 +115,29 @@ static bool MeetRequirements(const GNode& node)
 
     if (node.GetOutputsSize() != 1) {
         OPS_LOG_D(kPassName.c_str(), "IndexByTensor should have exactly 1 output, got %zu.", node.GetOutputsSize());
+        return false;
+    }
+
+    // indices_mask 被原样透传给 Index 的 indexed_sizes，二者语义一致：逐维标记 x 的该维是否被索引。
+    // 下面三项不满足时保持 IndexByTensor 不变，由既有 ACLNN fallback 处理，此处不放宽也不收窄语义。
+    if (indicesMask.size() > xDims.size()) {
+        OPS_LOG_D(kPassName.c_str(), "Skip because indices_mask length %zu is greater than the rank of x %zu.",
+                  indicesMask.size(), xDims.size());
+        return false;
+    }
+
+    if (std::any_of(indicesMask.begin(), indicesMask.end(), [](int64_t m) { return m != 0 && m != 1; })) {
+        OPS_LOG_D(kPassName.c_str(), "Skip because indices_mask contains a value other than 0 or 1.");
+        return false;
+    }
+
+    auto maskOneNum = static_cast<size_t>(std::count(indicesMask.begin(), indicesMask.end(), 1));
+    size_t indicesCount = node.GetInputsSize() - 1;
+    if (maskOneNum != indicesCount) {
+        OPS_LOG_D(kPassName.c_str(),
+                  "Skip because the number of ones in indices_mask %zu does not match the number "
+                  "of indices %zu.",
+                  maskOneNum, indicesCount);
         return false;
     }
 
@@ -179,8 +219,15 @@ static GraphUniqPtr Replacement(const GNode& matchedNode)
         rIndices.push_back(rIdx);
     }
 
+    // indexed_sizes 与 indices_mask 语义一致：逐维标记 x 的该维是否被索引
     auto rIndexedSizes = replaceGraphBuilder.CreateVector(indicesMask);
-    auto rIndexedStrides = replaceGraphBuilder.CreateVector(indicesMask);
+    // indexed_strides 填输出 y 的 shape，与 aclnnIndex 构造 Index 输入的方式保持一致
+    TensorDesc yDesc;
+    if (matchedNode.GetOutputDesc(0, yDesc) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "Failed to get output y desc in Replacement.");
+        return nullptr;
+    }
+    auto rIndexedStrides = replaceGraphBuilder.CreateVector(yDesc.GetShape().GetDims());
     auto indexOutput = es::Index(rX, rIndexedSizes, rIndexedStrides, rIndices);
 
     SetProducerOutputDesc(rX.GetProducer(), xDtype, xShape, xFormat);
@@ -280,6 +327,14 @@ static bool FindIndexByTensorNodes(const GraphPtr& graph, std::vector<GNode>& ma
 Status IndexByTensorStaticFusionPass::Run(GraphPtr& graph, CustomPassContext& passContext)
 {
     OPS_LOG_D(kPassName.c_str(), "Enter IndexByTensorStaticFusionPass::Run");
+
+    if (!IsPlatformSupported()) {
+        return GRAPH_NOT_CHANGED;
+    }
+
+    // Replace 内部会经 GraphFuseInspectorUtils::ReportFuse 上报融合结果，pass name 为空时会被拒绝。
+    // 与同仓惯例一致（matmul_biasadd_fusion_pass.cpp:457 亦在平台门控之后、遍历之前设置）。
+    passContext.SetPassName(kPassName.c_str());
 
     // 备份原图用于回退
     Graph originGraph = *graph;

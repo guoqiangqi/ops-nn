@@ -215,8 +215,17 @@ static ge::graphStatus InferShape4Index(gert::InferShapeContext* context)
     auto sizes_tensor = context->GetInputTensor(IDX_SIZES);
     OP_CHECK_NULL_WITH_CONTEXT(context, sizes_tensor);
     const int64_t* indexed_sizes = sizes_tensor->GetData<int64_t>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, indexed_sizes);
     vector<int64_t> indexed_sizes_vec(xDimNum, 0);
     int64_t indexed_sizes_num = sizes_tensor->GetShapeSize();
+    // indexed_sizes 逐维标记 x 的该维是否被索引，其长度不能超过 x 的维度数，
+    // 否则下面按 indexed_sizes_num 遍历时会越过 indexed_sizes_vec 的边界
+    if (indexed_sizes_num > static_cast<int64_t>(xDimNum)) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            context->GetNodeName(), "indexed_sizes", std::to_string(indexed_sizes_num).c_str(),
+            ("the length must not be greater than the rank of x " + std::to_string(xDimNum)).c_str());
+        return GRAPH_FAILED;
+    }
     int indicesIdx = IDX_INDICES_START;
     vector<vector<int64_t>> indicesShapeList;
     for (int64_t i = 0; i < indexed_sizes_num; i++) {
@@ -239,8 +248,13 @@ static ge::graphStatus InferShape4Index(gert::InferShapeContext* context)
         return GRAPH_FAILED;
     }
     auto broadShapeList = BroadcastAllShapes(indicesShapeList);
-    OP_LOGD(context->GetNodeName(), "calculate broadShape = %s", VectorToString(broadShapeList[0]).c_str());
-    auto outputShape = ComputeOutputShape(xShape, indexed_sizes_vec, broadShapeList[0]);
+    // indexed_sizes 全 0（没有任何维被索引）时不存在参与广播的 indices，indicesShapeList 与
+    // broadShapeList 均为空。此时算子退化为恒等（y 与 x 同形），ComputeOutputShape 传入空的
+    // 广播 shape 即可得到 xShape。必须先判空：直接取 broadShapeList[0] 是对空 vector 取下标，
+    // 属未定义行为。
+    const vector<int64_t> broadShape = broadShapeList.empty() ? vector<int64_t>() : broadShapeList[0];
+    OP_LOGD(context->GetNodeName(), "calculate broadShape = %s", VectorToString(broadShape).c_str());
+    auto outputShape = ComputeOutputShape(xShape, indexed_sizes_vec, broadShape);
     OP_LOGD(context->GetNodeName(), "calculate outputShape = %s", VectorToString(outputShape).c_str());
 
     auto yShape = context->GetOutputShape(IDX_Y);
