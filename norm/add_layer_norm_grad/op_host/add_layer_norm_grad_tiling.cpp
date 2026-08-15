@@ -14,6 +14,10 @@
  */
 
 #include "add_layer_norm_grad_tiling.h"
+#include "op_host/tiling_util.h"
+#include <fstream>
+
+using Ops::NN::OpTiling::IsRegbaseSocVersion;
 
 namespace optiling {
 static constexpr uint32_t FLOAT_DTYPE_KEY = 1;
@@ -345,10 +349,13 @@ bool BasicCheck(const gert::TilingContext* context, TilingStruct& tilingStruct, 
         return false;
     }
     uint32_t gammaDims = gammaShape->GetStorageShape().GetDimNum();
+    uint32_t dyDimNum = dyShape->GetStorageShape().GetDimNum();
     uint32_t numLastDim = 1;
     for (uint32_t i = 0; i < gammaDims; i++) {
         numLastDim *= gammaShape->GetStorageShape().GetDim(i);
     }
+    OP_LOGI(context, "[AddLayerNormGrad-CheckShape] gammaDims=%u dyDimNum=%u numLastDim=%u", gammaDims, dyDimNum,
+            numLastDim);
 
     uint32_t inputYDim = 1;
     for (uint32_t i = 0; i < dyShape->GetStorageShape().GetDimNum(); i++) {
@@ -517,6 +524,24 @@ static inline void SetSocInfo(gert::TilingContext* context, uint64_t& maxUbSize,
 
 static ge::graphStatus Tiling4AddLayerNormGrad(gert::TilingContext* context)
 {
+    // 标记文件：验证 tiling 函数是否被调用
+    {
+        std::ofstream f("/tmp/tiling4_addlayernormgrad_called.log", std::ios::app);
+        if (f.is_open()) {
+            auto dyShape0 = context->GetInputShape(0);
+            auto gammaShape0 = context->GetInputShape(5);
+            f << "Tiling4AddLayerNormGrad called: dyDimNum=" << dyShape0->GetStorageShape().GetDimNum()
+              << " gammaDims=" << gammaShape0->GetStorageShape().GetDimNum();
+            for (uint32_t i = 0; i < dyShape0->GetStorageShape().GetDimNum(); i++) {
+                f << " dy[" << i << "]=" << dyShape0->GetStorageShape().GetDim(i);
+            }
+            for (uint32_t i = 0; i < gammaShape0->GetStorageShape().GetDimNum(); i++) {
+                f << " gamma[" << i << "]=" << gammaShape0->GetStorageShape().GetDim(i);
+            }
+            f << std::endl;
+            f.close();
+        }
+    }
     AddLayerNormGradTilingData tiling;
     TilingStruct tilingStruct;
     OP_LOGD(context, "Begin to do Tiling4AddLayerNormGrad");
@@ -526,6 +551,7 @@ static ge::graphStatus Tiling4AddLayerNormGrad(gert::TilingContext* context)
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(!CheckInputOutputShape(context), OP_LOGE(context, "Input shape is Invaild."), return ge::GRAPH_FAILED);
     const gert::StorageShape* dyShape = context->GetInputShape(0);
+    const gert::StorageShape* rstdShape = context->GetInputShape(3);
     const gert::StorageShape* gammaShape = context->GetInputShape(5);
     auto dyTensor = context->GetInputDesc(0);
     auto dyDataType = dyTensor->GetDataType();
@@ -535,8 +561,20 @@ static ge::graphStatus Tiling4AddLayerNormGrad(gert::TilingContext* context)
                 return ge::GRAPH_FAILED);
     uint32_t numFirstDim = 1;
     uint32_t gammaDims = gammaShape->GetStorageShape().GetDimNum();
-    for (uint32_t i = 0; i < dyShape->GetStorageShape().GetDimNum() - gammaDims; i++) {
+    uint32_t dyDimNum = dyShape->GetStorageShape().GetDimNum();
+    // numFirstDim = product(dy[:-gammaDims])，与 CPU 的 dy.reshape(-1, product(gamma)) 一致
+    for (uint32_t i = 0; i < dyDimNum - gammaDims; i++) {
         numFirstDim *= dyShape->GetStorageShape().GetDim(i);
+    }
+    OP_LOGI(context, "[AddLayerNormGrad] gammaDims=%u dyDimNum=%u numFirstDim=%u numLastDim=%u", gammaDims, dyDimNum,
+            numFirstDim, tilingStruct.numLastDim);
+    {
+        std::ofstream f("/tmp/tiling4_addlayernormgrad_called.log", std::ios::app);
+        if (f.is_open()) {
+            f << "  gammaDims=" << gammaDims << " numFirstDim=" << numFirstDim
+              << " numLastDim=" << tilingStruct.numLastDim << std::endl;
+            f.close();
+        }
     }
 
     uint64_t maxUbSize;
@@ -570,8 +608,12 @@ static ge::graphStatus Tiling4AddLayerNormGrad(gert::TilingContext* context)
     tilingStruct.isDeterministicKey = context->GetDeterministic();
 
     SetTiling(tilingStruct, tiling, numCore, numFirstDim, tilingKeyParam.roundUpNumLastDimDtype);
+    // rstd元素数：标量广播时为1，与dy同shape时为numFirstDim
+    uint32_t rstdElemNum = rstdShape->GetStorageShape().GetShapeSize();
+    tiling.set_rstdElemNum(rstdElemNum);
+    OP_LOGI("[AddLayerNormGrad]", "[rstdElemNum]: %u", rstdElemNum);
     context->SetTilingKey(tilingKeyParam.tilingKey);
-    context->SetBlockDim(maxCoreNum);
+    context->SetBlockDim(numCore);
 
     TilingLog(tiling, tilingKeyParam.tilingKey);
 
@@ -594,6 +636,12 @@ static ge::graphStatus TilingPrepare4AddLayerNormGrad(gert::TilingParseContext* 
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
+    uint64_t ubSizePlatForm = 0;
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
+    compileInfo->ubSizePlatForm = ubSizePlatForm;
+    compileInfo->isRegBase = IsRegbaseSocVersion(context);
     return ge::GRAPH_SUCCESS;
 }
 
