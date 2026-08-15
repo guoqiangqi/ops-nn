@@ -59,8 +59,8 @@ private:
     SwigluGroupGradTilingData* tiling = nullptr;
     ge::DataType gradYDtype = ge::DT_UNDEFINED;
     int64_t totalRows_ = 1;
-    int64_t dim2H_ = 1;
-    int64_t H_ = 1;
+    int64_t doubleHiddenSize_ = 1;
+    int64_t hiddenSize_ = 1;
     int64_t isWeight_ = 0;
     int64_t isYOrigin_ = 0;
     int64_t isGroupIndex_ = 0;
