@@ -349,7 +349,6 @@ aclnnStatus aclnnGemm(
     - out的数据类型为FLOAT32时，矩阵乘使用FLOAT32累加，beta×C、alpha×(A@B)以及两部分相加的中间结果均使用FLOAT32，最终结果以FLOAT32写入out。
     - out的数据类型为FLOAT16或BFLOAT16且cubeMathType=4时，上述中间结果使用FLOAT32，最终结果转换为out指定的数据类型。
     - out的数据类型为FLOAT16或BFLOAT16且cubeMathType不为4时，中间结果不会转换为FLOAT32。
-    - C的shape为[1, n]且alpha=1、beta=1时，C可作为矩阵乘的bias输入，加法在矩阵乘内部完成。
 <!-- end id13 -->
 
 <!-- npu="910,310p" id9 -->
