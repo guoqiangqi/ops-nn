@@ -32,6 +32,14 @@ int8_t GetCubeMathTypeWithPassthrough()
     return passthroughCubeMathType >= 0 ? passthroughCubeMathType : cubeMathType;
 }
 
+c10::optional<at::Scalar> ToOptionalFloatScalar(const c10::optional<double>& value)
+{
+    if (!value.has_value()) {
+        return {};
+    }
+    return at::Scalar(static_cast<float>(value.value()));
+}
+
 bool NeedFusedAddMulHighPrecision(const at::Tensor& x, const at::Tensor& x2, const c10::optional<at::Tensor>& x3,
                                   c10::string_view fusedOpType)
 {
@@ -86,8 +94,8 @@ void CheckFusedMatmulInputs(const at::Tensor& x, const at::Tensor& x2, const c10
 } // namespace
 
 at::Tensor fused_matmul(const at::Tensor& x, const at::Tensor& x2, const c10::optional<at::Tensor>& bias,
-                        const c10::optional<at::Tensor>& x3, const c10::optional<at::Scalar>& alpha,
-                        const c10::optional<at::Scalar>& beta, c10::string_view fusedOpType)
+                        const c10::optional<at::Tensor>& x3, const c10::optional<double>& alpha,
+                        const c10::optional<double>& beta, c10::string_view fusedOpType)
 {
     TORCH_CHECK(fusedOpType.size() <= FUSED_TYPE_ARRAY_SIZE, "the length of fused_op_type cannot be greater than ",
                 FUSED_TYPE_ARRAY_SIZE);
@@ -101,7 +109,9 @@ at::Tensor fused_matmul(const at::Tensor& x, const at::Tensor& x2, const c10::op
     if (NeedFusedAddMulHighPrecision(x, x2, x3, fusedOpType)) {
         cubeMathType = USE_FP32_ADD;
     }
-    ACLNN_CMD(aclnnFusedMatmulV2, x, x2, bias, x3, alpha, beta, fusedOpTypeString, cubeMathType, y);
+    const auto alphaScalar = ToOptionalFloatScalar(alpha);
+    const auto betaScalar = ToOptionalFloatScalar(beta);
+    ACLNN_CMD(aclnnFusedMatmulV2, x, x2, bias, x3, alphaScalar, betaScalar, fusedOpTypeString, cubeMathType, y);
     return y;
 }
 
