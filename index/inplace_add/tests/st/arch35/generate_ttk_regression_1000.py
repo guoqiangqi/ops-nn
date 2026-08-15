@@ -27,11 +27,11 @@ The added 500 target the behaviour the first 500 left untouched:
   overflow branch and the ``INT_MIN`` branch were dead. Constant data ranges
   (``lo == hi``) pin the exact operand pair that reaches them.
 * **Core scheduling boundaries** (``core_*``). ``inplace_add_tiling.cpp`` computes
-  ``perCoreWork = max(ceil(totalWork / coreNum), 1024)`` and
-  ``perCoreN = ceil(N / needCoreNum)``. Cases sit on ``totalWork`` = 1024 exactly,
-  just past it, and far past it; and on ``N < needCoreNum``, where the kernel's
-  ``startRow >= endRow`` early return fires on most cores - a path with no
-  representative before.
+  ``perCoreWork = max(ceil(totalWork / coreNum), 1024)`` and derives
+  ``needCoreNum`` from it. Cases sit on ``totalWork`` = 1024 exactly, just past
+  it, and far past it; and on ``N < needCoreNum``, where the kernel's flat,
+  512B-aligned slice clamps ``start`` to ``total`` on the trailing cores so they
+  copy nothing - a path with no representative before.
 * **Complex row size** (``crow_*``). ``rowSize = innerSize * ELEMENTS_PER_VALUE`` and
   the SIMT loop strides by ``THREAD_NUM = 1024``. For complex dtypes the component
   count is 2, so the loop boundary lands at ``innerSize`` 512, not 1024. The first
@@ -296,7 +296,8 @@ def add_wrap_family(cases: list[Case]) -> None:
 # ---------------------------------------------------------------------------
 
 # (N, K, innerSize, note). totalWork = (N + K) * innerSize decides needCoreNum;
-# perCoreN = ceil(N / needCoreNum) decides how many cores find work at all.
+# the kernel then splits N * rowSize flatly across those cores, so how many of
+# them find work depends on the 512B-aligned slice, not on a row count.
 CORE_SHAPES = (
     (1, 1, 512, "totalWork exactly MIN_ELEMENTS_PER_CORE=1024, single core"),
     (1, 1, 513, "totalWork just over 1024; second core has no row to own"),
@@ -454,16 +455,85 @@ def add_rank1_family(cases: list[Case]) -> None:
 # ---------------------------------------------------------------------------
 
 RANDOM_INNER_POOL = (
-    1, 2, 3, 5, 7, 8, 15, 16, 17, 31, 32, 33, 63, 64, 65, 96, 127, 128, 129,
-    192, 255, 256, 257, 384, 511, 512, 513, 768, 1023, 1024, 1025, 1536,
-    2047, 2048, 2051, 3072, 4096,
+    1,
+    2,
+    3,
+    5,
+    7,
+    8,
+    15,
+    16,
+    17,
+    31,
+    32,
+    33,
+    63,
+    64,
+    65,
+    96,
+    127,
+    128,
+    129,
+    192,
+    255,
+    256,
+    257,
+    384,
+    511,
+    512,
+    513,
+    768,
+    1023,
+    1024,
+    1025,
+    1536,
+    2047,
+    2048,
+    2051,
+    3072,
+    4096,
 )
 RANDOM_N_POOL = (
-    1, 2, 3, 5, 8, 13, 17, 24, 31, 32, 48, 63, 64, 96, 127, 128, 192, 255,
-    256, 384, 511, 512, 768, 1023, 1024, 1536, 2048, 3072, 4096, 8192,
+    1,
+    2,
+    3,
+    5,
+    8,
+    13,
+    17,
+    24,
+    31,
+    32,
+    48,
+    63,
+    64,
+    96,
+    127,
+    128,
+    192,
+    255,
+    256,
+    384,
+    511,
+    512,
+    768,
+    1023,
+    1024,
+    1536,
+    2048,
+    3072,
+    4096,
+    8192,
 )
 # Only patterns whose generated indices stay unique after normalization.
-RANDOM_PATTERNS = ("sequential", "spread", "reverse", "negative", "wrapped", "first_last")
+RANDOM_PATTERNS = (
+    "sequential",
+    "spread",
+    "reverse",
+    "negative",
+    "wrapped",
+    "first_last",
+)
 
 
 def add_random_family(cases: list[Case]) -> None:
@@ -502,7 +572,9 @@ def build_extended_cases() -> list[Case]:
     """Return all 1000 cases: the original 500 unchanged, then 500 new ones."""
     cases = build_cases()
     if len(cases) != 500:
-        raise AssertionError(f"imported base suite must hold 500 cases, got {len(cases)}")
+        raise AssertionError(
+            f"imported base suite must hold 500 cases, got {len(cases)}"
+        )
     baseline = [case.name for case in cases]
 
     add_perf_band(cases)
@@ -594,9 +666,7 @@ def validate_full(cases: list[Case]) -> dict[str, object]:
         "pattern_counts": dict(sorted(pattern_counts.items())),
         "new_family_counts": {
             "perf_band": len(perf_cases),
-            "integer_wrap": sum(
-                case.pattern.startswith("wrap_") for case in new_cases
-            ),
+            "integer_wrap": sum(case.pattern.startswith("wrap_") for case in new_cases),
             "core_scheduling": sum(
                 case.pattern.startswith("core_") for case in new_cases
             ),
@@ -609,9 +679,7 @@ def validate_full(cases: list[Case]) -> dict[str, object]:
             "float_dynamic_range": sum(
                 case.pattern == "fwide_first_last" for case in new_cases
             ),
-            "random_sweep": sum(
-                case.pattern.startswith("rand_") for case in new_cases
-            ),
+            "random_sweep": sum(case.pattern.startswith("rand_") for case in new_cases),
         },
         "inner_sizes": len({case.inner_size for case in cases}),
         "n_values": len({case.n for case in cases}),

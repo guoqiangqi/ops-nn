@@ -10,6 +10,25 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+"""InplaceAdd multi-path golden in the TestSpec format.
+
+The operator copies ``x`` into ``y`` and then accumulates ``v`` into the rows
+``indices`` selects, after normalizing every index modulo the first dimension:
+
+    row_j = ((indices_j % N) + N) % N
+    y[row_j, ...] += v[j, ...]
+
+Only one registration key is needed: kernel and GEIR both resolve the snake-case
+operator name and share :class:`InplaceAddKernelSpec`.  The legacy ``__golden__``
+entry remains available and calls the same Torch computation core.
+
+The reference math uses the Torch competitor operators (``torch.index_add`` for
+the true value, ``Tensor.index_put_(accumulate=True)`` for the independent
+third-party leg) rather than a NumPy formula, so the two paths cannot share a
+misreading of the contract.  Both are single native-dtype adds per output
+element, which is what the kernel performs, so no promotion is applied.
+"""
+
 import numpy as np
 import torch
 
@@ -189,10 +208,14 @@ def inplace_add_golden(x, indices, v, *args, **kwargs):
     return _inplace_add_golden_compute(x, indices, v)
 
 
-# Not registered in __spec__:
-# - aclnn/e2e/ONNX: no public aclnn API, torch_npu binding, or ONNX parser is delivered.
-#   The existing aclnnInplaceAdd is element-wise/broadcast Add, a different semantic.
-# - TensorFlow parser and AInplaceAddFusionPass are validated as framework/graph routes,
-#   not as TestSpec api_name entries.
+# 【不存在】ACLNN 通路：op_host/ 下无 op_api 目录、docs/ 下无 aclnnInplaceAdd.md，
+# 本算子不交付 aclnn 接口；同名 aclnnInplaceAdd 是逐元素/Broadcast 的 self += alpha * other，
+# 与按索引行更新的语义不同，不能拿来顶替。
+# 【不存在】e2e 通路：torch_npu 二进制里确有 aclnnInplaceAdd 符号，但它属于上面那个
+# 逐元素算子（torch.Tensor.add_ 的落点），是同名不同算子；torch 侧没有任何入口能派发到
+# 本算子，故不注册 e2e 通路。
+# 【不存在】ONNX 通路：framework/ 下只有 TensorFlow parser，无 ONNX parser。
+# 注：TensorFlow parser 与 AInplaceAddFusionPass 是框架/图侧通路，按框架用例验证，
+# 不作为 TestSpec 的 api_name 注册项。
 # customize_inputs is not declared here: deterministic index generation stays in
 # input.py under its __input__ registration, which the plugin loader falls back to.

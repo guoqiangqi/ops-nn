@@ -15,14 +15,23 @@
 
 - 算子功能：根据`indices`指定的第0维位置，将`v`中的切片加到`x`的对应切片，并原地更新`x`。输出`y`与`x`共享存储。
 - 使用场景：兼容TensorFlow的`InplaceAdd`图算子，用于按行执行索引更新；本算子不是普通的逐元素或Broadcast Add。
-- 计算逻辑：设`x`的shape为`[N, ...tail]`，`indices`的shape为`[K]`，`v`的shape为`[K, ...tail]`。`y`的初始值与`x`一致。对每个`j`执行：
+- 计算公式：设`x`的shape为$[N, d_1, \dots, d_{D-1}]$，`indices`的shape为$[K]$，`v`的shape为$[K, d_1, \dots, d_{D-1}]$。先把索引按第0维大小`N`做数学模归一：
 
-  ```text
-  row = ((int64(indices[j]) % N) + N) % N
-  y[row, ...] = y[row, ...] + v[j, ...]
-  ```
+  $$
+  row_j = ((indices_j \bmod N) + N) \bmod N , \quad j = 0, 1, \dots, K-1
+  $$
 
-  上述数值定义要求归一化后的目标行互不重复。如果多个索引归一化到同一行，输出内容未定义。
+  再在归一化后的行上累加，未被索引命中的行原样透传：
+
+  $$
+  y_{i} =
+  \begin{cases}
+  x_{i} + v_{j} & \exists j,\ row_j = i \\
+  x_{i} & 其他
+  \end{cases}
+  $$
+
+  其中$i$遍历第0维，$x_i$、$y_i$、$v_j$均表示对应下标上的整个尾部切片。上述数值定义要求归一化后的目标行互不重复，如果多个索引归一化到同一行，输出内容未定义。
 
 - 示例：
 

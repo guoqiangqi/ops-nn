@@ -51,8 +51,7 @@ static_assert(offsetof(InplaceAddTilingData, needCoreNum) == 0, "needCoreNum ABI
 static_assert(offsetof(InplaceAddTilingData, n) == 4, "n ABI offset changed");
 static_assert(offsetof(InplaceAddTilingData, k) == 8, "k ABI offset changed");
 static_assert(offsetof(InplaceAddTilingData, innerSize) == 16, "innerSize ABI offset changed");
-static_assert(offsetof(InplaceAddTilingData, perCoreN) == 24, "perCoreN ABI offset changed");
-static_assert(sizeof(InplaceAddTilingData) == 32, "Host and Kernel TilingData ABI changed");
+static_assert(sizeof(InplaceAddTilingData) == 24, "Host and Kernel TilingData ABI changed");
 
 struct PlatformResources {
     std::map<std::string, std::string> socInfos;
@@ -217,12 +216,11 @@ class InplaceAddTilingTest : public testing::Test {};
 
 TEST_F(InplaceAddTilingTest, tilingDataLayoutMatchesKernelAbi)
 {
-    EXPECT_EQ(sizeof(InplaceAddTilingData), 32U);
+    EXPECT_EQ(sizeof(InplaceAddTilingData), 24U);
     EXPECT_EQ(offsetof(InplaceAddTilingData, needCoreNum), 0U);
     EXPECT_EQ(offsetof(InplaceAddTilingData, n), 4U);
     EXPECT_EQ(offsetof(InplaceAddTilingData, k), 8U);
     EXPECT_EQ(offsetof(InplaceAddTilingData, innerSize), 16U);
-    EXPECT_EQ(offsetof(InplaceAddTilingData, perCoreN), 24U);
 }
 
 TEST_F(InplaceAddTilingTest, rankOneSuccess)
@@ -253,7 +251,6 @@ TEST_F(InplaceAddTilingTest, multiCoreSplitAndWorkspace)
     EXPECT_EQ(result.tilingData.n, 64);
     EXPECT_EQ(result.tilingData.k, 16);
     EXPECT_EQ(result.tilingData.innerSize, 128);
-    EXPECT_EQ(result.tilingData.perCoreN, 7);
     EXPECT_EQ(result.localMemorySize, static_cast<uint32_t>(DEFAULT_UB_SIZE) - DCACHE_SIZE);
     EXPECT_EQ(result.workspaceSize, result.expectedLibWorkspaceSize);
     EXPECT_GT(result.workspaceSize, 0U);
@@ -289,7 +286,6 @@ TEST_F(InplaceAddTilingTest, emptyFirstDimensionAndIndicesSuccess)
     EXPECT_EQ(result.tilingData.n, 0);
     EXPECT_EQ(result.tilingData.k, 0);
     EXPECT_EQ(result.tilingData.innerSize, 8);
-    EXPECT_EQ(result.tilingData.perCoreN, 0);
 }
 
 TEST_F(InplaceAddTilingTest, emptyTailSuccess)
@@ -345,12 +341,19 @@ TEST_F(InplaceAddTilingTest, int32MaxNUsesInt64CeilDivAndEndpoint)
     ExpectSuccessfulSingleKeyTiling(result);
     EXPECT_EQ(result.tilingData.n, std::numeric_limits<int32_t>::max());
     EXPECT_EQ(result.tilingData.needCoreNum, 64);
-    EXPECT_EQ(result.tilingData.perCoreN, 33554432);
-    const int64_t lastRowBegin = static_cast<int64_t>(result.tilingData.needCoreNum - 1) *
-                                 static_cast<int64_t>(result.tilingData.perCoreN);
-    const int64_t unboundedRowEnd = lastRowBegin + static_cast<int64_t>(result.tilingData.perCoreN);
-    EXPECT_GT(unboundedRowEnd, static_cast<int64_t>(std::numeric_limits<int32_t>::max()));
-    EXPECT_EQ(std::min(unboundedRowEnd, maxN), maxN);
+
+    // The kernel derives its own flat, 512B-aligned slice from these three fields;
+    // reproduce that arithmetic here so the endpoint stays covered on the host side.
+    // The tensor is rank 1 float (rowSize == 1), so the copy phase spans n elements.
+    constexpr int64_t alignElems = 512 / static_cast<int64_t>(sizeof(float));
+    const int64_t coreNum = static_cast<int64_t>(result.tilingData.needCoreNum);
+    const int64_t total = static_cast<int64_t>(result.tilingData.n) * result.tilingData.innerSize;
+    int64_t perCore = (total + coreNum - 1) / coreNum;
+    perCore = ((perCore + alignElems - 1) / alignElems) * alignElems;
+    const int64_t unboundedEnd = (coreNum - 1) * perCore + perCore;
+    EXPECT_GT(unboundedEnd, total);
+    EXPECT_EQ(std::min(unboundedEnd, total), maxN);
+    EXPECT_LT((coreNum - 1) * perCore, total);
 }
 
 TEST_F(InplaceAddTilingTest, platformDerivedCompileInfoSuccess)
@@ -385,7 +388,8 @@ TEST_F(InplaceAddTilingTest, oneCoreBoundarySuccess)
                                       &compileInfo);
     ExpectSuccessfulSingleKeyTiling(result);
     EXPECT_EQ(result.tilingData.needCoreNum, 1);
-    EXPECT_EQ(result.tilingData.perCoreN, 64);
+    EXPECT_EQ(result.tilingData.n, 64);
+    EXPECT_EQ(result.tilingData.innerSize, 128);
 }
 
 TEST_F(InplaceAddTilingTest, rejectZeroCoreCount)

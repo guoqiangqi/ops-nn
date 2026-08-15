@@ -256,19 +256,10 @@ static ge::graphStatus SetInplaceAddTilingData(gert::TilingContext* context, int
                                                       "needCoreNum must fit in int32 and not exceed coreNum"),
                 return ge::GRAPH_FAILED);
 
-    int64_t perCoreN = 0;
-    if (n > 0) {
-        perCoreN = Ops::Base::CeilDiv(static_cast<int64_t>(n), needCoreNum);
-    }
-    OP_CHECK_IF(perCoreN < 0 || perCoreN > INT32_MAX_VALUE,
-                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "perCoreN",
-                                                      std::to_string(perCoreN).c_str(), "perCoreN must fit in int32"),
-                return ge::GRAPH_FAILED);
     tiling.needCoreNum = static_cast<int32_t>(needCoreNum);
     tiling.n = n;
     tiling.k = k;
     tiling.innerSize = innerSize;
-    tiling.perCoreN = static_cast<int32_t>(perCoreN);
     return ge::GRAPH_SUCCESS;
 }
 
