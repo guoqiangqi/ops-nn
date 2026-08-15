@@ -1236,8 +1236,6 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
     int64_t hOut = this->tilingData_->hOut;
     int64_t wIn = this->tilingData_->wIn;
     int64_t wOut = this->tilingData_->wOut;
-    int32_t hIn32 = static_cast<int32_t>(hIn);
-    int32_t hOut32 = static_cast<int32_t>(hOut);
 
     bool isKW1 = (wOut > wIn) && (wOut % wIn == 0);
     bool isWDown = (wOut <= wIn);
@@ -1269,7 +1267,7 @@ __aicore__ inline void AdaptiveAvgPool2dSplitH<T, ID_T, NC_FACTOR>::ProcessOneBl
         int64_t batchLo = hiBase;
         int64_t batchHi = hiBase + hiBatch;
 
-        int64_t hoScan = static_cast<int64_t>((static_cast<int32_t>(batchLo) * hOut32) / hIn32);
+        int64_t hoScan = (batchLo * hOut) / hIn;
         if (hoScan < hoGlobalStart) {
             hoScan = hoGlobalStart;
         }
