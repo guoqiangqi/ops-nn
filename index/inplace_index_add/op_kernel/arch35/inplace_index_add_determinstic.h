@@ -244,13 +244,13 @@ __simd_vf__ inline void InplaceIndexAddDeterminstic<VAR_T, IDX_T>::ComputeUnique
             AscendC::MicroAPI::MaskReg maskHalf;
             AscendC::MicroAPI::Pack<AscendC::MicroAPI::HighLowPart::LOWEST>(maskHalf, cmpMask);
             AscendC::MicroAPI::Squeeze<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                                 maskHalf);
+                                                                                              maskHalf);
         } else {
             AscendC::MicroAPI::Squeeze<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg, orderReg,
-                                                                                                 cmpMask);
+                                                                                              cmpMask);
         }
-        AscendC::MicroAPI::StoreUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-            uniqueIdCountsAddr, selReg, uOut);
+        AscendC::MicroAPI::StoreUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr,
+                                                                                                   selReg, uOut);
     }
     AscendC::MicroAPI::StoreUnAlignPost(uniqueIdCountsAddr, uOut);
 }

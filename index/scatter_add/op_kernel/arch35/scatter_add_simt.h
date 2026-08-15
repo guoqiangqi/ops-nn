@@ -201,7 +201,7 @@ __simd_vf__ inline void CastToOriginVf(__ubuf__ CAST_T* srcAddr, __ubuf__ VAR_T*
         preg = MicroAPI::UpdateMask<uint32_t>(sregMask);
         MicroAPI::LoadAlign<CAST_T, MicroAPI::LoadDist::DIST_NORM>(srcValue, srcAddr + VL_B32 * j);
         MicroAPI::StoreAlign<VAR_T, MicroAPI::StoreDist::DIST_PACK4_B32>(dstAddr + VL_B32 * j,
-                                                                       (MicroAPI::RegTensor<VAR_T>&)srcValue, preg);
+                                                                         (MicroAPI::RegTensor<VAR_T>&)srcValue, preg);
     }
 }
 

@@ -88,8 +88,7 @@ public:
     __aicore__ inline void CopySumOutToWs(uint64_t loopIdx, uint64_t dataLen);
     __aicore__ inline void CopySumAndIdxIn(uint64_t loopIdx, uint64_t dataCount);
     __aicore__ inline void ComputeRValueAndQuantize(uint64_t loopIdx, uint64_t dataCount);
-    __aicore__ inline void QuantizeForSum(uint64_t curRowIdx, uint32_t RCountsValue,
-                                          __ubuf__ float* updateSumAddr);
+    __aicore__ inline void QuantizeForSum(uint64_t curRowIdx, uint32_t RCountsValue, __ubuf__ float* updateSumAddr);
     __aicore__ inline void CopyQuantizedSumOutToIntWs(uint64_t RValueOffset);
     __aicore__ inline void CopyIntSumIn(uint64_t loopIdx, uint64_t dataCount);
     __aicore__ inline void CopyCoreLogicCoreSumIdIn(uint64_t loopIdx, uint64_t dataCount);
@@ -472,14 +471,14 @@ static __simd_vf__ inline void ComputeUniqueIdNumVecImpl(__ubuf__ U* sortedIndic
             AscendC::MicroAPI::MaskReg maskHalf;
             AscendC::MicroAPI::Pack<AscendC::MicroAPI::HighLowPart::LOWEST>(maskHalf, cmpMask);
             AscendC::MicroAPI::Squeeze<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg0, orderReg,
-                                                                                                 maskHalf);
+                                                                                              maskHalf);
         } else {
             AscendC::MicroAPI::Squeeze<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg0, orderReg,
-                                                                                                 cmpMask);
+                                                                                              cmpMask);
         }
 
-        AscendC::MicroAPI::StoreUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(
-            uniqueIdCountsAddr, selReg0, ureg0);
+        AscendC::MicroAPI::StoreUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr,
+                                                                                                   selReg0, ureg0);
     }
     AscendC::MicroAPI::StoreUnAlignPost(uniqueIdCountsAddr, ureg0);
 }
@@ -1023,7 +1022,8 @@ static __simd_vf__ inline void DeQuantizeForSumVecImpl(__ubuf__ int32_t* updateS
         Div(resRegFp32, resRegFp32, dataReg, pregLoop);
         if constexpr (!std::is_same<float, T>::value) {
             Cast<T, float, castTraitFP322T>(resReg, resRegFp32, pregLoop);
-            AscendC::MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_PACK_B32>(sumResOffset + i * vfLen, resReg, pregLoop);
+            AscendC::MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_PACK_B32>(sumResOffset + i * vfLen, resReg,
+                                                                                 pregLoop);
         } else {
             AscendC::MicroAPI::StoreAlign(sumResOffset + i * vfLen, resRegFp32, pregLoop);
         }

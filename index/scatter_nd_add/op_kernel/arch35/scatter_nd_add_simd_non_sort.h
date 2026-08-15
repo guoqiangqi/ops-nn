@@ -178,7 +178,7 @@ __aicore__ inline void ScatterNdAddSimdNoSort<T, U>::ProcessSplitAfter()
             WaitFlag<HardEvent::MTE2_S>(eventIdMte2ToS);
 
             if constexpr (IsSameType<T, half>::value || IsSameType<T, bfloat16_t>::value) {
-                //类型提升
+                // 类型提升
                 for (int64_t i = 0; i < rowDataLen; i++) {
                     int64_t yOffset = outOfstLocal(i) * colAlignBlock;
                     int64_t updatesOffset = i * colAlignBlock;

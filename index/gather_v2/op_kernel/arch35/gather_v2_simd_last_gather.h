@@ -76,8 +76,7 @@ __simd_callee__ inline void LoadIndices(MicroAPI::RegTensor<TARGET_T>& vregIndci
             MicroAPI::MaskReg gtPreg;
             MicroAPI::MaskReg ltPreg;
             MicroAPI::Compares<int32_t, CMPMODE::GE>(gtPreg, (MicroAPI::RegTensor<int32_t>&)vregIndcie, 0, preg);
-            MicroAPI::Compares<int32_t, CMPMODE::LT>(ltPreg, (MicroAPI::RegTensor<int32_t>&)vregIndcie, dimsize,
-                                                          preg);
+            MicroAPI::Compares<int32_t, CMPMODE::LT>(ltPreg, (MicroAPI::RegTensor<int32_t>&)vregIndcie, dimsize, preg);
             MicroAPI::And(gatherMask, gtPreg, ltPreg, preg);
         } else {
             constexpr int16_t vfLen = AscendC::VECTOR_REG_WIDTH / sizeof(int32_t);

@@ -26,9 +26,9 @@ using namespace AscendC;
 template <typename INDICES_T, typename PARAMS_T, typename TYPE_T, uint8_t Mode>
 __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM_LAUNCH_BOUND) inline void SimtCompute(
     __ubuf__ INDICES_T* idxLocalAddr, __ubuf__ PARAMS_T* xLocalAddr, __gm__ PARAMS_T* outputGmAddr,
-    const __ubuf__ TYPE_T* strideListAddr, const __ubuf__ TYPE_T* outputShapeAddr,
-    const uint32_t currUbTilingSize, const TYPE_T xOffSet, const TYPE_T sliceSize, const uint32_t rankSize,
-    const TYPE_T indiceOffSet, const TYPE_T magic, const TYPE_T shift)
+    const __ubuf__ TYPE_T* strideListAddr, const __ubuf__ TYPE_T* outputShapeAddr, const uint32_t currUbTilingSize,
+    const TYPE_T xOffSet, const TYPE_T sliceSize, const uint32_t rankSize, const TYPE_T indiceOffSet,
+    const TYPE_T magic, const TYPE_T shift)
 {
     for (uint32_t index = threadIdx.x; index < currUbTilingSize; index += blockDim.x) {
         TYPE_T globalIdx = xOffSet + index;

@@ -105,8 +105,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtLoo
 }
 
 __simt_callee__ __aicore__ inline float BinaryAdd(float value, uint32_t threadNumY, bool valid, uint32_t threadIdxY,
-                                                  uint32_t threadIdxX, uint32_t threadNumX,
-                                                  __ubuf__ float* tmpLocal, uint32_t threadIdxZ)
+                                                  uint32_t threadIdxX, uint32_t threadNumX, __ubuf__ float* tmpLocal,
+                                                  uint32_t threadIdxZ)
 {
     // Binary add in the thread_y
     for (uint32_t k = threadNumY / 2; k > 0; k /= 2) {

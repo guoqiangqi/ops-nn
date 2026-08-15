@@ -123,10 +123,9 @@ __simd_callee__ inline void LoadMidValue(REG_T& midValueReg, __ubuf__ ORG_T* src
 
 template <typename X_T, typename B_T, typename Y_T, typename INDICES_T, typename SHIFT_T, typename COMPUTE_T,
           typename RegT, bool RIGHT>
-__simd_vf__ inline void BinaryQueryVF(__ubuf__ X_T* xPtr, __ubuf__ B_T* boundPtr,
-                                      __ubuf__ INDICES_T* yPtr, uint32_t dataLen, uint16_t repeatNum,
-                                      uint16_t onRepeatSize, uint32_t dstRepeatStride, uint16_t maxIter,
-                                      uint32_t boundLength)
+__simd_vf__ inline void BinaryQueryVF(__ubuf__ X_T* xPtr, __ubuf__ B_T* boundPtr, __ubuf__ INDICES_T* yPtr,
+                                      uint32_t dataLen, uint16_t repeatNum, uint16_t onRepeatSize,
+                                      uint32_t dstRepeatStride, uint16_t maxIter, uint32_t boundLength)
 {
     RegT xReg;
     MicroAPI::RegTensor<INDICES_T> leftReg;

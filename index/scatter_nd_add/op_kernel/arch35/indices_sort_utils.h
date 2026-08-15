@@ -104,7 +104,7 @@ __simd_vf__ inline void IndexStatisticInt32Vf(__ubuf__ uint32_t* srcM, __ubuf__ 
 
     Cast<float, int16_t, castTraitInt16ToFp32>(maxCntFp32, (RegTensor<int16_t>&)histVector0, patAllB16);
     StoreAlign<float, PostLiteral::POST_MODE_UPDATE, StoreDist::DIST_FIRST_ELEMENT_B32>(dstLocalAddr, maxCntFp32, 1,
-                                                                                      patAllB32);
+                                                                                        patAllB32);
 }
 
 template <typename INDICE_CAST_TYPE>
@@ -142,7 +142,7 @@ __simd_vf__ inline void IndexStatisticInt64Vf(__ubuf__ uint64_t* srcM, __ubuf__ 
     Reduce<MicroAPI::ReduceType::MAX>(maxValue, maxValue, patAllB16);
     Cast<float, int16_t, castTraitInt16ToFp32>(maxCntFp32, (RegTensor<int16_t>&)maxValue, patAllB16);
     StoreAlign<float, PostLiteral::POST_MODE_UPDATE, StoreDist::DIST_FIRST_ELEMENT_B32>(dstLocalAddr, maxCntFp32, 1,
-                                                                                      patAllB32);
+                                                                                        patAllB32);
 }
 
 /*

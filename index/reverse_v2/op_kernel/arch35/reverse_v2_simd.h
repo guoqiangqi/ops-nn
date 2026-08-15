@@ -97,8 +97,8 @@ public:
     __aicore__ inline void CopyIn(int64_t srcOffset, int64_t inUbBlockCount, int64_t inUbBlockLen);
     __aicore__ inline void CopyOut(int64_t offset, int64_t nBurst, int64_t copyLen);
     __aicore__ inline void Compute(int64_t outBlockOffset, int64_t dimInNum, int64_t splitIdx);
-    __aicore__ inline void AreaReverse(__ubuf__ int8_t* xPtr, __ubuf__ int8_t* yPtr, int32_t dim0,
-                                       int32_t dim1, int32_t dim2);
+    __aicore__ inline void AreaReverse(__ubuf__ int8_t* xPtr, __ubuf__ int8_t* yPtr, int32_t dim0, int32_t dim1,
+                                       int32_t dim2);
     __aicore__ inline void AreaReverseSmallTail(__ubuf__ int8_t* xPtr, __ubuf__ int8_t* yPtr, int32_t dim0,
                                                 int32_t dim1, int32_t dim2);
     __aicore__ inline int64_t CalcDimUbStride(int64_t dim, int64_t tailNum);
@@ -351,8 +351,8 @@ __aicore__ inline int64_t ReverseV2Simd::GetBlockOffsetAndIdx(int64_t idx, int64
     return tmpIdx;
 }
 
-__aicore__ inline void ReverseV2Simd::AreaReverseSmallTail(__ubuf__ int8_t* xPtr, __ubuf__ int8_t* yPtr,
-                                                           int32_t dim0, int32_t dim1, int32_t dim2)
+__aicore__ inline void ReverseV2Simd::AreaReverseSmallTail(__ubuf__ int8_t* xPtr, __ubuf__ int8_t* yPtr, int32_t dim0,
+                                                           int32_t dim1, int32_t dim2)
 {
     int32_t dim2Size = dim2 * tilingData_->dtypeSize;
     int32_t dim2Stride = ops::Aligned(dim2Size, static_cast<int32_t>(ubBlockSize_));

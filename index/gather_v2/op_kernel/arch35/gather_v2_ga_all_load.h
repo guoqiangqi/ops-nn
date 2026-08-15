@@ -45,8 +45,7 @@ public:
     __aicore__ inline void yProcess(int32_t indicesNumPro, int32_t indicesNumOffset, int32_t gaNumPro,
                                     int32_t gaCoreOffset);
     __aicore__ inline void GatherProcess(int32_t indicesUbOffset, int32_t indicesNumCurPro,
-                                         __ubuf__ int32_t* indicesAddr, __ubuf__ int8_t* xAddr,
-                                         __ubuf__ int8_t* yAddr);
+                                         __ubuf__ int32_t* indicesAddr, __ubuf__ int8_t* xAddr, __ubuf__ int8_t* yAddr);
     __aicore__ inline void FixIndices(__ubuf__ INDICES_T* indicesAddr, int32_t indicesNumPro);
     __aicore__ inline void CopyInIndices(LocalTensor<INDICES_T>& indicesLocal, int32_t burstLen, int32_t coreOffset);
     __aicore__ inline void CopyInX(LocalTensor<int8_t>& xLocal, int32_t gaCoreOffset, int32_t gaNumPro);
@@ -249,7 +248,7 @@ __aicore__ inline void Gatherv2GaAllLoad<INDICES_T, NIS>::yProcess(int32_t indic
                                                                    yBufANum;
                 int32_t indicesUbOffset = y * yBufANum;
                 __ubuf__ int8_t* xAddrWithOffset = xAddr +
-                                                        gaIndex * (tilingData_->gSize + 1) * tilingData_->aSizeAligned;
+                                                   gaIndex * (tilingData_->gSize + 1) * tilingData_->aSizeAligned;
                 GatherProcess(indicesUbOffset, indicesNumCurPro, (__ubuf__ int32_t*)indicesAddr, xAddrWithOffset,
                               yAddr);
                 yQueue_.EnQue<int8_t>(yLocal);
@@ -285,8 +284,7 @@ template <typename INDICES_T, const bool NIS>
 __aicore__ inline void Gatherv2GaAllLoad<INDICES_T, NIS>::GatherProcess(int32_t indicesUbOffset,
                                                                         int32_t indicesNumCurPro,
                                                                         __ubuf__ int32_t* indicesAddr,
-                                                                        __ubuf__ int8_t* xAddr,
-                                                                        __ubuf__ int8_t* yAddr)
+                                                                        __ubuf__ int8_t* xAddr, __ubuf__ int8_t* yAddr)
 {
     uint16_t computeSize = Ops::Base::GetVRegSize();
     uint16_t repeatimes = (tilingData_->aSize + computeSize - 1) / computeSize;
@@ -398,7 +396,8 @@ __simd_vf__ inline void GatherProcessWithGA2VF(__ubuf__ int32_t* curIndicesAddr,
 
                 MicroAPI::Add(indicesReg, indicesReg, curUpIndex, preg);
                 MicroAPI::Gather(vd0, curXAddr, indicesReg, preg);
-                MicroAPI::StoreAlign<int32_t, MicroAPI::DataCopyMode::DATA_BLOCK_COPY>(curYAddr, vd0, blockStride, preg);
+                MicroAPI::StoreAlign<int32_t, MicroAPI::DataCopyMode::DATA_BLOCK_COPY>(curYAddr, vd0, blockStride,
+                                                                                       preg);
                 indicesAddr += vRegBlockNum;
                 curYAddr += yInnerOffset;
             }
