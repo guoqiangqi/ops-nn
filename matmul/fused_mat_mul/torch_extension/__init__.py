@@ -10,7 +10,7 @@
 
 __all__ = ["fused_matmul"]
 
-from .fused_matmul import fused_matmul
+from .fused_mat_mul import fused_matmul
 
 # Compatibility for the mainline package entry point, which uses the operator directory name.
 fused_mat_mul = fused_matmul

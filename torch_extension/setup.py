@@ -123,11 +123,7 @@ def _collect_cpp(csrc_dir):
 def _collect_op(cat, name, torch_extension):
     # Collect one operator's torch_extension dir, staging its files under (cat, name).
     _selected_op_categories.append((cat, name))
-    for f in sorted(os.listdir(torch_extension)):
-        if f != "__init__.py" and (
-            not f.endswith(".py") or f.startswith("graph_convert_")
-        ):
-            continue
+    for f in ("__init__.py", "%s.py" % name):
         f_src = os.path.join(torch_extension, f)
         if os.path.isfile(f_src):
             _op_py_files.append((os.path.join("ops", cat, name, f), f_src))
