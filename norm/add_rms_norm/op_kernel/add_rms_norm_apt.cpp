@@ -38,8 +38,9 @@ extern "C" __global__ __aicore__ void add_rms_norm(GM_ADDR x1, GM_ADDR x2, GM_AD
         op.Process();
     } else if (TILING_KEY_IS(3000)) {
         GET_TILING_DATA_WITH_STRUCT(AddRMSNormRegbaseSplitARTilingData, aptTilingDataIn, tiling);
+        GM_ADDR userWS = GetUserWorkspace(workspace);
         KernelAddRmsNormRegBaseSplitAR<DTYPE_X1> op(&aptPipe);
-        op.Init(x1, x2, gamma, y, rstd, x, workspace, &aptTilingDataIn);
+        op.Init(x1, x2, gamma, y, rstd, x, userWS, &aptTilingDataIn);
         op.Process();
     } else if (TILING_KEY_IS(2000)) {
         GET_TILING_DATA_WITH_STRUCT(AddRMSNormRegbaseTilingData, aptTilingDataIn, tiling);

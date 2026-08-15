@@ -155,7 +155,7 @@ private:
         __local_mem__ float* xAddTmp = (__local_mem__ float*)xAdd.GetPhyAddr();
         __local_mem__ float* sumTmp = (__local_mem__ float*)sumLocal.GetPhyAddr();
 
-        uint32_t sreg = static_cast<uint32_t>(tileALen);
+        uint32_t sreg = curTileALen;
         uint16_t aChunks = (sreg + VL_FP32 - 1) / VL_FP32;
         uint16_t numRows = static_cast<uint16_t>(numCol);
 
@@ -187,7 +187,7 @@ private:
         x2Queue_.FreeTensor(x2Local);
 
         LocalTensor<float> rstdLocal = rstdBuf_.Get<float>();
-        ComputeRstd(sumLocal, rstdLocal, static_cast<uint32_t>(tileALen));
+        ComputeRstd(sumLocal, rstdLocal, curTileALen);
 
         LocalTensor<float> gammaFp32 = tmpBuf_.Get<float>();
         Adds(sumLocal, gammaFp32, 0.0f, numCol);

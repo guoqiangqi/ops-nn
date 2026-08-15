@@ -121,6 +121,9 @@ ge::graphStatus TilingTranspose(gert::TilingContext* context, uint64_t numRow, u
     uint64_t aOuter = CeilDiv(numRow, tileALen);
     uint64_t tileATail = numRow - tileALen * (aOuter - 1);
     uint64_t tilesPerCore = CeilDiv(aOuter, static_cast<uint64_t>(numCore));
+    if (tilesPerCore > 1) {
+        return ge::GRAPH_FAILED;
+    }
     uint32_t usedCoreNum = CeilDiv(aOuter, tilesPerCore);
 
     AddRMSNormRegbaseTransTilingData tiling;
@@ -220,13 +223,11 @@ ge::graphStatus TilingSplitAR(gert::TilingContext* context, uint64_t numRow, uin
     uint64_t rAlign = CeilDiv(rBlockFactor * curElementByte, ubBlockSize) * ubBlockSize / curElementByte;
     uint64_t workBufLen = rAlign > vlfp32 ? rAlign : vlfp32;
     uint64_t totalUbNeed = DOUBLE_BUFFER_NUM * QUE_MODE_NORMAL_NUM * rAlign * curElementByte +
-                           rAlign * curElementByte +                   // inQueGamma (单 buffer)
-                           NUM_2 * rAlign * FLOAT_BYTE_SIZE +          // xFp32Buf + sqBuf
-                           workBufLen * FLOAT_BYTE_SIZE +              // workBuf
-                           32 * FLOAT_BYTE_SIZE +                      // accBuf
-                           ubBlockSize +                               // partBuf
-                           rBlockNum * FLOAT_BYTE_SIZE + ubBlockSize + // combBuf
-                           vlfp32 * FLOAT_BYTE_SIZE;                   // rstdBuf
+                           rAlign * curElementByte +                  // inQueGamma (单 buffer)
+                           rAlign * FLOAT_BYTE_SIZE +                 // xFp32Buf
+                           workBufLen * FLOAT_BYTE_SIZE +             // workBuf
+                           ubBlockSize +                              // partBuf
+                           rBlockNum * FLOAT_BYTE_SIZE + ubBlockSize; // combBuf
     if (totalUbNeed > ubSize) {
         OP_LOGI(context, "SplitAR UB not enough, totalUbNeed: %lu, ubSize: %lu, rBlockFactor: %lu, rAlign: %lu",
                 totalUbNeed, ubSize, rBlockFactor, rAlign);
