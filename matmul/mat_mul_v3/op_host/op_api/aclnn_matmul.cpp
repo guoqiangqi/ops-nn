@@ -29,6 +29,7 @@
 #include "matmul/common/op_host/op_api/matmul.h"
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/transdata.h"
+#include "level0/broadcast_to.h"
 #include "level0/unsqueeze.h"
 
 #include "util/math_util.h"
@@ -49,7 +50,9 @@ static constexpr size_t LAST_FIRST_DIM_INDEX = 1;
 static const int NZ_K0_VALUE_16 = 16;
 static const int NZ_K0_VALUE_32 = 8;
 static const int NZ_STORAGE_PENULTIMATE_DIM = 16;
-static const size_t MAX_SUPPORT_MATMUL_DIMS_NUMS = 6;
+static const size_t MAX_SUPPORT_MATMUL_DIMS_NUMS = 8;
+// BatchMatMulV3 tiling only keeps 4 batch axes (2D-6D). Rank 7/8 is folded in aclnn.
+static const size_t BMM_MAX_SUPPORT_DIMS_NUMS = 6;
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16,
                                                                        DataType::DT_BF16};
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_WITHOUT_BF16 = {DataType::DT_FLOAT,
@@ -193,6 +196,143 @@ static bool CheckShapeValid(const aclTensor* self, const aclTensor* mat2)
     }
 
     return true;
+}
+
+static bool HighRankExtraDimsAllOne(const aclTensor* tensor)
+{
+    const size_t rank = tensor->GetViewShape().GetDimNum();
+    if (rank <= BMM_MAX_SUPPORT_DIMS_NUMS) {
+        return true;
+    }
+    const size_t extraDimNum = rank - BMM_MAX_SUPPORT_DIMS_NUMS;
+    for (size_t i = 0; i < extraDimNum; ++i) {
+        if (tensor->GetViewShape().GetDim(i) != 1) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static const aclTensor* FoldLeadingDimsToBmmRank(const aclTensor* tensor, aclOpExecutor* executor)
+{
+    const op::Shape viewShape = tensor->GetViewShape();
+    const size_t rank = viewShape.GetDimNum();
+    if (rank <= BMM_MAX_SUPPORT_DIMS_NUMS) {
+        return tensor;
+    }
+
+    // Merge extra leading batch dims into the first remaining batch dim: rank 8 -> 6, rank 7 -> 6.
+    const size_t foldEnd = rank - BMM_MAX_SUPPORT_DIMS_NUMS + 1;
+    int64_t folded = 1;
+    for (size_t i = 0; i < foldEnd; ++i) {
+        folded *= viewShape.GetDim(i);
+    }
+
+    op::Shape newShape;
+    newShape.AppendDim(folded);
+    for (size_t i = foldEnd; i < rank; ++i) {
+        newShape.AppendDim(viewShape.GetDim(i));
+    }
+
+    auto contiguous = l0op::Contiguous(tensor, executor);
+    CHECK_RET(contiguous != nullptr, nullptr);
+    return l0op::Reshape(contiguous, newShape, executor);
+}
+
+static bool CollapseHighRankToBmm3D(const aclTensor*& matA, const aclTensor*& matB, aclOpExecutor* executor)
+{
+    const size_t dimA = matA->GetViewShape().GetDimNum();
+    const size_t dimB = matB->GetViewShape().GetDimNum();
+    op::Shape batchOut;
+    if (!BroadcastInferShape(GetBroadcastShape(matA), GetBroadcastShape(matB), batchOut)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "Broadcast batch shape failed when collapsing high-rank matmul inputs %s and %s.",
+                op::ToString(matA->GetViewShape()).GetString(), op::ToString(matB->GetViewShape()).GetString());
+        return false;
+    }
+
+    const int64_t m = matA->GetViewShape().GetDim(dimA - LAST_SECOND_DIM_INDEX);
+    const int64_t kA = matA->GetViewShape().GetDim(dimA - LAST_FIRST_DIM_INDEX);
+    const int64_t kB = matB->GetViewShape().GetDim(dimB - LAST_SECOND_DIM_INDEX);
+    const int64_t n = matB->GetViewShape().GetDim(dimB - LAST_FIRST_DIM_INDEX);
+
+    int64_t targetA[MAX_SUPPORT_MATMUL_DIMS_NUMS];
+    int64_t targetB[MAX_SUPPORT_MATMUL_DIMS_NUMS];
+    size_t lenA = 0;
+    size_t lenB = 0;
+    int64_t batchAll = 1;
+    const size_t batchRank = batchOut.GetDimNum();
+    if (batchRank + DIMS_TWO > MAX_SUPPORT_MATMUL_DIMS_NUMS) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Broadcast batch rank %zu exceeds matmul max dims.", batchRank);
+        return false;
+    }
+    for (size_t i = 0; i < batchRank; ++i) {
+        const int64_t batchDim = batchOut.GetDim(i);
+        targetA[lenA++] = batchDim;
+        targetB[lenB++] = batchDim;
+        batchAll *= batchDim;
+    }
+    targetA[lenA++] = m;
+    targetA[lenA++] = kA;
+    targetB[lenB++] = kB;
+    targetB[lenB++] = n;
+
+    auto arrA = executor->AllocIntArray(targetA, lenA);
+    auto arrB = executor->AllocIntArray(targetB, lenB);
+    CHECK_RET(arrA != nullptr && arrB != nullptr, false);
+
+    auto contigA = l0op::Contiguous(matA, executor);
+    auto contigB = l0op::Contiguous(matB, executor);
+    CHECK_RET(contigA != nullptr && contigB != nullptr, false);
+    auto bcastA = l0op::BroadcastTo(contigA, arrA, executor);
+    auto bcastB = l0op::BroadcastTo(contigB, arrB, executor);
+    CHECK_RET(bcastA != nullptr && bcastB != nullptr, false);
+    bcastA = l0op::Contiguous(bcastA, executor);
+    bcastB = l0op::Contiguous(bcastB, executor);
+    CHECK_RET(bcastA != nullptr && bcastB != nullptr, false);
+
+    op::Shape shapeA3D;
+    shapeA3D.AppendDim(batchAll);
+    shapeA3D.AppendDim(m);
+    shapeA3D.AppendDim(kA);
+    op::Shape shapeB3D;
+    shapeB3D.AppendDim(batchAll);
+    shapeB3D.AppendDim(kB);
+    shapeB3D.AppendDim(n);
+    matA = l0op::Reshape(bcastA, shapeA3D, executor);
+    matB = l0op::Reshape(bcastB, shapeB3D, executor);
+    CHECK_RET(matA != nullptr && matB != nullptr, false);
+    OP_LOGI("Collapsed high-rank matmul inputs to 3D for BatchMatMul, batchAll=%ld.", batchAll);
+    return true;
+}
+
+static bool CollapseHighRankForBmm(const aclTensor*& matA, const aclTensor*& matB, aclOpExecutor* executor)
+{
+    const size_t dimA = matA->GetViewShape().GetDimNum();
+    const size_t dimB = matB->GetViewShape().GetDimNum();
+    if (dimA <= BMM_MAX_SUPPORT_DIMS_NUMS && dimB <= BMM_MAX_SUPPORT_DIMS_NUMS) {
+        return true;
+    }
+
+    // Independent fold is valid when extra leading dims are 1, or the other input has <4 batch axes
+    // (rank < 6), so the folded product broadcasts against implicit 1s.
+    const bool canFoldA = (dimA <= BMM_MAX_SUPPORT_DIMS_NUMS) || HighRankExtraDimsAllOne(matA) ||
+                          (dimB < BMM_MAX_SUPPORT_DIMS_NUMS);
+    const bool canFoldB = (dimB <= BMM_MAX_SUPPORT_DIMS_NUMS) || HighRankExtraDimsAllOne(matB) ||
+                          (dimA < BMM_MAX_SUPPORT_DIMS_NUMS);
+    if (canFoldA && canFoldB) {
+        if (dimA > BMM_MAX_SUPPORT_DIMS_NUMS) {
+            matA = FoldLeadingDimsToBmmRank(matA, executor);
+            CHECK_RET(matA != nullptr, false);
+        }
+        if (dimB > BMM_MAX_SUPPORT_DIMS_NUMS) {
+            matB = FoldLeadingDimsToBmmRank(matB, executor);
+            CHECK_RET(matB != nullptr, false);
+        }
+        OP_LOGI("Folded high-rank matmul inputs to <=6D for BatchMatMul.");
+        return true;
+    }
+    return CollapseHighRankToBmm3D(matA, matB, executor);
 }
 
 static bool CheckFormat(const aclTensor* selfTensor, [[maybe_unused]] const aclTensor* mat2Tensor,
@@ -463,6 +603,7 @@ static const aclTensor* MatmulProcess(const aclTensor* mat1, const aclTensor* ma
 static inline const aclTensor* BatchMatmulProcess(const aclTensor* self, const aclTensor* mat2, const aclTensor* out,
                                                   int8_t cubeMathType, aclOpExecutor* executor)
 {
+    CHECK_RET(CollapseHighRankForBmm(self, mat2, executor), nullptr);
     auto matmulOut = ExecBmmOpWithBiasV2(self, mat2, nullptr, out, cubeMathType, executor);
     CHECK_RET(matmulOut != nullptr, nullptr);
     return matmulOut;
