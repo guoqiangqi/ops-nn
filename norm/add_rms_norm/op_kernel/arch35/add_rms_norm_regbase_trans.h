@@ -25,7 +25,6 @@ using NormCommon::NormCommonRegbase::StoreRegForDtype;
 constexpr int32_t TRANS_CONST_TWO = 2;
 constexpr int64_t TRANS_DATA_BLOCK_COUNT = 16;
 constexpr int64_t TRANS_DATA_BLOCK_COUNT_HALF = 8;
-constexpr uint32_t MAX_NUM_COL = 16;
 
 template <typename T>
 class KernelAddRmsNormRegBaseTrans {
@@ -85,7 +84,7 @@ public:
         CopyInGamma();
         LocalTensor<T> gammaLocal = gammaQueue_.DeQue<T>();
 
-        // gamma cast 到 fp32 并读标量到数组
+        // gamma cast 到 fp32
         LocalTensor<float> gammaFp32 = tmpBuf_.Get<float>();
         if constexpr (IsSameType<T, float>::value) {
             Adds(gammaFp32, gammaLocal, 0.0f, numCol);
@@ -93,19 +92,12 @@ public:
             Cast(gammaFp32, gammaLocal, CAST_UP, numCol);
         }
         PipeBarrier<PIPE_V>();
-        event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-        SetFlag<HardEvent::V_S>(event_v_s);
-        WaitFlag<HardEvent::V_S>(event_v_s);
-        float gammaVals[MAX_NUM_COL];
-        for (uint32_t i = 0; i < numCol && i < MAX_NUM_COL; i++) {
-            gammaVals[i] = gammaFp32.GetValue(i);
-        }
 
         for (int64_t curIdx = beginIdx; curIdx < endIdx; curIdx++) {
             uint32_t curTileALen = (curIdx == static_cast<int64_t>(totalTiles) - 1) ? tileATail : tileALen;
             int64_t xOffset = curIdx * tileALen * numCol;
             CopyInX(xOffset, curTileALen);
-            Compute(curTileALen, gammaVals);
+            Compute(curTileALen);
             CopyOutY(xOffset, curTileALen);
             PipeBarrier<PIPE_MTE3>();
             CopyOutX(xOffset, curTileALen);
@@ -149,7 +141,7 @@ private:
         x2Queue_.EnQue(x2Local);
     }
 
-    __aicore__ inline void Compute(uint32_t curTileALen, const float* gammaVals)
+    __aicore__ inline void Compute(uint32_t curTileALen)
     {
         LocalTensor<T> x1Local = x1Queue_.DeQue<T>();
         LocalTensor<T> x2Local = x2Queue_.DeQue<T>();
@@ -199,15 +191,9 @@ private:
         LocalTensor<float> rstdLocal = rstdBuf_.Get<float>();
         ComputeRstd(sumLocal, rstdLocal, static_cast<uint32_t>(tileALen));
 
-        event_t evV2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-        SetFlag<HardEvent::V_S>(evV2S);
-        WaitFlag<HardEvent::V_S>(evV2S);
-        for (uint32_t i = 0; i < numCol && i < MAX_NUM_COL; i++) {
-            sumLocal.SetValue(i, gammaVals[i]);
-        }
-        event_t evS2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-        SetFlag<HardEvent::S_V>(evS2V);
-        WaitFlag<HardEvent::S_V>(evS2V);
+        LocalTensor<float> gammaFp32 = tmpBuf_.Get<float>();
+        Adds(sumLocal, gammaFp32, 0.0f, numCol);
+        PipeBarrier<PIPE_V>();
 
         __local_mem__ float* rstdTmp = (__local_mem__ float*)rstdLocal.GetPhyAddr();
         __local_mem__ float* gammaFp32Tmp = (__local_mem__ float*)sumLocal.GetPhyAddr();
