@@ -199,7 +199,7 @@ static ge::graphStatus NormCommonTiling(gert::TilingContext* context, PrePostTyp
     OP_CHECK_IF(tilingData.get_numCol() > std::numeric_limits<uint32_t>::max() - tilingData.get_sliceSize(),
                 OP_LOGD(opName, "numCol + sliceSize is overflowed"), return ge::GRAPH_PARAM_OUT_OF_RANGE);
     // calculate avgFactor
-    OP_CHECK_IF(numCol <= 0, OP_LOGE(opName, "The numCol size is neg: %ud.", numCol), return ge::GRAPH_PARAM_INVALID);
+    OP_CHECK_IF(numCol <= 0, OP_LOGE(opName, "The numCol size is zero: %u.", numCol), return ge::GRAPH_PARAM_INVALID);
     float avgFactor = static_cast<float>(1.0 / numCol);
     tilingData.set_avgFactor(avgFactor);
     // get attrs
