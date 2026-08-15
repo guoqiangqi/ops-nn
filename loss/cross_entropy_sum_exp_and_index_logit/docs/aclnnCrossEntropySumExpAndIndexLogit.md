@@ -51,13 +51,13 @@
   sum\_exp\_logits[i] = \sum_{j=0}^{V\_local-1} exp\_logits[i, j]
   $$
 
-- **特殊处理说明**：中间计算强制使用 FP32（`bfloat16` 输入自动升精度），exp 操作数已减去全局最大值以抑制上溢，下溢按 FP32 自然返回 0。本算子不涉及除法，无需除零保护。`sum_exp_logits` 沿 V_local 维的累加在单核内完成（无跨核规约、无 AtomicAdd），累加顺序固定，相同输入多次调用结果一致，为确定性实现。
+- **特殊处理说明**：中间计算强制使用 FLOAT（`BFLOAT16` 输入自动升精度），exp 操作数已减去全局最大值以抑制上溢，下溢按 FLOAT 自然返回 0。本算子不涉及除法，无需除零保护。`sum_exp_logits` 沿 V_local 维的累加在单核内完成（无跨核规约、无 AtomicAdd），累加顺序固定，相同输入多次调用结果一致，为确定性实现。
 
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用"aclnnCrossEntropySumExpAndIndexLogitGetWorkspaceSize"接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用"aclnnCrossEntropySumExpAndIndexLogit"接口执行计算。
 
-```cpp
+```Cpp
 aclnnStatus aclnnCrossEntropySumExpAndIndexLogitGetWorkspaceSize(
     const aclTensor* vocab_parallel_logits,
     const aclTensor* target,
@@ -73,7 +73,7 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogitGetWorkspaceSize(
     aclOpExecutor** executor);
 ```
 
-```cpp
+```Cpp
 aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
     void* workspace,
     uint64_t workspaceSize,
@@ -112,9 +112,9 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
     <td class="tg-0pky">输入</td>
     <td class="tg-0pky">当前 TP rank 的本地 vocab shard logits，公式中的 vocab_parallel_logits。</td>
     <td class="tg-0pky">不支持空Tensor。</td>
-    <td class="tg-0pky">FLOAT32、BFLOAT16</td>
+    <td class="tg-0pky">FLOAT、BFLOAT16</td>
     <td class="tg-0pky">ND</td>
-    <td class="tg-0pky"><li>仅支持 2 维 [N, V_local] 或 3 维 [S, B, V_local]。</li><li>shape[:-1] 需与 target.shape 完全一致。</li><li>最后一维 V_local 范围：[16, 200K]；BFLOAT16 时需为 16 的倍数，FLOAT32 时需为 8 的倍数。</li></td>
+    <td class="tg-0pky"><ul><li>仅支持 2 维 [N, V_local] 或 3 维 [S, B, V_local]。</li><li>shape[:-1] 需与 target.shape 完全一致。</li><li>最后一维 V_local 范围：[16, 200K]；BFLOAT16 时需为 16 的倍数，FLOAT 时需为 8 的倍数。</li></ul></td>
     <td class="tg-0pky">√</td>
 </tr>
 <tr>
@@ -124,7 +124,7 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
     <td class="tg-0pky">不支持空Tensor。取值为非负整数。</td>
     <td class="tg-0pky">INT32</td>
     <td class="tg-0pky">ND</td>
-    <td class="tg-0pky"><li>shape 与 vocab_parallel_logits.shape[:-1] 完全一致。</li><li>展平后 N = prod(shape) 范围：[1, 32K]。</li></td>
+    <td class="tg-0pky"><ul><li>shape 与 vocab_parallel_logits.shape[:-1] 完全一致。</li><li>展平后 N = prod(shape) 范围：[1, 32K]。</li></ul></td>
     <td class="tg-0pky">√</td>
 </tr>
 <tr>
@@ -132,7 +132,7 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
     <td class="tg-0pky">输入</td>
     <td class="tg-0pky">all_reduce(MAX) 后得到的全局最大 logit，公式中的 global_logits_max。</td>
     <td class="tg-0pky">不支持空Tensor。数据类型需与 vocab_parallel_logits 一致。</td>
-    <td class="tg-0pky">FLOAT32、BFLOAT16</td>
+    <td class="tg-0pky">FLOAT、BFLOAT16</td>
     <td class="tg-0pky">ND</td>
     <td class="tg-0pky">shape 与 target 完全一致。</td>
     <td class="tg-0pky">√</td>
@@ -142,9 +142,9 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
     <td class="tg-0pky">输入</td>
     <td class="tg-0pky">当前 rank vocab 分片起始索引（全局），公式中的 vocab_start_index。</td>
     <td class="tg-0pky">标量属性。需满足 vocab_end_index > vocab_start_index。</td>
-    <td class="tg-0pky">INT64</td>
     <td class="tg-0pky">-</td>
-    <td class="tg-0pky">标量</td>
+    <td class="tg-0pky">-</td>
+    <td class="tg-0pky">-</td>
     <td class="tg-0pky">-</td>
 </tr>
 <tr>
@@ -152,9 +152,9 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
     <td class="tg-0pky">输入</td>
     <td class="tg-0pky">当前 rank vocab 分片结束索引（全局），公式中的 vocab_end_index。</td>
     <td class="tg-0pky">标量属性。需满足 vocab_end_index - vocab_start_index == vocab_parallel_logits.size(-1)。</td>
-    <td class="tg-0pky">INT64</td>
     <td class="tg-0pky">-</td>
-    <td class="tg-0pky">标量</td>
+    <td class="tg-0pky">-</td>
+    <td class="tg-0pky">-</td>
     <td class="tg-0pky">-</td>
 </tr>
 <tr>
@@ -162,7 +162,7 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
     <td class="tg-0pky">输出</td>
     <td class="tg-0pky">target 对应的 logit 减去 global_max 的结果，公式中的 predicted_logits。</td>
     <td class="tg-0pky">需在调用前预分配内存。shape 同 target；target 不在当前 rank 分片内时对应位置为 0。</td>
-    <td class="tg-0pky">FLOAT32</td>
+    <td class="tg-0pky">FLOAT</td>
     <td class="tg-0pky">ND</td>
     <td class="tg-0pky">同 target.shape</td>
     <td class="tg-0pky">-</td>
@@ -172,7 +172,7 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
     <td class="tg-0pky">输出</td>
     <td class="tg-0pky">本地 exp(logits - global_max) 沿最后一维的求和，公式中的 sum_exp_logits。</td>
     <td class="tg-0pky">需在调用前预分配内存。shape 同 target。</td>
-    <td class="tg-0pky">FLOAT32</td>
+    <td class="tg-0pky">FLOAT</td>
     <td class="tg-0pky">ND</td>
     <td class="tg-0pky">同 target.shape</td>
     <td class="tg-0pky">-</td>
@@ -182,7 +182,7 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
     <td class="tg-0pky">输出</td>
     <td class="tg-0pky">exp(vocab_parallel_logits - global_logits_max)，公式中的 exp_logits。</td>
     <td class="tg-0pky">需在调用前预分配内存。shape 同 vocab_parallel_logits。</td>
-    <td class="tg-0pky">FLOAT32</td>
+    <td class="tg-0pky">FLOAT</td>
     <td class="tg-0pky">ND</td>
     <td class="tg-0pky">同 vocab_parallel_logits.shape</td>
     <td class="tg-0pky">-</td>
@@ -253,8 +253,8 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
       <td class="tg-0pky">vocab_parallel_logits、target、global_logits_max、predicted_logits、sum_exp_logits、exp_logits、target_offset、target_mask 是空指针。</td>
     </tr>
     <tr>
-      <td class="tg-0pky" rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
-      <td class="tg-0pky" rowspan="7">161002</td>
+      <td class="tg-0pky" rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
+      <td class="tg-0pky" rowspan="9">161002</td>
       <td class="tg-0pky">vocab_parallel_logits 维度不是 2 或 3。</td>
     </tr>
     <tr>
@@ -270,10 +270,16 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
       <td class="tg-0pky">vocab_end_index - vocab_start_index != vocab_parallel_logits.size(-1)。</td>
     </tr>
     <tr>
-      <td class="tg-0pky">vocab_parallel_logits 或 global_logits_max 的数据类型不在支持范围内（FLOAT32 / BFLOAT16），或两者数据类型不一致。</td>
+      <td class="tg-0pky">vocab_parallel_logits 或 global_logits_max 的数据类型不在支持范围内（FLOAT / BFLOAT16），或两者数据类型不一致。</td>
     </tr>
     <tr>
-      <td class="tg-0pky">target 的数据类型不是 INT32；V_local 不满足对齐约束（BFLOAT16 时非 16 的倍数，FLOAT32 时非 8 的倍数）；N 不在 [1, 32K] 范围或 V_local 不在 [16, 200K] 范围。</td>
+      <td class="tg-0pky">target 的数据类型不是 INT32。</td>
+    </tr>
+    <tr>
+      <td class="tg-0pky">V_local 不满足对齐约束（BFLOAT16 时非 16 的倍数，FLOAT 时非 8 的倍数）。</td>
+    </tr>
+    <tr>
+      <td class="tg-0pky">N 不在 [1, 32K] 范围或 V_local 不在 [16, 200K] 范围。</td>
     </tr>
   </tbody>
   </table>
@@ -332,24 +338,22 @@ aclnnStatus aclnnCrossEntropySumExpAndIndexLogit(
     - global_logits_max.shape 与 target.shape 完全一致。
     - vocab_end_index - vocab_start_index 必须等于 vocab_parallel_logits.size(-1)，且 vocab_end_index > vocab_start_index。
     - target 为 INT32，值域为非负整数（全局 vocab 索引）；不在 [vocab_start_index, vocab_end_index) 范围内的 target 会被 mask（target_mask=1，predicted_logits 及 target_offset 对应位置置 0）。
-    - V_local 对齐约束：BFLOAT16 输入时 V_local 需为 16 的倍数，FLOAT32 输入时 V_local 需为 8 的倍数（保证 UB 32 字节对齐）。
-    - N（prod(target.shape)）范围：[1, 32768]。
-    - V_local 范围：[16, 204800]。
+    - V_local 对齐约束：BFLOAT16 输入时 V_local 需为 16 的倍数，FLOAT 输入时 V_local 需为 8 的倍数（保证 UB 32 字节对齐）。
+    - N（prod(target.shape)）范围：[1, 32K]。
+    - V_local 范围：[16, 200K]。
 
 - **其他约束**：
     - 所有输出 Tensor 必须在调用前预先分配内存。
-    - vocab_parallel_logits 与 global_logits_max 的数据类型必须一致（同为 FLOAT32 或同为 BFLOAT16）。
-    - 浮点输出（predicted_logits/sum_exp_logits/exp_logits）固定为 FLOAT32，整型输出（target_offset/target_mask）固定为 INT32。
-    - 中间计算强制 FLOAT32（BFLOAT16 输入自动升精度）。
+    - vocab_parallel_logits 与 global_logits_max 的数据类型必须一致（同为 FLOAT 或同为 BFLOAT16）。
+    - 浮点输出（predicted_logits/sum_exp_logits/exp_logits）固定为 FLOAT，整型输出（target_offset/target_mask）固定为 INT32。
+    - 中间计算强制 FLOAT（BFLOAT16 输入自动升精度）。
     - 非连续输入 Tensor 由 OpDef 的 AutoContiguous 机制在框架侧自动转为连续 ND 布局，kernel 侧不感知。
     - 该接口支持图模式。
-    - 算子不涉及空tensor输入。
-
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
-```cpp
+```Cpp
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -445,7 +449,7 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
     // 2. 构造输入与输出，需要根据API的接口定义构造
-    // 示例使用 2 维 shape：N=4, V_local=16（FLOAT32 时 V_local 需为 8 的倍数）
+    // 示例使用 2 维 shape：N=4, V_local=16（FLOAT 时 V_local 需为 8 的倍数）
     int64_t N = 4;
     int64_t vLocal = 16;
     int64_t vocabStart = 0;
