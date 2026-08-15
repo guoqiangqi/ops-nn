@@ -174,6 +174,10 @@ public:
     template <typename T>
     __aicore__ inline static void StoreTensorForDtypeT(__local_mem__ T* dst, AscendC::MicroAPI::RegTensor<float>& src,
                                                        AscendC::MicroAPI::MaskReg& preg, uint32_t offset);
+    template <typename T>
+    __aicore__ inline static void LoadTensorForDtypeT(const __local_mem__ T* src,
+                                                      AscendC::MicroAPI::RegTensor<float>& dst,
+                                                      AscendC::MicroAPI::MaskReg& preg, uint32_t offset);
 
 protected:
     TPipe* pipe_;
@@ -1283,6 +1287,20 @@ __aicore__ inline void LayerNormGradV3Base::StoreTensorForDtypeT(__local_mem__ T
 }
 
 template <typename T>
+__aicore__ inline void LayerNormGradV3Base::LoadTensorForDtypeT(const __local_mem__ T* src,
+                                                                 AscendC::MicroAPI::RegTensor<float>& dst,
+                                                                 AscendC::MicroAPI::MaskReg& preg, uint32_t offset)
+{
+    if constexpr (IsSameType<T, float>::value) {
+        DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(dst, (__local_mem__ float*)src + offset);
+    } else {
+        AscendC::MicroAPI::RegTensor<T> tmpReg;
+        DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(tmpReg, (__local_mem__ T*)src + offset);
+        Cast<float, T, castTraitB162B32>(dst, tmpReg, preg);
+    }
+}
+
+template <typename T>
 __aicore__ inline void LayerNormGradV3Base::CopyInTranspose(const LocalTensor<T>& dstTensor,
                                                             const GlobalTensor<T>& srcTensor,
                                                             const int64_t rowSize, const int64_t colSize,
@@ -1362,8 +1380,8 @@ __aicore__ inline void LayerNormGradV3Base::ComputeDxCommonTransposeReuse(
             AscendC::MicroAPI::RegTensor<float> Reg1, Reg2, Reg3, Reg4, Reg5;
             AscendC::MicroAPI::MaskReg pMask;
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
+                uint32_t count = static_cast<uint32_t>(colSize);
                 for (uint16_t j = 0; j < innerLoopTimes; ++j) {
-                    uint32_t count = static_cast<uint32_t>(colSize - j * innerLoopStride);
                     pMask = AscendC::MicroAPI::UpdateMask<float>(count);
                     DataCopy(dygReg, dyg + i * outerLoopStride + j * innerLoopStride);
                     DataCopy(sum1Reg, sum1 + j * innerLoopStride);
