@@ -40,7 +40,7 @@ def _check_fused_matmul_inputs(x, x2, x3, fused_op_type):
 
 class FusedMatmulOpBuilder(OpBuilder):
     def __init__(self):
-        super().__init__("fused_matmul", category="matmul")
+        super().__init__("fused_matmul")
 
     def sources(self) -> list:
         return [self.resolve_source("fused_matmul.cpp")]
