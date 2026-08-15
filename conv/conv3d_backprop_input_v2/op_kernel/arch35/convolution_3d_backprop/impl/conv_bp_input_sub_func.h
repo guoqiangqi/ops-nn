@@ -95,7 +95,7 @@ static __aicore__ inline void MmadLocal(Intf* self, const LocalTensor<typename I
 template <class Intf>
 static __aicore__ inline void UpdateL1KParams(Intf* self, const uint64_t kIdx, uint32_t& curStepKa, uint32_t& curStepKb)
 {
-    if (self->ctx.kIter_ == 1) {
+    if (unlikely(self->ctx.kIter_ == 1)) {
         self->ctx.baseUseK_ = self->ctx.tailK_;
         self->ctx.load3d_.kExtension = self->ctx.tailK_;
         if constexpr (Intf::conv3dConfig.enableC04Flag) {
