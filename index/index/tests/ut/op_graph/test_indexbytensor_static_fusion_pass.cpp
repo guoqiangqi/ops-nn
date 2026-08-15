@@ -28,30 +28,59 @@ using namespace fe;
 using namespace fusion;
 using namespace ops;
 
+// Index 只在 Ascend950 注册 AICore 实现，该改写也只在 Ascend950 生效
+static void SetPlatform(const std::string& shortSocVersion)
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = shortSocVersion;
+    optiCompilationInfo.soc_version = shortSocVersion;
+    fe::PlatformInfoManager::Instance().platform_info_map_[shortSocVersion] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+}
+
 class IndexByTensorStaticFusionPassTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        fe::PlatformInfo platformInfo;
-        fe::OptionalInfo optiCompilationInfo;
-        platformInfo.soc_info.ai_core_cnt = 64;
-        platformInfo.str_info.short_soc_version = "Ascend910_93";
-        optiCompilationInfo.soc_version = "Ascend910_93";
-        fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910_93"] = platformInfo;
-        fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
-    }
+    static void SetUpTestCase() { SetPlatform("Ascend950"); }
 
-    void SetUp() override
-    {
-        fe::PlatformInfo platformInfo;
-        fe::OptionalInfo optiCompilationInfo;
-        platformInfo.soc_info.ai_core_cnt = 64;
-        platformInfo.str_info.short_soc_version = "Ascend910_93";
-        optiCompilationInfo.soc_version = "Ascend910_93";
-        fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910_93"] = platformInfo;
-        fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
-    }
+    void SetUp() override { SetPlatform("Ascend950"); }
 };
+
+// 读取 Index 节点某个常量输入的实际内容
+static bool GetConstInt64Values(const GNode& node, int32_t inputIdx, std::vector<int64_t>& values)
+{
+    auto peer = node.GetInDataNodesAndPortIndexs(inputIdx);
+    if (peer.first == nullptr) {
+        return false;
+    }
+    Tensor constTensor;
+    if (peer.first->GetAttr(AscendString("value"), constTensor) != GRAPH_SUCCESS) {
+        return false;
+    }
+    const uint8_t* data = constTensor.GetData();
+    if (data == nullptr) {
+        return false;
+    }
+    size_t count = constTensor.GetSize() / sizeof(int64_t);
+    const int64_t* int64Data = reinterpret_cast<const int64_t*>(data);
+    values.assign(int64Data, int64Data + count);
+    return true;
+}
+
+// 取图中唯一的 Index 节点
+static bool FindIndexNode(const GraphPtr& graph, GNode& indexNode)
+{
+    for (auto node : graph->GetAllNodes()) {
+        AscendString type;
+        node.GetType(type);
+        if (type == "Index") {
+            indexNode = node;
+            return true;
+        }
+    }
+    return false;
+}
 
 static GraphPtr BuildIndexByTensorGraph(const std::string& graphName, const std::vector<int64_t>& xDims,
                                         DataType xDtype, Format xFormat,
@@ -123,6 +152,7 @@ TEST_F(IndexByTensorStaticFusionPassTest, indexbytensorFusionTwoIndicesSuccess)
                                              indicesMask, dimsY);
 
     CustomPassContext passContext;
+    passContext.SetPassName("IndexByTensorStaticFusionPass");
     ops::IndexByTensorStaticFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_EQ(status, SUCCESS);
@@ -149,6 +179,7 @@ TEST_F(IndexByTensorStaticFusionPassTest, indexbytensorFusionOneIndexSuccess)
                                              indicesMask, dimsY);
 
     CustomPassContext passContext;
+    passContext.SetPassName("IndexByTensorStaticFusionPass");
     ops::IndexByTensorStaticFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_EQ(status, SUCCESS);
@@ -175,9 +206,133 @@ TEST_F(IndexByTensorStaticFusionPassTest, indexbytensorFusionDynamicShapeFail)
                                              indicesMask, dimsY);
 
     CustomPassContext passContext;
+    passContext.SetPassName("IndexByTensorStaticFusionPass");
     ops::IndexByTensorStaticFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+}
+
+TEST_F(IndexByTensorStaticFusionPassTest, indexbytensorFusionUnknownRankSkip)
+{
+    GraphPtr graph = BuildIndexByTensorGraph("unknown_rank_skip", {-2}, DT_FLOAT, FORMAT_ND, {{3}}, {1}, {-2});
+
+    CustomPassContext passContext;
+    ops::IndexByTensorStaticFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+
+    GNode indexNode;
+    EXPECT_FALSE(FindIndexNode(graph, indexNode));
+}
+
+// IndexByTensor supports broadcasting between index tensors, while the reused
+// Index kernel requires identical shapes.  Keep broadcast cases on aclnnIndex.
+TEST_F(IndexByTensorStaticFusionPassTest, indexbytensorFusionBroadcastIndicesShapeSkip)
+{
+    std::vector<int64_t> dimsX{4, 5, 6};
+    std::vector<std::vector<int64_t>> indicesDims{{1, 4}, {3, 1}};
+    std::vector<int64_t> indicesMask{1, 1, 0};
+    std::vector<int64_t> dimsY{3, 4, 6};
+
+    GraphPtr graph = BuildIndexByTensorGraph("broadcast_indices_shape_skip", dimsX, DT_FLOAT, FORMAT_ND, indicesDims,
+                                             indicesMask, dimsY);
+
+    CustomPassContext passContext;
+    ops::IndexByTensorStaticFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+
+    GNode indexNode;
+    EXPECT_FALSE(FindIndexNode(graph, indexNode));
+}
+
+// The reused Index only registers ND in its ops-info, while aclnnIndex merely
+// rejects private formats.  A non-ND graph must therefore stay on the existing
+// fallback instead of being lowered to Index.
+TEST_F(IndexByTensorStaticFusionPassTest, indexbytensorFusionNonNdFormatSkip)
+{
+    std::vector<int64_t> dimsX{2, 3, 4, 5};
+    std::vector<std::vector<int64_t>> indicesDims{{2, 3}, {2, 3}};
+    std::vector<int64_t> indicesMask{0, 1, 1, 0};
+    std::vector<int64_t> dimsY{2, 2, 3, 5};
+
+    GraphPtr graph = BuildIndexByTensorGraph("non_nd_format_skip", dimsX, DT_FLOAT, FORMAT_NCHW, indicesDims,
+                                             indicesMask, dimsY);
+
+    CustomPassContext passContext;
+    ops::IndexByTensorStaticFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+
+    GNode indexNode;
+    EXPECT_FALSE(FindIndexNode(graph, indexNode));
+}
+
+// The pass is static-only.  A dynamic index shape must not be rewritten even
+// if x and the inferred output descriptors happen to be static.
+TEST_F(IndexByTensorStaticFusionPassTest, indexbytensorFusionDynamicIndicesShapeSkip)
+{
+    std::vector<int64_t> dimsX{4, 5, 6};
+    std::vector<std::vector<int64_t>> indicesDims{{-1, 2}};
+    std::vector<int64_t> indicesMask{1, 0, 0};
+    std::vector<int64_t> dimsY{3, 2, 5, 6};
+
+    GraphPtr graph = BuildIndexByTensorGraph("dynamic_indices_shape_skip", dimsX, DT_FLOAT, FORMAT_ND, indicesDims,
+                                             indicesMask, dimsY);
+
+    CustomPassContext passContext;
+    ops::IndexByTensorStaticFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+
+    GNode indexNode;
+    EXPECT_FALSE(FindIndexNode(graph, indexNode));
+}
+
+TEST_F(IndexByTensorStaticFusionPassTest, indexbytensorFusionEmptyInputSkip)
+{
+    GraphPtr graph = BuildIndexByTensorGraph("empty_input_skip", {4, 0}, DT_FLOAT, FORMAT_ND, {{2}}, {1, 0}, {2, 0});
+
+    CustomPassContext passContext;
+    ops::IndexByTensorStaticFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+
+    GNode indexNode;
+    EXPECT_FALSE(FindIndexNode(graph, indexNode));
+}
+
+TEST_F(IndexByTensorStaticFusionPassTest, indexbytensorFusionEmptyIndicesSkip)
+{
+    GraphPtr graph = BuildIndexByTensorGraph("empty_indices_skip", {4, 5}, DT_FLOAT, FORMAT_ND, {{0}}, {1, 0}, {0, 5});
+
+    CustomPassContext passContext;
+    ops::IndexByTensorStaticFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+
+    GNode indexNode;
+    EXPECT_FALSE(FindIndexNode(graph, indexNode));
+}
+
+TEST_F(IndexByTensorStaticFusionPassTest, indexbytensorFusionUnitFormerStrideSkip)
+{
+    GraphPtr graph = BuildIndexByTensorGraph("unit_former_stride_skip", {2, 1}, DT_FLOAT, FORMAT_ND, {{5}}, {0, 1},
+                                             {2, 5});
+
+    CustomPassContext passContext;
+    ops::IndexByTensorStaticFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+
+    GNode indexNode;
+    EXPECT_FALSE(FindIndexNode(graph, indexNode));
+}
+
+TEST_F(IndexByTensorStaticFusionPassTest, indexbytensorFusionOverlengthInputSkip)
+{
+    GraphPtr graph = BuildIndexByTensorGraph("overlength_input_skip", {65536, 65536}, DT_FLOAT, FORMAT_ND, {{1}},
+                                             {1, 0}, {1, 65536});
+
+    CustomPassContext passContext;
+    ops::IndexByTensorStaticFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+
+    GNode indexNode;
+    EXPECT_FALSE(FindIndexNode(graph, indexNode));
 }
 
 TEST_F(IndexByTensorStaticFusionPassTest, indexbytensorFusionFloat16Success)
@@ -191,6 +346,7 @@ TEST_F(IndexByTensorStaticFusionPassTest, indexbytensorFusionFloat16Success)
                                              indicesMask, dimsY);
 
     CustomPassContext passContext;
+    passContext.SetPassName("IndexByTensorStaticFusionPass");
     ops::IndexByTensorStaticFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_EQ(status, SUCCESS);
@@ -217,6 +373,7 @@ TEST_F(IndexByTensorStaticFusionPassTest, indexbytensorFusionZeroIndicesFail)
                                              dimsY);
 
     CustomPassContext passContext;
+    passContext.SetPassName("IndexByTensorStaticFusionPass");
     ops::IndexByTensorStaticFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
@@ -233,6 +390,7 @@ TEST_F(IndexByTensorStaticFusionPassTest, indexbytensorFusionOutputShapeAndParam
                                              indicesMask, dimsY);
 
     CustomPassContext passContext;
+    passContext.SetPassName("IndexByTensorStaticFusionPass");
     ops::IndexByTensorStaticFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_EQ(status, SUCCESS);
@@ -286,6 +444,7 @@ TEST_F(IndexByTensorStaticFusionPassTest, indexbytensorFusionOneIndexOutputShape
                                              indicesMask, dimsY);
 
     CustomPassContext passContext;
+    passContext.SetPassName("IndexByTensorStaticFusionPass");
     ops::IndexByTensorStaticFusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_EQ(status, SUCCESS);
@@ -320,4 +479,133 @@ TEST_F(IndexByTensorStaticFusionPassTest, indexbytensorFusionOneIndexOutputShape
         }
     }
     EXPECT_TRUE(findIndex);
+}
+
+// indexed_sizes 与 indices_mask 一致，indexed_strides 与输出 y 的 shape 一致
+TEST_F(IndexByTensorStaticFusionPassTest, indexbytensorFusionContiguousConstValueVerify)
+{
+    std::vector<int64_t> dimsX{2, 3, 4, 5};
+    std::vector<std::vector<int64_t>> indicesDims{{3, 2}, {3, 2}};
+    std::vector<int64_t> indicesMask{0, 1, 1};
+    std::vector<int64_t> dimsY{2, 3, 2, 5};
+
+    GraphPtr graph = BuildIndexByTensorGraph("contiguous_const_value_verify", dimsX, DT_FLOAT, FORMAT_ND, indicesDims,
+                                             indicesMask, dimsY);
+
+    CustomPassContext passContext;
+    passContext.SetPassName("IndexByTensorStaticFusionPass");
+    ops::IndexByTensorStaticFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+
+    GNode indexNode;
+    ASSERT_TRUE(FindIndexNode(graph, indexNode));
+
+    std::vector<int64_t> indexedSizes;
+    ASSERT_TRUE(GetConstInt64Values(indexNode, 1, indexedSizes));
+    EXPECT_EQ(indexedSizes, indicesMask);
+
+    std::vector<int64_t> indexedStrides;
+    ASSERT_TRUE(GetConstInt64Values(indexNode, 2, indexedStrides));
+    EXPECT_EQ(indexedStrides, dimsY);
+}
+
+// 非连续被索引轴：x[2,3,4,5] + mask[1,0,1,0] + indices广播[3,2] => y[3,2,3,5]
+TEST_F(IndexByTensorStaticFusionPassTest, indexbytensorFusionNonContiguousConstValueVerify)
+{
+    std::vector<int64_t> dimsX{2, 3, 4, 5};
+    std::vector<std::vector<int64_t>> indicesDims{{3, 2}, {3, 2}};
+    std::vector<int64_t> indicesMask{1, 0, 1, 0};
+    std::vector<int64_t> dimsY{3, 2, 3, 5};
+
+    GraphPtr graph = BuildIndexByTensorGraph("non_contiguous_const_value_verify", dimsX, DT_FLOAT, FORMAT_ND,
+                                             indicesDims, indicesMask, dimsY);
+
+    CustomPassContext passContext;
+    passContext.SetPassName("IndexByTensorStaticFusionPass");
+    ops::IndexByTensorStaticFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+
+    GNode indexNode;
+    ASSERT_TRUE(FindIndexNode(graph, indexNode));
+
+    std::vector<int64_t> indexedSizes;
+    ASSERT_TRUE(GetConstInt64Values(indexNode, 1, indexedSizes));
+    EXPECT_EQ(indexedSizes, indicesMask);
+
+    std::vector<int64_t> indexedStrides;
+    ASSERT_TRUE(GetConstInt64Values(indexNode, 2, indexedStrides));
+    EXPECT_EQ(indexedStrides, dimsY);
+}
+
+// 平台隔离：非 Ascend950 保持 IndexByTensor 不变，由既有 ACLNN fallback 处理
+TEST_F(IndexByTensorStaticFusionPassTest, indexbytensorFusionSkipOnAscend910_93)
+{
+    SetPlatform("Ascend910_93");
+
+    std::vector<int64_t> dimsX{2, 3, 4, 5};
+    std::vector<std::vector<int64_t>> indicesDims{{3, 2}, {3, 2}};
+    std::vector<int64_t> indicesMask{0, 1, 1};
+    std::vector<int64_t> dimsY{2, 3, 2, 5};
+
+    GraphPtr graph = BuildIndexByTensorGraph("skip_on_ascend910_93", dimsX, DT_FLOAT, FORMAT_ND, indicesDims,
+                                             indicesMask, dimsY);
+
+    CustomPassContext passContext;
+    passContext.SetPassName("IndexByTensorStaticFusionPass");
+    ops::IndexByTensorStaticFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+
+    GNode indexNode;
+    EXPECT_FALSE(FindIndexNode(graph, indexNode));
+}
+
+// indices_mask 长度超过 x 的维度数时跳过，避免把非法 mask 透传给 Index
+TEST_F(IndexByTensorStaticFusionPassTest, indexbytensorFusionMaskLongerThanXRankSkip)
+{
+    std::vector<int64_t> dimsX{2, 3};
+    std::vector<std::vector<int64_t>> indicesDims{{3, 2}};
+    std::vector<int64_t> indicesMask{0, 0, 1};
+    std::vector<int64_t> dimsY{2, 3, 2};
+
+    GraphPtr graph = BuildIndexByTensorGraph("mask_longer_than_x_rank_skip", dimsX, DT_FLOAT, FORMAT_ND, indicesDims,
+                                             indicesMask, dimsY);
+
+    CustomPassContext passContext;
+    passContext.SetPassName("IndexByTensorStaticFusionPass");
+    ops::IndexByTensorStaticFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+}
+
+// indices_mask 含 0/1 之外的取值时跳过
+TEST_F(IndexByTensorStaticFusionPassTest, indexbytensorFusionInvalidMaskValueSkip)
+{
+    std::vector<int64_t> dimsX{2, 3, 4, 5};
+    std::vector<std::vector<int64_t>> indicesDims{{3, 2}};
+    std::vector<int64_t> indicesMask{0, 2, 1};
+    std::vector<int64_t> dimsY{2, 3, 2, 5};
+
+    GraphPtr graph = BuildIndexByTensorGraph("invalid_mask_value_skip", dimsX, DT_FLOAT, FORMAT_ND, indicesDims,
+                                             indicesMask, dimsY);
+
+    CustomPassContext passContext;
+    passContext.SetPassName("IndexByTensorStaticFusionPass");
+    ops::IndexByTensorStaticFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
+}
+
+// indices_mask 中 1 的数量与 indices 个数不一致时跳过
+TEST_F(IndexByTensorStaticFusionPassTest, indexbytensorFusionMaskOneNumMismatchSkip)
+{
+    std::vector<int64_t> dimsX{2, 3, 4, 5};
+    std::vector<std::vector<int64_t>> indicesDims{{3, 2}};
+    std::vector<int64_t> indicesMask{0, 1, 1};
+    std::vector<int64_t> dimsY{2, 3, 2, 5};
+
+    GraphPtr graph = BuildIndexByTensorGraph("mask_one_num_mismatch_skip", dimsX, DT_FLOAT, FORMAT_ND, indicesDims,
+                                             indicesMask, dimsY);
+
+    CustomPassContext passContext;
+    passContext.SetPassName("IndexByTensorStaticFusionPass");
+    ops::IndexByTensorStaticFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), GRAPH_NOT_CHANGED);
 }
