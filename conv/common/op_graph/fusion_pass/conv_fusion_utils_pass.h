@@ -26,7 +26,7 @@
 #include "platform/platform_infos_def.h"
 #include "platform/soc_spec.h"
 
-#include "common/op_host/conv_npu_arch_resolver.h"
+#include "../../op_host/conv_npu_arch_resolver.h"
 
 namespace Ops {
 namespace NN {

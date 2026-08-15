@@ -16,7 +16,7 @@
 #define OPS_BUILT_IN_OP_TILING_RUNTIME_CONV_BASE_UTILS_H
 #include "../cube_tiling.h"
 #include "conv_template_utils.h"
-#include "common/op_host/conv_npu_arch_resolver.h"
+#include "../../conv_npu_arch_resolver.h"
 #include "platform/platform_infos_def.h"
 namespace optiling {
 namespace conv_ops_tiling {
