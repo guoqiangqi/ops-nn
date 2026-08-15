@@ -21,7 +21,10 @@ namespace ge {
 * @li x: A ND Tensor. Must be one of the following types: int64, int32, float32, float16, bfloat16, int8, uint8, bool,
 complex64.
 * @li indexed_sizes: A 1D Tensor of int64 with shape (N). Sizes for each one of the indexed data.
-* @li indexed_strides: A 1D Tensor of int64 with shape (N). Strides for each one of the indexed data.
+* @li indexed_strides: A 1D Tensor of int64. Reserved placeholder, kept for signature compatibility. Its content is
+never dereferenced by any Index implementation (AI Core kernel, tiling, infershape and AI CPU kernel all ignore it), and
+it carries no data dependency. Producers fill it with the shape of output "y", so its length equals the rank of "y",
+which is not necessarily (N).
 * @li indices: Dynamic input. A ND Tensor of int64/int32. return the value according to the indices.
 
 * @par Outputs:

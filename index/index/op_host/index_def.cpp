@@ -63,7 +63,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "index_apt");
+            .ExtendCfgInfo("opFile.value", "index");
         this->AICore().AddConfig("ascend950", aicore_config);
     }
 };

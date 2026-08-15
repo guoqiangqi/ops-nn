@@ -10,7 +10,7 @@
 
 /*!
  * \file index.cpp
- * \brief index full load
+ * \brief Index kernel entry
  */
 
 #include "arch35/index.h"

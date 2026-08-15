@@ -12,6 +12,7 @@
 #include "../../../op_api/aclnn_index.h"
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
+#include "opdev/platform.h"
 
 class l2_index_test : public testing::Test {
 protected:
@@ -415,6 +416,7 @@ TEST_F(l2_index_test, l2_test_failed_unsupport_format)
 
 TEST_F(l2_index_test, ascend950_l2_test_success_fp32)
 {
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     vector<int64_t> self_shape = {30, 10};
     vector<int64_t> indices_shape = {5};
     vector<int64_t> out_shape = {{5, 10}};
@@ -425,6 +427,28 @@ TEST_F(l2_index_test, ascend950_l2_test_success_fp32)
         indices_desc,
     });
     auto out_desc = TensorDesc(out_shape, ACL_FLOAT, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnIndex, INPUT(self_desc, tensor_list_desc), // host api输入
+                        OUTPUT(out_desc));
+
+    uint64_t workspaceSize = 0;
+    aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
+    EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
+}
+
+TEST_F(l2_index_test, ascend950_l2_test_success_complex64)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    vector<int64_t> self_shape = {30, 10};
+    vector<int64_t> indices_shape = {5};
+    vector<int64_t> out_shape = {{5, 10}};
+
+    auto self_desc = TensorDesc(self_shape, ACL_COMPLEX64, ACL_FORMAT_ND).ValueRange(1, 4);
+    auto indices_desc = TensorDesc(indices_shape, ACL_INT64, ACL_FORMAT_ND).ValueRange(1, 25);
+    auto tensor_list_desc = TensorListDesc({
+        indices_desc,
+    });
+    auto out_desc = TensorDesc(out_shape, ACL_COMPLEX64, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(aclnnIndex, INPUT(self_desc, tensor_list_desc), // host api输入
                         OUTPUT(out_desc));

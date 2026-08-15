@@ -220,6 +220,7 @@ aclnnStatus aclnnIndex(
 
 - 确定性计算：
   - aclnnIndex默认确定性实现。
+- 支持空Tensor。当self或按索引语义得到的out为空Tensor时，接口可正常返回；out需设置为正确的shape和数据类型。
 - self非0维Tensor时，indices中tensor的个数需要小于等于self的维度数，self为0维Tensor时，indices中只能有1个tensor。
 - indices中的各个tensor之间shape需相同或满足broadcast关系，且各个tensor中的值不能超过self中对应维度的大小，否则会产生不可预知行为，如地址越界。
 - indices为bool类型时，indices中各个tensor的形状必须和self对应维度的形状完全一样，并且各个tensor通过自身布尔索引过滤生成的新tensor之间shape需满足broadcast关系。

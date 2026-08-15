@@ -22,7 +22,6 @@
 #include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
-#include "platform/platform_info.h"
 #include "../../../op_graph/index_proto.h"
 #include "infershape_case_executor.h"
 
@@ -112,36 +111,54 @@ TEST_F(IndexTest, index_infershape_success_03)
     ExecuteTestCase(infershapeContextPara, ge::GRAPH_SUCCESS, expectOutputShape);
 }
 
-TEST_F(IndexTest, index_inferdtype_success_01)
+// DynamicRankSupportFlag 为 true 时，unknown rank 必须原样透传给输出。
+TEST_F(IndexTest, index_infershape_success_unknown_rank_passthrough)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950PR_9589";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950PR_9589"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    vector<int64_t> indexed_sizes_data{1};
+    gert::InfershapeContextPara::TensorDescription x_shape({{-2}, {-2}}, ge::DT_FLOAT, ge::FORMAT_ND);
+    gert::InfershapeContextPara::TensorDescription indexed_sizes_shape({{1}, {1}}, ge::DT_INT64, ge::FORMAT_ND, true,
+                                                                       indexed_sizes_data.data());
+    gert::InfershapeContextPara::TensorDescription indexed_strides_shape({{1}, {1}}, ge::DT_INT64, ge::FORMAT_ND);
+    gert::InfershapeContextPara::TensorDescription indices_shape({{1}, {1}}, ge::DT_INT64, ge::FORMAT_ND);
+    gert::InfershapeContextPara::TensorDescription y({{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND);
+    gert::InfershapeContextPara infershapeContextPara(
+        "Index", {x_shape, indexed_sizes_shape, indexed_strides_shape, indices_shape}, {y}, {1, 1, 1, 1}, {1});
+    std::vector<std::vector<int64_t>> expectOutputShape = {
+        {-2},
+    };
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_SUCCESS, expectOutputShape);
+}
 
-    auto inferDtypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Index")->infer_datatype;
+// indexed_sizes 长度大于 x 的维度数时必须报错，否则会越过按 x 维度数开辟的缓冲区
+TEST_F(IndexTest, index_infershape_failed_indexed_sizes_longer_than_x_rank)
+{
+    vector<int64_t> indexed_sizes_data{0, 0, 1};
+    gert::InfershapeContextPara::TensorDescription x_shape({{16, 32}, {16, 32}}, ge::DT_FLOAT, ge::FORMAT_ND);
+    gert::InfershapeContextPara::TensorDescription indexed_sizes_shape({{3}, {3}}, ge::DT_INT64, ge::FORMAT_ND, true,
+                                                                       indexed_sizes_data.data());
+    gert::InfershapeContextPara::TensorDescription indexed_strides_shape({{1}, {1}}, ge::DT_INT64, ge::FORMAT_ND);
+    gert::InfershapeContextPara::TensorDescription indices_shape({{8}, {8}}, ge::DT_INT64, ge::FORMAT_ND);
+    gert::InfershapeContextPara::TensorDescription y({{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND);
+    gert::InfershapeContextPara infershapeContextPara(
+        "Index", {x_shape, indexed_sizes_shape, indexed_strides_shape, indices_shape}, {y}, {1, 1, 1, 1}, {1});
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_FAILED);
+}
 
-    ge::DataType x_dtype = ge::DT_FLOAT16;
-    ge::DataType y_dtype = ge::DT_FLOAT16;
-    ge::DataType argmax_dtype = ge::DT_INT32;
-    ge::DataType expect_output_dtype = ge::DT_FLOAT16;
-
-    auto holder = gert::InferDataTypeContextFaker()
-                      .NodeIoNum(4, 1)
-                      .IrInstanceNum({1, 1, 1, 1})
-                      .InputDataTypes({&x_dtype, &x_dtype, &x_dtype, &x_dtype})
-                      .OutputDataTypes({&y_dtype})
-                      .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(1, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(2, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(3, ge::DT_INT64, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .Build();
-    auto context = holder.GetContext<gert::InferDataTypeContext>();
-    ASSERT_EQ(inferDtypeFunc(context), ge::GRAPH_SUCCESS);
-    ASSERT_NE(context, nullptr);
-    EXPECT_EQ(context->GetOutputDataType(0), expect_output_dtype);
+// indexed_sizes 全 0（没有任何维被索引）时算子退化为恒等：y 与 x 同形。
+// 该路径此前会对空 vector 取下标（broadShapeList[0]），属未定义行为。
+TEST_F(IndexTest, index_infershape_success_zero_indexed_axis_identity)
+{
+    vector<int64_t> indexed_sizes_data{0, 0};
+    gert::InfershapeContextPara::TensorDescription x_shape({{16, 32}, {16, 32}}, ge::DT_FLOAT, ge::FORMAT_ND);
+    gert::InfershapeContextPara::TensorDescription indexed_sizes_shape({{2}, {2}}, ge::DT_INT64, ge::FORMAT_ND, true,
+                                                                       indexed_sizes_data.data());
+    gert::InfershapeContextPara::TensorDescription indexed_strides_shape({{1}, {1}}, ge::DT_INT64, ge::FORMAT_ND);
+    gert::InfershapeContextPara::TensorDescription indices_shape({{8}, {8}}, ge::DT_INT64, ge::FORMAT_ND);
+    gert::InfershapeContextPara::TensorDescription y({{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND);
+    gert::InfershapeContextPara infershapeContextPara(
+        "Index", {x_shape, indexed_sizes_shape, indexed_strides_shape, indices_shape}, {y}, {1, 1, 1, 1}, {1});
+    std::vector<std::vector<int64_t>> expectOutputShape = {
+        {16, 32},
+    };
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_SUCCESS, expectOutputShape);
 }
