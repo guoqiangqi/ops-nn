@@ -48,8 +48,8 @@ bool MaxPool3DGradNCDHWSmallKernelTiling::IsCapable()
     base->GetSplitData().hOutputInner = 1;
     base->GetSplitData().wOutputInner = std::min(inputData.wX, base->GetBaseData().proDataNumInOneBeatT2);
     base->DoBufferCalculate();
-    OP_LOGI("IsCapable", "kv=%ld, ksizeCheck:%d,  totalBufferSize:%ld,  availableUb:%ld", ksizeCheck,
-            kv, base->GetSplitData().totalBufferSize, base->GetBaseData().availableUb);
+    OP_LOGI("IsCapable", "kv=%ld, ksizeCheck:%ld,  totalBufferSize:%ld,  availableUb:%ld", kv, ksizeCheck,
+            base->GetSplitData().totalBufferSize, base->GetBaseData().availableUb);
     return ksizeCheck && base->GetSplitData().totalBufferSize <= base->GetBaseData().availableUb;
 }
 
