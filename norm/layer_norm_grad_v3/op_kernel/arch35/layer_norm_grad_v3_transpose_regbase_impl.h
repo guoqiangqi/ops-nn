@@ -86,7 +86,6 @@ private:
     TQue<QuePosition::VECOUT, DOUBLE_BUFFER> outQueueDx;
     TBuf<> sumBuffer;
     TBuf<> xNormBuffer;
-    TBuf<> gammaCastBuf;
 };
 
 template <typename T, typename U, typename TilingDataT>
@@ -145,9 +144,6 @@ __aicore__ inline void LayerNormGradV3TransposeRegBaseBackward<T, U, TilingDataT
     pipe_->InitBuffer(inQueueGamma, ONE_BUFFER, NAlign * sizeof(float));
     pipe_->InitBuffer(sumBuffer, DOUBLE_BUFFER * paramBufSize);
     pipe_->InitBuffer(xNormBuffer, dyBufSize);
-    if constexpr (!IsSameType<U, float>::value) {
-        pipe_->InitBuffer(gammaCastBuf, NAlign * sizeof(U));
-    }
 }
 
 template <typename T, typename U, typename TilingDataT>
