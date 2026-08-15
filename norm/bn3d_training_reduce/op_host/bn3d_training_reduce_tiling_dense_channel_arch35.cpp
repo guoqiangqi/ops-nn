@@ -31,10 +31,18 @@ constexpr int64_t NUM_2 = 2;
 // 每轮在 UB 暂存的通道结果数上限：512 * 4B = 2KB，双输出双 buffer 共 8KB，
 // 既避免 C 很大时输出缓存吃满 UB，又能把逐通道的 4B 小写回合并成一次搬运。
 constexpr int64_t C_ROUND_CAP = 512;
-// Kernel accBuf_ 实际申请的槽数：Σx 与 Σx² 各占一个 VL 宽，再多留一个 VL 宽的保护槽
-// ——C0 折叠要从 accUb + VL_FP32 + k * C0 处全宽载入，最远读到 3 * VL_FP32 - C0。
-// 必须与 Kernel 侧 ACC_BUF_SLOT_NUM 保持一致。
-constexpr int64_t ACC_BUF_SLOT_NUM = 3;
+// Kernel accBuf_ 实际申请的槽数：每个累加槽占 2 个 VL 宽（Σx 与 Σx² 各一），
+// 再多留一个 VL 宽的保护槽——C0 折叠要从 accUb + VL_FP32 + k * C0 处全宽载入，
+// 最远读到 3 * VL_FP32 - C0。总槽数 = 2 * numAccSlots + 1。
+// 必须与 Kernel 侧 AccBufSlotNum() 保持一致。
+constexpr int64_t ACC_SLOTS_PER_ACCUM = 2;
+constexpr int64_t ACC_GUARD_SLOT_NUM = 1;
+// 多累加槽上限。再大收益递减（链长降到 T/S 后 log2(S) 的归并项开始占比），
+// 且 accBuf_ 会挤占输入缓存把 nTile 压小、反过来伤性能。
+constexpr int64_t ACC_SLOTS_MAX = 32;
+// accBuf_ 允许占用的 UB 上限（1/16）。超过就降 S——输入缓存优先，
+// 因为 nTile 变小会直接增加 DataCopyPad 次数。
+constexpr int64_t ACC_BUDGET_DIVISOR = 16;
 // DataCopyExtParams 字段位宽约束。
 constexpr int64_t BLOCK_COUNT_MAX = 65535;       // blockCount: uint16_t
 constexpr int64_t UINT32_MAX_VALUE = 4294967295; // srcStride: uint32_t
@@ -54,7 +62,109 @@ uint64_t BN3DTrainingReduceDenseChannelTiling::GetTilingKey() const
 }
 
 // 在 UB 预算内求解 nTile（一次载入的 n 行数）与 sub-R 分块参数。
+namespace {
+// 小于等于 v 的最大 2 的幂（v >= 1）。
+inline int64_t FloorPow2(int64_t v)
+{
+    int64_t p = 1;
+    while (p * NUM_2 <= v) {
+        p *= NUM_2;
+    }
+    return p;
+}
+
+inline int64_t IntSqrt(int64_t v)
+{
+    if (v <= 1) {
+        return v;
+    }
+    int64_t r = 1;
+    while ((r + 1) * (r + 1) <= v) {
+        ++r;
+    }
+    return r;
+}
+
+inline int64_t Log2Exact(int64_t p)
+{
+    int64_t n = 0;
+    while (p > 1) {
+        p /= NUM_2;
+        ++n;
+    }
+    return n;
+}
+} // namespace
+
+// 选累加槽数：把长度 totalChain 的线性依赖链拆成 numSteps 段轮转累加。
+// 折叠后误差量级 ~ totalChain / S + log2(S)，对 S 求极小得 S ≈ sqrt(totalChain)；
+// 再夹到 [1, min(numSteps, ACC_SLOTS_MAX)] 并向下取 2 的幂——
+//   * 不能超过 numSteps：槽比轮转次数还多，多出来的槽恒为 0，白占 UB；
+//   * 取 2 的幂是为了归并阶段能纯两两折叠，不用处理奇数尾。
+int64_t BN3DTrainingReduceDenseChannelTiling::PickAccSlots(int64_t numSteps, int64_t totalChain, int64_t ubBudget) const
+{
+    if (numSteps <= 1 || totalChain <= 1) {
+        return 1;
+    }
+    int64_t want = FloorPow2(std::min<int64_t>(IntSqrt(totalChain), std::min(numSteps, ACC_SLOTS_MAX)));
+    // accBuf_ 不得超过 UB 的 1/16，否则宁可少切几段也要把输入缓存留给 nTile。
+    const int64_t accBudget = ubBudget / ACC_BUDGET_DIVISOR;
+    while (want > 1 && AccBytes(want) > accBudget) {
+        want /= NUM_2;
+    }
+    return want;
+}
+
+int64_t BN3DTrainingReduceDenseChannelTiling::AccBytes(int64_t accSlots) const
+{
+    return (ACC_SLOTS_PER_ACCUM * accSlots + ACC_GUARD_SLOT_NUM) * vlfp32_ * FP32_BYTE;
+}
+
+// 两趟求解：先按单槽解出 UB 切分，据此算出轮转次数与总链长、选定槽数，
+// 再用放大后的 accBuf_ 复解一次。复解若把路径变差（全载退化成 sub-R，或 nTile 变小
+// ——两者都会增加 DataCopyPad 次数），就把 S 减半重试，直到不变差为止。
+// 精度是相对竞品的比值指标，性能是绝对指标，冲突时性能优先。
 bool BN3DTrainingReduceDenseChannelTiling::SolveUbSplit(int64_t r0Align, int64_t elemSize, int64_t ubBudget)
+{
+    if (!SolveUbSplitWithSlots(r0Align, elemSize, ubBudget, 1)) {
+        return false;
+    }
+    const uint64_t baseIsSubR = td_.isSubR;
+    const uint64_t baseNTile = td_.nTile;
+
+    const int64_t chunksPerCall =
+        (td_.isSubR == 0) ? Ops::Base::CeilDiv(r0_, static_cast<int64_t>(vlfp32_))
+                          : Ops::Base::CeilDiv(static_cast<int64_t>(td_.r0Factor), static_cast<int64_t>(vlfp32_));
+    // numSteps：每通道调用累加 VF 的次数，也就是槽轮转能切开的段数上限。
+    const int64_t numSteps = (td_.isSubR == 0)
+                                 ? Ops::Base::CeilDiv(r1_, static_cast<int64_t>(td_.nTile))
+                                 : r1_ * static_cast<int64_t>(td_.numChunks);
+    // 单次调用内部本身还有一条 rows * chunks 的链，轮转切不开它，故一并计入总链长。
+    const int64_t rowsPerCall = (td_.isSubR == 0) ? static_cast<int64_t>(td_.nTile) : 1;
+    const int64_t totalChain = numSteps * rowsPerCall * chunksPerCall;
+
+    int64_t accSlots = PickAccSlots(numSteps, totalChain, ubBudget);
+    while (accSlots > 1) {
+        if (SolveUbSplitWithSlots(r0Align, elemSize, ubBudget, accSlots) && td_.isSubR == baseIsSubR &&
+            td_.nTile == baseNTile) {
+            break;
+        }
+        accSlots /= NUM_2;
+    }
+    if (accSlots <= 1) {
+        // 退回单槽：必须重解一次，否则 td_ 里留着上一轮失败/变差的切分。
+        accSlots = 1;
+        if (!SolveUbSplitWithSlots(r0Align, elemSize, ubBudget, 1)) {
+            return false;
+        }
+    }
+    td_.numAccSlots = static_cast<uint64_t>(accSlots);
+    td_.foldPasses = static_cast<uint64_t>(Log2Exact(accSlots));
+    return true;
+}
+
+bool BN3DTrainingReduceDenseChannelTiling::SolveUbSplitWithSlots(int64_t r0Align, int64_t elemSize, int64_t ubBudget,
+                                                                 int64_t accSlots)
 {
     // 每通道产出的 fp32 个数：NCDHW/NCHW 为 1，NDC1HWC0 为 C0。
     const int64_t outPerChannel = (c0_ > 0) ? c0_ : 1;
@@ -68,8 +178,9 @@ bool BN3DTrainingReduceDenseChannelTiling::SolveUbSplit(int64_t r0Align, int64_t
                              static_cast<int64_t>(
                                  Ops::Base::CeilAlign(static_cast<uint64_t>(cRound * outPerChannel * FP32_BYTE),
                                                       static_cast<uint64_t>(ubBlockSize_)));
-    // Kernel 侧 accBuf_：Σx 与 Σx² 各一个 VL 宽的 fp32 累加器（跨 tile 常驻 UB）+ 一个保护槽。
-    const int64_t accBytes = ACC_BUF_SLOT_NUM * vlfp32_ * FP32_BYTE;
+    // Kernel 侧 accBuf_：numAccSlots 个累加槽（每槽 Σx / Σx² 各一个 VL 宽，跨 tile 常驻 UB）
+    // + 一个保护槽。槽数在下面两趟求解里定：先按单槽解出轮转次数，再据此选 S 复解。
+    const int64_t accBytes = AccBytes(accSlots);
     const int64_t inputBudget = ubBudget - outBytes - accBytes;
     if (inputBudget <= 0) {
         return false;
@@ -130,6 +241,9 @@ ge::graphStatus BN3DTrainingReduceDenseChannelTiling::DoOpTiling()
         td_.numN = static_cast<uint64_t>(r1_ < 0 ? 0 : r1_);
         td_.numC = 0;
         td_.usedCoreNum = 0;
+        // Kernel 会用 numAccSlots 算槽步长，即使这里立即返回也不能留 0。
+        td_.numAccSlots = 1;
+        td_.foldPasses = 0;
         blockNum_ = 1;
         return ge::GRAPH_SUCCESS;
     }

@@ -51,7 +51,10 @@ constexpr uint32_t ACC_SLOT_NUM = 2;
 // 实际申请的槽数比逻辑槽数多 1：C0 折叠要从 accUb + VL_FP32 + k * numC0 处全宽（VL_FP32）
 // 载入，最远读到 3 * VL_FP32 - numC0，多留一个 VL 宽的保护槽以免越出 accBuf_。
 // Host 侧 accBytes 按同一常量计算，两侧必须一致。
-constexpr uint32_t ACC_BUF_SLOT_NUM = ACC_SLOT_NUM + 1;
+constexpr uint32_t ACC_GUARD_SLOT_NUM = 1;
+// 单累加槽时的总槽数（Σx + Σx² + 保护槽）。多槽时为 ACC_SLOT_NUM * numAccSlots + 1，
+// 见 AccBufSlotNum()；Host 侧 AccBytes() 按同一公式算，两侧必须一致。
+constexpr uint32_t ACC_BUF_SLOT_NUM = ACC_SLOT_NUM + ACC_GUARD_SLOT_NUM;
 
 template <typename T_X, bool C0_PACKED>
 class BN3DTrainingReduceDenseChannel {
@@ -80,6 +83,17 @@ public:
         // 整通道能被一次 DataCopyPad 搬完（非 sub-R 且 nTile 覆盖全部 R1）→ 走融合快路。
         // 此时 numN_ <= nTile_ <= BLOCK_COUNT_MAX(65535)，故可安全窄化为 uint16_t 作行数。
         fusedSingleTile_ = (isSubR_ == 0) && (nTile_ >= numN_);
+        // 多累加槽：把 tile 序列轮转着累进 numAccSlots_ 个独立槽，最后两两折叠归并，
+        // 把 fp32 线性依赖链由 T 降到 T / numAccSlots_ + log2(numAccSlots_)。
+        // Host 保证 numAccSlots_ 是 2 的幂且 >= 1（含 C == 0 的 no-work 分支）。
+        numAccSlots_ = static_cast<uint32_t>(tilingData->numAccSlots == 0 ? 1 : tilingData->numAccSlots);
+        foldPasses_ = static_cast<uint16_t>(tilingData->foldPasses);
+        // 融合快路整通道只进一次 VF scope、累加器全程在寄存器里，本就没有跨 tile 的
+        // UB 累加器可轮转，故不参与多槽（它对应的也正是链最短的小通道场景）。
+        if (fusedSingleTile_) {
+            numAccSlots_ = 1;
+            foldPasses_ = 0;
+        }
     }
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR sum, GM_ADDR squareSum)
@@ -104,7 +118,7 @@ public:
                                                      static_cast<uint64_t>(BLOCK_SIZE));
         pipe_.InitBuffer(outQueueSum_, DOUBLE_BUFFER_NUM, outTileBytes);
         pipe_.InitBuffer(outQueueSquareSum_, DOUBLE_BUFFER_NUM, outTileBytes);
-        pipe_.InitBuffer(accBuf_, ACC_BUF_SLOT_NUM * VL_FP32 * sizeof(float));
+        pipe_.InitBuffer(accBuf_, AccBufSlotNum() * VL_FP32 * sizeof(float));
     }
 
     __aicore__ inline void Process()
@@ -147,6 +161,8 @@ public:
                 } else {
                     AccumulateChannelFull(c, accUb);
                 }
+                // 多槽时先把 numAccSlots_ 个槽两两折叠回槽 0，收尾逻辑保持不变。
+                FoldAccSlots(accUb);
                 if constexpr (C0_PACKED) {
                     FinalizeChannelC0(accUb, sumUb, squareSumUb, j);
                 } else {
@@ -182,19 +198,24 @@ private:
 
     __aicore__ inline void AccumulateChannelFull(uint64_t c, __local_mem__ float* accUb)
     {
+        uint32_t slot = 0;
         for (uint64_t nBase = 0; nBase < numN_; nBase += nTile_) {
             const uint16_t cnt = static_cast<uint16_t>(((nBase + nTile_) > numN_) ? (numN_ - nBase) : nTile_);
             CopyInRows(c, nBase, cnt);
             LocalTensor<T_X> xLocal = inQueueX_.DeQue<T_X>();
             __local_mem__ T_X* xUb = (__local_mem__ T_X*)xLocal.GetPhyAddr();
-            AccumulateRows(xUb, accUb, cnt, static_cast<uint32_t>(r0Align_), static_cast<uint32_t>(numR0_));
+            // 槽轮转在标量侧完成，AccumulateRows 的 __VEC_SCOPE__ 内部一行不改。
+            AccumulateRows(xUb, AccSlot(accUb, slot), cnt, static_cast<uint32_t>(r0Align_),
+                           static_cast<uint32_t>(numR0_));
             inQueueX_.FreeTensor(xLocal);
+            slot = NextSlot(slot);
         }
     }
 
     // ---------- sub-R：单行 R0 超单次 UB 容量，按 r0Factor 分块搬入并累加 ----------
     __aicore__ inline void AccumulateChannelSubR(uint64_t c, __local_mem__ float* accUb)
     {
+        uint32_t slot = 0;
         for (uint64_t n = 0; n < numN_; ++n) {
             const uint64_t rowOffset = n * numC_ * numR0_ + c * numR0_;
             for (uint32_t k = 0; k < numChunks_; ++k) {
@@ -214,8 +235,9 @@ private:
 
                 LocalTensor<T_X> xIn = inQueueX_.DeQue<T_X>();
                 __local_mem__ T_X* xUb = (__local_mem__ T_X*)xIn.GetPhyAddr();
-                AccumulateRows(xUb, accUb, 1, 0, curLen);
+                AccumulateRows(xUb, AccSlot(accUb, slot), 1, 0, curLen);
                 inQueueX_.FreeTensor(xIn);
+                slot = NextSlot(slot);
             }
         }
     }
@@ -315,20 +337,84 @@ private:
         inQueueX_.FreeTensor(xLocal);
     }
 
+    // ---------- 多累加槽：寻址、轮转、归并 ----------
+    // accBuf_ 布局（VL_FP32 为单位）：
+    //   [0]                Σx  槽 0        [1]                Σx² 槽 0
+    //   [2]                Σx  槽 1        [3]                Σx² 槽 1
+    //   ...                                ...
+    //   [2*numAccSlots_]   保护槽（C0 折叠整宽载入的越界余量，见 FinalizeChannelC0）
+    __aicore__ inline uint32_t AccBufSlotNum() const
+    {
+        return ACC_SLOT_NUM * numAccSlots_ + ACC_GUARD_SLOT_NUM;
+    }
+
+    __aicore__ inline __local_mem__ float* AccSlot(__local_mem__ float* accUb, uint32_t slot) const
+    {
+        return accUb + static_cast<uint64_t>(slot) * ACC_SLOT_NUM * VL_FP32;
+    }
+
+    // numAccSlots_ 恒为 2 的幂（Host 保证），故取模退化成一次与运算。
+    __aicore__ inline uint32_t NextSlot(uint32_t slot) const
+    {
+        return (slot + 1U) & (numAccSlots_ - 1U);
+    }
+
     __aicore__ inline void ResetAcc(__local_mem__ float* accUb)
     {
+        const uint16_t slotNum = static_cast<uint16_t>(AccBufSlotNum());
         __VEC_SCOPE__
         {
             RegTensor<float> zero;
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             Duplicate(zero, static_cast<float>(0.0), pregFull);
-            // 前两槽是 Σx / Σx² 累加器；第三槽是保护槽——C0 折叠会从
-            // accUb + VL_FP32 + k * numC0 处整宽载入，最远读到 3 * VL_FP32 - numC0。
-            // 那些高 lane 在 Add 时被 pregC0 掩掉、不参与结果，但"读未初始化 UB"本身
-            // 会被内存检查工具判为非法读，故一并清零，代价是每通道多一次整宽 store。
-            DataCopy<float, StoreDist::DIST_NORM>(accUb, zero, pregFull);
-            DataCopy<float, StoreDist::DIST_NORM>(accUb + VL_FP32, zero, pregFull);
-            DataCopy<float, StoreDist::DIST_NORM>(accUb + ACC_SLOT_NUM * VL_FP32, zero, pregFull);
+            // 每个累加槽的 Σx / Σx² 两段都要清；最后一段是保护槽——C0 折叠会从
+            // accUb + VL_FP32 + k * numC0 处整宽载入，最远读到 2 * VL_FP32 - numC0
+            // 之后的位置。那些高 lane 在 Add 时被 pregC0 掩掉、不参与结果，但
+            //"读未初始化 UB"本身会被内存检查工具判为非法读，故一并清零。
+            // 归纳变量必须是 uint16_t（VF 约束），槽数远小于 uint16 上限。
+            for (uint16_t s = 0; s < slotNum; ++s) {
+                DataCopy<float, StoreDist::DIST_NORM>(accUb + static_cast<uint64_t>(s) * VL_FP32, zero, pregFull);
+            }
+        }
+    }
+
+    // 把 numAccSlots_ 个槽两两折叠归并回槽 0：槽 g += 槽 g + half，half 每趟减半。
+    // 趟数由 Host 算好（foldPasses_ = log2(numAccSlots_)）传进来，__VEC_SCOPE__ 内
+    // 没有任何数据依赖分支；half 逐趟减半是纯标量运算，同族 BinaryAddVF 同样写法。
+    // 单槽时 foldPasses_ == 0，整个 scope 空转，行为与改动前逐位一致。
+    __aicore__ inline void FoldAccSlots(__local_mem__ float* accUb)
+    {
+        if (numAccSlots_ <= 1) {
+            return;
+        }
+        const uint16_t passes = foldPasses_;
+        uint16_t half = static_cast<uint16_t>(numAccSlots_);
+        __VEC_SCOPE__
+        {
+            RegTensor<float> lhsSum;
+            RegTensor<float> rhsSum;
+            RegTensor<float> lhsSq;
+            RegTensor<float> rhsSq;
+            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+
+            for (uint16_t p = 0; p < passes; ++p) {
+                half = static_cast<uint16_t>(half / 2U);
+                for (uint16_t g = 0; g < half; ++g) {
+                    const uint64_t lo = static_cast<uint64_t>(g) * ACC_SLOT_NUM * VL_FP32;
+                    const uint64_t hi = static_cast<uint64_t>(g + half) * ACC_SLOT_NUM * VL_FP32;
+                    DataCopy<float, LoadDist::DIST_NORM>(lhsSum, accUb + lo);
+                    DataCopy<float, LoadDist::DIST_NORM>(rhsSum, accUb + hi);
+                    Add(lhsSum, lhsSum, rhsSum, pregFull);
+                    DataCopy<float, StoreDist::DIST_NORM>(accUb + lo, lhsSum, pregFull);
+
+                    DataCopy<float, LoadDist::DIST_NORM>(lhsSq, accUb + lo + VL_FP32);
+                    DataCopy<float, LoadDist::DIST_NORM>(rhsSq, accUb + hi + VL_FP32);
+                    Add(lhsSq, lhsSq, rhsSq, pregFull);
+                    DataCopy<float, StoreDist::DIST_NORM>(accUb + lo + VL_FP32, lhsSq, pregFull);
+                }
+                // 本趟的 store 必须先于下一趟的 load 生效。
+                LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+            }
         }
     }
 
@@ -436,6 +522,8 @@ private:
     uint32_t tailLen_{0};
     uint32_t outPerChannel_{1};
     bool fusedSingleTile_{false}; // 整通道一次 tile 搬完 → 可走融合快路
+    uint32_t numAccSlots_{1};     // 累加槽数，恒为 2 的幂；1 = 退化为单槽（原行为）
+    uint16_t foldPasses_{0};      // 归并趟数 = log2(numAccSlots_)
 };
 } // namespace BN3DTrainingReduceOps
 #endif // BN3D_TRAINING_REDUCE_DENSE_CHANNEL_H_

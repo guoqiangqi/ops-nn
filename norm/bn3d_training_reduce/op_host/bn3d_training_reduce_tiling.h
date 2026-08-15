@@ -125,6 +125,9 @@ protected:
 private:
     // 在给定 UB 预算下求解 nTile / sub-R 分块，返回 false 表示无可行解。
     bool SolveUbSplit(int64_t r0Align, int64_t elemSize, int64_t ubBudget);
+    bool SolveUbSplitWithSlots(int64_t r0Align, int64_t elemSize, int64_t ubBudget, int64_t accSlots);
+    int64_t PickAccSlots(int64_t numSteps, int64_t totalChain, int64_t ubBudget) const;
+    int64_t AccBytes(int64_t accSlots) const;
 
     BN3DTrainingReduceDenseChannelTilingData td_{};
 };

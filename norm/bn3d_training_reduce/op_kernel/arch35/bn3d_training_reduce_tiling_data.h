@@ -47,6 +47,17 @@ struct BN3DTrainingReduceDenseChannelTilingData {
     uint64_t numChunks;   // ceil(numR0 / r0Factor)
     uint64_t tailLen;     // numR0 - (numChunks - 1) * r0Factor，尾块有效长度
     uint64_t numC0; // 0：每通道输出 1 个标量；> 0：每通道输出 numC0 个标量（NDC1HWC0 的 C0）
+    // ── 多累加槽（缩短 fp32 累加依赖链，对齐竞品的树形归约精度）────────────────
+    // 单槽时每个 lane 上是一条长度 = 总 tile 次数的线性依赖链，fp32 相对误差随链长
+    // **线性**增长；竞品 torch.sum 走树形归约只随 log 增长。实测（200 条三方比对）
+    // 比值与每通道归约元素数单调相关：<1e3 时中位 1.00，>1e6 时中位 215。
+    //
+    // 做法：把 tile 序列轮转着累进 numAccSlots 个独立槽，最后把各槽两两折叠归并。
+    // 链长由 T 降到 T / numAccSlots + log2(numAccSlots)。
+    // 槽轮转在**标量侧**完成（accUb + slot * 2 * VL_FP32），__VEC_SCOPE__ 内部一行不改，
+    // 因此不触碰 VF 编程模型的两条约束（内部禁数据依赖分支、归纳变量须 uint16_t）。
+    uint64_t numAccSlots; // 累加槽数，恒为 2 的幂；1 表示退化为原单槽行为
+    uint64_t foldPasses;  // 两两折叠的趟数 = log2(numAccSlots)
 };
 
 #endif // _BN3D_TRAINING_REDUCE_TILING_DATA_H_

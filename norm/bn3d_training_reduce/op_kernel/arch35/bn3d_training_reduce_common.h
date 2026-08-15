@@ -25,6 +25,9 @@ using namespace AscendC;
 // Reg 在 __NPU_ARCH__ == 3510 恒被填充，包构建与 Kernel 直调单文件 .asc 两种编译方式下都稳定解析。
 using AscendC::Reg::CreateMask;
 using AscendC::Reg::LoadDist;
+// 多累加槽归并要在同一个 __VEC_SCOPE__ 内跨趟复用 UB：本趟 store 必须先于下趟 load 生效。
+using AscendC::Reg::LocalMemBar;
+using AscendC::Reg::MemType;
 using AscendC::Reg::MaskPattern;
 using AscendC::Reg::MaskReg;
 using AscendC::Reg::RegTensor;
