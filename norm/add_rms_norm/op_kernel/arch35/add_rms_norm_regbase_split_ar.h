@@ -3,9 +3,9 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS FILE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root directory of the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #ifndef ADD_RMS_NORM_REGBASE_SPLIT_AR_H
@@ -23,6 +23,7 @@ template <typename T>
 class KernelAddRmsNormRegBaseSplitAR {
     static constexpr uint32_t BLOCK_SIZE = platform::GetUbBlockSize();
     static constexpr uint32_t VL_FP32 = platform::GetVRegSize() / sizeof(float);
+    static constexpr uint32_t ACC_SCALAR_LEN = BLOCK_SIZE / sizeof(float);
 
 public:
     __aicore__ inline KernelAddRmsNormRegBaseSplitAR(TPipe* pipe) { pPipe = pipe; }
@@ -63,7 +64,7 @@ public:
         pPipe->InitBuffer(xFp32Buf, rAlign * sizeof(float));
         pPipe->InitBuffer(sqBuf, rAlign * sizeof(float));
         pPipe->InitBuffer(workBuf, (rAlign > VL_FP32 ? rAlign : VL_FP32) * sizeof(float));
-        pPipe->InitBuffer(accBuf, 32 * sizeof(float));
+        pPipe->InitBuffer(accBuf, ACC_SCALAR_LEN * sizeof(float));
         pPipe->InitBuffer(partBuf, BLOCK_SIZE);
         pPipe->InitBuffer(combBuf, rBlockNum * sizeof(float) + BLOCK_SIZE);
         pPipe->InitBuffer(rstdBuf, VL_FP32 * sizeof(float));

@@ -25,6 +25,7 @@ using NormCommon::NormCommonRegbase::StoreRegForDtype;
 constexpr int32_t TRANS_CONST_TWO = 2;
 constexpr int64_t TRANS_DATA_BLOCK_COUNT = 16;
 constexpr int64_t TRANS_DATA_BLOCK_COUNT_HALF = 8;
+constexpr uint32_t MAX_NUM_COL = 16;
 
 template <typename T>
 class KernelAddRmsNormRegBaseTrans {
@@ -95,8 +96,8 @@ public:
         event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(event_v_s);
         WaitFlag<HardEvent::V_S>(event_v_s);
-        float gammaVals[16];
-        for (uint32_t i = 0; i < numCol && i < 16; i++) {
+        float gammaVals[MAX_NUM_COL];
+        for (uint32_t i = 0; i < numCol && i < MAX_NUM_COL; i++) {
             gammaVals[i] = gammaFp32.GetValue(i);
         }
 
@@ -201,7 +202,7 @@ private:
         event_t evV2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(evV2S);
         WaitFlag<HardEvent::V_S>(evV2S);
-        for (uint32_t i = 0; i < numCol && i < 16; i++) {
+        for (uint32_t i = 0; i < numCol && i < MAX_NUM_COL; i++) {
             sumLocal.SetValue(i, gammaVals[i]);
         }
         event_t evS2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
