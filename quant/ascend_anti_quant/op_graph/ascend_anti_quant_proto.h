@@ -37,6 +37,8 @@ namespace ge {
  * @li dtype: Optional int, output dtype. Defaults to DT_FLOAT (0). Allowed: DT_FLOAT16 (1), DT_FLOAT (0).
  * @li sqrt_mode: Optional bool. Defaults to false.
  */
+#ifndef OPS_PROTO_DEF_ASCEND_ANTI_QUANT
+#define OPS_PROTO_DEF_ASCEND_ANTI_QUANT
 REG_OP(AscendAntiQuant)
     .INPUT(x, TensorType({DT_INT8, DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
@@ -45,6 +47,7 @@ REG_OP(AscendAntiQuant)
     .ATTR(dtype, Int, DT_FLOAT)
     .ATTR(sqrt_mode, Bool, false)
     .OP_END_FACTORY_REG(AscendAntiQuant)
+#endif // OPS_PROTO_DEF_ASCEND_ANTI_QUANT
 
 } // namespace ge
 

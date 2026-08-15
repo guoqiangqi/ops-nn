@@ -48,6 +48,8 @@ with format ND, the second dim is fixed as the dim C.
 * @li variance: Empty tensors are not supported. An ND tensor of the same dtype and shape as output mean.
 */
 
+#ifndef OPS_PROTO_DEF_INSTANCE_NORM
+#define OPS_PROTO_DEF_INSTANCE_NORM
 REG_OP(InstanceNorm)
     .INPUT(x, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
     .INPUT(gamma, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
@@ -58,6 +60,7 @@ REG_OP(InstanceNorm)
     .ATTR(data_format, String, "NDHWC")
     .ATTR(epsilon, Float, 1e-6f)
     .OP_END_FACTORY_REG(InstanceNorm)
+#endif // OPS_PROTO_DEF_INSTANCE_NORM
 } // namespace ge
 
 #endif // OPS_NORM_INSTANCE_NORM_PROTO_H_

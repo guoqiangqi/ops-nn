@@ -53,6 +53,8 @@ namespace ge {
 * @par Third-party framework compatibility
 * It is a custom operator. It has no corresponding operator in Caffe.
 */
+#ifndef OPS_PROTO_DEF_ASCEND_QUANT
+#define OPS_PROTO_DEF_ASCEND_QUANT
 REG_OP(AscendQuant)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT32}))
     .OUTPUT(y, TensorType({DT_INT8, DT_INT4, DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))
@@ -62,5 +64,6 @@ REG_OP(AscendQuant)
     .ATTR(round_mode, String, "Round")
     .ATTR(dst_type, Int, DT_INT8)
     .OP_END_FACTORY_REG(AscendQuant)
+#endif // OPS_PROTO_DEF_ASCEND_QUANT
 } // namespace ge
 #endif

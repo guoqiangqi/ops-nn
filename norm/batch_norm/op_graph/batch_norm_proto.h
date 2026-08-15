@@ -79,6 +79,8 @@ namespace ge {
  * @li reserve_space_3: A 1D tensor of type float32 with exactly one element.
  *        Exists solely for TensorFlow compatibility and contains no meaningful data.
  */
+#ifndef OPS_PROTO_DEF_BATCH_NORM
+#define OPS_PROTO_DEF_BATCH_NORM
 REG_OP(BatchNorm)
     .INPUT(x, "T1")
     .INPUT(scale, "T2")
@@ -98,6 +100,7 @@ REG_OP(BatchNorm)
     .DATATYPE(T1, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .DATATYPE(T2, TensorType({DT_FLOAT}))
     .OP_END_FACTORY_REG(BatchNorm)
+#endif // OPS_PROTO_DEF_BATCH_NORM
 } // namespace ge
 
 #endif // OPS_NORM_BATCH_NORM_PROTO_H_
