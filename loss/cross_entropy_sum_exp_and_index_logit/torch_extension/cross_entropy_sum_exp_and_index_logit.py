@@ -14,23 +14,23 @@ from torch.library import impl
 from cann_ops_nn.op_builder import OpBuilder, get_as_library
 
 
-class CrossEntropyLocalSumExpAndIndexLogitOpBuilder(OpBuilder):
+class CrossEntropySumExpAndIndexLogitOpBuilder(OpBuilder):
     def __init__(self):
-        super().__init__("cross_entropy_local_sum_exp_and_index_logit")
+        super().__init__("cross_entropy_sum_exp_and_index_logit")
 
     def sources(self):
-        return ["csrc/loss/cross_entropy_local_sum_exp_and_index_logit.cpp"]
+        return ["csrc/loss/cross_entropy_sum_exp_and_index_logit.cpp"]
 
     def schema(self):
         return (
-            "cross_entropy_local_sum_exp_and_index_logit(Tensor vocab_parallel_logits, "
+            "cross_entropy_sum_exp_and_index_logit(Tensor vocab_parallel_logits, "
             "Tensor target, Tensor global_logits_max, int vocab_start_index, "
             "int vocab_end_index) -> (Tensor, Tensor, Tensor, Tensor, Tensor)"
         )
 
     def register_meta(self):
         @impl(get_as_library(), self.name, "Meta")
-        def cross_entropy_local_sum_exp_and_index_logit_meta(
+        def cross_entropy_sum_exp_and_index_logit_meta(
             vocab_parallel_logits,
             target,
             global_logits_max,
@@ -53,12 +53,12 @@ class CrossEntropyLocalSumExpAndIndexLogitOpBuilder(OpBuilder):
             )
 
 
-builder = CrossEntropyLocalSumExpAndIndexLogitOpBuilder()
+builder = CrossEntropySumExpAndIndexLogitOpBuilder()
 builder._ensure_initialized()
 
 
 @impl(get_as_library(), builder.name, "PrivateUse1")
-def cross_entropy_local_sum_exp_and_index_logit(
+def cross_entropy_sum_exp_and_index_logit(
     vocab_parallel_logits,
     target,
     global_logits_max,
@@ -66,7 +66,7 @@ def cross_entropy_local_sum_exp_and_index_logit(
     vocab_end_index,
 ):
     op_module = builder.load()
-    return op_module.cross_entropy_local_sum_exp_and_index_logit(
+    return op_module.cross_entropy_sum_exp_and_index_logit(
         vocab_parallel_logits,
         target,
         global_logits_max,

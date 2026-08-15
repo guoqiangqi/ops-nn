@@ -29,7 +29,7 @@ def _load_cann_ops_nn():
 
 def _call_op(vocab_parallel_logits, target, global_logits_max,
              vocab_start_index, vocab_end_index):
-    return torch.ops.cann_ops_nn.cross_entropy_local_sum_exp_and_index_logit(
+    return torch.ops.cann_ops_nn.cross_entropy_sum_exp_and_index_logit(
         vocab_parallel_logits, target, global_logits_max,
         vocab_start_index, vocab_end_index)
 
@@ -83,7 +83,7 @@ def _cpu_golden(vocab_parallel_logits, target, global_logits_max,
 
 
 _REQUIRED_SCHEMA_FRAGMENTS = (
-    "cross_entropy_local_sum_exp_and_index_logit",
+    "cross_entropy_sum_exp_and_index_logit",
     "Tensor vocab_parallel_logits",
     "Tensor target",
     "Tensor global_logits_max",
@@ -96,8 +96,8 @@ _REQUIRED_SCHEMA_FRAGMENTS = (
 def test_op_registered():
     _load_cann_ops_nn()
 
-    assert hasattr(torch.ops.cann_ops_nn, "cross_entropy_local_sum_exp_and_index_logit"), (
-        "dispatcher must expose cross_entropy_local_sum_exp_and_index_logit"
+    assert hasattr(torch.ops.cann_ops_nn, "cross_entropy_sum_exp_and_index_logit"), (
+        "dispatcher must expose cross_entropy_sum_exp_and_index_logit"
     )
 
 
@@ -105,7 +105,7 @@ def test_dispatcher_schema_matches_contract():
     _load_cann_ops_nn()
 
     schema = str(
-        torch.ops.cann_ops_nn.cross_entropy_local_sum_exp_and_index_logit.default._schema
+        torch.ops.cann_ops_nn.cross_entropy_sum_exp_and_index_logit.default._schema
     )
     missing = [f for f in _REQUIRED_SCHEMA_FRAGMENTS if f not in schema]
     assert not missing, (

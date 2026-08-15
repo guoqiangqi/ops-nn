@@ -25,9 +25,9 @@ except ImportError:
 if _TORCHAIR_AVAILABLE:
 
     @register_fx_node_ge_converter(
-        torch.ops.cann_ops_nn.cross_entropy_local_sum_exp_and_index_logit.default
+        torch.ops.cann_ops_nn.cross_entropy_sum_exp_and_index_logit.default
     )
-    def convert_cross_entropy_local_sum_exp_and_index_logit(
+    def convert_cross_entropy_sum_exp_and_index_logit(
         vocab_parallel_logits: Tensor,
         target: Tensor,
         global_logits_max: Tensor,
@@ -68,7 +68,7 @@ if _TORCHAIR_AVAILABLE:
 
 else:
 
-    def convert_cross_entropy_local_sum_exp_and_index_logit(*args, **kwargs):
+    def convert_cross_entropy_sum_exp_and_index_logit(*args, **kwargs):
         raise RuntimeError(
-            "CrossEntropyLocalSumExpAndIndexLogit graph converter: torchair is not available."
+            "CrossEntropySumExpAndIndexLogit graph converter: torchair is not available."
         )

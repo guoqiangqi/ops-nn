@@ -8,6 +8,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-__all__ = ["cross_entropy_local_sum_exp_and_index_logit"]
+__all__ = [
+    "cross_entropy_sum_exp_and_index_logit",
+    "convert_cross_entropy_sum_exp_and_index_logit",
+]
 
-from .cross_entropy_local_sum_exp_and_index_logit import cross_entropy_local_sum_exp_and_index_logit
+from .cross_entropy_sum_exp_and_index_logit import cross_entropy_sum_exp_and_index_logit
+from .graph_convert_cross_entropy_sum_exp_and_index_logit import (
+    convert_cross_entropy_sum_exp_and_index_logit,
+)

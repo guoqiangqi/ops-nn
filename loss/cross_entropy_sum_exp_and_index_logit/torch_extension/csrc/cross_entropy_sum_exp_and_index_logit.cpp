@@ -21,7 +21,7 @@ void CheckNpuTensor(const at::Tensor& tensor, const char* name)
 }
 
 std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor>
-    cross_entropy_local_sum_exp_and_index_logit(const at::Tensor& vocab_parallel_logits,
+    cross_entropy_sum_exp_and_index_logit(const at::Tensor& vocab_parallel_logits,
         const at::Tensor& target, const at::Tensor& global_logits_max, int64_t vocab_start_index,
         int64_t vocab_end_index)
 {
@@ -52,7 +52,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor>
 
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
 {
-    m.def("cross_entropy_local_sum_exp_and_index_logit",
-        &cann_ops_nn::loss::cross_entropy_local_sum_exp_and_index_logit,
-        "CrossEntropyLocalSumExpAndIndexLogit on NPU");
+    m.def("cross_entropy_sum_exp_and_index_logit",
+        &cann_ops_nn::loss::cross_entropy_sum_exp_and_index_logit,
+        "CrossEntropySumExpAndIndexLogit on NPU");
 }
