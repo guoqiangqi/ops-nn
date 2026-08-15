@@ -33,12 +33,12 @@ protected:
     static void SetUpTestCase()
     {
         fe::PlatformInfo platformInfo;
-        fe::OptionalInfo optiCompilationInfo;
+        fe::OptionalInfo optCompilationInfo;
         platformInfo.soc_info.ai_core_cnt = 64;
         platformInfo.str_info.short_soc_version = "Ascend910_93";
-        optiCompilationInfo.soc_version = "Ascend910_93";
+        optCompilationInfo.soc_version = "Ascend910_93";
         fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910_93"] = platformInfo;
-        fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+        fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optCompilationInfo);
     }
 
     void SetUp() override
