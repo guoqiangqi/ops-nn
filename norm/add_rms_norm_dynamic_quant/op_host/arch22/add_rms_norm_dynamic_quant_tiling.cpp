@@ -128,18 +128,18 @@ void AddRmsNormDynamicQuantTilingHelper::SetTilingDataAndTilingKeyAndWorkSpace(A
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     currentWorkspace[0] = this->sysWorkspaceSize_ + usrSize;
 
-    OP_LOGI("SetTilingDataAndTilingKeyAndWorkSpace", "Tilingdata useCore_: %lu, smoothNum1_: %u, smoothNum2_: %u",
+    OP_LOGI("SetTilingDataAndTilingKeyAndWorkSpace", "TilingData useCore_: %lu, smoothNum1_: %u, smoothNum2_: %u",
             this->useCore_, this->smoothNum1_, this->smoothNum2_);
-    OP_LOGI("Set TilingDataAndTilingKeyAndWorkSpace", "Tilingdata N: %lu, D:%lu, DAligned: %lu", numFirstDim_,
+    OP_LOGI("SetTilingDataAndTilingKeyAndWorkSpace", "TilingData N: %lu, D:%lu, DAligned: %lu", numFirstDim_,
             numLastDim_, numLastDimAligned_);
-    OP_LOGI("Set TilingDataAndTilingKeyAndWorkSpace", "Tilingdata firstDimPerCore_: %lu, firstDimPerCoreTail_: %lu",
+    OP_LOGI("SetTilingDataAndTilingKeyAndWorkSpace", "TilingData firstDimPerCore_: %lu, firstDimPerCoreTail_: %lu",
             firstDimPerCore_, firstDimPerCoreTail_);
-    OP_LOGI("SetTilingDataAndTilingKeyAndWorkSpace", "Tilingdata firstDimPerLoop_: %lu", firstDimPerLoop_);
-    OP_LOGI("Set TilingDataAndTilingKeyAndWorkSpace",
-            "Tilingdata lastDimSliceLen_: %lu, lastDimLoopNum_: %lu, lastDimSliceLenTail_: %lu", lastDimSliceLen_,
+    OP_LOGI("SetTilingDataAndTilingKeyAndWorkSpace", "TilingData firstDimPerLoop_: %lu", firstDimPerLoop_);
+    OP_LOGI("SetTilingDataAndTilingKeyAndWorkSpace",
+            "TilingData lastDimSliceLen_: %lu, lastDimLoopNum_: %lu, lastDimSliceLenTail_: %lu", lastDimSliceLen_,
             lastDimLoopNum_, lastDimSliceLenTail_);
-    OP_LOGI("SetTilingDataAndTilingKeyAndWorkSpace", "Tilingdata eps_: %f, avgFactor_: %f", eps_, avgFactor_);
-    OP_LOGI("Set TilingDataAndTilingKeyAndWorkSpace", "Tilingdata tilingKey = %u, usr Workspace: %zu", tilingKey,
+    OP_LOGI("SetTilingDataAndTilingKeyAndWorkSpace", "TilingData eps_: %f, avgFactor_: %f", eps_, avgFactor_);
+    OP_LOGI("SetTilingDataAndTilingKeyAndWorkSpace", "TilingData tilingKey = %u, usr Workspace: %zu", tilingKey,
             usrSize);
 }
 
@@ -148,12 +148,12 @@ bool AddRmsNormDynamicQuantTilingHelper::DoTiling()
     OP_TILING_CHECK((nullptr == context_),
                     OP_LOGE("AddRmsNormDynamicQuantTiling", "Helper context_ get nullptr, return failed."),
                     return false);
-    OP_TILING_CHECK(!GetBaseInfo(), OP_LOGE(context_->GetNodeName(), "GetBaseInfo falied, return false"), return false);
-    OP_TILING_CHECK(!GetShapeInfo(), OP_LOGE(context_->GetNodeName(), "GetShapeInfo falied, return false"),
+    OP_TILING_CHECK(!GetBaseInfo(), OP_LOGE(context_->GetNodeName(), "GetBaseInfo failed, return false"), return false);
+    OP_TILING_CHECK(!GetShapeInfo(), OP_LOGE(context_->GetNodeName(), "GetShapeInfo failed, return false"),
                     return false);
-    OP_TILING_CHECK(!DoBlockTiling(), OP_LOGE(context_->GetNodeName(), "DoBlockTiling falied, return false"),
+    OP_TILING_CHECK(!DoBlockTiling(), OP_LOGE(context_->GetNodeName(), "DoBlockTiling failed, return false"),
                     return false);
-    OP_TILING_CHECK(!DoUbTiling(), OP_LOGE(context_->GetNodeName(), "DoUbTiling falied, return false"), return false);
+    OP_TILING_CHECK(!DoUbTiling(), OP_LOGE(context_->GetNodeName(), "DoUbTiling failed, return false"), return false);
     return true;
 }
 
