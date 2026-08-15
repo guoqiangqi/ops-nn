@@ -5,8 +5,8 @@
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
 | <term>Ascend 950PR/Ascend 950DT</term>                     |     √    |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>    |    ×     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>    |    ×     |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>    |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>    |    √     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
 | <term>Atlas 推理系列产品</term>                               |    ×     |
 | <term>Atlas 训练系列产品</term>                               |    ×     |
@@ -15,7 +15,7 @@
 
 - 算子功能：MaxPool3DGradGrad计算三维最大池化一次反向传播对其上游梯度的梯度。算子按D→H→W顺序扫描每个池化窗口；存在匹配时，从首个满足`orig_x`等于`orig_y`目标值的位置读取`grads`，否则按固定顺序对有效窗口内的`grads`执行FP16逐次累加。
 
-- 计算公式：
+### 计算公式
 
 $$
 p^*(q)=\operatorname{first}\{p\in W_{full}(q)\mid \widetilde{x}(p)=orig\_y(q)\}
@@ -52,14 +52,14 @@ $$
     <tr>
       <td>orig_x</td>
       <td>输入</td>
-      <td>前向MaxPool3D的输入，shape为(N,D,H,W,C)。</td>
+      <td>前向MaxPool3D的输入，shape为`(N,D,H,W,C)`。</td>
       <td>FLOAT16</td>
       <td>ND（逻辑NDHWC）</td>
     </tr>
     <tr>
       <td>orig_y</td>
       <td>输入</td>
-      <td>由orig_x和池化属性推导的前向输出，shape为(N,Do,Ho,Wo,C)。</td>
+      <td>由orig_x和池化属性推导的前向输出，shape为`(N,Do,Ho,Wo,C)`。</td>
       <td>FLOAT16</td>
       <td>ND（逻辑NDHWC）</td>
     </tr>

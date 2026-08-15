@@ -29,6 +29,10 @@ constexpr uint32_t GENERAL_THREAD_NUM = 512;
 constexpr uint32_t K1_THREAD_NUM = 1024;
 constexpr uint32_t GEOMETRY_ALIGNED_ELEMS = 20;
 constexpr uint32_t DIV_META_ELEMS = 8;
+constexpr uint32_t DIVISOR_COUNT = 4;
+constexpr uint32_t DIV_META_STRIDE = 2;
+constexpr float FP16_MIN_FINITE = -65504.0F;
+constexpr uint16_t FP16_NEGATIVE_INFINITY_BITS = 0xFC00U;
 
 enum GeometryIndex : uint32_t {
     GEO_TOTAL = 0,
@@ -59,10 +63,11 @@ __simt_callee__ inline T Fp16Add(T a, T b)
 template <typename T>
 __simt_callee__ inline T BuildPadSentinel(int32_t padHits)
 {
-    const T sentinel = __float2half(-65504.0f);
-    if (padHits == 1)
+    const T sentinel = __float2half(FP16_MIN_FINITE);
+    if (padHits == 1) {
         return sentinel;
-    return __ushort_as_half(static_cast<unsigned short>(0xFC00U));
+    }
+    return __ushort_as_half(static_cast<unsigned short>(FP16_NEGATIVE_INFINITY_BITS));
 }
 
 template <typename IdxT>
@@ -96,7 +101,11 @@ __simt_callee__ inline void ComputeGeneralElement(IdxT outIdx, const __ubuf__ in
                                                   const __ubuf__ IdxT* divMeta, const __gm__ T* origX,
                                                   const __gm__ T* origY, const __gm__ T* grads, __gm__ T* y)
 {
-    IdxT n = 0, od = 0, oh = 0, ow = 0, c = 0;
+    IdxT n = 0;
+    IdxT od = 0;
+    IdxT oh = 0;
+    IdxT ow = 0;
+    IdxT c = 0;
     DecodeOutput(outIdx, geometry, divMeta, n, od, oh, ow, c);
     const int64_t d0 = static_cast<int64_t>(od) * geometry[GEO_STRIDE_D] - geometry[GEO_PAD_FRONT];
     const int64_t h0 = static_cast<int64_t>(oh) * geometry[GEO_STRIDE_H] - geometry[GEO_PAD_TOP];
@@ -158,7 +167,11 @@ template <typename T, typename IdxT>
 __simt_callee__ inline void ComputeK1Element(IdxT outIdx, const __ubuf__ int64_t* geometry,
                                              const __ubuf__ IdxT* divMeta, const __gm__ T* grads, __gm__ T* y)
 {
-    IdxT n = 0, od = 0, oh = 0, ow = 0, c = 0;
+    IdxT n = 0;
+    IdxT od = 0;
+    IdxT oh = 0;
+    IdxT ow = 0;
+    IdxT c = 0;
     DecodeOutput(outIdx, geometry, divMeta, n, od, oh, ow, c);
     const int64_t di = static_cast<int64_t>(od) * geometry[GEO_STRIDE_D];
     const int64_t hi = static_cast<int64_t>(oh) * geometry[GEO_STRIDE_H];
@@ -203,12 +216,13 @@ __aicore__ inline void CopyGeometry(const MaxPool3DGradGradTilingData* t, __ubuf
 template <typename IdxT>
 __aicore__ inline void FillDivMeta(const MaxPool3DGradGradTilingData* t, __ubuf__ IdxT* divMeta)
 {
-    const int64_t divisors[4] = {t->channels, t->outputW, t->outputH, t->outputD};
-    for (uint32_t i = 0; i < 4; ++i) {
-        IdxT magic = 0, shift = 0;
+    const int64_t divisors[DIVISOR_COUNT] = {t->channels, t->outputW, t->outputH, t->outputD};
+    for (uint32_t i = 0; i < DIVISOR_COUNT; ++i) {
+        IdxT magic = 0;
+        IdxT shift = 0;
         GetUintDivMagicAndShift<IdxT>(magic, shift, static_cast<IdxT>(divisors[i]));
-        divMeta[i * 2] = magic;
-        divMeta[i * 2 + 1] = shift;
+        divMeta[i * DIV_META_STRIDE] = magic;
+        divMeta[i * DIV_META_STRIDE + 1] = shift;
     }
 }
 

@@ -44,10 +44,10 @@ namespace ge {
  * @li y: A 5D tensor of type float16.
  */
 REG_OP(MaxPool3DGradGrad)
-    .INPUT(orig_x, TensorType({DT_FLOAT16}))
-    .INPUT(orig_y, TensorType({DT_FLOAT16}))
-    .INPUT(grads, TensorType({DT_FLOAT16}))
-    .OUTPUT(y, TensorType({DT_FLOAT16}))
+    .INPUT(orig_x, TensorType::RealNumberType())
+    .INPUT(orig_y, TensorType::RealNumberType())
+    .INPUT(grads, TensorType::RealNumberType())
+    .OUTPUT(y, TensorType::RealNumberType())
     .REQUIRED_ATTR(ksize, ListInt)
     .REQUIRED_ATTR(strides, ListInt)
     .REQUIRED_ATTR(pads, ListInt)

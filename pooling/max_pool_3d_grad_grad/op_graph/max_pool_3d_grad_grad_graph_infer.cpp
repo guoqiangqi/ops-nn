@@ -21,34 +21,25 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 
-namespace ge {
-
-IMPLEMT_COMMON_INFERFUNC(MaxPool3DGradGradInferShape)
-{
-    TensorDesc origYDesc;
-    if (op.TryGetInputDesc("orig_y", origYDesc) != GRAPH_SUCCESS) {
-        return GRAPH_FAILED;
-    }
-    return op.UpdateOutputDesc("y", origYDesc);
-}
-
-COMMON_INFER_FUNC_REG(MaxPool3DGradGrad, MaxPool3DGradGradInferShape);
-
-} // namespace ge
-
 namespace ops {
 using namespace ge;
 
-static constexpr int64_t IDX_0 = 0;
+static constexpr int64_t INPUT_NUM = 3;
+static constexpr int64_t Y_IDX = 0;
 
 static ge::graphStatus InferDataTypeMaxPool3DGradGrad(gert::InferDataTypeContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeMaxPool3DGradGrad");
-
-    context->SetOutputDataType(IDX_0, DT_FLOAT16);
-
-    OP_LOGD(context->GetNodeName(), "End to do InferDataTypeMaxPool3DGradGrad");
-    return GRAPH_SUCCESS;
+    OP_CHECK_IF(context == nullptr, OP_LOGE("MaxPool3DGradGrad", "dtype context is null"), return ge::GRAPH_FAILED);
+    const ge::DataType outputDtype = context->GetInputDataType(0);
+    for (int64_t index = 1; index < INPUT_NUM; ++index) {
+        OP_CHECK_IF(
+            context->GetInputDataType(index) != outputDtype,
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "orig_x, orig_y, grads",
+                                                   "input dtypes are different", "all input dtypes must be the same"),
+            return ge::GRAPH_FAILED);
+    }
+    context->SetOutputDataType(Y_IDX, outputDtype);
+    return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP(MaxPool3DGradGrad).InferDataType(InferDataTypeMaxPool3DGradGrad);
