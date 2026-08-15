@@ -68,7 +68,6 @@ public:
         pPipe->InitBuffer(xOutQueue_, BUFFER_NUM, xShapeLen * sizeof(T));
         pPipe->InitBuffer(gammaQueue_, 1, rAligned * sizeof(T));
         pPipe->InitBuffer(xAddBuf_, xShapeLen * sizeof(float));
-        pPipe->InitBuffer(sqBuf_, xShapeLen * sizeof(float));
         pPipe->InitBuffer(tmpBuf_, xShapeLen * sizeof(float));
         pPipe->InitBuffer(sumBuf_, tileALen * sizeof(float));
         pPipe->InitBuffer(rstdBuf_, tileALen * sizeof(float));
@@ -229,7 +228,6 @@ private:
     {
         __local_mem__ float* sumTmp = (__local_mem__ float*)sumLocal.GetPhyAddr();
         __local_mem__ float* rstdTmp = (__local_mem__ float*)rstdLocal.GetPhyAddr();
-        __local_mem__ float* oneTmp = (__local_mem__ float*)tmpBuf_.Get<float>().GetPhyAddr();
 
         uint32_t sreg = curTileALen;
         uint16_t loopCount = (sreg + VL_FP32 - 1) / VL_FP32;
@@ -376,7 +374,6 @@ private:
     TQue<QuePosition::VECOUT, BUFFER_NUM> yQueue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> xOutQueue_;
     TBuf<TPosition::VECCALC> xAddBuf_;
-    TBuf<TPosition::VECCALC> sqBuf_;
     TBuf<TPosition::VECCALC> tmpBuf_;
     TBuf<TPosition::VECCALC> sumBuf_;
     TBuf<TPosition::VECCALC> rstdBuf_;

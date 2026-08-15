@@ -23,7 +23,6 @@ template <typename T>
 class KernelAddRmsNormRegBaseSplitAR {
     static constexpr uint32_t BLOCK_SIZE = platform::GetUbBlockSize();
     static constexpr uint32_t VL_FP32 = platform::GetVRegSize() / sizeof(float);
-    static constexpr uint32_t ACC_SCALAR_LEN = BLOCK_SIZE / sizeof(float);
 
 public:
     __aicore__ inline KernelAddRmsNormRegBaseSplitAR(TPipe* pipe) { pPipe = pipe; }
@@ -64,10 +63,8 @@ public:
         pPipe->InitBuffer(xFp32Buf, rAlign * sizeof(float));
         pPipe->InitBuffer(sqBuf, rAlign * sizeof(float));
         pPipe->InitBuffer(workBuf, (rAlign > VL_FP32 ? rAlign : VL_FP32) * sizeof(float));
-        pPipe->InitBuffer(accBuf, ACC_SCALAR_LEN * sizeof(float));
         pPipe->InitBuffer(partBuf, BLOCK_SIZE);
         pPipe->InitBuffer(combBuf, rBlockNum * sizeof(float) + BLOCK_SIZE);
-        pPipe->InitBuffer(rstdBuf, VL_FP32 * sizeof(float));
     }
 
     __aicore__ inline void Process()
@@ -251,10 +248,8 @@ private:
     TBuf<TPosition::VECCALC> xFp32Buf;
     TBuf<TPosition::VECCALC> sqBuf;
     TBuf<TPosition::VECCALC> workBuf;
-    TBuf<TPosition::VECCALC> accBuf;
     TBuf<TPosition::VECCALC> partBuf;
     TBuf<TPosition::VECCALC> combBuf;
-    TBuf<TPosition::VECCALC> rstdBuf;
 
     GlobalTensor<T> xGm1;
     GlobalTensor<T> xGm2;
