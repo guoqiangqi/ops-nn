@@ -2377,6 +2377,7 @@ static bool IsGreaterL2CacheForDw1x1(const ConvolutionBackwardInputTensor& input
 {
     op::Shape weightShape = inputTensor.weight->GetViewShape();
     op::Shape inputShape = inputTensor.input->GetViewShape();
+    int64_t batchDim = inputShape.GetDim(NCDHW_N_DIM);
     int64_t cOutDim = weightShape.GetDim(NCDHW_N_DIM);
     int64_t cInDim = weightShape.GetDim(NCDHW_C_DIM);
     int64_t dInDim = inputShape.GetDim(NCDHW_D_DIM);
@@ -2391,10 +2392,10 @@ static bool IsGreaterL2CacheForDw1x1(const ConvolutionBackwardInputTensor& input
     if (typeSize == -1) {
         return false;
     }
-    const int64_t l2CacheSize = 128 * 1024 * 1024;
-    // 数据量超过l2cache(128MB)时不走matmul路径
-    if ((m * k + k * n + n * m) * typeSize > l2CacheSize) {
-        OP_LOGD("dw 1x1 shape exceeds L2Cache, can not convert to Matmul, m = %ld, k = %ld, n = %ld", m, k, n);
+    const int64_t l2CacheSize = 112 * 1024 * 1024;
+    // 数据量超过l2cache时不走matmul路径，batch>1时需乘以batch
+    if (batchDim * (m * k + k * n + n * m) * typeSize > l2CacheSize) {
+        OP_LOGD("dw 1x1 shape exceeds L2Cache, batch = %ld, m = %ld, k = %ld, n = %ld", batchDim, m, k, n);
         return true;
     }
     return false;
