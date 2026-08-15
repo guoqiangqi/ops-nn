@@ -288,7 +288,7 @@ ge::graphStatus CrossEntropyLossRegbaseTiling::GetAttrTilingData()
     auto* attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     const char* reductionStr = attrs->GetAttrPointer<char>(ATTR_REDUCTION_IDX);
-    if (strcmp(reductionStr, "mean") == 0) {
+    if (reductionStr == nullptr || strcmp(reductionStr, "mean") == 0) {
         reduction = REDUCTION_MEAN;
     } else if (strcmp(reductionStr, "sum") == 0) {
         reduction = REDUCTION_SUM;
