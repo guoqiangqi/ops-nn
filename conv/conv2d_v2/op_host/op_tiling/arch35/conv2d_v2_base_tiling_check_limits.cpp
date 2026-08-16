@@ -19,7 +19,7 @@ namespace conv_ops_tiling {
 
 ge::graphStatus Conv2dBaseTiling::CheckC04Mdc()
 {
-    if (!IsMdcSoc(opInfo_->npuArch)) {
+    if (!opInfo_->isCubeVectorFuse) {
         return ge::GRAPH_SUCCESS;
     }
 
@@ -111,7 +111,7 @@ ge::graphStatus Conv2dBaseTiling::CheckLoad3DLimits()
         return ge::GRAPH_FAILED;
     }
 
-    if (CheckLoad3DAllPadOverflow()) {
+    if (CheckLoad3DAllPadOverflow() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 
