@@ -133,11 +133,6 @@ void IndexFillTilingOp::ComputeTilingKey()
         } else {
             tilingData.tilingKey = FRONT_P_KEY;
         }
-        auto dtype = context->GetInputDesc(0)->GetDataType();
-        if (dtype == ge::DT_INT64 || dtype == ge::DT_BOOL || dtype == ge::DT_UINT8 || dtype == ge::DT_INT8 ||
-            dtype == ge::DT_DOUBLE) {
-            tilingData.tilingKey = 0;
-        }
     } else {
         // 尾轴场景，x reshape为[P, N]
         tilingData.P = 1;

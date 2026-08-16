@@ -46,9 +46,62 @@ public:
         this->coreSplit(PCoreNum, this->N, frontCoreNums, tailCoreNums, frontCoreNNums, tailCoreNNums);
         InitGather(frontCoreNNums);
 
-        for (uint64_t p = 0; p < this->P; p++) {
-            ProcessOneP(frontCoreNums, tailCoreNums, frontCoreNNums, tailCoreNNums, p);
+        this->maskCached = false;
+        this->singleNBlock = false;
+
+        if (PCoreNum == 1 && this->ubNBlockLength >= frontCoreNNums) {
+            FrontAxisNFastPath(frontCoreNNums);
+        } else {
+            for (uint64_t p = 0; p < this->P; p++) {
+                ProcessOneP(frontCoreNums, tailCoreNums, frontCoreNNums, tailCoreNNums, p);
+            }
         }
+    }
+
+    __aicore__ inline void FrontAxisNFastPath(uint64_t coreNNums)
+    {
+        uint32_t qCount = this->Q;
+        if constexpr (sizeof(T) == 8) {
+            qCount = this->Q * 2;
+        }
+
+        uint64_t myOffset = (GetBlockIdx() >= this->corePtr) ? (GetBlockIdx() - this->corePtr) :
+                                                               (GetBlockIdx() + this->coreNum - this->corePtr);
+
+        for (uint64_t p = myOffset; p < this->P; p += this->coreNum) {
+            if (!this->maskCached) {
+                this->singleNBlock = true;
+                uint64_t ubStartInt8 = OFFSET_UB_LENGTH * sizeof(uint32_t);
+                this->wsLocal = this->allUbLocal[ubStartInt8].template ReinterpretCast<half>();
+                this->CopyInWsGm(0, this->wsLocal, coreNNums);
+                this->PIPE_MTE2_S();
+
+                uint32_t alignedQCount = this->AlignedToTarget(coreNNums * qCount, COMPARE_ALIGNED);
+                this->wsLocalQ = this->allUbLocal[this->wsLocalQStart].template ReinterpretCast<half>();
+                Gather(this->wsLocalQ, this->wsLocal, this->offsetLocal.template ReinterpretCast<uint32_t>(), 0,
+                       alignedQCount);
+                this->PIPE_V_S();
+
+                this->compareMaskLocal = this->allUbLocal[this->compareMaskStart];
+                CompareScalar(this->compareMaskLocal, this->wsLocalQ, static_cast<half>(0), CMPMODE::EQ, alignedQCount);
+                this->PIPE_V_S();
+                this->maskCached = true;
+            }
+
+            uint32_t alignedQCount = this->AlignedToTarget(coreNNums * qCount, COMPARE_ALIGNED);
+            uint32_t alignedOrigCount = this->AlignedToTarget(coreNNums * this->Q, COMPARE_ALIGNED);
+
+            uint64_t gmStartInt8 = (p * this->N * this->Q) * sizeof(T);
+            this->CopyIn(this->xGm, gmStartInt8, this->xLocalStart, coreNNums * this->Q * sizeof(T));
+            this->PIPE_MTE2_S();
+
+            this->ExecuteDataSelect(this->xLocalStart, this->xLocalHalfStart, this->valueTensorStart,
+                                    this->compareMaskLocal, alignedOrigCount, alignedQCount);
+
+            this->CopyOut(this->yGm, gmStartInt8, this->xLocalStart, coreNNums * this->Q * sizeof(T));
+            this->PIPE_MTE3_S();
+        }
+        this->corePtr = this->WrapAdd(this->coreNum, this->corePtr, this->P);
     }
 
     __aicore__ inline void ProcessOneP(uint64_t frontCoreNums, uint64_t tailCoreNums, uint64_t frontCoreNNums,
@@ -74,10 +127,17 @@ public:
         if (willWork) {
             uint64_t NBlocks = coreNNums / this->ubNBlockLength;
             uint64_t leftN = coreNNums - NBlocks * this->ubNBlockLength;
+            if (!this->maskCached) {
+                uint64_t effectiveBlocks = (leftN > 0) ? NBlocks + 1 : NBlocks;
+                this->singleNBlock = (effectiveBlocks <= 1);
+            }
             for (uint64_t i = 0; i <= NBlocks; i++) {
                 if (i == NBlocks && leftN == 0)
                     break;
                 ProcessNBlock(i, NBlocks, leftN, coreNStart, pId, qCount);
+            }
+            if (this->singleNBlock) {
+                this->maskCached = true;
             }
         }
     }
@@ -89,26 +149,28 @@ public:
         uint32_t alignedQCount = this->AlignedToTarget(NNums * qCount, COMPARE_ALIGNED);
         uint32_t alignedOrigCount = this->AlignedToTarget(NNums * this->Q, COMPARE_ALIGNED);
 
-        uint64_t ubStartInt8 = OFFSET_UB_LENGTH * sizeof(uint32_t);
-        this->wsLocal = this->allUbLocal[ubStartInt8].template ReinterpretCast<half>();
-        uint64_t gmStartHalf = (coreNStart + i * this->ubNBlockLength);
-        this->CopyInWsGm(gmStartHalf, this->wsLocal, NNums);
-        this->PIPE_MTE2_S();
+        if (!this->maskCached) {
+            uint64_t ubStartInt8 = OFFSET_UB_LENGTH * sizeof(uint32_t);
+            this->wsLocal = this->allUbLocal[ubStartInt8].template ReinterpretCast<half>();
+            uint64_t gmStartHalf = (coreNStart + i * this->ubNBlockLength);
+            this->CopyInWsGm(gmStartHalf, this->wsLocal, NNums);
+            this->PIPE_MTE2_S();
 
-        this->wsLocalQ = this->allUbLocal[this->wsLocalQStart].template ReinterpretCast<half>();
-        Gather(this->wsLocalQ, this->wsLocal, this->offsetLocal.template ReinterpretCast<uint32_t>(), 0, alignedQCount);
-        this->PIPE_V_S();
+            this->wsLocalQ = this->allUbLocal[this->wsLocalQStart].template ReinterpretCast<half>();
+            Gather(this->wsLocalQ, this->wsLocal, this->offsetLocal.template ReinterpretCast<uint32_t>(), 0,
+                   alignedQCount);
+            this->PIPE_V_S();
 
-        this->compareMaskLocal = this->allUbLocal[this->compareMaskStart];
-        CompareScalar(this->compareMaskLocal, this->wsLocalQ, static_cast<half>(0), CMPMODE::EQ, alignedQCount);
-        this->PIPE_V_S();
+            this->compareMaskLocal = this->allUbLocal[this->compareMaskStart];
+            CompareScalar(this->compareMaskLocal, this->wsLocalQ, static_cast<half>(0), CMPMODE::EQ, alignedQCount);
+            this->PIPE_V_S();
+        }
 
         uint64_t gmStartInt8 = (pId * this->N * this->Q + (coreNStart + i * this->ubNBlockLength) * this->Q) *
                                sizeof(T);
         this->CopyIn(this->xGm, gmStartInt8, this->xLocalStart, NNums * this->Q * sizeof(T));
         this->PIPE_MTE2_S();
 
-        // Use centralized select!
         this->ExecuteDataSelect(this->xLocalStart, this->xLocalHalfStart, this->valueTensorStart,
                                 this->compareMaskLocal, alignedOrigCount, alignedQCount);
 
@@ -173,6 +235,8 @@ protected:
     uint64_t xLocalStart = 0;
     uint64_t xLocalHalfStart = 0;
     uint64_t valueTensorStart = 0;
+    bool maskCached = false;
+    bool singleNBlock = false;
 };
 
 template <typename T, typename U>

@@ -53,19 +53,80 @@ public:
                 this->ubPBlockLength = 1;
             }
             if (this->N * qCount < COMPARE_ALIGNED) {
-                this->ubPBlockLength = COMPARE_ALIGNED; // 防止N, Q太小，InitSelect()耗时占比高
+                this->ubPBlockLength = COMPARE_ALIGNED;
+            }
+            if (this->ubPBlockLength > corePNums) {
+                this->ubPBlockLength = corePNums;
             }
 
-            InitSelect(qCount);
+            uint64_t totalDataBytes = corePNums * this->N * this->Q * sizeof(T);
+            uint64_t perRowBytes = this->Q * sizeof(T);
+            if (totalDataBytes <= P_UB_LENGTH * sizeof(T) && corePNums <= this->ubPBlockLength &&
+                perRowBytes >= INT8_ALIGNED_NUM) {
+                DirectProcessP(corePStart, corePNums);
+            } else {
+                InitSelect(qCount);
 
-            uint64_t pBlocks = corePNums / this->ubPBlockLength;
-            uint64_t leftP = corePNums - pBlocks * this->ubPBlockLength;
-            for (uint64_t i = 0; i <= pBlocks; i++) {
-                if (i == pBlocks && leftP == 0)
-                    break;
-                ProcessPBlock(i, pBlocks, leftP, corePStart, qCount);
+                uint64_t pBlocks = corePNums / this->ubPBlockLength;
+                uint64_t leftP = corePNums - pBlocks * this->ubPBlockLength;
+                for (uint64_t i = 0; i <= pBlocks; i++) {
+                    if (i == pBlocks && leftP == 0)
+                        break;
+                    ProcessPBlock(i, pBlocks, leftP, corePStart, qCount);
+                }
             }
         }
+    }
+
+    __aicore__ inline void DirectProcessP(uint64_t corePStart, uint64_t corePNums)
+    {
+        // Fast path: per-N conditional fill/copy without mask construction
+        // Fill positions: CopyOut from immutable value buffer (can batch without barriers)
+        // Copy positions: CopyIn + CopyOut with barriers
+        uint64_t wsLocalOffset = 0;
+        this->wsLocal = this->allUbLocal[wsLocalOffset].template ReinterpretCast<half>();
+        this->CopyInWsGm(0, this->wsLocal, this->N);
+        this->PIPE_MTE2_S();
+
+        uint64_t valueBufferOffset = this->AlignedToTarget(this->N * sizeof(half), INT8_ALIGNED_NUM);
+        uint64_t dataOffset = valueBufferOffset + this->AlignedToTarget(this->Q * sizeof(T), INT8_ALIGNED_NUM);
+
+        // Pre-fill value buffer with Q copies of value using SetValue + doubling
+        auto valueBuf = this->allUbLocal[valueBufferOffset].template ReinterpretCast<T>();
+        uint32_t fillCount = (this->Q < INT8_ALIGNED_NUM) ? this->Q : INT8_ALIGNED_NUM;
+        for (uint32_t i = 0; i < fillCount; i++) {
+            valueBuf.SetValue(i, this->value);
+        }
+        if (this->Q > INT8_ALIGNED_NUM) {
+            auto valBufUint8 = this->allUbLocal[valueBufferOffset].template ReinterpretCast<uint8_t>();
+            uint32_t baseBytes = INT8_ALIGNED_NUM * sizeof(T);
+            uint32_t totalBytes = this->Q * sizeof(T);
+            for (uint32_t pos = baseBytes; pos < totalBytes; pos *= 2) {
+                uint32_t copyLen = ((pos * 2) > totalBytes) ? (totalBytes - pos) : pos;
+                DataCopy(valBufUint8[pos], valBufUint8[0], copyLen);
+                PipeBarrier<PIPE_V>();
+            }
+            this->PIPE_V_S();
+        }
+
+        for (uint64_t p = 0; p < corePNums; p++) {
+            for (uint64_t n = 0; n < this->N; n++) {
+                float wsValue = this->wsLocal.GetValue(n);
+                uint64_t gmStartInt8 = ((corePStart + p) * this->N * this->Q + n * this->Q) * sizeof(T);
+                uint64_t mteNumsInt8 = this->Q * sizeof(T);
+                if (wsValue > 0) {
+                    // Fill: queue CopyOut from immutable value buffer (no barrier needed)
+                    this->CopyOut(this->yGm, gmStartInt8, valueBufferOffset, mteNumsInt8);
+                } else {
+                    // Copy: need barriers since dataOffset is reused
+                    this->PIPE_MTE3_S();
+                    this->CopyIn(this->xGm, gmStartInt8, dataOffset, mteNumsInt8);
+                    this->PIPE_MTE2_S();
+                    this->CopyOut(this->yGm, gmStartInt8, dataOffset, mteNumsInt8);
+                }
+            }
+        }
+        this->PIPE_MTE3_S();
     }
 
     __aicore__ inline void ProcessPBlock(uint64_t i, uint64_t pBlocks, uint64_t leftP, uint64_t corePStart,
@@ -129,16 +190,18 @@ public:
         this->PIPE_MTE2_S();
 
         // 复制后的标记tensor再搬出 ubPBlockLength 次
-        for (uint64_t i = 0; i < this->ubPBlockLength; i++) {
-            DataCopyPad(this->repeatGm[i * this->N * qCount], repeatMarkerLocal, copyParams);
-        }
-        this->PIPE_MTE3_S();
+        if (this->ubPBlockLength > 1) {
+            for (uint64_t i = 0; i < this->ubPBlockLength; i++) {
+                DataCopyPad(this->repeatGm[i * this->N * qCount], repeatMarkerLocal, copyParams);
+            }
+            this->PIPE_MTE3_S();
 
-        // 搬入完全复制完成的标记Tensor
-        DataCopyExtParams copyParamsPNQ{
-            1, static_cast<uint32_t>(this->ubPBlockLength * this->N * qCount * sizeof(half)), 0, 0, 0};
-        DataCopyPad(repeatMarkerLocal, this->repeatGm, copyParamsPNQ, padParams);
-        this->PIPE_MTE2_S();
+            // 搬入完全复制完成的标记Tensor
+            DataCopyExtParams copyParamsPNQ{
+                1, static_cast<uint32_t>(this->ubPBlockLength * this->N * qCount * sizeof(half)), 0, 0, 0};
+            DataCopyPad(repeatMarkerLocal, this->repeatGm, copyParamsPNQ, padParams);
+            this->PIPE_MTE2_S();
+        }
 
         // half Tensor转mask Tensor
         uint32_t compareNums = this->AlignedToTarget(this->ubPBlockLength * this->N * qCount, COMPARE_ALIGNED);
