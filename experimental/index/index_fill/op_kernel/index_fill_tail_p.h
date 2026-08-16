@@ -55,8 +55,21 @@ public:
         uint64_t corePNums = 0;
         this->SliceP(corePStart, corePNums);
 
-        if (corePNums > 0 && this->pBlockLength > corePNums) {
+        if (corePNums == 0) {
+            return;
+        }
+
+        if (this->pBlockLength > corePNums) {
             this->pBlockLength = corePNums;
+        }
+
+        // Fast path for very small workloads: bypass mask construction entirely
+        // Only beneficial when corePNums is tiny (scalar per-N fill cheaper than InitSelect)
+        constexpr uint32_t DIRECT_P_THRESHOLD = 4;
+        uint64_t perRowBytes = this->N * sizeof(T);
+        if (corePNums <= DIRECT_P_THRESHOLD && perRowBytes >= INT8_ALIGNED_NUM) {
+            DirectTailProcess(corePStart, corePNums);
+            return;
         }
 
         // 按最大对齐余量分配 UB，彻底杜绝 Vector 指令尾部越界踩踏
@@ -93,6 +106,35 @@ public:
             if (i == pBlocks && leftP == 0)
                 break;
             ProcessTailPBlock(i, pBlocks, leftP, corePStart);
+        }
+    }
+
+    __aicore__ inline void DirectTailProcess(uint64_t corePStart, uint64_t corePNums)
+    {
+        // Fast path: load row, scalar-overwrite fill positions, write back
+        // Efficient when N is small and corePNums is tiny (data fits in UB)
+        this->wsLocal = this->allUbLocal.template ReinterpretCast<half>();
+        this->CopyInWsGm(0, this->wsLocal, this->N);
+        this->PIPE_MTE2_S();
+
+        uint64_t dataOffset = this->AlignedToTarget(this->N * sizeof(half), INT8_ALIGNED_NUM);
+        uint64_t mteNumsInt8 = this->N * sizeof(T);
+
+        for (uint64_t p = 0; p < corePNums; p++) {
+            uint64_t gmStartInt8 = (corePStart + p) * this->N * sizeof(T);
+            this->CopyIn(this->xGm, gmStartInt8, dataOffset, mteNumsInt8);
+            this->PIPE_MTE2_S();
+
+            auto dataLocal = this->allUbLocal[dataOffset].template ReinterpretCast<T>();
+            for (uint64_t n = 0; n < this->N; n++) {
+                float wsValue = this->wsLocal.GetValue(n);
+                if (wsValue > 0) {
+                    dataLocal.SetValue(n, this->value);
+                }
+            }
+
+            this->CopyOut(this->yGm, gmStartInt8, dataOffset, mteNumsInt8);
+            this->PIPE_MTE3_S();
         }
     }
 
@@ -136,38 +178,15 @@ public:
 
         if constexpr (sizeof(T) == 8) {
             // ==========================================
-            // 8B: DMA-based expansion for performance
-            // First create one row of N*2 expanded values, then replicate via repeatGm
+            // 8B: scalar loop for mask expansion (barrier-free, cap makes it efficient)
+            // With pBlockLength capped to corePNums, loop count is small
             // ==========================================
-            for (uint32_t j = 0; j < this->N; j++) {
-                half val = this->wsLocal.GetValue(j);
-                wsPNLocal.SetValue(j * 2, val);
-                wsPNLocal.SetValue(j * 2 + 1, val);
-            }
-
-            uint32_t oneRowBytes = this->N * 2 * sizeof(half);
-            DataCopyExtParams rowCopyParams{1, static_cast<uint32_t>(oneRowBytes), 0, 0, 0};
-            DataCopyPad(this->repeatGm, wsPNLocal, rowCopyParams);
-            this->PIPE_MTE3_S();
-
-            uint32_t batchSize = HALF_ALIGNED_NUM;
-            for (uint32_t i = 1; i < batchSize && i < this->pBlockLength; i++) {
-                DataCopyPad(this->repeatGm[i * this->N * 2], wsPNLocal, rowCopyParams);
-                this->PIPE_MTE3_S();
-            }
-
-            uint64_t mteTimes = this->pBlockLength / batchSize;
-            uint64_t leftP = this->pBlockLength - mteTimes * batchSize;
-
-            for (uint64_t i = 0; i <= mteTimes; i++) {
-                if (i == mteTimes && leftP == 0) {
-                    break;
+            for (uint32_t i = 0; i < this->pBlockLength; i++) {
+                for (uint32_t j = 0; j < this->N; j++) {
+                    half val = this->wsLocal.GetValue(j);
+                    wsPNLocal.SetValue(i * this->N * 2 + j * 2, val);
+                    wsPNLocal.SetValue(i * this->N * 2 + j * 2 + 1, val);
                 }
-                uint64_t mteLength = (i == mteTimes ? leftP * this->N * 2 : batchSize * this->N * 2);
-                DataCopyExtParams copyParams{1, static_cast<uint32_t>(mteLength * sizeof(half)), 0, 0, 0};
-                DataCopyPadExtParams<half> padParams{true, 0, 0, 0};
-                DataCopyPad(wsPNLocal[i * batchSize * this->N * 2], this->repeatGm, copyParams, padParams);
-                this->PIPE_MTE2_S();
             }
         } else {
             // ==========================================
