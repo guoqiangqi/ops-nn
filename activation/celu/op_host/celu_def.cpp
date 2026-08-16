@@ -39,7 +39,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(false)
+            .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "celu");
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
