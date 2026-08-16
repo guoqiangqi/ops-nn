@@ -856,13 +856,14 @@ static bool CheckNotNull(const aclTensor* x, const aclTensor* weight, const aclT
 static bool CheckWeightFormat(const aclTensor* weight)
 {
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
-        // A16S4 紧凑 INT4 NZ_C0_16 由 TensorPreProcess 转换为 FRACTAL_NZ 后走 NZ kernel
+        // A16S4 紧凑 INT4 / A16F4 紧凑 FP4 NZ_C0_16 由 TensorPreProcess 转换为 FRACTAL_NZ 后走 NZ kernel
         bool formatValid = weight->GetStorageFormat() == op::Format::FORMAT_ND ||
-                           (weight->GetDataType() == DataType::DT_INT4 &&
+                           ((weight->GetDataType() == DataType::DT_INT4 ||
+                             weight->GetDataType() == DataType::DT_FLOAT4_E2M1) &&
                             weight->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ_C0_16);
         if (!formatValid) {
             OP_LOGE_FOR_INVALID_FORMAT(kOpName, "weight", op::ToString(weight->GetStorageFormat()).GetString(),
-                                       "FORMAT_ND, or FORMAT_FRACTAL_NZ_C0_16 for INT4");
+                                       "FORMAT_ND, or FORMAT_FRACTAL_NZ_C0_16 for INT4/FP4");
             return false;
         }
     }
@@ -1547,7 +1548,7 @@ static aclnnStatus TensorPreProcess(TupleTensor mandatoryTensors, TupleTensor op
         (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 &&
          weight->GetDataType() == DataType::DT_FLOAT)) {
         CHECK_RET(PackedWeightPreProcess(weight, tensorWeight, executor) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
-    } else if (weight->GetDataType() == DataType::DT_INT4 &&
+    } else if ((weight->GetDataType() == DataType::DT_INT4 || weight->GetDataType() == DataType::DT_FLOAT4_E2M1) &&
                weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ_C0_16 &&
                op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
         auto weightTemp = executor->CreateView(weight, weight->GetViewShape(), weight->GetViewOffset());
