@@ -26,6 +26,13 @@ namespace {
 constexpr int64_t kSmallRTileChannels = 64;
 constexpr int64_t kBlockBytes = 32;
 
+struct BNTrainingReduceCompileInfo {};
+
+ge::graphStatus TilingParseForBNTrainingReduce([[maybe_unused]] gert::TilingParseContext* context)
+{
+    return ge::GRAPH_SUCCESS;
+}
+
 int64_t DTypeBytes(BNTrainingReducePublicDType dtype)
 {
     if (dtype == BNTrainingReducePublicDType::FLOAT32) {
@@ -77,7 +84,7 @@ bool TryBuildSmallRConfig(const BNTrainingReducePublicInputs& inputs, BNTraining
     const int32_t bigCores = static_cast<int32_t>(tileCount % usedCores);
 
     result.status = BNTrainingReducePublicStatus::SUCCESS;
-    result.tilingKey = 6;
+    result.tilingKey = static_cast<int64_t>(BNTrainingReduceTilingKey::SMALL_R);
     result.blockDim = static_cast<uint32_t>(usedCores);
     result.workspaceSize = inputs.systemWorkspaceSize;
     result.scheduleMode = 0;
@@ -169,9 +176,15 @@ bool PopulateInterfaceInputs(gert::TilingContext* context, BNTrainingReducePubli
         }
     }
     const ge::Format storageFormat = inputDesc->GetStorageFormat();
-    inputs.format = storageFormat == ge::FORMAT_NCHW || storageFormat == ge::FORMAT_ND ?
-                        BNTrainingReducePublicFormat::NCHW :
-                        BNTrainingReducePublicFormat::NHWC;
+    if (storageFormat == ge::FORMAT_NCHW) {
+        inputs.format = BNTrainingReducePublicFormat::NCHW;
+    } else if (storageFormat == ge::FORMAT_NHWC) {
+        inputs.format = BNTrainingReducePublicFormat::NHWC;
+    } else {
+        OP_LOGE(context, "BNTrainingReduce only supports NCHW and NHWC, but got format %d.",
+                static_cast<int32_t>(storageFormat));
+        return false;
+    }
     inputs.inputDtype = ConvertDType(inputDesc->GetDataType());
 
     const auto* sumShape = context->GetOutputShape(0);
@@ -215,7 +228,10 @@ bool PopulatePlatformInputs(gert::TilingContext* context, BNTrainingReducePublic
 
 bool IsLegalTilingKey(int64_t tilingKey)
 {
-    return tilingKey == 0 || tilingKey == 1 || tilingKey == 2 || tilingKey == 4 || tilingKey == 5 || tilingKey == 6;
+    const auto key = static_cast<BNTrainingReduceTilingKey>(tilingKey);
+    return key == BNTrainingReduceTilingKey::NORMAL_TAIL_A || key == BNTrainingReduceTilingKey::GROUP_TAIL_A ||
+           key == BNTrainingReduceTilingKey::EMPTY || key == BNTrainingReduceTilingKey::NORMAL_TAIL_R ||
+           key == BNTrainingReduceTilingKey::GROUP_TAIL_R || key == BNTrainingReduceTilingKey::SMALL_R;
 }
 
 } // namespace
@@ -229,6 +245,7 @@ ge::graphStatus TilingFunc(gert::TilingContext* context)
     OP_LOGI(context->GetNodeName(), "Enter TilingFunc");
     BNTrainingReducePublicInputs inputs;
     if (!PopulateInterfaceInputs(context, inputs) || !PopulatePlatformInputs(context, inputs)) {
+        OP_LOGE(context, "Failed to populate BNTrainingReduce tiling inputs.");
         return ge::GRAPH_FAILED;
     }
     BNTrainingReducePublicResult result;
@@ -236,19 +253,23 @@ ge::graphStatus TilingFunc(gert::TilingContext* context)
         result = ComputeBNTrainingReducePublicTiling(inputs);
     }
     if (result.status != BNTrainingReducePublicStatus::SUCCESS || !IsLegalTilingKey(result.tilingKey)) {
+        OP_LOGE(context, "Failed to compute a legal BNTrainingReduce tiling result.");
         return ge::GRAPH_FAILED;
     }
 
     auto* tilingData = context->GetTilingData<BNTrainingReduceTilingData>();
     size_t* workspaceSizes = context->GetWorkspaceSizes(1);
     if (tilingData == nullptr || workspaceSizes == nullptr) {
+        OP_LOGE(context, "Failed to get BNTrainingReduce tiling data or workspace.");
         return ge::GRAPH_FAILED;
     }
     if (result.scheduleMode == 1 && context->SetScheduleMode(1) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context, "Failed to set BNTrainingReduce schedule mode.");
         return ge::GRAPH_FAILED;
     }
     if (context->SetTilingKey(static_cast<uint64_t>(result.tilingKey)) != ge::GRAPH_SUCCESS ||
         context->SetBlockDim(result.blockDim) != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context, "Failed to set BNTrainingReduce tiling key or block dim.");
         return ge::GRAPH_FAILED;
     }
 
@@ -257,5 +278,7 @@ ge::graphStatus TilingFunc(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(BNTrainingReduce).Tiling(TilingFunc);
+IMPL_OP_OPTILING(BNTrainingReduce)
+    .Tiling(TilingFunc)
+    .TilingParse<BNTrainingReduceCompileInfo>(TilingParseForBNTrainingReduce);
 } // namespace optiling

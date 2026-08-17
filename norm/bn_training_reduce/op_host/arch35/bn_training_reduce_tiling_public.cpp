@@ -15,14 +15,15 @@
 #include <utility>
 #include <vector>
 
+#include "op_common/op_host/util/math_util.h"
+
 namespace optiling {
 namespace {
 
 constexpr int64_t kCacheBytes = 16 * 1024;
 constexpr int64_t kFp32Bytes = 4;
 constexpr int64_t kVectorBytes = 256;
-
-int64_t CeilDiv(int64_t value, int64_t divisor) { return value / divisor + (value % divisor != 0 ? 1 : 0); }
+using Ops::Base::CeilDiv;
 
 bool TryAddNonNegative(int64_t lhs, int64_t rhs, int64_t& result)
 {
@@ -64,6 +65,13 @@ int64_t DTypeSize(BNTrainingReducePublicDType dtype)
             return 0;
     }
 }
+
+size_t ChannelIndex(BNTrainingReducePublicFormat format)
+{
+    return format == BNTrainingReducePublicFormat::NCHW ? 1U : 3U;
+}
+
+int64_t ChannelSize(const BNTrainingReducePublicInputs& inputs) { return inputs.shape[ChannelIndex(inputs.format)]; }
 
 bool TryComputeGroupWorkspaceSize(int64_t rGroupCnt, int64_t channels, size_t systemWorkspaceSize,
                                   size_t& workspaceSize)
@@ -132,7 +140,8 @@ BNTrainingReducePublicStatus ValidateInputs(const BNTrainingReducePublicInputs& 
     if (!inputs.inputPresent) {
         return BNTrainingReducePublicStatus::NULL_INPUT;
     }
-    if (inputs.rank != 4 || inputs.format != BNTrainingReducePublicFormat::NCHW) {
+    if (inputs.rank != 4 ||
+        (inputs.format != BNTrainingReducePublicFormat::NCHW && inputs.format != BNTrainingReducePublicFormat::NHWC)) {
         return BNTrainingReducePublicStatus::SHAPE_MISMATCH;
     }
     if (std::any_of(inputs.shape.begin(), inputs.shape.end(), [](int64_t dim) { return dim < 0; })) {
@@ -141,7 +150,7 @@ BNTrainingReducePublicStatus ValidateInputs(const BNTrainingReducePublicInputs& 
     if (DTypeSize(inputs.inputDtype) == 0) {
         return BNTrainingReducePublicStatus::DTYPE_NOT_SUPPORTED;
     }
-    const int64_t channels = inputs.shape[1];
+    const int64_t channels = ChannelSize(inputs);
     if (inputs.sumRank != 1 || inputs.sumDim0 != channels || inputs.squareSumRank != 1 ||
         inputs.squareSumDim0 != channels) {
         return BNTrainingReducePublicStatus::SHAPE_MISMATCH;
@@ -160,11 +169,14 @@ BNTrainingReducePublicStatus ValidateInputs(const BNTrainingReducePublicInputs& 
 
 BNTrainingReduceEmptyKind ClassifyEmpty(const BNTrainingReducePublicInputs& inputs)
 {
-    if (inputs.shape[1] == 0) {
+    const size_t channelIndex = ChannelIndex(inputs.format);
+    if (inputs.shape[channelIndex] == 0) {
         return BNTrainingReduceEmptyKind::EMPTY_A;
     }
-    if (inputs.shape[0] == 0 || inputs.shape[2] == 0 || inputs.shape[3] == 0) {
-        return BNTrainingReduceEmptyKind::EMPTY_R;
+    for (size_t i = 0; i < inputs.shape.size(); ++i) {
+        if (i != channelIndex && inputs.shape[i] == 0) {
+            return BNTrainingReduceEmptyKind::EMPTY_R;
+        }
     }
     return BNTrainingReduceEmptyKind::NORMAL;
 }
@@ -177,11 +189,12 @@ bool NormalizePattern(const BNTrainingReducePublicInputs& inputs, TilingContext&
     ctx.cacheLineSize = inputs.cacheLineSize;
     ctx.dtypeSize = DTypeSize(inputs.inputDtype);
 
-    constexpr std::array<bool, 4> kInitialTypes = {true, false, true, true};
+    std::array<bool, 4> initialTypes = {true, true, true, true};
+    initialTypes[ChannelIndex(inputs.format)] = false;
     for (size_t i = 0; i < inputs.shape.size(); ++i) {
         if (inputs.shape[i] != 1) {
             ctx.axisShape.push_back(inputs.shape[i]);
-            ctx.isReduce.push_back(kInitialTypes[i]);
+            ctx.isReduce.push_back(initialTypes[i]);
         }
     }
     if (ctx.axisShape.empty()) {
@@ -717,7 +730,7 @@ BNTrainingReducePublicResult ComputeEmptyTiling(const BNTrainingReducePublicInpu
 {
     BNTrainingReducePublicResult result;
     result.status = BNTrainingReducePublicStatus::SUCCESS;
-    result.tilingKey = 2;
+    result.tilingKey = static_cast<int64_t>(BNTrainingReduceTilingKey::EMPTY);
     result.workspaceSize = inputs.systemWorkspaceSize;
     result.scheduleMode = 0;
     if (emptyKind == BNTrainingReduceEmptyKind::EMPTY_A) {
@@ -727,7 +740,7 @@ BNTrainingReducePublicResult ComputeEmptyTiling(const BNTrainingReducePublicInpu
 
     constexpr int64_t kMaxSingleBufBytes = 64 * 1024;
     constexpr int64_t kMinBytesPerCore = 4 * 1024;
-    const int64_t channels = inputs.shape[1];
+    const int64_t channels = ChannelSize(inputs);
     const int64_t maxFactor = std::min(inputs.ubSize / kFp32Bytes, kMaxSingleBufBytes / kFp32Bytes);
     if (maxFactor <= 0) {
         result.status = BNTrainingReducePublicStatus::TILING_FAILED;
@@ -793,10 +806,16 @@ BNTrainingReducePublicResult ComputeAllRoutes(const BNTrainingReducePublicInputs
     }
 
     result.status = BNTrainingReducePublicStatus::SUCCESS;
-    result.tilingKey = (ctx.isGroup ? 1 : 0) + (ctx.isTailR ? 4 : 0);
+    if (ctx.isGroup) {
+        result.tilingKey = static_cast<int64_t>(ctx.isTailR ? BNTrainingReduceTilingKey::GROUP_TAIL_R :
+                                                              BNTrainingReduceTilingKey::GROUP_TAIL_A);
+    } else {
+        result.tilingKey = static_cast<int64_t>(ctx.isTailR ? BNTrainingReduceTilingKey::NORMAL_TAIL_R :
+                                                              BNTrainingReduceTilingKey::NORMAL_TAIL_A);
+    }
     result.blockDim = static_cast<uint32_t>(ctx.usedCoreNum);
     result.workspaceSize = inputs.systemWorkspaceSize;
-    if (ctx.isGroup && !TryComputeGroupWorkspaceSize(ctx.rGroupCnt, inputs.shape[1], inputs.systemWorkspaceSize,
+    if (ctx.isGroup && !TryComputeGroupWorkspaceSize(ctx.rGroupCnt, ChannelSize(inputs), inputs.systemWorkspaceSize,
                                                      result.workspaceSize)) {
         result.status = BNTrainingReducePublicStatus::TILING_FAILED;
         return result;

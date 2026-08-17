@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：对四维NCHW输入的N、H、W轴执行归约，输出每个通道的元素和与平方和。
+- 算子功能：对四维NCHW或NHWC输入的N、H、W轴执行归约，输出每个通道的元素和与平方和。
 - 计算公式：
 
   $$
@@ -47,7 +47,7 @@
     <td>输入</td>
     <td>待统计的四维训练激活。</td>
     <td>FLOAT16、BFLOAT16、FLOAT</td>
-    <td>NCHW</td>
+    <td>NCHW、NHWC</td>
   </tr>
   <tr>
     <td>sum</td>
@@ -67,7 +67,7 @@
 
 ## 约束说明
 
-- x必须为四维NCHW张量，通道轴固定为第1维。
+- x必须为四维NCHW或NHWC张量，通道轴分别为第1维或第3维。
 - sum和square_sum必须为一维ND张量，长度等于x的C维，数据类型固定为FLOAT。
 - FLOAT16和BFLOAT16输入按FLOAT精度执行平方与累加。
 - 算子无属性，支持空Tensor；归约集合为空时输出为零或空向量。
