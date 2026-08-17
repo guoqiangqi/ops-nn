@@ -28,21 +28,21 @@ namespace ge {
 
 * @par Inputs:
 * One inputs, including:
-* self: A Tensor. Must be one of the following types:
+* input_x: A Tensor. Must be one of the following types:
 *     float16, float32, bfloat16. \n
 
 * @par Attributes:
 * lambd: An optional float. Defaults to 0.5. \n
 
 * @par Outputs:
-* out: A Tensor with the same dtype and shape as the self. \n
+* output_y: A Tensor with the same dtype and shape as the input_x. \n
 
 * @par Third-party framework compatibility
 * Compatible with the Pytorch operator Hardshrink. \n
 */
 REG_OP(HardShrink)
-    .INPUT(self, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OUTPUT(out, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .INPUT(input_x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .OUTPUT(output_y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .ATTR(lambd, Float, 0.5)
     .OP_END_FACTORY_REG(HardShrink)
 } // namespace ge
