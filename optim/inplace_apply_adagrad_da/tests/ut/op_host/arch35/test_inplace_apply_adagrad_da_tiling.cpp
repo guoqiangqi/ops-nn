@@ -154,7 +154,7 @@ TEST_F(InplaceApplyAdagradDATilingTest, tiling_fp16_int32_3d)
 {
     gert::StorageShape varShape = {{4, 3, 4}, {4, 3, 4}};
     gert::StorageShape scalarShape = {{1}, {1}};
-    DoTilingTest(ge::DT_FLOAT16, ge::DT_INT32, varShape, scalarShape, false, ge::GRAPH_FAILED);
+    DoTilingTest(ge::DT_FLOAT16, ge::DT_INT32, varShape, scalarShape, false);
 }
 
 TEST_F(InplaceApplyAdagradDATilingTest, tiling_fp32_use_locking)
@@ -171,11 +171,11 @@ TEST_F(InplaceApplyAdagradDATilingTest, tiling_empty_tensor)
     DoTilingTest(ge::DT_FLOAT, ge::DT_INT32, varShape, scalarShape, false);
 }
 
-TEST_F(InplaceApplyAdagradDATilingTest, tiling_fp32_int64_rejected)
+TEST_F(InplaceApplyAdagradDATilingTest, tiling_fp32_int64_accepted)
 {
     gert::StorageShape varShape = {{16}, {16}};
     gert::StorageShape scalarShape = {{1}, {1}};
-    DoTilingTest(ge::DT_FLOAT, ge::DT_INT64, varShape, scalarShape, false, ge::GRAPH_FAILED);
+    DoTilingTest(ge::DT_FLOAT, ge::DT_INT64, varShape, scalarShape, false);
 }
 
 TEST_F(InplaceApplyAdagradDATilingTest, tiling_aux_dtype_mismatch_rejected)

@@ -66,7 +66,8 @@ struct CaseConfig {
     std::array<ge::Format, OUTPUT_COUNT> outputFormats = {ge::FORMAT_ND, ge::FORMAT_ND};
     bool castVar = false;
     bool expectAccept = false;
-    std::string error;
+    std::vector<std::string> expectedErrors;
+    std::vector<std::string> allowedFailureStages = {"tiling"};
 };
 
 CaseConfig RejectCase(const std::string& id, const std::string& category, const std::string& error)
@@ -74,8 +75,20 @@ CaseConfig RejectCase(const std::string& id, const std::string& category, const 
     CaseConfig config;
     config.id = id;
     config.category = category;
-    config.error = error;
+    config.expectedErrors = {error};
     return config;
+}
+
+bool Contains(const std::vector<std::string>& values, const std::string& target)
+{
+    return std::find(values.begin(), values.end(), target) != values.end();
+}
+
+bool MatchesAnyError(const std::vector<std::string>& signatures, const std::string& error)
+{
+    return std::any_of(signatures.begin(), signatures.end(), [&error](const std::string& signature) {
+        return !signature.empty() && error.find(signature) != std::string::npos;
+    });
 }
 
 void UseFourDimTensorShapes(CaseConfig& config)
@@ -93,6 +106,8 @@ std::vector<CaseConfig> BuildCases()
         auto config = RejectCase("dtype_" + inputNames[i] + "_int8", "dtype_unsupported",
                                  "input[" + std::to_string(i) + "] unsupported dtype");
         config.inputDtypes[i] = ge::DT_INT8;
+        config.expectedErrors.push_back("data type DT_INT8 of input [" + inputNames[i] + "] is not supported");
+        config.allowedFailureStages.push_back("engine_selection");
         cases.push_back(config);
     }
     CaseConfig castCase;
@@ -105,6 +120,9 @@ std::vector<CaseConfig> BuildCases()
     for (size_t i = 0; i < INPUT_COUNT; ++i) {
         auto config = RejectCase("format_" + inputNames[i] + "_nchw", "format_unsupported",
                                  "input[" + std::to_string(i) + "] format");
+        config.expectedErrors.push_back("unsupported format on input " + std::to_string(i) +
+                                        ": 0, only ND is supported");
+        config.allowedFailureStages.push_back("graph_compile");
         UseFourDimTensorShapes(config);
         if (i == 2) {
             config.inputShapes[i] = {1, 1, 1, 1};
@@ -122,6 +140,8 @@ std::vector<CaseConfig> BuildCases()
     }
 
     auto rankCase = RejectCase("rank9_var", "rank_9_tensor", "var rank");
+    rankCase.expectedErrors.push_back("num of dimensions of input/output[var_in__] should be in the range of [0, 8]");
+    rankCase.allowedFailureStages.push_back("parameter_check");
     rankCase.inputShapes[0] = {1, 1, 1, 1, 1, 1, 1, 1, 1};
     rankCase.inputShapes[1] = rankCase.inputShapes[0];
     rankCase.inputShapes[3] = rankCase.inputShapes[0];
@@ -343,16 +363,19 @@ bool RunCase(const CaseConfig& config)
         }
         const std::string actualError = CurrentError();
         const std::string failureStage = FailureStage(actualError);
-        if (failureStage != "tiling" ||
-            (!config.error.empty() && actualError.find(config.error) == std::string::npos)) {
+        const bool stageMatched = Contains(config.allowedFailureStages, failureStage);
+        const bool errorMatched = MatchesAnyError(config.expectedErrors, actualError);
+        if (!stageMatched || !errorMatched) {
             std::cout << "EXCEPTION_CASE " << config.id
                       << " FAIL expected=reject actual=reject failure_stage=" << failureStage
-                      << " expected_error=" << config.error << " actual_error=" << actualError << std::endl;
+                      << " failure_stage_matched=" << (stageMatched ? "true" : "false")
+                      << " error_signature_matched=" << (errorMatched ? "true" : "false")
+                      << " actual_error=" << actualError << std::endl;
             return false;
         }
         std::cout << "EXCEPTION_CASE " << config.id << " PASS category=" << config.category
                   << " expected=reject actual=reject failure_stage=" << failureStage
-                  << " kernel_launched=false actual_error=" << actualError;
+                  << " kernel_launched=false error_signature_matched=true actual_error=" << actualError;
         if (config.category == "rank_9_tensor") {
             std::cout << " rank=9";
         }

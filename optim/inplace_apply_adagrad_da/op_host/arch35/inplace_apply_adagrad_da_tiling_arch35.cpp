@@ -226,14 +226,6 @@ static ge::graphStatus GetShapeAndValidate(gert::TilingContext* context, int64_t
                         "{INT32, INT64}",
                         static_cast<int>(*globalStepDtype)),
                 return ge::GRAPH_FAILED);
-    const ge::DataType expectedGsDtype = (*dataType == ge::DT_FLOAT) ? ge::DT_INT32 : ge::DT_INT64;
-    OP_CHECK_IF(
-        *globalStepDtype != expectedGsDtype,
-        OP_LOGE(context,
-                "InplaceApplyAdagradDA: input global_step dtype %d is incompatible with input var dtype %d; expected "
-                "global_step dtype is %d",
-                static_cast<int>(*globalStepDtype), static_cast<int>(*dataType), static_cast<int>(expectedGsDtype)),
-        return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }

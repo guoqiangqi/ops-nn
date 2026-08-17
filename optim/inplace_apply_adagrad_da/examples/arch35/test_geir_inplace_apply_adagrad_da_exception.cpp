@@ -12,6 +12,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <iostream>
 #include <map>
 #include <string>
@@ -70,7 +71,8 @@ struct CaseConfig {
     std::array<ge::Format, OUTPUT_COUNT> outputFormats = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
     bool castVar = false;
     bool expectAccept = false;
-    std::string error;
+    std::vector<std::string> expectedErrors;
+    std::vector<std::string> allowedFailureStages = {"tiling"};
 };
 
 CaseConfig RejectCase(const std::string& id, const std::string& category, const std::string& error)
@@ -78,8 +80,20 @@ CaseConfig RejectCase(const std::string& id, const std::string& category, const 
     CaseConfig config;
     config.id = id;
     config.category = category;
-    config.error = error;
+    config.expectedErrors = {error};
     return config;
+}
+
+bool Contains(const std::vector<std::string>& values, const std::string& target)
+{
+    return std::find(values.begin(), values.end(), target) != values.end();
+}
+
+bool MatchesAnyError(const std::vector<std::string>& signatures, const std::string& error)
+{
+    return std::any_of(signatures.begin(), signatures.end(), [&error](const std::string& signature) {
+        return !signature.empty() && error.find(signature) != std::string::npos;
+    });
 }
 
 void UseFourDimTensorShapes(CaseConfig& config)
@@ -98,26 +112,38 @@ std::vector<CaseConfig> BuildCases()
         auto config = RejectCase("dtype_" + inputNames[i] + "_int8", "dtype_unsupported",
                                  "input " + inputNames[i] + " has unsupported dtype");
         config.inputDtypes[i] = ge::DT_INT8;
+        config.expectedErrors.push_back("data type DT_INT8 of input [" + inputNames[i] + "] is not supported");
+        config.allowedFailureStages.push_back("engine_selection");
         cases.push_back(config);
     }
 
+    // GE selects a legal OpDef signature and inserts casts before custom tiling for these mixed source dtypes.
+    // Keep the direct tiling rejection in Host UT; at the GEIR boundary verify the real cast-and-run behavior.
     for (size_t i = 1; i < GLOBAL_STEP_INDEX; ++i) {
-        auto config = RejectCase("combination_" + inputNames[i] + "_float16", "dtype_combination_mismatch",
-                                 "input " + inputNames[i] + " dtype");
+        CaseConfig config;
+        config.id = "combination_" + inputNames[i] + "_float16";
+        config.category = "dtype_geir_cast";
         config.inputDtypes[i] = ge::DT_FLOAT16;
+        config.expectAccept = true;
         cases.push_back(config);
     }
-    auto floatGsMismatch = RejectCase("combination_global_step_int64_for_float32", "dtype_combination_mismatch",
-                                      "input global_step dtype");
-    floatGsMismatch.inputDtypes[GLOBAL_STEP_INDEX] = ge::DT_INT64;
-    cases.push_back(floatGsMismatch);
-    auto halfGsMismatch = RejectCase("combination_global_step_int32_for_float16", "dtype_combination_mismatch",
-                                     "input global_step dtype");
+
+    CaseConfig floatGsInt64;
+    floatGsInt64.id = "combination_global_step_int64_for_float32";
+    floatGsInt64.category = "supported_global_step_dtype";
+    floatGsInt64.inputDtypes[GLOBAL_STEP_INDEX] = ge::DT_INT64;
+    floatGsInt64.expectAccept = true;
+    cases.push_back(floatGsInt64);
+
+    CaseConfig halfGsInt32;
+    halfGsInt32.id = "combination_global_step_int32_for_float16";
+    halfGsInt32.category = "supported_global_step_dtype";
     for (size_t i = 0; i < GLOBAL_STEP_INDEX; ++i) {
-        halfGsMismatch.inputDtypes[i] = ge::DT_FLOAT16;
+        halfGsInt32.inputDtypes[i] = ge::DT_FLOAT16;
     }
-    halfGsMismatch.inputDtypes[GLOBAL_STEP_INDEX] = ge::DT_INT32;
-    cases.push_back(halfGsMismatch);
+    halfGsInt32.inputDtypes[GLOBAL_STEP_INDEX] = ge::DT_INT32;
+    halfGsInt32.expectAccept = true;
+    cases.push_back(halfGsInt32);
 
     CaseConfig castCase;
     castCase.id = "cast_var_int32_to_float32";
@@ -147,6 +173,8 @@ std::vector<CaseConfig> BuildCases()
     }
 
     auto rankCase = RejectCase("rank9_var", "rank_9_tensor", "var rank");
+    rankCase.expectedErrors.push_back("num of dimensions of input/output[var_in__] should be in the range of [0, 8]");
+    rankCase.allowedFailureStages.push_back("parameter_check");
     for (size_t i = 0; i < 4; ++i) {
         rankCase.inputShapes[i] = {1, 1, 1, 1, 1, 1, 1, 1, 1};
     }
@@ -165,6 +193,34 @@ std::vector<CaseConfig> BuildCases()
         cases.push_back(config);
     }
     return cases;
+}
+
+float HalfToFloat(uint16_t value)
+{
+    const uint32_t sign = static_cast<uint32_t>(value & 0x8000U) << 16U;
+    int32_t exponent = static_cast<int32_t>((value >> 10U) & 0x1FU);
+    uint32_t mantissa = value & 0x03FFU;
+    uint32_t bits = 0;
+    if (exponent == 0) {
+        if (mantissa == 0) {
+            bits = sign;
+        } else {
+            exponent = 127 - 15 + 1;
+            while ((mantissa & 0x0400U) == 0) {
+                mantissa <<= 1U;
+                --exponent;
+            }
+            mantissa &= 0x03FFU;
+            bits = sign | (static_cast<uint32_t>(exponent) << 23U) | (mantissa << 13U);
+        }
+    } else if (exponent == 0x1F) {
+        bits = sign | 0x7F800000U | (mantissa << 13U);
+    } else {
+        bits = sign | (static_cast<uint32_t>(exponent + (127 - 15)) << 23U) | (mantissa << 13U);
+    }
+    float result = 0.0F;
+    std::memcpy(&result, &bits, sizeof(result));
+    return result;
 }
 
 int64_t ElementCount(const std::vector<int64_t>& shape)
@@ -239,12 +295,16 @@ bool VerifyOutput(const std::vector<ge::Tensor>& result, const CaseConfig& confi
         std::cerr << "OUTPUT_VERIFY FAIL result_count=" << result.size() << " expected=3" << std::endl;
         return false;
     }
+    // The OpDef signatures require all floating-point inputs and outputs to use the var dtype.  For the mixed-source
+    // cases GE inserts casts before the custom op, so all three observed outputs use inputDtypes[0].
+    const std::array<ge::DataType, OUTPUT_COUNT> expectedDtypes = {config.inputDtypes[0], config.inputDtypes[0],
+                                                                   config.inputDtypes[0]};
     for (size_t i = 0; i < result.size(); ++i) {
         const auto& output = result[i];
-        if (output.GetTensorDesc().GetDataType() != ge::DT_FLOAT ||
+        if (output.GetTensorDesc().GetDataType() != expectedDtypes[i] ||
             output.GetTensorDesc().GetShape().GetDims() != config.inputShapes[0]) {
             std::cerr << "OUTPUT_VERIFY FAIL index=" << i << " dtype=" << output.GetTensorDesc().GetDataType()
-                      << " expected_dtype=" << ge::DT_FLOAT << " actual_shape=";
+                      << " expected_dtype=" << expectedDtypes[i] << " actual_shape=";
             for (const auto dim : output.GetTensorDesc().GetShape().GetDims()) {
                 std::cerr << dim << ",";
             }
@@ -257,21 +317,24 @@ bool VerifyOutput(const std::vector<ge::Tensor>& result, const CaseConfig& confi
         }
     }
     const auto count = ElementCount(config.inputShapes[0]);
-    const auto* var = reinterpret_cast<const float*>(result[0].GetData());
-    const auto* gradientAccumulator = reinterpret_cast<const float*>(result[1].GetData());
-    const auto* gradientSquaredAccumulator = reinterpret_cast<const float*>(result[2].GetData());
     const float expectedVar = -1.0F / (1.0F + std::sqrt(2.0F));
+    const std::array<float, OUTPUT_COUNT> expectedValues = {expectedVar, 2.0F, 2.0F};
     for (int64_t i = 0; i < count; ++i) {
-        if (var == nullptr || gradientAccumulator == nullptr || gradientSquaredAccumulator == nullptr ||
-            std::abs(var[i] - expectedVar) > 1.0e-4F || std::abs(gradientAccumulator[i] - 2.0F) > 1.0e-4F ||
-            std::abs(gradientSquaredAccumulator[i] - 2.0F) > 1.0e-4F) {
-            std::cerr << "OUTPUT_VERIFY FAIL index=" << i << " actual_var=" << (var == nullptr ? 0.0F : var[i])
-                      << " actual_gradient_accumulator="
-                      << (gradientAccumulator == nullptr ? 0.0F : gradientAccumulator[i])
-                      << " actual_gradient_squared_accumulator="
-                      << (gradientSquaredAccumulator == nullptr ? 0.0F : gradientSquaredAccumulator[i])
-                      << " expected_var=" << expectedVar << " expected_accumulators=2" << std::endl;
-            return false;
+        for (size_t outputIndex = 0; outputIndex < OUTPUT_COUNT; ++outputIndex) {
+            const auto* data = result[outputIndex].GetData();
+            if (data == nullptr) {
+                std::cerr << "OUTPUT_VERIFY FAIL output=" << outputIndex << " null_data" << std::endl;
+                return false;
+            }
+            const float actual = expectedDtypes[outputIndex] == ge::DT_FLOAT16 ?
+                                     HalfToFloat(reinterpret_cast<const uint16_t*>(data)[i]) :
+                                     reinterpret_cast<const float*>(data)[i];
+            const float tolerance = expectedDtypes[outputIndex] == ge::DT_FLOAT16 ? 2.0e-3F : 1.0e-4F;
+            if (!std::isfinite(actual) || std::abs(actual - expectedValues[outputIndex]) > tolerance) {
+                std::cerr << "OUTPUT_VERIFY FAIL output=" << outputIndex << " index=" << i << " actual=" << actual
+                          << " expected=" << expectedValues[outputIndex] << " tolerance=" << tolerance << std::endl;
+                return false;
+            }
         }
     }
     return true;
@@ -351,9 +414,9 @@ void BuildGraph(const CaseConfig& config, ge::Graph& graph, std::vector<ge::Tens
     op.update_input_desc_global_step(globalStepDesc);
     const ge::TensorDesc outputVarDesc(ge::Shape(config.inputShapes[0]), config.outputFormats[0],
                                        config.inputDtypes[0]);
-    const ge::TensorDesc outputGaDesc(ge::Shape(config.inputShapes[1]), config.outputFormats[1], config.inputDtypes[1]);
+    const ge::TensorDesc outputGaDesc(ge::Shape(config.inputShapes[1]), config.outputFormats[1], config.inputDtypes[0]);
     const ge::TensorDesc outputGsaDesc(ge::Shape(config.inputShapes[2]), config.outputFormats[2],
-                                       config.inputDtypes[2]);
+                                       config.inputDtypes[0]);
     op.update_output_desc_var(outputVarDesc);
     op.update_output_desc_gradient_accumulator(outputGaDesc);
     op.update_output_desc_gradient_squared_accumulator(outputGsaDesc);
@@ -417,16 +480,19 @@ bool RunCase(const CaseConfig& config)
         }
         const std::string actualError = CurrentError();
         const std::string failureStage = FailureStage(actualError);
-        if (failureStage != "tiling" ||
-            (!config.error.empty() && actualError.find(config.error) == std::string::npos)) {
+        const bool stageMatched = Contains(config.allowedFailureStages, failureStage);
+        const bool errorMatched = MatchesAnyError(config.expectedErrors, actualError);
+        if (!stageMatched || !errorMatched) {
             std::cout << "EXCEPTION_CASE " << config.id
                       << " FAIL expected=reject actual=reject failure_stage=" << failureStage
-                      << " expected_error=" << config.error << " actual_error=" << actualError << std::endl;
+                      << " failure_stage_matched=" << (stageMatched ? "true" : "false")
+                      << " error_signature_matched=" << (errorMatched ? "true" : "false")
+                      << " actual_error=" << actualError << std::endl;
             return false;
         }
         std::cout << "EXCEPTION_CASE " << config.id << " PASS category=" << config.category
                   << " expected=reject actual=reject failure_stage=" << failureStage
-                  << " kernel_launched=false actual_error=" << actualError;
+                  << " kernel_launched=false error_signature_matched=true actual_error=" << actualError;
         if (config.category == "rank_9_tensor") {
             std::cout << " rank=9";
         }

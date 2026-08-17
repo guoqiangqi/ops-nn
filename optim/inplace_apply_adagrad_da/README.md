@@ -100,7 +100,7 @@
   <tr>
     <td>global_step</td>
     <td>输入</td>
-    <td>训练步数，对应公式中的global_step。shape={1} 的 1 元素scalar Tensor。float32 时为 INT32，float16 时为 INT64。</td>
+    <td>训练步数，对应公式中的global_step。shape={1} 的 1 元素scalar Tensor。无论其他输入为 FLOAT 或 FLOAT16，均支持 INT32、INT64。</td>
     <td>INT32、INT64</td>
     <td>ND</td>
   </tr>
