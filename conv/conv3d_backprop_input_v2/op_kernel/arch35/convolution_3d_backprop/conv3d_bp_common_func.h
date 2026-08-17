@@ -129,7 +129,15 @@ static __aicore__ inline void ComputeL0AForKernelSplit(Intf* self, uint32_t l0aK
     if (unlikely(l0aKIdx == 0 &&
                  (!self->ctx.isA1FullLoadFlag_ || (self->ctx.isA1FullLoadFlag_ && self->ctx.isLoadA1_)))) {
         self->ctx.isLoadA1_ = false;
-        self->ctx.cacheA1Buf_ = self->ctx.inQueL1A_.template DeQue<typename Intf::SrcAT>();
+        // TQue→TBuf: DeQue→WaitFlag+Get
+        uint32_t a1Offset = self->ctx.tiling_->al1Pbuffer > 1 ?
+                                (((self->ctx.curMIdx_ * self->ctx.tiling_->baseK / self->ctx.tiling_->stepKa) & 1) *
+                                 self->ctx.l1aPingPongAddr_) :
+                                0;
+        event_t a1EventId = static_cast<event_t>(a1Offset > 0 ? 1 : 0);
+        WaitFlag<HardEvent::MTE2_MTE1>(a1EventId);
+        LocalTensor<typename Intf::SrcAT> l1aBase = self->ctx.l1aTbuf_.template Get<typename Intf::SrcAT>();
+        self->ctx.cacheA1Buf_ = l1aBase[a1Offset];
     }
 
     LoadToA2<Intf>(self, self->ctx.cacheA1Buf_, l0a);
@@ -137,7 +145,13 @@ static __aicore__ inline void ComputeL0AForKernelSplit(Intf* self, uint32_t l0aK
     if ((l0aKIdx == curStepKa - 1) &&
         (!self->ctx.isA1FullLoadFlag_ || (self->ctx.isA1FullLoadFlag_ && self->ctx.isFreeA1_))) {
         self->ctx.isLoadA1_ = true;
-        self->ctx.inQueL1A_.FreeTensor(self->ctx.cacheA1Buf_);
+        // TQue→TBuf: FreeTensor→SetFlag<MTE1_MTE2>通知MTE2可写入
+        uint32_t a1Offset = self->ctx.tiling_->al1Pbuffer > 1 ?
+                                (((self->ctx.curMIdx_ * self->ctx.tiling_->baseK / self->ctx.tiling_->stepKa) & 1) *
+                                 self->ctx.l1aPingPongAddr_) :
+                                0;
+        event_t a1EventId = static_cast<event_t>(a1Offset > 0 ? 1 : 0);
+        SetFlag<HardEvent::MTE1_MTE2>(a1EventId);
     }
 }
 
@@ -145,14 +159,25 @@ template <class Intf>
 static __aicore__ inline void ComputeL0A(Intf* self, uint32_t l0aKIdx, uint32_t curStepKa,
                                          LocalTensor<typename Intf::SrcAT>& l0a)
 {
+    // TQue→TBuf: 用kIdx推导pingpong offset，DeQue→WaitFlag+Get
+    uint32_t a1Offset = self->ctx.tiling_->al1Pbuffer > 1 ?
+                            (((self->ctx.curMIdx_ * self->ctx.tiling_->baseK / self->ctx.tiling_->stepKa + l0aKIdx) &
+                              1) *
+                             self->ctx.l1aPingPongAddr_) :
+                            0;
     if (unlikely(l0aKIdx == 0)) {
-        self->ctx.cacheA1Buf_ = self->ctx.inQueL1A_.template DeQue<typename Intf::SrcAT>();
+        event_t a1EventId = static_cast<event_t>(a1Offset > 0 ? 1 : 0);
+        WaitFlag<HardEvent::MTE2_MTE1>(a1EventId);
+        LocalTensor<typename Intf::SrcAT> l1aBase = self->ctx.l1aTbuf_.template Get<typename Intf::SrcAT>();
+        self->ctx.cacheA1Buf_ = l1aBase[a1Offset];
     }
 
     LoadToA2<Intf>(self, self->ctx.cacheA1Buf_, l0a);
 
     if (l0aKIdx == curStepKa - 1) {
-        self->ctx.inQueL1A_.FreeTensor(self->ctx.cacheA1Buf_);
+        // TQue→TBuf: FreeTensor→SetFlag<MTE1_MTE2>
+        event_t a1EventId = static_cast<event_t>(a1Offset > 0 ? 1 : 0);
+        SetFlag<HardEvent::MTE1_MTE2>(a1EventId);
     }
 }
 
@@ -160,10 +185,20 @@ template <class Intf, bool hasBias, bool ksCoutFullLoad>
 static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx, uint32_t curStepKb,
                                                     LocalTensor<typename Intf::SrcBT>& l0b)
 {
+    // TQue→TBuf: 用kIdx推导pingpong offset
+    uint32_t b1Offset = self->ctx.tiling_->bl1Pbuffer > 1 ?
+                            (((self->ctx.curMIdx_ * self->ctx.tiling_->baseK / self->ctx.tiling_->stepKb + l0bKIdx) &
+                              1) *
+                             self->ctx.l1bPingPongAddr_) :
+                            0;
+    event_t b1EventId = static_cast<event_t>(b1Offset > 0 ? 1 : 0);
     if (unlikely(l0bKIdx == 0 &&
                  (!self->ctx.isB1FullLoadFlag_ || (self->ctx.isB1FullLoadFlag_ && self->ctx.isLoadB1_)))) {
         self->ctx.isLoadB1_ = false;
-        self->ctx.cacheB1Buf_ = self->ctx.inQueL1B_.template DeQue<typename Intf::SrcBT>();
+        // TQue→TBuf: DeQue→WaitFlag+Get
+        WaitFlag<HardEvent::MTE2_MTE1>(b1EventId);
+        LocalTensor<typename Intf::SrcBT> l1bBase = self->ctx.l1bTbuf_.template Get<typename Intf::SrcBT>();
+        self->ctx.cacheB1Buf_ = l1bBase[b1Offset];
     }
 
     LoadToB2<Intf, ksCoutFullLoad>(self, self->ctx.cacheB1Buf_, l0bKIdx, l0b);
@@ -171,9 +206,10 @@ static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx
     if ((l0bKIdx == curStepKb - 1) &&
         (!self->ctx.isB1FullLoadFlag_ || (self->ctx.isB1FullLoadFlag_ && self->ctx.isFreeB1_))) {
         self->ctx.isLoadB1_ = true;
-        self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
+        // TQue→TBuf: FreeTensor→SetFlag<MTE1_MTE2>
+        SetFlag<HardEvent::MTE1_MTE2>(b1EventId);
         if (hasBias && (!self->ctx.tiling_->isBiasFullLoad)) {
-            self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
+            // TQue→TBuf: 无需 FreeTensor，buffer 手动管理
         }
     }
 }

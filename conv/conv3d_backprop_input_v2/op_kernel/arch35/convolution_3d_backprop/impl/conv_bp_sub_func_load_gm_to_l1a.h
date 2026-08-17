@@ -503,14 +503,23 @@ __aicore__ inline void LoadToA1(Intf* self, uint32_t kIdx, uint32_t curDoutIdx, 
     if (!loadFlag || unlikely(kIdx >= self->ctx.kIter_ || (self->ctx.isA1FullLoadFlag_ && !self->ctx.isLoadA1_))) {
         return;
     }
-    LocalTensor<typename Intf::SrcAT> useA1Buf = self->ctx.inQueL1A_.template AllocTensor<typename Intf::SrcAT>();
+    // TQue→TBuf: AllocTensor→Get + offset管理pingpong
+    LocalTensor<typename Intf::SrcAT> l1aBase = self->ctx.l1aTbuf_.template Get<typename Intf::SrcAT>();
+    uint32_t a1PingPongOffset = 0;
+    if (self->ctx.tiling_->al1Pbuffer > 1) {
+        // preload场景：当前kIdx对应的buffer索引
+        a1PingPongOffset = ((kIdx / self->ctx.tiling_->stepKa) & 1) * self->ctx.l1aPingPongAddr_;
+    }
+    LocalTensor<typename Intf::SrcAT> useA1Buf = l1aBase[a1PingPongOffset];
 
     if constexpr (Intf::Config::cType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
         LoadToA1ForDn2Nz<Intf, typename Intf::SrcAT, ksCoutFullLoad>(self, useA1Buf, kIdx, curDoutIdx);
     } else {
         LoadToA1ForNd2Nz<Intf, typename Intf::SrcAT>(self, useA1Buf, kIdx, curDoutIdx);
     }
-    self->ctx.inQueL1A_.EnQue(useA1Buf);
+    // TQue→TBuf: EnQue→SetFlag<MTE2_MTE1>通知MTE1可消费
+    event_t a1EventId = static_cast<event_t>(a1PingPongOffset > 0 ? 1 : 0);
+    SetFlag<HardEvent::MTE2_MTE1>(a1EventId);
 }
 } // namespace Convolution3DBackpropFunc
 
