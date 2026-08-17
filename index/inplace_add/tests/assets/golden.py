@@ -160,6 +160,10 @@ def _inplace_add_third_party_compute(x, indices, v):
     )
     if _is_empty_work(y, idx):
         return _restore_inplace_add_output(y, result_dtype, return_torch)
+    # Same reshape as the golden leg: index_put_ needs updates to match
+    # (K,) + y.shape[1:], and letting only one leg normalize the shape would make
+    # the two legs disagree on any input the caller hands over flattened.
+    updates = updates.reshape((idx.numel(),) + tuple(y.shape[1:]))
     y.index_put_((idx,), updates, accumulate=True)
     return _restore_inplace_add_output(y, result_dtype, return_torch)
 

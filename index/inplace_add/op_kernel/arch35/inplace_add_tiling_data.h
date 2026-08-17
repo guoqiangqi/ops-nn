@@ -16,6 +16,8 @@
 #ifndef INPLACE_ADD_TILING_DATA_H_
 #define INPLACE_ADD_TILING_DATA_H_
 
+#include <cstdint>
+
 constexpr int64_t INPLACE_ADD_SCALAR_COMPONENT_COUNT = 1;
 constexpr int64_t INPLACE_ADD_COMPLEX_COMPONENT_COUNT = 2;
 

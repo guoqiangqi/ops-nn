@@ -14,12 +14,10 @@
 #include <cstdint>
 
 namespace optiling {
+// 只保留 TilingPrepare4InplaceAdd 真正写入、Tiling4InplaceAdd 真正读取的两项。
 struct InplaceAddCompileInfo {
     int64_t core_num{1};
     int64_t ub_size{1};
-    int64_t var_size{1};
-    int64_t indices_size{1};
-    int64_t support_atomic{1};
 };
 } // namespace optiling
 
