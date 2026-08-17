@@ -50,6 +50,7 @@ private:
     ge::DataType xDtype_;
     ge::DataType idxDtype_;
     uint64_t xDtypeSize_;
+    uint64_t idxDtypeSize_;
 
     uint64_t xPreDim_ = 1;        // x的前置shape
     uint64_t xGatherDim_ = 1;     // x在Gather轴的shape
@@ -104,13 +105,13 @@ inline bool GatherElementsV2Tiling::CalcMaxBufferSize()
 {
     carryNumAlign_ = CACHELINE / xDtypeSize_;
     xCarryNumAlign_ = CACHELINE / xDtypeSize_;
-    idxCarryNumAlign_ = CACHELINE / sizeof(int32_t);
+    idxCarryNumAlign_ = CACHELINE / idxDtypeSize_;
     uint64_t xAlign = BLOCK_SIZE / xDtypeSize_;
-    uint64_t idxAlign = BLOCK_SIZE / sizeof(int32_t);
+    uint64_t idxAlign = BLOCK_SIZE / idxDtypeSize_;
     uint64_t availableUb = ubSize_ - RESERVED_UB_SIZE;
     uint64_t minIdxGatherDimSlice = CACHELINE;
     uint64_t gatherInBufferSize = Ops::Base::CeilAlign(xGatherDim_, xAlign) * xDtypeSize_ +
-                                  Ops::Base::CeilAlign(minIdxGatherDimSlice, idxAlign) * sizeof(int32_t) * NUM_TWO;
+                                  Ops::Base::CeilAlign(minIdxGatherDimSlice, idxAlign) * idxDtypeSize_ * NUM_TWO;
     uint64_t gatherOutBufferSize = Ops::Base::CeilAlign(minIdxGatherDimSlice, xAlign) * xDtypeSize_;
     uint64_t transInBufferSize = TRANSPOSE_WS_LEN * CACHELINE;  // 计算transpose所需输入UB
     uint64_t transOutBufferSize = TRANSPOSE_WS_LEN * CACHELINE; // 计算transpose所需输出UB
@@ -126,7 +127,13 @@ inline bool GatherElementsV2Tiling::CalcMaxBufferSize()
     uint64_t idxGatherDimAlign = Ops::Base::CeilAlign(idxGatherDim_, idxAlign);
     idxGatherDimSlice_ = std::min(maxIdxGatherDimSlice, idxGatherDimAlign);
     gatherInBufferSize = Ops::Base::CeilAlign(xGatherDim_, xAlign) * xDtypeSize_ +
-                         Ops::Base::CeilAlign(idxGatherDimSlice_, idxAlign) * sizeof(int32_t);
+                         Ops::Base::CeilAlign(idxGatherDimSlice_, idxAlign) * idxDtypeSize_;
+    if (idxDtypeSize_ > static_cast<uint64_t>(sizeof(int32_t))) {
+        uint64_t idx32Align = BLOCK_SIZE / sizeof(int32_t);
+        gatherInBufferSize = Ops::Base::CeilAlign(xGatherDim_, xAlign) * xDtypeSize_ +
+                             (Ops::Base::CeilAlign(idxGatherDimSlice_, idx32Align) + idxGatherDimSlice_) *
+                             sizeof(int32_t);
+    }
     gatherOutBufferSize = Ops::Base::CeilAlign(idxGatherDimSlice_, xAlign) * xDtypeSize_;
     inBufferSize_ = std::max(gatherInBufferSize, transInBufferSize);
     outBufferSize_ = std::max(gatherOutBufferSize, transOutBufferSize);
@@ -136,7 +143,7 @@ inline bool GatherElementsV2Tiling::CalcMaxBufferSize()
 inline void GatherElementsV2Tiling::CalcMaxIdxDataAlign()
 {
     uint64_t availableUb = ubSize_ - RESERVED_UB_SIZE;
-    maxIdxDataAlign_ = availableUb / BLOCK_SIZE * BLOCK_SIZE / (sizeof(int32_t) + xDtypeSize_);
+    maxIdxDataAlign_ = availableUb / BLOCK_SIZE * BLOCK_SIZE / (idxDtypeSize_ + xDtypeSize_);
 }
 
 inline void GatherElementsV2Tiling::Tiling4Scalar()
@@ -247,6 +254,7 @@ ge::graphStatus GatherElementsV2Tiling::Init()
     xDtype_ = tilingContext_->GetInputDesc(X_IDX)->GetDataType();
     idxDtype_ = tilingContext_->GetInputDesc(INDEX_IDX)->GetDataType();
     xDtypeSize_ = GetSizeByDataType(xDtype_);
+    idxDtypeSize_ = GetSizeByDataType(idxDtype_);
 
     coreNum_ = compileInfo->totalCoreNum;
     ubSize_ = compileInfo->ubSizePlatForm;
@@ -254,14 +262,14 @@ ge::graphStatus GatherElementsV2Tiling::Init()
     size_t transWorkspaceSize = 0;
     if (CalcMaxBufferSize()) {
         needTrans_ = true;
-        if (xDtypeSize_ == 0UL) {
-            OP_LOGE("GatherElementsV2", "xDtypeSize is 0.");
+        if (xDtypeSize_ == 0UL || idxDtypeSize_ == 0UL) {
+            OP_LOGE("GatherElementsV2", "xDtypeSize or idxDtypeSize is 0.");
             return ge::GRAPH_FAILED;
         }
-        uint64_t xGatherDimAlign = Ops::Base::CeilAlign(xGatherDim_ * xDtypeSize_, sizeof(int32_t)) / xDtypeSize_;
+        uint64_t xGatherDimAlign = Ops::Base::CeilAlign(xGatherDim_ * xDtypeSize_, idxDtypeSize_) / xDtypeSize_;
         uint64_t usedWorkspaceLen = std::min(carryNumAlign_,
                                              std::max(formerGroupFormerPostDim_, tailGroupFormerPostDim_));
-        workspacePerBlock_ = usedWorkspaceLen * (xGatherDimAlign * xDtypeSize_ + idxGatherDim_ * sizeof(int32_t));
+        workspacePerBlock_ = usedWorkspaceLen * (xGatherDimAlign * xDtypeSize_ + idxGatherDim_ * idxDtypeSize_);
         transWorkspaceSize = usedCoreNum_ * workspacePerBlock_;
     } else {
         needTrans_ = false;
