@@ -33,6 +33,7 @@
 #include "common/inc/error_util.h"
 #include "common/op_graph/fusion_pass/matmul_fusion_utils_pass.h"
 #include "ge/compliant_node_builder.h"
+#include "platform/platform_info.h"
 #include "version/ge-compiler_version.h"
 #include "acl/acl_rt.h"
 
@@ -42,11 +43,24 @@ using namespace fe;
 namespace ops {
 namespace {
 
-constexpr char kPassName[] = "MatMulBiasAddFusionPass";
+constexpr char kPassName[] = "MatMulBiasAddFusionPassV2";
 constexpr int64_t k2D = 2;
 constexpr char kOpTypeBiasAdd[] = "BiasAdd";
 constexpr char kOpTypeAdd[] = "Add";
 constexpr char kAttrHasBias[] = "has_bias";
+constexpr char kAscend950[] = "Ascend950";
+
+bool IsAscend950Platform()
+{
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optionalInfo;
+    if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) !=
+        ge::GRAPH_SUCCESS) {
+        OPS_LOG_W(kPassName, "Failed to get platform info, skip fusion.");
+        return false;
+    }
+    return platformInfo.str_info.short_soc_version == kAscend950;
+}
 
 bool IsTargetVersion()
 {
@@ -462,11 +476,16 @@ Status FuseOneBiasAddNode(const GraphPtr& graph, GNode& addOpNode, CustomPassCon
 
 } // namespace
 
-Status MatMulBiasAddFusionPass::Run(GraphPtr& graph, CustomPassContext& passContext)
+Status MatMulBiasAddFusionPassV2::Run(GraphPtr& graph, CustomPassContext& passContext)
 {
-    OPS_LOG_D(kPassName, "Begin to do MatMulBiasAddFusionPass Run.");
+    OPS_LOG_D(kPassName, "Begin to do MatMulBiasAddFusionPassV2 Run.");
     if (graph == nullptr || !graph->IsValid()) {
         OPS_LOG_W(kPassName, "Graph is null or invalid, skip fusion pass.");
+        return GRAPH_NOT_CHANGED;
+    }
+
+    if (!IsAscend950Platform()) {
+        OPS_LOG_D(kPassName, "Not Ascend950 platform, skip fusion pass.");
         return GRAPH_NOT_CHANGED;
     }
 
@@ -499,12 +518,12 @@ Status MatMulBiasAddFusionPass::Run(GraphPtr& graph, CustomPassContext& passCont
         }
     }
 
-    OPS_LOG_D(kPassName, "Exit MatMulBiasAddFusionPass.");
+    OPS_LOG_D(kPassName, "Exit MatMulBiasAddFusionPassV2.");
     return changed ? SUCCESS : GRAPH_NOT_CHANGED;
 }
 
 #if GE_COMPILER_VERSION_NUM >= 90100000
-REG_FUSION_PASS(MatMulBiasAddFusionPass)
+REG_FUSION_PASS(MatMulBiasAddFusionPassV2)
     .Stage(IsTargetVersion() ? CustomPassStage::kCompatibleInherited : CustomPassStage::kAfterInferShape);
 #endif
 
