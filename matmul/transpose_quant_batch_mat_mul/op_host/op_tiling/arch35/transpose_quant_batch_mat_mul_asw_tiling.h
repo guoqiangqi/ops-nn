@@ -39,6 +39,7 @@ protected:
     ge::graphStatus GetTilingData(TilingResult& tiling) const override;
 
     ge::graphStatus GetTilingDataProcess(BatchMatMulV3TilingData& tilingData) const override;
+    ge::graphStatus GetTilingDataProcess(DequantBmm::QuantBatchMatmulV3BasicAPITilingData& tilingData) const override;
 
     std::vector<size_t> GetWorkspaceSize() const override;
     void CalL1Tiling();
@@ -47,6 +48,8 @@ protected:
     void CalScaleFactors(uint64_t baseASize, uint64_t baseBSize, uint64_t baseScaleASize, uint64_t baseScaleBSize);
     void GetTransposeBatchMatMulInfo();
     void CheckApiLevelAndModel();
+    void ConvertToMxBasicTilingData(const BatchMatMulV3TilingData& src,
+                                    DequantBmm::QuantBatchMatmulV3BasicAPITilingData& dst) const;
 
 private:
     TQBMMPermX1 permX1_ = TQBMMPermX1::PERM_X1_1_0_2;

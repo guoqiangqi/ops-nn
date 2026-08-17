@@ -61,6 +61,29 @@ at::Tensor transpose_quant_batch_mat_mul(
     const at::Tensor& x1_scale_real = x1_scale.value_or(at::Tensor());
     const at::Tensor& x2_scale_real = x2_scale.value_or(at::Tensor());
 
+    // The torch interface only exposes the MX path: MXFP8 (float8_e4m3fn + e8m0
+    // scale) and MXFP4 (float4_e2m1 + e8m0 scale).  Reject FP8-INT8 / Hifp8
+    // inputs up-front so the user sees a clear error instead of a downstream
+    // aclnn/graph failure.
+    const aclDataType x1_acl = x1_dtype.has_value() ? GetAclDataType(x1_dtype.value()) :
+                                                      ConvertToAclDataType(x1.scalar_type());
+    const aclDataType x2_acl = x2_dtype.has_value() ? GetAclDataType(x2_dtype.value()) :
+                                                      ConvertToAclDataType(x2.scalar_type());
+    const bool x1_mx = (x1_acl == ACL_FLOAT4_E2M1) || (x1_acl == ACL_FLOAT8_E4M3FN);
+    const bool x2_mx = (x2_acl == ACL_FLOAT4_E2M1) || (x2_acl == ACL_FLOAT8_E4M3FN);
+    TORCH_CHECK(x1_mx,
+                "x1 must be float4_e2m1 or float8_e4m3fn (MX fp4/fp8) in the torch interface, got aclDataType ", x1_acl);
+    TORCH_CHECK(x2_mx,
+                "x2 must be float4_e2m1 or float8_e4m3fn (MX fp4/fp8) in the torch interface, got aclDataType ", x2_acl);
+    const aclDataType x1_scale_acl = x1_scale_dtype.has_value() ? GetAclDataType(x1_scale_dtype.value()) :
+        (x1_scale_real.defined() ? ConvertToAclDataType(x1_scale_real.scalar_type()) : ACL_DT_UNDEFINED);
+    const aclDataType x2_scale_acl = x2_scale_dtype.has_value() ? GetAclDataType(x2_scale_dtype.value()) :
+        (x2_scale_real.defined() ? ConvertToAclDataType(x2_scale_real.scalar_type()) : ACL_DT_UNDEFINED);
+    TORCH_CHECK(x1_scale_acl == ACL_DT_UNDEFINED || x1_scale_acl == ACL_FLOAT8_E8M0,
+                "x1_scale must be float8_e8m0 (MX scale) in the torch interface, got aclDataType ", x1_scale_acl);
+    TORCH_CHECK(x2_scale_acl == ACL_DT_UNDEFINED || x2_scale_acl == ACL_FLOAT8_E8M0,
+                "x2_scale must be float8_e8m0 (MX scale) in the torch interface, got aclDataType ", x2_scale_acl);
+
     const int64_t b_idx = 0;
     const int64_t m_idx = 1;
     const int64_t ka_idx = 2;
@@ -77,10 +100,21 @@ at::Tensor transpose_quant_batch_mat_mul(
     int64_t group_size_value = check_and_get_group_size(
         group_sizes.has_value() ? at::IntArrayRef(group_sizes.value()) : at::IntArrayRef(default_group_sizes));
     int32_t batch_split_factor_value = static_cast<int32_t>(batch_split_factor.value_or(1));
+    
+    const bool x1_is_fp4 = Is4BitDtype(x1_acl);
+    const bool x2_is_fp4 = Is4BitDtype(x2_acl);
+    const int64_t x1_last_dim = static_cast<int64_t>(x1.sizes().size()) - 1;
+    const int64_t x2_last_dim = static_cast<int64_t>(x2.sizes().size()) - 1;
 
     auto m_dim = x1.size(perm_x1_real[1]);
+    if (x1_is_fp4 && perm_x1_real[1] == x1_last_dim) {
+        m_dim *= FP4_IN_INT8;
+    }
     auto batch_dim = x1.size(perm_x1_real[0]);
     auto n_dim = x2.size(perm_x2_real[2]);
+    if (x2_is_fp4 && perm_x2_real[2] == x2_last_dim) {
+        n_dim *= FP4_IN_INT8;
+    }
 
     c10::SmallVector<int64_t, op_infer::SIZE> output_size = {m_dim, batch_dim, n_dim};
 
@@ -88,14 +122,14 @@ at::Tensor transpose_quant_batch_mat_mul(
         output_size = {batch_split_factor_value, m_dim, batch_dim * n_dim / batch_split_factor_value};
     }
 
-    aclDataType dtype_value = GetAclDataType(dtype);
+    aclDataType dtype_value = static_cast<aclDataType>(dtype);
     at::ScalarType scalar_type;
     if (dtype_value == ACL_FLOAT16) {
         scalar_type = at::ScalarType::Half;
     } else if (dtype_value == ACL_BF16) {
         scalar_type = at::ScalarType::BFloat16;
     } else {
-        TORCH_CHECK(false, "unsupported output dtype, only support float16 and bfloat16");
+        TORCH_CHECK(false, "unsupported output dtype, only support float16(1) and bfloat16(27), got ", dtype);
     }
 
     at::Tensor result = at::empty(output_size, at::TensorOptions().dtype(scalar_type).device(at::kPrivateUse1));
@@ -124,7 +158,8 @@ at::Tensor transpose_quant_batch_mat_mul(
         x2_scale_acltype = ConvertToAclDataType(x2_scale_real.scalar_type());
     }
     TensorWrapper x2_scale_wrapper = {x2_scale_real, x2_scale_acltype};
-
+    int32_t dtype_value_i32 = static_cast<int32_t>(dtype_value);
+    
     if (is_nd_nz_format) {
         auto weight_nz_func = GetOpApiFuncAddr("aclnnTransposeQuantBatchMatMulWeightNzGetWorkspaceSize");
         TORCH_CHECK(weight_nz_func != nullptr,
@@ -132,11 +167,11 @@ at::Tensor transpose_quant_batch_mat_mul(
                     "x2 as WeightNz input. Please upgrade the CANN package to version 9.1 or higher, "
                     "or set the x2 to ND mode.");
         ACLNN_CMD(aclnnTransposeQuantBatchMatMulWeightNz, x1_wrapper, x2_wrapper, bias_real, x1_scale_wrapper,
-                  x2_scale_wrapper, static_cast<int32_t>(dtype_value), group_size_value, perm_x1_real, perm_x2_real,
+                  x2_scale_wrapper, dtype_value_i32, group_size_value, perm_x1_real, perm_x2_real,
                   perm_y_real, batch_split_factor_value, result_wrapper);
     } else {
         ACLNN_CMD(aclnnTransposeQuantBatchMatMul, x1_wrapper, x2_wrapper, bias_real, x1_scale_wrapper, x2_scale_wrapper,
-                  static_cast<int32_t>(dtype_value), group_size_value, perm_x1_real, perm_x2_real, perm_y_real,
+                  dtype_value_i32, group_size_value, perm_x1_real, perm_x2_real, perm_y_real,
                   batch_split_factor_value, result_wrapper);
     }
 

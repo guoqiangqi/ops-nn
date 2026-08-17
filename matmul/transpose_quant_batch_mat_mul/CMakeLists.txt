@@ -28,6 +28,6 @@ if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
     AddOpTestCase(
         "ascend950pr_9599"
         "-DKFC_L1_RESERVER_SIZE=0 -DDTYPE_X1=float8_e4m3_t -DDTYPE_X2=float8_e4m3_t -DDTYPE_X1_SCALE=float -DDTYPE_X2_SCALE=float  -DDTYPE_Y=half"
-        mat_mul_v3 batch_mat_mul_v3
+        mat_mul_v3 batch_mat_mul_v3 quant_batch_matmul_v3
     )
 endif()

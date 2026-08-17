@@ -20,6 +20,7 @@
 #include "matmul_v3_compile_info_advanced.h"
 #include "matmul_v3_tiling_helper.h"
 #include "matmul_v3_tiling_data.h"
+#include "matmul/quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 #include "error_util.h"
 #include "matmul/common/op_host/log_format_util.h"
 
@@ -411,6 +412,13 @@ protected:
         return GetTilingDataProcess(tilingData.matMulTilingData);
     };
 
+    virtual ge::graphStatus GetTilingDataProcess(DequantBmm::QuantBatchMatmulV3BasicAPITilingData& tilingData) const
+    {
+        (void)tilingData;
+        OP_LOGE(context_->GetNodeName(), "GetTilingDataProcess(QuantBatchMatmulV3BasicAPITilingData) not implemented");
+        return ge::GRAPH_FAILED;
+    };
+
     // MM基础API模板GetTilingDataProcess
     virtual ge::graphStatus GetTilingDataProcess(MatMulV3BasicTilingData& tilingData) const
     {
@@ -557,6 +565,7 @@ private:
         {ge::DT_FLOAT8_E5M2, matmul_tiling::DataType::DT_FLOAT8_E5M2},
         {ge::DT_FLOAT8_E4M3FN, matmul_tiling::DataType::DT_FLOAT8_E4M3FN},
         {ge::DT_HIFLOAT8, matmul_tiling::DataType::DT_HIFLOAT8},
+        {ge::DT_FLOAT4_E2M1, matmul_tiling::DataType::DT_FLOAT4_E2M1},
         {ge::DT_INT8, matmul_tiling::DataType::DT_INT8}};
 };
 } // namespace matmul_v3_advanced
