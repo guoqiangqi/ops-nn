@@ -493,6 +493,10 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
             SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
             SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
         }
+        if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
+            self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            SetFlag<HardEvent::FIX_MTE2>(EVENT_ID_SCALE_L1);
+        }
     }
 
     InitUbByteSize(self);
@@ -789,9 +793,7 @@ static __aicore__ inline void SetDequantScale(Intf* self)
 {
     if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
         if (self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-            event_t eventId = static_cast<event_t>(self->ctx.pipe_.FetchEventID(HardEvent::FIX_MTE2));
-            SetFlag<HardEvent::FIX_MTE2>(eventId);
-            WaitFlag<HardEvent::FIX_MTE2>(eventId);
+            WaitFlag<HardEvent::FIX_MTE2>(EVENT_ID_SCALE_L1);
             Convolution3DBackpropFunc::FullLoadToScaleL1<Intf>(self);
         }
     }
@@ -857,6 +859,7 @@ struct FreeBiasTensor {
     {
         if ASCEND_IS_AIC_SCALAR {
             SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
         }
     }
 };
@@ -1099,6 +1102,7 @@ struct IterateAll {
             if (freeBiasFlag_) {
                 if ASCEND_IS_AIC_SCALAR {
                     SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
+                    SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
                 }
             }
             if (fullLoadBiasFlag_) {
@@ -1122,7 +1126,9 @@ struct IterateAll {
 
         if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
             self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-            // scaleL1Buf_ is TBuf-based, no FreeTensor needed
+            if ASCEND_IS_AIC_SCALAR {
+                SetFlag<HardEvent::FIX_MTE2>(EVENT_ID_SCALE_L1);
+            }
         }
         self->ctx.isFirstIter_ = true;
     }
