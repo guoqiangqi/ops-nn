@@ -208,6 +208,12 @@ ge::graphStatus FlatQuantTiling::CalculateIterBatch()
     uint64_t iterBatchL0C = L0C_SIZE / xL0CSize / FACTOR_TWO;
     uint64_t iterBatchK = CeilA2B(xShape_.GetDim(INDEX_ZERO), aicNum); // 根据K计算的batch
     iterBatch_ = std::max(std::min({iterBatchL1, iterBatchL0, iterBatchL0C, iterBatchK}), 1UL);
+    // M或N非16对齐场景
+    int N = xShape_.GetDim(2);
+    int M = xShape_.GetDim(1);
+    if (M % CEIL_SIZE != 0 || N % CEIL_SIZE != 0) {
+        iterBatch_ = 1;
+    }
     tilingData_.set_iterBatch(iterBatch_);
     return ge::GRAPH_SUCCESS;
 }
@@ -252,10 +258,7 @@ uint8_t FlatQuantTiling::DetermineMmMode(ge::DataType outDtype) const
     int64_t K = xShape_.GetDim(INDEX_ZERO);
 
     if (outDtype == ge::DT_FLOAT4_E2M1) {
-        if ((N % CEIL_SIZE == 0) && (M % CEIL_SIZE == 0)) {
-            return MM_HIGH_MODE_ALIGN;
-        }
-        return MM_HIGH_MODE;
+        return MM_HIGH_MODE_ALIGN;
     }
 
     auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();

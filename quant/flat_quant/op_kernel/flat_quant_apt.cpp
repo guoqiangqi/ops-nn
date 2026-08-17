@@ -32,12 +32,7 @@ extern "C" __global__ __aicore__ void flat_quant(GM_ADDR x, GM_ADDR kronecker_p1
     const TCubeTiling* __restrict mmTilingR = &(tiling_data->matmulTilingR);
     const TCubeTiling* __restrict mmTilingL = &(tiling_data->matmulTilingL);
     if constexpr (std::is_same<DTYPE_OUT, fp4x2_e2m1_t>::value) {
-        if (TILING_KEY_IS(4)) {
-            FlatQuantHighV2<DTYPE_X> op;
-            REGIST_MATMUL_OBJ(&op.pipe, GetSysWorkSpacePtr(), op.matmulR, mmTilingR, op.matmulL, mmTilingL);
-            op.Init(x, kronecker_p1, kronecker_p2, out, quant_scale, workspace, &tilingData);
-            op.Process();
-        } else if (TILING_KEY_IS(6)) {
+        if (TILING_KEY_IS(6)) {
             FlatQuantBlazeKernel<DTYPE_X, DTYPE_OUT, DTYPE_QUANT_SCALE, layout::RowMajor>(
                 x, kronecker_p1, kronecker_p2, out, quant_scale, workspace, tilingData);
         }
