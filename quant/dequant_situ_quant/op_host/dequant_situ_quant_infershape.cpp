@@ -49,8 +49,7 @@ graphStatus InferShape4DequantSituQuant(gert::InferShapeContext* context)
 
     bool isInt8 = (xDataType == ge::DT_INT8);
     if (isInt8) {
-        OP_CHECK_IF(xShapeRank <= 1,
-                    OP_LOGE(context, "x shape rank must > 1 for int8, but is %ld", xShapeRank),
+        OP_CHECK_IF(xShapeRank <= 1, OP_LOGE(context, "x shape rank must > 1 for int8, but is %ld", xShapeRank),
                     return ge::GRAPH_FAILED);
     } else {
         OP_CHECK_IF(xShapeRank != 2,
@@ -87,7 +86,5 @@ graphStatus InferDtype4DequantSituQuant(gert::InferDataTypeContext* context)
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(DequantSituQuant)
-    .InferShape(InferShape4DequantSituQuant)
-    .InferDataType(InferDtype4DequantSituQuant);
+IMPL_OP_INFERSHAPE(DequantSituQuant).InferShape(InferShape4DequantSituQuant).InferDataType(InferDtype4DequantSituQuant);
 } // namespace ops

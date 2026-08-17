@@ -28,15 +28,9 @@ using namespace ge;
 
 class DequantSituQuantInferShapeTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "DequantSituQuantInferShapeTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "DequantSituQuantInferShapeTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "DequantSituQuantInferShapeTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "DequantSituQuantInferShapeTest TearDown" << std::endl; }
 };
 
 // Test INT8 infershape: x=[4,8,64] → y=[4,8,32], scale=[4,8]

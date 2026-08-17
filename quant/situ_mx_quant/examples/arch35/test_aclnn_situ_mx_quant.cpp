@@ -127,8 +127,10 @@ float Fp8E4M3ToFloat(uint8_t val)
 // Float to FP8 E4M3FN (round to nearest, ties to even)
 uint8_t FloatToFp8E4M3(float val)
 {
-    if (std::isnan(val)) return 0x7F;
-    if (val == 0.0f) return 0;
+    if (std::isnan(val))
+        return 0x7F;
+    if (val == 0.0f)
+        return 0;
     bool sign = val < 0;
     float absVal = std::fabs(val);
 
@@ -142,8 +144,10 @@ uint8_t FloatToFp8E4M3(float val)
 
     if (exp <= 0) {
         int32_t mantBits = static_cast<int32_t>(std::round(absVal * 8.0f * 64.0f));
-        if (mantBits <= 0) return sign ? 0x80 : 0x00;
-        if (mantBits > 7) mantBits = 7;
+        if (mantBits <= 0)
+            return sign ? 0x80 : 0x00;
+        if (mantBits > 7)
+            mantBits = 7;
         return static_cast<uint8_t>((sign ? 0x80 : 0) | mantBits);
     }
 
@@ -153,7 +157,8 @@ uint8_t FloatToFp8E4M3(float val)
     }
 
     int32_t mantBits = static_cast<int32_t>(std::round((mant * 2.0f - 1.0f) * 8.0f));
-    if (mantBits < 0) mantBits = 0;
+    if (mantBits < 0)
+        mantBits = 0;
     if (mantBits > 7) {
         mantBits = 0;
         exp++;
@@ -192,8 +197,10 @@ float Fp8E5M2ToFloat(uint8_t val)
 // Float to FP8 E5M2 (round to nearest, ties to even)
 uint8_t FloatToFp8E5M2(float val)
 {
-    if (std::isnan(val)) return 0x7F;
-    if (val == 0.0f) return 0;
+    if (std::isnan(val))
+        return 0x7F;
+    if (val == 0.0f)
+        return 0;
     bool sign = val < 0;
     float absVal = std::fabs(val);
 
@@ -207,19 +214,24 @@ uint8_t FloatToFp8E5M2(float val)
 
     if (exp <= 0) {
         int32_t mantBits = static_cast<int32_t>(std::round(absVal * 4.0f * 32768.0f));
-        if (mantBits <= 0) return sign ? 0x80 : 0x00;
-        if (mantBits > 3) mantBits = 3;
+        if (mantBits <= 0)
+            return sign ? 0x80 : 0x00;
+        if (mantBits > 3)
+            mantBits = 3;
         return static_cast<uint8_t>((sign ? 0x80 : 0) | mantBits);
     }
 
-    if (exp >= 31) exp = 30;
+    if (exp >= 31)
+        exp = 30;
 
     int32_t mantBits = static_cast<int32_t>(std::round((mant * 2.0f - 1.0f) * 4.0f));
-    if (mantBits < 0) mantBits = 0;
+    if (mantBits < 0)
+        mantBits = 0;
     if (mantBits > 3) {
         mantBits = 0;
         exp++;
-        if (exp >= 31) exp = 30;
+        if (exp >= 31)
+            exp = 30;
     }
 
     return static_cast<uint8_t>((sign ? 0x80 : 0) | (exp << 2) | mantBits);
@@ -228,20 +240,16 @@ uint8_t FloatToFp8E5M2(float val)
 // E8M0 scale to float: 2^(e8m0 - 127)
 float E8M0ToFloat(uint8_t e8m0)
 {
-    if (e8m0 == 0) return 0.0f;
+    if (e8m0 == 0)
+        return 0.0f;
     int32_t exp = static_cast<int32_t>(e8m0) - 127;
     return std::ldexp(1.0f, exp);
 }
 
 // ==================== CPU Reference ====================
 
-void CpuSituMxQuant(
-    const std::vector<uint16_t>& xBf16,
-    int64_t rowNum, int64_t colNum,
-    float beta, float linearBeta, bool activateLeft,
-    int64_t dstType,
-    std::vector<uint8_t>& yFp8,
-    std::vector<uint8_t>& mxscaleE8M0)
+void CpuSituMxQuant(const std::vector<uint16_t>& xBf16, int64_t rowNum, int64_t colNum, float beta, float linearBeta,
+                    bool activateLeft, int64_t dstType, std::vector<uint8_t>& yFp8, std::vector<uint8_t>& mxscaleE8M0)
 {
     int64_t outputColNum = colNum / 2;
     int64_t blockSize = 32;
@@ -315,8 +323,10 @@ void CpuSituMxQuant(
                     int32_t sharedExp = floorLog2 - emax;
 
                     int32_t e8m0Val = sharedExp + 127;
-                    if (e8m0Val < 0) e8m0Val = 0;
-                    if (e8m0Val > 255) e8m0Val = 255;
+                    if (e8m0Val < 0)
+                        e8m0Val = 0;
+                    if (e8m0Val > 255)
+                        e8m0Val = 255;
                     e8m0 = static_cast<uint8_t>(e8m0Val);
 
                     recipScale = std::pow(2.0f, static_cast<float>(-sharedExp));
@@ -343,11 +353,11 @@ void CpuSituMxQuant(
 
 struct TestConfig {
     int64_t rowNum;
-    int64_t colNum;   // 2H, must be even
+    int64_t colNum; // 2H, must be even
     float beta;
     float linearBeta;
     bool activateLeft;
-    int64_t dstType;  // 36=E4M3FN, 35=E5M2
+    int64_t dstType; // 36=E4M3FN, 35=E5M2
     const char* desc;
 };
 
@@ -371,7 +381,7 @@ int RunSingleTest(int32_t deviceId, aclrtStream stream, const TestConfig& cfg)
     // Prepare BF16 input data: values in [-2, 2] range
     std::vector<uint16_t> xHostData(xSize);
     for (int64_t i = 0; i < xSize; i++) {
-        float val = ((i * 17 + 3) % 200 - 100) / 50.0f;  // range [-2.0, 2.0)
+        float val = ((i * 17 + 3) % 200 - 100) / 50.0f; // range [-2.0, 2.0)
         xHostData[i] = FloatToBf16(val);
     }
 
@@ -392,18 +402,14 @@ int RunSingleTest(int32_t deviceId, aclrtStream stream, const TestConfig& cfg)
     ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr,
                           (cfg.dstType == 35) ? aclDataType::ACL_FLOAT8_E5M2 : aclDataType::ACL_FLOAT8_E4M3FN, &y);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(mxscaleHostData, mxscaleShape, &mxscaleDeviceAddr,
-                          aclDataType::ACL_FLOAT8_E8M0, &mxscale);
+    ret = CreateAclTensor(mxscaleHostData, mxscaleShape, &mxscaleDeviceAddr, aclDataType::ACL_FLOAT8_E8M0, &mxscale);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // Get workspace size
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
-    ret = aclnnSituMxQuantGetWorkspaceSize(
-        x, cfg.beta, cfg.linearBeta, cfg.activateLeft,
-        -1, cfg.dstType,
-        y, mxscale,
-        &workspaceSize, &executor);
+    ret = aclnnSituMxQuantGetWorkspaceSize(x, cfg.beta, cfg.linearBeta, cfg.activateLeft, -1, cfg.dstType, y, mxscale,
+                                           &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     // Allocate workspace
@@ -422,8 +428,8 @@ int RunSingleTest(int32_t deviceId, aclrtStream stream, const TestConfig& cfg)
 
     // Copy results back
     std::vector<uint8_t> npuYResult(ySize, 0);
-    ret = aclrtMemcpy(npuYResult.data(), npuYResult.size() * sizeof(uint8_t), yDeviceAddr,
-                      ySize * sizeof(uint8_t), ACL_MEMCPY_DEVICE_TO_HOST);
+    ret = aclrtMemcpy(npuYResult.data(), npuYResult.size() * sizeof(uint8_t), yDeviceAddr, ySize * sizeof(uint8_t),
+                      ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y result failed. ERROR: %d\n", ret); return ret);
 
     std::vector<uint8_t> npuMxscaleResult(mxscaleSize, 0);
@@ -434,8 +440,7 @@ int RunSingleTest(int32_t deviceId, aclrtStream stream, const TestConfig& cfg)
     // Compute CPU reference
     std::vector<uint8_t> cpuYResult(ySize, 0);
     std::vector<uint8_t> cpuMxscaleResult(mxscaleSize, 0);
-    CpuSituMxQuant(xHostData, cfg.rowNum, cfg.colNum,
-                   cfg.beta, cfg.linearBeta, cfg.activateLeft, cfg.dstType,
+    CpuSituMxQuant(xHostData, cfg.rowNum, cfg.colNum, cfg.beta, cfg.linearBeta, cfg.activateLeft, cfg.dstType,
                    cpuYResult, cpuMxscaleResult);
 
     // Compare y results
@@ -451,7 +456,8 @@ int RunSingleTest(int32_t deviceId, aclrtStream stream, const TestConfig& cfg)
     float maxRelDiff = 0.0f;
     for (int64_t i = 0; i < ySize; i++) {
         int diff = std::abs(static_cast<int>(npuYResult[i]) - static_cast<int>(cpuYResult[i]));
-        if (diff == 0) matchCount++;
+        if (diff == 0)
+            matchCount++;
         maxDiff = std::max(maxDiff, diff);
 
         float npuVal = (cfg.dstType == 35) ? Fp8E5M2ToFloat(npuYResult[i]) : Fp8E4M3ToFloat(npuYResult[i]);
@@ -466,7 +472,8 @@ int RunSingleTest(int32_t deviceId, aclrtStream stream, const TestConfig& cfg)
             if (std::fabs(cpuVal) > 1e-6f) {
                 float relDiff = absDiff / std::fabs(cpuVal);
                 maxRelDiff = std::max(maxRelDiff, relDiff);
-                if (relDiff <= ulpLimit) withinUlp++;
+                if (relDiff <= ulpLimit)
+                    withinUlp++;
             } else {
                 withinUlp++;
             }
@@ -478,13 +485,14 @@ int RunSingleTest(int32_t deviceId, aclrtStream stream, const TestConfig& cfg)
     int maxScaleDiff = 0;
     for (int64_t i = 0; i < mxscaleSize; i++) {
         int diff = std::abs(static_cast<int>(npuMxscaleResult[i]) - static_cast<int>(cpuMxscaleResult[i]));
-        if (diff == 0) scaleMatchCount++;
+        if (diff == 0)
+            scaleMatchCount++;
         maxScaleDiff = std::max(maxScaleDiff, diff);
     }
 
-    LOG_PRINT("y: total=%ld match=%ld within_ulp=%ld sign_flip=%ld max_rel=%.4f | mxscale: total=%ld match=%ld max=%d\n",
-              ySize, matchCount, withinUlp, signFlipCount, maxRelDiff,
-              mxscaleSize, scaleMatchCount, maxScaleDiff);
+    LOG_PRINT(
+        "y: total=%ld match=%ld within_ulp=%ld sign_flip=%ld max_rel=%.4f | mxscale: total=%ld match=%ld max=%d\n",
+        ySize, matchCount, withinUlp, signFlipCount, maxRelDiff, mxscaleSize, scaleMatchCount, maxScaleDiff);
 
     // Cleanup
     aclDestroyTensor(x);
@@ -493,7 +501,8 @@ int RunSingleTest(int32_t deviceId, aclrtStream stream, const TestConfig& cfg)
     aclrtFree(xDeviceAddr);
     aclrtFree(yDeviceAddr);
     aclrtFree(mxscaleDeviceAddr);
-    if (workspaceSize > 0) aclrtFree(workspaceAddr);
+    if (workspaceSize > 0)
+        aclrtFree(workspaceAddr);
 
     // Pass criteria:
     // - mxscale: exact match (diff <= 1)
@@ -517,7 +526,7 @@ int main()
         {2, 128, 1.0f, 0.0f, false, 36, "Test 1: BF16 -> E4M3FN, beta=1.0, no linear_beta"},
         {2, 128, 1.0f, 0.0f, false, 35, "Test 2: BF16 -> E5M2, beta=1.0, no linear_beta"},
         {2, 128, 0.5f, 2.0f, false, 36, "Test 3: BF16 -> E4M3FN, beta=0.5, linear_beta=2.0"},
-        {4, 256, 1.0f, 0.0f, true,  36, "Test 4: BF16 -> E4M3FN, activate_left=true"},
+        {4, 256, 1.0f, 0.0f, true, 36, "Test 4: BF16 -> E4M3FN, activate_left=true"},
     };
 
     int totalPassed = 0;

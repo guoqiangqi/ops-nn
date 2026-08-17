@@ -10,7 +10,6 @@
 # GE Converter for SituMxQuant
 
 try:
-
     import torch
     from torchair.ge import attr
     from torchair.ge._ge_graph import Tensor, TensorSpec
@@ -62,6 +61,4 @@ if _TORCHAIR_AVAILABLE:
 else:
 
     def convert_situ_mx_quant(*args, **kwargs):
-        raise RuntimeError(
-            "SituMxQuant graph converter: torchair is not available."
-        )
+        raise RuntimeError("SituMxQuant graph converter: torchair is not available.")

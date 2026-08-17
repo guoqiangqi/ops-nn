@@ -23,8 +23,8 @@
         }                            \
     } while (0)
 
-#define LOG_PRINT(message, ...) \
-    do {                        \
+#define LOG_PRINT(message, ...)         \
+    do {                                \
         printf(message, ##__VA_ARGS__); \
     } while (0)
 
@@ -67,9 +67,8 @@ int8_t TruncToInt8(float val)
 
 // CPU reference: DequantSituQuant static mode
 void CpuStaticQuant(const std::vector<int8_t>& x, const std::vector<float>& dequantScale,
-                    const std::vector<float>& quantScale, const std::vector<float>& quantOffset,
-                    int64_t rowLen, int64_t inDimy, int64_t outDimy,
-                    double beta, double linearBeta, bool activateLeft,
+                    const std::vector<float>& quantScale, const std::vector<float>& quantOffset, int64_t rowLen,
+                    int64_t inDimy, int64_t outDimy, double beta, double linearBeta, bool activateLeft,
                     std::vector<int8_t>& yOut)
 {
     for (int64_t r = 0; r < rowLen; r++) {
@@ -102,9 +101,8 @@ void CpuStaticQuant(const std::vector<int8_t>& x, const std::vector<float>& dequ
 }
 
 // CPU reference: DequantSituQuant dynamic mode
-void CpuDynamicQuant(const std::vector<int8_t>& x, const std::vector<float>& dequantScale,
-                     int64_t rowLen, int64_t inDimy, int64_t outDimy,
-                     double beta, double linearBeta, bool activateLeft,
+void CpuDynamicQuant(const std::vector<int8_t>& x, const std::vector<float>& dequantScale, int64_t rowLen,
+                     int64_t inDimy, int64_t outDimy, double beta, double linearBeta, bool activateLeft,
                      std::vector<int8_t>& yOut, std::vector<float>& yScaleOut)
 {
     std::vector<float> situOutBuf(rowLen * outDimy, 0.0f);
@@ -135,7 +133,8 @@ void CpuDynamicQuant(const std::vector<int8_t>& x, const std::vector<float>& deq
             absMax = std::max(absMax, std::abs(situOutBuf[r * outDimy + c]));
         }
         float scale = absMax / 127.0f;
-        if (scale == 0.0f) scale = 1.0f;
+        if (scale == 0.0f)
+            scale = 1.0f;
         float invScale = 1.0f / scale;
         yScaleOut[r] = scale;
 
@@ -196,7 +195,8 @@ int TestStaticQuantScalar(int32_t deviceId, aclrtStream stream)
 
     auto ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_INT8, &x);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(dequantScaleHostData, dequantScaleShape, &dsDeviceAddr, aclDataType::ACL_FLOAT, &dequantScale);
+    ret = CreateAclTensor(dequantScaleHostData, dequantScaleShape, &dsDeviceAddr, aclDataType::ACL_FLOAT,
+                          &dequantScale);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(quantScaleHostData, quantScaleShape, &qsDeviceAddr, aclDataType::ACL_FLOAT, &quantScale);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -210,8 +210,8 @@ int TestStaticQuantScalar(int32_t deviceId, aclrtStream stream)
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     ret = aclnnDequantSituQuantGetWorkspaceSize(x, dequantScale, nullptr, nullptr, quantScale, quantOffset, nullptr,
-                                                 beta, linearBeta, activateLeft, const_cast<char*>("static"),
-                                                 y, yScaleOut, &workspaceSize, &executor);
+                                                beta, linearBeta, activateLeft, const_cast<char*>("static"), y,
+                                                yScaleOut, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     void* workspaceAddr = nullptr;
@@ -227,13 +227,13 @@ int TestStaticQuantScalar(int32_t deviceId, aclrtStream stream)
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
     std::vector<int8_t> npuYResult(ySize, 0);
-    ret = aclrtMemcpy(npuYResult.data(), npuYResult.size() * sizeof(int8_t), yDeviceAddr,
-                      ySize * sizeof(int8_t), ACL_MEMCPY_DEVICE_TO_HOST);
+    ret = aclrtMemcpy(npuYResult.data(), npuYResult.size() * sizeof(int8_t), yDeviceAddr, ySize * sizeof(int8_t),
+                      ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y result failed. ERROR: %d\n", ret); return ret);
 
     std::vector<int8_t> cpuYResult(ySize, 0);
-    CpuStaticQuant(xHostData, dequantScaleHostData, quantScaleHostData, quantOffsetHostData,
-                   rowLen, inDimy, outDimy, beta, linearBeta, activateLeft, cpuYResult);
+    CpuStaticQuant(xHostData, dequantScaleHostData, quantScaleHostData, quantOffsetHostData, rowLen, inDimy, outDimy,
+                   beta, linearBeta, activateLeft, cpuYResult);
 
     int64_t matchCount = 0;
     int64_t closeCount = 0;
@@ -241,18 +241,23 @@ int TestStaticQuantScalar(int32_t deviceId, aclrtStream stream)
     int maxDiff = 0;
     for (int64_t i = 0; i < ySize; i++) {
         int diff = std::abs(static_cast<int>(npuYResult[i]) - static_cast<int>(cpuYResult[i]));
-        if (diff == 0) matchCount++;
-        if (diff <= 1) closeCount++;
-        else mismatchCount++;
+        if (diff == 0)
+            matchCount++;
+        if (diff <= 1)
+            closeCount++;
+        else
+            mismatchCount++;
         maxDiff = std::max(maxDiff, diff);
     }
 
-    LOG_PRINT("Static quant: total=%ld, exact_match=%ld, within_1=%ld, mismatch=%ld, max_diff=%d\n",
-              ySize, matchCount, closeCount, mismatchCount, maxDiff);
+    LOG_PRINT("Static quant: total=%ld, exact_match=%ld, within_1=%ld, mismatch=%ld, max_diff=%d\n", ySize, matchCount,
+              closeCount, mismatchCount, maxDiff);
     LOG_PRINT("NPU y (first 16): ");
-    for (int64_t i = 0; i < std::min<int64_t>(16, ySize); i++) LOG_PRINT("%d ", npuYResult[i]);
+    for (int64_t i = 0; i < std::min<int64_t>(16, ySize); i++)
+        LOG_PRINT("%d ", npuYResult[i]);
     LOG_PRINT("\nCPU y (first 16): ");
-    for (int64_t i = 0; i < std::min<int64_t>(16, ySize); i++) LOG_PRINT("%d ", cpuYResult[i]);
+    for (int64_t i = 0; i < std::min<int64_t>(16, ySize); i++)
+        LOG_PRINT("%d ", cpuYResult[i]);
     LOG_PRINT("\n");
 
     aclDestroyTensor(x);
@@ -267,7 +272,8 @@ int TestStaticQuantScalar(int32_t deviceId, aclrtStream stream)
     aclrtFree(qoDeviceAddr);
     aclrtFree(yDeviceAddr);
     aclrtFree(yScaleDeviceAddr);
-    if (workspaceSize > 0) aclrtFree(workspaceAddr);
+    if (workspaceSize > 0)
+        aclrtFree(workspaceAddr);
 
     bool passed = (maxDiff <= 2);
     LOG_PRINT("Test 1 %s (max_diff=%d, tolerance=2)\n", passed ? "PASSED" : "FAILED", maxDiff);
@@ -315,7 +321,8 @@ int TestDynamicQuant(int32_t deviceId, aclrtStream stream)
 
     auto ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_INT8, &x);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(dequantScaleHostData, dequantScaleShape, &dsDeviceAddr, aclDataType::ACL_FLOAT, &dequantScale);
+    ret = CreateAclTensor(dequantScaleHostData, dequantScaleShape, &dsDeviceAddr, aclDataType::ACL_FLOAT,
+                          &dequantScale);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr, aclDataType::ACL_INT8, &y);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -324,9 +331,9 @@ int TestDynamicQuant(int32_t deviceId, aclrtStream stream)
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
-    ret = aclnnDequantSituQuantGetWorkspaceSize(x, dequantScale, nullptr, nullptr, nullptr, nullptr, nullptr,
-                                                 beta, linearBeta, activateLeft, const_cast<char*>("dynamic"),
-                                                 y, yScaleOut, &workspaceSize, &executor);
+    ret = aclnnDequantSituQuantGetWorkspaceSize(x, dequantScale, nullptr, nullptr, nullptr, nullptr, nullptr, beta,
+                                                linearBeta, activateLeft, const_cast<char*>("dynamic"), y, yScaleOut,
+                                                &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     void* workspaceAddr = nullptr;
@@ -342,8 +349,8 @@ int TestDynamicQuant(int32_t deviceId, aclrtStream stream)
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
     std::vector<int8_t> npuYResult(ySize, 0);
-    ret = aclrtMemcpy(npuYResult.data(), npuYResult.size() * sizeof(int8_t), yDeviceAddr,
-                      ySize * sizeof(int8_t), ACL_MEMCPY_DEVICE_TO_HOST);
+    ret = aclrtMemcpy(npuYResult.data(), npuYResult.size() * sizeof(int8_t), yDeviceAddr, ySize * sizeof(int8_t),
+                      ACL_MEMCPY_DEVICE_TO_HOST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y result failed. ERROR: %d\n", ret); return ret);
 
     std::vector<float> npuScaleResult(yScaleSize, 0.0f);
@@ -353,16 +360,18 @@ int TestDynamicQuant(int32_t deviceId, aclrtStream stream)
 
     std::vector<int8_t> cpuYResult(ySize, 0);
     std::vector<float> cpuScaleResult(yScaleSize, 0.0f);
-    CpuDynamicQuant(xHostData, dequantScaleHostData, rowLen, inDimy, outDimy,
-                    beta, linearBeta, activateLeft, cpuYResult, cpuScaleResult);
+    CpuDynamicQuant(xHostData, dequantScaleHostData, rowLen, inDimy, outDimy, beta, linearBeta, activateLeft,
+                    cpuYResult, cpuScaleResult);
 
     int64_t matchCount = 0;
     int64_t closeCount = 0;
     int maxDiff = 0;
     for (int64_t i = 0; i < ySize; i++) {
         int diff = std::abs(static_cast<int>(npuYResult[i]) - static_cast<int>(cpuYResult[i]));
-        if (diff == 0) matchCount++;
-        if (diff <= 1) closeCount++;
+        if (diff == 0)
+            matchCount++;
+        if (diff <= 1)
+            closeCount++;
         maxDiff = std::max(maxDiff, diff);
     }
 
@@ -370,23 +379,27 @@ int TestDynamicQuant(int32_t deviceId, aclrtStream stream)
     float maxScaleDiff = 0.0f;
     for (int64_t i = 0; i < yScaleSize; i++) {
         float diff = std::abs(npuScaleResult[i] - cpuScaleResult[i]);
-        if (diff < 1e-3f) scaleMatch++;
+        if (diff < 1e-3f)
+            scaleMatch++;
         maxScaleDiff = std::max(maxScaleDiff, diff);
     }
 
-    LOG_PRINT("Dynamic quant y: total=%ld, exact_match=%ld, within_1=%ld, max_diff=%d\n",
-              ySize, matchCount, closeCount, maxDiff);
-    LOG_PRINT("Dynamic quant scale: total=%ld, match=%ld, max_diff=%f\n",
-              yScaleSize, scaleMatch, maxScaleDiff);
+    LOG_PRINT("Dynamic quant y: total=%ld, exact_match=%ld, within_1=%ld, max_diff=%d\n", ySize, matchCount, closeCount,
+              maxDiff);
+    LOG_PRINT("Dynamic quant scale: total=%ld, match=%ld, max_diff=%f\n", yScaleSize, scaleMatch, maxScaleDiff);
     LOG_PRINT("NPU y (first 16): ");
-    for (int64_t i = 0; i < std::min<int64_t>(16, ySize); i++) LOG_PRINT("%d ", npuYResult[i]);
+    for (int64_t i = 0; i < std::min<int64_t>(16, ySize); i++)
+        LOG_PRINT("%d ", npuYResult[i]);
     LOG_PRINT("\nCPU y (first 16): ");
-    for (int64_t i = 0; i < std::min<int64_t>(16, ySize); i++) LOG_PRINT("%d ", cpuYResult[i]);
+    for (int64_t i = 0; i < std::min<int64_t>(16, ySize); i++)
+        LOG_PRINT("%d ", cpuYResult[i]);
     LOG_PRINT("\n");
     LOG_PRINT("NPU scale (first 5): ");
-    for (int64_t i = 0; i < std::min<int64_t>(5, yScaleSize); i++) LOG_PRINT("%f ", npuScaleResult[i]);
+    for (int64_t i = 0; i < std::min<int64_t>(5, yScaleSize); i++)
+        LOG_PRINT("%f ", npuScaleResult[i]);
     LOG_PRINT("\nCPU scale (first 5): ");
-    for (int64_t i = 0; i < std::min<int64_t>(5, yScaleSize); i++) LOG_PRINT("%f ", cpuScaleResult[i]);
+    for (int64_t i = 0; i < std::min<int64_t>(5, yScaleSize); i++)
+        LOG_PRINT("%f ", cpuScaleResult[i]);
     LOG_PRINT("\n");
 
     aclDestroyTensor(x);
@@ -397,7 +410,8 @@ int TestDynamicQuant(int32_t deviceId, aclrtStream stream)
     aclrtFree(dsDeviceAddr);
     aclrtFree(yDeviceAddr);
     aclrtFree(yScaleDeviceAddr);
-    if (workspaceSize > 0) aclrtFree(workspaceAddr);
+    if (workspaceSize > 0)
+        aclrtFree(workspaceAddr);
 
     bool passed = (maxDiff <= 2) && (maxScaleDiff < 1e-2f);
     LOG_PRINT("Test 2 %s (max_y_diff=%d, max_scale_diff=%f)\n", passed ? "PASSED" : "FAILED", maxDiff, maxScaleDiff);

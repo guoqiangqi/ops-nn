@@ -84,10 +84,10 @@ TEST_F(SituMxQuantKernelTest, test_situ_mx_quant_bf16_to_fp8_e4m3)
     SituMxQuantTilingData* tilingData = reinterpret_cast<SituMxQuantTilingData*>(tiling);
     InitTilingData(tilingData, batchSize, seqLen, hiddenDim, 1.0f, 0.0f, 0);
 
-    #undef DTYPE_X
-    #undef DTYPE_Y
-    #define DTYPE_X bfloat16_t
-    #define DTYPE_Y fp8_e4m3fn_t
+#undef DTYPE_X
+#undef DTYPE_Y
+#define DTYPE_X bfloat16_t
+#define DTYPE_Y fp8_e4m3fn_t
 
     auto KernelFunc = [](GM_ADDR x, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace, GM_ADDR tiling) {
         ::situ_mx_quant<TPL_NO_LINEAR_BETA, TPL_RINT>(x, y, y_scale, workspace, tiling);
@@ -127,10 +127,10 @@ TEST_F(SituMxQuantKernelTest, test_situ_mx_quant_bf16_to_fp8_e5m2)
     SituMxQuantTilingData* tilingData = reinterpret_cast<SituMxQuantTilingData*>(tiling);
     InitTilingData(tilingData, batchSize, seqLen, hiddenDim, 1.0f, 0.0f, 0);
 
-    #undef DTYPE_X
-    #undef DTYPE_Y
-    #define DTYPE_X bfloat16_t
-    #define DTYPE_Y fp8_e5m2_t
+#undef DTYPE_X
+#undef DTYPE_Y
+#define DTYPE_X bfloat16_t
+#define DTYPE_Y fp8_e5m2_t
 
     auto KernelFunc = [](GM_ADDR x, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace, GM_ADDR tiling) {
         ::situ_mx_quant<TPL_NO_LINEAR_BETA, TPL_RINT>(x, y, y_scale, workspace, tiling);
@@ -170,10 +170,10 @@ TEST_F(SituMxQuantKernelTest, test_situ_mx_quant_bf16_to_fp8_e4m3_with_linear_be
     SituMxQuantTilingData* tilingData = reinterpret_cast<SituMxQuantTilingData*>(tiling);
     InitTilingData(tilingData, batchSize, seqLen, hiddenDim, 1.0f, 2.0f, 1);
 
-    #undef DTYPE_X
-    #undef DTYPE_Y
-    #define DTYPE_X bfloat16_t
-    #define DTYPE_Y fp8_e4m3fn_t
+#undef DTYPE_X
+#undef DTYPE_Y
+#define DTYPE_X bfloat16_t
+#define DTYPE_Y fp8_e4m3fn_t
 
     auto KernelFunc = [](GM_ADDR x, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace, GM_ADDR tiling) {
         ::situ_mx_quant<TPL_HAS_LINEAR_BETA, TPL_RINT>(x, y, y_scale, workspace, tiling);

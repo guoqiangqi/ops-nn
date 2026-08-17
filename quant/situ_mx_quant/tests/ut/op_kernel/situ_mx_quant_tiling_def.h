@@ -26,15 +26,15 @@ struct SituMxQuantTilingDataMock {
 
 #pragma pack()
 
-#define CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer) \
+#define CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer)              \
     __ubuf__ tilingStruct* tilingDataPointer = reinterpret_cast<__ubuf__ tilingStruct*>( \
         (__ubuf__ uint8_t*)(tilingPointer));
 
 #define INIT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer) \
     CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer);
 
-#define GET_TILING_DATA(tilingData, tilingPointer) \
-    SituMxQuantTilingDataMock tilingData; \
+#define GET_TILING_DATA(tilingData, tilingPointer)                                 \
+    SituMxQuantTilingDataMock tilingData;                                          \
     INIT_TILING_DATA(SituMxQuantTilingDataMock, tilingDataPointer, tilingPointer); \
     (tilingData).reverse = tilingDataPointer->reverse;
 
@@ -45,7 +45,7 @@ inline void InitTilingDataMock(uint8_t* tiling, T* const_data)
 };
 
 #define GET_TILING_DATA_WITH_STRUCT(tiling_struct, tiling_data, tiling_arg) \
-    tiling_struct tiling_data; \
+    tiling_struct tiling_data;                                              \
     InitTilingDataMock<tiling_struct>(tiling_arg, &tiling_data)
 
 // Default dtype macros — can be overridden per test via #undef/#define

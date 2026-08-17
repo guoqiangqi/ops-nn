@@ -39,17 +39,17 @@ struct SituMxQuantCompileInfo {
 struct SituMxQuantInputInfo {
     ge::DataType xDtype{ge::DT_UNDEFINED};
     int64_t dimNum{0};
-    int64_t inputDim0{1};   // batch dim (collapsed)
-    int64_t inputDim1{1};   // row dim (collapsed)
-    int64_t inputDim2{0};   // 2H (input last dim)
+    int64_t inputDim0{1}; // batch dim (collapsed)
+    int64_t inputDim1{1}; // row dim (collapsed)
+    int64_t inputDim2{0}; // 2H (input last dim)
 };
 
 // ==================== Output Info ====================
 struct SituMxQuantOutputInfo {
     ge::DataType yDtype{ge::DT_UNDEFINED};
     ge::DataType yScaleDtype{ge::DT_UNDEFINED};
-    int64_t outputDim2{0};  // H (output last dim)
-    int64_t outputDim1{1};  // row dim (collapsed)
+    int64_t outputDim2{0}; // H (output last dim)
+    int64_t outputDim1{1}; // row dim (collapsed)
 };
 
 // ==================== Attr Params ====================

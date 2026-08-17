@@ -151,7 +151,8 @@ __aicore__ inline void ComputeVfMaxExpVfLast(__ubuf__ T* srcAddr, __ubuf__ uint1
         for (uint16_t i = 0; i < loopNum; i++) {
             scaleMask1 = AscendC::MicroAPI::UpdateMask<T>(totalCountInUB);
             AscendC::MicroAPI::LoadAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE,
-                                         AscendC::MicroAPI::LoadDist::DIST_DINTLV_B16>(vdExp0, vdExp1, srcAddr, onceNum);
+                                         AscendC::MicroAPI::LoadDist::DIST_DINTLV_B16>(vdExp0, vdExp1, srcAddr,
+                                                                                       onceNum);
             if constexpr (IsSame<T, half>::value) {
                 // FP16 path: check for Inf/NaN, then cast to BF16 for exponent extraction
                 AscendC::MicroAPI::And(vdExpSelect0, (AscendC::MicroAPI::RegTensor<uint16_t>&)vdExp0, invalidmaskfp16,
@@ -232,8 +233,8 @@ __aicore__ inline void ComputeScaleLast(uint16_t fEmax, __ubuf__ uint16_t* maxEx
             AscendC::MicroAPI::Select<uint16_t>(scaleValue, scaleValue, fp8NanRegTensor, cmpResult);
             AscendC::MicroAPI::Select<uint16_t>(scaleValue, scaleValue, zeroRegTensor, zeroMask);
             AscendC::MicroAPI::StoreAlign<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE,
-                                        AscendC::MicroAPI::StoreDist::DIST_PACK_B16>(mxScaleLocalAddr, scaleValue,
-                                                                                     onceNumMxScale, preMaskScale);
+                                          AscendC::MicroAPI::StoreDist::DIST_PACK_B16>(mxScaleLocalAddr, scaleValue,
+                                                                                       onceNumMxScale, preMaskScale);
             AscendC::MicroAPI::Compare<uint16_t, CMPMODE::EQ>(specialDataMask, sharedExp, scaleBias, preMaskScale);
             AscendC::MicroAPI::Sub(halfScale, scaleBias, sharedExp, preMaskScale);
             AscendC::MicroAPI::Select<uint16_t>(halfScale, halfScale, nanRegTensor, cmpResult);
@@ -271,11 +272,11 @@ __aicore__ inline void ComputeDataF8Last(__ubuf__ T* srcAddr, __ubuf__ uint16_t*
             maskAllB8 = AscendC::MicroAPI::CreateMask<uint8_t, AscendC::MicroAPI::MaskPattern::ALL>();
         for (uint16_t i = 0; i < loopNum; i++) {
             AscendC::MicroAPI::LoadAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE,
-                                        AscendC::MicroAPI::LoadDist::DIST_DINTLV_B16>(vdExp0, vdExp1, srcAddr,
-                                                                                      onceXNum);
+                                         AscendC::MicroAPI::LoadDist::DIST_DINTLV_B16>(vdExp0, vdExp1, srcAddr,
+                                                                                       onceXNum);
             AscendC::MicroAPI::LoadAlign<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE,
-                                        AscendC::MicroAPI::LoadDist::DIST_E2B_B16>(halfScaleForMul, halfScaleLocalAddr,
-                                                                                   elementAfterReduce);
+                                         AscendC::MicroAPI::LoadDist::DIST_E2B_B16>(halfScaleForMul, halfScaleLocalAddr,
+                                                                                    elementAfterReduce);
             // BF16 path: multiply in BF16 domain, then cast to FP32, then to FP8
             AscendC::MicroAPI::Mul(vdExp0, vdExp0, (AscendC::MicroAPI::RegTensor<T>&)halfScaleForMul, maskAll);
             AscendC::MicroAPI::Mul(vdExp1, vdExp1, (AscendC::MicroAPI::RegTensor<T>&)halfScaleForMul, maskAll);
@@ -297,7 +298,7 @@ __aicore__ inline void ComputeDataF8Last(__ubuf__ T* srcAddr, __ubuf__ uint16_t*
                                    (AscendC::MicroAPI::RegTensor<uint8_t>&)vdExp0FP8Zero,
                                    (AscendC::MicroAPI::RegTensor<uint8_t>&)vdExp1FP8One, maskAllB8);
             AscendC::MicroAPI::StoreAlign<int8_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE,
-                                        AscendC::MicroAPI::StoreDist::DIST_NORM_B8>(
+                                          AscendC::MicroAPI::StoreDist::DIST_NORM_B8>(
                 outLocalAddr, (AscendC::MicroAPI::RegTensor<int8_t>&)vdExp0FP8Zero, onceXNum, maskAllB8);
         }
     }
@@ -379,26 +380,24 @@ __aicore__ inline void ComputeDataF4Last(__ubuf__ T* srcAddr, __ubuf__ uint16_t*
         for (uint16_t i = 0; i < loopNum; i++) {
             dataMask1 = AscendC::MicroAPI::UpdateMask<T>(totalCountInUB);
             AscendC::MicroAPI::LoadAlign<T, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE,
-                                        AscendC::MicroAPI::LoadDist::DIST_DINTLV_B16>(vdExp0, vdExp1, srcAddr,
-                                                                                      onceXNum);
+                                         AscendC::MicroAPI::LoadDist::DIST_DINTLV_B16>(vdExp0, vdExp1, srcAddr,
+                                                                                       onceXNum);
             AscendC::MicroAPI::LoadAlign<uint16_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE,
-                                        AscendC::MicroAPI::LoadDist::DIST_E2B_B16>(halfScaleForMul, halfScaleLocalAddr,
-                                                                                   elementAfterReduce);
+                                         AscendC::MicroAPI::LoadDist::DIST_E2B_B16>(halfScaleForMul, halfScaleLocalAddr,
+                                                                                    elementAfterReduce);
             if constexpr (IsSame<T, half>::value) {
                 // FP16 path: cast to FP32, multiply by reciprocal, ComputeFP4FromHalf, cast back to BF16
                 MicroAPI::Cast<float, T, CAST_ZERO>(vdExp0ZeroFP32, vdExp0, dataMaskB16);
                 MicroAPI::Cast<float, T, CAST_ONE>(vdExp0OneFP32, vdExp0, dataMaskB16);
                 MicroAPI::Cast<float, T, CAST_ZERO>(vdExp1ZeroFP32, vdExp1, dataMaskB16);
                 MicroAPI::Cast<float, T, CAST_ONE>(vdExp1OneFP32, vdExp1, dataMaskB16);
-                MicroAPI::Cast<float, bfloat16_t, CAST_ZERO>(halfScaleForMulFP32,
-                                                              (MicroAPI::RegTensor<bfloat16_t>&)halfScaleForMul,
-                                                              dataMaskB16);
+                MicroAPI::Cast<float, bfloat16_t, CAST_ZERO>(
+                    halfScaleForMulFP32, (MicroAPI::RegTensor<bfloat16_t>&)halfScaleForMul, dataMaskB16);
                 MicroAPI::Mul(vdExp0ZeroFP32, vdExp0ZeroFP32, halfScaleForMulFP32, dataMaskB32);
                 ComputeFP4FromHalf<U, roundMode>(vdExp0ZeroFP32, dataMaskB32);
                 MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16>(vdExp0ZeroBF16, vdExp0ZeroFP32, dataMaskB32);
-                MicroAPI::Cast<float, bfloat16_t, CAST_ONE>(halfScaleForMulFP32,
-                                                             (MicroAPI::RegTensor<bfloat16_t>&)halfScaleForMul,
-                                                             dataMaskB16);
+                MicroAPI::Cast<float, bfloat16_t, CAST_ONE>(
+                    halfScaleForMulFP32, (MicroAPI::RegTensor<bfloat16_t>&)halfScaleForMul, dataMaskB16);
                 MicroAPI::Mul(vdExp0OneFP32, vdExp0OneFP32, halfScaleForMulFP32, dataMaskB32);
                 ComputeFP4FromHalf<U, roundMode>(vdExp0OneFP32, dataMaskB32);
                 MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16>(vdExp0OneBF16, vdExp0OneFP32, dataMaskB32);
@@ -408,15 +407,13 @@ __aicore__ inline void ComputeDataF4Last(__ubuf__ T* srcAddr, __ubuf__ uint16_t*
                     (MicroAPI::RegTensor<uint16_t>&)vdExp0OneBF16, (MicroAPI::RegTensor<uint32_t>&)vdExp0OneBF16);
                 MicroAPI::Interleave(vdExp0ZeroBF16, vdExp0OneBF16, vdExp0ZeroBF16, vdExp0OneBF16);
 
-                MicroAPI::Cast<float, bfloat16_t, CAST_ZERO>(halfScaleForMulFP32,
-                                                              (MicroAPI::RegTensor<bfloat16_t>&)halfScaleForMul,
-                                                              dataMaskB16);
+                MicroAPI::Cast<float, bfloat16_t, CAST_ZERO>(
+                    halfScaleForMulFP32, (MicroAPI::RegTensor<bfloat16_t>&)halfScaleForMul, dataMaskB16);
                 MicroAPI::Mul(vdExp1ZeroFP32, vdExp1ZeroFP32, halfScaleForMulFP32, dataMaskB32);
                 ComputeFP4FromHalf<U, roundMode>(vdExp1ZeroFP32, dataMaskB32);
                 MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16>(vdExp1ZeroBF16, vdExp1ZeroFP32, dataMaskB32);
-                MicroAPI::Cast<float, bfloat16_t, CAST_ONE>(halfScaleForMulFP32,
-                                                             (MicroAPI::RegTensor<bfloat16_t>&)halfScaleForMul,
-                                                             dataMaskB16);
+                MicroAPI::Cast<float, bfloat16_t, CAST_ONE>(
+                    halfScaleForMulFP32, (MicroAPI::RegTensor<bfloat16_t>&)halfScaleForMul, dataMaskB16);
                 MicroAPI::Mul(vdExp1OneFP32, vdExp1OneFP32, halfScaleForMulFP32, dataMaskB32);
                 ComputeFP4FromHalf<U, roundMode>(vdExp1OneFP32, dataMaskB32);
                 MicroAPI::Cast<bfloat16_t, float, castTraitFp32toBF16>(vdExp1OneBF16, vdExp1OneFP32, dataMaskB32);
@@ -454,10 +451,9 @@ __aicore__ inline void ComputeDataF4Last(__ubuf__ T* srcAddr, __ubuf__ uint16_t*
 // Replaces ComputeVfSwigluV1 from swiglu_mx_quant
 // ===================================================================
 template <typename T, bool hasLinearBeta>
-__aicore__ inline void ComputeVfSitu(__ubuf__ T* gateUbAddr, __ubuf__ T* upUbAddr,
-                                     __ubuf__ T* situUbAddr, int64_t dim0OnceSize, int64_t dim1OnceSize,
-                                     int64_t dim1AlignSize, float beta, float invBeta, float linearBeta,
-                                     float invLinearBeta)
+__aicore__ inline void ComputeVfSitu(__ubuf__ T* gateUbAddr, __ubuf__ T* upUbAddr, __ubuf__ T* situUbAddr,
+                                     int64_t dim0OnceSize, int64_t dim1OnceSize, int64_t dim1AlignSize, float beta,
+                                     float invBeta, float linearBeta, float invLinearBeta)
 {
     uint16_t dim0VfTimes = dim0OnceSize;
     uint16_t dim1VfTimes = dim1OnceSize / VF_LEN_FP32;
@@ -510,15 +506,15 @@ __aicore__ inline void ComputeVfSitu(__ubuf__ T* gateUbAddr, __ubuf__ T* upUbAdd
         AscendC::MicroAPI::RegTensor<float> gateF;
         AscendC::MicroAPI::RegTensor<float> upF;
         AscendC::MicroAPI::RegTensor<float> gateDivBeta;
-        AscendC::MicroAPI::RegTensor<float> polyReg;     // sigmoid path result
-        AscendC::MicroAPI::RegTensor<float> x2;          // x² for Horner / temp
-        AscendC::MicroAPI::MaskReg cmpMask;              // comparison result for Select
+        AscendC::MicroAPI::RegTensor<float> polyReg; // sigmoid path result
+        AscendC::MicroAPI::RegTensor<float> x2;      // x² for Horner / temp
+        AscendC::MicroAPI::MaskReg cmpMask;          // comparison result for Select
         AscendC::MicroAPI::RegTensor<float> negGate;
-        AscendC::MicroAPI::RegTensor<float> expReg;      // sigmoid Exp
+        AscendC::MicroAPI::RegTensor<float> expReg; // sigmoid Exp
         AscendC::MicroAPI::RegTensor<float> oneReg;
-        AscendC::MicroAPI::RegTensor<float> sigmoidReg;  // sigmoid result / linear_beta work reg
-        AscendC::MicroAPI::RegTensor<float> c1Reg;       // tanh polynomial coeff c1 (preloaded)
-        AscendC::MicroAPI::RegTensor<float> c2Reg;       // tanh polynomial coeff c2 (preloaded)
+        AscendC::MicroAPI::RegTensor<float> sigmoidReg; // sigmoid result / linear_beta work reg
+        AscendC::MicroAPI::RegTensor<float> c1Reg;      // tanh polynomial coeff c1 (preloaded)
+        AscendC::MicroAPI::RegTensor<float> c2Reg;      // tanh polynomial coeff c2 (preloaded)
         AscendC::MicroAPI::RegTensor<float> outFReg;
         AscendC::MicroAPI::RegTensor<T> outTReg;
         AscendC::MicroAPI::MaskReg mask = AscendC::MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
@@ -533,9 +529,9 @@ __aicore__ inline void ComputeVfSitu(__ubuf__ T* gateUbAddr, __ubuf__ T* upUbAdd
                 AscendC::MicroAPI::AddrReg srcIdxOffset = AscendC::MicroAPI::CreateAddrReg<T>(
                     dim0vfLoopIdx, alignDim1In, dim1vfLoopIdx, 64);
                 AscendC::MicroAPI::LoadAlign<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vregGate, gateUbAddr,
-                                                                                             srcIdxOffset);
+                                                                                              srcIdxOffset);
                 AscendC::MicroAPI::LoadAlign<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vregUp, upUbAddr,
-                                                                                             srcIdxOffset);
+                                                                                              srcIdxOffset);
                 AscendC::MicroAPI::Cast<float, T, CAST_ZERO>(gateF, vregGate, mask);
                 AscendC::MicroAPI::Cast<float, T, CAST_ZERO>(upF, vregUp, mask);
 
@@ -547,41 +543,41 @@ __aicore__ inline void ComputeVfSitu(__ubuf__ T* gateUbAddr, __ubuf__ T* upUbAdd
                 // --- Polynomial path (all x, used for |x| < 0.6) ---
                 // tanh(x) ≈ x * (1 + c1*x² + c2*x⁴ + c3*x⁶ + c4*x⁸)
                 // FMA Horner (matches tanh.h reference: 7 ops, 7 roundings)
-                AscendC::MicroAPI::Mul(x2, gateDivBeta, gateDivBeta, mask);     // x²
-                AscendC::MicroAPI::Muls(sigmoidReg, x2, tanhC4, mask);          // c4*x²
-                AscendC::MicroAPI::Adds(sigmoidReg, sigmoidReg, tanhC3, mask);  // +c3
-                AscendC::MicroAPI::FusedMulDstAdd(sigmoidReg, x2, c2Reg, mask); // *x²+c2
-                AscendC::MicroAPI::FusedMulDstAdd(sigmoidReg, x2, c1Reg, mask); // *x²+c1
-                AscendC::MicroAPI::Mul(sigmoidReg, sigmoidReg, x2, mask);       // *x²
+                AscendC::MicroAPI::Mul(x2, gateDivBeta, gateDivBeta, mask);                    // x²
+                AscendC::MicroAPI::Muls(sigmoidReg, x2, tanhC4, mask);                         // c4*x²
+                AscendC::MicroAPI::Adds(sigmoidReg, sigmoidReg, tanhC3, mask);                 // +c3
+                AscendC::MicroAPI::FusedMulDstAdd(sigmoidReg, x2, c2Reg, mask);                // *x²+c2
+                AscendC::MicroAPI::FusedMulDstAdd(sigmoidReg, x2, c1Reg, mask);                // *x²+c1
+                AscendC::MicroAPI::Mul(sigmoidReg, sigmoidReg, x2, mask);                      // *x²
                 AscendC::MicroAPI::FusedMulDstAdd(sigmoidReg, gateDivBeta, gateDivBeta, mask); // *x+x = x*(p+1)
 
                 // --- Sigmoid path (used for |x| >= 0.6) ---
                 // tanh(x) = 2*sigmoid(2x) - 1 = 2/(1+exp(-2x)) - 1, sign naturally preserved
                 AscendC::MicroAPI::Muls(negGate, gateDivBeta, negTwo, mask); // -2x
                 AscendC::MicroAPI::Exp(expReg, negGate, mask);
-                AscendC::MicroAPI::Adds(expReg, expReg, scalarOne, mask);    // 1+exp(-2x)
-                AscendC::MicroAPI::Div(polyReg, oneReg, expReg, mask);       // sigmoid = 1/(1+exp(-2x))
-                AscendC::MicroAPI::Muls(polyReg, polyReg, scalarTwo, mask);  // 2*sigmoid
+                AscendC::MicroAPI::Adds(expReg, expReg, scalarOne, mask);      // 1+exp(-2x)
+                AscendC::MicroAPI::Div(polyReg, oneReg, expReg, mask);         // sigmoid = 1/(1+exp(-2x))
+                AscendC::MicroAPI::Muls(polyReg, polyReg, scalarTwo, mask);    // 2*sigmoid
                 AscendC::MicroAPI::Adds(polyReg, polyReg, negScalarOne, mask); // 2*sigmoid - 1
 
                 // --- Path selection: sigmoid if |x| >= 0.6, else polynomial ---
                 AscendC::MicroAPI::Muls(x2, gateDivBeta, negScalarOne, mask);
-                AscendC::MicroAPI::Max(x2, gateDivBeta, x2, mask);           // |x|
-                AscendC::MicroAPI::Duplicate(expReg, tanhThreshold);         // 0.6
+                AscendC::MicroAPI::Max(x2, gateDivBeta, x2, mask);   // |x|
+                AscendC::MicroAPI::Duplicate(expReg, tanhThreshold); // 0.6
                 AscendC::MicroAPI::Compare<float, CMPMODE::GE>(cmpMask, x2, expReg, mask);
                 AscendC::MicroAPI::Select(sigmoidReg, polyReg, sigmoidReg, cmpMask);
                 // sigmoidReg = tanh(gate/beta) — save to negGate (free after |x|)
-                AscendC::MicroAPI::Mul(negGate, sigmoidReg, oneReg, mask);   // negGate = tanh
+                AscendC::MicroAPI::Mul(negGate, sigmoidReg, oneReg, mask); // negGate = tanh
 
                 // sigmoid(gate) = 1 / (1 + exp(-gate))  → result in polyReg
                 AscendC::MicroAPI::Muls(polyReg, gateF, negScalarOne, mask); // -gate
                 AscendC::MicroAPI::Exp(expReg, polyReg, mask);
                 AscendC::MicroAPI::Adds(expReg, expReg, scalarOne, mask);
-                AscendC::MicroAPI::Div(polyReg, oneReg, expReg, mask);       // sigmoid(gate)
+                AscendC::MicroAPI::Div(polyReg, oneReg, expReg, mask); // sigmoid(gate)
 
                 // situ_a = beta * tanh * sigmoid
-                AscendC::MicroAPI::Mul(polyReg, negGate, polyReg, mask);     // tanh * sigmoid
-                AscendC::MicroAPI::Muls(polyReg, polyReg, beta, mask);       // * beta
+                AscendC::MicroAPI::Mul(polyReg, negGate, polyReg, mask); // tanh * sigmoid
+                AscendC::MicroAPI::Muls(polyReg, polyReg, beta, mask);   // * beta
 
                 // Optional: up = linear_beta * tanh(up / linear_beta)
                 // Uses sigmoidReg/negGate as work registers to preserve polyReg (situ_a)
@@ -598,7 +594,7 @@ __aicore__ inline void ComputeVfSitu(__ubuf__ T* gateUbAddr, __ubuf__ T* upUbAdd
                     AscendC::MicroAPI::FusedMulDstAdd(sigmoidReg, upF, upF, mask);
 
                     // Sigmoid path on x (sign naturally preserved) → negGate
-                    AscendC::MicroAPI::Muls(expReg, upF, negTwo, mask);      // -2x
+                    AscendC::MicroAPI::Muls(expReg, upF, negTwo, mask); // -2x
                     AscendC::MicroAPI::Exp(expReg, expReg, mask);
                     AscendC::MicroAPI::Adds(expReg, expReg, scalarOne, mask); // 1+exp(-2x)
                     AscendC::MicroAPI::Div(negGate, oneReg, expReg, mask);
@@ -607,7 +603,7 @@ __aicore__ inline void ComputeVfSitu(__ubuf__ T* gateUbAddr, __ubuf__ T* upUbAdd
 
                     // Path selection → sigmoidReg = tanh(up/lb)
                     AscendC::MicroAPI::Muls(x2, upF, negScalarOne, mask);
-                    AscendC::MicroAPI::Max(x2, upF, x2, mask);               // |x|
+                    AscendC::MicroAPI::Max(x2, upF, x2, mask); // |x|
                     AscendC::MicroAPI::Duplicate(expReg, tanhThreshold);
                     AscendC::MicroAPI::Compare<float, CMPMODE::GE>(cmpMask, x2, expReg, mask);
                     AscendC::MicroAPI::Select(sigmoidReg, negGate, sigmoidReg, cmpMask);
@@ -621,16 +617,17 @@ __aicore__ inline void ComputeVfSitu(__ubuf__ T* gateUbAddr, __ubuf__ T* upUbAdd
                 AscendC::MicroAPI::Cast<T, float, CAST_FP32_TO_FP16_BF16>(outTReg, outFReg, mask);
                 AscendC::MicroAPI::AddrReg outOffset = AscendC::MicroAPI::CreateAddrReg<T>(dim0vfLoopIdx, alignDim1Out,
                                                                                            dim1vfLoopIdx, 64);
-                AscendC::MicroAPI::StoreAlign<T, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(situUbAddr, outTReg, outOffset, mask);
+                AscendC::MicroAPI::StoreAlign<T, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(situUbAddr, outTReg,
+                                                                                              outOffset, mask);
             }
             // Handle tail elements
             AscendC::MicroAPI::AddrReg srcIdxOffset1 = AscendC::MicroAPI::CreateAddrReg<T>(dim0vfLoopIdx, alignDim1In);
             AscendC::MicroAPI::AddrReg outOffset1 = AscendC::MicroAPI::CreateAddrReg<T>(dim0vfLoopIdx, alignDim1Out);
             for (uint16_t aa = 0; aa < dim1TailTimes; aa++) {
                 AscendC::MicroAPI::LoadAlign<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vregGate, gateUbAddr1,
-                                                                                             srcIdxOffset1);
+                                                                                              srcIdxOffset1);
                 AscendC::MicroAPI::LoadAlign<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vregUp, upUbAddr1,
-                                                                                             srcIdxOffset1);
+                                                                                              srcIdxOffset1);
                 AscendC::MicroAPI::Cast<float, T, CAST_ZERO>(gateF, vregGate, mask1);
                 AscendC::MicroAPI::Cast<float, T, CAST_ZERO>(upF, vregUp, mask1);
 
@@ -656,7 +653,7 @@ __aicore__ inline void ComputeVfSitu(__ubuf__ T* gateUbAddr, __ubuf__ T* upUbAdd
 
                 // Path selection → sigmoidReg = tanh
                 AscendC::MicroAPI::Muls(x2, gateDivBeta, negScalarOne, mask1);
-                AscendC::MicroAPI::Max(x2, gateDivBeta, x2, mask1);           // |x|
+                AscendC::MicroAPI::Max(x2, gateDivBeta, x2, mask1); // |x|
                 AscendC::MicroAPI::Duplicate(expReg, tanhThreshold);
                 AscendC::MicroAPI::Compare<float, CMPMODE::GE>(cmpMask, x2, expReg, mask1);
                 AscendC::MicroAPI::Select(sigmoidReg, polyReg, sigmoidReg, cmpMask);
@@ -694,7 +691,7 @@ __aicore__ inline void ComputeVfSitu(__ubuf__ T* gateUbAddr, __ubuf__ T* upUbAdd
 
                     // Path selection → sigmoidReg = tanh(up/lb)
                     AscendC::MicroAPI::Muls(x2, upF, negScalarOne, mask1);
-                    AscendC::MicroAPI::Max(x2, upF, x2, mask1);               // |x|
+                    AscendC::MicroAPI::Max(x2, upF, x2, mask1); // |x|
                     AscendC::MicroAPI::Duplicate(expReg, tanhThreshold);
                     AscendC::MicroAPI::Compare<float, CMPMODE::GE>(cmpMask, x2, expReg, mask1);
                     AscendC::MicroAPI::Select(sigmoidReg, negGate, sigmoidReg, cmpMask);
@@ -706,11 +703,13 @@ __aicore__ inline void ComputeVfSitu(__ubuf__ T* gateUbAddr, __ubuf__ T* upUbAdd
                 AscendC::MicroAPI::Mul(outFReg, polyReg, upF, mask1);
 
                 AscendC::MicroAPI::Cast<T, float, CAST_FP32_TO_FP16_BF16>(outTReg, outFReg, mask1);
-                AscendC::MicroAPI::StoreAlign<T, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(situUbAddr1, outTReg, outOffset1, mask2);
+                AscendC::MicroAPI::StoreAlign<T, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(situUbAddr1, outTReg,
+                                                                                              outOffset1, mask2);
             }
             for (uint16_t cc = 0; cc < dim1Tail2; cc++) {
                 AscendC::MicroAPI::Duplicate<T>(vregGate, numZero);
-                AscendC::MicroAPI::StoreAlign<T, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(situUbAddr2, vregGate, outOffset1, mask3);
+                AscendC::MicroAPI::StoreAlign<T, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(situUbAddr2, vregGate,
+                                                                                              outOffset1, mask3);
             }
         }
     }

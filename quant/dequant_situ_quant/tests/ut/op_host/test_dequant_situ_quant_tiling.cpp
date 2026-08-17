@@ -86,8 +86,7 @@ TEST_F(DequantSituQuantTilingTest, tiling_static_quant_scalar)
 
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
-                             .Inputs({const_cast<char*>(COMPILE_INFO.c_str()),
-                                      reinterpret_cast<void*>(&platform_info)})
+                             .Inputs({const_cast<char*>(COMPILE_INFO.c_str()), reinterpret_cast<void*>(&platform_info)})
                              .Outputs({&compile_info})
                              .Build();
 
@@ -104,7 +103,8 @@ TEST_F(DequantSituQuantTilingTest, tiling_static_quant_scalar)
     auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(1024);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
 
-    // 7 inputs: x, weight_scale, activation_scale(absent), bias(absent), quant_scale, quant_offset(absent), group_index(absent)
+    // 7 inputs: x, weight_scale, activation_scale(absent), bias(absent), quant_scale, quant_offset(absent),
+    // group_index(absent)
     auto holder = gert::TilingContextFaker()
                       .SetOpType("DequantSituQuant")
                       .NodeIoNum(7, 2)
@@ -162,8 +162,7 @@ TEST_F(DequantSituQuantTilingTest, tiling_dynamic_quant)
 
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
-                             .Inputs({const_cast<char*>(COMPILE_INFO.c_str()),
-                                      reinterpret_cast<void*>(&platform_info)})
+                             .Inputs({const_cast<char*>(COMPILE_INFO.c_str()), reinterpret_cast<void*>(&platform_info)})
                              .Outputs({&compile_info})
                              .Build();
 
@@ -237,8 +236,7 @@ TEST_F(DequantSituQuantTilingTest, tiling_int32_dynamic)
 
     auto kernel_holder = gert::KernelRunContextFaker()
                              .KernelIONum(2, 1)
-                             .Inputs({const_cast<char*>(COMPILE_INFO.c_str()),
-                                      reinterpret_cast<void*>(&platform_info)})
+                             .Inputs({const_cast<char*>(COMPILE_INFO.c_str()), reinterpret_cast<void*>(&platform_info)})
                              .Outputs({&compile_info})
                              .Build();
 

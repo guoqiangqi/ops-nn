@@ -32,10 +32,9 @@ protected:
 };
 
 static void ExecuteTestCase(ge::DataType xDtype, ge::DataType yDtype, ge::DataType yScaleDtype,
-    gert::StorageShape xShape, gert::StorageShape yShape, gert::StorageShape yScaleShape,
-    float beta, float linear_beta, bool activate_left, int64_t axis, int64_t dst_type,
-    const std::string& round_mode,
-    ge::graphStatus status = ge::GRAPH_SUCCESS)
+                            gert::StorageShape xShape, gert::StorageShape yShape, gert::StorageShape yScaleShape,
+                            float beta, float linear_beta, bool activate_left, int64_t axis, int64_t dst_type,
+                            const std::string& round_mode, ge::graphStatus status = ge::GRAPH_SUCCESS)
 {
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -64,18 +63,18 @@ static void ExecuteTestCase(ge::DataType xDtype, ge::DataType yDtype, ge::DataTy
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
     auto kernel_holder = gert::KernelRunContextFaker()
-        .KernelIONum(2, 1)
-        .Inputs({const_cast<char*>(compile_info_string.c_str()),
-                 reinterpret_cast<void*>(&platform_info)})
-        .Outputs({&compile_info})
-        .Build();
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
 
     ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-        intrinsics);
+                                                                                            intrinsics);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", socversions);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
@@ -85,25 +84,25 @@ static void ExecuteTestCase(ge::DataType xDtype, ge::DataType yDtype, ge::DataTy
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     ASSERT_NE(param, nullptr);
     auto holder = gert::TilingContextFaker()
-        .SetOpType(op_type)
-        .NodeIoNum(1, 2)
-        .IrInstanceNum({1})
-        .InputShapes({&xShape})
-        .OutputShapes({&yShape, &yScaleShape})
-        .CompileInfo(&compile_info)
-        .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-        .NodeInputTd(0, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeOutputTd(1, yScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
-        .NodeAttrs({{"beta", Ops::NN::AnyValue::CreateFrom<float>(beta)},
-                    {"linear_beta", Ops::NN::AnyValue::CreateFrom<float>(linear_beta)},
-                    {"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(activate_left)},
-                    {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)},
-                    {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(dst_type)},
-                    {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>(round_mode)}})
-        .TilingData(param.get())
-        .Workspace(ws_size)
-        .Build();
+                      .SetOpType(op_type)
+                      .NodeIoNum(1, 2)
+                      .IrInstanceNum({1})
+                      .InputShapes({&xShape})
+                      .OutputShapes({&yShape, &yScaleShape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, xDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, yScaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs({{"beta", Ops::NN::AnyValue::CreateFrom<float>(beta)},
+                                  {"linear_beta", Ops::NN::AnyValue::CreateFrom<float>(linear_beta)},
+                                  {"activate_left", Ops::NN::AnyValue::CreateFrom<bool>(activate_left)},
+                                  {"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)},
+                                  {"dst_type", Ops::NN::AnyValue::CreateFrom<int64_t>(dst_type)},
+                                  {"round_mode", Ops::NN::AnyValue::CreateFrom<std::string>(round_mode)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
 
     gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context, nullptr);
@@ -125,8 +124,8 @@ TEST_F(SituMxQuantTilingTest, test_tiling_bf16_to_fp8_e4m3)
     gert::StorageShape xShape = {{8, 128, 8192}, {8, 128, 8192}};
     gert::StorageShape yShape = {{8, 128, 4096}, {8, 128, 4096}};
     gert::StorageShape yScaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
-    ExecuteTestCase(xDtype, yDtype, yScaleDtype, xShape, yShape, yScaleShape,
-                    1.0f, 0.0f, false, -1, 36, "rint", ge::GRAPH_SUCCESS);
+    ExecuteTestCase(xDtype, yDtype, yScaleDtype, xShape, yShape, yScaleShape, 1.0f, 0.0f, false, -1, 36, "rint",
+                    ge::GRAPH_SUCCESS);
 }
 
 TEST_F(SituMxQuantTilingTest, test_tiling_bf16_to_fp8_e5m2)
@@ -137,8 +136,8 @@ TEST_F(SituMxQuantTilingTest, test_tiling_bf16_to_fp8_e5m2)
     gert::StorageShape xShape = {{4, 64, 2048}, {4, 64, 2048}};
     gert::StorageShape yShape = {{4, 64, 1024}, {4, 64, 1024}};
     gert::StorageShape yScaleShape = {{4, 64, 16, 2}, {4, 64, 16, 2}};
-    ExecuteTestCase(xDtype, yDtype, yScaleDtype, xShape, yShape, yScaleShape,
-                    1.0f, 0.0f, false, -1, 35, "rint", ge::GRAPH_SUCCESS);
+    ExecuteTestCase(xDtype, yDtype, yScaleDtype, xShape, yShape, yScaleShape, 1.0f, 0.0f, false, -1, 35, "rint",
+                    ge::GRAPH_SUCCESS);
 }
 
 TEST_F(SituMxQuantTilingTest, test_tiling_fp16_to_fp8_e4m3)
@@ -149,8 +148,8 @@ TEST_F(SituMxQuantTilingTest, test_tiling_fp16_to_fp8_e4m3)
     gert::StorageShape xShape = {{8, 128, 8192}, {8, 128, 8192}};
     gert::StorageShape yShape = {{8, 128, 4096}, {8, 128, 4096}};
     gert::StorageShape yScaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
-    ExecuteTestCase(xDtype, yDtype, yScaleDtype, xShape, yShape, yScaleShape,
-                    1.0f, 0.0f, false, -1, 36, "rint", ge::GRAPH_SUCCESS);
+    ExecuteTestCase(xDtype, yDtype, yScaleDtype, xShape, yShape, yScaleShape, 1.0f, 0.0f, false, -1, 36, "rint",
+                    ge::GRAPH_SUCCESS);
 }
 
 TEST_F(SituMxQuantTilingTest, test_tiling_fp16_to_fp4_e2m1)
@@ -161,8 +160,8 @@ TEST_F(SituMxQuantTilingTest, test_tiling_fp16_to_fp4_e2m1)
     gert::StorageShape xShape = {{8, 128, 8192}, {8, 128, 8192}};
     gert::StorageShape yShape = {{8, 128, 4096}, {8, 128, 4096}};
     gert::StorageShape yScaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
-    ExecuteTestCase(xDtype, yDtype, yScaleDtype, xShape, yShape, yScaleShape,
-                    1.0f, 0.0f, false, -1, 40, "rint", ge::GRAPH_SUCCESS);
+    ExecuteTestCase(xDtype, yDtype, yScaleDtype, xShape, yShape, yScaleShape, 1.0f, 0.0f, false, -1, 40, "rint",
+                    ge::GRAPH_SUCCESS);
 }
 
 TEST_F(SituMxQuantTilingTest, test_tiling_bf16_to_fp4_e1m2)
@@ -173,8 +172,8 @@ TEST_F(SituMxQuantTilingTest, test_tiling_bf16_to_fp4_e1m2)
     gert::StorageShape xShape = {{8, 128, 8192}, {8, 128, 8192}};
     gert::StorageShape yShape = {{8, 128, 4096}, {8, 128, 4096}};
     gert::StorageShape yScaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
-    ExecuteTestCase(xDtype, yDtype, yScaleDtype, xShape, yShape, yScaleShape,
-                    1.0f, 0.0f, false, -1, 41, "floor", ge::GRAPH_SUCCESS);
+    ExecuteTestCase(xDtype, yDtype, yScaleDtype, xShape, yShape, yScaleShape, 1.0f, 0.0f, false, -1, 41, "floor",
+                    ge::GRAPH_SUCCESS);
 }
 
 TEST_F(SituMxQuantTilingTest, test_tiling_bf16_to_fp8_e4m3_with_linear_beta)
@@ -185,8 +184,8 @@ TEST_F(SituMxQuantTilingTest, test_tiling_bf16_to_fp8_e4m3_with_linear_beta)
     gert::StorageShape xShape = {{8, 128, 8192}, {8, 128, 8192}};
     gert::StorageShape yShape = {{8, 128, 4096}, {8, 128, 4096}};
     gert::StorageShape yScaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
-    ExecuteTestCase(xDtype, yDtype, yScaleDtype, xShape, yShape, yScaleShape,
-                    1.0f, 2.0f, false, -1, 36, "rint", ge::GRAPH_SUCCESS);
+    ExecuteTestCase(xDtype, yDtype, yScaleDtype, xShape, yShape, yScaleShape, 1.0f, 2.0f, false, -1, 36, "rint",
+                    ge::GRAPH_SUCCESS);
 }
 
 TEST_F(SituMxQuantTilingTest, test_tiling_2d_shape)
@@ -197,8 +196,8 @@ TEST_F(SituMxQuantTilingTest, test_tiling_2d_shape)
     gert::StorageShape xShape = {{4096, 4096}, {4096, 4096}};
     gert::StorageShape yShape = {{4096, 2048}, {4096, 2048}};
     gert::StorageShape yScaleShape = {{4096, 32, 2}, {4096, 32, 2}};
-    ExecuteTestCase(xDtype, yDtype, yScaleDtype, xShape, yShape, yScaleShape,
-                    1.0f, 0.0f, false, -1, 36, "rint", ge::GRAPH_SUCCESS);
+    ExecuteTestCase(xDtype, yDtype, yScaleDtype, xShape, yShape, yScaleShape, 1.0f, 0.0f, false, -1, 36, "rint",
+                    ge::GRAPH_SUCCESS);
 }
 
 TEST_F(SituMxQuantTilingTest, test_tiling_error_invalid_beta)
@@ -209,8 +208,8 @@ TEST_F(SituMxQuantTilingTest, test_tiling_error_invalid_beta)
     gert::StorageShape xShape = {{8, 128, 8192}, {8, 128, 8192}};
     gert::StorageShape yShape = {{8, 128, 4096}, {8, 128, 4096}};
     gert::StorageShape yScaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
-    ExecuteTestCase(xDtype, yDtype, yScaleDtype, xShape, yShape, yScaleShape,
-                    0.0f, 0.0f, false, -1, 36, "rint", ge::GRAPH_FAILED);
+    ExecuteTestCase(xDtype, yDtype, yScaleDtype, xShape, yShape, yScaleShape, 0.0f, 0.0f, false, -1, 36, "rint",
+                    ge::GRAPH_FAILED);
 }
 
 TEST_F(SituMxQuantTilingTest, test_tiling_error_invalid_dst_type)
@@ -221,8 +220,8 @@ TEST_F(SituMxQuantTilingTest, test_tiling_error_invalid_dst_type)
     gert::StorageShape xShape = {{8, 128, 8192}, {8, 128, 8192}};
     gert::StorageShape yShape = {{8, 128, 4096}, {8, 128, 4096}};
     gert::StorageShape yScaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
-    ExecuteTestCase(xDtype, yDtype, yScaleDtype, xShape, yShape, yScaleShape,
-                    1.0f, 0.0f, false, -1, 99, "rint", ge::GRAPH_FAILED);
+    ExecuteTestCase(xDtype, yDtype, yScaleDtype, xShape, yShape, yScaleShape, 1.0f, 0.0f, false, -1, 99, "rint",
+                    ge::GRAPH_FAILED);
 }
 
 TEST_F(SituMxQuantTilingTest, test_tiling_error_fp8_invalid_round_mode)
@@ -233,6 +232,6 @@ TEST_F(SituMxQuantTilingTest, test_tiling_error_fp8_invalid_round_mode)
     gert::StorageShape xShape = {{8, 128, 8192}, {8, 128, 8192}};
     gert::StorageShape yShape = {{8, 128, 4096}, {8, 128, 4096}};
     gert::StorageShape yScaleShape = {{8, 128, 64, 2}, {8, 128, 64, 2}};
-    ExecuteTestCase(xDtype, yDtype, yScaleDtype, xShape, yShape, yScaleShape,
-                    1.0f, 0.0f, false, -1, 36, "floor", ge::GRAPH_FAILED);
+    ExecuteTestCase(xDtype, yDtype, yScaleDtype, xShape, yShape, yScaleShape, 1.0f, 0.0f, false, -1, 36, "floor",
+                    ge::GRAPH_FAILED);
 }

@@ -52,7 +52,10 @@ class SituMxQuantOpBuilder(OpBuilder):
             dst_type: int = 36,
             round_mode: str = "rint",
         ) -> Tuple[torch.Tensor, torch.Tensor]:
-            torch._check(x.dim() >= 1, lambda: f"x must be at least 1-dimensional, but got {x.dim()}-d")
+            torch._check(
+                x.dim() >= 1,
+                lambda: f"x must be at least 1-dimensional, but got {x.dim()}-d",
+            )
             torch._check(
                 x.shape[-1] % 2 == 0,
                 lambda: f"x last dim must be even, but got {x.shape[-1]}",
@@ -61,14 +64,18 @@ class SituMxQuantOpBuilder(OpBuilder):
                 x.dtype in (torch.float16, torch.bfloat16),
                 lambda: f"x dtype must be float16 or bfloat16, but got {x.dtype}",
             )
-            torch._check(beta > 0.0, lambda: f"beta must be greater than 0, but got {beta}")
+            torch._check(
+                beta > 0.0, lambda: f"beta must be greater than 0, but got {beta}"
+            )
             torch._check(
                 dst_type in (35, 36),
                 lambda: f"dst_type must be 36(E4M3FN) or 35(E5M2), but got {dst_type}",
             )
             torch._check(
                 round_mode in ("rint", "round", "floor"),
-                lambda: f"round_mode must be 'rint', 'round' or 'floor', but got {round_mode}",
+                lambda: (
+                    f"round_mode must be 'rint', 'round' or 'floor', but got {round_mode}"
+                ),
             )
             torch._check(
                 round_mode == "rint",
@@ -80,7 +87,9 @@ class SituMxQuantOpBuilder(OpBuilder):
 
             block_size = 32
             align_num = 2
-            y_axis_size = (y_shape[-1] + align_num * block_size - 1) // (align_num * block_size)
+            y_axis_size = (y_shape[-1] + align_num * block_size - 1) // (
+                align_num * block_size
+            )
             y_scale_shape = y_shape[:-1] + [y_axis_size, align_num]
 
             if dst_type == 35:
@@ -88,7 +97,9 @@ class SituMxQuantOpBuilder(OpBuilder):
             else:
                 y_dtype = torch.float8_e4m3fn
             y = torch.empty(y_shape, dtype=y_dtype, device="meta")
-            y_scale = torch.empty(y_scale_shape, dtype=torch.float8_e8m0fnu, device="meta")
+            y_scale = torch.empty(
+                y_scale_shape, dtype=torch.float8_e8m0fnu, device="meta"
+            )
             return y, y_scale
 
 
@@ -109,4 +120,6 @@ def situ_mx_quant(
     NPU 上的 SituMxQuant — 融合 Situ 激活和 MX 量化
     """
     op_module = situ_mx_quant_builder.load()
-    return op_module.situ_mx_quant(x, beta, linear_beta, activate_left, dst_type, round_mode)
+    return op_module.situ_mx_quant(
+        x, beta, linear_beta, activate_left, dst_type, round_mode
+    )

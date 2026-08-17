@@ -77,8 +77,8 @@ graphStatus InferShapeForSituMxQuant(gert::InferShapeContext* context)
     int64_t lastDimIdx = xRank - 1;
     int64_t axisNorm = (*axis >= 0) ? static_cast<int64_t>(*axis) : static_cast<int64_t>(*axis + xRank);
     OP_CHECK_IF(axisNorm != lastDimIdx,
-                OP_LOGE(context->GetNodeName(), "axis must be -1 (last axis), but got axis=%ld (normalized=%ld)",
-                        *axis, axisNorm),
+                OP_LOGE(context->GetNodeName(), "axis must be -1 (last axis), but got axis=%ld (normalized=%ld)", *axis,
+                        axisNorm),
                 return ge::GRAPH_FAILED);
 
     // Validate last dimension is divisible by 2

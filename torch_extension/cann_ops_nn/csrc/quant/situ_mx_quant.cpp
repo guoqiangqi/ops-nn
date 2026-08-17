@@ -18,8 +18,8 @@ namespace quant {
 constexpr int64_t DST_TYPE_E4M3FN = 36;
 constexpr int64_t DST_TYPE_E5M2 = 35;
 
-std::tuple<at::Tensor, at::Tensor> situ_mx_quant(const at::Tensor& x, double beta, double linearBeta,
-                                                 bool activateLeft, int64_t dstType, const std::string& roundMode)
+std::tuple<at::Tensor, at::Tensor> situ_mx_quant(const at::Tensor& x, double beta, double linearBeta, bool activateLeft,
+                                                 int64_t dstType, const std::string& roundMode)
 {
     TORCH_CHECK(x.device().type() == at::kPrivateUse1, "x must be on NPU device");
     TORCH_CHECK(x.dim() >= 1, "x must be at least 1-dimensional, but got ", x.dim());
@@ -44,8 +44,8 @@ std::tuple<at::Tensor, at::Tensor> situ_mx_quant(const at::Tensor& x, double bet
     yScaleShape.push_back(alignNum);
 
     // Determine torch dtypes for output tensors
-    at::ScalarType yScalarType = (dstType == DST_TYPE_E5M2) ? at::ScalarType::Float8_e5m2
-                                                            : at::ScalarType::Float8_e4m3fn;
+    at::ScalarType yScalarType = (dstType == DST_TYPE_E5M2) ? at::ScalarType::Float8_e5m2 :
+                                                              at::ScalarType::Float8_e4m3fn;
     at::ScalarType yScaleScalarType = at::ScalarType::Float8_e8m0fnu;
 
     at::Tensor y = at::empty(yShape, x.options().dtype(yScalarType));

@@ -68,12 +68,22 @@ if _TORCHAIR_AVAILABLE:
             outputs=["y", "y_scale"],
             ir=IrDef("DequantSituQuant")
             .input("x", "DT_INT8", "DT_INT32", "DT_BF16", "DT_FLOAT16")
-            .optional_input("weight_scale", "DT_FLOAT", "DT_FLOAT", "DT_FLOAT", "DT_FLOAT")
-            .optional_input("activation_scale", "DT_FLOAT", "DT_FLOAT", "DT_FLOAT", "DT_FLOAT")
+            .optional_input(
+                "weight_scale", "DT_FLOAT", "DT_FLOAT", "DT_FLOAT", "DT_FLOAT"
+            )
+            .optional_input(
+                "activation_scale", "DT_FLOAT", "DT_FLOAT", "DT_FLOAT", "DT_FLOAT"
+            )
             .optional_input("bias", "DT_FLOAT", "DT_FLOAT", "DT_FLOAT", "DT_FLOAT")
-            .optional_input("quant_scale", "DT_FLOAT", "DT_FLOAT", "DT_FLOAT", "DT_FLOAT")
-            .optional_input("quant_offset", "DT_FLOAT", "DT_FLOAT", "DT_FLOAT", "DT_FLOAT")
-            .optional_input("group_index", "DT_INT64", "DT_INT64", "DT_INT64", "DT_INT64")
+            .optional_input(
+                "quant_scale", "DT_FLOAT", "DT_FLOAT", "DT_FLOAT", "DT_FLOAT"
+            )
+            .optional_input(
+                "quant_offset", "DT_FLOAT", "DT_FLOAT", "DT_FLOAT", "DT_FLOAT"
+            )
+            .optional_input(
+                "group_index", "DT_INT64", "DT_INT64", "DT_INT64", "DT_INT64"
+            )
             .attr("beta", attr.Float(4.0))
             .attr("linear_beta", attr.Float(25.0))
             .attr("activate_left", attr.Bool(True))

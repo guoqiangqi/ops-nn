@@ -54,7 +54,7 @@ constexpr int64_t BASE_DIM1 = 256; // basic block size for last axis
 
 const set<ge::DataType> INPUT_SUPPORT_DTYPE_SET = {ge::DT_FLOAT16, ge::DT_BF16};
 const set<ge::DataType> Y_SUPPORT_DTYPE_SET = {ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2, ge::DT_FLOAT8_E4M3FN,
-                                                ge::DT_FLOAT8_E5M2};
+                                               ge::DT_FLOAT8_E5M2};
 const set<ge::DataType> SCALE_SUPPORT_DTYPE_SET = {ge::DT_FLOAT8_E8M0};
 
 // ==================== Helper Functions ====================
@@ -133,8 +133,10 @@ ge::graphStatus SituMxQuantRegbaseTiling::ParseAttrs()
     attrParam_.dstType = (attrDstType != nullptr) ? static_cast<int64_t>(*attrDstType) : DTYPE_40;
     OP_CHECK_IF((attrParam_.dstType != DTYPE_35) && (attrParam_.dstType != DTYPE_36) &&
                     (attrParam_.dstType != DTYPE_40) && (attrParam_.dstType != DTYPE_41),
-                OP_LOGE(context_->GetNodeName(), "Invalid dstType: %ld, only 35(E5M2), 36(E4M3FN), "
-                        "40(E2M1), 41(E1M2) supported.", attrParam_.dstType),
+                OP_LOGE(context_->GetNodeName(),
+                        "Invalid dstType: %ld, only 35(E5M2), 36(E4M3FN), "
+                        "40(E2M1), 41(E1M2) supported.",
+                        attrParam_.dstType),
                 return ge::GRAPH_FAILED);
 
     // Parse round_mode
@@ -154,11 +156,11 @@ ge::graphStatus SituMxQuantRegbaseTiling::ParseAttrs()
     }
 
     // FP8 output only supports rint
-    OP_CHECK_IF((attrParam_.dstType == DTYPE_35 || attrParam_.dstType == DTYPE_36) &&
-                    (roundModeEnum != RoundModeList::MODE_RINT),
-                OP_LOGE(context_->GetNodeName(), "FP8 output requires round_mode=rint, but got %s.",
-                        roundModeStr.c_str()),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (attrParam_.dstType == DTYPE_35 || attrParam_.dstType == DTYPE_36) &&
+            (roundModeEnum != RoundModeList::MODE_RINT),
+        OP_LOGE(context_->GetNodeName(), "FP8 output requires round_mode=rint, but got %s.", roundModeStr.c_str()),
+        return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -166,10 +168,11 @@ ge::graphStatus SituMxQuantRegbaseTiling::ParseAttrs()
 ge::graphStatus SituMxQuantRegbaseTiling::ValidateInput()
 {
     auto xDtype = context_->GetInputDesc(0)->GetDataType();
-    OP_CHECK_IF((INPUT_SUPPORT_DTYPE_SET.find(xDtype) == INPUT_SUPPORT_DTYPE_SET.end()),
-                OP_LOGE(context_->GetNodeName(), "Input x dtype %d is not supported. Only FLOAT16 and BF16 are supported.",
-                        static_cast<int>(xDtype)),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (INPUT_SUPPORT_DTYPE_SET.find(xDtype) == INPUT_SUPPORT_DTYPE_SET.end()),
+        OP_LOGE(context_->GetNodeName(), "Input x dtype %d is not supported. Only FLOAT16 and BF16 are supported.",
+                static_cast<int>(xDtype)),
+        return ge::GRAPH_FAILED);
     inputInfo_.xDtype = xDtype;
 
     auto xShape = context_->GetInputShape(0);
@@ -177,16 +180,16 @@ ge::graphStatus SituMxQuantRegbaseTiling::ValidateInput()
     int64_t dimNum = static_cast<int64_t>(xShape->GetStorageShape().GetDimNum());
     OP_LOGI(context_->GetNodeName(), "Input x shape = %s", Shape2String(xShape->GetStorageShape()).c_str());
     int64_t xSize = xShape->GetStorageShape().GetShapeSize();
-    OP_CHECK_IF((dimNum < 1 || xSize == 0),
-                OP_LOGE(context_->GetNodeName(), "rank of x must >= 1, but is %ld, and not support empty tensor",
-                        dimNum),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (dimNum < 1 || xSize == 0),
+        OP_LOGE(context_->GetNodeName(), "rank of x must >= 1, but is %ld, and not support empty tensor", dimNum),
+        return ge::GRAPH_FAILED);
     inputInfo_.dimNum = dimNum;
     inputInfo_.inputDim2 = xShape->GetStorageShape().GetDim(dimNum - 1);
-    OP_CHECK_IF((inputInfo_.inputDim2 % CONST_TWO != 0),
-                OP_LOGE(context_->GetNodeName(), "Last dimension must be divisible by 2, but got %ld.",
-                        inputInfo_.inputDim2),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (inputInfo_.inputDim2 % CONST_TWO != 0),
+        OP_LOGE(context_->GetNodeName(), "Last dimension must be divisible by 2, but got %ld.", inputInfo_.inputDim2),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -198,16 +201,15 @@ ge::graphStatus SituMxQuantRegbaseTiling::ValidateOutput()
                 return ge::GRAPH_FAILED);
     outputInfo_.yDtype = yDtype;
     OP_CHECK_IF((static_cast<int64_t>(outputInfo_.yDtype) != attrParam_.dstType),
-                OP_LOGE(context_->GetNodeName(),
-                        "attr dst_type(%ld) does not match output y dtype(%ld)",
+                OP_LOGE(context_->GetNodeName(), "attr dst_type(%ld) does not match output y dtype(%ld)",
                         attrParam_.dstType, static_cast<int64_t>(outputInfo_.yDtype)),
                 return ge::GRAPH_FAILED);
 
     auto yScaleDtype = context_->GetOutputDesc(1)->GetDataType();
-    OP_CHECK_IF((SCALE_SUPPORT_DTYPE_SET.find(yScaleDtype) == SCALE_SUPPORT_DTYPE_SET.end()),
-                OP_LOGE(context_->GetNodeName(), "Output y_scale dtype %d is not supported.",
-                        static_cast<int>(yScaleDtype)),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (SCALE_SUPPORT_DTYPE_SET.find(yScaleDtype) == SCALE_SUPPORT_DTYPE_SET.end()),
+        OP_LOGE(context_->GetNodeName(), "Output y_scale dtype %d is not supported.", static_cast<int>(yScaleDtype)),
+        return ge::GRAPH_FAILED);
     outputInfo_.yScaleDtype = yScaleDtype;
     return ge::GRAPH_SUCCESS;
 }
@@ -228,8 +230,7 @@ ge::graphStatus SituMxQuantRegbaseTiling::PreProcess()
     // FP4 output requires even last dim
     if (attrParam_.dstType == DTYPE_40 || attrParam_.dstType == DTYPE_41) {
         OP_CHECK_IF((outputInfo_.outputDim2 % CONST_TWO != 0),
-                    OP_LOGE(context_->GetNodeName(),
-                            "When dst_type is FP4, output last dim must be even, but got %ld.",
+                    OP_LOGE(context_->GetNodeName(), "When dst_type is FP4, output last dim must be even, but got %ld.",
                             outputInfo_.outputDim2),
                     return ge::GRAPH_FAILED);
     }
@@ -242,8 +243,8 @@ ge::graphStatus SituMxQuantRegbaseTiling::PreProcess()
     inputInfo_.inputDim1 = inDim1;
     outputInfo_.outputDim1 = inDim1; // same as input since only last dim is halved
 
-    OP_LOGI(context_->GetNodeName(), "3D view: dim1=%ld, dim2=%ld(2H), outputDim2=%ld(H)",
-            inputInfo_.inputDim1, inputInfo_.inputDim2, outputInfo_.outputDim2);
+    OP_LOGI(context_->GetNodeName(), "3D view: dim1=%ld, dim2=%ld(2H), outputDim2=%ld(H)", inputInfo_.inputDim1,
+            inputInfo_.inputDim2, outputInfo_.outputDim2);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -334,8 +335,8 @@ void SituMxQuantRegbaseTiling::SetTilingKeyAndCore()
     hasLinearBeta_ = attrParam_.hasLinearBeta ? TPL_HAS_LINEAR_BETA : TPL_NO_LINEAR_BETA;
 
     int64_t tilingKey = GET_TPL_TILING_KEY(hasLinearBeta_, roundMode_);
-    OP_LOGI(context_->GetNodeName(), "hasLinearBeta=%lu, roundMode=%lu, tilingKey=%ld",
-            hasLinearBeta_, roundMode_, tilingKey);
+    OP_LOGI(context_->GetNodeName(), "hasLinearBeta=%lu, roundMode=%lu, tilingKey=%ld", hasLinearBeta_, roundMode_,
+            tilingKey);
     context_->SetTilingKey(tilingKey);
     context_->SetBlockDim(tilingData_->usedCoreNum);
 }
@@ -346,10 +347,9 @@ void SituMxQuantRegbaseTiling::PrintTilingData() const
             "TilingData: usedCoreNum=%ld, inputDim1=%ld, inputDim2=%ld, dimNBlockNum=%ld, "
             "maxBasicNumUbDim2=%ld, maxBasicNumUbDim1=%ld, nCoreNum=%ld, mCorePerB=%ld, "
             "beta=%f, linearBeta=%f, hasLinearBeta=%ld",
-            tilingData_->usedCoreNum, tilingData_->inputDim1, tilingData_->inputDim2,
-            tilingData_->dimNBlockNum, tilingData_->maxBasicNumUbDim2, tilingData_->maxBasicNumUbDim1,
-            tilingData_->nCoreNum, tilingData_->mCorePerB, tilingData_->beta, tilingData_->linearBeta,
-            tilingData_->hasLinearBeta);
+            tilingData_->usedCoreNum, tilingData_->inputDim1, tilingData_->inputDim2, tilingData_->dimNBlockNum,
+            tilingData_->maxBasicNumUbDim2, tilingData_->maxBasicNumUbDim1, tilingData_->nCoreNum,
+            tilingData_->mCorePerB, tilingData_->beta, tilingData_->linearBeta, tilingData_->hasLinearBeta);
 }
 
 // ==================== Entry Functions ====================
@@ -358,20 +358,20 @@ ge::graphStatus Tiling4SituMxQuant(gert::TilingContext* context)
     OP_LOGD(context->GetNodeName(), "Begin to do Tiling4SituMxQuant");
     SituMxQuantRegbaseTiling tiling(context);
 
-    OP_CHECK_IF(tiling.GetNpuInfo() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "GetNpuInfo failed"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(tiling.ParseAttrs() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "ParseAttrs failed"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(tiling.ValidateInput() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "ValidateInput failed"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(tiling.ValidateOutput() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "ValidateOutput failed"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(tiling.PreProcess() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "PreProcess failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tiling.GetNpuInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "GetNpuInfo failed"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tiling.ParseAttrs() != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "ParseAttrs failed"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tiling.ValidateInput() != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "ValidateInput failed"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tiling.ValidateOutput() != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "ValidateOutput failed"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tiling.PreProcess() != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "PreProcess failed"),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(tiling.CalculateTiling() != ge::GRAPH_SUCCESS,
                 OP_LOGE(context->GetNodeName(), "CalculateTiling failed"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(tiling.FillTilingData() != ge::GRAPH_SUCCESS,
-                OP_LOGE(context->GetNodeName(), "FillTilingData failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tiling.FillTilingData() != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "FillTilingData failed"),
+                return ge::GRAPH_FAILED);
     tiling.SetTilingKeyAndCore();
     tiling.PrintTilingData();
 
@@ -387,14 +387,9 @@ ge::graphStatus Tiling4SituMxQuant(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus TilingPrepare4SituMxQuant(gert::TilingParseContext* context)
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus TilingPrepare4SituMxQuant(gert::TilingParseContext* context) { return ge::GRAPH_SUCCESS; }
 
 // ==================== Registration ====================
-IMPL_OP_OPTILING(SituMxQuant)
-    .Tiling(Tiling4SituMxQuant)
-    .TilingParse<SituMxQuantCompileInfo>(TilingPrepare4SituMxQuant);
+IMPL_OP_OPTILING(SituMxQuant).Tiling(Tiling4SituMxQuant).TilingParse<SituMxQuantCompileInfo>(TilingPrepare4SituMxQuant);
 
 } // namespace optiling

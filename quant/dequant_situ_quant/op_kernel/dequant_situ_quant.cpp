@@ -31,10 +31,10 @@ using namespace AscendC;
 #define DSQ_BF16_DYNAMIC 40000
 #define DSQ_FP16_DYNAMIC 50000
 
-extern "C" __global__ __aicore__ void dequant_situ_quant(
-    GM_ADDR xGM, GM_ADDR weightScaleGM, GM_ADDR activationScaleGM, GM_ADDR biasGM,
-    GM_ADDR quantScaleGM, GM_ADDR quantOffsetGM, GM_ADDR groupIndexGM,
-    GM_ADDR yGM, GM_ADDR yScaleGM, GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void dequant_situ_quant(GM_ADDR xGM, GM_ADDR weightScaleGM, GM_ADDR activationScaleGM,
+                                                         GM_ADDR biasGM, GM_ADDR quantScaleGM, GM_ADDR quantOffsetGM,
+                                                         GM_ADDR groupIndexGM, GM_ADDR yGM, GM_ADDR yScaleGM,
+                                                         GM_ADDR workspace, GM_ADDR tiling)
 {
 #if (ORIG_DTYPE_X == DT_INT8)
     if (workspace == nullptr) {

@@ -129,9 +129,8 @@ public:
 protected:
     __aicore__ inline void InitUbBuffer()
     {
-        int64_t alignColNum = curColNum_ == Align(curColNum_, sizeof(int8_t)) ?
-                                  curColNum_ :
-                                  Align(curColNum_, sizeof(int8_t));
+        int64_t alignColNum = curColNum_ == Align(curColNum_, sizeof(int8_t)) ? curColNum_ :
+                                                                                Align(curColNum_, sizeof(int8_t));
         int64_t alignInDimy = alignColNum * SWI_FACTOR;
 
         pipe_->InitBuffer(inQueueX_, DB_BUFFER, alignInDimy * sizeof(int8_t));
@@ -321,13 +320,11 @@ protected:
         BinaryRepeatParams divParams(1, 0, 1, 8, 0, 8);
 
         if (fullReps > 0) {
-            Div(sigmoidResult, onesBlock, denomTmp, maskFp32,
-                static_cast<uint8_t>(fullReps), divParams);
+            Div(sigmoidResult, onesBlock, denomTmp, maskFp32, static_cast<uint8_t>(fullReps), divParams);
             PipeBarrier<PIPE_V>();
         }
         if (remainder > 0) {
-            Div(sigmoidResult[fullReps * maskFp32], onesBlock,
-                denomTmp[fullReps * maskFp32], remainder, 1, divParams);
+            Div(sigmoidResult[fullReps * maskFp32], onesBlock, denomTmp[fullReps * maskFp32], remainder, 1, divParams);
             PipeBarrier<PIPE_V>();
         }
 
@@ -466,14 +463,12 @@ protected:
 
         if (likely(repsFp32 > 1)) {
             if (repsFp32 - 1 > MAX_REPEAT) {
-                Max(tempRes, tempRes[ELEM_PER_REP_FP32], tempRes, ELEM_PER_REP_FP32, MAX_REPEAT,
-                    {1, 1, 1, 0, 8, 0});
+                Max(tempRes, tempRes[ELEM_PER_REP_FP32], tempRes, ELEM_PER_REP_FP32, MAX_REPEAT, {1, 1, 1, 0, 8, 0});
                 PipeBarrier<PIPE_V>();
                 Max(tempRes, tempRes[ELEM_PER_REP_FP32 * MAX_REPEAT], tempRes, ELEM_PER_REP_FP32,
                     repsFp32 - MAX_REPEAT - 1, {1, 1, 1, 0, 8, 0});
             } else {
-                Max(tempRes, tempRes[ELEM_PER_REP_FP32], tempRes, ELEM_PER_REP_FP32, repsFp32 - 1,
-                    {1, 1, 1, 0, 8, 0});
+                Max(tempRes, tempRes[ELEM_PER_REP_FP32], tempRes, ELEM_PER_REP_FP32, repsFp32 - 1, {1, 1, 1, 0, 8, 0});
             }
             PipeBarrier<PIPE_V>();
         }
@@ -596,7 +591,8 @@ protected:
         return scaleVal;
     }
 
-    __aicore__ inline void DynamicQuantizeAndOutput(int64_t rowIdx, float scaleVal, int64_t colLoops, int64_t lastColNum)
+    __aicore__ inline void DynamicQuantizeAndOutput(int64_t rowIdx, float scaleVal, int64_t colLoops,
+                                                    int64_t lastColNum)
     {
         float invScale = 1.0f / scaleVal;
 
@@ -732,9 +728,9 @@ class DequantSituQuantK3Kernel {
 public:
     __aicore__ inline explicit DequantSituQuantK3Kernel(TPipe* pipe) : pipe_(pipe) {}
 
-    __aicore__ inline void Init(
-        GM_ADDR x, GM_ADDR weightScale, GM_ADDR activationScale, GM_ADDR bias, GM_ADDR groupIndex,
-        GM_ADDR y, GM_ADDR yScale, const DequantSituQuantTilingData* tilingData)
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR weightScale, GM_ADDR activationScale, GM_ADDR bias,
+                                GM_ADDR groupIndex, GM_ADDR y, GM_ADDR yScale,
+                                const DequantSituQuantTilingData* tilingData)
     {
         tilingData_ = tilingData;
         blockIdx_ = GetBlockIdx();
@@ -799,8 +795,9 @@ public:
         for (int64_t expertIdx = 0; expertIdx < expertNum_ && groupOffset < rowLen_; ++expertIdx) {
             const int64_t requestedRows = groupIndexGm_.GetValue(expertIdx);
             const int64_t remainingRows = rowLen_ - groupOffset;
-            const int64_t groupRows = requestedRows <= 0 ? 0 :
-                (requestedRows > remainingRows ? remainingRows : requestedRows);
+            const int64_t groupRows = requestedRows <= 0 ?
+                                          0 :
+                                          (requestedRows > remainingRows ? remainingRows : requestedRows);
             if (groupRows > 0) {
                 ProcessGroup(expertIdx, groupRows, groupOffset);
                 groupOffset += groupRows;
@@ -816,8 +813,8 @@ private:
         if (localGroupOffset >= groupRows) {
             return;
         }
-        const int64_t localRows =
-            groupRows - localGroupOffset < rowsPerCore ? groupRows - localGroupOffset : rowsPerCore;
+        const int64_t localRows = groupRows - localGroupOffset < rowsPerCore ? groupRows - localGroupOffset :
+                                                                               rowsPerCore;
         const int64_t firstRow = groupOffset + localGroupOffset;
 
         if constexpr (std::is_same_v<XType, int32_t>) {
@@ -995,12 +992,11 @@ private:
             PipeBarrier<PIPE_V>();
         }
         uint32_t mask = vectorCycles > 0 ? K3_MASK_FP32 : outputWidth_;
-        WholeReduceMax(temp, temp, mask, 1, K3_MASK_BLK_STRIDE, 1, K3_MASK_BLK_STRIDE,
-                       ReduceOrder::ORDER_ONLY_VALUE);
+        WholeReduceMax(temp, temp, mask, 1, K3_MASK_BLK_STRIDE, 1, K3_MASK_BLK_STRIDE, ReduceOrder::ORDER_ONLY_VALUE);
     }
 
-    __aicore__ inline void CastFloatToInt8(
-        const LocalTensor<float>& src, LocalTensor<float>& temp, LocalTensor<int8_t>& dst)
+    __aicore__ inline void CastFloatToInt8(const LocalTensor<float>& src, LocalTensor<float>& temp,
+                                           LocalTensor<int8_t>& dst)
     {
         LocalTensor<int32_t> tempInt32 = temp[outputWidth_].ReinterpretCast<int32_t>();
         Cast(tempInt32, src, RoundMode::CAST_RINT, outputWidth_);

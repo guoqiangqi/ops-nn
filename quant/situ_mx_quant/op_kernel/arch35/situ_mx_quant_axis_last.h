@@ -83,8 +83,8 @@ private:
 
 template <typename T, typename U, bool hasLinearBeta, RoundMode roundMode>
 __aicore__ inline void SituMxQuantAxisLast<T, U, hasLinearBeta, roundMode>::Init(
-    GM_ADDR x, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
-    const SituMxQuantTilingData* __restrict tilingData, AscendC::TPipe* pipe)
+    GM_ADDR x, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace, const SituMxQuantTilingData* __restrict tilingData,
+    AscendC::TPipe* pipe)
 {
 #if (__NPU_ARCH__ == 3510)
     AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(0);
@@ -199,8 +199,9 @@ __aicore__ inline void SituMxQuantAxisLast<T, U, hasLinearBeta, roundMode>::Proc
 }
 
 template <typename T, typename U, bool hasLinearBeta, RoundMode roundMode>
-__aicore__ inline void SituMxQuantAxisLast<T, U, hasLinearBeta, roundMode>::Compute(
-    int64_t dim0OnceSize, int64_t dim1OnceSize, int64_t dim1AlignSize)
+__aicore__ inline void SituMxQuantAxisLast<T, U, hasLinearBeta, roundMode>::Compute(int64_t dim0OnceSize,
+                                                                                    int64_t dim1OnceSize,
+                                                                                    int64_t dim1AlignSize)
 {
     LocalTensor<T> xlocal = inQuex_.DeQue<T>();
     auto x1UbAddr = (__ubuf__ T*)xlocal.GetPhyAddr();
@@ -220,8 +221,8 @@ __aicore__ inline void SituMxQuantAxisLast<T, U, hasLinearBeta, roundMode>::Comp
     auto situUbAddr = (__ubuf__ T*)situUb.GetPhyAddr();
 
     // Step 1: Situ activation
-    ComputeVfSitu<T, hasLinearBeta>(gateUbAddr, upUbAddr, situUbAddr, dim0OnceSize, dim1OnceSize, dim1AlignSize,
-                                    beta_, invBeta_, linearBeta_, invLinearBeta_);
+    ComputeVfSitu<T, hasLinearBeta>(gateUbAddr, upUbAddr, situUbAddr, dim0OnceSize, dim1OnceSize, dim1AlignSize, beta_,
+                                    invBeta_, linearBeta_, invLinearBeta_);
     inQuex_.FreeTensor(xlocal);
 
     // Step 2: MxQuant - extract max exponent per 32-element block
@@ -264,8 +265,10 @@ __aicore__ inline void SituMxQuantAxisLast<T, U, hasLinearBeta, roundMode>::Comp
 }
 
 template <typename T, typename U, bool hasLinearBeta, RoundMode roundMode>
-__aicore__ inline void SituMxQuantAxisLast<T, U, hasLinearBeta, roundMode>::CopyIn(
-    int64_t rowOffset, int64_t colBlockStart, int64_t dim0OnceSize, int64_t dim1OnceSize)
+__aicore__ inline void SituMxQuantAxisLast<T, U, hasLinearBeta, roundMode>::CopyIn(int64_t rowOffset,
+                                                                                   int64_t colBlockStart,
+                                                                                   int64_t dim0OnceSize,
+                                                                                   int64_t dim1OnceSize)
 {
     LocalTensor<T> xlocal = inQuex_.AllocTensor<T>();
     DataCopyExtParams copyInParam = {0, 0, 0, 0, 0};

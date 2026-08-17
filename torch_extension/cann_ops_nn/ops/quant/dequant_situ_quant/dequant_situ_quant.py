@@ -44,7 +44,7 @@ class DequantSituQuantOpBuilder(OpBuilder):
             "float beta=4.0, "
             "float linear_beta=25.0, "
             "bool activate_left=True, "
-            "str quant_type=\"dynamic\""
+            'str quant_type="dynamic"'
             ") -> (Tensor y, Tensor y_scale)"
         )
 
@@ -70,13 +70,25 @@ class DequantSituQuantOpBuilder(OpBuilder):
             is_fp16 = x.dtype == torch.float16
             torch._check(
                 is_int8 or is_int32 or is_bf16 or is_fp16,
-                lambda: f"x dtype must be int8, int32, bfloat16, or float16, but got {x.dtype}",
+                lambda: (
+                    f"x dtype must be int8, int32, bfloat16, or float16, but got {x.dtype}"
+                ),
             )
 
             if is_int8:
-                torch._check(x.dim() >= 2, lambda: f"x must be at least 2-dimensional for int8, but got {x.dim()}-d")
+                torch._check(
+                    x.dim() >= 2,
+                    lambda: (
+                        f"x must be at least 2-dimensional for int8, but got {x.dim()}-d"
+                    ),
+                )
             else:
-                torch._check(x.dim() == 2, lambda: f"x must be 2-dimensional for int32/bfloat16, but got {x.dim()}-d")
+                torch._check(
+                    x.dim() == 2,
+                    lambda: (
+                        f"x must be 2-dimensional for int32/bfloat16, but got {x.dim()}-d"
+                    ),
+                )
 
             torch._check(
                 x.shape[-1] % 2 == 0,
@@ -118,7 +130,15 @@ def dequant_situ_quant(
     """
     op_module = dequant_situ_quant_builder.load()
     return op_module.dequant_situ_quant(
-        x, weight_scale, activation_scale, bias,
-        quant_scale, quant_offset, group_index,
-        beta, linear_beta, activate_left, quant_type,
+        x,
+        weight_scale,
+        activation_scale,
+        bias,
+        quant_scale,
+        quant_offset,
+        group_index,
+        beta,
+        linear_beta,
+        activate_left,
+        quant_type,
     )

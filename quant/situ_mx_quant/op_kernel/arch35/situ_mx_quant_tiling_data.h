@@ -29,15 +29,15 @@ struct SituMxQuantTilingData {
     int64_t inputDim2;
 
     // Block distribution
-    int64_t dimNBlockNum;       // CeilDiv(N, 256)
+    int64_t dimNBlockNum; // CeilDiv(N, 256)
 
     // Memory allocation parameters
-    int64_t maxBasicNumUbDim2;  // UB 内最大列方向 block 数
-    int64_t maxBasicNumUbDim1;  // UB 内最大行数
+    int64_t maxBasicNumUbDim2; // UB 内最大列方向 block 数
+    int64_t maxBasicNumUbDim1; // UB 内最大行数
 
     // Core grid distribution
-    int64_t nCoreNum;           // cores in N direction
-    int64_t mCorePerB;          // M-cores per batch
+    int64_t nCoreNum;  // cores in N direction
+    int64_t mCorePerB; // M-cores per batch
 
     // Inter-core split parameters
     int64_t frontCoreNum;
@@ -47,6 +47,6 @@ struct SituMxQuantTilingData {
     int64_t activateLeft;
     float beta;
     float linearBeta;
-    int64_t hasLinearBeta;      // 0 or 1
+    int64_t hasLinearBeta; // 0 or 1
 };
 #endif // SITU_MX_QUANT_TILING_DATA_H
