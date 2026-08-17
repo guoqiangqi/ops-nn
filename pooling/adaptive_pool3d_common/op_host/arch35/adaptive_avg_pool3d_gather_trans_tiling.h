@@ -35,6 +35,8 @@ struct GatherTransInfo {
     uint64_t availableUbSize{0};
     uint64_t spatialIn{0};
     uint64_t outDHW{0};
+    uint64_t inHW{0};
+    uint64_t outHW{0};
     uint64_t kernelDMax{0};
     uint64_t kernelHMax{0};
     uint64_t kernelWMax{0};
@@ -42,6 +44,11 @@ struct GatherTransInfo {
     uint64_t ncOuter{0};
     uint64_t ncTail{0};
     uint64_t ncBatch{0};
+    uint64_t doFactor{0};
+    uint64_t doOuter{0};
+    uint64_t doTail{0};
+    uint64_t maxDInBlock{0};
+    uint64_t maxDoBlock{0};
     uint64_t tileNum{0};
     uint64_t blockFactor{0};
     uint64_t blockTail{0};
@@ -62,6 +69,10 @@ public:
 
 private:
     uint64_t CalOccupySize(uint64_t ncBatch) const;
+    void CalMaxDInBlock(uint64_t doFactor);
+    void SetDoBlockInfo(uint64_t doFactor);
+    bool IsIndexInRange() const;
+    void CalDoFactor();
     void CalBlockFactor();
     void SetTilingData();
     void PrintTilingData() const;

@@ -141,6 +141,11 @@ public:
     int64_t ncOuter = 1;
     int64_t ncTail = 1;
     int64_t ncBatch = 1;
+    int64_t doFactor = 1; // dOut split: output-D points per block
+    int64_t doOuter = 1;  // number of dOut blocks
+    int64_t doTail = 1;   // last dOut block size
+    int64_t maxDInBlock = 1; // largest input-D span over all dOut blocks
+    int64_t maxDoBlock = 1;  // largest output-D span over all dOut blocks
     int64_t maxInputSize = 1;
     int64_t maxTransSize = 1;
     int64_t maxDimOut = 1;
