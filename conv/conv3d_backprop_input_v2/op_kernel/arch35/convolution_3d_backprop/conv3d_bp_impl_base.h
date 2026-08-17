@@ -146,6 +146,7 @@ public:
         DEFINE_STUCT_FIELD(bool, isLoadB1_);
         DEFINE_STUCT_FIELD(bool, isFreeA1_);
         DEFINE_STUCT_FIELD(bool, isFreeB1_);
+        DEFINE_STUCT_FIELD(uint8_t, curEnableFullLoad_);
         DEFINE_STUCT_FIELD(bool, enableSplitDk_);
         DEFINE_STUCT_FIELD(bool, needComputeFlag_);
         DEFINE_STUCT_FIELD(bool, hasBias_);
