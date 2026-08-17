@@ -51,6 +51,7 @@ const size_t TRANSPOSE_X_INDEX = 1;
 const size_t TRANSPOSE_FILTER_INDEX = 2;
 const size_t BAIS_INDEX = 3;
 const size_t SCALE_INDEX = 4;
+const size_t SCALE1_INDEX = 5;
 const size_t ENABLE_HF32_INDEX = 5;
 const size_t OUTPUT_PADDING_INDEX = 5;
 const size_t OFFSET_X_INDEX = 6;
@@ -166,13 +167,23 @@ protected:
     void PrintTilingSummary();
     bool PrintInputsAttrs(optiling::Conv3DBackpropInputArch35TilingData& tiling);
     void PrintOpAttrs(const std::string& opName, optiling::Conv3DBackpropInputArch35TilingData& tiling);
+    uint32_t GetVectorScaleCount() const
+    {
+        const uint32_t scale0Count =
+            hasScaleFlag_ && runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT) ? 1U : 0U;
+        const uint32_t scale1Count =
+            hasDualOutput_ && hasScale1Flag_ && quantMode1_ == static_cast<uint8_t>(QuantMode::VECTOR_QUANT) ? 1U : 0U;
+        return scale0Count + scale1Count;
+    }
 
     bool a1DbFlag_ = false;
     bool b1DbFlag_ = false;
     bool c0DbFlag_ = false;
     bool hasBiasFlag_ = false;
     bool hasScaleFlag_ = false;
+    bool hasScale1Flag_ = false;
     bool hasDualOutput_ = false;
+    uint8_t quantMode1_ = static_cast<uint8_t>(QuantMode::NO_QUANT);
     uint8_t loadB2Condition_ = 0;
     uint8_t loadB1Condition_ = 0;
     uint8_t kernelSplitMode_ = 0;

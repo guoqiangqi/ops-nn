@@ -64,6 +64,11 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPlatformInfo() { return ge::GRA
 
 void Conv3DDXV2InnerProductTiling::Reset()
 {
+    hasBiasFlag_ = false;
+    hasScaleFlag_ = false;
+    hasScale1Flag_ = false;
+    hasDualOutput_ = false;
+    quantMode1_ = static_cast<uint8_t>(QuantMode::NO_QUANT);
     OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), 1,
                              context_->GetRawTilingData()->GetCapacity()) != EOK,
                     CUBE_INNER_ERR_REPORT(opName_, "Fail to clear tiling data"), return);
@@ -91,6 +96,7 @@ void Conv3DDXV2InnerProductTiling::Reset()
     dxt.set_enableVecTrans(1);
     dxt.set_enableFullLoad(0);
     dxt.set_quantMode(0);
+    dxt.set_quantMode1(0);
     dxt.set_batch(1);
     dxt.set_cin(1);
     dxt.set_cout(1);
@@ -215,14 +221,23 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
 
     auto biasShape = context_->GetOptionalInputShape(BAIS_INDEX);
     auto scaleShape = context_->GetOptionalInputShape(SCALE_INDEX);
+    const auto scale1Shape = opType_ == optiling::OpTypeV2::kExtendConvTranspose ?
+                                 context_->GetOptionalInputShape(SCALE1_INDEX) :
+                                 nullptr;
     hasBiasFlag_ = biasShape != nullptr && biasShape->GetStorageShape().GetShapeSize() != 0;
     hasScaleFlag_ = scaleShape != nullptr && scaleShape->GetStorageShape().GetShapeSize() != 0;
+    hasScale1Flag_ = scale1Shape != nullptr && scale1Shape->GetStorageShape().GetShapeSize() != 0;
     if (hasScaleFlag_) {
         if (scaleShape->GetStorageShape().GetDim(0) == 1) {
             runInfo_.quantMode = static_cast<uint8_t>(QuantMode::SCALAR_QUANT);
         } else {
             runInfo_.quantMode = static_cast<uint8_t>(QuantMode::VECTOR_QUANT);
         }
+    }
+    if (hasScale1Flag_) {
+        quantMode1_ = scale1Shape->GetStorageShape().GetDim(0) == 1 ?
+                          static_cast<uint8_t>(QuantMode::SCALAR_QUANT) :
+                          static_cast<uint8_t>(QuantMode::VECTOR_QUANT);
     }
 
     const auto offset = context_->GetAttrs()->GetAttrPointer<int64_t>(OFFSET_X_INDEX);
@@ -1235,13 +1250,9 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
 
     uint64_t biasSize = 0;
     uint64_t scaleSize = 0;
-    if (hasScaleFlag_ && runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)) {
-        scaleSize = ge::GetSizeByDataType(ge::DT_INT64) * l0Params.baseN;
-        // 双输出时 Kernel 侧会额外 InitBuffer(scale1L1Que_, 1, scaleSize) 占用同等 L1，
-        // Tiling 侧 L1 预算须计入 scale1，否则 LegalProtection 基于不完整预算选块可能越界。
-        if (hasDualOutput_) {
-            scaleSize *= 2U;
-        }
+    const uint32_t vectorScaleCount = GetVectorScaleCount();
+    if (vectorScaleCount != 0U) {
+        scaleSize = ge::GetSizeByDataType(ge::DT_INT64) * l0Params.baseN * vectorScaleCount;
     }
     if (hasBiasFlag_) {
         uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
@@ -1871,6 +1882,7 @@ void Conv3DDXV2InnerProductTiling::SetRunInfoTiling(optiling::Conv3DBackpropInpu
     dxt.set_enRelu(runInfo_.enRelu);
     dxt.set_enRelu1(runInfo_.enRelu1);
     dxt.set_quantMode(runInfo_.quantMode);
+    dxt.set_quantMode1(quantMode1_);
     dxt.set_offsetX(runInfo_.offsetX);
     dxt.set_fixedShiftVal(runInfo_.fixedShiftVal);
 }
@@ -2062,9 +2074,10 @@ void Conv3DDXV2InnerProductTiling::PrintTilingData()
        << " enableVecTrans: " << static_cast<uint32_t>(tiling.get_enableVecTrans())
        << " kSCoutFullLoad: " << tiling.get_kSCoutFullLoad() << " kSUseWorkSpace: " << tiling.get_kSUseWorkSpace()
        << " enableFullLoad: " << static_cast<uint32_t>(tiling.get_enableFullLoad())
-       << " quantMode: " << static_cast<uint32_t>(tiling.get_quantMode()) << " enRelu: " << tiling.get_enRelu()
-       << " dualOutput: " << static_cast<uint32_t>(tiling.get_dualOutput())
-       << " enRelu1: " << static_cast<uint32_t>(tiling.get_enRelu1())
+        << " quantMode: " << static_cast<uint32_t>(tiling.get_quantMode()) << " enRelu: " << tiling.get_enRelu()
+        << " dualOutput: " << static_cast<uint32_t>(tiling.get_dualOutput())
+        << " quantMode1: " << static_cast<uint32_t>(tiling.get_quantMode1())
+        << " enRelu1: " << static_cast<uint32_t>(tiling.get_enRelu1())
        << " enableSplitK: " << static_cast<uint32_t>(tiling.get_enableSplitK())
        << " useUbAccumForSplitK: " << static_cast<uint32_t>(tiling.get_useUbAccumForSplitK())
        << " kSegment: " << tiling.get_kSegment() << " kSegmentTail: " << tiling.get_kSegmentTail()

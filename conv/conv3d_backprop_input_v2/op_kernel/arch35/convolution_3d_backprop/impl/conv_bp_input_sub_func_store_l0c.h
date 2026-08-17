@@ -184,7 +184,8 @@ static __aicore__ inline void LoadL0c2GmRowForKernelSplitHFixPipe(
     LocalTensor<typename Intf::L0cT>& useC1Buf, FixpipeParamsArch3510<CO2Layout::ROW_MAJOR>& fixPipeParams)
 {
     if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
-        self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+        Convolution3DBackprop::GetOutputQuantMode<Intf>(self) ==
+            static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
         uint64_t scaleAddr = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
         Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_ROW_MAJOR>(
             output[dstOffset], useC1Buf[srcOffset], self->ctx.scaleL1Buf_[scaleAddr], fixPipeParams);
