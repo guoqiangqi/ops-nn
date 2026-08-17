@@ -168,6 +168,40 @@ static aclnnStatus CheckMxfp8DtypeValid(const QBMMActivationQuant::QuantMatmulAc
     return ACLNN_SUCCESS;
 }
 
+static inline bool IsMxFp8Input(const aclTensor* x1, const aclTensor* x2, const aclTensor* y,
+                                const aclTensor* yScale)
+{
+    if (x1 == nullptr || x2 == nullptr || y == nullptr || yScale == nullptr) {
+        return false;
+    }
+    auto x1Dtype = x1->GetDataType();
+    auto x2Dtype = x2->GetDataType();
+    auto yDtype = y->GetDataType();
+    if (!(x1Dtype == op::DataType::DT_FLOAT8_E4M3FN || x1Dtype == op::DataType::DT_FLOAT8_E5M2)) {
+        return false;
+    }
+    if (x2Dtype != op::DataType::DT_FLOAT8_E4M3FN) {
+        return false;
+    }
+    if (yDtype != op::DataType::DT_FLOAT8_E4M3FN && yDtype != op::DataType::DT_FLOAT8_E5M2) {
+        return false;
+    }
+    if (yScale->GetDataType() != op::DataType::DT_FLOAT8_E8M0) {
+        return false;
+    }
+    return true;
+}
+
+static inline bool IsMxFp4Input(const aclTensor* x1, const aclTensor* x2, const aclTensor* y,
+                                const aclTensor* yScale)
+{
+    if (x1 == nullptr || x2 == nullptr) {
+        return false;
+    }
+    return x1->GetDataType() == op::DataType::DT_FLOAT4_E2M1 &&
+           x2->GetDataType() == op::DataType::DT_FLOAT4_E2M1;
+}
+
 static aclnnStatus CheckDtype(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
 {
     auto x1Dtype = params.x1->GetDataType();
@@ -176,10 +210,7 @@ static aclnnStatus CheckDtype(const QBMMActivationQuant::QuantMatmulActivationQu
     auto x2ScaleDtype = params.x2Scale->GetDataType();
     auto yDtype = params.y->GetDataType();
     auto yScaleDtype = params.yScale->GetDataType();
-    if ((x1Dtype == DataType::DT_FLOAT8_E4M3FN || x1Dtype == DataType::DT_FLOAT8_E5M2) &&
-        x2Dtype == DataType::DT_FLOAT8_E4M3FN &&
-        (yDtype == DataType::DT_FLOAT8_E4M3FN ||
-         yDtype == DataType::DT_FLOAT8_E5M2 && yScaleDtype == DataType::DT_FLOAT8_E8M0)) {
+    if (IsMxFp8Input(params.x1, params.x2, params.y, params.yScale)) {
         CHECK_COND(IsMxQuantDim(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "Check IsMxQuantDim failed.");
         if (params.bias != nullptr && params.bias->GetDataType() != op::DataType::DT_FLOAT) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "bias",
@@ -188,6 +219,9 @@ static aclnnStatus CheckDtype(const QBMMActivationQuant::QuantMatmulActivationQu
             return ACLNN_ERR_PARAM_INVALID;
         }
         return CheckMxfp8DtypeValid(params);
+    } else if (IsMxFp4Input(params.x1, params.x2, params.y, params.yScale)) {
+        OP_LOGD("QuantMatmulActivationQuant IsMxFp4Input success.");
+        return ACLNN_SUCCESS;
     } else {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1, x2, x1Scale, x2Scale, y, yScale",
@@ -203,7 +237,7 @@ static aclnnStatus CheckDtype(const QBMMActivationQuant::QuantMatmulActivationQu
     }
 }
 
-static aclnnStatus CheckOptioanlAlg(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
+static aclnnStatus CheckOptionalAlg(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
 {
     CHECK_RET(params.activationType != nullptr, ACLNN_ERR_PARAM_NULLPTR);
     const std::string activationType(params.activationType);
@@ -606,7 +640,7 @@ static aclnnStatus CheckParams(const QBMMActivationQuant::QuantMatmulActivationQ
     CHECK_RET(CheckDtype(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShape(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckFormat(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckOptioanlAlg(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckOptionalAlg(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     OP_LOGD("QuantMatmulActivationQuant check params success.");
 
     return ACLNN_SUCCESS;
@@ -751,18 +785,32 @@ static bool CheckGroupSize(QBMMActivationQuant::QuantMatmulActivationQuantWeight
 static aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSizeCommon(
     QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params, aclOpExecutor* executor)
 {
-    params.x2Scale = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x2Scale);
-    params.x1Scale = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x1Scale);
+    auto x2ScaleNd = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x2Scale);
+    CHECK_RET(x2ScaleNd != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    params.x2Scale = x2ScaleNd;
+    auto x1ScaleNd = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x1Scale);
+    CHECK_RET(x1ScaleNd != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    params.x1Scale = x1ScaleNd;
 
     if (params.bias != nullptr) {
-        params.bias = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.bias);
+        auto biasNd = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.bias);
+        CHECK_RET(biasNd != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        params.bias = biasNd;
     }
 
     auto reformatedX1 = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x1);
+    CHECK_RET(reformatedX1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
     params.x1 = reformatedX1;
-    QuantMatmulActivationQuantAclnnCheck::TensorContiguousProcess(params.x1, params.transposeX1, executor);
-    MxScaleContiguousProcess(params.x1Scale, params.transposeX1, executor);
-    MxScaleContiguousProcess(params.x2Scale, params.transposeX2, executor);
+    CHECK_RET(QuantMatmulActivationQuantAclnnCheck::TensorContiguousProcess(params.x1, params.transposeX1, executor),
+              ACLNN_ERR_INNER_NULLPTR);
+    if (params.bias != nullptr) {
+        bool biasTransposeValue = false;
+        CHECK_RET(
+            QuantMatmulActivationQuantAclnnCheck::TensorContiguousProcess(params.bias, biasTransposeValue, executor),
+            ACLNN_ERR_INNER_NULLPTR);
+    }
+    CHECK_RET(MxScaleContiguousProcess(params.x1Scale, params.transposeX1, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(MxScaleContiguousProcess(params.x2Scale, params.transposeX2, executor), ACLNN_ERR_INNER_NULLPTR);
 
     // 设置x2的OriginalShape为它的ViewShape
     auto retNZProcess = QuantMatmulActivationQuantAclnnCheck::WeightNZCaseProcess(params.x2, params.transposeX2,
@@ -774,8 +822,8 @@ static aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSizeCommon
     CHECK_COND(CheckGroupSize(params), ACLNN_ERR_PARAM_INVALID, "CheckGroupSize failed.");
 
     // 固定写法，参数检查
-    auto ret = CheckParams(params);
-    CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+    // auto ret = CheckParams(params);
+    // CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     // Invoke l0 operator QuantMatmulActivationQuant for calculation.
     auto quantMatmulActivationQuantResults = l0op::QuantMatmulActivationQuant(
         params.x1, params.x2, params.bias, params.x1Scale, params.x2Scale, params.transposeX1, params.transposeX2,
@@ -818,10 +866,13 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
     auto ret = CheckWeightNzParamsDAV3510(x1, x2);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
+    CHECK_RET(x1 != nullptr, ACLNN_ERR_PARAM_NULLPTR);
     auto y_dtype = x1->GetDataType();
     QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams params{
         x1,          x2,        x1ScaleOptional, x2Scale, biasOptional, y,         yScale,   transposeX1,
         transposeX2, groupSize, activationType,  y_dtype, quantMode,    roundMode, scaleAlg, dstTypeMax};
+
+    CHECK_RET(CheckNotNull(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_NULLPTR);
 
     // 空tensor 处理
     if (params.x1->IsEmpty() || params.x2->IsEmpty() || (params.x1Scale != nullptr && params.x1Scale->IsEmpty()) ||

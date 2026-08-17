@@ -18,6 +18,7 @@ static const size_t OFFSET_32_BITS = 32;
 static const size_t OFFSET_16_BITS = 16;
 static const uint64_t GROUP_MAX = 65535UL;
 static const size_t GROUP_DIM = 3;
+static const size_t DTYPE_OFFSET = 266;
 
 int64_t CeilDiv(int64_t value, int64_t factor)
 {
@@ -77,6 +78,18 @@ std::tuple<at::Tensor, at::Tensor> quant_matmul_activation_quant(
     bool transposeX1 = false;
     bool transposeX2 = false;
 
+    constexpr int64_t DTYPE_FLOAT4_E2M1 = 30 + DTYPE_OFFSET;
+    constexpr int64_t DTYPE_FLOAT4_E1M2 = 31 + DTYPE_OFFSET;
+
+    int64_t x1_dtype_val = x1_dtype.value_or(0);
+    int64_t x2_dtype_val = x2_dtype.value_or(0);
+    if (x1_dtype_val == DTYPE_FLOAT4_E2M1) {
+        x1_b = x1_b * 2;
+    }
+    if (x2_dtype_val == DTYPE_FLOAT4_E2M1) {
+        x2_b = x2_b * 2;
+    }
+
     if (x1_b == x2_a) {
         m = x1_a;
         n = x2_b;
@@ -120,9 +133,6 @@ std::tuple<at::Tensor, at::Tensor> quant_matmul_activation_quant(
     aclDataType output_acltype;
     int64_t output_dtype_val = output_dtype.value_or(0);
     bool special_output_type = false;
-
-    constexpr int64_t DTYPE_FLOAT4_E2M1 = 30;
-    constexpr int64_t DTYPE_FLOAT4_E1M2 = 31;
 
     if (output_dtype_val == DTYPE_FLOAT4_E2M1 || output_dtype_val == DTYPE_FLOAT4_E1M2) {
         special_output_type = true;
@@ -186,10 +196,17 @@ std::tuple<at::Tensor, at::Tensor> quant_matmul_activation_quant(
     char* quant_mode_ptr = const_cast<char*>(quant_mode.data());
     char* round_mode_ptr = const_cast<char*>(round_mode.data());
 
-    ACLNN_CMD(aclnnQuantMatmulActivationQuantWeightNz, x1_wrapper, x2_wrapper, x1_scale_wrapper, x2_scale_wrapper, bias,
-              transposeX1, transposeX2, group_size, activation_type_ptr, quant_mode_ptr, round_mode_ptr,
-              scale_alg_optional, dst_type_max, output_wrapper, scale_wrapper);
-
+    bool isX2Nz = at_npu::native::get_npu_format(x2) == static_cast<int64_t>(ACL_FORMAT_FRACTAL_NZ);
+    if (isX2Nz) {
+        ACLNN_CMD(aclnnQuantMatmulActivationQuantWeightNz, x1_wrapper, x2_wrapper, x1_scale_wrapper, x2_scale_wrapper, bias,
+                transposeX1, transposeX2, group_size, activation_type_ptr, quant_mode_ptr, round_mode_ptr,
+                scale_alg_optional, dst_type_max, output_wrapper, scale_wrapper);
+    } else {
+        ACLNN_CMD(aclnnQuantMatmulActivationQuant, x1_wrapper, x2_wrapper, x1_scale_wrapper, x2_scale_wrapper, bias,
+                transposeX1, transposeX2, group_size, activation_type_ptr, quant_mode_ptr, round_mode_ptr,
+                scale_alg_optional, dst_type_max, output_wrapper, scale_wrapper);
+    }
+    
     return std::make_tuple(output, scale);
 }
 } // namespace matmul
