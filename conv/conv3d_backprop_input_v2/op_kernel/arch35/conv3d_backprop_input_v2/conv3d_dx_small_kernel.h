@@ -40,7 +40,8 @@ constexpr uint32_t SMALL_KERNEL_BIAS_L1_ALIGN_BYTES = 64;
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
           typename biasType, int biasFormat, uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
           uint8_t b1Condition = TPL_GM_TO_L1, bool enableC04Flag = false, typename scaleType = uint64_t,
-          int scaleFormat = FORMAT_MAX, typename y1Type = yType>
+          int scaleFormat = FORMAT_MAX, typename y1Type = yType, typename scale1Type = scaleType,
+          int scale1Format = scaleFormat>
 class Conv3dDxSmallKernel {
 public:
     using L0cT = typename Convolution3DBackprop::GetDstType<dedyType>::Type;
@@ -67,8 +68,10 @@ public:
         }
         if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             scaleGm_.SetGlobalBuffer((__gm__ scaleType*)scale);
+        }
+        if constexpr (GetScaleFormat(scale1Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             if (scale1 != nullptr) {
-                scale1Gm_.SetGlobalBuffer((__gm__ scaleType*)scale1);
+                scale1Gm_.SetGlobalBuffer((__gm__ scale1Type*)scale1);
             }
         }
         ComputeScalarTiling();
@@ -97,7 +100,7 @@ private:
     GlobalTensor<y1Type> y1Gm_;
     GlobalTensor<biasType> biasGm_;
     GlobalTensor<scaleType> scaleGm_;
-    GlobalTensor<scaleType> scale1Gm_;
+    GlobalTensor<scale1Type> scale1Gm_;
 
     bool hasBias_ = false;
     bool hasSecondOutput_ = false;
@@ -192,7 +195,12 @@ private:
 
     __aicore__ inline uint32_t GetScale1L1OffBytes() const
     {
-        uint32_t afterScale0 = GetScaleL1OffBytes() + tiling_->singleCoreCin * sizeof(scaleType);
+        uint32_t afterScale0 = GetScaleL1OffBytes();
+        if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+            if (tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+                afterScale0 += tiling_->singleCoreCin * sizeof(scaleType);
+            }
+        }
         return (afterScale0 + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;
     }
 
@@ -333,11 +341,18 @@ private:
         if (hasBias_) {
             LoadBiasToBT(curN);
         }
+        bool hasVectorScale = false;
         if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            if (tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-                SetFlag<HardEvent::MTE2_FIX>(EVENT_ID_MTE2_FIX);
-                WaitFlag<HardEvent::MTE2_FIX>(EVENT_ID_MTE2_FIX);
-            }
+            hasVectorScale = tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT);
+        }
+        if constexpr (GetScaleFormat(scale1Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+            hasVectorScale = hasVectorScale ||
+                             (hasSecondOutput_ && tiling_->quantMode1 ==
+                                  static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT));
+        }
+        if (hasVectorScale) {
+            SetFlag<HardEvent::MTE2_FIX>(EVENT_ID_MTE2_FIX);
+            WaitFlag<HardEvent::MTE2_FIX>(EVENT_ID_MTE2_FIX);
         }
     }
 
