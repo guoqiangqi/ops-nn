@@ -21,16 +21,15 @@ static ge::graphStatus InferDataType4BNTrainingReduce(gert::InferDataTypeContext
     }
     const DataType xDataType = context->GetInputDataType(0);
     if (xDataType != DT_FLOAT16 && xDataType != DT_BF16 && xDataType != DT_FLOAT) {
-        OP_LOGE(context->GetNodeName(), "BNTrainingReduce input x dtype is not supported: %d.",
-                static_cast<int32_t>(xDataType));
+        OP_LOGE(context, "BNTrainingReduce input x dtype is not supported: %d.", static_cast<int32_t>(xDataType));
         return GRAPH_FAILED;
     }
     if (context->SetOutputDataType(0, DT_FLOAT) != GRAPH_SUCCESS) {
-        OP_LOGE(context->GetNodeName(), "Failed to set BNTrainingReduce sum output dtype.");
+        OP_LOGE(context, "Failed to set BNTrainingReduce sum output dtype.");
         return GRAPH_FAILED;
     }
     if (context->SetOutputDataType(1, DT_FLOAT) != GRAPH_SUCCESS) {
-        OP_LOGE(context->GetNodeName(), "Failed to set BNTrainingReduce square_sum output dtype.");
+        OP_LOGE(context, "Failed to set BNTrainingReduce square_sum output dtype.");
         return GRAPH_FAILED;
     }
     return GRAPH_SUCCESS;

@@ -25,7 +25,7 @@ static ge::graphStatus InferShape4BNTrainingReduce(gert::InferShapeContext* cont
     gert::Shape* sumShape = context->GetOutputShape(0);
     gert::Shape* squareSumShape = context->GetOutputShape(1);
     if (xShape == nullptr || xDesc == nullptr || sumShape == nullptr || squareSumShape == nullptr) {
-        OP_LOGE(context->GetNodeName(), "BNTrainingReduce requires input x and two outputs.");
+        OP_LOGE(context, "BNTrainingReduce requires input x and two outputs.");
         return GRAPH_FAILED;
     }
 
@@ -36,16 +36,18 @@ static ge::graphStatus InferShape4BNTrainingReduce(gert::InferShapeContext* cont
         return GRAPH_SUCCESS;
     }
     if (xShape->GetDimNum() != 4) {
-        OP_LOGE(context->GetNodeName(), "BNTrainingReduce input x rank must be 4, but got %zu.", xShape->GetDimNum());
+        OP_LOGE(context, "BNTrainingReduce input x rank must be 4, but got %zu.", xShape->GetDimNum());
         return GRAPH_FAILED;
     }
-    if (xDesc->GetOriginFormat() != FORMAT_NCHW) {
-        OP_LOGE(context->GetNodeName(), "BNTrainingReduce input x format must be NCHW, but got %d.",
-                static_cast<int32_t>(xDesc->GetOriginFormat()));
+    const ge::Format format = xDesc->GetOriginFormat();
+    if (format != FORMAT_NCHW && format != FORMAT_NHWC) {
+        OP_LOGE(context, "BNTrainingReduce input x format must be NCHW or NHWC, but got %d.",
+                static_cast<int32_t>(format));
         return GRAPH_FAILED;
     }
 
-    const int64_t channel = xShape->GetDim(1);
+    const size_t channelIndex = format == FORMAT_NCHW ? 1U : 3U;
+    const int64_t channel = xShape->GetDim(channelIndex);
     sumShape->SetDimNum(1);
     sumShape->SetDim(0, channel);
     squareSumShape->SetDimNum(1);

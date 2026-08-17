@@ -47,6 +47,15 @@ enum class BNTrainingReduceEmptyKind : int32_t {
     EMPTY_R,
 };
 
+enum class BNTrainingReduceTilingKey : int64_t {
+    NORMAL_TAIL_A = 0,
+    GROUP_TAIL_A = 1,
+    EMPTY = 2,
+    NORMAL_TAIL_R = 4,
+    GROUP_TAIL_R = 5,
+    SMALL_R = 6,
+};
+
 struct BNTrainingReducePublicInputs {
     bool inputPresent = true;
     int32_t rank = 4;
