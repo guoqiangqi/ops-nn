@@ -77,6 +77,9 @@
   </tr>
 </tbody></table>
 
+> **说明：** 表中的UINT8为底层SeluGrad算子支持的数据类型；aclnnSeluBackward接口当前不支持UINT8，
+> 其数据类型支持范围请参见[aclnnSeluBackward接口文档](./docs/aclnnSeluBackward.md)。
+
 ## 约束说明
 
 - gradients与outputs的shape必须完全一致（不支持广播），shape不一致时返回错误。
