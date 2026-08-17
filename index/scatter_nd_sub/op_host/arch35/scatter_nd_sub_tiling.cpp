@@ -28,6 +28,8 @@
 #include "index/scatter_nd_sub/op_kernel/arch35/scatter_nd_sub_tiling_data.h"
 #include "index/scatter_nd_sub/op_kernel/arch35/scatter_nd_sub_tiling_key.h"
 
+#include <tuple>
+
 namespace optiling {
 
 using namespace Ops::NN::Optiling;
@@ -37,15 +39,32 @@ inline const gert::Shape& EnsureNotScalar(const gert::Shape& in_shape) { return 
 constexpr int64_t MIN_ELEMS_PER_CORE = 1024;
 constexpr int64_t BUFFER_NUM = 2;
 constexpr int64_t PIPELINE_DEPTH = 2;
-constexpr uint32_t SCATTER_THREADS_DEFAULT = 512;
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;
 constexpr uint32_t STATIC_UB_ESTIMATE = 0;
+
+// Plan1 constants (from scatter_host_routing.cpp / scatter_simt_common.h templates)
+constexpr uint32_t SCATTER_ADD_THREADS = 256;   // add/sub path: 256 threads optimal
+constexpr uint32_t SCATTER_MODE_SLICE = 0;      // Branch B: slice-level
+constexpr uint32_t SCATTER_MODE_ELEM = 1;       // Branch A: element-level
+constexpr int64_t SLICE_SIZE_ELEM_THRESHOLD = 4; // sliceSize > 4 → element-level
 
 constexpr int32_t IDX_VAR = 0;
 constexpr int32_t IDX_INDICES = 1;
 constexpr int32_t IDX_UPDATES = 2;
 
 struct ScatterNdSubCompileInfo {};
+
+// Thread count selection (from template: scatter_host_routing.cpp::calc_scatter_launch)
+// For add/sub path: always use 256 threads (SCATTER_ADD_THREADS)
+static std::tuple<int64_t, uint32_t> CalcScatterLaunch(int64_t workItems, int64_t coreNum)
+{
+    if (workItems < 1) workItems = 1;
+    uint32_t chosen = SCATTER_ADD_THREADS;
+    int64_t blocks = std::min(coreNum, (workItems + static_cast<int64_t>(chosen) - 1) /
+                                            static_cast<int64_t>(chosen));
+    if (blocks < 1) blocks = 1;
+    return std::make_tuple(blocks, chosen);
+}
 
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
@@ -59,13 +78,22 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
+static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context, const ScatterNdSubTilingData* tiling)
 {
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     uint64_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+
+    // Plan2: Allocate workspace for negated updates buffer (fp16 only)
+    size_t negUpdatesBytes = 0;
+    if (tiling->needNegatePass) {
+        negUpdatesBytes = static_cast<size_t>(tiling->negUpdatesTotal) * sizeof(uint16_t);
+        negUpdatesBytes = (negUpdatesBytes + 511) & ~static_cast<size_t>(511);
+    }
+
+    size_t totalWorkspace = static_cast<size_t>(sysWorkspaceSize) + negUpdatesBytes;
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = static_cast<size_t>(sysWorkspaceSize);
+    currentWorkspace[0] = totalWorkspace;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -92,9 +120,16 @@ static void ComputeScatterShapes(const gert::Shape& varShape, const gert::Shape&
     }
 }
 
-static void ComputeFusionCoreNum(int64_t totalVarElements, int64_t numSlices, int64_t coreNum,
-                                 uint64_t ubSize, ScatterNdSubTilingData* tiling,
-                                 gert::TilingContext* context)
+// ComputeFusionCoreNum with Plan1+Plan2 optimization
+// Changes from baseline:
+//   1. Scatter thread count: 256 (SCATTER_ADD_THREADS) instead of 512
+//   2. Branch A (sliceSize > 4): workItems = scatterElemTotal = numSlices * sliceSize
+//   3. Branch B (sliceSize <= 4): workItems = numSlices (current behavior)
+//   4. scatterMode field set for kernel dispatch
+//   5. needNegatePass/negUpdatesTotal set for fp16 SIMD pre-negate
+static void ComputeFusionCoreNum(int64_t totalVarElements, int64_t numSlices, int64_t sliceSize,
+                                 int64_t coreNum, uint64_t ubSize, bool isFp16,
+                                 ScatterNdSubTilingData* tiling, gert::TilingContext* context)
 {
     if (totalVarElements == 0 && numSlices == 0) {
         context->SetBlockDim(1);
@@ -111,16 +146,29 @@ static void ComputeFusionCoreNum(int64_t totalVarElements, int64_t numSlices, in
     if (tileSize == 0) tileSize = 512;
     tiling->copyTileSize = tileSize;
 
-    // Phase 2: Scatter kernel tiling
-    tiling->scatterThreadNum = SCATTER_THREADS_DEFAULT;
-
-    int64_t scatterBlocks = 1;
-    if (numSlices > 0) {
-        scatterBlocks = std::min(coreNum, (numSlices + static_cast<int64_t>(SCATTER_THREADS_DEFAULT) - 1) /
-                                               static_cast<int64_t>(SCATTER_THREADS_DEFAULT));
+    // Phase 2: Scatter kernel tiling with dynamic branch selection
+    // Branch A (element-level): sliceSize > 4 -> workItems = numSlices * sliceSize
+    // Branch B (slice-level):   sliceSize <= 4 -> workItems = numSlices
+    int64_t scatterWorkItems = 0;
+    if (sliceSize > SLICE_SIZE_ELEM_THRESHOLD) {
+        tiling->scatterMode = SCATTER_MODE_ELEM;
+        tiling->scatterElemTotal = numSlices * sliceSize;
+        scatterWorkItems = tiling->scatterElemTotal;
+    } else {
+        tiling->scatterMode = SCATTER_MODE_SLICE;
+        tiling->scatterElemTotal = numSlices * sliceSize;
+        scatterWorkItems = numSlices;
     }
-    if (scatterBlocks < 1) scatterBlocks = 1;
+
+    // Thread count selection: 256 for add/sub path
+    auto [scatterBlocks, scatterThreads] = CalcScatterLaunch(scatterWorkItems, coreNum);
+    tiling->scatterThreadNum = scatterThreads;
     tiling->scatterBlockDim = static_cast<uint32_t>(scatterBlocks);
+
+    // Plan2: FP16 negate pre-pass — disabled due to TPipe conflict in registered kernel
+    // Using inline __hneg in ScatterNdAtomicSub instead (original behavior)
+    tiling->needNegatePass = 0;
+    tiling->negUpdatesTotal = 0;
 
     // SetBlockDim = max(copyBlockDim, scatterBlockDim) — covers both phases
     uint32_t blockDim = std::max(tiling->copyBlockDim, tiling->scatterBlockDim);
@@ -152,6 +200,11 @@ static ge::graphStatus ScatterNdSubTilingFunc(gert::TilingContext* context)
     auto indicesShape = EnsureNotScalar(indicesInput->GetStorageShape());
     int64_t totalVarElements = varShape.GetShapeSize();
 
+    // Detect fp16 for Plan2 negate pre-pass
+    auto varTensorDesc = context->GetInputDesc(IDX_VAR);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varTensorDesc);
+    bool isFp16 = (varTensorDesc->GetDataType() == ge::DT_FLOAT16);
+
     int64_t numSlices = 0, sliceSize = 0, indicesLastDim = 0, varRank = 0;
     int64_t varStrides[MAX_VAR_RANK] = {0};
     ComputeScatterShapes(varShape, indicesShape, numSlices, sliceSize, indicesLastDim, varRank, varStrides);
@@ -169,10 +222,10 @@ static ge::graphStatus ScatterNdSubTilingFunc(gert::TilingContext* context)
         tiling->varStrides[i] = varStrides[i];
     }
 
-    ComputeFusionCoreNum(totalVarElements, numSlices, coreNum, ubSize, tiling, context);
+    ComputeFusionCoreNum(totalVarElements, numSlices, sliceSize, coreNum, ubSize, isFp16, tiling, context);
     context->SetScheduleMode(1);
 
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+    OP_CHECK_IF(GetWorkspaceSize(context, tiling) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
                 return ge::GRAPH_FAILED);
     OP_CHECK_IF(SetLocalMemory(context, ubSize) != ge::GRAPH_SUCCESS, OP_LOGE(context, "SetLocalMemory error"),
                 return ge::GRAPH_FAILED);

@@ -37,7 +37,6 @@ __global__ __aicore__ void scatter_nd_sub(GM_ADDR var, GM_ADDR indices, GM_ADDR 
         if (tilingData.totalVarElements == 0) return;
 
         // Phase 1: SIMD DataCopyPad copy (var → output)
-        // Each core copies a contiguous block; cores beyond copyBlockDim return early
         int64_t blockLength = (tilingData.totalVarElements + static_cast<int64_t>(tilingData.copyBlockDim) - 1) /
                               static_cast<int64_t>(tilingData.copyBlockDim);
         if constexpr (sizeof(DTYPE_VAR) == 1) {
@@ -51,12 +50,16 @@ __global__ __aicore__ void scatter_nd_sub(GM_ADDR var, GM_ADDR indices, GM_ADDR 
                 var, var_out, tilingData.totalVarElements, blockLength, tilingData.copyTileSize);
         }
 
-        // Cross-core sync: ensure Phase 1 writes visible to all cores
-        // (Registered framework single-entry adaptation: replaces dual-kernel stream ordering)
-        AscendC::SyncAll();
+        // SyncAll: skip when copyBlockDim == 1 (single-core, no cross-core dependency)
+        if (tilingData.copyBlockDim > 1) {
+            AscendC::SyncAll();
+        }
 
-        // Phase 2: Multi-core atomic scatter (output -= updates)
-        // Grid-Stride distributes slices across all cores; atomic ops handle duplicate indices
-        NsScatterNdSubFusion::ProcessScatter<DTYPE_VAR, DTYPE_INDICES>(var_out, indices, updates, &tilingData);
+        // Phase 2: Only scatterBlockDim cores participate
+        if (AscendC::GetBlockIdx() < tilingData.scatterBlockDim) {
+            // FP16 negate pre-pass disabled: TPipe conflict in registered kernel framework
+            // Using inline __hneg in ScatterNdAtomicSub (original behavior, proven correct)
+            NsScatterNdSubFusion::ProcessScatter<DTYPE_VAR, DTYPE_INDICES>(var_out, indices, updates, &tilingData);
+        }
     }
 }

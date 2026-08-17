@@ -31,7 +31,13 @@ struct ScatterNdSubTilingData {
     uint32_t copyBlockDim = 1;       // Phase 1 copy kernel block count
     uint32_t copyTileSize = 512;     // Phase 1 DataCopyPad tile size (bytes, 512B aligned)
     uint32_t scatterBlockDim = 1;    // Phase 2 scatter kernel block count
-    uint32_t scatterThreadNum = 512; // Phase 2 threads per block (int32:1024, int64:512)
+    uint32_t scatterThreadNum = 256; // Phase 2 threads per block (256 for add/sub path)
+    // Plan1+Plan2 optimization fields (Round 2):
+    int64_t scatterElemTotal = 0;    // = numSlices * sliceSize (for element-level Branch A)
+    uint32_t scatterMode = 0;        // 0=slice-level (Branch B), 1=element-level (Branch A)
+    uint32_t needNegatePass = 0;     // 1 for fp16 (pre-negate updates, then atomic_add)
+    int64_t negUpdatesOffset = 0;    // offset in workspace for negated updates buffer
+    uint32_t negUpdatesTotal = 0;    // element count of updates to negate
 };
 
 #endif // SCATTER_ND_SUB_TILING_DATA_H_

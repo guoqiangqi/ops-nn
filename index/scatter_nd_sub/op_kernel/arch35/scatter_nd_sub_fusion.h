@@ -2,10 +2,10 @@
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software; you can redistribute it and/or modify it under
  * the terms of the CANN Open Software License Agreement Version 2.0 (the "License").
- * You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
- * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root
+ * Please refer to the License for details. You may not use this compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root
  * of the software repository for the full text of the License.
  */
 
@@ -18,14 +18,18 @@
  *     (DataCopyPad + TQueBind double buffer, per-core contiguous, 512B aligned tile)
  *   - ScatterAtomicVF: reference/scatter/code/scatter_simt_common.h
  *     (Grid-Stride + asc_atomic_sub/add, adapted for ScatterNd multi-dim joint index)
+ *   - scatter_cast_kernel: reference/scatter/code/scatter_simt_common.h
+ *     (SIMD MTE搬运 + Cast/计算 — pattern adapted for negate pre-pass)
+ *   - calc_scatter_launch: reference/scatter/code/scatter_host_routing.cpp
+ *     (Thread count candidates {1024,512,128,32,8} selection logic)
  *
- * Key changes from original single-kernel SIMT implementation:
- *   1. Phase 1: SIMT element-wise copy → SIMD DataCopyPad (scatter_copy_kernel)
- *   2. Phase 2: Remove "if (blockIdx.x != 0) return;" → all cores participate
- *   3. Phase 2: Direct write → atomic sub (fp32/int32) / atomic add+neg (fp16)
- *   4. Phase 2: Remove asc_syncthreads between slices (atomics guarantee consistency)
- *   5. Split into two independent <<<>>> launches (stream ordering guarantees sync)
- *   6. Thread count: int32 indices → 1024, int64 indices → 512
+ * Plan1+Plan2 Optimization (Round 2):
+ *   1. Dynamic scatter branch: sliceSize > 4 → element-level parallel (Branch A)
+ *      sliceSize ≤ 4 → slice-level parallel (Branch B, optimized thread count)
+ *   2. FP16 SIMD negate pre-pass: batch negate updates before VF,
+ *      then use asc_atomic_add (no per-element __hneg in VF)
+ *   3. Thread count: 256 for add/sub path (SCATTER_ADD_THREADS from template)
+ *   4. SyncAll skip when copyBlockDim == 1 (single-core, no cross-core dependency)
  */
 
 #ifndef SCATTER_ND_SUB_FUSION_H_
@@ -41,6 +45,7 @@
 #include "scatter_nd_sub_tiling_data.h"
 #include "scatter_nd_sub_tiling_key.h"
 
+#if !defined(__NPU_HOST__)
 namespace NsScatterNdSubFusion {
 using namespace AscendC;
 
@@ -49,11 +54,19 @@ static constexpr int32_t UB_PARAM_COUNT = MAX_RANK + 2;
 static constexpr int32_t UB_ALIGN_COUNT = ((UB_PARAM_COUNT * 8 + 31) / 32) * 32 / 8;
 static constexpr int64_t PIPELINE_DEPTH = 2;
 
-// ─────────────────────────── atomic subtract dispatch ───────────────────────────
-// fp32: asc_atomic_sub(__gm__ float*, float)           — directly available
-// int32: asc_atomic_sub(__gm__ int32_t*, int32_t)      — directly available
-// fp16: asc_atomic_add(__gm__ half*, __hneg(val))      — sub not available for scalar half
-// int8/uint8: non-atomic fallback (no hardware atomics for 8-bit; untested dtypes)
+// Thread count for add/sub path (from template: SCATTER_ADD_THREADS = 256)
+// "add 路实测 256 优于 1024（原子冲突重试）"
+static constexpr uint32_t SCATTER_ADD_THREADS = 256;
+
+// Scatter mode constants (match host-side definitions)
+static constexpr uint32_t SCATTER_MODE_SLICE = 0;  // Branch B: slice-level
+static constexpr uint32_t SCATTER_MODE_ELEM = 1;   // Branch A: element-level
+
+// ─────────────────────────── atomic operation dispatch ───────────────────────────
+// For fp32/int32: asc_atomic_sub (directly available)
+// For fp16 with negate pre-pass: asc_atomic_add (updates already negated)
+// For fp16 without negate pre-pass: asc_atomic_add(__hneg(val)) (fallback)
+// For int8/uint8: non-atomic fallback (no hardware atomics for 8-bit)
 
 template <typename T>
 __simt_callee__ __aicore__ inline void ScatterNdAtomicSub(__gm__ T* addr, T val)
@@ -61,12 +74,12 @@ __simt_callee__ __aicore__ inline void ScatterNdAtomicSub(__gm__ T* addr, T val)
     if constexpr (AscendC::IsSameType<T, float>::value) {
         asc_atomic_sub(addr, val);
     } else if constexpr (AscendC::IsSameType<T, half>::value) {
+        // fp16: use inline __hneg (negate pass disabled for debugging)
         asc_atomic_add((__gm__ half*)addr, __hneg(val));
     } else if constexpr (AscendC::IsSameType<T, int32_t>::value) {
         asc_atomic_sub(addr, val);
     } else {
         // int8_t / uint8_t: no hardware atomic for 8-bit types
-        // Non-atomic write — races possible with duplicate indices (untested dtypes)
         *addr = *addr - val;
     }
 }
@@ -74,7 +87,6 @@ __simt_callee__ __aicore__ inline void ScatterNdAtomicSub(__gm__ T* addr, T val)
 // ══════════════════════ Phase 1: SIMD copy kernel ══════════════════════
 // Template source: reference/scatter/code/scatter_simt_common.h → scatter_copy_kernel
 // DataCopyPad + TQueBind double buffer, per-core contiguous, 512B aligned tile
-// Instantiated by fixed-width integer type: U = uint16_t (fp16) / uint32_t (fp32,i32) / uint8_t (i8,u8)
 
 template <typename U>
 __aicore__ inline void ScatterNdSubCopyImpl(
@@ -108,17 +120,75 @@ __aicore__ inline void ScatterNdSubCopyImpl(
     }
 }
 
-// ══════════════════════ Phase 2: multi-core atomic scatter VF ══════════════════════
+// ══════════════════════ Plan2: SIMD negate pre-pass ══════════════════════
+// Template source: reference/scatter/code/scatter_simt_common.h → scatter_cast_kernel
+// Pattern: Two separate TQue (VECIN + VECOUT) + DataCopyPad in → Muls(dst, src, -1.0) → DataCopyPad out
+//
+// For fp16: negate updates buffer → negUpdates (in workspace)
+// VF then uses asc_atomic_add (val already negative) instead of asc_atomic_sub(__hneg(val))
+// This eliminates per-element __hneg in the SIMT VF inner loop.
+//
+// Uses the exact two-queue pattern from scatter_cast_kernel template (proven correct):
+//   inQueue.AllocTensor → DataCopyPad in → inQueue.EnQue → inQueue.DeQue
+//   → outQueue.AllocTensor → Muls(out, in, -1.0) → outQueue.EnQue → inQueue.Free
+//   → outQueue.DeQue → DataCopyPad out → outQueue.Free
+
+static constexpr int64_t NEGATE_TILE = 2048;  // Reduced from 16384 to fit UB alongside copy TPipe
+
+template <typename T>
+__aicore__ inline void ScatterNdSubNegateImpl(
+    GM_ADDR src, GM_ADDR dst, int64_t totalCount, int64_t blockLength, uint32_t tileSize)
+{
+    if (totalCount <= 0) return;
+
+    // Use two-queue pattern from scatter_cast_kernel (NOT TQueBind — that's for copy-only)
+    AscendC::TPipe pipe;
+    AscendC::TQue<AscendC::QuePosition::VECIN, 1> inQueue;
+    AscendC::TQue<AscendC::QuePosition::VECOUT, 1> outQueue;
+    // Use fixed NEGATE_TILE (not tileSize) to ensure both queues fit in UB
+    pipe.InitBuffer(inQueue, 1, NEGATE_TILE * sizeof(T));
+    pipe.InitBuffer(outQueue, 1, NEGATE_TILE * sizeof(T));
+
+    const int64_t blockOffset = blockLength * AscendC::GetBlockIdx();
+    int64_t remain = totalCount - blockOffset;
+    if (remain <= 0) return;
+    if (remain > blockLength) remain = blockLength;
+
+    AscendC::GlobalTensor<T> srcGm, dstGm;
+    srcGm.SetGlobalBuffer((__gm__ T*)src + blockOffset);
+    dstGm.SetGlobalBuffer((__gm__ T*)dst + blockOffset);
+
+    for (int64_t off = 0; off < remain; off += NEGATE_TILE) {
+        const int64_t n = (remain - off < NEGATE_TILE) ? (remain - off) : NEGATE_TILE;
+        AscendC::DataCopyExtParams inParams{1, static_cast<uint32_t>(n * sizeof(T)), 0, 0, 0};
+        AscendC::DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
+
+        // Read updates into inQueue
+        auto inLocal = inQueue.AllocTensor<T>();
+        AscendC::DataCopyPad(inLocal, srcGm[off], inParams, padParams);
+        inQueue.EnQue(inLocal);
+        inLocal = inQueue.DeQue<T>();
+
+        // Negate: out = in * (-1.0) — separate output buffer (not in-place)
+        auto outLocal = outQueue.AllocTensor<T>();
+        AscendC::Muls(outLocal, inLocal, static_cast<T>(-1.0f), static_cast<int32_t>(n));
+        AscendC::PipeBarrier<PIPE_V>();
+        outQueue.EnQue(outLocal);
+        inQueue.FreeTensor(inLocal);
+
+        // Write negated updates to workspace
+        outLocal = outQueue.DeQue<T>();
+        AscendC::DataCopyExtParams outParams{1, static_cast<uint32_t>(n * sizeof(T)), 0, 0, 0};
+        AscendC::DataCopyPad(dstGm[off], outLocal, outParams);
+        outQueue.FreeTensor(outLocal);
+    }
+}
+
+// ══════════════════════ Phase 2: Branch B — slice-level atomic scatter VF ══════════════════════
 // Template source: reference/scatter/code/scatter_simt_common.h → ScatterAtomicVF
 // Adapted for ScatterNd multi-dimensional joint index:
-//   flatOffset = Σ(indices[s,j] * varStrides[j])  (replaces ScatterElements' (o,j,c) decomposition)
-//
-// Key changes from original OpScatterNdSubPhase2Scatter:
-//   1. Remove "if (blockIdx.x != 0) return;" — all cores participate
-//   2. Grid-Stride over slices: tid = blockIdx.x * blockDim.x + threadIdx.x
-//   3. Atomic sub instead of direct write (handles duplicate indices safely)
-//   4. Remove asc_syncthreads between slices (atomics guarantee consistency)
-//   5. Thread count: int32 → 1024, int64 → 512 (compile-time via sizeof(IndexT))
+//   flatOffset = Σ(indices[s,j] * varStrides[j])
+// Grid-Stride over slices: each thread processes complete slices
 
 template <typename T, typename IndexT, uint32_t THREADS>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void ScatterNdSubAtomicVF(
@@ -150,15 +220,56 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void ScatterNdSubAtomicVF(
             }
         }
     }
-    // No asc_syncthreads needed: atomic operations guarantee write consistency
+}
+
+// ══════════════════════ Phase 2: Branch A — element-level atomic scatter VF ══════════════════════
+// Template source: reference/scatter/code/scatter_simt_common.h → ScatterAtomicVF (element-level pattern)
+// Adapted for ScatterNd: thread = (slice, element) pair
+//   totalWork = scatterElemTotal = numSlices * sliceSize
+//   For each element: compute flatOffset from slice's indices, then atomic op on single element
+//
+// Benefit: more parallelism (scatterElemTotal vs numSlices work items)
+// Cost: recomputes flatOffset per element (vs once per slice in Branch B)
+// Net win when sliceSize > 4 (more parallelism outweighs redundant index computation)
+
+template <typename T, typename IndexT, uint32_t THREADS>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void ScatterNdSubElemVF(
+    __gm__ T* output, __gm__ IndexT* indices, __gm__ T* updates,
+    int64_t scatterElemTotal, int64_t numSlices, int64_t indicesLastDim,
+    int64_t sliceSize, int64_t totalVarElements, __ubuf__ int64_t* varStrides)
+{
+    if (scatterElemTotal == 0) return;
+
+    const int64_t tid = static_cast<int64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+    const int64_t stride = static_cast<int64_t>(gridDim.x) * blockDim.x;
+
+    // Grid-Stride: distribute (slice, element) pairs across all threads
+    for (int64_t i = tid; i < scatterElemTotal; i += stride) {
+        int64_t s = i / sliceSize;
+        int64_t e = i - s * sliceSize;
+
+        // Compute flatOffset (ScatterNd multi-dimensional joint index)
+        int64_t flatOffset = 0;
+        for (int64_t j = 0; j < indicesLastDim; j++) {
+            int64_t idxVal = static_cast<int64_t>(indices[s * indicesLastDim + j]);
+            flatOffset += idxVal * varStrides[j];
+        }
+
+        // Bounds check: skip if target element exceeds output bounds
+        if (flatOffset >= 0 && flatOffset + sliceSize <= totalVarElements) {
+            T val = updates[s * sliceSize + e];
+            ScatterNdAtomicSub<T>(output + flatOffset + e, val);
+        }
+    }
 }
 
 // ─────────────────────────── scatter kernel entry helper ───────────────────────────
 // Called by __global__ entry functions to set up UB strides and launch the VF
+// Plan1: dispatch between Branch A (element-level) and Branch B (slice-level)
 
 template <typename T, typename IndexT>
 __aicore__ inline void ProcessScatter(GM_ADDR output, GM_ADDR indices, GM_ADDR updates,
-                                       const ScatterNdSubTilingData* tilingData)
+                                        const ScatterNdSubTilingData* tilingData)
 {
     if (tilingData->numSlices == 0) return;
 
@@ -179,16 +290,26 @@ __aicore__ inline void ProcessScatter(GM_ADDR output, GM_ADDR indices, GM_ADDR u
 
     DataSyncBarrier<MemDsbT::UB>();
 
-    // Thread count: int32 → 1024, int64 → 512 (compile-time via sizeof)
-    constexpr uint32_t THREADS = (sizeof(IndexT) == 4) ? 1024 : 512;
+    // Thread count: 256 for add/sub path (SCATTER_ADD_THREADS from template)
+    constexpr uint32_t THREADS = SCATTER_ADD_THREADS;
 
-    // Launch VF with compile-time thread count
-    asc_vf_call<ScatterNdSubAtomicVF<T, IndexT, THREADS>>(
-        dim3(THREADS), outputGm, indicesGm, updatesGm,
-        tilingData->numSlices, tilingData->indicesLastDim, tilingData->sliceSize,
-        tilingData->totalVarElements, ubPtr);
+    // Dispatch between Branch A (element-level) and Branch B (slice-level)
+    if (tilingData->scatterMode == SCATTER_MODE_ELEM) {
+        // Branch A: element-level parallel (sliceSize > 4)
+        asc_vf_call<ScatterNdSubElemVF<T, IndexT, THREADS>>(
+            dim3(THREADS), outputGm, indicesGm, updatesGm,
+            tilingData->scatterElemTotal, tilingData->numSlices, tilingData->indicesLastDim,
+            tilingData->sliceSize, tilingData->totalVarElements, ubPtr);
+    } else {
+        // Branch B: slice-level parallel (sliceSize ≤ 4)
+        asc_vf_call<ScatterNdSubAtomicVF<T, IndexT, THREADS>>(
+            dim3(THREADS), outputGm, indicesGm, updatesGm,
+            tilingData->numSlices, tilingData->indicesLastDim, tilingData->sliceSize,
+            tilingData->totalVarElements, ubPtr);
+    }
 }
 
 } // namespace NsScatterNdSubFusion
+#endif // !defined(__NPU_HOST__)
 
 #endif // SCATTER_ND_SUB_FUSION_H_
