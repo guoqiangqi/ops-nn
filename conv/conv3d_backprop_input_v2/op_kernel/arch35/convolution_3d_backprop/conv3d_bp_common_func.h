@@ -49,15 +49,15 @@ template <class Intf>
 __aicore__ inline uint32_t CalFmapH(Intf* self, uint32_t mL1Size)
 {
     uint32_t hiCal;
-    if (mL1Size >= self->ctx.tWi_) {
-        hiCal = mL1Size / self->ctx.tWi_;
-        if (mL1Size != hiCal * self->ctx.tWi_) {
+    if (mL1Size >= self->ctx.tiling_->wi) {
+        hiCal = mL1Size / self->ctx.tiling_->wi;
+        if (mL1Size != hiCal * self->ctx.tiling_->wi) {
             hiCal += 2; // 多搬运首尾两行
         }
     } else {
-        hiCal = self->ctx.tWi_ % mL1Size == 0 ? 1 : 2; // 不能整除要跨行搬运
+        hiCal = self->ctx.tiling_->wi % mL1Size == 0 ? 1 : 2; // 不能整除要跨行搬运
     }
-    uint32_t curHk = self->ctx.tHk_;
+    uint32_t curHk = self->ctx.tiling_->hk;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
         curHk = self->ctx.splitHkList_[0];
     }
@@ -66,7 +66,7 @@ __aicore__ inline uint32_t CalFmapH(Intf* self, uint32_t mL1Size)
         curHk = 1;
     }
 
-    uint32_t khDilation = (curHk == self->ctx.tHk_) ? self->ctx.tiling_->khDilation :
+    uint32_t khDilation = (curHk == self->ctx.tiling_->hk) ? self->ctx.tiling_->khDilation :
                                                       (curHk - 1) * self->ctx.tiling_->dilationH + 1;
     return (hiCal - 1) + khDilation;
 }
@@ -244,45 +244,6 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
     uint32_t curStepKb = self->ctx.curStepKb_;
     uint32_t l0aKIdx = 0;
     uint32_t l0bKIdx = 0;
-    if (self->ctx.kIter_ == 1) {
-        UpdateL1KParamsForSingleIter<Intf>(self, curStepKa, curStepKb);
-        ComputeL1A<Intf, ksCoutFullLoad>(self, 0, curDoutIdx, l0aKIdx);
-        ComputeL1B<Intf, ksCoutFullLoad>(self, 0, curInnerKdIdx, l0bKIdx);
-        ComputeL1APreLoad<Intf, ksCoutFullLoad>(self, 0, curDoutIdx, l0aKIdx);
-        ComputeL1BPreLoad<Intf, ksCoutFullLoad>(self, 0, curInnerKdIdx, l0bKIdx);
-        if (hasBias) {
-            ComputeBTBias<Intf>(self);
-        }
-
-        if ASCEND_IS_AIC_SCALAR {
-            WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
-            l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
-            l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
-            if (l0PingPongFlag) {
-                l0a = l0a[self->ctx.l0aPingPongAddr_];
-                l0b = l0b[self->ctx.l0bPingPongAddr_];
-            }
-            UpdateLoadToA2ParamsK<Intf>(self, l0aKIdx);
-            if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-                ComputeL0AForKernelSplit<Intf>(self, l0aKIdx, curInnerKdIdx, curStepKa, l0a);
-            } else {
-                ComputeL0A<Intf>(self, l0aKIdx, curStepKa, l0a);
-            }
-        }
-
-        ComputeL0B<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, 0);
-        if ASCEND_IS_AIC_SCALAR {
-            SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
-            WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);
-            CalcParamsMmad<Intf>(self, 0, isFirstDk);
-            MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
-            SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
-
-            l0PingPongFlag ^= self->ctx.enableL0PingPong_;
-        }
-        return;
-    }
-
     for (uint64_t kIdx = 0; kIdx < self->ctx.kIter_; kIdx++) {
         UpdateL1KParams<Intf>(self, kIdx, curStepKa, curStepKb);
         ComputeL1A<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx);
@@ -341,14 +302,14 @@ static __aicore__ inline void ComputeForBias(Intf* self, LocalTensor<typename In
             l0b = l0b[self->ctx.l0bPingPongAddr_];
         }
 
-        LoadL0Zero<Intf>(self, l0a, self->ctx.tBaseM_, l0b, self->ctx.tBaseN_);
+        LoadL0Zero<Intf>(self, l0a, self->ctx.tiling_->baseM, l0b, self->ctx.tiling_->baseN);
 
         SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
         WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);
         CalcParamsMmad<Intf>(self, 0, isFirstDk);
         self->ctx.mmad_.k = GetDataBlockSizeInBytes() / sizeof(typename Intf::SrcBT);
         MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
-        self->ctx.mmad_.k = self->ctx.tBaseK_;
+        self->ctx.mmad_.k = self->ctx.tiling_->baseK;
         SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
         l0PingPongFlag ^= self->ctx.enableL0PingPong_;
     }
