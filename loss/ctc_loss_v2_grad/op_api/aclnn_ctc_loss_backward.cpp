@@ -47,6 +47,22 @@ constexpr int64_t SDIM = 2;
 constexpr int64_t T_INDEX = 0;
 constexpr int64_t N_INDEX = 1;
 constexpr int64_t C_INDEX = 2;
+
+const aclTensor* SafeContiguous(const aclTensor* x, aclOpExecutor* executor)
+{
+    if (op::IsContiguous(x)) {
+        return x;
+    }
+    auto out = executor->AllocTensor(x->GetViewShape(), x->GetDataType());
+    if (out == nullptr) {
+        return nullptr;
+    }
+    auto result = l0op::ViewCopy(x, out, executor);
+    if (result == nullptr) {
+        return nullptr;
+    }
+    return out;
+}
 } // namespace
 
 // 根据API定义,需要列出log_prob&out参数所能支持的dtype
@@ -333,26 +349,21 @@ aclnnStatus aclnnCtcLossBackwardGetWorkspaceSize(const aclTensor* gradOut, const
         return ACLNN_SUCCESS;
     }
 
-    // 固定写法，将输入 gradOut 转换成连续的tensor
-    auto gradOutContiguous = l0op::Contiguous(gradOut, uniqueExecutor.get());
+    auto gradOutContiguous = SafeContiguous(gradOut, uniqueExecutor.get());
     CHECK_RET(gradOutContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 固定写法，将输入logProbs转换成连续的tensor
-    auto logProbsContiguous = l0op::Contiguous(logProbs, uniqueExecutor.get());
+    auto logProbsContiguous = SafeContiguous(logProbs, uniqueExecutor.get());
     CHECK_RET(logProbsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 固定写法，将输入 negLogLikelihood 转换成连续的tensor
-    auto negLogLikelihoodContiguous = l0op::Contiguous(negLogLikelihood, uniqueExecutor.get());
+    auto negLogLikelihoodContiguous = SafeContiguous(negLogLikelihood, uniqueExecutor.get());
     CHECK_RET(negLogLikelihoodContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 固定写法，将输入 logAlpha 转换成连续的tensor
-    auto logAlphaContiguous = l0op::Contiguous(logAlpha, uniqueExecutor.get());
+    auto logAlphaContiguous = SafeContiguous(logAlpha, uniqueExecutor.get());
     CHECK_RET(logAlphaContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 固定写法，将输入targets转换成连续的tensor
     auto targetsContiguous = targets;
     if (!targets->IsEmpty()) {
-        targetsContiguous = l0op::Contiguous(targets, uniqueExecutor.get());
+        targetsContiguous = SafeContiguous(targets, uniqueExecutor.get());
         CHECK_RET(targetsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 

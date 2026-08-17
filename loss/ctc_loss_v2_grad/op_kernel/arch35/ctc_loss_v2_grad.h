@@ -232,27 +232,34 @@ __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__
         if (t == inputLength - 1) {
             currentTargetPrime = GetTargetPrime<T, DataType, ThreadType>(
                 targetsGm, targetBatchOffset, static_cast<ThreadType>(1), 2 * targetLength, blank);
-            tempGradGm[inputBatchOffset + batchOffset +
-                       currentTargetPrime] = static_cast<float>(logAlphaGm[logAlphaBatchOffset + logAlphaInputOffset +
-                                                                           2 * targetLength]) +
-                                             static_cast<float>(
-                                                 logProbsGm[batchOffset + inputBatchOffset + currentTargetPrime]);
+            if (currentTargetPrime < symbolSet) {
+                tempGradGm[inputBatchOffset + batchOffset +
+                           currentTargetPrime] = static_cast<float>(logAlphaGm[logAlphaBatchOffset + logAlphaInputOffset +
+                                                                               2 * targetLength]) +
+                                                 static_cast<float>(
+                                                     logProbsGm[batchOffset + inputBatchOffset + currentTargetPrime]);
+            }
 
             if (targetLength > 0) {
                 currentTargetPrime = GetTargetPrime<T, DataType, ThreadType>(
                     targetsGm, targetBatchOffset, static_cast<ThreadType>(1), 2 * targetLength - 1, blank);
-                tempGradGm[inputBatchOffset + batchOffset +
-                           currentTargetPrime] = static_cast<float>(logAlphaGm[logAlphaBatchOffset +
-                                                                               logAlphaInputOffset + 2 * targetLength -
-                                                                               1]) +
-                                                 static_cast<float>(
-                                                     logProbsGm[batchOffset + inputBatchOffset + currentTargetPrime]);
+                if (currentTargetPrime < symbolSet) {
+                    tempGradGm[inputBatchOffset + batchOffset +
+                               currentTargetPrime] = static_cast<float>(logAlphaGm[logAlphaBatchOffset +
+                                                                                   logAlphaInputOffset + 2 * targetLength -
+                                                                                   1]) +
+                                                     static_cast<float>(
+                                                         logProbsGm[batchOffset + inputBatchOffset + currentTargetPrime]);
+                }
             }
         }
         for (ThreadType s = 0; s < alphaLength; s++) {
             if (s < 2 * targetLength + 1 && t != inputLength - 1) {
                 currentTargetPrime = GetTargetPrime<T, DataType, ThreadType>(targetsGm, targetBatchOffset,
                                                                              static_cast<ThreadType>(1), s, blank);
+                if (currentTargetPrime >= symbolSet) {
+                    continue;
+                }
                 float logAlphaBetaSum = static_cast<float>(logAlphaGm[logAlphaBatchOffset + logAlphaInputOffset + s]) +
                                         logBetaGm[logAlphaBatchOffset + logAlphaInputOffset + s];
                 float lcab = tempGradGm[inputBatchOffset + batchOffset + currentTargetPrime];
@@ -305,7 +312,11 @@ __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__
             } else if (s == 2 * targetLength - 1) {
                 ThreadType currentTargetPrime = GetTargetPrime<T, DataType, ThreadType>(
                     targetsGm, targetBatchOffset, static_cast<ThreadType>(1), s, blank);
-                lb = logProbsGm[logProbsBatchOffset + (inputLength - 1) * batchSize * symbolSet + currentTargetPrime];
+                if (currentTargetPrime < symbolSet) {
+                    lb = logProbsGm[logProbsBatchOffset + (inputLength - 1) * batchSize * symbolSet + currentTargetPrime];
+                } else {
+                    lb = neginf;
+                }
             } else {
                 lb = neginf;
             }
@@ -332,7 +343,7 @@ __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__
             for (ThreadType t = maxInputLength - 2; t >= 0; t--) {
                 asc_syncthreads();
                 asc_threadfence_block();
-                if ((t < inputLength - 1) && (s < 2 * targetLength + 1)) {
+                if ((t < inputLength - 1) && (s < 2 * targetLength + 1) && (currentTargetPrime < symbolSet)) {
                     float lb1 = logBetaGm[logBetaBatchOffset + (t + 1) * alphaLength + s];
                     float lbmax = lb1;
                     float lb2, lb3;
