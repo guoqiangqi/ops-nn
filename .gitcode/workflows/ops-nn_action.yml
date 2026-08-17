@@ -243,7 +243,7 @@ stages:
         with:
           task_name: 'arm_compile'
           arch: 'arm64'
-          size: 'large'
+          size: 'xlarge'
           package_name: 'cann-ops-nn_linux-aarch64.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_ARM }}
       JOB_arm_compile_ubuntu24:
@@ -252,7 +252,7 @@ stages:
         with:
           task_name: 'arm_compile_ubuntu24'
           arch: 'arm64'
-          size: 'large'
+          size: 'xlarge'
           package_name: 'cann-ops-nn_linux-aarch64_ubuntu24.run'
           image_version: ${{ jobs.JOB_image.outputs.Compile_Ascend_ARM_ubuntu24 }}
       JOB_compile_single_ubuntu24:
