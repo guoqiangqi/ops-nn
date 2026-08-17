@@ -1,4 +1,3 @@
-<<<<<<< HEAD:index/unique_with_counts_and_sorting/framework/unique_onnx_plugin.cpp
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -108,6 +107,7 @@ REGISTER_CUSTOM_OP("PartitionedCall")
     .ParseOpToGraphFn(ParseOpToGraphUnique)
     .ImplyType(ImplyType::TVM);
 } // namespace domi
+<<<<<<< HEAD
 =======
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
@@ -207,3 +207,5 @@ REGISTER_CUSTOM_OP("PartitionedCall")
     .ImplyType(ImplyType::TVM);
 } // namespace domi
 >>>>>>> 672f3f2cf... 关联4279，迁移算子插件:common/src/framework/unique_onnx_plugin.cpp
+=======
+>>>>>>> e3a0d2d38... Revert "算子插件迁解冲突移"
