@@ -29,8 +29,7 @@ using namespace AdaptiveAvgPool3dGradOp;
 
 // 按索引位宽实例化并运行 SIMT 模板。
 template <uint64_t INDEX_DTYPE, uint64_t IS_CHANNEL_LAST, uint32_t THREADS>
-__aicore__ inline void RunAdaptiveAvgPool3dGradSimt(TPipe* pipe,
-                                                    const AdaptiveAvgPool3dGradTilingDataV35* tilingData,
+__aicore__ inline void RunAdaptiveAvgPool3dGradSimt(TPipe* pipe, const AdaptiveAvgPool3dGradTilingDataV35* tilingData,
                                                     GM_ADDR y_grad, GM_ADDR x_grad)
 {
     if constexpr (INDEX_DTYPE == TPL_INT32) {

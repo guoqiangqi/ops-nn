@@ -32,12 +32,9 @@ int64_t AdaptiveAvgPool3dGradTilingSimt::GetSimtThreadNum() const
 {
     const int64_t outSpatial = inputData.dX * inputData.hX * inputData.wX;
     // 每个输出元素累加的梯度点数：各轴上采样比的乘积，不上采样的轴记 1。
-    const int64_t reduceD =
-        (inputData.dGrad > inputData.dX) ? Ops::Base::CeilDiv(inputData.dGrad, inputData.dX) : 1;
-    const int64_t reduceH =
-        (inputData.hGrad > inputData.hX) ? Ops::Base::CeilDiv(inputData.hGrad, inputData.hX) : 1;
-    const int64_t reduceW =
-        (inputData.wGrad > inputData.wX) ? Ops::Base::CeilDiv(inputData.wGrad, inputData.wX) : 1;
+    const int64_t reduceD = (inputData.dGrad > inputData.dX) ? Ops::Base::CeilDiv(inputData.dGrad, inputData.dX) : 1;
+    const int64_t reduceH = (inputData.hGrad > inputData.hX) ? Ops::Base::CeilDiv(inputData.hGrad, inputData.hX) : 1;
+    const int64_t reduceW = (inputData.wGrad > inputData.wX) ? Ops::Base::CeilDiv(inputData.wGrad, inputData.wX) : 1;
     const int64_t reduceVolume = reduceD * reduceH * reduceW;
 
     if (outSpatial < TINY_SPATIAL_THRESHOLD && reduceVolume >= DEEP_REDUCE_THRESHOLD) {
