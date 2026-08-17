@@ -71,7 +71,7 @@ __aicore__ inline uint32_t CalFmapH(Intf* self, uint32_t mL1Size)
     return (hiCal - 1) + khDilation;
 }
 
-template <class Intf>
+template <class Intf, bool ksCoutFullLoad>
 static __aicore__ inline void ComputeL1A(Intf* self, uint64_t kIdx, int64_t curDoutIdx, uint32_t l0aKIdx)
 {
     if ASCEND_IS_AIV_SHOULD_RETURN {
