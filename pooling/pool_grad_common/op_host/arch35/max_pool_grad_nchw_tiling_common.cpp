@@ -87,6 +87,21 @@ bool MaxPoolGradNCHWTilingCommon::CheckUBSize()
     return splitData.totalBufferSize <= baseData.availableUb;
 }
 
+static constexpr int64_t DATA_COPY_GATHER_INDEX_MAX_NCHW = 65535;
+
+bool MaxPoolGradNCHWTilingCommon::CheckDataCopyGatherIndexRange()
+{
+    // DataCopyGather/Scatter index is uint16, exceeding it accesses out of bound.
+    DoUBTiling();
+    int64_t outputIndexMax = splitData.outputBufferSize / FLOAT32_SIZE - 1;
+    int64_t indexMax = std::max(splitData.argmaxBufferSize / baseData.indexBytes - 1, outputIndexMax);
+    if (indexMax > DATA_COPY_GATHER_INDEX_MAX_NCHW) {
+        OP_LOGD("MaxPoolGradNCHW", "DataCopyGather/Scatter index %ld exceeds uint16 range, template disabled", indexMax);
+        return false;
+    }
+    return true;
+}
+
 ge::graphStatus MaxPoolGradNCHWTilingCommon::DoOpTiling(gert::TilingContext* context, uint64_t key)
 {
     DoUBTiling();

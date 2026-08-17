@@ -78,6 +78,7 @@ public:
     MaxPoolGradNCHWSplitInfo GetSplitData() const;
     MaxPoolGradNCHWBaseInfo GetBaseData();
     bool CheckUBSize();
+    bool CheckDataCopyGatherIndexRange();
 
 protected:
     virtual void DoBufferCalculate();

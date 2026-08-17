@@ -10,6 +10,7 @@
 
 #include <iostream>
 #include <fstream>
+#include <string>
 #include <vector>
 #include <gtest/gtest.h>
 #include "log/log.h"
@@ -42,15 +43,15 @@ protected:
 static void ExecuteTilingTestCase(gert::StorageShape x1Shape, gert::StorageShape x2Shape, gert::StorageShape gradShape,
                                   gert::StorageShape yShape, std::vector<int64_t> ksize, std::vector<int64_t> strides,
                                   std::string padding, std::string data_format, ge::DataType dtype,
-                                  ge::graphStatus expect_status)
+                                  ge::graphStatus expect_status, uint64_t ubSize = 245760)
 {
-    string compile_info_string = R"({
+    std::string compile_info_string = R"({
          "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                            "Intrinsic_fix_pipe_l0c2out": false,
                            "Intrinsic_data_move_l12ub": true,
                            "Intrinsic_data_move_l0c2ub": true,
                            "Intrinsic_data_move_out2l1_nd2nz": false,
-                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                           "UB_SIZE": )" + std::to_string(ubSize) + R"(, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                            "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
                            "CORE_NUM": 64}
                            })";
@@ -310,4 +311,17 @@ TEST_F(MaxPoolGradTiling, MaxPoolGrad_tiling_success_small_kernel_fp32_same_nchw
 
     ExecuteTilingTestCase(x1Shape, x2Shape, gradShape, yShape, {1, 1, 2, 2}, {1, 1, 2, 2}, "SAME", "NCHW", ge::DT_FLOAT,
                           ge::GRAPH_SUCCESS);
+}
+TEST_F(MaxPoolGradTiling, MaxPoolGrad_tiling_success_small_kernel_fp32_valid_nchw_large_ub)
+{
+    // Large UB allows a single block to hold more than uint16 elements, DataCopyGather/Scatter
+    // index would overflow. NCHW scatter template must be rejected and fall back to SIMT.
+    gert::StorageShape x1Shape = {{2, 8, 16384, 16384}, {2, 8, 16384, 16384}};
+    gert::StorageShape x2Shape = {{2, 8, 8192, 8192}, {2, 8, 8192, 8192}};
+    gert::StorageShape gradShape = {{2, 8, 8192, 8192}, {2, 8, 8192, 8192}};
+    gert::StorageShape yShape = x1Shape;
+    uint64_t ubSize = 64UL * 1024 * 1024;
+
+    ExecuteTilingTestCase(x1Shape, x2Shape, gradShape, yShape, {1, 1, 2, 2}, {1, 1, 2, 2}, "VALID", "NCHW",
+                          ge::DT_FLOAT, ge::GRAPH_SUCCESS, ubSize);
 }

@@ -10,6 +10,7 @@
 
 #include <iostream>
 #include <fstream>
+#include <string>
 #include <vector>
 #include <gtest/gtest.h>
 #include "kernel_run_context_facker.h"
@@ -35,15 +36,15 @@ static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape yShape
                             gert::StorageShape argmaxShape, std::vector<int64_t> ksize, std::vector<int64_t> strides,
                             std::vector<int64_t> pads, std::vector<int64_t> dilation, ge::DataType dtype,
                             int64_t index_dtype, ge::DataType index_dtype_enum, bool ceil_mode, std::string data_format,
-                            uint64_t except_tilingkey, std::string expect)
+                            uint64_t except_tilingkey, std::string expect, uint64_t ubSize = 245760)
 {
-    string compile_info_string = R"({
+    std::string compile_info_string = R"({
          "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                            "Intrinsic_fix_pipe_l0c2out": false,
                            "Intrinsic_data_move_l12ub": true,
                            "Intrinsic_data_move_l0c2ub": true,
                            "Intrinsic_data_move_out2l1_nd2nz": false,
-                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                           "UB_SIZE": )" + std::to_string(ubSize) + R"(, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                            "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
                            "CORE_NUM": 64}
                            })";
@@ -834,4 +835,29 @@ TEST_F(MaxPoolGradWithArgmaxV3Tiling, tiling_grad_shape_mismatch_expected)
     std::string data_format = "NCHW";
     ExecuteErrorTestCase(xShape, yShape, gradShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype,
                          dtype_index, ceil_mode, data_format);
+}
+
+TEST_F(MaxPoolGradWithArgmaxV3Tiling, MaxPoolGradWithArgmaxV3Tiling_NCHW_GatherIndexOverflow_Test301)
+{
+    // Large UB allows a single block to hold more than uint16 elements, DataCopyGather/Scatter
+    // index overflows. NCHW scatter template must be rejected and fall back to scalar (key 301).
+    gert::StorageShape xShape = {{16, 8, 256, 256}, {16, 8, 256, 256}};
+    gert::StorageShape yShape = xShape;
+    gert::StorageShape argmaxShape = {{16, 8, 128, 128}, {16, 8, 128, 128}};
+    gert::StorageShape gradShape = argmaxShape;
+    std::vector<int64_t> ksize = {2, 2};
+    std::vector<int64_t> strides = {2, 2};
+    std::vector<int64_t> pads = {0, 0};
+    std::vector<int64_t> dilation = {1, 1};
+    ge::DataType dtype = ge::DT_FLOAT;
+    int64_t index_dtype = 3;
+    ge::DataType dtype_index = ge::DT_INT32;
+    bool ceil_mode = false;
+    std::string data_format = "NCHW";
+    uint64_t except_tilingkey = 301;
+    std::string expect;
+    uint64_t ubSize = 64UL * 1024 * 1024;
+
+    ExecuteTestCase(xShape, yShape, gradShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype,
+                    dtype_index, ceil_mode, data_format, except_tilingkey, expect, ubSize);
 }

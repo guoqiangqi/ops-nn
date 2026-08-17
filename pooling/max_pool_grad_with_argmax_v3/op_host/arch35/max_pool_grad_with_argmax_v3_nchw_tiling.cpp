@@ -28,7 +28,7 @@ bool MaxPoolGradWithArgmaxV3NCHWTiling::IsCapable()
     }
 
     nchwTilingCommon.InitializationVars(context_, &hardwareData);
-    return nchwTilingCommon.CheckUBSize();
+    return nchwTilingCommon.CheckUBSize() && nchwTilingCommon.CheckDataCopyGatherIndexRange();
 }
 
 uint64_t MaxPoolGradWithArgmaxV3NCHWTiling::GetTilingKey() const
