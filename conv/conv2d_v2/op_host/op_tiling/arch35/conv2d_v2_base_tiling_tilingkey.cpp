@@ -48,7 +48,6 @@ uint64_t Conv2dBaseTiling::GetGroupTypeVal()
     bool dtypeOk = (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 || descInfo_.fMapDtype == ge::DataType::DT_BF16 ||
                     descInfo_.fMapDtype == ge::DataType::DT_FLOAT);
     bool weightDtypeOk = descInfo_.weightDtype != ge::DataType::DT_INT8;
-
     // Condition group 4: single-core split
     bool singleCoreOk = numBlocksRes.nDim == 1;
 
