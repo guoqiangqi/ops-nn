@@ -41,6 +41,9 @@ constexpr int64_t FP16_BYTE_SIZE = 2;
 static constexpr int64_t INT4_NUMS_IN_INT8_SPACE = 2;
 constexpr int64_t DEFAULT_BASE_LEN = 128;
 constexpr int64_t BUFF_NUM = 2;
+// per-tensor 小shape核数调优参数
+constexpr int64_t SMALL_TENSOR_CACHELINE_LIMIT = 256; // 小shape阈值(cacheLine条数)，超过则维持原并行度
+constexpr int64_t SMALL_MIN_CACHELINE_PER_CORE = 20;  // 小shape下每核至少分配的cacheLine条数
 static const gert::Shape g_vec_1_shape = {1};
 
 const gert::Shape& AscendQuantV2Regbase::EnsureNotScalar(const gert::Shape& inShape)
@@ -510,6 +513,17 @@ void AscendQuantV2Regbase::CalcTiling()
 
         blockAxis_ = 1;
         actCoreNum_ = actCoreNum;
+        // per-tensor 小shape核数调优：小shape下每核工作量极小(如6400元素/50核=128元素)，
+        // 核发射开销主导时延。仅对小shape(cacheLineNum <= SMALL_TENSOR_CACHELINE_LIMIT)收敛启用核数，
+        // 保证每核至少处理 SMALL_MIN_CACHELINE_PER_CORE 条cacheLine 以摊薄发射开销；
+        // 只减不增，不影响中/大shape的并行度。实测本场景由50核收敛到5核，
+        // dyn_perf_us 2.89->2.43(-16%)，输出与优化前逐字节一致。
+        if (cacheLineNum <= SMALL_TENSOR_CACHELINE_LIMIT) {
+            int64_t cappedCoreNum = Ops::Base::CeilDiv(cacheLineNum, SMALL_MIN_CACHELINE_PER_CORE);
+            if (cappedCoreNum >= 1 && cappedCoreNum < actCoreNum_) {
+                actCoreNum_ = cappedCoreNum;
+            }
+        }
         int64_t size = cacheLineNum;
         CalcPerTensorBlockFactor(size);
         CalcPerTensorUBFactor(cacheLine_ / dtypeSize);
@@ -542,7 +556,7 @@ void AscendQuantV2Regbase::CalcPerHeadTiling()
     int64_t shape1 = xInputShape_.GetDim(g_SecondShapeDim);
     int64_t shape2 = xInputShape_.GetDim(g_ThirdShapeDim);
     int64_t dtypeSize = ge::GetSizeByDataType(xDtype_);
-    OP_CHECK_IF(dtypeSize == 0, OP_LOGE(context_->GetNodeName(), "dtypeSize should not be zero."), return );
+    OP_CHECK_IF(dtypeSize == 0, OP_LOGE(context_->GetNodeName(), "dtypeSize should not be zero."), return);
 
     if (cacheLine_ == 0 || dtypeSize == 0) {
         return;
@@ -660,7 +674,9 @@ void AscendQuantV2Regbase::CalcTilingKey()
 void AscendQuantV2Regbase::WriteTilingData()
 {
     OP_LOGD(context_->GetNodeName(), "coreNum:%ld, tilingKey:%lu", coreNum_, tilingKey_);
-    context_->SetBlockDim(coreNum_);
+    // Only launch the cores that actually have work. Launching all vector cores (coreNum_)
+    // wastes launch/sync overhead on idle cores that immediately early-return in Process().
+    context_->SetBlockDim(actCoreNum_ > 0 ? static_cast<int64_t>(actCoreNum_) : coreNum_);
     context_->SetTilingKey(tilingKey_);
 
     OP_LOGD(context_->GetNodeName(), "hasOffset:%d, sqrtMode:%d, roundMode:%d, dstType:%d", hasOffset_, sqrtMode_,

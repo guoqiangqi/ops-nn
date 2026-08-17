@@ -214,6 +214,75 @@ __aicore__ inline void QuantizePerTensorRegbase<T, T1, T2, U, DivMode, RoundMode
             mask4Int4 = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::H>();
 
         mask = AscendC::MicroAPI::CreateMask<float>();
+
+        // Per-tensor optimization: scale/offset are single scalars (invariant across
+        // all rows/vfLoop iterations). Broadcast-load and cast them ONCE here with the
+        // full mask, then reuse the registers inside the loops. This removes redundant
+        // DataCopy(DIST_BRC)+Cast per iteration. Output is bit-identical (values are
+        // broadcast to all lanes; downstream Mul/Add still apply their per-iter mask).
+        // ld and cast for scale
+        if constexpr (IsSameType<T1, float>::value) {
+            // fp32
+            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vregFloatS, scaleLocalAddr);
+        } else if constexpr (IsSameType<T1, half>::value) {
+            // fp16
+            AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_BRC_B16>(vregS, scaleLocalAddr);
+            AscendC::MicroAPI::Cast<float, T1,
+                                    QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_HALF_TO_FP32>(
+                vregFloatS, vregS, mask);
+        } else if constexpr (IsSameType<T1, bfloat16_t>::value) {
+            // bf16
+            AscendC::MicroAPI::DataCopy<T1, AscendC::MicroAPI::LoadDist::DIST_BRC_B16>(vregS, scaleLocalAddr);
+            AscendC::MicroAPI::Cast<float, T1,
+                                    QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_BF16_TO_FP32>(
+                vregFloatS, vregS, mask);
+        }
+        if constexpr (SqrtMode == TPL_SQRT_MODE) {
+            AscendC::MicroAPI::Mul(vregFloatS, vregFloatS, vregFloatS, mask);
+        }
+
+        // ld and cast for offset
+        if constexpr (IsSameType<T2, int32_t>::value) {
+            // int32
+            AscendC::MicroAPI::DataCopy<T2, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vregO, offsetLocalAddr);
+            AscendC::MicroAPI::Cast<float, T2,
+                                    QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_INT32_TO_FP32>(
+                vregFloatO, vregO, mask);
+        } else if constexpr (IsSameType<T2, int8_t>::value) {
+            // int8
+            AscendC::MicroAPI::DataCopy<T2, AscendC::MicroAPI::LoadDist::DIST_BRC_B8>(vregO, offsetLocalAddr);
+            AscendC::MicroAPI::Cast<half, T2,
+                                    QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_INT8_TO_HALF>(
+                vregHalfO, vregO, mask);
+            AscendC::MicroAPI::Cast<float, half,
+                                    QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_HALF_TO_FP32>(
+                vregFloatO, vregHalfO, mask);
+        } else if constexpr (IsSameType<T2, uint8_t>::value) {
+            // uint8
+            AscendC::MicroAPI::DataCopy<T2, AscendC::MicroAPI::LoadDist::DIST_BRC_B8>(vregO, offsetLocalAddr);
+            AscendC::MicroAPI::Cast<half, T2,
+                                    QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_UINT8_TO_HALF>(
+                vregHalfO, vregO, mask);
+            AscendC::MicroAPI::Cast<float, half,
+                                    QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_HALF_TO_FP32>(
+                vregFloatO, vregHalfO, mask);
+        } else if constexpr (IsSameType<T2, bfloat16_t>::value) {
+            // bf16
+            AscendC::MicroAPI::DataCopy<T2, AscendC::MicroAPI::LoadDist::DIST_BRC_B16>(vregO, offsetLocalAddr);
+            AscendC::MicroAPI::Cast<float, T2,
+                                    QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_BF16_TO_FP32>(
+                vregFloatO, vregO, mask);
+        } else if constexpr (IsSameType<T2, half>::value) {
+            // fp16
+            AscendC::MicroAPI::DataCopy<T2, AscendC::MicroAPI::LoadDist::DIST_BRC_B16>(vregO, offsetLocalAddr);
+            AscendC::MicroAPI::Cast<float, T2,
+                                    QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_HALF_TO_FP32>(
+                vregFloatO, vregO, mask);
+        } else if constexpr (IsSameType<T2, float>::value) {
+            // fp32
+            AscendC::MicroAPI::DataCopy<T2, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vregFloatO, offsetLocalAddr);
+        }
+
         for (uint16_t j = 0; j < static_cast<uint16_t>(nRow); ++j) {
             uint32_t count = dataCount;
             uint16_t vfLoopNum = (dataCount + VL - 1) / VL;
@@ -240,70 +309,7 @@ __aicore__ inline void QuantizePerTensorRegbase<T, T1, T2, U, DivMode, RoundMode
                         vregFloatX, vregX, mask);
                 }
 
-                // ld and cast for scale
-                if constexpr (IsSameType<T1, float>::value) {
-                    // fp32
-                    AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vregFloatS,
-                                                                                                  scaleLocalAddr);
-                } else if constexpr (IsSameType<T1, half>::value) {
-                    // fp16
-                    AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_BRC_B16>(vregS, scaleLocalAddr);
-                    AscendC::MicroAPI::Cast<
-                        float, T1, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_HALF_TO_FP32>(
-                        vregFloatS, vregS, mask);
-                } else if constexpr (IsSameType<T1, bfloat16_t>::value) {
-                    // bf16
-                    AscendC::MicroAPI::DataCopy<T1, AscendC::MicroAPI::LoadDist::DIST_BRC_B16>(vregS, scaleLocalAddr);
-                    AscendC::MicroAPI::Cast<
-                        float, T1, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_BF16_TO_FP32>(
-                        vregFloatS, vregS, mask);
-                }
-
-                // ld and cast for offset
-                if constexpr (IsSameType<T2, int32_t>::value) {
-                    // int32
-                    AscendC::MicroAPI::DataCopy<T2, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vregO, offsetLocalAddr);
-                    AscendC::MicroAPI::Cast<
-                        float, T2, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_INT32_TO_FP32>(
-                        vregFloatO, vregO, mask);
-                } else if constexpr (IsSameType<T2, int8_t>::value) {
-                    // int8
-                    AscendC::MicroAPI::DataCopy<T2, AscendC::MicroAPI::LoadDist::DIST_BRC_B8>(vregO, offsetLocalAddr);
-                    AscendC::MicroAPI::Cast<
-                        half, T2, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_INT8_TO_HALF>(
-                        vregHalfO, vregO, mask);
-                    AscendC::MicroAPI::Cast<
-                        float, half, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_HALF_TO_FP32>(
-                        vregFloatO, vregHalfO, mask);
-                } else if constexpr (IsSameType<T2, uint8_t>::value) {
-                    // uint8
-                    AscendC::MicroAPI::DataCopy<T2, AscendC::MicroAPI::LoadDist::DIST_BRC_B8>(vregO, offsetLocalAddr);
-                    AscendC::MicroAPI::Cast<
-                        half, T2, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_UINT8_TO_HALF>(
-                        vregHalfO, vregO, mask);
-                    AscendC::MicroAPI::Cast<
-                        float, half, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_HALF_TO_FP32>(
-                        vregFloatO, vregHalfO, mask);
-                } else if constexpr (IsSameType<T2, bfloat16_t>::value) {
-                    // bf16
-                    AscendC::MicroAPI::DataCopy<T2, AscendC::MicroAPI::LoadDist::DIST_BRC_B16>(vregO, offsetLocalAddr);
-                    AscendC::MicroAPI::Cast<
-                        float, T2, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_BF16_TO_FP32>(
-                        vregFloatO, vregO, mask);
-                } else if constexpr (IsSameType<T2, half>::value) {
-                    // fp16
-                    AscendC::MicroAPI::DataCopy<T2, AscendC::MicroAPI::LoadDist::DIST_BRC_B16>(vregO, offsetLocalAddr);
-                    AscendC::MicroAPI::Cast<
-                        float, T2, QuantizeBase<T, T1, T2, U, DivMode, RoundMode, SqrtMode>::CAST_TRAIT_HALF_TO_FP32>(
-                        vregFloatO, vregO, mask);
-                } else if constexpr (IsSameType<T2, float>::value) {
-                    // fp32
-                    AscendC::MicroAPI::DataCopy<T2, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(vregFloatO,
-                                                                                               offsetLocalAddr);
-                }
-                if constexpr (SqrtMode == TPL_SQRT_MODE) {
-                    AscendC::MicroAPI::Mul(vregFloatS, vregFloatS, vregFloatS, mask);
-                }
+                // scale/offset already broadcast-loaded and cast above the loops
                 if constexpr (DivMode == TPL_DIV_MODE_DIV) {
                     static constexpr AscendC::MicroAPI::DivSpecificMode divMode = {
                         AscendC::MicroAPI::MaskMergeMode::ZEROING, false};
