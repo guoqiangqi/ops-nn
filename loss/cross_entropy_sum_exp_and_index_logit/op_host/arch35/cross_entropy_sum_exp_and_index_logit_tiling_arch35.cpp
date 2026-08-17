@@ -54,22 +54,22 @@ constexpr int64_t DIM_NUM_TWO = 2;
 constexpr int64_t DIM_NUM_THREE = 3;
 
 // 入参限制常量
-constexpr int64_t N_SIZE_UP_LIMIT = 32 * 1024;    // N 上限 32K
-constexpr int64_t N_SIZE_DOWN_LIMIT = 1;          // N 下限 1
-constexpr int64_t V_LOCAL_UP_LIMIT = 200 * 1024;  // V_local 上限 200K
-constexpr int64_t V_LOCAL_DOWN_LIMIT = 16;        // V_local 下限 16
+constexpr int64_t N_SIZE_UP_LIMIT = 32 * 1024;   // N 上限 32K
+constexpr int64_t N_SIZE_DOWN_LIMIT = 1;         // N 下限 1
+constexpr int64_t V_LOCAL_UP_LIMIT = 200 * 1024; // V_local 上限 200K
+constexpr int64_t V_LOCAL_DOWN_LIMIT = 16;       // V_local 下限 16
 
 // 切分常量
-constexpr int64_t V_TILE = 2048;    // 核内 V_local tile 长度，2048 = 32×64（三级块算 2048→256→32→1）
-constexpr int64_t FP32_SIZE = 4;    // sizeof(float)
-constexpr int64_t FP32_PER_BLOCK = 8;  // FP32 每 32B datablock 元素数
-constexpr int64_t BF16_SIZE = 2;    // sizeof(bfloat16_t)
-constexpr int64_t BUFFER_NUM = 2;   // 双缓冲
-constexpr int64_t ALIGN_BF16 = 16;  // BF16 32B = 16 elem
-constexpr int64_t ALIGN_FP32 = 8;   // FP32 32B = 8 elem
-constexpr int64_t ROW_BLOCK_MIN = 4;   // rowBlock 下界
-constexpr int64_t ROW_BLOCK_MAX = 40;  // rowBlock 上界（与 kernel MAX_ROW_BLOCK 一致）
-constexpr int64_t SMALL_BUF_UB_A5 = 3 * 1024;  // A5 纯标量/中间缓存预留（含 10 个 TBuf 小 buffer）
+constexpr int64_t V_TILE = 2048; // 核内 V_local tile 长度，2048 = 32×64（三级块算 2048→256→32→1）
+constexpr int64_t FP32_SIZE = 4; // sizeof(float)
+constexpr int64_t FP32_PER_BLOCK = 8;         // FP32 每 32B datablock 元素数
+constexpr int64_t BF16_SIZE = 2;              // sizeof(bfloat16_t)
+constexpr int64_t BUFFER_NUM = 2;             // 双缓冲
+constexpr int64_t ALIGN_BF16 = 16;            // BF16 32B = 16 elem
+constexpr int64_t ALIGN_FP32 = 8;             // FP32 32B = 8 elem
+constexpr int64_t ROW_BLOCK_MIN = 4;          // rowBlock 下界
+constexpr int64_t ROW_BLOCK_MAX = 40;         // rowBlock 上界（与 kernel MAX_ROW_BLOCK 一致）
+constexpr int64_t SMALL_BUF_UB_A5 = 3 * 1024; // A5 纯标量/中间缓存预留（含 10 个 TBuf 小 buffer）
 
 // workspace 预留（本算子无 workspace，占位）
 constexpr int64_t DEFAULT_WORKSPACE_SIZE = 16 * 1024 * 1024;
@@ -81,22 +81,18 @@ int64_t QueryReduceSumTmpBytes(const int64_t rows, const int64_t vTile)
     ge::Shape srcShape({rows, vTile});
     uint32_t maxValue = 0;
     uint32_t minValue = 0;
-    AscendC::GetReduceSumMaxMinTmpSize(srcShape,
-        ge::DataType::DT_FLOAT,
-        AscendC::ReducePattern::AR,
-        true,  /* isSrcInnerPad= */
-        false, /* isReuseSource= */
-        maxValue,
-        minValue);
+    AscendC::GetReduceSumMaxMinTmpSize(srcShape, ge::DataType::DT_FLOAT, AscendC::ReducePattern::AR,
+                                       true,  /* isSrcInnerPad= */
+                                       false, /* isReuseSource= */
+                                       maxValue, minValue);
     return static_cast<int64_t>(minValue);
 }
 } // namespace
 
 namespace optiling {
-class CrossEntropySumExpAndIndexLogitTiling
-{
+class CrossEntropySumExpAndIndexLogitTiling {
 public:
-    explicit CrossEntropySumExpAndIndexLogitTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit CrossEntropySumExpAndIndexLogitTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
 
@@ -163,7 +159,8 @@ bool CrossEntropySumExpAndIndexLogitTiling::CheckParam()
     vocabStart_ = *vocabStartPtr;
     vocabEnd_ = *vocabEndPtr;
     if (vocabEnd_ <= vocabStart_) {
-        OP_LOGE(tilingContext, "vocab_end_index[%ld] must be larger than vocab_start_index[%ld].", vocabEnd_, vocabStart_);
+        OP_LOGE(tilingContext, "vocab_end_index[%ld] must be larger than vocab_start_index[%ld].", vocabEnd_,
+                vocabStart_);
         return false;
     }
 
@@ -177,6 +174,21 @@ bool CrossEntropySumExpAndIndexLogitTiling::CheckParam()
     int64_t logitsDim = logitsShape.GetDimNum();
     if (logitsDim != DIM_NUM_TWO && logitsDim != DIM_NUM_THREE) {
         OP_LOGE(tilingContext, "vocab_parallel_logits dim num must be 2 or 3, but now is %ld.", logitsDim);
+        return false;
+    }
+    // 空 tensor 校验：本算子不支持任一输入任一维为 0 的空 tensor（现有 N/V_local 范围检查
+    //   虽会间接拦截，但此处显式校验并给出明确错误信息）
+    auto CheckInputNotEmpty = [&](const auto& shape, const char* name) -> bool {
+        for (size_t i = 0; i < shape.GetDimNum(); ++i) {
+            if (shape.GetDim(i) <= NUM_ZERO) {
+                OP_LOGE(tilingContext, "%s is an empty tensor, dim[%zu]=%ld must be greater than 0.", name, i,
+                        static_cast<int64_t>(shape.GetDim(i)));
+                return false;
+            }
+        }
+        return true;
+    };
+    if (!CheckInputNotEmpty(logitsShape, "vocab_parallel_logits")) {
         return false;
     }
     int64_t vLocal = logitsShape.GetDim(logitsDim - NUM_ONE);
@@ -201,7 +213,7 @@ bool CrossEntropySumExpAndIndexLogitTiling::CheckParam()
     }
     if (vocabEnd_ - vocabStart_ != vLocal) {
         OP_LOGE(tilingContext, "vocab_end_index - vocab_start_index[%ld] must equal V_local[%ld].",
-            vocabEnd_ - vocabStart_, vLocal);
+                vocabEnd_ - vocabStart_, vLocal);
         return false;
     }
 
@@ -211,12 +223,16 @@ bool CrossEntropySumExpAndIndexLogitTiling::CheckParam()
         return false;
     }
     auto& targetShape = tilingContext->GetInputShape(TARGET_INDEX)->GetStorageShape();
+    if (!CheckInputNotEmpty(targetShape, "target")) {
+        return false;
+    }
     int64_t targetNum = NUM_ONE;
     for (size_t i = 0; i < targetShape.GetDimNum(); ++i) {
         targetNum *= targetShape.GetDim(i);
     }
     if (targetNum != N_) {
-        OP_LOGE(tilingContext, "target element num[%ld] must equal N[%ld] (prod of logits leading dims).", targetNum, N_);
+        OP_LOGE(tilingContext, "target element num[%ld] must equal N[%ld] (prod of logits leading dims).", targetNum,
+                N_);
         return false;
     }
 
@@ -231,6 +247,9 @@ bool CrossEntropySumExpAndIndexLogitTiling::CheckParam()
         return false;
     }
     auto& maxShape = tilingContext->GetInputShape(GLOBAL_MAX_INDEX)->GetStorageShape();
+    if (!CheckInputNotEmpty(maxShape, "global_logits_max")) {
+        return false;
+    }
     int64_t maxNum = NUM_ONE;
     for (size_t i = 0; i < maxShape.GetDimNum(); ++i) {
         maxNum *= maxShape.GetDim(i);
@@ -363,8 +382,8 @@ bool CrossEntropySumExpAndIndexLogitTiling::UbSplit()
         OP_LOGE(tilingContext, "computed vTile <= 0.");
         return false;
     }
-    vLoopNum_ = (vLocal_ + vTile_ - NUM_ONE) / vTile_;      // ceil(vLocal / vTile)
-    lastVTile_ = vLocal_ - vTile_ * (vLoopNum_ - NUM_ONE);  // 尾块
+    vLoopNum_ = (vLocal_ + vTile_ - NUM_ONE) / vTile_;     // ceil(vLocal / vTile)
+    lastVTile_ = vLocal_ - vTile_ * (vLoopNum_ - NUM_ONE); // 尾块
     return true;
 }
 
@@ -454,7 +473,7 @@ ge::graphStatus TilingPrepareForCrossEntropySumExpAndIndexLogit(gert::TilingPars
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);
     OP_CHECK_IF((compileInfo->ubSizePlatForm <= 0), OP_LOGE(context, "Failed to get ub size."),
-        return ge::GRAPH_FAILED);
+                return ge::GRAPH_FAILED);
     OP_LOGD(context, "ub_size_platform is %lu.", compileInfo->ubSizePlatForm);
     OP_LOGD(context, "TilingPrepareForCrossEntropySumExpAndIndexLogit end.");
     return ge::GRAPH_SUCCESS;
@@ -462,6 +481,5 @@ ge::graphStatus TilingPrepareForCrossEntropySumExpAndIndexLogit(gert::TilingPars
 
 IMPL_OP_OPTILING(CrossEntropySumExpAndIndexLogit)
     .Tiling(TilingCrossEntropySumExpAndIndexLogit)
-    .TilingParse<CrossEntropySumExpAndIndexLogitCompileInfo>(
-        TilingPrepareForCrossEntropySumExpAndIndexLogit);
+    .TilingParse<CrossEntropySumExpAndIndexLogitCompileInfo>(TilingPrepareForCrossEntropySumExpAndIndexLogit);
 } // namespace optiling
