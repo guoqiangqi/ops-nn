@@ -707,6 +707,5 @@
     {"name":"ScatterMax", "compute_units": ["ascend950"], "auto_sync": false, "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
     {"name":"ScatterMin", "compute_units": ["ascend950"], "auto_sync": false, "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
     {"name":"ScatterMul", "compute_units": ["ascend950"], "auto_sync": false, "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
-    {"name":"Sleep", "compute_units": ["ascend950"], "auto_sync" : false},
-    {"name":"NPUAllocFloatStatus", "compute_units": ["ascend950"], "auto_sync" : false, "impl_mode" : ""}
+    {"name":"Sleep", "compute_units": ["ascend950"], "auto_sync" : false}
 ]
