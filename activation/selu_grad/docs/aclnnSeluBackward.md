@@ -29,20 +29,20 @@
 
 - 计算公式：
 
-  计算激活函数的导数：
-
   $$
-  \frac{\partial selu(x)}{\partial x}=\begin{cases} \alpha e^x,x<0 \\1,x\geq 0\end{cases}
-  $$
-
-  计算误差对输入的导数：
-
-  $$
-  \frac{\partial E}{\partial x}=\frac{\partial E}{\partial y}\frac{\partial selu(x)}{\partial x}
+  \text{gradInput}=\begin{cases}
+  \text{scale}\times\text{gradOutput}, & \text{result}\geq 0 \\
+  \text{gradOutput}\times(\text{result}+\text{scale}\times\alpha), & \text{result}<0
+  \end{cases}
   $$
 
-  其中$y$为输出，$E$为损失函数
-  $\alpha$=1.6732632423543772848170429916717
+  其中：
+
+  - $\alpha=1.6732632423543772848170429916717$
+  - $\text{scale}=1.0507009873554804934193349852946$
+  - $\text{scale}\times\alpha=1.7580993408473768599402175208123$
+
+  当$\text{result}=0$时，使用$\text{scale}\times\text{gradOutput}$分支。
 
 ## 函数原型
 
@@ -94,7 +94,7 @@ aclnnStatus aclnnSeluBackward(
      <tr>
       <td>gradOutput（aclTensor*）</td>
       <td>输入</td>
-      <td>表示Selu计算输出的梯度，公式中的∂E/∂X。</td>
+      <td>表示Selu计算输出的梯度，公式中的gradOutput。</td>
       <td><ul><li>支持空Tensor。</li><li>数据类型、shape需要与result，gradInput一致。</li></ul></td>
       <td>FLOAT、FLOAT16、INT32、INT8、BFLOAT16</td>
       <td>ND</td>
@@ -104,7 +104,7 @@ aclnnStatus aclnnSeluBackward(
      <tr>
       <td>result（aclTensor*）</td>
       <td>输入</td>
-      <td>表示Selu计算的正向输出，公式中的y。</td>
+      <td>表示Selu计算的正向输出，公式中的result。</td>
       <td><ul><li>不支持空Tensor。</li><li>数据类型、shape需要与gradOutput，gradInput一致。</li></ul></td>
       <td>FLOAT、FLOAT16、INT32、INT8、BFLOAT16</td>
       <td>ND</td>
@@ -114,7 +114,7 @@ aclnnStatus aclnnSeluBackward(
       <tr>
       <td>gradInput（aclTensor*）</td>
       <td>输出</td>
-      <td>表示Selu计算输入的梯度，公式中的∂E/∂X。</td>
+      <td>表示Selu计算输入的梯度，公式中的gradInput。</td>
       <td>数据类型、shape需要与gradOutput，result一致。</td>
       <td>FLOAT、FLOAT16、INT32、INT8、BFLOAT16</td>
       <td>ND</td>
