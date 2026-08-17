@@ -153,6 +153,7 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 
 static ge::graphStatus SparseSegmentSumGradTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context, "Enter TilingSparseSegmentSumGrad");
     OP_CHECK_IF(CheckInputDtype(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "CheckInputDtype error"),
                 return ge::GRAPH_FAILED);
 

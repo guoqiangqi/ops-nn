@@ -61,21 +61,23 @@ static constexpr int32_t PAD_INDEX_1 = 1;
 static constexpr int32_t PAD_INDEX_2 = 2;
 static constexpr int32_t PAD_INDEX_3 = 3;
 
-static inline void SetUnknownDims(const int64_t rank, gert::Shape* outputShape)
-{
-    outputShape->SetDimNum(rank);
-    for (int64_t i = 0; i < rank; ++i) {
-        outputShape->SetDim(i, UNKNOWN_DIM_VALUE);
-    }
-}
-
 static ge::graphStatus InferShapeDilation2D(gert::InferShapeContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Enter InferShapeDilation2D");
+
     // 获取输入 shape
     const gert::Shape* xShape = context->GetInputShape(X_INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
     const gert::Shape* filterShape = context->GetInputShape(FILTER_INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, filterShape);
+
+    // Unknown rank (-2) 场景：rank 未知无法做维度校验，输出置为 unknown rank 后直接返回
+    if (Ops::Base::IsUnknownRank(*xShape) || Ops::Base::IsUnknownRank(*filterShape)) {
+        gert::Shape* outShape = context->GetOutputShape(Y_OUTPUT_INDEX);
+        OP_CHECK_NULL_WITH_CONTEXT(context, outShape);
+        Ops::Base::SetUnknownRank(*outShape);
+        return GRAPH_SUCCESS;
+    }
 
     // 校验维度
     OP_CHECK_IF(xShape->GetDimNum() != X_DIM_NUM,
@@ -121,7 +123,8 @@ static ge::graphStatus InferShapeDilation2D(gert::InferShapeContext* context)
         filterC = filterShape->GetDim(FILTER_DIM_FC_NHWC);
     }
 
-    OP_CHECK_IF(filterC != C,
+    // 通道一致性校验：任一侧维值未知(-1)时跳过
+    OP_CHECK_IF(filterC != UNKNOWN_DIM_VALUE && C != UNKNOWN_DIM_VALUE && filterC != C,
                 OP_LOGE(context, "Dilation2D: filter channels (%ld) must match x channels (%ld)", filterC, C),
                 return ge::GRAPH_FAILED);
 
@@ -170,16 +173,6 @@ static ge::graphStatus InferShapeDilation2D(gert::InferShapeContext* context)
     gert::Shape* yShape = context->GetOutputShape(Y_OUTPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
 
-    if (Ops::Base::IsUnknownRank(*xShape) || Ops::Base::IsUnknownRank(*filterShape)) {
-        Ops::Base::SetUnknownRank(*yShape);
-        return GRAPH_SUCCESS;
-    }
-
-    if (Ops::Base::IsUnknownShape(*xShape) || Ops::Base::IsUnknownShape(*filterShape)) {
-        SetUnknownDims(X_DIM_NUM, yShape);
-        return GRAPH_SUCCESS;
-    }
-
     // strides/rates 已在前面校验并获取
     int64_t strideH = isNCHW ? stridesData[NCHW_H_IDX] : stridesData[1];
     int64_t strideW = isNCHW ? stridesData[NCHW_W_IDX] : stridesData[NHWC_W_IDX];
@@ -201,11 +194,14 @@ static ge::graphStatus InferShapeDilation2D(gert::InferShapeContext* context)
 
     int64_t oH, oW;
     if (paddingMode == "SAME") {
-        oH = (H + strideH - 1) / strideH;
-        oW = (W + strideW - 1) / strideW;
+        // 输入维值未知(-1)时对应输出维置 -1，避免 -1 参与算术传播错误值
+        oH = (H == UNKNOWN_DIM_VALUE) ? UNKNOWN_DIM_VALUE : (H + strideH - 1) / strideH;
+        oW = (W == UNKNOWN_DIM_VALUE) ? UNKNOWN_DIM_VALUE : (W + strideW - 1) / strideW;
     } else if (paddingMode == "VALID") {
-        oH = std::max((int64_t)0, (H - filterHEff + strideH) / strideH);
-        oW = std::max((int64_t)0, (W - filterWEff + strideW) / strideW);
+        bool hKnown = (H != UNKNOWN_DIM_VALUE && filterH != UNKNOWN_DIM_VALUE);
+        bool wKnown = (W != UNKNOWN_DIM_VALUE && filterW != UNKNOWN_DIM_VALUE);
+        oH = hKnown ? std::max((int64_t)0, (H - filterHEff + strideH) / strideH) : UNKNOWN_DIM_VALUE;
+        oW = wKnown ? std::max((int64_t)0, (W - filterWEff + strideW) / strideW) : UNKNOWN_DIM_VALUE;
     } else {
         // CALCULATED 模式
         auto padsVec = attrs->GetListInt(ATTR_PADS);
@@ -218,7 +214,9 @@ static ge::graphStatus InferShapeDilation2D(gert::InferShapeContext* context)
         const int64_t* padsData = padsVec->GetData();
         int64_t padTop = padsData[PAD_INDEX_0], padBottom = padsData[PAD_INDEX_1];
         int64_t padLeft = padsData[PAD_INDEX_2], padRight = padsData[PAD_INDEX_3];
-        if (padTop >= filterHEff || padBottom >= filterHEff || padLeft >= filterWEff || padRight >= filterWEff) {
+        bool filterHWKnown = (filterH != UNKNOWN_DIM_VALUE && filterW != UNKNOWN_DIM_VALUE);
+        if (filterHWKnown &&
+            (padTop >= filterHEff || padBottom >= filterHEff || padLeft >= filterWEff || padRight >= filterWEff)) {
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "pads",
                                                   "pads must be less than window size when using CALCULATED mode",
                                                   "pads values must be smaller than effective filter size");
@@ -226,14 +224,21 @@ static ge::graphStatus InferShapeDilation2D(gert::InferShapeContext* context)
         }
         const bool* ceilModePtr = attrs->GetBool(ATTR_CEIL_MODE);
         bool ceilMode = (ceilModePtr != nullptr) ? *ceilModePtr : false;
-        int64_t hNum = H + padTop + padBottom - filterHEff;
-        int64_t wNum = W + padLeft + padRight - filterWEff;
-        if (ceilMode) {
-            oH = std::max((int64_t)0, (hNum + strideH - 1) / strideH + 1);
-            oW = std::max((int64_t)0, (wNum + strideW - 1) / strideW + 1);
+        bool hKnown = (H != UNKNOWN_DIM_VALUE && filterHWKnown);
+        bool wKnown = (W != UNKNOWN_DIM_VALUE && filterHWKnown);
+        if (!hKnown) {
+            oH = UNKNOWN_DIM_VALUE;
         } else {
-            oH = std::max((int64_t)0, hNum / strideH + 1);
-            oW = std::max((int64_t)0, wNum / strideW + 1);
+            int64_t hNum = H + padTop + padBottom - filterHEff;
+            oH = ceilMode ? std::max((int64_t)0, (hNum + strideH - 1) / strideH + 1)
+                          : std::max((int64_t)0, hNum / strideH + 1);
+        }
+        if (!wKnown) {
+            oW = UNKNOWN_DIM_VALUE;
+        } else {
+            int64_t wNum = W + padLeft + padRight - filterWEff;
+            oW = ceilMode ? std::max((int64_t)0, (wNum + strideW - 1) / strideW + 1)
+                          : std::max((int64_t)0, wNum / strideW + 1);
         }
     }
 

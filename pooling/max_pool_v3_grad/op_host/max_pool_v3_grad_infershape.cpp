@@ -44,7 +44,7 @@ static constexpr int64_t UNKNOWN_DIM = -1LL;
 
 static ge::graphStatus InferShapeMaxPoolV3Grad(gert::InferShapeContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeMaxPoolV3Grad");
+    OP_LOGD(context->GetNodeName(), "Enter InferShapeMaxPoolV3Grad");
 
     // ============== 1. 校验输入 shape 指针 ==============
     const gert::Shape* origInputShape = context->GetInputShape(IDX_0);

@@ -28,7 +28,7 @@ static constexpr int64_t UNKNOWN_DIM_VALUE_ = -1LL;
 
 static ge::graphStatus InferShapeSparseSegmentSumGrad(gert::InferShapeContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Begin InferShapeSparseSegmentSumGrad");
+    OP_LOGD(context->GetNodeName(), "Enter InferShapeSparseSegmentSumGrad");
 
     const gert::Shape* gradShape = context->GetInputShape(IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradShape);
