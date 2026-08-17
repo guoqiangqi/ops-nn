@@ -43,7 +43,7 @@ using namespace fe;
 namespace ops {
 namespace {
 
-constexpr char kPassName[] = "MatMulBiasAddFusionPassV2";
+constexpr char kPassName[] = "MatMulBiasAddV2FusionPass";
 constexpr int64_t k2D = 2;
 constexpr char kOpTypeBiasAdd[] = "BiasAdd";
 constexpr char kOpTypeAdd[] = "Add";
@@ -476,9 +476,9 @@ Status FuseOneBiasAddNode(const GraphPtr& graph, GNode& addOpNode, CustomPassCon
 
 } // namespace
 
-Status MatMulBiasAddFusionPassV2::Run(GraphPtr& graph, CustomPassContext& passContext)
+Status MatMulBiasAddV2FusionPass::Run(GraphPtr& graph, CustomPassContext& passContext)
 {
-    OPS_LOG_D(kPassName, "Begin to do MatMulBiasAddFusionPassV2 Run.");
+    OPS_LOG_D(kPassName, "Begin to do MatMulBiasAddV2FusionPass Run.");
     if (graph == nullptr || !graph->IsValid()) {
         OPS_LOG_W(kPassName, "Graph is null or invalid, skip fusion pass.");
         return GRAPH_NOT_CHANGED;
@@ -518,12 +518,12 @@ Status MatMulBiasAddFusionPassV2::Run(GraphPtr& graph, CustomPassContext& passCo
         }
     }
 
-    OPS_LOG_D(kPassName, "Exit MatMulBiasAddFusionPassV2.");
+    OPS_LOG_D(kPassName, "Exit MatMulBiasAddV2FusionPass.");
     return changed ? SUCCESS : GRAPH_NOT_CHANGED;
 }
 
 #if GE_COMPILER_VERSION_NUM >= 90100000
-REG_FUSION_PASS(MatMulBiasAddFusionPassV2)
+REG_FUSION_PASS(MatMulBiasAddV2FusionPass)
     .Stage(IsTargetVersion() ? CustomPassStage::kCompatibleInherited : CustomPassStage::kAfterInferShape);
 #endif
 
