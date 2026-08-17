@@ -44,11 +44,11 @@ string get_map_string(const std::map<string, string>& map, const string& key)
 }
 bool IsDisplayTilingdata(const string& case_name, size_t index, uint64_t tilingKey)
 {
-    // 0-18 22-27 30-32 48-91 表示bmm实际用到的tilingdata(不含 Dim4/5 与 VectorTilingInfo)
-    // MultiBatchInfo 在 aBatch/bBatch 后追加 a/b/c BatchDim4、Dim5（index 92-97）
-    // VectorTilingInfo 从 index 98 开始(sizeof(MatmulTilingData)+sizeof(MultiBatchInfo)=392字节=98个int32)
-    // 过滤比对仍截止到 92，避免 rank<=6 的旧 golden 因新增 6 个字段全量改写；key 末位为 1 时全量比对
-    if (index < 18 || (index >= 22 && index <= 27) || (index >= 30 && index <= 32) || (index >= 48 && index < 92)) {
+    // 0-18 25-27 30-32 48-91 表示bmm实际用到的tilingdata(不含VectorTilingInfo)
+    // 新增rowStride后原字段innerBatch的index=22， x3Batch变为index=24 遵循原先只验证到uint8_t ubDB
+    // 字段，修改为index>=25 VectorTilingInfo从index
+    // 92开始(sizeof(MatmulTilingData)+sizeof(MultiBatchInfo)=368字节=92个int32)
+    if (index < 18 || (index >= 25 && index <= 27) || (index >= 30 && index <= 32) || (index >= 48 && index < 92)) {
         return true;
     }
     // 基础API校验全部的tilingdata
