@@ -26,9 +26,17 @@ class SituGluGrad : public OpDef {
 public:
     explicit SituGluGrad(const char* name) : OpDef(name)
     {
-        this->Input("grad_y").ParamType(REQUIRED).DataType(xDtype).Format(xFormat).UnknownShapeFormat(xUnknownFormat)
+        this->Input("grad_y")
+            .ParamType(REQUIRED)
+            .DataType(xDtype)
+            .Format(xFormat)
+            .UnknownShapeFormat(xUnknownFormat)
             .AutoContiguous();
-        this->Input("x").ParamType(REQUIRED).DataType(xDtype).Format(xFormat).UnknownShapeFormat(xUnknownFormat)
+        this->Input("x")
+            .ParamType(REQUIRED)
+            .DataType(xDtype)
+            .Format(xFormat)
+            .UnknownShapeFormat(xUnknownFormat)
             .AutoContiguous();
         this->Output("grad_x").ParamType(REQUIRED).DataType(xDtype).Format(xFormat).UnknownShapeFormat(xUnknownFormat);
         this->Attr("dim").AttrType(OPTIONAL).Int(-1);

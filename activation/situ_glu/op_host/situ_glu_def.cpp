@@ -26,7 +26,11 @@ class SituGlu : public OpDef {
 public:
     explicit SituGlu(const char* name) : OpDef(name)
     {
-        this->Input("x").ParamType(REQUIRED).DataType(xDtype).Format(xFormat).UnknownShapeFormat(xUnknownFormat)
+        this->Input("x")
+            .ParamType(REQUIRED)
+            .DataType(xDtype)
+            .Format(xFormat)
+            .UnknownShapeFormat(xUnknownFormat)
             .AutoContiguous();
         this->Output("y").ParamType(REQUIRED).DataType(xDtype).Format(xFormat).UnknownShapeFormat(xUnknownFormat);
         this->Attr("dim").AttrType(OPTIONAL).Int(-1);
