@@ -9,9 +9,9 @@
  */
 
 /*!
-* \file test_aclnn_fused_adamw.cpp
-* \brief
-*/
+ * \file test_aclnn_fused_adamw.cpp
+ * \brief
+ */
 
 #include "acl/acl.h"
 #include "aclnnop/aclnn_fused_adamw.h"
@@ -45,7 +45,7 @@ void PrintOutResult(std::vector<int64_t>& shape, void** deviceAddr)
     std::vector<float> resultData(size, 0);
     auto ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), *deviceAddr,
                            size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return );
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return);
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
     }
@@ -96,9 +96,8 @@ int main()
     std::vector<float> maxexpavgsqsHostData1 = {1, 2, 3, 4, 5, 6, 7, 8};
     std::vector<float> stepsHostData1 = {3};
 
-    
     std::vector<float> gradScaleOptionalHostData = {2};
-    
+
     std::vector<float> paramsRefHostData2 = {9, 10, 11, 12};
     std::vector<float> gradsHostData2 = {0.9, 1.0, 1.1, 1.2};
     std::vector<float> expavgsHostData2 = {-1, -2, -3, -4};
@@ -106,7 +105,6 @@ int main()
     std::vector<float> maxexpavgsqsHostData2 = {2, 2, 2, 2};
     std::vector<float> stepsHostData2 = {4};
 
-    
     std::vector<int64_t> inputShape1 = {2, 2, 2};
     std::vector<int64_t> inputShape2 = {2, 2};
     std::vector<int64_t> scalarShape = {1};
@@ -153,7 +151,8 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(expavgsqsHostData1, inputShape1, &expavgsqs1DeviceAddr, aclDataType::ACL_FLOAT, &expavgsqs1);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(maxexpavgsqsHostData1, inputShape1, &maxexpavgsqs1DeviceAddr, aclDataType::ACL_FLOAT, &maxexpavgsqs1);
+    ret = CreateAclTensor(maxexpavgsqsHostData1, inputShape1, &maxexpavgsqs1DeviceAddr, aclDataType::ACL_FLOAT,
+                          &maxexpavgsqs1);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(stepsHostData1, inputShape1, &steps1DeviceAddr, aclDataType::ACL_FLOAT, &steps1);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -166,7 +165,8 @@ int main()
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(expavgsqsHostData2, inputShape2, &expavgsqs2DeviceAddr, aclDataType::ACL_FLOAT, &expavgsqs2);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    ret = CreateAclTensor(maxexpavgsqsHostData2, inputShape2, &maxexpavgsqs2DeviceAddr, aclDataType::ACL_FLOAT, &maxexpavgsqs2);
+    ret = CreateAclTensor(maxexpavgsqsHostData2, inputShape2, &maxexpavgsqs2DeviceAddr, aclDataType::ACL_FLOAT,
+                          &maxexpavgsqs2);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     ret = CreateAclTensor(stepsHostData2, inputShape2, &steps2DeviceAddr, aclDataType::ACL_FLOAT, &steps2);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -200,8 +200,8 @@ int main()
     aclOpExecutor* executor;
 
     ret = aclnnFusedAdamwGetWorkspaceSize(paramsRefList, gradsList, expavgsList, expavgsqsListList, maxexpavgsqsList,
-                                        stepsList, gradScaleOptional, foundInfOptional, lr, beta1, beta2, weightDecay,
-                                        eps, amsgrad, maximize, &workspaceSize, &executor);
+                                          stepsList, gradScaleOptional, foundInfOptional, lr, beta1, beta2, weightDecay,
+                                          eps, amsgrad, maximize, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFusedAdamwGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     void* workspaceAddr = nullptr;
@@ -249,7 +249,7 @@ int main()
     aclrtFree(expavgsqs1DeviceAddr);
     aclrtFree(maxexpavgsqs1DeviceAddr);
     aclrtFree(steps1DeviceAddr);
-    
+
     aclrtFree(paramsRef2DeviceAddr);
     aclrtFree(grads2DeviceAddr);
     aclrtFree(expavgs2DeviceAddr);

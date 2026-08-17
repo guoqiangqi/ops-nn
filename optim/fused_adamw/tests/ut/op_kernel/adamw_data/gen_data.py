@@ -59,7 +59,6 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         "float16": np.float16,
         "bfloat16": np.float32,  # bfloat16 通过 float32 截断生成
     }
-    np_type = d_type_dict[d_type]
     shape_list = parse_str_to_shape_list(shape_str)
 
     lr = 0.001

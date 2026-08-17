@@ -61,7 +61,7 @@ def compare_data(d_type):
             diff_res = np.isclose(tmp_out, tmp_gold, rtol=1/100, atol=1/1000, equal_nan=True)
         else:
             diff_res = np.isclose(tmp_out, tmp_gold, precision, 0, True)
-        diff_idx = np.where(diff_res != True)[0]
+        diff_idx = np.where(~diff_res)[0]
         if len(diff_idx) == 0:
             print(f"PASSED! {os.path.basename(gold)} vs {os.path.basename(out)}")
         else:
