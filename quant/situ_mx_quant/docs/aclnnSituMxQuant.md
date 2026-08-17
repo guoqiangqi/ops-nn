@@ -5,7 +5,8 @@
 SituMxQuant 算子执行 Situ 激活 followed by 动态 MX (Microscaling) 量化。
 
 计算公式：
-```
+
+```text
 situ_a = beta * tanh(gate / beta) * sigmoid(gate)
 situOut = situ_a * up  (+ optional linear_beta * tanh(up / linear_beta) on up)
 shared_exp = floor(log2(max(|situOut_i|))) - emax
@@ -25,7 +26,7 @@ aclnnStatus aclnnSituMxQuant(
 
 ## 算子原型
 
-```
+```cpp
 REG_OP(SituMxQuant)
     .INPUT(x, TensorType({DT_FLOAT16, DT_BF16}))
     .OUTPUT(y, TensorType({DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2}))

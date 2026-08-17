@@ -8,7 +8,7 @@ SituMxQuant 算子将 Situ 激活函数与动态 MX (Microscaling) 量化融合�
 
 ### Situ 激活
 
-```
+```text
 d = last_dim(x) // 2
 gate = x[..., :d]
 up   = x[..., d:]
@@ -20,7 +20,7 @@ situOut = situ_a * up
 
 ### MxQuant (OCP 算法)
 
-```
+```text
 shared_exp = floor(log2(max(|V_i|))) - emax
 y_scale = 2^shared_exp  (E8M0 格式)
 y = cast_to_fp8(V_i / y_scale)

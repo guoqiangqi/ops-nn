@@ -9,22 +9,26 @@ DequantSituQuant 算子将反量化 (Dequant)、Situ 激活函数和量化 (Quan
 根据输入数据类型 x 的不同，反量化路径不同：
 
 **INT8 路径**：
-```
+
+```text
 dequantOut = cast_to_float(x) * weight_scale + bias
 ```
 
 **INT32 路径**：
-```
+
+```text
 dequantOut = cast_to_float(x) * weight_scale * activation_scale + bias
 ```
 
 **BF16/FP16 路径**（预反量化，直接使用输入）：
-```
+
+```text
 dequantOut = cast_to_float(x)
 ```
 
 **Situ 激活**：
-```
+
+```text
 d = last_dim(dequantOut) // 2
 if activate_left:
     gate = dequantOut[..., :d]
@@ -39,6 +43,7 @@ situOut = situ_a * up
 ```
 
 **量化**：
+
 - static 模式：`y = trunc(situOut / quant_scale + quant_offset)`
 - dynamic 模式：`scale = absmax(situOut) / 127`，`y = trunc(situOut / scale)`
 
@@ -104,7 +109,7 @@ situOut = situ_a * up
 
 ## 目录结构
 
-```
+```text
 dequant_situ_quant/
 ├── op_host/
 │   ├── dequant_situ_quant_def.cpp
