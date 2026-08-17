@@ -19,7 +19,6 @@
 #include "matmul_v3_common_advanced.h"
 #include "matmul_v3_compile_info_advanced.h"
 #include "matmul_v3_tiling_helper.h"
-#include "matmul_v3_tiling_key.h"
 #include "matmul_v3_tiling_data.h"
 #include "error_util.h"
 #include "matmul/common/op_host/log_format_util.h"
@@ -430,8 +429,10 @@ protected:
         tilingData.m = args_.mValue;
         tilingData.n = args_.nValue;
         tilingData.k = args_.kValue;
-        tilingData.mL1 = std::min(ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16), runInfo_.baseM * runInfo_.stepM);
-        tilingData.nL1 = std::min(ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16), runInfo_.baseN * runInfo_.stepN);
+        tilingData.mL1 = static_cast<uint32_t>(
+            std::min(ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16), runInfo_.baseM * runInfo_.stepM));
+        tilingData.nL1 = static_cast<uint32_t>(
+            std::min(ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16), runInfo_.baseN * runInfo_.stepN));
         int32_t stepKa = std::min(runInfo_.stepKb, runInfo_.stepKa);
         int32_t STEPKA_THERSHOLD = 4;
         stepKa = std::min(STEPKA_THERSHOLD, stepKa);
