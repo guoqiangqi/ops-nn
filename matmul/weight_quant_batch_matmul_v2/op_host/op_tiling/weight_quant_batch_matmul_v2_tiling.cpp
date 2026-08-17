@@ -42,7 +42,6 @@ constexpr uint64_t MAX_SHAPE_DIM = 65535UL;
 constexpr uint64_t MIN_GROUP_SIZE = 32UL;
 constexpr uint64_t MAX_INT32 = 2147483647UL;
 constexpr uint64_t INT4_IN_INT32_NUMS = 8UL;
-constexpr int64_t INT4_IN_INT8_NUMS = 2L;
 constexpr size_t LAST_SECOND_DIM_INDEX = 2;
 constexpr size_t LAST_BATCH_DIM_INDEX = 3;
 constexpr size_t LAST_FIRST_DIM_INDEX = 1;
@@ -176,17 +175,8 @@ void GetXWeightInputShape(WeightQuantBatchMatmulInfo& matmulInfo, const gert::St
 {
     auto xShapeLen = xShape->GetOriginShape().GetDimNum();
     auto weightShapeLen = weightShape->GetOriginShape().GetDimNum();
-    // 图模式紧凑表示：4-bit dtype 的 origin shape 末尾带打包维 [.., 2]（uint8 承载 Bitcast 追加），
-    // ND 格式下去掉打包维后最后一维需 x2 还原逻辑 N
-    bool isCompact4BitNd = (matmulInfo.bDtype == ge::DT_INT4 || matmulInfo.bDtype == ge::DT_FLOAT4_E2M1) &&
-                           matmulInfo.bFormat == ge::FORMAT_ND && weightShapeLen > MM_SHAPE_LEN_ND &&
-                           weightShape->GetOriginShape().GetDim(weightShapeLen - 1) == INT4_IN_INT8_NUMS;
-    size_t weightMatrixDimNum = isCompact4BitNd ? weightShapeLen - 1 : weightShapeLen;
-    uint64_t weightLastDim = weightShape->GetOriginShape().GetDim(weightMatrixDimNum - LAST_FIRST_DIM_INDEX);
-    uint64_t weightFirstDim = weightShape->GetOriginShape().GetDim(weightMatrixDimNum - LAST_SECOND_DIM_INDEX);
-    if (isCompact4BitNd) {
-        weightLastDim *= INT4_IN_INT8_NUMS;
-    }
+    uint64_t weightLastDim = weightShape->GetOriginShape().GetDim(weightShapeLen - LAST_FIRST_DIM_INDEX);
+    uint64_t weightFirstDim = weightShape->GetOriginShape().GetDim(weightShapeLen - LAST_SECOND_DIM_INDEX);
     if (matmulInfo.bFormat == ge::FORMAT_FRACTAL_NZ_C0_2 || matmulInfo.bFormat == ge::FORMAT_FRACTAL_NZ ||
         matmulInfo.bFormat == ge::FORMAT_FRACTAL_NZ_C0_16) {
         size_t weigthDimNum = weightShape->GetStorageShape().GetDimNum();
@@ -438,12 +428,6 @@ bool CheckInputShape(WeightQuantBatchMatmulInfo* inputParams, const gert::Storag
     size_t xOriDimNum = xShape->GetOriginShape().GetDimNum();
     size_t weigthDimNum = weightShape->GetStorageShape().GetDimNum();
     size_t weightOriDimNum = weightShape->GetOriginShape().GetDimNum();
-    // 图模式紧凑表示：4-bit dtype 的 origin shape 末尾带打包维 [.., 2]（uint8 承载 Bitcast 追加），
-    // 去掉打包维后 NZ 格式即为逻辑 [.., K, N]，ND 格式最后一维需 x2 还原逻辑 N
-    bool isCompact4Bit = (inputParams->bDtype == ge::DT_INT4 || inputParams->bDtype == ge::DT_FLOAT4_E2M1) &&
-                         weightOriDimNum > MM_SHAPE_LEN_ND &&
-                         weightShape->GetOriginShape().GetDim(weightOriDimNum - 1) == INT4_IN_INT8_NUMS;
-    size_t weightMatrixDimNum = isCompact4Bit ? weightOriDimNum - 1 : weightOriDimNum;
     OP_TILING_CHECK(
         xOriDimNum != MM_SHAPE_LEN_ND,
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "OriginalShape of x must be 2, but is [%zu]", xOriDimNum),
@@ -452,30 +436,22 @@ bool CheckInputShape(WeightQuantBatchMatmulInfo* inputParams, const gert::Storag
         xDimNum != MM_SHAPE_LEN_ND,
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "StorageShape of x must be 2, but is [%zu]", xDimNum),
         return false);
-    OP_TILING_CHECK(weightMatrixDimNum != MM_SHAPE_LEN_ND,
+    OP_TILING_CHECK(weightOriDimNum != MM_SHAPE_LEN_ND,
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName,
                                                     "OriginalShape of weight must be 2, but is [%zu]", weightOriDimNum),
                     return false);
-    if (!isCompact4Bit) {
-        if (inputParams->bFormat != ge::FORMAT_FRACTAL_NZ) {
-            OP_TILING_CHECK(
-                weigthDimNum != MM_SHAPE_LEN_ND,
-                VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName,
-                                                "StorageShape of weight must be 2 in ND, but is [%zu]", weigthDimNum),
-                return false);
-        } else {
-            OP_TILING_CHECK(
-                weigthDimNum != MM_SHAPE_LEN_NZ,
-                VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName,
-                                                "StorageShape of weight must be 4 in NZ, but is [%zu]", weigthDimNum),
-                return false);
-        }
+    if (inputParams->bFormat != ge::FORMAT_FRACTAL_NZ) {
+        OP_TILING_CHECK(weigthDimNum != MM_SHAPE_LEN_ND,
+                        VECTOR_INNER_ERR_REPORT_TILIING(
+                            inputParams->opName, "StorageShape of weight must be 2 in ND, but is [%zu]", weigthDimNum),
+                        return false);
+    } else {
+        OP_TILING_CHECK(weigthDimNum != MM_SHAPE_LEN_NZ,
+                        VECTOR_INNER_ERR_REPORT_TILIING(
+                            inputParams->opName, "StorageShape of weight must be 4 in NZ, but is [%zu]", weigthDimNum),
+                        return false);
     }
     uint64_t weightLastDim = weightShape->GetOriginShape().GetDim(1);
-    if (isCompact4Bit && inputParams->bFormat != ge::FORMAT_FRACTAL_NZ &&
-        inputParams->bFormat != ge::FORMAT_FRACTAL_NZ_C0_16) {
-        weightLastDim *= INT4_IN_INT8_NUMS;
-    }
     if (inputParams->bDtype == ge::DT_INT32 || inputParams->bDtype == ge::DT_FLOAT) {
         weightLastDim *= INT4_IN_INT32_NUMS;
     }

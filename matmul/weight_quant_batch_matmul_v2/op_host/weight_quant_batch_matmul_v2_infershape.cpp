@@ -20,38 +20,8 @@ namespace {
 constexpr size_t MINIMUM_SHAPE_SIZE = 2UL;
 constexpr size_t MAXNUM_SHAPE_SIZE = 6UL;
 constexpr int64_t INT4_NUMS_IN_INT32 = 8UL;
-constexpr int64_t INT4_NUMS_IN_INT8 = 2L;
 constexpr int64_t UNKNOWN_DIM_NUM = -2;
 const char* NODE_NAME = "WeightQuantBatchMatmulV2";
-
-static bool IsNzFormat(ge::Format format)
-{
-    return format == ge::FORMAT_FRACTAL_NZ || format == ge::FORMAT_FRACTAL_NZ_C0_2 ||
-           format == ge::FORMAT_FRACTAL_NZ_C0_4 || format == ge::FORMAT_FRACTAL_NZ_C0_8 ||
-           format == ge::FORMAT_FRACTAL_NZ_C0_16 || format == ge::FORMAT_FRACTAL_NZ_C0_32;
-}
-
-// 图模式紧凑表示: 4-bit dtype 的 desc shape 为承载 shape + [每字节元素数2]（Bitcast uint8->int4 追加）。
-// NZ 格式下承载 shape 已是逻辑 shape（fake view），直接去掉末尾打包维；
-// ND 格式下承载 shape 为真实字节，去掉打包维后最后一维需 x2 还原逻辑 shape。
-static const gert::Shape* NormalizeCompact4BitWeightShape(const gert::Shape* weightShape,
-                                                          const ge::DataType weightDtype, const ge::Format weightFormat,
-                                                          gert::Shape& logicalShape)
-{
-    if (weightDtype != ge::DT_INT4 || weightShape->GetDimNum() < MINIMUM_SHAPE_SIZE + 1UL ||
-        weightShape->GetDim(weightShape->GetDimNum() - 1) != INT4_NUMS_IN_INT8) {
-        return weightShape;
-    }
-    for (size_t i = 0UL; i + 1UL < weightShape->GetDimNum(); i++) {
-        logicalShape.AppendDim(weightShape->GetDim(i));
-    }
-    if (!IsNzFormat(weightFormat)) {
-        const size_t lastIdx = logicalShape.GetDimNum() - 1UL;
-        const int64_t lastDim = logicalShape.GetDim(lastIdx);
-        logicalShape.SetDim(lastIdx, lastDim > 0 ? lastDim * INT4_NUMS_IN_INT8 : lastDim);
-    }
-    return &logicalShape;
-}
 
 static bool BroadcastBatchDim(const int64_t dimA, const int64_t dimB, int64_t& dim)
 {
@@ -177,11 +147,7 @@ static ge::graphStatus InferShapeForWeightQuantBatchMatmulV2(gert::InferShapeCon
             Ops::Base::ToString(*xShape).c_str(), Ops::Base::ToString(*weightShape).c_str(), *transposeX,
             *transposeWeight, ge::TypeUtils::DataTypeToAscendString(weightDtype).GetString());
 
-    gert::Shape weightLogicalShape;
-    const gert::Shape* effectiveWeightShape = NormalizeCompact4BitWeightShape(
-        weightShape, weightDtype, weightDesc->GetStorageFormat(), weightLogicalShape);
-
-    OP_CHECK_IF(ShapeCheckAndInfer(xShape, effectiveWeightShape, weightDtype, yShape, *transposeX, *transposeWeight) !=
+    OP_CHECK_IF(ShapeCheckAndInfer(xShape, weightShape, weightDtype, yShape, *transposeX, *transposeWeight) !=
                     ge::GRAPH_SUCCESS,
                 OP_LOGE(context->GetNodeName(), "The Shape Check failed "), return ge::GRAPH_FAILED);
 
