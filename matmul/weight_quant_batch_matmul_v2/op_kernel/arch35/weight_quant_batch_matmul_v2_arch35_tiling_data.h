@@ -105,41 +105,6 @@ struct WeightQuantBatchMatmulV2ASWTilingDataParams {
 #pragma pack(pop)
 
 #pragma pack(push, 8)
-// ASW 单 batch（batch == 1）路径：与 kernel 侧 BlockSchedulerWqbmmAsw::Params 布局一致（int64 x 4）
-struct WeightQuantBatchMatmulV2AswSchParams {
-    int64_t baseM = 0;
-    int64_t baseN = 0;
-    int64_t mTailTile = 0;
-    int64_t nTailTile = 0;
-};
-
-// ASW 单 batch（batch == 1）路径：与 kernel 侧 WeightQuantBmmV2AswCubeKernel::WQBmmTiling 布局一致
-struct WeightQuantBatchMatmulV2AswKernelTiling {
-    uint32_t x2QuantMode = 0;
-    uint32_t kAL1 = 0;
-    uint32_t kBL1 = 0;
-    uint32_t nBufferNum = 0;
-    uint32_t baseM = 0;
-    uint32_t baseN = 0;
-    uint32_t baseK = 0;
-    uint32_t isBias = 0;
-    uint32_t dbL0C = 0;
-    uint32_t shiftValue = 0;
-    uint32_t l2CacheDisable = 0;
-    uint32_t reserved = 0;
-};
-
-// ASW 单 batch（batch == 1）独立 tiling 数据：cmct kernel 所需字段已全部扁平化，不再内嵌 TCubeTiling/BatchParams
-struct WeightQuantBatchMatmulV2AswCmctTilingData {
-    uint64_t mSize = 0; // problemShape 用（batch 恒为 1，不落盘）
-    uint64_t nSize = 0;
-    uint64_t kSize = 0;
-    WeightQuantBatchMatmulV2AswSchParams schParams;
-    WeightQuantBatchMatmulV2AswKernelTiling wqTiling;
-};
-#pragma pack(pop)
-
-#pragma pack(push, 8)
 // 8 means 8 bytes aligned
 struct alignas(8) WeightQuantBatchMatmulV2TilingData {
     uint8_t vecBlockDimN;
