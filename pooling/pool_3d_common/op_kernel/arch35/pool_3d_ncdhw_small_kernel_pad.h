@@ -23,6 +23,7 @@
 #include "../inc/platform.h"
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
+#include "../../../common/op_kernel/arch35/pool_2d_copy_common.h"
 
 namespace Pool3D {
 using namespace AscendC;
@@ -357,19 +358,7 @@ template <typename T, int32_t OP_TYPE, bool OUT_DIV>
 __aicore__ inline void Pool3DNcdhwSmallKernelPad<T, OP_TYPE, OUT_DIV>::CopyInSingleRow(int64_t offset, int64_t blockLen)
 {
     LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-
-    DataCopyPadExtParams<T> padExtParams;
-    padExtParams.isPad = false;
-    padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = 0;
-    padExtParams.paddingValue = 0;
-
-    DataCopyExtParams extParams;
-    extParams.blockCount = 1;
-    extParams.blockLen = blockLen * sizeof(T);
-    extParams.srcStride = 0;
-    extParams.dstStride = 0;
-    DataCopyPad(xLocal, xGm_[offset], extParams, padExtParams);
+    PoolCommon::CopyInSingleRowCore(xGm_, xLocal, {offset, blockLen});
     inputQue_.EnQue(xLocal);
 }
 
@@ -437,14 +426,7 @@ __aicore__ inline void Pool3DNcdhwSmallKernelPad<T, OP_TYPE, OUT_DIV>::CopyInMul
 template <typename T, int32_t OP_TYPE, bool OUT_DIV>
 __aicore__ inline void Pool3DNcdhwSmallKernelPad<T, OP_TYPE, OUT_DIV>::CopyMaxOut(int64_t offset, int64_t blockLen)
 {
-    LocalTensor<T> maxOutLocal = maxUBOutput_.DeQue<T>();
-    DataCopyExtParams extParams;
-    extParams.blockCount = 1;
-    extParams.blockLen = blockLen * sizeof(T);
-    extParams.srcStride = 0;
-    extParams.dstStride = 0;
-    DataCopyPad<T>(maxGm_[offset], maxOutLocal, extParams);
-    maxUBOutput_.FreeTensor<T>(maxOutLocal);
+    PoolCommon::CopyMaxOutCommon(maxUBOutput_, maxGm_, {offset, 1, 1, blockLen, 1});
 }
 
 template <typename T, int32_t OP_TYPE, bool OUT_DIV>

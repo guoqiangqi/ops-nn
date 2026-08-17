@@ -19,6 +19,7 @@
 #include "../inc/kernel_utils.h"
 #include "../inc/platform.h"
 #include "max_pool3d_grad_struct.h"
+#include "pool_kernel_common.h"
 
 #include "simt_api/asc_simt.h"
 #ifdef __CCE_KT_TEST__
@@ -44,15 +45,8 @@ constexpr static uint32_t MAGIC_STRIDE_D_IDX = 8;
 constexpr static uint32_t MAGIC_STRIDE_H_IDX = 10;
 constexpr static uint32_t MAGIC_STRIDE_W_IDX = 12;
 
-template <typename VALUE_T, typename PROCESS_T>
-__simt_callee__ __aicore__ inline static void CycleUpdate(VALUE_T val, PROCESS_T idxOffset, VALUE_T* maxVal,
-                                                          PROCESS_T* maxIdx)
-{
-    if ((static_cast<VALUE_T>(val) > *maxVal) || isnan(static_cast<float>(val))) {
-        *maxIdx = idxOffset;
-        *maxVal = val;
-    }
-}
+using PoolCommon::CycleUpdate;
+
 template <typename VALUE_T, typename INDICES_T, int64_t Format_T, bool useINT64Index, typename OFFSET_T>
 class MaxPool3DGradSimtKernel {
 public:
