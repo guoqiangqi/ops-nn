@@ -5230,6 +5230,16 @@
   </tr>
   <tr>
     <td>optim</td>
+    <td><a href="../../optim/apply_came_part3/README.md">apply_came_part3</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>实现CAME优化器第三阶段，对更新量进行全局裁剪并生成一阶矩和二阶统计量。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
     <td><a href="../../optim/apply_adam/README.md">apply_adam</a></td>
     <td>✓</td>
     <td>✓</td>

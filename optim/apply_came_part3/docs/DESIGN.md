@@ -1,0 +1,99 @@
+# ApplyCamePart3 详细设计
+
+## 1. 总体结构
+
+```text
+op_graph/proto
+      │
+      ├── op_host/infershape + arch35 tiling
+      │                         │
+      │                         └── tiling data + workspace layout
+      └── op_kernel/arch35 RegBase AIV kernel
+```
+
+算子注册为 `ApplyCamePart3`，kernel 文件名为 `apply_came_part3`。CMake 使用
+`add_all_modules_sources` 收集 host 源和 UT。CANN 的 `libopapi.so` 已包含实验性
+`aclnnApplyCamePart3` ABI，因此 `ACLNNTYPE aclnn_exclude` 用于避免本仓重复生成
+同名接口，并不表示 ACLNN 调用不受支持。Ascend 950 实现复用该 ABI，由已有
+executor 按 op type `ApplyCamePart3` 派发到本仓 kernel。
+
+## 2. Tiling 设计
+
+### 2.1 切分方向
+
+- `N >= M`：按行切分。每个核独占一段行，直接得到对应 `sum_u_r`；各核把列部分和写入 workspace，第二阶段合并为 `sum_u_c`。
+- `N < M`：按列切分。每个核独占一段列，直接得到对应 `sum_u_c`；各核把行部分和写入 workspace，第二阶段合并为 `sum_u_r`。
+
+该选择使跨核归约轴取较短维度，并让矩阵主体按连续列块访问。
+
+### 2.2 多核参数
+
+```text
+split_axis   = N (row mode) or M (column mode)
+partial_axis = M (row mode) or N (column mode)
+split_factor = align_up(ceil_div(split_axis, aiv_core_num), alignment)
+used_cores   = ceil_div(split_axis, split_factor)
+partial_stride = align_up(partial_axis, 8)
+merge_factor = align_up(ceil_div(partial_axis, used_cores), 8)
+```
+
+行切分的 alignment 根据 `M` 与 32B moment block 的最大公约数确定，列切分按一个完整 moment block 对齐。最大使用 64 个 AIV 核。
+
+### 2.3 UB 预算
+
+每个 tile 同时占用：
+
+- `u` FP32 输入；
+- 输入 `m` 和输出 `m` 两个 moment dtype buffer；
+- FP32 merge 输入；
+- FP32 列/行 accumulator；
+- 32B scalar buffer 和 2048B 最终核间 partial buffer。
+
+主 buffer 单元素字节数为 `3 * sizeof(float) + 2 * sizeof(moment)`，从 UB 总量中预留 4 KiB 后计算 `ubFactor`，并向下对齐到 64 个 FP32 元素。
+
+## 3. Kernel 流程
+
+1. 通过 `DataCopyPad` 将四个 FP32 标量搬入 UB 后读取；缺省 `global_shape` 时使用 tiling 中的本地 `N/M`，否则同样先将 `[2]` 搬入 UB。
+2. 计算 `inverse_clip = 1 / max(1, sum_square_u/(global_N*global_M)/clip_threshold)`。
+3. 初始化本核的直接输出或 partial workspace，并执行 `SyncAll`。
+4. 按 UB tile 搬入一行中的连续列段，使用 RegBase API 计算 `u_hat`、`m_new` 和 `stat`。
+5. moment 为 FP16/BF16 时先解包并转换为 FP32；仅输出 `m` 在写回前按 RINT 转回原 dtype。
+6. 本核对直接归约轴累加，并把跨核 partial 写入 workspace。
+7. `SyncAll` 后，各核按固定的 `producer=0..used_cores-1` 顺序合并其负责的归约输出。
+8. 每核写出一个总和 partial；再次 `SyncAll` 后由核 0 固定顺序相加，生成 `[1]` 的 `sum_u_rc`。
+
+## 4. Workspace 布局
+
+host 返回的 workspace 大小为：
+
+```text
+16 MiB system workspace
++ used_cores * partial_stride * sizeof(float)
++ used_cores * 8 * sizeof(float)
+```
+
+kernel 通过 `GetUserWorkspace` 跳过系统区。用户区前半段存每核的行/列 partial，后半段按 8 个 FP32 元素一个 slot 存每核总和，保证每个 slot 32B 对齐。
+
+## 5. RegBase API 与同步
+
+- 搬运：`DataCopyPad`，用于非 32B 对齐尾块。
+- 向量：`LoadAlign`、`Cast`、`Muls`、`Add`、`Sub`、`Mul`、`Adds`、`Reduce`、`StoreAlign`。
+- 尾块：`UpdateMask(remain)` 控制有效元素并通过 `POST_UPDATE` 原地递减 `remain`，padding 不参与计算，循环中不再手工扣减。
+- 同步：队列 EnQue/DeQue 管理 MTE2/V；显式 event 同步 V/MTE3、V/S、S/MTE3；跨核阶段使用 `SyncAll`。
+- 确定性：`ENABLE_DETERMINISTIC()`、schedule mode 1、固定 producer 合并顺序。
+
+## 6. 正确性不变量
+
+- 行切分时每个 `sum_u_r[row]` 只有一个核写；列切分时每个 `sum_u_c[col]` 只有一个核写。
+- 需要跨核合并的轴只写 workspace，合并阶段每个输出段仅由一个核写。
+- `use_first_moment=false` 只改变输出 `m` 的选择，不跳过 `m_new`，从而与 A2 语义一致。
+- 每个有效矩阵元素恰好参与一次 `stat` 计算，三个输出由同一份 `stat` 派生。
+
+## 7. 已知边界与后续优化
+
+- host 不读取输入 Tensor 数值；`clip_threshold=0`、非有限标量或非正 `global_shape` 均按 A2 的 FP32/IEEE 分支执行，不做额外拒绝。
+- ACLNN ABI 当前未随 CANN SDK 安装公开头文件，本仓通路 harness 按已安装
+  `libopapi.so` 的 ABI 声明调用。真机验证确认 `sum_u_rc=[1]` 为合法契约；旧
+  canndev GE shape UT 使用的标量 `[]` 会在 ACLNN `GetWorkspaceSize` 阶段被拒绝。
+- 跨核 partial 使用 workspace 和全核同步，优先保证通用 shape 与确定性；后续可为单行/单列或小 shape 增加免 workspace 快路径。
+- 性能结论需以上板 profiling 为准，离线编译不能替代 Ascend 950 实测。
