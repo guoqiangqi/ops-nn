@@ -73,7 +73,7 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, tailM_);
         DEFINE_STUCT_FIELD(uint32_t, tailN_);
         DEFINE_STUCT_FIELD(uint32_t, tailK_);
-        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l1TBuf_, TPosition::A1);
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l1TBuf_, TPosition::B1);
         DEFINE_STUCT_FIELD(LocalTensor<typename Intf::SrcAT>, a1Ping_);
         DEFINE_STUCT_FIELD(LocalTensor<typename Intf::SrcAT>, a1Pong_);
         DEFINE_STUCT_FIELD(LocalTensor<typename Intf::SrcBT>, b1Ping_);
