@@ -367,20 +367,8 @@ TensorDesc PrepareTargetBiasDesc(const GNode& conv, const GNode& addNode, const 
     return targetBiasDesc;
 }
 
-GNode BuildTargetConv(Graph& graph, const GNode& source, const std::vector<es::EsTensorHolder>& boundaryTensors,
-                      const std::vector<TensorDesc>& inputDescs, const TensorDesc& targetBiasDesc)
+void CopyConvAttrs(const GNode& source, GNode& target, const AscendString& convType)
 {
-    AscendString convType;
-    AscendString convName;
-    source.GetType(convType);
-    source.GetName(convName);
-    GNode target = BuildConvNode(&graph, convType.GetString(), convName.GetString());
-    es::AddEdgeAndUpdatePeerDesc(graph, *boundaryTensors[0].GetProducer(), boundaryTensors[0].GetProducerOutIndex(),
-                                 target, 0);
-    es::AddEdgeAndUpdatePeerDesc(graph, *boundaryTensors[1].GetProducer(), boundaryTensors[1].GetProducerOutIndex(),
-                                 target, 1);
-    es::AddEdgeAndUpdatePeerDesc(graph, *boundaryTensors[2].GetProducer(), boundaryTensors[2].GetProducerOutIndex(),
-                                 target, BIAS_INPUT);
     std::vector<int64_t> listValue;
     if (source.GetAttr(STRIDES, listValue) == GRAPH_SUCCESS) {
         target.SetAttr(STRIDES, listValue);
@@ -411,6 +399,23 @@ GNode BuildTargetConv(Graph& graph, const GNode& source, const std::vector<es::E
     if (convType != DEPTHWISE_CONV2D && source.GetAttr(GROUPS, intValue) == GRAPH_SUCCESS) {
         target.SetAttr(GROUPS, intValue);
     }
+}
+
+GNode BuildTargetConv(Graph& graph, const GNode& source, const std::vector<es::EsTensorHolder>& boundaryTensors,
+                      const std::vector<TensorDesc>& inputDescs, const TensorDesc& targetBiasDesc)
+{
+    AscendString convType;
+    AscendString convName;
+    source.GetType(convType);
+    source.GetName(convName);
+    GNode target = BuildConvNode(&graph, convType.GetString(), convName.GetString());
+    es::AddEdgeAndUpdatePeerDesc(graph, *boundaryTensors[0].GetProducer(), boundaryTensors[0].GetProducerOutIndex(),
+                                 target, 0);
+    es::AddEdgeAndUpdatePeerDesc(graph, *boundaryTensors[1].GetProducer(), boundaryTensors[1].GetProducerOutIndex(),
+                                 target, 1);
+    es::AddEdgeAndUpdatePeerDesc(graph, *boundaryTensors[2].GetProducer(), boundaryTensors[2].GetProducerOutIndex(),
+                                 target, BIAS_INPUT);
+    CopyConvAttrs(source, target, convType);
     TensorDesc outputDesc;
     source.GetOutputDesc(0, outputDesc);
     target.UpdateInputDesc(0, inputDescs[0]);
