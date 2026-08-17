@@ -81,7 +81,8 @@ public:
                                                   __local_mem__ TYPE_ARGMAX* argmaxAddr);
     __aicore__ inline void multipleLineHwProcessVF(__local_mem__ computeType* yAddr,
                                                    __local_mem__ TYPE_ORIG_X* gradAddr,
-                                                   __local_mem__ TYPE_ARGMAX* argmaxAddr);
+                                                   __local_mem__ TYPE_ARGMAX* argmaxAddr,
+                                                   __local_mem__ uint32_t* helpAddr);
     __aicore__ inline void multipleLineDhwProcessVF(__local_mem__ computeType* yAddr,
                                                     __local_mem__ TYPE_ORIG_X* gradAddr,
                                                     __local_mem__ TYPE_ARGMAX* argmaxAddr);
@@ -296,7 +297,9 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
     if (wConcurrentCount * DOUBLE * sizeof(TYPE_ARGMAX) > V_REG_SIZE) {
         singleLineProcessVF(yAddr, gradAddr, argmaxAddr);
     } else if (wConcurrentCount * hConcurrentCount * DOUBLE * sizeof(TYPE_ARGMAX) > V_REG_SIZE) {
-        multipleLineHwProcessVF(yAddr, gradAddr, argmaxAddr);
+        LocalTensor<uint32_t> helpTensor = helpBuf_.Get<uint32_t>();
+        __local_mem__ uint32_t* helpAddr = (__local_mem__ uint32_t*)helpTensor.GetPhyAddr();
+        multipleLineHwProcessVF(yAddr, gradAddr, argmaxAddr, helpAddr);
     } else if (wConcurrentCount * hConcurrentCount * dConcurrentCount * DOUBLE * sizeof(TYPE_ARGMAX) > V_REG_SIZE) {
         multipleLineDhwProcessVF(yAddr, gradAddr, argmaxAddr);
     } else {

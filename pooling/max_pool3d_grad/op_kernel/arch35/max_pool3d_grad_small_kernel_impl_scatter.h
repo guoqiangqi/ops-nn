@@ -156,7 +156,8 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 }
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CHECK_RANGE>::multipleLineHwProcessVF(
-    __local_mem__ computeType* yAddr, __local_mem__ TYPE_ORIG_X* gradAddr, __local_mem__ TYPE_ARGMAX* argmaxAddr)
+    __local_mem__ computeType* yAddr, __local_mem__ TYPE_ORIG_X* gradAddr, __local_mem__ TYPE_ARGMAX* argmaxAddr,
+    __local_mem__ uint32_t* helpAddr)
 {
     int64_t wOutput = wOutput_;
     int64_t hOutput = hOutput_;
@@ -210,32 +211,15 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
 
     DivMagic divW = PrecomputeDiv(static_cast<uint32_t>(wFullBatchCount));
 
+    auto dataCount = V_REG_SIZE / sizeof(uint32_t);
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::RegTensor<int32_t> dLowerReg;
-        AscendC::MicroAPI::RegTensor<int32_t> wLowerReg;
-        AscendC::MicroAPI::RegTensor<int32_t> hLowerReg;
-        AscendC::MicroAPI::RegTensor<int32_t> dUpperReg;
-        AscendC::MicroAPI::RegTensor<int32_t> hUpperReg;
-        AscendC::MicroAPI::RegTensor<int32_t> wUpperReg;
-        if constexpr (IS_CHECK_RANGE == 1) {
-            AscendC::MicroAPI::Duplicate(dLowerReg, int32_t(curDIndex));
-            AscendC::MicroAPI::Duplicate(hLowerReg, int32_t(curHIndex));
-            AscendC::MicroAPI::Duplicate(wLowerReg, int32_t(curWIndex));
-            AscendC::MicroAPI::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
-            AscendC::MicroAPI::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
-            AscendC::MicroAPI::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
-        }
-
-        AscendC::MicroAPI::RegTensor<uint32_t> magicHWReg;
-        AscendC::MicroAPI::RegTensor<uint32_t> magicWReg;
-        AscendC::MicroAPI::Duplicate(magicHWReg, magicHW);
-        AscendC::MicroAPI::Duplicate(magicWReg, magicW);
-
         AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
         AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndexOne;
         AscendC::MicroAPI::RegTensor<uint32_t> initialRegGrad;
-        AscendC::MicroAPI::RegTensor<uint32_t> initialRegGradOne;        
+        AscendC::MicroAPI::RegTensor<uint32_t> initialRegGradOne;
+        AscendC::MicroAPI::MaskReg allMaskReg =
+            AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
         DhwGenInitial2DIndicesFast((AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndex, wProBatchSize,
                                    hProBatchSize, wArgmaxActual, wFullBatchCount, divW);
         DhwGen2DIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndexOne, hProBatchSize, wArgmaxActual);
@@ -243,16 +227,53 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
         DhwGenInitial2DIndicesFast((AscendC::MicroAPI::RegTensor<int32_t>&)initialRegGrad, wProBatchSize,
                                    hProBatchSize, wArgmaxAligned, wFullBatchCount, divW);
         DhwGen2DIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initialRegGradOne, hProBatchSize, wArgmaxAligned);
-        AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
-        AscendC::MicroAPI::RegTensor<uint32_t> parallelRegGrad;
 
-        AscendC::MicroAPI::MaskReg
-            allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+        AscendC::MicroAPI::StoreAlign(helpAddr, initialRegIndex, allMaskReg);
+        AscendC::MicroAPI::StoreAlign(helpAddr + dataCount, initialRegIndexOne, allMaskReg);
+        AscendC::MicroAPI::StoreAlign(helpAddr + 2 * dataCount, initialRegGrad, allMaskReg);
+        AscendC::MicroAPI::StoreAlign(helpAddr + 3 * dataCount, initialRegGradOne, allMaskReg);      
+    }
+    for (uint16_t highIdx = 0; highIdx < highAxisActual; ++highIdx) {
+        uint32_t highArgmaxOffset = highIdx * dArgmaxActual * hArgmaxActual * wArgmaxAligned;
+        uint32_t highIndexOffset = highIdx * dArgmaxActual * hArgmaxActual * wArgmaxActual;
+        int32_t baseOffset = int32_t(highIdx * dOutputActual * hOutputActual * wOutputAligned) + baseOffsetConst;
+        __VEC_SCOPE__
+        {
+            AscendC::MicroAPI::RegTensor<int32_t> dLowerReg;
+            AscendC::MicroAPI::RegTensor<int32_t> wLowerReg;
+            AscendC::MicroAPI::RegTensor<int32_t> hLowerReg;
+            AscendC::MicroAPI::RegTensor<int32_t> dUpperReg;
+            AscendC::MicroAPI::RegTensor<int32_t> hUpperReg;
+            AscendC::MicroAPI::RegTensor<int32_t> wUpperReg;
+            if constexpr (IS_CHECK_RANGE == 1) {
+                AscendC::MicroAPI::Duplicate(dLowerReg, int32_t(curDIndex));
+                AscendC::MicroAPI::Duplicate(hLowerReg, int32_t(curHIndex));
+                AscendC::MicroAPI::Duplicate(wLowerReg, int32_t(curWIndex));
+                AscendC::MicroAPI::Duplicate(dUpperReg, int32_t(dOutputActual + curDIndex));
+                AscendC::MicroAPI::Duplicate(hUpperReg, int32_t(hOutputActual + curHIndex));
+                AscendC::MicroAPI::Duplicate(wUpperReg, int32_t(wOutputActual + curWIndex));
+            }
 
-        for (uint16_t highIdx = 0; highIdx < highAxisActual; ++highIdx) {
-            uint32_t highArgmaxOffset = highIdx * dArgmaxActual * hArgmaxActual * wArgmaxAligned;
-            uint32_t highIndexOffset = highIdx * dArgmaxActual * hArgmaxActual * wArgmaxActual;
-            int32_t baseOffset = int32_t(highIdx * dOutputActual * hOutputActual * wOutputAligned) + baseOffsetConst;
+            AscendC::MicroAPI::RegTensor<uint32_t> magicHWReg;
+            AscendC::MicroAPI::RegTensor<uint32_t> magicWReg;
+            AscendC::MicroAPI::Duplicate(magicHWReg, magicHW);
+            AscendC::MicroAPI::Duplicate(magicWReg, magicW);
+
+            AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
+            AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndexOne;
+            AscendC::MicroAPI::RegTensor<uint32_t> initialRegGrad;
+            AscendC::MicroAPI::RegTensor<uint32_t> initialRegGradOne;        
+
+            AscendC::MicroAPI::LoadAlign(initialRegIndex, helpAddr);
+            AscendC::MicroAPI::LoadAlign(initialRegIndexOne, helpAddr + dataCount);
+            AscendC::MicroAPI::LoadAlign(initialRegGrad, helpAddr + 2 * dataCount);
+            AscendC::MicroAPI::LoadAlign(initialRegGradOne, helpAddr + 3 * dataCount);
+
+            AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
+            AscendC::MicroAPI::RegTensor<uint32_t> parallelRegGrad;
+
+            AscendC::MicroAPI::MaskReg
+                allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
             for (uint16_t dIdx = 0; dIdx < dArgmaxActual; dIdx++) {
                 uint32_t dArgmaxOffset = dIdx * hArgmaxActual * wArgmaxAligned;
                 uint32_t dIndexOffset = dIdx * hArgmaxActual * wArgmaxActual;
@@ -260,9 +281,9 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                     for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                             TYPE_ARGMAX offset = (dArgmaxOffset + highArgmaxOffset + wBatchIdx + hProBatchIdx * wArgmaxAligned +
-                                         hIdx * wArgmaxAligned * hProBatchSize * hConcurrentCount);
+                                        hIdx * wArgmaxAligned * hProBatchSize * hConcurrentCount);
                             TYPE_ARGMAX indexOffset = (dIndexOffset + highIndexOffset + wBatchIdx + hProBatchIdx * wArgmaxActual +
-                                         hIdx * wArgmaxActual * hProBatchSize * hConcurrentCount);
+                                        hIdx * wArgmaxActual * hProBatchSize * hConcurrentCount);
                             AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, indexOffset, allMaskU32);
                             AscendC::MicroAPI::Adds(parallelRegGrad, initialRegGrad, offset, allMaskU32);
                             DoSingleNCNchwFastDiv<TYPE_ORIG_X, TYPE_ARGMAX, IS_CHECK_RANGE>(
@@ -273,11 +294,11 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                         }
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                             TYPE_ARGMAX offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
-                                         hIdx * wArgmaxAligned * hProBatchSize * hConcurrentCount + dArgmaxOffset +
-                                         highArgmaxOffset);
+                                        hIdx * wArgmaxAligned * hProBatchSize * hConcurrentCount + dArgmaxOffset +
+                                        highArgmaxOffset);
                             TYPE_ARGMAX indexOffset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxActual +
-                                         hIdx * wArgmaxActual * hProBatchSize * hConcurrentCount + dIndexOffset +
-                                         highIndexOffset);
+                                        hIdx * wArgmaxActual * hProBatchSize * hConcurrentCount + dIndexOffset +
+                                        highIndexOffset);
                             AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndexOne, indexOffset, allMaskU32);
                             AscendC::MicroAPI::Adds(parallelRegGrad, initialRegGradOne, offset, allMaskU32);
                             DoSingleNCNchwFastDiv<TYPE_ORIG_X, TYPE_ARGMAX, IS_CHECK_RANGE>(
@@ -291,11 +312,11 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                         TYPE_ARGMAX offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned +
-                                     blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned +
-                                     dArgmaxOffset + highArgmaxOffset);
+                                    blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned +
+                                    dArgmaxOffset + highArgmaxOffset);
                         TYPE_ARGMAX indexOffset = (wBatchIdx + hProBatchIdx * wArgmaxActual +
-                                     blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual +
-                                     dIndexOffset + highIndexOffset);                                     
+                                    blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual +
+                                    dIndexOffset + highIndexOffset);                                     
                         AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, indexOffset, allMaskU32);
                         AscendC::MicroAPI::Adds(parallelRegGrad, initialRegGrad, offset, allMaskU32);
                         DoSingleNCNchwFastDiv<TYPE_ORIG_X, TYPE_ARGMAX, IS_CHECK_RANGE>(
@@ -306,11 +327,11 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                         TYPE_ARGMAX offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
-                                     blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned +
-                                     dArgmaxOffset + highArgmaxOffset);
+                                    blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned +
+                                    dArgmaxOffset + highArgmaxOffset);
                         TYPE_ARGMAX indexOffset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxActual +
-                                     blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual +
-                                     dIndexOffset + highIndexOffset);                                     
+                                    blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual +
+                                    dIndexOffset + highIndexOffset);                                     
                         AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndexOne, indexOffset, allMaskU32);
                         AscendC::MicroAPI::Adds(parallelRegGrad, initialRegGradOne, offset, allMaskU32);
                         DoSingleNCNchwFastDiv<TYPE_ORIG_X, TYPE_ARGMAX, IS_CHECK_RANGE>(
@@ -323,13 +344,13 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; hProBatchIdx++) {
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                         TYPE_ARGMAX offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned +
-                                     hRemainBatchCount * hProBatchSize * wArgmaxAligned +
-                                     blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned +
-                                     dArgmaxOffset + highArgmaxOffset);
+                                    hRemainBatchCount * hProBatchSize * wArgmaxAligned +
+                                    blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned +
+                                    dArgmaxOffset + highArgmaxOffset);
                         TYPE_ARGMAX indexOffset = (wBatchIdx + hProBatchIdx * wArgmaxActual +
-                                     hRemainBatchCount * hProBatchSize * wArgmaxActual +
-                                     blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual +
-                                     dIndexOffset + highIndexOffset);                                     
+                                    hRemainBatchCount * hProBatchSize * wArgmaxActual +
+                                    blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual +
+                                    dIndexOffset + highIndexOffset);                                     
                         AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, indexOffset, allMaskU32);
                         AscendC::MicroAPI::Adds(parallelRegGrad, initialRegGrad, offset, allMaskU32);
                         DoSingleNCNchwFastDiv<TYPE_ORIG_X, TYPE_ARGMAX, IS_CHECK_RANGE>(
@@ -340,13 +361,13 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                         TYPE_ARGMAX offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
-                                     hRemainBatchCount * hProBatchSize * wArgmaxAligned +
-                                     blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned +
-                                     dArgmaxOffset + highArgmaxOffset);
+                                    hRemainBatchCount * hProBatchSize * wArgmaxAligned +
+                                    blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned +
+                                    dArgmaxOffset + highArgmaxOffset);
                         TYPE_ARGMAX indexOffset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxActual +
-                                     hRemainBatchCount * hProBatchSize * wArgmaxActual +
-                                     blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual +
-                                     dIndexOffset + highIndexOffset);                                     
+                                    hRemainBatchCount * hProBatchSize * wArgmaxActual +
+                                    blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxActual +
+                                    dIndexOffset + highIndexOffset);                                     
                         AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndexOne, indexOffset, allMaskU32);
                         AscendC::MicroAPI::Adds(parallelRegGrad, initialRegGradOne, offset, allMaskU32);
                         DoSingleNCNchwFastDiv<TYPE_ORIG_X, TYPE_ARGMAX, IS_CHECK_RANGE>(
@@ -358,7 +379,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                 }
             }
         }
-    }
+    }   
 }
 
 template <typename TYPE_ORIG_X, typename TYPE_ARGMAX, typename T3, const uint32_t IS_CHECK_RANGE>
@@ -908,6 +929,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
         AscendC::MicroAPI::RegTensor<uint32_t> initial3DRegGradOne;
         AscendC::MicroAPI::RegTensor<uint32_t> initial2DRegGrad;
         AscendC::MicroAPI::RegTensor<uint32_t> initial2DRegGradOne;
+
         GenInitial4DIndicesFast((AscendC::MicroAPI::RegTensor<int32_t>&)initial4DRegGrad, wProBatchSize, hProBatchSize,
                                 wArgmaxAligned, wFullBatchCount, hFullBatchCount, dFullBatchCount, depthStride,
                                 highStride, divDHW, divWH, divW);
@@ -947,6 +969,7 @@ __aicore__ inline void Pool3DGradSmallKernel<TYPE_ORIG_X, TYPE_ARGMAX, T3, IS_CH
                                 dArgmaxActual * hArgmaxActual, wArgmaxActual, wFullBatchCount, divW);
         Gen2DIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initial2DRegIndexOne, dArgmaxActual * hArgmaxActual,
                       wArgmaxActual);
+
         AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
         AscendC::MicroAPI::RegTensor<uint32_t> parallelRegGrad;
         AscendC::MicroAPI::MaskReg
