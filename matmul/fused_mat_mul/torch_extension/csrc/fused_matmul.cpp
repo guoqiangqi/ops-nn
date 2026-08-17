@@ -25,13 +25,6 @@ constexpr int64_t X_DIM = 2;
 constexpr size_t FUSED_TYPE_ARRAY_SIZE = 100;
 constexpr int8_t USE_FP32_ADD = 4;
 
-int8_t GetCubeMathTypeWithPassthrough()
-{
-    int8_t cubeMathType = at_npu::native::OpPreparation::get_cube_math_type(at_npu::native::env::IsAllowMatmulHF32());
-    int8_t passthroughCubeMathType = at_npu::native::OpPreparation::get_cube_math_type();
-    return passthroughCubeMathType >= 0 ? passthroughCubeMathType : cubeMathType;
-}
-
 aclScalar* CreateOptionalFloatScalar(const c10::optional<double>& value)
 {
     if (!value.has_value()) {
@@ -98,7 +91,7 @@ void CheckFusedMatmulInputs(const at::Tensor& x, const at::Tensor& x2, const c10
 
 at::Tensor fused_matmul(const at::Tensor& x, const at::Tensor& x2, const c10::optional<at::Tensor>& bias,
                         const c10::optional<at::Tensor>& x3, const c10::optional<double>& alpha,
-                        const c10::optional<double>& beta, c10::string_view fusedOpType)
+                        const c10::optional<double>& beta, c10::string_view fusedOpType, int64_t cubeMathType)
 {
     TORCH_CHECK(fusedOpType.size() <= FUSED_TYPE_ARRAY_SIZE, "the length of fused_op_type cannot be greater than ",
                 FUSED_TYPE_ARRAY_SIZE);
@@ -108,13 +101,13 @@ at::Tensor fused_matmul(const at::Tensor& x, const at::Tensor& x2, const c10::op
     auto outputShape = InferOutputShape(x, x2);
     at::Tensor y = at_npu::native::OpPreparation::apply_tensor_without_format(outputShape, outputOptions);
     std::string fusedOpTypeString(fusedOpType.data(), fusedOpType.size());
-    int8_t cubeMathType = GetCubeMathTypeWithPassthrough();
+    int8_t aclCubeMathType = static_cast<int8_t>(cubeMathType);
     if (NeedFusedAddMulHighPrecision(x, x2, x3, fusedOpType)) {
-        cubeMathType = USE_FP32_ADD;
+        aclCubeMathType = USE_FP32_ADD;
     }
     auto alphaScalar = CreateOptionalFloatScalar(alpha);
     auto betaScalar = CreateOptionalFloatScalar(beta);
-    ACLNN_CMD(aclnnFusedMatmulV2, x, x2, bias, x3, alphaScalar, betaScalar, fusedOpTypeString, cubeMathType, y);
+    ACLNN_CMD(aclnnFusedMatmulV2, x, x2, bias, x3, alphaScalar, betaScalar, fusedOpTypeString, aclCubeMathType, y);
     return y;
 }
 
