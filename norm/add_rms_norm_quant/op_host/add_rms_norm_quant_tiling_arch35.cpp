@@ -585,7 +585,8 @@ uint64_t AddRmsNormQuantRegbaseTiling::CalUBTotalSize(uint64_t baseM, uint64_t b
             totalSize += 1 * baseNReduceAlign * sizeof(float); // xOutFp32Buf (normal kernel + hasResOut only)
         }
     } else {
-        totalSize += 1 * B32_BLOCK_NUM * sizeof(float);                   // rstd
+        uint64_t mPerCoreAlign = Ops::Base::CeilAlign(tilingParams.mPerCore, static_cast<uint64_t>(B32_BLOCK_NUM));
+        totalSize += 1 * mPerCoreAlign * sizeof(float);                   // rstd
         totalSize += LEVEL_BUFFER_CNT * ONCE_VECTOR_SIZE * sizeof(float); // levelbuf
         totalSize += 1 * tilingParams.vecLength * sizeof(float);          // tempBuf
     }

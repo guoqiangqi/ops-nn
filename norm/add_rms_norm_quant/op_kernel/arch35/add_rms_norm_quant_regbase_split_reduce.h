@@ -84,7 +84,8 @@ public:
         InitQuantPipeBuffers<T_X, T_Y, T_SCALES, T_ZEROPOINTS, TILING_KEY, false>(
             pipe_, inQueueX1_, inQueueX2_, outQueueX_, inQueueGamma_, inQueueBeta_, inQueueScales1_, inQueueScales2_,
             inQueueZeroPoints1_, inQueueZeroPoints2_, outQueueY1_, outQueueY2_, outQueueResOut_, rstdBuf_, xOutFp32Buf_,
-            reduceBuf_, baseNReduceAlign_, baseNDtypeAlign_, baseNB8Align_, baseN_, reduceBufAlign_);
+            reduceBuf_, baseNReduceAlign_, baseNDtypeAlign_, baseNB8Align_, baseN_, reduceBufAlign_,
+            CeilAlign(static_cast<uint64_t>(mCore_), static_cast<uint64_t>(B32_BLOCK_NUM)));
 
         pipe_->InitBuffer(level1Buf_, RmsNorm::ONCE_VECTOR_SIZE * sizeof(float));
         pipe_->InitBuffer(level2Buf_, RmsNorm::ONCE_VECTOR_SIZE * sizeof(float));
