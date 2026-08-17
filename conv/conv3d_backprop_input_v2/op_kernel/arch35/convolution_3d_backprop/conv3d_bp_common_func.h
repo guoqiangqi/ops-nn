@@ -48,12 +48,7 @@ __aicore__ inline event_t GetL0cEventIdByFlag(bool flag) { return flag ? EVENT_I
 template <class Intf>
 __aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1TbufByFlag(Intf* self, bool flag)
 {
-    if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE || Intf::conv3dConfig.enableC04Flag) {
-        return flag ? self->ctx.b1UbPing_.template Get<typename Intf::SrcBT>() :
-                      self->ctx.b1UbPong_.template Get<typename Intf::SrcBT>();
-    } else {
-        return flag ? self->ctx.b1Ping_ : self->ctx.b1Pong_;
-    }
+    return flag ? self->ctx.b1Ping_ : self->ctx.b1Pong_;
 }
 } // namespace Convolution3DBackpropFunc
 
