@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -156,25 +157,62 @@ static ge::graphStatus Merge(const gert::Shape* s0, const gert::Shape* s1, gert:
     return GRAPH_SUCCESS;
 }
 
-static ge::graphStatus SubShape(const gert::Shape* s, SubShapePara& para, gert::Shape* out, const std::string& opName)
+static ge::graphStatus SubShapeUpdateStartAndEnd(SubShapePara& para, int64_t sRank, const std::string& opName)
 {
     int64_t start = para.start;
     int64_t end = para.end;
     int64_t stride = para.stride;
-    int64_t sRank = static_cast<int64_t>(s->GetDimNum());
     if (start > sRank) {
         start = sRank;
     }
     if (end > sRank) {
         end = sRank;
     }
-    if (start < 0 || end < 0 || stride <= 0 || start > end) {
-        OP_LOGE(opName, "invalid sub shape para start[%ld], end[%ld], stride[%ld]", start, end, stride);
+    if (stride < 0 && start == sRank) {
+        --start;
+    }
+    if (start < 0) {
+        start += sRank;
+        if (start < 0) {
+            OP_LOGE(opName, "invalid start[%ld] to get sub shape with rank[%ld]", start - sRank, sRank);
+            return GRAPH_FAILED;
+        }
+    }
+    if (end < 0) {
+        end += sRank;
+        if (end < 0) {
+            OP_LOGE(opName, "invalid end[%ld] to get sub shape with rank[%ld]", end - sRank, sRank);
+            return GRAPH_FAILED;
+        }
+    }
+    if (stride > 0 && start > end) {
+        OP_LOGE(opName, "start[%ld] should be less than end[%ld] at positive stride[%ld]", start, end, stride);
+        return GRAPH_FAILED;
+    } else if (stride < 0 && start < end) {
+        OP_LOGE(opName, "start[%ld] should be greater than end[%ld] at negative stride[%ld]", start, end, stride);
         return GRAPH_FAILED;
     }
+    return GRAPH_SUCCESS;
+}
 
+static ge::graphStatus SubShape(const gert::Shape* s, SubShapePara& para, gert::Shape* out, const std::string& opName)
+{
+    int64_t& start = para.start;
+    int64_t& end = para.end;
+    int64_t stride = para.stride;
+    int64_t sRank = static_cast<int64_t>(s->GetDimNum());
+    if (sRank > static_cast<int64_t>(std::numeric_limits<int32_t>::max())) {
+        OP_LOGE(opName, "rank[%ld] cannot exceed kint32max", sRank);
+    }
+    if (start == 0 && stride == 1 &&
+        ((!IsUnknownRank(*s) && end >= sRank) || (end == std::numeric_limits<int64_t>::max()))) {
+        *out = *s;
+        return GRAPH_SUCCESS;
+    }
+    OP_LOGE_IF(SubShapeUpdateStartAndEnd(para, sRank, opName) != GRAPH_SUCCESS, ge::GRAPH_FAILED, opName,
+               "update start and end failed.");
     out->SetDimNum(0);
-    for (int64_t i = start; i < end; i += stride) {
+    for (int64_t i = start; (stride > 0 ? i < end : i > end); i += stride) {
         out->AppendDim(s->GetDim(i));
     }
     return GRAPH_SUCCESS;
@@ -261,15 +299,5 @@ static ge::graphStatus InferShapeForSparseSegmentMean(gert::InferShapeContext* c
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDtypeForSparseSegmentMean(gert::InferDataTypeContext* context)
-{
-    OP_LOGI(context->GetNodeName(), "Begin to do InferDtypeForSparseSegmentMean");
-    DataType xDataType = context->GetInputDataType(kInputIndex0);
-    return context->SetOutputDataType(kOutputIndex0, xDataType);
-}
-
-IMPL_OP_INFERSHAPE(SparseSegmentMean)
-    .InputsDataDependency({kInputIndex2})
-    .InferShape(InferShapeForSparseSegmentMean)
-    .InferDataType(InferDtypeForSparseSegmentMean);
+IMPL_OP_INFERSHAPE(SparseSegmentMean).InputsDataDependency({kInputIndex2}).InferShape(InferShapeForSparseSegmentMean);
 } // namespace ops

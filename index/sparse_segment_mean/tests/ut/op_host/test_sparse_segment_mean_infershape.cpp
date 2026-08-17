@@ -188,26 +188,3 @@ TEST_F(SparseSegmentMeanInfershapeTest, InferShapeFailedWhenIndicesAndSegmentIds
 
     EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
-
-TEST_F(SparseSegmentMeanInfershapeTest, InferDataTypeFollowsX)
-{
-    auto inferDtypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("SparseSegmentMean")->infer_datatype;
-    ASSERT_NE(inferDtypeFunc, nullptr);
-
-    ge::DataType xDtype = ge::DT_UINT64;
-    ge::DataType indicesDtype = ge::DT_INT32;
-    ge::DataType segmentIdsDtype = ge::DT_INT32;
-    ge::DataType outputDtype = ge::DT_FLOAT;
-
-    auto holder = gert::InferDataTypeContextFaker()
-                      .NodeIoNum(kInputNum, kOutputNum)
-                      .IrInstanceNum({1, 1, 1})
-                      .InputDataTypes({&xDtype, &indicesDtype, &segmentIdsDtype})
-                      .OutputDataTypes({&outputDtype})
-                      .Build();
-
-    auto context = holder.GetContext<gert::InferDataTypeContext>();
-    ASSERT_NE(context, nullptr);
-    ASSERT_EQ(inferDtypeFunc(context), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(context->GetOutputDataType(kOutputIndex), ge::DT_UINT64);
-}
