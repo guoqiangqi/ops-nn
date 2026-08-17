@@ -181,6 +181,7 @@ ge::graphStatus RotateQuantAptTiling::CheckContext()
 ge::graphStatus RotateQuantAptTiling::ParseAttrValues()
 {
     const gert::RuntimeAttrs* attrs = context_->GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     const int64_t* yDtypePtr = attrs->GetAttrPointer<int64_t>(YDTYPE_ATTR_INDEX);
     if (yDtypePtr != nullptr) {
         inputParams_.yDtype = static_cast<ge::DataType>(*yDtypePtr);
@@ -247,15 +248,20 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeAttrs()
 
 ge::graphStatus RotateQuantAptTiling::CheckAlphaInput()
 {
-    if (context_->GetComputeNodeInfo()->GetInputsNum() > ALPHA_INDEX) {
+    auto computeNodeInfo = context_->GetComputeNodeInfo();
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, computeNodeInfo);
+    if (computeNodeInfo->GetInputsNum() > ALPHA_INDEX) {
         auto alphaDesc = context_->GetInputDesc(ALPHA_INDEX);
         if (alphaDesc != nullptr) {
             auto alphaDtype = alphaDesc->GetDataType();
             OP_TILING_CHECK(alphaDtype != ge::DT_BF16, OP_LOGE(inputParams_.opName, "alpha dtype should be bf16."),
                             return ge::GRAPH_FAILED);
-            auto alphaShape = context_->GetInputShape(ALPHA_INDEX)->GetStorageShape();
-            OP_TILING_CHECK(alphaShape.GetDimNum() != ALPHA_DIM_NUM || alphaShape.GetDim(0) != ALPHA_DIM_SIZE,
-                            OP_LOGE(inputParams_.opName, "alpha shape should be (1,)."), return ge::GRAPH_FAILED);
+            auto alphaShape = context_->GetInputShape(ALPHA_INDEX);
+            OPS_CHECK_NULL_WITH_CONTEXT(context_, alphaShape);
+            auto alphaStorageShape = alphaShape->GetStorageShape();
+            OP_TILING_CHECK(
+                alphaStorageShape.GetDimNum() != ALPHA_DIM_NUM || alphaStorageShape.GetDim(0) != ALPHA_DIM_SIZE,
+                OP_LOGE(inputParams_.opName, "alpha shape should be (1,)."), return ge::GRAPH_FAILED);
             inputParams_.hasAlpha = true;
             OP_LOGD(inputParams_.opName, "hasAlpha detected");
         }
