@@ -265,9 +265,9 @@ __aicore__ inline void LogitGradND<T>::ComputeFusedFp16(int64_t dataCount)
         constexpr uint32_t vfLen = AscendC::VECTOR_REG_WIDTH / sizeof(float);
         uint32_t count = static_cast<uint32_t>(dataCount);
         uint16_t vfLoopNum = static_cast<uint16_t>((count + vfLen - 1) / vfLen);
-        __local_mem__ half* xAddr = (__local_mem__ half*)x1Tmp.GetPhyAddr();
-        __local_mem__ half* dyAddr = (__local_mem__ half*)x2Tmp.GetPhyAddr();
-        __local_mem__ float* outAddr = (__local_mem__ float*)x1TensorFp32.GetPhyAddr();
+        __ubuf__ half* xAddr = (__ubuf__ half*)x1Tmp.GetPhyAddr();
+        __ubuf__ half* dyAddr = (__ubuf__ half*)x2Tmp.GetPhyAddr();
+        __ubuf__ float* outAddr = (__ubuf__ float*)x1TensorFp32.GetPhyAddr();
 
         AscendC::MicroAPI::Duplicate<float>(regLo, lo);
         AscendC::MicroAPI::Duplicate<float>(regHi, hi);
@@ -276,9 +276,9 @@ __aicore__ inline void LogitGradND<T>::ComputeFusedFp16(int64_t dataCount)
         for (uint16_t i = 0; i < vfLoopNum; i++) {
             uint32_t rem = count - static_cast<uint32_t>(i) * vfLen;
             preg0 = AscendC::MicroAPI::UpdateMask<float>(rem);
-            AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(regXHalf,
+            AscendC::MicroAPI::LoadAlign<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(regXHalf,
                                                                                             xAddr + i * vfLen);
-            AscendC::MicroAPI::DataCopy<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(regDyHalf,
+            AscendC::MicroAPI::LoadAlign<half, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(regDyHalf,
                                                                                             dyAddr + i * vfLen);
             AscendC::MicroAPI::Cast<float, half, G5_FP16_TO_FP32_CAST_TRAIT>(regX, regXHalf, preg0);
             AscendC::MicroAPI::Cast<float, half, G5_FP16_TO_FP32_CAST_TRAIT>(regDy, regDyHalf, preg0);
@@ -290,9 +290,9 @@ __aicore__ inline void LogitGradND<T>::ComputeFusedFp16(int64_t dataCount)
             AscendC::MicroAPI::Div<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(regDy, regDy, regTmp, preg0);
             AscendC::MicroAPI::Compare<float, AscendC::CMPMODE::GE>(maskGE, regX, regLo, preg0);
             AscendC::MicroAPI::Compare<float, AscendC::CMPMODE::LE>(maskLE, regX, regHi, preg0);
-            AscendC::MicroAPI::MaskAnd(maskValid, maskGE, maskLE, preg0);
+            AscendC::MicroAPI::And(maskValid, maskGE, maskLE, preg0);
             AscendC::MicroAPI::Select<float>(regOut, regDy, regInvalid, maskValid);
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(outAddr + i * vfLen, regOut,
+            AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(outAddr + i * vfLen, regOut,
                                                                                             preg0);
         }
     }
@@ -323,8 +323,8 @@ __aicore__ inline void LogitGradND<T>::ComputeFusedBf16(int64_t dataCount)
         constexpr uint32_t vfLen = AscendC::VECTOR_REG_WIDTH / sizeof(float);
         uint32_t count = static_cast<uint32_t>(dataCount);
         uint16_t vfLoopNum = static_cast<uint16_t>((count + vfLen - 1) / vfLen);
-        __local_mem__ float* xAddr = (__local_mem__ float*)x1TensorFp32.GetPhyAddr();
-        __local_mem__ float* dyAddr = (__local_mem__ float*)x2TensorFp32.GetPhyAddr();
+        __ubuf__ float* xAddr = (__ubuf__ float*)x1TensorFp32.GetPhyAddr();
+        __ubuf__ float* dyAddr = (__ubuf__ float*)x2TensorFp32.GetPhyAddr();
 
         AscendC::MicroAPI::Duplicate<float>(regLo, lo);
         AscendC::MicroAPI::Duplicate<float>(regHi, hi);
@@ -333,8 +333,8 @@ __aicore__ inline void LogitGradND<T>::ComputeFusedBf16(int64_t dataCount)
         for (uint16_t i = 0; i < vfLoopNum; i++) {
             uint32_t rem = count - static_cast<uint32_t>(i) * vfLen;
             preg0 = AscendC::MicroAPI::UpdateMask<float>(rem);
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(regX, xAddr + i * vfLen);
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(regDy, dyAddr + i * vfLen);
+            AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(regX, xAddr + i * vfLen);
+            AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(regDy, dyAddr + i * vfLen);
             AscendC::MicroAPI::Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
                 regTmp, regX, static_cast<float>(-1.0), preg0);
             AscendC::MicroAPI::Adds<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
@@ -343,9 +343,9 @@ __aicore__ inline void LogitGradND<T>::ComputeFusedBf16(int64_t dataCount)
             AscendC::MicroAPI::Div<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(regDy, regDy, regTmp, preg0);
             AscendC::MicroAPI::Compare<float, AscendC::CMPMODE::GE>(maskGE, regX, regLo, preg0);
             AscendC::MicroAPI::Compare<float, AscendC::CMPMODE::LE>(maskLE, regX, regHi, preg0);
-            AscendC::MicroAPI::MaskAnd(maskValid, maskGE, maskLE, preg0);
+            AscendC::MicroAPI::And(maskValid, maskGE, maskLE, preg0);
             AscendC::MicroAPI::Select<float>(regOut, regDy, regInvalid, maskValid);
-            AscendC::MicroAPI::DataCopy<float, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(xAddr + i * vfLen, regOut,
+            AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(xAddr + i * vfLen, regOut,
                                                                                             preg0);
         }
     }
