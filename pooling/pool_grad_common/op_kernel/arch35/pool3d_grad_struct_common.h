@@ -54,6 +54,9 @@ struct Pool3DGradNCDHWTilingData {
     int64_t padD = 0;
     int64_t padH = 0;
     int64_t padW = 0;
+    int64_t padDBack = 0;
+    int64_t padHBack = 0;
+    int64_t padWBack = 0;
     int64_t dilationD = 0;
     int64_t dilationH = 0;
     int64_t dilationW = 0;
