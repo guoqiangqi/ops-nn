@@ -13,35 +13,35 @@
 
 ## 功能说明
 
-- 算子功能：SiTU 门控线性单元（SiTU Gated Linear Unit）激活函数。对输入张量 x 沿指定维度切分为门控（gate）与上路径（up）两半，按 SiTU 公式计算输出。
+- 算子功能：SiTU门控线性单元（SiTU Gated Linear Unit）激活函数。对输入张量x沿指定维度切分为门控（gate）与上路径（up）两半，按SiTU公式计算输出。
 
 - 计算公式或计算流程：
 
-  对给定的输入张量 x，其维度为 [a, b, c, d, e, f, g, ...]，算子 SituGlu 对其进行以下计算：
+  对给定的输入张量x，其维度为[a, b, c, d, e, f, g, ...]，算子SituGlu对其进行以下计算：
 
-  1. 将 x 基于输入参数 dim 进行合轴，合轴后维度为 [pre, cut]，其中 cut 必须为偶数。令 h = cut // 2。
+  1. 将x基于输入参数dim进行合轴，合轴后维度为[pre, cut]，其中cut必须为偶数。令h = cut // 2。
 
-  2. 根据输入参数 activate_left 对 x 进行前后切分：
+  2. 根据输入参数activate_left对x进行前后切分：
 
-     - activate_left 为 true 时（默认）：
+     - activate_left为true时（默认）：
 
      $$
      gate = x[:, :h], \quad up = x[:, h:]
      $$
 
-     - activate_left 为 false 时：
+     - activate_left为false时：
 
      $$
      gate = x[:, h:], \quad up = x[:, :h]
      $$
 
-  3. 根据输入参数 beta、linear_beta 进行 SiTU 计算：
+  3. 根据输入参数beta、linear_beta进行SiTU计算：
 
      $$
      situ\_a = \beta \cdot \tanh\left(\frac{gate}{\beta}\right) \cdot \text{sigmoid}(gate)
      $$
 
-     当 linear_beta > 0 时：
+     当linear_beta > 0时：
 
      $$
      up = linear\_beta \cdot \tanh\left(\frac{up}{linear\_beta}\right)
@@ -53,7 +53,7 @@
      y = situ\_a \cdot up
      $$
 
-  5. 重塑输出张量 y 的维度数量与合轴前的 x 的维度数量一致，dim 轴上的大小为 x 的一半，其他维度与 x 相同。
+  5. 重塑输出张量y的维度数量与合轴前的x的维度数量一致，dim轴上的大小为x的一半，其他维度与x相同。
 
 ## 参数说明
 
@@ -119,7 +119,7 @@
 
 ## 约束说明
 
-- 不支持非连续 Tensor。
+- 不支持非连续Tensor。
 
 ## 调用说明
 

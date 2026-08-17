@@ -27,7 +27,7 @@
      t = \tanh\left(\frac{gate}{\beta}\right), \quad s = \sigma(gate), \quad situ\_a = \beta \cdot t \cdot s
      $$
 
-     当linear_beta > 0时：$up' = linear\_beta \cdot \tanh(up / linear\_beta)$，否则 $up' = up$。
+     当linear_beta > 0时：$up' = linear\_beta \cdot \tanh(up / linear\_beta)$，否则$up' = up$。
 
   3. 乘积法则：
 
