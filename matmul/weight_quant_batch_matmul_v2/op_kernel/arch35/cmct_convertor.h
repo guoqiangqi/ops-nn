@@ -20,6 +20,7 @@
 #include "cmct/utils/gemm_type.h"
 #include "cmct/utils/constant.h"
 #include "blaze/gemm/kernel/kernel_weight_quant_batch_matmul.h"
+#include "cmct_ref_convertor.h"
 
 using AscendC::int4b_t;
 
@@ -486,14 +487,48 @@ __aicore__ inline void InvokeKernel(GM_ADDR x, GM_ADDR weight, GM_ADDR antiquant
                                                     2 :
                                                     4;
 
-    if constexpr (IsSameType<DTYPE_WEIGHT, int8_t>::value ||
-                  IsSameType<DTYPE_WEIGHT, hifloat8_t>::value) {
+    GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams, tilingDataIn, tiling);
+    const bool alignOk = RefConvertor::AlignAvailable(tilingDataIn.mSize, tilingDataIn.nSize, tilingDataIn.kSize,
+                                                      TransB);
+    if constexpr (IsSameType<DTYPE_WEIGHT, int8_t>::value && !IsWeightNz) {
+        // Skill-validated reference kernel (V+C prologue+MMAD). Only reachable
+        // when the fractal axis is 16-aligned (k%16==0 for transB=false,
+        // n%16==0 for transB=true); non-aligned INT8 falls back to the legacy
+        // Blaze kernel below. hifloat8 is intentionally routed through the
+        // legacy implementation (its Cast chain is not validated upstream).
+        if (alignOk) {
+            RefConvertor::InvokeRefKernel<DTYPE_X, DTYPE_WEIGHT, DTYPE_Y, TransB, HasAntiquantOffset, IsBiasFp32>(
+                x, weight, antiquantScale, antiquantOffset, bias, y, workspace, tilingDataIn);
+        } else {
+            using Kernel = Blaze::Gemm::Kernel::WeightQuantBatchMatmulKernel<
+                DTYPE_X, DTYPE_WEIGHT, DTYPE_ANTIQUANT_SCALE, DTYPE_Y, UB_MTE2_INNER_SIZE, UB_MTE2_BUF_NUM, TransA,
+                TransB, static_cast<Blaze::Gemm::QuantType>(AntiquantType), HasAntiquantOffset, IsBiasFp32,
+                IsWeightNz>;
+            using Params = typename Kernel::Params;
+            const Params params{
+                .cubeNumBlocksM = tilingDataIn.cubeNumBlocksM,
+                .cubeNumBlocksN = tilingDataIn.cubeNumBlocksN,
+                .hasBias = tilingDataIn.hasBias,
+                .firstTailBlockCount = tilingDataIn.firstTailBlockCount,
+                .secondTailBlockCount = tilingDataIn.secondTailBlockCount,
+                .weightL2Cacheable = tilingDataIn.weightL2Cacheable,
+                .mainBlockL1Size = tilingDataIn.mainBlockL1Size,
+                .firstTailBlockL1Size = tilingDataIn.firstTailBlockL1Size,
+                .secondTailBlockL1Size = tilingDataIn.secondTailBlockL1Size,
+                .aPreloadSize = tilingDataIn.aPreloadSize,
+                .mainBlockCount = tilingDataIn.mainBlockCount,
+                .mSize = tilingDataIn.mSize,
+                .kSize = tilingDataIn.kSize,
+                .nSize = tilingDataIn.nSize,
+                .matmulTiling = tilingDataIn.matmulTiling};
+            Kernel{}(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace, params);
+        }
+    } else if constexpr (IsSameType<DTYPE_WEIGHT, hifloat8_t>::value) {
     using Kernel = Blaze::Gemm::Kernel::WeightQuantBatchMatmulKernel<
         DTYPE_X, DTYPE_WEIGHT, DTYPE_ANTIQUANT_SCALE, DTYPE_Y, UB_MTE2_INNER_SIZE, UB_MTE2_BUF_NUM, TransA, TransB,
         static_cast<Blaze::Gemm::QuantType>(AntiquantType), HasAntiquantOffset, IsBiasFp32, IsWeightNz>;
     using Params = typename Kernel::Params;
 
-    GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASTilingDataParams, tilingDataIn, tiling);
     const Params params{
         .cubeNumBlocksM = tilingDataIn.cubeNumBlocksM,
         .cubeNumBlocksN = tilingDataIn.cubeNumBlocksN,
