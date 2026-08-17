@@ -27,6 +27,11 @@ struct ScatterNdSubTilingData {
     int64_t sliceSize = 0;
     int64_t varRank = 0;
     int64_t varStrides[MAX_VAR_RANK] = {0};
+    // Fusion optimization fields (Round 1):
+    uint32_t copyBlockDim = 1;       // Phase 1 copy kernel block count
+    uint32_t copyTileSize = 512;     // Phase 1 DataCopyPad tile size (bytes, 512B aligned)
+    uint32_t scatterBlockDim = 1;    // Phase 2 scatter kernel block count
+    uint32_t scatterThreadNum = 512; // Phase 2 threads per block (int32:1024, int64:512)
 };
 
 #endif // SCATTER_ND_SUB_TILING_DATA_H_

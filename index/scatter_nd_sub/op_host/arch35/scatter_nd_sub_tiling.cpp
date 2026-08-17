@@ -34,7 +34,10 @@ using namespace Ops::NN::Optiling;
 
 inline const gert::Shape& EnsureNotScalar(const gert::Shape& in_shape) { return in_shape; }
 
-constexpr int64_t PER_CORE_MIN = 1024;
+constexpr int64_t MIN_ELEMS_PER_CORE = 1024;
+constexpr int64_t BUFFER_NUM = 2;
+constexpr int64_t PIPELINE_DEPTH = 2;
+constexpr uint32_t SCATTER_THREADS_DEFAULT = 512;
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;
 constexpr uint32_t STATIC_UB_ESTIMATE = 0;
 
@@ -89,23 +92,39 @@ static void ComputeScatterShapes(const gert::Shape& varShape, const gert::Shape&
     }
 }
 
-static void ComputeScatterCoreNum(int64_t totalVarElements, int64_t numSlices, int64_t coreNum,
-                                  gert::TilingContext* context)
+static void ComputeFusionCoreNum(int64_t totalVarElements, int64_t numSlices, int64_t coreNum,
+                                 uint64_t ubSize, ScatterNdSubTilingData* tiling,
+                                 gert::TilingContext* context)
 {
     if (totalVarElements == 0 && numSlices == 0) {
         context->SetBlockDim(1);
         return;
     }
-    int64_t perCoreVar = Ops::Base::CeilDiv(totalVarElements, coreNum);
-    if (perCoreVar < PER_CORE_MIN)
-        perCoreVar = PER_CORE_MIN;
-    int64_t needCoreVar = (totalVarElements > 0) ? Ops::Base::CeilDiv(totalVarElements, perCoreVar) : 1;
-    int64_t perCoreSlice = Ops::Base::CeilDiv(numSlices, coreNum);
-    if (perCoreSlice < PER_CORE_MIN)
-        perCoreSlice = PER_CORE_MIN;
-    int64_t needCoreSlice = (numSlices > 0) ? Ops::Base::CeilDiv(numSlices, perCoreSlice) : 1;
-    int64_t needCoreNum = std::min(std::max(needCoreVar, needCoreSlice), coreNum);
-    context->SetBlockDim(std::max(needCoreNum, static_cast<int64_t>(1)));
+
+    // Phase 1: Copy kernel tiling (from scatter_host_routing.cpp::calc_scatter_copy_tiling)
+    int64_t copyBlocks = std::min(coreNum, (totalVarElements + MIN_ELEMS_PER_CORE - 1) / MIN_ELEMS_PER_CORE);
+    if (copyBlocks <= 0) copyBlocks = 1;
+    tiling->copyBlockDim = static_cast<uint32_t>(copyBlocks);
+
+    uint32_t tileSize = static_cast<uint32_t>(ubSize / PIPELINE_DEPTH / BUFFER_NUM);
+    tileSize = (tileSize / 512) * 512;
+    if (tileSize == 0) tileSize = 512;
+    tiling->copyTileSize = tileSize;
+
+    // Phase 2: Scatter kernel tiling
+    tiling->scatterThreadNum = SCATTER_THREADS_DEFAULT;
+
+    int64_t scatterBlocks = 1;
+    if (numSlices > 0) {
+        scatterBlocks = std::min(coreNum, (numSlices + static_cast<int64_t>(SCATTER_THREADS_DEFAULT) - 1) /
+                                               static_cast<int64_t>(SCATTER_THREADS_DEFAULT));
+    }
+    if (scatterBlocks < 1) scatterBlocks = 1;
+    tiling->scatterBlockDim = static_cast<uint32_t>(scatterBlocks);
+
+    // SetBlockDim = max(copyBlockDim, scatterBlockDim) — covers both phases
+    uint32_t blockDim = std::max(tiling->copyBlockDim, tiling->scatterBlockDim);
+    context->SetBlockDim(static_cast<int64_t>(blockDim));
 }
 
 static ge::graphStatus SetLocalMemory(gert::TilingContext* context, uint64_t ubSize)
@@ -150,7 +169,7 @@ static ge::graphStatus ScatterNdSubTilingFunc(gert::TilingContext* context)
         tiling->varStrides[i] = varStrides[i];
     }
 
-    ComputeScatterCoreNum(totalVarElements, numSlices, coreNum, context);
+    ComputeFusionCoreNum(totalVarElements, numSlices, coreNum, ubSize, tiling, context);
     context->SetScheduleMode(1);
 
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
