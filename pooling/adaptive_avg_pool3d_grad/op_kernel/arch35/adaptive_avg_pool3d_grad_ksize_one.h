@@ -26,7 +26,8 @@ constexpr int64_t COPY_DB_BUFFER = 2;
 template <typename T>
 class AdaptiveAvgPool3dGradKsizeOne {
 public:
-    __aicore__ inline AdaptiveAvgPool3dGradKsizeOne(TPipe* pipe, const AdaptiveAvgPool3dGradKsizeOneTilingDataV35* tilingData)
+    __aicore__ inline AdaptiveAvgPool3dGradKsizeOne(TPipe* pipe,
+                                                    const AdaptiveAvgPool3dGradKsizeOneTilingDataV35* tilingData)
         : pipe_(pipe), tilingData_(tilingData){};
     __aicore__ inline void Init(GM_ADDR y_grad, GM_ADDR x_grad);
     __aicore__ inline void Process();

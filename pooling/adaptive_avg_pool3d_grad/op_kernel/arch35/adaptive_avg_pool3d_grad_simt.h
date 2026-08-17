@@ -169,8 +169,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradNc
                     DIV_T kW = iw1 - iw0;
                     DIV_T div = kD * kH * kW;
 
-                    gradient += static_cast<float>(gradY[ohBase + static_cast<INDEX_T>(ow)]) /
-                                static_cast<float>(div);
+                    gradient += static_cast<float>(gradY[ohBase + static_cast<INDEX_T>(ow)]) / static_cast<float>(div);
                 }
             }
         }
@@ -233,8 +232,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradNd
         DIV_T owEnds = EndIndexIn2Out<DIV_T>(w, inW, outW, magicInW, shiftInW);
 
         float gradient = 0.0f;
-        const INDEX_T nBase = static_cast<INDEX_T>(n) * static_cast<INDEX_T>(outDHWc) +
-                              static_cast<INDEX_T>(c);
+        const INDEX_T nBase = static_cast<INDEX_T>(n) * static_cast<INDEX_T>(outDHWc) + static_cast<INDEX_T>(c);
         for (DIV_T od = odStarts; od < odEnds; ++od) {
             DIV_T id0 = StartIndexOut2In<DIV_T>(od, inD, magicOsizeD, shiftOsizeD);
             DIV_T id1 = EndIndexOut2In<DIV_T>(od, outD, inD, magicOsizeD, shiftOsizeD);
@@ -251,9 +249,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradNd
                     DIV_T kW = iw1 - iw0;
                     DIV_T div = kD * kH * kW;
 
-                    gradient +=
-                        static_cast<float>(gradY[ohBase + static_cast<INDEX_T>(ow) * static_cast<INDEX_T>(cDims)]) /
-                        static_cast<float>(div);
+                    gradient += static_cast<float>(
+                                    gradY[ohBase + static_cast<INDEX_T>(ow) * static_cast<INDEX_T>(cDims)]) /
+                                static_cast<float>(div);
                 }
             }
         }
@@ -442,8 +440,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSi
         // 两个直通轴解析完后的输出基址。
         const INDEX_T base = static_cast<INDEX_T>(nc) * static_cast<INDEX_T>(outDHW) +
                              static_cast<INDEX_T>(odFix) * static_cast<INDEX_T>(outHW) +
-                             static_cast<INDEX_T>(ohFix) * static_cast<INDEX_T>(outW) +
-                             static_cast<INDEX_T>(owFix);
+                             static_cast<INDEX_T>(ohFix) * static_cast<INDEX_T>(outW) + static_cast<INDEX_T>(owFix);
 
         const DIV_T iAxis = (AXIS == 0) ? d : ((AXIS == 1) ? h : w);
         const DIV_T oStart = StartIndexIn2Out<DIV_T>(iAxis, outAxis, magicInAxis, shiftInAxis);
@@ -503,7 +500,7 @@ __aicore__ inline void LaunchAdaptiveAvgPool3dGradSimtKernel(__ubuf__ OFFSET_T* 
 
 template <typename VALUE_T, typename OFFSET_T, int64_t CHANNEL_LAST, uint32_t THREADS>
 __aicore__ inline void AdaptiveAvgPool3dGradSimt<VALUE_T, OFFSET_T, CHANNEL_LAST, THREADS>::Init(GM_ADDR yGrad,
-                                                                                                   GM_ADDR xGrad)
+                                                                                                 GM_ADDR xGrad)
 {
     yGrad_.SetGlobalBuffer((__gm__ VALUE_T*)(yGrad));
     xGrad_.SetGlobalBuffer((__gm__ VALUE_T*)(xGrad));
