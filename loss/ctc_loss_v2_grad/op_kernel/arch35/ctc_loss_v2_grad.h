@@ -275,7 +275,7 @@ template <typename T, typename DataType, typename ThreadType, int32_t THREAD_NUM
 __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__
     void LogBetaCompute(__gm__ T* gradOutGm, __gm__ T* logProbsGm, __gm__ DataType* targetsGm,
                         __gm__ DataType* inputLengthsGm, __gm__ DataType* targetLengthsGm, __gm__ T* negLogLikelihoodGm,
-                        __gm__ T* logAlphaGm, __gm__ T* gradGm, __gm__ float* logBetaGm, __gm__ float* tempGradGm,
+                        __gm__ T* logAlphaGm, __gm__ T* gradGm, __gm__ volatile float* logBetaGm, __gm__ float* tempGradGm,
                         ThreadType maxInputLength, ThreadType batchSize, ThreadType symbolSet, ThreadType zeroInfinity,
                         ThreadType blank, ThreadType logAlphaT, ThreadType alphaLength, ThreadType targetsDimNum,
                         ThreadType sDimRange)
@@ -331,6 +331,7 @@ __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__
             }
             for (ThreadType t = maxInputLength - 2; t >= 0; t--) {
                 asc_syncthreads();
+                asc_threadfence_block();
                 if ((t < inputLength - 1) && (s < 2 * targetLength + 1)) {
                     float lb1 = logBetaGm[logBetaBatchOffset + (t + 1) * alphaLength + s];
                     float lbmax = lb1;
@@ -375,7 +376,7 @@ __aicore__ inline void CTCLossV2Grad<T, DataType, ThreadType>::Process()
             (__gm__ DataType*)(targetsGm.GetPhyAddr()), (__gm__ DataType*)(inputLengthsGm.GetPhyAddr()),
             (__gm__ DataType*)(targetLengthsGm.GetPhyAddr()), (__gm__ T*)(negLogLikelihoodGm.GetPhyAddr()),
             (__gm__ T*)(logAlphaGm.GetPhyAddr()), (__gm__ T*)(gradGm.GetPhyAddr()),
-            (__gm__ float*)(logBetaGm.GetPhyAddr()), (__gm__ float*)(tempGradGm.GetPhyAddr()),
+            (__gm__ volatile float*)(logBetaGm.GetPhyAddr()), (__gm__ float*)(tempGradGm.GetPhyAddr()),
             tilingData_->maxInputLength, tilingData_->batchSize, tilingData_->symbolSet, tilingData_->zeroInfinity,
             tilingData_->BLANK, tilingData_->logAlphaT, tilingData_->alphaLength, tilingData_->targetsDimNum,
             tilingData_->sDimRange);
@@ -407,7 +408,7 @@ __aicore__ inline void CTCLossV2Grad<T, DataType, ThreadType>::Process()
             (__gm__ DataType*)(targetsGm.GetPhyAddr()), (__gm__ DataType*)(inputLengthsGm.GetPhyAddr()),
             (__gm__ DataType*)(targetLengthsGm.GetPhyAddr()), (__gm__ T*)(negLogLikelihoodGm.GetPhyAddr()),
             (__gm__ T*)(logAlphaGm.GetPhyAddr()), (__gm__ T*)(gradGm.GetPhyAddr()),
-            (__gm__ float*)(logBetaGm.GetPhyAddr()), (__gm__ float*)(tempGradGm.GetPhyAddr()),
+            (__gm__ volatile float*)(logBetaGm.GetPhyAddr()), (__gm__ float*)(tempGradGm.GetPhyAddr()),
             tilingData_->maxInputLength, tilingData_->batchSize, tilingData_->symbolSet, tilingData_->zeroInfinity,
             tilingData_->BLANK, tilingData_->logAlphaT, tilingData_->alphaLength, tilingData_->targetsDimNum,
             tilingData_->sDimRange);
