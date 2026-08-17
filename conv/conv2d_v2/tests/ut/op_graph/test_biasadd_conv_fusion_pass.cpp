@@ -29,11 +29,8 @@ using namespace BiasaddConvFusion;
 
 namespace {
 
-//
-//
-
-static void SetOutputDesc(GNode& node, int32_t outIndex, const std::vector<int64_t>& dims,
-                          Format format, DataType dtype)
+static void SetOutputDesc(GNode& node, int32_t outIndex, const std::vector<int64_t>& dims, Format format,
+                          DataType dtype)
 {
     TensorDesc desc(Shape(dims), format, dtype);
     desc.SetOriginShape(Shape(dims));
@@ -41,8 +38,7 @@ static void SetOutputDesc(GNode& node, int32_t outIndex, const std::vector<int64
     node.UpdateOutputDesc(outIndex, desc);
 }
 
-static void SetInputDesc(GNode& node, int32_t inIndex, const std::vector<int64_t>& dims,
-                         Format format, DataType dtype)
+static void SetInputDesc(GNode& node, int32_t inIndex, const std::vector<int64_t>& dims, Format format, DataType dtype)
 {
     TensorDesc desc(Shape(dims), format, dtype);
     desc.SetOriginShape(Shape(dims));
@@ -55,17 +51,16 @@ static es::EsTensorHolder BuildConstNode(es::EsGraphBuilder& builder, const std:
 {
     auto graph = builder.GetCGraphBuilder()->GetGraph();
     GNode node = es::CompliantNodeBuilder(graph)
-        .OpType("Const")
-        .Name(name.c_str())
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                     .OpType("Const")
+                     .Name(name.c_str())
+                     .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                     .Build();
     SetOutputDesc(node, 0, dims, format, dtype);
     return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
 }
 
 static es::EsTensorHolder BuildConstNodeWithValue(es::EsGraphBuilder& builder, const std::string& name,
-                                                  const std::vector<int64_t>& dims, Format format,
-                                                  DataType dtype)
+                                                  const std::vector<int64_t>& dims, Format format, DataType dtype)
 {
     auto holder = BuildConstNode(builder, name, dims, format, dtype);
     auto node = holder.GetProducer();
@@ -89,17 +84,16 @@ static es::EsTensorHolder BuildConstNodeWithValue(es::EsGraphBuilder& builder, c
     return holder;
 }
 
-static es::EsTensorHolder BuildConstNodeWithValueMissingDesc(es::EsGraphBuilder& builder,
-                                                             const std::string& name,
-                                                             const std::vector<int64_t>& valueDims,
-                                                             Format valueFormat, DataType valueDtype)
+static es::EsTensorHolder BuildConstNodeWithValueMissingDesc(es::EsGraphBuilder& builder, const std::string& name,
+                                                             const std::vector<int64_t>& valueDims, Format valueFormat,
+                                                             DataType valueDtype)
 {
     auto graph = builder.GetCGraphBuilder()->GetGraph();
     GNode node = es::CompliantNodeBuilder(graph)
-        .OpType("Const")
-        .Name(name.c_str())
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                     .OpType("Const")
+                     .Name(name.c_str())
+                     .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                     .Build();
 
     TensorDesc valueDesc(Shape(valueDims), valueFormat, valueDtype);
     valueDesc.SetOriginShape(Shape(valueDims));
@@ -119,11 +113,9 @@ static es::EsTensorHolder BuildConstNodeWithValueMissingDesc(es::EsGraphBuilder&
     return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
 }
 
-static es::EsTensorHolder BuildConstNodeWithForcedPayload(es::EsGraphBuilder& builder,
-                                                          const std::string& name,
-                                                          const std::vector<int64_t>& dims,
-                                                          Format format, DataType dtype,
-                                                          size_t elementCount)
+static es::EsTensorHolder BuildConstNodeWithForcedPayload(es::EsGraphBuilder& builder, const std::string& name,
+                                                          const std::vector<int64_t>& dims, Format format,
+                                                          DataType dtype, size_t elementCount)
 {
     auto holder = BuildConstNode(builder, name, dims, format, dtype);
     auto node = holder.GetProducer();
@@ -138,16 +130,16 @@ static es::EsTensorHolder BuildConstNodeWithForcedPayload(es::EsGraphBuilder& bu
     return holder;
 }
 
-static es::EsTensorHolder BuildConstNodeWithOutputAndValueDescs(es::EsGraphBuilder& builder,
-                                                                 const std::string& name,
-                                                                 const TensorDesc& outputDesc,
-                                                                 const TensorDesc& valueDesc,
-                                                                 size_t elementCount)
+static es::EsTensorHolder BuildConstNodeWithOutputAndValueDescs(es::EsGraphBuilder& builder, const std::string& name,
+                                                                const TensorDesc& outputDesc,
+                                                                const TensorDesc& valueDesc, size_t elementCount)
 {
     auto graph = builder.GetCGraphBuilder()->GetGraph();
     GNode node = es::CompliantNodeBuilder(graph)
-        .OpType("Const").Name(name.c_str())
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                     .OpType("Const")
+                     .Name(name.c_str())
+                     .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                     .Build();
     if (node.UpdateOutputDesc(0, outputDesc) != GRAPH_SUCCESS) {
         return es::EsTensorHolder();
     }
@@ -164,33 +156,29 @@ static es::EsTensorHolder BuildVariableNode(es::EsGraphBuilder& builder, const s
 {
     auto graph = builder.GetCGraphBuilder()->GetGraph();
     GNode node = es::CompliantNodeBuilder(graph)
-        .OpType("Variable")
-        .Name(name.c_str())
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                     .OpType("Variable")
+                     .Name(name.c_str())
+                     .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                     .Build();
     SetOutputDesc(node, 0, dims, format, dtype);
     return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
 }
 
 static es::EsTensorHolder BuildConvNode(es::EsGraphBuilder& builder, const std::string& name,
                                         const std::string& convType, const es::EsTensorHolder& x,
-                                        const es::EsTensorHolder& filter,
-                                        std::vector<int64_t> strides,
-                                        std::vector<int64_t> pads,
-                                        const std::string& dataFormat)
+                                        const es::EsTensorHolder& filter, std::vector<int64_t> strides,
+                                        std::vector<int64_t> pads, const std::string& dataFormat)
 {
     auto graph = builder.GetCGraphBuilder()->GetGraph();
     GNode node = es::CompliantNodeBuilder(graph)
-        .OpType(convType.c_str())
-        .Name(name.c_str())
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""},
-            {"offset_w", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                     .OpType(convType.c_str())
+                     .Name(name.c_str())
+                     .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                   {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                   {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""},
+                                   {"offset_w", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+                     .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                     .Build();
 
     es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
     es::AddEdgeAndUpdatePeerDesc(*graph, *filter.GetProducer(), filter.GetProducerOutIndex(), node, 1);
@@ -205,24 +193,20 @@ static es::EsTensorHolder BuildConvNode(es::EsGraphBuilder& builder, const std::
 
 static es::EsTensorHolder BuildConvNodeWithBias(es::EsGraphBuilder& builder, const std::string& name,
                                                 const std::string& convType, const es::EsTensorHolder& x,
-                                                const es::EsTensorHolder& filter,
-                                                const es::EsTensorHolder& bias,
-                                                std::vector<int64_t> strides,
-                                                std::vector<int64_t> pads,
+                                                const es::EsTensorHolder& filter, const es::EsTensorHolder& bias,
+                                                std::vector<int64_t> strides, std::vector<int64_t> pads,
                                                 const std::string& dataFormat)
 {
     auto graph = builder.GetCGraphBuilder()->GetGraph();
     GNode node = es::CompliantNodeBuilder(graph)
-        .OpType(convType.c_str())
-        .Name(name.c_str())
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""},
-            {"offset_w", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                     .OpType(convType.c_str())
+                     .Name(name.c_str())
+                     .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                   {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                   {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""},
+                                   {"offset_w", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+                     .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                     .Build();
 
     es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
     es::AddEdgeAndUpdatePeerDesc(*graph, *filter.GetProducer(), filter.GetProducerOutIndex(), node, 1);
@@ -241,14 +225,12 @@ static es::EsTensorHolder BuildAddNode(es::EsGraphBuilder& builder, const std::s
 {
     auto graph = builder.GetCGraphBuilder()->GetGraph();
     GNode node = es::CompliantNodeBuilder(graph)
-        .OpType("Add")
-        .Name(name.c_str())
-        .IrDefInputs({
-            {"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                     .OpType("Add")
+                     .Name(name.c_str())
+                     .IrDefInputs({{"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                   {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                     .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                     .Build();
 
     es::AddEdgeAndUpdatePeerDesc(*graph, *x1.GetProducer(), x1.GetProducerOutIndex(), node, 0);
     es::AddEdgeAndUpdatePeerDesc(*graph, *x2.GetProducer(), x2.GetProducerOutIndex(), node, 1);
@@ -261,14 +243,12 @@ static es::EsTensorHolder BuildBiasAddNode(es::EsGraphBuilder& builder, const st
 {
     auto graph = builder.GetCGraphBuilder()->GetGraph();
     GNode node = es::CompliantNodeBuilder(graph)
-        .OpType("BiasAdd")
-        .Name(name.c_str())
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                     .OpType("BiasAdd")
+                     .Name(name.c_str())
+                     .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                   {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                     .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                     .Build();
 
     es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
     es::AddEdgeAndUpdatePeerDesc(*graph, *bias.GetProducer(), bias.GetProducerOutIndex(), node, 1);
@@ -281,14 +261,12 @@ static es::EsTensorHolder BuildReshapeNode(es::EsGraphBuilder& builder, const st
 {
     auto graph = builder.GetCGraphBuilder()->GetGraph();
     GNode node = es::CompliantNodeBuilder(graph)
-        .OpType("Reshape")
-        .Name(name.c_str())
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                     .OpType("Reshape")
+                     .Name(name.c_str())
+                     .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                   {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                     .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                     .Build();
 
     es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
     es::AddEdgeAndUpdatePeerDesc(*graph, *shape.GetProducer(), shape.GetProducerOutIndex(), node, 1);
@@ -297,15 +275,15 @@ static es::EsTensorHolder BuildReshapeNode(es::EsGraphBuilder& builder, const st
 }
 
 static es::EsTensorHolder BuildIdentityNode(es::EsGraphBuilder& builder, const std::string& name,
-                                             const es::EsTensorHolder& input)
+                                            const es::EsTensorHolder& input)
 {
     auto graph = builder.GetCGraphBuilder()->GetGraph();
     GNode node = es::CompliantNodeBuilder(graph)
-        .OpType("Identity")
-        .Name(name.c_str())
-        .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                     .OpType("Identity")
+                     .Name(name.c_str())
+                     .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                     .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                     .Build();
     if (es::AddEdgeAndUpdatePeerDesc(*graph, *input.GetProducer(), input.GetProducerOutIndex(), node, 0) !=
         GRAPH_SUCCESS) {
         return es::EsTensorHolder();
@@ -318,11 +296,11 @@ static GNode BuildStreamSwitchNode(es::EsGraphBuilder& builder, const std::strin
 {
     auto graph = builder.GetCGraphBuilder()->GetGraph();
     GNode node = es::CompliantNodeBuilder(graph)
-        .OpType("StreamSwitch")
-        .Name(name.c_str())
-        .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                     .OpType("StreamSwitch")
+                     .Name(name.c_str())
+                     .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                     .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                     .Build();
     es::AddEdgeAndUpdatePeerDesc(*graph, *input.GetProducer(), input.GetProducerOutIndex(), node, 0);
     return node;
 }
@@ -343,8 +321,8 @@ static Tensor MakeP0ConstTensor(const TensorDesc& desc, size_t elementCount)
     return Tensor(desc, bytes);
 }
 
-static GNode AddP0SourceNode(Graph& graph, const std::string& name, const std::string& type,
-                             const TensorDesc& desc, const Tensor* constValue = nullptr)
+static GNode AddP0SourceNode(Graph& graph, const std::string& name, const std::string& type, const TensorDesc& desc,
+                             const Tensor* constValue = nullptr)
 {
     es::CompliantNodeBuilder::AnyTypeOperator sourceOp(name.c_str(), type.c_str());
     sourceOp.OutputRegister("y");
@@ -371,10 +349,9 @@ static P0ParentGraphCase BuildP0ParentConstMappedConvAddGraph(const std::vector<
     const TensorDesc outputDesc = MakeP0TensorDesc({1, 28, 28, 64}, FORMAT_NHWC, DT_FLOAT);
 
     auto parentGraph = std::make_shared<Graph>("p0_parent_const_graph");
-    const Tensor parentConstTensor = MakeP0ConstTensor(biasDesc,
-        biasDims.empty() ? 0U : static_cast<size_t>(biasDims.back() > 0 ? biasDims.back() : 0));
-    GNode parentSource = AddP0SourceNode(*parentGraph, "parent_bias_source", parentSourceType,
-                                         biasDesc,
+    const Tensor parentConstTensor = MakeP0ConstTensor(
+        biasDesc, biasDims.empty() ? 0U : static_cast<size_t>(biasDims.back() > 0 ? biasDims.back() : 0));
+    GNode parentSource = AddP0SourceNode(*parentGraph, "parent_bias_source", parentSourceType, biasDesc,
                                          parentSourceType == "Const" && parentHasValue ? &parentConstTensor : nullptr);
 
     es::CompliantNodeBuilder::AnyTypeOperator parentOp("parent_call", "PartitionedCall");
@@ -452,8 +429,7 @@ static Tensor MakeP0Int64ConstTensor(const TensorDesc& desc, size_t elementCount
     return Tensor(desc, bytes);
 }
 
-static P0ParentGraphCase BuildP0ParentConstMappedConv3DReshapeGraph(bool biasMapped = true,
-                                                                    bool shapeMapped = true)
+static P0ParentGraphCase BuildP0ParentConstMappedConv3DReshapeGraph(bool biasMapped = true, bool shapeMapped = true)
 {
     const TensorDesc inputDesc = MakeP0TensorDesc({1, 4, 8, 8, 8}, FORMAT_ND, DT_FLOAT);
     const TensorDesc filterDesc = MakeP0TensorDesc({4, 4, 1, 1, 1}, FORMAT_NCDHW, DT_FLOAT);
@@ -467,12 +443,10 @@ static P0ParentGraphCase BuildP0ParentConstMappedConv3DReshapeGraph(bool biasMap
     GNode parentBias;
     GNode parentShape;
     if (biasMapped) {
-        parentBias = AddP0SourceNode(*parentGraph, "parent_bias_const", "Const",
-                                     biasDesc, &parentBiasTensor);
+        parentBias = AddP0SourceNode(*parentGraph, "parent_bias_const", "Const", biasDesc, &parentBiasTensor);
     }
     if (shapeMapped) {
-        parentShape = AddP0SourceNode(*parentGraph, "parent_shape_const", "Const",
-                                      shapeDesc, &parentShapeTensor);
+        parentShape = AddP0SourceNode(*parentGraph, "parent_shape_const", "Const", shapeDesc, &parentShapeTensor);
     }
 
     es::CompliantNodeBuilder::AnyTypeOperator parentOp("parent_call", "PartitionedCall");
@@ -573,60 +547,55 @@ static P0ParentGraphCase BuildP0ParentConstMappedConv3DReshapeGraph(bool biasMap
     return {parentGraph, attachedChild};
 }
 
-static std::shared_ptr<Graph> BuildP0DirectDataConvAddGraph(const std::string& convType,
-                                                             const std::string& addType,
-                                                             const std::vector<int64_t>& biasDims)
+static std::shared_ptr<Graph> BuildP0DirectDataConvAddGraph(const std::string& convType, const std::string& addType,
+                                                            const std::vector<int64_t>& biasDims)
 {
     const bool isConv3D = convType == "Conv3D";
-    const std::vector<int64_t> dimsX = isConv3D ? std::vector<int64_t>{1, 4, 8, 8, 8}
-                                                : std::vector<int64_t>{1, 8, 8, 64};
-    const std::vector<int64_t> dimsFilter = isConv3D ? std::vector<int64_t>{4, 4, 1, 1, 1}
-                                                      : std::vector<int64_t>{64, 1, 1, 64};
-    const std::vector<int64_t> dimsOut = isConv3D ? std::vector<int64_t>{1, 4, 8, 8, 8}
-                                                   : std::vector<int64_t>{1, 4, 4, 64};
+    const std::vector<int64_t> dimsX = isConv3D ? std::vector<int64_t>{1, 4, 8, 8, 8} :
+                                                  std::vector<int64_t>{1, 8, 8, 64};
+    const std::vector<int64_t> dimsFilter = isConv3D ? std::vector<int64_t>{4, 4, 1, 1, 1} :
+                                                       std::vector<int64_t>{64, 1, 1, 64};
+    const std::vector<int64_t> dimsOut = isConv3D ? std::vector<int64_t>{1, 4, 8, 8, 8} :
+                                                    std::vector<int64_t>{1, 4, 4, 64};
     const Format dataFormat = isConv3D ? FORMAT_NCDHW : FORMAT_NHWC;
     const std::string dataFormatName = isConv3D ? "NCDHW" : "NHWC";
     auto graphBuilder = es::EsGraphBuilder("p0_direct_data_conv_add");
     auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, dataFormat, dimsX);
     auto filter = BuildConstNodeWithValue(graphBuilder, "filter", dimsFilter, dataFormat, DT_FLOAT);
     auto bias = graphBuilder.CreateInput(1, "bias_data", DT_FLOAT, FORMAT_ND, biasDims);
-    auto convOutput = BuildConvNode(graphBuilder, "conv", convType, x, filter,
-                                    isConv3D ? std::vector<int64_t>{1, 1, 1, 1, 1}
-                                             : std::vector<int64_t>{1, 2, 2, 1},
-                                    isConv3D ? std::vector<int64_t>{0, 0, 0, 0, 0, 0}
-                                             : std::vector<int64_t>{1, 1, 1, 1},
-                                    dataFormatName);
+    auto convOutput = BuildConvNode(
+        graphBuilder, "conv", convType, x, filter,
+        isConv3D ? std::vector<int64_t>{1, 1, 1, 1, 1} : std::vector<int64_t>{1, 2, 2, 1},
+        isConv3D ? std::vector<int64_t>{0, 0, 0, 0, 0, 0} : std::vector<int64_t>{1, 1, 1, 1}, dataFormatName);
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, dataFormat, DT_FLOAT);
-    auto addOutput = (addType == "BiasAdd") ? BuildBiasAddNode(graphBuilder, "add", convOutput, bias)
-                                              : BuildAddNode(graphBuilder, "add", convOutput, bias);
+    auto addOutput = (addType == "BiasAdd") ? BuildBiasAddNode(graphBuilder, "add", convOutput, bias) :
+                                              BuildAddNode(graphBuilder, "add", convOutput, bias);
     auto addNode = addOutput.GetProducer();
     SetOutputDesc(*addNode, 0, dimsOut, dataFormat, DT_FLOAT);
     return graphBuilder.BuildAndReset({addOutput});
 }
 
 static std::shared_ptr<Graph> BuildP0DirectVariableConvBiasAddGraph(const std::string& convType,
-                                                                     const std::vector<int64_t>& biasDims)
+                                                                    const std::vector<int64_t>& biasDims)
 {
     const bool isConv3D = convType == "Conv3D";
-    const std::vector<int64_t> dimsX = isConv3D ? std::vector<int64_t>{1, 4, 8, 8, 8}
-                                                : std::vector<int64_t>{1, 8, 8, 64};
-    const std::vector<int64_t> dimsFilter = isConv3D ? std::vector<int64_t>{4, 4, 1, 1, 1}
-                                                      : std::vector<int64_t>{64, 1, 1, 64};
-    const std::vector<int64_t> dimsOut = isConv3D ? std::vector<int64_t>{1, 4, 8, 8, 8}
-                                                   : std::vector<int64_t>{1, 4, 4, 64};
+    const std::vector<int64_t> dimsX = isConv3D ? std::vector<int64_t>{1, 4, 8, 8, 8} :
+                                                  std::vector<int64_t>{1, 8, 8, 64};
+    const std::vector<int64_t> dimsFilter = isConv3D ? std::vector<int64_t>{4, 4, 1, 1, 1} :
+                                                       std::vector<int64_t>{64, 1, 1, 64};
+    const std::vector<int64_t> dimsOut = isConv3D ? std::vector<int64_t>{1, 4, 8, 8, 8} :
+                                                    std::vector<int64_t>{1, 4, 4, 64};
     const Format dataFormat = isConv3D ? FORMAT_NCDHW : FORMAT_NHWC;
     const std::string dataFormatName = isConv3D ? "NCDHW" : "NHWC";
     auto graphBuilder = es::EsGraphBuilder("p0_direct_variable_conv_biasadd");
     auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, dataFormat, dimsX);
     auto filter = BuildConstNodeWithValue(graphBuilder, "filter", dimsFilter, dataFormat, DT_FLOAT);
     auto bias = BuildVariableNode(graphBuilder, "bias_variable", biasDims, FORMAT_ND, DT_FLOAT);
-    auto convOutput = BuildConvNode(graphBuilder, "conv", convType, x, filter,
-                                    isConv3D ? std::vector<int64_t>{1, 1, 1, 1, 1}
-                                             : std::vector<int64_t>{1, 2, 2, 1},
-                                    isConv3D ? std::vector<int64_t>{0, 0, 0, 0, 0, 0}
-                                             : std::vector<int64_t>{1, 1, 1, 1},
-                                    dataFormatName);
+    auto convOutput = BuildConvNode(
+        graphBuilder, "conv", convType, x, filter,
+        isConv3D ? std::vector<int64_t>{1, 1, 1, 1, 1} : std::vector<int64_t>{1, 2, 2, 1},
+        isConv3D ? std::vector<int64_t>{0, 0, 0, 0, 0, 0} : std::vector<int64_t>{1, 1, 1, 1}, dataFormatName);
     SetOutputDesc(*convOutput.GetProducer(), 0, dimsOut, dataFormat, DT_FLOAT);
     auto addOutput = BuildBiasAddNode(graphBuilder, "biasadd", convOutput, bias);
     SetOutputDesc(*addOutput.GetProducer(), 0, dimsOut, dataFormat, DT_FLOAT);
@@ -634,8 +603,7 @@ static std::shared_ptr<Graph> BuildP0DirectVariableConvBiasAddGraph(const std::s
 }
 
 static std::shared_ptr<Graph> BuildP0DirectConstRGraph(const std::vector<int64_t>& biasDims,
-                                                        DataType biasDtype = DT_FLOAT,
-                                                        bool connectShape = true)
+                                                       DataType biasDtype = DT_FLOAT, bool connectShape = true)
 {
     const std::vector<int64_t> dimsX{1, 4, 8, 8, 8};
     const std::vector<int64_t> dimsFilter{4, 4, 1, 1, 1};
@@ -644,18 +612,17 @@ static std::shared_ptr<Graph> BuildP0DirectConstRGraph(const std::vector<int64_t
     auto graphBuilder = es::EsGraphBuilder("p0_direct_const_r_graph");
     auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_ND, dimsX);
     auto filter = BuildConstNodeWithValue(graphBuilder, "filter", dimsFilter, FORMAT_NCDHW, DT_FLOAT);
-    auto bias = BuildConstNodeWithForcedPayload(graphBuilder, "bias_const", biasDims, FORMAT_ND,
-                                                biasDtype, 4U);
+    auto bias = BuildConstNodeWithForcedPayload(graphBuilder, "bias_const", biasDims, FORMAT_ND, biasDtype, 4U);
     auto shape = graphBuilder.CreateInput(1, "shape_data", DT_INT64, FORMAT_ND, dimsShape);
-    auto convOutput = BuildConvNode(graphBuilder, "conv3d", "Conv3D", x, filter,
-                                    {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, "NCDHW");
+    auto convOutput = BuildConvNode(graphBuilder, "conv3d", "Conv3D", x, filter, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
+                                    "NCDHW");
     SetOutputDesc(*convOutput.GetProducer(), 0, dimsOut, FORMAT_ND, DT_FLOAT);
     auto reshapeOutput = BuildReshapeNode(graphBuilder, "reshape", bias, shape);
     SetOutputDesc(*reshapeOutput.GetProducer(), 0, dimsOut, FORMAT_ND, biasDtype);
     if (!connectShape) {
         auto rawGraph = graphBuilder.GetCGraphBuilder()->GetGraph();
-        if (rawGraph->RemoveEdge(*shape.GetProducer(), shape.GetProducerOutIndex(),
-                                 *reshapeOutput.GetProducer(), 1) != GRAPH_SUCCESS) {
+        if (rawGraph->RemoveEdge(*shape.GetProducer(), shape.GetProducerOutIndex(), *reshapeOutput.GetProducer(), 1) !=
+            GRAPH_SUCCESS) {
             return nullptr;
         }
     }
@@ -664,30 +631,25 @@ static std::shared_ptr<Graph> BuildP0DirectConstRGraph(const std::vector<int64_t
     return graphBuilder.BuildAndReset({addOutput});
 }
 
-static std::shared_ptr<Graph> BuildP0DirectConstConvAddGraph(const std::string& convType,
-                                                              const std::string& addType,
-                                                              const std::vector<int64_t>& biasDims,
-                                                              const std::vector<int64_t>& outputDims,
-                                                              Format outputFormat,
-                                                              const std::string& dataFormatName)
+static std::shared_ptr<Graph> BuildP0DirectConstConvAddGraph(const std::string& convType, const std::string& addType,
+                                                             const std::vector<int64_t>& biasDims,
+                                                             const std::vector<int64_t>& outputDims,
+                                                             Format outputFormat, const std::string& dataFormatName)
 {
     const bool isConv3D = convType == "Conv3D";
-    const std::vector<int64_t> dimsFilter = isConv3D ? std::vector<int64_t>{64, 1, 1, 1, 1}
-                                                      : std::vector<int64_t>{64, 1, 1, 64};
+    const std::vector<int64_t> dimsFilter = isConv3D ? std::vector<int64_t>{64, 1, 1, 1, 1} :
+                                                       std::vector<int64_t>{64, 1, 1, 64};
     auto graphBuilder = es::EsGraphBuilder("p0_direct_const_conv_add_graph");
     auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, outputFormat, outputDims);
     auto filter = BuildConstNodeWithValue(graphBuilder, "filter", dimsFilter, outputFormat, DT_FLOAT);
-    auto bias = BuildConstNodeWithForcedPayload(graphBuilder, "bias_const", biasDims, FORMAT_ND,
-                                                DT_FLOAT, 64U);
-    auto convOutput = BuildConvNode(graphBuilder, "conv", convType, x, filter,
-                                    isConv3D ? std::vector<int64_t>{1, 1, 1, 1, 1}
-                                             : std::vector<int64_t>{1, 1, 1, 1},
-                                    isConv3D ? std::vector<int64_t>{0, 0, 0, 0, 0, 0}
-                                             : std::vector<int64_t>{0, 0, 0, 0},
-                                    dataFormatName);
+    auto bias = BuildConstNodeWithForcedPayload(graphBuilder, "bias_const", biasDims, FORMAT_ND, DT_FLOAT, 64U);
+    auto convOutput = BuildConvNode(
+        graphBuilder, "conv", convType, x, filter,
+        isConv3D ? std::vector<int64_t>{1, 1, 1, 1, 1} : std::vector<int64_t>{1, 1, 1, 1},
+        isConv3D ? std::vector<int64_t>{0, 0, 0, 0, 0, 0} : std::vector<int64_t>{0, 0, 0, 0}, dataFormatName);
     SetOutputDesc(*convOutput.GetProducer(), 0, outputDims, outputFormat, DT_FLOAT);
-    auto addOutput = addType == "BiasAdd" ? BuildBiasAddNode(graphBuilder, "biasadd", convOutput, bias)
-                                            : BuildAddNode(graphBuilder, "add", convOutput, bias);
+    auto addOutput = addType == "BiasAdd" ? BuildBiasAddNode(graphBuilder, "biasadd", convOutput, bias) :
+                                            BuildAddNode(graphBuilder, "add", convOutput, bias);
     SetOutputDesc(*addOutput.GetProducer(), 0, outputDims, outputFormat, DT_FLOAT);
     return graphBuilder.BuildAndReset({addOutput});
 }
@@ -776,7 +738,7 @@ static DescSnapshot CaptureDescSnapshot(const GNode& node, bool isInput, int32_t
 static bool EqualDescSnapshot(const DescSnapshot& lhs, const DescSnapshot& rhs)
 {
     return lhs.readable == rhs.readable && lhs.shape == rhs.shape && lhs.originShape == rhs.originShape &&
-        lhs.dataType == rhs.dataType && lhs.format == rhs.format && lhs.originFormat == rhs.originFormat;
+           lhs.dataType == rhs.dataType && lhs.format == rhs.format && lhs.originFormat == rhs.originFormat;
 }
 
 static std::string DescSnapshotText(const TensorDesc& desc)
@@ -864,26 +826,26 @@ static NodeSnapshot CaptureNodeSnapshot(const GNode& node)
         const auto consumers = node.GetOutDataNodesAndPortIndexs(outputIndex);
         for (const auto& consumer : consumers) {
             result.outputConsumers.emplace_back(GetNodeNameForSnapshot(consumer.first) + ":" +
-                GetNodeTypeForSnapshot(consumer.first) + ":" + std::to_string(consumer.second));
+                                                GetNodeTypeForSnapshot(consumer.first) + ":" +
+                                                std::to_string(consumer.second));
         }
     }
     std::sort(result.outputConsumers.begin(), result.outputConsumers.end());
 
     for (const auto& controlInput : node.GetInControlNodes()) {
         result.controlInputs.emplace_back(GetNodeNameForSnapshot(controlInput) + ":" +
-            GetNodeTypeForSnapshot(controlInput));
+                                          GetNodeTypeForSnapshot(controlInput));
     }
     for (const auto& controlOutput : node.GetOutControlNodes()) {
         result.controlOutputs.emplace_back(GetNodeNameForSnapshot(controlOutput) + ":" +
-            GetNodeTypeForSnapshot(controlOutput));
+                                           GetNodeTypeForSnapshot(controlOutput));
     }
     std::sort(result.controlInputs.begin(), result.controlInputs.end());
     std::sort(result.controlOutputs.begin(), result.controlOutputs.end());
 
-    const std::vector<std::string> attrNames = {
-        "strides", "pads", "dilations", "groups", "data_format", "offset_x",
-        "_op_impl_mode_enum", "padding", "auto_pad", "value"
-    };
+    const std::vector<std::string> attrNames = {"strides",     "pads",     "dilations",          "groups",
+                                                "data_format", "offset_x", "_op_impl_mode_enum", "padding",
+                                                "auto_pad",    "value"};
     for (const auto& attrName : attrNames) {
         std::string value;
         if (CaptureAttrSnapshot(node, attrName, value)) {
@@ -930,22 +892,19 @@ static GraphSnapshot CaptureGraphSnapshot(const std::shared_ptr<Graph>& graph)
         result.nodes.emplace_back(CaptureNodeSnapshot(node));
         for (size_t outputIndex = 0; outputIndex < node.GetOutputsSize(); ++outputIndex) {
             if (node.GetOutDataNodesAndPortIndexs(static_cast<int32_t>(outputIndex)).empty()) {
-                result.leafOutputs.emplace_back(GetNodeNameForSnapshot(node) + ":" +
-                    std::to_string(outputIndex));
+                result.leafOutputs.emplace_back(GetNodeNameForSnapshot(node) + ":" + std::to_string(outputIndex));
             }
         }
     }
-    std::sort(result.nodes.begin(), result.nodes.end(), [](const NodeSnapshot& lhs, const NodeSnapshot& rhs) {
-        return lhs.name < rhs.name;
-    });
+    std::sort(result.nodes.begin(), result.nodes.end(),
+              [](const NodeSnapshot& lhs, const NodeSnapshot& rhs) { return lhs.name < rhs.name; });
     std::sort(result.leafOutputs.begin(), result.leafOutputs.end());
     return result;
 }
 
 static bool EqualGraphSnapshot(const GraphSnapshot& lhs, const GraphSnapshot& rhs)
 {
-    if (lhs.valid != rhs.valid || lhs.nodes.size() != rhs.nodes.size() ||
-        lhs.leafOutputs != rhs.leafOutputs) {
+    if (lhs.valid != rhs.valid || lhs.nodes.size() != rhs.nodes.size() || lhs.leafOutputs != rhs.leafOutputs) {
         return false;
     }
     for (size_t index = 0; index < lhs.nodes.size(); ++index) {
@@ -1049,17 +1008,11 @@ static bool HasControlPathWithinTwoHops(const GNode& source, const GNode& target
 
 class BiasaddConvFusionPassTest : public testing::Test {
 protected:
-        static void SetUpTestCase()
-    {
-        std::cout << "BiasaddConvFusionPassTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "BiasaddConvFusionPassTest SetUp" << std::endl; }
 
-        static void TearDownTestCase()
-    {
-        std::cout << "BiasaddConvFusionPassTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "BiasaddConvFusionPassTest TearDown" << std::endl; }
 
-        void SetUpFixpipePlatform()
+    void SetUpFixpipePlatform()
     {
         PlatformInfo platformInfo;
         OptionalInfo optiInfo;
@@ -1071,7 +1024,7 @@ protected:
         PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiInfo);
     }
 
-        void SetUpNonFixpipePlatform()
+    void SetUpNonFixpipePlatform()
     {
         PlatformInfo platformInfo;
         OptionalInfo optiInfo;
@@ -1082,20 +1035,14 @@ protected:
         PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiInfo);
     }
 
-        void ClearPlatform()
-    {
-        PlatformInfoManager::Instance().platform_info_map_.clear();
-    }
+    void ClearPlatform() { PlatformInfoManager::Instance().platform_info_map_.clear(); }
 
-        void TearDown() override
-    {
-        PlatformInfoManager::Instance().platform_info_map_.clear();
-    }
+    void TearDown() override { PlatformInfoManager::Instance().platform_info_map_.clear(); }
 
-        void RunPass(std::shared_ptr<Graph>& graph, Status expectedStatus)
+    void RunPass(std::shared_ptr<Graph>& graph, Status expectedStatus)
     {
         const GraphSnapshot before = expectedStatus == GRAPH_NOT_CHANGED ? CaptureGraphSnapshot(graph) :
-            GraphSnapshot();
+                                                                           GraphSnapshot();
 
         CustomPassContext passContext;
         passContext.SetPassName(FUSION_NAME.c_str());
@@ -1111,9 +1058,6 @@ protected:
     }
 };
 
-// ============================================================================
-// Test: Conv2D + BiasAdd with Const bias on fixpipe platform -> fusion success
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddConstSuccess)
 {
     SetUpFixpipePlatform();
@@ -1128,8 +1072,7 @@ TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddConstSuccess)
     auto filter = BuildConstNode(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = BuildConstNodeWithValue(graphBuilder, "bias_const", dimsBias, FORMAT_NHWC, DT_FLOAT);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
 
@@ -1145,16 +1088,13 @@ TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddConstSuccess)
 
     GNode fusedConv;
     ASSERT_TRUE(FindFirstNodeByType(graph, "Conv2D", fusedConv));
-    // Verify Conv input 2 (bias) is connected
     auto biasSrc = fusedConv.GetInDataNodesAndPortIndexs(2);
     EXPECT_NE(biasSrc.first, nullptr);
 
-    // Verify strides attr preserved
     std::vector<int64_t> strides;
     fusedConv.GetAttr("strides", strides);
     EXPECT_EQ(strides, (std::vector<int64_t>{1, 2, 2, 1}));
 
-    // Verify pads attr preserved
     std::vector<int64_t> pads;
     fusedConv.GetAttr("pads", pads);
     EXPECT_EQ(pads, (std::vector<int64_t>{1, 1, 1, 1}));
@@ -1162,9 +1102,6 @@ TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddConstSuccess)
     ClearPlatform();
 }
 
-// ============================================================================
-// Test: Conv2D + BiasAdd with Const bias on non-fixpipe platform -> fusion success
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddConstSuccessNoFixpipe)
 {
     SetUpNonFixpipePlatform();
@@ -1179,8 +1116,7 @@ TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddConstSuccessNoFixpipe)
     auto filter = BuildConstNode(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = BuildConstNodeWithValue(graphBuilder, "bias_const", dimsBias, FORMAT_NHWC, DT_FLOAT);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
 
@@ -1197,9 +1133,6 @@ TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddConstSuccessNoFixpipe)
     ClearPlatform();
 }
 
-// ============================================================================
-// Test: Conv2D + Add with Variable bias -> no fusion (Add + Variable not supported)
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, conv2dAddVariableFail)
 {
     SetUpFixpipePlatform();
@@ -1214,8 +1147,7 @@ TEST_F(BiasaddConvFusionPassTest, conv2dAddVariableFail)
     auto filter = BuildVariableNode(graphBuilder, "filter_var", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = BuildVariableNode(graphBuilder, "bias_var", dimsBias, FORMAT_NHWC, DT_FLOAT);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
 
@@ -1231,9 +1163,6 @@ TEST_F(BiasaddConvFusionPassTest, conv2dAddVariableFail)
     ClearPlatform();
 }
 
-// ============================================================================
-// Test: Conv2D (already has bias) + BiasAdd -> no fusion
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, conv2dWithBiasFail)
 {
     SetUpFixpipePlatform();
@@ -1249,8 +1178,8 @@ TEST_F(BiasaddConvFusionPassTest, conv2dWithBiasFail)
     auto convBias = BuildConstNode(graphBuilder, "conv_bias", dimsBias, FORMAT_NHWC, DT_FLOAT);
     auto addBias = BuildConstNode(graphBuilder, "add_bias", dimsBias, FORMAT_NHWC, DT_FLOAT);
 
-    auto convOutput = BuildConvNodeWithBias(graphBuilder, "conv", "Conv2D", x, filter, convBias,
-                                            {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNodeWithBias(graphBuilder, "conv", "Conv2D", x, filter, convBias, {1, 2, 2, 1},
+                                            {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
 
@@ -1264,7 +1193,6 @@ TEST_F(BiasaddConvFusionPassTest, conv2dWithBiasFail)
     EXPECT_EQ(CountNodes(graph, "BiasAdd"), 1);
     EXPECT_EQ(CountNodes(graph, "Conv2D"), 1);
 
-    // Verify Conv still has its original bias (input 2 connected)
     GNode convNode2;
     ASSERT_TRUE(FindFirstNodeByType(graph, "Conv2D", convNode2));
     auto existingBias = convNode2.GetInDataNodesAndPortIndexs(2);
@@ -1273,9 +1201,6 @@ TEST_F(BiasaddConvFusionPassTest, conv2dWithBiasFail)
     ClearPlatform();
 }
 
-// ============================================================================
-// Test: Conv2D + BiasAdd with Data bias on non-fixpipe platform -> no fusion
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddDataNoFixpipeFail)
 {
     SetUpNonFixpipePlatform();
@@ -1290,8 +1215,7 @@ TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddDataNoFixpipeFail)
     auto filter = BuildConstNode(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = graphBuilder.CreateInput(1, "bias_data", DT_FLOAT, FORMAT_ND, dimsBias);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
 
@@ -1307,9 +1231,6 @@ TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddDataNoFixpipeFail)
     ClearPlatform();
 }
 
-// ============================================================================
-// Test: Conv2D + BiasAdd with Data bias on fixpipe platform -> fusion success
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddDataFixpipeSuccess)
 {
     SetUpFixpipePlatform();
@@ -1324,8 +1245,7 @@ TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddDataFixpipeSuccess)
     auto filter = BuildConstNode(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = graphBuilder.CreateInput(1, "bias_data", DT_FLOAT, FORMAT_ND, dimsBias);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
 
@@ -1342,16 +1262,13 @@ TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddDataFixpipeSuccess)
     ClearPlatform();
 }
 
-// ============================================================================
-// Test: Conv2D + Add with Const bias of wrong shape -> no fusion
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, conv2dAddWrongShapeFail)
 {
     SetUpFixpipePlatform();
 
     std::vector<int64_t> dimsX{1, 56, 56, 64};
     std::vector<int64_t> dimsFilter{64, 1, 1, 64};
-    std::vector<int64_t> dimsBias{1};  // Wrong shape: should be 64
+    std::vector<int64_t> dimsBias{1};
     std::vector<int64_t> dimsOut{1, 28, 28, 64};
 
     auto graphBuilder = es::EsGraphBuilder("conv2d_add_wrong_shape_fail");
@@ -1359,8 +1276,7 @@ TEST_F(BiasaddConvFusionPassTest, conv2dAddWrongShapeFail)
     auto filter = BuildConstNode(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = BuildConstNode(graphBuilder, "bias_const", dimsBias, FORMAT_ND, DT_FLOAT);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
 
@@ -1376,9 +1292,6 @@ TEST_F(BiasaddConvFusionPassTest, conv2dAddWrongShapeFail)
     ClearPlatform();
 }
 
-// ============================================================================
-// Test: Conv3D + Add + Reshape with Data bias source -> no fusion
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, conv3dAddReshapeDataFail)
 {
     SetUpFixpipePlatform();
@@ -1395,8 +1308,8 @@ TEST_F(BiasaddConvFusionPassTest, conv3dAddReshapeDataFail)
     auto biasData = graphBuilder.CreateInput(1, "bias_data", DT_FLOAT, FORMAT_NCHW, dimsBiasData);
     auto shape = BuildConstNode(graphBuilder, "shape", dimsShape, FORMAT_ND, DT_INT64);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv3d", "Conv3D", x, filter,
-                                    {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, "NCDHW");
+    auto convOutput = BuildConvNode(graphBuilder, "conv3d", "Conv3D", x, filter, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
+                                    "NCDHW");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_ND, DT_FLOAT);
 
@@ -1416,9 +1329,6 @@ TEST_F(BiasaddConvFusionPassTest, conv3dAddReshapeDataFail)
     ClearPlatform();
 }
 
-// ============================================================================
-// Test: Conv2D + Add with Const bias (correct shape) -> fusion success
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, conv2dAddConstSuccess)
 {
     SetUpFixpipePlatform();
@@ -1433,8 +1343,7 @@ TEST_F(BiasaddConvFusionPassTest, conv2dAddConstSuccess)
     auto filter = BuildConstNode(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = BuildConstNodeWithValue(graphBuilder, "bias_const", dimsBias, FORMAT_NHWC, DT_FLOAT);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
 
@@ -1453,9 +1362,6 @@ TEST_F(BiasaddConvFusionPassTest, conv2dAddConstSuccess)
     ClearPlatform();
 }
 
-// ============================================================================
-// Test: DepthwiseConv2D + BiasAdd with Const bias -> fusion success
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, depthwiseConv2dBiasAddConstSuccess)
 {
     SetUpFixpipePlatform();
@@ -1470,8 +1376,8 @@ TEST_F(BiasaddConvFusionPassTest, depthwiseConv2dBiasAddConstSuccess)
     auto filter = BuildConstNode(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = BuildConstNodeWithValue(graphBuilder, "bias_const", dimsBias, FORMAT_NHWC, DT_FLOAT);
 
-    auto convOutput = BuildConvNode(graphBuilder, "depthwise_conv", "DepthwiseConv2D", x, filter,
-                                    {1, 1, 1, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "depthwise_conv", "DepthwiseConv2D", x, filter, {1, 1, 1, 1},
+                                    {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
 
@@ -1488,9 +1394,6 @@ TEST_F(BiasaddConvFusionPassTest, depthwiseConv2dBiasAddConstSuccess)
     ClearPlatform();
 }
 
-// ============================================================================
-// Test: Conv3D + BiasAdd with Const bias -> fusion success (verify Conv3D patterns work)
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, conv3dBiasAddConstSuccess)
 {
     SetUpFixpipePlatform();
@@ -1505,8 +1408,8 @@ TEST_F(BiasaddConvFusionPassTest, conv3dBiasAddConstSuccess)
     auto filter = BuildConstNode(graphBuilder, "filter", dimsFilter, FORMAT_NCDHW, DT_FLOAT);
     auto bias = BuildConstNodeWithValue(graphBuilder, "bias_const", dimsBias, FORMAT_ND, DT_FLOAT);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv3d", "Conv3D", x, filter,
-                                    {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, "NCDHW");
+    auto convOutput = BuildConvNode(graphBuilder, "conv3d", "Conv3D", x, filter, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
+                                    "NCDHW");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_ND, DT_FLOAT);
 
@@ -1525,16 +1428,13 @@ TEST_F(BiasaddConvFusionPassTest, conv3dBiasAddConstSuccess)
     ClearPlatform();
 }
 
-// ============================================================================
-// Test: Multi-dim bias with insufficient 1-dims -> no fusion (Issue B)
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, conv2dMultiDimBiasInsufficientOnesFail)
 {
     SetUpFixpipePlatform();
 
     std::vector<int64_t> dimsX{1, 56, 56, 64};
     std::vector<int64_t> dimsFilter{64, 1, 1, 64};
-    std::vector<int64_t> dimsBadBias{1, 1, 64};  // Only 2 ones, need >= 4
+    std::vector<int64_t> dimsBadBias{1, 1, 64};
     std::vector<int64_t> dimsOut{1, 28, 28, 64};
 
     auto graphBuilder = es::EsGraphBuilder("conv2d_multi_dim_bias_insufficient_fail");
@@ -1542,8 +1442,7 @@ TEST_F(BiasaddConvFusionPassTest, conv2dMultiDimBiasInsufficientOnesFail)
     auto filter = BuildConstNode(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = BuildConstNode(graphBuilder, "bias_bad", dimsBadBias, FORMAT_NHWC, DT_FLOAT);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
 
@@ -1559,11 +1458,6 @@ TEST_F(BiasaddConvFusionPassTest, conv2dMultiDimBiasInsufficientOnesFail)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 decision probe: Conv3D + Add + Reshape with Data bias must not fuse.
-// The frozen R whitelist requires Reshape.input[0] to be a readable Const
-// bias; a direct Data bias is not a valid R candidate.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0Conv3dAddReshapeDataBiasMustNotFuse)
 {
     SetUpFixpipePlatform();
@@ -1580,8 +1474,8 @@ TEST_F(BiasaddConvFusionPassTest, p0Conv3dAddReshapeDataBiasMustNotFuse)
     auto bias = graphBuilder.CreateInput(2, "bias", DT_FLOAT16, FORMAT_ND, dimsBias);
     auto shape = graphBuilder.CreateInput(3, "shape", DT_INT64, FORMAT_ND, dimsShape);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv3d", "Conv3D", x, filter,
-                                    {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, "NCDHW");
+    auto convOutput = BuildConvNode(graphBuilder, "conv3d", "Conv3D", x, filter, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
+                                    "NCDHW");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_ND, DT_FLOAT);
 
@@ -1603,11 +1497,6 @@ TEST_F(BiasaddConvFusionPassTest, p0Conv3dAddReshapeDataBiasMustNotFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 decision probe: Conv3D + Add + Reshape with Const bias and Const shape
-// must not fuse.  The frozen requirement deliberately keeps this case out of
-// the R whitelist.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0Conv3dAddReshapeBothConstMustNotFuse)
 {
     SetUpFixpipePlatform();
@@ -1624,8 +1513,8 @@ TEST_F(BiasaddConvFusionPassTest, p0Conv3dAddReshapeBothConstMustNotFuse)
     auto bias = BuildConstNode(graphBuilder, "bias_const", dimsBias, FORMAT_ND, DT_FLOAT16);
     auto shape = BuildConstNode(graphBuilder, "shape_const", dimsShape, FORMAT_ND, DT_INT64);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv3d", "Conv3D", x, filter,
-                                    {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, "NCDHW");
+    auto convOutput = BuildConvNode(graphBuilder, "conv3d", "Conv3D", x, filter, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
+                                    "NCDHW");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_ND, DT_FLOAT);
 
@@ -1647,9 +1536,6 @@ TEST_F(BiasaddConvFusionPassTest, p0Conv3dAddReshapeBothConstMustNotFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// Test: Conv3D + Add + Reshape + Variable bias -> no fusion (Issue D)
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, conv3dAddReshapeVariableFail)
 {
     SetUpFixpipePlatform();
@@ -1666,8 +1552,8 @@ TEST_F(BiasaddConvFusionPassTest, conv3dAddReshapeVariableFail)
     auto bias = BuildVariableNode(graphBuilder, "bias_var", dimsBias, FORMAT_ND, DT_FLOAT16);
     auto shape = BuildConstNode(graphBuilder, "shape", dimsShape, FORMAT_ND, DT_INT64);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv3d", "Conv3D", x, filter,
-                                    {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, "NCDHW");
+    auto convOutput = BuildConvNode(graphBuilder, "conv3d", "Conv3D", x, filter, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
+                                    "NCDHW");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_ND, DT_FLOAT);
 
@@ -1687,9 +1573,6 @@ TEST_F(BiasaddConvFusionPassTest, conv3dAddReshapeVariableFail)
     ClearPlatform();
 }
 
-// ============================================================================
-// Test: Conv3D + Add + Reshape with wrong dtype (INT32) -> no fusion (Issue D)
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, conv3dAddReshapeWrongDtypeFail)
 {
     SetUpFixpipePlatform();
@@ -1703,11 +1586,11 @@ TEST_F(BiasaddConvFusionPassTest, conv3dAddReshapeWrongDtypeFail)
     auto graphBuilder = es::EsGraphBuilder("conv3d_add_reshape_wrong_dtype_fail");
     auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_ND, dimsX);
     auto filter = BuildConstNode(graphBuilder, "filter", dimsFilter, FORMAT_NCDHW, DT_FLOAT);
-    auto bias = BuildConstNode(graphBuilder, "bias_const", dimsBias, FORMAT_ND, DT_INT32);  // Wrong dtype
+    auto bias = BuildConstNode(graphBuilder, "bias_const", dimsBias, FORMAT_ND, DT_INT32);
     auto shape = BuildConstNode(graphBuilder, "shape", dimsShape, FORMAT_ND, DT_INT64);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv3d", "Conv3D", x, filter,
-                                    {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, "NCDHW");
+    auto convOutput = BuildConvNode(graphBuilder, "conv3d", "Conv3D", x, filter, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
+                                    "NCDHW");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_ND, DT_FLOAT);
 
@@ -1727,12 +1610,8 @@ TEST_F(BiasaddConvFusionPassTest, conv3dAddReshapeWrongDtypeFail)
     ClearPlatform();
 }
 
-// ============================================================================
-// Test: Platform query failure -> no fusion (Issue J)
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, platformQueryFailureFail)
 {
-    // Don't set up any platform - simulate query failure
     PlatformInfoManager::Instance().platform_info_map_.clear();
 
     std::vector<int64_t> dimsX{1, 56, 56, 64};
@@ -1745,8 +1624,7 @@ TEST_F(BiasaddConvFusionPassTest, platformQueryFailureFail)
     auto filter = BuildConstNode(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = BuildConstNodeWithValue(graphBuilder, "bias_const", dimsBias, FORMAT_NHWC, DT_FLOAT);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
 
@@ -1760,9 +1638,6 @@ TEST_F(BiasaddConvFusionPassTest, platformQueryFailureFail)
     EXPECT_EQ(CountNodes(graph, "BiasAdd"), 1);
 }
 
-// ============================================================================
-// Test: Platform query failure also blocks the training Variable path
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, platformQueryFailureVariableFail)
 {
     PlatformInfoManager::Instance().platform_info_map_.clear();
@@ -1774,9 +1649,6 @@ TEST_F(BiasaddConvFusionPassTest, platformQueryFailureVariableFail)
     EXPECT_EQ(CountNodes(graph, "BiasAdd"), 1);
 }
 
-// ============================================================================
-// Test: Platform query failure also blocks the Conv3D + Add + Reshape path
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, platformQueryFailureReshapeFail)
 {
     PlatformInfoManager::Instance().platform_info_map_.clear();
@@ -1789,9 +1661,6 @@ TEST_F(BiasaddConvFusionPassTest, platformQueryFailureReshapeFail)
     EXPECT_EQ(CountNodes(graph, "Reshape"), 1);
 }
 
-// ============================================================================
-// Test: BiasAdd + Variable -> fusion success (training mode)
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddVariableSuccess)
 {
     SetUpFixpipePlatform();
@@ -1806,8 +1675,7 @@ TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddVariableSuccess)
     auto filter = BuildConstNode(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = BuildVariableNode(graphBuilder, "bias_var", dimsBias, FORMAT_NHWC, DT_FLOAT);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
 
@@ -1826,9 +1694,6 @@ TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddVariableSuccess)
     ClearPlatform();
 }
 
-// ============================================================================
-// Test: Verify Conv attribute and name preservation.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, convAttrAndNamePreservation)
 {
     SetUpFixpipePlatform();
@@ -1843,8 +1708,7 @@ TEST_F(BiasaddConvFusionPassTest, convAttrAndNamePreservation)
     auto filter = BuildConstNode(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = BuildConstNodeWithValue(graphBuilder, "bias_const", dimsBias, FORMAT_NHWC, DT_FLOAT);
 
-    auto convOutput = BuildConvNode(graphBuilder, "my_conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "my_conv", "Conv2D", x, filter, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
 
@@ -1858,22 +1722,18 @@ TEST_F(BiasaddConvFusionPassTest, convAttrAndNamePreservation)
     GNode fusedConv;
     ASSERT_TRUE(FindFirstNodeByType(graph, "Conv2D", fusedConv));
 
-    // Check strides attr preserved
     std::vector<int64_t> strides;
     fusedConv.GetAttr("strides", strides);
     EXPECT_EQ(strides, (std::vector<int64_t>{1, 2, 2, 1}));
 
-    // Check pads attr preserved
     std::vector<int64_t> pads;
     fusedConv.GetAttr("pads", pads);
     EXPECT_EQ(pads, (std::vector<int64_t>{1, 1, 1, 1}));
 
-    // Check data_format attr preserved
     AscendString dataFormat;
     fusedConv.GetAttr("data_format", dataFormat);
     EXPECT_STREQ(dataFormat.GetString(), "NHWC");
 
-    // Check node name contains original name (framework may append suffix)
     AscendString convName;
     ASSERT_EQ(fusedConv.GetName(convName), GRAPH_SUCCESS);
     std::string nameStr = convName.GetString();
@@ -1882,10 +1742,6 @@ TEST_F(BiasaddConvFusionPassTest, convAttrAndNamePreservation)
     ClearPlatform();
 }
 
-// ============================================================================
-// Test: Conv2D + BiasAdd with multiple downstream consumers -> fusion success
-// Verifies BiasAdd output consumers are correctly reconnected to Conv output
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddMultiConsumersSuccess)
 {
     SetUpFixpipePlatform();
@@ -1900,8 +1756,7 @@ TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddMultiConsumersSuccess)
     auto filter = BuildConstNode(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = BuildConstNodeWithValue(graphBuilder, "bias_const", dimsBias, FORMAT_NHWC, DT_FLOAT);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
 
@@ -1911,21 +1766,21 @@ TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddMultiConsumersSuccess)
 
     auto graph = graphBuilder.GetCGraphBuilder()->GetGraph();
     GNode squareNode = es::CompliantNodeBuilder(graph)
-        .OpType("Square")
-        .Name("square")
-        .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                           .OpType("Square")
+                           .Name("square")
+                           .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                           .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                           .Build();
     es::AddEdgeAndUpdatePeerDesc(*graph, *biasaddNode, 0, squareNode, 0);
     SetOutputDesc(squareNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
     auto squareOutput = es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(squareNode, 0));
 
     GNode asinNode = es::CompliantNodeBuilder(graph)
-        .OpType("Asin")
-        .Name("asin")
-        .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                         .OpType("Asin")
+                         .Name("asin")
+                         .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     es::AddEdgeAndUpdatePeerDesc(*graph, *biasaddNode, 0, asinNode, 0);
     SetOutputDesc(asinNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
     auto asinOutput = es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(asinNode, 0));
@@ -1955,9 +1810,6 @@ TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddMultiConsumersSuccess)
     ClearPlatform();
 }
 
-// ============================================================================
-// Test: Conv2D output has multiple consumers -> no fusion (Conv output must only feed Add/BiasAdd)
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, conv2dMultiConsumersFail)
 {
     SetUpFixpipePlatform();
@@ -1972,8 +1824,7 @@ TEST_F(BiasaddConvFusionPassTest, conv2dMultiConsumersFail)
     auto filter = BuildConstNode(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = BuildConstNode(graphBuilder, "bias_const", dimsBias, FORMAT_NHWC, DT_FLOAT);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
 
@@ -1981,14 +1832,13 @@ TEST_F(BiasaddConvFusionPassTest, conv2dMultiConsumersFail)
     auto biasaddNode = biasaddOutput.GetProducer();
     SetOutputDesc(*biasaddNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
 
-    // Add an extra consumer of Conv output (besides BiasAdd)
     auto graph = graphBuilder.GetCGraphBuilder()->GetGraph();
     GNode extraNode = es::CompliantNodeBuilder(graph)
-        .OpType("Square")
-        .Name("extra_consumer")
-        .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                          .OpType("Square")
+                          .Name("extra_consumer")
+                          .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                          .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                          .Build();
     es::AddEdgeAndUpdatePeerDesc(*graph, *convNode, 0, extraNode, 0);
     SetOutputDesc(extraNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
     auto extraOutput = es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(extraNode, 0));
@@ -2002,20 +1852,16 @@ TEST_F(BiasaddConvFusionPassTest, conv2dMultiConsumersFail)
     ClearPlatform();
 }
 
-// A stale or transformed BiasAdd input descriptor must not add a fusion
-// condition that the old pass did not have.  The replacement keeps the
-// original Conv output descriptor and remains constructible.
 TEST_F(BiasaddConvFusionPassTest, conv2dAddInputDescMismatchMustFuse)
 {
     SetUpFixpipePlatform();
 
-    auto graph = BuildP0DirectConstConvAddGraph("Conv2D", "BiasAdd", {64},
-        {1, 4, 4, 64}, FORMAT_NHWC, "NHWC");
+    auto graph = BuildP0DirectConstConvAddGraph("Conv2D", "BiasAdd", {64}, {1, 4, 4, 64}, FORMAT_NHWC, "NHWC");
     ASSERT_NE(graph, nullptr);
 
     GNode addNode;
     GNode convNode;
-    for (const auto &node : graph->GetAllNodes()) {
+    for (const auto& node : graph->GetAllNodes()) {
         AscendString name;
         ASSERT_EQ(node.GetName(name), GRAPH_SUCCESS);
         if (name == "biasadd") {
@@ -2045,10 +1891,6 @@ TEST_F(BiasaddConvFusionPassTest, conv2dAddInputDescMismatchMustFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 safety probe: the frozen graph contract fixes BiasAdd input order.  An
-// exchanged BiasAdd input is outside the whitelist and must remain unchanged.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0AddInputOrderBiasAddConstMustNotFuse)
 {
     SetUpFixpipePlatform();
@@ -2063,12 +1905,10 @@ TEST_F(BiasaddConvFusionPassTest, p0AddInputOrderBiasAddConstMustNotFuse)
     auto filter = BuildConstNode(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = BuildConstNode(graphBuilder, "bias_const", dimsBias, FORMAT_NHWC, DT_FLOAT);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
 
-    // Exchanged order is deliberately not a supported pattern.
     auto biasaddOutput = BuildBiasAddNode(graphBuilder, "biasadd", bias, convOutput);
     auto biasaddNode = biasaddOutput.GetProducer();
     SetOutputDesc(*biasaddNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
@@ -2082,9 +1922,6 @@ TEST_F(BiasaddConvFusionPassTest, p0AddInputOrderBiasAddConstMustNotFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 safety probe: the same fixed-order rule applies to Add + Const.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0AddInputOrderAddConstMustNotFuse)
 {
     SetUpFixpipePlatform();
@@ -2099,12 +1936,10 @@ TEST_F(BiasaddConvFusionPassTest, p0AddInputOrderAddConstMustNotFuse)
     auto filter = BuildConstNode(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = BuildConstNode(graphBuilder, "bias_const", dimsBias, FORMAT_NHWC, DT_FLOAT);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
 
-    // Exchanged order is deliberately not a supported pattern.
     auto addOutput = BuildAddNode(graphBuilder, "add", bias, convOutput);
     auto addNode = addOutput.GetProducer();
     SetOutputDesc(*addNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
@@ -2118,9 +1953,6 @@ TEST_F(BiasaddConvFusionPassTest, p0AddInputOrderAddConstMustNotFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 positive probe: a rank-4 all-one Const bias is normalized to [1].
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0ConstRank4AllOnesMustFuse)
 {
     SetUpFixpipePlatform();
@@ -2135,8 +1967,7 @@ TEST_F(BiasaddConvFusionPassTest, p0ConstRank4AllOnesMustFuse)
     auto filter = BuildConstNode(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = BuildConstNodeWithValue(graphBuilder, "bias_rank4", dimsBias, FORMAT_NHWC, DT_FLOAT);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
 
@@ -2159,10 +1990,6 @@ TEST_F(BiasaddConvFusionPassTest, p0ConstRank4AllOnesMustFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 safety probe: a Const node with only a TensorDesc and no readable value
-// does not satisfy the frozen C-mode requirement for complete bias data.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0ConstMissingPayloadMustNotFuse)
 {
     SetUpFixpipePlatform();
@@ -2175,11 +2002,9 @@ TEST_F(BiasaddConvFusionPassTest, p0ConstMissingPayloadMustNotFuse)
     auto graphBuilder = es::EsGraphBuilder("p0_const_missing_payload");
     auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_NHWC, dimsX);
     auto filter = BuildConstNode(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
-    // BuildConstNode intentionally supplies no Const value attribute.
     auto bias = BuildConstNode(graphBuilder, "bias_without_payload", dimsBias, FORMAT_NHWC, DT_FLOAT);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
 
@@ -2199,11 +2024,6 @@ TEST_F(BiasaddConvFusionPassTest, p0ConstMissingPayloadMustNotFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 regression: the old Pass did not apply a global static-dimension gate to
-// Variable bias.  The new path must retain that behavior while preserving the
-// descriptor for the target Conv input2.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0VariableDynamicShapeMustFuse)
 {
     SetUpFixpipePlatform();
@@ -2218,8 +2038,7 @@ TEST_F(BiasaddConvFusionPassTest, p0VariableDynamicShapeMustFuse)
     auto filter = BuildConstNode(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = BuildVariableNode(graphBuilder, "bias_dynamic", dimsDynamicBias, FORMAT_ND, DT_FLOAT);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
 
@@ -2241,10 +2060,6 @@ TEST_F(BiasaddConvFusionPassTest, p0VariableDynamicShapeMustFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 boundary: the target Conv output descriptor remains required because the
-// old C path uses it to determine Cout for a rank-one bias.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0ConvDynamicInputShapeMustNotFuse)
 {
     SetUpFixpipePlatform();
@@ -2259,8 +2074,7 @@ TEST_F(BiasaddConvFusionPassTest, p0ConvDynamicInputShapeMustNotFuse)
     auto filter = BuildConstNode(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = BuildConstNode(graphBuilder, "bias_const", dimsBias, FORMAT_NHWC, DT_FLOAT);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
 
@@ -2277,10 +2091,6 @@ TEST_F(BiasaddConvFusionPassTest, p0ConvDynamicInputShapeMustNotFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 classification: Data mapped to a parent Const is C-mode.  A rank-one
-// NHWC channel bias remains a legal positive case.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0ParentConstDataRankOneMustFuseAsConst)
 {
     SetUpFixpipePlatform();
@@ -2300,10 +2110,6 @@ TEST_F(BiasaddConvFusionPassTest, p0ParentConstDataRankOneMustFuseAsConst)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 decision probe: the same parent-Const classification must apply the
-// one-dimensional C==Cout rule.  A mapped Const [32] cannot bias Cout=64.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0ParentConstDataCoutMismatchMustNotFuse)
 {
     SetUpFixpipePlatform();
@@ -2318,8 +2124,7 @@ TEST_F(BiasaddConvFusionPassTest, p0ParentConstDataCoutMismatchMustNotFuse)
     ASSERT_TRUE(FindFirstNodeByType(graph, "Add", addNode));
     Tensor parentConstTensor;
     ASSERT_EQ(addNode.GetInputConstData(1, parentConstTensor), GRAPH_SUCCESS);
-    EXPECT_EQ(parentConstTensor.GetTensorDesc().GetShape().GetDims(),
-              (std::vector<int64_t>{32}));
+    EXPECT_EQ(parentConstTensor.GetTensorDesc().GetShape().GetDims(), (std::vector<int64_t>{32}));
 
     RunPass(graph, GRAPH_NOT_CHANGED);
 
@@ -2329,10 +2134,6 @@ TEST_F(BiasaddConvFusionPassTest, p0ParentConstDataCoutMismatchMustNotFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 decision probe: a legal R-mode Reshape may have an additional consumer.
-// The Add must still fuse while the other consumer keeps the Reshape path.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0RModeReshapeMultiConsumerMustFuse)
 {
     SetUpFixpipePlatform();
@@ -2349,8 +2150,8 @@ TEST_F(BiasaddConvFusionPassTest, p0RModeReshapeMultiConsumerMustFuse)
     auto bias = BuildConstNodeWithValue(graphBuilder, "bias_const", dimsBias, FORMAT_ND, DT_FLOAT16);
     auto shape = graphBuilder.CreateInput(2, "shape_data", DT_INT64, FORMAT_ND, dimsShape);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv3d", "Conv3D", x, filter,
-                                    {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, "NCDHW");
+    auto convOutput = BuildConvNode(graphBuilder, "conv3d", "Conv3D", x, filter, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
+                                    "NCDHW");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_ND, DT_FLOAT);
 
@@ -2364,36 +2165,33 @@ TEST_F(BiasaddConvFusionPassTest, p0RModeReshapeMultiConsumerMustFuse)
 
     auto rawGraph = graphBuilder.GetCGraphBuilder()->GetGraph();
     GNode identityNode = es::CompliantNodeBuilder(rawGraph)
-        .OpType("Identity")
-        .Name("reshape_other_consumer")
-        .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                             .OpType("Identity")
+                             .Name("reshape_other_consumer")
+                             .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                             .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                             .Build();
     es::AddEdgeAndUpdatePeerDesc(*rawGraph, *reshapeNode, 0, identityNode, 0);
     SetOutputDesc(identityNode, 0, dimsOut, FORMAT_ND, DT_FLOAT16);
-    auto identityOutput = es::EsTensorHolder(
-        graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(identityNode, 0));
+    auto identityOutput = es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(identityNode, 0));
 
     GNode biasOtherConsumer = es::CompliantNodeBuilder(rawGraph)
-        .OpType("Identity")
-        .Name("bias_other_consumer")
-        .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
-    es::AddEdgeAndUpdatePeerDesc(*rawGraph, *bias.GetProducer(), bias.GetProducerOutIndex(),
-                                 biasOtherConsumer, 0);
+                                  .OpType("Identity")
+                                  .Name("bias_other_consumer")
+                                  .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                                  .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                                  .Build();
+    es::AddEdgeAndUpdatePeerDesc(*rawGraph, *bias.GetProducer(), bias.GetProducerOutIndex(), biasOtherConsumer, 0);
     SetOutputDesc(biasOtherConsumer, 0, dimsBias, FORMAT_ND, DT_FLOAT16);
     auto biasOtherOutput = es::EsTensorHolder(
         graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(biasOtherConsumer, 0));
 
     GNode shapeOtherConsumer = es::CompliantNodeBuilder(rawGraph)
-        .OpType("Identity")
-        .Name("shape_other_consumer")
-        .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
-    es::AddEdgeAndUpdatePeerDesc(*rawGraph, *shape.GetProducer(), shape.GetProducerOutIndex(),
-                                 shapeOtherConsumer, 0);
+                                   .OpType("Identity")
+                                   .Name("shape_other_consumer")
+                                   .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                                   .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                                   .Build();
+    es::AddEdgeAndUpdatePeerDesc(*rawGraph, *shape.GetProducer(), shape.GetProducerOutIndex(), shapeOtherConsumer, 0);
     SetOutputDesc(shapeOtherConsumer, 0, dimsShape, FORMAT_ND, DT_INT64);
     auto shapeOtherOutput = es::EsTensorHolder(
         graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(shapeOtherConsumer, 0));
@@ -2429,12 +2227,9 @@ TEST_F(BiasaddConvFusionPassTest, p0RModeReshapeMultiConsumerMustFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// Old behavior: a StreamSwitch control input of Add is migrated to the fused
-// Conv.  The new framework may materialize an equivalent NoOp control bridge.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0StreamSwitchAddControlEdgeMustFuse)
 {
+    // The framework may preserve the migrated control dependency through an equivalent NoOp bridge.
     SetUpFixpipePlatform();
 
     std::vector<int64_t> dimsX{1, 56, 56, 64};
@@ -2447,8 +2242,7 @@ TEST_F(BiasaddConvFusionPassTest, p0StreamSwitchAddControlEdgeMustFuse)
     auto filter = BuildConstNodeWithValue(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = BuildConstNodeWithValue(graphBuilder, "bias_const", dimsBias, FORMAT_NHWC, DT_FLOAT);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
 
@@ -2479,10 +2273,6 @@ TEST_F(BiasaddConvFusionPassTest, p0StreamSwitchAddControlEdgeMustFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 safety probe: an empty Conv output TensorDesc is insufficient information
-// for a safe replacement and must be rejected without changing the graph.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0ConvOutputDescMissingMustNotFuse)
 {
     SetUpFixpipePlatform();
@@ -2497,8 +2287,7 @@ TEST_F(BiasaddConvFusionPassTest, p0ConvOutputDescMissingMustNotFuse)
     auto filter = BuildConstNodeWithValue(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = BuildConstNodeWithValue(graphBuilder, "bias_const", dimsBias, FORMAT_NHWC, DT_FLOAT);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     TensorDesc convOutputDesc;
     ASSERT_EQ(convNode->GetOutputDesc(0, convOutputDesc), GRAPH_SUCCESS);
@@ -2575,9 +2364,6 @@ TEST_F(BiasaddConvFusionPassTest, p0ConvOutputDescMissingMustNotFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 topology probe: Conv2DV2 is not one of the frozen Conv input types.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0UnsupportedConvTypeMustNotFuse)
 {
     SetUpFixpipePlatform();
@@ -2592,8 +2378,7 @@ TEST_F(BiasaddConvFusionPassTest, p0UnsupportedConvTypeMustNotFuse)
     auto filter = BuildConstNodeWithValue(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = BuildConstNodeWithValue(graphBuilder, "bias_const", dimsBias, FORMAT_NHWC, DT_FLOAT);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv_v2", "Conv2DV2", x, filter,
-                                    {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv_v2", "Conv2DV2", x, filter, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
 
@@ -2610,9 +2395,6 @@ TEST_F(BiasaddConvFusionPassTest, p0UnsupportedConvTypeMustNotFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 topology probe: a node type outside BiasAdd/Add is not a fusion target.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0UnsupportedAddTypeMustNotFuse)
 {
     SetUpFixpipePlatform();
@@ -2627,21 +2409,18 @@ TEST_F(BiasaddConvFusionPassTest, p0UnsupportedAddTypeMustNotFuse)
     auto filter = BuildConstNodeWithValue(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = BuildConstNodeWithValue(graphBuilder, "bias_const", dimsBias, FORMAT_NHWC, DT_FLOAT);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
 
     auto rawGraph = graphBuilder.GetCGraphBuilder()->GetGraph();
     GNode subNode = es::CompliantNodeBuilder(rawGraph)
-        .OpType("Sub")
-        .Name("sub_add")
-        .IrDefInputs({
-            {"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                        .OpType("Sub")
+                        .Name("sub_add")
+                        .IrDefInputs({{"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                      {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                        .Build();
     es::AddEdgeAndUpdatePeerDesc(*rawGraph, *convNode, 0, subNode, 0);
     es::AddEdgeAndUpdatePeerDesc(*rawGraph, *bias.GetProducer(), 0, subNode, 1);
     SetOutputDesc(subNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
@@ -2656,10 +2435,6 @@ TEST_F(BiasaddConvFusionPassTest, p0UnsupportedAddTypeMustNotFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 topology probe: Conv without its filter data edge is not a legal static
-// Conv candidate and must not be fused.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0ConvMissingFilterMustNotFuse)
 {
     SetUpFixpipePlatform();
@@ -2674,12 +2449,10 @@ TEST_F(BiasaddConvFusionPassTest, p0ConvMissingFilterMustNotFuse)
     auto filter = BuildConstNodeWithValue(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = BuildConstNodeWithValue(graphBuilder, "bias_const", dimsBias, FORMAT_NHWC, DT_FLOAT);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     auto rawGraph = graphBuilder.GetCGraphBuilder()->GetGraph();
-    ASSERT_EQ(rawGraph->RemoveEdge(*filter.GetProducer(), filter.GetProducerOutIndex(), *convNode, 1),
-              GRAPH_SUCCESS);
+    ASSERT_EQ(rawGraph->RemoveEdge(*filter.GetProducer(), filter.GetProducerOutIndex(), *convNode, 1), GRAPH_SUCCESS);
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
 
     auto addOutput = BuildAddNode(graphBuilder, "add", convOutput, bias);
@@ -2695,9 +2468,6 @@ TEST_F(BiasaddConvFusionPassTest, p0ConvMissingFilterMustNotFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 topology probe: an Add node with only one valid data input is not a candidate.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0AddMissingInputMustNotFuse)
 {
     SetUpFixpipePlatform();
@@ -2710,21 +2480,18 @@ TEST_F(BiasaddConvFusionPassTest, p0AddMissingInputMustNotFuse)
     auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_NHWC, dimsX);
     auto filter = BuildConstNodeWithValue(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
 
     auto rawGraph = graphBuilder.GetCGraphBuilder()->GetGraph();
     GNode addNode = es::CompliantNodeBuilder(rawGraph)
-        .OpType("Add")
-        .Name("add_missing_input")
-        .IrDefInputs({
-            {"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                        .OpType("Add")
+                        .Name("add_missing_input")
+                        .IrDefInputs({{"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                      {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                        .Build();
     es::AddEdgeAndUpdatePeerDesc(*rawGraph, *convNode, 0, addNode, 0);
     SetOutputDesc(addNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
     auto addOutput = es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(addNode, 0));
@@ -2738,9 +2505,6 @@ TEST_F(BiasaddConvFusionPassTest, p0AddMissingInputMustNotFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 safety probe: FixPipe Data is only a static rank-one placeholder.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0DirectDataRankOrDynamicMustNotFuse)
 {
     SetUpFixpipePlatform();
@@ -2754,10 +2518,6 @@ TEST_F(BiasaddConvFusionPassTest, p0DirectDataRankOrDynamicMustNotFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 decision probe: Conv3D is excluded from the ordinary Data-placeholder
-// branch, even when FixPipe and a static rank-one Data bias are available.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0Conv3dDirectDataMustNotFuse)
 {
     SetUpFixpipePlatform();
@@ -2769,10 +2529,6 @@ TEST_F(BiasaddConvFusionPassTest, p0Conv3dDirectDataMustNotFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 decision probe: FixPipe also permits Add with a direct static Data bias;
-// the training-only Add + Variable restriction must not be over-applied.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0FixpipeAddDataMustFuse)
 {
     SetUpFixpipePlatform();
@@ -2791,10 +2547,6 @@ TEST_F(BiasaddConvFusionPassTest, p0FixpipeAddDataMustFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 topology probe: an Add with an extra data input is not a two-input
-// BiasAdd/Add candidate and must be rejected without guessing an input.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0AddExtraInputMustNotFuse)
 {
     SetUpFixpipePlatform();
@@ -2807,21 +2559,18 @@ TEST_F(BiasaddConvFusionPassTest, p0AddExtraInputMustNotFuse)
     auto filter = BuildConstNodeWithValue(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = BuildConstNodeWithValue(graphBuilder, "bias", dimsBias, FORMAT_NHWC, DT_FLOAT);
     auto extra = BuildConstNodeWithValue(graphBuilder, "extra", dimsBias, FORMAT_NHWC, DT_FLOAT);
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     SetOutputDesc(*convNode, 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
     auto rawGraph = graphBuilder.GetCGraphBuilder()->GetGraph();
     GNode addNode = es::CompliantNodeBuilder(rawGraph)
-        .OpType("Add")
-        .Name("add_extra_input")
-        .IrDefInputs({
-            {"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"x3", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                        .OpType("Add")
+                        .Name("add_extra_input")
+                        .IrDefInputs({{"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                      {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                      {"x3", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                        .Build();
     es::AddEdgeAndUpdatePeerDesc(*rawGraph, *convNode, 0, addNode, 0);
     es::AddEdgeAndUpdatePeerDesc(*rawGraph, *bias.GetProducer(), 0, addNode, 1);
     es::AddEdgeAndUpdatePeerDesc(*rawGraph, *extra.GetProducer(), 0, addNode, 2);
@@ -2834,10 +2583,6 @@ TEST_F(BiasaddConvFusionPassTest, p0AddExtraInputMustNotFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 topology probe: two Conv outputs cannot uniquely classify the Add node's
-// second input as a bias source.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0AddAmbiguousConvInputsMustNotFuse)
 {
     SetUpFixpipePlatform();
@@ -2849,10 +2594,8 @@ TEST_F(BiasaddConvFusionPassTest, p0AddAmbiguousConvInputsMustNotFuse)
     auto x1 = graphBuilder.CreateInput(1, "x1", DT_FLOAT, FORMAT_NHWC, dimsX);
     auto filter0 = BuildConstNodeWithValue(graphBuilder, "filter0", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto filter1 = BuildConstNodeWithValue(graphBuilder, "filter1", dimsFilter, FORMAT_NHWC, DT_FLOAT);
-    auto conv0 = BuildConvNode(graphBuilder, "conv0", "Conv2D", x0, filter0,
-                               {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
-    auto conv1 = BuildConvNode(graphBuilder, "conv1", "Conv2D", x1, filter1,
-                               {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto conv0 = BuildConvNode(graphBuilder, "conv0", "Conv2D", x0, filter0, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto conv1 = BuildConvNode(graphBuilder, "conv1", "Conv2D", x1, filter1, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
     SetOutputDesc(*conv0.GetProducer(), 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
     SetOutputDesc(*conv1.GetProducer(), 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
     auto addOutput = BuildAddNode(graphBuilder, "add", conv0, conv1);
@@ -2864,10 +2607,6 @@ TEST_F(BiasaddConvFusionPassTest, p0AddAmbiguousConvInputsMustNotFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 decision probe: a valid R candidate uses Const bias data and a direct
-// non-Const-mapped Data shape input.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0RModeDirectConstBiasDataShapeMustFuse)
 {
     SetUpFixpipePlatform();
@@ -2881,8 +2620,8 @@ TEST_F(BiasaddConvFusionPassTest, p0RModeDirectConstBiasDataShapeMustFuse)
     auto filter = BuildConstNodeWithValue(graphBuilder, "filter", dimsFilter, FORMAT_NCDHW, DT_FLOAT);
     auto bias = BuildConstNodeWithValue(graphBuilder, "bias", dimsBias, FORMAT_ND, DT_FLOAT);
     auto shape = graphBuilder.CreateInput(1, "shape", DT_INT64, FORMAT_ND, dimsShape);
-    auto convOutput = BuildConvNode(graphBuilder, "conv3d", "Conv3D", x, filter,
-                                    {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, "NCDHW");
+    auto convOutput = BuildConvNode(graphBuilder, "conv3d", "Conv3D", x, filter, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
+                                    "NCDHW");
     SetOutputDesc(*convOutput.GetProducer(), 0, dimsOut, FORMAT_ND, DT_FLOAT);
     auto reshapeOutput = BuildReshapeNode(graphBuilder, "reshape", bias, shape);
     SetOutputDesc(*reshapeOutput.GetProducer(), 0, dimsOut, FORMAT_ND, DT_FLOAT);
@@ -2902,12 +2641,9 @@ TEST_F(BiasaddConvFusionPassTest, p0RModeDirectConstBiasDataShapeMustFuse)
     ClearPlatform();
 }
 
-// Old behavior probe: the legacy R path did not require Reshape.input[1] to
-// be a Data node.  With one Const bias candidate and a non-Const shape source,
-// the old weight-candidate checks proceed to fusion.  The migrated pass used
-// to reject this graph solely because the shape source type was Variable.
 TEST_F(BiasaddConvFusionPassTest, p0RModeConstBiasVariableShapeMustFuse)
 {
+    // Legacy R mode only requires the shape source to be non-Const.
     SetUpFixpipePlatform();
     std::vector<int64_t> dimsX{1, 4, 8, 8, 8};
     std::vector<int64_t> dimsFilter{4, 4, 1, 1, 1};
@@ -2921,8 +2657,8 @@ TEST_F(BiasaddConvFusionPassTest, p0RModeConstBiasVariableShapeMustFuse)
     auto bias = BuildConstNodeWithValue(graphBuilder, "bias", dimsBias, FORMAT_ND, DT_FLOAT);
     auto shape = BuildVariableNode(graphBuilder, "shape_variable", dimsShape, FORMAT_ND, DT_INT64);
 
-    auto convOutput = BuildConvNode(graphBuilder, "conv3d", "Conv3D", x, filter,
-                                    {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, "NCDHW");
+    auto convOutput = BuildConvNode(graphBuilder, "conv3d", "Conv3D", x, filter, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
+                                    "NCDHW");
     SetOutputDesc(*convOutput.GetProducer(), 0, dimsOut, FORMAT_ND, DT_FLOAT);
     auto reshapeOutput = BuildReshapeNode(graphBuilder, "reshape", bias, shape);
     SetOutputDesc(*reshapeOutput.GetProducer(), 0, dimsOut, FORMAT_ND, DT_FLOAT);
@@ -2941,19 +2677,16 @@ TEST_F(BiasaddConvFusionPassTest, p0RModeConstBiasVariableShapeMustFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// Old R behavior does not inspect whether the runtime shape descriptor is
-// static. The shape input remains a boundary input, while the single-output
-// replacement removes the internal Reshape.
 TEST_F(BiasaddConvFusionPassTest, p0RModeDynamicShapeDescMustFuse)
 {
+    // Legacy R mode does not require a static runtime shape descriptor.
     SetUpFixpipePlatform();
     auto graph = BuildP0DirectConstRGraph({4}, DT_FLOAT, true);
     ASSERT_NE(graph, nullptr);
 
     GNode shapeNode;
     GNode reshapeNode;
-    for (const auto &node : graph->GetAllNodes()) {
+    for (const auto& node : graph->GetAllNodes()) {
         AscendString name;
         ASSERT_EQ(node.GetName(name), GRAPH_SUCCESS);
         if (name == "shape_data") {
@@ -2971,17 +2704,16 @@ TEST_F(BiasaddConvFusionPassTest, p0RModeDynamicShapeDescMustFuse)
     ClearPlatform();
 }
 
-// The old R path does not read Reshape output0. For the single-output form,
-// the Add input1 descriptor is sufficient for target bias/rank mapping.
 TEST_F(BiasaddConvFusionPassTest, p0RModeMissingReshapeOutputDescMustFuse)
 {
+    // Legacy R mode derives the bias descriptor from Add input 1, not Reshape output 0.
     SetUpFixpipePlatform();
     auto graph = BuildP0DirectConstRGraph({4}, DT_FLOAT, true);
     ASSERT_NE(graph, nullptr);
 
     GNode reshapeNode;
     GNode addNode;
-    for (const auto &node : graph->GetAllNodes()) {
+    for (const auto& node : graph->GetAllNodes()) {
         AscendString name;
         ASSERT_EQ(node.GetName(name), GRAPH_SUCCESS);
         if (name == "reshape") {
@@ -2999,8 +2731,6 @@ TEST_F(BiasaddConvFusionPassTest, p0RModeMissingReshapeOutputDescMustFuse)
     ClearPlatform();
 }
 
-// P0 safety probe: R also fixes Add input order; exchanged inputs are rejected.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0RModeReshapeAddInputOrderMustNotFuse)
 {
     SetUpFixpipePlatform();
@@ -3014,8 +2744,8 @@ TEST_F(BiasaddConvFusionPassTest, p0RModeReshapeAddInputOrderMustNotFuse)
     auto filter = BuildConstNodeWithValue(graphBuilder, "filter", dimsFilter, FORMAT_NCDHW, DT_FLOAT);
     auto bias = BuildConstNodeWithValue(graphBuilder, "bias", dimsBias, FORMAT_ND, DT_FLOAT);
     auto shape = graphBuilder.CreateInput(1, "shape", DT_INT64, FORMAT_ND, dimsShape);
-    auto convOutput = BuildConvNode(graphBuilder, "conv3d", "Conv3D", x, filter,
-                                    {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, "NCDHW");
+    auto convOutput = BuildConvNode(graphBuilder, "conv3d", "Conv3D", x, filter, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
+                                    "NCDHW");
     SetOutputDesc(*convOutput.GetProducer(), 0, dimsOut, FORMAT_ND, DT_FLOAT);
     auto reshapeOutput = BuildReshapeNode(graphBuilder, "reshape", bias, shape);
     SetOutputDesc(*reshapeOutput.GetProducer(), 0, dimsOut, FORMAT_ND, DT_FLOAT);
@@ -3028,9 +2758,6 @@ TEST_F(BiasaddConvFusionPassTest, p0RModeReshapeAddInputOrderMustNotFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 safety probe: the R shape Data must not be mapped from a parent Const.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0RModeParentConstShapeMustNotFuse)
 {
     SetUpFixpipePlatform();
@@ -3050,10 +2777,6 @@ TEST_F(BiasaddConvFusionPassTest, p0RModeParentConstShapeMustNotFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 safety probe: R accepts only rank-one bias, not the C-mode high-rank
-// normalization rules.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0RModeRank4BiasMustNotFuse)
 {
     SetUpFixpipePlatform();
@@ -3067,8 +2790,8 @@ TEST_F(BiasaddConvFusionPassTest, p0RModeRank4BiasMustNotFuse)
     auto filter = BuildConstNodeWithValue(graphBuilder, "filter", dimsFilter, FORMAT_NCDHW, DT_FLOAT);
     auto bias = BuildConstNodeWithValue(graphBuilder, "bias_rank4", dimsBias, FORMAT_ND, DT_FLOAT);
     auto shape = graphBuilder.CreateInput(1, "shape", DT_INT64, FORMAT_ND, dimsShape);
-    auto convOutput = BuildConvNode(graphBuilder, "conv3d", "Conv3D", x, filter,
-                                    {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, "NCDHW");
+    auto convOutput = BuildConvNode(graphBuilder, "conv3d", "Conv3D", x, filter, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
+                                    "NCDHW");
     SetOutputDesc(*convOutput.GetProducer(), 0, dimsOut, FORMAT_ND, DT_FLOAT);
     auto reshapeOutput = BuildReshapeNode(graphBuilder, "reshape", bias, shape);
     SetOutputDesc(*reshapeOutput.GetProducer(), 0, dimsOut, FORMAT_ND, DT_FLOAT);
@@ -3081,12 +2804,9 @@ TEST_F(BiasaddConvFusionPassTest, p0RModeRank4BiasMustNotFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// Legacy compatibility: the old R path checks the bias rank and dtype, but does
-// not reject -1/-2 for a rank-one Conv3D bias.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0RModeDynamicBiasMustFuse)
 {
+    // Legacy R mode accepts unknown dimensions for a rank-one FP16 or FP32 bias.
     SetUpFixpipePlatform();
     std::vector<int64_t> dimsX{1, 4, 8, 8, 8};
     std::vector<int64_t> dimsFilter{4, 4, 1, 1, 1};
@@ -3098,8 +2818,8 @@ TEST_F(BiasaddConvFusionPassTest, p0RModeDynamicBiasMustFuse)
     auto filter = BuildConstNodeWithValue(graphBuilder, "filter", dimsFilter, FORMAT_NCDHW, DT_FLOAT);
     auto bias = BuildConstNodeWithValue(graphBuilder, "bias_dynamic", dimsBias, FORMAT_ND, DT_FLOAT);
     auto shape = graphBuilder.CreateInput(1, "shape", DT_INT64, FORMAT_ND, dimsShape);
-    auto convOutput = BuildConvNode(graphBuilder, "conv3d", "Conv3D", x, filter,
-                                    {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, "NCDHW");
+    auto convOutput = BuildConvNode(graphBuilder, "conv3d", "Conv3D", x, filter, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
+                                    "NCDHW");
     SetOutputDesc(*convOutput.GetProducer(), 0, dimsOut, FORMAT_ND, DT_FLOAT);
     auto reshapeOutput = BuildReshapeNode(graphBuilder, "reshape", bias, shape);
     SetOutputDesc(*reshapeOutput.GetProducer(), 0, dimsOut, FORMAT_ND, DT_FLOAT);
@@ -3115,15 +2835,11 @@ TEST_F(BiasaddConvFusionPassTest, p0RModeDynamicBiasMustFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 target-graph probe: a legal C high-rank bias must remain normalized to
-// [C] after Replacement.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0ConstHighRankBiasShapeMustBeNormalized)
 {
     SetUpFixpipePlatform();
-    auto graph = BuildP0DirectConstConvAddGraph("Conv3D", "Add", {1, 1, 1, 1, 64},
-        {1, 4, 4, 4, 64}, FORMAT_NDHWC, "NDHWC");
+    auto graph = BuildP0DirectConstConvAddGraph("Conv3D", "Add", {1, 1, 1, 1, 64}, {1, 4, 4, 4, 64}, FORMAT_NDHWC,
+                                                "NDHWC");
     ASSERT_NE(graph, nullptr);
     RunPass(graph, SUCCESS);
     GNode fusedConv;
@@ -3135,10 +2851,6 @@ TEST_F(BiasaddConvFusionPassTest, p0ConstHighRankBiasShapeMustBeNormalized)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 target-graph probe: known Conv implementation-mode attributes are part of
-// the externally observable computation configuration and must be preserved.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0ConvImplModeAttrMustBePreserved)
 {
     SetUpFixpipePlatform();
@@ -3150,8 +2862,7 @@ TEST_F(BiasaddConvFusionPassTest, p0ConvImplModeAttrMustBePreserved)
     auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_NHWC, dimsX);
     auto filter = BuildConstNodeWithValue(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = BuildConstNodeWithValue(graphBuilder, "bias", dimsBias, FORMAT_NHWC, DT_FLOAT);
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {1, 1, 1, 1}, "NHWC");
     auto convNode = convOutput.GetProducer();
     int64_t implMode = 64;
     ASSERT_EQ(convNode->SetAttr("_op_impl_mode_enum", implMode), GRAPH_SUCCESS);
@@ -3168,10 +2879,6 @@ TEST_F(BiasaddConvFusionPassTest, p0ConvImplModeAttrMustBePreserved)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 missing coverage: Variable is a valid training bias for all supported
-// Conv types when the Add/BiasAdd node is BiasAdd.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0VariableSupportedConvTypesMustFuse)
 {
     SetUpFixpipePlatform();
@@ -3185,10 +2892,6 @@ TEST_F(BiasaddConvFusionPassTest, p0VariableSupportedConvTypesMustFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 missing coverage: a Variable bias with exchanged BiasAdd inputs is not
-// a supported fixed-order candidate.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0VariableAddInputOrderMustNotFuse)
 {
     SetUpFixpipePlatform();
@@ -3199,8 +2902,7 @@ TEST_F(BiasaddConvFusionPassTest, p0VariableAddInputOrderMustNotFuse)
     auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_NHWC, dimsX);
     auto filter = BuildConstNodeWithValue(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = BuildVariableNode(graphBuilder, "bias_variable", {64}, FORMAT_ND, DT_FLOAT);
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {0, 0, 0, 0}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {0, 0, 0, 0}, "NHWC");
     SetOutputDesc(*convOutput.GetProducer(), 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
     auto swappedOutput = BuildBiasAddNode(graphBuilder, "biasadd", bias, convOutput);
     SetOutputDesc(*swappedOutput.GetProducer(), 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
@@ -3210,16 +2912,11 @@ TEST_F(BiasaddConvFusionPassTest, p0VariableAddInputOrderMustNotFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 missing coverage: complete Const payloads with rank0/2/3 shapes are
-// rejected for the C high-rank normalization path.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0ConstRankMatrixMustNotFuse)
 {
     SetUpFixpipePlatform();
     for (const auto& biasDims : std::vector<std::vector<int64_t>>{{}, {1, 64}, {1, 1, 64}}) {
-        auto graph = BuildP0DirectConstConvAddGraph("Conv2D", "Add", biasDims,
-            {1, 4, 4, 64}, FORMAT_NHWC, "NHWC");
+        auto graph = BuildP0DirectConstConvAddGraph("Conv2D", "Add", biasDims, {1, 4, 4, 64}, FORMAT_NHWC, "NHWC");
         ASSERT_NE(graph, nullptr);
         RunPass(graph, GRAPH_NOT_CHANGED);
         EXPECT_EQ(CountNodes(graph, "Add"), 1);
@@ -3227,16 +2924,11 @@ TEST_F(BiasaddConvFusionPassTest, p0ConstRankMatrixMustNotFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 missing coverage: negative dimensions are rejected only after a complete
-// payload is available, avoiding a payload-missing false positive.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0ConstNegativeShapeMustNotFuse)
 {
     SetUpFixpipePlatform();
     for (const auto& biasDims : std::vector<std::vector<int64_t>>{{-1}, {-2}, {-3}}) {
-        auto graph = BuildP0DirectConstConvAddGraph("Conv2D", "Add", biasDims,
-            {1, 4, 4, 64}, FORMAT_NHWC, "NHWC");
+        auto graph = BuildP0DirectConstConvAddGraph("Conv2D", "Add", biasDims, {1, 4, 4, 64}, FORMAT_NHWC, "NHWC");
         ASSERT_NE(graph, nullptr);
         RunPass(graph, GRAPH_NOT_CHANGED);
         EXPECT_EQ(CountNodes(graph, "Add"), 1);
@@ -3244,15 +2936,11 @@ TEST_F(BiasaddConvFusionPassTest, p0ConstNegativeShapeMustNotFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// Old C-mode behavior: when a high-rank Const bias has at least four dimensions
-// equal to 1, the last non-one dimension becomes the Conv bias shape.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0ConstMultipleNonOneDimensionsUseLastDimension)
 {
     SetUpFixpipePlatform();
-    auto graph = BuildP0DirectConstConvAddGraph("Conv2D", "BiasAdd", {1, 1, 1, 1, 4, 64},
-        {1, 4, 4, 64}, FORMAT_NHWC, "NHWC");
+    auto graph = BuildP0DirectConstConvAddGraph("Conv2D", "BiasAdd", {1, 1, 1, 1, 4, 64}, {1, 4, 4, 64}, FORMAT_NHWC,
+                                                "NHWC");
     ASSERT_NE(graph, nullptr);
     RunPass(graph, SUCCESS);
 
@@ -3266,10 +2954,6 @@ TEST_F(BiasaddConvFusionPassTest, p0ConstMultipleNonOneDimensionsUseLastDimensio
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 missing coverage: the three supported 2D origin formats can determine
-// Cout; an unrelated origin format is rejected with a complete Const payload.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0ConstCoutFormatMatrix)
 {
     SetUpFixpipePlatform();
@@ -3279,15 +2963,13 @@ TEST_F(BiasaddConvFusionPassTest, p0ConstCoutFormatMatrix)
         std::vector<int64_t> outputDims;
         bool shouldFuse;
     };
-    const std::vector<FormatCase> cases = {
-        {FORMAT_NCHW, "NCHW", {1, 64, 4, 4}, true},
-        {FORMAT_NHWC, "NHWC", {1, 4, 4, 64}, true},
-        {FORMAT_HWCN, "HWCN", {4, 4, 64, 1}, true},
-        {FORMAT_ND, "ND", {1, 4, 4, 64}, false}
-    };
+    const std::vector<FormatCase> cases = {{FORMAT_NCHW, "NCHW", {1, 64, 4, 4}, true},
+                                           {FORMAT_NHWC, "NHWC", {1, 4, 4, 64}, true},
+                                           {FORMAT_HWCN, "HWCN", {4, 4, 64, 1}, true},
+                                           {FORMAT_ND, "ND", {1, 4, 4, 64}, false}};
     for (const auto& formatCase : cases) {
-        auto graph = BuildP0DirectConstConvAddGraph("Conv2D", "BiasAdd", {64},
-            formatCase.outputDims, formatCase.format, formatCase.name);
+        auto graph = BuildP0DirectConstConvAddGraph("Conv2D", "BiasAdd", {64}, formatCase.outputDims, formatCase.format,
+                                                    formatCase.name);
         ASSERT_NE(graph, nullptr);
         RunPass(graph, formatCase.shouldFuse ? SUCCESS : GRAPH_NOT_CHANGED);
         EXPECT_EQ(CountNodes(graph, "BiasAdd"), formatCase.shouldFuse ? 0 : 1);
@@ -3295,10 +2977,6 @@ TEST_F(BiasaddConvFusionPassTest, p0ConstCoutFormatMatrix)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 missing coverage: a Data node with a non-Const parent is P, not C, on
-// FixPipe and must fuse as a direct placeholder.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0DataNonConstParentMustFuseAsPlaceholder)
 {
     SetUpFixpipePlatform();
@@ -3318,10 +2996,6 @@ TEST_F(BiasaddConvFusionPassTest, p0DataNonConstParentMustFuseAsPlaceholder)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 missing coverage: a parent Const Data with complete but invalid C shape
-// must be rejected and must not fall back to P.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0ParentConstInvalidShapeMustNotFuse)
 {
     SetUpFixpipePlatform();
@@ -3336,11 +3010,6 @@ TEST_F(BiasaddConvFusionPassTest, p0ParentConstInvalidShapeMustNotFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 safety probe: a parent Const that cannot provide a readable payload is
-// not a valid C source.  It must be rejected rather than falling back to the
-// FixPipe direct-Data placeholder path.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0ParentConstPayloadMissingMustNotFallbackToPlaceholder)
 {
     SetUpFixpipePlatform();
@@ -3358,17 +3027,11 @@ TEST_F(BiasaddConvFusionPassTest, p0ParentConstPayloadMissingMustNotFallbackToPl
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 safety probe: isolate the direct-Const Cout mismatch with a complete
-// payload, so rejection is proved by the Cout rule rather than payload
-// absence.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0DirectConstCoutMismatchWithPayloadMustNotFuse)
 {
     SetUpFixpipePlatform();
 
-    auto graph = BuildP0DirectConstConvAddGraph("Conv2D", "Add", {32},
-        {1, 4, 4, 64}, FORMAT_NHWC, "NHWC");
+    auto graph = BuildP0DirectConstConvAddGraph("Conv2D", "Add", {32}, {1, 4, 4, 64}, FORMAT_NHWC, "NHWC");
     ASSERT_NE(graph, nullptr);
 
     RunPass(graph, GRAPH_NOT_CHANGED);
@@ -3379,10 +3042,6 @@ TEST_F(BiasaddConvFusionPassTest, p0DirectConstCoutMismatchWithPayloadMustNotFus
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 missing coverage: both remaining Const/Const-backed R source combinations
-// are rejected independently of the direct-Const/Const case.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0RParentConstSourceCombinationsMustNotFuse)
 {
     SetUpFixpipePlatform();
@@ -3398,10 +3057,6 @@ TEST_F(BiasaddConvFusionPassTest, p0RParentConstSourceCombinationsMustNotFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 safety probe: a missing Reshape shape input is rejected before any
-// replacement attempt and must leave the graph unchanged.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0RShapeInputMissingMustNotFuse)
 {
     SetUpFixpipePlatform();
@@ -3417,15 +3072,10 @@ TEST_F(BiasaddConvFusionPassTest, p0RShapeInputMissingMustNotFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 missing coverage: when Add is the graph output, the fused Conv becomes
-// the output producer and no Add remains in the path.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0AddGraphOutputMustFuse)
 {
     SetUpFixpipePlatform();
-    auto graph = BuildP0DirectConstConvAddGraph("Conv2D", "Add", {64},
-        {1, 4, 4, 64}, FORMAT_NHWC, "NHWC");
+    auto graph = BuildP0DirectConstConvAddGraph("Conv2D", "Add", {64}, {1, 4, 4, 64}, FORMAT_NHWC, "NHWC");
     ASSERT_NE(graph, nullptr);
     RunPass(graph, SUCCESS);
     EXPECT_EQ(CountNodes(graph, "Add"), 0);
@@ -3441,10 +3091,6 @@ TEST_F(BiasaddConvFusionPassTest, p0AddGraphOutputMustFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// P0 missing coverage: input/output/bias TensorDesc fields remain observable
-// after replacement for an in-domain graph without offset_w.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0TensorDescFieldsMustBePreserved)
 {
     SetUpFixpipePlatform();
@@ -3454,25 +3100,23 @@ TEST_F(BiasaddConvFusionPassTest, p0TensorDescFieldsMustBePreserved)
     const TensorDesc outputDesc = MakeP0TensorDesc({1, 4, 4, 64}, FORMAT_NHWC, DT_FLOAT);
     auto graphBuilder = es::EsGraphBuilder("p0_tensor_desc_fields");
     auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_NHWC, xDesc.GetShape().GetDims());
-    auto filter = BuildConstNodeWithValue(graphBuilder, "filter", filterDesc.GetShape().GetDims(),
-                                          FORMAT_NHWC, DT_FLOAT);
-    auto bias = BuildConstNodeWithForcedPayload(graphBuilder, "bias", biasDesc.GetShape().GetDims(),
-                                                FORMAT_NHWC, DT_FLOAT, 64U);
+    auto filter = BuildConstNodeWithValue(graphBuilder, "filter", filterDesc.GetShape().GetDims(), FORMAT_NHWC,
+                                          DT_FLOAT);
+    auto bias = BuildConstNodeWithForcedPayload(graphBuilder, "bias", biasDesc.GetShape().GetDims(), FORMAT_NHWC,
+                                                DT_FLOAT, 64U);
     auto graph = graphBuilder.GetCGraphBuilder()->GetGraph();
     GNode convNode = es::CompliantNodeBuilder(graph)
-        .OpType("Conv2D")
-        .Name("conv_desc")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                         .OpType("Conv2D")
+                         .Name("conv_desc")
+                         .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
-        GRAPH_SUCCESS);
+              GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *filter.GetProducer(), filter.GetProducerOutIndex(), convNode, 1),
-        GRAPH_SUCCESS);
+              GRAPH_SUCCESS);
     ASSERT_EQ(convNode.UpdateInputDesc(0, xDesc), GRAPH_SUCCESS);
     ASSERT_EQ(convNode.UpdateInputDesc(1, filterDesc), GRAPH_SUCCESS);
     std::vector<int64_t> strides{1, 2, 2, 1};
@@ -3502,10 +3146,6 @@ TEST_F(BiasaddConvFusionPassTest, p0TensorDescFieldsMustBePreserved)
     ClearPlatform();
 }
 
-// ============================================================================
-// NF-005: Conv and Add must be directly connected.  An intermediate node on
-// the Conv output path is outside the fusion pattern and must be rejected.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0NonDirectConvAddMustNotFuse)
 {
     SetUpFixpipePlatform();
@@ -3518,8 +3158,7 @@ TEST_F(BiasaddConvFusionPassTest, p0NonDirectConvAddMustNotFuse)
     auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_NHWC, dimsX);
     auto filter = BuildConstNodeWithValue(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = BuildConstNodeWithValue(graphBuilder, "bias", dimsBias, FORMAT_NHWC, DT_FLOAT);
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {0, 0, 0, 0}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {0, 0, 0, 0}, "NHWC");
     SetOutputDesc(*convOutput.GetProducer(), 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
     auto intermediateOutput = BuildIdentityNode(graphBuilder, "conv_intermediate", convOutput);
     ASSERT_NE(intermediateOutput.GetProducer(), nullptr);
@@ -3537,12 +3176,6 @@ TEST_F(BiasaddConvFusionPassTest, p0NonDirectConvAddMustNotFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// NF-028: a bias source through an unlisted intermediate node is not in the
-// fusion whitelist.  The ordinary Pattern may match the Conv/Add shell, but
-// MeetRequirements must reject the unknown bias source without changing the
-// graph.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0UnsupportedBiasIntermediateMustNotFuse)
 {
     SetUpFixpipePlatform();
@@ -3558,8 +3191,7 @@ TEST_F(BiasaddConvFusionPassTest, p0UnsupportedBiasIntermediateMustNotFuse)
     auto biasIntermediate = BuildIdentityNode(graphBuilder, "bias_intermediate", bias);
     ASSERT_NE(biasIntermediate.GetProducer(), nullptr);
     SetOutputDesc(*biasIntermediate.GetProducer(), 0, dimsBias, FORMAT_NHWC, DT_FLOAT);
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {0, 0, 0, 0}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {0, 0, 0, 0}, "NHWC");
     SetOutputDesc(*convOutput.GetProducer(), 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
     auto biasAddOutput = BuildBiasAddNode(graphBuilder, "biasadd", convOutput, biasIntermediate);
     SetOutputDesc(*biasAddOutput.GetProducer(), 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
@@ -3574,12 +3206,9 @@ TEST_F(BiasaddConvFusionPassTest, p0UnsupportedBiasIntermediateMustNotFuse)
     ClearPlatform();
 }
 
-// ============================================================================
-// Legacy compatibility: C mode must use the Tensor Shape(), matching the old
-// AdjustShapeOfBiasWeight() behavior even when OriginShape() has another rank.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0ConstShapeMismatchUsesShapeForLegacyCompatibility)
 {
+    // Legacy C mode classifies the bias with Shape(), not OriginShape().
     SetUpFixpipePlatform();
     const std::vector<int64_t> dimsX{1, 8, 8, 64};
     const std::vector<int64_t> dimsFilter{64, 1, 1, 64};
@@ -3596,8 +3225,7 @@ TEST_F(BiasaddConvFusionPassTest, p0ConstShapeMismatchUsesShapeForLegacyCompatib
     auto filter = BuildConstNodeWithValue(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = BuildConstNodeWithOutputAndValueDescs(graphBuilder, "bias", biasDesc, biasDesc, 64U);
     ASSERT_NE(bias.GetProducer(), nullptr);
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {0, 0, 0, 0}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {0, 0, 0, 0}, "NHWC");
     SetOutputDesc(*convOutput.GetProducer(), 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
     auto addOutput = BuildBiasAddNode(graphBuilder, "biasadd", convOutput, bias);
     SetOutputDesc(*addOutput.GetProducer(), 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
@@ -3614,12 +3242,9 @@ TEST_F(BiasaddConvFusionPassTest, p0ConstShapeMismatchUsesShapeForLegacyCompatib
     ClearPlatform();
 }
 
-// ============================================================================
-// Legacy compatibility: P mode must use the Data output Shape(), matching the
-// old GetWeightNode() placeholder branch even when OriginShape() has another rank.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0PlaceholderShapeMismatchUsesShapeForLegacyCompatibility)
 {
+    // Legacy P mode classifies the bias with Shape(), not OriginShape().
     SetUpFixpipePlatform();
     const std::vector<int64_t> dimsX{1, 8, 8, 64};
     const std::vector<int64_t> dimsFilter{64, 1, 1, 64};
@@ -3637,8 +3262,7 @@ TEST_F(BiasaddConvFusionPassTest, p0PlaceholderShapeMismatchUsesShapeForLegacyCo
     auto bias = graphBuilder.CreateInput(1, "bias_data", DT_FLOAT, FORMAT_ND, {64});
     ASSERT_NE(bias.GetProducer(), nullptr);
     ASSERT_EQ(bias.GetProducer()->UpdateOutputDesc(0, biasDesc), GRAPH_SUCCESS);
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {0, 0, 0, 0}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {0, 0, 0, 0}, "NHWC");
     SetOutputDesc(*convOutput.GetProducer(), 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
     auto addOutput = BuildAddNode(graphBuilder, "add", convOutput, bias);
     SetOutputDesc(*addOutput.GetProducer(), 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
@@ -3655,12 +3279,9 @@ TEST_F(BiasaddConvFusionPassTest, p0PlaceholderShapeMismatchUsesShapeForLegacyCo
     ClearPlatform();
 }
 
-// ============================================================================
-// Migration evidence experiment: the old Fusion mutates a shared Const bias
-// output descriptor before linking it to the fused Conv input2.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0SharedConstSourceDescriptorMutationIsObservable)
 {
+    // Legacy fusion mutates a shared Const bias descriptor before linking it to the fused Conv.
     SetUpFixpipePlatform();
     const std::vector<int64_t> dimsX{1, 8, 8, 64};
     const std::vector<int64_t> dimsFilter{64, 1, 1, 64};
@@ -3674,8 +3295,7 @@ TEST_F(BiasaddConvFusionPassTest, p0SharedConstSourceDescriptorMutationIsObserva
     auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_NHWC, dimsX);
     auto filter = BuildConstNodeWithValue(graphBuilder, "filter", dimsFilter, FORMAT_NHWC, DT_FLOAT);
     auto bias = BuildConstNodeWithOutputAndValueDescs(graphBuilder, "shared_bias", biasDesc, biasDesc, 64U);
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {0, 0, 0, 0}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {0, 0, 0, 0}, "NHWC");
     SetOutputDesc(*convOutput.GetProducer(), 0, dimsOut, FORMAT_NHWC, DT_FLOAT);
     auto addOutput = BuildBiasAddNode(graphBuilder, "biasadd", convOutput, bias);
     const TensorDesc addInputDesc = MakeP0TensorDesc(dimsOut, FORMAT_NHWC, DT_FLOAT);
@@ -3707,12 +3327,9 @@ TEST_F(BiasaddConvFusionPassTest, p0SharedConstSourceDescriptorMutationIsObserva
     ClearPlatform();
 }
 
-// ============================================================================
-// Migration evidence experiment: the old Fusion rewrites both the source
-// Variable descriptor and the fused Conv input2 descriptor.
-// ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0VariableBiasOriginMetadataIsObservable)
 {
+    // Legacy fusion rewrites both the Variable source descriptor and the fused Conv bias descriptor.
     SetUpFixpipePlatform();
     const std::vector<int64_t> dimsX{1, 8, 8, 64};
     const std::vector<int64_t> dimsFilter{64, 1, 1, 64};
@@ -3727,8 +3344,7 @@ TEST_F(BiasaddConvFusionPassTest, p0VariableBiasOriginMetadataIsObservable)
     auto bias = BuildVariableNode(graphBuilder, "bias_variable", {64}, FORMAT_ND, DT_FLOAT);
     ASSERT_NE(bias.GetProducer(), nullptr);
     ASSERT_EQ(bias.GetProducer()->UpdateOutputDesc(0, biasDesc), GRAPH_SUCCESS);
-    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter,
-                                    {1, 2, 2, 1}, {0, 0, 0, 0}, "NHWC");
+    auto convOutput = BuildConvNode(graphBuilder, "conv", "Conv2D", x, filter, {1, 2, 2, 1}, {0, 0, 0, 0}, "NHWC");
     const TensorDesc xDesc = MakeP0TensorDesc(dimsX, FORMAT_NHWC, DT_FLOAT);
     const TensorDesc filterDesc = MakeP0TensorDesc(dimsFilter, FORMAT_NHWC, DT_FLOAT);
     ASSERT_EQ(convOutput.GetProducer()->UpdateInputDesc(0, xDesc), GRAPH_SUCCESS);
@@ -3762,9 +3378,6 @@ TEST_F(BiasaddConvFusionPassTest, p0VariableBiasOriginMetadataIsObservable)
     ClearPlatform();
 }
 
-// ============================================================================
-// ============================================================================
-
 class BiasaddConvFusionAcceptanceTest : public testing::Test {
 protected:
     void SetUp() override
@@ -3780,10 +3393,7 @@ protected:
         PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
     }
 
-    void TearDown() override
-    {
-        PlatformInfoManager::Instance().platform_info_map_.clear();
-    }
+    void TearDown() override { PlatformInfoManager::Instance().platform_info_map_.clear(); }
 };
 
 class BiasaddConvFusionAcceptanceNonFixpipeTest : public testing::Test {
@@ -3800,10 +3410,7 @@ protected:
         PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
     }
 
-    void TearDown() override
-    {
-        PlatformInfoManager::Instance().platform_info_map_.clear();
-    }
+    void TearDown() override { PlatformInfoManager::Instance().platform_info_map_.clear(); }
 };
 
 TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyConstBiasNonFixpipeFuses)
@@ -3826,10 +3433,10 @@ TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyConstBiasNonFi
     auto graph = graphBuilder.GetCGraphBuilder()->GetGraph();
 
     GNode filterNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const")
-        .Name("acceptance_l01_filter")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                           .OpType("Const")
+                           .Name("acceptance_l01_filter")
+                           .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                           .Build();
     ASSERT_EQ(filterNode.UpdateOutputDesc(0, filterDesc), GRAPH_SUCCESS);
     std::vector<uint8_t> filterBytes(64U * 64U * sizeof(float), 0U);
     Tensor filterValue(filterDesc, filterBytes);
@@ -3837,10 +3444,10 @@ TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyConstBiasNonFi
     auto filter = es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(filterNode, 0));
 
     GNode biasNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const")
-        .Name("acceptance_l01_bias")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                         .OpType("Const")
+                         .Name("acceptance_l01_bias")
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(biasNode.UpdateOutputDesc(0, biasDesc), GRAPH_SUCCESS);
     std::vector<uint8_t> biasBytes(64U * sizeof(float), 0U);
     Tensor biasValue(biasDesc, biasBytes);
@@ -3848,17 +3455,15 @@ TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyConstBiasNonFi
     auto bias = es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(biasNode, 0));
 
     GNode convNode = es::CompliantNodeBuilder(graph)
-        .OpType("Conv2D")
-        .Name("acceptance_l01_conv")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                         .OpType("Conv2D")
+                         .Name("acceptance_l01_conv")
+                         .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
-        GRAPH_SUCCESS);
+              GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
     std::vector<int64_t> strides{1, 2, 2, 1};
     std::vector<int64_t> pads{1, 1, 1, 1};
@@ -3870,30 +3475,28 @@ TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyConstBiasNonFi
     auto convOutput = es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(convNode, 0));
 
     GNode biasAddNode = es::CompliantNodeBuilder(graph)
-        .OpType("BiasAdd")
-        .Name("acceptance_l01_biasadd")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                            .OpType("BiasAdd")
+                            .Name("acceptance_l01_biasadd")
+                            .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                          {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                            .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                            .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, biasAddNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, biasNode, 0, biasAddNode, 1), GRAPH_SUCCESS);
     ASSERT_EQ(biasAddNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
 
     GNode squareNode = es::CompliantNodeBuilder(graph)
-        .OpType("Square")
-        .Name("acceptance_l01_square")
-        .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                           .OpType("Square")
+                           .Name("acceptance_l01_square")
+                           .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                           .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                           .Build();
     GNode asinNode = es::CompliantNodeBuilder(graph)
-        .OpType("Asin")
-        .Name("acceptance_l01_asin")
-        .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                         .OpType("Asin")
+                         .Name("acceptance_l01_asin")
+                         .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, biasAddNode, 0, squareNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, biasAddNode, 0, asinNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(squareNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
@@ -3911,7 +3514,7 @@ TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyConstBiasNonFi
     int32_t convCount = 0;
     int32_t biasAddCount = 0;
     GNode fusedConv;
-    for (const auto &node : graphPtr->GetAllNodes()) {
+    for (const auto& node : graphPtr->GetAllNodes()) {
         AscendString type;
         ASSERT_EQ(node.GetType(type), GRAPH_SUCCESS);
         if (type == "Conv2D") {
@@ -3975,37 +3578,35 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyConstBiasFixpipeFuses)
     auto graph = graphBuilder.GetCGraphBuilder()->GetGraph();
 
     GNode filterNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const")
-        .Name("acceptance_l02_filter")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                           .OpType("Const")
+                           .Name("acceptance_l02_filter")
+                           .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                           .Build();
     ASSERT_EQ(filterNode.UpdateOutputDesc(0, filterDesc), GRAPH_SUCCESS);
     std::vector<uint8_t> filterBytes(64U * 64U * sizeof(float), 0U);
     Tensor filterValue(filterDesc, filterBytes);
     ASSERT_EQ(filterNode.SetAttr("value", filterValue), GRAPH_SUCCESS);
 
     GNode biasNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const")
-        .Name("acceptance_l02_bias")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                         .OpType("Const")
+                         .Name("acceptance_l02_bias")
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(biasNode.UpdateOutputDesc(0, biasDesc), GRAPH_SUCCESS);
     std::vector<uint8_t> biasBytes(64U * sizeof(float), 0U);
     Tensor biasValue(biasDesc, biasBytes);
     ASSERT_EQ(biasNode.SetAttr("value", biasValue), GRAPH_SUCCESS);
 
     GNode convNode = es::CompliantNodeBuilder(graph)
-        .OpType("Conv2D")
-        .Name("acceptance_l02_conv")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                         .OpType("Conv2D")
+                         .Name("acceptance_l02_conv")
+                         .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
-        GRAPH_SUCCESS);
+              GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
     std::vector<int64_t> strides{1, 2, 2, 1};
     std::vector<int64_t> pads{1, 1, 1, 1};
@@ -4016,30 +3617,28 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyConstBiasFixpipeFuses)
     ASSERT_EQ(convNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
 
     GNode biasAddNode = es::CompliantNodeBuilder(graph)
-        .OpType("BiasAdd")
-        .Name("acceptance_l02_biasadd")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                            .OpType("BiasAdd")
+                            .Name("acceptance_l02_biasadd")
+                            .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                          {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                            .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                            .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, biasAddNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, biasNode, 0, biasAddNode, 1), GRAPH_SUCCESS);
     ASSERT_EQ(biasAddNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
 
     GNode squareNode = es::CompliantNodeBuilder(graph)
-        .OpType("Square")
-        .Name("acceptance_l02_square")
-        .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                           .OpType("Square")
+                           .Name("acceptance_l02_square")
+                           .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                           .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                           .Build();
     GNode asinNode = es::CompliantNodeBuilder(graph)
-        .OpType("Asin")
-        .Name("acceptance_l02_asin")
-        .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                         .OpType("Asin")
+                         .Name("acceptance_l02_asin")
+                         .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, biasAddNode, 0, squareNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, biasAddNode, 0, asinNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(squareNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
@@ -4057,7 +3656,7 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyConstBiasFixpipeFuses)
     int32_t convCount = 0;
     int32_t biasAddCount = 0;
     GNode fusedConv;
-    for (const auto &node : graphPtr->GetAllNodes()) {
+    for (const auto& node : graphPtr->GetAllNodes()) {
         AscendString type;
         ASSERT_EQ(node.GetType(type), GRAPH_SUCCESS);
         if (type == "Conv2D") {
@@ -4121,30 +3720,28 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyVariableAddDoesNotFuse)
     auto graph = graphBuilder.GetCGraphBuilder()->GetGraph();
 
     GNode filterNode = es::CompliantNodeBuilder(graph)
-        .OpType("Variable")
-        .Name("acceptance_l03_filter")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                           .OpType("Variable")
+                           .Name("acceptance_l03_filter")
+                           .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                           .Build();
     ASSERT_EQ(filterNode.UpdateOutputDesc(0, filterDesc), GRAPH_SUCCESS);
     GNode biasNode = es::CompliantNodeBuilder(graph)
-        .OpType("Variable")
-        .Name("acceptance_l03_bias")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                         .OpType("Variable")
+                         .Name("acceptance_l03_bias")
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(biasNode.UpdateOutputDesc(0, biasDesc), GRAPH_SUCCESS);
 
     GNode convNode = es::CompliantNodeBuilder(graph)
-        .OpType("Conv2D")
-        .Name("acceptance_l03_conv")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                         .OpType("Conv2D")
+                         .Name("acceptance_l03_conv")
+                         .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
-        GRAPH_SUCCESS);
+              GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
     std::vector<int64_t> strides{1, 2, 2, 1};
     std::vector<int64_t> pads{1, 1, 1, 1};
@@ -4155,14 +3752,12 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyVariableAddDoesNotFuse)
     ASSERT_EQ(convNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
 
     GNode addNode = es::CompliantNodeBuilder(graph)
-        .OpType("Add")
-        .Name("acceptance_l03_add")
-        .IrDefInputs({
-            {"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                        .OpType("Add")
+                        .Name("acceptance_l03_add")
+                        .IrDefInputs({{"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                      {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                        .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, addNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, biasNode, 0, addNode, 1), GRAPH_SUCCESS);
     ASSERT_EQ(addNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
@@ -4177,7 +3772,7 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyVariableAddDoesNotFuse)
 
     int32_t convCount = 0;
     int32_t addCount = 0;
-    for (const auto &node : graphPtr->GetAllNodes()) {
+    for (const auto& node : graphPtr->GetAllNodes()) {
         AscendString type;
         ASSERT_EQ(node.GetType(type), GRAPH_SUCCESS);
         if (type == "Conv2D") {
@@ -4221,37 +3816,42 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyConvWithBiasDoesNotFuse)
     auto graph = graphBuilder.GetCGraphBuilder()->GetGraph();
 
     GNode filterNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const").Name("acceptance_l04_filter")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                           .OpType("Const")
+                           .Name("acceptance_l04_filter")
+                           .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                           .Build();
     ASSERT_EQ(filterNode.UpdateOutputDesc(0, filterDesc), GRAPH_SUCCESS);
     std::vector<uint8_t> filterBytes(64U * 64U * sizeof(float), 0U);
     Tensor filterValue(filterDesc, filterBytes);
     ASSERT_EQ(filterNode.SetAttr("value", filterValue), GRAPH_SUCCESS);
     GNode convBiasNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const").Name("acceptance_l04_conv_bias")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                             .OpType("Const")
+                             .Name("acceptance_l04_conv_bias")
+                             .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                             .Build();
     ASSERT_EQ(convBiasNode.UpdateOutputDesc(0, biasDesc), GRAPH_SUCCESS);
     std::vector<uint8_t> biasBytes(64U * sizeof(float), 0U);
     Tensor convBiasValue(biasDesc, biasBytes);
     ASSERT_EQ(convBiasNode.SetAttr("value", convBiasValue), GRAPH_SUCCESS);
     GNode addBiasNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const").Name("acceptance_l04_add_bias")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                            .OpType("Const")
+                            .Name("acceptance_l04_add_bias")
+                            .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                            .Build();
     ASSERT_EQ(addBiasNode.UpdateOutputDesc(0, biasDesc), GRAPH_SUCCESS);
     Tensor addBiasValue(biasDesc, biasBytes);
     ASSERT_EQ(addBiasNode.SetAttr("value", addBiasValue), GRAPH_SUCCESS);
 
     GNode convNode = es::CompliantNodeBuilder(graph)
-        .OpType("Conv2D").Name("acceptance_l04_conv")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                         .OpType("Conv2D")
+                         .Name("acceptance_l04_conv")
+                         .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
-        GRAPH_SUCCESS);
+              GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convBiasNode, 0, convNode, 2), GRAPH_SUCCESS);
     std::vector<int64_t> strides{1, 2, 2, 1};
@@ -4263,13 +3863,12 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyConvWithBiasDoesNotFuse)
     ASSERT_EQ(convNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
 
     GNode biasAddNode = es::CompliantNodeBuilder(graph)
-        .OpType("BiasAdd").Name("acceptance_l04_biasadd")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                            .OpType("BiasAdd")
+                            .Name("acceptance_l04_biasadd")
+                            .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                          {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                            .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                            .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, biasAddNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, addBiasNode, 0, biasAddNode, 1), GRAPH_SUCCESS);
     ASSERT_EQ(biasAddNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
@@ -4284,7 +3883,7 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyConvWithBiasDoesNotFuse)
 
     int32_t convCount = 0;
     int32_t addCount = 0;
-    for (const auto &node : graphPtr->GetAllNodes()) {
+    for (const auto& node : graphPtr->GetAllNodes()) {
         AscendString type;
         ASSERT_EQ(node.GetType(type), GRAPH_SUCCESS);
         convCount += (type == "Conv2D");
@@ -4329,16 +3928,20 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyReshapeDataBiasDoesNotFu
     auto graph = graphBuilder.GetCGraphBuilder()->GetGraph();
 
     GNode filterNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const").Name("acceptance_l05_filter")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                           .OpType("Const")
+                           .Name("acceptance_l05_filter")
+                           .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                           .Build();
     ASSERT_EQ(filterNode.UpdateOutputDesc(0, filterDesc), GRAPH_SUCCESS);
     std::vector<uint8_t> filterBytes(4U * 16U * sizeof(float), 0U);
     Tensor filterValue(filterDesc, filterBytes);
     ASSERT_EQ(filterNode.SetAttr("value", filterValue), GRAPH_SUCCESS);
 
     GNode shapeNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const").Name("acceptance_l05_shape")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                          .OpType("Const")
+                          .Name("acceptance_l05_shape")
+                          .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                          .Build();
     ASSERT_EQ(shapeNode.UpdateOutputDesc(0, shapeDesc), GRAPH_SUCCESS);
     const std::vector<int64_t> shapeValues{4, 4, 64, 64, 64};
     std::vector<uint8_t> shapeBytes(shapeValues.size() * sizeof(int64_t), 0U);
@@ -4347,16 +3950,15 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyReshapeDataBiasDoesNotFu
     ASSERT_EQ(shapeNode.SetAttr("value", shapeValue), GRAPH_SUCCESS);
 
     GNode convNode = es::CompliantNodeBuilder(graph)
-        .OpType("Conv3D").Name("acceptance_l05_conv3d")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                         .OpType("Conv3D")
+                         .Name("acceptance_l05_conv3d")
+                         .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
-        GRAPH_SUCCESS);
+              GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
     std::vector<int64_t> strides{1, 1, 1, 1, 1};
     std::vector<int64_t> pads{0, 0, 0, 0, 0, 0};
@@ -4367,25 +3969,25 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyReshapeDataBiasDoesNotFu
     ASSERT_EQ(convNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
 
     GNode reshapeNode = es::CompliantNodeBuilder(graph)
-        .OpType("Reshape").Name("acceptance_l05_reshape")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
-    ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *biasData.GetProducer(), biasData.GetProducerOutIndex(),
-        reshapeNode, 0), GRAPH_SUCCESS);
+                            .OpType("Reshape")
+                            .Name("acceptance_l05_reshape")
+                            .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                          {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                            .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                            .Build();
+    ASSERT_EQ(
+        es::AddEdgeAndUpdatePeerDesc(*graph, *biasData.GetProducer(), biasData.GetProducerOutIndex(), reshapeNode, 0),
+        GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, shapeNode, 0, reshapeNode, 1), GRAPH_SUCCESS);
     ASSERT_EQ(reshapeNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
 
     GNode addNode = es::CompliantNodeBuilder(graph)
-        .OpType("Add").Name("acceptance_l05_add")
-        .IrDefInputs({
-            {"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                        .OpType("Add")
+                        .Name("acceptance_l05_add")
+                        .IrDefInputs({{"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                      {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                        .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, addNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, reshapeNode, 0, addNode, 1), GRAPH_SUCCESS);
     ASSERT_EQ(addNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
@@ -4401,7 +4003,7 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyReshapeDataBiasDoesNotFu
     int32_t convCount = 0;
     int32_t reshapeCount = 0;
     int32_t addCount = 0;
-    for (const auto &node : graphPtr->GetAllNodes()) {
+    for (const auto& node : graphPtr->GetAllNodes()) {
         AscendString type;
         ASSERT_EQ(node.GetType(type), GRAPH_SUCCESS);
         convCount += (type == "Conv3D");
@@ -4448,24 +4050,25 @@ TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyDirectDataNonF
     auto graph = graphBuilder.GetCGraphBuilder()->GetGraph();
 
     GNode filterNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const").Name("acceptance_l06_filter")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                           .OpType("Const")
+                           .Name("acceptance_l06_filter")
+                           .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                           .Build();
     ASSERT_EQ(filterNode.UpdateOutputDesc(0, filterDesc), GRAPH_SUCCESS);
     std::vector<uint8_t> filterBytes(64U * 64U * sizeof(float), 0U);
     Tensor filterValue(filterDesc, filterBytes);
     ASSERT_EQ(filterNode.SetAttr("value", filterValue), GRAPH_SUCCESS);
 
     GNode convNode = es::CompliantNodeBuilder(graph)
-        .OpType("Conv2D").Name("acceptance_l06_conv")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                         .OpType("Conv2D")
+                         .Name("acceptance_l06_conv")
+                         .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
-        GRAPH_SUCCESS);
+              GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
     std::vector<int64_t> strides{1, 2, 2, 1};
     std::vector<int64_t> pads{1, 1, 1, 1};
@@ -4476,16 +4079,15 @@ TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyDirectDataNonF
     ASSERT_EQ(convNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
 
     GNode biasAddNode = es::CompliantNodeBuilder(graph)
-        .OpType("BiasAdd").Name("acceptance_l06_biasadd")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                            .OpType("BiasAdd")
+                            .Name("acceptance_l06_biasadd")
+                            .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                          {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                            .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                            .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, biasAddNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *bias.GetProducer(), bias.GetProducerOutIndex(), biasAddNode, 1),
-        GRAPH_SUCCESS);
+              GRAPH_SUCCESS);
     ASSERT_EQ(biasAddNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
     auto addOutput = es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(biasAddNode, 0));
 
@@ -4498,7 +4100,7 @@ TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyDirectDataNonF
 
     int32_t convCount = 0;
     int32_t addCount = 0;
-    for (const auto &node : graphPtr->GetAllNodes()) {
+    for (const auto& node : graphPtr->GetAllNodes()) {
         AscendString type;
         ASSERT_EQ(node.GetType(type), GRAPH_SUCCESS);
         convCount += (type == "Conv2D");
@@ -4536,24 +4138,25 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyDirectDataFixpipeFuses)
     auto graph = graphBuilder.GetCGraphBuilder()->GetGraph();
 
     GNode filterNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const").Name("acceptance_l07_filter")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                           .OpType("Const")
+                           .Name("acceptance_l07_filter")
+                           .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                           .Build();
     ASSERT_EQ(filterNode.UpdateOutputDesc(0, filterDesc), GRAPH_SUCCESS);
     std::vector<uint8_t> filterBytes(64U * 64U * sizeof(float), 0U);
     Tensor filterValue(filterDesc, filterBytes);
     ASSERT_EQ(filterNode.SetAttr("value", filterValue), GRAPH_SUCCESS);
 
     GNode convNode = es::CompliantNodeBuilder(graph)
-        .OpType("Conv2D").Name("acceptance_l07_conv")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                         .OpType("Conv2D")
+                         .Name("acceptance_l07_conv")
+                         .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
-        GRAPH_SUCCESS);
+              GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
     std::vector<int64_t> strides{1, 2, 2, 1};
     std::vector<int64_t> pads{1, 1, 1, 1};
@@ -4564,16 +4167,15 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyDirectDataFixpipeFuses)
     ASSERT_EQ(convNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
 
     GNode biasAddNode = es::CompliantNodeBuilder(graph)
-        .OpType("BiasAdd").Name("acceptance_l07_biasadd")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                            .OpType("BiasAdd")
+                            .Name("acceptance_l07_biasadd")
+                            .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                          {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                            .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                            .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, biasAddNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *bias.GetProducer(), bias.GetProducerOutIndex(), biasAddNode, 1),
-        GRAPH_SUCCESS);
+              GRAPH_SUCCESS);
     ASSERT_EQ(biasAddNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
     auto addOutput = es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(biasAddNode, 0));
 
@@ -4587,7 +4189,7 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyDirectDataFixpipeFuses)
     int32_t convCount = 0;
     int32_t addCount = 0;
     GNode fusedConv;
-    for (const auto &node : graphPtr->GetAllNodes()) {
+    for (const auto& node : graphPtr->GetAllNodes()) {
         AscendString type;
         ASSERT_EQ(node.GetType(type), GRAPH_SUCCESS);
         if (type == "Conv2D") {
@@ -4634,31 +4236,34 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyConstCoutMismatchDoesNot
     auto graph = graphBuilder.GetCGraphBuilder()->GetGraph();
 
     GNode filterNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const").Name("acceptance_l08_filter")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                           .OpType("Const")
+                           .Name("acceptance_l08_filter")
+                           .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                           .Build();
     ASSERT_EQ(filterNode.UpdateOutputDesc(0, filterDesc), GRAPH_SUCCESS);
     std::vector<uint8_t> filterBytes(64U * 64U * sizeof(float), 0U);
     Tensor filterValue(filterDesc, filterBytes);
     ASSERT_EQ(filterNode.SetAttr("value", filterValue), GRAPH_SUCCESS);
     GNode biasNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const").Name("acceptance_l08_bias")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                         .OpType("Const")
+                         .Name("acceptance_l08_bias")
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(biasNode.UpdateOutputDesc(0, biasDesc), GRAPH_SUCCESS);
     std::vector<uint8_t> biasBytes(sizeof(float), 0U);
     Tensor biasValue(biasDesc, biasBytes);
     ASSERT_EQ(biasNode.SetAttr("value", biasValue), GRAPH_SUCCESS);
 
     GNode convNode = es::CompliantNodeBuilder(graph)
-        .OpType("Conv2D").Name("acceptance_l08_conv")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                         .OpType("Conv2D")
+                         .Name("acceptance_l08_conv")
+                         .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
-        GRAPH_SUCCESS);
+              GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
     std::vector<int64_t> strides{1, 2, 2, 1};
     std::vector<int64_t> pads{1, 1, 1, 1};
@@ -4669,12 +4274,12 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyConstCoutMismatchDoesNot
     ASSERT_EQ(convNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
 
     GNode addNode = es::CompliantNodeBuilder(graph)
-        .OpType("Add").Name("acceptance_l08_add")
-        .IrDefInputs({
-            {"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                        .OpType("Add")
+                        .Name("acceptance_l08_add")
+                        .IrDefInputs({{"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                      {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                        .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, addNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, biasNode, 0, addNode, 1), GRAPH_SUCCESS);
     ASSERT_EQ(addNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
@@ -4689,7 +4294,7 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyConstCoutMismatchDoesNot
 
     int32_t convCount = 0;
     int32_t addCount = 0;
-    for (const auto &node : graphPtr->GetAllNodes()) {
+    for (const auto& node : graphPtr->GetAllNodes()) {
         AscendString type;
         ASSERT_EQ(node.GetType(type), GRAPH_SUCCESS);
         convCount += (type == "Conv2D");
@@ -4729,31 +4334,34 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternConv2dAddConstFuses)
     auto graph = graphBuilder.GetCGraphBuilder()->GetGraph();
 
     GNode filterNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const").Name("acceptance_p01_filter")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                           .OpType("Const")
+                           .Name("acceptance_p01_filter")
+                           .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                           .Build();
     ASSERT_EQ(filterNode.UpdateOutputDesc(0, filterDesc), GRAPH_SUCCESS);
     std::vector<uint8_t> filterBytes(64U * 64U * sizeof(float), 0U);
     Tensor filterValue(filterDesc, filterBytes);
     ASSERT_EQ(filterNode.SetAttr("value", filterValue), GRAPH_SUCCESS);
     GNode biasNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const").Name("acceptance_p01_bias")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                         .OpType("Const")
+                         .Name("acceptance_p01_bias")
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(biasNode.UpdateOutputDesc(0, biasDesc), GRAPH_SUCCESS);
     std::vector<uint8_t> biasBytes(64U * sizeof(float), 0U);
     Tensor biasValue(biasDesc, biasBytes);
     ASSERT_EQ(biasNode.SetAttr("value", biasValue), GRAPH_SUCCESS);
 
     GNode convNode = es::CompliantNodeBuilder(graph)
-        .OpType("Conv2D").Name("acceptance_p01_conv")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                         .OpType("Conv2D")
+                         .Name("acceptance_p01_conv")
+                         .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
-        GRAPH_SUCCESS);
+              GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
     std::vector<int64_t> strides{1, 2, 2, 1};
     std::vector<int64_t> pads{1, 1, 1, 1};
@@ -4764,12 +4372,12 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternConv2dAddConstFuses)
     ASSERT_EQ(convNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
 
     GNode addNode = es::CompliantNodeBuilder(graph)
-        .OpType("Add").Name("acceptance_p01_add")
-        .IrDefInputs({
-            {"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                        .OpType("Add")
+                        .Name("acceptance_p01_add")
+                        .IrDefInputs({{"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                      {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                        .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, addNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, biasNode, 0, addNode, 1), GRAPH_SUCCESS);
     ASSERT_EQ(addNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
@@ -4785,7 +4393,7 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternConv2dAddConstFuses)
     int32_t convCount = 0;
     int32_t addCount = 0;
     GNode fusedConv;
-    for (const auto &node : graphPtr->GetAllNodes()) {
+    for (const auto& node : graphPtr->GetAllNodes()) {
         AscendString type;
         ASSERT_EQ(node.GetType(type), GRAPH_SUCCESS);
         if (type == "Conv2D") {
@@ -4832,31 +4440,34 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternDepthwiseAddConstFuses)
     auto graph = graphBuilder.GetCGraphBuilder()->GetGraph();
 
     GNode filterNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const").Name("acceptance_p02_filter")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                           .OpType("Const")
+                           .Name("acceptance_p02_filter")
+                           .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                           .Build();
     ASSERT_EQ(filterNode.UpdateOutputDesc(0, filterDesc), GRAPH_SUCCESS);
     std::vector<uint8_t> filterBytes(64U * sizeof(float), 0U);
     Tensor filterValue(filterDesc, filterBytes);
     ASSERT_EQ(filterNode.SetAttr("value", filterValue), GRAPH_SUCCESS);
     GNode biasNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const").Name("acceptance_p02_bias")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                         .OpType("Const")
+                         .Name("acceptance_p02_bias")
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(biasNode.UpdateOutputDesc(0, biasDesc), GRAPH_SUCCESS);
     std::vector<uint8_t> biasBytes(64U * sizeof(float), 0U);
     Tensor biasValue(biasDesc, biasBytes);
     ASSERT_EQ(biasNode.SetAttr("value", biasValue), GRAPH_SUCCESS);
 
     GNode convNode = es::CompliantNodeBuilder(graph)
-        .OpType("DepthwiseConv2D").Name("acceptance_p02_conv")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                         .OpType("DepthwiseConv2D")
+                         .Name("acceptance_p02_conv")
+                         .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
-        GRAPH_SUCCESS);
+              GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
     std::vector<int64_t> strides{1, 1, 1, 1};
     std::vector<int64_t> pads{1, 1, 1, 1};
@@ -4867,12 +4478,12 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternDepthwiseAddConstFuses)
     ASSERT_EQ(convNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
 
     GNode addNode = es::CompliantNodeBuilder(graph)
-        .OpType("Add").Name("acceptance_p02_add")
-        .IrDefInputs({
-            {"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                        .OpType("Add")
+                        .Name("acceptance_p02_add")
+                        .IrDefInputs({{"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                      {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                        .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, addNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, biasNode, 0, addNode, 1), GRAPH_SUCCESS);
     ASSERT_EQ(addNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
@@ -4888,7 +4499,7 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternDepthwiseAddConstFuses)
     int32_t convCount = 0;
     int32_t addCount = 0;
     GNode fusedConv;
-    for (const auto &node : graphPtr->GetAllNodes()) {
+    for (const auto& node : graphPtr->GetAllNodes()) {
         AscendString type;
         ASSERT_EQ(node.GetType(type), GRAPH_SUCCESS);
         if (type == "DepthwiseConv2D") {
@@ -4935,28 +4546,31 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternDepthwiseBiasAddVariabl
     auto graph = graphBuilder.GetCGraphBuilder()->GetGraph();
 
     GNode filterNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const").Name("acceptance_p03_filter")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                           .OpType("Const")
+                           .Name("acceptance_p03_filter")
+                           .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                           .Build();
     ASSERT_EQ(filterNode.UpdateOutputDesc(0, filterDesc), GRAPH_SUCCESS);
     std::vector<uint8_t> filterBytes(64U * sizeof(float), 0U);
     Tensor filterValue(filterDesc, filterBytes);
     ASSERT_EQ(filterNode.SetAttr("value", filterValue), GRAPH_SUCCESS);
     GNode biasNode = es::CompliantNodeBuilder(graph)
-        .OpType("Variable").Name("acceptance_p03_bias")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                         .OpType("Variable")
+                         .Name("acceptance_p03_bias")
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(biasNode.UpdateOutputDesc(0, biasDesc), GRAPH_SUCCESS);
 
     GNode convNode = es::CompliantNodeBuilder(graph)
-        .OpType("DepthwiseConv2D").Name("acceptance_p03_conv")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                         .OpType("DepthwiseConv2D")
+                         .Name("acceptance_p03_conv")
+                         .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
-        GRAPH_SUCCESS);
+              GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
     std::vector<int64_t> strides{1, 1, 1, 1};
     std::vector<int64_t> pads{1, 1, 1, 1};
@@ -4967,13 +4581,12 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternDepthwiseBiasAddVariabl
     ASSERT_EQ(convNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
 
     GNode biasAddNode = es::CompliantNodeBuilder(graph)
-        .OpType("BiasAdd").Name("acceptance_p03_biasadd")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                            .OpType("BiasAdd")
+                            .Name("acceptance_p03_biasadd")
+                            .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                          {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                            .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                            .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, biasAddNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, biasNode, 0, biasAddNode, 1), GRAPH_SUCCESS);
     ASSERT_EQ(biasAddNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
@@ -4989,7 +4602,7 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternDepthwiseBiasAddVariabl
     int32_t convCount = 0;
     int32_t addCount = 0;
     GNode fusedConv;
-    for (const auto &node : graphPtr->GetAllNodes()) {
+    for (const auto& node : graphPtr->GetAllNodes()) {
         AscendString type;
         ASSERT_EQ(node.GetType(type), GRAPH_SUCCESS);
         if (type == "DepthwiseConv2D") {
@@ -5036,31 +4649,34 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternConv3dAddConstFuses)
     auto graph = graphBuilder.GetCGraphBuilder()->GetGraph();
 
     GNode filterNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const").Name("acceptance_p04_filter")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                           .OpType("Const")
+                           .Name("acceptance_p04_filter")
+                           .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                           .Build();
     ASSERT_EQ(filterNode.UpdateOutputDesc(0, filterDesc), GRAPH_SUCCESS);
     std::vector<uint8_t> filterBytes(4U * 16U * sizeof(float), 0U);
     Tensor filterValue(filterDesc, filterBytes);
     ASSERT_EQ(filterNode.SetAttr("value", filterValue), GRAPH_SUCCESS);
     GNode biasNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const").Name("acceptance_p04_bias")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                         .OpType("Const")
+                         .Name("acceptance_p04_bias")
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(biasNode.UpdateOutputDesc(0, biasDesc), GRAPH_SUCCESS);
     std::vector<uint8_t> biasBytes(4U * sizeof(float), 0U);
     Tensor biasValue(biasDesc, biasBytes);
     ASSERT_EQ(biasNode.SetAttr("value", biasValue), GRAPH_SUCCESS);
 
     GNode convNode = es::CompliantNodeBuilder(graph)
-        .OpType("Conv3D").Name("acceptance_p04_conv")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                         .OpType("Conv3D")
+                         .Name("acceptance_p04_conv")
+                         .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
-        GRAPH_SUCCESS);
+              GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
     std::vector<int64_t> strides{1, 1, 1, 1, 1};
     std::vector<int64_t> pads{0, 0, 0, 0, 0, 0};
@@ -5071,12 +4687,12 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternConv3dAddConstFuses)
     ASSERT_EQ(convNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
 
     GNode addNode = es::CompliantNodeBuilder(graph)
-        .OpType("Add").Name("acceptance_p04_add")
-        .IrDefInputs({
-            {"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                        .OpType("Add")
+                        .Name("acceptance_p04_add")
+                        .IrDefInputs({{"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                      {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                        .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, addNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, biasNode, 0, addNode, 1), GRAPH_SUCCESS);
     ASSERT_EQ(addNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
@@ -5092,7 +4708,7 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternConv3dAddConstFuses)
     int32_t convCount = 0;
     int32_t addCount = 0;
     GNode fusedConv;
-    for (const auto &node : graphPtr->GetAllNodes()) {
+    for (const auto& node : graphPtr->GetAllNodes()) {
         AscendString type;
         ASSERT_EQ(node.GetType(type), GRAPH_SUCCESS);
         if (type == "Conv3D") {
@@ -5139,31 +4755,34 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternConv3dBiasAddConstFuses
     auto graph = graphBuilder.GetCGraphBuilder()->GetGraph();
 
     GNode filterNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const").Name("acceptance_p05_filter")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                           .OpType("Const")
+                           .Name("acceptance_p05_filter")
+                           .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                           .Build();
     ASSERT_EQ(filterNode.UpdateOutputDesc(0, filterDesc), GRAPH_SUCCESS);
     std::vector<uint8_t> filterBytes(4U * 16U * sizeof(float), 0U);
     Tensor filterValue(filterDesc, filterBytes);
     ASSERT_EQ(filterNode.SetAttr("value", filterValue), GRAPH_SUCCESS);
     GNode biasNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const").Name("acceptance_p05_bias")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                         .OpType("Const")
+                         .Name("acceptance_p05_bias")
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(biasNode.UpdateOutputDesc(0, biasDesc), GRAPH_SUCCESS);
     std::vector<uint8_t> biasBytes(4U * sizeof(float), 0U);
     Tensor biasValue(biasDesc, biasBytes);
     ASSERT_EQ(biasNode.SetAttr("value", biasValue), GRAPH_SUCCESS);
 
     GNode convNode = es::CompliantNodeBuilder(graph)
-        .OpType("Conv3D").Name("acceptance_p05_conv")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                         .OpType("Conv3D")
+                         .Name("acceptance_p05_conv")
+                         .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
-        GRAPH_SUCCESS);
+              GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
     std::vector<int64_t> strides{1, 1, 1, 1, 1};
     std::vector<int64_t> pads{0, 0, 0, 0, 0, 0};
@@ -5174,13 +4793,12 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternConv3dBiasAddConstFuses
     ASSERT_EQ(convNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
 
     GNode biasAddNode = es::CompliantNodeBuilder(graph)
-        .OpType("BiasAdd").Name("acceptance_p05_biasadd")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                            .OpType("BiasAdd")
+                            .Name("acceptance_p05_biasadd")
+                            .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                          {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                            .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                            .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, biasAddNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, biasNode, 0, biasAddNode, 1), GRAPH_SUCCESS);
     ASSERT_EQ(biasAddNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
@@ -5196,7 +4814,7 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternConv3dBiasAddConstFuses
     int32_t convCount = 0;
     int32_t addCount = 0;
     GNode fusedConv;
-    for (const auto &node : graphPtr->GetAllNodes()) {
+    for (const auto& node : graphPtr->GetAllNodes()) {
         AscendString type;
         ASSERT_EQ(node.GetType(type), GRAPH_SUCCESS);
         if (type == "Conv3D") {
@@ -5245,31 +4863,34 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternRSingleFuses)
     auto graph = graphBuilder.GetCGraphBuilder()->GetGraph();
 
     GNode filterNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const").Name("acceptance_p06_filter")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                           .OpType("Const")
+                           .Name("acceptance_p06_filter")
+                           .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                           .Build();
     ASSERT_EQ(filterNode.UpdateOutputDesc(0, filterDesc), GRAPH_SUCCESS);
     std::vector<uint8_t> filterBytes(16U * sizeof(float), 0U);
     Tensor filterValue(filterDesc, filterBytes);
     ASSERT_EQ(filterNode.SetAttr("value", filterValue), GRAPH_SUCCESS);
     GNode biasNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const").Name("acceptance_p06_bias")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                         .OpType("Const")
+                         .Name("acceptance_p06_bias")
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(biasNode.UpdateOutputDesc(0, biasDesc), GRAPH_SUCCESS);
     std::vector<uint8_t> biasBytes(4U * sizeof(float), 0U);
     Tensor biasValue(biasDesc, biasBytes);
     ASSERT_EQ(biasNode.SetAttr("value", biasValue), GRAPH_SUCCESS);
 
     GNode convNode = es::CompliantNodeBuilder(graph)
-        .OpType("Conv3D").Name("acceptance_p06_conv")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                         .OpType("Conv3D")
+                         .Name("acceptance_p06_conv")
+                         .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
-        GRAPH_SUCCESS);
+              GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
     std::vector<int64_t> strides{1, 1, 1, 1, 1};
     std::vector<int64_t> pads{0, 0, 0, 0, 0, 0};
@@ -5280,25 +4901,24 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternRSingleFuses)
     ASSERT_EQ(convNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
 
     GNode reshapeNode = es::CompliantNodeBuilder(graph)
-        .OpType("Reshape").Name("acceptance_p06_reshape")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                            .OpType("Reshape")
+                            .Name("acceptance_p06_reshape")
+                            .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                          {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                            .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                            .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, biasNode, 0, reshapeNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *shape.GetProducer(), shape.GetProducerOutIndex(), reshapeNode, 1),
-        GRAPH_SUCCESS);
+              GRAPH_SUCCESS);
     ASSERT_EQ(reshapeNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
 
     GNode addNode = es::CompliantNodeBuilder(graph)
-        .OpType("Add").Name("acceptance_p06_add")
-        .IrDefInputs({
-            {"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                        .OpType("Add")
+                        .Name("acceptance_p06_add")
+                        .IrDefInputs({{"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                      {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                        .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, addNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, reshapeNode, 0, addNode, 1), GRAPH_SUCCESS);
     ASSERT_EQ(addNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
@@ -5315,7 +4935,7 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternRSingleFuses)
     int32_t addCount = 0;
     int32_t reshapeCount = 0;
     GNode fusedConv;
-    for (const auto &node : graphPtr->GetAllNodes()) {
+    for (const auto& node : graphPtr->GetAllNodes()) {
         AscendString type;
         ASSERT_EQ(node.GetType(type), GRAPH_SUCCESS);
         if (type == "Conv3D") {
@@ -5367,31 +4987,34 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternRDoubleFusesAndKeepsByp
     auto graph = graphBuilder.GetCGraphBuilder()->GetGraph();
 
     GNode filterNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const").Name("acceptance_p07_filter")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                           .OpType("Const")
+                           .Name("acceptance_p07_filter")
+                           .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                           .Build();
     ASSERT_EQ(filterNode.UpdateOutputDesc(0, filterDesc), GRAPH_SUCCESS);
     std::vector<uint8_t> filterBytes(16U * sizeof(float), 0U);
     Tensor filterValue(filterDesc, filterBytes);
     ASSERT_EQ(filterNode.SetAttr("value", filterValue), GRAPH_SUCCESS);
     GNode biasNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const").Name("acceptance_p07_bias")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                         .OpType("Const")
+                         .Name("acceptance_p07_bias")
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(biasNode.UpdateOutputDesc(0, biasDesc), GRAPH_SUCCESS);
     std::vector<uint8_t> biasBytes(4U * sizeof(float), 0U);
     Tensor biasValue(biasDesc, biasBytes);
     ASSERT_EQ(biasNode.SetAttr("value", biasValue), GRAPH_SUCCESS);
 
     GNode convNode = es::CompliantNodeBuilder(graph)
-        .OpType("Conv3D").Name("acceptance_p07_conv")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                         .OpType("Conv3D")
+                         .Name("acceptance_p07_conv")
+                         .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
-        GRAPH_SUCCESS);
+              GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
     std::vector<int64_t> strides{1, 1, 1, 1, 1};
     std::vector<int64_t> pads{0, 0, 0, 0, 0, 0};
@@ -5402,38 +5025,38 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternRDoubleFusesAndKeepsByp
     ASSERT_EQ(convNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
 
     GNode reshapeNode = es::CompliantNodeBuilder(graph)
-        .OpType("Reshape").Name("acceptance_p07_reshape")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                            .OpType("Reshape")
+                            .Name("acceptance_p07_reshape")
+                            .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                          {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                            .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                            .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, biasNode, 0, reshapeNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *shape.GetProducer(), shape.GetProducerOutIndex(), reshapeNode, 1),
-        GRAPH_SUCCESS);
+              GRAPH_SUCCESS);
     ASSERT_EQ(reshapeNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
 
     GNode addNode = es::CompliantNodeBuilder(graph)
-        .OpType("Add").Name("acceptance_p07_add")
-        .IrDefInputs({
-            {"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                        .OpType("Add")
+                        .Name("acceptance_p07_add")
+                        .IrDefInputs({{"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                      {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                        .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, addNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, reshapeNode, 0, addNode, 1), GRAPH_SUCCESS);
     ASSERT_EQ(addNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
     auto addOutput = es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(addNode, 0));
 
     GNode identityNode = es::CompliantNodeBuilder(graph)
-        .OpType("Identity").Name("acceptance_p07_identity")
-        .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                             .OpType("Identity")
+                             .Name("acceptance_p07_identity")
+                             .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                             .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                             .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, reshapeNode, 0, identityNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(identityNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
-    auto identityOutput = es::EsTensorHolder(
-        graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(identityNode, 0));
+    auto identityOutput = es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(identityNode, 0));
 
     std::shared_ptr<Graph> graphPtr = graphBuilder.BuildAndReset({addOutput, identityOutput});
     ASSERT_NE(graphPtr, nullptr);
@@ -5447,7 +5070,7 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternRDoubleFusesAndKeepsByp
     int32_t reshapeCount = 0;
     GNode fusedConv;
     GNode targetReshape;
-    for (const auto &node : graphPtr->GetAllNodes()) {
+    for (const auto& node : graphPtr->GetAllNodes()) {
         AscendString type;
         ASSERT_EQ(node.GetType(type), GRAPH_SUCCESS);
         if (type == "Conv3D") {
@@ -5504,30 +5127,28 @@ TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyVariableAddNon
     auto graph = graphBuilder.GetCGraphBuilder()->GetGraph();
 
     GNode filterNode = es::CompliantNodeBuilder(graph)
-        .OpType("Variable")
-        .Name("acceptance_l09_filter")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                           .OpType("Variable")
+                           .Name("acceptance_l09_filter")
+                           .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                           .Build();
     ASSERT_EQ(filterNode.UpdateOutputDesc(0, filterDesc), GRAPH_SUCCESS);
     GNode biasNode = es::CompliantNodeBuilder(graph)
-        .OpType("Variable")
-        .Name("acceptance_l09_bias")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                         .OpType("Variable")
+                         .Name("acceptance_l09_bias")
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(biasNode.UpdateOutputDesc(0, biasDesc), GRAPH_SUCCESS);
 
     GNode convNode = es::CompliantNodeBuilder(graph)
-        .OpType("Conv2D")
-        .Name("acceptance_l09_conv")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                         .OpType("Conv2D")
+                         .Name("acceptance_l09_conv")
+                         .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
-        GRAPH_SUCCESS);
+              GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
     std::vector<int64_t> strides{1, 2, 2, 1};
     std::vector<int64_t> pads{1, 1, 1, 1};
@@ -5538,14 +5159,12 @@ TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyVariableAddNon
     ASSERT_EQ(convNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
 
     GNode addNode = es::CompliantNodeBuilder(graph)
-        .OpType("Add")
-        .Name("acceptance_l09_add")
-        .IrDefInputs({
-            {"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                        .OpType("Add")
+                        .Name("acceptance_l09_add")
+                        .IrDefInputs({{"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                      {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                        .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, addNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, biasNode, 0, addNode, 1), GRAPH_SUCCESS);
     ASSERT_EQ(addNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
@@ -5560,7 +5179,7 @@ TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyVariableAddNon
 
     int32_t convCount = 0;
     int32_t addCount = 0;
-    for (const auto &node : graphPtr->GetAllNodes()) {
+    for (const auto& node : graphPtr->GetAllNodes()) {
         AscendString type;
         ASSERT_EQ(node.GetType(type), GRAPH_SUCCESS);
         if (type == "Conv2D") {
@@ -5604,37 +5223,42 @@ TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyConvWithBiasNo
     auto graph = graphBuilder.GetCGraphBuilder()->GetGraph();
 
     GNode filterNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const").Name("acceptance_l10_filter")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                           .OpType("Const")
+                           .Name("acceptance_l10_filter")
+                           .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                           .Build();
     ASSERT_EQ(filterNode.UpdateOutputDesc(0, filterDesc), GRAPH_SUCCESS);
     std::vector<uint8_t> filterBytes(64U * 64U * sizeof(float), 0U);
     Tensor filterValue(filterDesc, filterBytes);
     ASSERT_EQ(filterNode.SetAttr("value", filterValue), GRAPH_SUCCESS);
     GNode convBiasNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const").Name("acceptance_l10_conv_bias")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                             .OpType("Const")
+                             .Name("acceptance_l10_conv_bias")
+                             .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                             .Build();
     ASSERT_EQ(convBiasNode.UpdateOutputDesc(0, biasDesc), GRAPH_SUCCESS);
     std::vector<uint8_t> biasBytes(64U * sizeof(float), 0U);
     Tensor convBiasValue(biasDesc, biasBytes);
     ASSERT_EQ(convBiasNode.SetAttr("value", convBiasValue), GRAPH_SUCCESS);
     GNode addBiasNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const").Name("acceptance_l10_add_bias")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                            .OpType("Const")
+                            .Name("acceptance_l10_add_bias")
+                            .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                            .Build();
     ASSERT_EQ(addBiasNode.UpdateOutputDesc(0, biasDesc), GRAPH_SUCCESS);
     Tensor addBiasValue(biasDesc, biasBytes);
     ASSERT_EQ(addBiasNode.SetAttr("value", addBiasValue), GRAPH_SUCCESS);
 
     GNode convNode = es::CompliantNodeBuilder(graph)
-        .OpType("Conv2D").Name("acceptance_l10_conv")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                         .OpType("Conv2D")
+                         .Name("acceptance_l10_conv")
+                         .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
-        GRAPH_SUCCESS);
+              GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convBiasNode, 0, convNode, 2), GRAPH_SUCCESS);
     std::vector<int64_t> strides{1, 2, 2, 1};
@@ -5646,13 +5270,12 @@ TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyConvWithBiasNo
     ASSERT_EQ(convNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
 
     GNode biasAddNode = es::CompliantNodeBuilder(graph)
-        .OpType("BiasAdd").Name("acceptance_l10_biasadd")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                            .OpType("BiasAdd")
+                            .Name("acceptance_l10_biasadd")
+                            .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                          {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                            .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                            .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, biasAddNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, addBiasNode, 0, biasAddNode, 1), GRAPH_SUCCESS);
     ASSERT_EQ(biasAddNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
@@ -5667,7 +5290,7 @@ TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyConvWithBiasNo
 
     int32_t convCount = 0;
     int32_t addCount = 0;
-    for (const auto &node : graphPtr->GetAllNodes()) {
+    for (const auto& node : graphPtr->GetAllNodes()) {
         AscendString type;
         ASSERT_EQ(node.GetType(type), GRAPH_SUCCESS);
         convCount += (type == "Conv2D");
@@ -5712,16 +5335,20 @@ TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyReshapeDataBia
     auto graph = graphBuilder.GetCGraphBuilder()->GetGraph();
 
     GNode filterNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const").Name("acceptance_l11_filter")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                           .OpType("Const")
+                           .Name("acceptance_l11_filter")
+                           .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                           .Build();
     ASSERT_EQ(filterNode.UpdateOutputDesc(0, filterDesc), GRAPH_SUCCESS);
     std::vector<uint8_t> filterBytes(4U * 16U * sizeof(float), 0U);
     Tensor filterValue(filterDesc, filterBytes);
     ASSERT_EQ(filterNode.SetAttr("value", filterValue), GRAPH_SUCCESS);
 
     GNode shapeNode = es::CompliantNodeBuilder(graph)
-        .OpType("Const").Name("acceptance_l11_shape")
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                          .OpType("Const")
+                          .Name("acceptance_l11_shape")
+                          .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                          .Build();
     ASSERT_EQ(shapeNode.UpdateOutputDesc(0, shapeDesc), GRAPH_SUCCESS);
     const std::vector<int64_t> shapeValues{4, 4, 64, 64, 64};
     std::vector<uint8_t> shapeBytes(shapeValues.size() * sizeof(int64_t), 0U);
@@ -5730,16 +5357,15 @@ TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyReshapeDataBia
     ASSERT_EQ(shapeNode.SetAttr("value", shapeValue), GRAPH_SUCCESS);
 
     GNode convNode = es::CompliantNodeBuilder(graph)
-        .OpType("Conv3D").Name("acceptance_l11_conv3d")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
+                         .OpType("Conv3D")
+                         .Name("acceptance_l11_conv3d")
+                         .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                       {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+                         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
-        GRAPH_SUCCESS);
+              GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
     std::vector<int64_t> strides{1, 1, 1, 1, 1};
     std::vector<int64_t> pads{0, 0, 0, 0, 0, 0};
@@ -5750,25 +5376,25 @@ TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyReshapeDataBia
     ASSERT_EQ(convNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
 
     GNode reshapeNode = es::CompliantNodeBuilder(graph)
-        .OpType("Reshape").Name("acceptance_l11_reshape")
-        .IrDefInputs({
-            {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
-    ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *biasData.GetProducer(), biasData.GetProducerOutIndex(),
-        reshapeNode, 0), GRAPH_SUCCESS);
+                            .OpType("Reshape")
+                            .Name("acceptance_l11_reshape")
+                            .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                          {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                            .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                            .Build();
+    ASSERT_EQ(
+        es::AddEdgeAndUpdatePeerDesc(*graph, *biasData.GetProducer(), biasData.GetProducerOutIndex(), reshapeNode, 0),
+        GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, shapeNode, 0, reshapeNode, 1), GRAPH_SUCCESS);
     ASSERT_EQ(reshapeNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
 
     GNode addNode = es::CompliantNodeBuilder(graph)
-        .OpType("Add").Name("acceptance_l11_add")
-        .IrDefInputs({
-            {"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-            {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
-        })
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
+                        .OpType("Add")
+                        .Name("acceptance_l11_add")
+                        .IrDefInputs({{"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                      {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                        .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, addNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, reshapeNode, 0, addNode, 1), GRAPH_SUCCESS);
     ASSERT_EQ(addNode.UpdateOutputDesc(0, outputDesc), GRAPH_SUCCESS);
@@ -5784,7 +5410,7 @@ TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyReshapeDataBia
     int32_t convCount = 0;
     int32_t reshapeCount = 0;
     int32_t addCount = 0;
-    for (const auto &node : graphPtr->GetAllNodes()) {
+    for (const auto& node : graphPtr->GetAllNodes()) {
         AscendString type;
         ASSERT_EQ(node.GetType(type), GRAPH_SUCCESS);
         convCount += (type == "Conv3D");
