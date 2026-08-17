@@ -40,30 +40,10 @@ const std::vector<std::string> ADD_TYPES = {"Add", "BiasAdd"};
 
 } // namespace BiasaddConvFusion
 
-/**
- * @brief 将 Conv 与 Add/BiasAdd 融合为带 bias 输入的 Conv。
- * @details 该类按照 PatternFusionPass 的 Patterns、MeetRequirements 和 Replacement 三个阶段完成匹配、检查和替换。
- */
 class __attribute__((visibility("default"))) BiasaddConvFusionPass : public ge::fusion::PatternFusionPass {
 protected:
-    /**
-     * @brief 构造普通 Conv+Add/BiasAdd 模式和 R 模式的匹配模板。
-     * @return 返回可供 PatternFusionPass 逐一匹配的 Pattern 列表。
-     */
     std::vector<ge::fusion::PatternUniqPtr> Patterns() override;
-
-    /**
-     * @brief 只读检查匹配结果是否满足 BiasAdd-Conv 融合条件。
-     * @param[in] matchResult PatternFusionPass 提供的匹配结果。
-     * @return 满足融合条件返回 true，返回 false 时保留原图并跳过替换。
-     */
     bool MeetRequirements(const std::unique_ptr<ge::fusion::MatchResult>& matchResult) override;
-
-    /**
-     * @brief 根据匹配结果构造 BiasAdd-Conv 的替换图。
-     * @param[in] matchResult PatternFusionPass 提供的匹配结果。
-     * @return 构建完成的替换图。
-     */
     std::unique_ptr<ge::Graph> Replacement(const std::unique_ptr<ge::fusion::MatchResult>& matchResult) override;
 };
 

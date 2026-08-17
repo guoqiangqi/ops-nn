@@ -33,14 +33,6 @@ using namespace ConvFusionUtils;
 
 namespace {
 
-/**
- * @brief 判断节点的指定输入是否为 Const 候选。
- * @details 依次检查源节点类型：Const 直接返回 true；Data 类型再查看其父节点是否为 Const，
- *          或尝试读取 Const 数据。其余类型返回 false。
- * @param[in] consumer     被检查的消费者节点。
- * @param[in] inputIndex   输入端口索引。
- * @return 是 Const 候选返回 true，否则返回 false。
- */
 bool IsConstCandidate(const GNode &consumer, int32_t inputIndex)
 {
     const auto source = consumer.GetInDataNodesAndPortIndexs(inputIndex).first;
@@ -66,17 +58,6 @@ bool IsConstCandidate(const GNode &consumer, int32_t inputIndex)
     return status != GRAPH_NODE_WITHOUT_CONST_INPUT;
 }
 
-/**
- * @brief 将 Const bias 的原始 shape 归一化为一维。
- * @details 分两种情况处理：
- *          - 一维 shape：对 Conv2D/DepthwiseConv2D 校验通道维度与 Conv 输出 Cout 是否匹配。
- *          - 多维 shape：要求至少 4 个维度为 1，取最后一个非 1 维度作为归一化结果。
- * @param[in] convOutputDesc  Conv 输出的 TensorDesc，用于获取输出 shape 和 format。
- * @param[in] biasDesc        bias 的 TensorDesc，包含待归一化的原始 shape。
- * @param[in] convType        Conv 算子类型字符串。
- * @param[out] normalizedShape 归一化后的一维 shape。
- * @return 归一化成功返回 true，shape 不满足融合要求返回 false。
- */
 bool NormalizeConstShape(const TensorDesc &convOutputDesc, const TensorDesc &biasDesc,
     const AscendString &convType, std::vector<int64_t> &normalizedShape)
 {
@@ -97,8 +78,8 @@ bool NormalizeConstShape(const TensorDesc &convOutputDesc, const TensorDesc &bia
             } else {
                 return false;
             }
-            // 保留原因B：desc 不完整（format 已设而 origin shape 为空）时旧代码此处为无界索引，
-            // 越界判断与 Cout 条件合并表达。
+            // The bounds check also rejects incomplete descs (format set but origin shape empty),
+            // matching the legacy Cout mismatch rejection.
             if (channelIndex >= outputDims.size() || dims[0] != outputDims[channelIndex]) {
                 return false;
             }
@@ -125,32 +106,16 @@ bool NormalizeConstShape(const TensorDesc &convOutputDesc, const TensorDesc &bia
     return true;
 }
 
-/**
- * @brief 检查 Conv 是否已有 bias 输入。
- * @param[in] conv  待检查的 Conv 节点。
- * @return Conv 无 bias（可融合）返回 true，已有 bias 返回 false。
- */
 bool CheckExistingConvBias(const GNode &conv)
 {
     return conv.GetInDataNodesAndPortIndexs(BIAS_INPUT).first == nullptr;
 }
 
-/**
- * @brief 检查 Const 类型 bias 是否满足融合条件。
- * @details 读取 Const 数据，并通过 NormalizeConstShape 校验 shape、Cout 和 format
- *          是否符合融合要求。
- *          调用前提：bias 已在 MeetRequirements 分发处判定为 Const 候选。
- * @param[in] conv      Conv 节点，用于获取输出 desc。
- * @param[in] addNode   Add/BiasAdd 节点，bias 的消费者。
- * @param[in] convType  Conv 算子类型字符串。
- * @return 满足融合条件返回 true，否则返回 false。
- */
 bool CheckConstBias(const GNode &conv, const GNode &addNode, const AscendString &convType)
 {
     Tensor tensor;
     TensorDesc convOutputDesc;
-    // 保留原因A+B：旧代码对 weights 为空有同样拒绝；实际存在 Const 节点无 value payload
-    // 导致取数失败的场景（UT p0ConstMissingPayloadMustNotFuse）。
+    // A Const node may exist without a value payload; reject it like the legacy pass did.
     FUSION_PASS_CHECK(addNode.GetInputConstData(1, tensor) != GRAPH_SUCCESS,
         OP_LOGE(FUSION_NAME, "Get Const bias data failed."), return false);
     conv.GetOutputDesc(0, convOutputDesc);
@@ -160,14 +125,6 @@ bool CheckConstBias(const GNode &conv, const GNode &addNode, const AscendString 
     return true;
 }
 
-/**
- * @brief 检查 Placeholder（Data 类型非 Const）bias 是否满足融合条件。
- * @details 依次检查：非 Conv3D、直接 Data 类型、一维 shape 且维度已知。全部通过才允许融合。
- *          调用前提：bias 已在 MeetRequirements 分发处判定为非 Const 候选。
- * @param[in] addNode        Add/BiasAdd 节点。
- * @param[in] convType       Conv 算子类型字符串。
- * @return 满足融合条件返回 true，否则返回 false。
- */
 bool CheckPlaceholderBias(const GNode &addNode, const AscendString &convType)
 {
     const auto source = addNode.GetInDataNodesAndPortIndexs(1).first;
@@ -188,17 +145,9 @@ bool CheckPlaceholderBias(const GNode &addNode, const AscendString &convType)
     return true;
 }
 
-/**
- * @brief 检查 R 模式下 Reshape 路径的 bias 是否满足融合条件。
- * @details 验证 bias 输入（index 0）是 Const 候选、shape 输入（index 1）不是 Const 候选，
- *          读取 Const 数据，并检查 bias 维度为一维、dtype 为 FP16 或 FP32。
- * @param[in] reshape  Reshape 节点。
- * @return 满足融合条件返回 true，否则返回 false。
- */
 bool CheckReshapeBias(const GNode &reshape)
 {
     const auto biasSource = reshape.GetInDataNodesAndPortIndexs(0).first;
-    // 保留原因A：旧代码对 bias 输入 anchor 做过判空后再使用。
     FUSION_PASS_CHECK(biasSource == nullptr,
         OP_LOGD(FUSION_NAME, "Reshape bias source node is null, no fusion."), return false);
     FUSION_PASS_CHECK(!IsConstCandidate(reshape, 0),
@@ -208,12 +157,10 @@ bool CheckReshapeBias(const GNode &reshape)
     Tensor tensor;
     TensorDesc reshapeInputDesc;
     TensorDesc biasOutputDesc;
-    // 保留原因A+B：同 CheckConstBias，旧代码拒绝空 weights；Const 无 payload 场景实测可达。
     FUSION_PASS_CHECK(reshape.GetInputConstData(0, tensor) != GRAPH_SUCCESS,
         OP_LOGE(FUSION_NAME, "Get Reshape bias Const data failed."), return false);
     biasSource->GetOutputDesc(0, biasOutputDesc);
-    // 保留原因B：实际场景中存在输入合法但 GetInputDesc 失败或 shape 为空的情况，
-    // 此时回退读取 bias 源节点的输出 desc（UT p0RModeMissingReshapeOutputDescMustFuse）。
+    // Fall back to the bias source output desc when the reshape input desc is missing or empty.
     if (reshape.GetInputDesc(0, reshapeInputDesc) != GRAPH_SUCCESS ||
         reshapeInputDesc.GetShape().GetDims().empty()) {
         reshapeInputDesc = biasOutputDesc;
@@ -227,41 +174,21 @@ bool CheckReshapeBias(const GNode &reshape)
     return true;
 }
 
-/**
- * @brief 查询当前平台信息。
- * @param[out] platformInfo  输出的平台信息。
- * @return 查询成功返回 true，失败返回 false。
- */
 bool QueryPlatform(PlatformInfo &platformInfo)
 {
     OptionalInfo optionalInfo;
-    // 保留原因A：旧代码 CheckPlatform 对平台查询失败有同样检测。
     FUSION_PASS_CHECK(
         PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
         OP_LOGE(FUSION_NAME, "Get platform info failed."), return false);
     return true;
 }
 
-/**
- * @brief 判断当前平台是否支持 FixPipe（Intrinsic_fix_pipe_l0c2out）。
- * @param[in] platformInfo  平台信息。
- * @return 支持 FixPipe 返回 true，否则返回 false。
- */
 bool SupportsFixPipe(const PlatformInfo &platformInfo)
 {
     return platformInfo.ai_core_intrinsic_dtype_map.find(INTRINSIC_FIX_PIPE_L0C2OUT) !=
         platformInfo.ai_core_intrinsic_dtype_map.end();
 }
 
-/**
- * @brief 构建一个 Conv 类型的图节点（Pattern 和 Replacement 共用）。
- * @details 通过 CompliantNodeBuilder 定义 Conv 的 IR：2 个必需输入（x, filter）、
- *          1 个可选输入（bias）和 1 个输出（y）。
- * @param[in] graph  目标图指针。
- * @param[in] type   算子类型字符串（如 "Conv2D"、"Conv3D"）。
- * @param[in] name   节点名称。
- * @return 构建完成的 GNode。
- */
 GNode BuildConvNode(Graph *graph, const char_t *type, const char_t *name)
 {
     return es::CompliantNodeBuilder(graph)
@@ -273,12 +200,6 @@ GNode BuildConvNode(Graph *graph, const char_t *type, const char_t *name)
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
 }
 
-/**
- * @brief 构建一个 Add 或 BiasAdd 类型的图节点（Pattern 用）。
- * @param[in] graph  目标图指针。
- * @param[in] type   "BiasAdd" 构建 BiasAdd 节点，其他构建 Add 节点。
- * @return 构建完成的 GNode。
- */
 GNode BuildAddNode(Graph *graph, const std::string &type)
 {
     if (type == "BiasAdd") {
@@ -295,12 +216,6 @@ GNode BuildAddNode(Graph *graph, const std::string &type)
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
 }
 
-/**
- * @brief 构建一个 Reshape 类型的图节点（Pattern 和 Replacement 共用）。
- * @param[in] graph  目标图指针。
- * @param[in] name   节点名称。
- * @return 构建完成的 GNode。
- */
 GNode BuildReshapeNode(Graph *graph, const std::string &name)
 {
     return es::CompliantNodeBuilder(graph)
@@ -310,14 +225,6 @@ GNode BuildReshapeNode(Graph *graph, const std::string &name)
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
 }
 
-/**
- * @brief 在 Pattern 图中构建 Conv 节点并连接 x、filter 输入边。
- * @param[in,out] builder  ES 图构建器，用于获取底层 Graph。
- * @param[in] x            x 输入的 TensorHolder。
- * @param[in] filter       filter 输入的 TensorHolder。
- * @param[in] type         Conv 算子类型字符串。
- * @return Conv 输出端口的 TensorHolder。
- */
 es::EsTensorHolder BuildPatternConv(es::EsGraphBuilder &builder, const es::EsTensorHolder &x,
     const es::EsTensorHolder &filter, const std::string &type)
 {
@@ -329,14 +236,6 @@ es::EsTensorHolder BuildPatternConv(es::EsGraphBuilder &builder, const es::EsTen
     return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(conv, 0));
 }
 
-/**
- * @brief 构建普通模式（Conv + Add/BiasAdd）的匹配 Pattern。
- * @details 创建 x、filter、bias 三个输入，构建 Conv 节点连接 x 和 filter，
- *          构建 Add/BiasAdd 节点连接 Conv 输出和 bias，最终捕获 Conv 和 Add 输出节点。
- * @param[in] convType  Conv 算子类型字符串。
- * @param[in] addType   "Add" 或 "BiasAdd"。
- * @return 构建完成的 Pattern。
- */
 PatternUniqPtr MakeOrdinaryPattern(const std::string &convType, const std::string &addType)
 {
     es::EsGraphBuilder builder((std::string(FUSION_NAME) + "_" + convType + "_" + addType).c_str());
@@ -356,14 +255,6 @@ PatternUniqPtr MakeOrdinaryPattern(const std::string &convType, const std::strin
     return pattern;
 }
 
-/**
- * @brief 构建 R 模式（Conv3D + Reshape + Add）的匹配 Pattern。
- * @details 创建 x、filter、bias、shape 四个输入，构建 Conv3D → Reshape → Add 拓扑。
- *          - 单输出模式：仅捕获 Add 输出。
- *          - 双输出模式：额外捕获 Reshape 输出，用于旁路场景。
- * @param[in] hasDualOutputs  是否为双输出模式。
- * @return 构建完成的 Pattern。
- */
 PatternUniqPtr MakeReshapePattern(bool hasDualOutputs)
 {
     const std::string name = std::string(FUSION_NAME) + "_Conv3D_Add_R_" +
@@ -395,15 +286,6 @@ PatternUniqPtr MakeReshapePattern(bool hasDualOutputs)
     return pattern;
 }
 
-/**
- * @brief 在替换图中构建旁路 Reshape 节点（R 双输出模式）。
- * @details 获取源 Reshape 输出 desc，构建目标 Reshape 节点，连接 bias 和 shape 边，
- *          传递源节点存在的属性，设置输出 desc，并将输出加入替换图输出列表。
- * @param[in,out] builder          ES 图构建器。
- * @param[in] source               源 Reshape 节点。
- * @param[in] boundaryTensors      边界输入 TensorHolder 列表（index 2=bias, 3=shape）。
- * @param[in,out] outputs          替换图输出列表，追加 Reshape 输出。
- */
 void BuildReshapeReplacement(es::EsGraphBuilder &builder, const GNode &source,
     const std::vector<es::EsTensorHolder> &boundaryTensors, std::vector<es::EsTensorHolder> &outputs)
 {
@@ -422,17 +304,6 @@ void BuildReshapeReplacement(es::EsGraphBuilder &builder, const GNode &source,
     outputs.emplace_back(builder.GetCGraphBuilder()->GetTensorHolderFromNode(target, 0));
 }
 
-/**
- * @brief 从匹配结果创建替换图的边界输入。
- * @details 遍历 SubgraphInput 列表，逐个读取匹配节点的输入 desc，
- *         并通过 builder.CreateInput 创建替换图对应的输入 TensorHolder。
- * @param[in] matchResult        匹配结果。
- * @param[in,out] builder        ES 图构建器。
- * @param[out] inputTensors      创建的输入 TensorHolder 列表。
- * @param[out] inputDescs        对应的 TensorDesc 列表。
- * @param[in] expectedInputCount 调用方按固定下标访问所需的最小边界输入数量。
- * @return 边界输入全部创建成功且数量不少于 expectedInputCount 返回 true，否则返回 false。
- */
 bool CreateReplacementInputs(const std::unique_ptr<MatchResult> &matchResult,
     es::EsGraphBuilder &builder, std::vector<es::EsTensorHolder> &inputTensors,
     std::vector<TensorDesc> &inputDescs, size_t expectedInputCount)
@@ -454,7 +325,7 @@ bool CreateReplacementInputs(const std::unique_ptr<MatchResult> &matchResult,
             (std::string("input_") + std::to_string(index)).c_str(), desc.GetDataType(), desc.GetFormat(),
             desc.GetShape().GetDims()));
     }
-    // 调用方按固定下标访问边界输入（普通模式最大下标 2，R 模式最大下标 3），此处统一校验数量防止越界。
+    // Callers access boundary inputs by fixed indices (max 2 ordinary mode, max 3 reshape mode).
     FUSION_PASS_CHECK(inputTensors.size() < expectedInputCount,
         OP_LOGE(FUSION_NAME, "Boundary input count %zu less than expected %zu.",
             inputTensors.size(), expectedInputCount),
@@ -462,16 +333,6 @@ bool CreateReplacementInputs(const std::unique_ptr<MatchResult> &matchResult,
     return true;
 }
 
-/**
- * @brief 获取替换阶段 bias 的归一化 shape（Replacement 内只计算一次）。
- * @details 若 bias 不是 Const 候选则直接返回（normalizedShape 为空）；
- *          否则读取 Const 数据，通过 NormalizeConstShape 计算归一化 shape。
- * @param[in] convOutputDesc 原始 Conv 的输出 desc。
- * @param[in] biasConsumer   bias 的消费者节点（Add 或 Reshape）。
- * @param[in] biasInputIndex bias 在消费者中的输入索引。
- * @param[in] convType       Conv 算子类型。
- * @param[out] normalizedShape 归一化的 bias shape。
- */
 void GetReplacementBiasShape(const TensorDesc &convOutputDesc, const GNode &biasConsumer, int32_t biasInputIndex,
     const AscendString &convType, std::vector<int64_t> &normalizedShape)
 {
@@ -483,19 +344,7 @@ void GetReplacementBiasShape(const TensorDesc &convOutputDesc, const GNode &bias
     NormalizeConstShape(convOutputDesc, tensor.GetTensorDesc(), convType, normalizedShape);
 }
 
-/**
- * @brief 归一化 bias 源节点输出 desc 并派生目标 Conv 的 bias 输入 desc。
- * @details 计算 bias 的归一化 shape（非 Const 候选时回退为源 desc 的原始 shape），
- *          将 shape 与 Add 输入 format 写回 bias 源节点的输出 desc（含副作用：
- *          UpdateOutputDesc 修改原图 bias 源节点），再以边界首输入的 origin format
- *          派生目标 Conv 的 bias 输入 desc。
- * @param[in] conv           原始 Conv 节点。
- * @param[in] addNode        Add/BiasAdd 节点，提供 format 参照。
- * @param[in] biasConsumer   bias 的消费者节点（Add 或 Reshape）。
- * @param[in] biasInputIndex bias 在消费者中的输入索引。
- * @param[in] firstInputDesc 替换图首个边界输入的 TensorDesc，提供 origin format。
- * @return 目标 Conv 的 bias 输入 TensorDesc。
- */
+// Note: also rewrites the bias source node's output desc in the original graph.
 TensorDesc PrepareTargetBiasDesc(const GNode &conv, const GNode &addNode,
     const GNode &biasConsumer, int32_t biasInputIndex, const TensorDesc &firstInputDesc)
 {
@@ -520,17 +369,6 @@ TensorDesc PrepareTargetBiasDesc(const GNode &conv, const GNode &addNode,
     return targetBiasDesc;
 }
 
-/**
- * @brief 在替换图中构建目标 Conv 节点并连接边界输入边。
- * @details 从源 Conv 获取类型和名称，构建目标 Conv，连接三条输入边，传递源节点存在的属性，
- *          并更新全部输入和输出 desc。
- * @param[in,out] graph          目标图。
- * @param[in] source             源 Conv 节点。
- * @param[in] boundaryTensors    边界输入 TensorHolder 列表。
- * @param[in] inputDescs         边界输入 TensorDesc 列表。
- * @param[in] targetBiasDesc     目标 Conv bias 输入 TensorDesc。
- * @return 构建完成的目标 Conv 节点。
- */
 GNode BuildTargetConv(Graph &graph, const GNode &source,
     const std::vector<es::EsTensorHolder> &boundaryTensors, const std::vector<TensorDesc> &inputDescs,
     const TensorDesc &targetBiasDesc)
@@ -569,16 +407,6 @@ GNode BuildTargetConv(Graph &graph, const GNode &source,
     return target;
 }
 
-/**
- * @brief 从匹配结果中读取模式信息和关键节点。
- * @details 根据 pattern 名称判断是否为 R 双输出/单输出模式，
- *          并通过 capture 索引获取 Conv 和 Add 节点。
- * @param[in] matchResult    匹配结果。
- * @param[out] hasDualOutputs 是否为 R 双输出模式。
- * @param[out] isReshapeMode  是否为 R 模式（含单输出和双输出）。
- * @param[out] conv           捕获的 Conv 节点。
- * @param[out] addNode        捕获的 Add 节点。
- */
 void ReadMatchInfo(const std::unique_ptr<MatchResult> &matchResult,
     bool &hasDualOutputs, bool &isReshapeMode, GNode &conv, GNode &addNode)
 {
@@ -596,13 +424,6 @@ void ReadMatchInfo(const std::unique_ptr<MatchResult> &matchResult,
 
 } // namespace
 
-/**
- * @brief 构建全部融合匹配 Pattern。
- * @details 分两部分构建：
- *          - 普通模式：遍历 CONV_TYPES × ADD_TYPES 的笛卡尔积，每个组合构建一个 Conv+Add/BiasAdd pattern。
- *          - R 模式：构建单输出和双输出两个 Conv3D+Reshape+Add pattern。
- * @return Pattern 列表。
- */
 std::vector<PatternUniqPtr> BiasaddConvFusionPass::Patterns()
 {
     std::vector<PatternUniqPtr> patterns;
@@ -616,17 +437,6 @@ std::vector<PatternUniqPtr> BiasaddConvFusionPass::Patterns()
     return patterns;
 }
 
-/**
- * @brief 检查匹配结果是否满足融合条件。
- * @details 按以下顺序检查：
- *          - 1. Conv 不应已有 bias 输入；
- *          - 2. 查询平台信息；
- *          - 3. R 模式：调用 CheckReshapeBias 检查 Reshape 路径的 bias；
- *          - 4. 普通模式：Variable bias 仅允许 BiasAdd 融合；其余根据是否 Const 候选分发到
- *               CheckConstBias / CheckPlaceholderBias。
- * @param[in] matchResult  匹配结果。
- * @return 满足融合条件返回 true，不满足返回 false（保留原图）。
- */
 bool BiasaddConvFusionPass::MeetRequirements(const std::unique_ptr<MatchResult> &matchResult)
 {
     bool hasDualOutputs = false;
@@ -648,7 +458,6 @@ bool BiasaddConvFusionPass::MeetRequirements(const std::unique_ptr<MatchResult> 
     AscendString convType;
     conv.GetType(convType);
     const auto bias = addNode.GetInDataNodesAndPortIndexs(1).first;
-    // 保留原因A：旧代码对 bias 输入 anchor 做过判空后再使用。
     FUSION_PASS_CHECK(bias == nullptr,
         OP_LOGD(FUSION_NAME, "Bias source node is null, no fusion."), return false);
     AscendString biasType;
@@ -671,16 +480,6 @@ bool BiasaddConvFusionPass::MeetRequirements(const std::unique_ptr<MatchResult> 
     return false;
 }
 
-/**
- * @brief 构建融合替换图。
- * @details 执行流程分为四个阶段：
- *          - 1. 读取匹配信息，确定模式（普通/R 单输出/R 双输出），获取 Conv、Add、Reshape 节点；
- *          - 2. 创建替换图边界输入，并准备 bias 源节点和目标 Conv 的 desc；
- *          - 3. 构建目标 Conv，R 双输出模式下额外构建旁路 Reshape；
- *          - 4. 返回构建完成的替换图。
- * @param[in] matchResult  匹配结果。
- * @return 构建完成的替换图。
- */
 GraphUniqPtr BiasaddConvFusionPass::Replacement(const std::unique_ptr<MatchResult> &matchResult)
 {
     OP_LOGD(FUSION_NAME, "Begin to build BiasaddConv replacement.");
