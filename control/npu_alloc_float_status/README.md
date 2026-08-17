@@ -74,13 +74,9 @@
   </tr></thead>
 <tbody>
   <tr>
-    <td>aclnn调用</td>
-    <td><a href="./examples/test_aclnn_npu_alloc_float_status.cpp">test_aclnn_npu_alloc_float_status</a></td>
-    <td rowspan="2">参见<a href="../../docs/zh/invocation/quick_op_invocation.md">算子调用</a>完成算子编译和验证。</td>
-  </tr>
-  <tr>
     <td>图模式调用</td>
     <td><a href="./examples/test_geir_npu_alloc_float_status.cpp">test_geir_npu_alloc_float_status</a></td>
+    <td>参见<a href="../../docs/zh/invocation/quick_op_invocation.md">算子调用</a>完成算子编译和验证。</td>
   </tr>
 </tbody>
 </table>
