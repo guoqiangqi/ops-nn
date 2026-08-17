@@ -68,7 +68,7 @@ TEST_F(flat_quant_test, test_case_float16_1)
     tilingDatafromBin->N = 128;
 
     uint32_t blockDim = 1;
-    ICPU_SET_TILING_KEY(1);
+    ICPU_SET_TILING_KEY(0x00);
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
     ICPU_RUN_KF(flat_quant, blockDim, x, kronecker_p1, kronecker_p2, nullptr, out, quant_scale, workspace,
                 (uint8_t*)(tilingDatafromBin));
@@ -118,7 +118,7 @@ TEST_F(flat_quant_test, test_case_float16_2)
     tilingDatafromBin->N = 16;
 
     uint32_t blockDim = 8;
-    ICPU_SET_TILING_KEY(2);
+    ICPU_SET_TILING_KEY(0x20);
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
     ICPU_RUN_KF(flat_quant, blockDim, x, kronecker_p1, kronecker_p2, nullptr, out, quant_scale, workspace,
                 (uint8_t*)(tilingDatafromBin));
@@ -169,7 +169,7 @@ TEST_F(flat_quant_test, test_case_float16_3)
     tilingDatafromBin->N = 128;
 
     uint32_t blockDim = 1;
-    ICPU_SET_TILING_KEY(3);
+    ICPU_SET_TILING_KEY(0x40);
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
     ICPU_RUN_KF(flat_quant, blockDim, x, kronecker_p1, kronecker_p2, nullptr, out, quant_scale, workspace,
                 (uint8_t*)(tilingDatafromBin));
@@ -268,7 +268,7 @@ TEST_F(flat_quant_test, test_case_float16_4)
     tilingDatafromBin->matmulTilingR.singleBatchN = 1;
     tilingDatafromBin->matmulTilingR.transLength = 0;
     uint32_t blockDim = 1;
-    ICPU_SET_TILING_KEY(4);
+    ICPU_SET_TILING_KEY(0x02);
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
     ICPU_RUN_KF(flat_quant, blockDim, x, kronecker_p1, kronecker_p2, nullptr, out, quant_scale, workspace,
                 (uint8_t*)(tilingDatafromBin));
@@ -318,7 +318,7 @@ TEST_F(flat_quant_test, test_case_float16_5)
     tilingDatafromBin->N = 16;
 
     uint32_t blockDim = 1;
-    ICPU_SET_TILING_KEY(5);
+    ICPU_SET_TILING_KEY(0x60);
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
     ICPU_RUN_KF(flat_quant, blockDim, x, kronecker_p1, kronecker_p2, nullptr, out, quant_scale, workspace,
                 (uint8_t*)(tilingDatafromBin));
@@ -372,7 +372,7 @@ TEST_F(flat_quant_test, test_case_float16_6)
     tilingDatafromBin->N = 16;
 
     uint32_t blockDim = 1;
-    ICPU_SET_TILING_KEY(5);
+    ICPU_SET_TILING_KEY(0x60);
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
     ICPU_RUN_KF(flat_quant, blockDim, x, kronecker_p1, kronecker_p2, group_list, out, quant_scale, workspace,
                 (uint8_t*)(tilingDatafromBin));

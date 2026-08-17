@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
@@ -8,10 +8,6 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file flat_quant_tiling.cpp
- * \brief
- */
 #include "register/tilingdata_base.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
@@ -23,7 +19,6 @@
 #include "platform/soc_spec.h"
 
 namespace optiling {
-using namespace Ops::NN::OpTiling;
 
 constexpr uint8_t INPUT_TENSOR_NUM = 3;
 constexpr uint8_t INDEX_TWO = 2;
@@ -48,77 +43,23 @@ constexpr int32_t BASE_SIZE = 128;
 constexpr int32_t L1_SIZE = 512 * 1024;
 constexpr int32_t L0_SIZE = 64 * 1024;
 constexpr int32_t L0C_SIZE = 256 * 1024;
-constexpr int32_t GROUP_LIST_DENSE_DIM = 1;
-constexpr int32_t GROUP_LIST_SPARSE_DIM = 2;
-constexpr int32_t GROUP_LIST_SPARSE_TYPE = 2;
+constexpr int32_t GROUPLIST_DENSE_DIM = 1;
+constexpr int32_t GROUPLIST_SPARSE_DIM = 2;
+constexpr int32_t GROUPLIST_SPARSE_TYPE = 2;
 constexpr int32_t MAX_GROUP_LIST_SIZE = 1024;
 
 constexpr float ZERO_FLOAT = 0.0f;
 constexpr float ONE_FLOAT = 1.0f;
-constexpr float SIX_FLOAT = 6.0f;
-constexpr float TWELVE_FLOAT = 12.0f;
 
 constexpr uint8_t MM_BASE_MODE = 1;
 constexpr uint8_t MM_DOUBLE_MODE = 2;
 constexpr uint8_t MM_SPLIT_MODE = 3;
 constexpr uint8_t MM_HIGH_MODE = 4;
 constexpr uint8_t MM_ONE_MODE = 5;
-constexpr uint8_t MM_HIGH_MODE_ALIGN = 6;
 constexpr uint64_t WORK_SPACE_SIZE = 16 * 1024 * 1024;
-constexpr uint64_t WORK_SPACE_SIZE_APT = 48 * 1024 * 1024;
-
-class FlatQuantTiling {
-public:
-    explicit FlatQuantTiling(gert::TilingContext* context) : tilingContext_(context) {};
-    ge::graphStatus RunBigKernelTiling();
-
-private:
-    bool ValidateAll();
-    bool CheckShapes() const;
-    bool CheckClipRatio() const;
-    bool CheckGroupList();
-    bool CheckDstDtype(ge::DataType outDtype) const;
-    bool CheckDstTypeMax(ge::DataType outDtype) const;
-    void GetKernelMode(int64_t aivNum);
-    uint8_t DetermineMmMode(ge::DataType outDtype) const;
-    void CalculateWorkspace(int64_t aivNum, ge::DataType outDtype);
-    ge::graphStatus GetTCubeTiling();
-    ge::graphStatus InitializeInputsAndAttributes();
-    ge::graphStatus SetBasicTilingData();
-    ge::graphStatus CalculateIterBatch();
-    ge::graphStatus SetTilingContextAndSaveData();
-
-    template <typename T1, typename T2>
-    inline auto CeilA2B(T1 a, T2 b) const -> T1;
-
-private:
-    ge::DataType dataType_ = ge::DT_UNDEFINED;
-
-    gert::TilingContext* tilingContext_ = nullptr;
-    gert::Shape xShape_;
-    gert::Shape p1Shape_;
-    gert::Shape p2Shape_;
-    gert::Shape groupListShape_;
-
-    uint64_t mAlign_ = 0;
-    uint64_t nAlign_ = 0;
-    uint64_t iterBatch_ = 0;
-    int64_t groupNum_ = 0;
-
-    uint8_t mmMode_ = MM_BASE_MODE;
-    bool hasP2_ = true;
-    bool hasGroupList_ = false;
-
-    const float* clipRatio_ = nullptr;
-    const int64_t* dstDtype_ = nullptr;
-    const float* dstTypeMax_ = nullptr;
-    const int64_t* groupListType_ = nullptr;
-    FlatQuantTilingData tilingData_;
-};
 
 ge::graphStatus FlatQuantTiling::InitializeInputsAndAttributes()
 {
-    // 获取输入矩阵
     auto xTensor = tilingContext_->GetInputTensor(INDEX_ZERO);
     auto p1Tensor = tilingContext_->GetInputTensor(INDEX_ONE);
     auto p2Tensor = tilingContext_->GetInputTensor(INDEX_TWO);
@@ -128,7 +69,6 @@ ge::graphStatus FlatQuantTiling::InitializeInputsAndAttributes()
         return ge::GRAPH_FAILED;
     }
     hasGroupList_ = groupListTensor != nullptr;
-    // 获取输入的数据类型，输入Tensor的数据类型保持一致
     for (uint64_t i = 0; i < INPUT_TENSOR_NUM; i++) {
         auto temp = tilingContext_->GetInputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, temp);
@@ -138,7 +78,6 @@ ge::graphStatus FlatQuantTiling::InitializeInputsAndAttributes()
             return ge::GRAPH_FAILED;
         }
     }
-    // 获取输入的shape和属性
     auto xShape = tilingContext_->GetInputShape(INDEX_ZERO);
     auto p1Shape = tilingContext_->GetInputShape(INDEX_ONE);
     auto p2Shape = tilingContext_->GetInputShape(INDEX_TWO);
@@ -170,7 +109,6 @@ ge::graphStatus FlatQuantTiling::SetBasicTilingData()
     if (!ValidateAll()) {
         return ge::GRAPH_FAILED;
     }
-    // 设置基本的tiling数据
     tilingData_.set_hasP2(hasP2_ ? 1 : 0);
     tilingData_.set_groupNum(groupNum_);
     tilingData_.set_groupListType(*groupListType_);
@@ -178,7 +116,6 @@ ge::graphStatus FlatQuantTiling::SetBasicTilingData()
     tilingData_.set_M(xShape_.GetDim(INDEX_ONE));
     tilingData_.set_N(xShape_.GetDim(INDEX_TWO));
     tilingData_.set_clipRatio(*clipRatio_);
-    // 仅当dstTypeMax不为空时才设置相关字段，否则传默认值0
     if (dstTypeMax_ != nullptr) {
         tilingData_.set_dstTypeMax(*dstTypeMax_);
         tilingData_.set_invDstTypeMax(*dstTypeMax_ != ZERO_FLOAT ? ONE_FLOAT / *dstTypeMax_ : ZERO_FLOAT);
@@ -198,7 +135,6 @@ ge::graphStatus FlatQuantTiling::CalculateIterBatch()
     if (mmMode_ == MM_HIGH_MODE && GetTCubeTiling() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    // 计算迭代批次
     uint64_t p1Size = nAlign_ * nAlign_ * DATA_TYPE_SIZE;
     uint64_t p2Size = mAlign_ * mAlign_ * DATA_TYPE_SIZE;
     uint64_t xInputSize = mAlign_ * nAlign_ * DATA_TYPE_SIZE;
@@ -206,7 +142,7 @@ ge::graphStatus FlatQuantTiling::CalculateIterBatch()
     uint64_t iterBatchL1 = (L1_SIZE - p1Size - p2Size) / xInputSize / FACTOR_TWO;
     uint64_t iterBatchL0 = L0_SIZE / std::max(mAlign_, nAlign_) / BASE_K / DATA_TYPE_SIZE / FACTOR_TWO;
     uint64_t iterBatchL0C = L0C_SIZE / xL0CSize / FACTOR_TWO;
-    uint64_t iterBatchK = CeilA2B(xShape_.GetDim(INDEX_ZERO), aicNum); // 根据K计算的batch
+    uint64_t iterBatchK = CeilA2B(xShape_.GetDim(INDEX_ZERO), aicNum);
     iterBatch_ = std::max(std::min({iterBatchL1, iterBatchL0, iterBatchL0C, iterBatchK}), 1UL);
     tilingData_.set_iterBatch(iterBatch_);
     return ge::GRAPH_SUCCESS;
@@ -216,8 +152,7 @@ ge::graphStatus FlatQuantTiling::SetTilingContextAndSaveData()
 {
     auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
     tilingContext_->SetBlockDim(compileInfo->aicNum);
-    tilingContext_->SetTilingKey(mmMode_);
-    // 保存tiling数据
+    tilingContext_->SetTilingKey(tilingKey_.GetTilingKey());
     tilingData_.SaveToBuffer(tilingContext_->GetRawTilingData()->GetData(),
                              tilingContext_->GetRawTilingData()->GetCapacity());
     tilingContext_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
@@ -226,56 +161,57 @@ ge::graphStatus FlatQuantTiling::SetTilingContextAndSaveData()
 
 ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
 {
-    // 初始化输入和属性
     if (InitializeInputsAndAttributes() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    // 设置基本的tiling数据
     if (SetBasicTilingData() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    // 计算迭代批次
     if (CalculateIterBatch() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    // 设置tiling上下文并保存数据
     if (SetTilingContextAndSaveData() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
 }
 
-uint8_t FlatQuantTiling::DetermineMmMode(ge::DataType outDtype) const
+void FlatQuantTiling::DetermineMmMode(ge::DataType outDtype)
 {
     int64_t N = xShape_.GetDim(INDEX_TWO);
     int64_t M = xShape_.GetDim(INDEX_ONE);
     int64_t K = xShape_.GetDim(INDEX_ZERO);
 
-    if (outDtype == ge::DT_FLOAT4_E2M1) {
-        if ((N % CEIL_SIZE == 0) && (M % CEIL_SIZE == 0)) {
-            return MM_HIGH_MODE_ALIGN;
-        }
-        return MM_HIGH_MODE;
-    }
-
-    auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
-    if (compileInfo != nullptr && compileInfo->npuArch == NpuArch::DAV_3510) {
-        return MM_HIGH_MODE;
-    }
+    FlatQuantKernelType kernelType;
+    FlatQuantShapeMode shapeMode;
 
     if (M == 1 && N % NUM_EIGHT == 0) {
-        return MM_ONE_MODE;
+        kernelType = FlatQuantKernelType::BASIC;
+        shapeMode = FlatQuantShapeMode::ONE;
+        mmMode_ = MM_ONE_MODE;
+    } else if (mAlign_ <= BASE_SIZE / FACTOR_TWO && nAlign_ <= BASE_SIZE && K > 1) {
+        kernelType = FlatQuantKernelType::BASIC;
+        shapeMode = FlatQuantShapeMode::DOUBLE;
+        mmMode_ = MM_DOUBLE_MODE;
+    } else if (mAlign_ * mAlign_ + nAlign_ * nAlign_ + FACTOR_TWO * FACTOR_TWO * mAlign_ * nAlign_ >
+               L1_SIZE / BYTE_LEN_2) {
+        kernelType = FlatQuantKernelType::HIGH_API;
+        shapeMode = FlatQuantShapeMode::DEFAULT;
+        mmMode_ = MM_HIGH_MODE;
+    } else if (mAlign_ > BASE_SIZE || nAlign_ > BASE_SIZE) {
+        kernelType = FlatQuantKernelType::BASIC;
+        shapeMode = FlatQuantShapeMode::SPLIT;
+        mmMode_ = MM_SPLIT_MODE;
+    } else {
+        kernelType = FlatQuantKernelType::BASIC;
+        shapeMode = FlatQuantShapeMode::DEFAULT;
+        mmMode_ = MM_BASE_MODE;
     }
-    if (mAlign_ <= BASE_SIZE / FACTOR_TWO && nAlign_ <= BASE_SIZE && K > 1) {
-        return MM_DOUBLE_MODE;
-    }
-    if (mAlign_ * mAlign_ + nAlign_ * nAlign_ + FACTOR_TWO * FACTOR_TWO * mAlign_ * nAlign_ > L1_SIZE / BYTE_LEN_2) {
-        return MM_HIGH_MODE;
-    }
-    if (mAlign_ > BASE_SIZE || nAlign_ > BASE_SIZE) {
-        return MM_SPLIT_MODE;
-    }
-    return MM_BASE_MODE;
+
+    tilingKey_.SetVersion(FlatQuantVersion::ARCH22)
+        .SetKernelType(kernelType)
+        .SetOutDtype(FlatQuantOutDtype::INT4)
+        .SetShapeMode(shapeMode);
 }
 
 void FlatQuantTiling::CalculateWorkspace(int64_t aivNum, ge::DataType outDtype)
@@ -285,17 +221,6 @@ void FlatQuantTiling::CalculateWorkspace(int64_t aivNum, ge::DataType outDtype)
     int64_t K = xShape_.GetDim(INDEX_ZERO);
 
     size_t* workspaces = tilingContext_->GetWorkspaceSizes(WORKSPACE_NUM);
-
-    if (outDtype == ge::DT_FLOAT4_E2M1) {
-        auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
-        if (compileInfo != nullptr && compileInfo->npuArch == NpuArch::DAV_3510) {
-            int64_t useAivNum = CeilA2B(K, K_PER_VEC) <= aivNum ? CeilA2B(K, K_PER_VEC) : aivNum;
-            workspaces[0] = useAivNum *
-                                (K_PER_VEC * M * N * BYTE_LEN_2 + FACTOR_TWO * K_PER_VEC * mAlign_ * N * BYTE_LEN_4) +
-                            WORK_SPACE_SIZE_APT;
-        }
-        return;
-    }
 
     int64_t alignedK = K;
     if (mmMode_ == MM_HIGH_MODE) {
@@ -317,8 +242,7 @@ void FlatQuantTiling::GetKernelMode(int64_t aivNum)
 {
     auto outDesc = tilingContext_->GetOutputDesc(INDEX_ZERO);
     auto outDtype = outDesc->GetDataType();
-
-    mmMode_ = DetermineMmMode(outDtype);
+    DetermineMmMode(outDtype);
     CalculateWorkspace(aivNum, outDtype);
 }
 
@@ -398,23 +322,18 @@ bool FlatQuantTiling::CheckGroupList()
 {
     groupNum_ = 0;
     auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
-    if (compileInfo != nullptr && compileInfo->npuArch == NpuArch::DAV_3510) {
-        OP_CHECK_IF(hasGroupList_ == true,
-                    OP_LOGE(tilingContext_->GetNodeName(), "For ascend950, group_list only support nullptr.."),
-                    return false);
-    }
     if (compileInfo != nullptr && compileInfo->npuArch == NpuArch::DAV_2201 && hasGroupList_) {
-        OP_CHECK_IF(*groupListType_ < 0 || *groupListType_ > GROUP_LIST_SPARSE_TYPE,
+        OP_CHECK_IF(*groupListType_ < 0 || *groupListType_ > GROUPLIST_SPARSE_TYPE,
                     OP_LOGE(tilingContext_->GetNodeName(), "group_list_type must be one of [0, 1, 2], got %ld.",
                             *groupListType_),
                     return false);
         OP_CHECK_IF(
-            *groupListType_ == GROUP_LIST_SPARSE_TYPE && (groupListShape_.GetDimNum() != GROUP_LIST_SPARSE_DIM ||
-                                                          groupListShape_.GetDim(INDEX_ONE) != GROUP_LIST_SPARSE_DIM),
+            *groupListType_ == GROUPLIST_SPARSE_TYPE && (groupListShape_.GetDimNum() != GROUPLIST_SPARSE_DIM ||
+                                                         groupListShape_.GetDim(INDEX_ONE) != GROUPLIST_SPARSE_DIM),
             OP_LOGE(tilingContext_->GetNodeName(), "group_list shape must be [G, 2] when group_list_type is 2."),
             return false);
         OP_CHECK_IF(
-            *groupListType_ != GROUP_LIST_SPARSE_TYPE && groupListShape_.GetDimNum() != GROUP_LIST_DENSE_DIM,
+            *groupListType_ != GROUPLIST_SPARSE_TYPE && groupListShape_.GetDimNum() != GROUPLIST_DENSE_DIM,
             OP_LOGE(tilingContext_->GetNodeName(), "group_list shape must be [G] when group_list_type is 0 or 1."),
             return false);
         groupNum_ = groupListShape_.GetDim(INDEX_ZERO);
@@ -428,22 +347,13 @@ bool FlatQuantTiling::CheckGroupList()
 
 bool FlatQuantTiling::CheckDstDtype(ge::DataType outDtype) const
 {
-    if (dstDtype_ != nullptr && outDtype == ge::DT_FLOAT4_E2M1) {
-        OP_CHECK_IF(*dstDtype_ != ge::DT_FLOAT4_E2M1,
-                    OP_LOGE(tilingContext_->GetNodeName(), "dst_dtype mismatch for FLOAT4 output."), return false);
-    }
+    (void)outDtype;
     return true;
 }
 
 bool FlatQuantTiling::CheckDstTypeMax(ge::DataType outDtype) const
 {
-    if (dstTypeMax_ != nullptr && outDtype == ge::DT_FLOAT4_E2M1) {
-        float localDstTypeMax = *dstTypeMax_;
-        OP_CHECK_IF(
-            localDstTypeMax != ZERO_FLOAT && (localDstTypeMax < SIX_FLOAT || localDstTypeMax > TWELVE_FLOAT),
-            OP_LOGE(tilingContext_->GetNodeName(), "dst_type_max[%f] must be 0 or in range [6, 12].", localDstTypeMax),
-            return false);
-    }
+    (void)outDtype;
     return true;
 }
 
@@ -505,11 +415,6 @@ static ge::graphStatus TilingPrepareTiling(gert::TilingParseContext* context)
             static_cast<int>(ascendcPlatform.GetSocVersion()), compileInfo->aicNum, compileInfo->aivNum);
     OP_CHECK_IF(compileInfo->aicNum <= 0, OP_LOGE(context->GetNodeName(), "FlatQuant is not supported for aicNum <=0 "),
                 return ge::GRAPH_FAILED);
-    if (compileInfo->npuArch == NpuArch::DAV_3510) {
-        OP_CHECK_IF(compileInfo->aivNum != (compileInfo->aicNum * 2), // aivNum must == aicNum*2
-                    OP_LOGE(context->GetNodeName(), "FlatQuantTiling is only supported for aivNum == aicNum*2 "),
-                    return ge::GRAPH_FAILED);
-    }
 
     return ge::GRAPH_SUCCESS;
 }
