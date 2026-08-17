@@ -205,6 +205,17 @@ ge::graphStatus UnsortedSegmentBaseTiling::GetShapeAttrsInfo()
                                                  (std::to_string(numSegmentsShape.GetDimNum()) + "D").c_str(), "1D"),
                     return ge::GRAPH_FAILED);
 
+    int64_t dataRank = static_cast<int64_t>(dataShape.GetDimNum());
+    int64_t segmentIdsRank = static_cast<int64_t>(segmentIdsShape.GetDimNum());
+    int64_t outputRank = static_cast<int64_t>(outputShape.GetDimNum());
+    OP_TILING_CHECK(outputRank != dataRank - segmentIdsRank + 1,
+                    OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                        context_->GetNodeName(), "y", Ops::Base::ToString(outputShape),
+                        "The rank of output y must be data_rank - segment_ids_rank + 1, but got data_rank=" +
+                            std::to_string(dataRank) + ", segment_ids_rank=" + std::to_string(segmentIdsRank) +
+                            ", output_rank=" + std::to_string(outputRank) + "."),
+                    return ge::GRAPH_FAILED);
+
     OP_TILING_CHECK(!ShapeStartsWith(dataShape, segmentIdsShape),
                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                         context_->GetNodeName(), "x and segment_ids",
