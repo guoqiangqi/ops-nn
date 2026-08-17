@@ -74,7 +74,7 @@ static ge::graphStatus InferShape4ChamferDistanceGrad(gert::InferShapeContext* c
         return ge::GRAPH_FAILED;
     }
 
-    OP_LOGD(context->GetNodeName(), "Runtime2.0 ChamferDistanceGrad InferShape start.");
+    OP_LOGD(context->GetNodeName(), "Enter InferShapeChamferDistanceGrad");
 
     const gert::Shape* xyz1Shape = context->GetInputShape(INDEX_XYZ1);
     const gert::Shape* xyz2Shape = context->GetInputShape(INDEX_XYZ2);

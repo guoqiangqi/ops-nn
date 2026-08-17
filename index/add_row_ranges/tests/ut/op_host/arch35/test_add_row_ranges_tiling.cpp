@@ -65,7 +65,7 @@ static const string kCompileInfoString = R"({
 
 TEST_F(AddRowRangesTilingTest, add_row_ranges_tiling_float32)
 {
-    dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);  // UT 编译环境无 dlog_setlevel 声明，与 layer_norm_grad 等存量用例一致注释
 
     gert::StorageShape xShape = {{7, 7}, {7, 7}};
     gert::StorageShape srcShape = {{11, 7}, {11, 7}};
@@ -136,12 +136,12 @@ TEST_F(AddRowRangesTilingTest, add_row_ranges_tiling_float32)
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
     EXPECT_EQ(to_string<int64_t>(tilingData->GetData(), tilingData->GetDataSize()), "49 47244640263 ");
-    dlog_setlevel(static_cast<int>(OP), 0, 1);
+    // dlog_setlevel(static_cast<int>(OP), 0, 1);  // 同上
 }
 
 TEST_F(AddRowRangesTilingTest, add_row_ranges_tiling_float16)
 {
-    dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);  // UT 编译环境无 dlog_setlevel 声明，与 layer_norm_grad 等存量用例一致注释
 
     gert::StorageShape xShape = {{16, 2049}, {16, 2049}};
     gert::StorageShape srcShape = {{16, 2049}, {16, 2049}};
@@ -212,5 +212,5 @@ TEST_F(AddRowRangesTilingTest, add_row_ranges_tiling_float16)
     auto tilingData = tiling_context->GetRawTilingData();
     ASSERT_NE(tilingData, nullptr);
     EXPECT_EQ(to_string<int64_t>(tilingData->GetData(), tilingData->GetDataSize()), "32784 68719478785 ");
-    dlog_setlevel(static_cast<int>(OP), 0, 1);
+    // dlog_setlevel(static_cast<int>(OP), 0, 1);  // 同上
 }

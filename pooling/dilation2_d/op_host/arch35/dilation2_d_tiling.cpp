@@ -420,6 +420,7 @@ static ge::graphStatus FillTilingData(gert::TilingContext* context, Dilation2DTi
 
 static ge::graphStatus Dilation2DTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context, "Enter TilingDilation2D");
     uint64_t ubSize;
     int64_t maxCoreNum;
     if (GetPlatformInfo(context, ubSize, maxCoreNum) != ge::GRAPH_SUCCESS) {
