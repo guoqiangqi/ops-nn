@@ -93,8 +93,6 @@
      - `activate_left=True`：$\text{grad\_x} = \text{concat}([\text{grad\_gate}, \text{grad\_up}], \text{dim})$
      - `activate_left=False`：$\text{grad\_x} = \text{concat}([\text{grad\_up}, \text{grad\_gate}], \text{dim})$
 
-  输出张量`grad_x`的维度与`x`完全一致。
-
 ## 函数原型
 
 ```python
