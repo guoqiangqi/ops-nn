@@ -19,6 +19,7 @@
 #include "../inc/platform.h"
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
+#include "pool_2d_copy_common.h"
 
 namespace Pool3D {
 using namespace AscendC;
@@ -223,23 +224,7 @@ __aicore__ inline void Pool3DNcdhwBigKernel<T, OP_TYPE>::CopyInMultiItems(int64_
 template <typename T, int32_t OP_TYPE>
 __aicore__ inline void Pool3DNcdhwBigKernel<T, OP_TYPE>::CopyResultToUb(int64_t curIdx)
 {
-    LocalTensor<T> uboutLocal = uBOutput_.Get<T>();
-    __ubuf__ T* dstAddr = (__ubuf__ T*)uboutLocal.GetPhyAddr() + curIdx;
-
-    LocalTensor<T> ubResult = ubLoopResult_.Get<T>();
-    __ubuf__ T* srcAddr = (__ubuf__ T*)ubResult.GetPhyAddr();
-
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<T> res;
-        MicroAPI::UnalignRegForLoad u0;
-        MicroAPI::LoadUnAlignPre(u0, srcAddr);
-        MicroAPI::LoadUnAlign(res, u0, srcAddr, ONE);
-
-        MicroAPI::UnalignRegForStore u1;
-        MicroAPI::StoreUnAlign(dstAddr, res, u1, ONE);
-        MicroAPI::StoreUnAlignPost(dstAddr, u1, 0);
-    }
+    PoolCommon::CopyResultToUbCommon<T>(uBOutput_, ubLoopResult_, curIdx);
 }
 
 template <typename T, int32_t OP_TYPE>

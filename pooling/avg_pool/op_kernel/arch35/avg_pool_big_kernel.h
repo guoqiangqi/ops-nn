@@ -18,6 +18,7 @@
 #include "op_kernel/platform_util.h"
 #include "op_kernel/math_util.h"
 #include "avg_pool_struct.h"
+#include "pool_2d_copy_common.h"
 
 namespace AvgPool {
 using namespace AscendC;
@@ -172,62 +173,21 @@ template <typename T>
 __aicore__ inline void AvgPoolBigKernel<T>::CopyInSingleRow(int64_t offset, int64_t blockLen)
 {
     LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-
-    DataCopyPadExtParams<T> padExtParams;
-    padExtParams.isPad = false;
-    padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = 0;
-    padExtParams.paddingValue = 0;
-
-    DataCopyExtParams extParams;
-    extParams.blockCount = 1;
-    extParams.blockLen = blockLen * sizeof(T);
-    extParams.srcStride = 0;
-    extParams.dstStride = 0;
-    DataCopyPad(xLocal, xGm_[offset], extParams, padExtParams);
+    PoolCommon::CopyInSingleRowCore(xGm_, xLocal, {offset, blockLen});
     inputQue_.EnQue(xLocal);
 }
 
 template <typename T>
 __aicore__ inline void AvgPoolBigKernel<T>::CopyInMultiRows(int64_t offset, int64_t blockLen, int64_t blockCount)
 {
-    LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-
-    DataCopyPadExtParams<T> padExtParams;
-    padExtParams.isPad = false;
-    padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = 0;
-    padExtParams.paddingValue = 0;
-
-    DataCopyExtParams extParams;
-    extParams.blockCount = blockCount;
-    extParams.blockLen = blockLen * sizeof(T);
-    extParams.srcStride = (tilingData_->wInDim - blockLen) * sizeof(T);
-    extParams.dstStride = 0;
-    DataCopyPad<T, PaddingMode::Compact>(xLocal, xGm_[offset], extParams, padExtParams);
-    inputQue_.EnQue(xLocal);
+    PoolCommon::CopyInMultiRowsNCHWCommon<T, true, true>(
+        inputQue_, xGm_, {offset, 1, blockCount, blockLen, 0, 1, tilingData_->wInDim, 0, tilingData_->hInDim, true});
 }
 
 template <typename T>
 __aicore__ inline void AvgPoolBigKernel<T>::CopyResultToUb(int64_t curIdx)
 {
-    LocalTensor<T> uboutLocal = uBOutput_.Get<T>();
-    __local_mem__ T* dstAddr = (__local_mem__ T*)uboutLocal.GetPhyAddr() + curIdx;
-
-    LocalTensor<T> ubResult = ubLoopResult_.Get<T>();
-    __local_mem__ T* srcAddr = (__local_mem__ T*)ubResult.GetPhyAddr();
-
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<T> res;
-        MicroAPI::UnalignReg u0;
-        MicroAPI::DataCopyUnAlignPre(u0, srcAddr);
-        MicroAPI::DataCopyUnAlign(res, u0, srcAddr, ONE);
-
-        MicroAPI::UnalignReg u1;
-        MicroAPI::DataCopyUnAlign(dstAddr, res, u1, ONE);
-        MicroAPI::DataCopyUnAlignPost(dstAddr, u1, 0);
-    }
+    PoolCommon::CopyResultToUbCommon<T>(uBOutput_, ubLoopResult_, curIdx);
 }
 
 template <typename T>
