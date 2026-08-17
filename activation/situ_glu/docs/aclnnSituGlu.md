@@ -304,18 +304,10 @@ aclnnStatus aclnnSituGlu(
 ## 约束说明
 
 - 确定性说明：aclnnSituGlu默认确定性实现。
-- 输入数据类型支持FLOAT（float32）、FLOAT16（fp16）、BFLOAT16（bf16），输出数据类型与输入保持一致；fp16/bf16输入时算子内部统一转为float32计算后再转回原数据类型。
-- 输入x在dim维度上的大小必须为偶数。
-- dim取值范围为[-x.dim(), x.dim()-1]。
-- 不支持非连续Tensor。
 
 ## 调用示例
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
-
-<!-- npu="950,A3,910b" id7 -->
-- <term>Ascend 950PR/Ascend 950DT</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：
-<!-- end id7 -->
 
 ```cpp
 #include <iostream>

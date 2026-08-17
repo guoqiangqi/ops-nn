@@ -46,52 +46,52 @@
 
 - 计算公式：
 
-  对给定的输入张量`x`，基于输入参数`dim`进行合轴，合轴后维度为`[pre, cut]`，其中`cut`必须为偶数。令`h = cut // 2`。
+  对给定的输入张量`x`，基于输入参数`dim`进行合轴，合轴后维度为`[pre, cut]`，其中`cut`必须为偶数。令`h = cut // 2`。已知前向输出梯度$\text{grad\_y}$（shape与前向输出`y`一致，即`dim`轴为`x`的一半），按以下步骤计算输入梯度`grad_x`：
 
-  根据`activate_left`对`x`进行前后切分得到`gate`与`up`（与前向一致）：
+  1. 根据`activate_left`对`x`进行前后切分得到`gate`与`up`（与前向一致，各shape为`[..., h]`）：
 
-  - `activate_left=True`（默认）：`gate = x[..., :h]`，`up = x[..., h:]`
-  - `activate_left=False`：`gate = x[..., h:]`，`up = x[..., :h]`
+     - `activate_left=True`（默认）：`gate = x[..., :h]`，`up = x[..., h:]`
+     - `activate_left=False`：`gate = x[..., h:]`，`up = x[..., :h]`
 
-  记前向中间量：
+  2. 计算前向中间量：
 
-  $$
-  t_g = \tanh\left(\frac{gate}{\beta}\right),\quad s_g = \text{sigmoid}(gate),\quad \text{situ\_a} = \beta \cdot t_g \cdot s_g
-  $$
+     $$
+     t_g = \tanh\left(\frac{gate}{\beta}\right),\quad s_g = \text{sigmoid}(gate),\quad \text{situ\_a} = \beta \cdot t_g \cdot s_g
+     $$
 
-  当`linear_beta > 0`时：
+     当`linear_beta > 0`时：
 
-  $$
-  t_u = \tanh\left(\frac{up}{linear\_beta}\right),\quad up' = linear\_beta \cdot t_u
-  $$
+     $$
+     t_u = \tanh\left(\frac{up}{linear\_beta}\right),\quad up' = linear\_beta \cdot t_u
+     $$
 
-  当`linear_beta <= 0`时，$up' = up$。前向输出为$y = \text{situ\_a} \cdot up'$。
+     当`linear_beta <= 0`时，$up' = up$。前向输出为$y = \text{situ\_a} \cdot up'$。
 
-  已知前向输出梯度$\text{grad\_y}$（shape与前向输出`y`一致，即`dim`轴为`x`的一半），反向各部分梯度为：
+  3. 乘积法则：
 
-  $$
-  \text{grad\_situ\_a} = \text{grad\_y} \cdot up'
-  $$
+     $$
+     \text{grad\_situ\_a} = \text{grad\_y} \cdot up'
+     $$
 
-  $$
-  \text{grad\_up'} = \text{grad\_y} \cdot \text{situ\_a}
-  $$
+     $$
+     \text{grad\_up'} = \text{grad\_y} \cdot \text{situ\_a}
+     $$
 
-  对`gate`求导：
+  4. gate梯度：
 
-  $$
-  \text{grad\_gate} = \text{grad\_situ\_a} \cdot s_g \cdot \left((1 - t_g^2) + \beta \cdot t_g \cdot (1 - s_g)\right)
-  $$
+     $$
+     \text{grad\_gate} = \text{grad\_situ\_a} \cdot s_g \cdot \left((1 - t_g^2) + \beta \cdot t_g \cdot (1 - s_g)\right)
+     $$
 
-  对`up`求导：
+  5. up梯度：
 
-  - `linear_beta > 0`时：$\text{grad\_up} = \text{grad\_up'} \cdot (1 - t_u^2)$
-  - `linear_beta <= 0`时：$\text{grad\_up} = \text{grad\_up'}$
+     - `linear_beta > 0`时：$\text{grad\_up} = \text{grad\_up'} \cdot (1 - t_u^2)$
+     - `linear_beta <= 0`时：$\text{grad\_up} = \text{grad\_up'}$
 
-  最后按`activate_left`拼回与`x`同形状的梯度：
+  6. 按`activate_left`将`grad_gate`、`grad_up`拼接为`grad_x`（shape与`x`一致）：
 
-  - `activate_left=True`：$\text{grad\_x} = \text{concat}([\text{grad\_gate}, \text{grad\_up}], \text{dim})$
-  - `activate_left=False`：$\text{grad\_x} = \text{concat}([\text{grad\_up}, \text{grad\_gate}], \text{dim})$
+     - `activate_left=True`：$\text{grad\_x} = \text{concat}([\text{grad\_gate}, \text{grad\_up}], \text{dim})$
+     - `activate_left=False`：$\text{grad\_x} = \text{concat}([\text{grad\_up}, \text{grad\_gate}], \text{dim})$
 
   输出张量`grad_x`的维度与`x`完全一致。
 
