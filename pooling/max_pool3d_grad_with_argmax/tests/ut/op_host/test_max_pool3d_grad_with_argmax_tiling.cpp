@@ -1069,10 +1069,10 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, MaxPool3DGradWithArgmax_tiling_simd_test_0
 // isPad=0, isOverlap=0; TrySplitAlignD/H fail, TrySplitAlignW succeeds with wOutputInner < wX → isCheckRange=1
 TEST_F(MaxPool3dGradWithArgmaxTiling, MaxPool3DGradWithArgmax_tiling_simd_test_0008_NCDHW)
 {
-    gert::StorageShape xShape = {{1, 4, 4, 4, 512}, {1, 4, 4, 4, 512}};
-    gert::StorageShape gradShape = {{1, 4, 1, 1, 255}, {1, 4, 1, 1, 255}};
-    gert::StorageShape argmaxShape = {{1, 4, 1, 1, 255}, {1, 4, 1, 1, 255}};
-    gert::StorageShape yShape = {{1, 4, 4, 4, 512}, {1, 4, 4, 4, 512}};
+    gert::StorageShape xShape = {{1, 4, 8, 8, 514}, {1, 4, 8, 8, 514}};
+    gert::StorageShape gradShape = {{1, 4, 3, 3, 256}, {1, 4, 3, 3, 256}};
+    gert::StorageShape argmaxShape = {{1, 4, 3, 3, 256}, {1, 4, 3, 3, 256}};
+    gert::StorageShape yShape = {{1, 4, 8, 8, 514}, {1, 4, 8, 8, 514}};
     std::vector<int64_t> ksize = {3, 3, 3};
     std::vector<int64_t> strides = {2, 2, 2};
     std::vector<int64_t> pads = {0, 0, 0};
