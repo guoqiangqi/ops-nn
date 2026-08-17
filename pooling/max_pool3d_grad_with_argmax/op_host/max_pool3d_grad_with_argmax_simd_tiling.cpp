@@ -362,14 +362,23 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::SearchBestTiling()
     }
     if (baseData.isPad == 0 && baseData.isOverlap == 0) {
         if (TrySplitAlignD()) {
+            if (splitData.dOutputInner < inputData.dX) {
+                splitData.isCheckRange = 1;
+            }
             return;
         }
 
         if (TrySplitAlignH()) {
+            if (splitData.hOutputInner < inputData.hX) {
+                splitData.isCheckRange = 1;
+            }
             return;
         }
 
         if (TrySplitAlignW()) {
+            if (splitData.wOutputInner < inputData.wX) {
+                splitData.isCheckRange = 1;
+            }
             return;
         }
     }
