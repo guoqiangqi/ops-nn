@@ -1201,23 +1201,6 @@ struct End {
         CrossCoreWaitTailForMix<Intf>(self);
 
         if ASCEND_IS_AIC_SCALAR {
-            if (self->ctx.tiling_->al1Pbuffer > 1) {
-                WaitFlag<HardEvent::MTE1_MTE2>(GetA1EventIdByFlag(!self->ctx.a1PingPongFlag_));
-            } else {
-                WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PING);
-            }
-            if (self->ctx.tiling_->bl1Pbuffer > 1) {
-                WaitFlag<HardEvent::MTE1_MTE2>(GetB1EventIdByFlag(!self->ctx.b1PingPongFlag_));
-            } else {
-                WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PING);
-            }
-
-            if (self->ctx.tiling_->cl0Pbuffer > 1) {
-                WaitFlag<HardEvent::FIX_M>(GetL0cEventIdByFlag(!self->ctx.l0cPingPongFlag_));
-            } else {
-                WaitFlag<HardEvent::FIX_M>(EVENT_ID_L0C_PING);
-            }
-
             if (unlikely(self->ctx.hasBias_ && self->ctx.tiling_->isBiasFullLoad)) {
                 WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
                 WaitFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
