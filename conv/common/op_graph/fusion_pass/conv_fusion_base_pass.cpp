@@ -12,6 +12,9 @@
 
 #include "es_nn_ops.h"
 #include "version/ge-compiler_version.h"
+#if GE_COMPILER_VERSION_NUM >= 90100000U
+#include "ge/fusion/graph_fuse_inspector_utils.h"
+#endif
 
 namespace ge {
 namespace fusion {
@@ -111,8 +114,12 @@ Status ConvFusionBasePass::Run(GraphPtr& graph, CustomPassContext& pass_context)
             OP_LOGD(fusionName, "structure not matched, skip.");
             continue;
         }
+#if GE_COMPILER_VERSION_NUM >= 90200000U
+        FUSION_PASS_CHECK(ReportMatch({node}, pass_context) != SUCCESS,
+                          OP_LOGE(fusionName, "ReportMatch for %s failed.", convDescInfo.nodeNameStr.c_str()),
+                          return FAILED);
+#endif
         FUSION_PASS_CHECK_NOLOG(!ConvFusionUtilsPass::GetConvDescInfo(node, convDescInfo), return FAILED);
-
         if (!MeetRequirements(node)) {
             OP_LOGD(fusionName, "%s is not meet requirements, skip.", convDescInfo.nodeNameStr.c_str());
             continue;
