@@ -489,4 +489,20 @@ bool MaxPoolGradWithArgmaxNHWCTilingCommon::CheckUBSize()
     DoBufferCalculate();
     return splitData.totalBufferSize <= baseData.availableUb;
 }
+
+static constexpr int64_t DATA_COPY_GATHER_INDEX_MAX = 65535;
+
+bool MaxPoolGradWithArgmaxNHWCTilingCommon::CheckDataCopyGatherIndexRange()
+{
+    // DataCopyGather/Scatter index is uint16, exceeding it accesses out of bound.
+    DoUBTiling();
+    int64_t outputIndexMax = splitData.outputBufferSize / FLOAT32_SIZE - 1;
+    int64_t indexMax = std::max(splitData.argmaxBufferSize / baseData.indexBytes - 1, outputIndexMax);
+    if (indexMax > DATA_COPY_GATHER_INDEX_MAX) {
+        OP_LOGD("MaxPoolGradWithArgmax", "DataCopyGather/Scatter index %ld exceeds uint16 range, template disabled",
+                indexMax);
+        return false;
+    }
+    return true;
+}
 } // namespace optiling

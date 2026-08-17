@@ -80,6 +80,7 @@ public:
     MaxPoolGradWithArgmaxNHWCSplitInfo GetSplitData();
     MaxPoolGradWithArgmaxNHWCBaseInfo GetBaseData();
     bool CheckUBSize();
+    bool CheckDataCopyGatherIndexRange();
 
 private:
     void DoUBTiling();

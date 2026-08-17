@@ -32,7 +32,12 @@ bool MaxPoolGradWithArgmaxV3NHWCTiling::IsCapable()
     }
 
     NHWCBase->InitializationVars(context_, &hardwareData);
-    return true;
+    uint16_t computeSizeArgmax = NHWCBase->GetBaseData().vRegSize / NHWCBase->GetBaseData().indexBytes;
+    if (computeSizeArgmax / inputData.cGrad < THRESHOLD) {
+        return true; // bigc kernel reads continuously, no DataCopyGather/Scatter
+    }
+    // merge kernels use DataCopyGather/Scatter whose index is uint16
+    return NHWCBase->CheckDataCopyGatherIndexRange();
 }
 
 uint64_t MaxPoolGradWithArgmaxV3NHWCTiling::GetTilingKey() const

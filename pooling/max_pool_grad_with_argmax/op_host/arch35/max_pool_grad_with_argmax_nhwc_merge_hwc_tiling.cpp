@@ -28,7 +28,7 @@ bool MaxPoolGradWithArgmaxMergeHWCTiling::IsCapable()
     if (inputData.inputFormat != ge::Format::FORMAT_NHWC || concurrencyCount < THRESHOLD_HWC) {
         return false;
     }
-    return NHWCBase->CheckUBSize();
+    return NHWCBase->CheckUBSize() && NHWCBase->CheckDataCopyGatherIndexRange();
 }
 
 uint64_t MaxPoolGradWithArgmaxMergeHWCTiling::GetTilingKey() const

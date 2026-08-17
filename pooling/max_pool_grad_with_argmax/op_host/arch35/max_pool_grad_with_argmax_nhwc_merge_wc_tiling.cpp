@@ -30,7 +30,7 @@ bool MaxPoolGradWithArgmaxNHWCMergeWcTiling::IsCapable()
     uint16_t computeSizeArgmax = NHWCBase->GetBaseData().vRegSize / NHWCBase->GetBaseData().indexBytes;
     uint16_t concurrencyCount = computeSizeArgmax / (inputData.cGrad * inputData.wGrad);
     if (concurrencyCount < THRESHOLD_WC) {
-        return NHWCBase->CheckUBSize();
+        return NHWCBase->CheckUBSize() && NHWCBase->CheckDataCopyGatherIndexRange();
     }
     return false;
 }

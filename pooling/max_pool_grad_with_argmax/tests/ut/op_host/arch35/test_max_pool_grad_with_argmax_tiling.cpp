@@ -10,6 +10,7 @@
 
 #include <iostream>
 #include <fstream>
+#include <string>
 #include <vector>
 #include <gtest/gtest.h>
 #include "kernel_run_context_facker.h"
@@ -34,15 +35,15 @@ protected:
 static void ExecuteTestCase(gert::StorageShape xShape, gert::StorageShape yShape, gert::StorageShape gradShape,
                             gert::StorageShape argmaxShape, std::vector<int64_t> ksize, std::vector<int64_t> strides,
                             std::string padding, ge::DataType dtype, ge::DataType dtypeIdx, bool include_batch_in_index,
-                            std::string data_format, uint64_t except_tilingkey)
+                            std::string data_format, uint64_t except_tilingkey, uint64_t ubSize = 245760)
 {
-    string compile_info_string = R"({
+    std::string compile_info_string = R"({
          "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                            "Intrinsic_fix_pipe_l0c2out": false,
                            "Intrinsic_data_move_l12ub": true,
                            "Intrinsic_data_move_l0c2ub": true,
                            "Intrinsic_data_move_out2l1_nd2nz": false,
-                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                           "UB_SIZE": )" + std::to_string(ubSize) + R"(, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                            "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
                            "CORE_NUM": 64}
                            })";
@@ -349,4 +350,50 @@ TEST_F(MaxPoolGradWithArgmaxTiling, MaxPoolGradWithArgmaxTiling_NHWC_Test600)
 
     ExecuteTestCase(xShape, yShape, gradShape, argmaxShape, ksize, strides, pads, dtype, dtypeIdx,
                     include_batch_in_index, data_format, except_tilingkey);
+}
+
+TEST_F(MaxPoolGradWithArgmaxTiling, MaxPoolGradWithArgmaxTiling_NHWC_GatherIndexOverflowInt32_Test802)
+{
+    // Large UB allows a single block to hold more than uint16 elements, DataCopyGather/Scatter
+    // index overflows. Merge templates must be rejected and fall back to SIMT (key 802).
+    gert::StorageShape xShape = {{512, 256, 256, 1}, {512, 256, 256, 1}};
+    gert::StorageShape yShape = xShape;
+    gert::StorageShape argmaxShape = {{512, 128, 128, 1}, {512, 128, 128, 1}};
+    gert::StorageShape gradShape = argmaxShape;
+
+    std::vector<int64_t> ksize = {1, 2, 2, 1};
+    std::vector<int64_t> strides = {1, 2, 2, 1};
+
+    std::string pads = "VALID";
+    ge::DataType dtype = ge::DT_FLOAT;
+    ge::DataType dtypeIdx = ge::DT_INT32;
+    bool include_batch_in_index = false;
+    std::string data_format = "NHWC";
+    uint64_t except_tilingkey = 802;
+    uint64_t ubSize = 64UL * 1024 * 1024;
+
+    ExecuteTestCase(xShape, yShape, gradShape, argmaxShape, ksize, strides, pads, dtype, dtypeIdx,
+                    include_batch_in_index, data_format, except_tilingkey, ubSize);
+}
+
+TEST_F(MaxPoolGradWithArgmaxTiling, MaxPoolGradWithArgmaxTiling_NHWC_GatherIndexOverflowInt64_Test802)
+{
+    gert::StorageShape xShape = {{512, 256, 256, 1}, {512, 256, 256, 1}};
+    gert::StorageShape yShape = xShape;
+    gert::StorageShape argmaxShape = {{512, 128, 128, 1}, {512, 128, 128, 1}};
+    gert::StorageShape gradShape = argmaxShape;
+
+    std::vector<int64_t> ksize = {1, 2, 2, 1};
+    std::vector<int64_t> strides = {1, 2, 2, 1};
+
+    std::string pads = "VALID";
+    ge::DataType dtype = ge::DT_FLOAT16;
+    ge::DataType dtypeIdx = ge::DT_INT64;
+    bool include_batch_in_index = false;
+    std::string data_format = "NHWC";
+    uint64_t except_tilingkey = 802;
+    uint64_t ubSize = 64UL * 1024 * 1024;
+
+    ExecuteTestCase(xShape, yShape, gradShape, argmaxShape, ksize, strides, pads, dtype, dtypeIdx,
+                    include_batch_in_index, data_format, except_tilingkey, ubSize);
 }
