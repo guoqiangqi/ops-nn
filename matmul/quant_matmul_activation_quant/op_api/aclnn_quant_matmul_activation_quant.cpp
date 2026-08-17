@@ -39,11 +39,16 @@ namespace {
 
 constexpr int IDX_0 = 0;
 
-static aclnnStatus PreProcessOriginalShape(const aclTensor* x1, const aclTensor* x1Scale, const aclTensor* x2Scale)
+static aclnnStatus PreProcessOriginalShape(const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale)
 {
     if (x1 != nullptr) {
         x1->SetOriginalShape(x1->GetViewShape());
         OP_LOGD("x1 original shape set to view shape.");
+    }
+
+    if (x2 != nullptr) {
+        x2->SetOriginalShape(x2->GetViewShape());
+        OP_LOGD("x2 original shape set to view shape.");
     }
 
     if (x1Scale != nullptr) {
@@ -157,12 +162,13 @@ static aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSizeCommon(
     }
 
     auto reformatedX1 = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x1);
+    auto reformatedX2 = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x2);
     params.x1 = reformatedX1;
+    params.x2 = reformatedX2;
     QuantMatmulActivationQuantAclnnCheck::TensorContiguousProcess(params.x1, params.transposeX1, executor);
+    QuantMatmulActivationQuantAclnnCheck::TensorContiguousProcess(params.x2, params.transposeX2, executor);
     MxScaleContiguousProcess(params.x1Scale, params.transposeX1, executor);
     MxScaleContiguousProcess(params.x2Scale, params.transposeX2, executor);
-
-    QuantMatmulActivationQuantAclnnCheck::TensorContiguousProcess(params.x2, params.transposeX2, executor);
 
     GetTranspose(params, params.transposeX1, params.transposeX2);
 
@@ -210,7 +216,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSize(
         transposeX2, groupSize, activationType,  y_dtype, quantMode,    roundMode, scaleAlg,  dstTypeMax};
 
     // Step 1: 设置original_shape（必须在Contiguous之前）
-    auto ret = PreProcessOriginalShape(params.x1, params.x1Scale, params.x2Scale);
+    auto ret = PreProcessOriginalShape(params.x1, params.x2, params.x1Scale, params.x2Scale);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     // 固定写法，创建OpExecutor
