@@ -14,6 +14,7 @@
  */
 #include "embedding_no_contiguous_tiling.h"
 #include "embedding_tiling_simt.h"
+#include "embedding_chip_detect.h"
 
 using Ops::NN::Optiling::TilingRegistry;
 namespace optiling {
@@ -34,8 +35,22 @@ static constexpr int64_t RATIO_THRES = 1;
 
 bool EmbeddingNoContiguousTiling::IsCapable()
 {
-    // TODO: 后续按芯片型号判断，当前临时返回false走连续SIMD测试
-    return false;
+    if (IsPcieChip()) {
+        return false;
+    }
+    auto xStorageShape = context_->GetInputShape(IN_X_IDX);
+    auto indicesStorageShape = context_->GetInputShape(IN_INDICES_IDX);
+    if (xStorageShape == nullptr || indicesStorageShape == nullptr) {
+        return false;
+    }
+    auto xShape = xStorageShape->GetStorageShape();
+    auto indicesShape = indicesStorageShape->GetStorageShape();
+    if (xShape.GetDimNum() != SUPPORT_DIM || indicesShape.GetDimNum() != SUPPORT_DIM) {
+        return false;
+    }
+    bool xIsView = context_->InputIsView(IN_X_IDX);
+    bool indicesIsView = context_->InputIsView(IN_INDICES_IDX);
+    return xIsView || indicesIsView;
 }
 
 ge::graphStatus EmbeddingNoContiguousTiling::GetPlatformInfo()

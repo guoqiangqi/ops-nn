@@ -29,6 +29,7 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "op_api/runtime2_util.h"
 #include "embedding_tiling_simd.h"
+#include "embedding_chip_detect.h"
 
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
@@ -60,7 +61,7 @@ public:
     }
 
 protected:
-    bool IsCapable() override { return true; }
+    bool IsCapable() override { return !IsPcieChip(); }
     // 1、获取平台信息比如CoreNum、UB/L1/L0C资源大小
     ge::graphStatus GetPlatformInfo() override;
     // 2、获取INPUT/OUTPUT/ATTR信息
