@@ -117,7 +117,7 @@ bool CheckConstBias(const GNode &conv, const GNode &addNode, const AscendString 
     TensorDesc convOutputDesc;
     // A Const node may exist without a value payload; reject it like the legacy pass did.
     FUSION_PASS_CHECK(addNode.GetInputConstData(1, tensor) != GRAPH_SUCCESS,
-        OP_LOGE(FUSION_NAME, "Get Const bias data failed."), return false);
+        OP_LOGD(FUSION_NAME, "Get Const bias data failed, no fusion."), return false);
     conv.GetOutputDesc(0, convOutputDesc);
     std::vector<int64_t> normalizedShape;
     FUSION_PASS_CHECK(!NormalizeConstShape(convOutputDesc, tensor.GetTensorDesc(), convType, normalizedShape),
@@ -158,7 +158,7 @@ bool CheckReshapeBias(const GNode &reshape)
     TensorDesc reshapeInputDesc;
     TensorDesc biasOutputDesc;
     FUSION_PASS_CHECK(reshape.GetInputConstData(0, tensor) != GRAPH_SUCCESS,
-        OP_LOGE(FUSION_NAME, "Get Reshape bias Const data failed."), return false);
+        OP_LOGD(FUSION_NAME, "Get Reshape bias Const data failed, no fusion."), return false);
     biasSource->GetOutputDesc(0, biasOutputDesc);
     // Fall back to the bias source output desc when the reshape input desc is missing or empty.
     if (reshape.GetInputDesc(0, reshapeInputDesc) != GRAPH_SUCCESS ||
@@ -179,7 +179,7 @@ bool QueryPlatform(PlatformInfo &platformInfo)
     OptionalInfo optionalInfo;
     FUSION_PASS_CHECK(
         PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
-        OP_LOGE(FUSION_NAME, "Get platform info failed."), return false);
+        OP_LOGD(FUSION_NAME, "Get platform info failed, no fusion."), return false);
     return true;
 }
 
