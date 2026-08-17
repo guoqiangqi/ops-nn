@@ -17,6 +17,8 @@
 #define AVG_POOL3D_COMMON_H_
 
 #include "kernel_operator.h"
+#include "../inc/kernel_utils.h"
+#include "pool_kernel_common.h"
 
 namespace AvgPool3d {
 using namespace AscendC;
@@ -34,7 +36,9 @@ __aicore__ inline int64_t Max(int64_t a, int64_t b) { return a > b ? a : b; }
 
 __aicore__ inline int64_t Min(int64_t a, int64_t b) { return a < b ? a : b; }
 
-__aicore__ inline int64_t CeilDiv(uint64_t a, uint64_t b) { return b == 0 ? a : (a + b - 1) / b; }
+using ops::CeilDiv;
+
+__aicore__ inline int64_t CeilDiv(uint64_t a, uint64_t b) { return ops::CeilDiv(a, b); }
 
 __aicore__ inline int64_t CeilValue(int64_t a, int64_t b) { return b == 0 ? a : (a + b - 1) / b * b; }
 
@@ -308,12 +312,7 @@ __aicore__ inline void MTE3ToSSync()
     WaitFlag<HardEvent::MTE3_S>(eventIDMTE3ToS);
 }
 
-__aicore__ inline void SToVSync()
-{
-    event_t eventIDSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-    SetFlag<HardEvent::S_V>(eventIDSToV);
-    WaitFlag<HardEvent::S_V>(eventIDSToV);
-}
+using PoolCommon::SToVSync;
 
 __aicore__ inline void MTE3ToVSync()
 {

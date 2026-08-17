@@ -16,6 +16,8 @@
 #ifndef AVG_POOL3D_GRAD_UTILS_H
 #define AVG_POOL3D_GRAD_UTILS_H
 
+#include "../inc/kernel_utils.h"
+
 namespace AvgPool3DGradUtils {
 using namespace AscendC;
 constexpr uint64_t TRANS_ADDR_LEN = 16;
@@ -27,7 +29,9 @@ __aicore__ inline int64_t min(int64_t a, int64_t b) { return a <= b ? a : b; }
 
 __aicore__ inline int64_t max(int64_t a, int64_t b) { return a >= b ? a : b; }
 
-__aicore__ inline uint64_t CeilDiv(uint64_t x, uint64_t y) { return y == 0 ? x : (x + y - 1) / y; }
+using ops::CeilDiv;
+
+__aicore__ inline uint64_t CeilDiv(uint64_t x, uint64_t y) { return ops::CeilDiv(x, y); }
 
 __aicore__ inline uint64_t FloorDiv(uint64_t x, uint64_t y) { return y == 0 ? x : (uint64_t)(x / y); }
 
