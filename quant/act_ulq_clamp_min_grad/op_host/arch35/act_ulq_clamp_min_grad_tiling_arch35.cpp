@@ -865,7 +865,10 @@ static ge::graphStatus FillEmptyTilingData(gert::TilingContext* context, const C
     td->postReduceUbSize = ctx.postReduceUbSize;
     td->cacheBufUbSize = kCacheBufBytes; // 保持一致（kernel empty 不读）
 
-    OP_LOGI(context, "ActULQClampMinGrad EMPTY_R: dtype=%d aTotal=%ld aUbFactor=%ld usedCoreNum=%d postRed=%ld",
+    OP_LOGI(context,
+            "ActULQClampMinGrad empty tensor detected (EMPTY_R): "
+            "output is 0-D scalar with value 0, dtype=%d, aTotal=%ld, "
+            "aUbFactor=%ld, usedCoreNum=%d, postReduceUbSize=%ld",
             static_cast<int>(ctx.dtype), ctx.aTotalEmpty, td->aUbFactor, td->usedCoreNum, td->postReduceUbSize);
     return ge::GRAPH_SUCCESS;
 }
@@ -873,14 +876,18 @@ static ge::graphStatus FillEmptyTilingData(gert::TilingContext* context, const C
 static ge::graphStatus HandleEmptyTensor(gert::TilingContext* context, Ctx& ctx)
 {
     ComputeEmptyRTiling(ctx);
-    OP_CHECK_IF(FillEmptyTilingData(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+    OP_CHECK_IF(FillEmptyTilingData(context, ctx) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "ActULQClampMinGrad HandleEmptyTensor: FillEmptyTilingData failed"),
+                return ge::GRAPH_FAILED);
 
     const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint64_t>(0U),  // templateType
                                                   static_cast<uint64_t>(1U)); // isEmptyTensor
     context->SetTilingKey(tilingKey);
     context->SetBlockDim(static_cast<uint32_t>(std::max(ctx.usedCoreNum, 1)));
 
-    OP_CHECK_IF(SetWorkspaceSize(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+    OP_CHECK_IF(SetWorkspaceSize(context, ctx) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "ActULQClampMinGrad HandleEmptyTensor: SetWorkspaceSize failed"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -893,8 +900,10 @@ static ge::graphStatus ActULQClampMinGradTilingFunc(gert::TilingContext* context
     OP_LOGD(context, "Begin ActULQClampMinGradTilingFunc");
     Ctx ctx;
 
-    OP_CHECK_IF(GetPlatformInfo(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
-    OP_CHECK_IF(GetShapeAndDtype(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetPlatformInfo(context, ctx) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo failed"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetShapeAndDtype(context, ctx) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetShapeAndDtype failed"),
+                return ge::GRAPH_FAILED);
 
     ClassifyEmptyTensor(ctx);
     if (ctx.emptyKind == EmptyKind::EMPTY_R) {
@@ -902,11 +911,14 @@ static ge::graphStatus ActULQClampMinGradTilingFunc(gert::TilingContext* context
     }
 
     BuildInitialAxisList(ctx);
-    OP_CHECK_IF(PreprocessPattern(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+    OP_CHECK_IF(PreprocessPattern(context, ctx) != ge::GRAPH_SUCCESS, OP_LOGE(context, "PreprocessPattern failed"),
+                return ge::GRAPH_FAILED);
 
     ComputeAUbFactor(ctx);
-    OP_CHECK_IF(ComputeRUbFactor(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
-    OP_CHECK_IF(ExpandAIfRFullyLoaded(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ComputeRUbFactor(context, ctx) != ge::GRAPH_SUCCESS, OP_LOGE(context, "ComputeRUbFactor failed"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ExpandAIfRFullyLoaded(context, ctx) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "ExpandAIfRFullyLoaded failed"), return ge::GRAPH_FAILED);
 
     ComputeFusedALoopSplit(ctx);
     ComputeRLoopCnt(ctx);
@@ -918,14 +930,16 @@ static ge::graphStatus ActULQClampMinGradTilingFunc(gert::TilingContext* context
     }
     ComputeUbSizes(ctx);
 
-    OP_CHECK_IF(FillAndLogTilingData(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+    OP_CHECK_IF(FillAndLogTilingData(context, ctx) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "FillAndLogTilingData failed"), return ge::GRAPH_FAILED);
 
     const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint64_t>(ctx.isGroup ? 1U : 0U), // templateType
                                                   static_cast<uint64_t>(0U));                   // isEmptyTensor
     context->SetTilingKey(tilingKey);
     context->SetBlockDim(static_cast<uint32_t>(std::max(ctx.usedCoreNum, 1)));
 
-    OP_CHECK_IF(SetWorkspaceSize(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
+    OP_CHECK_IF(SetWorkspaceSize(context, ctx) != ge::GRAPH_SUCCESS, OP_LOGE(context, "SetWorkspaceSize failed"),
+                return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

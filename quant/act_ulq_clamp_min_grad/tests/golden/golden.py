@@ -62,7 +62,8 @@ def act_ulq_clamp_min_grad_golden(y_grad, clamp_min_mask, x_clamped_loss, **kwar
 class _TorchActUlqClampMinGrad:
     def __call__(self, y_grad, clamp_min_mask, x_clamped_loss, **kwargs):
         del kwargs
-        mask_c = clamp_min_mask
+        out_dtype = y_grad.dtype
+        mask_c = clamp_min_mask.to(out_dtype)
         signal = torch.sub(torch.ones_like(mask_c), mask_c)
         result = torch.sum(torch.mul(y_grad, torch.sub(signal, x_clamped_loss)))
         return [result.reshape(1)]
