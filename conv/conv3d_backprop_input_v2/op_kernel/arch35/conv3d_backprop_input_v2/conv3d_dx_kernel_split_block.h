@@ -22,10 +22,12 @@ namespace AscendC {
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
           typename biasType, int biasFormat, uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
           uint8_t b1Condition = TPL_GM_TO_L1, bool enableC04Flag = false, typename scaleType = uint64_t,
-          int scaleFormat = FORMAT_MAX, typename y1Type = yType>
+          int scaleFormat = FORMAT_MAX, typename y1Type = yType, typename scale1Type = scaleType,
+          int scale1Format = scaleFormat>
 class Conv3dDxKsBlock : public Conv3dDxOswBlock<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat,
-                                                biasType, biasFormat, b2Condition, kernelSplitMode, groupMode,
-                                                b1Condition, enableC04Flag, scaleType, scaleFormat, y1Type> {
+                                                 biasType, biasFormat, b2Condition, kernelSplitMode, groupMode,
+                                                 b1Condition, enableC04Flag, scaleType, scaleFormat, y1Type,
+                                                 scale1Type, scale1Format> {
 public:
     __aicore__ inline Conv3dDxKsBlock(){};
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
@@ -65,12 +67,14 @@ public:
 
         if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             this->scaleGm_.SetGlobalBuffer((__gm__ scaleType*)scale);
-#ifdef DTYPE_Y1
-            if (scale1 != nullptr) {
-                this->scale1Gm_.SetGlobalBuffer((__gm__ scaleType*)scale1);
-            }
-#endif
         }
+#ifdef DTYPE_Y1
+        if constexpr (GetScaleFormat(scale1Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+            if (scale1 != nullptr) {
+                this->scale1Gm_.SetGlobalBuffer((__gm__ scale1Type*)scale1);
+            }
+        }
+#endif
 #ifdef DTYPE_Y1
         this->dedx_.Init(tilingData, this->hasBias_, this->hasSecondOutput_);
 #else
@@ -308,12 +312,14 @@ protected:
 
         if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             this->dedx_.SetScale(this->scaleGm_[this->offsetScale_]);
+        }
 #ifdef DTYPE_Y1
+        if constexpr (GetScaleFormat(scale1Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             if (this->hasSecondOutput_) {
                 this->dedx_.SetScale1(this->scale1Gm_[this->offsetScale_]);
             }
-#endif
         }
+#endif
     }
 
     __aicore__ inline void CalBasicBlockCoreForSplitH(uint64_t blockIdx, uint64_t blockNum)
