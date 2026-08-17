@@ -119,7 +119,7 @@
 
 ## 约束说明
 
-- 不支持非连续Tensor。
+- 支持非连续Tensor。
 - beta、linear_beta、activate_left、dim需与前向SituGlu调用时的取值一致，否则梯度结果不正确。
 
 ## 调用说明

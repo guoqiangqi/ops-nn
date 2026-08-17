@@ -151,7 +151,7 @@ aclnnStatus aclnnSituGluGrad(
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>x（aclTensor*）</td>
@@ -161,7 +161,7 @@ aclnnStatus aclnnSituGluGrad(
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>dim（int64_t）</td>
@@ -211,7 +211,7 @@ aclnnStatus aclnnSituGluGrad(
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
-      <td>×</td>
+      <td>√</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
