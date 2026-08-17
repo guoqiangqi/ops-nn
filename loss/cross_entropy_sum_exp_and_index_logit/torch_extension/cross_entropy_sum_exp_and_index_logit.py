@@ -19,7 +19,7 @@ class CrossEntropySumExpAndIndexLogitOpBuilder(OpBuilder):
         super().__init__("cross_entropy_sum_exp_and_index_logit")
 
     def sources(self):
-        return ["csrc/loss/cross_entropy_sum_exp_and_index_logit.cpp"]
+        return [self.resolve_source("cross_entropy_sum_exp_and_index_logit.cpp")]
 
     def schema(self):
         return (
