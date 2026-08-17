@@ -69,6 +69,12 @@ public:
         if (blockIdx >= blockDim) {
             return;
         }
+        PRINTF("[VecConv3dDx] core %u/%u enter, batch=%u, "
+               "gradOut=(%u,%u,%u,%u), gradIn=(%u,%u,%u,%u), kernel=(%u,%u,%u)",
+               blockIdx, blockDim, batch,
+               gradOutC, gradOutD, gradOutH, gradOutW,
+               gradInC, gradInD, gradInH, gradInW,
+               kernelD, kernelH, kernelW);
         // 行分区：gradInput 的 (n,ci,di,hi) 行扁平化后均分给各核。
         // 行内完整持有 (co,dk) 归约 → 无竞争；gradOutput 只读 → 无需 SyncAll。
         uint64_t totalRows = static_cast<uint64_t>(batch) * gradInC * gradInD * gradInH;
@@ -77,6 +83,8 @@ public:
         for (uint64_t r = start; r < end; r++) {
             ComputeRow(r);
         }
+
+        PRINTF("[VecConv3dDx] core %u/%u done", blockIdx, blockDim);
     }
 
 private:
