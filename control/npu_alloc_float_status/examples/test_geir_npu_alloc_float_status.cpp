@@ -177,9 +177,14 @@ int32_t GenOnesData(vector<int64_t> shapes, Tensor& input_tensor, TensorDesc& in
         printf("%s - ERROR - [XIR]: alloc data failed\n", GetTime().c_str());
         return FAILED;
     }
-    int32_t* pDataInt = reinterpret_cast<int32_t*>(pData);
-    for (size_t i = 0; i < size; ++i) {
-        *(pDataInt + i) = value;
+    // P4 修复：按 dtype 字节数写入，避免 int32 强转导致 1/2 字节 dtype 堆越界
+    if (GetDataTypeSize(data_type) == sizeof(int32_t)) {
+        int32_t* pDataInt = reinterpret_cast<int32_t*>(pData);
+        for (size_t i = 0; i < size; ++i) {
+            *(pDataInt + i) = value;
+        }
+    } else {
+        memset(pData, value, data_len);
     }
     input_tensor = Tensor(input_tensor_desc, pData, data_len);
     return SUCCESS;
