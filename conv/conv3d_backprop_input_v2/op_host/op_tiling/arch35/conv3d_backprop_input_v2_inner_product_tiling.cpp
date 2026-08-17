@@ -2007,7 +2007,6 @@ void Conv3DDXV2InnerProductTiling::PrintOpAttrs(const std::string& opName,
     if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2) {
         auto output_paddingShape = GetAttrVector(context_, OUTPUT_PADDING_INDEX, kConv3DbpDim, "output_padding");
         const auto offset = attrs->GetAttrPointer<int64_t>(OFFSET_X_INDEX);
-        OP_CHECK_IF(offset == nullptr, CUBE_INNER_ERR_REPORT(opName, "get offset_x attr fail."), return false);
         OP_LOGD(
             opName,
             "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, enable_hf32: %d, output_padding: %s, offset_x: %ld",
@@ -2018,8 +2017,6 @@ void Conv3DDXV2InnerProductTiling::PrintOpAttrs(const std::string& opName,
         const auto offset = attrs->GetAttrPointer<int64_t>(OFFSET_X_INDEX);
         const auto fusion_mode = attrs->GetAttrPointer<int64_t>(K_FUSION_MODE_CONV3D_TRANSPOSE_IDX);
         const auto y_quant_mode = attrs->GetAttrPointer<int64_t>(K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX);
-        OP_CHECK_IF(offset == nullptr || fusion_mode == nullptr || y_quant_mode == nullptr,
-            CUBE_INNER_ERR_REPORT(opName, "get offset/fusion_mode/y_quant_mode attr fail."), return false);
         OP_LOGD(opName,
                 "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, output_padding: %s, offset_x: %ld, "
                 "fusion_mode: %s, y_quant_mode: %s",
