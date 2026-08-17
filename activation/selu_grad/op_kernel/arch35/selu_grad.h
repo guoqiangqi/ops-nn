@@ -43,7 +43,7 @@ using namespace AscendC;
 constexpr float SCALE_F = 1.0507009873554804934193349852946f;
 constexpr float SCALE_ALPHA_PRODUCT_F = 1.7580993408473768599402175208123f;
 
-// canndev TBE 整数路径：int8/uint8 上浮到 FP16，int32 上浮到 FP32。
+// 整数计算类型：int8/uint8 上浮到 FP16，int32 上浮到 FP32。
 template <typename T>
 constexpr bool kIntegerTransit = std::is_same_v<T, int32_t> || std::is_same_v<T, int8_t> || std::is_same_v<T, uint8_t>;
 
@@ -184,7 +184,7 @@ struct SeluGradDirectKit {
     }
 };
 
-// 整数中转 Kit：严格复现 canndev TBE 的上浮精度与 f1628IntegerFlag=True 回铸语义。
+// 整数中转 Kit：按对应浮点精度计算，并使用 CAST_RINT 回铸原 dtype。
 template <typename T>
 struct SeluGradTransitKit {
     using ComputeT = std::conditional_t<std::is_same_v<T, int32_t>, float, half>;
@@ -411,7 +411,7 @@ private:
     Kit kit_;
 };
 
-// dtype 调度别名：float/half/bfloat16 走 Direct，整数按 canndev 精度走 Transit。
+// dtype 调度别名：float/half/bfloat16 走 Direct，整数按对应计算精度走 Transit。
 template <typename T>
 using SeluGradOneDimOp = SeluGradOneDim<
     T, std::conditional_t<kIntegerTransit<T>, SeluGradTransitKit<T>, SeluGradDirectKit<T>>>;
