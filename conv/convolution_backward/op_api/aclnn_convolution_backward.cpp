@@ -2326,9 +2326,10 @@ static bool Is1x1DwTransToMm(const ConvolutionBackwardInputTensor& inputTensor, 
         (*params.stride)[CONV3D_ATTR_W_IDX] != 1) {
         return false;
     }
-    // pad=0
-    if ((*params.padding)[CONV3D_ATTR_D_IDX] != 0 || (*params.padding)[CONV3D_ATTR_H_IDX] != 0 ||
-        (*params.padding)[CONV3D_ATTR_W_IDX] != 0) {
+    // pad=0 (3D padding 为 6 元素 [padD_head, padD_tail, padH_top, padH_bottom, padW_left, padW_right]，需全查)
+    if ((*params.padding)[CONV3D_PAD_HEAD_IDX] != 0 || (*params.padding)[CONV3D_PAD_TAIL_IDX] != 0 ||
+        (*params.padding)[CONV3D_PAD_TOP_IDX] != 0 || (*params.padding)[CONV3D_PAD_BOTTOM_IDX] != 0 ||
+        (*params.padding)[CONV3D_PAD_LEFT_IDX] != 0 || (*params.padding)[CONV3D_PAD_RIGHT_IDX] != 0) {
         return false;
     }
     // dilation=1
