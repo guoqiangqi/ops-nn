@@ -977,7 +977,8 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, MaxPool3DGradWithArgmax_tiling_simd_test_0
     int64_t index_dtype = 3;
     bool ceil_mode = false;
     std::string data_format = "NCDHW";
-    uint64_t except_tilingkey = 1;
+    // isPad=0, isOverlap=0; TrySplitAlignW succeeds with wOutputInner < wX → isCheckRange=1
+    uint64_t except_tilingkey = 1025;
     std::string expect = " ";
     ExecuteTestCase(xShape, gradShape, argmaxShape, yShape, ksize, strides, pads, dilation, dtype, index_dtype,
                     ceil_mode, data_format, except_tilingkey, expect);
@@ -1018,6 +1019,69 @@ TEST_F(MaxPool3dGradWithArgmaxTiling, MaxPool3DGradWithArgmax_tiling_simd_test_0
     bool ceil_mode = false;
     std::string data_format = "NCDHW";
     uint64_t except_tilingkey = 2049;
+    std::string expect = " ";
+    ExecuteTestCase(xShape, gradShape, argmaxShape, yShape, ksize, strides, pads, dilation, dtype, index_dtype,
+                    ceil_mode, data_format, except_tilingkey, expect);
+}
+
+// isPad=0, isOverlap=0; TrySplitAlignD succeeds with dOutputInner < dX → isCheckRange=1
+TEST_F(MaxPool3dGradWithArgmaxTiling, MaxPool3DGradWithArgmax_tiling_simd_test_0006_NCDHW)
+{
+    gert::StorageShape xShape = {{4, 4, 128, 16, 16}, {4, 4, 128, 16, 16}};
+    gert::StorageShape gradShape = {{4, 4, 63, 7, 7}, {4, 4, 63, 7, 7}};
+    gert::StorageShape argmaxShape = {{4, 4, 63, 7, 7}, {4, 4, 63, 7, 7}};
+    gert::StorageShape yShape = {{4, 4, 128, 16, 16}, {4, 4, 128, 16, 16}};
+    std::vector<int64_t> ksize = {3, 3, 3};
+    std::vector<int64_t> strides = {2, 2, 2};
+    std::vector<int64_t> pads = {0, 0, 0};
+    std::vector<int64_t> dilation = {1, 1, 1};
+    ge::DataType dtype = ge::DT_FLOAT;
+    int64_t index_dtype = 3;
+    bool ceil_mode = false;
+    std::string data_format = "NCDHW";
+    uint64_t except_tilingkey = 1025;
+    std::string expect = " ";
+    ExecuteTestCase(xShape, gradShape, argmaxShape, yShape, ksize, strides, pads, dilation, dtype, index_dtype,
+                    ceil_mode, data_format, except_tilingkey, expect);
+}
+
+// isPad=0, isOverlap=0; TrySplitAlignD fails, TrySplitAlignH succeeds with hOutputInner < hX → isCheckRange=1
+TEST_F(MaxPool3dGradWithArgmaxTiling, MaxPool3DGradWithArgmax_tiling_simd_test_0007_NCDHW)
+{
+    gert::StorageShape xShape = {{1, 2, 8, 128, 128}, {1, 2, 8, 128, 128}};
+    gert::StorageShape gradShape = {{1, 2, 3, 63, 63}, {1, 2, 3, 63, 63}};
+    gert::StorageShape argmaxShape = {{1, 2, 3, 63, 63}, {1, 2, 3, 63, 63}};
+    gert::StorageShape yShape = {{1, 2, 8, 128, 128}, {1, 2, 8, 128, 128}};
+    std::vector<int64_t> ksize = {3, 3, 3};
+    std::vector<int64_t> strides = {2, 2, 2};
+    std::vector<int64_t> pads = {0, 0, 0};
+    std::vector<int64_t> dilation = {1, 1, 1};
+    ge::DataType dtype = ge::DT_FLOAT;
+    int64_t index_dtype = 3;
+    bool ceil_mode = false;
+    std::string data_format = "NCDHW";
+    uint64_t except_tilingkey = 1025;
+    std::string expect = " ";
+    ExecuteTestCase(xShape, gradShape, argmaxShape, yShape, ksize, strides, pads, dilation, dtype, index_dtype,
+                    ceil_mode, data_format, except_tilingkey, expect);
+}
+
+// isPad=0, isOverlap=0; TrySplitAlignD/H fail, TrySplitAlignW succeeds with wOutputInner < wX → isCheckRange=1
+TEST_F(MaxPool3dGradWithArgmaxTiling, MaxPool3DGradWithArgmax_tiling_simd_test_0008_NCDHW)
+{
+    gert::StorageShape xShape = {{1, 4, 4, 4, 512}, {1, 4, 4, 4, 512}};
+    gert::StorageShape gradShape = {{1, 4, 1, 1, 255}, {1, 4, 1, 1, 255}};
+    gert::StorageShape argmaxShape = {{1, 4, 1, 1, 255}, {1, 4, 1, 1, 255}};
+    gert::StorageShape yShape = {{1, 4, 4, 4, 512}, {1, 4, 4, 4, 512}};
+    std::vector<int64_t> ksize = {3, 3, 3};
+    std::vector<int64_t> strides = {2, 2, 2};
+    std::vector<int64_t> pads = {0, 0, 0};
+    std::vector<int64_t> dilation = {1, 1, 1};
+    ge::DataType dtype = ge::DT_FLOAT;
+    int64_t index_dtype = 3;
+    bool ceil_mode = false;
+    std::string data_format = "NCDHW";
+    uint64_t except_tilingkey = 1025;
     std::string expect = " ";
     ExecuteTestCase(xShape, gradShape, argmaxShape, yShape, ksize, strides, pads, dilation, dtype, index_dtype,
                     ceil_mode, data_format, except_tilingkey, expect);
