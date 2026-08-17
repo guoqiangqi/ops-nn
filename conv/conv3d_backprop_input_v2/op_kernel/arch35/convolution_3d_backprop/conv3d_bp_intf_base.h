@@ -37,6 +37,7 @@ struct ConvBpIntf {
     using L0cT = typename Config::L0cT;
     using BiasT = typename Config::BiasT;
     using ScaleT = typename Config::ScaleT;
+    using Scale1T = typename Config::Scale1T;
     using IndexT = typename AscendC::Conditional<AscendC::IsSameType<SrcBT, float>::value, uint32_t, uint16_t>::type;
     using ContextData = typename Ext::ContextData;
 
@@ -97,7 +98,7 @@ public:
         }
     }
 
-    __aicore__ inline void SetScale1(const GlobalTensor<ScaleT>& scale)
+    __aicore__ inline void SetScale1(const GlobalTensor<Scale1T>& scale)
     {
 #ifdef DTYPE_Y1
         ctx.scale1Global_ = scale;
@@ -242,11 +243,18 @@ public:
                 VecPostProcess<sync>(output0, enAtomic);
             }
         }
-        if (Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
-            ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-            if ASCEND_IS_AIC_SCALAR {
-                ctx.scaleL1Que_.FreeTensor(ctx.scaleL1Buf_);
-                if (ctx.hasSecondOutput_) {
+        if ASCEND_IS_AIC_SCALAR {
+            if constexpr (Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+                if (ctx.tiling_->quantMode ==
+                    static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+                    ctx.scaleL1Que_.FreeTensor(ctx.scaleL1Buf_);
+                }
+            }
+            using Intf1 = Convolution3DBackprop::Output1Intf<ConvBpIntf<Config_, Impl>>;
+            if constexpr (Intf1::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+                if (ctx.hasSecondOutput_ && ctx.tiling_->quantMode1 ==
+                                                static_cast<uint8_t>(
+                                                    Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
                     ctx.scale1L1Que_.FreeTensor(ctx.scale1L1Buf_);
                 }
             }

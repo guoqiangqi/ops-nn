@@ -124,7 +124,8 @@ static __aicore__ inline void LoadL0c2Gm(Intf* self, const GlobalTensor<typename
     LocalTensor<typename Intf::L0cT> useC1Buf;
     L0CDeQue<Intf>(self, useC1Buf);
     SetEnAtomic<Intf>(self, enAtomic);
-    if (self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+    if (Convolution3DBackprop::GetOutputQuantMode<Intf>(self) ==
+        static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
         event_t eventId = static_cast<event_t>(self->ctx.pipe_.FetchEventID(HardEvent::MTE2_FIX));
         SetFlag<HardEvent::MTE2_FIX>(eventId);
         WaitFlag<HardEvent::MTE2_FIX>(eventId);
@@ -163,7 +164,14 @@ static __aicore__ inline void LoadL0c2GmDual(Intf* self, const GlobalTensor<type
     LocalTensor<typename Intf::L0cT> useC1Buf;
     L0CDeQue<Intf>(self, useC1Buf);
     SetEnAtomic<Intf>(self, enAtomic);
-    if (self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+    using Intf1 = Convolution3DBackprop::Output1Intf<Intf>;
+    const bool hasVectorScale =
+        Convolution3DBackprop::GetOutputQuantMode<Intf>(self) ==
+            static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT) ||
+        (self->ctx.hasSecondOutput_ && Convolution3DBackprop::GetOutputQuantMode<Intf1>(
+                                           reinterpret_cast<Intf1*>(self)) ==
+                                           static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT));
+    if (hasVectorScale) {
         event_t eventId = static_cast<event_t>(self->ctx.pipe_.FetchEventID(HardEvent::MTE2_FIX));
         SetFlag<HardEvent::MTE2_FIX>(eventId);
         WaitFlag<HardEvent::MTE2_FIX>(eventId);
@@ -176,7 +184,6 @@ static __aicore__ inline void LoadL0c2GmDual(Intf* self, const GlobalTensor<type
 #endif
     }
 
-    using Intf1 = Convolution3DBackprop::Output1Intf<Intf>;
     auto* self1 = reinterpret_cast<Intf1*>(self);
     auto scale0 = self->ctx.scaleGlobal_;
     auto scale0L1 = self->ctx.scaleL1Buf_;
