@@ -617,9 +617,11 @@ static const aclTensor* BuildDirectFusedMatMulGraph(const aclTensor* x, const ac
     auto mat2ReshapeOutput = mat2CastOut;
     bool ifKEqual1 = false;
     if (x->GetViewShape().GetDimNum() > DIM_LEN_MIN) {
+        // scale_add tiling currently does not support transposed x2. Keep the original x2 layout when N=1.
+        const bool enableNEqual1Transpose = !hasScaleInput;
         CHECK_RET(ProcessEqual1Cases(selfCastOut, mat2CastOut, mmOpInfo, contiguousBias, mmOpInfo.shapeInfo.transposeX1,
                                      mmOpInfo.shapeInfo.transposeX2, selfReshapeOutput, mat2ReshapeOutput, executor,
-                                     ifKEqual1) != -1,
+                                     ifKEqual1, enableNEqual1Transpose) != -1,
                   nullptr);
     } else {
         CHECK_RET(ProcessSpecialCases(selfCastOut, mat2CastOut, mmOpInfo, contiguousBias, selfReshapeOutput,
