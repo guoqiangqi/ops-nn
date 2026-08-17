@@ -43,8 +43,8 @@ static graphStatus DynamicQuantExecuteFunc(OpExecuteContext* host_api_ctx)
     auto group_index = host_api_ctx->GetOptionalInputTensor(INPUT_GROUP_INDEX);
 
     // execute opapi
-    auto api_ret =
-        CANN_OPS_OPB_SYN_EXEC_ACLNN(host_api_ctx, aclnnDynamicQuantV2, x, smooth_scales, group_index, y, scale);
+    auto api_ret = CANN_OPS_OPB_SYN_EXEC_ACLNN(host_api_ctx, aclnnDynamicQuantV2, x, smooth_scales, group_index, y,
+                                               scale);
     OP_CHECK_IF(api_ret != GRAPH_SUCCESS, OP_LOGE(host_api_ctx->GetNodeName(), "api_ret faild:%d", api_ret),
                 return GRAPH_FAILED);
 

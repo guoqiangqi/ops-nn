@@ -51,7 +51,7 @@ static graphStatus AscendQuantHostExecuteFunc(OpExecuteContext* host_api_ctx)
 
     OP_LOGD("aclnnFallback", "AscendQuantV2 fallback begin");
     auto api_ret = CANN_OPS_OPB_SYN_EXEC_ACLNN(host_api_ctx, aclnnAscendQuant, inputX, scale, offset, *sqrtMode,
-                                                roundMode, *dstDtype, output);
+                                               roundMode, *dstDtype, output);
 
     OP_CHECK_IF(api_ret != GRAPH_SUCCESS, OP_LOGE("aclnnfallback", "api_ret faild:%d", api_ret), return GRAPH_FAILED);
 
