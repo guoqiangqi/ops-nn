@@ -44,6 +44,9 @@ namespace {
 bool IsConstCandidate(const GNode &consumer, int32_t inputIndex)
 {
     const auto source = consumer.GetInDataNodesAndPortIndexs(inputIndex).first;
+    if (source == nullptr) {
+        return false;
+    }
     AscendString sourceType;
     source->GetType(sourceType);
     if (sourceType == "Const") {
@@ -423,19 +426,27 @@ void BuildReshapeReplacement(es::EsGraphBuilder &builder, const GNode &source,
  * @brief 从匹配结果创建替换图的边界输入。
  * @details 遍历 SubgraphInput 列表，逐个读取匹配节点的输入 desc，
  *         并通过 builder.CreateInput 创建替换图对应的输入 TensorHolder。
- * @param[in] matchResult     匹配结果。
- * @param[in,out] builder     ES 图构建器。
- * @param[out] inputTensors   创建的输入 TensorHolder 列表。
- * @param[out] inputDescs     对应的 TensorDesc 列表。
+ * @param[in] matchResult        匹配结果。
+ * @param[in,out] builder        ES 图构建器。
+ * @param[out] inputTensors      创建的输入 TensorHolder 列表。
+ * @param[out] inputDescs        对应的 TensorDesc 列表。
+ * @param[in] expectedInputCount 调用方按固定下标访问所需的最小边界输入数量。
+ * @return 边界输入全部创建成功且数量不少于 expectedInputCount 返回 true，否则返回 false。
  */
-void CreateReplacementInputs(const std::unique_ptr<MatchResult> &matchResult,
+bool CreateReplacementInputs(const std::unique_ptr<MatchResult> &matchResult,
     es::EsGraphBuilder &builder, std::vector<es::EsTensorHolder> &inputTensors,
-    std::vector<TensorDesc> &inputDescs)
+    std::vector<TensorDesc> &inputDescs, size_t expectedInputCount)
 {
     std::vector<SubgraphInput> boundaryInputs;
-    matchResult->ToSubgraphBoundary()->GetAllInputs(boundaryInputs);
+    const auto boundary = matchResult->ToSubgraphBoundary();
+    FUSION_PASS_CHECK(boundary == nullptr,
+        OP_LOGE(FUSION_NAME, "Get subgraph boundary failed."), return false);
+    boundary->GetAllInputs(boundaryInputs);
     for (size_t index = 0; index < boundaryInputs.size(); ++index) {
-        const auto matchedInput = boundaryInputs[index].GetAllInputs().at(0);
+        const auto matchedInputs = boundaryInputs[index].GetAllInputs();
+        FUSION_PASS_CHECK(matchedInputs.empty(),
+            OP_LOGE(FUSION_NAME, "Boundary input %zu has no matched input.", index), return false);
+        const auto matchedInput = matchedInputs.front();
         TensorDesc desc;
         matchedInput.node.GetInputDesc(matchedInput.index, desc);
         inputDescs.emplace_back(desc);
@@ -443,6 +454,12 @@ void CreateReplacementInputs(const std::unique_ptr<MatchResult> &matchResult,
             (std::string("input_") + std::to_string(index)).c_str(), desc.GetDataType(), desc.GetFormat(),
             desc.GetShape().GetDims()));
     }
+    // 调用方按固定下标访问边界输入（普通模式最大下标 2，R 模式最大下标 3），此处统一校验数量防止越界。
+    FUSION_PASS_CHECK(inputTensors.size() < expectedInputCount,
+        OP_LOGE(FUSION_NAME, "Boundary input count %zu less than expected %zu.",
+            inputTensors.size(), expectedInputCount),
+        return false);
+    return true;
 }
 
 /**
@@ -464,6 +481,43 @@ void GetReplacementBiasShape(const TensorDesc &convOutputDesc, const GNode &bias
     Tensor tensor;
     biasConsumer.GetInputConstData(biasInputIndex, tensor);
     NormalizeConstShape(convOutputDesc, tensor.GetTensorDesc(), convType, normalizedShape);
+}
+
+/**
+ * @brief 归一化 bias 源节点输出 desc 并派生目标 Conv 的 bias 输入 desc。
+ * @details 计算 bias 的归一化 shape（非 Const 候选时回退为源 desc 的原始 shape），
+ *          将 shape 与 Add 输入 format 写回 bias 源节点的输出 desc（含副作用：
+ *          UpdateOutputDesc 修改原图 bias 源节点），再以边界首输入的 origin format
+ *          派生目标 Conv 的 bias 输入 desc。
+ * @param[in] conv           原始 Conv 节点。
+ * @param[in] addNode        Add/BiasAdd 节点，提供 format 参照。
+ * @param[in] biasConsumer   bias 的消费者节点（Add 或 Reshape）。
+ * @param[in] biasInputIndex bias 在消费者中的输入索引。
+ * @param[in] firstInputDesc 替换图首个边界输入的 TensorDesc，提供 origin format。
+ * @return 目标 Conv 的 bias 输入 TensorDesc。
+ */
+TensorDesc PrepareTargetBiasDesc(const GNode &conv, const GNode &addNode,
+    const GNode &biasConsumer, int32_t biasInputIndex, const TensorDesc &firstInputDesc)
+{
+    AscendString convType;
+    TensorDesc convOutputDesc;
+    std::vector<int64_t> normalizedShape;
+    conv.GetType(convType);
+    conv.GetOutputDesc(0, convOutputDesc);
+    GetReplacementBiasShape(convOutputDesc, biasConsumer, biasInputIndex, convType, normalizedShape);
+    const auto biasSource = biasConsumer.GetInDataNodesAndPortIndexs(biasInputIndex).first;
+    TensorDesc addInputDesc, sourceDesc;
+    addNode.GetInputDesc(0, addInputDesc);
+    biasSource->GetOutputDesc(0, sourceDesc);
+    const auto biasShape = normalizedShape.empty() ? sourceDesc.GetShape().GetDims() : normalizedShape;
+    sourceDesc.SetShape(Shape(biasShape));
+    sourceDesc.SetOriginShape(Shape(biasShape));
+    sourceDesc.SetFormat(static_cast<Format>(GetPrimaryFormat(addInputDesc.GetFormat())));
+    sourceDesc.SetOriginFormat(addInputDesc.GetOriginFormat());
+    biasSource->UpdateOutputDesc(0, sourceDesc);
+    TensorDesc targetBiasDesc = sourceDesc;
+    targetBiasDesc.SetOriginFormat(firstInputDesc.GetOriginFormat());
+    return targetBiasDesc;
 }
 
 /**
@@ -638,7 +692,8 @@ GraphUniqPtr BiasaddConvFusionPass::Replacement(const std::unique_ptr<MatchResul
     es::EsGraphBuilder builder(FUSION_NAME.c_str());
     std::vector<es::EsTensorHolder> boundaryTensors;
     std::vector<TensorDesc> inputDescs;
-    CreateReplacementInputs(matchResult, builder, boundaryTensors, inputDescs);
+    FUSION_PASS_CHECK_NOLOG(!CreateReplacementInputs(matchResult, builder, boundaryTensors, inputDescs,
+        isReshapeMode ? 4U : 3U), return nullptr);
     GNode sourceReshape;
     if (isReshapeMode) {
         NodeIo reshapeOutput;
@@ -647,24 +702,8 @@ GraphUniqPtr BiasaddConvFusionPass::Replacement(const std::unique_ptr<MatchResul
     }
     const GNode &biasConsumer = isReshapeMode ? sourceReshape : addNode;
     const int32_t biasInputIndex = isReshapeMode ? 0 : 1;
-    AscendString convType;
-    TensorDesc convOutputDesc;
-    std::vector<int64_t> normalizedShape;
-    conv.GetType(convType);
-    conv.GetOutputDesc(0, convOutputDesc);
-    GetReplacementBiasShape(convOutputDesc, biasConsumer, biasInputIndex, convType, normalizedShape);
-    const auto biasSource = biasConsumer.GetInDataNodesAndPortIndexs(biasInputIndex).first;
-    TensorDesc addInputDesc, sourceDesc;
-    addNode.GetInputDesc(0, addInputDesc);
-    biasSource->GetOutputDesc(0, sourceDesc);
-    const auto biasShape = normalizedShape.empty() ? sourceDesc.GetShape().GetDims() : normalizedShape;
-    sourceDesc.SetShape(Shape(biasShape));
-    sourceDesc.SetOriginShape(Shape(biasShape));
-    sourceDesc.SetFormat(static_cast<Format>(GetPrimaryFormat(addInputDesc.GetFormat())));
-    sourceDesc.SetOriginFormat(addInputDesc.GetOriginFormat());
-    biasSource->UpdateOutputDesc(0, sourceDesc);
-    TensorDesc targetBiasDesc = sourceDesc;
-    targetBiasDesc.SetOriginFormat(inputDescs[0].GetOriginFormat());
+    const TensorDesc targetBiasDesc = PrepareTargetBiasDesc(conv, addNode, biasConsumer, biasInputIndex,
+        inputDescs[0]);
     Graph *graph = builder.GetCGraphBuilder()->GetGraph();
     GNode targetConv = BuildTargetConv(*graph, conv, boundaryTensors, inputDescs, targetBiasDesc);
     std::vector<es::EsTensorHolder> outputs = {builder.GetCGraphBuilder()->GetTensorHolderFromNode(targetConv, 0)};
