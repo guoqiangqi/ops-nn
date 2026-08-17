@@ -9,8 +9,9 @@
 """A16S4 INT4 torch 单算子变体 + 负向用例（对照 STC F-02~F-15 / T-12/T-14/T-19/T-21/T-22 / V3 入口）
 
 正向：2D scale、bias(FP16)、BF16 x/scale、big-K、小 K/N=16、K/N 非 16 对齐(NZ padding)、
-     per-group gs=32/256、V3(inner_precise=1) 入口
-负向：转置 weight 走 NZ 拒绝、per-group gs=0 / K 不整除拒绝、scale 形状不匹配拒绝
+     per-group gs=32/256、V3(inner_precise=1) ND 载体直入、per-tensor（scale 单元素，转置/非转置 ND）、
+     转置 weight 自动走 ND（原 T-19 负向语义更新为正向）
+负向：per-tensor gs>0 拒绝、per-group gs=0 / K 不整除拒绝、scale 形状不匹配拒绝、NZ 格式输入拒绝
 """
 
 import numpy as np
@@ -21,7 +22,7 @@ torch.manual_seed(42)
 FP16 = 5  # torch ScalarType Half
 BF16 = 15  # torch ScalarType BFloat16
 INT4 = 285  # torch_npu.int4
-ACL_FORMAT_ND = 2
+ACL_FORMAT_ND = 2  # torch_npu.get_npu_format 返回值，用于断言 ND 输出
 
 results = []  # (name, passed)
 
@@ -80,9 +81,9 @@ def expect_fail(name, fn, keyword="161002"):
     results.append((name, False))
 
 
-def preprocess(weight, scale, x_st, scale_st, gs=0, out_fmt=None, bias=None):
+def preprocess(weight, scale, x_st, scale_st, gs=0, bias=None):
     return torch.ops.npu.npu_weight_quant_preprocess(
-        weight, scale, x_st, INT4, scale_st, None, bias, None, gs, out_fmt
+        weight, scale, x_st, INT4, scale_st, None, bias, None, gs
     )
 
 
@@ -207,15 +208,53 @@ def test_pg(M, K, N, gs, tag, bf16=False, bias_flag=False):
 
 
 def test_v3_pc_nd(M=16, K=256, N=128):
-    """wqbmmv3 入口（inner_precise=1）+ INT4 ND weight"""
+    """wqbmmv3 入口（inner_precise=1）+ INT4 ND weight（ND 载体直接喂 wqbmm，无需 preprocess）"""
     w_np, x = gen(M, K, N)
     scale = torch.tensor([0.5, 1.0, 1.5, 2.0] * (N // 4), dtype=torch.float16)
     weight = torch.from_numpy(pack_int4(w_np)).npu()
-    ow, os_, _, _ = preprocess(weight, scale.npu(), FP16, FP16, out_fmt=ACL_FORMAT_ND)
-    y = wqbmm(x.npu(), ow, os_, inner_precise=1)
+    y = wqbmm(x.npu(), weight, scale.npu(), inner_precise=1)
     run_case(
         "v3_pc_nd(inner_precise=1)", golden_pc(x, w_np, scale), y.cpu().float().numpy()
     )
+
+
+def test_pc_trans_nd(M=16, K=256, N=128):
+    """per-channel + 转置 weight -> preprocess 内部判定走 ND 直拷"""
+    w_np, x = gen(M, K, N)
+    scale = torch.tensor([0.5, 1.0, 1.5, 2.0] * (N // 4), dtype=torch.float16)
+    weight = (
+        torch.from_numpy(pack_int4_along_k(w_np)).npu().t()
+    )  # [K/2, N] strides [1, K/2]
+    ow, os_, _, _ = preprocess(weight, scale.npu(), FP16, FP16)
+    ok_fmt = torch_npu.get_npu_format(ow) == ACL_FORMAT_ND
+    ok_copy = torch.equal(ow.cpu(), weight.cpu())
+    print(
+        f"  pc_trans_nd: out format ND {'OK' if ok_fmt else 'UNEXPECTED'}, "
+        f"直拷透传 {'OK' if ok_copy else 'MISMATCH'}"
+    )
+    results.append(("pc_trans_nd(format/copy)", ok_fmt and ok_copy))
+    y = wqbmm(x.npu(), ow, os_)
+    run_case("pc_trans_nd", golden_pc(x, w_np, scale), y.cpu().float().numpy())
+
+
+def test_pertensor(M=16, K=256, N=128, trans=False):
+    """per-tensor（scale 单元素）：不支持 NZ，转置/非转置均 ND 直拷"""
+    w_np, x = gen(M, K, N)
+    scale = torch.tensor([1.5], dtype=torch.float16)
+    weight = torch.from_numpy(pack_int4(w_np)).npu()
+    if trans:
+        weight = torch.from_numpy(pack_int4_along_k(w_np)).npu().t()
+    ow, os_, _, _ = preprocess(weight, scale.npu(), FP16, FP16)
+    tag = "pertensor(trans)" if trans else "pertensor"
+    ok_fmt = torch_npu.get_npu_format(ow) == ACL_FORMAT_ND
+    ok_copy = torch.equal(ow.cpu(), weight.cpu())
+    print(
+        f"  {tag}: out format ND {'OK' if ok_fmt else 'UNEXPECTED'}, "
+        f"直拷透传 {'OK' if ok_copy else 'MISMATCH'}"
+    )
+    results.append((f"{tag}(format/copy)", ok_fmt and ok_copy))
+    y = wqbmm(x.npu(), ow, os_)
+    run_case(tag, golden_pc(x, w_np, scale), y.cpu().float().numpy())
 
 
 # ---------- 负向用例 ----------
@@ -228,25 +267,42 @@ def make_trans_weight(K=256, N=128):
     )  # [K/2, N] strides [1, K/2]
 
 
-def test_neg_trans_nz_pc():
-    """T-19: 转置 weight + per-channel scale + 默认 NZ 输出 -> CheckWeightNotTrans 拒绝"""
+def test_trans_pc_auto_nd():
+    """T-19 语义更新：转置 weight + per-channel scale 不再报错，内部判定走 ND 直拷（NZ 不支持转置）"""
+    w = make_trans_weight()
+    scale = torch.ones(128, dtype=torch.float16).npu()
+    ow, os_, _, _ = preprocess(w, scale, FP16, FP16)
+    ok = torch_npu.get_npu_format(ow) == 2 and tuple(ow.stride()) == (1, 128)
+    print(
+        f"  trans_pc_auto_nd(转置自动走ND): format/strides {'PASS' if ok else 'FAIL'}"
+    )
+    results.append(("trans_pc_auto_nd", ok))
+
+
+def test_trans_pg_auto_nd():
+    """转置 weight + per-group scale 不再报错，内部判定走 ND 直拷"""
+    w = make_trans_weight()
+    scale = (
+        torch.ones(128, 4, dtype=torch.float16).npu().t()
+    )  # 物理 [N, G]，view [G, N]=[4, 128] strides [1, 4]
+    ow, os_, _, _ = preprocess(w, scale, FP16, FP16, gs=64)
+    ok = torch_npu.get_npu_format(ow) == 2 and tuple(ow.stride()) == (1, 128)
+    print(
+        f"  trans_pg_auto_nd(转置自动走ND): format/strides {'PASS' if ok else 'FAIL'}"
+    )
+    results.append(("trans_pg_auto_nd", ok))
+
+
+def test_neg_pertensor_with_gs():
+    """per-tensor scale {1} + k_group_size>0（矛盾输入）-> CheckKGroupSizeZero 拒绝"""
 
     def fn():
-        preprocess(
-            make_trans_weight(), torch.ones(128, dtype=torch.float16).npu(), FP16, FP16
-        )
+        w = torch.from_numpy(
+            pack_int4(torch.randint(-8, 8, (256, 128), dtype=torch.int8))
+        ).npu()
+        preprocess(w, torch.ones(1, dtype=torch.float16).npu(), FP16, FP16, gs=64)
 
-    expect_fail("neg_trans_nz_pc(转置走NZ拒绝)", fn)
-
-
-def test_neg_trans_nz_pg():
-    """转置 weight + per-group scale + NZ 输出 -> 拒绝（转置应走 ND 路径）"""
-
-    def fn():
-        scale = torch.ones(4, 128, dtype=torch.float16).npu()
-        preprocess(make_trans_weight(), scale, FP16, FP16, gs=64)
-
-    expect_fail("neg_trans_nz_pg(转置走NZ拒绝)", fn)
+    expect_fail("neg_pertensor_with_gs(per-tensor+gs>0拒绝)", fn)
 
 
 def test_neg_pg_gs0():
@@ -355,9 +411,14 @@ if __name__ == "__main__":
     test_pg(16, 256, 128, 64, "bias_gs64", bias_flag=True)
     test_pg(16, 1024, 512, 64, "bigk_gs64")
     test_v3_pc_nd()
+    test_pc_trans_nd()
+    test_pertensor()
+    test_pertensor(trans=True)
+    # 转置自动走 ND（原 T-19 负向语义更新为正向）
+    test_trans_pc_auto_nd()
+    test_trans_pg_auto_nd()
     # 负向
-    test_neg_trans_nz_pc()
-    test_neg_trans_nz_pg()
+    test_neg_pertensor_with_gs()
     test_neg_pg_gs0()
     test_neg_pg_gs48()
     test_neg_pc_scale_mismatch()
