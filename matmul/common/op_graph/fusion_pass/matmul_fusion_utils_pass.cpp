@@ -346,7 +346,7 @@ bool GetTransposePermFromConst(const GNode& transposeNode, std::vector<int64_t>&
     }
     auto permShape = permDesc.GetShape().GetDims();
     if (permShape.size() != 1) {
-        OPS_LOG_D("GetTransposePerm", "The perm dim size must be 1, now is %zu.", permShape.size());
+        OPS_LOG_D("GetTransposePerm", "The perm dim size must be 1, but got %zu.", permShape.size());
         return false;
     }
 

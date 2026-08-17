@@ -328,12 +328,13 @@ Status ProcessNode(const GraphPtr& graph, GNode& matmulNode, CustomPassContext& 
 
     DataType dataDtype = inputDesc1.GetDataType();
     if (dataDtype != DT_FLOAT16 && dataDtype != DT_FLOAT && dataDtype != DT_BF16) {
-        OP_LOGD(kPassName, "Transpose MatMul Fusion only support float16 and float32 and bfloat16.");
+        OP_LOGD(kPassName, "Transpose MatMul Fusion only supports float16 and float32 and bfloat16.");
         return GRAPH_NOT_CHANGED;
     }
 
     AscendString opType;
-    matmulNode.GetType(opType);
+    FUSION_PASS_CHECK(matmulNode.GetType(opType) != GRAPH_SUCCESS, OPS_LOG_W(kPassName, "Get matmul node type failed."),
+                      return GRAPH_NOT_CHANGED);
     const char* attrPrefix = IsBatchOp(opType) ? "adj_x" : "transpose_x";
 
     std::vector<GNode> nodesBeforeFuse = {matmulNode};
@@ -350,7 +351,7 @@ Status ProcessNode(const GraphPtr& graph, GNode& matmulNode, CustomPassContext& 
             continue;
         }
 
-        OP_LOGD(kPassName, "Start due transpose %d.", inputIndex);
+        OP_LOGD(kPassName, "Start to do transpose fusion for input %d.", inputIndex);
         bool needRemoveTranspose = false;
         if (!DoTransposeFusion(graph, *transposeNode, inputIndex, attrPrefix, needRemoveTranspose)) {
             return GRAPH_FAILED;
@@ -376,7 +377,7 @@ Status ProcessNode(const GraphPtr& graph, GNode& matmulNode, CustomPassContext& 
         }
     }
 
-    OP_LOGI(kPassName, "succeed to execute fusion pass");
+    OP_LOGI(kPassName, "Succeeded in executing fusion pass.");
     return SUCCESS;
 }
 
@@ -401,7 +402,7 @@ Status BatchMatMulTransposeFusionPass::Run(GraphPtr& graph, CustomPassContext& p
         return GRAPH_NOT_CHANGED;
     }
     if (!IsSupportL12BtBf16(platformInfo)) {
-        OP_LOGD(kPassName, "Not supported in this platform.");
+        OP_LOGD(kPassName, "Not supported on this platform.");
         return GRAPH_NOT_CHANGED;
     }
 
