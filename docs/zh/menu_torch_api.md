@@ -2,6 +2,7 @@
 
 - [NN类torch接口列表](torch_api_list.md)
 - [swiglu_group](../../activation/swiglu_group/docs/torchapi_swiglu_group.md)
+- [clipped_swiglu_grad](../../activation/clipped_swiglu_grad/docs/torchapi_clipped_swiglu_grad.md)
 - [swiglu_group_backward](../../quant/swiglu_group_grad/docs/torchapi_swiglu_group_backward.md)
 - [swiglu_group_quant](../../activation/swiglu_group_quant/docs/torchapi_swiglu_group_quant.md)
 - [rms_norm_dynamic_quant](../../norm/rms_norm_dynamic_quant/docs/torchapi_rms_norm_dynamic_quant.md)
