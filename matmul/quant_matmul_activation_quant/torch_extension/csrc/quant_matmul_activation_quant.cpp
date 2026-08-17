@@ -83,13 +83,7 @@ std::tuple<at::Tensor, at::Tensor> quant_matmul_activation_quant(
 
     int64_t x1_dtype_val = x1_dtype.value_or(0);
     int64_t x2_dtype_val = x2_dtype.value_or(0);
-    if (x1_dtype_val == DTYPE_FLOAT4_E2M1) {
-        x1_b = x1_b * 2;
-    }
-    if (x2_dtype_val == DTYPE_FLOAT4_E2M1) {
-        x2_b = x2_b * 2;
-    }
-
+    
     if (x1_b == x2_a) {
         m = x1_a;
         n = x2_b;
