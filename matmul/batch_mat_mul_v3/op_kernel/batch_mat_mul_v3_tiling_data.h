@@ -50,6 +50,14 @@ struct alignas(8) MultiBatchInfo {
     uint32_t batchTileBlock;
     uint32_t aBatch;
     uint32_t bBatch;
+    // Extra batch axes for rank 7/8: fromEnd=7 (Dim4) and fromEnd=8 (Dim5, outermost).
+    // Rank <=6 keeps these as 1 so existing 4-axis loops run once on the outside.
+    uint32_t aBatchDim4;
+    uint32_t bBatchDim4;
+    uint32_t cBatchDim4;
+    uint32_t aBatchDim5;
+    uint32_t bBatchDim5;
+    uint32_t cBatchDim5;
 };
 #pragma pack(pop)
 
