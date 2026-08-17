@@ -45,12 +45,13 @@ namespace Convolution3DBackpropFunc {
 template <class Intf>
 static __aicore__ inline void InitMmadParams(Intf* self)
 {
+    const auto* tiling = self->ctx.tiling_;
+    const uint32_t baseK = tiling->baseK;
     self->ctx.mmad_.m = self->ctx.baseUseM_;
     if (self->ctx.curMIdx_ == self->ctx.mIter_ - 1) {
-        // 4用来替换除法运算
         self->ctx.mmad_.m = ((self->ctx.baseUseM_ + BLOCK_CUBE - 1) >> 4) << 4;
     }
-    self->ctx.mmad_.k = self->ctx.tiling_->baseK;
+    self->ctx.mmad_.k = baseK;
     self->ctx.mmad_.n = self->ctx.baseUseN_;
     self->ctx.mmad_.unitFlag = 0;
     self->ctx.mmad_.kDirectionAlign = 0;
@@ -58,7 +59,7 @@ static __aicore__ inline void InitMmadParams(Intf* self)
     self->ctx.mmad_.cmatrixInitVal = 1;
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
     if constexpr (std::is_same<typename Intf::SrcAT, half>::value) {
-        self->ctx.mmad_.fixShiftVal = self->ctx.tiling_->fixedShiftVal;
+        self->ctx.mmad_.fixShiftVal = tiling->fixedShiftVal;
     }
 #endif
 }
@@ -74,16 +75,15 @@ static __aicore__ inline void MmadLocal(Intf* self, const LocalTensor<typename I
                                         const LocalTensor<typename Intf::SrcBT>& l0b,
                                         LocalTensor<typename Intf::L0cT>& l0c)
 {
-    // eType is bias Class
     if (hasBias) {
         if (self->ctx.mmad_.cmatrixInitVal && !self->ctx.computeBiasOnce_) {
-            // bias 通路，C矩阵初始值通过BT（C2）进行初始化
-            self->ctx.mmad_.cmatrixInitVal = 0; // 不初始化，使用bias的值
-            self->ctx.mmad_.cmatrixSource = 1;  // 第一次mmad，cmatrix值从BT buffer获取
-            uint64_t biasOffset = self->ctx.tiling_->isBiasFullLoad ? (self->ctx.curNIdx_ * self->ctx.tiling_->baseN) :
-                                                                      0;
+            self->ctx.mmad_.cmatrixInitVal = 0;
+            self->ctx.mmad_.cmatrixSource = 1;
+            const uint64_t biasOffset = self->ctx.tiling_->isBiasFullLoad ?
+                                            (self->ctx.curNIdx_ * self->ctx.tiling_->baseN) :
+                                            0;
             Mmad(l0c, l0a, l0b, self->ctx.biasBTBuf_[biasOffset], self->ctx.mmad_);
-            self->ctx.mmad_.cmatrixSource = 0; // 后续值从l0c读取
+            self->ctx.mmad_.cmatrixSource = 0;
             self->ctx.computeBiasOnce_ = true;
         } else {
             Mmad(l0c, l0a, l0b, self->ctx.mmad_);
@@ -96,18 +96,21 @@ static __aicore__ inline void MmadLocal(Intf* self, const LocalTensor<typename I
 template <class Intf>
 static __aicore__ inline void UpdateL1KParams(Intf* self, const uint64_t kIdx, uint32_t& curStepKa, uint32_t& curStepKb)
 {
+    const auto* tiling = self->ctx.tiling_;
+    const uint32_t baseK = tiling->baseK;
+    const uint64_t kIter = self->ctx.kIter_;
     if (unlikely(kIdx == 0)) {
-        self->ctx.curLoadKbl1_ = self->ctx.curStepKb_ * self->ctx.tiling_->baseK;
-        self->ctx.baseUseK_ = self->ctx.tiling_->baseK;
-        self->ctx.load3d_.kExtension = self->ctx.tiling_->baseK;
-        self->ctx.mmad_.k = self->ctx.tiling_->baseK;
+        self->ctx.curLoadKbl1_ = self->ctx.curStepKb_ * baseK;
+        self->ctx.baseUseK_ = baseK;
+        self->ctx.load3d_.kExtension = baseK;
+        self->ctx.mmad_.k = baseK;
     }
 
-    if (unlikely(kIdx + 1 == self->ctx.kIter_)) {
+    if (unlikely(kIdx + 1 == kIter)) {
         self->ctx.baseUseK_ = self->ctx.tailK_;
         self->ctx.load3d_.kExtension = self->ctx.tailK_;
         if constexpr (Intf::conv3dConfig.enableC04Flag) {
-            self->ctx.mmad_.k = AlignUp(self->ctx.tailK_, self->ctx.tiling_->c0); // C04场景尾块不一定对齐到c0
+            self->ctx.mmad_.k = AlignUp(self->ctx.tailK_, tiling->c0);
         } else {
             self->ctx.mmad_.k = self->ctx.tailK_;
         }
@@ -119,7 +122,7 @@ static __aicore__ inline void UpdateL1KParams(Intf* self, const uint64_t kIdx, u
 
     if (unlikely(kIdx == self->ctx.kIterStepKbTail)) {
         curStepKb = self->ctx.stepKbTail;
-        self->ctx.curLoadKbl1_ = (curStepKb - 1) * self->ctx.tiling_->baseK + self->ctx.tailK_;
+        self->ctx.curLoadKbl1_ = (curStepKb - 1) * baseK + self->ctx.tailK_;
     }
 }
 
@@ -193,10 +196,9 @@ __aicore__ inline void FullLoadBias(Intf* self)
     if ASCEND_IS_AIV_SHOULD_RETURN {
         return;
     }
-    // GM -> L1
-    LocalTensor<typename Intf::BiasT> useBiasL1 = self->ctx.biasL1Que_.template AllocTensor<typename Intf::BiasT>();
+    // TQue→TBuf: AllocTensor→Get, EnQue/DeQue→直接使用
+    LocalTensor<typename Intf::BiasT> useBiasL1 = self->ctx.biasL1Tbuf_.template Get<typename Intf::BiasT>();
     uint16_t blockBytes = self->ctx.singleShapeCin_ * sizeof(typename Intf::BiasT);
-    // 如果搬运的字节数在pad补齐后，没有64字节对齐，则有可能出现脏数据污染BT，需要主动清零L1BiasBuf
     if (blockBytes == 0 || ((blockBytes - 1) / ONE_BLK_SIZE) % 2 == 0) {
         InitZeroValue<Intf, typename Intf::BiasT>(self, useBiasL1);
     }
@@ -207,12 +209,10 @@ __aicore__ inline void FullLoadBias(Intf* self)
 #ifndef __CCE_KT_TEST__
     DataCopyPad<typename Intf::BiasT>(useBiasL1, self->ctx.biasGlobal_, dataCopyParams, padParams);
 #endif
-    self->ctx.biasL1Que_.EnQue(useBiasL1);
-    self->ctx.biasL1Buf_ = self->ctx.biasL1Que_.template DeQue<typename Intf::BiasT>();
+    self->ctx.biasL1Buf_ = useBiasL1;
 
     // L1 -> BT
-    LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTQue_.template AllocTensor<typename Intf::L0cT>();
-    // BT Buffer 需要64字节对齐
+    LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTTbuf_.template Get<typename Intf::L0cT>();
     dataCopyParams.blockLen = DivCeil(blockBytes, 64) << 1;
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
     if constexpr (std::is_same<typename Intf::SrcAT, half>::value && std::is_same<typename Intf::SrcBT, half>::value) {
@@ -220,8 +220,7 @@ __aicore__ inline void FullLoadBias(Intf* self)
     }
 #endif
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
-    self->ctx.biasBTQue_.EnQue(useBT);
-    self->ctx.biasBTBuf_ = self->ctx.biasBTQue_.template DeQue<typename Intf::L0cT>();
+    self->ctx.biasBTBuf_ = useBT;
 }
 
 template <class Intf>
@@ -232,10 +231,9 @@ __aicore__ inline void LoadBiasToBT(Intf* self)
     }
     uint32_t btCinSize = self->ctx.singleShapeCin_ < self->ctx.baseUseN_ ? self->ctx.singleShapeCin_ :
                                                                            self->ctx.baseUseN_;
-    // GM -> L1
-    LocalTensor<typename Intf::BiasT> useBiasL1 = self->ctx.biasL1Que_.template AllocTensor<typename Intf::BiasT>();
+    // TQue→TBuf: AllocTensor→Get
+    LocalTensor<typename Intf::BiasT> useBiasL1 = self->ctx.biasL1Tbuf_.template Get<typename Intf::BiasT>();
     uint16_t blockBytes = btCinSize * sizeof(typename Intf::BiasT);
-    // 如果搬运的字节数在pad补齐后，没有64字节对齐，则有可能出现脏数据污染BT，需要主动清零L1BiasBuf
     if (blockBytes == 0 || ((blockBytes - 1) / ONE_BLK_SIZE) % 2 == 0) {
         InitZeroValue<Intf, typename Intf::BiasT>(self, useBiasL1);
     }
@@ -246,17 +244,13 @@ __aicore__ inline void LoadBiasToBT(Intf* self)
 #ifndef __CCE_KT_TEST__
     DataCopyPad<typename Intf::BiasT>(useBiasL1, self->ctx.biasGlobal_[biasOffset], dataCopyParams, padParams);
 #endif
-    self->ctx.biasL1Que_.EnQue(useBiasL1);
-    self->ctx.biasL1Buf_ = self->ctx.biasL1Que_.template DeQue<typename Intf::BiasT>();
+    self->ctx.biasL1Buf_ = useBiasL1;
 
     // L1 -> BT
-    LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTQue_.template AllocTensor<typename Intf::L0cT>();
-    // BT Buffer 需要64字节对齐
+    LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTTbuf_.template Get<typename Intf::L0cT>();
     dataCopyParams.blockLen = DivCeil(blockBytes, 64) << 1;
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
-    self->ctx.biasL1Que_.FreeTensor(self->ctx.biasL1Buf_);
-    self->ctx.biasBTQue_.EnQue(useBT);
-    self->ctx.biasBTBuf_ = self->ctx.biasBTQue_.template DeQue<typename Intf::L0cT>();
+    self->ctx.biasBTBuf_ = useBT;
 }
 
 template <class Intf>
@@ -265,15 +259,13 @@ __aicore__ inline void FullLoadToScaleL1(Intf* self)
     if ASCEND_IS_AIV_SHOULD_RETURN {
         return;
     }
-    LocalTensor<typename Intf::ScaleT> useScaleL1 = self->ctx.scaleL1Que_.template AllocTensor<typename Intf::ScaleT>();
+    LocalTensor<typename Intf::ScaleT> useScaleL1 = self->ctx.scaleL1Tbuf_.template Get<typename Intf::ScaleT>();
     uint16_t blockLen = self->ctx.singleShapeCin_ * sizeof(typename Intf::ScaleT);
     DataCopyParams dataCopyParams(1, blockLen, 0, 0);
-    // 4 is B64 data num per block, currently scale is always uint64
     uint8_t rightPadding = DivCeil(self->ctx.singleShapeCin_, 4) * 4 - self->ctx.singleShapeCin_;
     DataCopyPadParams padParams(true, 0, rightPadding, 0);
     DataCopyPad<typename Intf::ScaleT>(useScaleL1, self->ctx.scaleGlobal_, dataCopyParams, padParams);
-    self->ctx.scaleL1Que_.EnQue(useScaleL1);
-    self->ctx.scaleL1Buf_ = self->ctx.scaleL1Que_.template DeQue<typename Intf::ScaleT>();
+    self->ctx.scaleL1Buf_ = useScaleL1;
 }
 
 } // namespace Convolution3DBackpropFunc

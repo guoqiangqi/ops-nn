@@ -91,7 +91,6 @@ static __aicore__ inline void UpdateLoadToA2ParamsM(Intf* self)
 template <class Intf>
 static __aicore__ inline void UpdateLoadToA2ParamsK(Intf* self, uint32_t kPos)
 {
-    // posK
     self->ctx.load3d_.kStartPt = kPos * self->ctx.tiling_->baseK;
 }
 
