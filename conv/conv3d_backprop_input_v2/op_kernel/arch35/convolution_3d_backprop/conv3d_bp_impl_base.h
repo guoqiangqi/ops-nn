@@ -178,11 +178,11 @@ public:
         DEFINE_STUCT_FIELD(LocalTensor<typename Intf::L0cT>, biasBTBuf_);
         DEFINE_STUCT_FIELD(GlobalTensor<typename Intf::ScaleT>, scaleGlobal_);
 #ifdef DTYPE_Y1
-        DEFINE_STUCT_FIELD(GlobalTensor<typename Intf::ScaleT>, scale1Global_);
+        DEFINE_STUCT_FIELD(GlobalTensor<typename Intf::Scale1T>, scale1Global_);
 #endif
         DEFINE_STUCT_FIELD(LocalTensor<typename Intf::ScaleT>, scaleL1Buf_);
 #ifdef DTYPE_Y1
-        DEFINE_STUCT_FIELD(LocalTensor<typename Intf::ScaleT>, scale1L1Buf_);
+        DEFINE_STUCT_FIELD(LocalTensor<typename Intf::Scale1T>, scale1L1Buf_);
         DEFINE_STUCT_FIELD(bool, hasSecondOutput_);
 #endif
         DEFINE_STUCT_FIELD(GlobalTensor<float>, l0cOutGm_); // tmp workspace to store result data with fp32
