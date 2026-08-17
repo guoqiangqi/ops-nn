@@ -83,15 +83,9 @@ bool FusedMatMulWithScaleAddBatchAswBasicTiling::CheckTensorContract() const
 
 bool FusedMatMulWithScaleAddBatchAswBasicTiling::IsCapable()
 {
-    if (batchInfo_ == nullptr || batchInfo_->batchA != batchInfo_->batchB || batchInfo_->batchA != batchInfo_->batchC ||
-        batchInfo_->batchBias > 1UL) {
-        return false;
-    }
-    if (compileInfo_.npuArch != NpuArch::DAV_3510 || compileInfo_.aicNum == 0 ||
+    if (batchInfo_ == nullptr || compileInfo_.npuArch != NpuArch::DAV_3510 || compileInfo_.aicNum == 0 ||
         compileInfo_.aivNum != compileInfo_.aicNum * 2 || args_.isATrans || args_.isBTrans || args_.isHf32 ||
-        (args_.aType != ge::DT_BF16 && args_.aType != ge::DT_FLOAT16) || args_.bType != args_.aType ||
-        args_.cType != args_.aType || args_.aFormat != ge::FORMAT_ND || args_.bFormat != ge::FORMAT_ND ||
-        args_.outFormat != ge::FORMAT_ND || !CheckTensorContract()) {
+        !CheckTensorContract()) {
         return false;
     }
 
