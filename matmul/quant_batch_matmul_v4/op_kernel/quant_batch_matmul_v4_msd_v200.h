@@ -203,6 +203,10 @@ private:
     /* int8_t view of x1 (int4b_t packed) for DataCopy — avoids int4b_t
      * pointer arithmetic issues (sizeof(int4b_t)=1 but actual=0.5 byte). */
     GlobalTensor<int8_t> x1RawGlobal_;
+
+    /* I4ZN workspace view (ND x2 converted in-kernel by W4TransPre).
+     * weightNz=true keeps reading x2Global_ (host-arranged NZ layout). */
+    GlobalTensor<int8_t> x2ZnGlobal_;
 };
 
 /* ════════════════════════════════════════════════════════════════
@@ -225,6 +229,16 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     yOffsetGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(y_offset));
     yGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ yType *>(y));
     x1RawGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t *>(x1));
+    /* I4ZN region begins right after the mmOut slots (parallNum * coreNum *
+     * baseM * baseN half). Per-core private copy: coreIdx * znBytes offset
+     * (writer == reader, see W4TransPre). NOTE: matmulTiling_ is not
+     * assigned yet here — use the local param. */
+    uint64_t x2ZnOff = static_cast<uint64_t>(tilingData->parallNum) * tilingData->coreNum *
+                        tilingData->matmulTiling.baseM * tilingData->matmulTiling.baseN *
+                        sizeof(int16_t);
+    uint64_t znBytes = static_cast<uint64_t>(tilingData->kSize) * tilingData->nSize / 2;
+    x2ZnOff += static_cast<uint64_t>(GetBlockIdx()) * znBytes;
+    x2ZnGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t *>(workspace) + x2ZnOff);
 
     /* ── Debug: minimum verifiable scheme for K_G Mmad ──
      * ONLY on core 0 to avoid 8-core GM scalar-read contention.
@@ -569,10 +583,17 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
              * geometry, so L1→L0B is a plain linear LoadData (transpose=0).
              * GM→L1: per-kf row, ngCount*512B contiguous in GM and L1.
              * 310P: blockLen>8 truncated (verified RULE) → blockLen=1,
-             * blockCount=连续32B块数. !bTrans/bTrans index identical. */
+             * blockCount=连续32B块数. !bTrans/bTrans index identical.
+             * ND input: I4ZN lives in the workspace (in-kernel converted);
+             * NZ input: x2Global_ already host-arranged. */
             GlobalTensor<int8_t> x2GmInt8;
-            x2GmInt8.SetGlobalBuffer(const_cast<__gm__ int8_t*>(
-                reinterpret_cast<const __gm__ int8_t*>(x2Global_.GetPhyAddr())));
+            if constexpr (weightNz) {
+                x2GmInt8.SetGlobalBuffer(const_cast<__gm__ int8_t*>(
+                    reinterpret_cast<const __gm__ int8_t*>(x2Global_.GetPhyAddr())));
+            } else {
+                x2GmInt8.SetGlobalBuffer(const_cast<__gm__ int8_t*>(
+                    reinterpret_cast<const __gm__ int8_t*>(x2ZnGlobal_.GetPhyAddr())));
+            }
             LocalTensor<int8_t> x2L1Raw = x2L1Buf_.Get<int8_t>();
 
             uint32_t totalNG = nSize_ / 16;
@@ -721,10 +742,17 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
              * NG=N/16), fractal(kf,ng) at byte (kf*NG+ng)*512, inner
              * [16 N-row][32 k_byte] K-adjacent. L0B geometry matches, so
              * L1→L0B is a plain linear LoadData. Per-group K offset kOff
-             * (int4 elements) maps to kfStart = kOff/64. */
+             * (int4 elements) maps to kfStart = kOff/64.
+             * ND input: I4ZN lives in the workspace (in-kernel converted);
+             * NZ input: x2Global_ already host-arranged. */
             GlobalTensor<int8_t> x2GmInt8;
-            x2GmInt8.SetGlobalBuffer(const_cast<__gm__ int8_t*>(
-                reinterpret_cast<const __gm__ int8_t*>(x2Global_.GetPhyAddr())));
+            if constexpr (weightNz) {
+                x2GmInt8.SetGlobalBuffer(const_cast<__gm__ int8_t*>(
+                    reinterpret_cast<const __gm__ int8_t*>(x2Global_.GetPhyAddr())));
+            } else {
+                x2GmInt8.SetGlobalBuffer(const_cast<__gm__ int8_t*>(
+                    reinterpret_cast<const __gm__ int8_t*>(x2ZnGlobal_.GetPhyAddr())));
+            }
             LocalTensor<int8_t> x2L1Raw = x2L1Buf_.Get<int8_t>();
 
             uint32_t totalNG = nSize_ / 16;

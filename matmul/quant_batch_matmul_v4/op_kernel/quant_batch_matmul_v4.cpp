@@ -23,6 +23,8 @@
     #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
         /* 310P: only MSD V200 kernel, perblock/pergroup are A2/A3-only */
         #include "quant_batch_matmul_v4_msd_v200.h"
+        /* 310P: in-kernel ND->I4ZN weight conversion (replaces host pre-arrangement) */
+        #include "quant_batch_matmul_v4_w4trans.h"
     #else
         /* A2/A3: MSD + perblock + pergroup */
         #include "quant_batch_matmul_v4_perblock.h"
@@ -41,25 +43,41 @@
  * run unconditionally on 310P. On A2/A3 only AIV cores do preprocessing. */
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
     #define MSD_DO_PREPROCESS true
+    /* 310P: convert ND int4 x2 into I4ZN workspace in-kernel (A2/A3 keep
+     * host-side arrangement; NZ-format x2 on 310P keeps its own path). */
+    #define MSD_DO_W4TRANS(WeightNz) (!(WeightNz))
 #else
     #define MSD_DO_PREPROCESS ASCEND_IS_AIV
+    #define MSD_DO_W4TRANS(WeightNz) (false && (WeightNz))
 #endif
 
-#define QBMM_MSD_IMPL_CLASS(quantType, ...)                                                                                         \
-    do {                                                                                                                            \
-        GET_TILING_DATA_WITH_STRUCT(QuantBatchMatmulV4MsdTilingData, tilingDataIn, tiling);                                         \
+#define QBMM_MSD_IMPL_CLASS(quantType, ...)                                                                                          \
+    do {                                                                                                                             \
+        GET_TILING_DATA_WITH_STRUCT(QuantBatchMatmulV4MsdTilingData, tilingDataIn, tiling);                                          \
+        /* I4ZN region byte offset: right after the parallNum*coreNum*baseM*baseN half mmOut slots                                   \
+         * (matches the tiling workspaceSize computation). */                                                                        \
+        uint64_t znOff = static_cast<uint64_t>(tilingDataIn.parallNum) *                                                             \
+                         tilingDataIn.coreNum * tilingDataIn.matmulTiling.baseM *                                                    \
+                         tilingDataIn.matmulTiling.baseN * sizeof(int16_t);                                                          \
         if (MSD_DO_PREPROCESS) {                                                                                                     \
-            QuantBatchMatmulV4MsdPre opPre;                                                                                         \
-            opPre.Init(x1, x1, userWS, &tilingDataIn, &tPipe);                                                                      \
-            opPre.Process();                                                                                                        \
-            tPipe.Reset();                                                                                                          \
-            tPipe.Destroy();                                                                                                        \
-            tPipe.Init();                                                                                                           \
-        }                                                                                                                           \
-        SyncAll<false>();                                                                                                           \
-        QBMMV4_MSD_CLASS<AscendC::int4b_t, AscendC::int4b_t, float, DTYPE_Y, quantType, bTrans, weightNz> op;                       \
-        op.Init(x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, userWS, &tilingDataIn, &tPipe);       \
-        op.Process();                                                                                                               \
+            QuantBatchMatmulV4MsdPre opPre;                                                                                          \
+            opPre.Init(x1, x1, userWS, &tilingDataIn, &tPipe);                                                                       \
+            opPre.Process();                                                                                                         \
+            if (MSD_DO_W4TRANS(weightNz)) {                                                                                          \
+                /* 310P ND x2: in-kernel ND->I4ZN conversion into workspace. */                                                      \
+                QuantBatchMatmulV4W4TransPre w4Pre;                                                                                  \
+                w4Pre.Init(x2, userWS, znOff, &tilingDataIn, &tPipe);                                                                \
+                w4Pre.Process();                                                                                                     \
+            }                                                                                                                        \
+            tPipe.Reset();                                                                                                           \
+            tPipe.Destroy();                                                                                                         \
+            tPipe.Init();                                                                                                            \
+        }                                                                                                                            \
+        SyncAll<false>();                                                                                                            \
+                                                                                                                            \
+        QBMMV4_MSD_CLASS<AscendC::int4b_t, AscendC::int4b_t, float, DTYPE_Y, quantType, bTrans, weightNz> op;                        \
+        op.Init(x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, userWS, &tilingDataIn, &tPipe);        \
+        op.Process();                                                                                                                \
     } while(0)
 
 template <int TRANS, int QUANT_TYPE, int OPTION_ATTRS, int WEIGHTNZ, int KERNEL_TEMPLATE_TYPE>

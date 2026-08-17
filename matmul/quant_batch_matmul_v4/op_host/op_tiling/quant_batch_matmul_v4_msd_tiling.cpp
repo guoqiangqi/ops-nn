@@ -378,6 +378,12 @@ bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerChannel()
     SetMatmulTilingFromBasicTiling();
     workspaceSize_ = SYS_WORKSPACE_SIZE + CV_PARAll_NUM * basicTiling_.usedCoreNum * basicTiling_.baseM *
                                               basicTiling_.baseN * sizeof(int16_t);
+    if (compileInfo_.socVersion == platform_ascendc::SocVersion::ASCEND310P &&
+        inputParams_.bFormat == ge::FORMAT_ND) {
+        /* 310P: I4ZN staging for in-kernel ND->I4ZN, per-core private copies
+         * (coreNum * K*N/2 bytes) appended after the mmOut slots. */
+        workspaceSize_ += tilingData_->coreNum * inputParams_.kSize * inputParams_.nSize / INT4_SIZE;
+    }
     return true;
 }
 
@@ -434,6 +440,12 @@ bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerGroup()
     }
     uint64_t baseSize = tilingData_->matmulTiling.baseM * tilingData_->matmulTiling.baseN;
     workspaceSize_ = SYS_WORKSPACE_SIZE + CV_PARAll_NUM * compileInfo_.aicNum * baseSize * sizeof(int16_t);
+    if (compileInfo_.socVersion == platform_ascendc::SocVersion::ASCEND310P &&
+        inputParams_.bFormat == ge::FORMAT_ND) {
+        /* 310P: I4ZN staging for in-kernel ND->I4ZN, per-core private copies
+         * (coreNum * K*N/2 bytes) appended after the mmOut slots. */
+        workspaceSize_ += basicTiling_.usedCoreNum * inputParams_.kSize * inputParams_.nSize / INT4_SIZE;
+    }
     return true;
 }
 
@@ -601,6 +613,21 @@ bool QuantBatchMatmulV4MsdTiling::IsCapable()
                                                     "but now is %lu",
                                                     inputParams_.kSize),
                     return false);
+    /* 310P converts ND int4 x2 into I4ZN in-kernel (workspace-staged): the
+     * conversion needs the fractal geometry K0=64/N0=16 exactly divisble and
+     * 32B-aligned strided row loads (N/2 % 32 == 0, i.e. N % 64 == 0).
+     * A2/A3 keep the host-side arrangement and are not constrained here. */
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    if (ascendcPlatform.GetSocVersion() == platform_ascendc::SocVersion::ASCEND310P &&
+        inputParams_.bFormat == ge::FORMAT_ND) {
+        OP_TILING_CHECK(inputParams_.kSize % 64 != 0 || inputParams_.nSize % 64 != 0,
+                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
+                                                        "On 310P A8W4 ND scenario, K and N should be "
+                                                        "divisible by 64 for in-kernel ND->I4ZN, "
+                                                        "but now k = %lu, n = %zu",
+                                                        inputParams_.kSize, inputParams_.nSize),
+                        return false);
+    }
     if (antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
         OP_TILING_CHECK(inputParams_.kSize % inputParams_.groupSize != 0,
                         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,

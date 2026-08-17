@@ -1,8 +1,15 @@
 # ND->ZN int4 分形转换：310P 不支持接口查证归档
 
-> 归档日期：2026-08-13
+> 归档日期：2026-08-13（初版）/ 2026-08-15（更新：kernel 内软件转换已实现并通过精度验证）
 > 适用芯片：Ascend 310P（NPU Arch 200x / dav_m200 / `__CCE_AICORE__ == 200` / `__NPU_ARCH__ == 2002`）
 > 背景算子：`quant_batch_matmul_v4`（A8W4 MSD，int4b_t 权重）
+>
+> **2026-08-15 状态更新**："必须 host 侧预排布"的结论已被推翻——见文末
+> **§8 kernel 内软件转换（已验证）**：x2 现在可以 ND 格式直入 kernel，
+> ND→I4ZN 转换由 `QuantBatchMatmulV4W4TransPre` 预处理在 kernel 内完成
+> （workspace 中转 + 每核私有副本），精度验证 tensor(True)（与 host 预排布
+> 基线逐字节等价）。§1-§7 的硬件接口查证结论仍然有效（DMA/加载类引擎
+> 确实做不了 int4 分形内转置，软件标量转置是唯一路线）。
 
 ## 1. 问题背景
 
@@ -178,3 +185,94 @@ packed = (nib[..., 1] << 4) | nib[..., 0]                        # K-adjacent
 | CANN API 文档（load_cbuf_to_cb 系列） | transpose 仅 b16 有效 |
 | `dav_m200/kernel_operator_mm_impl.h` | LoadData2D int4 硬编码 transpose=0 |
 | `vllm-ascend` 310P kernel | 310P int4 预排布 + PIPE_ALL 流水模式 |
+
+## 8. kernel 内软件转换（2026-08-15，已验证通过）
+
+### 8.1 实现方案
+
+硬件/库层做不了 int4 分形内转置（§2-§3 查证结论不变），但**软件可以做**：
+新增预处理 `QuantBatchMatmulV4W4TransPre`（`op_kernel/quant_batch_matmul_v4_w4trans.h`），
+在 x1 预处理之后、`SyncAll` 之前运行，把 ND int4 x2 逐窗转成 I4ZN 写入 workspace，
+主计算 `MMCompute` 的 x2 基址切到 workspace（GM→L1→L0B 链路与布局契约零改动）。
+
+```
+x2 GM (ND int4 [K,N])
+  │ MTE2: 64行×32B 窗口搬运 (blockLen=1)
+  ▼
+UB: 标量 nibble 转置 (GetValue/SetValue<int32_t>, 纯 bit 重排, 无符号数学)
+  ▼
+MTE3: 512B 分形 → GM workspace (I4ZN 布局, 与原 host 预排布契约逐字节一致)
+  ▼
+MMCompute 读 workspace (x2ZnGlobal_) — cube 路径不动
+```
+
+- 窗口 = 64 k 行 × 32B（恰为 4 个相邻 ng 分形的源数据），每窗 ~1.5k 标量操作；
+- 约束（tiling `IsCapable` 新增，310P ND 场景）：`K%64==0 && N%64==0`；
+- workspace：mmOut 槽位后追加 `coreNum * K*N/2` 字节（每核私有副本，见 8.3）。
+
+### 8.2 本轮新查证的 310P 事实（增量于 §3/§6）
+
+| # | 事实 | 证据 |
+|---|---|---|
+| 1 | `vgather`/`vscatter` 在 dav_m200 **存在**（元素级 UB gather/scatter，int16/int32/half/float，offset 表在 UB） | CANN 9.0 `impl/basic_api/dav_m200/kernel_operator_vec_gather_impl.h` |
+| 2 | `vtranspose`（UB→UB uint16 粒度转置内建）、`v4dtrans`（NCHW↔NHWC）、`DataCopyUB2UB` 存在 | `kernel_operator_vec_transpose_impl.h`（几何未文档化，未实测） |
+| 3 | 向量 `ShiftLeft`/`ShiftRight` 全档 **NOT_SUPPORT**（nibble 提取须走 half 域乘法技巧，见 x1 预处理） | `kernel_operator_vec_binary_scalar_impl.h` |
+| 4 | **`SetFlag/WaitFlag<MTE2_S>` 事件对挂死**（507014 aicore timeout）；MTE2→标量 的可靠同步是 `PipeBarrier<PIPE_MTE2>` + `PipeBarrier<PIPE_ALL>`（arch20 标量 kernel 同款范式） | 实测：事件版 hang，barrier 版通过 |
+| 5 | **跨核 MTE workspace 一致性陷阱**：core A 用 MTE3 写 workspace 后，core B 的 MTE2（GM→L1）可能读到**陈旧字节**；同地址的标量 GM 读（`GetValue<int32_t>`）却是正确的。实测表现为：只有"读取 core 0 所写窗口"的 nIdx 出错（cols 512-575），读取 core 1-7 所写数据全部正确，且完全确定复现 | §8.3 的二分实验 |
+| 6 | `DumpTensor` 在本环境（vendor 包部署 + 无 dump 配置）触发 `rtsLaunchKernelWithHostArgs` 107000（blockDim=0 的收集内核启动失败），探针不可用 | plog 实录 |
+| 7 | `AscendC::PRINTF` 不支持 `%08x`（原样打印格式串），`%x`/`%u`/`%d` 可用；计算密集区的探针 printf 会被吞（SyncAll 前的安静窗口内可靠）；**每次调用哪怕几行 printf 也会引入数十 ms 固定开销**（sys 环形缓冲同步），性能测试前必须去净 | 实测 |
+| 8 | **`vgather` 的 offset 表条目单位是字节（不是元素）**：条目值 8r 实际取到 `src_int32[2r]`（8r 字节 = 2r 个 int32）；对 half gather 同样按字节填（元素数×2）。API 头文件未标注，纯靠板上自检探针定标（模式化数据 + 打印 lane 映射） | §8.6 向量化期间实测 |
+
+### 8.3 每核私有 zn 副本（关键修正）
+
+最初实现按窗口条带分割到 8 核（转换者≠消费者），出现 §8.5#5 的陈旧读：
+core 4 消费 ng32-39，其中 core 1 写的 ng36-39 全对、core 0 写的 ng32-35 全错，
+而 zn 内容经 core 0/core 4 双方标量回读均与 Python 参考逐字节一致——问题只出在
+消费端的 MTE2 DMA 读路径。**修正：每个核把整份权重转换进自己的 zn 区域**
+（`znOffset + coreIdx * K*N/2`），cube 路径读本核副本（写者=读者），问题消失。
+代价是 workspace ×8 与全量重复转换（正确性优先；后续可收敛为
+"按消费块分配写入者"或探索 L2 刷洗原语）。
+
+### 8.4 验证结果（compare_w4a8_msd.py，310P3 / CANN 9.0.0，8 核）
+
+| 场景 | x2 输入 | 结果 |
+|---|---|---|
+| M=1, K=512, N=1024 | **ND int4（kernel 内转换）** | **tensor(True)**，max diff 2.0（3/3 次确定复现） |
+| M=1, K=512, N=1024 | host I4ZN（基线，原路径） | tensor(True)，max diff 2.0 —— 两者**逐字节等价** |
+| M=1, K=1024, N=1024 | ND int4 | tensor(True)，max diff 4.0（大 K fp16 累积，阈值内） |
+| M=2, K=512, N=1024 | ND int4 | tensor(False) —— **基线同样失败**（既有内核 M>1 局限，非本转换引入；历史验证范围为 M=1） |
+
+### 8.5 后续方向
+
+1. ~~向量化标量转置~~ 已完成（§8.6）；下一档优化候选：`vtranspose`（UB→UB
+   uint16 转置，几何未文档化）可能替代列 gather 链。
+2. **M>1 场景**：主 kernel 的多 token 路径（VectorCompute 行交错回读）为既有
+   待修项，与 ND→ZN 转换无关。
+3. **N>1024 场景**：`MMCompute` 的 x2 GM→L1 单次 `blockCount = ngCount*16` 在
+   baseN≥256（N≥2048）时达到 256+，触发 aicore 异常 507015——主算子既有 MTE
+   burst 限制，与转换无关，待单独修复。
+4. **跨核 MTE 可见性根因**：值得用最小双核探针（core0 MTE3 写 → core4 MTE2 读）
+   单独归档，确认是 die 间 L2 非一致还是写回时序，并评估 `SetL2CacheHint` /
+   刷洗原语是否可绕过。
+
+### 8.6 性能优化记录（2026-08-17，M=1/N=1024，µs/call，100 次均值）
+
+| K | v0 标量+每核全量 | v1 +按消费块分配 | v2 +vgather 向量化 | 累计提升 |
+|---|---|---|---|---|
+| 512 | 2880 | 702 | **272** | 10.6× |
+| 1024 | 5675 | 1396 | **532** | 10.7× |
+| 2048 | 11337 | 2786 | **1055** | 10.7× |
+| 4096 | 22702 | 5566 | **2097** | 10.8× |
+
+- **v1（4.1×）**：`Process` 复刻主算子的 block→core 映射，每核只转换并写入
+  自己将消费的 ng 窗口（写者=读者性质不变）。
+- **v2（再 2.6×）**：标量内层换成 vgather 流水线（offset 表每核构建一次）：
+  列 gather（int32，字节偏移表）→ `And(0x0F0F)`+`Cast(int8→half)` 取 lo /
+  `Cast+Muls(1/16)+Adds(-0.46875)+Cast` 取 hi（half 域 floor，x1 预处理同款）
+  → lo 符号修正 `t-16·floor(t/8)`（-0.4375 技巧）→ half 列 gather（按 k）
+  → `Cast(half→int4b_t)` 自动配对打包（lo=偶 k）。
+- 精度全程 tensor(True)（与 host 预排布基线等价）；瓶颈已转移到主计算流水
+  （K=512 时转换残余 ≈ 百 µs 量级，剩余为 Mmad/VDEQ16 主路径）。
+- 供参照：被替代的 host 侧 I4ZN 预排布每次需 ~16-46ms（CPU permute+H2D，
+  python 实现）——静态权重场景摊销为一次，但动态权重场景下 kernel 内转换
+  （<3ms @K=4096）反而占优。
