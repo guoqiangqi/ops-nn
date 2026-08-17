@@ -107,7 +107,7 @@ ge::graphStatus RotateQuantAptTiling::GetPlatformInfo() { return ge::GRAPH_SUCCE
 void RotateQuantAptTiling::InitCompileInfo()
 {
     if (context_ == nullptr) {
-        OP_LOGE("RotateQuantApt", "context_ is null");
+        OP_LOGE("RotateQuantApt", "context is null");
         return;
     }
     auto platformInfoPtr = context_->GetPlatformInfo();
@@ -235,7 +235,7 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeAttrs()
     OP_TILING_CHECK(ParseAttrValues() != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Failed to parse attrs."),
                     return ge::GRAPH_FAILED);
 
-    OP_TILING_CHECK(inputParams_.trans == true, OP_LOGE(inputParams_.opName, "The trans only support false."),
+    OP_TILING_CHECK(inputParams_.trans == true, OP_LOGE(inputParams_.opName, "The trans only supports false."),
                     return ge::GRAPH_FAILED);
 
     OP_LOGD(inputParams_.opName, "Attrs: yDtype=%d, axis=%d, roundMode=%d, scaleAlg=%d, dstTypeMax=%f, trans=%d",
@@ -275,7 +275,7 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeDtype()
                     return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(inputParams_.dataType != rotDtype,
-                    OP_LOGE(inputParams_.opName, "x and rotation dtype should be same."), return ge::GRAPH_FAILED);
+                    OP_LOGE(inputParams_.opName, "x and rotation dtype should be the same."), return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(
         yDtype != ge::DT_FLOAT4_E2M1 && yDtype != ge::DT_FLOAT8_E4M3FN && yDtype != ge::DT_FLOAT8_E5M2,
@@ -289,7 +289,7 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeDtype()
     } else {
         OP_TILING_CHECK(inputParams_.roundMode != static_cast<int32_t>(RoundModeList::MODE_RINT),
                         OP_LOGE(inputParams_.opName,
-                                "When y's data type is FLOAT8_E4M3/FLOAT8_E5M2, round_mode only support rint."),
+                                "When y's data type is FLOAT8_E4M3/FLOAT8_E5M2, round_mode only supports rint."),
                         return ge::GRAPH_FAILED);
 
         OP_TILING_CHECK(
@@ -410,7 +410,6 @@ void RotateQuantAptTiling::PrintTilingData()
     OP_LOGD(inputParams_.opName, "baseM:        [%u]", tiling.baseM);
     OP_LOGD(inputParams_.opName, "baseN:        [%u]", tiling.baseN);
     OP_LOGD(inputParams_.opName, "baseK:        [%u]", tiling.baseK);
-    OP_LOGD(inputParams_.opName, "tailML1:      [%u]", tiling.tailML1);
     OP_LOGD(inputParams_.opName, "dstTypeMax:   [%f]", tiling.dstTypeMax);
     OP_LOGD(inputParams_.opName, "invDstTypeMax:[%f]", tiling.invDstTypeMax);
     OP_LOGD(inputParams_.opName, "axis:         [%d]", tiling.axis);
