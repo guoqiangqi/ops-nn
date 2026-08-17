@@ -1,0 +1,9 @@
+ApplyCamePart3 sumURcOut shape DFX evidence
+=============================================
+Actual device: Ascend950
+Paired inputs: 72
+shape=[]: 72/72 rejected by GetWorkspaceSize, return=561002; Execute and Sync were not entered.
+shape=[1]: 72/72 GetWorkspaceSize=0, Execute=0, Sync=0, CPU-formula validation PASS.
+Conclusion: the installed aclnnApplyCamePart3 ABI validates sumURcOut shape and accepts [1], while rejecting scalar [].
+Raw evidence: aclnn_apply_came_part3_raw.log
+Negative-case table: aclnn_apply_came_part3_scalar_shape_dfx.csv

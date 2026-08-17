@@ -1,0 +1,145 @@
+CASE 001 dtype=float32 shape=1x1 global=absent first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 002 dtype=float32 shape=1x1 global=absent first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 003 dtype=float32 shape=1x1 global=absent first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 004 dtype=float32 shape=1x1 global=absent first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 005 dtype=float32 shape=1x1 global=3x5 first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 006 dtype=float32 shape=1x1 global=3x5 first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 007 dtype=float32 shape=1x1 global=3x5 first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 008 dtype=float32 shape=1x1 global=3x5 first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 009 dtype=float32 shape=1x65 global=absent first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 010 dtype=float32 shape=1x65 global=absent first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 011 dtype=float32 shape=1x65 global=absent first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 012 dtype=float32 shape=1x65 global=absent first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 013 dtype=float32 shape=1x65 global=3x133 first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 014 dtype=float32 shape=1x65 global=3x133 first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 015 dtype=float32 shape=1x65 global=3x133 first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 016 dtype=float32 shape=1x65 global=3x133 first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 017 dtype=float32 shape=65x1 global=absent first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 018 dtype=float32 shape=65x1 global=absent first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 019 dtype=float32 shape=65x1 global=absent first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 020 dtype=float32 shape=65x1 global=absent first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 021 dtype=float32 shape=65x1 global=131x5 first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 022 dtype=float32 shape=65x1 global=131x5 first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 023 dtype=float32 shape=65x1 global=131x5 first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 024 dtype=float32 shape=65x1 global=131x5 first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 025 dtype=float32 shape=7x31 global=absent first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 026 dtype=float32 shape=7x31 global=absent first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 027 dtype=float32 shape=7x31 global=absent first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 028 dtype=float32 shape=7x31 global=absent first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 029 dtype=float32 shape=7x31 global=15x65 first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 030 dtype=float32 shape=7x31 global=15x65 first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 031 dtype=float32 shape=7x31 global=15x65 first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 032 dtype=float32 shape=7x31 global=15x65 first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 033 dtype=float32 shape=63x65 global=absent first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 034 dtype=float32 shape=63x65 global=absent first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 035 dtype=float32 shape=63x65 global=absent first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 036 dtype=float32 shape=63x65 global=absent first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 037 dtype=float32 shape=63x65 global=127x133 first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 038 dtype=float32 shape=63x65 global=127x133 first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 039 dtype=float32 shape=63x65 global=127x133 first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 040 dtype=float32 shape=63x65 global=127x133 first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 041 dtype=float32 shape=65x63 global=absent first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 042 dtype=float32 shape=65x63 global=absent first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 043 dtype=float32 shape=65x63 global=absent first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 044 dtype=float32 shape=65x63 global=absent first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 045 dtype=float32 shape=65x63 global=131x129 first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 046 dtype=float32 shape=65x63 global=131x129 first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 047 dtype=float32 shape=65x63 global=131x129 first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 048 dtype=float32 shape=65x63 global=131x129 first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 049 dtype=float16 shape=1x1 global=absent first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 050 dtype=float16 shape=1x1 global=absent first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 051 dtype=float16 shape=1x1 global=absent first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 052 dtype=float16 shape=1x1 global=absent first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 053 dtype=float16 shape=1x1 global=3x5 first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 054 dtype=float16 shape=1x1 global=3x5 first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 055 dtype=float16 shape=1x1 global=3x5 first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 056 dtype=float16 shape=1x1 global=3x5 first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 057 dtype=float16 shape=1x65 global=absent first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 058 dtype=float16 shape=1x65 global=absent first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 059 dtype=float16 shape=1x65 global=absent first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 060 dtype=float16 shape=1x65 global=absent first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 061 dtype=float16 shape=1x65 global=3x133 first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 062 dtype=float16 shape=1x65 global=3x133 first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 063 dtype=float16 shape=1x65 global=3x133 first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 064 dtype=float16 shape=1x65 global=3x133 first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 065 dtype=float16 shape=65x1 global=absent first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 066 dtype=float16 shape=65x1 global=absent first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 067 dtype=float16 shape=65x1 global=absent first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 068 dtype=float16 shape=65x1 global=absent first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 069 dtype=float16 shape=65x1 global=131x5 first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 070 dtype=float16 shape=65x1 global=131x5 first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 071 dtype=float16 shape=65x1 global=131x5 first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 072 dtype=float16 shape=65x1 global=131x5 first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 073 dtype=float16 shape=7x31 global=absent first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 074 dtype=float16 shape=7x31 global=absent first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 075 dtype=float16 shape=7x31 global=absent first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 076 dtype=float16 shape=7x31 global=absent first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 077 dtype=float16 shape=7x31 global=15x65 first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 078 dtype=float16 shape=7x31 global=15x65 first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 079 dtype=float16 shape=7x31 global=15x65 first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 080 dtype=float16 shape=7x31 global=15x65 first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 081 dtype=float16 shape=63x65 global=absent first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 082 dtype=float16 shape=63x65 global=absent first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 083 dtype=float16 shape=63x65 global=absent first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 084 dtype=float16 shape=63x65 global=absent first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 085 dtype=float16 shape=63x65 global=127x133 first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 086 dtype=float16 shape=63x65 global=127x133 first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 087 dtype=float16 shape=63x65 global=127x133 first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 088 dtype=float16 shape=63x65 global=127x133 first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 089 dtype=float16 shape=65x63 global=absent first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 090 dtype=float16 shape=65x63 global=absent first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 091 dtype=float16 shape=65x63 global=absent first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 092 dtype=float16 shape=65x63 global=absent first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 093 dtype=float16 shape=65x63 global=131x129 first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 094 dtype=float16 shape=65x63 global=131x129 first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 095 dtype=float16 shape=65x63 global=131x129 first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 096 dtype=float16 shape=65x63 global=131x129 first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 097 dtype=bfloat16 shape=1x1 global=absent first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 098 dtype=bfloat16 shape=1x1 global=absent first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 099 dtype=bfloat16 shape=1x1 global=absent first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 100 dtype=bfloat16 shape=1x1 global=absent first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 101 dtype=bfloat16 shape=1x1 global=3x5 first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 102 dtype=bfloat16 shape=1x1 global=3x5 first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 103 dtype=bfloat16 shape=1x1 global=3x5 first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 104 dtype=bfloat16 shape=1x1 global=3x5 first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 105 dtype=bfloat16 shape=1x65 global=absent first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 106 dtype=bfloat16 shape=1x65 global=absent first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 107 dtype=bfloat16 shape=1x65 global=absent first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 108 dtype=bfloat16 shape=1x65 global=absent first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 109 dtype=bfloat16 shape=1x65 global=3x133 first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 110 dtype=bfloat16 shape=1x65 global=3x133 first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 111 dtype=bfloat16 shape=1x65 global=3x133 first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 112 dtype=bfloat16 shape=1x65 global=3x133 first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 113 dtype=bfloat16 shape=65x1 global=absent first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 114 dtype=bfloat16 shape=65x1 global=absent first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 115 dtype=bfloat16 shape=65x1 global=absent first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 116 dtype=bfloat16 shape=65x1 global=absent first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 117 dtype=bfloat16 shape=65x1 global=131x5 first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 118 dtype=bfloat16 shape=65x1 global=131x5 first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 119 dtype=bfloat16 shape=65x1 global=131x5 first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 120 dtype=bfloat16 shape=65x1 global=131x5 first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 121 dtype=bfloat16 shape=7x31 global=absent first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 122 dtype=bfloat16 shape=7x31 global=absent first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 123 dtype=bfloat16 shape=7x31 global=absent first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 124 dtype=bfloat16 shape=7x31 global=absent first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 125 dtype=bfloat16 shape=7x31 global=15x65 first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 126 dtype=bfloat16 shape=7x31 global=15x65 first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 127 dtype=bfloat16 shape=7x31 global=15x65 first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 128 dtype=bfloat16 shape=7x31 global=15x65 first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 129 dtype=bfloat16 shape=63x65 global=absent first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 130 dtype=bfloat16 shape=63x65 global=absent first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 131 dtype=bfloat16 shape=63x65 global=absent first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 132 dtype=bfloat16 shape=63x65 global=absent first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 133 dtype=bfloat16 shape=63x65 global=127x133 first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 134 dtype=bfloat16 shape=63x65 global=127x133 first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 135 dtype=bfloat16 shape=63x65 global=127x133 first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 136 dtype=bfloat16 shape=63x65 global=127x133 first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 137 dtype=bfloat16 shape=65x63 global=absent first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 138 dtype=bfloat16 shape=65x63 global=absent first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 139 dtype=bfloat16 shape=65x63 global=absent first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 140 dtype=bfloat16 shape=65x63 global=absent first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 141 dtype=bfloat16 shape=65x63 global=131x129 first_moment=false total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 142 dtype=bfloat16 shape=65x63 global=131x129 first_moment=false total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+CASE 143 dtype=bfloat16 shape=65x63 global=131x129 first_moment=true total_shape=scalar get=561002 execute=-1 sync=-1 status=FAIL reason=GetWorkspaceSize failed
+CASE 144 dtype=bfloat16 shape=65x63 global=131x129 first_moment=true total_shape=[1] get=0 execute=0 sync=0 status=PASS reason=all outputs match CPU formula
+SUMMARY total=144 pass=72 fail=72 csv=optim/apply_came_part3/tests/st/aclnnApplyCamePart3/aclnn_apply_came_part3_invoke_path.csv
