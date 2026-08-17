@@ -67,7 +67,10 @@ public:
 
     __aicore__ inline void initSingleNUbSize(GM_ADDR scales2, GM_ADDR zero_points1, GM_ADDR zero_points2, GM_ADDR beta)
     {
-        uint32_t optionNum = (hasScales2 + hasZeroPoints2) * sizeof(float) + hasBeta * sizeof(float);
+        uint32_t optionNum = (hasScales2 + hasZeroPoints2) * sizeof(float);
+        if (hasBeta || hasScales2) {
+            optionNum += sizeof(float);
+        }
         uint32_t ubSingleNSize = 191 * 1024;
         Ppipe->InitBuffer(unitBuf, ubSingleNSize - optionNum * ubFactor);
 
