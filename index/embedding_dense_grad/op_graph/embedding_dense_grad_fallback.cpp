@@ -48,8 +48,8 @@ graphStatus EmbeddingDenseGradHostExecuteFunc(OpExecuteContext* host_api_ctx)
     OP_CHECK_IF(scaleGrad == nullptr, OP_LOGE("aclnnfallback", "scaleGrad is null"), return GRAPH_FAILED);
 
     OP_LOGD("aclnnFallback", "EmbeddingDenseGrad fallback begin");
-    auto api_ret = EXEC_OPAPI_CMD(aclnnEmbeddingDenseBackward, inputGrad, indices, *numWeight, *paddingIdx, *scaleGrad,
-                                  output);
+    auto api_ret = CANN_OPS_OPB_SYN_EXEC_ACLNN(host_api_ctx, aclnnEmbeddingDenseBackward, inputGrad, indices,
+                                                *numWeight, *paddingIdx, *scaleGrad, output);
 
     OP_CHECK_IF(api_ret != GRAPH_SUCCESS, OP_LOGE("aclnnfallback", "api_ret faild:%d", api_ret), return GRAPH_FAILED);
 
