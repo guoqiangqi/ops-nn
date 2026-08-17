@@ -233,4 +233,130 @@ const aclTensor* GatherElements(const aclTensor* self, const int64_t dim, const 
     }
     return out;
 }
+
+static const int64_t INDEX_BOUND_910B = 2048;
+
+static const std::initializer_list<op::DataType> GATHER_DTYPE_SUPPORT_LIST_910B = {op::DataType::DT_INT16,
+                                                                                   op::DataType::DT_UINT16,
+                                                                                   op::DataType::DT_FLOAT16,
+                                                                                   op::DataType::DT_BF16,
+                                                                                   op::DataType::DT_INT32,
+                                                                                   op::DataType::DT_UINT32,
+                                                                                   op::DataType::DT_FLOAT};
+
+static int64_t GetIndicesPre(const aclTensor* index, const int64_t axis)
+{
+    const op::Shape shape = index->GetViewShape();
+    const int64_t dims = static_cast<int64_t>(shape.GetDimNum());
+    int64_t pre = 1;
+    for (int64_t i = 0; i < axis && i < dims; ++i) {
+        pre *= shape.GetDim(i);
+    }
+    return pre;
+}
+
+static bool IsLastAxisSupport910B(const aclTensor* self, const aclTensor* index, const int64_t axis)
+{
+    const op::Shape x_shape = self->GetViewShape();
+    const op::Shape index_shape = index->GetViewShape();
+    const size_t dims = x_shape.GetDimNum();
+    if (axis != static_cast<int64_t>(dims) - 1) {
+        return false;
+    }
+    const int64_t index_dsize = GetDtypeSize(index->GetDataType());
+    const int64_t x_dsize = GetDtypeSize(self->GetDataType());
+    CHECK_RET(std::min(x_dsize, index_dsize) != 0, false);
+    const int64_t large_num_per_block = BLOCK_SIZE / std::min(x_dsize, index_dsize);
+    int64_t index_axis = index_shape[axis];
+    int64_t x_axis = x_shape[axis];
+    bool if_same_dim_value_except_axis = IsSameDimValueExceptAxis(x_shape, index_shape, axis, dims);
+
+    int64_t repeat_per_core = LEAST_REPEAT_TIME;
+    if (!if_same_dim_value_except_axis && index_axis < large_num_per_block) {
+        return false;
+    }
+    if (if_same_dim_value_except_axis && index_axis % large_num_per_block != 0) {
+        while (repeat_per_core * index_axis % large_num_per_block != 0) {
+            repeat_per_core++;
+        }
+    }
+
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    bool isSupportSoc = (npuArch == NpuArch::DAV_2201);
+    int64_t ubSize = isSupportSoc ? SMALL_UB_SIZE : UB_SIZE;
+    int64_t available_ub_size = ubSize - RESERVED_UB_SIZE;
+
+    int64_t all_data_size = x_axis * x_dsize + index_axis * (x_dsize + index_dsize * DOUBLE_UB);
+    int64_t last_dim_size = repeat_per_core * x_axis * x_dsize + repeat_per_core * index_axis * (x_dsize + index_dsize);
+
+    if (if_same_dim_value_except_axis && last_dim_size >= available_ub_size &&
+        x_axis * x_dsize <= available_ub_size / HALF && index_axis % large_num_per_block == 0) {
+        return true;
+    }
+
+    bool supportGather = op::CheckType(self->GetDataType(), GATHER_DTYPE_SUPPORT_LIST_910B);
+    if (!(supportGather && all_data_size < available_ub_size && if_same_dim_value_except_axis)) {
+        all_data_size = last_dim_size;
+    }
+    if (all_data_size >= available_ub_size) {
+        return false;
+    }
+    return true;
+}
+
+static bool IsAiCoreSupport910B(const aclTensor* self, const aclTensor* index, const int64_t axis)
+{
+    if (!op::CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST)) {
+        return false;
+    }
+
+    const int64_t dsize = GetDtypeSize(self->GetDataType());
+    const int64_t paramsBlockNum = BLOCK_SIZE / dsize;
+    const int64_t paramsTotal = GetTensorSize(self);
+    const int64_t paramsTotalCeil = ((paramsTotal + paramsBlockNum - 1) / paramsBlockNum) * paramsBlockNum;
+    const int64_t paramsTotalCeilSize = paramsTotalCeil * dsize;
+    if (paramsTotalCeilSize > INT_MAX_NUM) {
+        return false;
+    }
+    if (self->GetViewShape()[axis] > (INT_MAX_NUM / HALF)) {
+        return false;
+    }
+
+    bool indicesPreNotEqualOne = GetIndicesPre(index, axis) != 1;
+    bool lastAxisFlag = (axis == static_cast<int64_t>(self->GetViewShape().GetDimNum()) - 1);
+    if (indicesPreNotEqualOne && lastAxisFlag && IsLastAxisSupport910B(self, index, axis)) {
+        return true;
+    }
+
+    if (paramsTotalCeilSize > SELF_BOUND && GetTensorSize(index) > INDEX_BOUND_910B) {
+        return false;
+    }
+    
+    return true;
+}
+
+const aclTensor* GatherElements910B(const aclTensor* self, const int64_t dim, const aclTensor* index,
+                                    aclOpExecutor* executor)
+{
+    L0_DFX(GatherElements910B, self, dim, index);
+    CHECK_RET(self != nullptr, nullptr);
+    CHECK_RET(index != nullptr, nullptr);
+
+    auto out = executor->AllocTensor(index->GetViewShape(), self->GetDataType());
+    auto ret = ACL_SUCCESS;
+    if (IsAiCoreSupport910B(self, index, dim)) {
+        ret = ADD_TO_LAUNCHER_LIST_AICORE(GatherElements, OP_INPUT(self, index), OP_OUTPUT(out), OP_ATTR(dim));
+        OP_CHECK(ret == ACLNN_SUCCESS,
+                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "GatherElements910B AiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
+                 return nullptr);
+    } else {
+        static internal::AicpuTaskSpace space("GatherElements");
+        ret = ADD_TO_LAUNCHER_LIST_AICPU(GatherElements, OP_ATTR_NAMES({"dim"}), OP_INPUT(self, index), OP_OUTPUT(out),
+                                         OP_ATTR(dim));
+        OP_CHECK(ret == ACLNN_SUCCESS,
+                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "GatherElements910B AiCpu ADD_TO_LAUNCHER_LIST_AICPU failed."),
+                 return nullptr);
+    }
+    return out;
+}
 } // namespace l0op

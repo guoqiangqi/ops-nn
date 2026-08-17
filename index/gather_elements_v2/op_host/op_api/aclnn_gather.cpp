@@ -338,11 +338,19 @@ static const aclTensor* CalGather(const aclTensor* selfContiguous, const int64_t
         CHECK_RET(indexContiguousCasted != nullptr, nullptr);
         gatherElementsResult = l0op::GatherElements(selfContiguous, dimSize - 1, indexContiguousCasted, executor);
     } else if (dimFinal != dimSize - 1 && !needTranspose) {
-        const aclTensor* indexContiguousCasted = l0op::Cast(indexContiguous, DataType::DT_INT32, executor);
+        auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+        const aclTensor* indexContiguousCasted = indexContiguous;
+        if (socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93) {
+            indexContiguousCasted = l0op::Cast(indexContiguous, DataType::DT_INT32, executor);
+        }
         CHECK_RET(indexContiguousCasted != nullptr, nullptr);
         gatherElementsResult = l0op::GatherElementsV2(selfContiguous, indexContiguousCasted, dimFinal, executor);
     } else if (dtypeAndSocCheckFlag) {
-        const aclTensor* indexContiguousCasted = l0op::Cast(indexContiguous, DataType::DT_INT32, executor);
+        auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
+        const aclTensor* indexContiguousCasted = indexContiguous;
+        if (socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93) {
+            indexContiguousCasted = l0op::Cast(indexContiguous, DataType::DT_INT32, executor);
+        }
         CHECK_RET(indexContiguousCasted != nullptr, nullptr);
         gatherElementsResult = l0op::GatherElementsV2(selfContiguous, indexContiguousCasted, dimSize - 1, executor);
     } else {
@@ -463,24 +471,31 @@ aclnnStatus aclnnGatherGetWorkspaceSize(const aclTensor* self, const int64_t dim
     CHECK_RET(selfReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
     auto indexReshape = GatherAdaptInputZeroDimTensor(index, uniqueExecutor.get());
     CHECK_RET(indexReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    int64_t dimSize = static_cast<int64_t>(selfReshape->GetViewShape().GetDimNum());
-    int64_t dimFinal = (dim >= 0) ? dim : dim + dimSize;
-    const aclTensor* gatherElementsResult = nullptr;
-    if (IsUseNoContiguous(selfReshape, indexReshape) && !IfMoeUseV2(dimFinal, self, indexReshape, dimSize)) {
-        gatherElementsResult = CalNoContiguous(selfReshape, dimFinal, indexReshape, uniqueExecutor.get());
-    } else {
-        // self如果非连续，需要转连续
-        auto selfReshapeContinuous = l0op::Contiguous(selfReshape, uniqueExecutor.get());
-        CHECK_RET(selfReshapeContinuous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    // int64_t dimSize = static_cast<int64_t>(selfReshape->GetViewShape().GetDimNum());
+    // int64_t dimFinal = (dim >= 0) ? dim : dim + dimSize;
+    // const aclTensor* gatherElementsResult = nullptr;
+    // if (IsUseNoContiguous(selfReshape, indexReshape) && !IfMoeUseV2(dimFinal, self, indexReshape, dimSize)) {
+    //     gatherElementsResult = CalNoContiguous(selfReshape, dimFinal, indexReshape, uniqueExecutor.get());
+    // } else {
+    //     // self如果非连续，需要转连续
+    //     auto selfReshapeContinuous = l0op::Contiguous(selfReshape, uniqueExecutor.get());
+    //     CHECK_RET(selfReshapeContinuous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-        // 调用l0算子GatherElements进行计算
-        if (IfMoeUseV2(dimFinal, self, indexReshape, dimSize)) {
-            gatherElementsResult = CalGatherV2(selfReshapeContinuous, dimFinal, indexReshape, uniqueExecutor.get());
-        } else {
-            gatherElementsResult = CalGather(selfReshapeContinuous, dimFinal, indexReshape, dimSize,
-                                             uniqueExecutor.get());
-        }
-    }
+    //     // 调用l0算子GatherElements进行计算
+    //     if (IfMoeUseV2(dimFinal, self, indexReshape, dimSize)) {
+    //         gatherElementsResult = CalGatherV2(selfReshapeContinuous, dimFinal, indexReshape, uniqueExecutor.get());
+    //     } else {
+    //         gatherElementsResult = CalGather(selfReshapeContinuous, dimFinal, indexReshape, dimSize,
+    //                                          uniqueExecutor.get());
+    //     }
+    // }
+
+    auto selfContiguous = l0op::Contiguous(selfReshape, uniqueExecutor.get());
+    CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto indexContiguous = l0op::Contiguous(indexReshape, uniqueExecutor.get());
+    CHECK_RET(indexContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    const aclTensor* gatherElementsResult =
+        l0op::GatherElements910B(selfContiguous, dim, indexContiguous, uniqueExecutor.get());
 
     CHECK_RET(gatherElementsResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     // 如果出参out是非连续Tensor，需要把计算完的连续Tensor转非连续
