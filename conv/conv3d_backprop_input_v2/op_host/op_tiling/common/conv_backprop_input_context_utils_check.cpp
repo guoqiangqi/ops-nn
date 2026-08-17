@@ -38,12 +38,14 @@ bool GetFusionMode(Conv3dBpInputV2RunInfo& runInfoV2, const char* opName, const 
     OP_CHECK_IF(attrs == nullptr, OP_LOGE_WITH_INVALID_ATTR(opName, "attrs", "null", "non_empty_value"), return false);
     size_t idx = K_FUSION_MODE_CONV3D_TRANSPOSE_IDX;
     if (idx < attrs->GetAttrNum()) {
-        const int32_t* fusionMode = attrs->GetAttrPointer<int32_t>(idx);
-        if (fusionMode != nullptr && *fusionMode == 1) {
-            runInfoV2.enRelu = 1;
+        const int64_t* fusionMode = attrs->GetAttrPointer<int64_t>(idx);
+        if (fusionMode != nullptr) {
+            runInfoV2.enRelu = (*fusionMode & 0x1) ? 1 : 0;
+            runInfoV2.enRelu1 = (*fusionMode & 0x2) ? 1 : 0;
         } else {
             OP_LOGW(opName, "relu flag is not support, so we set 0 as default");
             runInfoV2.enRelu = 0; // for extendConvTranspose fixpipe fusion pass, default value is 0
+            runInfoV2.enRelu1 = 0;
         }
     }
     return true;
