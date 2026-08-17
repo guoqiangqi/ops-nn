@@ -50,7 +50,7 @@ static __aicore__ inline void InitMmadParams(Intf* self)
         // 4用来替换除法运算
         self->ctx.mmad_.m = ((self->ctx.baseUseM_ + BLOCK_CUBE - 1) >> 4) << 4;
     }
-    self->ctx.mmad_.k = self->ctx.tBaseK_;
+    self->ctx.mmad_.k = self->ctx.tiling_->baseK;
     self->ctx.mmad_.n = self->ctx.baseUseN_;
     self->ctx.mmad_.unitFlag = 0;
     self->ctx.mmad_.kDirectionAlign = 0;
@@ -80,7 +80,7 @@ static __aicore__ inline void MmadLocal(Intf* self, const LocalTensor<typename I
             // bias 通路，C矩阵初始值通过BT（C2）进行初始化
             self->ctx.mmad_.cmatrixInitVal = 0; // 不初始化，使用bias的值
             self->ctx.mmad_.cmatrixSource = 1;  // 第一次mmad，cmatrix值从BT buffer获取
-            uint64_t biasOffset = self->ctx.tiling_->isBiasFullLoad ? (self->ctx.curNIdx_ * self->ctx.tBaseN_) : 0;
+            uint64_t biasOffset = self->ctx.tiling_->isBiasFullLoad ? (self->ctx.curNIdx_ * self->ctx.tiling_->baseN) : 0;
             Mmad(l0c, l0a, l0b, self->ctx.biasBTBuf_[biasOffset], self->ctx.mmad_);
             self->ctx.mmad_.cmatrixSource = 0; // 后续值从l0c读取
             self->ctx.computeBiasOnce_ = true;
@@ -93,35 +93,34 @@ static __aicore__ inline void MmadLocal(Intf* self, const LocalTensor<typename I
 }
 
 template <class Intf>
-static __aicore__ inline void UpdateL1KParamsForSingleIter(Intf* self, uint32_t& curStepKa, uint32_t& curStepKb)
-{
-    self->ctx.baseUseK_ = self->ctx.tailK_;
-    self->ctx.load3d_.kExtension = self->ctx.tailK_;
-    if constexpr (Intf::conv3dConfig.enableC04Flag) {
-        self->ctx.mmad_.k = AlignUp(self->ctx.tailK_, self->ctx.tC0_);
-    } else {
-        self->ctx.mmad_.k = self->ctx.tailK_;
-    }
-    self->ctx.curLoadKbl1_ = self->ctx.tailK_;
-    curStepKa = self->ctx.stepKaTail;
-    curStepKb = self->ctx.stepKbTail;
-}
-
-template <class Intf>
 static __aicore__ inline void UpdateL1KParams(Intf* self, const uint64_t kIdx, uint32_t& curStepKa, uint32_t& curStepKb)
 {
+    if (self->ctx.kIter_ == 1) {
+        self->ctx.baseUseK_ = self->ctx.tailK_;
+        self->ctx.load3d_.kExtension = self->ctx.tailK_;
+        if constexpr (Intf::conv3dConfig.enableC04Flag) {
+            self->ctx.mmad_.k = AlignUp(self->ctx.tailK_, self->ctx.tiling_->c0);
+        } else {
+            self->ctx.mmad_.k = self->ctx.tailK_;
+        }
+        self->ctx.curLoadKbl1_ = self->ctx.tailK_;
+        curStepKa = self->ctx.stepKaTail;
+        curStepKb = self->ctx.stepKbTail;
+        return;
+    }
+
     if (unlikely(kIdx == 0)) {
-        self->ctx.curLoadKbl1_ = self->ctx.curStepKb_ * self->ctx.tBaseK_;
-        self->ctx.baseUseK_ = self->ctx.tBaseK_;
-        self->ctx.load3d_.kExtension = self->ctx.tBaseK_;
-        self->ctx.mmad_.k = self->ctx.tBaseK_;
+        self->ctx.curLoadKbl1_ = self->ctx.curStepKb_ * self->ctx.tiling_->baseK;
+        self->ctx.baseUseK_ = self->ctx.tiling_->baseK;
+        self->ctx.load3d_.kExtension = self->ctx.tiling_->baseK;
+        self->ctx.mmad_.k = self->ctx.tiling_->baseK;
     }
 
     if (unlikely(kIdx + 1 == self->ctx.kIter_)) {
         self->ctx.baseUseK_ = self->ctx.tailK_;
         self->ctx.load3d_.kExtension = self->ctx.tailK_;
         if constexpr (Intf::conv3dConfig.enableC04Flag) {
-            self->ctx.mmad_.k = AlignUp(self->ctx.tailK_, self->ctx.tC0_); // C04场景尾块不一定对齐到c0
+            self->ctx.mmad_.k = AlignUp(self->ctx.tailK_, self->ctx.tiling_->c0); // C04场景尾块不一定对齐到c0
         } else {
             self->ctx.mmad_.k = self->ctx.tailK_;
         }
@@ -133,7 +132,7 @@ static __aicore__ inline void UpdateL1KParams(Intf* self, const uint64_t kIdx, u
 
     if (unlikely(kIdx == self->ctx.kIterStepKbTail)) {
         curStepKb = self->ctx.stepKbTail;
-        self->ctx.curLoadKbl1_ = (curStepKb - 1) * self->ctx.tBaseK_ + self->ctx.tailK_;
+        self->ctx.curLoadKbl1_ = (curStepKb - 1) * self->ctx.tiling_->baseK + self->ctx.tailK_;
     }
 }
 
@@ -256,7 +255,7 @@ __aicore__ inline void LoadBiasToBT(Intf* self)
     DataCopyParams dataCopyParams(1, blockBytes, 0, 0);
     uint8_t rightPadding = DivCeil(blockBytes, ONE_BLK_SIZE) * ONE_BLK_SIZE / sizeof(typename Intf::BiasT) - btCinSize;
     DataCopyPadParams padParams(true, 0, rightPadding, 0);
-    uint64_t biasOffset = self->ctx.curCinStartIdx_ + self->ctx.curNIdx_ * self->ctx.tBaseN_;
+    uint64_t biasOffset = self->ctx.curCinStartIdx_ + self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
 #ifndef __CCE_KT_TEST__
     DataCopyPad<typename Intf::BiasT>(useBiasL1, self->ctx.biasGlobal_[biasOffset], dataCopyParams, padParams);
 #endif
