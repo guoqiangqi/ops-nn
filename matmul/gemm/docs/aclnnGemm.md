@@ -336,6 +336,11 @@ aclnnStatus aclnnGemm(
 
   <!-- end id12 -->
 
+  <!-- npu="A3,910b" id14 -->
+  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：aclnnGemm默认确定性实现。
+
+  <!-- end id14 -->
+
   <!-- npu="910,310p" id8 -->
   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnGemm默认确定性实现。
 
