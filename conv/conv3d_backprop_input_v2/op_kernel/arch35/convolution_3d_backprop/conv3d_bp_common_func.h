@@ -27,6 +27,10 @@ constexpr event_t EVENT_ID_L1_A1_PING = static_cast<event_t>(0);
 constexpr event_t EVENT_ID_L1_A1_PONG = static_cast<event_t>(1);
 constexpr event_t EVENT_ID_L1_B1_PING = static_cast<event_t>(2);
 constexpr event_t EVENT_ID_L1_B1_PONG = static_cast<event_t>(3);
+constexpr event_t EVENT_ID_L0C_PING = static_cast<event_t>(4);
+constexpr event_t EVENT_ID_L0C_PONG = static_cast<event_t>(5);
+constexpr event_t EVENT_ID_BIAS_L1 = static_cast<event_t>(6);
+constexpr event_t EVENT_ID_BIAS_BT = static_cast<event_t>(7);
 
 template <class Intf>
 __aicore__ inline LocalTensor<typename Intf::SrcAT> GetA1TbufByFlag(Intf* self, bool flag)
@@ -37,6 +41,8 @@ __aicore__ inline LocalTensor<typename Intf::SrcAT> GetA1TbufByFlag(Intf* self, 
 __aicore__ inline event_t GetA1EventIdByFlag(bool flag) { return flag ? EVENT_ID_L1_A1_PING : EVENT_ID_L1_A1_PONG; }
 
 __aicore__ inline event_t GetB1EventIdByFlag(bool flag) { return flag ? EVENT_ID_L1_B1_PING : EVENT_ID_L1_B1_PONG; }
+
+__aicore__ inline event_t GetL0cEventIdByFlag(bool flag) { return flag ? EVENT_ID_L0C_PING : EVENT_ID_L0C_PONG; }
 
 template <class Intf>
 __aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1TbufByFlag(Intf* self, bool flag)
@@ -222,7 +228,7 @@ static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx
         self->ctx.isLoadB1_ = true;
         SetFlag<HardEvent::MTE1_MTE2>(self->ctx.curB1EventId_);
         if (hasBias && (!self->ctx.tiling_->isBiasFullLoad)) {
-            // biasBTTBuf_ is TBuf-based, no FreeTensor needed
+            SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
         }
     }
 }

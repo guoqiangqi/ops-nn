@@ -86,6 +86,7 @@ public:
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0bBuf_, TPosition::B2);
         DEFINE_STUCT_FIELD(event_t, curA1EventId_);
         DEFINE_STUCT_FIELD(event_t, curB1EventId_);
+        DEFINE_STUCT_FIELD(event_t, curL0cEventId_);
         DEFINE_STUCT_FIELD(bool, a1PingPongFlag_);
         DEFINE_STUCT_FIELD(bool, b1PingPongFlag_);
         DEFINE_STUCT_FIELD(uint32_t, curLoadKbl1_);
