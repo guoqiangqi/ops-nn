@@ -560,4 +560,8 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::UpdateScaleReluDesc(GNodePtr postCu
     return true;
 }
 
+#if GE_COMPILER_VERSION_NUM >= 90100000U
+REG_DECOMPOSE_PASS(Conv2DPostCubeToExtendConv2DFusionPass)
+    .Stage(CustomPassStage::kCompatibleInherited);
+#endif
 } // namespace Ops
