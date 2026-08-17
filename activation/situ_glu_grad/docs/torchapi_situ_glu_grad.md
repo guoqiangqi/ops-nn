@@ -65,9 +65,9 @@
   t_u = \tanh\left(\frac{up}{linear\_beta}\right),\quad up' = linear\_beta \cdot t_u
   $$
 
-  当`linear_beta <= 0`时，$up' = up$。前向输出为 $y = \text{situ\_a} \cdot up'$。
+  当`linear_beta <= 0`时，$up' = up$。前向输出为$y = \text{situ\_a} \cdot up'$。
 
-  已知前向输出梯度 $\text{grad\_y}$（shape与前向输出`y`一致，即`dim`轴为`x`的一半），反向各部分梯度为：
+  已知前向输出梯度$\text{grad\_y}$（shape与前向输出`y`一致，即`dim`轴为`x`的一半），反向各部分梯度为：
 
   $$
   \text{grad\_situ\_a} = \text{grad\_y} \cdot up'
