@@ -45,12 +45,13 @@ namespace Convolution3DBackpropFunc {
 template <class Intf>
 static __aicore__ inline void InitMmadParams(Intf* self)
 {
+    const auto* tiling = self->ctx.tiling_;
+    const uint32_t baseK = tiling->baseK;
     self->ctx.mmad_.m = self->ctx.baseUseM_;
     if (self->ctx.curMIdx_ == self->ctx.mIter_ - 1) {
-        // 4用来替换除法运算
         self->ctx.mmad_.m = ((self->ctx.baseUseM_ + BLOCK_CUBE - 1) >> 4) << 4;
     }
-    self->ctx.mmad_.k = self->ctx.tiling_->baseK;
+    self->ctx.mmad_.k = baseK;
     self->ctx.mmad_.n = self->ctx.baseUseN_;
     self->ctx.mmad_.unitFlag = 0;
     self->ctx.mmad_.kDirectionAlign = 0;
@@ -58,7 +59,7 @@ static __aicore__ inline void InitMmadParams(Intf* self)
     self->ctx.mmad_.cmatrixInitVal = 1;
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
     if constexpr (std::is_same<typename Intf::SrcAT, half>::value) {
-        self->ctx.mmad_.fixShiftVal = self->ctx.tiling_->fixedShiftVal;
+        self->ctx.mmad_.fixShiftVal = tiling->fixedShiftVal;
     }
 #endif
 }
@@ -74,16 +75,15 @@ static __aicore__ inline void MmadLocal(Intf* self, const LocalTensor<typename I
                                         const LocalTensor<typename Intf::SrcBT>& l0b,
                                         LocalTensor<typename Intf::L0cT>& l0c)
 {
-    // eType is bias Class
     if (hasBias) {
         if (self->ctx.mmad_.cmatrixInitVal && !self->ctx.computeBiasOnce_) {
-            // bias 通路，C矩阵初始值通过BT（C2）进行初始化
-            self->ctx.mmad_.cmatrixInitVal = 0; // 不初始化，使用bias的值
-            self->ctx.mmad_.cmatrixSource = 1;  // 第一次mmad，cmatrix值从BT buffer获取
-            uint64_t biasOffset = self->ctx.tiling_->isBiasFullLoad ? (self->ctx.curNIdx_ * self->ctx.tiling_->baseN) :
-                                                                      0;
+            self->ctx.mmad_.cmatrixInitVal = 0;
+            self->ctx.mmad_.cmatrixSource = 1;
+            const uint64_t biasOffset = self->ctx.tiling_->isBiasFullLoad ?
+                                            (self->ctx.curNIdx_ * self->ctx.tiling_->baseN) :
+                                            0;
             Mmad(l0c, l0a, l0b, self->ctx.biasBTBuf_[biasOffset], self->ctx.mmad_);
-            self->ctx.mmad_.cmatrixSource = 0; // 后续值从l0c读取
+            self->ctx.mmad_.cmatrixSource = 0;
             self->ctx.computeBiasOnce_ = true;
         } else {
             Mmad(l0c, l0a, l0b, self->ctx.mmad_);
@@ -96,18 +96,21 @@ static __aicore__ inline void MmadLocal(Intf* self, const LocalTensor<typename I
 template <class Intf>
 static __aicore__ inline void UpdateL1KParams(Intf* self, const uint64_t kIdx, uint32_t& curStepKa, uint32_t& curStepKb)
 {
+    const auto* tiling = self->ctx.tiling_;
+    const uint32_t baseK = tiling->baseK;
+    const uint64_t kIter = self->ctx.kIter_;
     if (unlikely(kIdx == 0)) {
-        self->ctx.curLoadKbl1_ = self->ctx.curStepKb_ * self->ctx.tiling_->baseK;
-        self->ctx.baseUseK_ = self->ctx.tiling_->baseK;
-        self->ctx.load3d_.kExtension = self->ctx.tiling_->baseK;
-        self->ctx.mmad_.k = self->ctx.tiling_->baseK;
+        self->ctx.curLoadKbl1_ = self->ctx.curStepKb_ * baseK;
+        self->ctx.baseUseK_ = baseK;
+        self->ctx.load3d_.kExtension = baseK;
+        self->ctx.mmad_.k = baseK;
     }
 
-    if (unlikely(kIdx + 1 == self->ctx.kIter_)) {
+    if (unlikely(kIdx + 1 == kIter)) {
         self->ctx.baseUseK_ = self->ctx.tailK_;
         self->ctx.load3d_.kExtension = self->ctx.tailK_;
         if constexpr (Intf::conv3dConfig.enableC04Flag) {
-            self->ctx.mmad_.k = AlignUp(self->ctx.tailK_, self->ctx.tiling_->c0); // C04场景尾块不一定对齐到c0
+            self->ctx.mmad_.k = AlignUp(self->ctx.tailK_, tiling->c0);
         } else {
             self->ctx.mmad_.k = self->ctx.tailK_;
         }
@@ -119,7 +122,7 @@ static __aicore__ inline void UpdateL1KParams(Intf* self, const uint64_t kIdx, u
 
     if (unlikely(kIdx == self->ctx.kIterStepKbTail)) {
         curStepKb = self->ctx.stepKbTail;
-        self->ctx.curLoadKbl1_ = (curStepKb - 1) * self->ctx.tiling_->baseK + self->ctx.tailK_;
+        self->ctx.curLoadKbl1_ = (curStepKb - 1) * baseK + self->ctx.tailK_;
     }
 }
 

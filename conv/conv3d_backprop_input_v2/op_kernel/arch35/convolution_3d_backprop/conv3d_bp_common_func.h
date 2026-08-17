@@ -71,30 +71,22 @@ __aicore__ inline uint32_t CalFmapH(Intf* self, uint32_t mL1Size)
     return (hiCal - 1) + khDilation;
 }
 
-template <class Intf, bool ksCoutFullLoad>
+template <class Intf>
 static __aicore__ inline void ComputeL1A(Intf* self, uint64_t kIdx, int64_t curDoutIdx, uint32_t l0aKIdx)
 {
     if ASCEND_IS_AIV_SHOULD_RETURN {
         return;
     }
-    bool loadFlag = false;
-    if (self->ctx.tiling_->al1Pbuffer > 1) {
-        loadFlag = (kIdx == 0);
-    } else {
-        loadFlag = (l0aKIdx == 0);
-    }
+    const uint8_t al1Pbuffer = self->ctx.tiling_->al1Pbuffer;
+    bool loadFlag = (al1Pbuffer > 1) ? (kIdx == 0) : (l0aKIdx == 0);
     Convolution3DBackpropFunc::LoadToA1<Intf, typename Intf::SrcAT, ksCoutFullLoad>(self, kIdx, curDoutIdx, loadFlag);
 }
 
 template <class Intf, bool ksCoutFullLoad>
 static __aicore__ inline void ComputeL1B(Intf* self, uint64_t kIdx, int64_t curKdIdx, uint32_t l0bKIdx)
 {
-    bool loadFlag = false;
-    if (self->ctx.tiling_->bl1Pbuffer > 1) {
-        loadFlag = (kIdx == 0);
-    } else {
-        loadFlag = (l0bKIdx == 0);
-    }
+    const uint8_t bl1Pbuffer = self->ctx.tiling_->bl1Pbuffer;
+    bool loadFlag = (bl1Pbuffer > 1) ? (kIdx == 0) : (l0bKIdx == 0);
     Convolution3DBackpropFunc::LoadToB1<Intf, typename Intf::SrcBT, ksCoutFullLoad>(self, kIdx, curKdIdx, loadFlag);
 }
 
@@ -240,11 +232,15 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
                                               LocalTensor<typename Intf::L0cT>& l0c, uint64_t curInnerKdIdx,
                                               int64_t curDoutIdx, bool isFirstDk, uint8_t& l0PingPongFlag)
 {
-    uint32_t curStepKa = self->ctx.curStepKa_;
-    uint32_t curStepKb = self->ctx.curStepKb_;
+    const uint32_t curStepKa = self->ctx.curStepKa_;
+    const uint32_t curStepKb = self->ctx.curStepKb_;
+    const uint64_t kIter = self->ctx.kIter_;
+    const uint32_t l0aPingPongAddr = self->ctx.l0aPingPongAddr_;
+    const uint32_t l0bPingPongAddr = self->ctx.l0bPingPongAddr_;
+    const uint8_t enableL0PingPong = self->ctx.enableL0PingPong_;
     uint32_t l0aKIdx = 0;
     uint32_t l0bKIdx = 0;
-    for (uint64_t kIdx = 0; kIdx < self->ctx.kIter_; kIdx++) {
+    for (uint64_t kIdx = 0; kIdx < kIter; kIdx++) {
         UpdateL1KParams<Intf>(self, kIdx, curStepKa, curStepKb);
         ComputeL1A<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx);
         ComputeL1B<Intf, ksCoutFullLoad>(self, kIdx, curInnerKdIdx, l0bKIdx);
@@ -259,11 +255,10 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
             l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
             l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
             if (l0PingPongFlag) {
-                l0a = l0a[self->ctx.l0aPingPongAddr_];
-                l0b = l0b[self->ctx.l0bPingPongAddr_];
+                l0a = l0a[l0aPingPongAddr];
+                l0b = l0b[l0bPingPongAddr];
             }
             UpdateLoadToA2ParamsK<Intf>(self, l0aKIdx);
-            // kernel拆分后，A1全载处理
             if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
                 ComputeL0AForKernelSplit<Intf>(self, l0aKIdx, curInnerKdIdx, curStepKa, l0a);
             } else {
@@ -279,7 +274,7 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
             MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
             SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
 
-            l0PingPongFlag ^= self->ctx.enableL0PingPong_;
+            l0PingPongFlag ^= enableL0PingPong;
         }
         CalcL0KIdx(l0aKIdx, l0bKIdx, curStepKa, curStepKb);
     }
@@ -317,19 +312,13 @@ static __aicore__ inline void ComputeForBias(Intf* self, LocalTensor<typename In
 template <class Intf>
 static __aicore__ inline bool CalcCurDoutIdx(Intf* self, uint64_t curInnerKdIdx, int64_t& curDoutIdx)
 {
-    // 由于膨胀卷积使dk的位置发生改变，求解dout_idx时，dk_idx需乘上膨胀系数再参与计算，才能求取正确的索引
-    int64_t dTmp = self->ctx.curDinIdx_ + self->ctx.tiling_->padFront - curInnerKdIdx * self->ctx.tiling_->dilationD;
-    if (dTmp < 0 || (self->ctx.tiling_->strideD > 1 && (dTmp % self->ctx.tiling_->strideD > 0)) ||
-        dTmp >= self->ctx.tiling_->dout * self->ctx.tiling_->strideD) {
+    const auto* tiling = self->ctx.tiling_;
+    const uint32_t strideD = tiling->strideD;
+    const int64_t dTmp = self->ctx.curDinIdx_ + tiling->padFront - curInnerKdIdx * tiling->dilationD;
+    if (dTmp < 0 || (strideD > 1 && (dTmp % strideD > 0)) || dTmp >= tiling->dout * strideD) {
         return false;
     }
-
-    // 当代码走到这，说明continue未生效，需要加载L1 L0参与mmad计算
-    curDoutIdx = dTmp;
-    if (self->ctx.tiling_->strideD > 1) {
-        curDoutIdx = dTmp / self->ctx.tiling_->strideD;
-    }
-
+    curDoutIdx = strideD > 1 ? (dTmp / strideD) : dTmp;
     return true;
 }
 
