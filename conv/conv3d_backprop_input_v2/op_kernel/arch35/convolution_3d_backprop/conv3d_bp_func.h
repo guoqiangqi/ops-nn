@@ -1218,7 +1218,7 @@ struct End {
                 WaitFlag<HardEvent::FIX_M>(EVENT_ID_L0C_PING);
             }
 
-            if (unlikely(self->ctx.hasBias_)) {
+            if (unlikely(self->ctx.hasBias_ && self->ctx.tiling_->isBiasFullLoad)) {
                 WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
                 WaitFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
             }
