@@ -229,10 +229,11 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
     runInfo_.offsetX = (offset != nullptr) ? static_cast<int8_t>(*offset) : 0;
     runInfo_.fixedShiftVal = 0;
     if (IsSocVersionFuse(context_)) {
-        auto fixedShiftVal = context_->GetAttrs()->GetAttrPointer<int64_t>(FIXED_SHIFT_VAL_INDEX);
+        const auto fixedShiftVal = context_->GetAttrs()->GetAttrPointer<int64_t>(FIXED_SHIFT_VAL_INDEX);
         auto fixedShiftValDefault = runInfo_.b_dtype_bytes == 1 ? DEFAULT_FIXED_SHIFT_VAL_A16W8 :
                                                                   DEFAULT_FIXED_SHIFT_VAL;
-        if (fixedShiftVal == nullptr || static_cast<uint8_t>(*fixedShiftVal) == 0) {
+        if (fixedShiftVal == nullptr || *fixedShiftVal <= 0 ||
+            *fixedShiftVal > static_cast<int64_t>(fixedShiftValDefault)) {
             runInfo_.fixedShiftVal = fixedShiftValDefault;
         } else {
             runInfo_.fixedShiftVal = static_cast<uint8_t>(*fixedShiftVal);
@@ -250,6 +251,12 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
                               coreNum_),
         return ge::GRAPH_FAILED);
     SetRunInfoTiling(tilingData_);
+    if (opType_ == optiling::OpTypeV2::kExtendConvTranspose) {
+        const auto dualOutput =
+            context_->GetAttrs()->GetAttrPointer<bool>(DUAL_OUTPUT_EXTEND_CONV_TRANSPOSE_INDEX);
+        hasDualOutput_ = dualOutput != nullptr && *dualOutput;
+        tilingData_.set_dualOutput(hasDualOutput_);
+    }
 
     return ge::GRAPH_SUCCESS;
 }
@@ -1230,6 +1237,11 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
     uint64_t scaleSize = 0;
     if (hasScaleFlag_ && runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)) {
         scaleSize = ge::GetSizeByDataType(ge::DT_INT64) * l0Params.baseN;
+        // 双输出时 Kernel 侧会额外 InitBuffer(scale1L1Que_, 1, scaleSize) 占用同等 L1，
+        // Tiling 侧 L1 预算须计入 scale1，否则 LegalProtection 基于不完整预算选块可能越界。
+        if (hasDualOutput_) {
+            scaleSize *= 2U;
+        }
     }
     if (hasBiasFlag_) {
         uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
@@ -1857,6 +1869,7 @@ void Conv3DDXV2InnerProductTiling::SetRunInfoTiling(optiling::Conv3DBackpropInpu
     dxt.set_isBiasFullLoad(isBiasFullLoad_);
     dxt.set_singleIterateDk(singleIterateDk_);
     dxt.set_enRelu(runInfo_.enRelu);
+    dxt.set_enRelu1(runInfo_.enRelu1);
     dxt.set_quantMode(runInfo_.quantMode);
     dxt.set_offsetX(runInfo_.offsetX);
     dxt.set_fixedShiftVal(runInfo_.fixedShiftVal);
@@ -1993,7 +2006,7 @@ void Conv3DDXV2InnerProductTiling::PrintOpAttrs(const std::string& opName,
     OP_CHECK_IF(groups == nullptr, CUBE_INNER_ERR_REPORT(opName, "get groups from context fail."), return);
     if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2) {
         auto output_paddingShape = GetAttrVector(context_, OUTPUT_PADDING_INDEX, kConv3DbpDim, "output_padding");
-        const auto offset = attrs->GetAttrPointer<bool>(OFFSET_X_INDEX);
+        const auto offset = attrs->GetAttrPointer<int64_t>(OFFSET_X_INDEX);
         OP_LOGD(
             opName,
             "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, enable_hf32: %d, output_padding: %s, offset_x: %ld",
@@ -2001,9 +2014,9 @@ void Conv3DDXV2InnerProductTiling::PrintOpAttrs(const std::string& opName,
             *groups, *enableHf32, DebugString(output_paddingShape).c_str(), *offset);
     } else if (opType_ == optiling::OpTypeV2::kExtendConvTranspose) {
         auto output_paddingShape = GetAttrVector(context_, OUTPUT_PADDING_INDEX, kConv3DbpDim, "output_padding");
-        const auto offset = attrs->GetAttrPointer<bool>(OFFSET_X_INDEX);
-        const auto fusion_mode = attrs->GetAttrPointer<int32_t>(K_FUSION_MODE_CONV3D_TRANSPOSE_IDX);
-        const auto y_quant_mode = attrs->GetAttrPointer<int32_t>(K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX);
+        const auto offset = attrs->GetAttrPointer<int64_t>(OFFSET_X_INDEX);
+        const auto fusion_mode = attrs->GetAttrPointer<int64_t>(K_FUSION_MODE_CONV3D_TRANSPOSE_IDX);
+        const auto y_quant_mode = attrs->GetAttrPointer<int64_t>(K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX);
         OP_LOGD(opName,
                 "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, output_padding: %s, offset_x: %ld, "
                 "fusion_mode: %s, y_quant_mode: %s",
@@ -2050,6 +2063,8 @@ void Conv3DDXV2InnerProductTiling::PrintTilingData()
        << " kSCoutFullLoad: " << tiling.get_kSCoutFullLoad() << " kSUseWorkSpace: " << tiling.get_kSUseWorkSpace()
        << " enableFullLoad: " << static_cast<uint32_t>(tiling.get_enableFullLoad())
        << " quantMode: " << static_cast<uint32_t>(tiling.get_quantMode()) << " enRelu: " << tiling.get_enRelu()
+       << " dualOutput: " << static_cast<uint32_t>(tiling.get_dualOutput())
+       << " enRelu1: " << static_cast<uint32_t>(tiling.get_enRelu1())
        << " enableSplitK: " << static_cast<uint32_t>(tiling.get_enableSplitK())
        << " useUbAccumForSplitK: " << static_cast<uint32_t>(tiling.get_useUbAccumForSplitK())
        << " kSegment: " << tiling.get_kSegment() << " kSegmentTail: " << tiling.get_kSegmentTail()
