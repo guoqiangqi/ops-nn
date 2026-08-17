@@ -112,20 +112,39 @@ __aicore__ inline void BatchMatMulCommonBaseBlock::InitBatchCount()
     params_.batchA2 = batchMatmulTilingData_->multiBatchInfo.aBatchDim1;
     params_.batchA3 = batchMatmulTilingData_->multiBatchInfo.aBatchDim2;
     params_.batchA4 = batchMatmulTilingData_->multiBatchInfo.aBatchDim3;
+    params_.batchA5 = batchMatmulTilingData_->multiBatchInfo.aBatchDim4 == 0 ?
+                          1 :
+                          batchMatmulTilingData_->multiBatchInfo.aBatchDim4;
+    params_.batchA6 = batchMatmulTilingData_->multiBatchInfo.aBatchDim5 == 0 ?
+                          1 :
+                          batchMatmulTilingData_->multiBatchInfo.aBatchDim5;
     params_.batchB1 = batchMatmulTilingData_->multiBatchInfo.bBatchDim0;
     params_.batchB2 = batchMatmulTilingData_->multiBatchInfo.bBatchDim1;
     params_.batchB3 = batchMatmulTilingData_->multiBatchInfo.bBatchDim2;
     params_.batchB4 = batchMatmulTilingData_->multiBatchInfo.bBatchDim3;
+    params_.batchB5 = batchMatmulTilingData_->multiBatchInfo.bBatchDim4 == 0 ?
+                          1 :
+                          batchMatmulTilingData_->multiBatchInfo.bBatchDim4;
+    params_.batchB6 = batchMatmulTilingData_->multiBatchInfo.bBatchDim5 == 0 ?
+                          1 :
+                          batchMatmulTilingData_->multiBatchInfo.bBatchDim5;
     params_.batchC1 = batchMatmulTilingData_->multiBatchInfo.cBatchDim0;
     params_.batchC2 = batchMatmulTilingData_->multiBatchInfo.cBatchDim1;
     params_.batchC3 = batchMatmulTilingData_->multiBatchInfo.cBatchDim2;
     params_.batchC4 = batchMatmulTilingData_->multiBatchInfo.cBatchDim3;
+    params_.batchC5 = batchMatmulTilingData_->multiBatchInfo.cBatchDim4 == 0 ?
+                          1 :
+                          batchMatmulTilingData_->multiBatchInfo.cBatchDim4;
+    params_.batchC6 = batchMatmulTilingData_->multiBatchInfo.cBatchDim5 == 0 ?
+                          1 :
+                          batchMatmulTilingData_->multiBatchInfo.cBatchDim5;
     params_.aBatchDimAll = batchMatmulTilingData_->multiBatchInfo.aBatchDimAll;
     params_.bBatchDimAll = batchMatmulTilingData_->multiBatchInfo.bBatchDimAll;
     params_.cBatchDimAll = batchMatmulTilingData_->multiBatchInfo.cBatchDimAll;
     params_.biasWithBatch = batchMatmulTilingData_->multiBatchInfo.biasWithBatch;
 
-    params_.batchCnt = params_.batchC1 * params_.batchC2 * params_.batchC3 * params_.batchC4;
+    params_.batchCnt = params_.batchC1 * params_.batchC2 * params_.batchC3 * params_.batchC4 * params_.batchC5 *
+                       params_.batchC6;
     params_.mCnt = MMV3DivCeil(
         batchMatmulTilingData_->matmulTiling.matmulTiling.M,
         static_cast<uint64_t>(batchMatmulTilingData_->matmulTiling.matmulTiling.singleCoreM)); // m方向上分多少个base块
@@ -350,11 +369,15 @@ __aicore__ inline void BatchMatMulCommonBaseBlock::CalcGMOffset(uint64_t mTileIn
     uint64_t totalBmTileIndex = bmTileStartIndex + tileInnerMIndex;
 
     // batch维度合并到M轴一起使用，先解析再重新计算
-    uint64_t batchC1Index = totalBmTileIndex / (params_.batchC2 * params_.batchC3 * params_.batchC4);
-    uint64_t batchC2Index = totalBmTileIndex % (params_.batchC2 * params_.batchC3 * params_.batchC4) /
+    uint64_t cLow4 = params_.batchC1 * params_.batchC2 * params_.batchC3 * params_.batchC4;
+    uint64_t batchC6Index = totalBmTileIndex / (params_.batchC5 * cLow4);
+    uint64_t batchC5Index = (totalBmTileIndex / cLow4) % params_.batchC5;
+    uint64_t low4Index = totalBmTileIndex % cLow4;
+    uint64_t batchC1Index = low4Index / (params_.batchC2 * params_.batchC3 * params_.batchC4);
+    uint64_t batchC2Index = low4Index % (params_.batchC2 * params_.batchC3 * params_.batchC4) /
                             (params_.batchC3 * params_.batchC4);
-    uint64_t batchC3Index = totalBmTileIndex % (params_.batchC3 * params_.batchC4) / params_.batchC4;
-    uint64_t batchC4Index = totalBmTileIndex % params_.batchC4;
+    uint64_t batchC3Index = low4Index % (params_.batchC3 * params_.batchC4) / params_.batchC4;
+    uint64_t batchC4Index = low4Index % params_.batchC4;
     uint64_t batchCIndex = totalBmTileIndex;
 
     // Tile 内 mIndex
@@ -368,7 +391,11 @@ __aicore__ inline void BatchMatMulCommonBaseBlock::CalcGMOffset(uint64_t mTileIn
     uint64_t batchA2Index = batchC2Index % params_.batchA2;
     uint64_t batchA3Index = batchC3Index % params_.batchA3;
     uint64_t batchA4Index = batchC4Index % params_.batchA4;
-    uint64_t batchAIndex = batchA1Index * (params_.batchA2 * params_.batchA3 * params_.batchA4) +
+    uint64_t batchA5Index = batchC5Index % params_.batchA5;
+    uint64_t batchA6Index = batchC6Index % params_.batchA6;
+    uint64_t aInner4 = params_.batchA1 * params_.batchA2 * params_.batchA3 * params_.batchA4;
+    uint64_t batchAIndex = batchA6Index * (params_.batchA5 * aInner4) + batchA5Index * aInner4 +
+                           batchA1Index * (params_.batchA2 * params_.batchA3 * params_.batchA4) +
                            batchA2Index * (params_.batchA3 * params_.batchA4) + batchA3Index * params_.batchA4 +
                            batchA4Index;
     CalcAOffset<A_TYPE>(batchAIndex, mCntIndex, mInnerBatchOffset);
@@ -377,7 +404,11 @@ __aicore__ inline void BatchMatMulCommonBaseBlock::CalcGMOffset(uint64_t mTileIn
     uint64_t batchB2Index = batchC2Index % params_.batchB2;
     uint64_t batchB3Index = batchC3Index % params_.batchB3;
     uint64_t batchB4Index = batchC4Index % params_.batchB4;
-    uint64_t batchBIndex = batchB1Index * (params_.batchB2 * params_.batchB3 * params_.batchB4) +
+    uint64_t batchB5Index = batchC5Index % params_.batchB5;
+    uint64_t batchB6Index = batchC6Index % params_.batchB6;
+    uint64_t bInner4 = params_.batchB1 * params_.batchB2 * params_.batchB3 * params_.batchB4;
+    uint64_t batchBIndex = batchB6Index * (params_.batchB5 * bInner4) + batchB5Index * bInner4 +
+                           batchB1Index * (params_.batchB2 * params_.batchB3 * params_.batchB4) +
                            batchB2Index * (params_.batchB3 * params_.batchB4) + batchB3Index * params_.batchB4 +
                            batchB4Index;
     CalcBOffset<B_TYPE>(batchBIndex, nCntIndex);
