@@ -11,6 +11,7 @@
 from typing import Optional
 
 import torch
+import torch_npu
 from torch.library import impl
 
 from cann_ops_nn.op_builder import OpBuilder, get_as_library
@@ -36,6 +37,15 @@ def _check_fused_matmul_inputs(x, x2, x3, fused_op_type):
         torch._check(x3 is not None, lambda: "x3 must be provided for add and mul")
     else:
         torch._check(x3 is None, lambda: "x3 is only supported for add and mul")
+
+
+def _get_cube_math_type() -> int:
+    cube_math_type = torch_npu.npu.matmul.cube_math_type
+    if cube_math_type is not None:
+        return int(cube_math_type)
+    if torch.npu.matmul.allow_hf32:
+        return int(torch_npu.npu.CubeMathType.USE_HF32)
+    return int(torch_npu.npu.CubeMathType.KEEP_DTYPE)
 
 
 class FusedMatmulOpBuilder(OpBuilder):
@@ -85,4 +95,7 @@ def fused_matmul(
 ) -> torch.Tensor:
     _check_fused_matmul_inputs(x, x2, x3, fused_op_type)
     op_module = fused_matmul_builder.load()
-    return op_module.fused_matmul(x, x2, bias, x3, alpha, beta, fused_op_type)
+    cube_math_type = _get_cube_math_type()
+    return op_module.fused_matmul(
+        x, x2, bias, x3, alpha, beta, fused_op_type, cube_math_type
+    )
