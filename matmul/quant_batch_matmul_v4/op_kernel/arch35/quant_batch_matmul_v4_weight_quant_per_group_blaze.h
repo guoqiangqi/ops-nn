@@ -36,6 +36,7 @@ __aicore__ inline void RunWeightQuantPerGroupBlazeSwat(
     using BType = DTYPE_X2;
     using CType = DTYPE_Y;
     using BiasType = DTYPE_BIAS;
+    using ScaleType = DTYPE_X2_SCALE;
 
     using LayoutA = AscendC::Te::NDExtLayoutPtn;
     using LayoutB = AscendC::Std::conditional_t<IS_WEIGHT_NZ, AscendC::Te::ZNLayoutPtn, AscendC::Te::DNExtLayoutPtn>;
@@ -46,7 +47,7 @@ __aicore__ inline void RunWeightQuantPerGroupBlazeSwat(
     using DispatchPolicy = Blaze::Gemm::MatmulWithWeightQuantPerGroup;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<
         DispatchPolicy, AscendC::Std::tuple<AType>, AscendC::Std::tuple<LayoutA>,
-        AscendC::Std::tuple<BType>, AscendC::Std::tuple<LayoutB>, CType, LayoutC, BiasType, LayoutBias>;
+        AscendC::Std::tuple<BType, ScaleType>, AscendC::Std::tuple<LayoutB>, CType, LayoutC, BiasType, LayoutBias>;
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulSwatWithTailSplit<ProblemShape>;
     using KernelImpl = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, void, BlockScheduler>;
 
