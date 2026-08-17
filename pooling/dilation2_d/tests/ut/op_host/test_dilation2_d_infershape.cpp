@@ -15,6 +15,7 @@
 #include "../../../op_graph/dilation2_d_proto.h"
 #include "infershape_test_util.h"
 #include "ut_op_common.h"
+#include "log/log.h"
 
 using namespace ge;
 
@@ -88,4 +89,58 @@ TEST_F(Dilation2DInferShapeTest, dilation2_d_nchw_same)
     EXPECT_EQ(y_desc.GetShape().GetDim(1), 3);
     EXPECT_EQ(y_desc.GetShape().GetDim(2), 8);
     EXPECT_EQ(y_desc.GetShape().GetDim(3), 8);
+}
+
+TEST_F(Dilation2DInferShapeTest, dilation2_d_unknown_shape)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Dilation2D")->infer_shape;
+    gert::StorageShape xShape = {{-1, -1, -1, -1}, {-1, -1, -1, -1}};
+    gert::StorageShape filterShape = {{-1, -1, -1}, {-1, -1, -1}};
+    gert::StorageShape yShape = {{}, {}};
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
+                      .NodeAttrs({{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                  {"rates", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                  {"padding_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SAME")},
+                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
+                                  {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NHWC")}})
+                      .InputShapes({&xShape, &filterShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    gert::Shape expectedOutputShape = {-1, -1, -1, -1};
+    ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expectedOutputShape));
+}
+
+TEST_F(Dilation2DInferShapeTest, dilation2_d_unknown_rank)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Dilation2D")->infer_shape;
+    gert::StorageShape xShape = {{-2}, {}};
+    gert::StorageShape filterShape = {{-2}, {}};
+    gert::StorageShape yShape = {{}, {}};
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
+                      .NodeAttrs({{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                  {"rates", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 1, 1})},
+                                  {"padding_mode", Ops::NN::AnyValue::CreateFrom<std::string>("SAME")},
+                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
+                                  {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NHWC")}})
+                      .InputShapes({&xShape, &filterShape})
+                      .OutputShapes({&yShape})
+                      .Build();
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    gert::Shape expectedOutputShape = {-2};
+    ASSERT_EQ(Ops::Base::ToString(*output), Ops::Base::ToString(expectedOutputShape));
 }

@@ -32,6 +32,7 @@
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "graph/utils/type_utils.h"
+#include "util/shape_util.h"
 
 using namespace ge;
 
@@ -50,6 +51,8 @@ static constexpr size_t MIN_VAR_DIM_NUM = 2;
 
 static ge::graphStatus InferShapeSparseApplyFtrl(gert::InferShapeContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Enter InferShapeSparseApplyFtrl");
+
     const gert::Shape* varShape = context->GetInputShape(IDX_VAR);
     OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
     const gert::Shape* accumShape = context->GetInputShape(IDX_ACCUM);
@@ -70,6 +73,21 @@ static ge::graphStatus InferShapeSparseApplyFtrl(gert::InferShapeContext* contex
     OP_CHECK_NULL_WITH_CONTEXT(context, lrPowerShape);
 
     auto nodeName = context->GetNodeName();
+
+    // Unknown rank (-2) 场景：任一输入 rank 未知时跳过全部校验，三个输出均置为 unknown rank
+    if (Ops::Base::IsUnknownRank(*varShape) || Ops::Base::IsUnknownRank(*accumShape) ||
+        Ops::Base::IsUnknownRank(*linearShape) || Ops::Base::IsUnknownRank(*gradShape) ||
+        Ops::Base::IsUnknownRank(*indicesShape) || Ops::Base::IsUnknownRank(*lrShape) ||
+        Ops::Base::IsUnknownRank(*l1Shape) || Ops::Base::IsUnknownRank(*l2Shape) ||
+        Ops::Base::IsUnknownRank(*lrPowerShape)) {
+        OP_LOGD(nodeName, "Some input is unknown rank (-2), set outputs to unknown rank");
+        for (int32_t outIdx = 0; outIdx < 3; outIdx++) {
+            gert::Shape* outShape = context->GetOutputShape(outIdx);
+            OP_CHECK_NULL_WITH_CONTEXT(context, outShape);
+            Ops::Base::SetUnknownRank(*outShape);
+        }
+        return GRAPH_SUCCESS;
+    }
 
     // R-07: var must be >= 2-D
     auto varDimNum = varShape->GetDimNum();

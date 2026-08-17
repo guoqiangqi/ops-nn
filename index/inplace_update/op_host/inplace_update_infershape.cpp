@@ -23,6 +23,8 @@ namespace ops {
 
 static ge::graphStatus InferShapeInplaceUpdate(gert::InferShapeContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Enter InferShapeInplaceUpdate");
+
     const gert::Shape* xShape = context->GetInputShape(0);
     const gert::Shape* indicesShape = context->GetInputShape(1);
     const gert::Shape* vShape = context->GetInputShape(2);

@@ -19,6 +19,8 @@ namespace ops {
 
 static ge::graphStatus InferShapeScatterNonAliasingAdd(gert::InferShapeContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Enter InferShapeScatterNonAliasingAdd");
+
     const gert::Shape* xShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
 

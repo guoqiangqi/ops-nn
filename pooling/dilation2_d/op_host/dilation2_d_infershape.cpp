@@ -71,11 +71,21 @@ static inline void SetUnknownDims(const int64_t rank, gert::Shape* outputShape)
 
 static ge::graphStatus InferShapeDilation2D(gert::InferShapeContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Enter InferShapeDilation2D");
+
     // 获取输入 shape
     const gert::Shape* xShape = context->GetInputShape(X_INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
     const gert::Shape* filterShape = context->GetInputShape(FILTER_INPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, filterShape);
+
+    // Unknown rank (-2) 场景：rank 未知无法做维度校验，输出置为 unknown rank 后直接返回
+    if (Ops::Base::IsUnknownRank(*xShape) || Ops::Base::IsUnknownRank(*filterShape)) {
+        gert::Shape* outShape = context->GetOutputShape(Y_OUTPUT_INDEX);
+        OP_CHECK_NULL_WITH_CONTEXT(context, outShape);
+        Ops::Base::SetUnknownRank(*outShape);
+        return GRAPH_SUCCESS;
+    }
 
     // 校验维度
     OP_CHECK_IF(xShape->GetDimNum() != X_DIM_NUM,
@@ -169,11 +179,6 @@ static ge::graphStatus InferShapeDilation2D(gert::InferShapeContext* context)
 
     gert::Shape* yShape = context->GetOutputShape(Y_OUTPUT_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
-
-    if (Ops::Base::IsUnknownRank(*xShape) || Ops::Base::IsUnknownRank(*filterShape)) {
-        Ops::Base::SetUnknownRank(*yShape);
-        return GRAPH_SUCCESS;
-    }
 
     if (Ops::Base::IsUnknownShape(*xShape) || Ops::Base::IsUnknownShape(*filterShape)) {
         SetUnknownDims(X_DIM_NUM, yShape);
