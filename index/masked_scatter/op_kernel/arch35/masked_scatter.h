@@ -45,9 +45,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_NUMS) inline void MaskedScatterS
 }
 
 template <typename T, typename U>
-__simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_NUMS) void MaskedScatterToUBSimt(
-    int64_t curLoopHandleData, U preCoreMaskSum, __ubuf__ T* x, __ubuf__ bool* mask, __gm__ T* updatesGm,
-    __ubuf__ T* y, __gm__ U* prefixSumGm)
+__simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_NUMS) void MaskedScatterToUBSimt(int64_t curLoopHandleData,
+                                                                                 U preCoreMaskSum, __ubuf__ T* x,
+                                                                                 __ubuf__ bool* mask,
+                                                                                 __gm__ T* updatesGm, __ubuf__ T* y,
+                                                                                 __gm__ U* prefixSumGm)
 {
     for (int64_t i = threadIdx.x; i < curLoopHandleData; i += blockDim.x) {
         if (mask[i] == 0) {
