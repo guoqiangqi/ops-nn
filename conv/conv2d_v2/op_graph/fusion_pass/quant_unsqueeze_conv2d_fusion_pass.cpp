@@ -308,4 +308,9 @@ bool QuantUnsqueezeConv2DFusionPass::ConvFusionReplaceImpl(GraphPtr& graph, GNod
     FUSION_PASS_CHECK_NOLOG(!ReportFuseNodes(nodesBeforeFuse, nodesBeforeFuse, passContext), return false);
     return true;
 }
+
+#if GE_COMPILER_VERSION_NUM >= 90100000U
+REG_FUSION_PASS(QuantUnsqueezeConv2DFusionPass)
+    .Stage(CustomPassStage::kCompatibleInherited);
+#endif
 } // namespace Ops
