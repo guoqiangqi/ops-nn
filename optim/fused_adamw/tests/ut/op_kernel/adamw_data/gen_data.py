@@ -27,8 +27,8 @@ def parse_str_to_shape_list(shape_str):
 
 def compute_bias_correction(step, beta1, beta2):
     """Compute bias correction terms."""
-    bias_correction1 = 1.0 - beta1 ** step
-    bias_correction2 = 1.0 - beta2 ** step
+    bias_correction1 = 1.0 - beta1**step
+    bias_correction2 = 1.0 - beta2**step
     bias_correction2_sqrt = np.sqrt(bias_correction2)
     return bias_correction1, bias_correction2_sqrt
 
@@ -79,8 +79,12 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         save_arr(grads, d_type, f"{d_type}_input_t_grads_{index}.bin")
         save_arr(exp_avgs, d_type, f"{d_type}_input_t_exp_avgs_{index}.bin")
         save_arr(exp_avg_sqs, d_type, f"{d_type}_input_t_exp_avg_sqs_{index}.bin")
-        save_arr(max_exp_avg_sqs, d_type, f"{d_type}_input_t_max_exp_avg_sqs_{index}.bin")
-        np.array([step_count - 1.0], dtype=np.float32).tofile(f"{d_type}_input_t_state_steps_{index}.bin")
+        save_arr(
+            max_exp_avg_sqs, d_type, f"{d_type}_input_t_max_exp_avg_sqs_{index}.bin"
+        )
+        np.array([step_count - 1.0], dtype=np.float32).tofile(
+            f"{d_type}_input_t_state_steps_{index}.bin"
+        )
 
         # Compute reference (AdamW in fp32 precision)
         p = params.astype(np.float64)
@@ -108,7 +112,9 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         v = beta2 * v + (1.0 - beta2) * g * g
 
         # Step 6: bias correction
-        bias_correction1, bias_correction2_sqrt = compute_bias_correction(step_count, beta1, beta2)
+        bias_correction1, bias_correction2_sqrt = compute_bias_correction(
+            step_count, beta1, beta2
+        )
         step_size = lr / bias_correction1
 
         # Step 7: denom

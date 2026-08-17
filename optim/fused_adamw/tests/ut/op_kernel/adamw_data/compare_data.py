@@ -58,7 +58,9 @@ def compare_data(d_type):
             tmp_gold = np.fromfile(gold, np_dtype)
         if d_type == "bfloat16":
             # BF16 尾数仅7位，小数值时 rtol 失效，需 atol 兜底
-            diff_res = np.isclose(tmp_out, tmp_gold, rtol=1/100, atol=1/1000, equal_nan=True)
+            diff_res = np.isclose(
+                tmp_out, tmp_gold, rtol=1 / 100, atol=1 / 1000, equal_nan=True
+            )
         else:
             diff_res = np.isclose(tmp_out, tmp_gold, precision, 0, True)
         diff_idx = np.where(~diff_res)[0]
@@ -67,14 +69,16 @@ def compare_data(d_type):
         else:
             print(f"FAILED! {os.path.basename(gold)} vs {os.path.basename(out)}")
             for idx in diff_idx[:5]:
-                print(f"  index: {idx}, output: {tmp_out[idx]}, golden: {tmp_gold[idx]}")
+                print(
+                    f"  index: {idx}, output: {tmp_out[idx]}, golden: {tmp_gold[idx]}"
+                )
             data_same = False
 
     if not data_same:
         exit(1)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     if len(sys.argv) != 2:
         print("Param num must be 2.")
         exit(1)

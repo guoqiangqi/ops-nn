@@ -455,9 +455,9 @@ int main()
     std::vector<float> maxexpavgsqsHostData1 = {1, 2, 3, 4, 5, 6, 7, 8};
     std::vector<float> stepsHostData1 = {3};
 
-    
+
     std::vector<float> gradScaleOptionalHostData = {2};
-    
+
     std::vector<float> paramsRefHostData2 = {9, 10, 11, 12};
     std::vector<float> gradsHostData2 = {0.9, 1.0, 1.1, 1.2};
     std::vector<float> expavgsHostData2 = {-1, -2, -3, -4};
@@ -465,7 +465,7 @@ int main()
     std::vector<float> maxexpavgsqsHostData2 = {2, 2, 2, 2};
     std::vector<float> stepsHostData2 = {4};
 
-    
+
     std::vector<int64_t> inputShape1 = {2, 2, 2};
     std::vector<int64_t> inputShape2 = {2, 2};
     std::vector<int64_t> scalarShape = {1};
@@ -608,7 +608,7 @@ int main()
     aclrtFree(expavgsqs1DeviceAddr);
     aclrtFree(maxexpavgsqs1DeviceAddr);
     aclrtFree(steps1DeviceAddr);
-    
+
     aclrtFree(paramsRef2DeviceAddr);
     aclrtFree(grads2DeviceAddr);
     aclrtFree(expavgs2DeviceAddr);

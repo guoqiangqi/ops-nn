@@ -37,14 +37,15 @@ extern "C" {
 
 namespace {
 
-static const std::initializer_list<op::DataType> INPUT_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16,
-                                                                      op::DataType::DT_BF16};
+static const std::initializer_list<op::DataType> INPUT_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-static const std::initializer_list<op::DataType> STEP_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT, op::DataType::DT_INT64};
+static const std::initializer_list<op::DataType> STEP_DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
+                                                                            op::DataType::DT_INT64};
 
 static bool CheckNotNull(const aclTensorList* paramsRef, const aclTensorList* grads, const aclTensorList* expAvgsRef,
-                  const aclTensorList* expAvgSqsRef, const aclTensorList* stateSteps,
-                  const aclTensorList* maxExpAvgSqsRef)
+                         const aclTensorList* expAvgSqsRef, const aclTensorList* stateSteps,
+                         const aclTensorList* maxExpAvgSqsRef)
 {
     OP_CHECK_NULL(paramsRef, return false);
     for (uint64_t i = 0; i < paramsRef->Size(); i++) {
@@ -74,9 +75,9 @@ static bool CheckNotNull(const aclTensorList* paramsRef, const aclTensorList* gr
     return true;
 }
 
-static bool CheckTensorListCount(const aclTensorList* paramsRef, const aclTensorList* grads, const aclTensorList* expAvgsRef,
-                          const aclTensorList* expAvgSqsRef, const aclTensorList* stateSteps,
-                          const aclTensorList* maxExpAvgSqsRef)
+static bool CheckTensorListCount(const aclTensorList* paramsRef, const aclTensorList* grads,
+                                 const aclTensorList* expAvgsRef, const aclTensorList* expAvgSqsRef,
+                                 const aclTensorList* stateSteps, const aclTensorList* maxExpAvgSqsRef)
 {
     auto tensorCount = paramsRef->Size();
     if (tensorCount == 0) {
@@ -107,8 +108,8 @@ static bool CheckTensorListCount(const aclTensorList* paramsRef, const aclTensor
 }
 
 static bool CheckDtype(const aclTensorList* paramsRef, const aclTensorList* grads, const aclTensorList* expAvgsRef,
-                const aclTensorList* expAvgSqsRef, const aclTensorList* stateSteps,
-                const aclTensorList* maxExpAvgSqsRef)
+                       const aclTensorList* expAvgSqsRef, const aclTensorList* stateSteps,
+                       const aclTensorList* maxExpAvgSqsRef)
 {
     auto paramsTensor = (*paramsRef)[0];
     auto stateStepsTensor = (*stateSteps)[0];
@@ -156,7 +157,7 @@ static void CheckOptionalTensorEmpty(const aclTensor*& tensor)
 }
 
 static bool CheckAttr(float lr, float beta1, float beta2, float weightDecay, float eps, bool amsgrad,
-               const aclTensorList* maxExpAvgSqsRef)
+                      const aclTensorList* maxExpAvgSqsRef)
 {
     if (lr < 0) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The lr[%f] shoule be greater or equal than 0", lr);
@@ -186,7 +187,7 @@ static bool CheckAttr(float lr, float beta1, float beta2, float weightDecay, flo
 }
 
 static bool CheckShape(const aclTensorList* paramsRef, const aclTensorList* grads, const aclTensorList* expAvgsRef,
-                const aclTensorList* expAvgSqsRef, const aclTensorList* maxExpAvgSqsRef)
+                       const aclTensorList* expAvgSqsRef, const aclTensorList* maxExpAvgSqsRef)
 {
     for (uint64_t i = 0; i < paramsRef->Size(); i++) {
         op::Shape expectShape = (*paramsRef)[i]->GetViewShape();
@@ -202,10 +203,10 @@ static bool CheckShape(const aclTensorList* paramsRef, const aclTensorList* grad
     return true;
 }
 
-static aclnnStatus CheckParams(const aclTensorList* paramsRef, const aclTensorList* grads, const aclTensorList* expAvgsRef,
-                        const aclTensorList* expAvgSqsRef, const aclTensorList* maxExpAvgSqsRef,
-                        const aclTensorList* stateSteps, float lr, float beta1, float beta2, float weightDecay,
-                        float eps, bool amsgrad)
+static aclnnStatus CheckParams(const aclTensorList* paramsRef, const aclTensorList* grads,
+                               const aclTensorList* expAvgsRef, const aclTensorList* expAvgSqsRef,
+                               const aclTensorList* maxExpAvgSqsRef, const aclTensorList* stateSteps, float lr,
+                               float beta1, float beta2, float weightDecay, float eps, bool amsgrad)
 {
     CHECK_RET(CheckAttr(lr, beta1, beta2, weightDecay, eps, amsgrad, maxExpAvgSqsRef), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckNotNull(paramsRef, grads, expAvgsRef, expAvgSqsRef, stateSteps, maxExpAvgSqsRef),
