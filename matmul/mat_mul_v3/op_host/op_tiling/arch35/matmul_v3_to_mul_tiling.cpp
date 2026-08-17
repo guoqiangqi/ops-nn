@@ -37,9 +37,9 @@ bool MatMulV3ToMulTiling::IsCapable()
     if (args_.mValue != 1UL && args_.nValue != 1UL) {
         return false;
     }
-    if (args_.aDtypeSize != sizeof(float) || args_.bDtypeSize != sizeof(float)) {
-        return false;
-    }
+    // if (args_.aDtypeSize != sizeof(bfloat16_t) || args_.bDtypeSize != sizeof(bfloat16_t)) {
+    //     return false;
+    // }
     return true;
 }
 
@@ -49,7 +49,7 @@ ge::graphStatus MatMulV3ToMulTiling::DoOpTiling()
     uint64_t n = args_.nValue;
     uint64_t k = args_.kValue;
     uint64_t shapeMN = n * m;
-    uint64_t ubCount = compileInfo_.ubSize / sizeof(float);
+    uint64_t ubCount = compileInfo_.ubSize / sizeof(bfloat16_t);
     uint64_t biasCount = 0;
     // 根据内外轴设置baseMN baseK
     bool dataCopyMode = false;
