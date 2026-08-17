@@ -105,8 +105,7 @@ private:
             __local_mem__ T1* xLocal = (__local_mem__ T1*)xTensor[xUbOffset].GetPhyAddr();
             __local_mem__ float* meanLocal = (__local_mem__ float*)meanTensor[onceNumPerCore * i].GetPhyAddr();
             __local_mem__ float* rstdLocal = (__local_mem__ float*)rstdTensor[onceNumPerCore * i].GetPhyAddr();
-            __local_mem__ T1* varianceOutLocal =
-                (__local_mem__ T1*)varianceOutTensor[onceNumPerCore * i].GetPhyAddr();
+            __local_mem__ T1* varianceOutLocal = (__local_mem__ T1*)varianceOutTensor[onceNumPerCore * i].GetPhyAddr();
             if (i > 1) {
                 WaitFlag<HardEvent::MTE3_V>(isPing ? eventIDMte3ToVPing : eventIDMte3ToVPong);
             }

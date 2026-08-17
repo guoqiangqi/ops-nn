@@ -131,8 +131,8 @@ private:
         float reduceScale = float(1.0) / static_cast<float>(elemNum);
         float scale = float(1.0) / static_cast<float>(parallelN);
         VFWelfordParallelFinalize(meanLocal, rstdLocal, varianceOutLocal, tmpMeanLocal, tmpVarLocal, dichotomyAddLocal,
-                                  parallelN, dichotomyAddPower, dichotomyAddK, dichotomyAddLastNum,
-                                  curInnerNumPerCore, welfordLoopTail, reduceScale, scale, count, eps, welfordAlign);
+                                  parallelN, dichotomyAddPower, dichotomyAddK, dichotomyAddLastNum, curInnerNumPerCore,
+                                  welfordLoopTail, reduceScale, scale, count, eps, welfordAlign);
         auto eventId = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
         SetFlag<HardEvent::V_MTE2>(eventId);
         WaitFlag<HardEvent::V_MTE2>(eventId);

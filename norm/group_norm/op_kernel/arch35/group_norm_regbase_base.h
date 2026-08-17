@@ -251,14 +251,11 @@ __aicore__ inline void VFWelfordParallelUpdate(__local_mem__ T* x1Local, __local
   先将尾块折叠到整块上，整尾块vadd之后，做一次vcadd回刷到UB上，剩余整块直接vcadd回刷到UB上，最后对UB上的结果做完全二分对折
 */
 template <typename T>
-__aicore__ inline void VFWelfordParallelFinalizeAlign(__local_mem__ float* meanLocal, __local_mem__ float* rstdLocal,
-                                                      __local_mem__ T* varianceOutLocal,
-                                                      __local_mem__ float* tmpMeanLocal,
-                                                      __local_mem__ float* tmpVarLocal,
-                                                      __local_mem__ float* dichotomyAddLocal, uint32_t reduceCount,
-                                                      uint32_t dichotomyAddPower, uint32_t dichotomyAddK,
-                                                      uint32_t dichotomyAddLastNum, uint32_t offset, float reduceScale,
-                                                      float scale, float cnt, float eps)
+__aicore__ inline void VFWelfordParallelFinalizeAlign(
+    __local_mem__ float* meanLocal, __local_mem__ float* rstdLocal, __local_mem__ T* varianceOutLocal,
+    __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal, __local_mem__ float* dichotomyAddLocal,
+    uint32_t reduceCount, uint32_t dichotomyAddPower, uint32_t dichotomyAddK, uint32_t dichotomyAddLastNum,
+    uint32_t offset, float reduceScale, float scale, float cnt, float eps)
 {
     uint32_t dichotomyAddReminder = reduceCount - dichotomyAddPower;
     uint16_t dichotomyAddReminderLoopCount = CeilDiv(dichotomyAddReminder, VL_FP32);
@@ -386,10 +383,9 @@ __aicore__ inline void VFWelfordParallelFinalizeAlign(__local_mem__ float* meanL
 template <typename T>
 __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation1(
     __local_mem__ float* meanLocal, __local_mem__ float* rstdLocal, __local_mem__ T* varianceOutLocal,
-    __local_mem__ float* tmpMeanLocal,
-    __local_mem__ float* tmpVarLocal, __local_mem__ float* dichotomyAddLocal, uint32_t reduceCount,
-    uint32_t dichotomyAddPower, uint32_t dichotomyAddK, uint32_t dichotomyAddLastNum, uint32_t offset,
-    uint32_t tailSize, float reduceScale, float cnt, float eps)
+    __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal, __local_mem__ float* dichotomyAddLocal,
+    uint32_t reduceCount, uint32_t dichotomyAddPower, uint32_t dichotomyAddK, uint32_t dichotomyAddLastNum,
+    uint32_t offset, uint32_t tailSize, float reduceScale, float cnt, float eps)
 {
     float tailCnt = cnt + float(1.0);
     float coeff = tailCnt / cnt;
@@ -590,10 +586,9 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation1(
 template <typename T>
 __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation2(
     __local_mem__ float* meanLocal, __local_mem__ float* rstdLocal, __local_mem__ T* varianceOutLocal,
-    __local_mem__ float* tmpMeanLocal,
-    __local_mem__ float* tmpVarLocal, __local_mem__ float* dichotomyAddLocal, uint32_t reduceCount,
-    uint32_t dichotomyAddPower, uint32_t dichotomyAddK, uint32_t dichotomyAddLastNum, uint32_t offset,
-    uint32_t tailSize, float reduceScale, float cnt, float eps)
+    __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal, __local_mem__ float* dichotomyAddLocal,
+    uint32_t reduceCount, uint32_t dichotomyAddPower, uint32_t dichotomyAddK, uint32_t dichotomyAddLastNum,
+    uint32_t offset, uint32_t tailSize, float reduceScale, float cnt, float eps)
 {
     float tailCnt = cnt + float(1.0);
     float coeff = tailCnt / cnt;
@@ -795,10 +790,9 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation2(
 template <typename T>
 __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation3(
     __local_mem__ float* meanLocal, __local_mem__ float* rstdLocal, __local_mem__ T* varianceOutLocal,
-    __local_mem__ float* tmpMeanLocal,
-    __local_mem__ float* tmpVarLocal, __local_mem__ float* dichotomyAddLocal, uint32_t reduceCount,
-    uint32_t dichotomyAddPower, uint32_t dichotomyAddK, uint32_t dichotomyAddLastNum, uint32_t offset,
-    uint32_t tailSize, float reduceScale, float cnt, float eps)
+    __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal, __local_mem__ float* dichotomyAddLocal,
+    uint32_t reduceCount, uint32_t dichotomyAddPower, uint32_t dichotomyAddK, uint32_t dichotomyAddLastNum,
+    uint32_t offset, uint32_t tailSize, float reduceScale, float cnt, float eps)
 {
     float tailCnt = cnt + float(1.0);
     float coeff = tailCnt / cnt;
@@ -975,14 +969,11 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation3(
 }
 
 template <typename T>
-__aicore__ inline void VFWelfordParallelFinalizeNonAlign(__local_mem__ float* meanLocal, __local_mem__ float* rstdLocal,
-                                                         __local_mem__ T* varianceOutLocal,
-                                                         __local_mem__ float* tmpMeanLocal,
-                                                         __local_mem__ float* tmpVarLocal,
-                                                         __local_mem__ float* dichotomyAddLocal, uint32_t reduceCount,
-                                                         uint32_t dichotomyAddPower, uint32_t dichotomyAddK,
-                                                         uint32_t dichotomyAddLastNum, uint32_t offset,
-                                                         uint32_t tailSize, float reduceScale, float cnt, float eps)
+__aicore__ inline void VFWelfordParallelFinalizeNonAlign(
+    __local_mem__ float* meanLocal, __local_mem__ float* rstdLocal, __local_mem__ T* varianceOutLocal,
+    __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal, __local_mem__ float* dichotomyAddLocal,
+    uint32_t reduceCount, uint32_t dichotomyAddPower, uint32_t dichotomyAddK, uint32_t dichotomyAddLastNum,
+    uint32_t offset, uint32_t tailSize, float reduceScale, float cnt, float eps)
 {
     // 非对齐Welford finalize阶段由于自身存在整尾块，二分折叠存在整尾块，会出现多种不同的场景，每个场景都有独立的VF
     uint32_t dichotomyAddReminder = reduceCount - dichotomyAddPower;
@@ -1005,14 +996,11 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlign(__local_mem__ float* me
 }
 
 template <typename T>
-__aicore__ inline void VFWelfordParallelFinalize(__local_mem__ float* meanLocal, __local_mem__ float* rstdLocal,
-                                                 __local_mem__ T* varianceOutLocal,
-                                                 __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal,
-                                                 __local_mem__ float* dichotomyAddLocal, uint32_t reduceCount,
-                                                 uint32_t dichotomyAddPower, uint32_t dichotomyAddK,
-                                                 uint32_t dichotomyAddLastNum, uint32_t offset, uint32_t tailSize,
-                                                 float reduceScale, float scale, float cnt, float eps,
-                                                 bool welfordAlign)
+__aicore__ inline void VFWelfordParallelFinalize(
+    __local_mem__ float* meanLocal, __local_mem__ float* rstdLocal, __local_mem__ T* varianceOutLocal,
+    __local_mem__ float* tmpMeanLocal, __local_mem__ float* tmpVarLocal, __local_mem__ float* dichotomyAddLocal,
+    uint32_t reduceCount, uint32_t dichotomyAddPower, uint32_t dichotomyAddK, uint32_t dichotomyAddLastNum,
+    uint32_t offset, uint32_t tailSize, float reduceScale, float scale, float cnt, float eps, bool welfordAlign)
 {
     if (welfordAlign) {
         VFWelfordParallelFinalizeAlign(meanLocal, rstdLocal, varianceOutLocal, tmpMeanLocal, tmpVarLocal,
@@ -1028,8 +1016,7 @@ __aicore__ inline void VFWelfordParallelFinalize(__local_mem__ float* meanLocal,
 
 template <typename T>
 __aicore__ inline void CalMeanAndRstdByDichotomyAdd(__local_mem__ T* xLocal, __local_mem__ float* meanLocal,
-                                                    __local_mem__ float* rstdLocal,
-                                                    __local_mem__ T* varianceOutLocal,
+                                                    __local_mem__ float* rstdLocal, __local_mem__ T* varianceOutLocal,
                                                     __local_mem__ float* dichotomyAddLocal, uint16_t numPerCoreProcess,
                                                     uint32_t dichotomyAddPower, uint32_t dichotomyAddK,
                                                     uint32_t dichotomyAddLastNum, uint64_t reduceCount, float scale,
@@ -1127,8 +1114,7 @@ __aicore__ inline void CalMeanAndRstdByDichotomyAdd(__local_mem__ T* xLocal, __l
 template <typename T>
 __aicore__ inline void CalMeanAndRstdSpecial(__local_mem__ T* xLocal, __local_mem__ float* meanLocal,
                                              __local_mem__ float* rstdLocal, __local_mem__ T* varianceOutLocal,
-                                             uint16_t numPerCoreProcess,
-                                             uint64_t reduceCount, float scale, float eps)
+                                             uint16_t numPerCoreProcess, uint64_t reduceCount, float scale, float eps)
 {
     uint32_t elemNumAlign = RoundUp<T>(reduceCount);
     __VEC_SCOPE__
@@ -1166,14 +1152,14 @@ __aicore__ inline void CalMeanAndRstdSpecial(__local_mem__ T* xLocal, __local_me
 template <typename T>
 __aicore__ inline void CalMeanAndRstd(__local_mem__ T* xLocal, __local_mem__ float* meanLocal,
                                       __local_mem__ float* rstdLocal, __local_mem__ T* varianceOutLocal,
-                                      __local_mem__ float* dichotomyAddLocal,
-                                      uint16_t numPerCoreProcess, uint32_t dichotomyAddPower, uint32_t dichotomyAddK,
-                                      uint32_t dichotomyAddLastNum, uint64_t reduceCount, float scale, float eps)
+                                      __local_mem__ float* dichotomyAddLocal, uint16_t numPerCoreProcess,
+                                      uint32_t dichotomyAddPower, uint32_t dichotomyAddK, uint32_t dichotomyAddLastNum,
+                                      uint64_t reduceCount, float scale, float eps)
 {
     if (dichotomyAddPower >= VL_FP32) {
         CalMeanAndRstdByDichotomyAdd(xLocal, meanLocal, rstdLocal, varianceOutLocal, dichotomyAddLocal,
-                                     numPerCoreProcess,
-                                     dichotomyAddPower, dichotomyAddK, dichotomyAddLastNum, reduceCount, scale, eps);
+                                     numPerCoreProcess, dichotomyAddPower, dichotomyAddK, dichotomyAddLastNum,
+                                     reduceCount, scale, eps);
         return;
     }
     CalMeanAndRstdSpecial(xLocal, meanLocal, rstdLocal, varianceOutLocal, numPerCoreProcess, reduceCount, scale, eps);
@@ -1367,8 +1353,7 @@ __aicore__ inline void CopyMeanAndVariance2Gm(const GlobalTensor<T>& meanGm, con
 template <typename T1>
 __aicore__ inline void ProcessMeanAndVariance(LocalTensor<float>& meanTensor, LocalTensor<T1>& meanOutTensor,
                                               GlobalTensor<T1>& meanGm, LocalTensor<T1>& varianceOutTensor,
-                                              GlobalTensor<T1>& varianceGm, uint64_t gmOffset,
-                                              uint32_t curNumPerCore)
+                                              GlobalTensor<T1>& varianceGm, uint64_t gmOffset, uint32_t curNumPerCore)
 {
     uint16_t loopCount = CeilDiv(curNumPerCore, VL_FP32);
     __VEC_SCOPE__
