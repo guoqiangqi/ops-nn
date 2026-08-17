@@ -106,11 +106,6 @@ bool NormalizeConstShape(const TensorDesc &convOutputDesc, const TensorDesc &bia
     return true;
 }
 
-bool CheckExistingConvBias(const GNode &conv)
-{
-    return conv.GetInDataNodesAndPortIndexs(BIAS_INPUT).first == nullptr;
-}
-
 bool CheckConstBias(const GNode &conv, const GNode &addNode, const AscendString &convType)
 {
     Tensor tensor;
@@ -304,20 +299,14 @@ void BuildReshapeReplacement(es::EsGraphBuilder &builder, const GNode &source,
     outputs.emplace_back(builder.GetCGraphBuilder()->GetTensorHolderFromNode(target, 0));
 }
 
-bool CreateReplacementInputs(const std::unique_ptr<MatchResult> &matchResult,
+void CreateReplacementInputs(const std::unique_ptr<MatchResult> &matchResult,
     es::EsGraphBuilder &builder, std::vector<es::EsTensorHolder> &inputTensors,
-    std::vector<TensorDesc> &inputDescs, size_t expectedInputCount)
+    std::vector<TensorDesc> &inputDescs)
 {
     std::vector<SubgraphInput> boundaryInputs;
-    const auto boundary = matchResult->ToSubgraphBoundary();
-    FUSION_PASS_CHECK(boundary == nullptr,
-        OP_LOGE(FUSION_NAME, "Get subgraph boundary failed."), return false);
-    boundary->GetAllInputs(boundaryInputs);
+    matchResult->ToSubgraphBoundary()->GetAllInputs(boundaryInputs);
     for (size_t index = 0; index < boundaryInputs.size(); ++index) {
-        const auto matchedInputs = boundaryInputs[index].GetAllInputs();
-        FUSION_PASS_CHECK(matchedInputs.empty(),
-            OP_LOGE(FUSION_NAME, "Boundary input %zu has no matched input.", index), return false);
-        const auto matchedInput = matchedInputs.front();
+        const auto matchedInput = boundaryInputs[index].GetAllInputs().at(0);
         TensorDesc desc;
         matchedInput.node.GetInputDesc(matchedInput.index, desc);
         inputDescs.emplace_back(desc);
@@ -325,12 +314,6 @@ bool CreateReplacementInputs(const std::unique_ptr<MatchResult> &matchResult,
             (std::string("input_") + std::to_string(index)).c_str(), desc.GetDataType(), desc.GetFormat(),
             desc.GetShape().GetDims()));
     }
-    // Callers access boundary inputs by fixed indices (max 2 ordinary mode, max 3 reshape mode).
-    FUSION_PASS_CHECK(inputTensors.size() < expectedInputCount,
-        OP_LOGE(FUSION_NAME, "Boundary input count %zu less than expected %zu.",
-            inputTensors.size(), expectedInputCount),
-        return false);
-    return true;
 }
 
 void GetReplacementBiasShape(const TensorDesc &convOutputDesc, const GNode &biasConsumer, int32_t biasInputIndex,
@@ -446,7 +429,8 @@ bool BiasaddConvFusionPass::MeetRequirements(const std::unique_ptr<MatchResult> 
     ReadMatchInfo(matchResult, hasDualOutputs, isReshapeMode, conv, addNode);
     const char *candidateType = hasDualOutputs ? "R dual-output" : (isReshapeMode ? "R single-output" : "ordinary");
     OP_LOGD(FUSION_NAME, "Begin to check BiasaddConv fusion requirements, candidate is %s.", candidateType);
-    FUSION_PASS_CHECK(!CheckExistingConvBias(conv), OP_LOGD(FUSION_NAME, "Conv already has bias, no fusion."),
+    FUSION_PASS_CHECK(!(conv.GetInDataNodesAndPortIndexs(BIAS_INPUT).first == nullptr),
+        OP_LOGD(FUSION_NAME, "Conv already has bias, no fusion."),
         return false);
     PlatformInfo platformInfo;
     FUSION_PASS_CHECK_NOLOG(!QueryPlatform(platformInfo), return false);
@@ -491,8 +475,7 @@ GraphUniqPtr BiasaddConvFusionPass::Replacement(const std::unique_ptr<MatchResul
     es::EsGraphBuilder builder(FUSION_NAME.c_str());
     std::vector<es::EsTensorHolder> boundaryTensors;
     std::vector<TensorDesc> inputDescs;
-    FUSION_PASS_CHECK_NOLOG(!CreateReplacementInputs(matchResult, builder, boundaryTensors, inputDescs,
-        isReshapeMode ? 4U : 3U), return nullptr);
+    CreateReplacementInputs(matchResult, builder, boundaryTensors, inputDescs);
     GNode sourceReshape;
     if (isReshapeMode) {
         NodeIo reshapeOutput;
