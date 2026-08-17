@@ -28,8 +28,8 @@
 
 namespace WeightQuantBatchMatmulV2::Arch35 {
 
-#define CUSTOM_MMAD_TEMPLATE_CLASS_PARAMS                                                                      \
-    template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans,     \
+#define CUSTOM_MMAD_TEMPLATE_CLASS_PARAMS                                                                  \
+    template <typename xType, typename wType, typename biasType, typename yType, bool aTrans, bool bTrans, \
               QuantType antiQuantType, bool hasAntiQuantOffset, QuantType quantType>
 #define CUSTOM_MMAD_TEMPLATE_FUNC_PARAMS \
     xType, wType, biasType, yType, aTrans, bTrans, antiQuantType, hasAntiQuantOffset, quantType
@@ -49,8 +49,8 @@ class WeightQuantBatchMatmulV2CustomMmad {
     constexpr static uint16_t L1_MTE1_MTE2_FLAG = 0; // 0/1: A/B乒乓buffer, 2: bias
     constexpr static uint16_t L1_MTE2_MTE1_FLAG = 0; // 0/1: A/B乒乓buffer
     constexpr static uint16_t BIAS_MTE1_MTE2_FLAG = 2;
-    constexpr static uint16_t L0_M_MTE1_FLAG = 2;    // 2/3: L0双缓冲
-    constexpr static uint16_t L0_MTE1_M_FLAG = 2;    // 2/3: L0双缓冲
+    constexpr static uint16_t L0_M_MTE1_FLAG = 3; // 3/4: L0双缓冲
+    constexpr static uint16_t L0_MTE1_M_FLAG = 2; // 2/3: L0双缓冲
     constexpr static uint16_t L0C_FIX_M_FLAG = 0;
     constexpr static uint16_t L0C_M_FIX_FLAG = 0;
     constexpr static uint16_t SCALE_FIX_MTE2_FLAG = 0;
@@ -62,33 +62,29 @@ class WeightQuantBatchMatmulV2CustomMmad {
 public:
     __aicore__ inline WeightQuantBatchMatmulV2CustomMmad()
     {
-        if ASCEND_IS_AIC {
-            // 预设"资源空闲"flag，使首个WaitFlag直接通过
-            AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(L1_MTE1_MTE2_FLAG);
-            AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(L1_MTE1_MTE2_FLAG + 1);
-            AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(BIAS_MTE1_MTE2_FLAG);
-            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(L0_M_MTE1_FLAG);
-            AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(L0_M_MTE1_FLAG + 1);
-            AscendC::SetFlag<AscendC::HardEvent::FIX_M>(L0C_FIX_M_FLAG);
-            AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG);
-        }
+        // 预设"资源空闲"flag，使首个WaitFlag直接通过
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(L1_MTE1_MTE2_FLAG);
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(L1_MTE1_MTE2_FLAG + 1);
+        AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(BIAS_MTE1_MTE2_FLAG);
+        AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(L0_M_MTE1_FLAG);
+        AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(L0_M_MTE1_FLAG + 1);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_M>(L0C_FIX_M_FLAG);
+        AscendC::SetFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG);
     }
 
     __aicore__ inline ~WeightQuantBatchMatmulV2CustomMmad()
     {
-        if ASCEND_IS_AIC {
-            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(L1_MTE1_MTE2_FLAG);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(L1_MTE1_MTE2_FLAG + 1);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(BIAS_MTE1_MTE2_FLAG);
-            AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(L0_M_MTE1_FLAG);
-            AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(L0_M_MTE1_FLAG + 1);
-            AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(L0C_FIX_M_FLAG);
-            AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG);
-        }
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(L1_MTE1_MTE2_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(L1_MTE1_MTE2_FLAG + 1);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(BIAS_MTE1_MTE2_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(L0_M_MTE1_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::M_MTE1>(L0_M_MTE1_FLAG + 1);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(L0C_FIX_M_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::FIX_MTE2>(SCALE_FIX_MTE2_FLAG);
     }
 
-    __aicore__ inline void Init(const AscendC::tiling::TCubeTiling* cubeTiling, AscendC::TPipe* tPipe);
-    __aicore__ inline void SetSubBlockIdx(uint8_t subBlockIdx) {}
+    __aicore__ inline void Init(const AscendC::tiling::TCubeTiling* cubeTiling);
+    __aicore__ inline void SetSubBlockIdx() {}
     __aicore__ inline void SetSingleShape(int32_t singleM, int32_t singleN, int32_t singleK);
     __aicore__ inline void SetQuantScalar(const uint64_t quantScalar) { quantScalar_ = quantScalar; }
     __aicore__ inline void SetQuantVector(const AscendC::GlobalTensor<uint64_t>& quantTensor)
@@ -104,21 +100,16 @@ public:
     {
 #if __NPU_ARCH__ == 5102
         shiftValue_ = shiftValue;
+#else
+        (void)shiftValue;
 #endif
     }
-    __aicore__ inline void SetTensorA(const AscendC::GlobalTensor<xType>& gm, bool isTransposeA = false)
-    {
-        aGlobal_ = gm;
-    }
-    __aicore__ inline void SetTensorB(const AscendC::GlobalTensor<wType>& gm, bool isTransposeB = false)
-    {
-        bGlobal_ = gm;
-    }
+    __aicore__ inline void SetTensorA(const AscendC::GlobalTensor<xType>& gm) { aGlobal_ = gm; }
+    __aicore__ inline void SetTensorB(const AscendC::GlobalTensor<wType>& gm) { bGlobal_ = gm; }
     template <bool sync = true>
-    __aicore__ inline bool Iterate(bool enPartialSum = false);
+    __aicore__ inline bool Iterate();
     template <bool sync = true>
-    __aicore__ inline void GetTensorC(const AscendC::GlobalTensor<yType>& gm, uint8_t enAtomic = 0,
-                                      bool enSequentialWrite = false);
+    __aicore__ inline void GetTensorC(const AscendC::GlobalTensor<yType>& gm);
     __aicore__ inline void End() {}
 
 private:
@@ -139,10 +130,10 @@ private:
     uint64_t baseM_ = 1;
     uint64_t baseN_ = 1;
     uint64_t baseK_ = 1;
-    uint64_t kL1_ = 1;            // A/B在L1上单buffer的K方向长度
-    uint64_t aL1BufElems_ = 0;    // A单个L1 buffer的元素数
-    uint64_t bL1BufElems_ = 0;    // B单个L1 buffer的元素数
-    uint64_t bL1ByteOffset_ = 0;  // B在L1上的字节偏移
+    uint64_t kL1_ = 1;           // A/B在L1上单buffer的K方向长度
+    uint64_t aL1BufElems_ = 0;   // A单个L1 buffer的元素数
+    uint64_t bL1BufElems_ = 0;   // B单个L1 buffer的元素数
+    uint64_t bL1ByteOffset_ = 0; // B在L1上的字节偏移
     uint64_t scaleL1ByteOffset_ = 0;
     uint64_t biasL1ByteOffset_ = 0;
     uint64_t l1LoopCnt_ = 0;
@@ -170,9 +161,8 @@ private:
 
 CUSTOM_MMAD_TEMPLATE_CLASS_PARAMS
 __aicore__ inline void WeightQuantBatchMatmulV2CustomMmad<CUSTOM_MMAD_TEMPLATE_FUNC_PARAMS>::Init(
-    const AscendC::tiling::TCubeTiling* cubeTiling, AscendC::TPipe* tPipe)
+    const AscendC::tiling::TCubeTiling* cubeTiling)
 {
-    (void)tPipe;
     tiling_ = cubeTiling;
     baseM_ = tiling_->baseM;
     baseN_ = tiling_->baseN;
@@ -190,8 +180,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2CustomMmad<CUSTOM_MMAD_TEMPLATE_F
     uint64_t bL1Bytes = DOUBLE_BUFFER_NUM * bL1BufElems_ * sizeof(wType) / W_ELEMS_PER_BYTE;
     bL1ByteOffset_ = aL1Bytes;
     scaleL1ByteOffset_ = aL1Bytes + bL1Bytes;
-    uint64_t scaleL1Bytes =
-        (antiQuantType == QuantType::PER_TENSOR) ? 0 : static_cast<uint64_t>(baseN_) * sizeof(uint64_t);
+    uint64_t scaleL1Bytes = (antiQuantType == QuantType::PER_TENSOR) ? 0 :
+                                                                       static_cast<uint64_t>(baseN_) * sizeof(uint64_t);
     biasL1ByteOffset_ = scaleL1ByteOffset_ + scaleL1Bytes;
 
     aL1_ = AscendC::LocalTensor<xType>(AscendC::TPosition::A1, 0, aL1Bytes);
@@ -200,8 +190,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2CustomMmad<CUSTOM_MMAD_TEMPLATE_F
         scaleL1_ = AscendC::LocalTensor<uint64_t>(AscendC::TPosition::A1, scaleL1ByteOffset_, scaleL1Bytes);
     }
     if (static_cast<bool>(tiling_->isBias)) {
-        biasL1_ = AscendC::LocalTensor<biasType>(AscendC::TPosition::A1, biasL1ByteOffset_,
-                                                 baseN_ * sizeof(biasType));
+        biasL1_ = AscendC::LocalTensor<biasType>(AscendC::TPosition::A1, biasL1ByteOffset_, baseN_ * sizeof(biasType));
     }
     aL0_ = AscendC::LocalTensor<xType>(AscendC::TPosition::A2, 0, 64 * 1024);
     bL0_ = AscendC::LocalTensor<wType>(AscendC::TPosition::B2, 0, 64 * 1024);
@@ -292,8 +281,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2CustomMmad<CUSTOM_MMAD_TEMPLATE_F
         loadDataParams.ifTranspose = true;
     }
     uint64_t l1BufId = (l1LoopCnt_ & 1);
-    uint64_t aL1Offset = l1BufId * aL1BufElems_ +
-                         (aTrans ? (kL1Offset * C0_SIZE_A) : (kL1Offset * mL1Align));
+    uint64_t aL1Offset = l1BufId * aL1BufElems_ + (aTrans ? (kL1Offset * C0_SIZE_A) : (kL1Offset * mL1Align));
     AscendC::LoadData<xType>(aL0_[l0BufId * HALF_L0A_ELEMS], aL1_[aL1Offset], loadDataParams);
 }
 
@@ -312,18 +300,36 @@ __aicore__ inline void WeightQuantBatchMatmulV2CustomMmad<CUSTOM_MMAD_TEMPLATE_F
         loadDataParams.srcStride = CeilDiv(singleN_, BLOCK_CUBE_SIZE);
         loadDataParams.dstStride = loadDataParams.mStep;
         loadDataParams.ifTranspose = false;
+        uint64_t l1BufId = (l1LoopCnt_ & 1);
+        uint64_t bL1Offset = l1BufId * bL1BufElems_ + kL1Offset * nL1Align;
+        AscendC::LoadData<wType>(bL0_[l0BufId * HALF_L0B_ELEMS], bL1_[bL1Offset], loadDataParams);
     } else {
         // (K, N)
-        loadDataParams.mStep = CeilDiv(curK0, BLOCK_CUBE_SIZE);
-        loadDataParams.kStep = CeilDiv(singleN_, BLOCK_CUBE_SIZE) * 2; // div 8 then align to 2
+        uint64_t l1BufId = (l1LoopCnt_ & 1);
+        uint64_t bL1Base = l1BufId * bL1BufElems_;
+        loadDataParams.kStep = CeilDiv(singleN_, C0_SIZE_W);
         loadDataParams.srcStride = CeilDiv(curK, BLOCK_CUBE_SIZE);
-        loadDataParams.dstStride = loadDataParams.kStep >> 1;
+        loadDataParams.dstStride = CeilDiv(singleN_, BLOCK_CUBE_SIZE);
         loadDataParams.ifTranspose = true;
+        uint16_t fullMStep = static_cast<uint16_t>(CeilDiv(curK0, BLOCK_CUBE_SIZE));
+        if constexpr (AscendC::IsSameType<wType, int8_t>::value || AscendC::IsSameType<wType, uint8_t>::value) {
+            constexpr uint16_t M_STEP_MIN_VAL_B8 = 2;
+            uint16_t l0BLoop = CeilDiv(fullMStep, M_STEP_MIN_VAL_B8);
+            loadDataParams.mStep = M_STEP_MIN_VAL_B8;
+            uint64_t dstOffset = l0BufId * HALF_L0B_ELEMS;
+            uint64_t dstAddrStride = CeilAlign(singleN_, BLOCK_CUBE_SIZE) * AscendC::ONE_BLK_SIZE;
+            uint16_t oriMstartPos = static_cast<uint16_t>(CeilDiv(kL1Offset, BLOCK_CUBE_SIZE));
+            for (uint16_t idx = 0; idx < l0BLoop; ++idx) {
+                loadDataParams.mStartPosition = oriMstartPos + M_STEP_MIN_VAL_B8 * idx;
+                AscendC::LoadData<wType>(bL0_[dstOffset], bL1_[bL1Base], loadDataParams);
+                dstOffset += dstAddrStride;
+            }
+        } else {
+            loadDataParams.mStep = fullMStep;
+            uint64_t bL1Offset = bL1Base + kL1Offset * C0_SIZE_W;
+            AscendC::LoadData<wType>(bL0_[l0BufId * HALF_L0B_ELEMS], bL1_[bL1Offset], loadDataParams);
+        }
     }
-    uint64_t l1BufId = (l1LoopCnt_ & 1);
-    uint64_t bL1Offset = l1BufId * bL1BufElems_ +
-                         (bTrans ? (kL1Offset * nL1Align) : (kL1Offset * C0_SIZE_W));
-    AscendC::LoadData<wType>(bL0_[l0BufId * HALF_L0B_ELEMS], bL1_[bL1Offset], loadDataParams);
 }
 
 CUSTOM_MMAD_TEMPLATE_CLASS_PARAMS
@@ -387,30 +393,32 @@ __aicore__ inline void WeightQuantBatchMatmulV2CustomMmad<CUSTOM_MMAD_TEMPLATE_F
     fixpipeParams.srcStride = CeilAlign(singleM_, BLOCK_CUBE_SIZE);
     if constexpr (antiQuantType == QuantType::PER_TENSOR) {
         if constexpr (AscendC::IsSameType<yType, int8_t>::value) {
-            fixpipeParams.quantPre = AscendC::QuantMode_t::REQ8;
+            fixpipeParams.quantPre = QuantMode_t::REQ8;
         } else if constexpr (AscendC::IsSameType<yType, half>::value) {
-            fixpipeParams.quantPre = AscendC::QuantMode_t::DEQF16;
-        } else if constexpr (AscendC::IsSameType<yType, AscendC::bfloat16_t>::value) {
-            fixpipeParams.quantPre = AscendC::QuantMode_t::QS322BF16_PRE;
+            fixpipeParams.quantPre = QuantMode_t::DEQF16;
+        } else if constexpr (AscendC::IsSameType<yType, bfloat16_t>::value) {
+            fixpipeParams.quantPre = QuantMode_t::QS322BF16_PRE;
         } else {
-            fixpipeParams.quantPre = AscendC::QuantMode_t::NoQuant;
+            fixpipeParams.quantPre = QuantMode_t::NoQuant;
         }
         fixpipeParams.deqScalar = quantScalar_;
     } else {
         if constexpr (AscendC::IsSameType<yType, int8_t>::value) {
-            fixpipeParams.quantPre = AscendC::QuantMode_t::VREQ8;
+            fixpipeParams.quantPre = QuantMode_t::VREQ8;
         } else if constexpr (AscendC::IsSameType<yType, half>::value) {
-            fixpipeParams.quantPre = AscendC::QuantMode_t::VDEQF16;
-        } else if constexpr (AscendC::IsSameType<yType, AscendC::bfloat16_t>::value) {
-            fixpipeParams.quantPre = AscendC::QuantMode_t::VQS322BF16_PRE;
+            fixpipeParams.quantPre = QuantMode_t::VDEQF16;
+        } else if constexpr (AscendC::IsSameType<yType, bfloat16_t>::value) {
+            fixpipeParams.quantPre = QuantMode_t::VQS322BF16_PRE;
         } else {
-            fixpipeParams.quantPre = AscendC::QuantMode_t::NoQuant;
+            fixpipeParams.quantPre = QuantMode_t::NoQuant;
         }
     }
     fixpipeParams.unitFlag = 0;
     fixpipeParams.params = {1, 1, 1};
 #if __NPU_ARCH__ == 5102
-    fixpipeParams.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - shiftValue_;
+    if constexpr (AscendC::IsSameType<xType, half>::value && AscendC::IsSameType<wType, half>::value) {
+        fixpipeParams.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - shiftValue_;
+    }
 #endif
     if constexpr (antiQuantType == QuantType::PER_TENSOR) {
         AscendC::Fixpipe(gm, cL0_, fixpipeParams);
@@ -421,9 +429,8 @@ __aicore__ inline void WeightQuantBatchMatmulV2CustomMmad<CUSTOM_MMAD_TEMPLATE_F
 
 CUSTOM_MMAD_TEMPLATE_CLASS_PARAMS
 template <bool sync>
-__aicore__ inline bool WeightQuantBatchMatmulV2CustomMmad<CUSTOM_MMAD_TEMPLATE_FUNC_PARAMS>::Iterate(bool enPartialSum)
+__aicore__ inline bool WeightQuantBatchMatmulV2CustomMmad<CUSTOM_MMAD_TEMPLATE_FUNC_PARAMS>::Iterate()
 {
-    (void)enPartialSum;
     // 等待上一轮GetTensorC的fixpipe完成，L0C可复用
     AscendC::WaitFlag<AscendC::HardEvent::FIX_M>(L0C_FIX_M_FLAG);
     uint64_t kL1Iter = CeilDiv(singleK_, kL1_);
@@ -476,10 +483,8 @@ __aicore__ inline bool WeightQuantBatchMatmulV2CustomMmad<CUSTOM_MMAD_TEMPLATE_F
 CUSTOM_MMAD_TEMPLATE_CLASS_PARAMS
 template <bool sync>
 __aicore__ inline void WeightQuantBatchMatmulV2CustomMmad<CUSTOM_MMAD_TEMPLATE_FUNC_PARAMS>::GetTensorC(
-    const AscendC::GlobalTensor<yType>& gm, uint8_t enAtomic, bool enSequentialWrite)
+    const AscendC::GlobalTensor<yType>& gm)
 {
-    (void)enAtomic;
-    (void)enSequentialWrite;
     if constexpr (antiQuantType != QuantType::PER_TENSOR) {
         CopyScaleL1();
     }
