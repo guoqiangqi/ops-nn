@@ -47,11 +47,12 @@ uint64_t Conv2dBaseTiling::GetGroupTypeVal()
                     (descInfo_.fMapFormat == ge::FORMAT_NHWC && descInfo_.weightFormat == ge::FORMAT_HWCN);
     bool dtypeOk = (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 || descInfo_.fMapDtype == ge::DataType::DT_BF16 ||
                     descInfo_.fMapDtype == ge::DataType::DT_FLOAT);
+    bool weightDtypeOk = descInfo_.weightDtype != ge::DataType::DT_INT8;
 
     // Condition group 4: single-core split
     bool singleCoreOk = numBlocksRes.nDim == 1;
 
-    if (opTypeOk && tilingModeOk && l1FullLoad && formatOk && dtypeOk && singleCoreOk) {
+    if (opTypeOk && tilingModeOk && l1FullLoad && formatOk && dtypeOk && weightDtypeOk && singleCoreOk) {
         return CONV_GROUP_TYPE_OPT_SIMPLIFIED_GROUP_CONV;
     }
 
