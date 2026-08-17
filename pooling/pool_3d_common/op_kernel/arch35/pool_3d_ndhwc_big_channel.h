@@ -20,6 +20,7 @@
 #include "../inc/platform.h"
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
+#include "../../../common/op_kernel/arch35/pool_2d_copy_common.h"
 
 namespace Pool3D {
 
@@ -199,14 +200,7 @@ __aicore__ inline void Pool3dNDHWCBigChannel<T, OP_TYPE>::CopyOutMultiChannels(i
                                                                                int64_t rows, int64_t cols,
                                                                                int64_t channels)
 {
-    LocalTensor<T> maxOutLocal = maxUBOutput_.DeQue<T>();
-    DataCopyExtParams extParams;
-    extParams.blockCount = n * deps * rows * cols;
-    extParams.blockLen = channels * sizeof(T);
-    extParams.srcStride = 0;
-    extParams.dstStride = 0;
-    DataCopyPad<T>(maxGm_[offset], maxOutLocal, extParams);
-    maxUBOutput_.FreeTensor<T>(maxOutLocal);
+    PoolCommon::CopyOutMultiChannelsCommon(maxUBOutput_, maxGm_, {offset, n * deps, rows, cols, channels});
 }
 
 template <typename T, int32_t OP_TYPE>
