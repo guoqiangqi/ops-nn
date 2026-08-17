@@ -42,9 +42,7 @@
 
 - 接口功能：
 
-  `situ_glu`的反向梯度算子。给定前向输出梯度`grad_y`与前向输入`x`，按SiTU门控线性单元公式对`x`求导，返回输入梯度`grad_x`。底层封装`aclnnSituGluGrad`。
-
-  > 前向算子参见 [situ_glu](../../situ_glu/docs/torchapi_situ_glu.md)。
+  [situ_glu](../../situ_glu/docs/torchapi_situ_glu.md)的反向梯度算子。给定前向输出梯度`grad_y`与前向输入`x`，按SiTU门控线性单元公式对`x`求导，返回输入梯度`grad_x`。底层封装`aclnnSituGluGrad`。
 
 - 计算公式：
 
@@ -130,22 +128,13 @@ cann_ops_nn.situ_glu_grad(
 
 ## 约束说明
 
-- 该接口支持训练、推理场景下使用。
 - 该接口支持单算子模式和TorchAir图模式调用。
-- `grad_y`、`x`需为NPU Tensor，且在同一设备上，数据格式仅支持ND。
-- 输入数据类型支持`float16`、`float32`、`bfloat16`，`grad_y`与`x`数据类型需一致。
-- `x`在`dim`维度上的大小必须为偶数。
-- `dim`取值范围为`[-x.dim(), x.dim()-1]`。
-- 支持空Tensor（shape含0），输出为对应空Tensor。
-- 不支持非连续Tensor。
 - `dim`非last维时，若尾部维度组合不满足半行32B对齐，会回退到Long-H路径，功能正确但性能略降。
-- 输入不支持包含±inf或nan。
 - `beta`、`linear_beta`、`activate_left`、`dim`需与前向`situ_glu`调用时的取值一致，否则梯度结果不正确。
 
 ## 确定性计算
 
 - 默认支持确定性计算。
-- 默认支持batch invariance。
 
 ## 调用示例
 

@@ -10,31 +10,31 @@
 
 <!-- npu="A3" id2 -->
 
-- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+- <term>Atlas A3训练系列产品/Atlas A3推理系列产品</term>：支持
 
 <!-- end id2 -->
 
 <!-- npu="910b" id3 -->
 
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+- <term>Atlas A2训练系列产品/Atlas A2推理系列产品</term>：支持
 
 <!-- end id3 -->
 
 <!-- npu="310b" id4 -->
 
-- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+- <term>Atlas 200I/500 A2推理产品</term>：不支持
 
 <!-- end id4 -->
 
 <!-- npu="310p" id5 -->
 
-- <term>Atlas 推理系列产品</term>：不支持
+- <term>Atlas推理系列产品</term>：不支持
 
 <!-- end id5 -->
 
 <!-- npu="910" id6 -->
 
-- <term>Atlas 训练系列产品</term>：不支持
+- <term>Atlas训练系列产品</term>：不支持
 
 <!-- end id6 -->
 
@@ -46,32 +46,36 @@
 
 - 计算公式：
 
-  对给定的输入张量`x`，基于输入参数`dim`进行合轴，合轴后维度为`[pre, cut]`，其中`cut`必须为偶数。令`h = cut // 2`。
+  对给定的输入张量`x`，按以下步骤计算SiTU输出`y`：
 
-  根据`activate_left`对`x`进行前后切分：
+  1. 基于`dim`进行合轴，合轴后维度为`[pre, cut]`，其中`cut`必须为偶数。令`h = cut // 2`。
 
-  - `activate_left=True`（默认）：`gate = x[..., :h]`，`up = x[..., h:]`
-  - `activate_left=False`：`gate = x[..., h:]`，`up = x[..., :h]`
+  2. 根据`activate_left`对`x`进行前后切分：
 
-  根据`beta`、`linear_beta`进行SiTU计算：
+     - `activate_left=True`（默认）：`gate = x[..., :h]`，`up = x[..., h:]`
+     - `activate_left=False`：`gate = x[..., h:]`，`up = x[..., :h]`
 
-  $$
-  situ\_a = \beta \cdot \tanh\left(\frac{gate}{\beta}\right) \cdot \text{sigmoid}(gate)
-  $$
+  3. 根据`beta`、`linear_beta`进行SiTU计算：
 
-  当`linear_beta > 0`时：
+     $$
+     situ\_a = \beta \cdot \tanh\left(\frac{gate}{\beta}\right) \cdot \text{sigmoid}(gate)
+     $$
 
-  $$
-  up = linear\_beta \cdot \tanh\left(\frac{up}{linear\_beta}\right)
-  $$
+     当`linear_beta > 0`时：
 
-  输出：
+     $$
+     up = linear\_beta \cdot \tanh\left(\frac{up}{linear\_beta}\right)
+     $$
 
-  $$
-  y = situ\_a \cdot up
-  $$
+     当`linear_beta <= 0`时，`up`直接透传。
 
-  输出张量`y`的维度与`x`一致，`dim`轴上的大小为`x`的一半，其他维度与`x`相同。
+  4. 输出：
+
+     $$
+     y = situ\_a \cdot up
+     $$
+
+  5. 输出张量`y`的维度与`x`一致，`dim`轴上的大小为`x`的一半，其他维度与`x`相同。
 
 ## 函数原型
 
@@ -106,19 +110,11 @@ cann_ops_nn.situ_glu(
 
 - 该接口支持训练、推理场景下使用。
 - 该接口支持单算子模式和TorchAir图模式调用。
-- `x`需为NPU Tensor，数据格式仅支持ND。
-- 输入数据类型支持`float16`、`float32`、`bfloat16`。
-- `x`在`dim`维度上的大小必须为偶数。
-- `dim`取值范围为`[-x.dim(), x.dim()-1]`。
-- 支持空Tensor（shape含0），输出为对应空Tensor。
-- 不支持非连续Tensor。
 - `dim`非last维时，若尾部维度组合不满足半行32B对齐，会回退到Long-H路径，功能正确但性能略降。
-- 输入不支持包含±inf或nan。
 
 ## 确定性计算
 
 - 默认支持确定性计算。
-- 默认支持batch invariance。
 
 ## 调用示例
 
