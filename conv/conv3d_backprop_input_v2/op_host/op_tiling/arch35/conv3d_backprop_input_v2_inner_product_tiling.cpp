@@ -234,10 +234,8 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
                                                                   DEFAULT_FIXED_SHIFT_VAL;
         if (fixedShiftVal == nullptr || static_cast<uint8_t>(*fixedShiftVal) == 0) {
             runInfo_.fixedShiftVal = fixedShiftValDefault;
-            OP_LOGD(this->opName_, "get default fixed shift val:%d", runInfo_.fixedShiftVal);
         } else {
             runInfo_.fixedShiftVal = static_cast<uint8_t>(*fixedShiftVal);
-            OP_LOGD(this->opName_, "get fixed shift val:%d", runInfo_.fixedShiftVal);
         }
     }
     blockSize_ = BYTE_BLOCK / runInfo_.b_dtype_bytes;
@@ -2085,7 +2083,9 @@ void Conv3DDXV2InnerProductTiling::PrintRunInfoData()
        << " quantMode: " << static_cast<uint32_t>(runInfo_.quantMode)
        << " outBackpropFormat: " << static_cast<uint32_t>(runInfo_.outBackpropFormat)
        << " filterFormat: " << static_cast<uint32_t>(runInfo_.filterFormat)
-       << " yFormat: " << static_cast<uint32_t>(runInfo_.yFormat);
+       << " yFormat: " << static_cast<uint32_t>(runInfo_.yFormat)
+       << " offsetX: " << static_cast<uint32_t>(runInfo_.offsetX)
+       << " fixedShiftVal: " << static_cast<uint32_t>(runInfo_.fixedShiftVal);
     OP_LOGD(opName_, "runInfo Data: %s", ss.str().c_str());
 }
 
