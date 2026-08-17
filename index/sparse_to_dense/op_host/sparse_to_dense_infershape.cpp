@@ -74,17 +74,5 @@ static ge::graphStatus InferShapeForSparseToDense(gert::InferShapeContext* conte
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDtypeForSparseToDense(gert::InferDataTypeContext* context)
-{
-    OP_LOGI(context->GetNodeName(), "Begin to do InferDtypeForSparseToDense");
-    DataType valuesType = context->GetInputDataType(kInputIndex2);
-    OP_LOGE_IF(context->SetOutputDataType(kOutputIndex0, valuesType) != ge::GRAPH_SUCCESS, ge::GRAPH_FAILED,
-               context->GetNodeName(), "set output[y] data type failed");
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(SparseToDense)
-    .InputsDataDependency({kInputIndex1})
-    .InferShape(InferShapeForSparseToDense)
-    .InferDataType(InferDtypeForSparseToDense);
+IMPL_OP_INFERSHAPE(SparseToDense).InputsDataDependency({kInputIndex1}).InferShape(InferShapeForSparseToDense);
 } // namespace ops

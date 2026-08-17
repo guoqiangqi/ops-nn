@@ -138,27 +138,3 @@ TEST_F(SparseToDenseInfershapeTest, InferShapeFailedWhenOutputShapeNot1d)
 
     EXPECT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_FAILED);
 }
-
-TEST_F(SparseToDenseInfershapeTest, InferDataTypeFollowsValues)
-{
-    auto inferDtypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("SparseToDense")->infer_datatype;
-    ASSERT_NE(inferDtypeFunc, nullptr);
-
-    ge::DataType indicesDtype = ge::DT_INT64;
-    ge::DataType outputShapeDtype = ge::DT_INT64;
-    ge::DataType valuesDtype = ge::DT_UINT16;
-    ge::DataType defaultValueDtype = ge::DT_UINT16;
-    ge::DataType outputDtype = ge::DT_FLOAT;
-
-    auto holder = gert::InferDataTypeContextFaker()
-                      .NodeIoNum(kInputNum, kOutputNum)
-                      .IrInstanceNum({1, 1, 1, 1})
-                      .InputDataTypes({&indicesDtype, &outputShapeDtype, &valuesDtype, &defaultValueDtype})
-                      .OutputDataTypes({&outputDtype})
-                      .Build();
-
-    auto context = holder.GetContext<gert::InferDataTypeContext>();
-    ASSERT_NE(context, nullptr);
-    ASSERT_EQ(inferDtypeFunc(context), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(context->GetOutputDataType(kOutputIndex), ge::DT_UINT16);
-}
