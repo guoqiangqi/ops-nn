@@ -649,7 +649,7 @@ bool BatchMatmulV3BaseTiling::DoMultiBatchOutTiling()
 
 void BatchMatmulV3BaseTiling::DoMultiBatchTiling()
 {
-    bool isEqualBatch = batchInfo_.IsEqualBatch(); // 广播
+    bool isEqualBatch = batchInfo_.IsEqualBatch();                       // 广播
     if (!isEqualBatch || (args_.hasBias && !batchInfo_.biasWithBatch)) { // 不支持broadcast\非多batch bias
         return;
     }
@@ -762,7 +762,7 @@ void BatchMatmulV3BaseTiling::DoMultiBatchL1FullLoadTilingImpl()
 void BatchMatmulV3BaseTiling::DoMultiBatchL1FullLoadTiling()
 {
     bool isEqualBatch = batchInfo_.IsEqualBatch(); // 广播
-    if (!isEqualBatch || args_.hasBias) { // 暂时不支持bias
+    if (!isEqualBatch || args_.hasBias) {          // 暂时不支持bias
         return;
     }
     uint64_t shapeM = ops::CeilAlign(static_cast<uint64_t>(bmmTilingData_.matmulTiling.matmulTiling.M), BLOCK_CUBE);

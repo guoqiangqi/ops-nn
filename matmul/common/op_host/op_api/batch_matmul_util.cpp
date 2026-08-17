@@ -179,8 +179,8 @@ static inline FVector<int64_t> GetBatchDim(const aclTensor* inputTensor)
         return tensorDim >= fromEnd ? inputTensor->GetViewShape().GetDim(tensorDim - fromEnd) : 1;
     };
     // Outermost to closest-to-M: rank-8 .. rank-3. Missing axes pad 1.
-    FVector<int64_t> batchDim = {dimFromEnd(8), dimFromEnd(7), dimFromEnd(6), dimFromEnd(5), dimFromEnd(4),
-                                 dimFromEnd(3)};
+    FVector<int64_t> batchDim = {dimFromEnd(8), dimFromEnd(7), dimFromEnd(6),
+                                 dimFromEnd(5), dimFromEnd(4), dimFromEnd(3)};
     return batchDim;
 }
 
