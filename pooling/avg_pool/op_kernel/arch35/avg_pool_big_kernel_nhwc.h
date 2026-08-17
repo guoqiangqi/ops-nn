@@ -297,28 +297,10 @@ __aicore__ inline void AvgPoolNhwcBigKernel<T>::ComputeAvg(int64_t length)
     // 求平均并转回原类型
     if constexpr (std::is_same<T, float>::value) {
         LocalTensor<T> sumLocal = outputBuf_.Get<T>();
-        __local_mem__ T* sumAddr = (__local_mem__ T*)sumLocal.GetPhyAddr();
-        constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(T);
-        uint16_t repeatTimes = CeilDivision(length, repeatElm);
-        uint32_t num = length;
-        __VEC_SCOPE__
-        {
-            MicroAPI::RegTensor<T> res;
-            MicroAPI::RegTensor<T> divisorReg;
-            MicroAPI::Duplicate(divisorReg, divisor_);
-            for (uint16_t i = 0; i < repeatTimes; i++) {
-                MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<T>(num);
-                auto offsetReg = MicroAPI::CreateAddrReg<T>(i, repeatElm);
-                MicroAPI::DataCopy(res, sumAddr, offsetReg);
-                MicroAPI::Div(res, res, divisorReg, p0);
-                MicroAPI::DataCopy(sumAddr, res, offsetReg, p0);
-            }
-        }
+        Divs(sumLocal, sumLocal, divisor_, length);
     } else {
         LocalTensor<float> sumLocal = sumBuf_.Get<float>();
-        LocalTensor<float> divisorLocal = outputBuf_.Get<float>();
-        Duplicate(divisorLocal, divisor_, length);
-        Div(sumLocal, sumLocal, divisorLocal, length);
+        Divs(sumLocal, sumLocal, divisor_, length);
         LocalTensor<T> avgLocal = outputBuf_.Get<T>();
         Cast(avgLocal, sumLocal, RoundMode::CAST_ROUND, length);
     }
