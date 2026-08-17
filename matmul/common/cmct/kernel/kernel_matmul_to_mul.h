@@ -83,10 +83,10 @@ public:
     using NDLayout = AscendC::Layout<AscendC::Shape<int64_t, int64_t>, AscendC::Stride<int64_t, int64_t>>;
 
     // GM Tensor
-    AscendC::GlobalTensor<float> aGlobal_;
-    AscendC::GlobalTensor<float> bGlobal_;
-    AscendC::GlobalTensor<float> cGlobal_;
-    AscendC::GlobalTensor<float> biasGlobal_;
+    AscendC::GlobalTensor<bfloat16_t> aGlobal_;
+    AscendC::GlobalTensor<bfloat16_t> bGlobal_;
+    AscendC::GlobalTensor<bfloat16_t> cGlobal_;
+    AscendC::GlobalTensor<bfloat16_t> biasGlobal_;
 
     // Shape
     TupleShape problemShape_{};
@@ -126,12 +126,12 @@ public:
         b_ = Get<MNK_B>(problemShape_);
 
         // Init GlobalTensor
-        aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(blockMmadParams_.aGmAddr));
-        bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(blockMmadParams_.bGmAddr));
-        cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(blockMmadParams_.cGmAddr));
+        aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ bfloat16_t*>(blockMmadParams_.aGmAddr));
+        bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ bfloat16_t*>(blockMmadParams_.bGmAddr));
+        cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ bfloat16_t*>(blockMmadParams_.cGmAddr));
         if (blockMmadParams_.biasGmAddr != nullptr) {
             hasBias_ = true;
-            biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(blockMmadParams_.biasGmAddr));
+            biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ bfloat16_t*>(blockMmadParams_.biasGmAddr));
         }
     }
 
