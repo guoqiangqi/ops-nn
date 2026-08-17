@@ -54,11 +54,6 @@ def save_arr(arr, d_type, filename):
 
 
 def gen_data_and_golden(shape_str, d_type="float32"):
-    d_type_dict = {
-        "float32": np.float32,
-        "float16": np.float16,
-        "bfloat16": np.float32,  # bfloat16 通过 float32 截断生成
-    }
     shape_list = parse_str_to_shape_list(shape_str)
 
     lr = 0.001
@@ -94,12 +89,9 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         v = exp_avg_sqs.astype(np.float64)
         mx = max_exp_avg_sqs.astype(np.float64)
 
-        grad_to_store = g.copy()
-
         # Step 1: gradient scaling
         if use_grad_scale:
             g = g / grad_scale
-            grad_to_store = g.copy()
 
         # Step 2: maximize
         if maximize:
