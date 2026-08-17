@@ -15,11 +15,14 @@
 namespace optiling {
 namespace {
 
+constexpr int64_t kTestUbSizeBytes = 256 * 1024;
+
 BNTrainingReducePublicInputs MakeInputs(const std::array<int64_t, 4>& shape, BNTrainingReducePublicFormat format)
 {
     BNTrainingReducePublicInputs inputs;
     inputs.shape = shape;
     inputs.format = format;
+    inputs.ubSize = kTestUbSizeBytes;
     const size_t channelIndex = format == BNTrainingReducePublicFormat::NCHW ? 1 : 3;
     inputs.sumDim0 = shape[channelIndex];
     inputs.squareSumDim0 = shape[channelIndex];

@@ -71,7 +71,7 @@ struct BNTrainingReducePublicInputs {
     BNTrainingReducePublicDType squareSumDtype = BNTrainingReducePublicDType::FLOAT32;
 
     int64_t coreNum = 64;
-    int64_t ubSize = 253952;
+    int64_t ubSize = 0;
     int64_t blockSize = 32;
     int64_t cacheLineSize = 256;
     int64_t vectorSize = 256;
