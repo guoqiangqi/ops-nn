@@ -31,6 +31,11 @@
 #define FORMAT_SCALE FORMAT_MAX // FORMAT_MAX意为数据格式不支持，用以表达不带scale输入场景
 #endif
 
+#ifndef DTYPE_SCALE0
+#define DTYPE_SCALE0 uint64_t
+#define FORMAT_SCALE0 FORMAT_MAX // FORMAT_MAX意为数据格式不支持，用以表达不带scale0输入场景
+#endif
+
 namespace AscendC {
 using Conv3dConfig = typename Convolution3DBackprop::Conv3dConfig;
 
@@ -63,7 +68,7 @@ __aicore__ inline constexpr Convolution3DBackprop::CubeFormat GetScaleFormat(int
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
           typename biasType, int biasFormat, uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
           uint8_t b1Condition = TPL_GM_TO_L1, bool enableC04Flag = false, typename scaleType = uint64_t,
-          int scaleFormat = FORMAT_MAX>
+          int scaleFormat = FORMAT_MAX, typename y1Type = yType>
 class Conv3dDxBase {
 protected:
     static constexpr Convolution3DBackprop::CubeFormat filterCubeFormat = GetFormat(filterFormat);
@@ -76,18 +81,25 @@ protected:
                                                             int32_t>;
     using dedyDxType = Convolution3DBackprop::ConvType<TPosition::GM, dedyCubeFormat, dedyType>;
     using yDxType = Convolution3DBackprop::ConvType<TPosition::GM, yCubeFormat, yType>;
+    using y1DxType = Convolution3DBackprop::ConvType<TPosition::GM, yCubeFormat, y1Type>;
     using biasDxType = Convolution3DBackprop::ConvType<TPosition::GM, biasCubeFormat, biasType>;
     using scaleDxType = Convolution3DBackprop::ConvType<TPosition::GM, scaleCubeFormat, scaleType>;
     static constexpr Conv3dConfig conv3dConfig = {b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag};
     Convolution3DBackprop::Conv3DBackpropInput<filterDxType, inputSizeDxType, dedyDxType, yDxType, biasDxType,
-                                               scaleDxType, conv3dConfig>
+                                               scaleDxType, conv3dConfig, y1DxType>
         dedx_;
 
     GlobalTensor<filterType> filterGm_;
     GlobalTensor<dedyType> dedyGm_;
     GlobalTensor<yType> yGm_;
+#ifdef DTYPE_Y1
+    GlobalTensor<y1Type> y1Gm_;
+#endif
     GlobalTensor<biasType> biasGm_;
     GlobalTensor<scaleType> scaleGm_;
+#ifdef DTYPE_Y1
+    GlobalTensor<scaleType> scale1Gm_;
+#endif
 
     uint64_t batchStrideA_ = 1;
     uint64_t batchStrideC_ = 1;
@@ -122,6 +134,9 @@ protected:
     bool hasBias_ = false;
     bool fullLoadBiasFlag_ = false;
     bool freeBiasFlag_ = false;
+#ifdef DTYPE_Y1
+    bool hasSecondOutput_ = false;
+#endif
 
     const Conv3DBackpropInputArch35TilingData* tiling_;
 

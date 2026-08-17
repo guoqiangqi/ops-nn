@@ -33,6 +33,9 @@ static __aicore__ inline void LoadL0c2GMForKernelSplitInner(
     Intf* self, const LocalTensor<typename Intf::L0cT>& useC1Buf,
     FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR>& fixPipeParams, const uint32_t crossBlockNum)
 {
+    // l0cOutWorkspace_ 字段类型按基类 Intf::DstT 固化，双输出 Output1Intf (DstT=Dst1T) 经
+    // reinterpret_cast 复用 ctx 时类型不一致，按当前 Intf::DstT 取视图。
+    auto ws = self->ctx.l0cOutWorkspace_.template ReinterpretCast<typename Intf::DstT>();
     uint32_t align32Byte = 4; // 4: b16 需要对齐到16，2的4次方
     if constexpr (std::is_same<typename Intf::DstT, hifloat8_t>::value ||
                   std::is_same<typename Intf::DstT, fp8_e4m3fn_t>::value ||
@@ -64,7 +67,7 @@ static __aicore__ inline void LoadL0c2GMForKernelSplitInner(
         fixPipeParams.params.dstDnMatrixStride = 0; // loop3_dst_stride
 
         fixPipeParams.mSize = realHeadWi; // M: 首块的长度, 真实的headwi
-        LoadL0c2GMFixPipe(self, srcOffset, wsDstOffset, self->ctx.l0cOutWorkspace_, useC1Buf, fixPipeParams);
+        LoadL0c2GMFixPipe(self, srcOffset, wsDstOffset, ws, useC1Buf, fixPipeParams);
         // BLOCK_CUBE: MMAD一次计算为16*16, fixpipe搬到ub的时候取L0c的数据应该固定c0为16，不能随数据类型变化
         srcOffset += realHeadWi << 4; // headWi_/2是一个子kernel首块w的长度
         wsDstOffset += alignHeadWi;
@@ -76,7 +79,7 @@ static __aicore__ inline void LoadL0c2GMForKernelSplitInner(
         fixPipeParams.params.dstDnMatrixStride = alignMidWi; // loop3_dst_stride
 
         fixPipeParams.mSize = srcWi; // M: 中间块一行的长度, 真实的midwi
-        LoadL0c2GMFixPipe(self, srcOffset, wsDstOffset, self->ctx.l0cOutWorkspace_, useC1Buf, fixPipeParams);
+        LoadL0c2GMFixPipe(self, srcOffset, wsDstOffset, ws, useC1Buf, fixPipeParams);
         // BLOCK_CUBE: MMAD一次计算为16*16, fixpipe搬到ub的时候取L0c的数据应该固定c0为16，不能随数据类型变化
         srcOffset += self->ctx.midHi_ * srcWi << 4; // srcWi是一个子kernel中间块w的长度
         wsDstOffset += static_cast<int64_t>(self->ctx.midHi_) * alignMidWi;
@@ -88,7 +91,7 @@ static __aicore__ inline void LoadL0c2GMForKernelSplitInner(
         fixPipeParams.params.dstDnMatrixStride = 0; // loop3_dst_stride
 
         fixPipeParams.mSize = realTailWi; // M: 尾块的长度, 真实的tailwi
-        LoadL0c2GMFixPipe(self, srcOffset, wsDstOffset, self->ctx.l0cOutWorkspace_, useC1Buf, fixPipeParams);
+        LoadL0c2GMFixPipe(self, srcOffset, wsDstOffset, ws, useC1Buf, fixPipeParams);
     }
 }
 
@@ -97,7 +100,10 @@ static __aicore__ inline void LoadL0c2UbForKernelSplitInner(
     Intf* self, const LocalTensor<typename Intf::L0cT>& useC1Buf,
     FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR>& fixPipeParams, const uint32_t crossBlockNum)
 {
-    self->ctx.vecOutBuf_ = self->ctx.vecBuf_.template Get<typename Intf::DstT>();
+    // vecOutBuf_ 字段类型在 ContextData 中按基类 Intf::DstT 固化，双输出 Output1Intf
+    // (DstT=Dst1T) 经 reinterpret_cast 复用同一 ctx 时类型不一致。改用局部变量按当前
+    // Intf::DstT 取视图，类型随 Intf 正确；vecBuf_ 按 UB_SIZE 字节分配，Get<T> 幂等。
+    auto vecOutBuf = self->ctx.vecBuf_.template Get<typename Intf::DstT>();
     uint32_t align32Byte = 4; // 4: b16 需要对齐到16，2的4次方
     if constexpr (std::is_same<typename Intf::DstT, hifloat8_t>::value ||
                   std::is_same<typename Intf::DstT, fp8_e4m3fn_t>::value ||
@@ -125,7 +131,7 @@ static __aicore__ inline void LoadL0c2UbForKernelSplitInner(
         fixPipeParams.params.dstDnMatrixStride = 0; // loop3_dst_stride
 
         fixPipeParams.mSize = alignHeadWi; // M: 首块的长度
-        LoadL0c2UbFixPipe(self, srcOffset, ubDstOffset, self->ctx.vecOutBuf_, useC1Buf, fixPipeParams);
+        LoadL0c2UbFixPipe(self, srcOffset, ubDstOffset, vecOutBuf, useC1Buf, fixPipeParams);
         // BLOCK_CUBE: MMAD一次计算为16*16, fixpipe搬到ub的时候取L0c的数据应该固定c0为16，不能随数据类型变化
         srcOffset += realHeadWi << 4; // headWi_/2是一个子kernel首块w的长度
         ubDstOffset += alignHeadWi;
@@ -137,7 +143,7 @@ static __aicore__ inline void LoadL0c2UbForKernelSplitInner(
         fixPipeParams.params.dstDnMatrixStride = alignMidWi; // loop3_dst_stride
 
         fixPipeParams.mSize = alignMidWi; // M: 中间块一行的长度
-        LoadL0c2UbFixPipe(self, srcOffset, ubDstOffset, self->ctx.vecOutBuf_, useC1Buf, fixPipeParams);
+        LoadL0c2UbFixPipe(self, srcOffset, ubDstOffset, vecOutBuf, useC1Buf, fixPipeParams);
         // BLOCK_CUBE: MMAD一次计算为16*16, fixpipe搬到ub的时候取L0c的数据应该固定c0为16，不能随数据类型变化
         srcOffset += self->ctx.midHi_ * srcWi << 4; // srcWi是一个子kernel中间块w的长度
         ubDstOffset += self->ctx.midHi_ * alignMidWi;
@@ -149,7 +155,7 @@ static __aicore__ inline void LoadL0c2UbForKernelSplitInner(
         fixPipeParams.params.dstDnMatrixStride = 0; // loop3_dst_stride
 
         fixPipeParams.mSize = AlignUpByDtype(realTailWi, align32Byte); // M: 尾块的长度
-        LoadL0c2UbFixPipe(self, srcOffset, ubDstOffset, self->ctx.vecOutBuf_, useC1Buf, fixPipeParams);
+        LoadL0c2UbFixPipe(self, srcOffset, ubDstOffset, vecOutBuf, useC1Buf, fixPipeParams);
     }
 }
 
@@ -167,9 +173,10 @@ static __aicore__ inline void LoadL0c2OutForKernelSplitHW(Intf* self, const Loca
     SetFixPipeQuantVal<Intf>(self, fixPipeParams);
     fixPipeParams.params.srcNzC0Stride = 1;    // src M stride, loop0_src_stride (unit: 32B)
     fixPipeParams.nSize = self->ctx.baseUseN_; // N: cin
-    fixPipeParams.reluEn = self->ctx.tiling_->enRelu;
+    constexpr bool useRelu1 = Intf::IsSecondOutput;
+    fixPipeParams.reluEn = useRelu1 ? self->ctx.tiling_->enRelu1 : self->ctx.tiling_->enRelu;
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
-    fixPipeParams.preReluMode = static_cast<ReluMode>(self->ctx.tiling_->enRelu);
+    fixPipeParams.preReluMode = static_cast<ReluMode>(useRelu1 ? self->ctx.tiling_->enRelu1 : self->ctx.tiling_->enRelu);
 #endif
     // loop1_src_stride, c0_size, cin1
     fixPipeParams.srcStride = AlignUp16(self->ctx.baseUseM_); // src N stride, loop1_src_stride (unit: 32B)
@@ -200,6 +207,8 @@ static __aicore__ inline void DataCopyUbToGmForKernelSplit(Intf* self, const Glo
                                                            int64_t srcOffset, int64_t dstOffset,
                                                            const uint32_t crossBlockNum)
 {
+    // 按 Intf::DstT 取 UB 视图，双输出 Output1Intf 路径类型随 Intf 正确（见文件头说明）。
+    auto vecOutBuf = self->ctx.vecBuf_.template Get<typename Intf::DstT>();
     uint32_t wiUsed = AlignUp(self->ctx.tiling_->wi, self->ctx.tiling_->strideW);
     uint32_t align32Byte = 4; // 4: b16 需要对齐到16，2的4次方
     if constexpr (std::is_same<typename Intf::DstT, hifloat8_t>::value ||
@@ -218,7 +227,7 @@ static __aicore__ inline void DataCopyUbToGmForKernelSplit(Intf* self, const Glo
         ub2GmParams.blockLen = realHeadWi * sizeof(typename Intf::DstT);
         ub2GmParams.blockCount = 1;
         ub2GmParams.dstStride = 0;
-        DataCopyPad(output[dstOffset], self->ctx.vecOutBuf_[srcOffset], ub2GmParams);
+        DataCopyPad(output[dstOffset], vecOutBuf[srcOffset], ub2GmParams);
         srcOffset += (AlignUpByDtype(self->ctx.headWi_ >> crossBlockNum, align32Byte) << crossBlockNum);
         dstOffset += (realHeadWi + self->ctx.tiling_->wi);
     }
@@ -231,7 +240,7 @@ static __aicore__ inline void DataCopyUbToGmForKernelSplit(Intf* self, const Glo
         ub2GmParams.blockLen = self->ctx.tiling_->wi * sizeof(typename Intf::DstT);
         ub2GmParams.blockCount = self->ctx.midHi_;
         ub2GmParams.dstStride = self->ctx.tiling_->wi * sizeof(typename Intf::DstT);
-        DataCopyPad(output[dstOffset], self->ctx.vecOutBuf_[srcOffset], ub2GmParams);
+        DataCopyPad(output[dstOffset], vecOutBuf[srcOffset], ub2GmParams);
         srcOffset += (alignWi * self->ctx.midHi_ << crossBlockNum);
         dstOffset += (self->ctx.tiling_->wi * self->ctx.midHi_ << crossBlockNum);
     }
@@ -240,7 +249,7 @@ static __aicore__ inline void DataCopyUbToGmForKernelSplit(Intf* self, const Glo
         ub2GmParams.blockLen = self->ctx.tailWi_ * sizeof(typename Intf::DstT);
         ub2GmParams.blockCount = 1;
         ub2GmParams.dstStride = 0;
-        DataCopyPad(output[dstOffset], self->ctx.vecOutBuf_[srcOffset], ub2GmParams);
+        DataCopyPad(output[dstOffset], vecOutBuf[srcOffset], ub2GmParams);
     }
 }
 
@@ -272,15 +281,18 @@ static __aicore__ inline void LoadUbToGmForKernelSplit(Intf* self, const GlobalT
 template <class Intf, class ReDstT>
 __aicore__ inline void InterleaveUbOutForKernelSplit(Intf* self, int64_t dataLen, const uint32_t crossBlockNum)
 {
+    // 按 Intf::DstT 取 UB 视图，使元素索引按 sizeof(DstT) 偏移（int8 路径 dataLen/twoBlockLen
+    // /vfLen 以字节/int8 元素计，需 sizeof(int8) 偏移而非 sizeof(half)）。
+    auto vecOutBuf = self->ctx.vecBuf_.template Get<typename Intf::DstT>();
     uint32_t vfLen = platform::GetVRegSize() / sizeof(ReDstT);
     uint32_t doubleVfLen = (vfLen << crossBlockNum);
     uint16_t repeatTimes = (dataLen + vfLen - 1) / vfLen;
     uint64_t twoBlockLen = (dataLen << crossBlockNum);
     bool kernelFlag1 = (self->ctx.tiling_->wk == 1 && self->ctx.tiling_->hk == 1);
-    auto src0Ptr = (__ubuf__ ReDstT*)self->ctx.vecOutBuf_[0].GetPhyAddr();
-    auto src1Ptr = (__ubuf__ ReDstT*)self->ctx.vecOutBuf_[dataLen].GetPhyAddr();
-    auto dst0Ptr = (__ubuf__ ReDstT*)self->ctx.vecOutBuf_[twoBlockLen].GetPhyAddr();
-    auto dst1Ptr = (__ubuf__ ReDstT*)self->ctx.vecOutBuf_[twoBlockLen + vfLen].GetPhyAddr();
+    auto src0Ptr = (__ubuf__ ReDstT*)vecOutBuf[0].GetPhyAddr();
+    auto src1Ptr = (__ubuf__ ReDstT*)vecOutBuf[dataLen].GetPhyAddr();
+    auto dst0Ptr = (__ubuf__ ReDstT*)vecOutBuf[twoBlockLen].GetPhyAddr();
+    auto dst1Ptr = (__ubuf__ ReDstT*)vecOutBuf[twoBlockLen + vfLen].GetPhyAddr();
 
     // 取两个kernel拆分的切块(CHW)使用interleave进行交叉排布
     if (likely(!kernelFlag1)) {
@@ -295,17 +307,21 @@ template <class Intf>
 __aicore__ inline void LoadWorkSpaceDataToUbInner(Intf* self, int64_t srcOffset, int64_t dstOffset,
                                                   const DataCopyExtParams& mte2Param)
 {
+    // 按 Intf::DstT 取 UB 视图（调用方 LoadWorkSpaceDataToUb 不传视图，本函数自取）。
+    auto vecOutBuf = self->ctx.vecBuf_.template Get<typename Intf::DstT>();
     if constexpr (std::is_same<typename Intf::DstT, hifloat8_t>::value ||
                   std::is_same<typename Intf::DstT, fp8_e4m3fn_t>::value ||
                   std::is_same<typename Intf::DstT, int8_t>::value) {
         DataCopyPadExtParams<uint8_t> padParams = {false, 0, 0, 0};
         DataCopyPad<uint8_t, PaddingMode::Compact>(
-            self->ctx.vecOutBuf_.template ReinterpretCast<uint8_t>()[dstOffset],
+            vecOutBuf.template ReinterpretCast<uint8_t>()[dstOffset],
             self->ctx.l0cOutWorkspace_.template ReinterpretCast<uint8_t>()[srcOffset], mte2Param, padParams);
     } else {
         DataCopyPadExtParams<typename Intf::DstT> padParams = {false, 0, 0, 0};
         DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(
-            self->ctx.vecOutBuf_[dstOffset], self->ctx.l0cOutWorkspace_[srcOffset], mte2Param, padParams);
+            vecOutBuf[dstOffset],
+            self->ctx.l0cOutWorkspace_.template ReinterpretCast<typename Intf::DstT>()[srcOffset], mte2Param,
+            padParams);
     }
 }
 
@@ -313,7 +329,10 @@ template <class Intf>
 __aicore__ inline void LoadWorkSpaceDataToUb(Intf* self, const int64_t hwSize, const uint32_t curUseN,
                                              int64_t srcOffset)
 {
-    self->ctx.vecOutBuf_ = self->ctx.vecBuf_.template Get<typename Intf::DstT>();
+    // vecOutBuf_ 字段类型固化，双输出 Output1Intf 路径需按当前 Intf::DstT 取视图。
+    // LoadWorkSpaceDataToUbInner 内自取视图，此处保留 Get 仅维持原结构对称（Get 幂等无副作用）。
+    auto vecOutBuf = self->ctx.vecBuf_.template Get<typename Intf::DstT>();
+    (void)vecOutBuf;
     DataCopyExtParams mte2Param;
     mte2Param.blockCount = 1;
     mte2Param.blockLen = curUseN * hwSize * sizeof(typename Intf::DstT);
@@ -386,7 +405,11 @@ __aicore__ inline void Rearrange2Gm(Intf* self, const GlobalTensor<typename Intf
         return;
     }
     if (!enSequentialWrite) {
-        self->ctx.vecOutBuf_ = self->ctx.vecBuf_.template Get<typename Intf::DstT>();
+        // vecOutBuf_ 字段类型在 ContextData 中按基类 Intf::DstT 固化，双输出 Output1Intf
+        // (DstT=Dst1T) 经 reinterpret_cast 复用 ctx 时赋值类型不一致。下游各函数内已按
+        // Intf::DstT 独立 Get 视图，此处保留 Get 维持结构对称（Get 幂等，无副作用）。
+        auto vecOutBuf = self->ctx.vecBuf_.template Get<typename Intf::DstT>();
+        (void)vecOutBuf;
         constexpr uint32_t crossBlockNum = 1; // 1: two corss blocks shift bit is 1, use to *2 and /2
         // UB->GM 重排数据，交叉排列
         uint64_t srcWi = (self->ctx.baseUseM_ < self->ctx.splitWi_) ? self->ctx.baseUseM_ : self->ctx.splitWi_;
