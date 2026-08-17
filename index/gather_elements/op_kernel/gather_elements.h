@@ -297,7 +297,7 @@ private:
 
         for (int64_t i = 0; i < count; i++) {
             int64_t idx = static_cast<int64_t>(idxUb.GetValue(i));
-            idx = (idx % paramsAxis + paramsAxis) % paramsAxis;
+            idx = (idx + paramsAxis) % paramsAxis;
             int64_t p = startOffset + i;
             int64_t pre = p / (indicesAxis * GetIndicesRow());
             int64_t row = MapAfterAxisOffset(p);
@@ -406,7 +406,7 @@ private:
 
             for (int64_t i = 0; i < count; i++) {
                 int64_t idx = static_cast<int64_t>(idxUb.GetValue(i));
-                idx = (idx % paramsAxis + paramsAxis) % paramsAxis;
+                idx = (idx + paramsAxis) % paramsAxis;
                 int64_t p = startOffset + i;
                 int64_t pre = p / (indicesAxis * GetIndicesRow());
                 int64_t row = MapAfterAxisOffset(p);
@@ -496,7 +496,7 @@ private:
 
         for (int64_t i = 0; i < count; i++) {
             int64_t idx = static_cast<int64_t>(idxUb.GetValue(i));
-            idx = (idx % paramsAxis + paramsAxis) % paramsAxis;
+            idx = (idx + paramsAxis) % paramsAxis;
             int64_t p = startOffset + i;
             int64_t pre = p / (indicesAxis * GetIndicesRow());
             int64_t row = MapAfterAxisOffset(p);
@@ -564,6 +564,43 @@ private:
         return result;
     }
 
+    template <typename T, typename DstT, typename SrcT>
+    __aicore__ inline void BatchDataCopyPad(const DstT& dst, const SrcT& src, int64_t elemCnt)
+    {
+        constexpr int64_t kMaxBurstBytes = 65520;
+        const int64_t dsize = static_cast<int64_t>(sizeof(T));
+        const int64_t maxElem = kMaxBurstBytes / dsize;
+        int64_t done = 0;
+        while (done < elemCnt) {
+            int64_t cur = elemCnt - done;
+            if (cur > maxElem) {
+                cur = maxElem;
+            }
+            DataCopyPadExtParams<T> padParams = {true, 0, 0, static_cast<T>(0)};
+            DataCopyExtParams copyParams = {1, static_cast<uint32_t>(cur * dsize), 0, 0, 0};
+            DataCopyPad(dst[done], src[done], copyParams, padParams);
+            done += cur;
+        }
+    }
+
+    template <typename T, typename DstT, typename SrcT>
+    __aicore__ inline void BatchDataCopy(const DstT& dst, const SrcT& src, int64_t elemCnt)
+    {
+        constexpr int64_t kMaxBurstBytes = 65520;
+        const int64_t dsize = static_cast<int64_t>(sizeof(T));
+        const int64_t maxElem = kMaxBurstBytes / dsize;
+        int64_t done = 0;
+        while (done < elemCnt) {
+            int64_t cur = elemCnt - done;
+            if (cur > maxElem) {
+                cur = maxElem;
+            }
+            DataCopyExtParams copyParams = {1, static_cast<uint32_t>(cur * dsize), 0, 0, 0};
+            DataCopyPad(dst[done], src[done], copyParams);
+            done += cur;
+        }
+    }
+
     __aicore__ inline void ProcessLastAxis()
     {
         int32_t blockIdx = GetBlockIdx();
@@ -581,6 +618,8 @@ private:
         int64_t blockSizeIdx32 = BLOCK_SIZE / static_cast<int32_t>(sizeof(int32_t));
 
         bool isCut = (tilingMode_ == Tiling_MODE_FOR_LAST_AXIS_CUT_GATHER);
+        bool isDiffShape = (tilingMode_ == Tiling_MODE_FOR_LAST_AXIS_DIFF_SHAPE);
+        bool useGather = (tilingMode_ == Tiling_MODE_FOR_LAST_AXIS_GATHER);
         int64_t idxDim = isCut ? sliceThicknessOnce_ : indicesAxis;
         int64_t sliceNum = isCut ? sliceNum_ : 1;
 
@@ -589,64 +628,129 @@ private:
         uint32_t resAligned = DivCeil(idxDim, blockSizeX) * blockSizeX;
         uint32_t idx32Aligned = DivCeil(idxDim, blockSizeIdx32) * blockSizeIdx32;
 
+        uint32_t xBatchAligned = xAligned * static_cast<uint32_t>(rowsPerTask);
+        uint32_t idxBatchAligned = idxAligned * static_cast<uint32_t>(rowsPerTask);
+        uint32_t resBatchAligned = resAligned * static_cast<uint32_t>(rowsPerTask);
+        uint32_t idx32BatchAligned = idx32Aligned * static_cast<uint32_t>(rowsPerTask);
+
         TBuf<TPosition::VECCALC> xBuf;
         TBuf<TPosition::VECCALC> idxBuf;
         TBuf<TPosition::VECCALC> resBuf;
         TBuf<TPosition::VECCALC> idx32Buf;
-        pipe_->InitBuffer(xBuf, xAligned * sizeof(X_T));
-        pipe_->InitBuffer(idxBuf, idxAligned * sizeof(INDEX_T));
-        pipe_->InitBuffer(resBuf, resAligned * sizeof(X_T));
-        pipe_->InitBuffer(idx32Buf, idx32Aligned * sizeof(int32_t));
+        pipe_->InitBuffer(xBuf, xBatchAligned * sizeof(X_T));
+        pipe_->InitBuffer(idxBuf, idxBatchAligned * sizeof(INDEX_T));
+        pipe_->InitBuffer(resBuf, resBatchAligned * sizeof(X_T));
+        pipe_->InitBuffer(idx32Buf, idx32BatchAligned * sizeof(int32_t));
 
         for (int64_t t = blockIdx; t < numTasks; t += coreNum) {
             int64_t rowsThisTask = rowsPerTask;
             if ((t == rounds_ - 1) && (roundsTail_ > 0)) {
                 rowsThisTask = roundsTail_;
             }
-            for (int64_t r = 0; r < rowsThisTask; r++) {
-                int64_t row = t * rowsPerTask + r;
-                int64_t indicesGmOff = row * indicesAxis;
-                int64_t preIdx = row;
-                if (tilingMode_ == Tiling_MODE_FOR_LAST_AXIS_DIFF_SHAPE) {
-                    preIdx = MapLastAxisPreOffset(row);
-                }
-                int64_t xGmOff = preIdx * paramsAxis;
+            int64_t rowBase = t * rowsPerTask;
 
-                auto xUb = xBuf.Get<X_T>();
-                auto idxUb = idxBuf.Get<INDEX_T>();
-                auto idx32Ub = idx32Buf.Get<int32_t>();
-                auto resUb = resBuf.Get<X_T>();
+            auto xUb = xBuf.Get<X_T>();
+            auto idxUb = idxBuf.Get<INDEX_T>();
+            auto idx32Ub = idx32Buf.Get<int32_t>();
+            auto resUb = resBuf.Get<X_T>();
+
+            if (isCut) {
+                ProcessLastAxisCut(xUb, idxUb, idx32Ub, resUb, paramsAxis, indicesAxis, rowBase, rowsThisTask,
+                                   xAligned, idxAligned, idx32Aligned, resAligned, idxDim, sliceNum);
+                continue;
+            }
+
+            SyncVtoM2();
+            BatchDataCopyPad<INDEX_T>(idxUb, indexGm_[rowBase * indicesAxis], rowsThisTask * indicesAxis);
+            if (!isDiffShape) {
+                SyncVtoM2();
+                BatchDataCopyPad<X_T>(xUb, xGm_[rowBase * paramsAxis], rowsThisTask * paramsAxis);
+            } else {
+                for (int64_t r = 0; r < rowsThisTask; r++) {
+                    int64_t preIdx = MapLastAxisPreOffset(rowBase + r);
+                    SyncVtoM2();
+                    DataCopyPadExtParams<X_T> xPadParams = {true, 0, 0, static_cast<X_T>(0)};
+                    DataCopyExtParams xCopyParams = {1, static_cast<uint32_t>(paramsAxis * sizeof(X_T)), 0, 0, 0};
+                    DataCopyPad(xUb[r * xAligned], xGm_[preIdx * paramsAxis], xCopyParams, xPadParams);
+                }
+            }
+            PipeBarrier<PIPE_ALL>();
+
+            if (useGather && IsGatherSupportedDtype<X_T>()) {
+                for (int64_t r = 0; r < rowsThisTask; r++) {
+                    int64_t base = r * indicesAxis;
+                    int64_t xRowOff = isDiffShape ? r * xAligned : r * paramsAxis;
+                    for (int64_t c = 0; c < indicesAxis; c++) {
+                        int64_t idxVal = static_cast<int64_t>(idxUb.GetValue(base + c));
+                        idxVal = (idxVal + paramsAxis) % paramsAxis;
+                        idx32Ub.SetValue(base + c, static_cast<int32_t>((xRowOff + idxVal) * sizeof(X_T)));
+                    }
+                }
+                AscendC::Gather<X_T>(resUb, xUb, idx32Ub.template ReinterpretCast<uint32_t>(), 0,
+                                     static_cast<uint32_t>(rowsThisTask * indicesAxis));
+            } else {
+                for (int64_t r = 0; r < rowsThisTask; r++) {
+                    int64_t base = r * indicesAxis;
+                    int64_t xRowOff = isDiffShape ? r * xAligned : r * paramsAxis;
+                    for (int64_t c = 0; c < indicesAxis; c++) {
+                        int64_t idxVal = static_cast<int64_t>(idxUb.GetValue(base + c));
+                        idxVal += (idxVal >> 63) & paramsAxis;
+                        idxVal -= ((paramsAxis - 1 - idxVal) >> 63) & paramsAxis;
+                        resUb.SetValue(base + c, xUb.GetValue(xRowOff + idxVal));
+                    }
+                }
+            }
+
+            SyncVtoM3();
+            BatchDataCopy<X_T>(yGm_[rowBase * indicesAxis], resUb, rowsThisTask * indicesAxis);
+            SyncM3toV();
+        }
+    }
+
+    __aicore__ inline void ProcessLastAxisCut(const LocalTensor<X_T>& xUb, const LocalTensor<INDEX_T>& idxUb,
+                                              const LocalTensor<int32_t>& idx32Ub, const LocalTensor<X_T>& resUb,
+                                              int64_t paramsAxis, int64_t indicesAxis, int64_t rowBase,
+                                              int64_t rowsThisTask, uint32_t xAligned, uint32_t idxAligned,
+                                              uint32_t idx32Aligned, uint32_t resAligned, int64_t idxDim,
+                                              int64_t sliceNum)
+    {
+        for (int64_t r = 0; r < rowsThisTask; r++) {
+            int64_t row = rowBase + r;
+            int64_t indicesGmOff = row * indicesAxis;
+            int64_t preIdx = row;
+            if (tilingMode_ == Tiling_MODE_FOR_LAST_AXIS_DIFF_SHAPE) {
+                preIdx = MapLastAxisPreOffset(row);
+            }
+            int64_t xGmOff = preIdx * paramsAxis;
+
+            SyncVtoM2();
+            {
+                DataCopyPadExtParams<X_T> xPadParams = {true, 0, 0, static_cast<X_T>(0)};
+                DataCopyExtParams xCopyParams = {1, static_cast<uint32_t>(paramsAxis * sizeof(X_T)), 0, 0, 0};
+                DataCopyPad(xUb[r * xAligned], xGm_[xGmOff], xCopyParams, xPadParams);
+            }
+            PipeBarrier<PIPE_ALL>();
+
+            for (int64_t s = 0; s < sliceNum; s++) {
+                int64_t curThick = (s == sliceNum - 1) ? sliceThicknessLast_ : idxDim;
+                int64_t sliceOff = s * sliceThicknessOnce_;
+                int64_t curIdxGmOff = indicesGmOff + sliceOff;
 
                 SyncVtoM2();
                 {
-                    DataCopyPadExtParams<X_T> xPadParams = {true, 0, 0, static_cast<X_T>(0)};
-                    DataCopyExtParams xCopyParams = {1, static_cast<uint32_t>(paramsAxis * sizeof(X_T)), 0, 0, 0};
-                    DataCopyPad(xUb, xGm_[xGmOff], xCopyParams, xPadParams);
+                    DataCopyPadExtParams<INDEX_T> idxPadParams = {true, 0, 0, static_cast<INDEX_T>(0)};
+                    DataCopyExtParams idxCopyParams = {1, static_cast<uint32_t>(curThick * sizeof(INDEX_T)), 0, 0, 0};
+                    DataCopyPad(idxUb[r * idxAligned], indexGm_[curIdxGmOff], idxCopyParams, idxPadParams);
                 }
                 PipeBarrier<PIPE_ALL>();
 
-                for (int64_t s = 0; s < sliceNum; s++) {
-                    int64_t curThick = (isCut && s == sliceNum - 1) ? sliceThicknessLast_ : idxDim;
-                    int64_t sliceOff = isCut ? s * sliceThicknessOnce_ : 0;
-                    int64_t curIdxGmOff = indicesGmOff + sliceOff;
+                GatherRow(xUb[r * xAligned], idxUb[r * idxAligned], idx32Ub[r * idx32Aligned], resUb[r * resAligned],
+                          paramsAxis, curThick, tilingMode_ == Tiling_MODE_FOR_LAST_AXIS_GATHER);
 
-                    SyncVtoM2();
-                    {
-                        DataCopyPadExtParams<INDEX_T> idxPadParams = {true, 0, 0, static_cast<INDEX_T>(0)};
-                        DataCopyExtParams idxCopyParams = {1, static_cast<uint32_t>(curThick * sizeof(INDEX_T)), 0, 0,
-                                                           0};
-                        DataCopyPad(idxUb, indexGm_[curIdxGmOff], idxCopyParams, idxPadParams);
-                    }
-                    PipeBarrier<PIPE_ALL>();
-
-                    GatherRow(xUb, idxUb, idx32Ub, resUb, paramsAxis, curThick,
-                              tilingMode_ == Tiling_MODE_FOR_LAST_AXIS_GATHER);
-
-                    SyncVtoM3();
-                    DataCopyExtParams copyParams = {1, static_cast<uint32_t>(curThick * sizeof(X_T)), 0, 0, 0};
-                    DataCopyPad<X_T>(yGm_[curIdxGmOff], resUb, copyParams);
-                    SyncM3toV();
-                }
+                SyncVtoM3();
+                DataCopyExtParams copyParams = {1, static_cast<uint32_t>(curThick * sizeof(X_T)), 0, 0, 0};
+                DataCopyPad<X_T>(yGm_[curIdxGmOff], resUb[r * resAligned], copyParams);
+                SyncM3toV();
             }
         }
     }
@@ -684,7 +788,7 @@ private:
             if (useGather) {
                 for (int64_t j = 0; j < indicesAxis; j++) {
                     int64_t idxVal = static_cast<int64_t>(idxUb.GetValue(j));
-                    idxVal = (idxVal % paramsAxis + paramsAxis) % paramsAxis;
+                    idxVal = (idxVal + paramsAxis) % paramsAxis;
                     idx32Ub.SetValue(j, static_cast<int32_t>(idxVal * sizeof(X_T)));
                 }
                 AscendC::Gather<X_T>(resUb, xUb, idx32Ub.template ReinterpretCast<uint32_t>(), 0,
@@ -694,7 +798,7 @@ private:
         }
         for (int64_t j = 0; j < indicesAxis; j++) {
             int64_t idxVal = static_cast<int64_t>(idxUb.GetValue(j));
-            idxVal = (idxVal % paramsAxis + paramsAxis) % paramsAxis;
+            idxVal = (idxVal + paramsAxis) % paramsAxis;
             resUb.SetValue(j, xUb.GetValue(idxVal));
         }
     }
