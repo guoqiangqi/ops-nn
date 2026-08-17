@@ -17,7 +17,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "v2/gather_elements_v2_tiling_data.h"
+#include "gather_elements_v2_tiling_data.h"
 
 #include <type_traits>
 

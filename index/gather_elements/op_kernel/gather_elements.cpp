@@ -13,9 +13,9 @@
  * \brief
  */
 #include "gather_elements.h"
-#include "v2/gather_elements_v2_scalar.h"
-#include "v2/gather_elements_v2_transpose.h"
-#include "v2/gather_elements_v2_last_dim.h"
+#include "gather_elements_v2_scalar.h"
+#include "gather_elements_v2_transpose.h"
+#include "gather_elements_v2_last_dim.h"
 
 template <typename T_X, typename T_IDX>
 __aicore__ inline void RouteToV2Kernel(GM_ADDR x, GM_ADDR index, GM_ADDR y, GM_ADDR workspace,
