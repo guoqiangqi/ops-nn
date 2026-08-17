@@ -48,9 +48,8 @@ constexpr int64_t k2D = 2;
 constexpr char kOpTypeBiasAdd[] = "BiasAdd";
 constexpr char kOpTypeAdd[] = "Add";
 constexpr char kAttrHasBias[] = "has_bias";
-constexpr char kAscend950[] = "Ascend950";
 
-bool IsAscend950Platform()
+bool IsSupportedPlatform()
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optionalInfo;
@@ -59,7 +58,12 @@ bool IsAscend950Platform()
         OPS_LOG_W(kPassName, "Failed to get platform info, skip fusion.");
         return false;
     }
-    return platformInfo.str_info.short_soc_version == kAscend950;
+    bool supportL12btBf16 = IsSupportL12BtBf16(platformInfo);
+    if (!supportL12btBf16) {
+        OPS_LOG_D(kPassName, "This fusion pass is not supported on this platform.");
+        return false;
+    }
+    return true;
 }
 
 bool IsTargetVersion()
@@ -484,8 +488,8 @@ Status MatMulBiasAddV2FusionPass::Run(GraphPtr& graph, CustomPassContext& passCo
         return GRAPH_NOT_CHANGED;
     }
 
-    if (!IsAscend950Platform()) {
-        OPS_LOG_D(kPassName, "Not Ascend950 platform, skip fusion pass.");
+    if (!IsSupportedPlatform()) {
+        OPS_LOG_D(kPassName, "Platform not supported, skip fusion pass.");
         return GRAPH_NOT_CHANGED;
     }
 
