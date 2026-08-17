@@ -126,15 +126,18 @@ template <class Intf>
 static __aicore__ inline void ComputeL0AForKernelSplit(Intf* self, uint32_t l0aKIdx, uint64_t curKdIdx,
                                                        uint32_t curStepKa, LocalTensor<typename Intf::SrcAT>& l0a)
 {
+    // TQue→TBuf: 确定当前 ping-pong buffer 索引
+    uint32_t a1BufIdx = 0;
+    if (self->ctx.tiling_->al1Pbuffer > 1) {
+        a1BufIdx = (self->ctx.curMIdx_ * self->ctx.tiling_->baseK / self->ctx.tiling_->stepKa) & 1;
+    }
+    uint32_t a1Offset = a1BufIdx * self->ctx.l1aPingPongAddr_;
+    event_t a1EventId = static_cast<event_t>(a1BufIdx);
+
     if (unlikely(l0aKIdx == 0 &&
                  (!self->ctx.isA1FullLoadFlag_ || (self->ctx.isA1FullLoadFlag_ && self->ctx.isLoadA1_)))) {
         self->ctx.isLoadA1_ = false;
-        // TQue→TBuf: DeQue→WaitFlag+Get
-        uint32_t a1Offset = self->ctx.tiling_->al1Pbuffer > 1 ?
-                                (((self->ctx.curMIdx_ * self->ctx.tiling_->baseK / self->ctx.tiling_->stepKa) & 1) *
-                                 self->ctx.l1aPingPongAddr_) :
-                                0;
-        event_t a1EventId = static_cast<event_t>(a1Offset > 0 ? 1 : 0);
+        // TQue→TBuf: DeQue → WaitFlag<MTE2_MTE1>，等待生产端 EnQue
         WaitFlag<HardEvent::MTE2_MTE1>(a1EventId);
         LocalTensor<typename Intf::SrcAT> l1aBase = self->ctx.l1aTbuf_.template Get<typename Intf::SrcAT>();
         self->ctx.cacheA1Buf_ = l1aBase[a1Offset];
@@ -145,12 +148,7 @@ static __aicore__ inline void ComputeL0AForKernelSplit(Intf* self, uint32_t l0aK
     if ((l0aKIdx == curStepKa - 1) &&
         (!self->ctx.isA1FullLoadFlag_ || (self->ctx.isA1FullLoadFlag_ && self->ctx.isFreeA1_))) {
         self->ctx.isLoadA1_ = true;
-        // TQue→TBuf: FreeTensor→SetFlag<MTE1_MTE2>通知MTE2可写入
-        uint32_t a1Offset = self->ctx.tiling_->al1Pbuffer > 1 ?
-                                (((self->ctx.curMIdx_ * self->ctx.tiling_->baseK / self->ctx.tiling_->stepKa) & 1) *
-                                 self->ctx.l1aPingPongAddr_) :
-                                0;
-        event_t a1EventId = static_cast<event_t>(a1Offset > 0 ? 1 : 0);
+        // TQue→TBuf: FreeTensor → SetFlag<MTE1_MTE2>，通知生产端 buffer 可重用
         SetFlag<HardEvent::MTE1_MTE2>(a1EventId);
     }
 }
@@ -159,14 +157,16 @@ template <class Intf>
 static __aicore__ inline void ComputeL0A(Intf* self, uint32_t l0aKIdx, uint32_t curStepKa,
                                          LocalTensor<typename Intf::SrcAT>& l0a)
 {
-    // TQue→TBuf: 用kIdx推导pingpong offset，DeQue→WaitFlag+Get
-    uint32_t a1Offset = self->ctx.tiling_->al1Pbuffer > 1 ?
-                            (((self->ctx.curMIdx_ * self->ctx.tiling_->baseK / self->ctx.tiling_->stepKa + l0aKIdx) &
-                              1) *
-                             self->ctx.l1aPingPongAddr_) :
-                            0;
+    // TQue→TBuf: 确定当前 ping-pong buffer 索引
+    uint32_t a1BufIdx = 0;
+    if (self->ctx.tiling_->al1Pbuffer > 1) {
+        a1BufIdx = (self->ctx.curMIdx_ * self->ctx.tiling_->baseK / self->ctx.tiling_->stepKa + l0aKIdx) & 1;
+    }
+    uint32_t a1Offset = a1BufIdx * self->ctx.l1aPingPongAddr_;
+    event_t a1EventId = static_cast<event_t>(a1BufIdx);
+
     if (unlikely(l0aKIdx == 0)) {
-        event_t a1EventId = static_cast<event_t>(a1Offset > 0 ? 1 : 0);
+        // TQue→TBuf: DeQue → WaitFlag<MTE2_MTE1>
         WaitFlag<HardEvent::MTE2_MTE1>(a1EventId);
         LocalTensor<typename Intf::SrcAT> l1aBase = self->ctx.l1aTbuf_.template Get<typename Intf::SrcAT>();
         self->ctx.cacheA1Buf_ = l1aBase[a1Offset];
@@ -175,8 +175,7 @@ static __aicore__ inline void ComputeL0A(Intf* self, uint32_t l0aKIdx, uint32_t 
     LoadToA2<Intf>(self, self->ctx.cacheA1Buf_, l0a);
 
     if (l0aKIdx == curStepKa - 1) {
-        // TQue→TBuf: FreeTensor→SetFlag<MTE1_MTE2>
-        event_t a1EventId = static_cast<event_t>(a1Offset > 0 ? 1 : 0);
+        // TQue→TBuf: FreeTensor → SetFlag<MTE1_MTE2>
         SetFlag<HardEvent::MTE1_MTE2>(a1EventId);
     }
 }
@@ -185,17 +184,18 @@ template <class Intf, bool hasBias, bool ksCoutFullLoad>
 static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx, uint32_t curStepKb,
                                                     LocalTensor<typename Intf::SrcBT>& l0b)
 {
-    // TQue→TBuf: 用kIdx推导pingpong offset
-    uint32_t b1Offset = self->ctx.tiling_->bl1Pbuffer > 1 ?
-                            (((self->ctx.curMIdx_ * self->ctx.tiling_->baseK / self->ctx.tiling_->stepKb + l0bKIdx) &
-                              1) *
-                             self->ctx.l1bPingPongAddr_) :
-                            0;
-    event_t b1EventId = static_cast<event_t>(b1Offset > 0 ? 1 : 0);
+    // TQue→TBuf: 确定当前 ping-pong buffer 索引
+    uint32_t b1BufIdx = 0;
+    if (self->ctx.tiling_->bl1Pbuffer > 1) {
+        b1BufIdx = (self->ctx.curMIdx_ * self->ctx.tiling_->baseK / self->ctx.tiling_->stepKb + l0bKIdx) & 1;
+    }
+    uint32_t b1Offset = b1BufIdx * self->ctx.l1bPingPongAddr_;
+    event_t b1EventId = static_cast<event_t>(b1BufIdx);
+
     if (unlikely(l0bKIdx == 0 &&
                  (!self->ctx.isB1FullLoadFlag_ || (self->ctx.isB1FullLoadFlag_ && self->ctx.isLoadB1_)))) {
         self->ctx.isLoadB1_ = false;
-        // TQue→TBuf: DeQue→WaitFlag+Get
+        // TQue→TBuf: DeQue → WaitFlag<MTE2_MTE1>，等待生产端 EnQue
         WaitFlag<HardEvent::MTE2_MTE1>(b1EventId);
         LocalTensor<typename Intf::SrcBT> l1bBase = self->ctx.l1bTbuf_.template Get<typename Intf::SrcBT>();
         self->ctx.cacheB1Buf_ = l1bBase[b1Offset];
@@ -206,11 +206,8 @@ static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx
     if ((l0bKIdx == curStepKb - 1) &&
         (!self->ctx.isB1FullLoadFlag_ || (self->ctx.isB1FullLoadFlag_ && self->ctx.isFreeB1_))) {
         self->ctx.isLoadB1_ = true;
-        // TQue→TBuf: FreeTensor→SetFlag<MTE1_MTE2>
+        // TQue→TBuf: FreeTensor → SetFlag<MTE1_MTE2>，通知生产端 buffer 可重用
         SetFlag<HardEvent::MTE1_MTE2>(b1EventId);
-        if (hasBias && (!self->ctx.tiling_->isBiasFullLoad)) {
-            // TQue→TBuf: 无需 FreeTensor，buffer 手动管理
-        }
     }
 }
 

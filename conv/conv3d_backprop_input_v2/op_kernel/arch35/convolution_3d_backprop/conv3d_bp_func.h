@@ -446,6 +446,11 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
             SetFlag<HardEvent::FIX_M>(static_cast<event_t>(!self->ctx.l0cPingPongFlag_));
         }
+        // TQue→TBuf: 初始设置 MTE1_MTE2 flag，表示 L1A/L1B buffer 空闲可写（第一轮 MTE2 不需等待）
+        SetFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(0));
+        if (self->ctx.tiling_->al1Pbuffer > 1 || self->ctx.tiling_->bl1Pbuffer > 1) {
+            SetFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(1));
+        }
     }
 
     InitUbByteSize(self);
