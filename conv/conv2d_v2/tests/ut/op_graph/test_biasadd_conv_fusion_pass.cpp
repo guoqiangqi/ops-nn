@@ -296,14 +296,6 @@ static es::EsTensorHolder BuildConvNode(es::EsGraphBuilder& builder, const std::
             {"offset_w", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"strides", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"pads", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"dilations", es::CompliantNodeBuilder::kEsAttrOptional, "ListInt", AttrValue()},
-            {"groups", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-            {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()},
-            {"offset_x", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
-        })
         .Build();
 
     // 连接必选输入端口。
@@ -352,14 +344,6 @@ static es::EsTensorHolder BuildConvNodeWithBias(es::EsGraphBuilder& builder, con
             {"offset_w", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"strides", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"pads", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"dilations", es::CompliantNodeBuilder::kEsAttrOptional, "ListInt", AttrValue()},
-            {"groups", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-            {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()},
-            {"offset_x", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
-        })
         .Build();
 
     // 连接 x、filter 和预先存在的 bias。
@@ -424,9 +408,6 @@ static es::EsTensorHolder BuildBiasAddNode(es::EsGraphBuilder& builder, const st
             {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()}
-        })
         .Build();
 
     es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
@@ -455,10 +436,6 @@ static es::EsTensorHolder BuildReshapeNode(es::EsGraphBuilder& builder, const st
             {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"axis", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-            {"num_axes", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
-        })
         .Build();
 
     es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), node, 0);
@@ -3593,7 +3570,7 @@ TEST_F(BiasaddConvFusionPassTest, p0RModeDynamicBiasMustFuse)
 
 // ============================================================================
 // P0 target-graph probe: a legal C high-rank bias must remain normalized to
-// [C] after Replacement and InferShape.
+// [C] after Replacement.
 // ============================================================================
 TEST_F(BiasaddConvFusionPassTest, p0ConstHighRankBiasShapeMustBeNormalized)
 {
@@ -3947,14 +3924,6 @@ TEST_F(BiasaddConvFusionPassTest, p0TensorDescFieldsMustBePreserved)
             {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"strides", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"pads", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"dilations", es::CompliantNodeBuilder::kEsAttrOptional, "ListInt", AttrValue()},
-            {"groups", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-            {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()},
-            {"offset_x", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
-        })
         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
         GRAPH_SUCCESS);
@@ -4353,14 +4322,6 @@ TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyConstBiasNonFi
             {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"strides", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"pads", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"dilations", es::CompliantNodeBuilder::kEsAttrOptional, "ListInt", AttrValue()},
-            {"groups", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-            {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()},
-            {"offset_x", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
-        })
         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
         GRAPH_SUCCESS);
@@ -4383,7 +4344,6 @@ TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyConstBiasNonFi
             {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({{"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()}})
         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, biasAddNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, biasNode, 0, biasAddNode, 1), GRAPH_SUCCESS);
@@ -4518,14 +4478,6 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyConstBiasFixpipeFuses)
             {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"strides", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"pads", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"dilations", es::CompliantNodeBuilder::kEsAttrOptional, "ListInt", AttrValue()},
-            {"groups", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-            {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()},
-            {"offset_x", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
-        })
         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
         GRAPH_SUCCESS);
@@ -4546,7 +4498,6 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyConstBiasFixpipeFuses)
             {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({{"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()}})
         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, biasAddNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, biasNode, 0, biasAddNode, 1), GRAPH_SUCCESS);
@@ -4670,14 +4621,6 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyVariableAddDoesNotFuse)
             {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"strides", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"pads", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"dilations", es::CompliantNodeBuilder::kEsAttrOptional, "ListInt", AttrValue()},
-            {"groups", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-            {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()},
-            {"offset_x", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
-        })
         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
         GRAPH_SUCCESS);
@@ -4792,14 +4735,7 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyConvWithBiasDoesNotFuse)
             {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"strides", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"pads", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"dilations", es::CompliantNodeBuilder::kEsAttrOptional, "ListInt", AttrValue()},
-            {"groups", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-            {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()},
-            {"offset_x", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
-        }).Build();
+        .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
         GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
@@ -4820,7 +4756,6 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyConvWithBiasDoesNotFuse)
             {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({{"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()}})
         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, biasAddNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, addBiasNode, 0, biasAddNode, 1), GRAPH_SUCCESS);
@@ -4909,14 +4844,7 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyReshapeDataBiasDoesNotFu
             {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"strides", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"pads", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"dilations", es::CompliantNodeBuilder::kEsAttrOptional, "ListInt", AttrValue()},
-            {"groups", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-            {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()},
-            {"offset_x", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
-        }).Build();
+        .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
         GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
@@ -4935,10 +4863,7 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyReshapeDataBiasDoesNotFu
             {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"axis", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-            {"num_axes", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
-        }).Build();
+        .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *biasData.GetProducer(), biasData.GetProducerOutIndex(),
         reshapeNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, shapeNode, 0, reshapeNode, 1), GRAPH_SUCCESS);
@@ -5030,14 +4955,7 @@ TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyDirectDataNonF
             {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"strides", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"pads", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"dilations", es::CompliantNodeBuilder::kEsAttrOptional, "ListInt", AttrValue()},
-            {"groups", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-            {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()},
-            {"offset_x", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
-        }).Build();
+        .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
         GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
@@ -5056,7 +4974,6 @@ TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyDirectDataNonF
             {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({{"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()}})
         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, biasAddNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *bias.GetProducer(), bias.GetProducerOutIndex(), biasAddNode, 1),
@@ -5127,14 +5044,7 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyDirectDataFixpipeFuses)
             {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"strides", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"pads", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"dilations", es::CompliantNodeBuilder::kEsAttrOptional, "ListInt", AttrValue()},
-            {"groups", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-            {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()},
-            {"offset_x", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
-        }).Build();
+        .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
         GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
@@ -5153,7 +5063,6 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyDirectDataFixpipeFuses)
             {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({{"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()}})
         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, biasAddNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *bias.GetProducer(), bias.GetProducerOutIndex(), biasAddNode, 1),
@@ -5241,14 +5150,7 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptanceLegacyConstCoutMismatchDoesNot
             {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"strides", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"pads", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"dilations", es::CompliantNodeBuilder::kEsAttrOptional, "ListInt", AttrValue()},
-            {"groups", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-            {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()},
-            {"offset_x", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
-        }).Build();
+        .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
         GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
@@ -5344,14 +5246,7 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternConv2dAddConstFuses)
             {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"strides", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"pads", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"dilations", es::CompliantNodeBuilder::kEsAttrOptional, "ListInt", AttrValue()},
-            {"groups", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-            {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()},
-            {"offset_x", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
-        }).Build();
+        .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
         GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
@@ -5455,14 +5350,7 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternDepthwiseAddConstFuses)
             {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"strides", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"pads", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"dilations", es::CompliantNodeBuilder::kEsAttrOptional, "ListInt", AttrValue()},
-            {"groups", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-            {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()},
-            {"offset_x", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
-        }).Build();
+        .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
         GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
@@ -5563,14 +5451,7 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternDepthwiseBiasAddVariabl
             {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"strides", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"pads", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"dilations", es::CompliantNodeBuilder::kEsAttrOptional, "ListInt", AttrValue()},
-            {"groups", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-            {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()},
-            {"offset_x", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
-        }).Build();
+        .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
         GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
@@ -5589,7 +5470,6 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternDepthwiseBiasAddVariabl
             {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({{"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()}})
         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, biasAddNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, biasNode, 0, biasAddNode, 1), GRAPH_SUCCESS);
@@ -5676,14 +5556,7 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternConv3dAddConstFuses)
             {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"strides", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"pads", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"dilations", es::CompliantNodeBuilder::kEsAttrOptional, "ListInt", AttrValue()},
-            {"groups", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-            {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()},
-            {"offset_x", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
-        }).Build();
+        .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
         GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
@@ -5787,14 +5660,7 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternConv3dBiasAddConstFuses
             {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"strides", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"pads", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"dilations", es::CompliantNodeBuilder::kEsAttrOptional, "ListInt", AttrValue()},
-            {"groups", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-            {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()},
-            {"offset_x", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
-        }).Build();
+        .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
         GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
@@ -5813,7 +5679,6 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternConv3dBiasAddConstFuses
             {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({{"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()}})
         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, biasAddNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, biasNode, 0, biasAddNode, 1), GRAPH_SUCCESS);
@@ -5902,14 +5767,7 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternRSingleFuses)
             {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"strides", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"pads", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"dilations", es::CompliantNodeBuilder::kEsAttrOptional, "ListInt", AttrValue()},
-            {"groups", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-            {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()},
-            {"offset_x", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
-        }).Build();
+        .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
         GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
@@ -5929,10 +5787,7 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternRSingleFuses)
             {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"axis", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-            {"num_axes", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
-        }).Build();
+        .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, biasNode, 0, reshapeNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *shape.GetProducer(), shape.GetProducerOutIndex(), reshapeNode, 1),
         GRAPH_SUCCESS);
@@ -6036,14 +5891,7 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternRDoubleFusesAndKeepsByp
             {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"strides", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"pads", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"dilations", es::CompliantNodeBuilder::kEsAttrOptional, "ListInt", AttrValue()},
-            {"groups", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-            {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()},
-            {"offset_x", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
-        }).Build();
+        .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
         GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
@@ -6062,10 +5910,7 @@ TEST_F(BiasaddConvFusionAcceptanceTest, acceptancePatternRDoubleFusesAndKeepsByp
             {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"axis", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-            {"num_axes", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
-        }).Build();
+        .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, biasNode, 0, reshapeNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *shape.GetProducer(), shape.GetProducerOutIndex(), reshapeNode, 1),
         GRAPH_SUCCESS);
@@ -6188,14 +6033,6 @@ TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyVariableAddNon
             {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"strides", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"pads", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"dilations", es::CompliantNodeBuilder::kEsAttrOptional, "ListInt", AttrValue()},
-            {"groups", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-            {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()},
-            {"offset_x", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
-        })
         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
         GRAPH_SUCCESS);
@@ -6310,14 +6147,7 @@ TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyConvWithBiasNo
             {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"strides", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"pads", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"dilations", es::CompliantNodeBuilder::kEsAttrOptional, "ListInt", AttrValue()},
-            {"groups", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-            {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()},
-            {"offset_x", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
-        }).Build();
+        .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
         GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
@@ -6338,7 +6168,6 @@ TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyConvWithBiasNo
             {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({{"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()}})
         .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, convNode, 0, biasAddNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, addBiasNode, 0, biasAddNode, 1), GRAPH_SUCCESS);
@@ -6427,14 +6256,7 @@ TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyReshapeDataBia
             {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"strides", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"pads", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-            {"dilations", es::CompliantNodeBuilder::kEsAttrOptional, "ListInt", AttrValue()},
-            {"groups", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-            {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()},
-            {"offset_x", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
-        }).Build();
+        .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), convNode, 0),
         GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, filterNode, 0, convNode, 1), GRAPH_SUCCESS);
@@ -6453,10 +6275,7 @@ TEST_F(BiasaddConvFusionAcceptanceNonFixpipeTest, acceptanceLegacyReshapeDataBia
             {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}
         })
         .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({
-            {"axis", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-            {"num_axes", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}
-        }).Build();
+        .Build();
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, *biasData.GetProducer(), biasData.GetProducerOutIndex(),
         reshapeNode, 0), GRAPH_SUCCESS);
     ASSERT_EQ(es::AddEdgeAndUpdatePeerDesc(*graph, shapeNode, 0, reshapeNode, 1), GRAPH_SUCCESS);

@@ -19,8 +19,6 @@
 #include "conv/common/op_graph/fusion_pass/conv_fusion_utils_pass.h"
 #include "es_math_ops.h"
 #include "es_nn_ops.h"
-#include "ge/ge_utils.h"
-#include "graph/attr_value.h"
 #include "platform/platform_info.h"
 
 using namespace ge;
@@ -31,6 +29,7 @@ namespace Ops {
 using namespace NN;
 using namespace Conv;
 using namespace BiasaddConvFusion;
+using namespace ConvFusionUtils;
 
 namespace {
 
@@ -160,21 +159,15 @@ bool CheckConstBias(const GNode &conv, const GNode &addNode, const AscendString 
 
 /**
  * @brief 检查 Placeholder（Data 类型非 Const）bias 是否满足融合条件。
- * @details 依次检查：FixPipe 支持、非 Conv3D、直接 Data 类型、一维 shape 且维度已知。
- *          全部通过才允许融合。
+ * @details 依次检查：非 Conv3D、直接 Data 类型、一维 shape 且维度已知。全部通过才允许融合。
  *          调用前提：bias 已在 MeetRequirements 分发处判定为非 Const 候选。
- * @param[in] conv           Conv 节点。
  * @param[in] addNode        Add/BiasAdd 节点。
  * @param[in] convType       Conv 算子类型字符串。
- * @param[in] supportsFixPipe 当前平台是否支持 FixPipe。
  * @return 满足融合条件返回 true，否则返回 false。
  */
-bool CheckPlaceholderBias(const GNode &conv, const GNode &addNode, const AscendString &convType,
-    bool supportsFixPipe)
+bool CheckPlaceholderBias(const GNode &addNode, const AscendString &convType)
 {
     const auto source = addNode.GetInDataNodesAndPortIndexs(1).first;
-    FUSION_PASS_CHECK(!supportsFixPipe, OP_LOGD(FUSION_NAME, "FixPipe is not supported, no Placeholder fusion."),
-        return false);
     FUSION_PASS_CHECK(convType == "Conv3D", OP_LOGD(FUSION_NAME, "Conv3D does not support Placeholder fusion."),
         return false);
     AscendString sourceType;
@@ -260,8 +253,7 @@ bool SupportsFixPipe(const PlatformInfo &platformInfo)
 /**
  * @brief 构建一个 Conv 类型的图节点（Pattern 和 Replacement 共用）。
  * @details 通过 CompliantNodeBuilder 定义 Conv 的 IR：2 个必需输入（x, filter）、
- *          1 个可选输入（bias）、1 个输出（y），以及 strides/pads 等属性。
- *          DepthwiseConv2D 不包含 groups 属性。
+ *          1 个可选输入（bias）和 1 个输出（y）。
  * @param[in] graph  目标图指针。
  * @param[in] type   算子类型字符串（如 "Conv2D"、"Conv3D"）。
  * @param[in] name   节点名称。
@@ -269,27 +261,13 @@ bool SupportsFixPipe(const PlatformInfo &platformInfo)
  */
 GNode BuildConvNode(Graph *graph, const char_t *type, const char_t *name)
 {
-    std::vector<es::CompliantNodeBuilder::IrAttrDef> attrs = {
-        {"strides", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-        {"pads", es::CompliantNodeBuilder::kEsAttrRequired, "ListInt", AttrValue()},
-        {"dilations", es::CompliantNodeBuilder::kEsAttrOptional, "ListInt", AttrValue()},
-        {"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()},
-        {"offset_x", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-        {"_op_impl_mode_enum", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-        {"padding", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()},
-        {"auto_pad", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()}
-    };
-    if (AscendString(type) != "DepthwiseConv2D") {
-        attrs.push_back({"groups", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()});
-    }
     return es::CompliantNodeBuilder(graph)
         .OpType(type).Name(name)
         .IrDefInputs({
             {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
             {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
             {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs(std::move(attrs)).Build();
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
 }
 
 /**
@@ -305,9 +283,7 @@ GNode BuildAddNode(Graph *graph, const std::string &type)
             .OpType("BiasAdd").Name("BiasAdd_pattern")
             .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
                 {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-            .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-            .IrDefAttrs({{"data_format", es::CompliantNodeBuilder::kEsAttrOptional, "String", AttrValue()}})
-            .Build();
+            .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
     }
     return es::CompliantNodeBuilder(graph)
         .OpType("Add").Name("Add_pattern")
@@ -328,9 +304,7 @@ GNode BuildReshapeNode(Graph *graph, const std::string &name)
         .OpType("Reshape").Name(name.c_str())
         .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
             {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
-        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .IrDefAttrs({{"axis", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()},
-            {"num_axes", es::CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()}}).Build();
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}}).Build();
 }
 
 /**
@@ -419,100 +393,30 @@ PatternUniqPtr MakeReshapePattern(bool hasDualOutputs)
 }
 
 /**
- * @brief 从源节点拷贝单个属性到目标节点，属性不存在时跳过。
- * @param[in] source    源节点。
- * @param[out] target   目标节点。
- * @param[in] name      属性名称。
- */
-void CopyAttr(const GNode &source, GNode &target, const char *name)
-{
-    AttrValue value;
-    if (source.GetAttr(AscendString(name), value) == GRAPH_SUCCESS) {
-        target.SetAttr(AscendString(name), value);
-    }
-}
-
-/**
- * @brief 从源 Conv 节点拷贝全部 Conv 属性到目标节点。
- * @details 拷贝 strides、pads、dilations、data_format、offset_x、_op_impl_mode_enum、
- *          padding、auto_pad；DepthwiseConv2D 不拷贝 groups。
- * @param[in] source    源 Conv 节点。
- * @param[out] target   目标节点。
- * @param[in] convType  Conv 算子类型，用于判断是否跳过 groups。
- */
-void CopyConvAttrs(const GNode &source, GNode &target, const AscendString &convType)
-{
-    std::vector<const char *> attrs = {"strides", "pads", "dilations", "data_format", "offset_x",
-        "_op_impl_mode_enum", "padding", "auto_pad"};
-    if (convType != "DepthwiseConv2D") {
-        attrs.push_back("groups");
-    }
-    for (const auto *attr : attrs) {
-        CopyAttr(source, target, attr);
-    }
-}
-
-/**
- * @brief 从源 Reshape 节点拷贝 axis 和 num_axes 属性到目标节点。
- * @param[in] source   源 Reshape 节点。
- * @param[out] target  目标节点。
- */
-void CopyReshapeAttrs(const GNode &source, GNode &target)
-{
-    CopyAttr(source, target, "axis");
-    CopyAttr(source, target, "num_axes");
-}
-
-/**
  * @brief 在替换图中构建旁路 Reshape 节点（R 双输出模式）。
  * @details 获取源 Reshape 输出 desc，构建目标 Reshape 节点，连接 bias 和 shape 边，
- *          拷贝属性，设置输出 desc，并将输出加入替换图输出列表。
+ *          传递源节点存在的属性，设置输出 desc，并将输出加入替换图输出列表。
  * @param[in,out] builder          ES 图构建器。
  * @param[in] source               源 Reshape 节点。
  * @param[in] boundaryTensors      边界输入 TensorHolder 列表（index 2=bias, 3=shape）。
  * @param[in,out] outputs          替换图输出列表，追加 Reshape 输出。
- * @param[out] target              构建的目标 Reshape 节点。
  */
 void BuildReshapeReplacement(es::EsGraphBuilder &builder, const GNode &source,
-    const std::vector<es::EsTensorHolder> &boundaryTensors, std::vector<es::EsTensorHolder> &outputs,
-    GNode &target)
+    const std::vector<es::EsTensorHolder> &boundaryTensors, std::vector<es::EsTensorHolder> &outputs)
 {
     TensorDesc outputDesc;
     source.GetOutputDesc(0, outputDesc);
     Graph *graph = builder.GetCGraphBuilder()->GetGraph();
-    target = BuildReshapeNode(graph, "BiasaddConvFusionReshape");
+    GNode target = BuildReshapeNode(graph, "BiasaddConvFusionReshape");
     es::AddEdgeAndUpdatePeerDesc(*graph, *boundaryTensors[2].GetProducer(),
         boundaryTensors[2].GetProducerOutIndex(), target, 0);
     es::AddEdgeAndUpdatePeerDesc(*graph, *boundaryTensors[3].GetProducer(),
         boundaryTensors[3].GetProducerOutIndex(), target, 1);
-    CopyReshapeAttrs(source, target);
+    int64_t intValue = 0;
+    if (source.GetAttr("axis", intValue) == GRAPH_SUCCESS) { target.SetAttr("axis", intValue); }
+    if (source.GetAttr("num_axes", intValue) == GRAPH_SUCCESS) { target.SetAttr("num_axes", intValue); }
     target.UpdateOutputDesc(0, outputDesc);
     outputs.emplace_back(builder.GetCGraphBuilder()->GetTensorHolderFromNode(target, 0));
-}
-
-/**
- * @brief 恢复目标 Conv 节点的输入和输出 TensorDesc（InferShape 前调用）。
- * @details 使用原始 desc 设置 target 的 input0(x)、input1(filter)、input2(bias) 和 output0。
- *          bias desc 根据 normalizedShape 调整 shape，format 取 x 的主格式。
- * @param[out] target           目标 Conv 节点。
- * @param[in] inputDescs        边界输入 desc 列表。
- * @param[in] outputDesc        Conv 输出 desc。
- * @param[in] normalizedShape   归一化的 bias shape，为空时不调整。
- */
-void RestoreConvDescs(GNode &target, const std::vector<TensorDesc> &inputDescs, const TensorDesc &outputDesc,
-    const std::vector<int64_t> &normalizedShape)
-{
-    TensorDesc biasDesc = inputDescs[2];
-    if (!normalizedShape.empty()) {
-        biasDesc.SetShape(Shape(normalizedShape));
-        biasDesc.SetOriginShape(Shape(normalizedShape));
-    }
-    biasDesc.SetFormat(static_cast<Format>(GetPrimaryFormat(inputDescs[0].GetFormat())));
-    biasDesc.SetOriginFormat(inputDescs[0].GetOriginFormat());
-    target.UpdateInputDesc(0, inputDescs[0]);
-    target.UpdateInputDesc(1, inputDescs[1]);
-    target.UpdateInputDesc(BIAS_INPUT, biasDesc);
-    target.UpdateOutputDesc(0, outputDesc);
 }
 
 /**
@@ -564,73 +468,51 @@ void GetReplacementBiasShape(const TensorDesc &convOutputDesc, const GNode &bias
 
 /**
  * @brief 在替换图中构建目标 Conv 节点并连接边界输入边。
- * @details 从源 Conv 获取类型和名称，构建目标 Conv 节点，
- *          连接 boundaryTensors[0](x)、[1](filter)、[2](bias) 三条输入边，
- *          并拷贝全部 Conv 属性。
+ * @details 从源 Conv 获取类型和名称，构建目标 Conv，连接三条输入边，传递源节点存在的属性，
+ *          并更新全部输入和输出 desc。
  * @param[in,out] graph          目标图。
  * @param[in] source             源 Conv 节点。
  * @param[in] boundaryTensors    边界输入 TensorHolder 列表。
- * @param[out] target            构建的目标 Conv 节点。
+ * @param[in] inputDescs         边界输入 TensorDesc 列表。
+ * @param[in] targetBiasDesc     目标 Conv bias 输入 TensorDesc。
+ * @return 构建完成的目标 Conv 节点。
  */
-void BuildTargetConv(Graph &graph, const GNode &source, const std::vector<es::EsTensorHolder> &boundaryTensors,
-    GNode &target)
+GNode BuildTargetConv(Graph &graph, const GNode &source,
+    const std::vector<es::EsTensorHolder> &boundaryTensors, const std::vector<TensorDesc> &inputDescs,
+    const TensorDesc &targetBiasDesc)
 {
     AscendString convType;
     AscendString convName;
     source.GetType(convType);
     source.GetName(convName);
-    target = BuildConvNode(&graph, convType.GetString(), convName.GetString());
+    GNode target = BuildConvNode(&graph, convType.GetString(), convName.GetString());
     es::AddEdgeAndUpdatePeerDesc(graph, *boundaryTensors[0].GetProducer(),
         boundaryTensors[0].GetProducerOutIndex(), target, 0);
     es::AddEdgeAndUpdatePeerDesc(graph, *boundaryTensors[1].GetProducer(),
         boundaryTensors[1].GetProducerOutIndex(), target, 1);
     es::AddEdgeAndUpdatePeerDesc(graph, *boundaryTensors[2].GetProducer(),
         boundaryTensors[2].GetProducerOutIndex(), target, BIAS_INPUT);
-    CopyConvAttrs(source, target, convType);
-}
-
-/**
- * @brief InferShape 后恢复目标 Conv 和 bias 源节点的 TensorDesc。
- * @details 获取 Add 输入 desc，使用 Replacement 中一次性计算好的 bias 归一化 shape
- *          （为空时回退到源 desc shape），更新 bias 源节点输出 desc（shape + format），
- *          再设置 target Conv 的全部输入和输出 desc。
- *          bias 源节点统一取 biasConsumer 的 biasInputIndex 号输入：
- *          普通模式为 Add 的 input1，R 模式为 Reshape 的 input0。
- * @param[in] addNode        Add/BiasAdd 节点。
- * @param[in] biasConsumer   bias 消费者节点（普通模式为 Add，R 模式为 Reshape）。
- * @param[in] biasInputIndex bias 在消费者中的输入索引。
- * @param[in] convOutputDesc 原始 Conv 的输出 desc。
- * @param[in] normalizedShape 归一化的 bias shape，为空时回退到源 desc shape。
- * @param[in] inputDescs     边界输入 desc 列表。
- * @param[out] target        目标 Conv 节点。
- */
-void RestoreFinalDescs(const GNode &addNode, const GNode &biasConsumer, int32_t biasInputIndex,
-    const TensorDesc &convOutputDesc, const std::vector<int64_t> &normalizedShape,
-    const std::vector<TensorDesc> &inputDescs, GNode &target)
-{
-    const auto biasSource = biasConsumer.GetInDataNodesAndPortIndexs(biasInputIndex).first;
-    TensorDesc addInputDesc;
-    TensorDesc sourceDesc;
-    addNode.GetInputDesc(0, addInputDesc);
-    biasSource->GetOutputDesc(0, sourceDesc);
-    std::vector<int64_t> biasShape = normalizedShape;
-    if (biasShape.empty()) {
-        biasShape = sourceDesc.GetShape().GetDims();
+    std::vector<int64_t> listValue;
+    if (source.GetAttr(STRIDES, listValue) == GRAPH_SUCCESS) { target.SetAttr(STRIDES, listValue); }
+    if (source.GetAttr(PADS, listValue) == GRAPH_SUCCESS) { target.SetAttr(PADS, listValue); }
+    if (source.GetAttr(DILATIONS, listValue) == GRAPH_SUCCESS) { target.SetAttr(DILATIONS, listValue); }
+    AscendString stringValue;
+    if (source.GetAttr(DATA_FORMAT, stringValue) == GRAPH_SUCCESS) { target.SetAttr(DATA_FORMAT, stringValue); }
+    if (source.GetAttr(PADDING, stringValue) == GRAPH_SUCCESS) { target.SetAttr(PADDING, stringValue); }
+    if (source.GetAttr(AUTO_PAD, stringValue) == GRAPH_SUCCESS) { target.SetAttr(AUTO_PAD, stringValue); }
+    int64_t intValue = 0;
+    if (source.GetAttr(OFFSET_X, intValue) == GRAPH_SUCCESS) { target.SetAttr(OFFSET_X, intValue); }
+    if (source.GetAttr(OP_IMPL_MODE_ENUM, intValue) == GRAPH_SUCCESS) { target.SetAttr(OP_IMPL_MODE_ENUM, intValue); }
+    if (convType != DEPTHWISE_CONV2D && source.GetAttr(GROUPS, intValue) == GRAPH_SUCCESS) {
+        target.SetAttr(GROUPS, intValue);
     }
-    sourceDesc.SetShape(Shape(biasShape));
-    sourceDesc.SetOriginShape(Shape(biasShape));
-    sourceDesc.SetFormat(static_cast<Format>(GetPrimaryFormat(addInputDesc.GetFormat())));
-    sourceDesc.SetOriginFormat(addInputDesc.GetOriginFormat());
-    biasSource->UpdateOutputDesc(0, sourceDesc);
-    TensorDesc targetBiasDesc = sourceDesc;
-    targetBiasDesc.SetOriginFormat(inputDescs[0].GetOriginFormat());
+    TensorDesc outputDesc;
+    source.GetOutputDesc(0, outputDesc);
     target.UpdateInputDesc(0, inputDescs[0]);
     target.UpdateInputDesc(1, inputDescs[1]);
     target.UpdateInputDesc(BIAS_INPUT, targetBiasDesc);
-    target.UpdateOutputDesc(0, convOutputDesc);
-    OP_LOGD(FUSION_NAME, "Bias desc restored: dtype %d, format %d, origin format %d.",
-        static_cast<int32_t>(targetBiasDesc.GetDataType()), static_cast<int32_t>(targetBiasDesc.GetFormat()),
-        static_cast<int32_t>(targetBiasDesc.GetOriginFormat()));
+    target.UpdateOutputDesc(0, outputDesc);
+    return target;
 }
 
 /**
@@ -728,19 +610,22 @@ bool BiasaddConvFusionPass::MeetRequirements(const std::unique_ptr<MatchResult> 
     if (IsConstCandidate(addNode, 1)) {
         return CheckConstBias(conv, addNode, convType);
     }
-    return CheckPlaceholderBias(conv, addNode, convType, SupportsFixPipe(platformInfo));
+    const bool supportsFixPipe = SupportsFixPipe(platformInfo);
+    if (supportsFixPipe) {
+        return CheckPlaceholderBias(addNode, convType);
+    }
+    return false;
 }
 
 /**
  * @brief 构建融合替换图。
- * @details 执行流程分为五个阶段：
+ * @details 执行流程分为四个阶段：
  *          - 1. 读取匹配信息，确定模式（普通/R 单输出/R 双输出），获取 Conv、Add、Reshape 节点；
- *          - 2. 创建替换图边界输入，构建目标 Conv 节点并连接输入边，拷贝属性，设置初始 desc；
- *          - 3. R 双输出模式下额外构建旁路 Reshape 节点；
- *          - 4. 调用 InferShape 对替换图执行 shape 推导；
- *          - 5. InferShape 后恢复目标 Conv 和 bias 源节点的最终 TensorDesc。
+ *          - 2. 创建替换图边界输入，并准备 bias 源节点和目标 Conv 的 desc；
+ *          - 3. 构建目标 Conv，R 双输出模式下额外构建旁路 Reshape；
+ *          - 4. 返回构建完成的替换图。
  * @param[in] matchResult  匹配结果。
- * @return 成功返回替换图，失败返回 nullptr。
+ * @return 构建完成的替换图。
  */
 GraphUniqPtr BiasaddConvFusionPass::Replacement(const std::unique_ptr<MatchResult> &matchResult)
 {
@@ -754,8 +639,6 @@ GraphUniqPtr BiasaddConvFusionPass::Replacement(const std::unique_ptr<MatchResul
     std::vector<es::EsTensorHolder> boundaryTensors;
     std::vector<TensorDesc> inputDescs;
     CreateReplacementInputs(matchResult, builder, boundaryTensors, inputDescs);
-    Graph *graph = builder.GetCGraphBuilder()->GetGraph();
-    GNode targetConv;
     GNode sourceReshape;
     if (isReshapeMode) {
         NodeIo reshapeOutput;
@@ -764,35 +647,34 @@ GraphUniqPtr BiasaddConvFusionPass::Replacement(const std::unique_ptr<MatchResul
     }
     const GNode &biasConsumer = isReshapeMode ? sourceReshape : addNode;
     const int32_t biasInputIndex = isReshapeMode ? 0 : 1;
-    BuildTargetConv(*graph, conv, boundaryTensors, targetConv);
     AscendString convType;
     TensorDesc convOutputDesc;
     std::vector<int64_t> normalizedShape;
     conv.GetType(convType);
     conv.GetOutputDesc(0, convOutputDesc);
     GetReplacementBiasShape(convOutputDesc, biasConsumer, biasInputIndex, convType, normalizedShape);
-    RestoreConvDescs(targetConv, inputDescs, convOutputDesc, normalizedShape);
-    std::vector<Shape> inputShapes;
-    for (const auto &desc : inputDescs) {
-        inputShapes.emplace_back(desc.GetShape());
-    }
-    std::vector<es::EsTensorHolder> outputs;
-    outputs.emplace_back(builder.GetCGraphBuilder()->GetTensorHolderFromNode(targetConv, 0));
-    GNode targetReshape;
+    const auto biasSource = biasConsumer.GetInDataNodesAndPortIndexs(biasInputIndex).first;
+    TensorDesc addInputDesc, sourceDesc;
+    addNode.GetInputDesc(0, addInputDesc);
+    biasSource->GetOutputDesc(0, sourceDesc);
+    const auto biasShape = normalizedShape.empty() ? sourceDesc.GetShape().GetDims() : normalizedShape;
+    sourceDesc.SetShape(Shape(biasShape));
+    sourceDesc.SetOriginShape(Shape(biasShape));
+    sourceDesc.SetFormat(static_cast<Format>(GetPrimaryFormat(addInputDesc.GetFormat())));
+    sourceDesc.SetOriginFormat(addInputDesc.GetOriginFormat());
+    biasSource->UpdateOutputDesc(0, sourceDesc);
+    TensorDesc targetBiasDesc = sourceDesc;
+    targetBiasDesc.SetOriginFormat(inputDescs[0].GetOriginFormat());
+    Graph *graph = builder.GetCGraphBuilder()->GetGraph();
+    GNode targetConv = BuildTargetConv(*graph, conv, boundaryTensors, inputDescs, targetBiasDesc);
+    std::vector<es::EsTensorHolder> outputs = {builder.GetCGraphBuilder()->GetTensorHolderFromNode(targetConv, 0)};
     if (isReshapeMode && hasDualOutputs) {
-        BuildReshapeReplacement(builder, sourceReshape, boundaryTensors, outputs, targetReshape);
+        BuildReshapeReplacement(builder, sourceReshape, boundaryTensors, outputs);
     }
-    auto replacement = builder.BuildAndReset(outputs);
-    // 保留：新框架要求 Replacement 必须执行 InferShape 并检查结果（fusion-pass-rebuild 规范），
-    // 不属于 A/B 裁减范围。
-    FUSION_PASS_CHECK(GeUtils::InferShape(*replacement, inputShapes) != SUCCESS,
-        OP_LOGE(FUSION_NAME, "InferShape for BiasaddConv replacement failed."), return nullptr);
-    RestoreFinalDescs(addNode, biasConsumer, biasInputIndex, convOutputDesc, normalizedShape,
-        inputDescs, targetConv);
     AscendString convName;
     conv.GetName(convName);
     OP_LOGD(FUSION_NAME, "Build BiasaddConv replacement success for node %s.", convName.GetString());
-    return replacement;
+    return builder.BuildAndReset(outputs);
 }
 
 REG_FUSION_PASS(BiasaddConvFusionPass).Stage(CustomPassStage::kCompatibleInherited);

@@ -62,7 +62,7 @@ protected:
     /**
      * @brief 根据匹配结果构造 BiasAdd-Conv 的替换图。
      * @param[in] matchResult PatternFusionPass 提供的匹配结果。
-     * @return 成功返回替换图，构图或描述恢复失败时返回空图指针。
+     * @return 构建完成的替换图。
      */
     std::unique_ptr<ge::Graph> Replacement(const std::unique_ptr<ge::fusion::MatchResult>& matchResult) override;
 };
