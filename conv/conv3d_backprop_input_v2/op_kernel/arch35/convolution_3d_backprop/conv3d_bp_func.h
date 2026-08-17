@@ -485,9 +485,9 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
         self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
 
-        SetFlag<HardEvent::MTE3_M>(EVENT_ID_L0C_PING);
+        SetFlag<HardEvent::FIX_M>(EVENT_ID_L0C_PING);
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
-            SetFlag<HardEvent::MTE3_M>(EVENT_ID_L0C_PONG);
+            SetFlag<HardEvent::FIX_M>(EVENT_ID_L0C_PONG);
         }
         if (unlikely(hasBias)) {
             SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
@@ -560,7 +560,7 @@ static __aicore__ inline void ComputeStart(Intf* self, LocalTensor<typename Intf
         UpdateLoadToA2ParamsM<Intf>(self);
         UpdateLoadToB2ParamsN<Intf>(self);
         self->ctx.curL0cEventId_ = GetL0cEventIdByFlag(self->ctx.l0cPingPongFlag_);
-        WaitFlag<HardEvent::MTE3_M>(self->ctx.curL0cEventId_);
+        WaitFlag<HardEvent::FIX_M>(self->ctx.curL0cEventId_);
         if (self->ctx.l0cPingPongFlag_) {
             l0c = self->ctx.l0cPing_.template Get<typename Intf::L0cT>();
         } else {
@@ -575,7 +575,7 @@ template <class Intf>
 static __aicore__ inline void ComputeEnd(Intf* self, LocalTensor<typename Intf::L0cT>& l0c, uint8_t l0PingPongFlag)
 {
     if ASCEND_IS_AIC_SCALAR {
-        SetFlag<HardEvent::M_MTE3>(self->ctx.curL0cEventId_);
+        SetFlag<HardEvent::M_FIX>(self->ctx.curL0cEventId_);
     }
 
     self->ctx.l0PingPongFlag_ = l0PingPongFlag;
