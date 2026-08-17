@@ -216,8 +216,8 @@ private:
             LocalTensor<T_X> xLocal = inQueueX_.DeQue<T_X>();
             __local_mem__ T_X* xUb = (__local_mem__ T_X*)xLocal.GetPhyAddr();
             // 槽轮转在标量侧完成，AccumulateRows 的 __VEC_SCOPE__ 内部一行不改。
-            AccumulateRows(xUb, AccSlot(accUb, slot), CompSlot(accUb, slot), cnt,
-                           static_cast<uint32_t>(r0Align_), static_cast<uint32_t>(numR0_));
+            AccumulateRows(xUb, AccSlot(accUb, slot), CompSlot(accUb, slot), cnt, static_cast<uint32_t>(r0Align_),
+                           static_cast<uint32_t>(numR0_));
             inQueueX_.FreeTensor(xLocal);
             slot = NextSlot(slot);
         }
@@ -370,8 +370,8 @@ private:
 
             for (uint16_t i = 0; i < rows; ++i) {
                 const uint32_t baseOffset = i * rowStride;
-                uint32_t width = validLen;  // UpdateMask 按引用逐次消耗，故每行重置
-                uint16_t chunkBase = 0;     // 本行已消费的 chunk 数
+                uint32_t width = validLen; // UpdateMask 按引用逐次消耗，故每行重置
+                uint16_t chunkBase = 0;    // 本行已消费的 chunk 数
 
                 // ── 块 0：period0 个 chunk（含余数）。chunks >= 1 故必然执行，无需判空 ──
                 Duplicate(blkSum, static_cast<float>(0.0), pregFull);
@@ -448,8 +448,8 @@ private:
     //
     // 只对 C0_PACKED == false 启用：C0 折叠要从 accUb + VL_FP32 + k * numC0 处按 numC0
     // 递进地整宽载入，依赖累加器落在 UB 上，寄存器版做不到。
-    __aicore__ inline void ProcessChannelFused(uint64_t c, __local_mem__ float* sumUb,
-                                               __local_mem__ float* squareSumUb, uint32_t slot)
+    __aicore__ inline void ProcessChannelFused(uint64_t c, __local_mem__ float* sumUb, __local_mem__ float* squareSumUb,
+                                               uint32_t slot)
     {
         const uint16_t rows = static_cast<uint16_t>(numN_);
         CopyInRows(c, 0, rows);
@@ -582,10 +582,7 @@ private:
     }
 
     // numAccSlots_ 恒为 2 的幂（Host 保证），故取模退化成一次与运算。
-    __aicore__ inline uint32_t NextSlot(uint32_t slot) const
-    {
-        return (slot + 1U) & (numAccSlots_ - 1U);
-    }
+    __aicore__ inline uint32_t NextSlot(uint32_t slot) const { return (slot + 1U) & (numAccSlots_ - 1U); }
 
     __aicore__ inline void ResetAcc(__local_mem__ float* accUb)
     {

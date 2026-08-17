@@ -677,9 +677,9 @@ TEST_F(BN3DTrainingReduceTilingTest, tiling_single_channel_r1_folded_into_r0_021
     ASSERT_TRUE(r.ok);
     EXPECT_EQ(r.key, TILINGKEY_DENSE_CHANNEL);
     EXPECT_EQ(r.td.numC, 1U);
-    EXPECT_EQ(r.td.numN, 1U);          // R1 已折走
-    EXPECT_EQ(r.td.numR0, 3900000U);   // R0' = R1 * R0
-    EXPECT_EQ(r.td.isSubR, 1U);        // 单行放不下 UB → 满宽 sub-R 分块
+    EXPECT_EQ(r.td.numN, 1U);        // R1 已折走
+    EXPECT_EQ(r.td.numR0, 3900000U); // R0' = R1 * R0
+    EXPECT_EQ(r.td.isSubR, 1U);      // 单行放不下 UB → 满宽 sub-R 分块
     EXPECT_GT(r.td.numChunks, 1U);
 }
 
@@ -692,9 +692,9 @@ TEST_F(BN3DTrainingReduceTilingTest, tiling_single_channel_fold_keeps_full_load_
 
     ASSERT_TRUE(r.ok);
     EXPECT_EQ(r.td.numN, 1U);
-    EXPECT_EQ(r.td.numR0, 512U);       // 8 * 64
-    EXPECT_EQ(r.td.isSubR, 0U);        // 512 个 fp32 一行放得下 → 仍走全载
-    EXPECT_EQ(r.td.nTile, 1U);         // R1' == 1
+    EXPECT_EQ(r.td.numR0, 512U); // 8 * 64
+    EXPECT_EQ(r.td.isSubR, 0U);  // 512 个 fp32 一行放得下 → 仍走全载
+    EXPECT_EQ(r.td.nTile, 1U);   // R1' == 1
 }
 
 // A > 1 时不得折叠：通道数据在 GM 上被其他通道隔开，折叠会把别的通道算进来。
@@ -706,7 +706,7 @@ TEST_F(BN3DTrainingReduceTilingTest, tiling_multi_channel_not_folded_023)
 
     ASSERT_TRUE(r.ok);
     EXPECT_EQ(r.td.numC, 3U);
-    EXPECT_EQ(r.td.numN, 64U);         // 原样保留
+    EXPECT_EQ(r.td.numN, 64U); // 原样保留
     EXPECT_EQ(r.td.numR0, 1U);
 }
 
@@ -720,6 +720,6 @@ TEST_F(BN3DTrainingReduceTilingTest, tiling_ndc1hwc0_c1_1_folded_024)
     ASSERT_TRUE(r.ok);
     EXPECT_EQ(r.key, TILINGKEY_NDC1HWC0_CHANNEL);
     EXPECT_EQ(r.td.numN, 1U);
-    EXPECT_EQ(r.td.numR0, 2048U);      // R1(4*8) * R0(2*2*16) = 32 * 64
+    EXPECT_EQ(r.td.numR0, 2048U);           // R1(4*8) * R0(2*2*16) = 32 * 64
     EXPECT_EQ(r.td.numR0 % r.td.numC0, 0U); // 折叠后仍是 C0 的整数倍
 }

@@ -135,13 +135,12 @@ bool BN3DTrainingReduceDenseChannelTiling::SolveUbSplit(int64_t r0Align, int64_t
     const uint64_t baseIsSubR = td_.isSubR;
     const uint64_t baseNTile = td_.nTile;
 
-    const int64_t chunksPerCall =
-        (td_.isSubR == 0) ? Ops::Base::CeilDiv(r0_, static_cast<int64_t>(vlfp32_))
-                          : Ops::Base::CeilDiv(static_cast<int64_t>(td_.r0Factor), static_cast<int64_t>(vlfp32_));
+    const int64_t chunksPerCall = (td_.isSubR == 0) ? Ops::Base::CeilDiv(r0_, static_cast<int64_t>(vlfp32_)) :
+                                                      Ops::Base::CeilDiv(static_cast<int64_t>(td_.r0Factor),
+                                                                         static_cast<int64_t>(vlfp32_));
     // numSteps：每通道调用累加 VF 的次数，也就是槽轮转能切开的段数上限。
-    const int64_t numSteps = (td_.isSubR == 0)
-                                 ? Ops::Base::CeilDiv(r1_, static_cast<int64_t>(td_.nTile))
-                                 : r1_ * static_cast<int64_t>(td_.numChunks);
+    const int64_t numSteps = (td_.isSubR == 0) ? Ops::Base::CeilDiv(r1_, static_cast<int64_t>(td_.nTile)) :
+                                                 r1_ * static_cast<int64_t>(td_.numChunks);
     // 单次调用内部本身还有一条 rows * chunks 的链，轮转切不开它，故一并计入总链长。
     const int64_t rowsPerCall = (td_.isSubR == 0) ? static_cast<int64_t>(td_.nTile) : 1;
     const int64_t totalChain = numSteps * rowsPerCall * chunksPerCall;

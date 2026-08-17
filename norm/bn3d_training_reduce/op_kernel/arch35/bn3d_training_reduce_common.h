@@ -29,9 +29,9 @@ using AscendC::Reg::LoadDist;
 using AscendC::Reg::Select;
 // 多累加槽归并要在同一个 __VEC_SCOPE__ 内跨趟复用 UB：本趟 store 必须先于下趟 load 生效。
 using AscendC::Reg::LocalMemBar;
-using AscendC::Reg::MemType;
 using AscendC::Reg::MaskPattern;
 using AscendC::Reg::MaskReg;
+using AscendC::Reg::MemType;
 using AscendC::Reg::RegTensor;
 using AscendC::Reg::StoreDist;
 using AscendC::Reg::UpdateMask;
