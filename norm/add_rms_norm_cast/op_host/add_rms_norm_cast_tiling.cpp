@@ -23,14 +23,10 @@ constexpr uint32_t DTYPE_KEY_FP16 = 1;
 constexpr uint32_t DTYPE_KEY_FP32 = 2;
 constexpr uint32_t DTYPE_KEY_BF16 = 3;
 constexpr uint32_t UB_USED = 1024;
-constexpr uint32_t NUMBER_256 = 256;
-constexpr uint32_t NUMBER_64 = 64;
 constexpr uint32_t UB_FACTOR_B16 = 8704;
 constexpr uint32_t UB_FACTOR_B32 = 10240;
 constexpr uint32_t UB_FACTOR_B16_CUTD = 12096;
 constexpr uint32_t UB_FACTOR_B32_CUTD = 9696;
-constexpr uint32_t BLOCK_ALIGN_NUM = 16;
-constexpr uint32_t FLOAT_BLOCK_ALIGN_NUM = 8;
 constexpr uint32_t SMALL_REDUCE_NUM = 2000;
 constexpr uint32_t MODE_NORMAL = 0;
 constexpr uint32_t MODE_SPLIT_D = 1;
@@ -48,20 +44,20 @@ constexpr size_t MAX_DIM_NUM = 8;
 constexpr size_t MIN_DIM_X = 1;
 constexpr size_t MIN_DIM_GAMMA = 1;
 
-static void SetByDtype(ge::DataType dataType, uint32_t& dtypeTey, uint32_t& dataPerBlock)
+static void SetByDtype(ge::DataType dataType, uint32_t& dtypeTey, uint32_t& dataPerBlock, uint32_t ubBlockSize)
 {
     switch (dataType) {
         case ge::DT_FLOAT16:
             dtypeTey = DTYPE_KEY_FP16;
-            dataPerBlock = BLOCK_ALIGN_NUM;
+            dataPerBlock = ubBlockSize / static_cast<uint32_t>(sizeof(uint16_t));
             break;
         case ge::DT_BF16:
             dtypeTey = DTYPE_KEY_BF16;
-            dataPerBlock = BLOCK_ALIGN_NUM;
+            dataPerBlock = ubBlockSize / static_cast<uint32_t>(sizeof(uint16_t));
             break;
         default:
             dtypeTey = DTYPE_KEY_FP32;
-            dataPerBlock = FLOAT_BLOCK_ALIGN_NUM;
+            dataPerBlock = ubBlockSize / static_cast<uint32_t>(sizeof(float));
             break;
     }
 }
@@ -285,11 +281,11 @@ static ge::graphStatus Tiling4AddRmsNormCast(gert::TilingContext* context)
 
     context->SetBlockDim(useCoreNum);
 
-    uint32_t rowFactor = 64;
+    uint32_t rowFactor = Ops::Base::GetVRegSize(context) / static_cast<uint32_t>(sizeof(float));
     auto data_type = context->GetInputDesc(0)->GetDataType();
     uint32_t dtypeKey = DTYPE_KEY_FP16;
     uint32_t dataPerBlock;
-    SetByDtype(data_type, dtypeKey, dataPerBlock);
+    SetByDtype(data_type, dtypeKey, dataPerBlock, Ops::Base::GetUbBlockSize(context));
 
     uint32_t modeKey = MODE_NORMAL; // 0: Normal, 1: SplitD, 2: MergeN, 3: SingleN 4: MultiN
     ubFactor = (dtypeKey == DTYPE_KEY_FP32) ? UB_FACTOR_B32 : UB_FACTOR_B16;

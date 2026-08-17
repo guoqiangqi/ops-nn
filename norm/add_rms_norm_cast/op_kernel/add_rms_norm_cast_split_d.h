@@ -178,7 +178,7 @@ private:
         Muls(sqxV1, sqxV1, avgFactor, num);
         PipeBarrier<PIPE_V>();
         // 8 means 8 fp32 pre block
-        ReduceSumFP32ToBlock(sumLocal[i_i_idx * 8], sqxV1, reduce_buf_local, num);
+        ReduceSumFP32ToBlock(sumLocal[i_i_idx * NUM_PER_BLK_FP32], sqxV1, reduce_buf_local, num);
     }
 
     __aicore__ inline void ComputeRstd(LocalTensor<float> rstdLocalV1, uint32_t num)

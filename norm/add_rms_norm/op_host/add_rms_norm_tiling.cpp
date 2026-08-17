@@ -15,6 +15,7 @@
 
 #include "op_host/tiling_util.h"
 #include "add_rms_norm_tiling.h"
+#include "op_common/op_host/util/platform_util.h"
 
 namespace optiling {
 constexpr uint32_t RMS_NORM_KEY = 0;
@@ -28,8 +29,6 @@ constexpr uint32_t UB_FACTOR_B16 = 12288;
 constexpr uint32_t UB_FACTOR_B32 = 10240;
 constexpr uint32_t UB_FACTOR_B16_CUTD = 12096;
 constexpr uint32_t UB_FACTOR_B32_CUTD = 9696;
-constexpr uint32_t BLOCK_ALIGN_NUM = 16;
-constexpr uint32_t FLOAT_BLOCK_ALIGN_NUM = 8;
 constexpr uint32_t SMALL_REDUCE_NUM = 2000;
 constexpr uint32_t MODE_NORMAL = 0;
 constexpr uint32_t MODE_SPLIT_D = 1;
@@ -48,7 +47,6 @@ constexpr size_t MIN_DIM_GAMMA = 1;
 constexpr size_t FP32_WEIGHT = 24;
 constexpr size_t OTHER_WEIGHT = 18;
 constexpr size_t DIV_FACTOR = 260;
-constexpr size_t FLOAT_PER_REPEAT = 64;
 constexpr size_t USE_SIZE = 256;
 constexpr size_t NUM = 2;
 constexpr int32_t TEN = 10;
@@ -85,20 +83,20 @@ uint8_t getPerformanceFlag(uint32_t num_col, gert::Shape x_shape, gert::Shape ga
     return isPerformance;
 }
 
-static void SetByDtype(ge::DataType dataType, uint32_t& dtypeKey, uint32_t& dataPerBlock)
+static void SetByDtype(ge::DataType dataType, uint32_t& dtypeKey, uint32_t& dataPerBlock, uint32_t ubBlockSize)
 {
     switch (dataType) {
         case ge::DT_FLOAT16:
             dtypeKey = DTYPE_KEY_FP16;
-            dataPerBlock = BLOCK_ALIGN_NUM;
+            dataPerBlock = ubBlockSize / static_cast<uint32_t>(sizeof(uint16_t));
             break;
         case ge::DT_BF16:
             dtypeKey = DTYPE_KEY_BF16;
-            dataPerBlock = BLOCK_ALIGN_NUM;
+            dataPerBlock = ubBlockSize / static_cast<uint32_t>(sizeof(uint16_t));
             break;
         default:
             dtypeKey = DTYPE_KEY_FP32;
-            dataPerBlock = FLOAT_BLOCK_ALIGN_NUM;
+            dataPerBlock = ubBlockSize / static_cast<uint32_t>(sizeof(float));
             break;
     }
 }
@@ -355,14 +353,15 @@ static ge::DataType SetDataTypeParameters(gert::TilingContext* context, uint32_t
 {
     auto data_type = context->GetInputDesc(0)->GetDataType();
     dtype_key = DTYPE_KEY_FP16;
-    SetByDtype(data_type, dtype_key, data_per_block);
+    SetByDtype(data_type, dtype_key, data_per_block, Ops::Base::GetUbBlockSize(context));
     return data_type;
 }
 
 static void DetermineModeParameters(AddRMSNormTilingData* tiling, uint32_t numCol, uint32_t& ubFactor,
                                     uint32_t& rowFactor, uint32_t blockFactor, uint32_t latsBlockFactor,
                                     ge::DataType dataType, uint32_t dtypKey, uint64_t ubSize, uint32_t dataPerBlock,
-                                    uint32_t numColAlign, uint32_t& modeKey, uint32_t isPerformance)
+                                    uint32_t numColAlign, uint32_t& modeKey, uint32_t isPerformance, uint32_t vlFp32,
+                                    uint32_t b32BlockNum, uint32_t vlFp16, uint32_t b16BlockNum)
 {
     if (numCol > ubFactor) {
         modeKey = MODE_SPLIT_D;
@@ -378,13 +377,13 @@ static void DetermineModeParameters(AddRMSNormTilingData* tiling, uint32_t numCo
                     (numColAlign * static_cast<uint32_t>(numColAlignWeight) + static_cast<uint32_t>(DIV_FACTOR));
         ubFactor = rowFactor * numColAlign;
 
-        uint32_t mulLoopFp32 = numColAlign / 64;
-        uint32_t mulTailFp32 = numColAlign - mulLoopFp32 * 64;
-        uint8_t dstRepStrideFp32 = numColAlign / 8;
+        uint32_t mulLoopFp32 = numColAlign / vlFp32;
+        uint32_t mulTailFp32 = numColAlign - mulLoopFp32 * vlFp32;
+        uint8_t dstRepStrideFp32 = numColAlign / b32BlockNum;
 
-        uint32_t mulLoopFp16 = numColAlign / 128;
-        uint32_t mulTailFp16 = numColAlign - mulLoopFp16 * 128;
-        uint8_t dstRepStrideFp16 = numColAlign / 16;
+        uint32_t mulLoopFp16 = numColAlign / vlFp16;
+        uint32_t mulTailFp16 = numColAlign - mulLoopFp16 * vlFp16;
+        uint8_t dstRepStrideFp16 = numColAlign / b16BlockNum;
 
         tiling->set_is_performance(isPerformance);
         tiling->set_mul_loop_fp32(mulLoopFp32);
@@ -397,11 +396,11 @@ static void DetermineModeParameters(AddRMSNormTilingData* tiling, uint32_t numCo
         modeKey = MODE_MULTI_N;
         rowFactor = (static_cast<uint32_t>(ubSize) - static_cast<uint32_t>(USE_SIZE) -
                      numColAlign * static_cast<uint32_t>(NUM)) /
-                    (numColAlign * BLOCK_ALIGN_NUM + static_cast<uint32_t>(FLOAT_PER_REPEAT));
+                    (numColAlign * b16BlockNum + static_cast<uint32_t>(vlFp32));
         ubFactor = rowFactor * numColAlign;
         if (rowFactor == 0U) {
             modeKey = MODE_NORMAL;
-            rowFactor = FLOAT_PER_REPEAT;
+            rowFactor = vlFp32;
             ubFactor = UB_FACTOR_B16;
         }
     }
@@ -498,14 +497,19 @@ static ge::graphStatus Tiling4AddRmsNorm(gert::TilingContext* context)
     ge::DataType data_type = SetDataTypeParameters(context, dtype_key, data_per_block);
 
     uint32_t mode_key = MODE_NORMAL;
-    uint32_t row_factor = 64;
+    uint32_t row_factor = Ops::Base::GetVRegSize(context) / static_cast<uint32_t>(sizeof(float));
     uint32_t ub_factor = (dtype_key == DTYPE_KEY_FP32) ? UB_FACTOR_B32 : UB_FACTOR_B16;
     uint32_t numColAlign = Ops::Base::CeilDiv(num_col, data_per_block) * data_per_block;
+    uint32_t vlFp32 = Ops::Base::GetVRegSize(context) / static_cast<uint32_t>(sizeof(float));
+    uint32_t vlFp16 = Ops::Base::GetVRegSize(context) / static_cast<uint32_t>(sizeof(uint16_t));
+    uint32_t b32BlockNum = Ops::Base::GetUbBlockSize(context) / static_cast<uint32_t>(sizeof(float));
+    uint32_t b16BlockNum = Ops::Base::GetUbBlockSize(context) / static_cast<uint32_t>(sizeof(uint16_t));
     const gert::Shape x1_shape = context->GetInputShape(0)->GetStorageShape();
     const gert::Shape gamma_shape = context->GetInputShape(2)->GetStorageShape();
     uint8_t isPerformance = getPerformanceFlag(num_col, x1_shape, gamma_shape, dtype_key);
     DetermineModeParameters(&tiling, num_col, ub_factor, row_factor, block_factor, latsBlockFactor, data_type,
-                            dtype_key, ub_size, data_per_block, numColAlign, mode_key, isPerformance);
+                            dtype_key, ub_size, data_per_block, numColAlign, mode_key, isPerformance, vlFp32,
+                            b32BlockNum, vlFp16, b16BlockNum);
 
     SetTilingParameters(&tiling, num_row, num_col, numColAlign, block_factor, latsBlockFactor, row_factor, ub_factor,
                         epsilon);

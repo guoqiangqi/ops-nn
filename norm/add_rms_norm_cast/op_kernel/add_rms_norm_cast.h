@@ -18,7 +18,7 @@
 
 using namespace AscendC;
 using namespace RmsNorm;
-constexpr uint32_t VL = 64;
+constexpr uint32_t VL = V_LENGTH;
 constexpr uint32_t NUMTHREE = 3;
 
 template <typename T>
@@ -163,7 +163,7 @@ private:
         event_t eventVMte31 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
         SetFlag<HardEvent::V_MTE3>(eventVMte31);
         WaitFlag<HardEvent::V_MTE3>(eventVMte31);
-        Brcb(sqx, reduceBufLocal, 1, {1, 8});
+        Brcb(sqx, reduceBufLocal, 1, {1, ONCE_VECTOR_SIZE / BLOCK_SIZE});
         DataCopyCustom<float>(rstdGm[outer_progress * rowFactor + inner_progress], reduceBufLocal, 1);
         event_t eventMte3V1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
         SetFlag<HardEvent::MTE3_V>(eventMte3V1);
@@ -172,7 +172,8 @@ private:
         uint32_t repeat = (numCol + VL - 1) / VL;
         uint64_t mask = VL;
         WaitFlag<HardEvent::MTE2_V>(eventMte2V);
-        Mul(xFp32, xFp32, sqx, mask, repeat, {1, 1, 0, 8, 8, 0});
+        Mul(xFp32, xFp32, sqx, mask, repeat,
+            {1, 1, 0, ONCE_VECTOR_SIZE / BLOCK_SIZE, ONCE_VECTOR_SIZE / BLOCK_SIZE, 0});
         PipeBarrier<PIPE_V>();
         Cast(sqx, gammaLocal, RoundMode::CAST_NONE, numCol);
         PipeBarrier<PIPE_V>();
@@ -224,14 +225,15 @@ private:
         event_t eventVMte31 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
         SetFlag<HardEvent::V_MTE3>(eventVMte31);
         WaitFlag<HardEvent::V_MTE3>(eventVMte31);
-        Brcb(reduceBufLocalFp16, sqxLocal, 1, {1, 8});
+        Brcb(reduceBufLocalFp16, sqxLocal, 1, {1, ONCE_VECTOR_SIZE / BLOCK_SIZE});
         DataCopyCustom<float>(rstdGm[outer_progress * rowFactor + inner_progress], sqxLocal, 1);
         event_t eventMte3V1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
         SetFlag<HardEvent::MTE3_V>(eventMte3V1);
         PipeBarrier<PIPE_V>();
         uint32_t repeat = (numCol + VL - 1) / VL;
         uint64_t mask = VL;
-        Mul(xFp32Local, xFp32Local, reduceBufLocalFp16, mask, repeat, {1, 1, 0, 8, 8, 0});
+        Mul(xFp32Local, xFp32Local, reduceBufLocalFp16, mask, repeat,
+            {1, 1, 0, ONCE_VECTOR_SIZE / BLOCK_SIZE, ONCE_VECTOR_SIZE / BLOCK_SIZE, 0});
         PipeBarrier<PIPE_V>();
 
         LocalTensor<half> yLocal = outQueueY.AllocTensor<half>();

@@ -80,7 +80,7 @@ __aicore__ inline void BlockReduceSumFP32(const LocalTensor<float>& dst_local, c
     // count need multiple of 8
     int32_t blockRepeatTimes = count / NUM_PER_REP_FP32;
     int32_t blockTailCount = count % NUM_PER_REP_FP32;
-    int32_t dstAddr = blockRepeatTimes * 8;
+    int32_t dstAddr = blockRepeatTimes * NUM_PER_BLK_FP32;
     int32_t srcAddr = blockRepeatTimes * NUM_PER_REP_FP32;
     if (likely(blockRepeatTimes > 0)) {
         BlockReduceSum(dst_local, src_local, blockRepeatTimes, NUM_PER_REP_FP32, 1, 1, DEFAULT_REPEAT_STRIDE);
