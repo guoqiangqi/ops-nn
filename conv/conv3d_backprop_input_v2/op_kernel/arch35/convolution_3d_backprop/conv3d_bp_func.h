@@ -1206,36 +1206,30 @@ struct End {
         CrossCoreWaitTailForMix<Intf>(self);
 
         if ASCEND_IS_AIC_SCALAR {
-            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PING);
-            WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PING);
-            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PING);
-            WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PING);
             if (self->ctx.tiling_->al1Pbuffer > 1) {
-                SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PONG);
-                WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PONG);
+                WaitFlag<HardEvent::MTE1_MTE2>(GetA1EventIdByFlag(!self->ctx.a1PingPongFlag_));
+            } else {
+                WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PING);
             }
             if (self->ctx.tiling_->bl1Pbuffer > 1) {
-                SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PONG);
-                WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PONG);
+                WaitFlag<HardEvent::MTE1_MTE2>(GetB1EventIdByFlag(!self->ctx.b1PingPongFlag_));
+            } else {
+                WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PING);
             }
 
-            SetFlag<HardEvent::FIX_M>(EVENT_ID_L0C_PING);
-            WaitFlag<HardEvent::FIX_M>(EVENT_ID_L0C_PING);
             if (self->ctx.tiling_->cl0Pbuffer > 1) {
-                SetFlag<HardEvent::FIX_M>(EVENT_ID_L0C_PONG);
-                WaitFlag<HardEvent::FIX_M>(EVENT_ID_L0C_PONG);
+                WaitFlag<HardEvent::FIX_M>(GetL0cEventIdByFlag(!self->ctx.l0cPingPongFlag_));
+            } else {
+                WaitFlag<HardEvent::FIX_M>(EVENT_ID_L0C_PING);
             }
 
             if (unlikely(self->ctx.hasBias_)) {
-                SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
                 WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
-                SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
                 WaitFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
             }
 
             if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
                 self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-                SetFlag<HardEvent::FIX_MTE2>(EVENT_ID_SCALE_L1);
                 WaitFlag<HardEvent::FIX_MTE2>(EVENT_ID_SCALE_L1);
             }
         }
