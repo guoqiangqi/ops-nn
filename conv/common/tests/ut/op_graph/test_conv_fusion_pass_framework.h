@@ -44,6 +44,9 @@ struct TensorInfo {
     {
         tensorDesc.SetDataType(dataType);
         tensorDesc.SetFormat(dataFormat);
+        tensorDesc.SetShape(Shape(tensorShape));
+        tensorDesc.SetOriginFormat(dataFormat);
+        tensorDesc.SetOriginShape(Shape(tensorShape));
     }
 
     TensorInfo& SetDtype(DataType dataType)
