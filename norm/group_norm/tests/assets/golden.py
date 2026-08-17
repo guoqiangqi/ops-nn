@@ -12,7 +12,12 @@
 
 import numpy as np
 
-__golden__ = {"kernel": {"group_norm": "group_norm_golden"}}
+# Kernel and GEIR both resolve the raw operator name.  GEIR intentionally
+# reuses the Kernel spec, so one registration covers both paths.
+__spec__ = {
+    "group_norm": "GroupNormTestSpec",
+    "torch.nn.functional.group_norm": "TorchGroupNormTestSpec",
+}
 
 
 def group_norm_golden(x, gamma, beta, *, num_groups, eps=1e-4, **kwargs):
@@ -30,7 +35,7 @@ def group_norm_golden(x, gamma, beta, *, num_groups, eps=1e-4, **kwargs):
             )
         y = np.empty_like(x)
         stats = np.empty(group_shape, dtype=output_dtype)
-        return y, stats, stats.copy()
+        return [y, stats, stats.copy()]
 
     x_fp32 = x.astype(np.float32)
     grouped = x_fp32.reshape(batch, num_groups, -1)
@@ -44,8 +49,43 @@ def group_norm_golden(x, gamma, beta, *, num_groups, eps=1e-4, **kwargs):
     broadcast_shape = (1, channel) + (1,) * (x.ndim - 2)
     y_fp32 = normalized * gamma.astype(np.float32).reshape(broadcast_shape)
     y_fp32 += beta.astype(np.float32).reshape(broadcast_shape)
-    return (
+    return [
         y_fp32.astype(output_dtype),
         mean_fp32.astype(output_dtype),
         variance_fp32.astype(output_dtype),
-    )
+    ]
+
+
+class GroupNormTestSpec:
+    """GroupNorm CPU reference shared by Kernel and GEIR tests."""
+
+    golden = staticmethod(group_norm_golden)
+
+
+class TorchGroupNormTestSpec:
+    """E2E golden for the public PyTorch GroupNorm API.
+
+    ``torch.nn.functional.group_norm`` returns only ``y``.  The kernel/GEIR
+    interface additionally exposes mean and variance, so those outputs are
+    intentionally not fabricated in this E2E spec.
+    """
+
+    @staticmethod
+    def golden(input, num_groups, weight=None, bias=None, eps=1e-5, **kwargs):
+        del kwargs
+        import torch.nn.functional as functional
+
+        return [
+            functional.group_norm(
+                input,
+                num_groups,
+                weight=weight,
+                bias=bias,
+                eps=eps,
+            )
+        ]
+
+    tolerance = {
+        "float16": {"standard": "stat_rel_err"},
+        "float32": {"standard": "stat_rel_err"},
+    }
