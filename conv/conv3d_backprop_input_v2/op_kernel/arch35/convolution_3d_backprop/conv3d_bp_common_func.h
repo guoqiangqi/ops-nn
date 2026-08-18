@@ -124,12 +124,13 @@ static __aicore__ inline void ComputeBTBias(Intf* self)
 
 template <class Intf>
 static __aicore__ inline void ComputeL0AForKernelSplit(Intf* self, uint32_t l0aKIdx, uint64_t curKdIdx,
-                                                       uint32_t curStepKa, LocalTensor<typename Intf::SrcAT>& l0a)
+                                                       uint32_t curStepKa, LocalTensor<typename Intf::SrcAT>& l0a,
+                                                       uint64_t kIdx)
 {
-    // TQue→TBuf: 确定当前 ping-pong buffer 索引
+    // TQue→TBuf: 用和LoadToA1相同的kIdx/stepKa计算bufIdx，保证生产消费匹配同一buffer
     uint32_t a1BufIdx = 0;
     if (self->ctx.tiling_->al1Pbuffer > 1) {
-        a1BufIdx = (self->ctx.curMIdx_ * self->ctx.tiling_->baseK / self->ctx.tiling_->stepKa) & 1;
+        a1BufIdx = (kIdx / self->ctx.tiling_->stepKa) & 1;
     }
     uint32_t a1Offset = a1BufIdx * self->ctx.l1aPingPongAddr_;
     event_t a1EventId = static_cast<event_t>(a1BufIdx);
@@ -155,12 +156,12 @@ static __aicore__ inline void ComputeL0AForKernelSplit(Intf* self, uint32_t l0aK
 
 template <class Intf>
 static __aicore__ inline void ComputeL0A(Intf* self, uint32_t l0aKIdx, uint32_t curStepKa,
-                                         LocalTensor<typename Intf::SrcAT>& l0a)
+                                         LocalTensor<typename Intf::SrcAT>& l0a, uint64_t kIdx)
 {
-    // TQue→TBuf: 确定当前 ping-pong buffer 索引
+    // TQue→TBuf: 用和LoadToA1相同的kIdx/stepKa计算bufIdx，保证生产消费匹配同一buffer
     uint32_t a1BufIdx = 0;
     if (self->ctx.tiling_->al1Pbuffer > 1) {
-        a1BufIdx = (self->ctx.curMIdx_ * self->ctx.tiling_->baseK / self->ctx.tiling_->stepKa + l0aKIdx) & 1;
+        a1BufIdx = (kIdx / self->ctx.tiling_->stepKa) & 1;
     }
     uint32_t a1Offset = a1BufIdx * self->ctx.l1aPingPongAddr_;
     event_t a1EventId = static_cast<event_t>(a1BufIdx);
@@ -182,12 +183,12 @@ static __aicore__ inline void ComputeL0A(Intf* self, uint32_t l0aKIdx, uint32_t 
 
 template <class Intf, bool hasBias, bool ksCoutFullLoad>
 static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx, uint32_t curStepKb,
-                                                    LocalTensor<typename Intf::SrcBT>& l0b)
+                                                    LocalTensor<typename Intf::SrcBT>& l0b, uint64_t kIdx)
 {
-    // TQue→TBuf: 确定当前 ping-pong buffer 索引
+    // TQue→TBuf: 用和LoadGmDataToB1相同的kIdx/stepKb计算bufIdx，保证生产消费匹配同一buffer
     uint32_t b1BufIdx = 0;
     if (self->ctx.tiling_->bl1Pbuffer > 1) {
-        b1BufIdx = (self->ctx.curMIdx_ * self->ctx.tiling_->baseK / self->ctx.tiling_->stepKb + l0bKIdx) & 1;
+        b1BufIdx = (kIdx / self->ctx.tiling_->stepKb) & 1;
     }
     uint32_t b1Offset = b1BufIdx * self->ctx.l1bPingPongAddr_;
     event_t b1EventId = static_cast<event_t>(b1BufIdx);
@@ -253,7 +254,7 @@ static __aicore__ inline void ComputeL0B(Intf* self, uint32_t l0bKIdx, uint64_t 
         if ASCEND_IS_AIV_SHOULD_RETURN {
             return;
         }
-        ComputeL0BForTQueData<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curStepKb, l0b);
+        ComputeL0BForTQueData<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curStepKb, l0b, kIdx);
     } else {
         ComputeL0BForTBufData<Intf>(self, l0bKIdx, curKdIdx, curStepKb, l0b, kIdx);
     }
@@ -293,9 +294,9 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
             }
             UpdateLoadToA2ParamsK<Intf>(self, l0aKIdx);
             if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-                ComputeL0AForKernelSplit<Intf>(self, l0aKIdx, curInnerKdIdx, curStepKa, l0a);
+                ComputeL0AForKernelSplit<Intf>(self, l0aKIdx, curInnerKdIdx, curStepKa, l0a, kIdx);
             } else {
-                ComputeL0A<Intf>(self, l0aKIdx, curStepKa, l0a);
+                ComputeL0A<Intf>(self, l0aKIdx, curStepKa, l0a, kIdx);
             }
         }
 
