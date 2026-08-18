@@ -178,6 +178,7 @@ static ge::graphStatus CalcUbFactor(gert::TilingContext* context, uint64_t ubSiz
 
 static ge::graphStatus SoftshrinkTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     SoftshrinkPlatInfo platInfo;
     auto ret = GetPlatformInfo(context, platInfo);
     if (ret != ge::GRAPH_SUCCESS) {
@@ -226,6 +227,9 @@ static ge::graphStatus SoftshrinkTilingFunc(gert::TilingContext* context)
 
     context->SetBlockDim(usedCoreNum);
     context->SetTilingKey(GET_TPL_TILING_KEY(GetSchModeFromDtype(inputInfo.dataType)));
+
+    OP_LOGI(context->GetNodeName(), "[TilingData] blockFactor=%ld, lambd=%f, totalNum=%ld, ubFactor=%ld",
+            tiling->blockFactor, tiling->lambd, tiling->totalNum, tiling->ubFactor);
 
     return ge::GRAPH_SUCCESS;
 }

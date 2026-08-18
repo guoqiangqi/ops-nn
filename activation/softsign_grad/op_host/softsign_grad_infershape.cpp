@@ -34,16 +34,12 @@ static ge::graphStatus InferShape4SoftsignGrad(gert::InferShapeContext* context)
 
     *output_shape = *gradients_shape;
 
+    OP_LOGI(context->GetNodeName(), "[InferShape] output dimNum=%ld",
+            static_cast<int64_t>(output_shape->GetDimNum()));
+
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4SoftsignGrad(gert::InferDataTypeContext* context)
-{
-    auto input_dtype = context->GetInputDataType(0);
-    context->SetOutputDataType(0, input_dtype);
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(SoftsignGrad).InferShape(InferShape4SoftsignGrad).InferDataType(InferDataType4SoftsignGrad);
+IMPL_OP_INFERSHAPE(SoftsignGrad).InferShape(InferShape4SoftsignGrad);
 
 } // namespace ops

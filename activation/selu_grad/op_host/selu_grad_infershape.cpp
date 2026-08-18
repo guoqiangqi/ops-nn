@@ -89,6 +89,7 @@ static ge::graphStatus InferShape4SeluGrad(gert::InferShapeContext* context)
     OP_CHECK_IF(!NumpyBroadcastShape(*gradShape, *outShape, *yShape), OP_LOGE(context, "Shape broadcast failed"),
                 return ge::GRAPH_FAILED);
 
+    OP_LOGI(context->GetNodeName(), "[InferShape] output dimNum=%ld", static_cast<int64_t>(yShape->GetDimNum()));
     return ge::GRAPH_SUCCESS;
 }
 

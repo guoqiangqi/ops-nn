@@ -99,6 +99,7 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 
 static ge::graphStatus SoftsignGradTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     uint64_t ubSize;
     int64_t coreNum;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
@@ -141,6 +142,9 @@ static ge::graphStatus SoftsignGradTilingFunc(gert::TilingContext* context)
 
     uint64_t bufferModeKey = useDoubleBuffer ? 1U : 0U;
     ASCENDC_TPL_SEL_PARAM(context, bufferModeKey);
+
+    OP_LOGI(context->GetNodeName(), "[TilingData] blockFactor=%ld, totalNum=%ld, ubFactor=%ld",
+            tiling->blockFactor, tiling->totalNum, tiling->ubFactor);
 
     return ge::GRAPH_SUCCESS;
 }

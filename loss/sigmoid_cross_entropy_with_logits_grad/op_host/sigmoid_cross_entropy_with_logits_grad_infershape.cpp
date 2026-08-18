@@ -30,6 +30,7 @@ static ge::graphStatus InferShapeSigmoidCrossEntropyWithLogitsGrad(gert::InferSh
 
     *gradient_shape = *predict_shape;
     OP_LOGD(context->GetNodeName(), "End to do InferShapeSigmoidCrossEntropyWithLogitsGrad");
+    OP_LOGI(context->GetNodeName(), "[InferShape] output dimNum=%ld", static_cast<int64_t>(gradient_shape->GetDimNum()));
     return GRAPH_SUCCESS;
 }
 

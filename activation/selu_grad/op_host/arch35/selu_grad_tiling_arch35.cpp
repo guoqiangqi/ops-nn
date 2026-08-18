@@ -323,6 +323,7 @@ static void SetUsedCoreNum(gert::TilingContext* context, const SeluGradTilingDat
 // Tiling 分发入口
 static ge::graphStatus SeluGradTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     // 1. 获取平台运行信息
     uint64_t ubSize;
     int64_t coreNum;
@@ -371,6 +372,9 @@ static ge::graphStatus SeluGradTilingFunc(gert::TilingContext* context)
     SetUsedCoreNum(context, tiling, totalElements, needBroadcast);
     ASCENDC_TPL_SEL_PARAM(context, schMode);
 
+    OP_LOGI(context->GetNodeName(), "[TilingData] totalElements=%ld, blockFormer=%ld, ubFormer=%ld, needBroadcast=%d, shapeLen=%d, innerSize=%ld, totalRows=%ld, innerChunkSize=%ld, numInnerChunks=%d",
+            tiling->totalElements, tiling->blockFormer, tiling->ubFormer, tiling->needBroadcast,
+            tiling->shapeLen, tiling->innerSize, tiling->totalRows, tiling->innerChunkSize, tiling->numInnerChunks);
     return ge::GRAPH_SUCCESS;
 }
 
