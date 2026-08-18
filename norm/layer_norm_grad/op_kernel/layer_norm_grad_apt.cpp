@@ -29,8 +29,6 @@ using namespace LayerNormGrad;
 
 #define TRANSPOSE_REGBASE_KEY 800
 
-#define TRANSPOSE_RECOMPUTE_KEY 900
-
 template <typename DY_TYPE, typename GAMMA_TYPE, typename PD_GAMMA_TYPE>
 __aicore__ inline void InvokeLayerNormGradRecomputeImpl(GM_ADDR dy, GM_ADDR x, GM_ADDR var, GM_ADDR mean, GM_ADDR gamma,
                                                         GM_ADDR pd_x, GM_ADDR pd_gamma, GM_ADDR pd_beta,
@@ -133,32 +131,6 @@ __aicore__ inline void InvokeLayerNormGradTransposeRegBaseImpl(GM_ADDR dy, GM_AD
     }
 }
 
-template <typename DY_TYPE, typename GAMMA_TYPE, typename PD_GAMMA_TYPE>
-__aicore__ inline void InvokeLayerNormGradTransposeRecomputeImpl(GM_ADDR dy, GM_ADDR x, GM_ADDR var, GM_ADDR mean,
-                                                                   GM_ADDR gamma, GM_ADDR pd_x, GM_ADDR pd_gamma,
-                                                                   GM_ADDR pd_beta, GM_ADDR workspace, GM_ADDR tiling)
-{
-    GET_TILING_DATA_WITH_STRUCT(LayerNormGradTilingDataRecompute, tiling_data_in, tiling);
-    const LayerNormGradTilingDataRecompute* __restrict tilingData = &tiling_data_in;
-
-    if (tilingData->pdxIsRequire) {
-        PRELOAD(4);
-        TPipe pipeIn;
-        LayerNormGradTransposeRegBaseBackward<DY_TYPE, GAMMA_TYPE, LayerNormGradTilingDataRecompute> opBackward;
-        opBackward.Init(dy, x, var, mean, gamma, pd_x, workspace, tilingData, &pipeIn);
-        opBackward.Process();
-        pipeIn.Destroy();
-    }
-
-    if (tilingData->pdbetaIsRequire || tilingData->pdgammaIsRequire) {
-        PRELOAD(4);
-        TPipe pipeGammaBetaBackward;
-        LayerNormGradRecomputeGammaBeta<DY_TYPE, PD_GAMMA_TYPE> opGammaBetaBackward;
-        opGammaBetaBackward.Init(dy, x, var, mean, pd_gamma, pd_beta, workspace, tilingData, &pipeGammaBetaBackward);
-        opGammaBetaBackward.Process();
-    }
-}
-
 extern "C" __global__ __aicore__ void layer_norm_grad(GM_ADDR dy, GM_ADDR x, GM_ADDR var, GM_ADDR mean, GM_ADDR gamma,
                                                       GM_ADDR pd_x, GM_ADDR pd_gamma, GM_ADDR pd_beta,
                                                       GM_ADDR workspace, GM_ADDR tiling)
@@ -185,12 +157,6 @@ extern "C" __global__ __aicore__ void layer_norm_grad(GM_ADDR dy, GM_ADDR x, GM_
 
     if (TILING_KEY_IS(TRANSPOSE_REGBASE_KEY)) {
         InvokeLayerNormGradTransposeRegBaseImpl<DTYPE_DY, DTYPE_GAMMA, DTYPE_PD_GAMMA>(
-            dy, x, var, mean, gamma, pd_x, pd_gamma, pd_beta, usrWorkspace, tiling);
-        return;
-    }
-
-    if (TILING_KEY_IS(TRANSPOSE_RECOMPUTE_KEY)) {
-        InvokeLayerNormGradTransposeRecomputeImpl<DTYPE_DY, DTYPE_GAMMA, DTYPE_PD_GAMMA>(
             dy, x, var, mean, gamma, pd_x, pd_gamma, pd_beta, usrWorkspace, tiling);
         return;
     }

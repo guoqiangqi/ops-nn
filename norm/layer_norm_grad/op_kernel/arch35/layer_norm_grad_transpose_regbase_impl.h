@@ -13,7 +13,7 @@
  * \brief Transpose RegBase backward kernel for LayerNormGrad (arch35/ascend950)
  *        Optimized: gamma loaded once, double-buffer, intermediate result reuse, tail unrolled
  *        TilingDataT is a template parameter so the same dx kernel can be assembled
- *        with either BigM gammabeta (TilingKey=800) or Recompute gammabeta (TilingKey=900).
+ *        with BigM gammabeta (TilingKey=800).
  *        Uses var+epsilon to compute rstd internally (LayerNormGrad interface).
  */
 

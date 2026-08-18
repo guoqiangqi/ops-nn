@@ -27,7 +27,7 @@ constexpr static int64_t CONST_EIGHT = 8;
 constexpr static int64_t CONST_SIXTEEN = 16;
 constexpr static int64_t MAX_CORE_NUM = 64;
 constexpr static int64_t M_TILE_MIN_SIZE = 16;
-constexpr static int64_t TRANSPOSE_128B_LIMIT = 128;
+constexpr static int64_t TRANSPOSE_64B_LIMIT = 64;
 constexpr static int64_t TRANSPOSE_M_THRESHOLD = 256;
 
 bool LayerNormGradTransposeRegBaseTiling::IsCapable()
@@ -37,7 +37,7 @@ bool LayerNormGradTransposeRegBaseTiling::IsCapable()
     }
     uint64_t dtypeSize = (commonParams.dyDtype == ge::DT_FLOAT) ? FLOAT_SIZE : HALF_SIZE;
     uint64_t colBytes = commonParams.colSize * dtypeSize;
-    if (colBytes > TRANSPOSE_128B_LIMIT) {
+    if (colBytes > TRANSPOSE_64B_LIMIT) {
         return false;
     }
     int64_t row = static_cast<int64_t>(commonParams.rowSize);

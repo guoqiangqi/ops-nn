@@ -89,21 +89,8 @@ TILING_DATA_FIELD_DEF(int32_t, pdxIsRequire);
 TILING_DATA_FIELD_DEF(int32_t, pdgammaIsRequire);
 TILING_DATA_FIELD_DEF(int32_t, pdbetaIsRequire);
 TILING_DATA_FIELD_DEF(float, epsilon);
-    // Transpose Recompute backward fields (for transpose+recompute template)
-    TILING_DATA_FIELD_DEF(int64_t, transposeNfactorBlockAligned);
-    TILING_DATA_FIELD_DEF(int64_t, transposeMfactorBlockAligned);
-    TILING_DATA_FIELD_DEF(int64_t, transposeMAlign);
-    TILING_DATA_FIELD_DEF(int64_t, transposeBlockFormer);
-    TILING_DATA_FIELD_DEF(int64_t, transposeBlockTail);
-    TILING_DATA_FIELD_DEF(int64_t, transposeMLoopMain);
-    TILING_DATA_FIELD_DEF(int64_t, transposeMLoopTail);
-    TILING_DATA_FIELD_DEF(int64_t, transposeMTailMain);
-    TILING_DATA_FIELD_DEF(int64_t, transposeMTailTail);
-    TILING_DATA_FIELD_DEF(int64_t, transposeBlockDim);
-    TILING_DATA_FIELD_DEF(float, transposeCoefficient);
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(LayerNormGrad_500, LayerNormGradTilingDataRecompute)
-REGISTER_TILING_DATA_CLASS(LayerNormGrad_900, LayerNormGradTilingDataRecompute)
 
 // LayerNormGradTilingDataGroupedReduceBigM
 BEGIN_TILING_DATA_DEF(LayerNormGradTilingDataGroupedReduceBigM)
@@ -224,8 +211,7 @@ enum class LNGTemplateKey : int {
     RECOMPUTE = 5,
     GROUPED_REDUCE_BIG_M = 6,
     GROUPED_REDUCE_BIG_N = 7,
-    TRANSPOSE_REGBASE = 8,
-    TRANSPOSE_RECOMPUTE = 9
+    TRANSPOSE_REGBASE = 8
 };
 
 struct ParamsLayerNormGrad {
@@ -345,26 +331,6 @@ public:
     {}
     ~LayerNormGradTransposeRegBaseTiling() override = default;
     LayerNormGradTilingDataGroupedReduceBigM td_;
-
-protected:
-    bool IsCapable() override;
-    ge::graphStatus DoOpTiling() override;
-    ge::graphStatus GetWorkspaceSize() override;
-    ge::graphStatus PostTiling() override;
-    uint64_t GetTilingKey() const override;
-
-private:
-    ge::graphStatus GammaBetaKernelTiling();
-    ge::graphStatus BackwardKernelTiling();
-};
-
-class LayerNormGradTransposeRecomputeTiling : public LayerNormGradTilingBase {
-public:
-    explicit LayerNormGradTransposeRecomputeTiling(gert::TilingContext* context)
-        : LayerNormGradTilingBase(context)
-    {}
-    ~LayerNormGradTransposeRecomputeTiling() override = default;
-    LayerNormGradTilingDataRecompute td_;
 
 protected:
     bool IsCapable() override;
