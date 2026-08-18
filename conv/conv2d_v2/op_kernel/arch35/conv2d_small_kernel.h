@@ -60,6 +60,7 @@ public:
     using L0cT = float;
 #endif
     const static uint32_t GK0 = C0_SIZE / sizeof(WeightT);
+    const static uint32_t GK0 = C0_SIZE / sizeof(FmapT);
 
     __aicore__ inline void Init(const Conv2DTilingData& tiling);
     __aicore__ inline void Process(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
@@ -122,8 +123,10 @@ protected:
     uint32_t n1PerCore_;
     uint32_t k1Total_;
     uint32_t kTotal_;
+    uint32_t kTotalWeight_;
 
     uint32_t cinAligned_;
+    uint32_t cinAlignedFmap_;
     uint32_t orgWin_;
 
     // Group-axis iteration (M-mode only; HW-mode groups==1 so singleGroupIter_==1).
@@ -229,6 +232,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     }
 
     cinAligned_ = AlignB(tiling_->singleCoreCi, GK0);
+    cinAlignedFmap_ = AlignB(tiling_->singleCoreCi, GK0FmapTail);
     orgWin_ = static_cast<uint32_t>(tiling_->win);
 
     if constexpr (IsHwMode) {
@@ -308,9 +312,10 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     }
 
     // K/N dimensions
-    kTotal_ = cinAligned_ * tiling_->kh * tiling_->kw;
+    kTotal_ = cinAlignedFmap_ * tiling_->kh * tiling_->kw;
+    kTotalWeight_ = cinAligned_ * tiling_->kh * tiling_->kw;
     n1PerCore_ = CeilDiv(actualCo_, GN0);
-    k1Total_ = CeilDiv(kTotal_, GK0);
+    k1Total_ = CeilDiv(kTotalWeight_, GK0);
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
@@ -365,8 +370,19 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     for (uint32_t kl0Iter = 0; kl0Iter < kL0MaxIter; kl0Iter++) {
         uint32_t kOff = kl0Iter * tiling_->kL0;
         uint32_t curK = tiling_->kL0;
+        uint32_t curKBL0 = tiling_->kL0;
         if (kOff + curK > kTotal_) {
             curK = kTotal_ - kOff;
+        }
+        if constexpr (GK0 != GK0FmapTail) {
+            if (kOff + curKBL0 > kTotalWeight_) {
+                curKBL0 = kTotalWeight_ - kOff;
+                if (curKBL0 > tiling_->kL0) {
+                    curKBL0 = tiling_->kL0;
+                }
+            }
+        } else {
+            curkBL0 = curK;
         }
         uint32_t buf = kl0Iter & 1;
         event_t ev = static_cast<event_t>(buf);
@@ -377,7 +393,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         WaitFlag<HardEvent::M_MTE1>(ev);
 
         DoLoadAL0(al1, al0, kOff, curK);
-        DoLoadBL0(bl0, bl1, kOff, curK);
+        DoLoadBL0(bl0, bl1, kOff, curkBL0);
         SetFlag<HardEvent::MTE1_M>(ev);
         WaitFlag<HardEvent::MTE1_M>(ev);
 
@@ -560,7 +576,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             p.ndNum = curHiLoadL1_;
             p.nValue = curWiLoadL1_;
             p.srcNdMatrixStride = static_cast<uint32_t>(tiling_->win * tiling_->cin);
-            p.dstNzMatrixStride = curWiLoadL1_ * GK0;
+            p.dstNzMatrixStride = curWiLoadL1_ * GK0FmapTail;
         }
         p.dValue = static_cast<uint32_t>(tiling_->cin);
         p.srcDValue = static_cast<uint32_t>(tiling_->cin);
