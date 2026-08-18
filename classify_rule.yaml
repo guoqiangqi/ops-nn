@@ -104,6 +104,21 @@ HPTG1@ops-nn:
             non_delivery: null
             open_source: null
 
+index-c@ops-nn:
+  src:
+    release:
+      style:
+        - ops/ops-nn/index/apply_top_k_top_p_with_sorted/
+        - ops/ops-nn/index/common/op_api
+      opensource_style: null
+      kernel_style: null
+    unrelease:
+      test_code:
+        - ops/ops-nn/index/apply_top_k_top_p_with_sorted/tests/
+        - ops/ops-nn/index/apply_top_k_top_p_with_sorted/examples/
+      non_delivery: null
+      open_source: null
+
 pooling-c@ops-nn:
   src:
     release:
