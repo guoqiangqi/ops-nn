@@ -37,20 +37,17 @@ __global__ __aicore__ void flat_quant(GM_ADDR x, GM_ADDR kronecker_p1, GM_ADDR k
     const TCubeTiling* __restrict mmTilingR = &(tiling_data->matmulTilingR);
     const TCubeTiling* __restrict mmTilingL = &(tiling_data->matmulTilingL);
     if constexpr (std::is_same<DTYPE_OUT, fp4x2_e2m1_t>::value) {
-        if constexpr (VERSION == FLAT_QUANT_ARCH35 && KERNEL_TYPE == FLAT_QUANT_KERNEL_HIGH_API &&
-                      OUT_DTYPE == FLAT_QUANT_OUT_MXFP4 && SHAPE_MODE == FLAT_QUANT_SHAPE_DEFAULT) {
+        if constexpr (KERNEL_TYPE == FLAT_QUANT_KERNEL_HIGH_API && OUT_DTYPE == FLAT_QUANT_OUT_MXFP4) {
             FlatQuantHighV2<DTYPE_X> op;
             REGIST_MATMUL_OBJ(&op.pipe, GetSysWorkSpacePtr(), op.matmulR, mmTilingR, op.matmulL, mmTilingL);
             op.Init(x, kronecker_p1, kronecker_p2, out, quant_scale, workspace, &tilingData);
             op.Process();
-        } else if constexpr (VERSION == FLAT_QUANT_ARCH35 && KERNEL_TYPE == FLAT_QUANT_KERNEL_CMCT &&
-                             OUT_DTYPE == FLAT_QUANT_OUT_MXFP4 && SHAPE_MODE == FLAT_QUANT_SHAPE_DEFAULT) {
+        } else if constexpr (KERNEL_TYPE == FLAT_QUANT_KERNEL_CMCT && OUT_DTYPE == FLAT_QUANT_OUT_MXFP4) {
             FlatQuantCmctKernel<DTYPE_X, DTYPE_OUT, DTYPE_QUANT_SCALE, layout::RowMajor>(
                 x, kronecker_p1, kronecker_p2, out, quant_scale, workspace, tilingData);
         }
     } else {
-        if constexpr (VERSION == FLAT_QUANT_ARCH35 && KERNEL_TYPE == FLAT_QUANT_KERNEL_HIGH_API &&
-                      OUT_DTYPE == FLAT_QUANT_OUT_INT4 && SHAPE_MODE == FLAT_QUANT_SHAPE_DEFAULT) {
+        if constexpr (KERNEL_TYPE == FLAT_QUANT_KERNEL_HIGH_API && OUT_DTYPE == FLAT_QUANT_OUT_INT4) {
             FlatQuantHigh<DTYPE_X> op;
             REGIST_MATMUL_OBJ(&op.pipe, GetSysWorkSpacePtr(), op.matmulR, mmTilingR, op.matmulL, mmTilingL);
             op.Init(x, kronecker_p1, kronecker_p2, group_list, out, quant_scale, workspace, &tilingData);

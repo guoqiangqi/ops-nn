@@ -49,8 +49,7 @@ __global__ __aicore__ void flat_quant(GM_ADDR x, GM_ADDR kronecker_p1, GM_ADDR k
 
     GM_ADDR userWS = GetUserWorkspace(workspace);
 
-    if constexpr (VERSION == FLAT_QUANT_ARCH22 && KERNEL_TYPE == FLAT_QUANT_KERNEL_BASIC &&
-                  OUT_DTYPE == FLAT_QUANT_OUT_INT4 && SHAPE_MODE == FLAT_QUANT_SHAPE_DEFAULT) {
+    if constexpr (KERNEL_TYPE == FLAT_QUANT_KERNEL_BASIC && SHAPE_MODE == FLAT_QUANT_SHAPE_DEFAULT) {
         if ASCEND_IS_AIV {
             FlatQuantVec<DTYPE_X, MM_BASE_MODE> op;
             op.Init(kronecker_p1, group_list, out, quant_scale, workspace, &tilingData);
@@ -61,8 +60,7 @@ __global__ __aicore__ void flat_quant(GM_ADDR x, GM_ADDR kronecker_p1, GM_ADDR k
             op.Init(x, kronecker_p1, kronecker_p2, group_list, workspace, &tilingData);
             op.Process();
         }
-    } else if constexpr (VERSION == FLAT_QUANT_ARCH22 && KERNEL_TYPE == FLAT_QUANT_KERNEL_BASIC &&
-                         OUT_DTYPE == FLAT_QUANT_OUT_INT4 && SHAPE_MODE == FLAT_QUANT_SHAPE_DOUBLE) {
+    } else if constexpr (KERNEL_TYPE == FLAT_QUANT_KERNEL_BASIC && SHAPE_MODE == FLAT_QUANT_SHAPE_DOUBLE) {
         if ASCEND_IS_AIV {
             FlatQuantVec<DTYPE_X, MM_DOUBLE_MODE> op;
             op.Init(kronecker_p1, group_list, out, quant_scale, workspace, &tilingData);
@@ -73,8 +71,7 @@ __global__ __aicore__ void flat_quant(GM_ADDR x, GM_ADDR kronecker_p1, GM_ADDR k
             op.Init(x, kronecker_p1, kronecker_p2, group_list, workspace, &tilingData);
             op.Process();
         }
-    } else if constexpr (VERSION == FLAT_QUANT_ARCH22 && KERNEL_TYPE == FLAT_QUANT_KERNEL_BASIC &&
-                         OUT_DTYPE == FLAT_QUANT_OUT_INT4 && SHAPE_MODE == FLAT_QUANT_SHAPE_SPLIT) {
+    } else if constexpr (KERNEL_TYPE == FLAT_QUANT_KERNEL_BASIC && SHAPE_MODE == FLAT_QUANT_SHAPE_SPLIT) {
         if ASCEND_IS_AIV {
             FlatQuantVec<DTYPE_X, MM_SPLIT_MODE> op;
             op.Init(kronecker_p1, group_list, out, quant_scale, workspace, &tilingData);
@@ -85,14 +82,12 @@ __global__ __aicore__ void flat_quant(GM_ADDR x, GM_ADDR kronecker_p1, GM_ADDR k
             op.Init(x, kronecker_p1, kronecker_p2, group_list, workspace, &tilingData);
             op.Process();
         }
-    } else if constexpr (VERSION == FLAT_QUANT_ARCH22 && KERNEL_TYPE == FLAT_QUANT_KERNEL_HIGH_API &&
-                         OUT_DTYPE == FLAT_QUANT_OUT_INT4 && SHAPE_MODE == FLAT_QUANT_SHAPE_DEFAULT) {
+    } else if constexpr (KERNEL_TYPE == FLAT_QUANT_KERNEL_HIGH_API && SHAPE_MODE == FLAT_QUANT_SHAPE_DEFAULT) {
         FlatQuantHigh<DTYPE_X> op;
         REGIST_MATMUL_OBJ(&op.pipe, GetSysWorkSpacePtr(), op.matmulR, mmTilingR, op.matmulL, mmTilingL);
         op.Init(x, kronecker_p1, kronecker_p2, group_list, out, quant_scale, workspace, &tilingData);
         op.Process();
-    } else if constexpr (VERSION == FLAT_QUANT_ARCH22 && KERNEL_TYPE == FLAT_QUANT_KERNEL_BASIC &&
-                         OUT_DTYPE == FLAT_QUANT_OUT_INT4 && SHAPE_MODE == FLAT_QUANT_SHAPE_ONE) {
+    } else if constexpr (KERNEL_TYPE == FLAT_QUANT_KERNEL_BASIC && SHAPE_MODE == FLAT_QUANT_SHAPE_ONE) {
         INVOKE_FLAT_QUANT_IMPL(DTYPE_X);
     }
 }
