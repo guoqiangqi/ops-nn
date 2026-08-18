@@ -1109,7 +1109,6 @@ struct IterateAll {
                         SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
                         SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
                         self->ctx.biasLoaded_ = false;
-                        self->ctx.biasBtSynced_ = false;
                     }
                 }
             }
