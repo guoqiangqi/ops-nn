@@ -13,7 +13,7 @@
 #include <gtest/gtest.h>
 #include "log/log.h"
 #include "ut_op_common.h"
-#include "../../../op_host/arch22/rotate_quant_tiling.h"
+#include "../../../op_host/arch35/rotate_quant_tiling.h"
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
 #include "kernel_run_context_facker.h"
@@ -35,7 +35,7 @@ struct RotateQuantData {
 
     // data type
     ge::DataType xDataType{ge::DT_BF16};
-    ge::DataType yDataType{ge::DT_INT8};
+    ge::DataType yDataType{ge::DT_FLOAT4_E2M1};
 
     // test debug info
     string debug_info{"tiling_info:"};
@@ -57,25 +57,31 @@ protected:
 TEST_P(TilingRotateQuant, rotate_quant_tiling)
 {
     string compile_info_string = R"({
-              "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
-              "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
-              "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
-              "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
-              "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-              "CORE_NUM": 48}
+              "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "0",
+              "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": true,
+              "intrinsic_fix_pipe_l0c2out_f322bf16": true,
+              "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": true,
+              "Intrinsic_fix_pipe_pre_conv_cast": true,
+              "Intrinsic_data_move_l12bt": true,
+              "UB_SIZE": 245760, "L2_SIZE": 134217728, "L1_SIZE": 524288,
+              "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144,
+              "CORE_NUM": 32, "cube_core_cnt": 32, "vector_core_cnt": 64,
+              "core_type_list": "CubeCore,VectorCore"}
               })";
 
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    map<string, string> soc_version_infos = {
+        {"SoC_version", "Ascend950"}, {"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
 
     // platform info
     fe::PlatFormInfos platform_info;
     platform_info.Init();
 
     // compile info
-    Ops::NN::RotateQuant::RotateQuantCompileInfo compile_info;
+    Ops::NN::RotateQuant::RotateQuantAptCompileInfo compile_info;
 
     string op_type("RotateQuant");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -96,6 +102,8 @@ TEST_P(TilingRotateQuant, rotate_quant_tiling)
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                             intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            soc_version_infos);
 
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
@@ -116,7 +124,7 @@ TEST_P(TilingRotateQuant, rotate_quant_tiling)
                       .NodeInputTd(0, test_params.xDataType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, test_params.xDataType, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, test_params.yDataType, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_FLOAT8_E8M0, ge::FORMAT_ND, ge::FORMAT_ND)
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();
@@ -127,6 +135,7 @@ TEST_P(TilingRotateQuant, rotate_quant_tiling)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
 
     // check tiling result
     ge::graphStatus actual_staus = tiling_func(tiling_context);
@@ -139,102 +148,102 @@ TEST_P(TilingRotateQuant, rotate_quant_tiling)
 }
 
 const auto RotateQuantTestCases = ::testing::Values(
-    // 0: BF16 + INT8, small shape
+    // 0: BF16 + FLOAT4_E2M1, small shape
     RotateQuantData{{{4, 256}, {4, 256}},
                     {{64, 64}, {64, 64}},
                     {{4, 256}, {4, 256}},
                     {{4}, {4}},
                     ge::DT_BF16,
-                    ge::DT_INT8,
-                    "bf16_int8_4_64",
+                    ge::DT_FLOAT4_E2M1,
+                    "bf16_fp4e2m1_4_64",
                     ge::GRAPH_SUCCESS,
                     0, // BF16 tiling key
                     true},
-    // 1: FP16 + INT8
+    // 1: FP16 + FLOAT4_E2M1
     RotateQuantData{{{4, 256}, {4, 256}},
                     {{64, 64}, {64, 64}},
                     {{4, 256}, {4, 256}},
                     {{4}, {4}},
                     ge::DT_FLOAT16,
-                    ge::DT_INT8,
-                    "fp16_int8_4_64",
+                    ge::DT_FLOAT4_E2M1,
+                    "fp16_fp4e2m1_4_64",
                     ge::GRAPH_SUCCESS,
                     0, // FP16 tiling key
                     true},
-    // 2: BF16 + INT8, larger shape
+    // 2: BF16 + FLOAT4_E2M1, larger shape
     RotateQuantData{{{16, 256}, {16, 256}},
-                    {{256, 256}, {256, 256}},
+                    {{64, 64}, {64, 64}},
                     {{16, 256}, {16, 256}},
                     {{16}, {16}},
                     ge::DT_BF16,
-                    ge::DT_INT8,
-                    "bf16_int8_16_256",
+                    ge::DT_FLOAT4_E2M1,
+                    "bf16_fp4e2m1_16_64",
                     ge::GRAPH_SUCCESS,
                     0,
                     true},
-    // 3: BF16 + INT8, K=1024
+    // 3: BF16 + FLOAT4_E2M1, K=128
     RotateQuantData{{{8, 1024}, {8, 1024}},
-                    {{1024, 1024}, {1024, 1024}},
+                    {{128, 128}, {128, 128}},
                     {{8, 1024}, {8, 1024}},
                     {{8}, {8}},
                     ge::DT_BF16,
-                    ge::DT_INT8,
-                    "bf16_int8_8_1024",
+                    ge::DT_FLOAT4_E2M1,
+                    "bf16_fp4e2m1_8_128",
                     ge::GRAPH_SUCCESS,
                     0,
                     true},
-    // 4: BF16 + INT8, K=1024
+    // 4: BF16 + FLOAT4_E2M1, K=128
     RotateQuantData{{{8, 1024}, {8, 1024}},
-                    {{1024, 1024}, {1024, 1024}},
+                    {{128, 128}, {128, 128}},
                     {{8, 1024}, {8, 1024}},
                     {{8}, {8}},
                     ge::DT_BF16,
-                    ge::DT_INT8,
-                    "bf16_int8_8_1024",
+                    ge::DT_FLOAT4_E2M1,
+                    "bf16_fp4e2m1_8_128",
                     ge::GRAPH_SUCCESS,
                     0,
                     true},
-    // 5: BF16 + INT8, K=16
+    // 5: BF16 + FLOAT4_E2M1, K=32
     RotateQuantData{{{32, 256}, {32, 256}},
-                    {{16, 16}, {16, 16}},
+                    {{32, 32}, {32, 32}},
                     {{32, 256}, {32, 256}},
                     {{32}, {32}},
                     ge::DT_BF16,
-                    ge::DT_INT8,
-                    "bf16_int8_32_16",
+                    ge::DT_FLOAT4_E2M1,
+                    "bf16_fp4e2m1_32_32",
                     ge::GRAPH_SUCCESS,
                     0,
                     true},
-    // 6: BF16 + INT8, N not divisible by K (should fail)
+    // 6: BF16 + FLOAT4_E2M1, N not divisible by K (should fail)
     RotateQuantData{{{4, 100}, {4, 100}},
                     {{64, 64}, {64, 64}},
                     {{4, 100}, {4, 100}},
                     {{4}, {4}},
                     ge::DT_BF16,
-                    ge::DT_INT8,
-                    "bf16_int8_n_not_divisible_by_k",
+                    ge::DT_FLOAT4_E2M1,
+                    "bf16_fp4e2m1_n_not_divisible_by_k",
                     ge::GRAPH_FAILED,
                     0,
                     false},
-    // 7: FP16 + INT8, M=1
+    // 7: FP16 + FLOAT4_E2M1, M=1
     RotateQuantData{{{1, 256}, {1, 256}},
                     {{64, 64}, {64, 64}},
                     {{1, 256}, {1, 256}},
                     {{1}, {1}},
                     ge::DT_FLOAT16,
-                    ge::DT_INT8,
-                    "fp16_int8_1_64",
+                    ge::DT_FLOAT4_E2M1,
+                    "fp16_fp4e2m1_1_64",
                     ge::GRAPH_SUCCESS,
                     0,
                     true},
-    // 8: BF16 + INT8, N=K*2 (numBlocks=2)
+    // 8: BF16 + FLOAT4_E2M1, N=K*2 (numBlocks=2)
     RotateQuantData{{{4, 128}, {4, 128}},
                     {{64, 64}, {64, 64}},
                     {{4, 128}, {4, 128}},
                     {{4}, {4}},
                     ge::DT_BF16,
-                    ge::DT_INT8,
-                    "bf16_int8_4_128_blocks2",
+                    ge::DT_FLOAT4_E2M1,
+                    "bf16_fp4e2m1_4_128_blocks2",
                     ge::GRAPH_SUCCESS,
                     0,
                     true});
