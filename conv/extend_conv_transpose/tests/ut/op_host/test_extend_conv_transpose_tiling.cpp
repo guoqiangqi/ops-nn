@@ -347,8 +347,10 @@ TEST_P(ExtendConvTransposeTilingRunTime, general_cases)
         ASSERT_EQ(*block_dim, param.block_dim);
         ASSERT_EQ(tiling_data_result, param.tiling_data);
     }
-    const auto* raw_tiling = reinterpret_cast<const optiling::Conv3DBackpropInputArch35TilingData*>(
-        tiling_context->GetRawTilingData()->GetData());
+    // TILING_DATA_FIELD_DEF 生成的 getter 非 const，需去除底层 const 才能调用。
+    auto* raw_tiling = const_cast<optiling::Conv3DBackpropInputArch35TilingData*>(
+        reinterpret_cast<const optiling::Conv3DBackpropInputArch35TilingData*>(
+            tiling_context->GetRawTilingData()->GetData()));
     ASSERT_EQ(raw_tiling->get_dualOutput(), static_cast<uint8_t>(param.dual_output));
     if (param.expected_quant_mode != std::numeric_limits<uint8_t>::max()) {
         ASSERT_EQ(raw_tiling->get_quantMode(), param.expected_quant_mode);
