@@ -149,6 +149,14 @@ ge::graphStatus UnsortedSegmentBaseTiling::CheckInputDtype()
                                               ToString(SEG_TYPE_SUPPORT).c_str()),
                     return ge::GRAPH_FAILED);
 
+    auto outputDtypePtr = context_->GetOutputDesc(OUTPUT_DATA_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, outputDtypePtr);
+    OP_TILING_CHECK(outputDtypePtr->GetDataType() != dataDtypePtr->GetDataType(),
+                    OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "y",
+                                                          Ops::Base::ToString(outputDtypePtr->GetDataType()).c_str(),
+                                                          "The dtype of y must be the same as x."),
+                    return ge::GRAPH_FAILED);
+
     dataType_ = dataDtypePtr->GetDataType();
     idType_ = segmentIdsDtypePtr->GetDataType();
 
