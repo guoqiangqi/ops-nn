@@ -429,7 +429,7 @@ __aicore__ inline void LoadGmDataToB1DHWCN2NzTranspose(Intf* self, uint32_t curC
 template <class Intf, class src1_T, bool ksCoutFullLoad>
 __aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkIdx)
 {
-    bool b1Flag = self->ctx.b1PingPongFlag_;
+    bool b1Flag = (self->ctx.tiling_->bl1Pbuffer > 1) ? self->ctx.b1PingPongFlag_ : true;
     event_t b1EventId = GetB1EventIdByFlag(b1Flag);
 
     // TQue→TBuf: AllocTensor → Wait<MTE1_MTE2>，等待上一轮消费端 FreeTensor 释放 buffer

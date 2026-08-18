@@ -166,7 +166,8 @@ __aicore__ inline void InitZeroValue(Intf* self, const LocalTensor<SrcType>& buf
 template <class Intf>
 __aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1Tbuf(Intf* self, const uint64_t kIdx)
 {
-    return GetB1TbufByFlag<Intf>(self, self->ctx.b1PingPongFlag_);
+    bool flag = (self->ctx.tiling_->bl1Pbuffer > 1) ? self->ctx.b1PingPongFlag_ : true;
+    return GetB1TbufByFlag<Intf>(self, flag);
 }
 
 } // namespace Convolution3DBackpropFunc

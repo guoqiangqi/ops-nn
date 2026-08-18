@@ -503,7 +503,7 @@ __aicore__ inline void LoadToA1(Intf* self, uint32_t kIdx, uint32_t curDoutIdx, 
     if (!loadFlag || unlikely(kIdx >= self->ctx.kIter_ || (self->ctx.isA1FullLoadFlag_ && !self->ctx.isLoadA1_))) {
         return;
     }
-    bool a1Flag = self->ctx.a1PingPongFlag_;
+    bool a1Flag = (self->ctx.tiling_->al1Pbuffer > 1) ? self->ctx.a1PingPongFlag_ : true;
     event_t a1EventId = GetA1EventIdByFlag(a1Flag);
 
     // TQue→TBuf: AllocTensor → Wait<MTE1_MTE2>，等待上一轮消费端 FreeTensor 释放 buffer

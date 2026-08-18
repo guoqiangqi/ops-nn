@@ -135,7 +135,8 @@ static __aicore__ inline void ComputeL0AForKernelSplit(Intf* self, uint32_t l0aK
                                                        uint32_t curStepKa, LocalTensor<typename Intf::SrcAT>& l0a,
                                                        uint64_t kIdx)
 {
-    bool a1Flag = self->ctx.a1PingPongFlag_;
+    // al1Pbuffer=1时始终用PING，不翻转
+    bool a1Flag = (self->ctx.tiling_->al1Pbuffer > 1) ? self->ctx.a1PingPongFlag_ : true;
     event_t a1EventId = GetA1EventIdByFlag(a1Flag);
 
     if (unlikely(l0aKIdx == 0 &&
@@ -159,7 +160,7 @@ template <class Intf>
 static __aicore__ inline void ComputeL0A(Intf* self, uint32_t l0aKIdx, uint32_t curStepKa,
                                          LocalTensor<typename Intf::SrcAT>& l0a, uint64_t kIdx)
 {
-    bool a1Flag = self->ctx.a1PingPongFlag_;
+    bool a1Flag = (self->ctx.tiling_->al1Pbuffer > 1) ? self->ctx.a1PingPongFlag_ : true;
     event_t a1EventId = GetA1EventIdByFlag(a1Flag);
 
     if (unlikely(l0aKIdx == 0)) {
@@ -179,7 +180,8 @@ template <class Intf, bool hasBias, bool ksCoutFullLoad>
 static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx, uint32_t curStepKb,
                                                     LocalTensor<typename Intf::SrcBT>& l0b, uint64_t kIdx)
 {
-    bool b1Flag = self->ctx.b1PingPongFlag_;
+    // bl1Pbuffer=1时始终用PING，不翻转
+    bool b1Flag = (self->ctx.tiling_->bl1Pbuffer > 1) ? self->ctx.b1PingPongFlag_ : true;
     event_t b1EventId = GetB1EventIdByFlag(b1Flag);
 
     if (unlikely(l0bKIdx == 0 &&
