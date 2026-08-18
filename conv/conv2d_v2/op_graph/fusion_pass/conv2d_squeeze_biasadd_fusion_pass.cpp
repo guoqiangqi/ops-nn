@@ -33,6 +33,7 @@ GNodePtr FindOutNodeByType(const GNode& node, const int32_t outputIndex, const A
 {
     for (auto& outPair : node.GetOutDataNodesAndPortIndexs(outputIndex)) {
         AscendString type;
+        FUSION_PASS_CHECK_NOLOG(outPair.first == nullptr, continue);
         FUSION_PASS_CHECK_NOLOG(outPair.first->GetType(type) != GRAPH_SUCCESS, continue);
         if (type == expectType) {
             return outPair.first;
@@ -213,6 +214,7 @@ Status Conv2DSqueezeBiasaddFusionPass::RelinkEdges(Graph& graph)
 
     auto consumers = biasaddNode->GetOutDataNodesAndPortIndexs(OUTPUT_INDEX);
     for (auto& [consumer, inPort] : consumers) {
+        FUSION_PASS_CHECK_NOLOG(consumer == nullptr, continue);
         FUSION_PASS_CHECK(graph.RemoveEdge(*biasaddNode, OUTPUT_INDEX, *consumer, inPort) != GRAPH_SUCCESS,
                           OP_LOGE(convDescInfo.nodeNameStr, "Remove biasadd-outnode edge failed."), return FAILED);
         FUSION_PASS_CHECK(graph.AddDataEdge(*squeezeNode, SQUEEZE_OUTPUT_INDEX, *consumer, inPort) != GRAPH_SUCCESS,

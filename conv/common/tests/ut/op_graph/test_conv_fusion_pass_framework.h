@@ -133,7 +133,7 @@ struct SocConfig {
 // ============================================================================
 
 struct NodeConfig {
-    NodeConfig(const std::string& nodeName = "") : name(nodeName) {}
+    explicit NodeConfig(const std::string& nodeName = "") : name(nodeName) {}
 
     NodeConfig& SetName(const std::string& nodeName)
     {
@@ -779,7 +779,7 @@ struct FilterBranchOptions {
 
 class TestGraph {
 public:
-    TestGraph(const std::string& name = "test_graph") : graphName(name), graphBuilder(name.c_str()) {}
+    explicit TestGraph(const std::string& name = "test_graph") : graphName(name), graphBuilder(name.c_str()) {}
 
     TestGraph& SetSoc(const SocConfig& socConfig)
     {
@@ -1025,8 +1025,9 @@ public:
         tensorDesc.SetDataType(dtype);
         tensorDesc.SetFormat(format);
         auto it = nodeMap.find(nodeName);
-
-        it->second.UpdateInputDesc(index, tensorDesc);
+        if (it != nodeMap.end()) {
+            it->second.UpdateInputDesc(index, tensorDesc);
+        }
     }
 
     void UpdateNodeOutputDesc(const std::string& nodeName, int32_t index, DataType dtype, Format format)
@@ -1035,8 +1036,9 @@ public:
         tensorDesc.SetDataType(dtype);
         tensorDesc.SetFormat(format);
         auto it = nodeMap.find(nodeName);
-
-        it->second.UpdateOutputDesc(index, tensorDesc);
+        if (it != nodeMap.end()) {
+            it->second.UpdateOutputDesc(index, tensorDesc);
+        }
     }
 
     void UpdateNodeInputDescEx(const std::string& nodeName, int32_t index, const TensorDesc& tensorDesc)
