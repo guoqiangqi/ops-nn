@@ -46,7 +46,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtOneCoreCompute0(
         outputGm[dstOffset] = updatesGm[startOffset + idx];
     }
     if (!valid) {
-        assert(indicesValue < 0 || indicesValue > axisBound);
+        assert(indicesValue >= 0 && indicesValue <= axisBound);
     }
 }
 
@@ -74,7 +74,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtOneCoreCompute1(
         outputGm[dstOffset] = updatesGm[startOffset + idx];
     }
     if (!valid) {
-        assert(indicesValue < 0 || indicesValue > axisBound);
+        assert(indicesValue >= 0 && indicesValue <= axisBound);
     }
 }
 
@@ -108,11 +108,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtOneCoreCompute2(
                              (uint32_t)indicesDim1Value * coefArr[7];
         outputGm[dstOffset] = updatesGm[startOffset + idx];
     }
-    if (validBatch) {
-        assert(indicesDim0Value < 0 || indicesDim0Value >= dim0Bound);
+    if (!validBatch) {
+        assert(indicesDim0Value >= 0 && indicesDim0Value < dim0Bound);
     }
-    if (validAxis) {
-        assert(indicesDim1Value < 0 || indicesDim1Value > axisBound);
+    if (!validAxis) {
+        assert(indicesDim1Value >= 0 && indicesDim1Value <= axisBound);
     }
 }
 
@@ -147,11 +147,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtOneCoreCompute3(
                             k * coefArr[6] + indicesDim1Value;
         outputGm[dstOffset] = updatesGm[startOffset + idx];
     }
-    if (validBatch) {
-        assert(indicesDim0Value < 0 || indicesDim0Value >= dim0Bound);
+    if (!validBatch) {
+        assert(indicesDim0Value >= 0 && indicesDim0Value < dim0Bound);
     }
-    if (validAxis) {
-        assert(indicesDim1Value < 0 || indicesDim1Value > axisBound);
+    if (!validAxis) {
+        assert(indicesDim1Value >= 0 && indicesDim1Value <= axisBound);
     }
 }
 
