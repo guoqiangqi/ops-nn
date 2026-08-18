@@ -653,7 +653,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 
 <!-- npu="950" id19 -->
 - <term>Ascend 950PR/Ascend 950DT</term>：
-  MM_MX_A8W4场景下，先调用`aclnnWeightQuantPreprocess`同步预处理weight和weightScale，再调用本接口完成矩阵乘。完整代码参见[test_aclnn_quant_matmul_weight_nz_a8w4_weight_preprocess.cpp](../examples/arch35/test_aclnn_quant_matmul_weight_nz_a8w4_weight_preprocess.cpp)。
+  MM_MX_A8W4场景下，先调用`aclnnWeightQuantPreprocess`同步预处理weight和weightScale，再调用本接口完成矩阵乘。
 
   ```cpp
   /**
