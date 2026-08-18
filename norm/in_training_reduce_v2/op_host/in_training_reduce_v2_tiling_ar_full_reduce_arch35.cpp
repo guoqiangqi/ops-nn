@@ -117,18 +117,30 @@ uint64_t INTrainingReduceV2ARFullReduceTiling::CalcSubRUbBytes(uint64_t rFactor,
     return inBytes + partialBytes + outBytes;
 }
 
-// Kernel sub-R 路径把 numN / numC / perCoreCnt 收窄成 uint32_t（见 ProcessSubR()），
-// 且 InTrainingReduceV2SubR::Process() 用 uint32 乘出 numN_ * numC_。收窄前 Host 必须证明
-// 这些值落在 32 位内，否则会静默截断成错误的行数，而不是报错。
-// 注意 numR 不在此列：分组折叠落地后 numR 全程 uint64，R 不再有 uint32 上限。
+// sub-R 路径专属的 N / C / N*C 容量闸（注意：仅本路径生效）。
+//
+// 生效范围：本函数只被 DoSubRTiling() 调用，而 DoSubRTiling() 只在 IsCapable() 判定
+//   cInner < 1（单行 R 全载放不下 UB）时进入。R 小走 full-load 路径时，N*C 不受任何约束。
+//
+// 不是 Kernel 收窄所迫：TilingData 及两条 Kernel 路径的 numN/numC/numR 现均为 64 位
+//   （sub_r.h 用 uint64_t，ar_full_reduce.h 用 int64_t），已无静默截断风险。
+//
+// 保留理由：撞上本闸需同时满足 R > 2.5e8（才会进 sub-R）且 N*C > 2^32，即总元素数 > 1e18，
+//   实际不可达。放行只会得到一条既跑不到、也无法验证的路径，故显式拒绝并由 UT 018 钉住。
+//
+// 与 canndev 的差异：canndev 对 N*C 与总元素数均无上限（其 para_check.check_shape 的
+//   max_size=SHAPE_SIZE_LIMIT 是死参数，函数体从未使用；实际只强制 rank<=8、单维<=2^63-1）。
+//   这是我们比 canndev 窄的一处约束，取舍理由如上。
 bool INTrainingReduceV2ARFullReduceTiling::CheckSubRNarrowable() const
 {
     constexpr uint64_t maxU32 = static_cast<uint64_t>(std::numeric_limits<uint32_t>::max());
     uint64_t numN = static_cast<uint64_t>(a1);
     uint64_t numC = static_cast<uint64_t>(a0);
     if (numN > maxU32 || numC > maxU32 || numC > maxU32 / numN) {
-        OP_LOGE(context_->GetNodeName(), "sub-R tiling requires N, C and N*C to fit in uint32: N=%lu C=%lu.", numN,
-                numC);
+        OP_LOGE(context_->GetNodeName(),
+                "N, C and N*C must not exceed UINT32_MAX (capacity gate, not a kernel width limit): "
+                "N=%lu C=%lu.",
+                numN, numC);
         return false;
     }
     return true;

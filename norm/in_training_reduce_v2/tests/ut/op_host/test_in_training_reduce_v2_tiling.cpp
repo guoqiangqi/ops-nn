@@ -402,7 +402,15 @@ TEST_F(INTrainingReduceV2TilingTest, tiling_ar_full_reduce_sub_r_r_far_over_uint
 }
 
 // ---------------------------------------------------------------------------
-// N*C 仍受 uint32 约束（Kernel 侧 numN/numC 收窄未放宽）：N*C 溢出 uint32 须拒绝。
+// sub-R 路径的 N*C 容量闸：N*C 溢出 uint32 须拒绝。
+// 生效范围仅限 sub-R —— CheckSubRNarrowable() 只被 DoSubRTiling() 调用，R 小走
+// full-load 路径时 N*C 不受任何约束（故本用例的 R 必须取大值才能触发）。
+// 这不是 Kernel 收窄造成的：TilingData 与两条 Kernel 路径的 numN/numC/numR 现已
+// 全部是 64 位（sub_r.h 的 uint64_t、ar_full_reduce.h 的 int64_t）。保留它是因为
+// 撞闸需同时满足 R > 2.5e8 且 N*C > 2^32，即总元素数 > 1e18，实际不可达；放行只会
+// 得到一条既跑不到也无法验证的路径。
+// 对比 canndev：canndev 对 N*C 与总元素数均无上限（para_check.check_shape 的
+// max_size=SHAPE_SIZE_LIMIT 是死参数，函数体从未使用；实际只强制 rank<=8、单维<=2^63-1）。
 // N=65536, C=65536 → N*C=2^32 > UINT32_MAX；R 取大值以确保走 sub-R 路径。
 // ---------------------------------------------------------------------------
 TEST_F(INTrainingReduceV2TilingTest, tiling_ar_full_reduce_sub_r_nc_over_uint32_rejected_018)
