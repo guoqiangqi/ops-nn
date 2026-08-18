@@ -130,9 +130,22 @@ TILING_DATA_FIELD_DEF(int32_t, pdxIsRequire);
 TILING_DATA_FIELD_DEF(int32_t, pdgammaIsRequire);
 TILING_DATA_FIELD_DEF(int32_t, pdbetaIsRequire);
 TILING_DATA_FIELD_DEF(float, epsilon);
+    // Transpose RegBase backward fields
+    TILING_DATA_FIELD_DEF(int64_t, transposeNfactorBlockAligned);
+    TILING_DATA_FIELD_DEF(int64_t, transposeMfactorBlockAligned);
+    TILING_DATA_FIELD_DEF(int64_t, transposeMAlign);
+    TILING_DATA_FIELD_DEF(int64_t, transposeBlockFormer);
+    TILING_DATA_FIELD_DEF(int64_t, transposeBlockTail);
+    TILING_DATA_FIELD_DEF(int64_t, transposeMLoopMain);
+    TILING_DATA_FIELD_DEF(int64_t, transposeMLoopTail);
+    TILING_DATA_FIELD_DEF(int64_t, transposeMTailMain);
+    TILING_DATA_FIELD_DEF(int64_t, transposeMTailTail);
+    TILING_DATA_FIELD_DEF(int64_t, transposeBlockDim);
+    TILING_DATA_FIELD_DEF(float, transposeCoefficient);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(LayerNormGrad_600, LayerNormGradTilingDataGroupedReduceBigM)
+REGISTER_TILING_DATA_CLASS(LayerNormGrad_800, LayerNormGradTilingDataGroupedReduceBigM)
 
 // LayerNormGradTilingDataGroupedReduceBigN
 BEGIN_TILING_DATA_DEF(LayerNormGradTilingDataGroupedReduceBigN)
@@ -194,7 +207,12 @@ enum class LNGDtypeKey : int {
     BFLOAT16_FLOAT = 5
 };
 
-enum class LNGTemplateKey : int { RECOMPUTE = 5, GROUPED_REDUCE_BIG_M = 6, GROUPED_REDUCE_BIG_N = 7 };
+enum class LNGTemplateKey : int {
+    RECOMPUTE = 5,
+    GROUPED_REDUCE_BIG_M = 6,
+    GROUPED_REDUCE_BIG_N = 7,
+    TRANSPOSE_REGBASE = 8
+};
 
 struct ParamsLayerNormGrad {
     uint32_t coreNum = 0;
@@ -293,6 +311,26 @@ public:
     explicit LayerNormGradGroupedReduceBigNTiling(gert::TilingContext* context) : LayerNormGradTilingBase(context) {}
     ~LayerNormGradGroupedReduceBigNTiling() override = default;
     LayerNormGradTilingDataGroupedReduceBigN td_;
+
+protected:
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+    uint64_t GetTilingKey() const override;
+
+private:
+    ge::graphStatus GammaBetaKernelTiling();
+    ge::graphStatus BackwardKernelTiling();
+};
+
+class LayerNormGradTransposeRegBaseTiling : public LayerNormGradTilingBase {
+public:
+    explicit LayerNormGradTransposeRegBaseTiling(gert::TilingContext* context)
+        : LayerNormGradTilingBase(context)
+    {}
+    ~LayerNormGradTransposeRegBaseTiling() override = default;
+    LayerNormGradTilingDataGroupedReduceBigM td_;
 
 protected:
     bool IsCapable() override;
