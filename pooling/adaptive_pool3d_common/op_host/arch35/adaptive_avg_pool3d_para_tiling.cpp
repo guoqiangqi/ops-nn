@@ -71,10 +71,9 @@ bool AdaptiveAvgPool3dParaPoolTiling::IsCapable()
     uint64_t kprod = avgComptuteInfo_.kernelDMax * avgComptuteInfo_.kernelHMax * avgComptuteInfo_.kernelWMax;
     bool isWOutDegenerateVectorized = input_.wOut == 1 && kprod >= avgComptuteInfo_.vfLen;
     bool isWiDataLenThreshold = (wiDataLen % avgComptuteInfo_.alignNum) > (avgComptuteInfo_.alignNum / DOUBLE);
-    ubUseEnough = ubUseEnough &&
-                  (isWiDataLenThreshold || isWOutDegenerateVectorized)
+    ubUseEnough = ubUseEnough && (isWiDataLenThreshold || isWOutDegenerateVectorized);
 
-                      bool isCapable = isKernelSizeMeet && isNcLenEnough && isUbSizeEnough && ubUseEnough;
+    bool isCapable = isKernelSizeMeet && isNcLenEnough && isUbSizeEnough && ubUseEnough;
     OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool3dParaPoolTiling IsCapable check: %s",
             isCapable ? "true" : "false");
     return isCapable;
