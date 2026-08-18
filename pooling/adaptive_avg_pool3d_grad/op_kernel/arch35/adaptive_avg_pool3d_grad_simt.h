@@ -35,6 +35,12 @@ constexpr static uint32_t MAGIC_OSIZE_D_IDX = 8;
 constexpr static uint32_t MAGIC_OSIZE_H_IDX = 10;
 constexpr static uint32_t MAGIC_OSIZE_W_IDX = 12;
 
+constexpr static uint32_t AXIS_D = 0;
+constexpr static uint32_t AXIS_H = 1;
+constexpr static uint32_t AXIS_W = 2;
+
+constexpr static int64_t CHANNEL_LAST_YES = 1;
+
 template <typename VALUE_T, typename OFFSET_T, int64_t CHANNEL_LAST, uint32_t THREADS>
 class AdaptiveAvgPool3dGradSimt {
 public:
@@ -283,13 +289,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSi
 
     DIV_T magicOsize = 0;
     DIV_T shiftOsize = 0;
-    if constexpr (AXIS == 0) {
+    if constexpr (AXIS == AXIS_D) {
         magicOsize = static_cast<DIV_T>(simtParams[MAGIC_OSIZE_D_IDX]);
         shiftOsize = static_cast<DIV_T>(simtParams[MAGIC_OSIZE_D_IDX + 1]);
-    } else if constexpr (AXIS == 1) {
+    } else if constexpr (AXIS == AXIS_H) {
         magicOsize = static_cast<DIV_T>(simtParams[MAGIC_OSIZE_H_IDX]);
         shiftOsize = static_cast<DIV_T>(simtParams[MAGIC_OSIZE_H_IDX + 1]);
-    } else {
+    } else if constexpr (AXIS == AXIS_W) {
         magicOsize = static_cast<DIV_T>(simtParams[MAGIC_OSIZE_W_IDX]);
         shiftOsize = static_cast<DIV_T>(simtParams[MAGIC_OSIZE_W_IDX + 1]);
     }
@@ -302,9 +308,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSi
     const DIV_T threadStride = static_cast<DIV_T>(gridDim.x) * static_cast<DIV_T>(blockDim.x);
 
     // 两个退化轴各只有一个输出点、覆盖整条输入轴，故感受野大小即输入轴长。
-    const DIV_T degSize = (AXIS == 0) ? (inH * inW) : ((AXIS == 1) ? (inD * inW) : (inD * inH));
-    const DIV_T outAxis = (AXIS == 0) ? outD : ((AXIS == 1) ? outH : outW);
-    const DIV_T outStride = (CHANNEL_LAST == 1) ? static_cast<DIV_T>(cDims) : static_cast<DIV_T>(1);
+    const DIV_T degSize = (AXIS == AXIS_D) ? (inH * inW) : ((AXIS == AXIS_H) ? (inD * inW) : (inD * inH));
+    const DIV_T outAxis = (AXIS == AXIS_D) ? outD : ((AXIS == AXIS_H) ? outH : outW);
+    const DIV_T outStride = (CHANNEL_LAST == CHANNEL_LAST_YES) ? static_cast<DIV_T>(cDims) : static_cast<DIV_T>(1);
     const DIV_T outBatch = outAxis * outStride;
 
     for (DIV_T index = threadStart; index < count; index += threadStride) {
@@ -312,7 +318,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSi
         DIV_T h = 0;
         DIV_T w = 0;
         INDEX_T base = 0;
-        if constexpr (CHANNEL_LAST == 1) {
+        if constexpr (CHANNEL_LAST == CHANNEL_LAST_YES) {
             const DIV_T t1 = Simt::UintDiv<DIV_T>(index, magicC, shiftC);
             const DIV_T c = index - t1 * static_cast<DIV_T>(cDims);
             const DIV_T t2 = Simt::UintDiv<DIV_T>(t1, magicInW, shiftInW);
@@ -335,15 +341,15 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSi
         DIV_T idx0 = 0;
         DIV_T idx1 = 0;
         DIV_T inAxis = 0;
-        if constexpr (AXIS == 0) {
+        if constexpr (AXIS == AXIS_D) {
             idx0 = StartIndexIn2Out<DIV_T>(d, outD, magicInD, shiftInD);
             idx1 = EndIndexIn2Out<DIV_T>(d, inD, outD, magicInD, shiftInD);
             inAxis = inD;
-        } else if constexpr (AXIS == 1) {
+        } else if constexpr (AXIS == AXIS_H) {
             idx0 = StartIndexIn2Out<DIV_T>(h, outH, magicInH, shiftInH);
             idx1 = EndIndexIn2Out<DIV_T>(h, inH, outH, magicInH, shiftInH);
             inAxis = inH;
-        } else {
+        } else if constexpr (AXIS == AXIS_W) {
             idx0 = StartIndexIn2Out<DIV_T>(w, outW, magicInW, shiftInW);
             idx1 = EndIndexIn2Out<DIV_T>(w, inW, outW, magicInW, shiftInW);
             inAxis = inW;
@@ -393,13 +399,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSi
     const DIV_T outHW = static_cast<DIV_T>(outH) * static_cast<DIV_T>(outW);
 
     // 归约轴的长度，以及其相邻输出点之间的间距。
-    const DIV_T inAxis = (AXIS == 0) ? inD : ((AXIS == 1) ? inH : inW);
-    const DIV_T outAxis = (AXIS == 0) ? outD : ((AXIS == 1) ? outH : outW);
-    const DIV_T outStride = (AXIS == 0) ? outHW : ((AXIS == 1) ? outW : static_cast<DIV_T>(1));
-    const DIV_T magicOsize = (AXIS == 0) ? magicOsizeD : ((AXIS == 1) ? magicOsizeH : magicOsizeW);
-    const DIV_T shiftOsize = (AXIS == 0) ? shiftOsizeD : ((AXIS == 1) ? shiftOsizeH : shiftOsizeW);
-    const DIV_T magicInAxis = (AXIS == 0) ? magicInD : ((AXIS == 1) ? magicInH : magicInW);
-    const DIV_T shiftInAxis = (AXIS == 0) ? shiftInD : ((AXIS == 1) ? shiftInH : shiftInW);
+    const DIV_T inAxis = (AXIS == AXIS_D) ? inD : ((AXIS == AXIS_H) ? inH : inW);
+    const DIV_T outAxis = (AXIS == AXIS_D) ? outD : ((AXIS == AXIS_H) ? outH : outW);
+    const DIV_T outStride = (AXIS == AXIS_D) ? outHW : ((AXIS == AXIS_H) ? outW : static_cast<DIV_T>(1));
+    const DIV_T magicOsize = (AXIS == AXIS_D) ? magicOsizeD : ((AXIS == AXIS_H) ? magicOsizeH : magicOsizeW);
+    const DIV_T shiftOsize = (AXIS == AXIS_D) ? shiftOsizeD : ((AXIS == AXIS_H) ? shiftOsizeH : shiftOsizeW);
+    const DIV_T magicInAxis = (AXIS == AXIS_D) ? magicInD : ((AXIS == AXIS_H) ? magicInH : magicInW);
+    const DIV_T shiftInAxis = (AXIS == AXIS_D) ? shiftInD : ((AXIS == AXIS_H) ? shiftInH : shiftInW);
 
     const DIV_T threadStart = static_cast<DIV_T>(blockIdx.x) * static_cast<DIV_T>(blockDim.x) +
                               static_cast<DIV_T>(threadIdx.x);
@@ -418,19 +424,19 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSi
         DIV_T ohFix = 0;
         DIV_T owFix = 0;
         DIV_T degK = 1;
-        if constexpr (AXIS != 0) {
+        if constexpr (AXIS != AXIS_D) {
             odFix = StartIndexIn2Out<DIV_T>(d, outD, magicInD, shiftInD);
             const DIV_T id0 = StartIndexOut2In<DIV_T>(odFix, inD, magicOsizeD, shiftOsizeD);
             const DIV_T id1 = EndIndexOut2In<DIV_T>(odFix, outD, inD, magicOsizeD, shiftOsizeD);
             degK *= (id1 - id0);
         }
-        if constexpr (AXIS != 1) {
+        if constexpr (AXIS != AXIS_H) {
             ohFix = StartIndexIn2Out<DIV_T>(h, outH, magicInH, shiftInH);
             const DIV_T ih0 = StartIndexOut2In<DIV_T>(ohFix, inH, magicOsizeH, shiftOsizeH);
             const DIV_T ih1 = EndIndexOut2In<DIV_T>(ohFix, outH, inH, magicOsizeH, shiftOsizeH);
             degK *= (ih1 - ih0);
         }
-        if constexpr (AXIS != 2) {
+        if constexpr (AXIS != AXIS_W) {
             owFix = StartIndexIn2Out<DIV_T>(w, outW, magicInW, shiftInW);
             const DIV_T iw0 = StartIndexOut2In<DIV_T>(owFix, inW, magicOsizeW, shiftOsizeW);
             const DIV_T iw1 = EndIndexOut2In<DIV_T>(owFix, outW, inW, magicOsizeW, shiftOsizeW);
@@ -442,7 +448,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void AdaptiveAvgPool3dGradSi
                              static_cast<INDEX_T>(odFix) * static_cast<INDEX_T>(outHW) +
                              static_cast<INDEX_T>(ohFix) * static_cast<INDEX_T>(outW) + static_cast<INDEX_T>(owFix);
 
-        const DIV_T iAxis = (AXIS == 0) ? d : ((AXIS == 1) ? h : w);
+        const DIV_T iAxis = (AXIS == AXIS_D) ? d : ((AXIS == AXIS_H) ? h : w);
         const DIV_T oStart = StartIndexIn2Out<DIV_T>(iAxis, outAxis, magicInAxis, shiftInAxis);
         const DIV_T oEnd = EndIndexIn2Out<DIV_T>(iAxis, inAxis, outAxis, magicInAxis, shiftInAxis);
 
@@ -469,28 +475,28 @@ __aicore__ inline void LaunchAdaptiveAvgPool3dGradSimtKernel(__ubuf__ OFFSET_T* 
 {
     if (outH == 1 && outW == 1) {
         // 输出轴长度为 1 时该轴只有一个输出点，两层循环退化，只剩 D 轴要遍历。
-        asc_vf_call<AdaptiveAvgPool3dGradSingleAxis<VALUE_T, OFFSET_T, CHANNEL_LAST, 0, THREADS>>(
+        asc_vf_call<AdaptiveAvgPool3dGradSingleAxis<VALUE_T, OFFSET_T, CHANNEL_LAST, AXIS_D, THREADS>>(
             dim3(THREADS), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
     } else if (outD == 1 && outW == 1) {
-        asc_vf_call<AdaptiveAvgPool3dGradSingleAxis<VALUE_T, OFFSET_T, CHANNEL_LAST, 1, THREADS>>(
+        asc_vf_call<AdaptiveAvgPool3dGradSingleAxis<VALUE_T, OFFSET_T, CHANNEL_LAST, AXIS_H, THREADS>>(
             dim3(THREADS), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
     } else if (outD == 1 && outH == 1) {
-        asc_vf_call<AdaptiveAvgPool3dGradSingleAxis<VALUE_T, OFFSET_T, CHANNEL_LAST, 2, THREADS>>(
+        asc_vf_call<AdaptiveAvgPool3dGradSingleAxis<VALUE_T, OFFSET_T, CHANNEL_LAST, AXIS_W, THREADS>>(
             dim3(THREADS), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
-    } else if constexpr (CHANNEL_LAST == 1) {
+    } else if constexpr (CHANNEL_LAST == CHANNEL_LAST_YES) {
         asc_vf_call<AdaptiveAvgPool3dGradNdhwc<VALUE_T, OFFSET_T, THREADS>>(
             dim3(THREADS), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
     } else if (outD > inD && outH <= inH && outW <= inW && inH % outH == 0 && inW % outW == 0) {
         // 只有 D 轴上采样需要归约；H、W 不放大且整除，每个输入点在这两轴上
         // 恰好落进一个输出窗口，故两层循环退化。整除不可放宽为 out <= in：
         // 如 inH=4、outH=3 时窗口为 [0,2)、[1,3)、[2,4)，输入点 1 跨了两个窗口。
-        asc_vf_call<AdaptiveAvgPool3dGradSingleReduce<VALUE_T, OFFSET_T, 0, THREADS>>(
+        asc_vf_call<AdaptiveAvgPool3dGradSingleReduce<VALUE_T, OFFSET_T, AXIS_D, THREADS>>(
             dim3(THREADS), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
     } else if (outH > inH && outD <= inD && outW <= inW && inD % outD == 0 && inW % outW == 0) {
-        asc_vf_call<AdaptiveAvgPool3dGradSingleReduce<VALUE_T, OFFSET_T, 1, THREADS>>(
+        asc_vf_call<AdaptiveAvgPool3dGradSingleReduce<VALUE_T, OFFSET_T, AXIS_H, THREADS>>(
             dim3(THREADS), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
     } else if (outW > inW && outD <= inD && outH <= inH && inD % outD == 0 && inH % outH == 0) {
-        asc_vf_call<AdaptiveAvgPool3dGradSingleReduce<VALUE_T, OFFSET_T, 2, THREADS>>(
+        asc_vf_call<AdaptiveAvgPool3dGradSingleReduce<VALUE_T, OFFSET_T, AXIS_W, THREADS>>(
             dim3(THREADS), simtParams, gradY, nDims, cDims, inD, inH, inW, outD, outH, outW, gradX);
     } else {
         asc_vf_call<AdaptiveAvgPool3dGradNcdhw<VALUE_T, OFFSET_T, THREADS>>(
