@@ -83,9 +83,9 @@ public:
     using NDLayout = AscendC::Layout<AscendC::Shape<int64_t, int64_t>, AscendC::Stride<int64_t, int64_t>>;
 
     // GM Tensor
-    AscendC::GlobalTensor<float> aGlobal_;
-    AscendC::GlobalTensor<float> bGlobal_;
-    AscendC::GlobalTensor<float> cGlobal_;
+    AscendC::GlobalTensor<half> aGlobal_;
+    AscendC::GlobalTensor<half> bGlobal_;
+    AscendC::GlobalTensor<half> cGlobal_;
     AscendC::GlobalTensor<float> biasGlobal_;
 
     // Shape
@@ -126,9 +126,9 @@ public:
         b_ = Get<MNK_B>(problemShape_);
 
         // Init GlobalTensor
-        aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(blockMmadParams_.aGmAddr));
-        bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(blockMmadParams_.bGmAddr));
-        cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(blockMmadParams_.cGmAddr));
+        aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(blockMmadParams_.aGmAddr));
+        bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(blockMmadParams_.bGmAddr));
+        cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ half*>(blockMmadParams_.cGmAddr));
         if (blockMmadParams_.biasGmAddr != nullptr) {
             hasBias_ = true;
             biasGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(blockMmadParams_.biasGmAddr));

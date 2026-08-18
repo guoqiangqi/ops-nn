@@ -37,9 +37,9 @@ bool MatMulV3ToMulTiling::IsCapable()
     if (args_.mValue != 1UL && args_.nValue != 1UL) {
         return false;
     }
-    if (args_.aDtypeSize != sizeof(float) || args_.bDtypeSize != sizeof(float)) {
-        return false;
-    }
+    // if (args_.aDtypeSize != sizeof(float) || args_.bDtypeSize != sizeof(float)) {
+    //     return false;
+    // }
     return true;
 }
 
