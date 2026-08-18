@@ -107,23 +107,31 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
     this->cinL1_ = AlignB(this->tiling_->kAL1 / this->tiling_->kernelHxkernelW, this->GK0);
     this->cinL1Blocks_ = CeilDiv(this->cinAligned_, this->cinL1_);
 
-    // Max HI rows required for any Ho chunk (FM partition window along H).
-    uint32_t maxHoRelEnd;
-    if constexpr (IsHwMode) {
-        maxHoRelEnd = this->hoL0_ - 1; // HW-mode: hoL0_ is a count of Ho rows.
-    } else {
-        maxHoRelEnd = (this->hoL0_ + this->tiling_->wout - 2) / this->tiling_->wout;
-    }
-    uint32_t maxHiL1 = maxHoRelEnd * this->tiling_->strideH + this->tiling_->dilationH * (this->tiling_->kh - 1) +
-                       this->tiling_->padTop + 1;
-    uint32_t hinFull = static_cast<uint32_t>(this->tiling_->hin) + this->tiling_->padTop + this->tiling_->padBottom;
-    if (maxHiL1 > hinFull) {
-        maxHiL1 = hinFull;
-    }
+    // // Max HI rows required for any Ho chunk (FM partition window along H).
+    // uint32_t maxHoRelEnd;
+    // if constexpr (IsHwMode) {
+    //     maxHoRelEnd = this->hoL0_ - 1; // HW-mode: hoL0_ is a count of Ho rows.
+    // } else {
+    //     maxHoRelEnd = (this->hoL0_ + this->tiling_->wout - 2) / this->tiling_->wout;
+    // }
+    // uint32_t maxHiL1 = maxHoRelEnd * this->tiling_->strideH + this->tiling_->dilationH * (this->tiling_->kh - 1) +
+    //                    this->tiling_->padTop + 1;
+    // uint32_t hinFull = static_cast<uint32_t>(this->tiling_->hin) + this->tiling_->padTop + this->tiling_->padBottom;
+    // if (maxHiL1 > hinFull) {
+    //     maxHiL1 = hinFull;
+    // }
 
-    this->al1ElemPerBuf_ = maxHiL1 * this->orgWin_ * this->cinL1_;
-    this->al1BufBytes_ = this->al1ElemPerBuf_ * sizeof(FmapType);
+    // this->al1ElemPerBuf_ = maxHiL1 * this->orgWin_ * this->cinL1_;
+    // this->al1BufBytes_ = this->al1ElemPerBuf_ * sizeof(FmapType);
 
+    uint32_t aL1SpaceSize = this->tiling_->aL1SpaceSize;
+    if ((this->tiling_->pBufferFlag & AL1_DB_IDX) >> AL1_DB_OFFSET) {
+        aL1SpaceSize *= DOUBLE_BUF;
+        aL1SpaceSize *= 2;
+
+    }
+    this->al1BufBytes_ = aL1SpaceSize;
+    this->al1ElemPerBuf_ = aL1SpaceSize / sizeof(FmapType);
     // L1 layout: [FM pingpong 2 bufs][Weight fullload][Bias][Scale0][ReluWeight0][Scale1][ReluWeight1]
     // Reuse SetupL1SplitLayout from parent (identical layout computation).
     this->SetupL1SplitLayout();
