@@ -79,6 +79,7 @@ public:
         evtSToV_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::S_V));
         evtVToMte2_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE2));
         evtMte2ToS_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE2_S));
+        evtSToMte2_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::S_MTE2));
         evtVToMte3_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE3));
         evtMte3ToV_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE3_V));
     }
@@ -183,6 +184,7 @@ private:
                         const uint64_t goRowBase = goPlaneBase + static_cast<uint64_t>(ho) * gradOutW;
 
                         Duplicate(expandRow, static_cast<T>(0), alignedExpandW);
+                        // Duplicate(V) 写 expandRow 之后，DataCopyPad(MTE2) 才能覆写 expandRow。
                         SetFlag<HardEvent::V_MTE2>(evtVToMte2_);
                         WaitFlag<HardEvent::V_MTE2>(evtVToMte2_);
 
@@ -192,7 +194,7 @@ private:
                         DataCopyPadExtParams<T> expandPad(true, 0, 0, static_cast<T>(0));
                         DataCopyPad<T>(expandRow, gradOutputGm[goRowBase], expandParams, expandPad);
 
-                        // expandRow 的消费者是标量 GetValue，必须用 MTE2->Scalar 栅栏
+                        // expandRow 的消费者是标量 GetValue，必须等 MTE2 写完成。
                         SetFlag<HardEvent::MTE2_S>(evtMte2ToS_);
                         WaitFlag<HardEvent::MTE2_S>(evtMte2ToS_);
 
@@ -202,7 +204,7 @@ private:
                             if (wv == 0.0f) continue;
 
                             Duplicate(prod, 0.0f, alignedWi);
-                            // 标量 SetValue 写 prod 前，先等向量 Duplicate 完成
+                            // 标量 SetValue 写 prod 前，先等向量 Duplicate 完成。
                             SetFlag<HardEvent::V_S>(evtVToS_);
                             WaitFlag<HardEvent::V_S>(evtVToS_);
 
@@ -215,20 +217,25 @@ private:
                                               static_cast<float>(expandRow.GetValue(static_cast<uint32_t>(wo))));
                             }
 
-                            // 标量 SetValue 写完后，才能让向量 Muls/Add 读 prod
+                            // 标量 SetValue 写完后，向量 Muls/Add 才能读 prod。
                             SetFlag<HardEvent::S_V>(evtSToV_);
                             WaitFlag<HardEvent::S_V>(evtSToV_);
 
                             Muls(prod, prod, wv, alignedWi);
                             Add(rowAcc, rowAcc, prod, alignedWi);
                         }
+
+                        // 本 dh 内对 expandRow 的标量读取完成后，下一 dh 的 Duplicate/DataCopyPad
+                        // 才能覆写 expandRow；否则会读到被清零/半写的数据。
+                        SetFlag<HardEvent::S_MTE2>(evtSToMte2_);
+                        WaitFlag<HardEvent::S_MTE2>(evtSToMte2_);
                     }
                 }
             }
         }
 
         // FP32 累加结果转回 FP16，再整体写回 GM
-        Cast(outH, rowAcc, RoundMode::CAST_NONE, alignedWi);
+        Cast(outH, rowAcc, RoundMode::CAST_RINT, alignedWi);
         SetFlag<HardEvent::V_MTE3>(evtVToMte3_);
         WaitFlag<HardEvent::V_MTE3>(evtVToMte3_);
 
@@ -238,7 +245,7 @@ private:
             DataCopyParams outParams(1, alignedOutBlocks, 0, 0);
             DataCopy(gradInputGm[rowBase], outH, outParams);
         }
-        // 尾块用标量回写：先保证 Cast 已把 outH 写完
+        // 尾块用标量回写：先保证 Cast 已把 outH 写完。
         SetFlag<HardEvent::V_S>(evtVToS_);
         WaitFlag<HardEvent::V_S>(evtVToS_);
         for (uint32_t wi = alignedOutElems; wi < gradInW; wi++) {
@@ -260,11 +267,14 @@ private:
         const uint64_t rowBase = (static_cast<uint64_t>(n) * gradInC + ci) * gradInD * gradInH * gradInW +
                                  static_cast<uint64_t>(diRow) * gradInH * gradInW +
                                  static_cast<uint64_t>(hi) * gradInW;
+        LocalTensor<float> rowAcc = tmpBufRowAcc.Get<float>();
+        LocalTensor<T> weightDilated = tmpBufWeightDilated.Get<T>();
+
+        // 标量兜底路径全程走标量队列，FP32 归约避免 FP16 逐项累加的精度饱和。
         for (uint32_t wi = 0; wi < gradInW; wi++) {
-            gradInputGm.SetValue(rowBase + wi, T(0));
+            rowAcc.SetValue(wi, 0.0f);
         }
 
-        LocalTensor<T> weightDilated = tmpBufWeightDilated.Get<T>();
         for (uint32_t co = 0; co < gradOutC; co++) {
             for (uint32_t doIdx = 0; doIdx < gradOutD; doIdx++) {
                 for (uint32_t dk = 0; dk < kernelD; dk++) {
@@ -311,13 +321,17 @@ private:
 
                                 const float gVal = static_cast<float>(
                                     gradOutputGm.GetValue(goRowBase + static_cast<uint32_t>(wo)));
-                                const float cur = static_cast<float>(gradInputGm.GetValue(rowBase + wi));
-                                gradInputGm.SetValue(rowBase + wi, T(cur + gVal * wv));
+                                rowAcc.SetValue(wi, rowAcc.GetValue(wi) + gVal * wv);
                             }
                         }
                     }
                 }
             }
+        }
+
+        // FP32 累加结果一次性转回 FP16 写回 GM。
+        for (uint32_t wi = 0; wi < gradInW; wi++) {
+            gradInputGm.SetValue(rowBase + wi, T(rowAcc.GetValue(wi)));
         }
     }
 
@@ -344,6 +358,7 @@ private:
     event_t evtSToV_;
     event_t evtVToMte2_;
     event_t evtMte2ToS_;
+    event_t evtSToMte2_;
     event_t evtVToMte3_;
     event_t evtMte3ToV_;
 
