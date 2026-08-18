@@ -34,7 +34,12 @@ static constexpr int64_t RATIO_THRES = 1;
 
 bool EmbeddingNoContiguousTiling::IsCapable()
 {
-    // TODO: 后续按芯片型号判断，当前临时返回false走连续SIMD测试
+    // 1、x and indices non-contiguous, y contiguous,
+    // x and indices dimNum is 2
+    if ((!IsContiguous(xShape_, xStride_) || !IsContiguous(indicesShape_, indicesStride_)) &&
+        xShape_.GetDimNum() == SUPPORT_DIM && indicesShape_.GetDimNum() == SUPPORT_DIM) {
+        return true;
+    }
     return false;
 }
 
@@ -261,12 +266,22 @@ void EmbeddingNoContiguousTiling::CalcuCore()
     lastCoreElements_ = ySize_ - perCoreElements_ * (usedCoreNum_ - 1);
 }
 
+bool EmbeddingNoContiguousTiling::IsPcieThrough()
+{
+    return true; // TODO: 待PCIe接口就绪后替换为context_->GetPcieThroughFlag()
+#ifdef METADEF_VERSION_NUM >= 90200000
+    return context_->GetPcieThroughFlag();
+#else
+    return false;
+#endif
+}
+
 bool EmbeddingNoContiguousTiling::IsSimdNoContiguous()
 {
-    // TODO: 后续按芯片型号判断，当前临时强制走SIMD测试
-    return true;
-    return innerSize_ * xDtypeSize_ >= SIMD_TWO_DIM_THRES &&
-           static_cast<int64_t>(indicesShape_.GetShapeSize()) >= RATIO_THRES;
+    if (IsPcieThrough()) {
+        return true;
+    }
+    return false;
 }
 
 void EmbeddingNoContiguousTiling::SimdCalcuCore()
@@ -372,16 +387,10 @@ void EmbeddingNoContiguousTiling::DumpTilingInfo()
 
 ge::graphStatus EmbeddingNoContiguousTiling::DoOpTiling()
 {
-    OP_LOGI(opName_, "NoContiguous DoOpTiling enter, xShape dimNum=%zu, indicesShape dimNum=%zu, yShape dimNum=%zu",
-            xShape_.GetDimNum(), indicesShape_.GetDimNum(), yShape_.GetDimNum());
     ge::graphStatus ret = CheckOutShape();
     if (ret != ge::GRAPH_SUCCESS) {
-        OP_LOGI(opName_, "NoContiguous CheckOutShape failed, ret=%d", ret);
         return ret;
     }
-    OP_LOGI(opName_, "NoContiguous xShape=[%ld,%ld] xStride=[%ld,%ld] indicesShape=[%ld,%ld] indicesStride=[%ld,%ld]",
-            xShape_.GetDim(0), xShape_.GetDim(1), xStride_[0], xStride_[1], indicesShape_.GetDim(0),
-            indicesShape_.GetDim(1), indicesStride_[0], indicesStride_[1]);
 
     xDim0Stride_ = static_cast<int64_t>(xStride_[0]);
     xDim1Stride_ = static_cast<int64_t>(xStride_[1]);
