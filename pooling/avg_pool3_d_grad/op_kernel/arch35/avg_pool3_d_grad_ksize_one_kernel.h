@@ -39,7 +39,7 @@ struct KsizeOneShapeInfo {
     uint32_t channel = 0;
 };
 
-template <typename T>
+template <typename T, bool IS_NCDHW>
 class AvgPool3DGradKsizeOne {
 public:
     __aicore__ inline AvgPool3DGradKsizeOne(TPipe* pipe, const AvgPool3DGradKsizeOneTilingData* __restrict tiling)
@@ -65,21 +65,25 @@ private:
     int64_t alignedCol_ = 1;
 };
 
-template <typename T>
-__aicore__ inline void AvgPool3DGradKsizeOne<T>::Init(GM_ADDR grads, GM_ADDR output)
+template <typename T, bool IS_NCDHW>
+__aicore__ inline void AvgPool3DGradKsizeOne<T, IS_NCDHW>::Init(GM_ADDR grads, GM_ADDR output)
 {
     gradGm_.SetGlobalBuffer((__gm__ T*)grads);
     yGm_.SetGlobalBuffer((__gm__ T*)output);
     pipe_->InitBuffer(inputQue_, BUFFER_NUM, tilingData_->inUbSize * sizeof(T));
     pipe_->InitBuffer(outputQue_, BUFFER_NUM, tilingData_->inUbSize * sizeof(T));
     pipe_->InitBuffer(zeroBuf_, ZERO_BUF_BYTES);
-    int64_t ubBlockNum = static_cast<int64_t>(platform::GetUbBlockSize() / sizeof(T));
-    alignedCol_ = ops::CeilAlign(tilingData_->channel, ubBlockNum);
+    if constexpr (IS_NCDHW) {
+        alignedCol_ = 1;
+    } else {
+        int64_t ubBlockNum = static_cast<int64_t>(platform::GetUbBlockSize() / sizeof(T));
+        alignedCol_ = ops::CeilAlign(tilingData_->channel, ubBlockNum);
+    }
     FillZeroBuffer();
 }
 
-template <typename T>
-__aicore__ inline void AvgPool3DGradKsizeOne<T>::FillZeroBuffer()
+template <typename T, bool IS_NCDHW>
+__aicore__ inline void AvgPool3DGradKsizeOne<T, IS_NCDHW>::FillZeroBuffer()
 {
     LocalTensor<T> zeroLocal = zeroBuf_.Get<T>();
     __local_mem__ T* zeroAddr = (__local_mem__ T*)zeroLocal.GetPhyAddr();
@@ -107,8 +111,8 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T>::FillZeroBuffer()
     WaitFlag<HardEvent::V_MTE3>(eventID);
 }
 
-template <typename T>
-__aicore__ inline void AvgPool3DGradKsizeOne<T>::ZeroOutput()
+template <typename T, bool IS_NCDHW>
+__aicore__ inline void AvgPool3DGradKsizeOne<T, IS_NCDHW>::ZeroOutput()
 {
     int64_t totalOutput = tilingData_->nOutDim * tilingData_->dOutDim * tilingData_->hOutDim * tilingData_->wOutDim *
                           tilingData_->channel;
@@ -141,8 +145,8 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T>::ZeroOutput()
     WaitFlag<HardEvent::MTE3_S>(eventID);
 }
 
-template <typename T>
-__aicore__ inline void AvgPool3DGradKsizeOne<T>::Process()
+template <typename T, bool IS_NCDHW>
+__aicore__ inline void AvgPool3DGradKsizeOne<T, IS_NCDHW>::Process()
 {
     ZeroOutput();
     SyncAll();
@@ -202,11 +206,12 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T>::Process()
     }
 }
 
-template <typename T>
-__aicore__ inline void AvgPool3DGradKsizeOne<T>::CopyInMultiRows(int64_t offset, const KsizeOneShapeInfo& inputInfo)
+template <typename T, bool IS_NCDHW>
+__aicore__ inline void AvgPool3DGradKsizeOne<T, IS_NCDHW>::CopyInMultiRows(int64_t offset,
+                                                                           const KsizeOneShapeInfo& inputInfo)
 {
     LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-    if (tilingData_->dataFormat == FORMAT_NCDHW) {
+    if constexpr (IS_NCDHW) {
         MultiCopyLoopInfo<DIGIT_FOUR> loopInfo;
         loopInfo.loopSize[ZERO] = inputInfo.width;
         loopInfo.loopSize[DIGIT_ONE] = inputInfo.height;
@@ -248,8 +253,9 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T>::CopyInMultiRows(int64_t offset,
     inputQue_.EnQue(xLocal);
 }
 
-template <typename T>
-__aicore__ inline void AvgPool3DGradKsizeOne<T>::CopyOutStrided(int64_t baseOffset, const KsizeOneShapeInfo& tileInfo)
+template <typename T, bool IS_NCDHW>
+__aicore__ inline void AvgPool3DGradKsizeOne<T, IS_NCDHW>::CopyOutStrided(int64_t baseOffset,
+                                                                          const KsizeOneShapeInfo& tileInfo)
 {
     LocalTensor<T> yLocal = outputQue_.DeQue<T>();
     int64_t channel = tilingData_->channel;
@@ -277,14 +283,36 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T>::CopyOutStrided(int64_t baseOffs
             for (uint32_t h = 0; h < tileInfo.height; h++) {
                 int64_t hDst = dDst + h * sH * hRowOut;
                 int64_t hSrc = dSrc + h * hRowUb;
-                for (uint32_t w = 0; w < tileInfo.width; w++) {
-                    DataCopyExtParams extParams;
-                    extParams.blockCount = 1;
-                    extParams.blockLen = static_cast<uint32_t>(channel * sizeof(T));
-                    extParams.srcStride = 0;
-                    extParams.dstStride = 0;
-                    extParams.rsv = 0;
-                    DataCopyPad<T>(yGm_[hDst + w * sW * channel], yLocal[hSrc + w * alignedCol_], extParams);
+                if constexpr (IS_NCDHW) {
+                    if (sW == 1) {
+                        DataCopyExtParams extParams;
+                        extParams.blockCount = 1;
+                        extParams.blockLen = static_cast<uint32_t>(tileInfo.width * sizeof(T));
+                        extParams.srcStride = 0;
+                        extParams.dstStride = 0;
+                        extParams.rsv = 0;
+                        DataCopyPad<T>(yGm_[hDst], yLocal[hSrc], extParams);
+                    } else {
+                        for (uint32_t w = 0; w < tileInfo.width; w++) {
+                            DataCopyExtParams extParams;
+                            extParams.blockCount = 1;
+                            extParams.blockLen = static_cast<uint32_t>(sizeof(T));
+                            extParams.srcStride = 0;
+                            extParams.dstStride = 0;
+                            extParams.rsv = 0;
+                            DataCopyPad<T>(yGm_[hDst + w * sW], yLocal[hSrc + w], extParams);
+                        }
+                    }
+                } else {
+                    for (uint32_t w = 0; w < tileInfo.width; w++) {
+                        DataCopyExtParams extParams;
+                        extParams.blockCount = 1;
+                        extParams.blockLen = static_cast<uint32_t>(channel * sizeof(T));
+                        extParams.srcStride = 0;
+                        extParams.dstStride = 0;
+                        extParams.rsv = 0;
+                        DataCopyPad<T>(yGm_[hDst + w * sW * channel], yLocal[hSrc + w * alignedCol_], extParams);
+                    }
                 }
             }
         }
@@ -292,8 +320,8 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T>::CopyOutStrided(int64_t baseOffs
     outputQue_.FreeTensor(yLocal);
 }
 
-template <typename T>
-__aicore__ inline void AvgPool3DGradKsizeOne<T>::ComputeAvg(uint32_t datalen)
+template <typename T, bool IS_NCDHW>
+__aicore__ inline void AvgPool3DGradKsizeOne<T, IS_NCDHW>::ComputeAvg(uint32_t datalen)
 {
     LocalTensor<T> yLocal = outputQue_.AllocTensor<T>();
     LocalTensor<T> xLocal = inputQue_.DeQue<T>();

@@ -37,7 +37,7 @@ __global__ __aicore__ void avg_pool3_d_grad(GM_ADDR orig_input_shape, GM_ADDR gr
     REGISTER_TILING_DEFAULT(AvgPool3DGradSimtTilingData);
     if constexpr (schMode == TPL_KSIZE_ONE_KERNEL) {
         GET_TILING_DATA_WITH_STRUCT(AvgPool3DGradKsizeOneTilingData, tilingData, tiling);
-        AvgPool3DGradKsizeOne<DTYPE_GRADS> op(&pipe, &tilingData);
+        AvgPool3DGradKsizeOne<DTYPE_GRADS, (format == TPL_NCDHW_FORMAT)> op(&pipe, &tilingData);
         op.Init(grads, output);
         op.Process();
     } else if constexpr (schMode == TPL_SIMT_KERNEL) {

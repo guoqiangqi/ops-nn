@@ -38,7 +38,11 @@ void AvgPool3DGradKsizeOneTiling::InitializationVars()
     availableUb_ = static_cast<int64_t>(ubSize - UB_RESERVED_SIZE) / inputData.dtypeSize;
     availableUb_ = availableUb_ / DOUBLE_BUFFER / COEXISTING_QUANTITY;
     availableUb_ -= oneBlockNum_;
-    alignedCol_ = Ops::Base::CeilAlign(inputData.channels, oneBlockNum_);
+    if (inputData.inputFormat == ge::Format::FORMAT_NCDHW) {
+        alignedCol_ = 1;
+    } else {
+        alignedCol_ = Ops::Base::CeilAlign(inputData.channels, oneBlockNum_);
+    }
     availableUb_ = availableUb_ / alignedCol_;
     if (inputData.inputFormat == ge::Format::FORMAT_NDHWC && inputData.channels != 1) {
         dataFormat_ = FORMAT_NDHWC;
