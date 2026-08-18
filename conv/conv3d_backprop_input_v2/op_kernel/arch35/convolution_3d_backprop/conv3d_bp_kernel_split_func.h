@@ -466,13 +466,7 @@ struct IterateAllForKernelSplit {
                         self->template VecPostProcess<sync>(output0, enAtomic);
                         using Intf1 = Convolution3DBackprop::Output1Intf<Intf>;
                         auto* self1 = reinterpret_cast<Intf1*>(self);
-                        auto scale0 = self->ctx.scaleGlobal_;
-                        auto scale0L1 = self->ctx.scaleL1Buf_;
-                        self->ctx.scaleGlobal_ = self->ctx.scale1Global_;
-                        self->ctx.scaleL1Buf_ = self->ctx.scale1L1Buf_;
                         Rearrange2Gm<Intf1>(self1, output1, enAtomic, false);
-                        self->ctx.scaleGlobal_ = scale0;
-                        self->ctx.scaleL1Buf_ = scale0L1;
                     }
                     CrossCoreVSeitCForKS<Intf>(self);
                 }
