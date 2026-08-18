@@ -113,12 +113,12 @@ static bool CheckTensorListDtype(const aclTensorList* list, const char* name, ge
         OP_CHECK_DTYPE_NOT_SUPPORT(tensor, DTYPE_SUPPORT_LIST, return false);
         if (tensor->GetDataType() != baseDtype) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s[%llu] dtype inconsistent, expected %s, actual %s.", name,
-                    static<unsigned long long>(i), op::ToString(baseDtype).GetString(),
+                    static_cast<unsigned long long>(i), op::ToString(baseDtype).GetString(),
                     op::ToString(tensor->GetDataType()).GetString());
             return false;
         }
         if (!IsFormatSupported(tensor, name)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s[%llu] format invalid", name, static<unsigned long long>(i));
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s[%llu] format invalid", name, static_cast<unsigned long long>(i));
             return false;
         }
     }
@@ -238,7 +238,7 @@ static bool CheckShapeValid(const aclTensor* input, const aclTensor* hx, const a
     for (int g = 0; g < GATE_LIST_COUNT; ++g) {
         if (gateLists[g]->Size() != expectedGateLen) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s list size mismatch, expected %llu, actual %llu.", gateNames[g],
-                    static<unsigned long long>(expectedGateLen), static<unsigned long long>(gateLists[g]->Size()));
+                    static_cast<unsigned long long>(expectedGateLen), static_cast<unsigned long long>(gateLists[g]->Size()));
             return false;
         }
         std::vector<int64_t> gateExpected = {T, B, H};
@@ -253,7 +253,7 @@ static bool CheckShapeValid(const aclTensor* input, const aclTensor* hx, const a
     uint64_t expectedParamsLen = static_cast<uint64_t>(paramsPerLayer * numLayers);
     if (params->Size() != expectedParamsLen) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "params list size mismatch, expected %llu, actual %llu.",
-                static<unsigned long long>(expectedParamsLen), static<unsigned long long>(params->Size()));
+                static_cast<unsigned long long>(expectedParamsLen), static_cast<unsigned long long>(params->Size()));
         return false;
     }
 
@@ -270,7 +270,7 @@ static bool CheckShapeValid(const aclTensor* input, const aclTensor* hx, const a
 
     if (dparamsOut->Size() != expectedParamsLen) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dparamsOut list size mismatch, expected %llu, actual %llu.",
-                static<unsigned long long>(expectedParamsLen), static<unsigned long long>(dparamsOut->Size()));
+                static_cast<unsigned long long>(expectedParamsLen), static_cast<unsigned long long>(dparamsOut->Size()));
         return false;
     }
 

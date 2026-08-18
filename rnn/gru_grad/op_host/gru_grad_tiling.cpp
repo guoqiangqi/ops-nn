@@ -185,7 +185,7 @@ bool GruGradTiling::ValidateInputShape(int index, const std::vector<int64_t>& ex
     if (!in)
         return false;
     auto s = in->GetStorageShape();
-    if (s.GetDimNum() != static<int64_t>(expected_dims.size()))
+    if (s.GetDimNum() != static_cast<int64_t>(expected_dims.size()))
         return false;
     for (size_t i = 0; i < expected_dims.size(); i++)
         if (expected_dims[i] != s.GetDim(i))
@@ -199,7 +199,7 @@ bool GruGradTiling::ValidateOutputShape(int index, const std::vector<int64_t>& e
     if (!out)
         return false;
     auto s = out->GetStorageShape();
-    if (s.GetDimNum() != static<int64_t>(expected_dims.size()))
+    if (s.GetDimNum() != static_cast<int64_t>(expected_dims.size()))
         return false;
     for (size_t i = 0; i < expected_dims.size(); i++)
         if (expected_dims[i] != s.GetDim(i))
