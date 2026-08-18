@@ -14,8 +14,8 @@
  * \file mvn_v2_proto.h
  * \brief
  */
-#ifndef OPS_NORM_MVN_V2_PROTO_H_
-#define OPS_NORM_MVN_V2_PROTO_H_
+#ifndef OPS_PROTO_DEF_MVNV2
+#define OPS_PROTO_DEF_MVNV2
 
 #include "graph/operator_reg.h"
 
@@ -43,4 +43,4 @@ REG_OP(MVNV2)
     .OP_END_FACTORY_REG(MVNV2)
 } // namespace ge
 
-#endif // OPS_NORM_MVN_V2_PROTO_H_
+#endif // OPS_PROTO_DEF_MVNV2
