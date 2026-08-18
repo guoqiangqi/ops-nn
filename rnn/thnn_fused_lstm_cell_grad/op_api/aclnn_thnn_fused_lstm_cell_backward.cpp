@@ -163,6 +163,9 @@ static bool CheckShapeValid(const aclTensor* gradHyOptional, const aclTensor* gr
 {
     OP_CHECK_WRONG_DIMENSION(gradHyOptional, DIM_TWO, return false);
     auto dhyShape = gradHyOptional->GetViewShape();
+    if (dhyShape.GetDimNum() < DIM_TWO) {
+        return false;
+    }
     int64_t hiddenSize = dhyShape[HIDDEN_DIM];
     int64_t batch = dhyShape[BATCH_DIM];
     CHECK_RET(hiddenSize > 0 && batch > 0, false);
