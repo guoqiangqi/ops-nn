@@ -9,6 +9,4 @@
 # ----------------------------------------------------------------------------
 
 
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR}
-    OPTYPE unique_with_counts_and_sorting ACLNNTYPE aclnn_exclude
-    DEPENDENCIES scatter_elements_v2 unique_consecutive)
+add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR})

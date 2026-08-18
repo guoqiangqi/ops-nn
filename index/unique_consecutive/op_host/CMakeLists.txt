@@ -8,5 +8,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE unique_consecutive ACLNNTYPE aclnn_exclude)
+add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR}
+    OPTYPE unique_consecutive ACLNNTYPE aclnn_exclude
+    DEPENDENCIES scatter_elements_v2 unique_with_counts_and_sorting)
 target_sources(${OPHOST_NAME}_tiling_obj PRIVATE unique_consecutive_def.cpp)
