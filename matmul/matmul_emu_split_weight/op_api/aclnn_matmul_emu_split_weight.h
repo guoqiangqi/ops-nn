@@ -21,14 +21,14 @@ extern "C" {
  * @brief matmulEmuSplitWeight算子的第一段接口，根据具体的计算流程，计算workspace大小。
  *
  * 算子功能：使用双路BF16 GEMM融合模拟FP32精度矩阵乘法。
- * 计算公式：y = X × W_high + w_low_scale × (X × W_low)
+ * 计算公式：y = X × wHigh + w_low_scale × (X × wLow)
  *
  * 转置属性 transpose_x / transpose_w 由调用方在传入前对 tensor 做 permute 处理，
  * aclnn 接口本身不接收转置属性。
  *
  * @param [in] x            激活矩阵，BF16，shape为[M,K]。
- * @param [in] w_high       高位权重，BF16，shape为[K,N]。
- * @param [in] w_low        低位残差权重，BF16，shape与w_high一致。
+ * @param [in] wHigh        高位权重，BF16，shape为[K,N]。
+ * @param [in] wLow         低位残差权重，BF16，shape与wHigh一致。
  * @param [out] y           输出矩阵，FP32，shape为[M,N]。
  * @param [in] wLowScale    缩放因子，仅支持1/256（0.00390625）。
  * @param [in] yDtype       输出数据类型，仅支持0（FP32）。
@@ -36,8 +36,8 @@ extern "C" {
  * @param [out] executor    返回op执行器，包含了算子计算流程。
  * @return aclnnStatus: 返回状态码
  */
-ACLNN_API aclnnStatus aclnnMatmulEmuSplitWeightGetWorkspaceSize(const aclTensor* x, const aclTensor* w_high,
-                                                                const aclTensor* w_low, const aclTensor* y,
+ACLNN_API aclnnStatus aclnnMatmulEmuSplitWeightGetWorkspaceSize(const aclTensor* x, const aclTensor* wHigh,
+                                                                const aclTensor* wLow, const aclTensor* y,
                                                                 float wLowScale, int8_t yDtype, uint64_t* workspaceSize,
                                                                 aclOpExecutor** executor);
 
