@@ -573,7 +573,7 @@ int main()
     void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     }
     // 调用aclnnFlatQuantV3第二段接口
     ret = aclnnFlatQuantV3(workspaceAddr, workspaceSize, executor, stream);
@@ -600,7 +600,7 @@ int main()
         LOG_PRINT("result[%ld] is: %f\n", i, quantScaleResultData[i]);
     }
 
-    // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+    // 6. 释放aclTensor，需要根据具体API的接口定义修改
     aclDestroyTensor(x);
     aclDestroyTensor(kroneckerP1);
     aclDestroyTensor(kroneckerP2);
