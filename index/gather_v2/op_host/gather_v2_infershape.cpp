@@ -218,7 +218,7 @@ IMPL_OP_INFERSHAPE(GatherV2)
     .InferShape(InferShapeForGatherV2)
     .InputsDataDependency({INPUT_IDX_AXIS})
 #ifdef METADEF_VERSION_NUM >= 90200000
-    .SupportPcieThrough()
+    .SetSupportPcieThrough()
 #endif
     ;
 IMPL_OP_INFERSHAPE(Gather).InferShape(InferShapeForGather);

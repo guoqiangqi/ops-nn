@@ -59,7 +59,7 @@ IMPL_OP(ScatterNdUpdate)
     .InferShape(InferShape4ScatterNdUpdate)
     .InferDataType(InferDataType4ScatterNdUpdate)
 #ifdef METADEF_VERSION_NUM >= 90200000
-    .SupportPcieThrough()
+    .SetSupportPcieThrough()
 #endif
     ;
 

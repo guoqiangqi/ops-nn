@@ -60,7 +60,7 @@ IMPL_OP(ScatterUpdate)
     .InferShape(InferShape4ScatterUpdate)
     .InferDataType(InferDataType4ScatterUpdate)
 #ifdef METADEF_VERSION_NUM >= 90200000
-    .SupportPcieThrough()
+    .SetSupportPcieThrough()
 #endif
     ;
 } // namespace ops
