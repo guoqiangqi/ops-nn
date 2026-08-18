@@ -35,12 +35,10 @@ constexpr static uint32_t MAGIC_OSIZE_D_IDX = 8;
 constexpr static uint32_t MAGIC_OSIZE_H_IDX = 10;
 constexpr static uint32_t MAGIC_OSIZE_W_IDX = 12;
 
-// 归约/变化的轴编码：单轴特化 kernel 用模板参数 AXIS 指示哪一维。
 constexpr static uint32_t AXIS_D = 0;
 constexpr static uint32_t AXIS_H = 1;
 constexpr static uint32_t AXIS_W = 2;
 
-// CHANNEL_LAST 模板参数取值：1 表示通道处于 W 之后（NDHWC/NCDHW 布排开关）。
 constexpr static int64_t CHANNEL_LAST_YES = 1;
 
 template <typename VALUE_T, typename OFFSET_T, int64_t CHANNEL_LAST, uint32_t THREADS>
