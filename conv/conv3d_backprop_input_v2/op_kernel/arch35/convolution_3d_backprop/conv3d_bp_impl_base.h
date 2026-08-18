@@ -158,7 +158,6 @@ public:
         DEFINE_STUCT_FIELD(bool, hasBias_);
         DEFINE_STUCT_FIELD(bool, computeBiasOnce_);
         DEFINE_STUCT_FIELD(bool, biasLoaded_);
-        DEFINE_STUCT_FIELD(bool, biasBtSynced_);
         DEFINE_STUCT_FIELD(bool, biasFreed_);
         DEFINE_STUCT_FIELD(uint8_t, isFirstIter_);
         DEFINE_STUCT_FIELD(uint8_t, l0PingPongFlag_);
