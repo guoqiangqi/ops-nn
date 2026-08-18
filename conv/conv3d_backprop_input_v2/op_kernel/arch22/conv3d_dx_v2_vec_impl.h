@@ -178,11 +178,11 @@ private:
                         SetFlag<HardEvent::V_MTE2>(0);
                         WaitFlag<HardEvent::V_MTE2>(0);
 
-                        DataCopyExtParams expandParams(static_cast<uint16_t>(gradOutW),
-                                                       static_cast<uint32_t>(sizeof(T)),
-                                                       0, static_cast<uint32_t>((strideW - 1) * sizeof(T)), 0);
+                        // 原始行整体载入 expandRow[0]：UB 基址天然 32B 对齐，
+                        // 避免 expandRow[uPadLDx] 非 32B 对齐触发 MTE 异常。
+                        DataCopyExtParams expandParams(1, static_cast<uint32_t>(gradOutW) * sizeof(T), 0, 0, 0);
                         DataCopyPadExtParams<T> expandPad(true, 0, 0, static_cast<T>(0));
-                        DataCopyPad<T>(expandRow[uPadLDx], gradOutputGm[goRowBase], expandParams, expandPad);
+                        DataCopyPad<T>(expandRow, gradOutputGm[goRowBase], expandParams, expandPad);
 
                         SetFlag<HardEvent::MTE2_V>(0);
                         WaitFlag<HardEvent::MTE2_V>(0);
@@ -191,14 +191,13 @@ private:
                             const T wv = weightDilated.GetValue(dh * alignedDilatedW + dw);
                             if (static_cast<float>(wv) == 0.0f) continue;
 
-                            const uint32_t srcStart = dw + expandShift;
-                            if (srcStart >= gradOutPadW) continue;
-                            uint32_t len = gradOutPadW - srcStart;
-                            if (len > gradInW) len = gradInW;
-
                             Duplicate(prod, static_cast<T>(0), alignedWi);
-                            for (uint32_t wi = 0; wi < len; wi++) {
-                                prod.SetValue(wi, expandRow.GetValue(srcStart + wi));
+                            for (uint32_t wi = 0; wi < gradInW; wi++) {
+                                const int32_t woRaw = static_cast<int32_t>(dw + wi) - padLDx;
+                                if (woRaw < 0 || woRaw % strideW != 0) continue;
+                                const int32_t wo = woRaw / strideW;
+                                if (wo >= static_cast<int32_t>(gradOutW)) continue;
+                                prod.SetValue(wi, expandRow.GetValue(static_cast<uint32_t>(wo)));
                             }
 
                             Muls(prod, prod, wv, alignedWi);
