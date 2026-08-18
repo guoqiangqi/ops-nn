@@ -182,7 +182,6 @@ bool BatchMatMulV3IterBatchBasicApiTiling::IsCapable()
             return false;
         }
     }
-    OP_LOGI(args_.opName, "Enter BatchMatmul basicapi iterbatch module.");
     return true;
 }
 
@@ -190,6 +189,7 @@ uint64_t BatchMatMulV3IterBatchBasicApiTiling::GetNumBlocks() const { return com
 
 ge::graphStatus BatchMatMulV3IterBatchBasicApiTiling::DoOpTiling()
 {
+    OP_LOGI(args_.opName, "Enter BatchMatmul basicapi iterbatch module.");
     constexpr uint64_t mmadCount = 8UL;            // cube count which will cause issuequene
     constexpr uint64_t fullCopySize = 64 * 1024UL; // datasize moving once which can use full of bandwith
     if (mmadCount * (alignMValue_ * alignKValue_ + alignKValue_ * alignNValue_) * args_.aDtypeSize > fullCopySize) {
