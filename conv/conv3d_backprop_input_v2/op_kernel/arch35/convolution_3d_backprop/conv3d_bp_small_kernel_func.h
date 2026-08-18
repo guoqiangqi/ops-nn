@@ -254,14 +254,14 @@ __aicore__ inline void LoadAL0(LocalTensor<dedyType>& a0, const LocalTensor<dedy
 }
 
 __aicore__ inline void LoadBL0(LocalTensor<filterType>& b0, const LocalTensor<filterType>& b1, uint32_t kOff,
-                               uint32_t curK, uint32_t curNAlign)
+                               uint32_t curK, uint32_t curNAlign, uint32_t nBlockIdx)
 {
     uint32_t blockBaseN = DivCeil(curNAlign, 16);
     uint32_t blockSize = tiling_->c0 << 4;
     LoadData2DParamsV2 params;
     params.ifTranspose = 0;
-    params.mStep = blockBaseN;
-    params.dstStride = blockBaseN;
+    params.mStep = 1;
+    params.dstStride = 1;
     if constexpr (filterFormat == FORMAT_FRACTAL_Z) {
         params.srcStride = static_cast<int32_t>(blockBaseN);
     } else {
@@ -281,12 +281,12 @@ __aicore__ inline void LoadBL0(LocalTensor<filterType>& b0, const LocalTensor<fi
         params.kStep = kStepEnd - kStepStart;
         params.kStartPosition = curHWkStart;
         if constexpr (filterFormat == FORMAT_FRACTAL_Z) {
-            params.mStartPosition = (kStepStart - curHWkStart) * blockBaseN;
+            params.mStartPosition = (kStepStart - curHWkStart) * blockBaseN + nBlockIdx;
         } else {
-            params.mStartPosition = (curHWkEnd - 1 - kStepStart) * blockBaseN;
+            params.mStartPosition = (curHWkEnd - 1 - kStepStart) * blockBaseN + nBlockIdx;
         }
         LoadData(b0[dstB2Offset], b1, params);
-        dstB2Offset += (kStepEnd - kStepStart) * blockBaseN * blockSize;
+        dstB2Offset += (kStepEnd - kStepStart) * blockSize;
     }
 }
 
