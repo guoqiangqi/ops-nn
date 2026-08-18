@@ -43,6 +43,8 @@ static ge::graphStatus InferShape4ThresholdGradV2D(gert::InferShapeContext* cont
         int64_t sd = (i < rn - sn) ? 1 : s->GetDim(i - (rn - sn));
         out->SetDim(i, gd > sd ? gd : sd);
     }
+    OP_LOGI(context->GetNodeName(), "[InferShape] output dimNum=%ld",
+            static_cast<int64_t>(out->GetDimNum()));
     return ge::GRAPH_SUCCESS;
 }
 

@@ -52,6 +52,8 @@ static ge::graphStatus InferShape4SmoothL1LossGrad(gert::InferShapeContext* cont
     // gradient.shape = predict.shape（无广播，OneInOneOutDynamicInfer）
     *gradientShape = *predictShape;
 
+    OP_LOGI(context->GetNodeName(), "[InferShape] output dimNum=%ld",
+            static_cast<int64_t>(gradientShape->GetDimNum()));
     return ge::GRAPH_SUCCESS;
 }
 

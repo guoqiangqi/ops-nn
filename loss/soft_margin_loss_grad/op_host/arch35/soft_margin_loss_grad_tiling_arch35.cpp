@@ -201,12 +201,17 @@ static ge::graphStatus DoTilingAndSet(gert::TilingContext* ctx, const std::vecto
         t->output_strides[0][d + delta] = os[d];
     }
     ctx->SetBlockDim(t->multicore.num_cores);
+    OP_LOGI(ctx->GetNodeName(), "[TilingData] split.axis=%ld, split.a_i=%ld, split.a_o=%ld, split.a_i_tail=%ld, multicore.num_cores=%ld, multicore.total_tiles=%ld, multicore.tiles_main=%ld, multicore.cores_tail=%ld, rank=%ld, per_buf_bytes=%ld, cof_is_mean=%ld, total_num=%ld, num_inputs=%ld, num_outputs=%ld",
+            t->split.axis, t->split.a_i, t->split.a_o, t->split.a_i_tail,
+            t->multicore.num_cores, t->multicore.total_tiles, t->multicore.tiles_main, t->multicore.cores_tail,
+            t->rank, t->per_buf_bytes, t->cof_is_mean, t->total_num, t->num_inputs, t->num_outputs);
     return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus SoftMarginLossGradTiling(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Start SoftMarginLossGradTiling.");
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     const auto* predictDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, predictDesc);
     const auto* labelDesc = context->GetInputDesc(1);

@@ -52,6 +52,8 @@ static ge::graphStatus InferShape4SoftMarginLossGrad(gert::InferShapeContext* co
         int64_t d = BroadcastDim(BroadcastDim(dimAt(s0, i, r), dimAt(s1, i, r)), dimAt(s2, i, r));
         out->SetDim(i, d);
     }
+    OP_LOGI(context->GetNodeName(), "[InferShape] output dimNum=%ld",
+            static_cast<int64_t>(out->GetDimNum()));
     return ge::GRAPH_SUCCESS;
 }
 
