@@ -16,7 +16,7 @@
 #include "../../../op_host/arch22/rotate_quant_tiling.h"
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
-#include "kernel_run_context_faker.h"
+#include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
