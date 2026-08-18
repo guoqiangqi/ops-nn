@@ -39,12 +39,12 @@ private:
     __aicore__ inline void CopyOut();
     __aicore__ inline void Compute(LocalTensor<computeType>& yLocal, int64_t argmaxNcActual, int64_t argmaxHActual,
                                    int64_t argmaxWActual, int64_t argmaxLoopIndex);
-    __aicore__ inline uint32_t ConvertIndexToUBIndex(int64_t indexValue);
+    __aicore__ inline int32_t ConvertIndexToUBIndex(int64_t indexValue);
     __aicore__ inline void ComputeActualOffset(int64_t loopIndex, int64_t& argmaxNcActual, int64_t& argmaxHActual,
                                                int64_t& argmaxWActual, int64_t& argmaxGmOffset, int64_t& argmaxNcIndex);
     __aicore__ inline void CopyInArgmaxGrad(int64_t& argmaxNcActual, int64_t& argmaxHActual, int64_t& argmaxWActual,
                                             int64_t& argmaxGmOffset);
-    __aicore__ inline uint32_t ConvertIndexToUBIndex(int64_t indexValue, int64_t innerNcIndex, int64_t argmaxLoopIndex);
+    __aicore__ inline int32_t ConvertIndexToUBIndex(int64_t indexValue, int64_t innerNcIndex, int64_t argmaxLoopIndex);
     __aicore__ inline void ComputeActualOffsetTail(int64_t loopIndex, int64_t& argmaxNcActual, int64_t& argmaxHActual,
                                                    int64_t& argmaxWActual, int64_t& argmaxGmOffset,
                                                    int64_t& argmaxNcIndex);
@@ -271,10 +271,18 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::CopyOut()
     int64_t wOutputAxisOffset = wAxisIndex_ * tilingData_.wOutputInner;
     int64_t outputGmOffset = highOutputAxisOffset + hOutputAxisOffset + wOutputAxisOffset;
 
-    DataCopyExtParams copyOutParamT1 = {
-        static_cast<uint16_t>(1), static_cast<uint32_t>(highAxisActual_ * hOutputActual_ * wOutputActual_ * sizeof(T1)),
-        static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
-    DataCopyPad(yGm_[outputGmOffset], yLocal, copyOutParamT1);
+    // yLocal 按 nc 主序排布（跨 nc 步长为 hOutputInner*wOutputInner），且每个 slice 内只有
+    // 头部 hOutputActual_*wOutputActual_ 个元素是有效数据；GM 侧每个 nc 平面步长为
+    // hOutput*wOutput。因此必须逐 slice 拷贝，不能整块连续拷贝，否则 tail/分带块会拷出
+    // slice 间的空洞并把数据错位写入相邻 nc 的 GM 区域。
+    const int64_t hwInner = tilingData_.hOutputInner * tilingData_.wOutputInner;
+    for (int64_t highIdx = 0; highIdx < highAxisActual_; ++highIdx) {
+        DataCopyExtParams copyOutParamT1 = {
+            static_cast<uint16_t>(1),
+            static_cast<uint32_t>(hOutputActual_ * wOutputActual_ * sizeof(T1)),
+            static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
+        DataCopyPad(yGm_[outputGmOffset + highIdx * outputPlaneSize], yLocal[highIdx * hwInner], copyOutParamT1);
+    }
     outputQue_.FreeTensor(yLocal);
 }
 template <typename T1, typename T2>
@@ -312,7 +320,7 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::Compute(LocalT
     return;
 }
 template <typename T1, typename T2>
-__aicore__ inline uint32_t MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::ConvertIndexToUBIndex(int64_t indexValue,
+__aicore__ inline int32_t MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::ConvertIndexToUBIndex(int64_t indexValue,
                                                                                             int64_t innerNcIndex,
                                                                                             int64_t argmaxLoopIndex)
 {
@@ -325,12 +333,15 @@ __aicore__ inline uint32_t MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::ConvertInd
     int64_t relativeHIndex = indexValue / tilingData_.wOutput;
     int64_t relativeWIndex = indexValue - relativeHIndex * tilingData_.wOutput;
 
-    if (relativeHIndex < curHStartIndex || relativeHIndex > curHEndIndex || relativeWIndex < curWStartIndex ||
-        relativeWIndex > curWEndIndex) {
+    if (relativeHIndex < curHStartIndex || relativeHIndex >= curHEndIndex || relativeWIndex < curWStartIndex ||
+        relativeWIndex >= curWEndIndex) {
         return INVALID_INDEX_VALUE;
     }
+    // Tail 块内层循环使用 Tail 分区（argmaxNcInnerTail/OuterTail），y 索引的跨 nc 步长必须与实际
+    // 使用的分区一致，否则会映射到错误的 nc 切片甚至超出 yLocal 缓冲区。
+    int64_t ncInnerStride = isTailBlock_ ? tilingData_.argmaxNcInnerTail : tilingData_.argmaxNcInner;
     int32_t ubIndex = (relativeHIndex - curHStartIndex) * wOutputActual_ + (relativeWIndex - curWStartIndex) +
-                      (argmaxLoopIndex * tilingData_.argmaxNcInner + innerNcIndex) * tilingData_.hOutputInner *
+                      (argmaxLoopIndex * ncInnerStride + innerNcIndex) * tilingData_.hOutputInner *
                           tilingData_.wOutputInner;
     return ubIndex;
 }
