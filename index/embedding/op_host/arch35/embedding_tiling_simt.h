@@ -29,6 +29,7 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "op_api/runtime2_util.h"
 #include "embedding_tiling_simd.h"
+#include "version/metadef_version.h"
 
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
@@ -89,6 +90,7 @@ private:
     int64_t XDtypeImprove();
     bool IsSimtTwoDim();
     bool IsSimdTwoDim();
+    bool IsPcieThrough();
     int64_t aivNum_;
     const char* opName_ = "";
     EmbeddingTilingDataSimtTwoDim simtTwoDimTilingData_;

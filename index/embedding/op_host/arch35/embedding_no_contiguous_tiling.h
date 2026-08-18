@@ -30,6 +30,7 @@
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "error_util.h"
 #include "op_common/op_host/util/platform_util.h"
+#include "version/metadef_version.h"
 
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
@@ -113,6 +114,7 @@ private:
     void CalcuCore();
     void SimdCalcuCore();
     bool IsSimdNoContiguous();
+    bool IsPcieThrough();
     void SetSimdTilingData();
     void ShowSimdTilingData();
     bool IsContiguous(const gert::Shape& xShape, const gert::Stride& xStride);

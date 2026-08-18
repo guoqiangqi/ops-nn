@@ -64,7 +64,7 @@ __aicore__ inline INDICES_T EmbeddingSimdNoContiguous<INDICES_T>::GetIndex(int64
                                                                              endIdx - gatherIdx;
         this->indicesOffsetBase_ = gatherIdx;
         this->curIndexSize_ = copyLen;
-        LocalTensor<INDICES_T> tmpLocal = this->indexBuf_.Get<INDICES_T>();
+        LocalTensor<INDICES_T> tmpLocal = this->indexBuf_.template Get<INDICES_T>();
         if (tilingData_->indicesDim0Stride == tilingData_->indicesDim1Size && tilingData_->indicesDim1Stride == 1) {
             this->CopyInContiguous(tmpLocal, this->indicesGm_, this->indicesOffsetBase_, 1, copyLen);
         } else if (tilingData_->indicesDim1Stride == 1) {
@@ -97,7 +97,7 @@ __aicore__ inline INDICES_T EmbeddingSimdNoContiguous<INDICES_T>::GetIndex(int64
         SetFlag<HardEvent::MTE2_S>(eventIdMTE2toS);
         WaitFlag<HardEvent::MTE2_S>(eventIdMTE2toS);
     }
-    LocalTensor<INDICES_T> indexLocal = this->indexBuf_.Get<INDICES_T>();
+    LocalTensor<INDICES_T> indexLocal = this->indexBuf_.template Get<INDICES_T>();
     return indexLocal.GetValue(gatherIdx - this->indicesOffsetBase_);
 }
 
@@ -115,7 +115,7 @@ __aicore__ inline void EmbeddingSimdNoContiguous<INDICES_T>::NoSplitColProcess(i
     for (int64_t i = 0; i < loopNum; i++) {
         int64_t rows = (i == loopNum - 1) ? (currentCoreElements - i * onceMaxRows) : onceMaxRows;
         int64_t cols = tilingData_->innerSize;
-        LocalTensor<int8_t> xLocal = this->inQueue_.AllocTensor<int8_t>();
+        LocalTensor<int8_t> xLocal = this->inQueue_.template AllocTensor<int8_t>();
         event_t eventIdMTE3toV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
         SetFlag<HardEvent::MTE3_V>(eventIdMTE3toV);
         WaitFlag<HardEvent::MTE3_V>(eventIdMTE3toV);
@@ -128,15 +128,15 @@ __aicore__ inline void EmbeddingSimdNoContiguous<INDICES_T>::NoSplitColProcess(i
                     this->CopyInContiguous(xLocal[j * colsAlign], this->xGm_, xBaseOffset, 1,
                                            tilingData_->innerSize * tilingData_->dtypeSize);
                 } else {
-                    this->CopyInNoContiguous<int8_t>(xLocal[j * colsAlign], this->xGm_, xBaseOffset,
-                                                     tilingData_->innerSize, tilingData_->dtypeSize,
-                                                     (tilingData_->xDim1Stride - 1) * tilingData_->dtypeSize);
+                    this->template CopyInNoContiguous<int8_t>(xLocal[j * colsAlign], this->xGm_, xBaseOffset,
+                                                              tilingData_->innerSize, tilingData_->dtypeSize,
+                                                              (tilingData_->xDim1Stride - 1) * tilingData_->dtypeSize);
                 }
             } else {
                 Duplicate<int8_t>(xLocal[j * colsAlign], 0, tilingData_->innerSize * tilingData_->dtypeSize);
             }
         }
-        this->inQueue_.EnQue<int8_t>(xLocal);
+        this->inQueue_.template EnQue<int8_t>(xLocal);
         int64_t yOffset = (yStart + i * onceMaxRows) * tilingData_->innerSize * tilingData_->dtypeSize;
         this->CopyOut(yOffset, rows, cols * tilingData_->dtypeSize);
     }
@@ -157,7 +157,7 @@ __aicore__ inline void EmbeddingSimdNoContiguous<INDICES_T>::SplitColProcess(int
         for (int64_t j = 0; j < loopSize; j++) {
             int64_t cols = (j == loopSize - 1) ? (tilingData_->innerSize - j * tilingData_->maxElement) :
                                                  tilingData_->maxElement;
-            LocalTensor<int8_t> xLocal = this->inQueue_.AllocTensor<int8_t>();
+            LocalTensor<int8_t> xLocal = this->inQueue_.template AllocTensor<int8_t>();
             if (likely(index >= 0 && index < tilingData_->gatherDimSize)) {
                 if (tilingData_->xDim1Stride == 1) {
                     int64_t offset = xBaseOffset + j * tilingData_->maxElement * tilingData_->dtypeSize;
@@ -165,8 +165,9 @@ __aicore__ inline void EmbeddingSimdNoContiguous<INDICES_T>::SplitColProcess(int
                 } else {
                     int64_t elemOffset = xBaseOffset + j * tilingData_->maxElement * tilingData_->xDim1Stride *
                                                            tilingData_->dtypeSize;
-                    this->CopyInNoContiguous<int8_t>(xLocal[0], this->xGm_, elemOffset, cols, tilingData_->dtypeSize,
-                                                     (tilingData_->xDim1Stride - 1) * tilingData_->dtypeSize);
+                    this->template CopyInNoContiguous<int8_t>(xLocal[0], this->xGm_, elemOffset, cols,
+                                                              tilingData_->dtypeSize,
+                                                              (tilingData_->xDim1Stride - 1) * tilingData_->dtypeSize);
                 }
             } else {
                 event_t eventIdMTE3toV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
@@ -174,7 +175,7 @@ __aicore__ inline void EmbeddingSimdNoContiguous<INDICES_T>::SplitColProcess(int
                 WaitFlag<HardEvent::MTE3_V>(eventIdMTE3toV);
                 Duplicate<int8_t>(xLocal[0], 0, cols * tilingData_->dtypeSize);
             }
-            this->inQueue_.EnQue<int8_t>(xLocal);
+            this->inQueue_.template EnQue<int8_t>(xLocal);
             int64_t yOffset = (yIndex + j * tilingData_->maxElement) * tilingData_->dtypeSize;
             this->CopyOut(yOffset, 1, cols * tilingData_->dtypeSize);
         }
