@@ -18,8 +18,8 @@
  *
  * 算子注册名 ActULQClampMinGrad（ULQ 全大写，兼容 MindSpore GEIR）。
  */
-#ifndef OPS_OP_PROTO_INC_ACT_ULQ_CLAMP_MAX_GRAD_H_
-#define OPS_OP_PROTO_INC_ACT_ULQ_CLAMP_MAX_GRAD_H_
+#ifndef OPS_OP_PROTO_INC_ACT_ULQ_CLAMP_MIN_GRAD_H_
+#define OPS_OP_PROTO_INC_ACT_ULQ_CLAMP_MIN_GRAD_H_
 
 #include "graph/operator_reg.h"
 #include "graph/types.h"
