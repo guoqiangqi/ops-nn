@@ -420,3 +420,29 @@ TEST_F(INTrainingReduceV2TilingTest, tiling_ar_full_reduce_sub_r_nc_over_uint32_
     uint64_t key = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_ND);
     ASSERT_EQ(key, UINT64_MAX);
 }
+
+// ---------------------------------------------------------------------------
+// N*C 溢出 uint32 但 R 很小：走 full-load 路径，必须被接受。
+// 与 018 成对，共同界定容量闸的生效范围 —— CheckSubRNarrowable() 只被
+// DoSubRTiling() 调用，而 IsCapable() 仅在 cInner < 1（单行 R 全载放不下 UB）
+// 时才进 DoSubRTiling()。本例 N=65536, C=65536（N*C=2^32 > UINT32_MAX）、R=4：
+//   rAlign = CeilAlign(4*4, 32)/4 = 8
+//   cInner = (245760-512) / (8*4*2 + 4*2*2 + 32*2) = 245248/144 = 1703 >= 1
+// 故走 full-load，N*C 不受任何约束。tiling 全程 64 位，无截断。
+// ---------------------------------------------------------------------------
+TEST_F(INTrainingReduceV2TilingTest, tiling_ar_full_reduce_nc_over_uint32_small_r_accepted_019)
+{
+    gert::StorageShape x_shape = {{65536, 65536, 4}, {65536, 65536, 4}};
+    gert::StorageShape out_shape = {{65536, 65536, 1}, {65536, 65536, 1}};
+    INTrainingReduceV2ARFullReduceTilingData td{};
+    uint64_t key = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_ND, &td);
+    ASSERT_NE(key, UINT64_MAX);
+    // 走 full-load，不是 sub-R
+    ASSERT_EQ(td.isSubRTiling, 0U);
+    // N / C / R 原样下发，未被收窄
+    ASSERT_EQ(td.numN, 65536UL);
+    ASSERT_EQ(td.numC, 65536UL);
+    ASSERT_EQ(td.numR, 4UL);
+    // N*C 用 64 位乘出来仍然正确（32 位会回绕成 0）
+    ASSERT_EQ(td.numN * td.numC, 4294967296UL);
+}
