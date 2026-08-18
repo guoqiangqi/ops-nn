@@ -113,6 +113,7 @@ private:
     void CalcuCore();
     void SimdCalcuCore();
     bool IsSimdNoContiguous();
+    bool IsPcieThrough();
     void SetSimdTilingData();
     void ShowSimdTilingData();
     bool IsContiguous(const gert::Shape& xShape, const gert::Stride& xStride);
