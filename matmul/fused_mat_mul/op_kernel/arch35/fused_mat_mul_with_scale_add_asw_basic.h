@@ -22,14 +22,15 @@
 
 namespace FusedMatMulAdvanced {
 
-constexpr uint64_t FMM_SCALE_ADD_SPLIT_M_THRESHOLD = 16UL;
-
 template <typename ElementType>
 __aicore__ inline void FusedMatMulWithScaleAddAswBasicKernel(GM_ADDR x1Gm, GM_ADDR x2Gm, GM_ADDR x3Gm, GM_ADDR yGm,
                                                              GM_ADDR workspaceGm,
                                                              const FusedMatMulWithScaleAddTilingData& tilingData)
 {
     using AccType = float;
+    static constexpr bool enable2UB = AscendC::IsSameType<AccType, float>::value;
+    // x3/output reuse the UB space after the FP32 accumulator, so accumulator UB ping-pong stays disabled.
+    static constexpr uint8_t singleUbBuffer = 1U;
     using Layout = AscendC::Te::NDExtLayoutPtn;
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
     using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockFixpipeOpti<Blaze::Gemm::ND_ALIG_1V2_FIXPIPE, 0,
@@ -44,13 +45,12 @@ __aicore__ inline void FusedMatMulWithScaleAddAswBasicKernel(GM_ADDR x1Gm, GM_AD
 
     const auto& matmulTiling = tilingData.matMulTilingData;
     const auto& matmulBaseTiling = matmulTiling.matMulTilingData;
-    const uint64_t splitM = matmulBaseTiling.m >= FMM_SCALE_ADD_SPLIT_M_THRESHOLD ? 1UL : 0UL;
 
     KernelParams params = {
         {matmulBaseTiling.m, matmulBaseTiling.n, matmulBaseTiling.k, matmulTiling.batchDimAll},
         {x1Gm, x2Gm, nullptr, nullptr, nullptr, workspaceGm, matmulBaseTiling.k, matmulBaseTiling.mL1,
          matmulBaseTiling.nL1, matmulBaseTiling.kL1, matmulBaseTiling.baseM, matmulBaseTiling.baseN,
-         matmulBaseTiling.baseK, matmulBaseTiling.l1BufferNum, matmulBaseTiling.l0cDB, splitM, 1},
+         matmulBaseTiling.baseK, matmulBaseTiling.l1BufferNum, matmulBaseTiling.l0cDB, enable2UB, singleUbBuffer},
         {x3Gm, yGm, tilingData.alpha, tilingData.beta},
         {matmulBaseTiling.mL1, matmulBaseTiling.nL1, matmulBaseTiling.kL1, matmulBaseTiling.baseM,
          matmulBaseTiling.baseN, matmulBaseTiling.baseK, matmulBaseTiling.mTailCnt, matmulBaseTiling.nTailCnt,
