@@ -78,6 +78,7 @@ protected:
     ge::graphStatus InstantiateTilingData();
     void AnalyseSlidingWinInfo();
     void CalcBasicBlock();
+    bool IsFixpipeBound() const;
     uint64_t GetShapeWithDataType(uint64_t shapeSize, ge::DataType dtype) const;
     uint64_t GetSizeWithDataType(uint64_t shapeSize, ge::DataType dtype) const;
     void CalcTailBasicBlock();

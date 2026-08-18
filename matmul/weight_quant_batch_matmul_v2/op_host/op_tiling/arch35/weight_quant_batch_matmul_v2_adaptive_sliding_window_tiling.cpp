@@ -15,9 +15,12 @@
 
 #include "weight_quant_batch_matmul_v2_adaptive_sliding_window_tiling.h"
 
+#include <cstdlib>
+
 #include "../weight_quant_batch_matmul_v2_tiling_key.h"
 #include "matmul/weight_quant_batch_matmul_v2/op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_data.h"
 #include "matmul/common/op_host/math_util.h"
+#include "platform/platform_infos_def.h"
 #include "../../../op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_key.h"
 
 using namespace platform_ascendc;
@@ -31,6 +34,7 @@ constexpr uint64_t CUBE_REDUCE_BLOCK = 32;
 constexpr uint32_t BASIC_BLOCK_SIZE_128 = 128;
 constexpr uint32_t BASIC_BLOCK_SIZE_256 = 256;
 constexpr uint32_t BASIC_BLOCK_SIZE_512 = 512;
+constexpr uint32_t FIXP_BASE_N_ALIGN_BYTE = 256; // fixpipe bound场景下baseN的搬出对齐粒度（字节）
 constexpr uint32_t NUM_HALF = 2;
 constexpr uint32_t DB_SIZE = 2;
 constexpr uint32_t DATA_SIZE_L0C = 4;
@@ -106,6 +110,16 @@ void WeightQuantBatchMatmulV2TilingASW::CalcBasicBlock()
                              ops::CeilAlign(adaptiveWin_.baseN, CUBE_BLOCK) :
                              ops::CeilAlign(adaptiveWin_.baseN,
                                             GetShapeWithDataType(L1_ALIGN_SIZE, matmulInfoPtr_->bDtype));
+    // fixpipe bound对齐要求（参考batch_mat_mul_v3 asw_basic tiling）：fixpipe bound场景下
+    // baseN需按256B对齐（对齐单元按输出dtype折算），以发挥搬出带宽；
+    // 上限取256（受antiQuant scale table容量约束）且不超过实际N的16对齐值
+    if (IsFixpipeBound()) {
+        uint64_t fixpAlignUnit = GetShapeWithDataType(FIXP_BASE_N_ALIGN_BYTE, matmulInfoPtr_->cDtype);
+        adaptiveWin_.baseN =
+            std::min(std::min(ops::CeilAlign(adaptiveWin_.baseN, fixpAlignUnit),
+                              ops::CeilAlign(matmulInfoPtr_->nSize, CUBE_BLOCK)),
+                     static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
+    }
 
     uint64_t minBaseK = std::min(
         std::min(GetShapeWithDataType(static_cast<uint64_t>(BASIC_BLOCK_SIZE_128), matmulInfoPtr_->aDtype),
@@ -115,6 +129,29 @@ void WeightQuantBatchMatmulV2TilingASW::CalcBasicBlock()
         static_cast<uint64_t>(GetShapeWithDataType(CUBE_REDUCE_BLOCK, matmulInfoPtr_->aDtype)),
         static_cast<uint64_t>(GetShapeWithDataType(CUBE_REDUCE_BLOCK, matmulInfoPtr_->bDtype)));
     adaptiveWin_.baseK = ops::CeilAlign(minBaseK, maxAlignSize);
+}
+
+bool WeightQuantBatchMatmulV2TilingASW::IsFixpipeBound() const
+{
+    // 与batch_mat_mul_v3 asw_basic tiling的fixpipe bound判定保持一致：
+    // fixpBoundEdge = M * N * hbmBW / ((M + N) * l2BW)，kSize小于该边界时fixpipe搬出成为瓶颈；
+    // hbmBW = freq * coreCnt * ddrRate / 1024、l2BW = freq * coreCnt * l2Rate / 1024，
+    // 频率与核数项在比值中抵消，故直接按ddr_rate / l2_rate折算
+    fe::PlatFormInfos* platformInfo = context_->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        return false;
+    }
+    // 31/100: 取不到平台信息时的默认值，与matmul_v3_tiling_helper.cpp保持一致
+    std::string ddrRateStr = "31";
+    std::string l2RateStr = "100";
+    platformInfo->GetPlatformRes("AICoreMemoryRates", "ddr_rate", ddrRateStr);
+    platformInfo->GetPlatformRes("AICoreMemoryRates", "l2_rate", l2RateStr);
+    double ddrRate = std::max(std::atof(ddrRateStr.c_str()), 1.0);
+    double l2Rate = std::max(std::atof(l2RateStr.c_str()), 1.0);
+    double mValue = static_cast<double>(matmulInfoPtr_->mSize);
+    double nValue = static_cast<double>(matmulInfoPtr_->nSize);
+    double fixpBoundEdge = (mValue * nValue * ddrRate) / ((mValue + nValue) * l2Rate);
+    return static_cast<double>(matmulInfoPtr_->kSize) < fixpBoundEdge;
 }
 
 uint64_t WeightQuantBatchMatmulV2TilingASW::GetShapeWithDataType(uint64_t shapeSize, ge::DataType dtype) const
@@ -235,12 +272,13 @@ void WeightQuantBatchMatmulV2TilingASW::CalL1Tiling()
 void WeightQuantBatchMatmulV2TilingASW::CalL1TilingDepth(uint64_t leftL1Size)
 {
     // depthA1/B1恒>=2, 证明如下：
-    // 已知baseM/N/K <= 128, sizeof(x1Dtype) <= 2, sizeof(x2Dtype) <=1
-    // 则baseM * baseK * sizeof(x1Dtype) <= 32K, baseN * baseK * sizeof(x2Dtype) <= 16K
-    // 又因为 L1 bias和scale所需最大空间分别是baseN * sizeof(biasDtype) = 0.5K, baseN * sizeof(scaleDtype) = 1K
+    // 已知baseM <= 128, baseN <= 256(fixpipe bound场景由128对齐放大), baseK <= 128,
+    // sizeof(x1Dtype) <= 2, sizeof(x2Dtype) <=1
+    // 则baseM * baseK * sizeof(x1Dtype) <= 32K, baseN * baseK * sizeof(x2Dtype) <= 32K
+    // 又因为 L1 bias和scale所需最大空间分别是baseN * sizeof(biasDtype) = 1K, baseN * sizeof(scaleDtype) = 2K
     // 所以depth >= (L1Size - bias最大空间 - scale最大空间） / NUM_HALF / max(左基本块最大空间, 右基本块最大空间)
-    //           >=  (L1Size - 1.5K - 1K) / 2 / max(32K, 16K)
-    // 进一步计算，只要L1Size >= 129.5K, 则 depthA1/B1恒>=2，硬件规格显然满足
+    //           >=  (L1Size - 1K - 2K) / 2 / max(32K, 32K)
+    // 进一步计算，只要L1Size >= 131K, 则 depthA1/B1恒>=2，硬件规格显然满足
     basicTiling_.depthA1 = leftL1Size / NUM_HALF /
                            GetSizeWithDataType(static_cast<uint64_t>(basicTiling_.baseM * basicTiling_.baseK),
                                                matmulInfoPtr_->aDtype);
@@ -336,6 +374,24 @@ void WeightQuantBatchMatmulV2TilingASW::SetTilingData()
     tilingData_->shiftValue = shiftValue_;
     tilingData_->l2CacheDisable = SetDisableL2cache(basicTiling_.baseM, basicTiling_.stepKa * basicTiling_.baseK,
                                                     basicTiling_.stepKb * basicTiling_.baseK, basicTiling_.baseN);
+
+    OP_LOGI(opName_,
+            "WeightQuantBatchMatmulV2ASWTilingData fields:\n"
+            "  hasBias=%u, mTailTile=%u, nTailTile=%u, shiftValue=%u, l2CacheDisable=%u\n"
+            "  matmulTiling: usedCoreNum=%d, M=%d, N=%d, Ka=%d, Kb=%d, singleCoreM=%d, singleCoreN=%d, "
+            "singleCoreK=%d, baseM=%d, baseN=%d, baseK=%d, depthA1=%d, depthB1=%d, stepM=%d, stepN=%d, "
+            "stepKa=%d, stepKb=%d, isBias=%d, iterateOrder=%d, dbL0A=%d, dbL0B=%d, dbL0C=%d, BatchNum=%d",
+            tilingData_->hasBias, tilingData_->mTailTile, tilingData_->nTailTile, tilingData_->shiftValue,
+            static_cast<uint32_t>(tilingData_->l2CacheDisable),
+            tilingData_->matmulTiling.usedCoreNum, tilingData_->matmulTiling.M, tilingData_->matmulTiling.N,
+            tilingData_->matmulTiling.Ka, tilingData_->matmulTiling.Kb, tilingData_->matmulTiling.singleCoreM,
+            tilingData_->matmulTiling.singleCoreN, tilingData_->matmulTiling.singleCoreK,
+            tilingData_->matmulTiling.baseM, tilingData_->matmulTiling.baseN, tilingData_->matmulTiling.baseK,
+            tilingData_->matmulTiling.depthA1, tilingData_->matmulTiling.depthB1, tilingData_->matmulTiling.stepM,
+            tilingData_->matmulTiling.stepN, tilingData_->matmulTiling.stepKa, tilingData_->matmulTiling.stepKb,
+            tilingData_->matmulTiling.isBias, tilingData_->matmulTiling.iterateOrder,
+            tilingData_->matmulTiling.dbL0A, tilingData_->matmulTiling.dbL0B, tilingData_->matmulTiling.dbL0C,
+            tilingData_->matmulTiling.BatchNum);
 }
 
 void WeightQuantBatchMatmulV2TilingASW::SetBatchParams()
