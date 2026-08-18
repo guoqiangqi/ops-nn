@@ -46,9 +46,11 @@ public:
 
         strideD = dx.strideD; strideH = dx.strideH; strideW = dx.strideW;
         dilationD = dx.dilationD; dilationH = dx.dilationH; dilationW = dx.dilationW;
+        padFront = dx.padFront;
         padHDx = dx.padHDx; padUDx = dx.padUDx; padLDx = dx.padLDx;
         dilatedHk = dx.dilatedHk; dilatedWk = dx.dilatedWk;
         alignedDilatedW = dx.alignedDilatedW;
+        rowAccCount = (gradInW + 7U) / 8U * 8U;
 
         blockDim = static_cast<uint32_t>(tilingData->params.coreNum);
 
@@ -61,6 +63,7 @@ public:
         gradInputGm.SetGlobalBuffer((__gm__ T*)gradInput, totalGradIn);
 
         pipe.InitBuffer(tmpBufWeightDilated, kernelH * alignedDilatedW * sizeof(T));
+        pipe.InitBuffer(tmpBufRowAcc, rowAccCount * sizeof(float));
     }
 
     __aicore__ inline void Process()
@@ -108,8 +111,9 @@ private:
         const uint64_t rowBase = (static_cast<uint64_t>(n) * gradInC + ci) * gradInD * gradInH * gradInW +
                                  static_cast<uint64_t>(diRow) * gradInH * gradInW +
                                  static_cast<uint64_t>(hi) * gradInW;
+        LocalTensor<float> rowAcc = tmpBufRowAcc.Get<float>();
         for (uint32_t wi = 0; wi < gradInW; wi++) {
-            gradInputGm.SetValue(rowBase + wi, T(0));
+            rowAcc.SetValue(wi, 0.0f);
         }
 
         LocalTensor<T> weightDilated = tmpBufWeightDilated.Get<T>();
@@ -117,7 +121,7 @@ private:
             for (uint32_t doIdx = 0; doIdx < gradOutD; doIdx++) {
                 for (uint32_t dk = 0; dk < kernelD; dk++) {
                     const int32_t di = static_cast<int32_t>(doIdx) * strideD +
-                                       static_cast<int32_t>(dk) * dilationD - padHDx;
+                                       static_cast<int32_t>(dk) * dilationD - padFront;
                     if (di != static_cast<int32_t>(diRow)) continue;
 
                     for (uint32_t i = 0; i < kernelH * alignedDilatedW; i++) {
@@ -159,13 +163,15 @@ private:
 
                                 const float gVal = static_cast<float>(
                                     gradOutputGm.GetValue(goRowBase + static_cast<uint32_t>(wo)));
-                                const float cur = static_cast<float>(gradInputGm.GetValue(rowBase + wi));
-                                gradInputGm.SetValue(rowBase + wi, T(cur + gVal * wv));
+                                rowAcc.SetValue(wi, rowAcc.GetValue(wi) + gVal * wv);
                             }
                         }
                     }
                 }
             }
+        }
+        for (uint32_t wi = 0; wi < gradInW; wi++) {
+            gradInputGm.SetValue(rowBase + wi, T(rowAcc.GetValue(wi)));
         }
     }
 
@@ -175,12 +181,14 @@ private:
     uint32_t kernelD, kernelH, kernelW;
     int32_t strideD, strideH, strideW;
     uint32_t dilationD, dilationH, dilationW;
-    int32_t padHDx, padUDx, padLDx;
+    int32_t padFront, padHDx, padUDx, padLDx;
     uint32_t dilatedHk, dilatedWk, alignedDilatedW;
+    uint32_t rowAccCount;
     uint32_t blockDim;
 
     TPipe pipe;
     TBuf<QuePosition::VECCALC> tmpBufWeightDilated;
+    TBuf<QuePosition::VECCALC> tmpBufRowAcc;
 
     GlobalTensor<T> gradOutputGm;
     GlobalTensor<T> weightGm;
