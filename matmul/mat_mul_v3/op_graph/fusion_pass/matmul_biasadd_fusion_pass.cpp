@@ -47,7 +47,6 @@ constexpr int64_t k2D = 2;
 constexpr char kOpTypeBiasAdd[] = "BiasAdd";
 constexpr char kOpTypeAdd[] = "Add";
 constexpr char kAttrHasBias[] = "has_bias";
-constexpr char kAttrOffsetX[] = "offset_x";
 
 bool IsTargetVersion()
 {
