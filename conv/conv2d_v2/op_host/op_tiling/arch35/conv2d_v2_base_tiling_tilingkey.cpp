@@ -213,7 +213,7 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
                     descInfo_.fMapDtype == ge::DataType::DT_FLOAT);
     if (flagInfo_.mSplitModeFlag && descInfo_.fMapFormat == ge::FORMAT_NCHW && paramInfo_.nodeType == "Conv2DV2" &&
         flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV && dtypeOk &&
-        descInfo.fMapDtype == descInfo.weightDtype) {
+        descInfo_.fMapDtype == descInfo_.weightDtype) {
         return CONV_SMALL_KERNEL;
     }
     return CONV_NOT_SMALL_KERNEL;
