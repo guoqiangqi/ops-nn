@@ -261,10 +261,20 @@ void EmbeddingNoContiguousTiling::CalcuCore()
     lastCoreElements_ = ySize_ - perCoreElements_ * (usedCoreNum_ - 1);
 }
 
+bool EmbeddingNoContiguousTiling::IsPcieThrough()
+{
+#ifdef METADEF_VERSION_NUM >= 90200000
+    return context_->GetPcieThroughFlag();
+#else
+    return false;
+#endif
+}
+
 bool EmbeddingNoContiguousTiling::IsSimdNoContiguous()
 {
-    // TODO: 后续按芯片型号判断，当前临时强制走SIMD测试
-    return true;
+    if (IsPcieThrough()) {
+        return true;
+    }
     return innerSize_ * xDtypeSize_ >= SIMD_TWO_DIM_THRES &&
            static_cast<int64_t>(indicesShape_.GetShapeSize()) >= RATIO_THRES;
 }

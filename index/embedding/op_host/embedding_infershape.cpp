@@ -59,5 +59,11 @@ static ge::graphStatus InferDtypeForEmbedding(gert::InferDataTypeContext* contex
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(Embedding).InferShape(InferShapeForEmbedding).InferDataType(InferDtypeForEmbedding);
+IMPL_OP_INFERSHAPE(Embedding)
+    .InferShape(InferShapeForEmbedding)
+    .InferDataType(InferDtypeForEmbedding)
+#ifdef METADEF_VERSION_NUM >= 90200000
+    .SupportPcieThrough()
+#endif
+    ;
 } // namespace ops
