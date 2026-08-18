@@ -21,7 +21,6 @@ fp16 输入升 fp32 计算（对齐 kernel fp32 累加器）；无单一 torch A
 用 torch 原生小算子链式拼接作独立参考实现。
 """
 
-import numpy as np
 import torch
 
 __spec__ = {"act_ulq_clamp_min_grad": "ActUlqClampMinGradTestSpec"}
@@ -34,24 +33,21 @@ _L0 = {
 
 def _compute(y_grad, clamp_min_mask, x_clamped_loss):
     """numpy 入参转 torch 计算，返回 numpy list。"""
-    try:
-        out_dtype = torch.from_numpy(y_grad).dtype
-        calc_dtype = torch.float32 if out_dtype != torch.float32 else out_dtype
+    out_dtype = torch.from_numpy(y_grad).dtype
+    calc_dtype = torch.float32 if out_dtype == torch.float16 else out_dtype
 
-        y_grad_c = torch.from_numpy(y_grad).to(calc_dtype)
-        x_clamped_loss_c = torch.from_numpy(x_clamped_loss).to(calc_dtype)
-        mask_c = torch.from_numpy(clamp_min_mask).to(calc_dtype)
+    y_grad_c = torch.from_numpy(y_grad).to(calc_dtype)
+    x_clamped_loss_c = torch.from_numpy(x_clamped_loss).to(calc_dtype)
+    mask_c = torch.from_numpy(clamp_min_mask).to(calc_dtype)
 
-        ones = torch.ones_like(mask_c)
-        signal = torch.sub(ones, mask_c)
-        x_min_grad = torch.sub(signal, x_clamped_loss_c)
-        prod = torch.mul(y_grad_c, x_min_grad)
-        clamp_min_grad = torch.sum(prod)
+    ones = torch.ones_like(mask_c)
+    signal = torch.sub(ones, mask_c)
+    x_min_grad = torch.sub(signal, x_clamped_loss_c)
+    prod = torch.mul(y_grad_c, x_min_grad)
+    clamp_min_grad = torch.sum(prod)
 
-        result = clamp_min_grad.to(out_dtype).numpy().reshape(1).astype(y_grad.dtype)
-        return [result]
-    except Exception:
-        return [np.zeros(1, dtype=y_grad.dtype)]
+    result = clamp_min_grad.to(out_dtype).numpy().reshape(1).astype(y_grad.dtype)
+    return [result]
 
 
 def act_ulq_clamp_min_grad_golden(y_grad, clamp_min_mask, x_clamped_loss, **kwargs):

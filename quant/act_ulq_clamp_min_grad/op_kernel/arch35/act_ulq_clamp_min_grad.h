@@ -201,7 +201,6 @@ private:
     int64_t aTotal_ = 0;
     // Phase 2 workspace CopyIn 复用 preIn 物理槽（fp32 视图）
     TQue<QuePosition::VECIN, 1> wsInQue_;
-    bool wsInQueInited_ = false;
 };
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -615,8 +614,8 @@ __aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::DoCopyInTile(i
 
     if (K >= 2) {
         extParams.blockCount = static_cast<uint16_t>(ubAxes[1].ubSize);
-        extParams.srcStride = static_cast<uint32_t>(ubAxes[1].gmStride * dtBytes -
-                                                    static_cast<int64_t>(extParams.blockLen));
+        const int64_t srcStrideBytes = ubAxes[1].gmStride * dtBytes - static_cast<int64_t>(extParams.blockLen);
+        extParams.srcStride = static_cast<uint32_t>(srcStrideBytes > 0 ? srcStrideBytes : 0);
     } else {
         extParams.blockCount = 1;
         extParams.srcStride = 0;
@@ -1037,7 +1036,6 @@ __aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::InitGroup(GM_A
     }
     // Phase 2 workspace CopyIn 用独立 fp32 VECIN 槽（复用 preReduceUbSize 预算）
     pipe_.InitBuffer(wsInQue_, /*bufNum=*/1, td->preReduceUbSize);
-    wsInQueInited_ = true;
 }
 
 template <typename DType, typename MaskType>
@@ -1206,8 +1204,9 @@ __aicore__ inline void ActULQClampMinGradKernel<DType, MaskType>::Phase2Process(
             DataCopyExtParams ext;
             ext.blockLen = static_cast<uint32_t>(a_len * static_cast<int64_t>(sizeof(float)));
             ext.blockCount = static_cast<uint16_t>(rGroupCnt_);
-            ext.srcStride = static_cast<uint32_t>(aTotal_ * static_cast<int64_t>(sizeof(float)) -
-                                                  static_cast<int64_t>(ext.blockLen));
+            const int64_t srcStrideBytes = aTotal_ * static_cast<int64_t>(sizeof(float)) -
+                                           static_cast<int64_t>(ext.blockLen);
+            ext.srcStride = static_cast<uint32_t>(srcStrideBytes > 0 ? srcStrideBytes : 0);
             ext.dstStride = 0;
             DataCopyPadExtParams<float> padParams{true, 0, static_cast<uint8_t>(a_len_ub - a_len), 0.0f};
             DataCopyPad(preInLocal, wsGm_[a_off], ext, padParams);
