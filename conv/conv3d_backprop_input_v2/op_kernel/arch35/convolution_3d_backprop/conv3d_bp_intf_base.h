@@ -220,10 +220,7 @@ public:
             }
         }
         Convolution3DBackpropFunc::SetDequantScale<ConvBpIntf<Config_, Impl>>(this);
-        if constexpr (conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-            using Local = typename Ext::template IterateAllForKernelSplit<sync>;
-            Local::call(this, output0, output1, enAtomic);
-        } else if (ctx.enableSplitK_) {
+        if (ctx.enableSplitK_) {
             Convolution3DBackpropFunc::CalcSplitK_<ConvBpIntf<Config_, Impl>, sync>(this, enAtomic, output0, hasBias);
             if (ctx.useUbAccumForSplitK_ && ctx.needComputeFlag_) {
                 using Intf1 = Convolution3DBackprop::Output1Intf<ConvBpIntf<Config_, Impl>>;
