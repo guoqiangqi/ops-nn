@@ -131,8 +131,6 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     const float* lambdPtr = attrs->GetAttrPointer<float>(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, lambdPtr);
     lambd = *lambdPtr;
-    OP_CHECK_IF(!std::isfinite(lambd), OP_LOGE(context, "HardShrinkGrad: lambd must be finite, got %f", lambd),
-                return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
 }

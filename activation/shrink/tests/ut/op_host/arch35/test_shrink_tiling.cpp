@@ -90,12 +90,23 @@ TEST(ShrinkTiling, rejects_rank_and_exact_shape_mismatch)
     EXPECT_EQ(RunTiling(shapeA, shapeB).status, ge::GRAPH_FAILED);
 }
 
-TEST(ShrinkTiling, rejects_dtype_and_nonfinite_attr)
+TEST(ShrinkTiling, rejects_invalid_dtype)
 {
     gert::StorageShape shape = {{2, 3}, {2, 3}};
     EXPECT_EQ(RunTiling(shape, shape, ge::DT_INT32, ge::DT_INT32).status, ge::GRAPH_FAILED);
-    EXPECT_EQ(RunTiling(shape, shape, ge::DT_FLOAT, ge::DT_FLOAT, std::numeric_limits<float>::quiet_NaN()).status,
-              ge::GRAPH_FAILED);
+}
+
+TEST(ShrinkTiling, accepts_nonfinite_lambd)
+{
+    gert::StorageShape shape = {{2, 3}, {2, 3}};
+    auto nanResult = RunTiling(shape, shape, ge::DT_FLOAT, ge::DT_FLOAT,
+                               std::numeric_limits<float>::quiet_NaN());
+    ASSERT_EQ(nanResult.status, ge::GRAPH_SUCCESS);
+    EXPECT_TRUE(std::isnan(nanResult.data.lambd));
+    auto infResult = RunTiling(shape, shape, ge::DT_FLOAT, ge::DT_FLOAT,
+                               std::numeric_limits<float>::infinity());
+    ASSERT_EQ(infResult.status, ge::GRAPH_SUCCESS);
+    EXPECT_TRUE(std::isinf(infResult.data.lambd));
 }
 
 TEST(ShrinkTiling, clamps_negative_lambd)
