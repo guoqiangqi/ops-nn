@@ -21,7 +21,7 @@ namespace optiling {
 static constexpr int64_t BUFFER_NUM = 2;
 static constexpr int64_t FLOAT16_SIZE = 2;
 static constexpr int64_t FLOAT32_SIZE = 4;
-static constexpr int64_t UB_RESVERVED_SIZE = 1024;
+static constexpr int64_t UB_RESERVED_SIZE = 1024;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t MIN_DATA_SIZE = 1024;
 static constexpr int64_t ALIGN_LENTH = 512;
@@ -51,7 +51,7 @@ uint64_t AdaptiveAvgPool3dGradTilingKsizeOne::GetTilingKey() const
 void AdaptiveAvgPool3dGradTilingKsizeOne::DoUBTiling()
 {
     int64_t inputBytes = (inputData.inputDtype == ge::DT_FLOAT) ? FLOAT32_SIZE : FLOAT16_SIZE;
-    ubFactor_ = (ubSize_ - UB_RESVERVED_SIZE) / BUFFER_NUM / inputBytes;
+    ubFactor_ = (ubSize_ - UB_RESERVED_SIZE) / BUFFER_NUM / inputBytes;
     int64_t alignSize = ALIGN_LENTH / inputBytes;
     int64_t coreData = Ops::Base::CeilDiv(inputData.gradShapeSize, coreNum_);
     coreData = Ops::Base::CeilAlign(coreData, alignSize);

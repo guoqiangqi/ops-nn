@@ -534,6 +534,7 @@ void AdaptiveAvgPool3dGradTilingSmallKernel::SetTilingData()
 
 void AdaptiveAvgPool3dGradTilingSmallKernel::PrintSplitData() const
 {
+    OP_LOGD("AdaptiveAvgPool3dGradNCDHW", "[AdaptiveAvgPool3dGradNCDHW] PrintSplitData start running");
     const int64_t highAxisTotalCapacity = splitData.highAxisOuter * splitData.highAxisInner;
     const int64_t highAxisPadding = highAxisTotalCapacity - baseData.inputNCSize;
     const double highAxisValidRate = highAxisTotalCapacity == 0 ? 0.0 :

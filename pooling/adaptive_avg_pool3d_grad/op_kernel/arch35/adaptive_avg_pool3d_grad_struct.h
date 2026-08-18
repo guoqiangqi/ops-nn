@@ -56,7 +56,7 @@ ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV
                 ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
                                      ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_KSIZE_ONE_KERNEL),
                                      ASCENDC_TPL_DTYPE_SEL(INDEX_DTYPE, TPL_INT32, TPL_INT64),
-                                     ASCENDC_TPL_BOOL_SEL(IS_CHANNEL_LAST, 0, 1),
+                                     ASCENDC_TPL_BOOL_SEL(IS_CHANNEL_LAST, 0),
                                      ASCENDC_TPL_TILING_STRUCT_SEL(AdaptiveAvgPool3dGradKsizeOneTilingDataV35)));
 
 // 公共基础 tiling data
