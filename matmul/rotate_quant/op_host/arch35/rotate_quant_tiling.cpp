@@ -539,9 +539,11 @@ static ge::graphStatus TilingParseForRotateQuantApt(gert::TilingParseContext* co
     return ge::GRAPH_SUCCESS;
 }
 
+#ifndef ASCEND_OPTILING_UT
 IMPL_OP_OPTILING(RotateQuant)
     .Tiling(RotateQuantAptTilingFunc)
     .TilingParse<RotateQuantAptCompileInfo>(TilingParseForRotateQuantApt);
+#endif
 
 } // namespace RotateQuant
 } // namespace NN
