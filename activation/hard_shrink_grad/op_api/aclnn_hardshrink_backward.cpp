@@ -41,12 +41,6 @@ static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = 
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_BF16, op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
 
-static bool IsPrivateFormat(ge::Format format)
-{
-    return format == ge::FORMAT_NC1HWC0 || format == ge::FORMAT_FRACTAL_Z || format == ge::FORMAT_NDC1HWC0 ||
-           format == ge::FORMAT_FRACTAL_Z_3D || format == ge::FORMAT_FRACTAL_NZ || format == ge::FORMAT_NC1HWC0_C04;
-}
-
 static inline const std::initializer_list<op::DataType>& GetDtypeSupportList()
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
@@ -121,13 +115,13 @@ inline static bool CheckFormat(const aclTensor* gradOutput, const aclTensor* sel
         return true;
     }
     OP_CHECK(
-        !::IsPrivateFormat(gradOutput->GetStorageFormat()),
+        !op::IsPrivateFormat(gradOutput->GetStorageFormat()),
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "HardshrinkBackward does not support private gradOutput format on RegBase."),
         return false);
-    OP_CHECK(!::IsPrivateFormat(self->GetStorageFormat()),
+    OP_CHECK(!op::IsPrivateFormat(self->GetStorageFormat()),
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "HardshrinkBackward does not support private self format on RegBase."),
              return false);
-    OP_CHECK(!::IsPrivateFormat(gradInput->GetStorageFormat()),
+    OP_CHECK(!op::IsPrivateFormat(gradInput->GetStorageFormat()),
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "HardshrinkBackward does not support private output format on RegBase."),
              return false);
     return true;

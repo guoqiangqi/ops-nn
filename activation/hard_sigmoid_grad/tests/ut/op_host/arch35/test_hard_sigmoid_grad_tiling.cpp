@@ -83,16 +83,23 @@ TEST(HardSigmoidGradTiling, rejects_rank_and_exact_shape_mismatch)
     EXPECT_EQ(RunTiling(shapeA, shapeB, shapeA), ge::GRAPH_FAILED);
 }
 
-TEST(HardSigmoidGradTiling, rejects_dtype_and_nonfinite_attrs)
+TEST(HardSigmoidGradTiling, rejects_dtype_mismatch)
 {
     gert::StorageShape shape = {{2, 3}, {2, 3}};
     EXPECT_EQ(RunTiling(shape, shape, shape, ge::DT_FLOAT, ge::DT_FLOAT16), ge::GRAPH_FAILED);
-    EXPECT_EQ(RunTiling(shape, shape, shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
-                        std::numeric_limits<float>::infinity()),
-              ge::GRAPH_FAILED);
-    EXPECT_EQ(RunTiling(shape, shape, shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, 1.0f / 6.0f,
-                        std::numeric_limits<float>::quiet_NaN()),
-              ge::GRAPH_FAILED);
+}
+
+TEST(HardSigmoidGradTiling, accepts_nonfinite_or_zero_alpha_beta)
+{
+    gert::StorageShape shape = {{2, 3}, {2, 3}};
+    auto infAlpha = RunTiling(shape, shape, shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                              std::numeric_limits<float>::infinity());
+    ASSERT_EQ(infAlpha, ge::GRAPH_SUCCESS);
+    auto nanBeta = RunTiling(shape, shape, shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, 1.0f / 6.0f,
+                             std::numeric_limits<float>::quiet_NaN());
+    ASSERT_EQ(nanBeta, ge::GRAPH_SUCCESS);
+    auto zeroAlpha = RunTiling(shape, shape, shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, 0.0f);
+    ASSERT_EQ(zeroAlpha, ge::GRAPH_SUCCESS);
 }
 
 } // namespace

@@ -30,12 +30,6 @@ extern "C" {
 
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16};
 
-static bool IsPrivateFormat(ge::Format format)
-{
-    return format == ge::FORMAT_NC1HWC0 || format == ge::FORMAT_FRACTAL_Z || format == ge::FORMAT_NDC1HWC0 ||
-           format == ge::FORMAT_FRACTAL_Z_3D || format == ge::FORMAT_FRACTAL_NZ || format == ge::FORMAT_NC1HWC0_C04;
-}
-
 static bool CheckDtypeValid(const aclTensor* self, const aclTensor* out)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_SUPPORT_LIST, return false);
@@ -73,10 +67,10 @@ inline static bool CheckFormat(const aclTensor* self, const aclTensor* out)
 {
     const auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
-        OP_CHECK(!::IsPrivateFormat(self->GetStorageFormat()),
+        OP_CHECK(!op::IsPrivateFormat(self->GetStorageFormat()),
                  OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Shrink does not support private input format on RegBase."),
                  return false);
-        OP_CHECK(!::IsPrivateFormat(out->GetStorageFormat()),
+        OP_CHECK(!op::IsPrivateFormat(out->GetStorageFormat()),
                  OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Shrink does not support private output format on RegBase."),
                  return false);
     }

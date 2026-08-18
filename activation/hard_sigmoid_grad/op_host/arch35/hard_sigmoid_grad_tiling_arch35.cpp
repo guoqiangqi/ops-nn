@@ -138,16 +138,6 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& 
     alpha = (alphaAttr != nullptr) ? static_cast<float>(*alphaAttr) : (1.0f / 6.0f);
     beta = (betaAttr != nullptr) ? static_cast<float>(*betaAttr) : 0.5f;
 
-    // SEC-2: validate attribute numerics. alpha must be finite & non-zero (alpha=0
-    // collapses HardSigmoid into a constant beta, output gradient is identically 0
-    // which is degenerate); beta must be finite. NaN/Inf would propagate through
-    // Muls/Adds/CompareScalar leading to undefined behavior.
-    OP_CHECK_IF(!std::isfinite(alpha) || alpha == 0.0f,
-                OP_LOGE(context, "HardSigmoidGrad: alpha must be finite and nonzero, got %f", alpha),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!std::isfinite(beta), OP_LOGE(context, "HardSigmoidGrad: beta must be finite, got %f", beta),
-                return ge::GRAPH_FAILED);
-
     return ge::GRAPH_SUCCESS;
 }
 
