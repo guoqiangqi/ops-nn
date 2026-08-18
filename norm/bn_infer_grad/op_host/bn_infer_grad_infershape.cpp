@@ -12,8 +12,22 @@
 
 #include "infershape_elewise_util.h"
 #include "register/op_impl_registry.h"
+#include "op_common/log/log.h"
 
 using namespace ge;
 namespace ops {
-IMPL_OP_INFERSHAPE(BNInferGrad).InferShape(Ops::Base::InferShape4Elewise);
+
+static ge::graphStatus InferShape4BNInferGrad(gert::InferShapeContext* context)
+{
+    ge::graphStatus ret = Ops::Base::InferShape4Elewise(context);
+    if (ret == ge::GRAPH_SUCCESS) {
+        const gert::Shape* outputShape = context->GetOutputShape(0);
+        if (outputShape != nullptr) {
+            OP_LOGI(context, "[InferShape] output dim num: %zu", outputShape->GetDimNum());
+        }
+    }
+    return ret;
+}
+
+IMPL_OP_INFERSHAPE(BNInferGrad).InferShape(InferShape4BNInferGrad);
 } // namespace ops

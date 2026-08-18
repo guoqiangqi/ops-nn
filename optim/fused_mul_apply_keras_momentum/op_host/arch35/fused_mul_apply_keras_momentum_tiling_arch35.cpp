@@ -350,6 +350,8 @@ ge::graphStatus FusedMulApplyKerasMomentumTiling::DoTilingAndSet()
         }
 
     ctx_->SetBlockDim(tiling->multicore.num_cores);
+    OP_LOGI(ctx_, "[TilingData] per_buf_bytes: %ld, rank: %ld, split_axis: %ld, num_cores: %ld",
+            tiling->per_buf_bytes, rank_, tiling->split.axis, tiling->multicore.num_cores);
     return GRAPH_SUCCESS;
 }
 
@@ -371,6 +373,7 @@ ge::graphStatus FusedMulApplyKerasMomentumTiling::RunTiling()
 
 static ge::graphStatus TilingFuncFmakm(gert::TilingContext* context)
 {
+    OP_LOGD(context, "Begin the tiling process for Arch35 architecture");
     OP_LOGI(context->GetNodeName(), "Enter FusedMulApplyKerasMomentumTilingFunc");
     FusedMulApplyKerasMomentumTiling tiling(context);
     auto ret = tiling.RunTiling();

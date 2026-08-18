@@ -26,6 +26,7 @@ static ge::graphStatus InferShape4FusedMulApplyMomentum(gert::InferShapeContext*
             return ge::GRAPH_FAILED;
         }
         *out_shape = *in_shape;
+        OP_LOGI(context, "[InferShape] output dim num: %zu", out_shape->GetDimNum());
     }
     return ge::GRAPH_SUCCESS;
 }

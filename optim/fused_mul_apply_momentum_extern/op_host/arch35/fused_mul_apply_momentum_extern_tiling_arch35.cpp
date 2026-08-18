@@ -141,6 +141,9 @@ static ge::graphStatus FillEleWiseTilingData(gert::TilingContext* context,
     tiling->ubLoopOfTailBlock = ubLoopOfTailBlock;
     tiling->ubTailOfTailBlock = blockTail - (ubLoopOfTailBlock - 1) * ubFormer;
 
+    OP_LOGI(context, "[TilingData] dim0: %ld, coreNum: %ld, blockFormer: %ld, ubFormer: %ld",
+            tiling->dim0, tiling->coreNum, tiling->blockFormer, tiling->ubFormer);
+
     context->SetBlockDim(blockNum);
     OP_LOGD(context,
             "FusedMulApplyMomentumExtern Tiling: dim0=%ld coreNum=%ld blockFormer=%ld blockNum=%ld ubFormer=%ld", dim0,
@@ -150,6 +153,7 @@ static ge::graphStatus FillEleWiseTilingData(gert::TilingContext* context,
 
 static ge::graphStatus FusedMulApplyMomentumExternTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context, "Begin the tiling process for Arch35 architecture");
     OP_LOGI(context, "Enter FusedMulApplyMomentumExternTilingFunc");
     uint64_t ubSize = 0;
     int64_t coreNum = 0;

@@ -27,18 +27,14 @@ static ge::graphStatus InferShapeForFusedMulApplyMomentum(gert::InferShapeContex
     ret = Ops::Base::InferShape4Elewise(context);
     OP_CHECK_IF(ret == ge::GRAPH_FAILED, OP_LOGE(context, "InferShapeForFusedMulApplyMomentum failed."),
                 return ge::GRAPH_FAILED);
+    const gert::Shape* outShape = context->GetOutputShape(0);
+    if (outShape != nullptr) {
+        OP_LOGI(context, "[InferShape] output dim num: %zu", outShape->GetDimNum());
+    }
     OP_LOGD(context, "InferShapeForFusedMulApplyMomentum end");
     return ret;
 }
 
-static graphStatus InferDataTypeForFusedMulApplyMomentum(gert::InferDataTypeContext* context)
-{
-    context->SetOutputDataType(0, context->GetInputDataType(0));
-    context->SetOutputDataType(1, context->GetInputDataType(1));
-    return GRAPH_SUCCESS;
-}
-
 IMPL_OP_INFERSHAPE(FusedMulApplyMomentum)
-    .InferShape(InferShapeForFusedMulApplyMomentum)
-    .InferDataType(InferDataTypeForFusedMulApplyMomentum);
+    .InferShape(InferShapeForFusedMulApplyMomentum);
 } // namespace ops

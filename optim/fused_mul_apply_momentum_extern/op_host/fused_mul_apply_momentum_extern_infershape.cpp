@@ -70,6 +70,8 @@ static ge::graphStatus InferShape4FusedMulApplyMomentumExtern(gert::InferShapeCo
     *varCopyOut = *varCopyShape;
     *accumOut = *accumShape;
 
+    OP_LOGI(context, "[InferShape] output dim num: %zu", varOut->GetDimNum());
+
     return ge::GRAPH_SUCCESS;
 }
 

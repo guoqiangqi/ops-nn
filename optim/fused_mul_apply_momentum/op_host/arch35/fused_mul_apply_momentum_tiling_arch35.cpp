@@ -423,7 +423,9 @@ ge::graphStatus FusedMulApplyMomentumTiling::DoTilingAndSet()
             tiling->per_buf_bytes, tiling->per_buf_elems, rank_, (int)R, (int)tiling->use_nesterov,
             Arr2String(tiling->max_bro_shape, R).c_str(), tiling->split.axis, tiling->split.a_i, tiling->split.a_o,
             tiling->split.a_i_tail, tiling->multicore.num_cores, tiling->multicore.total_tiles,
-            tiling->multicore.tiles_main, tiling->multicore.cores_tail, num_in, num_out);
+            tiling->multicore.tiles_main,             tiling->multicore.cores_tail, num_in, num_out);
+    OP_LOGI(ctx_, "[TilingData] per_buf_bytes: %ld, per_buf_elems: %ld, split_axis: %ld, num_cores: %ld",
+            tiling->per_buf_bytes, tiling->per_buf_elems, tiling->split.axis, tiling->multicore.num_cores);
 
     return GRAPH_SUCCESS;
 }
@@ -452,6 +454,7 @@ static ge::graphStatus TilingFuncFusedMulApplyMomentum(gert::TilingContext* cont
         OP_LOGE("FusedMulApplyMomentum", "Tiling context is null");
         return ge::GRAPH_FAILED;
     }
+    OP_LOGD(context, "Begin the tiling process for Arch35 architecture");
     OP_LOGI(context->GetNodeName(), "Enter FusedMulApplyMomentumTilingFunc");
     FusedMulApplyMomentumTiling tiling(context);
     auto ret = tiling.RunTiling();

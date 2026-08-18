@@ -277,6 +277,9 @@ static ge::graphStatus DoTiling(gert::TilingContext* context, const std::vector<
 
     FillIOStrides<kRank>(td, maximum_bro_shape, normal_input_shapes, normal_output_shapes, rank);
 
+    OP_LOGI(context, "[TilingData] rank: %ld, per_buf_bytes: %ld, split_axis: %ld, num_cores: %ld",
+            td->rank, td->per_buf_bytes, td->split.axis, td->multicore.num_cores);
+
     context->SetBlockDim(static_cast<uint32_t>(multicore.num_cores));
     size_t* ws = context->GetWorkspaceSizes(1);
     if (ws != nullptr) {
@@ -349,6 +352,7 @@ static ge::graphStatus HandleEmptyTensor(gert::TilingContext* context)
 // ===========================================================================
 static ge::graphStatus TilingFuncFusedBiasLeakyReluGrad(gert::TilingContext* context)
 {
+    OP_LOGD(context, "Begin the tiling process for Arch35 architecture");
     OP_LOGD(context, "Enter TilingFuncFusedBiasLeakyReluGrad");
 
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();

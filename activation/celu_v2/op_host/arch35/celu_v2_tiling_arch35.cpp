@@ -81,6 +81,7 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 
 static ge::graphStatus CeluV2TilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context, "Begin the tiling process for Arch35 architecture");
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
@@ -184,6 +185,9 @@ static ge::graphStatus CeluV2TilingFunc(gert::TilingContext* context)
     tiling->tailBlockNum = static_cast<int64_t>(tailBlockNum);
     tiling->alpha = alpha;
     tiling->invAlpha = invAlpha;
+
+    OP_LOGI(context, "[TilingData] smallCoreDataNum: %ld, bigCoreDataNum: %ld, tileDataNum: %ld",
+            tiling->smallCoreDataNum, tiling->bigCoreDataNum, tiling->tileDataNum);
 
     context->SetTilingKey(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0));
     context->SetBlockDim(finalCoreNum);

@@ -103,6 +103,7 @@ static ge::graphStatus BuildExpandedTable(gert::TilingContext* context, int32_t 
 
 static ge::graphStatus DataFormatDimMapTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context, "Begin the tiling process for Arch35 architecture");
     OP_LOGI(context->GetNodeName(), "Enter DataFormatDimMapTilingFunc");
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
@@ -150,6 +151,9 @@ static ge::graphStatus DataFormatDimMapTilingFunc(gert::TilingContext* context)
     for (int i = 0; i < 2 * formatLen && i < 10; i++) {
         tiling->expandedTable[i] = expandedTable[i];
     }
+
+    OP_LOGI(context, "[TilingData] totalNum: %ld, blockFactor: %ld, ubFactor: %ld",
+            tiling->totalNum, tiling->blockFactor, tiling->ubFactor);
 
     context->SetBlockDim(CeilDiv(totalIdx, tiling->blockFactor));
     uint32_t dTypeX = static_cast<uint32_t>(dataType);

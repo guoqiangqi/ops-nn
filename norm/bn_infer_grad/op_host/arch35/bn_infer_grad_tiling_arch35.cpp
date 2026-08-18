@@ -554,6 +554,8 @@ ge::graphStatus BNInferGradTiling::DoTilingAndSet()
             tiling->per_buf_bytes, rank_, (int)R, Arr2String(tiling->max_bro_shape, R).c_str(), tiling->split.axis,
             tiling->split.a_i, tiling->split.a_o, tiling->split.a_i_tail, tiling->multicore.num_cores,
             tiling->multicore.total_tiles, tiling->multicore.tiles_main, tiling->multicore.cores_tail, epsilon_);
+    OP_LOGI(ctx_, "[TilingData] per_buf_bytes: %ld, rank: %ld, split_axis: %ld, num_cores: %ld",
+            tiling->per_buf_bytes, rank_, tiling->split.axis, tiling->multicore.num_cores);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -584,6 +586,7 @@ ge::graphStatus BNInferGradTiling::RunTiling()
 
 static ge::graphStatus BNInferGradTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context, "Begin the tiling process for Arch35 architecture");
     OP_LOGI(context->GetNodeName(), "Enter BNInferGradTilingFunc");
     BNInferGradTiling tiling(context);
     auto ret = tiling.RunTiling();
