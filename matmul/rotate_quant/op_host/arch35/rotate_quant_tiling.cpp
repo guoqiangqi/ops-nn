@@ -102,21 +102,7 @@ namespace Ops {
 namespace NN {
 namespace RotateQuant {
 
-ge::graphStatus RotateQuantAptTiling::GetPlatformInfo()
-{
-    auto platformInfoPtr = context_->GetPlatformInfo();
-    OP_TILING_CHECK(platformInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "platformInfoPtr is null"),
-                    return ge::GRAPH_FAILED);
-    const auto& ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, compileInfo_.l1Size);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, compileInfo_.l2Size);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, compileInfo_.l0ASize);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, compileInfo_.l0BSize);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, compileInfo_.l0CSize);
-    compileInfo_.aicNum = ascendcPlatform.GetCoreNumAic();
-    OP_TILING_CHECK(compileInfo_.aicNum <= 0, OP_LOGE(context_->GetNodeName(), "aicNum <= 0"), return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus RotateQuantAptTiling::GetPlatformInfo() { return ge::GRAPH_SUCCESS; }
 
 void RotateQuantAptTiling::InitCompileInfo()
 {
@@ -544,8 +530,7 @@ REGISTER_TILING_TEMPLATE_WITH_ARCH(RotateQuant, RotateQuantAptTiling, static_cas
 static ge::graphStatus RotateQuantAptTilingFunc(gert::TilingContext* context)
 {
     OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "RotateQuant", "TilingContext is null!");
-    RotateQuantAptTiling tiling(context);
-    return tiling.DoTiling();
+    return Ops::NN::Optiling::TilingRegistryArch::GetInstance().DoTilingImpl(context);
 }
 
 static ge::graphStatus TilingParseForRotateQuantApt(gert::TilingParseContext* context)
