@@ -1462,11 +1462,18 @@ const aclTensor* MatmulCommonProcess(const aclTensor* self, const aclTensor* mat
     // weightNZ转置属性刷新
     mmOpInfo.shapeInfo.transposeX2 = mmOpInfo.shapeInfo.transposeX2 || transposeX2;
     bool needFoldBatch = false;
+    bool is3DKSliceFallback = false;
     // 校验非连续Slice场景shape, 不支持则fallback到contiguous, 3D需fold batch
     if (isSelfSlice && !CheckNonContiguousShapeSupport(mmOpInfo)) {
         OP_LOGI("Current shape is not supported for slice.");
-        isSelfSlice = false;
         needFoldBatch = (self->GetViewShape().GetDimNum() == DIMS_THREE);
+        if (needFoldBatch) {
+            auto viewShape = self->GetViewShape();
+            auto viewStrides = self->GetViewStrides();
+            // K轴slice: batch和M连续
+            is3DKSliceFallback = (viewStrides[0] == viewShape[1] * viewStrides[1]);
+        }
+        isSelfSlice = false;
     }
     // 3D K轴slice reshape为2D, 复用2D slice通路 (仅仍走slice路径时执行)
     if (isSelfSlice) {
@@ -1497,8 +1504,10 @@ const aclTensor* MatmulCommonProcess(const aclTensor* self, const aclTensor* mat
             result = CreateMatmulOpInfo(selfCastOut, mat2, bias, out, cubeMathType, mmOpInfo, isSelfSlice, isFusion);
             CHECK_RET(result == ACLNN_SUCCESS, nullptr);
         }
-        // 非ND修改format为ND (仅元数据, 避免额外transdata)
-        selfCastOut = SetTensorToNDFormat(selfCastOut);
+        // 3D K轴slice fallback需确保ND格式, 避免TransData报错
+        if (is3DKSliceFallback) {
+            selfCastOut = SetTensorToNDFormat(selfCastOut);
+        }
         if (mat2->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ) {
             OP_LOGI("mat2 StorageFormat not FORMAT_FRACTAL_NZ.");
             mat2 = l0op::ReFormat(mat2, op::Format::FORMAT_ND);
