@@ -124,7 +124,7 @@ TEST_F(ForeachMinimumScalarListTilingTest, test_tiling_float32_001)
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, TILING_KEY_FLOAT);
+    ASSERT_EQ(tiling_key, 0);
 }
 
 TEST_F(ForeachMinimumScalarListTilingTest, test_tiling_float16_001)
@@ -205,7 +205,7 @@ TEST_F(ForeachMinimumScalarListTilingTest, test_tiling_float16_001)
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, TILING_KEY_FLOAT16);
+    ASSERT_EQ(tiling_key, 0);
 }
 
 TEST_F(ForeachMinimumScalarListTilingTest, test_tiling_int32_001)
@@ -286,7 +286,7 @@ TEST_F(ForeachMinimumScalarListTilingTest, test_tiling_int32_001)
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, TILING_KEY_INT32);
+    ASSERT_EQ(tiling_key, 0);
 }
 
 TEST_F(ForeachMinimumScalarListTilingTest, test_tiling_bf16_001)
@@ -367,5 +367,5 @@ TEST_F(ForeachMinimumScalarListTilingTest, test_tiling_bf16_001)
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, TILING_KEY_BF16);
+    ASSERT_EQ(tiling_key, 0);
 }

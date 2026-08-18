@@ -26,7 +26,6 @@
 #include "test_cube_util.h"
 #include "ut_op_util.h"
 #include "../../../../op_kernel/arch35/foreach_log10_tiling_data.h"
-#include "../../../../op_kernel/arch35/foreach_log10_tiling_key.h"
 
 using namespace ut_util;
 
@@ -89,17 +88,8 @@ static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType inputDt, 
     EXPECT_EQ(ctx->GetTilingKey(), expectKey);
 }
 
-TEST_F(ForeachLog10Arch35TilingTest, foreach_log10_float32)
-{
-    DoCase({4, 4}, ge::DT_FLOAT, GET_TPL_TILING_KEY(FOREACH_LOG10_TPL_SCH_MODE_FLOAT));
-}
+TEST_F(ForeachLog10Arch35TilingTest, foreach_log10_float32) { DoCase({4, 4}, ge::DT_FLOAT, 0); }
 
-TEST_F(ForeachLog10Arch35TilingTest, foreach_log10_float16)
-{
-    DoCase({4, 4}, ge::DT_FLOAT16, GET_TPL_TILING_KEY(FOREACH_LOG10_TPL_SCH_MODE_FLOAT16));
-}
+TEST_F(ForeachLog10Arch35TilingTest, foreach_log10_float16) { DoCase({4, 4}, ge::DT_FLOAT16, 0); }
 
-TEST_F(ForeachLog10Arch35TilingTest, foreach_log10_bfloat16)
-{
-    DoCase({4, 4}, ge::DT_BF16, GET_TPL_TILING_KEY(FOREACH_LOG10_TPL_SCH_MODE_BF16));
-}
+TEST_F(ForeachLog10Arch35TilingTest, foreach_log10_bfloat16) { DoCase({4, 4}, ge::DT_BF16, 0); }

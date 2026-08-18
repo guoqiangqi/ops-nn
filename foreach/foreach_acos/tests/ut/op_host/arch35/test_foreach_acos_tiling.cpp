@@ -182,7 +182,7 @@ TEST_F(ForeachAcosArch35Tiling, foreach_acos_arch35_tiling_fp32)
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 1);
+    ASSERT_EQ(tiling_key, 0);
     auto block_dim = tiling_context->GetBlockDim();
     ASSERT_GT(block_dim, 0);
 }

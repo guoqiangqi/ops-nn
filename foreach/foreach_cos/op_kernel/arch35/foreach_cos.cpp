@@ -8,32 +8,20 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/*!
- * \file foreach_cos.cpp
- * \brief kernel entry for foreach_cos
- */
+#include "foreach_cos_regbase.h"
+#include "../../foreach_utils/arch35/foreach_flat_tiling_data.h"
 
-#include "foreach_cos_simt.h"
+using namespace ForeachCos;
 
-enum class ForeachCosTilingKey : uint32_t {
-    TILING_KEY_FLOAT = 0,
-    TILING_KEY_FLOAT16 = 1,
-    TILING_KEY_BF16 = 2,
-};
-
-template <uint32_t schMode>
-__global__ __aicore__ void foreach_cos(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void foreach_cos(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
-    REGISTER_TILING_DEFAULT(ForeachCosTilingData);
-    GET_TILING_DATA_WITH_STRUCT(ForeachCosTilingData, tilingData, tiling);
+    REGISTER_TILING_DEFAULT(ForeachFlatTilingData);
+    GET_TILING_DATA_WITH_STRUCT(ForeachFlatTilingData, tilingDataIn, tiling);
+    (void)workspace;
 
-    const __gm__ ForeachCosTilingData* tilingGm = reinterpret_cast<const __gm__ ForeachCosTilingData*>(tiling);
-
-    if constexpr (schMode == static_cast<uint32_t>(ForeachCosTilingKey::TILING_KEY_FLOAT)) {
-        NsForeachCos::Process<float>(x, y, tilingGm);
-    } else if constexpr (schMode == static_cast<uint32_t>(ForeachCosTilingKey::TILING_KEY_FLOAT16)) {
-        NsForeachCos::Process<half>(x, y, tilingGm);
-    } else if constexpr (schMode == static_cast<uint32_t>(ForeachCosTilingKey::TILING_KEY_BF16)) {
-        NsForeachCos::Process<bfloat16_t>(x, y, tilingGm);
-    }
+    TPipe pipe;
+    ForeachCosRegbase<DTYPE_X, ForeachFlatTilingData> op;
+    op.Init(&tilingDataIn, &pipe);
+    op.Process(x, y);
+    pipe.Destroy();
 }
