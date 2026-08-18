@@ -126,6 +126,8 @@ protected:
 
     virtual bool IsL1ParamsValid(const L1TilingParams& l1Params, const L0TilingParams& l0Params);
     virtual void AdjustBaseMNK(L0TilingParams& l0Params, const TilingRunInfo tilingRunInfo);
+    virtual void AdjustDbByIterCount(const CoreTilingParams& coreParams, L1TilingParams& l1Params,
+                                     L0TilingParams& l0Params);
     virtual void SetTilingData(const CoreTilingParams& coreParams, const L1TilingParams& l1Params,
                                const L0TilingParams& l0Params);
     int32_t CalFmapH(const int32_t& mL1Size, bool isL1SplitHk = false) const;
@@ -210,6 +212,8 @@ private:
     void AdjustBaseMNCommon(L0TilingParams& l0Params, const TilingRunInfo& tilingRunInfo, uint32_t& baseM,
                             uint32_t& baseN, uint32_t& baseK);
     void AdjustBaseKForSplitK(L0TilingParams& l0Params, const TilingRunInfo tilingRunInfo);
+     void TryExpandStepK(L1TilingParams& l1Params, const L0TilingParams& l0Params);
+    void ReMatchStepK(L1TilingParams& l1Params, const L0TilingParams& l0Params);
     uint32_t CalculateOptimalBaseK(uint32_t baseM, uint32_t baseN, const L0TilingParams& l0Params,
                                    const TilingRunInfo& tilingRunInfo);
     uint32_t GetLoadB1Condition();
