@@ -18,6 +18,7 @@ static const size_t OFFSET_32_BITS = 32;
 static const size_t OFFSET_16_BITS = 16;
 static const uint64_t GROUP_MAX = 65535UL;
 static const size_t GROUP_DIM = 3;
+static const size_t DTYPE_OFFSET = 266;
 
 int64_t CeilDiv(int64_t value, int64_t factor)
 {
@@ -52,6 +53,29 @@ int64_t check_and_get_group_size(at::IntArrayRef group_size_list)
                                   (static_cast<uint64_t>(group_n) << OFFSET_16_BITS) + static_cast<uint64_t>(group_k));
     return groups;
 }
+
+bool static is_transpose_last_two_dims(const at::Tensor& tensor) {
+  if (tensor.dim() < 2 || tensor.dim() > 6) {
+    return false;
+  }
+  int64_t dim1 = tensor.dim() - 1;
+  int64_t dim2 = tensor.dim() - 2;
+  if (tensor.stride(dim2) == 1 && tensor.stride(dim1) == tensor.size(dim2)) {
+    int64_t tmpNxD = tensor.size(dim1) * tensor.size(dim2);
+    for (int64_t batchDim = tensor.dim() - 3; batchDim >= 0; batchDim--) {
+      if (tensor.stride(batchDim) != tmpNxD) {
+        return false;
+      }
+      tmpNxD *= tensor.size(batchDim);
+    }
+    if (tensor.size(dim1) == 1 && tensor.size(dim2) == 1) {
+      return false;
+    }
+    return true;
+  }
+  return false;
+}
+
 } // namespace
 
 namespace cann_ops_nn {
@@ -77,6 +101,12 @@ std::tuple<at::Tensor, at::Tensor> quant_matmul_activation_quant(
     bool transposeX1 = false;
     bool transposeX2 = false;
 
+    constexpr int64_t DTYPE_FLOAT4_E2M1 = 30 + DTYPE_OFFSET;
+    constexpr int64_t DTYPE_FLOAT4_E1M2 = 31 + DTYPE_OFFSET;
+
+    int64_t x1_dtype_val = x1_dtype.value_or(0);
+    int64_t x2_dtype_val = x2_dtype.value_or(0);
+    
     if (x1_b == x2_a) {
         m = x1_a;
         n = x2_b;
@@ -121,9 +151,6 @@ std::tuple<at::Tensor, at::Tensor> quant_matmul_activation_quant(
     int64_t output_dtype_val = output_dtype.value_or(0);
     bool special_output_type = false;
 
-    constexpr int64_t DTYPE_FLOAT4_E2M1 = 30;
-    constexpr int64_t DTYPE_FLOAT4_E1M2 = 31;
-
     if (output_dtype_val == DTYPE_FLOAT4_E2M1 || output_dtype_val == DTYPE_FLOAT4_E1M2) {
         special_output_type = true;
     }
@@ -145,7 +172,7 @@ std::tuple<at::Tensor, at::Tensor> quant_matmul_activation_quant(
             scalar_dtype = at::ScalarType::Float8_e4m3fn;
         } else {
             TORCH_CHECK(false,
-                        "unsupport output_dtype, only support output_dtype torch.float8_e5m2 or torch.float8_e4m3fn");
+                        "unsupport output_dtype, only support output_dtype FLOAT8_E5M2, FLOAT8_E4M3FN or FLOAT4_E1M2");
         }
         output = at::empty(output_size, at::TensorOptions().dtype(scalar_dtype).device(at::kPrivateUse1));
     } else {
@@ -186,10 +213,17 @@ std::tuple<at::Tensor, at::Tensor> quant_matmul_activation_quant(
     char* quant_mode_ptr = const_cast<char*>(quant_mode.data());
     char* round_mode_ptr = const_cast<char*>(round_mode.data());
 
-    ACLNN_CMD(aclnnQuantMatmulActivationQuantWeightNz, x1_wrapper, x2_wrapper, x1_scale_wrapper, x2_scale_wrapper, bias,
-              transposeX1, transposeX2, group_size, activation_type_ptr, quant_mode_ptr, round_mode_ptr,
-              scale_alg_optional, dst_type_max, output_wrapper, scale_wrapper);
-
+    bool isX2Nz = at_npu::native::get_npu_format(x2) == static_cast<int64_t>(ACL_FORMAT_FRACTAL_NZ);
+    if (isX2Nz) {
+        ACLNN_CMD(aclnnQuantMatmulActivationQuantWeightNz, x1_wrapper, x2_wrapper, x1_scale_wrapper, x2_scale_wrapper, bias,
+                transposeX1, transposeX2, group_size, activation_type_ptr, quant_mode_ptr, round_mode_ptr,
+                scale_alg_optional, dst_type_max, output_wrapper, scale_wrapper);
+    } else {
+        ACLNN_CMD(aclnnQuantMatmulActivationQuant, x1_wrapper, x2_wrapper, x1_scale_wrapper, x2_scale_wrapper, bias,
+                transposeX1, transposeX2, group_size, activation_type_ptr, quant_mode_ptr, round_mode_ptr,
+                scale_alg_optional, dst_type_max, output_wrapper, scale_wrapper);
+    }
+    
     return std::make_tuple(output, scale);
 }
 } // namespace matmul
