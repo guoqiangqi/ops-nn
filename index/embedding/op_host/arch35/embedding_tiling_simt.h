@@ -89,6 +89,7 @@ private:
     int64_t XDtypeImprove();
     bool IsSimtTwoDim();
     bool IsSimdTwoDim();
+    bool IsPcieThrough();
     int64_t aivNum_;
     const char* opName_ = "";
     EmbeddingTilingDataSimtTwoDim simtTwoDimTilingData_;
