@@ -1104,9 +1104,9 @@ struct IterateAll {
                     }
                 }
             }
-        }
-        if (fullLoadBiasFlag_) {
-            Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
+            if (fullLoadBiasFlag_) {
+                Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
+            }
         }
     }
     SetDequantScale<Intf>(self);
