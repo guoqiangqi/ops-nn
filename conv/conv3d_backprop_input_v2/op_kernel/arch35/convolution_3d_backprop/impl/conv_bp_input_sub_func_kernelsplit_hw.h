@@ -176,7 +176,8 @@ static __aicore__ inline void LoadL0c2OutForKernelSplitHW(Intf* self, const Loca
     constexpr bool useRelu1 = Intf::IsSecondOutput;
     fixPipeParams.reluEn = useRelu1 ? self->ctx.tiling_->enRelu1 : self->ctx.tiling_->enRelu;
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
-    fixPipeParams.preReluMode = static_cast<ReluMode>(useRelu1 ? self->ctx.tiling_->enRelu1 : self->ctx.tiling_->enRelu);
+    fixPipeParams.preReluMode = static_cast<ReluMode>(useRelu1 ? self->ctx.tiling_->enRelu1 :
+                                                                 self->ctx.tiling_->enRelu);
 #endif
     // loop1_src_stride, c0_size, cin1
     fixPipeParams.srcStride = AlignUp16(self->ctx.baseUseM_); // src N stride, loop1_src_stride (unit: 32B)
@@ -319,9 +320,8 @@ __aicore__ inline void LoadWorkSpaceDataToUbInner(Intf* self, int64_t srcOffset,
     } else {
         DataCopyPadExtParams<typename Intf::DstT> padParams = {false, 0, 0, 0};
         DataCopyPad<typename Intf::DstT, PaddingMode::Compact>(
-            vecOutBuf[dstOffset],
-            self->ctx.l0cOutWorkspace_.template ReinterpretCast<typename Intf::DstT>()[srcOffset], mte2Param,
-            padParams);
+            vecOutBuf[dstOffset], self->ctx.l0cOutWorkspace_.template ReinterpretCast<typename Intf::DstT>()[srcOffset],
+            mte2Param, padParams);
     }
 }
 

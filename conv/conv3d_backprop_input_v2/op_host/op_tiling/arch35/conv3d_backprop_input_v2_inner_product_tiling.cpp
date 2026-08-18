@@ -235,9 +235,8 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
         }
     }
     if (hasScale1Flag_) {
-        quantMode1_ = scale1Shape->GetStorageShape().GetDim(0) == 1 ?
-                          static_cast<uint8_t>(QuantMode::SCALAR_QUANT) :
-                          static_cast<uint8_t>(QuantMode::VECTOR_QUANT);
+        quantMode1_ = scale1Shape->GetStorageShape().GetDim(0) == 1 ? static_cast<uint8_t>(QuantMode::SCALAR_QUANT) :
+                                                                      static_cast<uint8_t>(QuantMode::VECTOR_QUANT);
     }
 
     const auto offset = context_->GetAttrs()->GetAttrPointer<int64_t>(OFFSET_X_INDEX);
@@ -267,8 +266,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
         return ge::GRAPH_FAILED);
     SetRunInfoTiling(tilingData_);
     if (opType_ == optiling::OpTypeV2::kExtendConvTranspose) {
-        const auto dualOutput =
-            context_->GetAttrs()->GetAttrPointer<bool>(DUAL_OUTPUT_EXTEND_CONV_TRANSPOSE_INDEX);
+        const auto dualOutput = context_->GetAttrs()->GetAttrPointer<bool>(DUAL_OUTPUT_EXTEND_CONV_TRANSPOSE_INDEX);
         hasDualOutput_ = dualOutput != nullptr && *dualOutput;
         tilingData_.set_dualOutput(hasDualOutput_);
     }
