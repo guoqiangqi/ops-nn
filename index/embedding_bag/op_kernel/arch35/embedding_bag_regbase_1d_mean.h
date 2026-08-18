@@ -49,6 +49,9 @@ public:
             SetFlag<HardEvent::MTE3_V>(eventIDMTE3ToV);
             WaitFlag<HardEvent::MTE3_V>(eventIDMTE3ToV);
             InitGlobalMemory(this->offset2bagGm_, tiling_.indicesNumel, (I)(0));
+            int32_t eventIDMTE3ToS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
+            SetFlag<HardEvent::MTE3_S>(eventIDMTE3ToS);
+            WaitFlag<HardEvent::MTE3_S>(eventIDMTE3ToS);
         }
 
         this->weightCoreOfset_ = (GetBlockIdx() % tiling_.colTileNum) * tiling_.colNormalNum;
