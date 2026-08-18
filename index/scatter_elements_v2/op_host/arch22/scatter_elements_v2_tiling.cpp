@@ -87,6 +87,15 @@ const uint32_t STABLE_BUCKET_MAX_INPUT_LOOPS = 512;
 
 const uint64_t WORKSPACE_GATHER_FOUR_BY_TWO = 1;
 const uint64_t WORKSPACE_GATHER_FOUR_BY_ONE = 2;
+// The single-owner plan avoids replaying source chunks for narrow index rows.
+// The crossover was established from the max-unpool2d workspace-gather
+// benchmark: three 128-element source groups (384) and a 768-element output
+// row are the points where one owner remains faster than two destination
+// owners while keeping all four source chunks resident.
+const uint64_t WORKSPACE_SINGLE_OWNER_SOURCE_GROUP_WIDTH = 128;
+const uint64_t WORKSPACE_SINGLE_OWNER_OUTPUT_GROUP_WIDTH = 256;
+const uint64_t WORKSPACE_SINGLE_OWNER_MAX_SOURCE_WIDTH = 3 * WORKSPACE_SINGLE_OWNER_SOURCE_GROUP_WIDTH;
+const uint64_t WORKSPACE_SINGLE_OWNER_MIN_OUTPUT_WIDTH = 3 * WORKSPACE_SINGLE_OWNER_OUTPUT_GROUP_WIDTH;
 
 } // namespace
 
@@ -1160,7 +1169,8 @@ ge::graphStatus ScatterElementsV2Tiling::RunCacheOpTiling()
         // four position tables with vector Max, preserving ordered overwrite
         // semantics. Wider source rows retain two destination owners so their
         // output gather work remains parallel.
-        const bool useSingleOwner = indicesDim1 <= 384 && xDim1 >= 768 &&
+        const bool useSingleOwner = indicesDim1 <= WORKSPACE_SINGLE_OWNER_MAX_SOURCE_WIDTH &&
+                                    xDim1 >= WORKSPACE_SINGLE_OWNER_MIN_OUTPUT_WIDTH &&
                                     xDim0 * kWorkspaceSourceChunks <= ascendcPlatform.GetCoreNumAiv();
         executionPlan = useSingleOwner ? WORKSPACE_GATHER_FOUR_BY_ONE : WORKSPACE_GATHER_FOUR_BY_TWO;
         usedCoreNum = useSingleOwner ? xDim0 * kWorkspaceSourceChunks

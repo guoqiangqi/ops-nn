@@ -76,6 +76,8 @@ public:
                 {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
+        // OpDef attributes are shared by every AICore configuration below;
+        // they are not platform-local declarations.
         this->Attr("axis").AttrType(OPTIONAL).Int(0);
         this->Attr("reduction").AttrType(OPTIONAL).String("none");
         this->Attr("include_self").AttrType(OPTIONAL).Bool(true);
