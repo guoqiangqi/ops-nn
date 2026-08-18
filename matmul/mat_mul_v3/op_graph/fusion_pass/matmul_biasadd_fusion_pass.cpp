@@ -431,11 +431,6 @@ Status CommitFusion(const GraphPtr& graph, GNode& addOpNode, int32_t matmulInput
     FUSION_PASS_CHECK(CreateMatMulNodeWithBias(graph, oldMatmulOpNode, biasDataNode, newMatmulOpNode) != SUCCESS,
                       OPS_LOG_E(kPassName, "Create matmul node with bias failed."), return GRAPH_FAILED);
 
-    TensorDesc outputDesc;
-    if (addOpNode.GetOutputDesc(0, outputDesc) == GRAPH_SUCCESS) {
-        newMatmulOpNode.UpdateOutputDesc(0, outputDesc);
-    }
-
     RelinkOutputEdges(graph, addOpNode, newMatmulOpNode);
 
     TransferCtrlEdges(graph, addOpNode, newMatmulOpNode);
