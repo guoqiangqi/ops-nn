@@ -491,6 +491,7 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         if (unlikely(hasBias)) {
             SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
             SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
+            self->ctx.biasLoaded_ = false;
         }
         if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
             self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
@@ -857,7 +858,11 @@ struct FreeBiasTensor {
     static __aicore__ inline void call(Intf* self)
     {
         if ASCEND_IS_AIC_SCALAR {
-            SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
+            if (self->ctx.biasLoaded_) {
+                SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
+                SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
+                self->ctx.biasLoaded_ = false;
+            }
         }
     }
 };
@@ -1099,7 +1104,11 @@ struct IterateAll {
         if (unlikely(hasBias && self->ctx.tiling_->isBiasFullLoad)) {
             if (freeBiasFlag_) {
                 if ASCEND_IS_AIC_SCALAR {
-                    SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
+                    if (self->ctx.biasLoaded_) {
+                        SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
+                        SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
+                        self->ctx.biasLoaded_ = false;
+                    }
                 }
             }
             if (fullLoadBiasFlag_) {
@@ -1198,9 +1207,10 @@ struct End {
         CrossCoreWaitTailForMix<Intf>(self);
 
         if ASCEND_IS_AIC_SCALAR {
-            if (unlikely(self->ctx.hasBias_ && self->ctx.tiling_->isBiasFullLoad)) {
+            if (unlikely(self->ctx.hasBias_ && self->ctx.tiling_->isBiasFullLoad && self->ctx.biasLoaded_)) {
                 WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
                 WaitFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
+                self->ctx.biasLoaded_ = false;
             }
 
             if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
