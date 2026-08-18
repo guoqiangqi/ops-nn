@@ -236,6 +236,7 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T, IS_NCDHW>::CopyInMultiRows(int64
             int64_t srcNStride = tilingData_->dInDim * tilingData_->hInDim * tilingData_->wInDim;
             int64_t dstDStride = static_cast<int64_t>(inputInfo.height) * widthAligned;
             int64_t dstNStride = static_cast<int64_t>(inputInfo.depth) * dstDStride;
+            DataCopyPadExtParams<T> padExtParams;
             for (uint32_t nIdx = 0; nIdx < inputInfo.n; nIdx++) {
                 for (uint32_t dIdx = 0; dIdx < inputInfo.depth; dIdx++) {
                     for (uint32_t hIdx = 0; hIdx < inputInfo.height; hIdx++) {
@@ -249,7 +250,7 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T, IS_NCDHW>::CopyInMultiRows(int64
                         int64_t dstOff = static_cast<int64_t>(nIdx) * dstNStride +
                                          static_cast<int64_t>(dIdx) * dstDStride +
                                          static_cast<int64_t>(hIdx) * widthAligned;
-                        DataCopyPad<T>(xLocal[dstOff], gradGm_[srcOff], extParams);
+                        DataCopyPad<T>(xLocal[dstOff], gradGm_[srcOff], extParams, padExtParams);
                     }
                 }
             }
