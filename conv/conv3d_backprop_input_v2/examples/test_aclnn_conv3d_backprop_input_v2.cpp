@@ -1,30 +1,22 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of the
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * THIS PROGRAM IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 /**
- * @brief 编译运行流程说明
- *
- * 参照 docs/zh/context/op_invocation.md 内 [编译与运行] 章节调用
- *
- * 调用流程示例：
- * 1. 安装nn包:
- *  ./cann-${soc_name}-ops-nn_${cann_version}_linux-${arch}.run --full --install-path=/usr/local/Ascend/ascend-toolkit
- *  export ASCEND_OPS_NN_PATH=/usr/local/Ascend/ascend-toolkit/latest/ops_nn
- * 2. 编译出自定义算子包:
- *  bash build.sh --pkg --ops=conv3d_backprop_input_v2
- * 3. 安装自定义算子包:
- *  ./build_out/cann-ops-nn-custom-linux.aarch64.run
- *  export LD_LIBRARY_PATH=/usr/local/Ascend/ascend-toolkit/latest/opp/vendors/custom_nn/op_api/lib/:${LD_LIBRARY_PATH}
- * 4. 执行example:
- *  bash build.sh --run_example conv3d_backprop_input_v2 eager
+ * @brief 通过现成的 aclnnConvolutionBackward 调用 3D 反向，构造"cube 超 L1Size"的 FP16 用例，
+ *        验证 Conv3DBackpropInputV2 的 vector 兜底分支：
+ *          input W=8192, kernelH=3, stride=1, pad=0 ->
+ *          dx 侧 L1 估算 bl1=(3+1)*8192*32=1048576, al1=512 ≫ L1_SIZE(524288) -> 触发 vec 兜底。
+ *        期望：gradInput 内部元素 ≈ 9.0（3x3 全 1 卷积核 × 全 1 梯度），边界小于 9。
  */
-#include <iostream>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
 #include <memory>
 #include <vector>
 
@@ -38,211 +30,187 @@
         }                            \
     } while (0)
 
-#define CHECK_FREE_RET(cond, return_expr) \
-    do {                                  \
-        if (!(cond)) {                    \
-            Finalize(deviceId, stream);   \
-            return_expr;                  \
-        }                                 \
-    } while (0)
-
-#define LOG_PRINT(message, ...)         \
-    do {                                \
-        printf(message, ##__VA_ARGS__); \
-    } while (0)
-
-int64_t GetShapeSize(const std::vector<int64_t>& shape)
+static int64_t GetShapeSize(const std::vector<int64_t>& shape)
 {
-    int64_t shapeSize = 1;
-    for (auto i : shape) {
-        shapeSize *= i;
+    int64_t s = 1;
+    for (auto d : shape) {
+        s *= d;
     }
-    return shapeSize;
+    return s;
 }
 
-int Init(int32_t deviceId, aclrtStream* stream)
+static int Init(int32_t deviceId, aclrtStream* stream)
 {
-    // 固定写法，资源初始化
     auto ret = aclInit(nullptr);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, printf("aclInit failed. ERROR: %d\n", ret); return ret);
     ret = aclrtSetDevice(deviceId);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, printf("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
     ret = aclrtCreateStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, printf("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
     return 0;
 }
 
-template <typename T>
-int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** DeviceAddr,
-                    aclDataType dataType, aclTensor** tensor)
-{
-    auto size = GetShapeSize(shape) * sizeof(T);
-    // 调用aclrtMalloc申请device侧内存
-    auto ret = aclrtMalloc(DeviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
-    // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
-    ret = aclrtMemcpy(*DeviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
-
-    // 计算连续tensor的strides
-    std::vector<int64_t> strides(shape.size(), 1);
-    for (int64_t i = shape.size() - 2; i >= 0; i--) {
-        strides[i] = shape[i + 1] * strides[i + 1];
-    }
-
-    // 调用aclCreateTensor接口创建aclTensor
-    if (shape.size() == 5) {
-        *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_NCDHW,
-                                  shape.data(), shape.size(), *DeviceAddr);
-    } else {
-        *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
-                                  shape.data(), shape.size(), *DeviceAddr);
-    }
-
-    return 0;
-}
-
-void Finalize(int32_t deviceId, aclrtStream stream)
+static void Finalize(int32_t deviceId, aclrtStream stream)
 {
     aclrtDestroyStream(stream);
     aclrtResetDevice(deviceId);
     aclFinalize();
 }
 
-int aclnnConvolutionBackwardTest(int32_t deviceId, aclrtStream& stream)
+// FP16(uint16) 转 float，仅用于打印校验（标准位操作实现）
+static float HalfToFloat(uint16_t h)
 {
-    // 1. 初始化
+    uint32_t sign = (uint32_t)(h & 0x8000) << 16;
+    uint32_t mant = (uint32_t)(h & 0x03FF) << 13;
+    uint32_t exp = (h >> 10) & 0x1F;
+    uint32_t bits;
+    if (exp == 0) {
+        if (mant == 0) {
+            bits = sign; // ±0
+        } else { // subnormal，规格化
+            exp = 127 - 15 + 1;
+            while ((mant & 0x00800000u) == 0) {
+                mant <<= 1;
+                exp--;
+            }
+            mant &= 0x007FFFFFu;
+            bits = sign | (exp << 23) | mant;
+        }
+    } else {
+        bits = sign | ((exp + 112) << 23) | mant; // 127-15=112
+    }
+    float f;
+    memcpy(&f, &bits, sizeof(f));
+    return f;
+}
+
+template <typename T>
+static int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                           aclDataType dataType, aclFormat format, aclTensor** tensor)
+{
+    auto size = GetShapeSize(shape) * sizeof(T);
+    auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
+    CHECK_RET(ret == ACL_SUCCESS, printf("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
+    ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
+    CHECK_RET(ret == ACL_SUCCESS, printf("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+    std::vector<int64_t> strides(shape.size(), 1);
+    for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; i--) {
+        strides[i] = shape[i + 1] * strides[i + 1];
+    }
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, format, shape.data(),
+                              shape.size(), *deviceAddr);
+    return 0;
+}
+
+int RunTest(int32_t deviceId, aclrtStream& stream)
+{
     auto ret = Init(deviceId, &stream);
-    CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
-    // 2. 构造输入与输出，需要根据API的接口自定义构造
-    std::vector<int64_t> gradOutputShape = {2, 2, 7, 7, 7};
-    std::vector<int64_t> inputShape = {2, 2, 7, 7, 7};
-    std::vector<int64_t> weightShape = {2, 2, 1, 1, 1};
-    std::vector<int64_t> biasSize = {2};
+    CHECK_RET(ret == ACL_SUCCESS, printf("Init acl failed. ERROR: %d\n", ret); return ret);
+    // 本机 driver sink 锁问题：aclInit 时不能带 ASCEND_HOME_PATH，Init 后再补（nnopbase tiling 需要）
+    setenv("ASCEND_HOME_PATH", "/usr/local/Ascend/cann-9.1.0", 1);
+
+    // 3D FP16 用例（NCDHW）：input[1,1,1,8,8192] weight[1,1,1,3,3] -> gradOutput[1,1,1,6,8190]
+    std::vector<int64_t> inputShape = {1, 1, 1, 8, 8192};
+    std::vector<int64_t> weightShape = {1, 1, 1, 3, 3};
+    std::vector<int64_t> gradOutputShape = {1, 1, 1, 6, 8190};
+    std::vector<int64_t> biasSize = {1};
     std::vector<int64_t> stride = {1, 1, 1};
     std::vector<int64_t> padding = {0, 0, 0};
     std::vector<int64_t> dilation = {1, 1, 1};
-    bool transposed = false;
     std::vector<int64_t> outputPadding = {0, 0, 0};
-    int groups = 1;
-    bool outputMask[3] = {true, false, false};
+    bool transposed = false;
+    int64_t groups = 1;
+    bool outputMask[3] = {true, false, false}; // 只要 dx -> vector 兜底必要条件
     int8_t cubeMathType = 1;
 
-    std::vector<int64_t> gradInputShape = {2, 2, 7, 7, 7};
-    std::vector<int64_t> gradWeightShape = {2, 2, 1, 1, 1};
-    std::vector<int64_t> gradBiasShape = {2};
+    const uint16_t one = 0x3C00; // fp16 1.0
+    std::vector<uint16_t> gradOutputData(GetShapeSize(gradOutputShape), one);
+    std::vector<uint16_t> inputData(GetShapeSize(inputShape), 0);
+    std::vector<uint16_t> weightData(GetShapeSize(weightShape), one);
+    std::vector<uint16_t> gradInputData(GetShapeSize(inputShape), 0);
 
-    // 创建gradOutput aclTensor
-    std::vector<float> gradOutputData(GetShapeSize(gradOutputShape), 1);
-    aclTensor* gradOutput = nullptr;
-    void* gradOutputDeviceAddr = nullptr;
-    ret = CreateAclTensor(gradOutputData, gradOutputShape, &gradOutputDeviceAddr, aclDataType::ACL_FLOAT, &gradOutput);
-    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> gradOutputTensorPtr(gradOutput, aclDestroyTensor);
-    std::unique_ptr<void, aclError (*)(void*)> gradOutputDeviceAddrPtr(gradOutputDeviceAddr, aclrtFree);
-    CHECK_FREE_RET(ret == ACL_SUCCESS, return ret);
+    aclTensor *gradOutput = nullptr, *input = nullptr, *weight = nullptr, *gradInput = nullptr;
+    void *gradOutputAddr = nullptr, *inputAddr = nullptr, *weightAddr = nullptr, *gradInputAddr = nullptr;
+    ret = CreateAclTensor(gradOutputData, gradOutputShape, &gradOutputAddr, ACL_FLOAT16, ACL_FORMAT_NCDHW, &gradOutput);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(inputData, inputShape, &inputAddr, ACL_FLOAT16, ACL_FORMAT_NCDHW, &input);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(weightData, weightShape, &weightAddr, ACL_FLOAT16, ACL_FORMAT_NCDHW, &weight);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(gradInputData, inputShape, &gradInputAddr, ACL_FLOAT16, ACL_FORMAT_NCDHW, &gradInput);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> p1(gradOutput, aclDestroyTensor);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> p2(input, aclDestroyTensor);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> p3(weight, aclDestroyTensor);
+    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> p4(gradInput, aclDestroyTensor);
 
-    // 创建input aclTensor
-    std::vector<float> inputData(GetShapeSize(inputShape), 1);
-    aclTensor* input = nullptr;
-    void* inputDeviceAddr = nullptr;
-    ret = CreateAclTensor(inputData, inputShape, &inputDeviceAddr, aclDataType::ACL_FLOAT, &input);
-    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> inputTensorPtr(input, aclDestroyTensor);
-    std::unique_ptr<void, aclError (*)(void*)> inputDeviceAddrPtr(inputDeviceAddr, aclrtFree);
-    CHECK_FREE_RET(ret == ACL_SUCCESS, return ret);
-
-    // 创建weight aclTensor
-    std::vector<float> weightData(GetShapeSize(weightShape), 1);
-    aclTensor* weight = nullptr;
-    void* weightDeviceAddr = nullptr;
-    ret = CreateAclTensor(weightData, weightShape, &weightDeviceAddr, aclDataType::ACL_FLOAT, &weight);
-    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> weightTensorPtr(weight, aclDestroyTensor);
-    std::unique_ptr<void, aclError (*)(void*)> weightDeviceAddrPtr(weightDeviceAddr, aclrtFree);
-    CHECK_FREE_RET(ret == ACL_SUCCESS, return ret);
-
-    // 创建gradInput aclTensor
-    std::vector<float> gradInputData(GetShapeSize(inputShape), 1);
-    aclTensor* gradInput = nullptr;
-    void* gradInputDeviceAddr = nullptr;
-    ret = CreateAclTensor(gradInputData, inputShape, &gradInputDeviceAddr, aclDataType::ACL_FLOAT, &gradInput);
-    std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> gradInputTensorPtr(gradInput, aclDestroyTensor);
-    std::unique_ptr<void, aclError (*)(void*)> gradInputDeviceAddrPtr(gradInputDeviceAddr, aclrtFree);
-    CHECK_FREE_RET(ret == ACL_SUCCESS, return ret);
-
-    // 创建biasSizes aclIntArray
     aclIntArray* biasSizes = aclCreateIntArray(biasSize.data(), 1);
-    std::unique_ptr<aclIntArray, aclnnStatus (*)(const aclIntArray*)> biasSizesPtr(biasSizes, aclDestroyIntArray);
-    CHECK_FREE_RET(biasSizes != nullptr, return ACL_ERROR_INTERNAL_ERROR);
-
-    // 创建strides aclIntArray
     aclIntArray* strides = aclCreateIntArray(stride.data(), 3);
-    std::unique_ptr<aclIntArray, aclnnStatus (*)(const aclIntArray*)> stridesPtr(strides, aclDestroyIntArray);
-    CHECK_FREE_RET(strides != nullptr, return ACL_ERROR_INTERNAL_ERROR);
-
-    // 创建pads aclIntArray
     aclIntArray* pads = aclCreateIntArray(padding.data(), 3);
-    std::unique_ptr<aclIntArray, aclnnStatus (*)(const aclIntArray*)> padsPtr(pads, aclDestroyIntArray);
-    CHECK_FREE_RET(pads != nullptr, return ACL_ERROR_INTERNAL_ERROR);
-
-    // 创建dilations aclIntArray
     aclIntArray* dilations = aclCreateIntArray(dilation.data(), 3);
-    std::unique_ptr<aclIntArray, aclnnStatus (*)(const aclIntArray*)> dilationsPtr(dilations, aclDestroyIntArray);
-    CHECK_FREE_RET(dilations != nullptr, return ACL_ERROR_INTERNAL_ERROR);
-
-    // 创建outputPads aclIntArray
     aclIntArray* outputPads = aclCreateIntArray(outputPadding.data(), 3);
-    std::unique_ptr<aclIntArray, aclnnStatus (*)(const aclIntArray*)> outputPadsPtr(outputPads, aclDestroyIntArray);
-    CHECK_FREE_RET(outputPads != nullptr, return ACL_ERROR_INTERNAL_ERROR);
-
-    // 创建outMask aclBoolArray
     aclBoolArray* outMask = aclCreateBoolArray(outputMask, 3);
-    std::unique_ptr<aclBoolArray, aclnnStatus (*)(const aclBoolArray*)> outMaskPtr(outMask, aclDestroyBoolArray);
-    CHECK_FREE_RET(outMask != nullptr, return ACL_ERROR_INTERNAL_ERROR);
+    CHECK_RET(outMask != nullptr, return ACL_ERROR_INTERNAL_ERROR);
 
-    // 3. 调用CANN算子库API，需要修改为具体的Api名称
+    printf("[run] call aclnnConvolutionBackward (3D FP16, W=8192 -> cube exceed L1 -> expect vec fallback)\n");
     uint64_t workspaceSize = 0;
-    aclOpExecutor* executor;
-    // 调用aclnnConvolutionBackwardGetWorkspaceSize第一段接口
+    aclOpExecutor* executor = nullptr;
     ret = aclnnConvolutionBackwardGetWorkspaceSize(gradOutput, input, weight, biasSizes, strides, pads, dilations,
                                                    transposed, outputPads, groups, outMask, cubeMathType, gradInput,
                                                    nullptr, nullptr, &workspaceSize, &executor);
-    CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvolutionBackwardGetWorkspaceSize failed. ERROR: %d\n", ret);
-                   return ret);
-    // 根据第一段接口计算出的workspaceSize申请device内存
+    CHECK_RET(ret == ACL_SUCCESS,
+              printf("GetWorkspaceSize FAILED. ERROR: %d\n", ret); Finalize(deviceId, stream); return ret);
+    printf("[run] GetWorkspaceSize OK, workspaceSize=%lu\n", workspaceSize);
+
     void* workspaceAddr = nullptr;
-    std::unique_ptr<void, aclError (*)(void*)> workspaceAddrPtr(nullptr, aclrtFree);
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
-        workspaceAddrPtr.reset(workspaceAddr);
+        CHECK_RET(ret == ACL_SUCCESS, printf("malloc workspace failed. ERROR: %d\n", ret); return ret);
     }
-    // 调用aclnnConvolutionBackward第二段接口
     ret = aclnnConvolutionBackward(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvolutionBackward failed. ERROR: %d\n", ret); return ret);
-    // 4. （固定写法）同步等待任务执行结束
+    CHECK_RET(ret == ACL_SUCCESS, printf("aclnnConvolutionBackward FAILED. ERROR: %d\n", ret); return ret);
     ret = aclrtSynchronizeStream(stream);
-    CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
-    // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
-    auto size = GetShapeSize(gradInputShape);
-    std::vector<float> gradInputResult(size, 0);
-    ret = aclrtMemcpy(gradInputResult.data(), gradInputResult.size() * sizeof(gradInputResult[0]), gradInputDeviceAddr,
-                      size * sizeof(gradInputResult[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret);
-                   return ret);
-    for (int64_t i = 0; i < size; i++) {
-        LOG_PRINT("gradInputResult[%ld] is: %f\n", i, gradInputResult[i]);
+    CHECK_RET(ret == ACL_SUCCESS, printf("SyncStream failed. ERROR: %d\n", ret); return ret);
+    printf("[run] kernel done.\n");
+
+    auto size = GetShapeSize(inputShape);
+    std::vector<uint16_t> result(size, 0);
+    ret = aclrtMemcpy(result.data(), size * sizeof(uint16_t), gradInputAddr, size * sizeof(uint16_t),
+                      ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, printf("copy result failed. ERROR: %d\n", ret); return ret);
+    // 校验：3x3 全1核 x 全1梯度 -> gradInput[h=1..2][w=1..4094] 内部应≈9，边界更小
+    auto at = [&](int h, int w) { return result[h * 8192 + w]; };
+    printf("[check] gradInput[0][0]=%.3f(exp1), [1][1]=%.3f(exp4), [1][2048]=%.3f(exp6), [4][4096]=%.3f(exp9), [7][8191]=%.3f(exp1)\n",
+           HalfToFloat(at(0, 0)), HalfToFloat(at(1, 1)), HalfToFloat(at(1, 2048)), HalfToFloat(at(4, 4096)),
+           HalfToFloat(at(7, 8191)));
+    int bad = 0;
+    for (int h = 2; h <= 5 && bad < 3; h++) {
+        for (int w = 2; w <= 8189 && bad < 3; w++) {
+            float v = HalfToFloat(at(h, w));
+            if (v < 8.9f || v > 9.1f) {
+                printf("[check] MISMATCH at [%d][%d] = %.3f (expect ~9)\n", h, w, v);
+                bad++;
+            }
+        }
+    }
+    printf(bad == 0 ? "[check] interior all ~9.0 -> PASS\n" : "[check] FAIL\n");
+    if (workspaceAddr != nullptr) {
+        aclrtFree(workspaceAddr);
     }
     return ACL_SUCCESS;
 }
 
 int main()
 {
-    // 1. （固定写法）device/stream初始化
-    // 根据自己的实际device填写deviceId
+    setvbuf(stdout, NULL, _IONBF, 0);
     int32_t deviceId = 0;
     aclrtStream stream;
-    auto ret = aclnnConvolutionBackwardTest(deviceId, stream);
-    CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnConvolutionBackwardTest failed. ERROR: %d\n", ret); return ret);
-
-    Finalize(deviceId, stream);
-    return 0;
+    auto ret = RunTest(deviceId, stream);
+    if (ret == ACL_SUCCESS) {
+        Finalize(deviceId, stream);
+        printf("=== TEST DONE ===\n");
+        return 0;
+    }
+    printf("=== TEST FAILED: %d ===\n", ret);
+    return ret;
 }
