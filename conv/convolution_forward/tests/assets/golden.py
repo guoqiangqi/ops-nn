@@ -241,6 +241,7 @@ def _compute_conv_forward(
     transposed_crop = None
     if isinstance(padding, (list, tuple)) and len(padding) > conv_dim:
         if not transposed:
+            is_torch_pad = False
             if conv_dim == 1 and len(padding) == 2:
                 input = F.pad(input, (padding[0], padding[1]))
                 padding = [0]
@@ -507,9 +508,6 @@ def aclnn_convolution_golden(
                 out = out.to(target_dtype)
         else:
             out = out.to(target_dtype)
-
-        if out.dtype == torch.bfloat16:
-            out = out.to(torch.float16)
 
     return out
 
