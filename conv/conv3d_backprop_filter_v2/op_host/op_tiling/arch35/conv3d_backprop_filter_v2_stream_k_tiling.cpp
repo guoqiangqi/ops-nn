@@ -34,6 +34,7 @@ constexpr const uint32_t STREAMK_BATCHDOUT = 1;
 constexpr const uint32_t STREAMK_HWOUT = 2;
 constexpr const uint64_t ONE_DIM = 1;
 constexpr uint32_t L0C_DTYPE_BYTE = 4; // 注意，修改此处值需要联动修改其它cc文件中同名的定义，后续优化，一份定义
+constexpr uint64_t BASEK_DEGRADE_RATIO = 5; // baseK退化超过此倍数时，优先BATCHDOUT
 
 bool Conv3DBackpropFilterV2StreamKTiling::IsCapable()
 {
@@ -253,6 +254,17 @@ bool Conv3DBackpropFilterV2StreamKTiling::IsSplitBatchDoutBetter()
     // 优先选择切BatchDout或者HWout 分核数多者
     uint64_t streamkHWoutDim = Ops::Base::CeilDiv(blockTiling_.singleCoreK, singleShapeK);
     if (streamkBatchDim < streamkHWoutDim) {
+        // baseK退化惩罚：若HWOUT会导致blockBaseK显著退化，且BATCHDOUT能提供有效分核，则优先BATCHDOUT
+        uint64_t projectedHwoutBaseK = std::min(static_cast<uint64_t>(blockTiling_.blockBaseK), singleShapeK);
+        projectedHwoutBaseK = Ops::Base::CeilAlign(projectedHwoutBaseK, static_cast<uint64_t>(BLOCK_CUBE));
+        bool hwoutDegradeBaseK = projectedHwoutBaseK * BASEK_DEGRADE_RATIO <
+                                 static_cast<uint64_t>(blockTiling_.blockBaseK);
+        bool batchDoutCanSplit = streamkBatchDim > ONE_DIM;
+        if (hwoutDegradeBaseK && batchDoutCanSplit) {
+            OP_LOGI(opName_, "StreamK select BatchDout instead of HWout to avoid baseK degrade from %u to %lu.",
+                    blockTiling_.blockBaseK, projectedHwoutBaseK);
+            return true;
+        }
         return false;
     }
 
