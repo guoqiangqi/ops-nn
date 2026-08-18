@@ -73,16 +73,11 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
         aicore_config_950.Output("y0")
             .ParamType(REQUIRED)
-            // 仅保留 y0 与 y1 同 dtype 的排列(INT8/INT8、FLOAT16/FLOAT16 各 2 条)，
-            // 不支持 y0/y1 不同 dtype 的混合输出。
             .DataType({ge::DT_INT8, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_FLOAT16})
             .Format({ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW})
             .UnknownShapeFormat({ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW});
-        aicore_config_950
-            .Output("y1")
-            // Keep y1 optional so legacy single-output OpDesc can still match this config.
+        aicore_config_950.Output("y1")
             .ParamType(OPTIONAL)
-            // y1 dtype 与 y0 一一相同，仅支持同 dtype 双输出。
             .DataType({ge::DT_INT8, ge::DT_INT8, ge::DT_FLOAT16, ge::DT_FLOAT16})
             .Format({ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW})
             .UnknownShapeFormat({ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW});
