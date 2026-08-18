@@ -60,7 +60,7 @@ public:
     using L0cT = float;
 #endif
     const static uint32_t GK0 = C0_SIZE / sizeof(WeightT);
-    const static uint32_t GK0 = C0_SIZE / sizeof(FmapT);
+    const static uint32_t GK0FmapTail = C0_SIZE / sizeof(FmapT);
 
     __aicore__ inline void Init(const Conv2DTilingData& tiling);
     __aicore__ inline void Process(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y,
