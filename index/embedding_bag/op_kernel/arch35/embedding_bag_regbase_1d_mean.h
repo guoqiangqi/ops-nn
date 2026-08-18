@@ -45,6 +45,9 @@ public:
 
         if (GetBlockIdx() == 0) {
             InitGlobalMemory(this->yGm_, tiling_.embeddingDim * tiling_.nBags, (T)(0));
+            int32_t eventIDMTE3ToV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+            SetFlag<HardEvent::MTE3_V>(eventIDMTE3ToV);
+            WaitFlag<HardEvent::MTE3_V>(eventIDMTE3ToV);
             InitGlobalMemory(this->offset2bagGm_, tiling_.indicesNumel, (I)(0));
         }
 
