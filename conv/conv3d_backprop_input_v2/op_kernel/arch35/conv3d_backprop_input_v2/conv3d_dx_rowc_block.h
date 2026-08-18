@@ -31,16 +31,14 @@ template <typename filterType, int filterFormat, typename dedyType, int dedyForm
           uint8_t b1Condition = TPL_GM_TO_L1, bool enableC04Flag = false, typename scaleType = uint64_t,
           int scaleFormat = FORMAT_MAX, typename y1Type = yType, typename scale1Type = scaleType,
           int scale1Format = scaleFormat>
-class Conv3dDxOswBlock
-    : public Conv3dDxBase<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat, biasType, biasFormat,
-                          b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag, scaleType, scaleFormat,
-                          y1Type, scale1Type, scale1Format> {
+class Conv3dDxOswBlock : public Conv3dDxBase<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat, biasType,
+                                             biasFormat, b2Condition, kernelSplitMode, groupMode, b1Condition,
+                                             enableC04Flag, scaleType, scaleFormat, y1Type, scale1Type, scale1Format> {
 public:
     __aicore__ inline Conv3dDxOswBlock(){};
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
                                 const Conv3DBackpropInputArch35TilingData& tilingData, GM_ADDR bias = nullptr,
-                                GM_ADDR scale = nullptr, GM_ADDR y1 = nullptr,
-                                GM_ADDR scale1 = nullptr)
+                                GM_ADDR scale = nullptr, GM_ADDR y1 = nullptr, GM_ADDR scale1 = nullptr)
     {
         InitTilingData(tilingData);
 
@@ -329,8 +327,8 @@ protected:
         this->freeBiasFlag_ = this->fullLoadBiasFlag_ && firstloadbias;
 #ifdef DTYPE_Y1
         if (this->hasSecondOutput_) {
-            this->dedx_.IterateAll(this->yGm_[this->offsetC_], this->y1Gm_[this->offsetC_], 0,
-                                   this->fullLoadBiasFlag_, this->freeBiasFlag_);
+            this->dedx_.IterateAll(this->yGm_[this->offsetC_], this->y1Gm_[this->offsetC_], 0, this->fullLoadBiasFlag_,
+                                   this->freeBiasFlag_);
         } else {
 #endif
             this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0, this->fullLoadBiasFlag_, this->freeBiasFlag_);

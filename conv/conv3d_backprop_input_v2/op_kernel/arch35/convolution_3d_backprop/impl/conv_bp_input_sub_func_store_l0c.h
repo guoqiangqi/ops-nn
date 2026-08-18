@@ -92,7 +92,8 @@ static __aicore__ inline void LoadL0c2GmForNz2Dn(Intf* self, const GlobalTensor<
     constexpr bool useRelu1 = Intf::IsSecondOutput;
     fixPipeParams.reluEn = useRelu1 ? self->ctx.tiling_->enRelu1 : self->ctx.tiling_->enRelu;
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
-    fixPipeParams.preReluMode = static_cast<ReluMode>(useRelu1 ? self->ctx.tiling_->enRelu1 : self->ctx.tiling_->enRelu);
+    fixPipeParams.preReluMode = static_cast<ReluMode>(useRelu1 ? self->ctx.tiling_->enRelu1 :
+                                                                 self->ctx.tiling_->enRelu);
 #endif
     uint64_t dstOffset = ComputeDstOffset(self, fixPipeParams);
     if (self->ctx.enableSplitDk_ || self->ctx.useUbAccumForSplitK_) {
@@ -221,7 +222,8 @@ static __aicore__ inline void LoadL0c2GmDnForKernelSplitH(Intf* self, const Glob
     constexpr bool useRelu1 = Intf::IsSecondOutput;
     fixPipeParams.reluEn = useRelu1 ? self->ctx.tiling_->enRelu1 : self->ctx.tiling_->enRelu;
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
-    fixPipeParams.preReluMode = static_cast<ReluMode>(useRelu1 ? self->ctx.tiling_->enRelu1 : self->ctx.tiling_->enRelu);
+    fixPipeParams.preReluMode = static_cast<ReluMode>(useRelu1 ? self->ctx.tiling_->enRelu1 :
+                                                                 self->ctx.tiling_->enRelu);
 #endif
     int64_t srcOffset = 0;
     // fixpipe->gm 需要分首块，中间块，尾块分别对齐到16，然后再搬到gm
@@ -284,7 +286,8 @@ static __aicore__ inline void LoadL0c2GmNdForKernelSplitH(Intf* self, const Glob
     constexpr bool useRelu1 = Intf::IsSecondOutput;
     fixPipeParams.reluEn = useRelu1 ? self->ctx.tiling_->enRelu1 : self->ctx.tiling_->enRelu;
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
-    fixPipeParams.preReluMode = static_cast<ReluMode>(useRelu1 ? self->ctx.tiling_->enRelu1 : self->ctx.tiling_->enRelu);
+    fixPipeParams.preReluMode = static_cast<ReluMode>(useRelu1 ? self->ctx.tiling_->enRelu1 :
+                                                                 self->ctx.tiling_->enRelu);
 #endif
     int64_t srcOffset = 0;
     if (self->ctx.headWi_ != 0) {             // 需要首块
