@@ -114,6 +114,13 @@ public:
         pPipe->InitBuffer(binaryAddBuf, binaryAddBufSize);
         pPipe->InitBuffer(maxExpBuff, maxExpBufSize);
         pPipe->InitBuffer(halfScaleBuff, halfScaleBufSize);
+
+        // Pipeline sync event IDs:
+        // MTE3_MTE2 — Phase1→Phase2: ensure Phase1 MTE3 writes to x_out GM complete before Phase2 MTE2 reads
+        // MTE2_V    — Phase2: ensure MTE2 finishes loading x_out before V consumes it (outQueueX is VECOUT,
+        //              its built-in V→MTE3 flag is wrong-direction for Phase2's MTE2→V data flow)
+        eventMTE3MTE2_ = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
+        eventMTE2V_ = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
     }
 
     __aicore__ inline void Process()
@@ -133,7 +140,11 @@ public:
             outQueueRstd.EnQue<float>(rstdLocal);
             rstdLocal = outQueueRstd.DeQue<float>();
 
-            // Phase2: compute y, MxQuant (x_out already written by Phase1)
+            // SPLIT_R Phase1→Phase2 MTE3→MTE2 sync.
+            // Phase1 writes x_out to GM via MTE3; Phase2 reads it back via MTE2.
+            // MTE3_MTE2 event flag ensures all Phase1 GM writes complete before Phase2 GM reads.
+            SetFlag<HardEvent::MTE3_MTE2>(eventMTE3MTE2_);
+            WaitFlag<HardEvent::MTE3_MTE2>(eventMTE3MTE2_);
             for (uint64_t j = 0; j < nUbLoops_; ++j) {
                 uint32_t curN = (j == nUbLoops_ - 1) ? static_cast<uint32_t>(numCol_ - (nUbLoops_ - 1) * baseN_) :
                                                        static_cast<uint32_t>(baseN_);
@@ -150,6 +161,11 @@ public:
                     LocalTensor<float> xFp32Local = xFp32Buf.Get<float>();
 
                     CopyInXOut(gmOffset, curN);
+                    // Phase2 MTE2→V sync: wait for MTE2 to finish loading x_out from GM.
+                    // outQueueX is VECOUT (V→MTE3 direction), but Phase2 data flow is MTE2→V.
+                    // TQue's built-in V→MTE3 flag is immediately satisfied in Phase2 (V produced nothing),
+                    // so an explicit MTE2_V flag is required for correct synchronization.
+                    WaitFlag<HardEvent::MTE2_V>(eventMTE2V_);
                     LocalTensor<T_X> xOutLocal = outQueueX.DeQue<T_X>();
                     CastXOutToFp32(xOutLocal, xFp32Local, curN);
 
@@ -430,6 +446,8 @@ private:
         DataCopyPadExtParams<T_X> padParams{false, static_cast<uint8_t>(0), static_cast<uint8_t>(0),
                                             static_cast<T_X>(0.0)};
         DataCopyPad(xOutLocal, xOutGm[gmOffset], extParams, padParams);
+        // Phase2 MTE2→V sync: signal MTE2 has finished loading x_out from GM.
+        SetFlag<HardEvent::MTE2_V>(eventMTE2V_);
         outQueueX.EnQue<T_X>(xOutLocal);
     }
 
@@ -541,6 +559,10 @@ private:
     int64_t scaleAlg_;
     uint64_t mxScaleSize_;
     uint32_t betaFlag_, rstdFlag_;
+
+    // Pipeline synchronization event IDs
+    int32_t eventMTE3MTE2_ = 0;
+    int32_t eventMTE2V_ = 0;
 };
 
 } // namespace AddRmsNormDynamicMxQuant

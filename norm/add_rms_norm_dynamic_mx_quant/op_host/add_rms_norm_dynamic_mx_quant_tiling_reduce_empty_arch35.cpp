@@ -76,6 +76,9 @@ ge::graphStatus AddRmsNormDynamicMxQuantReduceEmptyTiling::DoOpTiling()
     // Intra-core loop splitting (non-last core)
     int64_t ubAlignElems = static_cast<int64_t>(ubBlockSize_) / elemSize;
     int64_t perCorePerLoopElements = Ops::Base::FloorAlign(std::min(perLoopMaxElements, perCoreElements), ubAlignElems);
+    if (perCorePerLoopElements < 1) {
+        perCorePerLoopElements = perCoreElements;
+    }
 
     int64_t perCoreLoops = Ops::Base::CeilDiv(perCoreElements, perCorePerLoopElements);
     int64_t perCoreLastLoopElements = perCoreElements - (perCoreLoops - 1) * perCorePerLoopElements;
