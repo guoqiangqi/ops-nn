@@ -37,6 +37,8 @@ namespace ge {
  * @li mean: Per-group mean with shape (N, num_groups) and the same dtype as x.
  * @li variance: Per-group population variance with shape (N, num_groups) and the same dtype as x.
  */
+#ifndef OPS_PROTO_DEF_GROUPNORM
+#define OPS_PROTO_DEF_GROUPNORM
 REG_OP(GroupNorm)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
     .INPUT(gamma, TensorType({DT_FLOAT16, DT_FLOAT}))
@@ -49,6 +51,7 @@ REG_OP(GroupNorm)
     .ATTR(eps, Float, 0.0001f)
     .ATTR(is_training, Bool, true)
     .OP_END_FACTORY_REG(GroupNorm)
+#endif // OPS_PROTO_DEF_GROUPNORM
 } // namespace ge
 
 #endif // GROUP_NORM_PROTO_H_
