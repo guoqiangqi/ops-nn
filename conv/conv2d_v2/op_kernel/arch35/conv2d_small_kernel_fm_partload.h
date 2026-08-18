@@ -56,6 +56,12 @@ public:
 
 private:
     __aicore__ inline void LoadWeightL1Full(GM_ADDR filter);
+    __aicore__ inline void ProcessHwMode(uint32_t kL0, uint32_t kL0Iters, uint32_t kernelHxW, uint32_t mmadN,
+                                         uint64_t hwOut, GM_ADDR y, const ExtendParams* extendParams,
+                                         LocalTensor<weightType>& bl1Full);
+    __aicore__ inline void ProcessMMode(uint32_t kL0, uint32_t kL0Iters, uint32_t kernelHxW, uint32_t mmadN,
+                                        uint64_t hwOut, GM_ADDR y, const ExtendParams* extendParams,
+                                        LocalTensor<weightType>& bl1Full);
 };
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
@@ -107,31 +113,9 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
     this->cinL1_ = AlignB(this->tiling_->kAL1 / this->tiling_->kernelHxkernelW, this->GK0);
     this->cinL1Blocks_ = CeilDiv(this->cinAligned_, this->cinL1_);
 
-    // // Max HI rows required for any Ho chunk (FM partition window along H).
-    // uint32_t maxHoRelEnd;
-    // if constexpr (IsHwMode) {
-    //     maxHoRelEnd = this->hoL0_ - 1; // HW-mode: hoL0_ is a count of Ho rows.
-    // } else {
-    //     maxHoRelEnd = (this->hoL0_ + this->tiling_->wout - 2) / this->tiling_->wout;
-    // }
-    // uint32_t maxHiL1 = maxHoRelEnd * this->tiling_->strideH + this->tiling_->dilationH * (this->tiling_->kh - 1) +
-    //                    this->tiling_->padTop + 1;
-    // uint32_t hinFull = static_cast<uint32_t>(this->tiling_->hin) + this->tiling_->padTop + this->tiling_->padBottom;
-    // if (maxHiL1 > hinFull) {
-    //     maxHiL1 = hinFull;
-    // }
+    this->al1BufBytes_ = this->tiling_->aL1SpaceSize;
+    this->al1ElemPerBuf_ = this->tiling_->aL1SpaceSize / sizeof(FmapType);
 
-    // this->al1ElemPerBuf_ = maxHiL1 * this->orgWin_ * this->cinL1_;
-    // this->al1BufBytes_ = this->al1ElemPerBuf_ * sizeof(FmapType);
-
-    uint32_t aL1SpaceSize = this->tiling_->aL1SpaceSize;
-    if ((this->tiling_->pBufferFlag & AL1_DB_IDX) >> AL1_DB_OFFSET) {
-        aL1SpaceSize *= DOUBLE_BUF;
-        aL1SpaceSize *= 2;
-
-    }
-    this->al1BufBytes_ = aL1SpaceSize;
-    this->al1ElemPerBuf_ = aL1SpaceSize / sizeof(FmapType);
     // L1 layout: [FM pingpong 2 bufs][Weight fullload][Bias][Scale0][ReluWeight0][Scale1][ReluWeight1]
     // Reuse SetupL1SplitLayout from parent (identical layout computation).
     this->SetupL1SplitLayout();
@@ -148,6 +132,7 @@ Conv2dSmallKernelFmPartload<FmapType, weightType, biasType, out0Type, out1Type, 
     GlobalTensor<weightType> filterGm;
     filterGm.SetGlobalBuffer(reinterpret_cast<__gm__ weightType*>(filter),
                              this->k1Total_ * this->n1Total_ * GN0 * this->GK0);
+
     LocalTensor<weightType> bl1(TPosition::B1, this->bl1OffBytes_, this->bl1ElemCount_);
 
     if (this->tiling_->nDim == 1) {
@@ -214,71 +199,50 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
         this->LoadBiasToBT();
     }
 
-    // Stage 4: Compute loop -> CinL1 chunk loop -> KL0 inner loop -> Fixpipe.
+    // Stage 4: Dispatch to HW-mode or M-mode compute loop.
     // FM is chunked over Cin (shared helper via ProcessCinBlocks); Weight is already
-    // fully in L1, so loadWeight = false (no per-chunk weight reload).
+    // fully in L1, so loadWeight = false inside both modes (no per-chunk weight reload).
     if constexpr (IsHwMode) {
-        // HW-mode: nested Ho/Wo-chunk loop; each chunk accumulates over all cin blocks.
-        bool needRowSplit = (this->actualWo_ < static_cast<uint32_t>(this->tiling_->wout));
-        for (uint32_t hoOff = 0; hoOff < this->actualHo_; hoOff += this->hoL0_) {
-            uint32_t curHo = this->hoL0_;
-            if (hoOff + curHo > this->actualHo_) {
-                curHo = this->actualHo_ - hoOff;
-            }
-            for (uint32_t woOff = 0; woOff < this->actualWo_; woOff += this->woL0_) {
-                uint32_t curWo = this->woL0_;
-                if (woOff + curWo > this->actualWo_) {
-                    curWo = this->actualWo_ - woOff;
-                }
-                uint32_t curM = curHo * curWo;
-                uint32_t curMAlign = AlignB(curM, GM0);
-
-                uint32_t curHi, padTop, padBottom, hiLoadOff;
-                this->CalcChunkFmap(hoOff, curHo, curHi, padTop, padBottom, hiLoadOff);
-
-                uint32_t curWi;
-                int32_t padLeft, padRight;
-                uint32_t wiLoadOff;
-                this->CalcChunkFmapW(woOff, curWo, curWi, padLeft, padRight, wiLoadOff);
-
-                LocalTensor<L0cT> cl0(TPosition::CO1, 0, this->L0C_ELEMS);
-                MmadParams mp;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-                if constexpr (AscendC::IsSameType<FmapType, half>::value) {
-                    mp.fixShiftVal = this->tiling_->fixedShiftValue;
-                }
-#endif
-                mp.m = curMAlign;
-                mp.n = mmadN;
-                mp.cmatrixInitVal = !(this->tiling_->hasBias);
-                mp.cmatrixSource = (this->tiling_->hasBias != 0);
-
-                this->ProcessCinBlocks(cl0, mp, bl1Full, kL0, kL0Iters, kernelHxW, curHi, padTop, padBottom, hiLoadOff,
-                                       curWi, wiLoadOff, curM, hoOff, woOff, padLeft, padRight, false);
-
-                uint32_t outOff = (this->hoIdxStart_ + hoOff) * static_cast<uint32_t>(this->tiling_->wout) +
-                                  this->woIdxStart_ + woOff;
-                uint32_t fpMSize = needRowSplit ? curWo : curM;
-                uint32_t fpDnNum = needRowSplit ? curHo : 1;
-                uint32_t fpDstDnStride = needRowSplit ? static_cast<uint32_t>(this->tiling_->wout) :
-                                                        static_cast<uint32_t>(hwOut);
-                this->CopyOutResult(cl0, y, extendParams, outOff, fpMSize, curMAlign, fpDnNum, fpDstDnStride);
-            }
-        }
+        ProcessHwMode(kL0, kL0Iters, kernelHxW, mmadN, hwOut, y, extendParams, bl1Full);
     } else {
-        // M-mode: M-loop -> CinL1 chunk loop -> KL0 inner loop -> Fixpipe.
-        for (uint32_t mOff = 0; mOff < this->actualM_; mOff += this->hoL0_) {
-            uint32_t curM = this->hoL0_;
-            if (mOff + curM > this->actualM_) {
-                curM = this->actualM_ - mOff;
+        ProcessMMode(kL0, kL0Iters, kernelHxW, mmadN, hwOut, y, extendParams, bl1Full);
+    }
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, bool IsHwMode>
+__aicore__ inline void
+Conv2dSmallKernelFmPartload<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                            IsHwMode>::ProcessHwMode(uint32_t kL0, uint32_t kL0Iters, uint32_t kernelHxW,
+                                                     uint32_t mmadN, uint64_t hwOut, GM_ADDR y,
+                                                     const ExtendParams* extendParams,
+                                                     LocalTensor<weightType>& bl1Full)
+{
+    // HW-mode: nested Ho/Wo-chunk loop; each chunk accumulates over all cin blocks.
+    // Weight already fully loaded into L1 (one-shot), so loadWeight = false.
+    bool needRowSplit = (this->actualWo_ < static_cast<uint32_t>(this->tiling_->wout));
+    for (uint32_t hoOff = 0; hoOff < this->actualHo_; hoOff += this->hoL0_) {
+        uint32_t curHo = this->hoL0_;
+        if (hoOff + curHo > this->actualHo_) {
+            curHo = this->actualHo_ - hoOff;
+        }
+        for (uint32_t woOff = 0; woOff < this->actualWo_; woOff += this->woL0_) {
+            uint32_t curWo = this->woL0_;
+            if (woOff + curWo > this->actualWo_) {
+                curWo = this->actualWo_ - woOff;
             }
+            uint32_t curM = curHo * curWo;
+            uint32_t curMAlign = AlignB(curM, GM0);
 
             uint32_t curHi, padTop, padBottom, hiLoadOff;
-            this->CalcChunkFmap(mOff, curM, curHi, padTop, padBottom, hiLoadOff);
+            this->CalcChunkFmap(hoOff, curHo, curHi, padTop, padBottom, hiLoadOff);
 
-            uint32_t curMAlign = AlignB(curM, GM0);
+            uint32_t curWi;
+            int32_t padLeft, padRight;
+            uint32_t wiLoadOff;
+            this->CalcChunkFmapW(woOff, curWo, curWi, padLeft, padRight, wiLoadOff);
+
             LocalTensor<L0cT> cl0(TPosition::CO1, 0, this->L0C_ELEMS);
-
             MmadParams mp;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
             if constexpr (AscendC::IsSameType<FmapType, half>::value) {
@@ -286,19 +250,67 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
             }
 #endif
             mp.m = curMAlign;
-            mp.n = mmadN; // N axis fullload L0: actualCo_ used in full.
+            mp.n = mmadN;
             mp.cmatrixInitVal = !(this->tiling_->hasBias);
             mp.cmatrixSource = (this->tiling_->hasBias != 0);
 
-            // ProcessCinBlocks handles the CinL1 chunk loop + KL0 inner loop internally.
-            // loadWeight = false: weight already fully loaded, skip per-chunk LoadWeightL1Block.
             this->ProcessCinBlocks(cl0, mp, bl1Full, kL0, kL0Iters, kernelHxW, curHi, padTop, padBottom, hiLoadOff,
-                                   this->orgWin_, 0, curM, mOff, 0, 0, 0, false);
+                                   curWi, wiLoadOff, curM, hoOff, woOff, padLeft, padRight, false);
 
-            // Fixpipe out (supports NHWC and NCHW output formats).
-            this->CopyOutResult(cl0, y, extendParams, this->mIdxStart_ + mOff, curM, curMAlign, 1,
-                                static_cast<uint32_t>(hwOut));
+            uint32_t outOff = (this->hoIdxStart_ + hoOff) * static_cast<uint32_t>(this->tiling_->wout) +
+                              this->woIdxStart_ + woOff;
+            uint32_t fpMSize = needRowSplit ? curWo : curM;
+            uint32_t fpDnNum = needRowSplit ? curHo : 1;
+            uint32_t fpDstDnStride = needRowSplit ? static_cast<uint32_t>(this->tiling_->wout) :
+                                                    static_cast<uint32_t>(hwOut);
+            this->CopyOutResult(cl0, y, extendParams, outOff, fpMSize, curMAlign, fpDnNum, fpDstDnStride);
         }
+    }
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, bool IsHwMode>
+__aicore__ inline void
+Conv2dSmallKernelFmPartload<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                            IsHwMode>::ProcessMMode(uint32_t kL0, uint32_t kL0Iters, uint32_t kernelHxW,
+                                                    uint32_t mmadN, uint64_t hwOut, GM_ADDR y,
+                                                    const ExtendParams* extendParams,
+                                                    LocalTensor<weightType>& bl1Full)
+{
+    // M-mode: M-loop -> CinL1 chunk loop -> KL0 inner loop -> Fixpipe.
+    // Weight already fully loaded into L1 (one-shot), so loadWeight = false.
+    // N axis fullload L0: actualCo_ used in full (no per-group reload).
+    for (uint32_t mOff = 0; mOff < this->actualM_; mOff += this->hoL0_) {
+        uint32_t curM = this->hoL0_;
+        if (mOff + curM > this->actualM_) {
+            curM = this->actualM_ - mOff;
+        }
+
+        uint32_t curHi, padTop, padBottom, hiLoadOff;
+        this->CalcChunkFmap(mOff, curM, curHi, padTop, padBottom, hiLoadOff);
+
+        uint32_t curMAlign = AlignB(curM, GM0);
+        LocalTensor<L0cT> cl0(TPosition::CO1, 0, this->L0C_ELEMS);
+
+        MmadParams mp;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+        if constexpr (AscendC::IsSameType<FmapType, half>::value) {
+            mp.fixShiftVal = this->tiling_->fixedShiftValue;
+        }
+#endif
+        mp.m = curMAlign;
+        mp.n = mmadN; // N axis fullload L0: actualCo_ used in full.
+        mp.cmatrixInitVal = !(this->tiling_->hasBias);
+        mp.cmatrixSource = (this->tiling_->hasBias != 0);
+
+        // ProcessCinBlocks handles the CinL1 chunk loop + KL0 inner loop internally.
+        // loadWeight = false: weight already fully loaded, skip per-chunk LoadWeightL1Block.
+        this->ProcessCinBlocks(cl0, mp, bl1Full, kL0, kL0Iters, kernelHxW, curHi, padTop, padBottom, hiLoadOff,
+                               this->orgWin_, 0, curM, mOff, 0, 0, 0, false);
+
+        // Fixpipe out (supports NHWC and NCHW output formats).
+        this->CopyOutResult(cl0, y, extendParams, this->mIdxStart_ + mOff, curM, curMAlign, 1,
+                            static_cast<uint32_t>(hwOut));
     }
 }
 
