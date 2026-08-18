@@ -723,3 +723,75 @@ TEST_F(BN3DTrainingReduceTilingTest, tiling_ndc1hwc0_c1_1_folded_024)
     EXPECT_EQ(r.td.numR0, 2048U);           // R1(4*8) * R0(2*2*16) = 32 * 64
     EXPECT_EQ(r.td.numR0 % r.td.numC0, 0U); // 折叠后仍是 C0 的整数倍
 }
+
+// ---------------------------------------------------------------------------
+// 单维超 INT32_MAX：shape 的任一维都按 int64 处理，不得在 Host 侧被截成 32 位。
+// 归一化后的 R1 / A / R0 与 TilingData 全部是 64 位；Kernel 侧 numN_ / numC_ /
+// numR0_ 同为 uint64，GM 下标 r1*(A*R0) + a*R0 + r0 也在 uint64 里算。
+// 唯二的 32 位窄化都是硬件 ABI 字段且各有 Host 侧看护：
+//   * DataCopyExtParams.srcStride —— 超 UINT32_MAX 时 Host 把 nTile 压到 1，
+//     blockCount == 1 时该字段不参与寻址（见 tiling 的 srcStrideBytes 判断）；
+//   * blockCount(uint16) —— nTile 上限 BLOCK_COUNT_MAX(65535)。
+// 若哪天有人把 numN / numR0 改成 32 位，下面三条会立刻失败。
+// ---------------------------------------------------------------------------
+
+// N 超 INT32_MAX。取 C = 2 以避开 A == 1 时的 R1 折进 R0（见 021）。
+TEST_F(BN3DTrainingReduceTilingTest, tiling_dim_n_over_int32_025)
+{
+    constexpr int64_t kNOverInt32 = 3000000000L; // > 2^31 - 1
+    gert::StorageShape x_shape = {{kNOverInt32, 2, 1}, {kNOverInt32, 2, 1}};
+    gert::StorageShape out_shape = {{2}, {2}};
+    auto r = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW);
+
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.key, TILINGKEY_DENSE_CHANNEL);
+    EXPECT_EQ(r.td.numN, static_cast<uint64_t>(kNOverInt32)); // 未被截成 uint32
+    EXPECT_EQ(r.td.numC, 2U);
+    EXPECT_EQ(r.td.numR0, 1U);
+    EXPECT_LE(r.td.nTile, 65535U); // blockCount 是 uint16
+}
+
+// R0 超 INT32_MAX：走 sub-R 分块，numR0 / tailLen 须原样保留 64 位，
+// 且 numChunks = ceil(numR0 / r0Factor) 必须仍落在 uint32 内（Kernel 侧是 uint32）。
+TEST_F(BN3DTrainingReduceTilingTest, tiling_dim_r0_over_int32_026)
+{
+    constexpr int64_t kR0OverInt32 = 3000000000L;
+    gert::StorageShape x_shape = {{1, 2, kR0OverInt32}, {1, 2, kR0OverInt32}};
+    gert::StorageShape out_shape = {{2}, {2}};
+    auto r = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW);
+
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.td.numC, 2U);
+    EXPECT_EQ(r.td.numR0, static_cast<uint64_t>(kR0OverInt32));
+    EXPECT_EQ(r.td.isSubR, 1U); // 单行放不下 UB
+    ASSERT_GT(r.td.r0Factor, 0U);
+    EXPECT_EQ(r.td.numChunks, static_cast<uint64_t>((kR0OverInt32 + r.td.r0Factor - 1) / r.td.r0Factor));
+    EXPECT_LE(r.td.numChunks, 0xFFFFFFFFULL);
+    EXPECT_EQ(r.td.numR0 - (r.td.numChunks - 1) * r.td.r0Factor, r.td.tailLen);
+}
+
+// NDC1HWC0 的 R1 = N * D：两维各自在 int32 内，乘积超出——须在 int64 里相乘。
+TEST_F(BN3DTrainingReduceTilingTest, tiling_ndc1hwc0_r1_product_over_int32_027)
+{
+    constexpr int64_t kN = 2000000000L;
+    gert::StorageShape x_shape = {{kN, 2, 2, 4, 4, 16}, {kN, 2, 2, 4, 4, 16}};
+    gert::StorageShape out_shape = {{1, 1, 2, 1, 1, 16}, {1, 1, 2, 1, 1, 16}};
+    auto r = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_NDC1HWC0, ge::FORMAT_NDC1HWC0);
+
+    ASSERT_TRUE(r.ok);
+    EXPECT_EQ(r.key, TILINGKEY_NDC1HWC0_CHANNEL);
+    EXPECT_EQ(r.td.numN, static_cast<uint64_t>(kN) * 2ULL); // N * D，超 uint32
+    EXPECT_EQ(r.td.numC, 2U);                               // C1
+    EXPECT_EQ(r.td.numR0, 256U);                            // H * W * C0
+}
+
+// 元素总数溢出 int64 时必须报错，绝不静默回绕（CheckedMul 看护）。
+TEST_F(BN3DTrainingReduceTilingTest, tiling_total_elements_overflow_int64_failed_028)
+{
+    constexpr int64_t kHuge = 1L << 40;
+    gert::StorageShape x_shape = {{kHuge, kHuge, kHuge}, {kHuge, kHuge, kHuge}};
+    gert::StorageShape out_shape = {{kHuge}, {kHuge}};
+    auto r = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW);
+
+    EXPECT_FALSE(r.ok);
+}
