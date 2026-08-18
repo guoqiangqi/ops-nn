@@ -112,11 +112,11 @@ def _compute_conv_backward(
         outputPadding = [int(outputPadding[i]) for i in range(conv_dim)]
 
     if isinstance(gradOutput, np.ndarray):
-        gradOutput = torch.from_numpy(gradOutput)
+        gradOutput = torch.from_numpy(gradOutput.astype(np.float32))
     if isinstance(input, np.ndarray):
-        input = torch.from_numpy(input)
+        input = torch.from_numpy(input.astype(np.float32))
     if isinstance(weight, np.ndarray):
-        weight = torch.from_numpy(weight)
+        weight = torch.from_numpy(weight.astype(np.float32))
 
     orig_dtype = None
     if input is not None:

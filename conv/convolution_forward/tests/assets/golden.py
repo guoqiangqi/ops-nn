@@ -929,7 +929,7 @@ def torch_npu_quant_conv2d_golden(
     E2E golden for torch_npu.npu_quant_conv2d.
     Wrapper that adapts torch_npu API to aclnn_quant_conv_golden.
     """
-    return aclnn_quant_conv_golden(
+    result = aclnn_quant_conv_golden(
         x=x,
         weight=weight,
         bias=bias,
@@ -947,6 +947,14 @@ def torch_npu_quant_conv2d_golden(
         output_dtype=output_dtype,
         **kwargs,
     )
+    if isinstance(result, np.ndarray):
+        if result.dtype in (np.float32, np.float16):
+            result = torch.from_numpy(result.copy())
+        else:
+            result = torch.from_numpy(
+                np.ascontiguousarray(result).view(np.uint8).copy()
+            )
+    return result
 
 
 def torch_conv1d_golden(
