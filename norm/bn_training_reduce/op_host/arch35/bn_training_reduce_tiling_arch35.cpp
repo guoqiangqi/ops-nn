@@ -137,7 +137,8 @@ BNTrainingReducePublicDType ConvertDType(ge::DataType dtype)
     }
 }
 
-bool NormalizeOutputShape(const gert::Shape& outputShape, int32_t& rank, int64_t& channel)
+bool NormalizeOutputShape(const gert::Shape& outputShape, BNTrainingReducePublicFormat format, int32_t& rank,
+                          int64_t& channel)
 {
     const size_t outputRank = outputShape.GetDimNum();
     if (outputRank > static_cast<size_t>(std::numeric_limits<int32_t>::max())) {
@@ -146,11 +147,15 @@ bool NormalizeOutputShape(const gert::Shape& outputShape, int32_t& rank, int64_t
 
     rank = static_cast<int32_t>(outputRank);
     channel = rank == 1 ? outputShape.GetDim(0) : 0;
-    // ACLNN uses an internal NCHW view and squeezes it back to the public
-    // one-dimensional (C) output after the AICore launch.
-    if (rank == 4 && outputShape.GetDim(0) == 1 && outputShape.GetDim(2) == 1 && outputShape.GetDim(3) == 1) {
+    // ACLNN expands the public one-dimensional output to the input layout
+    // before the AICore launch and squeezes it back afterwards.
+    const bool isNchwOutput = format == BNTrainingReducePublicFormat::NCHW && rank == 4 && outputShape.GetDim(0) == 1 &&
+                              outputShape.GetDim(2) == 1 && outputShape.GetDim(3) == 1;
+    const bool isNhwcOutput = format == BNTrainingReducePublicFormat::NHWC && rank == 4 && outputShape.GetDim(0) == 1 &&
+                              outputShape.GetDim(1) == 1 && outputShape.GetDim(2) == 1;
+    if (isNchwOutput || isNhwcOutput) {
         rank = 1;
-        channel = outputShape.GetDim(1);
+        channel = outputShape.GetDim(format == BNTrainingReducePublicFormat::NCHW ? 1 : 3);
     }
     return true;
 }
@@ -196,15 +201,16 @@ bool PopulateInterfaceInputs(gert::TilingContext* context, BNTrainingReducePubli
     }
 
     const auto& sumStorageShape = sumShape->GetStorageShape();
-    if (!NormalizeOutputShape(sumStorageShape, inputs.sumRank, inputs.sumDim0)) {
+    if (!NormalizeOutputShape(sumStorageShape, inputs.format, inputs.sumRank, inputs.sumDim0)) {
         return false;
     }
     inputs.sumDtype = ConvertDType(sumDesc->GetDataType());
     const auto& squareSumStorageShape = squareSumShape->GetStorageShape();
-    if (!NormalizeOutputShape(squareSumStorageShape, inputs.squareSumRank, inputs.squareSumDim0)) {
+    if (!NormalizeOutputShape(squareSumStorageShape, inputs.format, inputs.squareSumRank, inputs.squareSumDim0)) {
         return false;
     }
     inputs.squareSumDtype = ConvertDType(squareSumDesc->GetDataType());
+    inputs.deterministic = context->GetDeterministic() == 1;
     return true;
 }
 
@@ -231,7 +237,9 @@ bool IsLegalTilingKey(int64_t tilingKey)
     const auto key = static_cast<BNTrainingReduceTilingKey>(tilingKey);
     return key == BNTrainingReduceTilingKey::NORMAL_TAIL_A || key == BNTrainingReduceTilingKey::GROUP_TAIL_A ||
            key == BNTrainingReduceTilingKey::EMPTY || key == BNTrainingReduceTilingKey::NORMAL_TAIL_R ||
-           key == BNTrainingReduceTilingKey::GROUP_TAIL_R || key == BNTrainingReduceTilingKey::SMALL_R;
+           key == BNTrainingReduceTilingKey::GROUP_TAIL_R || key == BNTrainingReduceTilingKey::SMALL_R ||
+           key == BNTrainingReduceTilingKey::DETERMINISTIC_GROUP_TAIL_A ||
+           key == BNTrainingReduceTilingKey::DETERMINISTIC_GROUP_TAIL_R;
 }
 
 } // namespace

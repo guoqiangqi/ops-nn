@@ -29,6 +29,26 @@ BNTrainingReducePublicInputs MakeInputs(const std::array<int64_t, 4>& shape, BNT
     return inputs;
 }
 
+TEST(BNTrainingReduceTilingTest, DispatchesGroupPathByDeterministicMode)
+{
+    auto inputs = MakeInputs({32, 8, 64, 64}, BNTrainingReducePublicFormat::NCHW);
+    inputs.systemWorkspaceSize = 4096;
+
+    const auto nonDeterministicResult = ComputeBNTrainingReducePublicTiling(inputs);
+    ASSERT_EQ(nonDeterministicResult.status, BNTrainingReducePublicStatus::SUCCESS);
+    EXPECT_EQ(nonDeterministicResult.tilingKey, static_cast<int64_t>(BNTrainingReduceTilingKey::GROUP_TAIL_R));
+    EXPECT_EQ(nonDeterministicResult.workspaceSize, inputs.systemWorkspaceSize);
+
+    inputs.deterministic = true;
+    const auto deterministicResult = ComputeBNTrainingReducePublicTiling(inputs);
+    ASSERT_EQ(deterministicResult.status, BNTrainingReducePublicStatus::SUCCESS);
+    EXPECT_EQ(deterministicResult.tilingKey,
+              static_cast<int64_t>(BNTrainingReduceTilingKey::DETERMINISTIC_GROUP_TAIL_R));
+    EXPECT_EQ(deterministicResult.blockDim, nonDeterministicResult.blockDim);
+    EXPECT_EQ(deterministicResult.tilingData.rGroupCnt, nonDeterministicResult.tilingData.rGroupCnt);
+    EXPECT_GT(deterministicResult.workspaceSize, nonDeterministicResult.workspaceSize);
+}
+
 TEST(BNTrainingReduceTilingTest, SupportsNhwc)
 {
     const auto inputs = MakeInputs({2, 4, 5, 3}, BNTrainingReducePublicFormat::NHWC);

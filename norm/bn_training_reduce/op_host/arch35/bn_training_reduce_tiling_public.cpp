@@ -807,16 +807,23 @@ BNTrainingReducePublicResult ComputeAllRoutes(const BNTrainingReducePublicInputs
 
     result.status = BNTrainingReducePublicStatus::SUCCESS;
     if (ctx.isGroup) {
-        result.tilingKey = static_cast<int64_t>(ctx.isTailR ? BNTrainingReduceTilingKey::GROUP_TAIL_R :
-                                                              BNTrainingReduceTilingKey::GROUP_TAIL_A);
+        if (inputs.deterministic) {
+            result.tilingKey = static_cast<int64_t>(ctx.isTailR ?
+                                                        BNTrainingReduceTilingKey::DETERMINISTIC_GROUP_TAIL_R :
+                                                        BNTrainingReduceTilingKey::DETERMINISTIC_GROUP_TAIL_A);
+        } else {
+            result.tilingKey = static_cast<int64_t>(ctx.isTailR ? BNTrainingReduceTilingKey::GROUP_TAIL_R :
+                                                                  BNTrainingReduceTilingKey::GROUP_TAIL_A);
+        }
     } else {
         result.tilingKey = static_cast<int64_t>(ctx.isTailR ? BNTrainingReduceTilingKey::NORMAL_TAIL_R :
                                                               BNTrainingReduceTilingKey::NORMAL_TAIL_A);
     }
     result.blockDim = static_cast<uint32_t>(ctx.usedCoreNum);
     result.workspaceSize = inputs.systemWorkspaceSize;
-    if (ctx.isGroup && !TryComputeGroupWorkspaceSize(ctx.rGroupCnt, ChannelSize(inputs), inputs.systemWorkspaceSize,
-                                                     result.workspaceSize)) {
+    if (ctx.isGroup && inputs.deterministic &&
+        !TryComputeGroupWorkspaceSize(ctx.rGroupCnt, ChannelSize(inputs), inputs.systemWorkspaceSize,
+                                      result.workspaceSize)) {
         result.status = BNTrainingReducePublicStatus::TILING_FAILED;
         return result;
     }
