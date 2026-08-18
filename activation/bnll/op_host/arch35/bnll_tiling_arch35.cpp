@@ -56,6 +56,7 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
 
 static ge::graphStatus BNLLTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context, "Begin the tiling process for Arch35 architecture");
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
@@ -89,6 +90,8 @@ static ge::graphStatus BNLLTilingFunc(gert::TilingContext* context)
         int64_t bufferNum = useDoubleBuffer ? BUFFER_NUM_DB : BUFFER_NUM_SB;
         int64_t alignUnit = (ubBlockSize > COMPARE_ALIGN_ELEMENTS) ? ubBlockSize : COMPARE_ALIGN_ELEMENTS;
         tiling->ubFactor = FloorAlign(FloorDiv(static_cast<int64_t>(ubSize) / COMPUTE_TYPE_SIZE, bufferNum), alignUnit);
+        OP_LOGI(context, "[TilingData] totalNum: %ld, blockFactor: %ld, ubFactor: %ld",
+                tiling->totalNum, tiling->blockFactor, tiling->ubFactor);
         currentWorkspace[0] = WS_SYS_SIZE;
     } else {
         currentWorkspace[0] = 0;

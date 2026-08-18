@@ -27,6 +27,9 @@ static ge::graphStatus InferShape4DataFormatDimMap(gert::InferShapeContext* cont
     OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
 
     *outputShape = *inputShape;
+
+    OP_LOGI(context, "[InferShape] output dim num: %zu", outputShape->GetDimNum());
+
     return ge::GRAPH_SUCCESS;
 }
 

@@ -39,6 +39,8 @@ static ge::graphStatus InferShapeCeluV2(gert::InferShapeContext* context)
         yShape->SetDim(i, dim);
     }
 
+    OP_LOGI(context, "[InferShape] output dim num: %zu", yShape->GetDimNum());
+
     OP_LOGD(context->GetNodeName(), "End to do InferShapeCeluV2");
     return GRAPH_SUCCESS;
 }

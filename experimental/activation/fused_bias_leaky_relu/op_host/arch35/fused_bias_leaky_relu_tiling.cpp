@@ -117,6 +117,7 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 // Tiling dispatch entry
 static ge::graphStatus FusedBiasLeakyReluTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context, "Begin the tiling process for Arch35 architecture");
     // 1. Get platform info
     uint64_t ubSize;
     int64_t coreNum;
@@ -163,6 +164,9 @@ static ge::graphStatus FusedBiasLeakyReluTilingFunc(gert::TilingContext* context
     tiling->ubFactor = ubFactor;
     tiling->negativeSlope = negativeSlope;
     tiling->scale = scale;
+
+    OP_LOGI(context, "[TilingData] totalNum: %ld, blockFactor: %ld, ubFactor: %ld",
+            tiling->totalNum, tiling->blockFactor, tiling->ubFactor);
 
     context->SetBlockDim(usedCoreNum);
 
