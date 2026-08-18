@@ -163,9 +163,9 @@ __simt_callee__ __aicore__ __attribute__((always_inline)) inline ThreadType GetT
 
 template <typename T, typename DataType, typename ThreadType, int32_t THREAD_NUM>
 __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__
-    void CalGradCompute(__gm__ T* gradOutGm, __gm__ T* logProbsGm, __gm__ DataType* targetsGm,
-                        __gm__ DataType* inputLengthsGm, __gm__ DataType* targetLengthsGm, __gm__ T* negLogLikelihoodGm,
-                        __gm__ T* logAlphaGm, __gm__ T* gradGm, __gm__ float* logBetaGm, __gm__ float* tempGradGm,
+    void CalGradCompute(__gm__ T* gradOutGm, __gm__ T* logProbsGm,
+                        __gm__ DataType* inputLengthsGm, __gm__ T* negLogLikelihoodGm,
+                        __gm__ T* gradGm, __gm__ float* tempGradGm,
                         ThreadType maxInputLength, ThreadType batchSize, ThreadType symbolSet, ThreadType zeroInfinity)
 {
     ThreadType thread_idx = threadIdx.x;
@@ -195,9 +195,9 @@ __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__
 
 template <typename T, typename DataType, typename ThreadType, int32_t THREAD_NUM>
 __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__
-    void UpdateLcabCompute(__gm__ T* gradOutGm, __gm__ T* logProbsGm, __gm__ DataType* targetsGm,
+    void UpdateLcabCompute(__gm__ T* logProbsGm, __gm__ DataType* targetsGm,
                            __gm__ DataType* inputLengthsGm, __gm__ DataType* targetLengthsGm,
-                           __gm__ T* negLogLikelihoodGm, __gm__ T* logAlphaGm, __gm__ volatile T* gradGm,
+                           __gm__ T* negLogLikelihoodGm, __gm__ T* logAlphaGm,
                            __gm__ volatile float* logBetaGm, __gm__ volatile float* tempGradGm,
                            ThreadType maxInputLength, ThreadType batchSize, ThreadType symbolSet,
                            ThreadType zeroInfinity, ThreadType blank, ThreadType logAlphaT, ThreadType alphaLength,
@@ -273,9 +273,9 @@ __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__
 
 template <typename T, typename DataType, typename ThreadType, int32_t THREAD_NUM>
 __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__
-    void LogBetaCompute(__gm__ T* gradOutGm, __gm__ T* logProbsGm, __gm__ DataType* targetsGm,
-                        __gm__ DataType* inputLengthsGm, __gm__ DataType* targetLengthsGm, __gm__ T* negLogLikelihoodGm,
-                        __gm__ T* logAlphaGm, __gm__ T* gradGm, __gm__ float* logBetaGm, __gm__ float* tempGradGm,
+    void LogBetaCompute(__gm__ T* logProbsGm, __gm__ DataType* targetsGm,
+                        __gm__ DataType* inputLengthsGm, __gm__ DataType* targetLengthsGm,
+                        __gm__ float* logBetaGm,
                         ThreadType maxInputLength, ThreadType batchSize, ThreadType symbolSet, ThreadType zeroInfinity,
                         ThreadType blank, ThreadType logAlphaT, ThreadType alphaLength, ThreadType targetsDimNum,
                         ThreadType sDimRange)
@@ -371,64 +371,60 @@ __aicore__ inline void CTCLossV2Grad<T, DataType, ThreadType>::Process()
     ThreadType blockDimY = tilingData_->blockDimY;
     if constexpr (sizeof(ThreadType) == INT_SIZE_32) {
         asc_vf_call<LogBetaCompute<T, DataType, ThreadType, THREAD_NUM_1024>>(
-            dim3(blockDimX, blockDimY), (__gm__ T*)(gradOutGm.GetPhyAddr()), (__gm__ T*)(logProbsGm.GetPhyAddr()),
+            dim3(blockDimX, blockDimY), (__gm__ T*)(logProbsGm.GetPhyAddr()),
             (__gm__ DataType*)(targetsGm.GetPhyAddr()), (__gm__ DataType*)(inputLengthsGm.GetPhyAddr()),
-            (__gm__ DataType*)(targetLengthsGm.GetPhyAddr()), (__gm__ T*)(negLogLikelihoodGm.GetPhyAddr()),
-            (__gm__ T*)(logAlphaGm.GetPhyAddr()), (__gm__ T*)(gradGm.GetPhyAddr()),
-            (__gm__ float*)(logBetaGm.GetPhyAddr()), (__gm__ float*)(tempGradGm.GetPhyAddr()),
+            (__gm__ DataType*)(targetLengthsGm.GetPhyAddr()),
+            (__gm__ float*)(logBetaGm.GetPhyAddr()),
             tilingData_->maxInputLength, tilingData_->batchSize, tilingData_->symbolSet, tilingData_->zeroInfinity,
             tilingData_->BLANK, tilingData_->logAlphaT, tilingData_->alphaLength, tilingData_->targetsDimNum,
             tilingData_->sDimRange);
 
         SyncAll();
         asc_vf_call<UpdateLcabCompute<T, DataType, ThreadType, THREAD_NUM_1024>>(
-            dim3(tilingData_->updateLcabThreadNum, 1), (__gm__ T*)(gradOutGm.GetPhyAddr()),
-            (__gm__ T*)(logProbsGm.GetPhyAddr()), (__gm__ DataType*)(targetsGm.GetPhyAddr()),
-            (__gm__ DataType*)(inputLengthsGm.GetPhyAddr()), (__gm__ DataType*)(targetLengthsGm.GetPhyAddr()),
+            dim3(tilingData_->updateLcabThreadNum, 1),
+            (__gm__ T*)(logProbsGm.GetPhyAddr()),
+            (__gm__ DataType*)(targetsGm.GetPhyAddr()), (__gm__ DataType*)(inputLengthsGm.GetPhyAddr()),
+            (__gm__ DataType*)(targetLengthsGm.GetPhyAddr()),
             (__gm__ T*)(negLogLikelihoodGm.GetPhyAddr()), (__gm__ T*)(logAlphaGm.GetPhyAddr()),
-            (__gm__ volatile T*)(gradGm.GetPhyAddr()), (__gm__ volatile float*)(logBetaGm.GetPhyAddr()),
+            (__gm__ volatile float*)(logBetaGm.GetPhyAddr()),
             (__gm__ volatile float*)(tempGradGm.GetPhyAddr()), tilingData_->maxInputLength, tilingData_->batchSize,
             tilingData_->symbolSet, tilingData_->zeroInfinity, tilingData_->BLANK, tilingData_->logAlphaT,
             tilingData_->alphaLength, tilingData_->targetsDimNum, tilingData_->sDimRange);
         SyncAll();
         asc_vf_call<CalGradCompute<T, DataType, ThreadType, THREAD_NUM_1024>>(
             dim3(tilingData_->calGradThreadNum, 1), (__gm__ T*)(gradOutGm.GetPhyAddr()),
-            (__gm__ T*)(logProbsGm.GetPhyAddr()), (__gm__ DataType*)(targetsGm.GetPhyAddr()),
-            (__gm__ DataType*)(inputLengthsGm.GetPhyAddr()), (__gm__ DataType*)(targetLengthsGm.GetPhyAddr()),
-            (__gm__ T*)(negLogLikelihoodGm.GetPhyAddr()), (__gm__ T*)(logAlphaGm.GetPhyAddr()),
-            (__gm__ T*)(gradGm.GetPhyAddr()), (__gm__ float*)(logBetaGm.GetPhyAddr()),
+            (__gm__ T*)(logProbsGm.GetPhyAddr()), (__gm__ DataType*)(inputLengthsGm.GetPhyAddr()),
+            (__gm__ T*)(negLogLikelihoodGm.GetPhyAddr()), (__gm__ T*)(gradGm.GetPhyAddr()),
             (__gm__ float*)(tempGradGm.GetPhyAddr()), tilingData_->maxInputLength, tilingData_->batchSize,
             tilingData_->symbolSet, tilingData_->zeroInfinity);
     }
 
     if constexpr (sizeof(ThreadType) == INT_SIZE_64) {
         asc_vf_call<LogBetaCompute<T, DataType, ThreadType, THREAD_NUM_512>>(
-            dim3(blockDimX, blockDimY), (__gm__ T*)(gradOutGm.GetPhyAddr()), (__gm__ T*)(logProbsGm.GetPhyAddr()),
+            dim3(blockDimX, blockDimY), (__gm__ T*)(logProbsGm.GetPhyAddr()),
             (__gm__ DataType*)(targetsGm.GetPhyAddr()), (__gm__ DataType*)(inputLengthsGm.GetPhyAddr()),
-            (__gm__ DataType*)(targetLengthsGm.GetPhyAddr()), (__gm__ T*)(negLogLikelihoodGm.GetPhyAddr()),
-            (__gm__ T*)(logAlphaGm.GetPhyAddr()), (__gm__ T*)(gradGm.GetPhyAddr()),
-            (__gm__ float*)(logBetaGm.GetPhyAddr()), (__gm__ float*)(tempGradGm.GetPhyAddr()),
+            (__gm__ DataType*)(targetLengthsGm.GetPhyAddr()),
+            (__gm__ float*)(logBetaGm.GetPhyAddr()),
             tilingData_->maxInputLength, tilingData_->batchSize, tilingData_->symbolSet, tilingData_->zeroInfinity,
             tilingData_->BLANK, tilingData_->logAlphaT, tilingData_->alphaLength, tilingData_->targetsDimNum,
             tilingData_->sDimRange);
 
         SyncAll();
         asc_vf_call<UpdateLcabCompute<T, DataType, ThreadType, THREAD_NUM_512>>(
-            dim3(tilingData_->updateLcabThreadNum, 1), (__gm__ T*)(gradOutGm.GetPhyAddr()),
-            (__gm__ T*)(logProbsGm.GetPhyAddr()), (__gm__ DataType*)(targetsGm.GetPhyAddr()),
-            (__gm__ DataType*)(inputLengthsGm.GetPhyAddr()), (__gm__ DataType*)(targetLengthsGm.GetPhyAddr()),
+            dim3(tilingData_->updateLcabThreadNum, 1),
+            (__gm__ T*)(logProbsGm.GetPhyAddr()),
+            (__gm__ DataType*)(targetsGm.GetPhyAddr()), (__gm__ DataType*)(inputLengthsGm.GetPhyAddr()),
+            (__gm__ DataType*)(targetLengthsGm.GetPhyAddr()),
             (__gm__ T*)(negLogLikelihoodGm.GetPhyAddr()), (__gm__ T*)(logAlphaGm.GetPhyAddr()),
-            (__gm__ volatile T*)(gradGm.GetPhyAddr()), (__gm__ volatile float*)(logBetaGm.GetPhyAddr()),
+            (__gm__ volatile float*)(logBetaGm.GetPhyAddr()),
             (__gm__ volatile float*)(tempGradGm.GetPhyAddr()), tilingData_->maxInputLength, tilingData_->batchSize,
             tilingData_->symbolSet, tilingData_->zeroInfinity, tilingData_->BLANK, tilingData_->logAlphaT,
             tilingData_->alphaLength, tilingData_->targetsDimNum, tilingData_->sDimRange);
         SyncAll();
         asc_vf_call<CalGradCompute<T, DataType, ThreadType, THREAD_NUM_512>>(
             dim3(tilingData_->calGradThreadNum, 1), (__gm__ T*)(gradOutGm.GetPhyAddr()),
-            (__gm__ T*)(logProbsGm.GetPhyAddr()), (__gm__ DataType*)(targetsGm.GetPhyAddr()),
-            (__gm__ DataType*)(inputLengthsGm.GetPhyAddr()), (__gm__ DataType*)(targetLengthsGm.GetPhyAddr()),
-            (__gm__ T*)(negLogLikelihoodGm.GetPhyAddr()), (__gm__ T*)(logAlphaGm.GetPhyAddr()),
-            (__gm__ T*)(gradGm.GetPhyAddr()), (__gm__ float*)(logBetaGm.GetPhyAddr()),
+            (__gm__ T*)(logProbsGm.GetPhyAddr()), (__gm__ DataType*)(inputLengthsGm.GetPhyAddr()),
+            (__gm__ T*)(negLogLikelihoodGm.GetPhyAddr()), (__gm__ T*)(gradGm.GetPhyAddr()),
             (__gm__ float*)(tempGradGm.GetPhyAddr()), tilingData_->maxInputLength, tilingData_->batchSize,
             tilingData_->symbolSet, tilingData_->zeroInfinity);
     }
