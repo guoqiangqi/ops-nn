@@ -137,11 +137,18 @@ static GNode BuildReshapeNode(Graph* graph, const std::string& name, const Tenso
     auto reshapeNode = es::CompliantNodeBuilder(graph)
                            .OpType("Reshape")
                            .Name(name.c_str())
-                           .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                           .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                         {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
                            .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                           .IrDefAttrs({{"axis", es::CompliantNodeBuilder::kEsAttrRequired, "Int",
+                                         es::CreateFrom(static_cast<int64_t>(0))},
+                                        {"num_axes", es::CompliantNodeBuilder::kEsAttrRequired, "Int",
+                                         es::CreateFrom(static_cast<int64_t>(-1))}})
                            .Build();
     reshapeNode.UpdateInputDesc(0, inDesc);
     reshapeNode.UpdateOutputDesc(0, outDesc);
+    TensorDesc shapeInputDesc(ge::Shape({static_cast<int64_t>(shapeAttr.size())}), FORMAT_ND, DT_INT64);
+    reshapeNode.UpdateInputDesc(1, shapeInputDesc);
     auto shapeAttrCopy = shapeAttr;
     reshapeNode.SetAttr("shape", shapeAttrCopy);
     return reshapeNode;

@@ -274,28 +274,31 @@ Status PrepareFusion(const GNode& addOpNode, int32_t& reshapeInputIdx, int32_t& 
     return SUCCESS;
 }
 
-void AddBiasToMatMulNode(const GraphPtr& graph, GNode& matmulOpNode, GNode& biasDataNode)
+Status AddBiasToMatMulNode(const GraphPtr& graph, GNode& matmulOpNode, GNode& biasDataNode)
 {
     TensorDesc biasDesc;
     FUSION_PASS_CHECK(biasDataNode.GetOutputDesc(0, biasDesc) != GRAPH_SUCCESS,
-                      OPS_LOG_W(kPassName, "Get bias output desc failed."), return);
+                      OPS_LOG_W(kPassName, "Get bias output desc failed."), return GRAPH_FAILED);
 
     FUSION_PASS_CHECK(
         graph->AddDataEdge(biasDataNode, 0, matmulOpNode, static_cast<int32_t>(kBiasInputIdx)) != GRAPH_SUCCESS,
-        OPS_LOG_E(kPassName, "AddDataEdge for bias to matmul port %d failed.", static_cast<int32_t>(kBiasInputIdx)),
-        return);
+        OPS_LOG_I(kPassName, "AddDataEdge for bias to matmul port %d failed, skip fusion.",
+                  static_cast<int32_t>(kBiasInputIdx)),
+        return GRAPH_NOT_CHANGED);
     FUSION_PASS_CHECK(
         matmulOpNode.UpdateInputDesc(static_cast<int32_t>(kBiasInputIdx), biasDesc) != GRAPH_SUCCESS,
-        OPS_LOG_E(kPassName, "UpdateInputDesc for bias port %d failed.", static_cast<int32_t>(kBiasInputIdx)), return);
+        OPS_LOG_E(kPassName, "UpdateInputDesc for bias port %d failed.", static_cast<int32_t>(kBiasInputIdx)),
+        return GRAPH_FAILED);
 
     bool hasBias = true;
     FUSION_PASS_CHECK(matmulOpNode.SetAttr(kAttrHasBias, hasBias) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "SetAttr has_bias failed."), return);
+                      OPS_LOG_E(kPassName, "SetAttr has_bias failed."), return GRAPH_FAILED);
 
     AscendString matmulName;
     FUSION_PASS_CHECK(matmulOpNode.GetName(matmulName) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get matmul node name failed."), return);
+                      OPS_LOG_E(kPassName, "Get matmul node name failed."), return GRAPH_FAILED);
     OPS_LOG_I(kPassName, "Added bias to matmul node, name=%s.", matmulName.GetString());
+    return SUCCESS;
 }
 
 void UpdateReshapeOutputFormat(const GNode& addOpNode, GNode& reshapeOpNode)
@@ -377,7 +380,9 @@ Status CommitFusion(const GraphPtr& graph, GNode& addOpNode, int32_t reshapeInpu
     FUSION_PASS_CHECK(matmulOpNode.GetName(matmulName) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Get matmul node name failed."), return GRAPH_FAILED);
 
-    AddBiasToMatMulNode(graph, matmulOpNode, biasDataNode);
+    auto status = AddBiasToMatMulNode(graph, matmulOpNode, biasDataNode);
+    FUSION_PASS_CHECK(status != SUCCESS, OPS_LOG_I(kPassName, "AddBiasToMatMulNode failed, skip fusion."),
+                      return GRAPH_NOT_CHANGED);
 
     RelinkOutputEdges(graph, addOpNode, reshapeOpNode);
 

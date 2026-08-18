@@ -439,13 +439,21 @@ GNode CreateReshapeNode(Graph* graph, const std::string& name, const TensorDesc&
     auto reshapeNode = es::CompliantNodeBuilder(graph)
                            .OpType(kOpTypeReshape)
                            .Name(name.c_str())
-                           .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                           .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                                         {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
                            .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                           .IrDefAttrs({{"axis", es::CompliantNodeBuilder::kEsAttrRequired, "Int",
+                                         es::CreateFrom(static_cast<int64_t>(0))},
+                                        {"num_axes", es::CompliantNodeBuilder::kEsAttrRequired, "Int",
+                                         es::CreateFrom(static_cast<int64_t>(-1))}})
                            .Build();
     FUSION_PASS_CHECK(reshapeNode.UpdateInputDesc(0, inDesc) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Update reshape input desc failed."), return reshapeNode);
     FUSION_PASS_CHECK(reshapeNode.UpdateOutputDesc(0, outDesc) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Update reshape output desc failed."), return reshapeNode);
+    TensorDesc shapeInputDesc(ge::Shape({static_cast<int64_t>(shapeAttr.size())}), FORMAT_ND, DT_INT64);
+    FUSION_PASS_CHECK(reshapeNode.UpdateInputDesc(1, shapeInputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Update reshape shape input desc failed."), return reshapeNode);
     auto shapeAttrCopy = shapeAttr;
     FUSION_PASS_CHECK(reshapeNode.SetAttr("shape", shapeAttrCopy) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Set reshape shape attr failed."), return reshapeNode);
