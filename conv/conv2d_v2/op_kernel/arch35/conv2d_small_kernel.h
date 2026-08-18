@@ -375,7 +375,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
             curK = kTotal_ - kOff;
         }
         if constexpr (GK0 != GK0FmapTail) {
-            if (kOff + curKAL0 > kTotalWeight_) {
+            if (kOff + curKAL0 > kTotalFmap_) {
                 curKAL0 = kTotalFmap_ - kOff;
             }
         } else {
