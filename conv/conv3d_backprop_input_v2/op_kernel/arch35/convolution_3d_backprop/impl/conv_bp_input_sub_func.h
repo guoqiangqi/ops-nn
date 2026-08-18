@@ -76,7 +76,6 @@ static __aicore__ inline void MmadLocal(Intf* self, const LocalTensor<typename I
 {
     // eType is bias Class
     if (hasBias) {
-        WaitFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);
         if (self->ctx.mmad_.cmatrixInitVal && !self->ctx.computeBiasOnce_) {
             // bias 通路，C矩阵初始值通过BT（C2）进行初始化
             self->ctx.mmad_.cmatrixInitVal = 0; // 不初始化，使用bias的值
@@ -221,6 +220,7 @@ __aicore__ inline void FullLoadBias(Intf* self)
 #endif
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
     SetFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);
+    WaitFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);
     self->ctx.biasBTBuf_ = useBT;
 }
 
@@ -255,6 +255,7 @@ __aicore__ inline void LoadBiasToBT(Intf* self)
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
     SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
     SetFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);
+    WaitFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);
     self->ctx.biasBTBuf_ = useBT;
 }
 
