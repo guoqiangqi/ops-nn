@@ -856,16 +856,7 @@ struct Init {
 template <class Intf>
 struct FreeBiasTensor {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
-    static __aicore__ inline void call(Intf* self)
-    {
-        if ASCEND_IS_AIC_SCALAR {
-            if (self->ctx.biasLoaded_) {
-                SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
-                SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
-                self->ctx.biasLoaded_ = false;
-            }
-        }
-    }
+    static __aicore__ inline void call(Intf* self) {}
 };
 
 template <class Intf>
@@ -1113,33 +1104,34 @@ struct IterateAll {
                     }
                 }
             }
-            if (fullLoadBiasFlag_) {
-                Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
-            }
         }
-        SetDequantScale<Intf>(self);
-        if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
-            if (self->ctx.enableSplitK_) {
-                CalcSplitK_<Intf, sync>(self, enAtomic, output, hasBias);
-            } else {
-                while (self->template Iterate<sync>(false, hasBias)) {
-                    self->template VecPreProcess<sync>(output, enAtomic);
-                    self->template GetTensorC<sync>(output, enAtomic);
-                    self->template VecPostProcess<sync>(output, enAtomic);
-                }
-            }
-        } else {
-            self->template IterateAllForKernelSplit<sync>(output, enAtomic);
+        if (fullLoadBiasFlag_) {
+            Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
         }
-
-        if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
-            self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-            if ASCEND_IS_AIC_SCALAR {
-                SetFlag<HardEvent::FIX_MTE2>(EVENT_ID_SCALE_L1);
-            }
-        }
-        self->ctx.isFirstIter_ = true;
     }
+    SetDequantScale<Intf>(self);
+    if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
+        if (self->ctx.enableSplitK_) {
+            CalcSplitK_<Intf, sync>(self, enAtomic, output, hasBias);
+        } else {
+            while (self->template Iterate<sync>(false, hasBias)) {
+                self->template VecPreProcess<sync>(output, enAtomic);
+                self->template GetTensorC<sync>(output, enAtomic);
+                self->template VecPostProcess<sync>(output, enAtomic);
+            }
+        }
+    } else {
+        self->template IterateAllForKernelSplit<sync>(output, enAtomic);
+    }
+
+    if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
+        self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+        if ASCEND_IS_AIC_SCALAR {
+            SetFlag<HardEvent::FIX_MTE2>(EVENT_ID_SCALE_L1);
+        }
+    }
+    self->ctx.isFirstIter_ = true;
+}
 };
 
 template <class Intf, bool sync>
