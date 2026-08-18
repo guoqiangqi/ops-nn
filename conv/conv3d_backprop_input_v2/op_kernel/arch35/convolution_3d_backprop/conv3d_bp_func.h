@@ -1066,7 +1066,7 @@ struct Iterate {
         L0A3*L0B3，L0A1*L0B4，L0A1*L0B5 …… L0A6*L0B6
         */
         // 更新idx，用L1、L1step、L0三个指针控制走位和计算offset，表示计算第几个mL0 * baseN
-        if (unlikely(hasBias && !self->ctx.enableSplitK_)) {
+        if (unlikely(hasBias && !self->ctx.enableSplitK_ && !self->ctx.tiling_->isBiasFullLoad)) {
             self->ctx.computeBiasOnce_ = false;
         }
         if (unlikely(self->ctx.isFirstIter_)) {
