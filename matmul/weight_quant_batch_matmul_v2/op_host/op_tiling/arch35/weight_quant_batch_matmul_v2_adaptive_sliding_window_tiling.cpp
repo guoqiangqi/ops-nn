@@ -374,24 +374,6 @@ void WeightQuantBatchMatmulV2TilingASW::SetTilingData()
     tilingData_->shiftValue = shiftValue_;
     tilingData_->l2CacheDisable = SetDisableL2cache(basicTiling_.baseM, basicTiling_.stepKa * basicTiling_.baseK,
                                                     basicTiling_.stepKb * basicTiling_.baseK, basicTiling_.baseN);
-
-    OP_LOGI(opName_,
-            "WeightQuantBatchMatmulV2ASWTilingData fields:\n"
-            "  hasBias=%u, mTailTile=%u, nTailTile=%u, shiftValue=%u, l2CacheDisable=%u\n"
-            "  matmulTiling: usedCoreNum=%d, M=%d, N=%d, Ka=%d, Kb=%d, singleCoreM=%d, singleCoreN=%d, "
-            "singleCoreK=%d, baseM=%d, baseN=%d, baseK=%d, depthA1=%d, depthB1=%d, stepM=%d, stepN=%d, "
-            "stepKa=%d, stepKb=%d, isBias=%d, iterateOrder=%d, dbL0A=%d, dbL0B=%d, dbL0C=%d, BatchNum=%d",
-            tilingData_->hasBias, tilingData_->mTailTile, tilingData_->nTailTile, tilingData_->shiftValue,
-            static_cast<uint32_t>(tilingData_->l2CacheDisable),
-            tilingData_->matmulTiling.usedCoreNum, tilingData_->matmulTiling.M, tilingData_->matmulTiling.N,
-            tilingData_->matmulTiling.Ka, tilingData_->matmulTiling.Kb, tilingData_->matmulTiling.singleCoreM,
-            tilingData_->matmulTiling.singleCoreN, tilingData_->matmulTiling.singleCoreK,
-            tilingData_->matmulTiling.baseM, tilingData_->matmulTiling.baseN, tilingData_->matmulTiling.baseK,
-            tilingData_->matmulTiling.depthA1, tilingData_->matmulTiling.depthB1, tilingData_->matmulTiling.stepM,
-            tilingData_->matmulTiling.stepN, tilingData_->matmulTiling.stepKa, tilingData_->matmulTiling.stepKb,
-            tilingData_->matmulTiling.isBias, tilingData_->matmulTiling.iterateOrder,
-            tilingData_->matmulTiling.dbL0A, tilingData_->matmulTiling.dbL0B, tilingData_->matmulTiling.dbL0C,
-            tilingData_->matmulTiling.BatchNum);
 }
 
 void WeightQuantBatchMatmulV2TilingASW::SetBatchParams()
@@ -474,6 +456,23 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::PostTiling()
     OP_TILING_CHECK(tilingDataSize_ % sizeof(uint64_t) != 0,
                     OP_LOGE(opName_, "tiling data size[%zu] is not aligned to 8", tilingDataSize_),
                     return ge::GRAPH_FAILED);
+    OP_LOGI(opName_,
+            "WeightQuantBatchMatmulV2ASWTilingData fields:\n"
+            "  hasBias=%u, mTailTile=%u, nTailTile=%u, shiftValue=%u, l2CacheDisable=%u\n"
+            "  matmulTiling: usedCoreNum=%d, M=%d, N=%d, Ka=%d, Kb=%d, singleCoreM=%d, singleCoreN=%d, "
+            "singleCoreK=%d, baseM=%d, baseN=%d, baseK=%d, depthA1=%d, depthB1=%d, stepM=%d, stepN=%d, "
+            "stepKa=%d, stepKb=%d, isBias=%d, iterateOrder=%d, dbL0A=%d, dbL0B=%d, dbL0C=%d, BatchNum=%d",
+            tilingData_->hasBias, tilingData_->mTailTile, tilingData_->nTailTile, tilingData_->shiftValue,
+            static_cast<uint32_t>(tilingData_->l2CacheDisable),
+            tilingData_->matmulTiling.usedCoreNum, tilingData_->matmulTiling.M, tilingData_->matmulTiling.N,
+            tilingData_->matmulTiling.Ka, tilingData_->matmulTiling.Kb, tilingData_->matmulTiling.singleCoreM,
+            tilingData_->matmulTiling.singleCoreN, tilingData_->matmulTiling.singleCoreK,
+            tilingData_->matmulTiling.baseM, tilingData_->matmulTiling.baseN, tilingData_->matmulTiling.baseK,
+            tilingData_->matmulTiling.depthA1, tilingData_->matmulTiling.depthB1, tilingData_->matmulTiling.stepM,
+            tilingData_->matmulTiling.stepN, tilingData_->matmulTiling.stepKa, tilingData_->matmulTiling.stepKb,
+            tilingData_->matmulTiling.isBias, tilingData_->matmulTiling.iterateOrder,
+            tilingData_->matmulTiling.dbL0A, tilingData_->matmulTiling.dbL0B, tilingData_->matmulTiling.dbL0C,
+            tilingData_->matmulTiling.BatchNum);
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
                            reinterpret_cast<void*>(tilingData_.get()), tilingDataSize_);
     if (ret != EOK) {
