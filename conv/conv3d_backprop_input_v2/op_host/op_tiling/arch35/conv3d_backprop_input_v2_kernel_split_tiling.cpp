@@ -75,11 +75,6 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::GetShapeAttrsInfo()
 
 bool Conv3DDXV2KernelSplitTiling::IsCapable()
 {
-    // 双输出写回路径未支持 KernelSplit，回退到普通 RowC/SmallKernel 模板。
-    if (hasDualOutput_) {
-        return false;
-    }
-
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510 &&
         !IsSocVersionFuse(context_)) {
         return false;
@@ -458,15 +453,11 @@ bool Conv3DDXV2KernelSplitTiling::CheckKernelSplitEnable()
         return false;
     }
 
-    // KernelSplit(含 KernelSplitHW)双输出写回路径未独立执行第二路 FixPipe，
-    // 双输出场景回退到普通 RowC/SmallKernel 模板。
-    if (hasDualOutput_) {
-        return false;
-    }
-
     constexpr uint32_t bestBaseMN = 256;
 
-    if (TryKernelSplitHW(bestBaseMN)) {
+    // KernelSplitHW 双输出写回路径未独立执行第二路 FixPipe，双输出跳过 HW，
+    // 仍可走 KernelSplitH（其写回走普通 LoadL0c2GmDual，支持双输出）。
+    if (!hasDualOutput_ && TryKernelSplitHW(bestBaseMN)) {
         return true;
     }
 
@@ -923,6 +914,11 @@ bool Conv3DDXV2KernelSplitTiling::GetTilingFromRepo()
         groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     } else {
         groupConvMode_ = TILING_GROUP_MODE_ENLARGE;
+    }
+    // 双输出不支持 KernelSplitHW 写回；缓存命中的 HW 不可直接复用，回退到正常 tiling
+    // 流程由 CheckKernelSplitEnable 重新选择 KernelSplitH。
+    if (hasDualOutput_ && kernelSplitMode_ == KERNEL_SPLIT_HW) {
+        return false;
     }
     return true;
 }
