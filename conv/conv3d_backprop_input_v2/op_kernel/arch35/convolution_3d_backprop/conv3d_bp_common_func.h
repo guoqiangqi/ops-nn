@@ -164,9 +164,9 @@ static __aicore__ inline void ComputeL1BPreLoad(Intf* self, uint64_t kIdx, int64
 }
 
 template <class Intf>
-static __aicore__ inline void ComputeBTBias(Intf* self)
+static __aicore__ inline void ComputeBTBias(Intf* self, uint32_t l0bKIdx)
 {
-    if (self->ctx.tiling_->isBiasFullLoad) {
+    if (self->ctx.tiling_->isBiasFullLoad || l0bKIdx != 0 || self->ctx.computeBiasOnce_) {
         return;
     }
     Convolution3DBackpropFunc::LoadBiasToBT<Intf>(self);
@@ -299,7 +299,7 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
         ComputeL1APreLoad<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx);
         ComputeL1BPreLoad<Intf, ksCoutFullLoad>(self, kIdx, curInnerKdIdx, l0bKIdx);
         if (hasBias) {
-            ComputeBTBias<Intf>(self);
+            ComputeBTBias<Intf>(self, l0bKIdx);
         }
 
         if ASCEND_IS_AIC_SCALAR {
@@ -340,7 +340,7 @@ static __aicore__ inline void ComputeForBias(Intf* self, LocalTensor<typename In
                                              LocalTensor<typename Intf::L0cT>& l0c, bool isFirstDk,
                                              uint8_t& l0PingPongFlag)
 {
-    ComputeBTBias<Intf>(self);
+    ComputeBTBias<Intf>(self, 0);
     if ASCEND_IS_AIC_SCALAR {
         WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
         l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
