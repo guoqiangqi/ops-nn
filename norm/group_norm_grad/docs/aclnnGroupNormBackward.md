@@ -402,7 +402,7 @@ aclnnStatus aclnnGroupNormBackward(
 ## 约束说明
 
 - 确定性计算：
-  - aclnnGroupNormBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - aclnnGroupNormBackward默认确定性实现。
 
 ## 调用示例
 
