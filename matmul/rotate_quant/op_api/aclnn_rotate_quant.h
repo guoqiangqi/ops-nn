@@ -52,15 +52,15 @@ extern "C" {
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
  */
-__attribute__((visibility("default"))) aclnnStatus
-aclnnRotateQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha, int64_t axis,
-                                 char* roundMode, int64_t scaleAlg, double dstTypeMax, bool trans, aclTensor* yOut,
-                                 aclTensor* scaleOut, uint64_t* workspaceSize, aclOpExecutor** executor);
+__attribute__((visibility("default"))) aclnnStatus aclnnRotateQuantGetWorkspaceSize(
+    const aclTensor* x, const aclTensor* rotation, const aclTensor* alpha, int64_t axis, char* roundMode,
+    int64_t scaleAlg, double dstTypeMax, bool trans, aclTensor* yOut, aclTensor* scaleOut, uint64_t* workspaceSize,
+    aclOpExecutor** executor);
 
 /**
  * @brief aclnnRotateQuant的第二段接口，用于执行计算。
  *
- * @param [in] workspace: 在npu device侧申请的workspace内存地址。
+ * @param [in] workspace: 在npu device侧申请的workspace内存起址。
  * @param [in] workspaceSize: 在npu device侧申请的workspace大小，由aclnnRotateQuantGetWorkspaceSize获取。
  * @param [in] executor: op执行器，包含了算子计算流程。调用该接口后，executor不再可用
  * @param [in] stream: acl stream流。
@@ -73,4 +73,4 @@ __attribute__((visibility("default"))) aclnnStatus aclnnRotateQuant(void* worksp
 }
 #endif
 
-#endif // ACLNN_ROTATE_QUANT_H
+#endif // ACLNN_ROTATE_QUANT_H_

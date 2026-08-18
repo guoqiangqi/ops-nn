@@ -267,7 +267,7 @@ static ge::graphStatus RotateQuantInferShape(gert::InferShapeContext* context)
         }
     } else {
         OP_CHECK_IF(std::find(INT_OUT_TYPE_LIST.begin(), INT_OUT_TYPE_LIST.end(), yDtype) == INT_OUT_TYPE_LIST.end(),
-                    OP_LOGE(context, "For ascend910b, y_dtype only supports int4, int8"), return ge::GRAPH_FAILED);
+                    OP_LOGE(context, "For ascend910b, y_dtype only support int4, int8"), return ge::GRAPH_FAILED);
         OP_CHECK_IF(CheckInputShape4Int(context) == ge::GRAPH_FAILED, OP_LOGE(context, "Invalid input shape for int"),
                     return ge::GRAPH_FAILED);
         return InferShape4Int(context);
@@ -304,7 +304,7 @@ static ge::graphStatus RotateQuantInferDataType(gert::InferDataTypeContext* cont
         }
     } else {
         OP_CHECK_IF(std::find(INT_OUT_TYPE_LIST.begin(), INT_OUT_TYPE_LIST.end(), yDtype) == INT_OUT_TYPE_LIST.end(),
-                    OP_LOGE(context, "For ascend910b, y_dtype only supports int4, int8"), return ge::GRAPH_FAILED);
+                    OP_LOGE(context, "For ascend910b, y_dtype only support int4, int8"), return ge::GRAPH_FAILED);
         context->SetOutputDataType(Y_INDEX, yDtype);
         context->SetOutputDataType(SCALE_INDEX, ge::DT_FLOAT);
     }

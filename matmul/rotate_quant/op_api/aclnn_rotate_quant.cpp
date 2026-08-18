@@ -393,13 +393,12 @@ static bool CheckRoundModeValid(const char* roundModeValue, const aclTensor* yOu
                  FormatString("The value of %s must be one of %s", "round_mode", "{rint, floor, round}").c_str()),
              return false);
     if (yOut->GetDataType() == op::DataType::DT_FLOAT8_E4M3FN || yOut->GetDataType() == op::DataType::DT_FLOAT8_E5M2) {
-        OP_CHECK(roundMode == "rint",
-                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "round_mode", roundMode.c_str(),
-                                                       FormatString("When yOut dtype is FLOAT8_E4M3/FLOAT8_E5M2, "
-                                                                    "%s only supports rint",
-                                                                    "round_mode")
-                                                           .c_str()),
-                 return false);
+        OP_CHECK(
+            roundMode == "rint",
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                kOpName, "round_mode", roundMode.c_str(),
+                FormatString("When yOut dtype is FLOAT8_E4M3/FLOAT8_E5M2, %s only support rint", "round_mode").c_str()),
+            return false);
     }
     return true;
 }
@@ -474,7 +473,7 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* rotation, co
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus Int4ToInt32PackedTensor(const aclTensor* y, const aclTensor*& outTensor, aclOpExecutor* executor)
+static aclnnStatus Int42Int32PackedTensor(const aclTensor* y, const aclTensor*& outTensor, aclOpExecutor* executor)
 {
     auto viewShape = y->GetViewShape();
     auto viewShapeDim = viewShape.GetDimNum();
@@ -483,7 +482,7 @@ static aclnnStatus Int4ToInt32PackedTensor(const aclTensor* y, const aclTensor*&
     CHECK_RET(outTemp != nullptr, ACLNN_ERR_INNER_NULLPTR);
     outTemp->SetDataType(DataType::DT_INT32);
     outTensor = outTemp;
-    OP_LOGD("RotateQuant output real dtype is int4, packed to int32 for output.");
+    OP_LOGD("RotateQuant output real dtype is int4, pack to int32 to out.");
     return ACLNN_SUCCESS;
 }
 
@@ -542,7 +541,7 @@ aclnnStatus aclnnRotateQuantGetWorkspaceSize(const aclTensor* x, const aclTensor
 
     const aclTensor* yTensor = y;
     if (yDtype == op::DataType::DT_INT4) {
-        ret = Int4ToInt32PackedTensor(y, yTensor, uniqueExecutor.get());
+        ret = Int42Int32PackedTensor(y, yTensor, uniqueExecutor.get());
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
     }
 
