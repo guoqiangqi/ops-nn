@@ -67,6 +67,47 @@ ge::graphStatus BN3DTrainingReduceRegbaseTilingBase::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
+// ★动态图下 GE 会给 storage shape 左补前导 1，把通道轴挤走★
+//
+// 实测（GEIR 动态图，-d）：origin shape [1, 32700, 1] 的 storage shape 变成
+// [1, 1, 1, 32700, 1]——前面补了两个 1 凑到 NCDHW 的 5 维。NCDHW 的通道轴钉在 dim1，
+// 左补之后 32700 从 dim1 挪到了 dim3，于是 A 被读成 1、R0 被读成 32700，整张量被
+// 当成单个通道归约（实测 输出[0] = 全张量和）。静态图下 storage == origin，两者恰好
+// 一致，所以这条路一直没暴露；而 InferShape 用的是 origin format + origin shape，
+// 判定输出仍是 [32700]——两处真值源就此劈叉。
+//
+// 还原条件写得很保守，只认"纯前导 1 的补齐"这一种情形，其余一律原样返回：
+//   1) storage 的秩确实比 origin 大（真的补过）
+//   2) 多出来的前导维全是 1（不携带数据，去掉不改变内存布局）
+//   3) 去掉之后逐维等于 origin shape（确认就是同一个张量，不是别的变换）
+// 三条同时成立才还原。因此：
+//   * NDC1HWC0 不受影响——storage 与 origin 同为 6 维，条件 1 不成立；
+//   * origin 为 NDHWC（通道在末维、GE 会转置）的情形也不受影响——NDHWC 恒 5 维、
+//     storage 亦 5 维，条件 1 同样不成立。
+gert::Shape BN3DTrainingReduceRegbaseTilingBase::StripLeadingPad(const gert::Shape& storageShape,
+                                                                 const gert::Shape& originShape) const
+{
+    const size_t storageRank = storageShape.GetDimNum();
+    const size_t originRank = originShape.GetDimNum();
+    if (storageRank <= originRank) {
+        return storageShape;
+    }
+    const size_t padCount = storageRank - originRank;
+    for (size_t i = 0; i < padCount; ++i) {
+        if (storageShape.GetDim(i) != 1) {
+            return storageShape;
+        }
+    }
+    for (size_t i = 0; i < originRank; ++i) {
+        if (storageShape.GetDim(padCount + i) != originShape.GetDim(i)) {
+            return storageShape;
+        }
+    }
+    OP_LOGD(context_->GetNodeName(), "storage shape %s is origin %s left-padded by %zu, stripping",
+            ToString(storageShape).c_str(), ToString(originShape).c_str(), padCount);
+    return originShape;
+}
+
 ge::graphStatus BN3DTrainingReduceRegbaseTilingBase::GetShapeAttrsInfo()
 {
     if (context_ == nullptr) {
@@ -76,7 +117,7 @@ ge::graphStatus BN3DTrainingReduceRegbaseTilingBase::GetShapeAttrsInfo()
 
     auto xShape = context_->GetInputShape(INPUT_X_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, xShape);
-    xStorageShape_ = xShape->GetStorageShape();
+    xStorageShape_ = StripLeadingPad(xShape->GetStorageShape(), xShape->GetOriginShape());
     OP_CHECK_IF(CheckShapeAllNotNegative(xStorageShape_) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context_->GetNodeName(), "Not supported shape info."), return ge::GRAPH_FAILED);
 

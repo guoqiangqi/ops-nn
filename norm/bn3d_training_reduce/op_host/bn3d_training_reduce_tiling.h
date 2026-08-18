@@ -79,6 +79,9 @@ protected:
 
     ge::graphStatus CheckDtypeValid();
     ge::graphStatus CheckShapeAllNotNegative(const gert::Shape& shape);
+    // 动态图下 GE 会给 storage shape 左补前导 1 把通道轴挤走；仅当"多出的前导维全为 1
+    // 且去掉后逐维等于 origin"时还原成 origin shape，其余原样返回。详见 .cpp 的说明。
+    gert::Shape StripLeadingPad(const gert::Shape& storageShape, const gert::Shape& originShape) const;
     // 按 storage format 把 storage shape 归一化为 R1-A-R0（只做分发）。
     ge::graphStatus ParseShapeByFormat();
     // channel-first（NCDHW / NCHW）的归一化分支。
