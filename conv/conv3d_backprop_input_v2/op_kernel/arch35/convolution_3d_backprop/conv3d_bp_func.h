@@ -688,7 +688,8 @@ static __aicore__ inline void UpdateL1ComputeInfo(Intf* self)
         // load3d指令的padList[3]固定为255
         uint32_t backpropPadDown = self->ctx.tiling_->backpropPadDown > 255 ? self->ctx.tiling_->backpropPadDown : 255;
         uint32_t Hp = self->ctx.hoExpand_ + self->ctx.tiling_->backpropPadUp + backpropPadDown;
-        uint32_t Wp = (self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW + 1 + self->ctx.tiling_->backpropPadLeft + self->ctx.tiling_->backpropPadRight;
+        uint32_t Wp = (self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW + 1 +
+                      self->ctx.tiling_->backpropPadLeft + self->ctx.tiling_->backpropPadRight;
         uint64_t M = (Hp - Hd + 1) * (Wp - Wd + 1);
         if (unlikely(M < self->ctx.baseUseM_) && self->ctx.mIter_ == 1) {
             self->ctx.baseUseM_ = M;
@@ -904,7 +905,8 @@ struct SetStartIdx {
         self->ctx.curDinStartIdx_ = curDinStartIdx;
         self->ctx.curMStartIdx_ = curMStartIdx;
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
-            self->ctx.curHoStartIdx_ = static_cast<int32_t>(curMStartIdx / self->ctx.tiling_->wi) - self->ctx.tiling_->backpropPadUp;
+            self->ctx.curHoStartIdx_ = static_cast<int32_t>(curMStartIdx / self->ctx.tiling_->wi) -
+                                       self->ctx.tiling_->backpropPadUp;
         } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
             self->ctx.curBackPropPadUp_ = self->ctx.tiling_->backpropPadUp >> 1;
             self->ctx.curHoStartIdx_ = static_cast<int32_t>(curMStartIdx / (self->ctx.splitWi_)) -

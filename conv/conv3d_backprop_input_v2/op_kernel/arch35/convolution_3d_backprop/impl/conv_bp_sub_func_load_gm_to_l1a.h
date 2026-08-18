@@ -53,7 +53,8 @@ static __aicore__ inline void CalcSetFmatrixParams(Intf* self, uint32_t fmapH, u
         }
     } else {
         if (self->ctx.tiling_->backpropPadLeft < 0) {
-            self->ctx.load3d_.padList[0] = DivCeil(abs(self->ctx.tiling_->backpropPadLeft), self->ctx.tiling_->strideW) *
+            self->ctx.load3d_.padList[0] = DivCeil(abs(self->ctx.tiling_->backpropPadLeft),
+                                                   self->ctx.tiling_->strideW) *
                                                self->ctx.tiling_->strideW +
                                            self->ctx.tiling_->backpropPadLeft;
         } else {
@@ -63,7 +64,8 @@ static __aicore__ inline void CalcSetFmatrixParams(Intf* self, uint32_t fmapH, u
         if (self->ctx.tiling_->backpropPadRight < 0) {
             uint32_t woExpand = ((self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW) + 1;
             uint32_t woEnd = DivCeil((woExpand + self->ctx.tiling_->backpropPadRight), self->ctx.tiling_->strideW);
-            self->ctx.load3d_.padList[1] = woExpand + self->ctx.tiling_->backpropPadRight - ((woEnd - 1) * self->ctx.tiling_->strideW + 1);
+            self->ctx.load3d_.padList[1] = woExpand + self->ctx.tiling_->backpropPadRight -
+                                           ((woEnd - 1) * self->ctx.tiling_->strideW + 1);
         } else {
             self->ctx.load3d_.padList[1] = self->ctx.tiling_->backpropPadRight;
         }
@@ -282,16 +284,20 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams(Intf* self, Dn2NzParams& d
     uint32_t loadToA1HLoop = 0;
     uint32_t woExpand = ((self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW) + 1;
     bool resetWoExpand = self->ctx.tiling_->backpropPadLeft < 0 || self->ctx.tiling_->backpropPadRight < 0;
-    uint32_t woStart = self->ctx.tiling_->backpropPadLeft < 0 ? DivCeil(abs(self->ctx.tiling_->backpropPadLeft), self->ctx.tiling_->strideW) : 0;
-    uint32_t woEnd = self->ctx.tiling_->backpropPadRight < 0 ? DivCeil((woExpand + self->ctx.tiling_->backpropPadRight), self->ctx.tiling_->strideW) :
-                                                  DivCeil(woExpand, self->ctx.tiling_->strideW);
+    uint32_t woStart = self->ctx.tiling_->backpropPadLeft < 0 ?
+                           DivCeil(abs(self->ctx.tiling_->backpropPadLeft), self->ctx.tiling_->strideW) :
+                           0;
+    uint32_t woEnd = self->ctx.tiling_->backpropPadRight < 0 ?
+                         DivCeil((woExpand + self->ctx.tiling_->backpropPadRight), self->ctx.tiling_->strideW) :
+                         DivCeil(woExpand, self->ctx.tiling_->strideW);
 
     if (resetWoExpand) {
         woExpand = woEnd == woStart ? 1 : (woEnd - woStart - 1) * self->ctx.tiling_->strideW + 1;
     }
     CalcOutToA1DstAddr(self, strideH, curHoSize, loadToA1HLoop, out2A1DstAddrOffset, woExpand);
 
-    if (unlikely(self->ctx.tiling_->strideW * strideH > 1 || self->ctx.realWoSize_ != self->ctx.tiling_->wo || resetWoExpand)) {
+    if (unlikely(self->ctx.tiling_->strideW * strideH > 1 || self->ctx.realWoSize_ != self->ctx.tiling_->wo ||
+                 resetWoExpand)) {
         dn2NzParams.dnNum = loadToA1HLoop;
         if (resetWoExpand) {
             self->ctx.realWoSize_ = woEnd - woStart;
@@ -348,7 +354,8 @@ static __aicore__ inline void CalcLoadToA1Nd2NzParams(Intf* self, Nd2NzParams& n
     }
     CalcOutToA1DstAddr(self, strideH, curHoSize, loadToA1HLoop, out2A1DstAddrOffset, woExpand);
 
-    if (unlikely(self->ctx.tiling_->strideW * strideH > 1 || self->ctx.realWoSize_ != self->ctx.tiling_->wo || resetWoExpand)) {
+    if (unlikely(self->ctx.tiling_->strideW * strideH > 1 || self->ctx.realWoSize_ != self->ctx.tiling_->wo ||
+                 resetWoExpand)) {
         nd2NzParams.ndNum = loadToA1HLoop;
         if (resetWoExpand) {
             self->ctx.realWoSize_ = woEnd - woStart;
@@ -475,7 +482,8 @@ __aicore__ inline void LoadToA1ForNd2Nz(Intf* self, LocalTensor<typename Intf::S
                         0 :
                         DivCeil(self->ctx.curWoLeftIdx_, self->ctx.tiling_->strideW) * self->ctx.tiling_->cout);
     } else if (self->ctx.tiling_->backpropPadLeft < 0) {
-        woOffset += DivCeil(abs(self->ctx.tiling_->backpropPadLeft), self->ctx.tiling_->strideW) * self->ctx.tiling_->cout;
+        woOffset += DivCeil(abs(self->ctx.tiling_->backpropPadLeft), self->ctx.tiling_->strideW) *
+                    self->ctx.tiling_->cout;
     }
     uint64_t doOffset = static_cast<uint64_t>(curDoutIdx) * self->ctx.hoWo_ * self->ctx.tiling_->cout;
     uint64_t out2A1SrcAddrOffset = coOffset + doOffset + hoOffset + woOffset;

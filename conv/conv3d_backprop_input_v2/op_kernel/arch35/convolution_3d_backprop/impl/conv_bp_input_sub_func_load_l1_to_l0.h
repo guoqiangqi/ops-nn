@@ -154,11 +154,12 @@ template <class Intf>
 static __aicore__ inline void UpdateLoadToB2ParamsKForKernelSplit(Intf* self, uint32_t kPos)
 {
     uint32_t kRepeat = self->ctx.tiling_->baseK / self->ctx.splitHkWkC0List_[self->ctx.splitIndex_]; // cout1
-    self->ctx.startAddrOffset_ = self->ctx.tiling_->hkWk * kPos * kRepeat;                           // 跳过多少个cout
+    self->ctx.startAddrOffset_ = self->ctx.tiling_->hkWk * kPos * kRepeat; // 跳过多少个cout
     self->ctx.load2dv2_.kStep = self->ctx.splitWkList_[self->ctx.splitIndex_]; // 当前kernel拆分场景只可以为1或者2
-    self->ctx.load2dv2_.mStartPosition = ((self->ctx.splitHkList_[self->ctx.splitIndex_] - 1) * self->ctx.tiling_->strideH *
-                                              self->ctx.tiling_->wk +
-                                          (self->ctx.splitWkList_[self->ctx.splitIndex_] - 1) * self->ctx.tiling_->strideW +
+    self->ctx.load2dv2_.mStartPosition = ((self->ctx.splitHkList_[self->ctx.splitIndex_] - 1) *
+                                              self->ctx.tiling_->strideH * self->ctx.tiling_->wk +
+                                          (self->ctx.splitWkList_[self->ctx.splitIndex_] - 1) *
+                                              self->ctx.tiling_->strideW +
                                           (self->ctx.splitHIndex_ * self->ctx.tiling_->wk + self->ctx.splitWIndex_)) *
                                          self->ctx.blockBaseN_;
 }
@@ -224,7 +225,8 @@ static __aicore__ inline void LoadToB2ForKernelSplitB1FullLoad(Intf* self,
         }
     } else {
         auto firstMStartPosition = self->ctx.load2dv2_.mStartPosition;
-        uint64_t curMPos = static_cast<uint64_t>(self->ctx.tiling_->wk) * static_cast<uint64_t>(self->ctx.tiling_->strideH) *
+        uint64_t curMPos = static_cast<uint64_t>(self->ctx.tiling_->wk) *
+                           static_cast<uint64_t>(self->ctx.tiling_->strideH) *
                            static_cast<uint64_t>(self->ctx.blockBaseN_);
         uint32_t dstStride = self->ctx.splitWkList_[self->ctx.splitIndex_] * self->ctx.blockBaseN_ * blockSize;
         uint32_t curKRepeat = self->ctx.baseUseK_ / self->ctx.splitHkWkC0List_[self->ctx.splitIndex_];
@@ -232,7 +234,8 @@ static __aicore__ inline void LoadToB2ForKernelSplitB1FullLoad(Intf* self,
         for (uint32_t i = 0; i < curKRepeat; i++) {
             self->ctx.load2dv2_.mStartPosition = firstMStartPosition;
             self->ctx.load2dv2_.kStartPosition = 0;
-            srcB1Offset = (self->ctx.startAddrOffset_ + i * self->ctx.tiling_->hkWk) * self->ctx.blockBaseN_ * blockSize;
+            srcB1Offset = (self->ctx.startAddrOffset_ + i * self->ctx.tiling_->hkWk) * self->ctx.blockBaseN_ *
+                          blockSize;
             for (uint32_t j = 0; j < self->ctx.splitHkList_[self->ctx.splitIndex_]; j++) {
                 self->ctx.load2dv2_.mStartPosition -= j * curMPos;
                 dstB2Offset = j * dstStride + i * self->ctx.dstB2Stride_;
