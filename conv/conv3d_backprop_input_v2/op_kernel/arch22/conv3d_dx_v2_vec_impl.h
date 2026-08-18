@@ -189,7 +189,7 @@ private:
 
                         for (uint32_t dw = 0; dw < dilatedWk; dw++) {
                             const T wv = weightDilated.GetValue(dh * alignedDilatedW + dw);
-                            if (wv == static_cast<T>(0)) continue;
+                            if (static_cast<float>(wv) == 0.0f) continue;
 
                             const uint32_t srcStart = dw + expandShift;
                             if (srcStart >= gradOutPadW) continue;
