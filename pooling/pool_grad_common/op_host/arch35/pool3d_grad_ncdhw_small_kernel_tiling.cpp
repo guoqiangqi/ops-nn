@@ -50,7 +50,8 @@ void Pool3DGradNCDHWSmallKernelCommonTiling::InitializationVars(gert::TilingCont
     baseData.inputNCSize = inputData->nX * inputData->cX;
 
     baseData.isPad = 0;
-    if (inputData->hPad != 0 || inputData->wPad != 0 || inputData->dPad != 0) {
+    if (inputData->hPad != 0 || inputData->wPad != 0 || inputData->dPad != 0 || inputData->hPadBack != 0 ||
+        inputData->wPadBack != 0 || inputData->dPadBack != 0) {
         baseData.isPad = 1;
     }
     baseData.dProBatchSize = 1;
@@ -434,6 +435,9 @@ void Pool3DGradNCDHWSmallKernelCommonTiling::SetTilingData(gert::TilingContext* 
     tilingData->padD = inputData->dPad;
     tilingData->padH = inputData->hPad;
     tilingData->padW = inputData->wPad;
+    tilingData->padDBack = inputData->dPadBack;
+    tilingData->padHBack = inputData->hPadBack;
+    tilingData->padWBack = inputData->wPadBack;
     tilingData->dilationD = inputData->dDilation;
     tilingData->dilationH = inputData->hDilation;
     tilingData->dilationW = inputData->wDilation;
