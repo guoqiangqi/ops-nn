@@ -577,27 +577,15 @@ private:
             if (cur > maxElem) {
                 cur = maxElem;
             }
-            DataCopyPadExtParams<T> padParams = {true, 0, 0, static_cast<T>(0)};
             DataCopyExtParams copyParams = {1, static_cast<uint32_t>(cur * dsize), 0, 0, 0};
-            DataCopyPad(dst[done], src[done], copyParams, padParams);
-            done += cur;
-        }
-    }
-
-    template <typename T, typename DstT, typename SrcT>
-    __aicore__ inline void BatchDataCopy(const DstT& dst, const SrcT& src, int64_t elemCnt)
-    {
-        constexpr int64_t kMaxBurstBytes = 65520;
-        const int64_t dsize = static_cast<int64_t>(sizeof(T));
-        const int64_t maxElem = kMaxBurstBytes / dsize;
-        int64_t done = 0;
-        while (done < elemCnt) {
-            int64_t cur = elemCnt - done;
-            if (cur > maxElem) {
-                cur = maxElem;
+            if constexpr (std::is_same<DstT, GlobalTensor<T>>::value) {
+                // UB -> GM 写回方向：3 参数 DataCopyPad（无 padParams）
+                DataCopyPad(dst[done], src[done], copyParams);
+            } else {
+                // GM -> UB 加载方向：4 参数 DataCopyPad（带 padParams）
+                DataCopyPadExtParams<T> padParams = {true, 0, 0, static_cast<T>(0)};
+                DataCopyPad(dst[done], src[done], copyParams, padParams);
             }
-            DataCopyExtParams copyParams = {1, static_cast<uint32_t>(cur * dsize), 0, 0, 0};
-            DataCopyPad(dst[done], src[done], copyParams);
             done += cur;
         }
     }
@@ -638,10 +626,27 @@ private:
         TBuf<TPosition::VECCALC> idxBuf;
         TBuf<TPosition::VECCALC> resBuf;
         TBuf<TPosition::VECCALC> idx32Buf;
+        TBuf<TPosition::VECCALC> rampBuf;
         pipe_->InitBuffer(xBuf, xBatchAligned * sizeof(X_T));
         pipe_->InitBuffer(idxBuf, idxBatchAligned * sizeof(INDEX_T));
         pipe_->InitBuffer(resBuf, resBatchAligned * sizeof(X_T));
-        pipe_->InitBuffer(idx32Buf, idx32BatchAligned * sizeof(int32_t));
+        // idx32Buf 放大 2 倍：前半存放转换后的 int32 索引（idx32View），后半作为负索引修正的临时区（signTmp）
+        pipe_->InitBuffer(idx32Buf, idx32BatchAligned * 2 * sizeof(int32_t));
+        // rampBuf：packed 行偏移序列，ramp[r*indicesAxis + c] = r*paramsAxis*sizeof(X_T)，每轮复用
+        pipe_->InitBuffer(rampBuf,
+                          static_cast<uint64_t>(rowsPerTask) * static_cast<uint64_t>(indicesAxis) * sizeof(int32_t));
+
+        // 行偏移 ramp 循环外一次性构建（rowsPerTask 恒定，仅尾轮少用前几行）。
+        // 注意：indicesAxis 可能非 8 对齐（如 17），逐行 Duplicate 的 dst 基址未 32 字节对齐会触发 VEC 越界
+        // （"The UB address accessed by the VEC instruction is not aligned"）。
+        // 该循环仅在 kernel 启动时执行一次（nElemMax 个元素），用标量 SetValue 构建开销可忽略。
+        auto rampUb = rampBuf.Get<int32_t>();
+        const int32_t rampRowStride = static_cast<int32_t>(paramsAxis * static_cast<int64_t>(sizeof(X_T)));
+        for (int64_t r = 0; r < rowsPerTask; r++) {
+            for (int64_t c = 0; c < indicesAxis; c++) {
+                rampUb.SetValue(r * indicesAxis + c, static_cast<int32_t>(r * rampRowStride));
+            }
+        }
 
         for (int64_t t = blockIdx; t < numTasks; t += coreNum) {
             int64_t rowsThisTask = rowsPerTask;
@@ -662,6 +667,7 @@ private:
             }
 
             SyncVtoM2();
+            // packed 加载：GM 中行间连续，一次 DataCopyPad 整块搬入（向量化处理统一为 packed 布局）
             BatchDataCopyPad<INDEX_T>(idxUb, indexGm_[rowBase * indicesAxis], rowsThisTask * indicesAxis);
             if (!isDiffShape) {
                 SyncVtoM2();
@@ -678,17 +684,41 @@ private:
             PipeBarrier<PIPE_ALL>();
 
             if (useGather && IsGatherSupportedDtype<X_T>()) {
-                for (int64_t r = 0; r < rowsThisTask; r++) {
-                    int64_t base = r * indicesAxis;
-                    int64_t xRowOff = isDiffShape ? r * xAligned : r * paramsAxis;
-                    for (int64_t c = 0; c < indicesAxis; c++) {
-                        int64_t idxVal = static_cast<int64_t>(idxUb.GetValue(base + c));
-                        idxVal = (idxVal + paramsAxis) % paramsAxis;
-                        idx32Ub.SetValue(base + c, static_cast<int32_t>((xRowOff + idxVal) * sizeof(X_T)));
-                    }
+                const int32_t paramsAxisI32 = static_cast<int32_t>(paramsAxis);
+                const int32_t dsizeI32 = static_cast<int32_t>(sizeof(X_T));
+                // packed 布局：一次处理整个块（rowsThisTask*indicesAxis 个元素）
+                const uint32_t nElem = static_cast<uint32_t>(rowsThisTask * indicesAxis);
+                const uint32_t nElemMax = static_cast<uint32_t>(rowsPerTask * indicesAxis);
+                LocalTensor<int32_t> idx32View;
+                LocalTensor<int32_t> signTmp;
+                if constexpr (std::is_same<INDEX_T, int64_t>::value) {
+                    // int64 -> int32 整块转换（源/目的 base 均 32 字节对齐）
+                    Cast<int32_t>(idx32Ub, idxUb, RoundMode::CAST_NONE, nElem);
+                    idx32View = idx32Ub;
+                    signTmp = idx32Ub[nElemMax];
+                } else {
+                    // int32 索引：idxUb 重解释为 int32 即为 packed 布局，直接原地计算
+                    idx32View = idxUb.template ReinterpretCast<int32_t>();
+                    signTmp = idx32Ub;
                 }
-                AscendC::Gather<X_T>(resUb, xUb, idx32Ub.template ReinterpretCast<uint32_t>(), 0,
-                                     static_cast<uint32_t>(rowsThisTask * indicesAxis));
+
+                // 整块向量化：负索引两步修正 + 乘以 sizeof(X_T) + 累加行偏移 ramp
+                // 第一步：idx += (idx >> 31) * (-paramsAxis)，负数时等效加 paramsAxis
+                ShiftRight<int32_t>(signTmp, idx32View, 31, nElem);
+                Muls<int32_t>(signTmp, signTmp, -paramsAxisI32, nElem);
+                Add<int32_t>(idx32View, idx32View, signTmp, nElem);
+                // 第二步：idx -= ((paramsAxis - 1 - idx) >> 31) * paramsAxis，越上界时回绕
+                Muls<int32_t>(signTmp, idx32View, -1, nElem);
+                Adds<int32_t>(signTmp, signTmp, paramsAxisI32 - 1, nElem);
+                ShiftRight<int32_t>(signTmp, signTmp, 31, nElem);
+                Muls<int32_t>(signTmp, signTmp, paramsAxisI32, nElem);
+                Add<int32_t>(idx32View, idx32View, signTmp, nElem);
+                // 偏移 = idx * sizeof(X_T) + ramp(行偏移)
+                Muls<int32_t>(idx32View, idx32View, dsizeI32, nElem);
+                Add<int32_t>(idx32View, idx32View, rampUb, nElem);
+
+                // 整块 Gather：offset 为 packed 布局下的字节偏移，一次调用收集全部行
+                AscendC::Gather<X_T>(resUb, xUb, idx32View.ReinterpretCast<uint32_t>(), 0, nElem);
             } else {
                 for (int64_t r = 0; r < rowsThisTask; r++) {
                     int64_t base = r * indicesAxis;
@@ -703,7 +733,8 @@ private:
             }
 
             SyncVtoM3();
-            BatchDataCopy<X_T>(yGm_[rowBase * indicesAxis], resUb, rowsThisTask * indicesAxis);
+            // gather 路径与非 gather 路径结果均为 packed 布局（整块连续），整块写回
+            BatchDataCopyPad<X_T>(yGm_[rowBase * indicesAxis], resUb, rowsThisTask * indicesAxis);
             SyncM3toV();
         }
     }
