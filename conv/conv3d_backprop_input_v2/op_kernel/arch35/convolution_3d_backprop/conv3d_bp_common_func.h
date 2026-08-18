@@ -265,8 +265,8 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
                                               LocalTensor<typename Intf::L0cT>& l0c, uint64_t curInnerKdIdx,
                                               int64_t curDoutIdx, bool isFirstDk, uint8_t& l0PingPongFlag)
 {
-    const uint32_t curStepKa = self->ctx.curStepKa_;
-    const uint32_t curStepKb = self->ctx.curStepKb_;
+    uint32_t curStepKa = self->ctx.curStepKa_;
+    uint32_t curStepKb = self->ctx.curStepKb_;
     const uint64_t kIter = self->ctx.kIter_;
     const uint32_t l0aPingPongAddr = self->ctx.l0aPingPongAddr_;
     const uint32_t l0bPingPongAddr = self->ctx.l0bPingPongAddr_;
