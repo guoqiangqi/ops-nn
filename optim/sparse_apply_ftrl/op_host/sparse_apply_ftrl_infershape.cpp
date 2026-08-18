@@ -47,6 +47,33 @@ static constexpr int32_t IDX_L1 = 6;
 static constexpr int32_t IDX_L2 = 7;
 static constexpr int32_t IDX_LR_POWER = 8;
 static constexpr size_t MIN_VAR_DIM_NUM = 2;
+static constexpr int64_t UNKNOWN_DIM = -1;
+static constexpr int64_t UNKNOWN_RANK = -2;
+
+static bool IsUnknownRank(const gert::Shape* shape)
+{
+    return shape->GetDimNum() == 1U && shape->GetDim(0) == UNKNOWN_RANK;
+}
+
+static bool IsKnownDimMismatch(int64_t lhs, int64_t rhs)
+{
+    return lhs != UNKNOWN_DIM && rhs != UNKNOWN_DIM && lhs != rhs;
+}
+
+static void SetUnknownRank(gert::Shape* shape)
+{
+    shape->SetDimNum(1U);
+    shape->SetDim(0, UNKNOWN_RANK);
+}
+
+static void CopyShape(const gert::Shape& src, gert::Shape* dst)
+{
+    const size_t dimNum = src.GetDimNum();
+    dst->SetDimNum(dimNum);
+    for (size_t i = 0; i < dimNum; i++) {
+        dst->SetDim(i, src.GetDim(i));
+    }
+}
 
 static ge::graphStatus InferShapeSparseApplyFtrl(gert::InferShapeContext* context)
 {
@@ -70,6 +97,24 @@ static ge::graphStatus InferShapeSparseApplyFtrl(gert::InferShapeContext* contex
     OP_CHECK_NULL_WITH_CONTEXT(context, lrPowerShape);
 
     auto nodeName = context->GetNodeName();
+    gert::Shape* varOutShape = context->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varOutShape);
+    gert::Shape* accumOutShape = context->GetOutputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, accumOutShape);
+    gert::Shape* linearOutShape = context->GetOutputShape(2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, linearOutShape);
+
+    // An unknown-rank input prevents all rank and dimension compatibility checks.
+    // Conservatively propagate unknown rank to every output.
+    if (IsUnknownRank(varShape) || IsUnknownRank(accumShape) || IsUnknownRank(linearShape) ||
+        IsUnknownRank(gradShape) || IsUnknownRank(indicesShape) || IsUnknownRank(lrShape) || IsUnknownRank(l1Shape) ||
+        IsUnknownRank(l2Shape) || IsUnknownRank(lrPowerShape)) {
+        SetUnknownRank(varOutShape);
+        SetUnknownRank(accumOutShape);
+        SetUnknownRank(linearOutShape);
+        OP_LOGD(nodeName, "Some input is unknown rank, set all outputs to unknown rank");
+        return GRAPH_SUCCESS;
+    }
 
     // R-07: var must be >= 2-D
     auto varDimNum = varShape->GetDimNum();
@@ -96,7 +141,10 @@ static ge::graphStatus InferShapeSparseApplyFtrl(gert::InferShapeContext* contex
     // R-01: var/accum/linear must have the same shape (each dim)
     for (size_t i = 0; i < varDimNum; i++) {
         int64_t varDim = varShape->GetDim(i);
-        OP_CHECK_IF(accumShape->GetDim(i) != varDim || linearShape->GetDim(i) != varDim,
+        int64_t accumDim = accumShape->GetDim(i);
+        int64_t linearDim = linearShape->GetDim(i);
+        OP_CHECK_IF(IsKnownDimMismatch(accumDim, varDim) || IsKnownDimMismatch(linearDim, varDim) ||
+                        IsKnownDimMismatch(accumDim, linearDim),
                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                         nodeName, "var, accum, linear",
                         (Ops::Base::ToString(*varShape) + ", " + Ops::Base::ToString(*accumShape) + ", " +
@@ -113,7 +161,7 @@ static ge::graphStatus InferShapeSparseApplyFtrl(gert::InferShapeContext* contex
 
     // R-02: grad.shape[0] == indices.shape[0]
     int64_t numIndices = indicesShape->GetDim(0);
-    OP_CHECK_IF(gradShape->GetDim(0) != numIndices,
+    OP_CHECK_IF(IsKnownDimMismatch(gradShape->GetDim(0), numIndices),
                 OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                     nodeName, "grad, indices",
                     (Ops::Base::ToString(*gradShape) + ", " + Ops::Base::ToString(*indicesShape)).c_str(),
@@ -130,7 +178,7 @@ static ge::graphStatus InferShapeSparseApplyFtrl(gert::InferShapeContext* contex
 
     // R-02: grad.shape[1:] == var.shape[1:]
     for (size_t i = 1; i < varDimNum; i++) {
-        OP_CHECK_IF(gradShape->GetDim(i) != varShape->GetDim(i),
+        OP_CHECK_IF(IsKnownDimMismatch(gradShape->GetDim(i), varShape->GetDim(i)),
                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
                         nodeName, "grad, var",
                         (Ops::Base::ToString(*gradShape) + ", " + Ops::Base::ToString(*varShape)).c_str(),
@@ -145,37 +193,22 @@ static ge::graphStatus InferShapeSparseApplyFtrl(gert::InferShapeContext* contex
         const gert::Shape* scalarShape = context->GetInputShape(item.first);
         OP_CHECK_NULL_WITH_CONTEXT(context, scalarShape);
         auto scalarDimNum = scalarShape->GetDimNum();
-        auto scalarShapeSize = scalarShape->GetShapeSize();
         OP_CHECK_IF(
-            scalarDimNum != 0 && scalarShapeSize != 1,
+            scalarDimNum != 0 &&
+                !(scalarDimNum == 1 && (scalarShape->GetDim(0) == 1 || scalarShape->GetDim(0) == UNKNOWN_DIM)),
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(nodeName, item.second, Ops::Base::ToString(*scalarShape).c_str(),
                                                   "The param must be a scalar(0D) or have shape size 1"),
             return GRAPH_FAILED);
     }
 
     // Output 0: var_out (shape = var.shape)
-    gert::Shape* varOutShape = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, varOutShape);
-    varOutShape->SetDimNum(varDimNum);
-    for (size_t i = 0; i < varDimNum; i++) {
-        varOutShape->SetDim(i, varShape->GetDim(i));
-    }
+    CopyShape(*varShape, varOutShape);
 
     // Output 1: accum_out (shape = var.shape)
-    gert::Shape* accumOutShape = context->GetOutputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, accumOutShape);
-    accumOutShape->SetDimNum(varDimNum);
-    for (size_t i = 0; i < varDimNum; i++) {
-        accumOutShape->SetDim(i, varShape->GetDim(i));
-    }
+    CopyShape(*varShape, accumOutShape);
 
     // Output 2: linear_out (shape = var.shape)
-    gert::Shape* linearOutShape = context->GetOutputShape(2);
-    OP_CHECK_NULL_WITH_CONTEXT(context, linearOutShape);
-    linearOutShape->SetDimNum(varDimNum);
-    for (size_t i = 0; i < varDimNum; i++) {
-        linearOutShape->SetDim(i, varShape->GetDim(i));
-    }
+    CopyShape(*varShape, linearOutShape);
 
     return GRAPH_SUCCESS;
 }

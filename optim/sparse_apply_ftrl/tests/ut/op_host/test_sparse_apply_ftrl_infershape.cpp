@@ -51,3 +51,50 @@ TEST_F(SparseApplyFtrlInfershape, sparse_apply_ftrl_infershape_test1)
     };
     ExecuteTestCase(infershapeContextPara, ge::GRAPH_SUCCESS, expectOutputShape);
 }
+
+TEST_F(SparseApplyFtrlInfershape, sparse_apply_ftrl_infershape_unknown_shape)
+{
+    gert::InfershapeContextPara infershapeContextPara(
+        "SparseApplyFtrl",
+        {
+            {{{-1, 16}, {-1, 16}}, ge::DT_FLOAT, ge::FORMAT_ND},   // input 0: var
+            {{{100, -1}, {100, -1}}, ge::DT_FLOAT, ge::FORMAT_ND}, // input 1: accum
+            {{{-1, 16}, {-1, 16}}, ge::DT_FLOAT, ge::FORMAT_ND},   // input 2: linear
+            {{{-1, -1}, {-1, -1}}, ge::DT_FLOAT, ge::FORMAT_ND},   // input 3: grad
+            {{{-1}, {-1}}, ge::DT_INT32, ge::FORMAT_ND},           // input 4: indices
+            {{{-1}, {-1}}, ge::DT_FLOAT, ge::FORMAT_ND},           // input 5: lr
+            {{{-1}, {-1}}, ge::DT_FLOAT, ge::FORMAT_ND},           // input 6: l1
+            {{{-1}, {-1}}, ge::DT_FLOAT, ge::FORMAT_ND},           // input 7: l2
+            {{{-1}, {-1}}, ge::DT_FLOAT, ge::FORMAT_ND},           // input 8: lr_power
+        },
+        {
+            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+            {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+        });
+    std::vector<std::vector<int64_t>> expectOutputShape = {{-1, 16}, {-1, 16}, {-1, 16}};
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_SUCCESS, expectOutputShape);
+}
+
+TEST_F(SparseApplyFtrlInfershape, sparse_apply_ftrl_infershape_unknown_rank)
+{
+    gert::InfershapeContextPara infershapeContextPara("SparseApplyFtrl",
+                                                      {
+                                                          {{{100, 16}, {100, 16}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                          {{{100, 16}, {100, 16}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                          {{{100, 16}, {100, 16}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                          {{{-2}, {-2}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                          {{{10}, {10}}, ge::DT_INT32, ge::FORMAT_ND},
+                                                          {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                          {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                          {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                          {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                      },
+                                                      {
+                                                          {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                          {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                          {{{}, {}}, ge::DT_FLOAT, ge::FORMAT_ND},
+                                                      });
+    std::vector<std::vector<int64_t>> expectOutputShape = {{-2}, {-2}, {-2}};
+    ExecuteTestCase(infershapeContextPara, ge::GRAPH_SUCCESS, expectOutputShape);
+}
