@@ -59,8 +59,13 @@ static constexpr int64_t PIPELINE_DEPTH = 2;
 static constexpr uint32_t SCATTER_ADD_THREADS = 256;
 
 // Scatter mode constants (match host-side definitions)
-static constexpr uint32_t SCATTER_MODE_SLICE = 0;  // Branch B: slice-level
-static constexpr uint32_t SCATTER_MODE_ELEM = 1;   // Branch A: element-level
+static constexpr uint32_t SCATTER_MODE_SLICE = 0;       // Branch B: slice-level atomic
+static constexpr uint32_t SCATTER_MODE_ELEM = 1;        // Branch A: element-level atomic
+static constexpr uint32_t SCATTER_MODE_SEQUENTIAL = 2;  // Branch C: sequential (deterministic)
+
+// Thread count for sequential path — more threads for within-slice parallelism
+// since only block 0 participates (no cross-block parallelism)
+static constexpr uint32_t SCATTER_SEQ_THREADS = 512;
 
 // ─────────────────────────── atomic operation dispatch ───────────────────────────
 // For fp32/int32: asc_atomic_sub (directly available)
@@ -263,6 +268,46 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void ScatterNdSubElemVF(
     }
 }
 
+// ══════════════════════ Phase 2: Branch C — sequential scatter VF ══════════════════════
+// Deterministic scatter: processes slices one-by-one on block 0, matching CPU golden order.
+// Within each slice, elements are processed in parallel by all threads.
+// asc_syncthreads() between slices ensures write visibility and prevents cross-slice races.
+//
+// This is the precision-safe path: no atomic operations, no non-deterministic ordering.
+// Correct for all dtypes including fp16 (where atomic add(__hneg(val)) rounds to fp16 each step,
+// causing large MARE with duplicate indices).
+
+template <typename T, typename IndexT, uint32_t THREADS>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void ScatterNdSubSequentialVF(
+    __gm__ T* output, __gm__ IndexT* indices, __gm__ T* updates,
+    int64_t numSlices, int64_t indicesLastDim, int64_t sliceSize,
+    int64_t totalVarElements, __ubuf__ int64_t* varStrides)
+{
+    if (numSlices == 0) return;
+
+    // Sequential outer loop over slices — deterministic order matching CPU golden
+    for (int64_t s = 0; s < numSlices; s++) {
+        // Compute flatOffset (ScatterNd multi-dimensional joint index)
+        int64_t flatOffset = 0;
+        for (int64_t j = 0; j < indicesLastDim; j++) {
+            int64_t idxVal = static_cast<int64_t>(indices[s * indicesLastDim + j]);
+            flatOffset += idxVal * varStrides[j];
+        }
+
+        // Bounds check: skip if slice range exceeds output bounds
+        if (flatOffset >= 0 && flatOffset + sliceSize <= totalVarElements) {
+            const int64_t updatesBase = s * sliceSize;
+            // Parallel element-wise subtraction within this slice
+            for (int64_t e = static_cast<int64_t>(threadIdx.x); e < sliceSize;
+                 e += static_cast<int64_t>(blockDim.x)) {
+                output[flatOffset + e] = output[flatOffset + e] - updates[updatesBase + e];
+            }
+        }
+        // Sync all threads before next slice to ensure writes are visible
+        asc_syncthreads();
+    }
+}
+
 // ─────────────────────────── scatter kernel entry helper ───────────────────────────
 // Called by __global__ entry functions to set up UB strides and launch the VF
 // Plan1: dispatch between Branch A (element-level) and Branch B (slice-level)
@@ -290,18 +335,28 @@ __aicore__ inline void ProcessScatter(GM_ADDR output, GM_ADDR indices, GM_ADDR u
 
     DataSyncBarrier<MemDsbT::UB>();
 
-    // Thread count: 256 for add/sub path (SCATTER_ADD_THREADS from template)
-    constexpr uint32_t THREADS = SCATTER_ADD_THREADS;
+    // Thread count selection based on scatter mode
+    // Sequential: 512 threads (more parallelism for within-slice, since only block 0)
+    // Atomic: 256 threads (SCATTER_ADD_THREADS — optimal for atomic conflict retry)
 
-    // Dispatch between Branch A (element-level) and Branch B (slice-level)
-    if (tilingData->scatterMode == SCATTER_MODE_ELEM) {
+    // Dispatch: sequential (deterministic) vs atomic (non-deterministic)
+    if (tilingData->scatterMode == SCATTER_MODE_SEQUENTIAL) {
+        // Branch C: sequential scatter (precision-safe, deterministic)
+        constexpr uint32_t THREADS = SCATTER_SEQ_THREADS;
+        asc_vf_call<ScatterNdSubSequentialVF<T, IndexT, THREADS>>(
+            dim3(THREADS), outputGm, indicesGm, updatesGm,
+            tilingData->numSlices, tilingData->indicesLastDim, tilingData->sliceSize,
+            tilingData->totalVarElements, ubPtr);
+    } else if (tilingData->scatterMode == SCATTER_MODE_ELEM) {
         // Branch A: element-level parallel (sliceSize > 4)
+        constexpr uint32_t THREADS = SCATTER_ADD_THREADS;
         asc_vf_call<ScatterNdSubElemVF<T, IndexT, THREADS>>(
             dim3(THREADS), outputGm, indicesGm, updatesGm,
             tilingData->scatterElemTotal, tilingData->numSlices, tilingData->indicesLastDim,
             tilingData->sliceSize, tilingData->totalVarElements, ubPtr);
     } else {
         // Branch B: slice-level parallel (sliceSize ≤ 4)
+        constexpr uint32_t THREADS = SCATTER_ADD_THREADS;
         asc_vf_call<ScatterNdSubAtomicVF<T, IndexT, THREADS>>(
             dim3(THREADS), outputGm, indicesGm, updatesGm,
             tilingData->numSlices, tilingData->indicesLastDim, tilingData->sliceSize,

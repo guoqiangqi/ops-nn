@@ -43,10 +43,11 @@ constexpr uint32_t DCACHE_SIZE = 128 * 1024;
 constexpr uint32_t STATIC_UB_ESTIMATE = 0;
 
 // Plan1 constants (from scatter_host_routing.cpp / scatter_simt_common.h templates)
-constexpr uint32_t SCATTER_ADD_THREADS = 256;   // add/sub path: 256 threads optimal
-constexpr uint32_t SCATTER_MODE_SLICE = 0;      // Branch B: slice-level
-constexpr uint32_t SCATTER_MODE_ELEM = 1;       // Branch A: element-level
-constexpr int64_t SLICE_SIZE_ELEM_THRESHOLD = 4; // sliceSize > 4 → element-level
+constexpr uint32_t SCATTER_ADD_THREADS = 256;        // add/sub path: 256 threads optimal
+constexpr uint32_t SCATTER_MODE_SLICE = 0;           // Branch B: slice-level atomic
+constexpr uint32_t SCATTER_MODE_ELEM = 1;            // Branch A: element-level atomic
+constexpr uint32_t SCATTER_MODE_SEQUENTIAL = 2;      // Branch C: sequential (deterministic)
+constexpr int64_t SLICE_SIZE_ELEM_THRESHOLD = 4;     // sliceSize > 4 → element-level
 
 constexpr int32_t IDX_VAR = 0;
 constexpr int32_t IDX_INDICES = 1;
@@ -146,24 +147,15 @@ static void ComputeFusionCoreNum(int64_t totalVarElements, int64_t numSlices, in
     if (tileSize == 0) tileSize = 512;
     tiling->copyTileSize = tileSize;
 
-    // Phase 2: Scatter kernel tiling with dynamic branch selection
-    // Branch A (element-level): sliceSize > 4 -> workItems = numSlices * sliceSize
-    // Branch B (slice-level):   sliceSize <= 4 -> workItems = numSlices
-    int64_t scatterWorkItems = 0;
-    if (sliceSize > SLICE_SIZE_ELEM_THRESHOLD) {
-        tiling->scatterMode = SCATTER_MODE_ELEM;
-        tiling->scatterElemTotal = numSlices * sliceSize;
-        scatterWorkItems = tiling->scatterElemTotal;
-    } else {
-        tiling->scatterMode = SCATTER_MODE_SLICE;
-        tiling->scatterElemTotal = numSlices * sliceSize;
-        scatterWorkItems = numSlices;
-    }
-
-    // Thread count selection: 256 for add/sub path
-    auto [scatterBlocks, scatterThreads] = CalcScatterLaunch(scatterWorkItems, coreNum);
-    tiling->scatterThreadNum = scatterThreads;
-    tiling->scatterBlockDim = static_cast<uint32_t>(scatterBlocks);
+    // Phase 2: Scatter kernel tiling
+    // Use sequential mode (deterministic) for precision correctness.
+    // Atomic mode causes non-deterministic ordering with duplicate indices,
+    // leading to precision failures (especially fp16 where each atomic op rounds to fp16).
+    // Sequential mode processes slices one-by-one on block 0, matching CPU golden order.
+    tiling->scatterMode = SCATTER_MODE_SEQUENTIAL;
+    tiling->scatterElemTotal = numSlices * sliceSize;
+    tiling->scatterThreadNum = 512;  // Sequential: 512 threads for within-slice parallelism
+    tiling->scatterBlockDim = 1;     // Only block 0 participates in scatter
 
     // Plan2: FP16 negate pre-pass — disabled due to TPipe conflict in registered kernel
     // Using inline __hneg in ScatterNdAtomicSub instead (original behavior)
