@@ -213,7 +213,6 @@ private:
                     Mul(yReg, xReg, gammaReg, pregLoop);
                     Mul(yReg, yReg, rstdReg, pregLoop);
                     StoreRegForDtype<T>(yInUb, yReg, pregLoop, rowOff);
-                    StoreRegForDtype<T>(xOutInUb, xReg, pregLoop, rowOff);
                 }
             }
         }

@@ -1,12 +1,11 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
- * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
- * the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <iostream>
 #include <fstream>
@@ -1370,13 +1369,13 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_transpose_001)
 
 TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_001)
 {
-    // 多核切 reduce：numRow=1 < numCore=64, R=8192, Ascend950, fp16
-    gert::StorageShape input_shape_x1 = {{1, 8192}, {1, 8192}};
-    gert::StorageShape input_shape_x2 = {{1, 8192}, {1, 8192}};
-    gert::StorageShape gamma_shape = {{8192}, {8192}};
-    gert::StorageShape out_shape_y = {{1, 8192}, {1, 8192}};
+    // 多核切 reduce：numRow=1 < numCore=64, R=16384 无法全载, Ascend950, fp16
+    gert::StorageShape input_shape_x1 = {{1, 16384}, {1, 16384}};
+    gert::StorageShape input_shape_x2 = {{1, 16384}, {1, 16384}};
+    gert::StorageShape gamma_shape = {{16384}, {16384}};
+    gert::StorageShape out_shape_y = {{1, 16384}, {1, 16384}};
     gert::StorageShape rstd_shape = {{1, 1}, {1, 1}};
-    gert::StorageShape out_shape_x = {{1, 8192}, {1, 8192}};
+    gert::StorageShape out_shape_x = {{1, 16384}, {1, 16384}};
 
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
@@ -1897,13 +1896,13 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_transpose_small_r)
 
 TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_fp32)
 {
-    // SplitAR fp32: numRow=4 < numCore=64, R=4096, 期望 key=3000
-    gert::StorageShape input_shape_x1 = {{4, 4096}, {4, 4096}};
-    gert::StorageShape input_shape_x2 = {{4, 4096}, {4, 4096}};
-    gert::StorageShape gamma_shape = {{4096}, {4096}};
-    gert::StorageShape out_shape_y = {{4, 4096}, {4, 4096}};
+    // SplitAR fp32: numRow=4 < numCore=64, R=8192 无法全载, 期望 key=3000
+    gert::StorageShape input_shape_x1 = {{4, 8192}, {4, 8192}};
+    gert::StorageShape input_shape_x2 = {{4, 8192}, {4, 8192}};
+    gert::StorageShape gamma_shape = {{8192}, {8192}};
+    gert::StorageShape out_shape_y = {{4, 8192}, {4, 8192}};
     gert::StorageShape rstd_shape = {{4, 1}, {4, 1}};
-    gert::StorageShape out_shape_x = {{4, 4096}, {4, 4096}};
+    gert::StorageShape out_shape_x = {{4, 8192}, {4, 8192}};
 
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
@@ -1984,13 +1983,13 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_fp32)
 
 TEST_F(AddRmsNormTiling, add_rms_norm_tiling_split_ar_bf16)
 {
-    // SplitAR bf16: numRow=2 < numCore=64, R=4096, 期望 key=3000
-    gert::StorageShape input_shape_x1 = {{2, 4096}, {2, 4096}};
-    gert::StorageShape input_shape_x2 = {{2, 4096}, {2, 4096}};
-    gert::StorageShape gamma_shape = {{4096}, {4096}};
-    gert::StorageShape out_shape_y = {{2, 4096}, {2, 4096}};
+    // SplitAR bf16: numRow=2 < numCore=64, R=12288 无法全载, 期望 key=3000
+    gert::StorageShape input_shape_x1 = {{2, 12288}, {2, 12288}};
+    gert::StorageShape input_shape_x2 = {{2, 12288}, {2, 12288}};
+    gert::StorageShape gamma_shape = {{12288}, {12288}};
+    gert::StorageShape out_shape_y = {{2, 12288}, {2, 12288}};
     gert::StorageShape rstd_shape = {{2, 1}, {2, 1}};
-    gert::StorageShape out_shape_x = {{2, 4096}, {2, 4096}};
+    gert::StorageShape out_shape_x = {{2, 12288}, {2, 12288}};
 
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
     map<string, string> npuarchs = {{"NpuArch", "3510"}};

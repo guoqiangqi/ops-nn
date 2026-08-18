@@ -74,6 +74,7 @@ TILING_DATA_FIELD_DEF(uint64_t, numCol);
 TILING_DATA_FIELD_DEF(uint64_t, rBlockFactor);
 TILING_DATA_FIELD_DEF(uint64_t, rBlockNum);
 TILING_DATA_FIELD_DEF(uint64_t, tailR);
+TILING_DATA_FIELD_DEF(uint64_t, binAddQuotient);
 TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(float, avgFactor);
 END_TILING_DATA_DEF;
