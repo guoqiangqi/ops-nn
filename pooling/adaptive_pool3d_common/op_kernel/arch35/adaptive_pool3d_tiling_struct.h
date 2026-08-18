@@ -7,19 +7,10 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-
-/* !
- * \file adaptive_pool3d_tiling_struct.h
- * \brief adaptive_pool3d tiling data
- */
-
 #ifndef ADAPTIVE_POOL_3D_WITH_TILING_DATA_H
 #define ADAPTIVE_POOL_3D_WITH_TILING_DATA_H
-
 #include "ascendc/host_api/tiling/template_argument.h"
-
 namespace AdaptivePool3DTiling {
-
 #define TPL_DTYPE_0 0
 #define TPL_INT32_UINT32 1
 #define TPL_INT64_UINT32 2
@@ -32,7 +23,6 @@ namespace AdaptivePool3DTiling {
 #define TPL_MULTI_MODE_1 1
 #define TPL_DATA_FORMAT_MODE_0 0
 #define TPL_DATA_FORMAT_MODE_1 1
-
 ASCENDC_TPL_ARGS_DECL(AdaptiveMaxPool3d,
                       ASCENDC_TPL_UINT_DECL(TEMPLATE_MODE, 2, ASCENDC_TPL_UI_LIST, TPL_MODE_0, TPL_MODE_1, TPL_MODE_2),
                       ASCENDC_TPL_UINT_DECL(DYTPE_MODE, 3, ASCENDC_TPL_UI_LIST, TPL_DTYPE_0, TPL_INT32_UINT32,
@@ -40,7 +30,6 @@ ASCENDC_TPL_ARGS_DECL(AdaptiveMaxPool3d,
                       ASCENDC_TPL_UINT_DECL(MULTI_MODE, 1, ASCENDC_TPL_UI_LIST, TPL_MULTI_MODE_0, TPL_MULTI_MODE_1),
                       ASCENDC_TPL_UINT_DECL(FORMAT_MODE, 1, ASCENDC_TPL_UI_LIST, TPL_DATA_FORMAT_MODE_0,
                                             TPL_DATA_FORMAT_MODE_1));
-
 ASCENDC_TPL_SEL(
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
                          ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_MODE_2),
@@ -81,7 +70,6 @@ public:
     int64_t wOutDim = 0;
     int64_t threadNum = 0;
 };
-
 class AdaptivePool3dBigKernelTilingData {
 public:
     int64_t nc = 1;
@@ -98,7 +86,6 @@ public:
     int64_t maxCount = 1;
     int64_t batchCount = 1;
 };
-
 class AdaptivePool3dParaKernelTilingData {
 public:
     int64_t dIn = 1;
@@ -125,7 +112,6 @@ public:
     int64_t maxInputSize = 1;
     int64_t maxDimOut = 1;
 };
-
 class AdaptivePool3dGatherTransTilingData {
 public:
     int64_t dIn = 1;
@@ -141,16 +127,11 @@ public:
     int64_t ncOuter = 1;
     int64_t ncTail = 1;
     int64_t ncBatch = 1;
-    int64_t doFactor = 1; // dOut split: output-D points per block
-    int64_t doOuter = 1;  // number of dOut blocks
-    int64_t doTail = 1;   // last dOut block size
-    int64_t maxDInBlock = 1; // largest input-D span over all dOut blocks
-    int64_t maxDoBlock = 1;  // largest output-D span over all dOut blocks
-    int64_t maxInputSize = 1;
-    int64_t maxTransSize = 1;
-    int64_t maxDimOut = 1;
+    int64_t doFactor = 1;
+    int64_t doOuter = 1;
+    int64_t doTail = 1;
+    int64_t maxDInBlock = 1;
+    int64_t maxDoBlock = 1;
 };
-
-} // namespace AdaptivePool3DTiling
-
+}
 #endif

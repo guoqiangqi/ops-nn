@@ -7,15 +7,8 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-
-/*!
- * \file adaptive_avg_pool3d_gather_trans_tiling.h
- * \brief adaptive_avg_pool3d gather-transpose tiling (large NC / small ksize, NCDHW)
- */
-
 #ifndef ADAPTIVE_AVG_POOL3D_GATHER_TRANS_TILING_H
 #define ADAPTIVE_AVG_POOL3D_GATHER_TRANS_TILING_H
-
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "op_host/tiling_base.h"
@@ -23,15 +16,12 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "adaptive_pool3d_tiling.h"
 #include "../op_kernel/arch35/adaptive_pool3d_tiling_struct.h"
-
 namespace optiling {
 using namespace std;
 using namespace AdaptivePool3DTiling;
 using Ops::NN::Optiling::TilingBaseClass;
-
 struct GatherTransInfo {
     uint64_t vfLen{0};
-    uint64_t alignNum{0};
     uint64_t availableUbSize{0};
     uint64_t spatialIn{0};
     uint64_t outDHW{0};
@@ -53,11 +43,7 @@ struct GatherTransInfo {
     uint64_t blockFactor{0};
     uint64_t blockTail{0};
     uint64_t useCoreNum{0};
-    uint64_t maxInputSize{0};
-    uint64_t maxTransSize{0};
-    uint64_t maxDimOut{0};
 };
-
 class AdaptiveAvgPool3dGatherTransTiling : public AdaptivePool3dBaseTiling {
 public:
     explicit AdaptiveAvgPool3dGatherTransTiling(gert::TilingContext* context) : AdaptivePool3dBaseTiling(context) {}
@@ -66,7 +52,6 @@ public:
     ge::graphStatus DoOpTiling() override;
     uint64_t GetTilingKey() const override;
     ge::graphStatus PostTiling() override;
-
 private:
     uint64_t CalOccupySize(uint64_t ncBatch) const;
     void CalMaxDInBlock(uint64_t doFactor);
@@ -78,6 +63,5 @@ private:
     void PrintTilingData() const;
     GatherTransInfo gtInfo_;
 };
-
-} // namespace optiling
-#endif // ADAPTIVE_AVG_POOL3D_GATHER_TRANS_TILING_H
+}
+#endif

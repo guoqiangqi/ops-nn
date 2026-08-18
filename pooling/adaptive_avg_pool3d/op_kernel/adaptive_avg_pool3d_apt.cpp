@@ -51,16 +51,10 @@ __global__ __aicore__ void adaptive_avg_pool3d(GM_ADDR x, GM_ADDR y, GM_ADDR wor
         AdaptivePool3d::AdaptiveAvgPool3dParaPool<DTYPE_X, int64_t> op(tilingData, pipeBase);
         op.Init(x, y);
         op.Process();
-    } else if constexpr (TEMPLATE_MODE == TPL_MODE_0 && DYTPE_MODE == TPL_INT32_UINT32 &&
-                         MULTI_MODE == TPL_MULTI_MODE_1) {
+    } else if constexpr (TEMPLATE_MODE == TPL_MODE_0 && MULTI_MODE == TPL_MULTI_MODE_1 &&
+                         (DYTPE_MODE == TPL_INT32_UINT32 || DYTPE_MODE == TPL_INT64_UINT64)) {
         GET_TILING_DATA_WITH_STRUCT(AdaptivePool3DTiling::AdaptivePool3dGatherTransTilingData, tilingData, tiling);
-        AdaptivePool3d::AdaptiveAvgPool3dGatherTrans<DTYPE_X, int32_t> op(tilingData, pipeBase);
-        op.Init(x, y);
-        op.Process();
-    } else if constexpr (TEMPLATE_MODE == TPL_MODE_0 && DYTPE_MODE == TPL_INT64_UINT64 &&
-                         MULTI_MODE == TPL_MULTI_MODE_1) {
-        GET_TILING_DATA_WITH_STRUCT(AdaptivePool3DTiling::AdaptivePool3dGatherTransTilingData, tilingData, tiling);
-        AdaptivePool3d::AdaptiveAvgPool3dGatherTrans<DTYPE_X, int64_t> op(tilingData, pipeBase);
+        AdaptivePool3d::AdaptiveAvgPool3dGatherTrans<DTYPE_X> op(tilingData, pipeBase);
         op.Init(x, y);
         op.Process();
     } else if constexpr (TEMPLATE_MODE == TPL_MODE_1 && DYTPE_MODE == TPL_DTYPE_0 && MULTI_MODE == TPL_MULTI_MODE_0) {
