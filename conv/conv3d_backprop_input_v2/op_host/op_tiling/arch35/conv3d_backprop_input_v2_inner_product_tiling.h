@@ -59,8 +59,9 @@ const size_t TRANSPOSE_ENABLE_HF32_INDEX = 7;
 const size_t K_FUSION_MODE_CONV3D_TRANSPOSE_IDX = 7;
 const size_t K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX = 8;
 const size_t DUAL_OUTPUT_EXTEND_CONV_TRANSPOSE_INDEX = 9;
-// ExtendConvTranspose registers fixed_shift_value as the first private attr after dual_output.
-const size_t FIXED_SHIFT_VAL_INDEX = 10;
+// fixed_shift_value 从私有属性索引 11 读取；索引 11 未连时 GetAttrPointer 返回 nullptr，
+// tiling 回退到默认值（A16W16=42, A16W8=13）。
+const size_t FIXED_SHIFT_VAL_INDEX = 11;
 
 struct DtypeFlags {
     bool hif8flag = false;
