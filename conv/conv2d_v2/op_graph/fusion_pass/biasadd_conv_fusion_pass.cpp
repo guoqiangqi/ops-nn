@@ -25,15 +25,14 @@
 #include "es_nn_ops.h"
 #include "platform/platform_info.h"
 
-using namespace ge;
-using namespace fe;
-using namespace fusion;
-
 namespace Ops {
 using namespace NN;
 using namespace Conv;
 using namespace BiasaddConvFusion;
 using namespace ConvFusionUtils;
+using namespace ge;
+using namespace fe;
+using namespace fusion;
 
 namespace {
 
@@ -255,6 +254,9 @@ PatternUniqPtr MakeOrdinaryPattern(const std::string& convType, const std::strin
     es::AddEdgeAndUpdatePeerDesc(*graph, *bias.GetProducer(), bias.GetProducerOutIndex(), addNode, 1);
     auto output = es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(addNode, 0));
     auto patternGraph = builder.BuildAndReset({output});
+    if (patternGraph == nullptr) {
+        return nullptr;
+    }
     auto pattern = std::make_unique<Pattern>(std::move(*patternGraph));
     pattern->CaptureTensor({*convOutput.GetProducer(), 0});
     pattern->CaptureTensor({*output.GetProducer(), 0});
@@ -285,6 +287,9 @@ PatternUniqPtr MakeReshapePattern(bool hasDualOutputs)
         outputs.emplace_back(reshapeOutput);
     }
     auto patternGraph = builder.BuildAndReset(outputs);
+    if (patternGraph == nullptr) {
+        return nullptr;
+    }
     auto pattern = std::make_unique<Pattern>(std::move(*patternGraph));
     pattern->CaptureTensor({*convOutput.GetProducer(), 0});
     pattern->CaptureTensor({addNode, 0});
