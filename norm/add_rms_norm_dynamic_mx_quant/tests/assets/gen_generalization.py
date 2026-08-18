@@ -1,38 +1,34 @@
 #!/usr/bin/env python3
 """Generate kernel_cases.csv and aclnn_cases.csv for add_rms_norm_dynamic_mx_quant.
 
-Coverage:
-  - x0: present / absent (2)
-  - beta: present / absent (2)
-  - output_rstd: False / True (2)
-  - dst_type: 40(FP4_E2M1), 41(FP4_E1M2), 36(FP8_E4M3FN), 35(FP8_E5M2) (4)
-  - scale_alg: 0 for all; 1 for FP8 only
-  Total: 24 attribute combos
+Full generalization covering ALL 10 tilingKey binary variants + boundary scenarios.
 
-Tiling-key coverage (8 total):
-  FULL_LOAD × FP8 × HAS_X0_FALSE  (small shape, fp8, no x0)
-  FULL_LOAD × FP8 × HAS_X0_TRUE   (small shape, fp8, with x0)
-  FULL_LOAD × FP4 × HAS_X0_FALSE  (small shape, fp4, no x0)
-  FULL_LOAD × FP4 × HAS_X0_TRUE   (small shape, fp4, with x0)
-  SPLIT_R  × FP8 × HAS_X0_FALSE   (large shape, fp8, no x0)
-  SPLIT_R  × FP8 × HAS_X0_TRUE    (large shape, fp8, with x0)
-  SPLIT_R  × FP4 × HAS_X0_FALSE   (large shape, fp4, no x0)
-  SPLIT_R  × FP4 × HAS_X0_TRUE    (large shape, fp4, with x0)
+TilingKey matrix (10 variants):
+  FULL_LOAD   × FP8 × x0=False/True   (2)
+  FULL_LOAD   × FP4 × x0=False/True   (2)
+  SPLIT_R     × FP8 × x0=False/True   (2)
+  SPLIT_R     × FP4 × x0=False/True   (2)
+  REDUCE_EMPTY× FP8 × x0=False/True   (2, covers FP4 too)
 
-Dtype variants:
-  - fp16 x + fp16 gamma (primary)
-  - bf16 x + bf16 gamma
-  - fp16 x + fp32 gamma
+Boundary scenarios:
+  - Shapes: 1D, 2D, 3D, 7D(max), aligned/non-aligned, single/multi-row, small/large/empty
+  - Dtypes: fp16, bf16, fp32 gamma
+  - beta: present/absent
+  - output_rstd: true/false
+  - scale_alg: OCP(0), cuBLAS(1) — FP8 only
+  - round_mode: rint, round, floor
+  - epsilon: 0, 1e-10, 1e-6, 1e-3, 1.0
+  - Edge data: inf, max_fp16, min_fp16, zero-heavy, negative-heavy
 """
 
 import csv
 import os
-import math
 
 OUTPUT_DIR = os.path.dirname(os.path.realpath(__file__))
 
 MX_BLOCK_SIZE = 32
 ALIGN_NUM = 2
+FULL_LOAD_R_MAX = 16384
 
 DST_TYPE_MAP = {
     40: ("float4_e2m1",   0.0009765625),
@@ -40,6 +36,10 @@ DST_TYPE_MAP = {
     36: ("float8_e4m3fn", 0.125),
     35: ("float8_e5m2",   0.25),
 }
+
+FP8_DST_TYPES = [36, 35]
+FP4_DST_TYPES = [40, 41]
+ALL_DST_TYPES = [40, 41, 36, 35]
 
 
 def ceil_div(a, b):
@@ -52,8 +52,8 @@ def mxscale_shape(batch_dims, R):
     return tuple(list(batch_dims) + [last, 2])
 
 
-def rstd_shape(batch_dims, gamma_dims):
-    return tuple(list(batch_dims) + [1] * len(gamma_dims))
+def rstd_shape(batch_dims):
+    return tuple(list(batch_dims) + [1])
 
 
 def fmt_tuple(t):
@@ -70,7 +70,11 @@ def fmt_tuple(t):
         elif isinstance(item, bool):
             items.append(str(item))
         elif isinstance(item, float):
-            if item == int(item) and abs(item) < 1e15:
+            if item == float('inf'):
+                items.append("float('inf')")
+            elif item == float('-inf'):
+                items.append("float('-inf')")
+            elif item == int(item) and abs(item) < 1e15:
                 items.append(f"{item}")
             else:
                 items.append(repr(item))
@@ -112,10 +116,6 @@ def fmt_attrs_aclnn(attrs):
     return "{" + ",".join(parts) + "}"
 
 
-def data_range_val(present):
-    return "(-1,1)" if present else "None"
-
-
 def tol_for_y(dst_type):
     return DST_TYPE_MAP[dst_type][1]
 
@@ -123,7 +123,8 @@ def tol_for_y(dst_type):
 class Case:
     def __init__(self, name, shape, x_dtype, gamma_dtype,
                  has_x0, has_beta, output_rstd, dst_type, scale_alg=0,
-                 round_mode="rint", epsilon=1e-6):
+                 round_mode="rint", epsilon=1e-6, data_range=(-1.0, 1.0),
+                 priority=0):
         self.name = name
         self.shape = shape
         self.x_dtype = x_dtype
@@ -135,11 +136,21 @@ class Case:
         self.scale_alg = scale_alg
         self.round_mode = round_mode
         self.epsilon = epsilon
+        self.data_range = data_range
+        self.priority = priority
         self.R = shape[-1]
         self.batch_dims = shape[:-1]
         self.gamma_dims = (self.R,)
         self.y_dtype_str = DST_TYPE_MAP[dst_type][0]
         self.y_tol = DST_TYPE_MAP[dst_type][1]
+        self.compute_mode = self._compute_mode()
+
+    def _compute_mode(self):
+        if self.batch_dims and 0 in self.batch_dims:
+            return "REDUCE_EMPTY"
+        if self.R >= FULL_LOAD_R_MAX:
+            return "SPLIT_R"
+        return "FULL_LOAD"
 
     def attrs(self):
         return {
@@ -168,66 +179,210 @@ class Case:
         y_s = self.shape
         x_s = self.shape
         mx_s = mxscale_shape(self.batch_dims, self.R)
-        rstd_s = rstd_shape(self.batch_dims, self.gamma_dims)
+        rstd_s = rstd_shape(self.batch_dims)
         return (y_s, x_s, mx_s, rstd_s)
 
     def output_dtypes(self):
         return (self.y_dtype_str, self.x_dtype, "float8_e8m0", "float32")
 
+    def aclnn_output_shapes(self):
+        return (self.shape, self.shape, mxscale_shape(self.batch_dims, self.R), rstd_shape(self.batch_dims))
 
-def generate_cases():
+    def aclnn_output_dtypes(self):
+        return (self.y_dtype_str, self.x_dtype, "float8_e8m0", "float32")
+
+
+def generate_tilingkey_matrix():
+    """Generate exactly 1 case per tilingKey variant (10 total)."""
     cases = []
-    idx = 0
 
-    # === FULL_LOAD: all 24 attribute combos, shape (4, 64) ===
-    shape_fl = (4, 64)
+    # FULL_LOAD: shape (4, 64) — numCol=64 < 16384
+    fl_shape = (4, 64)
     for has_x0 in [False, True]:
-        for has_beta in [False, True]:
-            for output_rstd in [False, True]:
-                for dst_type in [40, 41, 36, 35]:
-                    for scale_alg in ([0, 1] if dst_type in (35, 36) else [0]):
-                        cases.append(Case(
-                            f"armxq_fl_x0{int(has_x0)}_beta{int(has_beta)}_rstd{int(output_rstd)}_dt{dst_type}_alg{scale_alg}",
-                            shape_fl, "float16", "float16",
-                            has_x0, has_beta, output_rstd, dst_type, scale_alg,
-                        ))
-                        idx += 1
-
-    # === Dtype variants (subset of combos) ===
-    for has_x0 in [False, True]:
-        for x_dt, g_dt in [("bfloat16", "bfloat16"), ("float16", "float32")]:
-            for dst_type in [36, 40]:
+        for dst_type in ALL_DST_TYPES:
+            scale_algs = [0, 1] if dst_type in FP8_DST_TYPES else [0]
+            for sa in scale_algs:
+                x0s = "x01" if has_x0 else "x00"
                 cases.append(Case(
-                    f"armxq_fl_dtype_{x_dt}_{g_dt}_x0{int(has_x0)}_dt{dst_type}",
-                    shape_fl, x_dt, g_dt,
-                    has_x0, has_beta=True, output_rstd=True, dst_type=dst_type,
+                    f"tk_fl_{x0s}_dt{dst_type}_alg{sa}",
+                    fl_shape, "float16", "float16",
+                    has_x0, has_beta=True, output_rstd=True,
+                    dst_type=dst_type, scale_alg=sa, priority=1,
                 ))
-                idx += 1
 
-    # === SPLIT_R: large shape (2, 16384), 4 tiling key combos ===
-    shape_sr = (2, 16384)
+    # SPLIT_R: shape (2, 16384) — numCol=16384 >= 16384
+    sr_shape = (2, 16384)
+    for has_x0 in [False, True]:
+        for dst_type in ALL_DST_TYPES:
+            x0s = "x01" if has_x0 else "x00"
+            cases.append(Case(
+                f"tk_sr_{x0s}_dt{dst_type}",
+                sr_shape, "float16", "float16",
+                has_x0, has_beta=True, output_rstd=True,
+                dst_type=dst_type, priority=1,
+            ))
+
+    # REDUCE_EMPTY: shape (0, 64) — numRow=0
+    re_shape = (0, 64)
     for has_x0 in [False, True]:
         for dst_type in [36, 40]:
+            x0s = "x01" if has_x0 else "x00"
             cases.append(Case(
-                f"armxq_sr_x0{int(has_x0)}_dt{dst_type}",
-                shape_sr, "float16", "float16",
-                has_x0, has_beta=True, output_rstd=True, dst_type=dst_type, scale_alg=0,
+                f"tk_re_{x0s}_dt{dst_type}",
+                re_shape, "float16", "float16",
+                has_x0, has_beta=True, output_rstd=True,
+                dst_type=dst_type, priority=1,
             ))
-            idx += 1
-
-    # === Shape variety ===
-    cases.append(Case(
-        "armxq_fl_1d_x0false_dt40",
-        (64,), "float16", "float16",
-        has_x0=False, has_beta=False, output_rstd=False, dst_type=40,
-    ))
-    cases.append(Case(
-        "armxq_fl_3d_x0true_dt36",
-        (2, 4, 64), "float16", "float16",
-        has_x0=True, has_beta=True, output_rstd=True, dst_type=36,
-    ))
 
     return cases
+
+
+def generate_boundary_cases():
+    """Generate boundary scenario cases beyond the tilingKey matrix."""
+    cases = []
+
+    # === Shape boundaries ===
+    # 1D shapes
+    for R in [32, 64, 1024, 8192]:
+        for has_x0 in [False, True]:
+            x0s = "x01" if has_x0 else "x00"
+            cases.append(Case(
+                f"bnd_1d_{x0s}_r{R}_dt36",
+                (R,), "float16", "float16",
+                has_x0, has_beta=False, output_rstd=False,
+                dst_type=36, priority=2,
+            ))
+
+    # 3D shapes
+    for shape in [(2, 4, 64), (2, 4, 1024), (2, 4, 16384)]:
+        for has_x0 in [False, True]:
+            x0s = "x01" if has_x0 else "x00"
+            mode = "sr" if shape[-1] >= FULL_LOAD_R_MAX else "fl"
+            cases.append(Case(
+                f"bnd_3d_{mode}_{x0s}_{shape[0]}x{shape[1]}x{shape[2]}_dt36",
+                shape, "float16", "float16",
+                has_x0, has_beta=True, output_rstd=True,
+                dst_type=36, priority=2,
+            ))
+
+    # Non-aligned SPLIT_R shapes (boundary: 16384±1, 32768±1)
+    for R in [16385, 32768, 32769, 65536]:
+        for has_x0 in [False, True]:
+            x0s = "x01" if has_x0 else "x00"
+            cases.append(Case(
+                f"bnd_sr_nonalign_{x0s}_r{R}_dt36",
+                (2, R), "float16", "float16",
+                has_x0, has_beta=True, output_rstd=True,
+                dst_type=36, priority=2,
+            ))
+
+    # Single-row large (boundary: SPLIT_R with curM=1)
+    cases.append(Case(
+        "bnd_sr_1row_r65536_dt36", (1, 65536), "float16", "float16",
+        has_x0=True, has_beta=False, output_rstd=False,
+        dst_type=36, priority=2,
+    ))
+    cases.append(Case(
+        "bnd_sr_1row_r65536_dt40", (1, 65536), "float16", "float16",
+        has_x0=True, has_beta=False, output_rstd=False,
+        dst_type=40, priority=2,
+    ))
+
+    # Multi-row large (boundary: SPLIT_R with multi-row, race-prone)
+    for M in [2, 4, 8]:
+        cases.append(Case(
+            f"bnd_sr_multi_{M}x32768_dt36", (M, 32768), "float16", "float16",
+            has_x0=True, has_beta=True, output_rstd=True,
+            dst_type=36, priority=2,
+        ))
+
+    # Small shapes (FULL_LOAD boundary: R=32 minimum, R=128, R=8192)
+    for R in [32, 128, 8192]:
+        cases.append(Case(
+            f"bnd_fl_small_r{R}_dt40", (4, R), "float16", "float16",
+            has_x0=True, has_beta=True, output_rstd=True,
+            dst_type=40, priority=2,
+        ))
+
+    # === Dtype variants ===
+    for x_dt, g_dt in [("bfloat16", "bfloat16"), ("float16", "float32")]:
+        for has_x0 in [False, True]:
+            x0s = "x01" if has_x0 else "x00"
+            for dst_type in [36, 40]:
+                cases.append(Case(
+                    f"bnd_fl_dtype_{x_dt}_{g_dt}_{x0s}_dt{dst_type}",
+                    (4, 64), x_dt, g_dt,
+                    has_x0, has_beta=True, output_rstd=True,
+                    dst_type=dst_type, priority=2,
+                ))
+
+    # === Attribute combos (beta × output_rstd × round_mode) ===
+    # FP8 only supports rint; round/floor are FP4-only
+    for has_beta in [False, True]:
+        for output_rstd in [False, True]:
+            for rm in ["rint", "round", "floor"]:
+                for has_x0 in [False, True]:
+                    x0s = "x01" if has_x0 else "x00"
+                    dt = 36 if rm == "rint" else 40
+                    cases.append(Case(
+                        f"bnd_fl_attr_beta{int(has_beta)}_rstd{int(output_rstd)}_{rm}_{x0s}_dt{dt}",
+                        (4, 64), "float16", "float16",
+                        has_x0, has_beta=has_beta, output_rstd=output_rstd,
+                        dst_type=dt, round_mode=rm, priority=2,
+                    ))
+
+    # === Epsilon variations ===
+    for eps in [0, 1e-10, 1e-3, 1.0]:
+        cases.append(Case(
+            f"bnd_fl_eps{eps}_dt36", (4, 64), "float16", "float16",
+            has_x0=True, has_beta=True, output_rstd=True,
+            dst_type=36, epsilon=eps, priority=3,
+        ))
+
+    # === Edge data values ===
+    edge_ranges = [
+        ("inf", (-1.0, 1.0, 1e30)),
+        ("maxfp16", (-1.0, 1.0, 65504.0)),
+        ("minfp16", (-1.0, 1.0, 1e-7)),
+        ("zerohvy", (0.0, 0.0)),
+        ("neghvy", (-2.0, -0.5)),
+    ]
+    for edge_name, edge_range in edge_ranges:
+        cases.append(Case(
+            f"bnd_fl_edge_{edge_name}_dt36", (4, 64), "float16", "float16",
+            has_x0=True, has_beta=True, output_rstd=True,
+            dst_type=36, data_range=edge_range, priority=3,
+        ))
+
+    # === FP4 non-aligned boundary (R must be even) ===
+    cases.append(Case(
+        "bnd_fl_fp4_r66_dt40", (4, 66), "float16", "float16",
+        has_x0=True, has_beta=True, output_rstd=True,
+        dst_type=40, priority=3,
+    ))
+    cases.append(Case(
+        "bnd_sr_fp4_r32770_dt40", (2, 32770), "float16", "float16",
+        has_x0=True, has_beta=True, output_rstd=True,
+        dst_type=40, priority=3,
+    ))
+
+    # === REDUCE_EMPTY variants ===
+    for R in [32, 1024]:
+        for has_x0 in [False, True]:
+            x0s = "x01" if has_x0 else "x00"
+            for dst_type in [36, 40]:
+                cases.append(Case(
+                    f"bnd_re_{x0s}_r{R}_dt{dst_type}",
+                    (0, R), "float16", "float16",
+                    has_x0, has_beta=False, output_rstd=False,
+                    dst_type=dst_type, priority=3,
+                ))
+
+    return cases
+
+
+def generate_cases():
+    return generate_tilingkey_matrix() + generate_boundary_cases()
 
 
 def write_kernel_csv(cases, path):
@@ -235,6 +390,7 @@ def write_kernel_csv(cases, path):
         "testcase_name", "op_name", "input_shapes", "input_dtypes",
         "output_shapes", "output_dtypes", "attributes",
         "input_data_ranges", "precision_tolerances", "absolute_precision",
+        "priority",
     ]
 
     rows = []
@@ -252,13 +408,13 @@ def write_kernel_csv(cases, path):
             elif i == 4 and not c.has_x0:
                 in_ranges.append(None)
             else:
-                in_ranges.append((-1.0, 1.0))
+                in_ranges.append(c.data_range)
         in_ranges = tuple(in_ranges)
 
         y_tol = c.y_tol
         x_tol = 0.001
         mx_tol = 0.25
-        rstd_tol = 0.005 if c.R >= 16384 else 0.0001
+        rstd_tol = 0.005 if c.R >= FULL_LOAD_R_MAX else 0.0001
         tols = (y_tol, x_tol, mx_tol, rstd_tol)
 
         row = {
@@ -272,6 +428,7 @@ def write_kernel_csv(cases, path):
             "input_data_ranges": fmt_tuple(in_ranges),
             "precision_tolerances": fmt_tuple(tols),
             "absolute_precision": y_tol,
+            "priority": c.priority,
         }
         rows.append(row)
 
@@ -288,6 +445,7 @@ def write_aclnn_csv(cases, path):
         "testcase_name", "api_name", "tensor_view_shapes", "tensor_dtypes",
         "attributes", "output_tensor_indexes",
         "input_data_ranges", "precision_tolerances", "absolute_precision",
+        "priority",
     ]
 
     rows = []
@@ -305,8 +463,8 @@ def write_aclnn_csv(cases, path):
             in_shapes = in_shapes[:5]
             in_dtypes = in_dtypes[:5]
 
-        out_shapes = list(c.output_shapes())
-        out_dtypes = list(c.output_dtypes())
+        out_shapes = list(c.aclnn_output_shapes())
+        out_dtypes = list(c.aclnn_output_dtypes())
 
         all_shapes = in_shapes + out_shapes
         all_dtypes = in_dtypes + out_dtypes
@@ -321,14 +479,14 @@ def write_aclnn_csv(cases, path):
             elif i == 4 and not c.has_x0:
                 in_ranges.append(None)
             else:
-                in_ranges.append((-1.0, 1.0))
+                in_ranges.append(c.data_range)
         out_ranges = [None] * 4
         all_ranges = in_ranges + out_ranges
 
         y_tol = c.y_tol
         x_tol = 0.001
         mx_tol = 0.25
-        rstd_tol = 0.005 if c.R >= 16384 else 0.0001
+        rstd_tol = 0.005 if c.R >= FULL_LOAD_R_MAX else 0.0001
         tols = (y_tol, x_tol, mx_tol, rstd_tol)
 
         row = {
@@ -341,6 +499,7 @@ def write_aclnn_csv(cases, path):
             "input_data_ranges": fmt_tuple(tuple(all_ranges)),
             "precision_tolerances": fmt_tuple(tols),
             "absolute_precision": y_tol,
+            "priority": c.priority,
         }
         rows.append(row)
 
@@ -355,26 +514,45 @@ def write_aclnn_csv(cases, path):
 def print_coverage(cases):
     print(f"\n=== Coverage Report ({len(cases)} cases) ===")
 
-    attr_combos = set()
-    for c in cases:
-        attr_combos.add((c.has_x0, c.has_beta, c.output_rstd, c.dst_type, c.scale_alg))
-    print(f"Attribute combos: {len(attr_combos)} / 24")
-
     tiling_keys = set()
     for c in cases:
-        mode = "SPLIT_R" if c.R >= 16384 else "FULL_LOAD"
-        ytype = "FP4" if c.dst_type in (40, 41) else "FP8"
+        ytype = "FP4" if c.dst_type in FP4_DST_TYPES else "FP8"
         has_x0 = "TRUE" if c.has_x0 else "FALSE"
-        tiling_keys.add((mode, ytype, has_x0))
-    print(f"Tiling keys: {len(tiling_keys)} / 8")
+        tiling_keys.add((c.compute_mode, ytype, has_x0))
+    print(f"Tiling keys covered: {len(tiling_keys)} / 10")
     for tk in sorted(tiling_keys):
         print(f"  {tk}")
 
-    print(f"x0: present={sum(1 for c in cases if c.has_x0)}, absent={sum(1 for c in cases if not c.has_x0)}")
+    modes = {}
+    for c in cases:
+        modes.setdefault(c.compute_mode, 0)
+        modes[c.compute_mode] += 1
+    print(f"\nBy compute mode:")
+    for m, cnt in sorted(modes.items()):
+        print(f"  {m}: {cnt} cases")
+
+    print(f"\nx0: present={sum(1 for c in cases if c.has_x0)}, absent={sum(1 for c in cases if not c.has_x0)}")
     print(f"beta: present={sum(1 for c in cases if c.has_beta)}, absent={sum(1 for c in cases if not c.has_beta)}")
     print(f"output_rstd: true={sum(1 for c in cases if c.output_rstd)}, false={sum(1 for c in cases if not c.output_rstd)}")
-    for dt in [40, 41, 36, 35]:
+    for dt in ALL_DST_TYPES:
         print(f"  dst_type={dt}: {sum(1 for c in cases if c.dst_type == dt)} cases")
+    print(f"  scale_alg=0: {sum(1 for c in cases if c.scale_alg == 0)}, scale_alg=1: {sum(1 for c in cases if c.scale_alg == 1)}")
+    for rm in ["rint", "round", "floor"]:
+        print(f"  round_mode={rm}: {sum(1 for c in cases if c.round_mode == rm)}")
+
+    dtypes = set()
+    for c in cases:
+        dtypes.add((c.x_dtype, c.gamma_dtype))
+    print(f"\nDtype combos: {len(dtypes)}")
+    for d in sorted(dtypes):
+        print(f"  x={d[0]}, gamma={d[1]}")
+
+    shapes = set()
+    for c in cases:
+        shapes.add(c.shape)
+    print(f"\nUnique shapes: {len(shapes)}")
+    for s in sorted(shapes, key=lambda x: (len(x), x)):
+        print(f"  {s}")
 
 
 if __name__ == "__main__":

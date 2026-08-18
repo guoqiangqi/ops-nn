@@ -145,6 +145,7 @@ __aicore__ inline void StoreTensorForDtypeTOut(__ubuf__ T_OUT* dst, RegTensor<fl
 // ===================== Split-R Common Free Functions =====================
 
 // Fused: compute (x0+x1+x2)² → xFp32Tmp AND write x_out = x0+x1+x2 to GM in one VEC pass
+// Addition order: (x0+x1)+x2 — x0 is the residual, added to x1 first, then x2.
 template <typename T_X, bool HAS_X0>
 __aicore__ inline void MainBlockSquareAndWriteXOutVF(LocalTensor<T_X>& x1Local, LocalTensor<T_X>& x2Local,
                                                      LocalTensor<float>& xFp32Tmp, LocalTensor<T_X>& xOutLocal,
@@ -170,10 +171,12 @@ __aicore__ inline void MainBlockSquareAndWriteXOutVF(LocalTensor<T_X>& x1Local, 
             pregLoop = UpdateMask<float>(sreg);
             LoadTensorForDtypeTIn<T_X>(x1InUb, x1Reg, pregLoop, offset);
             LoadTensorForDtypeTIn<T_X>(x2InUb, x2Reg, pregLoop, offset);
-            AscendC::MicroAPI::Add(xSum, x1Reg, x2Reg, pregLoop);
             if constexpr (HAS_X0) {
                 LoadTensorForDtypeTIn<T_X>(x0InUb, x0Reg, pregLoop, offset);
-                AscendC::MicroAPI::Add(xSum, x0Reg, xSum, pregLoop);
+                AscendC::MicroAPI::Add(xSum, x0Reg, x1Reg, pregLoop);
+                AscendC::MicroAPI::Add(xSum, x2Reg, xSum, pregLoop);
+            } else {
+                AscendC::MicroAPI::Add(xSum, x1Reg, x2Reg, pregLoop);
             }
             StoreTensorForDtypeTOut<T_X>(xOutInUb, xSum, pregLoop, offset);
             AscendC::MicroAPI::Mul(xSum, xSum, xSum, pregLoop);
@@ -183,10 +186,11 @@ __aicore__ inline void MainBlockSquareAndWriteXOutVF(LocalTensor<T_X>& x1Local, 
 }
 
 // Fused: accumulate (x0+x1+x2)² to xFp32Tmp AND write x_out = x0+x1+x2 to GM in one VEC pass
+// Addition order: (x0+x1)+x2 — must match golden's fp32 accumulation order.
 template <typename T_X, bool HAS_X0>
 __aicore__ inline void FoldBlockSquareAddAndWriteXOutVF(LocalTensor<T_X>& x1FoldLocal, LocalTensor<T_X>& x2FoldLocal,
-                                                        LocalTensor<float>& xFp32Tmp, LocalTensor<T_X>& xOutLocal,
-                                                        uint32_t tailCount, LocalTensor<T_X>* x0Local = nullptr)
+                                                         LocalTensor<float>& xFp32Tmp, LocalTensor<T_X>& xOutLocal,
+                                                         uint32_t tailCount, LocalTensor<T_X>* x0Local = nullptr)
 {
     __ubuf__ T_X* x1FoldInUb = (__ubuf__ T_X*)x1FoldLocal.GetPhyAddr();
     __ubuf__ T_X* x2FoldInUb = (__ubuf__ T_X*)x2FoldLocal.GetPhyAddr();
@@ -207,10 +211,12 @@ __aicore__ inline void FoldBlockSquareAddAndWriteXOutVF(LocalTensor<T_X>& x1Fold
             uint32_t offset = i * VL_F32;
             LoadTensorForDtypeTIn<T_X>(x1FoldInUb, x1FoldReg, pregLoop, offset);
             LoadTensorForDtypeTIn<T_X>(x2FoldInUb, x2FoldReg, pregLoop, offset);
-            AscendC::MicroAPI::Add(x1FoldReg, x1FoldReg, x2FoldReg, pregLoop);
             if constexpr (HAS_X0) {
                 LoadTensorForDtypeTIn<T_X>(x0FoldInUb, x0FoldReg, pregLoop, offset);
                 AscendC::MicroAPI::Add(x1FoldReg, x0FoldReg, x1FoldReg, pregLoop);
+                AscendC::MicroAPI::Add(x1FoldReg, x2FoldReg, x1FoldReg, pregLoop);
+            } else {
+                AscendC::MicroAPI::Add(x1FoldReg, x1FoldReg, x2FoldReg, pregLoop);
             }
             StoreTensorForDtypeTOut<T_X>(xOutInUb, x1FoldReg, pregLoop, offset);
             AscendC::MicroAPI::Mul(foldSquare, x1FoldReg, x1FoldReg, pregLoop);
@@ -271,10 +277,12 @@ __aicore__ inline void CalculateXAdd(LocalTensor<T_X>& xLocal1, LocalTensor<T_X>
             pregLoop = UpdateMask<float>(sreg);
             LoadTensorForDtypeTIn<T_X>(x1InUb, x1, pregLoop, offset);
             LoadTensorForDtypeTIn<T_X>(x2InUb, x2, pregLoop, offset);
-            AscendC::MicroAPI::Add(xSum, x1, x2, pregLoop);
             if constexpr (HAS_X0) {
                 LoadTensorForDtypeTIn<T_X>(x0InUb, x0, pregLoop, offset);
-                AscendC::MicroAPI::Add(xSum, x0, xSum, pregLoop);
+                AscendC::MicroAPI::Add(xSum, x0, x1, pregLoop);
+                AscendC::MicroAPI::Add(xSum, x2, xSum, pregLoop);
+            } else {
+                AscendC::MicroAPI::Add(xSum, x1, x2, pregLoop);
             }
             StoreTensorForDtypeTOut<T_X>(xOutInUb, xSum, pregLoop, offset);
             AscendC::MicroAPI::StoreAlign<float, StoreDist::DIST_NORM_B32>(xFp32Tmp + offset, xSum, pregLoop);

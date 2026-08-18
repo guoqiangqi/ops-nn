@@ -122,27 +122,23 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckInputShapeValue(
     OP_CHECK_NULL_WITH_CONTEXT(context_, x2Shape);
     OP_CHECK_NULL_WITH_CONTEXT(context_, gammaShape);
 
-    // x1 and x2 shapes must be equal
     OP_CHECK_IF(
         !NormCheck::CheckShapeSame(x1Shape, x2Shape, nodeName, "x1", "x2"),
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x2",
                                               Ops::Base::ToString(x2Shape->GetStorageShape()).c_str(), "same as x1"),
         return ge::GRAPH_FAILED);
 
-    // gamma dim num should be 1
     OP_CHECK_IF(1 != gammaShape->GetStorageShape().GetDimNum(),
                 OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "gamma",
                                              std::to_string(gammaShape->GetStorageShape().GetDimNum()).c_str(), "1D"),
                 return ge::GRAPH_FAILED);
 
-    // gamma should match last dim of x
     OP_CHECK_IF(!NormCheck::CheckShapeBC(x1Shape, gammaShape, nodeName, "x1", "gamma", true),
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "gamma",
                                                       Ops::Base::ToString(gammaShape->GetStorageShape()).c_str(),
                                                       "should match last dim of x1"),
                 return ge::GRAPH_FAILED);
 
-    // If beta exists, it should match gamma shape
     if (betaFlag_) {
         const gert::StorageShape* betaShape = context_->GetOptionalInputShape(BETA_INDEX);
         OP_CHECK_NULL_WITH_CONTEXT(context_, betaShape);
