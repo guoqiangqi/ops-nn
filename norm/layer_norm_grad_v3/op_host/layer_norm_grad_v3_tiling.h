@@ -200,9 +200,9 @@ TILING_DATA_FIELD_DEF(int32_t, backwardMfactor);
 TILING_DATA_FIELD_DEF(int32_t, backwardNfactor);
 TILING_DATA_FIELD_DEF(int32_t, backwardCacheBufferCountMain);
 TILING_DATA_FIELD_DEF(int32_t, backwardResultCacheIDMain);
-TILING_DATA_FIELD_DEF(int32_t, pdxIsRequire);
-TILING_DATA_FIELD_DEF(int32_t, pdgammaIsRequire);
-TILING_DATA_FIELD_DEF(int32_t, pdbetaIsRequire);
+    TILING_DATA_FIELD_DEF(int32_t, pdxIsRequire);
+    TILING_DATA_FIELD_DEF(int32_t, pdgammaIsRequire);
+    TILING_DATA_FIELD_DEF(int32_t, pdbetaIsRequire);
 END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(LayerNormGradV3_500, LayerNormGradV3TilingDataRecompute)
 
@@ -240,12 +240,47 @@ TILING_DATA_FIELD_DEF(int64_t, gammaBetaMBasicBlockLoopStg2);
 TILING_DATA_FIELD_DEF(int64_t, gammaBetaMMainFoldCountStg2);
 TILING_DATA_FIELD_DEF(int64_t, gammaBetaMResultCacheIDStg2);
 
-TILING_DATA_FIELD_DEF(int32_t, pdxIsRequire);
-TILING_DATA_FIELD_DEF(int32_t, pdgammaIsRequire);
-TILING_DATA_FIELD_DEF(int32_t, pdbetaIsRequire);
+    TILING_DATA_FIELD_DEF(int32_t, pdxIsRequire);
+    TILING_DATA_FIELD_DEF(int32_t, pdgammaIsRequire);
+    TILING_DATA_FIELD_DEF(int32_t, pdbetaIsRequire);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(LayerNormGradV3_600, LayerNormGradV3TilingDataGroupedReduceBigM)
+
+// LayerNormGradV3TilingDataTransposeRegBase
+BEGIN_TILING_DATA_DEF(LayerNormGradV3TilingDataTransposeRegBase)
+TILING_DATA_FIELD_DEF(int64_t, row);
+TILING_DATA_FIELD_DEF(int64_t, col);
+TILING_DATA_FIELD_DEF(int32_t, pdxIsRequire);
+TILING_DATA_FIELD_DEF(int32_t, pdgammaIsRequire);
+TILING_DATA_FIELD_DEF(int32_t, pdbetaIsRequire);
+// Transpose backward (dx) fields
+TILING_DATA_FIELD_DEF(int64_t, transposeNfactorBlockAligned);
+TILING_DATA_FIELD_DEF(int64_t, transposeMfactorBlockAligned);
+TILING_DATA_FIELD_DEF(int64_t, transposeMAlign);
+TILING_DATA_FIELD_DEF(int64_t, transposeBlockFormer);
+TILING_DATA_FIELD_DEF(int64_t, transposeBlockTail);
+TILING_DATA_FIELD_DEF(int64_t, transposeMLoopMain);
+TILING_DATA_FIELD_DEF(int64_t, transposeMLoopTail);
+TILING_DATA_FIELD_DEF(int64_t, transposeMTailMain);
+TILING_DATA_FIELD_DEF(int64_t, transposeMTailTail);
+TILING_DATA_FIELD_DEF(int64_t, transposeBlockDim);
+TILING_DATA_FIELD_DEF(float, transposeCoefficient);
+// Transpose gamma_beta (dgamma/dbeta) fields
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaNAlign);                       // N轴对齐后大小
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMAlign);                       // 单个数据块M大小（2的幂，64~512）
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMainCoreNum);                  // 主核数量
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMainCoreLoop);                 // 主核每个核的数据块数
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMainCoreMainBlockSize);        // 主核主块大小（=MAlign）
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaMainCoreTailBlockSize);        // 主核尾块大小（0表示无尾块）
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaTailCoreNum);                  // 尾核数量
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaTailCoreLoop);                 // 尾核每个核的数据块数
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaTailCoreMainBlockSize);        // 尾核主块大小（=MAlign）
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaTailCoreTailBlockSize);        // 尾核尾块大小（0表示无尾块）
+TILING_DATA_FIELD_DEF(int64_t, gammaBetaBlockDim);                     // gamma_beta实际使用核数
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(LayerNormGradV3_800, LayerNormGradV3TilingDataTransposeRegBase)
 
 // LayerNormGradV3TilingDataGroupedReduceBigN
 BEGIN_TILING_DATA_DEF(LayerNormGradV3TilingDataGroupedReduceBigN)
@@ -313,7 +348,8 @@ enum class LNGTemplateKey : int {
     COMMON = 4,
     RECOMPUTE = 5,
     GROUPED_REDUCE_BIG_M = 6,
-    GROUPED_REDUCE_BIG_N = 7
+    GROUPED_REDUCE_BIG_N = 7,
+    TRANSPOSE_REGBASE = 8
 };
 
 struct ParamsLayerNormGradV3 {
@@ -480,6 +516,27 @@ protected:
 private:
     ge::graphStatus GammaBetaKernelTiling();
     ge::graphStatus BackwardKernelTiling();
+};
+
+class LayerNormGradV3TransposeRegBaseTiling : public LayerNormGradV3TilingBase {
+public:
+    explicit LayerNormGradV3TransposeRegBaseTiling(gert::TilingContext* context)
+        : LayerNormGradV3TilingBase(context)
+    {}
+    ~LayerNormGradV3TransposeRegBaseTiling() override = default;
+    LayerNormGradV3TilingDataTransposeRegBase td_;
+
+protected:
+    bool IsCapable() override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus GetWorkspaceSize() override;
+    ge::graphStatus PostTiling() override;
+    uint64_t GetTilingKey() const override;
+
+private:
+    ge::graphStatus GammaBetaKernelTiling();
+    ge::graphStatus BackwardKernelTiling();
+    int64_t CalcGammaBetaMMax(int64_t mAlign, int64_t row, int64_t coreNum, int64_t nAlign, int64_t ubSize);
 };
 
 class LayerNormGradV3GroupedReduceBigNTiling : public LayerNormGradV3TilingBase {

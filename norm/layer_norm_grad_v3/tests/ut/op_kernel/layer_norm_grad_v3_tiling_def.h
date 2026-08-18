@@ -194,6 +194,52 @@ inline void InitTilingData(uint8_t* tiling, LayerNormGradV3TilingDataRecompute* 
 }
 #endif
 
+#pragma pack(1)
+struct LayerNormGradV3TilingDataTransposeRegBase {
+    int64_t row = 0;
+    int64_t col = 0;
+    int32_t pdxIsRequire = 0;
+    int32_t pdgammaIsRequire = 0;
+    int32_t pdbetaIsRequire = 0;
+    int64_t transposeNfactorBlockAligned = 0;
+    int64_t transposeMfactorBlockAligned = 0;
+    int64_t transposeMAlign = 0;
+    int64_t transposeBlockFormer = 0;
+    int64_t transposeBlockTail = 0;
+    int64_t transposeMLoopMain = 0;
+    int64_t transposeMLoopTail = 0;
+    int64_t transposeMTailMain = 0;
+    int64_t transposeMTailTail = 0;
+    int64_t transposeBlockDim = 0;
+    float transposeCoefficient = 0;
+    int64_t gammaBetaNAlign = 0;
+    int64_t gammaBetaMAlign = 0;
+    int64_t gammaBetaMainCoreNum = 0;
+    int64_t gammaBetaMainCoreLoop = 0;
+    int64_t gammaBetaMainCoreMainBlockSize = 0;
+    int64_t gammaBetaMainCoreTailBlockSize = 0;
+    int64_t gammaBetaTailCoreNum = 0;
+    int64_t gammaBetaTailCoreLoop = 0;
+    int64_t gammaBetaTailCoreMainBlockSize = 0;
+    int64_t gammaBetaTailCoreTailBlockSize = 0;
+    int64_t gammaBetaBlockDim = 0;
+};
+#pragma pack()
+
+#ifdef __NPU_TILING__
+inline [aicore] void InitTilingData(const __gm__ uint8_t* tiling, LayerNormGradV3TilingDataTransposeRegBase* const_data) {
+    const __gm__ uint32_t* src = (const __gm__ uint32_t*)tiling;
+    uint32_t* dst = (uint32_t*)const_data;
+    for (auto i = 0; i < sizeof(LayerNormGradV3TilingDataTransposeRegBase) / 4; i++)
+        *(dst + i) = *(src + i);
+}
+#else
+inline void InitTilingData(uint8_t* tiling, LayerNormGradV3TilingDataTransposeRegBase* const_data)
+{
+    memcpy(const_data, tiling, sizeof(LayerNormGradV3TilingDataTransposeRegBase));
+}
+#endif
+
 #define GET_TILING_DATA_WITH_STRUCT(tiling_struct, tiling_data, tiling_arg) \
     tiling_struct tiling_data;                                              \
     InitTilingData(tiling_arg, &tiling_data)
