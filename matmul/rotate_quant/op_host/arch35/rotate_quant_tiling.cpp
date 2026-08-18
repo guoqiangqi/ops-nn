@@ -104,10 +104,17 @@ namespace RotateQuant {
 
 ge::graphStatus RotateQuantAptTiling::GetPlatformInfo()
 {
-    auto compileInfoPtr = context_->GetCompileInfo<RotateQuantAptCompileInfo>();
-    OP_TILING_CHECK(compileInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "compileInfo is null"),
+    auto platformInfoPtr = context_->GetPlatformInfo();
+    OP_TILING_CHECK(platformInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "platformInfoPtr is null"),
                     return ge::GRAPH_FAILED);
-    compileInfo_ = *compileInfoPtr;
+    const auto& ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, compileInfo_.l1Size);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, compileInfo_.l2Size);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, compileInfo_.l0ASize);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, compileInfo_.l0BSize);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, compileInfo_.l0CSize);
+    compileInfo_.aicNum = ascendcPlatform.GetCoreNumAic();
+    OP_TILING_CHECK(compileInfo_.aicNum <= 0, OP_LOGE(context_->GetNodeName(), "aicNum <= 0"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -544,19 +551,6 @@ static ge::graphStatus RotateQuantAptTilingFunc(gert::TilingContext* context)
 static ge::graphStatus TilingParseForRotateQuantApt(gert::TilingParseContext* context)
 {
     OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "RotateQuant", "TilingParseContext is null!");
-    auto compileInfoPtr = context->GetCompiledInfo<RotateQuantAptCompileInfo>();
-    OP_TILING_CHECK(compileInfoPtr == nullptr, OP_LOGE("RotateQuant", "compileInfo is null"), return ge::GRAPH_FAILED);
-    auto platformInfoPtr = context->GetPlatformInfo();
-    OP_TILING_CHECK(platformInfoPtr == nullptr, OP_LOGE("RotateQuant", "platformInfo is null"),
-                    return ge::GRAPH_FAILED);
-    const auto& ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, compileInfoPtr->l1Size);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L2, compileInfoPtr->l2Size);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, compileInfoPtr->l0ASize);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, compileInfoPtr->l0BSize);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, compileInfoPtr->l0CSize);
-    compileInfoPtr->aicNum = ascendcPlatform.GetCoreNumAic();
-    OP_TILING_CHECK(compileInfoPtr->aicNum <= 0, OP_LOGE("RotateQuant", "aicNum <= 0"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
