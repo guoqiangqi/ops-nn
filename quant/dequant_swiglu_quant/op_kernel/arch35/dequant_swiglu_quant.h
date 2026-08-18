@@ -195,7 +195,7 @@ __aicore__ inline void DequantSwigluQuantBase<TActScale, TQuantScale, TGroup, TB
 
     uint32_t tailSupply = CeilDivision(tl_->inDimy, BLOCK_SIZE * 4) * BLOCK_SIZE * 4 - tl_->inDimy;
     // x + activation_scale
-    if (tl_->swiGluMode == 0) {
+    if (tl_->swiGluMode == 0 || tl_->swiGluMode == 2 || tl_->swiGluMode == 3) {
         pipe_->InitBuffer(xActQueue_, DOUBLE_BUFFER,
                           (tl_->UbFactorDimx * xTypeUbAlignB32_ * 2) * sizeof(TXtype) +
                               (tl_->UbFactorDimx * aScaleUbAlignB32_) * sizeof(float));
@@ -206,7 +206,7 @@ __aicore__ inline void DequantSwigluQuantBase<TActScale, TQuantScale, TGroup, TB
     }
 
     // weight_scale + quant_scale
-    if (tl_->swiGluMode == 0) {
+    if (tl_->swiGluMode == 0 || tl_->swiGluMode == 2 || tl_->swiGluMode == 3) {
         pipe_->InitBuffer(inScaleQueue_, 1, (xUbAlignB32_ * 2 + xUbAlignB32_) * sizeof(float));
     } else {
         pipe_->InitBuffer(inScaleQueue_, 1, (xUbAlignB32_ * 2 + xUbAlignB32_ + tailSupply) * sizeof(float));
@@ -222,7 +222,7 @@ __aicore__ inline void DequantSwigluQuantBase<TActScale, TQuantScale, TGroup, TB
     // 如果有bias入参，则给bias进行地址申请
     if constexpr (hasBiasIndex_) {
         biasGm_.SetGlobalBuffer((__gm__ TBias*)bias);
-        if (tl_->swiGluMode == 0) {
+        if (tl_->swiGluMode == 0 || tl_->swiGluMode == 2 || tl_->swiGluMode == 3) {
             // bias (1 * 2H) 申请
             pipe_->InitBuffer(biasQueue_, 1, (biasUbAlign_ * 2) * sizeof(TBias));
         } else {
@@ -319,13 +319,13 @@ __aicore__ inline void DequantSwigluQuantBase<TActScale, TQuantScale, TGroup, TB
     DataCopyPadParams padParams{false, 0, 0, 0};
 
     // 激活左/右部分偏移，actRight是表示是否激活右半部分
-    int64_t actOffset = tl_->actRight * tl_->UbFactorDimy;
+    int64_t actOffset = (tl_->swiGluMode == 0 || tl_->swiGluMode == 2 || tl_->swiGluMode == 3) ? tl_->actRight * tl_->UbFactorDimy : 0;
     int64_t gateOffset = tl_->UbFactorDimy - actOffset;
 
     // weight_scale搬入
     LocalTensor<float> inScaleLocal = inScaleQueue_.AllocTensor<float>();
     if constexpr (ifXIntIndex_) {
-        if (tl_->swiGluMode == 0) {
+        if (tl_->swiGluMode == 0 || tl_->swiGluMode == 2 || tl_->swiGluMode == 3) {
             // copy_in: weight_scale(G, H) 激活部分
             DataCopyParams dataCopyWeightScaleParams;
             dataCopyWeightScaleParams.blockCount = 1;
@@ -363,7 +363,7 @@ __aicore__ inline void DequantSwigluQuantBase<TActScale, TQuantScale, TGroup, TB
 
     // copy_in: bias(1, 2H)->(1, H), (1, H)
     if constexpr (hasBiasIndex_) {
-        if (tl_->swiGluMode == 0) {
+        if (tl_->swiGluMode == 0 || tl_->swiGluMode == 2 || tl_->swiGluMode == 3) {
             biasLocal = biasQueue_.AllocTensor<TBias>();
             DataCopyParams dataCopyBiasParams;
             dataCopyBiasParams.blockCount = 1;
@@ -406,7 +406,7 @@ __aicore__ inline void DequantSwigluQuantBase<TActScale, TQuantScale, TGroup, TB
 
         // copy_in: x(xDimPerLoop, H) 激活部分
         LocalTensor<TXtype> xActLocal = xActQueue_.AllocTensor<TXtype>();
-        if (tl_->swiGluMode == 0) {
+        if (tl_->swiGluMode == 0 || tl_->swiGluMode == 2 || tl_->swiGluMode == 3) {
             DataCopyParams dataCopyXParams;
             dataCopyXParams.blockCount = xDimPerLoop;
             dataCopyXParams.blockLen = tl_->UbFactorDimy * sizeof(TXtype);
@@ -608,6 +608,28 @@ __aicore__ inline void DequantSwigluQuantBase<TActScale, TQuantScale, TGroup, TB
                     }
                 }
             } // __VEC_SCOPE__
+        } else if (tl_->swiGluMode == 2) {
+            constexpr uint16_t sizePerRepeat = AscendC::GetVecLen() / sizeof(float);
+            uint32_t width = tl_->UbFactorDimy;
+            uint16_t repeatTimes = CeilDivision(tl_->UbFactorDimy, sizePerRepeat);
+
+            VF_CALL<DequantSwigluV3<TXtype, TBias, ifXIntIndex_, ifXFloat16Index_, ifXBf16Index_, hasBiasIndex_,
+                                     hasActScale_, ifBiasIntIndex_, ifBiasFloatIndex_, ifBiasFloat16Index_,
+                                     ifBiasBfloat16Index_>>(
+                x1Ptr, x2Ptr, tmpXPtr, wScale1Ptr, wScale2Ptr, aScalePtr, bias1Ptr, bias2Ptr, xDimPerLoop, width,
+                repeatTimes, sizePerRepeat, xTypeUbAlignB32_, xTypeUbAlignB32_, xTypeUbAlignB32_, aScaleUbAlignB32_, 0,
+                tl_->clampLimit, tl_->gluAlpha, tl_->gluBias);
+        } else if (tl_->swiGluMode == 3) {
+            constexpr uint16_t sizePerRepeat = AscendC::GetVecLen() / sizeof(float);
+            uint32_t width = tl_->UbFactorDimy;
+            uint16_t repeatTimes = CeilDivision(tl_->UbFactorDimy, sizePerRepeat);
+
+            VF_CALL<DequantSwigluV4<TXtype, TBias, ifXIntIndex_, ifXFloat16Index_, ifXBf16Index_, hasBiasIndex_,
+                                     hasActScale_, ifBiasIntIndex_, ifBiasFloatIndex_, ifBiasFloat16Index_,
+                                     ifBiasBfloat16Index_>>(
+                x1Ptr, x2Ptr, tmpXPtr, wScale1Ptr, wScale2Ptr, aScalePtr, bias1Ptr, bias2Ptr, xDimPerLoop, width,
+                repeatTimes, sizePerRepeat, xTypeUbAlignB32_, xTypeUbAlignB32_, xTypeUbAlignB32_, aScaleUbAlignB32_, 0,
+                tl_->clampLimit);
         } else {
             constexpr uint16_t sizePerRepeat = AscendC::GetVecLen() / sizeof(float);
             uint32_t width = tl_->UbFactorDimy;            // 输出y的-1轴对应的shape大小，也即H
@@ -698,7 +720,7 @@ __aicore__ inline void DequantSwigluQuantBase<TActScale, TQuantScale, TGroup, TB
                 }
 
                 // vreg[0]为最大值，vreg[1]为最大值对应索引
-                AscendC::MicroAPI::Reduce<ReduceType::MAX>(vreg4, vregTmpX, mask);
+                AscendC::MicroAPI::Reduce<AscendC::Reg::ReduceType::MAX>(vreg4, vregTmpX, mask);
                 AscendC::MicroAPI::Div(vreg5, vreg4, vregDiv, mask);
                 // 拷贝第一个数到UB
                 AscendC::MicroAPI::StoreAlign(scaleAddr, vreg5, maskOne);
