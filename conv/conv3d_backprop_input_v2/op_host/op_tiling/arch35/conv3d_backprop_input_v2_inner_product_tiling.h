@@ -169,10 +169,11 @@ protected:
     void PrintOpAttrs(const std::string& opName, optiling::Conv3DBackpropInputArch35TilingData& tiling);
     uint32_t GetVectorScaleCount() const
     {
+        // quantMode/quantMode1 为 VECTOR_QUANT 已蕴含对应 scale 输入存在，无需再用 hasScaleFlag_ 判断。
         const uint32_t scale0Count =
-            hasScaleFlag_ && runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT) ? 1U : 0U;
+            runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT) ? 1U : 0U;
         const uint32_t scale1Count =
-            hasDualOutput_ && hasScale1Flag_ && quantMode1_ == static_cast<uint8_t>(QuantMode::VECTOR_QUANT) ? 1U : 0U;
+            hasDualOutput_ && quantMode1_ == static_cast<uint8_t>(QuantMode::VECTOR_QUANT) ? 1U : 0U;
         return scale0Count + scale1Count;
     }
 
