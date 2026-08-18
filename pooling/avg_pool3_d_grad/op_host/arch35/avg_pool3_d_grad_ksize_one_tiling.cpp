@@ -184,7 +184,7 @@ void AvgPool3DGradKsizeOneTiling::DoUBTiling()
     int64_t ubThres = BLOCK_SPLIT_THRESHOLD / inputData.dtypeSize / inputData.channels;
     do {
         DoUBTilingSingle();
-        if (nLoop_ * dLoop_ * hLoop_ * wLoop_ >= static_cast<int64_t>(coreNum)) {
+        if (nLoop_ * dLoop_ >= static_cast<int64_t>(coreNum)) {
             break;
         }
         availableUb_ /= DIGIT_TWO;
@@ -193,10 +193,13 @@ void AvgPool3DGradKsizeOneTiling::DoUBTiling()
 
 void AvgPool3DGradKsizeOneTiling::DoBlockTiling()
 {
-    int64_t totalLoop = nLoop_ * dLoop_ * hLoop_ * wLoop_;
-    blockFactor_ = totalLoop / static_cast<int64_t>(coreNum);
-    blockTail_ = totalLoop - blockFactor_ * static_cast<int64_t>(coreNum);
-    usedCoreNum_ = (blockFactor_ == 0) ? blockTail_ : static_cast<int64_t>(coreNum);
+    int64_t ndLoop = nLoop_ * dLoop_;
+    usedCoreNum_ = std::min(static_cast<int64_t>(coreNum), ndLoop);
+    if (usedCoreNum_ == 0) {
+        usedCoreNum_ = 1;
+    }
+    blockFactor_ = ndLoop / usedCoreNum_;
+    blockTail_ = ndLoop - blockFactor_ * usedCoreNum_;
     if (inputData.inputFormat == ge::Format::FORMAT_NCDHW && inputData.stride[W_DIM] == 1) {
         int64_t widthAligned = Ops::Base::CeilAlign(outUbFactorW_, oneBlockNum_);
         inUbSize_ = Ops::Base::CeilAlign(ubFactorN_ * outUbFactorD_ * outUbFactorH_ * widthAligned, oneBlockNum_);
