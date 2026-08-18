@@ -12,15 +12,11 @@
 
 /*!
  * \file smooth_l1_loss_grad_infershape.cpp
- * \brief SmoothL1LossGrad 形状 / 类型推导
+ * \brief SmoothL1LossGrad 形状推导
  *
  * 逐元素运算，无广播：
  *   gradient.shape = predict.shape
- *   gradient.dtype = predict.dtype
- *
- * 显式注册 InferDataType 保证
- *   gradient.dtype=predict.dtype（多 dtype 入图场景下比仅依赖 def.cpp 输入输出列表
- *   按位对应更稳健，与同仓 relu6_d / cosh 范式一致）。
+ *   gradient.dtype = predict.dtype（InferDataType 已迁移至 op_graph/smooth_l1_loss_grad_graph_infer.cpp）
  */
 
 #include "register/op_impl_registry.h"
@@ -52,19 +48,10 @@ static ge::graphStatus InferShape4SmoothL1LossGrad(gert::InferShapeContext* cont
     // gradient.shape = predict.shape（无广播，OneInOneOutDynamicInfer）
     *gradientShape = *predictShape;
 
+    OP_LOGI(context->GetNodeName(), "[InferShape] output dimNum=%ld", static_cast<int64_t>(gradientShape->GetDimNum()));
     return ge::GRAPH_SUCCESS;
 }
 
-// 类型推导：gradient.dtype = predict.dtype（无类型提升）
-static ge::graphStatus InferDataType4SmoothL1LossGrad(gert::InferDataTypeContext* context)
-{
-    const ge::DataType predictDtype = context->GetInputDataType(0);
-    context->SetOutputDataType(0, predictDtype);
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(SmoothL1LossGrad)
-    .InferShape(InferShape4SmoothL1LossGrad)
-    .InferDataType(InferDataType4SmoothL1LossGrad);
+IMPL_OP_INFERSHAPE(SmoothL1LossGrad).InferShape(InferShape4SmoothL1LossGrad);
 
 } // namespace ops

@@ -43,17 +43,13 @@ static ge::graphStatus InferShape4ThresholdGradV2D(gert::InferShapeContext* cont
         int64_t sd = (i < rn - sn) ? 1 : s->GetDim(i - (rn - sn));
         out->SetDim(i, gd > sd ? gd : sd);
     }
+
+    OP_LOGI(context->GetNodeName(), "[InferShape] output dimNum=%ld",
+            static_cast<int64_t>(out->GetDimNum()));
+
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4ThresholdGradV2D(gert::InferDataTypeContext* context)
-{
-    context->SetOutputDataType(0, context->GetInputDataType(0));
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(ThresholdGradV2D)
-    .InferShape(InferShape4ThresholdGradV2D)
-    .InferDataType(InferDataType4ThresholdGradV2D);
+IMPL_OP_INFERSHAPE(ThresholdGradV2D).InferShape(InferShape4ThresholdGradV2D);
 
 } // namespace ops

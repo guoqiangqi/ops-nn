@@ -55,23 +55,9 @@ static ge::graphStatus SmoothL1LossInferShapeFunc(gert::InferShapeContext* conte
     *loss = *predict;
 
     OP_LOGD(context->GetNodeName(), "SmoothL1LossInferShapeFunc end.");
+    OP_LOGI(context->GetNodeName(), "[InferShape] output dimNum=%ld", static_cast<int64_t>(loss->GetDimNum()));
     return ge::GRAPH_SUCCESS;
 }
 
-graphStatus SmoothL1LossInferDtypeFunc(gert::InferDataTypeContext* context)
-{
-    OP_LOGD(context->GetNodeName(), "SmoothL1LossInferDtypeFunc begin.");
-
-    auto predictDtype = context->GetInputDataType(INDEX_PREDICT);
-    OP_CHECK_IF((predictDtype != ge::DT_FLOAT) && (predictDtype != ge::DT_FLOAT16) && (predictDtype != ge::DT_BF16),
-                OP_LOGE(context->GetNodeName(), "predict only support float, float16 and bfloat16"),
-                return GRAPH_FAILED);
-
-    context->SetOutputDataType(INDEX_LOSS, predictDtype);
-
-    OP_LOGD(context->GetNodeName(), "SmoothL1LossInferDtypeFunc end.");
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(SmoothL1Loss).InferShape(SmoothL1LossInferShapeFunc).InferDataType(SmoothL1LossInferDtypeFunc);
+IMPL_OP_INFERSHAPE(SmoothL1Loss).InferShape(SmoothL1LossInferShapeFunc);
 } // namespace ops
