@@ -404,7 +404,7 @@ aclnnStatus aclnnBatchNormBackward(
 ## 约束说明
 
 - 确定性计算：
-  - aclnnBatchNormBackward默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  - aclnnBatchNormBackward默认确定性实现。
 
 ## 调用示例
 
