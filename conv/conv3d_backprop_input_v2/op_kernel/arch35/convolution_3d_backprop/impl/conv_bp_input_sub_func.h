@@ -72,7 +72,7 @@ static __aicore__ inline void CalcParamsMmad(Intf* self, uint32_t kPos, bool isF
 template <class Intf, bool hasBias>
 static __aicore__ inline void MmadLocal(Intf* self, const LocalTensor<typename Intf::SrcAT>& l0a,
                                         const LocalTensor<typename Intf::SrcBT>& l0b,
-                                        LocalTensor<typename Intf::L0cT>& l0c, uint32_t l0bKIdx = 0)
+                                        LocalTensor<typename Intf::L0cT>& l0c)
 {
     // eType is bias Class
     if (hasBias) {
@@ -83,15 +83,12 @@ static __aicore__ inline void MmadLocal(Intf* self, const LocalTensor<typename I
             uint64_t biasOffset = self->ctx.tiling_->isBiasFullLoad ? (self->ctx.curNIdx_ * self->ctx.tiling_->baseN) :
                                                                       0;
             if (!self->ctx.tiling_->isBiasFullLoad) {
-                WaitFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);
+                WaitFlag<HardEvent::MTE1_M>(self->ctx.curBiasBtEventId_);
             }
             Mmad(l0c, l0a, l0b, self->ctx.biasBTBuf_[biasOffset], self->ctx.mmad_);
             self->ctx.mmad_.cmatrixSource = 0; // 后续值从l0c读取
             self->ctx.computeBiasOnce_ = true;
         } else {
-            if (!self->ctx.tiling_->isBiasFullLoad && l0bKIdx == 0) {
-                WaitFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);
-            }
             Mmad(l0c, l0a, l0b, self->ctx.mmad_);
         }
     } else {
@@ -216,7 +213,6 @@ __aicore__ inline void FullLoadBias(Intf* self)
     self->ctx.biasL1Buf_ = useBiasL1;
 
     WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID_BIAS_L1);
-    WaitFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
     LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTTBuf_.template Get<typename Intf::L0cT>();
     dataCopyParams.blockLen = DivCeil(blockBytes, 64) << 1;
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
@@ -226,7 +222,8 @@ __aicore__ inline void FullLoadBias(Intf* self)
 #endif
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
     if (!self->ctx.tiling_->isBiasFullLoad) {
-        SetFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);
+        self->ctx.curBiasBtEventId_ = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE1_M));
+        SetFlag<HardEvent::MTE1_M>(self->ctx.curBiasBtEventId_);
     }
     self->ctx.biasBTBuf_ = useBT;
 }
@@ -256,12 +253,12 @@ __aicore__ inline void LoadBiasToBT(Intf* self)
     self->ctx.biasL1Buf_ = useBiasL1;
 
     WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID_BIAS_L1);
-    WaitFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
     LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTTBuf_.template Get<typename Intf::L0cT>();
     dataCopyParams.blockLen = DivCeil(blockBytes, 64) << 1;
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
     SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
-    SetFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);
+    self->ctx.curBiasBtEventId_ = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE1_M));
+    SetFlag<HardEvent::MTE1_M>(self->ctx.curBiasBtEventId_);
     self->ctx.biasBTBuf_ = useBT;
 }
 

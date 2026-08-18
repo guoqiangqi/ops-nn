@@ -490,7 +490,6 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         }
         if (unlikely(hasBias)) {
             SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
-            SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
         }
         if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
             self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
@@ -857,7 +856,6 @@ struct FreeBiasTensor {
     static __aicore__ inline void call(Intf* self)
     {
         if ASCEND_IS_AIC_SCALAR {
-            SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
             SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
         }
     }
@@ -1100,7 +1098,6 @@ struct IterateAll {
         if (unlikely(hasBias && self->ctx.tiling_->isBiasFullLoad)) {
             if (freeBiasFlag_) {
                 if ASCEND_IS_AIC_SCALAR {
-                    SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
                     SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
                 }
             }
@@ -1202,7 +1199,6 @@ struct End {
         if ASCEND_IS_AIC_SCALAR {
             if (unlikely(self->ctx.hasBias_ && self->ctx.tiling_->isBiasFullLoad)) {
                 WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
-                WaitFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
             }
 
             if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
