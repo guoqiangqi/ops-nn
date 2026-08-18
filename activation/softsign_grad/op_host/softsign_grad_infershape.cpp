@@ -34,6 +34,8 @@ static ge::graphStatus InferShape4SoftsignGrad(gert::InferShapeContext* context)
 
     *output_shape = *gradients_shape;
 
+    OP_LOGI(context->GetNodeName(), "[InferShape] output dimNum=%ld",
+            static_cast<int64_t>(output_shape->GetDimNum()));
     return ge::GRAPH_SUCCESS;
 }
 

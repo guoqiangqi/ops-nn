@@ -423,6 +423,15 @@ ge::graphStatus SoftplusV2GradTiling::DoTilingAndSet()
     // 维测: TilingData 全部字段
     LogTilingData<R>(ctx_->GetNodeName(), rank_, tiling, tiling->num_inputs, tiling->num_outputs);
 
+    OP_LOGI(ctx_->GetNodeName(),
+            "[TilingData] beta=%f, threshold=%f, per_buf_bytes=%ld, rank=%ld, num_inputs=%ld, num_outputs=%ld, "
+            "split.axis=%ld, split.a_i=%ld, split.a_o=%ld, split.a_i_tail=%ld, "
+            "multicore.num_cores=%ld, multicore.total_tiles=%ld, multicore.tiles_main=%ld, multicore.cores_tail=%ld",
+            (double)tiling->beta, (double)tiling->threshold, tiling->per_buf_bytes, tiling->rank, tiling->num_inputs,
+            tiling->num_outputs, tiling->split.axis, tiling->split.a_i, tiling->split.a_o, tiling->split.a_i_tail,
+            tiling->multicore.num_cores, tiling->multicore.total_tiles, tiling->multicore.tiles_main,
+            tiling->multicore.cores_tail);
+
     return GRAPH_SUCCESS;
 }
 
@@ -450,6 +459,7 @@ ge::graphStatus SoftplusV2GradTiling::RunTiling()
 
 static ge::graphStatus TilingFuncSoftplusV2Grad(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     SoftplusV2GradTiling softplusV2GradTiling(context);
     auto ret = softplusV2GradTiling.RunTiling();
     if (ret != GRAPH_SUCCESS)

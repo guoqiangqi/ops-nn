@@ -55,6 +55,8 @@ static ge::graphStatus SmoothL1LossInferShapeFunc(gert::InferShapeContext* conte
     *loss = *predict;
 
     OP_LOGD(context->GetNodeName(), "SmoothL1LossInferShapeFunc end.");
+    OP_LOGI(context->GetNodeName(), "[InferShape] output dimNum=%ld",
+            static_cast<int64_t>(loss->GetDimNum()));
     return ge::GRAPH_SUCCESS;
 }
 

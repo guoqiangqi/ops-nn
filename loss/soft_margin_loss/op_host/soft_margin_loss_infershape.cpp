@@ -47,6 +47,7 @@ static ge::graphStatus InferShapeSoftMarginLoss(gert::InferShapeContext* context
         out_shape->SetDimNum(0);
     }
 
+    OP_LOGI(context->GetNodeName(), "[InferShape] output dimNum=%ld", static_cast<int64_t>(out_shape->GetDimNum()));
     return GRAPH_SUCCESS;
 }
 

@@ -34,6 +34,9 @@ static ge::graphStatus InferShape4SoftShrinkGrad(gert::InferShapeContext* contex
     // output_y.shape = input_grad.shape
     *outputShape = *inputShape;
 
+    OP_LOGI(context->GetNodeName(), "[InferShape] output dimNum=%ld",
+            static_cast<int64_t>(outputShape->GetDimNum()));
+
     return ge::GRAPH_SUCCESS;
 }
 

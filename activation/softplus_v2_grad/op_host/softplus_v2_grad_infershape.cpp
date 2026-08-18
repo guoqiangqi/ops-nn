@@ -12,6 +12,7 @@
 
 #include "register/op_impl_registry.h"
 #include "op_common/op_host/infershape_broadcast_util.h"
+#include "op_common/log/log.h"
 
 using namespace Ops::Base;
 namespace ops {
@@ -20,6 +21,8 @@ static ge::graphStatus InferShape4SoftplusV2Grad(gert::InferShapeContext* contex
 {
     // Broadcast: input_gradients + input_features → output output_backprops
     constexpr size_t kBroadcastInputNum = 2; // input_gradients, input_features
+    OP_LOGI(context->GetNodeName(), "[InferShape] output dimNum=%ld",
+            static_cast<int64_t>(context->GetOutputShape(0)->GetDimNum()));
     return InferShape4Broadcast(context, kBroadcastInputNum);
 }
 
