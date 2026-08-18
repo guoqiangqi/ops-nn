@@ -54,6 +54,8 @@ enum class BNTrainingReduceTilingKey : int64_t {
     NORMAL_TAIL_R = 4,
     GROUP_TAIL_R = 5,
     SMALL_R = 6,
+    DETERMINISTIC_GROUP_TAIL_A = 9,
+    DETERMINISTIC_GROUP_TAIL_R = 13,
 };
 
 struct BNTrainingReducePublicInputs {
@@ -76,6 +78,7 @@ struct BNTrainingReducePublicInputs {
     int64_t cacheLineSize = 256;
     int64_t vectorSize = 256;
     size_t systemWorkspaceSize = 0;
+    bool deterministic = false;
 };
 
 struct BNTrainingReducePublicResult {

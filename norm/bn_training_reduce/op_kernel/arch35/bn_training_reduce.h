@@ -232,7 +232,7 @@ struct UBAxisDesc {
     int64_t gmStride;
 };
 
-template <typename DType, bool isTailR>
+template <typename DType, bool isTailR, bool isDeterministic>
 class BNTrainingReduceKernel {
 public:
     using D_T = DType;
@@ -300,11 +300,20 @@ public:
                                      const BNTrainingReduceTilingData* td)
     {
         Init(x, sum, squareSum, td);
-        wsGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace));
+        if constexpr (isDeterministic) {
+            wsGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace));
+        }
         rGroupCnt_ = td->rGroupCnt;
         aTotal_ = 1;
         for (int32_t i = 0; i < axisNum_; i += 2) {
             aTotal_ *= axisShape_[i];
+        }
+        if constexpr (!isDeterministic) {
+            if (GetBlockIdx() == 0) {
+                InitOutput<float>(sumGm_, aTotal_, 0.0F);
+                InitOutput<float>(squareSumGm_, aTotal_, 0.0F);
+            }
+            SyncAll();
         }
     }
 
@@ -326,15 +335,17 @@ public:
             ClearCacheTreeVf();
             ComputeR(inputBaseOff, aLen, outputIdx);
             PostElewise(outputIdx);
-            CopyOut(outputOff, aLen, outputIdx);
+            CopyOut<false>(outputOff, aLen, outputIdx);
         }
     }
 
     __aicore__ inline void ProcessGroup(int32_t outputIdx)
     {
         Phase1Process(outputIdx);
-        SyncAll();
-        Phase2Process(outputIdx);
+        if constexpr (isDeterministic) {
+            SyncAll();
+            Phase2Process(outputIdx);
+        }
     }
 
 private:
@@ -787,6 +798,27 @@ private:
         DataCopyPad(wsGm_[workspaceOff], cache[rootOff], params);
     }
 
+    __aicore__ inline void PostGroupPartial(int64_t rCount, int32_t outputIdx)
+    {
+        const uint32_t lanes = static_cast<uint32_t>(aUbFactorAlign_ * innerAProdAlign_);
+        const uint32_t levelStride = (lanes + kBlockF32 - 1U) / kBlockF32 * kBlockF32;
+        const int64_t rootLevel = static_cast<int64_t>(CalLog2(FindNearestPower2(static_cast<uint64_t>(rCount))));
+        const int64_t rootOff = rootLevel * static_cast<int64_t>(levelStride);
+        auto cache = cacheBuf_.Get<float>();
+        auto out = outQue_.AllocTensor<float>();
+        __ubuf__ float* srcPtr = reinterpret_cast<__ubuf__ float*>(cache[rootOff].GetPhyAddr());
+        __ubuf__ float* dstPtr = reinterpret_cast<__ubuf__ float*>(out.GetPhyAddr());
+        const uint16_t repeats = static_cast<uint16_t>((lanes + kRepF32 - 1U) / kRepF32);
+        if constexpr (isTailR) {
+            asc_vf_call<Phase2PostElewiseVfImpl>(srcPtr, dstPtr, lanes, repeats);
+        } else if (outputIdx == 0) {
+            asc_vf_call<RestoreSumVfImpl>(srcPtr, dstPtr, sumOutputScale_, lanes, repeats);
+        } else {
+            asc_vf_call<Phase2PostElewiseVfImpl>(srcPtr, dstPtr, lanes, repeats);
+        }
+        outQue_.EnQue(out);
+    }
+
     __aicore__ inline void Phase1Process(int32_t outputIdx)
     {
         const int64_t blockIdx = static_cast<int64_t>(GetBlockIdx());
@@ -811,7 +843,12 @@ private:
         UnravelALoop(aLoopIdx, aLen, inputBaseOff, outputOff);
         const int64_t rCount = rEnd - rStart;
         DoOneAChunkGroup(inputBaseOff, aLen, rStart, rEnd, outputIdx);
-        Phase1OutputToWorkspace(outputOff, aLen, rGroupIdx, rCount);
+        if constexpr (isDeterministic) {
+            Phase1OutputToWorkspace(outputOff, aLen, rGroupIdx, rCount);
+        } else {
+            PostGroupPartial(rCount, outputIdx);
+            CopyOut<true>(outputOff, aLen, outputIdx);
+        }
     }
 
     __aicore__ inline void Phase2Process(int32_t outputIdx)
@@ -918,6 +955,7 @@ private:
         outQue_.EnQue(out);
     }
 
+    template <bool atomicAdd>
     __aicore__ inline void CopyOut(int64_t outputOff, int64_t aLen, int32_t outputIdx)
     {
         auto out = outQue_.DeQue<float>();
@@ -943,10 +981,16 @@ private:
         }
         params.dstStride = 0;
         params.rsv = 0;
+        if constexpr (atomicAdd) {
+            SetAtomicAdd<float>();
+        }
         if (outputIdx == 0) {
             DataCopyPad(sumGm_[outputOff], out, params);
         } else {
             DataCopyPad(squareSumGm_[outputOff], out, params);
+        }
+        if constexpr (atomicAdd) {
+            SetAtomicNone();
         }
         outQue_.FreeTensor(out);
     }

@@ -15,7 +15,7 @@
 #include "arch35/bn_training_reduce_struct.h"
 #include "arch35/bn_training_reduce_tiling_data.h"
 
-template <bool templateType, bool isEmptyTensor, bool isTailR>
+template <bool templateType, bool isEmptyTensor, bool isTailR, bool isDeterministic>
 __global__ __aicore__ void bn_training_reduce(GM_ADDR x, GM_ADDR sum, GM_ADDR squareSum, GM_ADDR workspace,
                                               GM_ADDR tiling)
 {
@@ -37,13 +37,13 @@ __global__ __aicore__ void bn_training_reduce(GM_ADDR x, GM_ADDR sum, GM_ADDR sq
         (void)x;
         (void)workspace;
     } else if constexpr (!templateType) {
-        NsBNTrainingReduce::BNTrainingReduceKernel<DTYPE_X, isTailR> op;
+        NsBNTrainingReduce::BNTrainingReduceKernel<DTYPE_X, isTailR, isDeterministic> op;
         op.Init(x, sum, squareSum, &tilingData);
         for (int32_t outputIdx = 0; outputIdx < 2; ++outputIdx) {
             op.Process(outputIdx);
         }
     } else if constexpr (templateType) {
-        NsBNTrainingReduce::BNTrainingReduceKernel<DTYPE_X, isTailR> op;
+        NsBNTrainingReduce::BNTrainingReduceKernel<DTYPE_X, isTailR, isDeterministic> op;
         op.InitGroup(x, sum, squareSum, workspace, &tilingData);
         for (int32_t outputIdx = 0; outputIdx < 2; ++outputIdx) {
             op.ProcessGroup(outputIdx);
