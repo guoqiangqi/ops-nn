@@ -121,10 +121,6 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
         op.Init(tilingData);
         op.Process(x, filter, bias, y, nullptr);
     } else if constexpr (SmallKernel == CONV_SMALL_KERNEL) {
-        constexpr bool isNHWCin = (fmapFormat == ConvFormat::NHWC);
-        constexpr bool isNHWCout = (outputFormat == ConvFormat::NHWC);
-        constexpr bool isHw = (OutputOrder == static_cast<int8_t>(ConvOutputOrder::HW_MODE));
-
         if constexpr (weightFormat == ConvFormat::FRACTAL_Z && AscendC::IsSameType<DTYPE_X, half>::value) {
             const static uint32_t GK0 = C0_SIZE / sizeof(DTYPE_FILTER);
             uint32_t cinAligned = AlignB(tilingData.singleCoreCi, GK0);
