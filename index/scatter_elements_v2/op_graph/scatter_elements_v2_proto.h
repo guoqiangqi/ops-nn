@@ -50,8 +50,10 @@ namespace ge {
 REG_OP(ScatterElementsV2)
     .INPUT(var, TensorType({DT_FLOAT, DT_FLOAT16, DT_DOUBLE, DT_INT16, DT_INT32, DT_INT64, DT_INT8, DT_UINT8, DT_BF16}))
     .INPUT(indices, TensorType::IndexNumberType())
-    .INPUT(updates, TensorType({DT_FLOAT, DT_FLOAT16, DT_DOUBLE, DT_INT16, DT_INT32, DT_INT64, DT_INT8, DT_UINT8, DT_BF16}))
-    .OUTPUT(var, TensorType({DT_FLOAT, DT_FLOAT16, DT_DOUBLE, DT_INT16, DT_INT32, DT_INT64, DT_INT8, DT_UINT8, DT_BF16}))
+    .INPUT(updates,
+           TensorType({DT_FLOAT, DT_FLOAT16, DT_DOUBLE, DT_INT16, DT_INT32, DT_INT64, DT_INT8, DT_UINT8, DT_BF16}))
+    .OUTPUT(var,
+            TensorType({DT_FLOAT, DT_FLOAT16, DT_DOUBLE, DT_INT16, DT_INT32, DT_INT64, DT_INT8, DT_UINT8, DT_BF16}))
     .ATTR(axis, Int, 0)
     .ATTR(reduction, String, "none")
     .ATTR(include_self, Bool, true)

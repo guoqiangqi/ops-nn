@@ -149,8 +149,8 @@ private:
     }
 
     template <uint64_t kSourceChunks, uint64_t kDestinationIntervals>
-    __aicore__ inline uint64_t WorkspacePositionOffset(uint64_t row, uint64_t destinationInterval,
-                                                        uint64_t sourceChunk, uint64_t intervalStride) const
+    __aicore__ inline uint64_t WorkspacePositionOffset(uint64_t row, uint64_t destinationInterval, uint64_t sourceChunk,
+                                                       uint64_t intervalStride) const
     {
         return ((row * kDestinationIntervals + destinationInterval) * kSourceChunks + sourceChunk) * intervalStride;
     }
@@ -180,8 +180,9 @@ private:
             PIPE_V_S();
 
             const uint64_t sourceStart = sourceChunk * sourceChunkWidth;
-            const uint64_t sourceEnd =
-                (sourceStart + sourceChunkWidth < this->indicesDim1) ? sourceStart + sourceChunkWidth : this->indicesDim1;
+            const uint64_t sourceEnd = (sourceStart + sourceChunkWidth < this->indicesDim1) ?
+                                           sourceStart + sourceChunkWidth :
+                                           this->indicesDim1;
             if (sourceStart < sourceEnd) {
                 this->CopyInIndices(row * this->indicesDim1 + sourceStart, sourceEnd - sourceStart);
                 auto indexAddress = reinterpret_cast<__ubuf__ int32_t*>(this->indicesLocalTensor.GetPhyAddr());
@@ -198,9 +199,8 @@ private:
 
             GlobalTensor<int32_t> workspacePositions;
             workspacePositions.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(this->workspace));
-            const uint64_t workspaceOffset =
-                this->WorkspacePositionOffset<kSourceChunks, kDestinationIntervals>(row, destinationInterval,
-                                                                                       sourceChunk, intervalStride);
+            const uint64_t workspaceOffset = this->WorkspacePositionOffset<kSourceChunks, kDestinationIntervals>(
+                row, destinationInterval, sourceChunk, intervalStride);
             DataCopyExtParams positionCopy{1, static_cast<uint32_t>(intervalWidth * sizeof(int32_t)), 0, 0, 0};
             PIPE_S_MTE3();
             DataCopyPad(workspacePositions[workspaceOffset], positionLocal, positionCopy);
@@ -216,7 +216,7 @@ private:
             const uint64_t outputInterval = blockIdx - outputRow * kDestinationIntervals;
             const uint64_t outputStart = outputInterval * intervalWidth;
             const uint64_t outputLength = (outputStart + intervalWidth <= this->xDim1) ? intervalWidth :
-                                                                                           this->xDim1 - outputStart;
+                                                                                         this->xDim1 - outputStart;
             for (uint64_t chunk = 0; chunk < kSourceChunks; ++chunk) {
                 const uint64_t offset = this->WorkspacePositionOffset<kSourceChunks, kDestinationIntervals>(
                     outputRow, outputInterval, chunk, intervalStride);
@@ -326,8 +326,7 @@ private:
             return false;
         }
         return this->mode == SCATTER_MODE_NONE && this->includeSelf == 0 && this->coreNums > this->xDim0 &&
-               this->xDim0 != 0 && this->indicesDim1 == this->updatesDim1 &&
-               this->indicesDim1 <= INDICES_LOCAL_LENGTH;
+               this->xDim0 != 0 && this->indicesDim1 == this->updatesDim1 && this->indicesDim1 <= INDICES_LOCAL_LENGTH;
     }
 
     // Direct GM stores are worthwhile only when a core owns whole rows. The
@@ -344,8 +343,7 @@ private:
         }
         return this->mode == SCATTER_MODE_NONE && this->includeSelf == 0 && this->xDim0 != 0 &&
                this->coreNums <= this->xDim0 && this->indicesDim1 == this->updatesDim1 &&
-               this->indicesDim1 <= INDICES_LOCAL_LENGTH &&
-               (this->xDim1 <= 64 || this->indicesDim1 * 2 >= this->xDim1);
+               this->indicesDim1 <= INDICES_LOCAL_LENGTH && (this->xDim1 <= 64 || this->indicesDim1 * 2 >= this->xDim1);
     }
 
     // 910B does not support GlobalTensor Fill for int8/uint8. For small,
@@ -361,8 +359,7 @@ private:
         }
         return this->mode == SCATTER_MODE_NONE && this->includeSelf == 0 && this->xDim0 != 0 &&
                this->xDim0 <= this->coreNums && this->indicesDim1 == this->updatesDim1 &&
-               this->indicesDim1 <= INDICES_LOCAL_LENGTH && this->xDim1 <= 256 &&
-               this->indicesDim1 * 2 >= this->xDim1;
+               this->indicesDim1 <= INDICES_LOCAL_LENGTH && this->xDim1 <= 256 && this->indicesDim1 * 2 >= this->xDim1;
     }
 
     __aicore__ inline void ProcessZeroBaseByteDirectGm()
@@ -402,7 +399,7 @@ private:
             if ((this->xDim1 & 1U) == 0) {
                 GlobalTensor<uint16_t> outputPairs;
                 outputPairs.SetGlobalBuffer(reinterpret_cast<__gm__ uint16_t*>(this->xGm.GetPhyAddr(row * this->xDim1)),
-                                             this->xDim1 / 2);
+                                            this->xDim1 / 2);
                 AscendC::Fill(outputPairs, this->xDim1 / 2, static_cast<uint16_t>(0));
                 PIPE_MTE3_S();
                 return;
@@ -466,8 +463,8 @@ private:
             if (row >= this->xDim0 || bucketStart >= this->xDim1) {
                 return;
             }
-            const uint64_t bucketLength =
-                (bucketStart + bucketWidth <= this->xDim1) ? bucketWidth : this->xDim1 - bucketStart;
+            const uint64_t bucketLength = (bucketStart + bucketWidth <= this->xDim1) ? bucketWidth :
+                                                                                       this->xDim1 - bucketStart;
 
             this->ZeroFillX(bucketLength);
             PIPE_V_S();

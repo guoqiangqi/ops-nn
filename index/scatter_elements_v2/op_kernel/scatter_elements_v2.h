@@ -100,9 +100,8 @@ public:
 
     __aicore__ inline void ZeroFill(LocalTensor<T>& tensor, uint64_t count)
     {
-        if constexpr (is_same<T, half>::value || is_same<T, bfloat16_t>::value ||
-                      is_same<T, int16_t>::value || is_same<T, uint16_t>::value ||
-                      is_same<T, int32_t>::value || is_same<T, uint32_t>::value ||
+        if constexpr (is_same<T, half>::value || is_same<T, bfloat16_t>::value || is_same<T, int16_t>::value ||
+                      is_same<T, uint16_t>::value || is_same<T, int32_t>::value || is_same<T, uint32_t>::value ||
                       is_same<T, float>::value) {
             Duplicate(tensor, static_cast<T>(0), count);
         } else if constexpr (is_same<T, int8_t>::value || is_same<T, uint8_t>::value) {

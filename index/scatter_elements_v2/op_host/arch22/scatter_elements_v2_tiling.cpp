@@ -80,8 +80,8 @@ const uint32_t CACHE_OP_X_LOCAL_LENGTH_REDUCE = 20480;
 const uint32_t CACHE_OP_INDICES_LOCAL_LENGTH = 2048;
 const uint32_t CACHE_OP_ALL_UB_SIZE = 16384 * 3 * SIZE_OF_FP32;
 const uint32_t STABLE_BUCKET_MIN_INDICES = 256;
-    // Bucket construction has a fixed scalar classification cost. Keep it for
-    // wide rows where it can skip a meaningful number of output tiles.
+// Bucket construction has a fixed scalar classification cost. Keep it for
+// wide rows where it can skip a meaningful number of output tiles.
 const uint32_t STABLE_BUCKET_MIN_INPUT_LOOPS = 8;
 const uint32_t STABLE_BUCKET_MAX_INPUT_LOOPS = 512;
 
@@ -171,7 +171,7 @@ void coreSplit(uint64_t coreNums, uint64_t dataNums, uint64_t& frontCoreNums, ui
 
 class ScatterElementsV2Tiling310P {
 public:
-    explicit ScatterElementsV2Tiling310P(gert::TilingContext* context_) : context(context_){};
+    explicit ScatterElementsV2Tiling310P(gert::TilingContext* context_) : context(context_) {};
     ge::graphStatus Init();
 
 private:
@@ -286,7 +286,7 @@ ge::graphStatus ScatterElementsV2Tiling310P::Init()
 
 class ScatterElementsV2Tiling {
 public:
-    explicit ScatterElementsV2Tiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit ScatterElementsV2Tiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus Init();
     ge::graphStatus RunKernelTiling();
     void TilingDataPrint() const;
@@ -522,14 +522,14 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
     }
 
     if (isDeterministic && strcmp(reduce, "none") != 0) {
-        OP_LOGD(tilingContext,
-                "ScatterElementsV2 arch22 deterministic reduction enabled, force legacy kernel and single-core schedule.");
+        OP_LOGD(
+            tilingContext,
+            "ScatterElementsV2 arch22 deterministic reduction enabled, force legacy kernel and single-core schedule.");
         coreNum = 1;
     } else if (isDeterministic) {
         // MaxUnpool2d uses unique indices with reduction=none. Keep the regular split so
         // large spatial rows can use all available cores without write conflicts.
-        OP_LOGD(tilingContext,
-                "ScatterElementsV2 arch22 deterministic none uses the regular multi-core schedule.");
+        OP_LOGD(tilingContext, "ScatterElementsV2 arch22 deterministic none uses the regular multi-core schedule.");
     }
 
     uint32_t times = indicesCount / indicesOneTime;
@@ -617,8 +617,7 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
     indicesAlign = ((indicesEach - 1) / indexDataAlign + 1) * indexDataAlign;
     updatesAlign = ((indicesEach - 1) / inputDataAlign + 1) * inputDataAlign;
 
-    if (mode == NONE && modeFlag != SMALL_MODE &&
-        inputLoop >= STABLE_BUCKET_MIN_INPUT_LOOPS &&
+    if (mode == NONE && modeFlag != SMALL_MODE && inputLoop >= STABLE_BUCKET_MIN_INPUT_LOOPS &&
         inputLoop <= STABLE_BUCKET_MAX_INPUT_LOOPS) {
         const uint64_t bucketMetaBytes = inputLoop * 2 * SIZE_OF_INT32;
         const uint64_t fixedBytes = inputAlign * inputSize + bucketMetaBytes;
@@ -1157,12 +1156,14 @@ ge::graphStatus ScatterElementsV2Tiling::RunCacheOpTiling()
     const auto indicesDtype = tilingContext->GetInputDesc(INPUT_1)->GetDataType();
     const bool nativeOutputType = inputDtype != ge::DT_BOOL && inputDtype != ge::DT_INT8 && inputDtype != ge::DT_UINT8;
     const bool workspaceGatherType = inputDtype == ge::DT_FLOAT16 || inputDtype == ge::DT_BF16;
-    const bool workspacePlanCandidate =
-        mode == NONE && includeSelf == 0 && updatesIsScalar == 0 && indicesDtype == ge::DT_INT32 && workspaceGatherType &&
-        indicesDim1 == updatesDim1 && indicesDim1 >= kWorkspaceMinSourceWidth &&
-        indicesDim1 <= CACHE_OP_INDICES_LOCAL_LENGTH && xDim1 >= kWorkspaceMinOutputWidth &&
-        xDim1 <= kWorkspaceMaxOutputWidth && indicesDim1 * 2 <= xDim1 && xDim0 != 0 &&
-        xDim0 * kWorkspaceSourceChunks * kWorkspaceDestinationIntervals <= ascendcPlatform.GetCoreNumAiv();
+    const bool workspacePlanCandidate = mode == NONE && includeSelf == 0 && updatesIsScalar == 0 &&
+                                        indicesDtype == ge::DT_INT32 && workspaceGatherType &&
+                                        indicesDim1 == updatesDim1 && indicesDim1 >= kWorkspaceMinSourceWidth &&
+                                        indicesDim1 <= CACHE_OP_INDICES_LOCAL_LENGTH &&
+                                        xDim1 >= kWorkspaceMinOutputWidth && xDim1 <= kWorkspaceMaxOutputWidth &&
+                                        indicesDim1 * 2 <= xDim1 && xDim0 != 0 &&
+                                        xDim0 * kWorkspaceSourceChunks * kWorkspaceDestinationIntervals <=
+                                            ascendcPlatform.GetCoreNumAiv();
     if (workspacePlanCandidate) {
         // For short source rows, one owner per row avoids replaying every
         // source chunk for each destination interval. The owner still merges
@@ -1173,8 +1174,8 @@ ge::graphStatus ScatterElementsV2Tiling::RunCacheOpTiling()
                                     xDim1 >= WORKSPACE_SINGLE_OWNER_MIN_OUTPUT_WIDTH &&
                                     xDim0 * kWorkspaceSourceChunks <= ascendcPlatform.GetCoreNumAiv();
         executionPlan = useSingleOwner ? WORKSPACE_GATHER_FOUR_BY_ONE : WORKSPACE_GATHER_FOUR_BY_TWO;
-        usedCoreNum = useSingleOwner ? xDim0 * kWorkspaceSourceChunks
-                                     : xDim0 * kWorkspaceSourceChunks * kWorkspaceDestinationIntervals;
+        usedCoreNum = useSingleOwner ? xDim0 * kWorkspaceSourceChunks :
+                                       xDim0 * kWorkspaceSourceChunks * kWorkspaceDestinationIntervals;
     }
     const bool outputBucketCandidate = mode == NONE && includeSelf == 0 && updatesIsScalar == 0 &&
                                        indicesDim1 == updatesDim1 && indicesDim1 <= CACHE_OP_INDICES_LOCAL_LENGTH &&
