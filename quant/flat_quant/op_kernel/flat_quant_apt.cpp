@@ -25,9 +25,9 @@ using namespace FlatQuantNS;
 using namespace Cmct;
 using namespace Cmct::Gemm;
 
-extern "C" __global__ __aicore__ void flat_quant(GM_ADDR x, GM_ADDR kronecker_p1, GM_ADDR kronecker_p2,
-                                                 GM_ADDR group_list, GM_ADDR out, GM_ADDR quant_scale,
-                                                 GM_ADDR workspace, GM_ADDR tiling)
+template <int8_t VERSION, int8_t KERNEL_TYPE, int8_t OUT_DTYPE, int8_t SHAPE_MODE>
+__global__ __aicore__ void flat_quant(GM_ADDR x, GM_ADDR kronecker_p1, GM_ADDR kronecker_p2, GM_ADDR group_list,
+                                      GM_ADDR out, GM_ADDR quant_scale, GM_ADDR workspace, GM_ADDR tiling)
 {
     AscendC::InitSocState();
     GET_TILING_DATA(tilingData, tiling);
@@ -35,17 +35,20 @@ extern "C" __global__ __aicore__ void flat_quant(GM_ADDR x, GM_ADDR kronecker_p1
     const TCubeTiling* __restrict mmTilingR = &(tiling_data->matmulTilingR);
     const TCubeTiling* __restrict mmTilingL = &(tiling_data->matmulTilingL);
     if constexpr (std::is_same<DTYPE_OUT, fp4x2_e2m1_t>::value) {
-        if (TILING_KEY_IS(0x0B)) {
+        if constexpr (VERSION == FLAT_QUANT_ARCH35 && KERNEL_TYPE == FLAT_QUANT_KERNEL_HIGH_API &&
+                      OUT_DTYPE == FLAT_QUANT_OUT_MXFP4 && SHAPE_MODE == FLAT_QUANT_SHAPE_DEFAULT) {
             FlatQuantHighV2<DTYPE_X> op;
             REGIST_MATMUL_OBJ(&op.pipe, GetSysWorkSpacePtr(), op.matmulR, mmTilingR, op.matmulL, mmTilingL);
             op.Init(x, kronecker_p1, kronecker_p2, out, quant_scale, workspace, &tilingData);
             op.Process();
-        } else if (TILING_KEY_IS(0x13)) {
+        } else if constexpr (VERSION == FLAT_QUANT_ARCH35 && KERNEL_TYPE == FLAT_QUANT_KERNEL_CMCT &&
+                             OUT_DTYPE == FLAT_QUANT_OUT_MXFP4 && SHAPE_MODE == FLAT_QUANT_SHAPE_DEFAULT) {
             FlatQuantCmctKernel<DTYPE_X, DTYPE_OUT, DTYPE_QUANT_SCALE, layout::RowMajor>(
                 x, kronecker_p1, kronecker_p2, out, quant_scale, workspace, tilingData);
         }
     } else {
-        if (TILING_KEY_IS(0x03)) {
+        if constexpr (VERSION == FLAT_QUANT_ARCH35 && KERNEL_TYPE == FLAT_QUANT_KERNEL_HIGH_API &&
+                      OUT_DTYPE == FLAT_QUANT_OUT_INT4 && SHAPE_MODE == FLAT_QUANT_SHAPE_DEFAULT) {
             FlatQuantHigh<DTYPE_X> op;
             REGIST_MATMUL_OBJ(&op.pipe, GetSysWorkSpacePtr(), op.matmulR, mmTilingR, op.matmulL, mmTilingL);
             op.Init(x, kronecker_p1, kronecker_p2, group_list, out, quant_scale, workspace, &tilingData);
