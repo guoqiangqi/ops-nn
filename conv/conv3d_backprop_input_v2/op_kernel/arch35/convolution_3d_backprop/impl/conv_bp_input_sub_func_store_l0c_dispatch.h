@@ -185,10 +185,6 @@ static __aicore__ inline void LoadL0c2GmDual(Intf* self, const GlobalTensor<type
     }
 
     auto* self1 = reinterpret_cast<Intf1*>(self);
-    auto scale0 = self->ctx.scaleGlobal_;
-    auto scale0L1 = self->ctx.scaleL1Buf_;
-    self->ctx.scaleGlobal_ = self->ctx.scale1Global_;
-    self->ctx.scaleL1Buf_ = self->ctx.scale1L1Buf_;
     if constexpr (Intf1::Config::dType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
         LoadL0c2OutForNz2Dn<Intf1>(self1, output1, useC1Buf);
     } else {
@@ -196,8 +192,6 @@ static __aicore__ inline void LoadL0c2GmDual(Intf* self, const GlobalTensor<type
         LoadL0c2OutForNz2Nd<Intf1>(self1, output1, useC1Buf);
 #endif
     }
-    self->ctx.scaleGlobal_ = scale0;
-    self->ctx.scaleL1Buf_ = scale0L1;
 
     if (enAtomic == 1) {
         SetAtomicNone();

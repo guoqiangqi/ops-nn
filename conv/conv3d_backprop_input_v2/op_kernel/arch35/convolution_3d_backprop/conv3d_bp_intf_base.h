@@ -228,13 +228,7 @@ public:
             if (ctx.useUbAccumForSplitK_ && ctx.needComputeFlag_) {
                 using Intf1 = Convolution3DBackprop::Output1Intf<ConvBpIntf<Config_, Impl>>;
                 auto* self1 = reinterpret_cast<Intf1*>(this);
-                auto scale0 = ctx.scaleGlobal_;
-                auto scale0L1 = ctx.scaleL1Buf_;
-                ctx.scaleGlobal_ = ctx.scale1Global_;
-                ctx.scaleL1Buf_ = ctx.scale1L1Buf_;
                 Convolution3DBackpropFunc::AccumulateSegmentOnWorkspace<Intf1>(self1, output1);
-                ctx.scaleGlobal_ = scale0;
-                ctx.scaleL1Buf_ = scale0L1;
             }
         } else {
             while (Iterate<sync>(false, hasBias)) {
