@@ -117,6 +117,10 @@ TEST(HardShrinkGradTiling, clamps_negative_lambd)
     auto result = RunTiling(shape, shape, shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, -1.0f);
     ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
     EXPECT_FLOAT_EQ(result.data.lambd, 0.0f);
+    auto negInfResult = RunTiling(shape, shape, shape, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT,
+                                  -std::numeric_limits<float>::infinity());
+    ASSERT_EQ(negInfResult.status, ge::GRAPH_SUCCESS);
+    EXPECT_FLOAT_EQ(negInfResult.data.lambd, 0.0f);
 }
 
 } // namespace
