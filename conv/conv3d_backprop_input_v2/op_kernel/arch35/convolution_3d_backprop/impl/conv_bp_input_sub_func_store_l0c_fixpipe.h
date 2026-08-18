@@ -65,12 +65,17 @@ template <class Intf, CO2Layout layout = CO2Layout::COLUMN_MAJOR>
 static __aicore__ inline void SetQuantInt32ToHalf(Intf* self, FixpipeParamsArch3510<layout>& fixPipeParams)
 {
     if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-        if (Convolution3DBackprop::GetOutputQuantMode<Intf>(self) ==
-            static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+        const uint8_t quantMode = Convolution3DBackprop::GetOutputQuantMode<Intf>(self);
+        if (quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
             fixPipeParams.quantPre = QuantMode_t::VDEQF16; // int32 -> fp16 tensor quant
-        } else {
+        } else if (quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::SCALAR_QUANT)) {
             fixPipeParams.quantPre = QuantMode_t::DEQF16; // int32 -> fp16 scalar quant
             fixPipeParams.deqScalar = self->ctx.scaleGlobal_.GetValue(0);
+        } else {
+            // The formal scale slot can retain a supported compile-time format even when it is not connected.
+            // NO_QUANT must not read that absent GM input; fixed-point fp16 writeback uses the unit coefficient.
+            fixPipeParams.quantPre = QuantMode_t::DEQF16;
+            fixPipeParams.deqScalar = DQ_SCALAR_QF_ONE;
         }
     } else {
         fixPipeParams.quantPre = QuantMode_t::DEQF16; // int32 -> fp16 scalar quant
@@ -82,12 +87,15 @@ template <class Intf, CO2Layout layout = CO2Layout::COLUMN_MAJOR>
 static __aicore__ inline void SetQuantInt8(Intf* self, FixpipeParamsArch3510<layout>& fixPipeParams)
 {
     if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-        if (Convolution3DBackprop::GetOutputQuantMode<Intf>(self) ==
-            static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+        const uint8_t quantMode = Convolution3DBackprop::GetOutputQuantMode<Intf>(self);
+        if (quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
             fixPipeParams.quantPre = QuantMode_t::VREQ8;
-        } else {
+        } else if (quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::SCALAR_QUANT)) {
             fixPipeParams.quantPre = QuantMode_t::REQ8;
             fixPipeParams.deqScalar = self->ctx.scaleGlobal_.GetValue(0);
+        } else {
+            fixPipeParams.quantPre = QuantMode_t::REQ8;
+            fixPipeParams.deqScalar = DQ_SCALAR_QF_ONE;
         }
     } else {
         fixPipeParams.quantPre = QuantMode_t::REQ8;
