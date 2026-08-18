@@ -114,7 +114,7 @@ public:
                                                                                tiling_.weightRowFactor;
                 int64_t validRowNumber = curIndicesNumber;
                 // Offset2bagweight
-                if (weightLoopIdx == 0) {
+                if (weightLoopIdx == 0 && GetBlockIdx() % tiling_.colTileNum == 0) {
                     this->CopyOffset2bagToGm(indiceStart, curIndicesNumber, curOffsetStart);
                 }
                 int64_t indicesIndex = 0;
@@ -204,7 +204,7 @@ public:
                     int64_t indicesIndex = 0;
                     int64_t weightLocalOffset = 0;
                     int64_t validCopyIndices = curIndicesNumber;
-                    if (weightLoopIdx == 0) {
+                    if (weightLoopIdx == 0 && GetBlockIdx() % tiling_.colTileNum == 0) {
                         this->CopyOffset2bagToGm(indiceStart, curIndicesNumber, curOffsetStart);
                     }
                     LocalTensor<I> maxIndicesCalcLocal_ = this->maxIndicesCalcBuf_.template Get<I>();

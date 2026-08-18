@@ -119,7 +119,7 @@ public:
                 for (uint64_t indicesLoopIdx = 0; indicesLoopIdx < indicesLoop; ++indicesLoopIdx) {
                     int64_t curIndicesNumber = indicesLoopIdx == indicesLoop - 1 ? tailLoopIndicesNumber :
                                                                                    tiling_.weightRowFactor;
-                    if (weightLoopIdx == 0) {
+                    if (weightLoopIdx == 0 && GetBlockIdx() % tiling_.colTileNum == 0) {
                         this->CopyOffset2bagToGm(indiceStart, curIndicesNumber, curOffsetStart);
                     }
                     int64_t validCopyIndices = curIndicesNumber;
@@ -190,7 +190,7 @@ public:
                 int64_t curIndicesNumber = indicesLoopIdx == indicesLoop - 1 ? tailLoopIndicesNumber :
                                                                                tiling_.weightRowFactor;
                 // Offset2bagweight
-                if (weightLoopIdx == 0) {
+                if (weightLoopIdx == 0 && GetBlockIdx() % tiling_.colTileNum == 0) {
                     this->CopyOffset2bagToGm(indiceStart, curIndicesNumber, curOffsetStart);
                 }
                 int64_t weightLocalOffset = 0;
@@ -321,7 +321,7 @@ public:
                 int64_t curIndicesNumber = indicesLoopIdx == indicesLoop - 1 ? tailLoopIndicesNumber :
                                                                                tiling_.weightRowFactor;
                 // Offset2bagweight
-                if (weightLoopIdx == 0) {
+                if (weightLoopIdx == 0 && GetBlockIdx() % tiling_.colTileNum == 0) {
                     this->CopyOffset2bagToGm(indiceStart, curIndicesNumber, curOffsetStart);
                 }
                 int64_t validRowNumber = curIndicesNumber;
@@ -423,7 +423,7 @@ public:
                     int64_t curIndicesNumber = indicesLoopIdx == indicesLoop - 1 ? tailLoopIndicesNumber :
                                                                                    tiling_.weightRowFactor;
                     // Offset2bagweight
-                    if (weightLoopIdx == 0) {
+                    if (weightLoopIdx == 0 && GetBlockIdx() % tiling_.colTileNum == 0) {
                         this->CopyOffset2bagToGm(indiceStart, curIndicesNumber, curOffsetStart);
                     }
                     int64_t weightLocalOffset = 0;
