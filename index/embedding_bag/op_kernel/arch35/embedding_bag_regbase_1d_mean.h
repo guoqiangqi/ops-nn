@@ -45,6 +45,7 @@ public:
 
         if (GetBlockIdx() == 0) {
             InitGlobalMemory(this->yGm_, tiling_.embeddingDim * tiling_.nBags, (T)(0));
+            InitGlobalMemory(this->offset2bagGm_, tiling_.indicesNumel, (I)(0));
         }
 
         this->weightCoreOfset_ = (GetBlockIdx() % tiling_.colTileNum) * tiling_.colNormalNum;
