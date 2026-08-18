@@ -55,9 +55,6 @@ public:
         gradOutPadW = dx.gradOutPadW;
         alignedWi = ((gradInW + dataPerBlock - 1) / dataPerBlock) * dataPerBlock;
         alignedExpandW = ((gradOutPadW + dataPerBlock - 1) / dataPerBlock) * dataPerBlock;
-        prodElems = alignedWi + dataPerBlock;
-        uPadLDx = padLDx > 0 ? padLDx : 0;
-        expandShift = uPadLDx - padLDx;
         useWholeWindow = dx.useWholeWindow;
 
         blockDim = static_cast<uint32_t>(tilingData->params.coreNum);
@@ -70,10 +67,20 @@ public:
         weightGm.SetGlobalBuffer((__gm__ T*)weight, totalWeight);
         gradInputGm.SetGlobalBuffer((__gm__ T*)gradInput, totalGradIn);
 
+        // weight/expandRow/outH 为 FP16，rowAcc/prod 为 FP32：
+        // 归约必须在 FP32 中进行，避免 FP16 大归约精度崩溃。
         pipe.InitBuffer(tmpBufWeightDilated, kernelH * alignedDilatedW * sizeof(T));
-        pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(T));
-        pipe.InitBuffer(tmpBufProd, prodElems * sizeof(T));
+        pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
+        pipe.InitBuffer(tmpBufProd, alignedWi * sizeof(float));
         pipe.InitBuffer(tmpBufExpandRow, alignedExpandW * sizeof(T));
+        pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+
+        evtVToS_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_S));
+        evtSToV_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::S_V));
+        evtVToMte2_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE2));
+        evtMte2ToS_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE2_S));
+        evtVToMte3_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE3));
+        evtMte3ToV_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE3_V));
     }
 
     __aicore__ inline void Process()
@@ -134,12 +141,13 @@ private:
                                  static_cast<uint64_t>(diRow) * gradInH * gradInW +
                                  static_cast<uint64_t>(hi) * gradInW;
 
-        LocalTensor<T> rowAcc = tmpBufRowAcc.Get<T>();
-        LocalTensor<T> prod = tmpBufProd.Get<T>();
+        LocalTensor<float> rowAcc = tmpBufRowAcc.Get<float>();
+        LocalTensor<float> prod = tmpBufProd.Get<float>();
         LocalTensor<T> expandRow = tmpBufExpandRow.Get<T>();
+        LocalTensor<T> outH = tmpBufOutH.Get<T>();
         LocalTensor<T> weightDilated = tmpBufWeightDilated.Get<T>();
 
-        Duplicate(rowAcc, static_cast<T>(0), alignedWi);
+        Duplicate(rowAcc, 0.0f, alignedWi);
 
         for (uint32_t co = 0; co < gradOutC; co++) {
             for (uint32_t doIdx = 0; doIdx < gradOutD; doIdx++) {
@@ -175,30 +183,41 @@ private:
                         const uint64_t goRowBase = goPlaneBase + static_cast<uint64_t>(ho) * gradOutW;
 
                         Duplicate(expandRow, static_cast<T>(0), alignedExpandW);
-                        SetFlag<HardEvent::V_MTE2>(0);
-                        WaitFlag<HardEvent::V_MTE2>(0);
+                        SetFlag<HardEvent::V_MTE2>(evtVToMte2_);
+                        WaitFlag<HardEvent::V_MTE2>(evtVToMte2_);
 
                         // 原始行整体载入 expandRow[0]：UB 基址天然 32B 对齐，
-                        // 避免 expandRow[uPadLDx] 非 32B 对齐触发 MTE 异常。
+                        // stride/pad 的错位映射在下方 dw/wi 内层用标量索引完成。
                         DataCopyExtParams expandParams(1, static_cast<uint32_t>(gradOutW) * sizeof(T), 0, 0, 0);
                         DataCopyPadExtParams<T> expandPad(true, 0, 0, static_cast<T>(0));
                         DataCopyPad<T>(expandRow, gradOutputGm[goRowBase], expandParams, expandPad);
 
-                        SetFlag<HardEvent::MTE2_V>(0);
-                        WaitFlag<HardEvent::MTE2_V>(0);
+                        // expandRow 的消费者是标量 GetValue，必须用 MTE2->Scalar 栅栏
+                        SetFlag<HardEvent::MTE2_S>(evtMte2ToS_);
+                        WaitFlag<HardEvent::MTE2_S>(evtMte2ToS_);
 
                         for (uint32_t dw = 0; dw < dilatedWk; dw++) {
-                            const T wv = weightDilated.GetValue(dh * alignedDilatedW + dw);
-                            if (static_cast<float>(wv) == 0.0f) continue;
+                            const float wv = static_cast<float>(
+                                weightDilated.GetValue(dh * alignedDilatedW + dw));
+                            if (wv == 0.0f) continue;
 
-                            Duplicate(prod, static_cast<T>(0), alignedWi);
+                            Duplicate(prod, 0.0f, alignedWi);
+                            // 标量 SetValue 写 prod 前，先等向量 Duplicate 完成
+                            SetFlag<HardEvent::V_S>(evtVToS_);
+                            WaitFlag<HardEvent::V_S>(evtVToS_);
+
                             for (uint32_t wi = 0; wi < gradInW; wi++) {
                                 const int32_t woRaw = static_cast<int32_t>(dw + wi) - padLDx;
                                 if (woRaw < 0 || woRaw % strideW != 0) continue;
                                 const int32_t wo = woRaw / strideW;
                                 if (wo >= static_cast<int32_t>(gradOutW)) continue;
-                                prod.SetValue(wi, expandRow.GetValue(static_cast<uint32_t>(wo)));
+                                prod.SetValue(wi,
+                                              static_cast<float>(expandRow.GetValue(static_cast<uint32_t>(wo))));
                             }
+
+                            // 标量 SetValue 写完后，才能让向量 Muls/Add 读 prod
+                            SetFlag<HardEvent::S_V>(evtSToV_);
+                            WaitFlag<HardEvent::S_V>(evtSToV_);
 
                             Muls(prod, prod, wv, alignedWi);
                             Add(rowAcc, rowAcc, prod, alignedWi);
@@ -208,21 +227,26 @@ private:
             }
         }
 
-        SetFlag<HardEvent::V_MTE3>(0);
-        WaitFlag<HardEvent::V_MTE3>(0);
+        // FP32 累加结果转回 FP16，再整体写回 GM
+        Cast(outH, rowAcc, RoundMode::CAST_NONE, alignedWi);
+        SetFlag<HardEvent::V_MTE3>(evtVToMte3_);
+        WaitFlag<HardEvent::V_MTE3>(evtVToMte3_);
 
         const uint32_t alignedOutElems = (gradInW / dataPerBlock) * dataPerBlock;
         if (alignedOutElems != 0) {
             const uint16_t alignedOutBlocks = static_cast<uint16_t>(alignedOutElems * sizeof(T) / ONE_BLK_SIZE);
             DataCopyParams outParams(1, alignedOutBlocks, 0, 0);
-            DataCopy(gradInputGm[rowBase], rowAcc, outParams);
+            DataCopy(gradInputGm[rowBase], outH, outParams);
         }
+        // 尾块用标量回写：先保证 Cast 已把 outH 写完
+        SetFlag<HardEvent::V_S>(evtVToS_);
+        WaitFlag<HardEvent::V_S>(evtVToS_);
         for (uint32_t wi = alignedOutElems; wi < gradInW; wi++) {
-            gradInputGm.SetValue(rowBase + wi, rowAcc.GetValue(wi));
+            gradInputGm.SetValue(rowBase + wi, outH.GetValue(wi));
         }
 
-        SetFlag<HardEvent::MTE3_V>(0);
-        WaitFlag<HardEvent::MTE3_V>(0);
+        SetFlag<HardEvent::MTE3_V>(evtMte3ToV_);
+        WaitFlag<HardEvent::MTE3_V>(evtMte3ToV_);
     }
 
     __aicore__ inline void ComputeRowScalar(uint64_t r)
@@ -304,9 +328,8 @@ private:
     int32_t strideD, strideH, strideW;
     uint32_t dilationD, dilationH, dilationW;
     int32_t padFront, padHDx, padUDx, padLDx;
-    int32_t uPadLDx, expandShift;
     uint32_t dilatedHk, dilatedWk, alignedDilatedW;
-    uint32_t dataPerBlock, alignedWi, alignedExpandW, prodElems;
+    uint32_t dataPerBlock, alignedWi, alignedExpandW;
     uint32_t gradOutPadW, useWholeWindow;
     uint32_t blockDim;
 
@@ -315,6 +338,14 @@ private:
     TBuf<QuePosition::VECCALC> tmpBufRowAcc;
     TBuf<QuePosition::VECCALC> tmpBufProd;
     TBuf<QuePosition::VECCALC> tmpBufExpandRow;
+    TBuf<QuePosition::VECCALC> tmpBufOutH;
+
+    event_t evtVToS_;
+    event_t evtSToV_;
+    event_t evtVToMte2_;
+    event_t evtMte2ToS_;
+    event_t evtVToMte3_;
+    event_t evtMte3ToV_;
 
     GlobalTensor<T> gradOutputGm;
     GlobalTensor<T> weightGm;

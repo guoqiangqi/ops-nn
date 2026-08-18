@@ -195,12 +195,13 @@ void Conv3DDXV2VecTiling::ComputeVecTiling()
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     uint32_t alignedGradInW = ((dx.wi + dx.dataPerBlock - 1) / dx.dataPerBlock) * dx.dataPerBlock;
     uint32_t alignedGradOutPadW = ((dx.gradOutPadW + dx.dataPerBlock - 1) / dx.dataPerBlock) * dx.dataPerBlock;
-    uint32_t weightWindowSize = dx.hk * dx.alignedDilatedW;
-    uint32_t rowAccSize = alignedGradInW;
-    uint32_t prodSize = alignedGradInW + dx.dataPerBlock;
-    uint32_t expandRowSize = alignedGradOutPadW;
-    uint32_t ubNeededElems = weightWindowSize + rowAccSize + prodSize + expandRowSize;
-    uint32_t ubNeeded = ubNeededElems * dtypeByte_;
+    uint32_t weightWindowSize = dx.hk * dx.alignedDilatedW; // FP16
+    uint32_t rowAccSize = alignedGradInW;                    // FP32 累加行
+    uint32_t prodSize = alignedGradInW;                      // FP32 乘加临时行
+    uint32_t expandRowSize = alignedGradOutPadW;             // FP16 展开行
+    uint32_t outHSize = alignedGradInW;                      // FP16 回写暂存
+    uint32_t ubNeeded = (weightWindowSize + expandRowSize + outHSize) * dtypeByte_ +
+                        (rowAccSize + prodSize) * static_cast<uint32_t>(sizeof(float));
     dx.useWholeWindow = (ubNeeded <= ubSize / 2) ? 1 : 0;
 
     // 阶段D：多核分区（Phase1）+ 重置 Cube 字段
