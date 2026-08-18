@@ -261,9 +261,12 @@ __aicore__ inline void SetFixpipeQuant(FixpipeParamsArch3510<CO2Layout::COLUMN_M
         if constexpr (outputScaleFormat != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             if (outputQuantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
                 params.quantPre = QuantMode_t::VDEQF16;
-            } else {
+            } else if (outputQuantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::SCALAR_QUANT)) {
                 params.quantPre = QuantMode_t::DEQF16;
                 params.deqScalar = output1 ? scale1Gm_.GetValue(0) : scaleGm_.GetValue(0);
+            } else {
+                params.quantPre = QuantMode_t::DEQF16;
+                params.deqScalar = CONV3D_DX_SMALL_DQ_SCALAR_QF_ONE;
             }
         } else {
             params.quantPre = QuantMode_t::DEQF16;
@@ -275,9 +278,12 @@ __aicore__ inline void SetFixpipeQuant(FixpipeParamsArch3510<CO2Layout::COLUMN_M
         if constexpr (outputScaleFormat != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             if (outputQuantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
                 params.quantPre = QuantMode_t::VREQ8;
-            } else {
+            } else if (outputQuantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::SCALAR_QUANT)) {
                 params.quantPre = QuantMode_t::REQ8;
                 params.deqScalar = output1 ? scale1Gm_.GetValue(0) : scaleGm_.GetValue(0);
+            } else {
+                params.quantPre = QuantMode_t::REQ8;
+                params.deqScalar = CONV3D_DX_SMALL_DQ_SCALAR_QF_ONE;
             }
         } else {
             params.quantPre = QuantMode_t::REQ8;
