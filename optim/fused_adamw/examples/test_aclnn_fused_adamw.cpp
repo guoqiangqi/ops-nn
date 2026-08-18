@@ -188,11 +188,11 @@ int main()
     aclTensorList* maxexpavgsqsList = aclCreateTensorList(maxexpavgsqsData.data(), maxexpavgsqsData.size());
     aclTensorList* stepsList = aclCreateTensorList(stepsListData.data(), stepsListData.size());
 
-    float lr = 0.001f;
-    float beta1 = 0.9f;
-    float beta2 = 0.999f;
-    float weightDecay = 0.0f;
-    float eps = 1e-8;
+    double lr = 0.001f;
+    double beta1 = 0.9f;
+    double beta2 = 0.999f;
+    double weightDecay = 0.0f;
+    double eps = 1e-8;
     bool amsgrad = true;
     bool maximize = false;
 

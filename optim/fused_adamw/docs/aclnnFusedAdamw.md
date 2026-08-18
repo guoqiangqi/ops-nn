@@ -4,14 +4,24 @@
 
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>     |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas 推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas 训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -57,11 +67,11 @@ aclnnStatus aclnnFusedAdamwGetWorkspaceSize(
     const aclTensorList* stateSteps,
     const aclTensor*     gradScaleOptional,
     const aclTensor*     foundInfOptional,
-    float                lr,
-    float                beta1,
-    float                beta2,
-    float                weightDecay,
-    float                eps,
+    double                lr,
+    double                beta1,
+    double                beta2,
+    double                weightDecay,
+    double                eps,
     bool                 amsgrad,
     bool                 maximize,
     uint64_t*            workspaceSize,
@@ -183,51 +193,51 @@ aclnnStatus aclnnFusedAdamw(
         <td>x</td>
       </tr>
       <tr>
-        <td>lr（float）</td>
+        <td>lr（double）</td>
         <td>输入</td>
         <td>学习率，公式中的η。</td>
         <td>-</td>
-        <td>FLOAT</td>
+        <td>DOUBLE</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
       </tr>
       <tr>
-        <td>beta1（float）</td>
+        <td>beta1（double）</td>
         <td>输入</td>
         <td>β<sub>1</sub>参数。</td>
         <td>-</td>
-        <td>FLOAT</td>
+        <td>DOUBLE</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
       </tr>
       <tr>
-        <td>beta2（float）</td>
+        <td>beta2（double）</td>
         <td>输入</td>
         <td>β<sub>2</sub>参数。</td>
         <td>-</td>
-        <td>FLOAT</td>
+        <td>DOUBLE</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
       </tr>
       <tr>
-        <td>weightDecay（float）</td>
+        <td>weightDecay（double）</td>
         <td>输入</td>
         <td>权重衰减系数，公式中的λ。</td>
         <td>-</td>
-        <td>FLOAT</td>
+        <td>DOUBLE</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
       </tr>
       <tr>
-        <td>eps（float）</td>
+        <td>eps（double）</td>
         <td>输入</td>
         <td>防止除数为0。</td>
         <td>-</td>
-        <td>FLOAT</td>
+        <td>DOUBLE</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -547,11 +557,11 @@ int main()
     aclTensorList* maxexpavgsqsList = aclCreateTensorList(maxexpavgsqsData.data(), maxexpavgsqsData.size());
     aclTensorList* stepsList = aclCreateTensorList(stepsListData.data(), stepsListData.size());
 
-    float lr = 0.001f;
-    float beta1 = 0.9f;
-    float beta2 = 0.999f;
-    float weightDecay = 0.0f;
-    float eps = 1e-8;
+    double lr = 0.001f;
+    double beta1 = 0.9f;
+    double beta2 = 0.999f;
+    double weightDecay = 0.0f;
+    double eps = 1e-8;
     bool amsgrad = true;
     bool maximize = false;
 

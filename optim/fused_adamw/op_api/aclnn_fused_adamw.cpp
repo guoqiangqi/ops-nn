@@ -156,7 +156,7 @@ static void CheckOptionalTensorEmpty(const aclTensor*& tensor)
     }
 }
 
-static bool CheckAttr(float lr, float beta1, float beta2, float weightDecay, float eps, bool amsgrad,
+static bool CheckAttr(double lr, double beta1, double beta2, double weightDecay, double eps, bool amsgrad,
                       const aclTensorList* maxExpAvgSqsRef)
 {
     if (lr < 0) {
@@ -205,8 +205,8 @@ static bool CheckShape(const aclTensorList* paramsRef, const aclTensorList* grad
 
 static aclnnStatus CheckParams(const aclTensorList* paramsRef, const aclTensorList* grads,
                                const aclTensorList* expAvgsRef, const aclTensorList* expAvgSqsRef,
-                               const aclTensorList* maxExpAvgSqsRef, const aclTensorList* stateSteps, float lr,
-                               float beta1, float beta2, float weightDecay, float eps, bool amsgrad)
+                               const aclTensorList* maxExpAvgSqsRef, const aclTensorList* stateSteps, double lr,
+                               double beta1, double beta2, double weightDecay, double eps, bool amsgrad)
 {
     CHECK_RET(CheckAttr(lr, beta1, beta2, weightDecay, eps, amsgrad, maxExpAvgSqsRef), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckNotNull(paramsRef, grads, expAvgsRef, expAvgSqsRef, stateSteps, maxExpAvgSqsRef),
@@ -280,7 +280,7 @@ aclnnStatus aclnnFusedAdamwGetWorkspaceSize(const aclTensorList* paramsRef, cons
                                             const aclTensorList* expAvgsRef, const aclTensorList* expAvgSqsRef,
                                             const aclTensorList* maxExpAvgSqsRef, const aclTensorList* stateSteps,
                                             const aclTensor* gradScaleOptional, const aclTensor* foundInfOptional,
-                                            float lr, float beta1, float beta2, float weightDecay, float eps,
+                                            double lr, double beta1, double beta2, double weightDecay, double eps,
                                             bool amsgrad, bool maximize, uint64_t* workspaceSize,
                                             aclOpExecutor** executor)
 {
@@ -324,7 +324,8 @@ aclnnStatus aclnnFusedAdamwGetWorkspaceSize(const aclTensorList* paramsRef, cons
 
     auto [paramsOut, expAvgsOut, expAvgSqsOut, maxExpAvgSqsOut] = l0op::FusedAdamw(
         paramsContiguous, gradsContiguous, expAvgsRefContiguous, expAvgSqsRefContiguous, maxExpAvgSqsRefContiguous,
-        stateStepsFloat, gradScaleOptional, foundInfOptional, lr, beta1, beta2, weightDecay, eps, amsgrad, maximize,
+        stateStepsFloat, gradScaleOptional, foundInfOptional, static_cast<float>(lr), static_cast<float>(beta1),
+        static_cast<float>(beta2), static_cast<float>(weightDecay), static_cast<float>(eps), amsgrad, maximize,
         uniqueExecutor.get());
     CHECK_RET(paramsOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(expAvgsOut != nullptr, ACLNN_ERR_INNER_NULLPTR);

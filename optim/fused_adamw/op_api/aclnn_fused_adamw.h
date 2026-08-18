@@ -39,11 +39,11 @@ extern "C" {
  * @param [in] stateSteps: device侧的aclTensorList，迭代次数。数据类型、shape需要与params一致。
  * @param [in] gradScaleOptional: device侧的aclTensor，可选输入，梯度因数。数据类型、shape需要与params一致。
  * @param [in] foundInfOptional: device侧的aclTensor，可选输入，等于1时停止更新。数据类型、shape需要与params一致。
- * @param [in] lr: 学习率，数据类型FLOAT。
- * @param [in] beta1: 一阶矩衰减系数，数据类型FLOAT。
- * @param [in] beta2: 二阶矩衰减系数，数据类型FLOAT。
- * @param [in] weightDecay: 权重衰减系数，数据类型FLOAT。
- * @param [in] eps: 防止除数为0，数据类型FLOAT。
+ * @param [in] lr: 学习率，数据类型DOUBLE。
+ * @param [in] beta1: 一阶矩衰减系数，数据类型DOUBLE。
+ * @param [in] beta2: 二阶矩衰减系数，数据类型DOUBLE。
+ * @param [in] weightDecay: 权重衰减系数，数据类型DOUBLE。
+ * @param [in] eps: 防止除数为0，数据类型DOUBLE。
  * @param [in] amsgrad: 是否使用算法的AMSGrad变量，数据类型BOOL。
  * @param [in] maximize: 是否最大化参数，数据类型BOOL。
  * @param [out] workspaceSize: 返回用户在device侧申请的workspace大小。
@@ -53,8 +53,8 @@ extern "C" {
 ACLNN_API aclnnStatus aclnnFusedAdamwGetWorkspaceSize(
     const aclTensorList* paramsRef, const aclTensorList* grads, const aclTensorList* expAvgsRef,
     const aclTensorList* expAvgSqsRef, const aclTensorList* maxExpAvgSqsRef, const aclTensorList* stateSteps,
-    const aclTensor* gradScaleOptional, const aclTensor* foundInfOptional, float lr, float beta1, float beta2,
-    float weightDecay, float eps, bool amsgrad, bool maximize, uint64_t* workspaceSize, aclOpExecutor** executor);
+    const aclTensor* gradScaleOptional, const aclTensor* foundInfOptional, double lr, double beta1, double beta2,
+    double weightDecay, double eps, bool amsgrad, bool maximize, uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnFusedAdamw的第二段接口，用于执行计算。
