@@ -419,8 +419,10 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
 
     if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
         if ASCEND_IS_AIC_SCALAR {
-            // TQue→TBuf: bl1Pbuffer个buffer合并为单个TBuf，用offset管理pingpong
-            self->ctx.pipe_.InitBuffer(self->ctx.l1bTbuf_, bMatrixByteSize * self->ctx.tiling_->bl1Pbuffer);
+            self->ctx.pipe_.InitBuffer(self->ctx.b1UbPing_, bMatrixByteSize);
+            if (self->ctx.tiling_->bl1Pbuffer > 1) {
+                self->ctx.pipe_.InitBuffer(self->ctx.b1UbPong_, bMatrixByteSize);
+            }
         }
     } else {
         self->ctx.pipe_.InitBuffer(self->ctx.b1UbPing_, bMatrixByteSize);
@@ -430,10 +432,12 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
     }
 
     if ASCEND_IS_AIC_SCALAR {
-        // TQue→TBuf: al1Pbuffer个buffer合并为单个TBuf，用offset管理pingpong
-        self->ctx.pipe_.InitBuffer(self->ctx.l1aTbuf_, aMatrixByteSize * self->ctx.tiling_->al1Pbuffer);
-        self->ctx.l1aPingPongAddr_ = aMatrixByteSize / sizeof(typename Intf::SrcAT);
-        self->ctx.l1bPingPongAddr_ = bMatrixByteSize / sizeof(typename Intf::SrcBT);
+        self->ctx.pipe_.InitBuffer(self->ctx.a1UbPing_, aMatrixByteSize);
+        if (self->ctx.tiling_->al1Pbuffer > 1) {
+            self->ctx.pipe_.InitBuffer(self->ctx.a1UbPong_, aMatrixByteSize);
+        }
+        self->ctx.a1PingPongFlag_ = true;
+        self->ctx.b1PingPongFlag_ = true;
         self->ctx.pipe_.InitBuffer(self->ctx.l0cBuf_, TOTAL_L0C_SIZE);
         self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
         self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
@@ -446,10 +450,16 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
             SetFlag<HardEvent::FIX_M>(static_cast<event_t>(!self->ctx.l0cPingPongFlag_));
         }
-        // TQue→TBuf: 初始设置 MTE1_MTE2 flag，表示 L1A/L1B buffer 空闲可写（第一轮 MTE2 不需等待）
-        SetFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(0));
-        if (self->ctx.tiling_->al1Pbuffer > 1 || self->ctx.tiling_->bl1Pbuffer > 1) {
-            SetFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(1));
+        // TQue→TBuf: 初始设置 MTE1_MTE2 flag，确保首次 producer 的 Wait 不会死锁
+        SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PING);
+        if (self->ctx.tiling_->al1Pbuffer > 1) {
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PONG);
+        }
+        if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PING);
+            if (self->ctx.tiling_->bl1Pbuffer > 1) {
+                SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PONG);
+            }
         }
     }
 
@@ -460,7 +470,14 @@ template <class Intf>
 static __aicore__ inline void FreeFullLoadL1Tensor(Intf* self)
 {
     if ASCEND_IS_AIC_SCALAR {
-        // TQue→TBuf: 全载场景无需FreeTensor，buffer手动管理
+        if (self->ctx.isB1FullLoadFlag_ && self->ctx.isFreeB1_ && !self->ctx.isLoadB1_) {
+            SetFlag<HardEvent::MTE1_MTE2>(self->ctx.curB1EventId_);
+            self->ctx.isLoadB1_ = true;
+        }
+        if (self->ctx.isA1FullLoadFlag_ && self->ctx.isFreeA1_ && !self->ctx.isLoadA1_) {
+            SetFlag<HardEvent::MTE1_MTE2>(self->ctx.curA1EventId_);
+            self->ctx.isLoadA1_ = true;
+        }
     }
 }
 
@@ -946,6 +963,8 @@ static __aicore__ inline void InitFirstIterState(Intf* self)
     self->ctx.isFirstIter_ = false;
     self->ctx.isLoadA1_ = true;
     self->ctx.isFreeA1_ = false;
+    self->ctx.a1PingPongFlag_ = true;
+    self->ctx.b1PingPongFlag_ = true;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         self->ctx.rearrangeHIndex_ = 0;
         self->ctx.rearrangeWIndex_ = 0;
@@ -1196,14 +1215,7 @@ struct End {
     {
         CrossCoreWaitTailForMix<Intf>(self);
 
-        // TQue→TBuf: l1aTbuf_/l1bTbuf_ 无需 FreeAllEvent；
-        // 但需清理最后一个M迭代ComputeL0A/ComputeL0B残留的SetFlag<MTE1_MTE2>（无对应WaitFlag）
-        {
-            WaitFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(0));
-            if (self->ctx.tiling_->al1Pbuffer > 1 || self->ctx.tiling_->bl1Pbuffer > 1) {
-                WaitFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(1));
-            }
-        }
+        // TQue→TBuf: l1aTbuf_/l1bTbuf_ 无需 FreeAllEvent
 
         // TQue→TBuf: l0cBuf_ 无需 FreeAllEvent；等待最后一次 FIX 完成即可
         // cl0Pbuffer>1时FreeTensorC1Buf会翻转flag，需等待两个event确保都完成

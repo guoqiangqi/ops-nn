@@ -30,16 +30,18 @@ using TypeFalse = struct {
     __uint128_t _[1024];
 };
 
-static __aicore__ inline void CalcL0KIdx(uint32_t& l0aKIdx, uint32_t& l0bKIdx, uint32_t curStepKa, uint32_t curStepKb)
+static __aicore__ inline void CalcL0KIdx(uint32_t& l0aKIdx, uint32_t& l0bKIdx, uint32_t curStepKa, uint32_t curStepKb,
+                                         bool& a1PingPongFlag, bool& b1PingPongFlag)
 {
-    // 用局部变量更新取代频繁的除法和取余操作
     if (unlikely(l0aKIdx + 1 == curStepKa)) {
         l0aKIdx = 0;
+        a1PingPongFlag = !a1PingPongFlag;
     } else {
         ++l0aKIdx;
     }
     if (unlikely(l0bKIdx + 1 == curStepKb)) {
         l0bKIdx = 0;
+        b1PingPongFlag = !b1PingPongFlag;
     } else {
         ++l0bKIdx;
     }
@@ -99,8 +101,11 @@ static __aicore__ inline void ComputeL1APreLoad(Intf* self, uint64_t kIdx, int64
     if (self->ctx.tiling_->al1Pbuffer <= 1) {
         return;
     }
+    // Preload 加载下一周期的 buffer，临时翻转 flag
+    self->ctx.a1PingPongFlag_ = !self->ctx.a1PingPongFlag_;
     Convolution3DBackpropFunc::LoadToA1<Intf, typename Intf::SrcAT, ksCoutFullLoad>(self, self->ctx.curStepKa_ + kIdx,
                                                                                     curDoutIdx, l0aKIdx == 0);
+    self->ctx.a1PingPongFlag_ = !self->ctx.a1PingPongFlag_;
 }
 
 template <class Intf, bool ksCoutFullLoad>
@@ -109,8 +114,11 @@ static __aicore__ inline void ComputeL1BPreLoad(Intf* self, uint64_t kIdx, int64
     if (self->ctx.tiling_->bl1Pbuffer <= 1) {
         return;
     }
+    // Preload 加载下一周期的 buffer，临时翻转 flag
+    self->ctx.b1PingPongFlag_ = !self->ctx.b1PingPongFlag_;
     Convolution3DBackpropFunc::LoadToB1<Intf, typename Intf::SrcBT, ksCoutFullLoad>(self, self->ctx.curStepKb_ + kIdx,
                                                                                     curKdIdx, l0bKIdx == 0);
+    self->ctx.b1PingPongFlag_ = !self->ctx.b1PingPongFlag_;
 }
 
 template <class Intf>
@@ -127,21 +135,15 @@ static __aicore__ inline void ComputeL0AForKernelSplit(Intf* self, uint32_t l0aK
                                                        uint32_t curStepKa, LocalTensor<typename Intf::SrcAT>& l0a,
                                                        uint64_t kIdx)
 {
-    // TQue→TBuf: 用和LoadToA1相同的kIdx/stepKa计算bufIdx，保证生产消费匹配同一buffer
-    uint32_t a1BufIdx = 0;
-    if (self->ctx.tiling_->al1Pbuffer > 1) {
-        a1BufIdx = (kIdx / self->ctx.tiling_->stepKa) & 1;
-    }
-    uint32_t a1Offset = a1BufIdx * self->ctx.l1aPingPongAddr_;
-    event_t a1EventId = static_cast<event_t>(a1BufIdx);
+    bool a1Flag = self->ctx.a1PingPongFlag_;
+    event_t a1EventId = GetA1EventIdByFlag(a1Flag);
 
     if (unlikely(l0aKIdx == 0 &&
                  (!self->ctx.isA1FullLoadFlag_ || (self->ctx.isA1FullLoadFlag_ && self->ctx.isLoadA1_)))) {
         self->ctx.isLoadA1_ = false;
-        // TQue→TBuf: DeQue → WaitFlag<MTE2_MTE1>，等待生产端 EnQue
         WaitFlag<HardEvent::MTE2_MTE1>(a1EventId);
-        LocalTensor<typename Intf::SrcAT> l1aBase = self->ctx.l1aTbuf_.template Get<typename Intf::SrcAT>();
-        self->ctx.cacheA1Buf_ = l1aBase[a1Offset];
+        self->ctx.cacheA1Buf_ = GetA1TbufByFlag<Intf>(self, a1Flag);
+        self->ctx.curA1EventId_ = a1EventId;
     }
 
     LoadToA2<Intf>(self, self->ctx.cacheA1Buf_, l0a);
@@ -149,7 +151,6 @@ static __aicore__ inline void ComputeL0AForKernelSplit(Intf* self, uint32_t l0aK
     if ((l0aKIdx == curStepKa - 1) &&
         (!self->ctx.isA1FullLoadFlag_ || (self->ctx.isA1FullLoadFlag_ && self->ctx.isFreeA1_))) {
         self->ctx.isLoadA1_ = true;
-        // TQue→TBuf: FreeTensor → SetFlag<MTE1_MTE2>，通知生产端 buffer 可重用
         SetFlag<HardEvent::MTE1_MTE2>(a1EventId);
     }
 }
@@ -158,25 +159,18 @@ template <class Intf>
 static __aicore__ inline void ComputeL0A(Intf* self, uint32_t l0aKIdx, uint32_t curStepKa,
                                          LocalTensor<typename Intf::SrcAT>& l0a, uint64_t kIdx)
 {
-    // TQue→TBuf: 用和LoadToA1相同的kIdx/stepKa计算bufIdx，保证生产消费匹配同一buffer
-    uint32_t a1BufIdx = 0;
-    if (self->ctx.tiling_->al1Pbuffer > 1) {
-        a1BufIdx = (kIdx / self->ctx.tiling_->stepKa) & 1;
-    }
-    uint32_t a1Offset = a1BufIdx * self->ctx.l1aPingPongAddr_;
-    event_t a1EventId = static_cast<event_t>(a1BufIdx);
+    bool a1Flag = self->ctx.a1PingPongFlag_;
+    event_t a1EventId = GetA1EventIdByFlag(a1Flag);
 
     if (unlikely(l0aKIdx == 0)) {
-        // TQue→TBuf: DeQue → WaitFlag<MTE2_MTE1>
         WaitFlag<HardEvent::MTE2_MTE1>(a1EventId);
-        LocalTensor<typename Intf::SrcAT> l1aBase = self->ctx.l1aTbuf_.template Get<typename Intf::SrcAT>();
-        self->ctx.cacheA1Buf_ = l1aBase[a1Offset];
+        self->ctx.cacheA1Buf_ = GetA1TbufByFlag<Intf>(self, a1Flag);
+        self->ctx.curA1EventId_ = a1EventId;
     }
 
     LoadToA2<Intf>(self, self->ctx.cacheA1Buf_, l0a);
 
     if (l0aKIdx == curStepKa - 1) {
-        // TQue→TBuf: FreeTensor → SetFlag<MTE1_MTE2>
         SetFlag<HardEvent::MTE1_MTE2>(a1EventId);
     }
 }
@@ -185,21 +179,15 @@ template <class Intf, bool hasBias, bool ksCoutFullLoad>
 static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx, uint32_t curStepKb,
                                                     LocalTensor<typename Intf::SrcBT>& l0b, uint64_t kIdx)
 {
-    // TQue→TBuf: 用和LoadGmDataToB1相同的kIdx/stepKb计算bufIdx，保证生产消费匹配同一buffer
-    uint32_t b1BufIdx = 0;
-    if (self->ctx.tiling_->bl1Pbuffer > 1) {
-        b1BufIdx = (kIdx / self->ctx.tiling_->stepKb) & 1;
-    }
-    uint32_t b1Offset = b1BufIdx * self->ctx.l1bPingPongAddr_;
-    event_t b1EventId = static_cast<event_t>(b1BufIdx);
+    bool b1Flag = self->ctx.b1PingPongFlag_;
+    event_t b1EventId = GetB1EventIdByFlag(b1Flag);
 
     if (unlikely(l0bKIdx == 0 &&
                  (!self->ctx.isB1FullLoadFlag_ || (self->ctx.isB1FullLoadFlag_ && self->ctx.isLoadB1_)))) {
         self->ctx.isLoadB1_ = false;
-        // TQue→TBuf: DeQue → WaitFlag<MTE2_MTE1>，等待生产端 EnQue
         WaitFlag<HardEvent::MTE2_MTE1>(b1EventId);
-        LocalTensor<typename Intf::SrcBT> l1bBase = self->ctx.l1bTbuf_.template Get<typename Intf::SrcBT>();
-        self->ctx.cacheB1Buf_ = l1bBase[b1Offset];
+        self->ctx.cacheB1Buf_ = GetB1TbufByFlag<Intf>(self, b1Flag);
+        self->ctx.curB1EventId_ = b1EventId;
     }
 
     LoadToB2<Intf, ksCoutFullLoad>(self, self->ctx.cacheB1Buf_, l0bKIdx, l0b);
@@ -207,7 +195,6 @@ static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx
     if ((l0bKIdx == curStepKb - 1) &&
         (!self->ctx.isB1FullLoadFlag_ || (self->ctx.isB1FullLoadFlag_ && self->ctx.isFreeB1_))) {
         self->ctx.isLoadB1_ = true;
-        // TQue→TBuf: FreeTensor → SetFlag<MTE1_MTE2>，通知生产端 buffer 可重用
         SetFlag<HardEvent::MTE1_MTE2>(b1EventId);
     }
 }
@@ -310,7 +297,7 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
 
             l0PingPongFlag ^= enableL0PingPong;
         }
-        CalcL0KIdx(l0aKIdx, l0bKIdx, curStepKa, curStepKb);
+        CalcL0KIdx(l0aKIdx, l0bKIdx, curStepKa, curStepKb, self->ctx.a1PingPongFlag_, self->ctx.b1PingPongFlag_);
     }
 }
 

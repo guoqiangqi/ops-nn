@@ -429,19 +429,13 @@ __aicore__ inline void LoadGmDataToB1DHWCN2NzTranspose(Intf* self, uint32_t curC
 template <class Intf, class src1_T, bool ksCoutFullLoad>
 __aicore__ inline void LoadGmDataToB1(Intf* self, uint32_t kIdx, uint32_t curDkIdx)
 {
-    // TQue→TBuf: 确定当前 ping-pong buffer 索引
-    uint32_t b1BufIdx = 0;
-    if (self->ctx.tiling_->bl1Pbuffer > 1) {
-        b1BufIdx = (kIdx / self->ctx.tiling_->stepKb) & 1;
-    }
-    uint32_t b1PingPongOffset = b1BufIdx * self->ctx.l1bPingPongAddr_;
-    event_t b1EventId = static_cast<event_t>(b1BufIdx);
+    bool b1Flag = self->ctx.b1PingPongFlag_;
+    event_t b1EventId = GetB1EventIdByFlag(b1Flag);
 
-    // TQue→TBuf: AllocTensor → WaitFlag<MTE1_MTE2>，等待上一轮消费端 FreeTensor 释放 buffer
+    // TQue→TBuf: AllocTensor → Wait<MTE1_MTE2>，等待上一轮消费端 FreeTensor 释放 buffer
     WaitFlag<HardEvent::MTE1_MTE2>(b1EventId);
 
-    LocalTensor<typename Intf::SrcBT> l1bBase = self->ctx.l1bTbuf_.template Get<typename Intf::SrcBT>();
-    LocalTensor<typename Intf::SrcBT> useB1Buf = l1bBase[b1PingPongOffset];
+    LocalTensor<typename Intf::SrcBT> useB1Buf = GetB1TbufByFlag<Intf>(self, b1Flag);
 
     uint32_t curCinIdx = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
     uint32_t curCinSize = CalcCurCinSizeB1(self, curCinIdx);

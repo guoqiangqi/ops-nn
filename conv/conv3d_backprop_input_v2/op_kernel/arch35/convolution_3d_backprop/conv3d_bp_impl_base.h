@@ -73,10 +73,14 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, tailM_);
         DEFINE_STUCT_FIELD(uint32_t, tailN_);
         DEFINE_STUCT_FIELD(uint32_t, tailK_);
-        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l1aTbuf_, TPosition::A1); // TQue→TBuf, 有Preload时pingpong由offset管理
-        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l1bTbuf_, TPosition::B1);
-        DEFINE_STUCT_FIELD(uint32_t, l1aPingPongAddr_); // A1 pingpong半区偏移
-        DEFINE_STUCT_FIELD(uint32_t, l1bPingPongAddr_); // B1 pingpong半区偏移
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, a1UbPing_, TPosition::A1);
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, a1UbPong_, TPosition::A1);
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, b1UbPing_, TPosition::B1);
+        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, b1UbPong_, TPosition::B1);
+        DEFINE_STUCT_FIELD(event_t, curA1EventId_);
+        DEFINE_STUCT_FIELD(event_t, curB1EventId_);
+        DEFINE_STUCT_FIELD(bool, a1PingPongFlag_);
+        DEFINE_STUCT_FIELD(bool, b1PingPongFlag_);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, l0cBuf_, TPosition::CO1);
         DEFINE_STUCT_FIELD(uint8_t, l0cPingPongFlag_);
         DEFINE_STUCT_FIELD(uint32_t, l0cPingPongAddr_);
@@ -180,8 +184,6 @@ public:
         DEFINE_STUCT_FIELD(GlobalTensor<float>, l0cOutGm_); // tmp workspace to store result data with fp32
         DEFINE_STUCT_FIELD(GlobalTensor<typename Intf::DstT>, l0cOutWorkspace_); // tmp workspace for kernel split
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || __DAV_35_FAMILY__
-        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, b1UbPing_, TPosition::B1);
-        DEFINE_STUCT_TEMPLATE_FIELD(TBuf, b1UbPong_, TPosition::B1);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, vecBuf_, TPosition::VECIN);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, ndVecBuf_, TPosition::VECIN);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, nzVecBuf_, TPosition::VECOUT);
