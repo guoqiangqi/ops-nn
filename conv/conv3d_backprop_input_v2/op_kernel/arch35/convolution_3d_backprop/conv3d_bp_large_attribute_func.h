@@ -66,13 +66,10 @@ static __aicore__ inline void ComputeForTilingHkWk(Intf* self, LocalTensor<typen
     const uint64_t hoExpand = self->ctx.hoExpand_;
     const uint64_t curDkIdx = self->ctx.curDkIdx_;
     const uint64_t singleIterateDk = tiling->singleIterateDk;
-    const int64_t wkIter = [&] {
-        if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK) {
-            return static_cast<int64_t>(1);
-        } else {
-            return static_cast<int64_t>(tiling->wk);
-        }
-    }();
+    int64_t wkIter = static_cast<int64_t>(tiling->wk);
+    if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK) {
+        wkIter = 1;
+    }
 
     bool isFirstDHWk = true;
     int32_t curHoIdx = self->ctx.curHoIdx_;

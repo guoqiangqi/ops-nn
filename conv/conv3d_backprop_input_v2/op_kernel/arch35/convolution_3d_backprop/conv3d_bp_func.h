@@ -583,13 +583,10 @@ template <class Intf>
 static __aicore__ inline void UpdateCurHoSize(Intf* self)
 {
     const auto* tiling = self->ctx.tiling_;
-    const uint32_t curWi = [&] {
-        if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-            return self->ctx.splitWi_;
-        } else {
-            return tiling->wi;
-        }
-    }();
+    uint32_t curWi = tiling->wi;
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
+        curWi = self->ctx.splitWi_;
+    }
 
     uint64_t curMIdx = self->ctx.curMStartIdx_ + self->ctx.curMIdx_ * tiling->baseM;
     uint32_t curHiIdx = curMIdx / curWi;
