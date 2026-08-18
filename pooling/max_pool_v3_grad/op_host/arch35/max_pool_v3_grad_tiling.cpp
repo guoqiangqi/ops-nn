@@ -202,6 +202,7 @@ static void ComputePoolParams(int64_t H, int64_t W, int64_t kh, int64_t kw, int6
 
 static ge::graphStatus MaxPoolV3GradTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context, "Enter TilingMaxPoolV3Grad");
     // 1. 获取平台信息
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
