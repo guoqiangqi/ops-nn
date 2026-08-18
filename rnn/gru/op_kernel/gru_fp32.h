@@ -67,6 +67,8 @@ public:
 
     __aicore__ inline void Process()
     {
+        this->PrefillInitHGmOut();
+
         //  计算input的matmul
         this->ProcessInputMM();
         SyncAll();
@@ -321,6 +323,49 @@ private:
         }
     }
 
+    __aicore__ inline void PrefillInitHGmOut()
+    {
+        if (this->tiling->direction != 1 || this->tiling->isSeqLength == 0) {
+            return;
+        }
+        int64_t rows = this->tiling->batch;
+        int64_t launchCore = (this->tiling->usedCoreNum + 1) / 2;
+        if (launchCore <= 0) {
+            return;
+        }
+        int64_t rowsPerCore = this->Ceil(rows, launchCore);
+        int64_t startRow = GetBlockIdx() * rowsPerCore;
+        if (startRow >= rows) {
+            return;
+        }
+        int64_t endRow = (startRow + rowsPerCore > rows) ? rows : startRow + rowsPerCore;
+
+        int64_t nBlk = this->Ceil(this->tiling->hiddenSize, this->tiling->baseN);
+        //  initHGm [numDir*layer, batch, hidden] -> 单层单向下，batch步长 batch*hiddenSize
+        int64_t initHGmBatchStride = this->tiling->batch * this->tiling->hiddenSize;
+        for (int64_t r = startRow; r < endRow; ++r) {
+            for (int64_t nb = 0; nb < nBlk; ++nb) {
+                int64_t allStartN = nb * this->tiling->baseN;
+                int64_t calcN = (allStartN + this->tiling->baseN > this->tiling->hiddenSize) ?
+                                (this->tiling->hiddenSize - allStartN) :
+                                this->tiling->baseN;
+                int64_t offset = r * this->tiling->hiddenSize + allStartN;
+                if (this->tiling->isInith == 1) {
+                    //  有初始隐态：从init_h拷贝到outHGm
+                    this->CopyFormHGm(this->ubLocal1, this->inputGm.initHGm, offset, 1, calcN, initHGmBatchStride);
+                    PipeBarrier<PIPE_ALL>();
+                } else {
+                    //  无初始隐态：置0
+                    int64_t alignedCalcN = this->Ceil(calcN, this->calBlockSize) * this->calBlockSize;
+                    Duplicate(this->ubLocal1, 0.0f, alignedCalcN);
+                    PipeBarrier<PIPE_V>();
+                }
+
+                this->CopyToOutput(this->outputGm.outHGm, this->ubLocal1, offset, 1, calcN, this->tiling->hiddenSize);
+                PipeBarrier<PIPE_ALL>();
+            }
+        }
+    }
     __aicore__ inline void ProcessInputMM()
     {
         if (GetBlockIdx() < this->inputMMTiling.usedCoreNum) {
