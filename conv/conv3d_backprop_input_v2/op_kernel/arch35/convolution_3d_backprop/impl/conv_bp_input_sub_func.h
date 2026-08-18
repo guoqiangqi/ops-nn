@@ -82,7 +82,6 @@ static __aicore__ inline void MmadLocal(Intf* self, const LocalTensor<typename I
             self->ctx.mmad_.cmatrixSource = 1;  // 第一次mmad，cmatrix值从BT buffer获取
             uint64_t biasOffset = self->ctx.tiling_->isBiasFullLoad ? (self->ctx.curNIdx_ * self->ctx.tiling_->baseN) :
                                                                       0;
-            WaitFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);
             Mmad(l0c, l0a, l0b, self->ctx.biasBTBuf_[biasOffset], self->ctx.mmad_);
             self->ctx.mmad_.cmatrixSource = 0; // 后续值从l0c读取
             self->ctx.computeBiasOnce_ = true;
@@ -221,6 +220,7 @@ __aicore__ inline void FullLoadBias(Intf* self)
 #endif
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
     SetFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);
+    WaitFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);
     self->ctx.biasBTBuf_ = useBT;
 }
 
@@ -255,6 +255,7 @@ __aicore__ inline void LoadBiasToBT(Intf* self)
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
     SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
     SetFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);
+    WaitFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);
     self->ctx.biasBTBuf_ = useBT;
 }
 
