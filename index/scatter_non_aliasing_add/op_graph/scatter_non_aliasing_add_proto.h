@@ -27,7 +27,7 @@ namespace ge {
  *@par Inputs:
  *Three inputs, including:
  * @li x: A ND Tensor. Must be one of the following types: float32, float16, int32.
- * @li indices: A ND Tensor. Must be one of the following types: int32, int64.
+ * @li indices: A ND Tensor with rank greater than or equal to 2. Must be one of the following types: int32, int64.
  * @li updates: A ND Tensor. Must be one of the following types: float32, float16, int32.
  *@par Outputs:
  *y: A ND Tensor. Must be one of the following types: float32, float16, int32.
