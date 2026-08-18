@@ -1196,13 +1196,26 @@ struct End {
     {
         CrossCoreWaitTailForMix<Intf>(self);
 
-        // TQue→TBuf: l1aTbuf_/l1bTbuf_ 无需 FreeAllEvent
+        // TQue→TBuf: l1aTbuf_/l1bTbuf_ 无需 FreeAllEvent；
+        // 但需清理最后一个M迭代ComputeL0A/ComputeL0B残留的SetFlag<MTE1_MTE2>（无对应WaitFlag）
+        {
+            WaitFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(0));
+            if (self->ctx.tiling_->al1Pbuffer > 1 || self->ctx.tiling_->bl1Pbuffer > 1) {
+                WaitFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(1));
+            }
+        }
 
         // TQue→TBuf: l0cBuf_ 无需 FreeAllEvent；等待最后一次 FIX 完成即可
+        // cl0Pbuffer>1时FreeTensorC1Buf会翻转flag，需等待两个event确保都完成
         {
-            const event_t l0cEventId = static_cast<event_t>(self->ctx.l0cPingPongFlag_);
-            WaitFlag<HardEvent::FIX_M>(l0cEventId);
-            SetFlag<HardEvent::FIX_M>(l0cEventId);
+            const event_t l0cEventId0 = static_cast<event_t>(0);
+            const event_t l0cEventId1 = static_cast<event_t>(1);
+            WaitFlag<HardEvent::FIX_M>(l0cEventId0);
+            SetFlag<HardEvent::FIX_M>(l0cEventId0);
+            if (self->ctx.tiling_->cl0Pbuffer > 1) {
+                WaitFlag<HardEvent::FIX_M>(l0cEventId1);
+                SetFlag<HardEvent::FIX_M>(l0cEventId1);
+            }
         }
 
         // TQue→TBuf: biasL1Tbuf_/biasBTTbuf_/scaleL1Tbuf_ 无需 FreeAllEvent
