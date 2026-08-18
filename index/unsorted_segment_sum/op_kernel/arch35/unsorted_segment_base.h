@@ -17,6 +17,7 @@
 #define UNSORTED_SEGMENT_SUM_BASE_H
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "unsorted_segment_sum_struct.h"
 #include "op_kernel/platform_util.h"
 #include "op_kernel/math_util.h"
 #include "simt_api/asc_simt.h"
