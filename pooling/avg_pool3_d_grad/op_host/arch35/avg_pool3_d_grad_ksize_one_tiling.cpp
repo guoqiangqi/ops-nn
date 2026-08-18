@@ -38,12 +38,14 @@ void AvgPool3DGradKsizeOneTiling::InitializationVars()
     availableUb_ = static_cast<int64_t>(ubSize - UB_RESERVED_SIZE) / inputData.dtypeSize;
     availableUb_ = availableUb_ / DOUBLE_BUFFER / COEXISTING_QUANTITY;
     availableUb_ -= oneBlockNum_;
-    if (inputData.inputFormat == ge::Format::FORMAT_NCDHW) {
+    if (inputData.inputFormat == ge::Format::FORMAT_NCDHW && inputData.stride[W_DIM] == 1) {
         alignedCol_ = 1;
+        int64_t widthAligned = Ops::Base::CeilAlign(inputData.gradShape[W_DIM], oneBlockNum_);
+        availableUb_ = availableUb_ / widthAligned;
     } else {
         alignedCol_ = Ops::Base::CeilAlign(inputData.channels, oneBlockNum_);
+        availableUb_ = availableUb_ / alignedCol_;
     }
-    availableUb_ = availableUb_ / alignedCol_;
     if (inputData.inputFormat == ge::Format::FORMAT_NDHWC && inputData.channels != 1) {
         dataFormat_ = FORMAT_NDHWC;
     } else {
@@ -74,8 +76,58 @@ ge::graphStatus AvgPool3DGradKsizeOneTiling::DoLibApiTiling() { return ge::GRAPH
 
 void AvgPool3DGradKsizeOneTiling::DoUBTilingSingle()
 {
-    // Iterate over grad (pooled) dimensions: gradShape[D/H/W]
-    // d*h*w full load
+    if (inputData.inputFormat == ge::Format::FORMAT_NCDHW && inputData.stride[W_DIM] == 1) {
+        int64_t wDim = inputData.gradShape[W_DIM];
+        int64_t hDim = inputData.gradShape[H_DIM];
+        int64_t dDim = inputData.gradShape[D_DIM];
+        int64_t wAligned = Ops::Base::CeilAlign(wDim, oneBlockNum_);
+        if (dDim * hDim * wAligned <= availableUb_) {
+            int64_t maxNfactor = availableUb_ / (dDim * hDim * wAligned);
+            ubFactorN_ = std::min(inputData.batches, maxNfactor);
+            outUbFactorD_ = dDim;
+            outUbFactorH_ = hDim;
+            outUbFactorW_ = wDim;
+            nLoop_ = Ops::Base::CeilDiv(inputData.batches, ubFactorN_);
+            dLoop_ = 1;
+            hLoop_ = 1;
+            wLoop_ = 1;
+            return;
+        }
+        if (hDim * wAligned <= availableUb_) {
+            int64_t maxDfactor = availableUb_ / (hDim * wAligned);
+            ubFactorN_ = 1;
+            outUbFactorD_ = std::min(dDim, maxDfactor);
+            outUbFactorH_ = hDim;
+            outUbFactorW_ = wDim;
+            nLoop_ = inputData.batches;
+            dLoop_ = Ops::Base::CeilDiv(dDim, outUbFactorD_);
+            hLoop_ = 1;
+            wLoop_ = 1;
+            return;
+        }
+        if (wAligned <= availableUb_) {
+            int64_t maxHfactor = availableUb_ / wAligned;
+            ubFactorN_ = 1;
+            outUbFactorD_ = 1;
+            outUbFactorH_ = std::min(hDim, maxHfactor);
+            outUbFactorW_ = wDim;
+            nLoop_ = inputData.batches;
+            dLoop_ = dDim;
+            hLoop_ = Ops::Base::CeilDiv(hDim, outUbFactorH_);
+            wLoop_ = 1;
+            return;
+        }
+        ubFactorN_ = 1;
+        outUbFactorD_ = 1;
+        outUbFactorH_ = 1;
+        outUbFactorW_ = (availableUb_ / oneBlockNum_) * oneBlockNum_;
+        nLoop_ = inputData.batches;
+        dLoop_ = dDim;
+        hLoop_ = hDim;
+        wLoop_ = Ops::Base::CeilDiv(wDim, outUbFactorW_);
+        return;
+    }
+    // NDHWC path
     if (inputData.gradShape[D_DIM] * inputData.gradShape[W_DIM] * inputData.gradShape[H_DIM] <= availableUb_) {
         int64_t maxNfactor = availableUb_ /
                              (inputData.gradShape[D_DIM] * inputData.gradShape[W_DIM] * inputData.gradShape[H_DIM]);
@@ -145,8 +197,13 @@ void AvgPool3DGradKsizeOneTiling::DoBlockTiling()
     blockFactor_ = totalLoop / static_cast<int64_t>(coreNum);
     blockTail_ = totalLoop - blockFactor_ * static_cast<int64_t>(coreNum);
     usedCoreNum_ = (blockFactor_ == 0) ? blockTail_ : static_cast<int64_t>(coreNum);
-    inUbSize_ = Ops::Base::CeilAlign(ubFactorN_ * outUbFactorD_ * outUbFactorH_ * outUbFactorW_ * alignedCol_,
-                                     oneBlockNum_);
+    if (inputData.inputFormat == ge::Format::FORMAT_NCDHW && inputData.stride[W_DIM] == 1) {
+        int64_t widthAligned = Ops::Base::CeilAlign(outUbFactorW_, oneBlockNum_);
+        inUbSize_ = Ops::Base::CeilAlign(ubFactorN_ * outUbFactorD_ * outUbFactorH_ * widthAligned, oneBlockNum_);
+    } else {
+        inUbSize_ = Ops::Base::CeilAlign(ubFactorN_ * outUbFactorD_ * outUbFactorH_ * outUbFactorW_ * alignedCol_,
+                                         oneBlockNum_);
+    }
 }
 
 void AvgPool3DGradKsizeOneTiling::CalcDivisor()

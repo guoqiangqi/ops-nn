@@ -74,7 +74,12 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T, IS_NCDHW>::Init(GM_ADDR grads, G
     pipe_->InitBuffer(outputQue_, BUFFER_NUM, tilingData_->inUbSize * sizeof(T));
     pipe_->InitBuffer(zeroBuf_, ZERO_BUF_BYTES);
     if constexpr (IS_NCDHW) {
-        alignedCol_ = 1;
+        if (tilingData_->sW == 1) {
+            alignedCol_ = 1;
+        } else {
+            int64_t ubBlockNum = static_cast<int64_t>(platform::GetUbBlockSize() / sizeof(T));
+            alignedCol_ = ops::CeilAlign(tilingData_->channel, ubBlockNum);
+        }
     } else {
         int64_t ubBlockNum = static_cast<int64_t>(platform::GetUbBlockSize() / sizeof(T));
         alignedCol_ = ops::CeilAlign(tilingData_->channel, ubBlockNum);
@@ -198,7 +203,18 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T, IS_NCDHW>::Process()
                             static_cast<uint32_t>(tilingData_->outUbFactorW);
 
         KsizeOneShapeInfo tileInfo = {n, depths, rows, cols, static_cast<uint32_t>(tilingData_->channel)};
-        uint32_t totalNumAlign = n * depths * rows * cols * static_cast<uint32_t>(alignedCol_);
+        uint32_t totalNumAlign;
+        if constexpr (IS_NCDHW) {
+            if (tilingData_->sW == 1) {
+                int64_t ubBlockNum = static_cast<int64_t>(platform::GetUbBlockSize() / sizeof(T));
+                int64_t widthAligned = ops::CeilAlign(static_cast<int64_t>(cols), ubBlockNum);
+                totalNumAlign = static_cast<uint32_t>(n * depths * rows * static_cast<uint32_t>(widthAligned));
+            } else {
+                totalNumAlign = n * depths * rows * cols * static_cast<uint32_t>(alignedCol_);
+            }
+        } else {
+            totalNumAlign = n * depths * rows * cols * static_cast<uint32_t>(alignedCol_);
+        }
 
         CopyInMultiRows(srcOffset, tileInfo);
         ComputeAvg(totalNumAlign);
@@ -212,22 +228,49 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T, IS_NCDHW>::CopyInMultiRows(int64
 {
     LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
     if constexpr (IS_NCDHW) {
-        MultiCopyLoopInfo<DIGIT_FOUR> loopInfo;
-        loopInfo.loopSize[ZERO] = inputInfo.width;
-        loopInfo.loopSize[DIGIT_ONE] = inputInfo.height;
-        loopInfo.loopSize[DIGIT_TWO] = inputInfo.depth;
-        loopInfo.loopSize[DIGIT_THREE] = inputInfo.n;
-        loopInfo.loopSrcStride[ZERO] = 1;
-        loopInfo.loopSrcStride[DIGIT_ONE] = tilingData_->wInDim;
-        loopInfo.loopSrcStride[DIGIT_TWO] = tilingData_->hInDim * tilingData_->wInDim;
-        loopInfo.loopSrcStride[DIGIT_THREE] = tilingData_->dInDim * tilingData_->hInDim * tilingData_->wInDim;
-        loopInfo.loopDstStride[ZERO] = alignedCol_;
-        loopInfo.loopDstStride[DIGIT_ONE] = inputInfo.width * alignedCol_;
-        loopInfo.loopDstStride[DIGIT_TWO] = inputInfo.width * inputInfo.height * alignedCol_;
-        loopInfo.loopDstStride[DIGIT_THREE] = inputInfo.width * inputInfo.height * inputInfo.depth * alignedCol_;
-        static constexpr MultiCopyConfig config = {false};
-        MultiCopyParams<T, DIGIT_FOUR> paramsMain = {loopInfo};
-        DataCopy<T, DIGIT_FOUR, config>(xLocal, gradGm_[offset], paramsMain);
+        if (tilingData_->sW == 1) {
+            int64_t ubBlockNum = static_cast<int64_t>(platform::GetUbBlockSize() / sizeof(T));
+            int64_t widthAligned = ops::CeilAlign(static_cast<int64_t>(inputInfo.width), ubBlockNum);
+            int64_t srcHStride = tilingData_->wInDim;
+            int64_t srcDStride = tilingData_->hInDim * tilingData_->wInDim;
+            int64_t srcNStride = tilingData_->dInDim * tilingData_->hInDim * tilingData_->wInDim;
+            int64_t dstDStride = static_cast<int64_t>(inputInfo.height) * widthAligned;
+            int64_t dstNStride = static_cast<int64_t>(inputInfo.depth) * dstDStride;
+            for (uint32_t nIdx = 0; nIdx < inputInfo.n; nIdx++) {
+                for (uint32_t dIdx = 0; dIdx < inputInfo.depth; dIdx++) {
+                    for (uint32_t hIdx = 0; hIdx < inputInfo.height; hIdx++) {
+                        DataCopyExtParams extParams;
+                        extParams.blockCount = 1;
+                        extParams.blockLen = static_cast<uint32_t>(inputInfo.width * sizeof(T));
+                        extParams.srcStride = 0;
+                        extParams.dstStride = 0;
+                        extParams.rsv = 0;
+                        int64_t srcOff = offset + nIdx * srcNStride + dIdx * srcDStride + hIdx * srcHStride;
+                        int64_t dstOff = static_cast<int64_t>(nIdx) * dstNStride +
+                                         static_cast<int64_t>(dIdx) * dstDStride +
+                                         static_cast<int64_t>(hIdx) * widthAligned;
+                        DataCopyPad<T>(xLocal[dstOff], gradGm_[srcOff], extParams);
+                    }
+                }
+            }
+        } else {
+            MultiCopyLoopInfo<DIGIT_FOUR> loopInfo;
+            loopInfo.loopSize[ZERO] = inputInfo.width;
+            loopInfo.loopSize[DIGIT_ONE] = inputInfo.height;
+            loopInfo.loopSize[DIGIT_TWO] = inputInfo.depth;
+            loopInfo.loopSize[DIGIT_THREE] = inputInfo.n;
+            loopInfo.loopSrcStride[ZERO] = 1;
+            loopInfo.loopSrcStride[DIGIT_ONE] = tilingData_->wInDim;
+            loopInfo.loopSrcStride[DIGIT_TWO] = tilingData_->hInDim * tilingData_->wInDim;
+            loopInfo.loopSrcStride[DIGIT_THREE] = tilingData_->dInDim * tilingData_->hInDim * tilingData_->wInDim;
+            loopInfo.loopDstStride[ZERO] = alignedCol_;
+            loopInfo.loopDstStride[DIGIT_ONE] = inputInfo.width * alignedCol_;
+            loopInfo.loopDstStride[DIGIT_TWO] = inputInfo.width * inputInfo.height * alignedCol_;
+            loopInfo.loopDstStride[DIGIT_THREE] = inputInfo.width * inputInfo.height * inputInfo.depth * alignedCol_;
+            static constexpr MultiCopyConfig config = {false};
+            MultiCopyParams<T, DIGIT_FOUR> paramsMain = {loopInfo};
+            DataCopy<T, DIGIT_FOUR, config>(xLocal, gradGm_[offset], paramsMain);
+        }
     } else {
         MultiCopyLoopInfo<DIGIT_FIVE> loopInfo;
         loopInfo.loopSize[ZERO] = inputInfo.channel;
@@ -270,9 +313,26 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T, IS_NCDHW>::CopyOutStrided(int64_
     int64_t dPlaneOut = hOutDim * wOutDim * channel;
     int64_t hRowOut = wOutDim * channel;
 
-    int64_t nPlaneUb = tileInfo.depth * tileInfo.height * tileInfo.width * alignedCol_;
-    int64_t dPlaneUb = tileInfo.height * tileInfo.width * alignedCol_;
-    int64_t hRowUb = tileInfo.width * alignedCol_;
+    int64_t nPlaneUb;
+    int64_t dPlaneUb;
+    int64_t hRowUb;
+    if constexpr (IS_NCDHW) {
+        if (sW == 1) {
+            int64_t ubBlockNum = static_cast<int64_t>(platform::GetUbBlockSize() / sizeof(T));
+            int64_t widthAligned = ops::CeilAlign(static_cast<int64_t>(tileInfo.width), ubBlockNum);
+            hRowUb = widthAligned;
+            dPlaneUb = static_cast<int64_t>(tileInfo.height) * widthAligned;
+            nPlaneUb = static_cast<int64_t>(tileInfo.depth) * dPlaneUb;
+        } else {
+            hRowUb = tileInfo.width * alignedCol_;
+            dPlaneUb = tileInfo.height * hRowUb;
+            nPlaneUb = tileInfo.depth * dPlaneUb;
+        }
+    } else {
+        hRowUb = tileInfo.width * alignedCol_;
+        dPlaneUb = tileInfo.height * hRowUb;
+        nPlaneUb = tileInfo.depth * dPlaneUb;
+    }
 
     for (uint32_t n = 0; n < tileInfo.n; n++) {
         int64_t nDst = baseOffset + n * nPlaneOut;
@@ -296,11 +356,11 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T, IS_NCDHW>::CopyOutStrided(int64_
                         for (uint32_t w = 0; w < tileInfo.width; w++) {
                             DataCopyExtParams extParams;
                             extParams.blockCount = 1;
-                            extParams.blockLen = static_cast<uint32_t>(sizeof(T));
+                            extParams.blockLen = static_cast<uint32_t>(channel * sizeof(T));
                             extParams.srcStride = 0;
                             extParams.dstStride = 0;
                             extParams.rsv = 0;
-                            DataCopyPad<T>(yGm_[hDst + w * sW], yLocal[hSrc + w], extParams);
+                            DataCopyPad<T>(yGm_[hDst + w * sW * channel], yLocal[hSrc + w * alignedCol_], extParams);
                         }
                     }
                 } else {
