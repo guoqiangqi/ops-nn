@@ -19,7 +19,6 @@
 #include "blaze/gemm/block/block_mmad_qbmm_mx.h"
 #include "blaze/gemm/kernel/kernel_qbmm_mx_without_batch.h"
 
-using namespace Blaze::Gemm;
 template <class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout,
           uint64_t FULL_LOAD_MODE = 0>
 __aicore__ inline void QbmmMxWithoutBatchTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR scale, GM_ADDR bias,
@@ -30,14 +29,15 @@ __aicore__ inline void QbmmMxWithoutBatchTensorApiKernel(GM_ADDR aGM, GM_ADDR bG
     using BiasType = float;
     using OutType = C_TYPE;
 
-    using BlockEpilogue = Block::BlockEpilogueEmpty;
+    using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueEmpty;
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
-    using BlockScheduler = Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, aLayout, bLayout,
-                                                                   AType>;
+    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, aLayout,
+                                                                                bLayout, AType>;
 
-    using DispatchPolicy = MatmulWithScaleMx<FULL_LOAD_MODE, false, KernelMmadWithScaleMxWithoutBatch>;
-    using BlockMmad = Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, OutType, cLayout, BiasType,
-                                       cLayout>;
+    using DispatchPolicy = Blaze::Gemm::MatmulWithScaleMx<FULL_LOAD_MODE, false,
+                                                          Blaze::Gemm::KernelMmadWithScaleMxWithoutBatch>;
+    using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, OutType, cLayout,
+                                                    BiasType, cLayout>;
 
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
@@ -48,11 +48,10 @@ __aicore__ inline void QbmmMxWithoutBatchTensorApiKernel(GM_ADDR aGM, GM_ADDR bG
     MatmulKernel{}(
         Params{{quantBmmTilingData.m, quantBmmTilingData.n, quantBmmTilingData.k, 1L},
                {aGM, bGM, cGM, bias, perTokenScale, scale},
-               {static_cast<uint32_t>(quantBmmTilingData.stepKb) * quantBmmTilingData.baseK,
-                quantBmmTilingData.scaleKL1, quantBmmTilingData.nBufferNum},
+               {quantBmmTilingData.kBL1, quantBmmTilingData.scaleKL1, quantBmmTilingData.nBufferNum},
                {quantBmmTilingData.baseM, quantBmmTilingData.baseN, quantBmmTilingData.mTailTile,
                 quantBmmTilingData.nTailTile, quantBmmTilingData.mBaseTailSplitCnt,
                 quantBmmTilingData.nBaseTailSplitCnt, quantBmmTilingData.mTailMain, quantBmmTilingData.nTailMain},
                {quantBmmTilingData.baseM, quantBmmTilingData.baseN, quantBmmTilingData.baseK, quantBmmTilingData.isBias,
-                quantBmmTilingData.dbL0C}});
+                quantBmmTilingData.dbL0C, quantBmmTilingData.weightMustHitL2}});
 }

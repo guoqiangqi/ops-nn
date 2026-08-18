@@ -38,7 +38,7 @@ using Ops::NN::StripEnclosingSquareBrackets;
 using Ops::NN::SwapLastTwoDimValue;
 
 namespace {
-static aclnnStatus CheckNotNull(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params)
+static aclnnStatus CheckRequiredTensorsNotNull(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params)
 {
     OP_CHECK_NULL(params.x1, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(params.x2, return ACLNN_ERR_PARAM_NULLPTR);
@@ -185,9 +185,9 @@ static inline bool IsHiFloat8Input(const aclTensor* x1, const aclTensor* x2)
 
 static bool CheckMKN(int64_t m, int64_t k, int64_t n)
 {
-    if (m <= 0) {
+    if (m < 0) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x1 M",
-                                              std::to_string(m).c_str(), "the M dimension of x1 must be positive");
+                                              std::to_string(m).c_str(), "the M dimension of x1 must be non-negative");
         return false;
     }
     if (k <= 0) {
@@ -196,9 +196,9 @@ static bool CheckMKN(int64_t m, int64_t k, int64_t n)
                                               "the K dimension of x1 and x2 must be positive");
         return false;
     }
-    if (n <= 0) {
+    if (n < 0) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize", "x2 N",
-                                              std::to_string(n).c_str(), "the N dimension of x2 must be positive");
+                                              std::to_string(n).c_str(), "the N dimension of x2 must be non-negative");
         return false;
     }
     return true;
@@ -560,7 +560,7 @@ static aclnnStatus CheckDtype(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddPa
 
 static aclnnStatus CheckParams(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params)
 {
-    CHECK_RET(CheckNotNull(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckRequiredTensorsNotNull(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckFormat(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckDtype(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShape(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
@@ -572,6 +572,10 @@ static aclnnStatus CheckParams(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddP
 bool ReCalcGroupSize(uint64_t inputSize, uint64_t scaleSize, uint64_t& groupSize, const char* dimensionName)
 {
     if (scaleSize == 0UL) {
+        if (inputSize == 0UL) {
+            groupSize = groupSize == 0UL ? 1UL : groupSize;
+            return true;
+        }
         std::string scaleName = strcmp(dimensionName, "n") == 0 ? "x2Scale(scale)" : "x1Scale(pertokenScale)";
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             "aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize",
@@ -692,40 +696,31 @@ static aclnnStatus aclnnQuantBatchMatmulInplaceAddGetWorkspaceSizeCommon(
     QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params, aclOpExecutor* executor)
 {
     // torch非连续转连续处理
-    params.x2Scale = SetTensorToNDFormat(params.x2Scale);
-    params.x1ScaleOptional = SetTensorToNDFormat(params.x1ScaleOptional);
-    TensorContiguousProcess(params.x1, params.transposeX1, executor);
-    TensorContiguousProcess(params.x2, params.transposeX2, executor);
-    MxScaleContiguousProcess(params.x1ScaleOptional, executor);
-    MxScaleContiguousProcess(params.x2Scale, executor);
+    CHECK_RET(CheckRequiredTensorsNotNull(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckInputOutDims(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+    auto x2ScaleNd = SetTensorToNDFormat(params.x2Scale);
+    CHECK_RET(x2ScaleNd != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto x1ScaleNd = SetTensorToNDFormat(params.x1ScaleOptional);
+    CHECK_RET(x1ScaleNd != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    params.x2Scale = x2ScaleNd;
+    params.x1ScaleOptional = x1ScaleNd;
+    CHECK_RET(TensorContiguousProcess(params.x1, params.transposeX1, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(TensorContiguousProcess(params.x2, params.transposeX2, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(MxScaleContiguousProcess(params.x1ScaleOptional, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(MxScaleContiguousProcess(params.x2Scale, executor), ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(InferGroupSize(params), ACLNN_ERR_PARAM_INVALID);
     OP_LOGD("Infer groupSize success. groupSize: %ld.", params.groupSize);
     CHECK_COND(CheckGroupSize(params), ACLNN_ERR_PARAM_INVALID, "CheckGroupSize failed.");
     // 固定写法，参数检查
     auto ret = CheckParams(params);
     CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+    MatmulShapeInfo shapeInfo = GetMatmulShapeInfo(params);
+    if (shapeInfo.mDim == 0 || shapeInfo.nDim == 0) {
+        OP_LOGD("aclnnQuantBatchMatmulInplaceAdd empty tensor m/n=0");
+        return ACLNN_SUCCESS;
+    }
     bool transposeX1 = QBMMIAGetTransposeAttrValue(params.x1, params.transposeX1, true);
     bool transposeX2 = QBMMIAGetTransposeAttrValue(params.x2, params.transposeX2, true);
-    // 空tensor校验
-    if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
-        auto x1DimNum = params.x1->GetViewShape().GetDimNum();
-        auto inputSizeM = transposeX1 ? params.x1->GetViewShape().GetDim(x1DimNum - 1) :
-                                        params.x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM);
-        auto x2DimNum = params.x2->GetViewShape().GetDimNum();
-        auto inputSizeN = transposeX2 ? params.x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM) :
-                                        params.x2->GetViewShape().GetDim(x2DimNum - 1);
-        if (static_cast<ge::Format>(ge::GetPrimaryFormat(params.x2->GetStorageFormat())) == Format::FORMAT_FRACTAL_NZ) {
-            if (inputSizeM == 0) {
-                OP_LOGD("aclnnQuantBatchMatmulInplaceAdd nz m=0");
-                return ACLNN_SUCCESS;
-            }
-        } else {
-            if (inputSizeM == 0 || inputSizeN == 0) {
-                OP_LOGD("aclnnQuantBatchMatmulInplaceAdd nd m/n=0");
-                return ACLNN_SUCCESS;
-            }
-        }
-    }
     // Invoke l0 operator QuantBatchMatmulInplaceAdd for calculation.
     auto result = l0op::QuantBatchMatmulInplaceAdd(params.x1, params.x2, params.x2Scale, params.yRef,
                                                    params.x1ScaleOptional, transposeX1, transposeX2, params.groupSize,
@@ -754,6 +749,7 @@ aclnnStatus aclnnQuantBatchMatmulInplaceAddGetWorkspaceSize(const aclTensor* x1,
                    DFX_IN(x1, x2, x1ScaleOptional, x2Scale, yRef, transposeX1, transposeX2, groupSize), DFX_OUT(yRef));
 
     // 固定写法，创建OpExecutor
+    OP_CHECK_COMM_INPUT(workspaceSize, executor);
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     auto executorPtr = uniqueExecutor.get();

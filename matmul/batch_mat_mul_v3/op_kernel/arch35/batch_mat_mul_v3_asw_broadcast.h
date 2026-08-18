@@ -55,7 +55,7 @@ __aicore__ inline void BatchMatMulBroadcastKernel(GM_ADDR aGM, GM_ADDR bGM, GM_A
                                                     BiasType, LayoutBias>;
 
     // 定义BlockEpilogue类型
-    using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueEmpty;
+    using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueEmpty;
 
     // 定义Kernel类型
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
@@ -67,15 +67,15 @@ __aicore__ inline void BatchMatMulBroadcastKernel(GM_ADDR aGM, GM_ADDR bGM, GM_A
          static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseM),
          static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseN),
          static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseK), tilingData.l1BufferNum,
-         static_cast<uint8_t>(tilingData.matMulTilingData.tCubeTiling.dbL0C)}, // blockMmad args
-        {},                                                                    // blockEpilogue args
-        {tilingData.mL1, tilingData.nL1, tilingData.kL1,                       // blockScheduler args
+         static_cast<uint8_t>(tilingData.matMulTilingData.tCubeTiling.dbL0C), nullptr}, // blockMmad args
+        {},                                                                             // blockEpilogue args
+        {tilingData.mL1, tilingData.nL1, tilingData.kL1,                                // blockScheduler args
          static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseM),
          static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseN),
          static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseK), tilingData.matMulTilingData.mTailCnt,
          tilingData.matMulTilingData.nTailCnt, tilingData.matMulTilingData.mBaseTailSplitCnt,
          tilingData.matMulTilingData.nBaseTailSplitCnt, tilingData.matMulTilingData.mTailMain,
-         tilingData.matMulTilingData.nTailMain, static_cast<uint8_t>(tilingData.matMulTilingData.isHf32),
+         tilingData.matMulTilingData.nTailMain, static_cast<uint8_t>(tilingData.matMulTilingData.mmadParam),
          static_cast<uint32_t>(tilingData.matMulTilingData.l2CacheDisable), tilingData.sliceM, tilingData.srcNdStride,
          tilingData.innerBatch},
         {tilingData.aBatchDim0, tilingData.bBatchDim0, tilingData.aBatchDim1, tilingData.bBatchDim1,

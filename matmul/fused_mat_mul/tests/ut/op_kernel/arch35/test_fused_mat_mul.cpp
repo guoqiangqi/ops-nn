@@ -64,7 +64,7 @@ static void InitBasicTiling(MatMulV3BasicTilingData* tilingData, uint32_t m, uin
     tilingData->nBaseTailSplitCnt = 1;
     tilingData->mTailMain = 1;
     tilingData->nTailMain = 1;
-    tilingData->isHf32 = 0;
+    tilingData->mmadParam = 0;
     tilingData->l1BufferNum = 2;
     tilingData->l0cDB = 2;
     tilingData->ubDB = 1;
@@ -135,7 +135,7 @@ TEST_F(fused_mat_mul_test, fused_mat_mul_test_1)
     tiling_data->nBaseTailSplitCnt = 1;
     tiling_data->mTailMain = 1;
     tiling_data->nTailMain = 1;
-    tiling_data->isHf32 = 0;
+    tiling_data->mmadParam = 0;
     tiling_data->l1BufferNum = 2;
     tiling_data->l0cDB = 2; // 默认不开db为1
     tiling_data->ubDB = 1;  // ub默认不开db为1
@@ -143,7 +143,8 @@ TEST_F(fused_mat_mul_test, fused_mat_mul_test_1)
     auto fused_mat_mul_wrapper = [](GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x3, GM_ADDR y, GM_ADDR workspace,
                                     GM_ADDR tiling) {
         ::fused_mat_mul<MAT_MUL_BASIC_LEVEL, F_NO_TRANS, MAT_MUL_FOR_BATCH, MAT_MUL_BASIC, MAT_MUL_NO_FULL_LOAD,
-                        MAT_MUL_ON_THE_FLY, F_OPTYPE_NONE>(x1, x2, bias, x3, y, workspace, tiling);
+                        MAT_MUL_ON_THE_FLY, F_OPTYPE_NONE, F_INNER_PRECISE_HIGH_PERFORMANCE>(x1, x2, bias, x3, y,
+                                                                                             workspace, tiling);
     };
 
     ICPU_RUN_KF(fused_mat_mul_wrapper, 20, aGM, bGM, nullptr, x3GM, output, workspace, tiling);
@@ -188,7 +189,8 @@ TEST_F(fused_mat_mul_test, fused_mat_mul_gelu_erf_basic_test)
                                  GM_ADDR tiling) {
         AscendC::TPipe pipe;
         ::fused_mat_mul<MAT_MUL_BASIC_LEVEL, F_NO_TRANS, MAT_MUL_FOR_BATCH, MAT_MUL_BASIC, MAT_MUL_NO_FULL_LOAD,
-                        MAT_MUL_ON_THE_FLY, F_OPTYPE_GELU_ERF>(x1, x2, bias, x3, y, workspace, tiling);
+                        MAT_MUL_ON_THE_FLY, F_OPTYPE_GELU_ERF, F_INNER_PRECISE_HIGH_PERFORMANCE>(x1, x2, bias, x3, y,
+                                                                                                 workspace, tiling);
     };
 
     ICPU_RUN_KF(fusedMatMulWrapper, 1, aGM, bGM, nullptr, nullptr, output, workspace, tiling);
@@ -226,7 +228,8 @@ TEST_F(fused_mat_mul_test, fused_mat_mul_gelu_k_equal_zero_test)
     auto fusedMatMulWrapper = [](GM_ADDR x1, GM_ADDR x2, GM_ADDR bias, GM_ADDR x3, GM_ADDR y, GM_ADDR workspace,
                                  GM_ADDR tiling) {
         ::fused_mat_mul<MAT_MUL_HIGH_LEVEL, F_NO_TRANS, MAT_MUL_FOR_BATCH, MAT_MUL_K_EQUAL_ZERO, MAT_MUL_NO_FULL_LOAD,
-                        MAT_MUL_ON_THE_FLY, F_OPTYPE_GELU_ERF>(x1, x2, bias, x3, y, workspace, tiling);
+                        MAT_MUL_ON_THE_FLY, F_OPTYPE_GELU_ERF, F_INNER_PRECISE_HIGH_PERFORMANCE>(x1, x2, bias, x3, y,
+                                                                                                 workspace, tiling);
     };
 
     ICPU_RUN_KF(fusedMatMulWrapper, 1, nullptr, nullptr, nullptr, nullptr, output, workspace, tiling);
@@ -235,5 +238,26 @@ TEST_F(fused_mat_mul_test, fused_mat_mul_gelu_k_equal_zero_test)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
     AscendC::GmFree((void*)output);
+#endif
+}
+
+TEST_F(fused_mat_mul_test, bmm_add_mul_high_precision_template_instantiation)
+{
+#ifdef __CCE_KT_TEST__
+    auto iterBatchHighPrecision = [](GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR yGM, GM_ADDR x3GM,
+                                     const BatchMatMulV3IterBatchBasicTilingData& tilingData) {
+        BatchMatMulActIterBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor, layout::RowMajor,
+                                      layout::RowMajor, MatMulL0C2Out::ND_FIXPIPE_1_2, F_OPTYPE_ADD,
+                                      F_INNER_PRECISE_HIGH_PRECISION>(aGM, bGM, biasGM, yGM, x3GM, tilingData);
+    };
+    auto mergeBatchHighPrecision = [](GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR yGM, GM_ADDR workspaceGM,
+                                      const BatchMatMulV3MergeBatchBasicTilingData& tilingData, GM_ADDR x3GM) {
+        BatchMatMulActMergeBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, layout::RowMajor, layout::RowMajor,
+                                       layout::RowMajor, F_OPTYPE_MUL, MERGE_BATCH_FIXPIPE_1V2,
+                                       F_INNER_PRECISE_HIGH_PRECISION>(aGM, bGM, biasGM, yGM, workspaceGM, tilingData,
+                                                                       x3GM);
+    };
+    (void)iterBatchHighPrecision;
+    (void)mergeBatchHighPrecision;
 #endif
 }

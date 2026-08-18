@@ -78,13 +78,13 @@ ${op_name}                              # 替换为实际算子名的小写下�
 
 ```bash
 if(ENABLE_EXPERIMENTAL)
- 	# genop新增experimental算子分类
- 	# add_subdirectory(${op_class})
- 	add_subdirectory(experimental/nn)
+    # genop新增experimental算子分类
+    # add_subdirectory(${op_class})
+    add_subdirectory(experimental/nn)
 else()
- 	# genop新增非experimental算子分类
- 	# add_subdirectory(${op_class})
- 	add_subdirectory(nn)
+    # genop新增非experimental算子分类
+    # add_subdirectory(${op_class})
+    add_subdirectory(nn)
 endif()
 ```
 
@@ -119,7 +119,7 @@ Tiling一共需要三个交付件：```${op_name}_tiling.cpp``` ```${op_name}_ti
 >
 > 1. `${op_name}_tiling.cpp`放在`${op_name}/op_host`目录下；
 > 2. `${op_name}_tiling_key.h`和`${op_name}_tiling_data.h`放在`${op_name}/op_kernel`目录下；
-> 3. 如果`${op_name}_tiling.cpp`中需要引用`${op_name}_tiling_data.h`，请使用相对路径的方式，例如：`#incldue "../op_kernel/${op_name}_tiling_data.h"`。
+> 3. 如果`${op_name}_tiling.cpp`中需要引用`${op_name}_tiling_data.h`，请使用相对路径的方式，例如：`#include "../op_kernel/${op_name}_tiling_data.h"`。
 
 **交付件1：${op_name}_tiling.cpp**
 
@@ -162,7 +162,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context){
     OP_CHECK_IF(
         GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"),
         return ge::GRAPH_FAILED);
-    
+
     // 2.2获取输入信息
     // 获取输入张量shape信息
     auto inputX = context->GetInputShape(0);
@@ -242,8 +242,8 @@ Kernel实现包括如下步骤，整个流程通过`Process`函数串联，实�
 
 ```mermaid
 graph LR
-	H([核函数定义]) -->A([定义Kernel类])
-	A -->B([初始化函数<br>Init])
+    H([核函数定义]) -->A([定义Kernel类])
+    A -->B([初始化函数<br>Init])
     B -->C([主处理函数<br>Process])
     subgraph C [主处理函数Process]
         D([数据搬入<br>CopyIn]) -->E([计算<br>Compute]) -->F([数据搬出<br>CopyOut])
@@ -256,8 +256,8 @@ graph LR
 Kernel一共需要两个交付件：```${op_name}.cpp``` ```${op_name}.h```
 > 说明：
 >
-> 1. `${op_name}.cpp`为kernel的入口函数只能放在`${op_name}/op_kernel`目录下；
-> 2. `${op_name}.h`文件可以按照不同SoC或模板放在对应目录下，例如：`${op_name}/op_kernel/arch32`、`${op_name}/op_kernel/arch35`或`${op_name}/op_kernel/impl`等目录下；
+> 1. ```${op_name}.cpp```为kernel的入口函数只能放在`${op_name}/op_kernel`目录下；
+> 2. ```${op_name}.h```文件可以按照不同SoC或模板放在对应目录下，例如：`${op_name}/op_kernel/arch32`、`${op_name}/op_kernel/arch35`或`${op_name}/op_kernel/impl`等目录下；
 
 **交付件1：${op_name}.cpp**
 
@@ -301,7 +301,7 @@ class AddExample
 {
 public:
     // 默认构造函数，__aicore__表示该函数在AI Core上运行
-    __aicore__ inline AddExample(){};     
+    __aicore__ inline AddExample(){};
     // 初始化函数，用于设置输入输出地址和Tiling切分信息计算
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR z, const AddExampleTilingData* tilingData);
     // 主处理函数，执行数据拷贝和计算
@@ -331,7 +331,7 @@ private:
     GlobalTensor<T> inputGMY_;
     // 输入Z的GM地址
     GlobalTensor<T> outputGMZ_;
-    
+
     // 总数据长度
     int64_t blockLength_ = 0;
     // 每个block被划分多少块
@@ -349,7 +349,7 @@ __aicore__ inline void AddExample<T>::Init(GM_ADDR x, GM_ADDR y, GM_ADDR z, cons
     blockLength_ = tilingData->totalLength / AscendC::GetBlockNum();
     ...
     // 3.2初始化GM地址
-    inputGMX.SetGlobalBuffer((__gm__ T*)x + blockLength_ * AscendC::GetBlockIdx(), blockLength_);
+    inputGMX_.SetGlobalBuffer((__gm__ T*)x + blockLength_ * AscendC::GetBlockIdx(), blockLength_);
     ...
     // 3.3初始化队列长度
     pipe.InitBuffer(inputQueueX_, BUFFER_NUM, tileLength_ * sizeof(T));
@@ -380,7 +380,7 @@ __aicore__ inline void AddExample<T>::Process()
 在`scripts/kernel/binary_config`目录[ascendc_config.json](../../../scripts/kernel/binary_config/ascendc_config.json)中，注册算子的NPU型号和实现模式，示例如下，输入实际name和compute_units即可。
 
 ```json
-{"name":"AddExample", "compute_units": ["${soc_version}"], "auto_sync":true, "impl_mode" : "high_performance"},
+{"name":"AddExample", "compute_units": ["${soc_version}"], "auto_sync":true, "impl_mode" : "high_performance"}
 ```
 
 ## 编译部署
@@ -392,8 +392,8 @@ __aicore__ inline void AddExample<T>::Process()
     参考[工程创建](#工程创建)完成基础环境搭建，同时检查算子开发交付件是否完备，是否在对应算子分类目录下。
 
 2. **配置环境变量。**
-	
-	根据实际场景，选择合适的命令。
+
+    根据实际场景，选择合适的命令。
 
     ```bash
     # 默认路径安装，以root用户为例（非root用户，将/usr/local替换为${HOME}）
@@ -406,14 +406,14 @@ __aicore__ inline void AddExample<T>::Process()
 
    以`AddExample`算子为例，假设开发交付件在`examples`目录，完整代码参见[add_example](../../../examples/add_example)目录。若编译`experimental`目录下用户自定义算子，编译命令需增加编译参数`--experimental`。
 
-   > 说明：编译过程依赖第三方开源软件，联网场景会自动下载，离线编译场景需要自行安装，具体参考[未联网编译](../invocation/quick_op_invocation.md#编译运行)。
+   > 说明：编译过程依赖第三方开源软件，联网场景会自动下载，离线编译场景需要自行安装，具体参考[未联网编译](../install/compile.md#未联网编译)。
 
    进入项目根目录，执行如下编译命令。
 
    ```bash
    # 编译指定算子，如bash build.sh --pkg --ops=add_example -j16
    bash build.sh --pkg --soc=${soc_version} --vendor_name=${vendor_name} --ops=${op_list} [-j${n}]
-   
+
    # 编译experimental目录下指定算子
    bash build.sh --pkg --soc=${soc_version} --vendor_name=${vendor_name} --ops=${op_list} [--experimental] [-j${n}]
    ```
@@ -433,7 +433,7 @@ __aicore__ inline void AddExample<T>::Process()
 4. **安装自定义算子包。**
 
     执行以下命令进行安装：
-    
+
     ```bash
     # 安装run包
     ./build_out/cann-ops-nn-${vendor_name}_linux-${arch}.run
@@ -459,7 +459,7 @@ __aicore__ inline void AddExample<T>::Process()
 
 ### UT验证
 
-主要交付件代码开发过程中，可通过UT验证方式进行快速验证，无需编译部署算子包。
+在主要交付件代码开发过程中，可通过UT验证方式进行快速验证，无需编译部署算子包。
 
 UT目录结构如下，需用户手动创建：
 
@@ -721,7 +721,7 @@ uint32_t blockDim = tilingInfo.blockNum;
 **4. 数据生成与结果比对**
 
 - 可使用`tests/ut/op_kernel/data_utils.h`的`ReadFile/WriteFile`读写二进制。
-- 结合`gen_data.py`/`compare_data.py`脚本生成与比对数据，可参考`add_example`的`add_example_data`目录：
+- 结合`gen_data.py`/`compare_data.py`脚本生成与比对数据，可参考以下脚本所在的数据目录：
   [gen_data.py](../../../activation/clipped_swiglu/tests/ut/op_kernel/
 clipped_swiglu_data/gen_data.py)、
   [compare_data.py](../../../activation/fatrelu_mul/tests/ut/op_kernel/fatrelu_mul_data/compare_data.py)。
@@ -758,15 +758,15 @@ protected:
 TEST_F(MyOpKernelTest, test_case_basic) {
     // 生成测试数据
     kernel_ut::RunGenData("./my_op_data", {"arg1", "arg2"});
-    
+
     // 申请内存、设置tiling、执行kernel
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(...);
     // ...
     ICPU_RUN_KF(my_op, blockDim, x, y, workspace, tiling);
-    
+
     // 结果比对
     kernel_ut::RunCompareData("./my_op_data", {"dtype"});
-    
+
     // 释放资源
     AscendC::GmFree(x);
 }
@@ -785,7 +785,7 @@ TEST_F(MyOpKernelTest, test_case_basic) {
 
 建议命名为`${op_name}_data`，放置在`tests/ut/op_kernel/`下：
 
-```
+```text
 tests/ut/op_kernel/
 ├── my_op_data/
 │   ├── gen_data.py        # 生成输入数据和golden数据

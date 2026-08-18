@@ -19,6 +19,7 @@
 #include "conv3d_bp_common_func.h"
 #include "conv3d_bp_large_attribute_func.h"
 #include "conv3d_bp_kernel_split_func.h"
+#include "../../../inc/macro.h"
 
 DECLARE_CHECK_IMPL(Init);
 DECLARE_CHECK_IMPL(SetOutBackprop);
@@ -192,8 +193,8 @@ __aicore__ inline void InitC04Params(Intf* self)
                                      AscendC::ONE_BLOCK_SIZE) >>
                                     1;
             uint32_t c04UbPixNum = DivDtypeByte<typename Intf::SrcBT>(c04UbBufSize);
-            uint32_t tmpVal1 = self->ctx.dkHkWk_ << C04_SHIFT_SIZE;
-            uint32_t tmpVal2 = AlignUp((self->ctx.hkWk_ << C04_SHIFT_SIZE), self->ctx.tiling_->c0);
+            uint32_t tmpVal1 = self->ctx.tiling_->dkHkWk << C04_SHIFT_SIZE;
+            uint32_t tmpVal2 = AlignUp((self->ctx.tiling_->hkWk << C04_SHIFT_SIZE), self->ctx.tiling_->c0);
             uint32_t tmpVal3 = tmpVal1 > tmpVal2 ? tmpVal1 : tmpVal2;
             self->ctx.vecBlockN_ = ((c04UbPixNum / tmpVal3) >> 4)
                                    << 4; // >> 4 等价于除BLOCK_CUBE，<< 4 等价于乘BLOCK_CUBE
@@ -204,7 +205,7 @@ __aicore__ inline void InitC04Params(Intf* self)
 template <class Intf>
 __aicore__ inline void InitParamsPart3(Intf* self)
 {
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || __DAV_35_FAMILY__
     self->ctx.dstB2Stride_ = 0;
     self->ctx.startAddrOffset_ = 0;
     self->ctx.headWi_ = 0;
@@ -288,8 +289,7 @@ __aicore__ inline void InitSingleShapeParams(Intf* self)
     self->ctx.singleShapeM_ = 0;
     self->ctx.singleShapeCin_ = 0;
     self->ctx.singleShapeCout_ = 0;
-    self->ctx.hkWk_ = static_cast<uint64_t>(self->ctx.tiling_->hk) * self->ctx.tiling_->wk;
-    self->ctx.singleShapeHWk_ = self->ctx.hkWk_;
+    self->ctx.singleShapeHWk_ = self->ctx.tiling_->hkWk;
     if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK) {
         self->ctx.singleShapeHWk_ = self->ctx.tiling_->wk;
     } else if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
@@ -315,8 +315,7 @@ __aicore__ inline void InitParams(Intf* self)
     } else {
         InitParamsForNormal<Intf>(self);
     }
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
-    self->ctx.dkHkWk_ = static_cast<uint64_t>(self->ctx.tiling_->dk) * self->ctx.hkWk_;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || __DAV_35_FAMILY__
     self->ctx.hoWo_ = static_cast<uint64_t>(self->ctx.tiling_->ho) * self->ctx.tiling_->wo;
     self->ctx.doHoWo_ = self->ctx.tiling_->dout * self->ctx.hoWo_;
     self->ctx.hiWi_ = static_cast<uint64_t>(self->ctx.tiling_->hi) * self->ctx.tiling_->wi;
@@ -325,7 +324,7 @@ __aicore__ inline void InitParams(Intf* self)
     InitFullLoadFlag<Intf>(self);
     InitC04Params<Intf>(self);
 #endif
-    self->ctx.hoExpand_ = (self->ctx.tiling_->ho - 1) * self->ctx.tiling_->strideH + 1;
+    self->ctx.hoExpand_ = self->ctx.tiling_->hoExpand;
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
         self->ctx.hoExpand_ = self->ctx.tiling_->ho;
     }
@@ -545,7 +544,7 @@ static __aicore__ inline void NoNeedComputeHandle(Intf* self)
     LocalTensor<typename Intf::L0cT> l0c;
     ComputeStart<Intf>(self, l0c);
     uint8_t l0PingPongFlag = self->ctx.l0PingPongFlag_;
-    //有bias场景 加bias再退出
+    // 有bias场景 加bias再退出
     ComputeForBias<Intf, hasBias>(self, l0a, l0b, l0c, 1, l0PingPongFlag);
     self->ctx.needComputeFlag_ = true;
     FreeFullLoadL1Tensor<Intf>(self);
@@ -666,7 +665,7 @@ static __aicore__ inline void UpdateFullLoadL1Status(Intf* self)
                             self->ctx.curDinIdx_ == self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_ - 1) ||
                            self->ctx.tiling_->dk > 1;
         bool suppressB1Free = self->ctx.isB1FullLoadFlag_ && self->ctx.tiling_->dk == 1 &&
-                              self->ctx.tiling_->enableFullLoad && !Intf::conv3dConfig.enableC04Flag &&
+                              self->ctx.curEnableFullLoad_ && !Intf::conv3dConfig.enableC04Flag &&
                               self->ctx.tiling_->group == 1;
         self->ctx.isFreeB1_ = isLastMNIter && isLastDIter && !suppressB1Free;
     }
@@ -784,12 +783,14 @@ template <class Intf>
 struct Init {
     // 定义call函数的默认重载函数，支持任意类型任意数量的参数
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
-    static __aicore__ inline void call(Intf* self, const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling,
+    static __aicore__ inline void call(Intf* self, const Conv3DBackpropInputArch35TilingData& tiling,
                                        const bool hasBias)
     {
         self->ctx.hasBias_ = hasBias;
-        self->ctx.tiling_ = tiling;
-        if (tiling->hf32Flag) {
+        // kernel侧通过ctx持有tiling指针，供后续全流程访问，避免向kernel内部逐层传递引用
+        self->ctx.tiling_ = &(tiling);
+        self->ctx.curEnableFullLoad_ = self->ctx.tiling_->enableFullLoad;
+        if (self->ctx.tiling_->hf32Flag) {
             SetHF32Mode(true);
         }
         CheckTiling<Intf>(self);
@@ -944,7 +945,7 @@ static __aicore__ inline void InitFirstIterState(Intf* self)
         }
     } else {
         if (!self->ctx.isB1FullLoadFlag_ || self->ctx.tiling_->dk > 1 || Intf::conv3dConfig.enableC04Flag ||
-            !self->ctx.tiling_->enableFullLoad || self->ctx.tiling_->group != 1) {
+            !self->ctx.curEnableFullLoad_ || self->ctx.tiling_->group != 1) {
             self->ctx.isLoadB1_ = true;
             self->ctx.isFreeB1_ = false;
         }

@@ -24,11 +24,11 @@ namespace matmul_v3 {
 
 class MatmulV3ScSplitKAl1FullLoadTiling {
 public:
-    static bool DoTiling(const char *opName, const MatmulV3Args &args, const MatmulV3CompileInfo &compileInfo,
-        uint64_t aDtypeSize, uint64_t bDtypeSize, MatmulV3RunInfo &runInfo);
+    static bool DoTiling(const char* opName, const MatmulV3Args& args, const MatmulV3CompileInfo& compileInfo,
+                         uint64_t aDtypeSize, uint64_t bDtypeSize, MatmulV3RunInfo& runInfo);
 
-    static bool CheckTilingOk(const char *opName, const MatmulV3RunInfo &runInfo,
-        const MatmulV3CompileInfo &compileInfo, uint64_t aDtypeSize, uint64_t bDtypeSize);
+    static bool CheckTilingOk(const char* opName, const MatmulV3RunInfo& runInfo,
+                              const MatmulV3CompileInfo& compileInfo, uint64_t aDtypeSize, uint64_t bDtypeSize);
 };
 
 } // namespace matmul_v3

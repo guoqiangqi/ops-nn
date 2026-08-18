@@ -483,22 +483,43 @@ REG_OP(Data)
     .OP_END_FACTORY_REG(Power);
 
 /**
-*@brief Inserts a dimension of 1 into a tensor's shape. Only the tensor shape is changed, without changing the data. \n
+*@brief Returns absolute value of a tensor element-wise. \n
 
 *@par Inputs:
-*x: Original tensor. All data types are supported. \n
-
-*@par Attributes:
-*axes: List of ints indicating the dimensions to be inserted. Defaults to []. \n
+*x: A tensor. Must be one of the following types: float32, float16, int8,
+int16, int32, int64, uint8, bool, double, bfloat16. \n
 
 *@par Outputs:
-*y: Reshape tensor with same data as input. The same type as input x. \n
+*y: A tensor. Has the same type and shape as "x".
 
 *@par Third-party framework compatibility
-*Compatible with the Onnx operator Unsqueeze.
+*Compatible with the TensorFlow operator Abs.
 */
+REG_OP(Abs)
+    .INPUT(x, TensorType({DT_UINT8, DT_BOOL, DT_FLOAT16, DT_BF16, DT_FLOAT, DT_DOUBLE, DT_INT8, DT_INT16, DT_INT32,
+                          DT_INT64}))
+    .OUTPUT(y, TensorType({DT_UINT8, DT_BOOL, DT_FLOAT16, DT_BF16, DT_FLOAT, DT_DOUBLE, DT_INT8, DT_INT16, DT_INT32,
+                           DT_INT64}))
+    .OP_END_FACTORY_REG(Abs)
 
-REG_OP(Unsqueeze)
+    /**
+    *@brief Inserts a dimension of 1 into a tensor's shape. Only the tensor shape is changed, without changing the data.
+    \n
+
+    *@par Inputs:
+    *x: Original tensor. All data types are supported. \n
+
+    *@par Attributes:
+    *axes: List of ints indicating the dimensions to be inserted. Defaults to []. \n
+
+    *@par Outputs:
+    *y: Reshape tensor with same data as input. The same type as input x. \n
+
+    *@par Third-party framework compatibility
+    *Compatible with the Onnx operator Unsqueeze.
+    */
+
+    REG_OP(Unsqueeze)
     .INPUT(x, TensorType::ALL())
     .OUTPUT(y, TensorType::ALL())
     .ATTR(axes, ListInt, {})
@@ -799,6 +820,32 @@ REG_OP(Unsqueeze)
     .INPUT(size, TensorType::IndexNumberType())
     .OUTPUT(y, TensorType({BasicType(), DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN}))
     .OP_END_FACTORY_REG(Slice)
+
+    /**
+    *@brief Copy data from x to y.
+
+    *@par Inputs:
+    * One input, including:
+    * x: A ND Tensor, Support 1D ~ 8D, Must be one of the following types:
+        double, float16, float, int8, int32, uint32, uint8, int64, uint64, int16,
+        uint16, bool, bfloat16, hifloat8, float8_e5m2, float8_e4m3fn, complex32, complex64. \n
+
+    *@par Outputs:
+    * y: A ND Tensor. Has the same dtype as "x". \n
+
+    *@par Third-party framework compatibility
+
+    *@par Restrictions:
+    * Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
+    */
+    REG_OP(TensorMove)
+    .INPUT(x, TensorType({DT_DOUBLE, DT_FLOAT16, DT_FLOAT, DT_INT32, DT_UINT32, DT_INT16, DT_UINT16, DT_INT8, DT_UINT8,
+                          DT_UINT64, DT_INT64, DT_BOOL, DT_BF16, DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN,
+                          DT_COMPLEX32, DT_COMPLEX64}))
+    .OUTPUT(y, TensorType({DT_DOUBLE, DT_FLOAT16, DT_FLOAT, DT_INT32, DT_UINT32, DT_INT16, DT_UINT16, DT_INT8, DT_UINT8,
+                           DT_UINT64, DT_INT64, DT_BOOL, DT_BF16, DT_HIFLOAT8, DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN,
+                           DT_COMPLEX32, DT_COMPLEX64}))
+    .OP_END_FACTORY_REG(TensorMove)
 
 } // namespace ge
 

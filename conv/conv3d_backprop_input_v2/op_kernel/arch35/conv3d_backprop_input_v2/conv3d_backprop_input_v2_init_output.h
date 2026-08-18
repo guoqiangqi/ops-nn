@@ -15,15 +15,9 @@
 #ifndef CONV3D_BACKPROP_INPUT_V2_INIT_OUTPUT_ADVANCE_H
 #define CONV3D_BACKPROP_INPUT_V2_INIT_OUTPUT_ADVANCE_H
 
-#include "conv3d_backprop_input_v2_tiling_data.h"
-
+#include "utils/init_global_memory.h"
 namespace AscendC {
 constexpr uint8_t VEC_FALG_ID = 5;
-#if __CCE_AICORE__ == 310 || (__NPU_ARCH__ == 5102)
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
-constexpr int32_t TOTALL0CSIZE = 262144;
-#endif
-#endif
 
 enum class InitOutputFlag {
     NO_INIT = 0,
@@ -35,7 +29,7 @@ template <typename yType>
 class Conv3dDxInitOutput {
 public:
     __aicore__ inline Conv3dDxInitOutput() {}
-    __aicore__ inline void Init(GM_ADDR y, const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData* tilingData)
+    __aicore__ inline void Init(GM_ADDR y, const Conv3DBackpropInputArch35TilingData& tilingData)
     {
         InitTilingData(tilingData);
     }
@@ -61,11 +55,13 @@ public:
         if constexpr (IsSameType<yType, hifloat8_t>::value || IsSameType<yType, fp8_e4m3fn_t>::value) {
             GlobalTensor<int8_t> yGm_;
             yGm_.SetGlobalBuffer((__gm__ int8_t*)y);
-            InitOutput<int8_t>(yGm_[offset], realClearSize, (int8_t)(0));
+            auto yGmOffset = yGm_[offset];
+            AscendC::Fill<int8_t>(yGmOffset, realClearSize, (int8_t)(0));
         } else {
             GlobalTensor<yType> yGm_;
             yGm_.SetGlobalBuffer((__gm__ yType*)y);
-            InitOutput<yType>(yGm_[offset], realClearSize, (yType)(0));
+            auto yGmOffset = yGm_[offset];
+            AscendC::Fill<yType>(yGmOffset, realClearSize, (yType)(0));
         }
 
         SyncAllCores();
@@ -77,7 +73,7 @@ public:
             ProcessWithL0(y);
         }
         if ASCEND_IS_AIC_SCALAR {
-#if (__NPU_ARCH__ == 5102)
+#if __CUBE_VECTOR_FUSION_ONLY__
             AscendC::TQueSync<PIPE_MTE1, PIPE_MTE3> sync;
             sync.WaitFlag(VEC_FALG_ID);
 #else
@@ -88,7 +84,7 @@ public:
 
     __aicore__ inline void SyncAllCores()
     {
-#if (__NPU_ARCH__ == 5102)
+#if __CUBE_VECTOR_FUSION_ONLY__
         AscendC::TQueSync<PIPE_MTE1, PIPE_MTE3> sync;
         sync.SetFlag(VEC_FALG_ID);
 #else
@@ -103,13 +99,12 @@ public:
 protected:
     uint64_t outputSize_;
     TPipe pipe_;
-    TBuf<TPosition::CO1> localBuffer_;
 
-    __aicore__ inline void InitTilingData(const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData* tilingData)
+    __aicore__ inline void InitTilingData(const Conv3DBackpropInputArch35TilingData& tilingData)
     {
-        uint64_t mSize = static_cast<uint64_t>(tilingData->conv3DDxTiling.hi) * tilingData->conv3DDxTiling.wi;
-        uint64_t nSize = static_cast<uint64_t>(tilingData->conv3DDxTiling.cin);
-        outputSize_ = mSize * nSize * tilingData->conv3DDxTiling.di * tilingData->conv3DDxTiling.batch;
+        uint64_t mSize = static_cast<uint64_t>(tilingData.hi) * tilingData.wi;
+        uint64_t nSize = static_cast<uint64_t>(tilingData.cin);
+        outputSize_ = mSize * nSize * tilingData.di * tilingData.batch;
     }
 };
 } // namespace AscendC

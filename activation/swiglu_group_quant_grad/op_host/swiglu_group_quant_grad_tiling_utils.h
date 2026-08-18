@@ -41,10 +41,11 @@ constexpr uint32_t ZERO = 0;
 constexpr uint32_t ONE = 1;
 constexpr uint32_t TWO = 2;
 
-constexpr uint32_t UB_BASE_FACTOR = 12;
+constexpr uint32_t UB_BASE_FACTOR = 14;
 constexpr uint32_t UB_CLAMP_EXTRA_FACTOR = 8;
 constexpr uint32_t UB_WEIGHT_EXTRA_FACTOR = 4;
 constexpr uint32_t UB_WEIGHT_EXTRA_TOKENS = 16;
+constexpr uint32_t UB_CAST_EXTRA_FACTOR = 2;
 
 constexpr uint32_t MAX_H = 4096;
 constexpr uint32_t MIN_H = 512;
@@ -101,6 +102,10 @@ inline ge::graphStatus CheckAllInputDtype(const gert::TilingContext* context)
         auto yOriginDtype = yOriginDesc->GetDataType();
         if (yOriginDtype != ge::DT_FLOAT16 && yOriginDtype != ge::DT_BF16 && yOriginDtype != ge::DT_FLOAT) {
             OP_LOGE(context->GetNodeName(), "input y_origin dtype is only support fp16/bf16/fp32.");
+            return ge::GRAPH_FAILED;
+        }
+        if (yOriginDtype != xDtype) {
+            OP_LOGE(context->GetNodeName(), "input y_origin and x dtype must be same.");
             return ge::GRAPH_FAILED;
         }
     }
@@ -212,27 +217,30 @@ inline ge::graphStatus CheckWeightShapeDim(const gert::TilingContext* context,
 
     compileInfo.hasWeight = 1;
     auto gradYShape = context->GetInputShape(INPUT_GRAD_Y_INDEX);
+    auto xShape = context->GetInputShape(INPUT_OP_X_INDEX);
     size_t gradYDimNum = gradYShape->GetStorageShape().GetDimNum();
-    size_t weightDimNum = weightShape->GetStorageShape().GetDimNum();
 
-    if (weightDimNum != gradYDimNum) {
-        OP_LOGE(context->GetNodeName(), "weight and grad_y shape dimension must be same.");
-        return ge::GRAPH_FAILED;
+    int64_t gradYElementCount = 1;
+    for (size_t i = 0; i < gradYDimNum - 1; i++) {
+        gradYElementCount *= gradYShape->GetStorageShape().GetDim(i);
     }
 
-    for (size_t i = 0; i < gradYDimNum; i++) {
-        if (i < gradYDimNum - 1) {
-            if (weightShape->GetStorageShape().GetDim(i) != gradYShape->GetStorageShape().GetDim(i)) {
-                OP_LOGE(context->GetNodeName(), "weight and grad_y shape must be same except last dim.");
-                return ge::GRAPH_FAILED;
-            }
-        } else {
-            int64_t weightDimLast = weightShape->GetStorageShape().GetDim(i);
-            if (weightDimLast != ONE) {
-                OP_LOGE(context->GetNodeName(), "weight last dim must be 1.");
-                return ge::GRAPH_FAILED;
-            }
-        }
+    int64_t xElementCount = 1;
+    size_t xDimNum = xShape->GetStorageShape().GetDimNum();
+    for (size_t i = 0; i < xDimNum - 1; i++) {
+        xElementCount *= xShape->GetStorageShape().GetDim(i);
+    }
+
+    int64_t weightElementCount = 1;
+    size_t weightDimNum = weightShape->GetStorageShape().GetDimNum();
+    for (size_t i = 0; i < weightDimNum; i++) {
+        weightElementCount *= weightShape->GetStorageShape().GetDim(i);
+    }
+
+    if (weightElementCount != gradYElementCount && weightElementCount != xElementCount) {
+        OP_LOGE(context->GetNodeName(),
+                "weight element count must equal the product of grad_y or x dimensions excluding the last dimension.");
+        return ge::GRAPH_FAILED;
     }
 
     return ge::GRAPH_SUCCESS;
@@ -396,12 +404,21 @@ inline void CalculateTilingParams(const gert::TilingContext* context, SwigluGrou
     uint32_t hasClampLimit = compileInfo.hasClampLimit;
     uint32_t hasWeight = compileInfo.hasWeight;
 
+    auto gradYDtype = context->GetInputDesc(INPUT_GRAD_Y_INDEX)->GetDataType();
+    bool isCastInput = (gradYDtype != ge::DT_FLOAT);
+
     uint32_t ubFactor = UB_BASE_FACTOR;
+    if (isCastInput) {
+        ubFactor += UB_CAST_EXTRA_FACTOR;
+    }
     if (hasClampLimit) {
         ubFactor += UB_CLAMP_EXTRA_FACTOR;
     }
     if (hasWeight) {
         ubFactor += UB_WEIGHT_EXTRA_FACTOR;
+        if (isCastInput) {
+            ubFactor += UB_CAST_EXTRA_FACTOR;
+        }
     }
 
     uint32_t ubAvailable = compileInfo.ubSize - BLOCK_SIZE - TMP_DATA_UB_SIZE;

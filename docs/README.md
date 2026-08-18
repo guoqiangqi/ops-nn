@@ -16,18 +16,19 @@ Docs目录结构说明如下：
   │   ├── ...
   ├── figures                            # 图片目录
   ├── install                            # 环境安装和编译指导文档
-  │   ├── build.md  
-  │   ├── compile.md  
-  │   ├── quick_install.md 
+  │   ├── build.md
+  │   ├── compile.md
+  │   ├── quick_install.md
   │   └── ...
   ├── invocation                         # 算子调用指导文档（包括aclnn调用、图模式调用等）
   │   ├── quick_op_invocation.md
   │   ├── ...
-  ├── op_api_list.md                     # 全量算子接口列表（aclnn）
-  ├── op_list.md                         # 全量算子列表      
+  ├── menu_aclnn_api.md                  # 全量aclnn接口索引文件
+  ├── op_api_list.md                     # 全量aclnn接口列表
+  ├── op_list.md                         # 全量算子列表
 ├── CONTRIBUTING_DOCS.md                 # 文档贡献说明
 ├── QUICKSTART.md                        # 快速入门
-└── README.md                            
+└── README.md
 ```
 
 ## 进阶教程
@@ -53,7 +54,7 @@ Docs目录结构说明如下：
 
 | 文档        | 说明                  |
 | ----------------------- | ---------------------- |
-| [Simulator仿真工具](zh/debug/cann_sim.md) | 面向算子开发场景的SoC级仿真工具，用于分析运行在AI仿真器上AI任务在各阶段精度和性能数据。 |
+| [Simulator仿真工具](zh/debug/npu_sim.md) | 面向算子开发场景的SoC级仿真工具，用于分析运行在AI仿真器上AI任务在各阶段精度和性能数据。 |
 
 ### 更多文档
 
@@ -71,5 +72,5 @@ Docs目录结构说明如下：
 
 | 文档                                | 说明                                                         |
 | ----------------------------------- | ------------------------------------------------------------ |
-| [算子基本概念](zh/context/基本概念.md) | 介绍算子领域相关的基础概念和术语，如量化/稀疏、数据类型、数据格式等。 |
+| [算子基本概念](zh/context/basic_concept.md) | 介绍算子领域相关的基础概念和术语，如量化/稀疏、数据类型、数据格式等。 |
 | [build参数说明](zh/install/build.md)   | 介绍本项目build.sh参数功能和取值，包括源码编译、算子调用、调试等。 |

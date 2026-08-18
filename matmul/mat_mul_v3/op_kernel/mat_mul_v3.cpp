@@ -241,9 +241,8 @@ __global__ __aicore__ void mat_mul_v3(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, 
         // AL1 full load and singlecore splitk
         LOADMODE == MAT_MUL_V3_AL1_FULLLOAD && SPLITCOREMODE == MAT_MUL_V3_SINGLE_CORE_SPLIT_K &&
         FIXOPTI == MAT_MUL_V3_BASE_FIXOPTI && MIXND2NZ == MAT_MUL_V3_MIXND2NZ_FALSE) {
-        MMV3_IMPL_CLASS(
-            MatMulSingleCoreSplitKAL1FullLoadKernel, format_x1, MatmulSingleCoreSplitKAL1FullLoadBlock, MM_CFG_NO_PRELOAD
-        );
+        MMV3_IMPL_CLASS(MatMulSingleCoreSplitKAL1FullLoadKernel, format_x1, MatmulSingleCoreSplitKAL1FullLoadBlock,
+                        MM_CFG_NO_PRELOAD);
     } else if constexpr (
 #endif
 #endif

@@ -1,12 +1,11 @@
 /**
- * This program is free software, you can redistribute it and/or modify.
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This file is a part of the CANN Open Software.
- * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
- * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
- * the software repository for the full text of the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #include <gtest/gtest.h>
@@ -14,9 +13,11 @@
 
 #include <cstddef>
 #include <cstring>
+#include <exception>
 #include <mutex>
 #include <iostream>
 #include <fstream>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -35,6 +36,8 @@
 #include "../../../op_host/op_tiling/quant_batch_matmul_v3_basic_tiling.h"
 #include "../../../op_host/op_tiling/quant_batch_matmul_v3_tiling.h"
 #include "../../../op_host/op_tiling/arch35/quant_batch_matmul_v3_tiling_util.h"
+#include "../../../op_host/op_tiling/arch35/base_block_calculator.h"
+#include "../../../op_host/op_tiling/arch35/qbmm_streamk_tiling.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 #include "platform/platform_infos_def.h"
 #include "ut_string_utils.h"
@@ -79,6 +82,7 @@ public:
     ge::DataType yDtype;
     bool fmapNz;
     bool weightNz;
+    int32_t deterministicLevel = 0;
 
     // output
     bool result; // false means tiling fail
@@ -86,6 +90,11 @@ public:
     uint64_t tilingKey;
     std::string tilingData;
     bool tilingStub; // 是否tililg打桩，只给kernel的用例，此时tiling ut里不校验tiling出参
+};
+
+struct QuantBatchMatmulV3TilingCsvLoadResult {
+    std::vector<QuantBatchMatmulV3TilingTestParam> params;
+    std::vector<std::string> errors;
 };
 
 static string TilingData2Str(const void* tilingData, size_t tilingSize)
@@ -224,75 +233,134 @@ static void InitPlatformInfo(const std::string& socVersion, gert::TilingContext*
     tilingContext->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
 }
 
-static std::vector<QuantBatchMatmulV3TilingTestParam> GetParams(const std::string& socVersion)
+static QuantBatchMatmulV3TilingCsvLoadResult LoadParams(const std::string& socVersion)
 {
-    std::vector<QuantBatchMatmulV3TilingTestParam> params;
+    QuantBatchMatmulV3TilingCsvLoadResult result;
     std::string rootPath(ut_str::GetExeDirPath() + "../../../../");
     std::string casePath(rootPath + "matmul/quant_batch_matmul_v3/tests/ut/op_host/test_quant_batch_matmul_v3.csv");
     std::ifstream csvData(casePath, std::ios::in);
     if (!csvData.is_open()) {
-        return params;
+        result.errors.push_back("cannot open case file: " + casePath);
+        return result;
     }
 
     std::string line;
+    bool skipHeader = true;
+    constexpr size_t kExpectedCols = 34UL;
+    size_t lineNo = 0UL;
     while (std::getline(csvData, line)) {
+        ++lineNo;
+        const std::string trimLine = Trim(line);
+        if (trimLine.empty() || trimLine[0] == '#') {
+            continue;
+        }
+        if (skipHeader) {
+            skipHeader = false;
+            continue;
+        }
+
         std::vector<std::string> testParam;
         SplitStr2Vec(line, ",", testParam);
+        if (testParam.size() < kExpectedCols) {
+            result.errors.push_back("skip invalid csv line " + std::to_string(lineNo) + " in " + casePath +
+                                    ": expected at least " + std::to_string(kExpectedCols) + " columns, got " +
+                                    std::to_string(testParam.size()));
+            continue;
+        }
 
         QuantBatchMatmulV3TilingTestParam param;
         size_t idx = 0UL;
-        param.socVersion = testParam[idx++];
+        param.socVersion = Trim(testParam[idx++]);
         if (param.socVersion != socVersion) {
             continue;
         }
 
-        param.caseName = testParam[idx++];
-        param.kernelUtDir = testParam[idx++];
-        param.prefix = testParam[idx++];
-        auto aicNum = testParam[idx++];
-        if (aicNum.empty()) {
-            param.aicNum = -1;
-        } else {
-            param.aicNum = stol(aicNum);
+        try {
+            param.caseName = Trim(testParam[idx++]);
+            param.kernelUtDir = Trim(testParam[idx++]);
+            param.prefix = Trim(testParam[idx++]);
+            auto aicNum = Trim(testParam[idx++]);
+            if (aicNum.empty()) {
+                param.aicNum = -1;
+            } else {
+                param.aicNum = stol(aicNum);
+            }
+            auto aivNum = Trim(testParam[idx++]);
+            if (aivNum.empty()) {
+                param.aivNum = -1;
+            } else {
+                param.aivNum = stol(aivNum);
+            }
+            param.x1Dim = stol(testParam[idx++]);
+            param.x2Dim = stol(testParam[idx++]);
+            param.yDim = stol(testParam[idx++]);
+            param.batchA = stol(testParam[idx++]);
+            param.batchB = stol(testParam[idx++]);
+            param.batchC = stol(testParam[idx++]);
+            param.m = stol(testParam[idx++]);
+            param.k = stol(testParam[idx++]);
+            param.n = stol(testParam[idx++]);
+            param.offsetFlag = stol(testParam[idx++]);
+            param.pertokenFlag = stol(testParam[idx++]);
+            param.biasFlag = stol(testParam[idx++]);
+            param.transA = stol(testParam[idx++]);
+            param.transB = stol(testParam[idx++]);
+            param.quantMode = stol(testParam[idx++]);
+            param.x1Dtype = ParseDtype(Trim(testParam[idx++]));
+            param.x2Dtype = ParseDtype(Trim(testParam[idx++]));
+            param.scaleDtype = ParseDtype(Trim(testParam[idx++]));
+            param.perTokenScaleDtype = ParseDtype(Trim(testParam[idx++]));
+            param.biasDtype = ParseDtype(Trim(testParam[idx++]));
+            param.yDtype = ParseDtype(Trim(testParam[idx++]));
+            param.fmapNz = Trim(testParam[idx++]) == "NZ";
+            param.weightNz = Trim(testParam[idx++]) == "NZ";
+            param.result = (strcasecmp(Trim(testParam[idx++]).c_str(), "true") == 0);
+            param.numBlocks = stol(testParam[idx++]);
+            param.tilingKey = stol(testParam[idx++]);
+            param.tilingData = Trim(testParam[idx++]);
+            param.tilingStub = (strcasecmp(Trim(testParam[idx++]).c_str(), "true") == 0);
+            constexpr size_t kDeterministicLevelCol = 35UL;
+            if (testParam.size() > kDeterministicLevelCol && !Trim(testParam[kDeterministicLevelCol]).empty()) {
+                param.deterministicLevel = stoi(testParam[kDeterministicLevelCol]);
+            }
+            result.params.push_back(param);
+        } catch (const std::exception& e) {
+            result.errors.push_back("skip invalid csv line " + std::to_string(lineNo) + " in " + casePath + ": " +
+                                    e.what());
         }
-        auto aivNum = testParam[idx++];
-        if (aivNum.empty()) {
-            param.aivNum = -1;
-        } else {
-            param.aivNum = stol(aivNum);
-        }
-        param.x1Dim = stol(testParam[idx++]);
-        param.x2Dim = stol(testParam[idx++]);
-        param.yDim = stol(testParam[idx++]);
-        param.batchA = stol(testParam[idx++]);
-        param.batchB = stol(testParam[idx++]);
-        param.batchC = stol(testParam[idx++]);
-        param.m = stol(testParam[idx++]);
-        param.k = stol(testParam[idx++]);
-        param.n = stol(testParam[idx++]);
-        param.offsetFlag = stol(testParam[idx++]);
-        param.pertokenFlag = stol(testParam[idx++]);
-        param.biasFlag = stol(testParam[idx++]);
-        param.transA = stol(testParam[idx++]);
-        param.transB = stol(testParam[idx++]);
-        param.quantMode = stol(testParam[idx++]);
-        param.x1Dtype = ParseDtype(testParam[idx++]);
-        param.x2Dtype = ParseDtype(testParam[idx++]);
-        param.scaleDtype = ParseDtype(testParam[idx++]);
-        param.perTokenScaleDtype = ParseDtype(testParam[idx++]);
-        param.biasDtype = ParseDtype(testParam[idx++]);
-        param.yDtype = ParseDtype(testParam[idx++]);
-        param.fmapNz = testParam[idx++] == "NZ";
-        param.weightNz = testParam[idx++] == "NZ";
-        param.result = (strcasecmp(testParam[idx++].c_str(), "true") == 0);
-        param.numBlocks = stol(testParam[idx++]);
-        param.tilingKey = stol(testParam[idx++]);
-        param.tilingData = testParam[idx++];
-        param.tilingStub = (strcasecmp(testParam[idx++].c_str(), "true") == 0);
-        params.push_back(param);
     }
 
-    return params;
+    if (result.params.empty()) {
+        result.errors.push_back("no valid tiling cases loaded for " + socVersion + " from: " + casePath);
+    }
+    return result;
+}
+
+static const QuantBatchMatmulV3TilingCsvLoadResult& GetParamsLoadResult(const std::string& socVersion)
+{
+    static const QuantBatchMatmulV3TilingCsvLoadResult kCasesParams910B2 = LoadParams("Ascend910B2");
+    static const QuantBatchMatmulV3TilingCsvLoadResult kCasesParams910B4 = LoadParams("Ascend910B4");
+    static const QuantBatchMatmulV3TilingCsvLoadResult kCasesParams310P3 = LoadParams("Ascend310P3");
+    static const QuantBatchMatmulV3TilingCsvLoadResult kCasesParams950 = LoadParams("Ascend950");
+    static const QuantBatchMatmulV3TilingCsvLoadResult kCasesParamsMC62CM12AA = LoadParams("MC62CM12AA");
+    if (socVersion == "Ascend910B2") {
+        return kCasesParams910B2;
+    }
+    if (socVersion == "Ascend910B4") {
+        return kCasesParams910B4;
+    }
+    if (socVersion == "Ascend310P3") {
+        return kCasesParams310P3;
+    }
+    if (socVersion == "Ascend950") {
+        return kCasesParams950;
+    }
+    return kCasesParamsMC62CM12AA;
+}
+
+static std::vector<QuantBatchMatmulV3TilingTestParam> GetParams(const std::string& socVersion)
+{
+    return GetParamsLoadResult(socVersion).params;
 }
 
 void QuantBatchMatmulV3TilingTestParam::Prepare(QuantBatchMatmulV3CompileInfo& compileInfo) const
@@ -365,8 +433,9 @@ void QuantBatchMatmulV3TilingTestParam::Prepare(QuantBatchMatmulV3CompileInfo& c
         scaleShape.MutableStorageShape() = gert::Shape({n});
     } else if (quantMode == 2) {
         int64_t scaleK = (k + 63) / 64 * 2;
-        scaleShape.MutableStorageShape() = gert::Shape({n, scaleK});
-        pertokenShape.MutableStorageShape() = gert::Shape({m, scaleK});
+        scaleShape.MutableStorageShape() = (batchB >= 1) ? gert::Shape({batchB, n, scaleK}) : gert::Shape({n, scaleK});
+        pertokenShape.MutableStorageShape() = (batchA >= 1) ? gert::Shape({batchA, m, scaleK}) :
+                                                              gert::Shape({m, scaleK});
     } else if (quantMode == 3 || quantMode == 4) {
         int64_t scaleM = (m + 127) / 128;
         if (quantMode == 4) {
@@ -408,6 +477,12 @@ void QuantBatchMatmulV3TilingTestParam::Prepare(QuantBatchMatmulV3CompileInfo& c
                 scaleShape.MutableStorageShape() = gert::Shape({scaleK, scaleN});
             }
         }
+    } else if (quantMode == 5) { // dynamic T-C: x1Scale is per-tensor, x2Scale is per-channel.
+        pertokenShape.MutableStorageShape() = gert::Shape({1});
+        scaleShape.MutableStorageShape() = gert::Shape({n});
+    } else if (quantMode == 6) { // double per-tensor scale: x1Scale {1}, x2Scale {1}.
+        pertokenShape.MutableStorageShape() = gert::Shape({1});
+        scaleShape.MutableStorageShape() = gert::Shape({1});
     }
 
     biasShape.MutableStorageShape() = gert::Shape({n});
@@ -466,6 +541,7 @@ void QuantBatchMatmulV3TilingTestParam::Prepare(QuantBatchMatmulV3CompileInfo& c
                                   {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(transA)},
                                   {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(transB)},
                                   {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)}})
+                      .DeterministicLevelInfo(deterministicLevel)
                       .TilingData(rawTilingData.get())
                       .Workspace(workspace)
                       .SetOpType(opType)
@@ -556,14 +632,18 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
     } else if (quantMode == 2) {
         int64_t scaleK = (k + 63) / 64;
         if (transA) {
-            pertokenShape.MutableStorageShape() = gert::Shape({scaleK, m, 2});
+            pertokenShape.MutableStorageShape() = (batchA >= 1) ? gert::Shape({batchA, scaleK, m, 2}) :
+                                                                  gert::Shape({scaleK, m, 2});
         } else {
-            pertokenShape.MutableStorageShape() = gert::Shape({m, scaleK, 2});
+            pertokenShape.MutableStorageShape() = (batchA >= 1) ? gert::Shape({batchA, m, scaleK, 2}) :
+                                                                  gert::Shape({m, scaleK, 2});
         }
         if (transB) {
-            scaleShape.MutableStorageShape() = gert::Shape({n, scaleK, 2});
+            scaleShape.MutableStorageShape() = (batchB >= 1) ? gert::Shape({batchB, n, scaleK, 2}) :
+                                                               gert::Shape({n, scaleK, 2});
         } else {
-            scaleShape.MutableStorageShape() = gert::Shape({scaleK, n, 2});
+            scaleShape.MutableStorageShape() = (batchB >= 1) ? gert::Shape({batchB, scaleK, n, 2}) :
+                                                               gert::Shape({scaleK, n, 2});
         }
     } else if (quantMode == 3 || quantMode == 4) {
         int64_t scaleM = (m + 127) / 128;
@@ -606,6 +686,12 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
                 scaleShape.MutableStorageShape() = gert::Shape({scaleK, scaleN});
             }
         }
+    } else if (quantMode == 5) { // dynamic T-C: x1Scale is per-tensor, x2Scale is per-channel.
+        pertokenShape.MutableStorageShape() = gert::Shape({1});
+        scaleShape.MutableStorageShape() = gert::Shape({n});
+    } else if (quantMode == 6) { // double per-tensor scale: x1Scale {1}, x2Scale {1}.
+        pertokenShape.MutableStorageShape() = gert::Shape({1});
+        scaleShape.MutableStorageShape() = gert::Shape({1});
     }
 
     biasShape.MutableStorageShape() = gert::Shape({n});
@@ -664,6 +750,7 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
                                   {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(transA)},
                                   {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(transB)},
                                   {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)}})
+                      .DeterministicLevelInfo(deterministicLevel)
                       .TilingData(rawTilingData.get())
                       .Workspace(workspace)
                       .SetOpType(opType)
@@ -707,7 +794,7 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
         }
 
         size_t actualTilingDataSize = tilingContext->GetRawTilingData()->GetDataSize();
-        bool isMxWithoutBatchTilingData = tensorApiCapable && (isMxfp8 || isMxfp4) && (batchC == 0 || batchC == 1) &&
+        bool isMxWithoutBatchTilingData = tensorApiCapable && (isMxfp8 || isMxfp4) &&
                                           actualTilingDataSize ==
                                               sizeof(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData);
         bool useBasicApiTilingData = actualTilingDataSize == sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
@@ -763,13 +850,16 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
         } else {
             QuantBatchMatmulV3TilingData& actualTilingData = *reinterpret_cast<QuantBatchMatmulV3TilingData*>(
                 tilingContext->GetRawTilingData()->GetData());
-            QuantBatchMatmulV3TilingData& expectTilingData = *reinterpret_cast<QuantBatchMatmulV3TilingData*>(
-                tilingDataInt.data());
-            // 这里通过重置预期结果里的部分字段来忽略不关心的tiling字段，后续有新增的话可以仿照这个方法来忽略其他字段
-            expectTilingData.matmulTiling.shareL1Size = actualTilingData.matmulTiling.shareL1Size;
-            // biasFlag 为0时，biasDtype在kernel侧不使用，忽略校验
-            if (biasFlag == false) {
-                expectTilingData.params.biasDtype = actualTilingData.params.biasDtype;
+            const size_t expectTilingDataSize = tilingDataInt.size() * sizeof(int32_t);
+            if (expectTilingDataSize >= sizeof(QuantBatchMatmulV3TilingData)) {
+                QuantBatchMatmulV3TilingData& expectTilingData = *reinterpret_cast<QuantBatchMatmulV3TilingData*>(
+                    tilingDataInt.data());
+                // 这里通过重置预期结果里的部分字段来忽略不关心的tiling字段，后续有新增的话可以仿照这个方法来忽略其他字段
+                expectTilingData.matmulTiling.shareL1Size = actualTilingData.matmulTiling.shareL1Size;
+                // biasFlag 为0时，biasDtype在kernel侧不使用，忽略校验
+                if (biasFlag == false) {
+                    expectTilingData.params.biasDtype = actualTilingData.params.biasDtype;
+                }
             }
             string actualTilingDataStr = TilingData2Str(tilingContext->GetRawTilingData()->GetData(),
                                                         tilingContext->GetRawTilingData()->GetDataSize());
@@ -788,6 +878,200 @@ void QuantBatchMatmulV3TilingTestParam::Test() const
     QuantBatchMatmulV3CompileInfo compileInfo;
     Prepare(compileInfo);
     InvokeTilingFunc(compileInfo);
+}
+
+TEST(QuantBatchMatmulV3TilingCsv, ShouldLoadValidCases)
+{
+    for (const auto& socVersion : {"Ascend910B2", "Ascend910B4", "Ascend310P3", "Ascend950", "MC62CM12AA"}) {
+        const auto& loadResult = GetParamsLoadResult(socVersion);
+        for (const auto& error : loadResult.errors) {
+            ADD_FAILURE() << error;
+        }
+        EXPECT_FALSE(loadResult.params.empty()) << "socVersion is: " << socVersion;
+    }
+}
+
+static BaseBlockRes ComputeStreamKBaseBlock(bool isMxPerGroup, bool transA, bool transB, ge::DataType aDtype,
+                                            ge::DataType bDtype, uint64_t mSize = 256UL, uint64_t nSize = 256UL,
+                                            uint64_t kSize = 1000UL)
+{
+    QuantBatchMatmulInfo inputParams{};
+    inputParams.opName = "QuantBatchMatmulV3StreamKSingleCoreKAlignUt";
+    inputParams.mSize = mSize;
+    inputParams.nSize = nSize;
+    inputParams.kSize = kSize;
+    inputParams.batchC = 1UL;
+    inputParams.transA = transA;
+    inputParams.transB = transB;
+    inputParams.aDtype = aDtype;
+    inputParams.bDtype = bDtype;
+    inputParams.isMxPerGroup = isMxPerGroup;
+    inputParams.isPerTensor = !isMxPerGroup;
+
+    QuantBatchMatmulV3CompileInfo compileInfo{};
+    compileInfo.aicNum = 24U;
+    compileInfo.l0aSize = 65536UL;
+    compileInfo.l0bSize = 65536UL;
+    compileInfo.npuArch = NpuArch::DAV_3510;
+
+    BaseBlockCalculator calculator(inputParams, compileInfo);
+    EXPECT_TRUE(calculator.Compute(BaseBlockMode::STREAMK));
+    return calculator.GetOutput();
+}
+
+TEST(QuantBatchMatmulV3StreamKSingleCoreKAlign, CubeStreamKAlignsEveryTransposeTo256Bytes)
+{
+    for (bool transA : {false, true}) {
+        for (bool transB : {false, true}) {
+            const auto result = ComputeStreamKBaseBlock(false, transA, transB, ge::DT_INT8, ge::DT_INT8);
+            EXPECT_EQ(result.singleCoreK, 256UL) << "transA=" << transA << ", transB=" << transB;
+            EXPECT_EQ(GetSizeWithDataType(result.singleCoreK, ge::DT_INT8) % 256UL, 0UL);
+        }
+    }
+}
+
+TEST(QuantBatchMatmulV3StreamKSingleCoreKAlign, MxStreamKAlignsEveryTransposeTo256Bytes)
+{
+    for (bool transA : {false, true}) {
+        for (bool transB : {false, true}) {
+            const auto result = ComputeStreamKBaseBlock(true, transA, transB, ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E2M1);
+            EXPECT_EQ(result.singleCoreK, 512UL) << "transA=" << transA << ", transB=" << transB;
+            EXPECT_EQ(GetSizeWithDataType(result.singleCoreK, ge::DT_FLOAT4_E2M1) % 256UL, 0UL);
+        }
+    }
+}
+
+TEST(QuantBatchMatmulV3StreamKSingleCoreKAlign, CubeStreamKKeepsByteAlignmentWhenBaseKIsNotFactor)
+{
+    const auto result = ComputeStreamKBaseBlock(false, false, false, ge::DT_INT8, ge::DT_INT8, 270UL, 16UL, 8192UL);
+
+    ASSERT_EQ(result.baseK, 224UL);
+    EXPECT_EQ(result.singleCoreK, 768UL);
+    EXPECT_EQ(GetSizeWithDataType(result.singleCoreK, ge::DT_INT8) % 256UL, 0UL);
+    EXPECT_NE(result.singleCoreK % result.baseK, 0UL);
+}
+
+TEST(QuantBatchMatmulV3StreamKAllSk, DoubleFp32ScaleRequiresAllSkOnlyWithPostBias)
+{
+    QBMMV3StreamKTiling tiling(nullptr);
+    auto& input = tiling.inputParams_;
+    input.aFormat = ge::FORMAT_ND;
+    input.bFormat = ge::FORMAT_ND;
+    input.cFormat = ge::FORMAT_ND;
+    input.aDtype = ge::DT_FLOAT8_E4M3FN;
+    input.bDtype = ge::DT_FLOAT8_E4M3FN;
+    input.cDtype = ge::DT_FLOAT16;
+    input.scaleDtype = ge::DT_FLOAT;
+    input.perTokenScaleDtype = ge::DT_FLOAT;
+    input.biasDtype = ge::DT_FLOAT;
+    input.isPerTensor = true;
+    input.isDoubleScale = true;
+    input.hasBias = true;
+
+    tiling.compileInfo_.aicNum = 32U;
+
+    EXPECT_TRUE(tiling.IsPostDequantBiasInput());
+    EXPECT_TRUE(tiling.IsPertensorStreamKInput());
+    EXPECT_TRUE(tiling.IsAllSkScheduleSupported(1UL));
+    EXPECT_FALSE(tiling.IsAllSkScheduleSupported(32UL));
+    EXPECT_FALSE(tiling.IsAllSkScheduleSupported(33UL));
+
+    input.hasBias = false;
+    EXPECT_FALSE(tiling.IsPostDequantBiasInput());
+    EXPECT_TRUE(tiling.IsPertensorStreamKInput());
+    EXPECT_TRUE(tiling.IsAllSkScheduleSupported(31UL));
+    EXPECT_TRUE(tiling.IsAllSkScheduleSupported(32UL));
+    EXPECT_TRUE(tiling.IsAllSkScheduleSupported(33UL));
+}
+
+TEST(QuantBatchMatmulV3StreamKPostDequantBias, SupportsInt8MatchingFloatingBiasOnlyForAllSk)
+{
+    QBMMV3StreamKTiling tiling(nullptr);
+    auto& input = tiling.inputParams_;
+    input.aFormat = ge::FORMAT_ND;
+    input.bFormat = ge::FORMAT_ND;
+    input.cFormat = ge::FORMAT_ND;
+    input.aDtype = ge::DT_INT8;
+    input.bDtype = ge::DT_INT8;
+    input.cDtype = ge::DT_BF16;
+    input.scaleDtype = ge::DT_FLOAT;
+    input.biasDtype = ge::DT_FLOAT;
+    input.isPerTensor = true;
+    input.isDoubleScale = false;
+    input.hasBias = true;
+
+    tiling.compileInfo_.aicNum = 32U;
+
+    EXPECT_TRUE(tiling.IsPostDequantBiasInput());
+    EXPECT_TRUE(tiling.IsPertensorStreamKInput());
+    EXPECT_TRUE(tiling.IsAllSkScheduleSupported(31UL));
+    EXPECT_FALSE(tiling.IsAllSkScheduleSupported(32UL));
+
+    input.scaleDtype = ge::DT_BF16;
+    input.biasDtype = ge::DT_BF16;
+    EXPECT_TRUE(tiling.IsPostDequantBiasInput());
+    EXPECT_TRUE(tiling.IsPertensorStreamKInput());
+
+    input.biasDtype = ge::DT_FLOAT;
+    EXPECT_FALSE(tiling.IsPostDequantBiasInput());
+    EXPECT_FALSE(tiling.IsPertensorStreamKInput());
+
+    input.scaleDtype = ge::DT_FLOAT;
+    input.biasDtype = ge::DT_BF16;
+    EXPECT_FALSE(tiling.IsPostDequantBiasInput());
+    EXPECT_FALSE(tiling.IsPertensorStreamKInput());
+}
+
+TEST(QuantBatchMatmulV3StreamKDtype, RejectsHifloat8AndFp8MixedPair)
+{
+    QBMMV3StreamKTiling tiling(nullptr);
+    auto& input = tiling.inputParams_;
+    input.aFormat = ge::FORMAT_ND;
+    input.bFormat = ge::FORMAT_ND;
+    input.cFormat = ge::FORMAT_ND;
+    input.cDtype = ge::DT_FLOAT;
+    input.scaleDtype = ge::DT_FLOAT;
+    input.perTokenScaleDtype = ge::DT_FLOAT;
+    input.isPerTensor = true;
+    input.isDoubleScale = true;
+    input.hasBias = false;
+
+    input.aDtype = ge::DT_FLOAT8_E4M3FN;
+    input.bDtype = ge::DT_FLOAT8_E5M2;
+    EXPECT_TRUE(tiling.IsPertensorStreamKInput());
+
+    input.aDtype = ge::DT_HIFLOAT8;
+    input.bDtype = ge::DT_HIFLOAT8;
+    EXPECT_TRUE(tiling.IsPertensorStreamKInput());
+
+    input.bDtype = ge::DT_FLOAT8_E4M3FN;
+    EXPECT_FALSE(tiling.IsPertensorStreamKInput());
+}
+
+TEST(QuantBatchMatmulV3StreamKCapability, RejectsBatchBeforeBenefitEvaluation)
+{
+    QBMMV3StreamKTiling tiling(nullptr);
+    auto& input = tiling.inputParams_;
+    input.aFormat = ge::FORMAT_ND;
+    input.bFormat = ge::FORMAT_ND;
+    input.cFormat = ge::FORMAT_ND;
+    input.aDtype = ge::DT_INT8;
+    input.bDtype = ge::DT_INT8;
+    input.cDtype = ge::DT_BF16;
+    input.scaleDtype = ge::DT_FLOAT;
+    input.biasDtype = ge::DT_FLOAT;
+    input.isPerTensor = true;
+    input.isDoubleScale = false;
+    input.isPertoken = false;
+    input.isPerChannel = false;
+    input.isMxPerGroup = false;
+    input.isPerBlock = false;
+    input.isPerBlockPerToken = false;
+    input.hasBias = true;
+    input.batchC = 2UL;
+
+    EXPECT_TRUE(tiling.IsPertensorStreamKInput());
+    EXPECT_FALSE(tiling.IsCapable());
 }
 
 TEST_P(TestQuantBatchMatmulV3Tiling, generalTest) { GetParam().Test(); }

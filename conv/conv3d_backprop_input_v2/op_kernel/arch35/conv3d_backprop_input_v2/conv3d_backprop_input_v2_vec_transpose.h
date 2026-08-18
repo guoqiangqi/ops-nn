@@ -16,21 +16,23 @@
 #ifndef CONV3D_BACKPROP_INPUT_V2_VEC_TRANSPOSE_ADVANCE_H
 #define CONV3D_BACKPROP_INPUT_V2_VEC_TRANSPOSE_ADVANCE_H
 
-#include "conv3d_backprop_input_v2_tiling_data.h"
-
 namespace AscendC {
 namespace DxVecTranspose {
 static constexpr uint8_t SYNC_MODE0 = 0;
 static constexpr uint8_t SYNC_MODE2 = 2;
 static constexpr uint16_t SYNC_AIV_ONLY_ALL_DET_FLAG = 2;
 static constexpr uint16_t SYNC_AIV_AIC_DET_FLAG = 6;
-#if (__NPU_ARCH__ == 5102)
+#if __CUBE_VECTOR_FUSION_ONLY__
 static constexpr uint32_t MULTIPLE_AIV_TO_AIC = 1;
 #else
 static constexpr uint32_t MULTIPLE_AIV_TO_AIC = 2;
 #endif
 static constexpr uint32_t DATA_BLOCK_SIZE = 32;
 static constexpr uint32_t POWER_5 = 5;
+
+static constexpr uint32_t POINTS_PER_BLOCK_FP32 = 8;  // 8: 32bit数据VNCHWCONV一个dataBlock是8个point
+static constexpr uint32_t POINTS_PER_BLOCK_FP16 = 16; // 16: 16bit数据VNCHWCONV一个dataBlock是16个point
+static constexpr uint32_t POINTS_PER_BLOCK_INT8 = 64; // 64: 8bit时需要用到高低位，一次高低位完成2个dataBlock
 
 template <typename filterType>
 class Conv3dDxVecTranspose {
@@ -56,15 +58,15 @@ protected:
     uint32_t curCoutCnt_ = 0;
     uint32_t curCin1Cnt_ = 0;
 
-    __aicore__ inline void InitTilingData(const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData* tilingData)
+    __aicore__ inline void InitTilingData(const Conv3DBackpropInputArch35TilingData& tilingData)
     {
-        cout_ = tilingData->conv3DDxTiling.cout;
-        cin_ = tilingData->conv3DDxTiling.cin;
+        cout_ = tilingData.cout;
+        cin_ = tilingData.cin;
         cin0_ = 16;                      // cin0固定是16
         cin1_ = (cin_ + cin0_ - 1) >> 4; // 4: 16是2的4次方
         cin0Tail_ = cin_ - (cin1_ - 1) * cin0_;
         // 暂不支持切dkhkwk_，dkhkwk_上限为halfUBSize/sizeofFp32/cin0=1984
-        dkhkwk_ = tilingData->conv3DDxTiling.dk * tilingData->conv3DDxTiling.hk * tilingData->conv3DDxTiling.wk;
+        dkhkwk_ = tilingData.dk * tilingData.hk * tilingData.wk;
         dkhkwkSize_ = dkhkwk_ * sizeof(filterType);
         dkhkwkSizeAlign_ = ((dkhkwkSize_ + DATA_BLOCK_SIZE - 1) >> POWER_5) * DATA_BLOCK_SIZE; // 向上对其到32B
         dkhkwkAlign_ = dkhkwkSizeAlign_;
@@ -129,16 +131,13 @@ protected:
             transDataParams.srcRepStride = 0; // 单位 dataBlock
         } else {
             if constexpr (std::is_same<filterType, float>::value) { // 单位 dataBlock
-                transDataParams.dstRepStride = (cin0_ * 8 * sizeof(filterType)) >>
-                                               POWER_5; // 8: 32bit数据VNCHWCONV一个dataBlock是8个point
+                transDataParams.dstRepStride = (cin0_ * POINTS_PER_BLOCK_FP32 * sizeof(filterType)) >> POWER_5;
             } else if constexpr (std::is_same<filterType, bfloat16_t>::value || std::is_same<filterType, half>::value) {
-                transDataParams.dstRepStride = (cin0_ * 16 * sizeof(filterType)) >>
-                                               POWER_5; // 16: 16bit数据VNCHWCONV一个dataBlock是16个point
+                transDataParams.dstRepStride = (cin0_ * POINTS_PER_BLOCK_FP16 * sizeof(filterType)) >> POWER_5;
             } else if constexpr (std::is_same<filterType, hifloat8_t>::value ||
                                  std::is_same<filterType, fp8_e4m3fn_t>::value ||
                                  std::is_same<filterType, int8_t>::value) {
-                transDataParams.dstRepStride = (cin0_ * 64 * sizeof(filterType)) >>
-                                               POWER_5; // 64: 8bit时需要用到高低位，一次高低位完成2个dataBlock
+                transDataParams.dstRepStride = (cin0_ * POINTS_PER_BLOCK_INT8 * sizeof(filterType)) >> POWER_5;
             }
             transDataParams.srcRepStride = 1; // 单位 dataBlock
         }
@@ -155,7 +154,7 @@ protected:
         uint64_t dstCount = 0;
         if constexpr (std::is_same<filterType, float>::value) {
             for (int i = 0; i < cin0_; i++) {
-                dstCount = (i >> 1) * cin0_ + (i & 1) * 8; // 8: 32bit数据VNCHWCONV一个dataBlock是8个point
+                dstCount = (i >> 1) * cin0_ + (i & 1) * POINTS_PER_BLOCK_FP32;
                 dstLocalList[i] = reinterpret_cast<uint64_t>(vecOutBuf_[dstCount].GetPhyAddr());
             }
         } else if constexpr (std::is_same<filterType, bfloat16_t>::value || std::is_same<filterType, half>::value) {
@@ -220,7 +219,7 @@ protected:
     }
     __aicore__ inline void VecNotifyCube()
     {
-#if (__NPU_ARCH__ == 5102)
+#if __CUBE_VECTOR_FUSION_ONLY__
         ffts_cross_core_sync(PIPE_MTE3, GetffstMsg(0x0, SYNC_AIV_AIC_DET_FLAG)); // don't support mode 0
         wait_flag_dev(PIPE_MTE3, SYNC_AIV_AIC_DET_FLAG);
         AscendC::TQueSync<PIPE_MTE3, PIPE_MTE2> sync;
@@ -235,7 +234,7 @@ protected:
 public:
     __aicore__ inline Conv3dDxVecTranspose() {}
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR workSpace,
-                                const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData* tilingData)
+                                const Conv3DBackpropInputArch35TilingData& tilingData)
     {
         InitTilingData(tilingData);
         filterGm_.SetGlobalBuffer((__gm__ filterType*)filter);   // ub输入数据

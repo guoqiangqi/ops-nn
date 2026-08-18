@@ -30,6 +30,9 @@ bool MatMulV3ToVectorTiling::IsCapable()
     if (!args_.isForceGrpAccForFp32) {
         return false;
     }
+    if (MatMulV3TilingHelper::IsSelfNonContiguous(context_)) {
+        return false;
+    }
     // !ATrans && BTrans
     if (args_.isATrans || !args_.isBTrans) {
         return false;
@@ -98,7 +101,7 @@ ge::graphStatus MatMulV3ToVectorTiling::DoOpTiling()
     }
     mCore = ops::CeilDiv(m, runInfo_.baseM);
     nCore = ops::CeilDiv(n, runInfo_.baseN);
-    runInfo_.usedCoreNum = mCore * nCore;
+    runInfo_.usedCoreNum = std::min(mCore * nCore, compileInfo_.aivNum);
     return ge::GRAPH_SUCCESS;
 }
 

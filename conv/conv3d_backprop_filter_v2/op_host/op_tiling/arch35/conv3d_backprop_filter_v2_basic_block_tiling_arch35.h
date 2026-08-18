@@ -158,7 +158,11 @@ protected:
     void SetTilingValue(conv_bp_v2_kernel::TConv3DDwTiling& dwt, const TilingValueDwArch35& tilingParams);
 
     // Basic Block methods
+    int32_t CalcRealGroupMagFactor(int32_t groups);
+
     void CalcRealGroup();
+
+    bool CanEnableGroupEnlarge(int32_t groups, int64_t ciPerGroup, int64_t coPerGroup);
 
     void disableGroupEnlarge();
 

@@ -45,12 +45,10 @@ using optiling::qmmv3_tiling_const::L1_ALIGN_SIZE;
 using optiling::qmmv3_tiling_const::L1_FOUR_BUFFER;
 using optiling::qmmv3_tiling_const::L1_TWO_BUFFER;
 using optiling::qmmv3_tiling_const::L2_ALIGN_SIZE;
+using optiling::qmmv3_tiling_const::MX_GROUP_SIZE;
 using optiling::qmmv3_tiling_const::MXFP_DIVISOR_SIZE;
 using optiling::qmmv3_tiling_const::MXFP_MULTI_BASE_SIZE;
-using optiling::qmmv3_tiling_const::MX_GROUP_SIZE;
 using optiling::qmmv3_tiling_const::NUM_HALF;
-using optiling::qmmv3_tiling_const::SCALER_FACTOR_MAX;
-using optiling::qmmv3_tiling_const::SCALER_FACTOR_MIN;
 // Benefit thresholds are tuned for DAV_3510/Ascend950 QBMM MX StreamK. Sizes are bytes, time is ns, and permille
 // values use 1000 as the denominator. The transfer model uses 4 TB/s for MTE2/AIV paths; the fixed overhead and
 // safety margin come from ops-test-kit single-op profiling and cover StreamK scheduling/reduce overhead.
@@ -71,10 +69,7 @@ constexpr uint64_t BENEFIT_TIME_SAFETY_DEN = 5UL;
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::MX_STREAMK;
 
-uint64_t SafeCeilDiv(uint64_t value, uint64_t factor)
-{
-    return factor == 0UL ? 0UL : ops::CeilDiv(value, factor);
-}
+uint64_t SafeCeilDiv(uint64_t value, uint64_t factor) { return factor == 0UL ? 0UL : ops::CeilDiv(value, factor); }
 
 uint64_t CalcPermille(uint64_t numerator, uint64_t denominator)
 {
@@ -128,10 +123,7 @@ uint64_t SaturatingMulDiv(uint64_t value, uint64_t numerator, uint64_t denominat
     return result > UINT64_SATURATED ? UINT64_SATURATED : static_cast<uint64_t>(result);
 }
 
-uint64_t CalcTransferTimeNs(uint64_t bytes, uint64_t bytesPerNs)
-{
-    return SafeCeilDiv(bytes, bytesPerNs);
-}
+uint64_t CalcTransferTimeNs(uint64_t bytes, uint64_t bytesPerNs) { return SafeCeilDiv(bytes, bytesPerNs); }
 
 bool CalcMnCnt(uint64_t batchC, uint64_t mCnt, uint64_t nCnt, uint64_t& mnCnt)
 {
@@ -185,8 +177,8 @@ uint64_t GetBenefitBaseNAlign(const optiling::QuantBatchMatmulInfo& inputParams)
 
 uint64_t GetBenefitBaseKAlign(const optiling::QuantBatchMatmulInfo& inputParams)
 {
-    return inputParams.isMxPerGroup ? MXFP_DIVISOR_SIZE : GetShapeWithDataTypeLocal(CUBE_REDUCE_BLOCK,
-                                                                                    inputParams.aDtype);
+    return inputParams.isMxPerGroup ? MXFP_DIVISOR_SIZE :
+                                      GetShapeWithDataTypeLocal(CUBE_REDUCE_BLOCK, inputParams.aDtype);
 }
 
 std::vector<uint64_t> BuildBaseCandidates(uint64_t shape, uint64_t align, uint64_t coreNum)
@@ -263,22 +255,30 @@ bool AddMte2TensorBytes(uint64_t repeatCnt, uint64_t outerDim, uint64_t innerDim
 
 uint64_t EstimateMte2Bytes(const optiling::QuantBatchMatmulInfo& inputParams, uint64_t mCnt, uint64_t nCnt)
 {
-    uint64_t scaleBytes = GetDtypeBytes(inputParams.scaleDtype);
-    uint64_t pertokenScaleBytes = GetDtypeBytes(inputParams.perTokenScaleDtype);
-    if (scaleBytes == 0UL || pertokenScaleBytes == 0UL) {
+    if (inputParams.isMxPerGroup &&
+        (GetDtypeBytes(inputParams.scaleDtype) == 0UL || GetDtypeBytes(inputParams.perTokenScaleDtype) == 0UL)) {
         return 0UL;
+    }
+
+    uint64_t totalBytes = 0UL;
+    bool ok = AddMte2TensorBytes(nCnt, inputParams.mSize, inputParams.kSize, inputParams.aDtype, totalBytes) &&
+              AddMte2TensorBytes(mCnt, inputParams.nSize, inputParams.kSize, inputParams.bDtype, totalBytes);
+    if (!ok) {
+        return UINT64_SATURATED;
+    }
+
+    if (!inputParams.isMxPerGroup) {
+        // The one or two scalar scales used by non-MX per-tensor input are negligible in this traffic model.
+        return totalBytes;
     }
 
     uint64_t scaleK = SaturatingMul(SafeCeilDiv(inputParams.kSize, MXFP_DIVISOR_SIZE), MXFP_MULTI_BASE_SIZE);
     if (scaleK == UINT64_SATURATED) {
         return UINT64_SATURATED;
     }
-
-    uint64_t totalBytes = 0UL;
-    bool ok = AddMte2TensorBytes(nCnt, inputParams.mSize, inputParams.kSize, inputParams.aDtype, totalBytes) &&
-              AddMte2TensorBytes(mCnt, inputParams.nSize, inputParams.kSize, inputParams.bDtype, totalBytes) &&
-              AddMte2TensorBytes(nCnt, inputParams.mSize, scaleK, inputParams.perTokenScaleDtype, totalBytes) &&
-              AddMte2TensorBytes(mCnt, inputParams.nSize, scaleK, inputParams.scaleDtype, totalBytes);
+    // MX scale tensors use [M, ceil(K / 64) * 2] and [ceil(K / 64) * 2, N] layouts.
+    ok = AddMte2TensorBytes(nCnt, inputParams.mSize, scaleK, inputParams.perTokenScaleDtype, totalBytes) &&
+         AddMte2TensorBytes(mCnt, inputParams.nSize, scaleK, inputParams.scaleDtype, totalBytes);
     return ok ? totalBytes : UINT64_SATURATED;
 }
 
@@ -316,8 +316,7 @@ bool CalcAswtShadowInfo(const optiling::QuantBatchMatmulInfo& inputParams,
 bool IsAswtAFullLoad(const optiling::QuantBatchMatmulInfo& inputParams,
                      const optiling::QuantBatchMatmulV3CompileInfo& compileInfo, const AswtShadowInfo& aswtInfo)
 {
-    if (inputParams.batchC != 1UL || compileInfo.aicNum == 0UL || aswtInfo.mCnt == 0UL ||
-        aswtInfo.mnCnt == 0UL) {
+    if (inputParams.batchC != 1UL || compileInfo.aicNum == 0UL || aswtInfo.mCnt == 0UL || aswtInfo.mnCnt == 0UL) {
         return false;
     }
 
@@ -333,8 +332,8 @@ bool IsAswtAFullLoad(const optiling::QuantBatchMatmulInfo& inputParams,
 }
 
 bool BuildBenefitCandidate(const optiling::QuantBatchMatmulInfo& inputParams,
-                           const optiling::QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t baseM,
-                           uint64_t baseN, BenefitCandidate& candidate)
+                           const optiling::QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t baseM, uint64_t baseN,
+                           BenefitCandidate& candidate)
 {
     if (baseM == 0UL || baseN == 0UL || compileInfo.aicNum == 0UL) {
         return false;
@@ -424,7 +423,7 @@ bool UpdateActualStreamKSchedule(const optiling::QuantBatchMatmulInfo& inputPara
             shape.streamKCnt = SafeCeilDiv(inputParams.kSize, shape.singleCoreK);
         }
     }
-    shape.singleCoreK = ops::CeilAlign(shape.singleCoreK, shape.baseKAlign);
+    shape.singleCoreK = ops::CeilAlign(shape.singleCoreK, optiling::GetStreamKSingleCoreKAlignSize(inputParams.aDtype));
     return shape.singleCoreK != 0UL;
 }
 
@@ -463,8 +462,7 @@ bool BuildActualStreamKCandidate(const optiling::QuantBatchMatmulInfo& inputPara
                                  BenefitCandidate& candidate)
 {
     ActualStreamKShape shape;
-    return InitActualStreamKShape(inputParams, compileInfo, shape) &&
-           UpdateActualStreamKSchedule(inputParams, shape) &&
+    return InitActualStreamKShape(inputParams, compileInfo, shape) && UpdateActualStreamKSchedule(inputParams, shape) &&
            FillActualStreamKCandidate(inputParams, compileInfo, shape, candidate);
 }
 
@@ -488,7 +486,7 @@ BenefitExtraCost EstimateStreamKExtraBytes(const BenefitCandidate& candidate,
     cost.outputWriteBytes = SaturatingMul(streamKTailMnCnt, outputTileBytes);
     cost.totalBytes = SaturatingAdd(cost.workspaceReadBytes, cost.outputWriteBytes);
     cost.totalTimeNs = SaturatingAdd(CalcTransferTimeNs(cost.totalBytes, BENEFIT_AIV_BW_BYTES_PER_NS),
-                                    cost.fixedOverheadNs);
+                                     cost.fixedOverheadNs);
     return cost;
 }
 
@@ -526,7 +524,6 @@ struct BenefitGateEval {
     bool aswtAFullLoad = false;
 };
 
-
 struct BenefitGateSearchResult {
     BenefitCandidate bestAswtUtil;
     BenefitCandidate bestAswtFullMte2;
@@ -540,8 +537,7 @@ struct BenefitGateSearchResult {
 };
 
 bool CheckBenefitGateBasicParam(const optiling::QuantBatchMatmulInfo& inputParams,
-                                const optiling::QuantBatchMatmulV3CompileInfo& compileInfo,
-                                BenefitGateEval& eval)
+                                const optiling::QuantBatchMatmulV3CompileInfo& compileInfo, BenefitGateEval& eval)
 {
     uint64_t coreNum = compileInfo.aicNum;
     uint64_t baseMAlign = GetBenefitBaseMAlign(inputParams);
@@ -551,8 +547,7 @@ bool CheckBenefitGateBasicParam(const optiling::QuantBatchMatmulInfo& inputParam
         return false;
     }
     if (!inputParams.transA && inputParams.transB &&
-        (inputParams.mSize <= BENEFIT_TA0TB1_MIN_MN_THRESHOLD ||
-         inputParams.nSize <= BENEFIT_TA0TB1_MIN_MN_THRESHOLD ||
+        (inputParams.mSize <= BENEFIT_TA0TB1_MIN_MN_THRESHOLD || inputParams.nSize <= BENEFIT_TA0TB1_MIN_MN_THRESHOLD ||
          inputParams.kSize <= BENEFIT_TA0TB1_MIN_K_THRESHOLD)) {
         eval.reason = "ta0tb1_small_shape";
         return false;
@@ -560,8 +555,7 @@ bool CheckBenefitGateBasicParam(const optiling::QuantBatchMatmulInfo& inputParam
     return true;
 }
 
-void UpdateBestAswtCandidate(const BenefitCandidate& candidate, uint64_t coreNum,
-                             BenefitGateSearchResult& result)
+void UpdateBestAswtCandidate(const BenefitCandidate& candidate, uint64_t coreNum, BenefitGateSearchResult& result)
 {
     uint64_t utilSlots = std::min(candidate.mnCnt, coreNum);
     if (!result.hasAswtUtil || utilSlots > result.bestAswtUtilSlots ||
@@ -587,10 +581,10 @@ void SearchAswtBenefitCandidates(const optiling::QuantBatchMatmulInfo& inputPara
                                  BenefitGateSearchResult& result)
 {
     uint64_t coreNum = compileInfo.aicNum;
-    std::vector<uint64_t> baseMCandidates = BuildBaseCandidates(inputParams.mSize,
-        GetBenefitBaseMAlign(inputParams), coreNum);
-    std::vector<uint64_t> baseNCandidates = BuildBaseCandidates(inputParams.nSize,
-        GetBenefitBaseNAlign(inputParams), coreNum);
+    std::vector<uint64_t> baseMCandidates = BuildBaseCandidates(inputParams.mSize, GetBenefitBaseMAlign(inputParams),
+                                                                coreNum);
+    std::vector<uint64_t> baseNCandidates = BuildBaseCandidates(inputParams.nSize, GetBenefitBaseNAlign(inputParams),
+                                                                coreNum);
     for (uint64_t baseM : baseMCandidates) {
         for (uint64_t baseN : baseNCandidates) {
             BenefitCandidate candidate;
@@ -636,8 +630,8 @@ void FillEvalWithAswtUtilCandidate(const optiling::QuantBatchMatmulInfo& inputPa
     eval.aswtAFullLoad = IsAswtAFullLoad(inputParams, compileInfo, result.aswtShadow);
 }
 
-void FillEvalWithActualStreamK(const optiling::QuantBatchMatmulInfo& inputParams,
-                               const BenefitCandidate& actualSk, uint64_t coreNum, BenefitGateEval& eval)
+void FillEvalWithActualStreamK(const optiling::QuantBatchMatmulInfo& inputParams, const BenefitCandidate& actualSk,
+                               uint64_t coreNum, BenefitGateEval& eval)
 {
     BenefitExtraCost extraCost = EstimateStreamKExtraBytes(actualSk, inputParams, coreNum);
     eval.skBaseM = actualSk.baseM;
@@ -656,8 +650,8 @@ void FillEvalWithActualStreamK(const optiling::QuantBatchMatmulInfo& inputParams
     eval.skUtilPermille = CalcPermille(std::min(SaturatingMul(actualSk.mnCnt, actualSk.splitK), coreNum), coreNum);
 }
 
-bool FinishSmallMnBenefitGate(const optiling::QuantBatchMatmulInfo& inputParams,
-                              const BenefitGateSearchResult& result, uint64_t coreNum, BenefitGateEval& eval)
+bool FinishSmallMnBenefitGate(const optiling::QuantBatchMatmulInfo& inputParams, const BenefitGateSearchResult& result,
+                              uint64_t coreNum, BenefitGateEval& eval)
 {
     if (result.bestAswtUtilSlots >= coreNum) {
         return false;
@@ -811,9 +805,9 @@ ge::graphStatus QBMMV3StreamKTiling::GetPlatformInfo()
     OP_LOGE_IF(!SetPlatformInfoForTiling(), ge::GRAPH_FAILED, inputParams_.opName, "SetPlatformInfo failed.");
     OP_TILING_CHECK(
         aicoreParams_.aicNum == 0UL || aicoreParams_.l1Size == 0UL || aicoreParams_.l0cSize == 0UL,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName, "CoreNum/L1Size/L0cSize should not be 0. CoreNum: %lu, L1Size: %lu, L0cSize: %lu.",
-            aicoreParams_.aicNum, aicoreParams_.l1Size, aicoreParams_.l0cSize),
+        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                              "CoreNum/L1Size/L0cSize should not be 0. CoreNum: %lu, L1Size: %lu, L0cSize: %lu.",
+                              aicoreParams_.aicNum, aicoreParams_.l1Size, aicoreParams_.l0cSize),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -825,18 +819,48 @@ ge::graphStatus QBMMV3StreamKTiling::GetShapeAttrsInfo()
     return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
 }
 
+ge::graphStatus QBMMV3StreamKTiling::CheckContext()
+{
+    auto x1Shape = context_->GetInputShape(GetX1Idx());
+    auto x1Desc = context_->GetInputDesc(GetX1Idx());
+    auto x2Shape = context_->GetInputShape(GetX2Idx());
+    auto x2Desc = context_->GetInputDesc(GetX2Idx());
+    auto scaleShape = context_->GetInputShape(GetScaleIdx());
+    auto scaleDesc = context_->GetInputDesc(GetScaleIdx());
+    auto outputShape = context_->GetOutputShape(0);
+    auto outputDesc = context_->GetOutputDesc(0);
+    auto attrs = context_->GetAttrs();
+    OP_TILING_CHECK(attrs == nullptr,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Function context_->GetAttrs() failed!"),
+                    return ge::GRAPH_FAILED);
+    auto dtypeAttr = attrs->GetAttrPointer<int64_t>(0);
+
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, x1Shape);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, x1Desc);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, x2Shape);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, x2Desc);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, scaleShape);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, scaleDesc);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, outputShape);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, outputDesc);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, dtypeAttr);
+    // StreamK tiling data capacity is checked in PostTiling after IsCapable succeeds.
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData()->GetData());
+    return ge::GRAPH_SUCCESS;
+}
+
 bool QBMMV3StreamKTiling::CheckDtype() const
 {
     return QuantBatchMatMulV3TilingUtil::CheckDtype(context_, inputParams_, compileInfo_);
 }
 
 bool QBMMV3StreamKTiling::CheckShape(const std::vector<gert::Shape*>& mandatoryShape,
-                                    const gert::StorageShape* biasShape,
-                                    const gert::StorageShape* pertokenShape,
-                                    const std::vector<int64_t>& dimValueOfMKN) const
+                                     const gert::StorageShape* biasShape, const gert::StorageShape* pertokenShape,
+                                     const std::vector<int64_t>& dimValueOfMKN) const
 {
-    return QuantBatchMatMulV3TilingUtil::CheckShape(
-        context_, inputParams_, compileInfo_, mandatoryShape, biasShape, pertokenShape, dimValueOfMKN);
+    return QuantBatchMatMulV3TilingUtil::CheckShape(context_, inputParams_, compileInfo_, mandatoryShape, biasShape,
+                                                    pertokenShape, dimValueOfMKN);
 }
 
 bool QBMMV3StreamKTiling::IsMxInput() const
@@ -849,14 +873,91 @@ bool QBMMV3StreamKTiling::IsMxInput() const
     return isMxfp8 || isMxfp4;
 }
 
+bool QBMMV3StreamKTiling::IsPostDequantBiasInput() const
+{
+    const bool isInt8 = inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8;
+    const bool isInt8SingleScale = isInt8 && !inputParams_.isDoubleScale && inputParams_.hasBias &&
+                                   (inputParams_.scaleDtype == ge::DT_FLOAT ||
+                                    inputParams_.scaleDtype == ge::DT_BF16) &&
+                                   inputParams_.biasDtype == inputParams_.scaleDtype;
+    const bool isDoubleFp32Scale = inputParams_.isDoubleScale && inputParams_.scaleDtype == ge::DT_FLOAT &&
+                                   inputParams_.perTokenScaleDtype == ge::DT_FLOAT && inputParams_.hasBias &&
+                                   inputParams_.biasDtype == ge::DT_FLOAT;
+    return isInt8SingleScale || isDoubleFp32Scale;
+}
+
+bool QBMMV3StreamKTiling::IsAllSkScheduleSupported(uint64_t mnCnt) const
+{
+    // DP cannot add a bias after dequantization, so post-dequant bias must use a uniform all-SK schedule. Without
+    // post-dequant bias, both DP and SK combine the two per-tensor scales before applying the fixpipe mask.
+    // The device scheduler uses usedCoreNum == aicNum and computes DP tiles as mnCnt - mnCnt % usedCoreNum;
+    // requiring mnCnt < aicNum makes that value exactly zero.
+    return !IsPostDequantBiasInput() || (compileInfo_.aicNum != 0UL && mnCnt < compileInfo_.aicNum);
+}
+
+bool QBMMV3StreamKTiling::IsPertensorStreamKInput() const
+{
+    const bool isSupportedFormat = inputParams_.aFormat == ge::FORMAT_ND && inputParams_.cFormat == ge::FORMAT_ND &&
+                                   (inputParams_.bFormat == ge::FORMAT_ND ||
+                                    inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ);
+    // 本 StreamK 扩展只覆盖非 MX 的 per-tensor 量化：x2Scale 为 {1}；
+    // x1Scale(接口名 pertokenScaleOptional)若存在，也必须是 {1}，对应 isDoubleScale。
+    // shape 为 {M} 的真正 per-token 行广播场景暂不纳入该模板，避免误走 StreamK。
+    const bool isSupportedQuantMode = inputParams_.isPerTensor && !inputParams_.isPertoken &&
+                                      !inputParams_.isPerChannel && !inputParams_.isMxPerGroup &&
+                                      !inputParams_.isPerBlock && !inputParams_.isPerBlockPerToken;
+    if (!isSupportedFormat || !isSupportedQuantMode) {
+        return false;
+    }
+
+    // 非 MX StreamK 的 SK block 把 raw accumulator 写入 workspace，最终在 AIV/UB 上做 scale/bias 反量化。
+    // X2 scale 按 Fixpipe 乘法字段掩码后再乘；uint64/int64 输入从低 32bit 的 deq_scale 编码中取该字段。
+    const bool isIntScale = inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64;
+    const bool isFloatScale = inputParams_.scaleDtype == ge::DT_FLOAT || inputParams_.scaleDtype == ge::DT_BF16;
+
+    const bool isInt8 = inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8;
+    if (isInt8) {
+        const bool isSupportedScaleAndOutput = !inputParams_.isDoubleScale &&
+                                               ((isIntScale && (inputParams_.cDtype == ge::DT_FLOAT16 ||
+                                                                inputParams_.cDtype == ge::DT_BF16)) ||
+                                                (isFloatScale && inputParams_.cDtype == ge::DT_BF16));
+        // INT32 bias stays in the MMAD accumulation domain. Matching FP32/BF16 scale and bias are
+        // applied by the AIV epilogue; IsCapable limits that combination to an all-SK schedule.
+        const bool isSupportedBias = !inputParams_.hasBias || inputParams_.biasDtype == ge::DT_INT32 ||
+                                     IsPostDequantBiasInput();
+        return isSupportedScaleAndOutput && isSupportedBias;
+    }
+
+    const auto isFp8 = [](ge::DataType dtype) { return dtype == ge::DT_FLOAT8_E4M3FN || dtype == ge::DT_FLOAT8_E5M2; };
+    const bool isHif8Pair = inputParams_.aDtype == ge::DT_HIFLOAT8 && inputParams_.bDtype == ge::DT_HIFLOAT8;
+    const bool isFp8Pair = isFp8(inputParams_.aDtype) && isFp8(inputParams_.bDtype);
+    if (!isHif8Pair && !isFp8Pair) {
+        return false;
+    }
+
+    const bool isSupportedOutput = inputParams_.cDtype == ge::DT_FLOAT16 || inputParams_.cDtype == ge::DT_BF16 ||
+                                   inputParams_.cDtype == ge::DT_FLOAT;
+    const bool isSupportedScale = (!inputParams_.isDoubleScale && isIntScale) ||
+                                  (inputParams_.isDoubleScale && inputParams_.scaleDtype == ge::DT_FLOAT &&
+                                   inputParams_.perTokenScaleDtype == ge::DT_FLOAT);
+    // Encoded integer scale keeps FP32 bias in MMAD. Double-FP32 scale applies FP32 bias after both scale
+    // multiplications in the dedicated AIV epilogue; IsCapable limits that case to an all-SK schedule.
+    const bool isSupportedBias = !inputParams_.hasBias || (isIntScale && inputParams_.biasDtype == ge::DT_FLOAT) ||
+                                 IsPostDequantBiasInput();
+    return isSupportedScale && isSupportedOutput && isSupportedBias;
+}
+
 bool QBMMV3StreamKTiling::IsCapable()
 {
-    if (!IsMxInput()) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK only supports MX per-group input.");
+    bool isMxInput = IsMxInput();
+    bool isPertensorStreamKInput = IsPertensorStreamKInput();
+    if (!isMxInput && !isPertensorStreamKInput) {
+        OP_LOGD(inputParams_.opName,
+                "QBMM StreamK only supports MX per-group or non-MX per-tensor vector-dequant input.");
         return false;
     }
     if (inputParams_.batchC != 1UL) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK only supports no-batch MX input, batchC=%lu.", inputParams_.batchC);
+        OP_LOGD(inputParams_.opName, "QBMM StreamK only supports no-batch input, batchC=%lu.", inputParams_.batchC);
         return false;
     }
     if (compileInfo_.aivNum == 0UL) {
@@ -870,9 +971,15 @@ bool QBMMV3StreamKTiling::IsCapable()
                 compileInfo_.aivNum, compileInfo_.aicNum);
         return false;
     }
-    if (context_ != nullptr && context_->GetDeterministic() == 1) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK is disabled when deterministic mode is enabled.");
-        return false;
+    if (context_ != nullptr) {
+        const int32_t deterministicLevel = context_->GetDeterministicLevel();
+        if (deterministicLevel > 1) {
+            OP_LOGD(inputParams_.opName,
+                    "StreamK strategy does not support deterministic_level greater than 1 and will be skipped. "
+                    "Current deterministic_level=%d.",
+                    deterministicLevel);
+            return false;
+        }
     }
     if (!IsTensorapiCapable()) {
         OP_LOGD(inputParams_.opName, "QBMM StreamK requires Tensor API runtime support.");
@@ -882,8 +989,14 @@ bool QBMMV3StreamKTiling::IsCapable()
     LogBenefitGateEval(inputParams_.opName, inputParams_, benefitGate);
     if (!benefitGate.admit) {
         OP_LOGD(inputParams_.opName, "QBMM StreamK capability gate result: reject reason=%s.", benefitGate.reason);
+        return false;
     }
-    return benefitGate.admit;
+    if (!IsAllSkScheduleSupported(benefitGate.skMnCnt)) {
+        OP_LOGD(inputParams_.opName, "QBMM StreamK post-dequant bias requires all-SK, mnCnt=%lu aicNum=%u.",
+                benefitGate.skMnCnt, compileInfo_.aicNum);
+        return false;
+    }
+    return true;
 }
 
 bool QBMMV3StreamKTiling::CalcBaseBlock()
@@ -906,9 +1019,11 @@ bool QBMMV3StreamKTiling::CalcBaseBlock()
     basicTiling_.stepM = 1U;
     basicTiling_.stepN = 1U;
     basicTiling_.iterateOrder = 0U;
-    basicTiling_.dbL0c =
-        SaturatingMul(SaturatingMul(SaturatingMul(basicTiling_.baseM, basicTiling_.baseN), DATA_SIZE_L0C),
-                      DOUBLE_BUFFER_NUM) <= aicoreParams_.l0cSize ? DOUBLE_BUFFER_NUM : 1U;
+    basicTiling_.dbL0c = SaturatingMul(
+                             SaturatingMul(SaturatingMul(basicTiling_.baseM, basicTiling_.baseN), DATA_SIZE_L0C),
+                             DOUBLE_BUFFER_NUM) <= aicoreParams_.l0cSize ?
+                             DOUBLE_BUFFER_NUM :
+                             1U;
     return true;
 }
 
@@ -972,8 +1087,8 @@ void QBMMV3StreamKTiling::CalculateNBufferNum4MX()
 void QBMMV3StreamKTiling::SetTilingData()
 {
     QuantBatchMatMulV3TilingUtil::SetCommonTilingData(inputParams_, tilingData_);
-    tilingData_.params.x1QuantMode = static_cast<uint32_t>(BasicQuantMode::MX_PERGROUP_MODE);
-    tilingData_.params.x2QuantMode = static_cast<uint32_t>(BasicQuantMode::MX_PERGROUP_MODE);
+    tilingData_.matmulTiling.weightMustHitL2 = static_cast<uint8_t>(
+        IsWeightMustHitL2(inputParams_, basicTiling_.baseM));
     tilingData_.matmulTiling.m = static_cast<uint32_t>(inputParams_.mSize);
     tilingData_.matmulTiling.n = static_cast<uint32_t>(inputParams_.nSize);
     tilingData_.matmulTiling.k = static_cast<uint32_t>(inputParams_.kSize);
@@ -984,20 +1099,18 @@ void QBMMV3StreamKTiling::SetTilingData()
     tilingData_.streamKTiling.kL1 = static_cast<uint32_t>(kL1_);
     tilingData_.matmulTiling.isBias = inputParams_.hasBias ? 1U : 0U;
     tilingData_.matmulTiling.dbL0C = static_cast<uint8_t>(basicTiling_.dbL0c);
-    tilingData_.matmulTiling.stepKa = static_cast<uint16_t>(std::min(basicTiling_.stepKa, basicTiling_.stepKb));
-    tilingData_.matmulTiling.stepKb = tilingData_.matmulTiling.stepKa;
+    tilingData_.matmulTiling.kAL1 = static_cast<uint32_t>(kL1_);
+    tilingData_.matmulTiling.kBL1 = static_cast<uint32_t>(kL1_);
     tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(scaleKL1_);
-    tilingData_.matmulTiling.scaleFactorA =
-        basicTiling_.scaleFactorA >= SCALER_FACTOR_MIN && basicTiling_.scaleFactorA <= SCALER_FACTOR_MAX ?
-            static_cast<uint16_t>(basicTiling_.scaleFactorA) :
-            static_cast<uint16_t>(SCALER_FACTOR_MIN);
-    tilingData_.matmulTiling.scaleFactorB =
-        basicTiling_.scaleFactorB >= SCALER_FACTOR_MIN && basicTiling_.scaleFactorB <= SCALER_FACTOR_MAX ?
-            static_cast<uint16_t>(basicTiling_.scaleFactorB) :
-            static_cast<uint16_t>(SCALER_FACTOR_MIN);
     // Current StreamK BlockMmad uses fixed double L1 buffers. nBufferNum is retained for BasicAPI tiling/log
     // compatibility and is not used by the StreamK kernel as a runtime tuning knob.
-    CalculateNBufferNum4MX();
+    if (IsMxInput()) {
+        tilingData_.params.x1QuantMode = static_cast<uint32_t>(BasicQuantMode::MX_PERGROUP_MODE);
+        tilingData_.params.x2QuantMode = static_cast<uint32_t>(BasicQuantMode::MX_PERGROUP_MODE);
+        CalculateNBufferNum4MX();
+    } else {
+        tilingData_.matmulTiling.nBufferNum = L1_TWO_BUFFER;
+    }
     // adaptiveSlidingWin is kept only to preserve the shared BasicAPI tiling data layout. StreamK scheduling uses
     // streamKTiling fields instead of ASW tail/window parameters, so fill neutral placeholders here.
     tilingData_.adaptiveSlidingWin.mTailTile = 1U;
@@ -1008,12 +1121,11 @@ void QBMMV3StreamKTiling::SetTilingData()
     tilingData_.adaptiveSlidingWin.nTailMain = 0U;
     OP_LOGD(inputParams_.opName,
             "QBMM StreamK SetTilingData: M=%u N=%u K=%u baseM=%u baseN=%u baseK=%u singleCoreK=%u "
-            "kL1=%u scaleKL1=%u usedCore=%u stepK=%u scaleFactorA=%u scaleFactorB=%u nBuffer=%u.",
+            "kL1=%u scaleKL1=%u usedCore=%u kAL1=%u kBL1=%u nBuffer=%u.",
             tilingData_.matmulTiling.m, tilingData_.matmulTiling.n, tilingData_.matmulTiling.k,
             tilingData_.matmulTiling.baseM, tilingData_.matmulTiling.baseN, tilingData_.matmulTiling.baseK,
-            tilingData_.streamKTiling.singleCoreK, tilingData_.streamKTiling.kL1,
-            tilingData_.matmulTiling.scaleKL1, basicTiling_.usedCoreNum, tilingData_.matmulTiling.stepKa,
-            tilingData_.matmulTiling.scaleFactorA, tilingData_.matmulTiling.scaleFactorB,
+            tilingData_.streamKTiling.singleCoreK, tilingData_.streamKTiling.kL1, tilingData_.matmulTiling.scaleKL1,
+            basicTiling_.usedCoreNum, tilingData_.matmulTiling.kAL1, tilingData_.matmulTiling.kBL1,
             tilingData_.matmulTiling.nBufferNum);
 }
 
@@ -1023,20 +1135,14 @@ ge::graphStatus QBMMV3StreamKTiling::DoLibApiTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t QBMMV3StreamKTiling::GetBiasMode() const
-{
-    return TPL_EXCLUDE_FROM_TEMPLATE;
-}
+uint64_t QBMMV3StreamKTiling::GetBatchMode() const { return TPL_WITHOUT_BATCH; }
 
-uint64_t QBMMV3StreamKTiling::GetKernelType() const
-{
-    return TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI;
-}
+uint64_t QBMMV3StreamKTiling::GetKernelType() const { return TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI; }
 
 uint64_t QBMMV3StreamKTiling::GetTilingKey() const
 {
     return GET_TPL_TILING_KEY(static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB),
-                              GetBiasMode(), GetKernelType(), TPL_API_LEVEL_BLAZE);
+                              GetBatchMode(), GetKernelType(), TPL_API_LEVEL_BLAZE);
 }
 
 ge::graphStatus QBMMV3StreamKTiling::GetWorkspaceSize()
@@ -1049,15 +1155,15 @@ ge::graphStatus QBMMV3StreamKTiling::GetWorkspaceSize()
 
 ge::graphStatus QBMMV3StreamKTiling::PostTiling()
 {
-    OP_TILING_CHECK(tilingDataSize_ % sizeof(uint64_t) != 0UL,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Tiling data size[%zu] is not aligned to 8.",
-                                          tilingDataSize_),
-                    return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(context_->GetRawTilingData()->GetCapacity() < tilingDataSize_,
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                          "context tiling data capacity %zu < actual tiling data size %zu.",
-                                          context_->GetRawTilingData()->GetCapacity(), tilingDataSize_),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        tilingDataSize_ % sizeof(uint64_t) != 0UL,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Tiling data size[%zu] is not aligned to 8.", tilingDataSize_),
+        return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        context_->GetRawTilingData()->GetCapacity() < tilingDataSize_,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "context tiling data capacity %zu < actual tiling data size %zu.",
+                              context_->GetRawTilingData()->GetCapacity(), tilingDataSize_),
+        return ge::GRAPH_FAILED);
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
                            reinterpret_cast<void*>(&tilingData_), tilingDataSize_);
     if (ret != EOK) {

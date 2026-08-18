@@ -272,11 +272,31 @@ static bool inplaceScatterAddSupport(const aclTensor* self, int64_t dim, const a
     return true;
 }
 
+static void CheckFormat(const aclTensor* self, const aclTensor* index, const aclTensor* source)
+{
+    ge::Format selfStorageFormat = self->GetStorageFormat();
+    ge::Format indexStorageFormat = index->GetStorageFormat();
+    ge::Format sourceStorageFormat = source->GetStorageFormat();
+    if (IsPrivateFormat(selfStorageFormat) || IsPrivateFormat(indexStorageFormat) ||
+        IsPrivateFormat(sourceStorageFormat)) {
+        OP_LOGW("aclnnIndexAdd doesn't support private format.");
+    }
+}
+
 aclnnStatus aclnnIndexAddGetWorkspaceSize(const aclTensor* self, const int64_t dim, const aclTensor* index,
                                           const aclTensor* source, const aclScalar* alpha, aclTensor* out,
                                           uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
+
+    // 是否确定性
+    int64_t deterministicValue = 0;
+    rtError_t retRts = aclrtGetSysParamOpt(ACL_OPT_DETERMINISTIC, &deterministicValue);
+    if (retRts != RT_ERROR_NONE) {
+        OP_LOGD("aclrtGetSysParamOpt failed, fallback deterministicValue=0");
+        deterministicValue = 0;
+    }
+    OP_LOGD("deterministicValue=%ld", deterministicValue);
 
     // 固定写法，参数检查
     L2_DFX_PHASE_1(aclnnIndexAdd, DFX_IN(self, dim, index, source, alpha), DFX_OUT(out));
@@ -291,10 +311,11 @@ aclnnStatus aclnnIndexAddGetWorkspaceSize(const aclTensor* self, const int64_t d
     if (source != nullptr && source->GetViewShape().GetDimNum() == 0) {
         int64_t zero = 0;
         source = l0op::UnsqueezeNd(source, zero, uniqueExecutor.get());
-        CHECK_RET(index != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        CHECK_RET(source != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     auto ret = CheckParams(self, dim, index, source, alpha, out);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    CheckFormat(self, index, source);
     if (self->IsEmpty() || source->IsEmpty()) {
         // 根据实际支持情况补充
         *workspaceSize = 0;
@@ -309,7 +330,8 @@ aclnnStatus aclnnIndexAddGetWorkspaceSize(const aclTensor* self, const int64_t d
     bool is91095 = Ops::NN::AclnnUtil::IsRegbase();
     bool useNewOp = (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
                      GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
-                     GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) &&
+                     (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 &&
+                      (deterministicValue != 0))) &&
                     dim == 0 && self->GetViewShape().GetDim(0) < MAX_SORT_SHAPE_DIM &&
                     (self->GetDataType() == op::DataType::DT_BF16 || self->GetDataType() == op::DataType::DT_FLOAT16) &&
                     (!(self->GetViewShape().GetDimNum() == 0 && index->GetViewShape().GetShapeSize() == 1));

@@ -27,19 +27,12 @@ constexpr uint64_t LOAD_BALANCE_BASE_N_128_ALIGN_K_THRESHOLD = 2560UL;
 constexpr uint64_t BASEM_BASEN_RATIO = 2UL;
 // Oversized baseK candidates are halved above this supported tiling range.
 constexpr uint64_t BASEK_LIMIT = 4095UL;
+// Use one 256-byte K-split alignment for every StreamK layout and input type.
+constexpr uint64_t STREAMK_INNER_K_GM_ALIGN_SIZE = 256UL;
 constexpr uint32_t DOUBLE_CORE_NUM = 2U;
 // Epsilon for comparing score ratios during base-block search.
 constexpr double SCORE_COMPARE_EPS = 1e-12;
 constexpr uint32_t SMALL_MN_EXPAND_RATIO = 3U;
-
-uint64_t GetShapeWithDataType(uint64_t size, ge::DataType dtype)
-{
-    if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2) {
-        return size + size;
-    }
-    uint64_t dtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
-    return dtypeSize == 0UL ? 0UL : size / dtypeSize;
-}
 
 uint64_t GetNextLoadBalanceBase(uint64_t curBase, uint64_t baseAlign)
 {
@@ -67,6 +60,11 @@ double GetMemoryComputeScore(uint64_t baseM, uint64_t baseN)
 namespace optiling {
 
 using Ops::NN::MathUtil;
+
+uint64_t GetStreamKSingleCoreKAlignSize(ge::DataType inputDtype)
+{
+    return GetShapeWithDataType(STREAMK_INNER_K_GM_ALIGN_SIZE, inputDtype);
+}
 
 BaseBlockCalculator::BaseBlockCalculator(const QuantBatchMatmulInfo& inputParams,
                                          const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t batchCoreCnt)
@@ -120,7 +118,7 @@ bool BaseBlockCalculator::ValidateInput() const
             static_cast<uint64_t>(compileInfo_.aicNum), batchCoreCnt_),
         return false);
     uint64_t baseMAlignSize = GetBaseMAlignSize();
-    uint64_t baseNAlignSize = GetBaseNAlignSize();
+    uint64_t baseNAlignSize = GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE);
     uint64_t baseKAlignSize = GetBaseKAlignSize();
     OP_TILING_CHECK(
         baseMAlignSize == 0UL || baseNAlignSize == 0UL || baseKAlignSize == 0UL,
@@ -149,7 +147,7 @@ void BaseBlockCalculator::ComputeBaseBlockDefault()
     baseBlockRes_.baseM = ops::CeilAlign(std::min(inputParams_.mSize, qmmv3_tiling_const::BASIC_BLOCK_SIZE_256),
                                          GetBaseMAlignSize());
     baseBlockRes_.baseN = ops::CeilAlign(std::min(inputParams_.nSize, qmmv3_tiling_const::BASIC_BLOCK_SIZE_256),
-                                         GetBaseNAlignSize());
+                                         GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE));
 
     uint64_t baseKDefaultSize = GetShapeWithDataType(qmmv3_tiling_const::BASIC_BLOCK_SIZE_128, inputParams_.aDtype);
     baseBlockRes_.baseK = ops::CeilAlign(std::min(baseKDefaultSize, inputParams_.kSize), GetBaseKAlignSize());
@@ -178,7 +176,7 @@ void BaseBlockCalculator::ComputeBaseBlockMmadS8S4()
     baseBlockRes_.baseM = ops::CeilAlign(std::min(inputParams_.mSize, qmmv3_tiling_const::BASIC_BLOCK_SIZE_256),
                                          GetBaseMAlignSize());
     baseBlockRes_.baseN = ops::CeilAlign(std::min(inputParams_.nSize, qmmv3_tiling_const::BASIC_BLOCK_SIZE_256),
-                                         GetBaseNAlignSize());
+                                         GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE));
 
     uint64_t basicBlockSizeA = qmmv3_tiling_const::BASIC_BLOCK_SIZE_128;
     uint64_t basicBlockSizeB = qmmv3_tiling_const::BASIC_BLOCK_SIZE_128;
@@ -205,7 +203,7 @@ bool BaseBlockCalculator::InitStreamKBaseBlock()
     baseBlockRes_.baseM = ops::CeilAlign(std::min(inputParams_.mSize, qmmv3_tiling_const::BASIC_BLOCK_SIZE_256),
                                          GetBaseMAlignSize());
     baseBlockRes_.baseN = ops::CeilAlign(std::min(inputParams_.nSize, qmmv3_tiling_const::BASIC_BLOCK_SIZE_256),
-                                         GetBaseNAlignSize());
+                                         GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE));
     OP_TILING_CHECK(baseBlockRes_.baseM == 0UL || baseBlockRes_.baseN == 0UL,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid StreamK base divisor: baseM(%lu), baseN(%lu).",
                                           baseBlockRes_.baseM, baseBlockRes_.baseN),
@@ -230,12 +228,12 @@ bool BaseBlockCalculator::UpdateSmallMnStreamKBase()
     baseBlockRes_.baseM = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.mSize, baseBlockRes_.mCnt),
                                          GetBaseMAlignSize());
     baseBlockRes_.baseN = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.nSize, baseBlockRes_.nCnt),
-                                         GetBaseNAlignSize());
+                                         GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE));
     baseBlockRes_.preSplitKBlockCnt = batchCoreCnt_ * baseBlockRes_.mCnt * baseBlockRes_.nCnt;
-    OP_TILING_CHECK(baseBlockRes_.preSplitKBlockCnt == 0UL,
-                    CUBE_INNER_ERR_REPORT(
-                        inputParams_.opName, "Invalid StreamK preSplitKBlockCnt should be greater than 0."),
-                    return false);
+    OP_TILING_CHECK(
+        baseBlockRes_.preSplitKBlockCnt == 0UL,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid StreamK preSplitKBlockCnt should be greater than 0."),
+        return false);
     baseBlockRes_.streamKCnt = std::max(compileInfo_.aicNum / baseBlockRes_.preSplitKBlockCnt, 1UL);
     baseBlockRes_.singleCoreK = MathUtil::CeilDivision(inputParams_.kSize, baseBlockRes_.streamKCnt);
     return true;
@@ -258,7 +256,8 @@ void BaseBlockCalculator::UpdateTailStreamKBase()
 bool BaseBlockCalculator::FinalizeStreamKBaseK()
 {
     uint64_t baseKAlignValue = GetBaseKAlignSize();
-    baseBlockRes_.singleCoreK = ops::CeilAlign(baseBlockRes_.singleCoreK, baseKAlignValue);
+    uint64_t singleCoreKAlignValue = GetStreamKSingleCoreKAlignSize(inputParams_.aDtype);
+    baseBlockRes_.singleCoreK = ops::CeilAlign(baseBlockRes_.singleCoreK, singleCoreKAlignValue);
     OP_TILING_CHECK(baseBlockRes_.singleCoreK == 0UL,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid StreamK singleCoreK should be greater than 0."),
                     return false);
@@ -298,10 +297,10 @@ uint64_t BaseBlockCalculator::GetBaseMAlignSize() const
                                  qmmv3_tiling_const::CUBE_BLOCK;
 }
 
-uint64_t BaseBlockCalculator::GetBaseNAlignSize() const
+uint64_t BaseBlockCalculator::GetBaseNAlignSize(uint64_t innerAlignSize) const
 {
     return inputParams_.transB ? qmmv3_tiling_const::CUBE_BLOCK :
-                                 GetShapeWithDataType(qmmv3_tiling_const::L1_ALIGN_SIZE, inputParams_.bDtype);
+                                 GetShapeWithDataType(innerAlignSize, inputParams_.bDtype);
 }
 
 uint64_t BaseBlockCalculator::GetBaseKAlignSize() const
@@ -361,9 +360,7 @@ void BaseBlockCalculator::SearchLoadBalanceBaseBlock(uint64_t roundLimit, uint64
     uint64_t baseMAlignNum = inputParams_.transA ?
                                  GetShapeWithDataType(qmmv3_tiling_const::L2_ALIGN_SIZE, inputParams_.aDtype) :
                                  qmmv3_tiling_const::CUBE_BLOCK;
-    uint64_t baseNAlignNum = inputParams_.transB ?
-                                 qmmv3_tiling_const::CUBE_BLOCK :
-                                 GetShapeWithDataType(qmmv3_tiling_const::L2_ALIGN_SIZE, inputParams_.bDtype);
+    uint64_t baseNAlignNum = GetBaseNAlignSize(qmmv3_tiling_const::L2_ALIGN_SIZE);
     uint64_t searchBaseM = ops::CeilAlign(baseBlockRes_.baseM, baseMAlignNum);
     uint64_t searchBaseN = ops::CeilAlign(baseBlockRes_.baseN, baseNAlignNum);
     bool hasCandidate = false;
@@ -424,7 +421,7 @@ void BaseBlockCalculator::TryApplyLoadBalanceBase(uint64_t bestBaseM, uint64_t b
         baseBlockRes_.baseM = ops::CeilAlign(inputParams_.mSize, GetBaseMAlignSize());
     }
     if (baseBlockRes_.baseN > inputParams_.nSize) {
-        baseBlockRes_.baseN = ops::CeilAlign(inputParams_.nSize, GetBaseNAlignSize());
+        baseBlockRes_.baseN = ops::CeilAlign(inputParams_.nSize, GetBaseNAlignSize(qmmv3_tiling_const::L1_ALIGN_SIZE));
     }
 }
 
@@ -456,9 +453,7 @@ bool BaseBlockCalculator::AdjustBaseBlockDefault()
     uint64_t baseMAlignNum = inputParams_.transA ?
                                  GetShapeWithDataType(qmmv3_tiling_const::L2_ALIGN_SIZE, inputParams_.aDtype) :
                                  qmmv3_tiling_const::CUBE_BLOCK;
-    uint64_t baseNAlignNum = inputParams_.transB ?
-                                 qmmv3_tiling_const::CUBE_BLOCK :
-                                 GetShapeWithDataType(qmmv3_tiling_const::L2_ALIGN_SIZE, inputParams_.bDtype);
+    uint64_t baseNAlignNum = GetBaseNAlignSize(qmmv3_tiling_const::L2_ALIGN_SIZE);
     uint64_t baseKAlignNum = (inputParams_.transA && !inputParams_.transB) ?
                                  GetShapeWithDataType(qmmv3_tiling_const::BASIC_BLOCK_SIZE_32, inputParams_.aDtype) :
                                  GetShapeWithDataType(qmmv3_tiling_const::L2_ALIGN_SIZE, inputParams_.aDtype);
@@ -561,6 +556,7 @@ void BaseBlockCalculator::TrySwapBaseMNForMxFalseTrue(uint64_t& baseM, uint64_t&
     if (swapUsedCore >= curUsedCore && (swapCoreShapeBetter || swapBaseNIsFriendly)) {
         baseM = swapBaseM;
         baseN = swapBaseN;
+        baseN = ops::CeilAlign(baseN, GetBaseNAlignSize(qmmv3_tiling_const::L2_ALIGN_SIZE));
     }
 }
 
@@ -588,9 +584,7 @@ bool BaseBlockCalculator::AdjustBaseBlockPertile(uint64_t coreNumMN)
     uint64_t baseMAlignNum = inputParams_.transA ?
                                  GetShapeWithDataType(qmmv3_tiling_const::L2_ALIGN_SIZE, inputParams_.aDtype) :
                                  qmmv3_tiling_const::CUBE_BLOCK;
-    uint64_t baseNAlignNum = !inputParams_.transB ?
-                                 GetShapeWithDataType(qmmv3_tiling_const::L2_ALIGN_SIZE, inputParams_.bDtype) :
-                                 qmmv3_tiling_const::CUBE_BLOCK;
+    uint64_t baseNAlignNum = GetBaseNAlignSize(qmmv3_tiling_const::L2_ALIGN_SIZE);
     uint64_t adjustBaseM = baseBlockRes_.baseM;
     uint64_t adjustBaseN = baseBlockRes_.baseN;
     uint64_t adjustMCore = MathUtil::CeilDivision(inputParams_.mSize, adjustBaseM);

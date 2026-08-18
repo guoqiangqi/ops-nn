@@ -18,10 +18,10 @@
 
 #include "conv3d_bp_util.h"
 #include "basic_api/kernel_basic_intf.h"
-#include "../conv3d_backprop_input_v2/conv3d_backprop_input_v2_tiling_data.h"
 #include "../../conv3d_backprop_input_v2_arch35_tiling_key.h"
+#include "../../../inc/macro.h"
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || __DAV_35_FAMILY__
 #include "impl/conv_bp_input_sub_func.h"
 #endif
 namespace Convolution3DBackpropFunc {
@@ -66,7 +66,8 @@ __aicore__ inline uint32_t CalFmapH(Intf* self, uint32_t mL1Size)
         curHk = 1;
     }
 
-    uint32_t khDilation = (curHk - 1) * self->ctx.tiling_->dilationH + 1;
+    uint32_t khDilation = (curHk == self->ctx.tiling_->hk) ? self->ctx.tiling_->khDilation :
+                                                             (curHk - 1) * self->ctx.tiling_->dilationH + 1;
     return (hiCal - 1) + khDilation;
 }
 

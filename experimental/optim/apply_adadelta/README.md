@@ -41,12 +41,12 @@ $$
 | 调用方式 | 是否支持 |
 |---------|:--------:|
 | ACLNN 单算子调用 | √ |
-| torch_npu 单算子调用 | × |
+| TorchNPU 单算子调用 | × |
 | torch.compile 入图 | × |
 | GE 图模式（静态 shape） | × |
 | GE 图模式（动态 shape） | × |
 
-> **说明**：本算子仅支持 ACLNN 单算子调用，暂不支持 GE 图模式、torch_npu 单算子及 torch.compile 入图。因此仅提供 ACLNN 调用示例 `test_aclnn_apply_adadelta.cpp`，**不提供 GE IR 示例**。
+> **说明**：本算子仅支持 ACLNN 单算子调用，暂不支持 GE 图模式、TorchNPU 单算子及 torch.compile 入图。因此仅提供 ACLNN 调用示例 `test_aclnn_apply_adadelta.cpp`，**不提供 GE IR 示例**。
 
 ## 数据类型
 
@@ -141,4 +141,4 @@ var_out[1]=2.000976  accum_out[1]=0.189000  accum_update_out[1]=0.018952
 
 > **不支持 GE 图模式**：如前述调用方式支持矩阵所述，本算子**不支持 GE 图模式**，因此不提供 `test_geir_apply_adadelta.cpp` 示例。
 
-具体编译和运行过程可参考 [编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+具体编译和运行过程可参考 [编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。

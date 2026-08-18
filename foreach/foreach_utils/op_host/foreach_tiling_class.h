@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -129,6 +129,11 @@ constexpr int32_t MAX_SUPPORT_DIMS_NUMS = 8;
 
 constexpr uint32_t BUFFER_ATTENUATION = 2;
 
+inline bool NeedCastCompute(ge::DataType dataType)
+{
+    return dataType == ge::DT_BF16 || dataType == ge::DT_INT16 || dataType == ge::DT_INT8 || dataType == ge::DT_UINT8;
+}
+
 enum class ForeachInputType : uint8_t {
     TYPE_TENSORS = 0,        // only tensor type
     TYPE_SCALARS_TENSOR = 1, // include scalarlist type
@@ -141,7 +146,7 @@ enum class ForeachReturnType : uint8_t {
 };
 class ForeachCommonTiling {
 public:
-    explicit ForeachCommonTiling(gert::TilingContext* context) : tilingContext(context){};
+    explicit ForeachCommonTiling(gert::TilingContext* context) : tilingContext(context) {};
     /**
      ** function: Init
      */
@@ -236,7 +241,7 @@ public:
     ge::graphStatus RunBigScalarKernelTiling()
     {
         auto platformInfo = tilingContext->GetPlatformInfo();
-        auto compileInfoPtr = reinterpret_cast<const ForeachCompileInfo*>(tilingContext->GetCompileInfo());
+        auto compileInfoPtr = (const ForeachCompileInfo*)(tilingContext->GetCompileInfo());
 
         uint64_t ubSizePlatForm = 0;
         uint32_t needCoreNum = 0;
@@ -248,6 +253,8 @@ public:
             ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
             needCoreNum = GetNeedCoreNum(ascendcPlatform.GetCoreNumAiv());
         } else {
+            OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(tilingContext->GetNodeName(), "The compileInfoPtr is null."),
+                        return ge::GRAPH_FAILED);
             ubSizePlatForm = compileInfoPtr->ubSize;
             needCoreNum = GetNeedCoreNum(compileInfoPtr->aivCoreNum);
         }
@@ -713,12 +720,18 @@ private:
             // The remaining UB size is split in two, double buffer enabled, and rounded down 32 bytes.
             // foreach_add_scalar/add_scalar_list/expm1/sqrt/zero_inplace
             uint32_t totalSize = uint32_t(ubSizePlatForm - tilingData.GetDataSize());
-            if (dataType == ge::DT_BF16) {
+            if (dataType == ge::DT_BF16 || dataType == ge::DT_INT16 || dataType == ge::DT_INT8 ||
+                dataType == ge::DT_UINT8) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = static_cast<uint32_t>(totalSize / 2U);
-            inputsTensorUbSize = (dataType == ge::DT_BF16) ? canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
-                                                             canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
+            if (dataType == ge::DT_INT8 || dataType == ge::DT_UINT8) {
+                inputsTensorUbSize = canUseUbSize / (BYTE_BLOCK_FOR_BF16 * 2U) * (BYTE_BLOCK_FOR_BF16 * 2U);
+            } else {
+                inputsTensorUbSize = (dataType == ge::DT_BF16 || dataType == ge::DT_INT16) ?
+                                         canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
+                                         canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
+            }
         } else if (opCode == SOLO_LOG_OP_CODE) {
             // The remaining UB size is split in two, double buffer enabled, and rounded down 32 bytes.
             // foreach_log/log1p/log10
@@ -733,11 +746,11 @@ private:
             // The remaining UB size is split in six, double buffer enabled, and rounded down 32 bytes.
             // foreach_div_list/minimum_list/mul_list/sub_list
             uint32_t totalSize = uint32_t(ubSizePlatForm - tilingData.GetDataSize());
-            if (dataType == ge::DT_BF16) {
+            if (NeedCastCompute(dataType)) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / BINARY_LIST_UB_DIVIDER;
-            inputsTensorUbSize = (dataType == ge::DT_BF16) ? canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
+            inputsTensorUbSize = NeedCastCompute(dataType) ? canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                                                              canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         } else if (opCode == FOREACH_POINTWISE_OP_CODE) {
             // foreach_addcdiv_scalar/addcdiv_scalar_list/addcmul_scalar/addcmul_scalar_list
@@ -1056,12 +1069,17 @@ private:
             // The remaining UB size is split in two, double buffer enabled, and rounded down 32 bytes.
             // foreach_exp
             uint32_t totalSize = uint32_t(ubSizePlatForm - 1024 - tilingData.GetDataSize());
-            if (dataType == ge::DT_BF16) {
+            if (dataType == ge::DT_BF16 || dataType == ge::DT_INT16 || dataType == ge::DT_INT8 ||
+                dataType == ge::DT_UINT8) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = static_cast<uint32_t>(totalSize / 2U);
-            inputsTensorUbSize = (dataType == ge::DT_BF16) ? canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
-                                                             canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
+            inputsTensorUbSize = (dataType == ge::DT_BF16 || dataType == ge::DT_INT16) ?
+                                     canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
+                                     canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
+            if (dataType == ge::DT_INT8 || dataType == ge::DT_UINT8) {
+                inputsTensorUbSize = canUseUbSize / (BYTE_BLOCK_FOR_BF16 * 2U) * (BYTE_BLOCK_FOR_BF16 * 2U);
+            }
         } else if (opCode == FOREACH_MAXIMUM_LIST_OP_CODE) {
             // The remaining UB size is split in six, double buffer enabled, and rounded down 32 bytes.
             // foreach_maximum_list
@@ -1076,12 +1094,17 @@ private:
             // The remaining UB size is split in six, double buffer enabled, and rounded down 32 bytes.
             // foreach_add_list
             uint32_t totalSize = uint32_t(ubSizePlatForm - tilingData.GetDataSize());
-            if (dataType == ge::DT_BF16) {
+            if (dataType == ge::DT_BF16 || dataType == ge::DT_INT16 || dataType == ge::DT_INT8 ||
+                dataType == ge::DT_UINT8) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / BINARY_LIST_UB_DIVIDER;
-            inputsTensorUbSize = (dataType == ge::DT_BF16) ? canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
-                                                             canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
+            inputsTensorUbSize = (dataType == ge::DT_BF16 || dataType == ge::DT_INT16) ?
+                                     canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
+                                     canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
+            if (dataType == ge::DT_INT8 || dataType == ge::DT_UINT8) {
+                inputsTensorUbSize = canUseUbSize / (BYTE_BLOCK_FOR_BF16 * 2U) * (BYTE_BLOCK_FOR_BF16 * 2U);
+            }
         }
     }
 
@@ -1094,10 +1117,10 @@ private:
             // foreach_round_off_number
             uint32_t canUseUbSize = uint32_t(ubSizePlatForm - tilingData.GetDataSize()) / 2;
             uint32_t predictSGUbSize = uint32_t(BYTE_REPEAT / (BYTE_REPEAT + 2.0 * dataTypeSize) * canUseUbSize);
-            if (dataType == ge::DT_BF16 || dataType == ge::DT_FLOAT16) {
+            if (dataType == ge::DT_BF16 || dataType == ge::DT_FLOAT16 || dataType == ge::DT_INT16) {
                 predictSGUbSize = predictSGUbSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
-            inputsTensorUbSize = (dataType == ge::DT_BF16 || dataType == ge::DT_FLOAT16) ?
+            inputsTensorUbSize = (dataType == ge::DT_BF16 || dataType == ge::DT_FLOAT16 || dataType == ge::DT_INT16) ?
                                      predictSGUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                                      predictSGUbSize / BYTE_BLOCK * BYTE_BLOCK;
         } else if (opCode == FOREACH_SUB_SCALAR_OP_CODE) {
