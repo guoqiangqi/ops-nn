@@ -162,6 +162,7 @@ uint64_t Conv2dBaseTiling::GetOutputOrderVal()
 uint64_t Conv2dBaseTiling::GetSmallKernelVal()
 {
     if (IsSmallKernelBlocked()) {
+        OP_LOGD("conv", "current node  is CONV_NOT_SMALL_KERNEL");
         return CONV_NOT_SMALL_KERNEL;
     }
 
@@ -199,10 +200,12 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
     }
 
     if (!(al1Fullload && bl1Fullload && groupOk)) {
+        OP_LOGD("conv", "current node  is !(al1Fullload && bl1Fullload && groupOk)");
         return CONV_NOT_SMALL_KERNEL;
     }
 
     if (IsWeightNZFormat(descInfo_.weightFormat)) {
+        OP_LOGD("conv", "current node  IsWeightNZFormat is true");
         return CONV_SMALL_KERNEL;
     }
 
@@ -214,8 +217,10 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
     if (flagInfo_.mSplitModeFlag && descInfo_.fMapFormat == ge::FORMAT_NCHW && paramInfo_.nodeType == "Conv2DV2" &&
         flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV && dtypeOk &&
         descInfo_.fMapDtype == descInfo_.weightDtype) {
+        OP_LOGD("conv", "current node  is dtypeOk & CONV_SMALL_KERNEL");
         return CONV_SMALL_KERNEL;
     }
+    OP_LOGD("conv", "current node  is final CONV_NOT_SMALL_KERNEL");
     return CONV_NOT_SMALL_KERNEL;
 }
 
