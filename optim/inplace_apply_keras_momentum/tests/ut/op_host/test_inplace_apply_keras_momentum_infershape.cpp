@@ -108,9 +108,11 @@ static std::pair<Shape, Shape> InferShape4InplaceApplyKerasMomentum(const Shape&
  *
  * lr/momentum 固定为 FP32，不参与输出 dtype 推导。
  */
-static std::pair<LocalDataType, LocalDataType> InferDataType4InplaceApplyKerasMomentum(
-    LocalDataType inputVarDtype, LocalDataType inputAccumDtype, LocalDataType inputLrDtype,
-    LocalDataType inputGradDtype, LocalDataType inputMomentumDtype)
+static std::pair<LocalDataType, LocalDataType> InferDataType4InplaceApplyKerasMomentum(LocalDataType inputVarDtype,
+                                                                                       LocalDataType inputAccumDtype,
+                                                                                       LocalDataType inputLrDtype,
+                                                                                       LocalDataType inputGradDtype,
+                                                                                       LocalDataType inputMomentumDtype)
 {
     (void)inputLrDtype;
     (void)inputGradDtype;
@@ -243,8 +245,7 @@ void test_infershape_unknown_shape()
 void test_infer_dtype_fp32()
 {
     TEST_BEGIN("infer_dtype_fp32");
-    auto [dtVar, dtAccum] =
-        InferDataType4InplaceApplyKerasMomentum(DT_FLOAT, DT_FLOAT, DT_FLOAT, DT_FLOAT, DT_FLOAT);
+    auto [dtVar, dtAccum] = InferDataType4InplaceApplyKerasMomentum(DT_FLOAT, DT_FLOAT, DT_FLOAT, DT_FLOAT, DT_FLOAT);
     ASSERT_EQ(dtVar, DT_FLOAT);
     ASSERT_EQ(dtAccum, DT_FLOAT);
     TEST_END();
@@ -254,8 +255,8 @@ void test_infer_dtype_fp32()
 void test_infer_dtype_fp16()
 {
     TEST_BEGIN("infer_dtype_fp16");
-    auto [dtVar, dtAccum] =
-        InferDataType4InplaceApplyKerasMomentum(DT_FLOAT16, DT_FLOAT16, DT_FLOAT, DT_FLOAT16, DT_FLOAT);
+    auto [dtVar, dtAccum] = InferDataType4InplaceApplyKerasMomentum(DT_FLOAT16, DT_FLOAT16, DT_FLOAT, DT_FLOAT16,
+                                                                    DT_FLOAT);
     ASSERT_EQ(dtVar, DT_FLOAT16);
     ASSERT_EQ(dtAccum, DT_FLOAT16);
     TEST_END();
@@ -265,8 +266,7 @@ void test_infer_dtype_fp16()
 void test_infer_dtype_bf16()
 {
     TEST_BEGIN("infer_dtype_bf16");
-    auto [dtVar, dtAccum] =
-        InferDataType4InplaceApplyKerasMomentum(DT_BF16, DT_BF16, DT_FLOAT, DT_BF16, DT_FLOAT);
+    auto [dtVar, dtAccum] = InferDataType4InplaceApplyKerasMomentum(DT_BF16, DT_BF16, DT_FLOAT, DT_BF16, DT_FLOAT);
     ASSERT_EQ(dtVar, DT_BF16);
     ASSERT_EQ(dtAccum, DT_BF16);
     TEST_END();
