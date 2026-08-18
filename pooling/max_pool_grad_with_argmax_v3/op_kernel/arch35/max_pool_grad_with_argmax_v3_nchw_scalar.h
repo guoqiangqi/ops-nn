@@ -271,16 +271,20 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::CopyOut()
     int64_t wOutputAxisOffset = wAxisIndex_ * tilingData_.wOutputInner;
     int64_t outputGmOffset = highOutputAxisOffset + hOutputAxisOffset + wOutputAxisOffset;
 
-    // yLocal 按 nc 主序排布（跨 nc 步长为 hOutputInner*wOutputInner），且每个 slice 内只有
-    // 头部 hOutputActual_*wOutputActual_ 个元素是有效数据；GM 侧每个 nc 平面步长为
-    // hOutput*wOutput。因此必须逐 slice 拷贝，不能整块连续拷贝，否则 tail/分带块会拷出
-    // slice 间的空洞并把数据错位写入相邻 nc 的 GM 区域。
+    // yLocal 按 nc 主序排布（跨 nc 步长为 hOutputInner*wOutputInner）。每个 slice 的有效数据是
+    // 头部 hOutputActual_*wOutputActual_ 个元素，其中行步长为 wOutputActual_（紧凑排布）；
+    // GM 侧每个 nc 平面步长为 hOutput*wOutput，且平面内行步长为 wOutput。因此：
+    //   1) 外层按 high-axis slice 循环，分别把每个 slice 放到对应的 nc 平面；
+    //   2) 每个 slice 内按行分块拷贝（blockCount=行数），用 dstStride 把行间隔补到 wOutput，
+    //      否则 W 分块/tail（wOutputActual_ < wOutput）时 slice 内行会错位并相互覆盖。
     const int64_t hwInner = tilingData_.hOutputInner * tilingData_.wOutputInner;
     for (int64_t highIdx = 0; highIdx < highAxisActual_; ++highIdx) {
         DataCopyExtParams copyOutParamT1 = {
-            static_cast<uint16_t>(1),
-            static_cast<uint32_t>(hOutputActual_ * wOutputActual_ * sizeof(T1)),
-            static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
+            static_cast<uint16_t>(hOutputActual_),
+            static_cast<uint32_t>(wOutputActual_ * sizeof(T1)),
+            static_cast<uint32_t>(0),
+            static_cast<uint32_t>((tilingData_.wOutput - wOutputActual_) * sizeof(T1)),
+            static_cast<uint32_t>(0)};
         DataCopyPad(yGm_[outputGmOffset + highIdx * outputPlaneSize], yLocal[highIdx * hwInner], copyOutParamT1);
     }
     outputQue_.FreeTensor(yLocal);
