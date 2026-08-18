@@ -141,7 +141,7 @@ private:
             xLocal0 = inQueueX0.DeQue<T_X>();
         }
 
-        CalculateXAdd<T_X, HAS_X0>(xLocal1, xLocal2, xOutLocal, xFp32Local, curRows, HAS_X0 ? &xLocal0 : nullptr);
+        CalculateXAdd<T_X, HAS_X0>(xLocal1, xLocal2, xOutLocal, xFp32Local, curRows * numColAlign_, HAS_X0 ? &xLocal0 : nullptr);
         inQueueX1.FreeTensor(xLocal1);
         inQueueX2.FreeTensor(xLocal2);
         if constexpr (HAS_X0) {

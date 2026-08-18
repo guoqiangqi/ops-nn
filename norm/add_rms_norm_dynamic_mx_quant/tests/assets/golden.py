@@ -101,17 +101,34 @@ def add_rms_norm_dynamic_mx_quant_golden(
     x2_f = _to_fp32(x2)
     gamma_f = _to_fp32(gamma)
 
+    # Match kernel addition order: (x1+x2)+x0, not x0+(x1+x2).
+    # The kernel computes Add(xSum, x1, x2) then Add(xSum, x0, xSum),
+    # so the fp32 accumulation order is (x1+x2)+x0.
+    x_sum = x1_f + x2_f
     if x0 is not None:
-        x = _to_fp32(x0) + x1_f + x2_f
+        x = x_sum + _to_fp32(x0)
     else:
-        x = x1_f + x2_f
+        x = x_sum
 
+    # x_out is cast to input dtype (fp16/bf16) — this is the truncation point.
+    # The kernel writes x_out to GM in Phase 1 and re-reads it in Phase 2 (SPLIT_R).
+    # Both FULL_LOAD and SPLIT_R cast x to in_dtype for x_out output.
     x_out = x.astype(in_dtype)
 
+    # Variance is computed from fp32 x (Phase 1 uses fp32 x² accumulation).
     var = np.mean(x * x, axis=-1, keepdims=True)
     rstd = 1.0 / np.sqrt(var + float(epsilon))
 
-    normed = x * rstd * gamma_f
+    # FULL_LOAD (numCol < 16384): kernel keeps fp32 x in UB, normed = fp32 x * rstd * gamma
+    # SPLIT_R (numCol >= 16384): kernel re-reads fp16 x_out from GM, normed = fp16_x_out * rstd * gamma
+    # Threshold 16384 = DOUBLE_BUFFER(2) * vecLengthFP32(64)² * NUM_TWO(2).
+    # At numCol=16384, UB cannot fit DOUBLE_BUFFER of x1/x2/x0 + gamma + outputs → falls back to SPLIT_R.
+    FULL_LOAD_R_MAX = 16384
+    if x1.shape[-1] >= FULL_LOAD_R_MAX:
+        x_for_normed = x_out.astype(np.float32)
+    else:
+        x_for_normed = x
+    normed = x_for_normed * rstd * gamma_f
     if beta is not None:
         normed = normed + _to_fp32(beta)
 
@@ -151,34 +168,61 @@ def aclnn_add_rms_norm_dynamic_mx_quant_golden(*args, **kwargs):
     V2 was called with x0=None — args[4] was None (no .shape), so the golden
     misdetected V2 as V1 and read epsilon from the wrong position.
     """
-    x1 = args[0] if len(args) > 0 else kwargs.get("x1")
-    x2 = args[1] if len(args) > 1 else kwargs.get("x2")
-    gamma = args[2] if len(args) > 2 else kwargs.get("gamma")
-    beta = args[3] if len(args) > 3 else kwargs.get("beta")
+    import sys as _sys
+    def _to_np(t):
+        if t is None:
+            return None
+        if hasattr(t, 'numpy'):
+            return t.numpy()
+        if hasattr(t, 'detach'):
+            return t.detach().cpu().numpy()
+        return t
 
-    is_v2 = len(args) >= 10
+    testcase_name = kwargs.get("testcase_name", "")
+    has_x0_in_name = "x01" in testcase_name
+
+    # When called from TTK ACLNN, output tensors (y, x, mxscale, rstd) are appended
+    # positionally. When called directly (self-test), no output tensors are present.
+    # V1 direct: 9 args (4 input + 5 scalar)
+    # V1 TTK: 13 args (4 input + 5 scalar + 4 output)
+    # V2-x0 direct: 10 args (5 input + 5 scalar)
+    # V2-x0 TTK: 14 args (5 input + 5 scalar + 4 output)
+    num_output_tensors = 4 if len(args) > 10 else 0
+    input_and_scalar_args = args[:len(args) - num_output_tensors] if num_output_tensors else args
+    is_v2 = has_x0_in_name or len(input_and_scalar_args) >= 10
+
+    x1 = _to_np(input_and_scalar_args[0]) if len(input_and_scalar_args) > 0 else None
+    x2 = _to_np(input_and_scalar_args[1]) if len(input_and_scalar_args) > 1 else None
+    gamma = _to_np(input_and_scalar_args[2]) if len(input_and_scalar_args) > 2 else None
+    beta = _to_np(input_and_scalar_args[3]) if len(input_and_scalar_args) > 3 else None
+
     if is_v2:
-        x0 = args[4]
+        if len(input_and_scalar_args) > 4:
+            x0 = _to_np(input_and_scalar_args[4])
+        else:
+            x0 = None
         offset = 5
     else:
         x0 = None
         offset = 4
 
-    epsilon = args[offset] if len(args) > offset else kwargs.get("epsilon", 1e-6)
+    epsilon = input_and_scalar_args[offset] if len(input_and_scalar_args) > offset else kwargs.get("epsilon", 1e-6)
     scale_alg = (
-        args[offset + 1] if len(args) > offset + 1 else kwargs.get("scaleAlg", kwargs.get("scale_alg", 0))
+        input_and_scalar_args[offset + 1] if len(input_and_scalar_args) > offset + 1
+        else kwargs.get("scaleAlg", kwargs.get("scale_alg", 0))
     )
     round_mode = (
-        args[offset + 2]
-        if len(args) > offset + 2
+        input_and_scalar_args[offset + 2]
+        if len(input_and_scalar_args) > offset + 2
         else kwargs.get("roundMode", kwargs.get("round_mode", "rint"))
     )
     dst_type = (
-        args[offset + 3] if len(args) > offset + 3 else kwargs.get("dstType", kwargs.get("dst_type", 40))
+        input_and_scalar_args[offset + 3] if len(input_and_scalar_args) > offset + 3
+        else kwargs.get("dstType", kwargs.get("dst_type", 40))
     )
     output_rstd = (
-        args[offset + 4]
-        if len(args) > offset + 4
+        input_and_scalar_args[offset + 4]
+        if len(input_and_scalar_args) > offset + 4
         else kwargs.get("outputRstd", kwargs.get("output_rstd", False))
     )
 
@@ -237,9 +281,9 @@ if __name__ == "__main__":
         np.float16
     )
     assert np.array_equal(x1_out, expected_x_absent), "x0_absent x mismatch"
-    # Verify x0_present x_out == (x0+x1+x2) cast to fp16
+    # Verify x0_present x_out == ((x1+x2)+x0) cast to fp16 (kernel addition order)
     expected_x_present = (
-        x0.astype(np.float32) + x1.astype(np.float32) + x2.astype(np.float32)
+        (x1.astype(np.float32) + x2.astype(np.float32)) + x0.astype(np.float32)
     ).astype(np.float16)
     assert np.array_equal(x2_out, expected_x_present), "x0_present x mismatch"
 

@@ -16,6 +16,13 @@ import re
 import numpy as np
 from ml_dtypes import bfloat16
 
+try:
+    import torch
+    _ = torch.tensor([1.0]).to(torch.bfloat16)
+    _HAS_TORCH = True
+except Exception:
+    _HAS_TORCH = False
+
 __golden__ = {"kernel": {"dynamic_mx_quant": "dynamic_mx_quant_golden"}}
 
 
@@ -176,6 +183,71 @@ def _mx_calculate_share_exp_nv(fp_array, scale_axis, mx_ele_dtype):
     return res
 
 
+_EMAX_MAP = {
+    "float8_e4m3fn": 8,
+    "float8_e5m2": 15,
+    "float4_e2m1": 2,
+    "float4_e1m2": 0,
+}
+
+
+def _mx_calculate_share_exp_ocp(fp_array, scale_axis, mx_ele_dtype):
+    """Simulate kernel MxQuantComputeMaxExpOCP + MxQuantComputeScaleOCP.
+
+    Kernel OCP path extracts the shared exponent from the BF16 representation
+    of the input. For FP16 inputs, the hardware Cast<half, bfloat16_t> uses
+    truncation (not round-to-nearest-even), so the BF16 exponent equals the
+    FP16 exponent (both bias 127 after conversion). For BF16 inputs, the
+    exponent is extracted directly.
+
+    Steps:
+    1. Extract exponent from input dtype (FP16: 5-bit bias 15; BF16: 8-bit bias 127)
+    2. Convert to BF16 biased exponent (8-bit, bias 127) with truncation
+    3. INF/NaN -> exponent = 255 (set by Select to expMaskBF16=0x7F80)
+    4. Max across block (32 elements)
+    5. mxscale_e8m0 = max_bf16_exp_biased - emax (clamped to [0, 255])
+
+    Truncation vs RNE: FP16 mantissa 0b1111111110 cast to BF16 (7-bit mantissa)
+    via truncation keeps exponent unchanged. RNE would round up, causing
+    mantissa overflow and exponent +1. The hardware uses truncation.
+    """
+    emax = _EMAX_MAP[mx_ele_dtype]
+    arr = np.abs(fp_array)
+
+    if fp_array.dtype.name == "float16":
+        fp16_bits = arr.view(np.uint16)
+        fp16_exp = (fp16_bits >> 10) & 0x1F
+        fp16_man = fp16_bits & 0x3FF
+        is_inf_nan = (fp16_exp == 0x1F)
+        is_zero = (fp16_exp == 0) & (fp16_man == 0)
+        bf16_exp = fp16_exp.astype(np.int32) + 112
+        bf16_exp[is_inf_nan] = 255
+        bf16_exp[is_zero] = 0
+    elif fp_array.dtype.name == "bfloat16":
+        bf16_bits = arr.view(np.uint16)
+        bf16_exp = ((bf16_bits >> 7) & 0xFF).astype(np.int32)
+        is_inf_nan = (bf16_exp == 255)
+        is_zero = (bf16_exp == 0) & ((bf16_bits & 0x7F) == 0)
+        bf16_exp[is_inf_nan] = 255
+        bf16_exp[is_zero] = 0
+    else:
+        fp32_bits = arr.view(np.uint32)
+        bf16_exp = ((fp32_bits >> 23) & 0xFF).astype(np.int32)
+        is_inf_nan = (bf16_exp == 255)
+        is_zero = (bf16_exp == 0) & ((fp32_bits & 0x7FFFFF) == 0)
+        bf16_exp[is_inf_nan] = 255
+        bf16_exp[is_zero] = 0
+
+    max_exp_np = np.max(bf16_exp, axis=scale_axis, keepdims=True).astype(np.float32)
+
+    share_exp = max_exp_np - float(127 + emax)
+
+    share_exp[max_exp_np == 0] = -float("inf")
+    share_exp[max_exp_np == 255] = float("NaN")
+
+    return share_exp
+
+
 def _mx_round_mantissa(fp_array, round_mode):
     if round_mode in ("rint", "even"):
         fp_array = np.rint(fp_array)
@@ -298,7 +370,7 @@ def _mx_quantize(
         fp_array, axis, block_size
     )
     if scale_alg == 0 or (mx_ele_dtype in ("float4_e2m1", "float4_e1m2")):
-        share_exp = _mx_calculate_share_exp(
+        share_exp = _mx_calculate_share_exp_ocp(
             fp_array, scale_axis=axis + 1, mx_ele_dtype=mx_ele_dtype
         )
     else:
