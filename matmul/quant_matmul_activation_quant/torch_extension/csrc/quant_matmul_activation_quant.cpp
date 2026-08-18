@@ -114,24 +114,9 @@ std::tuple<at::Tensor, at::Tensor> quant_matmul_activation_quant(
         m = !transX1 ? x1_a : x1_a * FP4_IN_INT8;
         n = transX2 ? x2_b : x2_b * FP4_IN_INT8;
     } else {
-    if (x1_b == x2_a) {
         m = x1_a;
         n = x2_b;
-    } else if (x1_b == x2_b) {
-        m = x1_a;
-        n = x2_a;
-    } else if (x1_a == x2_a) {
-        m = x1_b;
-        n = x2_b;
-    } else if (x1_a == x2_b) {
-        m = x1_b;
-        n = x2_a;
-    } else {
-        TORCH_CHECK(false, "cannot infer m/n: no matching k dimension between x1 last two dims [", x1_a, ", ", x1_b,
-                    "] and x2 last two dims [", x2_a, ", ", x2_b, "]");
     }
-    }
-
 
     c10::SmallVector<int64_t, op_infer::SIZE> output_size;
     auto x1_batch_num = x1_dim_num - 2;
