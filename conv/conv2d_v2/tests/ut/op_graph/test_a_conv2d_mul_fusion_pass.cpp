@@ -23,7 +23,7 @@ using namespace fe;
 using namespace Ops;
 using namespace Ops::NN::Conv;
 using namespace ConvFusionUtils;
-using namespace AConv2dMulFusion;
+using namespace AConv2dMulFusionConsts;
 using namespace test_conv_fusion_framework;
 
 #define CONV_DEBUG false
@@ -31,29 +31,42 @@ using namespace test_conv_fusion_framework;
 namespace {
 constexpr int64_t CONV2D_C = 64;
 constexpr int64_t CONV3D_C = 64;
+constexpr size_t FLOAT16_BYTES = 2;
+constexpr size_t FLOAT32_BYTES = 4;
 const std::vector<int64_t> CONV2D_FMAP_NHWC = {1, 28, 28, CONV2D_C};
+const std::vector<int64_t> CONV2D_FMAP_NCHW = {1, CONV2D_C, 28, 28};
 const std::vector<int64_t> CONV2D_FILTER_HWCN = {1, 1, CONV2D_C, CONV2D_C};
+const std::vector<int64_t> CONV2D_FILTER_NCHW = {CONV2D_C, CONV2D_C, 1, 1};
 const std::vector<int64_t> CONV3D_FMAP_NDHWC = {1, 16, 28, 28, CONV3D_C};
 const std::vector<int64_t> CONV3D_FILTER_DHWCN = {1, 1, 1, CONV3D_C, CONV3D_C};
 
 struct MulFusionOptions {
     bool isConv3D = false;
+    bool isNCHW = false;
     DataType dtype = DT_FLOAT;
     bool withBias = true;
     std::vector<int64_t> scaleShape = {1};
     bool scaleIsConst = true;
     bool filterIsConst = true;
+    bool biasIsConst = true;
+    bool filterNotConnected = false;
+    bool biasNotConnected = false;
+    bool overrideConvOutput = false;
+    std::vector<int64_t> convOutputShape;
+    Format convOutputFormat = FORMAT_ND;
     bool convMultiConsumer = false;
     bool mulMultiConsumer = false;
     bool mulSingleInput = false;
+    bool reversedMulInputs = false;
+    bool isDav3510 = false;
 };
 } // namespace
 
-class AConv2dMulFusionPassTest : public testing::Test {
+class AConv2dMulFusionTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "AConv2dMulFusionPassTest SetUp" << std::endl; }
+    static void SetUpTestCase() { std::cout << "AConv2dMulFusionTest SetUp" << std::endl; }
 
-    static void TearDownTestCase() { std::cout << "AConv2dMulFusionPassTest TearDown" << std::endl; }
+    static void TearDownTestCase() { std::cout << "AConv2dMulFusionTest TearDown" << std::endl; }
 
     GNode CreateConst(Graph* graph, const std::string& name, DataType dtype, Format fmt,
                       const std::vector<int64_t>& shape)
@@ -69,7 +82,7 @@ protected:
                 elemCount *= static_cast<size_t>(d);
             }
         }
-        size_t bytes = (dtype == DT_FLOAT16) ? 2 : 4;
+        size_t bytes = (dtype == DT_FLOAT16) ? FLOAT16_BYTES : FLOAT32_BYTES;
         std::vector<uint8_t> data(elemCount * bytes, 0);
         Tensor tensor(TensorDesc(Shape(shape), fmt, dtype));
         tensor.SetData(data.data(), data.size());
@@ -106,13 +119,15 @@ protected:
         node.SetAttr(AscendString("offset_x"), offsetX);
 
         Format filterFmt = (fmt == FORMAT_NHWC) ? FORMAT_HWCN : FORMAT_NCHW;
-        TensorDesc fmapDesc(Shape(CONV2D_FMAP_NHWC), fmt, dtype);
+        const auto& fmapShape = (fmt == FORMAT_NHWC) ? CONV2D_FMAP_NHWC : CONV2D_FMAP_NCHW;
+        const auto& filterShape = (fmt == FORMAT_NHWC) ? CONV2D_FILTER_HWCN : CONV2D_FILTER_NCHW;
+        TensorDesc fmapDesc(Shape(fmapShape), fmt, dtype);
         fmapDesc.SetOriginFormat(fmt);
-        fmapDesc.SetOriginShape(Shape(CONV2D_FMAP_NHWC));
+        fmapDesc.SetOriginShape(Shape(fmapShape));
         node.UpdateInputDesc(0, fmapDesc);
-        TensorDesc filterDesc(Shape(CONV2D_FILTER_HWCN), filterFmt, dtype);
+        TensorDesc filterDesc(Shape(filterShape), filterFmt, dtype);
         filterDesc.SetOriginFormat(filterFmt);
-        filterDesc.SetOriginShape(Shape(CONV2D_FILTER_HWCN));
+        filterDesc.SetOriginShape(Shape(filterShape));
         node.UpdateInputDesc(1, filterDesc);
         if (withBias) {
             TensorDesc biasDesc(Shape({CONV2D_C}), FORMAT_ND, dtype);
@@ -120,9 +135,9 @@ protected:
             biasDesc.SetOriginShape(Shape({CONV2D_C}));
             node.UpdateInputDesc(2, biasDesc);
         }
-        TensorDesc outDesc(Shape(CONV2D_FMAP_NHWC), fmt, dtype);
+        TensorDesc outDesc(Shape(fmapShape), fmt, dtype);
         outDesc.SetOriginFormat(fmt);
-        outDesc.SetOriginShape(Shape(CONV2D_FMAP_NHWC));
+        outDesc.SetOriginShape(Shape(fmapShape));
         node.UpdateOutputDesc(0, outDesc);
         return node;
     }
@@ -203,10 +218,14 @@ protected:
 
     GraphPtr BuildMulFusionGraph(const std::string& tag, const MulFusionOptions& opt)
     {
+        if (opt.isDav3510) {
+            SocConfig::Ascend950().Apply();
+        }
         EsGraphBuilder graphBuilder(tag.c_str());
         DataType dtype = opt.dtype;
-        Format fmt = opt.isConv3D ? FORMAT_NDHWC : FORMAT_NHWC;
-        const auto& fmapShape = opt.isConv3D ? CONV3D_FMAP_NDHWC : CONV2D_FMAP_NHWC;
+        Format fmt = opt.isConv3D ? FORMAT_NDHWC : (opt.isNCHW ? FORMAT_NCHW : FORMAT_NHWC);
+        const auto& fmapShape = opt.isConv3D ? CONV3D_FMAP_NDHWC :
+                                (opt.isNCHW ? CONV2D_FMAP_NCHW : CONV2D_FMAP_NHWC);
 
         int32_t inputIdx = 0;
         auto fmap = graphBuilder.CreateInput(inputIdx++, "fmap", dtype, fmt, fmapShape);
@@ -215,31 +234,48 @@ protected:
         GNode conv = opt.isConv3D ? CreateConv3D(graph, "conv", dtype, opt.withBias) :
                                      CreateConv2D(graph, "conv", dtype, fmt, opt.withBias);
         graph->AddDataEdge(*fmap.GetProducer(), fmap.GetProducerOutIndex(), conv, 0);
-
-        if (opt.filterIsConst) {
-            Format filterFmt = opt.isConv3D ? FORMAT_DHWCN : ((fmt == FORMAT_NHWC) ? FORMAT_HWCN : FORMAT_NCHW);
-            const auto& filterShape = opt.isConv3D ? CONV3D_FILTER_DHWCN : CONV2D_FILTER_HWCN;
-            GNode filter = CreateConst(graph, "filter", dtype, filterFmt, filterShape);
-            graph->AddDataEdge(filter, 0, conv, 1);
-        } else {
-            auto filterInput = graphBuilder.CreateInput(inputIdx++, "filter_data", dtype, FORMAT_ND, CONV2D_FILTER_HWCN);
-            graph->AddDataEdge(*filterInput.GetProducer(), filterInput.GetProducerOutIndex(), conv, 1);
+        if (opt.overrideConvOutput) {
+            TensorDesc abnormalOut(Shape(opt.convOutputShape), opt.convOutputFormat, dtype);
+            abnormalOut.SetOriginFormat(opt.convOutputFormat);
+            abnormalOut.SetOriginShape(Shape(opt.convOutputShape));
+            conv.UpdateOutputDesc(0, abnormalOut);
         }
 
-        if (opt.withBias) {
-            GNode bias = CreateConst(graph, "bias", dtype, FORMAT_ND, {CONV2D_C});
-            graph->AddDataEdge(bias, 0, conv, 2);
+        if (!opt.filterNotConnected) {
+            if (opt.filterIsConst) {
+                Format filterFmt = opt.isConv3D ? FORMAT_DHWCN : ((fmt == FORMAT_NHWC) ? FORMAT_HWCN : FORMAT_NCHW);
+                const auto& filterShape = opt.isConv3D ? CONV3D_FILTER_DHWCN :
+                                          ((fmt == FORMAT_NHWC) ? CONV2D_FILTER_HWCN : CONV2D_FILTER_NCHW);
+                GNode filter = CreateConst(graph, "filter", dtype, filterFmt, filterShape);
+                graph->AddDataEdge(filter, 0, conv, 1);
+            } else {
+                auto filterInput = graphBuilder.CreateInput(inputIdx++, "filter_data", dtype,
+                                                             FORMAT_ND, CONV2D_FILTER_HWCN);
+                graph->AddDataEdge(*filterInput.GetProducer(), filterInput.GetProducerOutIndex(), conv, 1);
+            }
+        }
+
+        if (opt.withBias && !opt.biasNotConnected) {
+            if (opt.biasIsConst) {
+                GNode bias = CreateConst(graph, "bias", dtype, FORMAT_ND, {CONV2D_C});
+                graph->AddDataEdge(bias, 0, conv, 2);
+            } else {
+                auto biasInput = graphBuilder.CreateInput(inputIdx++, "bias_data", dtype, FORMAT_ND, {CONV2D_C});
+                graph->AddDataEdge(*biasInput.GetProducer(), biasInput.GetProducerOutIndex(), conv, 2);
+            }
         }
 
         GNode mul = CreateMul(graph, "mul");
-        graph->AddDataEdge(conv, 0, mul, 0);
+        int32_t mulConvPort = opt.reversedMulInputs ? 1 : 0;
+        int32_t mulScalePort = opt.reversedMulInputs ? 0 : 1;
+        graph->AddDataEdge(conv, 0, mul, mulConvPort);
         if (!opt.mulSingleInput) {
             if (opt.scaleIsConst) {
                 GNode scale = CreateConst(graph, "scale", dtype, FORMAT_ND, opt.scaleShape);
-                graph->AddDataEdge(scale, 0, mul, 1);
+                graph->AddDataEdge(scale, 0, mul, mulScalePort);
             } else {
                 auto scaleInput = graphBuilder.CreateInput(inputIdx++, "scale_data", dtype, FORMAT_ND, opt.scaleShape);
-                graph->AddDataEdge(*scaleInput.GetProducer(), scaleInput.GetProducerOutIndex(), mul, 1);
+                graph->AddDataEdge(*scaleInput.GetProducer(), scaleInput.GetProducerOutIndex(), mul, mulScalePort);
             }
         }
 
@@ -273,7 +309,7 @@ protected:
         }
         CustomPassContext passContext;
         passContext.SetPassName(FUSION_NAME.c_str());
-        AConv2dMulFusionPass pass;
+        AConv2dMulFusion pass;
         auto res = pass.Run(graph, passContext);
         if (CONV_DEBUG) {
             graph->DumpToFile(Graph::DumpFormat::kOnnx, AscendString((passName + "_after").c_str()));
@@ -296,7 +332,7 @@ protected:
 // ==========================================================================================
 // Success: Conv2D with bias, scale[1] (legacy UT semantics)
 // ==========================================================================================
-TEST_F(AConv2dMulFusionPassTest, conv2d_bias_scale1_success)
+TEST_F(AConv2dMulFusionTest, conv2d_bias_scale1_success)
 {
     MulFusionOptions opt;
     opt.isConv3D = false;
@@ -313,13 +349,13 @@ TEST_F(AConv2dMulFusionPassTest, conv2d_bias_scale1_success)
 }
 
 // ==========================================================================================
-// Success: Conv2D without bias, scale scalar
+// Success: Conv2D without bias, scale[1] (scalar form per legacy UT: ge::Shape({1}))
 // ==========================================================================================
-TEST_F(AConv2dMulFusionPassTest, conv2d_nobias_scalar_success)
+TEST_F(AConv2dMulFusionTest, conv2d_nobias_scalar_success)
 {
     MulFusionOptions opt;
     opt.withBias = false;
-    opt.scaleShape = {};
+    opt.scaleShape = {1};
     auto graph = BuildMulFusionGraph("conv2d_nobias_scalar", opt);
     TestTotalPass("conv2d_nobias_scalar", graph, SUCCESS);
 
@@ -329,9 +365,25 @@ TEST_F(AConv2dMulFusionPassTest, conv2d_nobias_scalar_success)
 }
 
 // ==========================================================================================
+// Success: Conv2D without bias, scale 0D (empty shape, GetDims().size()==0)
+// ==========================================================================================
+TEST_F(AConv2dMulFusionTest, conv2d_nobias_scale_0d_success)
+{
+    MulFusionOptions opt;
+    opt.withBias = false;
+    opt.scaleShape = {};
+    auto graph = BuildMulFusionGraph("conv2d_nobias_scale_0d", opt);
+    TestTotalPass("conv2d_nobias_scale_0d", graph, SUCCESS);
+
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Conv2D"), 1);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Mul"), 1);
+    EXPECT_TRUE(VerifyProducerType(graph, "Conv2D", 1, "Mul"));
+}
+
+// ==========================================================================================
 // Success: Conv2D channel-wise scale[C]
 // ==========================================================================================
-TEST_F(AConv2dMulFusionPassTest, conv2d_channelwise_success)
+TEST_F(AConv2dMulFusionTest, conv2d_channelwise_success)
 {
     MulFusionOptions opt;
     opt.scaleShape = {CONV2D_C};
@@ -345,7 +397,7 @@ TEST_F(AConv2dMulFusionPassTest, conv2d_channelwise_success)
 // ==========================================================================================
 // Success: Conv3D with bias, scale[C]
 // ==========================================================================================
-TEST_F(AConv2dMulFusionPassTest, conv3d_bias_scaleC_success)
+TEST_F(AConv2dMulFusionTest, conv3d_bias_scaleC_success)
 {
     MulFusionOptions opt;
     opt.isConv3D = true;
@@ -362,7 +414,7 @@ TEST_F(AConv2dMulFusionPassTest, conv3d_bias_scaleC_success)
 // ==========================================================================================
 // Success: Conv3D scale[1,1,1,1,C]
 // ==========================================================================================
-TEST_F(AConv2dMulFusionPassTest, conv3d_scale5d_success)
+TEST_F(AConv2dMulFusionTest, conv3d_scale5d_success)
 {
     MulFusionOptions opt;
     opt.isConv3D = true;
@@ -375,9 +427,44 @@ TEST_F(AConv2dMulFusionPassTest, conv3d_scale5d_success)
 }
 
 // ==========================================================================================
+// Success: Conv2D NCHW format with bias, scale[1]
+// ==========================================================================================
+TEST_F(AConv2dMulFusionTest, conv2d_nchw_bias_scale1_success)
+{
+    MulFusionOptions opt;
+    opt.isNCHW = true;
+    opt.withBias = true;
+    opt.scaleShape = {1};
+    auto graph = BuildMulFusionGraph("conv2d_nchw_bias_scale1", opt);
+    TestTotalPass("conv2d_nchw_bias_scale1", graph, SUCCESS);
+
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Conv2D"), 1);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Mul"), 2);
+    EXPECT_TRUE(VerifyProducerType(graph, "Conv2D", 1, "Mul"));
+    EXPECT_TRUE(VerifyProducerType(graph, "Conv2D", 2, "Mul"));
+    EXPECT_TRUE(VerifyProducerType(graph, "Relu", 0, "Conv2D"));
+}
+
+// ==========================================================================================
+// Success: Conv2D NCHW format, channel-wise scale[C]
+// ==========================================================================================
+TEST_F(AConv2dMulFusionTest, conv2d_nchw_channelwise_success)
+{
+    MulFusionOptions opt;
+    opt.isNCHW = true;
+    opt.scaleShape = {CONV2D_C};
+    auto graph = BuildMulFusionGraph("conv2d_nchw_channelwise", opt);
+    TestTotalPass("conv2d_nchw_channelwise", graph, SUCCESS);
+
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Conv2D"), 1);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Mul"), 2);
+    EXPECT_TRUE(VerifyProducerType(graph, "Conv2D", 1, "Mul"));
+}
+
+// ==========================================================================================
 // No fusion: conv multi-consumer
 // ==========================================================================================
-TEST_F(AConv2dMulFusionPassTest, conv_multi_consumer_reject)
+TEST_F(AConv2dMulFusionTest, conv_multi_consumer_reject)
 {
     MulFusionOptions opt;
     opt.convMultiConsumer = true;
@@ -389,7 +476,7 @@ TEST_F(AConv2dMulFusionPassTest, conv_multi_consumer_reject)
 // ==========================================================================================
 // No fusion: scale not Const
 // ==========================================================================================
-TEST_F(AConv2dMulFusionPassTest, scale_not_const_reject)
+TEST_F(AConv2dMulFusionTest, scale_not_const_reject)
 {
     MulFusionOptions opt;
     opt.scaleIsConst = false;
@@ -402,7 +489,7 @@ TEST_F(AConv2dMulFusionPassTest, scale_not_const_reject)
 // ==========================================================================================
 // No fusion: filter not Const
 // ==========================================================================================
-TEST_F(AConv2dMulFusionPassTest, filter_not_const_reject)
+TEST_F(AConv2dMulFusionTest, filter_not_const_reject)
 {
     MulFusionOptions opt;
     opt.filterIsConst = false;
@@ -414,7 +501,7 @@ TEST_F(AConv2dMulFusionPassTest, filter_not_const_reject)
 // ==========================================================================================
 // No fusion: scale shape mismatch
 // ==========================================================================================
-TEST_F(AConv2dMulFusionPassTest, scale_shape_mismatch_reject)
+TEST_F(AConv2dMulFusionTest, scale_shape_mismatch_reject)
 {
     MulFusionOptions opt;
     opt.scaleShape = {2};
@@ -426,7 +513,7 @@ TEST_F(AConv2dMulFusionPassTest, scale_shape_mismatch_reject)
 // ==========================================================================================
 // No fusion: Conv3D mul multi-consumer
 // ==========================================================================================
-TEST_F(AConv2dMulFusionPassTest, conv3d_mul_multi_consumer_reject)
+TEST_F(AConv2dMulFusionTest, conv3d_mul_multi_consumer_reject)
 {
     MulFusionOptions opt;
     opt.isConv3D = true;
@@ -439,7 +526,7 @@ TEST_F(AConv2dMulFusionPassTest, conv3d_mul_multi_consumer_reject)
 // ==========================================================================================
 // No fusion: mul single connected input
 // ==========================================================================================
-TEST_F(AConv2dMulFusionPassTest, mul_single_input_reject)
+TEST_F(AConv2dMulFusionTest, mul_single_input_reject)
 {
     MulFusionOptions opt;
     opt.mulSingleInput = true;
@@ -451,7 +538,7 @@ TEST_F(AConv2dMulFusionPassTest, mul_single_input_reject)
 // ==========================================================================================
 // Reentrant: two independent conv->mul chains, InitMember clears state
 // ==========================================================================================
-TEST_F(AConv2dMulFusionPassTest, reentrant_two_chains)
+TEST_F(AConv2dMulFusionTest, reentrant_two_chains)
 {
     EsGraphBuilder graphBuilder("reentrant_two_chains");
     DataType dtype = DT_FLOAT;
@@ -461,7 +548,8 @@ TEST_F(AConv2dMulFusionPassTest, reentrant_two_chains)
     int32_t inputIdx = 0;
     for (int32_t i = 0; i < 2; ++i) {
         std::string suffix = std::to_string(i);
-        auto fmap = graphBuilder.CreateInput(inputIdx++, ("fmap" + suffix).c_str(), dtype, FORMAT_NHWC, CONV2D_FMAP_NHWC);
+        auto fmap = graphBuilder.CreateInput(inputIdx++, ("fmap" + suffix).c_str(), dtype,
+                                              FORMAT_NHWC, CONV2D_FMAP_NHWC);
         GNode conv = CreateConv2D(geGraph, "conv" + suffix, dtype, FORMAT_NHWC, true);
         geGraph->AddDataEdge(*fmap.GetProducer(), fmap.GetProducerOutIndex(), conv, 0);
         GNode filter = CreateConst(geGraph, "filter" + suffix, dtype, FORMAT_HWCN, CONV2D_FILTER_HWCN);
@@ -483,6 +571,398 @@ TEST_F(AConv2dMulFusionPassTest, reentrant_two_chains)
 
     EXPECT_EQ(GraphChecker::CountNodes(graph, "Conv2D"), 2);
     EXPECT_EQ(GraphChecker::CountNodes(graph, "Mul"), 4);
+}
+
+// ==========================================================================================
+// No fusion: Conv2D output goes to Relu directly (no Mul downstream).
+// Verifies CheckMatchStructure handles "mul not found" without null deref.
+// ==========================================================================================
+TEST_F(AConv2dMulFusionTest, conv_no_mul_downstream_reject)
+{
+    EsGraphBuilder graphBuilder("conv_no_mul_downstream");
+    DataType dtype = DT_FLOAT;
+    Graph* geGraph = graphBuilder.GetCGraphBuilder()->GetGraph();
+
+    auto fmap = graphBuilder.CreateInput(0, "fmap", dtype, FORMAT_NHWC, CONV2D_FMAP_NHWC);
+    GNode conv = CreateConv2D(geGraph, "conv", dtype, FORMAT_NHWC, true);
+    geGraph->AddDataEdge(*fmap.GetProducer(), fmap.GetProducerOutIndex(), conv, 0);
+    GNode filter = CreateConst(geGraph, "filter", dtype, FORMAT_HWCN, CONV2D_FILTER_HWCN);
+    geGraph->AddDataEdge(filter, 0, conv, 1);
+    GNode bias = CreateConst(geGraph, "bias", dtype, FORMAT_ND, {CONV2D_C});
+    geGraph->AddDataEdge(bias, 0, conv, 2);
+    GNode relu = CreateRelu(geGraph, "relu", dtype, FORMAT_NHWC, CONV2D_FMAP_NHWC);
+    geGraph->AddDataEdge(conv, 0, relu, 0);
+
+    std::vector<EsTensorHolder> outputs;
+    outputs.push_back(EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(relu, 0)));
+    GraphPtr graph(graphBuilder.BuildAndReset(outputs));
+    TestTotalPass("conv_no_mul_downstream", graph, CONV_NOT_CHANGED);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Conv2D"), 1);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Mul"), 0);
+}
+
+// ==========================================================================================
+// No fusion: filter input not connected (L93)
+// ==========================================================================================
+TEST_F(AConv2dMulFusionTest, filter_input_null_reject)
+{
+    MulFusionOptions opt;
+    opt.filterNotConnected = true;
+    auto graph = BuildMulFusionGraph("filter_input_null", opt);
+    TestTotalPass("filter_input_null", graph, CONV_NOT_CHANGED);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Mul"), 1);
+}
+
+// ==========================================================================================
+// No fusion: bias input not connected while hasBias (L104)
+// ==========================================================================================
+TEST_F(AConv2dMulFusionTest, bias_input_null_reject)
+{
+    MulFusionOptions opt;
+    opt.withBias = true;
+    opt.biasNotConnected = true;
+    auto graph = BuildMulFusionGraph("bias_input_null", opt);
+    TestTotalPass("bias_input_null", graph, CONV_NOT_CHANGED);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Mul"), 1);
+}
+
+// ==========================================================================================
+// No fusion: bias is not Const (L109)
+// ==========================================================================================
+TEST_F(AConv2dMulFusionTest, bias_not_const_reject)
+{
+    MulFusionOptions opt;
+    opt.withBias = true;
+    opt.biasIsConst = false;
+    auto graph = BuildMulFusionGraph("bias_not_const", opt);
+    TestTotalPass("bias_not_const", graph, CONV_NOT_CHANGED);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Mul"), 1);
+}
+
+// ==========================================================================================
+// No fusion: Conv2D output dim != 4 (L131)
+// ==========================================================================================
+TEST_F(AConv2dMulFusionTest, conv2d_output_dim_not4_reject)
+{
+    MulFusionOptions opt;
+    opt.overrideConvOutput = true;
+    opt.convOutputShape = {1, 16, 28, 28, CONV2D_C};
+    opt.convOutputFormat = FORMAT_NHWC;
+    auto graph = BuildMulFusionGraph("conv2d_output_dim_not4", opt);
+    TestTotalPass("conv2d_output_dim_not4", graph, CONV_NOT_CHANGED);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Mul"), 1);
+}
+
+// ==========================================================================================
+// No fusion: Conv2D output format not NCHW/NHWC (L134)
+// ==========================================================================================
+TEST_F(AConv2dMulFusionTest, conv2d_output_format_invalid_reject)
+{
+    MulFusionOptions opt;
+    opt.overrideConvOutput = true;
+    opt.convOutputShape = CONV2D_FMAP_NHWC;
+    opt.convOutputFormat = FORMAT_ND;
+    auto graph = BuildMulFusionGraph("conv2d_output_format_invalid", opt);
+    TestTotalPass("conv2d_output_format_invalid", graph, CONV_NOT_CHANGED);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Mul"), 1);
+}
+
+// ==========================================================================================
+// No fusion: Conv2D scale has unknown shape (L141)
+// ==========================================================================================
+TEST_F(AConv2dMulFusionTest, conv2d_scale_unknown_shape_reject)
+{
+    MulFusionOptions opt;
+    opt.scaleShape = {-1};
+    auto graph = BuildMulFusionGraph("conv2d_scale_unknown_shape", opt);
+    TestTotalPass("conv2d_scale_unknown_shape", graph, CONV_NOT_CHANGED);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Mul"), 1);
+}
+
+// ==========================================================================================
+// No fusion: Conv2D scale dim > 1, not empty (L148)
+// ==========================================================================================
+TEST_F(AConv2dMulFusionTest, conv2d_scale_dim_not1_reject)
+{
+    MulFusionOptions opt;
+    opt.scaleShape = {1, 1};
+    auto graph = BuildMulFusionGraph("conv2d_scale_dim_not1", opt);
+    TestTotalPass("conv2d_scale_dim_not1", graph, CONV_NOT_CHANGED);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Mul"), 1);
+}
+
+// ==========================================================================================
+// No fusion: Conv3D output dim != 5 (L160)
+// ==========================================================================================
+TEST_F(AConv2dMulFusionTest, conv3d_output_dim_not5_reject)
+{
+    MulFusionOptions opt;
+    opt.isConv3D = true;
+    opt.overrideConvOutput = true;
+    opt.convOutputShape = {1, CONV3D_C, 28, 28};
+    opt.convOutputFormat = FORMAT_NDHWC;
+    auto graph = BuildMulFusionGraph("conv3d_output_dim_not5", opt);
+    TestTotalPass("conv3d_output_dim_not5", graph, CONV_NOT_CHANGED);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Mul"), 1);
+}
+
+// ==========================================================================================
+// No fusion: Conv3D outputC < 0, unknown shape (L164)
+// ==========================================================================================
+TEST_F(AConv2dMulFusionTest, conv3d_outputC_unknown_reject)
+{
+    MulFusionOptions opt;
+    opt.isConv3D = true;
+    opt.overrideConvOutput = true;
+    opt.convOutputShape = {1, 16, 28, 28, -1};
+    opt.convOutputFormat = FORMAT_NDHWC;
+    auto graph = BuildMulFusionGraph("conv3d_outputC_unknown", opt);
+    TestTotalPass("conv3d_outputC_unknown", graph, CONV_NOT_CHANGED);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Mul"), 1);
+}
+
+// ==========================================================================================
+// No fusion: Conv3D scale has unknown shape (L170)
+// ==========================================================================================
+TEST_F(AConv2dMulFusionTest, conv3d_scale_unknown_shape_reject)
+{
+    MulFusionOptions opt;
+    opt.isConv3D = true;
+    opt.scaleShape = {-1};
+    auto graph = BuildMulFusionGraph("conv3d_scale_unknown_shape", opt);
+    TestTotalPass("conv3d_scale_unknown_shape", graph, CONV_NOT_CHANGED);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Mul"), 1);
+}
+
+// ==========================================================================================
+// No fusion: Conv3D scale 1D C mismatch (L175)
+// ==========================================================================================
+TEST_F(AConv2dMulFusionTest, conv3d_scale_1d_c_mismatch_reject)
+{
+    MulFusionOptions opt;
+    opt.isConv3D = true;
+    opt.scaleShape = {2};
+    auto graph = BuildMulFusionGraph("conv3d_scale_1d_c_mismatch", opt);
+    TestTotalPass("conv3d_scale_1d_c_mismatch", graph, CONV_NOT_CHANGED);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Mul"), 1);
+}
+
+// ==========================================================================================
+// No fusion: Conv3D scale 5D not channel-wise (L181)
+// ==========================================================================================
+TEST_F(AConv2dMulFusionTest, conv3d_scale_5d_not_channelwise_reject)
+{
+    MulFusionOptions opt;
+    opt.isConv3D = true;
+    opt.scaleShape = {1, 1, 1, 1, 2};
+    auto graph = BuildMulFusionGraph("conv3d_scale_5d_not_channelwise", opt);
+    TestTotalPass("conv3d_scale_5d_not_channelwise", graph, CONV_NOT_CHANGED);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Mul"), 1);
+}
+
+// ==========================================================================================
+// No fusion: Conv3D scale dim not 1 or 5 (L185)
+// ==========================================================================================
+TEST_F(AConv2dMulFusionTest, conv3d_scale_dim_not_1_or_5_reject)
+{
+    MulFusionOptions opt;
+    opt.isConv3D = true;
+    opt.scaleShape = {1, 1};
+    auto graph = BuildMulFusionGraph("conv3d_scale_dim_not_1_or_5", opt);
+    TestTotalPass("conv3d_scale_dim_not_1_or_5", graph, CONV_NOT_CHANGED);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Mul"), 1);
+}
+
+// ==========================================================================================
+// Success: Conv2D NCHW without bias, scale[1]
+// ==========================================================================================
+TEST_F(AConv2dMulFusionTest, conv2d_nchw_nobias_scale1_success)
+{
+    MulFusionOptions opt;
+    opt.isNCHW = true;
+    opt.withBias = false;
+    opt.scaleShape = {1};
+    auto graph = BuildMulFusionGraph("conv2d_nchw_nobias_scale1", opt);
+    TestTotalPass("conv2d_nchw_nobias_scale1", graph, SUCCESS);
+
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Conv2D"), 1);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Mul"), 1);
+    EXPECT_TRUE(VerifyProducerType(graph, "Conv2D", 1, "Mul"));
+    EXPECT_TRUE(VerifyProducerType(graph, "Relu", 0, "Conv2D"));
+}
+
+// ==========================================================================================
+// Success: Conv3D without bias, scale[C] (1D)
+// ==========================================================================================
+TEST_F(AConv2dMulFusionTest, conv3d_nobias_scaleC_success)
+{
+    MulFusionOptions opt;
+    opt.isConv3D = true;
+    opt.withBias = false;
+    opt.scaleShape = {CONV3D_C};
+    auto graph = BuildMulFusionGraph("conv3d_nobias_scaleC", opt);
+    TestTotalPass("conv3d_nobias_scaleC", graph, SUCCESS);
+
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Conv3D"), 1);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Mul"), 1);
+    EXPECT_TRUE(VerifyProducerType(graph, "Conv3D", 1, "Mul"));
+    EXPECT_TRUE(VerifyProducerType(graph, "Relu", 0, "Conv3D"));
+}
+
+// ==========================================================================================
+// Success: Conv3D without bias, scale[1,1,1,1,C] (5D)
+// ==========================================================================================
+TEST_F(AConv2dMulFusionTest, conv3d_nobias_scale5d_success)
+{
+    MulFusionOptions opt;
+    opt.isConv3D = true;
+    opt.withBias = false;
+    opt.scaleShape = {1, 1, 1, 1, CONV3D_C};
+    auto graph = BuildMulFusionGraph("conv3d_nobias_scale5d", opt);
+    TestTotalPass("conv3d_nobias_scale5d", graph, SUCCESS);
+
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Conv3D"), 1);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Mul"), 1);
+    EXPECT_TRUE(VerifyProducerType(graph, "Conv3D", 1, "Mul"));
+    EXPECT_TRUE(VerifyProducerType(graph, "Relu", 0, "Conv3D"));
+}
+
+// ==========================================================================================
+// Success: Conv2D with mul inputs reversed (scale at mul.0, conv at mul.1).
+// Verifies DetermineMulInputIndices + index-aware edge relink.
+// ==========================================================================================
+TEST_F(AConv2dMulFusionTest, conv2d_mul_input_order_reversed_success)
+{
+    MulFusionOptions opt;
+    opt.reversedMulInputs = true;
+    opt.withBias = true;
+    opt.scaleShape = {1};
+    auto graph = BuildMulFusionGraph("conv2d_mul_input_order_reversed", opt);
+    TestTotalPass("conv2d_mul_input_order_reversed", graph, SUCCESS);
+
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Conv2D"), 1);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Mul"), 2);
+    EXPECT_TRUE(VerifyProducerType(graph, "Conv2D", 1, "Mul"));
+    EXPECT_TRUE(VerifyProducerType(graph, "Conv2D", 2, "Mul"));
+    EXPECT_TRUE(VerifyProducerType(graph, "Relu", 0, "Conv2D"));
+}
+
+// ==========================================================================================
+// Success: Conv2D mul output with multiple downstream consumers.
+// Verifies RelinkConvOutputToMulConsumers loop over >1 consumer.
+// ==========================================================================================
+TEST_F(AConv2dMulFusionTest, conv2d_mul_multi_consumer_success)
+{
+    MulFusionOptions opt;
+    opt.mulMultiConsumer = true;
+    opt.withBias = true;
+    opt.scaleShape = {1};
+    auto graph = BuildMulFusionGraph("conv2d_mul_multi_consumer", opt);
+    TestTotalPass("conv2d_mul_multi_consumer", graph, SUCCESS);
+
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Conv2D"), 1);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Mul"), 2);
+    EXPECT_TRUE(VerifyProducerType(graph, "Conv2D", 1, "Mul"));
+    EXPECT_TRUE(VerifyProducerType(graph, "Conv2D", 2, "Mul"));
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Relu"), 2);
+}
+
+// ==========================================================================================
+// Success: Conv3D on dav3510, NDHWC output, scale[1,1,1,1,C]
+// Verifies isDav3510 + NDHWC branch in CheckScaleShapeConv3d.
+// ==========================================================================================
+TEST_F(AConv2dMulFusionTest, conv3d_dav3510_ndhwc_scale5d_success)
+{
+    MulFusionOptions opt;
+    opt.isConv3D = true;
+    opt.isDav3510 = true;
+    opt.scaleShape = {1, 1, 1, 1, CONV3D_C};
+    auto graph = BuildMulFusionGraph("conv3d_dav3510_ndhwc_scale5d", opt);
+    TestTotalPass("conv3d_dav3510_ndhwc_scale5d", graph, SUCCESS);
+
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Mul"), 2);
+    EXPECT_TRUE(VerifyProducerType(graph, "Conv3D", 1, "Mul"));
+}
+
+// ==========================================================================================
+// No fusion: Conv3D on dav3510, NCDHW output intercepted (dav3510 only supports NDHWC)
+// ==========================================================================================
+TEST_F(AConv2dMulFusionTest, conv3d_dav3510_ncdhw_scale5d_reject)
+{
+    MulFusionOptions opt;
+    opt.isConv3D = true;
+    opt.isDav3510 = true;
+    opt.overrideConvOutput = true;
+    opt.convOutputShape = {1, CONV3D_C, 16, 28, 28};
+    opt.convOutputFormat = FORMAT_NCDHW;
+    opt.scaleShape = {1, CONV3D_C, 1, 1, 1};
+    auto graph = BuildMulFusionGraph("conv3d_dav3510_ncdhw_scale5d", opt);
+    TestTotalPass("conv3d_dav3510_ncdhw_scale5d", graph, CONV_NOT_CHANGED);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Mul"), 1);
+}
+
+// ==========================================================================================
+// No fusion: Conv3D on dav3510, output format is ND (not NDHWC).
+// ==========================================================================================
+TEST_F(AConv2dMulFusionTest, conv3d_dav3510_format_invalid_reject)
+{
+    MulFusionOptions opt;
+    opt.isConv3D = true;
+    opt.isDav3510 = true;
+    opt.overrideConvOutput = true;
+    opt.convOutputShape = {1, 16, 28, 28, CONV3D_C};
+    opt.convOutputFormat = FORMAT_ND;
+    opt.scaleShape = {1};
+    auto graph = BuildMulFusionGraph("conv3d_dav3510_format_invalid", opt);
+    TestTotalPass("conv3d_dav3510_format_invalid", graph, CONV_NOT_CHANGED);
+}
+
+// ==========================================================================================
+// No fusion: Conv3D on dav3510, NCDHW output intercepted (dav3510 only supports NDHWC).
+// ==========================================================================================
+TEST_F(AConv2dMulFusionTest, conv3d_dav3510_ncdhw_scale5d_mismatch_reject)
+{
+    MulFusionOptions opt;
+    opt.isConv3D = true;
+    opt.isDav3510 = true;
+    opt.overrideConvOutput = true;
+    opt.convOutputShape = {1, CONV3D_C, 16, 28, 28};
+    opt.convOutputFormat = FORMAT_NCDHW;
+    opt.scaleShape = {1, 1, 1, 1, CONV3D_C};
+    auto graph = BuildMulFusionGraph("conv3d_dav3510_ncdhw_scale5d_mismatch", opt);
+    TestTotalPass("conv3d_dav3510_ncdhw_scale5d_mismatch", graph, CONV_NOT_CHANGED);
+}
+
+// ==========================================================================================
+// No fusion: Conv2D on dav3510, NCHW + channel-wise scale 1D[C] intercepted
+// ==========================================================================================
+TEST_F(AConv2dMulFusionTest, conv2d_dav3510_nchw_channelwise_reject)
+{
+    MulFusionOptions opt;
+    opt.isDav3510 = true;
+    opt.isNCHW = true;
+    opt.withBias = true;
+    opt.scaleShape = {CONV2D_C};
+    auto graph = BuildMulFusionGraph("conv2d_dav3510_nchw_channelwise", opt);
+    TestTotalPass("conv2d_dav3510_nchw_channelwise", graph, CONV_NOT_CHANGED);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Mul"), 1);
+}
+
+// ==========================================================================================
+// No fusion: Conv3D on dav3510, NCDHW output intercepted (dav3510 only supports NDHWC)
+// ==========================================================================================
+TEST_F(AConv2dMulFusionTest, conv3d_dav3510_ncdhw_channelwise_reject)
+{
+    MulFusionOptions opt;
+    opt.isConv3D = true;
+    opt.isDav3510 = true;
+    opt.overrideConvOutput = true;
+    opt.convOutputShape = {1, CONV3D_C, 16, 28, 28};
+    opt.convOutputFormat = FORMAT_NCDHW;
+    opt.scaleShape = {CONV3D_C};
+    auto graph = BuildMulFusionGraph("conv3d_dav3510_ncdhw_channelwise", opt);
+    TestTotalPass("conv3d_dav3510_ncdhw_channelwise", graph, CONV_NOT_CHANGED);
+    EXPECT_EQ(GraphChecker::CountNodes(graph, "Mul"), 1);
 }
 
 #endif
