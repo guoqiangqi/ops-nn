@@ -569,7 +569,8 @@ private:
     {
         constexpr int64_t kMaxBurstBytes = 65520;
         const int64_t dsize = static_cast<int64_t>(sizeof(T));
-        const int64_t maxElem = kMaxBurstBytes / dsize;
+        const int64_t alignElem = BLOCK_SIZE / dsize;
+        const int64_t maxElem = (kMaxBurstBytes / dsize / alignElem) * alignElem;
         int64_t done = 0;
         while (done < elemCnt) {
             int64_t cur = elemCnt - done;
