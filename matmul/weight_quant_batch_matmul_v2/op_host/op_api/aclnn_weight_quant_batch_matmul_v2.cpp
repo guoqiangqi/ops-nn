@@ -602,9 +602,7 @@ static bool CheckShapeForPerGrp(const aclTensor* weight, int antiquantGroupSize)
 static bool CheckValForWeightInt4Nz(const aclTensor* x, const aclTensor* weight, bool transposeWeight,
                                     int antiquantGroupSize, const aclTensor* antiquantScale)
 {
-    if ((weight->GetDataType() != DataType::DT_INT4) ||
-        (weight->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ &&
-         weight->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ_C0_16)) {
+    if ((weight->GetDataType() != DataType::DT_INT4) || (weight->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ)) {
         return true;
     }
     NpuArch npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
@@ -712,9 +710,7 @@ static bool AdvancedQuantParamsNullCheckForWeightInt4Nz(const aclTensor* weight,
                                                         const aclTensor* quantScaleOptional,
                                                         const aclTensor* quantOffsetOptional, bool transposeWeight)
 {
-    if ((weight->GetDataType() != DataType::DT_INT4) ||
-        (weight->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ &&
-         weight->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ_C0_16)) {
+    if ((weight->GetDataType() != DataType::DT_INT4) || (weight->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ)) {
         return true;
     }
 
@@ -1531,7 +1527,6 @@ static aclnnStatus PackedWeightPreProcess(const aclTensor* weight, const aclTens
                   ACLNN_ERR_PARAM_INVALID);
         OP_LOGD("The conversion of weight from fp32 to fp4 is completed.");
     }
-
     return ACLNN_SUCCESS;
 }
 

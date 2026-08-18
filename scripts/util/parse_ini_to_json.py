@@ -130,8 +130,8 @@ FORMAT_LIST = [
     "FRACTAL_NZ_C0_2",
     "FRACTAL_NZ_C0_4",
     "FRACTAL_NZ_C0_8",
-    "FRACTAL_NZ_C0_16",
     "FRACTAL_NZ_C0_32",
+    "FRACTAL_NZ_C0_16",
 ]
 
 
