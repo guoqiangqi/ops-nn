@@ -68,10 +68,10 @@ TEST_F(ScatterNonAliasingAddTilingTest, fp32_int32)
     auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
 
-    gert::StorageShape x = {{4, 8, 16}, {4, 8, 16}};
-    gert::StorageShape indices = {{10, 2}, {10, 2}};
-    gert::StorageShape updates = {{10, 16}, {10, 16}};
-    gert::StorageShape y = {{4, 8, 16}, {4, 8, 16}};
+    gert::StorageShape x = {{32, 1024}, {32, 1024}};
+    gert::StorageShape indices = {{10, 1}, {10, 1}};
+    gert::StorageShape updates = {{10, 1024}, {10, 1024}};
+    gert::StorageShape y = {{32, 1024}, {32, 1024}};
 
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(3, 1)
@@ -98,6 +98,10 @@ TEST_F(ScatterNonAliasingAddTilingTest, fp32_int32)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     uint64_t expect_key = GET_TPL_TILING_KEY(SCATTER_IDX_INT32);
     EXPECT_EQ(tiling_context->GetTilingKey(), expect_key);
+    EXPECT_EQ(tiling_context->GetBlockDim(), 32u);
+    auto* tiling_data = tiling_context->GetTilingData<ScatterNonAliasingAddTilingData>();
+    ASSERT_NE(tiling_data, nullptr);
+    EXPECT_EQ(tiling_data->perCoreElements, 1024);
 }
 
 TEST_F(ScatterNonAliasingAddTilingTest, fp16_int64)

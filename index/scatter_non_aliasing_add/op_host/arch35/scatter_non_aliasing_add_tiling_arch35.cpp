@@ -23,7 +23,6 @@
 namespace optiling {
 
 constexpr int64_t PER_CORE_MIN_ELEMENTS = 1024;
-constexpr int64_t SLOT_ALIGN = 32;
 
 struct ScatterNonAliasingAddCompileInfo {
     int64_t coreNum;
@@ -51,7 +50,7 @@ static ge::graphStatus ComputeScatterTilingParams(gert::TilingContext* context, 
                                                  "The rank of indices must be >= 1"),
         return ge::GRAPH_FAILED);
 
-    K = static_cast<int32_t>(indicesShape.GetDim(indicesRank - 1));
+    K = static_cast<int32_t>(indicesShape.GetDim(indicesRank - 1)); // 索引轴包含前几维
 
     OP_CHECK_IF(xRank > MAX_STRIDES,
                 OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "x", std::to_string(xRank).c_str(),
@@ -80,15 +79,16 @@ static ge::graphStatus ComputeScatterTilingParams(gert::TilingContext* context, 
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "updates", "incorrect",
                                               "updates.shape must be equal to indices.shape[:-1] + x.shape[K:]"),
         return ge::GRAPH_FAILED);
-    totalElements = xShape.GetShapeSize();
-    totalScatters = 1;
+    totalElements = xShape.GetShapeSize(); // totalelements为xshape乘积
+    totalScatters = 1;                     // totalScatters为indices除最后一轴的乘积大小，记为S
     for (int32_t i = 0; i < indicesRank - 1; i++) {
         totalScatters *= indicesShape.GetDim(i);
     }
     updateDataNum = 1;
     for (int32_t k = K; k < xRank; k++) {
-        updateDataNum *= xShape.GetDim(k);
+        updateDataNum *= xShape.GetDim(k); // 非索引轴乘积，无非索引轴时为1
     }
+    // 索引轴索引数量乘积
     maxIndice = (updateDataNum > 0) ? (totalElements / updateDataNum) : 0;
     for (int32_t k = 0; k < K && k < MAX_STRIDES; k++) {
         int64_t stride = 1;
@@ -97,12 +97,13 @@ static ge::graphStatus ComputeScatterTilingParams(gert::TilingContext* context, 
         }
         strides[k] = stride;
     }
+    // 索引轴与核数向上取整的结果
     perCoreSlots = (maxIndice > 0) ? Ops::Base::CeilDiv(maxIndice, coreNum) : 0;
-    int64_t minSlots = (updateDataNum > 0) ? ((PER_CORE_MIN_ELEMENTS + updateDataNum - 1) / updateDataNum) : 1;
+    int64_t minSlots = (updateDataNum > 0) ? ((PER_CORE_MIN_ELEMENTS + updateDataNum - 1) / updateDataNum) :
+                                             1; // minslots为1024与非索引轴乘积向上取整的结果
     if (perCoreSlots < minSlots) {
         perCoreSlots = minSlots;
     }
-    perCoreSlots = Ops::Base::CeilAlign(perCoreSlots, SLOT_ALIGN);
     needCoreNum = (perCoreSlots > 0) ? ((maxIndice + perCoreSlots - 1) / perCoreSlots) : 1;
     needCoreNum = (needCoreNum < 1) ? 1 : needCoreNum;
     perCoreElements = perCoreSlots * updateDataNum;

@@ -19,6 +19,7 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "simt_api/common_functions.h"
+#include "simt_api/device_warp_functions.h"
 #include "scatter_non_aliasing_add_tiling_data.h"
 #include "scatter_non_aliasing_add_tiling_key.h"
 
@@ -86,7 +87,11 @@ __simt_vf__ __aicore__ __launch_bounds__(THREADS<IDX_T>) inline void OpScatterAd
     }
 
     for (IDX_T i = 0; i < totalScat; i++) {
-        IDX_T offset = ComputeScatterOffset<T, IndexT, IDX_T>(K, i, indices, stridesUb);
+        IDX_T offset = 0;
+        if (threadIdx.x % warpSize == 0) {
+            offset = ComputeScatterOffset<T, IndexT, IDX_T>(K, i, indices, stridesUb);
+        }
+        offset = asc_shfl(offset, 0);
         if (offset >= coreStart && offset < coreEnd) {
             ScatterAddSlice<T, IndexT, IDX_T>(offset, i, updateNum, updates, y);
         }
