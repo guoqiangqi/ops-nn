@@ -61,7 +61,8 @@ __simd_vf__ inline void SmoothL1LossGradVF(__ubuf__ T* dstAddr, __ubuf__ T* pred
     AscendC::Reg::RegTensor<T> diffReg, cReg, sReg, dstReg;
     AscendC::Reg::MaskReg mask;
     for (uint16_t i = 0; i < repeatTimes; ++i) {
-        mask = AscendC::Reg::UpdateMask<T>(count);
+        uint32_t rem = count - static_cast<uint32_t>(i) * oneRepeatSize;
+        mask = AscendC::Reg::UpdateMask<T>(rem);
         AscendC::Reg::LoadAlign(predictReg, predictAddr + i * oneRepeatSize);
         AscendC::Reg::LoadAlign(labelReg, labelAddr + i * oneRepeatSize);
         AscendC::Reg::LoadAlign(doutReg, doutAddr + i * oneRepeatSize);
@@ -97,7 +98,8 @@ __simd_vf__ inline void SmoothL1LossGradVFBf16(__ubuf__ bfloat16_t* dstAddr, __u
     AscendC::MicroAPI::RegTensor<float> diffReg, cReg, sReg, gradReg;
     AscendC::MicroAPI::MaskReg mask;
     for (uint16_t i = 0; i < repeatTimes; ++i) {
-        mask = AscendC::MicroAPI::UpdateMask<float>(count);
+        uint32_t rem = count - static_cast<uint32_t>(i) * fp32Lane;
+        mask = AscendC::MicroAPI::UpdateMask<float>(rem);
         AscendC::MicroAPI::DataCopy<bfloat16_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(
             predictRegB, predictAddr + i * fp32Lane);
         AscendC::MicroAPI::Cast<float, bfloat16_t, g_castWiden>(predictRegF, predictRegB, mask);

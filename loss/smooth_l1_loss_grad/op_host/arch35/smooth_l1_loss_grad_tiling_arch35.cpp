@@ -268,6 +268,9 @@ static ge::graphStatus SmoothL1LossGradTilingFunc(gert::TilingContext* context)
     }
 
     // 4. 多核 + UB 切分
+    OP_CHECK_IF(availableCoreNum > INT32_MAX,
+                OP_LOGE(context, "coreNum %ld exceeds INT32_MAX", static_cast<long>(availableCoreNum)),
+                return ge::GRAPH_FAILED);
     int64_t coreNum, blockFormer, blockNum, blockTail, ubFormer;
     ComputeTilingParams(totalLength, dataType, ubSize, availableCoreNum, &coreNum, &blockFormer, &blockNum, &blockTail,
                         &ubFormer);
