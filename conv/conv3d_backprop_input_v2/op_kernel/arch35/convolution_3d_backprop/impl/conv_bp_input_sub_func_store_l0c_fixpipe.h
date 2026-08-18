@@ -25,6 +25,39 @@ using AscendC::LocalTensor;
 
 namespace Convolution3DBackpropFunc {
 
+// 选当前输出对应的 scalar scale GM：第二路输出(y1)用 scale1Global_，第一路(y0)用 scaleGlobal_。
+// scale1Global_ 仅在双输出编译(DTYPE_Y1)下存在，而 IsSecondOutput=true 的 Intf 也只在 DTYPE_Y1 下实例化，
+// 故第二路分支由 if constexpr 编译期隔离，单输出编译不会引用到不存在的成员。
+template <class Intf>
+static __aicore__ inline auto& GetScaleGlobal(Intf* self)
+{
+    if constexpr (Intf::IsSecondOutput) {
+#ifdef DTYPE_Y1
+        return self->ctx.scale1Global_;
+#else
+        // 单输出编译不会实例化 IsSecondOutput=true 的 Intf，此分支不可达。
+        return self->ctx.scaleGlobal_;
+#endif
+    } else {
+        return self->ctx.scaleGlobal_;
+    }
+}
+
+// 选当前输出对应的 vector scale L1 buffer：第二路用 scale1L1Buf_，第一路用 scaleL1Buf_。
+template <class Intf>
+static __aicore__ inline auto& GetScaleL1Buf(Intf* self)
+{
+    if constexpr (Intf::IsSecondOutput) {
+#ifdef DTYPE_Y1
+        return self->ctx.scale1L1Buf_;
+#else
+        return self->ctx.scaleL1Buf_;
+#endif
+    } else {
+        return self->ctx.scaleL1Buf_;
+    }
+}
+
 template <class Intf>
 static __aicore__ inline void LoadL0c2GMFixPipe(Intf* self, const int64_t srcOffset, const int64_t dstOffset,
                                                 const GlobalTensor<typename Intf::DstT>& output,
@@ -36,7 +69,7 @@ static __aicore__ inline void LoadL0c2GMFixPipe(Intf* self, const int64_t srcOff
             static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
         uint64_t scaleAddr = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
         Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_COLUMN_MAJOR>(
-            output[dstOffset], useC1Buf[srcOffset], self->ctx.scaleL1Buf_[scaleAddr], fixPipeParams);
+            output[dstOffset], useC1Buf[srcOffset], GetScaleL1Buf<Intf>(self)[scaleAddr], fixPipeParams);
     } else {
         Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_COLUMN_MAJOR>(output[dstOffset], useC1Buf[srcOffset],
                                                                             fixPipeParams);
@@ -54,7 +87,7 @@ static __aicore__ inline void LoadL0c2UbFixPipe(Intf* self, const int64_t srcOff
             static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
         uint64_t scaleAddr = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
         Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_COLUMN_MAJOR_UB>(
-            vecOutBuf[dstOffset], useC1Buf[srcOffset], self->ctx.scaleL1Buf_[scaleAddr], fixPipeParams);
+            vecOutBuf[dstOffset], useC1Buf[srcOffset], GetScaleL1Buf<Intf>(self)[scaleAddr], fixPipeParams);
     } else {
         Fixpipe<typename Intf::DstT, typename Intf::L0cT, CFG_COLUMN_MAJOR_UB>(vecOutBuf[dstOffset],
                                                                                useC1Buf[srcOffset], fixPipeParams);
@@ -70,7 +103,7 @@ static __aicore__ inline void SetQuantInt32ToHalf(Intf* self, FixpipeParamsArch3
             fixPipeParams.quantPre = QuantMode_t::VDEQF16; // int32 -> fp16 tensor quant
         } else if (quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::SCALAR_QUANT)) {
             fixPipeParams.quantPre = QuantMode_t::DEQF16; // int32 -> fp16 scalar quant
-            fixPipeParams.deqScalar = self->ctx.scaleGlobal_.GetValue(0);
+            fixPipeParams.deqScalar = GetScaleGlobal<Intf>(self).GetValue(0);
         } else {
             // The formal scale slot can retain a supported compile-time format even when it is not connected.
             // NO_QUANT must not read that absent GM input; fixed-point fp16 writeback uses the unit coefficient.
@@ -92,7 +125,7 @@ static __aicore__ inline void SetQuantInt8(Intf* self, FixpipeParamsArch3510<lay
             fixPipeParams.quantPre = QuantMode_t::VREQ8;
         } else if (quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::SCALAR_QUANT)) {
             fixPipeParams.quantPre = QuantMode_t::REQ8;
-            fixPipeParams.deqScalar = self->ctx.scaleGlobal_.GetValue(0);
+            fixPipeParams.deqScalar = GetScaleGlobal<Intf>(self).GetValue(0);
         } else {
             fixPipeParams.quantPre = QuantMode_t::REQ8;
             fixPipeParams.deqScalar = DQ_SCALAR_QF_ONE;
