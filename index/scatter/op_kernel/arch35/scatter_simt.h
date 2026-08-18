@@ -30,13 +30,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtOneCoreCompute0(
     int32_t batchNum, int32_t axisBound)
 {
     bool valid = true;
+    int32_t indicesValue = 0;
     for (uint32_t idx = threadIdx.x; idx < batchNum; idx += blockDim.x) {
         // Todo: change int32_t to int64_t
         int32_t addr = startOffset + idx;
         uint32_t i;
         uint32_t j;
         CalcIndex2<T3>(addr, i, j, factorArr, shiftArr, mArr);
-        int32_t indicesValue = (int32_t)indicesGm[i];
+        indicesValue = (int32_t)indicesGm[i];
         if (indicesValue < 0 || indicesValue > axisBound) {
             valid = false;
             break;
@@ -56,6 +57,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtOneCoreCompute1(
     int32_t batchNum, int32_t axisBound)
 {
     bool valid = true;
+    int32_t indicesValue = 0;
     for (uint32_t idx = threadIdx.x; idx < batchNum; idx += blockDim.x) {
         // Todo: change int32_t to int64_t
         int32_t addr = startOffset + idx;
@@ -63,7 +65,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtOneCoreCompute1(
         uint32_t j;
         uint32_t k;
         CalcIndex3<T3>(addr, i, j, k, factorArr, shiftArr, mArr);
-        int32_t indicesValue = (int32_t)indicesGm[i];
+        indicesValue = (int32_t)indicesGm[i];
         if (indicesValue < 0 || indicesValue > axisBound) {
             valid = false;
             break;
@@ -84,14 +86,16 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtOneCoreCompute2(
 {
     bool validBatch = true;
     bool validAxis = true;
+    int32_t indicesDim0Value = 0;
+    int32_t indicesDim1Value = 0;
     for (uint32_t idx = threadIdx.x; idx < batchNum; idx += blockDim.x) {
         // Todo: change int32_t to int64_t
         int32_t addr = startOffset + idx;
         uint32_t i;
         uint32_t j;
         CalcIndex2<T3>(addr, i, j, factorArr, shiftArr, mArr);
-        int32_t indicesDim0Value = (int32_t)indicesGm[i * 2];
-        int32_t indicesDim1Value = (int32_t)indicesGm[i * 2 + 1];
+        indicesDim0Value = (int32_t)indicesGm[i * 2];
+        indicesDim1Value = (int32_t)indicesGm[i * 2 + 1];
         if (indicesDim0Value < 0 || indicesDim0Value >= dim0Bound) {
             validBatch = false;
             break;
@@ -120,6 +124,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtOneCoreCompute3(
 {
     bool validBatch = true;
     bool validAxis = true;
+    int32_t indicesDim0Value = 0;
+    int32_t indicesDim1Value = 0;
     for (uint32_t idx = threadIdx.x; idx < batchNum; idx += blockDim.x) {
         // Todo: change int32_t to int64_t
         int32_t addr = startOffset + idx;
@@ -127,8 +133,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) inline void SimtOneCoreCompute3(
         uint32_t j;
         uint32_t k;
         CalcIndex3<T3>(addr, i, j, k, factorArr, shiftArr, mArr);
-        int32_t indicesDim0Value = (int32_t)indicesGm[i * 2];
-        int32_t indicesDim1Value = (int32_t)indicesGm[i * 2 + 1];
+        indicesDim0Value = (int32_t)indicesGm[i * 2];
+        indicesDim1Value = (int32_t)indicesGm[i * 2 + 1];
         if (indicesDim0Value < 0 || indicesDim0Value >= dim0Bound) {
             validBatch = false;
             break;
