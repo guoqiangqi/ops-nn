@@ -443,8 +443,13 @@ bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerGroup()
     if (compileInfo_.socVersion == platform_ascendc::SocVersion::ASCEND310P &&
         inputParams_.bFormat == ge::FORMAT_ND) {
         /* 310P: I4ZN staging for in-kernel ND->I4ZN, per-core private copies
-         * (coreNum * K*N/2 bytes) appended after the mmOut slots. */
-        workspaceSize_ += basicTiling_.usedCoreNum * inputParams_.kSize * inputParams_.nSize / INT4_SIZE;
+         * (coreNum * K*N/2 bytes) appended after the mmOut slots.
+         * Reserve by the REAL region count: the kernel indexes per-core zn
+         * regions as coreIdx * (K*N/2) for all coreNum cores. basicTiling_ is
+         * never filled on this K_G path (NSDMI usedCoreNum=1), which under-
+         * reserved the staging area; with the load-balanced blockDimN==coreNum
+         * mapping every core writes its own region, so reserve coreNum copies. */
+        workspaceSize_ += tilingData_->coreNum * inputParams_.kSize * inputParams_.nSize / INT4_SIZE;
     }
     return true;
 }
@@ -456,8 +461,15 @@ bool QuantBatchMatmulV4MsdTiling::SetMatmulTilingPerGroup()
     uint64_t baseMNum = ops::CeilDiv(inputParams_.mSize, static_cast<uint64_t>(baseM));
     uint64_t aicNumN = ops::CeilDiv(static_cast<uint64_t>(compileInfo_.aicNum), baseMNum);
     uint64_t baseN = ops::CeilDiv(inputParams_.nSize, aicNumN);
+    /* Align baseN UP to the smallest BASEN entry >= raw ceil(N/aicNumN).
+     * MUST use <= (not <): with the strict form, a raw baseN that exactly hits
+     * a table entry (e.g. N=1024 -> 128, N=2048 -> 256, N=512 -> 64) was
+     * rounded up to the NEXT entry, doubling baseN and halving blockDimN =
+     * ceil(N/baseN) from 8 to 4 on an 8-core 310P: half the cores idle and
+     * each active core converts 2x its W4Trans share. Exact table matches now
+     * stay put, keeping blockDimN == coreNum for the balanced case. */
     for (size_t i = 0; i < BASEN.size(); ++i) {
-        if (baseN < BASEN[i]) {
+        if (baseN <= BASEN[i]) {
             baseN = BASEN[i];
             break;
         }
