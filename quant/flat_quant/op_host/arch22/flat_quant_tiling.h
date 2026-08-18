@@ -1,69 +1,53 @@
 /**
  * Copyright (c) 2025 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 #ifndef FLAT_QUANT_TILING_ARCH22_H
 #define FLAT_QUANT_TILING_ARCH22_H
 
-#include "../flat_quant_tiling.h"
-#include "../flat_quant_tiling_key.h"
+#include "../flat_quant_tiling_base.h"
 
 namespace optiling {
 
-class FlatQuantTiling {
+constexpr int32_t NUM_EIGHT = 8;
+constexpr int32_t GROUPLIST_DENSE_DIM = 1;
+constexpr int32_t GROUPLIST_SPARSE_DIM = 2;
+constexpr int32_t GROUPLIST_SPARSE_TYPE = 2;
+constexpr int32_t MAX_GROUP_LIST_SIZE = 1024;
+
+constexpr uint8_t MM_BASE_MODE = 1;
+constexpr uint8_t MM_DOUBLE_MODE = 2;
+constexpr uint8_t MM_SPLIT_MODE = 3;
+constexpr uint8_t MM_HIGH_MODE = 4;
+constexpr uint8_t MM_ONE_MODE = 5;
+
+class FlatQuantArch22Tiling : public FlatQuantBaseTiling {
 public:
-    explicit FlatQuantTiling(gert::TilingContext* context) : tilingContext_(context) {};
-    ge::graphStatus RunBigKernelTiling();
+    explicit FlatQuantArch22Tiling(gert::TilingContext* context) : FlatQuantBaseTiling(context) {}
+
+protected:
+    ge::graphStatus InitializeInputsAndAttributes() override;
+    ge::graphStatus SetBasicTilingData() override;
+    void DetermineMmMode(ge::DataType outDtype) override;
+    void CalculateWorkspace(int64_t aivNum, ge::DataType outDtype) override;
+    bool ValidateAll() override;
+    bool NeedHighApi() const override { return mmMode_ == MM_HIGH_MODE; }
 
 private:
-    bool ValidateAll();
-    bool CheckShapes() const;
-    bool CheckClipRatio() const;
     bool CheckGroupList();
     bool CheckDstDtype(ge::DataType outDtype) const;
     bool CheckDstTypeMax(ge::DataType outDtype) const;
-    void GetKernelMode(int64_t aivNum);
-    void DetermineMmMode(ge::DataType outDtype);
-    void CalculateWorkspace(int64_t aivNum, ge::DataType outDtype);
-    ge::graphStatus GetTCubeTiling();
-    ge::graphStatus InitializeInputsAndAttributes();
-    ge::graphStatus SetBasicTilingData();
-    ge::graphStatus CalculateIterBatch();
-    ge::graphStatus SetTilingContextAndSaveData();
 
-    template <typename T1, typename T2>
-    inline auto CeilA2B(T1 a, T2 b) const -> T1;
-
-private:
-    ge::DataType dataType_ = ge::DT_UNDEFINED;
-
-    gert::TilingContext* tilingContext_ = nullptr;
-    gert::Shape xShape_;
-    gert::Shape p1Shape_;
-    gert::Shape p2Shape_;
     gert::Shape groupListShape_;
-
-    uint64_t mAlign_ = 0;
-    uint64_t nAlign_ = 0;
-    uint64_t iterBatch_ = 0;
     int64_t groupNum_ = 0;
-
-    uint8_t mmMode_ = 1;
-    bool hasP2_ = true;
+    uint8_t mmMode_ = MM_BASE_MODE;
     bool hasGroupList_ = false;
-
-    const float* clipRatio_ = nullptr;
-    const int64_t* dstDtype_ = nullptr;
-    const float* dstTypeMax_ = nullptr;
-    const int64_t* groupListType_ = nullptr;
-    FlatQuantTilingData tilingData_;
-    FlatQuantTilingKey tilingKey_;
 };
 
 } // namespace optiling

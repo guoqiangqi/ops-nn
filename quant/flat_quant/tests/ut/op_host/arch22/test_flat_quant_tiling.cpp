@@ -846,3 +846,4 @@ TEST_F(FlatQuantTiling, flat_quant_tiling_010)
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 }
+} // namespace
