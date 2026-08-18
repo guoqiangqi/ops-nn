@@ -89,7 +89,11 @@ gert::Shape BN3DTrainingReduceRegbaseTilingBase::StripLeadingPad(const gert::Sha
 {
     const size_t storageRank = storageShape.GetDimNum();
     const size_t originRank = originShape.GetDimNum();
-    if (storageRank <= originRank) {
+    // origin 为空（秩 0）时无从判断补了什么，直接放弃还原。缺了这条早退，全 1 的退化
+    // shape（如 [1,1]）会同时满足「前导全为 1」与「逐维比较循环不执行」，被还原成空 shape。
+    // 当前两种测试模式都取不到空 origin（TTK kernel 模式按 storage 填 origin，geir 模式的
+    // CSV 显式带 input_ori_shapes），属防御性早退。
+    if (originRank == 0 || storageRank <= originRank) {
         return storageShape;
     }
     const size_t padCount = storageRank - originRank;
