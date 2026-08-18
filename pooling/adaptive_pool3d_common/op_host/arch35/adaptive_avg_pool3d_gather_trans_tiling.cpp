@@ -21,7 +21,7 @@ constexpr uint64_t GT_KERNEL_SIZE_LIMIT = 4;
 constexpr uint64_t GT_RESERVE_UB_SIZE = 0;
 constexpr uint64_t GT_INT32_MAX_VALUE = 2147483647UL;
 constexpr uint64_t GT_DOUBLE = 2;
-constexpr uint64_t GT_NC_SIZE_LIMIT = 32000;
+constexpr uint64_t GT_NC_SIZE_LIMIT = 6000;
 // DataCopyExtParams::blockCount is uint16_t with a hardware cap of 4095. In the split-dOut path one
 // strided CopyIn/CopyOut carries ncTotal rows (one per channel), so ncTotal must stay within it.
 constexpr uint64_t GT_MAX_BLOCK_COUNT = 4095;
