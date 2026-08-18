@@ -28,8 +28,8 @@ void AConv2dMulFusionPass::InitMember()
     scaleNode = nullptr;
     filterNode = nullptr;
     biasNode = nullptr;
-    nonConstIdx = -1;
-    constIdx = -1;
+    mulNonConstInputIdx = -1;
+    mulConstInputIdx = -1;
 }
 
 bool AConv2dMulFusionPass::CheckMatchStructure(const GNode& matchNode)
@@ -46,8 +46,6 @@ bool AConv2dMulFusionPass::CheckMatchStructure(const GNode& matchNode)
             break;
         }
     }
-    FUSION_PASS_CHECK(mulNode == nullptr, OP_LOGD(FUSION_NAME, "conv output has no Mul consumer, no fusion."),
-                      return false);
 
     int32_t connectedInputs = 0;
     for (int32_t i = 0; i < static_cast<int32_t>(mulNode->GetInputsSize()); ++i) {
@@ -67,17 +65,17 @@ bool AConv2dMulFusionPass::DetermineMulInputIndices(const GNode& convNode)
     int32_t nonConstCnt = 0;
     for (int32_t i = 0; i < MUL_INPUT_NUMS; ++i) {
         auto inPair = mulNode->GetInDataNodesAndPortIndexs(i);
-        FUSION_PASS_CHECK(inPair.first == nullptr, OP_LOGD(convDescInfo.nodeNameStr, "mul input %d is null.", i),
+        FUSION_PASS_CHECK(inPair.first == nullptr, OP_LOGD(convDescInfo.nodeNameStr, "mul input %d is null, no fusion.", i),
                           return false);
         AscendString type;
         FUSION_PASS_CHECK(inPair.first->GetType(type) != GRAPH_SUCCESS,
-                          OP_LOGD(convDescInfo.nodeNameStr, "get mul input %d type failed.", i), return false);
+                          OP_LOGD(convDescInfo.nodeNameStr, "cann not get mul input %d type, no fusion.", i), return false);
         if (type == CONST) {
-            constIdx = i;
+            mulConstInputIdx = i;
             scaleNode = inPair.first;
             constCnt++;
         } else {
-            nonConstIdx = i;
+            mulNonConstInputIdx = i;
             nonConstCnt++;
         }
     }
@@ -90,22 +88,22 @@ bool AConv2dMulFusionPass::DetermineMulInputIndices(const GNode& convNode)
 bool AConv2dMulFusionPass::CheckWeightConst(const GNode& convNode)
 {
     auto filterPair = convNode.GetInDataNodesAndPortIndexs(INPUT_FILTER_INDEX);
-    FUSION_PASS_CHECK(filterPair.first == nullptr, OP_LOGD(convDescInfo.nodeNameStr, "filter input is null."),
+    FUSION_PASS_CHECK(filterPair.first == nullptr, OP_LOGD(convDescInfo.nodeNameStr, "filter input is null, no fusion."),
                       return false);
     AscendString filterType;
     FUSION_PASS_CHECK(filterPair.first->GetType(filterType) != GRAPH_SUCCESS,
-                      OP_LOGD(convDescInfo.nodeNameStr, "get filter type failed."), return false);
+                      OP_LOGD(convDescInfo.nodeNameStr, "cann not get filter type, no fusion."), return false);
     FUSION_PASS_CHECK(filterType != CONST, OP_LOGD(convDescInfo.nodeNameStr, "filter is not Const, no fusion."),
                       return false);
     filterNode = filterPair.first;
 
     if (convDescInfo.hasBias) {
         auto biasPair = convNode.GetInDataNodesAndPortIndexs(INPUT_BIAS_INDEX);
-        FUSION_PASS_CHECK(biasPair.first == nullptr, OP_LOGD(convDescInfo.nodeNameStr, "bias input is null."),
+        FUSION_PASS_CHECK(biasPair.first == nullptr, OP_LOGD(convDescInfo.nodeNameStr, "bias input is null, no fusion."),
                           return false);
         AscendString biasType;
         FUSION_PASS_CHECK(biasPair.first->GetType(biasType) != GRAPH_SUCCESS,
-                          OP_LOGD(convDescInfo.nodeNameStr, "get bias type failed."), return false);
+                          OP_LOGD(convDescInfo.nodeNameStr, "cann not get bias type, no fusion."), return false);
         FUSION_PASS_CHECK(biasType != CONST, OP_LOGD(convDescInfo.nodeNameStr, "bias is not Const, no fusion."),
                           return false);
         biasNode = biasPair.first;
@@ -117,7 +115,7 @@ bool AConv2dMulFusionPass::CheckScaleShape(const GNode& convNode) const
 {
     AscendString convType;
     FUSION_PASS_CHECK(convNode.GetType(convType) != GRAPH_SUCCESS,
-                      OP_LOGD(convDescInfo.nodeNameStr, "get conv type failed."), return false);
+                      OP_LOGD(convDescInfo.nodeNameStr, "can not get conv type, no fusion."), return false);
     if (convType == CONV2D) {
         return CheckScaleShapeConv2d();
     }
@@ -137,18 +135,15 @@ bool AConv2dMulFusionPass::CheckScaleShapeConv2d() const
 
     TensorDesc scaleDesc;
     FUSION_PASS_CHECK(scaleNode->GetOutputDesc(OUTPUT_INDEX, scaleDesc) != GRAPH_SUCCESS,
-                      OP_LOGD(convDescInfo.nodeNameStr, "get scale desc failed."), return false);
+                      OP_LOGD(convDescInfo.nodeNameStr, "can not get scale desc, no fusion."), return false);
     FUSION_PASS_CHECK(ConvFusionUtilsPass::IsUnknownShape(scaleDesc),
                       OP_LOGD(convDescInfo.nodeNameStr, "scale has unknown shape, no fusion."), return false);
     auto scaleDims = scaleDesc.GetShape().GetDims();
-    if (scaleDims.empty()) {
-        return true;
-    }
     FUSION_PASS_CHECK(scaleDims.size() != 1,
                       OP_LOGD(convDescInfo.nodeNameStr, "scale dim %zu != 1, no fusion.", scaleDims.size()),
                       return false);
     FUSION_PASS_CHECK(scaleDims[0] != 1 && scaleDims[0] != outputC,
-                      OP_LOGD(convDescInfo.nodeNameStr, "scale shape not scalar or channel-wise, no fusion."),
+                      OP_LOGD(convDescInfo.nodeNameStr, "scale shape is not scalar or channel-wise, no fusion."),
                       return false);
     return true;
 }
@@ -160,10 +155,13 @@ bool AConv2dMulFusionPass::CheckScaleShapeConv3d() const
                       OP_LOGD(convDescInfo.nodeNameStr, "conv output dim %zu != 5, no fusion.", outShape.size()),
                       return false);
     int64_t outputC = outShape[NDHWC_C_POSITION];
-
+    if (outputC < 0) {
+        OP_LOGD(convDescInfo.nodeNameStr, "conv output channel is %ld, which is unknown shape, no fusion.", outputC);
+        return false;
+    }
     TensorDesc scaleDesc;
     FUSION_PASS_CHECK(scaleNode->GetOutputDesc(OUTPUT_INDEX, scaleDesc) != GRAPH_SUCCESS,
-                      OP_LOGD(convDescInfo.nodeNameStr, "get scale desc failed."), return false);
+                      OP_LOGD(convDescInfo.nodeNameStr, "can not get scale desc, no fusion."), return false);
     FUSION_PASS_CHECK(ConvFusionUtilsPass::IsUnknownShape(scaleDesc),
                       OP_LOGD(convDescInfo.nodeNameStr, "scale has unknown shape, no fusion."), return false);
     auto scaleDims = scaleDesc.GetShape().GetDims();
@@ -195,7 +193,7 @@ bool AConv2dMulFusionPass::MeetRequirements(const GNode& convNode)
 
     AscendString convType;
     FUSION_PASS_CHECK(convNode.GetType(convType) != GRAPH_SUCCESS,
-                      OP_LOGD(convDescInfo.nodeNameStr, "get conv type failed."), return false);
+                      OP_LOGD(convDescInfo.nodeNameStr, "can not get conv type, no fusion."), return false);
     if (convType == CONV3D) {
         auto mulConsumers = mulNode->GetOutDataNodesAndPortIndexs(OUTPUT_INDEX);
         FUSION_PASS_CHECK(mulConsumers.size() > SINGLE_CONSUMER_CNT,
@@ -212,11 +210,7 @@ bool AConv2dMulFusionPass::MeetRequirements(const GNode& convNode)
 
 std::set<AscendString> AConv2dMulFusionPass::GetNodeTypes() const { return {CONV2D, CONV3D}; }
 
-void AConv2dMulFusionPass::PrintGraphStructure() const
-{
-    OP_LOGI(convDescInfo.nodeNameStr, "AConv2dMulFusionPass done: mul pushed into filter%s.",
-            convDescInfo.hasBias ? " and bias" : "");
-}
+void AConv2dMulFusionPass::PrintGraphStructure() const {}
 
 bool AConv2dMulFusionPass::CreateScaleMulNode(Graph& graph, const AscendString& name, const TensorDesc& dataDesc,
                                                const TensorDesc& outDesc, GNode& scaleMulNode) const
@@ -230,8 +224,8 @@ bool AConv2dMulFusionPass::CreateScaleMulNode(Graph& graph, const AscendString& 
                        .Build();
     TensorDesc scaleDesc;
     FUSION_PASS_CHECK_NOLOG(scaleNode->GetOutputDesc(OUTPUT_INDEX, scaleDesc) != GRAPH_SUCCESS, return false);
-    FUSION_PASS_CHECK_NOLOG(scaleMulNode.UpdateInputDesc(nonConstIdx, dataDesc) != GRAPH_SUCCESS, return false);
-    FUSION_PASS_CHECK_NOLOG(scaleMulNode.UpdateInputDesc(constIdx, scaleDesc) != GRAPH_SUCCESS, return false);
+    FUSION_PASS_CHECK_NOLOG(scaleMulNode.UpdateInputDesc(mulNonConstInputIdx, dataDesc) != GRAPH_SUCCESS, return false);
+    FUSION_PASS_CHECK_NOLOG(scaleMulNode.UpdateInputDesc(mulConstInputIdx, scaleDesc) != GRAPH_SUCCESS, return false);
     FUSION_PASS_CHECK_NOLOG(scaleMulNode.UpdateOutputDesc(OUTPUT_INDEX, outDesc) != GRAPH_SUCCESS, return false);
     return true;
 }
@@ -240,12 +234,12 @@ bool AConv2dMulFusionPass::RelinkConvOutputToMulConsumers(Graph& graph, GNode& c
 {
     auto consumers = mulNode->GetOutDataNodesAndPortIndexs(OUTPUT_INDEX);
     for (auto& [consumer, inPort] : consumers) {
-        FUSION_PASS_CHECK(consumer == nullptr, OP_LOGE(convDescInfo.nodeNameStr, "mul consumer is null."),
+        FUSION_PASS_CHECK(consumer == nullptr, OP_LOGE(convDescInfo.nodeNameStr, "mul's consumer is null."),
                           return false);
         FUSION_PASS_CHECK(graph.RemoveEdge(*mulNode, OUTPUT_INDEX, *consumer, inPort) != GRAPH_SUCCESS,
-                          OP_LOGE(convDescInfo.nodeNameStr, "remove mul-consumer edge failed."), return false);
+                          OP_LOGE(convDescInfo.nodeNameStr, "remove edge between mul and mul's consumer failed."), return false);
         FUSION_PASS_CHECK(graph.AddDataEdge(convNode, OUTPUT_INDEX, *consumer, inPort) != GRAPH_SUCCESS,
-                          OP_LOGE(convDescInfo.nodeNameStr, "add conv-consumer edge failed."), return false);
+                          OP_LOGE(convDescInfo.nodeNameStr, "add edge between conv and mul's consumer failed."), return false);
     }
     return true;
 }
@@ -264,13 +258,13 @@ bool AConv2dMulFusionPass::InsertFilterMul(Graph& graph, GNode& convNode)
                              return false);
 
     FUSION_PASS_CHECK(graph.RemoveEdge(*filterNode, OUTPUT_INDEX, convNode, INPUT_FILTER_INDEX) != GRAPH_SUCCESS,
-                      OP_LOGE(convDescInfo.nodeNameStr, "remove filter-conv edge failed."), return false);
-    FUSION_PASS_CHECK(graph.AddDataEdge(*filterNode, OUTPUT_INDEX, filterMulNode, nonConstIdx) != GRAPH_SUCCESS,
-                      OP_LOGE(convDescInfo.nodeNameStr, "add filter-filterMul edge failed."), return false);
-    FUSION_PASS_CHECK(graph.AddDataEdge(*scaleNode, OUTPUT_INDEX, filterMulNode, constIdx) != GRAPH_SUCCESS,
-                      OP_LOGE(convDescInfo.nodeNameStr, "add scale-filterMul edge failed."), return false);
+                      OP_LOGE(convDescInfo.nodeNameStr, "remove edge between filter and conv failed."), return false);
+    FUSION_PASS_CHECK(graph.AddDataEdge(*filterNode, OUTPUT_INDEX, filterMulNode, mulNonConstInputIdx) != GRAPH_SUCCESS,
+                      OP_LOGE(convDescInfo.nodeNameStr, "add edge between filter and filterMul failed."), return false);
+    FUSION_PASS_CHECK(graph.AddDataEdge(*scaleNode, OUTPUT_INDEX, filterMulNode, mulConstInputIdx) != GRAPH_SUCCESS,
+                      OP_LOGE(convDescInfo.nodeNameStr, "add edge between scale and filterMul failed."), return false);
     FUSION_PASS_CHECK(graph.AddDataEdge(filterMulNode, OUTPUT_INDEX, convNode, INPUT_FILTER_INDEX) != GRAPH_SUCCESS,
-                      OP_LOGE(convDescInfo.nodeNameStr, "add filterMul-conv edge failed."), return false);
+                      OP_LOGE(convDescInfo.nodeNameStr, "add edge between filterMul and conv failed."), return false);
     return true;
 }
 
@@ -288,28 +282,28 @@ bool AConv2dMulFusionPass::InsertBiasMul(Graph& graph, GNode& convNode)
                              return false);
 
     FUSION_PASS_CHECK(graph.RemoveEdge(*biasNode, OUTPUT_INDEX, convNode, INPUT_BIAS_INDEX) != GRAPH_SUCCESS,
-                      OP_LOGE(convDescInfo.nodeNameStr, "remove bias-conv edge failed."), return false);
-    FUSION_PASS_CHECK(graph.AddDataEdge(*biasNode, OUTPUT_INDEX, biasMulNode, nonConstIdx) != GRAPH_SUCCESS,
-                      OP_LOGE(convDescInfo.nodeNameStr, "add bias-biasMul edge failed."), return false);
-    FUSION_PASS_CHECK(graph.AddDataEdge(*scaleNode, OUTPUT_INDEX, biasMulNode, constIdx) != GRAPH_SUCCESS,
-                      OP_LOGE(convDescInfo.nodeNameStr, "add scale-biasMul edge failed."), return false);
+                      OP_LOGE(convDescInfo.nodeNameStr, "remove edge between bias and conv failed."), return false);
+    FUSION_PASS_CHECK(graph.AddDataEdge(*biasNode, OUTPUT_INDEX, biasMulNode, mulNonConstInputIdx) != GRAPH_SUCCESS,
+                      OP_LOGE(convDescInfo.nodeNameStr, "add edge between bias and biasMul failed."), return false);
+    FUSION_PASS_CHECK(graph.AddDataEdge(*scaleNode, OUTPUT_INDEX, biasMulNode, mulConstInputIdx) != GRAPH_SUCCESS,
+                      OP_LOGE(convDescInfo.nodeNameStr, "add edge between scale and biasMul failed."), return false);
     FUSION_PASS_CHECK(graph.AddDataEdge(biasMulNode, OUTPUT_INDEX, convNode, INPUT_BIAS_INDEX) != GRAPH_SUCCESS,
-                      OP_LOGE(convDescInfo.nodeNameStr, "add biasMul-conv edge failed."), return false);
+                      OP_LOGE(convDescInfo.nodeNameStr, "add edge between biasMul and conv failed."), return false);
     return true;
 }
 
 bool AConv2dMulFusionPass::ConvFusionReplaceImpl(GraphPtr& graph, GNode& convNode, CustomPassContext& passContext)
 {
     FUSION_PASS_CHECK(!RelinkConvOutputToMulConsumers(*graph, convNode),
-                      OP_LOGE(convDescInfo.nodeNameStr, "relink conv output to mul consumers failed."), return false);
+                      OP_LOGE(convDescInfo.nodeNameStr, "relink conv output to mul's consumers failed."), return false);
     FUSION_PASS_CHECK(!InsertFilterMul(*graph, convNode),
-                      OP_LOGE(convDescInfo.nodeNameStr, "insert filter mul failed."), return false);
+                      OP_LOGE(convDescInfo.nodeNameStr, "insert filterMul failed."), return false);
     if (convDescInfo.hasBias) {
         FUSION_PASS_CHECK(!InsertBiasMul(*graph, convNode),
-                          OP_LOGE(convDescInfo.nodeNameStr, "insert bias mul failed."), return false);
+                          OP_LOGE(convDescInfo.nodeNameStr, "insert biasMul failed."), return false);
     }
     FUSION_PASS_CHECK(graph->RemoveNode(*mulNode) != GRAPH_SUCCESS,
-                      OP_LOGE(convDescInfo.nodeNameStr, "remove mul node failed."), return false);
+                      OP_LOGE(convDescInfo.nodeNameStr, "remove original mul node failed."), return false);
     return true;
 }
 
