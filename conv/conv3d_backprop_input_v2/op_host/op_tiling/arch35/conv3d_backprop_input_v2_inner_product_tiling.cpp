@@ -1020,6 +1020,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
         }
     }
 
+    AdjustDbByIterCount(coreParams, l1Params, l0Params);
     SetTilingCondition(coreParams, l1Params, l0Params);
     SetTilingData(coreParams, l1Params, l0Params);
     PrintTilingSummary();
@@ -1377,11 +1378,142 @@ void Conv3DDXV2InnerProductTiling::AdjustBaseMNK(L0TilingParams& l0Params, const
 
     baseK = CalculateOptimalBaseK(baseM, baseN, l0Params, tilingRunInfo);
 
+    // 当baseK不足一个完整HkWkC0时，缩小baseN以提升baseK至lenHkWkC0
+    // baseK过小会导致L0A/L0B迭代次数成倍增加（如baseK=k0时迭代是baseK=lenHkWkC0时的lenHkWkC0/k0倍）
+    if (baseK < tilingRunInfo.lenHkWkC0 && tilingRunInfo.kValue > tilingRunInfo.lenHkWkC0) {
+        uint32_t maxMNforHkWk = platformInfo_.l0_ab_size / l0Params.al0Pbuffer / dtypeByteL0a_ /
+                                 tilingRunInfo.lenHkWkC0;
+        if (baseM <= maxMNforHkWk) {
+            uint32_t maxBaseNForHkWk = Ops::Base::FloorAlign(maxMNforHkWk, tilingRunInfo.n0);
+            if (maxBaseNForHkWk >= tilingRunInfo.n0 && maxBaseNForHkWk < baseN) {
+                // 优先选择nValue的约数以获得更好的负载均衡
+                uint32_t newBaseN = maxBaseNForHkWk;
+                while (newBaseN > tilingRunInfo.n0 && tilingRunInfo.nValue % newBaseN != 0) {
+                    newBaseN -= tilingRunInfo.n0;
+                }
+                baseN = newBaseN;
+                baseK = CalculateOptimalBaseK(baseM, baseN, l0Params, tilingRunInfo);
+            }
+        }
+    }
+
     l0Params.baseM = baseM;
     l0Params.baseN = baseN;
     l0Params.baseK = baseK;
 
     UpdateL0CBufferMode(l0Params);
+}
+
+void Conv3DDXV2InnerProductTiling::TryExpandStepK(L1TilingParams& l1Params, const L0TilingParams& l0Params)
+{
+    // 与CalStepK一致：同时尝试Equal和Ladder两种匹配方式，选stepK之和更大的
+    L1TilingParams params1 = {l1Params.al1Pbuffer, l1Params.bl1Pbuffer, 1, 1, l1Params.iterateOrder};
+    EqualL1MatchStepMNK(params1, l0Params);
+    L1TilingParams params2 = {l1Params.al1Pbuffer, l1Params.bl1Pbuffer, 1, 1, l1Params.iterateOrder};
+    LadderMatchStepMNK(params2, l0Params);
+
+    uint32_t curSum = l1Params.stepKa + l1Params.stepKb;
+    if (IsL1ParamsValid(params1, l0Params) && params1.stepKa + params1.stepKb >= params2.stepKa + params2.stepKb) {
+        if (params1.stepKa + params1.stepKb >= curSum) {
+            l1Params.stepKa = params1.stepKa;
+            l1Params.stepKb = params1.stepKb;
+        }
+    } else if (IsL1ParamsValid(params2, l0Params) && params2.stepKa + params2.stepKb >= curSum) {
+        l1Params.stepKa = params2.stepKa;
+        l1Params.stepKb = params2.stepKb;
+    }
+}
+
+void Conv3DDXV2InnerProductTiling::ReMatchStepK(L1TilingParams& l1Params, const L0TilingParams& l0Params)
+{
+    L1TilingParams params1 = {l1Params.al1Pbuffer, l1Params.bl1Pbuffer, 1, 1, l1Params.iterateOrder};
+    EqualL1MatchStepMNK(params1, l0Params);
+    L1TilingParams params2 = {l1Params.al1Pbuffer, l1Params.bl1Pbuffer, 1, 1, l1Params.iterateOrder};
+    LadderMatchStepMNK(params2, l0Params);
+
+    if (IsL1ParamsValid(params1, l0Params) && (params1.stepKa + params1.stepKb > params2.stepKa + params2.stepKb)) {
+        l1Params.stepKa = params1.stepKa;
+        l1Params.stepKb = params1.stepKb;
+    } else {
+        l1Params.stepKa = params2.stepKa;
+        l1Params.stepKb = params2.stepKb;
+    }
+}
+
+void Conv3DDXV2InnerProductTiling::AdjustDbByIterCount(const CoreTilingParams& coreParams, L1TilingParams& l1Params,
+                                                       L0TilingParams& l0Params)
+{
+    // ===== Step 1: 评估并关闭L0 DB, 关闭后直接扩展baseK =====
+    // L0A/L0B DB: 掩盖MTE1(L1→L0)与MMAD的流水, L0流水链为L1→L0→MMAD(2级)
+    // 需1次预热, stepK<=1时无流水可掩盖
+    if (l1Params.stepKa == 1) {
+        l0Params.al0Pbuffer = DB_OFF;
+    }
+    if (l1Params.stepKb == 1) {
+        l0Params.bl0Pbuffer = DB_OFF;
+    }
+    // 少搬多算: stepK>1时也尝试关闭L0 DB, 若baseK能扩展2倍以上则关闭并直接设置baseK
+    // DB最多提供2倍流水掩盖, baseK扩展2倍以上意味着K迭代减半, 收益超过DB流水
+    // 注意: CalculateOptimalBaseK要求al0Pbuffer==bl0Pbuffer, 因此两者同时关闭才执行
+    uint32_t oldBaseK = l0Params.baseK;
+    if (l0Params.al0Pbuffer == DB_ON && l0Params.bl0Pbuffer == DB_ON) {
+        L0TilingParams testParams = l0Params;
+        testParams.al0Pbuffer = DB_OFF;
+        testParams.bl0Pbuffer = DB_OFF;
+        uint32_t expandedBaseK = CalculateOptimalBaseK(l0Params.baseM, l0Params.baseN, testParams, tilingRunInfo_);
+        if (expandedBaseK >= l0Params.baseK * TWO_U32) {
+            l0Params.al0Pbuffer = DB_OFF;
+            l0Params.bl0Pbuffer = DB_OFF;
+            l0Params.baseK = expandedBaseK;
+        }
+    }
+    // stepK<=1关闭L0 DB后也尝试扩展baseK(此时两个L0 DB可能都OFF)
+    if (l0Params.al0Pbuffer == DB_OFF && l0Params.bl0Pbuffer == DB_OFF && l0Params.baseK == oldBaseK) {
+        uint32_t newBaseK = CalculateOptimalBaseK(l0Params.baseM, l0Params.baseN, l0Params, tilingRunInfo_);
+        if (newBaseK > l0Params.baseK) {
+            l0Params.baseK = newBaseK;
+        }
+    }
+
+    uint64_t mBlocks = Ops::Base::CeilDiv(coreParams.singleCoreM, static_cast<uint64_t>(l0Params.baseM));
+    uint64_t nBlocks = Ops::Base::CeilDiv(static_cast<uint64_t>(coreParams.singleCoreCin),
+                                          static_cast<uint64_t>(l0Params.baseN));
+    // L0C DB: 掩盖FIXP(L0C→GM)与MMAD的流水
+    // 即使mBlocks*nBlocks<=1, 多batch/depth迭代间当前块的FIXP可与下一个块的MMAD重叠
+    // 仅当总输出块数<=1时(无下一个MMAD可掩盖)才关闭
+    uint64_t batchDepth = static_cast<uint64_t>(runInfo_.batch_n) * runInfo_.dedx_d;
+    if (mBlocks * nBlocks * batchDepth <= 1) {
+        l0Params.cl0Pbuffer = DB_OFF;
+    }
+
+    // ===== Step 2: baseK变化后, 重新匹配stepK并校验L1 =====
+    // baseK增大后, 原stepK的L1载入量(=stepK*baseK)增大, 必须重新匹配确保L1合法
+    if (l0Params.baseK != oldBaseK) {
+        L1TilingParams saved = l1Params;
+        ReMatchStepK(l1Params, l0Params);
+        if (!IsL1ParamsValid(l1Params, l0Params)) {
+            l0Params.baseK = oldBaseK;
+            l1Params = saved;
+        }
+    }
+
+    // ===== Step 3: 基于最终stepK和baseK评估L1 DB =====
+    // L1 DB: 掩盖MTE2(GM→L1)与MMAD的流水, L1流水链为GM→L1→L0→MMAD(3级)
+    // 需2次预热, 载入次数<=2时关闭
+    // 注意: 必须在baseK扩展和stepK重匹配之后评估, 避免基于旧stepK/baseK误关L1 DB
+    uint64_t finalTotalKIter = Ops::Base::CeilDiv(tilingRunInfo_.kValue, static_cast<uint64_t>(l0Params.baseK));
+    uint64_t finalKSegmentsA = Ops::Base::CeilDiv(finalTotalKIter, static_cast<uint64_t>(l1Params.stepKa));
+    uint64_t finalKSegmentsB = Ops::Base::CeilDiv(finalTotalKIter, static_cast<uint64_t>(l1Params.stepKb));
+    if (l1Params.al1Pbuffer == DB_ON && mBlocks * finalKSegmentsA <= TWO_U32) {
+        l1Params.al1Pbuffer = DB_OFF;
+    }
+    if (l1Params.bl1Pbuffer == DB_ON && nBlocks * finalKSegmentsB <= TWO_U32) {
+        l1Params.bl1Pbuffer = DB_OFF;
+    }
+    // 少搬多算: 关闭L1 DB后, 利用释放的L1空间重新匹配stepK
+    if (l1Params.al1Pbuffer == DB_OFF || l1Params.bl1Pbuffer == DB_OFF) {
+        TryExpandStepK(l1Params, l0Params);
+    }
 }
 
 bool Conv3DDXV2InnerProductTiling::UpdateIsBiasFullLoad(L1TilingParams& l1Params, const L0TilingParams& l0Params)
@@ -1521,20 +1653,7 @@ void Conv3DDXV2InnerProductTiling::CalStepK(L1TilingParams& l1Params, const L0Ti
     l1Params.al1Pbuffer = DB_ON;
     l1Params.bl1Pbuffer = DB_ON;
 
-    L1TilingParams params1 = {l1Params.al1Pbuffer, l1Params.bl1Pbuffer, 1, 1, l1Params.iterateOrder};
-    EqualL1MatchStepMNK(params1, l0Params);
-
-    L1TilingParams params2 = {l1Params.al1Pbuffer, l1Params.bl1Pbuffer, 1, 1, l1Params.iterateOrder};
-    LadderMatchStepMNK(params2, l0Params);
-
-    // 优选基本块个数多的，载入一次尽可能多算
-    if (IsL1ParamsValid(params1, l0Params) && (params1.stepKa + params1.stepKb > params2.stepKa + params2.stepKb)) {
-        l1Params.stepKa = params1.stepKa;
-        l1Params.stepKb = params1.stepKb;
-    } else {
-        l1Params.stepKa = params2.stepKa;
-        l1Params.stepKb = params2.stepKb;
-    }
+    ReMatchStepK(l1Params, l0Params);
 }
 
 void Conv3DDXV2InnerProductTiling::LadderMatchStepKWithFullLoad(L1TilingParams& l1Params,
@@ -2025,3 +2144,4 @@ REGISTER_TILING_TEMPLATE("Conv3DBackpropInputV2", Conv3DDXV2InnerProductTiling, 
 } // namespace Conv
 } // namespace NN
 } // namespace Ops
+                                                    

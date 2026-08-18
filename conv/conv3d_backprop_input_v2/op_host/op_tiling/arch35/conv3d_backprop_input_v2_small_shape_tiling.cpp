@@ -110,6 +110,7 @@ ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
             return ge::GRAPH_FAILED;
         }
     }
+    AdjustDbByIterCount(coreParams, l1Params, l0Params);
     Conv3DDXV2InnerProductTiling::SetTilingCondition(coreParams, l1Params, l0Params);
     Conv3DDXV2InnerProductTiling::SetTilingData(coreParams, l1Params, l0Params);
     Conv3DDXV2InnerProductTiling::PrintTilingSummary();
