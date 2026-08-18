@@ -263,6 +263,12 @@ bool EmbeddingTilingBase::IsSimdTwoDim()
     return isTwoDim;
 }
 
+bool EmbeddingTilingBase::IsPcieThrough()
+{
+    // TODO: 待PCIe接口就绪后替换为context_->GetPcieThroughFlag()
+    return true;
+}
+
 ge::graphStatus EmbeddingTilingBase::DoOpTiling()
 {
     ubBlockSize_ = static_cast<int32_t>(Ops::Base::GetUbBlockSize(context_));
@@ -270,7 +276,7 @@ ge::graphStatus EmbeddingTilingBase::DoOpTiling()
     if (MargeAxis() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    if (IsSimdTwoDim()) {
+    if (IsPcieThrough()) {
         tilingMode_ = TILING_SIMD_TWO_DIM;
         return SimdTwoDimTiling();
     }
