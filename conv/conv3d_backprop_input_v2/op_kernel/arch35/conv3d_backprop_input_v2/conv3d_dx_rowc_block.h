@@ -255,7 +255,7 @@ protected:
     __aicore__ inline void InitTilingData(const Conv3DBackpropInputArch35TilingData& tilingData)
     {
         this->tiling_ = &(tilingData);
-        this->curEnableFullLoad_ = this->tiling_->enableFullLoad;
+        this->dedx_.ctx.curEnableFullLoad_ = this->tiling_->enableFullLoad;
         const auto* tiling = this->tiling_;
         this->singleShapeM_ = tiling->singleCoreM;
         if (unlikely(tiling->group > 1)) {
