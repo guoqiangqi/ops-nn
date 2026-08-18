@@ -50,8 +50,7 @@ public:
 
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
                                 const Conv3DBackpropInputArch35TilingData& tilingData, GM_ADDR bias = nullptr,
-                                GM_ADDR scale = nullptr, GM_ADDR y1 = nullptr,
-                                GM_ADDR scale1 = nullptr)
+                                GM_ADDR scale = nullptr, GM_ADDR y1 = nullptr, GM_ADDR scale1 = nullptr)
     {
         (void)workSpace;
         hasBias_ = bias != nullptr;
@@ -347,7 +346,8 @@ private:
         }
         if constexpr (GetScaleFormat(scale1Format) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             hasVectorScale = hasVectorScale ||
-                             (hasSecondOutput_ && tiling_->quantMode1 ==
+                             (hasSecondOutput_ &&
+                              tiling_->quantMode1 ==
                                   static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT));
         }
         if (hasVectorScale) {

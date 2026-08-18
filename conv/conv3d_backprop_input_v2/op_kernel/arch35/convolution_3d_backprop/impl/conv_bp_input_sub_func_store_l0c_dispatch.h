@@ -149,8 +149,8 @@ static __aicore__ inline void LoadL0c2Gm(Intf* self, const GlobalTensor<typename
 
 template <class Intf>
 static __aicore__ inline void LoadL0c2GmDual(Intf* self, const GlobalTensor<typename Intf::DstT>& output0,
-                                             const GlobalTensor<typename Intf::Dst1T>& output1,
-                                             uint8_t enAtomic = 0, bool enSequentialWrite = false)
+                                             const GlobalTensor<typename Intf::Dst1T>& output1, uint8_t enAtomic = 0,
+                                             bool enSequentialWrite = false)
 {
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
         if ASCEND_IS_AIV_SHOULD_RETURN {
@@ -165,12 +165,11 @@ static __aicore__ inline void LoadL0c2GmDual(Intf* self, const GlobalTensor<type
     L0CDeQue<Intf>(self, useC1Buf);
     SetEnAtomic<Intf>(self, enAtomic);
     using Intf1 = Convolution3DBackprop::Output1Intf<Intf>;
-    const bool hasVectorScale =
-        Convolution3DBackprop::GetOutputQuantMode<Intf>(self) ==
-            static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT) ||
-        (self->ctx.hasSecondOutput_ && Convolution3DBackprop::GetOutputQuantMode<Intf1>(
-                                           reinterpret_cast<Intf1*>(self)) ==
-                                           static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT));
+    const bool hasVectorScale = Convolution3DBackprop::GetOutputQuantMode<Intf>(self) ==
+                                    static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT) ||
+                                (self->ctx.hasSecondOutput_ &&
+                                 Convolution3DBackprop::GetOutputQuantMode<Intf1>(reinterpret_cast<Intf1*>(self)) ==
+                                     static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT));
     if (hasVectorScale) {
         event_t eventId = static_cast<event_t>(self->ctx.pipe_.FetchEventID(HardEvent::MTE2_FIX));
         SetFlag<HardEvent::MTE2_FIX>(eventId);
