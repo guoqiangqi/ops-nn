@@ -491,7 +491,6 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         if (unlikely(hasBias)) {
             SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_BIAS_L1);
             SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
-            self->ctx.biasBtReady_ = true;
         }
         if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
             self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
