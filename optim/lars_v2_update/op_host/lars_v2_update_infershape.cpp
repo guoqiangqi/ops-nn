@@ -37,6 +37,11 @@ static ge::graphStatus InferShape4LarsV2Update(gert::InferShapeContext* context)
     }
     *gNewShape = *wShape;
 
+    OP_LOGI(context, "[InferShape] outputDimNum=%lu", gNewShape->GetDimNum());
+    for (size_t i = 0; i < gNewShape->GetDimNum(); i++) {
+        OP_LOGI(context, "[InferShape] outputDim[%zu]=%ld", i, gNewShape->GetDim(i));
+    }
+
     OP_LOGD(context->GetNodeName(), "End to do InferShape4LarsV2Update");
     return ge::GRAPH_SUCCESS;
 }

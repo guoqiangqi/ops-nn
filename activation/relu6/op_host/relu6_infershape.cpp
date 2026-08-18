@@ -10,6 +10,7 @@
 
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
+#include "op_common/log/log.h"
 
 using namespace ge;
 
@@ -28,6 +29,11 @@ static ge::graphStatus InferShape4Relu6(gert::InferShapeContext* context)
     }
 
     *output_shape = *input_shape;
+
+    OP_LOGI(context, "[InferShape] outputDimNum=%lu", output_shape->GetDimNum());
+    for (size_t i = 0; i < output_shape->GetDimNum(); i++) {
+        OP_LOGI(context, "[InferShape] outputDim[%zu]=%ld", i, output_shape->GetDim(i));
+    }
 
     return ge::GRAPH_SUCCESS;
 }

@@ -50,17 +50,14 @@ static ge::graphStatus InferShape4Relu6D(gert::InferShapeContext* context)
     // y.shape = x.shape（无广播）
     *outputShape = *inputShape;
 
+    OP_LOGI(context, "[InferShape] outputDimNum=%lu", outputShape->GetDimNum());
+    for (size_t i = 0; i < outputShape->GetDimNum(); i++) {
+        OP_LOGI(context, "[InferShape] outputDim[%zu]=%ld", i, outputShape->GetDim(i));
+    }
+
     return ge::GRAPH_SUCCESS;
 }
 
-// 类型推导：y.dtype = x.dtype（无提升）
-static ge::graphStatus InferDataType4Relu6D(gert::InferDataTypeContext* context)
-{
-    const ge::DataType xDtype = context->GetInputDataType(0);
-    context->SetOutputDataType(0, xDtype);
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(Relu6D).InferShape(InferShape4Relu6D).InferDataType(InferDataType4Relu6D);
+IMPL_OP_INFERSHAPE(Relu6D).InferShape(InferShape4Relu6D);
 
 } // namespace ops

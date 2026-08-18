@@ -147,6 +147,7 @@ static ge::graphStatus CalcUbFactor(gert::TilingContext* context, uint64_t ubSiz
 
 static ge::graphStatus HardShrinkTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context, "Begin the tiling process for Arch35 architecture");
     HardShrinkPlatInfo platInfo;
     auto ret = GetPlatformInfo(context, platInfo);
     if (ret != ge::GRAPH_SUCCESS) {
@@ -201,6 +202,9 @@ static ge::graphStatus HardShrinkTilingFunc(gert::TilingContext* context)
     uint32_t dType = static_cast<uint32_t>(inputInfo.dataType);
     uint32_t needUpcastFlag = needUpcast ? 1 : 0;
     ASCENDC_TPL_SEL_PARAM(context, dType, bufferMode, needUpcastFlag);
+
+    OP_LOGI(context, "[TilingData] totalNum=%ld, blockFactor=%ld, ubFactor=%ld, lambd=%f",
+            tiling->totalNum, tiling->blockFactor, tiling->ubFactor, tiling->lambd);
 
     return ge::GRAPH_SUCCESS;
 }

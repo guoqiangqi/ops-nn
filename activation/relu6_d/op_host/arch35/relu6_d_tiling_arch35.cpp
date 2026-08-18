@@ -155,6 +155,7 @@ static void ComputeTilingParams(Relu6DTilingData* tiling, int64_t dim0, ge::Data
 
 static ge::graphStatus Relu6DTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context, "Begin the tiling process for Arch35 architecture");
     OP_LOGI(context->GetNodeName(), "Enter Relu6DTilingFunc");
     // 1. 平台信息
     uint64_t ubSize;
@@ -201,6 +202,12 @@ static ge::graphStatus Relu6DTilingFunc(gert::TilingContext* context)
 
     // 6. 设置 TilingKey（单一 dtype 维度，ASCENDC_TPL_SEL_PARAM）
     ASCENDC_TPL_SEL_PARAM(context, dTypeX);
+    OP_LOGI(context, "[TilingData] dim0=%ld, coreNum=%d, blockFormer=%ld, blockNum=%ld, ubFormer=%ld, "
+            "ubLoopOfFormerBlock=%ld, ubTailOfFormerBlock=%ld, ubLoopOfTailBlock=%ld, ubTailOfTailBlock=%ld, "
+            "upperThreshold=%f",
+            tiling->dim0, static_cast<int>(tiling->coreNum), tiling->blockFormer, tiling->blockNum,
+            tiling->ubFormer, tiling->ubLoopOfFormerBlock, tiling->ubTailOfFormerBlock,
+            tiling->ubLoopOfTailBlock, tiling->ubTailOfTailBlock, tiling->upperThreshold);
     return ge::GRAPH_SUCCESS;
 }
 

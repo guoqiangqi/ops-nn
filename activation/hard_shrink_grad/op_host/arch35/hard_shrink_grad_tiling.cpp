@@ -115,6 +115,7 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 
 static ge::graphStatus HardShrinkGradTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context, "Begin the tiling process for Arch35 architecture");
     OP_LOGD(context->GetNodeName(), "Enter HardShrinkGradTilingFunc");
     // 1. 获取平台信息
     uint64_t ubSize = 0;
@@ -207,6 +208,9 @@ static ge::graphStatus HardShrinkGradTilingFunc(gert::TilingContext* context)
     // 5. 设置 TilingKey
     uint32_t dTypeX = static_cast<uint32_t>(dataType);
     ASCENDC_TPL_SEL_PARAM(context, dTypeX, useDoubleBuffer);
+
+    OP_LOGI(context, "[TilingData] totalNum=%ld, blockFactor=%ld, ubFactor=%ld, lambd=%f",
+            tiling->totalNum, tiling->blockFactor, tiling->ubFactor, tiling->lambd);
 
     return ge::GRAPH_SUCCESS;
 }
