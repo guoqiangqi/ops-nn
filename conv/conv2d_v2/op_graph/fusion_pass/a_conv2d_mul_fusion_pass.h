@@ -31,7 +31,8 @@ constexpr int32_t NCHW_C_POSITION = 1;
 constexpr int32_t NHWC_C_POSITION = 3;
 constexpr int32_t NDHWC_C_POSITION = 4;
 constexpr size_t SINGLE_CONSUMER_CNT = 1;
-constexpr size_t FIRST_CONSUMER_IDX = 0;
+const std::string FILTER_MUL_NAME_SUFFIX = "_filter";
+const std::string BIAS_MUL_NAME_SUFFIX = "_bias";
 
 } // namespace AConv2dMulFusion
 
@@ -46,7 +47,7 @@ protected:
                                 ge::CustomPassContext& passContext) override;
 
 private:
-    bool DetermineMulInputIndices(const ge::GNode& convNode);
+    bool DetermineMulInputIndices();
     bool CheckWeightConst(const ge::GNode& convNode);
     bool CheckScaleShape(const ge::GNode& convNode) const;
     bool CheckScaleShapeConv2d() const;
@@ -61,8 +62,8 @@ private:
     ge::GNodePtr scaleNode = nullptr;
     ge::GNodePtr filterNode = nullptr;
     ge::GNodePtr biasNode = nullptr;
-    int32_t nonConstIdx = -1;
-    int32_t constIdx = -1;
+    int32_t mulNonConstInputIdx = -1;
+    int32_t mulConstInputIdx = -1;
 };
 
 } // namespace Conv
