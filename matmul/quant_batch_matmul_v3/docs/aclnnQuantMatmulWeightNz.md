@@ -758,16 +758,6 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       return ACL_SUCCESS;
   }
 
-  int CreateAclTensorAlias(void* deviceAddr, const std::vector<int64_t>& viewShape,
-                           const std::vector<int64_t>& viewStrides, const std::vector<int64_t>& storageShape,
-                           aclDataType dataType, aclFormat format, aclTensor** tensor)
-  {
-      *tensor = aclCreateTensor(viewShape.data(), viewShape.size(), dataType, viewStrides.data(), 0, format,
-                                storageShape.data(), storageShape.size(), deviceAddr);
-      CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor alias failed.\n"); return ACL_ERROR_INVALID_PARAM);
-      return ACL_SUCCESS;
-  }
-
   std::vector<uint8_t> PackFp4(const std::vector<float>& data)
   {
       std::vector<uint8_t> packedData((data.size() + 1) / 2, 0);
@@ -800,7 +790,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       const int64_t kGroupSize = 32;
       const int64_t scaleK = CEIL_DIV(k, 64);
       const bool transposeX1 = false;
-      const bool transposeX2 = true;
+      const bool transposeX2 = false;
 
       std::vector<int64_t> x1Shape = {m, k};
       std::vector<int64_t> x1Strides = {k, 1};
@@ -839,8 +829,6 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       aclTensor* weightScale = nullptr;
       aclTensor* outWeight = nullptr;
       aclTensor* outWeightScale = nullptr;
-      aclTensor* weightNzForMatmul = nullptr;
-      aclTensor* weightScaleForMatmul = nullptr;
       aclTensor* out = nullptr;
 
       ret = CreateAclTensor(x1HostData, x1Shape, x1Strides, x1Shape, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND, &x1DeviceAddr,
@@ -867,7 +855,8 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> weightScalePtr(weightScale, aclDestroyTensor);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-      ret = CreateAclTensor(outWeightHostData, weightViewShape, {}, outWeightStorageShape, ACL_FLOAT4_E2M1,
+      // 保留weight的转置stride，使QuantMatmul在transposeX2=false时能从tensor元数据识别转置布局。
+      ret = CreateAclTensor(outWeightHostData, weightViewShape, weightStrides, outWeightStorageShape, ACL_FLOAT4_E2M1,
                             ACL_FORMAT_FRACTAL_NZ_C0_32, &outWeightDeviceAddr, &outWeight);
       std::unique_ptr<void, aclError (*)(void*)> outWeightDeviceAddrPtr(outWeightDeviceAddr, aclrtFree);
       std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> outWeightPtr(outWeight, aclDestroyTensor);
@@ -906,28 +895,12 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream after preprocess failed. ERROR: %d\n", ret);
                 return ret);
 
-      // Preprocess输出保留{K,N}转置view；为Matmul基于同一Device内存创建{N,K}连续view。
-      std::vector<int64_t> weightNzShape = {n, k};
-      std::vector<int64_t> weightNzStrides = {k, 1};
-      ret = CreateAclTensorAlias(outWeightDeviceAddr, weightNzShape, weightNzStrides, outWeightStorageShape,
-                                 ACL_FLOAT4_E2M1, ACL_FORMAT_FRACTAL_NZ_C0_32, &weightNzForMatmul);
-      std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> weightNzForMatmulPtr(weightNzForMatmul,
-                                                                                         aclDestroyTensor);
-      CHECK_RET(ret == ACL_SUCCESS, return ret);
-
-      std::vector<int64_t> weightScaleShapeForMatmul = {n, scaleK, 2};
-      std::vector<int64_t> weightScaleStridesForMatmul = {scaleK * 2, 2, 1};
-      ret = CreateAclTensorAlias(outWeightScaleDeviceAddr, weightScaleShapeForMatmul, weightScaleStridesForMatmul,
-                                 weightScaleStorageShape, ACL_FLOAT8_E8M0, ACL_FORMAT_ND, &weightScaleForMatmul);
-      std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> weightScaleForMatmulPtr(weightScaleForMatmul,
-                                                                                            aclDestroyTensor);
-      CHECK_RET(ret == ACL_SUCCESS, return ret);
-
       workspaceSize = 0;
       executor = nullptr;
-      ret = aclnnQuantMatmulWeightNzGetWorkspaceSize(x1, weightNzForMatmul, x1Scale, weightScaleForMatmul, nullptr,
-                                                     nullptr, nullptr, nullptr, nullptr, transposeX1, transposeX2,
-                                                     kGroupSize, out, &workspaceSize, &executor);
+      // WeightQuantPreprocess的输出已满足QuantMatmul输入要求，直接作为x2和x2Scale使用。
+      ret = aclnnQuantMatmulWeightNzGetWorkspaceSize(x1, outWeight, x1Scale, outWeightScale, nullptr, nullptr, nullptr,
+                                                     nullptr, nullptr, transposeX1, transposeX2, kGroupSize, out,
+                                                     &workspaceSize, &executor);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret);
                 return ret);
 
