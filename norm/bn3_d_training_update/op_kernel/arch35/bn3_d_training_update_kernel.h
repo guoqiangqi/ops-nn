@@ -17,160 +17,161 @@
 
 #pragma once
 
-// MulAddDstVF (__simd_vf__ body) + VfMulAddDst (asc_vf_call<> wrapper) live in
-// the top-level op_kernel header; this arch35 file includes it and uses
-// VfMulAddDst for the fused y = x*mult + add update (DESIGN §5.5).
-#include "../bn3_d_training_update_kernel.h"
-
 #include "kernel_operator.h"
-#include "bn3_d_training_update_tiling_struct.h"  // BN3DTrainingUpdateTilingData<RANK>
-#include "bn3_d_training_update_struct.h"         // ASCENDC_TPL_* (RANK template)
+#include "bn3_d_training_update_tiling_struct.h" // BN3DTrainingUpdateTilingData<RANK>
+#include "bn3_d_training_update_struct.h"        // ASCENDC_TPL_* (RANK template)
+
+// ============================================================
+// MulAddDstVF — VF wrapper for Reg::MulAddDst (dst = src0*src1 + dst).
+//   Pre-condition: dst buffer already holds the broadcast `add` values.
+//   Post-condition: dst holds y = x*mult + add (in-place overwrite).
+// Marked __simd_vf__ so it can be invoked via asc_vf_call<> (hardware fusion).
+// Signature mirrors adam MulAddVF (proven on ascend950).
+//
+// Used by the channel-last (NHWC/NDHWC) streaming path: per chunk the y buffer
+// is seeded with the add_b pattern (buffer-level Adds y += 0.0f — exact copy),
+// then this VF computes y = x*mult_b + y in one fused call. Lives here in the
+// arch35 kernel header alongside its only user (DESIGN §5.5) — a separate
+// forwarding header would just duplicate the include path.
+//
+//   Computes y = dst = src0 * src1 + dst in TWO STEPS inside the VF:
+//     tmp = round_fp32(src0 * src1)      (Reg::Mul)
+//     dst = round_fp32(tmp + dst)        (Reg::Add)
+//   The two-step (non-fused) sequence intentionally matches the numpy golden
+//   `mul_b * xf + add_b` (Mul then Add, two roundings): a fused FMA is
+//   mathematically more accurate but diverges ~1 ULP at catastrophic-
+//   cancellation points (y ≈ 0), which stat_rel_err reports as a large
+//   relative error. Still wrapped in __simd_vf__ + asc_vf_call (S_B4 fusion
+//   per Task-24); the intermediate tmp lives in a register only.
+// ============================================================
+template <typename T>
+__simd_vf__ inline void MulAddDstVF(__ubuf__ T* dstAddr, __ubuf__ T* src0Addr, __ubuf__ T* src1Addr, uint32_t count,
+                                    uint32_t oneRepeatSize, uint16_t repeatTimes)
+{
+    AscendC::Reg::RegTensor<T> srcReg0, srcReg1, dstReg, tmpReg;
+    AscendC::Reg::MaskReg mask;
+    AscendC::Reg::AddrReg aReg;
+    for (uint16_t i = 0; i < repeatTimes; ++i) {
+        aReg = AscendC::Reg::CreateAddrReg<T>(i, oneRepeatSize);
+        uint32_t remain = count - static_cast<uint32_t>(i) * oneRepeatSize;
+        mask = AscendC::Reg::UpdateMask<T>(remain);
+        AscendC::Reg::LoadAlign(srcReg0, src0Addr, aReg);
+        AscendC::Reg::LoadAlign(srcReg1, src1Addr, aReg);
+        AscendC::Reg::LoadAlign(dstReg, dstAddr, aReg);
+        AscendC::Reg::Mul<T>(tmpReg, srcReg0, srcReg1, mask);
+        AscendC::Reg::Add<T>(dstReg, tmpReg, dstReg, mask);
+        AscendC::Reg::StoreAlign(dstAddr, dstReg, aReg, mask);
+    }
+}
+
+// ============================================================
+// VfMulAddDst — the fused call site used by the kernel:
+//   y_dst = x_src0 * mult_src1 + y_dst (per-element, in-place on dst).
+//   Computes VL / repeatTimes from `count` the same way the kernel does.
+// ============================================================
+template <typename T>
+__aicore__ inline void VfMulAddDst(__ubuf__ T* dstAddr, __ubuf__ T* src0Addr, __ubuf__ T* src1Addr, uint32_t count)
+{
+    const uint32_t vl = AscendC::GetVecLen() / sizeof(T);
+    asc_vf_call<MulAddDstVF<T>>(dstAddr, src0Addr, src1Addr, count, vl,
+                                static_cast<uint16_t>(AscendC::CeilDivision(count, vl)));
+}
+
+// Segment-B pipeline event IDs (parity-split double buffering).
+struct Bn3dSegBEvents {
+    int32_t m2v[2];  // MTE2 -> V (x chunk landed)
+    int32_t v2m[2];  // V -> MTE2 (x buffer consumed, refill ok)
+    int32_t v3[2];   // V -> MTE3 (y buffer ready)
+    int32_t m3m2[2]; // MTE3 -> MTE2 (y written out, x buffer reusable)
+};
 
 template <typename T, int64_t RANK>
 class BN3DTrainingUpdateKernel {
     static constexpr int64_t ND = (RANK <= 5) ? RANK : 5;
-    // Segment-B slot indices shared with Process() (UB_MULT=2, UB_ADD=3).
-    static constexpr int UB_SLOT_MULT = 2;
-    static constexpr int UB_SLOT_ADD  = 3;
 
     AscendC::TPipe pipe_;
     const BN3DTrainingUpdateTilingData<RANK>* td_;
-    AscendC::GlobalTensor<T>     gmIn_[kMaxInputSlots];   // 7 GM inputs (user dtype view)
-    AscendC::GlobalTensor<float> gmInF_[kMaxInputSlots];  // 7 GM inputs (fp32 view for stats)
-    AscendC::GlobalTensor<T>     gmOut_[kMaxOutputSlots]; // 5 GM outputs (y is user dtype)
-    AscendC::GlobalTensor<float> gmOutF_[kMaxOutputSlots];// stats outputs are fp32
+    AscendC::GlobalTensor<T> gmIn_[kMaxInputSlots];        // 7 GM inputs (user dtype view)
+    AscendC::GlobalTensor<float> gmInF_[kMaxInputSlots];   // 7 GM inputs (fp32 view for stats)
+    AscendC::GlobalTensor<T> gmOut_[kMaxOutputSlots];      // 5 GM outputs (y is user dtype)
+    AscendC::GlobalTensor<float> gmOutF_[kMaxOutputSlots]; // stats outputs are fp32
     AscendC::TBuf<AscendC::TPosition::VECCALC> buf_[kPhysNodes];
-    AscendC::MultiCopyParams<T, ND>     nddmaParamsT_[kMaxInputSlots];
+    AscendC::MultiCopyParams<T, ND> nddmaParamsT_[kMaxInputSlots];
     AscendC::MultiCopyParams<float, ND> nddmaParamsF_[kMaxInputSlots];
-    int64_t nddma_dims_;
 
 public:
-    __aicore__ inline void Init(GM_ADDR inputs[kMaxInputSlots],
-                                GM_ADDR outputs[kMaxOutputSlots],
-                                GM_ADDR workspace,
+    __aicore__ inline void Init(GM_ADDR inputs[kMaxInputSlots], GM_ADDR outputs[kMaxOutputSlots], GM_ADDR workspace,
                                 const BN3DTrainingUpdateTilingData<RANK>* td);
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void CopyInBrcF(const int64_t* coord, int inputIdx,
-                                      int slot, int64_t a_i_seg);
-    __aicore__ inline void CopyInBrcT(const int64_t* coord, int inputIdx,
-                                      int slot, int64_t a_i_seg);
-    __aicore__ inline void CopyOutOneF(const int64_t* coord, int outputIdx,
-                                       int slot, int64_t a_i_seg);
-    __aicore__ inline void CopyOutOneT(const int64_t* coord, int outputIdx,
-                                       int slot, int64_t a_i_seg);
-    // Per-block NDDMA CopyIn of C fp32 elements from a (C,) stat input at GM
-    // offset `gmOff` into UB slot[0..C-1]. Used by segment-B's per-block loop to
-    // avoid UB-side unaligned reads (the only safe way to read C-element chunks
-    // from a dense UB tile when C is not a multiple of 8 for fp32).
-    __aicore__ inline void CopyInStatBlock(int inputIdx, int slot, int64_t gmOff);
-    // Per-block CopyOut of C fp32 elements from UB slot[0..C-1] to GM offset.
-    __aicore__ inline void CopyOutStatBlock(int outputIdx, int slot, int64_t gmOff);
-    // Per-block CopyIn of C user-dtype elements from gmIn_[inputIdx] at gmOff
-    // into UB slot[0..C-1]. Used for FP16/BF16 x tile (blockLen=C*sizeof(T)).
-    __aicore__ inline void CopyInXBlockT(int slot, int64_t gmOff);
-    // Per-block CopyOut of C user-dtype elements from UB slot[0..C-1] to gmOut_[OUT_Y].
-    __aicore__ inline void CopyOutYBlockT(int64_t gmOff, int slot);
-    // Per-spatial-point strided gather of C fp32 elements from gmInF_[inputIdx]
-    // starting at gmOff, with srcStride=srcStrideElems between consecutive
-    // channels. Used to gather one spatial point's C scattered channel values
-    // (NCHW layout) into a compact UB[0..C-1]. When srcStrideElems==1, this
-    // degenerates to a compact C-contiguous read (NHWC layout).
-    // Per-spatial-point strided gather of C user-dtype elements (T) — for
-    // fp32 (T=float) this reads directly into UB_X; the old fp32-only
-    // CopyInXPointGatherF was removed because its instantiation trips a
-    // bisheng clang ICE (exit 139) in the CCE frontend.
-    __aicore__ inline void CopyInXPointGatherT(int inputIdx, int slot,
-                                               int64_t gmOff, int64_t srcStrideElems);
-    // Per-spatial-point strided scatter of C fp32 elements from UB slot[0..C-1]
-    // to gmOutF_[outputIdx] starting at gmOff, with dstStride=dstStrideElems
-    // between consecutive channels (NCHW). Pattern-selecting DataCopyPad:
-    //   dstStrideElems==1              → compact C-contiguous write (NHWC/HW==1);
-    //   (dstStrideElems-1)*4 % 32 == 0 → per-element blocks (Pattern A, HW==49);
-    //   otherwise                      → per-element loop (defensive fallback).
-    __aicore__ inline void CopyOutYPointScatterF(int outputIdx, int slot,
-                                                 int64_t gmOff, int64_t dstStrideElems);
-    // Per-spatial-point strided scatter of C user-dtype elements (T).
-    __aicore__ inline void CopyOutYPointScatterT(int64_t gmOff, int slot,
-                                                 int64_t dstStrideElems);
-    // Grouped NDDMA gather: reads [C][G] elements, element (c,g) ← gmOff + g +
-    // c*chanStride (G consecutive spatial points of channel c). UB layout is
-    // [C][G] (channel c at c*G). Used by the grouped segment-B path.
-    // (No fp32-only variant: the removed CopyInXGroupGatherF instantiation
-    // trips a bisheng clang ICE, exit 139; T=float covers fp32.)
-    __aicore__ inline void CopyInXGroupGatherT(int inputIdx, int slot,
-                                               int64_t gmOff, int64_t chanStride,
-                                               int64_t C, int64_t G);
-    // Grouped DataCopyPad scatter: writes [C][G] elements, element (c,g) →
-    // gmOff + g + c*chanStride. blockLen = G*sizeof(float) = 32B per channel
-    // block; dstStride = (chanStride-G)*sizeof(float) is a 32B multiple
-    // because the G-selection condition guarantees chanStride % G == 0.
-    __aicore__ inline void CopyOutYGroupScatterF(int outputIdx, int slot,
-                                                 int64_t gmOff, int64_t chanStride,
-                                                 int64_t C, int64_t G);
-    __aicore__ inline void CopyOutYGroupScatterT(int64_t gmOff, int slot,
-                                                 int64_t chanStride,
-                                                 int64_t C, int64_t G);
-    // Builds channel-broadcast [C][G] fp32 buffers mult_b / add_b at
-    // UB_MULT/UB_ADD slots + C*G elements (leaves mult[C]/add[C] at [0,C)
-    // untouched). Reads each channel value via S-pipe GetValue (a full
-    // PipeBarrier<PIPE_ALL> before the loop makes the V-pipe staging visible)
-    // and replicates it G times with Duplicate.
-    __aicore__ inline void BuildBroadcastGroup(int64_t C, int64_t G,
-                                               int64_t offB);
+    __aicore__ inline void CopyInBrcF(const int64_t* coord, int inputIdx, int slot, int64_t a_i_seg);
+    __aicore__ inline void CopyOutOneF(const int64_t* coord, int outputIdx, int slot, int64_t a_i_seg);
+    // Per-spatial-point strided gather of C user-dtype elements (T) from
+    // gmIn_[inputIdx] starting at gmOff, with srcStride=srcStrideElems between
+    // consecutive channels, into a compact UB slot[0..C-1]. Used by the
+    // segment-B sliver path (channel-last, stride 1) and the big-C defensive
+    // per-point fallback (channel-major, stride = plane size). NDDMA strides
+    // are element-level, so no 32B alignment is required on the GM side.
+    __aicore__ inline void CopyInXPointGatherT(int inputIdx, int slot, int64_t gmOff, int64_t srcStrideElems);
+    // Per-spatial-point strided scatter of C fp32 / C user-dtype elements from
+    // UB slot[0..C-1] to gmOutF_[outputIdx] / gmOut_[0] starting at gmOff, with
+    // dstStride=dstStrideElems between consecutive channels (NCHW). Only used
+    // by the big-C defensive per-point fallback.
+    __aicore__ inline void CopyOutYPointScatterF(int outputIdx, int slot, int64_t gmOff, int64_t dstStrideElems);
+    __aicore__ inline void CopyOutYPointScatterT(int64_t gmOff, int slot, int64_t dstStrideElems);
+    // Segment B: channel-major (NCHW/NCDHW) streaming — contiguous (n,c)-plane
+    // chunks with per-plane Duplicate + seed + VfMulAddDst (the proven
+    // bit-exact chain; mult/add scalars via GetValue).
+    __aicore__ inline void SegmentBChannelMajor(int64_t start, int64_t end, int64_t C, int64_t S, int64_t Cpad,
+                                                const Bn3dSegBEvents& ev);
+    // Small-plane (S < slot cap) multi-plane serialized path: chunk = G
+    // consecutive planes; per-plane Muls/Adds at 32B-aligned offsets (dense
+    // layout when S%8==0, padded stride otherwise).
+    __aicore__ inline void SegmentBChannelMajorSmall(int64_t start, int64_t end, int64_t C, int64_t S, int64_t Cpad,
+                                                     const Bn3dSegBEvents& ev);
+    // Segment B: channel-last (NHWC/NDHWC) streaming — contiguous Wc-point
+    // chunks with periodic mult_b/add_b broadcast buffers (VfMulAddDst on a
+    // dst seeded with add_b).
+    __aicore__ inline void SegmentBChannelLast(int64_t start, int64_t end, int64_t C, int64_t Cpad, int32_t evM2V,
+                                               int32_t evV3, int32_t evM3M2, const Bn3dSegBEvents& ev);
+    // Defensive per-point path for C > 6552 (never hit by the test suites;
+    // correctness only). step=1 (channel-major, off enumerates point bases) or
+    // step=C (channel-last, off enumerates point starts); chanStride = plane
+    // size (channel-major) or 1 (channel-last).
+    __aicore__ inline void SegmentBFallbackPerPoint(int64_t start, int64_t end, int64_t step, int64_t chanStride,
+                                                    int64_t C, int64_t Cpad, const Bn3dSegBEvents& ev);
 };
 
 // ============================================================
-// Scheduling helpers (adapted from adam, renamed to avoid clashes)
+// Scheduling helpers
 // ============================================================
-__aicore__ inline void Bn3dGetCoreRange(int64_t core_id, int64_t num_cores,
-                                        int64_t total_tiles, int64_t tiles_main,
+__aicore__ inline void Bn3dGetCoreRange(int64_t core_id, int64_t num_cores, int64_t total_tiles, int64_t tiles_main,
                                         int64_t cores_tail, int64_t& start, int64_t& end)
 {
-    if (num_cores <= 0) { start = 0; end = 0; return; }
+    if (num_cores <= 0) {
+        start = 0;
+        end = 0;
+        return;
+    }
     if (core_id < cores_tail) {
         start = core_id * (tiles_main + 1);
-        end   = start + tiles_main + 1;
+        end = start + tiles_main + 1;
     } else {
         start = cores_tail * (tiles_main + 1) + (core_id - cores_tail) * tiles_main;
-        end   = start + tiles_main;
+        end = start + tiles_main;
     }
 }
 
-__aicore__ inline int64_t Bn3dGetUBSplitRange(int64_t a_o_off, int64_t a_o,
-                                              int64_t a_i, int64_t a_i_tail)
-{
-    return (a_o_off == a_o - 1) ? a_i_tail : a_i;
-}
-
-__aicore__ inline bool Bn3dFlatToEffectiveCoord(int64_t flat,
-                                                const int64_t* max_bro_shape,
-                                                int64_t rank, int64_t split_axis,
-                                                int64_t a_i, int64_t a_o,
-                                                int64_t* eff_coord)
-{
-    for (int64_t d = 0; d < rank; d++) eff_coord[d] = 0;
-    int64_t a_o_off = flat % a_o;
-    int64_t outer   = flat / a_o;
-    for (int64_t d = split_axis - 1; d >= 0; d--) {
-        eff_coord[d] = outer % max_bro_shape[d];
-        outer /= max_bro_shape[d];
-    }
-    eff_coord[split_axis] = a_o_off * a_i;
-    return true;
-}
-
-__aicore__ inline int64_t Bn3dCalcOffset(const int64_t* eff_coord,
-                                         const int64_t* strides, int64_t rank)
+__aicore__ inline int64_t Bn3dCalcOffset(const int64_t* eff_coord, const int64_t* strides, int64_t rank)
 {
     int64_t offset = 0;
-    for (int64_t d = 0; d < rank; d++) offset += eff_coord[d] * strides[d];
+    for (int64_t d = 0; d < rank; d++)
+        offset += eff_coord[d] * strides[d];
     return offset;
 }
 
-__aicore__ inline int64_t Bn3dCalcTransferCount(const int64_t* normal_shape,
-                                                int64_t rank, int64_t split_axis,
+__aicore__ inline int64_t Bn3dCalcTransferCount(const int64_t* normal_shape, int64_t rank, int64_t split_axis,
                                                 int64_t a_i_seg)
 {
     int64_t split_elems = (normal_shape[split_axis] == 1) ? 1 : a_i_seg;
@@ -184,13 +185,12 @@ __aicore__ inline int64_t Bn3dCalcTransferCount(const int64_t* normal_shape,
 // Init
 // ============================================================
 template <typename T, int64_t RANK>
-__aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::Init(
-    GM_ADDR inputs[kMaxInputSlots], GM_ADDR outputs[kMaxOutputSlots],
-    GM_ADDR workspace,
-    const BN3DTrainingUpdateTilingData<RANK>* td)
+__aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::Init(GM_ADDR inputs[kMaxInputSlots],
+                                                               GM_ADDR outputs[kMaxOutputSlots], GM_ADDR workspace,
+                                                               const BN3DTrainingUpdateTilingData<RANK>* td)
 {
     td_ = td;
-    (void)workspace;  // no per-core workspace scratch needed (segment B uses UB only)
+    (void)workspace; // workspace unused by this kernel
     for (int i = 0; i < kMaxInputSlots; i++) {
         gmIn_[i].SetGlobalBuffer((__gm__ T*)inputs[i]);
         gmInF_[i].SetGlobalBuffer((__gm__ float*)inputs[i]);
@@ -205,46 +205,45 @@ __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::Init(
 
     const int64_t* dstShape = td_->max_bro_shape;
     int64_t k = td_->split.axis;
-    nddma_dims_ = (RANK - k <= ND) ? (RANK - k) : ND;
     for (int inp = 0; inp < kMaxInputSlots; inp++) {
         int64_t inner = 1;
         int64_t nd = 0;
         for (int64_t d = RANK - 1; d >= k && nd < ND; d--) {
             int64_t sz = (d == k) ? 0 : dstShape[d];
-            nddmaParamsT_[inp].loopInfo.loopSize[nd]      = sz;
+            nddmaParamsT_[inp].loopInfo.loopSize[nd] = sz;
             nddmaParamsT_[inp].loopInfo.loopSrcStride[nd] = td_->input_strides[inp][d];
             nddmaParamsT_[inp].loopInfo.loopDstStride[nd] = inner;
-            nddmaParamsT_[inp].loopInfo.loopLpSize[nd]    = 0;
-            nddmaParamsT_[inp].loopInfo.loopRpSize[nd]    = 0;
-            nddmaParamsF_[inp].loopInfo.loopSize[nd]      = sz;
+            nddmaParamsT_[inp].loopInfo.loopLpSize[nd] = 0;
+            nddmaParamsT_[inp].loopInfo.loopRpSize[nd] = 0;
+            nddmaParamsF_[inp].loopInfo.loopSize[nd] = sz;
             nddmaParamsF_[inp].loopInfo.loopSrcStride[nd] = td_->input_strides[inp][d];
             nddmaParamsF_[inp].loopInfo.loopDstStride[nd] = inner;
-            nddmaParamsF_[inp].loopInfo.loopLpSize[nd]    = 0;
-            nddmaParamsF_[inp].loopInfo.loopRpSize[nd]    = 0;
+            nddmaParamsF_[inp].loopInfo.loopLpSize[nd] = 0;
+            nddmaParamsF_[inp].loopInfo.loopRpSize[nd] = 0;
             inner *= (d == k) ? td_->split.a_i : dstShape[d];
             nd++;
         }
         for (; nd < ND; nd++) {
-            nddmaParamsT_[inp].loopInfo.loopSize[nd]      = 1;
+            nddmaParamsT_[inp].loopInfo.loopSize[nd] = 1;
             nddmaParamsT_[inp].loopInfo.loopSrcStride[nd] = 0;
             nddmaParamsT_[inp].loopInfo.loopDstStride[nd] = inner;
-            nddmaParamsT_[inp].loopInfo.loopLpSize[nd]    = 0;
-            nddmaParamsT_[inp].loopInfo.loopRpSize[nd]    = 0;
-            nddmaParamsF_[inp].loopInfo.loopSize[nd]      = 1;
+            nddmaParamsT_[inp].loopInfo.loopLpSize[nd] = 0;
+            nddmaParamsT_[inp].loopInfo.loopRpSize[nd] = 0;
+            nddmaParamsF_[inp].loopInfo.loopSize[nd] = 1;
             nddmaParamsF_[inp].loopInfo.loopSrcStride[nd] = 0;
             nddmaParamsF_[inp].loopInfo.loopDstStride[nd] = inner;
-            nddmaParamsF_[inp].loopInfo.loopLpSize[nd]    = 0;
-            nddmaParamsF_[inp].loopInfo.loopRpSize[nd]    = 0;
+            nddmaParamsF_[inp].loopInfo.loopLpSize[nd] = 0;
+            nddmaParamsF_[inp].loopInfo.loopRpSize[nd] = 0;
         }
     }
 }
 
 // ============================================================
-// CopyInBrcF / CopyInBrcT — NDDMA GM→UB (broadcast via stride=0)
+// CopyInBrcF — NDDMA GM→UB (broadcast via stride=0)
 // ============================================================
 template <typename T, int64_t RANK>
-__aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::CopyInBrcF(
-    const int64_t* coord, int inputIdx, int slot, int64_t a_i_seg)
+__aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::CopyInBrcF(const int64_t* coord, int inputIdx, int slot,
+                                                                     int64_t a_i_seg)
 {
     int64_t k = td_->split.axis;
     int64_t off = Bn3dCalcOffset(coord, td_->input_strides[inputIdx], RANK);
@@ -252,16 +251,12 @@ __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::CopyInBrcF(
     int64_t k_nd = RANK - 1 - k;
     int64_t inner = 1;
     for (int64_t nd = 0; nd < ND; nd++) {
-        if (nd == k_nd) params.loopInfo.loopSize[nd] = a_i_seg;
+        if (nd == k_nd)
+            params.loopInfo.loopSize[nd] = a_i_seg;
         params.loopInfo.loopDstStride[nd] = inner;
         inner *= params.loopInfo.loopSize[nd];
     }
     // Cap the broadcast volume to the slot capacity (per_buf_bytes fp32).
-    // Segment A only consumes the first C elements at the slot base (the nd0
-    // block), and every other loop is a src-broadcast repeat (loopSrcStride
-    // = 0), so shrinking whole outer repeats to 1 is lossless. Without this,
-    // the inner dims alone can exceed the slot (MC-large-NDHWC fp16:
-    // 64·16·16·1 = 16384 fp32 = 64 KiB > 52416B) → MTE2-UB-OOB (errcode 82).
     const int64_t maxVol = td_->per_buf_bytes / 4;
     while (inner > maxVol) {
         int64_t vol = 1;
@@ -274,816 +269,879 @@ __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::CopyInBrcF(
             vol *= params.loopInfo.loopSize[nd];
         }
         inner = vol;
-        if (!shrunk) break;
+        if (!shrunk)
+            break;
     }
-    // Recompute dst strides for the shrunk loop sizes.
     inner = 1;
     for (int64_t nd = 0; nd < ND; nd++) {
         params.loopInfo.loopDstStride[nd] = inner;
         inner *= params.loopInfo.loopSize[nd];
     }
-    static constexpr AscendC::NdDmaConfig cfg = {false, AscendC::NdDmaConfig::unsetPad,
-                                                 AscendC::NdDmaConfig::unsetPad, false};
+    static constexpr AscendC::NdDmaConfig cfg = {false, AscendC::NdDmaConfig::unsetPad, AscendC::NdDmaConfig::unsetPad,
+                                                 false};
     if constexpr (RANK <= 5) {
-        AscendC::DataCopy<float, ND, cfg>(buf_[slot].Get<float>(),
-                                          gmInF_[inputIdx][off], params);
-    }
-}
-
-template <typename T, int64_t RANK>
-__aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::CopyInBrcT(
-    const int64_t* coord, int inputIdx, int slot, int64_t a_i_seg)
-{
-    int64_t k = td_->split.axis;
-    int64_t off = Bn3dCalcOffset(coord, td_->input_strides[inputIdx], RANK);
-    auto params = nddmaParamsT_[inputIdx];
-    int64_t k_nd = RANK - 1 - k;
-    int64_t inner = 1;
-    for (int64_t nd = 0; nd < ND; nd++) {
-        if (nd == k_nd) params.loopInfo.loopSize[nd] = a_i_seg;
-        params.loopInfo.loopDstStride[nd] = inner;
-        inner *= params.loopInfo.loopSize[nd];
-    }
-    static constexpr AscendC::NdDmaConfig cfg = {false, AscendC::NdDmaConfig::unsetPad,
-                                                 AscendC::NdDmaConfig::unsetPad, false};
-    if constexpr (RANK <= 5) {
-        AscendC::DataCopy<T, ND, cfg>(buf_[slot].Get<T>(),
-                                      gmIn_[inputIdx][off], params);
+        AscendC::DataCopy<float, ND, cfg>(buf_[slot].Get<float>(), gmInF_[inputIdx][off], params);
     }
 }
 
 // ============================================================
-// CopyOutOneF / CopyOutOneT — DataCopyPad UB→GM
+// CopyOutOneF — DataCopyPad UB→GM
 // ============================================================
 template <typename T, int64_t RANK>
-__aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::CopyOutOneF(
-    const int64_t* coord, int outputIdx, int slot, int64_t a_i_seg)
+__aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::CopyOutOneF(const int64_t* coord, int outputIdx, int slot,
+                                                                      int64_t a_i_seg)
 {
     int64_t off = Bn3dCalcOffset(coord, td_->output_strides[outputIdx], RANK);
-    int64_t cnt = Bn3dCalcTransferCount(td_->output_shapes[outputIdx],
-                                        RANK, td_->split.axis, a_i_seg);
+    int64_t cnt = Bn3dCalcTransferCount(td_->output_shapes[outputIdx], RANK, td_->split.axis, a_i_seg);
     AscendC::DataCopyExtParams extParams;
     extParams.blockCount = 1;
-    extParams.blockLen   = cnt * sizeof(float);
-    extParams.srcStride  = 0;
-    extParams.dstStride  = 0;
+    extParams.blockLen = cnt * sizeof(float);
+    extParams.srcStride = 0;
+    extParams.dstStride = 0;
     AscendC::DataCopyPad(gmOutF_[outputIdx][off], buf_[slot].Get<float>(), extParams);
-}
-
-template <typename T, int64_t RANK>
-__aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::CopyOutOneT(
-    const int64_t* coord, int outputIdx, int slot, int64_t a_i_seg)
-{
-    int64_t off = Bn3dCalcOffset(coord, td_->output_strides[outputIdx], RANK);
-    int64_t cnt = Bn3dCalcTransferCount(td_->output_shapes[outputIdx],
-                                        RANK, td_->split.axis, a_i_seg);
-    AscendC::DataCopyExtParams extParams;
-    extParams.blockCount = 1;
-    extParams.blockLen   = cnt * sizeof(T);
-    extParams.srcStride  = 0;
-    extParams.dstStride  = 0;
-    AscendC::DataCopyPad(gmOut_[outputIdx][off], buf_[slot].Get<T>(), extParams);
-}
-
-// ============================================================
-// CopyInStatBlock / CopyOutStatBlock — per-block NDDMA helpers for segment B
-//   Reads C fp32 elements from gmInF_[inputIdx] + gmOff into UB slot[0..C-1].
-//   Writes C fp32 elements from UB slot[0..C-1] to gmOutF_[outputIdx] + gmOff.
-//   Uses simple DataCopyExtParams (1 block, blockLen=C*4 bytes); GM is byte-
-//   addressable so non-32B-aligned GM offsets are fine, and UB src/dst is at the
-//   slot base (32B-aligned). Avoids UB-side unaligned access entirely.
-// ============================================================
-template <typename T, int64_t RANK>
-__aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::CopyInStatBlock(
-    int inputIdx, int slot, int64_t gmOff)
-{
-    const int64_t C = td_->C;
-    AscendC::DataCopyExtParams extParams;
-    extParams.blockCount = 1;
-    extParams.blockLen   = static_cast<uint32_t>(C * sizeof(float));
-    extParams.srcStride  = 0;
-    extParams.dstStride  = 0;
-    AscendC::DataCopyPadExtParams<float> padParams{false, 0, 0, 0};
-    AscendC::DataCopyPad(buf_[slot].Get<float>(), gmInF_[inputIdx][gmOff], extParams, padParams);
-}
-
-template <typename T, int64_t RANK>
-__aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::CopyOutStatBlock(
-    int outputIdx, int slot, int64_t gmOff)
-{
-    const int64_t C = td_->C;
-    AscendC::DataCopyExtParams extParams;
-    extParams.blockCount = 1;
-    extParams.blockLen   = static_cast<uint32_t>(C * sizeof(float));
-    extParams.srcStride  = 0;
-    extParams.dstStride  = 0;
-    AscendC::DataCopyPad(gmOutF_[outputIdx][gmOff], buf_[slot].Get<float>(), extParams);
-}
-
-template <typename T, int64_t RANK>
-__aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::CopyInXBlockT(
-    int slot, int64_t gmOff)
-{
-    const int64_t C = td_->C;
-    AscendC::DataCopyExtParams extParams;
-    extParams.blockCount = 1;
-    extParams.blockLen   = static_cast<uint32_t>(C * sizeof(T));
-    extParams.srcStride  = 0;
-    extParams.dstStride  = 0;
-    AscendC::DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
-    AscendC::DataCopyPad(buf_[slot].Get<T>(), gmIn_[0][gmOff], extParams, padParams);  // IN_X=0
-}
-
-template <typename T, int64_t RANK>
-__aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::CopyOutYBlockT(
-    int64_t gmOff, int slot)
-{
-    const int64_t C = td_->C;
-    AscendC::DataCopyExtParams extParams;
-    extParams.blockCount = 1;
-    extParams.blockLen   = static_cast<uint32_t>(C * sizeof(T));
-    extParams.srcStride  = 0;
-    extParams.dstStride  = 0;
-    AscendC::DataCopyPad(gmOut_[0][gmOff], buf_[slot].Get<T>(), extParams);  // OUT_Y=0
 }
 
 // ============================================================
 // CopyInXPointGatherT — NDDMA strided gather
-//   Reads C channel values of ONE spatial point from GM (which may be NCHW-
-//   dense, so consecutive channels are srcStrideElems elements apart) into
-//   compact UB slot[0..C-1]. Uses NDDMA DataCopy<T,2,cfg> with element-level
-//   loopSrcStride (dim0 = C channels, srcStride = channel gap, dstStride=1),
-//   which the MTE engine walks at element granularity — no 32B-alignment
-//   requirement on the GM-side stride (the DataCopyPad byte-stride form broke
-//   for non-32B-multiple strides like (H*W-1)*sizeof(T), reading the same
-//   element for every channel). When srcStrideElems==1 (NHWC, channels
+//   Reads C channel values of ONE spatial point from GM into compact UB
+//   slot[0..C-1]. NDDMA strides are element-level, so no 32B alignment is
+//   required on the GM side. When srcStrideElems==1 (NHWC, channels
 //   contiguous) this degenerates to a compact C-element read.
-//
-//   NDDMA stride-broadcast pattern per DESIGN-BRANCH-0.md §5 (CopyInBrc).
-//   ND=2 (one dummy dim1) — ND=1 trips a bisheng clang ICE (exit 139); the
-//   former fp32-only CopyInXPointGatherF (DataCopy<float,4>) also ICEs the
-//   CCE frontend when instantiated, so fp32 reuses this T-gather (T=float).
+//   ND=2 (one dummy dim1) — ND=1 trips a bisheng clang ICE (exit 139).
 // ============================================================
 template <typename T, int64_t RANK>
-__aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::CopyInXPointGatherT(
-    int inputIdx, int slot, int64_t gmOff, int64_t srcStrideElems)
+__aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::CopyInXPointGatherT(int inputIdx, int slot, int64_t gmOff,
+                                                                              int64_t srcStrideElems)
 {
     const int64_t C = td_->C;
     AscendC::MultiCopyParams<T, 2> params;
-    params.loopInfo.loopSize[0]      = C;
+    params.loopInfo.loopSize[0] = C;
     params.loopInfo.loopSrcStride[0] = srcStrideElems;
     params.loopInfo.loopDstStride[0] = 1;
-    params.loopInfo.loopLpSize[0]    = 0;
-    params.loopInfo.loopRpSize[0]    = 0;
-    params.loopInfo.loopSize[1]      = 1;
+    params.loopInfo.loopLpSize[0] = 0;
+    params.loopInfo.loopRpSize[0] = 0;
+    params.loopInfo.loopSize[1] = 1;
     params.loopInfo.loopSrcStride[1] = 0;
     params.loopInfo.loopDstStride[1] = C;
-    params.loopInfo.loopLpSize[1]    = 0;
-    params.loopInfo.loopRpSize[1]    = 0;
-    static constexpr AscendC::NdDmaConfig cfg = {false, AscendC::NdDmaConfig::unsetPad,
-                                                 AscendC::NdDmaConfig::unsetPad, false};
-    AscendC::DataCopy<T, 2, cfg>(buf_[slot].Get<T>(),
-                                 gmIn_[inputIdx][gmOff], params);
+    params.loopInfo.loopLpSize[1] = 0;
+    params.loopInfo.loopRpSize[1] = 0;
+    static constexpr AscendC::NdDmaConfig cfg = {false, AscendC::NdDmaConfig::unsetPad, AscendC::NdDmaConfig::unsetPad,
+                                                 false};
+    AscendC::DataCopy<T, 2, cfg>(buf_[slot].Get<T>(), gmIn_[inputIdx][gmOff], params);
 }
 
 // ============================================================
 // CopyOutYPointScatterF / CopyOutYPointScatterT — pattern-selecting DataCopyPad
 //   Writes C channel values of ONE spatial point from compact UB slot[0..C-1]
 //   to GM (which may be NCHW-dense, so consecutive channels land dstStrideElems
-//   elements apart). NDDMA UB→GM does not exist in this CANN release, so the
-//   write uses DataCopyPad (MTE3, direct GM store — coherent across cores) with
-//   a per-point pattern:
+//   elements apart). Only used by the big-C defensive per-point fallback.
 //     dstStrideElems==1 → compact: 1 block of C elements (NHWC / HW==1).
-//     otherwise         → per-element blocks via PaddingMode::Compact
-//                         (blockLen=sizeof(T), srcStride=0, dstStride=gap):
-//                         one batched MTE3 transfer writes the C strided GM
-//                         positions (the UB source stays compact at the slot
-//                         base — the old S-pipe SetValue element loop is gone).
+//     otherwise         → per-element blocks via PaddingMode::Compact.
 // ============================================================
 template <typename T, int64_t RANK>
-__aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::CopyOutYPointScatterF(
-    int outputIdx, int slot, int64_t gmOff, int64_t dstStrideElems)
+__aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::CopyOutYPointScatterF(int outputIdx, int slot, int64_t gmOff,
+                                                                                int64_t dstStrideElems)
 {
     const int64_t C = td_->C;
     AscendC::DataCopyExtParams ext;
     if (dstStrideElems == 1) {
         ext.blockCount = 1;
-        ext.blockLen   = static_cast<uint32_t>(C * sizeof(float));
-        ext.srcStride  = 0;
-        ext.dstStride  = 0;
+        ext.blockLen = static_cast<uint32_t>(C * sizeof(float));
+        ext.srcStride = 0;
+        ext.dstStride = 0;
         AscendC::DataCopyPad(gmOutF_[outputIdx][gmOff], buf_[slot].Get<float>(), ext);
     } else {
-        // Per-element blocks via DataCopyPad + PaddingMode::Compact: each block
-        // carries one channel value (sizeof(T) bytes) and the hardware writes
-        // only the valid bytes, so the C strided GM positions are updated
-        // without the S-pipe SetValue (slow, and its L1 write-back caused the
-        // cross-core 64B-line clobber).
-        AscendC::DataCopyExtParams ext;
         ext.blockCount = static_cast<uint16_t>(C);
-        ext.blockLen   = static_cast<uint32_t>(sizeof(float));
-        ext.srcStride  = 0;
-        ext.dstStride  = static_cast<uint32_t>((dstStrideElems - 1) * sizeof(float));
-        AscendC::DataCopyPad<float, AscendC::PaddingMode::Compact>(
-            gmOutF_[outputIdx][gmOff], buf_[slot].Get<float>(), ext);
+        ext.blockLen = static_cast<uint32_t>(sizeof(float));
+        ext.srcStride = 0;
+        ext.dstStride = static_cast<uint32_t>((dstStrideElems - 1) * sizeof(float));
+        AscendC::DataCopyPad<float, AscendC::PaddingMode::Compact>(gmOutF_[outputIdx][gmOff], buf_[slot].Get<float>(),
+                                                                   ext);
     }
 }
 
 template <typename T, int64_t RANK>
-__aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::CopyOutYPointScatterT(
-    int64_t gmOff, int slot, int64_t dstStrideElems)
+__aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::CopyOutYPointScatterT(int64_t gmOff, int slot,
+                                                                                int64_t dstStrideElems)
 {
     const int64_t C = td_->C;
     AscendC::DataCopyExtParams ext;
     if (dstStrideElems == 1) {
         ext.blockCount = 1;
-        ext.blockLen   = static_cast<uint32_t>(C * sizeof(T));
-        ext.srcStride  = 0;
-        ext.dstStride  = 0;
-        AscendC::DataCopyPad(gmOut_[0][gmOff], buf_[slot].Get<T>(), ext);  // OUT_Y=0
+        ext.blockLen = static_cast<uint32_t>(C * sizeof(T));
+        ext.srcStride = 0;
+        ext.dstStride = 0;
+        AscendC::DataCopyPad(gmOut_[0][gmOff], buf_[slot].Get<T>(), ext); // OUT_Y=0
     } else {
-        // Per-element blocks via DataCopyPad + PaddingMode::Compact (MTE3
-        // engine): each block carries one channel value (sizeof(T) bytes) and
-        // the hardware writes only the valid bytes, so the C strided GM
-        // positions are updated in one batched MTE3 transfer instead of the
-        // S-pipe SetValue element loop (slow, and its L1 write-back caused
-        // cross-core 64B-line clobber). bf16 uses the identical form as
-        // fp16 — the earlier "bf16 C>=512 Compact writes wrong / chunking
-        // doesn't help" observation was a symptom of the MTE3_MTE2 drain bug
-        // (now fixed: drain keyed on sCount), not a blockCount hardware
-        // limit: blockCount ∈ [0, 4095] per the DataCopyPad_UBToGM doc and
-        // fp16 C=1024 single-call transfers pass all 750 ST.
         ext.blockCount = static_cast<uint16_t>(C);
-        ext.blockLen   = static_cast<uint32_t>(sizeof(T));
-        ext.srcStride  = 0;
-        ext.dstStride  = static_cast<uint32_t>((dstStrideElems - 1) * sizeof(T));
-        AscendC::DataCopyPad<T, AscendC::PaddingMode::Compact>(
-            gmOut_[0][gmOff], buf_[slot].Get<T>(), ext);  // OUT_Y=0
+        ext.blockLen = static_cast<uint32_t>(sizeof(T));
+        ext.srcStride = 0;
+        ext.dstStride = static_cast<uint32_t>((dstStrideElems - 1) * sizeof(T));
+        AscendC::DataCopyPad<T, AscendC::PaddingMode::Compact>(gmOut_[0][gmOff], buf_[slot].Get<T>(), ext); // OUT_Y=0
     }
 }
 
 // ============================================================
-// CopyInXGroupGatherT — grouped NDDMA gather
-//   Reads [C][G] elements: element (c,g) ← gmOff + g + c*chanStride. This is
-//   the 2D NDDMA form of the per-point gather — dim0 walks the G consecutive
-//   spatial points (srcStride=1), dim1 walks the C channels (srcStride=
-//   chanStride). UB dst layout is [C][G] (channel c at c*G), matching the
-//   grouped VF + scatter. NDDMA (GM→UB) strides are element-level, so no
-//   32B alignment is required on the GM side.
-// ============================================================
-//   (No fp32-only CopyInXGroupGatherF: its DataCopy<float,4> instantiation
-//   trips a bisheng clang ICE, exit 139; fp32 reuses this T-gather (T=float).)
-// ============================================================
-template <typename T, int64_t RANK>
-__aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::CopyInXGroupGatherT(
-    int inputIdx, int slot, int64_t gmOff, int64_t chanStride, int64_t C, int64_t G)
-{
-    AscendC::MultiCopyParams<T, 2> params;
-    params.loopInfo.loopSize[0]      = G;
-    params.loopInfo.loopSrcStride[0] = 1;
-    params.loopInfo.loopDstStride[0] = 1;
-    params.loopInfo.loopLpSize[0]    = 0;
-    params.loopInfo.loopRpSize[0]    = 0;
-    params.loopInfo.loopSize[1]      = C;
-    params.loopInfo.loopSrcStride[1] = chanStride;
-    params.loopInfo.loopDstStride[1] = G;
-    params.loopInfo.loopLpSize[1]    = 0;
-    params.loopInfo.loopRpSize[1]    = 0;
-    static constexpr AscendC::NdDmaConfig cfg = {false, AscendC::NdDmaConfig::unsetPad,
-                                                 AscendC::NdDmaConfig::unsetPad, false};
-    AscendC::DataCopy<T, 2, cfg>(buf_[slot].Get<T>(),
-                                 gmIn_[inputIdx][gmOff], params);
-}
-
-// ============================================================
-// CopyOutYGroupScatterF / CopyOutYGroupScatterT — grouped DataCopyPad scatter
-//   Writes [C][G] elements: element (c,g) → gmOff + g + c*chanStride. Each
-//   channel's G elements are contiguous (blockLen = G*sizeof(T) = 32B), so the
-//   C blocks differ only by dstStride = (chanStride - G)*sizeof(T) bytes —
-//   always a 32B multiple because the G-selection condition guarantees
-//   chanStride % G == 0. UB src is [C][G]-contiguous (srcStride = 0).
+// SegmentBChannelMajor — NCHW/NCDHW (channel_axis != RANK-1) streaming.
+//   The tensor is contiguous in (n,c,s) order; every (n,c) plane is a
+//   contiguous S-element run whose channel is (plane % C). Chunks are single-
+//   plane segments of up to L elements; each chunk is computed with the proven
+//   bit-exact chain: Cast(x)→xf, Duplicate(mb, mult), Duplicate(yf, add),
+//   VfMulAddDst (Reg::Mul + Reg::Add — two RN roundings), Cast→yT, MTE3 out.
+//   Serialized per chunk (the double-buffered + VF variant hangs on ascend950
+//   — the VF-unit writes to the shared yf/mb buffers are not reliably ordered
+//   by the available events; serialization keeps ≫10x vs the old per-point
+//   path). mult/add fetched via S-pipe GetValue once per plane.
 // ============================================================
 template <typename T, int64_t RANK>
-__aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::CopyOutYGroupScatterF(
-    int outputIdx, int slot, int64_t gmOff, int64_t chanStride, int64_t C, int64_t G)
+__aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::SegmentBChannelMajor(int64_t start, int64_t end, int64_t C,
+                                                                               int64_t S, int64_t Cpad,
+                                                                               const Bn3dSegBEvents& ev)
 {
-    AscendC::DataCopyExtParams ext;
-    ext.blockCount = static_cast<uint16_t>(C);
-    ext.blockLen   = static_cast<uint32_t>(G * sizeof(float));
-    ext.srcStride  = 0;
-    ext.dstStride  = static_cast<uint32_t>((chanStride - G) * sizeof(float));
-    AscendC::DataCopyPad(gmOutF_[outputIdx][gmOff], buf_[slot].Get<float>(), ext);
-}
-
-template <typename T, int64_t RANK>
-__aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::CopyOutYGroupScatterT(
-    int64_t gmOff, int slot, int64_t chanStride, int64_t C, int64_t G)
-{
-    AscendC::DataCopyExtParams ext;
-    ext.blockCount = static_cast<uint16_t>(C);
-    ext.blockLen   = static_cast<uint32_t>(G * sizeof(T));
-    ext.srcStride  = 0;
-    ext.dstStride  = static_cast<uint32_t>((chanStride - G) * sizeof(T));
-    AscendC::DataCopyPad(gmOut_[0][gmOff], buf_[slot].Get<T>(), ext);  // OUT_Y=0
-}
-
-// ============================================================
-// BuildBroadcastGroup — mult_b / add_b [C][G] broadcast buffers
-//   Builds mult_b[c*G+g] = mult[c] and add_b[c*G+g] = add[c] at element offset
-//   offB = C*G within the UB_MULT / UB_ADD slots, so the C-element mult[C]/
-//   add[C] sources at [0..C) are untouched (offB >= C*G >= C). Per channel:
-//   S-pipe GetValue reads the scalar, V-pipe Duplicate replicates it G times.
-//   A full PipeBarrier<PIPE_ALL> before the loop makes the segment-A V-pipe
-//   staging of mult/add visible to the scalar reads; a PipeBarrier<PIPE_V>
-//   after the loop orders the Duplicates before the VF reads them.
-// ============================================================
-template <typename T, int64_t RANK>
-__aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::BuildBroadcastGroup(
-    int64_t C, int64_t G, int64_t offB)
-{
-    AscendC::PipeBarrier<PIPE_ALL>();
-    for (int64_t c = 0; c < C; ++c) {
-        const float mv = buf_[UB_SLOT_MULT].Get<float>().GetValue(static_cast<uint32_t>(c));
-        AscendC::Duplicate(buf_[UB_SLOT_MULT].Get<float>()[static_cast<uint32_t>(offB + c * G)],
-                           mv, static_cast<int32_t>(G));
-        const float av = buf_[UB_SLOT_ADD].Get<float>().GetValue(static_cast<uint32_t>(c));
-        AscendC::Duplicate(buf_[UB_SLOT_ADD].Get<float>()[static_cast<uint32_t>(offB + c * G)],
-                           av, static_cast<int32_t>(G));
+    constexpr bool kIsFp32 = std::is_same_v<T, float>;
+    constexpr int IN_X = 0, OUT_Y = 0;
+    int64_t L = td_->per_buf_bytes / 4; // 13104 fp32 = one full slot
+    if constexpr (!kIsFp32) {
+        // mb + yf live in slot0 after mult/add: 8Cpad + 8L <= slot.
+        const int64_t cap = (td_->per_buf_bytes / 4 - 2 * Cpad) / 2;
+        if (L > cap)
+            L = cap;
     }
-    AscendC::PipeBarrier<PIPE_V>();
+    // L must be a 32B-byte multiple (16 elems fp16/bf16, 8 fp32): the chunk
+    // GM offsets at start + k*L must stay 32B-aligned for the MTE2 reads —
+    // 16B-aligned offsets (e.g. L=6488 -> 12976B) silently corrupt ~1/128 of
+    // the elements on ascend950.
+    L = (L / (32 / static_cast<int64_t>(sizeof(T)))) * (32 / static_cast<int64_t>(sizeof(T)));
+
+    // Buffers: slot0 = mult/add + mb (mult broadcast) + yf (add broadcast /
+    // VF dst); slot1 = xb (T, L); fp16/bf16: slot3 = xf (fp32, L), slot4 = yT
+    // (T, L). fp32: mb slot3, yf slot4.
+    AscendC::LocalTensor<T> xb = buf_[1].Get<T>();
+    AscendC::LocalTensor<T> yT = buf_[4].Get<T>();
+    AscendC::LocalTensor<float> xf = buf_[3].Get<float>();
+    AscendC::LocalTensor<float> mb;
+    AscendC::LocalTensor<float> yf;
+    if constexpr (kIsFp32) {
+        mb = buf_[3].Get<float>();
+        yf = buf_[4].Get<float>();
+    } else {
+        mb = buf_[0].Get<float>()[static_cast<uint32_t>(2 * Cpad)];
+        yf = buf_[0].Get<float>()[static_cast<uint32_t>(2 * Cpad + L)];
+    }
+    // S-pipe scalar staging slots (aligned; tensor-src Duplicate reads src[0]).
+    AscendC::LocalTensor<float> multScr = buf_[0].Get<float>()[static_cast<uint32_t>(2 * Cpad + 2 * L)];
+    AscendC::LocalTensor<float> addScr = buf_[0].Get<float>()[static_cast<uint32_t>(2 * Cpad + 2 * L + 8)];
+    const AscendC::LocalTensor<float> multB = buf_[0].Get<float>();
+    const AscendC::LocalTensor<float> addB = buf_[0].Get<float>()[static_cast<uint32_t>(Cpad)];
+
+    // Chunk schedule: chunks never cross plane boundaries; the first chunk
+    // starts at the plane base (p0*S) — the prefix before `start` is computed
+    // and written in full (identical values across cores, benign duplicate
+    // writes) and keeps every chunk start at a 32B-aligned plane offset.
+    int64_t plane = start / S;
+    int64_t off = plane * S;
+    int64_t prevPlane = -1;
+    float curMult = 0.0f, curAdd = 0.0f;
+    while (off < end) {
+        int64_t planeEnd = (plane + 1) * S;
+        if (planeEnd > end)
+            planeEnd = end;
+        int64_t len = planeEnd - off;
+        if (len > L)
+            len = L;
+
+        AscendC::DataCopyExtParams eIn;
+        eIn.blockCount = 1;
+        eIn.blockLen = static_cast<uint32_t>(len * sizeof(T));
+        eIn.srcStride = 0;
+        eIn.dstStride = 0;
+        AscendC::DataCopyPadExtParams<T> pIn{false, 0, 0, 0};
+        AscendC::DataCopyPad(xb, gmIn_[IN_X][off], eIn, pIn);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ev.m2v[0]);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ev.m2v[0]);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        if (plane != prevPlane) {
+            curMult = multB.GetValue(static_cast<uint32_t>(plane % C));
+            curAdd = addB.GetValue(static_cast<uint32_t>(plane % C));
+            prevPlane = plane;
+        }
+        if constexpr (kIsFp32) {
+            multScr.SetValue(0u, curMult);
+            addScr.SetValue(0u, curAdd);
+            AscendC::PipeBarrier<PIPE_ALL>();
+            AscendC::Duplicate(mb, multScr, static_cast<int32_t>(len));
+            AscendC::Duplicate(yf, addScr, static_cast<int32_t>(len));
+            AscendC::PipeBarrier<PIPE_V>();
+            VfMulAddDst<float>((__ubuf__ float*)yf.GetPhyAddr(), (__ubuf__ float*)xb.GetPhyAddr(),
+                               (__ubuf__ float*)mb.GetPhyAddr(), static_cast<uint32_t>(len));
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ev.v3[0]);
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ev.v3[0]);
+            AscendC::DataCopyExtParams eOut;
+            eOut.blockCount = 1;
+            eOut.blockLen = static_cast<uint32_t>(len * sizeof(T));
+            eOut.srcStride = 0;
+            eOut.dstStride = 0;
+            AscendC::DataCopyPad(gmOut_[OUT_Y][off], yf, eOut);
+        } else {
+            AscendC::Cast(xf, xb, AscendC::RoundMode::CAST_NONE, static_cast<uint32_t>(len));
+            // Scalar-src Duplicate loses precision (bf16-ish broadcast); the
+            // tensor-src Duplicate copies exact bits. Stage the per-plane
+            // scalars through an S-pipe scratch at aligned offsets.
+            multScr.SetValue(0u, curMult);
+            addScr.SetValue(0u, curAdd);
+            AscendC::PipeBarrier<PIPE_ALL>();
+            AscendC::Duplicate(mb, multScr, static_cast<int32_t>(len));
+            AscendC::Duplicate(yf, addScr, static_cast<int32_t>(len));
+            AscendC::PipeBarrier<PIPE_V>();
+            VfMulAddDst<float>((__ubuf__ float*)yf.GetPhyAddr(), (__ubuf__ float*)xf.GetPhyAddr(),
+                               (__ubuf__ float*)mb.GetPhyAddr(), static_cast<uint32_t>(len));
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Cast(yT, yf, AscendC::RoundMode::CAST_ROUND, static_cast<uint32_t>(len));
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ev.v3[0]);
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ev.v3[0]);
+            AscendC::DataCopyExtParams eOut;
+            eOut.blockCount = 1;
+            eOut.blockLen = static_cast<uint32_t>(len * sizeof(T));
+            eOut.srcStride = 0;
+            eOut.dstStride = 0;
+            AscendC::DataCopyPad(gmOut_[OUT_Y][off], yT, eOut);
+        }
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ev.m3m2[0]);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ev.m3m2[0]);
+
+        off += len;
+        if (off == planeEnd)
+            ++plane;
+    }
 }
 
 // ============================================================
-// Process — Segment A (once) + Segment B (per tile)
+// SegmentBChannelMajorSmall — small-plane (S < per-buf cap) channel-major path.
+//   Chunk = G consecutive (n,c) planes (one channel each). Serialized per
+//   chunk (M2 in → compute → M3 out → drain), same reasoning as the
+//   channel-last loop: fixed per-chunk sync on tiny single-plane chunks cost
+//   ~750us on the (64,512,7,28) family (S=196), while G-plane chunks amortize
+//   the sync over G planes.
+//   S % (32/sizeof(T)) == 0: dense layout — one big DMA into xb, per-plane
+//   scalar Muls/Adds at 32B-aligned offsets, per-plane MTE3.
+//   otherwise: padded layout (S_al = roundup(S, 32/sizeof(T))) — per-plane DMA
+//   into xb + p*S_al, same per-plane compute. (The DataCopyPad multi-block
+//   srcStride form reads wrong data for non-32B-multiple strides, so the
+//   padded read must be per-plane calls.)
+//   (scalar-operand Muls/Adds: the vector-vector Mul/Add and scalar-Duplicate
+//   paths on ascend950 both show bf16-ish broadcast precision issues at
+//   y≈0 cancellation points; the scalar path is the closest to the golden.)
+// ============================================================
+template <typename T, int64_t RANK>
+__aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::SegmentBChannelMajorSmall(int64_t start, int64_t end,
+                                                                                    int64_t C, int64_t S, int64_t Cpad,
+                                                                                    const Bn3dSegBEvents& ev)
+{
+    constexpr bool kIsFp32 = std::is_same_v<T, float>;
+    constexpr int IN_X = 0, OUT_Y = 0;
+    const int64_t slotElems = td_->per_buf_bytes / 4;
+    // S_al = 32B multiple in elements (16 for fp16/bf16, 8 for fp32): the
+    // padded xb/xf/yT plane stride must keep every plane base 32B-aligned for
+    // the MTE2 UB dst and the V-pipe ops (errcode 80 otherwise).
+    const int64_t s32 = 32 / static_cast<int64_t>(sizeof(T));
+    const int64_t S_al = (S % s32 == 0) ? S : ((S + s32 - 1) / s32) * s32;
+    int64_t G = slotElems / S_al; // planes per chunk
+
+    AscendC::LocalTensor<T> xb = buf_[1].Get<T>();
+    AscendC::LocalTensor<T> yT = buf_[4].Get<T>();
+    AscendC::LocalTensor<float> xf = buf_[3].Get<float>();
+    const AscendC::LocalTensor<float> multB = buf_[0].Get<float>();
+    const AscendC::LocalTensor<float> addB = buf_[0].Get<float>()[static_cast<uint32_t>(Cpad)];
+
+    int64_t prevPlane = -1;
+    float curMult = 0.0f, curAdd = 0.0f;
+    // pos starts at the FIRST PLANE'S BASE (p0*S), not at `start`: chunks and
+    // the dense read/write assume plane-aligned starts. The prefix before
+    // `start` (and the first/last partial planes) are computed and written in
+    // full — identical values across cores, benign duplicate writes (same
+    // reasoning as the channel-last slivers).
+    int64_t p0 = start / S;
+    int64_t pos = p0 * S;
+    while (pos < end) {
+        const int64_t g = ((end - pos + S - 1) / S < G) ? ((end - pos + S - 1) / S) : G;
+        // ---- MTE2 in (dense: one call; padded: per plane) ----
+        if (S_al == S) {
+            const int64_t rlen = ((g * S) < (end - pos)) ? (g * S) : (end - pos);
+            AscendC::DataCopyExtParams eIn;
+            eIn.blockCount = 1;
+            eIn.blockLen = static_cast<uint32_t>(rlen * sizeof(T));
+            eIn.srcStride = 0;
+            eIn.dstStride = 0;
+            AscendC::DataCopyPadExtParams<T> pIn{false, 0, 0, 0};
+            AscendC::DataCopyPad(xb, gmIn_[IN_X][pos], eIn, pIn);
+        } else {
+            for (int64_t i = 0; i < g; ++i) {
+                const int64_t poff = pos + i * S; // plane i base (clamped at end)
+                const int64_t plen = ((poff + S) > end) ? (end - poff) : S;
+                AscendC::DataCopyExtParams eIn;
+                eIn.blockCount = 1;
+                eIn.blockLen = static_cast<uint32_t>(plen * sizeof(T));
+                eIn.srcStride = 0;
+                eIn.dstStride = 0;
+                AscendC::DataCopyPadExtParams<T> pIn{false, 0, 0, 0};
+                AscendC::DataCopyPad(xb[static_cast<uint32_t>(i * S_al)], gmIn_[IN_X][poff], eIn, pIn);
+            }
+        }
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ev.m2v[0]);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ev.m2v[0]);
+        AscendC::PipeBarrier<PIPE_ALL>();
+
+        // ---- compute + MTE3 out per plane (yf is reused per plane, so the
+        //      output must leave it before the next plane's seed overwrites) ----
+        for (int64_t i = 0; i < g; ++i) {
+            const int64_t plane = p0 + i;
+            const int64_t poff = pos + i * S;
+            const int64_t plen = ((poff + S) > end) ? (end - poff) : S;
+            if (plane != prevPlane) {
+                curMult = multB.GetValue(static_cast<uint32_t>(plane % C));
+                curAdd = addB.GetValue(static_cast<uint32_t>(plane % C));
+                prevPlane = plane;
+            }
+            if constexpr (kIsFp32) {
+                AscendC::Muls(xb[static_cast<uint32_t>(i * S_al)], xb[static_cast<uint32_t>(i * S_al)], curMult,
+                              static_cast<uint32_t>(plen));
+                AscendC::Adds(xb[static_cast<uint32_t>(i * S_al)], xb[static_cast<uint32_t>(i * S_al)], curAdd,
+                              static_cast<uint32_t>(plen));
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ev.v3[0]);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ev.v3[0]);
+                AscendC::DataCopyExtParams eOut;
+                eOut.blockCount = 1;
+                eOut.blockLen = static_cast<uint32_t>(plen * sizeof(T));
+                eOut.srcStride = 0;
+                eOut.dstStride = 0;
+                AscendC::DataCopyPad(gmOut_[OUT_Y][poff], xb[static_cast<uint32_t>(i * S_al)], eOut);
+            } else {
+                AscendC::Cast(xf[static_cast<uint32_t>(i * S_al)], xb[static_cast<uint32_t>(i * S_al)],
+                              AscendC::RoundMode::CAST_NONE, static_cast<uint32_t>(plen));
+                AscendC::Muls(xf[static_cast<uint32_t>(i * S_al)], xf[static_cast<uint32_t>(i * S_al)], curMult,
+                              static_cast<uint32_t>(plen));
+                AscendC::Adds(xf[static_cast<uint32_t>(i * S_al)], xf[static_cast<uint32_t>(i * S_al)], curAdd,
+                              static_cast<uint32_t>(plen));
+                AscendC::Cast(yT[static_cast<uint32_t>(i * S_al)], xf[static_cast<uint32_t>(i * S_al)],
+                              AscendC::RoundMode::CAST_ROUND, static_cast<uint32_t>(plen));
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ev.v3[0]);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ev.v3[0]);
+                AscendC::DataCopyExtParams eOut;
+                eOut.blockCount = 1;
+                eOut.blockLen = static_cast<uint32_t>(plen * sizeof(T));
+                eOut.srcStride = 0;
+                eOut.dstStride = 0;
+                AscendC::DataCopyPad(gmOut_[OUT_Y][poff], yT[static_cast<uint32_t>(i * S_al)], eOut);
+            }
+        }
+        AscendC::PipeBarrier<PIPE_V>();
+
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ev.m3m2[0]);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ev.m3m2[0]);
+
+        pos += g * S;
+        p0 += g;
+    }
+}
+
+// ============================================================
+// SegmentBChannelLast — NHWC/NDHWC (channel_axis == RANK-1) streaming.
+//   The tensor is contiguous in spatial-major order; a chunk of Wc spatial
+//   points is Wc*C contiguous elements with channel pattern period C. The
+//   periodic mult_b/add_b buffers are built once per core from the UB
+//   mult/add arrays (C%8==0: MTE2 UB→UB 1D DataCopy loop; else S-pipe
+//   GetValue/SetValue loop — the DataCopyPad GM→UB srcStride-0 broadcast
+//   hangs MTE2 and the 2D-N-NDMA broadcast ICEs bisheng, so both are out).
+//   Per chunk (serialized — the double-buffered variant showed non-
+//   deterministic value corruption on some shapes): cast x to fp32, seed yf
+//   with add_b (Adds +0 — exact), fused VfMulAddDst (Reg::Mul then Reg::Add —
+//   the proven two-rounding chain), cast back to T, MTE3 out. Point-boundary
+//   slivers ([start, pStart) and [pEnd, end)) use the compact per-point gather
+//   + plain mult[C]/add[C]; both sliver cores compute the full point and write
+//   it in full (identical values across cores — benign duplicate writes).
+// ============================================================
+template <typename T, int64_t RANK>
+__aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::SegmentBChannelLast(int64_t start, int64_t end, int64_t C,
+                                                                              int64_t Cpad, int32_t evM2V, int32_t evV3,
+                                                                              int32_t evM3M2, const Bn3dSegBEvents& ev)
+{
+    constexpr bool kIsFp32 = std::is_same_v<T, float>;
+    constexpr int IN_X = 0, OUT_Y = 0;
+    const int64_t slotElems = td_->per_buf_bytes / 4;
+    // Lb = multiple of lcm(C, 16): chunk byte offsets must be 32B-aligned —
+    // the MTE2 DataCopyPad GM→UB faults (errcode 80, MTE address not aligned)
+    // on 16B-aligned GM sources (e.g. C=28, Lb=6552 -> 13104B offsets).
+    const int64_t cAl = (C % 16 == 0) ? C : (C * 16); // lcm(C, 16) (C,16 coprime cases)
+    int64_t Lb = ((slotElems / 2) / cAl) * cAl;
+    if (Lb < C)
+        Lb = C; // at least one full point per chunk (defensive)
+    // fp16/bf16: yf lives in slot0 after mult/add — cap so 8C + 4Lb fits.
+    if constexpr (!kIsFp32) {
+        const int64_t cap = slotElems - 2 * Cpad;
+        if (Lb > cap)
+            Lb = (cap / cAl) * cAl;
+    }
+    const int64_t WcMax = Lb / C;
+
+    // Buffers: slot0 = mult + add + yf (Lb fp32 at 2*Cpad); slot1 = mult_b
+    // [Lb fp32]; slot2 = add_b; slot3 = xb[2] (T, Lb each); slot4 = xf + yT[2].
+    AscendC::LocalTensor<T> xb = buf_[3].Get<T>();
+    AscendC::LocalTensor<T> yT[2];
+    AscendC::LocalTensor<float> xf = buf_[4].Get<float>();
+    if constexpr (!kIsFp32) {
+        // xf occupies bytes [0, 4*Lb) = T-elems [0, 2*Lb); yT must start AFTER
+        // it (byte 4*Lb = T-elem 2*Lb), else chunk k+1's cast into xf clobbers
+        // yT[k] while MTE3(k) still reads it.
+        yT[0] = buf_[4].Get<T>()[static_cast<uint32_t>(2 * Lb)];
+        yT[1] = buf_[4].Get<T>()[static_cast<uint32_t>(3 * Lb)];
+    }
+    AscendC::LocalTensor<float> yf = buf_[0].Get<float>()[static_cast<uint32_t>(2 * Cpad)];
+    const AscendC::LocalTensor<float> multB = buf_[0].Get<float>();
+    const AscendC::LocalTensor<float> addB = buf_[0].Get<float>()[static_cast<uint32_t>(Cpad)];
+
+    // ---- periodic mult_b/add_b build: mult_b[w*C + c] = mult[c] ----
+    // (C % 8 == 0): MTE2 UB→UB 1D DataCopy loop (count = C fp32, 32B-aligned).
+    // (C % 8 != 0): S-pipe GetValue/SetValue scalar loop (once per core, so the
+    // S-pipe cost is amortized; any C — C=28/14 included). The DataCopyPad
+    // GM→UB srcStride-0 broadcast and the 2D-N-NDMA broadcast both proved
+    // unusable here (MTE2 hang / bisheng ICE respectively).
+    {
+        const AscendC::LocalTensor<float> multBB = buf_[1].Get<float>();
+        const AscendC::LocalTensor<float> addBB = buf_[2].Get<float>();
+        AscendC::PipeBarrier<PIPE_V>();
+        for (int64_t w = 0; w < WcMax; ++w) {
+            if ((C % 8) == 0) {
+                AscendC::DataCopy(multBB[static_cast<uint32_t>(w * C)], multB, static_cast<uint32_t>(C));
+                AscendC::DataCopy(addBB[static_cast<uint32_t>(w * C)], addB, static_cast<uint32_t>(C));
+            } else {
+                for (int64_t c = 0; c < C; ++c) {
+                    const float mv = multB.GetValue(static_cast<uint32_t>(c));
+                    multBB.SetValue(static_cast<uint64_t>(w * C + c), mv);
+                    const float av = addB.GetValue(static_cast<uint32_t>(c));
+                    addBB.SetValue(static_cast<uint64_t>(w * C + c), av);
+                }
+            }
+        }
+        AscendC::PipeBarrier<PIPE_V>();
+    }
+
+    // Chunk boundaries are lcm(C, 16)-aligned: 16 elements (32B) for the MTE2
+    // GM reads AND a whole number of points (chunk k's mult_b pattern must
+    // start at channel 0 — a 16-only alignment starts mid-point for C=14 and
+    // rotates the whole pattern).
+    const int64_t cP = ((C % 16 == 0) ? C : (C * 16)); // lcm(C, 16)
+    const int64_t pStart = (((start + C - 1) / C) * C + cP - 1) / cP * cP;
+    const int64_t pEnd = (((end / C) * C) / cP) * cP;
+
+    // ---- head sliver [start, pStart) — full points start/C .. pStart/C ----
+    // (the extra aligned padding points are also written by chunk 0 — identical
+    // values, benign duplicate writes).
+    for (int64_t pt = start / C; pt * C < pStart; ++pt) {
+        CopyInXPointGatherT(IN_X, 3, pt * C, 1);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evM2V);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evM2V);
+        AscendC::PipeBarrier<PIPE_V>();
+        if constexpr (kIsFp32) {
+            AscendC::Adds(yf, addB, 0.0f, static_cast<uint32_t>(C));
+            AscendC::PipeBarrier<PIPE_V>();
+            VfMulAddDst<float>((__ubuf__ float*)yf.GetPhyAddr(), (__ubuf__ float*)xb.GetPhyAddr(),
+                               (__ubuf__ float*)multB.GetPhyAddr(), static_cast<uint32_t>(C));
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evV3);
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evV3);
+            AscendC::DataCopyExtParams eOut;
+            eOut.blockCount = 1;
+            eOut.blockLen = static_cast<uint32_t>(C * sizeof(T));
+            eOut.srcStride = 0;
+            eOut.dstStride = 0;
+            AscendC::DataCopyPad(gmOut_[OUT_Y][pt * C], yf, eOut);
+        } else {
+            AscendC::Cast(xf, xb, AscendC::RoundMode::CAST_NONE, static_cast<uint32_t>(C));
+            AscendC::Adds(yf, addB, 0.0f, static_cast<uint32_t>(C));
+            AscendC::PipeBarrier<PIPE_V>();
+            VfMulAddDst<float>((__ubuf__ float*)yf.GetPhyAddr(), (__ubuf__ float*)xf.GetPhyAddr(),
+                               (__ubuf__ float*)multB.GetPhyAddr(), static_cast<uint32_t>(C));
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Cast(yT[0], yf, AscendC::RoundMode::CAST_ROUND, static_cast<uint32_t>(C));
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evV3);
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evV3);
+            AscendC::DataCopyExtParams eOut;
+            eOut.blockCount = 1;
+            eOut.blockLen = static_cast<uint32_t>(C * sizeof(T));
+            eOut.srcStride = 0;
+            eOut.dstStride = 0;
+            AscendC::DataCopyPad(gmOut_[OUT_Y][pt * C], yT[0], eOut);
+        }
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evM3M2);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evM3M2);
+    }
+
+    // ---- main loop: serialized Wc-point chunks ----
+    // (fully serialized per chunk: the double-buffered variant of this loop
+    // showed non-deterministic value corruption on some shapes — the MTE2/V/
+    // MTE3 overlap of the shared xf/yf buffers is not reliably ordered by the
+    // available events on ascend950; serialization is still ≫10x faster than
+    // the old per-point path.)
+    {
+        const AscendC::LocalTensor<float> multBB = buf_[1].Get<float>();
+        const AscendC::LocalTensor<float> addBB = buf_[2].Get<float>();
+        const int64_t work = pEnd - pStart;
+        const int64_t nn = (work + Lb - 1) / Lb;
+        for (int64_t k = 0; k < nn; ++k) {
+            const int64_t curOff = pStart + k * Lb;
+            const int64_t curLen = (work - k * Lb < Lb) ? (work - k * Lb) : Lb;
+            AscendC::DataCopyExtParams eIn;
+            eIn.blockCount = 1;
+            eIn.blockLen = static_cast<uint32_t>(curLen * sizeof(T));
+            eIn.srcStride = 0;
+            eIn.dstStride = 0;
+            AscendC::DataCopyPadExtParams<T> pIn{false, 0, 0, 0};
+            AscendC::DataCopyPad(xb, gmIn_[IN_X][curOff], eIn, pIn);
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ev.m2v[0]);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ev.m2v[0]);
+            AscendC::PipeBarrier<PIPE_V>();
+            if constexpr (kIsFp32) {
+                AscendC::Adds(yf, addBB, 0.0f, static_cast<uint32_t>(curLen));
+                AscendC::PipeBarrier<PIPE_V>();
+                VfMulAddDst<float>((__ubuf__ float*)yf.GetPhyAddr(), (__ubuf__ float*)xb.GetPhyAddr(),
+                                   (__ubuf__ float*)multBB.GetPhyAddr(), static_cast<uint32_t>(curLen));
+                AscendC::PipeBarrier<PIPE_V>();
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ev.v3[0]);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ev.v3[0]);
+                AscendC::DataCopyExtParams eOut;
+                eOut.blockCount = 1;
+                eOut.blockLen = static_cast<uint32_t>(curLen * sizeof(T));
+                eOut.srcStride = 0;
+                eOut.dstStride = 0;
+                AscendC::DataCopyPad(gmOut_[OUT_Y][curOff], yf, eOut);
+            } else {
+                AscendC::Cast(xf, xb, AscendC::RoundMode::CAST_NONE, static_cast<uint32_t>(curLen));
+                AscendC::Adds(yf, addBB, 0.0f, static_cast<uint32_t>(curLen));
+                AscendC::PipeBarrier<PIPE_V>();
+                VfMulAddDst<float>((__ubuf__ float*)yf.GetPhyAddr(), (__ubuf__ float*)xf.GetPhyAddr(),
+                                   (__ubuf__ float*)multBB.GetPhyAddr(), static_cast<uint32_t>(curLen));
+                AscendC::PipeBarrier<PIPE_V>();
+                AscendC::Cast(yT[0], yf, AscendC::RoundMode::CAST_ROUND, static_cast<uint32_t>(curLen));
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ev.v3[0]);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ev.v3[0]);
+                AscendC::DataCopyExtParams eOut;
+                eOut.blockCount = 1;
+                eOut.blockLen = static_cast<uint32_t>(curLen * sizeof(T));
+                eOut.srcStride = 0;
+                eOut.dstStride = 0;
+                AscendC::DataCopyPad(gmOut_[OUT_Y][curOff], yT[0], eOut);
+            }
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ev.m3m2[0]);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ev.m3m2[0]);
+        }
+    }
+
+    // Final drain: last MTE3 done before the tail sliver reuses xb/xf/yf
+    // (the serialized loop already drained its last chunk — no-op drain kept
+    // for the tail sliver's MTE2 reuse ordering).
+    AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ev.m3m2[0]);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ev.m3m2[0]);
+
+    // ---- tail sliver [pEnd, end) — full points pEnd/C .. end/C ----
+    // (chunk-last stop at pEnd leaves the aligned padding + true tail points
+    // to the sliver; both writers produce identical values — benign).
+    for (int64_t pt = pEnd / C; pt * C < end; ++pt) {
+        CopyInXPointGatherT(IN_X, 3, pt * C, 1);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evM2V);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evM2V);
+        AscendC::PipeBarrier<PIPE_V>();
+        if constexpr (kIsFp32) {
+            AscendC::Adds(yf, addB, 0.0f, static_cast<uint32_t>(C));
+            AscendC::PipeBarrier<PIPE_V>();
+            VfMulAddDst<float>((__ubuf__ float*)yf.GetPhyAddr(), (__ubuf__ float*)xb.GetPhyAddr(),
+                               (__ubuf__ float*)multB.GetPhyAddr(), static_cast<uint32_t>(C));
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evV3);
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evV3);
+            AscendC::DataCopyExtParams eOut;
+            eOut.blockCount = 1;
+            eOut.blockLen = static_cast<uint32_t>(C * sizeof(T));
+            eOut.srcStride = 0;
+            eOut.dstStride = 0;
+            AscendC::DataCopyPad(gmOut_[OUT_Y][pt * C], yf, eOut);
+        } else {
+            AscendC::Cast(xf, xb, AscendC::RoundMode::CAST_NONE, static_cast<uint32_t>(C));
+            AscendC::Adds(yf, addB, 0.0f, static_cast<uint32_t>(C));
+            AscendC::PipeBarrier<PIPE_V>();
+            VfMulAddDst<float>((__ubuf__ float*)yf.GetPhyAddr(), (__ubuf__ float*)xf.GetPhyAddr(),
+                               (__ubuf__ float*)multB.GetPhyAddr(), static_cast<uint32_t>(C));
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Cast(yT[0], yf, AscendC::RoundMode::CAST_ROUND, static_cast<uint32_t>(C));
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evV3);
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evV3);
+            AscendC::DataCopyExtParams eOut;
+            eOut.blockCount = 1;
+            eOut.blockLen = static_cast<uint32_t>(C * sizeof(T));
+            eOut.srcStride = 0;
+            eOut.dstStride = 0;
+            AscendC::DataCopyPad(gmOut_[OUT_Y][pt * C], yT[0], eOut);
+        }
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evM3M2);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evM3M2);
+    }
+}
+// ============================================================
+// ============================================================
+// SegmentBFallbackPerPoint — defensive per-point path for C > 6552
+//   (no test suite hits it; correctness only). Gathers one spatial point's C
+//   channel values, computes y = x*mult + add with the plain mult[C]/add[C]
+//   seed + fused VF, scatters back. step = 1 for channel-major (off enumerates
+//   point bases), step = C for channel-last (off enumerates point starts).
+// ============================================================
+template <typename T, int64_t RANK>
+__aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::SegmentBFallbackPerPoint(int64_t start, int64_t end,
+                                                                                   int64_t step, int64_t chanStride,
+                                                                                   int64_t C, int64_t Cpad,
+                                                                                   const Bn3dSegBEvents& ev)
+{
+    constexpr bool kIsFp32 = std::is_same_v<T, float>;
+    constexpr int IN_X = 0, OUT_Y = 0;
+    AscendC::LocalTensor<T> xb = buf_[1].Get<T>();
+    AscendC::LocalTensor<float> xf = buf_[3].Get<float>();
+    AscendC::LocalTensor<float> yf = buf_[4].Get<float>();
+    const AscendC::LocalTensor<float> multB = buf_[0].Get<float>();
+    const AscendC::LocalTensor<float> addB = buf_[0].Get<float>()[static_cast<uint32_t>(Cpad)];
+    for (int64_t off = start; off < end; off += step) {
+        CopyInXPointGatherT(IN_X, 1, off, chanStride);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ev.m2v[0]);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ev.m2v[0]);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Adds(yf, addB, 0.0f, static_cast<uint32_t>(C));
+        AscendC::PipeBarrier<PIPE_V>();
+        if constexpr (kIsFp32) {
+            VfMulAddDst<float>((__ubuf__ float*)yf.GetPhyAddr(), (__ubuf__ float*)xb.GetPhyAddr(),
+                               (__ubuf__ float*)multB.GetPhyAddr(), static_cast<uint32_t>(C));
+        } else {
+            AscendC::Cast(xf, xb, AscendC::RoundMode::CAST_NONE, static_cast<uint32_t>(C));
+            AscendC::PipeBarrier<PIPE_V>();
+            VfMulAddDst<float>((__ubuf__ float*)yf.GetPhyAddr(), (__ubuf__ float*)xf.GetPhyAddr(),
+                               (__ubuf__ float*)multB.GetPhyAddr(), static_cast<uint32_t>(C));
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Cast(xb, yf, AscendC::RoundMode::CAST_ROUND, static_cast<uint32_t>(C));
+        }
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ev.v3[0]);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ev.v3[0]);
+        if constexpr (kIsFp32) {
+            CopyOutYPointScatterF(OUT_Y, 4, off, chanStride);
+        } else {
+            CopyOutYPointScatterT(off, 1, chanStride);
+        }
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ev.m3m2[0]);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ev.m3m2[0]);
+    }
+}
+// ============================================================
+// Process — Segment A (statistics chain, once per core) +
+//           Segment B (streaming y = x*mult + add)
 // ============================================================
 template <typename T, int64_t RANK>
 __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::Process()
 {
-    constexpr bool kIsFp32 = std::is_same_v<T, float>;
-
-    int32_t evMTE2toV    = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V));
-    int32_t evVtoMTE2    = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE2));
-    int32_t evVtoMTE3    = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3));
+    int32_t evMTE2toV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V));
+    int32_t evVtoMTE2 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE2));
+    int32_t evVtoMTE3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3));
     int32_t evMTE3toMTE2 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_MTE2));
-    // All y writes go through MTE3 DataCopyPad (per-point Compact /
-    // grouped 32B blocks / compact C-contiguous), which stores to GM
-    // directly — no S-pipe SetValue and no core-L1 write-back involvement,
-    // so cross-core 64B-line conflicts cannot arise from stale L1 lines.
+    // NOTE: FetchEventID returns the SAME id for repeated calls with the same
+    // HardEvent (it does not mark the id occupied), so the parity-split double-
+    // buffered event ids MUST come from AllocEventID, which marks each id
+    // occupied and returns a distinct one. Interleaved Set/Wait pairs on one
+    // shared id deadlock the 950 sync machinery.
+    Bn3dSegBEvents ev;
+    for (int i = 0; i < 2; ++i) {
+        ev.m2v[i] = static_cast<int32_t>(GetTPipePtr()->AllocEventID<AscendC::HardEvent::MTE2_V>());
+        ev.v2m[i] = static_cast<int32_t>(GetTPipePtr()->AllocEventID<AscendC::HardEvent::V_MTE2>());
+        ev.v3[i] = static_cast<int32_t>(GetTPipePtr()->AllocEventID<AscendC::HardEvent::V_MTE3>());
+        ev.m3m2[i] = static_cast<int32_t>(GetTPipePtr()->AllocEventID<AscendC::HardEvent::MTE3_MTE2>());
+    }
+    // All y writes go through MTE3 DataCopyPad (compact chunk writes / per-point
+    // fallback scatters), which stores to GM directly — no S-pipe SetValue and
+    // no core-L1 write-back involvement, so cross-core 64B-line conflicts cannot
+    // arise from stale L1 lines. Neighbouring cores may both write shared
+    // boundary points (slivers) with IDENTICAL values — benign duplicates.
 
+    // ---- flat element schedule (storage order; both layouts are fully
+    //      contiguous: channel-major in (n,c,s) order, channel-last in
+    //      spatial-major order) ----
+    const int64_t C = td_->C;
+    int64_t totalElems = 1;
+    for (int64_t d = 0; d < RANK; ++d)
+        totalElems *= td_->max_bro_shape[d];
     int64_t start = 0, end = 0;
-    // Schedule against the ACTUAL block count, not the host's num_cores: the
-    // runtime may launch fewer blocks than num_cores (MC-large fp32: 40 tiles
-    // but blockDim=32 → tiles 32..39 had no core), and with more blocks than
-    // total_tiles the tail cores must exit early (MC-large fp16: 24 tiles).
-    Bn3dGetCoreRange(AscendC::GetBlockIdx(), AscendC::GetBlockNum(),
-                     td_->multicore.total_tiles, td_->multicore.tiles_main,
-                     td_->multicore.cores_tail, start, end);
-    if (start >= td_->multicore.total_tiles) return;
-    if (end > td_->multicore.total_tiles) end = td_->multicore.total_tiles;
-    if (end <= start) return;
+    {
+        const int64_t cores = static_cast<int64_t>(AscendC::GetBlockNum());
+        const int64_t perCore = totalElems / cores;
+        const int64_t tail = totalElems % cores;
+        Bn3dGetCoreRange(static_cast<int64_t>(AscendC::GetBlockIdx()), cores, totalElems, perCore, tail, start, end);
+    }
+    if (end <= start)
+        return;
+
+    const int64_t Cpad = ((C + 7) / 8) * 8;
+    const int64_t N = (RANK > 0 && td_->max_bro_shape[0] > 0) ? td_->max_bro_shape[0] : 1;
+    const int64_t S = (C > 0) ? (totalElems / (C * N)) : totalElems; // (n,c)-plane size
 
     // UB slot map.
-    //   Segment A: UB0..UB4 used as scratch for stats chain.
+    //   Segment A: UB0..UB4 used as scratch for the stats chain.
     //   Segment B:
-    //     UB0 (UB_Y):    y tile (count_tile fp32) — CopyOut at tile end.
-    //     UB1 (UB_X):    x tile (count_tile fp32) — CopyIn once.
-    //     UB2 (UB_MULT): mult[C] fp32 (32B-aligned) — preserved across blocks.
-    //     UB3 (UB_ADD):  add[C] fp32 (32B-aligned) — preserved across blocks.
-    //     UB4 (UB_WORK): src0_block + dst_block, both 32B-aligned sub-buffers:
-    //                    src0_block at UB4[0..C-1]      (offset 0, 32B-aligned)
-    //                    dst_block  at UB4[C_pad..C_pad+C-1] (offset C_pad*4 = 32B for fp32)
-    //                    where C_pad = 8 (32B / sizeof(fp32)).
+    //     UB0: mult[C] fp32 at +0, add[C] fp32 at +Cpad (persistent).
+    //     Channel-major (NCHW/NCDHW): x double buffer UB1/UB2 (T); fp16/bf16:
+    //       xf UB3 (fp32) + yT double buffer UB4 (T).
+    //     Channel-last (NHWC/NDHWC): mult_b/add_b periodic broadcast buffers
+    //       UB1/UB2 (fp32, Lb elems); x double buffer UB3 (T); fp16/bf16:
+    //       xf + yT double buffer in UB4.
     constexpr int UB0 = 0, UB1 = 1, UB2 = 2, UB3 = 3, UB4 = 4;
-    constexpr int UB_Y    = UB0;
-    constexpr int UB_X    = UB1;
-    constexpr int UB_MULT = UB2;
-    constexpr int UB_ADD  = UB3;
-    constexpr int UB_WORK = UB4;
-    constexpr int64_t C_PAD_FP32 = 8;   // 32B / sizeof(fp32)
-    constexpr int IN_X = 0, IN_SUM = 1, IN_SQ = 2, IN_SCALE = 3, IN_OFFSET = 4,
-                  IN_MEAN = 5, IN_VAR = 6;
+    constexpr int IN_X = 0, IN_SUM = 1, IN_SQ = 2, IN_SCALE = 3, IN_OFFSET = 4, IN_MEAN = 5, IN_VAR = 6;
     constexpr int OUT_Y = 0, OUT_MEAN = 1, OUT_VAR = 2, OUT_BM = 3, OUT_BV = 4;
 
     int64_t inner_count = 1;
     for (int64_t d = td_->split.axis + 1; d < RANK; d++)
         inner_count *= td_->max_bro_shape[d];
-    const int64_t C = td_->C;
-    const uint32_t Cu = static_cast<uint32_t>(C);
-    // Segment-A stat broadcasts (CopyInBrcF) fill a_i_seg × inner_count fp32
-    // elements in one slot. The tiling may pick a_i_seg so large (fp16
-    // MC-large: 12 × 1792 = 21504 elems = 86016B) that it overflows the slot
-    // (52416B) → UB OOB (errcode 82). Cap the broadcast to what fits; the V
-    // chain only reads [0..C), which lies in the first segment, so capping
-    // the split-axis loop is lossless.
     const int64_t statCapElems = td_->per_buf_bytes / (4 * inner_count);
     const int64_t statCap = (statCapElems < 1) ? 1 : statCapElems;
+    const int64_t a_i_seg_stat = (td_->split.a_i > statCap) ? statCap : td_->split.a_i;
 
     int64_t coord[8] = {};
-    for (int64_t flat = start; flat < end; flat++) {
-        int64_t a_i_seg = Bn3dGetUBSplitRange(flat % td_->split.a_o, td_->split.a_o,
-                                              td_->split.a_i, td_->split.a_i_tail);
-        const int64_t a_i_seg_stat = (a_i_seg > statCap) ? statCap : a_i_seg;
-        int64_t count_tile = a_i_seg * inner_count;
-        Bn3dFlatToEffectiveCoord(flat, td_->max_bro_shape, RANK,
-                                 td_->split.axis, td_->split.a_i, td_->split.a_o, coord);
+    // ═══════ Segment A: (C,) statistics chain (fp32), once per core ═══════
+    // ── S_A1: batch_mean = sum * num_rec  →  UB1 ──
+    CopyInBrcF(coord, IN_SUM, UB0, a_i_seg_stat);
+    AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+    AscendC::Muls(buf_[UB1].Get<float>(), buf_[UB0].Get<float>(), td_->num_rec, C); // batch_mean UB1
 
-        if (flat != start)
-            AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+    // ── S_A2: sq*num_rec - bm^2 = save_variance  →  UB4 ──
+    AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+    AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+    CopyInBrcF(coord, IN_SQ, UB0, a_i_seg_stat);
+    AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+    AscendC::Muls(buf_[UB2].Get<float>(), buf_[UB0].Get<float>(), td_->num_rec, C);          // sq*num_rec UB2
+    AscendC::Mul(buf_[UB3].Get<float>(), buf_[UB1].Get<float>(), buf_[UB1].Get<float>(), C); // bm^2 UB3
+    AscendC::Sub(buf_[UB4].Get<float>(), buf_[UB2].Get<float>(), buf_[UB3].Get<float>(), C); // save_variance UB4
 
-        if (flat == start) {
-            // ═══════ Segment A: (C,) statistics chain (fp32), once ═══════
-            // ── S_A1: batch_mean = sum * num_rec  →  UB1 ──
-            CopyInBrcF(coord, IN_SUM, UB0, a_i_seg_stat);
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::Muls(buf_[UB1].Get<float>(), buf_[UB0].Get<float>(),
-                          td_->num_rec, C);                              // batch_mean UB1
+    // ── S_A3: inv_std = 1/sqrt(save_var + epsilon)  →  UB3 ──
+    AscendC::Adds(buf_[UB2].Get<float>(), buf_[UB4].Get<float>(), td_->epsilon, C);
+    static constexpr AscendC::SqrtConfig sqrt0Ulp = {AscendC::SqrtAlgo::PRECISION_0ULP_FTZ_FALSE};
+    AscendC::Sqrt<float, sqrt0Ulp>(buf_[UB2].Get<float>(), buf_[UB2].Get<float>(), C); // r = RN(sqrt(var+eps)) UB2
+    AscendC::Duplicate(buf_[UB3].Get<float>(), 1.0f, C);                               // ones → UB3
+    static constexpr AscendC::DivConfig div0Ulp = {AscendC::DivAlgo::PRECISION_0ULP_FTZ_FALSE};
+    AscendC::Div<float, div0Ulp>(buf_[UB3].Get<float>(), buf_[UB3].Get<float>(), buf_[UB2].Get<float>(),
+                                 C); // inv_std UB3
 
-            // ── S_A2: sq*num_rec - bm^2 = save_variance  →  UB4 ──
-            // WAR(UB0): V reads UB0 (batch_mean source) → MTE2 overwrites UB0.
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            CopyInBrcF(coord, IN_SQ, UB0, a_i_seg_stat);
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::Muls(buf_[UB2].Get<float>(), buf_[UB0].Get<float>(),
-                          td_->num_rec, C);                              // sq*num_rec UB2
-            AscendC::Mul(buf_[UB3].Get<float>(), buf_[UB1].Get<float>(),
-                         buf_[UB1].Get<float>(), C);                     // bm^2 UB3
-            AscendC::Sub(buf_[UB4].Get<float>(), buf_[UB2].Get<float>(),
-                         buf_[UB3].Get<float>(), C);                     // save_variance UB4
+    // ── S_A4: multiplier = scale * inv_std  →  UB3 ──
+    AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+    AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+    CopyInBrcF(coord, IN_SCALE, UB0, a_i_seg_stat);
+    AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+    AscendC::Mul(buf_[UB3].Get<float>(), buf_[UB0].Get<float>(), buf_[UB3].Get<float>(), C); // multiplier UB3
 
-            // ── S_A3: inv_std = 1/sqrt(save_var + epsilon)  →  UB3 ──
-            // Reproduce the numpy golden's exact two-step rounding sequence
-            // (sqrt then divide, both correctly rounded):
-            //   r   = RN(sqrt(x))   (SqrtAlgo::PRECISION_0ULP_FTZ_FALSE —
-            //                        plain vsqrt is NOT correctly rounded,
-            //                        ~14% of channels land 1 ULP off)
-            //   inv = RN(1 / r)     (DivAlgo::PRECISION_0ULP_FTZ_FALSE —
-            //                        register-only IEEE-754 division)
-            // With both 0-ULP the whole fp32 chain (inv_std → multiplier →
-            // addend → y = x*mult + add) becomes bit-identical to the numpy
-            // golden, which stat_rel_err requires at y≈0 cancellation points
-            // (1 ULP in inv_std otherwise blows up mare at y≈0).
-            // The register-level 0-ULP Div instantiation trips a bisheng
-            // clang ICE (exit 139) in the __simd_vf__ context, and any VF
-            // call in S_A3 breaks the segment-B VF (y = addend only), so
-            // this must stay on the buffer level.
-            AscendC::Adds(buf_[UB2].Get<float>(), buf_[UB4].Get<float>(),
-                          td_->epsilon, C);
-            static constexpr AscendC::SqrtConfig sqrt0Ulp = {AscendC::SqrtAlgo::PRECISION_0ULP_FTZ_FALSE};
-            AscendC::Sqrt<float, sqrt0Ulp>(buf_[UB2].Get<float>(),
-                                           buf_[UB2].Get<float>(), C);       // r = RN(sqrt(var+eps)) UB2
-            AscendC::Duplicate(buf_[UB3].Get<float>(), 1.0f, C);             // ones → UB3
-            static constexpr AscendC::DivConfig div0Ulp = {AscendC::DivAlgo::PRECISION_0ULP_FTZ_FALSE};
-            AscendC::Div<float, div0Ulp>(buf_[UB3].Get<float>(),
-                                         buf_[UB3].Get<float>(), buf_[UB2].Get<float>(), C);  // inv_std UB3
+    // ── S_A5: addend = offset - multiplier*batch_mean  →  UB0 ──
+    AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+    AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+    CopyInBrcF(coord, IN_OFFSET, UB0, a_i_seg_stat);
+    AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+    AscendC::Mul(buf_[UB2].Get<float>(), buf_[UB3].Get<float>(), buf_[UB1].Get<float>(), C); // mult*bm temp UB2
+    AscendC::Sub(buf_[UB0].Get<float>(), buf_[UB0].Get<float>(), buf_[UB2].Get<float>(), C); // addend UB0
 
-            // ── S_A4: multiplier = scale * inv_std  →  UB3 (will become UB_MULT for seg B) ──
-            // WAR(UB0): V reads UB0 (S_A2 Muls reads square_sum) → MTE2 overwrites
-            // UB0 with scale. The MTE2/V pipes run asynchronously: the scale DMA can
-            // overtake the V-pipe's square_sum read, silently substituting scale for
-            // square_sum in save_variance → wrong inv_std/multiplier → y corruption
-            // (data/timing dependent). Guard mirrors S_A5/S_A7/S_A8 — the previous
-            // "V finished" assumption is invalid across async pipes.
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            CopyInBrcF(coord, IN_SCALE, UB0, a_i_seg_stat);
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::Mul(buf_[UB3].Get<float>(), buf_[UB0].Get<float>(),
-                         buf_[UB3].Get<float>(), C);                      // multiplier UB3
+    // ── S_A6: unbiased_var = save_var * bessel_scaler  →  UB2 ──
+    AscendC::Muls(buf_[UB2].Get<float>(), buf_[UB4].Get<float>(), td_->bessel_scaler, C); // unbiased_var UB2
 
-            // ── S_A5: addend = offset - multiplier*batch_mean  →  UB0 (will become UB_ADD for seg B) ──
-            // WAR(UB0): V reads UB0 (scale source) → MTE2 overwrites UB0.
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            CopyInBrcF(coord, IN_OFFSET, UB0, a_i_seg_stat);
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::Mul(buf_[UB2].Get<float>(), buf_[UB3].Get<float>(),
-                         buf_[UB1].Get<float>(), C);                      // mult*bm temp UB2
-            AscendC::Sub(buf_[UB0].Get<float>(), buf_[UB0].Get<float>(),
-                         buf_[UB2].Get<float>(), C);                      // addend UB0
+    // ── S_A7: mean_out = mean*(1-f) + bm*f  →  UB4 ──
+    AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+    AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+    CopyInBrcF(coord, IN_MEAN, UB4, a_i_seg_stat);
+    AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+    AscendC::Muls(buf_[UB4].Get<float>(), buf_[UB4].Get<float>(), td_->one_minus_factor, C); // mean*(1-f) UB4
+    AscendC::Muls(buf_[UB1].Get<float>(), buf_[UB1].Get<float>(), td_->factor, C);           // bm*factor UB1
+    AscendC::Add(buf_[UB4].Get<float>(), buf_[UB4].Get<float>(), buf_[UB1].Get<float>(), C); // mean_out UB4
 
-            // ── S_A6: unbiased_var = save_var * bessel_scaler  →  UB2 ──
-            AscendC::Muls(buf_[UB2].Get<float>(), buf_[UB4].Get<float>(),
-                          td_->bessel_scaler, C);                        // unbiased_var UB2
+    // ── S_A8: variance_out = var*(1-f) + uv*f  →  UB1 ──
+    AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+    AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
+    CopyInBrcF(coord, IN_VAR, UB1, a_i_seg_stat);
+    AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+    AscendC::Muls(buf_[UB1].Get<float>(), buf_[UB1].Get<float>(), td_->one_minus_factor, C); // var*(1-f) UB1
+    AscendC::Muls(buf_[UB2].Get<float>(), buf_[UB2].Get<float>(), td_->factor, C);           // uv*factor UB2
+    AscendC::Add(buf_[UB1].Get<float>(), buf_[UB1].Get<float>(), buf_[UB2].Get<float>(), C); // variance_out UB1
 
-            // ── S_A7: mean_out = mean*(1-f) + bm*f  →  UB4 ──
-            // WAR(UB4): V reads UB4 (save_var source) → MTE2 overwrites UB4.
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            CopyInBrcF(coord, IN_MEAN, UB4, a_i_seg_stat);
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::Muls(buf_[UB4].Get<float>(), buf_[UB4].Get<float>(),
-                          td_->one_minus_factor, C);                     // mean*(1-f) UB4
-            AscendC::Muls(buf_[UB1].Get<float>(), buf_[UB1].Get<float>(),
-                          td_->factor, C);                               // bm*factor UB1
-            AscendC::Add(buf_[UB4].Get<float>(), buf_[UB4].Get<float>(),
-                         buf_[UB1].Get<float>(), C);                     // mean_out UB4
+    // CopyOut mean_out / variance_out.
+    AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+    AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+    CopyOutOneF(coord, OUT_MEAN, UB4, C);
+    CopyOutOneF(coord, OUT_VAR, UB1, C);
 
-            // ── S_A8: variance_out = var*(1-f) + uv*f  →  UB1 ──
-            // WAR(UB1): V reads UB1 (bm*factor) → MTE2 overwrites UB1.
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
-            CopyInBrcF(coord, IN_VAR, UB1, a_i_seg_stat);
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::Muls(buf_[UB1].Get<float>(), buf_[UB1].Get<float>(),
-                          td_->one_minus_factor, C);                     // var*(1-f) UB1
-            AscendC::Muls(buf_[UB2].Get<float>(), buf_[UB2].Get<float>(),
-                          td_->factor, C);                               // uv*factor UB2
-            AscendC::Add(buf_[UB1].Get<float>(), buf_[UB1].Get<float>(),
-                         buf_[UB2].Get<float>(), C);                     // variance_out UB1
+    // ── batch_mean CopyOut: re-derive from sum  →  UB1 ──
+    AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+    CopyInBrcF(coord, IN_SUM, UB1, a_i_seg_stat);
+    AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+    AscendC::Muls(buf_[UB1].Get<float>(), buf_[UB1].Get<float>(), td_->num_rec, C); // batch_mean UB1
+    AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+    AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+    CopyOutOneF(coord, OUT_BM, UB1, C);
 
-            // CopyOut mean_out / variance_out.
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-            CopyOutOneF(coord, OUT_MEAN, UB4, C);
-            CopyOutOneF(coord, OUT_VAR,  UB1, C);
+    // ── batch_variance CopyOut: biased save_variance  →  UB1 ──
+    AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+    CopyInBrcF(coord, IN_SUM, UB4, a_i_seg_stat); // re-fetch sum → UB4
+    AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+    AscendC::Muls(buf_[UB4].Get<float>(), buf_[UB4].Get<float>(), td_->num_rec, C); // batch_mean UB4
+    CopyInBrcF(coord, IN_SQ, UB1, a_i_seg_stat);                                    // re-fetch sq → UB1
+    AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+    AscendC::Muls(buf_[UB1].Get<float>(), buf_[UB1].Get<float>(), td_->num_rec, C);          // sq*num_rec UB1
+    AscendC::Mul(buf_[UB2].Get<float>(), buf_[UB4].Get<float>(), buf_[UB4].Get<float>(), C); // bm^2 UB2  (UB2 free now)
+    AscendC::Sub(buf_[UB1].Get<float>(), buf_[UB1].Get<float>(), buf_[UB2].Get<float>(), C); // save_variance UB1
+    AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+    AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+    CopyOutOneF(coord, OUT_BV, UB1, C);
 
-            // ── batch_mean CopyOut: re-derive from sum  →  UB1 ──
-            // (mean_out / variance_out MTE3 must finish before we reuse UB slots.)
-            // Use UB1 for batch_mean (overwrites variance_out source — already CopyOut'd).
-            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
-            CopyInBrcF(coord, IN_SUM, UB1, a_i_seg_stat);
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::Muls(buf_[UB1].Get<float>(), buf_[UB1].Get<float>(),
-                          td_->num_rec, C);                              // batch_mean UB1
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-            CopyOutOneF(coord, OUT_BM, UB1, C);
+    // ── Stage mult(UB3) → slot0+0, add(UB0) → slot0+Cpad for segment B ──
+    // add FIRST: the addend lives at slot0+0 (UB0, from S_A5) and the mult
+    // copy overwrites slot0+0 afterwards (V-pipe in-order).
+    AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+    AscendC::Adds(buf_[UB0].Get<float>()[static_cast<uint32_t>(Cpad)], buf_[UB0].Get<float>(), 0.0f,
+                  C);                                                       // add → slot0+Cpad
+    AscendC::Adds(buf_[UB0].Get<float>(), buf_[UB3].Get<float>(), 0.0f, C); // mult → slot0+0
+    AscendC::PipeBarrier<PIPE_V>();
 
-            // ── batch_variance CopyOut: biased save_variance  →  UB1 ──
-            // Recompute save_variance from square_sum (overwrites UB1/UB4; mult(UB3)
-            // and add(UB0) are preserved because we'll stage them AFTER this).
-            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
-            CopyInBrcF(coord, IN_SUM, UB4, a_i_seg_stat);                            // re-fetch sum → UB4 (batch_mean src)
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::Muls(buf_[UB4].Get<float>(), buf_[UB4].Get<float>(),
-                          td_->num_rec, C);                              // batch_mean UB4
-            CopyInBrcF(coord, IN_SQ, UB1, a_i_seg_stat);                            // re-fetch sq → UB1
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-            AscendC::Muls(buf_[UB1].Get<float>(), buf_[UB1].Get<float>(),
-                          td_->num_rec, C);                              // sq*num_rec UB1
-            AscendC::Mul(buf_[UB2].Get<float>(), buf_[UB4].Get<float>(),
-                         buf_[UB4].Get<float>(), C);                     // bm^2 UB2  (UB2 free now)
-            AscendC::Sub(buf_[UB1].Get<float>(), buf_[UB1].Get<float>(),
-                         buf_[UB2].Get<float>(), C);                     // save_variance UB1
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-            CopyOutOneF(coord, OUT_BV, UB1, C);
-
-            // ── Stage mult(UB3) → UB_MULT(UB2), add(UB0) → UB_ADD(UB3) for segment B ──
-            // Both are C-element fp32 vectors at 32B-aligned slot bases. Stage them
-            // AFTER all segment-A stat CopyOuts so segment B sees consistent values.
-            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
-            AscendC::Adds(buf_[UB_MULT].Get<float>(), buf_[UB3].Get<float>(),
-                          0.0f, C);                                      // mult(UB3) → UB_MULT(UB2)
-            AscendC::Adds(buf_[UB_ADD].Get<float>(),  buf_[UB0].Get<float>(),
-                          0.0f, C);                                      // add(UB0)  → UB_ADD(UB3)
-        }
-
-        // ═══════ Segment B: y = x · mult + add  (per-spatial-point VF) ═══════
-        //
-        // Channel GM stride (consecutive-channel gap in caller's dense layout).
-        // = H*W for NCHW, = 1 for NHWC. Comes from ByOrigin host strides.
-        // G selection: when BOTH the channel stride and this tile's spatial
-        // point count are multiples of G0 = 32/elem_bytes, process G0 spatial
-        // points per DMA (grouped path, [C][G] UB tiles); otherwise fall back
-        // to the per-point path (compact NHWC/HW==1, Pattern A HW==49, or the
-        // per-element fallback inside the scatter). The host a_i adjustment
-        // (tiling_branch0.cpp) guarantees MC-large-NCHW lands on G0 > 1.
-        if (count_tile > 0) {
-            const int64_t chanStrideX = td_->input_strides[IN_X][RANK - 1];
-            const int64_t chanStrideY = td_->output_strides[OUT_Y][RANK - 1];
-            const int64_t nSpatial = count_tile / C;   // spatial points in this tile
-            const int64_t G0 = 32 / static_cast<int64_t>(sizeof(T));
-            // The grouped path builds [C][G] mult_b/add_b broadcast buffers at
-            // slot offset offB = C*G → 2*C*G fp32 elements total. Guard against
-            // overflowing the per-buf slot (52416B = 13104 fp32): NCHW C=1024
-            // (e.g. 2·1024·16·8) with G=8 needs 16384 → fall back to the
-            // per-point path instead of corrupting the UB slots.
-            const int64_t slotElems = td_->per_buf_bytes / 4;
-            // Conservative G selection: if any tile of the row must run
-            // per-point (a_i_tail % G0 != 0), use per-point for ALL tiles of
-            // the row. Originally this avoided mixing S-pipe SetValue stores
-            // with grouped MTE3 stores on shared 64B lines (case00070); with
-            // SetValue gone both paths are MTE3 and could mix freely, so this
-            // condition is a candidate for future relaxation.
-            const int64_t G = ((chanStrideY % G0) == 0 && (nSpatial % G0) == 0 &&
-                               (td_->split.a_i_tail % G0) == 0 &&
-                               (2 * C * G0) <= slotElems) ? G0 : 1;
-            const int64_t k = td_->split.axis;
-
-            if (G > 1) {
-                // ─── Grouped path: G consecutive spatial points per iteration ───
-                const int64_t offB = C * G;                    // broadcast buffer offset (elements)
-                int64_t sp = 1;
-                for (int64_t d = 1; d < RANK - 1; ++d) sp *= td_->max_bro_shape[d];
-                const int64_t tileBaseX = Bn3dCalcOffset(coord, td_->input_strides[IN_X], RANK);
-                const int64_t tileBaseY = Bn3dCalcOffset(coord, td_->output_strides[OUT_Y], RANK);
-
-                BuildBroadcastGroup(C, G, offB);               // mult_b / add_b
-
-                const int64_t numGroups = nSpatial / G;
-                for (int64_t g = 0; g < numGroups; ++g) {
-                    const int64_t p0 = g * G;
-                    int64_t off0 = p0;
-                    if (k == 0) {
-                        off0 = (p0 / sp) * td_->input_strides[IN_X][0] + (p0 % sp);
-                    }
-                    const int64_t gmOffX = tileBaseX + off0;
-                    const int64_t gmOffY = tileBaseY + off0;
-
-                    // 1. Gather x_b[C][G] (fp32 → UB_X directly via T-gather with
-                    //    T=float — the F-gather instantiation trips a bisheng clang
-                    //    ICE (exit 139); <T> → UB_WORK then Cast).
-                    if constexpr (kIsFp32) {
-                        CopyInXGroupGatherT(IN_X, UB_X, gmOffX, chanStrideX, C, G);
-                    } else {
-                        CopyInXGroupGatherT(IN_X, UB_WORK, gmOffX, chanStrideX, C, G);
-                    }
-                    AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-                    AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-                    if constexpr (!kIsFp32) {
-                        AscendC::Cast(buf_[UB_X].Get<float>(), buf_[UB_WORK].Get<T>(),
-                                      AscendC::RoundMode::CAST_NONE, static_cast<uint32_t>(C * G));
-                        AscendC::PipeBarrier<PIPE_V>();
-                    }
-
-                    // 2. Seed y_b with add_b, then VF y_b = x_b*mult_b + y_b.
-                    AscendC::Adds(buf_[UB_Y].Get<float>(),
-                                  buf_[UB_ADD].Get<float>()[static_cast<uint32_t>(offB)], 0.0f,
-                                  static_cast<uint32_t>(C * G));
-                    AscendC::PipeBarrier<PIPE_V>();
-                    VfMulAddDst<float>(
-                        (__ubuf__ float*)buf_[UB_Y].Get<float>().GetPhyAddr(),
-                        (__ubuf__ float*)buf_[UB_X].Get<float>().GetPhyAddr(),
-                        (__ubuf__ float*)buf_[UB_MULT].Get<float>()[static_cast<uint32_t>(offB)].GetPhyAddr(),
-                        static_cast<uint32_t>(C * G));
-                    AscendC::PipeBarrier<PIPE_V>();
-
-                    // 3. Stage result for scatter (fp32: copy UB_Y → UB_WORK;
-                    //    fp16/bf16: Cast y_fp32 → y<T>).
-                    if constexpr (kIsFp32) {
-                        AscendC::Adds(buf_[UB_WORK].Get<float>(), buf_[UB_Y].Get<float>(),
-                                      0.0f, static_cast<uint32_t>(C * G));
-                        AscendC::PipeBarrier<PIPE_V>();
-                    } else {
-                        AscendC::Cast(buf_[UB_WORK].Get<T>(), buf_[UB_Y].Get<float>(),
-                                      AscendC::RoundMode::CAST_ROUND, static_cast<uint32_t>(C * G));
-                        AscendC::PipeBarrier<PIPE_V>();
-                    }
-
-                    // 4. Scatter y_b[C][G] → GM (blockLen = G*s = 32B per channel).
-                    AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-                    AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-                    if constexpr (kIsFp32) {
-                        CopyOutYGroupScatterF(OUT_Y, UB_WORK, gmOffY, chanStrideY, C, G);
-                    } else {
-                        CopyOutYGroupScatterT(gmOffY, UB_WORK, chanStrideY, C, G);
-                    }
-                    // Drain MTE3 so the next iteration's MTE2 can overwrite
-                    // UB_WORK/UB_X (V_MTE3 already ordered V before MTE3).
-                    if (g != numGroups - 1) {
-                        AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
-                        AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
-                    }
-                }
+    // ═══════ Segment B: y = x · mult + add  (streaming) ═══════
+    if (C <= 6552) {
+        if (td_->channel_axis == RANK - 1) {
+            // NHWC / NDHWC: channel-last streaming.
+            SegmentBChannelLast(start, end, C, Cpad, evMTE2toV, evVtoMTE3, evMTE3toMTE2, ev);
+        } else {
+            // NCHW / NCDHW: channel-major streaming. Small planes (S < slot
+            // cap) use the multi-plane serialized path — single-plane chunks
+            // cost ~750us on the (64,512,7,28) family (S=196).
+            const int64_t slotCap = td_->per_buf_bytes / 4;
+            if (S < slotCap) {
+                SegmentBChannelMajorSmall(start, end, C, S, Cpad, ev);
             } else {
-                // ─── Per-point path: one spatial point per iteration ───
-                // Whole-n remap (perf, not correctness): the dseg-0 tile of
-                // each n processes the WHOLE n (all inner spatial points);
-                // other dsegs skip. Long contiguous loops avoid per-tile
-                // drain bubbles (measured: (64,512,128,16) fp16 is ~25%
-                // faster with the remap). The remap serializes each n onto
-                // one core, so it is applied only when that cannot reduce
-                // parallelism: N >= blockDim keeps every core busy on a
-                // dseg-0 tile, while N < blockDim would idle cores — then
-                // every tile processes its own segment in parallel instead
-                // (safe: all scatters are MTE3 DataCopyPad, coherent across
-                // cores; the SetValue L1 write-back that originally forced
-                // this serialization is gone).
-                const bool scalarScatter = (k == 1) && (chanStrideY != 1) &&
-                    (static_cast<int64_t>(AscendC::GetBlockNum()) <= td_->max_bro_shape[0]);
-                int64_t sCount = nSpatial;
-                int64_t pcoord[8] = {};
-                for (int64_t d = 0; d < RANK; ++d) pcoord[d] = coord[d];
-                if (scalarScatter) {
-                    if (flat % td_->split.a_o == 0) {
-                        int64_t fullSpatial = 1;
-                        for (int64_t d = 1; d < RANK - 1; ++d)
-                            fullSpatial *= td_->max_bro_shape[d];
-                        if ((fullSpatial * C) % 16 == 0) {
-                            sCount = fullSpatial;
-                            for (int64_t d = 1; d < RANK; ++d) pcoord[d] = 0;
-                        }
-                    } else {
-                        sCount = 0;   // whole n handled by the dseg-0 tile
-                    }
-                }
-
-                for (int64_t s = 0; s < sCount; ++s) {
-                    // GM base offset for this spatial point's channel-0 element.
-                    const int64_t gmOffX = Bn3dCalcOffset(pcoord, td_->input_strides[IN_X], RANK);
-                    const int64_t gmOffY = Bn3dCalcOffset(pcoord, td_->output_strides[OUT_Y], RANK);
-
-                    // 1. Gather C channel values of spatial point s (fp32 uses the
-                    //    T-gather with T=float → UB_X directly; the F-gather
-                    //    instantiation trips a bisheng clang ICE, exit 139).
-                    if constexpr (kIsFp32) {
-                        CopyInXPointGatherT(IN_X, UB_X, gmOffX, chanStrideX);
-                    } else {
-                        CopyInXPointGatherT(IN_X, UB_WORK, gmOffX, chanStrideX);
-                    }
-                    AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-                    AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
-
-                    // 2. [non-fp32] Cast x<T> → x_fp32 at UB_X.
-                    if constexpr (!kIsFp32) {
-                        AscendC::Cast(buf_[UB_X].Get<float>(),
-                                      buf_[UB_WORK].Get<T>(),
-                                      AscendC::RoundMode::CAST_NONE, C);
-                        AscendC::PipeBarrier<PIPE_V>();
-                    }
-
-                    // 3. y_fp32 (UB_Y) = x_fp32 (UB_X) * mult + add (VF, S_B4):
-                    //    seed dst(UB_Y) with add, then dst = src0*src1 + dst.
-                    AscendC::Adds(buf_[UB_Y].Get<float>(),
-                                  buf_[UB_ADD].Get<float>(), 0.0f, C);   // dst seed = add
-                    AscendC::PipeBarrier<PIPE_V>();
-                    VfMulAddDst<float>(
-                        (__ubuf__ float*)buf_[UB_Y].Get<float>().GetPhyAddr(),
-                        (__ubuf__ float*)buf_[UB_X].Get<float>().GetPhyAddr(),
-                        (__ubuf__ float*)buf_[UB_MULT].Get<float>().GetPhyAddr(),
-                        Cu);
-                    AscendC::PipeBarrier<PIPE_V>();
-
-                    // 4. Stage result for CopyOut.
-                    if constexpr (kIsFp32) {
-                        AscendC::Adds(buf_[UB_WORK].Get<float>(),
-                                      buf_[UB_Y].Get<float>(), 0.0f, C);
-                        AscendC::PipeBarrier<PIPE_V>();
-                    } else {
-                        AscendC::Cast(buf_[UB_WORK].Get<T>(),
-                                      buf_[UB_Y].Get<float>(),
-                                      AscendC::RoundMode::CAST_ROUND, C);
-                        AscendC::PipeBarrier<PIPE_V>();
-                    }
-
-                    // 5. Scatter C result values → GM y at spatial point s (MTE3).
-                    // The V_MTE3 event orders the Cast/Adds (V) before the
-                    // DataCopyPad reads UB_WORK via the MTE3 port; the former
-                    // PIPE_ALL here was only needed by the S-pipe GetValue in
-                    // the removed SetValue scatter.
-                    AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-                    AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-                    if constexpr (kIsFp32) {
-                        CopyOutYPointScatterF(OUT_Y, UB_WORK, gmOffY, chanStrideY);
-
-                    } else {
-                        CopyOutYPointScatterT(gmOffY, UB_WORK, chanStrideY);
-                    }
-                    // Drain MTE3 so next iteration's MTE2 can overwrite UB_WORK/UB_X.
-                    // Draining at the loop boundary must key on the actual loop
-                    // length (sCount): draining early lets the next gather race
-                    // the current VF/Cast (case00020/00067).
-                    if (s != sCount - 1) {
-                        AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
-                        AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
-                    }
-
-                    // Advance pcoord to next spatial point (channel-last spatial
-                    // order: increment innermost spatial axis, carry outward).
-                    {
-                        int64_t carry = 1;
-                        for (int64_t d = RANK - 2; d >= k && carry; --d) {
-                            pcoord[d] += carry;
-                            if (pcoord[d] >= td_->max_bro_shape[d]) {
-                                pcoord[d] = 0;  // wrap (shouldn't exceed within a tile)
-                                carry = 1;
-                            } else {
-                                carry = 0;
-                            }
-                        }
-                    }
-                }
+                SegmentBChannelMajor(start, end, C, S, Cpad, ev);
             }
         }
-
-
-        if (flat != end - 1)
-            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+    } else {
+        // Big-C defensive per-point path (never hit by the test suites).
+        if (td_->channel_axis == RANK - 1) {
+            SegmentBFallbackPerPoint((start / C) * C, end, C, 1, C, Cpad, ev);
+        } else {
+            SegmentBFallbackPerPoint(start, end, 1, S, C, Cpad, ev);
+        }
     }
-
 }
 
-#endif  // BN3_D_TRAINING_UPDATE_KERNEL_H
+#endif // BN3_D_TRAINING_UPDATE_KERNEL_H

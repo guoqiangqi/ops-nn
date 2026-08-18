@@ -5,11 +5,11 @@
 | 产品 | 是否支持 |
 |:-------------------------|:----------:|
 | <term>Ascend 950PR/Ascend 950DT</term> | √ |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | × |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | × |
-| <term>Atlas 200I/500 A2 推理产品</term> | × |
-| <term>Atlas 推理系列产品</term> | × |
-| <term>Atlas 训练系列产品</term> | × |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | √ |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | √ |
+| <term>Atlas 200I/500 A2 推理产品</term> | √ |
+| <term>Atlas 推理系列产品</term> | √ |
+| <term>Atlas 训练系列产品</term> | √ |
 
 ## 功能说明
 
@@ -74,70 +74,70 @@
   <td>输入</td>
   <td>表示3D批归一化的源数据张量，对应公式中的x。</td>
   <td>FLOAT16、FLOAT32、BFLOAT16</td>
-  <td>ND</td>
+  <td>NCHW、NCDHW、NHWC、NDHWC、NDC1HWC0</td>
 </tr>
 <tr>
   <td>sum</td>
   <td>输入</td>
-  <td>前驱Bn3dTrainingReduce产出的逐通道求和，对应公式中的sum。</td>
+  <td>前驱Bn3dTrainingReduce产出的逐通道求和，1D张量，长度为通道数C，对应公式中的sum。</td>
   <td>FLOAT32</td>
   <td>ND</td>
 </tr>
 <tr>
   <td>square_sum</td>
   <td>输入</td>
-  <td>前驱Bn3dTrainingReduce产出的逐通道平方和，对应公式中的square_sum。</td>
+  <td>前驱Bn3dTrainingReduce产出的逐通道平方和，1D张量，长度为通道数C，对应公式中的square_sum。</td>
   <td>FLOAT32</td>
   <td>ND</td>
 </tr>
 <tr>
   <td>scale</td>
   <td>输入</td>
-  <td>批归一化的缩放系数，对应公式中的scale。</td>
+  <td>批归一化的缩放系数，1D张量，长度为通道数C，对应公式中的scale。</td>
   <td>FLOAT32</td>
   <td>ND</td>
 </tr>
 <tr>
   <td>offset</td>
   <td>输入</td>
-  <td>批归一化的偏置项，对应公式中的offset。</td>
+  <td>批归一化的偏置项，1D张量，长度为通道数C，对应公式中的offset。</td>
   <td>FLOAT32</td>
   <td>ND</td>
 </tr>
 <tr>
   <td>mean</td>
   <td>输入</td>
-  <td>running mean（历史均值），EMA更新后被原地写回，对应公式中的mean。</td>
+  <td>running mean（历史均值），1D张量，长度为通道数C，EMA更新后被原地写回，对应公式中的mean。</td>
   <td>FLOAT32</td>
   <td>ND</td>
 </tr>
 <tr>
   <td>variance</td>
   <td>输入</td>
-  <td>running variance（历史方差），EMA更新后被原地写回，对应公式中的variance。</td>
+  <td>running variance（历史方差），1D张量，长度为通道数C，EMA更新后被原地写回，对应公式中的variance。</td>
   <td>FLOAT32</td>
   <td>ND</td>
 </tr>
 <tr>
   <td>factor</td>
   <td>属性</td>
-  <td>EMA权重，等价于PyTorch的momentum，默认值0.1。</td>
+  <td>EMA权重，等价于PyTorch的momentum，取值范围(0, 1]。</td>
   <td>FLOAT32</td>
   <td>-</td>
 </tr>
 <tr>
   <td>epsilon</td>
   <td>属性</td>
-  <td>归一化分母的防除零小常数，参与sqrt(var + epsilon)，默认值1e-5。</td>
+  <td>归一化分母的防除零小常数，参与sqrt(var + epsilon)，必须大于0。</td>
   <td>FLOAT32</td>
   <td>-</td>
 </tr>
 <tr>
   <td>y</td>
   <td>输出</td>
-  <td>批归一化输出，shape与x一致，对应公式中的y。</td>
+  <td>批归一化输出，对应公式中的y。</td>
   <td>FLOAT16、FLOAT32、BFLOAT16</td>
-  <td>ND</td>
+  <td>NCHW、NCDHW、NHWC、NDHWC、NDC1HWC0</td>
 </tr>
 <tr>
   <td>mean_out</td>
@@ -163,23 +163,28 @@
 <tr>
   <td>batch_variance</td>
   <td>输出</td>
-  <td>当前batch的有偏save variance（= square_sum/num - mean²），供反向传播复用，对应公式中的batch_variance。</td>
+  <td>当前batch的有偏save variance（= square_sum/num - μ²），供反向传播复用，对应公式中的batch_variance。</td>
   <td>FLOAT32</td>
   <td>ND</td>
 </tr>
 </tbody>
 </table>
 
+- <term>Ascend 950PR/Ascend 950DT</term>：数据格式不支持NDC1HWC0。
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据格式不支持NHWC、NDHWC
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：数据格式不支持NHWC、NDHWC。
+- <term>Atlas 200I/500 A2 推理产品</term>：数据类型不支持BFLOAT16，数据格式不支持NCHW、NCDHW、NHWC、NDHWC。
+- <term>Atlas 推理系列产品</term>：数据类型不支持BFLOAT16，数据格式不支持NCHW、NHWC、NDHWC。
+- <term>Atlas 训练系列产品</term>：数据类型不支持BFLOAT16，数据格式不支持NCDHW、NHWC、NDHWC。
+
 ## 约束说明
 
-- x支持rank 4（NCHW）与rank 5（NCDHW）两种形状，通道数C = sum.shape[0]。
-- sum、square_sum、scale、offset、mean、variance均为FLOAT32，shape为(C,)。
-- y的数据类型与shape需要与x保持一致；mean_out、variance_out、batch_mean、batch_variance
-  的数据类型为FLOAT32，shape与sum一致。
+- 通道轴C由x的数据格式决定。
+- y的数据类型、数据格式与shape均与x保持一致。
+- mean_out、variance_out、batch_mean、batch_variance的shape须与sum一致。
 - mean、variance为inplace输入输出：调用完成后原tensor内容被EMA更新后的running统计量覆盖。
-- factor取值范围(0, 1]，epsilon必须大于0。
 
-## 接口说明
+## 调用说明
 
 | 调用方式 | 样例代码 | 说明 |
 | ---------------- | --------------------------- | --------------------------------------------------- |
