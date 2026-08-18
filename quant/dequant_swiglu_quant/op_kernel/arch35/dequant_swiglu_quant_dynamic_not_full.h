@@ -85,6 +85,8 @@ private:
     __aicore__ inline void ProcessSingleRow(int64_t groupIndex, size_t rowIndex);
     __aicore__ inline void PreProcess(uint32_t tileData);
     __aicore__ inline void PreProcessV2(uint32_t tileData);
+    __aicore__ inline void PreProcessV3(uint32_t tileData);
+    __aicore__ inline void PreProcessV4(uint32_t tileData);
     __aicore__ inline void UpdateReduceMax(uint32_t tileData);
     __aicore__ inline void CalculateResult(uint32_t tileData);
     __aicore__ inline float GetScalarMaxNum();
@@ -370,12 +372,32 @@ DSQDynamicNotFull<ActiScaleType, QuantScaleType, GroupType, BiasType, XType, YTy
     // 第一步:求整行的ReduceMax值,并将反量化和SwiGlu的计算结果存放到GM上
     for (size_t loop = 0; loop < loopCount_; loop++) {
         uint32_t tileData = (loop == loopCount_ - 1 && tailBlockLength_ != 0) ? tailBlockLength_ : blockLength_;
-        if (swiGluMode_) {
+        if (swiGluMode_ == 1) {
             CopyInV2(groupIdx, rowIndex, loop, tileData, blockLength_);
             event_t eventID_MTE2_V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
             SetFlag<HardEvent::MTE2_V>(eventID_MTE2_V);
             WaitFlag<HardEvent::MTE2_V>(eventID_MTE2_V);
             PreProcessV2(tileData);
+        } else if (swiGluMode_ == 2) {
+            SetAlignLength(tileData);
+            event_t eventID_S_MTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE2));
+            SetFlag<HardEvent::S_MTE2>(eventID_S_MTE2);
+            WaitFlag<HardEvent::S_MTE2>(eventID_S_MTE2);
+            CopyIn(groupIdx, rowIndex, loop, tileData, blockLength_);
+            event_t eventID_MTE2_V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+            SetFlag<HardEvent::MTE2_V>(eventID_MTE2_V);
+            WaitFlag<HardEvent::MTE2_V>(eventID_MTE2_V);
+            PreProcessV3(tileData);
+        } else if (swiGluMode_ == 3) {
+            SetAlignLength(tileData);
+            event_t eventID_S_MTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE2));
+            SetFlag<HardEvent::S_MTE2>(eventID_S_MTE2);
+            WaitFlag<HardEvent::S_MTE2>(eventID_S_MTE2);
+            CopyIn(groupIdx, rowIndex, loop, tileData, blockLength_);
+            event_t eventID_MTE2_V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+            SetFlag<HardEvent::MTE2_V>(eventID_MTE2_V);
+            WaitFlag<HardEvent::MTE2_V>(eventID_MTE2_V);
+            PreProcessV4(tileData);
         } else {
             SetAlignLength(tileData);
             event_t eventID_S_MTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE2));
@@ -720,6 +742,111 @@ DSQDynamicNotFull<ActiScaleType, QuantScaleType, GroupType, BiasType, XType, YTy
                                ifBiasIntIndex_, hasActScale_, ifBiasFloatIndex_, ifBiasFloat16Index_,
                                ifBiasBfloat16Index_>>(xPtr, wScalePtr, aScalePtr, biasPtr, clampLimit_, gluAlpha_,
                                                       gluBias_, xTempPtr_, tileData);
+
+    xQueue_.FreeTensor(xLocal);
+    if constexpr (ifXIntIndex_) {
+        weightScaleQueue_.FreeTensor(weightScaleLocal);
+    }
+    if constexpr (hasActScale_) {
+        activationScaleQueue_.FreeTensor(activationScaleLocal);
+    }
+    if constexpr (hasBiasIndex_) {
+        biasQueue_.FreeTensor(biasLocal);
+    }
+}
+
+template <typename ActiScaleType, typename QuantScaleType, typename GroupType, typename BiasType, typename XType,
+          typename YType>
+__aicore__ inline void
+DSQDynamicNotFull<ActiScaleType, QuantScaleType, GroupType, BiasType, XType, YType>::PreProcessV3(uint32_t tileData)
+{
+    LocalTensor<XType> xLocal;
+    LocalTensor<float> weightScaleLocal;
+    LocalTensor<float> activationScaleLocal;
+    LocalTensor<BiasType> biasLocal;
+    xLocal = xQueue_.DeQue<XType>();
+    if constexpr (ifXIntIndex_) {
+        weightScaleLocal = weightScaleQueue_.DeQue<float>();
+    }
+    if constexpr (hasActScale_) {
+        activationScaleLocal = activationScaleQueue_.DeQue<float>();
+    }
+    if constexpr (hasBiasIndex_) {
+        biasLocal = biasQueue_.DeQue<BiasType>();
+    }
+    __ubuf__ XType* x1Ptr = (__ubuf__ XType*)xLocal.GetPhyAddr(0);
+    __ubuf__ XType* x2Ptr = (__ubuf__ XType*)xLocal.GetPhyAddr(xAlignLength_);
+    __ubuf__ float* wScale1Ptr;
+    __ubuf__ float* wScale2Ptr;
+    if constexpr (ifXIntIndex_) {
+        wScale1Ptr = (__ubuf__ float*)weightScaleLocal.GetPhyAddr(0);
+        wScale2Ptr = (__ubuf__ float*)weightScaleLocal.GetPhyAddr(weightAlignLength_);
+    }
+    __ubuf__ float* aScalePtr = (__ubuf__ float*)activationScaleLocal.GetPhyAddr(0);
+    __ubuf__ BiasType* bias1Ptr;
+    __ubuf__ BiasType* bias2Ptr;
+    if constexpr (hasBiasIndex_) {
+        bias1Ptr = (__ubuf__ BiasType*)biasLocal.GetPhyAddr(0);
+        bias2Ptr = (__ubuf__ BiasType*)biasLocal.GetPhyAddr(biasAlignLength_);
+    }
+
+    VF_CALL<DequantAndSwiGluV3<XType, BiasType, ifXIntIndex_, ifXFloat16Index_, ifXBf16Index_, hasBiasIndex_,
+                               ifBiasIntIndex_, hasActScale_, ifBiasFloatIndex_, ifBiasFloat16Index_,
+                               ifBiasBfloat16Index_>>(x1Ptr, x2Ptr, wScale1Ptr, wScale2Ptr, aScalePtr, bias1Ptr,
+                                                       bias2Ptr, xTempPtr_, tileData, clampLimit_, gluAlpha_,
+                                                       gluBias_);
+
+    xQueue_.FreeTensor(xLocal);
+    if constexpr (ifXIntIndex_) {
+        weightScaleQueue_.FreeTensor(weightScaleLocal);
+    }
+    if constexpr (hasActScale_) {
+        activationScaleQueue_.FreeTensor(activationScaleLocal);
+    }
+    if constexpr (hasBiasIndex_) {
+        biasQueue_.FreeTensor(biasLocal);
+    }
+}
+
+template <typename ActiScaleType, typename QuantScaleType, typename GroupType, typename BiasType, typename XType,
+          typename YType>
+__aicore__ inline void
+DSQDynamicNotFull<ActiScaleType, QuantScaleType, GroupType, BiasType, XType, YType>::PreProcessV4(uint32_t tileData)
+{
+    LocalTensor<XType> xLocal;
+    LocalTensor<float> weightScaleLocal;
+    LocalTensor<float> activationScaleLocal;
+    LocalTensor<BiasType> biasLocal;
+    xLocal = xQueue_.DeQue<XType>();
+    if constexpr (ifXIntIndex_) {
+        weightScaleLocal = weightScaleQueue_.DeQue<float>();
+    }
+    if constexpr (hasActScale_) {
+        activationScaleLocal = activationScaleQueue_.DeQue<float>();
+    }
+    if constexpr (hasBiasIndex_) {
+        biasLocal = biasQueue_.DeQue<BiasType>();
+    }
+    __ubuf__ XType* x1Ptr = (__ubuf__ XType*)xLocal.GetPhyAddr(0);
+    __ubuf__ XType* x2Ptr = (__ubuf__ XType*)xLocal.GetPhyAddr(xAlignLength_);
+    __ubuf__ float* wScale1Ptr;
+    __ubuf__ float* wScale2Ptr;
+    if constexpr (ifXIntIndex_) {
+        wScale1Ptr = (__ubuf__ float*)weightScaleLocal.GetPhyAddr(0);
+        wScale2Ptr = (__ubuf__ float*)weightScaleLocal.GetPhyAddr(weightAlignLength_);
+    }
+    __ubuf__ float* aScalePtr = (__ubuf__ float*)activationScaleLocal.GetPhyAddr(0);
+    __ubuf__ BiasType* bias1Ptr;
+    __ubuf__ BiasType* bias2Ptr;
+    if constexpr (hasBiasIndex_) {
+        bias1Ptr = (__ubuf__ BiasType*)biasLocal.GetPhyAddr(0);
+        bias2Ptr = (__ubuf__ BiasType*)biasLocal.GetPhyAddr(biasAlignLength_);
+    }
+
+    VF_CALL<DequantAndSwiGluV4<XType, BiasType, ifXIntIndex_, ifXFloat16Index_, ifXBf16Index_, hasBiasIndex_,
+                               ifBiasIntIndex_, hasActScale_, ifBiasFloatIndex_, ifBiasFloat16Index_,
+                               ifBiasBfloat16Index_>>(x1Ptr, x2Ptr, wScale1Ptr, wScale2Ptr, aScalePtr, bias1Ptr,
+                                                       bias2Ptr, xTempPtr_, tileData, clampLimit_);
 
     xQueue_.FreeTensor(xLocal);
     if constexpr (ifXIntIndex_) {
