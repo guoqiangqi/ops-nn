@@ -28,11 +28,14 @@ extern "C" __global__ __aicore__ void ctc_loss_v2_grad(GM_ADDR grad_out, GM_ADDR
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
     AscendC::TPipe pipe;
     GET_TILING_DATA(tilingData, tiling);
-    AscendC::SetSysWorkspace(workspace);
-    if (GetSysWorkSpacePtr() == nullptr) {
+    if (workspace == nullptr) {
         return;
     }
-    GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
+    SetSysWorkspace(workspace);
+    GM_ADDR usrWorkspace = GetUserWorkspace(workspace);
+    if (usrWorkspace == nullptr) {
+        return;
+    }
     if (TILING_KEY_IS(TILING_KEY_INT32)) {
         CTCLossV2GradNS::CTCLossV2Grad<DTYPE_GRAD, DTYPE_TARGETS, int32_t> op;
         op.Init(grad_out, log_probs, targets, input_lengths, target_lengths, neg_log_likelihood, log_alpha, grad,
