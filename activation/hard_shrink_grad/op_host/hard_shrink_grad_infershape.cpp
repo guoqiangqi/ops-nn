@@ -17,6 +17,7 @@
 
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
+#include "op_common/log/log.h"
 
 using namespace ge;
 
@@ -35,6 +36,11 @@ static ge::graphStatus InferShape4HardShrinkGrad(gert::InferShapeContext* contex
     }
 
     *outputShape = *inputShape;
+
+    OP_LOGI(context, "[InferShape] outputDimNum=%lu", outputShape->GetDimNum());
+    for (size_t i = 0; i < outputShape->GetDimNum(); i++) {
+        OP_LOGI(context, "[InferShape] outputDim[%zu]=%ld", i, outputShape->GetDim(i));
+    }
 
     return ge::GRAPH_SUCCESS;
 }

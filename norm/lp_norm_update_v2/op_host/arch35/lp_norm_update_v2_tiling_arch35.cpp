@@ -207,6 +207,7 @@ static ge::graphStatus ComputeTilingSplit(gert::TilingContext* context, LpNormUp
 // Tiling 分发入口
 static ge::graphStatus LpNormUpdateV2TilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context, "Begin the tiling process for Arch35 architecture");
     OP_CHECK_NULL_WITH_CONTEXT(context, context);
     OP_LOGI(context->GetNodeName(), "Enter LpNormUpdateV2TilingFunc");
 
@@ -267,6 +268,13 @@ static ge::graphStatus LpNormUpdateV2TilingFunc(gert::TilingContext* context)
             "ubFormer=%ld, epsilonEff=%f, invP=%f",
             tilingKey, ge::TypeUtils::DataTypeToAscendString(dataType).GetString(), dim0, tiling->coreNum,
             tiling->blockFormer, tiling->blockNum, tiling->ubFormer, epsilonEff, invP);
+
+    OP_LOGI(context, "[TilingData] dim0=%ld, blockFormer=%ld, blockNum=%ld, ubFormer=%ld, ubLoopOfFormerBlock=%ld, "
+            "ubTailOfFormerBlock=%ld, ubLoopOfTailBlock=%ld, ubTailOfTailBlock=%ld, epsilonEff=%f, invP=%f, "
+            "coreNum=%d, tilingKey=%d",
+            tiling->dim0, tiling->blockFormer, tiling->blockNum, tiling->ubFormer,
+            tiling->ubLoopOfFormerBlock, tiling->ubTailOfFormerBlock, tiling->ubLoopOfTailBlock,
+            tiling->ubTailOfTailBlock, tiling->epsilonEff, tiling->invP, tiling->coreNum, tiling->tilingKey);
 
     return ge::GRAPH_SUCCESS;
 }

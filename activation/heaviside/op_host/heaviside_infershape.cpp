@@ -38,22 +38,14 @@ static ge::graphStatus InferShape4Heaviside(gert::InferShapeContext* context)
 
     *yShape = *xShape;
 
+    OP_LOGI(context, "[InferShape] outputDimNum=%lu", yShape->GetDimNum());
+    for (size_t i = 0; i < yShape->GetDimNum(); i++) {
+        OP_LOGI(context, "[InferShape] outputDim[%zu]=%ld", i, yShape->GetDim(i));
+    }
+
     OP_LOGD(context, "End to do InferShape4Heaviside");
     return GRAPH_SUCCESS;
 }
 
-static graphStatus InferDataType4Heaviside(gert::InferDataTypeContext* context)
-{
-    OP_LOGD(context, "Begin to do InferDataType4Heaviside");
-
-    auto input_dtype = context->GetInputDataType(IDX_0);
-
-    context->SetOutputDataType(IDX_0, input_dtype);
-
-    OP_LOGD(context, "End to do InferDataType4Heaviside");
-
-    return GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(Heaviside).InferShape(InferShape4Heaviside).InferDataType(InferDataType4Heaviside);
+IMPL_OP_INFERSHAPE(Heaviside).InferShape(InferShape4Heaviside);
 } // namespace ops

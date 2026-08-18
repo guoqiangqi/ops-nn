@@ -290,6 +290,7 @@ static ge::graphStatus PrepareTilingInput(gert::TilingContext* context, TilingIn
 // tiling 分发入口
 static ge::graphStatus LpNormUpdateTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context, "Begin the tiling process for Arch35 architecture");
     // 1、获取平台/属性信息并初始化 TilingData
     TilingInputInfo info{};
     OP_CHECK_IF(PrepareTilingInput(context, info) != ge::GRAPH_SUCCESS, OP_LOGE(context, "PrepareTilingInput failed"),
@@ -331,6 +332,11 @@ static ge::graphStatus LpNormUpdateTilingFunc(gert::TilingContext* context)
             "usedCoreNum=%ld",
             tilingKey, info.pVal, epsEff, invP, info.totalNum, splitResult.blockFactor, splitResult.ubFactor,
             usedCoreNum);
+
+    OP_LOGI(context, "[TilingData] totalNum=%ld, blockFactor=%ld, ubFactor=%ld, epsEff=%f, invP=%f, "
+            "powerTmpBufferSize=%lu",
+            info.tiling->totalNum, info.tiling->blockFactor, info.tiling->ubFactor,
+            info.tiling->epsEff, info.tiling->invP, static_cast<unsigned long>(info.tiling->powerTmpBufferSize));
 
     return ge::GRAPH_SUCCESS;
 }

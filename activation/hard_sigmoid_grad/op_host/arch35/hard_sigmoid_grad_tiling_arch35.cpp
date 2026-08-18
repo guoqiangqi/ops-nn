@@ -207,11 +207,14 @@ static ge::graphStatus FillTilingData(gert::TilingContext* context, int64_t tota
                        (dataType == ge::DT_FLOAT16) ? HARD_SIGMOID_GRAD_MODE_FLOAT16 :
                                                       HARD_SIGMOID_GRAD_MODE_FLOAT32;
     ASCENDC_TPL_SEL_PARAM(context, schMode);
+    OP_LOGI(context, "[TilingData] totalLength=%ld, blockFactor=%ld, ubFactor=%ld, alpha=%f, beta=%f",
+            tiling->totalLength, tiling->blockFactor, tiling->ubFactor, tiling->alpha, tiling->beta);
     return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus HardSigmoidGradTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context, "Begin the tiling process for Arch35 architecture");
     OP_LOGD(context->GetNodeName(), "Enter HardSigmoidGradTilingFunc");
     uint64_t ubSize;
     int64_t coreNum;

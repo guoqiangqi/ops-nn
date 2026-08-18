@@ -16,6 +16,7 @@
 #include <vector>
 #include "register/tilingdata_base.h"
 #include "register/op_impl_registry.h"
+#include "log/log.h"
 
 namespace optiling {
 
@@ -125,6 +126,8 @@ ge::graphStatus HeavisideTiling::RunBigKernelTiling()
     tilingContext->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
 
     tilingContext->SetBlockDim(needCoreNum);
+    OP_LOGI(tilingContext, "[TilingData] elementNum=%ld, valuesType=%d, needCoreNum=%lu",
+            inputShapeSize, static_cast<int>(valuesType), static_cast<unsigned long>(needCoreNum));
     return ge::GRAPH_SUCCESS;
 }
 
@@ -135,6 +138,7 @@ static ge::graphStatus TilingPrepare4HeavisideTiling(gert::TilingParseContext* /
 
 static ge::graphStatus TilingHeavisideTiling(gert::TilingContext* context)
 {
+    OP_LOGD(context, "Begin the tiling process for Arch35 architecture");
     HeavisideTiling tilingObject(context);
     return tilingObject.RunBigKernelTiling();
 }

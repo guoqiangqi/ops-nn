@@ -41,6 +41,11 @@ static ge::graphStatus ModulateGradInferShape(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, gradInputShape);
     *gradInputShape = *gradOutputShape;
 
+    OP_LOGI(context, "[InferShape] outputDimNum=%lu", gradInputShape->GetDimNum());
+    for (size_t i = 0; i < gradInputShape->GetDimNum(); i++) {
+        OP_LOGI(context, "[InferShape] outputDim[%zu]=%ld", i, gradInputShape->GetDim(i));
+    }
+
     // grad_scale is optional and shares the shape of the optional scale input
     const gert::Shape* scaleShape = context->GetOptionalInputShape(INPUT_SCALE_IDX);
     gert::Shape* gradScaleShape = context->GetOutputShape(OUTPUT_GRAD_SCALE_IDX);
@@ -59,25 +64,5 @@ static ge::graphStatus ModulateGradInferShape(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus ModulateGradInferDataType(gert::InferDataTypeContext* context)
-{
-    OP_LOGD(context, "ModulateGradInferDataType enter");
-
-    context->SetOutputDataType(OUTPUT_GRAD_INPUT_IDX, context->GetInputDataType(INPUT_GRAD_OUTPUT_IDX));
-
-    // grad_scale/grad_shift are optional; only set them when the matching input is instantiated
-    const ge::DataType scaleDtype = context->GetOptionalInputDataType(INPUT_SCALE_IDX);
-    if (scaleDtype != ge::DT_UNDEFINED) {
-        context->SetOutputDataType(OUTPUT_GRAD_SCALE_IDX, scaleDtype);
-    }
-    const ge::DataType shiftDtype = context->GetOptionalInputDataType(INPUT_SHIFT_IDX);
-    if (shiftDtype != ge::DT_UNDEFINED) {
-        context->SetOutputDataType(OUTPUT_GRAD_SHIFT_IDX, shiftDtype);
-    }
-
-    OP_LOGD(context, "ModulateGradInferDataType end");
-    return ge::GRAPH_SUCCESS;
-}
-
-IMPL_OP_INFERSHAPE(ModulateGrad).InferShape(ModulateGradInferShape).InferDataType(ModulateGradInferDataType);
+IMPL_OP_INFERSHAPE(ModulateGrad).InferShape(ModulateGradInferShape);
 } // namespace ops

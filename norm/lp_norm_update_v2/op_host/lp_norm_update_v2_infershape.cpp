@@ -38,6 +38,11 @@ static ge::graphStatus InferShape4LpNormUpdateV2(gert::InferShapeContext* contex
     // 输出形状 = 输入形状
     *outputShape = *inputShape;
 
+    OP_LOGI(context, "[InferShape] outputDimNum=%lu", outputShape->GetDimNum());
+    for (size_t i = 0; i < outputShape->GetDimNum(); i++) {
+        OP_LOGI(context, "[InferShape] outputDim[%zu]=%ld", i, outputShape->GetDim(i));
+    }
+
     return ge::GRAPH_SUCCESS;
 }
 

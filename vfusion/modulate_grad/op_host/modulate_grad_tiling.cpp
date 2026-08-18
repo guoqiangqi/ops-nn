@@ -102,6 +102,7 @@ void GenerateTilingData(ModulateGradTilingData* tiling, uint32_t numBlocks)
 }
 static ge::graphStatus TilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context, "Begin the tiling process for Arch35 architecture");
     constexpr uint32_t INPUT_INDEX = 1;
     constexpr uint32_t SCALE_INDEX = 2;
     constexpr uint32_t SHIFT_INDEX = 3;
@@ -149,6 +150,18 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     tilingData.set_tailLength(tiling.tailLength);
     tilingData.set_has_scale(tiling.has_scale);
     tilingData.set_has_shift(tiling.has_shift);
+
+    OP_LOGI(context, "[TilingData] B=%lu, L=%lu, D=%lu, dataType=%lu, block_dim=%lu, dataTypeSize=%lu, splitB=%lu, "
+            "coresPerB=%lu, usedCores=%lu, formerNum=%lu, formerLength=%lu, tailNum=%lu, tailLength=%lu, has_scale=%lu, "
+            "has_shift=%lu",
+            static_cast<unsigned long>(tiling.B), static_cast<unsigned long>(tiling.L),
+            static_cast<unsigned long>(tiling.D), static_cast<unsigned long>(tiling.dataType),
+            static_cast<unsigned long>(tiling.block_dim), static_cast<unsigned long>(tiling.dataTypeSize),
+            static_cast<unsigned long>(tiling.splitB), static_cast<unsigned long>(tiling.coresPerB),
+            static_cast<unsigned long>(tiling.usedCores), static_cast<unsigned long>(tiling.formerNum),
+            static_cast<unsigned long>(tiling.formerLength), static_cast<unsigned long>(tiling.tailNum),
+            static_cast<unsigned long>(tiling.tailLength), static_cast<unsigned long>(tiling.has_scale),
+            static_cast<unsigned long>(tiling.has_shift));
 
     PrintTilingData(context, tiling);
     tilingData.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
