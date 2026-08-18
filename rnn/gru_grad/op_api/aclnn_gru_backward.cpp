@@ -187,9 +187,9 @@ static bool ValidateShape(const aclTensor* tensor, const std::vector<int64_t>& e
 
 static bool CheckShapeValid(const aclTensor* input, const aclTensor* hx, const aclTensorList* params,
                             const aclTensor* dy, const aclTensor* dh, const aclTensorList* r, const aclTensorList* z,
-                            const aclTensorList* n, const aclTensorList* hn, const aclTensorList* h,
-                            bool hasBias, int64_t numLayers, bool bidirection, bool batchFirst,
-                            const aclTensor* dxOut, const aclTensor* dhPrevOut, const aclTensorList* dparamsOut)
+                            const aclTensorList* n, const aclTensorList* hn, const aclTensorList* h, bool hasBias,
+                            int64_t numLayers, bool bidirection, bool batchFirst, const aclTensor* dxOut,
+                            const aclTensor* dhPrevOut, const aclTensorList* dparamsOut)
 {
     // 从 input 推断 T, B, I
     auto xShape = input->GetViewShape();
@@ -238,7 +238,8 @@ static bool CheckShapeValid(const aclTensor* input, const aclTensor* hx, const a
     for (int g = 0; g < GATE_LIST_COUNT; ++g) {
         if (gateLists[g]->Size() != expectedGateLen) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s list size mismatch, expected %llu, actual %llu.", gateNames[g],
-                    static_cast<unsigned long long>(expectedGateLen), static_cast<unsigned long long>(gateLists[g]->Size()));
+                    static_cast<unsigned long long>(expectedGateLen),
+                    static_cast<unsigned long long>(gateLists[g]->Size()));
             return false;
         }
         std::vector<int64_t> gateExpected = {T, B, H};
@@ -270,7 +271,8 @@ static bool CheckShapeValid(const aclTensor* input, const aclTensor* hx, const a
 
     if (dparamsOut->Size() != expectedParamsLen) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "dparamsOut list size mismatch, expected %llu, actual %llu.",
-                static_cast<unsigned long long>(expectedParamsLen), static_cast<unsigned long long>(dparamsOut->Size()));
+                static_cast<unsigned long long>(expectedParamsLen),
+                static_cast<unsigned long long>(dparamsOut->Size()));
         return false;
     }
 
@@ -289,8 +291,8 @@ static aclnnStatus CheckParams(const aclTensor* input, const aclTensor* hx, cons
     CHECK_RET(CheckDtypeValid(input, hx, params, dy, dh, r, z, n, hn, h, batchSizes, dxOut, dhPrevOut, dparamsOut),
               ACLNN_ERR_PARAM_INVALID);
 
-    CHECK_RET(CheckShapeValid(input, hx, params, dy, dh, r, z, n, hn, h, hasBias, numLayers, bidirection,
-                              batchFirst, dxOut, dhPrevOut, dparamsOut),
+    CHECK_RET(CheckShapeValid(input, hx, params, dy, dh, r, z, n, hn, h, hasBias, numLayers, bidirection, batchFirst,
+                              dxOut, dhPrevOut, dparamsOut),
               ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
