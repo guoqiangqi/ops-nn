@@ -15,6 +15,7 @@
 #ifndef FLAT_QUANT_HIGH_V2_H
 #define FLAT_QUANT_HIGH_V2_H
 
+#include "../flat_quant_tiling_data.h"
 #include "../tensor_utils.h"
 #include "tensor_utils_v2.h"
 

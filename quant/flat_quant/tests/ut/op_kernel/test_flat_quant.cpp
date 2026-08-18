@@ -21,7 +21,7 @@
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "data_utils.h"
-#include "flat_quant_tiling_def.h"
+#include "../../op_kernel/flat_quant_tiling_data.h"
 #include "kernel_ut_data_helper.h"
 #include "kernel_ut_data_executor.h"
 

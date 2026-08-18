@@ -19,6 +19,7 @@
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
 #include "cmct/kernel/kernel_flat_quant.h"
+#include "../flat_quant_tiling_data.h"
 #include "block_scheduler_flat_quant.h"
 
 namespace FlatQuantNS {
