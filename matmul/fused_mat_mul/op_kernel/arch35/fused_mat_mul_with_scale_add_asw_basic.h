@@ -22,6 +22,8 @@
 
 namespace FusedMatMulAdvanced {
 
+constexpr uint64_t FMM_SCALE_ADD_SPLIT_M_THRESHOLD = 16UL;
+
 template <typename ElementType>
 __aicore__ inline void FusedMatMulWithScaleAddAswBasicKernel(GM_ADDR x1Gm, GM_ADDR x2Gm, GM_ADDR x3Gm, GM_ADDR yGm,
                                                              GM_ADDR workspaceGm,
@@ -42,12 +44,13 @@ __aicore__ inline void FusedMatMulWithScaleAddAswBasicKernel(GM_ADDR x1Gm, GM_AD
 
     const auto& matmulTiling = tilingData.matMulTilingData;
     const auto& matmulBaseTiling = matmulTiling.matMulTilingData;
+    const uint64_t splitM = matmulBaseTiling.m >= FMM_SCALE_ADD_SPLIT_M_THRESHOLD ? 1UL : 0UL;
 
     KernelParams params = {
         {matmulBaseTiling.m, matmulBaseTiling.n, matmulBaseTiling.k, matmulTiling.batchDimAll},
         {x1Gm, x2Gm, nullptr, nullptr, nullptr, workspaceGm, matmulBaseTiling.k, matmulBaseTiling.mL1,
          matmulBaseTiling.nL1, matmulBaseTiling.kL1, matmulBaseTiling.baseM, matmulBaseTiling.baseN,
-         matmulBaseTiling.baseK, matmulBaseTiling.l1BufferNum, matmulBaseTiling.l0cDB, 1, 1},
+         matmulBaseTiling.baseK, matmulBaseTiling.l1BufferNum, matmulBaseTiling.l0cDB, splitM, 1},
         {x3Gm, yGm, tilingData.alpha, tilingData.beta},
         {matmulBaseTiling.mL1, matmulBaseTiling.nL1, matmulBaseTiling.kL1, matmulBaseTiling.baseM,
          matmulBaseTiling.baseN, matmulBaseTiling.baseK, matmulBaseTiling.mTailCnt, matmulBaseTiling.nTailCnt,
