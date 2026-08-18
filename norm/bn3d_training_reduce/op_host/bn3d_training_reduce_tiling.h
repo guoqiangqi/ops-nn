@@ -16,7 +16,6 @@
 #ifndef BN3D_TRAINING_REDUCE_TILING_H
 #define BN3D_TRAINING_REDUCE_TILING_H
 
-#include <cmath>
 #include "register/op_def_registry.h"
 #include "register/tilingdata_base.h"
 #include "log/log.h"
@@ -65,6 +64,11 @@ public:
         ubBlockSize_ = 0;
         isEmptyChannel_ = false;
         blockNum_ = 1;
+        // 这三个同样是跨次复用的成员：GetShapeAttrsInfo 在取到它们之前就可能
+        // 提前失败返回（如 xShape 判空），不清零会把上一次的值留给下一次调用。
+        dataType_ = ge::DT_UNDEFINED;
+        originFormat_ = ge::FORMAT_ND;
+        xStorageShape_ = gert::Shape{};
     }
 
 protected:

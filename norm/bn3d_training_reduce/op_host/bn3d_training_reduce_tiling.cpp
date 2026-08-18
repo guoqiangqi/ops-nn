@@ -37,23 +37,22 @@ static ge::graphStatus TilingPrepare4BN3DTrainingReduce(gert::TilingParseContext
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
 
+    // 下面三项在 CompileInfo 里都是 uint64_t：判 <= 0 等价于 == 0（编译器还会告警），
+    // 且日志用 %u 打印时把 uint64 截成 uint32 会把异常值报成另一个数，故一律 == 0 + %lu。
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo->coreNum <= 0),
-                OP_LOGE(context, "Get core num failed, core num: %u", static_cast<uint32_t>(compileInfo->coreNum)),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->coreNum == 0),
+                OP_LOGE(context, "Get core num failed, core num: %lu", compileInfo->coreNum), return ge::GRAPH_FAILED);
 
-    uint64_t ubSizePlatForm;
+    uint64_t ubSizePlatForm = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSize = ubSizePlatForm;
-    OP_CHECK_IF((compileInfo->ubSize <= 0),
-                OP_LOGE(context, "Get ub size failed, ub size: %u", static_cast<uint32_t>(compileInfo->ubSize)),
+    OP_CHECK_IF((compileInfo->ubSize == 0), OP_LOGE(context, "Get ub size failed, ub size: %lu", compileInfo->ubSize),
                 return ge::GRAPH_FAILED);
 
     compileInfo->ubBlockSize = Ops::Base::GetUbBlockSize(context);
-    OP_CHECK_IF(
-        (compileInfo->ubBlockSize <= 0),
-        OP_LOGE(context, "Get block size failed, block size: %u", static_cast<uint32_t>(compileInfo->ubBlockSize)),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->ubBlockSize == 0),
+                OP_LOGE(context, "Get block size failed, block size: %lu", compileInfo->ubBlockSize),
+                return ge::GRAPH_FAILED);
 
     compileInfo->vectorLength = Ops::Base::GetVRegSize(context);
     // 下界取 sizeof(float) 而不是 0：vectorLength 是字节宽度，tiling 侧一律换算成

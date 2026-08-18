@@ -18,12 +18,19 @@
 #include "register/op_impl_registry.h"
 
 namespace ops {
+namespace {
+// 与 op_host/bn3d_training_reduce_tiling.h 里的同名常量取值一致；两处分属 op_graph 与
+// op_host，不跨层 include，故各留一份，靠 REG_OP 的输出序（sum, square_sum）约束。
+constexpr size_t OUTPUT_SUM_INDEX = 0;
+constexpr size_t OUTPUT_SQUARE_SUM_INDEX = 1;
+} // namespace
+
 static ge::graphStatus InferDataType4BN3DTrainingReduce(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataType4BN3DTrainingReduce");
     // 输出恒 fp32（不随输入 dtype，fp16 / bf16 在内核内提升为 fp32 累加）。
-    context->SetOutputDataType(0, ge::DT_FLOAT);
-    context->SetOutputDataType(1, ge::DT_FLOAT);
+    context->SetOutputDataType(OUTPUT_SUM_INDEX, ge::DT_FLOAT);
+    context->SetOutputDataType(OUTPUT_SQUARE_SUM_INDEX, ge::DT_FLOAT);
     OP_LOGD(context->GetNodeName(), "End to do InferDataType4BN3DTrainingReduce");
     return ge::GRAPH_SUCCESS;
 }

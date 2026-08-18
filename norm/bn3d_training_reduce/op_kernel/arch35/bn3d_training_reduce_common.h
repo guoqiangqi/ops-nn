@@ -38,7 +38,6 @@ using AscendC::Reg::UpdateMask;
 
 constexpr uint32_t VL_FP32 = platform::GetVRegSize() / sizeof(float);
 constexpr uint32_t BLOCK_SIZE = platform::GetUbBlockSize();
-constexpr uint32_t BLK_B32 = BLOCK_SIZE / sizeof(float);
 constexpr uint32_t DOUBLE_BUFFER_NUM = 2;
 
 // fp16 / bf16 → fp32 提升。输出恒 fp32，故无 fp32 → b16 的回写 trait。

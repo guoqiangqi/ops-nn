@@ -63,9 +63,6 @@ constexpr uint32_t NUM_ACC_AND_COMP = 2;
 // 490（log2 ≈ 9）、最长约 61000（log2 ≈ 16），K = 8 全覆盖且留一档余量。
 // 再大（如 16）能省一半补偿开销但误差贴到竞品同量级，rmse 是绝对误差之比、余量太薄。
 constexpr uint16_t KAHAN_BLOCK_CHUNKS = 8;
-// 单累加槽时的总槽数（Σx + Σx² + 保护槽）。多槽时为 ACC_SLOT_NUM * numAccSlots + 1，
-// 见 AccBufSlotNum()；Host 侧 AccBytes() 按同一公式算，两侧必须一致。
-constexpr uint32_t ACC_BUF_SLOT_NUM = ACC_SLOT_NUM + ACC_GUARD_SLOT_NUM;
 
 template <typename T_X, bool C0_PACKED>
 class BN3DTrainingReduceDenseChannel {
@@ -190,6 +187,19 @@ public:
 private:
     // ---------- R0 全载：一次 DataCopyPad 搬 cnt 个 n 行 ----------
     // 同一通道跨 N 的步长是 numC * numR0，用 srcStride 跳过其他通道，避免逐行发搬运。
+    //
+    // 两个参数的正确性都不显然，各记一条：
+    //
+    // ① srcStride 窄化为 uint32 是安全的。Host 侧在 (numC-1)*numR0*sizeof(T_X) 超出
+    //    UINT32_MAX 时会把 nTile 压到 1（见 tiling 的 srcStrideBytes 判断），而
+    //    blockCount == 1 时硬件根本不使用 srcStride，被截断的值不参与寻址。
+    //
+    // ② dstStride 的整除不会丢精度。DataCopyPad 的目的地按 CeilAlign(blockLen, 32B)
+    //    递进，故正确值应为 (r0Align*s - CeilAlign(numR0*s, 32)) / 32；这里写的是
+    //    (r0Align - numR0)*s / 32。两者相等，依据是恒等式
+    //        floor((A - B) / 32) == A/32 - ceil(B/32)      当 A ≡ 0 (mod 32)
+    //    而 r0Align 是 VL_FP32(64) 的整数倍、s ∈ {2,4}，故 A = r0Align*s 恒为 128 的
+    //    整数倍，前提成立。R0 非对齐的用例由 tiling UT 019 与泛化档看护。
     __aicore__ inline void CopyInRows(uint64_t c, uint64_t nBase, uint16_t cnt)
     {
         LocalTensor<T_X> xLocal = inQueueX_.AllocTensor<T_X>();
@@ -419,12 +429,14 @@ private:
                     Add(t, accSum, y, pregFull);
                     Sub(cSum, t, accSum, pregFull);
                     Sub(cSum, cSum, y, pregFull);
+                    SanitizeComp(cSum, zeroReg, pregFull);
                     Adds(accSum, t, static_cast<float>(0.0), pregFull);
 
                     Sub(y, blkSq, cSq, pregFull);
                     Add(t, accSq, y, pregFull);
                     Sub(cSq, t, accSq, pregFull);
                     Sub(cSq, cSq, y, pregFull);
+                    SanitizeComp(cSq, zeroReg, pregFull);
                     Adds(accSq, t, static_cast<float>(0.0), pregFull);
                 }
             }
@@ -536,12 +548,14 @@ private:
                     Add(t, accSum, y, pregFull);
                     Sub(cSum, t, accSum, pregFull);
                     Sub(cSum, cSum, y, pregFull);
+                    SanitizeComp(cSum, zeroReg, pregFull);
                     Adds(accSum, t, static_cast<float>(0.0), pregFull);
 
                     Sub(y, blkSq, cSq, pregFull);
                     Add(t, accSq, y, pregFull);
                     Sub(cSq, t, accSq, pregFull);
                     Sub(cSq, cSq, y, pregFull);
+                    SanitizeComp(cSq, zeroReg, pregFull);
                     Adds(accSq, t, static_cast<float>(0.0), pregFull);
                 }
             }

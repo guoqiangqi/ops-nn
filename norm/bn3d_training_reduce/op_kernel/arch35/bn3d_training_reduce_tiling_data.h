@@ -8,12 +8,14 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/* !
+/*!
  * \file bn3d_training_reduce_tiling_data.h
  * \brief
  */
-#ifndef _BN3D_TRAINING_REDUCE_TILING_DATA_H_
-#define _BN3D_TRAINING_REDUCE_TILING_DATA_H_
+// 保护宏不以下划线开头：以 _ 接大写字母的标识符是 C++ 标准保留给实现的，
+// 与本算子 op_graph/bn3d_training_reduce_proto.h 的命名口径保持一致。
+#ifndef OPS_NORM_BN3D_TRAINING_REDUCE_TILING_DATA_H_
+#define OPS_NORM_BN3D_TRAINING_REDUCE_TILING_DATA_H_
 
 // DENSE_CHANNEL 路线 TilingData（两条 Kernel 分支共用）。
 //
@@ -60,4 +62,4 @@ struct BN3DTrainingReduceDenseChannelTilingData {
     uint64_t foldPasses;  // 两两折叠的趟数 = log2(numAccSlots)
 };
 
-#endif // _BN3D_TRAINING_REDUCE_TILING_DATA_H_
+#endif // OPS_NORM_BN3D_TRAINING_REDUCE_TILING_DATA_H_
