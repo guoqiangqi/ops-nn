@@ -36,11 +36,11 @@ extern "C" __global__ __aicore__ void ctc_loss_v2_grad(GM_ADDR grad_out, GM_ADDR
         op.Process();
     }
 
-    if (TILING_KEY_IS(TILING_KEY_INT64)) {
-        GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
-        CTCLossV2GradNS::CTCLossV2Grad<DTYPE_GRAD, DTYPE_TARGETS, int64_t> op;
-        op.Init(grad_out, log_probs, targets, input_lengths, target_lengths, neg_log_likelihood, log_alpha, grad,
-                workspace, &tilingData);
-        op.Process();
-    }
+    // if (TILING_KEY_IS(TILING_KEY_INT64)) {
+    //     GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
+    //     CTCLossV2GradNS::CTCLossV2Grad<DTYPE_GRAD, DTYPE_TARGETS, int64_t> op;
+    //     op.Init(grad_out, log_probs, targets, input_lengths, target_lengths, neg_log_likelihood, log_alpha, grad,
+    //             workspace, &tilingData);
+    //     op.Process();
+    // }
 }
