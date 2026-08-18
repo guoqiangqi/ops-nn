@@ -21,6 +21,7 @@ fp16 输入升 fp32 计算（对齐 kernel fp32 累加器）；无单一 torch A
 用 torch 原生小算子链式拼接作独立参考实现。
 """
 
+import logging
 import torch
 
 __spec__ = {"act_ulq_clamp_min_grad": "ActUlqClampMinGradTestSpec"}
@@ -52,7 +53,15 @@ def _compute(y_grad, clamp_min_mask, x_clamped_loss):
 
 def act_ulq_clamp_min_grad_golden(y_grad, clamp_min_mask, x_clamped_loss, **kwargs):
     del kwargs
-    return _compute(y_grad, clamp_min_mask, x_clamped_loss)
+    try:
+        return _compute(y_grad, clamp_min_mask, x_clamped_loss)
+    except Exception as e:
+        logging.error(
+            "act_ulq_clamp_min_grad golden computation failed: %s: %s",
+            type(e).__name__,
+            e,
+        )
+        raise
 
 
 class _TorchActUlqClampMinGrad:
