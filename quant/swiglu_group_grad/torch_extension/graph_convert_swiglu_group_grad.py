@@ -39,8 +39,8 @@ if _TORCHAIR_AVAILABLE:
     ):
         if (weight is None) != (y_origin is None):
             raise RuntimeError("weight and y_origin must be provided together")
-        if not clamp_limit >= 0.0:
-            raise RuntimeError("clamp_limit must be >= 0.0")
+        if clamp_limit != -1.0 and not clamp_limit > 0.0:
+            raise RuntimeError("clamp_limit must be -1.0 (no clamp) or > 0.0")
 
         inputs = {"grad_y": grad_output, "x": x}
         if weight is not None:
