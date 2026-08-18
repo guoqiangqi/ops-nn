@@ -20,7 +20,7 @@ namespace optiling {
 namespace matmul_v3_advanced {
 class MatMulV3ToMulTiling : public MatMulV3BaseTiling {
 public:
-    MatMulV3ToMulTiling(gert::TilingContext* context, MatMulTilingCfg& cfg) : MatMulV3BaseTiling(context, cfg){};
+    MatMulV3ToMulTiling(gert::TilingContext* context, MatMulTilingCfg& cfg) : MatMulV3BaseTiling(context, cfg) {};
 
     ~MatMulV3ToMulTiling() override = default;
 
@@ -34,9 +34,9 @@ protected:
     ge::graphStatus GetTilingData(TilingResult& tiling) const override;
 
 private:
-    static constexpr uint64_t BASE_MN = 128;
+    static constexpr uint64_t BASE_MN = 256;
     static constexpr uint64_t BASE_K = 128;
-    static constexpr uint64_t ALIGN_NUM = 8;
+    static constexpr uint64_t ALIGN_NUM = 16;
 };
 } // namespace matmul_v3_advanced
 } // namespace optiling
