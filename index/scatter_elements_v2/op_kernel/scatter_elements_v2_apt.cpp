@@ -14,6 +14,7 @@
  */
 #include "arch35/scatter_elements.h"
 #include "arch35/scatter_elements_deterministic.h"
+#include "arch35/scatter_elements_with_sorted.h"
 
 using namespace ScatterElements;
 
@@ -31,6 +32,11 @@ using namespace ScatterElements;
 #define SCAC_ELE_UINT32_IDX32_REDU_ADD_BF16 1000127
 #define SCAC_ELE_UINT32_IDX32_REDU_ADD_INT64 1000109
 #define SCAC_ELE_UINT32_IDX32_REDU_ADD_BOOL 1000112
+
+// WithSorted：ADD 确定性精简路径（方案A+tilingKey 前缀 +1e6；仅 FP16/FP32/BF16）
+#define SCAC_ELE_UINT32_IDX32_REDU_ADD_FP32_WS 2000100
+#define SCAC_ELE_UINT32_IDX32_REDU_ADD_FP16_WS 2000101
+#define SCAC_ELE_UINT32_IDX32_REDU_ADD_BF16_WS 2000127
 
 #define SCAC_ELE_UINT32_IDX32_REDU_MUL_FP32 1000200
 #define SCAC_ELE_UINT32_IDX32_REDU_MUL_FP16 1000201
@@ -56,6 +62,10 @@ using namespace ScatterElements;
 #define SCAC_ELE_UINT32_IDX64_REDU_ADD_INT64 1001109
 #define SCAC_ELE_UINT32_IDX64_REDU_ADD_BOOL 1001112
 
+#define SCAC_ELE_UINT32_IDX64_REDU_ADD_FP32_WS 2001100
+#define SCAC_ELE_UINT32_IDX64_REDU_ADD_FP16_WS 2001101
+#define SCAC_ELE_UINT32_IDX64_REDU_ADD_BF16_WS 2001127
+
 #define SCAC_ELE_UINT32_IDX64_REDU_MUL_FP32 1001200
 #define SCAC_ELE_UINT32_IDX64_REDU_MUL_FP16 1001201
 #define SCAC_ELE_UINT32_IDX64_REDU_MUL_INT8 1001202
@@ -80,6 +90,10 @@ using namespace ScatterElements;
 #define SCAC_ELE_UINT64_IDX32_REDU_ADD_INT64 1010109
 #define SCAC_ELE_UINT64_IDX32_REDU_ADD_BOOL 1010112
 
+#define SCAC_ELE_UINT64_IDX32_REDU_ADD_FP32_WS 2010100
+#define SCAC_ELE_UINT64_IDX32_REDU_ADD_FP16_WS 2010101
+#define SCAC_ELE_UINT64_IDX32_REDU_ADD_BF16_WS 2010127
+
 #define SCAC_ELE_UINT64_IDX32_REDU_MUL_FP32 1010200
 #define SCAC_ELE_UINT64_IDX32_REDU_MUL_FP16 1010201
 #define SCAC_ELE_UINT64_IDX32_REDU_MUL_INT8 1010202
@@ -103,6 +117,10 @@ using namespace ScatterElements;
 #define SCAC_ELE_UINT64_IDX64_REDU_ADD_BF16 1011127
 #define SCAC_ELE_UINT64_IDX64_REDU_ADD_INT64 1011109
 #define SCAC_ELE_UINT64_IDX64_REDU_ADD_BOOL 1011112
+
+#define SCAC_ELE_UINT64_IDX64_REDU_ADD_FP32_WS 2011100
+#define SCAC_ELE_UINT64_IDX64_REDU_ADD_FP16_WS 2011101
+#define SCAC_ELE_UINT64_IDX64_REDU_ADD_BF16_WS 2011127
 
 #define SCAC_ELE_UINT64_IDX64_REDU_MUL_FP32 1011200
 #define SCAC_ELE_UINT64_IDX64_REDU_MUL_FP16 1011201
@@ -352,8 +370,23 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     TILING_KEY_IS(SCAC_ELE_UINT32_IDX32_REDU_MUL_FP32);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_ADD_FP32);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_MUL_FP32);
+    TILING_KEY_IS(SCAC_ELE_UINT32_IDX32_REDU_ADD_FP32_WS);
+    TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_ADD_FP32_WS);
 
-#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_ADD_FP32
+#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_ADD_FP32_WS
+    // WithSorted：确定性 add + 方案A（无 isDeterministic 运行期判据，key 前缀保证）
+    {
+        KernelScatterElementsWithSorted<float, int32_t> op(&tilingData, &pipe);
+        op.Init(var, indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX32_REDU_ADD_FP32_WS
+    {
+        KernelScatterElementsWithSorted<float, int32_t> op(&tilingData, &pipe);
+        op.Init(var, indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_ADD_FP32
     if (tilingData.isDeterministic) {
         KernelScatterElementsDeterm<float, int32_t, uint32_t, REDU_ADD, 1> op(&tilingData, &pipe);
         op.Init(var, indices, updates, output);
@@ -389,8 +422,22 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     TILING_KEY_IS(SCAC_ELE_UINT32_IDX64_REDU_MUL_FP32);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_ADD_FP32);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_MUL_FP32);
+    TILING_KEY_IS(SCAC_ELE_UINT32_IDX64_REDU_ADD_FP32_WS);
+    TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_ADD_FP32_WS);
 
-#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_ADD_FP32
+#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_ADD_FP32_WS
+    {
+        KernelScatterElementsWithSorted<float, int64_t> op(&tilingData, &pipe);
+        op.Init(var, indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX64_REDU_ADD_FP32_WS
+    {
+        KernelScatterElementsWithSorted<float, int64_t> op(&tilingData, &pipe);
+        op.Init(var, indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_ADD_FP32
     if (tilingData.isDeterministic) {
         KernelScatterElementsDeterm<float, int64_t, uint32_t, REDU_ADD, 1> op(&tilingData, &pipe);
         op.Init(var, indices, updates, output);
@@ -426,8 +473,22 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     TILING_KEY_IS(SCAC_ELE_UINT32_IDX32_REDU_MUL_FP16);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_ADD_FP16);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_MUL_FP16);
+    TILING_KEY_IS(SCAC_ELE_UINT32_IDX32_REDU_ADD_FP16_WS);
+    TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_ADD_FP16_WS);
 
-#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_ADD_FP16
+#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_ADD_FP16_WS
+    {
+        KernelScatterElementsWithSorted<half, int32_t> op(&tilingData, &pipe);
+        op.Init(var, indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX32_REDU_ADD_FP16_WS
+    {
+        KernelScatterElementsWithSorted<half, int32_t> op(&tilingData, &pipe);
+        op.Init(var, indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_ADD_FP16
     if (tilingData.isDeterministic) {
         KernelScatterElementsDeterm<half, int32_t, uint32_t, REDU_ADD, 1> op(&tilingData, &pipe);
         op.Init(var, indices, updates, output);
@@ -463,8 +524,22 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     TILING_KEY_IS(SCAC_ELE_UINT32_IDX64_REDU_MUL_FP16);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_ADD_FP16);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_MUL_FP16);
+    TILING_KEY_IS(SCAC_ELE_UINT32_IDX64_REDU_ADD_FP16_WS);
+    TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_ADD_FP16_WS);
 
-#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_ADD_FP16
+#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_ADD_FP16_WS
+    {
+        KernelScatterElementsWithSorted<half, int64_t> op(&tilingData, &pipe);
+        op.Init(var, indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX64_REDU_ADD_FP16_WS
+    {
+        KernelScatterElementsWithSorted<half, int64_t> op(&tilingData, &pipe);
+        op.Init(var, indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_ADD_FP16
     if (tilingData.isDeterministic) {
         KernelScatterElementsDeterm<half, int64_t, uint32_t, REDU_ADD, 1> op(&tilingData, &pipe);
         op.Init(var, indices, updates, output);
@@ -500,8 +575,22 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     TILING_KEY_IS(SCAC_ELE_UINT32_IDX32_REDU_MUL_BF16);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_ADD_BF16);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_MUL_BF16);
+    TILING_KEY_IS(SCAC_ELE_UINT32_IDX32_REDU_ADD_BF16_WS);
+    TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_ADD_BF16_WS);
 
-#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_ADD_BF16
+#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_ADD_BF16_WS
+    {
+        KernelScatterElementsWithSorted<bfloat16_t, int32_t> op(&tilingData, &pipe);
+        op.Init(var, indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX32_REDU_ADD_BF16_WS
+    {
+        KernelScatterElementsWithSorted<bfloat16_t, int32_t> op(&tilingData, &pipe);
+        op.Init(var, indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_ADD_BF16
     if (tilingData.isDeterministic) {
         KernelScatterElementsDeterm<bfloat16_t, int32_t, uint32_t, REDU_ADD, 1> op(&tilingData, &pipe);
         op.Init(var, indices, updates, output);
@@ -537,8 +626,22 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     TILING_KEY_IS(SCAC_ELE_UINT32_IDX64_REDU_MUL_BF16);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_ADD_BF16);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_MUL_BF16);
+    TILING_KEY_IS(SCAC_ELE_UINT32_IDX64_REDU_ADD_BF16_WS);
+    TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_ADD_BF16_WS);
 
-#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_ADD_BF16
+#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_ADD_BF16_WS
+    {
+        KernelScatterElementsWithSorted<bfloat16_t, int64_t> op(&tilingData, &pipe);
+        op.Init(var, indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX64_REDU_ADD_BF16_WS
+    {
+        KernelScatterElementsWithSorted<bfloat16_t, int64_t> op(&tilingData, &pipe);
+        op.Init(var, indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_ADD_BF16
     if (tilingData.isDeterministic) {
         KernelScatterElementsDeterm<bfloat16_t, int64_t, uint32_t, REDU_ADD, 1> op(&tilingData, &pipe);
         op.Init(var, indices, updates, output);

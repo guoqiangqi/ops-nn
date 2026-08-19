@@ -25,6 +25,9 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "util/math_util.h"
 
+// SortLib host 公开 API（SortTilingCompute / SortParams / SortTilingResult）
+#include "sort_lib_tiling.h"
+
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
 constexpr int16_t TILING_ARRAY_LEN = 7;
@@ -52,6 +55,23 @@ TILING_DATA_FIELD_DEF(int64_t, isDeterministic);
 TILING_DATA_FIELD_DEF(int16_t, rank);
 TILING_DATA_FIELD_DEF(int16_t, dim);
 TILING_DATA_FIELD_DEF(uint32_t, sortSharedBufSize);
+// === WithSorted (确定性按索引总数切核) 新增字段 ===
+TILING_DATA_FIELD_DEF(int64_t, indicesTotalNum);   // 索引总数 N（SortInvoke 需要）
+TILING_DATA_FIELD_DEF(int64_t, keySize);           // Sort key 字节宽 2/4/8
+TILING_DATA_FIELD_DEF(int32_t, shapeMode);         // 0=SAME, 1=SUBSET（indices.size<=updates.size 判得）
+TILING_DATA_FIELD_DEF(int32_t, dimNormalized);     // 归一化 scatter 轴（对齐 dim_）
+TILING_DATA_FIELD_DEF(int64_t, varAxisDim);        // data 在 scatter 轴的尺寸（index 负值归一化/clamp 界）
+// SortLib 分块参数（见 sort_lib_tiling.h SortParams）
+TILING_DATA_FIELD_DEF(uint32_t, numTileData);
+TILING_DATA_FIELD_DEF(uint32_t, tileCount);
+TILING_DATA_FIELD_DEF(uint32_t, activeCores);
+TILING_DATA_FIELD_DEF(uint32_t, tmpUbSize);
+TILING_DATA_FIELD_DEF(uint32_t, isSingleCore);
+// GM workspace 偏移（5 段线性布局，host GetWorkspaceSize 与 kernel Init 严格对应）
+TILING_DATA_FIELD_DEF(uint64_t, wsLinearIdxOff);
+TILING_DATA_FIELD_DEF(uint64_t, wsSortedOff);
+TILING_DATA_FIELD_DEF(uint64_t, wsPermOff);
+TILING_DATA_FIELD_DEF(uint64_t, wsSrcPosOff);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2, ScatterElementsV2AscTilingData)
@@ -108,6 +128,24 @@ private:
     uint64_t typeSize_ = 0;
     uint64_t tilingKey_ = 0;
     uint32_t sortSharedBufSize_ = 0;
+    // === WithSorted host 侧内部状态 ===
+    bool useIndexNumSplit_ = false;      // 方案A判定：按索引总数切核核数 > A轴切核核数
+    int32_t shapeMode_ = 0;              // 0=SAME, 1=SUBSET
+    ge::DataType keyDtype_ = ge::DT_UNDEFINED;  // Sort key dtype
+    int32_t countMode_ = 0;              // 0=uint32, 1=int64 计数
+    int64_t indicesTotalNum_ = 0;        // 索引总数（WithSorted 切核依据）
+    std::vector<uint64_t> dataShapeVec_;      // 原始 data 各维大小（SUBSET/size 判定用）
+    std::vector<uint64_t> indicesShapeVec_;   // 原始 indices 各维大小
+    std::vector<uint64_t> updatesShapeVec_;   // 原始 updates 各维大小
+    int64_t keySize_ = 0;                     // Sort key 字节宽 2/4/8
+    int64_t varAxisDim_ = 0;                  // data 在 scatter 轴的尺寸（WithSorted 归一化界）
+    int64_t multiSortWsBytes_ = 0;            // SortLib workspaceBytes（单核=0）
+    uint64_t wsLinearIdxOff_ = 0;
+    uint64_t wsSortedOff_ = 0;
+    uint64_t wsPermOff_ = 0;
+    uint64_t wsSrcPosOff_ = 0;
+    uint64_t wsUserSize_ = 0;             // WithSorted userWs 总字节（GetWorkspaceSize 叠加）
+    SortLib::SortTilingResult sortR_;         // SortLib tiling 结果缓存（供 GetWorkspaceSize/PostTiling 读）
     std::vector<uint64_t> dataCurSize_;
     std::vector<uint64_t> indicesCurSize_;
     std::vector<uint64_t> updatesCurSize_;
