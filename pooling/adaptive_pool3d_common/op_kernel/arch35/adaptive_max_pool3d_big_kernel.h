@@ -19,6 +19,7 @@
 
 namespace AdaptivePool3d {
 using namespace AscendC;
+using namespace AdaptivePoolOp;
 
 template <typename T, typename U>
 __aicore__ inline void StoreOneValue(const __local_mem__ void* dstAddr, Reg::RegTensor<U>& srcReg,
@@ -321,8 +322,8 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ComputeMax(LocalTe
     curOffset = curOffset - this->curNc_ * this->inDHW_;
     TINDEX inHW = this->inHW_;
     TINDEX wInDim = this->tilingData_.wInDim;
-    TINDEX alignHW = this->AlignHW;
-    TINDEX alignW = this->AlignW;
+    TINDEX alignHW = this->alignHW_;
+    TINDEX alignW = this->alignW_;
 
     __VEC_SCOPE__
     {
@@ -371,7 +372,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ComputeMax(LocalTe
 template <typename T, typename TINDEX>
 __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ComputeSplitD(int64_t curIdx)
 {
-    int64_t dFactor = this->tilingData_.maxCount / this->AlignHW;
+    int64_t dFactor = this->tilingData_.maxCount / this->alignHW_;
     int64_t dLoops = ops::CeilDiv(this->curkD_, dFactor);
     int64_t dTail = this->curkD_ - (dLoops - DIGHT1) * dFactor;
     int64_t inputOffset = this->curInOffset_;
@@ -380,9 +381,9 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ComputeSplitD(int6
         AdaptivePool3dBigKernel<T>::CopyIn(inputOffset, this->curkW_, this->curkH_, curDFactor, this->minValue_);
         LocalTensor<T> xLocal = this->inputQue_.template DeQue<T>();
         if constexpr (IsSameType<T, half>::value) {
-            ComputeMax<SPLIT_D, half, int16_t>(xLocal, curIdx, this->AlignHW * curDFactor, inputOffset);
+            ComputeMax<SPLIT_D, half, int16_t>(xLocal, curIdx, this->alignHW_ * curDFactor, inputOffset);
         } else {
-            ComputeMax<SPLIT_D, float, int32_t>(xLocal, curIdx, this->AlignHW * curDFactor, inputOffset);
+            ComputeMax<SPLIT_D, float, int32_t>(xLocal, curIdx, this->alignHW_ * curDFactor, inputOffset);
         }
         inputOffset += curDFactor * this->inHW_;
         this->inputQue_.template FreeTensor<T>(xLocal);
@@ -392,7 +393,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ComputeSplitD(int6
 template <typename T, typename TINDEX>
 __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ComputeSplitH(int64_t curIdx)
 {
-    int64_t hFactor = this->tilingData_.maxCount / this->AlignW;
+    int64_t hFactor = this->tilingData_.maxCount / this->alignW_;
     int64_t hLoops = ops::CeilDiv(this->curkH_, hFactor);
     int64_t hTail = this->curkH_ - (hLoops - DIGHT1) * hFactor;
     for (int64_t dLoop = 0; dLoop < this->curkD_; dLoop++) {
@@ -402,9 +403,9 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::ComputeSplitH(int6
             AdaptivePool3dBigKernel<T>::CopyIn(inputOffset, this->curkW_, curHFactor, DIGHT1, this->minValue_);
             LocalTensor<T> xLocal = this->inputQue_.template DeQue<T>();
             if constexpr (IsSameType<T, half>::value) {
-                ComputeMax<SPLIT_H, half, int16_t>(xLocal, curIdx, this->AlignW * curHFactor, inputOffset);
+                ComputeMax<SPLIT_H, half, int16_t>(xLocal, curIdx, this->alignW_ * curHFactor, inputOffset);
             } else {
-                ComputeMax<SPLIT_H, float, int32_t>(xLocal, curIdx, this->AlignW * curHFactor, inputOffset);
+                ComputeMax<SPLIT_H, float, int32_t>(xLocal, curIdx, this->alignW_ * curHFactor, inputOffset);
             }
             inputOffset += hFactor * this->tilingData_.wInDim;
             this->inputQue_.template FreeTensor<T>(xLocal);
@@ -444,9 +445,9 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::NoSplitProcess(int
     AdaptivePool3dBigKernel<T>::CopyIn(this->curInOffset_, this->curkW_, this->curkH_, this->curkD_, this->minValue_);
     LocalTensor<T> xLocal = this->inputQue_.template DeQue<T>();
     if constexpr (IsSameType<T, half>::value) {
-        ComputeMax<NO_SPLIT, half, int16_t>(xLocal, curIdx, this->AlignDHW, this->curInOffset_);
+        ComputeMax<NO_SPLIT, half, int16_t>(xLocal, curIdx, this->alignDHW_, this->curInOffset_);
     } else {
-        ComputeMax<NO_SPLIT, float, int32_t>(xLocal, curIdx, this->AlignDHW, this->curInOffset_);
+        ComputeMax<NO_SPLIT, float, int32_t>(xLocal, curIdx, this->alignDHW_, this->curInOffset_);
     }
     this->inputQue_.template FreeTensor<T>(xLocal);
 }
@@ -454,9 +455,9 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::NoSplitProcess(int
 template <typename T, typename TINDEX>
 __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::SplitProcess(int64_t curIdx)
 {
-    if (this->AlignHW <= this->tilingData_.maxCount) {
+    if (this->alignHW_ <= this->tilingData_.maxCount) {
         ComputeSplitD(curIdx);
-    } else if (this->AlignW <= this->tilingData_.maxCount) {
+    } else if (this->alignW_ <= this->tilingData_.maxCount) {
         ComputeSplitH(curIdx);
     } else {
         ComputeSplitW(curIdx);
@@ -466,7 +467,7 @@ __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::SplitProcess(int64
 template <typename T, typename TINDEX>
 __aicore__ inline void AdaptiveMaxPool3dBigKernel<T, TINDEX>::BaseCompute(int64_t curIdx)
 {
-    if (this->AlignDHW <= this->tilingData_.maxCount) {
+    if (this->alignDHW_ <= this->tilingData_.maxCount) {
         NoSplitProcess(curIdx);
     } else {
         SplitProcess(curIdx);
