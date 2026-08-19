@@ -1,0 +1,132 @@
+/**
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file fused_conv2d_tiling.cpp
+ * \brief tiling + shape inference for the fused conv1+conv2 operator
+ */
+
+#include "../fused_conv2d_tiling.h"
+#include "register/op_def_registry.h"
+#include "tiling/platform/platform_ascendc.h"
+#include "tiling/tiling_api.h"
+
+namespace {
+// Mirrors op_kernel/arch35/fused_conv2d_geometry.h. The kernel's L1 residency
+// argument only closes for this shape, so tiling refuses everything else rather
+// than emitting a kernel launch that would read out of bounds.
+constexpr int64_t C0 = 16;
+constexpr int64_t CI = 64;
+constexpr int64_t HI = 288;
+constexpr int64_t WI = 112;
+constexpr int64_t COUT = 64;
+constexpr int64_t HO = 144;
+constexpr int64_t WO = 56;
+constexpr int64_t KSIZE = 576; // C1*3*3*C0
+constexpr int64_t HB = 6;
+constexpr int64_t NCHUNK = HO / HB; // 24
+constexpr int64_t M_OUT = HO * WO;  // 8064
+} // namespace
+
+namespace optiling {
+
+static ge::graphStatus TilingForFusedConv2D(gert::TilingContext* context)
+{
+    auto platform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    uint32_t aicNum = platform.GetCoreNumAic();
+    if (aicNum == 0) {
+        return ge::GRAPH_FAILED;
+    }
+
+    // x is a flat NC1HWC0 buffer: [C1*Hi*Wi, C0].
+    const gert::StorageShape* xShape = context->GetInputShape(0);
+    const gert::StorageShape* f1Shape = context->GetInputShape(1);
+    const gert::StorageShape* f2Shape = context->GetInputShape(3);
+    const gert::StorageShape* yShape = context->GetOutputShape(0);
+    if (xShape == nullptr || f1Shape == nullptr || f2Shape == nullptr || yShape == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+
+    auto dimOr = [](const gert::StorageShape* s, size_t i) -> int64_t {
+        return i < s->GetStorageShape().GetDimNum() ? s->GetStorageShape().GetDim(i) : -1;
+    };
+
+    // Refuse loudly. A fused operator that silently accepted a shape it cannot
+    // serve would produce wrong numbers, which is far worse than not running.
+    bool ok = dimOr(xShape, 0) == (CI / C0) * HI * WI && dimOr(xShape, 1) == C0 &&
+              dimOr(f1Shape, 0) == COUT && dimOr(f1Shape, 1) == KSIZE &&
+              dimOr(f2Shape, 0) == COUT && dimOr(f2Shape, 1) == KSIZE &&
+              dimOr(yShape, 0) == M_OUT && dimOr(yShape, 1) == COUT;
+    if (!ok) {
+        return ge::GRAPH_FAILED;
+    }
+
+    // One chunk is the indivisible unit of work; handing out ceil(24/cores)
+    // per core is what the kernel's cLo/cHi assume.
+    uint32_t blockDim = aicNum < NCHUNK ? aicNum : static_cast<uint32_t>(NCHUNK);
+    uint32_t chunksPerCore = static_cast<uint32_t>((NCHUNK + blockDim - 1) / blockDim);
+    // Trim cores that ceil() would leave with nothing to do.
+    blockDim = static_cast<uint32_t>((NCHUNK + chunksPerCore - 1) / chunksPerCore);
+
+    FusedConv2DTilingData tilingData;
+    tilingData.set_cin(static_cast<uint32_t>(CI));
+    tilingData.set_hin(static_cast<uint32_t>(HI));
+    tilingData.set_win(static_cast<uint32_t>(WI));
+    tilingData.set_cout1(static_cast<uint32_t>(COUT));
+    tilingData.set_cout2(static_cast<uint32_t>(COUT));
+    tilingData.set_ho2(static_cast<uint32_t>(HO));
+    tilingData.set_wo2(static_cast<uint32_t>(WO));
+    tilingData.set_chunkTotal(static_cast<uint32_t>(NCHUNK));
+    tilingData.set_chunksPerCore(chunksPerCore);
+    tilingData.set_blockDim(blockDim);
+
+    context->SetBlockDim(blockDim);
+    context->SetTilingKey(0);
+    tilingData.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
+    context->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
+
+    size_t* workspaces = context->GetWorkspaceSizes(1);
+    if (workspaces == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    workspaces[0] = static_cast<size_t>(16 * 1024 * 1024); // system workspace only
+
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus TilingPrepareForFusedConv2D(gert::TilingParseContext* context)
+{
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_OPTILING(FusedConv2D).Tiling(TilingForFusedConv2D).TilingParse<int>(TilingPrepareForFusedConv2D);
+} // namespace optiling
+
+namespace ops {
+static ge::graphStatus InferShapeForFusedConv2D(gert::InferShapeContext* context)
+{
+    gert::Shape* yShape = context->GetOutputShape(0);
+    if (yShape == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    yShape->SetDimNum(2);
+    yShape->SetDim(0, M_OUT);
+    yShape->SetDim(1, COUT);
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus InferDataTypeForFusedConv2D(gert::InferDataTypeContext* context)
+{
+    context->SetOutputDataType(0, ge::DT_FLOAT);
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(FusedConv2D).InferShape(InferShapeForFusedConv2D).InferDataType(InferDataTypeForFusedConv2D);
+} // namespace ops
