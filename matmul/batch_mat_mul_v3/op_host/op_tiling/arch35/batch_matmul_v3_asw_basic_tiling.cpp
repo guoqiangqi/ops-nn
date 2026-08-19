@@ -58,6 +58,7 @@ bool BatchMatMulV3AswBasicTiling::IsCapable()
 
 ge::graphStatus BatchMatMulV3AswBasicTiling::DoOpTiling()
 {
+    OP_LOGI(args_.opName, "DoOpTiling in %s", __FILE__);
     MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
 
     MatMulV3TilingHelper::GetRebalanceBlock(compileInfo_, args_, runInfo_, context_);

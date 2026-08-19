@@ -264,6 +264,7 @@ uint64_t BatchMatMulV3IterBatchBroadcastBasicApiTiling::GetNumBlocks() const { r
 
 ge::graphStatus BatchMatMulV3IterBatchBroadcastBasicApiTiling::DoOpTiling()
 {
+    OP_LOGI(args_.opName, "DoOpTiling in %s", __FILE__);
     runInfo_.iterBatchL1 = iterBatchL1_;
     runInfo_.iterBatchL0 = std::max(std::min({iterBatchL0A_, iterBatchL0B_, iterBatchL0C_, iterBatchL1_}), 1UL);
     runInfo_.bmmRunInfo.broadcastAxisA = broadcastAxisA_;

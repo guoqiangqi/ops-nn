@@ -52,6 +52,7 @@ ge::graphStatus BatchMatMulV3Tiling::ValidateBias()
 // ====== Phase 8-1: ExtractMatrixBatchInfo ======
 ge::graphStatus BatchMatMulV3Tiling::ExtractMatrixBatchInfo()
 {
+    OP_LOGI(args_.opName, "ExtractMatrixBatchInfo in %s", __FILE__);
     auto aShape = context_->GetInputShape(0)->GetOriginShape();
     auto bShape = context_->GetInputShape(1)->GetOriginShape();
     auto cShape = context_->GetOutputShape(0)->GetOriginShape();
