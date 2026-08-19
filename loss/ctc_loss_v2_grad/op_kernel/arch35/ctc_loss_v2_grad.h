@@ -130,6 +130,7 @@ __aicore__ inline void CTCLossV2Grad<T, DataType, ThreadType>::Init(GM_ADDR grad
     tempGradGm.SetGlobalBuffer((__gm__ float*)(workspace) + batchSize * maxInputLength * alphaLength,
                                batchSize * maxInputLength * symbolSet);
     blockInx = GetBlockIdx();
+    SyncAll();
     InitGlobalGm();
     SyncAll();
 }
