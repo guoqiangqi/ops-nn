@@ -162,41 +162,44 @@ ge::graphStatus AvgPool3DGradTilingBase::CheckAttrVal()
     return ge::GRAPH_SUCCESS;
 }
 
-static void SetBatchChannelInfo(const ge::Format format, const int32_t* shapeValue, int32_t shapeDim,
-                                AvgPool3DCommon& commInfo, AvgPool3DGradInputInfo& inputData)
+// Dimension mapping for channel-first size lists (orig_input_shape values and the declared
+// output shape). The aclnn/eager/graph feeders all construct these lists in channel-first
+// order regardless of the data_format attr:
+//   4D: [C, D, H, W]  ;  5D: [N, C, D, H, W]
+// so D/H/W sit at the trailing three entries (same convention as the legacy tiling).
+static void SetSizeListDims(const int32_t shapeDim, AvgPool3DCommon& sizeDims)
+{
+    if (shapeDim == NCDHW_DIMS_) {
+        sizeDims.nDim = 0;
+        sizeDims.cDim = 1;
+        sizeDims.dDim = 2;
+        sizeDims.hDim = 3;
+        sizeDims.wDim = 4;
+    } else {
+        sizeDims.cDim = CDHW_C_DIM;
+        sizeDims.dDim = CDHW_D_DIM;
+        sizeDims.hDim = CDHW_H_DIM;
+        sizeDims.wDim = CDHW_W_DIM;
+    }
+}
+
+// Dimension mapping for the grads storage shape, resolved by the grads' own rank and the
+// runtime data_format (the grads tensor is physically arranged in that layout).
+static void SetGradDims(const ge::Format format, const int64_t gradDimNum, AvgPool3DCommon& gradDims)
 {
     if (format == ge::Format::FORMAT_NCDHW) {
-        if (shapeDim == NCDHW_DIMS_) {
-            commInfo.nDim = 0;
-            commInfo.cDim = 1;
-            commInfo.dDim = 2;
-            commInfo.hDim = 3;
-            commInfo.wDim = 4;
-            inputData.batches = shapeValue[commInfo.nDim] * shapeValue[commInfo.cDim];
-        } else {
-            commInfo.cDim = CDHW_C_DIM;
-            commInfo.dDim = CDHW_D_DIM;
-            commInfo.hDim = CDHW_H_DIM;
-            commInfo.wDim = CDHW_W_DIM;
-            inputData.batches = shapeValue[commInfo.cDim];
-        }
-        inputData.channels = ONE;
-    } else { // NDHWC
-        if (shapeDim == NCDHW_DIMS_) {
-            commInfo.nDim = 0;
-            commInfo.dDim = 1;
-            commInfo.hDim = 2;
-            commInfo.wDim = 3;
-            commInfo.cDim = 4;
-            inputData.batches = shapeValue[commInfo.nDim];
-        } else {
-            commInfo.dDim = DHWC_D_DIM;
-            commInfo.hDim = DHWC_H_DIM;
-            commInfo.wDim = DHWC_W_DIM;
-            commInfo.cDim = DHWC_C_DIM;
-            inputData.batches = ONE;
-        }
-        inputData.channels = shapeValue[commInfo.cDim];
+        SetSizeListDims(static_cast<int32_t>(gradDimNum), gradDims);
+    } else if (gradDimNum == NCDHW_DIMS_) { // NDHWC 5D: [N, D, H, W, C]
+        gradDims.nDim = 0;
+        gradDims.dDim = 1;
+        gradDims.hDim = 2;
+        gradDims.wDim = 3;
+        gradDims.cDim = 4;
+    } else { // NDHWC 4D: [D, H, W, C]
+        gradDims.dDim = DHWC_D_DIM;
+        gradDims.hDim = DHWC_H_DIM;
+        gradDims.wDim = DHWC_W_DIM;
+        gradDims.cDim = DHWC_C_DIM;
     }
 }
 
@@ -213,20 +216,42 @@ ge::graphStatus AvgPool3DGradTilingBase::SetInputParams()
     auto gradShape = context_->GetInputShape(GRAD_INDEX)->GetStorageShape();
     auto outShape = context_->GetOutputShape(OUTPUT_INDEX)->GetStorageShape();
 
-    AvgPool3DCommon commInfo;
-    SetBatchChannelInfo(inputData.inputFormat, shapeValue, shapeDim, commInfo, inputData);
+    // orig_input_shape / output both carry the channel-first size list
+    // (4D [C,D,H,W], 5D [N,C,D,H,W]), so their D/H/W are the trailing three entries.
+    AvgPool3DCommon sizeDims;
+    SetSizeListDims(shapeDim, sizeDims);
+    AvgPool3DCommon outDims;
+    SetSizeListDims(static_cast<int32_t>(outShape.GetDimNum()), outDims);
 
-    inputData.inputShape = {shapeValue[commInfo.dDim], shapeValue[commInfo.hDim], shapeValue[commInfo.wDim]};
-    inputData.gradShape = {gradShape.GetDim(commInfo.dDim), gradShape.GetDim(commInfo.hDim),
-                           gradShape.GetDim(commInfo.wDim)};
-    inputData.outShape = {outShape.GetDim(commInfo.dDim), outShape.GetDim(commInfo.hDim),
-                          outShape.GetDim(commInfo.wDim)};
+    // The grads storage shape follows the runtime data_format for its own rank, so it may
+    // have a different rank than the size list (e.g. 4D input vs 5D NDHWC transposed grads).
+    AvgPool3DCommon gradDims;
+    SetGradDims(inputData.inputFormat, gradShape.GetDimNum(), gradDims);
 
-    if (shapeValue[commInfo.cDim] != outShape.GetDim(commInfo.cDim) ||
-        shapeValue[commInfo.dDim] != outShape.GetDim(commInfo.dDim) ||
-        shapeValue[commInfo.hDim] != outShape.GetDim(commInfo.hDim) ||
-        shapeValue[commInfo.wDim] != outShape.GetDim(commInfo.wDim) ||
-        (shapeDim == NCDHW_DIMS_ && shapeValue[commInfo.nDim] != outShape.GetDim(commInfo.nDim))) {
+    const bool is5d = (shapeDim == NCDHW_DIMS_);
+    if (inputData.inputFormat == ge::Format::FORMAT_NCDHW) {
+        inputData.batches = is5d ? shapeValue[sizeDims.nDim] * shapeValue[sizeDims.cDim] : shapeValue[sizeDims.cDim];
+        inputData.channels = ONE;
+    } else {
+        // NDHWC: N comes from the size list, C from the grads' trailing channel element.
+        inputData.batches = is5d ? shapeValue[sizeDims.nDim] : ONE;
+        inputData.channels = gradShape.GetDim(gradShape.GetDimNum() - 1);
+    }
+
+    inputData.inputShape = {shapeValue[sizeDims.dDim], shapeValue[sizeDims.hDim], shapeValue[sizeDims.wDim]};
+    inputData.gradShape = {gradShape.GetDim(gradDims.dDim), gradShape.GetDim(gradDims.hDim),
+                           gradShape.GetDim(gradDims.wDim)};
+    inputData.outShape = {outShape.GetDim(outDims.dDim), outShape.GetDim(outDims.hDim),
+                          outShape.GetDim(outDims.wDim)};
+
+    // orig_input_shape values must equal the declared output shape dimension by dimension
+    // (both are channel-first size lists; 4D has no batch axis).
+    const bool outIs5d = (outShape.GetDimNum() == NCDHW_DIMS_);
+    if (shapeValue[sizeDims.cDim] != outShape.GetDim(outDims.cDim) ||
+        shapeValue[sizeDims.dDim] != outShape.GetDim(outDims.dDim) ||
+        shapeValue[sizeDims.hDim] != outShape.GetDim(outDims.hDim) ||
+        shapeValue[sizeDims.wDim] != outShape.GetDim(outDims.wDim) ||
+        (is5d && outIs5d && shapeValue[sizeDims.nDim] != outShape.GetDim(outDims.nDim))) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "orig_input_shape and output",
                                                "shape mismatch",
                                                "orig_input_shape should be the same as output shape");
