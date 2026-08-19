@@ -9,17 +9,17 @@
  */
 /*!
  * \file nonzero.cpp
- * \brief NonZero kernel entry — dtype decided by compile-time DTYPE_X (fp32/fp16/bf16/int32)
+ * \brief NonZero kernel entry — dtype decided by compile-time D_T_X (fp32/fp16/bf16/int32)
  */
 #include "nonzero.h"
 
-template <uint32_t schMode>
+template <typename D_T_X>
 __global__ __aicore__ void nonzero(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(NonzeroTilingData);
     GET_TILING_DATA_WITH_STRUCT(NonzeroTilingData, tilingData, tiling);
 
-    NsNonzero::Nonzero<DTYPE_X> op;
+    NsNonzero::Nonzero<D_T_X> op;
     op.Init(x, workspace, y, &tilingData);
     op.Process();
 }

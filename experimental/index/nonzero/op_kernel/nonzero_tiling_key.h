@@ -17,10 +17,15 @@
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
-#define NONZERO_SCH_MODE_0 0
-
-ASCENDC_TPL_ARGS_DECL(Nonzero, ASCENDC_TPL_UINT_DECL(schMode, 1, ASCENDC_TPL_UI_LIST, NONZERO_SCH_MODE_0));
-
-ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST, NONZERO_SCH_MODE_0)));
+// Tiling key is composed of the supported input data types (layout is fixed to ND).
+// Each supported dtype gets its own template instantiation; the framework picks the
+// matching key from the runtime input dtype (see ASCENDC_TPL_SEL_PARAM in host tiling).
+ASCENDC_TPL_ARGS_DECL(Nonzero,
+                      ASCENDC_TPL_DATATYPE_DECL(D_T_X, C_DT_FLOAT, C_DT_FLOAT16, C_DT_BF16, C_DT_INT32,
+                                                ASCENDC_TPL_INPUT(0)));
+ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_FLOAT)),
+                ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_FLOAT16)),
+                ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_BF16)),
+                ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_INT32)), );
 
 #endif

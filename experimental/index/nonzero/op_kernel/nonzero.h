@@ -12,8 +12,9 @@
  * \brief NonZero AscendC kernel — scalar GM reads with batched output
  *
  * Algorithm:
- *   - dtype is compile-time DTYPE_X (fp32/fp16/bf16/int32); fp32/fp16/int32 compare via float cast,
- *     bf16 via vector Cast->float + CompareScalar (scalar bf16 comparison is unselectable on the backend)
+ *   - dtype is compile-time D_T_X (fp32/fp16/bf16/int32, via the dtype-composed tiling key);
+ *     fp32/fp16/int32 compare via float cast, bf16 via vector Cast->float + CompareScalar
+ *     (scalar bf16 comparison is unselectable on the backend)
  *   - Scalar GlobalTensor::GetValue for each element (bypasses TQue VECIN issues)
  *   - Batch 2 index pairs (4 int64s = 32 bytes) per output flush for 32B alignment
  *   - Workspace: WS_PER_CORE=8 int32s per core, first element = local non-zero count

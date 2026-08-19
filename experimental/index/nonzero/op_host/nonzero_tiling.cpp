@@ -11,6 +11,8 @@
  * \file nonzero_tiling.cpp
  * \brief NonZero tiling — computes rowsPerCore and workspace size
  */
+#include <set>
+
 #include "log/log.h"
 #include "util/math_util.h"
 #include "op_host/tiling_util.h"
@@ -21,6 +23,9 @@
 namespace optiling {
 
 constexpr int64_t WS_PER_CORE = 8; // 8 int32s per core workspace
+
+// Supported input data types (must match the tiling key DATATYPE_DECL list).
+static const std::set<ge::DataType> SUPPORTED_DTYPES = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT32};
 
 static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 {
@@ -34,12 +39,25 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+// Select the per-dtype template via the tiling key (must be called on every return path).
+static void SetTilingKey(gert::TilingContext* context, ge::DataType dataType)
+{
+    uint32_t dTypeX = static_cast<uint32_t>(dataType);
+    ASCENDC_TPL_SEL_PARAM(context, dTypeX);
+}
+
 static ge::graphStatus NonzeroTilingFunc(gert::TilingContext* context)
 {
     NonzeroTilingData* tiling = context->GetTilingData<NonzeroTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(NonzeroTilingData), 0, sizeof(NonzeroTilingData)) != EOK,
                 OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+
+    // ---------- 0. Input dtype (drives tiling key dispatch) ----------
+    auto inputDesc = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+    ge::DataType dataType = inputDesc->GetDataType();
+    OP_CHECK_IF(SUPPORTED_DTYPES.count(dataType) == 0, OP_LOGE(context, "unsupported input dtype"), return ge::GRAPH_FAILED);
 
     // ---------- 1. Platform ----------
     uint64_t ubSize;
@@ -74,7 +92,9 @@ static ge::graphStatus NonzeroTilingFunc(gert::TilingContext* context)
     tiling->rowsPerCore = rowsPerCore;
     tiling->rowStride = cols; // contiguous after reshape
 
-    // ---------- 5. Workspace / blockDim ----------
+    // ---------- 5. Tiling key / Workspace / blockDim ----------
+    // Set the per-dtype tiling key so the framework dispatches the matching kernel template.
+    SetTilingKey(context, dataType);
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
                 return ge::GRAPH_FAILED);
     context->SetBlockDim(usedCoreNum);
