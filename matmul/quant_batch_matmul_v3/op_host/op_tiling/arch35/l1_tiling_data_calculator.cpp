@@ -339,8 +339,20 @@ bool L1TilingDataCalculator::CalStepKs()
     if (l1TilingData_.stepKb_ > l1TilingData_.stepKa_) {
         l1TilingData_.stepKb_ = l1TilingData_.stepKb_ / l1TilingData_.stepKa_ * l1TilingData_.stepKa_;
     }
-    if (inputParams_.isPerBlock || inputParams_.isMxPerGroup) {
+    if (inputParams_.isPerBlock) {
         // Limit max stepK to 4 to avoid issue queue stalls.
+        const uint64_t limitedStepKa = std::min(l1TilingData_.stepKa_, 4UL);
+        const uint64_t limitedStepKb = std::min(l1TilingData_.stepKb_, 4UL);
+        const bool isLimitedStepKDivisible = limitedStepKa % limitedStepKb == 0UL ||
+                                             limitedStepKb % limitedStepKa == 0UL;
+        // Keep the original divisible pair if limiting breaks the perblock constraint.
+        if (isLimitedStepKDivisible) {
+            l1TilingData_.stepKa_ = limitedStepKa;
+            l1TilingData_.stepKb_ = limitedStepKb;
+        }
+    }
+    if (inputParams_.isMxPerGroup) {
+        // Limit max stepK to 4 to avoid issue queue stalls. MX unifies kAL1 and kBL1 later.
         l1TilingData_.stepKa_ = std::min(l1TilingData_.stepKa_, 4UL);
         l1TilingData_.stepKb_ = std::min(l1TilingData_.stepKb_, 4UL);
     }
