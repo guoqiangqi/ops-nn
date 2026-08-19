@@ -1084,12 +1084,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_DETERM) inline void SimtCompute(
         }
         CalcOffset<COMP_T, RANK, DIM>(origIndicesOffset, static_cast<COMP_T>(sValue), yOffset, updatesOffset,
                                       TilingUint64Ub, params);
-        if constexpr (REDU == REDU_ADD) {
-            y[yOffset] += updates[updatesOffset];
-        } else {
+        if constexpr (REDU != REDU_ADD) {
             y[yOffset] = updates[updatesOffset];
             continue;
         }
+        const COMP_T outputOffset = yOffset;
+        float accumulatedValue = static_cast<float>(y[outputOffset]);
+        accumulatedValue += static_cast<float>(updates[updatesOffset]);
         for (uint32_t idx = i + 1; idx < ubProcess; idx++) {
             uint32_t a0LoopIdx = sortedIdx[idx] / processS;
             if (sortedKey[idx] == sValue && a0LoopIdx == a0Idx) {
@@ -1101,11 +1102,12 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_DETERM) inline void SimtCompute(
                 }
                 CalcOffset<COMP_T, RANK, DIM>(origIndicesOffset, static_cast<COMP_T>(sValue), yOffset, updatesOffset,
                                               TilingUint64Ub, params);
-                y[yOffset] += updates[updatesOffset];
+                accumulatedValue += static_cast<float>(updates[updatesOffset]);
             } else {
                 break;
             }
         }
+        y[outputOffset] = static_cast<DATA_T>(accumulatedValue);
     }
 }
 
@@ -1136,12 +1138,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_DETERM) inline void SimtComputeA
         COMP_T origIndicesOffset = offset + a1Idx * midAxis * afterAxis + sIdx * afterAxis + a0Idx;
         CalcOffset<COMP_T, RANK, DIM>(origIndicesOffset, static_cast<COMP_T>(sValue), yOffset, updatesOffset,
                                       TilingUint64Ub, params);
-        if constexpr (REDU == REDU_ADD) {
-            y[yOffset] += updates[updatesOffset];
-        } else {
+        if constexpr (REDU != REDU_ADD) {
             y[yOffset] = updates[updatesOffset];
             continue;
         }
+        const COMP_T outputOffset = yOffset;
+        float accumulatedValue = static_cast<float>(y[outputOffset]);
+        accumulatedValue += static_cast<float>(updates[updatesOffset]);
         for (uint32_t idx = i + 1; idx < ubProcess; idx++) {
             uint32_t a1LoopIdx = sortedIdx[idx] / (processS * processA0);
             a1Rem = sortedIdx[idx] - a1LoopIdx * (processS * processA0);
@@ -1151,11 +1154,12 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_DETERM) inline void SimtComputeA
                 origIndicesOffset = offset + a1LoopIdx * midAxis * afterAxis + sLoopIdx * afterAxis + a0LoopIdx;
                 CalcOffset<COMP_T, RANK, DIM>(origIndicesOffset, static_cast<COMP_T>(sValue), yOffset, updatesOffset,
                                               TilingUint64Ub, params);
-                y[yOffset] += updates[updatesOffset];
+                accumulatedValue += static_cast<float>(updates[updatesOffset]);
             } else {
                 break;
             }
         }
+        y[outputOffset] = static_cast<DATA_T>(accumulatedValue);
     }
 }
 
