@@ -11,7 +11,6 @@
 # ----------------------------------------------------------------------------
 
 import numpy as np
-import torch
 
 __input__ = {"kernel": {"extend_conv2d": "extend_conv2d_input"}}
 
@@ -87,22 +86,15 @@ def extend_conv2d_input(
         ).view(np.float32)
         scale0_input = scale0_input.view(np.uint32).astype(np.uint64)
 
-    def _ensure_torch(t):
-        if t is None:
-            return None
-        if isinstance(t, np.ndarray):
-            return torch.from_numpy(np.ascontiguousarray(t.copy()))
-        return t
-
     return [
-        _ensure_torch(x_input),
-        _ensure_torch(filter_input),
-        _ensure_torch(bias_input),
-        _ensure_torch(offset_w_input),
-        _ensure_torch(scale0_input),
-        _ensure_torch(relu_weight0_input),
-        _ensure_torch(clip_value0_input),
-        _ensure_torch(scale1_input),
-        _ensure_torch(relu_weight1_input),
-        _ensure_torch(clip_value1_input),
+        x_input,
+        filter_input,
+        bias_input,
+        offset_w_input,
+        scale0_input,
+        relu_weight0_input,
+        clip_value0_input,
+        scale1_input,
+        relu_weight1_input,
+        clip_value1_input,
     ]
