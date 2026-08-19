@@ -202,13 +202,15 @@ __aicore__ inline void FullLoadBias(Intf* self)
     uint8_t rightPadding = DivCeil(blockBytes, ONE_BLK_SIZE) * ONE_BLK_SIZE / sizeof(typename Intf::BiasT) -
                            self->ctx.singleShapeCin_;
     DataCopyPadParams padParams(true, 0, rightPadding, 0);
+    auto biasL1EventId = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE2_MTE1>());
 #ifndef __CCE_KT_TEST__
     DataCopyPad<typename Intf::BiasT>(useBiasL1, self->ctx.biasGlobal_, dataCopyParams, padParams);
 #endif
-    SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID_BIAS_L1);
+    SetFlag<HardEvent::MTE2_MTE1>(biasL1EventId);
+    WaitFlag<HardEvent::MTE2_MTE1>(biasL1EventId);
+    GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_MTE1>(biasL1EventId);
     self->ctx.biasL1Buf_ = useBiasL1;
 
-    WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID_BIAS_L1);
     LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTTBuf_.template Get<typename Intf::L0cT>();
     dataCopyParams.blockLen = DivCeil(blockBytes, 64) << 1;
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
@@ -237,13 +239,15 @@ __aicore__ inline void LoadBiasToBT(Intf* self)
     uint8_t rightPadding = DivCeil(blockBytes, ONE_BLK_SIZE) * ONE_BLK_SIZE / sizeof(typename Intf::BiasT) - btCinSize;
     DataCopyPadParams padParams(true, 0, rightPadding, 0);
     uint64_t biasOffset = self->ctx.curCinStartIdx_ + self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
+    auto biasL1EventId = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE2_MTE1>());
 #ifndef __CCE_KT_TEST__
     DataCopyPad<typename Intf::BiasT>(useBiasL1, self->ctx.biasGlobal_[biasOffset], dataCopyParams, padParams);
 #endif
-    SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID_BIAS_L1);
+    SetFlag<HardEvent::MTE2_MTE1>(biasL1EventId);
+    WaitFlag<HardEvent::MTE2_MTE1>(biasL1EventId);
+    GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_MTE1>(biasL1EventId);
     self->ctx.biasL1Buf_ = useBiasL1;
 
-    WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID_BIAS_L1);
     LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTTBuf_.template Get<typename Intf::L0cT>();
     dataCopyParams.blockLen = DivCeil(blockBytes, 64) << 1;
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
