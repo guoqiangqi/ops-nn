@@ -28,7 +28,10 @@ namespace Conv {
 
 static ge::graphStatus Conv3DTransposeV2TilingFunc(gert::TilingContext* context)
 {
-    return TilingRegistry::GetInstance().DoTilingImpl(context);
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
+    auto tilingRet = TilingRegistry::GetInstance().DoTilingImpl(context);
+    OP_LOGI(context->GetNodeName(), "[TilingData] tilingKey=%lu", context->GetTilingKey());
+    return tilingRet;
 }
 
 static ge::graphStatus TilingParseForConv3DTransposeV2(gert::TilingParseContext* context)
