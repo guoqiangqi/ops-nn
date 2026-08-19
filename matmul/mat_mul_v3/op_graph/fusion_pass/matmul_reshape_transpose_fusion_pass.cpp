@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
- * the CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -15,8 +15,8 @@
 #include <string>
 #include <vector>
 
-#include "ge/fusion/pass/pattern_fusion_pass.h"
-#include "log/log.h"
+#include "common/inc/error_util.h"
+#include "common/op_graph/fusion_pass/matmul_fusion_utils_pass.h"
 #include "platform/platform_info.h"
 #include "graph/tensor.h"
 
@@ -27,6 +27,7 @@ namespace ops {
 namespace {
 
 constexpr char kPassName[] = "MatmulReshapeTransposeFusionPass";
+constexpr int32_t kGeCompilerVersion900 = 90000000;
 constexpr char kOpTypeMatMul[] = "MatMul";
 constexpr char kOpTypeMatMulV2[] = "MatMulV2";
 constexpr char kOpTypeReshape[] = "Reshape";
@@ -51,24 +52,9 @@ bool IsType(const GNodePtr& node, const char* type)
     return node->GetType(nodeType) == GRAPH_SUCCESS && nodeType == type;
 }
 
-bool IsTransposeType(const GNodePtr& node)
-{
-    return IsType(node, kOpTypeTranspose) || IsType(node, kOpTypeTransposeD);
-}
+bool IsTransposeType(const GNodePtr& node) { return IsType(node, kOpTypeTranspose) || IsType(node, kOpTypeTransposeD); }
 
-bool IsMatMulType(const GNodePtr& node)
-{
-    return IsType(node, kOpTypeMatMul) || IsType(node, kOpTypeMatMulV2);
-}
-
-GNodePtr GetInputNode(const GNode& node, int32_t inputIndex, int32_t* outputIndex = nullptr)
-{
-    auto [nodeInput, inputPort] = node.GetInDataNodesAndPortIndexs(inputIndex);
-    if (outputIndex != nullptr) {
-        *outputIndex = inputPort;
-    }
-    return nodeInput;
-}
+bool IsMatMulType(const GNodePtr& node) { return IsType(node, kOpTypeMatMul) || IsType(node, kOpTypeMatMulV2); }
 
 bool IsUnknownShape(const Shape& shape)
 {
@@ -86,13 +72,13 @@ bool CheckPlatformSupport()
     fe::OptionalInfo optionalInfo;
     if (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) !=
         GRAPH_SUCCESS) {
-        OP_LOGD(kPassName, "Failed to get platform info.");
+        OPS_LOG_D(kPassName, "Failed to get platform info.");
         return false;
     }
     bool supportL0c2Out = platformInfo.ai_core_intrinsic_dtype_map.find("Intrinsic_fix_pipe_l0c2out") !=
-        platformInfo.ai_core_intrinsic_dtype_map.end();
+                          platformInfo.ai_core_intrinsic_dtype_map.end();
     if (!supportL0c2Out) {
-        OP_LOGD(kPassName, "The platform is not supported, skip fusion.");
+        OPS_LOG_D(kPassName, "The platform is not supported, skip fusion.");
         return false;
     }
     return true;
@@ -104,7 +90,7 @@ bool CheckPreTranspose(const GNodePtr& preTransposeNode)
 {
     auto outNodes = preTransposeNode->GetOutDataNodesAndPortIndexs(kIdx0);
     if (outNodes.size() > 1) {
-        OP_LOGD(kPassName, "preTransposeNode links to more than one node.");
+        OPS_LOG_D(kPassName, "preTransposeNode links to more than one node.");
         return false;
     }
 
@@ -112,30 +98,30 @@ bool CheckPreTranspose(const GNodePtr& preTransposeNode)
     TensorDesc outDescTrans;
     if (preTransposeNode->GetInputDesc(kIdx0, inDescTrans) != GRAPH_SUCCESS ||
         preTransposeNode->GetOutputDesc(kIdx0, outDescTrans) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "The inputDesc/outputDesc of preTransposeNode is null.");
+        OPS_LOG_W(kPassName, "The inputDesc/outputDesc of preTransposeNode is null.");
         return false;
     }
 
     if (inDescTrans.GetDataType() != DT_FLOAT) {
-        OP_LOGD(kPassName, "input dtype is not float.");
+        OPS_LOG_D(kPassName, "input dtype is not float.");
         return false;
     }
 
     if (IsUnknownShape(inDescTrans.GetShape())) {
-        OP_LOGD(kPassName, "input shape is dynamic.");
+        OPS_LOG_D(kPassName, "input shape is dynamic.");
         return false;
     }
 
     ge::Shape inShapeTrans = inDescTrans.GetOriginShape();
     ge::Shape outShapeTrans = outDescTrans.GetOriginShape();
     if (inShapeTrans.GetDimNum() != kDimNumThree || inShapeTrans.GetDims()[kDimNumThree - 1] != 1) {
-        OP_LOGD(kPassName, "shape dim of transpose is not 3, or last dim of transpose is not 1.");
+        OPS_LOG_D(kPassName, "shape dim of transpose is not 3, or last dim of transpose is not 1.");
         return false;
     }
 
     if (inShapeTrans.GetDims()[0] != outShapeTrans.GetDims()[1] ||
         inShapeTrans.GetDims()[1] != outShapeTrans.GetDims()[0]) {
-        OP_LOGD(kPassName, "perm of preTransposeNode is not {1,0,2}.");
+        OPS_LOG_D(kPassName, "perm of preTransposeNode is not {1,0,2}.");
         return false;
     }
     return true;
@@ -145,7 +131,7 @@ bool CheckPreReshape(const GNodePtr& preReshapeNode, const GNodePtr& preTranspos
 {
     TensorDesc outDescRes;
     if (preReshapeNode->GetOutputDesc(kIdx0, outDescRes) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "The outputDesc of preReshapeNode is null.");
+        OPS_LOG_W(kPassName, "The outputDesc of preReshapeNode is null.");
         return false;
     }
 
@@ -156,7 +142,7 @@ bool CheckPreReshape(const GNodePtr& preReshapeNode, const GNodePtr& preTranspos
 
     if (outShapeRes.GetDimNum() != kDimNumTwo || outShapeRes.GetDims()[0] != outShapeTrans.GetDims()[0] ||
         outShapeRes.GetDims()[1] != outShapeTrans.GetDims()[1]) {
-        OP_LOGD(kPassName, "reshape node pattern is not to reduce last dim 1 as expected.");
+        OPS_LOG_D(kPassName, "reshape node pattern is not to reduce last dim 1 as expected.");
         return false;
     }
     return true;
@@ -165,19 +151,19 @@ bool CheckPreReshape(const GNodePtr& preReshapeNode, const GNodePtr& preTranspos
 bool CheckMatmulNode(const GNodePtr& matmulNode)
 {
     if (!IsMatMulType(matmulNode)) {
-        OP_LOGD(kPassName, "node is not matmul.");
+        OPS_LOG_D(kPassName, "node is not matmul.");
         return false;
     }
 
-    auto x2InputNode = GetInputNode(*matmulNode, kIdx1);
+    auto [x2InputNode, _] = matmulNode->GetInDataNodesAndPortIndexs(kIdx1);
     if (!IsType(x2InputNode, kOpTypeReshape)) {
-        OP_LOGD(kPassName, "The input node of matmul x2 is not reshape.");
+        OPS_LOG_D(kPassName, "The input node of matmul x2 is not reshape.");
         return false;
     }
 
     auto mmOutNodes = matmulNode->GetOutDataNodesAndPortIndexs(kIdx0);
     if (mmOutNodes.size() > 1) {
-        OP_LOGD(kPassName, "matmulNode links to more than one node.");
+        OPS_LOG_D(kPassName, "matmulNode links to more than one node.");
         return false;
     }
 
@@ -185,21 +171,21 @@ bool CheckMatmulNode(const GNodePtr& matmulNode)
     bool transB = false;
     if (matmulNode->GetAttr("transpose_x1", transA) != GRAPH_SUCCESS ||
         matmulNode->GetAttr("transpose_x2", transB) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "GetBool transpose_x1/x2 failed!");
+        OPS_LOG_W(kPassName, "GetBool transpose_x1/x2 failed!");
         return false;
     }
     if (transA || transB) {
-        OP_LOGD(kPassName, "transpose flag is not as expected.");
+        OPS_LOG_D(kPassName, "transpose flag is not as expected.");
         return false;
     }
 
     TensorDesc inDescMatmul;
     if (matmulNode->GetInputDesc(kIdx0, inDescMatmul) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "The inputDesc of matmulNode is null.");
+        OPS_LOG_W(kPassName, "The inputDesc of matmulNode is null.");
         return false;
     }
     if (inDescMatmul.GetShape().GetDimNum() != kDimNumTwo) {
-        OP_LOGD(kPassName, "input shape dim is not 2.");
+        OPS_LOG_D(kPassName, "input shape dim is not 2.");
         return false;
     }
     return true;
@@ -209,7 +195,7 @@ bool CheckSuffReshapeAndTranspose(const GNodePtr& suffReshapeNode, const GNodePt
 {
     auto suffResOutNodes = suffReshapeNode->GetOutDataNodesAndPortIndexs(kIdx0);
     if (suffResOutNodes.size() > 1) {
-        OP_LOGD(kPassName, "suffReshapeNode links to more than one node.");
+        OPS_LOG_D(kPassName, "suffReshapeNode links to more than one node.");
         return false;
     }
 
@@ -217,35 +203,34 @@ bool CheckSuffReshapeAndTranspose(const GNodePtr& suffReshapeNode, const GNodePt
     TensorDesc outDescRes;
     if (suffReshapeNode->GetInputDesc(kIdx0, inDescRes) != GRAPH_SUCCESS ||
         suffReshapeNode->GetOutputDesc(kIdx0, outDescRes) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "The inputDesc/outputDesc of suffReshapeNode is null.");
+        OPS_LOG_W(kPassName, "The inputDesc/outputDesc of suffReshapeNode is null.");
         return false;
     }
 
     ge::Shape inShapeRes = inDescRes.GetOriginShape();
     ge::Shape outShapeRes = outDescRes.GetOriginShape();
     if (outShapeRes.GetDimNum() != kDimNumThree || outShapeRes.GetDims()[0] != inShapeRes.GetDims()[0] ||
-        outShapeRes.GetDims()[1] != inShapeRes.GetDims()[1] ||
-        outShapeRes.GetDims()[kDimNumTwo] != 1) {
-        OP_LOGD(kPassName, "reshape node pattern is not to add last dim 1 as expected.");
+        outShapeRes.GetDims()[1] != inShapeRes.GetDims()[1] || outShapeRes.GetDims()[kDimNumTwo] != 1) {
+        OPS_LOG_D(kPassName, "reshape node pattern is not to add last dim 1 as expected.");
         return false;
     }
 
     auto suffTransOutNodes = suffTransposeNode->GetOutDataNodesAndPortIndexs(kIdx0);
     if (suffTransOutNodes.size() > 1) {
-        OP_LOGD(kPassName, "suffTransposeNode links to more than one node.");
+        OPS_LOG_D(kPassName, "suffTransposeNode links to more than one node.");
         return false;
     }
 
     TensorDesc outDescTrans;
     if (suffTransposeNode->GetOutputDesc(kIdx0, outDescTrans) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "The outputDesc of suffTransposeNode is null.");
+        OPS_LOG_W(kPassName, "The outputDesc of suffTransposeNode is null.");
         return false;
     }
 
     ge::Shape outShapeTrans = outDescTrans.GetOriginShape();
     if (outShapeTrans.GetDims()[0] != outShapeRes.GetDims()[1] ||
         outShapeTrans.GetDims()[1] != outShapeRes.GetDims()[0]) {
-        OP_LOGD(kPassName, "perm of suffTransposeNode is not {1,0,2}.");
+        OPS_LOG_D(kPassName, "perm of suffTransposeNode is not {1,0,2}.");
         return false;
     }
     return true;
@@ -257,26 +242,26 @@ bool ChangeConstNode(const GNodePtr& reshapeNode)
 {
     TensorDesc constDescRes;
     if (reshapeNode->GetInputDesc(kIdx1, constDescRes) != GRAPH_SUCCESS) {
-        OP_LOGD(kPassName, "Reshape has no const input at index 1.");
+        OPS_LOG_D(kPassName, "Reshape has no const input at index 1.");
         return true;
     }
 
     TensorDesc outReshapeDescRes;
     if (reshapeNode->GetOutputDesc(kIdx0, outReshapeDescRes) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Failed to get output desc of reshape node.");
+        OPS_LOG_W(kPassName, "Failed to get output desc of reshape node.");
         return false;
     }
 
-    auto constNode = GetInputNode(*reshapeNode, kIdx1);
+    auto [constNode, _] = reshapeNode->GetInDataNodesAndPortIndexs(kIdx1);
     if (constNode == nullptr) {
-        OP_LOGD(kPassName, "const node is null.");
+        OPS_LOG_D(kPassName, "const node is null.");
         return true;
     }
 
     AscendString constType;
     constNode->GetType(constType);
     if (constType != kOpTypeConst && constType != kOpTypeConstant) {
-        OP_LOGD(kPassName, "The right input node of reshape node is not a const node.");
+        OPS_LOG_D(kPassName, "The right input node of reshape node is not a const node.");
         return true;
     }
 
@@ -288,7 +273,7 @@ bool ChangeConstNode(const GNodePtr& reshapeNode)
         totalOutEdges += constNode->GetOutDataNodesAndPortIndexs(outIdx).size();
     }
     if (totalOutEdges > 1) {
-        OP_LOGD(kPassName, "Const node is shared by multiple nodes, skip modifying.");
+        OPS_LOG_D(kPassName, "Const node is shared by multiple nodes, skip modifying.");
         return true;
     }
 
@@ -297,7 +282,7 @@ bool ChangeConstNode(const GNodePtr& reshapeNode)
 
     Tensor tensor;
     if (constNode->GetAttr("value", tensor) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Failed to get value attr from const node.");
+        OPS_LOG_W(kPassName, "Failed to get value attr from const node.");
         return false;
     }
 
@@ -308,8 +293,7 @@ bool ChangeConstNode(const GNodePtr& reshapeNode)
         }
         TensorDesc tensorDesc(ge::Shape({dimNum}), FORMAT_ND, dataDtype);
         tensor.SetTensorDesc(tensorDesc);
-        tensor.SetData(reinterpret_cast<const uint8_t*>(constValue.data()),
-                       constValue.size() * sizeof(int32_t));
+        tensor.SetData(reinterpret_cast<const uint8_t*>(constValue.data()), constValue.size() * sizeof(int32_t));
     } else {
         std::vector<int64_t> constValue;
         for (int64_t dimIndex = 0; dimIndex < dimNum; dimIndex++) {
@@ -317,15 +301,14 @@ bool ChangeConstNode(const GNodePtr& reshapeNode)
         }
         TensorDesc tensorDesc(ge::Shape({dimNum}), FORMAT_ND, dataDtype);
         tensor.SetTensorDesc(tensorDesc);
-        tensor.SetData(reinterpret_cast<const uint8_t*>(constValue.data()),
-                       constValue.size() * sizeof(int64_t));
+        tensor.SetData(reinterpret_cast<const uint8_t*>(constValue.data()), constValue.size() * sizeof(int64_t));
     }
 
     if (constNode->SetAttr("value", tensor) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Failed to set value attr to const node.");
+        OPS_LOG_W(kPassName, "Failed to set value attr to const node.");
         return false;
     }
-    OP_LOGD(kPassName, "End to change the const input node of the reshape node.");
+    OPS_LOG_D(kPassName, "End to change the const input node of the reshape node.");
     return true;
 }
 
@@ -334,7 +317,7 @@ bool ProcessPreNodes(const GraphPtr& graph, const GNodePtr& preTransposeNode, co
     // 获取 preTransposeNode 的输入来源
     auto [srcNode, srcPort] = preTransposeNode->GetInDataNodesAndPortIndexs(kIdx0);
     if (srcNode == nullptr) {
-        OP_LOGW(kPassName, "Failed to get input node of preTransposeNode.");
+        OPS_LOG_W(kPassName, "Failed to get input node of preTransposeNode.");
         return false;
     }
 
@@ -347,17 +330,17 @@ bool ProcessPreNodes(const GraphPtr& graph, const GNodePtr& preTransposeNode, co
 
     // 删除 input → preTransposeNode 的边
     if (graph->RemoveEdge(*srcNode, srcPort, *preTransposeNode, kIdx0) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Remove edge from previous node to preTransposeNode failed.");
+        OPS_LOG_W(kPassName, "Remove edge from previous node to preTransposeNode failed.");
         return false;
     }
     // 删除 preTransposeNode → preReshapeNode 的边
     if (graph->RemoveEdge(*preTransposeNode, kIdx0, *preReshapeNode, kIdx0) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Remove edge from preTransposeNode to preReshapeNode failed.");
+        OPS_LOG_W(kPassName, "Remove edge from preTransposeNode to preReshapeNode failed.");
         return false;
     }
     // 删除 preTransposeNode 节点
     if (graph->RemoveNode(*preTransposeNode) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Remove preTransposeNode failed.");
+        OPS_LOG_W(kPassName, "Remove preTransposeNode failed.");
         return false;
     }
 
@@ -366,7 +349,7 @@ bool ProcessPreNodes(const GraphPtr& graph, const GNodePtr& preTransposeNode, co
     newInDesc.SetShape(ge::Shape(newInShapeRes));
     newInDesc.SetOriginShape(ge::Shape(newInShapeRes));
     if (preReshapeNode->UpdateInputDesc(kIdx0, newInDesc) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Update preReshapeNode input desc failed.");
+        OPS_LOG_W(kPassName, "Update preReshapeNode input desc failed.");
         return false;
     }
 
@@ -377,23 +360,23 @@ bool ProcessPreNodes(const GraphPtr& graph, const GNodePtr& preTransposeNode, co
     newOutDesc.SetShape(ge::Shape(newOutShapeRes));
     newOutDesc.SetOriginShape(ge::Shape(newOutShapeRes));
     if (preReshapeNode->UpdateOutputDesc(kIdx0, newOutDesc) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Update preReshapeNode output desc failed.");
+        OPS_LOG_W(kPassName, "Update preReshapeNode output desc failed.");
         return false;
     }
 
     // 将前置 Transpose 的输入直接连到 preReshapeNode
     if (graph->AddDataEdge(*srcNode, srcPort, *preReshapeNode, kIdx0) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Add edge from previous node to preReshapeNode failed.");
+        OPS_LOG_W(kPassName, "Add edge from previous node to preReshapeNode failed.");
         return false;
     }
 
     // 更新 preReshapeNode 的 const 输入
     if (!ChangeConstNode(preReshapeNode)) {
-        OP_LOGW(kPassName, "Change the const input node of the preReshapeNode failed.");
+        OPS_LOG_W(kPassName, "Change the const input node of the preReshapeNode failed.");
         return false;
     }
 
-    OP_LOGD(kPassName, "End to process nodes before matmul.");
+    OPS_LOG_D(kPassName, "End to process nodes before matmul.");
     return true;
 }
 
@@ -403,34 +386,34 @@ bool ProcessMatmulNode(const GraphPtr& graph, const GNodePtr& matmulNode)
     auto [x1SrcNode, x1SrcPort] = matmulNode->GetInDataNodesAndPortIndexs(kIdx0);
     auto [x2SrcNode, x2SrcPort] = matmulNode->GetInDataNodesAndPortIndexs(kIdx1);
     if (x1SrcNode == nullptr || x2SrcNode == nullptr) {
-        OP_LOGW(kPassName, "inDataAnchor of matmul input node is null.");
+        OPS_LOG_W(kPassName, "inDataAnchor of matmul input node is null.");
         return false;
     }
 
     // 断开 x1 和 x2 的边
     if (graph->RemoveEdge(*x1SrcNode, x1SrcPort, *matmulNode, kIdx0) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Remove edge from x1 source to matmul failed.");
+        OPS_LOG_W(kPassName, "Remove edge from x1 source to matmul failed.");
         return false;
     }
     if (graph->RemoveEdge(*x2SrcNode, x2SrcPort, *matmulNode, kIdx1) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Remove edge from x2 source to matmul failed.");
+        OPS_LOG_W(kPassName, "Remove edge from x2 source to matmul failed.");
         return false;
     }
 
     // 交换 x1/x2：x2 来源 → x1, x1 来源 → x2
     if (graph->AddDataEdge(*x2SrcNode, x2SrcPort, *matmulNode, kIdx0) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Add edge from x2 source to matmul x1 failed.");
+        OPS_LOG_W(kPassName, "Add edge from x2 source to matmul x1 failed.");
         return false;
     }
     if (graph->AddDataEdge(*x1SrcNode, x1SrcPort, *matmulNode, kIdx1) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Add edge from x1 source to matmul x2 failed.");
+        OPS_LOG_W(kPassName, "Add edge from x1 source to matmul x2 failed.");
         return false;
     }
 
     // 设置 transpose_x2 = true
     bool transB = true;
     if (matmulNode->SetAttr("transpose_x2", transB) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Set transpose_x2 failed.");
+        OPS_LOG_W(kPassName, "Set transpose_x2 failed.");
         return false;
     }
 
@@ -442,11 +425,11 @@ bool ProcessMatmulNode(const GraphPtr& graph, const GNodePtr& matmulNode)
 
     // 交换后：新 x1 = 旧 x2 来源, 新 x2 = 旧 x1 来源
     if (matmulNode->UpdateInputDesc(kIdx0, x2SrcOutDesc) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Update matmul x1 desc failed.");
+        OPS_LOG_W(kPassName, "Update matmul x1 desc failed.");
         return false;
     }
     if (matmulNode->UpdateInputDesc(kIdx1, x1SrcOutDesc) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Update matmul x2 desc failed.");
+        OPS_LOG_W(kPassName, "Update matmul x2 desc failed.");
         return false;
     }
 
@@ -461,7 +444,7 @@ bool ProcessMatmulNode(const GraphPtr& graph, const GNodePtr& matmulNode)
         matmulNode->UpdateOutputDesc(kIdx0, outDesc);
     }
 
-    OP_LOGD(kPassName, "End to process matmul node.");
+    OPS_LOG_D(kPassName, "End to process matmul node.");
     return true;
 }
 
@@ -470,24 +453,24 @@ bool ProcessSuffNodes(const GraphPtr& graph, const GNodePtr& suffReshapeNode, co
     // 获取 suffTransposeNode 的输出目标
     auto suffTransOutNodes = suffTransposeNode->GetOutDataNodesAndPortIndexs(kIdx0);
     if (suffTransOutNodes.empty()) {
-        OP_LOGW(kPassName, "suffTransposeNode has no output node.");
+        OPS_LOG_W(kPassName, "suffTransposeNode has no output node.");
         return false;
     }
     auto [outNode, outPort] = suffTransOutNodes[0];
 
     // 删除 suffReshapeNode → suffTransposeNode 的边
     if (graph->RemoveEdge(*suffReshapeNode, kIdx0, *suffTransposeNode, kIdx0) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Remove edge from suffReshapeNode to suffTransposeNode failed.");
+        OPS_LOG_W(kPassName, "Remove edge from suffReshapeNode to suffTransposeNode failed.");
         return false;
     }
     // 删除 suffTransposeNode → outNode 的边
     if (graph->RemoveEdge(*suffTransposeNode, kIdx0, *outNode, outPort) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Remove edge from suffTransposeNode to outNode failed.");
+        OPS_LOG_W(kPassName, "Remove edge from suffTransposeNode to outNode failed.");
         return false;
     }
     // 删除 suffTransposeNode 节点
     if (graph->RemoveNode(*suffTransposeNode) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Remove suffTransposeNode failed.");
+        OPS_LOG_W(kPassName, "Remove suffTransposeNode failed.");
         return false;
     }
 
@@ -515,17 +498,17 @@ bool ProcessSuffNodes(const GraphPtr& graph, const GNodePtr& suffReshapeNode, co
 
     // 将 suffReshapeNode 直接连到 outNode
     if (graph->AddDataEdge(*suffReshapeNode, kIdx0, *outNode, outPort) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Add edge from suffReshapeNode to outNode failed.");
+        OPS_LOG_W(kPassName, "Add edge from suffReshapeNode to outNode failed.");
         return false;
     }
 
     // 更新 suffReshapeNode 的 const 输入
     if (!ChangeConstNode(suffReshapeNode)) {
-        OP_LOGW(kPassName, "Change the const input node of the suffReshapeNode failed.");
+        OPS_LOG_W(kPassName, "Change the const input node of the suffReshapeNode failed.");
         return false;
     }
 
-    OP_LOGD(kPassName, "End to process nodes after matmul.");
+    OPS_LOG_D(kPassName, "End to process nodes after matmul.");
     return true;
 }
 
@@ -595,7 +578,7 @@ bool TryFuseOneChain(const GraphPtr& graph, GNode& node, CustomPassContext& pass
         chains.push_back({mmNode, suffReshapeNode, suffTransposeNode});
     }
 
-    OP_LOGD(kPassName, "Begin to do MatmulReshapeTransposeFusionPass replacement, chains=%zu.", chains.size());
+    OPS_LOG_D(kPassName, "Begin to do MatmulReshapeTransposeFusionPass replacement, chains=%zu.", chains.size());
 
     // ReportFuse（在删除节点之前调用，收集所有融合前后节点）
     std::vector<GNode> nodesBeforeFuse = {*preTransposePtr};
@@ -609,7 +592,7 @@ bool TryFuseOneChain(const GraphPtr& graph, GNode& node, CustomPassContext& pass
     if (ge::fusion::GraphFuseInspectorUtils::ReportFuse != nullptr) {
         if (ge::fusion::GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, nodesAfterFuse, passContext) !=
             GRAPH_SUCCESS) {
-            OP_LOGW(kPassName, "Failed to report fusion result.");
+            OPS_LOG_W(kPassName, "Failed to report fusion result.");
         }
     }
 
@@ -627,7 +610,7 @@ bool TryFuseOneChain(const GraphPtr& graph, GNode& node, CustomPassContext& pass
         }
     }
 
-    OP_LOGD(kPassName, "End to do MatmulReshapeTransposeFusionPass replacement.");
+    OPS_LOG_D(kPassName, "End to do MatmulReshapeTransposeFusionPass replacement.");
     return true;
 }
 
@@ -635,14 +618,18 @@ bool TryFuseOneChain(const GraphPtr& graph, GNode& node, CustomPassContext& pass
 
 Status MatmulReshapeTransposeFusionPass::Run(GraphPtr& graph, CustomPassContext& passContext)
 {
-    OP_LOGD(kPassName, "Enter MatmulReshapeTransposeFusionPass.");
+    OPS_LOG_D(kPassName, "Enter MatmulReshapeTransposeFusionPass.");
     passContext.SetPassName(kPassName);
+
+    if (GetGeCompilerVersionNum() < kGeCompilerVersion900) {
+        OPS_LOG_D(kPassName, "GE runtime < 9.0.0, skip fusion.");
+        return GRAPH_NOT_CHANGED;
+    }
 
     if (!CheckPlatformSupport()) {
         return GRAPH_NOT_CHANGED;
     }
 
-    Graph originGraph = *graph;
     bool changed = false;
     std::vector<GNode> nodes = graph->GetDirectNode();
     for (auto& node : nodes) {
@@ -651,7 +638,7 @@ Status MatmulReshapeTransposeFusionPass::Run(GraphPtr& graph, CustomPassContext&
         }
     }
 
-    OP_LOGD(kPassName, "Exit MatmulReshapeTransposeFusionPass, changed=%d.", changed ? 1 : 0);
+    OPS_LOG_D(kPassName, "Exit MatmulReshapeTransposeFusionPass, changed=%d.", changed ? 1 : 0);
     return changed ? SUCCESS : GRAPH_NOT_CHANGED;
 }
 
