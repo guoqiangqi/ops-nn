@@ -8,14 +8,17 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef OP_API_OP_API_COMMON_INC_LEVEL0_OP_RELU_H_
-#define OP_API_OP_API_COMMON_INC_LEVEL0_OP_RELU_H_
+/*!
+ * \file relu_tf_plugin.cpp
+ * \brief
+ */
+#include "register/register.h"
 
-#include "opdev/make_op_executor.h"
-#include "opdev/op_executor.h"
-
-namespace l0op {
-const aclTensor* Relu(const aclTensor* self, aclOpExecutor* executor);
-}
-
-#endif
+namespace domi {
+// Relu maps directly from the TensorFlow op of the same name; auto operator mapping suffices.
+REGISTER_CUSTOM_OP("Relu")
+    .FrameworkType(TENSORFLOW)
+    .OriginOpType("Relu")
+    .ParseParamsByOperatorFn(AutoMappingByOpFn)
+    .ImplyType(ImplyType::TVM);
+} // namespace domi
