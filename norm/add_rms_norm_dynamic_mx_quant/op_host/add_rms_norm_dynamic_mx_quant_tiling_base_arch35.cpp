@@ -56,6 +56,44 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckOptionalInput()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckX0Input()
+{
+    OP_LOGD(context_->GetNodeName(), "Enter CheckX0Input.");
+    hasX0_ = 0;
+    const gert::StorageShape* x0Shape = context_->GetOptionalInputShape(X0_INDEX);
+    if (x0Shape == nullptr) {
+        return ge::GRAPH_SUCCESS;
+    }
+
+    int64_t x0ShapeSize = x0Shape->GetOriginShape().GetShapeSize();
+    if (x0ShapeSize == 0) {
+        OP_LOGI(context_->GetNodeName(), "x0 is present but empty (shapeSize=0), hasX0=0.");
+        return ge::GRAPH_SUCCESS;
+    }
+
+    hasX0_ = 1;
+
+    const gert::StorageShape* x1Shape = context_->GetInputShape(X1_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, x1Shape);
+    OP_CHECK_IF(!NormCheck::CheckShapeSame(x1Shape, x0Shape, nodeName, "x1", "x0"),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x0",
+                                                      Ops::Base::ToString(x0Shape->GetStorageShape()).c_str(),
+                                                      "same as x1 when x0 is present"),
+                return ge::GRAPH_FAILED);
+
+    const gert::Tensor* x0Tensor = context_->GetOptionalInputTensor(X0_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, x0Tensor);
+    ge::DataType x0Dtype = x0Tensor->GetDataType();
+    OP_CHECK_IF(x0Dtype != xDtype_,
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    context_->GetNodeName(), "x0", Ops::Base::ToString(static_cast<ge::DataType>(x0Dtype)).c_str(),
+                    ("same as x1 (" + Ops::Base::ToString(static_cast<ge::DataType>(xDtype_)) + ")").c_str()),
+                return ge::GRAPH_FAILED);
+
+    OP_LOGI(context_->GetNodeName(), "x0 optional input is present, hasX0=1.");
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckInputShapeDim()
 {
     OP_LOGD(context_->GetNodeName(), "Enter CheckInputShapeDim.");
@@ -90,27 +128,23 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::CheckInputShapeValue(
     OP_CHECK_NULL_WITH_CONTEXT(context_, x2Shape);
     OP_CHECK_NULL_WITH_CONTEXT(context_, gammaShape);
 
-    // x1 and x2 shapes must be equal
     OP_CHECK_IF(
         !NormCheck::CheckShapeSame(x1Shape, x2Shape, nodeName, "x1", "x2"),
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x2",
                                               Ops::Base::ToString(x2Shape->GetStorageShape()).c_str(), "same as x1"),
         return ge::GRAPH_FAILED);
 
-    // gamma dim num should be 1
     OP_CHECK_IF(1 != gammaShape->GetStorageShape().GetDimNum(),
                 OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "gamma",
                                              std::to_string(gammaShape->GetStorageShape().GetDimNum()).c_str(), "1D"),
                 return ge::GRAPH_FAILED);
 
-    // gamma should match last dim of x
     OP_CHECK_IF(!NormCheck::CheckShapeBC(x1Shape, gammaShape, nodeName, "x1", "gamma", true),
                 OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "gamma",
                                                       Ops::Base::ToString(gammaShape->GetStorageShape()).c_str(),
                                                       "should match last dim of x1"),
                 return ge::GRAPH_FAILED);
 
-    // If beta exists, it should match gamma shape
     if (betaFlag_) {
         const gert::StorageShape* betaShape = context_->GetOptionalInputShape(BETA_INDEX);
         OP_CHECK_NULL_WITH_CONTEXT(context_, betaShape);
@@ -470,6 +504,8 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::GetShapeAttrsInfo()
                 OP_LOGE(context_->GetNodeName(), "Input shape value invalid."), return ge::GRAPH_FAILED);
     OP_CHECK_IF(CheckInputDtype() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Input dtype invalid."),
                 return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckX0Input() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "x0 input check failed."),
+                return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(CheckOutputDtype() != ge::GRAPH_SUCCESS, OP_LOGE(context_->GetNodeName(), "Output dtype invalid."),
                 return ge::GRAPH_FAILED);
@@ -509,6 +545,43 @@ ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::GetWorkspaceSize()
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     workspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
     return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus AddRmsNormDynamicMxQuantRegbaseTilingBase::PostTilingImpl(void* structPtr, size_t structSize)
+{
+    context_->SetBlockDim(usedCoreNum_);
+
+    auto rawTilingData = context_->GetRawTilingData();
+    OP_CHECK_IF(structSize > rawTilingData->GetCapacity(),
+                OP_LOGE(context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",
+                        structSize, rawTilingData->GetCapacity()),
+                return ge::GRAPH_FAILED);
+    auto capSize = rawTilingData->GetCapacity();
+    void* ptrData = rawTilingData->GetData();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, ptrData);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, structPtr);
+    OP_CHECK_IF(memcpy_s(ptrData, capSize, structPtr, structSize) != 0,
+                OP_LOGE(context_->GetNodeName(), "Set tiling data is failed!"), return ge::GRAPH_FAILED);
+    rawTilingData->SetDataSize(structSize);
+
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    currentWorkspace[0] = workspaceSize_;
+    return ge::GRAPH_SUCCESS;
+}
+
+uint64_t AddRmsNormDynamicMxQuantRegbaseTilingBase::GetTilingKeyCommon(
+    add_rms_norm_dynamic_mx_quant::ComputeMode mode) const
+{
+    using namespace add_rms_norm_dynamic_mx_quant;
+    AddRmsNormDynamicMxQuantTilingKey tilingKey;
+    tilingKey.SetComputeMode(mode);
+    if (Y_SUPPORT_DTYPE_FP8_SET.count(yDtype_) != 0) {
+        tilingKey.SetYDataType(YDataType::FP8);
+    } else if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
+        tilingKey.SetYDataType(YDataType::FP4);
+    }
+    return tilingKey.GetTilingKey(hasX0_);
 }
 
 } // namespace optiling
