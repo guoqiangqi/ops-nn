@@ -12,18 +12,18 @@
  * \file bn3_d_training_update_tiling_arch35.cpp
  * \brief
  */
-#include "register/op_def_registry.h"                       // IMPL_OP_OPTILING
-#include "exe_graph/runtime/tiling_context.h"               // gert::TilingContext
-#include "tiling/platform/platform_ascendc.h"               // PlatformAscendC
-#include "op_common/log/log.h"                              // OP_LOGE, OP_CHECK_NULL_WITH_CONTEXT
-#include "graph/types.h"                                    // ge::DataType, ge::Format
+#include "register/op_def_registry.h"         // IMPL_OP_OPTILING
+#include "exe_graph/runtime/tiling_context.h" // gert::TilingContext
+#include "tiling/platform/platform_ascendc.h" // PlatformAscendC
+#include "op_common/log/log.h"                // OP_LOGE, OP_CHECK_NULL_WITH_CONTEXT
+#include "graph/types.h"                      // ge::DataType, ge::Format
 
-#include "norm/bn3_d_training_update/op_kernel/arch35/bn3_d_training_update_tiling_struct.h"  // BN3DTrainingUpdateTilingData<kRank>
-#include "norm/bn3_d_training_update/op_kernel/arch35/bn3_d_training_update_struct.h"         // BN3_D_TRAINING_UPDATE_RANK_4/5 + GET_TPL_TILING_KEY
-#include "../bn3_d_training_update_tiling_common.h"                      // §5.3 common formulas
-#include "../bn3_d_training_update_tiling_branch0.h"                     // ComputeBranch0Tiling (RANK=4)
-#include "../bn3_d_training_update_tiling_branch1.h"                     // ComputeBranch1Tiling (RANK=5)
-#include "bn3_d_training_update_tiling_arch35.h"                         // TilingFuncBN3DTrainingUpdate decl
+#include "norm/bn3_d_training_update/op_kernel/arch35/bn3_d_training_update_tiling_struct.h" // BN3DTrainingUpdateTilingData<kRank>
+#include "norm/bn3_d_training_update/op_kernel/arch35/bn3_d_training_update_struct.h" // BN3_D_TRAINING_UPDATE_RANK_4/5 + GET_TPL_TILING_KEY
+#include "../bn3_d_training_update_tiling_common.h"                                   // §5.3 common formulas
+#include "../bn3_d_training_update_tiling_branch0.h"                                  // ComputeBranch0Tiling (RANK=4)
+#include "../bn3_d_training_update_tiling_branch1.h"                                  // ComputeBranch1Tiling (RANK=5)
+#include "bn3_d_training_update_tiling_arch35.h" // TilingFuncBN3DTrainingUpdate decl
 
 #include <vector>
 #include <cstring>
@@ -44,9 +44,15 @@ namespace {
 int32_t DtypeToId(ge::DataType dt, int64_t& out_elem_bytes)
 {
     switch (dt) {
-        case ge::DT_FLOAT:   out_elem_bytes = 4; return 0;
-        case ge::DT_FLOAT16: out_elem_bytes = 2; return 1;
-        case ge::DT_BF16:    out_elem_bytes = 2; return 2;
+        case ge::DT_FLOAT:
+            out_elem_bytes = 4;
+            return 0;
+        case ge::DT_FLOAT16:
+            out_elem_bytes = 2;
+            return 1;
+        case ge::DT_BF16:
+            out_elem_bytes = 2;
+            return 2;
         default:
             out_elem_bytes = 0;
             return -1;
@@ -63,9 +69,7 @@ int32_t DtypeToId(ge::DataType dt, int64_t& out_elem_bytes)
 //   Bn3dBranch1Inputs — same fields, separate types for UT isolation).
 // ===========================================================================
 template <int64_t RANK>
-ge::graphStatus DoTilingAndSet(gert::TilingContext* context,
-                               const Bn3dBranch0Inputs& in0,
-                               const Bn3dBranch1Inputs& in1,
+ge::graphStatus DoTilingAndSet(gert::TilingContext* context, const Bn3dBranch0Inputs& in0, const Bn3dBranch1Inputs& in1,
                                float factor, float epsilon)
 {
     auto* tiling = context->GetTilingData<BN3DTrainingUpdateTilingData<RANK>>();
@@ -81,21 +85,21 @@ ge::graphStatus DoTilingAndSet(gert::TilingContext* context,
         ComputeBranch0Tiling(in0, *tiling);
         // Host-budget float fields (consumed by kernel segment A).
         const int64_t num = in0.num;
-        tiling->num_rec       = (num > 0) ? (1.0f / static_cast<float>(num)) : 0.0f;
+        tiling->num_rec = (num > 0) ? (1.0f / static_cast<float>(num)) : 0.0f;
         tiling->bessel_scaler = (num > 1) ? (static_cast<float>(num) / static_cast<float>(num - 1)) : 0.0f;
-        tiling->factor          = factor;
+        tiling->factor = factor;
         tiling->one_minus_factor = 1.0f - factor;
-        tiling->epsilon         = epsilon;
+        tiling->epsilon = epsilon;
     } else {
         // Branch-1 (RANK==5) §1+§2 array + scalar fields.
         ComputeBranch1Tiling(in1, *tiling);
         // Host-budget float fields (consumed by kernel segment A).
         const int64_t num = in1.num;
-        tiling->num_rec       = (num > 0) ? (1.0f / static_cast<float>(num)) : 0.0f;
+        tiling->num_rec = (num > 0) ? (1.0f / static_cast<float>(num)) : 0.0f;
         tiling->bessel_scaler = (num > 1) ? (static_cast<float>(num) / static_cast<float>(num - 1)) : 0.0f;
-        tiling->factor          = factor;
+        tiling->factor = factor;
         tiling->one_minus_factor = 1.0f - factor;
-        tiling->epsilon         = epsilon;
+        tiling->epsilon = epsilon;
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -122,8 +126,7 @@ ge::graphStatus TilingFuncBN3DTrainingUpdate(gert::TilingContext* context)
     // single-group block capacity (16) so the launch stays one group and every
     // tile gets exactly one core (verified: blockDim=40 was clamped to
     // 32 = 2×16 and tiles 24..39 were silently never processed).
-    const int64_t max_cores = std::min(static_cast<int64_t>(ascendcPlatform.GetCoreNumAiv()),
-                                       static_cast<int64_t>(16));
+    const int64_t max_cores = std::min(static_cast<int64_t>(ascendcPlatform.GetCoreNumAiv()), static_cast<int64_t>(16));
 
     // ----------------------------------------------------------------------
     // 2. Read input/output shapes + dtype + format
@@ -162,12 +165,13 @@ ge::graphStatus TilingFuncBN3DTrainingUpdate(gert::TilingContext* context)
     auto xDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
     const ge::DataType x_dtype = xDesc->GetDataType();
-    const ge::Format x_fmt  = xDesc->GetStorageFormat();
+    const ge::Format x_fmt = xDesc->GetStorageFormat();
 
     int64_t elem_bytes = 0;
     const int32_t dtype_id = DtypeToId(x_dtype, elem_bytes);
     if (dtype_id < 0 || elem_bytes == 0) {
-        OP_LOGE(context->GetNodeName(), "unsupported x.dtype=%d", static_cast<int>(x_dtype));
+        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "x", Ops::Base::ToString(x_dtype).c_str(),
+                                  "FLOAT32, FLOAT16 or BFLOAT16");
         return ge::GRAPH_FAILED;
     }
 
@@ -175,24 +179,22 @@ ge::graphStatus TilingFuncBN3DTrainingUpdate(gert::TilingContext* context)
     // 3. channel_axis — resolved from x's explicit format (NCHW/NCDHW/NHWC/NDHWC).
     // ----------------------------------------------------------------------
     const int64_t rank_x = static_cast<int64_t>(input_shapes[0].size());
-    const int32_t C_from_sum = (input_shapes[1].empty())
-        ? -1 : static_cast<int32_t>(input_shapes[1][0]);
-    const int32_t channel_axis = FormatToChannelAxis(x_fmt, rank_x,
-                                                     input_shapes[0], C_from_sum);
+    const int32_t C_from_sum = (input_shapes[1].empty()) ? -1 : static_cast<int32_t>(input_shapes[1][0]);
+    const int32_t channel_axis = FormatToChannelAxis(x_fmt, rank_x, input_shapes[0], C_from_sum);
     if (channel_axis < 0) {
-        OP_LOGE(context->GetNodeName(), "unsupported x.format=%d for rank=%ld (channel_axis unresolved)",
-                static_cast<int>(x_fmt), static_cast<long>(rank_x));
+        OP_LOGE_FOR_INVALID_FORMAT(context->GetNodeName(), "x", Ops::Base::ToString(x_fmt).c_str(),
+                                   "NCHW, NHWC, NCDHW or NDHWC");
         return ge::GRAPH_FAILED;
     }
 
     // ----------------------------------------------------------------------
     // 4. PadAndSqueezeBn3d → channel-last view + CheckBroadcastShapeBn3d
     // ----------------------------------------------------------------------
-    std::vector<int64_t>              max_bro_shape;
+    std::vector<int64_t> max_bro_shape;
     std::vector<std::vector<int64_t>> normal_input_shapes;
     std::vector<std::vector<int64_t>> normal_output_shapes;
-    if (!PadAndSqueezeBn3d(input_shapes, output_shapes, channel_axis,
-                           max_bro_shape, normal_input_shapes, normal_output_shapes)) {
+    if (!PadAndSqueezeBn3d(input_shapes, output_shapes, channel_axis, max_bro_shape, normal_input_shapes,
+                           normal_output_shapes)) {
         OP_LOGE(context->GetNodeName(), "PadAndSqueezeBn3d failed");
         return ge::GRAPH_FAILED;
     }
@@ -215,17 +217,19 @@ ge::graphStatus TilingFuncBN3DTrainingUpdate(gert::TilingContext* context)
         x_size *= d;
     }
     const int64_t num = (C == 0) ? 0 : (x_size / C);
-    const float   num_rec       = (num > 0) ? (1.0f / static_cast<float>(num)) : 0.0f;
-    const float   bessel_scaler = (num > 1) ? (static_cast<float>(num) / static_cast<float>(num - 1)) : 0.0f;
+    const float num_rec = (num > 0) ? (1.0f / static_cast<float>(num)) : 0.0f;
+    const float bessel_scaler = (num > 1) ? (static_cast<float>(num) / static_cast<float>(num - 1)) : 0.0f;
 
-    float factor  = 0.1f;
+    float factor = 0.1f;
     float epsilon = 1.0e-5f;
     const auto* attrs = context->GetAttrs();
     if (attrs != nullptr) {
-        const float* factorPtr  = attrs->GetFloat(0);
+        const float* factorPtr = attrs->GetFloat(0);
         const float* epsilonPtr = attrs->GetFloat(1);
-        if (factorPtr  != nullptr) factor  = *factorPtr;
-        if (epsilonPtr != nullptr) epsilon = *epsilonPtr;
+        if (factorPtr != nullptr)
+            factor = *factorPtr;
+        if (epsilonPtr != nullptr)
+            epsilon = *epsilonPtr;
     }
     const float one_minus_factor = 1.0f - factor;
 
@@ -259,24 +263,24 @@ ge::graphStatus TilingFuncBN3DTrainingUpdate(gert::TilingContext* context)
     // the same fields but stay separate so each branch's UT oracle can be
     // compiled against its own type.
     Bn3dBranch0Inputs bin{};
-    bin.input_shapes  = input_shapes;
+    bin.input_shapes = input_shapes;
     bin.output_shapes = output_shapes;
-    bin.channel_axis  = channel_axis;
-    bin.C             = static_cast<int32_t>(C);
-    bin.num           = num;
-    bin.dtype_id      = dtype_id;
-    bin.elem_bytes    = elem_bytes;
-    bin.max_cores     = static_cast<int64_t>(eff_max_cores);
+    bin.channel_axis = channel_axis;
+    bin.C = static_cast<int32_t>(C);
+    bin.num = num;
+    bin.dtype_id = dtype_id;
+    bin.elem_bytes = elem_bytes;
+    bin.max_cores = static_cast<int64_t>(eff_max_cores);
 
     Bn3dBranch1Inputs bin1{};
-    bin1.input_shapes  = input_shapes;
+    bin1.input_shapes = input_shapes;
     bin1.output_shapes = output_shapes;
-    bin1.channel_axis  = channel_axis;
-    bin1.C             = static_cast<int32_t>(C);
-    bin1.num           = num;
-    bin1.dtype_id      = dtype_id;
-    bin1.elem_bytes    = elem_bytes;
-    bin1.max_cores     = static_cast<int64_t>(eff_max_cores);
+    bin1.channel_axis = channel_axis;
+    bin1.C = static_cast<int32_t>(C);
+    bin1.num = num;
+    bin1.dtype_id = dtype_id;
+    bin1.elem_bytes = elem_bytes;
+    bin1.max_cores = static_cast<int64_t>(eff_max_cores);
 
     const int32_t key = ChooseTilingKeyBn3d(rank_x);
     ge::graphStatus branch_ret = ge::GRAPH_FAILED;
@@ -290,7 +294,7 @@ ge::graphStatus TilingFuncBN3DTrainingUpdate(gert::TilingContext* context)
             branch_ret = DoTilingAndSet<5>(context, bin, bin1, factor, epsilon);
             break;
         default:
-            OP_LOGE(context->GetNodeName(), "rank(x)=%ld not in {4,5}", static_cast<long>(rank_x));
+            OP_LOGE_FOR_INVALID_SHAPEDIM(context->GetNodeName(), "x", std::to_string(rank_x).c_str(), "4D or 5D");
             return ge::GRAPH_FAILED;
     }
     if (branch_ret != ge::GRAPH_SUCCESS) {
@@ -312,9 +316,7 @@ ge::graphStatus TilingFuncBN3DTrainingUpdate(gert::TilingContext* context)
             break;
         }
     }
-    const uint32_t num_cores = (struct_num_cores > 0)
-        ? static_cast<uint32_t>(struct_num_cores)
-        : 1u;
+    const uint32_t num_cores = (struct_num_cores > 0) ? static_cast<uint32_t>(struct_num_cores) : 1u;
 
     // ----------------------------------------------------------------------
     // 8. SetBlockDim(num_cores) + workspace.
@@ -330,8 +332,8 @@ ge::graphStatus TilingFuncBN3DTrainingUpdate(gert::TilingContext* context)
     // max_count_tile bounded by per_buf_elems (FP32 path is most per-element-heavy
     // for stat buffers; user-dtype path uses 2 bytes for fp16/bf16 but stat is
     // always 4 bytes — so the broadcast scratch is sized by per_buf_bytes/4).
-    const int64_t maxCountTile = ub_split.a_i;   // single-tile max element count
-    const int64_t perEndBytes  = ((maxCountTile * static_cast<int64_t>(sizeof(float)) + kAlign - 1) / kAlign) * kAlign;
+    const int64_t maxCountTile = ub_split.a_i; // single-tile max element count
+    const int64_t perEndBytes = ((maxCountTile * static_cast<int64_t>(sizeof(float)) + kAlign - 1) / kAlign) * kAlign;
     const int64_t perCoreBytes = 2 * perEndBytes;
     const int64_t wsBytes = perCoreBytes * static_cast<int64_t>(num_cores);
     size_t* workspace = context->GetWorkspaceSizes(1);
@@ -341,27 +343,29 @@ ge::graphStatus TilingFuncBN3DTrainingUpdate(gert::TilingContext* context)
     OP_LOGI(context->GetNodeName(),
             "BN3DTrainingUpdate tiling: rank=%ld key=%d dtype_id=%d channel_axis=%d C=%d num=%ld "
             "num_cores=%u ub_split(axis=%ld a_i=%ld a_o=%ld a_i_tail=%ld) total_tiles=%ld",
-            static_cast<long>(rank_x), key, dtype_id, channel_axis, C, static_cast<long>(num),
-            num_cores, static_cast<long>(ub_split.axis), static_cast<long>(ub_split.a_i),
-            static_cast<long>(ub_split.a_o), static_cast<long>(ub_split.a_i_tail),
-            static_cast<long>(struct_num_cores));
-    (void)factor; (void)epsilon; (void)num_rec; (void)bessel_scaler; (void)one_minus_factor;
+            static_cast<long>(rank_x), key, dtype_id, channel_axis, C, static_cast<long>(num), num_cores,
+            static_cast<long>(ub_split.axis), static_cast<long>(ub_split.a_i), static_cast<long>(ub_split.a_o),
+            static_cast<long>(ub_split.a_i_tail), static_cast<long>(struct_num_cores));
+    (void)factor;
+    (void)epsilon;
+    (void)num_rec;
+    (void)bessel_scaler;
+    (void)one_minus_factor;
     return ge::GRAPH_SUCCESS;
 }
 
 // ---------------------------------------------------------------------------
 // TilingPrepareForBN3DTrainingUpdate — stub, must exist for auto-tiling runtime.
 // ---------------------------------------------------------------------------
-ge::graphStatus TilingPrepareForBN3DTrainingUpdate(gert::TilingParseContext* context)
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus TilingPrepareForBN3DTrainingUpdate(gert::TilingParseContext* context) { return ge::GRAPH_SUCCESS; }
 
 // ---------------------------------------------------------------------------
 // IMPL_OP_OPTILING(BN3DTrainingUpdate) — register the TilingFunc + TilingParse callbacks.
 //   Per DESIGN §5.3 "Host 侧注册". Branch DoTilingAndSet<4>/<5> fills the
 //   RANK-templated TilingData in Task 22 / Task 26.
 // ---------------------------------------------------------------------------
-IMPL_OP_OPTILING(BN3DTrainingUpdate).Tiling(TilingFuncBN3DTrainingUpdate).TilingParse<BN3DTrainingUpdateCompileInfo>(TilingPrepareForBN3DTrainingUpdate);
+IMPL_OP_OPTILING(BN3DTrainingUpdate)
+    .Tiling(TilingFuncBN3DTrainingUpdate)
+    .TilingParse<BN3DTrainingUpdateCompileInfo>(TilingPrepareForBN3DTrainingUpdate);
 
 } // namespace optiling

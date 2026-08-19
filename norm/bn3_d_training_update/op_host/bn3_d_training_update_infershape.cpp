@@ -12,7 +12,8 @@
  * \file bn3_d_training_update_infershape.cpp
  * \brief
  */
-#include "register/op_impl_registry.h"  // IMPL_OP_INFERSHAPE, gert::InferShapeContext
+#include "register/op_impl_registry.h" // IMPL_OP_INFERSHAPE, gert::InferShapeContext
+#include "util/shape_util.h"           // Ops::Base::IsUnknownRank / SetUnknownRank
 
 using namespace ge;
 
@@ -20,19 +21,29 @@ namespace ops {
 
 static ge::graphStatus InferShapeForBN3DTrainingUpdate(gert::InferShapeContext* context)
 {
-    // y (output 0) follows x (input 0) shape.
+    // y (output 0) follows x (input 0) shape. UNKNOWN_RANK(-2) propagates as
+    // unknown rank (plain copy would materialize the -2 marker into a bogus
+    // rank-1 shape).
     const gert::Shape* xShape = context->GetInputShape(0);
     gert::Shape* yShape = context->GetOutputShape(0);
     if (xShape != nullptr && yShape != nullptr) {
-        *yShape = *xShape;
+        if (Ops::Base::IsUnknownRank(*xShape)) {
+            Ops::Base::SetUnknownRank(*yShape);
+        } else {
+            *yShape = *xShape;
+        }
     }
 
-    // Statistics outputs (1..4) follow sum (input 1) shape.
+    // Statistics outputs (1..4) follow sum (input 1) shape (-1/-2 same rule).
     const gert::Shape* sumShape = context->GetInputShape(1);
     for (size_t i = 1; i < 5; ++i) {
         gert::Shape* outShape = context->GetOutputShape(i);
         if (sumShape != nullptr && outShape != nullptr) {
-            *outShape = *sumShape;
+            if (Ops::Base::IsUnknownRank(*sumShape)) {
+                Ops::Base::SetUnknownRank(*outShape);
+            } else {
+                *outShape = *sumShape;
+            }
         }
     }
     return GRAPH_SUCCESS;

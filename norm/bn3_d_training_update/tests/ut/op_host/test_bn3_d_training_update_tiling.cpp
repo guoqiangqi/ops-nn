@@ -69,9 +69,8 @@ protected:
 // 通用 RunTiling：经 OpImplRegistry 取注册的 tiling 回调，用 faker 构造上下文执行。
 static ge::graphStatus RunTiling(const std::string& compileInfoJson, const vector<gert::StorageShape*>& inputShapes,
                                  const vector<gert::StorageShape*>& outputShapes, ge::DataType xDtype,
-                                 ge::Format xFormat,
-                                 const vector<pair<string, Ops::NN::AnyValue>>& attrs, uint32_t* outputTilingKey = nullptr,
-                                 uint32_t* outputBlockDim = nullptr)
+                                 ge::Format xFormat, const vector<pair<string, Ops::NN::AnyValue>>& attrs,
+                                 uint32_t* outputTilingKey = nullptr, uint32_t* outputBlockDim = nullptr)
 {
     map<string, string> socInfos, aicoreSpec, intrinsics;
     GetPlatFormInfos(compileInfoJson.c_str(), socInfos, aicoreSpec, intrinsics);
@@ -149,15 +148,14 @@ TEST_F(BN3DTrainingUpdateTilingTest, rank4_nchw_fp16)
     gert::StorageShape y = {{2, 3, 4, 5}, {2, 3, 4, 5}};
     uint32_t key = 0;
     uint32_t blockDim = 0;
-    EXPECT_EQ(RunTiling(COMPILE_INFO_950,
-                        {&x, &stat, &stat, &stat, &stat, &stat, &stat},
+    EXPECT_EQ(RunTiling(COMPILE_INFO_950, {&x, &stat, &stat, &stat, &stat, &stat, &stat},
                         {&y, &stat, &stat, &stat, &stat}, DT_FLOAT16, ge::FORMAT_NCHW,
                         {{"factor", Ops::NN::AnyValue::CreateFrom<float>(0.1)},
                          {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1.0e-5f)}},
                         &key, &blockDim),
               ge::GRAPH_SUCCESS);
-    EXPECT_EQ(key, 0u);          // RANK_4
-    EXPECT_GE(blockDim, 1u);     // at least one AIV core
+    EXPECT_EQ(key, 0u);      // RANK_4
+    EXPECT_GE(blockDim, 1u); // at least one AIV core
 }
 
 // ========================================================================
@@ -170,14 +168,13 @@ TEST_F(BN3DTrainingUpdateTilingTest, rank5_ncdhw_bf16)
     gert::StorageShape y = {{2, 3, 4, 5, 6}, {2, 3, 4, 5, 6}};
     uint32_t key = 0;
     uint32_t blockDim = 0;
-    EXPECT_EQ(RunTiling(COMPILE_INFO_950,
-                        {&x, &stat, &stat, &stat, &stat, &stat, &stat},
+    EXPECT_EQ(RunTiling(COMPILE_INFO_950, {&x, &stat, &stat, &stat, &stat, &stat, &stat},
                         {&y, &stat, &stat, &stat, &stat}, DT_BF16, ge::FORMAT_NCDHW,
                         {{"factor", Ops::NN::AnyValue::CreateFrom<float>(0.1)},
                          {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1.0e-5f)}},
                         &key, &blockDim),
               ge::GRAPH_SUCCESS);
-    EXPECT_EQ(key, 1u);          // RANK_5
+    EXPECT_EQ(key, 1u); // RANK_5
     EXPECT_GE(blockDim, 1u);
 }
 
@@ -190,8 +187,7 @@ TEST_F(BN3DTrainingUpdateTilingTest, rank4_default_attrs)
     gert::StorageShape stat = {{3}, {3}};
     gert::StorageShape y = {{1, 3, 8, 8}, {1, 3, 8, 8}};
     uint32_t key = 0;
-    EXPECT_EQ(RunTiling(COMPILE_INFO_950,
-                        {&x, &stat, &stat, &stat, &stat, &stat, &stat},
+    EXPECT_EQ(RunTiling(COMPILE_INFO_950, {&x, &stat, &stat, &stat, &stat, &stat, &stat},
                         {&y, &stat, &stat, &stat, &stat}, DT_FLOAT, ge::FORMAT_NCHW,
                         {{"factor", Ops::NN::AnyValue::CreateFrom<float>(0.1)},
                          {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1.0e-5f)}},
@@ -210,8 +206,7 @@ TEST_F(BN3DTrainingUpdateTilingTest, rank5_float32)
     gert::StorageShape y = {{1, 4, 2, 2, 5}, {1, 4, 2, 2, 5}};
     uint32_t key = 0;
     uint32_t blockDim = 0;
-    EXPECT_EQ(RunTiling(COMPILE_INFO_950,
-                        {&x, &stat, &stat, &stat, &stat, &stat, &stat},
+    EXPECT_EQ(RunTiling(COMPILE_INFO_950, {&x, &stat, &stat, &stat, &stat, &stat, &stat},
                         {&y, &stat, &stat, &stat, &stat}, DT_FLOAT, ge::FORMAT_NCDHW,
                         {{"factor", Ops::NN::AnyValue::CreateFrom<float>(0.2)},
                          {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1.0e-6f)}},
@@ -219,4 +214,64 @@ TEST_F(BN3DTrainingUpdateTilingTest, rank5_float32)
               ge::GRAPH_SUCCESS);
     EXPECT_EQ(key, 1u);
     EXPECT_GE(blockDim, 1u);
+}
+
+// ========================================================================
+// Negative / DFX: illegal inputs must be cleanly rejected (GRAPH_FAILED,
+// structured OP_LOGE_FOR_INVALID_* reporting) — never crash. Each case aims
+// at one tiling gate: dtype (:175) / format (:186) / rank (:297) /
+// channel-dim broadcast compatibility (:203).
+// ========================================================================
+static const std::vector<pair<string, Ops::NN::AnyValue>> kAttrs = {
+    {"factor", Ops::NN::AnyValue::CreateFrom<float>(0.1)}, {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1.0e-5f)}};
+
+TEST_F(BN3DTrainingUpdateTilingTest, negative_dtype_int32_rejected)
+{
+    gert::StorageShape x = {{2, 3, 4, 5}, {2, 3, 4, 5}};
+    gert::StorageShape stat = {{3}, {3}};
+    gert::StorageShape y = {{2, 3, 4, 5}, {2, 3, 4, 5}};
+    EXPECT_EQ(RunTiling(COMPILE_INFO_950, {&x, &stat, &stat, &stat, &stat, &stat, &stat},
+                        {&y, &stat, &stat, &stat, &stat}, ge::DT_INT32, ge::FORMAT_NCHW, kAttrs),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(BN3DTrainingUpdateTilingTest, negative_format_fractal_nz_rejected)
+{
+    gert::StorageShape x = {{2, 3, 4, 5}, {2, 3, 4, 5}};
+    gert::StorageShape stat = {{3}, {3}};
+    gert::StorageShape y = {{2, 3, 4, 5}, {2, 3, 4, 5}};
+    EXPECT_EQ(RunTiling(COMPILE_INFO_950, {&x, &stat, &stat, &stat, &stat, &stat, &stat},
+                        {&y, &stat, &stat, &stat, &stat}, DT_FLOAT16, ge::FORMAT_FRACTAL_NZ, kAttrs),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(BN3DTrainingUpdateTilingTest, negative_rank3_rejected)
+{
+    gert::StorageShape x = {{2, 3, 4}, {2, 3, 4}};
+    gert::StorageShape stat = {{3}, {3}};
+    gert::StorageShape y = {{2, 3, 4}, {2, 3, 4}};
+    EXPECT_EQ(RunTiling(COMPILE_INFO_950, {&x, &stat, &stat, &stat, &stat, &stat, &stat},
+                        {&y, &stat, &stat, &stat, &stat}, DT_FLOAT, ge::FORMAT_NCHW, kAttrs),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(BN3DTrainingUpdateTilingTest, negative_rank6_rejected)
+{
+    gert::StorageShape x = {{1, 2, 3, 4, 5, 6}, {1, 2, 3, 4, 5, 6}};
+    gert::StorageShape stat = {{3}, {3}};
+    gert::StorageShape y = {{1, 2, 3, 4, 5, 6}, {1, 2, 3, 4, 5, 6}};
+    EXPECT_EQ(RunTiling(COMPILE_INFO_950, {&x, &stat, &stat, &stat, &stat, &stat, &stat},
+                        {&y, &stat, &stat, &stat, &stat}, DT_FLOAT, ge::FORMAT_NCDHW, kAttrs),
+              ge::GRAPH_FAILED);
+}
+
+TEST_F(BN3DTrainingUpdateTilingTest, negative_channel_mismatch_rejected)
+{
+    // x says C=3 (NCHW axis 1) but the stats tensors carry C=7.
+    gert::StorageShape x = {{2, 3, 4, 5}, {2, 3, 4, 5}};
+    gert::StorageShape stat = {{7}, {7}};
+    gert::StorageShape y = {{2, 3, 4, 5}, {2, 3, 4, 5}};
+    EXPECT_EQ(RunTiling(COMPILE_INFO_950, {&x, &stat, &stat, &stat, &stat, &stat, &stat},
+                        {&y, &stat, &stat, &stat, &stat}, DT_FLOAT, ge::FORMAT_NCHW, kAttrs),
+              ge::GRAPH_FAILED);
 }

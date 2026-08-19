@@ -36,8 +36,8 @@ namespace {
 // Common InferShape runner.
 // xShape / statShape: shapes; xDtype / xFormat: for x (input 0) and y (output 0);
 // stat tensors (1..6 / 1..4) use DT_FLOAT / FORMAT_ND throughout.
-static void RunInferShape(const gert::Shape& xShapeRef, const gert::Shape& statShapeRef,
-                          ge::DataType xDtype, ge::Format xFormat)
+static void RunInferShape(const gert::Shape& xShapeRef, const gert::Shape& statShapeRef, ge::DataType xDtype,
+                          ge::Format xFormat)
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
@@ -107,4 +107,22 @@ TEST_F(BN3DTrainingUpdateInfershapeTest, rank5_ncdhw_infershape_test)
 TEST_F(BN3DTrainingUpdateInfershapeTest, rank4_float32_infershape_test)
 {
     RunInferShape({1, 4, 8, 8}, {4}, ge::DT_FLOAT, ge::FORMAT_NCHW);
+}
+
+// x UNKNOWN_RANK (-2): y propagates unknown rank (dim_num=1, dim[0]=-2), stats follow sum.
+TEST_F(BN3DTrainingUpdateInfershapeTest, rank_unknown_minus2_infershape_test)
+{
+    RunInferShape({-2}, {3}, ge::DT_FLOAT16, ge::FORMAT_NCHW);
+}
+
+// x with dynamic dim (-1): dims propagate through plain copy.
+TEST_F(BN3DTrainingUpdateInfershapeTest, dynamic_dim_minus1_infershape_test)
+{
+    RunInferShape({-1, 3, 4, 5}, {3}, ge::DT_FLOAT, ge::FORMAT_NCHW);
+}
+
+// sum UNKNOWN_RANK (-2): statistics outputs (1..4) propagate unknown rank, y follows x.
+TEST_F(BN3DTrainingUpdateInfershapeTest, stat_unknown_minus2_infershape_test)
+{
+    RunInferShape({2, 3, 4, 5}, {-2}, ge::DT_FLOAT, ge::FORMAT_NCHW);
 }

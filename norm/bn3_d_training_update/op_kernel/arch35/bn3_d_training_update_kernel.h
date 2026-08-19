@@ -141,6 +141,10 @@ private:
     // size (channel-major) or 1 (channel-last).
     __aicore__ inline void SegmentBFallbackPerPoint(int64_t start, int64_t end, int64_t step, int64_t chanStride,
                                                     int64_t C, int64_t Cpad, const Bn3dSegBEvents& ev);
+    // Empty-batch statistics contract (tiling num_rec = 0): plain (C,)-shaped
+    // copies only — split/a_i are pathological for empty shapes (N=0 → a_i=0,
+    // zero inner dims → inner_count = 0) and must not be consulted.
+    __aicore__ inline void SegmentAEmpty(int32_t evM2V, int32_t evV3, int32_t evM3M2);
 };
 
 // ============================================================
@@ -938,6 +942,81 @@ __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::SegmentBFallbackPerPoi
     }
 }
 // ============================================================
+// SegmentAEmpty — empty-batch statistics contract (num_rec = 0):
+//   batch_mean = sum·num_rec, batch_variance = sq·num_rec − bm²,
+//   mean_out = mean·(1−f) (+f·bm = +0), variance_out = var·(1−f)
+//   (+f·bv·scaler = +0). Competitor-aligned: torch CUDA native gives zero
+//   save_mean for an empty reduce domain; the guarded compose extrapolates
+//   to the same values. Plain (C,)-shaped copies only — the split/a_i
+//   parameters are pathological for empty shapes (N=0 → a_i=0, zero inner
+//   dims → inner_count=0) and must not be consulted. blockDim is clamped
+//   to ≥1, so exactly one core runs here (single writer, no duplicates).
+// ============================================================
+template <typename T, int64_t RANK>
+__aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::SegmentAEmpty(int32_t evM2V, int32_t evV3, int32_t evM3M2)
+{
+    const int64_t C = td_->C;
+    constexpr int IN_SUM = 1, IN_SQ = 2, IN_MEAN = 5, IN_VAR = 6;
+    constexpr int OUT_MEAN = 1, OUT_VAR = 2, OUT_BM = 3, OUT_BV = 4;
+    constexpr int UB0 = 0, UB1 = 1, UB2 = 2;
+    AscendC::DataCopyExtParams ext;
+    ext.blockCount = 1;
+    ext.blockLen = C * sizeof(float);
+    ext.srcStride = 0;
+    ext.dstStride = 0;
+    const AscendC::DataCopyPadExtParams<float> pad; // isPad=false: in-bounds plain copy
+
+    // batch_mean = sum · num_rec  (num_rec = 0 from the tiling) → UB0.
+    AscendC::DataCopyPad(buf_[UB0].Get<float>(), gmInF_[IN_SUM][0], ext, pad);
+    AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evM2V);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evM2V);
+    AscendC::Muls(buf_[UB0].Get<float>(), buf_[UB0].Get<float>(), td_->num_rec, C);
+    AscendC::PipeBarrier<PIPE_V>();
+    AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evV3);
+    AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evV3);
+    AscendC::DataCopyPad(gmOutF_[OUT_BM][0], buf_[UB0].Get<float>(), ext);
+    AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evM3M2);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evM3M2);
+
+    // batch_variance = sq·num_rec − bm²  → UB1 (bm kept in UB0).
+    AscendC::DataCopyPad(buf_[UB1].Get<float>(), gmInF_[IN_SQ][0], ext, pad);
+    AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evM2V);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evM2V);
+    AscendC::Muls(buf_[UB1].Get<float>(), buf_[UB1].Get<float>(), td_->num_rec, C);
+    AscendC::Mul(buf_[UB2].Get<float>(), buf_[UB0].Get<float>(), buf_[UB0].Get<float>(), C); // bm²
+    AscendC::Sub(buf_[UB1].Get<float>(), buf_[UB1].Get<float>(), buf_[UB2].Get<float>(), C);
+    AscendC::PipeBarrier<PIPE_V>();
+    AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evV3);
+    AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evV3);
+    AscendC::DataCopyPad(gmOutF_[OUT_BV][0], buf_[UB1].Get<float>(), ext);
+    AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evM3M2);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evM3M2);
+
+    // mean_out = mean·(1−f)  (bm = 0 makes the +f·bm term an exact +0) → UB0.
+    AscendC::DataCopyPad(buf_[UB0].Get<float>(), gmInF_[IN_MEAN][0], ext, pad);
+    AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evM2V);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evM2V);
+    AscendC::Muls(buf_[UB0].Get<float>(), buf_[UB0].Get<float>(), td_->one_minus_factor, C);
+    AscendC::PipeBarrier<PIPE_V>();
+    AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evV3);
+    AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evV3);
+    AscendC::DataCopyPad(gmOutF_[OUT_MEAN][0], buf_[UB0].Get<float>(), ext);
+    AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evM3M2);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evM3M2);
+
+    // variance_out = var·(1−f)  (uv = bv·scaler contributes +0) → UB0.
+    AscendC::DataCopyPad(buf_[UB0].Get<float>(), gmInF_[IN_VAR][0], ext, pad);
+    AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evM2V);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evM2V);
+    AscendC::Muls(buf_[UB0].Get<float>(), buf_[UB0].Get<float>(), td_->one_minus_factor, C);
+    AscendC::PipeBarrier<PIPE_V>();
+    AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evV3);
+    AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evV3);
+    AscendC::DataCopyPad(gmOutF_[OUT_VAR][0], buf_[UB0].Get<float>(), ext);
+    AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evM3M2);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evM3M2);
+}
+// ============================================================
 // Process — Segment A (statistics chain, once per core) +
 //           Segment B (streaming y = x*mult + add)
 // ============================================================
@@ -980,8 +1059,17 @@ __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::Process()
         const int64_t tail = totalElems % cores;
         Bn3dGetCoreRange(static_cast<int64_t>(AscendC::GetBlockIdx()), cores, totalElems, perCore, tail, start, end);
     }
-    if (end <= start)
+    if (end <= start) {
+        // Empty batch (a non-C axis of x is 0 — no pixels at all): honour the
+        // num_rec = 0 contract from the tiling — statistics outputs are still
+        // written (zero statistics + (1−f)-scaled running stats); only the y
+        // streaming is skipped (y has no elements). C = 0 empties every
+        // output, so there is nothing to write at all.
+        if (C > 0) {
+            SegmentAEmpty(evMTE2toV, evVtoMTE3, evMTE3toMTE2);
+        }
         return;
+    }
 
     const int64_t Cpad = ((C + 7) / 8) * 8;
     const int64_t N = (RANK > 0 && td_->max_bro_shape[0] > 0) ? td_->max_bro_shape[0] : 1;

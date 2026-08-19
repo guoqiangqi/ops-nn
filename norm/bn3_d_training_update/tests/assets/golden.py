@@ -111,10 +111,14 @@ def _compute(
     x_f32 = x.to(torch.float32)
     C = sum_t.shape[0]
     numel = x.numel()
-    num = numel // C
+    # 空 tensor 守卫:C=0 时 num 无定义(python 整除零直接抛 ZeroDivisionError)。
+    num = (numel // C) if C > 0 else 0
 
     # 与算子实现同序:乘倒数(num_rec),非除法(除法与倒数乘在 fp32 下差 1ULP)。
-    num_rec = 1.0 / num
+    # 空 batch 契约(tiling num_rec=0 同款):num=0 时零统计——bm/bv=0、
+    # mean_out=mean·(1-f)、var_out=var·(1-f)。竞品佐证:torch CUDA native 对空
+    # 归约域 save_mean=0(非 nan),CPU/拼接原版则直接拒绝/崩溃,无 nan 语义。
+    num_rec = (1.0 / num) if num > 0 else 0.0
     batch_mean = sum_t * num_rec
     save_variance = square_sum * num_rec - batch_mean * batch_mean
 
@@ -227,7 +231,7 @@ class _Bn3dThirdPartyCompose:
         numel = x.numel()
         num = numel // C
 
-        num_rec = 1.0 / num
+        num_rec = (1.0 / num) if num > 0 else 0.0  # 空 batch 契约,与 _compute 同款
         batch_mean = sum_t * num_rec
         save_variance = square_sum * num_rec - batch_mean * batch_mean
         inv_std = 1.0 / torch.sqrt(save_variance + self.epsilon)
