@@ -188,10 +188,7 @@ __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__
         if (t < inputLength && (!zeroInfinity || nll != INFINITY)) {
             float res = tempGradGm[batchOffset + inputOffset + c];
             float lp = logProbsGm[batchOffset + inputOffset + c];
-            float term2 = res + nll - lp;
-            float maxVal = lp > term2 ? lp : term2;
-            gradGm[batchOffset + inputOffset + c] =
-                (expf(lp - maxVal) - expf(term2 - maxVal)) * expf(maxVal) * gr;
+            gradGm[batchOffset + inputOffset + c] = (__expf(lp) - __expf(res + nll - lp)) * gr;
         }
     }
 }
@@ -267,10 +264,10 @@ __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__
                     tempGradGm[inputBatchOffset + batchOffset + currentTargetPrime] = lcab;
                 } else {
                     float max = lcab > logAlphaBetaSum ? lcab : logAlphaBetaSum;
-                    tempGradGm[inputBatchOffset + batchOffset + currentTargetPrime] = logf(expf(lcab - max) +
-                                                                                              expf(logAlphaBetaSum -
-                                                                                                     max)) +
-                                                                                       max;
+                    tempGradGm[inputBatchOffset + batchOffset + currentTargetPrime] = __logf(__expf(lcab - max) +
+                                                                                             __expf(logAlphaBetaSum -
+                                                                                                    max)) +
+                                                                                      max;
                 }
             }
         }
@@ -360,7 +357,7 @@ __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__
                     if (lbmax == neginf) {
                         lbmax = 0;
                     }
-                    float lb = logf(expf(lb1 - lbmax) + expf(lb2 - lbmax) + expf(lb3 - lbmax)) + lbmax +
+                    float lb = __logf(__expf(lb1 - lbmax) + __expf(lb2 - lbmax) + __expf(lb3 - lbmax)) + lbmax +
                                static_cast<float>(
                                    logProbsGm[logProbsBatchOffset + (int64_t)t * batchSize * symbolSet + currentTargetPrime]);
                     logBetaGm[logBetaBatchOffset + (int64_t)alphaLength * t + s] = lb;
