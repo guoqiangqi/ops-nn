@@ -220,6 +220,7 @@ __aicore__ inline void FullLoadBias(Intf* self)
 #ifndef __CCE_KT_TEST__
     DataCopyPad<typename Intf::BiasT>(useBiasL1, self->ctx.biasGlobal_, dataCopyParams, padParams);
 #endif
+    PipeBarrier<PIPE_MTE2>();
     self->ctx.biasL1Buf_ = useBiasL1;
 
     // L1 -> BT
@@ -231,6 +232,7 @@ __aicore__ inline void FullLoadBias(Intf* self)
     }
 #endif
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
+    PipeBarrier<PIPE_FIX>();
     self->ctx.biasBTBuf_ = useBT;
 }
 
@@ -255,12 +257,14 @@ __aicore__ inline void LoadBiasToBT(Intf* self)
 #ifndef __CCE_KT_TEST__
     DataCopyPad<typename Intf::BiasT>(useBiasL1, self->ctx.biasGlobal_[biasOffset], dataCopyParams, padParams);
 #endif
+    PipeBarrier<PIPE_MTE2>();
     self->ctx.biasL1Buf_ = useBiasL1;
 
     // L1 -> BT
     LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTTbuf_.template Get<typename Intf::L0cT>();
     dataCopyParams.blockLen = DivCeil(blockBytes, 64) << 1;
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
+    PipeBarrier<PIPE_FIX>();
     self->ctx.biasBTBuf_ = useBT;
 }
 
@@ -276,6 +280,7 @@ __aicore__ inline void FullLoadToScaleL1(Intf* self)
     uint8_t rightPadding = DivCeil(self->ctx.singleShapeCin_, 4) * 4 - self->ctx.singleShapeCin_;
     DataCopyPadParams padParams(true, 0, rightPadding, 0);
     DataCopyPad<typename Intf::ScaleT>(useScaleL1, self->ctx.scaleGlobal_, dataCopyParams, padParams);
+    PipeBarrier<PIPE_MTE2>();
     self->ctx.scaleL1Buf_ = useScaleL1;
 }
 
