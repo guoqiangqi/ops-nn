@@ -25,7 +25,7 @@ namespace FusedMatMulAdvanced {
 template <typename ElementType>
 __aicore__ inline void FusedMatMulWithScaleAddAswBasicKernel(GM_ADDR x1Gm, GM_ADDR x2Gm, GM_ADDR x3Gm, GM_ADDR yGm,
                                                              GM_ADDR workspaceGm,
-                                                             const FusedMatMulWithScaleAddTilingData& tilingData)
+                                                             const FusedMatMulTilingData& tilingData)
 {
     using AccType = float;
     static constexpr bool enable2UB = AscendC::IsSameType<AccType, float>::value;
