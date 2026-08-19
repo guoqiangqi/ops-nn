@@ -155,3 +155,95 @@ tilingKey 关键位：algorithm=`FIXPIPE_ANTIQUANT`、subAlgorithm=`ASW(4)`、te
 blockDim=6：唯一的 48×32 输出块（覆盖全部 35×2）作为尾窗沿 M 重切成 6 份，6 个核各算约 6~8 行。每核 K 方向 12 步循环（每步 baseK=64，L1 上 A 6KB/步、weight 2KB/步，depth=24 即 12 步 × 2 级双 buffer，正好 K 全载流水）；MMAD 累加到 L0C（开 db）；fixpipe 路径上做 PER_TENSOR 反量化（乘标量 scale）+ 加 bias，输出 FP16。
 
 > 注意：若 weight 实际是 ND 格式而非 NZ，N 方向拆分无 32B 对齐限制，`nTailTile` 会取到 4，`usedCoreNum = 6×4×1 = 24` 打满全部核。
+
+## Kernel 侧逐轮计算：UpdateBlockParams 返回结果（接上述实例）
+
+相关文件：`op_kernel/arch35/weight_quant_batch_matmul_v2_adaptive_sliding_window.h`、`op_kernel/arch35/weight_quant_batch_matmul_v2_asw_block.h`
+
+代入实例 tilingData（M=35, N=2, Ka=Kb=768，baseM=48, baseN=32, baseK=64，usedCoreNum=6，mTailTile=6, nTailTile=1，isBias=1，batch 全 1）。
+
+### Init（每核一次，asw_block.h:81-100）
+
+对全部 6 个核（blockIdx=0~5）结果相同：
+
+- `mCnt = ⌈35/48⌉ = 1`，`nCnt = ⌈2/32⌉ = 1`，`totalCnt = 1`
+- `mBaseTail = 35 − 0×48 = 35`，`nBaseTail = 2`
+- `totalTailTile = 6×1 = 6`
+- `round = ⌈1/6⌉ = 1`（每核只跑 1 轮）
+- `mCoreNum = Min(WINDOW_LEN=4, 1) = 1`，`mainRow = 1/1 − 1 = 0`，`mTailCoreNum = 1`
+
+### Process（adaptive_sliding_window.h:118-131）
+
+`batchC == 1` → batch 偏移全 0 → `ComputeBasicOptiLoop()`，只执行 `roundIndex = 0` 一轮。
+
+### 第 0 轮（唯一一轮）
+
+**UpdateBasicIndex(0)**（asw_block.h:102-120）：
+
+- `roundIdx == round−1` → `newBlockIdx = blockIdx / 6 = 0`（所有核）
+- `index = 0`；`rowIdx = 0`，走 else 分支（rowIdx 不小于 mainRow=0）→ `mIndex=0, nIndex=0`（所有核相同）
+- `rowIdx & 1 == 0`，N 方向不翻转
+- 蛇形滑窗映射在本例退化——总共只有 1 个 block
+
+**UpdateBlockParams(0)**（asw_block.h:122-152）：
+
+- 初始：`singleCoreM = mBaseTail = 35`，`singleCoreN = nBaseTail = 2`
+- `mTailTile=6 ≠ 1` 且为最后一轮 → 尾窗重切：
+  - `singleCoreMSplit = (35+6−1)/6 = 6`，`singleCoreNSplit = 2`
+  - `mSplitIdx = blockIdx`，`nSplitIdx = 0`，`mSplitAddrOffset = blockIdx × 6`
+
+| core | mSplitAddrOffset | 越界检查 | singleCoreM | singleCoreN |
+|---|---|---|---|---|
+| 0 | 0 | 0+6 ≤ 35 | **6** | 2 |
+| 1 | 6 | 6+6 ≤ 35 | **6** | 2 |
+| 2 | 12 | 12+6 ≤ 35 | **6** | 2 |
+| 3 | 18 | 18+6 ≤ 35 | **6** | 2 |
+| 4 | 24 | 24+6 ≤ 35 | **6** | 2 |
+| 5 | 30 | 30+6=36 > 35 → 截断 | **35−6×5 = 5** | 2 |
+
+校验：6×5 + 5 = 35 ✓。若某核 `mSplitAddrOffset ≥ 35`（本例需 blockIdx ≥ 6，不存在）则 singleCoreM/N 置 0 被 `continue` 跳过（asw_block.h:136-140 与 adaptive_sliding_window.h:140-142）。
+
+**CalcGMOffset\<false,false,ND\>**（asw_block.h:160-188）：
+
+| core | mOffset | offsetA (=mOffset×768，元素) | offsetB | offsetC (=mOffset×2) | offsetScale / offsetBias |
+|---|---|---|---|---|---|
+| 0 | 0 | 0 | 0 | 0 | 0 / 0 |
+| 1 | 6 | 4608 | 0 | 12 | 0 / 0 |
+| 2 | 12 | 9216 | 0 | 24 | 0 / 0 |
+| 3 | 18 | 13824 | 0 | 36 | 0 / 0 |
+| 4 | 24 | 18432 | 0 | 48 | 0 / 0 |
+| 5 | 30 | 23040 | 0 | 60 | 0 / 0 |
+
+**SetMMParaAndCompute**（adaptive_sliding_window.h:193-209）：PER_TENSOR → `SetQuantScalar(scaleScalar)`（标量在 `UpdateGlobalAddrHelper` 中预取）；`SetBias(bias[0])`；`SetFixShiftValue(13)`；`SetSingleShape(6或5, 2, 768)`；`SetTensorA/SetTensorB` → `Iterate()`（K=768，内部按 stepKa=12 × baseK=64 流水）→ `GetTensorC`。
+
+### 结论
+
+本例 `round=1`，UpdateBlockParams 每核只调用一次，效果是把 35×2 输出沿 M 切成 **6,6,6,6,6,5** 六片（每片 ×2 列）分给 core0~core5——tiling 侧 `mTailTile=6` 在 kernel 侧由此落地。滑窗/蛇形逻辑（WINDOW_LEN=4、rowIdx 奇偶翻转 N 方向）在 mCnt=nCnt=1 时全部退化，不参与实际效果。
+
+## 附：custom mmad 中 fixpipeParams 的取值（接上述实例）
+
+相关文件：`op_kernel/arch35/weight_quant_batch_matmul_v2_asw_custom_mmad.h`（手写指令版 matmul，替代 MatmulImpl；数据流：GM → L1(Nd2Nz) → L0(LoadData2D) → Mmad → L0C → Fixpipe(随路反量化) → GM）。
+
+`fixpipeParams.nSize` 在 `FixpipeOut`（:386-428）中赋值：
+
+```cpp
+fixpipeParams.nSize = singleN_;   // :390
+fixpipeParams.mSize = singleM_;   // :391
+```
+
+`singleN_`/`singleM_` 来自 `SetSingleShape`（:205-211），调用处在 `ComputeBasicOptiLoop`（adaptive_sliding_window.h:143），即 `UpdateBlockParams` 算出的 `singleCoreM/singleCoreN`。
+
+代入实例（N 方向 nCnt=1、nTailTile=1 不拆分）：
+
+| 参数 | core0~4 | core5 | 说明 |
+|---|---|---|---|
+| `fixpipeParams.nSize` | **2** | **2** | = singleCoreN = nBaseTail = 2 |
+| `fixpipeParams.mSize` | 6 | 5 | = singleCoreM（M 尾窗重切结果） |
+| `dstStride` | 2 | 2 | = tiling.N，GM 输出 (35,2) 的行宽 |
+| `srcStride` | 16 | 16 | = CeilAlign(singleM, 16)，L0C 上 M 方向按 16 对齐 |
+| `quantPre` | DEQF16 | DEQF16 | PER_TENSOR + yType=half 分支（:397-398） |
+| `deqScalar` | quantScalar_ | quantScalar_ | PER_TENSOR 标量 scale（:404） |
+
+PER_TENSOR 场景走 `Fixpipe(gm, cL0_, fixpipeParams)`（:424，不带 scale vector）；PER_CHANNEL/PER_GROUP 走 `Fixpipe(gm, cL0_, scaleL1_, fixpipeParams)`（:426）。
+
+补充：custom mmad 的 K 向两层循环结构（`Iterate`，:432-481）——外层 L1 循环 `kL1Iter = ⌈singleK/kL1⌉ = ⌈768/768⌉ = 1` 次（K 全载），内层 L0 循环 `kL0Iter = ⌈768/64⌉ = 12` 次 Mmad 累加；bias 只在首个 kIter/k0Iter 经 `CopyInBiasL1`→`CopyInBiasBt` 注入（`cmatrixSource`），首轮 Mmad 用 bias 初始化 L0C，后续轮累加。
