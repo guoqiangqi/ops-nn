@@ -90,6 +90,53 @@ REG_OP(Conv3DBackpropFilterV2)
     .ATTR(data_format, String, "NDHWC")
     .ATTR(enable_hf32, Bool, false)
     .OP_END_FACTORY_REG(Conv3DBackpropFilterV2)
+/**
+ *@brief Legacy Conv2DBackpropFilter, fused to Conv3DBackpropFilterV2 via fusion pass.
+ * Migrated from canndev nn_calculation_ops.h for independent deployment.
+ */
+REG_OP(Conv2DBackpropFilter)
+    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .INPUT(filter_size, TensorType({DT_INT32}))
+    .INPUT(out_backprop, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .OUTPUT(y, TensorType({DT_FLOAT}))
+    .REQUIRED_ATTR(strides, ListInt)
+    .REQUIRED_ATTR(pads, ListInt)
+    .ATTR(dilations, ListInt, {1, 1, 1, 1})
+    .ATTR(groups, Int, 1)
+    .ATTR(data_format, String, "NHWC")
+    .OP_END_FACTORY_REG(Conv2DBackpropFilter)
+
+/**
+ *@brief Legacy Conv3DBackpropFilter, fused to Conv3DBackpropFilterV2 via fusion pass.
+ * Migrated from canndev nn_calculation_ops.h for independent deployment.
+ */
+REG_OP(Conv3DBackpropFilter)
+    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .INPUT(filter_size, TensorType({DT_INT32, DT_INT64}))
+    .INPUT(out_backprop, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .OUTPUT(y, TensorType({DT_FLOAT}))
+    .REQUIRED_ATTR(strides, ListInt)
+    .REQUIRED_ATTR(pads, ListInt)
+    .ATTR(dilations, ListInt, {1, 1, 1, 1, 1})
+    .ATTR(groups, Int, 1)
+    .ATTR(data_format, String, "NDHWC")
+    .OP_END_FACTORY_REG(Conv3DBackpropFilter)
+
+/**
+ *@brief Legacy DepthwiseConv2DBackpropFilter, fused to Conv3DBackpropFilterV2 via fusion pass.
+ * Migrated from canndev nn_calculation_ops.h for independent deployment.
+ */
+REG_OP(DepthwiseConv2DBackpropFilter)
+    .INPUT(input, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .INPUT(filter_size, TensorType({DT_INT32, DT_INT64}))
+    .INPUT(out_backprop, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .OUTPUT(filter_grad, TensorType({DT_FLOAT}))
+    .REQUIRED_ATTR(strides, ListInt)
+    .ATTR(dilations, ListInt, {1, 1, 1, 1})
+    .REQUIRED_ATTR(pads, ListInt)
+    .ATTR(data_format, String, "NHWC")
+    .OP_END_FACTORY_REG(DepthwiseConv2DBackpropFilter)
+
 } // namespace ge
 
 #endif // OPS_CONV_CONV3D_BACKPROP_FILTER_PROTO_H_

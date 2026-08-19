@@ -107,6 +107,53 @@ REG_OP(Conv3DBackpropInputV2)
     .ATTR(enable_hf32, Bool, false)
     .OP_END_FACTORY_REG(Conv3DBackpropInputV2)
 
+/**
+ *@brief Legacy Conv2DBackpropInput, fused to Conv3DBackpropInputV2 via fusion pass.
+ * Migrated from canndev nn_calculation_ops.h for independent deployment.
+ */
+REG_OP(Conv2DBackpropInput)
+    .INPUT(input_size, TensorType({DT_INT32}))
+    .INPUT(filter, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .INPUT(out_backprop, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .REQUIRED_ATTR(strides, ListInt)
+    .REQUIRED_ATTR(pads, ListInt)
+    .ATTR(dilations, ListInt, {1, 1, 1, 1})
+    .ATTR(groups, Int, 1)
+    .ATTR(data_format, String, "NHWC")
+    .OP_END_FACTORY_REG(Conv2DBackpropInput)
+
+/**
+ *@brief Legacy Conv3DBackpropInput, fused to Conv3DBackpropInputV2 via fusion pass.
+ * Migrated from canndev nn_calculation_ops.h for independent deployment.
+ */
+REG_OP(Conv3DBackpropInput)
+    .INPUT(input_size, TensorType({DT_INT32, DT_INT64}))
+    .INPUT(filter, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .INPUT(out_backprop, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .REQUIRED_ATTR(strides, ListInt)
+    .REQUIRED_ATTR(pads, ListInt)
+    .ATTR(dilations, ListInt, {1, 1, 1, 1, 1})
+    .ATTR(groups, Int, 1)
+    .ATTR(data_format, String, "NDHWC")
+    .OP_END_FACTORY_REG(Conv3DBackpropInput)
+
+/**
+ *@brief Legacy DepthwiseConv2DBackpropInput, fused to Conv3DBackpropInputV2 via fusion pass.
+ * Migrated from canndev nn_calculation_ops.h for independent deployment.
+ */
+REG_OP(DepthwiseConv2DBackpropInput)
+    .INPUT(input_size, TensorType({DT_INT32, DT_INT64}))
+    .INPUT(filter, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .INPUT(out_backprop, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .OUTPUT(input_grad, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .REQUIRED_ATTR(strides, ListInt)
+    .ATTR(dilations, ListInt, {1, 1, 1, 1})
+    .REQUIRED_ATTR(pads, ListInt)
+    .ATTR(data_format, String, "NHWC")
+    .OP_END_FACTORY_REG(DepthwiseConv2DBackpropInput)
+
 } // namespace ge
 
 #endif // OPS_CONV3D_BACKPROP_INPUT_V2_PROTO_H_
