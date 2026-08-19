@@ -207,10 +207,8 @@ __aicore__ inline void FullLoadBias(Intf* self)
     if ASCEND_IS_AIV_SHOULD_RETURN {
         return;
     }
-    // GM -> L1
-    LocalTensor<typename Intf::BiasT> useBiasL1 = self->ctx.biasL1Que_.template AllocTensor<typename Intf::BiasT>();
+    LocalTensor<typename Intf::BiasT> useBiasL1 = self->ctx.biasL1Buf_;
     uint16_t blockBytes = self->ctx.singleShapeCin_ * sizeof(typename Intf::BiasT);
-    // 如果搬运的字节数在pad补齐后，没有64字节对齐，则有可能出现脏数据污染BT，需要主动清零L1BiasBuf
     if (blockBytes == 0 || ((blockBytes - 1) / ONE_BLK_SIZE) % 2 == 0) {
         InitZeroValue<Intf, typename Intf::BiasT>(self, useBiasL1);
     }
@@ -218,15 +216,16 @@ __aicore__ inline void FullLoadBias(Intf* self)
     uint8_t rightPadding = DivCeil(blockBytes, ONE_BLK_SIZE) * ONE_BLK_SIZE / sizeof(typename Intf::BiasT) -
                            self->ctx.singleShapeCin_;
     DataCopyPadParams padParams(true, 0, rightPadding, 0);
+    auto biasL1EventId = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE2_MTE1>());
 #ifndef __CCE_KT_TEST__
     DataCopyPad<typename Intf::BiasT>(useBiasL1, self->ctx.biasGlobal_, dataCopyParams, padParams);
 #endif
-    self->ctx.biasL1Que_.EnQue(useBiasL1);
-    self->ctx.biasL1Buf_ = self->ctx.biasL1Que_.template DeQue<typename Intf::BiasT>();
+    SetFlag<HardEvent::MTE2_MTE1>(biasL1EventId);
+    WaitFlag<HardEvent::MTE2_MTE1>(biasL1EventId);
+    GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_MTE1>(biasL1EventId);
+    self->ctx.biasL1Buf_ = useBiasL1;
 
-    // L1 -> BT
-    LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTQue_.template AllocTensor<typename Intf::L0cT>();
-    // BT Buffer 需要64字节对齐
+    LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTTBuf_.template Get<typename Intf::L0cT>();
     dataCopyParams.blockLen = DivCeil(blockBytes, 64) << 1;
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
     if constexpr (std::is_same<typename Intf::SrcAT, half>::value && std::is_same<typename Intf::SrcBT, half>::value) {
@@ -234,8 +233,11 @@ __aicore__ inline void FullLoadBias(Intf* self)
     }
 #endif
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
-    self->ctx.biasBTQue_.EnQue(useBT);
-    self->ctx.biasBTBuf_ = self->ctx.biasBTQue_.template DeQue<typename Intf::L0cT>();
+    auto biasBtEventId = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_M>());
+    SetFlag<HardEvent::MTE1_M>(biasBtEventId);
+    WaitFlag<HardEvent::MTE1_M>(biasBtEventId);
+    GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_M>(biasBtEventId);
+    self->ctx.biasBTBuf_ = useBT;
 }
 
 template <class Intf>
@@ -246,10 +248,8 @@ __aicore__ inline void LoadBiasToBT(Intf* self)
     }
     uint32_t btCinSize = self->ctx.singleShapeCin_ < self->ctx.baseUseN_ ? self->ctx.singleShapeCin_ :
                                                                            self->ctx.baseUseN_;
-    // GM -> L1
-    LocalTensor<typename Intf::BiasT> useBiasL1 = self->ctx.biasL1Que_.template AllocTensor<typename Intf::BiasT>();
+    LocalTensor<typename Intf::BiasT> useBiasL1 = self->ctx.biasL1Buf_;
     uint16_t blockBytes = btCinSize * sizeof(typename Intf::BiasT);
-    // 如果搬运的字节数在pad补齐后，没有64字节对齐，则有可能出现脏数据污染BT，需要主动清零L1BiasBuf
     if (blockBytes == 0 || ((blockBytes - 1) / ONE_BLK_SIZE) % 2 == 0) {
         InitZeroValue<Intf, typename Intf::BiasT>(self, useBiasL1);
     }
@@ -257,20 +257,19 @@ __aicore__ inline void LoadBiasToBT(Intf* self)
     uint8_t rightPadding = DivCeil(blockBytes, ONE_BLK_SIZE) * ONE_BLK_SIZE / sizeof(typename Intf::BiasT) - btCinSize;
     DataCopyPadParams padParams(true, 0, rightPadding, 0);
     uint64_t biasOffset = self->ctx.curCinStartIdx_ + self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
+    auto biasL1EventId = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE2_MTE1>());
 #ifndef __CCE_KT_TEST__
     DataCopyPad<typename Intf::BiasT>(useBiasL1, self->ctx.biasGlobal_[biasOffset], dataCopyParams, padParams);
 #endif
-    self->ctx.biasL1Que_.EnQue(useBiasL1);
-    self->ctx.biasL1Buf_ = self->ctx.biasL1Que_.template DeQue<typename Intf::BiasT>();
+    SetFlag<HardEvent::MTE2_MTE1>(biasL1EventId);
+    WaitFlag<HardEvent::MTE2_MTE1>(biasL1EventId);
+    GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_MTE1>(biasL1EventId);
+    self->ctx.biasL1Buf_ = useBiasL1;
 
-    // L1 -> BT
-    LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTQue_.template AllocTensor<typename Intf::L0cT>();
-    // BT Buffer 需要64字节对齐
+    LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTTBuf_.template Get<typename Intf::L0cT>();
     dataCopyParams.blockLen = DivCeil(blockBytes, 64) << 1;
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
-    self->ctx.biasL1Que_.FreeTensor(self->ctx.biasL1Buf_);
-    self->ctx.biasBTQue_.EnQue(useBT);
-    self->ctx.biasBTBuf_ = self->ctx.biasBTQue_.template DeQue<typename Intf::L0cT>();
+    self->ctx.biasBTBuf_ = useBT;
 }
 
 template <class Intf>
@@ -279,15 +278,14 @@ __aicore__ inline void FullLoadToScaleL1(Intf* self)
     if ASCEND_IS_AIV_SHOULD_RETURN {
         return;
     }
-    LocalTensor<typename Intf::ScaleT> useScaleL1 = self->ctx.scaleL1Que_.template AllocTensor<typename Intf::ScaleT>();
+    LocalTensor<typename Intf::ScaleT> useScaleL1 = self->ctx.scaleL1Buf_;
     uint16_t blockLen = self->ctx.singleShapeCin_ * sizeof(typename Intf::ScaleT);
     DataCopyParams dataCopyParams(1, blockLen, 0, 0);
-    // 4 is B64 data num per block, currently scale is always uint64
     uint8_t rightPadding = DivCeil(self->ctx.singleShapeCin_, 4) * 4 - self->ctx.singleShapeCin_;
     DataCopyPadParams padParams(true, 0, rightPadding, 0);
     DataCopyPad<typename Intf::ScaleT>(useScaleL1, self->ctx.scaleGlobal_, dataCopyParams, padParams);
-    self->ctx.scaleL1Que_.EnQue(useScaleL1);
-    self->ctx.scaleL1Buf_ = self->ctx.scaleL1Que_.template DeQue<typename Intf::ScaleT>();
+    SetFlag<HardEvent::MTE2_FIX>(EVENT_ID_SCALE_L1);
+    self->ctx.scaleL1Buf_ = useScaleL1;
 }
 
 } // namespace Convolution3DBackpropFunc
