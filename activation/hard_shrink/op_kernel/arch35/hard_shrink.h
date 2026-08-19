@@ -64,7 +64,7 @@ class HardShrink {
 public:
     __aicore__ inline HardShrink(){};
 
-    __aicore__ inline void Init(GM_ADDR self, GM_ADDR out, const HardShrinkTilingData* tilingData);
+    __aicore__ inline void Init(GM_ADDR input_x, GM_ADDR output_y, const HardShrinkTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -90,7 +90,7 @@ private:
 };
 
 template <typename T, int BUFFER_MODE>
-__aicore__ inline void HardShrink<T, BUFFER_MODE>::Init(GM_ADDR self, GM_ADDR out,
+__aicore__ inline void HardShrink<T, BUFFER_MODE>::Init(GM_ADDR input_x, GM_ADDR output_y,
                                                         const HardShrinkTilingData* tilingData)
 {
     int64_t remainderLength = tilingData->totalNum - tilingData->blockFactor * AscendC::GetBlockIdx();
@@ -98,8 +98,8 @@ __aicore__ inline void HardShrink<T, BUFFER_MODE>::Init(GM_ADDR self, GM_ADDR ou
     ubLength_ = tilingData->ubFactor;
     lambd_ = tilingData->lambd;
 
-    selfGM.SetGlobalBuffer((__gm__ IO_T*)self + tilingData->blockFactor * AscendC::GetBlockIdx(), blockLength_);
-    outGM.SetGlobalBuffer((__gm__ IO_T*)out + tilingData->blockFactor * AscendC::GetBlockIdx(), blockLength_);
+    selfGM.SetGlobalBuffer((__gm__ IO_T*)input_x + tilingData->blockFactor * AscendC::GetBlockIdx(), blockLength_);
+    outGM.SetGlobalBuffer((__gm__ IO_T*)output_y + tilingData->blockFactor * AscendC::GetBlockIdx(), blockLength_);
 
     // 初始化 Queue：输入输出 buffer
     pipe.InitBuffer(inputQueue, BUFFER_NUM, ubLength_ * sizeof(IO_T));
