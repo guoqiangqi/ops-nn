@@ -9,11 +9,23 @@ import argparse
 import ast
 import csv
 import statistics
+import sys
 from pathlib import Path
 
 
+TESTS_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(TESTS_DIR))
+
+from assets.golden import ApplyCamePart3TorchBenchmark  # noqa: E402
+
+
 DEFAULT_INPUT = Path(__file__).with_name("ttk_kernel_apply_came_part3_perf_200.csv")
-DEFAULT_OUTPUT = Path(__file__).with_name("apply_came_part3_gpu_cuda_events_200.csv")
+DEFAULT_OUTPUT = (
+    Path(__file__).resolve().parents[4]
+    / "log"
+    / "apply_came_part3"
+    / "apply_came_part3_gpu_cuda_events_200.csv"
+)
 
 
 def _arguments():
@@ -25,34 +37,6 @@ def _arguments():
     parser.add_argument("--iterations", type=int, default=100)
     parser.add_argument("--repeats", type=int, default=5)
     return parser.parse_args()
-
-
-def _make_impl(torch, use_first_moment):
-    def apply_came_part3(u, m, eps, beta1, clip_threshold, sum_square_u,
-                         global_shape=None):
-        u_fp32 = u.to(torch.float32)
-        m_fp32 = m.to(torch.float32)
-        if global_shape is None:
-            global_n = u.shape[0]
-            global_m = u.shape[1]
-        else:
-            global_n = global_shape[0].to(torch.float32)
-            global_m = global_shape[1].to(torch.float32)
-
-        scale = sum_square_u[0] / (global_n * global_m)
-        scale = scale / clip_threshold[0]
-        divisor = torch.where(scale > 1.0, scale, torch.ones_like(scale))
-        u_hat = u_fp32 / divisor
-        beta = beta1[0]
-        updated_m = m_fp32 * beta + u_hat * (1.0 - beta)
-        difference = u_hat - updated_m
-        stat = difference * difference + eps[0]
-        m_out = updated_m.to(m.dtype) if use_first_moment else m.clone()
-        return m_out, stat.sum(dim=1), stat.sum(dim=0), stat.sum().reshape(1)
-
-    # Each CSV row has fixed shapes. fullgraph makes graph breaks a hard failure
-    # instead of silently timing an eager fragment.
-    return torch.compile(apply_came_part3, fullgraph=True)
 
 
 def _inputs(torch, row, device, seed):
@@ -139,7 +123,7 @@ def main():
             # process-wide Dynamo counters so a long case list cannot hit the
             # recompilation limit merely because the closure shares a code object.
             torch._dynamo.reset()
-            impl = _make_impl(torch, use_first)
+            impl = ApplyCamePart3TorchBenchmark(use_first_moment=use_first, compile_graph=True)
             samples = _measure(
                 torch, impl, inputs, args.warmup, args.iterations, args.repeats)
             result.update({
@@ -162,7 +146,7 @@ def main():
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("w", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=fields)
+        writer = csv.DictWriter(stream, fieldnames=fields, lineterminator="\n")
         writer.writeheader()
         writer.writerows(results)
     failures = sum(row["status"] != "PASS" for row in results)

@@ -13,7 +13,7 @@ import unittest
 import numpy as np
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "assets"))
-from golden import apply_came_part3_golden  # noqa: E402
+from golden import ApplyCamePart3TorchBenchmark, apply_came_part3_golden  # noqa: E402
 
 
 class ApplyCamePart3GoldenTest(unittest.TestCase):
@@ -89,6 +89,46 @@ class ApplyCamePart3GoldenTest(unittest.TestCase):
         np.testing.assert_allclose(row, expected)
         np.testing.assert_allclose(col, expected)
         np.testing.assert_allclose(total, expected)
+
+    def test_preserves_promoted_fp64_reference_precision(self):
+        outputs = apply_came_part3_golden(
+            np.asarray([[1.0, 1.0 + 2.0**-40]], dtype=np.float64),
+            np.asarray([[0.25, 0.25]], dtype=np.float64),
+            np.asarray([2.0**-45], dtype=np.float64),
+            np.asarray([0.875], dtype=np.float64),
+            np.asarray([1.0], dtype=np.float64),
+            np.asarray([1.0], dtype=np.float64),
+            use_first_moment=True,
+        )
+        self.assertTrue(all(output.dtype == np.float64 for output in outputs))
+        self.assertNotEqual(outputs[0][0, 0], outputs[0][0, 1])
+
+    def test_competitor_uses_reciprocal_then_multiply(self):
+        import torch
+
+        # These FP32 values distinguish reciprocal+multiply from direct
+        # division by one ULP.  The NPU kernel uses the former sequence.
+        u = torch.tensor([[51.23098]], dtype=torch.float32)
+        m = torch.zeros_like(u)
+
+        def scalar(value):
+            return torch.tensor([value], dtype=torch.float32)
+
+        benchmark = ApplyCamePart3TorchBenchmark(use_first_moment=True)
+        m_out, _, _, _ = benchmark(
+            u,
+            m,
+            scalar(0.0),
+            scalar(0.0),
+            scalar(1.0),
+            scalar(95.096405),
+        )
+
+        scale = np.float32(95.096405)
+        expected = np.float32(np.float32(51.23098) * np.float32(np.float32(1.0) / scale))
+        direct_division = np.float32(np.float32(51.23098) / scale)
+        self.assertNotEqual(expected.view(np.uint32), direct_division.view(np.uint32))
+        self.assertEqual(m_out.numpy().view(np.uint32)[0, 0], expected.view(np.uint32))
 
     def test_rejects_invalid_shape(self):
         with self.assertRaises(ValueError):

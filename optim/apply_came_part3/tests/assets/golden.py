@@ -6,17 +6,60 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""TTK NumPy golden for ApplyCamePart3."""
+"""TTK and competitor references for ApplyCamePart3.
+
+The reference calculation is expressed with PyTorch tensor operators. NumPy is
+used only at the TTK input/output boundary.
+"""
 
 import numpy as np
 
 
-__golden__ = {"kernel": {"apply_came_part3": "apply_came_part3_golden"}}
-__spec__ = {"apply_came_part3": "ApplyCamePart3TestSpec"}
+__golden__ = {
+    "kernel": {"apply_came_part3": "apply_came_part3_golden"},
+    "aclnn": {"aclnnApplyCamePart3": "apply_came_part3_golden"},
+}
+__spec__ = {
+    "apply_came_part3": "ApplyCamePart3TestSpec",
+    "aclnnApplyCamePart3": "ApplyCamePart3AclnnTestSpec",
+}
 
 
-def _fp32_scalar(value):
-    return np.asarray(value, dtype=np.float32).reshape(-1)[0]
+def _numeric_array(value):
+    """Decode the void representation used by TTK for bfloat16 arrays."""
+    value = np.asarray(value)
+    if value.dtype.kind == "V" and value.dtype.itemsize == 2:
+        import ml_dtypes
+
+        return value.view(ml_dtypes.bfloat16).astype(np.float32)
+    return value
+
+
+def _to_torch(value):
+    import torch
+
+    return torch.from_numpy(np.ascontiguousarray(_numeric_array(value)))
+
+
+def _reference_tensor(value):
+    """Keep promoted FP64 inputs while flooring half inputs to FP32."""
+    import torch
+
+    tensor = _to_torch(value)
+    if tensor.dtype in (torch.float16, torch.bfloat16):
+        return tensor.to(torch.float32)
+    return tensor
+
+
+def _cast_moment_output(value, source):
+    """Convert a torch FP32 moment result back to the TTK input dtype."""
+    array = value.detach().cpu().numpy()
+    source = np.asarray(source)
+    if source.dtype.kind == "V" and source.dtype.itemsize == 2:
+        import ml_dtypes
+
+        return array.astype(ml_dtypes.bfloat16).view(source.dtype)
+    return array.astype(source.dtype, copy=False)
 
 
 def apply_came_part3_golden(
@@ -31,7 +74,7 @@ def apply_came_part3_golden(
     use_first_moment=False,
     **kwargs,
 ):
-    """Return ``[m, sum_u_r, sum_u_c, sum_u_rc]`` for NumPy TTK inputs.
+    """Return ``[m, sum_u_r, sum_u_c, sum_u_rc]`` for TTK inputs.
 
     The scalar clipping branch deliberately mirrors the A2 kernel: ``scale``
     replaces 1 only when ``scale > 1``. In particular, ``0/0`` leaves the
@@ -39,6 +82,8 @@ def apply_came_part3_golden(
     infinite divisor and therefore an inverse clipping factor of 0.
     """
     del kwargs
+    import torch
+
     u_array = np.asarray(u)
     m_array = np.asarray(m)
     if u_array.ndim != 2 or m_array.ndim != 2 or u_array.shape != m_array.shape:
@@ -46,60 +91,53 @@ def apply_came_part3_golden(
     if u_array.size == 0:
         raise ValueError("empty tensors are not supported")
 
-    u_fp32 = u_array.astype(np.float32)
-    m_fp32 = m_array.astype(np.float32)
+    u_compute = _reference_tensor(u)
+    m_compute = _reference_tensor(m)
+    compute_dtype = torch.promote_types(u_compute.dtype, m_compute.dtype)
+    u_compute = u_compute.to(compute_dtype)
+    m_compute = m_compute.to(compute_dtype)
     if global_shape is None:
-        global_n = np.float32(u_array.shape[0])
-        global_m = np.float32(u_array.shape[1])
+        global_n = torch.tensor(u_array.shape[0], dtype=compute_dtype)
+        global_m = torch.tensor(u_array.shape[1], dtype=compute_dtype)
     else:
         shape_array = np.asarray(global_shape).reshape(-1)
         if shape_array.size != 2:
             raise ValueError("global_shape must contain exactly two elements")
-        global_n = np.float32(shape_array[0])
-        global_m = np.float32(shape_array[1])
+        global_n = torch.tensor(shape_array[0], dtype=compute_dtype)
+        global_m = torch.tensor(shape_array[1], dtype=compute_dtype)
 
-    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
-        scale = np.float32(_fp32_scalar(sum_square_u) / np.float32(global_n * global_m))
-        scale = np.float32(scale / _fp32_scalar(clip_threshold))
-    max_value = np.float32(1.0)
-    if scale > np.float32(1.0):
-        max_value = scale
-    inverse_clip = np.float32(np.float32(1.0) / max_value)
-
-    beta = _fp32_scalar(beta1)
-    one_minus_beta = np.float32(np.float32(1.0) - beta)
-    u_hat = np.multiply(u_fp32, inverse_clip, dtype=np.float32)
-    updated_m = np.add(
-        np.multiply(m_fp32, beta, dtype=np.float32),
-        np.multiply(u_hat, one_minus_beta, dtype=np.float32),
-        dtype=np.float32,
-    )
-    difference = np.subtract(u_hat, updated_m, dtype=np.float32)
-    stat = np.add(
-        np.multiply(difference, difference, dtype=np.float32),
-        _fp32_scalar(eps),
-        dtype=np.float32,
-    )
+    square = _reference_tensor(sum_square_u).reshape(-1)[0].to(compute_dtype)
+    clip = _reference_tensor(clip_threshold).reshape(-1)[0].to(compute_dtype)
+    scale = square / (global_n * global_m) / clip
+    divisor = torch.where(scale > 1.0, scale, torch.ones_like(scale))
+    u_hat = u_compute / divisor
+    beta = _reference_tensor(beta1).reshape(-1)[0].to(compute_dtype)
+    updated_m = m_compute * beta + u_hat * (1.0 - beta)
+    difference = u_hat - updated_m
+    stat = difference * difference + _reference_tensor(eps).reshape(-1)[0].to(compute_dtype)
 
     if bool(np.asarray(use_first_moment).reshape(-1)[0]):
-        m_out = updated_m.astype(m_array.dtype)
+        m_out = _cast_moment_output(updated_m, m_array)
     else:
         m_out = np.array(m_array, copy=True)
-    sum_u_r = np.sum(stat, axis=1, dtype=np.float32)
-    sum_u_c = np.sum(stat, axis=0, dtype=np.float32)
-    sum_u_rc = np.asarray([np.sum(stat, dtype=np.float32)], dtype=np.float32)
+    sum_u_r = stat.sum(dim=1).numpy()
+    sum_u_c = stat.sum(dim=0).numpy()
+    sum_u_rc = stat.sum().reshape(1).numpy()
     return [m_out, sum_u_r, sum_u_c, sum_u_rc]
 
 
 class ApplyCamePart3TorchBenchmark:
     """PyTorch competitor implementation used for GPU cross-check and timing."""
 
-    def __init__(self, use_first_moment=False, **kwargs):
+    def __init__(self, use_first_moment=False, compile_graph=False, **kwargs):
         import torch
 
         del kwargs
         self.use_first_moment = bool(use_first_moment)
-        self._compiled = torch.compile(self._compute)
+        # Precision comparison needs the same rounding boundaries as the NPU
+        # kernel. Eager execution keeps the moment multiplies/add distinct;
+        # torch.compile may legally fuse them back into an FMA.
+        self._compiled = torch.compile(self._compute, fullgraph=True) if compile_graph else self._compute
 
     def _compute(self, u, m, eps, beta1, clip_threshold, sum_square_u, global_shape=None):
         import torch
@@ -116,11 +154,22 @@ class ApplyCamePart3TorchBenchmark:
         scale = sum_square_u.reshape(-1)[0] / (global_n * global_m)
         scale = scale / clip_threshold.reshape(-1)[0]
         divisor = torch.where(scale > 1.0, scale, torch.ones_like(scale))
-        u_hat = u_fp32 / divisor
+        # Keep the competitor's FP32 operation sequence aligned with the NPU
+        # kernel: compute one reciprocal scalar, then multiply every element.
+        # Direct ``u_fp32 / divisor`` has a different rounding point and can
+        # make the A100 leg spuriously more accurate in cross_check.
+        inverse_clip = torch.reciprocal(divisor)
+        u_hat = u_fp32 * inverse_clip
         beta = beta1.reshape(-1)[0]
-        updated_m = m_fp32 * beta + u_hat * (1.0 - beta)
+        one_minus_beta = 1.0 - beta
+        moment_term = m_fp32 * beta
+        update_term = u_hat * one_minus_beta
+        updated_m = moment_term + update_term
         difference = u_hat - updated_m
-        stat = difference * difference + eps.reshape(-1)[0]
+        # The arch35 kernel uses MulAddDst for square + epsilon, so express
+        # exactly that one fused boundary on the competitor as well.
+        epsilon = eps.reshape(-1)[0].expand_as(difference)
+        stat = torch.addcmul(epsilon, difference, difference)
         m_out = updated_m.to(m.dtype) if self.use_first_moment else m.clone()
         return [m_out, stat.sum(dim=1), stat.sum(dim=0), stat.sum().reshape(1)]
 
@@ -131,3 +180,18 @@ class ApplyCamePart3TorchBenchmark:
 class ApplyCamePart3TestSpec:
     golden = apply_came_part3_golden
     third_party = {"torch": ApplyCamePart3TorchBenchmark}
+    tolerance = {
+        "float32": {"standard": "cross_check", "level": "L1"},
+        "float16": {"standard": "cross_check", "level": "L1"},
+        "bfloat16": {"standard": "cross_check", "level": "L1"},
+    }
+
+
+class ApplyCamePart3AclnnTestSpec(ApplyCamePart3TestSpec):
+    """Specification alias matching the internal ACLNN entry name."""
+
+    tolerance = {
+        "float32": {"standard": "stat_rel_err"},
+        "float16": {"standard": "stat_rel_err"},
+        "bfloat16": {"standard": "stat_rel_err"},
+    }

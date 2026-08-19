@@ -53,6 +53,19 @@ float Bf16ToFloat(uint16_t value)
     return result;
 }
 
+float Fp16ToFloat(uint16_t value)
+{
+    const uint16_t exponent = static_cast<uint16_t>((value >> 10) & 0x1FU);
+    const uint16_t fraction = static_cast<uint16_t>(value & 0x03FFU);
+    if (exponent == 0x1FU) {
+        if (fraction != 0U) return std::numeric_limits<float>::quiet_NaN();
+        return (value & 0x8000U) != 0U
+            ? -std::numeric_limits<float>::infinity()
+            : std::numeric_limits<float>::infinity();
+    }
+    return aclFloat16ToFloat(value);
+}
+
 std::vector<uint8_t> Encode(const std::vector<float> &values, aclDataType dtype)
 {
     const size_t item_size = dtype == ACL_FLOAT ? sizeof(float) : sizeof(uint16_t);
@@ -78,7 +91,7 @@ std::vector<float> Decode(const std::vector<uint8_t> &values, aclDataType dtype)
     }
     const auto *in = reinterpret_cast<const uint16_t *>(values.data());
     for (size_t i = 0; i < result.size(); ++i) {
-        result[i] = dtype == ACL_FLOAT16 ? aclFloat16ToFloat(in[i]) : Bf16ToFloat(in[i]);
+        result[i] = dtype == ACL_FLOAT16 ? Fp16ToFloat(in[i]) : Bf16ToFloat(in[i]);
     }
     return result;
 }
@@ -137,11 +150,24 @@ ErrorStats Compare(const std::vector<float> &actual, const std::vector<float> &e
         return stats;
     }
     for (size_t i = 0; i < actual.size(); ++i) {
+        if (std::isnan(actual[i]) || std::isnan(expected[i])) {
+            if (!(std::isnan(actual[i]) && std::isnan(expected[i]))) {
+                stats.pass = false;
+            }
+            continue;
+        }
+        if (std::isinf(actual[i]) || std::isinf(expected[i])) {
+            if (!(std::isinf(actual[i]) && std::isinf(expected[i]) &&
+                  std::signbit(actual[i]) == std::signbit(expected[i]))) {
+                stats.pass = false;
+            }
+            continue;
+        }
         const double abs_error = std::fabs(static_cast<double>(actual[i]) - expected[i]);
         const double rel_error = abs_error / std::max(std::fabs(static_cast<double>(expected[i])), 1.0e-12);
         stats.max_abs = std::max(stats.max_abs, abs_error);
         stats.max_rel = std::max(stats.max_rel, rel_error);
-        if (!std::isfinite(actual[i]) || abs_error > atol + rtol * std::fabs(expected[i])) {
+        if (abs_error > atol + rtol * std::fabs(expected[i])) {
             stats.pass = false;
         }
     }
@@ -176,7 +202,8 @@ struct CaseResult {
 };
 
 CaseResult RunCase(aclrtStream stream, int64_t rows, int64_t columns, aclDataType moment_dtype,
-                   bool has_global_shape, bool use_first_moment, bool scalar_total_output, int case_seed)
+                   bool has_global_shape, bool use_first_moment, bool scalar_total_output, int case_seed,
+                   int scalar_mode = 0)
 {
     CaseResult result;
     const size_t count = static_cast<size_t>(rows * columns);
@@ -189,14 +216,21 @@ CaseResult RunCase(aclrtStream stream, int64_t rows, int64_t columns, aclDataTyp
     const std::vector<float> moment = Decode(moment_bytes, moment_dtype);
     const float eps = 1.0e-3F + static_cast<float>(case_seed % 3) * 5.0e-4F;
     const float beta = 0.83F + static_cast<float>(case_seed % 4) * 0.03F;
-    const float clip = 0.55F + static_cast<float>(case_seed % 5) * 0.2F;
+    float clip = 0.55F + static_cast<float>(case_seed % 5) * 0.2F;
     float sum_square = 0.0F;
     for (float value : u) sum_square += value * value;
     if ((case_seed & 1) == 0) sum_square *= 1.7F;
+    if (scalar_mode == 1) sum_square = std::numeric_limits<float>::infinity();
+    if (scalar_mode == 2) sum_square = std::numeric_limits<float>::quiet_NaN();
+    if (scalar_mode == 3) clip = std::numeric_limits<float>::infinity();
+    if (scalar_mode == 4) clip = std::numeric_limits<float>::quiet_NaN();
     const int64_t global_rows = has_global_shape ? rows * 2 + 1 : rows;
     const int64_t global_columns = has_global_shape ? columns * 2 + 3 : columns;
     const float scale = (sum_square / static_cast<float>(global_rows * global_columns)) / clip;
-    const float inverse_clip = 1.0F / (scale > 1.0F ? scale : 1.0F);
+    const bool propagate_nan = scalar_mode == 2 || scalar_mode == 4;
+    const float inverse_clip = propagate_nan
+        ? std::numeric_limits<float>::quiet_NaN()
+        : 1.0F / (scale > 1.0F ? scale : 1.0F);
 
     std::vector<float> expected_m(count), expected_row(rows, 0.0F), expected_column(columns, 0.0F);
     float expected_total = 0.0F;
@@ -214,7 +248,9 @@ CaseResult RunCase(aclrtStream stream, int64_t rows, int64_t columns, aclDataTyp
         }
     }
     expected_m = Decode(Encode(expected_m, moment_dtype), moment_dtype);
-
+    if (propagate_nan && use_first_moment) {
+        std::fill(expected_m.begin(), expected_m.end(), std::numeric_limits<float>::quiet_NaN());
+    }
     const std::vector<int64_t> matrix_shape = {rows, columns};
     const std::vector<int64_t> scalar_shape = {1};
     const std::vector<int64_t> global_values = {global_rows, global_columns};
@@ -249,7 +285,12 @@ CaseResult RunCase(aclrtStream stream, int64_t rows, int64_t columns, aclDataTyp
         use_first_moment, tensors[7].tensor, tensors[8].tensor, tensors[9].tensor,
         tensors[10].tensor, &result.workspace, &executor);
     void *workspace = nullptr;
-    if (result.get_workspace_ret != 0 || executor == nullptr) {
+    if (scalar_total_output && result.get_workspace_ret != 0) {
+        result.status = "PASS";
+        result.reason = "scalar sum_u_rc rejected as required";
+    } else if (scalar_total_output) {
+        result.reason = "scalar sum_u_rc unexpectedly accepted";
+    } else if (result.get_workspace_ret != 0 || executor == nullptr) {
         result.reason = "GetWorkspaceSize failed";
     } else if (result.workspace > 0 &&
                aclrtMalloc(&workspace, result.workspace, ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS) {
@@ -309,7 +350,7 @@ int main(int argc, char **argv)
         std::fprintf(stderr, "cannot open CSV: %s\n", csv_path.c_str());
         return 2;
     }
-    csv << "case_name,invoke_api,soc,dtype,shape,global_shape,use_first_moment,get_workspace_ret,"
+    csv << "case_name,invoke_api,soc,dtype,shape,global_shape,use_first_moment,scenario,get_workspace_ret,"
            "total_output_shape,execute_ret,sync_ret,workspace_bytes,m_max_abs,m_max_rel,row_max_abs,row_max_rel,"
            "column_max_abs,column_max_rel,total_max_abs,total_max_rel,status,reason\n";
 
@@ -345,7 +386,9 @@ int main(int argc, char **argv)
                         : "absent";
                     csv << name.str() << ",aclnnApplyCamePart3,Ascend950," << DtypeName(dtype) << ','
                         << CsvEscape(shape_text) << ',' << CsvEscape(global_text) << ','
-                        << (use_first_moment ? "true" : "false") << ',' << result.get_workspace_ret << ','
+                        << (use_first_moment ? "true" : "false") << ','
+                        << (scalar_total_output ? "shape_contract_negative" : "normal") << ','
+                        << result.get_workspace_ret << ','
                         << (scalar_total_output ? "scalar" : "[1]") << ',' << result.execute_ret << ',' << result.sync_ret << ',' << result.workspace << ','
                         << std::setprecision(10) << result.moment.max_abs << ',' << result.moment.max_rel << ','
                         << result.row.max_abs << ',' << result.row.max_rel << ','
@@ -363,6 +406,31 @@ int main(int argc, char **argv)
                   }
                 }
             }
+        }
+    }
+    const char *scalar_scenarios[] = {"", "sum_square_inf", "sum_square_nan", "clip_inf", "clip_nan"};
+    for (aclDataType dtype : dtypes) {
+        for (int scalar_mode = 1; scalar_mode <= 4; ++scalar_mode) {
+            ++seed;
+            ++index;
+            const bool has_global_shape = (scalar_mode & 1) != 0;
+            const bool use_first_moment = scalar_mode >= 3;
+            const CaseResult result = RunCase(stream, 7, 31, dtype, has_global_shape,
+                                              use_first_moment, false, seed, scalar_mode);
+            result.status == "PASS" ? ++passed : ++failed;
+            std::ostringstream name;
+            name << "ApplyCamePart3_aclnn_" << std::setw(3) << std::setfill('0') << index;
+            csv << name.str() << ",aclnnApplyCamePart3,Ascend950," << DtypeName(dtype)
+                << ",\"7x31\"," << (has_global_shape ? "\"15x65\"" : "absent") << ','
+                << (use_first_moment ? "true" : "false") << ',' << scalar_scenarios[scalar_mode] << ','
+                << result.get_workspace_ret << ",\"[1]\"," << result.execute_ret << ',' << result.sync_ret
+                << ',' << result.workspace << ',' << std::setprecision(10) << result.moment.max_abs << ','
+                << result.moment.max_rel << ',' << result.row.max_abs << ',' << result.row.max_rel << ','
+                << result.column.max_abs << ',' << result.column.max_rel << ',' << result.total.max_abs << ','
+                << result.total.max_rel << ',' << result.status << ',' << CsvEscape(result.reason) << '\n';
+            csv.flush();
+            std::printf("CASE %03d dtype=%s scenario=%s status=%s reason=%s\n", index, DtypeName(dtype),
+                        scalar_scenarios[scalar_mode], result.status.c_str(), result.reason.c_str());
         }
     }
     std::printf("SUMMARY total=%d pass=%d fail=%d csv=%s\n", index, passed, failed, csv_path.c_str());
