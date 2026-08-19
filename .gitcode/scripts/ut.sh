@@ -17,7 +17,7 @@ set +e
 
 non_skip_count=$(grep -vE '(\.md$)' "${WORKSPACE}/pr_filelist.txt" | grep -cv '^$')
 if [ "${non_skip_count}" -eq 0 ]; then
-    LOG_HEAD "pr_filelist.txt only contains .md  files, skip ut"
+    echo "pr_filelist.txt only contains .md  files, skip ut"
     exit 0
 fi
 
