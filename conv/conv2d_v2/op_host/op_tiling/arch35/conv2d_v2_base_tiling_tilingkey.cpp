@@ -245,7 +245,7 @@ bool Conv2dBaseTiling::IsSmallKernelBlocked()
     }
 
     if (tilingData_.get_innerBatch() > 1) {
-        return false;
+        return true;
     }
     return false;
 }
