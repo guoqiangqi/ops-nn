@@ -31,18 +31,18 @@ __aicore__ inline uint16_t GetCacheId(uint16_t idx)
 // UpdateCache: 进位式树形折叠（与 add_rms_norm_dynamic_mx_quant SplitR 保持一致）
 // cache[cacheId] = src + Σ_{j<cacheId} cache[j]，先加旧的（低槽位）再存新的
 // 槽位 stride=8 floats(32B) 保证 32B 对齐，加载用 DIST_BRC_B32 避免未对齐全向量加载
-__aicore__ inline void UpdateCache(__local_mem__ float* cachePtr, __local_mem__ float* srcPtr, uint16_t cacheId)
+__aicore__ inline void UpdateCache(__ubuf__ float* cachePtr, __ubuf__ float* srcPtr, uint16_t cacheId)
 {
     __VEC_SCOPE__
     {
         RegTensor<float> aReg, bReg;
         MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-        DataCopy<float, LoadDist::DIST_BRC_B32>(aReg, srcPtr);
+        LoadAlign<float, LoadDist::DIST_BRC_B32>(aReg, srcPtr);
         for (uint16_t j = 0; j < cacheId; ++j) {
-            DataCopy<float, LoadDist::DIST_BRC_B32>(bReg, cachePtr + j * AR_RECOMPUTE_SUM_LEN);
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(bReg, cachePtr + j * AR_RECOMPUTE_SUM_LEN);
             AscendC::MicroAPI::Add(aReg, aReg, bReg, pregOne);
         }
-        DataCopy(cachePtr + cacheId * AR_RECOMPUTE_SUM_LEN, aReg, pregOne);
+        StoreAlign(cachePtr + cacheId * AR_RECOMPUTE_SUM_LEN, aReg, pregOne);
     }
 }
 
@@ -127,10 +127,10 @@ private:
         LocalTensor<float> part = partBuf.Get<float>();
         LocalTensor<float> workLocal = workBuf.Get<float>();
 
-        __local_mem__ T* x1InUb = (__local_mem__ T*)x1Local.GetPhyAddr();
-        __local_mem__ T* x2InUb = (__local_mem__ T*)x2Local.GetPhyAddr();
-        __local_mem__ T* xOutInUb = (__local_mem__ T*)xOutLocal.GetPhyAddr();
-        __local_mem__ float* xFp32Tmp = (__local_mem__ float*)xFp32.GetPhyAddr();
+        __ubuf__ T* x1InUb = (__ubuf__ T*)x1Local.GetPhyAddr();
+        __ubuf__ T* x2InUb = (__ubuf__ T*)x2Local.GetPhyAddr();
+        __ubuf__ T* xOutInUb = (__ubuf__ T*)xOutLocal.GetPhyAddr();
+        __ubuf__ float* xFp32Tmp = (__ubuf__ float*)xFp32.GetPhyAddr();
 
         uint32_t sreg = static_cast<uint32_t>(curRLen);
         uint16_t loopCount = (sreg + VL_FP32 - 1) / VL_FP32;
@@ -148,7 +148,7 @@ private:
                 LoadRegForDtype<T>(x2InUb, x2Reg, pregLoop, offset);
                 Add(xSumReg, x1Reg, x2Reg, pregLoop);
                 StoreRegForDtype<T>(xOutInUb, xSumReg, pregLoop, offset);
-                DataCopy<float, StoreDist::DIST_NORM_B32>(xFp32Tmp + offset, xSumReg, pregLoop);
+                StoreAlign<float, StoreDist::DIST_NORM_B32>(xFp32Tmp + offset, xSumReg, pregLoop);
             }
         }
 
@@ -186,9 +186,9 @@ private:
 
         LocalTensor<float> rstdLocal = rstdBuf.Get<float>();
         LocalTensor<float> cacheT = cacheBuf.Get<float>();
-        __local_mem__ float* combTmp = (__local_mem__ float*)comb.GetPhyAddr();
-        __local_mem__ float* rstdTmp = (__local_mem__ float*)rstdLocal.GetPhyAddr();
-        __local_mem__ float* cacheTmp = (__local_mem__ float*)cacheT.GetPhyAddr();
+        __ubuf__ float* combTmp = (__ubuf__ float*)comb.GetPhyAddr();
+        __ubuf__ float* rstdTmp = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+        __ubuf__ float* cacheTmp = (__ubuf__ float*)cacheT.GetPhyAddr();
 
         // 跨核二叉树归约（与 add_rms_norm_dynamic_mx_quant SplitR 块间 UpdateCache 一致）：
         // 对 rBlockNum 个 partial 按二进制进位树形折叠 → gSum
@@ -201,13 +201,13 @@ private:
         {
             RegTensor<float> sumReg, oneReg, rstdReg;
             MaskReg pregMerge = CreateMask<float, MaskPattern::VL1>();
-            DataCopy<float, LoadDist::DIST_BRC_B32>(sumReg, cacheTmp + resultCacheId * AR_RECOMPUTE_SUM_LEN);
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(sumReg, cacheTmp + resultCacheId * AR_RECOMPUTE_SUM_LEN);
             Muls(sumReg, sumReg, avgFactor, pregMerge);
             Adds(sumReg, sumReg, epsilon, pregMerge);
             Sqrt(sumReg, sumReg, pregMerge);
             Duplicate(oneReg, float(1.0), pregMerge);
             Div(rstdReg, oneReg, sumReg, pregMerge);
-            DataCopy<float, StoreDist::DIST_NORM_B32>(rstdTmp, rstdReg, pregMerge);
+            StoreAlign<float, StoreDist::DIST_NORM_B32>(rstdTmp, rstdReg, pregMerge);
         }
 
         if (rBlockIdx == 0) {
@@ -220,10 +220,10 @@ private:
         LocalTensor<float> xFp32 = xFp32Buf.Get<float>();
         LocalTensor<T> yLocal = yBuf.Get<T>();
 
-        __local_mem__ float* xFp32Tmp = (__local_mem__ float*)xFp32.GetPhyAddr();
-        __local_mem__ T* gammaInUb = (__local_mem__ T*)gammaLocal.GetPhyAddr();
-        __local_mem__ T* yInUb = (__local_mem__ T*)yLocal.GetPhyAddr();
-        __local_mem__ float* rstdInUb = (__local_mem__ float*)rstdLocal.GetPhyAddr();
+        __ubuf__ float* xFp32Tmp = (__ubuf__ float*)xFp32.GetPhyAddr();
+        __ubuf__ T* gammaInUb = (__ubuf__ T*)gammaLocal.GetPhyAddr();
+        __ubuf__ T* yInUb = (__ubuf__ T*)yLocal.GetPhyAddr();
+        __ubuf__ float* rstdInUb = (__ubuf__ float*)rstdLocal.GetPhyAddr();
 
         uint32_t sreg = static_cast<uint32_t>(curRLen);
         uint16_t loopCount = (sreg + VL_FP32 - 1) / VL_FP32;
@@ -232,13 +232,13 @@ private:
         {
             RegTensor<float> xReg, gammaReg, yReg, rstdReg;
             MaskReg pregLoop;
-            DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdInUb);
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdInUb);
             for (uint16_t i = 0; i < loopCount; ++i) {
                 uint32_t offset = i * VL_FP32;
                 uint32_t remain = sreg - offset;
                 remain = remain > VL_FP32 ? VL_FP32 : remain;
                 pregLoop = UpdateMask<float>(remain);
-                DataCopy(xReg, xFp32Tmp + offset);
+                LoadAlign(xReg, xFp32Tmp + offset);
                 LoadRegForDtype<T>(gammaInUb, gammaReg, pregLoop, offset);
                 Mul(yReg, xReg, rstdReg, pregLoop);
                 Mul(yReg, yReg, gammaReg, pregLoop);

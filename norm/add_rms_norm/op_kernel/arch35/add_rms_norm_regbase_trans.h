@@ -119,16 +119,16 @@ private:
 
     __aicore__ inline void CopyInX(int64_t xGmOffset, uint32_t curTileALen)
     {
-        // MultiCopy 转置搬入: GM (A,R) -> UB (R,A)
-        static constexpr MultiCopyConfig config = {false};
-        MultiCopyLoopInfo<TRANS_CONST_TWO> copyLoopInfo;
+        // NdDma 转置搬入: GM (A,R) -> UB (R,A)
+        static constexpr NdDmaConfig config = {false};
+        NdDmaLoopInfo<TRANS_CONST_TWO> copyLoopInfo;
         copyLoopInfo.loopSrcStride[0] = 1;
         copyLoopInfo.loopSrcStride[1] = numCol;
         copyLoopInfo.loopDstStride[0] = tileALen;
         copyLoopInfo.loopDstStride[1] = 1;
         copyLoopInfo.loopSize[0] = numCol;
         copyLoopInfo.loopSize[1] = curTileALen;
-        MultiCopyParams<T, TRANS_CONST_TWO> params = {copyLoopInfo, 0};
+        NdDmaParams<T, TRANS_CONST_TWO> params = {copyLoopInfo, 0};
 
         LocalTensor<T> x1Local = x1Queue_.AllocTensor<T>();
         DataCopy<T, TRANS_CONST_TWO, config>(x1Local, xGm1[xGmOffset], params);
@@ -148,12 +148,12 @@ private:
         LocalTensor<T> yLocal = yQueue_.AllocTensor<T>();
         LocalTensor<T> xOutLocal = xOutQueue_.AllocTensor<T>();
 
-        __local_mem__ T* x1InUb = (__local_mem__ T*)x1Local.GetPhyAddr();
-        __local_mem__ T* x2InUb = (__local_mem__ T*)x2Local.GetPhyAddr();
-        __local_mem__ T* xOutInUb = (__local_mem__ T*)xOutLocal.GetPhyAddr();
-        __local_mem__ T* yInUb = (__local_mem__ T*)yLocal.GetPhyAddr();
-        __local_mem__ float* xAddTmp = (__local_mem__ float*)xAdd.GetPhyAddr();
-        __local_mem__ float* sumTmp = (__local_mem__ float*)sumLocal.GetPhyAddr();
+        __ubuf__ T* x1InUb = (__ubuf__ T*)x1Local.GetPhyAddr();
+        __ubuf__ T* x2InUb = (__ubuf__ T*)x2Local.GetPhyAddr();
+        __ubuf__ T* xOutInUb = (__ubuf__ T*)xOutLocal.GetPhyAddr();
+        __ubuf__ T* yInUb = (__ubuf__ T*)yLocal.GetPhyAddr();
+        __ubuf__ float* xAddTmp = (__ubuf__ float*)xAdd.GetPhyAddr();
+        __ubuf__ float* sumTmp = (__ubuf__ float*)sumLocal.GetPhyAddr();
 
         uint32_t sreg = curTileALen;
         uint16_t aChunks = (sreg + VL_FP32 - 1) / VL_FP32;
@@ -175,11 +175,11 @@ private:
                     LoadRegForDtype<T>(x2InUb, x2Reg, pregLoop, rowOff);
                     Add(xSumReg, x1Reg, x2Reg, pregLoop);
                     StoreRegForDtype<T>(xOutInUb, xSumReg, pregLoop, rowOff);
-                    DataCopy<float, StoreDist::DIST_NORM_B32>(xAddTmp + rowOff, xSumReg, pregLoop);
+                    StoreAlign<float, StoreDist::DIST_NORM_B32>(xAddTmp + rowOff, xSumReg, pregLoop);
                     Mul(sqReg, xSumReg, xSumReg, pregLoop);
                     Add(sumReg, sumReg, sqReg, pregLoop);
                 }
-                DataCopy<float, StoreDist::DIST_NORM_B32>(sumTmp + aOff, sumReg, pregLoop);
+                StoreAlign<float, StoreDist::DIST_NORM_B32>(sumTmp + aOff, sumReg, pregLoop);
             }
         }
 
@@ -193,8 +193,8 @@ private:
         Adds(sumLocal, gammaFp32, 0.0f, numCol);
         PipeBarrier<PIPE_V>();
 
-        __local_mem__ float* rstdTmp = (__local_mem__ float*)rstdLocal.GetPhyAddr();
-        __local_mem__ float* gammaFp32Tmp = (__local_mem__ float*)sumLocal.GetPhyAddr();
+        __ubuf__ float* rstdTmp = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+        __ubuf__ float* gammaFp32Tmp = (__ubuf__ float*)sumLocal.GetPhyAddr();
 
         __VEC_SCOPE__
         {
@@ -205,11 +205,11 @@ private:
                 uint32_t remain = sreg - aOff;
                 remain = remain > VL_FP32 ? VL_FP32 : remain;
                 pregLoop = UpdateMask<float>(remain);
-                DataCopy(rstdReg, rstdTmp + aOff);
+                LoadAlign(rstdReg, rstdTmp + aOff);
                 for (uint16_t r = 0; r < numRows; ++r) {
                     uint32_t rowOff = r * tileALen + aOff;
-                    DataCopy(xReg, xAddTmp + rowOff);
-                    DataCopy<float, LoadDist::DIST_BRC_B32>(gammaReg, gammaFp32Tmp + r);
+                    LoadAlign(xReg, xAddTmp + rowOff);
+                    LoadAlign<float, LoadDist::DIST_BRC_B32>(gammaReg, gammaFp32Tmp + r);
                     Mul(yReg, xReg, gammaReg, pregLoop);
                     Mul(yReg, yReg, rstdReg, pregLoop);
                     StoreRegForDtype<T>(yInUb, yReg, pregLoop, rowOff);
@@ -224,8 +224,8 @@ private:
     __aicore__ inline void ComputeRstd(LocalTensor<float>& sumLocal, LocalTensor<float>& rstdLocal,
                                        uint32_t curTileALen)
     {
-        __local_mem__ float* sumTmp = (__local_mem__ float*)sumLocal.GetPhyAddr();
-        __local_mem__ float* rstdTmp = (__local_mem__ float*)rstdLocal.GetPhyAddr();
+        __ubuf__ float* sumTmp = (__ubuf__ float*)sumLocal.GetPhyAddr();
+        __ubuf__ float* rstdTmp = (__ubuf__ float*)rstdLocal.GetPhyAddr();
 
         uint32_t sreg = curTileALen;
         uint16_t loopCount = (sreg + VL_FP32 - 1) / VL_FP32;
@@ -239,13 +239,13 @@ private:
                 uint32_t remain = sreg - offset;
                 remain = remain > VL_FP32 ? VL_FP32 : remain;
                 pregLoop = UpdateMask<float>(remain);
-                DataCopy(sumReg, sumTmp + offset);
+                LoadAlign(sumReg, sumTmp + offset);
                 Muls(sumReg, sumReg, avgFactor, pregLoop);
                 Adds(sumReg, sumReg, epsilon, pregLoop);
                 Sqrt(sumReg, sumReg, pregLoop);
                 Duplicate(oneReg, float(1.0), pregLoop);
                 Div(rstdReg, oneReg, sumReg, pregLoop);
-                DataCopy<float, StoreDist::DIST_NORM_B32>(rstdTmp + offset, rstdReg, pregLoop);
+                StoreAlign<float, StoreDist::DIST_NORM_B32>(rstdTmp + offset, rstdReg, pregLoop);
             }
         }
     }
