@@ -37,6 +37,7 @@ V*_onnx_plugin_model.onnx
 # cann tmp
 lib/
 kernel_meta/
+*.lock
 
 # Jetbrain
 .idea
