@@ -631,8 +631,15 @@ static __aicore__ inline void UpdateCurHoSize(Intf* self)
     }
 
     uint64_t curMIdx = self->ctx.curMStartIdx_ + self->ctx.curMIdx_ * self->ctx.tiling_->baseM;
-    uint32_t curHiIdx = curMIdx / curWi;
-    uint32_t curWiIdx = curMIdx - curHiIdx * curWi;
+    uint32_t curHiIdx;
+    uint32_t curWiIdx;
+    if (curMIdx == 0) {
+        curHiIdx = 0;
+        curWiIdx = 0;
+    } else {
+        curHiIdx = curMIdx / curWi;
+        curWiIdx = curMIdx - curHiIdx * curWi;
+    }
     self->ctx.load3d_.mStartPt = curWiIdx;
     uint32_t hiCal = DivCeil(self->ctx.baseUseM_ + curWiIdx, curWi);
     uint32_t endHoIdx = 0;
@@ -714,7 +721,7 @@ static __aicore__ inline void UpdateFullLoadL1Status(Intf* self)
                             self->ctx.curDinIdx_ == self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_ - 1) ||
                            self->ctx.tiling_->dk > 1;
         bool suppressB1Free = self->ctx.isB1FullLoadFlag_ && self->ctx.tiling_->dk == 1 &&
-                              self->ctx.tiling_->enableFullLoad && !Intf::conv3dConfig.enableC04Flag &&
+                              self->ctx.curEnableFullLoad_ && !Intf::conv3dConfig.enableC04Flag &&
                               self->ctx.tiling_->group == 1;
         self->ctx.isFreeB1_ = isLastMNIter && isLastDIter && !suppressB1Free;
     }
@@ -835,6 +842,7 @@ struct Init {
     {
         self->ctx.hasBias_ = hasBias;
         self->ctx.tiling_ = &(tiling);
+        self->ctx.curEnableFullLoad_ = self->ctx.tiling_->enableFullLoad;
         if (self->ctx.tiling_->hf32Flag) {
             SetHF32Mode(true);
         }
@@ -980,7 +988,7 @@ static __aicore__ inline void InitFirstIterState(Intf* self)
         }
     } else {
         if (!self->ctx.isB1FullLoadFlag_ || self->ctx.tiling_->dk > 1 || Intf::conv3dConfig.enableC04Flag ||
-            !self->ctx.tiling_->enableFullLoad || self->ctx.tiling_->group != 1) {
+            !self->ctx.curEnableFullLoad_ || self->ctx.tiling_->group != 1) {
             self->ctx.isLoadB1_ = true;
             self->ctx.isFreeB1_ = false;
         }
