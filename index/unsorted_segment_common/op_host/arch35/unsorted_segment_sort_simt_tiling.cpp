@@ -15,7 +15,7 @@
 #include "unsorted_segment_sort_simt_tiling.h"
 
 namespace optiling {
-using namespace UnsortedSegment;
+using namespace UnsortedSegmentMax;
 static constexpr uint32_t IN_OUT_RATE_THRESHOLD = 5;
 static constexpr uint32_t INNER_DIM_THRESHOLD = 512;
 static constexpr uint64_t DCACHE_SIZE = static_cast<uint64_t>(32 * 1024);
@@ -97,7 +97,7 @@ ge::graphStatus UnsortedSegmentSortSimtTiling::CalcTiling()
 
 uint64_t UnsortedSegmentSortSimtTiling::GetTilingKey() const
 {
-    uint64_t tilingKey = GET_TPL_TILING_KEY(TPL_MODE_SORT_SIMT, TPL_CAST_NONE);
+    uint64_t tilingKey = GET_TPL_TILING_KEY(USS_TEMPLATE_SORT_SIMT, USS_CAST_NONE);
     return tilingKey;
 }
 

@@ -20,7 +20,7 @@
 #include "../unsorted_segment_common/arch35/unsorted_segment_out_full_load.h"
 #include "../unsorted_segment_common/arch35/unsorted_segment_sort_simt.h"
 #include "../unsorted_segment_common/arch35/unsorted_segment_struct.h"
-#include "../unsorted_segment_common/arch35/unsorted_segment_tiling_key.h"
+#include "../unsorted_segment_common/arch35/unsorted_segment_max_tiling_key.h"
 #include "./unsorted_segment_max.h"
 
 using namespace UnsortedSegment;
@@ -31,11 +31,43 @@ __aicore__ inline void KernelSimdDynSortWithCast(GM_ADDR x, GM_ADDR segment_ids,
                                                  GM_ADDR workspace, GM_ADDR tiling, TPipe& pipe)
 {
     GET_TILING_DATA_WITH_STRUCT(UnsortedSegmentSimdDynSortTilingData, tilingData, tiling);
-    UnsortedSegment::KernelSimdDynSort<X_T, SEGMENT_IDS_T, GetInitMinValue<X_T>, InitGmMinValue<X_T>,
-                                       ComputeMax<X_T, uint32_t>, SetAtomicMaxOp<X_T>, CAST_MODE>
-        op(&tilingData, &pipe);
-    op.Init(x, segment_ids, output);
-    op.Process();
+    if constexpr (CAST_MODE == CAST_INT32_TO_INT16) {
+        UnsortedSegment::KernelSimdDynSort<X_T, SEGMENT_IDS_T, GetInitMinValue<X_T>, InitGmMinValue<X_T>,
+                                           ComputeMax<X_T, uint32_t>, SetAtomicMaxOp<X_T>, CAST_INT32_TO_INT16>
+            op(&tilingData, &pipe);
+        op.Init(x, segment_ids, output);
+        op.Process();
+    } else if constexpr (CAST_MODE == CAST_INT64_TO_INT32) {
+        UnsortedSegment::KernelSimdDynSort<X_T, SEGMENT_IDS_T, GetInitMinValue<X_T>, InitGmMinValue<X_T>,
+                                           ComputeMax<X_T, uint32_t>, SetAtomicMaxOp<X_T>, CAST_INT64_TO_INT32>
+            op(&tilingData, &pipe);
+        op.Init(x, segment_ids, output);
+        op.Process();
+    } else if constexpr (CAST_MODE == CAST_INT64_TO_INT16) {
+        UnsortedSegment::KernelSimdDynSort<X_T, SEGMENT_IDS_T, GetInitMinValue<X_T>, InitGmMinValue<X_T>,
+                                           ComputeMax<X_T, uint32_t>, SetAtomicMaxOp<X_T>, CAST_INT64_TO_INT16>
+            op(&tilingData, &pipe);
+        op.Init(x, segment_ids, output);
+        op.Process();
+    } else if constexpr (CAST_MODE == CAST_INT32_TO_UINT8) {
+        UnsortedSegment::KernelSimdDynSort<X_T, SEGMENT_IDS_T, GetInitMinValue<X_T>, InitGmMinValue<X_T>,
+                                           ComputeMax<X_T, uint32_t>, SetAtomicMaxOp<X_T>, CAST_INT32_TO_UINT8>
+            op(&tilingData, &pipe);
+        op.Init(x, segment_ids, output);
+        op.Process();
+    } else if constexpr (CAST_MODE == CAST_INT64_TO_UINT8) {
+        UnsortedSegment::KernelSimdDynSort<X_T, SEGMENT_IDS_T, GetInitMinValue<X_T>, InitGmMinValue<X_T>,
+                                           ComputeMax<X_T, uint32_t>, SetAtomicMaxOp<X_T>, CAST_INT64_TO_UINT8>
+            op(&tilingData, &pipe);
+        op.Init(x, segment_ids, output);
+        op.Process();
+    } else {
+        UnsortedSegment::KernelSimdDynSort<X_T, SEGMENT_IDS_T, GetInitMinValue<X_T>, InitGmMinValue<X_T>,
+                                           ComputeMax<X_T, uint32_t>, SetAtomicMaxOp<X_T>, CAST_NONE>
+            op(&tilingData, &pipe);
+        op.Init(x, segment_ids, output);
+        op.Process();
+    }
 }
 
 template <typename X_T, typename SEGMENT_IDS_T>
@@ -107,7 +139,7 @@ __aicore__ inline void KernelSortSimtDispatch(GM_ADDR x, GM_ADDR segment_ids, GM
     op.Process();
 }
 
-template <uint64_t TEMPLATE_MODE, uint64_t CAST_MODE>
+template <uint32_t TEMPLATE_MODE, uint32_t CAST_MODE>
 __global__ __aicore__ void unsorted_segment_max(GM_ADDR x, GM_ADDR segment_ids, GM_ADDR num_segments, GM_ADDR output,
                                                 GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -115,38 +147,23 @@ __global__ __aicore__ void unsorted_segment_max(GM_ADDR x, GM_ADDR segment_ids, 
     REGISTER_TILING_DEFAULT(UnsortedSegmentSimtTilingData);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIV_1_0);
 
-    if constexpr (TEMPLATE_MODE == TPL_MODE_SIMT && CAST_MODE == TPL_CAST_NONE) {
+    if constexpr (TEMPLATE_MODE == USS_TEMPLATE_SIMT) {
         KernelSimtDispatch<DTYPE_X, DTYPE_SEGMENT_IDS>(x, segment_ids, output, tiling, pipe);
-    } else if constexpr (TEMPLATE_MODE == TPL_MODE_SIMD_SPLIT_COL && CAST_MODE == TPL_CAST_NONE) {
+    } else if constexpr (TEMPLATE_MODE == USS_TEMPLATE_SIMD_SPLIT_COL) {
         KernelSplitColDispatch<DTYPE_X, DTYPE_SEGMENT_IDS>(x, segment_ids, output, tiling, pipe);
-    } else if constexpr (TEMPLATE_MODE == TPL_MODE_SIMD_NON_SORT && CAST_MODE == TPL_CAST_NONE) {
+    } else if constexpr (TEMPLATE_MODE == USS_TEMPLATE_SIMD_NON_SORT) {
         KernelNonSortDispatch<DTYPE_X, DTYPE_SEGMENT_IDS>(x, segment_ids, output, tiling, pipe);
-    } else if constexpr (TEMPLATE_MODE == TPL_MODE_SIMD_DYN_SORT) {
+    } else if constexpr (TEMPLATE_MODE == USS_TEMPLATE_SIMD_DYN_SORT) {
         if constexpr (std::is_same<uint32_t, DTYPE_X>::value || std::is_same<uint64_t, DTYPE_X>::value ||
                       std::is_same<int64_t, DTYPE_X>::value) {
             return;
-        } else if constexpr (CAST_MODE == TPL_CAST_NONE) {
-            KernelSimdDynSortWithCast<DTYPE_X, DTYPE_SEGMENT_IDS, TPL_CAST_NONE>(x, segment_ids, num_segments, output,
-                                                                                 workspace, tiling, pipe);
-        } else if constexpr (CAST_MODE == TPL_CAST_INT32_TO_INT16) {
-            KernelSimdDynSortWithCast<DTYPE_X, DTYPE_SEGMENT_IDS, TPL_CAST_INT32_TO_INT16>(
-                x, segment_ids, num_segments, output, workspace, tiling, pipe);
-        } else if constexpr (CAST_MODE == TPL_CAST_INT64_TO_INT32) {
-            KernelSimdDynSortWithCast<DTYPE_X, DTYPE_SEGMENT_IDS, TPL_CAST_INT64_TO_INT32>(
-                x, segment_ids, num_segments, output, workspace, tiling, pipe);
-        } else if constexpr (CAST_MODE == TPL_CAST_INT64_TO_INT16) {
-            KernelSimdDynSortWithCast<DTYPE_X, DTYPE_SEGMENT_IDS, TPL_CAST_INT64_TO_INT16>(
-                x, segment_ids, num_segments, output, workspace, tiling, pipe);
-        } else if constexpr (CAST_MODE == TPL_CAST_INT32_TO_UINT8) {
-            KernelSimdDynSortWithCast<DTYPE_X, DTYPE_SEGMENT_IDS, TPL_CAST_INT32_TO_UINT8>(
-                x, segment_ids, num_segments, output, workspace, tiling, pipe);
-        } else if constexpr (CAST_MODE == TPL_CAST_INT64_TO_UINT8) {
-            KernelSimdDynSortWithCast<DTYPE_X, DTYPE_SEGMENT_IDS, TPL_CAST_INT64_TO_UINT8>(
-                x, segment_ids, num_segments, output, workspace, tiling, pipe);
+        } else {
+            KernelSimdDynSortWithCast<DTYPE_X, DTYPE_SEGMENT_IDS, CAST_MODE>(x, segment_ids, num_segments, output,
+                                                                             workspace, tiling, pipe);
         }
-    } else if constexpr (TEMPLATE_MODE == TPL_MODE_OUT_FL && CAST_MODE == TPL_CAST_NONE) {
+    } else if constexpr (TEMPLATE_MODE == USS_TEMPLATE_OUT_FL) {
         KernelOutFlDispatch<DTYPE_X, DTYPE_SEGMENT_IDS>(x, segment_ids, output, tiling, pipe);
-    } else if constexpr (TEMPLATE_MODE == TPL_MODE_SORT_SIMT && CAST_MODE == TPL_CAST_NONE) {
+    } else if constexpr (TEMPLATE_MODE == USS_TEMPLATE_SORT_SIMT) {
         KernelSortSimtDispatch<DTYPE_X, DTYPE_SEGMENT_IDS>(x, segment_ids, output, tiling, pipe);
     }
 }

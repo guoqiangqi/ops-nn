@@ -72,8 +72,7 @@ int64_t UnsortedSegmentSumDeterministicBigInnerDimTiling::FindMaxColsInUb()
 
 void UnsortedSegmentSumDeterministicBigInnerDimTiling::SetTilingData()
 {
-    UnsortedSegmentSumDeterministicBigInnerDimTilingData*
-        tilingData = context_->GetTilingData<UnsortedSegmentSumDeterministicBigInnerDimTilingData>();
+    auto tilingData = context_->GetTilingData<UnsortedSegmentSumDeterministicBigInnerDimTilingData>();
     tilingData->inputOuterDim = inputOuterDim_;
     tilingData->outputOuterDim = outputOuterDim_;
     tilingData->innerDim = innerDim_;
@@ -121,12 +120,13 @@ ge::graphStatus UnsortedSegmentSumDeterministicBigInnerDimTiling::DoOpTiling()
 
 uint64_t UnsortedSegmentSumDeterministicBigInnerDimTiling::GetTilingKey() const
 {
-    uint64_t tilingKey = GET_TPL_TILING_KEY(TPL_MODE_DETERM_BIG, TPL_CAST_NONE);
+    uint64_t tilingKey = GET_TPL_TILING_KEY(USS_TEMPLATE_DETERMINISTIC_BIG_INNERDIM, USS_CAST_NONE);
     return tilingKey;
 }
 
 ge::graphStatus UnsortedSegmentSumDeterministicBigInnerDimTiling::PostTiling()
 {
+    context_->SetTilingKey(GetTilingKey());
     context_->SetBlockDim(usedCoreNum_);
     context_->SetScheduleMode(1);
     return ge::GRAPH_SUCCESS;
@@ -134,8 +134,7 @@ ge::graphStatus UnsortedSegmentSumDeterministicBigInnerDimTiling::PostTiling()
 
 void UnsortedSegmentSumDeterministicBigInnerDimTiling::DumpTilingInfo()
 {
-    UnsortedSegmentSumDeterministicBigInnerDimTilingData*
-        tilingData = context_->GetTilingData<UnsortedSegmentSumDeterministicBigInnerDimTilingData>();
+    auto tilingData = context_->GetTilingData<UnsortedSegmentSumDeterministicBigInnerDimTilingData>();
     std::ostringstream info;
     info << "tilingKey: " << GetTilingKey();
     info << ", usedCoreNum: " << usedCoreNum_;
