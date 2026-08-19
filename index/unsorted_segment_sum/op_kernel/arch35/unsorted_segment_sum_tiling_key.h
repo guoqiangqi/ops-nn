@@ -8,86 +8,99 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-/* !
+/*!
  * \file unsorted_segment_sum_tiling_key.h
- * \brief tiling key template declaration for unsorted_segment_sum
+ * \brief unsorted_segment_sum_tiling_key
  */
+
 #ifndef UNSORTED_SEGMENT_SUM_TILING_KEY_H_
 #define UNSORTED_SEGMENT_SUM_TILING_KEY_H_
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
-#define TPL_MODE_OUT_FL 0
-#define TPL_MODE_SORT_SIMT 1
-#define TPL_MODE_SIMD_SPLIT_COL 2
-#define TPL_MODE_SIMD_NON_SORT 3
-#define TPL_MODE_SIMD_DYN_SORT 4
-#define TPL_MODE_SIMT 5
-#define TPL_MODE_DETERM 6
-#define TPL_MODE_DETERM_BIG 7
-#define TPL_MODE_DETERM_SMALL 8
+// TEMPLATE_MODE, 连续枚举 (编码时只取数组下标, 与旧版 tiling key 数值无关; deterministic 的 dtype-key 已并入 DTYPE_
+// 自动实例化)
+#define USS_TEMPLATE_SIMT 0
+#define USS_TEMPLATE_DETERM 1
+#define USS_TEMPLATE_OUT_FL 2
+#define USS_TEMPLATE_SORT_SIMT 3
+#define USS_TEMPLATE_SIMD_SPLIT_COL 4
+#define USS_TEMPLATE_SIMD_NON_SORT 5
+#define USS_TEMPLATE_SIMD_DYN_SORT 6
+#define USS_TEMPLATE_DETERMINISTIC_BIG_INNERDIM 7
+#define USS_TEMPLATE_DETERMINISTIC_SMALL_INNERDIM 8
 
-#define TPL_CAST_NONE 0
-#define TPL_CAST_INT32_TO_INT16 1
-#define TPL_CAST_INT64_TO_INT32 2
-#define TPL_CAST_INT64_TO_INT16 3
-#define TPL_CAST_INT32_TO_UINT8 4
-#define TPL_CAST_INT64_TO_UINT8 5
+// CAST_MODE, 与 sum 侧 CAST_NO/CAST_INT32_2_* 语义一致
+#define USS_CAST_NONE 0
+#define USS_CAST_INT32_TO_INT16 1
+#define USS_CAST_INT64_TO_INT32 2
+#define USS_CAST_INT64_TO_INT16 3
+#define USS_CAST_INT32_TO_UINT8 4
+#define USS_CAST_INT64_TO_UINT8 5
 
 namespace UnsortedSegmentSum {
-
-ASCENDC_TPL_ARGS_DECL(UnsortedSegmentSumTpl,
-                      ASCENDC_TPL_UINT_DECL(TEMPLATE_MODE, 4, ASCENDC_TPL_UI_LIST, TPL_MODE_OUT_FL, TPL_MODE_SORT_SIMT,
-                                            TPL_MODE_SIMD_SPLIT_COL, TPL_MODE_SIMD_NON_SORT, TPL_MODE_SIMD_DYN_SORT,
-                                            TPL_MODE_SIMT, TPL_MODE_DETERM, TPL_MODE_DETERM_BIG, TPL_MODE_DETERM_SMALL),
-                      ASCENDC_TPL_UINT_DECL(CAST_MODE, 3, ASCENDC_TPL_UI_LIST, TPL_CAST_NONE, TPL_CAST_INT32_TO_INT16,
-                                            TPL_CAST_INT64_TO_INT32, TPL_CAST_INT64_TO_INT16, TPL_CAST_INT32_TO_UINT8,
-                                            TPL_CAST_INT64_TO_UINT8));
+ASCENDC_TPL_ARGS_DECL(UnsortedSegmentSum,
+                      ASCENDC_TPL_UINT_DECL(TEMPLATE_MODE, 4, ASCENDC_TPL_UI_LIST, USS_TEMPLATE_SIMT,
+                                            USS_TEMPLATE_DETERM, USS_TEMPLATE_OUT_FL, USS_TEMPLATE_SORT_SIMT,
+                                            USS_TEMPLATE_SIMD_SPLIT_COL, USS_TEMPLATE_SIMD_NON_SORT,
+                                            USS_TEMPLATE_SIMD_DYN_SORT, USS_TEMPLATE_DETERMINISTIC_BIG_INNERDIM,
+                                            USS_TEMPLATE_DETERMINISTIC_SMALL_INNERDIM),
+                      ASCENDC_TPL_UINT_DECL(CAST_MODE, 3, ASCENDC_TPL_UI_LIST, USS_CAST_NONE, USS_CAST_INT32_TO_INT16,
+                                            USS_CAST_INT64_TO_INT32, USS_CAST_INT64_TO_INT16, USS_CAST_INT32_TO_UINT8,
+                                            USS_CAST_INT64_TO_UINT8));
 
 ASCENDC_TPL_SEL(
+    // Simt: 不做 cast，映射 SimtTilingData
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIV_1_0),
-                         ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_MODE_OUT_FL),
-                         ASCENDC_TPL_UINT_SEL(CAST_MODE, ASCENDC_TPL_UI_LIST, TPL_CAST_NONE),
-                         ASCENDC_TPL_TILING_STRUCT_SEL(UnsortedSegmentSum::UnsortedSegmentSumOutFlTilingData)),
-    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIV_1_0),
-                         ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_MODE_SORT_SIMT),
-                         ASCENDC_TPL_UINT_SEL(CAST_MODE, ASCENDC_TPL_UI_LIST, TPL_CAST_NONE, TPL_CAST_INT32_TO_INT16,
-                                              TPL_CAST_INT64_TO_INT32, TPL_CAST_INT64_TO_INT16, TPL_CAST_INT32_TO_UINT8,
-                                              TPL_CAST_INT64_TO_UINT8),
-                         ASCENDC_TPL_TILING_STRUCT_SEL(UnsortedSegmentSum::UnsortedSegmentSumSortSimtTilingData)),
-    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIV_1_0),
-                         ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_MODE_SIMD_SPLIT_COL),
-                         ASCENDC_TPL_UINT_SEL(CAST_MODE, ASCENDC_TPL_UI_LIST, TPL_CAST_NONE),
-                         ASCENDC_TPL_TILING_STRUCT_SEL(UnsortedSegmentSum::UnsortedSegmentSumSimdSplitColTilingData)),
-    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIV_1_0),
-                         ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_MODE_SIMD_NON_SORT),
-                         ASCENDC_TPL_UINT_SEL(CAST_MODE, ASCENDC_TPL_UI_LIST, TPL_CAST_NONE),
-                         ASCENDC_TPL_TILING_STRUCT_SEL(UnsortedSegmentSum::UnsortedSegmentSumSimdNonSortTilingData)),
-    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIV_1_0),
-                         ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_MODE_SIMD_DYN_SORT),
-                         ASCENDC_TPL_UINT_SEL(CAST_MODE, ASCENDC_TPL_UI_LIST, TPL_CAST_NONE, TPL_CAST_INT32_TO_INT16,
-                                              TPL_CAST_INT64_TO_INT32, TPL_CAST_INT64_TO_INT16, TPL_CAST_INT32_TO_UINT8,
-                                              TPL_CAST_INT64_TO_UINT8),
-                         ASCENDC_TPL_TILING_STRUCT_SEL(UnsortedSegmentSum::UnsortedSegmentSumSimdDynSortTilingData)),
-    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIV_1_0),
-                         ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_MODE_SIMT),
-                         ASCENDC_TPL_UINT_SEL(CAST_MODE, ASCENDC_TPL_UI_LIST, TPL_CAST_NONE),
+                         ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, USS_TEMPLATE_SIMT),
+                         ASCENDC_TPL_UINT_SEL(CAST_MODE, ASCENDC_TPL_UI_LIST, USS_CAST_NONE),
                          ASCENDC_TPL_TILING_STRUCT_SEL(UnsortedSegmentSum::UnsortedSegmentSumSimtTilingData)),
+    // Deterministic: dtype 由 DTYPE_ 自动实例化，cast 不做，映射 DetermTilingData
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIV_1_0),
-                         ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_MODE_DETERM),
-                         ASCENDC_TPL_UINT_SEL(CAST_MODE, ASCENDC_TPL_UI_LIST, TPL_CAST_NONE),
+                         ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, USS_TEMPLATE_DETERM),
+                         ASCENDC_TPL_UINT_SEL(CAST_MODE, ASCENDC_TPL_UI_LIST, USS_CAST_NONE),
                          ASCENDC_TPL_TILING_STRUCT_SEL(UnsortedSegmentSum::UnsortedSegmentSumDetermTilingData)),
+    // OutFl: 不做 cast，映射 OutFlTilingData
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIV_1_0),
+                         ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, USS_TEMPLATE_OUT_FL),
+                         ASCENDC_TPL_UINT_SEL(CAST_MODE, ASCENDC_TPL_UI_LIST, USS_CAST_NONE),
+                         ASCENDC_TPL_TILING_STRUCT_SEL(UnsortedSegmentSum::UnsortedSegmentSumOutFlTilingData)),
+    // SortSimt: 支持 0-5 cast，映射 SortSimtTilingData
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIV_1_0),
+                         ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, USS_TEMPLATE_SORT_SIMT),
+                         ASCENDC_TPL_UINT_SEL(CAST_MODE, ASCENDC_TPL_UI_LIST, USS_CAST_NONE, USS_CAST_INT32_TO_INT16,
+                                              USS_CAST_INT64_TO_INT32, USS_CAST_INT64_TO_INT16, USS_CAST_INT32_TO_UINT8,
+                                              USS_CAST_INT64_TO_UINT8),
+                         ASCENDC_TPL_TILING_STRUCT_SEL(UnsortedSegmentSum::UnsortedSegmentSumSortSimtTilingData)),
+    // SimdSplitCol: 不做 cast，映射 SimdSplitColTilingData
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIV_1_0),
+                         ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, USS_TEMPLATE_SIMD_SPLIT_COL),
+                         ASCENDC_TPL_UINT_SEL(CAST_MODE, ASCENDC_TPL_UI_LIST, USS_CAST_NONE),
+                         ASCENDC_TPL_TILING_STRUCT_SEL(UnsortedSegmentSum::UnsortedSegmentSumSimdSplitColTilingData)),
+    // SimdNonSort: 不做 cast，映射 SimdNonSortTilingData
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIV_1_0),
+                         ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, USS_TEMPLATE_SIMD_NON_SORT),
+                         ASCENDC_TPL_UINT_SEL(CAST_MODE, ASCENDC_TPL_UI_LIST, USS_CAST_NONE),
+                         ASCENDC_TPL_TILING_STRUCT_SEL(UnsortedSegmentSum::UnsortedSegmentSumSimdNonSortTilingData)),
+    // SimdDynSort: 支持 0-5 cast，映射 SimdDynSortTilingData
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIV_1_0),
+                         ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, USS_TEMPLATE_SIMD_DYN_SORT),
+                         ASCENDC_TPL_UINT_SEL(CAST_MODE, ASCENDC_TPL_UI_LIST, USS_CAST_NONE, USS_CAST_INT32_TO_INT16,
+                                              USS_CAST_INT64_TO_INT32, USS_CAST_INT64_TO_INT16, USS_CAST_INT32_TO_UINT8,
+                                              USS_CAST_INT64_TO_UINT8),
+                         ASCENDC_TPL_TILING_STRUCT_SEL(UnsortedSegmentSum::UnsortedSegmentSumSimdDynSortTilingData)),
+    // DeterministicBigInnerDim: dtype 自动实例化，映射 BigInnerDimTilingData
     ASCENDC_TPL_ARGS_SEL(
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIV_1_0),
-        ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_MODE_DETERM_BIG),
-        ASCENDC_TPL_UINT_SEL(CAST_MODE, ASCENDC_TPL_UI_LIST, TPL_CAST_NONE),
+        ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, USS_TEMPLATE_DETERMINISTIC_BIG_INNERDIM),
+        ASCENDC_TPL_UINT_SEL(CAST_MODE, ASCENDC_TPL_UI_LIST, USS_CAST_NONE),
         ASCENDC_TPL_TILING_STRUCT_SEL(UnsortedSegmentSum::UnsortedSegmentSumDeterministicBigInnerDimTilingData)),
+    // DeterministicSmallInnerDim: dtype 自动实例化，映射 SmallInnerDimTilingData
     ASCENDC_TPL_ARGS_SEL(
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIV_1_0),
-        ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_MODE_DETERM_SMALL),
-        ASCENDC_TPL_UINT_SEL(CAST_MODE, ASCENDC_TPL_UI_LIST, TPL_CAST_NONE),
+        ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, USS_TEMPLATE_DETERMINISTIC_SMALL_INNERDIM),
+        ASCENDC_TPL_UINT_SEL(CAST_MODE, ASCENDC_TPL_UI_LIST, USS_CAST_NONE),
         ASCENDC_TPL_TILING_STRUCT_SEL(UnsortedSegmentSum::UnsortedSegmentSumDetermSmallInnerDimTilingData)));
-
 } // namespace UnsortedSegmentSum
 
 #endif // UNSORTED_SEGMENT_SUM_TILING_KEY_H_

@@ -46,13 +46,13 @@ bool UnsortedSegmentSumDetermTiling::IsCapable()
 
 uint64_t UnsortedSegmentSumDetermTiling::GetTilingKey() const
 {
-    uint64_t tilingKey = GET_TPL_TILING_KEY(TPL_MODE_DETERM, TPL_CAST_NONE);
+    uint64_t tilingKey = GET_TPL_TILING_KEY(USS_TEMPLATE_DETERM, USS_CAST_NONE);
     return tilingKey;
 }
 
 void UnsortedSegmentSumDetermTiling::SetTilingData()
 {
-    UnsortedSegmentSumDetermTilingData* tilingData = context_->GetTilingData<UnsortedSegmentSumDetermTilingData>();
+    auto tilingData = context_->GetTilingData<UnsortedSegmentSumDetermTilingData>();
     tilingData->inputOuterDim = inputOuterDim_;
     tilingData->outputOuterDim = outputOuterDim_;
     tilingData->innerDim = innerDim_;
@@ -135,6 +135,7 @@ ge::graphStatus UnsortedSegmentSumDetermTiling::DoOpTiling()
 
 ge::graphStatus UnsortedSegmentSumDetermTiling::PostTiling()
 {
+    context_->SetTilingKey(GetTilingKey());
     context_->SetBlockDim(static_cast<uint32_t>(totalCoreNum_));
     context_->SetScheduleMode(1);
     auto res = context_->SetLocalMemorySize(ubSize_);
@@ -146,7 +147,7 @@ ge::graphStatus UnsortedSegmentSumDetermTiling::PostTiling()
 
 void UnsortedSegmentSumDetermTiling::DumpTilingInfo()
 {
-    UnsortedSegmentSumDetermTilingData* tilingData = context_->GetTilingData<UnsortedSegmentSumDetermTilingData>();
+    auto tilingData = context_->GetTilingData<UnsortedSegmentSumDetermTilingData>();
     std::ostringstream info;
     info << "tilingKey: " << GetTilingKey();
     info << ", usedCoreNum: " << usedCoreNum_;

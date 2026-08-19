@@ -85,8 +85,7 @@ int64_t UnsortedSegmentSumDetermSmallInnerDimTiling::GetSortTmpSize(int64_t rows
 
 void UnsortedSegmentSumDetermSmallInnerDimTiling::SetTilingData()
 {
-    UnsortedSegmentSumDetermSmallInnerDimTilingData*
-        tilingData = context_->GetTilingData<UnsortedSegmentSumDetermSmallInnerDimTilingData>();
+    auto tilingData = context_->GetTilingData<UnsortedSegmentSumDetermSmallInnerDimTilingData>();
     tilingData->inputOuterDim = inputOuterDim_;
     tilingData->outputOuterDim = outputOuterDim_;
     tilingData->innerDim = innerDim_;
@@ -117,11 +116,12 @@ ge::graphStatus UnsortedSegmentSumDetermSmallInnerDimTiling::DoOpTiling()
 
 uint64_t UnsortedSegmentSumDetermSmallInnerDimTiling::GetTilingKey() const
 {
-    return GET_TPL_TILING_KEY(TPL_MODE_DETERM_SMALL, TPL_CAST_NONE);
+    return GET_TPL_TILING_KEY(USS_TEMPLATE_DETERMINISTIC_SMALL_INNERDIM, USS_CAST_NONE);
 }
 
 ge::graphStatus UnsortedSegmentSumDetermSmallInnerDimTiling::PostTiling()
 {
+    context_->SetTilingKey(GetTilingKey());
     context_->SetBlockDim(usedCoreNum_);
     context_->SetScheduleMode(1);
     auto res = context_->SetLocalMemorySize(ubSize_);
@@ -133,8 +133,7 @@ ge::graphStatus UnsortedSegmentSumDetermSmallInnerDimTiling::PostTiling()
 
 void UnsortedSegmentSumDetermSmallInnerDimTiling::DumpTilingInfo()
 {
-    UnsortedSegmentSumDetermSmallInnerDimTilingData*
-        tilingData = context_->GetTilingData<UnsortedSegmentSumDetermSmallInnerDimTilingData>();
+    auto tilingData = context_->GetTilingData<UnsortedSegmentSumDetermSmallInnerDimTilingData>();
     std::ostringstream info;
     info << "tilingKey: " << GetTilingKey();
     info << ", usedCoreNum: " << usedCoreNum_;

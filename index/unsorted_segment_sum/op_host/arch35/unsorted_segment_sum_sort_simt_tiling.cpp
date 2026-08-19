@@ -113,39 +113,39 @@ ge::graphStatus UnsortedSegmentSumSortSimtTiling::CalcTiling()
                        rowUb * eachCoreLoop * (static_cast<int64_t>(usedCoreNum_) - 1) - rowUb * (tailCoreLoop - 1);
     }
 
-    UnsortedSegmentSumSortSimtTilingData* tilingData = context_->GetTilingData<UnsortedSegmentSumSortSimtTilingData>();
+    auto tilingData = context_->GetTilingData<UnsortedSegmentSumSortSimtTilingData>();
     tilingData->inputOuterDim = inputOuterDim_;
     tilingData->outputOuterDim = outputOuterDim_;
     tilingData->innerDim = innerDim_;
-    tilingData->maxIndexNum = rowUb;
-    tilingData->oneCoreUbLoopTimes = eachCoreLoop;
-    tilingData->tailCoreUbLoopTimes = tailCoreLoop;
+    tilingData->maxIndexNum = static_cast<uint64_t>(rowUb);
+    tilingData->oneCoreUbLoopTimes = static_cast<uint64_t>(eachCoreLoop);
+    tilingData->tailCoreUbLoopTimes = static_cast<uint64_t>(tailCoreLoop);
     tilingData->maxThread = maxThread_;
     tilingData->usedCoreNum = usedCoreNum_;
-    tilingData->sortTmpSize = sortTmpSize;
-    tilingData->tailIndexNum = tailIndexNum;
+    tilingData->sortTmpSize = static_cast<uint64_t>(sortTmpSize);
+    tilingData->tailIndexNum = static_cast<uint64_t>(tailIndexNum);
     tilingData->indicesCastMode = indicesCastMode_;
     return ge::GRAPH_SUCCESS;
 }
 
 uint64_t UnsortedSegmentSumSortSimtTiling::GetTilingKey() const
 {
-    uint64_t tilingKey = GET_TPL_TILING_KEY(TPL_MODE_SORT_SIMT, indicesCastMode_);
+    uint64_t tilingKey = GET_TPL_TILING_KEY(USS_TEMPLATE_SORT_SIMT, indicesCastMode_);
     return tilingKey;
 }
 
 ge::graphStatus UnsortedSegmentSumSortSimtTiling::PostTiling()
 {
+    context_->SetTilingKey(GetTilingKey());
     context_->SetBlockDim(usedCoreNum_);
     context_->SetScheduleMode(1);
     context_->SetLocalMemorySize(ubSize_);
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
     return ge::GRAPH_SUCCESS;
 }
 
 void UnsortedSegmentSumSortSimtTiling::DumpTilingInfo()
 {
-    UnsortedSegmentSumSortSimtTilingData* tilingData = context_->GetTilingData<UnsortedSegmentSumSortSimtTilingData>();
+    auto tilingData = context_->GetTilingData<UnsortedSegmentSumSortSimtTilingData>();
     std::ostringstream info;
     info << "tilingKey: " << GetTilingKey();
     info << ", inputOuterDim: " << tilingData->inputOuterDim;

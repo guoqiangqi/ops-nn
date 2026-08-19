@@ -16,7 +16,7 @@
 #include "unsorted_segment_simt_tiling.h"
 
 namespace optiling {
-using namespace UnsortedSegment;
+using namespace UnsortedSegmentMax;
 static constexpr uint64_t DCACHE_SIZE = static_cast<uint64_t>(32 * 1024);
 static constexpr uint64_t UB_MIN_FACTOR = 2048;
 
@@ -24,7 +24,7 @@ bool UnsortedSegmentSimtTiling::IsCapable() { return true; }
 
 uint64_t UnsortedSegmentSimtTiling::GetTilingKey() const
 {
-    uint64_t tilingKey = GET_TPL_TILING_KEY(TPL_MODE_SIMT, TPL_CAST_NONE);
+    uint64_t tilingKey = GET_TPL_TILING_KEY(USS_TEMPLATE_SIMT, USS_CAST_NONE);
     return tilingKey;
 }
 
