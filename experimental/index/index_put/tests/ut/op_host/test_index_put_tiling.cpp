@@ -126,7 +126,8 @@ ge::graphStatus RunIndexPutTiling(gert::StorageShape& xShape, gert::StorageShape
     return ret;
 }
 
-TEST(IndexPutTiling, SingleIdx_1D_SmallK) {
+TEST(IndexPutTiling, SingleIdx_1D_SmallK)
+{
     // self [4096], value [64], K=64 -> ceil(64/32)=2 核 (每核下限 32 索引点)
     gert::StorageShape xShape = {{4096}, {4096}};
     gert::StorageShape valueShape = {{64}, {64}};
@@ -151,7 +152,8 @@ TEST(IndexPutTiling, SingleIdx_1D_SmallK) {
     EXPECT_EQ(td.inputDimNum, 1);
 }
 
-TEST(IndexPutTiling, SingleIdx_1D_LargeK_MultiCore) {
+TEST(IndexPutTiling, SingleIdx_1D_LargeK_MultiCore)
+{
     // self [131072], value [131072], K=131072 -> 多核切分 frontCore/tailCore
     gert::StorageShape xShape = {{131072}, {131072}};
     gert::StorageShape valueShape = {{131072}, {131072}};
@@ -173,7 +175,8 @@ TEST(IndexPutTiling, SingleIdx_1D_LargeK_MultiCore) {
     EXPECT_EQ(td.frontCoreIndicesNums * (td.coreNums - 1) + td.tailCoreIndicesNums, 131072);
 }
 
-TEST(IndexPutTiling, CapK_NoUnderflow) {
+TEST(IndexPutTiling, CapK_NoUnderflow)
+{
     // coreNum=40 封顶: K=1281, ceil(1281/32)=41 -> cores=min(41,40)=40;
     // 旧 ceil perCore=33 -> (40-1)*33=1287 > 1281, tailCoreIndicesNums 无符号下溢(红线4);
     // 修复后 perCore=floor(1281/40)=32 -> front 覆盖 1248 <= K, tail=33 >= 0
@@ -195,7 +198,8 @@ TEST(IndexPutTiling, CapK_NoUnderflow) {
     EXPECT_EQ(td.frontCoreIndicesNums * td.frontCoreNums + td.tailCoreIndicesNums, 1281);
 }
 
-TEST(IndexPutTiling, RowIdx_2D_SliceSize) {
+TEST(IndexPutTiling, RowIdx_2D_SliceSize)
+{
     // self [64, 768], value [64, 768] (行索引整行), sliceSize=768
     gert::StorageShape xShape = {{64, 768}, {64, 768}};
     gert::StorageShape valueShape = {{64, 768}, {64, 768}};
@@ -214,7 +218,8 @@ TEST(IndexPutTiling, RowIdx_2D_SliceSize) {
     EXPECT_EQ(td.inputShape[1], 768);
 }
 
-TEST(IndexPutTiling, MultiIdx_2D) {
+TEST(IndexPutTiling, MultiIdx_2D)
+{
     // self [128, 256], 两个索引张量 K=128 (multi 索引), sliceSize=256
     gert::StorageShape xShape = {{128, 256}, {128, 256}};
     gert::StorageShape valueShape = {{128, 256}, {128, 256}};
@@ -232,7 +237,8 @@ TEST(IndexPutTiling, MultiIdx_2D) {
     EXPECT_EQ(td.accumulateMode, 1);
 }
 
-TEST(IndexPutTiling, EmptyIndex) {
+TEST(IndexPutTiling, EmptyIndex)
+{
     // K=0 空索引: 1 核, 无索引分配
     gert::StorageShape xShape = {{4096}, {4096}};
     gert::StorageShape valueShape = {{0}, {0}};

@@ -16,7 +16,8 @@
 
 namespace ops {
 
-TEST(IndexPutInferShape, Placeholder) {
+TEST(IndexPutInferShape, Placeholder)
+{
     // TODO(testcase-gen): out shape == x shape, empty tensor, dtype checks.
     EXPECT_EQ(1, 1);
 }

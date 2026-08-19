@@ -16,23 +16,23 @@
 #define INDEX_PUT_TILING_DATA_H
 
 struct IndexPutTilingData {
-    uint64_t inputLength;         // self element count
-    uint64_t outputLength;        // value element count
-    uint64_t indexSize;           // index point count K
-    uint32_t inputDimNum;         // self rank
-    uint32_t indexedDimNum;       // indexed dim count
-    uint32_t indexedSizesNum;     // nonzero dims in indexed_sizes
-    uint32_t accumulateMode;      // 0=replace 1=accumulate
-    uint64_t inputShape[8];       // self shape
+    uint64_t inputLength;     // self element count
+    uint64_t outputLength;    // value element count
+    uint64_t indexSize;       // index point count K
+    uint32_t inputDimNum;     // self rank
+    uint32_t indexedDimNum;   // indexed dim count
+    uint32_t indexedSizesNum; // nonzero dims in indexed_sizes
+    uint32_t accumulateMode;  // 0=replace 1=accumulate
+    uint64_t inputShape[8];   // self shape
 
-    uint32_t coreNums;            // used core count
-    uint32_t frontCoreNums;       // former core count
+    uint32_t coreNums;             // used core count
+    uint32_t frontCoreNums;        // former core count
     uint64_t frontCoreIndicesNums; // indices per former core
     uint64_t tailCoreIndicesNums;  // indices of tail core
-    uint64_t sliceSize;           // tail axis element count
-    uint64_t sliceSizeAligned;    // aligned slice size
-    uint32_t tileLength;          // UB per-tile index count
-    uint32_t tilingKey;           // dtype dispatch key
-    uint64_t ubSize;              // runtime UB capacity(bytes), host GetCoreMemSize 下传, 0=使用 kernel 默认
+    uint64_t sliceSize;            // tail axis element count
+    uint64_t sliceSizeAligned;     // aligned slice size
+    uint32_t tileLength;           // UB per-tile index count
+    uint32_t tilingKey;            // dtype dispatch key
+    uint64_t ubSize;               // runtime UB capacity(bytes), host GetCoreMemSize 下传, 0=使用 kernel 默认
 };
 #endif // INDEX_PUT_TILING_DATA_H

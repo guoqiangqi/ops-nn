@@ -25,10 +25,10 @@ namespace IndexPut {
 using namespace AscendC;
 
 // ---- 常量(命名化, 消除魔法数字) ----
-constexpr uint32_t ALIGN_BYTES = 32;                 // UB 对齐粒度
-constexpr uint32_t MAX_ROWS_PER_BATCH = 64;          // 批内 chunk 数上限(单核流水)
-constexpr uint32_t MAX_DIM = 8;                      // 最大维数(与 tiling 侧一致)
-constexpr uint32_t DOUBLE_BUFFER_NUM = 2;            // 双缓冲缓冲数
+constexpr uint32_t ALIGN_BYTES = 32;                   // UB 对齐粒度
+constexpr uint32_t MAX_ROWS_PER_BATCH = 64;            // 批内 chunk 数上限(单核流水)
+constexpr uint32_t MAX_DIM = 8;                        // 最大维数(与 tiling 侧一致)
+constexpr uint32_t DOUBLE_BUFFER_NUM = 2;              // 双缓冲缓冲数
 constexpr uint64_t DEFAULT_UB_SIZE_BYTES = 192 * 1024; // 默认 UB 容量(910B); 运行时由 host GetCoreMemSize 下传
 
 // calc params: per-index-tensor GM address list + indexed-dim strides in self
@@ -41,8 +41,8 @@ struct CalcParams {
 // replace: self[offset..) = value (UB -> GM, 3-arg DataCopyPad)
 template <typename T>
 struct IndexPutAssign {
-    __aicore__ inline void operator()(GlobalTensor<T> &dst, uint64_t offset, LocalTensor<T> &src,
-                                      uint32_t count) const {
+    __aicore__ inline void operator()(GlobalTensor<T>& dst, uint64_t offset, LocalTensor<T>& src, uint32_t count) const
+    {
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(count * sizeof(T)), 0, 0, 0};
         DataCopyPad(dst[offset], src, copyParams);
     }
@@ -51,8 +51,8 @@ struct IndexPutAssign {
 // accumulate: self[offset..) += value (atomic)
 template <typename T>
 struct IndexPutAdd {
-    __aicore__ inline void operator()(GlobalTensor<T> &dst, uint64_t offset, LocalTensor<T> &src,
-                                      uint32_t count) const {
+    __aicore__ inline void operator()(GlobalTensor<T>& dst, uint64_t offset, LocalTensor<T>& src, uint32_t count) const
+    {
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(count * sizeof(T)), 0, 0, 0};
         SetAtomicAdd<T>();
         DataCopyPad(dst[offset], src, copyParams);
@@ -67,14 +67,13 @@ struct IndexPutAdd {
 template <typename T, typename F, typename P>
 class KernelIndex {
 public:
-    __aicore__ inline void Init(GM_ADDR output, GM_ADDR inputX, GM_ADDR indexedSizes,
-                                GM_ADDR indexedStrides, GM_ADDR indices,
-                                const IndexPutTilingData *t, GM_ADDR value = nullptr);
+    __aicore__ inline void Init(GM_ADDR output, GM_ADDR inputX, GM_ADDR indexedSizes, GM_ADDR indexedStrides,
+                                GM_ADDR indices, const IndexPutTilingData* t, GM_ADDR value = nullptr);
     __aicore__ inline void Process();
 
 private:
     __aicore__ inline void ComputeStrides();
-    __aicore__ inline __gm__ P *GetIndexTensorAddr(uint16_t index);
+    __aicore__ inline __gm__ P* GetIndexTensorAddr(uint16_t index);
     __aicore__ inline uint64_t ComputeOffset(uint32_t k);
     // MTE2(读入UB) 完成后才可使用 UB; MTE3(UB写回GM) 完成后才可复用 UB。
     // 事件 ID 由 InitEventId 显式分配并复用(替代 FetchEventID 隐式复用, 避免同流水同事件连续
@@ -94,9 +93,9 @@ private:
 
     TPipe pipe_;
     TBuf<TPosition::VECCALC> calcBuf_;
-    TBuf<TPosition::VECCALC> indexedSizesBuf_;  // indexed_sizes 的 UB 副本(≤MAX_DIM×8B)
-    TBuf<TPosition::VECIN> valueBufA_;  // 双缓冲 A(chunk 批处理)
-    TBuf<TPosition::VECIN> valueBufB_;  // 双缓冲 B
+    TBuf<TPosition::VECCALC> indexedSizesBuf_; // indexed_sizes 的 UB 副本(≤MAX_DIM×8B)
+    TBuf<TPosition::VECIN> valueBufA_;         // 双缓冲 A(chunk 批处理)
+    TBuf<TPosition::VECIN> valueBufB_;         // 双缓冲 B
     GlobalTensor<T> outputGm_;
     GlobalTensor<T> valueGm_;
     GlobalTensor<int64_t> indexedSizes_;
@@ -117,7 +116,7 @@ private:
     uint64_t rowStrideElements_{1}; // 批内 chunk 步长(32B 对齐槽位, 元素单位)
 
     bool accumulateMode_{false};
-    __ubuf__ CalcParams<P> *calcParamsPtr_ = nullptr;
+    __ubuf__ CalcParams<P>* calcParamsPtr_ = nullptr;
     event_t mte2EventId_{}; // MTE2_S 同步事件 ID(InitEventId 分配)
     event_t mte3EventId_{}; // MTE3_S 同步事件 ID(InitEventId 分配)
 };
@@ -137,15 +136,15 @@ __aicore__ inline void KernelIndex<T, F, P>::ReleaseEventId()
 }
 
 template <typename T, typename F, typename P>
-__aicore__ inline __gm__ P *KernelIndex<T, F, P>::GetIndexTensorAddr(uint16_t index)
+__aicore__ inline __gm__ P* KernelIndex<T, F, P>::GetIndexTensorAddr(uint16_t index)
 {
     // ListTensor 布局(框架约定, 同 gather_elements_v3):
     // [0] tensorPtr 数组字节偏移(以 8B 为单位), [1..] 各索引张量 GM 地址, 末尾为实际索引数据。
     // 依赖头 8B 对齐假设; 若框架布局变更需同步适配。
-    __gm__ uint64_t *dataAddr = reinterpret_cast<__gm__ uint64_t *>(inTensorPtr_);
+    __gm__ uint64_t* dataAddr = reinterpret_cast<__gm__ uint64_t*>(inTensorPtr_);
     uint64_t tensorPtrOffset = *dataAddr;
-    __gm__ uint64_t *tensorPtr = dataAddr + (tensorPtrOffset >> 3);
-    return reinterpret_cast<__gm__ P *>(*(tensorPtr + index));
+    __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset >> 3);
+    return reinterpret_cast<__gm__ P*>(*(tensorPtr + index));
 }
 
 template <typename T, typename F, typename P>
@@ -174,9 +173,9 @@ __aicore__ inline void KernelIndex<T, F, P>::ComputeStrides()
 }
 
 template <typename T, typename F, typename P>
-__aicore__ inline void KernelIndex<T, F, P>::Init(
-    GM_ADDR output, GM_ADDR inputX, GM_ADDR indexedSizes, GM_ADDR indexedStrides, GM_ADDR indices,
-    const IndexPutTilingData *t, GM_ADDR value)
+__aicore__ inline void KernelIndex<T, F, P>::Init(GM_ADDR output, GM_ADDR inputX, GM_ADDR indexedSizes,
+                                                  GM_ADDR indexedStrides, GM_ADDR indices, const IndexPutTilingData* t,
+                                                  GM_ADDR value)
 {
     accumulateMode_ = (t->accumulateMode != 0);
     indexSize_ = t->indexSize;
@@ -190,9 +189,9 @@ __aicore__ inline void KernelIndex<T, F, P>::Init(
     }
     InitEventId(); // 显式分配 MTE2/MTE3 同步事件(替代 FetchEventID 隐式复用)
 
-    outputGm_.SetGlobalBuffer((__gm__ T *)(output), t->inputLength);
-    valueGm_.SetGlobalBuffer((__gm__ T *)(value), t->outputLength);
-    indexedSizes_.SetGlobalBuffer((__gm__ int64_t *)(indexedSizes), t->indexedSizesNum);
+    outputGm_.SetGlobalBuffer((__gm__ T*)(output), t->inputLength);
+    valueGm_.SetGlobalBuffer((__gm__ T*)(value), t->outputLength);
+    indexedSizes_.SetGlobalBuffer((__gm__ int64_t*)(indexedSizes), t->indexedSizesNum);
     inTensorPtr_ = indices;
 
     // core split by index point count K: 整除切分 (blockId*K/cores, 64位中间运算防溢出)。
@@ -211,7 +210,7 @@ __aicore__ inline void KernelIndex<T, F, P>::Init(
 
     pipe_.InitBuffer(calcBuf_, sizeof(CalcParams<P>));
     LocalTensor<int64_t> calcParamsUb = calcBuf_.Get<int64_t>();
-    calcParamsPtr_ = (__ubuf__ CalcParams<P> *)calcParamsUb.GetPhyAddr();
+    calcParamsPtr_ = (__ubuf__ CalcParams<P>*)calcParamsUb.GetPhyAddr();
 
     // indexed_sizes UB 副本: 最多 MAX_DIM 维 × 8B, 32B 对齐取整
     uint32_t indexedSizesBytes = static_cast<uint32_t>(indexedSizesNum_ * sizeof(int64_t));
@@ -282,7 +281,7 @@ __aicore__ inline uint64_t KernelIndex<T, F, P>::ComputeOffset(uint32_t k)
 {
     uint64_t offset = 0;
     for (uint32_t j = 0; j < indexedDimNum_; ++j) {
-        __gm__ P *idxGm = reinterpret_cast<__gm__ P *>(calcParamsPtr_->indexList_[j]);
+        __gm__ P* idxGm = reinterpret_cast<__gm__ P*>(calcParamsPtr_->indexList_[j]);
         int64_t idx = static_cast<int64_t>(idxGm[k]);
         // 负索引转正(对齐 torch.index_put / aclnn v2 HandleIndices)
         int64_t dimSize = static_cast<int64_t>(inputShape_[j]);
@@ -338,15 +337,14 @@ __aicore__ inline void KernelIndex<T, F, P>::Process()
             if (nextRows > 0) {
                 for (uint32_t r = 0; r < nextRows; ++r) {
                     LocalTensor<T> rowDst = nxtLocal[(uint64_t)r * rowStrideElements_];
-                    DataCopyPad(rowDst, valueGm_[(uint64_t)(k + curRows + r) * sliceSize_], nextCopyParams,
-                                padParams);
+                    DataCopyPad(rowDst, valueGm_[(uint64_t)(k + curRows + r) * sliceSize_], nextCopyParams, padParams);
                 }
             }
             for (uint32_t r = 0; r < curRows; ++r) {
                 uint32_t kk = k + r;
                 uint64_t offset = ComputeOffset(kk);
                 if (offset == static_cast<uint64_t>(-1)) {
-                    continue;  // 越界索引跳过
+                    continue; // 越界索引跳过
                 }
                 uint64_t ubRowOffset = (uint64_t)r * rowStrideElements_;
                 LocalTensor<T> rowView = curLocal[ubRowOffset];
@@ -417,14 +415,14 @@ __aicore__ inline void KernelIndex<T, F, P>::Process()
             uint32_t ci = static_cast<uint32_t>(g % chunksPerRow_);
             uint64_t offset = ComputeOffset(static_cast<uint32_t>(k));
             if (offset == static_cast<uint64_t>(-1)) {
-                continue;  // 越界索引跳过(与 torch 语义一致)
+                continue; // 越界索引跳过(与 torch 语义一致)
             }
             uint32_t cnt = sliceSize_ - (uint64_t)ci * chunkElems_;
             if (cnt > chunkElems_) {
                 cnt = chunkElems_;
             }
             uint64_t ubChunkOffset = (uint64_t)r * rowStrideElements_;
-            LocalTensor<T> rowView = curLocal[ubChunkOffset];  // 批内 chunk 子视图(左值)
+            LocalTensor<T> rowView = curLocal[ubChunkOffset]; // 批内 chunk 子视图(左值)
             op(outputGm_, offset + (uint64_t)ci * chunkElems_, rowView, cnt);
         }
         PipeSyncMTE3S(); // 当前批写回完成, 缓冲可复用

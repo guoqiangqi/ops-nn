@@ -18,7 +18,8 @@
 using namespace ge;
 
 namespace ops {
-static ge::graphStatus InferShapeForIndexPut(gert::InferShapeContext *context) {
+static ge::graphStatus InferShapeForIndexPut(gert::InferShapeContext* context)
+{
     auto inShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inShape);
     auto outShape = context->GetOutputShape(0);

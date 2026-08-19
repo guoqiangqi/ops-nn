@@ -109,7 +109,7 @@ void RunKernel1D(size_t elemNum, const vector<P>& idx, const vector<T>& values, 
     }
     CopyToGm(x, selfData);
     CopyToGm(value, values);
-    CopyToGm(output, selfData);  // 输出 = self 副本(host 侧 clone 语义), kernel 只写索引位置
+    CopyToGm(output, selfData); // 输出 = self 副本(host 侧 clone 语义), kernel 只写索引位置
     CopyToGm(indexedSizes, vector<int64_t>{1});   // 标记第 0 维被索引
     CopyToGm(indexedStrides, vector<int64_t>{0}); // kernel 自行从 inputShape 反推 stride
 
@@ -152,8 +152,7 @@ void RunKernel1D(size_t elemNum, const vector<P>& idx, const vector<T>& values, 
 
     auto outData = reinterpret_cast<T*>(output);
     for (size_t i = 0; i < expected.size(); ++i) {
-        ASSERT_FLOAT_EQ(static_cast<float>(outData[i]), static_cast<float>(expected[i]))
-            << "mismatch at index " << i;
+        ASSERT_FLOAT_EQ(static_cast<float>(outData[i]), static_cast<float>(expected[i])) << "mismatch at index " << i;
     }
 
     for (uint8_t* p : gms) {
@@ -171,31 +170,31 @@ protected:
 };
 
 // 每组合 5 个场景: assign / accumulate / 负索引转正 / 越界跳过 / 多核切分(blockDim=2)
-#define INDEX_PUT_DTYPE_TESTS(TNAME, TTYPE, PTYPE)                                                            \
-    TEST_F(IndexPutKernelDtypeTest, assign_##TNAME)                                                            \
-    {                                                                                                          \
-        RunKernel1D<TTYPE, PTYPE>(8, vector<PTYPE>{0, 3, 7}, vector<TTYPE>{10, 20, 30}, false,                 \
-                                  vector<TTYPE>{10, 1, 2, 20, 4, 5, 6, 30});                                  \
-    }                                                                                                          \
-    TEST_F(IndexPutKernelDtypeTest, accumulate_##TNAME)                                                        \
-    {                                                                                                          \
-        RunKernel1D<TTYPE, PTYPE>(8, vector<PTYPE>{0, 3, 7}, vector<TTYPE>{10, 20, 30}, true,                  \
-                                  vector<TTYPE>{10, 1, 2, 23, 4, 5, 6, 37});                                  \
-    }                                                                                                          \
-    TEST_F(IndexPutKernelDtypeTest, negative_index_##TNAME)                                                    \
-    {                                                                                                          \
-        RunKernel1D<TTYPE, PTYPE>(8, vector<PTYPE>{-1, -4}, vector<TTYPE>{100, 200}, false,                    \
-                                  vector<TTYPE>{0, 1, 2, 3, 200, 5, 6, 100});                                 \
-    }                                                                                                          \
-    TEST_F(IndexPutKernelDtypeTest, out_of_range_##TNAME)                                                      \
-    {                                                                                                          \
-        RunKernel1D<TTYPE, PTYPE>(8, vector<PTYPE>{0, 8, -9, 2}, vector<TTYPE>{10, 20, 30, 40}, false,         \
-                                  vector<TTYPE>{10, 1, 40, 3, 4, 5, 6, 7});                                   \
-    }                                                                                                          \
-    TEST_F(IndexPutKernelDtypeTest, multi_core_split_##TNAME)                                                  \
-    {                                                                                                          \
-        RunKernel1D<TTYPE, PTYPE>(8, vector<PTYPE>{0, 1, 2, 3, 4, 5}, vector<TTYPE>{10, 20, 30, 40, 50, 60},   \
-                                  false, vector<TTYPE>{10, 20, 30, 40, 50, 60, 6, 7}, 2);                     \
+#define INDEX_PUT_DTYPE_TESTS(TNAME, TTYPE, PTYPE)                                                                  \
+    TEST_F(IndexPutKernelDtypeTest, assign_##TNAME)                                                                 \
+    {                                                                                                               \
+        RunKernel1D<TTYPE, PTYPE>(8, vector<PTYPE>{0, 3, 7}, vector<TTYPE>{10, 20, 30}, false,                      \
+                                  vector<TTYPE>{10, 1, 2, 20, 4, 5, 6, 30});                                        \
+    }                                                                                                               \
+    TEST_F(IndexPutKernelDtypeTest, accumulate_##TNAME)                                                             \
+    {                                                                                                               \
+        RunKernel1D<TTYPE, PTYPE>(8, vector<PTYPE>{0, 3, 7}, vector<TTYPE>{10, 20, 30}, true,                       \
+                                  vector<TTYPE>{10, 1, 2, 23, 4, 5, 6, 37});                                        \
+    }                                                                                                               \
+    TEST_F(IndexPutKernelDtypeTest, negative_index_##TNAME)                                                         \
+    {                                                                                                               \
+        RunKernel1D<TTYPE, PTYPE>(8, vector<PTYPE>{-1, -4}, vector<TTYPE>{100, 200}, false,                         \
+                                  vector<TTYPE>{0, 1, 2, 3, 200, 5, 6, 100});                                       \
+    }                                                                                                               \
+    TEST_F(IndexPutKernelDtypeTest, out_of_range_##TNAME)                                                           \
+    {                                                                                                               \
+        RunKernel1D<TTYPE, PTYPE>(8, vector<PTYPE>{0, 8, -9, 2}, vector<TTYPE>{10, 20, 30, 40}, false,              \
+                                  vector<TTYPE>{10, 1, 40, 3, 4, 5, 6, 7});                                         \
+    }                                                                                                               \
+    TEST_F(IndexPutKernelDtypeTest, multi_core_split_##TNAME)                                                       \
+    {                                                                                                               \
+        RunKernel1D<TTYPE, PTYPE>(8, vector<PTYPE>{0, 1, 2, 3, 4, 5}, vector<TTYPE>{10, 20, 30, 40, 50, 60}, false, \
+                                  vector<TTYPE>{10, 20, 30, 40, 50, 60, 6, 7}, 2);                                  \
     }
 
 // INT8 × INT32/INT64

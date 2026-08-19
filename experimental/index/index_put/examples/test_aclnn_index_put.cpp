@@ -124,7 +124,8 @@ int main()
         LOG_PRINT("self[%ld] = %f\n", i, outData[i]);
     }
     CHECK_RET(outData[0] == 10.0f && outData[3] == 20.0f && outData[7] == 30.0f,
-              LOG_PRINT("IndexPut example output mismatch!\n"); return 1);
+              LOG_PRINT("IndexPut example output mismatch!\n");
+              return 1);
     LOG_PRINT("IndexPut example passed.\n");
 
     // 5. Destroy resources.

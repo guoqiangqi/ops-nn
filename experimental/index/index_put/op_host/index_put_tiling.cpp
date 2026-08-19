@@ -13,7 +13,7 @@
  * \brief IndexPut tiling (single operator, 910b / AIV)
  *
  * 说明：使用 op_kernel/index_put_tiling_data.h 中与 kernel 共享的手写 struct。
- * 
+ *
  */
 #include <cstddef>
 #include <cstdint>
@@ -36,15 +36,14 @@ struct IndexPutCompileInfo {
     size_t workspaceSize = 0;
 };
 
-static ge::graphStatus Tiling4IndexPut(gert::TilingContext *context) {
+static ge::graphStatus Tiling4IndexPut(gert::TilingContext* context)
+{
     OP_LOGD(context->GetNodeName(), "IndexPut tiling start.");
-    auto compileInfo = reinterpret_cast<const IndexPutCompileInfo *>(context->GetCompileInfo());
+    auto compileInfo = reinterpret_cast<const IndexPutCompileInfo*>(context->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
 
     uint32_t coreNum = compileInfo->coreNum;
-    OP_CHECK_IF((coreNum <= 0),
-                OP_LOGE(context->GetNodeName(), "Invalid core num."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((coreNum <= 0), OP_LOGE(context->GetNodeName(), "Invalid core num."), return ge::GRAPH_FAILED);
 
     // Parse inputs: x(0) shape, value(1) shape, indexed_sizes(2), indexed_strides(3),
     // indices(DYNAMIC, from index 4)
@@ -55,8 +54,7 @@ static ge::graphStatus Tiling4IndexPut(gert::TilingContext *context) {
     auto xShape = xShapePtr->GetStorageShape();
     auto valueShape = valueShapePtr->GetStorageShape();
     uint32_t inputDimNum = static_cast<uint32_t>(xShape.GetDimNum());
-    OP_CHECK_IF((inputDimNum > MAX_DIM),
-                OP_LOGE(context->GetNodeName(), "Input dim num exceeds MAX_DIM."),
+    OP_CHECK_IF((inputDimNum > MAX_DIM), OP_LOGE(context->GetNodeName(), "Input dim num exceeds MAX_DIM."),
                 return ge::GRAPH_FAILED);
     uint64_t inputLength = 1;
     uint64_t outputLength = 1;
@@ -103,7 +101,7 @@ static ge::graphStatus Tiling4IndexPut(gert::TilingContext *context) {
     OP_CHECK_NULL_WITH_CONTEXT(context, accumulatePtr);
     bool accumulate = *accumulatePtr;
 
-    IndexPutTilingData *tiling = context->GetTilingData<IndexPutTilingData>();
+    IndexPutTilingData* tiling = context->GetTilingData<IndexPutTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     memset_s(tiling, sizeof(IndexPutTilingData), 0, sizeof(IndexPutTilingData));
 
@@ -148,7 +146,7 @@ static ge::graphStatus Tiling4IndexPut(gert::TilingContext *context) {
     tiling->tilingKey = 0; // dtype dispatch placeholder
 
     // workspace：系统 workspace（kernel 需 SetSysWorkspace/GetUserWorkspace）
-    size_t *currentWorkspace = context->GetWorkspaceSizes(1);
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = compileInfo->workspaceSize;
 
@@ -157,7 +155,8 @@ static ge::graphStatus Tiling4IndexPut(gert::TilingContext *context) {
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingPrepare4IndexPut(gert::TilingParseContext *context) {
+static ge::graphStatus TilingPrepare4IndexPut(gert::TilingParseContext* context)
+{
     OP_LOGD(context->GetNodeName(), "IndexPut tiling prepare start.");
     auto compileInfo = context->GetCompiledInfo<IndexPutCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
@@ -165,21 +164,16 @@ static ge::graphStatus TilingPrepare4IndexPut(gert::TilingParseContext *context)
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo->coreNum <= 0),
-                OP_LOGE(context->GetNodeName(), "Failed to get core num."),
+    OP_CHECK_IF((compileInfo->coreNum <= 0), OP_LOGE(context->GetNodeName(), "Failed to get core num."),
                 return ge::GRAPH_FAILED);
     uint64_t ubSize = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF((ubSize == 0),
-                OP_LOGE(context->GetNodeName(), "Failed to get UB size."),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF((ubSize == 0), OP_LOGE(context->GetNodeName(), "Failed to get UB size."), return ge::GRAPH_FAILED);
     compileInfo->ubSize = static_cast<int64_t>(ubSize);
     compileInfo->workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     OP_LOGD(context->GetNodeName(), "IndexPut tiling prepare end.");
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(IndexPut)
-    .Tiling(Tiling4IndexPut)
-    .TilingParse<IndexPutCompileInfo>(TilingPrepare4IndexPut);
+IMPL_OP_OPTILING(IndexPut).Tiling(Tiling4IndexPut).TilingParse<IndexPutCompileInfo>(TilingPrepare4IndexPut);
 } // namespace optiling

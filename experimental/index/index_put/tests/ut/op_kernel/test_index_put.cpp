@@ -38,8 +38,8 @@ constexpr size_t kBlockBytes = 32;
 
 size_t AlignUp(size_t size, size_t align) { return ((size + align - 1) / align) * align; }
 
-using T = DTYPE_X;         // self/value 元素类型(编译宏注入)
-using P = DTYPE_INDICES;   // 索引元素类型(编译宏注入)
+using T = DTYPE_X;       // self/value 元素类型(编译宏注入)
+using P = DTYPE_INDICES; // 索引元素类型(编译宏注入)
 
 template <typename U>
 void CopyToGm(uint8_t* gm, const vector<U>& data)
@@ -115,7 +115,7 @@ void RunKernel1D(size_t elemNum, const vector<P>& idx, const vector<T>& values, 
     }
     CopyToGm(x, selfData);
     CopyToGm(value, values);
-    CopyToGm(output, selfData);  // 输出 = self 副本(host 侧 clone 语义), kernel 只写索引位置
+    CopyToGm(output, selfData); // 输出 = self 副本(host 侧 clone 语义), kernel 只写索引位置
     CopyToGm(indexedSizes, vector<int64_t>{1});   // 标记第 0 维被索引
     CopyToGm(indexedStrides, vector<int64_t>{0}); // kernel 自行从 inputShape 反推 stride
 
@@ -145,8 +145,8 @@ void RunKernel1D(size_t elemNum, const vector<P>& idx, const vector<T>& values, 
     tilingData->tileLength = k;
     tilingData->tilingKey = 0;
 
-    auto kernel = [](GM_ADDR inputX, GM_ADDR value, GM_ADDR indexedSizes, GM_ADDR indexedStrides,
-                     GM_ADDR indices, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling) {
+    auto kernel = [](GM_ADDR inputX, GM_ADDR value, GM_ADDR indexedSizes, GM_ADDR indexedStrides, GM_ADDR indices,
+                     GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling) {
         ::index_put<0>(inputX, value, indexedSizes, indexedStrides, indices, output, workspace, tiling);
     };
 
@@ -156,8 +156,7 @@ void RunKernel1D(size_t elemNum, const vector<P>& idx, const vector<T>& values, 
 
     auto outData = reinterpret_cast<T*>(output);
     for (size_t i = 0; i < expected.size(); ++i) {
-        ASSERT_FLOAT_EQ(static_cast<float>(outData[i]), static_cast<float>(expected[i]))
-            << "mismatch at index " << i;
+        ASSERT_FLOAT_EQ(static_cast<float>(outData[i]), static_cast<float>(expected[i])) << "mismatch at index " << i;
     }
 
     for (uint8_t* p : gms) {
@@ -230,8 +229,7 @@ TEST_F(IndexPutKernelTest, index_put_multi_core_split_cap)
 }
 
 // 2D 行索引(sliceSize>1)通用运行: self[idx 行] 整行替换
-void RunKernel2D(size_t rows, size_t cols, const vector<P>& idx, const vector<T>& values,
-                 const vector<T>& expected)
+void RunKernel2D(size_t rows, size_t cols, const vector<P>& idx, const vector<T>& values, const vector<T>& expected)
 {
     size_t xByteSize = AlignUp(rows * cols * sizeof(T), kBlockBytes);
     size_t valueByteSize = AlignUp(idx.size() * cols * sizeof(T), kBlockBytes);
@@ -293,8 +291,8 @@ void RunKernel2D(size_t rows, size_t cols, const vector<P>& idx, const vector<T>
     tilingData->tileLength = idx.size();
     tilingData->tilingKey = 0;
 
-    auto kernel = [](GM_ADDR inputX, GM_ADDR value, GM_ADDR indexedSizes, GM_ADDR indexedStrides,
-                     GM_ADDR indices, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling) {
+    auto kernel = [](GM_ADDR inputX, GM_ADDR value, GM_ADDR indexedSizes, GM_ADDR indexedStrides, GM_ADDR indices,
+                     GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling) {
         ::index_put<0>(inputX, value, indexedSizes, indexedStrides, indices, output, workspace, tiling);
     };
 
@@ -304,8 +302,7 @@ void RunKernel2D(size_t rows, size_t cols, const vector<P>& idx, const vector<T>
 
     auto outData = reinterpret_cast<T*>(output);
     for (size_t i = 0; i < expected.size(); ++i) {
-        ASSERT_FLOAT_EQ(static_cast<float>(outData[i]), static_cast<float>(expected[i]))
-            << "mismatch at index " << i;
+        ASSERT_FLOAT_EQ(static_cast<float>(outData[i]), static_cast<float>(expected[i])) << "mismatch at index " << i;
     }
 
     for (uint8_t* p : gms) {

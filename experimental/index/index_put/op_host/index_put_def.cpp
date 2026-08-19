@@ -18,23 +18,21 @@ namespace {
 static const std::vector<ge::Format> format = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
                                                ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
 
-static const std::vector<ge::DataType> valueType = {
-    ge::DT_INT8, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT,
-    ge::DT_INT8, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT};
+static const std::vector<ge::DataType> valueType = {ge::DT_INT8, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT,
+                                                    ge::DT_INT8, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT};
 
-static const std::vector<ge::DataType> constType = {
-    ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64,
-    ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64};
+static const std::vector<ge::DataType> constType = {ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64,
+                                                    ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64};
 
-static const std::vector<ge::DataType> indicesType = {
-    ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32,
-    ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64};
-}
+static const std::vector<ge::DataType> indicesType = {ge::DT_INT32, ge::DT_INT32, ge::DT_INT32, ge::DT_INT32,
+                                                      ge::DT_INT64, ge::DT_INT64, ge::DT_INT64, ge::DT_INT64};
+} // namespace
 
 namespace ops {
 class IndexPut : public OpDef {
 public:
-    explicit IndexPut(const char *name) : OpDef(name) {
+    explicit IndexPut(const char* name) : OpDef(name)
+    {
         this->Input("x").ParamType(REQUIRED).DataType(valueType).Format(format).UnknownShapeFormat(format);
         this->Input("value").ParamType(REQUIRED).DataType(valueType).Format(format).UnknownShapeFormat(format);
         this->Input("indexed_sizes")

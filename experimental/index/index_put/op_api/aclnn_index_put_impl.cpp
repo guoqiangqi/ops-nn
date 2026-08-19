@@ -19,7 +19,7 @@
  * 不使用 v2 的 sort / LinearIndexV2 / IndexPutWithSort 组合链路。
  */
 #include "aclnn_index_put_impl.h"
-#include "index_put.h"  // 本工程 experimental l0op::IndexPut（AICORE 单算子）
+#include "index_put.h" // 本工程 experimental l0op::IndexPut（AICORE 单算子）
 #include "index/index_check/op_api/index_check.h"
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/cast.h"
@@ -51,14 +51,14 @@ extern "C" {
 #endif
 
 // 根据API定义，列出所能支持的所有dtype（self/value/out）
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_INT8, op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_FLOAT};
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {op::DataType::DT_INT8, op::DataType::DT_FLOAT16,
+                                                                       op::DataType::DT_BF16, op::DataType::DT_FLOAT};
 
 // 索引 dtype 契约: 仅 INT32/INT64(与 def.cpp indicesType 一致)。
 // BOOL 掩码索引由框架层(torch_npu op-plugin)在调用本接口前转换为整型索引后下发,
 // 本接口不直接接收 BOOL 索引。
-static const std::initializer_list<op::DataType> INDICES_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_INT32, op::DataType::DT_INT64};
+static const std::initializer_list<op::DataType> INDICES_DTYPE_SUPPORT_LIST = {op::DataType::DT_INT32,
+                                                                               op::DataType::DT_INT64};
 
 static const int64_t DIMLIMIT = 8;
 static const int64_t TAIL_SIZE = 1024;
@@ -186,8 +186,7 @@ static bool CheckTensorValueSameShape(bool needBroadcast, const std::vector<int6
  *        调用本工程 l0op::IndexPut(AICORE 单算子, 对应 def 的 IndexPut 契约:
  *        x/value/indexed_sizes/indexed_strides/indices + accumulate)。
  */
-static const aclTensor* AicoreCompute(const aclTensor* selfCast,
-                                      const FVector<const aclTensor*, 8>& allDefinedIndices,
+static const aclTensor* AicoreCompute(const aclTensor* selfCast, const FVector<const aclTensor*, 8>& allDefinedIndices,
                                       const aclTensorList* indicesTensorList, const aclTensor* valuesCast,
                                       const aclTensor* maskTensor, const FVector<int64_t, 8> masks,
                                       const bool accumulate, int64_t masksNum, int64_t indicesNum,
@@ -238,14 +237,14 @@ static const aclTensor* AicoreCompute(const aclTensor* selfCast,
         }
         auto maskarray = executor->AllocIntArray(masks_final.data(), indicesNum);
         auto masktensor_trans = executor->ConvertToTensor(maskarray, op::ToOpDataType(ACL_INT64));
-        indexPutOpOut = l0op::IndexPut(selfCast, indicesTensorList, valueBroadcast, masktensor_trans, accumulate,
-                                       out, executor);
+        indexPutOpOut = l0op::IndexPut(selfCast, indicesTensorList, valueBroadcast, masktensor_trans, accumulate, out,
+                                       executor);
         auto permback = GetPermBack(masksNum, indicesNum, selfDimNum, executor);
         indexPutOpOut = l0op::Transpose(indexPutOpOut, permback, executor);
     } else {
         aclTensor* out = const_cast<aclTensor*>(selfCast);
-        indexPutOpOut =
-            l0op::IndexPut(selfCast, indicesTensorList, valueBroadcast, maskTensor, accumulate, out, executor);
+        indexPutOpOut = l0op::IndexPut(selfCast, indicesTensorList, valueBroadcast, maskTensor, accumulate, out,
+                                       executor);
     }
     return indexPutOpOut;
 }
@@ -294,9 +293,9 @@ static bool IndicesBroadcastUndeter(FVector<const aclTensor*, DIMLIMIT>& allIndi
         auto shp = allIndices[i]->GetViewShape();
         int32_t offset = maxDim - static_cast<int32_t>(shp.GetDimNum());
         for (int32_t j = 0; j < maxDim; j++) {
-            int64_t srcDim = (j < offset || j >= offset + static_cast<int32_t>(shp.GetDimNum()))
-                                 ? 1
-                                 : shp.GetDim(j - offset);
+            int64_t srcDim = (j < offset || j >= offset + static_cast<int32_t>(shp.GetDimNum())) ?
+                                 1 :
+                                 shp.GetDim(j - offset);
             if (tensorShape[j] != srcDim) {
                 needBroadcast = true;
                 break;
@@ -309,7 +308,7 @@ static bool IndicesBroadcastUndeter(FVector<const aclTensor*, DIMLIMIT>& allIndi
             allIndices[i] = l0op::Cast(allIndices[i], op::DataType::DT_INT32, executor);
             allIndices[i] = l0op::Cast(allIndices[i], dstDtype, executor);
         }
-        if (!allIndices[i]->IsEmpty()) {  // scalar tensor need broadcast, empty tensor not
+        if (!allIndices[i]->IsEmpty()) { // scalar tensor need broadcast, empty tensor not
             OP_LOGD("IndicesBroadcast start, index is %zu", i);
             allIndices[i] = l0op::BroadcastTo(allIndices[i], valueShapeBroad, executor);
         }
@@ -317,9 +316,9 @@ static bool IndicesBroadcastUndeter(FVector<const aclTensor*, DIMLIMIT>& allIndi
     return true;
 }
 
-aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor* selfRef, const aclTensorList* indices,
-                                              const aclTensor* values, const bool accumulate, const bool unsafe,
-                                              uint64_t* workspaceSize, aclOpExecutor** executor)
+aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor* selfRef, const aclTensorList* indices, const aclTensor* values,
+                                              const bool accumulate, const bool unsafe, uint64_t* workspaceSize,
+                                              aclOpExecutor** executor)
 {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
     L2_DFX_PHASE_1(aclnnIndexPutImpl, DFX_IN(selfRef, indices, values, accumulate, unsafe), DFX_OUT(selfRef));
@@ -384,15 +383,14 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor* selfRef, const aclTenso
         FVector<int64_t, DIMLIMIT> boundsVec;
         for (size_t i = 0; i < masks.size(); i++) {
             if (masks[i]) {
-                int64_t bound = (selfRef->GetViewShape().GetDimNum() == 0)
-                                    ? 1
-                                    : selfRef->GetViewShape().GetDim(static_cast<int64_t>(i));
+                int64_t bound = (selfRef->GetViewShape().GetDimNum() == 0) ?
+                                    1 :
+                                    selfRef->GetViewShape().GetDim(static_cast<int64_t>(i));
                 boundsVec.emplace_back(bound);
             }
         }
         aclIntArray* boundsArray = uniqueExecutor.get()->AllocIntArray(boundsVec.data(), boundsVec.size());
-        const aclTensor* boundsTensor = uniqueExecutor.get()->ConvertToTensor(boundsArray,
-                                                                              op::ToOpDataType(ACL_INT64));
+        const aclTensor* boundsTensor = uniqueExecutor.get()->ConvertToTensor(boundsArray, op::ToOpDataType(ACL_INT64));
         CHECK_RET(boundsTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
         l0op::IndexCheck(boundsTensor, indicesTensorList, uniqueExecutor.get());
     }
@@ -413,7 +411,7 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor* selfRef, const aclTenso
 
     // 固定写法，获取计算过程中需要使用的workspace大小
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
-    uniqueExecutor.ReleaseTo(executor);  // 需要把 uniqueExecutor持有executor转移给executor
+    uniqueExecutor.ReleaseTo(executor); // 需要把 uniqueExecutor持有executor转移给executor
     return ACLNN_SUCCESS;
 }
 

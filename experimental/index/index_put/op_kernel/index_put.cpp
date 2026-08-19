@@ -18,9 +18,8 @@
 #include "index_put.h"
 
 template <uint32_t schMode = 0>
-__global__ __aicore__ void index_put(GM_ADDR inputX, GM_ADDR value, GM_ADDR indexedSizes,
-                                     GM_ADDR indexedStrides, GM_ADDR indices, GM_ADDR output,
-                                     GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void index_put(GM_ADDR inputX, GM_ADDR value, GM_ADDR indexedSizes, GM_ADDR indexedStrides,
+                                     GM_ADDR indices, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling)
 {
     (void)schMode;
     if (workspace == nullptr) {
