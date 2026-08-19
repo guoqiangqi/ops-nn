@@ -93,6 +93,9 @@ static const std::vector<std::vector<ge::DataType>> DTYPE_LIST_QUANT_DAV_RESV = 
 constexpr size_t DTYPE_BIAS_INDEX = 3UL;
 constexpr size_t DTYPE_X3_INDEX = 4UL;
 constexpr size_t DTYPE_LIST_SIZE = 5UL;
+constexpr size_t BATCH_DIM_INDEX = 0UL;
+constexpr size_t MATRIX_ROW_DIM_INDEX = 1UL;
+constexpr size_t MATRIX_COLUMN_DIM_INDEX = 2UL;
 
 } // namespace
 
@@ -220,6 +223,66 @@ ge::graphStatus FusedMatMulBuiltInTiling::ValidateOpSpecific()
                     "%s of %s must be equal to %s of %s (%lu), %s of %s must be equal to %s of %s (%lu)", "Shape[-2]",
                     "x3", "Shape[-2]", "y", args_.mValue, "Shape[-1]", "x3", "Shape[-1]", "y", args_.nValue)
                     .c_str());
+            return ge::GRAPH_FAILED;
+        }
+    }
+
+    if (opType_ == "scale_add") {
+        const auto* compileInfo = reinterpret_cast<const MatmulV3CompileInfo*>(context_->GetCompileInfo());
+        OPS_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
+        const auto& x3Shape = context_->GetOptionalInputShape(INPUT_X3_IDX)->GetOriginShape();
+        const auto& yShape = context_->GetOutputShape(0)->GetOriginShape();
+        const auto* x1Desc = context_->GetInputDesc(INPUT_X1_IDX);
+        const auto* x2Desc = context_->GetInputDesc(INPUT_X2_IDX);
+        const auto* x3Desc = context_->GetOptionalInputDesc(INPUT_X3_IDX);
+        const auto* yDesc = context_->GetOutputDesc(0);
+        if (compileInfo->aicNum == 0UL || args_.isATrans || args_.isBTrans || args_.isHf32) {
+            OP_LOGE(args_.opName,
+                    "FusedMatMul scale_add requires aicNum greater than 0 and does not support transpose or hf32");
+            return ge::GRAPH_FAILED;
+        }
+        if (x1Desc->GetStorageFormat() != ge::FORMAT_ND || x2Desc->GetStorageFormat() != ge::FORMAT_ND ||
+            x3Desc->GetStorageFormat() != ge::FORMAT_ND || yDesc->GetStorageFormat() != ge::FORMAT_ND) {
+            OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+                args_.opName, "x1, x2, x3, y",
+                Ops::NN::FormatString("%s, %s, %s, %s",
+                                      ge::TypeUtils::FormatToSerialString(x1Desc->GetStorageFormat()).c_str(),
+                                      ge::TypeUtils::FormatToSerialString(x2Desc->GetStorageFormat()).c_str(),
+                                      ge::TypeUtils::FormatToSerialString(x3Desc->GetStorageFormat()).c_str(),
+                                      ge::TypeUtils::FormatToSerialString(yDesc->GetStorageFormat()).c_str())
+                    .c_str(),
+                "The storage formats of x1, x2, x3 and y must be ND for scale_add op type");
+            return ge::GRAPH_FAILED;
+        }
+        if (aShape.GetDimNum() != FUSED_MATMUL_BATCH_MATMUL_DIM_NUM ||
+            bShape.GetDimNum() != FUSED_MATMUL_BATCH_MATMUL_DIM_NUM ||
+            x3Shape.GetDimNum() != FUSED_MATMUL_BATCH_MATMUL_DIM_NUM ||
+            yShape.GetDimNum() != FUSED_MATMUL_BATCH_MATMUL_DIM_NUM) {
+            OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                args_.opName, "x1, x2, x3, y",
+                Ops::NN::FormatString("%zu, %zu, %zu, %zu", aShape.GetDimNum(), bShape.GetDimNum(), x3Shape.GetDimNum(),
+                                      yShape.GetDimNum())
+                    .c_str(),
+                "The shape dims of x1, x2, x3 and y must be 3 for scale_add op type");
+            return ge::GRAPH_FAILED;
+        }
+
+        const int64_t batch = aShape.GetDim(BATCH_DIM_INDEX);
+        const int64_t m = aShape.GetDim(MATRIX_ROW_DIM_INDEX);
+        const int64_t k = aShape.GetDim(MATRIX_COLUMN_DIM_INDEX);
+        const int64_t n = bShape.GetDim(MATRIX_COLUMN_DIM_INDEX);
+        if (batch <= 0 || m <= 0 || n <= 0 || k <= 0 || bShape.GetDim(BATCH_DIM_INDEX) != batch ||
+            bShape.GetDim(MATRIX_ROW_DIM_INDEX) != k || x3Shape.GetDim(BATCH_DIM_INDEX) != batch ||
+            x3Shape.GetDim(MATRIX_ROW_DIM_INDEX) != m || x3Shape.GetDim(MATRIX_COLUMN_DIM_INDEX) != n ||
+            yShape.GetDim(BATCH_DIM_INDEX) != batch || yShape.GetDim(MATRIX_ROW_DIM_INDEX) != m ||
+            yShape.GetDim(MATRIX_COLUMN_DIM_INDEX) != n) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                args_.opName, "x1, x2, x3, y",
+                Ops::NN::FormatString("%s, %s, %s, %s", Ops::Base::ToString(aShape).c_str(),
+                                      Ops::Base::ToString(bShape).c_str(), Ops::Base::ToString(x3Shape).c_str(),
+                                      Ops::Base::ToString(yShape).c_str())
+                    .c_str(),
+                "scale_add requires x1[B,M,K] * x2[B,K,N] + x3[B,M,N] -> y[B,M,N] with positive dimensions");
             return ge::GRAPH_FAILED;
         }
     }
@@ -396,9 +459,6 @@ ge::graphStatus FusedMatMulBuiltInTiling::ValidateOptionalBatchInfo()
 // ====== Phase 10: Registry priorities ======
 std::vector<int32_t> FusedMatMulBuiltInTiling::GetRegistryPriorities(NpuArch npuArch) const
 {
-    if (opType_ == "scale_add") {
-        return {strategy::SCALE_ADD_ASWT_BASIC_INHERITED_FROM_BMMV3};
-    }
     return strategy::GetFusedMatMulPriorities(npuArch);
 }
 
