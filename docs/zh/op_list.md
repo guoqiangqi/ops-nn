@@ -47,7 +47,7 @@
     <td>AI Core</td>
     <td>正数直接输出，负数用平滑指数曲线输出。</td>
   </tr>
- <tr>
+  <tr>
     <td>activation</td>
     <td><a href="../../activation/clipped_swiglu/README.md">clipped_swiglu</a></td>
     <td>✓</td>
@@ -56,6 +56,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>带截断的Swish门控线性单元激活函数，实现x的SwiGlu计算。本算子相较于SwiGlu算子，新增了部分输入参数：groupIndex、alpha、limit、bias、interleaved，用于支持GPT-OSS模型使用的变体SwiGlu以及MoE模型使用的分组场景。</td>
+  </tr>
+  <tr>
+    <td>activation</td>
+    <td><a href="../../activation/clipped_swiglu_grad/README.md">clipped_swiglu_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>带截断的Swish门控线性单元激活函数的反向算子，计算输入x的梯度gradXOut。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -3230,12 +3240,12 @@
   <tr>
     <td>norm</td>
     <td><a href="../../norm/bn_training_reduce/README.md">bn_training_reduce</a></td>
-    <td>✗</td>
-    <td>✗</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>对四维NCHW输入的N、H、W轴执行归约，输出每个通道的元素和与平方和。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -3300,12 +3310,12 @@
   <tr>
     <td>norm</td>
     <td><a href="../../norm/group_norm/README.md">group_norm</a></td>
-    <td>✗</td>
-    <td>✗</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>GroupNorm将输入的通道轴划分为多个组，对每个样本、每个组独立计算总体均值和总体方差。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -3527,6 +3537,16 @@
     <td>AI Core</td>
     <td>RmsNorm算子是大模型常用的归一化操作。DynamicQuant算子则是为输入张量进行对称动态量化的算子。MultiAddRmsNormDynamicQuant算子将RmsNorm前的n个Add算子和RmsNorm归一化输出给到的DynamicQuant算子融合起来，减少搬入搬出操作（n支持0到4）。
     </td>
+  </tr>
+  <tr>
+    <td>norm</td>
+    <td><a href="../../norm/mvn_v2/README.md">mvn_v2</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>均值方差归一化算子，对输入张量沿指定轴计算均值与标准差，执行y=(x-mean)/(std+eps)归一化。</td>
   </tr>
   <tr>
     <td>norm</td>
@@ -4337,6 +4357,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>ULQ量化感知训练clamp上界截断的反向梯度算子，输出0维标量。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
+    <td><a href="../../quant/act_ulq_clamp_min_grad/README.md">act_ulq_clamp_min_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>ULQ量化感知训练clamp下界截断的反向梯度算子，输出0维标量。</td>
   </tr>
   <tr>
     <td>quant</td>

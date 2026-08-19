@@ -77,7 +77,7 @@ private:
     int64_t beginIdx_ = 0;
     int64_t endIdx_ = 0;
 
-    float mulsFactor_ = 0;
+    float divisor_ = 0;
 };
 
 template <typename T>
@@ -137,11 +137,11 @@ __aicore__ inline void AvgPoolBigKernel<T>::CalcKernelSize(int64_t curIdx, int64
     curInOffset = curNc * inHW_ + curOriginIndex_;
 
     if (tilingData_->divisorOverride) {
-        mulsFactor_ = 1.0f / static_cast<float>(tilingData_->divisorOverride);
+        divisor_ = static_cast<float>(tilingData_->divisorOverride);
     } else if (tilingData_->countIncludePad == 0) {
-        mulsFactor_ = curkH * curkW == 0 ? 0 : 1.0f / static_cast<float>(curkH * curkW);
+        divisor_ = curkH * curkW == 0 ? 1.0f : static_cast<float>(curkH * curkW);
     } else {
-        mulsFactor_ = 1.0f / static_cast<float>(curkPadH * curkPadW);
+        divisor_ = static_cast<float>(curkPadH * curkPadW);
     }
 }
 
@@ -282,13 +282,13 @@ __aicore__ inline void AvgPoolBigKernel<T>::InitOutLocal(int32_t localCurIdx)
         return;
     }
     LocalTensor<T> avgOutLocal = uBOutput_.Get<T>();
-    __local_mem__ T* dstAddr = (__local_mem__ T*)avgOutLocal.GetPhyAddr();
+    __ubuf__ T* dstAddr = (__ubuf__ T*)avgOutLocal.GetPhyAddr();
     constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(T);
     uint16_t repeatTimes = CeilDivision(maxLocalLen, repeatElm);
     uint32_t num = maxLocalLen;
 
     T zero = T(0);
-    __local_mem__ T* addr = (__local_mem__ T*)dstAddr;
+    __ubuf__ T* addr = (__ubuf__ T*)dstAddr;
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<T> v0;
@@ -296,10 +296,10 @@ __aicore__ inline void AvgPoolBigKernel<T>::InitOutLocal(int32_t localCurIdx)
         for (uint16_t i = 0; i < repeatTimes; i++) {
             MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<T>(num);
             if constexpr (sizeof(T) == B64) {
-                MicroAPI::DataCopy(addr + i * repeatElm, v0, p0);
+                MicroAPI::StoreAlign(addr + i * repeatElm, v0, p0);
             } else {
                 MicroAPI::AddrReg offsetReg = MicroAPI::CreateAddrReg<T>(i, repeatElm);
-                MicroAPI::DataCopy(addr, v0, offsetReg, p0);
+                MicroAPI::StoreAlign(addr, v0, offsetReg, p0);
             }
         }
     }
@@ -311,10 +311,10 @@ __aicore__ inline void AvgPoolBigKernel<T>::ComputeAvg()
     if constexpr (std::is_same<T, float>::value) {
         LocalTensor<T> loopReduce = ubLoopReduce_.Get<T>();
         LocalTensor<T> resultLocal = ubLoopResult_.Get<T>();
-        Muls(resultLocal, loopReduce, mulsFactor_, ONE);
+        Divs(resultLocal, loopReduce, divisor_, ONE);
     } else {
         LocalTensor<float> loopReduce = ubLoopReduce_.Get<float>();
-        Muls(loopReduce, loopReduce, mulsFactor_, ONE);
+        Divs(loopReduce, loopReduce, divisor_, ONE);
         LocalTensor<T> resultLocal = ubLoopResult_.Get<T>();
         Cast(resultLocal, loopReduce, RoundMode::CAST_ROUND, ONE);
     }

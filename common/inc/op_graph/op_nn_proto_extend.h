@@ -954,28 +954,6 @@ REG_OP(AdaptiveMaxPool2d)
     .OP_END_FACTORY_REG(BatchMatMulV2)
 
     /**
-     *@brief Normalizes the input .
-     *@par Inputs:
-     * One input:
-     *x: An NCHW tensor of type float16 or float32 . \n
-     *@par Attributes:
-     *@li eps: An optional float32 epsilon for not dividing by zero. Defaults to "1e-9" . \n
-     *@li axes: A list of Intefers, along which axis to reduce. Defaults to "[0, 2, 3]" . \n
-     *@par Outputs:
-     *y: An NCHW tensor of type float16 or float32 . \n
-     *@attention Constraints:
-     * The input tensor must have the NCHW format, whose shape length must be 4.
-     *@par Third-party framework compatibility
-     * Compatible with the ONNX operator MeanVarianceNormalization.
-     */
-    REG_OP(MVNV2)
-    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))  /* "First operand." */
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16})) /* "Result, has same element type as inputs" */
-    .ATTR(eps, Float, 1e-9f)
-    .ATTR(axes, ListInt, {0, 2, 3})
-    .OP_END_FACTORY_REG(MVNV2)
-
-    /**
     * @brief Sum the alpha according to the offset and ksize,
         and quadrature it with the sigmoid value of energy.
     * @par Inputs:
@@ -4064,32 +4042,6 @@ REG_OP(AdaptiveMaxPool2d)
     * @brief Performs reduced batch normalization .
 
     * @par Inputs:
-    * x: A 4D tensor of type float16 or float32 or bfloat16, with format NHWC or NCHW.
-    * Indicates the input tensor, that is, the original data to be normalized.
-
-    * @par Outputs:
-    * @li sum: A 1D tensor of type float32 for SUM reduced "x". It represents the sum of the input tensor "x" on the C
-    axis.
-    * The shape of sum is consistent with the C axis of "x". Has the same format as "x".
-    * @li square_sum: A 1D tensor of type float32 for SUMSQ reduced "x". It represents the sum of squares of the input
-    tensor "x" on the C axis.
-    * The shape of sum is consistent with the C axis of "x". Has the same format as "x". \n
-
-    * @attention Constraints:
-    * This operator is a BatchNorm fusion operator for updating the moving
-    * averages for training.
-    * This operator is used in conjunction with BNTrainingReduce.
-    */
-    REG_OP(BNTrainingReduce)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OUTPUT(sum, TensorType({DT_FLOAT}))
-    .OUTPUT(square_sum, TensorType({DT_FLOAT}))
-    .OP_END_FACTORY_REG(BNTrainingReduce)
-
-    /**
-    * @brief Performs reduced batch normalization .
-
-    * @par Inputs:
     * x: A 5D tensor of type float16 or float32 or bfloat16, with format NDHWC or NCDHW.
     * Represents the input tensor in batch normalization training.
     * When the C axis is 0, other dimensions support empty tensors; when the C axis is not 0, other dimensions do not
@@ -4825,32 +4777,35 @@ REG_OP(AdaptiveMaxPool2d)
     .ATTR(reduction, String, "mean")
     .OP_END_FACTORY_REG(SoftmaxFocalLoss)
 
-    /**
-    * @brief Performs the backpropagation of SmoothL1Loss for training scenarios .
+/**
+* @brief Performs the backpropagation of SmoothL1Loss for training scenarios .
 
-    * @par Inputs:
-    * Three inputs, including:
-    * @li predict: A multi-dimensional Tensor of type float16 or float32 or bfloat16, specifying the predictive value.
-    * @li label: A multi-dimensional Tensor of float16 or float32 or bfloat16, specifying the target value.
-    * @li dout: A multi-dimensional Tensor of float16 or float32 or bfloat16,
-        specifying the gradient transferred from the upper layer . \n
+* @par Inputs:
+* Three inputs, including:
+* @li predict: A multi-dimensional Tensor of type float16 or float32 or bfloat16, specifying the predictive value.
+* @li label: A multi-dimensional Tensor of float16 or float32 or bfloat16, specifying the target value.
+* @li dout: A multi-dimensional Tensor of float16 or float32 or bfloat16,
+    specifying the gradient transferred from the upper layer . \n
 
-    * @par Attributes:
-    * sigma: Must be a floating point number. Defaults to "1.0" . \n
+* @par Attributes:
+* sigma: Must be a floating point number. Defaults to "1.0" . \n
 
-    * @par Outputs:
-    * gradient: Return gradient. Has the same dimensions and type as "predict" . \n
+* @par Outputs:
+* gradient: Return gradient. Has the same dimensions and type as "predict" . \n
 
-    * @par Third-party framework compatibility
-    * Compatible with the scenario where "reduction" is set to "none"of PyTorch operator SmoothL1LossGrad.
-    */
-    REG_OP(SmoothL1LossGrad)
+* @par Third-party framework compatibility
+* Compatible with the scenario where "reduction" is set to "none"of PyTorch operator SmoothL1LossGrad.
+*/
+#ifndef OPS_PROTO_DEF_SMOOTHL1LOSSGRAD
+#define OPS_PROTO_DEF_SMOOTHL1LOSSGRAD
+        REG_OP(SmoothL1LossGrad)
     .INPUT(predict, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .INPUT(label, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .INPUT(dout, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .OUTPUT(gradient, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .ATTR(sigma, Float, 1.0)
     .OP_END_FACTORY_REG(SmoothL1LossGrad)
+#endif
 
     /**
     *@brief Layernorm operator interface implementation with given sum and square sum of input tensor \n
