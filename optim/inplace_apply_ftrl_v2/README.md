@@ -158,4 +158,4 @@ $$
 
 | 调用方式 | 调用样例 | 说明 |
 |:---------|:---------|:-----|
-| 图模式 | [test_geir_inplace_apply_ftrl_v2](./examples/test_geir_inplace_apply_ftrl_v2.cpp) | 通过 [算子IR](./op_graph/inplace_apply_ftrl_v2_proto.h) 构图方式调用 InplaceApplyFtrlV2 算子。 |
+| 图模式 | [test_geir_inplace_apply_ftrl_v2_dynamic](./examples/test_geir_inplace_apply_ftrl_v2_dynamic.cpp) | 通过 [算子IR](./op_graph/inplace_apply_ftrl_v2_proto.h) 构图方式调用 InplaceApplyFtrlV2 算子，覆盖动态 shape（-1/-2）场景。 |
