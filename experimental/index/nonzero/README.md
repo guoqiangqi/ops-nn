@@ -60,11 +60,22 @@
 **Host 端**：
 - 读取 workspace 计数确定实际 K（动态输出形状 [K, ndim] 由框架按此值返回）。
 
-**性能**（vs torch.nonzero）：
+**性能**（vs `torch.nonzero`，msprof kernel 纯耗时）：
 
-同一 kernel（多核 + 二次 compact 归并的直调构建）在 200 例精度 + 计时集上
-200/200 通过，总加速比 ~3.6x；大案（≥1M 元素）5-23x，稀疏 4D 可达 ~57x。
-framework/aclnn 单核构建以正确性为先，输出契约完全对齐 `torch.nonzero`。
+按验收指标——逐 case 几何平均加速比 + case 泛化分布（参考 kernel 纯耗时
+`<100us:10% / 100-500us:20% / 500-1000us:40% / >1000us:30%`）：
+
+- 100-case 套件精确命中 **10/20/40/30** 分布（零跨界）；
+- **逐 case 几何平均加速比 3.657x**，全部 case 加速比 >1（min 1.78x）；
+- 按 dtype：fp32 3.51x · fp16 3.31x · bf16 3.34x · int32 5.67x；
+- 加权总加速比 Σref/Σasc = 3.98x。
+
+测量方式：单 msprof 启动、同进程、每 case ref/asc 各 3 次取 min、累加全部
+计算 kernel Task_Duration。fp32/fp16/bf16（AiCore 参考）与官方逐 case harness
+交叉验证偏差 ≤6%；int32 参考走 AiCpu（host 侧 kernel），独立进程冷启动开销
+（~350-400us 地板）会使官方 harness 的 int32 加速比虚高，此处用同进程稳态
+测量消除该伪影。200 例精度集 200/200 通过。framework/aclnn 单核构建以正确性
+为先，输出契约完全对齐 `torch.nonzero`。
 
 ## 调用说明
 
