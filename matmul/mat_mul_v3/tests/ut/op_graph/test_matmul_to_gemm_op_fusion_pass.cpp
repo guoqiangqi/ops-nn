@@ -120,12 +120,9 @@ std::vector<CompliantNodeBuilder::IrInputDef> BuildMmInputs(const char* opType)
     std::vector<CompliantNodeBuilder::IrInputDef> inputs = {
         {"x1", CompliantNodeBuilder::kEsIrInputRequired, ""},
         {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""},
+        {"bias", CompliantNodeBuilder::kEsIrInputOptional, ""},
     };
-    if (strcmp(opType, "MatMul") == 0) {
-        inputs.push_back({"bias", CompliantNodeBuilder::kEsIrInputOptional, ""});
-    }
     if (strcmp(opType, "MatMulV2") == 0) {
-        inputs.push_back({"bias", CompliantNodeBuilder::kEsIrInputOptional, ""});
         inputs.push_back({"offset_w", CompliantNodeBuilder::kEsIrInputOptional, ""});
     }
     return inputs;
@@ -133,19 +130,24 @@ std::vector<CompliantNodeBuilder::IrInputDef> BuildMmInputs(const char* opType)
 
 std::vector<CompliantNodeBuilder::IrAttrDef> BuildMmAttrs(const char* opType)
 {
-    return {{"transpose_x1", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)},
-            {"transpose_x2", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)}};
+    std::vector<CompliantNodeBuilder::IrAttrDef> attrs = {
+        {"transpose_x1", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)},
+        {"transpose_x2", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)},
+    };
+    if (strcmp(opType, "MatMulV2") == 0) {
+        attrs.push_back({"offset_x", CompliantNodeBuilder::kEsAttrOptional, "Int", AttrValue()});
+    }
+    return attrs;
 }
 
 /// Build a test graph: dataX1, dataX2 → MatMul → [Cast] → AssignAdd ← dataInput0
 /// @param withCast  if true, insert Cast between MatMul and AssignAdd
 /// @param mmDtype   MatMul input/output dtype (fp16/bf16/fp32)
 /// @param mmOutDtype MatMul output dtype (defaults to mmDtype)
-std::shared_ptr<Graph> BuildGraph(const std::string& name, const char* matmulOpType,
-                                  bool withCast, const std::vector<int64_t>& aDims,
-                                  const std::vector<int64_t>& bDims, const std::vector<int64_t>& outDims,
-                                  DataType mmDtype, DataType mmOutDtype = DT_UNDEFINED,
-                                  bool transX1 = false, bool transX2 = false,
+std::shared_ptr<Graph> BuildGraph(const std::string& name, const char* matmulOpType, bool withCast,
+                                  const std::vector<int64_t>& aDims, const std::vector<int64_t>& bDims,
+                                  const std::vector<int64_t>& outDims, DataType mmDtype,
+                                  DataType mmOutDtype = DT_UNDEFINED, bool transX1 = false, bool transX2 = false,
                                   int64_t opImplMode = 0x01)
 {
     if (mmOutDtype == DT_UNDEFINED) {
@@ -194,11 +196,10 @@ std::shared_ptr<Graph> BuildGraph(const std::string& name, const char* matmulOpT
                              .IrDefInputs({{"ref", CompliantNodeBuilder::kEsIrInputRequired, ""},
                                            {"value", CompliantNodeBuilder::kEsIrInputRequired, ""}})
                              .IrDefOutputs({{"ref", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                             .IrDefAttrs({{"use_locking", CompliantNodeBuilder::kEsAttrOptional, "Bool",
-                                           CreateFrom(false)}})
+                             .IrDefAttrs(
+                                 {{"use_locking", CompliantNodeBuilder::kEsAttrOptional, "Bool", CreateFrom(false)}})
                              .Build();
-    AddEdgeAndUpdatePeerDesc(*graph, *dataInput0.GetProducer(), dataInput0.GetProducerOutIndex(),
-                             assignAddNode, 0);
+    AddEdgeAndUpdatePeerDesc(*graph, *dataInput0.GetProducer(), dataInput0.GetProducerOutIndex(), assignAddNode, 0);
 
     if (withCast) {
         // Cast node: mmDtype → fp32
@@ -257,8 +258,7 @@ TEST_F(MatmulToGemmOpFusionPassTest, gemmV3Fp16WithCastFusionSuccess)
 {
     // David path: supportL12btBf16=true → GemmV3
     // Shape: m=512, n=512, k=512 (passes CheckShapeValid)
-    auto graph = BuildGraph("v3_fp16_cast", "MatMul", true,
-                            {512, 512}, {512, 512}, {512, 512}, DT_FLOAT16);
+    auto graph = BuildGraph("v3_fp16_cast", "MatMul", true, {512, 512}, {512, 512}, {512, 512}, DT_FLOAT16);
     ASSERT_NE(graph, nullptr);
 
     MatmulToGemmOpFusionPass pass;
@@ -273,8 +273,7 @@ TEST_F(MatmulToGemmOpFusionPassTest, gemmV3Fp16WithCastFusionSuccess)
 
 TEST_F(MatmulToGemmOpFusionPassTest, gemmV3Bf16WithCastFusionSuccess)
 {
-    auto graph = BuildGraph("v3_bf16_cast", "MatMul", true,
-                            {512, 512}, {512, 512}, {512, 512}, DT_BF16);
+    auto graph = BuildGraph("v3_bf16_cast", "MatMul", true, {512, 512}, {512, 512}, {512, 512}, DT_BF16);
     ASSERT_NE(graph, nullptr);
 
     MatmulToGemmOpFusionPass pass;
@@ -288,8 +287,7 @@ TEST_F(MatmulToGemmOpFusionPassTest, gemmV3Fp32NoCastFusionSuccess)
 {
     // fp32 input only on David (supportL12btBf16=true), no Cast (Pattern1)
     // fp32 output feeds AssignAdd directly
-    auto graph = BuildGraph("v3_fp32_nocast", "MatMul", false,
-                            {512, 512}, {512, 512}, {512, 512}, DT_FLOAT, DT_FLOAT);
+    auto graph = BuildGraph("v3_fp32_nocast", "MatMul", false, {512, 512}, {512, 512}, {512, 512}, DT_FLOAT, DT_FLOAT);
     ASSERT_NE(graph, nullptr);
 
     MatmulToGemmOpFusionPass pass;
@@ -302,8 +300,8 @@ TEST_F(MatmulToGemmOpFusionPassTest, gemmV3Fp32NoCastFusionSuccess)
 TEST_F(MatmulToGemmOpFusionPassTest, gemmV3Fp16NoCastFp32OutputFusionSuccess)
 {
     // Pattern1 (no Cast): MatMul output is fp32, directly feeds AssignAdd
-    auto graph = BuildGraph("v3_fp16_nocast", "MatMul", false,
-                            {512, 512}, {512, 512}, {512, 512}, DT_FLOAT16, DT_FLOAT);
+    auto graph = BuildGraph("v3_fp16_nocast", "MatMul", false, {512, 512}, {512, 512}, {512, 512}, DT_FLOAT16,
+                            DT_FLOAT);
     ASSERT_NE(graph, nullptr);
 
     MatmulToGemmOpFusionPass pass;
@@ -318,8 +316,7 @@ TEST_F(MatmulToGemmOpFusionPassTest, gemmV3Fp16NoCastFp32OutputFusionSuccess)
 TEST_F(MatmulToGemmOpFusionPassTest, gemmV3Hf32FusionSuccess)
 {
     // enable hf32 via _op_impl_mode_enum = 0x41
-    auto graph = BuildGraph("v3_hf32", "MatMul", true,
-                            {512, 512}, {512, 512}, {512, 512}, DT_FLOAT16, DT_UNDEFINED,
+    auto graph = BuildGraph("v3_hf32", "MatMul", true, {512, 512}, {512, 512}, {512, 512}, DT_FLOAT16, DT_UNDEFINED,
                             false, false, 0x41);
     ASSERT_NE(graph, nullptr);
 
@@ -338,9 +335,8 @@ TEST_F(MatmulToGemmOpFusionPassTest, gemmV3Hf32FusionSuccess)
 TEST_F(MatmulToGemmOpFusionPassTest, gemmV3TransposeFusionSuccess)
 {
     // transA=true, transB=true: aShape=[K,M], bShape=[N,K]
-    auto graph = BuildGraph("v3_trans", "MatMul", true,
-                            {512, 1024}, {1024, 512}, {1024, 512}, DT_FLOAT16,
-                            DT_UNDEFINED, true, true);
+    auto graph = BuildGraph("v3_trans", "MatMul", true, {512, 1024}, {1024, 512}, {1024, 512}, DT_FLOAT16, DT_UNDEFINED,
+                            true, true);
     ASSERT_NE(graph, nullptr);
 
     MatmulToGemmOpFusionPass pass;
@@ -364,8 +360,7 @@ TEST_F(MatmulToGemmOpFusionPassTest, gemmV3TransposeFusionSuccess)
 
 TEST_F(MatmulToGemmOpFusionPassTest, gemmV3MatMulV2WithCastFusionSuccess)
 {
-    auto graph = BuildGraph("v3_mmv2", "MatMulV2", true,
-                            {512, 512}, {512, 512}, {512, 512}, DT_FLOAT16);
+    auto graph = BuildGraph("v3_mmv2", "MatMulV2", true, {512, 512}, {512, 512}, {512, 512}, DT_FLOAT16);
     ASSERT_NE(graph, nullptr);
 
     MatmulToGemmOpFusionPass pass;
@@ -377,8 +372,7 @@ TEST_F(MatmulToGemmOpFusionPassTest, gemmV3MatMulV2WithCastFusionSuccess)
 
 TEST_F(MatmulToGemmOpFusionPassTest, gemmV3MatMulV3WithCastFusionSuccess)
 {
-    auto graph = BuildGraph("v3_mmv3", "MatMulV3", true,
-                            {512, 512}, {512, 512}, {512, 512}, DT_FLOAT16);
+    auto graph = BuildGraph("v3_mmv3", "MatMulV3", true, {512, 512}, {512, 512}, {512, 512}, DT_FLOAT16);
     ASSERT_NE(graph, nullptr);
 
     MatmulToGemmOpFusionPass pass;
@@ -405,9 +399,8 @@ TEST_F(MatmulToGemmOpMilanTest, gemmV2Fp16WithCastFusionSuccess)
     // White-list shape: "4096_12288_4096_6144_1_0"
     // aShape=[4096,12288], bShape=[4096,6144], transA=true, transB=false
     // output = [12288, 6144]
-    auto graph = BuildGraph("v2_fp16_cast", "MatMul", true,
-                            {4096, 12288}, {4096, 6144}, {12288, 6144},
-                            DT_FLOAT16, DT_UNDEFINED, true, false);
+    auto graph = BuildGraph("v2_fp16_cast", "MatMul", true, {4096, 12288}, {4096, 6144}, {12288, 6144}, DT_FLOAT16,
+                            DT_UNDEFINED, true, false);
     ASSERT_NE(graph, nullptr);
 
     MatmulToGemmOpFusionPass pass;
@@ -422,9 +415,8 @@ TEST_F(MatmulToGemmOpMilanTest, gemmV2Fp16WithCastFusionSuccess)
 
 TEST_F(MatmulToGemmOpMilanTest, gemmV2Bf16WithCastFusionSuccess)
 {
-    auto graph = BuildGraph("v2_bf16_cast", "MatMul", true,
-                            {4096, 12288}, {4096, 6144}, {12288, 6144},
-                            DT_BF16, DT_UNDEFINED, true, false);
+    auto graph = BuildGraph("v2_bf16_cast", "MatMul", true, {4096, 12288}, {4096, 6144}, {12288, 6144}, DT_BF16,
+                            DT_UNDEFINED, true, false);
     ASSERT_NE(graph, nullptr);
 
     MatmulToGemmOpFusionPass pass;
@@ -437,9 +429,8 @@ TEST_F(MatmulToGemmOpMilanTest, gemmV2Bf16WithCastFusionSuccess)
 TEST_F(MatmulToGemmOpMilanTest, gemmV2Fp16NoCastFp32OutputFusionSuccess)
 {
     // Pattern1 (no Cast): MatMul fp16 input, fp32 output
-    auto graph = BuildGraph("v2_fp16_nocast", "MatMul", false,
-                            {4096, 12288}, {4096, 6144}, {12288, 6144},
-                            DT_FLOAT16, DT_FLOAT, true, false);
+    auto graph = BuildGraph("v2_fp16_nocast", "MatMul", false, {4096, 12288}, {4096, 6144}, {12288, 6144}, DT_FLOAT16,
+                            DT_FLOAT, true, false);
     ASSERT_NE(graph, nullptr);
 
     MatmulToGemmOpFusionPass pass;
@@ -456,8 +447,7 @@ TEST_F(MatmulToGemmOpMilanTest, gemmV2Fp16NoCastFp32OutputFusionSuccess)
 TEST_F(MatmulToGemmOpFusionPassTest, unsupportedDtypeInt8Fail)
 {
     // int8 not supported
-    auto graph = BuildGraph("dtype_int8", "MatMul", true,
-                            {512, 512}, {512, 512}, {512, 512}, DT_INT8);
+    auto graph = BuildGraph("dtype_int8", "MatMul", true, {512, 512}, {512, 512}, {512, 512}, DT_INT8);
     ASSERT_NE(graph, nullptr);
 
     MatmulToGemmOpFusionPass pass;
@@ -469,8 +459,7 @@ TEST_F(MatmulToGemmOpFusionPassTest, unsupportedDtypeInt8Fail)
 TEST_F(MatmulToGemmOpFusionPassTest, shapeTooSmallFail)
 {
     // David: m=256 < 512, fails CheckShapeValid
-    auto graph = BuildGraph("small_shape", "MatMul", true,
-                            {256, 256}, {256, 256}, {256, 256}, DT_FLOAT16);
+    auto graph = BuildGraph("small_shape", "MatMul", true, {256, 256}, {256, 256}, {256, 256}, DT_FLOAT16);
     ASSERT_NE(graph, nullptr);
 
     MatmulToGemmOpFusionPass pass;
@@ -482,8 +471,7 @@ TEST_F(MatmulToGemmOpFusionPassTest, shapeTooSmallFail)
 TEST_F(MatmulToGemmOpFusionPassTest, kTooSmallFail)
 {
     // David: k=128 <= 256, fails CheckShapeValid
-    auto graph = BuildGraph("small_k", "MatMul", true,
-                            {512, 128}, {128, 512}, {512, 512}, DT_FLOAT16);
+    auto graph = BuildGraph("small_k", "MatMul", true, {512, 128}, {128, 512}, {512, 512}, DT_FLOAT16);
     ASSERT_NE(graph, nullptr);
 
     MatmulToGemmOpFusionPass pass;
@@ -499,8 +487,7 @@ TEST_F(MatmulToGemmOpFusionPassTest, kTooSmallFail)
 TEST_F(MatmulToGemmOpMilanTest, shapeNotInWhiteListFail)
 {
     // Shape not in white list
-    auto graph = BuildGraph("not_whitelist", "MatMul", true,
-                            {256, 256}, {256, 256}, {256, 256}, DT_FLOAT16);
+    auto graph = BuildGraph("not_whitelist", "MatMul", true, {256, 256}, {256, 256}, {256, 256}, DT_FLOAT16);
     ASSERT_NE(graph, nullptr);
 
     MatmulToGemmOpFusionPass pass;
@@ -512,9 +499,8 @@ TEST_F(MatmulToGemmOpMilanTest, shapeNotInWhiteListFail)
 TEST_F(MatmulToGemmOpMilanTest, unsupportedDtypeFp32Fail)
 {
     // Milan: fp32 not supported (supportL12btBf16=false)
-    auto graph = BuildGraph("dtype_fp32_milan", "MatMul", true,
-                            {4096, 12288}, {4096, 6144}, {12288, 6144},
-                            DT_FLOAT, DT_UNDEFINED, true, false);
+    auto graph = BuildGraph("dtype_fp32_milan", "MatMul", true, {4096, 12288}, {4096, 6144}, {12288, 6144}, DT_FLOAT,
+                            DT_UNDEFINED, true, false);
     ASSERT_NE(graph, nullptr);
 
     MatmulToGemmOpFusionPass pass;
@@ -538,8 +524,7 @@ protected:
 TEST_F(MatmulToGemmOp310PTest, unsupportedPlatformFail)
 {
     // 310P: no intrinsics, supportL12btBf16=false, platform check fails
-    auto graph = BuildGraph("platform_310p", "MatMul", true,
-                            {512, 512}, {512, 512}, {512, 512}, DT_FLOAT16);
+    auto graph = BuildGraph("platform_310p", "MatMul", true, {512, 512}, {512, 512}, {512, 512}, DT_FLOAT16);
     ASSERT_NE(graph, nullptr);
 
     MatmulToGemmOpFusionPass pass;
@@ -554,9 +539,8 @@ TEST_F(MatmulToGemmOp310PTest, unsupportedPlatformFail)
 
 TEST_F(MatmulToGemmOpFusionPassTest, gemmV3AttrsVerification)
 {
-    auto graph = BuildGraph("v3_attrs", "MatMul", true,
-                            {512, 512}, {512, 512}, {512, 512}, DT_FLOAT16,
-                            DT_UNDEFINED, false, false, 0x01);
+    auto graph = BuildGraph("v3_attrs", "MatMul", true, {512, 512}, {512, 512}, {512, 512}, DT_FLOAT16, DT_UNDEFINED,
+                            false, false, 0x01);
     ASSERT_NE(graph, nullptr);
 
     MatmulToGemmOpFusionPass pass;
@@ -595,9 +579,8 @@ TEST_F(MatmulToGemmOpFusionPassTest, gemmV3AttrsVerification)
 
 TEST_F(MatmulToGemmOpMilanTest, gemmV2ConstNodesVerification)
 {
-    auto graph = BuildGraph("v2_const", "MatMul", true,
-                            {4096, 12288}, {4096, 6144}, {12288, 6144},
-                            DT_FLOAT16, DT_UNDEFINED, true, false);
+    auto graph = BuildGraph("v2_const", "MatMul", true, {4096, 12288}, {4096, 6144}, {12288, 6144}, DT_FLOAT16,
+                            DT_UNDEFINED, true, false);
     ASSERT_NE(graph, nullptr);
 
     MatmulToGemmOpFusionPass pass;

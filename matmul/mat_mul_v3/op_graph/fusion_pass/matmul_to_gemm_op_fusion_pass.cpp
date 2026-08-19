@@ -23,7 +23,6 @@
 #include <string>
 #include <vector>
 
-#include "es_nn_ops.h"
 #include "es_math_ops.h"
 #include "platform/platform_info.h"
 #include "common/inc/error_util.h"
@@ -41,6 +40,7 @@ namespace ops {
 namespace {
 
 constexpr char kPassName[] = "MatmulToGemmOpFusionPass";
+constexpr int32_t kGeCompilerVersion900 = 90000000;
 
 // Shape / index constants (from original code)
 constexpr int64_t kShapeDim = 2;
@@ -166,16 +166,10 @@ bool CheckPlatformIntrinsics(const PlatformInfo& platformInfo)
 
 bool IsUnknownShape(const ge::Shape& shape)
 {
-    const auto& dims = shape.GetDims();
-    if (dims.size() == 0) {
-        return false; // scalar is not unknown
-    }
-    for (auto dim : dims) {
-        if (dim == static_cast<int64_t>(UNKNOWN_DIM) || dim == static_cast<int64_t>(UNKNOWN_DIM_NUM) || dim < 0) {
-            return true;
-        }
-    }
-    return shape.GetShapeSize() == -1;
+    const auto dims = shape.GetDims();
+    return std::any_of(dims.begin(), dims.end(), [](const int64_t dim) {
+        return dim == ge::UNKNOWN_DIM || dim == ge::UNKNOWN_DIM_NUM || dim < 0;
+    });
 }
 
 bool CheckDtypeSupport(const TensorDesc& tensor)
@@ -467,16 +461,14 @@ GNodePtr FindCastNode(const GNode& nodeAssignAdd)
 // ---------------------------------------------------------------------------
 
 /// Create a zero-valued Const EsTensorHolder with the given dtype (for alpha/beta).
-EsTensorHolder CreateZeroConst(EsGraphBuilder& builder, DataType dtype, const std::string& name)
+EsTensorHolder CreateZeroConst(EsGraphBuilder& builder, DataType dtype)
 {
-    // Use the template CreateConst that accepts DataType + Format
     auto constHolder = builder.CreateConst(std::vector<float>{0.0f}, {1}, dtype, FORMAT_ND);
     return constHolder;
 }
 
 /// Build GemmV2 replacement subgraph (Milan path: !supportL12btBf16)
-GraphUniqPtr BuildGemmV2Replacement(const GNode& nodeMatmul, const GNode& nodeAssignAdd, const GemmOpArgs& args,
-                                    const std::vector<SubgraphInput>& subgraphInputs)
+GraphUniqPtr BuildGemmV2Replacement(const GNode& nodeMatmul, const GNode& nodeAssignAdd, const GemmOpArgs& args)
 {
     auto builder = es::EsGraphBuilder("replacement");
 
@@ -490,8 +482,8 @@ GraphUniqPtr BuildGemmV2Replacement(const GNode& nodeMatmul, const GNode& nodeAs
     nodeMatmul.GetInputDesc(0, aDesc);
     DataType mmInputDtype = aDesc.GetDataType();
 
-    auto alpha = CreateZeroConst(builder, mmInputDtype, "alpha");
-    auto beta = CreateZeroConst(builder, mmInputDtype, "beta");
+    auto alpha = CreateZeroConst(builder, mmInputDtype);
+    auto beta = CreateZeroConst(builder, mmInputDtype);
 
     // GemmV2 has no ES API in this SDK — use CompliantNodeBuilder
     auto* rawGraph = builder.GetCGraphBuilder()->GetGraph();
@@ -569,8 +561,7 @@ GraphUniqPtr BuildGemmV2Replacement(const GNode& nodeMatmul, const GNode& nodeAs
 }
 
 /// Build GemmV3 replacement subgraph (David path: supportL12btBf16)
-GraphUniqPtr BuildGemmV3Replacement(const GNode& nodeMatmul, const GNode& nodeAssignAdd, const GemmOpArgs& args,
-                                    const std::vector<SubgraphInput>& subgraphInputs)
+GraphUniqPtr BuildGemmV3Replacement(const GNode& nodeMatmul, const GNode& nodeAssignAdd, const GemmOpArgs& args)
 {
     auto builder = es::EsGraphBuilder("replacement");
 
@@ -668,6 +659,11 @@ bool MatmulToGemmOpFusionPass::MeetRequirements(const std::unique_ptr<MatchResul
 {
     OPS_LOG_D(kPassName, "Begin to do MatmulToGemmOpFusionPass MeetRequirements.");
 
+    if (GetGeCompilerVersionNum() < kGeCompilerVersion900) {
+        OPS_LOG_D(kPassName, "GE runtime < 9.0.0, skip fusion.");
+        return false;
+    }
+
     // Dav3510 platform check (MUST for matmul repo)
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
@@ -746,17 +742,13 @@ std::unique_ptr<Graph> MatmulToGemmOpFusionPass::Replacement(const std::unique_p
     GemmOpArgs args;
     GetNodeMatMulAttrs(nodeMatmul, supportL12btBf16, args);
 
-    // Get subgraph inputs
-    std::vector<SubgraphInput> subgraphInputs;
-    matchResult->ToSubgraphBoundary()->GetAllInputs(subgraphInputs);
-
     // Build replacement
     if (!supportL12btBf16) {
         OPS_LOG_I(kPassName, "Building GemmV2 replacement (Milan path).");
-        return BuildGemmV2Replacement(nodeMatmul, nodeAssignAdd, args, subgraphInputs);
+        return BuildGemmV2Replacement(nodeMatmul, nodeAssignAdd, args);
     } else {
         OPS_LOG_I(kPassName, "Building GemmV3 replacement (David path).");
-        return BuildGemmV3Replacement(nodeMatmul, nodeAssignAdd, args, subgraphInputs);
+        return BuildGemmV3Replacement(nodeMatmul, nodeAssignAdd, args);
     }
 }
 
