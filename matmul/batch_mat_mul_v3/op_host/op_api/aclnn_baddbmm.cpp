@@ -363,14 +363,28 @@ std::shared_ptr<MatmulGraphImpl> CreateBaddbmmGraphImpl(const aclTensor* self, c
 {
     std::shared_ptr<MatmulGraphImpl> matmulGraph = nullptr;
 
-    // beta == 0
-    if (std::abs(beta->ToFloat() - 0.0f) <= std::numeric_limits<float>::epsilon()) {
-        matmulGraph = std::make_shared<BaddbmmBeta0Graph>(batch1, batch2, self, out, alpha, beta, cubeMathType,
-                                                          executor);
+    // alpha == 0    batch1和batch2不参与计算
+    if (std::abs(alpha->ToFloat() - 0.0f) <= std::numeric_limits<float>::epsilon()) {
+        // beta == 0    self不参与计算
+        if (std::abs(beta->ToFloat() - 0.0f) <= std::numeric_limits<float>::epsilon()) {
+            matmulGraph = std::make_shared<BaddbmmMatmulGraph>(batch1, batch2, self, out, alpha, beta, cubeMathType,
+                                                               executor);
+            return matmulGraph;
+        }
+        // beta != 0
+        matmulGraph = std::make_shared<BaddbmmMatmulGraph>(batch1, batch2, self, out, alpha, beta, cubeMathType,
+                                                           executor);
         return matmulGraph;
     }
 
-    // beta != 0
+    // alpha != 0 && beta == 0    self不参与计算，走计算图3，即不调用add算子
+    if (std::abs(beta->ToFloat() - 0.0f) <= std::numeric_limits<float>::epsilon()) {
+        matmulGraph = std::make_shared<BaddbmmMatmulGraph>(batch1, batch2, self, out, alpha, beta, cubeMathType,
+                                                           executor);
+        return matmulGraph;
+    }
+
+    // alpha != 0 && beta != 0
     matmulGraph = std::make_shared<BaddbmmMatmulGraph>(batch1, batch2, self, out, alpha, beta, cubeMathType, executor);
     return matmulGraph;
 }
