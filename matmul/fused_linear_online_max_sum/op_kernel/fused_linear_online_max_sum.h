@@ -732,6 +732,13 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
             uint16_t negInfFp16 = 0xFC00;
             mmT negInfValue = *reinterpret_cast<mmT*>(&negInfFp16);
             padExtParams.paddingValue = negInfValue;
+        } else if constexpr (IsSameType<mmT, float>::value) {
+            Duplicate(tmpTensor.template ReinterpretCast<int32_t>(), FLOAT32_NEG_INF, QUARTER_BASIC_BLOCK_SIZE / NUM_TWO);
+            Duplicate(tmpTensor.template ReinterpretCast<int32_t>()[QUARTER_BASIC_BLOCK_SIZE / NUM_TWO],
+                      FLOAT32_NEG_INF, QUARTER_BASIC_BLOCK_SIZE / NUM_TWO);
+            int32_t negInfFp32 = FLOAT32_NEG_INF;
+            mmT negInfValue = *reinterpret_cast<mmT*>(&negInfFp32);
+            padExtParams.paddingValue = negInfValue;
         } else {
             Duplicate(tmpTensor, BF16_NEG_INF, QUARTER_BASIC_BLOCK_SIZE);
             Duplicate(tmpTensor[QUARTER_BASIC_BLOCK_SIZE], BF16_NEG_INF, QUARTER_BASIC_BLOCK_SIZE);
@@ -743,9 +750,10 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
         SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
         WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
 
-        uint32_t curSingleNAligned = (curSingleN + DATA_PER_BLOCK_B16 - 1) / DATA_PER_BLOCK_B16 * DATA_PER_BLOCK_B16;
+        constexpr uint32_t dataPerBlock = IsSameType<mmT, float>::value ? DATA_PER_BLOCK_B32 : DATA_PER_BLOCK_B16;
+        uint32_t curSingleNAligned = (curSingleN + dataPerBlock - 1) / dataPerBlock * dataPerBlock;
         uint8_t rightPadding = curSingleNAligned - curSingleN;
-        uint32_t dstStride = (mnConfig.baseN - curSingleNAligned) / DATA_PER_BLOCK_B16;
+        uint32_t dstStride = (mnConfig.baseN - curSingleNAligned) / dataPerBlock;
         uint32_t srcStride = (mnConfig.rowSize - curSingleN) * sizeof(mmT);
         extParams.srcStride = srcStride;
         extParams.dstStride = dstStride;
@@ -776,13 +784,26 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
     uint32_t blockLen = curSingleN * sizeof(mmT);
     extParams.blockLen = blockLen;
     padExtParams.leftPadding = 0;
-    LocalTensor<uint16_t> tmpTensor = vocabParallelLogitsOutTensor.template ReinterpretCast<uint16_t>()[mmOutputOffset];
-    SetDataCopyPadParamsAndInit(tmpTensor, extParams, padExtParams, mnConfig, curSingleN);
-    DataCopyPad(vocabParallelLogitsOutTensor.template ReinterpretCast<mmT>()[mmOutputOffset], mmOutTensor_[outOffset],
-                extParams, padExtParams);
-    PIPE_MTE2_V();
-    Cast(vocabParallelLogitsOutTensor, vocabParallelLogitsOutTensor.template ReinterpretCast<mmT>()[mmOutputOffset],
-         RoundMode::CAST_NONE, mmOutputOffset);
+    if constexpr (IsSameType<mmT, float>::value) {
+        // float mmT: DataCopyPad writes directly to offset 0, no Cast needed (float->float is identity).
+        // The original half/bf16 path writes to [mmOutputOffset] then Cast in-place to [0],
+        // which requires 2x buffer (16-bit source + 32-bit dest coexist). For float (32-bit),
+        // source and dest are same size, so write directly to offset 0.
+        LocalTensor<uint16_t> tmpTensor = vocabParallelLogitsOutTensor.template ReinterpretCast<uint16_t>();
+        SetDataCopyPadParamsAndInit(tmpTensor, extParams, padExtParams, mnConfig, curSingleN);
+        DataCopyPad(vocabParallelLogitsOutTensor.template ReinterpretCast<mmT>(), mmOutTensor_[outOffset],
+                    extParams, padExtParams);
+        PIPE_MTE2_V();
+    } else {
+        // half/bf16 mmT: DataCopyPad to upper half of buffer, then Cast (16-bit->32-bit) to lower half.
+        LocalTensor<uint16_t> tmpTensor = vocabParallelLogitsOutTensor.template ReinterpretCast<uint16_t>()[mmOutputOffset];
+        SetDataCopyPadParamsAndInit(tmpTensor, extParams, padExtParams, mnConfig, curSingleN);
+        DataCopyPad(vocabParallelLogitsOutTensor.template ReinterpretCast<mmT>()[mmOutputOffset], mmOutTensor_[outOffset],
+                    extParams, padExtParams);
+        PIPE_MTE2_V();
+        Cast(vocabParallelLogitsOutTensor, vocabParallelLogitsOutTensor.template ReinterpretCast<mmT>()[mmOutputOffset],
+             RoundMode::CAST_NONE, mmOutputOffset);
+    }
 }
 
 template <typename inputT, typename targetT, typename mmT, uint64_t mmOutFlag>

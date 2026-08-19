@@ -192,7 +192,7 @@ bool FusedLinearOnlineMaxSumTiling::GetMatmulTiling()
     matmul_tiling::MatmulApiTiling mmTiling;
     mmTiling.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, DTYPE_MAP.at(inputDataType), false);
     mmTiling.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, DTYPE_MAP.at(inputDataType), true);
-    mmTiling.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, DTYPE_MAP.at(inputDataType));
+    mmTiling.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_FLOAT);
     mmTiling.SetBias(false);
     mmTiling.SetOrgShape(btSize_, vSize_, hSize_); // 设置Matmul计算时的原始完整的形状M、N、K或Ka/Kb，单位均为元素个数。
     mmTiling.SetShape(
@@ -265,7 +265,7 @@ ge::graphStatus FusedLinearOnlineMaxSumTiling::RunKernelTiling()
     workspaces[0] = SYS_WORKSPACE_BYTES;
     workspaces[0] += btSize_ * BYTES_B32 * aiCubeNum_ * DOUBLE_COF; // high_performance
     if (!static_cast<bool>(vocabParallelLogitsOutFlag_)) {
-        workspaces[0] += BASE_M * BASE_N * BYTES_B16 * aiCubeNum_ * DOUBLE_COF; // low memory
+        workspaces[0] += BASE_M * BASE_N * BYTES_B32 * aiCubeNum_ * DOUBLE_COF; // low memory
     }
 
     tilingData_.SaveToBuffer(tilingContext_->GetRawTilingData()->GetData(),
