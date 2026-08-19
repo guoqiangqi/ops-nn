@@ -15,15 +15,18 @@
 
 #ifndef ADAPTIVE_AVG_POOL3D_GATHER_TRANS_H_
 #define ADAPTIVE_AVG_POOL3D_GATHER_TRANS_H_
+
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
 #include "../inc/platform.h"
 #include "../inc/load_store_utils.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "adaptive_pool3d_tiling_struct.h"
+
 namespace AdaptivePool3d {
 using namespace AscendC;
 using namespace ops;
+
 constexpr AscendC::MicroAPI::CastTrait castTraitGatherI32Fp32 = {
     AscendC::MicroAPI::RegLayout::UNKNOWN,
     AscendC::MicroAPI::SatMode::UNKNOWN,
@@ -31,6 +34,7 @@ constexpr AscendC::MicroAPI::CastTrait castTraitGatherI32Fp32 = {
     AscendC::RoundMode::CAST_RINT,
 };
 constexpr uint32_t GT_UNROLL = 4;
+
 template <typename T>
 class AdaptiveAvgPool3dGatherTrans {
 public:
@@ -433,4 +437,4 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::Process()
     }
 }
 } // namespace AdaptivePool3d
-#endif
+#endif // ADAPTIVE_AVG_POOL3D_GATHER_TRANS_H_

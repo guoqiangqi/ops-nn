@@ -15,6 +15,7 @@
 
 #ifndef ADAPTIVE_AVG_POOL3D_GATHER_TRANS_TILING_H
 #define ADAPTIVE_AVG_POOL3D_GATHER_TRANS_TILING_H
+
 #include "register/op_def_registry.h"
 #include "tiling/tiling_api.h"
 #include "op_host/tiling_base.h"
@@ -22,10 +23,12 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "adaptive_pool3d_tiling.h"
 #include "../op_kernel/arch35/adaptive_pool3d_tiling_struct.h"
+
 namespace optiling {
 using namespace std;
 using namespace AdaptivePool3DTiling;
 using Ops::NN::Optiling::TilingBaseClass;
+
 struct GatherTransInfo {
     uint64_t vfLen{0};
     uint64_t availableUbSize{0};
@@ -73,5 +76,6 @@ private:
 
     GatherTransInfo gtInfo_;
 };
+
 } // namespace optiling
-#endif
+#endif // ADAPTIVE_AVG_POOL3D_GATHER_TRANS_TILING_H
