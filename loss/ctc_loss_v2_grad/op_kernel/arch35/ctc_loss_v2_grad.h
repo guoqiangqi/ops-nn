@@ -121,14 +121,15 @@ __aicore__ inline void CTCLossV2Grad<T, DataType, ThreadType>::Init(GM_ADDR grad
     negLogLikelihoodGm.SetGlobalBuffer((__gm__ T*)(negLogLikelihood));
     logAlphaGm.SetGlobalBuffer((__gm__ T*)(logAlpha));
     gradGm.SetGlobalBuffer((__gm__ T*)(grad));
-    ThreadType batchSize = tilingData_->batchSize;
-    ThreadType maxInputLength = tilingData_->maxInputLength;
-    ThreadType alphaLength = tilingData_->alphaLength;
-    ThreadType symbolSet = tilingData_->symbolSet;
-    logBetaGm.SetGlobalBuffer((__gm__ float*)(workspace), batchSize * maxInputLength * alphaLength);
+    int64_t batchSize = tilingData_->batchSize;
+    int64_t maxInputLength = tilingData_->maxInputLength;
+    int64_t alphaLength = tilingData_->alphaLength;
+    int64_t symbolSet = tilingData_->symbolSet;
+    int64_t logBetaSize = batchSize * maxInputLength * alphaLength;
+    int64_t tempGradSize = batchSize * maxInputLength * symbolSet;
+    logBetaGm.SetGlobalBuffer((__gm__ float*)(workspace), logBetaSize);
     // 为了保证精度，申请临时空间
-    tempGradGm.SetGlobalBuffer((__gm__ float*)(workspace) + batchSize * maxInputLength * alphaLength,
-                               batchSize * maxInputLength * symbolSet);
+    tempGradGm.SetGlobalBuffer((__gm__ float*)(workspace) + logBetaSize, tempGradSize);
     blockInx = GetBlockIdx();
     InitGlobalGm();
     SyncAll();
