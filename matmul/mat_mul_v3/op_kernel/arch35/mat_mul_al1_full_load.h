@@ -15,7 +15,7 @@
 #ifndef MAT_MUL_FULL_LOAD_TENSORAPI_H
 #define MAT_MUL_FULL_LOAD_TENSORAPI_H
 
-#include "blaze/gemm/kernel/kernel_matmul_basic.h"
+#include "blaze/gemm/kernel/kernel_matmul_al1_full_load.h"
 #include "blaze/gemm/block/block_mmad.h"
 #include "blaze/gemm/block/block_mmad_matmul_al1_full_load.h"
 #include "blaze/gemm/block/block_scheduler_matmul_basic.h"
@@ -51,7 +51,7 @@ __aicore__ inline void MatMulAL1FullLoadKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR
 
     // 定义MMAD类型
     using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockAFullLoad<FULL_LOAD_MODE, FUSED_OP_TYPE,
-                                                                  Blaze::Gemm::KernelMmadMultiBlockBasic>;
+                                                                  Blaze::Gemm::KernelMmadMultiBlockAFullLoad>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC,
                                                     BiasType, LayoutBias>;
 
