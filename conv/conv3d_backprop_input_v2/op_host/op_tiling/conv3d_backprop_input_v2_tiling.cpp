@@ -32,10 +32,13 @@ static ge::graphStatus Conv3DBackpropInputV2TilingFunc(gert::TilingContext* cont
 {
     OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT("Conv3DBackpropInputV2", "context is null"),
                 return ge::GRAPH_FAILED);
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     auto compileInfoPtr = context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>();
     OP_CHECK_IF(compileInfoPtr == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "compileInfo is null"),
                 return ge::GRAPH_FAILED);
-    return TilingRegistry::GetInstance().DoTilingImpl(context);
+    auto tilingRet = TilingRegistry::GetInstance().DoTilingImpl(context);
+    OP_LOGI(context->GetNodeName(), "[TilingData] tilingKey=%lu", context->GetTilingKey());
+    return tilingRet;
 }
 
 static ge::graphStatus TilingParseForConv3DBackpropInputV2(gert::TilingParseContext* context)
