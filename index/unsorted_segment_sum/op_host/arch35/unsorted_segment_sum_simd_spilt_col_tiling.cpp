@@ -36,14 +36,12 @@ bool UnsortedSegmentSumSimdSplitColTiling::IsCapable()
 
 uint64_t UnsortedSegmentSumSimdSplitColTiling::GetTilingKey() const
 {
-    uint64_t tilingKey = GET_TPL_TILING_KEY(TPL_MODE_SIMD_SPLIT_COL, TPL_CAST_NONE);
-    return tilingKey;
+    return GET_TPL_TILING_KEY(USS_TEMPLATE_SIMD_SPLIT_COL, USS_CAST_NONE);
 }
 
 void UnsortedSegmentSumSimdSplitColTiling::SetTilingData()
 {
-    UnsortedSegmentSumSimdSplitColTilingData*
-        tilingData = context_->GetTilingData<UnsortedSegmentSumSimdSplitColTilingData>();
+    auto tilingData = context_->GetTilingData<UnsortedSegmentSumSimdSplitColTilingData>();
     tilingData->inputOuterDim = inputOuterDim_;
     tilingData->outputOuterDim = outputOuterDim_;
     tilingData->innerDim = innerDim_;
@@ -83,14 +81,14 @@ ge::graphStatus UnsortedSegmentSumSimdSplitColTiling::DoOpTiling()
 
 ge::graphStatus UnsortedSegmentSumSimdSplitColTiling::PostTiling()
 {
+    context_->SetTilingKey(GetTilingKey());
     context_->SetBlockDim(usedCoreNum_);
     return ge::GRAPH_SUCCESS;
 }
 
 void UnsortedSegmentSumSimdSplitColTiling::DumpTilingInfo()
 {
-    UnsortedSegmentSumSimdSplitColTilingData*
-        tilingData = context_->GetTilingData<UnsortedSegmentSumSimdSplitColTilingData>();
+    auto tilingData = context_->GetTilingData<UnsortedSegmentSumSimdSplitColTilingData>();
     std::ostringstream info;
     info << "tilingKey: " << GetTilingKey();
     info << ", usedCoreNum: " << usedCoreNum_;

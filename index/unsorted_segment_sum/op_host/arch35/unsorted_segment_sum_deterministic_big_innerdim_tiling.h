@@ -19,7 +19,6 @@
 #include "unsorted_segment_sum_tiling.h"
 
 namespace optiling {
-
 class UnsortedSegmentSumDeterministicBigInnerDimTiling : public UnsortedSegmentSumBaseTiling {
 public:
     explicit UnsortedSegmentSumDeterministicBigInnerDimTiling(gert::TilingContext* context)
