@@ -1504,10 +1504,12 @@ const aclTensor* MatmulCommonProcess(const aclTensor* self, const aclTensor* mat
             result = CreateMatmulOpInfo(selfCastOut, mat2, bias, out, cubeMathType, mmOpInfo, isSelfSlice, isFusion);
             CHECK_RET(result == ACLNN_SUCCESS, nullptr);
         }
-        // 3D K轴slice fallback需确保ND格式, 避免TransData报错
+        // 3D K轴slice fallback: 仅元数据修正format, 避免不必要transdata
         if (is3DKSliceFallback) {
             selfCastOut = SetTensorToNDFormat(selfCastOut);
         }
+        self = l0op::ReFormat(self, op::Format::FORMAT_ND);
+        CHECK_RET(self != nullptr, nullptr);
         if (mat2->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ) {
             OP_LOGI("mat2 StorageFormat not FORMAT_FRACTAL_NZ.");
             mat2 = l0op::ReFormat(mat2, op::Format::FORMAT_ND);
