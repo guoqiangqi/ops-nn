@@ -54,6 +54,7 @@ def build_input(num_tokens, dist, rng):
 def main():
     num_tokens = int(sys.argv[1]) if len(sys.argv) > 1 else 33
     dist = sys.argv[2] if len(sys.argv) > 2 else "gauss_lat"
+    output_mode = int(sys.argv[3]) if len(sys.argv) > 3 else 0
     rng = np.random.default_rng(num_tokens if num_tokens > 0 else 1)
 
     latent = build_input(num_tokens, dist, rng)
@@ -62,7 +63,7 @@ def main():
 
     latent.tofile("input_latent.bin")
     centroids.tofile("input_centroids.bin")
-    golden_compress(latent, centroids).tofile("golden_slot.bin")
+    golden_compress(latent, centroids, output_mode).tofile("golden_slot.bin")
 
 
 if __name__ == "__main__":

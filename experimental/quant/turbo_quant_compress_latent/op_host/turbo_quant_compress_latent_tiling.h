@@ -33,6 +33,8 @@ constexpr int64_t TQ_COMPRESS_SLOT_ALIGN = 64;
 // Only the MLA kv_lora_rank used in production is enabled for now. The whole implementation is
 // written against headDim, so widening this list is a validation exercise, not a rewrite.
 constexpr int64_t TQ_COMPRESS_SUPPORTED_HEAD_DIM = 512;
+constexpr int64_t TQ_COMPRESS_OUTPUT_PADDED = 0;
+constexpr int64_t TQ_COMPRESS_OUTPUT_COMPACT_CORRECTED = 1;
 
 // The codebook scan is a chain of narrow vector instructions whose fixed issue cost dominates, so the
 // kernel processes several tokens per instruction. Measured on Atlas A2: a 4x wider loop costs only
@@ -48,6 +50,12 @@ inline int64_t TqCompressSlotSize(int64_t headDim)
 {
     int64_t used = headDim / 2 + TQ_COMPRESS_SCALE_BYTES;
     return (used + TQ_COMPRESS_SLOT_ALIGN - 1) / TQ_COMPRESS_SLOT_ALIGN * TQ_COMPRESS_SLOT_ALIGN;
+}
+
+inline int64_t TqCompressOutputSlotSize(int64_t headDim, int64_t outputMode)
+{
+    return outputMode == TQ_COMPRESS_OUTPUT_COMPACT_CORRECTED ? headDim / 2 + TQ_COMPRESS_SCALE_BYTES :
+                                                               TqCompressSlotSize(headDim);
 }
 
 inline int64_t TqCompressAlign64(int64_t value)
@@ -78,6 +86,7 @@ TILING_DATA_FIELD_DEF(uint32_t, tokensPerCore);
 TILING_DATA_FIELD_DEF(uint32_t, headDim);
 TILING_DATA_FIELD_DEF(uint32_t, slotSize);
 TILING_DATA_FIELD_DEF(uint32_t, tokensPerBatch);
+TILING_DATA_FIELD_DEF(uint32_t, outputMode);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(TurboQuantCompressLatent, TurboQuantCompressLatentTilingData)

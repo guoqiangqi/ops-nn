@@ -16,7 +16,8 @@ from golden import HEAD_DIM, SCALE_BYTES, slot_size
 
 def main():
     num_tokens = int(sys.argv[1]) if len(sys.argv) > 1 else 33
-    width = slot_size(HEAD_DIM)
+    output_mode = int(sys.argv[2]) if len(sys.argv) > 2 else 0
+    width = slot_size(HEAD_DIM, output_mode)
     packed = HEAD_DIM // 2
 
     if num_tokens == 0:

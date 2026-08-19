@@ -30,6 +30,7 @@ constexpr int64_t NUM_TOKENS = 2;
 constexpr int64_t HEAD_DIM = 512;
 constexpr int64_t SLOT_SIZE = 320; // alignUp(HEAD_DIM / 2 + 2, 64)
 constexpr int64_t N_CENT = 16;
+constexpr int64_t OUTPUT_MODE = 0;
 
 int64_t GetShapeSize(const std::vector<int64_t>& shape)
 {
@@ -137,7 +138,8 @@ int main()
     aclOpExecutor* executor;
 
     // 调用aclnnTurboQuantCompressLatent第一段接口
-    ret = aclnnTurboQuantCompressLatentGetWorkspaceSize(latent, centroids, slot, &workspaceSize, &executor);
+    ret = aclnnTurboQuantCompressLatentGetWorkspaceSize(
+        latent, centroids, OUTPUT_MODE, slot, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTurboQuantCompressLatentGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
 
