@@ -37,6 +37,7 @@ public:
     __aicore__ inline AdaptiveAvgPool3dGatherTrans(
         const AdaptivePool3DTiling::AdaptivePool3dGatherTransTilingData& tilingData, TPipe& pipe)
         : tilingData_(tilingData), pipe_(pipe){};
+
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y);
     __aicore__ inline void GenIndices(int64_t spatialBlock, int64_t outBlock);
     __aicore__ inline void CopyIn(int64_t ncTotal, int64_t ncStart, int64_t dLo, int64_t spatialBlock, bool isSplit);
@@ -50,12 +51,14 @@ public:
 protected:
     using RangeType_ = typename std::conditional<sizeof(T) <= sizeof(int16_t), int16_t, int32_t>::type;
     using IdxType_ = typename std::conditional<sizeof(T) <= sizeof(int16_t), uint16_t, uint32_t>::type;
+
     TPipe pipe_;
     TBuf<TPosition::VECCALC> transBuf_;
     TBuf<TPosition::VECCALC> shareBuf_;
     TBuf<TPosition::VECCALC> idxChBuf_;
     TBuf<TPosition::VECCALC> idxScatterBuf_;
     GlobalTensor<T> xGm_, yGm_;
+
     int64_t spatialIn_ = 1;
     int64_t inHW_ = 1;
     int64_t outDHW_ = 1;
@@ -68,11 +71,14 @@ protected:
     int64_t tileNum_ = 1;
     int64_t startTaskIdx_ = 0;
     int64_t endTaskIdx_ = 0;
+
     uint32_t vfLen_ = 0;
     uint32_t vfLenFp32_ = 0;
     uint32_t idxVLSize_ = 0;
+
     const AdaptivePool3DTiling::AdaptivePool3dGatherTransTilingData tilingData_;
 };
+
 template <typename T>
 __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::Init(GM_ADDR x, GM_ADDR y)
 {
@@ -120,6 +126,7 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::Init(GM_ADDR x, GM_ADDR 
     pipe_.InitBuffer(idxChBuf_, ops::CeilAlign(static_cast<uint32_t>(vfLen_ * sizeof(int32_t)), ubBlock));
     pipe_.InitBuffer(idxScatterBuf_, ops::CeilAlign(static_cast<uint32_t>(vfLen_ * sizeof(int32_t)), ubBlock));
 }
+
 template <typename T>
 __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::GenIndices(int64_t spatialBlock, int64_t outBlock)
 {
@@ -156,6 +163,7 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::GenIndices(int64_t spati
         }
     }
 }
+
 template <typename T>
 __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::CopyIn(int64_t ncTotal, int64_t ncStart, int64_t dLo,
                                                                int64_t spatialBlock, bool isSplit)
@@ -182,6 +190,7 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::CopyIn(int64_t ncTotal, 
     SetFlag<HardEvent::MTE2_V>(eventMte2ToV);
     WaitFlag<HardEvent::MTE2_V>(eventMte2ToV);
 }
+
 template <typename T>
 __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::GatherTranspose(const LocalTensor<T>& xLocal, int64_t groupIdx,
                                                                         int64_t ncNum, int64_t spatialBlock)
@@ -229,6 +238,7 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::GatherTranspose(const Lo
         }
     }
 }
+
 template <typename T>
 __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::Compute(int64_t groupIdx, int64_t ncNum, int64_t odStart,
                                                                 int64_t odNum, int64_t dLo, int64_t spatialBlock,
@@ -310,6 +320,7 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::Compute(int64_t groupIdx
         }
     }
 }
+
 template <typename T>
 __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::CopyOut(int64_t ncTotal, int64_t ncStart, int64_t odStart,
                                                                 int64_t outBlock, bool isSplit)
@@ -372,6 +383,7 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::CopyOut(int64_t ncTotal,
         WaitFlag<HardEvent::MTE3_V>(eventMte3ToV);
     }
 }
+
 template <typename T>
 __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::Process()
 {
