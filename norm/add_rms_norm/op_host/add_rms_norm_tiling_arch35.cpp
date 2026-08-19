@@ -38,6 +38,7 @@ constexpr uint32_t MODE_NORMAL = 1000;
 constexpr uint32_t MODE_SPLIT_D = 2000;
 constexpr uint32_t MODE_SPLIT_AR = 3000;
 constexpr uint32_t MODE_TRANSPOSE = 4000;
+constexpr uint32_t MODE_REDUCE_EMPTY = 5000;
 constexpr int32_t BATCH_INVARIANT_LEVEL = 3;
 constexpr uint32_t DATA_BLOCK_COUNT = 16;
 constexpr uint32_t MAX_A_LEN = 128;
@@ -96,6 +97,50 @@ uint32_t ComputeTotalBufSize(uint32_t bufferNum, ge::DataType dtype, uint32_t dt
         tmpBufSzie = length * FLOAT_BYTE_SIZE;
     }
     return queBufSize + tmpBufSzie + RETAINED_SIZE;
+}
+
+ge::graphStatus TilingReduceEmpty(gert::TilingContext* context, uint64_t numRow, uint32_t numCore, uint64_t ubSize,
+                                  uint64_t ubBlockSize, float epsilon)
+{
+    // 空张量(reduce empty)兜底: 归一化维 R==0 且外维 A>0 时 rstd=[A,1] 填 NaN,
+    // y/x=[A,0] 空不写。把 rstd 当一维 A 个 fp32, host 多核切分 + 定每循环元素数。
+    constexpr int64_t SINGLE_CORE_MIN_BYTES = 32 * 1024;
+    constexpr int64_t FLOAT_BYTES = 4;
+    int64_t elemsPerBlock = static_cast<int64_t>(ubBlockSize) / FLOAT_BYTES;
+    int64_t blockNum = (static_cast<int64_t>(numRow) * FLOAT_BYTES + SINGLE_CORE_MIN_BYTES - 1) / SINGLE_CORE_MIN_BYTES;
+    if (blockNum > static_cast<int64_t>(numCore)) {
+        blockNum = static_cast<int64_t>(numCore);
+    }
+    if (blockNum < 1) {
+        blockNum = 1;
+    }
+    uint64_t usedCoreNum = static_cast<uint64_t>(blockNum);
+    uint64_t rowsPerCore = CeilDiv(numRow, usedCoreNum);
+    uint64_t rowsPerTailCore = numRow - (usedCoreNum - 1) * rowsPerCore;
+    uint64_t tailCoreStartIndex = usedCoreNum - 1;
+    int64_t perLoopMax = static_cast<int64_t>(ubSize) / FLOAT_BYTES;
+    int64_t chunk = (perLoopMax < static_cast<int64_t>(rowsPerCore)) ? perLoopMax : static_cast<int64_t>(rowsPerCore);
+    int64_t rowsPerLoop = chunk / elemsPerBlock * elemsPerBlock;
+    if (rowsPerLoop < 1) {
+        rowsPerLoop = static_cast<int64_t>(rowsPerCore);
+    }
+
+    AddRMSNormRegbaseReduceEmptyTilingData tiling;
+    tiling.set_numRow(numRow);
+    tiling.set_usedCoreNum(usedCoreNum);
+    tiling.set_rowsPerCore(rowsPerCore);
+    tiling.set_rowsPerTailCore(rowsPerTailCore);
+    tiling.set_tailCoreStartIndex(tailCoreStartIndex);
+    tiling.set_rowsPerLoop(static_cast<uint64_t>(rowsPerLoop));
+    context->SetBlockDim(static_cast<uint32_t>(usedCoreNum));
+    OP_LOGI(context,
+            "TilingData(ReduceEmpty) numRow: %lu, usedCoreNum: %lu, rowsPerCore: %lu, rowsPerTailCore: %lu, "
+            "tailCoreStartIndex: %lu, rowsPerLoop: %ld, epsilon: %f",
+            numRow, usedCoreNum, rowsPerCore, rowsPerTailCore, tailCoreStartIndex, rowsPerLoop, epsilon);
+    tiling.SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
+    context->SetTilingKey(MODE_REDUCE_EMPTY);
+    context->GetRawTilingData()->SetDataSize(tiling.GetDataSize());
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus TilingTranspose(gert::TilingContext* context, uint64_t numRow, uint64_t numCol, uint32_t numCore,
@@ -335,6 +380,13 @@ ge::graphStatus TilingAddRmsNormRegbase(gert::TilingContext* context)
     uint64_t ubfp32 = ubBlockSize / sizeof(float);
     uint64_t vlfp32 = Ops::Base::GetVRegSize(context) / sizeof(float);
     uint64_t binaryAddElemtMaxLen = vlfp32 * vlfp32 * NUM_2 * NUM_2;
+
+    // 空张量(reduce empty)优先: 归一化维 R==0 且外维 A>0, 只有 rstd 输出需兜底
+    if (numCol == 0 && numRow > 0) {
+        if (TilingReduceEmpty(context, numRow, numCore, ubSize, ubBlockSize, *epsilon) == ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_SUCCESS;
+        }
+    }
     uint64_t blockFactor;
     uint64_t ubFactor;
     uint64_t rowFactor = 0;
