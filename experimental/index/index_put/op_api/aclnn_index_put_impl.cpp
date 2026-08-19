@@ -54,8 +54,11 @@ extern "C" {
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
     op::DataType::DT_INT8, op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_FLOAT};
 
+// 索引 dtype 契约: 仅 INT32/INT64(与 def.cpp indicesType 一致)。
+// BOOL 掩码索引由框架层(torch_npu op-plugin)在调用本接口前转换为整型索引后下发,
+// 本接口不直接接收 BOOL 索引。
 static const std::initializer_list<op::DataType> INDICES_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_INT32, op::DataType::DT_INT64, op::DataType::DT_BOOL};
+    op::DataType::DT_INT32, op::DataType::DT_INT64};
 
 static const int64_t DIMLIMIT = 8;
 static const int64_t TAIL_SIZE = 1024;
@@ -149,7 +152,7 @@ static aclnnStatus CheckParams(const aclTensor* selfRef, const aclTensorList* in
     return ACLNN_SUCCESS;
 }
 
-static const aclTensor* AdaptValueforBroadcast(int64_t valueDimNum, op::Shape& oriValueShape,
+static const aclTensor* AdaptValueforBroadcast(int64_t valueDimNum, const op::Shape& oriValueShape,
                                                const aclTensor* valuesCast, aclOpExecutor* executor)
 {
     FVector<int64_t, DIMLIMIT> valueShape;
@@ -166,8 +169,8 @@ static const aclTensor* AdaptValueforBroadcast(int64_t valueDimNum, op::Shape& o
     return l0op::Reshape(valuesCast, shape, executor);
 }
 
-static bool CheckTensorValueSameShape(bool needBroadcast, std::vector<int64_t>& tensorShape, op::Shape& valueShape,
-                                      int64_t valueDimNum)
+static bool CheckTensorValueSameShape(bool needBroadcast, const std::vector<int64_t>& tensorShape,
+                                      const op::Shape& valueShape, int64_t valueDimNum)
 {
     for (int32_t i = 0; i < valueDimNum; i++) {
         if (tensorShape[i] != valueShape[i]) {

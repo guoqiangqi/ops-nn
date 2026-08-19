@@ -10,7 +10,7 @@
 
 /*!
  * \file index_put_def.cpp
- * \brief IndexPut op def (single operator contract, aligned with index_put_v2_def.cpp)
+ * \brief IndexPut op def
  */
 #include "register/op_def_registry.h"
 

@@ -131,7 +131,7 @@ void RunKernel1D(size_t elemNum, const vector<P>& idx, const vector<T>& values, 
     if (blockDim > 1) {
         tilingData->coreNums = blockDim;
         tilingData->frontCoreNums = blockDim - 1;
-        uint64_t perCore = (k + blockDim - 1) / blockDim;
+        uint64_t perCore = k / blockDim;
         tilingData->frontCoreIndicesNums = perCore;
         tilingData->tailCoreIndicesNums = k - (blockDim - 1) * perCore;
     } else {
@@ -219,25 +219,20 @@ TEST_F(IndexPutKernelTest, index_put_multi_core_split)
     RunKernel1D(8, idx, values, false, expected, 2);
 }
 
-// 2D 行索引(sliceSize>1): self[i0:j0] 整行替换
-TEST_F(IndexPutKernelTest, index_put_2d_row_assign)
+// 多核切分封顶回归(红线2/4): K=5, blockDim=4, 旧 ceil 数学 (4-1)*ceil(5/4)=6 > 5 会下溢,
+// 整除切分 (blockId*K/cores) 必须精确覆盖 [0,5) 不越界不重不漏
+TEST_F(IndexPutKernelTest, index_put_multi_core_split_cap)
 {
-    constexpr size_t rows = 4;
-    constexpr size_t cols = 4;
-    const vector<P> idx{1, 3};
-    // values: [2, cols] 两行
-    vector<T> values{100, 101, 102, 103, 300, 301, 302, 303};
-    // expected: self[1] 与 self[3] 整行替换, 其余行保持 0..15
-    vector<T> expected(rows * cols);
-    for (size_t i = 0; i < rows * cols; ++i) {
-        expected[i] = static_cast<T>(static_cast<float>(i));
-    }
-    for (size_t c = 0; c < cols; ++c) {
-        expected[1 * cols + c] = values[c];
-        expected[3 * cols + c] = values[cols + c];
-    }
+    const vector<P> idx{0, 1, 2, 3, 4};
+    const vector<T> values{10, 20, 30, 40, 50};
+    const vector<T> expected{10, 20, 30, 40, 50, 5, 6, 7};
+    RunKernel1D(8, idx, values, false, expected, 4);
+}
 
-    // 手动构造 2D tiling: inputShape=[4,4], sliceSize=cols
+// 2D 行索引(sliceSize>1)通用运行: self[idx 行] 整行替换
+void RunKernel2D(size_t rows, size_t cols, const vector<P>& idx, const vector<T>& values,
+                 const vector<T>& expected)
+{
     size_t xByteSize = AlignUp(rows * cols * sizeof(T), kBlockBytes);
     size_t valueByteSize = AlignUp(idx.size() * cols * sizeof(T), kBlockBytes);
     size_t sizesByteSize = AlignUp(1 * sizeof(int64_t), kBlockBytes);
@@ -316,4 +311,49 @@ TEST_F(IndexPutKernelTest, index_put_2d_row_assign)
     for (uint8_t* p : gms) {
         AscendC::GmFree(p);
     }
+}
+
+// 2D 行索引(sliceSize>1): self[i0:j0] 整行替换
+TEST_F(IndexPutKernelTest, index_put_2d_row_assign)
+{
+    constexpr size_t rows = 4;
+    constexpr size_t cols = 4;
+    const vector<P> idx{1, 3};
+    // values: [2, cols] 两行
+    vector<T> values{100, 101, 102, 103, 300, 301, 302, 303};
+    // expected: self[1] 与 self[3] 整行替换, 其余行保持 0..15
+    vector<T> expected(rows * cols);
+    for (size_t i = 0; i < rows * cols; ++i) {
+        expected[i] = static_cast<T>(static_cast<float>(i));
+    }
+    for (size_t c = 0; c < cols; ++c) {
+        expected[1 * cols + c] = values[c];
+        expected[3 * cols + c] = values[cols + c];
+    }
+    RunKernel2D(rows, cols, idx, values, expected);
+}
+
+// 2D 行索引 chunk 分块回归(3.2): sliceSize=32768(fp32 行 128KB > UB 单缓冲预算 ~98KB)
+// -> kernel 按 chunk 切分(chunksPerRow_>1)处理大行, 保证 UB 不超配
+TEST_F(IndexPutKernelTest, index_put_2d_row_assign_chunk)
+{
+    constexpr size_t rows = 4;
+    constexpr size_t cols = 32768;
+    const vector<P> idx{1, 3};
+    vector<T> values(idx.size() * cols);
+    for (size_t r = 0; r < idx.size(); ++r) {
+        for (size_t c = 0; c < cols; ++c) {
+            values[r * cols + c] = static_cast<T>(static_cast<float>(1000 + r * 100 + c % 17));
+        }
+    }
+    vector<T> expected(rows * cols);
+    for (size_t i = 0; i < rows * cols; ++i) {
+        expected[i] = static_cast<T>(static_cast<float>(i));
+    }
+    for (size_t r = 0; r < idx.size(); ++r) {
+        for (size_t c = 0; c < cols; ++c) {
+            expected[idx[r] * cols + c] = values[r * cols + c];
+        }
+    }
+    RunKernel2D(rows, cols, idx, values, expected);
 }

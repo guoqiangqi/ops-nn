@@ -34,13 +34,15 @@ OP_TYPE_REGISTER(IndexPut);
 // 使 GE 调度到我们编译的 IndexPut AIV kernel（ascend910b，8 个 bin）。
 const aclTensor *IndexPut(const aclTensor *selfRef, const aclTensorList *indices, const aclTensor *values,
                           const aclTensor *masks, const bool accumulate, aclTensor *out, aclOpExecutor *executor) {
-  L0_DFX(IndexPut, selfRef, values, masks, indices, accumulate, out);
-  auto ret = ADD_TO_LAUNCHER_LIST_AICORE(IndexPut,
-                                         OP_INPUT(selfRef, values, masks, masks, indices),
-                                         OP_OUTPUT(out),
-                                         OP_ATTR(accumulate));
-  OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "IndexPut ADD_TO_LAUNCHER_LIST_AICORE failed."), return nullptr);
-  return out;
+    L0_DFX(IndexPut, selfRef, values, masks, indices, accumulate, out);
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(IndexPut,
+                                           OP_INPUT(selfRef, values, masks, masks, indices),
+                                           OP_OUTPUT(out),
+                                           OP_ATTR(accumulate));
+    OP_CHECK(ret == ACLNN_SUCCESS,
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "IndexPut ADD_TO_LAUNCHER_LIST_AICORE failed."),
+             return nullptr);
+    return out;
 }
 }  // namespace l0op
 

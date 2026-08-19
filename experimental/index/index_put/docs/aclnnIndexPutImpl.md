@@ -5,22 +5,39 @@
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
-- <term>Ascend 950PR/Ascend 950DT</term>：支持
+
+- <term>Ascend 950PR/Ascend 950DT</term>：不支持
+
 <!-- end id1 -->
+
 <!-- npu="A3" id2 -->
+
 - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+
 <!-- end id2 -->
+
 <!-- npu="910b" id3 -->
+
 - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+
 <!-- end id3 -->
+
 <!-- npu="310b" id4 -->
+
 - <term>Atlas 200I/500 A2 推理产品</term>：不支持
+
 <!-- end id4 -->
+
 <!-- npu="310p" id5 -->
+
 - <term>Atlas 推理系列产品</term>：不支持
+
 <!-- end id5 -->
+
 <!-- npu="910" id6 -->
+
 - <term>Atlas 训练系列产品</term>：不支持
+
 <!-- end id6 -->
 
 ## 功能说明
@@ -33,7 +50,6 @@
     $$
     self[indices] = values
     $$
-
   - accumulate = True:
 
     $$
@@ -67,7 +83,7 @@ aclnnStatus aclnnIndexPutImpl(
 
 * **参数说明**
 
-    <table style="undefined;table-layout: fixed; width: 1477px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 1477px"><colgroup>
     <col style="width: 147px">
     <col style="width: 120px">
     <col style="width: 233px">
@@ -103,8 +119,8 @@ aclnnStatus aclnnIndexPutImpl(
         <td>indices</td>
         <td>输入</td>
         <td>公式中的indices。</td>
-        <td>indices中Tensor个数不能超过selfRef的维度数（最大8维）。当数据类型为BOOL时，各Tensor作为掩码输入，按顺序依次对应selfRef的维度，每个掩码Tensor的各维度大小必须与selfRef中对应位置的维度大小完全一致</td>
-        <td>INT32、INT64、BOOL</td>
+        <td>indices中Tensor个数不能超过selfRef的维度数（最大8维）。当数据类型为BOOL时，各Tensor作为掩码输入，按顺序依次对应selfRef的维度，每个掩码Tensor的各维度大小必须与selfRef中对应位置的维度大小完全一致。BOOL 掩码索引由框架层（torch_npu）在调用本接口前转换为整型索引后下发，本接口的索引数据类型为 INT32/INT64</td>
+        <td>INT32、INT64</td>
         <td>ND</td>
         <td>1-8</td>
         <td>√</td>
@@ -161,15 +177,17 @@ aclnnStatus aclnnIndexPutImpl(
       </tr>
     </tbody></table>
 
-    <!-- npu="910b" id7 -->
-    - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：FLOAT16/BFLOAT16累加时先Cast至FLOAT、INT8先Cast至INT32累加后转回原dtype。
-    <!-- end id7 -->
+  <!-- npu="910b" id7 -->
 
+  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：FLOAT16/BFLOAT16/INT8 累加为逐元素按自身 dtype 累加，语义与 `torch.index_put` 一致（910B3 上已验证与 CPU 参考逐位对齐）。
+
+  <!-- end id7 -->
 * **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
+
   <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
     <col style="width: 276px">
     <col style="width: 132px">
@@ -210,6 +228,7 @@ aclnnStatus aclnnIndexPutImpl(
 ## aclnnIndexPutImpl
 
 - **参数说明**
+
   <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
       <col style="width: 200px">
       <col style="width: 162px">
@@ -244,7 +263,6 @@ aclnnStatus aclnnIndexPutImpl(
       </tr>
       </tbody>
     </table>
-
 - **返回值**
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
@@ -252,22 +270,23 @@ aclnnStatus aclnnIndexPutImpl(
 ## 约束说明
 
 - 确定性计算：
+
   - aclnnIndexPutImpl默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
-
 - 输入参数selfRef, indices, values一般有以下约束：
-  - indices中的Tensor个数不能超过selfRef的维度（最大8维）。
-  - 当indices数据类型为BOOL时，各Tensor作为掩码输入，按顺序依次对应selfRef的维度，每个掩码Tensor的各维度大小必须与selfRef中对应位置的维度大小完全一致。例如selfRef的shape为(3,4,5)，indices包含两个BOOL类型的Tensor，则第一个掩码的shape必须为(3,)，第二个掩码的shape必须为(4,)。
-  - values的维度需满足以下公式或广播后满足以下公式：
-      - values.Dims() = indices[i].Dims() + (selfRef.Dims() - indices.size())
-      - 其意义是values前一半维度需要与indices中的Tensor维度相同（indices中的Tensor会广播成相同shape），后一半维度需要与selfRef维度扣除indices中Tensor个数后相同。
 
+  - indices中的Tensor个数不能超过selfRef的维度（最大8维）。
+  - 当indices数据类型为BOOL时，各Tensor作为掩码输入，按顺序依次对应selfRef的维度，每个掩码Tensor的各维度大小必须与selfRef中对应位置的维度大小完全一致。例如selfRef的shape为(3,4,5)，indices包含两个BOOL类型的Tensor，则第一个掩码的shape必须为(3,)，第二个掩码的shape必须为(4,)。（BOOL 掩码由框架层转换为整型索引后调用本接口，本接口索引数据类型为 INT32/INT64。）
+  - values的维度需满足以下公式或广播后满足以下公式：
+    - values.Dims() = indices[i].Dims() + (selfRef.Dims() - indices.size())
+    - 其意义是values前一半维度需要与indices中的Tensor维度相同（indices中的Tensor会广播成相同shape），后一半维度需要与selfRef维度扣除indices中Tensor个数后相同。
 - 非连续Tensor支持：
+
   - selfRef、indices、values均支持非连续Tensor（即strides不满足连续存储条件的Tensor）。
   - 非连续场景有以下限制条件：
-      - selfRef、indices、values的维度数均不超过4维。
-      - 当accumulate为True且数据类型为FLOAT16/BFLOAT16/INT8时，非连续优化不生效（走高精度路径）。
-
+    - selfRef、indices、values的维度数均不超过4维。
+    - 当accumulate为True且数据类型为FLOAT16/BFLOAT16/INT8时，非连续优化不生效（按自身 dtype 逐元素累加）。
 - 索引元素数量限制：
+
   - 一般情况下，单个index Tensor的元素数量不超过60,000,000。
   - 高维场景有更严格的限制：5维不超过54,247,424；6维不超过48,611,328；7维不超过44,384,256；8维不超过40,861,696。
 
@@ -334,7 +353,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1.（固定写法）device/stream初始化,参考acl API手册
+  // 1.（固定写法）device/stream初始化，参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;

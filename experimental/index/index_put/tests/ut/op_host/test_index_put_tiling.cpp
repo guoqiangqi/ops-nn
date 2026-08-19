@@ -29,12 +29,33 @@
 
 namespace optiling {
 
-// compile info: coreNum = 40 (910B AIV)
+// compile info: coreNum = 40 (910B AIV), layout 对齐 optiling::IndexPutCompileInfo
 struct IndexPutCompileInfoUt {
-    int64_t coreNum = 40;
+    uint32_t coreNum = 40;
     int64_t ubSize = 196608;
     size_t workspaceSize = 0;
 };
+
+// 910B platform params (UB=192KB, AIV CORE_NUM=40)
+const char* kIndexPutCompileInfoJson = R"({
+    "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                    "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                    "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                    "Intrinsic_data_move_out2l1": true,
+                    "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                    "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                    "CORE_NUM": 40}
+                    })";
+
+void SetPlatformInfoIndexPut(fe::PlatFormInfos* platformInfo, std::map<std::string, std::string>& socInfos,
+                             std::map<std::string, std::string>& aicoreSpec,
+                             std::map<std::string, std::string>& intrinsics)
+{
+    platformInfo->SetPlatformRes("SoCInfo", socInfos);
+    platformInfo->SetPlatformRes("AICoreSpec", aicoreSpec);
+    platformInfo->SetCoreNumByCoreType("AICore");
+    platformInfo->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+}
 
 ge::graphStatus RunIndexPutTiling(gert::StorageShape& xShape, gert::StorageShape& valueShape,
                                   gert::StorageShape& indexedSizesShape, gert::StorageShape& indexedStridesShape,
@@ -46,6 +67,14 @@ ge::graphStatus RunIndexPutTiling(gert::StorageShape& xShape, gert::StorageShape
     if (opImpl == nullptr || opImpl->tiling == nullptr) {
         return ge::GRAPH_FAILED;
     }
+
+    std::map<std::string, std::string> socInfos;
+    std::map<std::string, std::string> aicoreSpec;
+    std::map<std::string, std::string> intrinsics;
+    GetPlatFormInfos(kIndexPutCompileInfoJson, socInfos, aicoreSpec, intrinsics);
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+    SetPlatformInfoIndexPut(&platformInfo, socInfos, aicoreSpec, intrinsics);
 
     auto compileInfo = IndexPutCompileInfoUt();
     auto tilingData = gert::TilingData::CreateCap(4096);
@@ -71,6 +100,7 @@ ge::graphStatus RunIndexPutTiling(gert::StorageShape& xShape, gert::StorageShape
                       .InputShapes(shapes)
                       .OutputShapes({&xShape})
                       .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
                       .NodeAttrs({{"accumulate", Ops::NN::AnyValue::CreateFrom<bool>(accumulate)}})
                       .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -97,7 +127,7 @@ ge::graphStatus RunIndexPutTiling(gert::StorageShape& xShape, gert::StorageShape
 }
 
 TEST(IndexPutTiling, SingleIdx_1D_SmallK) {
-    // self [4096], value [64], K=64 < coreNum*32 -> 1 核
+    // self [4096], value [64], K=64 -> ceil(64/32)=2 核 (每核下限 32 索引点)
     gert::StorageShape xShape = {{4096}, {4096}};
     gert::StorageShape valueShape = {{64}, {64}};
     gert::StorageShape sizesShape = {{1}, {1}};
@@ -113,10 +143,10 @@ TEST(IndexPutTiling, SingleIdx_1D_SmallK) {
     EXPECT_EQ(td.indexedSizesNum, 1);
     EXPECT_EQ(td.accumulateMode, 0);
     EXPECT_EQ(td.sliceSize, 1);
-    EXPECT_EQ(td.coreNums, 1);
-    EXPECT_EQ(td.frontCoreNums, 0);
-    EXPECT_EQ(td.frontCoreIndicesNums, 64);
-    EXPECT_EQ(td.tailCoreIndicesNums, 64);
+    EXPECT_EQ(td.coreNums, 2);
+    EXPECT_EQ(td.frontCoreNums, 1);
+    EXPECT_EQ(td.frontCoreIndicesNums, 32);
+    EXPECT_EQ(td.tailCoreIndicesNums, 32);
     EXPECT_EQ(td.inputShape[0], 4096);
     EXPECT_EQ(td.inputDimNum, 1);
 }
@@ -136,11 +166,33 @@ TEST(IndexPutTiling, SingleIdx_1D_LargeK_MultiCore) {
     EXPECT_EQ(td.accumulateMode, 1);
     EXPECT_GT(td.coreNums, 1);
     EXPECT_EQ(td.frontCoreNums, td.coreNums - 1);
-    // frontCoreIndicesNums = ceil(K/coreNums), tailCore 收尾
-    uint64_t perCore = (131072 + td.coreNums - 1) / td.coreNums;
+    // frontCoreIndicesNums = floor(K/coreNums), tailCore 收余量(下取整保证无下溢)
+    uint64_t perCore = 131072 / td.coreNums;
     EXPECT_EQ(td.frontCoreIndicesNums, perCore);
     EXPECT_EQ(td.tailCoreIndicesNums, 131072 - (td.coreNums - 1) * perCore);
     EXPECT_EQ(td.frontCoreIndicesNums * (td.coreNums - 1) + td.tailCoreIndicesNums, 131072);
+}
+
+TEST(IndexPutTiling, CapK_NoUnderflow) {
+    // coreNum=40 封顶: K=1281, ceil(1281/32)=41 -> cores=min(41,40)=40;
+    // 旧 ceil perCore=33 -> (40-1)*33=1287 > 1281, tailCoreIndicesNums 无符号下溢(红线4);
+    // 修复后 perCore=floor(1281/40)=32 -> front 覆盖 1248 <= K, tail=33 >= 0
+    gert::StorageShape xShape = {{1281}, {1281}};
+    gert::StorageShape valueShape = {{1281}, {1281}};
+    gert::StorageShape sizesShape = {{1}, {1}};
+    gert::StorageShape stridesShape = {{1}, {1}};
+    gert::StorageShape idxShape = {{1281}, {1281}};
+    std::vector<gert::StorageShape> idxShapes{idxShape};
+    IndexPutTilingData td;
+    auto ret = RunIndexPutTiling(xShape, valueShape, sizesShape, stridesShape, idxShapes, false, &td);
+    ASSERT_EQ(ret, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(td.coreNums, 40);
+    EXPECT_EQ(td.frontCoreNums, 39);
+    EXPECT_EQ(td.frontCoreIndicesNums, 32);
+    // front 核总覆盖不得超过 K(否则越界读), tail 不得为下溢巨值
+    EXPECT_LE(td.frontCoreIndicesNums * td.frontCoreNums, 1281);
+    EXPECT_GE(td.tailCoreIndicesNums, 0);
+    EXPECT_EQ(td.frontCoreIndicesNums * td.frontCoreNums + td.tailCoreIndicesNums, 1281);
 }
 
 TEST(IndexPutTiling, RowIdx_2D_SliceSize) {
