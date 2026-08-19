@@ -14,13 +14,12 @@
  * \file selu_grad.h
  * \brief SeluGrad 算子 Kernel 类定义（arch35 架构）
  *
- * 全 dtype × 2 SCH_MODE = 12 TilingKey。
+ * 全 dtype × 1 SCH_MODE = 6 个编译实例。
  *
- * 设计：计算逻辑封装为两个 "Kit"，搬运/切分逻辑封装为两个驱动类，二者组合：
+ * 设计：计算逻辑封装为两个 "Kit"，搬运/切分逻辑封装为连续 OneDim 驱动类：
  *   - SeluGradDirectKit<T>  : float/half/bfloat16 原 dtype 直算
  *   - SeluGradTransitKit<T> : int8/uint8 在 FP16 计算，int32 在 FP32 计算
  *   - SeluGradOneDim<T, Kit>    : 连续分块搬运 + 多核切分
- *   - SeluGradBroadcast<T, Kit> : 多维 stride 偏移 + 内维分块逐行搬运
  *
  * 公式：
  *   y = SCALE * gradients                            if outputs >= 0
@@ -48,7 +47,7 @@ template <typename T>
 constexpr bool kIntegerTransit = std::is_same_v<T, int32_t> || std::is_same_v<T, int8_t> || std::is_same_v<T, uint8_t>;
 
 // ============================================================================
-// 公共自由函数：搬运参数 / 计算核 / Cast / 广播偏移
+// 公共自由函数：搬运参数 / 计算核 / Cast
 // ============================================================================
 
 template <typename T>
@@ -92,58 +91,6 @@ __aicore__ inline void SeluGradSelectTfNative(const LocalTensor<T>& y, const Loc
     Select(y, selMask, branchB, branchA, SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
 }
 
-// 广播路径：flatIdx → multiIdx 分解
-__aicore__ inline void FlatIdxToMultiIdx(int64_t flatIdx, int32_t shapeLen, const int64_t* dims, int64_t* multiIdx)
-{
-    for (int32_t d = shapeLen - 1; d >= 0; d--) {
-        if (dims[d] > 0) {
-            multiIdx[d] = flatIdx % dims[d];
-            flatIdx = flatIdx / dims[d];
-        } else {
-            multiIdx[d] = 0;
-        }
-    }
-}
-
-__aicore__ inline int64_t ComputeStrideOffset(int32_t shapeLen, const int64_t* multiIdx, const int64_t* strides)
-{
-    int64_t offset = 0;
-    for (int32_t d = 0; d < shapeLen; d++) {
-        offset += multiIdx[d] * strides[d];
-    }
-    return offset;
-}
-
-// 广播行的 GM 偏移与本块元素数（chunkOffset 已折入三个偏移）
-struct RowGeom {
-    int64_t gradOffset;
-    int64_t outOffset;
-    int64_t yOffset;
-    int64_t count;
-};
-
-__aicore__ inline RowGeom ComputeRowGeom(int64_t rowIdx, int32_t chunkIdx, int64_t innerSize, int32_t shapeLen,
-                                         int64_t innerChunkSize, const int64_t* outputDims, const int64_t* gradStrides,
-                                         const int64_t* outStrides)
-{
-    int64_t flatIdx = rowIdx * innerSize;
-    int64_t multiIdx[SELU_GRAD_MAX_DIM];
-    FlatIdxToMultiIdx(flatIdx, shapeLen, outputDims, multiIdx);
-
-    int64_t chunkOffset = (int64_t)chunkIdx * innerChunkSize;
-    int64_t count = innerChunkSize;
-    if (chunkOffset + count > innerSize) {
-        count = innerSize - chunkOffset;
-    }
-
-    RowGeom geom;
-    geom.gradOffset = ComputeStrideOffset(shapeLen, multiIdx, gradStrides) + chunkOffset;
-    geom.outOffset = ComputeStrideOffset(shapeLen, multiIdx, outStrides) + chunkOffset;
-    geom.yOffset = rowIdx * innerSize + chunkOffset;
-    geom.count = count;
-    return geom;
-}
-
 // ============================================================================
 // 计算 Kit：封装计算所需缓冲与一次 (grad, out) -> y 的计算
 // ============================================================================
@@ -184,7 +131,7 @@ struct SeluGradDirectKit {
     }
 };
 
-// 整数中转 Kit：按对应浮点精度计算，并使用 CAST_RINT 回铸原 dtype。
+// 整数中转 Kit：按对应浮点精度计算，并使用 CAST_TRUNC 向零截断回铸原 dtype。
 template <typename T>
 struct SeluGradTransitKit {
     using ComputeT = std::conditional_t<std::is_same_v<T, int32_t>, float, half>;
@@ -216,12 +163,12 @@ struct SeluGradTransitKit {
         Cast(grad, gradLocal, RoundMode::CAST_NONE, n);
         Cast(out, outLocal, RoundMode::CAST_NONE, n);
         SeluGradSelectTfNative<ComputeT>(y, grad, out, branchA, branchB, tmp, selMask, n);
-        Cast(yLocal, y, RoundMode::CAST_RINT, n);
+        Cast(yLocal, y, RoundMode::CAST_TRUNC, n);
     }
 };
 
 // ============================================================================
-// 驱动类：连续分块搬运（OneDim） / 多维广播逐行搬运（Broadcast）
+// 驱动类：连续分块搬运（OneDim）
 // ============================================================================
 
 template <typename T, typename Kit>
@@ -302,122 +249,9 @@ private:
     Kit kit_;
 };
 
-template <typename T, typename Kit>
-class SeluGradBroadcast {
-public:
-    __aicore__ inline void Init(GM_ADDR gradients, GM_ADDR outputs, GM_ADDR y, const SeluGradTilingData* tilingData)
-    {
-        totalElements_ = tilingData->totalElements;
-        if (totalElements_ == 0) {
-            return;
-        }
-        innerSize_ = tilingData->innerSize;
-        totalRows_ = tilingData->totalRows;
-        shapeLen_ = tilingData->shapeLen;
-        blockRows_ = tilingData->blockFormer;
-        innerChunkSize_ = tilingData->innerChunkSize;
-        numInnerChunks_ = tilingData->numInnerChunks;
-
-        for (int32_t d = 0; d < shapeLen_; d++) {
-            outputDims_[d] = tilingData->outputDims[d];
-            gradStrides_[d] = tilingData->gradStrides[d];
-            outStrides_[d] = tilingData->outStrides[d];
-        }
-
-        int64_t totalItems = totalRows_ * numInnerChunks_;
-        startItem_ = (int64_t)AscendC::GetBlockIdx() * blockRows_;
-        endItem_ = startItem_ + blockRows_;
-        if (endItem_ > totalItems) {
-            endItem_ = totalItems;
-        }
-
-        gradBase_ = (__gm__ T*)gradients;
-        outBase_ = (__gm__ T*)outputs;
-        yBase_ = (__gm__ T*)y;
-
-        pipe.InitBuffer(gradQueue, 1, innerChunkSize_ * sizeof(T));
-        pipe.InitBuffer(outQueue, 1, innerChunkSize_ * sizeof(T));
-        pipe.InitBuffer(yQueue, 1, innerChunkSize_ * sizeof(T));
-        kit_.InitBufs(pipe, innerChunkSize_);
-    }
-
-    __aicore__ inline void Process()
-    {
-        if (totalElements_ == 0) {
-            return;
-        }
-        for (int64_t item = startItem_; item < endItem_; item++) {
-            ProcessRow(item / numInnerChunks_, static_cast<int32_t>(item % numInnerChunks_));
-        }
-    }
-
-private:
-    __aicore__ inline void ProcessRow(int64_t rowIdx, int32_t chunkIdx)
-    {
-        RowGeom geom = ComputeRowGeom(rowIdx, chunkIdx, innerSize_, shapeLen_, innerChunkSize_, outputDims_,
-                                      gradStrides_, outStrides_);
-        gradGM.SetGlobalBuffer(gradBase_ + geom.gradOffset, geom.count);
-        outGM.SetGlobalBuffer(outBase_ + geom.outOffset, geom.count);
-        yGM.SetGlobalBuffer(yBase_ + geom.yOffset, geom.count);
-
-        // CopyIn
-        LocalTensor<T> gradLocal = gradQueue.template AllocTensor<T>();
-        LocalTensor<T> outLocal = outQueue.template AllocTensor<T>();
-        DataCopyParams copyParams = MakeCopyParams<T>(geom.count);
-        DataCopyPad(gradLocal, gradGM, copyParams, {false, 0, 0, 0});
-        DataCopyPad(outLocal, outGM, copyParams, {false, 0, 0, 0});
-        gradQueue.EnQue(gradLocal);
-        outQueue.EnQue(outLocal);
-
-        // Compute
-        gradLocal = gradQueue.template DeQue<T>();
-        outLocal = outQueue.template DeQue<T>();
-        LocalTensor<T> yLocal = yQueue.template AllocTensor<T>();
-        kit_.Compute(gradLocal, outLocal, yLocal, geom.count);
-        yQueue.template EnQue<T>(yLocal);
-        gradQueue.FreeTensor(gradLocal);
-        outQueue.FreeTensor(outLocal);
-
-        // CopyOut
-        yLocal = yQueue.template DeQue<T>();
-        DataCopyPad(yGM, yLocal, MakeCopyParams<T>(geom.count));
-        yQueue.FreeTensor(yLocal);
-    }
-
-    TPipe pipe;
-    TQue<QuePosition::VECIN, 1> gradQueue, outQueue;
-    TQue<QuePosition::VECOUT, 1> yQueue;
-    GlobalTensor<T> gradGM, outGM, yGM;
-
-    int64_t totalElements_ = 0;
-    int64_t innerSize_ = 0;
-    int64_t totalRows_ = 0;
-    int64_t blockRows_ = 0;
-    int32_t shapeLen_ = 0;
-    int64_t innerChunkSize_ = 0;
-    int32_t numInnerChunks_ = 0;
-
-    int64_t outputDims_[SELU_GRAD_MAX_DIM];
-    int64_t gradStrides_[SELU_GRAD_MAX_DIM];
-    int64_t outStrides_[SELU_GRAD_MAX_DIM];
-
-    int64_t startItem_ = 0;
-    int64_t endItem_ = 0;
-
-    __gm__ T* gradBase_;
-    __gm__ T* outBase_;
-    __gm__ T* yBase_;
-
-    Kit kit_;
-};
-
 // dtype 调度别名：float/half/bfloat16 走 Direct，整数按对应计算精度走 Transit。
 template <typename T>
 using SeluGradOneDimOp = SeluGradOneDim<
-    T, std::conditional_t<kIntegerTransit<T>, SeluGradTransitKit<T>, SeluGradDirectKit<T>>>;
-
-template <typename T>
-using SeluGradBroadcastOp = SeluGradBroadcast<
     T, std::conditional_t<kIntegerTransit<T>, SeluGradTransitKit<T>, SeluGradDirectKit<T>>>;
 
 } // namespace NsSeluGrad
