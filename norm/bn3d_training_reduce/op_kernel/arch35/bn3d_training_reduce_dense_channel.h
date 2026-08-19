@@ -562,6 +562,12 @@ private:
 
             ReduceSum(vSum, accSum, pregFull);
             ReduceSum(vSquare, accSq, pregFull);
+            // 补偿量先横向归约再扣除，口径与 FinalizeChannel 完全一致（理由见那里）。
+            // y / t 在循环结束后已无用，直接复用以免增加寄存器压力。
+            ReduceSum(y, cSum, pregFull);
+            ReduceSum(t, cSq, pregFull);
+            Sub(vSum, vSum, y, pregFull);
+            Sub(vSquare, vSquare, t, pregFull);
             StoreOneFp32(sumUb, vSum, pregOne, slot);
             StoreOneFp32(squareSumUb, vSquare, pregOne, slot);
         }
@@ -628,6 +634,8 @@ private:
         }
         const uint16_t passes = foldPasses_;
         uint16_t half = static_cast<uint16_t>(numAccSlots_);
+        // 补偿区相对累加器区的固定偏移（槽数不随折叠变化，故 base 是常量）。
+        const uint64_t compBase = static_cast<uint64_t>(numAccSlots_) * ACC_SLOT_NUM * VL_FP32;
         __VEC_SCOPE__
         {
             RegTensor<float> lhsSum;
@@ -650,6 +658,20 @@ private:
                     DataCopy<float, LoadDist::DIST_NORM>(rhsSq, accUb + hi + VL_FP32);
                     Add(lhsSq, lhsSq, rhsSq, pregFull);
                     DataCopy<float, StoreDist::DIST_NORM>(accUb + lo + VL_FP32, lhsSq, pregFull);
+
+                    // ★补偿区同步折叠★ 收尾要用 Σacc - Σc，各槽的补偿量必须一并归并到槽 0，
+                    // 否则只有槽 0 的补偿被计入，其余 S-1 个槽的丢失位直接作废。
+                    // 补偿量彼此量级相近（都是各自累加器的末位丢失），朴素相加即可，
+                    // 不必再套一层 Kahan。
+                    DataCopy<float, LoadDist::DIST_NORM>(lhsSum, accUb + compBase + lo);
+                    DataCopy<float, LoadDist::DIST_NORM>(rhsSum, accUb + compBase + hi);
+                    Add(lhsSum, lhsSum, rhsSum, pregFull);
+                    DataCopy<float, StoreDist::DIST_NORM>(accUb + compBase + lo, lhsSum, pregFull);
+
+                    DataCopy<float, LoadDist::DIST_NORM>(lhsSq, accUb + compBase + lo + VL_FP32);
+                    DataCopy<float, LoadDist::DIST_NORM>(rhsSq, accUb + compBase + hi + VL_FP32);
+                    Add(lhsSq, lhsSq, rhsSq, pregFull);
+                    DataCopy<float, StoreDist::DIST_NORM>(accUb + compBase + lo + VL_FP32, lhsSq, pregFull);
                 }
                 // 本趟的 store 必须先于下一趟的 load 生效。
                 LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
@@ -658,15 +680,27 @@ private:
     }
 
     // 整个通道累加完毕后才做的唯一一次水平归约。
+    //
+    // ★补偿量必须先横向归约再扣除，不能逐 lane 扣★
+    // Kahan 结束时 acc 里少掉的部分记在 c 里，更准的和是 acc - c。但逐 lane 做
+    // acc_i - c_i 是错的：c_i 的量级恰好就是 ulp(acc_i)，fp32 下这个减法只能把结果
+    // 挪 0 或 1 个格点，c_i 的大部分信息在舍入里没了（实测见 02_design.md §4.8.4，
+    // 那次"逐 lane 扣"的尝试全量通过率 91.50% -> 86.00%，被回退）。
+    // 先把 64 个 c_i 横向归约：它们彼此量级相近，求和几乎无损，得到的总补偿 C 是
+    // 最终结果尺度上的有效修正量（~1 ulp(S)），再做一次 S - C 即可。
     __aicore__ inline void FinalizeChannel(__local_mem__ float* accUb, __local_mem__ float* sumUb,
                                            __local_mem__ float* squareSumUb, uint32_t slot)
     {
+        // 补偿区槽 0（FoldAccSlots 已把各槽补偿归并到此）。
+        __local_mem__ float* compUb = CompSlot(accUb, 0);
         __VEC_SCOPE__
         {
             RegTensor<float> accSum;
             RegTensor<float> accSq;
             RegTensor<float> vSum;
             RegTensor<float> vSquare;
+            RegTensor<float> vCompSum;
+            RegTensor<float> vCompSq;
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
 
@@ -674,6 +708,16 @@ private:
             DataCopy<float, LoadDist::DIST_NORM>(accSq, accUb + VL_FP32);
             ReduceSum(vSum, accSum, pregFull);
             ReduceSum(vSquare, accSq, pregFull);
+
+            DataCopy<float, LoadDist::DIST_NORM>(accSum, compUb);
+            DataCopy<float, LoadDist::DIST_NORM>(accSq, compUb + VL_FP32);
+            ReduceSum(vCompSum, accSum, pregFull);
+            ReduceSum(vCompSq, accSq, pregFull);
+
+            // 非有限值下 SanitizeComp 已把 c 置 0，此处减 0，inf/nan 传播契约不变。
+            Sub(vSum, vSum, vCompSum, pregFull);
+            Sub(vSquare, vSquare, vCompSq, pregFull);
+
             StoreOneFp32(sumUb, vSum, pregOne, slot);
             StoreOneFp32(squareSumUb, vSquare, pregOne, slot);
         }
@@ -688,12 +732,16 @@ private:
         // __VEC_SCOPE__ 内的循环归纳变量必须是 uint16_t，folds 因此也取 uint16_t。
         const uint16_t folds = static_cast<uint16_t>(VL_FP32 / c0); // numC0 整除 VL_FP32 由 Host 保证
         const uint32_t dstOffset = slot * c0;
+        // 补偿区槽 0（FoldAccSlots 已把各槽补偿归并到此）。
+        __local_mem__ float* compUb = CompSlot(accUb, 0);
         __VEC_SCOPE__
         {
             RegTensor<float> accSum;
             RegTensor<float> accSq;
             RegTensor<float> partSum;
             RegTensor<float> partSq;
+            RegTensor<float> compSum;
+            RegTensor<float> compSq;
             // 取前 c0 个 lane 的掩码。UpdateMask 按引用消耗 width，此处只取一次。
             uint32_t width = c0;
             MaskReg pregC0 = UpdateMask<float>(width);
@@ -709,6 +757,19 @@ private:
                 DataCopy<float, LoadDist::DIST_NORM>(partSq, accUb + VL_FP32 + foldOffset);
                 Add(accSq, accSq, partSq, pregC0);
             }
+            // 补偿量按同一套 C0 折叠（lane L 对应 c0 = L % numC0 的映射对 acc 与 c 一致），
+            // 折完再逐 c0 位置扣除。口径与 FinalizeChannel 相同：先归约、后扣除。
+            DataCopy<float, LoadDist::DIST_NORM>(compSum, compUb);
+            DataCopy<float, LoadDist::DIST_NORM>(compSq, compUb + VL_FP32);
+            for (uint16_t k = 1; k < folds; ++k) {
+                const uint32_t foldOffset = static_cast<uint32_t>(k) * c0;
+                DataCopy<float, LoadDist::DIST_NORM>(partSum, compUb + foldOffset);
+                Add(compSum, compSum, partSum, pregC0);
+                DataCopy<float, LoadDist::DIST_NORM>(partSq, compUb + VL_FP32 + foldOffset);
+                Add(compSq, compSq, partSq, pregC0);
+            }
+            Sub(accSum, accSum, compSum, pregC0);
+            Sub(accSq, accSq, compSq, pregC0);
             DataCopy<float, StoreDist::DIST_NORM>(sumUb + dstOffset, accSum, pregC0);
             DataCopy<float, StoreDist::DIST_NORM>(squareSumUb + dstOffset, accSq, pregC0);
         }
