@@ -130,7 +130,7 @@ ge::graphStatus UnsortedSegmentSumSortSimtTiling::CalcTiling()
 
 uint64_t UnsortedSegmentSumSortSimtTiling::GetTilingKey() const
 {
-    uint64_t tilingKey = GET_TPL_TILING_KEY(USS_TEMPLATE_SORT_SIMT, USS_CAST_NONE);
+    uint64_t tilingKey = GET_TPL_TILING_KEY(USS_TEMPLATE_SORT_SIMT, indicesCastMode_);
     return tilingKey;
 }
 

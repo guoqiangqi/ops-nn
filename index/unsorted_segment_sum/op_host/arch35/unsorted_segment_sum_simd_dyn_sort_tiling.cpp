@@ -46,7 +46,7 @@ bool UnsortedSegmentSumSimdDynSortTiling::IsCapable()
 
 uint64_t UnsortedSegmentSumSimdDynSortTiling::GetTilingKey() const
 {
-    uint64_t tilingKey = GET_TPL_TILING_KEY(USS_TEMPLATE_SIMD_DYN_SORT, USS_CAST_NONE);
+    uint64_t tilingKey = GET_TPL_TILING_KEY(USS_TEMPLATE_SIMD_DYN_SORT, indicesCastMode_);
     return tilingKey;
 }
 
