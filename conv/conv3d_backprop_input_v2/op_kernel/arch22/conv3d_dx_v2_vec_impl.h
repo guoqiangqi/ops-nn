@@ -122,6 +122,14 @@ private:
         return gradOutW <= 0xFFFFULL;
     }
 
+    template <HardEvent E>
+    __aicore__ inline void SyncEvent()
+    {
+        event_t evt = static_cast<event_t>(pipe.FetchEventID(E));
+        SetFlag<E>(evt);
+        WaitFlag<E>(evt);
+    }
+
     __aicore__ inline void ComputeRowVec(uint64_t r)
     {
         uint64_t rest = r;
@@ -176,9 +184,8 @@ private:
                         const uint64_t goRowBase = goPlaneBase + static_cast<uint64_t>(ho) * gradOutW;
 
                         Duplicate(expandRow, static_cast<T>(0), alignedExpandW);
-                        // 全流水栅栏：等 Duplicate(V) 写完，同时等上一 dh 的标量读取全部完成，
-                        // 之后 DataCopyPad(MTE2) 才能覆写 expandRow。
-                        PipeBarrier<PIPE_ALL>();
+                        // V 写 expandRow 完成后，MTE2 DataCopyPad 才能覆写。
+                        SyncEvent<HardEvent::V_MTE2>();
 
                         // 原始行整体载入 expandRow[0]：UB 基址天然 32B 对齐，
                         // stride/pad 的错位映射在下方 dw/wi 内层用标量索引完成。
@@ -187,7 +194,7 @@ private:
                         DataCopyPad<T>(expandRow, gradOutputGm[goRowBase], expandParams, expandPad);
 
                         // expandRow 的消费者是标量 GetValue，必须等 MTE2 写完成。
-                        PipeBarrier<PIPE_ALL>();
+                        SyncEvent<HardEvent::MTE2_S>();
 
                         for (uint32_t dw = 0; dw < dilatedWk; dw++) {
                             const float wv = static_cast<float>(
@@ -196,7 +203,7 @@ private:
 
                             Duplicate(prod, 0.0f, alignedWi);
                             // 标量 SetValue 写 prod 前，先等向量 Duplicate 完成。
-                            PipeBarrier<PIPE_ALL>();
+                            SyncEvent<HardEvent::V_S>();
 
                             for (uint32_t wi = 0; wi < gradInW; wi++) {
                                 const int32_t woRaw = static_cast<int32_t>(dw + wi) - padLDx;
@@ -208,7 +215,7 @@ private:
                             }
 
                             // 标量 SetValue 写完后，向量 Muls/Add 才能读 prod。
-                            PipeBarrier<PIPE_ALL>();
+                            SyncEvent<HardEvent::S_V>();
 
                             Muls(prod, prod, wv, alignedWi);
                             Add(rowAcc, rowAcc, prod, alignedWi);
@@ -220,8 +227,8 @@ private:
 
         // FP32 累加结果转回 FP16，再整体写回 GM
         Cast(outH, rowAcc, RoundMode::CAST_RINT, alignedWi);
-        // 等 Cast 写完 outH，MTE3 DataCopy 和标量尾块才能读 outH。
-        PipeBarrier<PIPE_ALL>();
+        // 等 Cast 写完 outH，MTE3 DataCopy 才能读 outH。
+        SyncEvent<HardEvent::V_MTE3>();
 
         const uint32_t alignedOutElems = (gradInW / dataPerBlock) * dataPerBlock;
         if (alignedOutElems != 0) {
@@ -229,13 +236,14 @@ private:
             DataCopyParams outParams(1, alignedOutBlocks, 0, 0);
             DataCopy(gradInputGm[rowBase], outH, outParams);
         }
-        // 尾块用标量回写（pipe_barrier 已保证 Cast 完成）。
+        // 等 Cast 写完 outH，标量尾块才能读 outH。
+        SyncEvent<HardEvent::V_S>();
         for (uint32_t wi = alignedOutElems; wi < gradInW; wi++) {
             gradInputGm.SetValue(rowBase + wi, outH.GetValue(wi));
         }
 
-        // 等 GM 回写完成，避免下一行写 UB 与本次回写乱序。
-        PipeBarrier<PIPE_ALL>();
+        // 等本次 DataCopy 读完 outH，下一行的 Cast 才能覆写 outH。
+        SyncEvent<HardEvent::MTE3_V>();
     }
 
     __aicore__ inline void ComputeRowScalar(uint64_t r)
