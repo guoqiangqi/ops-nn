@@ -32,14 +32,7 @@ if [[ "${task_name}" =~ x86_compile_ubuntu24 ]] && [ -f "build_out/"*.run ] && [
 else
     echo "api-check=continue" >> "${ATOMGIT_OUTPUT}"
 fi
-non_skip_count=$(grep -vE '(\.md$|^tests/)' "${WORKSPACE}/pr_filelist.txt" | grep -cv '^$')
-if [ "${non_skip_count}" -eq 0 ]; then
-    echo "pr_filelist.txt only contains .md or tests/ files, skip build"
-    mkdir -p build_out
-    touch build_out/skip_build.run
-    touch single.tar.gz
-    exit 0
-fi
+
 if [[ "${task_name}" == compile_single* ]]; then
     echo "buildout_package=single.tar.gz" >> $ATOMGIT_OUTPUT
 else
