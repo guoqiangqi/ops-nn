@@ -59,8 +59,6 @@ const uint64_t OPTIONAL_INPUT_DIM_MIN_VALUE = 1;
 const uint64_t OPTIONAL_INPUT_DIM_MAX_VALUE = 2;
 const int ANTIQUANT_GROUP_SIZE_MIN_VALUE = 32;
 const uint64_t INT4_NUMS_IN_INT32 = 8;
-const uint64_t NZ_C0_16_STORAGE_DIM = 4;  // NZ_C0_16 分形 storage 维度 [N/16, K/16, 16, 16]
-const int64_t NZ_FRACTAL_BLOCK_SIZE = 16; // NZ 分形块边长
 const int64_t M_K_N_MAX_VALUE = 65535;
 const int64_t MAX_MK_VALUE = 512000000;
 const int64_t SECOND_LAST_DIM = 2;
@@ -1549,34 +1547,16 @@ static aclnnStatus TensorPreProcess(TupleTensor mandatoryTensors, TupleTensor op
         (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 &&
          weight->GetDataType() == DataType::DT_FLOAT)) {
         CHECK_RET(PackedWeightPreProcess(weight, tensorWeight, executor) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
-    } else if (Is4BitCompactWeightDtype(weight) && op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 &&
-               (weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ_C0_16 || // eager：2D 逻辑视图 + NZ_C0_16
-                (weight->GetStorageFormat() == Format::FORMAT_ND &&              // 图模式动态 hybrid 回退：
-                 weight->GetViewShape().GetDimNum() == NZ_C0_16_STORAGE_DIM &&   // 分形 storage 被 ConvertMmType
-                 weight->GetViewShape().GetDim(NZ_C0_16_STORAGE_DIM - 2) ==      // 当 view 且 format 标成 ND
-                     static_cast<int64_t>(NZ_FRACTAL_BLOCK_SIZE) &&
-                 weight->GetViewShape().GetDim(NZ_C0_16_STORAGE_DIM - 1) ==
-                     static_cast<int64_t>(NZ_FRACTAL_BLOCK_SIZE)))) {
-        // eager 路径 view 已是 2D 逻辑形状 [K,N]（op-plugin ConvertType 产出），直接使用；
-        // 图模式动态回退的 view 是 4D 分形 [N/16,K/16,16,16]，需重建逻辑 2D 视图，
-        // 否则后续 2D 维度/shape 校验不过。
-        // 注：重建按分形块数×16 还原，要求 K/N 为 16 的倍数（NZ 分形存储本身的要求）。
-        bool viewIsFractalStorage = weight->GetViewShape().GetDimNum() == NZ_C0_16_STORAGE_DIM && // 4D
-                                    weight->GetStorageShape().GetDimNum() == NZ_C0_16_STORAGE_DIM;
-        op::Shape logicalViewShape = weight->GetViewShape();
-        op::Strides logicalStrides = weight->GetViewStrides();
-        if (viewIsFractalStorage) {
-            const auto& storageShape = weight->GetStorageShape();
-            int64_t nLogical = storageShape.GetDim(0) * NZ_FRACTAL_BLOCK_SIZE;
-            int64_t kLogical = storageShape.GetDim(1) * NZ_FRACTAL_BLOCK_SIZE;
-            logicalViewShape = {kLogical, nLogical};
-            logicalStrides = {nLogical, 1};
-        }
-        auto weightTemp = executor->CreateView(weight, logicalViewShape, weight->GetViewOffset());
+    } else if (Is4BitCompactWeightDtype(weight) && weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ_C0_16 &&
+               op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+        auto weightTemp = executor->CreateView(weight, weight->GetViewShape(), weight->GetViewOffset());
         CHECK_RET(weightTemp != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        weightTemp->SetViewStrides(logicalStrides);
+        // 对于 NZ 格式，view strides 应该反映物理内存布局
+        // NZ 的物理布局是 [N/16, K/16, 16, 16]，所以 strides 应该基于这个布局计算
+        // 但这里我们保持原始的 view strides，因为 kernel 会根据 storage shape 来访问内存
+        weightTemp->SetViewStrides(weight->GetViewStrides());
         weightTemp->SetStorageShape(weight->GetStorageShape());
-        weightTemp->SetOriginalShape(logicalViewShape);
+        weightTemp->SetOriginalShape(weight->GetViewShape());
         weightTemp->SetStorageFormat(Format::FORMAT_FRACTAL_NZ);
         tensorWeight = weightTemp;
     } else if (weight->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ &&
