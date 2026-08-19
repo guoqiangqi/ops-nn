@@ -16,7 +16,7 @@
 #include "index/common/op_api/index_put.h"
 #include "index_put_v2.h"
 #include "acl/acl_rt.h"
-#include "index/linear_index_v2/op_host/op_api/linear_index_v2.h"
+#include "index/linear_index_v2/op_api/linear_index_v2.h"
 #include "index/common/op_api/index_put_with_sort_v2.h"
 #include "index/common/op_api/index_put_with_sort.h"
 #include "index/index_check/op_api/index_check.h"
@@ -1110,7 +1110,7 @@ static const aclTensor* IndexPutProcessArch3510(aclTensor* selfRef, const aclTen
             indexPutOpOut = IndexPutV2Process(selfCast, valuesCast, indices, accumulate, masks,
                                               selfRef->GetViewShape().GetDimNum(), isNonContiguous, allDefinedIndices,
                                               executor);
-        } else if (deterministicValue == 1 && !useSortedV2Opt) {
+        } else if (deterministicValue >= 1 && !useSortedV2Opt) {
             OP_LOGD("Enter Deterministic Process");
             indexPutOpOut = SortedIndexPutProcess(selfCast, valuesCast, indices, accumulate, masks,
                                                   selfRef->GetViewShape().GetDimNum(), executor);

@@ -120,6 +120,77 @@ def rng_for(cid):
     return random.Random(int(hashlib.md5(cid.encode()).hexdigest(), 16) % (2**32))
 
 
+def add_seeds_and_ndhwc_mirror(rows):
+    """给每例补 batch_seed，并追加 NDHWC 镜像子集。
+
+    batch_seed：TTK 的 --seed 只在用例集带该列时才生效；没有它则每次跑批输入都是新随机数，
+    全过不可复现、失败例也无法原样重放。
+
+    NDHWC 镜像：A2(910B) 权威 ini 声明的 format 只有 NDHWC，本体用例却是 ND，等于只覆盖了
+    arch35 放宽出来的面。按 key x dtype 分层、每层按规模均匀取 1/4 做 NDHWC 镜像，让 A2 的
+    本来面也进泛化。format 只是标签，数据排布一致，故不必整套翻倍。
+    """
+    import csv as _csv
+    import ast as _ast
+    import io as _io
+    import collections as _collections
+    import re as _re
+
+    reader = _csv.DictReader(_io.StringIO("\n".join(rows)))
+    cases = list(reader)
+    cols = list(reader.fieldnames) + ["batch_seed"]
+
+    for idx, case in enumerate(cases):
+        case["batch_seed"] = str(100000 + idx)
+
+    def _key(case):
+        return _re.search(r"_(k\d+)_", case["testcase_name"]).group(1)
+
+    def _dtype(case):
+        return "f32" if "float32" in case["input_dtypes"] else "f16"
+
+    def _size(case):
+        total = 1
+        for dim in _ast.literal_eval(case["input_shapes"])[0]:
+            total *= dim
+        return total
+
+    groups = _collections.defaultdict(list)
+    for case in cases:
+        groups[(_key(case), _dtype(case))].append(case)
+
+    mirror = []
+    for _, lst in sorted(groups.items()):
+        lst.sort(key=_size)
+        want = max(1, len(lst) // 4)
+        picks = (
+            [round(i * (len(lst) - 1) / (want - 1)) for i in range(want)]
+            if want > 1
+            else [0]
+        )
+        for j in sorted(set(picks)):
+            m = dict(lst[j])
+            m["testcase_name"] = lst[j]["testcase_name"].replace(
+                "ing_", "ing_ndhwc_", 1
+            )
+            for col in (
+                "input_formats",
+                "output_formats",
+                "input_ori_formats",
+                "output_ori_formats",
+            ):
+                m[col] = m[col].replace("'ND'", "'NDHWC'")
+            m["remark"] = (m.get("remark", "") + " |NDHWC镜像").strip()
+            m["batch_seed"] = str(200000 + len(mirror))
+            mirror.append(m)
+
+    buf = _io.StringIO()
+    writer = _csv.DictWriter(buf, fieldnames=cols, lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(cases + mirror)
+    return buf.getvalue().rstrip("\n").split("\n")
+
+
 def build_row(name, dt, n, d, h, w, c, remark):
     x_shape = t([n, d, h, w, c])
     var_shape = t([n, 1, 1, 1, c])
@@ -219,7 +290,17 @@ def name_of(cid, key, dt, n, d, h, w, c):
 
 
 def main():
-    out = sys.argv[1] if len(sys.argv) > 1 else "generalization.csv"
+    out = (
+        sys.argv[1]
+        if len(sys.argv) > 1
+        else os.path.join(
+            os.path.dirname(os.path.abspath(__file__)),
+            "..",
+            "st",
+            "arch35",
+            "ttk_kernel_instance_norm_grad_generalization.csv",
+        )
+    )
     rows = [HDR]
     dist = {101: 0, 102: 0, 301: 0, 302: 0, 500: 0}
 
@@ -331,7 +412,11 @@ def main():
             )
             dist[key] += 1
 
-    # ---------- 3) empty-tensor cases -> key 500 (N=0, golden-safe) ----------
+    # ---------- 3) empty-tensor cases -> key 500 ----------
+    # 逐轴枚举:N / D / H / W / C 每一轴单独为 0,外加多轴同时为 0。
+    # empty tiling 的 IsCapable() 恒真,任意轴为 0 都落 key 500,所以覆盖面必须逐轴而不是只测 N。
+    # (曾经只造 N=0,理由是 golden 的 2.0/m 在 spatial 为 0 时除零;golden 已加 m==0 守卫,
+    #  空集求和=0 与内核 empty 分支语义一致,spatial 零轴现在可验。)
     eidx = 0
     for dt in ("float32", "float16"):
         for c in C_EMPTY:
@@ -343,6 +428,36 @@ def main():
                     build_row(name, dt, 0, d, h, w, c, "key500_empty_%s_N0" % DT[dt][4])
                 )
                 dist[500] += 1
+    # 逐轴:D=0 / H=0 / W=0 / C=0,以及 N&W 双零
+    AXIS_EMPTY = (
+        ("D0", (2, 0, 3, 4, 16)),
+        ("H0", (2, 3, 0, 4, 16)),
+        ("W0", (2, 3, 4, 0, 16)),
+        ("C0", (2, 1, 2, 2, 0)),
+        ("N0W0", (0, 1, 2, 0, 16)),
+    )
+    for dt in ("float32", "float16"):
+        for tag, (n, d, h, w, c) in AXIS_EMPTY:
+            cid = "ing_empty_%04d" % eidx
+            eidx += 1
+            name = "%s_k500_%s_%s_N%d_D%d_H%d_W%d_C%d" % (
+                cid,
+                DT[dt][4],
+                tag,
+                n,
+                d,
+                h,
+                w,
+                c,
+            )
+            rows.append(
+                build_row(
+                    name, dt, n, d, h, w, c, "key500_empty_%s_%s" % (DT[dt][4], tag)
+                )
+            )
+            dist[500] += 1
+
+    rows = add_seeds_and_ndhwc_mirror(rows)
 
     out_dir = os.path.dirname(os.path.abspath(out))
     if out_dir and not os.path.isdir(out_dir):
