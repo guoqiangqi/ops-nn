@@ -96,6 +96,41 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     UpdateGlobalAddr(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, workspace);
     mm_.SetSubBlockIdx();
     mm_.Init(&tiling_->matmulTiling);
+    if (blockIdx_ == 0) {
+        const auto& mt = tiling_->matmulTiling;
+        AscendC::printf("ASWTilingData: hasBias=%u mTailTile=%u nTailTile=%u l2CacheDisable=%u shiftValue=%u "
+                        "reserved1=%u\n",
+                        tiling_->hasBias, tiling_->mTailTile, tiling_->nTailTile,
+                        static_cast<uint32_t>(tiling_->l2CacheDisable), tiling_->shiftValue, tiling_->reserved1);
+        AscendC::printf("matmulTiling: usedCoreNum=%d M=%d N=%d Ka=%d Kb=%d singleCoreM=%d singleCoreN=%d "
+                        "singleCoreK=%d baseM=%d baseN=%d baseK=%d depthA1=%d depthB1=%d stepM=%d stepN=%d "
+                        "isBias=%d\n",
+                        mt.usedCoreNum, mt.M, mt.N, mt.Ka, mt.Kb, mt.singleCoreM, mt.singleCoreN, mt.singleCoreK,
+                        mt.baseM, mt.baseN, mt.baseK, mt.depthA1, mt.depthB1, mt.stepM, mt.stepN, mt.isBias);
+        AscendC::printf("matmulTiling: transLength=%d iterateOrder=%d shareMode=%d shareL1Size=%d shareL0CSize=%d "
+                        "shareUbSize=%d batchM=%d batchN=%d singleBatchM=%d singleBatchN=%d stepKa=%d stepKb=%d "
+                        "depthAL1CacheUB=%d depthBL1CacheUB=%d dbL0A=%d dbL0B=%d dbL0C=%d\n",
+                        mt.transLength, mt.iterateOrder, mt.shareMode, mt.shareL1Size, mt.shareL0CSize,
+                        mt.shareUbSize, mt.batchM, mt.batchN, mt.singleBatchM, mt.singleBatchN, mt.stepKa, mt.stepKb,
+                        mt.depthAL1CacheUB, mt.depthBL1CacheUB, mt.dbL0A, mt.dbL0B, mt.dbL0C);
+        AscendC::printf("matmulTiling: ALayoutInfoB=%d ALayoutInfoS=%d ALayoutInfoN=%d ALayoutInfoG=%d "
+                        "ALayoutInfoD=%d BLayoutInfoB=%d BLayoutInfoS=%d BLayoutInfoN=%d BLayoutInfoG=%d "
+                        "BLayoutInfoD=%d CLayoutInfoB=%d CLayoutInfoS1=%d CLayoutInfoN=%d CLayoutInfoG=%d "
+                        "CLayoutInfoS2=%d BatchNum=%d mxTypePara=%d\n",
+                        mt.ALayoutInfoB, mt.ALayoutInfoS, mt.ALayoutInfoN, mt.ALayoutInfoG, mt.ALayoutInfoD,
+                        mt.BLayoutInfoB, mt.BLayoutInfoS, mt.BLayoutInfoN, mt.BLayoutInfoG, mt.BLayoutInfoD,
+                        mt.CLayoutInfoB, mt.CLayoutInfoS1, mt.CLayoutInfoN, mt.CLayoutInfoG, mt.CLayoutInfoS2,
+                        mt.BatchNum, mt.mxTypePara);
+        AscendC::printf("params: batchA=%lu batchB=%lu batchC=%lu batchA1=%lu batchA2=%lu batchA3=%lu batchA4=%lu "
+                        "batchB1=%lu batchB2=%lu batchB3=%lu batchB4=%lu batchC1=%lu batchC2=%lu batchC3=%lu "
+                        "batchC4=%lu biasWithBatch=%lu\n",
+                        tiling_->params.batchA, tiling_->params.batchB, tiling_->params.batchC,
+                        tiling_->params.batchA1, tiling_->params.batchA2, tiling_->params.batchA3,
+                        tiling_->params.batchA4, tiling_->params.batchB1, tiling_->params.batchB2,
+                        tiling_->params.batchB3, tiling_->params.batchB4, tiling_->params.batchC1,
+                        tiling_->params.batchC2, tiling_->params.batchC3, tiling_->params.batchC4,
+                        tiling_->params.biasWithBatch);
+    }
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS
