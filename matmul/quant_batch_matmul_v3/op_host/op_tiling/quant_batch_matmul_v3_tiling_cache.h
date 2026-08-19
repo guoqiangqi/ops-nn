@@ -29,7 +29,8 @@ struct QuantBatchMatmulV3BitField {
     uint16_t cFormatNd : 1;
     uint16_t isPerTensor : 1;
     uint16_t isPertoken : 1;
-    uint32_t reserved : 24;
+    uint16_t isScaleNz : 1;
+    uint32_t reserved : 23;
 };
 
 class QuantBatchMatmulV3HashInput {

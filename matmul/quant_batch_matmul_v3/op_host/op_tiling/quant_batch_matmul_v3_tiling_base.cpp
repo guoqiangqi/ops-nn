@@ -788,6 +788,8 @@ void QuantBatchMatmulV3TilingBase::SetFormat()
     inputParams_.aFormat = ge::FORMAT_ND;
     inputParams_.bFormat = ge::FORMAT_ND;
     inputParams_.cFormat = ge::FORMAT_ND;
+    inputParams_.scaleFormat = ge::FORMAT_ND;
+    inputParams_.isScaleNz = false;
     auto x1Desc = context_->GetInputDesc(GetX1Idx());
     if (static_cast<ge::Format>(ge::GetPrimaryFormat(x1Desc->GetStorageFormat())) == ge::Format::FORMAT_FRACTAL_NZ) {
         inputParams_.aFormat = ge::FORMAT_FRACTAL_NZ;
@@ -795,6 +797,11 @@ void QuantBatchMatmulV3TilingBase::SetFormat()
     auto x2Desc = context_->GetInputDesc(GetX2Idx());
     if (static_cast<ge::Format>(ge::GetPrimaryFormat(x2Desc->GetStorageFormat())) == ge::Format::FORMAT_FRACTAL_NZ) {
         inputParams_.bFormat = ge::FORMAT_FRACTAL_NZ;
+    }
+    auto scaleDesc = context_->GetInputDesc(GetScaleIdx());
+    if (static_cast<ge::Format>(ge::GetPrimaryFormat(scaleDesc->GetStorageFormat())) == ge::Format::FORMAT_FRACTAL_NZ) {
+        inputParams_.scaleFormat = ge::FORMAT_FRACTAL_NZ;
+        inputParams_.isScaleNz = true;
     }
 }
 
@@ -963,5 +970,7 @@ void QuantBatchMatmulInfo::Reset()
     aFormat = ge::FORMAT_ND;
     bFormat = ge::FORMAT_ND;
     cFormat = ge::FORMAT_ND;
+    scaleFormat = ge::FORMAT_ND;
+    isScaleNz = false;
 }
 } // namespace optiling

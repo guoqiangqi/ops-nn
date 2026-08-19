@@ -110,6 +110,8 @@ public:
     ge::Format aFormat = ge::FORMAT_ND;
     ge::Format bFormat = ge::FORMAT_ND;
     ge::Format cFormat = ge::FORMAT_ND; // 新增数据成员要修改Reset函数
+    ge::Format scaleFormat = ge::FORMAT_ND;
+    bool isScaleNz = false;
 };
 
 enum class QuantBatchMatmulV3Trans : uint32_t {

@@ -745,7 +745,14 @@ class QuantBatchMatmulV3TestSpec:
             and kwargs.get("scale_dtype") not in ("uint64", "int64")
         ):
             ori_shape = input_ori_shapes[2] if len(input_ori_shapes) > 2 else None
-            deq_scale = nz_to_nd(deq_scale, ori_shape)
+            if deq_scale.dtype.itemsize == 1 and deq_scale.shape[-1] == 2 and deq_scale.shape[-2] == 16:
+                from numpy import swapaxes, reshape, prod
+                n = ori_shape[-3] if transpose_x2 else ori_shape[-2]
+                canonical = swapaxes(deq_scale, -4, -3)
+                canonical = canonical.reshape(canonical.shape[:-3] + (-1, 2))[..., :n, :]
+                deq_scale = swapaxes(canonical, -3, -2) if transpose_x2 else canonical
+            else:
+                deq_scale = nz_to_nd(deq_scale, ori_shape)
 
         # 调用 kernel compute
         return qbmmv3_kernel_compute(
@@ -788,7 +795,14 @@ class QuantBatchMatmulV3TestSpec:
         # 清洗 E8M0 NaN
         x1 = sanitize_e8m0_scale(x1, 0, input_ranges, testcase_name)
         x2 = sanitize_e8m0_scale(x2, 1, input_ranges, testcase_name)
-        scale = sanitize_e8m0_scale(scale, 2, input_ranges, testcase_name)
+        # For ScaleNZ format scale, skip sanitize (padding bytes may trigger false NaN)
+        input_formats = kwargs.get("input_formats", ())
+        if (len(input_formats) > 2 and input_formats[2] == "FRACTAL_NZ"
+                and scale.dtype.itemsize == 1
+                and scale.shape[-1] == 2 and scale.shape[-2] == 16):
+            pass  # ScaleNZ format, skip sanitize
+        else:
+            scale = sanitize_e8m0_scale(scale, 2, input_ranges, testcase_name)
         pertoken_scale = sanitize_e8m0_scale(
             pertoken_scale, 5, input_ranges, testcase_name
         )
@@ -835,6 +849,8 @@ class QuantBatchMatmulV3TestSpec:
             if scale_orig_dtype == "int64":
                 scale = scale.astype(np.int64)
 
+        import logging as _ret_dbg
+        _ret_dbg.warning(f"DEBUG customize_inputs return: scale.shape={scale.shape} scale.dtype={scale.dtype}")
         return x1, x2, scale, offset, bias, pertoken_scale
 
 
