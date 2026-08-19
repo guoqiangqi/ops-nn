@@ -415,6 +415,37 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::GetWorkspaceSize()
 ge::graphStatus WeightQuantBatchMatmulV2TilingASW::PostTiling()
 {
     OP_LOGD(opName_, "final tiling data size: %zu", tilingDataSize_);
+    const auto& mt = tilingData_->matmulTiling;
+    OP_LOGI(opName_, "ASWTilingData: hasBias=%u mTailTile=%u nTailTile=%u l2CacheDisable=%u shiftValue=%u "
+                     "reserved1=%u",
+            tilingData_->hasBias, tilingData_->mTailTile, tilingData_->nTailTile,
+            static_cast<uint32_t>(tilingData_->l2CacheDisable), tilingData_->shiftValue, tilingData_->reserved1);
+    OP_LOGI(opName_, "matmulTiling: usedCoreNum=%d M=%d N=%d Ka=%d Kb=%d singleCoreM=%d singleCoreN=%d "
+                     "singleCoreK=%d baseM=%d baseN=%d baseK=%d depthA1=%d depthB1=%d stepM=%d stepN=%d isBias=%d",
+            mt.usedCoreNum, mt.M, mt.N, mt.Ka, mt.Kb, mt.singleCoreM, mt.singleCoreN, mt.singleCoreK, mt.baseM,
+            mt.baseN, mt.baseK, mt.depthA1, mt.depthB1, mt.stepM, mt.stepN, mt.isBias);
+    OP_LOGI(opName_, "matmulTiling: transLength=%d iterateOrder=%d shareMode=%d shareL1Size=%d shareL0CSize=%d "
+                     "shareUbSize=%d batchM=%d batchN=%d singleBatchM=%d singleBatchN=%d stepKa=%d stepKb=%d "
+                     "depthAL1CacheUB=%d depthBL1CacheUB=%d dbL0A=%d dbL0B=%d dbL0C=%d",
+            mt.transLength, mt.iterateOrder, mt.shareMode, mt.shareL1Size, mt.shareL0CSize, mt.shareUbSize,
+            mt.batchM, mt.batchN, mt.singleBatchM, mt.singleBatchN, mt.stepKa, mt.stepKb, mt.depthAL1CacheUB,
+            mt.depthBL1CacheUB, mt.dbL0A, mt.dbL0B, mt.dbL0C);
+    OP_LOGI(opName_, "matmulTiling: ALayoutInfoB=%d ALayoutInfoS=%d ALayoutInfoN=%d ALayoutInfoG=%d "
+                     "ALayoutInfoD=%d BLayoutInfoB=%d BLayoutInfoS=%d BLayoutInfoN=%d BLayoutInfoG=%d "
+                     "BLayoutInfoD=%d CLayoutInfoB=%d CLayoutInfoS1=%d CLayoutInfoN=%d CLayoutInfoG=%d "
+                     "CLayoutInfoS2=%d BatchNum=%d mxTypePara=%d",
+            mt.ALayoutInfoB, mt.ALayoutInfoS, mt.ALayoutInfoN, mt.ALayoutInfoG, mt.ALayoutInfoD, mt.BLayoutInfoB,
+            mt.BLayoutInfoS, mt.BLayoutInfoN, mt.BLayoutInfoG, mt.BLayoutInfoD, mt.CLayoutInfoB, mt.CLayoutInfoS1,
+            mt.CLayoutInfoN, mt.CLayoutInfoG, mt.CLayoutInfoS2, mt.BatchNum, mt.mxTypePara);
+    OP_LOGI(opName_, "params: batchA=%lu batchB=%lu batchC=%lu batchA1=%lu batchA2=%lu batchA3=%lu batchA4=%lu "
+                     "batchB1=%lu batchB2=%lu batchB3=%lu batchB4=%lu batchC1=%lu batchC2=%lu batchC3=%lu "
+                     "batchC4=%lu biasWithBatch=%lu",
+            tilingData_->params.batchA, tilingData_->params.batchB, tilingData_->params.batchC,
+            tilingData_->params.batchA1, tilingData_->params.batchA2, tilingData_->params.batchA3,
+            tilingData_->params.batchA4, tilingData_->params.batchB1, tilingData_->params.batchB2,
+            tilingData_->params.batchB3, tilingData_->params.batchB4, tilingData_->params.batchC1,
+            tilingData_->params.batchC2, tilingData_->params.batchC3, tilingData_->params.batchC4,
+            tilingData_->params.biasWithBatch);
     OP_TILING_CHECK(tilingDataSize_ % sizeof(uint64_t) != 0,
                     OP_LOGE(opName_, "tiling data size[%zu] is not aligned to 8", tilingDataSize_),
                     return ge::GRAPH_FAILED);
