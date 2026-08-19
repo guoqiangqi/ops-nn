@@ -867,7 +867,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
     CHECK_RET(x2 != nullptr, ACLNN_ERR_PARAM_NULLPTR);
     params.transposeX2 = GetTransposeAttrValue(x2, transposeX2, false);
 
-    op::Shape weightNzShape = QuantMatmulActivationQuantAclnnCheck::GetWeightNzShape(x2, transposeX2);
+    op::Shape weightNzShape = QuantMatmulActivationQuantAclnnCheck::GetWeightNzShape(x2, params.transposeX2);
     if (!QuantMatmulActivationQuantAclnnCheck::CheckWeightNzStorageShape(weightNzShape, x2->GetStorageShape())) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                 "x2'format only support NZ, but now x2's format is not NZ(Ascend affinity format). \
