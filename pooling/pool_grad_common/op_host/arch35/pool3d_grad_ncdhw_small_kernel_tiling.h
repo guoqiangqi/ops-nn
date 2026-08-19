@@ -82,9 +82,9 @@ struct Pool3DGradNCDHWSplitInfo {
     // DoUBTiling
     int64_t isCheckRange{0};
 
-    int64_t highAxisInner{0};
+    int64_t highAxisInner{0};       //整块长度
     int64_t highAxisTail{0};
-    int64_t highAxisOuter{0};
+    int64_t highAxisOuter{0};       //多少块
 
     int64_t dOutputInner{0};
     int64_t dOutputTail{0};

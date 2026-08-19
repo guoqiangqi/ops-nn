@@ -29,6 +29,7 @@ static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t THRESHOLD = 2;
 static constexpr int64_t KERNEL_OFFSET = 1;
 static constexpr int64_t DOUBLE = 2;
+static constexpr int64_t MAX_INPUT_ELEMENTS = std::numeric_limits<uint16_t>::max();
 
 void Pool3DGradNCDHWSmallKernelCommonTiling::InitializationVars(gert::TilingContext* context_, int64_t ubSize_,
                                                                 int64_t coreNum_)
@@ -122,6 +123,10 @@ bool Pool3DGradNCDHWSmallKernelCommonTiling::IsMeetTargetCoreNum() const
 bool Pool3DGradNCDHWSmallKernelCommonTiling::IsMeetUBSize()
 {
     DoBufferCalculate();
+    if (baseData.inputBytes == FLOAT16_SIZE) {
+        return splitData.totalBufferSize <= baseData.availableUb &&
+            splitData.gradBufferSize <= MAX_INPUT_ELEMENTS * baseData.inputBytes;
+    }
     return splitData.totalBufferSize <= baseData.availableUb;
 }
 

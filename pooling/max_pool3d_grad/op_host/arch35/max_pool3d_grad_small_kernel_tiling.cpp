@@ -33,10 +33,6 @@ bool MaxPool3DGradNCDHWSmallKernelTiling::IsCapable()
         return false;
     }
     int64_t kv = inputData.dKernel * inputData.hKernel * inputData.wKernel;
-    if (kv >= 1200) {
-        OP_LOGI("IsCapable", "kv=%ld >= 1200, go SIMT", kv);
-        return false;
-    }
     bool ksizeCheck = true;
     if (base->GetBaseData().dProBatchSize == 1 && base->GetBaseData().hProBatchSize == 1 &&
         base->GetBaseData().wProBatchSize == 1) {
