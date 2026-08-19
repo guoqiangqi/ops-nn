@@ -141,9 +141,9 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T, IS_NCDHW>::ZeroTileOutput(int64_
             }
         }
     }
-    event_t eventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE3));
-    SetFlag<HardEvent::MTE3_MTE3>(eventID);
-    WaitFlag<HardEvent::MTE3_MTE3>(eventID);
+    event_t eventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+    SetFlag<HardEvent::MTE3_V>(eventID);
+    WaitFlag<HardEvent::MTE3_V>(eventID);
 }
 
 template <typename T, bool IS_NCDHW>
@@ -163,7 +163,6 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T, IS_NCDHW>::Process()
         startIdx = blockIdx * tilingData_->blockFactor + tilingData_->blockTail;
         endIdx = startIdx + tilingData_->blockFactor;
     }
-
     int64_t dhwLoop = tilingData_->dLoop * tilingData_->hLoop * tilingData_->wLoop;
     int64_t hwLoop = tilingData_->hLoop * tilingData_->wLoop;
     for (int64_t idx = startIdx; idx < endIdx; idx++) {
@@ -177,50 +176,54 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T, IS_NCDHW>::Process()
                          static_cast<uint32_t>(tilingData_->nOutDim - nIdx * tilingData_->ubFactorN) :
                          static_cast<uint32_t>(tilingData_->ubFactorN);
 
-        // srcOffset: grad GM, contiguous (no stride)
-        int64_t srcOffset = nIdx * tilingData_->ubFactorN * tilingData_->dInDim * tilingData_->hInDim *
-                                tilingData_->wInDim +
-                            dIdx * tilingData_->outUbFactorD * tilingData_->hInDim * tilingData_->wInDim +
-                            hIdx * tilingData_->outUbFactorH * tilingData_->wInDim + wIdx * tilingData_->outUbFactorW;
-        srcOffset *= tilingData_->channel;
-
-        // dstOffset: output GM, strided
+        // srcOffset: grad GM, strided positions (depthStart/rowStart/colStart in output coords)
         int64_t depthStart = dIdx * tilingData_->sD * tilingData_->outUbFactorD;
         int64_t rowStart = hIdx * tilingData_->sH * tilingData_->outUbFactorH;
         int64_t colStart = wIdx * tilingData_->sW * tilingData_->outUbFactorW;
+        int64_t srcOffset = nIdx * tilingData_->ubFactorN * tilingData_->dInDim * tilingData_->hInDim *
+                                tilingData_->wInDim +
+                            depthStart * tilingData_->hInDim * tilingData_->wInDim + rowStart * tilingData_->wInDim +
+                            colStart;
+        srcOffset *= tilingData_->channel;
+
+        // dstOffset: output GM, contiguous per tile
         int64_t dstOffset = nIdx * tilingData_->ubFactorN * tilingData_->dOutDim * tilingData_->hOutDim *
                                 tilingData_->wOutDim +
-                            depthStart * tilingData_->hOutDim * tilingData_->wOutDim + rowStart * tilingData_->wOutDim +
-                            colStart;
+                            dIdx * tilingData_->outUbFactorD * tilingData_->hOutDim * tilingData_->wOutDim +
+                            hIdx * tilingData_->outUbFactorH * tilingData_->wOutDim + wIdx * tilingData_->outUbFactorW;
         dstOffset *= tilingData_->channel;
 
+        // grad tile dims: output tile / stride (tail uses output remainder / stride)
         uint32_t depths = (dIdx == tilingData_->dLoop - 1) ?
-                              static_cast<uint32_t>(tilingData_->dInDim - dIdx * tilingData_->outUbFactorD) :
-                              static_cast<uint32_t>(tilingData_->outUbFactorD);
+                              static_cast<uint32_t>((tilingData_->dOutDim - dIdx * tilingData_->outUbFactorD) /
+                                                    tilingData_->sD) :
+                              static_cast<uint32_t>(tilingData_->outUbFactorD / tilingData_->sD);
         uint32_t rows = (hIdx == tilingData_->hLoop - 1) ?
-                            static_cast<uint32_t>(tilingData_->hInDim - hIdx * tilingData_->outUbFactorH) :
-                            static_cast<uint32_t>(tilingData_->outUbFactorH);
+                            static_cast<uint32_t>((tilingData_->hOutDim - hIdx * tilingData_->outUbFactorH) /
+                                                  tilingData_->sH) :
+                            static_cast<uint32_t>(tilingData_->outUbFactorH / tilingData_->sH);
         uint32_t cols = (wIdx == tilingData_->wLoop - 1) ?
-                            static_cast<uint32_t>(tilingData_->wInDim - wIdx * tilingData_->outUbFactorW) :
-                            static_cast<uint32_t>(tilingData_->outUbFactorW);
+                            static_cast<uint32_t>((tilingData_->wOutDim - wIdx * tilingData_->outUbFactorW) /
+                                                  tilingData_->sW) :
+                            static_cast<uint32_t>(tilingData_->outUbFactorW / tilingData_->sW);
 
-        // Zero tile output bounding box
+        // Zero tile output bounding box (output coords, contiguous)
         int64_t nActStart = nIdx * tilingData_->ubFactorN;
         int64_t nActEnd = (nActStart + tilingData_->ubFactorN > tilingData_->nOutDim) ?
                               tilingData_->nOutDim :
                               nActStart + tilingData_->ubFactorN;
-        int64_t dActStart = depthStart;
-        int64_t dActEnd = (dActStart + tilingData_->sD * tilingData_->outUbFactorD > tilingData_->dOutDim) ?
+        int64_t dActStart = dIdx * tilingData_->outUbFactorD;
+        int64_t dActEnd = (dActStart + tilingData_->outUbFactorD > tilingData_->dOutDim) ?
                               tilingData_->dOutDim :
-                              dActStart + tilingData_->sD * tilingData_->outUbFactorD;
-        int64_t hActStart = rowStart;
-        int64_t hActEnd = (hActStart + tilingData_->sH * tilingData_->outUbFactorH > tilingData_->hOutDim) ?
+                              dActStart + tilingData_->outUbFactorD;
+        int64_t hActStart = hIdx * tilingData_->outUbFactorH;
+        int64_t hActEnd = (hActStart + tilingData_->outUbFactorH > tilingData_->hOutDim) ?
                               tilingData_->hOutDim :
-                              hActStart + tilingData_->sH * tilingData_->outUbFactorH;
-        int64_t wActStart = colStart;
-        int64_t wActEnd = (wActStart + tilingData_->sW * tilingData_->outUbFactorW > tilingData_->wOutDim) ?
+                              hActStart + tilingData_->outUbFactorH;
+        int64_t wActStart = wIdx * tilingData_->outUbFactorW;
+        int64_t wActEnd = (wActStart + tilingData_->outUbFactorW > tilingData_->wOutDim) ?
                               tilingData_->wOutDim :
-                              wActStart + tilingData_->sW * tilingData_->outUbFactorW;
+                              wActStart + tilingData_->outUbFactorW;
         ZeroTileOutput(nActStart, nActEnd, dActStart, dActEnd, hActStart, hActEnd, wActStart, wActEnd);
 
         KsizeOneShapeInfo tileInfo = {n, depths, rows, cols, static_cast<uint32_t>(tilingData_->channel)};
@@ -243,9 +246,9 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T, IS_NCDHW>::CopyInMultiRows(int64
         loopInfo.loopSize[DIGIT_ONE] = inputInfo.height;
         loopInfo.loopSize[DIGIT_TWO] = inputInfo.depth;
         loopInfo.loopSize[DIGIT_THREE] = inputInfo.n;
-        loopInfo.loopSrcStride[ZERO] = 1;
-        loopInfo.loopSrcStride[DIGIT_ONE] = tilingData_->wInDim;
-        loopInfo.loopSrcStride[DIGIT_TWO] = tilingData_->hInDim * tilingData_->wInDim;
+        loopInfo.loopSrcStride[ZERO] = tilingData_->sW;
+        loopInfo.loopSrcStride[DIGIT_ONE] = tilingData_->sH * tilingData_->wInDim;
+        loopInfo.loopSrcStride[DIGIT_TWO] = tilingData_->sD * tilingData_->hInDim * tilingData_->wInDim;
         loopInfo.loopSrcStride[DIGIT_THREE] = tilingData_->dInDim * tilingData_->hInDim * tilingData_->wInDim;
         loopInfo.loopDstStride[ZERO] = 1;
         loopInfo.loopDstStride[DIGIT_ONE] = inputInfo.width;
@@ -262,9 +265,10 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T, IS_NCDHW>::CopyInMultiRows(int64
         loopInfo.loopSize[DIGIT_THREE] = inputInfo.depth;
         loopInfo.loopSize[DIGIT_FOUR] = inputInfo.n;
         loopInfo.loopSrcStride[ZERO] = 1;
-        loopInfo.loopSrcStride[DIGIT_ONE] = tilingData_->channel;
-        loopInfo.loopSrcStride[DIGIT_TWO] = tilingData_->wInDim * tilingData_->channel;
-        loopInfo.loopSrcStride[DIGIT_THREE] = tilingData_->hInDim * tilingData_->wInDim * tilingData_->channel;
+        loopInfo.loopSrcStride[DIGIT_ONE] = tilingData_->sW * tilingData_->channel;
+        loopInfo.loopSrcStride[DIGIT_TWO] = tilingData_->sH * tilingData_->wInDim * tilingData_->channel;
+        loopInfo.loopSrcStride[DIGIT_THREE] = tilingData_->sD * tilingData_->hInDim * tilingData_->wInDim *
+                                              tilingData_->channel;
         loopInfo.loopSrcStride[DIGIT_FOUR] = tilingData_->dInDim * tilingData_->hInDim * tilingData_->wInDim *
                                              tilingData_->channel;
         loopInfo.loopDstStride[ZERO] = 1;
@@ -284,43 +288,14 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T, IS_NCDHW>::CopyOutStrided(int64_
                                                                           const KsizeOneShapeInfo& tileInfo)
 {
     LocalTensor<T> yLocal = outputQue_.DeQue<T>();
-    int64_t channel = tilingData_->channel;
-    int64_t wOutDim = tilingData_->wOutDim;
-    int64_t hOutDim = tilingData_->hOutDim;
-    int64_t dOutDim = tilingData_->dOutDim;
-    int64_t sW = tilingData_->sW;
-    int64_t sH = tilingData_->sH;
-    int64_t sD = tilingData_->sD;
-
-    int64_t nPlaneOut = dOutDim * hOutDim * wOutDim * channel;
-    int64_t dPlaneOut = hOutDim * wOutDim * channel;
-    int64_t hRowOut = wOutDim * channel;
-
-    int64_t nPlaneUb = tileInfo.depth * tileInfo.height * tileInfo.width * channel;
-    int64_t dPlaneUb = tileInfo.height * tileInfo.width * channel;
-    int64_t hRowUb = tileInfo.width * channel;
-
-    for (uint32_t n = 0; n < tileInfo.n; n++) {
-        int64_t nDst = baseOffset + n * nPlaneOut;
-        int64_t nSrc = n * nPlaneUb;
-        for (uint32_t d = 0; d < tileInfo.depth; d++) {
-            int64_t dDst = nDst + d * sD * dPlaneOut;
-            int64_t dSrc = nSrc + d * dPlaneUb;
-            for (uint32_t h = 0; h < tileInfo.height; h++) {
-                int64_t hDst = dDst + h * sH * hRowOut;
-                int64_t hSrc = dSrc + h * hRowUb;
-                for (uint32_t w = 0; w < tileInfo.width; w++) {
-                    DataCopyExtParams extParams;
-                    extParams.blockCount = 1;
-                    extParams.blockLen = static_cast<uint32_t>(channel * sizeof(T));
-                    extParams.srcStride = 0;
-                    extParams.dstStride = 0;
-                    extParams.rsv = 0;
-                    DataCopyPad<T>(yGm_[hDst + w * sW * channel], yLocal[hSrc + w * channel], extParams);
-                }
-            }
-        }
-    }
+    uint32_t totalNum = tileInfo.n * tileInfo.depth * tileInfo.height * tileInfo.width * tileInfo.channel;
+    DataCopyExtParams extParams;
+    extParams.blockCount = 1;
+    extParams.blockLen = totalNum * sizeof(T);
+    extParams.srcStride = 0;
+    extParams.dstStride = 0;
+    extParams.rsv = 0;
+    DataCopyPad<T>(yGm_[baseOffset], yLocal, extParams);
     outputQue_.FreeTensor(yLocal);
 }
 

@@ -70,16 +70,16 @@ ge::graphStatus AvgPool3DGradKsizeOneTiling::DoLibApiTiling() { return ge::GRAPH
 
 void AvgPool3DGradKsizeOneTiling::DoUBTilingSingle()
 {
-    int64_t gD = inputData.gradShape[D_DIM];
-    int64_t gH = inputData.gradShape[H_DIM];
-    int64_t gW = inputData.gradShape[W_DIM];
+    int64_t oD = inputData.outShape[D_DIM];
+    int64_t oH = inputData.outShape[H_DIM];
+    int64_t oW = inputData.outShape[W_DIM];
     // d*h*w full load
-    if (gD * gH * gW <= availableUb_) {
-        int64_t maxNfactor = availableUb_ / (gD * gH * gW);
+    if (oD * oH * oW <= availableUb_) {
+        int64_t maxNfactor = availableUb_ / (oD * oH * oW);
         ubFactorN_ = std::min(inputData.batches, maxNfactor);
-        outUbFactorD_ = gD;
-        outUbFactorH_ = gH;
-        outUbFactorW_ = gW;
+        outUbFactorD_ = oD;
+        outUbFactorH_ = oH;
+        outUbFactorW_ = oW;
         nLoop_ = Ops::Base::CeilDiv(inputData.batches, ubFactorN_);
         dLoop_ = 1;
         hLoop_ = 1;
@@ -87,28 +87,28 @@ void AvgPool3DGradKsizeOneTiling::DoUBTilingSingle()
         return;
     }
     // h*w full load
-    if (gH * gW <= availableUb_) {
-        int64_t maxDfactor = availableUb_ / (gH * gW);
+    if (oH * oW <= availableUb_) {
+        int64_t maxDfactor = availableUb_ / (oH * oW);
         ubFactorN_ = 1;
-        outUbFactorD_ = std::min(gD, maxDfactor);
-        outUbFactorH_ = gH;
-        outUbFactorW_ = gW;
+        outUbFactorD_ = std::min(oD, maxDfactor);
+        outUbFactorH_ = oH;
+        outUbFactorW_ = oW;
         nLoop_ = inputData.batches;
-        dLoop_ = Ops::Base::CeilDiv(gD, outUbFactorD_);
+        dLoop_ = Ops::Base::CeilDiv(oD, outUbFactorD_);
         hLoop_ = 1;
         wLoop_ = 1;
         return;
     }
     // w full load
-    if (gW <= availableUb_) {
-        int64_t maxHfactor = availableUb_ / gW;
+    if (oW <= availableUb_) {
+        int64_t maxHfactor = availableUb_ / oW;
         ubFactorN_ = 1;
         outUbFactorD_ = 1;
-        outUbFactorH_ = std::min(gH, maxHfactor);
-        outUbFactorW_ = gW;
+        outUbFactorH_ = std::min(oH, maxHfactor);
+        outUbFactorW_ = oW;
         nLoop_ = inputData.batches;
-        dLoop_ = gD;
-        hLoop_ = Ops::Base::CeilDiv(gH, outUbFactorH_);
+        dLoop_ = oD;
+        hLoop_ = Ops::Base::CeilDiv(oH, outUbFactorH_);
         wLoop_ = 1;
         return;
     }
@@ -118,9 +118,9 @@ void AvgPool3DGradKsizeOneTiling::DoUBTilingSingle()
     outUbFactorH_ = 1;
     outUbFactorW_ = availableUb_;
     nLoop_ = inputData.batches;
-    dLoop_ = gD;
-    hLoop_ = gH;
-    wLoop_ = Ops::Base::CeilDiv(gW, outUbFactorW_);
+    dLoop_ = oD;
+    hLoop_ = oH;
+    wLoop_ = Ops::Base::CeilDiv(oW, outUbFactorW_);
     return;
 }
 
@@ -171,9 +171,9 @@ void AvgPool3DGradKsizeOneTiling::SetTilingData()
     tilingData->hLoop = hLoop_;
     tilingData->wLoop = wLoop_;
     tilingData->channel = inputData.channels;
-    tilingData->dInDim = inputData.gradShape[D_DIM];
-    tilingData->hInDim = inputData.gradShape[H_DIM];
-    tilingData->wInDim = inputData.gradShape[W_DIM];
+    tilingData->dInDim = inputData.outShape[D_DIM];
+    tilingData->hInDim = inputData.outShape[H_DIM];
+    tilingData->wInDim = inputData.outShape[W_DIM];
     tilingData->nOutDim = inputData.batches;
     tilingData->dOutDim = inputData.outShape[D_DIM];
     tilingData->hOutDim = inputData.outShape[H_DIM];
@@ -209,8 +209,8 @@ void AvgPool3DGradKsizeOneTiling::DumpTilingInfo()
             "dInDim=%ld hInDim=%ld wInDim=%ld nOutDim=%ld dOutDim=%ld hOutDim=%ld wOutDim=%ld "
             "sD=%ld sH=%ld sW=%ld divisor=%ld usedCoreNum=%ld",
             inUbSize_, dataFormat_, blockFactor_, blockTail_, ubFactorN_, outUbFactorD_, outUbFactorH_, outUbFactorW_,
-            nLoop_, dLoop_, hLoop_, wLoop_, inputData.channels, inputData.gradShape[D_DIM], inputData.gradShape[H_DIM],
-            inputData.gradShape[W_DIM], inputData.batches, inputData.outShape[D_DIM], inputData.outShape[H_DIM],
+            nLoop_, dLoop_, hLoop_, wLoop_, inputData.channels, inputData.outShape[D_DIM], inputData.outShape[H_DIM],
+            inputData.outShape[W_DIM], inputData.batches, inputData.outShape[D_DIM], inputData.outShape[H_DIM],
             inputData.outShape[W_DIM], inputData.stride[D_DIM], inputData.stride[H_DIM], inputData.stride[W_DIM],
             divisor_, usedCoreNum_);
 }
