@@ -62,19 +62,19 @@ ge::graphStatus ReluV2Tiling::RunTiling()
                 return ge::GRAPH_FAILED);
     ge::graphStatus res = ge::GRAPH_FAILED;
     if (this->outputDtype == ge::DT_FLOAT16) {
-        res = elewiseBaseTiling.DoTiling<ReluOp::GraphReluV2<half, half>::OpDag>(*tiling);
+        res = elewiseBaseTiling.DoTiling<ReluV2Op::GraphReluV2<half, half>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_FLOAT) {
-        res = elewiseBaseTiling.DoTiling<ReluOp::GraphReluV2<float, float>::OpDag>(*tiling);
+        res = elewiseBaseTiling.DoTiling<ReluV2Op::GraphReluV2<float, float>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_BF16) {
-        res = elewiseBaseTiling.DoTiling<ReluOp::GraphReluV2<half, float>::OpDag>(*tiling);
+        res = elewiseBaseTiling.DoTiling<ReluV2Op::GraphReluV2<half, float>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_INT8) {
-        res = elewiseBaseTiling.DoTiling<ReluOp::GraphReluV2<int8_t, half>::OpDag>(*tiling);
+        res = elewiseBaseTiling.DoTiling<ReluV2Op::GraphReluV2<int8_t, half>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_INT16) {
-        res = elewiseBaseTiling.DoTiling<ReluOp::GraphReluV2<int16_t, float>::OpDag>(*tiling);
+        res = elewiseBaseTiling.DoTiling<ReluV2Op::GraphReluV2<int16_t, float>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_INT32) {
-        res = elewiseBaseTiling.DoTiling<ReluOp::GraphReluV2<int32_t, int32_t>::OpDag>(*tiling);
+        res = elewiseBaseTiling.DoTiling<ReluV2Op::GraphReluV2<int32_t, int32_t>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_INT64) {
-        res = elewiseBaseTiling.DoTiling<ReluOp::GraphReluV2Max<int64_t>::OpDag>(*tiling);
+        res = elewiseBaseTiling.DoTiling<ReluV2Op::GraphReluV2Max<int64_t>::OpDag>(*tiling);
     } else {
         OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "y",
                                   ge::TypeUtils::DataTypeToSerialString(this->outputDtype),

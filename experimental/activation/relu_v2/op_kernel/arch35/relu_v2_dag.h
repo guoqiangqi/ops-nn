@@ -21,6 +21,7 @@
 
 using namespace Ops::Base;
 
+namespace ReluV2Op {
 template <typename U, typename T = float>
 struct GraphReluV2 {
     using OpCopyIn0 = Bind<Vec::CopyIn<U>, Placeholder::In0<U>>;
@@ -46,4 +47,5 @@ struct GraphReluV2Max {
     using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
+} // namespace ReluV2Op
 #endif // CANN_CUSTOM_OPS_RELU_V2_DAG_H
