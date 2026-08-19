@@ -111,6 +111,140 @@
  * and the gather phase need them). Peak UB ≈ 249.6KB with MsdPre leftovers
  * (K=4096), see the budget note at W4T_SLOTS.
  *
+ * ── V5 companion-mask nibble extraction + single-call gather (this revision) ──
+ * Per-window profiling (T2): W4Trans issues ~21 extraction calls + 13
+ * PipeBarrier<PIPE_V> + 32 Gather call sites + 1 Cast per 2048B window; at the
+ * measured ~4.4ns/unit scalar issue wall that is the bulk of the 848us Vector /
+ * 310us Scalar budget. V5 keeps the val-stream layout, the gather offset table,
+ * the I4ZN contract and the V3/V4 pipeline untouched, and only rewrites WHAT
+ * the vector chain is made of:
+ *   1. nibble extraction becomes pure-bit companion-mask arithmetic:
+ *      t = b&0x0F, t8 = b&0x08 (companion And), h4 = (int8)(b&0xF0) = h<<4
+ *      (sign survives the int8 reinterpretation). Then
+ *        valLo = t - 2*t8            (== t - 16*floor(t/8), the V1..V4 value)
+ *        valHi = h4 * 0.0625         (== floor((16h+l)/16),  the V1..V4 value)
+ *      Both identities are exact integer arithmetic — the V1/V4 stream relied
+ *      on round-to-nearest floor TRICKS (-0.46875/-0.4375 offsets), V5 needs
+ *      no rounding at all, so the nibble stream is bit-identical by algebra,
+ *      not by verified accident.
+ *      Chain per window: 3 And + 3 Cast + 2 Muls + 1 Add = 9 calls with 5
+ *      barriers (was 8 And calls + 13 ops + 13 barriers). The two lo-related
+ *      Ands are independent (disjoint dsts) as are their Casts; the hi And
+ *      reuses And-dst #0 one barrier after its Cast retired (WAR).
+ *   2. the per-window gather loop collapses from 32 x 128-element calls to
+ *      ONE 4096-element calcount call (repeatTime=32 <= 255): the Level-2
+ *      wrapper issues the same vgather micro-instructions with the offset
+ *      table advancing 128 entries per repeat — 31 fewer scalar call sites
+ *      per window (in-repo precedent: fused_linear_online_max_sum issues
+ *      calcount-based Gathers far above one repeat).
+ * UB budget shrinks (xm/g/t1h/t2h/t1i8 staging dropped for x0/x1/chh):
+ * ~226.0KB + MsdPre leftovers, see the note at W4T_SLOTS.
+ *
+ * ── V6 whole-batch extraction chunk + scratch overlay on sBuf (this revision)──
+ * V5 still walked the extraction chain ONE WINDOW (2048 elements) at a time:
+ * 8 chunks x (9 calls + 6 PIPE_V barriers) = 72 calls + 48 barriers per full
+ * batch, all scalar-issued at the ~4.4ns/unit wall. But nothing in the chain
+ * is window-quantized — every op is a flat calcount over a contiguous slice,
+ * so the chunk size is a pure issue-count knob. V6 raises it to the WHOLE
+ * batch (cnt x 2048 <= 16384 elements) in ONE pass: 9 calls + 6 barriers per
+ * batch (8x fewer issue units; a partial batch just runs a proportionally
+ * smaller calcount — still one pass). Three enablers, none of
+ * which touches the numerical stream (still the exact V5 identities):
+ *   1. hlo staging dropped: Cast(t) lands DIRECTLY in the valLo stream slice
+ *      and the final Add runs IN PLACE (Add(valLo, valLo, chh)) — elementwise
+ *      dst==src1 aliasing, the same execution model the V5 code already
+ *      relies on for its in-place Muls; operands are bit-identical to V5's
+ *      Add(valLo, hlo, chh) because valLo held exactly hlo after the Cast.
+ *      Scratch shrinks from 6 to 4 chunk-units.
+ *   2. scratch (x0 / x1 / chh = 16KB + 16KB + 32KB = 64KB) OVERLAYS sBuf:
+ *      during the extraction phase sBuf is dead by construction (its only
+ *      users are the Init-time offset-table build and the gather phase, both
+ *      fully ordered around the extraction by PIPE_V barriers), so the four
+ *      standalone V5 scratch TBufs disappear and the batch-8 whole-chunk
+ *      budget fits with room to spare (see W4T_SLOTS).
+ *   3. partial batches (cnt < 8) simply run a proportionally smaller calcount
+ *      (ce = cnt * 2048); the scratch offsets stay at their full-batch layout.
+ * Barrier audit of the remaining 6 PIPE_V: {A0,A1} pair, {C0,C1} pair and
+ * {M0,M1} pair keep V5's disjoint-dst back-to-back issue; every surviving
+ * barrier is a genuine edge (RAW And->Cast, WAR x0 reuse, RAW Cast->Muls,
+ * RAW Muls->Add, Add->gather RAW-on-val + WAR-on-scratch). The one removable
+ * edge (the x0 WAR) would need a third int8 scratch unit (80KB > 64KB sBuf)
+ * — not affordable at whole-batch chunk; documented trade-off.
+ * Gather phase (one 4096-calcount call per window), Cast->I4ZN pack, MTE2/
+ * MTE3 structure and the V3 ping-pong pipeline are untouched.
+ *
+ * ── V7 vgather -> v4dtrans + strided UB copy (this revision) ──
+ * Profiling (n3, T2): W4Trans Vector 567us of the 719us kernel, ~560us of it
+ * the vgather micro-instruction issue wall: 32 micro vgathers per window x
+ * 4096 windows x ~4.3ns. The gather's only job is the (k,b) -> (b,k)
+ * transpose of the two value streams plus the lo/hi row interleave:
+ *   S[2b][k]   = valLo[w*2048 + k*32 + b]
+ *   S[2b+1][k] = valHi[w*2048 + k*32 + b]
+ * A 2D strided DataCopy alone cannot express it (a transpose needs
+ * block-INTERIOR interleaving on one side; verified against the m200
+ * copy_ubuf_to_ubuf descriptor semantics — blocks are (src-contiguous,
+ * dst-contiguous) pairs). But 310P3 DOES have hardware transpose:
+ * Intrinsic_v4dtrans (NCHW<->NHWC), exposed as
+ * Transpose(dst, src, tmp, TransposeParamsExt) — per n it transposes a
+ * [C, HW] row-major tile into [HW, C] (dst[hw*C+c] = src[c*HW+hw]; geometry
+ * cross-checked against the layer_norm_grad_v3 DoTranspose reference and the
+ * dav_m200 Brcb 8x8 v4dtrans call). Viewing a window's valLo slice as
+ * [C=64 k-rows, HW=32 b-cols], one v4dtrans emits E = valLo^T with
+ * E[b*64+k] = valLo[k*32+b] — exactly the 32 even S rows; valHi likewise
+ * gives the 32 odd rows. The final row interleave (128B rows, 256B period)
+ * IS a 2D strided copy: DataCopyParams{32, 4, 0, 4} x2 per window.
+ * Per window: 2 v4dtrans + 2 strided UB->UB copies (4 issue units) replace
+ * the 32-micro vgather call; the Cast(half->int4b_t) pack, the I4ZN byte
+ * contract, the V6 whole-batch extraction, the win/frac ping-pong and the
+ * MTE2/MTE3 structure are untouched (numerically the transpose+copies are
+ * pure bit moves, so S is bit-identical to the gather's S by construction).
+ * E/H staging (2 x 4KB ping-pong pairs) OVERLAYS the dead winBuf slot: the
+ * slot's only readers are the extraction chain (finished, PIPE_V-joined)
+ * and the next-but-one batch's LoadBatch (2 iterations away behind the
+ * loop-head PIPE_ALL) — no new cross-engine edge, every surviving edge is
+ * the V-verified PipeBarrier<PIPE_V> pattern. The 4096-entry gather offset
+ * table (offT) and its Init-time build are deleted with it (its only
+ * consumer was the gather).
+ *
+ * ── V8 chunk-merged transpose: [k][w][b] loads + 2-window v4dtrans pairs ──
+ * Profiling (V7.1, T2): W4Trans Vector 162.7us of the 282us task — the V7
+ * transpose phase still issues 4 units per window (2 v4dtrans + 2 strided
+ * copies; 16T+16C+8bar per 8-window batch), and LoadBatch still issues cnt
+ * blockLen=1 descriptors whose 32B blocks stride rowBytes apart — a
+ * 32B-granular gather pattern on the MTE2/DRAM side. V8 merges BOTH sides
+ * at the source, at chunk width 2:
+ *   1) LoadBatch re-strips to [k][w][b] k-major order: ONE descriptor per
+ *      <=2-window chunk (blockLen = pw*32B <= 64B, under the 310P
+ *      "blockLen>8 truncates to 256B" wall) fetches pw consecutive windows'
+ *      32B row spans CONTIGUOUSLY (adjacent inside the ND row), so the win
+ *      slot lands as ceil(cnt/2) dense [C=64, HW=pw*32] tiles and MTE2
+ *      descriptors drop cnt -> ceil(cnt/2) per batch (8 -> 4 on T2).
+ *   2) the extraction pass is order-agnostic (flat And/Cast/Muls/Add), so
+ *      valLo/valHi inherit the [C=64, HW=pw*32] tile geometry for free —
+ *      the Cast product IS the v4dtrans src tile, no re-layout move at all;
+ *      ONE Transpose per chunk (per stream) covers pw windows, emitting
+ *      E = [E_w0 | E_w1] contiguous (64-half rows each).
+ *   3) the S row interleave merges the same way: even S rows of pw
+ *      consecutive windows sit at a uniform 256B period (128B row + 128B
+ *      gap — the window boundary INCLUDED: consecutive S windows are 8192B
+ *      apart, last even row of w ends 128B before w+1's first), so ONE
+ *      {pw*32, 4, 0, 4} copy per chunk per side replaces pw copies.
+ * Per 8-window batch: 8 v4dtrans + 8 copies + 8 barriers (was 16+16+8) with
+ * V7's back-to-back T(E)/T(H) issue pattern and same-slot [E|H] staging
+ * PRESERVED — board measurement (two earlier V8 drafts) showed the segment
+ * is v4dtrans-EXECUTION-bound, so issue-count cuts only pay while the two
+ * transposes of a chunk still overlap: a 4-window-chunk draft (HW=128,
+ * serialized E/H staging) ran T2 +7.8%, and a frac-slot H draft whose MTE3
+ * guard PIPE_ALL re-serialized the transposes against the next batch's MTE2
+ * prefetch ran the cnt=1 shape +4%. The per-window Cast(half->int4b_t) pack
+ * also merges into flat calls capped at the V6-proven 16384 calcount (S and
+ * fracI4 are both contiguous across the batch). Bit-exactness: load/
+ * transpose/copy/Cast are pure bit moves over the SAME value stream
+ * (extraction arithmetic unchanged, only placement); S per-window layout
+ * s[w*4096] and the I4ZN byte contract are untouched. v4dtrans geometry for
+ * HW=64 is BOARD-VERIFIED bit-exact by this revision's precision runs
+ * (HW=32 was the V7 verification).
+ *
  * scalar fallback (W4T_VECTOR=0): pure int32 GetValue/SetValue bit moves
  * (unchanged V1 code path).
  */
@@ -139,6 +273,9 @@ constexpr uint32_t W4T_N_IN_FRACTAL = 16;
 constexpr uint32_t W4T_BATCH = 8;
 constexpr uint32_t W4T_WIN_BYTES = W4T_WINDOW_ROWS * W4T_WINDOW_BYTES;      /* 2048 */
 constexpr uint32_t W4T_VAL_HALF = 2 * W4T_BATCH * W4T_WIN_BYTES / 2;        /* 16384: lo|hi half streams */
+/* V6: the extraction chunk is the WHOLE batch (cnt x 2048 <= 16384 elements)
+ * — one 9-call/6-barrier pass per batch instead of 8 window-sized passes. */
+constexpr uint32_t W4T_CHUNK_BYTES = W4T_BATCH * W4T_WIN_BYTES;             /* 16384 */
 /* V3: ping-pong slot count. UB budget (256KB limit, MsdPre leftovers stay
  * allocated on the same TPipe until after Process).
  * V4 (batch 4 -> 8): the V3 code sized every vector scratch per-batch
@@ -148,9 +285,20 @@ constexpr uint32_t W4T_VAL_HALF = 2 * W4T_BATCH * W4T_WIN_BYTES / 2;        /* 1
  * cannot observe chunk c's scratch: the scratch is rebased to single-chunk
  * (one window) size and reused across the chunks (pure WAR on a fully
  * barriered V-pipe chain — no new sync edge, calcounts unchanged at 2048).
- * Budget: win 2x16384 + frac 2x16384 + xm 2048 + g 4096 + t1h 4096 + t2h 4096
- * + t1i8 2048 + hlo 4096 + val 65536 + s 65536 + offT 16384 + mask 256
- * = 233728B (~228.25KB); peak with MsdPre (K=4096: 21248B) ≈ 249.6KB < 256KB. */
+ * V5 budget: 226048B (win 2x16384 + frac 2x16384 + x0/x1 2x2048 + hlo/chh
+ * 2x4096 + val 65536 + s 65536 + offT 16384 + masks 3x256).
+ * V6 budget: whole-batch scratch would need 6 x 16384 = 98384B standalone —
+ * infeasible. Dropping the hlo stager (in-place Add, 4 chunk-units = 65536B)
+ * still would not fit in the 256KB-21248B envelope next to the 212992B of
+ * fixed buffers. Instead the scratch OVERLAYS sBuf, which is provably dead
+ * during the extraction phase (sBuf's only users are the Init-time offT
+ * build and the gather/Cast phase, both separated from the extraction by
+ * PIPE_V barriers; batch bi+1's extraction is ordered after batch bi's
+ * gather-Cast by the loop-head PIPE_ALL). Remaining allocations:
+ * win 2x16384 + frac 2x16384 + val 65536 + s 65536 (incl. the 64KB scratch
+ * overlay: x0 @0, x1 @16384, chh @32768) + offT 16384 + masks 3x256
+ * = 213760B (~208.75KB); peak with MsdPre (K=4096: 21248B) = 235008B
+ * < 262144B with ~27KB slack. */
 constexpr uint32_t W4T_SLOTS = 2;
 #endif
 
@@ -187,20 +335,21 @@ private:
     GlobalTensor<int8_t> x2Global_;   /* ND int4 source (int8 byte view) */
     GlobalTensor<int8_t> znGlobal_;   /* per-core I4ZN region (int8 byte view) */
 
-    TBuf<TPosition::VECCALC> winBuf_;   /* W4T_SLOTS x W4T_BATCH x 2048B source windows (ping-pong) */
+    TBuf<TPosition::VECCALC> winBuf_;   /* W4T_SLOTS x W4T_BATCH x 2048B source windows (ping-pong);
+                                          * V7: also the transpose-phase E/H staging (dead slot reuse) */
     TBuf<TPosition::VECCALC> fracBuf_;  /* W4T_SLOTS x W4T_BATCH x 4 x 512B fractals out (ping-pong) */
 #if W4T_VECTOR
-    TBuf<TPosition::VECCALC> xmBuf_;    /* And dst (lo-masked bytes) */
-    TBuf<TPosition::VECCALC> gBuf_;     /* window bytes as half */
-    TBuf<TPosition::VECCALC> t1hBuf_;   /* half staging */
-    TBuf<TPosition::VECCALC> t2hBuf_;   /* half staging */
-    TBuf<TPosition::VECCALC> t1i8Buf_;  /* int8 staging (floor trick) */
-    TBuf<TPosition::VECCALC> hloBuf_;   /* unsigned lo nibble values (half) */
+    /* V6: the V5 standalone extraction scratch TBufs (x0/x1/hlo/chh) are GONE
+     * — the whole-batch scratch (x0 / x1 / chh, 4 chunk-units = 64KB) overlays
+     * sBuf, which is dead during the extraction phase (header V6 note). */
     TBuf<TPosition::VECCALC> valBuf_;   /* [lo 8192 half | hi 8192 half] value streams */
-    TBuf<TPosition::VECCALC> sBuf_;     /* vgather dst: n-major k-minor half stream (also
-                                          * reused at Init as the TmpP/Q table scratch) */
-    TBuf<TPosition::VECCALC> offTBuf_;  /* 4096 uint32 gather offsets (bytes) */
+    TBuf<TPosition::VECCALC> sBuf_;     /* S dst: n-major k-minor half stream (also,
+                                          * V6, the extraction-phase scratch arena:
+                                          * x0 @0, x1 @16384, chh @32768; V7 drops the
+                                          * Init-time offT scratch use — offT is gone) */
     TBuf<TPosition::VECCALC> maskBuf_;  /* 128 x int16 = 0x0F0F broadcast */
+    TBuf<TPosition::VECCALC> mask08Buf_;/* 128 x int16 = 0x0808 broadcast */
+    TBuf<TPosition::VECCALC> maskF0Buf_;/* 128 x int16 = 0xF0F0 broadcast */
     bool mte3SlotInFlight_[W4T_SLOTS] = {false, false}; /* per-slot fracBuf MTE3 pending */
 #else
     /* V1 scalar-fallback resources */
@@ -238,54 +387,25 @@ __aicore__ inline void QuantBatchMatmulV4W4TransPre::Init(GM_ADDR x2, GM_ADDR wo
     pipe_->InitBuffer(fracBuf_, W4T_SLOTS * W4T_BATCH * 4 * W4T_FRACTAL_BYTES);
     /* V4: vector scratch at single-window (one chunk) granularity — the chunk
      * loop's per-op PIPE_V barriers already fully order chunk c+1 after chunk
-     * c, so per-window reuse is WAR-safe and the batch-8 budget fits (above). */
-    pipe_->InitBuffer(xmBuf_, W4T_WIN_BYTES);
-    pipe_->InitBuffer(gBuf_, W4T_WIN_BYTES * sizeof(half));
-    pipe_->InitBuffer(t1hBuf_, W4T_WIN_BYTES * sizeof(half));
-    pipe_->InitBuffer(t2hBuf_, W4T_WIN_BYTES * sizeof(half));
-    pipe_->InitBuffer(t1i8Buf_, W4T_WIN_BYTES);
-    pipe_->InitBuffer(hloBuf_, W4T_WIN_BYTES * sizeof(half));
+     * c, so per-window reuse is WAR-safe and the batch-8 budget fits (above).
+     * V5: the floor-trick staging buffers are replaced by the two And dsts and
+     * the companion half stager (budget note at W4T_SLOTS).
+     * V6: no standalone scratch allocations at all — the whole-batch scratch
+     * (x0/x1/chh) overlays sBuf inside ConvertBatch (sBuf is dead during the
+     * extraction phase; header V6 note). */
     pipe_->InitBuffer(valBuf_, 2 * W4T_VAL_HALF * sizeof(half));
     pipe_->InitBuffer(sBuf_, W4T_BATCH * 2 * W4T_WIN_BYTES * sizeof(half));
-    pipe_->InitBuffer(offTBuf_, 4096 * sizeof(uint32_t));
     pipe_->InitBuffer(maskBuf_, 128 * sizeof(int16_t));
+    pipe_->InitBuffer(mask08Buf_, 128 * sizeof(int16_t));
+    pipe_->InitBuffer(maskF0Buf_, 128 * sizeof(int16_t));
 
-    /* lo-nibble mask, built once and reused forever. */
+    /* nibble masks (lo value / lo sign companion / hi nibble in place), built
+     * once and reused forever. V7: the 4096-entry gather offset table and its
+     * Init-time build (sScratch/qv outer-sum on sBuf) are GONE — the gather
+     * phase is now a hardware v4dtrans + strided copies and needs no table. */
     Duplicate(maskBuf_.Get<int16_t>(), static_cast<int16_t>(0x0F0F), 128);
-    PipeBarrier<PIPE_V>();
-
-    /* ── n-major gather offset table (entries in BYTES, m200 vgather rule) ──
-     * S[n*64 + k] must fetch, from a per-window value-stream base
-     * valLo[w*2048] (val = [lo stream: W4T_VAL_HALF half | hi stream]):
-     *   n even (n=2b):  lo[k*32 + b]  -> (k*32 + n/2) * 2        = k*64 + n
-     *   n odd  (n=2b+1): hi[k*32 + b] -> (W4T_VAL_HALF + k*32 + (n-1)/2)*2
-     *                  = W4T_VAL_HALF*2 + k*64 + n-1
-     * i.e. T[n][k] = P[n] + Q[k] with P[n] = (n&1)*W4T_VAL_HALF*2 + (n & ~1),
-     * Q[k] = k*64. V4 NOTE: the hi-stream displacement is the val-stream SPLIT
-     * POINT (W4T_VAL_HALF * sizeof(half) = 16384B at batch 4, 32768B at
-     * batch 8) — it is layout-derived, NOT a free constant. Built with vector
-     * ops instead of 4096 scalar SetValues: 64 Duplicate rows (P[n]) + ONE
-     * Add outer-sum; Q rides as src1 with src1RepStride = 0 (same fixed-src
-     * repeat pattern as the And mask and the yOffset Add in msd_v200
-     * ComputeDequant). */
-    constexpr uint32_t hiSplitBytes = W4T_VAL_HALF * sizeof(half);
-    LocalTensor<int32_t> sScratch = sBuf_.Get<int32_t>();       /* [TmpP 4096 | Q 64] */
-    LocalTensor<int32_t> qv = sScratch[4096];
-    for (uint32_t k = 0; k < 64; k++) {
-        qv.SetValue(k, static_cast<int32_t>(k * 64));
-    }
-    /* S-pipe SetValue -> V-pipe Add visibility (CreateVecIndex pattern). */
-    SetFlag<HardEvent::S_V>(EVENT_ID0);
-    WaitFlag<HardEvent::S_V>(EVENT_ID0);
-
-    for (uint32_t n = 0; n < 64; n++) {
-        int32_t pn = static_cast<int32_t>((n & 1U) * hiSplitBytes + (n & ~1U));
-        Duplicate(sScratch[n * 64], pn, 64);
-    }
-    PipeBarrier<PIPE_V>();
-
-    LocalTensor<int32_t> offT = offTBuf_.Get<int32_t>();
-    Add(offT, sScratch, qv, (uint64_t)64, 64, BinaryRepeatParams{1, 1, 1, 8, 8, 0});
+    Duplicate(mask08Buf_.Get<int16_t>(), static_cast<int16_t>(0x0808), 128);
+    Duplicate(maskF0Buf_.Get<int16_t>(), static_cast<int16_t>(0xF0F0), 128);
     PipeBarrier<PIPE_V>();
 #else
     pipe_->InitBuffer(winBuf_, W4T_WINDOW_ROWS * W4T_WINDOW_BYTES);
@@ -414,15 +534,33 @@ __aicore__ inline void QuantBatchMatmulV4W4TransPre::LoadBatch(uint32_t kf, uint
     uint32_t slotOff = slot * W4T_BATCH * W4T_WIN_BYTES;   /* int8 elements, 32B aligned */
     uint32_t rowBytes = nSize_ / 2;                        /* ND row size in bytes */
 
-    /* ── MTE2: GM -> UB, one 64x32B strided load per window, issued
-     * back-to-back so the MTE2 engine keeps the bursts pipelined (blockLen=1,
-     * 310P safe; same scheme as the msd_v200 K_C per-fractal x1 loads). ── */
-    uint16_t srcStride = static_cast<uint16_t>(rowBytes / 32U - 1U);
-    for (uint32_t w = 0; w < cnt; w++) {
+    /* ── MTE2: GM -> UB in [k][w][b] k-major order (V8): one descriptor per
+     * <=2-window CHUNK fetches pw consecutive windows' 32B row spans
+     * CONTIGUOUSLY (they are adjacent inside the ND row — windows w0..w0+pw-1
+     * span bytes [w0*32, (w0+pw)*32)), blockLen = pw*32B <= 64B, under the
+     * 310P "blockLen>8 truncates to 256B" wall. The win slot therefore lands
+     * as ceil(cnt/2) dense [C=64, HW=pw*32] tiles — the exact geometry the
+     * v4dtrans phase consumes (header V8 note); descriptors drop from cnt to
+     * ceil(cnt/2) per batch (8 -> 4 on T2) and every burst doubles. Chunk
+     * width is 2, not 4: board measurement showed the transpose segment is
+     * v4dtrans-EXECUTION-bound, so halving the issue count at HW<=64 (the
+     * board-proven tile) is the sweet spot — wider tiles paid nothing.
+     * srcStride = rowBlocks - pw >= 0 always: pw*32 <= cnt*32 <=
+     * curSingleN/2 <= rowBytes. ── */
+    const uint16_t rowBlocks = static_cast<uint16_t>(rowBytes / 32U);  /* ND row in 32B blocks */
+    uint32_t off = slotOff;                                            /* int8 elements */
+    for (uint32_t c = 0; c * 2U < cnt; c++) {
+        uint32_t pw = cnt - c * 2U;                                    /* windows in chunk (1..2) */
+        if (pw > 2U) {
+            pw = 2U;
+        }
         uint64_t gmOff = static_cast<uint64_t>(kf) * W4T_WINDOW_ROWS * rowBytes +
-                         static_cast<uint64_t>(w0 + w) * W4T_WINDOW_BYTES;
-        DataCopy(win[slotOff + w * W4T_WIN_BYTES], x2Global_[gmOff],
-                 DataCopyParams{static_cast<uint16_t>(W4T_WINDOW_ROWS), 1, srcStride, 0});
+                         static_cast<uint64_t>(w0 + c * 2U) * W4T_WINDOW_BYTES;
+        DataCopy(win[off], x2Global_[gmOff],
+                 DataCopyParams{static_cast<uint16_t>(W4T_WINDOW_ROWS),
+                                static_cast<uint16_t>(pw),
+                                static_cast<uint16_t>(rowBlocks - pw), 0});
+        off += pw * W4T_WIN_BYTES;
     }
     /* set point only (the copy-complete event later waited by the loop-head
      * PIPE_ALL). Deliberately NO PIPE_ALL here: a full join after the load
@@ -437,115 +575,152 @@ __aicore__ inline void QuantBatchMatmulV4W4TransPre::ConvertBatch(uint32_t kf, u
     const uint32_t winSlot = slot * W4T_BATCH * W4T_WIN_BYTES;          /* int8 elements */
     const uint32_t fracSlot = slot * W4T_BATCH * 4 * W4T_FRACTAL_BYTES; /* int8 elements */
 
-    /* ── nibble extraction over the whole batch (cnt x 2048 elements) ──
-     * Same numerical stream as V1, elementwise, so indexing is preserved:
-     * stream element e = w*2048 + k*32 + b  (row k, byte b of window w).
-     * Processed in 4096-element chunks so every calcount stays at/below the
-     * sizes already exercised by the baseline MSD vector path (Cast ~4112,
-     * Muls 4096, Add 8192). */
+    /* ── V6 nibble extraction: ONE whole-batch pass (cnt x 2048 elements) ──
+     * V5's companion-mask arithmetic kept verbatim (header V5/V6 notes),
+     * bit-identical to the V1..V4 value stream by integer identity instead
+     * of by rounding tricks:
+     *   t   = b & 0x0F in [0,15];  t8 = b & 0x08 in {0,8};
+     *   h4  = (int8)(b & 0xF0) = h<<4 (the int8 reinterpretation keeps the
+     *   sign: h in [-8,7]);
+     *   valLo = t - 2*t8  == t - 16*floor(t/8);
+     *   valHi = h4/16      == floor((16h + l)/16).
+     * Stream indexing (V8): the win slot is [k][w][b] k-major (LoadBatch
+     * chunk re-strip), element e = k*(cnt*32) + w*32 + b — the extraction is
+     * flat/order-agnostic, so it runs UNCHANGED and the val streams inherit
+     * the same placement. */
     LocalTensor<int16_t> win16 = win.ReinterpretCast<int16_t>();
-    LocalTensor<int16_t> xm16 = xmBuf_.Get<int16_t>();
-    LocalTensor<int8_t> xm8 = xmBuf_.Get<int8_t>();
-    LocalTensor<half> g = gBuf_.Get<half>();
-    LocalTensor<half> t1h = t1hBuf_.Get<half>();
-    LocalTensor<half> t2h = t2hBuf_.Get<half>();
-    LocalTensor<int8_t> t1i8 = t1i8Buf_.Get<int8_t>();
-    LocalTensor<half> hlo = hloBuf_.Get<half>();
+    /* V6: the scratch (x0/x1/chh, 4 chunk-units = 64KB) OVERLAYS sBuf — dead
+     * during the extraction phase by construction (sBuf's only users are the
+     * transpose/copy/Cast phase below, separated from the extraction by
+     * PIPE_V barriers; batch bi+1's extraction is ordered after batch bi's
+     * gather-Cast by the loop-head PIPE_ALL). */
+    LocalTensor<int8_t> s8 = sBuf_.Get<int8_t>();                             /* arena base */
+    LocalTensor<int16_t> x0 = s8.ReinterpretCast<int16_t>();                   /* @0 */
+    LocalTensor<int8_t> x08 = s8;                                              /* @0 */
+    LocalTensor<int16_t> x1 = s8[W4T_CHUNK_BYTES].ReinterpretCast<int16_t>();  /* @16384 */
+    LocalTensor<int8_t> x18 = s8[W4T_CHUNK_BYTES];                             /* @16384 */
+    LocalTensor<half> chh = s8[2 * W4T_CHUNK_BYTES].ReinterpretCast<half>();   /* @32768 */
     /* value streams: valLo (signed lo values) then valHi (hi values), each
-     * W4T_VAL_HALF half (one window = 2048 half slice); per-window gather
-     * slices start at val[w*2048], hi picked via the split-point offsets. */
+     * W4T_VAL_HALF half; V8: the streams are ceil(cnt/4) consecutive
+     * [C=64, HW=pw*32] tiles (chunk base offsets in half == the chunk byte
+     * offsets in the win slot), hi picked via the split-point offset. */
     LocalTensor<half> valLo = valBuf_.Get<half>();
     LocalTensor<half> valHi = valBuf_.GetWithOffset<half>(W4T_VAL_HALF, W4T_VAL_HALF * sizeof(half));
 
-    constexpr uint32_t ce = 2048;                    /* chunk = one window: elements (bytes/halfs) */
-    for (uint32_t c = 0; c < cnt; c++) {
-        /* V4: scratch (xm/g/t1h/t2h/t1i8/hlo) is single-chunk and rebased to
-         * offset 0 — chunk c+1 reuses it only after chunk c's last op retired
-         * (every op above carries its own PipeBarrier<PIPE_V>). The win slot
-         * read base and the val-stream write base stay per-chunk. */
-        uint32_t vb = c * ce;                        /* value-stream element base (val, whole batch) */
-        uint32_t w8 = winSlot + c * ce;              /* int8 element base inside the win slot */
-        uint32_t w16 = w8 / 2U;                      /* int16 element base inside the win slot */
+    /* V6: ONE whole-batch pass (cnt x 2048 <= 16384 elements) instead of cnt
+     * window-sized passes — the chunk loop is gone. Scratch offsets stay at
+     * their full-batch layout; a partial batch just runs a smaller calcount. */
+    const uint32_t ce = cnt * W4T_WIN_BYTES;   /* chunk = whole batch: elements (bytes/halfs) */
+    const uint32_t rep = ce / 256U;            /* And repeats: 128 int16 per repeat (8..64) */
+    const uint32_t w16 = winSlot / 2U;         /* int16 element base inside the win slot */
 
-        /* 1) lo nibble values: And(0x0F0F) keeps each byte's low nibble in
-         * place, then int8 view -> half gives per-byte values 0..15. One
-         * 256B call per repeat (V1-exact single-repeat form; the calls are
-         * independent — disjoint 256B dsts — so no interleaved barriers). */
-        for (uint32_t r = 0; r < ce / 256; r++) {
-            And(xm16[r * 128], win16[w16 + r * 128], maskBuf_.Get<int16_t>(), 128, 1,
-                {1, 1, 1, 8, 8, 0});
-        }
-        PipeBarrier<PIPE_V>();
-        Cast(hlo, xm8, RoundMode::CAST_NONE, ce);
-        PipeBarrier<PIPE_V>();
-
-        /* 2) hi nibble values: byte -> half (exact for -128..127), /16 with
-         * the -0.46875 offset makes round-to-nearest behave as floor
-         * (x1-preprocess verified trick); result is the arithmetic-shifted
-         * nibble in [-8,7]. */
-        Cast(g, win[w8], RoundMode::CAST_NONE, ce);
-        PipeBarrier<PIPE_V>();
-        Muls(t1h, g, static_cast<half>(0.0625), ce);
-        PipeBarrier<PIPE_V>();
-        Adds(t2h, t1h, static_cast<half>(-0.46875), ce);
-        PipeBarrier<PIPE_V>();
-        Cast(t1i8, t2h, RoundMode::CAST_NONE, ce);
-        PipeBarrier<PIPE_V>();
-        Cast(valHi[vb], t1i8, RoundMode::CAST_NONE, ce);
-        PipeBarrier<PIPE_V>();
-
-        /* 3) signed fix for lo: t in [0,15] exceeds int4b_t range; map to
-         * t - 16*floor(t/8) which shares the low nibble bits. floor(t/8) via
-         * the same -0.4375 (= -3.5/8) offset trick. */
-        Muls(t1h, hlo, static_cast<half>(0.125), ce);
-        PipeBarrier<PIPE_V>();
-        Adds(t2h, t1h, static_cast<half>(-0.4375), ce);
-        PipeBarrier<PIPE_V>();
-        Cast(t1i8, t2h, RoundMode::CAST_NONE, ce);
-        PipeBarrier<PIPE_V>();
-        Cast(t1h, t1i8, RoundMode::CAST_NONE, ce);
-        PipeBarrier<PIPE_V>();
-        Muls(t2h, t1h, static_cast<half>(-16.0), ce);
-        PipeBarrier<PIPE_V>();
-        Add(valLo[vb], hlo, t2h, ce);
-        PipeBarrier<PIPE_V>();
-    }
-
-    /* 4) transpose + pack: per window 32 x 128-element vgathers (each one
-     * single vgather instruction — the V1-proven form; a 4096-count call
-     * wraps the same instructions but the explicit split keeps every call on
-     * the device-verified path) build the n-major k-minor half stream S[n][k]
-     * (lo/hi picked by the offset table), then Cast(half->int4b_t)
-     * auto-packs consecutive k pairs (lo = even k) straight into the window's
-     * 4 contiguous I4ZN fractals. All gather calls are mutually independent
-     * (disjoint dst slices, shared src slices/read-only table) so they are
-     * issued without interleaved barriers; one barrier guards the consumers. */
-    LocalTensor<half> s = sBuf_.Get<half>();
-    LocalTensor<uint32_t> offT = offTBuf_.Get<uint32_t>();
-    for (uint32_t w = 0; w < cnt; w++) {
-        for (uint32_t t = 0; t < 4096 / 128; t++) {
-            Gather(s[w * 4096 + t * 128], valLo[w * 2048], offT[t * 128], 0, 128);
-        }
-    }
+    /* 1) three nibble-field Ands. And #0 (t) and And #1 (t8) write
+     * disjoint dsts — issued back-to-back, no interleaved barrier
+     * (mask reused with src1RepStride=0, same repeat form as V5 but with
+     * rep x 128 int16 = the whole batch's int16 window view). */
+    And(x0, win16[w16], maskBuf_.Get<int16_t>(), 128, rep, {1, 1, 1, 8, 8, 0});
+    And(x1, win16[w16], mask08Buf_.Get<int16_t>(), 128, rep, {1, 1, 1, 8, 8, 0});
+    PipeBarrier<PIPE_V>();
+    /* 2) V6: Cast t DIRECTLY into the valLo stream slice (hlo stager dropped
+     * — the in-place Add below consumes it there) and t8 into chh; disjoint
+     * dsts, back-to-back. */
+    Cast(valLo, x08, RoundMode::CAST_NONE, ce);
+    Cast(chh, x18, RoundMode::CAST_NONE, ce);
+    PipeBarrier<PIPE_V>();
+    /* 3) hi nibble: And #2 reuses x0 (WAR-safe — its consumer Cast above
+     * is separated by a barrier), the int8 view of &0xF0F0 yields h<<4
+     * signed, Cast -> half, then one exact /16 straight into valHi. */
+    And(x0, win16[w16], maskF0Buf_.Get<int16_t>(), 128, rep, {1, 1, 1, 8, 8, 0});
+    PipeBarrier<PIPE_V>();
+    Cast(valHi, x08, RoundMode::CAST_NONE, ce);
+    PipeBarrier<PIPE_V>();
+    /* 4) signed fix for lo: t8 in {0,8} -> -2*t8 in {0,-16} (exact in
+     * place), then t + (-16|0) == t - 16*floor(t/8). The Add runs IN PLACE
+     * (valLo already holds exactly V5's hlo = Cast(t); dst==src1 elementwise
+     * aliasing, the same execution model as the in-place Muls). Independent
+     * of the valHi Muls — issued back-to-back. */
+    Muls(chh, chh, static_cast<half>(-2.0), ce);
+    Muls(valHi, valHi, static_cast<half>(0.0625), ce);
+    PipeBarrier<PIPE_V>();
+    Add(valLo, valLo, chh, ce);
+    /* trailing PIPE_V: RAW on valLo/valHi for the transposes below AND the
+     * WAR handover of the sBuf scratch overlay (x0/x1/chh) to the S dst. */
     PipeBarrier<PIPE_V>();
 
-    /* fracBuf slot reuse guard: the previous MTE3 reading THIS slot (batch
-     * bi-2) must have finished before this batch's Cast overwrites it. The
-     * barrier waits for all prior MTE3 sets (V2-verified PIPE_MTE3 +
-     * PIPE_ALL pattern), so both slot flags can be cleared. */
+    /* 5) transpose + interleave (V8): chunk-merged hardware transposes. The
+     * win slot arrived in [k][w][b] k-major order, so a <=2-window chunk's
+     * valLo slice IS a dense [C=64, HW=pw*32] row-major tile after the flat
+     * extraction; ONE Transpose(NCHW2NHWC) emits E = [E_w0 | E_w1] —
+     * row (w*32+b) = E_w[b*64+k] = valLo[k*(pw*32) + w*32 + b], the even S
+     * rows of pw windows, contiguous. valHi likewise (odd rows). The S row
+     * interleave then needs ONE strided copy per chunk per side: even S rows
+     * of pw consecutive windows sit at a uniform 256B period (128B row +
+     * 128B gap, window boundary included — consecutive S windows are 8192B
+     * apart and w's last even row ends 128B before w+1's first), so
+     * {pw*32, 4, 0, 4} covers the whole chunk. Pure bit moves: S is
+     * bit-identical to V7's S per window. Staging keeps V7's structure: E and
+     * H live BACK-TO-BACK inside the dead winBuf slot (extraction done,
+     * PIPE_V-joined; next LoadBatch of this slot is 2 batches away behind the
+     * loop-head PIPE_ALL) so T(E)/T(H) issue back-to-back on disjoint dsts —
+     * the V pipe overlaps their execution, which board measurement shows is
+     * the binding term (issue-count reductions alone did not pay: a 4-window
+     * chunk variant with serialized E/H staging ran T2 +7.8% and a frac-slot
+     * H staging whose guard re-serialized against the MTE2 prefetch ran the
+     * cnt=1 shape +4%). Chunk width 2 (HW=64) halves both the transpose and
+     * the copy issue counts vs V7 per chunk WITHOUT enlarging the v4dtrans
+     * tile past the board-proven HW<=64. Hazard audit per chunk: T(E)/T(H)
+     * disjoint — back-to-back; T->C joined by the chunk PIPE_V; C(chunk c)
+     * -> T(chunk c+1, same staging) joined by the chunk's trailing PIPE_V. */
+    LocalTensor<half> s = sBuf_.Get<half>();
+    LocalTensor<half> winH = win.ReinterpretCast<half>();
+    LocalTensor<uint8_t> tmpUnused = maskBuf_.Get<uint8_t>(); /* NCHW path ignores it */
+    const uint32_t stg = winSlot / 2U;           /* half elems: [E | H] pair in the dead slot */
+    uint32_t vOff = 0;                            /* chunk base: half elems in val == byte off in win */
+    for (uint32_t c = 0; c * 2U < cnt; c++) {
+        uint32_t pw = cnt - c * 2U;               /* windows in this chunk (1..2) */
+        if (pw > 2U) {
+            pw = 2U;
+        }
+        const TransposeParamsExt tp{1, 64, static_cast<uint16_t>(pw * 4U), 8,
+                                    TransposeType::TRANSPOSE_NCHW2NHWC};   /* HW = pw*32 */
+        LocalTensor<half> e = winH[stg];
+        LocalTensor<half> h = winH[stg + pw * 2048U];
+        Transpose(e, valLo[vOff], tmpUnused, tp);
+        Transpose(h, valHi[vOff], tmpUnused, tp);
+        PipeBarrier<PIPE_V>();
+        DataCopy(s[c * 2U * 4096U], e, DataCopyParams{static_cast<uint16_t>(pw * 32U), 4, 0, 4});
+        DataCopy(s[c * 2U * 4096U + 64U], h, DataCopyParams{static_cast<uint16_t>(pw * 32U), 4, 0, 4});
+        PipeBarrier<PIPE_V>();
+        vOff += pw * W4T_WIN_BYTES;
+    }
+
+    /* fracBuf slot reuse guard (V7 position, unchanged): the previous MTE3
+     * reading THIS slot (batch bi-2) must have finished before this batch's
+     * Cast overwrites it. The barrier waits for all prior MTE3 sets
+     * (V2-verified PIPE_MTE3 + PIPE_ALL pattern), so both slot flags can be
+     * cleared. */
     if (mte3SlotInFlight_[slot]) {
         PipeBarrier<PIPE_MTE3>();
         PipeBarrier<PIPE_ALL>();
         mte3SlotInFlight_[0] = false;
         mte3SlotInFlight_[1] = false;
     }
+
+    /* 6) I4ZN pack (V8): S and fracI4 are BOTH contiguous across the whole
+     * batch (window w at s[w*4096] half / fracI4[fracSlotI4 + w*4096]
+     * int4b_t, 4-bit granularity, same rule as V1), so the per-window Cast
+     * merges into flat calls capped at the V6-proven 16384 calcount — the
+     * identical flat value stream, fewer issue units. */
     LocalTensor<int8_t> frac = fracBuf_.Get<int8_t>();
     LocalTensor<int4b_t> fracI4 = frac.ReinterpretCast<int4b_t>();
     const uint32_t fracSlotI4 = fracSlot * 2;   /* int4b_t elements: 2 per byte */
-    for (uint32_t w = 0; w < cnt; w++) {
-        /* window slot = 2048B = 4096 int4b_t elements (4-bit granularity,
-         * same indexing rule as V1's fracI4[(n/16)*1024 ...]) */
-        Cast(fracI4[fracSlotI4 + w * 4096], s[w * 4096], RoundMode::CAST_NONE, 4096);
+    const uint32_t totalI4 = cnt * 4096U;       /* int4b_t elements (2048B per window) */
+    for (uint32_t o = 0; o < totalI4; o += 16384U) {
+        uint32_t cc = totalI4 - o;
+        if (cc > 16384U) {
+            cc = 16384U;
+        }
+        Cast(fracI4[fracSlotI4 + o], s[o], RoundMode::CAST_NONE, cc);
     }
     PipeBarrier<PIPE_ALL>();
 
