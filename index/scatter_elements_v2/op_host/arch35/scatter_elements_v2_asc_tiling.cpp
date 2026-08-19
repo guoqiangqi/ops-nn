@@ -47,6 +47,8 @@ constexpr int64_t BASE_S_MAX = 256;
 constexpr int64_t UB_MIN_FACTOR = 1024;
 constexpr int64_t SIMT_UB_RES_SIZE = 640;
 constexpr uint32_t MAX_SORT_SPACE = 10240;
+constexpr int64_t PHASE_THREAD_NUM = 1024; // Phase1/Phase3 每核 stride-loop 粒度（按索引总数切核）
+constexpr int64_t STATIC_UB_ESTIMATE = 512; // WithSorted SIMT/参数缓冲（SortLib tiling 预算扣除）
 
 static const std::set<ge::DataType> SCAT_ELE_NONE_DTYPE = {ge::DT_FLOAT,  ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT64,
                                                            ge::DT_INT32,  ge::DT_INT16,   ge::DT_INT8, ge::DT_UINT8,
@@ -69,6 +71,13 @@ static std::string ToString(const T* value, size_t size)
     }
     r = r + "]";
     return r;
+}
+
+// WithSorted workspace 分段 128B 对齐（与 PR MDE §4.3 / kernel Init 严格对应）
+static int64_t WithSortedAlignUp128(int64_t value)
+{
+    constexpr int64_t align = 128;
+    return (value + align - 1) / align * align;
 }
 
 bool ScatterElementsV2AscTiling::IsCapable() { return true; }
@@ -139,6 +148,13 @@ ge::graphStatus ScatterElementsV2AscTiling::GetShapeAttrsInfo()
     if (context_->GetDeterministic() && isDetermType) {
         isDeterministic_ = 1;
     }
+
+    // === WithSorted 预计算（linear_index/srcPos 统一按 max(data, updates) 元素数定 key 宽）===
+    indicesTotalNum_ = allAxis_;
+    int64_t maxElem = dataAxis_ > updatesAxis_ ? dataAxis_ : updatesAxis_;
+    keySize_ = (maxElem <= 32767) ? 2 : (maxElem <= MAX_INT32_NUM) ? 4 : 8;
+    keyDtype_ = (keySize_ == 2) ? ge::DT_INT16 : (keySize_ == 4) ? ge::DT_INT32 : ge::DT_INT64;
+    countMode_ = SortLib::IsInt32Safe(indicesTotalNum_) ? 0 : 1;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -301,6 +317,8 @@ ge::graphStatus ScatterElementsV2AscTiling::CheckInputShape()
     OP_CHECK_NULL_WITH_CONTEXT(context_, dataShapePtr);
     auto dataShape = dataShapePtr->GetStorageShape();
     dataAxis_ = dataShape.GetShapeSize();
+    // data 在 scatter 轴的尺寸（WithSorted：index 负值归一化 + clamp 界，跨 SAME/SUBSET 均用 data 自身 shape）
+    varAxisDim_ = static_cast<int64_t>(dataShape.GetDim(dim_));
 
     auto indicesShapePtr = context_->GetInputShape(INDICES_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context_, indicesShapePtr);
@@ -343,6 +361,16 @@ ge::graphStatus ScatterElementsV2AscTiling::CheckInputShape()
 
     ComputeShape(dataShape, indicesShape, updatesShape);
     ComputeStride();
+
+    // shapeMode：逐维比较原始 storage shape，任一维 data != indices → SUBSET(1)
+    // 需用未压缩 shape（ComputeShape 已将无差异尾维并入 lastAxis，不能事后从 curSize_ 推导）
+    shapeMode_ = 0;
+    for (int16_t i = 0; i < rank_; ++i) {
+        if (dataShape.GetDim(i) != indicesShape.GetDim(i)) {
+            shapeMode_ = 1;
+            break;
+        }
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -457,6 +485,43 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
         baseA_ = CalBestBaseSize(1, aDim);
         int64_t sortDim = baseS_ * baseA_;
         sortSharedBufSize_ = GetMaxSortTmpBuf(sortDim);
+
+        // === WithSorted：方案A判定 + SortLib 预算 + workspace 布局 ===
+        // aAxisCoreNum = indicesUsedCoreNum_（现有 A 轴切核核数，line 447 公式）
+        if (reduction_ == REDUCTION_ADD) {
+            int64_t aAxisCoreNum = indicesUsedCoreNum_;
+            int64_t normBlockDataNew =
+                std::max(Ops::Base::CeilDiv(indicesTotalNum_, totalCoreNum_), static_cast<int64_t>(UB_MIN_FACTOR));
+            int64_t idxNumCoreNum = Ops::Base::CeilDiv(indicesTotalNum_, normBlockDataNew);
+            useIndexNumSplit_ = idxNumCoreNum > aAxisCoreNum;
+            if (useIndexNumSplit_) {
+                // SortLib 单核/多核自动切换：总元素数小且能塞下则 isSingleCore，否则多核 radix
+                sortR_ = SortLib::SortTilingCompute(
+                    indicesTotalNum_, totalCoreNum_,
+                    static_cast<uint64_t>(ubSize_ - STATIC_UB_ESTIMATE),
+                    static_cast<uint32_t>(keySize_),
+                    4U, countMode_ == 0, keyDtype_);
+                multiSortWsBytes_ = sortR_.workspaceBytes;
+                // 按索引总数切核：复用 A 轴切核字段承载 index-count 分核（设计文档 §2.4.2.3）
+                indicesNormBlockData_ = normBlockDataNew;
+                indicesUsedCoreNum_ = (sortR_.coreNumNeed > 0) ? sortR_.coreNumNeed : 1;
+                indicesTailBlockData_ =
+                    indicesTotalNum_ - (indicesUsedCoreNum_ - 1) * indicesNormBlockData_;
+
+                // workspace 布局（PR MDE §4.3，各段 128B 对齐，与 kernel Init 严格对应）
+                int64_t n = indicesTotalNum_;
+                wsLinearIdxOff_ = WithSortedAlignUp128(multiSortWsBytes_);
+                wsSortedOff_ = WithSortedAlignUp128(wsLinearIdxOff_ + n * keySize_);
+                wsPermOff_ = WithSortedAlignUp128(wsSortedOff_ + n * keySize_);
+                wsUserSize_ = wsPermOff_ + n * 4; // linearIdx + sorted + perm 基准
+                if (shapeMode_ == 1) {
+                    wsSrcPosOff_ = WithSortedAlignUp128(wsUserSize_);
+                    wsUserSize_ = wsSrcPosOff_ + n * keySize_;
+                } else {
+                    wsSrcPosOff_ = 0;
+                }
+            }
+        }
     }
 
     tilingData_.set_dim(dim_);
@@ -507,6 +572,12 @@ uint64_t ScatterElementsV2AscTiling::GetTilingKey() const
     }
 
     tilingKey += factorStart * factor * factor * wanDigit;
+    // WithSorted 前缀提升：确定性 + add + 方案A启用 + FP16/FP32/BF16
+    // 1xxxxxx → 2xxxxxx，触发 KernelScatterElementsWithSorted 模板路径
+    if (isDeterministic_ && reduction_ == REDUCTION_ADD && useIndexNumSplit_ &&
+        SCAT_ELE_ADD_DETERM_DTYPE.find(dtype_) != SCAT_ELE_ADD_DETERM_DTYPE.end()) {
+        tilingKey += 1000000;
+    }
     return tilingKey;
 }
 
@@ -520,6 +591,9 @@ ge::graphStatus ScatterElementsV2AscTiling::GetWorkspaceSize()
         updatesWsSize = Ops::Base::CeilAlign(updatesAxis_ * castTypeSize_, GM_ALIGN);
         workspaceSize_ += dataWsSize + updatesWsSize;
     }
+    if (useIndexNumSplit_) {
+        workspaceSize_ += wsUserSize_; // WithSorted userWs（SortLib ws + linearIdx/sorted/perm[+srcPos]）
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -530,13 +604,43 @@ ge::graphStatus ScatterElementsV2AscTiling::PostTiling()
     workspaces[0] = workspaceSize_;
     tilingKey_ = GetTilingKey();
     context_->SetTilingKey(tilingKey_);
-    context_->SetBlockDim(usedCoreNum_);
+    if (useIndexNumSplit_) {
+        // 各阶段核数：Phase1/Phase3 按索引总数（每核至少 PHASE_THREAD_NUM），Sort 用 sortR.coreNumNeed
+        int64_t phaseCores = Ops::Base::CeilDiv(indicesTotalNum_, PHASE_THREAD_NUM);
+        phaseCores = std::min(phaseCores, totalCoreNum_);
+        if (phaseCores < 1) {
+            phaseCores = 1;
+        }
+        int64_t blockDim = std::max(phaseCores, indicesUsedCoreNum_);
+        if (blockDim < 1) {
+            blockDim = 1;
+        }
+        context_->SetBlockDim(blockDim);
+    } else {
+        context_->SetBlockDim(usedCoreNum_);
+    }
     context_->SetScheduleMode(1);
     auto res = context_->SetLocalMemorySize(ubSize_ + SIMT_UB_RES_SIZE);
     if (res != ge::GRAPH_SUCCESS) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "ubSize_", std::to_string(ubSize_).c_str(),
                                               "SetLocalMemorySize failed");
     }
+    // === WithSorted 新增字段（SortLib 参数 / workspace 偏移 / key / shapeMode，kernel Init 对应读取）===
+    tilingData_.set_indicesTotalNum(indicesTotalNum_);
+    tilingData_.set_keySize(keySize_);
+    tilingData_.set_shapeMode(shapeMode_);
+    tilingData_.set_dimNormalized(dim_);
+    tilingData_.set_varAxisDim(varAxisDim_);
+    tilingData_.set_numTileData(sortR_.numTileData);
+    tilingData_.set_tileCount(sortR_.tileCount);
+    tilingData_.set_activeCores(sortR_.activeCores);
+    tilingData_.set_tmpUbSize(sortR_.tmpUbSize);
+    tilingData_.set_isSingleCore(sortR_.isSingleCore);
+    tilingData_.set_wsLinearIdxOff(wsLinearIdxOff_);
+    tilingData_.set_wsSortedOff(wsSortedOff_);
+    tilingData_.set_wsPermOff(wsPermOff_);
+    tilingData_.set_wsSrcPosOff(wsSrcPosOff_);
+
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
     return ge::GRAPH_SUCCESS;
@@ -565,6 +669,11 @@ void ScatterElementsV2AscTiling::DumpTilingInfo()
     info << ", baseA: " << tilingData_.get_baseA();
     info << ", sortSharedBufSize: " << tilingData_.get_sortSharedBufSize();
     info << ", isDeterministic: " << tilingData_.get_isDeterministic();
+    info << ", useIndexNumSplit: " << useIndexNumSplit_;
+    info << ", shapeMode: " << shapeMode_;
+    info << ", keySize: " << keySize_;
+    info << ", indicesTotalNum: " << indicesTotalNum_;
+    info << ", wsUserSize: " << wsUserSize_;
     info << ", tilingKey_: " << tilingKey_;
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
