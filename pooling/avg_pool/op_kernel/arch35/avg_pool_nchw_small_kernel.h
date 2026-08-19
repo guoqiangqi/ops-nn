@@ -19,7 +19,7 @@
 #include "op_kernel/platform_util.h"
 #include "../inc/kernel_utils.h"
 #include "op_kernel/math_util.h"
-#include "../../../common/op_kernel/arch35/pool_2d_copy_common.h"
+#include "pool_2d_copy_common.h"
 
 namespace AvgPool {
 using namespace AscendC;

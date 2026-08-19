@@ -21,7 +21,7 @@
 #include "../inc/platform.h"
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
-#include "../../../common/op_kernel/arch35/pool_2d_copy_common.h"
+#include "pool_2d_copy_common.h"
 
 namespace Pool3D {
 using namespace AscendC;
