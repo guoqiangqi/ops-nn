@@ -26,7 +26,7 @@
  *   （与 canndev vcmpsel LE 语义一致，无需额外 NaN 分支）
  *
  * 模板参数：
- *   - T: IO 数据类型 (half/float/bfloat16_t)，由 def 驱动的 DTYPE_SELF 宏注入
+ *   - T: IO 数据类型 (half/float/bfloat16_t)，由 def 驱动的 DTYPE_INPUT_X 宏注入
  *   - BUFFER_MODE: 0=单缓冲, 1=双缓冲（唯一由 tiling_key 编码的维度）
  *
  * NEED_UPCAST 不再作为 tiling_key 维度传入：它由 IO 类型 T 唯一决定，
