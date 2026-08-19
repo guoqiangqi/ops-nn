@@ -25,7 +25,7 @@ class aclnnForeachCopyExecutor(BaseApi):
     def __call__(self, input_data: InputDataset, with_output: bool = False):
         x_input = input_data.kwargs["input"]
         output = x_input
-        return output[0]
+        return output
 
 @register("aclnnfunction_aclnnForeachCopy")
 class aclnnfunctionExecutor(AclnnBaseApi):
