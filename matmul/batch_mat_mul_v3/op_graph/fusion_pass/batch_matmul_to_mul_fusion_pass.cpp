@@ -48,6 +48,7 @@ namespace ops {
 namespace {
 
 constexpr char kPassName[] = "BatchMatMul2MulFusionPass";
+constexpr int32_t kGeCompilerVersion900 = 90000000;
 constexpr int32_t kInputSizeWithoutBias = 2;
 constexpr int32_t kLastOne = 1;
 constexpr int32_t kSecondLast = 2;
@@ -504,6 +505,12 @@ std::vector<PatternUniqPtr> BatchMatMul2MulFusionPass::Patterns()
 bool BatchMatMul2MulFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
 {
     OPS_LOG_D(kPassName, "Begin to do BatchMatMul2MulFusionPass MeetRequirements.");
+
+    if (GetGeCompilerVersionNum() < kGeCompilerVersion900) {
+        OPS_LOG_D(kPassName, "GE runtime < 9.0.0, skip fusion.");
+        return false;
+    }
+
     NodeIo nodeIo;
     if (matchResult->GetCapturedTensor(kCaptureTensorIdx, nodeIo) != SUCCESS) {
         OPS_LOG_E(kPassName, "Failed to get captured tensor.");
