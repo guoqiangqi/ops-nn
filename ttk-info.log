@@ -1,0 +1,1287 @@
+2026-08-19 15:49:01,213 [INFO] [1667883 MP MT] [bridge.py:351]: Command: ttk geir -i /workspace/amob_data/dilation2_d/test_case/Dilation2D_l0_functional.csv
+2026-08-19 15:49:01,213 [INFO] [1667883 MP MT] [instance_base.py:108]: TTK Profiling Start!
+2026-08-19 15:49:01,214 [INFO] [1667883 MP MT] [instance_base.py:109]: Mode: ASCEND_ONBOARD
+2026-08-19 15:49:01,217 [INFO] [1667883 MP MT] [instance_base.py:112]: Device Platform: Ascend950PR_9579
+2026-08-19 15:49:01,217 [INFO] [1667883 MP MT] [instance_base.py:119]: Device Count: 1
+2026-08-19 15:49:01,217 [INFO] [1667883 MP MT] [instance_base.py:345]: Preparing testcases ...
+2026-08-19 15:49:01,217 [INFO] [1667883 MP MT] [instance_base.py:347]: Reading testcase file /workspace/amob_data/dilation2_d/test_case/Dilation2D_l0_functional.csv ...
+2026-08-19 15:49:01,218 [INFO] [1667883 MP MT] [instance_base.py:410]: Input testcase file is not a valid zip file, switch to normal csv mode...
+2026-08-19 15:49:01,218 [INFO] [1667883 MP MT] [instance_base.py:600]: Reading normal csv testcases...
+2026-08-19 15:49:01,296 [INFO] [1667883 MP MT] [instance_base.py:351]: Checking testcase name...
+2026-08-19 15:49:01,296 [INFO] [1667883 MP MT] [instance_base.py:354]: Case number: 1
+2026-08-19 15:49:01,333 [INFO] [1667883 MP MT] [instance_base.py:427]: Initialize output csv file...
+2026-08-19 15:49:01,333 [INFO] [1667883 MP MT] [instance_base.py:435]: Output csv file is not specified. It will be set as /workspace/amob_data/dilation2_d/test_case/Dilation2D_l0_functional_result.csv
+2026-08-19 15:49:01,377 [INFO] [1667883 MP MT] [instance_base.py:158]: Process per device: 1
+2026-08-19 15:49:01,377 [INFO] [1667883 MP MT] [instance_base.py:160]: Preparing Task Executors...
+2026-08-19 15:49:01,507 [INFO] [1667883 MP MT] [instance_base.py:287]:
++--------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 0s Rev: 6248d23b6    |
++--------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579  | 1668098 D0P0             UNKNOWN              IDLE     0s  |
++--------------------------------------------------------------------------------------+
+2026-08-19 15:49:01,654 [INFO] [1668098 Dilation2D_L0_003 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 15:49:01,655 [INFO] [1668098 Dilation2D_L0_003 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_003.json
+2026-08-19 15:49:01,655 [INFO] [1668098 Dilation2D_L0_003 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 15:49:11,507 [INFO] [1667883 MP MT] [instance_base.py:287]:
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 10s Rev: 6248d23b6                     |
++--------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                    | 1668098 ilation2D_L0_003 OnGeirExecute        RUNNING  9s  |
++--------------------------------------------------------------------------------------------------------+
+2026-08-19 15:49:13,182 [INFO] [1668098 Dilation2D_L0_003 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD:
+PRECISION_STATUS: ERROR: GEIR execution failed (rc=255): [TTK-GEIR] RunGraph failed: -1, error: EZ9999: Internal error!
+EZ9999[PID: 1668173] 2026-08-19-15:49:05.423.071 (EZ9999):  Dilation2D: filter channels (14) must match x PASSED: FAIL
+########################
+
+2026-08-19 15:49:13,217 [INFO] [1667883 MP MT] [instance_base.py:136]: ttk Profiling complete
+2026-08-19 15:49:13,218 [INFO] [1667883 MP MT] [instance_base.py:311]:
+==================== TTK Test Summary ===================
+  Total    : 1
+  PASS     : 0
+  FAIL     : 0
+  SKIP/NA  : 1
+  PassRate : 0.00%  (0/1)
+=========================================================
+2026-08-19 15:54:34,176 [INFO] [1673807 MP MT] [bridge.py:351]: Command: ttk geir -i /workspace/amob_data/dilation2_d/test_case/Dilation2D_l0_functional.csv
+2026-08-19 15:54:34,176 [INFO] [1673807 MP MT] [instance_base.py:108]: TTK Profiling Start!
+2026-08-19 15:54:34,176 [INFO] [1673807 MP MT] [instance_base.py:109]: Mode: ASCEND_ONBOARD
+2026-08-19 15:54:34,180 [INFO] [1673807 MP MT] [instance_base.py:112]: Device Platform: Ascend950PR_9579
+2026-08-19 15:54:34,180 [INFO] [1673807 MP MT] [instance_base.py:119]: Device Count: 1
+2026-08-19 15:54:34,180 [INFO] [1673807 MP MT] [instance_base.py:345]: Preparing testcases ...
+2026-08-19 15:54:34,180 [INFO] [1673807 MP MT] [instance_base.py:347]: Reading testcase file /workspace/amob_data/dilation2_d/test_case/Dilation2D_l0_functional.csv ...
+2026-08-19 15:54:34,180 [INFO] [1673807 MP MT] [instance_base.py:410]: Input testcase file is not a valid zip file, switch to normal csv mode...
+2026-08-19 15:54:34,180 [INFO] [1673807 MP MT] [instance_base.py:600]: Reading normal csv testcases...
+2026-08-19 15:54:34,258 [INFO] [1673807 MP MT] [instance_base.py:351]: Checking testcase name...
+2026-08-19 15:54:34,258 [INFO] [1673807 MP MT] [instance_base.py:354]: Case number: 1
+2026-08-19 15:54:34,290 [INFO] [1673807 MP MT] [instance_base.py:427]: Initialize output csv file...
+2026-08-19 15:54:34,290 [INFO] [1673807 MP MT] [instance_base.py:435]: Output csv file is not specified. It will be set as /workspace/amob_data/dilation2_d/test_case/Dilation2D_l0_functional_result.csv
+2026-08-19 15:54:34,331 [INFO] [1673807 MP MT] [instance_base.py:158]: Process per device: 1
+2026-08-19 15:54:34,331 [INFO] [1673807 MP MT] [instance_base.py:160]: Preparing Task Executors...
+2026-08-19 15:54:34,443 [INFO] [1673807 MP MT] [instance_base.py:287]:
++--------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 0s Rev: 6248d23b6    |
++--------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579  | 1674022 D0P0             UNKNOWN              IDLE     0s  |
++--------------------------------------------------------------------------------------+
+2026-08-19 15:54:34,544 [INFO] [1674022 Dilation2D_L0_001 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 15:54:34,544 [INFO] [1674022 Dilation2D_L0_001 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_001.json
+2026-08-19 15:54:34,544 [INFO] [1674022 Dilation2D_L0_001 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 15:54:44,442 [INFO] [1673807 MP MT] [instance_base.py:287]:
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 10s Rev: 6248d23b6                     |
++--------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                    | 1674022 ilation2D_L0_001 OnGeirExecute        RUNNING  9s  |
++--------------------------------------------------------------------------------------------------------+
+2026-08-19 15:54:47,116 [INFO] [1674022 Dilation2D_L0_001 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD:
+PRECISION_STATUS: ERROR: GEIR execution failed (rc=255): [TTK-GEIR] RunGraph failed: -1, error: EZ9999: Internal error!
+EZ9999[PID: 1674096] 2026-08-19-15:54:38.350.374 (EZ9999):  Dilation2D: x must be 4D, got 1[FUNC:InferSha PASSED: FAIL
+########################
+
+2026-08-19 15:54:47,150 [INFO] [1673807 MP MT] [instance_base.py:136]: ttk Profiling complete
+2026-08-19 15:54:47,158 [INFO] [1673807 MP MT] [instance_base.py:311]:
+==================== TTK Test Summary ===================
+  Total    : 1
+  PASS     : 0
+  FAIL     : 0
+  SKIP/NA  : 1
+  PassRate : 0.00%  (0/1)
+=========================================================
+2026-08-19 16:23:00,408 [INFO] [1726858 MP MT] [bridge.py:351]: Command: ttk geir -i /workspace/amob_data/dilation2_d/test_case/Dilation2D_l0_functional.csv
+2026-08-19 16:23:00,409 [INFO] [1726858 MP MT] [instance_base.py:108]: TTK Profiling Start!
+2026-08-19 16:23:00,409 [INFO] [1726858 MP MT] [instance_base.py:109]: Mode: ASCEND_ONBOARD
+2026-08-19 16:23:00,413 [INFO] [1726858 MP MT] [instance_base.py:112]: Device Platform: Ascend950PR_9579
+2026-08-19 16:23:00,413 [INFO] [1726858 MP MT] [instance_base.py:119]: Device Count: 1
+2026-08-19 16:23:00,413 [INFO] [1726858 MP MT] [instance_base.py:345]: Preparing testcases ...
+2026-08-19 16:23:00,413 [INFO] [1726858 MP MT] [instance_base.py:347]: Reading testcase file /workspace/amob_data/dilation2_d/test_case/Dilation2D_l0_functional.csv ...
+2026-08-19 16:23:00,413 [INFO] [1726858 MP MT] [instance_base.py:410]: Input testcase file is not a valid zip file, switch to normal csv mode...
+2026-08-19 16:23:00,413 [INFO] [1726858 MP MT] [instance_base.py:600]: Reading normal csv testcases...
+2026-08-19 16:23:00,491 [INFO] [1726858 MP MT] [instance_base.py:351]: Checking testcase name...
+2026-08-19 16:23:00,491 [INFO] [1726858 MP MT] [instance_base.py:354]: Case number: 1
+2026-08-19 16:23:00,528 [INFO] [1726858 MP MT] [instance_base.py:427]: Initialize output csv file...
+2026-08-19 16:23:00,529 [INFO] [1726858 MP MT] [instance_base.py:435]: Output csv file is not specified. It will be set as /workspace/amob_data/dilation2_d/test_case/Dilation2D_l0_functional_result.csv
+2026-08-19 16:23:00,570 [INFO] [1726858 MP MT] [instance_base.py:158]: Process per device: 1
+2026-08-19 16:23:00,570 [INFO] [1726858 MP MT] [instance_base.py:160]: Preparing Task Executors...
+2026-08-19 16:23:00,715 [INFO] [1726858 MP MT] [instance_base.py:287]:
++--------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 0s Rev: 6248d23b6    |
++--------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579  | 1727073 D0P0             UNKNOWN              IDLE     0s  |
++--------------------------------------------------------------------------------------+
+2026-08-19 16:23:00,866 [INFO] [1727073 Dilation2D_L0_003 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:23:00,866 [INFO] [1727073 Dilation2D_L0_003 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_003.json
+2026-08-19 16:23:00,866 [INFO] [1727073 Dilation2D_L0_003 OnGeirCompile] [compiler.py:140]: GEIR op compile: g++ -std=c++17 -O0 -D_GLIBCXX_USE_CXX11_ABI=0 -o /workspace/ops-test-kit/geir/ops/dilation2_d /workspace/ops-test-kit/geir/ops/dilation2_d.cpp -I /workspace/Ascend_0814/cann-9.2.0/x86_64-linux/include -I /workspace/Ascend_0814/cann-9.2.0/x86_64-linux/include/graph -I /workspace/Ascend_0814/cann-9.2.0/x86_64-linux/include/ge -I /workspace/Ascend_0814/cann-9.2.0/x86_64-linux/include/external -I /workspace/Ascend_0814/cann-9.2.0/opp/built-in/op_proto/inc -I /workspace/Ascend_0814/cann-9.2.0/opp/built-in/op_graph/inc -L /workspace/Ascend_0814/cann-9.2.0/x86_64-linux/lib64 -L /workspace/Ascend_0814/cann-9.2.0/x86_64-linux/lib64/stub -lgraph -lge_runner -lgraph_base -lge_compiler -lmsprofiler
+2026-08-19 16:23:10,720 [INFO] [1726858 MP MT] [instance_base.py:287]:
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 10s Rev: 6248d23b6                     |
++--------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                    | 1727073 ilation2D_L0_003 OnGeirExecute        RUNNING  7s  |
++--------------------------------------------------------------------------------------------------------+
+2026-08-19 16:23:16,736 [INFO] [1727073 Dilation2D_L0_003 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:23:16,762 [INFO] [1726858 MP MT] [instance_base.py:136]: ttk Profiling complete
+2026-08-19 16:23:16,780 [INFO] [1726858 MP MT] [instance_base.py:311]:
+==================== TTK Test Summary ===================
+  Total    : 1
+  PASS     : 1
+  FAIL     : 0
+  SKIP/NA  : 0
+  PassRate : 100.00%  (1/1)
+=========================================================
+2026-08-19 16:23:23,810 [INFO] [1729174 MP MT] [bridge.py:351]: Command: ttk geir -i /workspace/amob_data/dilation2_d/test_case/Dilation2D_l0_functional.csv
+2026-08-19 16:23:23,810 [INFO] [1729174 MP MT] [instance_base.py:108]: TTK Profiling Start!
+2026-08-19 16:23:23,811 [INFO] [1729174 MP MT] [instance_base.py:109]: Mode: ASCEND_ONBOARD
+2026-08-19 16:23:23,814 [INFO] [1729174 MP MT] [instance_base.py:112]: Device Platform: Ascend950PR_9579
+2026-08-19 16:23:23,814 [INFO] [1729174 MP MT] [instance_base.py:119]: Device Count: 1
+2026-08-19 16:23:23,814 [INFO] [1729174 MP MT] [instance_base.py:345]: Preparing testcases ...
+2026-08-19 16:23:23,814 [INFO] [1729174 MP MT] [instance_base.py:347]: Reading testcase file /workspace/amob_data/dilation2_d/test_case/Dilation2D_l0_functional.csv ...
+2026-08-19 16:23:23,814 [INFO] [1729174 MP MT] [instance_base.py:410]: Input testcase file is not a valid zip file, switch to normal csv mode...
+2026-08-19 16:23:23,814 [INFO] [1729174 MP MT] [instance_base.py:600]: Reading normal csv testcases...
+2026-08-19 16:23:23,892 [INFO] [1729174 MP MT] [instance_base.py:351]: Checking testcase name...
+2026-08-19 16:23:23,892 [INFO] [1729174 MP MT] [instance_base.py:354]: Case number: 1
+2026-08-19 16:23:23,923 [INFO] [1729174 MP MT] [instance_base.py:427]: Initialize output csv file...
+2026-08-19 16:23:23,923 [INFO] [1729174 MP MT] [instance_base.py:435]: Output csv file is not specified. It will be set as /workspace/amob_data/dilation2_d/test_case/Dilation2D_l0_functional_result.csv
+2026-08-19 16:23:23,964 [INFO] [1729174 MP MT] [instance_base.py:158]: Process per device: 1
+2026-08-19 16:23:23,964 [INFO] [1729174 MP MT] [instance_base.py:160]: Preparing Task Executors...
+2026-08-19 16:23:24,116 [INFO] [1729174 MP MT] [instance_base.py:287]:
++--------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 0s Rev: 6248d23b6    |
++--------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579  | 1729389 D0P0             UNKNOWN              IDLE     0s  |
++--------------------------------------------------------------------------------------+
+2026-08-19 16:23:24,217 [INFO] [1729389 Dilation2D_L0_001 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:23:24,217 [INFO] [1729389 Dilation2D_L0_001 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_001.json
+2026-08-19 16:23:24,217 [INFO] [1729389 Dilation2D_L0_001 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:23:34,121 [INFO] [1729174 MP MT] [instance_base.py:287]:
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 10s Rev: 6248d23b6                     |
++--------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                    | 1729389 ilation2D_L0_001 OnGeirExecute        RUNNING  9s  |
++--------------------------------------------------------------------------------------------------------+
+2026-08-19 16:23:37,694 [INFO] [1729389 Dilation2D_L0_001 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:23:37,715 [INFO] [1729174 MP MT] [instance_base.py:136]: ttk Profiling complete
+2026-08-19 16:23:37,728 [INFO] [1729174 MP MT] [instance_base.py:311]:
+==================== TTK Test Summary ===================
+  Total    : 1
+  PASS     : 1
+  FAIL     : 0
+  SKIP/NA  : 0
+  PassRate : 100.00%  (1/1)
+=========================================================
+2026-08-19 16:23:43,118 [INFO] [1730641 MP MT] [bridge.py:351]: Command: ttk geir -i /workspace/amob_data/dilation2_d/test_case/Dilation2D_l0_functional.csv
+2026-08-19 16:23:43,119 [INFO] [1730641 MP MT] [instance_base.py:108]: TTK Profiling Start!
+2026-08-19 16:23:43,119 [INFO] [1730641 MP MT] [instance_base.py:109]: Mode: ASCEND_ONBOARD
+2026-08-19 16:23:43,123 [INFO] [1730641 MP MT] [instance_base.py:112]: Device Platform: Ascend950PR_9579
+2026-08-19 16:23:43,123 [INFO] [1730641 MP MT] [instance_base.py:119]: Device Count: 1
+2026-08-19 16:23:43,123 [INFO] [1730641 MP MT] [instance_base.py:345]: Preparing testcases ...
+2026-08-19 16:23:43,123 [INFO] [1730641 MP MT] [instance_base.py:347]: Reading testcase file /workspace/amob_data/dilation2_d/test_case/Dilation2D_l0_functional.csv ...
+2026-08-19 16:23:43,123 [INFO] [1730641 MP MT] [instance_base.py:410]: Input testcase file is not a valid zip file, switch to normal csv mode...
+2026-08-19 16:23:43,123 [INFO] [1730641 MP MT] [instance_base.py:600]: Reading normal csv testcases...
+2026-08-19 16:23:43,210 [INFO] [1730641 MP MT] [instance_base.py:351]: Checking testcase name...
+2026-08-19 16:23:43,210 [INFO] [1730641 MP MT] [instance_base.py:354]: Case number: 67
+2026-08-19 16:23:43,255 [INFO] [1730641 MP MT] [instance_base.py:427]: Initialize output csv file...
+2026-08-19 16:23:43,255 [INFO] [1730641 MP MT] [instance_base.py:435]: Output csv file is not specified. It will be set as /workspace/amob_data/dilation2_d/test_case/Dilation2D_l0_functional_result.csv
+2026-08-19 16:23:43,295 [INFO] [1730641 MP MT] [instance_base.py:158]: Process per device: 4
+2026-08-19 16:23:43,296 [INFO] [1730641 MP MT] [instance_base.py:160]: Preparing Task Executors...
+2026-08-19 16:23:43,464 [INFO] [1730641 MP MT] [instance_base.py:287]:
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 67 ET: 0s Rev: 6248d23b6                     |
++--------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                    | 1730866 D0P0             UNKNOWN              IDLE     0s  |
+|                                           | 1730867 D0P1             UNKNOWN              IDLE     0s  |
+|                                           | 1730868 D0P2             UNKNOWN              IDLE     0s  |
+|                                           | 1730869 D0P3             UNKNOWN              IDLE     0s  |
++--------------------------------------------------------------------------------------------------------+
+2026-08-19 16:23:43,567 [INFO] [1730867 Dilation2D_L0_002 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:23:43,567 [INFO] [1730867 Dilation2D_L0_002 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_002.json
+2026-08-19 16:23:43,567 [INFO] [1730867 Dilation2D_L0_002 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:23:53,468 [INFO] [1730641 MP MT] [instance_base.py:287]:
++---------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 67 ET: 10s Rev: 6248d23b6                     |
++---------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                     | 1730866 ilation2D_L0_001 OnWaitingForMemory   RUNNING  9s  |
+|                                            | 1730867 ilation2D_L0_002 OnGeirExecute        RUNNING  9s  |
+|                                            | 1730868 ilation2D_L0_003 OnWaitingForMemory   RUNNING  9s  |
+|                                            | 1730869 ilation2D_L0_004 OnWaitingForMemory   RUNNING  9s  |
++---------------------------------------------------------------------------------------------------------+
+2026-08-19 16:23:55,712 [INFO] [1730867 Dilation2D_L0_002 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:23:55,838 [INFO] [1730868 Dilation2D_L0_003 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:23:55,838 [INFO] [1730868 Dilation2D_L0_003 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_003.json
+2026-08-19 16:23:55,838 [INFO] [1730868 Dilation2D_L0_003 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:24:03,477 [INFO] [1730641 MP MT] [instance_base.py:287]:
++----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 1% 1 / 67 ET: 20s Rev: 6248d23b6                      |
++----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                     | 1730866 ilation2D_L0_001 OnWaitingForMemory   RUNNING  19s  |
+|                                            | 1730867 ilation2D_L0_005 OnWaitingForMemory   RUNNING  7s   |
+|                                            | 1730868 ilation2D_L0_003 OnGeirExecute        RUNNING  7s   |
+|                                            | 1730869 ilation2D_L0_004 OnWaitingForMemory   RUNNING  19s  |
++----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:24:09,638 [INFO] [1730868 Dilation2D_L0_003 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:24:09,727 [INFO] [1730869 Dilation2D_L0_004 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:24:09,727 [INFO] [1730869 Dilation2D_L0_004 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_004.json
+2026-08-19 16:24:09,728 [INFO] [1730869 Dilation2D_L0_004 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:24:13,477 [INFO] [1730641 MP MT] [instance_base.py:287]:
++----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 2% 2 / 67 ET: 30s Rev: 6248d23b6                      |
++----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                     | 1730866 ilation2D_L0_001 OnWaitingForMemory   RUNNING  29s  |
+|                                            | 1730867 ilation2D_L0_005 OnWaitingForMemory   RUNNING  17s  |
+|                                            | 1730868 ilation2D_L0_006 OnWaitingForMemory   RUNNING  3s   |
+|                                            | 1730869 ilation2D_L0_004 OnGeirExecute        RUNNING  3s   |
++----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:24:21,759 [INFO] [1730869 Dilation2D_L0_004 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:24:21,840 [INFO] [1730866 Dilation2D_L0_001 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:24:21,840 [INFO] [1730866 Dilation2D_L0_001 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_001.json
+2026-08-19 16:24:21,840 [INFO] [1730866 Dilation2D_L0_001 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:24:23,485 [INFO] [1730641 MP MT] [instance_base.py:287]:
++----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 4% 3 / 67 ET: 40s Rev: 6248d23b6                      |
++----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                     | 1730866 ilation2D_L0_001 OnGeirExecute        RUNNING  1s   |
+|                                            | 1730867 ilation2D_L0_005 OnWaitingForMemory   RUNNING  27s  |
+|                                            | 1730868 ilation2D_L0_006 OnWaitingForMemory   RUNNING  13s  |
+|                                            | 1730869 ilation2D_L0_007 OnWaitingForMemory   RUNNING  1s   |
++----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:24:33,491 [INFO] [1730641 MP MT] [instance_base.py:287]:
++----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 4% 3 / 67 ET: 50s Rev: 6248d23b6                      |
++----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                     | 1730866 ilation2D_L0_001 OnGeirExecute        RUNNING  11s  |
+|                                            | 1730867 ilation2D_L0_005 OnWaitingForMemory   RUNNING  37s  |
+|                                            | 1730868 ilation2D_L0_006 OnWaitingForMemory   RUNNING  23s  |
+|                                            | 1730869 ilation2D_L0_007 OnWaitingForMemory   RUNNING  11s  |
++----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:24:34,288 [INFO] [1730866 Dilation2D_L0_001 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:24:34,299 [INFO] [1730867 Dilation2D_L0_005 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:24:34,300 [INFO] [1730867 Dilation2D_L0_005 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_005.json
+2026-08-19 16:24:34,300 [INFO] [1730867 Dilation2D_L0_005 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:24:43,493 [INFO] [1730641 MP MT] [instance_base.py:287]:
++----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 5% 4 / 67 ET: 60s Rev: 6248d23b6                      |
++----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                     | 1730866 ilation2D_L0_008 OnWaitingForMemory   RUNNING  9s   |
+|                                            | 1730867 ilation2D_L0_005 OnGeirExecute        RUNNING  9s   |
+|                                            | 1730868 ilation2D_L0_006 OnWaitingForMemory   RUNNING  33s  |
+|                                            | 1730869 ilation2D_L0_007 OnWaitingForMemory   RUNNING  21s  |
++----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:24:46,355 [INFO] [1730867 Dilation2D_L0_005 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:24:46,376 [INFO] [1730868 Dilation2D_L0_006 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:24:46,377 [INFO] [1730868 Dilation2D_L0_006 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_006.json
+2026-08-19 16:24:46,377 [INFO] [1730868 Dilation2D_L0_006 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:24:53,496 [INFO] [1730641 MP MT] [instance_base.py:287]:
++----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 7% 5 / 67 ET: 70s Rev: 6248d23b6                      |
++----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                     | 1730866 ilation2D_L0_008 OnWaitingForMemory   RUNNING  19s  |
+|                                            | 1730867 ilation2D_L0_009 OnWaitingForMemory   RUNNING  7s   |
+|                                            | 1730868 ilation2D_L0_006 OnGeirExecute        RUNNING  7s   |
+|                                            | 1730869 ilation2D_L0_007 OnWaitingForMemory   RUNNING  31s  |
++----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:24:58,411 [INFO] [1730868 Dilation2D_L0_006 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:24:58,449 [INFO] [1730869 Dilation2D_L0_007 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:24:58,450 [INFO] [1730869 Dilation2D_L0_007 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_007.json
+2026-08-19 16:24:58,450 [INFO] [1730869 Dilation2D_L0_007 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:25:03,498 [INFO] [1730641 MP MT] [instance_base.py:287]:
++----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 8% 6 / 67 ET: 80s Rev: 6248d23b6                      |
++----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                     | 1730866 ilation2D_L0_008 OnWaitingForMemory   RUNNING  29s  |
+|                                            | 1730867 ilation2D_L0_009 OnWaitingForMemory   RUNNING  17s  |
+|                                            | 1730868 ilation2D_L0_010 OnWaitingForMemory   RUNNING  5s   |
+|                                            | 1730869 ilation2D_L0_007 OnGeirExecute        RUNNING  5s   |
++----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:25:11,476 [INFO] [1730869 Dilation2D_L0_007 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:25:11,490 [INFO] [1730866 Dilation2D_L0_008 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:25:11,491 [INFO] [1730866 Dilation2D_L0_008 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_008.json
+2026-08-19 16:25:11,491 [INFO] [1730866 Dilation2D_L0_008 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:25:13,500 [INFO] [1730641 MP MT] [instance_base.py:287]:
++----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 10% 7 / 67 ET: 90s Rev: 6248d23b6                     |
++----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                     | 1730866 ilation2D_L0_008 OnGeirExecute        RUNNING  1s   |
+|                                            | 1730867 ilation2D_L0_009 OnWaitingForMemory   RUNNING  27s  |
+|                                            | 1730868 ilation2D_L0_010 OnWaitingForMemory   RUNNING  15s  |
+|                                            | 1730869 ilation2D_L0_011 OnWaitingForMemory   RUNNING  1s   |
++----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:25:23,509 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 10% 7 / 67 ET: 100s Rev: 6248d23b6                     |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_008 OnGeirExecute        RUNNING  12s  |
+|                                             | 1730867 ilation2D_L0_009 OnWaitingForMemory   RUNNING  37s  |
+|                                             | 1730868 ilation2D_L0_010 OnWaitingForMemory   RUNNING  25s  |
+|                                             | 1730869 ilation2D_L0_011 OnWaitingForMemory   RUNNING  11s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:25:23,718 [INFO] [1730866 Dilation2D_L0_008 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:25:23,732 [INFO] [1730867 Dilation2D_L0_009 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:25:23,732 [INFO] [1730867 Dilation2D_L0_009 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_009.json
+2026-08-19 16:25:23,732 [INFO] [1730867 Dilation2D_L0_009 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:25:33,515 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 11% 8 / 67 ET: 110s Rev: 6248d23b6                     |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_012 OnWaitingForMemory   RUNNING  9s   |
+|                                             | 1730867 ilation2D_L0_009 OnGeirExecute        RUNNING  9s   |
+|                                             | 1730868 ilation2D_L0_010 OnWaitingForMemory   RUNNING  35s  |
+|                                             | 1730869 ilation2D_L0_011 OnWaitingForMemory   RUNNING  21s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:25:36,951 [INFO] [1730867 Dilation2D_L0_009 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:25:36,963 [INFO] [1730868 Dilation2D_L0_010 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:25:36,964 [INFO] [1730868 Dilation2D_L0_010 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_010.json
+2026-08-19 16:25:36,964 [INFO] [1730868 Dilation2D_L0_010 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:25:43,524 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 13% 9 / 67 ET: 120s Rev: 6248d23b6                     |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_012 OnWaitingForMemory   RUNNING  19s  |
+|                                             | 1730867 ilation2D_L0_013 OnWaitingForMemory   RUNNING  6s   |
+|                                             | 1730868 ilation2D_L0_010 OnGeirExecute        RUNNING  6s   |
+|                                             | 1730869 ilation2D_L0_011 OnWaitingForMemory   RUNNING  31s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:25:49,311 [INFO] [1730868 Dilation2D_L0_010 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:25:49,322 [INFO] [1730869 Dilation2D_L0_011 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:25:49,322 [INFO] [1730869 Dilation2D_L0_011 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_011.json
+2026-08-19 16:25:49,322 [INFO] [1730869 Dilation2D_L0_011 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:25:53,526 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 14% 10 / 67 ET: 130s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_012 OnWaitingForMemory   RUNNING  29s  |
+|                                             | 1730867 ilation2D_L0_013 OnWaitingForMemory   RUNNING  16s  |
+|                                             | 1730868 ilation2D_L0_014 OnWaitingForMemory   RUNNING  4s   |
+|                                             | 1730869 ilation2D_L0_011 OnGeirExecute        RUNNING  4s   |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:26:01,480 [INFO] [1730869 Dilation2D_L0_011 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:26:01,493 [INFO] [1730866 Dilation2D_L0_012 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:26:01,494 [INFO] [1730866 Dilation2D_L0_012 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_012.json
+2026-08-19 16:26:01,494 [INFO] [1730866 Dilation2D_L0_012 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:26:03,534 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 16% 11 / 67 ET: 140s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_012 OnGeirExecute        RUNNING  2s   |
+|                                             | 1730867 ilation2D_L0_013 OnWaitingForMemory   RUNNING  26s  |
+|                                             | 1730868 ilation2D_L0_014 OnWaitingForMemory   RUNNING  14s  |
+|                                             | 1730869 n2D_L0_bound_015 OnWaitingForMemory   RUNNING  1s   |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:26:13,492 [INFO] [1730866 Dilation2D_L0_012 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:26:13,508 [INFO] [1730867 Dilation2D_L0_013 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:26:13,509 [INFO] [1730867 Dilation2D_L0_013 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_013.json
+2026-08-19 16:26:13,509 [INFO] [1730867 Dilation2D_L0_013 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:26:13,537 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 17% 12 / 67 ET: 150s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 D0P0             UNKNOWN              WAITING  0s   |
+|                                             | 1730867 ilation2D_L0_013 OnGeirExecute        RUNNING  0s   |
+|                                             | 1730868 ilation2D_L0_014 OnWaitingForMemory   RUNNING  24s  |
+|                                             | 1730869 n2D_L0_bound_015 OnWaitingForMemory   RUNNING  12s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:26:23,542 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 17% 12 / 67 ET: 160s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_016 OnWaitingForMemory   RUNNING  9s   |
+|                                             | 1730867 ilation2D_L0_013 OnGeirExecute        RUNNING  10s  |
+|                                             | 1730868 ilation2D_L0_014 OnWaitingForMemory   RUNNING  34s  |
+|                                             | 1730869 n2D_L0_bound_015 OnWaitingForMemory   RUNNING  22s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:26:25,443 [INFO] [1730867 Dilation2D_L0_013 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:26:25,476 [INFO] [1730868 Dilation2D_L0_014 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:26:25,476 [INFO] [1730868 Dilation2D_L0_014 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_014.json
+2026-08-19 16:26:25,477 [INFO] [1730868 Dilation2D_L0_014 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:26:33,549 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 19% 13 / 67 ET: 170s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_016 OnWaitingForMemory   RUNNING  20s  |
+|                                             | 1730867 ilation2D_L0_017 OnWaitingForMemory   RUNNING  8s   |
+|                                             | 1730868 ilation2D_L0_014 OnGeirExecute        RUNNING  8s   |
+|                                             | 1730869 n2D_L0_bound_015 OnWaitingForMemory   RUNNING  32s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:26:37,392 [INFO] [1730868 Dilation2D_L0_014 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:26:37,410 [INFO] [1730869 Dilation2D_L0_bound_015 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:26:37,410 [INFO] [1730869 Dilation2D_L0_bound_015 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_bound_015.json
+2026-08-19 16:26:37,410 [INFO] [1730869 Dilation2D_L0_bound_015 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:26:43,549 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 20% 14 / 67 ET: 180s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_016 OnWaitingForMemory   RUNNING  30s  |
+|                                             | 1730867 ilation2D_L0_017 OnWaitingForMemory   RUNNING  18s  |
+|                                             | 1730868 ilation2D_L0_018 OnWaitingForMemory   RUNNING  6s   |
+|                                             | 1730869 n2D_L0_bound_015 OnGeirExecute        RUNNING  6s   |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:26:49,434 [INFO] [1730869 Dilation2D_L0_bound_015 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:26:49,445 [INFO] [1730866 Dilation2D_L0_016 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:26:49,446 [INFO] [1730866 Dilation2D_L0_016 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_016.json
+2026-08-19 16:26:49,446 [INFO] [1730866 Dilation2D_L0_016 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:26:53,555 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 22% 15 / 67 ET: 190s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_016 OnGeirExecute        RUNNING  4s   |
+|                                             | 1730867 ilation2D_L0_017 OnWaitingForMemory   RUNNING  28s  |
+|                                             | 1730868 ilation2D_L0_018 OnWaitingForMemory   RUNNING  16s  |
+|                                             | 1730869 ilation2D_L0_019 OnWaitingForMemory   RUNNING  4s   |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:27:01,487 [INFO] [1730866 Dilation2D_L0_016 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:27:01,501 [INFO] [1730867 Dilation2D_L0_017 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:27:01,501 [INFO] [1730867 Dilation2D_L0_017 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_017.json
+2026-08-19 16:27:01,502 [INFO] [1730867 Dilation2D_L0_017 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:27:03,563 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 23% 16 / 67 ET: 200s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_020 OnWaitingForMemory   RUNNING  2s   |
+|                                             | 1730867 ilation2D_L0_017 OnGeirExecute        RUNNING  2s   |
+|                                             | 1730868 ilation2D_L0_018 OnWaitingForMemory   RUNNING  26s  |
+|                                             | 1730869 ilation2D_L0_019 OnWaitingForMemory   RUNNING  14s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:27:13,530 [INFO] [1730867 Dilation2D_L0_017 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:27:13,549 [INFO] [1730868 Dilation2D_L0_018 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:27:13,549 [INFO] [1730868 Dilation2D_L0_018 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_018.json
+2026-08-19 16:27:13,550 [INFO] [1730868 Dilation2D_L0_018 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:27:13,570 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 25% 17 / 67 ET: 210s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_020 OnWaitingForMemory   RUNNING  12s  |
+|                                             | 1730867 D0P1             UNKNOWN              WAITING  0s   |
+|                                             | 1730868 ilation2D_L0_018 OnGeirExecute        RUNNING  0s   |
+|                                             | 1730869 ilation2D_L0_019 OnWaitingForMemory   RUNNING  24s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:27:23,576 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 25% 17 / 67 ET: 220s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_020 OnWaitingForMemory   RUNNING  22s  |
+|                                             | 1730867 ilation2D_L0_021 OnWaitingForMemory   RUNNING  9s   |
+|                                             | 1730868 ilation2D_L0_018 OnGeirExecute        RUNNING  10s  |
+|                                             | 1730869 ilation2D_L0_019 OnWaitingForMemory   RUNNING  34s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:27:25,573 [INFO] [1730868 Dilation2D_L0_018 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:27:25,592 [INFO] [1730869 Dilation2D_L0_019 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:27:25,593 [INFO] [1730869 Dilation2D_L0_019 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_019.json
+2026-08-19 16:27:25,593 [INFO] [1730869 Dilation2D_L0_019 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:27:33,578 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 26% 18 / 67 ET: 230s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_020 OnWaitingForMemory   RUNNING  32s  |
+|                                             | 1730867 ilation2D_L0_021 OnWaitingForMemory   RUNNING  19s  |
+|                                             | 1730868 ilation2D_L0_022 OnWaitingForMemory   RUNNING  7s   |
+|                                             | 1730869 ilation2D_L0_019 OnGeirExecute        RUNNING  7s   |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:27:37,681 [INFO] [1730869 Dilation2D_L0_019 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:27:37,734 [INFO] [1730866 Dilation2D_L0_020 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:27:37,734 [INFO] [1730866 Dilation2D_L0_020 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_020.json
+2026-08-19 16:27:37,734 [INFO] [1730866 Dilation2D_L0_020 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:27:43,585 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 28% 19 / 67 ET: 240s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_020 OnGeirExecute        RUNNING  5s   |
+|                                             | 1730867 ilation2D_L0_021 OnWaitingForMemory   RUNNING  30s  |
+|                                             | 1730868 ilation2D_L0_022 OnWaitingForMemory   RUNNING  17s  |
+|                                             | 1730869 ilation2D_L0_023 OnWaitingForMemory   RUNNING  5s   |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:27:49,801 [INFO] [1730866 Dilation2D_L0_020 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:27:49,819 [INFO] [1730867 Dilation2D_L0_021 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:27:49,820 [INFO] [1730867 Dilation2D_L0_021 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_021.json
+2026-08-19 16:27:49,820 [INFO] [1730867 Dilation2D_L0_021 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:27:53,589 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 29% 20 / 67 ET: 250s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_024 OnWaitingForMemory   RUNNING  3s   |
+|                                             | 1730867 ilation2D_L0_021 OnGeirExecute        RUNNING  3s   |
+|                                             | 1730868 ilation2D_L0_022 OnWaitingForMemory   RUNNING  27s  |
+|                                             | 1730869 ilation2D_L0_023 OnWaitingForMemory   RUNNING  15s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:28:01,978 [INFO] [1730867 Dilation2D_L0_021 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:28:01,995 [INFO] [1730868 Dilation2D_L0_022 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:28:01,995 [INFO] [1730868 Dilation2D_L0_022 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_022.json
+2026-08-19 16:28:01,996 [INFO] [1730868 Dilation2D_L0_022 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:28:03,594 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 31% 21 / 67 ET: 260s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_024 OnWaitingForMemory   RUNNING  13s  |
+|                                             | 1730867 ilation2D_L0_025 OnWaitingForMemory   RUNNING  1s   |
+|                                             | 1730868 ilation2D_L0_022 OnGeirExecute        RUNNING  1s   |
+|                                             | 1730869 ilation2D_L0_023 OnWaitingForMemory   RUNNING  25s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:28:13,596 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 31% 21 / 67 ET: 270s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_024 OnWaitingForMemory   RUNNING  23s  |
+|                                             | 1730867 ilation2D_L0_025 OnWaitingForMemory   RUNNING  11s  |
+|                                             | 1730868 ilation2D_L0_022 OnGeirExecute        RUNNING  11s  |
+|                                             | 1730869 ilation2D_L0_023 OnWaitingForMemory   RUNNING  35s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:28:14,130 [INFO] [1730868 Dilation2D_L0_022 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:28:14,148 [INFO] [1730869 Dilation2D_L0_023 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:28:14,149 [INFO] [1730869 Dilation2D_L0_023 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_023.json
+2026-08-19 16:28:14,149 [INFO] [1730869 Dilation2D_L0_023 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:28:23,597 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 32% 22 / 67 ET: 280s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_024 OnWaitingForMemory   RUNNING  33s  |
+|                                             | 1730867 ilation2D_L0_025 OnWaitingForMemory   RUNNING  21s  |
+|                                             | 1730868 ilation2D_L0_026 OnWaitingForMemory   RUNNING  9s   |
+|                                             | 1730869 ilation2D_L0_023 OnGeirExecute        RUNNING  9s   |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:28:26,287 [INFO] [1730869 Dilation2D_L0_023 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:28:26,300 [INFO] [1730866 Dilation2D_L0_024 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:28:26,300 [INFO] [1730866 Dilation2D_L0_024 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_024.json
+2026-08-19 16:28:26,300 [INFO] [1730866 Dilation2D_L0_024 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:28:33,605 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 34% 23 / 67 ET: 290s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_024 OnGeirExecute        RUNNING  7s   |
+|                                             | 1730867 ilation2D_L0_025 OnWaitingForMemory   RUNNING  31s  |
+|                                             | 1730868 ilation2D_L0_026 OnWaitingForMemory   RUNNING  19s  |
+|                                             | 1730869 ilation2D_L0_027 OnWaitingForMemory   RUNNING  7s   |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:28:38,327 [INFO] [1730866 Dilation2D_L0_024 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:28:38,341 [INFO] [1730867 Dilation2D_L0_025 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:28:38,342 [INFO] [1730867 Dilation2D_L0_025 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_025.json
+2026-08-19 16:28:38,342 [INFO] [1730867 Dilation2D_L0_025 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:28:43,606 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 35% 24 / 67 ET: 300s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_028 OnWaitingForMemory   RUNNING  5s   |
+|                                             | 1730867 ilation2D_L0_025 OnGeirExecute        RUNNING  5s   |
+|                                             | 1730868 ilation2D_L0_026 OnWaitingForMemory   RUNNING  29s  |
+|                                             | 1730869 ilation2D_L0_027 OnWaitingForMemory   RUNNING  17s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:28:50,271 [INFO] [1730867 Dilation2D_L0_025 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:28:50,282 [INFO] [1730868 Dilation2D_L0_026 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:28:50,283 [INFO] [1730868 Dilation2D_L0_026 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_026.json
+2026-08-19 16:28:50,283 [INFO] [1730868 Dilation2D_L0_026 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:28:53,612 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 37% 25 / 67 ET: 310s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_028 OnWaitingForMemory   RUNNING  15s  |
+|                                             | 1730867 ilation2D_L0_029 OnWaitingForMemory   RUNNING  3s   |
+|                                             | 1730868 ilation2D_L0_026 OnGeirExecute        RUNNING  3s   |
+|                                             | 1730869 ilation2D_L0_027 OnWaitingForMemory   RUNNING  27s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:29:02,382 [INFO] [1730868 Dilation2D_L0_026 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:29:02,400 [INFO] [1730869 Dilation2D_L0_027 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:29:02,401 [INFO] [1730869 Dilation2D_L0_027 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_027.json
+2026-08-19 16:29:02,401 [INFO] [1730869 Dilation2D_L0_027 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:29:03,622 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 38% 26 / 67 ET: 320s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_028 OnWaitingForMemory   RUNNING  25s  |
+|                                             | 1730867 ilation2D_L0_029 OnWaitingForMemory   RUNNING  13s  |
+|                                             | 1730868 ilation2D_L0_030 OnWaitingForMemory   RUNNING  1s   |
+|                                             | 1730869 ilation2D_L0_027 OnGeirExecute        RUNNING  1s   |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:29:13,628 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 38% 26 / 67 ET: 330s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_028 OnWaitingForMemory   RUNNING  35s  |
+|                                             | 1730867 ilation2D_L0_029 OnWaitingForMemory   RUNNING  23s  |
+|                                             | 1730868 ilation2D_L0_030 OnWaitingForMemory   RUNNING  11s  |
+|                                             | 1730869 ilation2D_L0_027 OnGeirExecute        RUNNING  11s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:29:14,460 [INFO] [1730869 Dilation2D_L0_027 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:29:14,474 [INFO] [1730866 Dilation2D_L0_028 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:29:14,475 [INFO] [1730866 Dilation2D_L0_028 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_028.json
+2026-08-19 16:29:14,475 [INFO] [1730866 Dilation2D_L0_028 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:29:23,632 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 40% 27 / 67 ET: 340s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_028 OnGeirExecute        RUNNING  9s   |
+|                                             | 1730867 ilation2D_L0_029 OnWaitingForMemory   RUNNING  33s  |
+|                                             | 1730868 ilation2D_L0_030 OnWaitingForMemory   RUNNING  21s  |
+|                                             | 1730869 ilation2D_L0_031 OnWaitingForMemory   RUNNING  9s   |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:29:26,491 [INFO] [1730866 Dilation2D_L0_028 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:29:26,507 [INFO] [1730867 Dilation2D_L0_029 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:29:26,507 [INFO] [1730867 Dilation2D_L0_029 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_029.json
+2026-08-19 16:29:26,507 [INFO] [1730867 Dilation2D_L0_029 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:29:33,640 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 41% 28 / 67 ET: 350s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_032 OnWaitingForMemory   RUNNING  7s   |
+|                                             | 1730867 ilation2D_L0_029 OnGeirExecute        RUNNING  7s   |
+|                                             | 1730868 ilation2D_L0_030 OnWaitingForMemory   RUNNING  31s  |
+|                                             | 1730869 ilation2D_L0_031 OnWaitingForMemory   RUNNING  19s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:29:38,612 [INFO] [1730867 Dilation2D_L0_029 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:29:38,625 [INFO] [1730868 Dilation2D_L0_030 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:29:38,626 [INFO] [1730868 Dilation2D_L0_030 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_030.json
+2026-08-19 16:29:38,626 [INFO] [1730868 Dilation2D_L0_030 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:29:43,642 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 43% 29 / 67 ET: 360s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_032 OnWaitingForMemory   RUNNING  17s  |
+|                                             | 1730867 ilation2D_L0_033 OnWaitingForMemory   RUNNING  4s   |
+|                                             | 1730868 ilation2D_L0_030 OnGeirExecute        RUNNING  5s   |
+|                                             | 1730869 ilation2D_L0_031 OnWaitingForMemory   RUNNING  29s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:29:50,646 [INFO] [1730868 Dilation2D_L0_030 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:29:50,664 [INFO] [1730869 Dilation2D_L0_031 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:29:50,665 [INFO] [1730869 Dilation2D_L0_031 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_031.json
+2026-08-19 16:29:50,665 [INFO] [1730869 Dilation2D_L0_031 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:29:53,650 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 44% 30 / 67 ET: 370s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_032 OnWaitingForMemory   RUNNING  27s  |
+|                                             | 1730867 ilation2D_L0_033 OnWaitingForMemory   RUNNING  14s  |
+|                                             | 1730868 ilation2D_L0_034 OnWaitingForMemory   RUNNING  2s   |
+|                                             | 1730869 ilation2D_L0_031 OnGeirExecute        RUNNING  2s   |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:30:02,776 [INFO] [1730869 Dilation2D_L0_031 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:30:02,838 [INFO] [1730866 Dilation2D_L0_032 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:30:02,838 [INFO] [1730866 Dilation2D_L0_032 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_032.json
+2026-08-19 16:30:02,839 [INFO] [1730866 Dilation2D_L0_032 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:30:03,651 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 46% 31 / 67 ET: 380s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_032 OnGeirExecute        RUNNING  0s   |
+|                                             | 1730867 ilation2D_L0_033 OnWaitingForMemory   RUNNING  24s  |
+|                                             | 1730868 ilation2D_L0_034 OnWaitingForMemory   RUNNING  12s  |
+|                                             | 1730869 ilation2D_L0_035 OnWaitingForMemory   RUNNING  0s   |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:30:13,658 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 46% 31 / 67 ET: 390s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_032 OnGeirExecute        RUNNING  10s  |
+|                                             | 1730867 ilation2D_L0_033 OnWaitingForMemory   RUNNING  34s  |
+|                                             | 1730868 ilation2D_L0_034 OnWaitingForMemory   RUNNING  22s  |
+|                                             | 1730869 ilation2D_L0_035 OnWaitingForMemory   RUNNING  10s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:30:14,889 [INFO] [1730866 Dilation2D_L0_032 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:30:14,909 [INFO] [1730867 Dilation2D_L0_033 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:30:14,909 [INFO] [1730867 Dilation2D_L0_033 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_033.json
+2026-08-19 16:30:14,909 [INFO] [1730867 Dilation2D_L0_033 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:30:23,660 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 47% 32 / 67 ET: 400s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_036 OnWaitingForMemory   RUNNING  8s   |
+|                                             | 1730867 ilation2D_L0_033 OnGeirExecute        RUNNING  8s   |
+|                                             | 1730868 ilation2D_L0_034 OnWaitingForMemory   RUNNING  32s  |
+|                                             | 1730869 ilation2D_L0_035 OnWaitingForMemory   RUNNING  20s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:30:26,897 [INFO] [1730867 Dilation2D_L0_033 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:30:26,910 [INFO] [1730868 Dilation2D_L0_034 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:30:26,911 [INFO] [1730868 Dilation2D_L0_034 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_034.json
+2026-08-19 16:30:26,911 [INFO] [1730868 Dilation2D_L0_034 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:30:33,670 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 49% 33 / 67 ET: 410s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_036 OnWaitingForMemory   RUNNING  18s  |
+|                                             | 1730867 ilation2D_L0_037 OnWaitingForMemory   RUNNING  6s   |
+|                                             | 1730868 ilation2D_L0_034 OnGeirExecute        RUNNING  6s   |
+|                                             | 1730869 ilation2D_L0_035 OnWaitingForMemory   RUNNING  30s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:30:38,825 [INFO] [1730868 Dilation2D_L0_034 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:30:38,841 [INFO] [1730869 Dilation2D_L0_035 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:30:38,842 [INFO] [1730869 Dilation2D_L0_035 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_035.json
+2026-08-19 16:30:38,842 [INFO] [1730869 Dilation2D_L0_035 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:30:43,675 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 50% 34 / 67 ET: 420s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_036 OnWaitingForMemory   RUNNING  28s  |
+|                                             | 1730867 ilation2D_L0_037 OnWaitingForMemory   RUNNING  16s  |
+|                                             | 1730868 ilation2D_L0_038 OnWaitingForMemory   RUNNING  4s   |
+|                                             | 1730869 ilation2D_L0_035 OnGeirExecute        RUNNING  4s   |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:30:50,852 [INFO] [1730869 Dilation2D_L0_035 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:30:50,863 [INFO] [1730866 Dilation2D_L0_036 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:30:50,864 [INFO] [1730866 Dilation2D_L0_036 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_036.json
+2026-08-19 16:30:50,864 [INFO] [1730866 Dilation2D_L0_036 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:30:53,681 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 52% 35 / 67 ET: 430s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_036 OnGeirExecute        RUNNING  2s   |
+|                                             | 1730867 ilation2D_L0_037 OnWaitingForMemory   RUNNING  26s  |
+|                                             | 1730868 ilation2D_L0_038 OnWaitingForMemory   RUNNING  14s  |
+|                                             | 1730869 ilation2D_L0_039 OnWaitingForMemory   RUNNING  2s   |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:31:02,995 [INFO] [1730866 Dilation2D_L0_036 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:31:03,016 [INFO] [1730867 Dilation2D_L0_037 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:31:03,016 [INFO] [1730867 Dilation2D_L0_037 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_037.json
+2026-08-19 16:31:03,016 [INFO] [1730867 Dilation2D_L0_037 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:31:03,684 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 53% 36 / 67 ET: 440s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_040 OnWaitingForMemory   RUNNING  0s   |
+|                                             | 1730867 ilation2D_L0_037 OnGeirExecute        RUNNING  0s   |
+|                                             | 1730868 ilation2D_L0_038 OnWaitingForMemory   RUNNING  24s  |
+|                                             | 1730869 ilation2D_L0_039 OnWaitingForMemory   RUNNING  12s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:31:13,685 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 53% 36 / 67 ET: 450s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_040 OnWaitingForMemory   RUNNING  10s  |
+|                                             | 1730867 ilation2D_L0_037 OnGeirExecute        RUNNING  10s  |
+|                                             | 1730868 ilation2D_L0_038 OnWaitingForMemory   RUNNING  34s  |
+|                                             | 1730869 ilation2D_L0_039 OnWaitingForMemory   RUNNING  22s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:31:15,076 [INFO] [1730867 Dilation2D_L0_037 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:31:15,095 [INFO] [1730868 Dilation2D_L0_038 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:31:15,096 [INFO] [1730868 Dilation2D_L0_038 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_038.json
+2026-08-19 16:31:15,096 [INFO] [1730868 Dilation2D_L0_038 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:31:23,688 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 55% 37 / 67 ET: 460s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_040 OnWaitingForMemory   RUNNING  20s  |
+|                                             | 1730867 ilation2D_L0_041 OnWaitingForMemory   RUNNING  8s   |
+|                                             | 1730868 ilation2D_L0_038 OnGeirExecute        RUNNING  8s   |
+|                                             | 1730869 ilation2D_L0_039 OnWaitingForMemory   RUNNING  32s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:31:27,023 [INFO] [1730868 Dilation2D_L0_038 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:31:27,041 [INFO] [1730869 Dilation2D_L0_039 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:31:27,041 [INFO] [1730869 Dilation2D_L0_039 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_039.json
+2026-08-19 16:31:27,042 [INFO] [1730869 Dilation2D_L0_039 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:31:33,689 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 56% 38 / 67 ET: 470s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_040 OnWaitingForMemory   RUNNING  30s  |
+|                                             | 1730867 ilation2D_L0_041 OnWaitingForMemory   RUNNING  18s  |
+|                                             | 1730868 ilation2D_L0_042 OnWaitingForMemory   RUNNING  6s   |
+|                                             | 1730869 ilation2D_L0_039 OnGeirExecute        RUNNING  6s   |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:31:39,055 [INFO] [1730869 Dilation2D_L0_039 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:31:39,073 [INFO] [1730866 Dilation2D_L0_040 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:31:39,074 [INFO] [1730866 Dilation2D_L0_040 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_040.json
+2026-08-19 16:31:39,074 [INFO] [1730866 Dilation2D_L0_040 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:31:43,696 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 58% 39 / 67 ET: 480s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_040 OnGeirExecute        RUNNING  4s   |
+|                                             | 1730867 ilation2D_L0_041 OnWaitingForMemory   RUNNING  28s  |
+|                                             | 1730868 ilation2D_L0_042 OnWaitingForMemory   RUNNING  16s  |
+|                                             | 1730869 ilation2D_L0_043 OnWaitingForMemory   RUNNING  4s   |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:31:51,059 [INFO] [1730866 Dilation2D_L0_040 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:31:51,077 [INFO] [1730867 Dilation2D_L0_041 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:31:51,078 [INFO] [1730867 Dilation2D_L0_041 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_041.json
+2026-08-19 16:31:51,078 [INFO] [1730867 Dilation2D_L0_041 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:31:53,701 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 59% 40 / 67 ET: 490s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_044 OnWaitingForMemory   RUNNING  2s   |
+|                                             | 1730867 ilation2D_L0_041 OnGeirExecute        RUNNING  2s   |
+|                                             | 1730868 ilation2D_L0_042 OnWaitingForMemory   RUNNING  26s  |
+|                                             | 1730869 ilation2D_L0_043 OnWaitingForMemory   RUNNING  14s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:32:03,111 [INFO] [1730867 Dilation2D_L0_041 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:32:03,129 [INFO] [1730868 Dilation2D_L0_042 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:32:03,129 [INFO] [1730868 Dilation2D_L0_042 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_042.json
+2026-08-19 16:32:03,129 [INFO] [1730868 Dilation2D_L0_042 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:32:03,707 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 61% 41 / 67 ET: 500s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_044 OnWaitingForMemory   RUNNING  12s  |
+|                                             | 1730867 ilation2D_L0_045 OnWaitingForMemory   RUNNING  0s   |
+|                                             | 1730868 ilation2D_L0_042 OnGeirExecute        RUNNING  0s   |
+|                                             | 1730869 ilation2D_L0_043 OnWaitingForMemory   RUNNING  24s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:32:13,714 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 61% 41 / 67 ET: 510s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_044 OnWaitingForMemory   RUNNING  22s  |
+|                                             | 1730867 ilation2D_L0_045 OnWaitingForMemory   RUNNING  10s  |
+|                                             | 1730868 ilation2D_L0_042 OnGeirExecute        RUNNING  10s  |
+|                                             | 1730869 ilation2D_L0_043 OnWaitingForMemory   RUNNING  34s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:32:15,156 [INFO] [1730868 Dilation2D_L0_042 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:32:15,171 [INFO] [1730869 Dilation2D_L0_043 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:32:15,171 [INFO] [1730869 Dilation2D_L0_043 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_043.json
+2026-08-19 16:32:15,171 [INFO] [1730869 Dilation2D_L0_043 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:32:23,720 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 62% 42 / 67 ET: 520s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_044 OnWaitingForMemory   RUNNING  32s  |
+|                                             | 1730867 ilation2D_L0_045 OnWaitingForMemory   RUNNING  20s  |
+|                                             | 1730868 ilation2D_L0_046 OnWaitingForMemory   RUNNING  8s   |
+|                                             | 1730869 ilation2D_L0_043 OnGeirExecute        RUNNING  8s   |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:32:27,183 [INFO] [1730869 Dilation2D_L0_043 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:32:27,200 [INFO] [1730866 Dilation2D_L0_044 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:32:27,201 [INFO] [1730866 Dilation2D_L0_044 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_044.json
+2026-08-19 16:32:27,201 [INFO] [1730866 Dilation2D_L0_044 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:32:33,726 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 64% 43 / 67 ET: 530s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_044 OnGeirExecute        RUNNING  6s   |
+|                                             | 1730867 ilation2D_L0_045 OnWaitingForMemory   RUNNING  30s  |
+|                                             | 1730868 ilation2D_L0_046 OnWaitingForMemory   RUNNING  18s  |
+|                                             | 1730869 ilation2D_L0_047 OnWaitingForMemory   RUNNING  6s   |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:32:39,217 [INFO] [1730866 Dilation2D_L0_044 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:32:39,234 [INFO] [1730867 Dilation2D_L0_045 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:32:39,234 [INFO] [1730867 Dilation2D_L0_045 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_045.json
+2026-08-19 16:32:39,235 [INFO] [1730867 Dilation2D_L0_045 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:32:43,728 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 65% 44 / 67 ET: 540s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_048 OnWaitingForMemory   RUNNING  4s   |
+|                                             | 1730867 ilation2D_L0_045 OnGeirExecute        RUNNING  4s   |
+|                                             | 1730868 ilation2D_L0_046 OnWaitingForMemory   RUNNING  28s  |
+|                                             | 1730869 ilation2D_L0_047 OnWaitingForMemory   RUNNING  16s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:32:51,265 [INFO] [1730867 Dilation2D_L0_045 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:32:51,280 [INFO] [1730868 Dilation2D_L0_046 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:32:51,280 [INFO] [1730868 Dilation2D_L0_046 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_046.json
+2026-08-19 16:32:51,280 [INFO] [1730868 Dilation2D_L0_046 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:32:53,734 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 67% 45 / 67 ET: 550s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_048 OnWaitingForMemory   RUNNING  14s  |
+|                                             | 1730867 ilation2D_L0_049 OnWaitingForMemory   RUNNING  2s   |
+|                                             | 1730868 ilation2D_L0_046 OnGeirExecute        RUNNING  2s   |
+|                                             | 1730869 ilation2D_L0_047 OnWaitingForMemory   RUNNING  26s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:33:03,186 [INFO] [1730868 Dilation2D_L0_046 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:33:03,200 [INFO] [1730869 Dilation2D_L0_047 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:33:03,200 [INFO] [1730869 Dilation2D_L0_047 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_047.json
+2026-08-19 16:33:03,201 [INFO] [1730869 Dilation2D_L0_047 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:33:03,739 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 68% 46 / 67 ET: 560s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_048 OnWaitingForMemory   RUNNING  24s  |
+|                                             | 1730867 ilation2D_L0_049 OnWaitingForMemory   RUNNING  12s  |
+|                                             | 1730868 ilation2D_L0_050 OnWaitingForMemory   RUNNING  0s   |
+|                                             | 1730869 ilation2D_L0_047 OnGeirExecute        RUNNING  0s   |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:33:13,739 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 68% 46 / 67 ET: 570s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_048 OnWaitingForMemory   RUNNING  34s  |
+|                                             | 1730867 ilation2D_L0_049 OnWaitingForMemory   RUNNING  22s  |
+|                                             | 1730868 ilation2D_L0_050 OnWaitingForMemory   RUNNING  10s  |
+|                                             | 1730869 ilation2D_L0_047 OnGeirExecute        RUNNING  10s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:33:15,123 [INFO] [1730869 Dilation2D_L0_047 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:33:15,145 [INFO] [1730866 Dilation2D_L0_048 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:33:15,146 [INFO] [1730866 Dilation2D_L0_048 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_048.json
+2026-08-19 16:33:15,146 [INFO] [1730866 Dilation2D_L0_048 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:33:23,741 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 70% 47 / 67 ET: 580s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_048 OnGeirExecute        RUNNING  8s   |
+|                                             | 1730867 ilation2D_L0_049 OnWaitingForMemory   RUNNING  32s  |
+|                                             | 1730868 ilation2D_L0_050 OnWaitingForMemory   RUNNING  20s  |
+|                                             | 1730869 ilation2D_L0_051 OnWaitingForMemory   RUNNING  8s   |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:33:27,252 [INFO] [1730866 Dilation2D_L0_048 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:33:27,272 [INFO] [1730867 Dilation2D_L0_049 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:33:27,272 [INFO] [1730867 Dilation2D_L0_049 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_049.json
+2026-08-19 16:33:27,273 [INFO] [1730867 Dilation2D_L0_049 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d
+2026-08-19 16:33:33,745 [INFO] [1730641 MP MT] [instance_base.py:287]:
++-----------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 71% 48 / 67 ET: 590s Rev: 6248d23b6                    |
++-----------------------------------------------------------------------------------------------------------+
+| NPU:0 Ascend950PR_9579                      | 1730866 ilation2D_L0_052 OnWaitingForMemory   RUNNING  6s   |
+|                                             | 1730867 ilation2D_L0_049 OnGeirExecute        RUNNING  6s   |
+|                                             | 1730868 ilation2D_L0_050 OnWaitingForMemory   RUNNING  30s  |
+|                                             | 1730869 ilation2D_L0_051 OnWaitingForMemory   RUNNING  18s  |
++-----------------------------------------------------------------------------------------------------------+
+2026-08-19 16:33:39,394 [INFO] [1730867 Dilation2D_L0_049 OnReturning] [profiling.py:47]:
+########################
+Performance result:                Comparison result:
+CST_BIN_PERF: None                     CST_BIN_GOLD:
+DYN_BIN_PERF: None                     DYN_BIN_GOLD: SUPPRESSED
+PRECISION_STATUS: PASS                 PASSED: PASS
+########################
+
+2026-08-19 16:33:39,410 [INFO] [1730868 Dilation2D_L0_050 OnGeirCompile] [graph_builder.py:197]: GEIR op source unchanged: /workspace/ops-test-kit/geir/ops/dilation2_d.cpp
+2026-08-19 16:33:39,411 [INFO] [1730868 Dilation2D_L0_050 OnGeirCompile] [graph_builder.py:478]: Generated GEIR case config: /workspace/ops-test-kit/geir/dynamic/binary/Dilation2D_L0_050.json
+2026-08-19 16:33:39,411 [INFO] [1730868 Dilation2D_L0_050 OnGeirCompile] [compiler.py:133]: GEIR op binary cached: /workspace/ops-test-kit/geir/ops/dilation2_d

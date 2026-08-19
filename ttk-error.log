@@ -1,0 +1,31 @@
+2026-08-19 15:49:13,180 [ERROR] [1668098 Dilation2D_L0_003 OnGeirExecute] [profiling.py:129]: GEIR profiling exception
+Traceback (most recent call last):
+  File "/workspace/ops-test-kit/ttk/core_modules/geir/profiling.py", line 103, in geir_profile_process
+    mode_result = _geir_run(testcase, dev_id, switches, process_ctx, mode)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/ops-test-kit/ttk/core_modules/geir/profiling.py", line 354, in _geir_run
+    raise RuntimeError(f"GEIR execution failed (rc={proc.returncode}): {stderr}")
+RuntimeError: GEIR execution failed (rc=255): [TTK-GEIR] RunGraph failed: -1, error: EZ9999: Internal error!
+EZ9999[PID: 1668173] 2026-08-19-15:49:05.423.071 (EZ9999):  Dilation2D: filter channels (14) must match x channels (-1)[FUNC:InferShapeDilation2D][FILE:dilation2_d_infershape.cpp][LINE:126]
+TraceBack (most recent call last):
+       Call InferShapeAndType for node:op1(Dilation2D) failed. You can ignore this validation by exporting IGNORE_INFER_ERROR=1 if necessary, but it is highly recommended to fix this problem.[FUNC:CallInferFunc][FILE:op_desc_utils_ex.cc][LINE:203]
+       Call InferShapeAndType for node:op1(Dilation2D) failed[FUNC:Infer][FILE:infershape_pass.cc][LINE:120]
+       process pass InferShapePass on node:op1 failed, ret:4294967295[FUNC:RunPassesOnNode][FILE:base_pass.cc][LINE:565]
+       Run graph failed, error code:1343242270, session_id:0, graph_id:0.[FUNC:RunGraph][FILE:ge_api.cc][LINE:624]
+, warning:
+
+2026-08-19 15:54:47,113 [ERROR] [1674022 Dilation2D_L0_001 OnGeirExecute] [profiling.py:129]: GEIR profiling exception
+Traceback (most recent call last):
+  File "/workspace/ops-test-kit/ttk/core_modules/geir/profiling.py", line 103, in geir_profile_process
+    mode_result = _geir_run(testcase, dev_id, switches, process_ctx, mode)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/ops-test-kit/ttk/core_modules/geir/profiling.py", line 354, in _geir_run
+    raise RuntimeError(f"GEIR execution failed (rc={proc.returncode}): {stderr}")
+RuntimeError: GEIR execution failed (rc=255): [TTK-GEIR] RunGraph failed: -1, error: EZ9999: Internal error!
+EZ9999[PID: 1674096] 2026-08-19-15:54:38.350.374 (EZ9999):  Dilation2D: x must be 4D, got 1[FUNC:InferShapeDilation2D][FILE:dilation2_d_infershape.cpp][LINE:82]
+TraceBack (most recent call last):
+       Call InferShapeAndType for node:op1(Dilation2D) failed. You can ignore this validation by exporting IGNORE_INFER_ERROR=1 if necessary, but it is highly recommended to fix this problem.[FUNC:CallInferFunc][FILE:op_desc_utils_ex.cc][LINE:203]
+       Call InferShapeAndType for node:op1(Dilation2D) failed[FUNC:Infer][FILE:infershape_pass.cc][LINE:120]
+       process pass InferShapePass on node:op1 failed, ret:4294967295[FUNC:RunPassesOnNode][FILE:base_pass.cc][LINE:565]
+       Run graph failed, error code:1343242270, session_id:0, graph_id:0.[FUNC:RunGraph][FILE:ge_api.cc][LINE:624]
+, warning:

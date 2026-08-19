@@ -1,0 +1,172 @@
+2026-08-19 15:49:13,180 [COMPARE] [1668098 Dilation2D_L0_003 OnGeirExecute] [__init__.py:99]: [GEIR/Dilation2D_L0_003] stderr:
+[TTK-GEIR] RunGraph failed: -1, error: EZ9999: Internal error!
+EZ9999[PID: 1668173] 2026-08-19-15:49:05.423.071 (EZ9999):  Dilation2D: filter channels (14) must match x channels (-1)[FUNC:InferShapeDilation2D][FILE:dilation2_d_infershape.cpp][LINE:126]
+TraceBack (most recent call last):
+       Call InferShapeAndType for node:op1(Dilation2D) failed. You can ignore this validation by exporting IGNORE_INFER_ERROR=1 if necessary, but it is highly recommended to fix this problem.[FUNC:CallInferFunc][FILE:op_desc_utils_ex.cc][LINE:203]
+       Call InferShapeAndType for node:op1(Dilation2D) failed[FUNC:Infer][FILE:infershape_pass.cc][LINE:120]
+       process pass InferShapePass on node:op1 failed, ret:4294967295[FUNC:RunPassesOnNode][FILE:base_pass.cc][LINE:565]
+       Run graph failed, error code:1343242270, session_id:0, graph_id:0.[FUNC:RunGraph][FILE:ge_api.cc][LINE:624]
+, warning:
+
+2026-08-19 15:54:47,112 [COMPARE] [1674022 Dilation2D_L0_001 OnGeirExecute] [__init__.py:99]: [GEIR/Dilation2D_L0_001] stderr:
+[TTK-GEIR] RunGraph failed: -1, error: EZ9999: Internal error!
+EZ9999[PID: 1674096] 2026-08-19-15:54:38.350.374 (EZ9999):  Dilation2D: x must be 4D, got 1[FUNC:InferShapeDilation2D][FILE:dilation2_d_infershape.cpp][LINE:82]
+TraceBack (most recent call last):
+       Call InferShapeAndType for node:op1(Dilation2D) failed. You can ignore this validation by exporting IGNORE_INFER_ERROR=1 if necessary, but it is highly recommended to fix this problem.[FUNC:CallInferFunc][FILE:op_desc_utils_ex.cc][LINE:203]
+       Call InferShapeAndType for node:op1(Dilation2D) failed[FUNC:Infer][FILE:infershape_pass.cc][LINE:120]
+       process pass InferShapePass on node:op1 failed, ret:4294967295[FUNC:RunPassesOnNode][FILE:base_pass.cc][LINE:565]
+       Run graph failed, error code:1343242270, session_id:0, graph_id:0.[FUNC:RunGraph][FILE:ge_api.cc][LINE:624]
+, warning:
+
+2026-08-19 16:23:16,735 [COMPARE] [1727073 Dilation2D_L0_003 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_003 with stat_rel_err
+
+2026-08-19 16:23:37,693 [COMPARE] [1729389 Dilation2D_L0_001 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_001 with stat_rel_err
+
+2026-08-19 16:23:55,711 [COMPARE] [1730867 Dilation2D_L0_002 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_002 with stat_rel_err
+
+2026-08-19 16:24:09,637 [COMPARE] [1730868 Dilation2D_L0_003 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_003 with stat_rel_err
+
+2026-08-19 16:24:21,758 [COMPARE] [1730869 Dilation2D_L0_004 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_004 with stat_rel_err
+
+2026-08-19 16:24:34,287 [COMPARE] [1730866 Dilation2D_L0_001 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_001 with stat_rel_err
+
+2026-08-19 16:24:46,355 [COMPARE] [1730867 Dilation2D_L0_005 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_005 with stat_rel_err
+
+2026-08-19 16:24:58,411 [COMPARE] [1730868 Dilation2D_L0_006 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_006 with stat_rel_err
+
+2026-08-19 16:25:11,476 [COMPARE] [1730869 Dilation2D_L0_007 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_007 with stat_rel_err
+
+2026-08-19 16:25:23,718 [COMPARE] [1730866 Dilation2D_L0_008 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_008 with stat_rel_err
+
+2026-08-19 16:25:36,950 [COMPARE] [1730867 Dilation2D_L0_009 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_009 with stat_rel_err
+
+2026-08-19 16:25:49,310 [COMPARE] [1730868 Dilation2D_L0_010 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_010 with stat_rel_err
+
+2026-08-19 16:26:01,479 [COMPARE] [1730869 Dilation2D_L0_011 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_011 with stat_rel_err
+
+2026-08-19 16:26:13,491 [COMPARE] [1730866 Dilation2D_L0_012 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_012 with stat_rel_err
+
+2026-08-19 16:26:25,442 [COMPARE] [1730867 Dilation2D_L0_013 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_013 with stat_rel_err
+
+2026-08-19 16:26:37,392 [COMPARE] [1730868 Dilation2D_L0_014 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_014 with stat_rel_err
+
+2026-08-19 16:26:49,434 [COMPARE] [1730869 Dilation2D_L0_bound_015 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_bound_015 with stat_rel_err
+
+2026-08-19 16:27:01,487 [COMPARE] [1730866 Dilation2D_L0_016 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_016 with stat_rel_err
+
+2026-08-19 16:27:13,529 [COMPARE] [1730867 Dilation2D_L0_017 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_017 with stat_rel_err
+
+2026-08-19 16:27:25,573 [COMPARE] [1730868 Dilation2D_L0_018 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_018 with stat_rel_err
+
+2026-08-19 16:27:37,681 [COMPARE] [1730869 Dilation2D_L0_019 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_019 with stat_rel_err
+
+2026-08-19 16:27:49,800 [COMPARE] [1730866 Dilation2D_L0_020 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_020 with stat_rel_err
+
+2026-08-19 16:28:01,977 [COMPARE] [1730867 Dilation2D_L0_021 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_021 with stat_rel_err
+
+2026-08-19 16:28:14,129 [COMPARE] [1730868 Dilation2D_L0_022 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_022 with stat_rel_err
+
+2026-08-19 16:28:26,286 [COMPARE] [1730869 Dilation2D_L0_023 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_023 with stat_rel_err
+
+2026-08-19 16:28:38,326 [COMPARE] [1730866 Dilation2D_L0_024 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_024 with stat_rel_err
+
+2026-08-19 16:28:50,270 [COMPARE] [1730867 Dilation2D_L0_025 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_025 with stat_rel_err
+
+2026-08-19 16:29:02,381 [COMPARE] [1730868 Dilation2D_L0_026 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_026 with stat_rel_err
+
+2026-08-19 16:29:14,460 [COMPARE] [1730869 Dilation2D_L0_027 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_027 with stat_rel_err
+
+2026-08-19 16:29:26,491 [COMPARE] [1730866 Dilation2D_L0_028 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_028 with stat_rel_err
+
+2026-08-19 16:29:38,611 [COMPARE] [1730867 Dilation2D_L0_029 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_029 with stat_rel_err
+
+2026-08-19 16:29:50,646 [COMPARE] [1730868 Dilation2D_L0_030 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_030 with stat_rel_err
+
+2026-08-19 16:30:02,775 [COMPARE] [1730869 Dilation2D_L0_031 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_031 with stat_rel_err
+
+2026-08-19 16:30:14,889 [COMPARE] [1730866 Dilation2D_L0_032 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_032 with stat_rel_err
+
+2026-08-19 16:30:26,897 [COMPARE] [1730867 Dilation2D_L0_033 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_033 with stat_rel_err
+
+2026-08-19 16:30:38,825 [COMPARE] [1730868 Dilation2D_L0_034 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_034 with stat_rel_err
+
+2026-08-19 16:30:50,851 [COMPARE] [1730869 Dilation2D_L0_035 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_035 with stat_rel_err
+
+2026-08-19 16:31:02,995 [COMPARE] [1730866 Dilation2D_L0_036 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_036 with stat_rel_err
+
+2026-08-19 16:31:15,075 [COMPARE] [1730867 Dilation2D_L0_037 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_037 with stat_rel_err
+
+2026-08-19 16:31:27,022 [COMPARE] [1730868 Dilation2D_L0_038 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_038 with stat_rel_err
+
+2026-08-19 16:31:39,055 [COMPARE] [1730869 Dilation2D_L0_039 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_039 with stat_rel_err
+
+2026-08-19 16:31:51,059 [COMPARE] [1730866 Dilation2D_L0_040 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_040 with stat_rel_err
+
+2026-08-19 16:32:03,111 [COMPARE] [1730867 Dilation2D_L0_041 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_041 with stat_rel_err
+
+2026-08-19 16:32:15,156 [COMPARE] [1730868 Dilation2D_L0_042 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_042 with stat_rel_err
+
+2026-08-19 16:32:27,182 [COMPARE] [1730869 Dilation2D_L0_043 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_043 with stat_rel_err
+
+2026-08-19 16:32:39,217 [COMPARE] [1730866 Dilation2D_L0_044 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_044 with stat_rel_err
+
+2026-08-19 16:32:51,265 [COMPARE] [1730867 Dilation2D_L0_045 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_045 with stat_rel_err
+
+2026-08-19 16:33:03,186 [COMPARE] [1730868 Dilation2D_L0_046 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_046 with stat_rel_err
+
+2026-08-19 16:33:15,123 [COMPARE] [1730869 Dilation2D_L0_047 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_047 with stat_rel_err
+
+2026-08-19 16:33:27,251 [COMPARE] [1730866 Dilation2D_L0_048 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_048 with stat_rel_err
+
+2026-08-19 16:33:39,393 [COMPARE] [1730867 Dilation2D_L0_049 OnGeirCompare] [__init__.py:99]:
+Comparing geir_Dilation2D_L0_049 with stat_rel_err
