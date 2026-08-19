@@ -31,34 +31,4 @@ struct alignas(8) FlatQuantTilingData {
 };
 #pragma pack(pop)
 
-#ifdef __NPU_TILING__
-inline[aicore] void InitTilingData(const __gm__ uint8_t* tiling, FlatQuantTilingData* constData)
-{
-    const __gm__ uint32_t* src = (const __gm__ uint32_t*)tiling;
-    uint32_t* dst = (uint32_t*)constData;
-    for (auto i = 0; i < sizeof(FlatQuantTilingData) / 4; i++)
-        *(dst + i) = *(src + i);
-}
-#else
-inline void InitTilingData(uint8_t* tiling, FlatQuantTilingData* constData)
-{
-    memcpy(constData, tiling, sizeof(FlatQuantTilingData));
-}
-#endif
-
-#define CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer)              \
-    __ubuf__ tilingStruct* tilingDataPointer = reinterpret_cast<__ubuf__ tilingStruct*>( \
-        (__ubuf__ uint8_t*)(tilingPointer));
-
-#define INIT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer) \
-    CONVERT_TILING_DATA(tilingStruct, tilingDataPointer, tilingPointer);
-
-#define GET_TILING_DATA_WITH_STRUCT(tilingStruct, tilingData, tilingArg) \
-    tilingStruct tilingData;                                             \
-    InitTilingData(tilingArg, &tilingData)
-
-#define GET_TILING_DATA(tilingData, tilingArg) \
-    FlatQuantTilingData tilingData;            \
-    InitTilingData(tilingArg, &tilingData)
-
 #endif // FLAT_QUANT_TILING_DATA_H
