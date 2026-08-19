@@ -139,15 +139,12 @@ template <class Intf>
 static __aicore__ inline void ComputeL0AForKernelSplit(Intf* self, uint32_t l0aKIdx, uint64_t curKdIdx,
                                                        uint32_t curStepKa, LocalTensor<typename Intf::SrcAT>& l0a)
 {
-    bool a1Flag = self->ctx.a1PingPongFlag_;
-    event_t a1EventId = GetA1EventIdByFlag(a1Flag);
-
     if (unlikely(l0aKIdx == 0 &&
                  (!self->ctx.isA1FullLoadFlag_ || (self->ctx.isA1FullLoadFlag_ && self->ctx.isLoadA1_)))) {
         self->ctx.isLoadA1_ = false;
-        WaitFlag<HardEvent::MTE2_MTE1>(a1EventId);
-        self->ctx.cacheA1Buf_ = GetA1TbufByFlag<Intf>(self, a1Flag);
-        self->ctx.curA1EventId_ = a1EventId;
+        self->ctx.cacheA1Buf_ = GetA1TbufByFlag<Intf>(self, self->ctx.a1PingPongFlag_);
+        self->ctx.curA1EventId_ = GetA1EventIdByFlag(self->ctx.a1PingPongFlag_);
+        WaitFlag<HardEvent::MTE2_MTE1>(self->ctx.curA1EventId_);
     }
 
     LoadToA2<Intf>(self, self->ctx.cacheA1Buf_, l0a);
@@ -155,7 +152,7 @@ static __aicore__ inline void ComputeL0AForKernelSplit(Intf* self, uint32_t l0aK
     if ((l0aKIdx == curStepKa - 1) &&
         (!self->ctx.isA1FullLoadFlag_ || (self->ctx.isA1FullLoadFlag_ && self->ctx.isFreeA1_))) {
         self->ctx.isLoadA1_ = true;
-        SetFlag<HardEvent::MTE1_MTE2>(a1EventId);
+        SetFlag<HardEvent::MTE1_MTE2>(self->ctx.curA1EventId_);
     }
 }
 
@@ -163,19 +160,16 @@ template <class Intf>
 static __aicore__ inline void ComputeL0A(Intf* self, uint32_t l0aKIdx, uint32_t curStepKa,
                                          LocalTensor<typename Intf::SrcAT>& l0a)
 {
-    bool a1Flag = self->ctx.a1PingPongFlag_;
-    event_t a1EventId = GetA1EventIdByFlag(a1Flag);
-
     if (unlikely(l0aKIdx == 0)) {
-        WaitFlag<HardEvent::MTE2_MTE1>(a1EventId);
-        self->ctx.cacheA1Buf_ = GetA1TbufByFlag<Intf>(self, a1Flag);
-        self->ctx.curA1EventId_ = a1EventId;
+        self->ctx.cacheA1Buf_ = GetA1TbufByFlag<Intf>(self, self->ctx.a1PingPongFlag_);
+        self->ctx.curA1EventId_ = GetA1EventIdByFlag(self->ctx.a1PingPongFlag_);
+        WaitFlag<HardEvent::MTE2_MTE1>(self->ctx.curA1EventId_);
     }
 
     LoadToA2<Intf>(self, self->ctx.cacheA1Buf_, l0a);
 
     if (l0aKIdx == curStepKa - 1) {
-        SetFlag<HardEvent::MTE1_MTE2>(a1EventId);
+        SetFlag<HardEvent::MTE1_MTE2>(self->ctx.curA1EventId_);
     }
 }
 
@@ -183,15 +177,12 @@ template <class Intf, bool hasBias, bool ksCoutFullLoad>
 static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx, uint32_t curStepKb,
                                                     LocalTensor<typename Intf::SrcBT>& l0b)
 {
-    bool b1Flag = self->ctx.b1PingPongFlag_;
-    event_t b1EventId = GetB1EventIdByFlag(b1Flag);
-
     if (unlikely(l0bKIdx == 0 &&
                  (!self->ctx.isB1FullLoadFlag_ || (self->ctx.isB1FullLoadFlag_ && self->ctx.isLoadB1_)))) {
         self->ctx.isLoadB1_ = false;
-        WaitFlag<HardEvent::MTE2_MTE1>(b1EventId);
-        self->ctx.cacheB1Buf_ = GetB1TbufByFlag<Intf>(self, b1Flag);
-        self->ctx.curB1EventId_ = b1EventId;
+        self->ctx.cacheB1Buf_ = GetB1TbufByFlag<Intf>(self, self->ctx.b1PingPongFlag_);
+        self->ctx.curB1EventId_ = GetB1EventIdByFlag(self->ctx.b1PingPongFlag_);
+        WaitFlag<HardEvent::MTE2_MTE1>(self->ctx.curB1EventId_);
     }
 
     LoadToB2<Intf, ksCoutFullLoad>(self, self->ctx.cacheB1Buf_, l0bKIdx, l0b);
@@ -199,7 +190,7 @@ static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx
     if ((l0bKIdx == curStepKb - 1) &&
         (!self->ctx.isB1FullLoadFlag_ || (self->ctx.isB1FullLoadFlag_ && self->ctx.isFreeB1_))) {
         self->ctx.isLoadB1_ = true;
-        SetFlag<HardEvent::MTE1_MTE2>(b1EventId);
+        SetFlag<HardEvent::MTE1_MTE2>(self->ctx.curB1EventId_);
     }
 }
 

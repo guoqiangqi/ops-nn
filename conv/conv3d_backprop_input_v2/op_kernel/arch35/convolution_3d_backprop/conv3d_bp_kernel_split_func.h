@@ -321,22 +321,23 @@ struct FreeB1Tensor {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf* self)
     {
-        // 整轮计算都未加载B1Tensor就不需要重复释放
         if (self->ctx.isLoadB1_ && !self->ctx.isFreeB1_) {
             return;
         }
-        if ASCEND_IS_AIC_SCALAR {
-            if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-                if (self->ctx.isB1FullLoadFlag_ && self->ctx.tiling_->dk == 1) {
-                    self->ctx.isLoadB1_ = true;
-                    self->ctx.isFreeB1_ = false;
+        if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
+            if (self->ctx.isB1FullLoadFlag_ && self->ctx.tiling_->dk == 1) {
+                self->ctx.isLoadB1_ = true;
+                self->ctx.isFreeB1_ = false;
+                if ASCEND_IS_AIC_SCALAR {
                     SetFlag<HardEvent::MTE1_MTE2>(self->ctx.curB1EventId_);
                 }
-            } else if (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
-                if (self->ctx.isB1FullLoadFlag_ && self->ctx.tiling_->dk == 1 && !Intf::conv3dConfig.enableC04Flag &&
-                    self->ctx.curEnableFullLoad_ && self->ctx.tiling_->group == 1) {
-                    self->ctx.isLoadB1_ = true;
-                    self->ctx.isFreeB1_ = false;
+            }
+        } else if (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
+            if (self->ctx.isB1FullLoadFlag_ && self->ctx.tiling_->dk == 1 && !Intf::conv3dConfig.enableC04Flag &&
+                self->ctx.curEnableFullLoad_ && self->ctx.tiling_->group == 1) {
+                self->ctx.isLoadB1_ = true;
+                self->ctx.isFreeB1_ = false;
+                if ASCEND_IS_AIC_SCALAR {
                     SetFlag<HardEvent::MTE1_MTE2>(self->ctx.curB1EventId_);
                 }
             }
