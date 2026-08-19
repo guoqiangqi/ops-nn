@@ -276,3 +276,52 @@ core 4 消费 ng32-39，其中 core 1 写的 ng36-39 全对、core 0 写的 ng32
 - 供参照：被替代的 host 侧 I4ZN 预排布每次需 ~16-46ms（CPU permute+H2D，
   python 实现）——静态权重场景摊销为一次，但动态权重场景下 kernel 内转换
   （<3ms @K=4096）反而占优。
+
+## 9. NZ 输入实验：x2 以 FRACTAL_NZ 直入，kernel 内 NZ→ZN（2026-08-19，已上板）
+
+### 9.1 动机与设计
+
+W4Trans 的 GM 读取侧在 ND 输入下是 32B 粒度的 gather（V8 已合并到 64B 突发，
+行间隔 rowBytes）。把输入契约改为标准 CANN FRACTAL_NZ（int4 L1 分形
+16k×64n=512B，网格 (N/64, K/16) 列主序，N 相邻 nibble 打包——CPU 侧
+`nd_to_nzpack` 预排布，见 compare_w4a8_msd.py）后有一个关键性质：
+
+**转换窗口 (kf, w) = 4 个连续 km 分形（nm=w, km=4kf..4kf+3）= 一段线性 2KB，
+字节内容与 ND 窗口的 2KB 逐字节相同**（NZ 分形行持有的正是 ND 行跨度里那
+64 个 N 相邻 nibble；CPU 上对全部 eval shape 的每个 (kf, w) 验证过）。
+
+因此 kernel 侧**只改 LoadBatch 的 GM 寻址**（W4TransPre "V9"）：每窗口一条
+{64, 1, srcStride=0, dstStride=pw-1} 描述符线性读 2KB，靠 dstStride 落回
+V8 的 [chunk][k][pw*32B] 槽几何；抽取/转置/Cast/MTE3/双缓冲全链 bit 级不动。
+stride 从 DRAM 侧（src）挪到了 UB 侧（dst）。
+
+### 9.2 实验结果（A/B 同机同卡 dev1 背靠背，msprof op_summary Task Duration
+中位数 ×2 遍（正反序各一），每 trial 前大矩阵刷 L2；ND=A 旧 kernel+ND 打包，
+NZ=B 新 kernel+NZ 打包）
+
+| shape | A(ND) best µs | B(NZ) best µs | Δ |
+|---|---|---|---|
+| T1 M1 K512 N1024 | 20.7 | 18.0 | **-13%** |
+| G2 M2 K256 N512 | 14.7 | 11.6 | **-21%** |
+| G1 M1 K1024 N2048 | 45.9 | 45.1 | -2% |
+| T2 M1 K4096 N4096 | 274.4 | 280.2 | +2.1% |
+| T3 M4 K4096 N4096 | 276.0 | 283.0 | +2.5% |
+
+（第一遍冷进程上小 shape 差距更大：T1 -34% / G2 -45%；两遍方向一致。）
+
+- **精度**：5 shape 全部 bit-exact（A/B 输出 torch.equal True，含 M=4 与
+  K=N=4096）；compare_w4a8_msd.py 对 CPU golden 在 K=512/1024/2048/4096
+  全部 tensor(True)。交叉反证：A kernel 喂 NZ 字节 → tensor(False)。
+- **结论**：小/中 shape（转换占比高）NZ 输入明确收益；大 K（4096）轻微
+  退步。机制：NZ 把单窗口读变线性 2KB，但批内 8 窗在 GM 上相隔 K1*512
+  （K=4096 时 128KB）散布，聚合计 DRAM 行缓冲/预取不如 ND 的"64 行 × 64B
+  密集覆盖一段 128KB"；且描述符数 cnt vs ceil(cnt/2)、UB 侧 32B 隔行写。
+- **后续方向**（若要吃下大 K）：按 nm 条带连续化批组织——同 w 下 kf 相邻的
+  窗口在 NZ 里是相邻 2KB，kf 最内层迭代可整条带线性流式读；代价是 MTE3 的
+  zn 写从连续变跨 kf 行（stride NG*512），需同步改 ConvertBatch 的写出
+  （超出本轮"其余代码不变"的范围）。
+- **工程注记**：实验态下 310P W4Trans 路径的 format=ND 入口实际消费 NZ 字节
+  （宿主元数据未动）；compare_w4a8_msd.py 用 W4A8_X2_FORMAT=nd|nz 切换
+  两种打包做 A/B。另外一个坑：vendor 包必须用 **shell 前缀** 环境变量加载
+  （python 内改 LD_LIBRARY_PATH 对 dlopen 无效，会误路由到内置 aclnn 的
+  TransData 路径报 561103）。

@@ -1,17 +1,21 @@
 /**
  * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd
- * In-kernel ND -> I4ZN weight pre-arrangement for 310P (V200).
+ * In-kernel FRACTAL_NZ -> I4ZN weight conversion for 310P (V200).
  *
- * Replaces the host-side (Python) I4ZN pre-arrangement: x2 arrives as plain ND
- * int4 [K, N] and is converted inside the kernel into the L0B ZN-fractal
- * geometry that QuantBatchMatmulV4MsdV200 expects, staged through a GM
- * workspace region. MMCompute then reads the workspace exactly like it read
- * the host-pre-arranged I4ZN buffer (identical layout contract), so the cube
- * path is untouched.
+ * Replaces the host-side (Python) I4ZN pre-arrangement: x2 arrives as CANN
+ * FRACTAL_NZ int4 (host-packed, compare_w4a8_msd.py nd_to_nzpack) and is
+ * converted inside the kernel into the L0B ZN-fractal geometry that
+ * QuantBatchMatmulV4MsdV200 expects, staged through a GM workspace region.
+ * MMCompute then reads the workspace exactly like it read the host-pre-arranged
+ * I4ZN buffer (identical layout contract), so the cube path is untouched.
  *
  * Layouts:
- *   ND   (row-major, little-endian nibbles):
- *     row k, byte j = lo:W[k,2j], hi:W[k,2j+1]        (N/2 bytes per row)
+ *   NZ   (CANN FRACTAL_NZ; int4 L1 fractal = 16 x (32B/0.5B) = 16k x 64n,
+ *     512B per fractal, column-major grid — see 数据排布格式 doc):
+ *     (K, N) -> (N1, K1, K0=16, N0=64), K1=K/16, N1=N/64;
+ *     fractal(nm, km) at byte ((nm * K1) + km) * 512, inner [16 k-rows]
+ *     [32 n-bytes]; byte(kr, j) = lo:W[16km+kr, 64nm+2j], hi:W[16km+kr,
+ *     64nm+2j+1]   (little-endian N-adjacent nibbles, same pairing as ND)
  *   I4ZN (L0B ZN fractal geometry, K0=64 x N0=16, 512B per fractal):
  *     fractal(kf, ng) at byte (kf*NG + ng)*512, KF=K/64, NG=N/16
  *     inner [16 N-rows][32 k-bytes], byte(n16, kb) =
@@ -245,8 +249,29 @@
  * HW=64 is BOARD-VERIFIED bit-exact by this revision's precision runs
  * (HW=32 was the V7 verification).
  *
+ * ── V9 ND input -> CANN FRACTAL_NZ input (this revision) ──
+ * The x2 input contract changes from ND (row-major [K, N]) to standard
+ * FRACTAL_NZ (layout above; packed on the host by nd_to_nzpack). Key property:
+ * conversion window (kf, w) = NZ fractals (nm=w, km=4kf..4kf+3) — ONE fully
+ * linear 2KB GM span at ((w * K1) + 4kf) * 512 whose byte content is IDENTICAL
+ * to the ND window's 2KB ([64 k][32B N-adjacent pairs]; an NZ fractal row
+ * holds the same N-adjacent nibbles an ND row-span holds — CPU-verified for
+ * every (kf, w) across the eval shapes before this change landed). Therefore
+ * ConvertBatch is UNTOUCHED: extraction, transposes, Cast pack, MTE3 and the
+ * V3 ping-pong all run bit-identical over the same window bytes; only the GM
+ * addressing in LoadBatch (and the scalar fallback) changes. Per window ONE
+ * descriptor {blockCount=64, blockLen=1, srcStride=0, dstStride=pw-1} reads
+ * the linear 2KB (srcStride=0 consecutive 32B blocks = the proven linear-read
+ * idiom, cf. the msd_v200 zn loads) and lands it at the same V8 [chunk][k]
+ * [pw*32B] slot tiles — the stride moved from the DRAM-facing src (V8 ND:
+ * 64B bursts strided rowBytes apart, a 32B-granular gather pattern on the
+ * MTE2/DRAM side, r4p1 impl note direction (d)) to the UB-facing dst. NZ
+ * makes every window load a linear 2KB read. Descriptors are cnt per batch
+ * (was ceil(cnt/2)), each moving a linear 2KB. Constraints unchanged
+ * (K%64 && N%64 already imply NZ's K%16 && N%64).
+ *
  * scalar fallback (W4T_VECTOR=0): pure int32 GetValue/SetValue bit moves
- * (unchanged V1 code path).
+ * (unchanged V1 code path; V9 NZ addressing only).
  */
 #ifndef QUANT_BATCH_MATMUL_V4_W4TRANS_H
 #define QUANT_BATCH_MATMUL_V4_W4TRANS_H
@@ -267,6 +292,7 @@ constexpr uint32_t W4T_WINDOW_ROWS = 64;
 constexpr uint32_t W4T_WINDOW_BYTES = 32;
 constexpr uint32_t W4T_FRACTAL_BYTES = 512;
 constexpr uint32_t W4T_N_IN_FRACTAL = 16;
+constexpr uint32_t W4T_K_IN_NZ_FRACTAL = 16;  /* NZ input fractal: 16 k-rows x 64 n (32B) */
 
 #if W4T_VECTOR
 /* V2: windows converted per MTE2/vector/MTE3 round; V4: 8 windows per batch */
@@ -306,7 +332,8 @@ class QuantBatchMatmulV4W4TransPre {
 public:
     __aicore__ inline QuantBatchMatmulV4W4TransPre() {};
 
-    /* x2: ND int4 [K,N] GM; workSpace: user workspace GM base;
+    /* x2: FRACTAL_NZ int4 GM (logical [K,N], same byte count as the old ND
+     * pack — see the header layout note); workSpace: user workspace GM base;
      * znOffset: byte offset of the per-core I4ZN region array inside
      * workSpace (computed by the caller/tiling as parallNum*coreNum*baseM*
      * baseN*sizeof(int16_t); each core adds coreIdx * K*N/2 itself). */
@@ -532,34 +559,33 @@ __aicore__ inline void QuantBatchMatmulV4W4TransPre::LoadBatch(uint32_t kf, uint
 {
     LocalTensor<int8_t> win = winBuf_.Get<int8_t>();
     uint32_t slotOff = slot * W4T_BATCH * W4T_WIN_BYTES;   /* int8 elements, 32B aligned */
-    uint32_t rowBytes = nSize_ / 2;                        /* ND row size in bytes */
 
-    /* ── MTE2: GM -> UB in [k][w][b] k-major order (V8): one descriptor per
-     * <=2-window CHUNK fetches pw consecutive windows' 32B row spans
-     * CONTIGUOUSLY (they are adjacent inside the ND row — windows w0..w0+pw-1
-     * span bytes [w0*32, (w0+pw)*32)), blockLen = pw*32B <= 64B, under the
-     * 310P "blockLen>8 truncates to 256B" wall. The win slot therefore lands
-     * as ceil(cnt/2) dense [C=64, HW=pw*32] tiles — the exact geometry the
-     * v4dtrans phase consumes (header V8 note); descriptors drop from cnt to
-     * ceil(cnt/2) per batch (8 -> 4 on T2) and every burst doubles. Chunk
-     * width is 2, not 4: board measurement showed the transpose segment is
-     * v4dtrans-EXECUTION-bound, so halving the issue count at HW<=64 (the
-     * board-proven tile) is the sweet spot — wider tiles paid nothing.
-     * srcStride = rowBlocks - pw >= 0 always: pw*32 <= cnt*32 <=
-     * curSingleN/2 <= rowBytes. ── */
-    const uint16_t rowBlocks = static_cast<uint16_t>(rowBytes / 32U);  /* ND row in 32B blocks */
-    uint32_t off = slotOff;                                            /* int8 elements */
+    /* ── MTE2: GM -> UB in [k][w][b] k-major order from FRACTAL_NZ input
+     * (V9): window (kf, w) = fractals (nm=w, km=4kf..4kf+3) = ONE linear 2KB
+     * GM span at ((w * K1) + 4kf) * 512 (K1 = K/16), byte-identical to the ND
+     * window V8 fetched with 64B bursts strided rowBytes apart — only the GM
+     * placement differs, so the whole downstream chain is untouched. One
+     * descriptor per window: 64 source-contiguous 32B blocks (srcStride=0,
+     * the proven linear-read idiom) scattered into the V8 slot geometry by
+     * dstStride = pw-1 (row pitch pw*32B; window lw at byte offset lw*32) —
+     * the stride moved from the DRAM-facing src to the UB-facing dst.
+     * Descriptors are cnt per batch (was ceil(cnt/2)), each a linear 2KB. ── */
+    const uint32_t kFractalNum = kSize_ / W4T_K_IN_NZ_FRACTAL;       /* K1 = K/16 */
+    const uint32_t kmPerKf = W4T_WINDOW_ROWS / W4T_K_IN_NZ_FRACTAL;  /* 4 NZ fractals per window */
+    uint32_t off = slotOff;                                          /* int8 elements */
     for (uint32_t c = 0; c * 2U < cnt; c++) {
-        uint32_t pw = cnt - c * 2U;                                    /* windows in chunk (1..2) */
+        uint32_t pw = cnt - c * 2U;                                  /* windows in chunk (1..2) */
         if (pw > 2U) {
             pw = 2U;
         }
-        uint64_t gmOff = static_cast<uint64_t>(kf) * W4T_WINDOW_ROWS * rowBytes +
-                         static_cast<uint64_t>(w0 + c * 2U) * W4T_WINDOW_BYTES;
-        DataCopy(win[off], x2Global_[gmOff],
-                 DataCopyParams{static_cast<uint16_t>(W4T_WINDOW_ROWS),
-                                static_cast<uint16_t>(pw),
-                                static_cast<uint16_t>(rowBlocks - pw), 0});
+        for (uint32_t lw = 0; lw < pw; lw++) {
+            uint32_t w = w0 + c * 2U + lw;
+            uint64_t gmOff = (static_cast<uint64_t>(w) * kFractalNum +
+                              static_cast<uint64_t>(kf) * kmPerKf) * W4T_FRACTAL_BYTES;
+            DataCopy(win[off + lw * W4T_WINDOW_BYTES], x2Global_[gmOff],
+                     DataCopyParams{static_cast<uint16_t>(W4T_WINDOW_ROWS), 1, 0,
+                                    static_cast<uint16_t>(pw - 1U)});
+        }
         off += pw * W4T_WIN_BYTES;
     }
     /* set point only (the copy-complete event later waited by the loop-head
@@ -740,12 +766,12 @@ __aicore__ inline void QuantBatchMatmulV4W4TransPre::ConvertWindow(uint32_t kf, 
     LocalTensor<int8_t> frac = fracBuf_.Get<int8_t>();
     LocalTensor<int32_t> win32 = win.ReinterpretCast<int32_t>();
 
-    /* ── MTE2: GM -> UB, 64 rows x 32B blocks (blockLen=1, 310P safe) ── */
-    uint32_t rowBytes = nSize_ / 2;                        /* ND row size in bytes */
-    uint16_t srcStride = static_cast<uint16_t>(rowBytes / 32U - 1U);
-    uint64_t gmOff = static_cast<uint64_t>(kf) * W4T_WINDOW_ROWS * rowBytes +
-                     static_cast<uint64_t>(w) * W4T_WINDOW_BYTES;
-    DataCopy(win, x2Global_[gmOff], DataCopyParams{static_cast<uint16_t>(W4T_WINDOW_ROWS), 1, srcStride, 0});
+    /* ── MTE2: GM -> UB, ONE linear 2KB window span (V9 NZ input): window
+     * (kf, w) = fractals (nm=w, km=4kf..4kf+3) at ((w * K1) + 4kf) * 512 —
+     * srcStride=0 consecutive blocks, plain linear copy. ── */
+    uint64_t gmOff = (static_cast<uint64_t>(w) * (kSize_ / W4T_K_IN_NZ_FRACTAL) +
+                      static_cast<uint64_t>(kf) * 4U) * W4T_FRACTAL_BYTES;
+    DataCopy(win, x2Global_[gmOff], DataCopyParams{static_cast<uint16_t>(W4T_WINDOW_ROWS), 1, 0, 0});
     /* MTE2 -> scalar/vector visibility: verified 310P pattern (arch20 scalar
      * kernel): PipeBarrier<PIPE_MTE2> + PipeBarrier<PIPE_ALL>. */
     PipeBarrier<PIPE_MTE2>();

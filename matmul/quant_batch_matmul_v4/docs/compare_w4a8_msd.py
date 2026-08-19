@@ -3,8 +3,10 @@
 
 流程:
   1. CPU 上构造 x1(int8)/x2(int4 权重)/scale/y_offset 输入;
-  2. x2 以 ND int4 打包直接输入, I4ZN 分形转换在 kernel 内由 W4TransPre
-     预处理完成 (workspace 中转, 见 quant_batch_matmul_v4_w4trans.h);
+  2. x2 以 FRACTAL_NZ int4 打包输入 (CPU 侧 nd_to_nzpack 预排布, 默认;
+     W4A8_X2_FORMAT=nd 切回 ND 打包做 A/B 对照, 配旧 ND 输入 kernel),
+     NZ->I4ZN 分形转换在 kernel 内由 W4TransPre 预处理完成
+     (workspace 中转, 见 quant_batch_matmul_v4_w4trans.h);
   3. torch_npu.npu_quant_matmul 跑 NPU 侧 (-> aclnnQuantMatmulV5 ->
      QuantBatchMatmulV4 MSD K_G 路径, kernel 为 quant_batch_matmul_v4_msd_v200.h);
   4. a8w4_quant_golden() 用 numpy 复刻 kernel 的精确数值流做 golden;
@@ -105,9 +107,9 @@ def golden_compare(out_tensor, golden_out_tensor, ksize):
 
 
 def nd_to_ndpack(x2):
-    """[K,N] int32 (值 -8..7) -> ND int4 打包 int32 [K, N/8]。
+    """[K,N] int32 (值 -8..7) -> ND int4 打包 int32 [K, N/8]。(旧输入契约, A/B 对照用)
 
-    ND 布局(kernel 侧 W4TransPre 的输入契约): 行主序, N 相邻 nibble 打包,
+    ND 布局(旧 kernel 的输入契约): 行主序, N 相邻 nibble 打包,
     行 k 的字节 j = lo:W[k,2j], hi:W[k,2j+1]; 每 int32 承载 8 个 int4
     (小端 nibble 序, 与 host 侧 ConvertTensorToInt4 视图重释一致)。
     I4ZN 分形转换已由 kernel 内的 W4TransPre 预处理完成, host 不再预排布。
@@ -119,6 +121,31 @@ def nd_to_ndpack(x2):
     # [K, N] -> [K, N/2, 2]: 每对相邻 N 组成一个字节 (偶 N -> lo, 奇 N -> hi)
     nib = nib.reshape(K, N // 2, 2)
     packed = (nib[..., 1] << 4) | nib[..., 0]
+    # 平铺字节流按 4 个一组 view 成 int32 (总字节 = K*N/2 -> K*(N/8) 个 int32)
+    flat = packed.reshape(-1).view(torch.int32)
+    return flat.reshape(K, N // 8)
+
+
+def nd_to_nzpack(x2):
+    """[K,N] int32 (值 -8..7) -> CANN FRACTAL_NZ int4 打包 int32 [K, N/8]。(默认契约)
+
+    NZ 布局 (CANN 数据排布格式文档: (…,M,N) -> (N1, M1, M0, N0), 分形网格列主序;
+    int4 的 L1 分形 = 16 x (32B/0.5B) = 16k x 64n, 每分形 512B):
+      网格 (N1=N/64, K1=K/16) 列主序, 分形(nm, km) 位于字节 ((nm*K1)+km)*512;
+      分形内 [16 k 行][32B], N 相邻 nibble 打包 (lo=偶 N, hi=奇 N, 与 ND 同规则);
+      字节总量与 ND pack 相同 (K*N/2), 外形同为 [K, N/8] int32 (API 侧 shape 契约不变)。
+    kernel 侧 (W4TransPre V9): 转换窗口 (kf, w) = 4 个连续 km 分形 (nm=w,
+    km=4kf..4kf+3) = 一段线性 2KB, 字节内容与 ND 窗口逐字节相同 —— 故 kernel
+    向量链(抽取/转置/打包)与 ND 路径完全一致, 仅 GM 寻址变为线性读。
+    """
+    K, N = x2.shape
+    assert K % 64 == 0 and N % 64 == 0, f"K={K}%64, N={N}%64 must be 0 (NZ fractal 16k x 64n)"
+    # 取 4-bit 补码位型: int32 的 -8..7 & 0xF 即 int4b_t 的原始 nibble
+    nib = x2.to(torch.uint8) & 0x0F
+    # [K, N] -> [K/16(km), 16(kr), N/64(nm), 64(nb)] -> NZ 网格序 [nm, km, kr, nb]
+    nzb = nib.reshape(K // 16, 16, N // 64, 64).permute(2, 0, 1, 3)
+    # N 相邻打包: lo=偶 N, hi=奇 N (与 nd_to_ndpack 同规则, 只在分形行内 64 宽)
+    packed = (nzb[..., 1::2] << 4) | nzb[..., ::2]
     # 平铺字节流按 4 个一组 view 成 int32 (总字节 = K*N/2 -> K*(N/8) 个 int32)
     flat = packed.reshape(-1).view(torch.int32)
     return flat.reshape(K, N // 8)
@@ -144,8 +171,14 @@ if __name__ == "__main__":
     x2_scale = ((torch.arange(K // group_size * N) % 5) * 0.1 + 0.1).reshape(K // group_size, N).float()
     group_size_list = [0, 0, group_size]  # [gsM, gsN, gsK], API 侧拼成 gsK|gsN<<16|gsM<<32 传给 kernel
 
-    x1_npu = x1.npu()  # ND->NZ  ⚠ 注释过时: 310P A8W4 路径在 API 层明确跳过 TransData, x1 保持 ND
-    x2_pack = nd_to_ndpack(x2)        # ND int32 -> ND int4 打包 (I4ZN 转换在 kernel 内完成)
+    x1_npu = x1.npu()  # 310P A8W4 路径在 API 层明确跳过 TransData, x1 保持 ND
+    # x2 打包: nz=默认 (FRACTAL_NZ, kernel 内 NZ->I4ZN, W4TransPre V9);
+    #          nd=A/B 对照 (旧 ND 输入契约, 须配未改的旧 kernel, 否则布局错乱)
+    x2_format = os.environ.get("W4A8_X2_FORMAT", "nz")
+    if x2_format == "nd":
+        x2_pack = nd_to_ndpack(x2)
+    else:
+        x2_pack = nd_to_nzpack(x2)
     x2_npu = x2_pack.npu()
     y_offset_npu = y_offset.npu()
     x1_scale_npu = x1_scale.npu()
