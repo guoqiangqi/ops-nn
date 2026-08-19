@@ -32,7 +32,7 @@ constexpr int32_t INDEX_MAX_EXP_AVG_SQ = 4;
 constexpr int32_t INDEX_STEP = 5;
 constexpr int32_t BLOCK_SIZE_FOR_FLOAT32 = 8;
 
-constexpr int32_t SINGLE_BUFFER_COUNT = 10*1024/4;
+constexpr int32_t SINGLE_BUFFER_COUNT = 12*1024/4;
 // constexpr int32_t SINGLE_BUFFER_COUNT_B16 = 10*1024/2;
 
 template <typename T>
@@ -327,7 +327,6 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ProcessSingleFP32(uint32_t idx
 
         WaitFlag<HardEvent::MTE2_V>(gradSyncID);
         if (useGradScale_) {
-            grad = grad / Scale ? // why not use mul 1/scale instead
             Muls(gradBuf, gradBuf, invGradScaleValue_, dataCount);
         }
 
@@ -345,7 +344,9 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ProcessSingleFP32(uint32_t idx
         SetFlag<HardEvent::V_MTE3>(gradSyncID);
 
         WaitFlag<HardEvent::V_MTE3>(gradSyncID);
-        DataCopyPad(gmGradsOut_[offset], gradBuf, copyParams, padParams);
+        if (useGradScale_) {
+            DataCopyPad(gmGradsOut_[offset], gradBuf, copyParams, padParams);
+        }
         SetFlag<HardEvent::MTE3_MTE2>(gradSyncID);
 
         WaitFlag<HardEvent::MTE3_MTE2>(mvmaxvSyncID);
@@ -356,13 +357,6 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ProcessSingleFP32(uint32_t idx
         }
         SetFlag<HardEvent::MTE2_V>(mvmaxvSyncID);
 
-        // we combine these step as a simd_vf
-        // m = beta1*m + -beta1*grad + grad
-        // gSquare = grad * grad
-        // v = beta2*v + -beta2*gSquare + gSquare
-        // if (ams_grad) {
-        //     max_v = max(max_v,v)
-        // }
         WaitFlag<HardEvent::MTE2_V>(mvmaxvSyncID);
         if (amsgrad_) {
             asc_vf_call<UpdateMVMaxV>(mBuf.GetPhyAddr(), vBuf.GetPhyAddr(), maxvBuf.GetPhyAddr(), grad2Buf.GetPhyAddr(), beta1_, beta2_, 1.0f - beta1_, 1.0f - beta2_, dataCount, oneRepeatSize, repeatTimes);
@@ -372,15 +366,6 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ProcessSingleFP32(uint32_t idx
 
         PipeBarrier<PIPE_V>();
 
-        // we combine these step as a simd_vf
-        // m = m/bc1
-        // if (ams_grad) {
-        //     demon = div(sqrt(max_v),sqrtbc2)+eps
-        // } else {
-        //     demon = div(sqrt(v),sqrtbc2)+eps
-        // }
-        // param = param - stepSize * m / demon
-        asc_vf_call<UpdateParam>();
         if (amsgrad_) {
             asc_vf_call<UpdateParamFP32>(paramBuf.GetPhyAddr(), mBuf.GetPhyAddr(), maxvBuf.GetPhyAddr(), -stepSize_, biasCorrection2Sqrt_, dataCount, oneRepeatSize, repeatTimes);
         } else {
@@ -414,49 +399,157 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ProcessSingleFP32(uint32_t idx
 template <typename T>
 __aicore__ inline void FusedAdamKernelRegBase<T>::ProcessSingleFP16BF16(uint32_t idx, uint64_t start, uint64_t end) {
     // Init Single Tensor HyperData
-    InitSingleTensorParam(tensorIndex,tensorStartOffset,tensorEndOffset);
-    CopyIn(grad)
-    if constexpr (gradScale) {
-        grad = grad / Scale ? // why not use mul 1/scale instead
-        // cp out newgrad
-        save(grad)
+    InitSingleTensorParam(idx, start, end);
+    uint64_t count = end - start;
+    uint64_t loopNum = (count + SINGLE_BUFFER_COUNT -1) / SINGLE_BUFFER_COUNT;
+    uint64_t lastLoopCount = count % SINGLE_BUFFER_COUNT;
+    // param
+    SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
+    SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID1);
+    // grad
+    SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID2);
+    SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID3);
+    // m v maxv
+    SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID4);
+    SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID5);
+    bool pingpongflag = 0;
+    auto paramSyncID = pingpongflag ? EVENT_ID0 : EVENT_ID1;
+    auto gradSyncID = pingpongflag ? EVENT_ID2 : EVENT_ID3;
+    auto mvmaxvSyncID = pingpongflag ? EVENT_ID4 : EVENT_ID5;
+    LocalTensor<float> paramB16Buf = pingpongflag ? paramB16Buf1_.Get() : paramB16Buf2_.Get();
+    LocalTensor<float> gradB16Buf = pingpongflag ? gradB16Buf1_.Get() : gradB16Buf2_.Get();
+    LocalTensor<float> mB16Buf = pingpongflag ? mB16Buf1_.Get() : mB16Buf2_.Get();
+    LocalTensor<float> vB16Buf = pingpongflag ? paramB16Buf1_.Get() : paramB16Buf2_.Get();
+    if (amsgrad_) {
+        LocalTensor<float> maxvB16Buf = pingpongflag ? maxvB16Buf1_.Get() : maxvB16Buf2_.Get();
     }
-    CopyIn(param)
-    asc_vf_call<CombineMaximizeAndWeightDecay<maximize,weightDecay>>();
+    LocalTensor<float> paramBuf = pingpongflag ? paramBuf1_.Get() : paramBuf2_.Get();
+    LocalTensor<float> gradBuf = pingpongflag ? gradBuf1_.Get() : gradBuf2_.Get();
+    LocalTensor<float> mBuf = pingpongflag ? mBuf1_.Get() : mBuf2_.Get();
+    LocalTensor<float> vBuf = pingpongflag ? paramBuf1_.Get() : paramBuf2_.Get();
+    if (amsgrad_) {
+        LocalTensor<float> maxvBuf = pingpongflag ? maxvBuf1_.Get() : maxvBuf2_.Get();
+    }
+    uint32_t oneRepeatSize = AscendC::GetVecLen() / sizeof(float);
+    for (uint64_t i=0; i<LoopNum; i++) {
+        uint64_t offset = i*SINGLE_BUFFER_COUNT;
+        uint64_t dataCount = (i==LoopNum-1) ? lastLoopCount : SINGLE_BUFFER_COUNT;
+        uint16_t repeatTimes = AscendC::CeilDivision(static_cast<uint32_t>(len), oneRepeatSize);
+        DataCopyParams copyParams = {1, static_cast<uint16_t>(dataCount * sizeof(T)), 0, 0};
+        DataCopyPadParams padParams = {false, 0, 0, 0};
 
-    CopyIn(exp_avg)
-    CopyIn(exp_avg_sqs)
-    if constexpr (amsgrad) {
-        // add cpin max_v
-        CopyIn(max_exp_avg_sqs)
-    }
-    // generalized cp in
+        // init fp16
+        paramB16Buf = pingpongflag ? paramB16Buf1_.Get() : paramB16Buf2_.Get();
+        gradB16Buf = pingpongflag ? gradB16Buf1_.Get() : gradB16Buf2_.Get();
+        mB16Buf = pingpongflag ? mB16Buf1_.Get() : mB16Buf2_.Get();
+        vB16Buf = pingpongflag ? paramB16Buf1_.Get() : paramB16Buf2_.Get();
+        if (amsgrad_) {
+            maxvB16Buf = pingpongflag ? maxvB16Buf1_.Get() : maxvB16Buf2_.Get();
+        }
+        // init fp32
+        paramSyncID = pingpongflag ? EVENT_ID0 : EVENT_ID1;
+        gradSyncID = pingpongflag ? EVENT_ID2 : EVENT_ID3;
+        mvmaxvSyncID = pingpongflag ? EVENT_ID4 : EVENT_ID5;
+        paramBuf = pingpongflag ? paramBuf1_.Get() : paramBuf2_.Get();
+        gradBuf = pingpongflag ? gradBuf1_.Get() : gradBuf2_.Get();
+        grad2Buf = pingpongflag ? grad2Buf1_.Get() : grad2Buf2_.Get();
+        mBuf = pingpongflag ? mBuf1_.Get() : mBuf2_.Get();
+        vBuf = pingpongflag ? paramBuf1_.Get() : paramBuf2_.Get();
+        if (amsgrad_) {
+            maxvBuf = pingpongflag ? maxvBuf1_.Get() : maxvBuf2_.Get();
+        }
 
-    // we combine these step as a simd_vf
-    m = beta1*m + -beta1*grad + grad
-    gSquare = grad * grad
-    v = beta2*v + -beta2*gSquare + gSquare
-    if (ams_grad) {
-        max_v = max(max_v,v)
-    }
+        // COMPUTE
+        WaitFlag<HardEvent::MTE3_MTE2>(gradSyncID);
+        DataCopyPad(gradB16Buf, gmGrads_[offset], copyParams, padParams);
+        SetFlag<HardEvent::MTE2_V>(gradSyncID);
 
-    CopyOut(m)
-    CopyOut(v)
-    if (ams_grad) {
-        // cp out max_v
-        CopyOut(max_v)
-    }
+        WaitFlag<HardEvent::MTE2_V>(gradSyncID);
+        Cast(gradBuf, gradB16Buf, RoundMode::CAST_NONE, dataCount);
+        if (useGradScale_) {
+            Muls(gradBuf, gradBuf, invGradScaleValue_, dataCount);
+        }
+        PipeBarrier<PIPE_V>();
 
-    // we combine these step as a simd_vf
-    m = m/bc1
-    if (ams_grad) {
-        demon = div(sqrt(max_v),sqrtbc2)+eps
-    } else {
-        demon = div(sqrt(v),sqrtbc2)+eps
+        WaitFlag<HardEvent::MTE3_MTE2>(paramSyncID);
+        DataCopyPad(paramB16Buf, gmParams_[offset], copyParams, padParams);
+        SetFlag<HardEvent::MTE2_V>(paramSyncID);
+
+        PipeBarrier<PIPE_V>();
+        WaitFlag<HardEvent::MTE2_V>(paramSyncID);
+        Cast(paramBuf, paramB16Buf, RoundMode::CAST_NONE, dataCount);
+        PipeBarrier<PIPE_V>();
+        if (maximize) {
+            asc_vf_call<MaximizeAndWeightDecayFP32>(grad2Buf.GetPhyAddr(), paramBuf.GetPhyAddr(), gradBuf.GetPhyAddr(), weightDecay_, dataCount, oneRepeatSize, repeatTimes);
+        } else {
+            asc_vf_call<WeightDecayFP32>(grad2Buf.GetPhyAddr(), paramBuf.GetPhyAddr(), gradBuf.GetPhyAddr(), weightDecay_, dataCount, oneRepeatSize, repeatTimes);
+        }
+        PipeBarrier<PIPE_V>();
+        Cast(gradB16Buf, gradBuf, RoundMode::CAST_RINT, dataCount);
+        SetFlag<HardEvent::V_MTE3>(gradSyncID);
+
+        WaitFlag<HardEvent::V_MTE3>(gradSyncID);
+        if (useGradScale_) {
+            DataCopyPad(gmGradsOut_[offset], gradB16Buf, copyParams, padParams);
+        }
+        SetFlag<HardEvent::MTE3_MTE2>(gradSyncID);
+
+        WaitFlag<HardEvent::MTE3_MTE2>(mvmaxvSyncID);
+        DataCopyPad(mB16Buf, gmExpAvg_[offset], copyParams, padParams);
+        DataCopyPad(vB16Buf, gmExpAvgSqs_[offset], copyParams, padParams);
+        if (amsgrad_) {
+            DataCopyPad(maxvB16Buf, gmMaxExpAvgSqs_[offset], copyParams, padParams);
+        }
+        SetFlag<HardEvent::MTE2_V>(mvmaxvSyncID);
+
+        WaitFlag<HardEvent::MTE2_V>(mvmaxvSyncID);
+        Cast(mBuf, mB16Buf, RoundMode::CAST_NONE, dataCount);
+        Cast(vBuf, vB16Buf, RoundMode::CAST_NONE, dataCount);
+        Cast(maxvBuf, maxvB16Buf, RoundMode::CAST_NONE, dataCount);
+        PipeBarrier<PIPE_V>();
+        if (amsgrad_) {
+            asc_vf_call<UpdateMVMaxV>(mBuf.GetPhyAddr(), vBuf.GetPhyAddr(), maxvBuf.GetPhyAddr(), grad2Buf.GetPhyAddr(), beta1_, beta2_, 1.0f - beta1_, 1.0f - beta2_, dataCount, oneRepeatSize, repeatTimes);
+        } else {
+            asc_vf_call<UpdateMV>(mBuf.GetPhyAddr(), vBuf.GetPhyAddr(), grad2Buf.GetPhyAddr(), beta1_, beta2_, 1.0f - beta1_, 1.0f - beta2_, dataCount, oneRepeatSize, repeatTimes);
+        }
+
+        PipeBarrier<PIPE_V>();
+
+        if (amsgrad_) {
+            asc_vf_call<UpdateParamFP32>(paramBuf.GetPhyAddr(), mBuf.GetPhyAddr(), maxvBuf.GetPhyAddr(), -stepSize_, biasCorrection2Sqrt_, dataCount, oneRepeatSize, repeatTimes);
+        } else {
+            asc_vf_call<UpdateParamFP32>(paramBuf.GetPhyAddr(), mBuf.GetPhyAddr(), vBuf.GetPhyAddr(), -stepSize_, biasCorrection2Sqrt_, dataCount, oneRepeatSize, repeatTimes);
+        }
+        PipeBarrier<PIPE_V>();
+        Cast(mBuf, mBuf, RoundMode::CAST_RINT, dataCount);
+        Cast(vB16Buf, vBuf, RoundMode::CAST_RINT, dataCount);
+        if (amsgrad_) {
+            Cast(maxvB16Buf, maxvBuf, RoundMode::CAST_RINT, dataCount);
+        }
+        SetFlag<HardEvent::V_MTE3>(mvmaxvSyncID);
+        Cast(paramB16Buf, paramBuf, RoundMode::CAST_RINT, dataCount);
+        SetFlag<HardEvent::V_MTE3>(paramSyncID);
+
+        WaitFlag<HardEvent::V_MTE3>(mvmaxvSyncID);
+        DataCopyPad(gmExpAvgOut_[offset], mB16Buf, copyParams, padParams);
+        DataCopyPad(gmExpAvgSqsOut_[offset], vB16Buf, copyParams, padParams);
+        if (amsgrad_) {
+            DataCopyPad(gmMaxExpAvgSqsOut_[offset], maxvB16Buf, copyParams, padParams);
+        }
+        SetFlag<HardEvent::MTE3_MTE2>(mvmaxvSyncID);
+
+        WaitFlag<HardEvent::V_MTE3>(paramSyncID);
+        DataCopyPad(gmParamsOut_[offset], paramB16Buf, copyParams, padParams);
+        SetFlag<HardEvent::MTE3_MTE2>(paramSyncID);
+
+        pingpongflag = !pingpongflag;
     }
-    param = param - stepSize * m / demon
-    // final copy out
-    CopyOut(param);
+    WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
+    WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID1);
+    WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID2);
+    WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID3);
+    WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID4);
+    WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID5);
 }
 
 } // namespace FusedAdam
