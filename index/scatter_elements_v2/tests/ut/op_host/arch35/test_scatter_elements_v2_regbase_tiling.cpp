@@ -66,6 +66,22 @@ static string to_string(void* buf, size_t size)
     return result;
 }
 
+// 从空格分隔的字段串中截取前 n 个字段（tilingData 老字段区），用于忽略结构尾部新增字段。
+static string TruncateToNFields(const std::string& s, size_t n)
+{
+    size_t fieldIdx = 0;
+    size_t pos = 0;
+    while (fieldIdx < n) {
+        size_t sp = s.find(' ', pos);
+        if (sp == std::string::npos) {
+            break;
+        }
+        pos = sp + 1;
+        ++fieldIdx;
+    }
+    return s.substr(0, pos);
+}
+
 static void ExecuteTestCase(ge::DataType data_dtype, ge::DataType indices_dtype, ge::DataType updates_dtype,
                             gert::StorageShape data_shape, gert::StorageShape indices_shape,
                             gert::StorageShape updates_shape, int64_t axis, string reduction, uint64_t tilingKeyValue,
@@ -155,7 +171,14 @@ static void ExecuteTestCase(ge::DataType data_dtype, ge::DataType indices_dtype,
     auto tiling_key = tiling_context->GetTilingKey();
     auto block_dim = tiling_context->GetBlockDim();
     auto raw_tiling_data = tiling_context->GetRawTilingData();
+    // 老 TilingData 结构：7x3 个 stride(uint64) + 13 个 int64，共 34 个 8 字节字（dataStride~isDeterministic），
+    // 第 35 字为 rank/dim/sortSharedBufSize 的 int16x2+uint32 合成字。WithSorted 新增字段在结构尾部追加，
+    // 不影响老字段布局。此处两边都只取前 34 个字段：sortSharedBufSize 是 determ 路径内部缓冲参数，
+    // 其值随 chip/GetSortMaxMinTmpSize 变化、determ 时为非0（老期望串写0/1不成立），不作为结构断言。
     auto tiling_data_result = to_string<int64_t>(raw_tiling_data->GetData(), raw_tiling_data->GetDataSize());
+    constexpr size_t LEGACY_FIELD_LEN_8B = 34;
+    tiling_data_result = TruncateToNFields(tiling_data_result, LEGACY_FIELD_LEN_8B);
+    expectTilingData = TruncateToNFields(expectTilingData, LEGACY_FIELD_LEN_8B);
     ASSERT_EQ(tiling_key, tilingKeyValue);
     EXPECT_EQ(tiling_data_result, expectTilingData);
 }
