@@ -89,14 +89,16 @@ TEST_F(ForeachAddcdivScalarTilingArch35, foreach_addcdiv_scalar_arch35_fp32)
     gert::StorageShape inputs = {{8, 4}, {8, 4}};
     gert::StorageShape scalar = {{1}, {1}};
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(2, 1)
-                      .IrInstanceNum({1, 1})
-                      .InputShapes({&inputs, &scalar})
+                      .NodeIoNum(4, 1)
+                      .IrInstanceNum({1, 1, 1, 1})
+                      .InputShapes({&inputs, &inputs, &inputs, &scalar})
                       .OutputShapes({&inputs})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .TilingData(param.get())
                       .Workspace(ws_size)
@@ -111,7 +113,7 @@ TEST_F(ForeachAddcdivScalarTilingArch35, foreach_addcdiv_scalar_arch35_fp32)
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 1); // TILING_KEY_FP32
+    ASSERT_EQ(tiling_key, 0);
 }
 
 TEST_F(ForeachAddcdivScalarTilingArch35, foreach_addcdiv_scalar_arch35_fp16)
@@ -169,14 +171,16 @@ TEST_F(ForeachAddcdivScalarTilingArch35, foreach_addcdiv_scalar_arch35_fp16)
     gert::StorageShape inputs = {{8, 4}, {8, 4}};
     gert::StorageShape scalar = {{1}, {1}};
     auto holder = gert::TilingContextFaker()
-                      .NodeIoNum(2, 1)
-                      .IrInstanceNum({1, 1})
-                      .InputShapes({&inputs, &scalar})
+                      .NodeIoNum(4, 1)
+                      .IrInstanceNum({1, 1, 1, 1})
+                      .InputShapes({&inputs, &inputs, &inputs, &scalar})
                       .OutputShapes({&inputs})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(3, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .TilingData(param.get())
                       .Workspace(ws_size)

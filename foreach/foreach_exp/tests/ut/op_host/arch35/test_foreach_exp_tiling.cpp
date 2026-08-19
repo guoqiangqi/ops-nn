@@ -79,6 +79,6 @@ protected:
 
 TEST_F(ForeachExpTiling35, foreach_exp_float32) { DoCase({4, 4}, ge::DT_FLOAT, 0); }
 
-TEST_F(ForeachExpTiling35, foreach_exp_float16) { DoCase({4, 4}, ge::DT_FLOAT16, 1); }
+TEST_F(ForeachExpTiling35, foreach_exp_float16) { DoCase({4, 4}, ge::DT_FLOAT16, 0); }
 
-TEST_F(ForeachExpTiling35, foreach_exp_bfloat16) { DoCase({4, 4}, ge::DT_BF16, 2); }
+TEST_F(ForeachExpTiling35, foreach_exp_bfloat16) { DoCase({4, 4}, ge::DT_BF16, 0); }

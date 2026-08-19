@@ -10,107 +10,26 @@
 
 /*!
  * \file foreach_exp_tiling.cpp
- * \brief tiling implementation for foreach_exp (arch35 / Ascend950)
+ * \brief Operator-owned validation plus shared flat RegBase tiling for ForeachExp.
  */
-
-#include "log/log.h"
-#include "util/math_util.h"
-#include "util/platform_util.h"
-#include "op_host/tiling_util.h"
-#include "op_host/tiling_templates_registry.h"
-#include "../../op_kernel/arch35/foreach_exp_tiling_data.h"
-#include "../../op_kernel/arch35/foreach_exp_tiling_key.h"
+#include "register/op_impl_registry.h"
+#include "../../../foreach_utils/op_host/foreach_flat_regbase_tiling.h"
+#include "../../../foreach_utils/op_host/foreach_flat_regbase_validator.h"
 
 namespace optiling {
-
-using namespace Ops::NN::OpTiling;
-
-constexpr uint32_t WS_SYS_SIZE = 0U;
-constexpr int32_t INPUT_IDX_0 = 0;
-constexpr uint32_t DCACHE_SIZE = 128 * 1024;
-constexpr int64_t MIN_PER_CORE = 1024;
-constexpr int32_t MAX_TENSOR_NUM = 256;
-
 struct ForeachExpCompileInfo {};
 
-static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
+static ge::graphStatus ValidateForeachExp(gert::TilingContext* context)
 {
-    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
+    return ForeachFlatRegbaseValidation::ValidateHomogeneous<1>(context, ForeachFlatRegbaseValidation::IsFloatFamily);
 }
 
 static ge::graphStatus ForeachExpTilingFunc(gert::TilingContext* context)
 {
-    uint64_t ubSize;
-    int64_t coreNum;
-    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
-
-    auto computeNodeInfoPtr = context->GetComputeNodeInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, computeNodeInfoPtr);
-    auto idxInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(INPUT_IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
-    uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
-
-    auto inputDesc = context->GetDynamicInputDesc(INPUT_IDX_0, 0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-    ge::DataType dataType = inputDesc->GetDataType();
-
-    ForeachExpTilingData* tiling = context->GetTilingData<ForeachExpTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(ForeachExpTilingData), 0, sizeof(ForeachExpTilingData)) != EOK,
-                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-
-    OP_CHECK_IF(tensorNum > MAX_TENSOR_NUM, OP_LOGE(context, "tensorNum should be less than or equal to 256"),
-                return ge::GRAPH_FAILED);
-    tiling->tensorCount = static_cast<int32_t>(tensorNum);
-    int64_t totalElements = 0;
-
-    for (uint64_t i = 0; i < tensorNum; i++) {
-        auto shapePtr = context->GetDynamicInputShape(INPUT_IDX_0, i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
-        auto storageShape = shapePtr->GetStorageShape();
-        int64_t numel = storageShape.GetShapeSize();
-        tiling->tensorElements[i] = numel;
-        totalElements += numel;
-    }
-    tiling->totalElements = totalElements;
-
-    if (totalElements == 0) {
-        tiling->needCoreNum = 1;
-        context->SetBlockDim(1);
-    } else {
-        int64_t needCoreNum = std::min(coreNum, Ops::Base::CeilDiv(totalElements, MIN_PER_CORE));
-        tiling->needCoreNum = static_cast<int32_t>(needCoreNum);
-        context->SetBlockDim(static_cast<uint32_t>(needCoreNum));
-    }
-
-    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = WS_SYS_SIZE;
-
-    context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE));
-
-    uint64_t tilingKey = 0;
-    if (dataType == ge::DT_FLOAT) {
-        tilingKey = GET_TPL_TILING_KEY(FOREACH_EXP_TPL_SCH_MODE_FLOAT);
-    } else if (dataType == ge::DT_FLOAT16) {
-        tilingKey = GET_TPL_TILING_KEY(FOREACH_EXP_TPL_SCH_MODE_FLOAT16);
-    } else if (dataType == ge::DT_BF16) {
-        tilingKey = GET_TPL_TILING_KEY(FOREACH_EXP_TPL_SCH_MODE_BF16);
-    } else {
-        OP_LOGE(context, "unsupported dtype for foreach_exp");
+    if (ValidateForeachExp(context) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    context->SetTilingKey(tilingKey);
-
-    return ge::GRAPH_SUCCESS;
+    return ForeachFlatRegbaseTiling::Build<1>(context);
 }
 
 static ge::graphStatus TilingParseForForeachExp([[maybe_unused]] gert::TilingParseContext* context)
@@ -119,5 +38,4 @@ static ge::graphStatus TilingParseForForeachExp([[maybe_unused]] gert::TilingPar
 }
 
 IMPL_OP_OPTILING(ForeachExp).Tiling(ForeachExpTilingFunc).TilingParse<ForeachExpCompileInfo>(TilingParseForForeachExp);
-
 } // namespace optiling

@@ -212,7 +212,7 @@ TEST_F(ForeachSubListTilingTest, test_tiling_float16_001)
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(tiling_context->GetTilingKey(), 1);
+    ASSERT_EQ(tiling_context->GetTilingKey(), 0);
 }
 
 TEST_F(ForeachSubListTilingTest, test_tiling_int32_001)
@@ -299,7 +299,7 @@ TEST_F(ForeachSubListTilingTest, test_tiling_int32_001)
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(tiling_context->GetTilingKey(), 2);
+    ASSERT_EQ(tiling_context->GetTilingKey(), 0);
 }
 
 TEST_F(ForeachSubListTilingTest, test_tiling_bf16_001)
@@ -372,7 +372,7 @@ TEST_F(ForeachSubListTilingTest, test_tiling_bf16_001)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(2, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .TilingData(param.get())
                       .Workspace(ws_size)
@@ -386,5 +386,5 @@ TEST_F(ForeachSubListTilingTest, test_tiling_bf16_001)
     tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(tiling_context->GetTilingKey(), 3);
+    ASSERT_EQ(tiling_context->GetTilingKey(), 0);
 }

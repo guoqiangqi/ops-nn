@@ -10,31 +10,22 @@
 
 /*!
  * \file foreach_exp.cpp
- * \brief kernel entry for foreach_exp
+ * \brief Flat RegBase kernel entry for ForeachExp.
  */
+#include "foreach_exp_regbase.h"
+#include "../../foreach_utils/arch35/foreach_flat_tiling_data.h"
 
-#include "foreach_exp_simt.h"
+using namespace ForeachExp;
 
-enum class ForeachExpTilingKey : uint32_t {
-    TILING_KEY_FLOAT = 0,
-    TILING_KEY_FLOAT16 = 1,
-    TILING_KEY_BF16 = 2,
-};
-
-template <uint32_t schMode>
-__global__ __aicore__ void foreach_exp(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void foreach_exp(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
-    REGISTER_TILING_DEFAULT(ForeachExpTilingData);
-    GET_TILING_DATA_WITH_STRUCT(ForeachExpTilingData, tilingData, tiling);
+    REGISTER_TILING_DEFAULT(ForeachFlatTilingData);
+    GET_TILING_DATA_WITH_STRUCT(ForeachFlatTilingData, tilingDataIn, tiling);
+    (void)workspace;
 
-    // Access tiling data via GM pointer to avoid stack overflow with large struct
-    const __gm__ ForeachExpTilingData* tilingGm = reinterpret_cast<const __gm__ ForeachExpTilingData*>(tiling);
-
-    if constexpr (schMode == static_cast<uint32_t>(ForeachExpTilingKey::TILING_KEY_FLOAT)) {
-        NsForeachExp::Process<float>(x, y, tilingGm);
-    } else if constexpr (schMode == static_cast<uint32_t>(ForeachExpTilingKey::TILING_KEY_FLOAT16)) {
-        NsForeachExp::Process<half>(x, y, tilingGm);
-    } else if constexpr (schMode == static_cast<uint32_t>(ForeachExpTilingKey::TILING_KEY_BF16)) {
-        NsForeachExp::Process<bfloat16_t>(x, y, tilingGm);
-    }
+    TPipe pipe;
+    ForeachExpRegbase<DTYPE_X, ForeachFlatTilingData> op;
+    op.Init(&tilingDataIn, &pipe);
+    op.Process(x, y);
+    pipe.Destroy();
 }
