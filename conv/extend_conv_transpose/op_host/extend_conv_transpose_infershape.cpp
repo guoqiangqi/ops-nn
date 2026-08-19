@@ -356,6 +356,21 @@ static ge::graphStatus CopyOutputShapeToY1(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+// ExtendConvTranspose 输出 dtype 与 filter(输入索引 2)一致；双输出 y0/y1 同 dtype。
+static ge::graphStatus InferDataTypeForExtendConvTranspose(gert::InferDataTypeContext* context)
+{
+    OP_LOGD(context->GetNodeName(), "InferDataTypeForExtendConvTranspose enter");
+    constexpr size_t kFilterIndex = 2;
+    const auto filterDataType = context->GetInputDataType(kFilterIndex);
+    ge::graphStatus ret = context->SetOutputDataType(0, filterDataType);
+    OP_CHECK_IF(ret != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "[InferDataType] Failed."),
+                return ge::GRAPH_FAILED);
+    // y1 可选：单输出图无 y1，SetOutputDataType(1) 失败时不视为错误。
+    (void)context->SetOutputDataType(1, filterDataType);
+    OP_LOGD(context->GetNodeName(), "InferDataTypeForExtendConvTranspose end");
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus InferShapeForExtendConvTranspose(gert::InferShapeContext* context)
 {
     OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "get null context"),
@@ -411,6 +426,7 @@ static ge::graphStatus InferShapeForExtendConvTranspose(gert::InferShapeContext*
 
 IMPL_OP_INFERSHAPE(ExtendConvTranspose)
     .InferShape(Ops::NN::Conv::InferShapeForExtendConvTranspose)
+    .InferDataType(Ops::NN::Conv::InferDataTypeForExtendConvTranspose)
     .InputsDataDependency({0})
     .PrivateAttr(FIXED_SHIFT_VALUE, static_cast<int64_t>(0));
 
