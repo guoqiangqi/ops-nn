@@ -694,6 +694,8 @@ aclnnStatus aclnnFusedMatmulGetWorkspaceSize(const aclTensor* x1, const aclTenso
                                              const aclTensor* y, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnFusedMatmul, DFX_IN(x1, x2, bias, x3, fusedOpType, cubeMathType), DFX_OUT(y));
+    OP_LOGW("aclnnFusedMatmul is deprecated and will be phased out. Use the fused_matmul Torch API or "
+            "aclnnFusedMatmulV2 instead.");
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
