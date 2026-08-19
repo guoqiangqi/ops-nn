@@ -20,3 +20,4 @@ static ge::graphStatus InferShape4Relu(gert::InferShapeContext *context)
 
 IMPL_OP_INFERSHAPE(Relu).InferShape(InferShape4Relu);
 }  // namespace ops
+

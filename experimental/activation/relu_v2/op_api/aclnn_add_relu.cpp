@@ -48,7 +48,7 @@ extern "C" {
  *               Cast(workspace_5)
  *                      |
  *                 Relu(workspace_6)
- *                      |      
+ *                      |
  *                   ViewCopy
  *                      |
  *                     result
@@ -253,7 +253,7 @@ aclnnStatus aclnnAddReluGetWorkspaceSize(const aclTensor* self, const aclTensor*
     addOutCasted = addOpOut;
   }
   CHECK_RET(addOutCasted != nullptr, ACLNN_ERR_INNER_NULLPTR);
-  
+
   // 如果addOutCasted不是UINT8类型，需要调用relu计算
   const aclTensor* reluRes = nullptr;
   if (addOutCasted->GetDataType() != op::DataType::DT_UINT8) {

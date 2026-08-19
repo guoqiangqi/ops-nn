@@ -168,3 +168,4 @@ aclnnStatus aclnnInplaceRelu(
 #ifdef __cplusplus
 }
 #endif
+

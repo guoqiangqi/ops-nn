@@ -35,3 +35,4 @@ ACLNN_API aclnnStatus aclnnInplaceRelu(
 #endif
 
 #endif
+

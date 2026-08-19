@@ -213,3 +213,4 @@ TEST_F(ReluProtoTest, relu_infer_shape_large)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
+

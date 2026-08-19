@@ -104,8 +104,8 @@ int main() {
 
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
-  
-  // aclnnAddRelu接口调用示例  
+
+  // aclnnAddRelu接口调用示例
   // 3. 调用CANN算子库API
   // 调用aclnnAddRelu第一段接口
   ret = aclnnAddReluGetWorkspaceSize(self, other, alpha, out, &workspaceSize, &executor);

@@ -95,7 +95,7 @@ static void FillNormalTiling(ReluTilingData *tiling, int64_t totalLength, uint64
     int64_t dtypeSize = static_cast<int64_t>(typeLength);
     int64_t totalBytes = totalLength * dtypeSize;
     int64_t targetCoreNum = 1;
-    
+
     // 【优化方案3】：调整INT64的tiling策略，根据数据量动态分配core
     if (dataType == ge::DT_INT64) {
         // 小数据量（<2KB）：单核即可，避免多核初始化开销
@@ -219,3 +219,4 @@ static ge::graphStatus TilingParseForRelu([[maybe_unused]] gert::TilingParseCont
 
 IMPL_OP_OPTILING(Relu).Tiling(ReluTilingFunc).TilingParse<ReluCompileInfo>(TilingParseForRelu);
 }  // namespace optiling
+

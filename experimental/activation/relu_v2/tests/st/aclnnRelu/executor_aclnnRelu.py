@@ -39,5 +39,6 @@ class TorchRelu(BaseApi):
         if input_data.kwargs["format"] == "NCHW":
             return AclFormat.ACL_FORMAT_NCHW
         if input_data.kwargs["format"] == "NCL":
-            return AclFormat.ACL_FORMAT_NCL  
+            return AclFormat.ACL_FORMAT_NCL
         return AclFormat.ACL_FORMAT_ND
+

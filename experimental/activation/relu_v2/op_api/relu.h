@@ -19,3 +19,4 @@ const aclTensor *Relu(const aclTensor *self, aclOpExecutor *executor);
 }
 
 #endif
+

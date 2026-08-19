@@ -551,7 +551,7 @@ int main() {
     LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
   }
 
-    
+
   // aclnnInplaceAddRelu接口调用示例  
   // 3. 调用CANN算子库API
   LOG_PRINT("\ntest aclnnInplaceAddRelu\n");
@@ -578,8 +578,8 @@ int main() {
   for (int64_t i = 0; i < size; i++) {
     LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
   }  
-     
-    
+
+
   // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
   aclDestroyTensor(self);
   aclDestroyTensor(other);
@@ -600,3 +600,4 @@ int main() {
   return 0;
 }
 ```
+
