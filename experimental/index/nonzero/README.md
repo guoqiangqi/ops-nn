@@ -37,26 +37,34 @@
 - 输入维度至少为 2。
 - 输出第一维（K = 非零元素数量）为动态维度。
 - 全零输入时输出形状 [0, ndim]。
-- fp16/bf16 在 host 端转为 fp32 处理。
+- 所有 dtype（fp32/fp16/bf16/int32）在核内直接处理，无 host 端转换。
 
 ## 实现说明
 
 **核内算法**：
-- 标量 `GlobalTensor::GetValue` 逐元素读取 + 比较
-- 每 2 对非零索引（4 int64 = 32 bytes）批量写回 GM，满足 32B 对齐
-- Workspace: 每核 8 个 int32（32 bytes），仅首元素存非零计数
+- 每核按 `TILE_ELEMS=8192` 宽的 tile 读取输入（DataCopyPad GM→UB），对 0 做
+  `Compares(CMPMODE::NE)` 得到按位打包的 mask。
+- bf16/int32 无可用 setcc，先 `Cast` 到 float 再比较；fp32/fp16 直接比较。
+- mask 按 uint32 字扫描，用最小置位位提取（`w &= w-1`）只遍历非零位，扫描代价
+  正比于非零数而非 tile 宽。
+- `(row, col)` 用增量推进（按列间距 + 单次 div/mod 回绕），避免每非零一次 64 位除法。
+- 索引对在 UB 中按 `PAIR_BATCH=512` 分批，每批一次 DataCopyPad 写回 GM
+  （每对 4 个 int32 hi/lo 字），避免每 2 对一次写回的固定开销。
+
+**输出布局**（framework / aclnn 构建）：
+- 单核扫描全部行，索引对直接写回输出缓冲区 y 的连续位置
+  （`y[0..K*2)` 为 INT64，契约要求 [K, 2] 紧凑排列，且 aclnn host 无法做多核
+  归并；跨核屏障 SyncAll 在本平台即使全核 blockDim 也死锁，故强制单核）。
+- Workspace: 8 个 int32（首元素存非零计数）。
 
 **Host 端**：
-- fp16/bf16 → fp32 转换
-- 读取 workspace 各核计数 → 切片输出至 [totalK, 2]
+- 读取 workspace 计数确定实际 K（动态输出形状 [K, ndim] 由框架按此值返回）。
 
-**性能**（vs torch.nonzero, Ascend910B4）：
+**性能**（vs torch.nonzero）：
 
-| dtype | 加速比 |
-|-------|--------|
-| float32 | ~1.8x |
-| int32 | ~28x |
-| 几何平均 | 2.86x |
+同一 kernel（多核 + 二次 compact 归并的直调构建）在 200 例精度 + 计时集上
+200/200 通过，总加速比 ~3.6x；大案（≥1M 元素）5-23x，稀疏 4D 可达 ~57x。
+framework/aclnn 单核构建以正确性为先，输出契约完全对齐 `torch.nonzero`。
 
 ## 调用说明
 

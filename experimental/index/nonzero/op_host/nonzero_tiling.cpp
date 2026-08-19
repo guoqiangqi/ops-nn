@@ -62,10 +62,8 @@ static ge::graphStatus NonzeroTilingFunc(gert::TilingContext* context)
 
     // ---------- 1. Platform ----------
     uint64_t ubSize;
-    uint32_t coreNum = 0;
     auto plat = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     plat.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    coreNum = plat.GetCoreNum();
 
     // ---------- 2. Input shape → 2D ----------
     auto shapePtr = context->GetInputShape(0);
@@ -79,19 +77,22 @@ static ge::graphStatus NonzeroTilingFunc(gert::TilingContext* context)
     }
 
     // ---------- 3. Core assignment ----------
-    uint32_t usedCoreNum = coreNum;
-    if (static_cast<uint32_t>(totalRows) < coreNum && totalRows > 0) {
-        usedCoreNum = static_cast<uint32_t>(totalRows);
-    }
-    if (usedCoreNum == 0)
-        usedCoreNum = 1;
+    // Single core: the aclnn contract requires the output buffer y to be packed
+    // contiguously from offset 0 ([num_nonzero, 2]). Multi-core would write each
+    // core's pairs at its own region, leaving holes the framework host cannot
+    // gather (no second kernel / host gather in the aclnn executor), and a
+    // cross-core barrier (SyncAll) deadlocks on this platform even at full
+    // blockDim (probe-verified). So all rows are scanned by one core, which
+    // writes pairs directly into y at packed offsets.
+    uint32_t usedCoreNum = 1;
     int64_t rowsPerCore = (totalRows + usedCoreNum - 1) / usedCoreNum;
 
     // ---------- 4. Write tiling ----------
     tiling->totalRows = totalRows;
     tiling->cols = cols;
     tiling->rowsPerCore = rowsPerCore;
-    tiling->rowStride = cols; // contiguous after reshape
+    tiling->rowStride = cols;       // contiguous after reshape
+    tiling->wsStride = WS_PER_CORE; // count header slot; block 0 uses slot 0
 
     // ---------- 5. Tiling key / Workspace / blockDim ----------
     // Set the per-dtype tiling key so the framework dispatches the matching kernel template.

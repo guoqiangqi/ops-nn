@@ -21,7 +21,8 @@ struct NonzeroTilingData {
     int64_t totalRows;   // number of rows in 2D-flattened input
     int64_t cols;        // number of columns (product of dims beyond first)
     int64_t rowsPerCore; // rows assigned per core
-    int64_t rowStride;   // logical stride(0) of input tensor (== cols for contiguous)
+    int64_t rowStride;   // logical stride of input tensor (== cols for contiguous)
+    int64_t wsStride;    // workspace slots per core (count header at blockIdx*wsStride)
 };
 
 #endif // __NONZERO_TILING_DATA_H__

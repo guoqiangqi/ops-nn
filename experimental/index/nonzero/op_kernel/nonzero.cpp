@@ -11,6 +11,8 @@
  * \file nonzero.cpp
  * \brief NonZero kernel entry — dtype decided by compile-time D_T_X (fp32/fp16/bf16/int32)
  */
+// Framework build: enable the dtype-composed tiling key dispatch (see nonzero.h).
+#define NONZERO_USE_TILING_KEY
 #include "nonzero.h"
 
 template <typename D_T_X>
