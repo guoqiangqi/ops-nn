@@ -61,6 +61,7 @@ public:
     ge::graphStatus CheckShapeAllPositive(const gert::Shape& shape, uint32_t idx)
     std::string TilingDataToString();
     ge::graphStatus CheckShapeAndDType(uint32_t paramIdx, uint32_t tensorIdx, gert::Shape paramsShape, ge::DataType, const char* name);
+    ge::graphStatus CheckStateSteps();
 
 private:
     gert::TilingContext* tilingContext_;
@@ -205,6 +206,39 @@ ge::graphStatus FusedAdamTilingGenerator::CheckShapeAndDType(uint32_t paramIdx, 
     return ge::GRAPH_SUCCESS;
 };
 
+ge::graphStatus FusedAdamTilingGenerator::CheckStateSteps() {
+    auto computeNodeInfo = tilingContext_->GetComputeNodeInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, computeNodeInfo);
+
+    auto anchorInstanceInfo = computeNodeInfo->GetInputInstanceInfo(INPUT_STATE_STEPS_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, anchorInstanceInfo);
+
+    OP_CHECK_IF(tensorNum_ == anchorInstanceInfo->GetInstanceNum(), OP_LOGE(context_, "The stateSteps tensorList length is not match params."), return ge::GRAPH_FAILED);
+    for (uint32_t i = 0; i < tensorNum_; i++) {
+        auto tempDesc = context_->GetDynamicInputDesc(INPUT_STATE_STEPS_IDX, i);
+        OP_CHECK_IF(tempDesc == nullptr, OP_LOGE(context_, "The stateSteps %u desc is null.", i), return ge::GRAPH_FAILED);
+        auto tempDtype = tempDesc->GetDataType();
+        // Determine whether all data types are consistent.
+        if (scalarType_ == ge::DT_UNDEFINED) {
+            scalarType_ = tempDtype;
+            if ( (scalarType_ != ge::DT_FLOAT) && (scalarType_ != ge::DT_INT64) ) {
+                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "params/grads/exp_avgs/exp_avg_sqs", Ops::Base::ToString(paramsDtype).c_str(), "float and int64");
+                return ge::GRAPH_FAILED;
+            }
+        } else if (tempDtype != scalarType_) {
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                context_->GetNodeName(), GetFirstTensorName(), ge::TypeUtils::DataTypeToSerialString(paramsDtype).c_str(),
+                ("The dtypes of all tensors in the tensor list must be the same. "
+                 "Currently, the dtype of the " +
+                 std::to_string(i) + "th tensor is inconsistent with that (" +
+                 ge::TypeUtils::DataTypeToSerialString(scalarType_) + ") of other tensors")
+                    .c_str());
+            return ge::GRAPH_FAILED;
+        }
+    }
+    return ge::GRAPH_SUCCESS
+}
+
 ge::graphStatus FusedAdamTilingGenerator::GetInputTensorInfo() {
     auto computeNodeInfo = tilingContext_->GetComputeNodeInfo();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, computeNodeInfo);
@@ -268,6 +302,9 @@ ge::graphStatus FusedAdamTilingGenerator::GetInputTensorInfo() {
             if (CheckShapeAndDType(INPUT_MAX_EXP_AVG_SQS_IDX, i, paramsShape, paramsDtype, "max_exp_avg_sqs") != ge::GRAPH_SUCCESS) {
                 return ge::GRAPH_FAILED;
             }
+        }
+        if (CheckStateSteps() != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
         }
 
         // Make a 32-byte alignment for each Tensor
@@ -351,8 +388,7 @@ void FusedAdamTilingGenerator::SetTilingData()
     tilingData->lr = lr_;
     tilingData->beta1 = beta1_;
     tilingData->beta2 = beta2_;
-    tilingData->useWeightDecay = (weightDecay_ == 0) ? 1 : 0;
-    tilingData->weightDecayValue = weightDecay_;
+    tilingData->weightDecay = weightDecay_;
     tilingData->eps = eps_;
     tilingData->amsgrad = amsgrad_;
     tilingData->maximize = maximize_;

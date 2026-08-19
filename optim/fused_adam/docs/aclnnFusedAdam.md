@@ -7,8 +7,8 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     ×    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     ×    |
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
 |  <term>Atlas 推理系列产品</term>     |     ×    |
 |  <term>Atlas 训练系列产品</term>    |     ×    |
@@ -127,8 +127,8 @@ aclnnStatus aclnnFusedAdam(
       </tr>
       <tr>
         <td>grads（aclTensorList*）</td>
-        <td>输入</td>
-        <td>梯度数据列表，公式中的g<sub>t</sub>。</td>
+        <td>输入/输出</td>
+        <td>梯度数据列表，公式中的g<sub>t</sub>，仅在gradScale输入非空的时候会更新梯度。</td>
         <td>-</td>
         <td>与“paramsRef”参数一致。</td>
         <td>ND</td>
@@ -169,7 +169,7 @@ aclnnStatus aclnnFusedAdam(
         <td>stateSteps（aclTensorList*）</td>
         <td>输入</td>
         <td>迭代次数列表，公式中的t，需要大于0。</td>
-        <td>每个Tensor元素个数为1。</td>
+        <td>tensor数量与paramsRef一致，但每个Tensor元素个数最好为1，如果不为1则取第0个元素的值作为step值。</td>
         <td>INT64、FLOAT32</td>
         <td>ND</td>
         <td>-</td>
@@ -178,8 +178,8 @@ aclnnStatus aclnnFusedAdam(
       <tr>
         <td>gradScaleOptional（aclTensor*）</td>
         <td>输入</td>
-        <td>可选输入，梯度缩放因数。</td>
-        <td>当foundInfOptional=1时，梯度清零并停止参数更新。</td>
+        <td>可选输入，梯度缩放因数s。</td>
+        <td>当gradScaleOptional非空时，会据此更新并输出梯度（覆盖原有梯度）。</td>
         <td>FLOAT</td>
         <td>ND</td>
         <td>-</td>
@@ -189,7 +189,7 @@ aclnnStatus aclnnFusedAdam(
         <td>foundInfOptional（aclTensor*）</td>
         <td>输入</td>
         <td>可选输入，标识是否出现Inf/NaN。</td>
-        <td>等于1时停止更新。</td>
+        <td>当foundInfOptional等于1时停止更新。</td>
         <td>FLOAT</td>
         <td>ND</td>
         <td>-</td>

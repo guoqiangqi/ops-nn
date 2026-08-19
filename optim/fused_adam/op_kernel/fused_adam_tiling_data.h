@@ -32,7 +32,6 @@ struct FusedAdamTilingData {
     uint32_t amsgrad;
     uint32_t maximize;
     uint32_t useGradScale;
-    uint32_t useWeightDecay;
     uint32_t useFoundInf;
     uint64_t tensorNum;
     uint64_t usedCoreNum;
