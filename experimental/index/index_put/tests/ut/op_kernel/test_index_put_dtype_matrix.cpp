@@ -183,8 +183,8 @@ protected:
     }                                                                                                               \
     TEST_F(IndexPutKernelDtypeTest, negative_index_##TNAME)                                                         \
     {                                                                                                               \
-        RunKernel1D<TTYPE, PTYPE>(8, vector<PTYPE>{-1, -4}, vector<TTYPE>{100, 200}, false,                         \
-                                  vector<TTYPE>{0, 1, 2, 3, 200, 5, 6, 100});                                       \
+        RunKernel1D<TTYPE, PTYPE>(8, vector<PTYPE>{-1, -4}, vector<TTYPE>{100, -100}, false,                         \
+                                  vector<TTYPE>{0, 1, 2, 3, -100, 5, 6, 100});                                       \
     }                                                                                                               \
     TEST_F(IndexPutKernelDtypeTest, out_of_range_##TNAME)                                                           \
     {                                                                                                               \
