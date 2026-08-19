@@ -18,4 +18,5 @@ add_kernel_sources(
     KERNEL_SRC arch35/max_pool_v3_grad.cpp
     COMPUTE_UNITS ascend950
     AUTO_SYNC false
+    OPTIONS "--cce-no-dcache-flush"
 )
