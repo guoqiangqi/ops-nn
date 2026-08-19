@@ -18,7 +18,7 @@ from torchair.configs.compiler_config import CompilerConfig
 class CannOpsNnAvgPool3DGradGraph(nn.Module):
     def forward(self, grad_output, self_tensor, kernel_size, stride, padding,
                 ceil_mode, count_include_pad, divisor_override):
-        return torch.ops.cann_ops_nn.avg_pool3_d_grad(
+        return torch.ops.cann_ops_nn.avg_pool3d_backward(
             grad_output, self_tensor,
             list(kernel_size), list(stride), list(padding),
             ceil_mode, count_include_pad, divisor_override,
@@ -28,10 +28,13 @@ class CannOpsNnAvgPool3DGradGraph(nn.Module):
 def build_golden(grad_output, self_tensor, kernel_size, stride, padding,
                  ceil_mode, count_include_pad, divisor_override):
     orig_dtype = grad_output.dtype
+    # 对标 torch：divisor_override=0 表示默认（不覆盖），传给 aten 用 None，
+    # 否则触发 "divisor must be not zero"
+    divisor = None if (divisor_override or 0) == 0 else int(divisor_override)
     out = torch.ops.aten.avg_pool3d_backward(
         grad_output.float(), self_tensor.float(),
         kernel_size, stride, padding,
-        ceil_mode, count_include_pad, divisor_override,
+        ceil_mode, count_include_pad, divisor,
     )
     return out.to(orig_dtype)
 

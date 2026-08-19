@@ -184,6 +184,82 @@ TEST_F(AvgPool3DGradTiling, base_invalid_format)
     EXPECT_EQ(base.GetShapeAttrsInfo(), ge::GRAPH_FAILED);
 }
 
+// The aclnn/eager layers feed a mixed-rank pair: a 4D channel-first orig_input_shape
+// [C,D,H,W] together with 5D grads in the runtime layout. The base parsing must resolve
+// D/H/W independently per tensor instead of sharing a single commInfo.
+static void RunMixedRankBaseCheck(const vector<int64_t>& origInput, const gert::StorageShape& gradsShape,
+                                  const gert::StorageShape& outputShape, const vector<int64_t>& ksize,
+                                  const vector<int64_t>& strides, const vector<int64_t>& pads, bool ceilMode,
+                                  const string& dataFormat, ge::graphStatus expectedStatus) {
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    auto platform_info = InitPlatformInfo(soc_infos, aicore_spec, intrinsics);
+    auto compile_info = optiling::AvgPool3DGradCompileInfo();
+    std::string op_type("AvgPool3DGrad");
+
+    int32_t shape_data[5] = {0};
+    for (size_t i = 0; i < origInput.size(); i++) {
+        shape_data[i] = static_cast<int32_t>(origInput[i]);
+    }
+    std::vector<std::pair<size_t, std::unique_ptr<uint8_t[]>>> const_tensors;
+    SetConstInput(0, DT_INT32, shape_data, static_cast<int64_t>(origInput.size()), const_tensors);
+    gert::StorageShape input_0 = {{static_cast<int64_t>(origInput.size())},
+                                  {static_cast<int64_t>(origInput.size())}};
+    auto param = gert::TilingData::CreateCap(4096);
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(op_type)
+                      .NodeIoNum(2, 1)
+                      .IrInstanceNum({1, 1})
+                      .InputShapes({&input_0, const_cast<gert::StorageShape*>(&gradsShape)})
+                      .OutputShapes({const_cast<gert::StorageShape*>(&outputShape)})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeAttrs(
+                          {{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(ksize)},
+                           {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(strides)},
+                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(pads)},
+                           {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(ceilMode)},
+                           {"count_include_pad", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                           {"divisor_override", Ops::NN::AnyValue::CreateFrom<int64_t>(-4)},
+                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(dataFormat)}})
+                      .TilingData(param.get())
+                      .ConstInput(const_tensors)
+                      .Build();
+    optiling::AvgPool3DGradTilingBase base(holder.GetContext<gert::TilingContext>());
+    EXPECT_EQ(base.GetShapeAttrsInfo(), expectedStatus);
+}
+
+TEST_F(AvgPool3DGradTiling, base_mixed_rank_cdhw_grads_ndhwc)
+{
+    // e2e_0/aclnn_0 feeding: 4D orig [C,D,H,W]=[1,5,15,9], 5D NDHWC grads [1,3,9,9,1].
+    gert::StorageShape gradsShape = {{1, 3, 9, 9, 1}, {1, 3, 9, 9, 1}};
+    gert::StorageShape outputShape = {{1, 5, 15, 9}, {1, 5, 15, 9}};
+    RunMixedRankBaseCheck({1, 5, 15, 9}, gradsShape, outputShape, {5, 4, 1}, {2, 2, 1}, {2, 2, 0}, true, "NDHWC",
+                          ge::GRAPH_SUCCESS);
+}
+
+TEST_F(AvgPool3DGradTiling, base_mixed_rank_cdhw_grads_ncdhw)
+{
+    // EnableBlock feeding: 4D orig [C,D,H,W]=[15,9,16,1], 5D NCDHW grads [1,15,2,17,1].
+    gert::StorageShape gradsShape = {{1, 15, 2, 17, 1}, {1, 15, 2, 17, 1}};
+    gert::StorageShape outputShape = {{15, 9, 16, 1}, {15, 9, 16, 1}};
+    RunMixedRankBaseCheck({15, 9, 16, 1}, gradsShape, outputShape, {5, 4, 1}, {5, 1, 1}, {1, 2, 0}, true, "NCDHW",
+                          ge::GRAPH_SUCCESS);
+}
+
+TEST_F(AvgPool3DGradTiling, base_mixed_rank_invalid_grad)
+{
+    // Wrong grads D/H/W must still be rejected by CheckGradValid.
+    gert::StorageShape gradsShape = {{1, 7, 9, 9, 1}, {1, 7, 9, 9, 1}};
+    gert::StorageShape outputShape = {{1, 5, 15, 9}, {1, 5, 15, 9}};
+    RunMixedRankBaseCheck({1, 5, 15, 9}, gradsShape, outputShape, {5, 4, 1}, {2, 2, 1}, {2, 2, 0}, true, "NDHWC",
+                          ge::GRAPH_FAILED);
+}
+
 // ============================ SIMT ============================
 
 TEST_F(AvgPool3DGradTiling, simt_ndhwc_fp32)
