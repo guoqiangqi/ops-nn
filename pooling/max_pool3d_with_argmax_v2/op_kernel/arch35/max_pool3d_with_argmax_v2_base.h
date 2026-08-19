@@ -19,8 +19,8 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
-#include "../../../common/op_kernel/arch35/pool_cal_gather_index_common.h"
-#include "../../../common/op_kernel/arch35/pool_kernel_common.h"
+#include "pool_cal_gather_index_common.h"
+#include "pool_kernel_common.h"
 
 using namespace AscendC;
 using PoolCommon::CalGatterIndex2D;

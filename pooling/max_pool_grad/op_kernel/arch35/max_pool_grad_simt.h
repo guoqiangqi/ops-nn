@@ -17,7 +17,7 @@
 #include "../inc/platform.h"
 #include "../pool_grad_common/arch35/max_pool_grad_with_argmax_struct_common.h"
 #include "max_pool_grad_struct.h"
-#include "../../../common/op_kernel/arch35/pool_kernel_common.h"
+#include "pool_kernel_common.h"
 
 #ifdef __CCE_KT_TEST__
 #define LAUNCH_BOUND(threads)

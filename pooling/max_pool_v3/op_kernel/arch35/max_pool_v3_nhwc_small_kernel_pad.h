@@ -16,7 +16,7 @@
 #define MAX_POOL_V3_NHWC_SMALL_KERNEL_PAD_H_
 
 #include "max_pool_v3_common.h"
-#include "../../../common/op_kernel/arch35/pool_2d_copy_common.h"
+#include "pool_2d_copy_common.h"
 
 namespace MaxPoolV3 {
 using namespace AscendC;

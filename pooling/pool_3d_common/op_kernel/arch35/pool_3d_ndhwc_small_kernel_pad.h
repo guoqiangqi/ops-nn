@@ -22,7 +22,7 @@
 #include "../inc/kernel_utils.h"
 #include "gather_index_impl.h"
 #include "scatter_index_impl.h"
-#include "../../../common/op_kernel/arch35/pool_2d_copy_common.h"
+#include "pool_2d_copy_common.h"
 
 namespace Pool3D {
 using namespace AscendC;

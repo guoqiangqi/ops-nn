@@ -22,7 +22,7 @@
 #include "../inc/kernel_utils.h"
 #include "max_pool3d_with_argmax_v2_tiling_struct.h"
 #include "simt_api/asc_simt.h"
-#include "../../../common/op_kernel/arch35/pool_kernel_common.h"
+#include "pool_kernel_common.h"
 
 #ifdef __CCE_KT_TEST__
 #define LAUNCH_BOUND(threads)
