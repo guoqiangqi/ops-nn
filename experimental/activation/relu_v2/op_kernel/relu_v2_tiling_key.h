@@ -8,13 +8,13 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef __RELU_TILING_KEY_H__
-#define __RELU_TILING_KEY_H__
+#ifndef __RELU_V2_TILING_KEY_H__
+#define __RELU_V2_TILING_KEY_H__
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
-ASCENDC_TPL_ARGS_DECL(Relu, ASCENDC_TPL_DATATYPE_DECL(D_T_X, C_DT_FLOAT, C_DT_FLOAT16, C_DT_BF16, C_DT_INT8, C_DT_INT16,
-                                                      C_DT_INT32, C_DT_INT64, ASCENDC_TPL_INPUT(0)));
+ASCENDC_TPL_ARGS_DECL(ReluV2, ASCENDC_TPL_DATATYPE_DECL(D_T_X, C_DT_FLOAT, C_DT_FLOAT16, C_DT_BF16, C_DT_INT8,
+                                                        C_DT_INT16, C_DT_INT32, C_DT_INT64, ASCENDC_TPL_INPUT(0)));
 
 ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_FLOAT)),
                 ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T_X, C_DT_FLOAT16)),

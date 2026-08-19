@@ -8,12 +8,12 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef RELU_TILING_DATA_H_
-#define RELU_TILING_DATA_H_
+#ifndef RELU_V2_TILING_DATA_H_
+#define RELU_V2_TILING_DATA_H_
 
 #include <cstdint>
 
-struct ReluTilingData {
+struct ReluV2TilingData {
     int64_t formerNum;
     int64_t formerLength;
     int64_t tailLength;

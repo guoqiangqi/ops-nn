@@ -1,8 +1,8 @@
 {
-  "op_type": "Relu",
+  "op_type": "ReluV2",
   "op_list": [
     {
-      "bin_filename": "Relu_1c4543fdfe7149b6b0717bd88f061562",
+      "bin_filename": "ReluV2_1c4543fdfe7149b6b0717bd88f061562",
       "inputs": [
         {
           "name": "x",
@@ -31,7 +31,7 @@
       ]
     },
     {
-      "bin_filename": "Relu_d2db1a80c523e7e59a032c95969880af",
+      "bin_filename": "ReluV2_d2db1a80c523e7e59a032c95969880af",
       "inputs": [
         {
           "name": "x",
@@ -60,7 +60,7 @@
       ]
     },
     {
-      "bin_filename": "Relu_5c5e58e043224cccf51a06108010ae13",
+      "bin_filename": "ReluV2_5c5e58e043224cccf51a06108010ae13",
       "inputs": [
         {
           "name": "x",
@@ -89,7 +89,7 @@
       ]
     },
     {
-      "bin_filename": "Relu_8098b79498645e9c0da095babdeaf862",
+      "bin_filename": "ReluV2_8098b79498645e9c0da095babdeaf862",
       "inputs": [
         {
           "name": "x",
@@ -118,7 +118,7 @@
       ]
     },
     {
-      "bin_filename": "Relu_2060cf8d69781f9a7462e2f67555909f",
+      "bin_filename": "ReluV2_2060cf8d69781f9a7462e2f67555909f",
       "inputs": [
         {
           "name": "x",
@@ -147,7 +147,7 @@
       ]
     },
     {
-      "bin_filename": "Relu_1d2fd313763487259859439d7e9b41cf",
+      "bin_filename": "ReluV2_1d2fd313763487259859439d7e9b41cf",
       "inputs": [
         {
           "name": "x",

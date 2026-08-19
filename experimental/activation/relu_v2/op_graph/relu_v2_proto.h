@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file relu_proto.h
+ * \file relu_v2_proto.h
  * \brief
  */
 #ifndef OPS_BUILT_IN_OP_PROTO_INC_NONLINEAR_FUC_OPS_H_
@@ -33,11 +33,11 @@ namespace ge {
  * @li Compatible with the Caffe operator ReLULayer.
  *
  */
-REG_OP(Relu)
+REG_OP(ReluV2)
     .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_DOUBLE, DT_INT8, DT_INT32, DT_INT16, DT_INT64, DT_UINT8, DT_UINT16,
                           DT_QINT8, DT_BF16}))
     .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_DOUBLE, DT_INT8, DT_INT32, DT_INT16, DT_INT64, DT_UINT8, DT_UINT16,
                            DT_QINT8, DT_BF16}))
-    .OP_END_FACTORY_REG(Relu)
+    .OP_END_FACTORY_REG(ReluV2)
 } // namespace ge
 #endif

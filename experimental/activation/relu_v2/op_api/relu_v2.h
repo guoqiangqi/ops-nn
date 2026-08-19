@@ -8,30 +8,14 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "relu.h"
-#include "aclnn_kernels/common/op_error_check.h"
-#include "opdev/make_op_executor.h"
-#include "opdev/op_def.h"
-#include "opdev/op_dfx.h"
-#include "opdev/op_executor.h"
-#include "opdev/op_log.h"
+#ifndef OP_API_OP_API_COMMON_INC_LEVEL0_OP_RELU_V2_H_
+#define OP_API_OP_API_COMMON_INC_LEVEL0_OP_RELU_V2_H_
 
-using namespace op;
+#include "opdev/make_op_executor.h"
+#include "opdev/op_executor.h"
 
 namespace l0op {
-
-OP_TYPE_REGISTER(Relu);
-
-const aclTensor* Relu(const aclTensor* self, aclOpExecutor* executor)
-{
-    L0_DFX(Relu, self);
-    auto reluOut = executor->AllocTensor(self->GetStorageShape(), self->GetDataType(), self->GetStorageFormat());
-    CHECK_RET(reluOut != nullptr, nullptr);
-
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(Relu, OP_INPUT(self), OP_OUTPUT(reluOut));
-    OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Relu ADD_TO_LAUNCHER_LIST_AICORE failed."),
-             return nullptr);
-    return reluOut;
+const aclTensor* ReluV2(const aclTensor* self, aclOpExecutor* executor);
 }
 
-} // namespace l0op
+#endif

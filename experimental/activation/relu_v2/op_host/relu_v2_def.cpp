@@ -11,9 +11,9 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-class Relu : public OpDef {
+class ReluV2 : public OpDef {
 public:
-    explicit Relu(const char* name) : OpDef(name)
+    explicit ReluV2(const char* name) : OpDef(name)
     {
         this->Input("x")
             .ParamType(REQUIRED)
@@ -42,7 +42,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "relu_apt");
+            .ExtendCfgInfo("opFile.value", "relu_v2_apt");
         this->AICore().AddConfig("ascend950", aicoreConfigOld);
 
         OpAICoreConfig aicoreConfigNew;
@@ -52,11 +52,11 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "relu");
+            .ExtendCfgInfo("opFile.value", "relu_v2");
         this->AICore().AddConfig("ascend910b", aicoreConfigNew);
         this->AICore().AddConfig("ascend910_93", aicoreConfigNew);
     }
 };
 
-OP_ADD(Relu);
+OP_ADD(ReluV2);
 } // namespace ops

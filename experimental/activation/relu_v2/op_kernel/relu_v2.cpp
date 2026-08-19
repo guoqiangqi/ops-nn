@@ -10,33 +10,33 @@
 
 #include <type_traits>
 
-#include "relu.h"
+#include "relu_v2.h"
 
 using namespace AscendC;
 
 template <typename D_T_X>
-__global__ __aicore__ void relu(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void relu_v2(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
-    REGISTER_TILING_DEFAULT(ReluTilingData);
-    GET_TILING_DATA_WITH_STRUCT(ReluTilingData, tilingData, tiling);
+    REGISTER_TILING_DEFAULT(ReluV2TilingData);
+    GET_TILING_DATA_WITH_STRUCT(ReluV2TilingData, tilingData, tiling);
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
 
     TPipe pipe;
 
     if constexpr (std::is_same_v<D_T_X, float> || std::is_same_v<D_T_X, half> || std::is_same_v<D_T_X, int32_t>) {
-        NsRelu::KernelRelu<D_T_X> op;
+        NsReluV2::KernelReluV2<D_T_X> op;
         op.Init(x, y, &tilingData, &pipe);
         op.Process();
     } else if constexpr (std::is_same_v<D_T_X, bfloat16_t> || std::is_same_v<D_T_X, int16_t>) {
-        NsRelu::KernelReluUpcast<D_T_X, float> op;
+        NsReluV2::KernelReluV2Upcast<D_T_X, float> op;
         op.Init(x, y, &tilingData, &pipe);
         op.Process();
     } else if constexpr (std::is_same_v<D_T_X, int8_t>) {
-        NsRelu::KernelReluUpcast<D_T_X, half> op;
+        NsReluV2::KernelReluV2Upcast<D_T_X, half> op;
         op.Init(x, y, &tilingData, &pipe);
         op.Process();
     } else {
-        NsRelu::KernelReluVectorInt64<D_T_X> op;
+        NsReluV2::KernelReluV2VectorInt64<D_T_X> op;
         op.Init(x, y, &tilingData, &pipe);
         op.Process();
     }

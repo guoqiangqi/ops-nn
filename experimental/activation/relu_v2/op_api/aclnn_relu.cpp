@@ -15,7 +15,7 @@
 #include "opdev/make_op_executor.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
-#include "relu.h"
+#include "relu_v2.h"
 
 using namespace op;
 
@@ -109,7 +109,7 @@ static aclnnStatus ExecReluGetWorkspaceSize(const aclTensor* self, const aclTens
     if (selfContiguous->GetDataType() == op::DataType::DT_UINT8) {
         reluOpOut = selfContiguous;
     } else {
-        reluOpOut = l0op::Relu(selfContiguous, uniqueExecutor.get());
+        reluOpOut = l0op::ReluV2(selfContiguous, uniqueExecutor.get());
     }
     CHECK_RET(reluOpOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 

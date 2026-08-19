@@ -15,8 +15,8 @@
 #include "op_host/tiling_templates_registry.h"
 #include "op_host/tiling_util.h"
 #include "tiling/platform/platform_ascendc.h"
-#include "../../op_kernel/relu_tiling_data.h"
-#include "../../op_kernel/relu_tiling_key.h"
+#include "../../op_kernel/relu_v2_tiling_data.h"
+#include "../../op_kernel/relu_v2_tiling_key.h"
 
 namespace optiling {
 
@@ -25,7 +25,7 @@ using namespace Ops::NN::OpTiling;
 constexpr int64_t CACHE_LINE_BYTE_LENGTH = 512;
 constexpr int64_t MIN_BYTES_PER_CORE = 8 * 1024; // 8KB/core: 保证每核数据量足够摊薄固定开销
 
-struct ReluCompileInfo {};
+struct ReluV2CompileInfo {};
 
 static const gert::Shape SCALAR_SHAPE = {1};
 
@@ -75,7 +75,7 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static void FillDefaultTiling(ReluTilingData* tiling, uint32_t dTypeX, gert::TilingContext* context)
+static void FillDefaultTiling(ReluV2TilingData* tiling, uint32_t dTypeX, gert::TilingContext* context)
 {
     tiling->formerNum = 0;
     tiling->formerLength = 0;
@@ -85,7 +85,7 @@ static void FillDefaultTiling(ReluTilingData* tiling, uint32_t dTypeX, gert::Til
     ASCENDC_TPL_SEL_PARAM(context, dTypeX);
 }
 
-static void FillNormalTiling(ReluTilingData* tiling, int64_t totalLength, uint64_t ubSize, int64_t coreNum,
+static void FillNormalTiling(ReluV2TilingData* tiling, int64_t totalLength, uint64_t ubSize, int64_t coreNum,
                              ge::DataType dataType, uint32_t dTypeX, gert::TilingContext* context)
 {
     uint32_t typeLength = 0;
@@ -128,7 +128,7 @@ static void FillNormalTiling(ReluTilingData* tiling, int64_t totalLength, uint64
     int64_t tailLength = totalLength - formerNum * formerLength;
 
     // bufferCoefficient = 每元素 UB 占用字节数，须与 kernel 的队列深度(QUEUE_DEPTH=4)一致
-    // FLOAT/INT32: inOutQueue(4×4B) + tmpBufX(1×4B，KernelReluUpcast路径复用) = 20B/元素
+    // FLOAT/INT32: inOutQueue(4×4B) + tmpBufX(1×4B，KernelReluV2Upcast路径复用) = 20B/元素
     int64_t bufferCoefficient = 20;
     if (dataType == ge::DT_FLOAT16) {
         bufferCoefficient = 8;
@@ -181,7 +181,7 @@ static void FillNormalTiling(ReluTilingData* tiling, int64_t totalLength, uint64
     ASCENDC_TPL_SEL_PARAM(context, dTypeX);
 }
 
-static ge::graphStatus ReluTilingFunc(gert::TilingContext* context)
+static ge::graphStatus ReluV2TilingFunc(gert::TilingContext* context)
 {
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
@@ -196,9 +196,9 @@ static ge::graphStatus ReluTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
                 return ge::GRAPH_FAILED);
 
-    auto* tiling = context->GetTilingData<ReluTilingData>();
+    auto* tiling = context->GetTilingData<ReluV2TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(ReluTilingData), 0, sizeof(ReluTilingData)) != EOK,
+    OP_CHECK_IF(memset_s(tiling, sizeof(ReluV2TilingData), 0, sizeof(ReluV2TilingData)) != EOK,
                 OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
     uint32_t dTypeX = static_cast<uint32_t>(dataType);
@@ -211,10 +211,10 @@ static ge::graphStatus ReluTilingFunc(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingParseForRelu([[maybe_unused]] gert::TilingParseContext* context)
+static ge::graphStatus TilingParseForReluV2([[maybe_unused]] gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(Relu).Tiling(ReluTilingFunc).TilingParse<ReluCompileInfo>(TilingParseForRelu);
+IMPL_OP_OPTILING(ReluV2).Tiling(ReluV2TilingFunc).TilingParse<ReluV2CompileInfo>(TilingParseForReluV2);
 } // namespace optiling

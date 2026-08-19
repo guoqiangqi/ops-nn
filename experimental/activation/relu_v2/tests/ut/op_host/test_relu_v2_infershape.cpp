@@ -15,14 +15,14 @@
 #include "infershape_test_util.h"
 #include "platform/platform_info.h"
 
-class ReluProtoTest : public testing::Test {
+class ReluV2ProtoTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ReluProtoTest SetUp" << std::endl; }
+    static void SetUpTestCase() { std::cout << "ReluV2ProtoTest SetUp" << std::endl; }
 
-    static void TearDownTestCase() { std::cout << "ReluProtoTest TearDown" << std::endl; }
+    static void TearDownTestCase() { std::cout << "ReluV2ProtoTest TearDown" << std::endl; }
 };
 
-TEST_F(ReluProtoTest, relu_infer_shape_fp16)
+TEST_F(ReluV2ProtoTest, relu_infer_shape_fp16)
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
@@ -32,7 +32,7 @@ TEST_F(ReluProtoTest, relu_infer_shape_fp16)
     fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Relu")->infer_shape;
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV2")->infer_shape;
     gert::Shape xShape = {-1};
     gert::Shape output_shape = {};
 
@@ -52,7 +52,7 @@ TEST_F(ReluProtoTest, relu_infer_shape_fp16)
     ASSERT_EQ(Ops::Base::ToString(*output_desc), Ops::Base::ToString(expected_output_shape));
 }
 
-TEST_F(ReluProtoTest, relu_infer_shape_fp32)
+TEST_F(ReluV2ProtoTest, relu_infer_shape_fp32)
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
@@ -62,7 +62,7 @@ TEST_F(ReluProtoTest, relu_infer_shape_fp32)
     fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Relu")->infer_shape;
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV2")->infer_shape;
     gert::Shape xShape = {32, 64, 128};
     gert::Shape output_shape = {};
 
@@ -78,7 +78,7 @@ TEST_F(ReluProtoTest, relu_infer_shape_fp32)
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
 
-TEST_F(ReluProtoTest, relu_infer_shape_4d_nchw)
+TEST_F(ReluV2ProtoTest, relu_infer_shape_4d_nchw)
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
@@ -88,7 +88,7 @@ TEST_F(ReluProtoTest, relu_infer_shape_4d_nchw)
     fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Relu")->infer_shape;
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV2")->infer_shape;
     gert::Shape xShape = {2, 64, 112, 112};
     gert::Shape output_shape = {};
 
@@ -104,7 +104,7 @@ TEST_F(ReluProtoTest, relu_infer_shape_4d_nchw)
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
 
-TEST_F(ReluProtoTest, relu_infer_shape_8d)
+TEST_F(ReluV2ProtoTest, relu_infer_shape_8d)
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
@@ -114,7 +114,7 @@ TEST_F(ReluProtoTest, relu_infer_shape_8d)
     fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Relu")->infer_shape;
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV2")->infer_shape;
     gert::Shape xShape = {1, 2, 3, 4, 5, 6, 7, 8};
     gert::Shape output_shape = {};
 
@@ -130,7 +130,7 @@ TEST_F(ReluProtoTest, relu_infer_shape_8d)
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
 
-TEST_F(ReluProtoTest, relu_infer_shape_empty)
+TEST_F(ReluV2ProtoTest, relu_infer_shape_empty)
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
@@ -140,7 +140,7 @@ TEST_F(ReluProtoTest, relu_infer_shape_empty)
     fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Relu")->infer_shape;
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV2")->infer_shape;
     gert::Shape xShape = {0, 0};
     gert::Shape output_shape = {};
 
@@ -156,7 +156,7 @@ TEST_F(ReluProtoTest, relu_infer_shape_empty)
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
 
-TEST_F(ReluProtoTest, relu_infer_shape_scalar)
+TEST_F(ReluV2ProtoTest, relu_infer_shape_scalar)
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
@@ -166,7 +166,7 @@ TEST_F(ReluProtoTest, relu_infer_shape_scalar)
     fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Relu")->infer_shape;
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV2")->infer_shape;
     gert::Shape xShape = {};
     gert::Shape output_shape = {};
 
@@ -182,7 +182,7 @@ TEST_F(ReluProtoTest, relu_infer_shape_scalar)
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
 
-TEST_F(ReluProtoTest, relu_infer_shape_large)
+TEST_F(ReluV2ProtoTest, relu_infer_shape_large)
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
@@ -192,7 +192,7 @@ TEST_F(ReluProtoTest, relu_infer_shape_large)
     fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
     fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Relu")->infer_shape;
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV2")->infer_shape;
     gert::Shape xShape = {1024, 1024};
     gert::Shape output_shape = {};
 

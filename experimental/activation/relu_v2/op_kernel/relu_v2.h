@@ -8,15 +8,15 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef ACTIVATION_RELU_H_
-#define ACTIVATION_RELU_H_
+#ifndef ACTIVATION_RELU_V2_H_
+#define ACTIVATION_RELU_V2_H_
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "relu_tiling_data.h"
-#include "relu_tiling_key.h"
+#include "relu_v2_tiling_data.h"
+#include "relu_v2_tiling_key.h"
 
-namespace NsRelu {
+namespace NsReluV2 {
 
 using namespace AscendC;
 
@@ -90,7 +90,7 @@ __aicore__ inline void CopyOutToGm(TQueBind<TPosition::VECIN, TPosition::VECOUT,
 
 template <typename T>
 __aicore__ inline void InitBlockGm(GlobalTensor<T>& xGm, GlobalTensor<T>& yGm, int64_t& blockLength,
-                                   int64_t& tileLength, GM_ADDR x, GM_ADDR y, const ReluTilingData* tilingData)
+                                   int64_t& tileLength, GM_ADDR x, GM_ADDR y, const ReluV2TilingData* tilingData)
 {
     int64_t blockIdx = GetBlockIdx();
     if (blockIdx < tilingData->formerNum) {
@@ -120,9 +120,9 @@ __aicore__ inline void InitBlockGm(GlobalTensor<T>& xGm, GlobalTensor<T>& yGm, i
 }
 
 template <typename Derived, typename T>
-class KernelReluBase {
+class KernelReluV2Base {
 public:
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const ReluTilingData* tilingData, TPipe* pipeIn)
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const ReluV2TilingData* tilingData, TPipe* pipeIn)
     {
         pipe_ = pipeIn;
         InitBlockGm(xGm_, yGm_, blockLength_, tileLength_, x, y, tilingData);
@@ -204,9 +204,9 @@ protected:
 };
 
 template <typename T>
-class KernelRelu : public KernelReluBase<KernelRelu<T>, T> {
+class KernelReluV2 : public KernelReluV2Base<KernelReluV2<T>, T> {
 public:
-    __aicore__ inline KernelRelu() {}
+    __aicore__ inline KernelReluV2() {}
 
     __aicore__ inline void Compute(int64_t curTileLength)
     {
@@ -219,13 +219,13 @@ public:
 };
 
 template <typename T, typename MidT>
-class KernelReluUpcast : public KernelReluBase<KernelReluUpcast<T, MidT>, T> {
+class KernelReluV2Upcast : public KernelReluV2Base<KernelReluV2Upcast<T, MidT>, T> {
 public:
-    __aicore__ inline KernelReluUpcast() {}
+    __aicore__ inline KernelReluV2Upcast() {}
 
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const ReluTilingData* tilingData, TPipe* pipeIn)
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const ReluV2TilingData* tilingData, TPipe* pipeIn)
     {
-        KernelReluBase<KernelReluUpcast<T, MidT>, T>::Init(x, y, tilingData, pipeIn);
+        KernelReluV2Base<KernelReluV2Upcast<T, MidT>, T>::Init(x, y, tilingData, pipeIn);
         int64_t bufLen = (this->blockLength_ <= this->tileLength_) ? this->blockLength_ : this->tileLength_;
         this->pipe_->InitBuffer(tmpBufX_, bufLen * sizeof(MidT));
     }
@@ -253,7 +253,7 @@ private:
 };
 
 template <typename T>
-class KernelReluVectorInt64 {
+class KernelReluV2VectorInt64 {
     static_assert(std::is_same_v<T, int64_t>, "Only support int64_t");
     using Int16 = int16_t;
     using Int32 = int32_t;
@@ -266,9 +266,9 @@ class KernelReluVectorInt64 {
     static constexpr int64_t SCALAR_THRESHOLD = 256;
 
 public:
-    __aicore__ inline KernelReluVectorInt64() {}
+    __aicore__ inline KernelReluV2VectorInt64() {}
 
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const ReluTilingData* tilingData, TPipe* pipeIn)
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const ReluV2TilingData* tilingData, TPipe* pipeIn)
     {
         pipe_ = pipeIn;
         InitBlockGm(xGm_, yGm_, blockLength_, tileLength_, x, y, tilingData);
@@ -404,6 +404,6 @@ private:
 #undef VCAST
 };
 
-} // namespace NsRelu
+} // namespace NsReluV2
 
 #endif

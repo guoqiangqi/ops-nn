@@ -17,7 +17,7 @@
 #include "platform/platform_infos_def.h"
 #include "ut_op_common.h"
 #include "ut_op_util.h"
-#include "activation/relu/op_host/arch35/relu_tiling_arch35.h"
+#include "activation/relu_v2/op_host/arch35/relu_v2_tiling_arch35.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
@@ -27,11 +27,11 @@ using namespace ut_util;
 using namespace std;
 using namespace ge;
 
-class ReluTilingTest : public testing::Test {
+class ReluV2TilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ReluTilingTest SetUp" << std::endl; }
+    static void SetUpTestCase() { std::cout << "ReluV2TilingTest SetUp" << std::endl; }
 
-    static void TearDownTestCase() { std::cout << "ReluTilingTest TearDown" << std::endl; }
+    static void TearDownTestCase() { std::cout << "ReluV2TilingTest TearDown" << std::endl; }
 };
 
 static string TilingData2Str(const gert::TilingData* tiling_data)
@@ -51,9 +51,9 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
     return result;
 }
 
-TEST_F(ReluTilingTest, test_tiling_fp16_001)
+TEST_F(ReluV2TilingTest, test_tiling_fp16_001)
 {
-    std::string op_type("Relu");
+    std::string op_type("ReluV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -84,7 +84,7 @@ TEST_F(ReluTilingTest, test_tiling_fp16_001)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::ReluCompileInfo compile_info;
+    optiling::ReluV2CompileInfo compile_info;
     compile_info.coreNum = 64;
     compile_info.ubSize = 262144;
 
@@ -121,9 +121,9 @@ TEST_F(ReluTilingTest, test_tiling_fp16_001)
     ASSERT_EQ(tiling_key, 101);
 }
 
-TEST_F(ReluTilingTest, test_tiling_bf16_002)
+TEST_F(ReluV2TilingTest, test_tiling_bf16_002)
 {
-    std::string op_type("Relu");
+    std::string op_type("ReluV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -154,7 +154,7 @@ TEST_F(ReluTilingTest, test_tiling_bf16_002)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::ReluCompileInfo compile_info;
+    optiling::ReluV2CompileInfo compile_info;
     compile_info.coreNum = 64;
     compile_info.ubSize = 262144;
 
@@ -191,9 +191,9 @@ TEST_F(ReluTilingTest, test_tiling_bf16_002)
     ASSERT_EQ(tiling_key, 102);
 }
 
-TEST_F(ReluTilingTest, test_tiling_fp32_003)
+TEST_F(ReluV2TilingTest, test_tiling_fp32_003)
 {
-    std::string op_type("Relu");
+    std::string op_type("ReluV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -224,7 +224,7 @@ TEST_F(ReluTilingTest, test_tiling_fp32_003)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::ReluCompileInfo compile_info;
+    optiling::ReluV2CompileInfo compile_info;
     compile_info.coreNum = 64;
     compile_info.ubSize = 262144;
 
@@ -261,9 +261,9 @@ TEST_F(ReluTilingTest, test_tiling_fp32_003)
     ASSERT_EQ(tiling_key, 103);
 }
 
-TEST_F(ReluTilingTest, test_tiling_int8_004)
+TEST_F(ReluV2TilingTest, test_tiling_int8_004)
 {
-    std::string op_type("Relu");
+    std::string op_type("ReluV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -294,7 +294,7 @@ TEST_F(ReluTilingTest, test_tiling_int8_004)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::ReluCompileInfo compile_info;
+    optiling::ReluV2CompileInfo compile_info;
     compile_info.coreNum = 64;
     compile_info.ubSize = 262144;
 
@@ -331,9 +331,9 @@ TEST_F(ReluTilingTest, test_tiling_int8_004)
     ASSERT_EQ(tiling_key, 104);
 }
 
-TEST_F(ReluTilingTest, test_tiling_int32_005)
+TEST_F(ReluV2TilingTest, test_tiling_int32_005)
 {
-    std::string op_type("Relu");
+    std::string op_type("ReluV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -364,7 +364,7 @@ TEST_F(ReluTilingTest, test_tiling_int32_005)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::ReluCompileInfo compile_info;
+    optiling::ReluV2CompileInfo compile_info;
     compile_info.coreNum = 64;
     compile_info.ubSize = 262144;
 
@@ -401,9 +401,9 @@ TEST_F(ReluTilingTest, test_tiling_int32_005)
     ASSERT_EQ(tiling_key, 105);
 }
 
-TEST_F(ReluTilingTest, test_tiling_int64_006)
+TEST_F(ReluV2TilingTest, test_tiling_int64_006)
 {
-    std::string op_type("Relu");
+    std::string op_type("ReluV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -434,7 +434,7 @@ TEST_F(ReluTilingTest, test_tiling_int64_006)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::ReluCompileInfo compile_info;
+    optiling::ReluV2CompileInfo compile_info;
     compile_info.coreNum = 64;
     compile_info.ubSize = 262144;
 
@@ -471,9 +471,9 @@ TEST_F(ReluTilingTest, test_tiling_int64_006)
     ASSERT_EQ(tiling_key, 106);
 }
 
-TEST_F(ReluTilingTest, test_tiling_failed_bf16_fp32_007)
+TEST_F(ReluV2TilingTest, test_tiling_failed_bf16_fp32_007)
 {
-    std::string op_type("Relu");
+    std::string op_type("ReluV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -504,7 +504,7 @@ TEST_F(ReluTilingTest, test_tiling_failed_bf16_fp32_007)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::ReluCompileInfo compile_info;
+    optiling::ReluV2CompileInfo compile_info;
     compile_info.coreNum = 64;
     compile_info.ubSize = 262144;
 
@@ -539,9 +539,9 @@ TEST_F(ReluTilingTest, test_tiling_failed_bf16_fp32_007)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
 
-TEST_F(ReluTilingTest, test_tiling_failed_empty_tensor_008)
+TEST_F(ReluV2TilingTest, test_tiling_failed_empty_tensor_008)
 {
-    std::string op_type("Relu");
+    std::string op_type("ReluV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -572,7 +572,7 @@ TEST_F(ReluTilingTest, test_tiling_failed_empty_tensor_008)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::ReluCompileInfo compile_info;
+    optiling::ReluV2CompileInfo compile_info;
     compile_info.coreNum = 64;
     compile_info.ubSize = 262144;
 
@@ -607,9 +607,9 @@ TEST_F(ReluTilingTest, test_tiling_failed_empty_tensor_008)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
 
-TEST_F(ReluTilingTest, test_tiling_failed_unsupport_type_009)
+TEST_F(ReluV2TilingTest, test_tiling_failed_unsupport_type_009)
 {
-    std::string op_type("Relu");
+    std::string op_type("ReluV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
@@ -640,7 +640,7 @@ TEST_F(ReluTilingTest, test_tiling_failed_unsupport_type_009)
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     // compile info
-    optiling::ReluCompileInfo compile_info;
+    optiling::ReluV2CompileInfo compile_info;
     compile_info.coreNum = 64;
     compile_info.ubSize = 262144;
 

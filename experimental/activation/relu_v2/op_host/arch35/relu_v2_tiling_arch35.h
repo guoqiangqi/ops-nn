@@ -9,25 +9,25 @@
  */
 
 /*!
- * \file relu_tiling_arch35.h
+ * \file relu_v2_tiling_arch35.h
  * \brief
  */
-#ifndef OPS_BUILD_IN_OP_TILING_RUNTIME_RELU_TILING_H
-#define OPS_BUILD_IN_OP_TILING_RUNTIME_RELU_TILING_H
+#ifndef OPS_BUILD_IN_OP_TILING_RUNTIME_RELU_V2_TILING_H
+#define OPS_BUILD_IN_OP_TILING_RUNTIME_RELU_V2_TILING_H
 
 #include "register/tilingdata_base.h"
 #include "op_common/atvoss/elewise/elewise_tiling.h"
 
 namespace optiling {
 
-struct ReluCompileInfo {
+struct ReluV2CompileInfo {
     uint64_t coreNum;
     uint64_t ubSize;
 };
 
-class ReluTiling {
+class ReluV2Tiling {
 public:
-    explicit ReluTiling(gert::TilingContext* context) : tilingContext(context) {};
+    explicit ReluV2Tiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunTiling();
 
 protected:
@@ -38,4 +38,4 @@ private:
     ge::DataType outputDtype;
 };
 } // namespace optiling
-#endif // OPS_BUILD_IN_OP_TILING_RUNTIME_RELU_TILING_H
+#endif // OPS_BUILD_IN_OP_TILING_RUNTIME_RELU_V2_TILING_H

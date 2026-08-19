@@ -9,12 +9,12 @@
  */
 
 /* !
- * \file relu_dag.h
+ * \file relu_v2_dag.h
  * \brief
  */
 
-#ifndef CANN_CUSTOM_OPS_RELU_DAG_H
-#define CANN_CUSTOM_OPS_RELU_DAG_H
+#ifndef CANN_CUSTOM_OPS_RELU_V2_DAG_H
+#define CANN_CUSTOM_OPS_RELU_V2_DAG_H
 #include "atvoss/util/dag.h"
 #include "atvoss/util/vec.h"
 #include "atvoss/util/placeholder.h"
@@ -22,7 +22,7 @@
 using namespace Ops::Base;
 
 template <typename U, typename T = float>
-struct GraphRelu {
+struct GraphReluV2 {
     using OpCopyIn0 = Bind<Vec::CopyIn<U>, Placeholder::In0<U>>;
     using OpCopyIn0Cast = Bind<Vec::Cast<T, U, 0>, OpCopyIn0>;
     using OpResult = Bind<Vec::Relu<T>, OpCopyIn0Cast>;
@@ -35,7 +35,7 @@ struct GraphRelu {
 };
 
 template <typename U>
-struct GraphReluMax {
+struct GraphReluV2Max {
     using ConstValue = MAKE_CONST(int64_t, 0);
 
     using OpCopyIn0 = Bind<Vec::CopyIn<U>, Placeholder::In0<U>>;
@@ -46,4 +46,4 @@ struct GraphReluMax {
     using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
-#endif // CANN_CUSTOM_OPS_RELU_DAG_H
+#endif // CANN_CUSTOM_OPS_RELU_V2_DAG_H

@@ -11,7 +11,7 @@
 #include "aclnn_add_relu.h"
 #include "level0/add.h"
 #include "level0/axpy.h"
-#include "relu.h"
+#include "relu_v2.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
@@ -264,7 +264,7 @@ aclnnStatus aclnnAddReluGetWorkspaceSize(const aclTensor* self, const aclTensor*
     const aclTensor* reluRes = nullptr;
     if (addOutCasted->GetDataType() != op::DataType::DT_UINT8) {
         // 调用relu进行计算
-        reluRes = l0op::Relu(addOutCasted, uniqueExecutor.get());
+        reluRes = l0op::ReluV2(addOutCasted, uniqueExecutor.get());
     } else {
         reluRes = addOutCasted;
     }

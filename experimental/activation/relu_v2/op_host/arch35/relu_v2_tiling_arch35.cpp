@@ -9,17 +9,17 @@
  */
 
 /*!
- * \file relu_tiling_arch35.cpp
+ * \file relu_v2_tiling_arch35.cpp
  * \brief
  */
-#include "relu_tiling_arch35.h"
+#include "relu_v2_tiling_arch35.h"
 #include <iostream>
 #include <graph/utils/type_utils.h>
 #include "tiling/platform/platform_ascendc.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "register/tilingdata_base.h"
-#include "activation/relu/op_kernel/arch35/relu_dag.h"
+#include "activation/relu_v2/op_kernel/arch35/relu_v2_dag.h"
 #include "atvoss/elewise/elewise_base_struct.h"
 
 namespace optiling {
@@ -35,7 +35,7 @@ constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_INT32 = 105;
 constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_INT64 = 106;
 constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_INT16 = 107;
 
-ge::graphStatus ReluTiling::CalcOutputDtype()
+ge::graphStatus ReluV2Tiling::CalcOutputDtype()
 {
     auto inputDesc = tilingContext->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, inputDesc);
@@ -54,7 +54,7 @@ ge::graphStatus ReluTiling::CalcOutputDtype()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ReluTiling::RunTiling()
+ge::graphStatus ReluV2Tiling::RunTiling()
 {
     auto tiling = tilingContext->GetTilingData<Ops::Base::EleBaseTilingData16B>();
     ElewiseBaseTiling elewiseBaseTiling(tilingContext);
@@ -62,19 +62,19 @@ ge::graphStatus ReluTiling::RunTiling()
                 return ge::GRAPH_FAILED);
     ge::graphStatus res = ge::GRAPH_FAILED;
     if (this->outputDtype == ge::DT_FLOAT16) {
-        res = elewiseBaseTiling.DoTiling<ReluOp::GraphRelu<half, half>::OpDag>(*tiling);
+        res = elewiseBaseTiling.DoTiling<ReluOp::GraphReluV2<half, half>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_FLOAT) {
-        res = elewiseBaseTiling.DoTiling<ReluOp::GraphRelu<float, float>::OpDag>(*tiling);
+        res = elewiseBaseTiling.DoTiling<ReluOp::GraphReluV2<float, float>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_BF16) {
-        res = elewiseBaseTiling.DoTiling<ReluOp::GraphRelu<half, float>::OpDag>(*tiling);
+        res = elewiseBaseTiling.DoTiling<ReluOp::GraphReluV2<half, float>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_INT8) {
-        res = elewiseBaseTiling.DoTiling<ReluOp::GraphRelu<int8_t, half>::OpDag>(*tiling);
+        res = elewiseBaseTiling.DoTiling<ReluOp::GraphReluV2<int8_t, half>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_INT16) {
-        res = elewiseBaseTiling.DoTiling<ReluOp::GraphRelu<int16_t, float>::OpDag>(*tiling);
+        res = elewiseBaseTiling.DoTiling<ReluOp::GraphReluV2<int16_t, float>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_INT32) {
-        res = elewiseBaseTiling.DoTiling<ReluOp::GraphRelu<int32_t, int32_t>::OpDag>(*tiling);
+        res = elewiseBaseTiling.DoTiling<ReluOp::GraphReluV2<int32_t, int32_t>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_INT64) {
-        res = elewiseBaseTiling.DoTiling<ReluOp::GraphReluMax<int64_t>::OpDag>(*tiling);
+        res = elewiseBaseTiling.DoTiling<ReluOp::GraphReluV2Max<int64_t>::OpDag>(*tiling);
     } else {
         OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "y",
                                   ge::TypeUtils::DataTypeToSerialString(this->outputDtype),
@@ -107,20 +107,20 @@ ge::graphStatus ReluTiling::RunTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus Tiling4Relu(gert::TilingContext* context)
+static ge::graphStatus Tiling4ReluV2(gert::TilingContext* context)
 {
-    OP_LOGD("ReluTiling", "Enter Tiling4Relu");
-    auto compileInfo = reinterpret_cast<const ReluCompileInfo*>(context->GetCompileInfo());
+    OP_LOGD("ReluV2Tiling", "Enter Tiling4ReluV2");
+    auto compileInfo = reinterpret_cast<const ReluV2CompileInfo*>(context->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     // 走新的模板tiling
-    OP_LOGD("ReluTiling", "Enter new ReluTiling");
-    ReluTiling tiling(context);
+    OP_LOGD("ReluV2Tiling", "Enter new ReluV2Tiling");
+    ReluV2Tiling tiling(context);
     return tiling.RunTiling();
 }
 
-ge::graphStatus TilingPrepareForRelu(gert::TilingParseContext* context)
+ge::graphStatus TilingPrepareForReluV2(gert::TilingParseContext* context)
 {
-    auto compileInfoPtr = context->GetCompiledInfo<ReluCompileInfo>();
+    auto compileInfoPtr = context->GetCompiledInfo<ReluV2CompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfoPtr);
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
@@ -130,5 +130,5 @@ ge::graphStatus TilingPrepareForRelu(gert::TilingParseContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(Relu).Tiling(Tiling4Relu).TilingParse<ReluCompileInfo>(TilingPrepareForRelu);
+IMPL_OP_OPTILING(ReluV2).Tiling(Tiling4ReluV2).TilingParse<ReluV2CompileInfo>(TilingPrepareForReluV2);
 } // namespace optiling
