@@ -89,6 +89,7 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::Init(GM_ADDR x, GM_ADDR 
     if (GetBlockIdx() >= tilingData_.useCoreNum) {
         return;
     }
+
     spatialIn_ = tilingData_.dIn * tilingData_.hIn * tilingData_.wIn;
     inHW_ = tilingData_.hIn * tilingData_.wIn;
     outDHW_ = tilingData_.dOut * tilingData_.hOut * tilingData_.wOut;
@@ -104,31 +105,37 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::Init(GM_ADDR x, GM_ADDR 
     tileNum_ = ops::CeilDiv(tilingData_.ncOuter, ncBatch_);
     int64_t totalTasks = doOuter_ * tileNum_;
     int64_t curTaskNum = tilingData_.blockFactor;
+
     if (GetBlockIdx() == tilingData_.useCoreNum - 1) {
         curTaskNum = tilingData_.blockTail;
     }
+
     startTaskIdx_ = GetBlockIdx() * tilingData_.blockFactor;
     endTaskIdx_ = startTaskIdx_ + curTaskNum;
     if (endTaskIdx_ > totalTasks) {
         endTaskIdx_ = totalTasks;
     }
+
     xGm_.SetGlobalBuffer((__gm__ T*)x);
     yGm_.SetGlobalBuffer((__gm__ T*)y);
+
     int64_t maxNcTotal = ncBatch_ * ncFactor_;
     int64_t maxSpatialBlock = tilingData_.maxDInBlock * inHW_;
     int64_t maxOutBlock = tilingData_.maxDoBlock * outHW_;
     int64_t transBufSize = ncBatch_ * maxSpatialBlock * vfLen_ * sizeof(T);
+
     if constexpr (!IsSameType<T, float>::value) {
         int64_t castBufSize = maxNcTotal * maxOutBlock * sizeof(T);
         transBufSize = transBufSize > castBufSize ? transBufSize : castBufSize;
     }
+
     pipe_.InitBuffer(transBuf_, transBufSize);
     int64_t stageInSize = maxNcTotal * maxSpatialBlock * sizeof(T);
     int64_t stageOutSize = maxNcTotal * maxOutBlock * sizeof(float);
+    int64_t indexBufSize = vfLen_ * sizeof(int32_t);
     pipe_.InitBuffer(shareBuf_, stageInSize > stageOutSize ? stageInSize : stageOutSize);
-    uint32_t ubBlock = platform::GetUbBlockSize();
-    pipe_.InitBuffer(idxChBuf_, ops::CeilAlign(static_cast<uint32_t>(vfLen_ * sizeof(int32_t)), ubBlock));
-    pipe_.InitBuffer(idxScatterBuf_, ops::CeilAlign(static_cast<uint32_t>(vfLen_ * sizeof(int32_t)), ubBlock));
+    pipe_.InitBuffer(idxChBuf_, indexBufSize);
+    pipe_.InitBuffer(idxScatterBuf_, indexBufSize);
 }
 
 template <typename T>

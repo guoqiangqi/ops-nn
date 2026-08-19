@@ -41,10 +41,9 @@ uint64_t AdaptiveAvgPool3dGatherTransTiling::CalOccupySize(uint64_t ncBatch) con
         transBufSize = std::max(transBufSize, ncTotal * outBlock * dtypeSize);
     }
     uint64_t yTransBufSize = ncTotal * outBlock * fp32Size;
-    uint64_t idxChBufSize = Ops::Base::CeilAlign(gtInfo_.vfLen * int32Size, blockSize);
-    uint64_t idxScatterBufSize = Ops::Base::CeilAlign(gtInfo_.vfLen * int32Size, blockSize);
+    uint64_t indexBufSize = gtInfo_.vfLen * int32Size;
     uint64_t shareBufSize = std::max(inQueSize, yTransBufSize);
-    uint64_t allBufSize = shareBufSize + transBufSize + idxChBufSize + idxScatterBufSize;
+    uint64_t allBufSize = shareBufSize + transBufSize + indexBufSize * GT_DOUBLE;
     return allBufSize;
 }
 
