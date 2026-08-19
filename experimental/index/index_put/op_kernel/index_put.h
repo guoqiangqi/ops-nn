@@ -139,6 +139,9 @@ __aicore__ inline void KernelIndex<T, F, P>::ReleaseEventId()
 template <typename T, typename F, typename P>
 __aicore__ inline __gm__ P *KernelIndex<T, F, P>::GetIndexTensorAddr(uint16_t index)
 {
+    // ListTensor 布局(框架约定, 同 gather_elements_v3):
+    // [0] tensorPtr 数组字节偏移(以 8B 为单位), [1..] 各索引张量 GM 地址, 末尾为实际索引数据。
+    // 依赖头 8B 对齐假设; 若框架布局变更需同步适配。
     __gm__ uint64_t *dataAddr = reinterpret_cast<__gm__ uint64_t *>(inTensorPtr_);
     uint64_t tensorPtrOffset = *dataAddr;
     __gm__ uint64_t *tensorPtr = dataAddr + (tensorPtrOffset >> 3);
@@ -153,16 +156,16 @@ __aicore__ inline void KernelIndex<T, F, P>::ComputeStrides()
     uint64_t currentStride = 1;
     for (int32_t i = static_cast<int32_t>(inputDimNum_) - 1; i >= 0; --i) {
         bool isIndexed = false;
-        uint32_t idxDim = 0;
         if (static_cast<uint32_t>(i) < indexedSizesNum_) {
             int64_t sz = indexedSizesUb_.GetValue(i);
-            if (sz != 0) {
+            // 索引维必须是前 indexedDimNum_ 维(host 归一化保证); 若出现非前部非零标记属契约违例,
+            // 直接跳过不写, 避免错误写入槽位 0(静默污染首个索引维 stride)
+            if (sz != 0 && static_cast<uint32_t>(i) < indexedDimNum_) {
                 isIndexed = true;
-                idxDim = static_cast<uint32_t>(i) < indexedDimNum_ ? static_cast<uint32_t>(i) : 0;
             }
         }
         if (isIndexed) {
-            calcParamsPtr_->indexedDimStride_[idxDim] = currentStride;
+            calcParamsPtr_->indexedDimStride_[static_cast<uint32_t>(i)] = currentStride;
         }
         if (i > 0) {
             currentStride *= inputShape_[i];

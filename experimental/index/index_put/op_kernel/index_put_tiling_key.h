@@ -10,20 +10,17 @@
 
 /*!
  * \file index_put_tiling_key.h
- * \brief IndexPut tiling key definitions (dtype dispatch)
+ * \brief IndexPut tiling key declare (TPL template argument)
  */
 #ifndef INDEX_PUT_TILING_KEY_H
 #define INDEX_PUT_TILING_KEY_H
 
-// self dtype × indices dtype dispatch keys (aligned with index_put_v2_apt.cpp semantics)
-#define INDEX_PUT_INT8_I32  1
-#define INDEX_PUT_FP16_I32  2
-#define INDEX_PUT_BF16_I32  3
-#define INDEX_PUT_FP32_I32  4
+#include "ascendc/host_api/tiling/template_argument.h"
 
-#define INDEX_PUT_INT8_I64  101
-#define INDEX_PUT_FP16_I64  102
-#define INDEX_PUT_BF16_I64  103
-#define INDEX_PUT_FP32_I64  104
+#define INDEX_PUT_SCH_MODE_0 0
+
+ASCENDC_TPL_ARGS_DECL(IndexPut, ASCENDC_TPL_UINT_DECL(schMode, 1, ASCENDC_TPL_UI_LIST, INDEX_PUT_SCH_MODE_0));
+
+ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST, INDEX_PUT_SCH_MODE_0)));
 
 #endif // INDEX_PUT_TILING_KEY_H

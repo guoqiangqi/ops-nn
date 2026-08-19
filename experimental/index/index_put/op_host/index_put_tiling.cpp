@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "../op_kernel/index_put_tiling_data.h"
+#include "../op_kernel/index_put_tiling_key.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "tiling/platform/platform_ascendc.h"
@@ -169,6 +170,9 @@ static ge::graphStatus TilingPrepare4IndexPut(gert::TilingParseContext *context)
                 return ge::GRAPH_FAILED);
     uint64_t ubSize = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    OP_CHECK_IF((ubSize == 0),
+                OP_LOGE(context->GetNodeName(), "Failed to get UB size."),
+                return ge::GRAPH_FAILED);
     compileInfo->ubSize = static_cast<int64_t>(ubSize);
     compileInfo->workspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     OP_LOGD(context->GetNodeName(), "IndexPut tiling prepare end.");

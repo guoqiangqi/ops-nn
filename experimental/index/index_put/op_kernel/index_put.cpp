@@ -31,7 +31,7 @@ __global__ __aicore__ void index_put(GM_ADDR inputX, GM_ADDR value, GM_ADDR inde
     GET_TILING_DATA_WITH_STRUCT(IndexPutTilingData, tilingData, tiling);
 
     if (tilingData.accumulateMode) {
-        // accumulate=True: atomic add (fp16/bf16/int8 already upcast by host)
+        // accumulate=True: 逐 dtype 原子累加, 语义与 torch.index_put 一致(无 host 上转)
         IndexPut::KernelIndex<DTYPE_X, IndexPut::IndexPutAdd<DTYPE_X>, DTYPE_INDICES> op;
         op.Init(output, inputX, indexedSizes, indexedStrides, indices, &tilingData, value);
         op.Process();
