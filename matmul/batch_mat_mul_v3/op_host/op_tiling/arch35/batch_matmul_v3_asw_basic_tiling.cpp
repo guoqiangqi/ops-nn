@@ -119,7 +119,25 @@ uint64_t BatchMatMulV3AswBasicTiling::GetTilingKey() const
 
 ge::graphStatus BatchMatMulV3AswBasicTiling::GetTilingData(TilingResult& tiling) const
 {
-    return GetTilingDataImpl<BatchMatMulV3BasicTilingData>(tiling);
+    ge::graphStatus ret = GetTilingDataImpl<BatchMatMulV3BasicTilingData>(tiling);
+    const auto* tilingData = static_cast<const BatchMatMulV3BasicTilingData*>(tiling.tilingData.get());
+    if (ret == ge::GRAPH_FAILED || tilingData == nullptr) {
+        return ret;
+    }
+    const auto& mt = tilingData->matMulTilingData;
+    OP_LOGI(context_->GetNodeName(),
+            "BatchMatMulV3BasicTilingData(asw_basic): batchDimAll=%u batchX3=%u usedCoreNum=%u m=%u n=%u k=%u "
+            "mL1=%u nL1=%u kL1=%u baseM=%u baseN=%u baseK=%u skSingleCoreK=%u",
+            tilingData->batchDimAll, tilingData->batchX3, mt.usedCoreNum, mt.m, mt.n, mt.k, mt.mL1, mt.nL1, mt.kL1,
+            mt.baseM, mt.baseN, mt.baseK, mt.skSingleCoreK);
+    OP_LOGI(context_->GetNodeName(),
+            "BatchMatMulV3BasicTilingData(asw_basic): mTailCnt=%u nTailCnt=%u mBaseTailSplitCnt=%u "
+            "nBaseTailSplitCnt=%u mTailMain=%u nTailMain=%u mmadParam=%u l1BufferNum=%u l0cDB=%u ubDB=%u "
+            "l2CacheDisable=%u sliceM=%u srcNdStride=%u innerBatch=%u",
+            mt.mTailCnt, mt.nTailCnt, mt.mBaseTailSplitCnt, mt.nBaseTailSplitCnt, mt.mTailMain, mt.nTailMain,
+            mt.mmadParam, mt.l1BufferNum, mt.l0cDB, mt.ubDB, static_cast<uint32_t>(mt.l2CacheDisable), mt.sliceM,
+            mt.srcNdStride, mt.innerBatch);
+    return ret;
 }
 
 uint64_t BatchMatMulV3AswBasicTiling::GetNumBlocks() const { return compileInfo_.aicNum; }
