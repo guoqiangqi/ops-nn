@@ -1092,47 +1092,10 @@ struct IterateAll {
             if (self->ctx.enableSplitK_) {
                 CalcSplitK_<Intf, sync>(self, enAtomic, output, hasBias);
             } else {
-                // P3: 显式嵌套for循环替代while(Iterate())状态机，减少分支预测失败
-                const uint64_t mIter = self->ctx.mIter_;
-                const uint32_t nIter = self->ctx.nIter_;
-                const uint32_t dinStart = self->ctx.curDinStartIdx_;
-                const uint32_t dinEnd = dinStart + self->ctx.singleShapeDin_;
-                // Prologue: 首次迭代
-                if (unlikely(hasBias && !self->ctx.enableSplitK_)) {
-                    self->ctx.computeBiasOnce_ = false;
-                }
-                InitFirstIterState<Intf>(self);
-                UpdateL1ComputeInfo<Intf>(self);
-                if (unlikely(hasBias)) {
-                    Compute<Intf, true>(self);
-                } else {
-                    Compute<Intf, false>(self);
-                }
-                self->template VecPreProcess<sync>(output, enAtomic);
-                self->template GetTensorC<sync>(output, enAtomic);
-                self->template VecPostProcess<sync>(output, enAtomic);
-                // Hot loop: 后续迭代用显式for驱动M/N/D，回跳走专用循环硬件
-                for (uint32_t dIdx = dinStart; dIdx < dinEnd; ++dIdx) {
-                    for (uint32_t nIdx = 0; nIdx < nIter; ++nIdx) {
-                        const uint64_t mStart = (dIdx == dinStart && nIdx == 0) ? 1 : 0;
-                        for (uint64_t mIdx = mStart; mIdx < mIter; ++mIdx) {
-                            self->ctx.curMIdx_ = mIdx;
-                            self->ctx.curNIdx_ = nIdx;
-                            self->ctx.curDinIdx_ = dIdx;
-                            if (unlikely(hasBias && !self->ctx.enableSplitK_)) {
-                                self->ctx.computeBiasOnce_ = false;
-                            }
-                            UpdateL1ComputeInfo<Intf>(self);
-                            if (unlikely(hasBias)) {
-                                Compute<Intf, true>(self);
-                            } else {
-                                Compute<Intf, false>(self);
-                            }
-                            self->template VecPreProcess<sync>(output, enAtomic);
-                            self->template GetTensorC<sync>(output, enAtomic);
-                            self->template VecPostProcess<sync>(output, enAtomic);
-                        }
-                    }
+                while (self->template Iterate<sync>(false, hasBias)) {
+                    self->template VecPreProcess<sync>(output, enAtomic);
+                    self->template GetTensorC<sync>(output, enAtomic);
+                    self->template VecPostProcess<sync>(output, enAtomic);
                 }
             }
         } else {
