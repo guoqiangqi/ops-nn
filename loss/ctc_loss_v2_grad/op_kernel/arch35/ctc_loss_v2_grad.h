@@ -163,28 +163,28 @@ __simt_callee__ __aicore__ __attribute__((always_inline)) inline ThreadType GetT
 
 template <typename T, typename DataType, typename ThreadType, int32_t THREAD_NUM>
 __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__
-    void CalGradCompute(__gm__ T* gradOutGm, __gm__ T* logProbsGm, __gm__ DataType* targetsGm,
-                        __gm__ DataType* inputLengthsGm, __gm__ DataType* targetLengthsGm, __gm__ T* negLogLikelihoodGm,
-                        __gm__ T* logAlphaGm, __gm__ T* gradGm, __gm__ float* logBetaGm, __gm__ float* tempGradGm,
+    void CalGradCompute(__gm__ T* gradOutGm, __gm__ T* logProbsGm,
+                        __gm__ DataType* inputLengthsGm, __gm__ T* negLogLikelihoodGm,
+                        __gm__ T* gradGm, __gm__ volatile float* tempGradGm,
                         ThreadType maxInputLength, ThreadType batchSize, ThreadType symbolSet, ThreadType zeroInfinity)
 {
-    ThreadType thread_idx = threadIdx.x;
-    ThreadType blockDimX = blockDim.x;
-    ThreadType gradBatchOffset = batchSize * symbolSet;
-    ThreadType length = maxInputLength * batchSize * symbolSet;
-    for (ThreadType index = thread_idx + block_idx * blockDimX; index < length; index += block_num * blockDimX) {
-        ThreadType t = index / gradBatchOffset;
-        ThreadType offset = index % gradBatchOffset;
-        ThreadType b = offset / symbolSet;
-        ThreadType c = offset % symbolSet;
+    int32_t thread_idx = threadIdx.x;
+    int32_t blockDimX = blockDim.x;
+    int64_t gradBatchOffset = (int64_t)batchSize * symbolSet;
+    int64_t length = (int64_t)maxInputLength * batchSize * symbolSet;
+    for (int64_t index = thread_idx + (int64_t)block_idx * blockDimX; index < length; index += (int64_t)block_num * blockDimX) {
+        int64_t t = index / gradBatchOffset;
+        int64_t offset = index % gradBatchOffset;
+        int64_t b = offset / symbolSet;
+        int64_t c = offset % symbolSet;
         if (t >= maxInputLength || b >= batchSize || c >= symbolSet) {
             continue;
         }
-        ThreadType inputLength = inputLengthsGm[b];
+        int32_t inputLength = inputLengthsGm[b];
         float nll = negLogLikelihoodGm[b];
         float gr = gradOutGm[b];
-        ThreadType batchOffset = b * symbolSet;
-        ThreadType inputOffset = t * gradBatchOffset;
+        int64_t batchOffset = b * symbolSet;
+        int64_t inputOffset = t * gradBatchOffset;
         if (t < inputLength && (!zeroInfinity || nll != INFINITY)) {
             float res = tempGradGm[batchOffset + inputOffset + c];
             float lp = logProbsGm[batchOffset + inputOffset + c];
@@ -205,10 +205,10 @@ __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__
 {
     ThreadType thread_idx = threadIdx.x;
     ThreadType blockDimX = blockDim.x;
-    ThreadType length = maxInputLength * batchSize;
-    for (ThreadType index = thread_idx + block_idx * blockDimX; index < length; index += block_num * blockDimX) {
-        ThreadType b = index / maxInputLength;
-        ThreadType t = index % maxInputLength;
+    int64_t length = (int64_t)maxInputLength * batchSize;
+    for (int64_t index = thread_idx + (int64_t)block_idx * blockDimX; index < length; index += (int64_t)block_num * blockDimX) {
+        int64_t b = index / maxInputLength;
+        int64_t t = index % maxInputLength;
         if ((t >= maxInputLength) || (b >= batchSize)) {
             continue;
         }
@@ -221,10 +221,10 @@ __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__
         }
         // end: 新增判断逻辑，减少计算量
         ThreadType targetLength = targetLengthsGm[b];
-        ThreadType batchOffset = b * symbolSet;
-        ThreadType inputBatchOffset = t * symbolSet * batchSize;
-        ThreadType logAlphaBatchOffset = b * logAlphaT * alphaLength;
-        ThreadType logAlphaInputOffset = t * alphaLength;
+        int64_t batchOffset = (int64_t)b * symbolSet;
+        int64_t inputBatchOffset = (int64_t)t * symbolSet * batchSize;
+        int64_t logAlphaBatchOffset = (int64_t)b * logAlphaT * alphaLength;
+        int64_t logAlphaInputOffset = (int64_t)t * alphaLength;
         ThreadType targetBatchOffset = ProcessTgBatchOffsets<T, DataType, ThreadType>(b, targetLengthsGm, targetsDimNum,
                                                                                       sDimRange);
         ThreadType currentTargetPrime;
@@ -234,7 +234,7 @@ __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__
                 targetsGm, targetBatchOffset, static_cast<ThreadType>(1), 2 * targetLength, blank);
             tempGradGm[inputBatchOffset + batchOffset +
                        currentTargetPrime] = static_cast<float>(logAlphaGm[logAlphaBatchOffset + logAlphaInputOffset +
-                                                                           2 * targetLength]) +
+                                                                           (int64_t)2 * targetLength]) +
                                              static_cast<float>(
                                                  logProbsGm[batchOffset + inputBatchOffset + currentTargetPrime]);
 
@@ -243,7 +243,7 @@ __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__
                     targetsGm, targetBatchOffset, static_cast<ThreadType>(1), 2 * targetLength - 1, blank);
                 tempGradGm[inputBatchOffset + batchOffset +
                            currentTargetPrime] = static_cast<float>(logAlphaGm[logAlphaBatchOffset +
-                                                                               logAlphaInputOffset + 2 * targetLength -
+                                                                               logAlphaInputOffset + (int64_t)2 * targetLength -
                                                                                1]) +
                                                  static_cast<float>(
                                                      logProbsGm[batchOffset + inputBatchOffset + currentTargetPrime]);
@@ -253,6 +253,9 @@ __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__
             if (s < 2 * targetLength + 1 && t != inputLength - 1) {
                 currentTargetPrime = GetTargetPrime<T, DataType, ThreadType>(targetsGm, targetBatchOffset,
                                                                              static_cast<ThreadType>(1), s, blank);
+                if (currentTargetPrime >= symbolSet) {
+                    continue;
+                }
                 float logAlphaBetaSum = static_cast<float>(logAlphaGm[logAlphaBatchOffset + logAlphaInputOffset + s]) +
                                         logBetaGm[logAlphaBatchOffset + logAlphaInputOffset + s];
                 float lcab = tempGradGm[inputBatchOffset + batchOffset + currentTargetPrime];
@@ -285,15 +288,15 @@ __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__
     ThreadType thread_idx = threadIdx.x;
     ThreadType blockDimx = blockDim.x;
     ThreadType blockDimy = blockDim.y;
-    for (ThreadType index = threadIdy + block_idx * blockDimy; index < batchSize; index += block_num * blockDimy) {
+    for (ThreadType index = threadIdy + (int64_t)block_idx * blockDimy; index < batchSize; index += (int64_t)block_num * blockDimy) {
         ThreadType b = index;
         ThreadType inputLength = inputLengthsGm[b];
         if (inputLength == 0) {
             continue;
         }
         ThreadType targetLength = targetLengthsGm[b];
-        ThreadType logProbsBatchOffset = b * symbolSet;
-        ThreadType logBetaBatchOffset = b * logAlphaT * alphaLength;
+        int64_t logProbsBatchOffset = (int64_t)b * symbolSet;
+        int64_t logBetaBatchOffset = (int64_t)b * logAlphaT * alphaLength;
         ThreadType targetBatchOffset = ProcessTgBatchOffsets<T, DataType, ThreadType>(b, targetLengthsGm, targetsDimNum,
                                                                                       sDimRange);
         for (ThreadType block_s = alphaLength - 1 - ((alphaLength - 1) % blockDimx); block_s >= 0;
@@ -301,16 +304,16 @@ __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__
             ThreadType s = thread_idx + block_s;
             float lb;
             if (s == 2 * targetLength) {
-                lb = logProbsGm[logProbsBatchOffset + (inputLength - 1) * batchSize * symbolSet + blank];
+                lb = logProbsGm[logProbsBatchOffset + (int64_t)(inputLength - 1) * batchSize * symbolSet + blank];
             } else if (s == 2 * targetLength - 1) {
                 ThreadType currentTargetPrime = GetTargetPrime<T, DataType, ThreadType>(
                     targetsGm, targetBatchOffset, static_cast<ThreadType>(1), s, blank);
-                lb = logProbsGm[logProbsBatchOffset + (inputLength - 1) * batchSize * symbolSet + currentTargetPrime];
+                lb = logProbsGm[logProbsBatchOffset + (int64_t)(inputLength - 1) * batchSize * symbolSet + currentTargetPrime];
             } else {
                 lb = neginf;
             }
             if (s < alphaLength) {
-                logBetaGm[logBetaBatchOffset + (inputLength - 1) * alphaLength + s] = lb;
+                logBetaGm[logBetaBatchOffset + (int64_t)(inputLength - 1) * alphaLength + s] = lb;
             }
         }
         for (ThreadType block_s = alphaLength - 1 - ((alphaLength - 1) % blockDimx); block_s >= 0;
@@ -332,11 +335,11 @@ __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__
             for (ThreadType t = maxInputLength - 2; t >= 0; t--) {
                 asc_syncthreads();
                 if ((t < inputLength - 1) && (s < 2 * targetLength + 1)) {
-                    float lb1 = logBetaGm[logBetaBatchOffset + (t + 1) * alphaLength + s];
+                    float lb1 = logBetaGm[logBetaBatchOffset + (int64_t)(t + 1) * alphaLength + s];
                     float lbmax = lb1;
                     float lb2, lb3;
                     if (s < 2 * targetLength) {
-                        lb2 = logBetaGm[logBetaBatchOffset + alphaLength * (t + 1) + (s + 1)];
+                        lb2 = logBetaGm[logBetaBatchOffset + (int64_t)alphaLength * (t + 1) + (s + 1)];
                         if (lb2 > lbmax) {
                             lbmax = lb2;
                         }
@@ -344,7 +347,7 @@ __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__
                         lb2 = neginf;
                     }
                     if (haveThree) {
-                        lb3 = logBetaGm[logBetaBatchOffset + alphaLength * (t + 1) + (s + 2)];
+                        lb3 = logBetaGm[logBetaBatchOffset + (int64_t)alphaLength * (t + 1) + (s + 2)];
                         if (lb3 > lbmax) {
                             lbmax = lb3;
                         }
@@ -356,8 +359,8 @@ __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__
                     }
                     float lb = __logf(__expf(lb1 - lbmax) + __expf(lb2 - lbmax) + __expf(lb3 - lbmax)) + lbmax +
                                static_cast<float>(
-                                   logProbsGm[b * symbolSet + t * batchSize * symbolSet + currentTargetPrime]);
-                    logBetaGm[logBetaBatchOffset + alphaLength * t + s] = lb;
+                                   logProbsGm[logProbsBatchOffset + (int64_t)t * batchSize * symbolSet + currentTargetPrime]);
+                    logBetaGm[logBetaBatchOffset + (int64_t)alphaLength * t + s] = lb;
                 }
             }
         }
@@ -393,11 +396,12 @@ __aicore__ inline void CTCLossV2Grad<T, DataType, ThreadType>::Process()
         SyncAll();
         asc_vf_call<CalGradCompute<T, DataType, ThreadType, THREAD_NUM_1024>>(
             dim3(tilingData_->calGradThreadNum, 1), (__gm__ T*)(gradOutGm.GetPhyAddr()),
-            (__gm__ T*)(logProbsGm.GetPhyAddr()), (__gm__ DataType*)(targetsGm.GetPhyAddr()),
-            (__gm__ DataType*)(inputLengthsGm.GetPhyAddr()), (__gm__ DataType*)(targetLengthsGm.GetPhyAddr()),
-            (__gm__ T*)(negLogLikelihoodGm.GetPhyAddr()), (__gm__ T*)(logAlphaGm.GetPhyAddr()),
-            (__gm__ T*)(gradGm.GetPhyAddr()), (__gm__ float*)(logBetaGm.GetPhyAddr()),
-            (__gm__ float*)(tempGradGm.GetPhyAddr()), tilingData_->maxInputLength, tilingData_->batchSize,
+            (__gm__ T*)(logProbsGm.GetPhyAddr()),
+            (__gm__ DataType*)(inputLengthsGm.GetPhyAddr()),
+            (__gm__ T*)(negLogLikelihoodGm.GetPhyAddr()),
+            (__gm__ T*)(gradGm.GetPhyAddr()),
+            (__gm__ volatile float*)(tempGradGm.GetPhyAddr()),
+            tilingData_->maxInputLength, tilingData_->batchSize,
             tilingData_->symbolSet, tilingData_->zeroInfinity);
     }
 
@@ -425,11 +429,12 @@ __aicore__ inline void CTCLossV2Grad<T, DataType, ThreadType>::Process()
         SyncAll();
         asc_vf_call<CalGradCompute<T, DataType, ThreadType, THREAD_NUM_512>>(
             dim3(tilingData_->calGradThreadNum, 1), (__gm__ T*)(gradOutGm.GetPhyAddr()),
-            (__gm__ T*)(logProbsGm.GetPhyAddr()), (__gm__ DataType*)(targetsGm.GetPhyAddr()),
-            (__gm__ DataType*)(inputLengthsGm.GetPhyAddr()), (__gm__ DataType*)(targetLengthsGm.GetPhyAddr()),
-            (__gm__ T*)(negLogLikelihoodGm.GetPhyAddr()), (__gm__ T*)(logAlphaGm.GetPhyAddr()),
-            (__gm__ T*)(gradGm.GetPhyAddr()), (__gm__ float*)(logBetaGm.GetPhyAddr()),
-            (__gm__ float*)(tempGradGm.GetPhyAddr()), tilingData_->maxInputLength, tilingData_->batchSize,
+            (__gm__ T*)(logProbsGm.GetPhyAddr()),
+            (__gm__ DataType*)(inputLengthsGm.GetPhyAddr()),
+            (__gm__ T*)(negLogLikelihoodGm.GetPhyAddr()),
+            (__gm__ T*)(gradGm.GetPhyAddr()),
+            (__gm__ volatile float*)(tempGradGm.GetPhyAddr()),
+            tilingData_->maxInputLength, tilingData_->batchSize,
             tilingData_->symbolSet, tilingData_->zeroInfinity);
     }
 }
