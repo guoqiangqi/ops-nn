@@ -56,8 +56,8 @@
       <tr>
         <td>indices</td>
         <td>输入</td>
-        <td>公式中的indices。</td>
-        <td>INT32、INT64、BOOL</td>
+        <td>公式中的indices。BOOL 掩码索引由框架层（torch_npu）在调用本接口前转换为整型索引后下发，本接口的索引数据类型为 INT32/INT64。</td>
+        <td>INT32、INT64</td>
         <td>ND</td>
       </tr>
       <tr>
@@ -87,14 +87,14 @@
 
 - 输入参数selfRef, indices, values一般有以下约束：
   - indices中的Tensor个数不能超过selfRef的维度（最大8维）。
-  - 当indices数据类型为BOOL时，各Tensor作为掩码输入，按顺序依次对应selfRef的维度，每个掩码Tensor的各维度大小必须与selfRef中对应位置的维度大小完全一致。
+  - 当indices数据类型为BOOL时，各Tensor作为掩码输入，按顺序依次对应selfRef的维度，每个掩码Tensor的各维度大小必须与selfRef中对应位置的维度大小完全一致（BOOL 掩码由框架层转换为整型索引后调用本接口）。
   - values的维度需满足以下公式或广播后满足以下公式：
       - values.Dims() = indices[i].Dims() + (selfRef.Dims() - indices.size())
-- accumulate为True时，FLOAT16/BFLOAT16先Cast至FLOAT、INT8先Cast至INT32累加后转回原dtype，保证累加精度。
+- accumulate为True时，FLOAT16/BFLOAT16/INT8 累加为逐元素按自身 dtype 累加，语义与 `torch.index_put` 一致（910B3 上已验证与 CPU 参考逐位对齐）。
 - 非连续Tensor支持：selfRef、indices、values均支持非连续Tensor。
 
 ## 调用说明
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_index_put](examples/test_aclnn_index_put.cpp) | 通过[aclnnIndexPutImpl](./docs/aclnnIndexPut.md)接口方式调用IndexPut算子。 |
+| aclnn调用 | [test_aclnn_index_put](examples/test_aclnn_index_put.cpp) | 通过[aclnnIndexPutImpl](./docs/aclnnIndexPutImpl.md)接口方式调用IndexPut算子。 |
