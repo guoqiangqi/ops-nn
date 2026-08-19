@@ -2,14 +2,14 @@
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                          |    ×    |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √    |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |    √    |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×    |
+| 产品                                                     | 是否支持 |
+| :------------------------------------------------------- | :------: |
+| <term>Ascend 950PR/Ascend 950DT</term>                   |    ×    |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> |    √    |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √    |
+| <term>Atlas 200I/500 A2 推理产品</term>                  |    ×    |
+| <term>Atlas 推理系列产品</term>                          |    ×    |
+| <term>Atlas 训练系列产品</term>                          |    ×    |
 
 ## 功能说明
 
@@ -21,7 +21,6 @@
     $$
     self[indices] = values
     $$
-
   - accumulate = True:
 
     $$
@@ -89,12 +88,12 @@
   - indices中的Tensor个数不能超过selfRef的维度（最大8维）。
   - 当indices数据类型为BOOL时，各Tensor作为掩码输入，按顺序依次对应selfRef的维度，每个掩码Tensor的各维度大小必须与selfRef中对应位置的维度大小完全一致（BOOL 掩码由框架层转换为整型索引后调用本接口）。
   - values的维度需满足以下公式或广播后满足以下公式：
-      - values.Dims() = indices[i].Dims() + (selfRef.Dims() - indices.size())
+    - values.Dims() = indices[i].Dims() + (selfRef.Dims() - indices.size())
 - accumulate为True时，FLOAT16/BFLOAT16/INT8 累加为逐元素按自身 dtype 累加，语义与 `torch.index_put` 一致（910B3 上已验证与 CPU 参考逐位对齐）。
 - 非连续Tensor支持：selfRef、indices、values均支持非连续Tensor。
 
 ## 调用说明
 
-| 调用方式 | 调用样例                                                                   | 说明                                                           |
-|--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_index_put](examples/test_aclnn_index_put.cpp) | 通过[aclnnIndexPutImpl](./docs/aclnnIndexPutImpl.md)接口方式调用IndexPut算子。 |
+| 调用方式  | 调用样例                                                   | 说明                                                                          |
+| --------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| aclnn调用 | [test_aclnn_index_put](./examples/test_aclnn_index_put.cpp) | 通过[aclnnIndexPutImpl](./docs/aclnnIndexPutImpl.md)接口方式调用IndexPut算子。 |

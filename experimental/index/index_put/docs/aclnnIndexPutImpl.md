@@ -1,7 +1,5 @@
 # aclnnIndexPutImpl
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/experimental/index/index_put)
-
 ## 产品支持情况
 
 <!-- npu="950" id1 -->
