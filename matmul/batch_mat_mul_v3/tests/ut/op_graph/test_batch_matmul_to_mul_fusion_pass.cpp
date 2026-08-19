@@ -111,16 +111,12 @@ std::shared_ptr<Graph> BuildMatMulLikeGraph(const std::string& name, const char*
     const char* transAttr1 = isBatch ? "adj_x1" : "transpose_x1";
     const char* transAttr2 = isBatch ? "adj_x2" : "transpose_x2";
 
-    // IR input definitions: only 2 inputs (no bias) for this fusion pass
+    // IR input definitions: x1, x2 required; bias optional (all matmul types have optional bias in IR)
     std::vector<CompliantNodeBuilder::IrInputDef> irInputs = {
         {"x1", CompliantNodeBuilder::kEsIrInputRequired, ""},
         {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""},
+        {"bias", CompliantNodeBuilder::kEsIrInputOptional, ""},
     };
-    // some types have optional bias/offset_w in IR but pass only requires 2 inputs to match
-    bool irHasBias = true; // bias optional in IR for all matmul types
-    if (irHasBias) {
-        irInputs.push_back({"bias", CompliantNodeBuilder::kEsIrInputOptional, ""});
-    }
     bool irHasOffsetW = (strcmp(opType, "MatMulV2") == 0 || strcmp(opType, "BatchMatMulV2") == 0);
     if (irHasOffsetW) {
         irInputs.push_back({"offset_w", CompliantNodeBuilder::kEsIrInputOptional, ""});
