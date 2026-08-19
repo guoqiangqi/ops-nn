@@ -70,12 +70,20 @@ ge::graphStatus AvgPool3DGradKsizeOneTiling::DoLibApiTiling() { return ge::GRAPH
 
 void AvgPool3DGradKsizeOneTiling::DoUBTilingSingle()
 {
+    int64_t sD = inputData.stride[D_DIM];
+    int64_t sH = inputData.stride[H_DIM];
+    int64_t sW = inputData.stride[W_DIM];
     int64_t oD = inputData.outShape[D_DIM];
     int64_t oH = inputData.outShape[H_DIM];
     int64_t oW = inputData.outShape[W_DIM];
-    // d*h*w full load
-    if (oD * oH * oW <= availableUb_) {
-        int64_t maxNfactor = availableUb_ / (oD * oH * oW);
+    // UB stores grad tile; grad tile size = output tile / stride
+    // availableUb_ is in element units (NDHWC: per-channel); compare in grad units
+    // d*h*w full load: grad tile = ceil(oD/sD) * ceil(oH/sH) * ceil(oW/sW)
+    int64_t gD = (oD + sD - 1) / sD;
+    int64_t gH = (oH + sH - 1) / sH;
+    int64_t gW = (oW + sW - 1) / sW;
+    if (gD * gH * gW <= availableUb_) {
+        int64_t maxNfactor = availableUb_ / (gD * gH * gW);
         ubFactorN_ = std::min(inputData.batches, maxNfactor);
         outUbFactorD_ = oD;
         outUbFactorH_ = oH;
@@ -86,11 +94,12 @@ void AvgPool3DGradKsizeOneTiling::DoUBTilingSingle()
         wLoop_ = 1;
         return;
     }
-    // h*w full load
-    if (oH * oW <= availableUb_) {
-        int64_t maxDfactor = availableUb_ / (oH * oW);
+    // h*w full load: grad h*w = ceil(oH/sH) * ceil(oW/sW)
+    if (gH * gW <= availableUb_) {
+        int64_t maxGradD = availableUb_ / (gH * gW);
+        int64_t gradFactorD = std::min(gD, maxGradD);
+        outUbFactorD_ = gradFactorD * sD;
         ubFactorN_ = 1;
-        outUbFactorD_ = std::min(oD, maxDfactor);
         outUbFactorH_ = oH;
         outUbFactorW_ = oW;
         nLoop_ = inputData.batches;
@@ -99,12 +108,13 @@ void AvgPool3DGradKsizeOneTiling::DoUBTilingSingle()
         wLoop_ = 1;
         return;
     }
-    // w full load
-    if (oW <= availableUb_) {
-        int64_t maxHfactor = availableUb_ / oW;
+    // w full load: grad w = ceil(oW/sW)
+    if (gW <= availableUb_) {
+        int64_t maxGradH = availableUb_ / gW;
+        int64_t gradFactorH = std::min(gH, maxGradH);
+        outUbFactorH_ = gradFactorH * sH;
         ubFactorN_ = 1;
-        outUbFactorD_ = 1;
-        outUbFactorH_ = std::min(oH, maxHfactor);
+        outUbFactorD_ = sD;
         outUbFactorW_ = oW;
         nLoop_ = inputData.batches;
         dLoop_ = oD;
@@ -113,10 +123,12 @@ void AvgPool3DGradKsizeOneTiling::DoUBTilingSingle()
         return;
     }
     // w not full load
+    int64_t gradFactorW = availableUb_;
+    outUbFactorW_ = gradFactorW * sW;
     ubFactorN_ = 1;
-    outUbFactorD_ = 1;
-    outUbFactorH_ = 1;
-    outUbFactorW_ = availableUb_;
+    outUbFactorD_ = sD;
+    outUbFactorH_ = sH;
+    outUbFactorW_ = outUbFactorW_;
     nLoop_ = inputData.batches;
     dLoop_ = oD;
     hLoop_ = oH;
@@ -142,7 +154,13 @@ void AvgPool3DGradKsizeOneTiling::DoBlockTiling()
     blockFactor_ = totalLoop / static_cast<int64_t>(coreNum);
     blockTail_ = totalLoop - blockFactor_ * static_cast<int64_t>(coreNum);
     usedCoreNum_ = (blockFactor_ == 0) ? blockTail_ : static_cast<int64_t>(coreNum);
-    inUbSize_ = Ops::Base::CeilAlign(ubFactorN_ * outUbFactorD_ * outUbFactorH_ * outUbFactorW_ * inputData.channels,
+    int64_t sD = inputData.stride[D_DIM];
+    int64_t sH = inputData.stride[H_DIM];
+    int64_t sW = inputData.stride[W_DIM];
+    int64_t gradFactorD = outUbFactorD_ / sD;
+    int64_t gradFactorH = outUbFactorH_ / sH;
+    int64_t gradFactorW = outUbFactorW_ / sW;
+    inUbSize_ = Ops::Base::CeilAlign(ubFactorN_ * gradFactorD * gradFactorH * gradFactorW * inputData.channels,
                                      oneBlockNum_);
 }
 
@@ -171,9 +189,9 @@ void AvgPool3DGradKsizeOneTiling::SetTilingData()
     tilingData->hLoop = hLoop_;
     tilingData->wLoop = wLoop_;
     tilingData->channel = inputData.channels;
-    tilingData->dInDim = inputData.outShape[D_DIM];
-    tilingData->hInDim = inputData.outShape[H_DIM];
-    tilingData->wInDim = inputData.outShape[W_DIM];
+    tilingData->dInDim = inputData.gradShape[D_DIM];
+    tilingData->hInDim = inputData.gradShape[H_DIM];
+    tilingData->wInDim = inputData.gradShape[W_DIM];
     tilingData->nOutDim = inputData.batches;
     tilingData->dOutDim = inputData.outShape[D_DIM];
     tilingData->hOutDim = inputData.outShape[H_DIM];
@@ -209,8 +227,8 @@ void AvgPool3DGradKsizeOneTiling::DumpTilingInfo()
             "dInDim=%ld hInDim=%ld wInDim=%ld nOutDim=%ld dOutDim=%ld hOutDim=%ld wOutDim=%ld "
             "sD=%ld sH=%ld sW=%ld divisor=%ld usedCoreNum=%ld",
             inUbSize_, dataFormat_, blockFactor_, blockTail_, ubFactorN_, outUbFactorD_, outUbFactorH_, outUbFactorW_,
-            nLoop_, dLoop_, hLoop_, wLoop_, inputData.channels, inputData.outShape[D_DIM], inputData.outShape[H_DIM],
-            inputData.outShape[W_DIM], inputData.batches, inputData.outShape[D_DIM], inputData.outShape[H_DIM],
+            nLoop_, dLoop_, hLoop_, wLoop_, inputData.channels, inputData.gradShape[D_DIM], inputData.gradShape[H_DIM],
+            inputData.gradShape[W_DIM], inputData.batches, inputData.outShape[D_DIM], inputData.outShape[H_DIM],
             inputData.outShape[W_DIM], inputData.stride[D_DIM], inputData.stride[H_DIM], inputData.stride[W_DIM],
             divisor_, usedCoreNum_);
 }
