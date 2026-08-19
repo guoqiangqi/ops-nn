@@ -47,7 +47,7 @@ merge_factor = align_up(ceil_div(partial_axis, used_cores), 8)
 - 输入 `m` 和输出 `m` 两个 moment dtype buffer；
 - FP32 merge 输入；
 - FP32 列/行 accumulator；
-- 32B scalar buffer 和 2048B 最终核间 partial buffer。
+- 32B scalar buffer 和 512B（128 个 FP32）UB 最终归约状态。
 
 主 buffer 单元素字节数为 `3 * sizeof(float) + 2 * sizeof(moment)`，从 UB 总量中预留 4 KiB 后计算 `ubFactor`，并向下对齐到 64 个 FP32 元素。
 
@@ -60,7 +60,7 @@ merge_factor = align_up(ceil_div(partial_axis, used_cores), 8)
 5. moment 为 FP16/BF16 时先解包并转换为 FP32；仅输出 `m` 在写回前按 RINT 转回原 dtype。
 6. 本核对直接归约轴累加，并把跨核 partial 写入 workspace。
 7. `SyncAll` 后，各核按固定的 `producer=0..used_cores-1` 顺序合并其负责的归约输出。
-8. 每核写出一个总和 partial；再次 `SyncAll` 后由核 0 固定顺序相加，生成 `[1]` 的 `sum_u_rc`。
+8. 每核写出兼容性的总和 partial；再次 `SyncAll` 后由核 0 读取已经完成的 `sum_u_r`，用 64 路 TwoSum 扩展和有界标量尾段生成 `[1]` 的 `sum_u_rc`。
 
 ## 4. Workspace 布局
 
@@ -72,13 +72,14 @@ host 返回的 workspace 大小为：
 + used_cores * 8 * sizeof(float)
 ```
 
-kernel 通过 `GetUserWorkspace` 跳过系统区。用户区前半段存每核的行/列 partial，后半段按 8 个 FP32 元素一个 slot 存每核总和，保证每个 slot 32B 对齐。
+kernel 通过 `GetUserWorkspace` 跳过系统区。用户区前半段存每核的行/列 partial，后半段按 8 个 FP32 元素一个 slot 保留每核总和 scratch，保证每个 slot 32B 对齐；最终总和从完成的 `sum_u_r` 做补偿归约。
 
 ## 5. RegBase API 与同步
 
 - 搬运：`DataCopyPad`，用于非 32B 对齐尾块。
-- 向量：`LoadAlign`、`Cast`、`Muls`、`Add`、`Sub`、`Mul`、`Adds`、`Reduce`、`StoreAlign`。
-- 尾块：`UpdateMask(remain)` 控制有效元素并通过 `POST_UPDATE` 原地递减 `remain`，padding 不参与计算，循环中不再手工扣减。
+- 向量：`LoadAlign`、`Cast`、`Muls`、`Add`、`Sub`、`MulAddDst`、`Reduce`、`StoreAlign`。
+- 尾块：`UpdateMask(remain)`控制有效元素，padding不参与计算。
+- VF控制流：按 [SIMD VF 编程约束](https://gitcode.com/cann/cann-samples/blob/master/Samples/1_Features/hardware_features/simd_vf_constraints/README.md)，Scalar侧预计算初始`foldPoint`、stage数和paired-block数；五个`__simd_vf__`及两个`__simd_callee__`调用链内不含运行时`if`、`while`、三元表达式、`break`或`continue`，只保留`uint16_t`规范`for`和编译期`if constexpr`，最大语法嵌套两层。内层边界在该次内层循环期间不变，已消除直接 mutable-bound 违规；后续 stage 的边界仍由外层 loop-carried 状态计算，因此只声称源码约束和 arch35 目标构建通过，不凭源码声称已生成特定的嵌套 VLOOP。
 - 同步：队列 EnQue/DeQue 管理 MTE2/V；显式 event 同步 V/MTE3、V/S、S/MTE3；跨核阶段使用 `SyncAll`。
 - 确定性：`ENABLE_DETERMINISTIC()`、schedule mode 1、固定 producer 合并顺序。
 
@@ -89,11 +90,16 @@ kernel 通过 `GetUserWorkspace` 跳过系统区。用户区前半段存每核�
 - `use_first_moment=false` 只改变输出 `m` 的选择，不跳过 `m_new`，从而与 A2 语义一致。
 - 每个有效矩阵元素恰好参与一次 `stat` 计算，三个输出由同一份 `stat` 派生。
 
-## 7. 已知边界与后续优化
+## 7. 边界与验证口径
 
 - host 不读取输入 Tensor 数值；`clip_threshold=0`、非有限标量或非正 `global_shape` 均按 A2 的 FP32/IEEE 分支执行，不做额外拒绝。
 - ACLNN ABI 当前未随 CANN SDK 安装公开头文件，本仓通路 harness 按已安装
   `libopapi.so` 的 ABI 声明调用。真机验证确认 `sum_u_rc=[1]` 为合法契约；旧
   canndev GE shape UT 使用的标量 `[]` 会在 ACLNN `GetWorkspaceSize` 阶段被拒绝。
-- 跨核 partial 使用 workspace 和全核同步，优先保证通用 shape 与确定性；后续可为单行/单列或小 shape 增加免 workspace 快路径。
-- 性能结论需以上板 profiling 为准，离线编译不能替代 Ascend 950 实测。
+- 跨核partial使用workspace和全核同步，以保证通用shape与确定性。
+- GEIR以动态图构图、编译、执行、四输出三方cross-check和XPU `device_us`作为通路证据。GEIR runner不产出kernel runner的binary OOB token；内存/OOB由800条release-kernel泛化用例单独覆盖。
+- 内部ACLNN ABI仅对shape为`[1]`的`sum_u_rc`及其余合法契约声称执行支持；shape为`[]`的负例用于验证参数拒绝，不计入合法通路数。
+- 性能以Ascend 950发布二进制上板数据为准；A100对照使用等价PyTorch Tensor组合的`torch.compile(fullgraph=True)`结果，不把它描述为融合ApplyCamePart3 API。
+- VF控制流改造的因果效果采用同设备A/B/A括号测试；正式性能门禁采用200条release-binary与A100同名case逐条比较。
+
+实测中，GEIR连通50/50、四输出三方cross-check 200/200、XPU状态50/50均通过；内部ACLNN ABI合法用例84/84通过、非法`sum_u_rc=[]`负例72/72按预期拒绝；release-kernel泛化800/800通过；200条跨设备性能的折算G/N min/mean为2.205831x/9.242724x，性能门禁通过。独立104条三方精度集的严格L1仅380/416通过，因此当前整体正式验收结论为**FAIL**。复现方法见[测试说明](../tests/README.md)，正式结果见 myOpen 交付件 `05_test_result/`。

@@ -2,7 +2,7 @@
 
 ## 1. 背景与目标
 
-将 A2 canndev 中的 `ApplyCamePart3` 迁移至 ops-nn 最新主干，为 Ascend 950 提供 arch35 RegBase 实现。迁移必须保持公开输入、输出、属性和数学语义一致，并满足当前仓库的注册、二进制、测试和文档规范。
+将 A2 canndev 中的 `ApplyCamePart3` 迁移至 ops-nn 交付基线，为 Ascend 950 提供 arch35 RegBase 实现。迁移必须保持公开输入、输出、属性和数学语义一致，并满足交付仓库的注册、二进制、测试和文档规范。
 
 ## 2. 接口契约
 
@@ -54,7 +54,7 @@ stat = (u_hat - m_new)^2 + eps
 
 - 使用 RegBase 编程模型和 arch35 目录结构。
 - 64 个 FP32 元素为向量基本粒度，尾块必须通过 mask 和 DataCopyPad 安全处理。
-- 多核统计归约采用固定 producer 次序；启用 deterministic 模式。
+- kernel 入口调用 `ENABLE_DETERMINISTIC()` 并使用 schedule mode 1；每个局部累加地址只由一个 producer 写入，多核 partial 采用固定 producer 次序合并。
 - workspace 计算必须做溢出检查，并保留 16 MiB 系统 workspace。
 - 三种 `m` dtype、两种切分方向、可选输入和属性双分支均须覆盖。
 
@@ -62,8 +62,13 @@ stat = (u_hat - m_new)^2 + eps
 
 1. Ascend 950 的三个 dtype kernel 均编译成功。
 2. host infer-shape/dtype 与 tiling UT 全部通过。
-3. 标准 `tests/assets/golden.py` 可被 TTK 注册发现，NumPy golden 单元测试全部通过。
-4. TTK ST CSV 覆盖 A2 代表性 shape、行/列切分、尾块和属性分支。
-5. package 生成成功；有 Ascend 950 环境时，ST 精度满足 float32 `1e-4`、float16/bfloat16 `1e-3` 的相对/绝对容差。
+3. 标准 `tests/assets/golden.py` 可被TTK注册发现，核心公式使用PyTorch Tensor组合实现，golden单元测试全部通过。
+4. TTK release-binary泛化不少于800条，覆盖三种dtype、行/列切分、尾块、可选输入、属性和标量边界。
+5. package生成成功；Ascend 950上`m`输出精度满足float32 `1e-4`、float16 `1e-3`、bfloat16 `4e-3`，三个统计输出满足`1e-4`；内存越界检查通过。
 6. Ascend 950 上 `aclnnApplyCamePart3` 通路不少于 50 条合法用例，覆盖三种
    `m` dtype、行/列边界、可选 `global_shape` 和属性双分支，四个输出均通过公式校验。
+7. GEIR发布二进制通路不少于50条，每条完成四输出三方cross-check，并产出有效XPU耗时字段。
+8. 独立三方精度不少于100条，GPU存在时以TTK `cross_check` L1作为正式判据，不使用dtype is-close诊断兜底。
+9. 跨设备性能不少于200条，GPU使用`torch.compile(fullgraph=True)`且计时排除编译和预热。
+
+实测中第8项的严格L1为380/416 PASS、36/416 FAIL，因此当前算子整体正式验收结论为**FAIL**。

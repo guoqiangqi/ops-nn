@@ -95,6 +95,26 @@ TEST_F(ApplyCamePart3InferTest, PropagatesUnknownRank)
     EXPECT_EQ(inferredTotalShape->GetDim(0), 1);
 }
 
+TEST_F(ApplyCamePart3InferTest, PropagatesUnknownDimensions)
+{
+    auto inferShape = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyCamePart3")->infer_shape;
+    gert::Shape uShape = {-1, 32};
+    gert::Shape mShape = {-1, 32};
+    gert::Shape mOutShape;
+    gert::Shape rowShape;
+    gert::Shape colShape;
+    gert::Shape totalShape;
+    auto holder = BuildShapeContext(uShape, mShape, mOutShape, rowShape, colShape, totalShape);
+
+    auto context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(inferShape(context), ge::GRAPH_SUCCESS);
+    EXPECT_EQ(context->GetOutputShape(0)->GetDim(0), -1);
+    EXPECT_EQ(context->GetOutputShape(0)->GetDim(1), 32);
+    EXPECT_EQ(context->GetOutputShape(1)->GetDim(0), -1);
+    EXPECT_EQ(context->GetOutputShape(2)->GetDim(0), 32);
+    EXPECT_EQ(context->GetOutputShape(3)->GetDim(0), 1);
+}
+
 TEST_F(ApplyCamePart3InferTest, RejectsRankAndShapeMismatch)
 {
     auto inferShape = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyCamePart3")->infer_shape;

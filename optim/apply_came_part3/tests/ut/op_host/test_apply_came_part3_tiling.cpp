@@ -133,4 +133,11 @@ TEST_F(ApplyCamePart3TilingTest, RejectsInvalidShapeAndDtype)
                                      CORE_NUM, UB_SIZE, TILING_CAPACITY);
     EXPECT_FALSE(ExecuteTiling(badDtype, info));
 }
+
+TEST_F(ApplyCamePart3TilingTest, RejectsEmptyMatrix)
+{
+    TilingInfo info;
+    EXPECT_FALSE(RunTiling(0, 32, ge::DT_FLOAT, false, false, info));
+    EXPECT_FALSE(RunTiling(32, 0, ge::DT_FLOAT16, true, true, info));
+}
 } // namespace
