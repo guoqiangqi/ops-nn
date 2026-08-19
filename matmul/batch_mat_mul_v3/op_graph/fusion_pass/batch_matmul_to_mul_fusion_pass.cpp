@@ -28,14 +28,12 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <cstring>
 #include <string>
 #include <vector>
 
 #include "es_math_ops.h"
 #include "ge/compliant_node_builder.h"
 #include "ge/es_graph_builder.h"
-#include "ge/ge_utils.h"
 #include "platform/platform_info.h"
 #include "common/inc/error_util.h"
 #include "common/op_graph/fusion_pass/matmul_fusion_utils_pass.h"
@@ -91,15 +89,6 @@ bool IsMatMulType(const GNode& node)
     return opType == kOpTypeMatMul || opType == kOpTypeMatMulV2;
 }
 
-bool IsBatchMatMulType(const GNode& node)
-{
-    AscendString opType;
-    if (node.GetType(opType) != GRAPH_SUCCESS) {
-        return false;
-    }
-    return opType == kOpTypeBatchMatMul || opType == kOpTypeBatchMatMulV2;
-}
-
 bool IsUnknownShape(const ge::Shape& shape)
 {
     const auto dims = shape.GetDims();
@@ -114,13 +103,6 @@ int64_t GetDtypeSize(DataType dtype)
         return kFp16Size;
     }
     return kFloatSize;
-}
-
-bool CheckInputDtype(DataType x1Dtype, DataType x2Dtype, DataType outDtype)
-{
-    const std::vector<DataType> allowedDtypes = {DT_FLOAT16, DT_FLOAT, DT_BF16};
-    return std::find(allowedDtypes.begin(), allowedDtypes.end(), x1Dtype) != allowedDtypes.end() &&
-           std::find(allowedDtypes.begin(), allowedDtypes.end(), x2Dtype) != allowedDtypes.end();
 }
 
 bool CheckSocNeedBatchMatMulToMul910B(const PlatformInfo& platformInfo, const BatchMatMulToMulArgs& args,
@@ -331,11 +313,8 @@ bool CheckNeedChange(const GNode& bmmNode, const std::vector<int64_t>& shapeX, c
         if (IsUnknownShape(x0Desc.GetShape()) || IsUnknownShape(x1Desc.GetShape())) {
             return false;
         }
-        bool needChange = CheckProduct(productShapeX, 2) && CheckProduct(productShapeY, 2) &&
-                          IsMatchReduceScenario(bmmNode);
-        if (needChange) {
-            return true;
-        }
+        return CheckProduct(productShapeX, productShapeX.size()) && CheckProduct(productShapeY, productShapeY.size()) &&
+               IsMatchReduceScenario(bmmNode);
     }
     return false;
 }
@@ -464,8 +443,7 @@ bool NeedFusion(const GNode& bmmNode, BatchMatMulToMulArgs& args)
 }
 
 es::EsTensorHolder CreateReshapeNode(es::EsGraphBuilder& builder, const es::EsTensorHolder& input,
-                                     const std::vector<int64_t>& shape, const TensorDesc& inputDesc,
-                                     const std::string& name)
+                                     const std::vector<int64_t>& shape, const TensorDesc& inputDesc)
 {
     auto shapeConst = builder.CreateVector(shape);
     auto reshapeOutput = es::Reshape(input, shapeConst);
@@ -499,18 +477,6 @@ es::EsTensorHolder CreateMulNode(es::EsGraphBuilder& builder, const es::EsTensor
     mulNode.UpdateOutputDesc(0, outputDesc);
     auto* yHolder = builder.GetCGraphBuilder()->GetTensorHolderFromNode(mulNode, 0);
     return EsTensorHolder(yHolder);
-}
-
-Status InferShape(const GraphUniqPtr& replaceGraph, const std::vector<SubgraphInput>& subgraphInputs)
-{
-    std::vector<ge::Shape> inputShapes;
-    for (const auto& subgraphInput : subgraphInputs) {
-        auto matchNode = subgraphInput.GetAllInputs().at(0);
-        ge::TensorDesc tensorDesc;
-        matchNode.node.GetInputDesc(matchNode.index, tensorDesc);
-        inputShapes.emplace_back(tensorDesc.GetShape());
-    }
-    return GeUtils::InferShape(*replaceGraph, inputShapes);
 }
 
 } // namespace
@@ -598,9 +564,6 @@ std::unique_ptr<Graph> BatchMatMul2MulFusionPass::Replacement(const std::unique_
     matchedNode.GetName(matchedNodeName);
     std::string baseName = matchedNodeName.GetString();
 
-    std::vector<SubgraphInput> subgraphInputs;
-    matchResult->ToSubgraphBoundary()->GetAllInputs(subgraphInputs);
-
     auto replaceGraphBuilder = es::EsGraphBuilder("replacement");
 
     // create input nodes (x1, x2)
@@ -621,7 +584,7 @@ std::unique_ptr<Graph> BatchMatMul2MulFusionPass::Replacement(const std::unique_
         }
         newShapeX1.push_back(args.m);
         newShapeX1.push_back(1);
-        mulInputX1 = CreateReshapeNode(replaceGraphBuilder, rX1, newShapeX1, inputDescX1, baseName + "_reshape_x1");
+        mulInputX1 = CreateReshapeNode(replaceGraphBuilder, rX1, newShapeX1, inputDescX1);
         mulInputDescX1.SetShape(ge::Shape(newShapeX1));
         mulInputDescX1.SetOriginShape(ge::Shape(newShapeX1));
     }
@@ -636,7 +599,7 @@ std::unique_ptr<Graph> BatchMatMul2MulFusionPass::Replacement(const std::unique_
         }
         newShapeX2.push_back(1);
         newShapeX2.push_back(args.n);
-        mulInputX2 = CreateReshapeNode(replaceGraphBuilder, rX2, newShapeX2, inputDescX2, baseName + "_reshape_x2");
+        mulInputX2 = CreateReshapeNode(replaceGraphBuilder, rX2, newShapeX2, inputDescX2);
         mulInputDescX2.SetShape(ge::Shape(newShapeX2));
         mulInputDescX2.SetOriginShape(ge::Shape(newShapeX2));
     }
@@ -650,15 +613,10 @@ std::unique_ptr<Graph> BatchMatMul2MulFusionPass::Replacement(const std::unique_
         return nullptr;
     }
 
-    if (InferShape(result, subgraphInputs) != SUCCESS) {
-        OPS_LOG_E(kPassName, "InferShape failed.");
-        return nullptr;
-    }
-
     OPS_LOG_D(kPassName, "BatchMatMul to Mul fusion success.");
     return result;
 }
 
-REG_FUSION_PASS(BatchMatMul2MulFusionPass).Stage(CustomPassStage::kAfterInferShape);
+REG_FUSION_PASS(BatchMatMul2MulFusionPass).Stage(CustomPassStage::kCompatibleInherited);
 
 } // namespace ops
