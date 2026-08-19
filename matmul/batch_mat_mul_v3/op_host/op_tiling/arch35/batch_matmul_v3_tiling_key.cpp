@@ -15,11 +15,13 @@
 
 #include "../../../op_kernel/arch35/batch_mat_mul_v3_tiling_key.h"
 #include "batch_matmul_v3_tiling_key.h"
+#include "log/log.h"
 
 using namespace optiling::matmul_v3_advanced;
 
 uint64_t BatchMatMulV3TilingKey::GetTilingKey() const
 {
+    OP_LOGI("BatchMatMulV3TilingKey", "GetTilingKey in %s", __FILE__);
     return GET_TPL_TILING_KEY(static_cast<uint64_t>(apiLevel_), static_cast<uint64_t>(atrans_),
                               static_cast<uint64_t>(btrans_), static_cast<uint64_t>(batchModel_),
                               static_cast<uint64_t>(model_), static_cast<uint64_t>(fullLoad_),

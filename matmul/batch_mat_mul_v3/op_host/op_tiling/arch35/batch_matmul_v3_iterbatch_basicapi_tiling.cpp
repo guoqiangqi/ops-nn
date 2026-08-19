@@ -139,6 +139,7 @@ uint64_t BatchMatMulV3IterBatchBasicApiTiling::GetNumBlocks() const { return com
 
 ge::graphStatus BatchMatMulV3IterBatchBasicApiTiling::DoOpTiling()
 {
+    OP_LOGI(args_.opName, "DoOpTiling in %s", __FILE__);
     constexpr uint64_t mmadCount = 8UL;            // cube count which will cause issuequene
     constexpr uint64_t fullCopySize = 64 * 1024UL; // datasize moving once which can use full of bandwith
     if (mmadCount * (alignMValue_ * alignKValue_ + alignKValue_ * alignNValue_) * args_.aDtypeSize > fullCopySize) {

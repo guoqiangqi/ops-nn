@@ -72,6 +72,7 @@ bool BatchMatMulV3AswBL1FullLoadBasicTiling::IsCapable()
 
 ge::graphStatus BatchMatMulV3AswBL1FullLoadBasicTiling::DoOpTiling()
 {
+    OP_LOGI(args_.opName, "DoOpTiling in %s", __FILE__);
     MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
     MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     // 复用基础API B全载

@@ -26,6 +26,7 @@ MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3IterBatchTiling, DAV_351
 
 ge::graphStatus BatchMatMulV3IterBatchTiling::DoOpTiling()
 {
+    OP_LOGI(args_.opName, "DoOpTiling in %s", __FILE__);
     MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
     MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     runInfo_.singleCoreM = args_.mValue;
