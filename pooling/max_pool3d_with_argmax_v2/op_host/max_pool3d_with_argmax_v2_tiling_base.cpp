@@ -49,7 +49,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2BaseTiling::GetPlatformInfo()
         ubSize = compileInfoPtr->ubSize;
     } else {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
-        coreNum = ascendcPlatform.GetCoreNum(); 
+        coreNum = ascendcPlatform.GetCoreNum();
 
         uint64_t ubSizePlatform;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);

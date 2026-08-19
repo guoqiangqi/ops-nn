@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -12,114 +12,18 @@
 #define POOL_BIG_KERNEL_UTILS_H_
 
 #include "kernel_operator.h"
+#include "../adaptive_pool_common/arch35/adaptive_pool_big_kernel_utils.h"
 
 namespace PoolBigKernelUtils {
 using namespace AscendC;
+using AdaptivePoolOp::StoreOneValue;
+using AdaptivePoolOp::LoadOneValue;
+using AdaptivePoolOp::LoadXLocalToReg;
+using AdaptivePoolOp::CASTB4TOB2;
+using AdaptivePoolOp::CASTB2TOB4;
+using AdaptivePoolOp::CASTB4TOB8;
 
 constexpr int32_t FOUR = 4;
-
-constexpr MicroAPI::CastTrait castTraitB322B16 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::NO_SAT,
-                                                  MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
-
-constexpr MicroAPI::CastTrait castTraitB162B32 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
-                                                  MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-
-constexpr MicroAPI::CastTrait castTraitB322B64 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
-                                                  MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-
-template <typename T, typename U>
-__aicore__ inline void StoreOneElement(const __ubuf__ void* output, MicroAPI::RegTensor<U>& src,
-                                       MicroAPI::MaskReg& preg, uint32_t offset)
-{
-    if constexpr (IsSameType<T, half>::value) {
-        MicroAPI::RegTensor<half> xFp16;
-        MicroAPI::Cast<half, float, castTraitB322B16>(xFp16, src, preg);
-        MicroAPI::StoreAlign<half, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>((__ubuf__ half*)(output) + offset,
-                                                                                xFp16, preg);
-    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
-        MicroAPI::RegTensor<bfloat16_t> xBf16;
-        MicroAPI::Cast<bfloat16_t, float, castTraitB322B16>(xBf16, src, preg);
-        MicroAPI::StoreAlign<bfloat16_t, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>(
-            (__ubuf__ bfloat16_t*)(output) + offset, xBf16, preg);
-    } else if constexpr (sizeof(T) == FOUR) {
-        MicroAPI::StoreAlign<float, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
-            ((__ubuf__ float*)output) + offset, (MicroAPI::RegTensor<float>&)src, preg);
-    } else {
-        MicroAPI::UnalignRegForStore u0;
-        auto dstAddr = (__ubuf__ T*)(output) + offset;
-        MicroAPI::StoreUnAlign(dstAddr, src, u0, 1);
-        MicroAPI::StoreUnAlignPost(dstAddr, u0, 0);
-    }
-}
-
-template <typename T, typename U>
-__aicore__ inline void LoadOneElement(const __ubuf__ void* input, MicroAPI::RegTensor<U>& dst, MicroAPI::MaskReg& preg,
-                                      uint32_t offset)
-{
-    if constexpr (IsSameType<T, half>::value) {
-        MicroAPI::RegTensor<half> xFp16;
-        MicroAPI::LoadAlign<half, MicroAPI::LoadDist::DIST_BRC_B16>(xFp16, (__ubuf__ half*)(input) + offset);
-        MicroAPI::Cast<float, half, castTraitB162B32>(dst, xFp16, preg);
-    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
-        MicroAPI::RegTensor<bfloat16_t> xBf16;
-        MicroAPI::LoadAlign<bfloat16_t, MicroAPI::LoadDist::DIST_BRC_B16>(xBf16,
-                                                                          (__ubuf__ bfloat16_t*)(input) + offset);
-        MicroAPI::Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16, preg);
-    } else if constexpr (sizeof(T) == FOUR) {
-        MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_BRC_B32>(dst, ((__ubuf__ T*)(input)) + offset);
-    } else {
-        MicroAPI::UnalignRegForLoad u0;
-        auto srcAddr = (__ubuf__ T*)(input) + offset;
-        MicroAPI::LoadUnAlignPre(u0, srcAddr);
-        MicroAPI::LoadUnAlign(dst, u0, srcAddr, 1);
-    }
-}
-
-template <typename T>
-__aicore__ inline void LoadOneTensor(const __ubuf__ void* input, MicroAPI::RegTensor<float>& dst,
-                                     MicroAPI::MaskReg& preg, MicroAPI::AddrReg& offset)
-{
-    if constexpr (IsSameType<T, half>::value) {
-        MicroAPI::RegTensor<half> xFp16;
-        LoadAlign<half, MicroAPI::LoadDist::DIST_UNPACK_B16>(xFp16, (__ubuf__ half*)(input), offset);
-        Cast<float, half, castTraitB162B32>(dst, xFp16, preg);
-    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
-        MicroAPI::RegTensor<bfloat16_t> xBf16;
-        MicroAPI::LoadAlign<bfloat16_t, MicroAPI::LoadDist::DIST_UNPACK_B16>(xBf16, (__ubuf__ bfloat16_t*)(input),
-                                                                             offset);
-        MicroAPI::Cast<float, bfloat16_t, castTraitB162B32>(dst, xBf16, preg);
-    } else {
-        MicroAPI::LoadAlign(dst, (__ubuf__ float*)(input), offset);
-    }
-}
-
-template <typename T, bool SPLITKW>
-__aicore__ inline void CalcRealIndex(MicroAPI::RegTensor<T>& resIndex, MicroAPI::RegTensor<int32_t>& index,
-                                     int64_t curKw, int64_t inputW, int64_t offset)
-{
-    MicroAPI::MaskReg pregOneIndex = MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::VL1>();
-
-    MicroAPI::RegTensor<T> indexCast;
-    if constexpr (IsSameType<T, int64_t>::value) {
-        MicroAPI::Cast<int64_t, int32_t, castTraitB322B64>(indexCast, index, pregOneIndex);
-    } else {
-        MicroAPI::Move(indexCast, index, pregOneIndex);
-    }
-    if constexpr (SPLITKW) {
-        MicroAPI::Adds(resIndex, indexCast, static_cast<T>(offset), pregOneIndex);
-    } else {
-        MicroAPI::RegTensor<T> wLen;
-        MicroAPI::RegTensor<T> v0;
-        MicroAPI::RegTensor<T> v1;
-        MicroAPI::Duplicate(wLen, static_cast<T>(curKw), pregOneIndex);
-        MicroAPI::Div(v0, indexCast, wLen, pregOneIndex);
-        MicroAPI::Muls(resIndex, v0, inputW, pregOneIndex);
-        MicroAPI::Adds(resIndex, resIndex, static_cast<T>(offset), pregOneIndex);
-        MicroAPI::Mul(wLen, wLen, v0, pregOneIndex);
-        MicroAPI::Sub(v0, indexCast, wLen, pregOneIndex);
-        MicroAPI::Add(resIndex, resIndex, v0, pregOneIndex);
-    }
-}
 
 template <typename T>
 __aicore__ inline void DuplicateNegInfReg(MicroAPI::RegTensor<T>& negInfReg)
@@ -148,6 +52,34 @@ __aicore__ inline void DuplicateNegInf(const __ubuf__ void* dstAddr, uint32_t ca
     MicroAPI::StoreUnAlign(addr, v0, u0, calNum);
     MicroAPI::StoreUnAlignPost(addr, u0, 0);
     MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
+}
+
+template <typename T, bool SPLITKW>
+__aicore__ inline void CalcRealIndex(MicroAPI::RegTensor<T>& resIndex, MicroAPI::RegTensor<int32_t>& index,
+                                     int64_t curKw, int64_t inputW, int64_t offset)
+{
+    MicroAPI::MaskReg pregOneIndex = MicroAPI::CreateMask<int32_t, MicroAPI::MaskPattern::VL1>();
+
+    MicroAPI::RegTensor<T> indexCast;
+    if constexpr (IsSameType<T, int64_t>::value) {
+        MicroAPI::Cast<int64_t, int32_t, CASTB4TOB8>(indexCast, index, pregOneIndex);
+    } else {
+        MicroAPI::Move(indexCast, index, pregOneIndex);
+    }
+    if constexpr (SPLITKW) {
+        MicroAPI::Adds(resIndex, indexCast, static_cast<T>(offset), pregOneIndex);
+    } else {
+        MicroAPI::RegTensor<T> wLen;
+        MicroAPI::RegTensor<T> v0;
+        MicroAPI::RegTensor<T> v1;
+        MicroAPI::Duplicate(wLen, static_cast<T>(curKw), pregOneIndex);
+        MicroAPI::Div(v0, indexCast, wLen, pregOneIndex);
+        MicroAPI::Muls(resIndex, v0, inputW, pregOneIndex);
+        MicroAPI::Adds(resIndex, resIndex, static_cast<T>(offset), pregOneIndex);
+        MicroAPI::Mul(wLen, wLen, v0, pregOneIndex);
+        MicroAPI::Sub(v0, indexCast, wLen, pregOneIndex);
+        MicroAPI::Add(resIndex, resIndex, v0, pregOneIndex);
+    }
 }
 
 template <typename T>

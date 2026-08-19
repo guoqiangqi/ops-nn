@@ -26,10 +26,10 @@ using namespace AscendC;
 using MaxPoolGradNCHWTilingCommonData = MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
 using PoolBigKernelUtils::CalcRealIndex;
 using PoolBigKernelUtils::DuplicateNegInf;
-using PoolBigKernelUtils::LoadOneElement;
-using PoolBigKernelUtils::LoadOneTensor;
+using PoolBigKernelUtils::LoadXLocalToReg;
 using PoolBigKernelUtils::ReduceMaxWithIndex;
-using PoolBigKernelUtils::StoreOneElement;
+using PoolBigKernelUtils::StoreOneValue;
+using PoolBigKernelUtils::LoadOneValue;
 
 constexpr int32_t BK_BUFFER_NUM = 2;
 constexpr int32_t MERGE_BUF_ALIGN = 32;
@@ -317,11 +317,11 @@ private:
             MicroAPI::RegTensor<float> negInfVal;
             MicroAPI::Duplicate(negInfVal, negInf);
             MicroAPI::MaskReg pregOne = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::VL1>();
-            StoreOneElement<float, float>(maxValAddr, negInfVal, pregOne, 0);
+            StoreOneValue<float, float>(maxValAddr, negInfVal, pregOne, 0);
 
             MicroAPI::RegTensor<int32_t> initResIndex;
             MicroAPI::Duplicate(initResIndex, static_cast<int32_t>(initIndex));
-            StoreOneElement<int32_t, int32_t>(argmaxAddr, initResIndex, pregOne, bufferOffset);
+            StoreOneValue<int32_t, int32_t>(argmaxAddr, initResIndex, pregOne, bufferOffset);
         }
         PipeBarrier<PIPE_ALL>();
     }
@@ -369,7 +369,7 @@ private:
                 uint32_t maskNum = num;
                 MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<float>(maskNum);
                 MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T1>(i, repeatElm);
-                LoadOneTensor<T1>(xLocalAddr, vd0, p0, offset);
+                LoadXLocalToReg<T1>(xLocalAddr, vd0, p0, offset);
 
                 MicroAPI::Compare<float, CMPMODE::NE>(nanMaskReg, vd0, vd0, maskAll);
                 MicroAPI::Compare<float, CMPMODE::GT>(cmpMaskReg, vd0, res, maskAll);
@@ -388,10 +388,10 @@ private:
 
             if constexpr (MERGE) {
                 MicroAPI::RegTensor<int32_t> lastResIndex;
-                LoadOneElement<int32_t, int32_t>(argmaxAddr, lastResIndex, pregOne, bufferOffset);
+                LoadOneValue<int32_t, int32_t>(argmaxAddr, lastResIndex, pregOne, bufferOffset);
 
                 MicroAPI::RegTensor<float> lastRes;
-                LoadOneElement<float, float>(maxValAddr, lastRes, pregOne, 0);
+                LoadOneValue<float, float>(maxValAddr, lastRes, pregOne, 0);
 
                 MicroAPI::MaskReg curNanMaskReg;
                 MicroAPI::MaskReg selReg;
@@ -406,9 +406,9 @@ private:
                 MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_LOAD, MicroAPI::MemType::VEC_STORE>();
             }
 
-            StoreOneElement<int32_t, int32_t>(argmaxAddr, realResIndex, pregOne, bufferOffset);
+            StoreOneValue<int32_t, int32_t>(argmaxAddr, realResIndex, pregOne, bufferOffset);
             if constexpr (MERGE) {
-                StoreOneElement<float, float>(maxValAddr, res, pregOne, 0);
+                StoreOneValue<float, float>(maxValAddr, res, pregOne, 0);
             }
         }
 
