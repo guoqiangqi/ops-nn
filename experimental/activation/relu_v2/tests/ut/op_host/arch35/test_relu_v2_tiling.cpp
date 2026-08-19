@@ -17,7 +17,7 @@
 #include "platform/platform_infos_def.h"
 #include "ut_op_common.h"
 #include "ut_op_util.h"
-#include "activation/relu_v2/op_host/arch35/relu_v2_tiling_arch35.h"
+#include "../../../../op_host/arch35/relu_v2_tiling_arch35.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"

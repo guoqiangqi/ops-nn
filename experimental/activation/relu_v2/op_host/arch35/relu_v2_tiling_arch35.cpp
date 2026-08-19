@@ -19,7 +19,7 @@
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "register/tilingdata_base.h"
-#include "activation/relu_v2/op_kernel/arch35/relu_v2_dag.h"
+#include "../../op_kernel/arch35/relu_v2_dag.h"
 #include "atvoss/elewise/elewise_base_struct.h"
 
 namespace optiling {
