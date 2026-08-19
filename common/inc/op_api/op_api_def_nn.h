@@ -12,6 +12,7 @@
 #define OP_API_DEF_NN_H_
 
 namespace op {
+// 空pr
 constexpr size_t BN_MIN_SUPPORT_DIMS_NUMS = 2;
 constexpr size_t MAX_SUPPORT_DIMS_NUMS = 8;
 constexpr int8_t FP16FP32_KEEP_DTYPE = -1;
