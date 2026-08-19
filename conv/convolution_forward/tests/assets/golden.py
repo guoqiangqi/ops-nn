@@ -949,11 +949,17 @@ def torch_npu_quant_conv2d_golden(
     )
     if isinstance(result, np.ndarray):
         if result.dtype in (np.float32, np.float16):
-            result = torch.from_numpy(result.copy())
+            result = torch.from_numpy(np.ascontiguousarray(result.copy()))
+        elif result.dtype == np.int8:
+            result = torch.from_numpy(
+                np.ascontiguousarray(result.copy()).view(np.uint8).copy()
+            )
         else:
             result = torch.from_numpy(
-                np.ascontiguousarray(result).view(np.uint8).copy()
+                np.ascontiguousarray(result.copy()).view(np.uint8).copy()
             )
+    elif isinstance(result, torch.Tensor) and not result.is_contiguous():
+        result = result.contiguous()
     return result
 
 
