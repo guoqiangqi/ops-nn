@@ -80,7 +80,7 @@ TEST_F(ApplyCamePart3TilingTest, RowSplitFp16WithoutGlobalShape)
     EXPECT_EQ(tiling->splitFactor, 16);
     EXPECT_EQ(tiling->mergeFactor, 8);
     EXPECT_EQ(tiling->partialStride, 32);
-    EXPECT_EQ(tiling->ubFactor, 16128);
+    EXPECT_EQ(tiling->ubFactor, 12864);
     EXPECT_EQ(tiling->hasGlobalShape, 0);
     EXPECT_EQ(tiling->useFirstMoment, 0);
     ASSERT_EQ(info.workspaceSizes.size(), 1);
@@ -109,7 +109,7 @@ TEST_F(ApplyCamePart3TilingTest, SupportsAllMomentDtypes)
         ASSERT_TRUE(RunTiling(80, 1607, dtype, true, true, info));
         const auto* tiling = reinterpret_cast<const ApplyCamePart3TilingData*>(info.tilingData.get());
         EXPECT_EQ(tiling->splitMode, APPLY_CAME_PART3_SPLIT_COL);
-        EXPECT_EQ(tiling->ubFactor, dtype == ge::DT_FLOAT ? 12864 : 16128);
+        EXPECT_EQ(tiling->ubFactor, dtype == ge::DT_FLOAT ? 10688 : 12864);
     }
 }
 

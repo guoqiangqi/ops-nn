@@ -16,3 +16,14 @@ add_all_modules_sources(
     TILING_DIR arch35
     DISABLE_IN_OPP TRUE
 )
+
+# DISABLE_IN_OPP skips the arch35 tiling object in a scoped host-UT build. Keep
+# the registration in the test executable in both installed-OPP and UT modes.
+if(OP_HOST_UT AND TARGET ${OP_TILING_MODULE_NAME}_cases_obj)
+    if(TARGET ${OPHOST_NAME}_tiling_obj)
+        target_sources(${OP_TILING_MODULE_NAME}_static_lib PRIVATE $<TARGET_OBJECTS:${OPHOST_NAME}_tiling_obj>)
+    else()
+        target_sources(${OP_TILING_MODULE_NAME}_cases_obj PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/op_host/arch35/apply_came_part3_tiling.cpp)
+    endif()
+endif()

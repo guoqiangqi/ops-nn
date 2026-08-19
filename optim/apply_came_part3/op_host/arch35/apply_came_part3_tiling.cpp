@@ -306,7 +306,8 @@ static ge::graphStatus TilingForApplyCamePart3(gert::TilingContext* context)
     }
 
     const int64_t dtypeBytes = DtypeBytes(momentDtype);
-    const int64_t bytesPerElement = 3 * static_cast<int64_t>(sizeof(float)) + 2 * dtypeBytes;
+    // u + merge input + reduction sum + Kahan compensation are fp32; moment input/output use T.
+    const int64_t bytesPerElement = 4 * static_cast<int64_t>(sizeof(float)) + 2 * dtypeBytes;
     const int64_t maxUbElements = static_cast<int64_t>(ubSize - UB_RESERVED_BYTES) / bytesPerElement;
     const int64_t ubFactor = (maxUbElements / VECTOR_ELEMENTS_FP32) * VECTOR_ELEMENTS_FP32;
     if (ubFactor < VECTOR_ELEMENTS_FP32) {

@@ -77,20 +77,39 @@ __simd_vf__ inline void ZeroFp32Vf(__ubuf__ float* dst, uint32_t count, uint16_t
     }
 }
 
-__simd_vf__ inline void AddFp32Vf(__ubuf__ float* dst, __ubuf__ float* src, uint32_t count, uint16_t repeatTimes)
+__simd_vf__ inline void KahanAddFp32Vf(__ubuf__ float* sum, __ubuf__ float* compensation, __ubuf__ float* src,
+                                       uint32_t count, uint16_t repeatTimes)
 {
-    AscendC::Reg::RegTensor<float> dstReg;
+    AscendC::Reg::RegTensor<float> sumReg;
+    AscendC::Reg::RegTensor<float> compensationReg;
     AscendC::Reg::RegTensor<float> srcReg;
+    AscendC::Reg::RegTensor<float> correctedReg;
+    AscendC::Reg::RegTensor<float> nextSumReg;
+    AscendC::Reg::RegTensor<float> deltaReg;
+    AscendC::Reg::RegTensor<float> nextCompensationReg;
+    AscendC::Reg::RegTensor<float> zeroReg;
+    AscendC::Reg::MaskReg validCompensationMask;
     uint32_t remain = count;
     for (uint16_t i = 0; i < repeatTimes; ++i) {
         AscendC::Reg::MaskReg mask = AscendC::Reg::UpdateMask<float>(remain);
         const uint32_t offset = static_cast<uint32_t>(i) * VECTOR_ELEMENTS_FP32;
         __VEC_SCOPE__
         {
-            AscendC::Reg::LoadAlign(dstReg, dst + offset);
+            AscendC::Reg::LoadAlign(sumReg, sum + offset);
+            AscendC::Reg::LoadAlign(compensationReg, compensation + offset);
             AscendC::Reg::LoadAlign(srcReg, src + offset);
-            AscendC::Reg::Add(dstReg, dstReg, srcReg, mask);
-            AscendC::Reg::StoreAlign(dst + offset, dstReg, mask);
+            AscendC::Reg::Sub(correctedReg, srcReg, compensationReg, mask);
+            AscendC::Reg::Add(nextSumReg, sumReg, correctedReg, mask);
+            AscendC::Reg::Sub(deltaReg, nextSumReg, sumReg, mask);
+            AscendC::Reg::Sub(nextCompensationReg, deltaReg, correctedReg, mask);
+            // Kahan's (inf - inf) compensation is NaN. Clear only that compensation so
+            // an infinite running sum keeps the operator's original IEEE behavior.
+            AscendC::Reg::Duplicate(zeroReg, 0.0f, mask);
+            AscendC::Reg::Compare<float, AscendC::CMPMODE::EQ>(validCompensationMask, nextCompensationReg,
+                                                                nextCompensationReg, mask);
+            AscendC::Reg::Select(nextCompensationReg, nextCompensationReg, zeroReg, validCompensationMask);
+            AscendC::Reg::StoreAlign(compensation + offset, nextCompensationReg, mask);
+            AscendC::Reg::StoreAlign(sum + offset, nextSumReg, mask);
         }
     }
 }
@@ -161,7 +180,11 @@ __simd_vf__ inline void ComputeVf(__ubuf__ float* u, __ubuf__ T* moment, __ubuf_
                 AscendC::Reg::Muls(momentOutReg, momentReg, 1.0f, mask);
             }
 
-            AscendC::Reg::Sub(statReg, hatUReg, updatedMomentReg, mask);
+            // Algebraically, hatU - (beta1 * moment + (1 - beta1) * hatU)
+            // is beta1 * (hatU - moment). Forming the difference directly avoids
+            // two rounded weighted terms followed by cancellation in the reduction input.
+            AscendC::Reg::Sub(statReg, hatUReg, momentReg, mask);
+            AscendC::Reg::Muls(statReg, statReg, beta1, mask);
             AscendC::Reg::Mul(statReg, statReg, statReg, mask);
             AscendC::Reg::Adds(statReg, statReg, epsilon, mask);
             AscendC::Reg::Add(accumulatorReg, accumulatorReg, statReg, mask);
@@ -206,6 +229,7 @@ public:
         pipe_->InitBuffer(momentOutQueue_, 1, tiling_->ubFactor * static_cast<int64_t>(sizeof(T)));
         pipe_->InitBuffer(mergeInputQueue_, 1, tiling_->ubFactor * static_cast<int64_t>(sizeof(float)));
         pipe_->InitBuffer(accumulatorBuf_, tiling_->ubFactor * static_cast<int64_t>(sizeof(float)));
+        pipe_->InitBuffer(compensationBuf_, tiling_->ubFactor * static_cast<int64_t>(sizeof(float)));
         pipe_->InitBuffer(scalarBuf_, UB_BLOCK_BYTES);
         pipe_->InitBuffer(finalPartialBuf_, FINAL_PARTIAL_ELEMENTS * static_cast<int64_t>(sizeof(float)));
 
@@ -330,6 +354,13 @@ private:
                                 static_cast<uint32_t>(count), RepeatTimes(count));
     }
 
+    __aicore__ inline void ZeroCompensation(int64_t count)
+    {
+        LocalTensor<float> compensation = compensationBuf_.Get<float>();
+        asc_vf_call<ZeroFp32Vf>(reinterpret_cast<__ubuf__ float*>(compensation.GetPhyAddr()),
+                                static_cast<uint32_t>(count), RepeatTimes(count));
+    }
+
     __aicore__ inline void CopyIn(int64_t linearOffset, int64_t count, LocalTensor<float>& uLocal,
                                   LocalTensor<T>& momentLocal)
     {
@@ -431,9 +462,11 @@ private:
         mergeInputQueue_.EnQue(input);
         input = mergeInputQueue_.template DeQue<float>();
         LocalTensor<float> accumulator = accumulatorBuf_.Get<float>();
-        asc_vf_call<AddFp32Vf>(reinterpret_cast<__ubuf__ float*>(accumulator.GetPhyAddr()),
-                               reinterpret_cast<__ubuf__ float*>(input.GetPhyAddr()), static_cast<uint32_t>(count),
-                               RepeatTimes(count));
+        LocalTensor<float> compensation = compensationBuf_.Get<float>();
+        asc_vf_call<KahanAddFp32Vf>(reinterpret_cast<__ubuf__ float*>(accumulator.GetPhyAddr()),
+                                    reinterpret_cast<__ubuf__ float*>(compensation.GetPhyAddr()),
+                                    reinterpret_cast<__ubuf__ float*>(input.GetPhyAddr()),
+                                    static_cast<uint32_t>(count), RepeatTimes(count));
         mergeInputQueue_.FreeTensor(input);
     }
 
@@ -464,14 +497,22 @@ private:
     __aicore__ inline float MergePartialResults()
     {
         float coreTotal = 0.0f;
+        float coreCompensation = 0.0f;
         const int64_t mergeEnd = mergeStart_ + mergeCount_;
         for (int64_t axisOffset = mergeStart_; axisOffset < mergeEnd; axisOffset += tiling_->ubFactor) {
             const int64_t count = MinCount(mergeEnd, axisOffset, tiling_->ubFactor);
             ZeroAccumulator(count);
+            ZeroCompensation(count);
             for (int64_t producer = 0; producer < tiling_->usedCoreNum; ++producer) {
                 LoadAndMergePartial(producer, axisOffset, count);
             }
-            coreTotal += ReduceAccumulator(count);
+            const float corrected = ReduceAccumulator(count) - coreCompensation;
+            const float nextTotal = coreTotal + corrected;
+            coreCompensation = (nextTotal - coreTotal) - corrected;
+            if (coreCompensation != coreCompensation) {
+                coreCompensation = 0.0f;
+            }
+            coreTotal = nextTotal;
             CopyMergedOutput(axisOffset, count);
         }
         return coreTotal;
@@ -498,8 +539,15 @@ private:
                     DataCopyPadExtParams<float>{false, 0, 0, 0.0f});
         SyncPipe<HardEvent::MTE2_S>();
         float total = 0.0f;
+        float compensation = 0.0f;
         for (int64_t core = 0; core < tiling_->usedCoreNum; ++core) {
-            total += partials.GetValue(core * APPLY_CAME_PART3_WS_SLOT_ELEMENTS);
+            const float corrected = partials.GetValue(core * APPLY_CAME_PART3_WS_SLOT_ELEMENTS) - compensation;
+            const float nextTotal = total + corrected;
+            compensation = (nextTotal - total) - corrected;
+            if (compensation != compensation) {
+                compensation = 0.0f;
+            }
+            total = nextTotal;
         }
         LocalTensor<float> scalar = scalarBuf_.Get<float>();
         scalar.SetValue(0, total);
@@ -537,6 +585,7 @@ private:
     TQue<QuePosition::VECOUT, 1> momentOutQueue_;
     TQue<QuePosition::VECIN, 1> mergeInputQueue_;
     TBuf<QuePosition::VECCALC> accumulatorBuf_;
+    TBuf<QuePosition::VECCALC> compensationBuf_;
     TBuf<QuePosition::VECCALC> scalarBuf_;
     TBuf<QuePosition::VECCALC> finalPartialBuf_;
 };
