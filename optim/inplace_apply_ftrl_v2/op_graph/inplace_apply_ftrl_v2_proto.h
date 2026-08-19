@@ -22,8 +22,8 @@
  * 兼容 TensorFlow raw_ops.ApplyFtrlV2，原地更新版本
  */
 
-#ifndef INPLACE_APPLY_FTRL_V2_PROTO_H
-#define INPLACE_APPLY_FTRL_V2_PROTO_H
+#ifndef OPS_OP_PROTO_INC_INPLACE_APPLY_FTRL_V2_H_
+#define OPS_OP_PROTO_INC_INPLACE_APPLY_FTRL_V2_H_
 
 #include "graph/operator_reg.h"
 
@@ -60,6 +60,9 @@ namespace ge {
  *@par Third-party framework compatibility
  * Compatible with TensorFlow raw_ops.ApplyFtrlV2.
  */
+#ifndef OPS_PROTO_DEF_INPLACEAPPLYFTRLV2
+#define OPS_PROTO_DEF_INPLACEAPPLYFTRLV2
+
 REG_OP(InplaceApplyFtrlV2)
     .INPUT(var, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
     .INPUT(accum, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
@@ -76,6 +79,9 @@ REG_OP(InplaceApplyFtrlV2)
     .ATTR(multiply_linear_by_lr, Bool, false)
     .ATTR(use_locking, Bool, false)
     .OP_END_FACTORY_REG(InplaceApplyFtrlV2)
-} // namespace ge
 
 #endif
+
+} // namespace ge
+
+#endif // OPS_OP_PROTO_INC_INPLACE_APPLY_FTRL_V2_H_
