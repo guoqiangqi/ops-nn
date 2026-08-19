@@ -3,6 +3,24 @@
 import numpy as np
 import torch
 
+try:
+    from ml_dtypes import bfloat16 as ml_bfloat16
+except ImportError:
+    ml_bfloat16 = None
+
+
+def _to_numpy(tensor):
+    if tensor.dtype == torch.bfloat16 and ml_bfloat16 is not None:
+        return tensor.view(torch.int16).numpy().view(ml_bfloat16)
+    return tensor.numpy()
+
+
+def _from_numpy(arr):
+    if ml_bfloat16 is not None and arr.dtype == ml_bfloat16:
+        return torch.from_numpy(arr.view(np.int16)).view(torch.bfloat16)
+    return torch.from_numpy(arr)
+
+
 __spec__ = {"fused_linear_online_max_sum": "FusedLinearOnlineMaxSumKernelSpec"}
 
 
@@ -10,10 +28,10 @@ class FusedLinearOnlineMaxSumKernelSpec:
     @staticmethod
     def golden(input, weight, target, vocab_start_index=0, vocab_end_index=0,
                vocab_parallel_logits_out_flag=False, **kwargs):
-        input_t = torch.from_numpy(input)
-        weight_t = torch.from_numpy(weight)
-        target_t = torch.from_numpy(target)
-        vpl = torch.matmul(input_t.to(torch.float64), weight_t.t().to(torch.float64)).to(torch.float32)
+        input_t = _from_numpy(input)
+        weight_t = _from_numpy(weight)
+        target_t = _from_numpy(target)
+        vpl = torch.matmul(input_t.to(torch.float32), weight_t.t().to(torch.float32))
         logits_max_local = torch.max(vpl, dim=-1)[0]
         logits_sub = vpl - logits_max_local.unsqueeze(dim=-1)
         target_mask = (target_t < vocab_start_index) | (target_t >= vocab_end_index)
@@ -46,9 +64,9 @@ class FusedLinearOnlineMaxSumKernelSpec:
             masked_target.numpy(),
         ]
         if vocab_parallel_logits_out_flag:
-            results.append(vpl.to(input_t.dtype).numpy())
+            results.append(_to_numpy(vpl.to(input_t.dtype)))
         else:
-            results.append(None)
+            results.append(np.array([], dtype=np.float32))
         return results
 
     tolerance = {
