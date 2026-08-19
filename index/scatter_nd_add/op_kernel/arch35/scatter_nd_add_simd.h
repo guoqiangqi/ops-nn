@@ -87,7 +87,7 @@ __aicore__ inline void ScatterNdAddSimd<T, U, CAST_T, castType>::ProcessSplitAft
         int64_t rowDataLen = (rowIdx == rowLoopNum - 1) ? rowTailDataLen : rowMainDataLen;
         this->CopyIndiceInSplitAfter(rowIdx, rowDataLen);
         LocalTensor<U> outOfstLocal = this->outOfstBuf_.template Get<U>();
-        if (this->maxScore_ > SORT_HIST_THRESHOLD) {
+        if (this->maxScore_ > SORT_HIST_THRESHOLD && tilingData_.isSort == 1) {
             this->SortIndices(outOfstLocal, rowDataLen);
             for (int64_t colIdx = 0; colIdx < colLoopNum; colIdx++) {
                 int64_t colDataLen = (colIdx == colLoopNum - 1) ? colTailDataLen : colMainDataLen;
