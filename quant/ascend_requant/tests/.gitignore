@@ -1,0 +1,8 @@
+build/
+__pycache__/
+kernel_meta/
+*.log
+result*.csv
+*_result.csv
+smoke_debug.log
+*_failures.md
