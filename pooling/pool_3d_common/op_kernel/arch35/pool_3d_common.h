@@ -20,6 +20,11 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 
+// 兼容补丁：该仓库的 pool_3d_common 上游代码使用 Reg::ReduceType（SUM/MAX/MIN），
+// 该符号为 AscendC::MicroAPI 命名空间的别名，本环境安装的 CANN 头尚未导出 Reg，
+// 故在此补齐（目标新版 CANN 中 Reg 已存在，无需此补丁）。
+namespace Reg = AscendC::MicroAPI;
+
 namespace Pool3D {
 using namespace AscendC;
 
