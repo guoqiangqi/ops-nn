@@ -188,7 +188,8 @@ aclnnStatus aclnnFusedMatmul(
         <td>fusedOpType</td>
         <td>输入</td>
         <td>表示指定Matmul算子支持的融合模式，对应公式中的OP。</td>
-        <td><li>融合模式取值必须是""（表示不做融合）、"16cast32"、"add"、"mul"、"gelu_erf"、"gelu_tanh"、"relu"中的一种。</li></td>
+        <td><li>融合模式取值必须是""（表示不做融合）、"16cast32"、"add"、"mul"、"gelu_erf"、"gelu_tanh"、"relu"中的一种。</li>
+        <li>"scale_add"是算子内部使用的融合模式，不支持用户直接传入。当支持alpha和beta的接口传入"add"，且alpha或beta不为1时，算子内部会使用"scale_add"，因此运行日志中可能出现该取值。</li></td>
         <td>STRING</td>
         <td>-</td>
         <td>-</td>

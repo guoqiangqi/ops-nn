@@ -72,10 +72,10 @@ bool FusedMatMulWithScaleAddBatchAswBasicTiling::CheckTensorContract() const
         return false;
     }
 
-    const int64_t batch = x1.GetDim(0);
-    const int64_t m = x1.GetDim(1);
-    const int64_t k = x1.GetDim(2);
-    const int64_t n = x2.GetDim(2);
+    const int64_t batch = x1.GetDim(0); // 0: batch dimension of [B, M, K]
+    const int64_t m = x1.GetDim(1);     // 1: M dimension of [B, M, K]
+    const int64_t k = x1.GetDim(2);     // 2: K dimension of [B, M, K]
+    const int64_t n = x2.GetDim(2);     // 2: N dimension of [B, K, N]
     return batch > 0 && m > 0 && n > 0 && k > 0 && x2.GetDim(0) == batch && x2.GetDim(1) == k &&
            x3.GetDim(0) == batch && x3.GetDim(1) == m && x3.GetDim(2) == n && y.GetDim(0) == batch &&
            y.GetDim(1) == m && y.GetDim(2) == n;

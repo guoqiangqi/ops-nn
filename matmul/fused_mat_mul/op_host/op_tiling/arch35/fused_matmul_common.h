@@ -83,8 +83,6 @@ inline bool IsQuantOpType(const std::string& opType) { return opType == "quant" 
 
 inline bool IsAddMulOpType(const std::string& opType) { return opType == "add" || opType == "mul"; }
 
-inline bool IsScaleAddOpType(const std::string& opType) { return opType == "scale_add"; }
-
 inline bool IsGeluOpType(const std::string& opType) { return opType == "gelu_erf" || opType == "gelu_tanh"; }
 
 inline bool IsBatchBroadcast(const gert::Shape& aShape, const gert::Shape& bShape)
