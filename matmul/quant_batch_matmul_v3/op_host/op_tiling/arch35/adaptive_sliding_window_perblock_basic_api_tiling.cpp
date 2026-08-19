@@ -136,6 +136,12 @@ bool AdaptiveSlidingWindowPerblockBasicAPITiling::CalL1Tiling()
         return false;
     }
     const L1TilingData& l1TilingData = l1Calculator.GetOutput();
+    OP_TILING_CHECK(
+        inputParams_.isPerBlock && l1TilingData.stepKa_ % l1TilingData.stepKb_ != 0UL &&
+            l1TilingData.stepKb_ % l1TilingData.stepKa_ != 0UL,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid perblock stepK relation: stepKa(%lu), stepKb(%lu).",
+                              l1TilingData.stepKa_, l1TilingData.stepKb_),
+        return false);
     basicTiling_.depthA1 = static_cast<uint32_t>(l1TilingData.depthKa_);
     basicTiling_.depthB1 = static_cast<uint32_t>(l1TilingData.depthKb_);
     basicTiling_.stepKa = static_cast<uint32_t>(l1TilingData.stepKa_);
