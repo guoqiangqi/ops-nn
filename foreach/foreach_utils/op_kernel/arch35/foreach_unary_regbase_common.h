@@ -21,7 +21,6 @@
 namespace ForeachUnaryRegbase {
 using namespace AscendC;
 
-#ifdef __CCE_AICORE__
 constexpr static Reg::CastTrait UNARY_CAST_TO_FLOAT = {
     Reg::RegLayout::ZERO,
     Reg::SatMode::UNKNOWN,
@@ -82,7 +81,6 @@ __simd_vf__ inline void UnaryNativeVF(__ubuf__ T* inputAddr, __ubuf__ T* outputA
         }
     }
 }
-#endif
 
 /**
  * Compute policy used by FlatUnaryKernel.
@@ -96,7 +94,6 @@ struct UnaryRegComputePolicy {
 
     __aicore__ static inline void Run(LocalTensor<T> input, LocalTensor<T> output, uint32_t dataCount)
     {
-#ifdef __CCE_AICORE__
         __ubuf__ T* inputAddr = reinterpret_cast<__ubuf__ T*>(input.GetPhyAddr());
         __ubuf__ T* outputAddr = reinterpret_cast<__ubuf__ T*>(output.GetPhyAddr());
 
@@ -107,11 +104,6 @@ struct UnaryRegComputePolicy {
         } else {
             asc_vf_call<UnaryNativeVF<T, Operation>>(inputAddr, outputAddr, dataCount);
         }
-#else
-        (void)input;
-        (void)output;
-        (void)dataCount;
-#endif
     }
 };
 

@@ -19,9 +19,12 @@ extern "C" __global__ __aicore__ void foreach_addcdiv_scalar(GM_ADDR x1, GM_ADDR
     REGISTER_TILING_DEFAULT(ForeachFlatTilingData);
     GET_TILING_DATA_WITH_STRUCT(ForeachFlatTilingData, tilingDataIn, tiling);
 
+    (void)workspace;
+
     TPipe pipe;
     ForeachAddcdivScalarRegbase<DTYPE_X1, DTYPE_SCALAR, ForeachFlatTilingData> op;
-    op.Init(x1, x2, x3, scalar, y, workspace, &tilingDataIn, &pipe);
-    op.Process();
+    op.Init(&tilingDataIn, &pipe);
+    op.InitScalar(scalar);
+    op.Process(x1, x2, x3, y);
     pipe.Destroy();
 }

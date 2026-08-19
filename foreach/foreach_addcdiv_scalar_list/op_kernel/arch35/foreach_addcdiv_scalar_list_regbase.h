@@ -9,19 +9,18 @@
  */
 
 /*!
- * \file foreach_addcdiv_scalar_list_regbase.h
- * \brief RegBase kernel for ForeachAddcdivScalarList on Ascend950.
+ * \file foreach_addcdiv_scalar_regbase.h
+ * \brief Register-only compute policy for ForeachAddcdivScalarList on Ascend950.
  */
 
-#ifndef FOREACH_ADDCDIV_SCALAR_LIST_REGBASE_H
-#define FOREACH_ADDCDIV_SCALAR_LIST_REGBASE_H
+#ifndef FOREACH_ADDCDIV_SCALAR_REGBASE_H
+#define FOREACH_ADDCDIV_SCALAR_REGBASE_H
 
-#include "../../foreach_utils/arch35/flat/foreach_regbase_ternary_scalar_list.h"
+#include "../../foreach_utils/arch35/foreach_flat_flow_regbase.h"
 
 namespace ForeachAddcdivScalarList {
 using namespace AscendC;
 
-#ifdef __CCE_AICORE__
 constexpr static Reg::CastTrait ADDC_CAST_STORAGE_TO_FLOAT = {
     Reg::RegLayout::ZERO,
     Reg::SatMode::UNKNOWN,
@@ -35,7 +34,6 @@ constexpr static Reg::CastTrait ADDC_CAST_FLOAT_TO_STORAGE = {
     Reg::MaskMergeMode::ZEROING,
     RoundMode::CAST_RINT,
 };
-#endif
 
 template <typename ScalarT>
 __simd_callee__ inline float AddcdivScalarToFloat(ScalarT value)
@@ -49,10 +47,33 @@ __simd_callee__ inline float AddcdivScalarToFloat(ScalarT value)
     }
 }
 
-template <typename T, typename ScalarT>
-struct AddcdivCompute;
+// x1 = x1 + scalar * (x2 / x3)
+template <typename CalcT, typename ScalarT>
+__simd_callee__ inline void AddcdivApply(Reg::RegTensor<CalcT, Reg::RegTraitNumOne>& x1Reg,
+                                         Reg::RegTensor<CalcT, Reg::RegTraitNumOne>& x2Reg,
+                                         Reg::RegTensor<CalcT, Reg::RegTraitNumOne>& x3Reg, ScalarT scalarValue,
+                                         Reg::MaskReg& mask)
+{
+    CalcT scalar;
+    if constexpr (IsSameType<CalcT, float>::value) {
+        scalar = AddcdivScalarToFloat(scalarValue);
+    } else {
+        scalar = static_cast<CalcT>(scalarValue);
+    }
 
-#ifdef __CCE_AICORE__
+    Reg::RegTensor<CalcT, Reg::RegTraitNumOne> productReg;
+    Reg::Div(productReg, x2Reg, x3Reg, mask);
+
+    if constexpr (IsSameType<CalcT, int32_t>::value) {
+        Reg::RegTensor<int32_t, Reg::RegTraitNumOne> scalarReg;
+        Reg::Duplicate(scalarReg, scalar, mask);
+        Reg::Mul(productReg, productReg, scalarReg, mask);
+        Reg::Add(x1Reg, x1Reg, productReg, mask);
+    } else {
+        Reg::Axpy(x1Reg, productReg, scalar, mask);
+    }
+}
+
 template <typename T, typename ScalarT>
 __simd_vf__ inline void AddcdivPromoteVF(__ubuf__ T* x1Addr, __ubuf__ T* x2Addr, __ubuf__ T* x3Addr,
                                          __ubuf__ T* outputAddr, ScalarT scalarValue, uint32_t dataCount)
@@ -76,7 +97,7 @@ __simd_vf__ inline void AddcdivPromoteVF(__ubuf__ T* x1Addr, __ubuf__ T* x2Addr,
         Reg::Cast<float, T, ADDC_CAST_STORAGE_TO_FLOAT>(x1Float, x1Storage, mask);
         Reg::Cast<float, T, ADDC_CAST_STORAGE_TO_FLOAT>(x2Float, x2Storage, mask);
         Reg::Cast<float, T, ADDC_CAST_STORAGE_TO_FLOAT>(x3Float, x3Storage, mask);
-        AddcdivCompute<T, ScalarT>::template Apply<float>(x1Float, x2Float, x3Float, scalarValue, mask);
+        AddcdivApply<float>(x1Float, x2Float, x3Float, scalarValue, mask);
         Reg::Cast<T, float, ADDC_CAST_FLOAT_TO_STORAGE>(outputStorage, x1Float, mask);
         Reg::StoreAlign<T, Reg::StoreDist::DIST_PACK_B32>(outputAddr + repeatIdx * VL, outputStorage, mask);
     }
@@ -98,95 +119,32 @@ __simd_vf__ inline void AddcdivNativeVF(__ubuf__ T* x1Addr, __ubuf__ T* x2Addr, 
         Reg::LoadAlign<T, Reg::LoadDist::DIST_NORM>(x1Reg, x1Addr + repeatIdx * VL);
         Reg::LoadAlign<T, Reg::LoadDist::DIST_NORM>(x2Reg, x2Addr + repeatIdx * VL);
         Reg::LoadAlign<T, Reg::LoadDist::DIST_NORM>(x3Reg, x3Addr + repeatIdx * VL);
-        AddcdivCompute<T, ScalarT>::template Apply<T>(x1Reg, x2Reg, x3Reg, scalarValue, mask);
+        AddcdivApply<T>(x1Reg, x2Reg, x3Reg, scalarValue, mask);
         Reg::StoreAlign<T, Reg::StoreDist::DIST_NORM_B32>(outputAddr + repeatIdx * VL, x1Reg, mask);
     }
 }
-#endif
 
 template <typename T, typename ScalarT>
-struct AddcdivCompute {
-#ifdef __CCE_AICORE__
-    template <typename CalcT>
-    __simd_callee__ static inline void Apply(Reg::RegTensor<CalcT, Reg::RegTraitNumOne>& x1Reg,
-                                             Reg::RegTensor<CalcT, Reg::RegTraitNumOne>& x2Reg,
-                                             Reg::RegTensor<CalcT, Reg::RegTraitNumOne>& x3Reg, ScalarT scalarValue,
-                                             Reg::MaskReg& mask)
+struct AddcdivScalarListPolicy {
+    static constexpr bool kUsesExtraUb = false;
+
+    __aicore__ static inline void Run(LocalTensor<T>* inputs, LocalTensor<T> output, ScalarT scalar, uint32_t dataCount)
     {
-        CalcT scalar;
-        if constexpr (IsSameType<CalcT, float>::value) {
-            scalar = AddcdivScalarToFloat(scalarValue);
-        } else {
-            scalar = static_cast<CalcT>(scalarValue);
-        }
-
-        Reg::RegTensor<CalcT, Reg::RegTraitNumOne> productReg;
-        Reg::Div(productReg, x2Reg, x3Reg, mask);
-
-        if constexpr (IsSameType<CalcT, int32_t>::value) {
-            Reg::RegTensor<int32_t, Reg::RegTraitNumOne> scalarReg;
-            Reg::Duplicate(scalarReg, scalar, mask);
-            Reg::Mul(productReg, productReg, scalarReg, mask);
-            Reg::Add(x1Reg, x1Reg, productReg, mask);
-        } else {
-            Reg::Axpy(x1Reg, productReg, scalar, mask);
-        }
-    }
-#endif
-
-    __aicore__ static inline void Run(LocalTensor<T> x1, LocalTensor<T> x2, LocalTensor<T> x3, LocalTensor<T> output,
-                                      ScalarT scalarValue, int64_t dataCount)
-    {
-#ifdef __CCE_AICORE__
-        __ubuf__ T* x1Addr = reinterpret_cast<__ubuf__ T*>(x1.GetPhyAddr());
-        __ubuf__ T* x2Addr = reinterpret_cast<__ubuf__ T*>(x2.GetPhyAddr());
-        __ubuf__ T* x3Addr = reinterpret_cast<__ubuf__ T*>(x3.GetPhyAddr());
+        __ubuf__ T* x1Addr = reinterpret_cast<__ubuf__ T*>(inputs[0].GetPhyAddr());
+        __ubuf__ T* x2Addr = reinterpret_cast<__ubuf__ T*>(inputs[1].GetPhyAddr());
+        __ubuf__ T* x3Addr = reinterpret_cast<__ubuf__ T*>(inputs[2].GetPhyAddr());
         __ubuf__ T* outputAddr = reinterpret_cast<__ubuf__ T*>(output.GetPhyAddr());
-
         if constexpr (IsSameType<T, half>::value || IsSameType<T, bfloat16_t>::value) {
-            asc_vf_call<AddcdivPromoteVF<T, ScalarT>>(x1Addr, x2Addr, x3Addr, outputAddr, scalarValue,
-                                                      static_cast<uint32_t>(dataCount));
+            asc_vf_call<AddcdivPromoteVF<T, ScalarT>>(x1Addr, x2Addr, x3Addr, outputAddr, scalar, dataCount);
         } else {
-            asc_vf_call<AddcdivNativeVF<T, ScalarT>>(x1Addr, x2Addr, x3Addr, outputAddr, scalarValue,
-                                                     static_cast<uint32_t>(dataCount));
+            asc_vf_call<AddcdivNativeVF<T, ScalarT>>(x1Addr, x2Addr, x3Addr, outputAddr, scalar, dataCount);
         }
-#else
-        (void)x1;
-        (void)x2;
-        (void)x3;
-        (void)output;
-        (void)scalarValue;
-        (void)dataCount;
-#endif
     }
 };
 
 template <typename T, typename ScalarT, typename Tiling>
-class ForeachAddcdivScalarListRegbase
-    : public ForeachRegbaseTernaryScalarList<T, Tiling, ForeachAddcdivScalarListRegbase<T, ScalarT, Tiling>> {
-public:
-    using Self = ForeachAddcdivScalarListRegbase<T, ScalarT, Tiling>;
-    using Base = ForeachRegbaseTernaryScalarList<T, Tiling, Self>;
-    using Base::Process;
-
-    __aicore__ inline ForeachAddcdivScalarListRegbase() : Base(*this) {}
-
-    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR x3, GM_ADDR scalars, GM_ADDR output, GM_ADDR workspace,
-                                const Tiling* tilingData, TPipe* pipe)
-    {
-        Base::Init(x1, x2, x3, output, workspace, tilingData, pipe);
-        scalarPtr_ = reinterpret_cast<__gm__ ScalarT*>(scalars);
-    }
-
-    __aicore__ inline void Compute(LocalTensor<T> x1, LocalTensor<T> x2, LocalTensor<T> x3, LocalTensor<T> output,
-                                   int64_t tensorIndex, int64_t dataCount)
-    {
-        AddcdivCompute<T, ScalarT>::Run(x1, x2, x3, output, scalarPtr_[tensorIndex], dataCount);
-    }
-
-private:
-    __gm__ ScalarT* scalarPtr_ = nullptr;
-};
+using ForeachAddcdivScalarListRegbase = ForeachFlatRegbase::FlatFlowKernel<T, ScalarT, Tiling, 3,
+                                                                           AddcdivScalarListPolicy<T, ScalarT>>;
 } // namespace ForeachAddcdivScalarList
 
-#endif // FOREACH_ADDCDIV_SCALAR_LIST_REGBASE_H
+#endif // FOREACH_ADDCDIV_SCALAR_REGBASE_H

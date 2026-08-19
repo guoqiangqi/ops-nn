@@ -19,9 +19,11 @@ extern "C" __global__ __aicore__ void foreach_minimum_list(GM_ADDR x1, GM_ADDR x
     REGISTER_TILING_DEFAULT(ForeachFlatTilingData);
     GET_TILING_DATA_WITH_STRUCT(ForeachFlatTilingData, tilingDataIn, tiling);
 
+    (void)workspace;
+
     TPipe pipe;
     ForeachMinimumListRegbase<DTYPE_X1, ForeachFlatTilingData> op;
-    op.Init(x1, x2, y, workspace, &tilingDataIn, &pipe);
-    op.Process();
+    op.Init(&tilingDataIn, &pipe);
+    op.Process(x1, x2, y);
     pipe.Destroy();
 }

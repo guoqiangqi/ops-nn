@@ -19,9 +19,12 @@ extern "C" __global__ __aicore__ void foreach_maximum_scalar_list(GM_ADDR x, GM_
     REGISTER_TILING_DEFAULT(ForeachFlatTilingData);
     GET_TILING_DATA_WITH_STRUCT(ForeachFlatTilingData, tilingDataIn, tiling);
 
+    (void)workspace;
+
     TPipe pipe;
     ForeachMaximumScalarListRegbase<DTYPE_X, DTYPE_SCALARS, ForeachFlatTilingData> op;
-    op.Init(x, scalars, y, workspace, &tilingDataIn, &pipe);
-    op.Process();
+    op.Init(&tilingDataIn, &pipe);
+    op.InitScalars(scalars);
+    op.Process(x, y);
     pipe.Destroy();
 }

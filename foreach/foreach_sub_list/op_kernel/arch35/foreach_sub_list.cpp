@@ -19,9 +19,12 @@ extern "C" __global__ __aicore__ void foreach_sub_list(GM_ADDR x1, GM_ADDR x2, G
     REGISTER_TILING_DEFAULT(ForeachFlatTilingData);
     GET_TILING_DATA_WITH_STRUCT(ForeachFlatTilingData, tilingDataIn, tiling);
 
+    (void)workspace;
+
     TPipe pipe;
     ForeachSubListRegbase<DTYPE_X1, DTYPE_ALPHA, ForeachFlatTilingData> op;
-    op.Init(x1, x2, alpha, y, workspace, &tilingDataIn, &pipe);
-    op.Process();
+    op.Init(&tilingDataIn, &pipe);
+    op.InitScalar(alpha);
+    op.Process(x1, x2, y);
     pipe.Destroy();
 }
