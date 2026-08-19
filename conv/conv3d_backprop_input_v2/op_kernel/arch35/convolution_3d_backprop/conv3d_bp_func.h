@@ -29,7 +29,6 @@ DECLARE_CHECK_IMPL(SetScale);
 DECLARE_CHECK_IMPL(SetSingleShape);
 DECLARE_CHECK_IMPL(SetStartIdx);
 DECLARE_CHECK_IMPL(SetBatchCoreIdx);
-DECLARE_CHECK_IMPL(FreeBiasTensor);
 DECLARE_CHECK_SYNC_IMPL(Iterate);
 DECLARE_CHECK_SYNC_IMPL(IterateAll);
 DECLARE_CHECK_SYNC_IMPL(GetTensorC);
@@ -845,12 +844,6 @@ struct Init {
         // kernel拆分、切Dk、C04场景，Init()先空下一个CrossCoreSetFlag()来保证End()里下的CrossCoreWaitFlag()可以成对
         CrossCoreSetHeadForMix<Intf>(self);
     }
-};
-
-template <class Intf>
-struct FreeBiasTensor {
-    DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
-    static __aicore__ inline void call(Intf* self) {}
 };
 
 template <class Intf>
