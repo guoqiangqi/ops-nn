@@ -18,7 +18,7 @@
 
 #include "conv3d_bp_config_base.h"
 #include "conv3d_bp_func.h"
-#include "conv3d_bp_util.h"
+#include "conv3d_bp_util_arch35.h"
 #include "kernel_tiling/kernel_tiling.h"
 
 namespace Convolution3DBackprop {

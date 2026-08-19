@@ -18,7 +18,7 @@
 
 #include "../convolution_3d_backprop/conv3d_bp_func.h"
 #include "../convolution_3d_backprop/conv3d_bp_impl_base.h"
-#include "../convolution_3d_backprop/conv3d_bp_util.h"
+#include "../convolution_3d_backprop/conv3d_bp_util_arch35.h"
 #include "conv3d_bp_input_config.h"
 #include "kernel_common.h"
 
