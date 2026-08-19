@@ -166,7 +166,11 @@ __aicore__ inline void InitZeroValue(Intf* self, const LocalTensor<SrcType>& buf
 template <class Intf>
 __aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1Tbuf(Intf* self, const uint64_t kIdx)
 {
-    bool flag = (self->ctx.tiling_->bl1Pbuffer > 1) ? self->ctx.b1PingPongFlag_ : true;
+    // enlarge/c04路径(AIV侧)用kIdx计算bufIdx, 不依赖ctx.b1PingPongFlag_(避免AIV/AIC竞争)
+    bool flag = true;
+    if (self->ctx.tiling_->bl1Pbuffer > 1) {
+        flag = (1 + kIdx / self->ctx.tiling_->stepKb) & 1;
+    }
     return GetB1TbufByFlag<Intf>(self, flag);
 }
 

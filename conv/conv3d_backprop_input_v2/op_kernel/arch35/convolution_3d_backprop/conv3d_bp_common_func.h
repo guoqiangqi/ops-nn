@@ -114,11 +114,15 @@ static __aicore__ inline void ComputeL1BPreLoad(Intf* self, uint64_t kIdx, int64
     if (self->ctx.tiling_->bl1Pbuffer <= 1) {
         return;
     }
-    // Preload 加载下一周期的 buffer，临时翻转 flag
-    self->ctx.b1PingPongFlag_ = !self->ctx.b1PingPongFlag_;
+    // Preload 加载下一周期的 buffer，临时翻转 flag（仅AIC侧，避免AIV/AIC数据竞争）
+    if ASCEND_IS_AIC_SCALAR {
+        self->ctx.b1PingPongFlag_ = !self->ctx.b1PingPongFlag_;
+    }
     Convolution3DBackpropFunc::LoadToB1<Intf, typename Intf::SrcBT, ksCoutFullLoad>(self, self->ctx.curStepKb_ + kIdx,
                                                                                     curKdIdx, l0bKIdx == 0);
-    self->ctx.b1PingPongFlag_ = !self->ctx.b1PingPongFlag_;
+    if ASCEND_IS_AIC_SCALAR {
+        self->ctx.b1PingPongFlag_ = !self->ctx.b1PingPongFlag_;
+    }
 }
 
 template <class Intf>
@@ -296,10 +300,9 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
             CalcParamsMmad<Intf>(self, kIdx, isFirstDk);
             MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
             SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
-
             l0PingPongFlag ^= enableL0PingPong;
+            CalcL0KIdx(l0aKIdx, l0bKIdx, curStepKa, curStepKb, self->ctx.a1PingPongFlag_, self->ctx.b1PingPongFlag_);
         }
-        CalcL0KIdx(l0aKIdx, l0bKIdx, curStepKa, curStepKb, self->ctx.a1PingPongFlag_, self->ctx.b1PingPongFlag_);
     }
 }
 
