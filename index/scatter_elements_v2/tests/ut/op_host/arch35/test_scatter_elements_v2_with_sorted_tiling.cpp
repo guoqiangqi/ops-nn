@@ -1,0 +1,309 @@
+/**
+ * This program is free software, you can redistribute it and/or modify.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This file is a part of the CANN Open Software.
+ * Licensed under CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, INCLUDING
+ * BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See LICENSE in the root of
+ * the software repository for the full text of the License.
+ */
+
+/*!
+ * \file test_scatter_elements_v2_with_sorted_tiling.cpp
+ * \brief
+ *        WithSorted（确定性 add 方案A）tiling 的单测：验证 2xxxxxx tilingKey 前缀提升、
+ *        方案A（索引总数切核）触发条件、shapeMode / keySize / countMode / workspace 布局。
+ *        通过 gert::OpImplRegistry 驱动完整 TilingRegistry -> ScatterElementsV2AscTiling 链路，
+ *        平台信息对齐 Ascend950（Short_SoC_version=Ascend950, NpuArch=3510）。
+ */
+
+#include <iostream>
+#include <vector>
+#include <gtest/gtest.h>
+#include "log/log.h"
+#include "kernel_run_context_facker.h"
+
+#include "exe_graph/runtime/storage_format.h"
+#include "exe_graph/runtime/storage_shape.h"
+#include "test_cube_util.h"
+#include "register/op_impl_registry.h"
+#include "ut_op_util.h"
+#include "ut_op_common.h"
+#include "platform/platform_infos_def.h"
+#include "../../../../op_host/arch35/scatter_elements_v2_base_tiling.h"
+#include "../../../../op_host/arch35/scatter_elements_v2_asc_tiling.h"
+
+using namespace std;
+using namespace ge;
+
+class ScatterElementsV2WithSortedTiling : public testing::Test {
+protected:
+    static void SetUpTestCase() { std::cout << "ScatterElementsV2WithSortedTiling SetUp" << std::endl; }
+    static void TearDownTestCase() { std::cout << "ScatterElementsV2WithSortedTiling TearDown" << std::endl; }
+};
+
+struct WithSortedTilingResult {
+    ge::graphStatus status = ge::GRAPH_FAILED;
+    uint64_t tilingKey = 0;
+    uint32_t blockDim = 0;
+    size_t workspaceSize = 0;
+    uint64_t indicesTotalNum = 0;
+    uint64_t keySize = 0;
+    int32_t shapeMode = -1;
+    int32_t dimNormalized = -1;
+    int64_t varAxisDim = 0;
+    uint32_t numTileData = 0;
+    uint32_t tileCount = 0;
+    uint32_t activeCores = 0;
+    uint32_t tmpUbSize = 0;
+    uint32_t isSingleCore = 0;
+    uint64_t wsLinearIdxOff = 0;
+    uint64_t wsSortedOff = 0;
+    uint64_t wsPermOff = 0;
+    uint64_t wsSrcPosOff = 0;
+};
+
+static void RunWithSortedTilingCase(ge::DataType inputDtype, ge::DataType indicesDtype,
+                                    ge::DataType updatesDtype, gert::StorageShape& inputShape,
+                                    gert::StorageShape& indicesShape, gert::StorageShape& updatesShape, int64_t axis,
+                                    const std::string& reduction, int32_t deterministic,
+                                    WithSortedTilingResult& result)
+{
+    std::string op_type("ScatterElementsV2");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+
+    string compile_info_string = R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                          "CORE_NUM": 64}
+                          })";
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    map<string, string> npuarchs = {{"NpuArch", "3510"}};
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+
+    optiling::ScatterElementsV2CompileInfoArch35 compile_info;
+
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>("{}"), reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
+    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto ws_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(ws_holder.get());
+    ASSERT_NE(param, nullptr);
+    gert::StorageShape output_shape = inputShape;
+    // DeterministicInfo 接收指向 int32 的合法指针（值为 0/1），不能把值 reinterpret_cast 成指针，
+    // 否则框架解引用野地址读到随机值，校验 "expect 0 or 1" 失败导致 tiling GRAPH_FAILED。
+    int32_t deterministic_flag = deterministic;
+
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(op_type)
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .InputShapes({&inputShape, &indicesShape, &updatesShape})
+                      .OutputShapes({&output_shape})
+                      .CompileInfo(&compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                      .NodeInputTd(0, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(1, indicesDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeInputTd(2, updatesDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, inputDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .DeterministicInfo(&deterministic_flag)
+                      .NodeAttrs({{"axis", Ops::NN::AnyValue::CreateFrom<int64_t>(axis)},
+                                  {"reduction", Ops::NN::AnyValue::CreateFrom<string>(reduction)}})
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
+
+    result.status = tiling_func(tiling_context);
+    if (result.status != ge::GRAPH_SUCCESS) {
+        return;
+    }
+    result.tilingKey = tiling_context->GetTilingKey();
+    result.blockDim = tiling_context->GetBlockDim();
+    result.workspaceSize = *tiling_context->GetWorkspaceSizes(0);
+
+    auto raw = tiling_context->GetRawTilingData();
+    if (raw != nullptr && raw->GetData() != nullptr) {
+        const int64_t* p64 = reinterpret_cast<const int64_t*>(raw->GetData());
+        const uint32_t* p32 = reinterpret_cast<const uint32_t*>(raw->GetData());
+        // TilingData 布局见 ScatterElementsV2AscTilingData 定义顺序：
+        // [0-6] dataStride, [7-13] indicesStride, [14-20] updatesStride (各 7 x uint64)
+        // [21] loopLength, [22] allAxis, [23] dataAxis, [24] updatesAxis
+        // [25] preAxis, [26] midAxis, [27] afterAxis, [28] indicesUsedCoreNum
+        // [29] indicesNormBlockData, [30] indicesTailBlockData, [31] baseS, [32] baseA
+        // [33] isDeterministic, [34] rank, [35] dim, [36] sortSharedBufSize (uint32)
+        // [37] indicesTotalNum, [38] keySize
+        // [39] shapeMode(int32), [40] dimNormalized(int32)
+        // [41] varAxisDim
+        // [42] numTileData, [43] tileCount, [44] activeCores, [45] tmpUbSize, [46] isSingleCore (uint32)
+        // [47] wsLinearIdxOff, [48] wsSortedOff, [49] wsPermOff, [50] wsSrcPosOff
+        // 注：int16 字段（rank/dim）与相邻 int64/uint32 共享 8 字节字的字节序布局，按小端读取。
+        result.indicesTotalNum = static_cast<uint64_t>(p64[37]);
+        result.keySize = static_cast<uint64_t>(p64[38]);
+        result.varAxisDim = p64[41];
+        result.wsLinearIdxOff = static_cast<uint64_t>(p64[47]);
+        result.wsSortedOff = static_cast<uint64_t>(p64[48]);
+        result.wsPermOff = static_cast<uint64_t>(p64[49]);
+        result.wsSrcPosOff = static_cast<uint64_t>(p64[50]);
+
+        // int32 字段：读取第 39/40 个 4 字节槽（从数据起始偏移）
+        result.shapeMode = p32[39];
+        result.dimNormalized = static_cast<int32_t>(p32[40]);
+        // uint32 字段（numTileData/tileCount/activeCores/tmpUbSize/isSingleCore）字节偏移 = 42*8 起（8 字节对齐）
+        const uint32_t* p32at42 = reinterpret_cast<const uint32_t*>(reinterpret_cast<const char*>(raw->GetData()) + 42 * 8);
+        result.numTileData = p32at42[0];
+        result.tileCount = p32at42[1];
+        result.activeCores = p32at42[2];
+        result.tmpUbSize = p32at42[3];
+        result.isSingleCore = p32at42[4];
+    }
+}
+
+// ============================================================
+// 1D 大 N SUBSET（data 轴维 > indices 轴维）：方案A稳定触发 -> 2xxxxxx 前缀
+// ============================================================
+TEST_F(ScatterElementsV2WithSortedTiling, test_with_sorted_fp32_dim1_subset)
+{
+    gert::StorageShape data_shape = {{130000}, {130000}};
+    gert::StorageShape indices_shape = {{100000}, {100000}};
+    gert::StorageShape updates_shape = {{100000}, {100000}};
+    WithSortedTilingResult r;
+    RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, data_shape, indices_shape,
+                                     updates_shape, 0, "add", 1, r);
+    EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.tilingKey, 2000100UL);  // UINT32/IDX32/ADD/FP32 + WS 前缀
+    EXPECT_GT(r.blockDim, 1U);
+    EXPECT_GT(r.workspaceSize, 0UL);
+    EXPECT_EQ(r.indicesTotalNum, 100000UL);
+    EXPECT_EQ(r.keySize, 4UL);          // 100000 <= INT32_MAX -> keySize=4
+    EXPECT_EQ(r.shapeMode, 1);          // 130000 != 100000 -> SUBSET
+    EXPECT_EQ(r.dimNormalized, 0);
+    EXPECT_EQ(r.varAxisDim, 130000);    // data 在 scatter 轴尺寸
+    EXPECT_GT(r.wsSrcPosOff, 0UL);      // shapeMode=1(SUBSET) 时有 srcPos 段
+}
+
+TEST_F(ScatterElementsV2WithSortedTiling, test_with_sorted_fp16_dim1_subset)
+{
+    gert::StorageShape data_shape = {{130000}, {130000}};
+    gert::StorageShape indices_shape = {{100000}, {100000}};
+    gert::StorageShape updates_shape = {{100000}, {100000}};
+    WithSortedTilingResult r;
+    RunWithSortedTilingCase(ge::DT_FLOAT16, ge::DT_INT32, ge::DT_FLOAT16, data_shape, indices_shape,
+                                     updates_shape, 0, "add", 1, r);
+    EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.tilingKey, 2000101UL);  // FP16
+    EXPECT_EQ(r.shapeMode, 1);
+}
+
+TEST_F(ScatterElementsV2WithSortedTiling, test_with_sorted_bf16_dim1_subset)
+{
+    gert::StorageShape data_shape = {{130000}, {130000}};
+    gert::StorageShape indices_shape = {{100000}, {100000}};
+    gert::StorageShape updates_shape = {{100000}, {100000}};
+    WithSortedTilingResult r;
+    RunWithSortedTilingCase(ge::DT_BF16, ge::DT_INT32, ge::DT_BF16, data_shape, indices_shape,
+                                     updates_shape, 0, "add", 1, r);
+    EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.tilingKey, 2000127UL);  // BF16
+    EXPECT_EQ(r.shapeMode, 1);
+}
+
+TEST_F(ScatterElementsV2WithSortedTiling, test_with_sorted_fp32_dim1_same)
+{
+    gert::StorageShape data_shape = {{100000}, {100000}};
+    gert::StorageShape indices_shape = {{100000}, {100000}};
+    gert::StorageShape updates_shape = {{100000}, {100000}};
+    WithSortedTilingResult r;
+    RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, data_shape, indices_shape,
+                                     updates_shape, 0, "add", 1, r);
+    EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.tilingKey, 2000100UL);
+    EXPECT_EQ(r.shapeMode, 0);          // 各维相等 -> SAME -> 无 srcPos 段
+    EXPECT_EQ(r.wsSrcPosOff, 0UL);
+}
+
+TEST_F(ScatterElementsV2WithSortedTiling, test_with_sorted_fp32_dim1_index64)
+{
+    gert::StorageShape data_shape = {{130000}, {130000}};
+    gert::StorageShape indices_shape = {{100000}, {100000}};
+    gert::StorageShape updates_shape = {{100000}, {100000}};
+    WithSortedTilingResult r;
+    RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT64, ge::DT_FLOAT, data_shape, indices_shape,
+                                     updates_shape, 0, "add", 1, r);
+    EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.tilingKey, 2001100UL);  // IDX64 -> 千位+1
+    EXPECT_EQ(r.shapeMode, 1);
+}
+
+// ============================================================
+// 回退用例：非确定性 / 非 add / 小数据（方案A不触发）-> 保持 1xxxxxx
+// ============================================================
+TEST_F(ScatterElementsV2WithSortedTiling, test_fallback_not_deterministic)
+{
+    gert::StorageShape data_shape = {{130000}, {130000}};
+    gert::StorageShape indices_shape = {{100000}, {100000}};
+    gert::StorageShape updates_shape = {{100000}, {100000}};
+    WithSortedTilingResult r;
+    RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, data_shape, indices_shape,
+                                     updates_shape, 0, "add", 0, r);
+    EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.tilingKey, 1000100UL);  // 未提升前缀
+}
+
+TEST_F(ScatterElementsV2WithSortedTiling, test_fallback_reduction_mul)
+{
+    gert::StorageShape data_shape = {{130000}, {130000}};
+    gert::StorageShape indices_shape = {{100000}, {100000}};
+    gert::StorageShape updates_shape = {{100000}, {100000}};
+    WithSortedTilingResult r;
+    RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, data_shape, indices_shape,
+                                     updates_shape, 0, "mul", 1, r);
+    EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.tilingKey, 1000300UL);  // mul + 确定性，非 add -> 不提升
+}
+
+TEST_F(ScatterElementsV2WithSortedTiling, test_fallback_small_index_num)
+{
+    // N 小：normBlockDataNew = max(N/64, 1024) = 1024, idxNumCoreNum=1，方案A不触发
+    gert::StorageShape data_shape = {{2048}, {2048}};
+    gert::StorageShape indices_shape = {{2048}, {2048}};
+    gert::StorageShape updates_shape = {{2048}, {2048}};
+    WithSortedTilingResult r;
+    RunWithSortedTilingCase(ge::DT_FLOAT, ge::DT_INT32, ge::DT_FLOAT, data_shape, indices_shape,
+                                     updates_shape, 0, "add", 1, r);
+    EXPECT_EQ(r.status, ge::GRAPH_SUCCESS);
+    EXPECT_EQ(r.tilingKey, 1000100UL);  // 小 N，方案A未启用 -> 前缀 1
+}
