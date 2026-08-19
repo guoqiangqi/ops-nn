@@ -325,19 +325,20 @@ struct FreeB1Tensor {
         if (self->ctx.isLoadB1_ && !self->ctx.isFreeB1_) {
             return;
         }
-        if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-            if (self->ctx.isB1FullLoadFlag_ && self->ctx.tiling_->dk == 1) {
-                self->ctx.isLoadB1_ = true;
-                self->ctx.isFreeB1_ = false;
-                self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
-            }
-        } else if (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
-            // c04场景和group>1（包括enlarge>1）场景不支持calRound间不释放B矩阵
-            if (self->ctx.isB1FullLoadFlag_ && self->ctx.tiling_->dk == 1 && !Intf::conv3dConfig.enableC04Flag &&
-                self->ctx.curEnableFullLoad_ && self->ctx.tiling_->group == 1) {
-                self->ctx.isLoadB1_ = true;
-                self->ctx.isFreeB1_ = false;
-                self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
+        if ASCEND_IS_AIC_SCALAR {
+            if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
+                if (self->ctx.isB1FullLoadFlag_ && self->ctx.tiling_->dk == 1) {
+                    self->ctx.isLoadB1_ = true;
+                    self->ctx.isFreeB1_ = false;
+                    SetFlag<HardEvent::MTE1_MTE2>(self->ctx.curB1EventId_);
+                }
+            } else if (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
+                if (self->ctx.isB1FullLoadFlag_ && self->ctx.tiling_->dk == 1 && !Intf::conv3dConfig.enableC04Flag &&
+                    self->ctx.curEnableFullLoad_ && self->ctx.tiling_->group == 1) {
+                    self->ctx.isLoadB1_ = true;
+                    self->ctx.isFreeB1_ = false;
+                    SetFlag<HardEvent::MTE1_MTE2>(self->ctx.curB1EventId_);
+                }
             }
         }
     }
