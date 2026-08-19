@@ -18,6 +18,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
+#include "op_api/aclnn_util.h"
 #include "aclnn_kernels/common/op_error_check.h"
 
 using namespace op;
@@ -37,7 +38,8 @@ Gru(const aclTensor* input, const aclTensor* weightInput, const aclTensor* weigh
     L0_DFX(Gru, input, weightInput, weightHidden, biasInput, biasHidden, seqLengthOptional, initHOptional, direction,
            train, yOut, outputHOut, rOut, zOut, nOut, nHOut);
     if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910B &&
-        GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_93) {
+        GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_93 &&
+        !Ops::NN::AclnnUtil::IsRegbase()) {
         return gruNullptrInner;
     }
 

@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file gru_tiling.h
+ * \file gru_tiling_arch35.h
  * \brief
  */
-#ifndef _GRU_TILING_H_
-#define _GRU_TILING_H_
+#ifndef _GRU_TILING_ARCH35_H_
+#define _GRU_TILING_ARCH35_H_
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "register/tilingdata_base.h"
@@ -23,7 +23,7 @@
 #include "error_util.h"
 #include "platform/platform_infos_def.h"
 #include "tiling/tiling_api.h"
-#include "rnn/gru/op_kernel/gru_tiling_data.h"
+#include "rnn/gru/op_kernel/arch35/gru_tiling_data.h"
 
 constexpr int32_t DEFAULT_SHAPE_LIST_SIZE = 3;
 constexpr int32_t DEFAULT_INDEX_TWO = 2;
@@ -107,4 +107,4 @@ private:
     GruTiling gruParams_;
 };
 } // namespace optiling
-#endif
+#endif // _GRU_TILING_ARCH35_H_

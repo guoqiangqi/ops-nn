@@ -13,7 +13,7 @@
  * \brief
  */
 #include "gru_tiling.h"
-#include "../op_kernel/gru_tiling_key.h"
+#include "../../op_kernel/arch22/gru_tiling_key.h"
 
 using namespace AscendC;
 namespace optiling {
