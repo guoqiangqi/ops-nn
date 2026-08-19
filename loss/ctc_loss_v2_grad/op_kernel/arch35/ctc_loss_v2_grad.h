@@ -391,6 +391,7 @@ __aicore__ inline void CTCLossV2Grad<T, DataType, ThreadType>::Process()
             tilingData_->symbolSet, tilingData_->zeroInfinity, tilingData_->BLANK, tilingData_->logAlphaT,
             tilingData_->alphaLength, tilingData_->targetsDimNum, tilingData_->sDimRange);
         SyncAll();
+        AscendC::PRINTF("CalGrad: before asc_vf_call, calGradThreadNum=%d\n", tilingData_->calGradThreadNum);
         asc_vf_call<CalGradCompute<T, DataType, ThreadType, THREAD_NUM_1024>>(
             dim3(tilingData_->calGradThreadNum, 1), (__gm__ T*)(gradOutGm.GetPhyAddr()),
             (__gm__ T*)(logProbsGm.GetPhyAddr()), (__gm__ DataType*)(targetsGm.GetPhyAddr()),
@@ -399,6 +400,7 @@ __aicore__ inline void CTCLossV2Grad<T, DataType, ThreadType>::Process()
             (__gm__ T*)(gradGm.GetPhyAddr()), (__gm__ float*)(logBetaGm.GetPhyAddr()),
             (__gm__ float*)(tempGradGm.GetPhyAddr()), tilingData_->maxInputLength, tilingData_->batchSize,
             tilingData_->symbolSet, tilingData_->zeroInfinity);
+        AscendC::PRINTF("CalGrad: after asc_vf_call\n");
     }
 
     if constexpr (sizeof(ThreadType) == INT_SIZE_64) {
@@ -423,6 +425,7 @@ __aicore__ inline void CTCLossV2Grad<T, DataType, ThreadType>::Process()
             tilingData_->symbolSet, tilingData_->zeroInfinity, tilingData_->BLANK, tilingData_->logAlphaT,
             tilingData_->alphaLength, tilingData_->targetsDimNum, tilingData_->sDimRange);
         SyncAll();
+        AscendC::PRINTF("CalGrad64: before asc_vf_call, calGradThreadNum=%d\n", tilingData_->calGradThreadNum);
         asc_vf_call<CalGradCompute<T, DataType, ThreadType, THREAD_NUM_512>>(
             dim3(tilingData_->calGradThreadNum, 1), (__gm__ T*)(gradOutGm.GetPhyAddr()),
             (__gm__ T*)(logProbsGm.GetPhyAddr()), (__gm__ DataType*)(targetsGm.GetPhyAddr()),
@@ -431,6 +434,7 @@ __aicore__ inline void CTCLossV2Grad<T, DataType, ThreadType>::Process()
             (__gm__ T*)(gradGm.GetPhyAddr()), (__gm__ float*)(logBetaGm.GetPhyAddr()),
             (__gm__ float*)(tempGradGm.GetPhyAddr()), tilingData_->maxInputLength, tilingData_->batchSize,
             tilingData_->symbolSet, tilingData_->zeroInfinity);
+        AscendC::PRINTF("CalGrad64: after asc_vf_call\n");
     }
 }
 } // namespace CTCLossV2GradNS
