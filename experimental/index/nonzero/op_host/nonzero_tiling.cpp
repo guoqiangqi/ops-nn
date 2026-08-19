@@ -57,7 +57,8 @@ static ge::graphStatus NonzeroTilingFunc(gert::TilingContext* context)
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     ge::DataType dataType = inputDesc->GetDataType();
-    OP_CHECK_IF(SUPPORTED_DTYPES.count(dataType) == 0, OP_LOGE(context, "unsupported input dtype"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(SUPPORTED_DTYPES.count(dataType) == 0, OP_LOGE(context, "unsupported input dtype"),
+                return ge::GRAPH_FAILED);
 
     // ---------- 1. Platform ----------
     uint64_t ubSize;
