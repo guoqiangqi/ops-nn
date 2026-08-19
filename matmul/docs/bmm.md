@@ -1,0 +1,13 @@
+本次任务是将/mnt/workspace/code/fork/ops-nn/matmul/weight_quant_batch_matmul_v2/op_kernel/arch35/weight_quant_batch_matmul_v2_adaptive_sliding_window.h的逻辑换成跟/mnt/workspace/code/fork/ops-nn/matmul/mat_mul_v3/op_kernel/arch35/mat_mul_pingpong_basic_cmct.h逻辑一致。
+
+1.先改Tiling：
+ 将/mnt/workspace/code/fork/ops-nn/matmul/weight_quant_batch_matmul_v2/op_host/op_tiling/arch35/weight_quant_batch_matmul_v2_adaptive_sliding_window_tiling.cpp的tilingdata字段以及tilingdata字段的生成逻辑全都改成与/mnt/workspace/code/fork/ops-nn/matmul/batch_mat_mul_v3/op_host/op_tiling/arch35/batch_matmul_v3_asw_basic_tiling.cpp一致
+
+ 但是要保留TilingKey
+
+
+2.比较/mnt/workspace/code/fork/ops-nn/matmul/weight_quant_batch_matmul_v2/op_kernel/arch35/weight_quant_batch_matmul_v2_adaptive_sliding_window.h逻辑和/mnt/workspace/code/fork/ops-nn/matmul/mat_mul_v3/op_kernel/arch35/mat_mul_pingpong_basic_cmct.h逻辑
+
+在保留支持scale以及支持A矩阵是float16，weight 矩阵是int8类型的基础上，将weight_quant_batch_matmul_v2_adaptive_sliding_window.h改成mat_mul_pingpong_basic_cmct.h的类似代码
+
+先不要写代码，出一份详细的技术方案。
