@@ -134,6 +134,28 @@ static aclnnStatus CheckShape(const QBMMActivationQuant::QuantMatmulActivationQu
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "CheckMKN failed.");
         return ACLNN_ERR_PARAM_INVALID;
     }
+    if (IsMxFp4Input(params.x1, params.x2, params.y, params.yScale)) {
+        if (shapeInfo.kDim <= 2) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(API_NAME, "K",
+                std::to_string(shapeInfo.kDim).c_str(),
+                "when the dtypes of x1, x2 and y are FP4, the K dimension must be greater than 2");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        int64_t x1InnerAxis = params.transposeX1 ? shapeInfo.mDim : shapeInfo.kDim;
+        if (x1InnerAxis % 2 != 0) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(API_NAME, params.transposeX1 ? "x1 M" : "x1 K",
+                std::to_string(x1InnerAxis).c_str(),
+                "when the dtypes of x1, x2 and y are FP4, the inner axis of x1 must be even");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        int64_t x2InnerAxis = params.transposeX2 ? shapeInfo.kDim : shapeInfo.nDim;
+        if (x2InnerAxis % 2 != 0) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(API_NAME, params.transposeX2 ? "x2 K" : "x2 N",
+                std::to_string(x2InnerAxis).c_str(),
+                "when the dtypes of x1, x2 and y are FP4, the inner axis of x2 must be even");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
     CHECK_COND(CheckMxScaleLastDim(params, API_NAME) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "CheckMxScaleLastDim failed.");
 
     if (params.bias != nullptr) {
@@ -172,7 +194,11 @@ static aclnnStatus CheckShape(const QBMMActivationQuant::QuantMatmulActivationQu
         }
     }
 
-    return CheckExpectedShapes(params, shapeInfo, API_NAME);
+    CHECK_COND(CheckExpectedShapes(params, shapeInfo, API_NAME) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID,
+               "CheckExpectedShapes failed.");
+    CHECK_COND(CheckOutputShape(params, shapeInfo, API_NAME) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID,
+               "CheckOutputShape failed.");
+    return ACLNN_SUCCESS;
 }
 
 static aclnnStatus CheckParams(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
@@ -281,25 +307,31 @@ aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSize(
     auto ret = CheckWeightNdParamsDAV3510(x1, x2);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
+    CHECK_RET(x1 != nullptr, ACLNN_ERR_PARAM_NULLPTR);
     auto y_dtype = x1->GetDataType();
     QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams params{
         x1,          x2,        x1ScaleOptional, x2Scale, biasOptional, yOut,      yScaleOut, transposeX1,
         transposeX2, groupSize, activationType,  y_dtype, quantMode,    roundMode, scaleAlg,  dstTypeMax};
 
+    CHECK_RET(CheckNotNull(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_NULLPTR);
+
     // 空tensor 处理
     if (params.x1->IsEmpty() || params.x2->IsEmpty() || (params.x1Scale != nullptr && params.x1Scale->IsEmpty()) ||
         (params.x2Scale != nullptr && params.x2Scale->IsEmpty()) ||
-        (params.bias != nullptr && params.bias->IsEmpty())) {
+        (params.bias != nullptr && params.bias->IsEmpty()) ||
+        params.y->IsEmpty() || params.yScale->IsEmpty()) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            API_NAME, "x1, x2, x1Scale, x2Scale, bias",
+            API_NAME, "x1, x2, x1Scale, x2Scale, bias, y, yScale",
             Ops::NN::FormatString(
-                "%s, %s, %s, %s, %s", op::ToString(x1->GetViewShape()).GetString(),
+                "%s, %s, %s, %s, %s, %s, %s", op::ToString(x1->GetViewShape()).GetString(),
                 op::ToString(x2->GetViewShape()).GetString(),
                 params.x1Scale != nullptr ? op::ToString(params.x1Scale->GetViewShape()).GetString() : "null",
                 op::ToString(x2Scale->GetViewShape()).GetString(),
-                params.bias != nullptr ? op::ToString(params.bias->GetViewShape()).GetString() : "null")
+                params.bias != nullptr ? op::ToString(params.bias->GetViewShape()).GetString() : "null",
+                op::ToString(params.y->GetViewShape()).GetString(),
+                op::ToString(params.yScale->GetViewShape()).GetString())
                 .c_str(),
-            Ops::NN::FormatString("The shapes of %s cannot be %s", "x1, x2, x1Scale, x2Scale, bias", "empty").c_str());
+            Ops::NN::FormatString("The shapes of %s cannot be %s", "x1, x2, x1Scale, x2Scale, bias, y, yScale", "empty").c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
 
