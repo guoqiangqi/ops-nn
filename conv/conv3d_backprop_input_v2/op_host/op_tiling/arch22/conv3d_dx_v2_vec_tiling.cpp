@@ -188,19 +188,12 @@ void Conv3DDXV2VecTiling::ComputeVecTiling()
                           dx.dataPerBlock;
     dx.alignedDilatedW = ((dx.dilatedWk + dx.dataPerBlock - 1) / dx.dataPerBlock) * dx.dataPerBlock;
 
-    // 检查 UB 容量，决定是否使用整窗策略。
-    // 模板 A 需要同时驻留：weight 整窗、gradOutput 展开行、FP16 累加行、乘加临时行。
+    // 检查 UB 容量，决定是否使用整窗策略
     auto platform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     uint64_t ubSize = 0;
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    uint32_t alignedGradInW = ((dx.wi + dx.dataPerBlock - 1) / dx.dataPerBlock) * dx.dataPerBlock;
-    uint32_t alignedGradOutPadW = ((dx.gradOutPadW + dx.dataPerBlock - 1) / dx.dataPerBlock) * dx.dataPerBlock;
-    uint32_t weightWindowSize = dx.hk * dx.alignedDilatedW;
-    uint32_t rowAccSize = alignedGradInW;
-    uint32_t prodSize = alignedGradInW + dx.dataPerBlock;
-    uint32_t expandRowSize = alignedGradOutPadW;
-    uint32_t ubNeededElems = weightWindowSize + rowAccSize + prodSize + expandRowSize;
-    uint32_t ubNeeded = ubNeededElems * dtypeByte_;
+    uint32_t hwWindowSize = dx.dilatedHk * dx.alignedDilatedW;
+    uint32_t ubNeeded = hwWindowSize * dtypeByte_ * 3;
     dx.useWholeWindow = (ubNeeded <= ubSize / 2) ? 1 : 0;
 
     // 阶段D：多核分区（Phase1）+ 重置 Cube 字段

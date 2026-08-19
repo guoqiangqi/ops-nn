@@ -50,15 +50,7 @@ public:
         padHDx = dx.padHDx; padUDx = dx.padUDx; padLDx = dx.padLDx;
         dilatedHk = dx.dilatedHk; dilatedWk = dx.dilatedWk;
         alignedDilatedW = dx.alignedDilatedW;
-
-        dataPerBlock = dx.dataPerBlock == 0 ? static_cast<uint32_t>(32 / sizeof(T)) : dx.dataPerBlock;
-        gradOutPadW = dx.gradOutPadW;
-        alignedWi = ((gradInW + dataPerBlock - 1) / dataPerBlock) * dataPerBlock;
-        alignedExpandW = ((gradOutPadW + dataPerBlock - 1) / dataPerBlock) * dataPerBlock;
-        prodElems = alignedWi + dataPerBlock;
-        uPadLDx = padLDx > 0 ? padLDx : 0;
-        expandShift = uPadLDx - padLDx;
-        useWholeWindow = dx.useWholeWindow;
+        rowAccCount = (gradInW + 7U) / 8U * 8U;
 
         blockDim = static_cast<uint32_t>(tilingData->params.coreNum);
 
@@ -71,9 +63,7 @@ public:
         gradInputGm.SetGlobalBuffer((__gm__ T*)gradInput, totalGradIn);
 
         pipe.InitBuffer(tmpBufWeightDilated, kernelH * alignedDilatedW * sizeof(T));
-        pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(T));
-        pipe.InitBuffer(tmpBufProd, prodElems * sizeof(T));
-        pipe.InitBuffer(tmpBufExpandRow, alignedExpandW * sizeof(T));
+        pipe.InitBuffer(tmpBufRowAcc, rowAccCount * sizeof(float));
     }
 
     __aicore__ inline void Process()
@@ -94,11 +84,7 @@ public:
         uint64_t start, end;
         Partition(blockIdx, blockDim, totalRows, start, end);
         for (uint64_t r = start; r < end; r++) {
-            if (CanUseVecRow()) {
-                ComputeRowVec(r);
-            } else {
-                ComputeRowScalar(r);
-            }
+            ComputeRow(r);
         }
 
         PRINTF("[VecConv3dDx] core %u/%u done", blockIdx, blockDim);
@@ -114,15 +100,7 @@ private:
         if (start > total) start = total;
     }
 
-    __aicore__ inline bool CanUseVecRow() const
-    {
-        if (useWholeWindow == 0 || gradInW == 0 || gradOutW == 0 || dataPerBlock == 0) {
-            return false;
-        }
-        return gradOutW <= 0xFFFFULL;
-    }
-
-    __aicore__ inline void ComputeRowVec(uint64_t r)
+    __aicore__ inline void ComputeRow(uint64_t r)
     {
         uint64_t rest = r;
         const uint32_t hi = rest % gradInH; rest /= gradInH;
@@ -133,112 +111,9 @@ private:
         const uint64_t rowBase = (static_cast<uint64_t>(n) * gradInC + ci) * gradInD * gradInH * gradInW +
                                  static_cast<uint64_t>(diRow) * gradInH * gradInW +
                                  static_cast<uint64_t>(hi) * gradInW;
-
-        LocalTensor<T> rowAcc = tmpBufRowAcc.Get<T>();
-        LocalTensor<T> prod = tmpBufProd.Get<T>();
-        LocalTensor<T> expandRow = tmpBufExpandRow.Get<T>();
-        LocalTensor<T> weightDilated = tmpBufWeightDilated.Get<T>();
-
-        Duplicate(rowAcc, static_cast<T>(0), alignedWi);
-
-        for (uint32_t co = 0; co < gradOutC; co++) {
-            for (uint32_t doIdx = 0; doIdx < gradOutD; doIdx++) {
-                for (uint32_t dk = 0; dk < kernelD; dk++) {
-                    const int32_t di = static_cast<int32_t>(doIdx) * strideD +
-                                       static_cast<int32_t>(dk) * dilationD - padFront;
-                    if (di != static_cast<int32_t>(diRow)) continue;
-
-                    for (uint32_t i = 0; i < kernelH * alignedDilatedW; i++) {
-                        weightDilated.SetValue(i, static_cast<T>(0));
-                    }
-                    const uint64_t wBase = (static_cast<uint64_t>(co) * gradInC + ci) * kernelD * kernelH * kernelW +
-                                           static_cast<uint64_t>(dk) * kernelH * kernelW;
-                    for (uint32_t kh = 0; kh < kernelH; kh++) {
-                        for (uint32_t kw = 0; kw < kernelW; kw++) {
-                            const uint32_t dh = (kernelH - 1 - kh) * dilationH;
-                            const uint32_t dw = (kernelW - 1 - kw) * dilationW;
-                            weightDilated.SetValue(dh * alignedDilatedW + dw,
-                                                   weightGm.GetValue(wBase + kh * kernelW + kw));
-                        }
-                    }
-
-                    const uint64_t goPlaneBase = (static_cast<uint64_t>(n) * gradOutC + co) *
-                                                     gradOutD * gradOutH * gradOutW +
-                                                 static_cast<uint64_t>(doIdx) * gradOutH * gradOutW;
-
-                    for (uint32_t dh = 0; dh < dilatedHk; dh++) {
-                        const int32_t hoRaw = static_cast<int32_t>(dh + hi) - padUDx;
-                        if (hoRaw < 0 || hoRaw % strideH != 0) continue;
-                        const int32_t ho = hoRaw / strideH;
-                        if (ho >= static_cast<int32_t>(gradOutH)) continue;
-
-                        const uint64_t goRowBase = goPlaneBase + static_cast<uint64_t>(ho) * gradOutW;
-
-                        Duplicate(expandRow, static_cast<T>(0), alignedExpandW);
-                        SetFlag<HardEvent::V_MTE2>(0);
-                        WaitFlag<HardEvent::V_MTE2>(0);
-
-                        DataCopyExtParams expandParams(static_cast<uint16_t>(gradOutW),
-                                                       static_cast<uint32_t>(sizeof(T)),
-                                                       0, static_cast<uint32_t>((strideW - 1) * sizeof(T)), 0);
-                        DataCopyPadExtParams<T> expandPad(true, 0, 0, static_cast<T>(0));
-                        DataCopyPad<T>(expandRow[uPadLDx], gradOutputGm[goRowBase], expandParams, expandPad);
-
-                        SetFlag<HardEvent::MTE2_V>(0);
-                        WaitFlag<HardEvent::MTE2_V>(0);
-
-                        for (uint32_t dw = 0; dw < dilatedWk; dw++) {
-                            const T wv = weightDilated.GetValue(dh * alignedDilatedW + dw);
-                            if (wv == static_cast<T>(0)) continue;
-
-                            const uint32_t srcStart = dw + expandShift;
-                            if (srcStart >= gradOutPadW) continue;
-                            uint32_t len = gradOutPadW - srcStart;
-                            if (len > gradInW) len = gradInW;
-
-                            Duplicate(prod, static_cast<T>(0), alignedWi);
-                            for (uint32_t wi = 0; wi < len; wi++) {
-                                prod.SetValue(wi, expandRow.GetValue(srcStart + wi));
-                            }
-
-                            Muls(prod, prod, wv, alignedWi);
-                            Add(rowAcc, rowAcc, prod, alignedWi);
-                        }
-                    }
-                }
-            }
-        }
-
-        SetFlag<HardEvent::V_MTE3>(0);
-        WaitFlag<HardEvent::V_MTE3>(0);
-
-        const uint32_t alignedOutElems = (gradInW / dataPerBlock) * dataPerBlock;
-        if (alignedOutElems != 0) {
-            const uint16_t alignedOutBlocks = static_cast<uint16_t>(alignedOutElems * sizeof(T) / ONE_BLK_SIZE);
-            DataCopyParams outParams(1, alignedOutBlocks, 0, 0);
-            DataCopy(gradInputGm[rowBase], rowAcc, outParams);
-        }
-        for (uint32_t wi = alignedOutElems; wi < gradInW; wi++) {
-            gradInputGm.SetValue(rowBase + wi, rowAcc.GetValue(wi));
-        }
-
-        SetFlag<HardEvent::MTE3_V>(0);
-        WaitFlag<HardEvent::MTE3_V>(0);
-    }
-
-    __aicore__ inline void ComputeRowScalar(uint64_t r)
-    {
-        uint64_t rest = r;
-        const uint32_t hi = rest % gradInH; rest /= gradInH;
-        const uint32_t diRow = rest % gradInD; rest /= gradInD;
-        const uint32_t ci = rest % gradInC; rest /= gradInC;
-        const uint32_t n = static_cast<uint32_t>(rest);
-
-        const uint64_t rowBase = (static_cast<uint64_t>(n) * gradInC + ci) * gradInD * gradInH * gradInW +
-                                 static_cast<uint64_t>(diRow) * gradInH * gradInW +
-                                 static_cast<uint64_t>(hi) * gradInW;
+        LocalTensor<float> rowAcc = tmpBufRowAcc.Get<float>();
         for (uint32_t wi = 0; wi < gradInW; wi++) {
-            gradInputGm.SetValue(rowBase + wi, T(0));
+            rowAcc.SetValue(wi, 0.0f);
         }
 
         LocalTensor<T> weightDilated = tmpBufWeightDilated.Get<T>();
@@ -288,13 +163,15 @@ private:
 
                                 const float gVal = static_cast<float>(
                                     gradOutputGm.GetValue(goRowBase + static_cast<uint32_t>(wo)));
-                                const float cur = static_cast<float>(gradInputGm.GetValue(rowBase + wi));
-                                gradInputGm.SetValue(rowBase + wi, T(cur + gVal * wv));
+                                rowAcc.SetValue(wi, rowAcc.GetValue(wi) + gVal * wv);
                             }
                         }
                     }
                 }
             }
+        }
+        for (uint32_t wi = 0; wi < gradInW; wi++) {
+            gradInputGm.SetValue(rowBase + wi, T(rowAcc.GetValue(wi)));
         }
     }
 
@@ -305,17 +182,13 @@ private:
     int32_t strideD, strideH, strideW;
     uint32_t dilationD, dilationH, dilationW;
     int32_t padFront, padHDx, padUDx, padLDx;
-    int32_t uPadLDx, expandShift;
     uint32_t dilatedHk, dilatedWk, alignedDilatedW;
-    uint32_t dataPerBlock, alignedWi, alignedExpandW, prodElems;
-    uint32_t gradOutPadW, useWholeWindow;
+    uint32_t rowAccCount;
     uint32_t blockDim;
 
     TPipe pipe;
     TBuf<QuePosition::VECCALC> tmpBufWeightDilated;
     TBuf<QuePosition::VECCALC> tmpBufRowAcc;
-    TBuf<QuePosition::VECCALC> tmpBufProd;
-    TBuf<QuePosition::VECCALC> tmpBufExpandRow;
 
     GlobalTensor<T> gradOutputGm;
     GlobalTensor<T> weightGm;
