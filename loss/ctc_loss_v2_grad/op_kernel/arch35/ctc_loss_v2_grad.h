@@ -180,15 +180,40 @@ __simt_vf__ LAUNCH_BOUND(THREAD_NUM) __aicore__
         if (t >= maxInputLength || b >= batchSize || c >= symbolSet) {
             continue;
         }
+        if (thread_idx == 0 && block_idx == 0) {
+            AscendC::PRINTF("CalGrad: before GM reads, b=%d\n", b);
+        }
         ThreadType inputLength = inputLengthsGm[b];
+        if (thread_idx == 0 && block_idx == 0) {
+            AscendC::PRINTF("CalGrad: after inputLengthsGm, inputLength=%d\n", inputLength);
+        }
         float nll = negLogLikelihoodGm[b];
+        if (thread_idx == 0 && block_idx == 0) {
+            AscendC::PRINTF("CalGrad: after negLogLikelihoodGm, nll=%f\n", nll);
+        }
         float gr = gradOutGm[b];
+        if (thread_idx == 0 && block_idx == 0) {
+            AscendC::PRINTF("CalGrad: after gradOutGm, gr=%f\n", gr);
+        }
         ThreadType batchOffset = b * symbolSet;
         ThreadType inputOffset = t * gradBatchOffset;
         if (t < inputLength && (!zeroInfinity || nll != INFINITY)) {
+            if (thread_idx == 0 && block_idx == 0) {
+                AscendC::PRINTF("CalGrad: t=%d b=%d c=%d idx=%d\n",
+                                t, b, c, batchOffset + inputOffset + c);
+            }
             float res = tempGradGm[batchOffset + inputOffset + c];
+            if (thread_idx == 0 && block_idx == 0) {
+                AscendC::PRINTF("CalGrad: after tempGradGm, res=%f\n", res);
+            }
             float lp = logProbsGm[batchOffset + inputOffset + c];
+            if (thread_idx == 0 && block_idx == 0) {
+                AscendC::PRINTF("CalGrad: after logProbsGm, lp=%f\n", lp);
+            }
             gradGm[batchOffset + inputOffset + c] = (__expf(lp) - __expf(res + nll - lp)) * gr;
+            if (thread_idx == 0 && block_idx == 0) {
+                AscendC::PRINTF("CalGrad: after gradGm write\n");
+            }
         }
     }
 }
