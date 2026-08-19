@@ -85,6 +85,64 @@ TCubeTiling 来自 CANN 头文件 `kernel_tiling/kernel_tiling.h`。赋值集中
 
 `useTailWinLogic` 恒为 true（头文件 :36 默认值，全仓库无任何代码置 false），尾窗逻辑总会尝试。
 
+## CalcTailBasicBlock 逻辑梳理（cpp:149-176）
+
+### 触发条件与目的
+
+`AnalyseSlidingWinInfo` 中 `useTailWinLogic`（恒 true）且 `tailWinBlockCnt != 0`（totalBlockCnt 不能被 aicNum 整除，最后一轮滑窗不满）时触发。目的：把尾窗的每个 block 沿 M/N 重切成 `mTailTile × nTailTile` 份，让最后一轮的空闲核参与计算，约束为 `tailWinBlockCnt × mTailTile × nTailTile ≤ aicNum`。
+
+### 方向分配（cpp:159-160）
+
+通过两个引用把"主/次拆分方向"绑定到 M/N：
+
+```cpp
+auto& preSplitValid = mTail >= nTail ? mTile : nTile;  // 长边 = 主方向 preSplit
+auto& secSplitValid = mTail >= nTail ? nTile : mTile;  // 短边 = 次方向 secSplit
+```
+
+尾块**长边**作为主方向（每轮循环必尝试 +1），**短边**作为次方向（仅核数预算允许时才 +1），体现"长边优先多拆"的策略。
+
+### 循环流程（cpp:161-173）
+
+```
+while ((preSplit+1) × secSplit × tailWinBlockCnt ≤ aicNum:
+    preSplit += 1                      # 主方向每轮必涨
+    if IsValidWeighNzTailSplit(preSplit, isPreSplit=true):  记录到 preSplitValid
+    if preSplit × (secSplit+1) × tailWinBlockCnt ≤ aicNum:
+        secSplit += 1                  # 次方向预算允许才涨
+        if IsValidWeighNzTailSplit(secSplit, isPreSplit=false): 记录到 secSplitValid
+```
+
+两个关键性质：
+
+- **计数器与记录值分离**：`preSplit`/`secSplit` 是单调递增、永不回退的"尝试计数器"；`mTile`/`nTile` 只记录**合法**拆分（经引用写入）。某次拆分非法时计数器照样上涨，后续更大的拆分若合法仍会被记录（合法性随 splitCnt 非单调，如 baseN=64 时 splitCnt=2 → tailN=32 合法）
+- **预算按尝试值消耗**：核数检查用的是计数器而非记录值。NZ 场景 N 方向拆分非法时，`secSplit` 仍上涨并虚耗预算，压缩主方向的拆分空间（见下文"注意点"）
+
+### 合法性规则（IsValidWeighNzTailSplit，cpp:178-187）
+
+跳过条件 `(isPreSplit && mTail>=nTail) || (!isPreSplit && mTail<nTail)` 结合方向绑定后等价于"**拆 M 方向**"，因此规则可简化为：
+
+| 情形 | 结果 |
+|---|---|
+| weight 非 NZ（`bFormat != FRACTAL_NZ`） | 恒合法 |
+| 拆 M 方向 | 恒合法 |
+| 拆 N 方向且 weight 为 NZ | 要求 `baseN/splitCnt`（整除截断，记 tailN）满足 `tailN >= GetShapeWithDataType(32, bDtype)` 且 `% == 0`；INT8/FP8 为 32，INT4/FP4 为 64。下界约束同时挡掉 `splitCnt > baseN` 导致 `tailN=0` 的空拆分（`0 % 32 == 0` 会误判合法） |
+
+即 NZ 权重的 N 轴拆分必须保证每份仍满足 L1 内轴 32B（4bit 时 64B）对齐。
+
+### 结果与 kernel 侧消费
+
+- 出口：`mTailTile = mTile`，`nTailTile = nTile`（cpp:174-175）
+- `usedCoreNum`（`CalUsedCoreNum`，cpp:189-196）：`totalWinCnt > 1` 或无尾窗 → aicNum；否则 `tailWinBlockCnt × mTailTile × nTailTile`
+- kernel 侧仅**最后一轮**生效（asw_block.h:122-152）：`singleCoreMSplit = ⌈singleCoreM/mTailTile⌉`，按 `blockIdx % totalTailTile` 分配 mSplitIdx/nSplitIdx，`mSplitAddrOffset = mSplitIdx × split`；子块偏移越界（≥ singleCoreM/N）→ singleCoreM/N 置 0 被 `continue` 跳过；最后一份截断。`UpdateBasicIndex` 最后一轮用 `blockIdx / totalTailTile` 定位 block（asw_block.h:104）
+
+### 注意点
+
+1. `tailWinBlockCnt > aicNum/2` 时 while 一次都进不去（`(1+1)×1×tailWinBlockCnt > aicNum`），尾窗不重切，`usedCoreNum = tailWinBlockCnt`，其余核空转
+2. **NZ 拆 N 非法时的预算虚耗**：secSplit 计数器涨到 4 导致主方向止步于 6（`7×4=28 > 24`），最终仅用 6 核；若 secSplit 保持 1，M 方向本可拆到 24（`24×1 ≤ 24`）。即 NZ 权重 + 短边为 N 的场景，尾窗并行度可能明显低于 aicNum
+3. 拆分份数只看核数预算、不看尾块实际大小，可能出现拆分后的子块越界——由 kernel 侧置 0 跳过兜底（如 ⌈35/6⌉=6，第 6 份仅 5 行走截断逻辑）
+4. 重切只作用于尾窗 block 的内部细分与 usedCoreNum，不改变 baseM/baseN 本身
+
 ## 关键点
 
 - ASW 是兜底模板：IsCapable 恒 true，完全靠注册表优先级让位给更高优先级的专用模板

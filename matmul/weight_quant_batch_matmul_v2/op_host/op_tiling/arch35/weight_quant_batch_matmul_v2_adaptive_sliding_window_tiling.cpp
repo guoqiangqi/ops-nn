@@ -183,7 +183,8 @@ bool WeightQuantBatchMatmulV2TilingASW::IsValidWeighNzTailSplit(uint64_t splitCn
         return true;
     }
     uint64_t tailN = adaptiveWin_.baseN / splitCnt;
-    return tailN % GetShapeWithDataType(L1_ALIGN_SIZE, matmulInfoPtr_->bDtype) == 0;
+    uint64_t nAlignUnit = GetShapeWithDataType(L1_ALIGN_SIZE, matmulInfoPtr_->bDtype);
+    return tailN >= nAlignUnit && tailN % nAlignUnit == 0;
 }
 
 uint32_t WeightQuantBatchMatmulV2TilingASW::CalUsedCoreNum() const
