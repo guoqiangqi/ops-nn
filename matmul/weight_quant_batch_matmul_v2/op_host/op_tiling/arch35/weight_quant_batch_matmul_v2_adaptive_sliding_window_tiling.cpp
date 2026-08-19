@@ -160,18 +160,18 @@ void WeightQuantBatchMatmulV2TilingASW::CalcTailBasicBlock()
     auto& secSplitValid = adaptiveWin_.mTail >= adaptiveWin_.nTail ? nTile : mTile;
     while (CalUsedCoreNum(preSplit + 1, secSplit) <= compileInfoPtr_->aicNum) {
         preSplit += 1UL;
-        // preSplit 在 mTail < nTail 时作用于 N 方向，需保证拆分后的 tailN >= 2
+        // preSplit 在 mTail < nTail 时作用于 N 方向，需保证尾块拆分后的 tailN >= 2
         bool preSplitNValid = adaptiveWin_.mTail >= adaptiveWin_.nTail ||
-                              adaptiveWin_.baseN / preSplit >= 2UL;
+                              adaptiveWin_.nTail / preSplit >= 2UL;
         if (preSplitNValid && IsValidWeightNzTailSplit(preSplit, true)) {
             preSplitValid = preSplit;
         }
 
         if (CalUsedCoreNum(preSplit, secSplit + 1) <= compileInfoPtr_->aicNum) {
             secSplit += 1UL;
-            // secSplit 在 mTail >= nTail 时作用于 N 方向，需保证拆分后的 tailN >= 2
+            // secSplit 在 mTail >= nTail 时作用于 N 方向，需保证尾块拆分后的 tailN >= 2
             bool secSplitNValid = adaptiveWin_.mTail < adaptiveWin_.nTail ||
-                                  adaptiveWin_.baseN / secSplit >= 2UL;
+                                  adaptiveWin_.nTail / secSplit >= 2UL;
             if (secSplitNValid && IsValidWeightNzTailSplit(secSplit, false)) {
                 secSplitValid = secSplit;
             }
