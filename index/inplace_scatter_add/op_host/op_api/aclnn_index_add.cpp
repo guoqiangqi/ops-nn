@@ -11,6 +11,8 @@
 #include "level0/inplace_index_add.h"
 #include "level0/sort.h"
 #include "level0/mul.h"
+#include "level0/index_put_with_sort_v2.h"
+#include "index/linear_index_v2/op_api/linear_index_v2.h"
 #include "inplace_scatter_add.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
@@ -28,6 +30,8 @@
 #include "op_api/aclnn_util.h"
 #include "runtime/context.h"
 #include "acl/acl_rt.h"
+
+#include <vector>
 
 using namespace op;
 #ifdef __cplusplus
@@ -237,6 +241,74 @@ static const aclTensor* DoIndexAddWithSorted(const aclTensor* self, const int64_
     return indexAddRes;
 }
 
+// A5 确定性走 index_put 路径，对应 op-plugin 中：
+// result.index_put_([None, ..., index.to(kLong), ..., None], source * alpha, accumulate=true)
+// 底层实现等价于 SortedIndexPutProcess：LinearIndexV2 + Sort + IndexPutWithSortV2。
+static const aclTensor* DoIndexAddWithIndexPut(const aclTensor* self, const int64_t dim, const aclTensor* index,
+                                               const aclTensor* source, const aclTensor* alpha, aclOpExecutor* executor)
+{
+    int64_t selfDimNum = static_cast<int64_t>(self->GetViewShape().GetDimNum());
+    int64_t wrappedDim = dim >= 0 ? dim : dim + selfDimNum;
+
+    // values = source * alpha
+    auto values = l0op::Mul(source, alpha, executor);
+    CHECK_RET(values != nullptr, nullptr);
+
+    // index.to(kLong)
+    auto indexInt64 = l0op::Cast(index, op::DataType::DT_INT64, executor);
+    CHECK_RET(indexInt64 != nullptr, nullptr);
+
+    // 计算 row-major stride 与 valueSize
+    std::vector<int64_t> stride(selfDimNum, 1);
+    std::vector<int64_t> valueSize(selfDimNum, 0);
+    valueSize[selfDimNum - 1] = self->GetViewShape().GetDim(selfDimNum - 1);
+    for (int64_t i = selfDimNum - 2; i >= 0; --i) {
+        valueSize[i] = self->GetViewShape().GetDim(i);
+        stride[i] = stride[i + 1] * valueSize[i + 1];
+    }
+
+    // 仅 wrappedDim 处为真实索引，其余维度为空
+    std::vector<const aclTensor*> definedIndices = {indexInt64};
+    std::vector<int64_t> definedStride = {stride[wrappedDim]};
+    std::vector<int64_t> definedValueSize = {valueSize[wrappedDim]};
+    std::vector<int64_t> masks(selfDimNum, 0);
+    masks[wrappedDim] = 1;
+
+    auto strideTensor = executor->ConvertToTensor(definedStride.data(), definedStride.size(), op::DataType::DT_INT32);
+    CHECK_RET(strideTensor != nullptr, nullptr);
+    auto valueSizeTensor =
+        executor->ConvertToTensor(definedValueSize.data(), definedValueSize.size(), op::DataType::DT_INT32);
+    CHECK_RET(valueSizeTensor != nullptr, nullptr);
+    auto indicesList = executor->AllocTensorList(definedIndices.data(), definedIndices.size());
+    CHECK_RET(indicesList != nullptr, nullptr);
+
+    auto linearIndex = l0op::LinearIndexV2(indicesList, strideTensor, valueSizeTensor, executor);
+    CHECK_RET(linearIndex != nullptr, nullptr);
+
+    // sort：元素个数为 1 时避免走 sort 算子
+    const aclTensor* sortIdxInt = nullptr;
+    const aclTensor* posIdx = nullptr;
+    int64_t row = linearIndex->GetViewShape().GetDim(0);
+    if (row == 1) {
+        std::vector<int32_t> posIdxVec = {0};
+        posIdx = executor->ConvertToTensor(posIdxVec.data(), posIdxVec.size(), op::DataType::DT_INT32);
+        sortIdxInt = linearIndex;
+    } else {
+        auto sortResult = l0op::Sort(linearIndex, -1, false, true, op::DataType::DT_INT32, executor);
+        sortIdxInt = std::get<0>(sortResult);
+        posIdx = std::get<1>(sortResult);
+    }
+    CHECK_RET(sortIdxInt != nullptr && posIdx != nullptr, nullptr);
+    posIdx = l0op::Cast(posIdx, op::DataType::DT_INT32, executor);
+    CHECK_RET(posIdx != nullptr, nullptr);
+
+    auto maskArray = executor->AllocIntArray(masks.data(), masks.size());
+    CHECK_RET(maskArray != nullptr, nullptr);
+
+    aclTensor* out = const_cast<aclTensor*>(self);
+    return l0op::IndexPutWithSortV2(self, sortIdxInt, posIdx, values, maskArray, true, out, executor);
+}
+
 static bool inplaceScatterAddSupport(const aclTensor* self, int64_t dim, const aclScalar* alpha)
 {
     int64_t deterministicValue = 0;
@@ -359,6 +431,9 @@ aclnnStatus aclnnIndexAddGetWorkspaceSize(const aclTensor* self, const int64_t d
     } else if (useNewOp) {
         indexAddOut = DoIndexAddWithSorted(selfContiguous, dim, indexContiguous, sourceContiguous, alphaTensor,
                                            uniqueExecutor.get());
+    } else if (is91095 && deterministicValue != 0 && self->GetViewShape().GetDimNum() > 0) {
+        indexAddOut = DoIndexAddWithIndexPut(selfContiguous, dim, indexContiguous, sourceContiguous, alphaTensor,
+                                             uniqueExecutor.get());
     } else if (IsAICoreSupport(self)) {
         indexAddOut = l0op::InplaceIndexAddAiCore(selfContiguous, dim, indexContiguous, sourceContiguous, alphaTensor,
                                                   uniqueExecutor.get());
