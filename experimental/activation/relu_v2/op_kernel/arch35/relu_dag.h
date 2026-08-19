@@ -46,4 +46,4 @@ struct GraphReluMax {
     using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
     using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
-#endif  // CANN_CUSTOM_OPS_RELU_DAG_H
+#endif // CANN_CUSTOM_OPS_RELU_DAG_H

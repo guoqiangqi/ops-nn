@@ -28,29 +28,27 @@ using namespace std;
 using namespace ge;
 
 class ReluTilingTest : public testing::Test {
- protected:
-  static void SetUpTestCase() {
-    std::cout << "ReluTilingTest SetUp" << std::endl;
-  }
+protected:
+    static void SetUpTestCase() { std::cout << "ReluTilingTest SetUp" << std::endl; }
 
-  static void TearDownTestCase() {
-    std::cout << "ReluTilingTest TearDown" << std::endl;
-  }
+    static void TearDownTestCase() { std::cout << "ReluTilingTest TearDown" << std::endl; }
 };
 
-static string TilingData2Str(const gert::TilingData *tiling_data) {
-  auto data = tiling_data->GetData();
-  string result;
+static string TilingData2Str(const gert::TilingData* tiling_data)
+{
+    auto data = tiling_data->GetData();
+    string result;
 
-  for (size_t i = 0; i < tiling_data->GetDataSize() - 2 * sizeof(int32_t); i += sizeof(int64_t)) {
-    result += std::to_string((reinterpret_cast<const int64_t *>(tiling_data->GetData())[i / sizeof(int64_t)]));
-    result += " ";
-  }
-  for (size_t i = tiling_data->GetDataSize() - 2 * sizeof(int32_t); i < tiling_data->GetDataSize(); i += sizeof(int32_t)) {
-    result += std::to_string((reinterpret_cast<const int32_t *>(tiling_data->GetData())[i / sizeof(int32_t)]));
-    result += " ";
-  }
-  return result;
+    for (size_t i = 0; i < tiling_data->GetDataSize() - 2 * sizeof(int32_t); i += sizeof(int64_t)) {
+        result += std::to_string((reinterpret_cast<const int64_t*>(tiling_data->GetData())[i / sizeof(int64_t)]));
+        result += " ";
+    }
+    for (size_t i = tiling_data->GetDataSize() - 2 * sizeof(int32_t); i < tiling_data->GetDataSize();
+         i += sizeof(int32_t)) {
+        result += std::to_string((reinterpret_cast<const int32_t*>(tiling_data->GetData())[i / sizeof(int32_t)]));
+        result += " ";
+    }
+    return result;
 }
 
 TEST_F(ReluTilingTest, test_tiling_fp16_001)
@@ -676,4 +674,3 @@ TEST_F(ReluTilingTest, test_tiling_failed_unsupport_type_009)
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
 }
-

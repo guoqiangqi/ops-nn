@@ -14,7 +14,7 @@ from atk.configs.dataset_config import InputDataset
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
 from atk.tasks.backends.lib_interface.acl_wrapper import AclFormat
-from atk.tasks.api_execute.aclnn_base_api import AclnnBaseApi
+
 
 @register("golden_add_relu")
 class MethodTorchAddReluApi(BaseApi):
@@ -52,4 +52,3 @@ class MethodTorchAddReluApi(BaseApi):
 
     def get_format(self, input_data: InputDataset, index=None, name=None):
         return AclFormat.ACL_FORMAT_ND
-

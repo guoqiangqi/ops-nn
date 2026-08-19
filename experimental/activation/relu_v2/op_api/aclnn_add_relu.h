@@ -38,7 +38,7 @@ extern "C" {
  * @return aclnnStatus: 返回状态码。
  */
 ACLNN_API aclnnStatus aclnnAddReluGetWorkspaceSize(const aclTensor* self, const aclTensor* other, aclScalar* alpha,
-                                               aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor);
+                                                   aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnAdd的第二段接口，用于执行计算。
@@ -49,7 +49,8 @@ ACLNN_API aclnnStatus aclnnAddReluGetWorkspaceSize(const aclTensor* self, const 
  * @param [in] stream: acl stream流。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus aclnnAddRelu(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+ACLNN_API aclnnStatus aclnnAddRelu(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                   aclrtStream stream);
 
 /**
  * @brief aclnnInplaceAddRelu的第一段接口，根据具体的计算流程，计算workspace大小。
@@ -71,7 +72,7 @@ ACLNN_API aclnnStatus aclnnAddRelu(void* workspace, uint64_t workspaceSize, aclO
  * @return aclnnStatus: 返回状态码。
  */
 ACLNN_API aclnnStatus aclnnInplaceAddReluGetWorkspaceSize(aclTensor* selfRef, const aclTensor* other, aclScalar* alpha,
-                                               uint64_t* workspaceSize, aclOpExecutor** executor);
+                                                          uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnAdd的第二段接口，用于执行计算。
@@ -82,11 +83,11 @@ ACLNN_API aclnnStatus aclnnInplaceAddReluGetWorkspaceSize(aclTensor* selfRef, co
  * @param [in] stream: acl stream流。
  * @return aclnnStatus: 返回状态码。
  */
-ACLNN_API aclnnStatus aclnnInplaceAddRelu(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream);
+ACLNN_API aclnnStatus aclnnInplaceAddRelu(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                          aclrtStream stream);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif  // OP_API_INC_ADD_RELU_H_
-
+#endif // OP_API_INC_ADD_RELU_H_

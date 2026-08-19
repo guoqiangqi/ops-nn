@@ -129,7 +129,7 @@ aclnnStatus aclnnInplaceRelu(
     </tr>
   </tbody>
   </table>
-  
+
    - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16、INT8、INT32、INT64。
 
 - **返回值：**
@@ -270,7 +270,7 @@ aclnnStatus aclnnInplaceRelu(
     </tr>
     </tbody>
   </table>
-  
+
    - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16、INT8、INT32、INT64、UINT8。
 
 - **返回值：**
@@ -609,4 +609,3 @@ int main() {
   return 0;
 }
 ```
-

@@ -9,25 +9,22 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-import torch
 from atk.configs.dataset_config import InputDataset
-from atk.configs.results_config import TaskResult
 from atk.tasks.api_execute import register
 from atk.tasks.api_execute.base_api import BaseApi
-from atk.tasks.dataset.base_dataset import OpsDataset
 import torch.nn.functional as F
 from atk.tasks.backends.lib_interface.acl_wrapper import AclFormat
 
+
 @register("aclnn_relu")
 class TorchRelu(BaseApi):
-
     def __call__(self, input_data: InputDataset, with_output: bool = False):
-
         x = input_data.kwargs["x"]
 
         output = F.relu(x)
 
         return output
+
     def get_format(self, input_data: InputDataset, index=None, name=None):
         """
         :param input_data: 参数列表
@@ -41,4 +38,3 @@ class TorchRelu(BaseApi):
         if input_data.kwargs["format"] == "NCL":
             return AclFormat.ACL_FORMAT_NCL
         return AclFormat.ACL_FORMAT_ND
-

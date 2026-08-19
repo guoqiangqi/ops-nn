@@ -27,13 +27,15 @@ struct ReluCompileInfo {
 
 class ReluTiling {
 public:
-    explicit ReluTiling(gert::TilingContext *context) : tilingContext(context){};
+    explicit ReluTiling(gert::TilingContext* context) : tilingContext(context) {};
     ge::graphStatus RunTiling();
+
 protected:
     ge::graphStatus CalcOutputDtype();
+
 private:
-    gert::TilingContext *tilingContext;
+    gert::TilingContext* tilingContext;
     ge::DataType outputDtype;
 };
-}  // namespace optiling
-#endif  // OPS_BUILD_IN_OP_TILING_RUNTIME_RELU_TILING_H
+} // namespace optiling
+#endif // OPS_BUILD_IN_OP_TILING_RUNTIME_RELU_TILING_H

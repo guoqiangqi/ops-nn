@@ -17,15 +17,9 @@
 
 class ReluProtoTest : public testing::Test {
 protected:
-    static void SetUpTestCase()
-    {
-        std::cout << "ReluProtoTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "ReluProtoTest SetUp" << std::endl; }
 
-    static void TearDownTestCase()
-    {
-        std::cout << "ReluProtoTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "ReluProtoTest TearDown" << std::endl; }
 };
 
 TEST_F(ReluProtoTest, relu_infer_shape_fp16)
@@ -213,4 +207,3 @@ TEST_F(ReluProtoTest, relu_infer_shape_large)
 
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
-
