@@ -95,8 +95,10 @@ static aclnnStatus CheckParams(const aclTensor* gradOutput, const aclTensor* out
 {
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(gradOutput, output, out), ACLNN_ERR_PARAM_NULLPTR);
-    // 空tensor直接返回
+    // 空tensor场景需校验输入与输入shape一致
     if ((gradOutput->IsEmpty()) || (output->IsEmpty())) {
+        OP_CHECK_SHAPE_NOT_EQUAL(gradOutput, output, return ACLNN_ERR_PARAM_INVALID);
+        OP_CHECK_SHAPE_NOT_EQUAL(gradOutput, out, return ACLNN_ERR_PARAM_INVALID);
         return ACLNN_SUCCESS;
     }
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
