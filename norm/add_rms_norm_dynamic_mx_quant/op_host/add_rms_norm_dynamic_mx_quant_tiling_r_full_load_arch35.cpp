@@ -38,6 +38,7 @@ uint64_t AddRmsNormDynamicMxQuantRFullLoadTiling::CalUBTotalSize()
     // InQue
     uint64_t x1Buf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
     uint64_t x2Buf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
+    uint64_t x0Buf = hasX0_ ? DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_) : 0;
 
     // OutQue
     uint64_t yBuf = 0;
@@ -58,7 +59,7 @@ uint64_t AddRmsNormDynamicMxQuantRFullLoadTiling::CalUBTotalSize()
     uint64_t maxTmpBuf = maxTmpPerRow;
     uint64_t halfTmpBuf = halfTmpPerRow;
 
-    uint64_t total = x1Buf + x2Buf + yBuf + xOutBuf + mxscaleBuf + rstdBuf + xTmpBuf + binAddBuf + xReduceBuff +
+    uint64_t total = x1Buf + x2Buf + x0Buf + yBuf + xOutBuf + mxscaleBuf + rstdBuf + xTmpBuf + binAddBuf + xReduceBuff +
                      maxTmpBuf + halfTmpBuf;
 
     return total;
@@ -183,38 +184,12 @@ ge::graphStatus AddRmsNormDynamicMxQuantRFullLoadTiling::DoLibApiTiling() { retu
 ge::graphStatus AddRmsNormDynamicMxQuantRFullLoadTiling::PostTiling()
 {
     OP_LOGD(context_->GetNodeName(), "Tiling usedCoreNum is %lu.", usedCoreNum_);
-    context_->SetBlockDim(usedCoreNum_);
-
-    auto rawTilingData = context_->GetRawTilingData();
-    OP_CHECK_IF(sizeof(tilingData) > rawTilingData->GetCapacity(),
-                OP_LOGE(context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",
-                        sizeof(tilingData), rawTilingData->GetCapacity()),
-                return ge::GRAPH_FAILED);
-    auto capSize = rawTilingData->GetCapacity();
-    void* ptrData = rawTilingData->GetData();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, ptrData);
-    void* ptrStruct = static_cast<void*>(&tilingData);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, ptrStruct);
-    OP_CHECK_IF(memcpy_s(ptrData, capSize, ptrStruct, sizeof(tilingData)) != 0,
-                OP_LOGE(context_->GetNodeName(), "Set tiling data is failed!"), return ge::GRAPH_FAILED);
-    rawTilingData->SetDataSize(sizeof(tilingData));
-
-    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = workspaceSize_;
-    return ge::GRAPH_SUCCESS;
+    return PostTilingImpl(static_cast<void*>(&tilingData), sizeof(tilingData));
 }
 
 uint64_t AddRmsNormDynamicMxQuantRFullLoadTiling::GetTilingKey() const
 {
-    AddRmsNormDynamicMxQuantTilingKey tilingKey;
-    tilingKey.SetComputeMode(ComputeMode::FULL_LOAD);
-    if (Y_SUPPORT_DTYPE_FP8_SET.count(yDtype_) != 0) {
-        tilingKey.SetYDataType(YDataType::FP8);
-    } else if (Y_SUPPORT_DTYPE_FP4_SET.count(yDtype_) != 0) {
-        tilingKey.SetYDataType(YDataType::FP4);
-    }
-    return tilingKey.GetTilingKey();
+    return GetTilingKeyCommon(ComputeMode::FULL_LOAD);
 }
 
 REGISTER_OPS_TILING_TEMPLATE(AddRmsNormDynamicMxQuant, AddRmsNormDynamicMxQuantRFullLoadTiling,
