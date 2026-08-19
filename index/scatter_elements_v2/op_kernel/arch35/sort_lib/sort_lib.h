@@ -12,8 +12,8 @@
 #define SORT_LIB_H
 
 #include "kernel_operator.h"
-#include "sort_lib/sort_lib_core.h"
-#include "sort_lib/sort_lib_one_core.h"
+#include "sort_lib_core.h"
+#include "sort_lib_one_core.h"
 
 namespace SortLib {
 
