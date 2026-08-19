@@ -59,8 +59,6 @@ const size_t TRANSPOSE_ENABLE_HF32_INDEX = 7;
 const size_t K_FUSION_MODE_CONV3D_TRANSPOSE_IDX = 7;
 const size_t K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX = 8;
 const size_t DUAL_OUTPUT_EXTEND_CONV_TRANSPOSE_INDEX = 9;
-// fixed_shift_value 从私有属性索引 11 读取；索引 11 未连时 GetAttrPointer 返回 nullptr，
-// tiling 回退到默认值（A16W16=42, A16W8=13）。
 const size_t FIXED_SHIFT_VAL_INDEX = 11;
 
 struct DtypeFlags {
@@ -170,7 +168,6 @@ protected:
     void PrintOpAttrs(const std::string& opName, optiling::Conv3DBackpropInputArch35TilingData& tiling);
     uint32_t GetVectorScaleCount() const
     {
-        // quantMode/quantMode1 为 VECTOR_QUANT 已蕴含对应 scale 输入存在，无需再用 hasScaleFlag_ 判断。
         const uint32_t scale0Count = runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT) ? 1U : 0U;
         const uint32_t scale1Count = hasDualOutput_ && quantMode1_ == static_cast<uint8_t>(QuantMode::VECTOR_QUANT) ?
                                          1U :
