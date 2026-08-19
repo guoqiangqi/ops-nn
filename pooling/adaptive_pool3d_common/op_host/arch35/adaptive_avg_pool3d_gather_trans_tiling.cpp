@@ -18,11 +18,10 @@
 #include "adaptive_avg_pool3d_gather_trans_tiling.h"
 constexpr uint64_t GT_KERNEL_SIZE_LIMIT = 4;
 constexpr uint64_t GT_RESERVE_UB_SIZE = 0;
-constexpr uint64_t GT_INT32_MAX_VALUE = 2147483647UL;
 constexpr uint64_t GT_DOUBLE = 2;
 constexpr uint64_t GT_NC_SIZE_LIMIT = 6000;
 constexpr uint64_t GT_MAX_BLOCK_COUNT = 4095;
-constexpr uint64_t GT_B16_IDX_MAX = 65535;
+constexpr int16_t GT_B16_IDX_MAX = 32767;
 namespace optiling {
 uint64_t AdaptiveAvgPool3dGatherTransTiling::CalOccupySize(uint64_t ncBatch) const
 {
@@ -33,15 +32,12 @@ uint64_t AdaptiveAvgPool3dGatherTransTiling::CalOccupySize(uint64_t ncBatch) con
     uint64_t ncTotal = ncBatch * gtInfo_.ncFactor;
     uint64_t spatialBlock = gtInfo_.maxDInBlock * gtInfo_.inHW;
     uint64_t outBlock = gtInfo_.maxDoBlock * gtInfo_.outHW;
-    uint64_t spatialRow = Ops::Base::CeilAlign(spatialBlock * dtypeSize, blockSize) / dtypeSize;
-    uint64_t outRowFp32 = Ops::Base::CeilAlign(outBlock * fp32Size, blockSize) / fp32Size;
-    uint64_t outRowT = Ops::Base::CeilAlign(outBlock * dtypeSize, blockSize) / dtypeSize;
-    uint64_t inQueSize = ncTotal * spatialRow * dtypeSize;
+    uint64_t inQueSize = ncTotal * spatialBlock * dtypeSize;
     uint64_t transBufSize = ncBatch * spatialBlock * gtInfo_.vfLen * dtypeSize;
     if (input_.xDtype != ge::DT_FLOAT) {
-        transBufSize = std::max(transBufSize, ncTotal * outRowT * dtypeSize);
+        transBufSize = std::max(transBufSize, ncTotal * outBlock * dtypeSize);
     }
-    uint64_t yTransBufSize = ncTotal * outRowFp32 * fp32Size;
+    uint64_t yTransBufSize = ncTotal * outBlock * fp32Size;
     uint64_t idxChBufSize = Ops::Base::CeilAlign(gtInfo_.vfLen * int32Size, blockSize);
     uint64_t idxScatterBufSize = Ops::Base::CeilAlign(gtInfo_.vfLen * int32Size, blockSize);
     uint64_t shareBufSize = std::max(inQueSize, yTransBufSize);
@@ -66,6 +62,7 @@ void AdaptiveAvgPool3dGatherTransTiling::CalMaxDInBlock(uint64_t doFactor)
     gtInfo_.maxDInBlock = maxDInBlock;
     gtInfo_.maxDoBlock = maxDoBlock;
 }
+
 void AdaptiveAvgPool3dGatherTransTiling::SetDoBlockInfo(uint64_t doFactor)
 {
     gtInfo_.doFactor = doFactor;
@@ -73,6 +70,7 @@ void AdaptiveAvgPool3dGatherTransTiling::SetDoBlockInfo(uint64_t doFactor)
     gtInfo_.doTail = input_.dOut - (gtInfo_.doOuter - 1) * doFactor;
     CalMaxDInBlock(doFactor);
 }
+
 bool AdaptiveAvgPool3dGatherTransTiling::IsIndexInRange() const
 {
     if (input_.xDtype == ge::DT_FLOAT) {
@@ -81,6 +79,7 @@ bool AdaptiveAvgPool3dGatherTransTiling::IsIndexInRange() const
     uint64_t maxIdx = (gtInfo_.ncFactor - 1) * gtInfo_.maxDInBlock * gtInfo_.inHW;
     return maxIdx <= GT_B16_IDX_MAX;
 }
+
 void AdaptiveAvgPool3dGatherTransTiling::CalDoFactor()
 {
     uint64_t doFactor = input_.dOut;
@@ -90,6 +89,7 @@ void AdaptiveAvgPool3dGatherTransTiling::CalDoFactor()
         SetDoBlockInfo(doFactor);
     }
 }
+
 void AdaptiveAvgPool3dGatherTransTiling::CalBlockFactor()
 {
     uint64_t nc = input_.nIn * input_.cIn;
@@ -116,6 +116,7 @@ void AdaptiveAvgPool3dGatherTransTiling::CalBlockFactor()
     gtInfo_.useCoreNum = Ops::Base::CeilDiv(totalTasks, gtInfo_.blockFactor);
     gtInfo_.blockTail = totalTasks - (gtInfo_.useCoreNum - 1) * gtInfo_.blockFactor;
 }
+
 bool AdaptiveAvgPool3dGatherTransTiling::IsCapable()
 {
     OP_TILING_CHECK(GetAndCheckDataFormat() != ge::GRAPH_SUCCESS,
@@ -149,15 +150,16 @@ bool AdaptiveAvgPool3dGatherTransTiling::IsCapable()
             isCapable ? "true" : "false");
     return isCapable;
 }
+
 ge::graphStatus AdaptiveAvgPool3dGatherTransTiling::DoOpTiling()
 {
     OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool3dGatherTransTiling DoOpTiling start.");
-    CalDoFactor();
-    CalBlockFactor();
+
     SetTilingData();
     PrintTilingData();
     return ge::GRAPH_SUCCESS;
 }
+
 void AdaptiveAvgPool3dGatherTransTiling::SetTilingData()
 {
     AdaptivePool3DTiling::AdaptivePool3dGatherTransTilingData*
@@ -182,6 +184,7 @@ void AdaptiveAvgPool3dGatherTransTiling::SetTilingData()
     tilingData->maxDInBlock = gtInfo_.maxDInBlock;
     tilingData->maxDoBlock = gtInfo_.maxDoBlock;
 }
+
 void AdaptiveAvgPool3dGatherTransTiling::PrintTilingData() const
 {
     std::ostringstream info;
@@ -208,14 +211,14 @@ void AdaptiveAvgPool3dGatherTransTiling::PrintTilingData() const
     info << std::endl;
     OP_LOGI(context_->GetNodeName(), "%s", info.str().c_str());
 }
+
 uint64_t AdaptiveAvgPool3dGatherTransTiling::GetTilingKey() const
 {
     OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool3dGatherTransTiling GetTilingKey start.");
-    int64_t maxIdxValue = std::max({input_.dIn * input_.dOut, input_.hIn * input_.hOut, input_.wIn * input_.wOut});
-    uint64_t idxTypeMode = static_cast<uint64_t>(maxIdxValue) < GT_INT32_MAX_VALUE ? TPL_INT32_UINT32 :
-                                                                                     TPL_INT64_UINT64;
-    return GET_TPL_TILING_KEY(TPL_MODE_0, idxTypeMode, TPL_MULTI_MODE_1, TPL_DATA_FORMAT_MODE_0);
+
+    return GET_TPL_TILING_KEY(TPL_MODE_0, TPL_DTYPE_0, TPL_MULTI_MODE_1, TPL_DATA_FORMAT_MODE_0);
 }
+
 ge::graphStatus AdaptiveAvgPool3dGatherTransTiling::PostTiling()
 {
     OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool3dGatherTransTiling PostTiling start.");

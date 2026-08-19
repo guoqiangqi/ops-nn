@@ -50,10 +50,12 @@ struct GatherTransInfo {
     uint64_t blockTail{0};
     uint64_t useCoreNum{0};
 };
+
 class AdaptiveAvgPool3dGatherTransTiling : public AdaptivePool3dBaseTiling {
 public:
     explicit AdaptiveAvgPool3dGatherTransTiling(gert::TilingContext* context) : AdaptivePool3dBaseTiling(context) {}
     ~AdaptiveAvgPool3dGatherTransTiling() override {}
+
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
     uint64_t GetTilingKey() const override;
@@ -68,6 +70,7 @@ private:
     void CalBlockFactor();
     void SetTilingData();
     void PrintTilingData() const;
+
     GatherTransInfo gtInfo_;
 };
 } // namespace optiling
