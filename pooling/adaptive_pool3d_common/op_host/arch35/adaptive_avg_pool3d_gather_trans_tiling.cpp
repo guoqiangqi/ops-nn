@@ -16,13 +16,16 @@
 #include <algorithm>
 #include <cstdint>
 #include "adaptive_avg_pool3d_gather_trans_tiling.h"
+
 constexpr uint64_t GT_KERNEL_SIZE_LIMIT = 4;
 constexpr uint64_t GT_RESERVE_UB_SIZE = 0;
 constexpr uint64_t GT_DOUBLE = 2;
 constexpr uint64_t GT_NC_SIZE_LIMIT = 6000;
 constexpr uint64_t GT_MAX_BLOCK_COUNT = 4095;
 constexpr int16_t GT_B16_IDX_MAX = 32767;
+
 namespace optiling {
+
 uint64_t AdaptiveAvgPool3dGatherTransTiling::CalOccupySize(uint64_t ncBatch) const
 {
     uint64_t dtypeSize = ge::GetSizeByDataType(input_.xDtype);
@@ -44,6 +47,7 @@ uint64_t AdaptiveAvgPool3dGatherTransTiling::CalOccupySize(uint64_t ncBatch) con
     uint64_t allBufSize = shareBufSize + transBufSize + idxChBufSize + idxScatterBufSize;
     return allBufSize;
 }
+
 void AdaptiveAvgPool3dGatherTransTiling::CalMaxDInBlock(uint64_t doFactor)
 {
     uint64_t dIn = input_.dIn;
@@ -143,7 +147,6 @@ bool AdaptiveAvgPool3dGatherTransTiling::IsCapable()
     bool isKernelSizeMeet = (gtInfo_.kernelDMax * gtInfo_.kernelHMax * gtInfo_.kernelWMax <= GT_KERNEL_SIZE_LIMIT);
     bool isNcLenEnough = input_.nIn * input_.cIn >= GT_NC_SIZE_LIMIT;
     CalDoFactor();
-    CalBlockFactor();
     bool isUbSizeEnough = (CalOccupySize(1) <= gtInfo_.availableUbSize) && IsIndexInRange();
     bool isCapable = isKernelSizeMeet && isNcLenEnough && isUbSizeEnough;
     OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool3dGatherTransTiling IsCapable check: %s",
@@ -155,8 +158,10 @@ ge::graphStatus AdaptiveAvgPool3dGatherTransTiling::DoOpTiling()
 {
     OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool3dGatherTransTiling DoOpTiling start.");
 
+    CalBlockFactor();
     SetTilingData();
     PrintTilingData();
+
     return ge::GRAPH_SUCCESS;
 }
 
