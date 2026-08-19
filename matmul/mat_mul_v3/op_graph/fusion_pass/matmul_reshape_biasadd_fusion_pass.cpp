@@ -301,12 +301,14 @@ Status AddBiasToMatMulNode(const GraphPtr& graph, GNode& matmulOpNode, GNode& bi
     return SUCCESS;
 }
 
-void UpdateReshapeOutputFormat(const GNode& addOpNode, GNode& reshapeOpNode)
+Status UpdateReshapeOutputFormat(const GNode& addOpNode, GNode& reshapeOpNode)
 {
     TensorDesc addOutDesc;
     TensorDesc reshapeOutDesc;
-    FUSION_PASS_CHECK(addOpNode.GetOutputDesc(0, addOutDesc) != GRAPH_SUCCESS, , return);
-    FUSION_PASS_CHECK(reshapeOpNode.GetOutputDesc(0, reshapeOutDesc) != GRAPH_SUCCESS, , return);
+    FUSION_PASS_CHECK(addOpNode.GetOutputDesc(0, addOutDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_W(kPassName, "Get add output desc failed."), return GRAPH_FAILED);
+    FUSION_PASS_CHECK(reshapeOpNode.GetOutputDesc(0, reshapeOutDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_W(kPassName, "Get reshape output desc failed."), return GRAPH_FAILED);
 
     auto addOutFormat = addOutDesc.GetFormat();
     auto reshapeOutFormat = reshapeOutDesc.GetFormat();
@@ -314,11 +316,12 @@ void UpdateReshapeOutputFormat(const GNode& addOpNode, GNode& reshapeOpNode)
         OPS_LOG_D(kPassName, "The output format of biasadd and reshape is different.");
         reshapeOutDesc.SetFormat(addOutFormat);
         FUSION_PASS_CHECK(reshapeOpNode.UpdateOutputDesc(0, reshapeOutDesc) != GRAPH_SUCCESS,
-                          OPS_LOG_E(kPassName, "Update reshape output desc failed."), return);
+                          OPS_LOG_E(kPassName, "Update reshape output desc failed."), return GRAPH_FAILED);
     }
+    return SUCCESS;
 }
 
-void RelinkOutputEdges(const GraphPtr& graph, GNode& addOpNode, GNode& reshapeOpNode)
+Status RelinkOutputEdges(const GraphPtr& graph, GNode& addOpNode, GNode& reshapeOpNode)
 {
     auto outPairs = addOpNode.GetOutDataNodesAndPortIndexs(0);
     for (auto& [dstOpNodePtr, dstPort] : outPairs) {
@@ -327,37 +330,40 @@ void RelinkOutputEdges(const GraphPtr& graph, GNode& addOpNode, GNode& reshapeOp
         }
         GNode dstOpNode = *dstOpNodePtr;
         FUSION_PASS_CHECK(graph->RemoveEdge(addOpNode, 0, dstOpNode, dstPort) != GRAPH_SUCCESS,
-                          OPS_LOG_E(kPassName, "Remove edge addOpNode-->dst failed."), return);
+                          OPS_LOG_E(kPassName, "Remove edge addOpNode-->dst failed."), return GRAPH_FAILED);
         FUSION_PASS_CHECK(graph->AddDataEdge(reshapeOpNode, 0, dstOpNode, dstPort) != GRAPH_SUCCESS,
-                          OPS_LOG_E(kPassName, "Add edge reshapeOpNode-->dst failed."), return);
+                          OPS_LOG_E(kPassName, "Add edge reshapeOpNode-->dst failed."), return GRAPH_FAILED);
     }
+    return SUCCESS;
 }
 
-void TransferCtrlEdges(const GraphPtr& graph, GNode& addOpNode, GNode& matmulOpNode)
+Status TransferCtrlEdges(const GraphPtr& graph, GNode& addOpNode, GNode& matmulOpNode)
 {
     for (auto& srcNodePtr : addOpNode.GetInControlNodes()) {
         if (srcNodePtr != nullptr) {
             FUSION_PASS_CHECK(graph->AddControlEdge(*srcNodePtr, matmulOpNode) != GRAPH_SUCCESS,
-                              OPS_LOG_E(kPassName, "Add control edge src-->matmul failed."), return);
+                              OPS_LOG_E(kPassName, "Add control edge src-->matmul failed."), return GRAPH_FAILED);
         }
     }
     for (auto& dstNodePtr : addOpNode.GetOutControlNodes()) {
         if (dstNodePtr != nullptr) {
             FUSION_PASS_CHECK(graph->AddControlEdge(matmulOpNode, *dstNodePtr) != GRAPH_SUCCESS,
-                              OPS_LOG_E(kPassName, "Add control edge matmul-->dst failed."), return);
+                              OPS_LOG_E(kPassName, "Add control edge matmul-->dst failed."), return GRAPH_FAILED);
         }
     }
+    return SUCCESS;
 }
 
-void RemoveFusedNodes(const GraphPtr& graph, GNode& addOpNode, GNode& reshapeOpNode, GNode& biasDataNode,
-                      int32_t reshapeInputIdx, int32_t biasInputIdx)
+Status RemoveFusedNodes(const GraphPtr& graph, GNode& addOpNode, GNode& reshapeOpNode, GNode& biasDataNode,
+                        int32_t reshapeInputIdx, int32_t biasInputIdx)
 {
     FUSION_PASS_CHECK(graph->RemoveEdge(reshapeOpNode, 0, addOpNode, reshapeInputIdx) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Remove edge reshapeOpNode-->addOpNode failed."), return);
+                      OPS_LOG_E(kPassName, "Remove edge reshapeOpNode-->addOpNode failed."), return GRAPH_FAILED);
     FUSION_PASS_CHECK(graph->RemoveEdge(biasDataNode, 0, addOpNode, biasInputIdx) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Remove edge biasDataNode-->addOpNode failed."), return);
+                      OPS_LOG_E(kPassName, "Remove edge biasDataNode-->addOpNode failed."), return GRAPH_FAILED);
     FUSION_PASS_CHECK(graph->RemoveNode(addOpNode) != GRAPH_SUCCESS, OPS_LOG_E(kPassName, "Remove addOpNode failed."),
-                      return);
+                      return GRAPH_FAILED);
+    return SUCCESS;
 }
 
 Status CommitFusion(const GraphPtr& graph, GNode& addOpNode, int32_t reshapeInputIdx, int32_t biasInputIdx,
@@ -384,16 +390,21 @@ Status CommitFusion(const GraphPtr& graph, GNode& addOpNode, int32_t reshapeInpu
     FUSION_PASS_CHECK(status != SUCCESS, OPS_LOG_I(kPassName, "AddBiasToMatMulNode failed, skip fusion."),
                       return GRAPH_NOT_CHANGED);
 
-    RelinkOutputEdges(graph, addOpNode, reshapeOpNode);
+    FUSION_PASS_CHECK(RelinkOutputEdges(graph, addOpNode, reshapeOpNode) != SUCCESS,
+                      OPS_LOG_E(kPassName, "RelinkOutputEdges failed."), return GRAPH_FAILED);
 
-    UpdateReshapeOutputFormat(addOpNode, reshapeOpNode);
+    FUSION_PASS_CHECK(UpdateReshapeOutputFormat(addOpNode, reshapeOpNode) != SUCCESS,
+                      OPS_LOG_E(kPassName, "UpdateReshapeOutputFormat failed."), return GRAPH_FAILED);
 
-    TransferCtrlEdges(graph, addOpNode, matmulOpNode);
+    FUSION_PASS_CHECK(TransferCtrlEdges(graph, addOpNode, matmulOpNode) != SUCCESS,
+                      OPS_LOG_E(kPassName, "TransferCtrlEdges failed."), return GRAPH_FAILED);
 
     std::vector<GNode> nodesBeforeFuse = {matmulOpNode, addOpNode};
     ReportFusion(nodesBeforeFuse, {matmulOpNode}, passContext, kPassName);
 
-    RemoveFusedNodes(graph, addOpNode, reshapeOpNode, biasDataNode, reshapeInputIdx, biasInputIdx);
+    FUSION_PASS_CHECK(
+        RemoveFusedNodes(graph, addOpNode, reshapeOpNode, biasDataNode, reshapeInputIdx, biasInputIdx) != SUCCESS,
+        OPS_LOG_E(kPassName, "RemoveFusedNodes failed."), return GRAPH_FAILED);
 
     OPS_LOG_I(kPassName, "Matmul reshape biasadd fusion success! matmul=%s.", matmulName.GetString());
     return SUCCESS;

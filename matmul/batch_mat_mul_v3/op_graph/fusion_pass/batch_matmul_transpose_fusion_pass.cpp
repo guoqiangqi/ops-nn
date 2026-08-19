@@ -143,10 +143,8 @@ bool CheckTransposeFusion(const GNode& transposeNode, int32_t inputIndex, DataTy
     }
 
     TensorDesc transInputDesc;
-    if (transposeNode.GetInputDesc(0, transInputDesc) != GRAPH_SUCCESS) {
-        OP_LOGE(kPassName, "The opdesc of transpose is null.");
-        return false;
-    }
+    FUSION_PASS_CHECK(transposeNode.GetInputDesc(0, transInputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "The opdesc of transpose is null."), return false);
 
     std::vector<int32_t> permValue;
     if (!GetTransposePerm(transposeNode, permValue)) {
@@ -178,25 +176,19 @@ bool ToggleTransposeAttr(GNode& matmulNode, int32_t dataIndex, const char* attrP
 {
     std::string attrName = std::string(attrPrefix) + std::to_string(dataIndex + 1);
     bool adj = false;
-    if (matmulNode.GetAttr(attrName.c_str(), adj) != GRAPH_SUCCESS) {
-        OP_LOGE(kPassName, "Get matmul attr %s failed.", attrName.c_str());
-        return false;
-    }
+    FUSION_PASS_CHECK(matmulNode.GetAttr(attrName.c_str(), adj) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get matmul attr %s failed.", attrName.c_str()), return false);
     adj = !adj;
-    if (matmulNode.SetAttr(attrName.c_str(), adj) != GRAPH_SUCCESS) {
-        OP_LOGE(kPassName, "Set matmul attr %s failed.", attrName.c_str());
-        return false;
-    }
+    FUSION_PASS_CHECK(matmulNode.SetAttr(attrName.c_str(), adj) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Set matmul attr %s failed.", attrName.c_str()), return false);
     return true;
 }
 
 bool SwapLastTwoDims(TensorDesc& desc)
 {
     auto dims = desc.GetShape().GetDims();
-    if (dims.size() < static_cast<size_t>(kDimLimit)) {
-        OP_LOGE(kPassName, "MatMul input shape dim must be >= 2.");
-        return false;
-    }
+    FUSION_PASS_CHECK(dims.size() < static_cast<size_t>(kDimLimit),
+                      OPS_LOG_E(kPassName, "MatMul input shape dim must be >= 2."), return false);
     std::swap(dims[dims.size() - 1], dims[dims.size() - static_cast<size_t>(kDimLimit)]);
     Shape shape(dims);
     desc.SetShape(shape);
@@ -205,10 +197,8 @@ bool SwapLastTwoDims(TensorDesc& desc)
     std::vector<std::pair<int64_t, int64_t>> shapeRange;
     desc.GetShapeRange(shapeRange);
     if (!shapeRange.empty()) {
-        if (shapeRange.size() != dims.size()) {
-            OP_LOGE(kPassName, "MatMul input shape dim and range dim are not equal.");
-            return false;
-        }
+        FUSION_PASS_CHECK(shapeRange.size() != dims.size(),
+                          OPS_LOG_E(kPassName, "MatMul input shape dim and range dim are not equal."), return false);
         std::swap(shapeRange[shapeRange.size() - 1], shapeRange[shapeRange.size() - static_cast<size_t>(kDimLimit)]);
         desc.SetShapeRange(shapeRange);
     }
@@ -218,19 +208,12 @@ bool SwapLastTwoDims(TensorDesc& desc)
 bool RelinkEdge(const GraphPtr& graph, GNode& transposeNode, GNode& matmulNode, int32_t dataIndex)
 {
     auto [inputNode, inputPort] = transposeNode.GetInDataNodesAndPortIndexs(0);
-    if (inputNode == nullptr) {
-        OP_LOGE(kPassName, "Transpose peer out anchor is null.");
-        return false;
-    }
+    FUSION_PASS_CHECK(inputNode == nullptr, OPS_LOG_E(kPassName, "Transpose peer out anchor is null."), return false);
 
-    if (graph->RemoveEdge(transposeNode, 0, matmulNode, dataIndex) != GRAPH_SUCCESS) {
-        OP_LOGE(kPassName, "RemoveEdge transpose-->matmul failed.");
-        return false;
-    }
-    if (graph->AddDataEdge(*inputNode, inputPort, matmulNode, dataIndex) != GRAPH_SUCCESS) {
-        OP_LOGE(kPassName, "AddEdge peer-->matmul failed.");
-        return false;
-    }
+    FUSION_PASS_CHECK(graph->RemoveEdge(transposeNode, 0, matmulNode, dataIndex) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "RemoveEdge transpose-->matmul failed."), return false);
+    FUSION_PASS_CHECK(graph->AddDataEdge(*inputNode, inputPort, matmulNode, dataIndex) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "AddEdge peer-->matmul failed."), return false);
     return true;
 }
 
@@ -262,17 +245,13 @@ bool DoTransposeFusion(const GraphPtr& graph, GNode& transposeNode, int32_t data
         }
 
         TensorDesc inputDesc;
-        if (matmulNode->GetInputDesc(dataIndex, inputDesc) != GRAPH_SUCCESS) {
-            OP_LOGE(kPassName, "Get input desc failed for index %d.", dataIndex);
-            return false;
-        }
+        FUSION_PASS_CHECK(matmulNode->GetInputDesc(dataIndex, inputDesc) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName, "Get input desc failed for index %d.", dataIndex), return false);
         if (!SwapLastTwoDims(inputDesc)) {
             return false;
         }
-        if (matmulNode->UpdateInputDesc(dataIndex, inputDesc) != GRAPH_SUCCESS) {
-            OP_LOGE(kPassName, "Update input desc failed for index %d.", dataIndex);
-            return false;
-        }
+        FUSION_PASS_CHECK(matmulNode->UpdateInputDesc(dataIndex, inputDesc) != GRAPH_SUCCESS,
+                          OPS_LOG_E(kPassName, "Update input desc failed for index %d.", dataIndex), return false);
 
         if (!RelinkEdge(graph, transposeNode, *matmulNode, dataIndex)) {
             return false;
@@ -292,17 +271,13 @@ bool RemoveNodeFully(const GraphPtr& graph, const GNodePtr& node)
     for (size_t i = 0; i < inputSize; ++i) {
         auto [srcNode, srcPort] = node->GetInDataNodesAndPortIndexs(static_cast<int32_t>(i));
         if (srcNode != nullptr) {
-            if (graph->RemoveEdge(*srcNode, srcPort, *node, static_cast<int32_t>(i)) != GRAPH_SUCCESS) {
-                OP_LOGW(kPassName, "Failed to remove input edge at index %zu.", i);
-                return false;
-            }
+            FUSION_PASS_CHECK(graph->RemoveEdge(*srcNode, srcPort, *node, static_cast<int32_t>(i)) != GRAPH_SUCCESS,
+                              OPS_LOG_W(kPassName, "Failed to remove input edge at index %zu.", i), return false);
         }
     }
 
-    if (graph->RemoveNode(*node) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "Failed to remove node.");
-        return false;
-    }
+    FUSION_PASS_CHECK(graph->RemoveNode(*node) != GRAPH_SUCCESS, OPS_LOG_W(kPassName, "Failed to remove node."),
+                      return false);
     return true;
 }
 

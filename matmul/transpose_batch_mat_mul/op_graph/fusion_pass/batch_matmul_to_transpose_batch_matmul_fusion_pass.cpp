@@ -162,43 +162,6 @@ std::string GetPlatform()
     return currentPlat;
 }
 
-bool GetTransposePermFromConst(const GNode& transNode, std::vector<int64_t>& permValue)
-{
-    ge::Tensor permConst;
-    FUSION_PASS_CHECK(transNode.GetInputConstData(1, permConst) != GRAPH_SUCCESS,
-                      OPS_LOG_W(kPassName, "Get perm const data failed."), return false);
-    TensorDesc permDesc;
-    FUSION_PASS_CHECK(transNode.GetInputDesc(1, permDesc) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get perm input desc failed."), return false);
-    auto permShape = permDesc.GetShape().GetDims();
-    FUSION_PASS_CHECK(permShape.size() != 1,
-                      OPS_LOG_D(kPassName, "The perm dim size must be 1, but got %zu.", permShape.size()),
-                      return false);
-
-    DataType permDtype = permDesc.GetDataType();
-    const uint8_t* permData = permConst.GetData();
-    FUSION_PASS_CHECK(permData == nullptr, OPS_LOG_E(kPassName, "Get perm data failed."), return false);
-    size_t size = 0;
-    if (permDtype == ge::DT_INT32) {
-        size = permConst.GetSize() / sizeof(int32_t);
-        for (size_t i = 0; i < size; ++i) {
-            int32_t val = 0;
-            std::memcpy(&val, permData + i * sizeof(int32_t), sizeof(int32_t));
-            permValue.push_back(static_cast<int64_t>(val));
-        }
-    } else if (permDtype == ge::DT_INT64) {
-        size = permConst.GetSize() / sizeof(int64_t);
-        for (size_t i = 0; i < size; ++i) {
-            int64_t val = 0;
-            std::memcpy(&val, permData + i * sizeof(int64_t), sizeof(int64_t));
-            permValue.push_back(val);
-        }
-    }
-    FUSION_PASS_CHECK(permDtype != ge::DT_INT32 && permDtype != ge::DT_INT64,
-                      OPS_LOG_D(kPassName, "Perm dtype is not int32 or int64."), return false);
-    return true;
-}
-
 bool CheckTransposeNode(const GNodePtr& transNode, const std::vector<int64_t>& allowedPerm)
 {
     FUSION_PASS_CHECK(transNode == nullptr, OPS_LOG_W(kPassName, "node is null, fusion is not supported"),
