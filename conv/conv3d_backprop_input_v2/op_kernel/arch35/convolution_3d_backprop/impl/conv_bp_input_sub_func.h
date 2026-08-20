@@ -207,6 +207,7 @@ __aicore__ inline void FullLoadBias(Intf* self)
     if ASCEND_IS_AIV_SHOULD_RETURN {
         return;
     }
+    WaitFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
     LocalTensor<typename Intf::BiasT> useBiasL1 = self->ctx.biasL1Buf_;
     uint16_t blockBytes = self->ctx.singleShapeCin_ * sizeof(typename Intf::BiasT);
     if (blockBytes == 0 || ((blockBytes - 1) / ONE_BLK_SIZE) % 2 == 0) {
@@ -216,8 +217,6 @@ __aicore__ inline void FullLoadBias(Intf* self)
     uint8_t rightPadding = DivCeil(blockBytes, ONE_BLK_SIZE) * ONE_BLK_SIZE / sizeof(typename Intf::BiasT) -
                            self->ctx.singleShapeCin_;
     DataCopyPadParams padParams(true, 0, rightPadding, 0);
-    WaitFlag<HardEvent::M_MTE1>(self->ctx.curBiasBtReleaseId_);
-    GetTPipePtr()->ReleaseEventID<HardEvent::M_MTE1>(self->ctx.curBiasBtReleaseId_);
     auto biasL1EventId = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE2_MTE1>());
 #ifndef __CCE_KT_TEST__
     DataCopyPad<typename Intf::BiasT>(useBiasL1, self->ctx.biasGlobal_, dataCopyParams, padParams);
@@ -235,11 +234,7 @@ __aicore__ inline void FullLoadBias(Intf* self)
     }
 #endif
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
-    auto biasBtEventId = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_M>());
-    SetFlag<HardEvent::MTE1_M>(biasBtEventId);
-    WaitFlag<HardEvent::MTE1_M>(biasBtEventId);
-    GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_M>(biasBtEventId);
-    self->ctx.biasLoaded_ = true;
+    SetFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);
     self->ctx.biasBTBuf_ = useBT;
 }
 
