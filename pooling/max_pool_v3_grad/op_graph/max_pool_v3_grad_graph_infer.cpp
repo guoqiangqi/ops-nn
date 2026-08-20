@@ -24,7 +24,7 @@ constexpr size_t ORIG_INPUT_INDEX = 0;
 constexpr size_t ORIG_OUTPUT_INDEX = 1;
 constexpr size_t GRAD_INDEX = 2;
 constexpr size_t OUT_GRAD_INDEX = 0;
-
+// todo:参照其他算子写
 bool IsSupportedDataType(ge::DataType dataType)
 {
     switch (dataType) {

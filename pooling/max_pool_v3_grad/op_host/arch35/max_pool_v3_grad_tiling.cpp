@@ -17,6 +17,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <set>
 #include <string>
 
 #include "exe_graph/runtime/tiling_parse_context.h"
@@ -26,13 +27,19 @@
 #include "platform/platform_ascendc.h"
 #include "util/math_util.h"
 #include "utils/extern_math_util.h"
-#include "../../op_kernel/arch35/max_pool_v3_grad_tiling_data.h"
-#include "../../op_kernel/arch35/max_pool_v3_grad_tiling_key.h"
+#include "../../../pool_grad_common/op_kernel/arch35/max_pool_grad_struct.h"
+#include "../../../pool_grad_common/op_kernel/arch35/max_pool_grad_with_argmax_struct_common.h"
+#include "../../../pool_grad_common/op_host/arch35/util.h"
 
 namespace optiling {
 
+using namespace MaxPoolGradWithArgmaxNHWCNameSpace;
+using namespace PoolGradNameSpace;
+
 constexpr uint64_t DCACHE_SIZE = 128UL * 1024UL;
 constexpr int64_t PER_CORE_MIN_ELEMENTS = 1024;
+constexpr int64_t INT32_SIZE = 4;
+constexpr int64_t INT64_SIZE = 8;
 
 constexpr int32_t ATTR_INDEX_KSIZE = 0;
 constexpr int32_t ATTR_INDEX_STRIDES = 1;
@@ -189,7 +196,7 @@ ge::graphStatus ComputeOneDim(gert::TilingContext* context, int64_t inputSize, i
         int64_t coveredSize = 0;
         int64_t requiredSize = 0;
         int64_t totalPadding = 0;
-
+        // 改成和maxpoolV3一样的
         if (ge::MulOverflow(outputMinusOne, stride, coveredSize) ||
             ge::AddOverflow(coveredSize, kernelSize, requiredSize) ||
             SubOverflow(requiredSize, inputSize, totalPadding)) {
@@ -436,45 +443,46 @@ ge::graphStatus MaxPoolV3GradTilingFunc(gert::TilingContext* context)
         needCoreNum = static_cast<int32_t>(std::min(coreNum, std::max(desiredCoreNum, static_cast<int64_t>(1))));
     }
 
-    platform_ascendc::PlatformAscendC platform(context->GetPlatformInfo());
-    const uint64_t systemWorkspaceSize = platform.GetLibApiWorkSpaceSize();
-
-    if (systemWorkspaceSize > static_cast<uint64_t>(std::numeric_limits<size_t>::max())) {
-        OP_LOGE(context->GetNodeName(), "The system workspace size exceeds size_t.");
-        return ge::GRAPH_FAILED;
-    }
+    // argmax workspace：对齐 MaxPoolGrad SIMT，hIn * wIn <= INT32_MAX 用 int32 indices，
+    // 否则用 int64 indices；argmax 数量 = n * c * hOut * wOut。
+    const int64_t planeSize = inputHW;
+    const size_t indicesSize = (planeSize > MAX_INT32) ? static_cast<size_t>(INT64_SIZE) :
+                                                         static_cast<size_t>(INT32_SIZE);
+    const int64_t argmaxCount = totalOutputElements;
 
     size_t* workspaceSizes = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaceSizes);
-    workspaceSizes[0] = static_cast<size_t>(systemWorkspaceSize);
+    workspaceSizes[0] = static_cast<size_t>(argmaxCount) * indicesSize + WS_SYS_SIZE;
 
-    MaxPoolV3GradTilingData* tilingData = context->GetTilingData<MaxPoolV3GradTilingData>();
+    MaxPoolGradWithArgmaxSimtTilingCommonData*
+        tilingData = context->GetTilingData<MaxPoolGradWithArgmaxSimtTilingCommonData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
 
-    *tilingData = MaxPoolV3GradTilingData{};
+    *tilingData = MaxPoolGradWithArgmaxSimtTilingCommonData{};
 
-    tilingData->totalInputElements = static_cast<uint64_t>(totalInputElements);
-    tilingData->n = static_cast<uint64_t>(n);
-    tilingData->c = static_cast<uint64_t>(c);
-    tilingData->hIn = static_cast<uint64_t>(inputHeight);
-    tilingData->wIn = static_cast<uint64_t>(inputWidth);
-    tilingData->hOut = static_cast<uint64_t>(outputHeight);
-    tilingData->wOut = static_cast<uint64_t>(outputWidth);
-    tilingData->inHW = static_cast<uint64_t>(inputHW);
-    tilingData->outHW = static_cast<uint64_t>(outputHW);
-    tilingData->kH = static_cast<uint64_t>(kernelHeight);
-    tilingData->kW = static_cast<uint64_t>(kernelWidth);
-    tilingData->sH = static_cast<uint64_t>(strideHeight);
-    tilingData->sW = static_cast<uint64_t>(strideWidth);
-    tilingData->padT = static_cast<uint64_t>(padTop);
-    tilingData->padL = static_cast<uint64_t>(padLeft);
-    tilingData->needCoreNum = needCoreNum;
-    tilingData->inputFormat = inputFormat;
+    tilingData->nDim = n;
+    tilingData->cDim = c;
+    tilingData->hInDim = inputHeight;
+    tilingData->wInDim = inputWidth;
+    tilingData->hOutDim = outputHeight;
+    tilingData->wOutDim = outputWidth;
+    tilingData->kSizeH = kernelHeight;
+    tilingData->kSizeW = kernelWidth;
+    tilingData->stridesH = strideHeight;
+    tilingData->stridesW = strideWidth;
+    tilingData->padH = padTop;
+    tilingData->padW = padLeft;
+    tilingData->dilationH = 1;
+    tilingData->dilationW = 1;
+    tilingData->ceilMode = ceilMode ? 1 : 0;
 
     context->SetBlockDim(needCoreNum);
 
-    const uint64_t tilingKey = inputFormat == 0 ? GET_TPL_TILING_KEY(MAX_POOL_V3_GRAD_TPL_MODE_NCHW) :
-                                                  GET_TPL_TILING_KEY(MAX_POOL_V3_GRAD_TPL_MODE_NHWC);
+    const uint32_t kernelMode = TPL_SIMT_KERNEL;
+    const uint32_t format = inputFormat == 0 ? TPL_NCHW_FORMAT : TPL_NHWC_FORMAT;
+    const uint32_t indicesDtype = (planeSize > MAX_INT32) ? TPL_INT64 : TPL_INT32;
+    const uint32_t isCheckRange = TPL_NO_CHECK_RANGE;
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(kernelMode, format, indicesDtype, isCheckRange);
 
     context->SetTilingKey(tilingKey);
 

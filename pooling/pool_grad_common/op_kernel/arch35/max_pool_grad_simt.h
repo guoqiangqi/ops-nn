@@ -11,11 +11,14 @@
 #ifndef MAX_POOL_GRAD_KERNEL_H
 #define MAX_POOL_GRAD_KERNEL_H
 
+#include <cstdint>
+#include <type_traits>
+
 #include "kernel_operator.h"
 #include "simt_api/asc_simt.h"
 #include "../inc/kernel_utils.h"
 #include "../inc/platform.h"
-#include "../pool_grad_common/arch35/max_pool_grad_with_argmax_struct_common.h"
+#include "max_pool_grad_with_argmax_struct_common.h"
 #include "max_pool_grad_struct.h"
 
 #ifdef __CCE_KT_TEST__
@@ -36,13 +39,83 @@ enum SimtParamIndex {
     SIMT_PARAMS_NUM = 10
 };
 
-template <typename VALUE_T, typename PROCESS_T>
+// 最大值选择语义：MaxPoolGrad 与 MaxPoolV3Grad 对 NaN 的处理不同，
+// 通过编译期 policy 区分，二者共享同一份实现，互不改变既有精度结果。
+enum MaxSelectPolicy : int64_t {
+    MAX_SELECT_NAN_PROPAGATE = 0, // NaN 传播（MaxPoolGrad 原行为）
+    MAX_SELECT_NAN_IGNORE = 1 // 有数值时忽略 NaN，全 NaN 落到首个有效位置（MaxPoolV3Grad 原行为）
+};
+
+// 反向累加类型：浮点类型沿用 float 累加（保持 MaxPoolGrad 原有结果），
+// 有符号整数使用 int64 累加，无符号整数使用 uint64 累加（避免 int64 精度风险）。
+template <typename T>
+struct AccTypeSelector {
+    using Type = std::conditional_t<std::is_same_v<T, float> || std::is_same_v<T, half> ||
+                                        std::is_same_v<T, bfloat16_t>,
+                                    float, std::conditional_t<std::is_signed_v<T>, int64_t, uint64_t>>;
+};
+
+template <typename T>
+using AccType = typename AccTypeSelector<T>::Type;
+
+template <typename T>
+__simt_callee__ inline AccType<T> ToAcc(T value)
+{
+    return static_cast<AccType<T>>(value);
+}
+
+template <typename T>
+__simt_callee__ inline T FromAcc(AccType<T> value)
+{
+    return static_cast<T>(value);
+}
+
+template <typename T>
+__simt_callee__ inline bool IsNanValue(T value)
+{
+    if constexpr (std::is_same_v<T, half> || std::is_same_v<T, bfloat16_t>) {
+        const float floatValue = static_cast<float>(value);
+        return floatValue != floatValue;
+    } else if constexpr (std::is_same_v<T, float> || std::is_same_v<T, double>) {
+        return value != value;
+    } else {
+        return false;
+    }
+}
+
+// 最小值初始化：浮点用 -inf，整数用各自最低值（无符号用 0）。
+template <typename T>
+__simt_callee__ inline T MinValue()
+{
+    if constexpr (std::is_same_v<T, half> || std::is_same_v<T, float> || std::is_same_v<T, bfloat16_t>) {
+        return AscendC::NumericLimits<T>::NegativeInfinity();
+    } else if constexpr (std::is_same_v<T, int8_t>) {
+        return static_cast<int8_t>(-128);
+    } else if constexpr (std::is_same_v<T, int16_t>) {
+        return static_cast<int16_t>(-32768);
+    } else if constexpr (std::is_same_v<T, int32_t>) {
+        return static_cast<int32_t>(-2147483647 - 1);
+    } else if constexpr (std::is_same_v<T, int64_t>) {
+        return static_cast<int64_t>(-9223372036854775807LL - 1);
+    } else {
+        return static_cast<T>(0);
+    }
+}
+
+template <typename VALUE_T, typename PROCESS_T, int64_t Policy>
 __simt_callee__ __aicore__ inline static void CycleUpdate(VALUE_T val, PROCESS_T idxOffset, VALUE_T* maxVal,
                                                           PROCESS_T* maxIdx)
 {
-    if ((static_cast<VALUE_T>(val) > *maxVal) || isnan(static_cast<float>(val))) {
-        *maxIdx = idxOffset;
-        *maxVal = val;
+    if constexpr (Policy == MAX_SELECT_NAN_PROPAGATE) {
+        if ((static_cast<VALUE_T>(val) > *maxVal) || IsNanValue(val)) {
+            *maxIdx = idxOffset;
+            *maxVal = val;
+        }
+    } else {
+        if (!IsNanValue(val) && (static_cast<VALUE_T>(val) > *maxVal)) {
+            *maxIdx = idxOffset;
+            *maxVal = val;
+        }
     }
 }
 
@@ -67,7 +140,7 @@ __simt_callee__ __aicore__ inline static void CalcPoolWindowBounds(PROCESS_T ph,
     maxIdx = hStart * width + wStart;
 }
 
-template <typename VALUE_T, typename INDICES_T, int64_t Format_T>
+template <typename VALUE_T, typename INDICES_T, int64_t Format_T, int64_t Policy>
 class MaxPoolGradSIMT {
 public:
     using TilingData = MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData;
@@ -92,9 +165,10 @@ private:
     TBuf<TPosition::VECCALC> paramBuf_;
 };
 
-template <typename VALUE_T, typename INDICES_T, int64_t Format_T>
-__aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T>::Init(GM_ADDR orig_x, GM_ADDR orig_y, GM_ADDR grad,
-                                                                           GM_ADDR y, GM_ADDR workspace)
+template <typename VALUE_T, typename INDICES_T, int64_t Format_T, int64_t Policy>
+__aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T, Policy>::Init(GM_ADDR orig_x, GM_ADDR orig_y,
+                                                                                   GM_ADDR grad, GM_ADDR y,
+                                                                                   GM_ADDR workspace)
 {
     origx_.SetGlobalBuffer((__gm__ VALUE_T*)(orig_x));
     grad_.SetGlobalBuffer((__gm__ VALUE_T*)(grad));
@@ -103,15 +177,15 @@ __aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T>::Init(GM_AD
     pipe_->InitBuffer(paramBuf_, SIMT_PARAMS_NUM * sizeof(INDICES_T));
 }
 
-template <typename VALUE_T, typename INDICES_T, int64_t Format_T>
-__aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T>::Process()
+template <typename VALUE_T, typename INDICES_T, int64_t Format_T, int64_t Policy>
+__aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T, Policy>::Process()
 {
     ComputePos();
     AscendC::SyncAll();
     ComputeBack();
 }
 
-template <typename VAL_T, typename IDX_T, typename DIV_T>
+template <typename VAL_T, typename IDX_T, typename DIV_T, int64_t Policy>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPoolNchw(
     const int64_t count, const __gm__ VAL_T* bottomData, const int64_t height, const int64_t width,
     const int32_t outputHeight, const int32_t outputWidth, const int32_t kernelH, const int32_t kernelW,
@@ -129,20 +203,20 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPoolNchw(
         PROCESS_T hStart, wStart, hEnd, wEnd, maxIdx;
         CalcPoolWindowBounds<PROCESS_T>(ph, pw, strideH, strideW, padH, padW, kernelH, kernelW, dilationH, dilationW,
                                         height, width, hStart, wStart, hEnd, wEnd, maxIdx);
-        VAL_T maxVal = AscendC::NumericLimits<VAL_T>::NegativeInfinity();
+        VAL_T maxVal = MinValue<VAL_T>();
         auto firData = bottomData + nxc * height * width;
         for (PROCESS_T h = hStart; h < hEnd; h += dilationH) {
             for (PROCESS_T w = wStart; w < wEnd; w += dilationW) {
                 PROCESS_T idxOffset = h * width + w;
                 VAL_T val = static_cast<VAL_T>(firData[idxOffset]);
-                CycleUpdate<VAL_T, PROCESS_T>(val, idxOffset, &maxVal, &maxIdx);
+                CycleUpdate<VAL_T, PROCESS_T, Policy>(val, idxOffset, &maxVal, &maxIdx);
             }
         }
         topMask[index] = static_cast<IDX_T>(maxIdx);
     }
 }
 
-template <typename VAL_T, typename IDX_T, typename DIV_T>
+template <typename VAL_T, typename IDX_T, typename DIV_T, int64_t Policy>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPoolNhwc(
     const int64_t count, const __gm__ VAL_T* bottomData, const int64_t channels, const int64_t height,
     const int64_t width, const int32_t outputHeight, const int32_t outputWidth, const int32_t kernelH,
@@ -162,13 +236,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPoolNhwc(
         PROCESS_T hStart, wStart, hEnd, wEnd, maxIdx;
         CalcPoolWindowBounds<PROCESS_T>(ph, pw, strideH, strideW, padH, padW, kernelH, kernelW, dilationH, dilationW,
                                         height, width, hStart, wStart, hEnd, wEnd, maxIdx);
-        VAL_T maxVal = AscendC::NumericLimits<VAL_T>::NegativeInfinity();
+        VAL_T maxVal = MinValue<VAL_T>();
         auto firData = bottomData + (n * height * width * channels) + c;
         for (PROCESS_T h = hStart; h < hEnd; h += dilationH) {
             for (PROCESS_T w = wStart; w < wEnd; w += dilationW) {
                 PROCESS_T idxOffset = h * width + w;
                 VAL_T val = static_cast<VAL_T>(firData[idxOffset * channels]);
-                CycleUpdate<VAL_T, PROCESS_T>(val, idxOffset, &maxVal, &maxIdx);
+                CycleUpdate<VAL_T, PROCESS_T, Policy>(val, idxOffset, &maxVal, &maxIdx);
             }
         }
         topMask[index] = static_cast<IDX_T>(maxIdx);
@@ -234,16 +308,16 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPoolGradNchw(
         IDX_T pwStarts = PStart<IDX_T>(w, padW, kernelW, dilationW, magicStrideW, shiftStrideW);
         IDX_T pwEnds = PEnd<IDX_T>(w, padW, wOutDim, magicStrideW, shiftStrideW);
 
-        float gradient = 0.0f;
+        AccType<VALUE_T> gradient = 0;
         for (IDX_T ph = phStarts; ph < phEnds; ++ph) {
             for (IDX_T pw = pwStarts; pw < pwEnds; ++pw) {
                 DIV_T outputIdx = n * cDims * hOutDim * wOutDim + c * hOutDim * wOutDim + ph * wOutDim + pw;
                 if (argmax[outputIdx] == inputIdx) {
-                    gradient += static_cast<float>(gradY[outputIdx]);
+                    gradient += ToAcc<VALUE_T>(gradY[outputIdx]);
                 }
             }
         }
-        gradX[index] = static_cast<VALUE_T>(gradient);
+        gradX[index] = FromAcc<VALUE_T>(gradient);
     }
 }
 
@@ -280,21 +354,21 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void MaxPoolGradNhwc(
         IDX_T pwStart = PStart<IDX_T>(w, padW, kernelW, dilationW, magicStrideW, shiftStrideW);
         IDX_T pwEnd = PEnd<IDX_T>(w, padW, wOutDim, magicStrideW, shiftStrideW);
 
-        float gradient = 0.0f;
+        AccType<VALUE_T> gradient = 0;
         for (IDX_T ph = phStart; ph < phEnd; ++ph) {
             for (IDX_T pw = pwStart; pw < pwEnd; ++pw) {
                 DIV_T outputIdx = n * hOutDim * wOutDim * cDims + ph * wOutDim * cDims + pw * cDims + c;
                 if (argmax[outputIdx] == inputIdx) {
-                    gradient += static_cast<float>(gradY[outputIdx]);
+                    gradient += ToAcc<VALUE_T>(gradY[outputIdx]);
                 }
             }
         }
-        gradX[index] = static_cast<VALUE_T>(gradient);
+        gradX[index] = FromAcc<VALUE_T>(gradient);
     }
 }
 
-template <typename VALUE_T, typename INDICES_T, int64_t Format_T>
-__aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T>::ComputePos() const
+template <typename VALUE_T, typename INDICES_T, int64_t Format_T, int64_t Policy>
+__aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T, Policy>::ComputePos() const
 {
     auto inputData = (__gm__ VALUE_T*)origx_.GetPhyAddr();
     auto indicesData = (__gm__ volatile INDICES_T*)argmax_.GetPhyAddr();
@@ -305,7 +379,7 @@ __aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T>::ComputePos
         if constexpr (Format_T == 0) {
             GetUintDivMagicAndShift(m0, shift0, static_cast<uint32_t>(tilingData_->wOutDim));
             GetUintDivMagicAndShift(m1, shift1, static_cast<uint32_t>(tilingData_->hOutDim));
-            asc_vf_call<MaxPoolNchw<VALUE_T, INDICES_T, uint32_t>>(
+            asc_vf_call<MaxPoolNchw<VALUE_T, INDICES_T, uint32_t, Policy>>(
                 dim3(THREAD_DIM), totalSize, inputData, tilingData_->hInDim, tilingData_->wInDim, tilingData_->hOutDim,
                 tilingData_->wOutDim, tilingData_->kSizeH, tilingData_->kSizeW, tilingData_->stridesH,
                 tilingData_->stridesW, tilingData_->padH, tilingData_->padW, tilingData_->dilationH,
@@ -315,7 +389,7 @@ __aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T>::ComputePos
             GetUintDivMagicAndShift(m0, shift0, static_cast<uint32_t>(tilingData_->cDim));
             GetUintDivMagicAndShift(m1, shift1, static_cast<uint32_t>(tilingData_->wOutDim));
             GetUintDivMagicAndShift(m2, shift2, static_cast<uint32_t>(tilingData_->hOutDim));
-            asc_vf_call<MaxPoolNhwc<VALUE_T, INDICES_T, uint32_t>>(
+            asc_vf_call<MaxPoolNhwc<VALUE_T, INDICES_T, uint32_t, Policy>>(
                 dim3(THREAD_DIM), totalSize, inputData, tilingData_->cDim, tilingData_->hInDim, tilingData_->wInDim,
                 tilingData_->hOutDim, tilingData_->wOutDim, tilingData_->kSizeH, tilingData_->kSizeW,
                 tilingData_->stridesH, tilingData_->stridesW, tilingData_->padH, tilingData_->padW,
@@ -327,7 +401,7 @@ __aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T>::ComputePos
         if constexpr (Format_T == 0) {
             GetUintDivMagicAndShift(m0, shift0, static_cast<uint64_t>(tilingData_->wOutDim));
             GetUintDivMagicAndShift(m1, shift1, static_cast<uint64_t>(tilingData_->hOutDim));
-            asc_vf_call<MaxPoolNchw<VALUE_T, INDICES_T, uint64_t>>(
+            asc_vf_call<MaxPoolNchw<VALUE_T, INDICES_T, uint64_t, Policy>>(
                 dim3(THREAD_DIM), totalSize, inputData, tilingData_->hInDim, tilingData_->wInDim, tilingData_->hOutDim,
                 tilingData_->wOutDim, tilingData_->kSizeH, tilingData_->kSizeW, tilingData_->stridesH,
                 tilingData_->stridesW, tilingData_->padH, tilingData_->padW, tilingData_->dilationH,
@@ -337,7 +411,7 @@ __aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T>::ComputePos
             GetUintDivMagicAndShift(m0, shift0, static_cast<uint64_t>(tilingData_->cDim));
             GetUintDivMagicAndShift(m1, shift1, static_cast<uint64_t>(tilingData_->wOutDim));
             GetUintDivMagicAndShift(m2, shift2, static_cast<uint64_t>(tilingData_->hOutDim));
-            asc_vf_call<MaxPoolNhwc<VALUE_T, INDICES_T, uint64_t>>(
+            asc_vf_call<MaxPoolNhwc<VALUE_T, INDICES_T, uint64_t, Policy>>(
                 dim3(THREAD_DIM), totalSize, inputData, tilingData_->cDim, tilingData_->hInDim, tilingData_->wInDim,
                 tilingData_->hOutDim, tilingData_->wOutDim, tilingData_->kSizeH, tilingData_->kSizeW,
                 tilingData_->stridesH, tilingData_->stridesW, tilingData_->padH, tilingData_->padW,
@@ -347,8 +421,8 @@ __aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T>::ComputePos
     }
 }
 
-template <typename VALUE_T, typename INDICES_T, int64_t Format_T>
-__aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T>::ComputeBack()
+template <typename VALUE_T, typename INDICES_T, int64_t Format_T, int64_t Policy>
+__aicore__ inline void MaxPoolGradSIMT<VALUE_T, INDICES_T, Format_T, Policy>::ComputeBack()
 {
     LocalTensor<INDICES_T> simtParam = paramBuf_.Get<INDICES_T>();
     using DIV_T = typename std::conditional<std::is_same<INDICES_T, int32_t>::value, uint32_t, uint64_t>::type;

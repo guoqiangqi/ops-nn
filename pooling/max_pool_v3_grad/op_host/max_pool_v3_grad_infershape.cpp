@@ -49,6 +49,8 @@ ge::graphStatus CheckFourDimensionalShape(gert::InferShapeContext* context, cons
         return ge::GRAPH_FAILED;
     }
 
+    // -1 是合法 unknown dimension，-2 是 unknown rank（已由 IsUnknownRank 提前拦截），
+    // 因此这里只拦截小于 -2 的非法维度。
     for (size_t i = 0; i < EXPECTED_RANK; ++i) {
         if (shape.GetDim(i) < ge::UNKNOWN_DIM_NUM) {
             OP_LOGE(context->GetNodeName(), "%s contains an invalid dimension at index %zu.", inputName, i);
@@ -159,28 +161,25 @@ ge::graphStatus InferShapeMaxPoolV3Grad(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, gradShape);
     OP_CHECK_NULL_WITH_CONTEXT(context, outGradShape);
 
+    // UnknownRank 判断提前统一处理：任一输入为 unknown rank（-2）时，输出 unknown rank。
+    if (Ops::Base::IsUnknownRank(*origInputShape) || Ops::Base::IsUnknownRank(*origOutputShape) ||
+        Ops::Base::IsUnknownRank(*gradShape)) {
+        Ops::Base::SetUnknownRank(*outGradShape);
+        return ge::GRAPH_SUCCESS;
+    }
+
     const gert::RuntimeAttrs* attrs = context->GetAttrs();
     if (ValidateAttributes(context, attrs) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 
-    if (Ops::Base::IsUnknownRank(*origInputShape) || Ops::Base::IsUnknownRank(*origOutputShape) ||
-        Ops::Base::IsUnknownRank(*gradShape)) {
-        Ops::Base::SetUnknownShape(EXPECTED_RANK, *outGradShape);
-        return ge::GRAPH_SUCCESS;
-    }
+    // IsUnknownShape 判断提前，与动态 Shape 判断放在一起：
+    // -1 是合法 unknown dimension，仅跳过对应维度的比较，不因此提前 return。
+    const bool hasUnknownShape = Ops::Base::IsUnknownShape(*origInputShape) ||
+                                 Ops::Base::IsUnknownShape(*origOutputShape) || Ops::Base::IsUnknownShape(*gradShape);
 
     if (CheckFourDimensionalShape(context, *origInputShape, "orig_input") != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
-    }
-
-    outGradShape->SetDimNum(EXPECTED_RANK);
-    for (size_t i = 0; i < EXPECTED_RANK; ++i) {
-        outGradShape->SetDim(i, origInputShape->GetDim(i));
-    }
-
-    if (Ops::Base::IsUnknownRank(*origOutputShape) || Ops::Base::IsUnknownRank(*gradShape)) {
-        return ge::GRAPH_SUCCESS;
     }
 
     if (CheckFourDimensionalShape(context, *origOutputShape, "orig_output") != ge::GRAPH_SUCCESS ||
@@ -188,6 +187,7 @@ ge::graphStatus InferShapeMaxPoolV3Grad(gert::InferShapeContext* context)
         return ge::GRAPH_FAILED;
     }
 
+    // grad 与 orig_output 维度一致性比较（-1 合法 unknown dim，逐维跳过）。
     for (size_t i = 0; i < EXPECTED_RANK; ++i) {
         const int64_t origOutputDim = origOutputShape->GetDim(i), gradDim = gradShape->GetDim(i);
 
@@ -214,6 +214,15 @@ ge::graphStatus InferShapeMaxPoolV3Grad(gert::InferShapeContext* context)
         return ge::GRAPH_FAILED;
     }
 
+    if (hasUnknownShape) {
+        OP_LOGD(context->GetNodeName(), "Dynamic shape detected, out_grad inherits orig_input shape.");
+    }
+
+    // 最终正常 Infer 统一放到函数最后：out_grad 继承 orig_input shape。
+    outGradShape->SetDimNum(EXPECTED_RANK);
+    for (size_t i = 0; i < EXPECTED_RANK; ++i) {
+        outGradShape->SetDim(i, origInputShape->GetDim(i));
+    }
     OP_LOGD(context->GetNodeName(), "End InferShapeMaxPoolV3Grad.");
     return ge::GRAPH_SUCCESS;
 }

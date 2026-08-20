@@ -174,7 +174,7 @@ TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_unknown_rank_orig_input)
                       .Build();
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-    ASSERT_EQ(Shape2String(*output), "[-1, -1, -1, -1]");
+    ASSERT_EQ(Shape2String(*output), "[-2]");
 }
 
 TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_unknown_rank_grad)
@@ -203,7 +203,36 @@ TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_unknown_rank_grad)
                       .Build();
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
-    ASSERT_EQ(Shape2String(*output), "[-1, -1, -1, -1]");
+    ASSERT_EQ(Shape2String(*output), "[-2]");
+}
+
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_unknown_rank_orig_output)
+{
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolV3Grad")->infer_shape;
+    gert::StorageShape origInputS = {{1, 1, 4, 4}, {1, 1, 4, 4}};
+    gert::StorageShape origOutputS = {{-2}, {}};
+    gert::StorageShape gradS = {{1, 1, 2, 2}, {1, 1, 2, 2}};
+    gert::StorageShape outGradS = {{}, {}};
+    auto holder = gert::InferShapeContextFaker()
+                      .NodeIoNum(3, 1)
+                      .IrInstanceNum({1, 1, 1})
+                      .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
+                      .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
+                      .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
+                      .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
+                      .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
+                                  {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
+                                  {"padding_mode", Ops::NN::AnyValue::CreateFrom<std::string>("CALCULATED")},
+                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                  {"global_pooling", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                  {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .InputShapes({&origInputS, &origOutputS, &gradS})
+                      .OutputShapes({&outGradS})
+                      .Build();
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
+    gert::Shape* output = holder.GetContext<gert::InferShapeContext>()->GetOutputShape(0);
+    ASSERT_EQ(Shape2String(*output), "[-2]");
 }
 
 // ======================== Unknown Dim (-1) skip comparison ========================

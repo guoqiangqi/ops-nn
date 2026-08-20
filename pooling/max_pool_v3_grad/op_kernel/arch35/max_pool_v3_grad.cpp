@@ -11,46 +11,44 @@
 /*!
  * \file max_pool_v3_grad.cpp
  * \brief Kernel entry for MaxPoolV3Grad.
+ *
+ * MaxPoolV3Grad 复用 common 中的 MaxPoolGrad::MaxPoolGradSIMT 实现，
+ * 通过编译期 policy（MAX_SELECT_NAN_IGNORE）保持 V3 原有最大值/NaN 语义。
+ * 反向先根据 orig_input 重算 argmax 写入 workspace，再执行反向累加。
  */
 
-#include "max_pool_v3_grad_simt.h"
+#include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
+#include "../pool_grad_common/arch35/max_pool_grad_struct.h"
+#include "../pool_grad_common/arch35/max_pool_grad_simt.h"
 
-template <uint32_t schMode>
-__global__ __aicore__ void max_pool_v3_grad(
-    GM_ADDR orig_input,
-    GM_ADDR orig_output,
-    GM_ADDR grad,
-    GM_ADDR out_grad,
-    GM_ADDR workspace,
-    GM_ADDR tiling)
+using namespace AscendC;
+using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
+using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxSimtTilingCommonData;
+using namespace PoolGradNameSpace;
+
+template <uint64_t KERNEL_MODE = TPL_SIMT_KERNEL, uint64_t FORMAT = TPL_NCHW_FORMAT, uint64_t INDICES_DTYPE = TPL_INT32,
+          uint64_t IS_CHECK_RANGE = TPL_NO_CHECK_RANGE>
+__global__ __aicore__ void max_pool_v3_grad(GM_ADDR orig_input, GM_ADDR orig_output, GM_ADDR grad, GM_ADDR out_grad,
+                                            GM_ADDR workspace, GM_ADDR tiling)
 {
-    REGISTER_TILING_DEFAULT(MaxPoolV3GradTilingData);
-    GET_TILING_DATA_WITH_STRUCT(
-        MaxPoolV3GradTilingData,
-        tilingData,
-        tiling);
+    if (workspace == nullptr || GetUserWorkspace(workspace) == nullptr || g_coreType == AIC) {
+        return;
+    }
+    TPipe pipe;
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+    REGISTER_TILING_DEFAULT(MaxPoolGradWithArgmaxSimtTilingCommonData);
+    GET_TILING_DATA_WITH_STRUCT(MaxPoolGradWithArgmaxSimtTilingCommonData, tilingData, tiling);
 
-    if constexpr (
-        schMode ==
-        MAX_POOL_V3_GRAD_TPL_MODE_NCHW) {
-        NsMaxPoolV3Grad::Process<
-            DTYPE_ORIG_INPUT,
-            false>(
-                orig_input,
-                orig_output,
-                grad,
-                out_grad,
-                workspace,
-                &tilingData);
+    if constexpr (INDICES_DTYPE == TPL_INT32) {
+        MaxPoolGrad::MaxPoolGradSIMT<DTYPE_ORIG_INPUT, int32_t, FORMAT, MaxPoolGrad::MAX_SELECT_NAN_IGNORE> op(
+            &pipe, &tilingData);
+        op.Init(orig_input, orig_output, grad, out_grad, workspace);
+        op.Process();
     } else {
-        NsMaxPoolV3Grad::Process<
-            DTYPE_ORIG_INPUT,
-            true>(
-                orig_input,
-                orig_output,
-                grad,
-                out_grad,
-                workspace,
-                &tilingData);
+        MaxPoolGrad::MaxPoolGradSIMT<DTYPE_ORIG_INPUT, int64_t, FORMAT, MaxPoolGrad::MAX_SELECT_NAN_IGNORE> op(
+            &pipe, &tilingData);
+        op.Init(orig_input, orig_output, grad, out_grad, workspace);
+        op.Process();
     }
 }

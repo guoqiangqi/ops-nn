@@ -24,7 +24,6 @@
 #include "exe_graph/runtime/storage_shape.h"
 #include "platform/platform_infos_def.h"
 #include "ut_op_util.h"
-#include "../../../../op_kernel/arch35/max_pool_v3_grad_tiling_data.h"
 
 using namespace ut_util;
 using namespace std;
@@ -51,7 +50,7 @@ struct TilingTestCase {
     bool globalPooling = false;
     bool ceilMode = false;
     ge::graphStatus expectResult = ge::GRAPH_SUCCESS;
-    uint64_t expectTilingKey = 0;
+    uint64_t expectTilingKey = 258;
 };
 
 static gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
@@ -185,7 +184,7 @@ TEST_F(MaxPoolV3GradTilingTest, max_pool_v3_grad_tiling_nhwc_float32)
     tc.ksize = {1, 2, 2, 1};
     tc.strides = {1, 2, 2, 1};
     tc.dataFormat = "NHWC";
-    tc.expectTilingKey = 1;
+    tc.expectTilingKey = 274;
     DoTilingTest(ge::DT_FLOAT, tc);
 }
 
