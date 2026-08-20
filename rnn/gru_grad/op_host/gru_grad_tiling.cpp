@@ -91,10 +91,10 @@ ge::graphStatus GruGradTiling::GetShapeAttrsInfo()
         // 不定长: x 为 2D [totalSteps, I]
         OP_CHECK_IF(xS.GetDimNum() != INPUT_DIM_NUM_COMPACT, OP_LOGE(nodeName_, "x must 2D for seq_length mode"),
                     return ge::GRAPH_FAILED);
-        tilingData_.totalSteps = xS.GetDim(T_IDX);
-        tilingData_.inputSize = xS.GetDim(S_IDX);
-        tilingData_.hiddenSize = h0S.GetDim(S_IDX);
-        tilingData_.batch = h0S.GetDim(B_IDX); // 从 init_h 获取最大 batch
+        tilingData_.totalSteps = xS.GetDim(T_IDX);  // dim 0
+        tilingData_.inputSize = xS.GetDim(B_IDX);   // dim 1 = I (2D: [totalSteps, I])
+        tilingData_.hiddenSize = h0S.GetDim(S_IDX); // h0 is [1, B, H]
+        tilingData_.batch = h0S.GetDim(B_IDX);      // from init_h dim 1
         tilingData_.timeStep = bsS->GetStorageShape().GetDim(0);
     } else {
         // 定长: x 为 3D [T, B, I]

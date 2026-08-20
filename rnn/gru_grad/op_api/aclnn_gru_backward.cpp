@@ -195,10 +195,22 @@ static bool CheckShapeValid(const aclTensor* input, const aclTensor* hx, const a
 {
     // 从 input 推断 T, B, I
     auto xShape = input->GetViewShape();
-    OP_CHECK_WRONG_DIMENSION(input, DIM_THREE, return false);
-    int64_t T = xShape[batchFirst ? DIM_ONE : DIM_ZERO];
-    int64_t B = xShape[batchFirst ? DIM_ZERO : DIM_ONE];
-    int64_t I = xShape[DIM_TWO];
+    bool isPacked = (batchSizes != nullptr);
+    int64_t T = 0, B = 0, I = 0;
+    if (isPacked) {
+        // 不定长: input 2D [totalSteps, I]
+        OP_CHECK_WRONG_DIMENSION(input, DIM_TWO, return false);
+        auto bsShape = batchSizes->GetViewShape();
+        T = bsShape.GetDim(DIM_ZERO);
+        auto hxShape = hx->GetViewShape();
+        B = hxShape.GetDim(DIM_ONE);
+        I = xShape.GetDim(DIM_ONE);
+    } else {
+        OP_CHECK_WRONG_DIMENSION(input, DIM_THREE, return false);
+        T = xShape[batchFirst ? DIM_ONE : DIM_ZERO];
+        B = xShape[batchFirst ? DIM_ZERO : DIM_ONE];
+        I = xShape[DIM_TWO];
+    }
     CHECK_RET(T > 0 && B > 0 && I > 0, false);
 
     int64_t D = bidirection ? 2 : 1;
@@ -207,7 +219,11 @@ static bool CheckShapeValid(const aclTensor* input, const aclTensor* hx, const a
     int64_t H = hxShape[hxShape.GetDimNum() - 1];
     CHECK_RET(H > 0, false);
 
-    if (batchFirst) {
+    if (isPacked) {
+        std::vector<int64_t> expected = {xShape.GetDim(DIM_ZERO), I};
+        if (!ValidateShape(input, expected, "input"))
+            return false;
+    } else if (batchFirst) {
         std::vector<int64_t> expected = {B, T, I};
         if (!ValidateShape(input, expected, "input"))
             return false;
@@ -222,7 +238,9 @@ static bool CheckShapeValid(const aclTensor* input, const aclTensor* hx, const a
         return false;
 
     std::vector<int64_t> dyExpected;
-    if (batchFirst) {
+    if (isPacked) {
+        dyExpected = {xShape.GetDim(DIM_ZERO), H * D};
+    } else if (batchFirst) {
         dyExpected = {B, T, H * D};
     } else {
         dyExpected = {T, B, H * D};
@@ -243,7 +261,8 @@ static bool CheckShapeValid(const aclTensor* input, const aclTensor* hx, const a
                     (unsigned long long)expectedGateLen, (unsigned long long)gateLists[g]->Size());
             return false;
         }
-        std::vector<int64_t> gateExpected = {T, B, H};
+        std::vector<int64_t> gateExpected = isPacked ? std::vector<int64_t>{xShape.GetDim(DIM_ZERO), H} :
+                                                       std::vector<int64_t>{T, B, H};
         for (uint64_t i = 0; i < gateLists[g]->Size(); ++i) {
             if (!ValidateShape((*gateLists[g])[i], gateExpected, gateNames[g]))
                 return false;
@@ -417,7 +436,7 @@ aclnnStatus aclnnGRUBackwardGetWorkspaceSize(const aclTensor* input, const aclTe
     auto inputContiguous = l0op::Contiguous(input, uniqueExecutor.get());
     CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    if (batchFirst) {
+    if (batchFirst && batchSizes == nullptr) {
         std::vector<int64_t> perm = {1, 0, 2};
         auto valuePerm = uniqueExecutor.get()->AllocIntArray(perm.data(), 3);
         inputContiguous = l0op::Transpose(inputContiguous, valuePerm, uniqueExecutor.get());
@@ -433,7 +452,7 @@ aclnnStatus aclnnGRUBackwardGetWorkspaceSize(const aclTensor* input, const aclTe
     auto dyContiguous = l0op::Contiguous(dy, uniqueExecutor.get());
     CHECK_RET(dyContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    if (batchFirst) {
+    if (batchFirst && batchSizes == nullptr) {
         std::vector<int64_t> perm = {1, 0, 2};
         auto valuePerm = uniqueExecutor.get()->AllocIntArray(perm.data(), 3);
         dyContiguous = l0op::Transpose(dyContiguous, valuePerm, uniqueExecutor.get());
@@ -508,7 +527,8 @@ aclnnStatus aclnnGRUBackwardGetWorkspaceSize(const aclTensor* input, const aclTe
                 xL = xv[0];
             } else {
                 auto tl = uniqueExecutor->AllocTensorList(xv.data(), xv.size());
-                xL = l0op::ConcatD(tl, DIM_TWO, uniqueExecutor.get());
+                int64_t concatDim = (batchSizes != nullptr) ? DIM_ONE : DIM_TWO;
+                xL = l0op::ConcatD(tl, concatDim, uniqueExecutor.get());
                 CHECK_RET(xL != nullptr, ACLNN_ERR_INNER_NULLPTR);
             }
         }
@@ -517,6 +537,15 @@ aclnnStatus aclnnGRUBackwardGetWorkspaceSize(const aclTensor* input, const aclTe
             const aclTensor* dyDir = nullptr;
             if (D == 1) {
                 dyDir = curDy;
+            } else if (batchSizes != nullptr) {
+                // 不定长: dy 2D [totalSteps, H*D]，按特征维切方向
+                int64_t TS = curDy->GetViewShape().GetDim(DIM_ZERO);
+                const int64_t offData[] = {0, d * H};
+                aclIntArray* offs = uniqueExecutor->AllocIntArray(offData, DIM_TWO);
+                const int64_t sizeData[] = {TS, H};
+                aclIntArray* size = uniqueExecutor->AllocIntArray(sizeData, DIM_TWO);
+                dyDir = l0op::Slice(curDy, offs, size, uniqueExecutor.get());
+                CHECK_RET(dyDir != nullptr, ACLNN_ERR_INNER_NULLPTR);
             } else {
                 int64_t T = curDy->GetViewShape().GetDim(DIM_ZERO);
                 const int64_t offData[] = {0, 0, d * H};
@@ -564,7 +593,7 @@ aclnnStatus aclnnGRUBackwardGetWorkspaceSize(const aclTensor* input, const aclTe
         curDy = dxLayer;
     }
 
-    if (batchFirst) {
+    if (batchFirst && batchSizes == nullptr) {
         std::vector<int64_t> perm = {1, 0, 2};
         auto valuePerm = uniqueExecutor.get()->AllocIntArray(perm.data(), 3);
         curDy = l0op::Transpose(curDy, valuePerm, uniqueExecutor.get());
