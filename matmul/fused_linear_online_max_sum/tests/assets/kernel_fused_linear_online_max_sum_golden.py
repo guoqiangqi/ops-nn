@@ -21,6 +21,18 @@ def _from_numpy(arr):
     return torch.from_numpy(arr)
 
 
+# 加载共享 compare 钩子。Spec.tolerance 只收 2.1 四标准，isclose 是 CLI-only
+# 别名且其 rtol/atol 键会被 _resolve_params 丢弃；--compare close 又会无差别波及
+# float32 输出。故用 TestSpec compare 钩子做 per-output 路由：output[5] 走 isclose
+# 混合容差，其余输出保持原 stat_rel_err/binary_equal。详见 _fused_linear_online_max_sum_compare.py。
+import importlib.util as _ilu
+import os as _os
+_cmp_spec = _ilu.spec_from_file_location(
+    "_floms_compare_kernel",
+    _os.path.join(_os.path.dirname(__file__), "_fused_linear_online_max_sum_compare.py"))
+_compare_mod = _ilu.module_from_spec(_cmp_spec)
+_cmp_spec.loader.exec_module(_compare_mod)
+
 __spec__ = {"fused_linear_online_max_sum": "FusedLinearOnlineMaxSumKernelSpec"}
 
 
@@ -68,6 +80,13 @@ class FusedLinearOnlineMaxSumKernelSpec:
         else:
             results.append(np.array([], dtype=np.float32))
         return results
+
+    # compare 钩子接管全部输出的比对路由（返回非 None 即采信，跳过 standards）：
+    #   output[5] (vocab_parallel_logits, fp16/bf16) -> isclose 混合容差 (rtol+atol)
+    #   float32 输出 -> stat_rel_err(0.001)；int/uint -> binary_equal（逐字复刻框架）
+    # tolerance 仍声明 stat_rel_err/binary_equal（validator 只收 2.1 标准），
+    # 仅在 compare 未接管时作为 fallback 判据。
+    compare = staticmethod(_compare_mod.compare)
 
     tolerance = {
         "float32": {"standard": "stat_rel_err", "threshold": 0.001},
