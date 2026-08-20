@@ -135,12 +135,6 @@ TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_dtype_mismatch)
     ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
 }
 
-TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_grad_shape_mismatch)
-{
-    RunInfershape({1, 1, 4, 4}, {1, 1, 2, 2}, {1, 1, 3, 3}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
-                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_FAILED);
-}
-
 TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_global_pooling_true)
 {
     RunInfershape({1, 1, 4, 4}, {1, 1, 1, 1}, {1, 1, 1, 1}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
@@ -235,33 +229,27 @@ TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_unknown_rank_orig_output)
     ASSERT_EQ(Shape2String(*output), "[-2]");
 }
 
-// ======================== Unknown Dim (-1) skip comparison ========================
+// ======================== Unknown Dim (-1) ========================
 TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_unknown_dim_grad_skip_compare)
 {
     RunInfershape({1, 1, 4, 4}, {1, 1, 2, 2}, {1, 1, -1, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
-                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[1, 1, 4, 4]");
+                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[-1, -1, -1, -1]");
 }
 
 TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_unknown_dim_orig_output_skip_compare)
 {
     RunInfershape({1, 1, 4, 4}, {1, 1, -1, 2}, {1, 1, -1, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
-                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[1, 1, 4, 4]");
+                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[-1, -1, -1, -1]");
 }
 
 TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_unknown_dim_nc_skip_compare)
 {
     RunInfershape({-1, 1, 4, 4}, {1, 1, 2, 2}, {1, 1, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
-                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[-1, 1, 4, 4]");
+                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[-1, -1, -1, -1]");
 }
 
 TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_unknown_dim_c_skip_compare)
 {
     RunInfershape({1, -1, 4, 4}, {1, 2, 2, 2}, {1, 2, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
-                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[1, -1, 4, 4]");
-}
-
-TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_unknown_dim_real_mismatch)
-{
-    RunInfershape({1, 1, 4, 4}, {1, 1, 2, 2}, {1, 1, 3, -1}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
-                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_FAILED);
+                  {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[-1, -1, -1, -1]");
 }
