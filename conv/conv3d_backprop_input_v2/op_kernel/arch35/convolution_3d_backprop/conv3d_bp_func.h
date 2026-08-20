@@ -491,6 +491,7 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         if (unlikely(hasBias)) {
             self->ctx.curBiasBtReleaseId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::M_MTE1>());
             SetFlag<HardEvent::M_MTE1>(self->ctx.curBiasBtReleaseId_);
+            self->ctx.biasLoaded_ = false;
         }
         if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
             self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
@@ -865,9 +866,10 @@ struct FreeBiasTensor {
     static __aicore__ inline void call(Intf* self)
     {
         if ASCEND_IS_AIC_SCALAR {
-            if (self->ctx.hasBias_) {
+            if (self->ctx.hasBias_ && self->ctx.biasLoaded_) {
                 self->ctx.curBiasBtReleaseId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::M_MTE1>());
                 SetFlag<HardEvent::M_MTE1>(self->ctx.curBiasBtReleaseId_);
+                self->ctx.biasLoaded_ = false;
             }
         }
     }

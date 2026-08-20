@@ -239,6 +239,7 @@ __aicore__ inline void FullLoadBias(Intf* self)
     SetFlag<HardEvent::MTE1_M>(biasBtEventId);
     WaitFlag<HardEvent::MTE1_M>(biasBtEventId);
     GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_M>(biasBtEventId);
+    self->ctx.biasLoaded_ = true;
     self->ctx.biasBTBuf_ = useBT;
 }
 
