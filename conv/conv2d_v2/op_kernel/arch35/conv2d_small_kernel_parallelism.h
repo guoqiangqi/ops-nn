@@ -348,7 +348,7 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
             curKInner = kOff + curKL1 - kOffInner;
             curKInnerKAL0 = AlignB(this->tiling_->singleCoreCi, this->GK0FmapTail)
                 * this->tiling_->kh * this->tiling_->kw % kL0;
-            curKInnerKAL0 = curKInnerKAL0 == 0? kL0 : curKInnerKAL0;
+            curKInnerKAL0 = curKInnerKAL0 == 0 ? kL0 : curKInnerKAL0;
         }
 
         uint32_t lbuf = kl0 % 2; // 2 pingpong
