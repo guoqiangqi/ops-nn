@@ -219,7 +219,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::GetAttrActivateDim()
                     ("the split dim(" + std::to_string(activateDim_) + "dimension) must be even").c_str()),
                 return ge::GRAPH_FAILED);
 
-    //如果activateDim不是尾轴，则不允许输入group
+    // 如果activateDim不是尾轴，则不允许输入group
     if (activateDim_ != static_cast<int64_t>(xDimNum_ - 1)) {
         OP_CHECK_IF(hasGroupIndex_ == true,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
@@ -774,9 +774,9 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::GetAttr()
     }
     auto* attrSwigluMode = attrs->GetAttrPointer<int>(ATTR_SWIGLU_MODE_INDEX);
     swigluMode_ = (attrSwigluMode == nullptr) ? 0 : *attrSwigluMode;
-    OP_CHECK_IF(swigluMode_ != 0 && swigluMode_ != 1,
+    OP_CHECK_IF(swigluMode_ != 0 && swigluMode_ != 1 && swigluMode_ != 2 && swigluMode_ != 3,
                 OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "swiglu_mode", std::to_string(swigluMode_).c_str(),
-                                          "0 or 1"),
+                                          "0, 1, 2 or 3"),
                 return ge::GRAPH_FAILED);
     auto* attrClampLimit = attrs->GetAttrPointer<float>(ATTR_CLAMP_LIMIT_INDEX);
     clampLimit_ = (attrClampLimit == nullptr) ? CLAMP_LIMIT_DEFAULT : *attrClampLimit;
@@ -970,8 +970,8 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::DoOpTilingNotFull()
     }
     // 当实际输出尾轴长度小于搬运长度时的适配
     if (ubFactorDimy > outDimy_) {
-        //获取一个block内y的元素个数，当y为4bit类型时(0.5Byte)，一个block内元素个数等于BLOCK_SIZE * 2,
-        //否则y为8bit类型，一个block内元素个数等于BLOCK_SIZE
+        // 获取一个block内y的元素个数，当y为4bit类型时(0.5Byte)，一个block内元素个数等于BLOCK_SIZE * 2,
+        // 否则y为8bit类型，一个block内元素个数等于BLOCK_SIZE
         int64_t numPerBlock = (yDtype == ge::DT_FLOAT4_E2M1 or yDtype == ge::DT_FLOAT4_E1M2) ? BLOCK_SIZE * 2 :
                                                                                                BLOCK_SIZE;
         ubFactorDimy = Ops::Base::CeilDiv(outDimy_, numPerBlock) * numPerBlock;
