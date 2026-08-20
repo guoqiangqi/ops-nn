@@ -1110,6 +1110,11 @@ struct IterateAll {
     {
         bool hasBias = self->ctx.hasBias_;
         if (unlikely(hasBias && self->ctx.tiling_->isBiasFullLoad)) {
+            if (freeBiasFlag_ && self->ctx.biasLoaded_) {
+                self->ctx.curBiasBtReleaseId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::M_MTE1>());
+                SetFlag<HardEvent::M_MTE1>(self->ctx.curBiasBtReleaseId_);
+                self->ctx.biasLoaded_ = false;
+            }
             if (fullLoadBiasFlag_) {
                 Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
             }
