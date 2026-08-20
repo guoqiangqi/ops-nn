@@ -254,14 +254,13 @@ __aicore__ inline void LoadAL0(LocalTensor<dedyType>& a0, const LocalTensor<dedy
 }
 
 __aicore__ inline void LoadBL0(LocalTensor<filterType>& b0, const LocalTensor<filterType>& b1, uint32_t kOff,
-                               uint32_t curK, uint32_t curNAlign, uint32_t nBlockIdx)
+                               uint32_t curK, uint32_t curNAlign)
 {
     uint32_t blockBaseN = DivCeil(curNAlign, 16);
     uint32_t blockSize = tiling_->c0 << 4;
     LoadData2DParamsV2 params;
     params.ifTranspose = 0;
-    params.mStep = 1;
-    params.dstStride = 1;
+    params.dstStride = blockBaseN;
     if constexpr (filterFormat == FORMAT_FRACTAL_Z) {
         params.srcStride = static_cast<int32_t>(blockBaseN);
     } else {
@@ -281,12 +280,13 @@ __aicore__ inline void LoadBL0(LocalTensor<filterType>& b0, const LocalTensor<fi
         params.kStep = kStepEnd - kStepStart;
         params.kStartPosition = curHWkStart;
         if constexpr (filterFormat == FORMAT_FRACTAL_Z) {
-            params.mStartPosition = (kStepStart - curHWkStart) * blockBaseN + nBlockIdx;
+            params.mStartPosition = (kStepStart - curHWkStart) * blockBaseN;
         } else {
-            params.mStartPosition = (curHWkEnd - 1 - kStepStart) * blockBaseN + nBlockIdx;
+            params.mStartPosition = (curHWkEnd - 1 - kStepStart) * blockBaseN;
         }
+        params.mStep = blockBaseN;
         LoadData(b0[dstB2Offset], b1, params);
-        dstB2Offset += (kStepEnd - kStepStart) * blockSize;
+        dstB2Offset += (kStepEnd - kStepStart) * blockBaseN * blockSize;
     }
 }
 
@@ -334,7 +334,7 @@ __aicore__ inline void CopyOut(const LocalTensor<L0cT>& c0, uint32_t batchIdx, u
     params.params.dstDnMatrixStride = 0;
     params.params.srcNzC0Stride = 1;
     params.mSize = curM;
-    params.nSize = curN;
+    params.unitFlag = SMALL_KERNEL_UNIT_FLAG_ENABLE_WITH_FLIP;
     params.srcStride = curMAlign;
     params.dstStride = diHiWi_;
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
@@ -345,6 +345,7 @@ __aicore__ inline void CopyOut(const LocalTensor<L0cT>& c0, uint32_t batchIdx, u
 #endif
     SetFixpipeQuant(params);
     uint64_t batchOffset = static_cast<uint64_t>(batchIdx) * tiling_->cin * diHiWi_;
+    params.nSize = curN;
     uint64_t dstOffset = batchOffset + static_cast<uint64_t>(nStart) * diHiWi_ + mStart;
     if (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
         tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
@@ -364,7 +365,7 @@ __aicore__ inline void CopyOutGroup(const LocalTensor<L0cT>& c0, uint32_t batchI
     params.params.dstDnMatrixStride = 0;
     params.params.srcNzC0Stride = 1;
     params.mSize = curM;
-    params.nSize = curN;
+    params.unitFlag = SMALL_KERNEL_UNIT_FLAG_ENABLE_WITH_FLIP;
     params.srcStride = curMAlign;
     params.dstStride = diHiWi_;
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
@@ -375,8 +376,9 @@ __aicore__ inline void CopyOutGroup(const LocalTensor<L0cT>& c0, uint32_t batchI
 #endif
     SetFixpipeQuant(params);
     uint32_t nStart = groupIdx * tiling_->cinG;
-    uint64_t dstOffset = static_cast<uint64_t>(batchIdx) * tiling_->cin * diHiWi_ +
-                         static_cast<uint64_t>(nStart) * diHiWi_ + mStart;
+    uint64_t batchOffset = static_cast<uint64_t>(batchIdx) * tiling_->cin * diHiWi_;
+    params.nSize = curN;
+    uint64_t dstOffset = batchOffset + static_cast<uint64_t>(nStart) * diHiWi_ + mStart;
     if (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
         tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
         LocalTensor<scaleType> scaleL1(TPosition::A1, GetScaleL1OffBytes(), tiling_->singleCoreCin);
