@@ -218,14 +218,22 @@ static inline void GetExpectedScaleShape(const QuantMatmulActivationQuantWeightN
     }
 
     const auto& x1View = params.x1->GetViewShape();
+    const auto& x2View = params.x2->GetViewShape();
     int64_t x1DimNum = static_cast<int64_t>(x1View.GetDimNum());
+    int64_t x2DimNum = static_cast<int64_t>(x2View.GetDimNum());
     int64_t x1BatchDimNum = std::max<int64_t>(x1DimNum - static_cast<int64_t>(MX_X1_DIM), 0);
+    int64_t x2BatchDimNum = std::max<int64_t>(x2DimNum - static_cast<int64_t>(MX_X2_DIM), 0);
+    int64_t maxBatchDimNum = std::max(x1BatchDimNum, x2BatchDimNum);
 
     x1ScaleExpectShape = op::Shape();
     x2ScaleExpectShape = op::Shape();
-    for (int64_t i = 0; i < x1BatchDimNum; ++i) {
-        x1ScaleExpectShape.AppendDim(x1View.GetDim(i));
-        x2ScaleExpectShape.AppendDim(x1View.GetDim(i));
+    for (int64_t i = 0; i < maxBatchDimNum; ++i) {
+        int64_t x1Idx = i - (maxBatchDimNum - x1BatchDimNum);
+        int64_t x2Idx = i - (maxBatchDimNum - x2BatchDimNum);
+        int64_t x1BatchDim = (x1Idx >= 0) ? x1View.GetDim(x1Idx) : 1;
+        int64_t x2BatchDim = (x2Idx >= 0) ? x2View.GetDim(x2Idx) : 1;
+        x1ScaleExpectShape.AppendDim(x1BatchDim);
+        x2ScaleExpectShape.AppendDim(x2BatchDim);
     }
     if (params.transposeX1) {
         x1ScaleExpectShape.AppendDim(Ops::Base::CeilDiv(shapeInfo.kDim, SPLIT_SIZE));

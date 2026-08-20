@@ -145,7 +145,7 @@ std::tuple<at::Tensor, at::Tensor> quant_matmul_activation_quant(
     int64_t output_dtype_val = output_dtype.value_or(0);
     bool special_output_type = false;
 
-    if (output_dtype_val == DTYPE_FLOAT4_E2M1 || output_dtype_val == DTYPE_FLOAT4_E1M2) {
+    if (output_dtype_val == DTYPE_FLOAT4_E2M1) {
         special_output_type = true;
     }
 

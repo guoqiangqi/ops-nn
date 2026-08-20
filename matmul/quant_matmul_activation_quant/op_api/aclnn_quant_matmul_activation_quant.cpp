@@ -242,21 +242,37 @@ static aclnnStatus PreProcessOriginalShape(const aclTensor* x1, const aclTensor*
 static aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSizeCommon(
     QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params, aclOpExecutor* executor)
 {
-    params.x2Scale = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x2Scale);
-    params.x1Scale = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x1Scale);
+    auto x2ScaleNd = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x2Scale);
+    CHECK_RET(x2ScaleNd != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    params.x2Scale = x2ScaleNd;
+    auto x1ScaleNd = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x1Scale);
+    CHECK_RET(x1ScaleNd != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    params.x1Scale = x1ScaleNd;
 
     if (params.bias != nullptr) {
-        params.bias = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.bias);
+        auto biasNd = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.bias);
+        CHECK_RET(biasNd != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        params.bias = biasNd;
     }
 
     auto reformatedX1 = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x1);
-    auto reformatedX2 = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x2);
+    CHECK_RET(reformatedX1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
     params.x1 = reformatedX1;
+    CHECK_RET(QuantMatmulActivationQuantAclnnCheck::TensorContiguousProcess(params.x1, params.transposeX1, executor),
+              ACLNN_ERR_INNER_NULLPTR);
+    if (params.bias != nullptr) {
+        bool biasTransposeValue = false;
+        CHECK_RET(
+            QuantMatmulActivationQuantAclnnCheck::TensorContiguousProcess(params.bias, biasTransposeValue, executor),
+            ACLNN_ERR_INNER_NULLPTR);
+    }
+    auto reformatedX2 = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x2);
+    CHECK_RET(reformatedX2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
     params.x2 = reformatedX2;
-    QuantMatmulActivationQuantAclnnCheck::TensorContiguousProcess(params.x1, params.transposeX1, executor);
-    QuantMatmulActivationQuantAclnnCheck::TensorContiguousProcess(params.x2, params.transposeX2, executor);
-    MxScaleContiguousProcess(params.x1Scale, params.transposeX1, executor);
-    MxScaleContiguousProcess(params.x2Scale, params.transposeX2, executor);
+    CHECK_RET(QuantMatmulActivationQuantAclnnCheck::TensorContiguousProcess(params.x2, params.transposeX2, executor),
+              ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(MxScaleContiguousProcess(params.x1Scale, params.transposeX1, executor), ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(MxScaleContiguousProcess(params.x2Scale, params.transposeX2, executor), ACLNN_ERR_INNER_NULLPTR);
 
     GetTranspose(params, params.transposeX1, params.transposeX2);
 
