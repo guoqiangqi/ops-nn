@@ -132,8 +132,8 @@ __aicore__ inline void LayerNormGradV3RecomputeBackward<T, U>::Process()
 }
 
 template <typename T, typename U>
-__aicore__ inline void LayerNormGradV3RecomputeBackward<T, U>::LoadGamma(
-    LocalTensor<float>& gamma, const int64_t gmOffset, const int64_t copyLen)
+__aicore__ inline void LayerNormGradV3RecomputeBackward<T, U>::LoadGamma(LocalTensor<float>& gamma,
+                                                                         const int64_t gmOffset, const int64_t copyLen)
 {
     if constexpr (IsSameType<U, float>::value) {
         CopyIn(gamma.ReinterpretCast<U>(), gammaInTensorGM[gmOffset], copyLen);
