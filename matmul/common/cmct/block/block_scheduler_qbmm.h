@@ -18,6 +18,8 @@
 #include "./block_scheduler_utils.h"
 #include "./block_scheduler_policy.h"
 #include "../utils/common_utils.h"
+#include "../utils/quant_batch_matmul_constant.h"
+#include "../utils/tuple_utils.h"
 
 namespace Cmct {
 namespace Gemm {

@@ -40,8 +40,8 @@ constexpr int32_t WEIGHT_NZ_PRIORITY = 6;
 constexpr int32_t ADAPTIVE_SPLIT_PRIORITY = 7;
 constexpr int32_t ANTI_REG_PRIORITY = 8;
 constexpr int32_t ITERBATCH_PRIORITY = 9;
-constexpr int32_t ASW_PRIORITY = 10;
-constexpr int32_t CUSTOM_DEPRECATED_PRIORITY = 11;
+constexpr int32_t ASW_PRIORITY = 11;
+constexpr int32_t CUSTOM_DEPRECATED_PRIORITY = 11; // 注册在 TilingRegistryArch，与 TilingRegistry 的 ASW_PRIORITY 不冲突
 
 REGISTER_TILING_TEMPLATE("WeightQuantBatchMatmulV2", WeightQuantBatchMatmulV2TilingSplitK, SPLIT_K_PRIORITY);
 REGISTER_TILING_TEMPLATE("WeightQuantBatchMatmulV2", WeightQuantBatchMatmulV2TilingMsdGroup, MSD_GROUP_PRIORITY);
