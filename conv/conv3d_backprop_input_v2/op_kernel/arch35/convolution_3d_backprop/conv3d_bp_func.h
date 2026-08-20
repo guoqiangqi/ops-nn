@@ -459,13 +459,8 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
         if (unlikely(hasBias)) {
             InitBiasTque(self);
-            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PING);
         }
         InitScaleTque(self);
-        if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
-            self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PONG);
-        }
     }
 
     InitUbByteSize(self);

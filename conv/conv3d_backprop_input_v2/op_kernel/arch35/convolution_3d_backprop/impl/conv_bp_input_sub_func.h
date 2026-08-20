@@ -202,13 +202,10 @@ __aicore__ inline void FullLoadBias(Intf* self)
     uint8_t rightPadding = DivCeil(blockBytes, ONE_BLK_SIZE) * ONE_BLK_SIZE / sizeof(typename Intf::BiasT) -
                            self->ctx.singleShapeCin_;
     DataCopyPadParams padParams(true, 0, rightPadding, 0);
-    SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PING);
-    WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PING);
 #ifndef __CCE_KT_TEST__
     DataCopyPad<typename Intf::BiasT>(useBiasL1, self->ctx.biasGlobal_, dataCopyParams, padParams);
 #endif
-    SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID_L1_B1_PING);
-    WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID_L1_B1_PING);
+    PipeBarrier<PIPE_MTE2>();
     self->ctx.biasL1Buf_ = useBiasL1;
 
     LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTTbuf_.template Get<typename Intf::L0cT>();
@@ -219,8 +216,7 @@ __aicore__ inline void FullLoadBias(Intf* self)
     }
 #endif
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
-    SetFlag<HardEvent::MTE1_M>(EVENT_ID_L1_B1_PING);
-    WaitFlag<HardEvent::MTE1_M>(EVENT_ID_L1_B1_PING);
+    PipeBarrier<PIPE_MTE1>();
     self->ctx.biasBTBuf_ = useBT;
 }
 
@@ -241,20 +237,16 @@ __aicore__ inline void LoadBiasToBT(Intf* self)
     uint8_t rightPadding = DivCeil(blockBytes, ONE_BLK_SIZE) * ONE_BLK_SIZE / sizeof(typename Intf::BiasT) - btCinSize;
     DataCopyPadParams padParams(true, 0, rightPadding, 0);
     uint64_t biasOffset = self->ctx.curCinStartIdx_ + self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
-    SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PING);
-    WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PING);
 #ifndef __CCE_KT_TEST__
     DataCopyPad<typename Intf::BiasT>(useBiasL1, self->ctx.biasGlobal_[biasOffset], dataCopyParams, padParams);
 #endif
-    SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID_L1_B1_PING);
-    WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID_L1_B1_PING);
+    PipeBarrier<PIPE_MTE2>();
     self->ctx.biasL1Buf_ = useBiasL1;
 
     LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTTbuf_.template Get<typename Intf::L0cT>();
     dataCopyParams.blockLen = DivCeil(blockBytes, 64) << 1;
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
-    SetFlag<HardEvent::MTE1_M>(EVENT_ID_L1_B1_PING);
-    WaitFlag<HardEvent::MTE1_M>(EVENT_ID_L1_B1_PING);
+    PipeBarrier<PIPE_MTE1>();
     self->ctx.biasBTBuf_ = useBT;
 }
 
@@ -269,11 +261,8 @@ __aicore__ inline void FullLoadToScaleL1(Intf* self)
     DataCopyParams dataCopyParams(1, blockLen, 0, 0);
     uint8_t rightPadding = DivCeil(self->ctx.singleShapeCin_, 4) * 4 - self->ctx.singleShapeCin_;
     DataCopyPadParams padParams(true, 0, rightPadding, 0);
-    SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PONG);
-    WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PONG);
     DataCopyPad<typename Intf::ScaleT>(useScaleL1, self->ctx.scaleGlobal_, dataCopyParams, padParams);
-    SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID_L1_B1_PONG);
-    WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID_L1_B1_PONG);
+    PipeBarrier<PIPE_MTE2>();
     self->ctx.scaleL1Buf_ = useScaleL1;
 }
 
