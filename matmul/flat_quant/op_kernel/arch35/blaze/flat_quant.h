@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file flat_quant_blaze.h
+ * \file flat_quant.h
  * \brief
  */
 
-#ifndef FLAT_QUANT_BLAZE_H
-#define FLAT_QUANT_BLAZE_H
+#ifndef FLAT_QUANT_H
+#define FLAT_QUANT_H
 
 #include "blaze/gemm/block/block_mmad_flat_quant.h"
 #include "blaze/gemm/block/block_scheduler_flat_quant.h"
@@ -74,4 +74,4 @@ __aicore__ inline void FlatQuantBlazeKernel(GM_ADDR aGM, GM_ADDR p1GM, GM_ADDR p
     mm(params);
 }
 } // namespace FlatQuantNS
-#endif // FLAT_QUANT_BLAZE_H
+#endif // FLAT_QUANT_H

@@ -208,7 +208,7 @@ ge::graphStatus FlatQuantTiling::CalculateIterBatch()
     uint64_t iterBatchL0C = L0C_SIZE / xL0CSize / FACTOR_TWO;
     uint64_t iterBatchK = CeilA2B(xShape_.GetDim(INDEX_ZERO), aicNum); // 根据K计算的batch
     iterBatch_ = std::max(std::min({iterBatchL1, iterBatchL0, iterBatchL0C, iterBatchK}), 1UL);
-    // M或N非16对齐场景
+    // M或N非16对齐场景取M,N
     int N = xShape_.GetDim(2);
     int M = xShape_.GetDim(1);
     if (M % CEIL_SIZE != 0 || N % CEIL_SIZE != 0) {
