@@ -163,10 +163,10 @@ ge::graphStatus FlatQuantTiling::InitializeInputsAndAttributes()
 
 ge::graphStatus FlatQuantTiling::SetBasicTilingData()
 {
-    int64_t M = xShape_.GetDim(INDEX_ONE);
-    int64_t N = xShape_.GetDim(INDEX_TWO);
-    nAlign_ = CeilA2B(N, CEIL_SIZE) * CEIL_SIZE;
-    mAlign_ = CeilA2B(M, CEIL_SIZE) * CEIL_SIZE;
+    int64_t m = xShape_.GetDim(INDEX_ONE);
+    int64_t n = xShape_.GetDim(INDEX_TWO);
+    nAlign_ = CeilA2B(n, CEIL_SIZE) * CEIL_SIZE;
+    mAlign_ = CeilA2B(m, CEIL_SIZE) * CEIL_SIZE;
     if (!ValidateAll()) {
         return ge::GRAPH_FAILED;
     }
@@ -208,10 +208,10 @@ ge::graphStatus FlatQuantTiling::CalculateIterBatch()
     uint64_t iterBatchL0C = L0C_SIZE / xL0CSize / FACTOR_TWO;
     uint64_t iterBatchK = CeilA2B(xShape_.GetDim(INDEX_ZERO), aicNum); // 根据K计算的batch
     iterBatch_ = std::max(std::min({iterBatchL1, iterBatchL0, iterBatchL0C, iterBatchK}), 1UL);
-    // M或N非16对齐场景
-    int N = xShape_.GetDim(2);
-    int M = xShape_.GetDim(1);
-    if (M % CEIL_SIZE != 0 || N % CEIL_SIZE != 0) {
+    // M或N非16对齐场景取M,N
+    int n = xShape_.GetDim(2);
+    int m = xShape_.GetDim(1);
+    if (m % CEIL_SIZE != 0 || n % CEIL_SIZE != 0) {
         iterBatch_ = 1;
     }
     tilingData_.set_iterBatch(iterBatch_);
@@ -253,9 +253,9 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
 
 uint8_t FlatQuantTiling::DetermineMmMode(ge::DataType outDtype) const
 {
-    int64_t N = xShape_.GetDim(INDEX_TWO);
-    int64_t M = xShape_.GetDim(INDEX_ONE);
-    int64_t K = xShape_.GetDim(INDEX_ZERO);
+    int64_t n = xShape_.GetDim(INDEX_TWO);
+    int64_t m = xShape_.GetDim(INDEX_ONE);
+    int64_t k = xShape_.GetDim(INDEX_ZERO);
 
     if (outDtype == ge::DT_FLOAT4_E2M1) {
         return MM_HIGH_MODE_ALIGN;
@@ -266,10 +266,10 @@ uint8_t FlatQuantTiling::DetermineMmMode(ge::DataType outDtype) const
         return MM_HIGH_MODE;
     }
 
-    if (M == 1 && N % NUM_EIGHT == 0) {
+    if (m == 1 && n % NUM_EIGHT == 0) {
         return MM_ONE_MODE;
     }
-    if (mAlign_ <= BASE_SIZE / FACTOR_TWO && nAlign_ <= BASE_SIZE && K > 1) {
+    if (mAlign_ <= BASE_SIZE / FACTOR_TWO && nAlign_ <= BASE_SIZE && k > 1) {
         return MM_DOUBLE_MODE;
     }
     if (mAlign_ * mAlign_ + nAlign_ * nAlign_ + FACTOR_TWO * FACTOR_TWO * mAlign_ * nAlign_ > L1_SIZE / BYTE_LEN_2) {
@@ -283,36 +283,36 @@ uint8_t FlatQuantTiling::DetermineMmMode(ge::DataType outDtype) const
 
 void FlatQuantTiling::CalculateWorkspace(int64_t aivNum, ge::DataType outDtype)
 {
-    int64_t N = xShape_.GetDim(INDEX_TWO);
-    int64_t M = xShape_.GetDim(INDEX_ONE);
-    int64_t K = xShape_.GetDim(INDEX_ZERO);
+    int64_t n = xShape_.GetDim(INDEX_TWO);
+    int64_t m = xShape_.GetDim(INDEX_ONE);
+    int64_t k = xShape_.GetDim(INDEX_ZERO);
 
     size_t* workspaces = tilingContext_->GetWorkspaceSizes(WORKSPACE_NUM);
 
     if (outDtype == ge::DT_FLOAT4_E2M1) {
         auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
         if (compileInfo != nullptr && compileInfo->npuArch == NpuArch::DAV_3510) {
-            int64_t useAivNum = CeilA2B(K, K_PER_VEC) <= aivNum ? CeilA2B(K, K_PER_VEC) : aivNum;
+            int64_t useAivNum = CeilA2B(k, K_PER_VEC) <= aivNum ? CeilA2B(k, K_PER_VEC) : aivNum;
             workspaces[0] = useAivNum *
-                                (K_PER_VEC * M * N * BYTE_LEN_2 + FACTOR_TWO * K_PER_VEC * mAlign_ * N * BYTE_LEN_4) +
+                                (K_PER_VEC * m * n * BYTE_LEN_2 + FACTOR_TWO * K_PER_VEC * mAlign_ * n * BYTE_LEN_4) +
                             WORK_SPACE_SIZE_APT;
         }
         return;
     }
 
-    int64_t alignedK = K;
+    int64_t alignedK = k;
     if (mmMode_ == MM_HIGH_MODE) {
-        int64_t useAivNum = CeilA2B(K, K_PER_VEC) <= aivNum ? CeilA2B(K, K_PER_VEC) : aivNum;
+        int64_t useAivNum = CeilA2B(k, K_PER_VEC) <= aivNum ? CeilA2B(k, K_PER_VEC) : aivNum;
         workspaces[0] = useAivNum *
-                            (K_PER_VEC * M * N * BYTE_LEN_2 + FACTOR_TWO * K_PER_VEC * mAlign_ * N * BYTE_LEN_4) +
+                            (K_PER_VEC * m * n * BYTE_LEN_2 + FACTOR_TWO * K_PER_VEC * mAlign_ * n * BYTE_LEN_4) +
                         WORK_SPACE_SIZE;
     } else if (mmMode_ == MM_DOUBLE_MODE) {
         alignedK += (alignedK % FACTOR_TWO);
-        workspaces[0] = (alignedK * mAlign_ * N + mAlign_ * mAlign_) * BYTE_LEN_2 + WORK_SPACE_SIZE;
+        workspaces[0] = (alignedK * mAlign_ * n + mAlign_ * mAlign_) * BYTE_LEN_2 + WORK_SPACE_SIZE;
     } else if (mmMode_ == MM_ONE_MODE) {
         workspaces[0] = alignedK * mAlign_ * nAlign_ * BYTE_LEN_2 + WORK_SPACE_SIZE;
     } else {
-        workspaces[0] = (alignedK * mAlign_ * N) * BYTE_LEN_2 + WORK_SPACE_SIZE;
+        workspaces[0] = (alignedK * mAlign_ * n) * BYTE_LEN_2 + WORK_SPACE_SIZE;
     }
 }
 
@@ -327,17 +327,17 @@ void FlatQuantTiling::GetKernelMode(int64_t aivNum)
 
 ge::graphStatus FlatQuantTiling::GetTCubeTiling()
 {
-    int64_t N = xShape_.GetDim(INDEX_TWO);
-    int64_t M = xShape_.GetDim(INDEX_ONE);
-    int64_t K = xShape_.GetDim(INDEX_ZERO);
+    int64_t n = xShape_.GetDim(INDEX_TWO);
+    int64_t m = xShape_.GetDim(INDEX_ONE);
+    int64_t k = xShape_.GetDim(INDEX_ZERO);
     auto mmDataType = static_cast<matmul_tiling::DataType>(dataType_);
 
     matmul_tiling::MatmulApiTiling mmTilingR;
     mmTilingR.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
     mmTilingR.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
     mmTilingR.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
-    mmTilingR.SetOrgShape(K * M, N, N);
-    mmTilingR.SetShape(K_PER_VEC * M, N, N);
+    mmTilingR.SetOrgShape(k * m, n, n);
+    mmTilingR.SetShape(K_PER_VEC * m, n, n);
     if (hasP2_ && mmTilingR.GetTiling(tilingData_.matmulTilingR) == -1) {
         return ge::GRAPH_FAILED;
     }
@@ -346,8 +346,8 @@ ge::graphStatus FlatQuantTiling::GetTCubeTiling()
     mmTilingL.SetAType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
     mmTilingL.SetBType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, mmDataType);
     mmTilingL.SetCType(matmul_tiling::TPosition::GM, matmul_tiling::CubeFormat::ND, matmul_tiling::DataType::DT_FLOAT);
-    mmTilingL.SetOrgShape(M, N, M);
-    mmTilingL.SetShape(M, N, M);
+    mmTilingL.SetOrgShape(m, n, m);
+    mmTilingL.SetShape(m, n, m);
     if (mmTilingL.GetTiling(tilingData_.matmulTilingL) == -1) {
         return ge::GRAPH_FAILED;
     }
