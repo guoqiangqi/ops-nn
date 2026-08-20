@@ -19,7 +19,6 @@
  * \file softshrink_infershape.cpp
  * \brief Softshrink 算子形状推导实现
  *
- * 复用 canndev 仓 runtime2.0 的逐元素算子公共推导（InferShape4Elewise）：
  * 输出 shape = 输入 shape。canndev 仓原 InferShape 逻辑保留不删，长尾算子仍使用。
  */
 
