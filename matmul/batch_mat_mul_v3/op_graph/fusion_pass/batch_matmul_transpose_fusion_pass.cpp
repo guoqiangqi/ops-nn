@@ -124,49 +124,41 @@ bool GetTransposePerm(const GNode& transposeNode, std::vector<int32_t>& permValu
 bool CheckTransposeFusion(const GNode& transposeNode, int32_t inputIndex, DataType dataDtype)
 {
     AscendString transType;
-    if (transposeNode.GetType(transType) != GRAPH_SUCCESS) {
-        return false;
-    }
-    if (transType != kOpTypeTransposeD && transType != kOpTypeTranspose) {
-        OP_LOGD(kPassName, "Transpose type is %s.", transType.GetString());
-        return false;
-    }
+    FUSION_PASS_CHECK(transposeNode.GetType(transType) != GRAPH_SUCCESS, , return false);
+    FUSION_PASS_CHECK(transType != kOpTypeTransposeD && transType != kOpTypeTranspose,
+                      OP_LOGD(kPassName, "Transpose type is %s.", transType.GetString()), return false);
 
     auto outConsumers = transposeNode.GetOutDataNodesAndPortIndexs(0);
-    if (inputIndex == 0 && outConsumers.size() != 1) {
-        OP_LOGD(kPassName, "when input index is 0, Transpose output is not 1.");
-        return false;
-    }
-    if (inputIndex == 1 && outConsumers.size() != 1 && dataDtype != DT_FLOAT16 && dataDtype != DT_BF16) {
-        OP_LOGD(kPassName, "input index is 1 and dtype isn't fp16 or bf16, transpose out is not 1.");
-        return false;
-    }
+    FUSION_PASS_CHECK(inputIndex == 0 && outConsumers.size() != 1,
+                      OP_LOGD(kPassName, "when input index is 0, Transpose output is not 1."), return false);
+    FUSION_PASS_CHECK(inputIndex == 1 && outConsumers.size() != 1 && dataDtype != DT_FLOAT16 && dataDtype != DT_BF16,
+                      OP_LOGD(kPassName, "input index is 1 and dtype isn't fp16 or bf16, transpose out is not 1."),
+                      return false);
+
+    auto outControlNodes = transposeNode.GetOutControlNodes();
+    FUSION_PASS_CHECK(!outControlNodes.empty(),
+                      OP_LOGI(kPassName, "transpose have output control edge, not support to do fusion."),
+                      return false);
 
     TensorDesc transInputDesc;
     FUSION_PASS_CHECK(transposeNode.GetInputDesc(0, transInputDesc) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "The opdesc of transpose is null."), return false);
 
     std::vector<int32_t> permValue;
-    if (!GetTransposePerm(transposeNode, permValue)) {
-        return false;
-    }
+    FUSION_PASS_CHECK(!GetTransposePerm(transposeNode, permValue), , return false);
 
     int32_t permLen = static_cast<int32_t>(permValue.size());
     auto inputDims = transInputDesc.GetShape().GetDims();
     int32_t inputDimNum = static_cast<int32_t>(inputDims.size());
-    if (permLen != inputDimNum || permLen < kDimLimit) {
-        OP_LOGD(kPassName,
-                "perm value dim should be equal to input dim and must be >= 2, now perm value len is %d, "
-                "input shape len is %d.",
-                permLen, inputDimNum);
-        return false;
-    }
+    FUSION_PASS_CHECK(permLen != inputDimNum || permLen < kDimLimit,
+                      OP_LOGD(kPassName,
+                              "perm value dim should be equal to input dim and must be >= 2, now perm value len is %d, "
+                              "input shape len is %d.",
+                              permLen, inputDimNum),
+                      return false);
 
     for (int i = 0; i < permLen - kDimLimit; i++) {
-        if (permValue[i] != i) {
-            OP_LOGD(kPassName, "batch dim is transposed.");
-            return false;
-        }
+        FUSION_PASS_CHECK(permValue[i] != i, OP_LOGD(kPassName, "batch dim is transposed."), return false);
     }
 
     return permValue[permLen - 1] == permLen - kDimLimit && permValue[permLen - kDimLimit] == permLen - 1;
@@ -240,22 +232,19 @@ bool DoTransposeFusion(const GraphPtr& graph, GNode& transposeNode, int32_t data
     }
 
     for (auto& matmulNode : matmulConsumers) {
-        if (!ToggleTransposeAttr(*matmulNode, dataIndex, attrPrefix)) {
-            return false;
-        }
+        FUSION_PASS_CHECK(!ToggleTransposeAttr(*matmulNode, dataIndex, attrPrefix),
+                          OPS_LOG_E(kPassName, "Toggle transpose attr failed for index %d.", dataIndex), return false);
 
         TensorDesc inputDesc;
         FUSION_PASS_CHECK(matmulNode->GetInputDesc(dataIndex, inputDesc) != GRAPH_SUCCESS,
                           OPS_LOG_E(kPassName, "Get input desc failed for index %d.", dataIndex), return false);
-        if (!SwapLastTwoDims(inputDesc)) {
-            return false;
-        }
+        FUSION_PASS_CHECK(!SwapLastTwoDims(inputDesc),
+                          OPS_LOG_E(kPassName, "Swap last two dims failed for index %d.", dataIndex), return false);
         FUSION_PASS_CHECK(matmulNode->UpdateInputDesc(dataIndex, inputDesc) != GRAPH_SUCCESS,
                           OPS_LOG_E(kPassName, "Update input desc failed for index %d.", dataIndex), return false);
 
-        if (!RelinkEdge(graph, transposeNode, *matmulNode, dataIndex)) {
-            return false;
-        }
+        FUSION_PASS_CHECK(!RelinkEdge(graph, transposeNode, *matmulNode, dataIndex),
+                          OPS_LOG_E(kPassName, "Relink edge failed for index %d.", dataIndex), return false);
     }
 
     return true;
