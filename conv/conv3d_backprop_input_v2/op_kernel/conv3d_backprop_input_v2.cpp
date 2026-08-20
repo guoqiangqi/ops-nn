@@ -22,6 +22,7 @@
 #include "./arch22/conv3d_dx_v2_basic_block.h"
 #include "./arch22/conv3d_backprop_input_v2_init_output.h"
 #include "./arch22/conv3d_backprop_input_v2.h"
+#include "./arch22/conv3d_dx_v2_vec_impl.h"
 #include "conv3d_backprop_input_v2_tiling_key.h"
 #endif
 
@@ -40,7 +41,7 @@ __global__ __aicore__ void conv3d_backprop_input_v2(GM_ADDR input_size, GM_ADDR 
 #endif
 }
 #else
-template <uint8_t loadB2Condition, bool enableKernelSplit, bool useBasicBlock>
+template <uint8_t loadB2Condition, bool enableKernelSplit, bool useBasicBlock, bool useVecMode>
 __global__ __aicore__ void conv3d_backprop_input_v2(GM_ADDR input_size, GM_ADDR filter, GM_ADDR out_backprop, GM_ADDR y,
                                                     GM_ADDR workSpace, GM_ADDR tiling)
 {
@@ -57,8 +58,35 @@ __global__ __aicore__ void conv3d_backprop_input_v2(GM_ADDR input_size, GM_ADDR 
 #if __CCE_AICORE__ == 220
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
 #endif
+
+    if constexpr (useVecMode) {
+        if ASCEND_IS_AIV { // MIX_AIC_1_1下同一kernel会发射到AIC/AIV两侧，vec实现仅含vector指令，只允许AIV执行
+            switch (tilingData.conv3DDxTiling.vecDtype) {
+                case static_cast<uint8_t>(Conv3DDxVecDtype::BF16): {
+                    KernelConv3dBackpropInputVecImpl<bfloat16_t> op;
+                    op.Init(out_backprop, filter, y, usrWsp, &tilingData);
+                    op.Process();
+                    break;
+                }
+                case static_cast<uint8_t>(Conv3DDxVecDtype::FP32): {
+                    KernelConv3dBackpropInputVecImpl<float> op;
+                    op.Init(out_backprop, filter, y, usrWsp, &tilingData);
+                    op.Process();
+                    break;
+                }
+                case static_cast<uint8_t>(Conv3DDxVecDtype::FP16):
+                default: {
+                    KernelConv3dBackpropInputVecImpl<half> op;
+                    op.Init(out_backprop, filter, y, usrWsp, &tilingData);
+                    op.Process();
+                    break;
+                }
+            }
+        }
+        return;
+    }
+
     if (tilingData.conv3DDxTiling.initOutputFlag == static_cast<int32_t>(InitOutputFlag::L0_INIT)) {
-        // init output with L0C now
         Conv3dDxInitOutput<DTYPE_Y, FORMAT_Y, InitOutputFlag::L0_INIT> opInitOutput;
         opInitOutput.Init(y, &tilingData);
         opInitOutput.Process();
