@@ -1,0 +1,171 @@
+diff --git a/matmul/quant_batch_matmul_v4/op_kernel/quant_batch_matmul_v4_msd_v200.h b/matmul/quant_batch_matmul_v4/op_kernel/quant_batch_matmul_v4_msd_v200.h
+index d51e53955..6fb6e63e0 100644
+--- a/matmul/quant_batch_matmul_v4/op_kernel/quant_batch_matmul_v4_msd_v200.h
++++ b/matmul/quant_batch_matmul_v4/op_kernel/quant_batch_matmul_v4_msd_v200.h
+@@ -497,6 +497,25 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
+             AscendC::PRINTF("V200:VectorCompute done\n");
+         }
+ #endif
++        /* Arm the NEXT block's MMCompute entry guards (K_G only). The entry
++         * waits below (WaitFlag<M_MTE1>/<V_M>(E0), fire at cubeCount_>=1) have
++         * NO producer anywhere in the K_G path — K_C self-arms M_MTE1 after
++         * each Mmad, K_G never does. Every tiling shape with curCount<=coreNum
++         * gives each core at most one block (cc=0 skips the guards), which is
++         * why only curCount>coreNum shapes (M>=33-class on 8-core 310P) hang:
++         * the 2nd block's entry wait dead-locks on an un-armed flag (aicore
++         * timeout 507014; probe evidence: core0 "enter block cb=8" then no
++         * "mm done", m33n512.txt). Arming is CONDITIONAL on this core having
++         * a next block so the final block leaves no armed flag at kernel exit
++         * (G2, device-verified: flags left armed at exit poison the next
++         * launch and hang it). Set-then-consume pairs balance per core:
++         * arms = blocks-1 = waits. */
++        if constexpr (quantType == QuantType::K_G) {
++            if (curBlock + tilingData_->coreNum < curCount) {
++                SetFlag<HardEvent::M_MTE1>(EVENT_ID0);
++                SetFlag<HardEvent::V_M>(EVENT_ID0);
++            }
++        }
+ 
+         curBlock  += tilingData_->coreNum;
+     }
+@@ -594,11 +613,24 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
+             x1GmInt8.SetGlobalBuffer(const_cast<__gm__ int8_t*>(
+                 reinterpret_cast<const __gm__ int8_t*>(x1Global_.GetPhyAddr())));
+             LocalTensor<int8_t> x1L1Raw = x1L1Buf_.Get<int8_t>();
+-            for (uint32_t j = 0; j < kFracCount; j++) {
+-                DataCopy(x1L1Raw[j * baseM_ * 32U],
+-                         x1GmInt8[gmBaseByte + j * 32U],
+-                         DataCopyParams{static_cast<uint16_t>(curSingleM), 1,
+-                                        srcStride, 0});
++            if (curSingleM == baseM_) {
++                for (uint32_t j = 0; j < kFracCount; j++) {
++                    DataCopy(x1L1Raw[j * baseM_ * 32U],
++                             x1GmInt8[gmBaseByte + j * 32U],
++                             DataCopyParams{static_cast<uint16_t>(curSingleM), 1,
++                                            srcStride, 0});
++                }
++            } else {
++                /* Tail block: per-row copies — see the K_G prologue comment
++                 * (blockCount in [3,15] loads wrong rows on 310P). */
++                for (uint32_t j = 0; j < kFracCount; j++) {
++                    for (uint32_t r = 0; r < curSingleM; ++r) {
++                        DataCopy(x1L1Raw[j * baseM_ * 32U + r * 32U],
++                                 x1GmInt8[gmBaseByte + j * 32U +
++                                          static_cast<uint64_t>(r) * (kSize_ / INT4_SIZE)],
++                                 DataCopyParams{1, 1, 0, 0});
++                    }
++                }
+             }
+             SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
+             WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
+@@ -657,8 +689,16 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
+             /* Mmad: int4 × int4 → int32 in L0C, accumulate across K-chunks.
+              * MSD tiling always sets isBias=false (line 413 of msd_tiling.cpp).
+              * If bias support is needed, first Mmad should use 4-arg form with
+-             * cmatrixInitVal=false (bias initializes L0C). */
+-            Mmad(l0c, l0a, l0b, MmadParams(curSingleM, curSingleN, curK, 0, false, initC));
++             * cmatrixInitVal=false (bias initializes L0C).
++             * m is ALWAYS baseM_ (16): device-verified (2026-08-20, private
++             * build + m_check golden) that mad_s4 with a partial-fractal m in
++             * [4,14] corrupts L0C in scattered sub-fractal positions (tail
++             * bands with >=2 tokens: y rows garbage/inf; 1-token m=2 and full
++             * m=16 are correct). With m=baseM_ the stale L1 rows [m,16) only
++             * produce garbage L0C rows >= 2*curVecBaseM which VectorCompute
++             * never reads; the x1 GM->L1 copy still loads only curSingleM
++             * rows, so no OOB GM reads. */
++            Mmad(l0c, l0a, l0b, MmadParams(baseM_, curSingleN, curK, 0, false, initC));
+ 
+             /* Signal M→MTE1 so next iteration can wait before overwriting L0A */
+             SetFlag<HardEvent::M_MTE1>(EVENT_ID0);
+@@ -772,11 +812,29 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
+              * allocation-layout-dependent unmapped-page MTE2 fault that hung
+              * the kernel (aicore timeout; ATK M=211 K512 N1024). */
+             uint64_t gmBaseByte = x1Offset / INT4_SIZE;
+-            for (uint32_t j = 0; j < kFracCount; j++) {
+-                DataCopy(x1L1Raw[j * baseM_ * 32U],
+-                         x1GmInt8[gmBaseByte + j * 32U],
+-                         DataCopyParams{static_cast<uint16_t>(curSingleM), 1,
+-                                        srcStride, 0});
++            if (curSingleM == baseM_) {
++                for (uint32_t j = 0; j < kFracCount; j++) {
++                    DataCopy(x1L1Raw[j * baseM_ * 32U],
++                             x1GmInt8[gmBaseByte + j * 32U],
++                             DataCopyParams{static_cast<uint16_t>(curSingleM), 1,
++                                            srcStride, 0});
++                }
++            } else {
++                /* Tail block: per-row copies (blockCount=1, device-verified
++                 * via M=1). The strided form with blockCount in [3,15] loads
++                 * wrong row data on 310P (2026-08-20: every >=2-token tail
++                 * band garbage/inf while 1-token m=2 and full m=16 tails are
++                 * correct); only {1,2,16} were ever verified. Rows
++                 * [curSingleM,16) stay stale in L1 — garbage L0C rows that
++                 * VectorCompute never reads (rows >= 2*curVecBaseM). */
++                for (uint32_t j = 0; j < kFracCount; j++) {
++                    for (uint32_t r = 0; r < curSingleM; ++r) {
++                        DataCopy(x1L1Raw[j * baseM_ * 32U + r * 32U],
++                                 x1GmInt8[gmBaseByte + j * 32U +
++                                          static_cast<uint64_t>(r) * (kSize_ / INT4_SIZE)],
++                                 DataCopyParams{1, 1, 0, 0});
++                    }
++                }
+             }
+             for (uint32_t kf = 0; kf < kfCount; kf++) {
+                 DataCopy(x2L1Raw[kf * ngCount * 16 * 32U],
+@@ -826,11 +884,23 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
+                 uint32_t s2 = slot ^ 1U;
+                 uint64_t kOffNext = static_cast<uint64_t>(loopK + 1) * groupSize_;
+                 uint64_t gmBaseByte = x1Offset / INT4_SIZE + kOffNext / INT4_SIZE;
+-                for (uint32_t j = 0; j < kFracCount; j++) {
+-                    DataCopy(x1L1Raw[s2 * x1SlotBytes + j * baseM_ * 32U],
+-                             x1GmInt8[gmBaseByte + j * 32U],
+-                             DataCopyParams{static_cast<uint16_t>(curSingleM), 1,
+-                                            srcStride, 0});
++                if (curSingleM == baseM_) {
++                    for (uint32_t j = 0; j < kFracCount; j++) {
++                        DataCopy(x1L1Raw[s2 * x1SlotBytes + j * baseM_ * 32U],
++                                 x1GmInt8[gmBaseByte + j * 32U],
++                                 DataCopyParams{static_cast<uint16_t>(curSingleM), 1,
++                                                srcStride, 0});
++                    }
++                } else {
++                    /* Tail block: per-row copies — see the prologue comment. */
++                    for (uint32_t j = 0; j < kFracCount; j++) {
++                        for (uint32_t r = 0; r < curSingleM; ++r) {
++                            DataCopy(x1L1Raw[s2 * x1SlotBytes + j * baseM_ * 32U + r * 32U],
++                                     x1GmInt8[gmBaseByte + j * 32U +
++                                              static_cast<uint64_t>(r) * (kSize_ / INT4_SIZE)],
++                                     DataCopyParams{1, 1, 0, 0});
++                        }
++                    }
+                 }
+                 uint32_t kfStart = static_cast<uint32_t>(kOffNext / 64U);
+                 uint64_t wGmOffset = x2GmBase +
+@@ -854,8 +924,12 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
+             /* Per-group fresh L0C: the group's K-fractals accumulate inside
+              * this single k=groupSize_ Mmad; VDEQ16 applies THIS group's
+              * scale, cross-group accumulation happens in fp16 (A2/A3 library
+-             * semantics: L0C accumulation only within a group). */
+-            Mmad(l0c, l0a, l0b, MmadParams(curSingleM, curSingleN, groupSize_, 0, false, true));
++             * semantics: L0C accumulation only within a group).
++             * m is ALWAYS baseM_ (16) — see the K_C Mmad comment above:
++             * partial-fractal m in [4,14] corrupts L0C on 310P (scattered
++             * sub-fractal garbage); stale-L1 garbage rows are never read by
++             * VectorCompute (rows >= 2*curVecBaseM). */
++            Mmad(l0c, l0a, l0b, MmadParams(baseM_, curSingleN, groupSize_, 0, false, true));
+             /* Mmad done: L0C valid for VDEQ16. M_V event (NOT PIPE_ALL — a
+              * full barrier here would also drain the in-flight MTE2 prefetch
+              * and kill the overlap); same idiom as the K_C tail sync. */
+@@ -961,6 +1035,12 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
+ #endif
+     uint32_t vecBaseM = tilingData_->ubCalSize / baseN_;
+     vecBaseM = vecBaseM < curCubeSingleM ? vecBaseM : curCubeSingleM;
++    /* Multi-token tail blocks (curCubeSingleM in [2, baseM_/2)): process ONE
++     * token per offsetM iteration — the curVecBaseM==1 path is the only
++     * verified multi-row-free form (2026-08-20: >=2-token tails produced
++     * garbage/inf with the batched path; 1-token tails and full 8-token
++     * blocks are correct). Full blocks keep the verified batched path. */
++    if (curCubeSingleM > 1 && curCubeSingleM < baseM_ / 2) { vecBaseM = 1; }
+     uint32_t curVecBaseN = baseN_;
+     uint64_t yOffset = nIdx * baseN_;
+     uint32_t taskRation = GetTaskRation();

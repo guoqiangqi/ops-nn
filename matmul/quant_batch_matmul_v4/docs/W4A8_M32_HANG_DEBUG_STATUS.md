@@ -63,6 +63,50 @@ x1 修复后挂死集合不变 → 存在独立第二病因。**已排除的理�
 3. 板上定位手段：PRINTF 探针（阶段边界可靠，计算密集区会被吞——archive 有记载）；plog 在 `/root/ascend/log/run/plog/`，**SIGTERM 杀掉的进程不 flush**，要等 507014 异常退出才有输出；stdout 会带 `[AIV Block x/8]` 前缀直接打到 python stdout
 4. 已确认挂死点（修复前探针）：core0 第 2 个 block 的 MMCompute 内（打印到 "enter block cb=8" 后无 "mm done"）——但 printf 吞字使该结论不完全可靠
 
+## 3.2 已解决（2026-08-21 凌晨，本侧第二会话，私有环境隔离调试）
+
+> 详见同目录 `W4A8_FIX_TRACE.md`（完整轮次记录）。修复代码：`op_kernel/quant_batch_matmul_v4_msd_v200.h`，
+> patch 见 `docs/W4A8_M33_HANG_FIX.patch`。
+
+**关键勘误（影响此前所有边界分析）**: 本文档 §1 的 tiling 复算公式用 `baseMNum=⌈M/16⌉`，
+但代码（msd_tiling.cpp L461/L205-206）实际用 `inputParams_.mSize = M*2` → `baseMNum=⌈2M/16⌉`。
+§1 表格中所有 bdM/bdN/baseN/curCount 列均按错误公式计算（例: M=64/N=512 实际 baseN=512/bdN=1/curCount=8，
+非表中所记 baseN=256/bdN=2/curCount=16；M=17/N=1024 实际 bdN=2/curCount=6）。
+
+**按代码真实公式重算后，挂死规律极简（19/19 数据点吻合）**:
+
+> **PASS ⟺ curCount ≤ coreNum(8)（每核至多 1 个 block）；HANG ⟺ curCount > 8（有核跑到第 2 块 cc≥1）**
+
+"bdN=2 恰 2 整轮才过"是错误公式的产物；v200.h L925 注释所称"entry guards 由 M≤32 multi-block
+shapes 验证过"亦不成立——按正确公式 M≤32 不存在 multi-block 形状，cc≥1 从未被任何历史用例覆盖。
+
+**根因 1（挂死）**: K_G 路径 MMCompute 入口（cc≥1）`WaitFlag<M_MTE1>(E0)` / `WaitFlag<V_M>(E0)`
+在全 K_G 路径无任何 Set（K_C 有自 arm，K_G 没有）→ 第二块入口死等。
+**修复**: Process 尾部条件性 arm——仅 K_G、仅当本核还有下一 block（`curBlock+coreNum < curCount`）时
+`SetFlag<M_MTE1>(E0)+SetFlag<V_M>(E0)`。最后一块不 arm → 无跨 launch 毒化（G2 安全，已 4 次连续调用验证）。
+
+**根因 2（挂死修复后暴露的既有正确性 bug，与 archive §8.4 2026-08-15 "M=2 tensor(False) 既有 M>1 局限"同源）**:
+多 token 尾块（最后一个 mIdx 的 tokens∈[2,7]，即 curSingleM∈[4,14]）整带 100% 垃圾（inf/大数）；
+1-token 尾（m=2）与满块（m=16）正确。Mmad m 参数非根因（m=16 实测无效，已排除）。
+嫌疑收敛于 x1 GM→L1 拷贝 blockCount∈[3,15]（MTE 边界，与 §3.7 blockLen>8 截断同族）或 VC 多 token 批量路径。
+**修复（打包，未单独二分）**: 尾块 x1 拷贝改逐行（恒 blockCount=1）+ VC 尾块逐 token（curVecBaseM=1），
+均换用已验证原语，满块路径逐位不变。副作用: compare M=2 由 tensor(False) 变 tensor(True)。
+
+**最终验证（私有环境，dev0，全部通过）**:
+- 挂死扫描 M∈{33,48,64,65,211} K=512 N=1024 全 rc=0；回归 M=17/32/64:512/33:512 全过
+- golden: M=17 全带 0.0017；M=211 全 27 行带 0.0015-0.0018（含尾带）；M=18/19/20/21/34/42/96/160 全对
+- compare_w4a8_msd.py: M=1 与 M=2 均 tensor(True)
+
+**私有环境 recipe（与对方 docker 隔离）**:
+```bash
+cd /home/x00659134-benchmark/mindIEQ/ops-nn
+bash build.sh --pkg --vendor_name=custom --soc=ascend310p --ops=quant_batch_matmul_v4 -j16
+bash build_out/cann-ops-nn-custom_linux-aarch64.run --install-path=/home/x00659134-benchmark/private_opp --quiet
+# 运行 env（注意: ASCEND_CUSTOM_OPP_PATH 指向 vendor 目录本身，不是 opp 根！指错会误路由内置 aclnn 报 561103 TransData）
+export ASCEND_CUSTOM_OPP_PATH=/home/x00659134-benchmark/private_opp/vendors/custom_nn
+export LD_LIBRARY_PATH=/home/x00659134-benchmark/private_opp/vendors/custom_nn/op_api/lib:$LD_LIBRARY_PATH
+```
+
 ## 4. 构建/安装/运行 recipe（踩过的坑都在这）
 
 ```bash
