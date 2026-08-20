@@ -1,9 +1,9 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
- * the CANN Open Software License Agreement Version 2.0 (the "License").
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -96,8 +96,7 @@ GNode BuildTransposeDNode(Graph* graph, const std::string& name, const std::vect
                     .IrDefInputs({{"x", CompliantNodeBuilder::kEsIrInputRequired, ""}})
                     .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                     .IrDefAttrs({
-                        {"perm", CompliantNodeBuilder::kEsAttrRequired, "ListInt",
-                         CreateFrom(perm)},
+                        {"perm", CompliantNodeBuilder::kEsAttrRequired, "ListInt", CreateFrom(perm)},
                     })
                     .Build();
     return node;
@@ -140,8 +139,8 @@ GNode BuildMatMulV2Node(Graph* graph, const std::string& name)
 // dataX2 [N, K, 1] -> TransposeD(perm=[1,0,2]) -> [K, N, 1] -> Reshape -> [K, N] -> MatMulV2(x2)
 // MatMulV2(x1=[M,K], x2=[K,N]) -> [M, N] -> Reshape -> [M, N, 1] -> TransposeD(perm=[1,0,2]) -> [N, M, 1]
 std::shared_ptr<Graph> BuildFusionGraph(const std::string& name, const std::vector<int64_t>& x1Dims,
-                                        const std::vector<int64_t>& x2Dims, DataType dtype,
-                                        bool transX1 = false, bool transX2 = false)
+                                        const std::vector<int64_t>& x2Dims, DataType dtype, bool transX1 = false,
+                                        bool transX2 = false)
 {
     auto graphBuilder = EsGraphBuilder(name.c_str());
     auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
@@ -180,10 +179,9 @@ std::shared_ptr<Graph> BuildFusionGraph(const std::string& name, const std::vect
     preReshape.UpdateOutputDesc(0, MakeTensorDesc(reshape1OutDims, dtype));
     // 创建 const shape 输入
     auto preShapeConst = graphBuilder.CreateConst(reshape1OutDims, {static_cast<int64_t>(reshape1OutDims.size())});
-    preShapeConst.GetProducer()->UpdateOutputDesc(0, MakeTensorDesc(
-        {static_cast<int64_t>(reshape1OutDims.size())}, DT_INT64));
-    AddEdgeAndUpdatePeerDesc(*graph, *preShapeConst.GetProducer(), preShapeConst.GetProducerOutIndex(),
-                             preReshape, 1);
+    preShapeConst.GetProducer()->UpdateOutputDesc(
+        0, MakeTensorDesc({static_cast<int64_t>(reshape1OutDims.size())}, DT_INT64));
+    AddEdgeAndUpdatePeerDesc(*graph, *preShapeConst.GetProducer(), preShapeConst.GetProducerOutIndex(), preReshape, 1);
     TensorDesc preShapeConstDesc = MakeTensorDesc({static_cast<int64_t>(reshape1OutDims.size())}, DT_INT64);
     preReshape.UpdateInputDesc(1, preShapeConstDesc);
 
@@ -205,10 +203,10 @@ std::shared_ptr<Graph> BuildFusionGraph(const std::string& name, const std::vect
     suffReshape.UpdateInputDesc(0, MakeTensorDesc(mmOutDims, dtype));
     suffReshape.UpdateOutputDesc(0, MakeTensorDesc(reshape2OutDims, dtype));
     auto suffShapeConst = graphBuilder.CreateConst(reshape2OutDims, {static_cast<int64_t>(reshape2OutDims.size())});
-    suffShapeConst.GetProducer()->UpdateOutputDesc(0, MakeTensorDesc(
-        {static_cast<int64_t>(reshape2OutDims.size())}, DT_INT64));
-    AddEdgeAndUpdatePeerDesc(*graph, *suffShapeConst.GetProducer(), suffShapeConst.GetProducerOutIndex(),
-                             suffReshape, 1);
+    suffShapeConst.GetProducer()->UpdateOutputDesc(
+        0, MakeTensorDesc({static_cast<int64_t>(reshape2OutDims.size())}, DT_INT64));
+    AddEdgeAndUpdatePeerDesc(*graph, *suffShapeConst.GetProducer(), suffShapeConst.GetProducerOutIndex(), suffReshape,
+                             1);
     suffReshape.UpdateInputDesc(1, MakeTensorDesc({static_cast<int64_t>(reshape2OutDims.size())}, DT_INT64));
 
     // 创建后置 TransposeD
@@ -359,8 +357,7 @@ TEST_F(MatmulReshapeTransposeFusionPassTest, fusionSuccessMatMulType)
     preReshape.UpdateOutputDesc(0, MakeTensorDesc(reshape1Out, DT_FLOAT));
     auto preShapeConst = graphBuilder.CreateConst(reshape1Out, {static_cast<int64_t>(reshape1Out.size())});
     preShapeConst.GetProducer()->UpdateOutputDesc(0, MakeTensorDesc({2}, DT_INT64));
-    AddEdgeAndUpdatePeerDesc(*graph, *preShapeConst.GetProducer(), preShapeConst.GetProducerOutIndex(),
-                             preReshape, 1);
+    AddEdgeAndUpdatePeerDesc(*graph, *preShapeConst.GetProducer(), preShapeConst.GetProducerOutIndex(), preReshape, 1);
     preReshape.UpdateInputDesc(1, MakeTensorDesc({2}, DT_INT64));
 
     // 用 MatMul 而不是 MatMulV2
@@ -389,8 +386,8 @@ TEST_F(MatmulReshapeTransposeFusionPassTest, fusionSuccessMatMulType)
     suffReshape.UpdateOutputDesc(0, MakeTensorDesc(reshape2Out, DT_FLOAT));
     auto suffShapeConst = graphBuilder.CreateConst(reshape2Out, {static_cast<int64_t>(reshape2Out.size())});
     suffShapeConst.GetProducer()->UpdateOutputDesc(0, MakeTensorDesc({3}, DT_INT64));
-    AddEdgeAndUpdatePeerDesc(*graph, *suffShapeConst.GetProducer(), suffShapeConst.GetProducerOutIndex(),
-                             suffReshape, 1);
+    AddEdgeAndUpdatePeerDesc(*graph, *suffShapeConst.GetProducer(), suffShapeConst.GetProducerOutIndex(), suffReshape,
+                             1);
     suffReshape.UpdateInputDesc(1, MakeTensorDesc({3}, DT_INT64));
 
     auto suffTranspose = BuildTransposeDNode(graph, "suff_trans", {1, 0, 2});
