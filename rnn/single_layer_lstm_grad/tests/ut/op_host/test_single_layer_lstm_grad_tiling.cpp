@@ -47,7 +47,7 @@ protected:
 };
 
 void TestSingleLayerLstmGradTiling(int64_t batch, int64_t timeStep, int64_t inputSize, int64_t hiddenSize,
-                                   ge::DataType dataType, uint64_t expectTilingKey)
+                                   ge::DataType dataType, uint64_t expectTilingKey, bool isRegbase = false)
 {
     // dlog_setlevel(0, 0, 0);
     gert::StorageShape xShape = {{timeStep, batch, inputSize}, {timeStep, batch, inputSize}};
@@ -59,14 +59,24 @@ void TestSingleLayerLstmGradTiling(int64_t batch, int64_t timeStep, int64_t inpu
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
     map<string, string> intrinsics;
-    string COMPILE_INFO_STRING_910B = R"({
+    map<string, string> version;
+    const string compileInfoString910B = R"({
     "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
     "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
     "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
     "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
     "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
     "CORE_NUM": 40}})";
-    GetPlatFormInfos(COMPILE_INFO_STRING_910B.c_str(), socInfos, aicoreSpec, intrinsics);
+    const string compileInfoString950 = R"({
+    "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "1",
+    "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false,
+    "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true,
+    "UB_SIZE": 262144, "L2_SIZE": 134217728, "L1_SIZE": 1048576,
+    "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144,
+    "CORE_NUM": 24, "cube_core_cnt": 24, "vector_core_cnt": 48,
+    "core_type_list": "CubeCore,VectorCore", "socVersion": "Ascend950"}})";
+    const string& compileInfoString = isRegbase ? compileInfoString950 : compileInfoString910B;
+    GetPlatFormInfos(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics, version);
 
     // Platform info
     fe::PlatFormInfos platformInfo;
@@ -124,6 +134,9 @@ void TestSingleLayerLstmGradTiling(int64_t batch, int64_t timeStep, int64_t inpu
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    if (isRegbase) {
+        holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", version);
+    }
 
     // workspaces nullptr return failed
     EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS);
@@ -227,6 +240,16 @@ TEST_F(SingleLayerLstmGradTiling, single_layer_lstm_grad_tilingkey_0)
     std::cout << "run case: "
               << "single_layer_lstm_grad_tilingkey_0" << std::endl;
     TestSingleLayerLstmGradTiling(8, 40, 8, 16, ge::DT_FLOAT, 0);
+}
+
+TEST_F(SingleLayerLstmGradTiling, single_layer_lstm_grad_ascend950_tilingkey_0)
+{
+    TestSingleLayerLstmGradTiling(8, 4, 7, 8, ge::DT_FLOAT, 0, true);
+}
+
+TEST_F(SingleLayerLstmGradTiling, single_layer_lstm_grad_ascend950_fp16_xh_large_tilingkey_100)
+{
+    TestSingleLayerLstmGradTiling(8, 1, 40000, 64, ge::DT_FLOAT16, 100, true);
 }
 
 TEST_F(SingleLayerLstmGradTiling, single_layer_lstm_grad_tilingkey_seq_0)
