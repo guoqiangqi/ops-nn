@@ -19,6 +19,9 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "impl/dav_c220/kernel_operator_reg_others_impl.h"
 #include "lib/matmul_intf.h"
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+#include "arch35/single_layer_lstm_grad_regbase.h"
+#endif
 using namespace AscendC;
 
 constexpr int64_t LSTM_GATE_SIZE = 4;
@@ -407,27 +410,28 @@ private:
         pipe->Reset();
         pipe->InitBuffer(itBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN); // BaseN is aligned.
         pipe->InitBuffer(jtBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN);
-        // Init Local Tensors
         pipe->InitBuffer(ftBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN);
         pipe->InitBuffer(otBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN);
+        // ctBuf is input scratch on 220x and dc_prev output scratch on 351x.
         pipe->InitBuffer(ctBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN);
         pipe->InitBuffer(ctPreBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN);
-
-        pipe->InitBuffer(ditBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN);
-        pipe->InitBuffer(djtBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN);
-        pipe->InitBuffer(dftBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN);
-        pipe->InitBuffer(dotBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN);
         pipe->InitBuffer(dcnextBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN);
         pipe->InitBuffer(dhnextBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN);
-        pipe->InitBuffer(dhtBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN);
-        pipe->InitBuffer(dctBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN);
-        pipe->InitBuffer(tmpJBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN);
         pipe->InitBuffer(tanhBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN);
-        pipe->InitBuffer(tmpCBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN);
         pipe->InitBuffer(dyBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN);
         if (tiling.isSeqLength == SEQ_LENGTH_ENABLED) {
             pipe->InitBuffer(seqBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN);
         }
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510))
+        pipe->InitBuffer(ditBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN);
+        pipe->InitBuffer(djtBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN);
+        pipe->InitBuffer(dftBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN);
+        pipe->InitBuffer(dotBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN);
+        pipe->InitBuffer(dhtBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN);
+        pipe->InitBuffer(dctBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN);
+        pipe->InitBuffer(tmpJBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN);
+        pipe->InitBuffer(tmpCBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN);
+#endif
     }
 
     __aicore__ inline void InitSubDataBuf()
@@ -737,18 +741,26 @@ private:
         ctPreTensor = ctPreBuf.Get<float>();
 
         dyTensor = dyBuf.Get<float>();
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        // All operands are loaded to registers before these buffers are overwritten.
+        ditTensor = itTensor;
+        djtTensor = jtTensor;
+        dftTensor = ftTensor;
+        dotTensor = otTensor;
+        dctTensor = ctTensor;
+#else
         ditTensor = ditBuf.Get<float>();
         djtTensor = djtBuf.Get<float>();
         dftTensor = dftBuf.Get<float>();
         dotTensor = dotBuf.Get<float>();
-        dcnextTensor = dcnextBuf.Get<float>();
-        dhnextTensor = dhnextBuf.Get<float>();
         dhtTensor = dhtBuf.Get<float>();
         dctTensor = dctBuf.Get<float>();
-
         tmpJTensor = tmpJBuf.Get<float>();
-        tanhTensor = tanhBuf.Get<float>();
         tmpCTensor = tmpCBuf.Get<float>();
+#endif
+        dcnextTensor = dcnextBuf.Get<float>();
+        dhnextTensor = dhnextBuf.Get<float>();
+        tanhTensor = tanhBuf.Get<float>();
         if (tiling.isSeqLength == SEQ_LENGTH_ENABLED) {
             seqTensor = seqBuf.Get<float>();
         }
@@ -809,7 +821,11 @@ private:
         CopyTInput<float>(itTensor, inputGm.iGm, tIdx);
         CopyTInput<float>(jtTensor, inputGm.jGm, tIdx);
         CopyTInput<float>(ftTensor, inputGm.fGm, tIdx);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        // tanh(c_t) is supplied directly; reuse ctBuf for dc_prev on RegBase.
+#else
         CopyTInput<float>(ctTensor, inputGm.cGm, tIdx);
+#endif
         if (useInitCH) {
             CopyTInput<float>(ctPreTensor, inputGm.initCGm, 0);
         } else if (tiling.direction == DIRECTION_FORWARD) {
@@ -839,7 +855,11 @@ private:
         CopyTInput<T>(itTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.iGm, tIdx);
         CopyTInput<T>(jtTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.jGm, tIdx);
         CopyTInput<T>(ftTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.fGm, tIdx);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        // tanh(c_t) is supplied directly; reuse ctBuf for dc_prev on RegBase.
+#else
         CopyTInput<T>(ctTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.cGm, tIdx);
+#endif
 
         if (useInitCH) {
             CopyTInput<T>(ctPreTensor.template ReinterpretCast<T>()[calcSizeAlign], inputGm.initCGm, 0);
@@ -876,7 +896,9 @@ private:
         Cast(itTensor, itTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
         Cast(jtTensor, jtTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
         Cast(ftTensor, ftTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
+#if !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510))
         Cast(ctTensor, ctTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
+#endif
         Cast(ctPreTensor, ctPreTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE,
              calcSizeAlign);
         Cast(tanhTensor, tanhTensor.template ReinterpretCast<T>()[calcSizeAlign], RoundMode::CAST_NONE, calcSizeAlign);
@@ -979,9 +1001,16 @@ private:
 
     __aicore__ inline void ComputeDgates(int64_t calcSizeAlign)
     {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        SingleLayerLstmGradRegBase::ComputeDgates(
+            itTensor, jtTensor, ftTensor, otTensor, ctPreTensor, dyTensor, dhnextTensor, dcnextTensor, tanhTensor,
+            seqTensor, ditTensor, djtTensor, dftTensor, dotTensor, dctTensor, static_cast<uint32_t>(calcSizeAlign),
+            tiling.isSeqLength == SEQ_LENGTH_ENABLED);
+#else
         ComputeDgatesDH(calcSizeAlign);
         ComputeDgatesGrads(calcSizeAlign);
         ApplyDgatesSeqLength(calcSizeAlign);
+#endif
         VToMTE3Sync();
     }
 
@@ -1067,6 +1096,12 @@ private:
             return;
         }
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        LocalTensor<float> reduceTensor = subDataTensor[start * reduceBlock_.nReduceShapeAlign];
+        SingleLayerLstmGradRegBase::ReduceRows(reduceTensor, static_cast<uint16_t>(n),
+                                               static_cast<uint32_t>(reduceBlock_.nReduceShapeAlign),
+                                               static_cast<uint32_t>(reduceBlock_.nReduceShape));
+#else
         int64_t totalLevels = 0;
         for (int64_t tmp = n; tmp > 1; tmp = (tmp + 1) / BINARY_REDUCE_BASE) {
             totalLevels++;
@@ -1086,6 +1121,7 @@ private:
                 }
             }
         }
+#endif
     }
 
     __aicore__ inline void SubProcessReduce(GlobalTensor<float>& mixGm, GlobalTensor<T>& outReduceGm,

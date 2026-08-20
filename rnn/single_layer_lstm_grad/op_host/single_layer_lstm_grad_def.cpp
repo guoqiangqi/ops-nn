@@ -133,11 +133,14 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND});
         this->Attr("direction").AttrType(OPTIONAL).String("UNIDIRECTIONAL");
         this->Attr("gate_order").AttrType(OPTIONAL).String("ijfo");
-        OpAICoreConfig aicore_config;
-        aicore_config.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true);
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
-        this->AICore().AddConfig("ascend950");
+        OpAICoreConfig regbaseConfig;
+        regbaseConfig.DynamicCompileStaticFlag(true)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .ExtendCfgInfo("opFile.value", "single_layer_lstm_grad_apt");
+        this->AICore().AddConfig("ascend950", regbaseConfig);
     }
 };
 

@@ -510,6 +510,22 @@ TEST_F(SingleLayerLstmGradKernel, single_layer_lstm_grad_case_float_1100)
     TestSingleLayerLstmGradKernelLarge<float>(20, 1, 8, 8, workspaceSize, blockDim, tilingKey);
 }
 
+TEST_F(SingleLayerLstmGradKernel, single_layer_lstm_grad_case_float_100)
+{
+    uint64_t workspaceSize = 5120;
+    uint64_t blockDim = 20;
+    uint64_t tilingKey = 100;
+    TestSingleLayerLstmGradKernelLarge<float>(20, 1, 8, 8, workspaceSize, blockDim, tilingKey);
+}
+
+TEST_F(SingleLayerLstmGradKernel, single_layer_lstm_grad_case_float_1000)
+{
+    uint64_t workspaceSize = 5120;
+    uint64_t blockDim = 20;
+    uint64_t tilingKey = 1000;
+    TestSingleLayerLstmGradKernelLarge<float>(20, 1, 8, 8, workspaceSize, blockDim, tilingKey);
+}
+
 TEST_F(SingleLayerLstmGradKernel, single_layer_lstm_grad_case_float_1)
 {
     uint64_t workspaceSize = 5120;
