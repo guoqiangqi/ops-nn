@@ -67,11 +67,6 @@ protected:
     int64_t inHW_ = 1;
     int64_t outDHW_ = 1;
     int64_t outHW_ = 1;
-    int64_t ncFactor_ = 1;
-    int64_t ncBatch_ = 1;
-    int64_t doFactor_ = 1;
-    int64_t doOuter_ = 1;
-    int64_t doTail_ = 1;
     int64_t tileNum_ = 1;
     int64_t startTaskIdx_ = 0;
     int64_t endTaskIdx_ = 0;
@@ -97,13 +92,8 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::Init(GM_ADDR x, GM_ADDR 
     vfLen_ = platform::GetVRegSize() / sizeof(T);
     vfLenFp32_ = platform::GetVRegSize() / sizeof(float);
     idxVLSize_ = platform::GetVRegSize() / sizeof(RangeType_);
-    ncFactor_ = tilingData_.ncFactor;
-    ncBatch_ = tilingData_.ncBatch;
-    doFactor_ = tilingData_.doFactor;
-    doOuter_ = tilingData_.doOuter;
-    doTail_ = tilingData_.doTail;
-    tileNum_ = ops::CeilDiv(tilingData_.ncOuter, ncBatch_);
-    int64_t totalTasks = doOuter_ * tileNum_;
+    tileNum_ = ops::CeilDiv(tilingData_.ncOuter, tilingData_.ncBatch);
+    int64_t totalTasks = tilingData_.doOuter * tileNum_;
     int64_t curTaskNum = tilingData_.blockFactor;
 
     if (GetBlockIdx() == tilingData_.useCoreNum - 1) {
@@ -119,10 +109,10 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::Init(GM_ADDR x, GM_ADDR 
     xGm_.SetGlobalBuffer((__gm__ T*)x);
     yGm_.SetGlobalBuffer((__gm__ T*)y);
 
-    int64_t maxNcTotal = ncBatch_ * ncFactor_;
+    int64_t maxNcTotal = tilingData_.ncBatch * tilingData_.ncFactor;
     int64_t maxSpatialBlock = tilingData_.maxDInBlock * inHW_;
     int64_t maxOutBlock = tilingData_.maxDoBlock * outHW_;
-    int64_t transBufSize = ncBatch_ * maxSpatialBlock * vfLen_ * sizeof(T);
+    int64_t transBufSize = tilingData_.ncBatch * maxSpatialBlock * vfLen_ * sizeof(T);
 
     if constexpr (!IsSameType<T, float>::value) {
         int64_t castBufSize = maxNcTotal * maxOutBlock * sizeof(T);
@@ -130,7 +120,7 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::Init(GM_ADDR x, GM_ADDR 
     }
 
     pipe_.InitBuffer(transBuf_, transBufSize);
-    int64_t stageInSize = maxNcTotal * maxSpatialBlock * sizeof(T);
+    int64_t stageInSize = maxNcTotal * maxSpatialBlock * sizeof(T); // 总内存大小对齐
     int64_t stageOutSize = maxNcTotal * maxOutBlock * sizeof(float);
     int64_t indexBufSize = vfLen_ * sizeof(int32_t);
     pipe_.InitBuffer(shareBuf_, stageInSize > stageOutSize ? stageInSize : stageOutSize);
@@ -147,26 +137,23 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::GenIndices(int64_t spati
     __local_mem__ int32_t* idxScatterAddr = (__local_mem__ int32_t*)idxScatterLocal.GetPhyAddr();
     RangeType_ chStride = static_cast<RangeType_>(spatialBlock);
     int32_t scatterStride = static_cast<int32_t>(outBlock);
-    uint16_t chLoop = static_cast<uint16_t>(ops::CeilDiv(vfLen_, idxVLSize_));
     uint16_t scatterLoop = static_cast<uint16_t>(ops::CeilDiv(vfLen_, vfLenFp32_));
     __VEC_SCOPE__
     {
         AscendC::MicroAPI::RegTensor<RangeType_> srcReg;
         AscendC::MicroAPI::RegTensor<RangeType_> dstReg;
-        AscendC::MicroAPI::MaskReg genMask = AscendC::MicroAPI::CreateMask<RangeType_>();
-        AscendC::Reg::Arange(srcReg, 0);
-        for (uint16_t i = 0; i < chLoop; ++i) {
-            AscendC::Reg::Muls(dstReg, srcReg, chStride, genMask);
-            AscendC::Reg::DataCopy(idxChAddr + i * idxVLSize_, dstReg, genMask);
-            AscendC::Reg::Adds(srcReg, srcReg, static_cast<RangeType_>(idxVLSize_), genMask);
-        }
-    }
-    __VEC_SCOPE__
-    {
         AscendC::MicroAPI::RegTensor<int32_t> srcScatter;
         AscendC::MicroAPI::RegTensor<int32_t> dstScatter;
+
+        AscendC::MicroAPI::MaskReg genMask = AscendC::MicroAPI::CreateMask<RangeType_>();
         AscendC::MicroAPI::MaskReg scatterMask = AscendC::MicroAPI::CreateMask<int32_t>();
+
+        AscendC::Reg::Arange(srcReg, 0);
         AscendC::Reg::Arange(srcScatter, 0);
+
+        AscendC::Reg::Muls(dstReg, srcReg, chStride, genMask);
+        AscendC::Reg::DataCopy(idxChAddr, dstReg, genMask);
+
         for (uint16_t i = 0; i < scatterLoop; ++i) {
             AscendC::Reg::Muls(dstScatter, srcScatter, scatterStride, scatterMask);
             AscendC::Reg::DataCopy(idxScatterAddr + static_cast<uint32_t>(i) * vfLenFp32_, dstScatter, scatterMask);
@@ -208,14 +195,14 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::GatherTranspose(const Lo
 {
     LocalTensor<T> transLocal = transBuf_.Get<T>();
     LocalTensor<RangeType_> idxLocal = idxChBuf_.Get<RangeType_>();
-    __local_mem__ T* xInAddr = (__local_mem__ T*)xLocal.GetPhyAddr() + groupIdx * ncFactor_ * spatialBlock;
+    __local_mem__ T* xInAddr = (__local_mem__ T*)xLocal.GetPhyAddr() + groupIdx * tilingData_.ncFactor * spatialBlock;
     __local_mem__ T* transAddr = (__local_mem__ T*)transLocal.GetPhyAddr() +
                                  groupIdx * spatialBlock * static_cast<int64_t>(vfLen_);
     __local_mem__ RangeType_* idxAddr = (__local_mem__ RangeType_*)idxLocal.GetPhyAddr();
     uint32_t ncMask = static_cast<uint32_t>(ncNum);
     uint32_t spatial = static_cast<uint32_t>(spatialBlock);
     uint16_t mainLoop = static_cast<uint16_t>(spatial / GT_UNROLL);
-    uint16_t tailLoop = static_cast<uint16_t>(spatial % GT_UNROLL);
+    uint16_t tailLoop = static_cast<uint16_t>(spatial - mainLoop * GT_UNROLL);
     uint32_t tailStart = static_cast<uint32_t>(mainLoop) * GT_UNROLL;
     __VEC_SCOPE__
     {
@@ -260,7 +247,7 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::Compute(int64_t groupIdx
     LocalTensor<int32_t> idxScatterLocal = idxScatterBuf_.Get<int32_t>();
     __ubuf__ T* transAddr = (__ubuf__ T*)transLocal.GetPhyAddr() +
                             groupIdx * spatialBlock * static_cast<int64_t>(vfLen_);
-    __ubuf__ float* yTransAddr = (__ubuf__ float*)yTransLocal.GetPhyAddr() + groupIdx * ncFactor_ * outBlock;
+    __ubuf__ float* yTransAddr = (__ubuf__ float*)yTransLocal.GetPhyAddr() + groupIdx * tilingData_.ncFactor * outBlock;
     __local_mem__ int32_t* idxScatterAddr = (__local_mem__ int32_t*)idxScatterLocal.GetPhyAddr();
     int64_t dIn = tilingData_.dIn;
     int64_t hIn = tilingData_.hIn;
@@ -270,17 +257,17 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::Compute(int64_t groupIdx
     int64_t wOut = tilingData_.wOut;
     constexpr bool twoHalf = !IsSameType<T, float>::value;
     uint32_t half2Off = vfLenFp32_;
-    for (int64_t od = odStart; od < odStart + odNum; ++od) {
-        int64_t d0 = od * dIn / dOut;
-        int64_t d1 = ((od + 1) * dIn + dOut - 1) / dOut;
-        for (int64_t oh = 0; oh < hOut; ++oh) {
-            int64_t h0 = oh * hIn / hOut;
-            int64_t h1 = ((oh + 1) * hIn + hOut - 1) / hOut;
-            for (int64_t ow = 0; ow < wOut; ++ow) {
-                int64_t w0 = ow * wIn / wOut;
-                int64_t w1 = ((ow + 1) * wIn + wOut - 1) / wOut;
+    for (int32_t od = odStart; od < odStart + odNum; ++od) {
+        int32_t d0 = od * dIn / dOut;
+        int32_t d1 = ((od + 1) * dIn + dOut - 1) / dOut;
+        for (int32_t oh = 0; oh < hOut; ++oh) {
+            int32_t h0 = oh * hIn / hOut;
+            int32_t h1 = ((oh + 1) * hIn + hOut - 1) / hOut;
+            for (int32_t ow = 0; ow < wOut; ++ow) {
+                int32_t w0 = ow * wIn / wOut;
+                int32_t w1 = ((ow + 1) * wIn + wOut - 1) / wOut;
                 int32_t cnt = static_cast<int32_t>((d1 - d0) * (h1 - h0) * (w1 - w0));
-                int64_t outIdx = ((od - odStart) * hOut + oh) * wOut + ow;
+                int32_t outIdx = ((od - odStart) * hOut + oh) * wOut + ow;
                 __VEC_SCOPE__
                 {
                     AscendC::MicroAPI::RegTensor<float> sumLo;
@@ -300,11 +287,11 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::Compute(int64_t groupIdx
                         AscendC::MicroAPI::Duplicate(sumHi, static_cast<float>(0));
                     }
                     for (uint16_t dd = 0; dd < static_cast<uint16_t>(d1 - d0); ++dd) {
-                        int64_t d = d0 + dd - dLo;
+                        int32_t d = d0 + dd - dLo;
                         for (uint16_t hh = 0; hh < static_cast<uint16_t>(h1 - h0); ++hh) {
-                            int64_t h = h0 + hh;
+                            int32_t h = h0 + hh;
                             for (uint16_t ww = 0; ww < static_cast<uint16_t>(w1 - w0); ++ww) {
-                                int64_t w = w0 + ww;
+                                int32_t w = w0 + ww;
                                 uint32_t s = static_cast<uint32_t>((d * hIn + h) * wIn + w);
                                 if constexpr (twoHalf) {
                                     ops::LoadTwoTensorForDtypeT<T>(transAddr, transAddr, inLo, inHi, mask, mask,
@@ -401,45 +388,39 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::Process()
     if (GetBlockIdx() >= tilingData_.useCoreNum) {
         return;
     }
-    if (startTaskIdx_ >= endTaskIdx_) {
-        return;
-    }
     int64_t ncOuter = tilingData_.ncOuter;
     int64_t dIn = tilingData_.dIn;
     int64_t dOut = tilingData_.dOut;
     for (int64_t task = startTaskIdx_; task < endTaskIdx_; ++task) {
         int64_t doBlockIdx = task / tileNum_;
-        int64_t ncTileIdx = task % tileNum_;
-        int64_t odStart = doBlockIdx * doFactor_;
-        int64_t odNum = (doBlockIdx == doOuter_ - 1) ? doTail_ : doFactor_;
+        int64_t ncTileIdx = task - doBlockIdx * tileNum_;
+        int64_t odStart = doBlockIdx * tilingData_.doFactor;
+        int64_t odNum = (doBlockIdx == tilingData_.doOuter - 1) ? tilingData_.doTail : tilingData_.doFactor;
         int64_t dLo = odStart * dIn / dOut;
         int64_t dHi = ((odStart + odNum) * dIn + dOut - 1) / dOut;
         int64_t dInBlock = dHi - dLo;
         int64_t spatialBlock = dInBlock * inHW_;
         int64_t outBlock = odNum * outHW_;
-        bool isSplit = (doOuter_ > 1);
+        bool isSplit = (tilingData_.doOuter > 1);
         GenIndices(spatialBlock, outBlock);
-        AscendC::PipeBarrier<PIPE_V>();
-        int64_t groupStart = ncTileIdx * ncBatch_;
+        int64_t groupStart = ncTileIdx * tilingData_.ncBatch;
         int64_t groupNum = ncOuter - groupStart;
-        if (groupNum > ncBatch_) {
-            groupNum = ncBatch_;
+        if (groupNum > tilingData_.ncBatch) {
+            groupNum = tilingData_.ncBatch;
         }
         bool hasTail = (groupStart + groupNum == ncOuter);
-        int64_t ncTotal = (groupNum - 1) * ncFactor_ + (hasTail ? tilingData_.ncTail : ncFactor_);
-        int64_t ncStart = groupStart * ncFactor_;
+        int64_t ncTotal = (groupNum - 1) * tilingData_.ncFactor + (hasTail ? tilingData_.ncTail : tilingData_.ncFactor);
+        int64_t ncStart = groupStart * tilingData_.ncFactor;
         CopyIn(ncTotal, ncStart, dLo, spatialBlock, isSplit);
         LocalTensor<T> xLocal = shareBuf_.Get<T>();
         for (int64_t g = 0; g < groupNum; ++g) {
-            int64_t ncNum = (hasTail && g == groupNum - 1) ? tilingData_.ncTail : ncFactor_;
+            int64_t ncNum = (hasTail && g == groupNum - 1) ? tilingData_.ncTail : tilingData_.ncFactor;
             GatherTranspose(xLocal, g, ncNum, spatialBlock);
         }
-        AscendC::PipeBarrier<PIPE_V>();
         for (int64_t g = 0; g < groupNum; ++g) {
-            int64_t ncNum = (hasTail && g == groupNum - 1) ? tilingData_.ncTail : ncFactor_;
+            int64_t ncNum = (hasTail && g == groupNum - 1) ? tilingData_.ncTail : tilingData_.ncFactor;
             Compute(g, ncNum, odStart, odNum, dLo, spatialBlock, outBlock);
         }
-        AscendC::PipeBarrier<PIPE_V>();
         CopyOut(ncTotal, ncStart, odStart, outBlock, isSplit);
     }
 }
