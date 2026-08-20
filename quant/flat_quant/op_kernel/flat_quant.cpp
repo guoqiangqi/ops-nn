@@ -47,8 +47,6 @@ __global__ __aicore__ void flat_quant(GM_ADDR x, GM_ADDR kronecker_p1, GM_ADDR k
     const TCubeTiling* __restrict mmTilingR = &(tiling_data->matmulTilingR);
     const TCubeTiling* __restrict mmTilingL = &(tiling_data->matmulTilingL);
 
-    GM_ADDR userWS = GetUserWorkspace(workspace);
-
     if constexpr (KERNEL_TYPE == FLAT_QUANT_KERNEL_BASIC && SHAPE_MODE == FLAT_QUANT_SHAPE_DEFAULT) {
         if ASCEND_IS_AIV {
             FlatQuantVec<DTYPE_X, MM_BASE_MODE> op;
