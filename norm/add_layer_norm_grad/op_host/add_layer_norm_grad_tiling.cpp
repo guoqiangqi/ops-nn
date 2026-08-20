@@ -14,8 +14,16 @@
  */
 
 #include "add_layer_norm_grad_tiling.h"
+#include "op_host/tiling_util.h"
+
+using Ops::NN::OpTiling::IsRegbaseSocVersion;
 
 namespace optiling {
+namespace add_layer_norm_grad_arch35 {
+ge::graphStatus Tiling4AddLayerNormGrad(gert::TilingContext* context);
+ge::graphStatus TilingPrepare4AddLayerNormGrad(gert::TilingParseContext* context);
+} // namespace add_layer_norm_grad_arch35
+
 static constexpr uint32_t FLOAT_DTYPE_KEY = 1;
 static constexpr uint32_t FLOAT16_DTYPE_KEY = 2;
 static constexpr uint32_t BFLOAT16_DTYPE_KEY = 3;
@@ -515,7 +523,7 @@ static inline void SetSocInfo(gert::TilingContext* context, uint64_t& maxUbSize,
     maxCoreNum = ascendcPlatform.GetCoreNumAiv();
 }
 
-static ge::graphStatus Tiling4AddLayerNormGrad(gert::TilingContext* context)
+static ge::graphStatus Tiling4AddLayerNormGradMembase(gert::TilingContext* context)
 {
     AddLayerNormGradTilingData tiling;
     TilingStruct tilingStruct;
@@ -588,13 +596,29 @@ static ge::graphStatus Tiling4AddLayerNormGrad(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingPrepare4AddLayerNormGrad(gert::TilingParseContext* context)
+static ge::graphStatus TilingPrepare4AddLayerNormGradMembase(gert::TilingParseContext* context)
 {
     auto compileInfo = context->GetCompiledInfo<AddLayerNormGradCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus Tiling4AddLayerNormGrad(gert::TilingContext* context)
+{
+    if (IsRegbaseSocVersion(context)) {
+        return add_layer_norm_grad_arch35::Tiling4AddLayerNormGrad(context);
+    }
+    return Tiling4AddLayerNormGradMembase(context);
+}
+
+static ge::graphStatus TilingPrepare4AddLayerNormGrad(gert::TilingParseContext* context)
+{
+    if (IsRegbaseSocVersion(context)) {
+        return add_layer_norm_grad_arch35::TilingPrepare4AddLayerNormGrad(context);
+    }
+    return TilingPrepare4AddLayerNormGradMembase(context);
 }
 
 IMPL_OP_OPTILING(AddLayerNormGrad)
