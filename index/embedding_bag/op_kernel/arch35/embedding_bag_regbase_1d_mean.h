@@ -45,6 +45,13 @@ public:
 
         if (GetBlockIdx() == 0) {
             InitGlobalMemory(this->yGm_, tiling_.embeddingDim * tiling_.nBags, (T)(0));
+            int32_t eventIDMTE3ToV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+            SetFlag<HardEvent::MTE3_V>(eventIDMTE3ToV);
+            WaitFlag<HardEvent::MTE3_V>(eventIDMTE3ToV);
+            InitGlobalMemory(this->offset2bagGm_, tiling_.indicesNumel, (I)(0));
+            int32_t eventIDMTE3ToS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
+            SetFlag<HardEvent::MTE3_S>(eventIDMTE3ToS);
+            WaitFlag<HardEvent::MTE3_S>(eventIDMTE3ToS);
         }
 
         this->weightCoreOfset_ = (GetBlockIdx() % tiling_.colTileNum) * tiling_.colNormalNum;
@@ -111,7 +118,7 @@ public:
                     int64_t curIndicesNumber = indicesLoopIdx == indicesLoop - 1 ? tailLoopIndicesNumber :
                                                                                    tiling_.weightRowFactor;
                     int64_t validCopyIndices = curIndicesNumber;
-                    if (weightLoopIdx == 0) {
+                    if (weightLoopIdx == 0 && GetBlockIdx() % tiling_.colTileNum == 0) {
                         this->CopyOffset2bagToGm(indiceStart, curIndicesNumber, curOffsetStart);
                     }
                     int64_t weightLocalOffset = 0;
@@ -187,7 +194,7 @@ public:
             for (uint64_t indicesLoopIdx = 0; indicesLoopIdx < indicesLoop; ++indicesLoopIdx) {
                 int64_t curIndicesNumber = indicesLoopIdx == indicesLoop - 1 ? tailLoopIndicesNumber :
                                                                                tiling_.weightRowFactor;
-                if (weightLoopIdx == 0) {
+                if (weightLoopIdx == 0 && GetBlockIdx() % tiling_.colTileNum == 0) {
                     this->CopyOffset2bagToGm(indiceStart, curIndicesNumber, curOffsetStart);
                 }
                 int64_t weightLocalOffset = 0;
