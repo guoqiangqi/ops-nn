@@ -170,12 +170,10 @@ def compute_mx(
 
     if transpose_x1:
         x1 = np.swapaxes(x1, -1, -2)
-        x1_scale_mx = np.swapaxes(x1_scale_mx, -1, -2)
         if len(x1_scale_mx.shape) == 3:
             x1_scale_mx = x1_scale_mx.reshape(
-                x1_scale_mx.shape[0] * x1_scale_mx.shape[1], x1_scale_mx.shape[2]
+                x1_scale_mx.shape[0], x1_scale_mx.shape[1] * x1_scale_mx.shape[2]
             )
-        x1_scale_mx = np.swapaxes(x1_scale_mx, -1, -2)
     else:
         if len(x1_scale_mx.shape) == 3:
             x1_scale_mx = x1_scale_mx.reshape(
@@ -223,6 +221,8 @@ def compute_mx(
             constant_values=0,
         )
 
+    if transpose_x1:
+        x1_scale_mx_broadcast = np.swapaxes(x1_scale_mx_broadcast, -1, -2)
     x1 = x1 * x1_scale_mx_broadcast
     x2 = x2 * x2_scale_mx_broadcast
 
@@ -703,6 +703,22 @@ class QuantBatchMatmulV3TestSpec:
     """quant_batch_matmul_v3 算子的 TestSpec 类。"""
 
     @staticmethod
+    def format_transform(data, *, input_index, src_format, dst_format, src_shape, dst_shape, **kwargs):
+        if input_index not in (2, 5) or src_format == dst_format:
+            return None
+        input_dtypes = kwargs.get("input_dtypes", ())
+        if input_index >= len(input_dtypes) or input_dtypes[input_index] != "float8_e8m0":
+            return None
+        from ttk.core_modules.infershape import format_transformation
+        # ScaleA is always logically [M, Kg, 2], independent of transpose_x1.
+        x_before_kg = kwargs.get("transpose_x2", False) if input_index == 2 else True
+        if src_format == "ND" and dst_format == "FRACTAL_NZ":
+            return format_transformation.nd_to_scale_nz(data, dst_shape, x_before_kg=x_before_kg)
+        if src_format == "FRACTAL_NZ" and dst_format == "ND":
+            return format_transformation.scale_nz_to_nd(data, dst_shape, x_before_kg=x_before_kg)
+        return None
+
+    @staticmethod
     def golden(
         x1,
         x2,
@@ -746,13 +762,21 @@ class QuantBatchMatmulV3TestSpec:
         ):
             ori_shape = input_ori_shapes[2] if len(input_ori_shapes) > 2 else None
             if deq_scale.dtype.itemsize == 1 and deq_scale.shape[-1] == 2 and deq_scale.shape[-2] == 16:
-                from numpy import swapaxes, reshape, prod
-                n = ori_shape[-3] if transpose_x2 else ori_shape[-2]
-                canonical = swapaxes(deq_scale, -4, -3)
-                canonical = canonical.reshape(canonical.shape[:-3] + (-1, 2))[..., :n, :]
-                deq_scale = swapaxes(canonical, -3, -2) if transpose_x2 else canonical
+                from ttk.core_modules.infershape import format_transformation
+                deq_scale = format_transformation.scale_nz_to_nd(
+                        deq_scale, ori_shape, x_before_kg=transpose_x2
+                )
             else:
                 deq_scale = nz_to_nd(deq_scale, ori_shape)
+
+        if pertoken_scale is not None and len(input_formats) > 5 and input_formats[5] == "FRACTAL_NZ":
+            if pertoken_scale.dtype.itemsize == 1 and pertoken_scale.shape[-1] == 2 and pertoken_scale.shape[-2] == 16:
+                pt_ori = input_ori_shapes[5] if len(input_ori_shapes) > 5 else None
+                if pt_ori is not None:
+                    from ttk.core_modules.infershape import format_transformation
+                    pertoken_scale = format_transformation.scale_nz_to_nd(
+                        pertoken_scale, pt_ori, x_before_kg=True
+                    )
 
         # 调用 kernel compute
         return qbmmv3_kernel_compute(
@@ -803,9 +827,15 @@ class QuantBatchMatmulV3TestSpec:
             pass  # ScaleNZ format, skip sanitize
         else:
             scale = sanitize_e8m0_scale(scale, 2, input_ranges, testcase_name)
-        pertoken_scale = sanitize_e8m0_scale(
-            pertoken_scale, 5, input_ranges, testcase_name
-        )
+        if (len(input_formats) > 5 and input_formats[5] == "FRACTAL_NZ"
+                and pertoken_scale is not None
+                and pertoken_scale.dtype.itemsize == 1
+                and pertoken_scale.shape[-1] == 2 and pertoken_scale.shape[-2] == 16):
+            pass  # ScaleA NZ format, skip sanitize
+        else:
+            pertoken_scale = sanitize_e8m0_scale(
+                pertoken_scale, 5, input_ranges, testcase_name
+            )
 
         # UINT64 scale 生成
         if scale.dtype in ("uint64", "int64"):
@@ -849,8 +879,6 @@ class QuantBatchMatmulV3TestSpec:
             if scale_orig_dtype == "int64":
                 scale = scale.astype(np.int64)
 
-        import logging as _ret_dbg
-        _ret_dbg.warning(f"DEBUG customize_inputs return: scale.shape={scale.shape} scale.dtype={scale.dtype}")
         return x1, x2, scale, offset, bias, pertoken_scale
 
 

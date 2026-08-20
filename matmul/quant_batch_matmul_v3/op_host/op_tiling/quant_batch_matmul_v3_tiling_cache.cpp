@@ -54,6 +54,7 @@ QuantBatchMatmulV3HashInput::QuantBatchMatmulV3HashInput(const QuantBatchMatmulI
     bitField.isPerTensor = static_cast<uint16_t>(params.isPerTensor);
     bitField.isPertoken = static_cast<uint16_t>(params.isPertoken);
     bitField.isScaleNz = static_cast<uint16_t>(params.isScaleNz);
+    bitField.isScaleANz = static_cast<uint16_t>(params.isScaleANz);
 
     bitField.reserved = 0U;
 }

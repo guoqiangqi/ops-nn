@@ -20,7 +20,8 @@
 #include "blaze/gemm/kernel/kernel_qbmm_mx_without_batch.h"
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout,
-          uint64_t FULL_LOAD_MODE = 0, class ScaleBLayout = Blaze::Gemm::AutoScaleBLayout>
+          uint64_t FULL_LOAD_MODE = 0, class ScaleBLayout = Blaze::Gemm::AutoScaleBLayout,
+          class ScaleALayout = Blaze::Gemm::AutoScaleBLayout>
 __aicore__ inline void QbmmMxWithoutBatchTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR scale, GM_ADDR bias,
                                                          GM_ADDR perTokenScale, GM_ADDR cGM, const void* tilingData)
 {
@@ -36,7 +37,7 @@ __aicore__ inline void QbmmMxWithoutBatchTensorApiKernel(GM_ADDR aGM, GM_ADDR bG
 
     using DispatchPolicy = Blaze::Gemm::MatmulWithScaleMx<FULL_LOAD_MODE, false,
                                                           Blaze::Gemm::KernelMmadWithScaleMxWithoutBatch,
-                                                          Blaze::Gemm::L0C2UB_MODE_NONE, ScaleBLayout>;
+                                                          Blaze::Gemm::L0C2UB_MODE_NONE, ScaleBLayout, ScaleALayout>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, OutType, cLayout,
                                                     BiasType, cLayout>;
 
