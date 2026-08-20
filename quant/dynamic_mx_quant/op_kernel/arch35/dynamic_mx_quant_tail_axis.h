@@ -455,7 +455,7 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::ComputeMaxExpOcp
             Reg::Select<uint16_t>(xExpExtract1, xExpExtract1, expMaskBF16, invalidDataMask1);
 
             Reg::Max(xMaxExp, xExpExtract0, xExpExtract1, Mask);
-            Reg::ReduceDataBlock<ReduceType::MAX>(xMaxExp, xMaxExp, Mask);
+            Reg::ReduceDataBlock<AscendC::Reg::ReduceType::MAX>(xMaxExp, xMaxExp, Mask);
 
             Reg::StoreUnAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(maxExpAddr, xMaxExp, ureg,
                                                                             ELEMENT_AFTER_REDUCE_);
@@ -490,7 +490,7 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::ComputeMaxExpOcp
             Reg::And(xExpExtract0, (Reg::RegTensor<uint16_t>&)xExp0, expMaskBF16, Mask);
             Reg::And(xExpExtract1, (Reg::RegTensor<uint16_t>&)xExp1, expMaskBF16, Mask);
             Reg::Max(xMaxExp, xExpExtract0, xExpExtract1, Mask);
-            Reg::ReduceDataBlock<ReduceType::MAX>(xMaxExp, xMaxExp, Mask);
+            Reg::ReduceDataBlock<AscendC::Reg::ReduceType::MAX>(xMaxExp, xMaxExp, Mask);
             Reg::StoreUnAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(maxExpAddr, xMaxExp, ureg,
                                                                             ELEMENT_AFTER_REDUCE_);
         }
@@ -543,7 +543,7 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::ComputeMaxExpOcp
             Reg::Max(x0MaxExpB32, (Reg::RegTensor<uint32_t>&)x0ZeroFP32, (Reg::RegTensor<uint32_t>&)x0OneFP32, MaskB32);
             Reg::Max(x1MaxExpB32, (Reg::RegTensor<uint32_t>&)x1ZeroFP32, (Reg::RegTensor<uint32_t>&)x1OneFP32, MaskB32);
             Reg::Max(xMaxExpB32, x0MaxExpB32, x1MaxExpB32, MaskB32);
-            Reg::ReduceDataBlock<ReduceType::MAX>(xMaxExpB32, xMaxExpB32, MaskB32);
+            Reg::ReduceDataBlock<AscendC::Reg::ReduceType::MAX>(xMaxExpB32, xMaxExpB32, MaskB32);
             Reg::ShiftRights(xMaxExpB32, xMaxExpB32, FP32_PACK_SHR_NUM, MaskB32);
             Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(xMaxExpB16, xMaxExpB32);
             Reg::StoreUnAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(maxExpAddr, xMaxExpB16, ureg,
@@ -600,7 +600,7 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::ComputeMaxExpDyn
             Reg::Select<uint16_t>(xExpExtract1, xExpExtract1, expMaskBF16, invalidDataMask1);
 
             Reg::Max(xMaxExp, xExpExtract0, xExpExtract1, Mask);
-            Reg::ReduceDataBlock<ReduceType::MAX>(xMaxExp, xMaxExp, Mask);
+            Reg::ReduceDataBlock<AscendC::Reg::ReduceType::MAX>(xMaxExp, xMaxExp, Mask);
 
             Reg::StoreUnAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(maxExpAddr, xMaxExp, ureg,
                                                                             ELEMENT_AFTER_REDUCE_);
@@ -634,7 +634,7 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::ComputeMaxExpDyn
             Reg::And(xExpExtract0, (Reg::RegTensor<uint16_t>&)xExp0, absMask16Bit, Mask);
             Reg::And(xExpExtract1, (Reg::RegTensor<uint16_t>&)xExp1, absMask16Bit, Mask);
             Reg::Max(xMaxExp, xExpExtract0, xExpExtract1, Mask);
-            Reg::ReduceDataBlock<ReduceType::MAX>(xMaxExp, xMaxExp, Mask);
+            Reg::ReduceDataBlock<AscendC::Reg::ReduceType::MAX>(xMaxExp, xMaxExp, Mask);
             Reg::StoreUnAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(maxExpAddr, xMaxExp, ureg,
                                                                             ELEMENT_AFTER_REDUCE_);
         }
@@ -676,7 +676,7 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::ComputeMaxExpDyn
             Reg::Max(xMaxExpB32, (Reg::RegTensor<uint32_t>&)xExp0, (Reg::RegTensor<uint32_t>&)xExp1, MaskB32);
             Reg::Max(xMaxExpB32, (Reg::RegTensor<uint32_t>&)xMaxExpB32, (Reg::RegTensor<uint32_t>&)xExp2, MaskB32);
             Reg::Max(xMaxExpB32, (Reg::RegTensor<uint32_t>&)xMaxExpB32, (Reg::RegTensor<uint32_t>&)xExp3, MaskB32);
-            Reg::ReduceDataBlock<ReduceType::MAX>(xMaxExpB32, xMaxExpB32, MaskB32);
+            Reg::ReduceDataBlock<AscendC::Reg::ReduceType::MAX>(xMaxExpB32, xMaxExpB32, MaskB32);
             Reg::ShiftRights(xMaxExpB32, xMaxExpB32, FP32_PACK_SHR_NUM, MaskB32);
             Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(xMaxExpB16, xMaxExpB32);
             Reg::StoreUnAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(maxExpAddr, xMaxExpB16, ureg,
@@ -710,7 +710,7 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::ComputeMaxExpCub
             Reg::And((Reg::RegTensor<uint16_t>&)xExp0, (Reg::RegTensor<uint16_t>&)xExp0, absMask16Bit, Mask);
             Reg::And((Reg::RegTensor<uint16_t>&)xExp1, (Reg::RegTensor<uint16_t>&)xExp1, absMask16Bit, Mask);
             Reg::Max(xMaxExp, (Reg::RegTensor<uint16_t>&)xExp0, (Reg::RegTensor<uint16_t>&)xExp1, Mask);
-            Reg::ReduceDataBlock<ReduceType::MAX>(xMaxExp, xMaxExp, Mask);
+            Reg::ReduceDataBlock<AscendC::Reg::ReduceType::MAX>(xMaxExp, xMaxExp, Mask);
             Reg::StoreUnAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(maxExpAddr, xMaxExp, ureg,
                                                                             ELEMENT_AFTER_REDUCE_);
         }
@@ -742,7 +742,7 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::ComputeMaxExpCub
             Reg::And((Reg::RegTensor<uint16_t>&)xExp0, (Reg::RegTensor<uint16_t>&)xExp0, absMask16Bit, Mask);
             Reg::And((Reg::RegTensor<uint16_t>&)xExp1, (Reg::RegTensor<uint16_t>&)xExp1, absMask16Bit, Mask);
             Reg::Max(xMaxExp, (Reg::RegTensor<uint16_t>&)xExp0, (Reg::RegTensor<uint16_t>&)xExp1, Mask);
-            Reg::ReduceDataBlock<ReduceType::MAX>(xMaxExp, xMaxExp, Mask);
+            Reg::ReduceDataBlock<AscendC::Reg::ReduceType::MAX>(xMaxExp, xMaxExp, Mask);
             Reg::StoreUnAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(maxExpAddr, xMaxExp, ureg,
                                                                             ELEMENT_AFTER_REDUCE_);
         }
@@ -784,7 +784,7 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::ComputeMaxExpCub
             Reg::Max(xMaxExp, (Reg::RegTensor<uint32_t>&)xExp0, (Reg::RegTensor<uint32_t>&)xExp1, Mask);
             Reg::Max(xMaxExp, (Reg::RegTensor<uint32_t>&)xMaxExp, (Reg::RegTensor<uint32_t>&)xExp2, Mask);
             Reg::Max(xMaxExp, (Reg::RegTensor<uint32_t>&)xMaxExp, (Reg::RegTensor<uint32_t>&)xExp3, Mask);
-            Reg::ReduceDataBlock<ReduceType::MAX>(xMaxExp, xMaxExp, Mask);
+            Reg::ReduceDataBlock<AscendC::Reg::ReduceType::MAX>(xMaxExp, xMaxExp, Mask);
             Reg::StoreUnAlign<uint32_t, Reg::PostLiteral::POST_MODE_UPDATE>(maxExpAddr, xMaxExp, ureg,
                                                                             ELEMENT_AFTER_REDUCE_);
         }

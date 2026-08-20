@@ -326,7 +326,7 @@ public:
                     StoreAlign((__ubuf__ float*)x32Addr + i * colsPerLoopAlign, x, pregLoop);
                 }
                 Muls(xFactor, x, n, pregLoop);
-                Reduce<ReduceType::SUM>(mean, xFactor, pregLoop);
+                Reduce<AscendC::Reg::ReduceType::SUM>(mean, xFactor, pregLoop);
                 Muls(mean, mean, nCorrectionFactor, pregMerge);
 
                 // save mean
@@ -338,7 +338,7 @@ public:
                 Add(x, x, mean, pregLoop);
                 Mul(y, x, x, pregLoop);
                 Muls(yFactor, y, n, pregLoop);
-                Reduce<ReduceType::SUM>(var, yFactor, pregLoop);
+                Reduce<AscendC::Reg::ReduceType::SUM>(var, yFactor, pregLoop);
                 Muls(var, var, nCorrectionFactor, pregMerge);
                 StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>((__ubuf__ float*)varAddr + i, var, pregMerge);
             }
@@ -455,7 +455,7 @@ public:
                     Muls(binaryAddQ, binaryAddQ, n, pregLoop);
                     Muls(binaryAddR, binaryAddR, n, pregLoop);
                     Add(binaryAddQ, binaryAddQ, binaryAddR, pregLoop);
-                    Reduce<ReduceType::SUM>(vlMean, binaryAddQ, pregLoop);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(vlMean, binaryAddQ, pregLoop);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)binaryAddAddr + i), vlMean,
                                                                          pregMerge);
                 }
@@ -535,7 +535,7 @@ public:
                     Muls(binaryAddQ, binaryAddQ, n, pregMain);
                     Muls(binaryAddR, binaryAddR, n, pregLoop);
                     Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-                    Reduce<ReduceType::SUM>(vlMean, binaryAddQ, pregMain);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(vlMean, binaryAddQ, pregMain);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                         ((__ubuf__ float*)binaryAddAddr + binaryAddRemainderLoop - 1), vlMean, pregMerge);
                 }
@@ -580,7 +580,7 @@ public:
                             pregMain);
                     }
                     Muls(x, x, n, pregMain);
-                    Reduce<ReduceType::SUM>(vlMean, x, pregMain);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(vlMean, x, pregMain);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                         ((__ubuf__ float*)binaryAddAddr + binaryAddRemainderLoop + i), vlMean, pregMerge);
                 }
@@ -600,7 +600,7 @@ public:
                     uint32_t sreg2 = binaryAddLastNum;
                     pregLoop = UpdateMask<float>(sreg2);
                     LoadAlign(meanTemp, ((__ubuf__ float*)binaryAddAddr));
-                    Reduce<ReduceType::SUM>(mean, meanTemp, pregLoop);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(mean, meanTemp, pregLoop);
                     Muls(mean, mean, nCorrectionFactor, pregMerge);
                 }
 
@@ -628,7 +628,7 @@ public:
                     Muls(binaryAddQPow, binaryAddQPow, n, pregLoop);
                     Muls(binaryAddRPow, binaryAddRPow, n, pregLoop);
                     Add(binaryAddQPow, binaryAddQPow, binaryAddRPow, pregLoop);
-                    Reduce<ReduceType::SUM>(vlVar, binaryAddQPow, pregLoop);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(vlVar, binaryAddQPow, pregLoop);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)binaryAddAddr + i), vlVar,
                                                                          pregMerge);
                 }
@@ -652,7 +652,7 @@ public:
                     Muls(binaryAddQPow, binaryAddQPow, n, pregMain);
                     Muls(binaryAddRPow, binaryAddRPow, n, pregLoop);
                     Add(binaryAddQPow, binaryAddQPow, binaryAddRPow, pregMain);
-                    Reduce<ReduceType::SUM>(vlVar, binaryAddQPow, pregMain);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(vlVar, binaryAddQPow, pregMain);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                         ((__ubuf__ float*)binaryAddAddr + binaryAddRemainderLoop - 1), vlVar, pregMerge);
                 }
@@ -667,7 +667,7 @@ public:
                     Sub(y1, x1, mean, pregMain);
                     Mul(y1Pow, y1, y1, pregMain);
                     Muls(y1Pow, y1Pow, n, pregMain);
-                    Reduce<ReduceType::SUM>(vlVar, y1Pow, pregMain);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(vlVar, y1Pow, pregMain);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
                         ((__ubuf__ float*)binaryAddAddr + binaryAddRemainderLoop + i), vlVar, pregMerge);
                 }
@@ -687,7 +687,7 @@ public:
                     uint32_t sreg2 = binaryAddLastNum;
                     pregLoop = UpdateMask<float>(sreg2);
                     LoadAlign(varTemp, ((__ubuf__ float*)binaryAddAddr));
-                    Reduce<ReduceType::SUM>(var, varTemp, pregLoop);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(var, varTemp, pregLoop);
                     Muls(var, var, nCorrectionFactor, pregMerge);
                     StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)varAddr + k), var,
                                                                          pregMerge);

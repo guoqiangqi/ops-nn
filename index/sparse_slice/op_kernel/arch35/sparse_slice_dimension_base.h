@@ -524,7 +524,7 @@ __aicore__ inline void SparseSliceDimension<T>::CompareMultiDim(const LocalTenso
             pregIndicesB32 = MicroAPI::UpdateMask<int32_t>(sreg0);
             MicroAPI::LoadAlign<int8_t, MicroAPI::LoadDist::DIST_UNPACK4_B8>(
                 vregInMask, (__ubuf__ int8_t*)(maskUbAddr + loopIndex * vl));
-            MicroAPI::Reduce<ReduceType::SUM, int32_t>(reduceResult, (MicroAPI::RegTensor<int32_t>&)vregInMask,
+            MicroAPI::Reduce<AscendC::Reg::ReduceType::SUM, int32_t>(reduceResult, (MicroAPI::RegTensor<int32_t>&)vregInMask,
                                                        pregIndicesB32);
             MicroAPI::Add(vregCounterIn, vregCounterIn, reduceResult, pregB32First);
         }

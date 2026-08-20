@@ -179,7 +179,7 @@ __aicore__ inline void SoftmaxGradExtAR<T>::NormComputeSmallR(const int64_t aSiz
                 LoadTensorForDtypeTIn(x2, reg3, pMask, i * rAligned);
                 Mul(reg2, reg0, reg1, pMask);
 
-                Reduce<ReduceType::SUM>(reg2, reg2, pMask);
+                Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg2, pMask);
                 Duplicate(reg2, reg2, pFull); // 广播第一个元素
 
                 Mul(reg0, reg0, reg1, pMask);
@@ -220,7 +220,7 @@ __aicore__ inline void SoftmaxGradExtAR<T>::NormComputeSmallR(const int64_t aSiz
 
                 Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(reg2_1, reg2, reg2_1, pMask);
                 Move<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(reg2, reg2_1, pMask);
-                Reduce<ReduceType::SUM>(reg2, reg2, pFull);
+                Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg2, pFull);
                 Duplicate(reg2, reg2, pFull);
 
                 Mul(reg0, reg0, reg1, pFull);
@@ -312,7 +312,7 @@ __aicore__ inline void SoftmaxGradExtAR<T>::NormCompute(const int64_t aSize)
 
                 Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(
                     reg2, reg2, reg2_1, pFull); // 将结果相加存储在reg2，使用zeroing模式，未参与计算的元素置为0
-                Reduce<ReduceType::SUM>(reg2, reg2, pFull); // 对reg2中的数据进行求和
+                Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg2, pFull); // 对reg2中的数据进行求和
                 AscendC::MicroAPI::StoreUnAlign((__ubuf__ float*&)dst, reg2, UReg,
                                                 1); // 将结果拷贝到dst，使用未对齐拷贝
             }
@@ -332,7 +332,7 @@ __aicore__ inline void SoftmaxGradExtAR<T>::NormCompute(const int64_t aSize)
 
                 Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(reg2_1, reg2, reg2_1, pMask);
                 Move<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(reg2, reg2_1, pMask);
-                Reduce<ReduceType::SUM>(reg2, reg2, pFull);
+                Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg2, pFull);
                 AscendC::MicroAPI::StoreUnAlign((__ubuf__ float*&)dst, reg2, UReg, 1);
             }
             for (uint16_t j = 0; j < unFoldLoopTimes; j++) { // 非折叠循环
@@ -341,7 +341,7 @@ __aicore__ inline void SoftmaxGradExtAR<T>::NormCompute(const int64_t aSize)
                 LoadTensorForDtypeTIn(unFoldX1, reg0_1, pFull, i * outerLoopStride + j * innerLoopStride);
 
                 Mul(reg1, reg0, reg0_1, pFull);
-                Reduce<ReduceType::SUM>(reg1, reg1, pFull);
+                Reduce<AscendC::Reg::ReduceType::SUM>(reg1, reg1, pFull);
                 AscendC::MicroAPI::StoreUnAlign((__ubuf__ float*&)dst, reg1, UReg, 1);
             }
             AscendC::MicroAPI::StoreUnAlignPost((__ubuf__ float*&)dst, UReg, 0);
@@ -391,7 +391,7 @@ __aicore__ inline void SoftmaxGradExtAR<T>::NormComputePost(
             AscendC::MicroAPI::MaskReg maskOri;
             for (uint16_t i = 0; i < loopTimes; i++) {
                 Reg::LoadAlign(reg0, (__ubuf__ float*)sumTmp + i * stride);
-                Reduce<ReduceType::SUM>(reg1, reg0, pMask);
+                Reduce<AscendC::Reg::ReduceType::SUM>(reg1, reg0, pMask);
                 Duplicate(reg2, reg1, pFull);
 
                 uint32_t sreg0 = static_cast<uint32_t>(oriR);
@@ -432,7 +432,7 @@ __aicore__ inline void SoftmaxGradExtAR<T>::NormComputePost(
                 Reg::LoadAlign(reg1, (__ubuf__ float*)sumTmpB + i * stride);
                 Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(reg1, reg0, reg1, pMask);
                 Move<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(reg0, reg1, pMask);
-                Reduce<ReduceType::SUM>(reg2, reg0, pFull);
+                Reduce<AscendC::Reg::ReduceType::SUM>(reg2, reg0, pFull);
                 Duplicate(reg2, reg2, pFull);
                 uint32_t sreg0 = static_cast<uint32_t>(oriR);
                 for (uint16_t j = 0; j < rLoopCount; j++) {
