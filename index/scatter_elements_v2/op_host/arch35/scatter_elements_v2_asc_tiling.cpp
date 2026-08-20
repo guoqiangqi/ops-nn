@@ -48,7 +48,7 @@ constexpr int64_t UB_MIN_FACTOR = 1024;
 constexpr int64_t SIMT_UB_RES_SIZE = 640;
 constexpr uint32_t MAX_SORT_SPACE = 10240;
 constexpr int64_t PHASE_THREAD_NUM = 1024; // Phase1/Phase3 每核 stride-loop 粒度（按索引总数切核）
-constexpr int64_t STATIC_UB_ESTIMATE = 512; // WithSorted SIMT/参数缓冲（SortLib tiling 预算扣除）
+constexpr int64_t STATIC_UB_ESTIMATE = 512; // WithSorted SIMT strides/参数缓冲（SortLib tiling 预算扣除）
 
 static const std::set<ge::DataType> SCAT_ELE_NONE_DTYPE = {ge::DT_FLOAT,  ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT64,
                                                            ge::DT_INT32,  ge::DT_INT16,   ge::DT_INT8, ge::DT_UINT8,
@@ -505,12 +505,22 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
             int64_t idxNumCoreNum = Ops::Base::CeilDiv(indicesTotalNum_, normBlockDataNew);
             useIndexNumSplit_ = idxNumCoreNum > aAxisCoreNum;
             if (useIndexNumSplit_) {
-                // SortLib 单核/多核自动切换：总元素数小且能塞下则 isSingleCore，否则多核 radix
+                // SortLib 单核/多核自动切换：总元素数小且能塞下则 isSingleCore，否则多核 radix。
+                // 库版 SortTilingCompute 内部已显式扣 DCACHE_SIZE（32K），此处额外扣 STATIC_UB_ESTIMATE
+                // 仅为 SIMT strides/参数缓冲留余量（tiling 预算保守估计，与官方 PR 8922 一致）。
                 sortR_ = SortLib::SortTilingCompute(
                     indicesTotalNum_, totalCoreNum_,
                     static_cast<uint64_t>(ubSize_ - STATIC_UB_ESTIMATE),
                     static_cast<uint32_t>(keySize_),
                     4U, countMode_ == 0, keyDtype_);
+                if (sortR_.errCode != SortLib::SORT_TILING_OK) {
+                    // 库报错（UB 不足最小内核）时回退方案A：保持 A 轴切核（1xxxxxx 前缀），
+                    // 避免无效核数/workspace 泄漏。
+                    useIndexNumSplit_ = false;
+                    sortR_ = SortLib::SortTilingResult{};
+                }
+            }
+            if (useIndexNumSplit_) {
                 multiSortWsBytes_ = sortR_.workspaceBytes;
                 // 按索引总数切核：复用 A 轴切核字段承载 index-count 分核（设计文档 §2.4.2.3）
                 indicesNormBlockData_ = normBlockDataNew;

@@ -33,7 +33,9 @@
 #include "simt_api/asc_simt.h"
 #include "simt_api/asc_fp16.h"
 #include "simt_api/asc_bf16.h"
-#include "sort_lib/sort_lib.h"
+// 公共 SortLib 库（index/sort_lib）：编译期经 CMake DEPENDENCIES=sort_lib 注入 include 根，
+// 落地路径为 sort_lib/arch35/sort_lib.h（与官方 PR 8922 一致）
+#include "sort_lib/arch35/sort_lib.h"
 
 namespace ScatterElements {
 
