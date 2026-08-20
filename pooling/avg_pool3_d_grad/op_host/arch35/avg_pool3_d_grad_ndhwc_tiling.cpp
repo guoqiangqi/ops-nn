@@ -507,6 +507,6 @@ ge::graphStatus AvgPool3DGradNDHWCTiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(AvgPool3DGrad, AvgPool3DGradNDHWCTiling, 10);
+REGISTER_OPS_TILING_TEMPLATE(AvgPool3DGrad, AvgPool3DGradNDHWCTiling, 1);
 
 } // namespace optiling
