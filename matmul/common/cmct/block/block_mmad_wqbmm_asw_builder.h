@@ -9,18 +9,17 @@
  */
 
 /*!
- * \file wqbmm_cmct_block_mmad_builder.h
+ * \file block_mmad_wqbmm_asw_builder.h
  * \brief wqbmmv2 自研 cmct 风格组件的类型胶水：layout tag -> trans，组装 MatmulType 等价物
  *        （WqbmmTensorType，携带数据类型与转置标记），导出 BlockMmadOp。
  *        逻辑对标 matmul/common/cmct/block/block_mmad_builder.h，仅保留本路径一种组装方式。
  */
 #pragma once
 
-#include "wqbmm_cmct_utils.h"
-#include "wqbmm_cmct_layout.h"
-#include "wqbmm_cmct_block_mmad.h"
+#include "cmct/utils/layout_utils.h"
+#include "cmct/block/block_mmad_a16w8_fixpipe_antiquant.h"
 
-namespace WeightQuantBatchMatmulV2::Arch35::WqbmmCmct {
+namespace Cmct::Gemm::Block {
 
 // MatmulType 等价物：数据类型 + 转置标记（ASW 仅 ND 格式，format 恒为 ND，不再携带）
 template <class T_, bool IsTrans_>
@@ -52,8 +51,8 @@ public:
     using CTensorType = WqbmmTensorType<CType, false>;
     using BiasTensorType = WqbmmTensorType<BiasType, false>;
 
-    using BlockMmadOp = WqbmmBlockMmad<DispatchPolicy, L1TileShape, L0TileShape, ATensorType, BTensorType,
-                                       CTensorType, BiasTensorType>;
+    using BlockMmadOp = WqbmmBlockMmad<DispatchPolicy, L1TileShape, L0TileShape, ATensorType, BTensorType, CTensorType,
+                                       BiasTensorType>;
 
     // GM 地址参数
     struct Arguments {
@@ -66,4 +65,4 @@ public:
     using Params = Arguments;
 };
 
-} // namespace WeightQuantBatchMatmulV2::Arch35::WqbmmCmct
+} // namespace Cmct::Gemm::Block
