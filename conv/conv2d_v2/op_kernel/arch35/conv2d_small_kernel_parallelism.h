@@ -347,7 +347,7 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
         if (kOffInner + curKInner > kOff + curKL1) {
             curKInner = kOff + curKL1 - kOffInner;
             curKInnerKAL0 = AlignB(this->tiling_->singleCoreCi, this->GK0FmapTail)
-                * this->tiling_->kh * this->tiling_->kh * kL0;
+                * this->tiling_->kh * this->tiling_->kw * kL0;
             curKInnerKAL0 = curKInnerKAL0 == 0? kL0 : curKInnerKAL0;
         }
 
