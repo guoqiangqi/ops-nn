@@ -270,6 +270,25 @@ TEST_F(AvgPool3DGradTiling, base_mixed_rank_5d_out_ndhwc)
                           ge::GRAPH_SUCCESS);
 }
 
+TEST_F(AvgPool3DGradTiling, base_mixed_rank_5d_out_ncdhw_fmt_ndhwc)
+{
+    // 5D input over the NDHWC branch (e.g. aclnn3_stride0_5d_fp32): the output is declared
+    // as the channel-first size list [N,C,D,H,W] even though data_format is NDHWC.
+    gert::StorageShape gradsShape = {{19, 1, 5, 1, 19}, {19, 1, 5, 1, 19}};
+    gert::StorageShape outputShape = {{19, 19, 1, 15, 1}, {19, 19, 1, 15, 1}};
+    RunMixedRankBaseCheck({19, 19, 1, 15, 1}, gradsShape, outputShape, {1, 3, 1}, {1, 3, 1}, {0, 0, 1, 1, 0, 0},
+                          false, "NDHWC", ge::GRAPH_SUCCESS);
+}
+
+TEST_F(AvgPool3DGradTiling, base_mixed_rank_out_inconsistent)
+{
+    // Output that matches neither the channel-first nor the data_format mapping is rejected.
+    gert::StorageShape gradsShape = {{1, 3, 9, 9, 1}, {1, 3, 9, 9, 1}};
+    gert::StorageShape outputShape = {{1, 7, 15, 9, 1}, {1, 7, 15, 9, 1}};
+    RunMixedRankBaseCheck({1, 5, 15, 9}, gradsShape, outputShape, {5, 4, 1}, {2, 2, 1}, {2, 2, 0}, true, "NDHWC",
+                          ge::GRAPH_FAILED);
+}
+
 // ============================ SIMT ============================
 
 TEST_F(AvgPool3DGradTiling, simt_ndhwc_fp32)

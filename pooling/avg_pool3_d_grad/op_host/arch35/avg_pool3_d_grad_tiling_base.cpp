@@ -217,24 +217,42 @@ ge::graphStatus AvgPool3DGradTilingBase::SetInputParams()
     auto outShape = context_->GetOutputShape(OUTPUT_INDEX)->GetStorageShape();
 
     // orig_input_shape is a channel-first size list (4D [C,D,H,W], 5D [N,C,D,H,W]):
-    // its D/H/W are the trailing three entries. The output (gradient wrt input) follows
-    // the runtime layout: 5D tensors are arranged per data_format (NDHWC [N,D,H,W,C] or
-    // NCDHW [N,C,D,H,W]), while 4D tensors are channel-first CDHW.
+    // its D/H/W are the trailing three entries.
     AvgPool3DCommon sizeDims;
     SetSizeListDims(shapeDim, sizeDims);
-    AvgPool3DCommon outDims;
-    if (outShape.GetDimNum() == NCDHW_DIMS_) {
-        SetGradDims(inputData.inputFormat, outShape.GetDimNum(), outDims);
-    } else {
-        SetSizeListDims(static_cast<int32_t>(outShape.GetDimNum()), outDims);
-    }
+    const bool is5d = (shapeDim == NCDHW_DIMS_);
 
     // The grads storage shape follows the runtime data_format for its own rank, so it may
     // have a different rank than the size list (e.g. 4D input vs 5D NDHWC transposed grads).
     AvgPool3DCommon gradDims;
     SetGradDims(inputData.inputFormat, gradShape.GetDimNum(), gradDims);
 
-    const bool is5d = (shapeDim == NCDHW_DIMS_);
+    // The output (gradient wrt input) may be declared either as a channel-first size list
+    // (4D CDHW / 5D NCDHW) or in the runtime layout (5D NDHWC [N,D,H,W,C]). Accept whichever
+    // mapping reproduces orig_input_shape; only a real mismatch is rejected.
+    AvgPool3DCommon outDimsCf;
+    SetSizeListDims(static_cast<int32_t>(outShape.GetDimNum()), outDimsCf);
+    AvgPool3DCommon outDimsFmt;
+    SetGradDims(inputData.inputFormat, outShape.GetDimNum(), outDimsFmt);
+    auto outShapeMatch = [&](const AvgPool3DCommon& outDims) -> bool {
+        return shapeValue[sizeDims.cDim] == outShape.GetDim(outDims.cDim) &&
+               shapeValue[sizeDims.dDim] == outShape.GetDim(outDims.dDim) &&
+               shapeValue[sizeDims.hDim] == outShape.GetDim(outDims.hDim) &&
+               shapeValue[sizeDims.wDim] == outShape.GetDim(outDims.wDim) &&
+               (!is5d || outShape.GetDimNum() != NCDHW_DIMS_ ||
+                shapeValue[sizeDims.nDim] == outShape.GetDim(outDims.nDim));
+    };
+    AvgPool3DCommon outDims = outDimsCf;
+    if (!outShapeMatch(outDimsCf)) {
+        if (!outShapeMatch(outDimsFmt)) {
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "orig_input_shape and output",
+                                                   "shape mismatch",
+                                                   "orig_input_shape should be the same as output shape");
+            return ge::GRAPH_FAILED;
+        }
+        outDims = outDimsFmt;
+    }
+
     if (inputData.inputFormat == ge::Format::FORMAT_NCDHW) {
         inputData.batches = is5d ? shapeValue[sizeDims.nDim] * shapeValue[sizeDims.cDim] : shapeValue[sizeDims.cDim];
         inputData.channels = ONE;
@@ -249,20 +267,6 @@ ge::graphStatus AvgPool3DGradTilingBase::SetInputParams()
                            gradShape.GetDim(gradDims.wDim)};
     inputData.outShape = {outShape.GetDim(outDims.dDim), outShape.GetDim(outDims.hDim),
                           outShape.GetDim(outDims.wDim)};
-
-    // orig_input_shape values must equal the declared output shape dimension by dimension
-    // (orig is a channel-first size list; 4D has no batch axis).
-    const bool outIs5d = (outShape.GetDimNum() == NCDHW_DIMS_);
-    if (shapeValue[sizeDims.cDim] != outShape.GetDim(outDims.cDim) ||
-        shapeValue[sizeDims.dDim] != outShape.GetDim(outDims.dDim) ||
-        shapeValue[sizeDims.hDim] != outShape.GetDim(outDims.hDim) ||
-        shapeValue[sizeDims.wDim] != outShape.GetDim(outDims.wDim) ||
-        (is5d && outIs5d && shapeValue[sizeDims.nDim] != outShape.GetDim(outDims.nDim))) {
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "orig_input_shape and output",
-                                               "shape mismatch",
-                                               "orig_input_shape should be the same as output shape");
-        return ge::GRAPH_FAILED;
-    }
     return ge::GRAPH_SUCCESS;
 }
 
