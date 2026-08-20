@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file flat_quant_blaze.h
+ * \file flat_quant.h
  * \brief
  */
 
-#ifndef FLAT_QUANT_BLAZE_H
-#define FLAT_QUANT_BLAZE_H
+#ifndef FLAT_QUANT_H
+#define FLAT_QUANT_H
 
 #include "blaze/gemm/block/block_mmad_flat_quant.h"
 #include "blaze/gemm/block/block_scheduler_flat_quant.h"
@@ -65,13 +65,26 @@ __aicore__ inline void FlatQuantBlazeKernel(GM_ADDR aGM, GM_ADDR p1GM, GM_ADDR p
     schParams.iterBatch = tilingData.iterBatch;
     schParams.dstTypeMax = tilingData.dstTypeMax;
     schParams.invDstTypeMax = tilingData.invDstTypeMax;
-    schParams.hasP2 = tilingData.hasP2 == 1;
 
-    Params params = {
-        {tilingData.M, tilingData.N, tilingData.N, tilingData.K}, {aGM, p1GM, p2GM}, {cGM, scaleGM}, schParams};
+    constexpr int64_t BASE_K = 64;
+    int64_t M = tilingData.M;
+    int64_t N = tilingData.N;
+    int64_t K = tilingData.K;
+    int64_t iterBatch = tilingData.iterBatch;
+
+    Params params = {{M, N, N, K},
+                     {aGM,
+                      p1GM,
+                      p2GM,
+                      {M, N, N, K},
+                      {M * iterBatch, N, N, iterBatch},
+                      {M * iterBatch, N, BASE_K, 1},
+                      tilingData.hasP2 == 1},
+                     {cGM, scaleGM, {M, N, N, K}, tilingData.dstTypeMax, tilingData.invDstTypeMax},
+                     schParams};
 
     MatmulKernel mm;
     mm(params);
 }
 } // namespace FlatQuantNS
-#endif // FLAT_QUANT_BLAZE_H
+#endif // FLAT_QUANT_H
