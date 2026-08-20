@@ -281,6 +281,23 @@ bool SetOutputPaddingAttr(const gert::TilingContext* context, Conv3dBpFilterV2Ru
             return true;
         }
     }
+
+    // output_padding only supported on arch35 (Ascend950), reject non-zero values on other architectures
+    if (!IsArchAfter35(context)) {
+        for (size_t i = 0; i < outputPadding->GetSize(); i++) {
+            OP_CHECK_IF(
+                outputPaddingData[i] != 0,
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                    op_name, "output_padding", std::to_string(outputPaddingData[i]),
+                    "non-zero output_padding is not supported on current architecture, only Ascend950 supported"),
+                return false);
+        }
+        runInfoV2.output_padding.output_padding_d = 0;
+        runInfoV2.output_padding.output_padding_h = 0;
+        runInfoV2.output_padding.output_padding_w = 0;
+        return true;
+    }
+
     std::vector<int64_t> normalized_output_padding(outputPadding->GetSize(), 0);
     const ge::Format inputFormat = context->GetInputDesc(INPUT_DESC)->GetOriginFormat();
     OP_CHECK_IF(!GetNCDHWShape(outputPaddingData, normalized_output_padding.data(), inputFormat),
@@ -294,10 +311,6 @@ bool SetOutputPaddingAttr(const gert::TilingContext* context, Conv3dBpFilterV2Ru
             "ConvTranspose backward weight grad: output_padding_d=%d, output_padding_h=%d, output_padding_w=%d",
             runInfoV2.output_padding.output_padding_d, runInfoV2.output_padding.output_padding_h,
             runInfoV2.output_padding.output_padding_w);
-
-    // output_padding 作为独立参数传递给 kernel，不再累加到 dilation
-    // kernel 使用 output_padding 调整输出尺寸，采样使用原始 dilation
-    // 这样可以保证 kernel 采样位置的正确性
 
     return true;
 }
