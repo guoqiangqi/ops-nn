@@ -829,11 +829,11 @@ __aicore__ inline void AvgPool3DGradNDHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, C
 
                 for (uint16_t wRepeatIdx = 0; wRepeatIdx < repeatimes; wRepeatIdx++) {
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                        T3 wGradOffset = wBatchIdx + wRepeatIdx * concurrencyCount * wProBatchSize + wGradActualStart;
-                        uint32_t offset = (wBatchIdx + wRepeatIdx * concurrencyCount * wProBatchSize + dhwGradBase) *
-                                              cOutputAligned + nGradOffset;
                         __VEC_SCOPE__
                         {
+                            T3 wGradOffset = wBatchIdx + wRepeatIdx * concurrencyCount * wProBatchSize + wGradActualStart;
+                            uint32_t offset = (wBatchIdx + wRepeatIdx * concurrencyCount * wProBatchSize + dhwGradBase) *
+                                                   cOutputAligned + nGradOffset;
                             AscendC::MicroAPI::RegTensor<int32_t> zeroConstReg;
                             AscendC::MicroAPI::RegTensor<int32_t> wMaxReg;
                             AscendC::MicroAPI::RegTensor<int32_t> hMaxReg;
@@ -889,11 +889,11 @@ __aicore__ inline void AvgPool3DGradNDHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, C
                 }
 
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                    T3 wGradOffset = wBatchIdx + repeatimes * concurrencyCount * wProBatchSize + wGradActualStart;
-                    uint32_t offset = (wBatchIdx + repeatimes * concurrencyCount * wProBatchSize + dhwGradBase) *
-                                          cOutputAligned + nGradOffset;
                     __VEC_SCOPE__
                     {
+                        T3 wGradOffset = wBatchIdx + repeatimes * concurrencyCount * wProBatchSize + wGradActualStart;
+                        uint32_t offset = (wBatchIdx + repeatimes * concurrencyCount * wProBatchSize + dhwGradBase) *
+                                              cOutputAligned + nGradOffset;
                         AscendC::MicroAPI::RegTensor<int32_t> zeroConstReg;
                         AscendC::MicroAPI::RegTensor<int32_t> wMaxReg;
                         AscendC::MicroAPI::RegTensor<int32_t> hMaxReg;
@@ -981,12 +981,14 @@ __aicore__ inline void AvgPool3DGradNDHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, C
                     AscendC::MicroAPI::DataCopy(initialWRegIdx, helpAddrT3);
                     AscendC::MicroAPI::Duplicate(outDStart, dGradOffsetMulStrideD);
                     AscendC::MicroAPI::Duplicate(outHStart, hGradOffsetMulStrideH);
-                    for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                        uint32_t wGradOffset = wBatchIdx + wRemainBatch * wProBatchSize +
+                    uint32_t wGradOffsetBase = wRemainBatch * wProBatchSize +
                                                repeatimes * concurrencyCount * wProBatchSize + wGradActualStart;
-                        uint32_t offset = (wBatchIdx + wRemainBatch * wProBatchSize +
+                    uint32_t offsetBase = (wRemainBatch * wProBatchSize +
                                            repeatimes * concurrencyCount * wProBatchSize + dhwGradBase) *
                                               cOutputAligned + nGradOffset;
+                    for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
+                        uint32_t wGradOffset = wBatchIdx + wGradOffsetBase;
+                        uint32_t offset = wBatchIdx * cOutputAligned + offsetBase;
                         AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMask);
                         AscendC::MicroAPI::Adds(tmplWRegIdx, initialWRegIdx, wGradOffset, allMaskT3);
                         AscendC::MicroAPI::Muls(tmplWRegIdx, tmplWRegIdx, strideW, allMaskT3);
