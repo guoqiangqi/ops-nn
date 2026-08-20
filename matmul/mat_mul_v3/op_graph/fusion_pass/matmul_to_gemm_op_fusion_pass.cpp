@@ -192,20 +192,14 @@ bool CheckDtypeSupport(const TensorDesc& tensor)
 
 bool GetNodeMatMulAttrs(const GNode& nodeMatmul, bool supportL12btBf16, GemmOpArgs& args)
 {
-    if (nodeMatmul.GetAttr("transpose_x1", args.isATrans) != GRAPH_SUCCESS) {
-        OPS_LOG_I(kPassName, "Get the attr of transpose_x1 unsuccess.");
-        return false;
-    }
-    if (nodeMatmul.GetAttr("transpose_x2", args.isBTrans) != GRAPH_SUCCESS) {
-        OPS_LOG_I(kPassName, "Get the attr of transpose_x2 unsuccess.");
-        return false;
-    }
+    FUSION_PASS_CHECK(nodeMatmul.GetAttr("transpose_x1", args.isATrans) != GRAPH_SUCCESS,
+                      OPS_LOG_I(kPassName, "Get attr transpose_x1 failed."), return false);
+    FUSION_PASS_CHECK(nodeMatmul.GetAttr("transpose_x2", args.isBTrans) != GRAPH_SUCCESS,
+                      OPS_LOG_I(kPassName, "Get attr transpose_x2 failed."), return false);
     if (supportL12btBf16) {
         int64_t opImplMode = 0;
-        if (nodeMatmul.GetAttr("_op_impl_mode_enum", opImplMode) != SUCCESS) {
-            OPS_LOG_E(kPassName, "Get _op_impl_mode_enum from MatMul unsuccessfully.");
-            return false;
-        }
+        FUSION_PASS_CHECK(nodeMatmul.GetAttr("_op_impl_mode_enum", opImplMode) != SUCCESS,
+                          OPS_LOG_E(kPassName, "Get _op_impl_mode_enum attr failed."), return false);
         args.isHf32 = (static_cast<uint64_t>(opImplMode) & kHf32EnableBit) != 0UL;
     }
     return true;
@@ -281,17 +275,14 @@ bool CheckShapeValid(const GemmOpArgs& args, uint32_t aiCoreCnt)
     return true;
 }
 
-bool CheckNodeMatMul(const GNode& nodeMatmul, bool supportL12btBf16, uint32_t aiCoreCnt, GemmOpArgs& args)
+bool ValidateMatMulDesc(const GNode& nodeMatmul, bool supportL12btBf16, TensorDesc& aTensor, TensorDesc& bTensor,
+                        TensorDesc& mmOutTensor)
 {
-    // check inputs size == 2
     if (nodeMatmul.GetInputsSize() != static_cast<size_t>(kBaseNodeNum)) {
         OPS_LOG_I(kPassName, "nodeMatmul should only have 2 input, actual %zu.", nodeMatmul.GetInputsSize());
         return false;
     }
 
-    TensorDesc aTensor;
-    TensorDesc bTensor;
-    TensorDesc mmOutTensor;
     FUSION_PASS_CHECK(nodeMatmul.GetInputDesc(0, aTensor) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Get matmul input 0 desc failed."), return false);
     FUSION_PASS_CHECK(nodeMatmul.GetInputDesc(1, bTensor) != GRAPH_SUCCESS,
@@ -299,7 +290,6 @@ bool CheckNodeMatMul(const GNode& nodeMatmul, bool supportL12btBf16, uint32_t ai
     FUSION_PASS_CHECK(nodeMatmul.GetOutputDesc(0, mmOutTensor) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Get matmul output 0 desc failed."), return false);
 
-    // check output only 1 consumer
     auto outNodes = nodeMatmul.GetOutDataNodesAndPortIndexs(0);
     if (outNodes.size() != 1) {
         OPS_LOG_I(kPassName, "nodeMatmul should only have 1 output, actual %zu.", outNodes.size());
@@ -320,13 +310,12 @@ bool CheckNodeMatMul(const GNode& nodeMatmul, bool supportL12btBf16, uint32_t ai
                                 "outDtypeFlag: %d. can not support gemmOp.",
                                 isDynamic, notSupportFormat, inputDtypeFlag, outDtypeFlag),
                       return false);
+    return true;
+}
 
-    // get attrs
-    if (!GetNodeMatMulAttrs(nodeMatmul, supportL12btBf16, args)) {
-        return false;
-    }
-
-    // check shape dims == 2
+bool CheckMatMulShape(const TensorDesc& aTensor, const TensorDesc& bTensor, bool supportL12btBf16, uint32_t aiCoreCnt,
+                      GemmOpArgs& args)
+{
     auto aShape = aTensor.GetShape().GetDims();
     auto bShape = bTensor.GetShape().GetDims();
     if (aShape.size() != static_cast<size_t>(kShapeDim)) {
@@ -338,7 +327,6 @@ bool CheckNodeMatMul(const GNode& nodeMatmul, bool supportL12btBf16, uint32_t ai
         return false;
     }
 
-    // check aK == bK
     uint64_t aKDim = args.isATrans ? aShape[kShapeDim - kOuterAxis] : aShape[kShapeDim - kInnerAxis];
     uint64_t bKDim = args.isBTrans ? bShape[kShapeDim - kInnerAxis] : bShape[kShapeDim - kOuterAxis];
     if (aKDim != bKDim) {
@@ -346,7 +334,6 @@ bool CheckNodeMatMul(const GNode& nodeMatmul, bool supportL12btBf16, uint32_t ai
         return false;
     }
 
-    // platform-specific shape check
     if (!supportL12btBf16) {
         if (!CheckShapeInWhiteList(aShape, bShape, args.isATrans, args.isBTrans)) {
             return false;
@@ -359,6 +346,25 @@ bool CheckNodeMatMul(const GNode& nodeMatmul, bool supportL12btBf16, uint32_t ai
         if (!CheckShapeValid(args, aiCoreCnt)) {
             return false;
         }
+    }
+    return true;
+}
+
+bool CheckNodeMatMul(const GNode& nodeMatmul, bool supportL12btBf16, uint32_t aiCoreCnt, GemmOpArgs& args)
+{
+    TensorDesc aTensor;
+    TensorDesc bTensor;
+    TensorDesc mmOutTensor;
+    if (!ValidateMatMulDesc(nodeMatmul, supportL12btBf16, aTensor, bTensor, mmOutTensor)) {
+        return false;
+    }
+
+    if (!GetNodeMatMulAttrs(nodeMatmul, supportL12btBf16, args)) {
+        return false;
+    }
+
+    if (!CheckMatMulShape(aTensor, bTensor, supportL12btBf16, aiCoreCnt, args)) {
+        return false;
     }
     return true;
 }
@@ -477,16 +483,66 @@ EsTensorHolder CreateZeroConst(EsGraphBuilder& builder, DataType dtype)
 }
 
 /// Build GemmV2 replacement subgraph (Milan path: !supportL12btBf16)
+bool ConnectGemmV2Edges(Graph* rawGraph, const EsTensorHolder& a, const EsTensorHolder& b, const EsTensorHolder& alpha,
+                        const EsTensorHolder& beta, const EsTensorHolder& c, GNode& gemmNode)
+{
+    FUSION_PASS_CHECK(
+        AddEdgeAndUpdatePeerDesc(*rawGraph, *a.GetProducer(), a.GetProducerOutIndex(), gemmNode, 0) != GRAPH_SUCCESS,
+        OPS_LOG_E(kPassName, "AddEdge for GemmV2 input a failed."), return false);
+    FUSION_PASS_CHECK(
+        AddEdgeAndUpdatePeerDesc(*rawGraph, *b.GetProducer(), b.GetProducerOutIndex(), gemmNode, 1) != GRAPH_SUCCESS,
+        OPS_LOG_E(kPassName, "AddEdge for GemmV2 input b failed."), return false);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*rawGraph, *alpha.GetProducer(), alpha.GetProducerOutIndex(), gemmNode,
+                                               2) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "AddEdge for GemmV2 input alpha failed."), return false);
+    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*rawGraph, *beta.GetProducer(), beta.GetProducerOutIndex(), gemmNode,
+                                               3) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "AddEdge for GemmV2 input beta failed."), return false);
+    FUSION_PASS_CHECK(
+        AddEdgeAndUpdatePeerDesc(*rawGraph, *c.GetProducer(), c.GetProducerOutIndex(), gemmNode, 4) != GRAPH_SUCCESS,
+        OPS_LOG_E(kPassName, "AddEdge for GemmV2 input c failed."), return false);
+    return true;
+}
+
+bool SetGemmV2AttrsAndDescs(GNode& gemmNode, const GNode& nodeMatmul, const GNode& nodeAssignAdd,
+                            const GemmOpArgs& args, DataType mmInputDtype)
+{
+    bool transA = args.isATrans;
+    bool transB = args.isBTrans;
+    FUSION_PASS_CHECK(gemmNode.SetAttr("transpose_a", transA) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Set transpose_a attr failed."), return false);
+    FUSION_PASS_CHECK(gemmNode.SetAttr("transpose_b", transB) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Set transpose_b attr failed."), return false);
+
+    TensorDesc desc;
+    nodeMatmul.GetInputDesc(0, desc);
+    FUSION_PASS_CHECK(gemmNode.UpdateInputDesc(0, desc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Update GemmV2 input a desc failed."), return false);
+    nodeMatmul.GetInputDesc(1, desc);
+    FUSION_PASS_CHECK(gemmNode.UpdateInputDesc(1, desc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Update GemmV2 input b desc failed."), return false);
+    TensorDesc alphaDesc(ge::Shape({1}), FORMAT_ND, mmInputDtype);
+    FUSION_PASS_CHECK(gemmNode.UpdateInputDesc(2, alphaDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Update GemmV2 input alpha desc failed."), return false);
+    FUSION_PASS_CHECK(gemmNode.UpdateInputDesc(3, alphaDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Update GemmV2 input beta desc failed."), return false);
+    nodeAssignAdd.GetInputDesc(0, desc);
+    FUSION_PASS_CHECK(gemmNode.UpdateInputDesc(4, desc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Update GemmV2 input c desc failed."), return false);
+    nodeAssignAdd.GetOutputDesc(0, desc);
+    FUSION_PASS_CHECK(gemmNode.UpdateOutputDesc(0, desc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Update GemmV2 output desc failed."), return false);
+    return true;
+}
+
 GraphUniqPtr BuildGemmV2Replacement(const GNode& nodeMatmul, const GNode& nodeAssignAdd, const GemmOpArgs& args)
 {
     auto builder = es::EsGraphBuilder("replacement");
 
-    // Boundary inputs: a(0), b(1), c(2)
     auto a = builder.CreateInput(0);
     auto b = builder.CreateInput(1);
     auto c = builder.CreateInput(2);
 
-    // Create alpha/beta zero-valued Const with MatMul input dtype
     TensorDesc aDesc;
     nodeMatmul.GetInputDesc(0, aDesc);
     DataType mmInputDtype = aDesc.GetDataType();
@@ -494,7 +550,6 @@ GraphUniqPtr BuildGemmV2Replacement(const GNode& nodeMatmul, const GNode& nodeAs
     auto alpha = CreateZeroConst(builder, mmInputDtype);
     auto beta = CreateZeroConst(builder, mmInputDtype);
 
-    // GemmV2 has no ES API in this SDK — use CompliantNodeBuilder
     auto* rawGraph = builder.GetCGraphBuilder()->GetGraph();
     AscendString matmulName;
     nodeMatmul.GetName(matmulName);
@@ -510,59 +565,20 @@ GraphUniqPtr BuildGemmV2Replacement(const GNode& nodeMatmul, const GNode& nodeAs
                             {"beta", CompliantNodeBuilder::kEsIrInputRequired, ""},
                             {"c", CompliantNodeBuilder::kEsIrInputRequired, ""},
                         })
-                        .IrDefOutputs({
-                            {"c", CompliantNodeBuilder::kEsIrOutputRequired, ""},
-                        })
+                        .IrDefOutputs({{"c", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                         .IrDefAttrs({
                             {"transpose_a", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)},
                             {"transpose_b", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)},
                         })
                         .Build();
 
-    // Connect data edges: a(0), b(1), alpha(2), beta(3), c(4)
-    FUSION_PASS_CHECK(
-        AddEdgeAndUpdatePeerDesc(*rawGraph, *a.GetProducer(), a.GetProducerOutIndex(), gemmNode, 0) != GRAPH_SUCCESS,
-        OPS_LOG_E(kPassName, "AddEdge for GemmV2 input a failed."), return nullptr);
-    FUSION_PASS_CHECK(
-        AddEdgeAndUpdatePeerDesc(*rawGraph, *b.GetProducer(), b.GetProducerOutIndex(), gemmNode, 1) != GRAPH_SUCCESS,
-        OPS_LOG_E(kPassName, "AddEdge for GemmV2 input b failed."), return nullptr);
-    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*rawGraph, *alpha.GetProducer(), alpha.GetProducerOutIndex(), gemmNode,
-                                               2) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "AddEdge for GemmV2 input alpha failed."), return nullptr);
-    FUSION_PASS_CHECK(AddEdgeAndUpdatePeerDesc(*rawGraph, *beta.GetProducer(), beta.GetProducerOutIndex(), gemmNode,
-                                               3) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "AddEdge for GemmV2 input beta failed."), return nullptr);
-    FUSION_PASS_CHECK(
-        AddEdgeAndUpdatePeerDesc(*rawGraph, *c.GetProducer(), c.GetProducerOutIndex(), gemmNode, 4) != GRAPH_SUCCESS,
-        OPS_LOG_E(kPassName, "AddEdge for GemmV2 input c failed."), return nullptr);
+    FUSION_PASS_CHECK(!ConnectGemmV2Edges(rawGraph, a, b, alpha, beta, c, gemmNode),
+                      OPS_LOG_E(kPassName, "Connect GemmV2 edges failed."), return nullptr);
+    FUSION_PASS_CHECK(!SetGemmV2AttrsAndDescs(gemmNode, nodeMatmul, nodeAssignAdd, args, mmInputDtype),
+                      OPS_LOG_E(kPassName, "Set GemmV2 attrs and descs failed."), return nullptr);
 
-    // Set dynamic attrs (need non-const local variables for SetAttr)
-    bool transA = args.isATrans;
-    bool transB = args.isBTrans;
-    gemmNode.SetAttr("transpose_a", transA);
-    gemmNode.SetAttr("transpose_b", transB);
-
-    // Update descs from original nodes
-    TensorDesc desc;
-    nodeMatmul.GetInputDesc(0, desc);
-    gemmNode.UpdateInputDesc(0, desc);
-    nodeMatmul.GetInputDesc(1, desc);
-    gemmNode.UpdateInputDesc(1, desc);
-    // alpha/beta desc
-    TensorDesc alphaDesc(ge::Shape({1}), FORMAT_ND, mmInputDtype);
-    gemmNode.UpdateInputDesc(2, alphaDesc);
-    gemmNode.UpdateInputDesc(3, alphaDesc);
-    // input c (from AssignAdd input0)
-    nodeAssignAdd.GetInputDesc(0, desc);
-    gemmNode.UpdateInputDesc(4, desc);
-    // output c (from AssignAdd output)
-    nodeAssignAdd.GetOutputDesc(0, desc);
-    gemmNode.UpdateOutputDesc(0, desc);
-
-    // Copy infra attrs
     CopyOtherAttrs(nodeMatmul, gemmNode, kPassName);
 
-    // Get output tensor holder for BuildAndReset
     auto* yHolder = builder.GetCGraphBuilder()->GetTensorHolderFromNode(gemmNode, 0);
     auto y = EsTensorHolder(yHolder);
 
@@ -570,16 +586,59 @@ GraphUniqPtr BuildGemmV2Replacement(const GNode& nodeMatmul, const GNode& nodeAs
 }
 
 /// Build GemmV3 replacement subgraph (David path: supportL12btBf16)
+bool ConnectGemmV3Edges(Graph* rawGraph, const EsTensorHolder& a, const EsTensorHolder& b, const EsTensorHolder& c,
+                        GNode& gemmNode)
+{
+    FUSION_PASS_CHECK(
+        AddEdgeAndUpdatePeerDesc(*rawGraph, *a.GetProducer(), a.GetProducerOutIndex(), gemmNode, 0) != GRAPH_SUCCESS,
+        OPS_LOG_E(kPassName, "AddEdge for GemmV3 input a failed."), return false);
+    FUSION_PASS_CHECK(
+        AddEdgeAndUpdatePeerDesc(*rawGraph, *b.GetProducer(), b.GetProducerOutIndex(), gemmNode, 1) != GRAPH_SUCCESS,
+        OPS_LOG_E(kPassName, "AddEdge for GemmV3 input b failed."), return false);
+    FUSION_PASS_CHECK(
+        AddEdgeAndUpdatePeerDesc(*rawGraph, *c.GetProducer(), c.GetProducerOutIndex(), gemmNode, 2) != GRAPH_SUCCESS,
+        OPS_LOG_E(kPassName, "AddEdge for GemmV3 input c failed."), return false);
+    return true;
+}
+
+bool SetGemmV3AttrsAndDescs(GNode& gemmNode, const GNode& nodeMatmul, const GNode& nodeAssignAdd,
+                            const GemmOpArgs& args)
+{
+    bool transA = args.isATrans;
+    bool transB = args.isBTrans;
+    bool enableHf32 = args.isHf32;
+    FUSION_PASS_CHECK(gemmNode.SetAttr("transpose_a", transA) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Set transpose_a attr failed."), return false);
+    FUSION_PASS_CHECK(gemmNode.SetAttr("transpose_b", transB) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Set transpose_b attr failed."), return false);
+    FUSION_PASS_CHECK(gemmNode.SetAttr("enable_hf32", enableHf32) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Set enable_hf32 attr failed."), return false);
+
+    TensorDesc desc;
+    nodeMatmul.GetInputDesc(0, desc);
+    FUSION_PASS_CHECK(gemmNode.UpdateInputDesc(0, desc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Update GemmV3 input a desc failed."), return false);
+    nodeMatmul.GetInputDesc(1, desc);
+    FUSION_PASS_CHECK(gemmNode.UpdateInputDesc(1, desc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Update GemmV3 input b desc failed."), return false);
+    nodeAssignAdd.GetInputDesc(0, desc);
+    FUSION_PASS_CHECK(gemmNode.UpdateInputDesc(2, desc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Update GemmV3 input c desc failed."), return false);
+    nodeAssignAdd.GetOutputDesc(0, desc);
+    desc.SetReuseInputIndex(static_cast<uint32_t>(kInputCIndex));
+    FUSION_PASS_CHECK(gemmNode.UpdateOutputDesc(0, desc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Update GemmV3 output desc failed."), return false);
+    return true;
+}
+
 GraphUniqPtr BuildGemmV3Replacement(const GNode& nodeMatmul, const GNode& nodeAssignAdd, const GemmOpArgs& args)
 {
     auto builder = es::EsGraphBuilder("replacement");
 
-    // Boundary inputs: a(0), b(1), c(2)
     auto a = builder.CreateInput(0);
     auto b = builder.CreateInput(1);
     auto c = builder.CreateInput(2);
 
-    // GemmV3 has no ES API — use CompliantNodeBuilder
     auto* rawGraph = builder.GetCGraphBuilder()->GetGraph();
     AscendString matmulName;
     nodeMatmul.GetName(matmulName);
@@ -593,9 +652,7 @@ GraphUniqPtr BuildGemmV3Replacement(const GNode& nodeMatmul, const GNode& nodeAs
                             {"b", CompliantNodeBuilder::kEsIrInputRequired, ""},
                             {"c", CompliantNodeBuilder::kEsIrInputOptional, ""},
                         })
-                        .IrDefOutputs({
-                            {"y", CompliantNodeBuilder::kEsIrOutputRequired, ""},
-                        })
+                        .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                         .IrDefAttrs({
                             {"alpha", CompliantNodeBuilder::kEsAttrRequired, "Float", CreateFrom(1.0f)},
                             {"beta", CompliantNodeBuilder::kEsAttrRequired, "Float", CreateFrom(1.0f)},
@@ -605,42 +662,13 @@ GraphUniqPtr BuildGemmV3Replacement(const GNode& nodeMatmul, const GNode& nodeAs
                         })
                         .Build();
 
-    // Connect data edges
-    FUSION_PASS_CHECK(
-        AddEdgeAndUpdatePeerDesc(*rawGraph, *a.GetProducer(), a.GetProducerOutIndex(), gemmNode, 0) != GRAPH_SUCCESS,
-        OPS_LOG_E(kPassName, "AddEdge for GemmV3 input a failed."), return nullptr);
-    FUSION_PASS_CHECK(
-        AddEdgeAndUpdatePeerDesc(*rawGraph, *b.GetProducer(), b.GetProducerOutIndex(), gemmNode, 1) != GRAPH_SUCCESS,
-        OPS_LOG_E(kPassName, "AddEdge for GemmV3 input b failed."), return nullptr);
-    FUSION_PASS_CHECK(
-        AddEdgeAndUpdatePeerDesc(*rawGraph, *c.GetProducer(), c.GetProducerOutIndex(), gemmNode, 2) != GRAPH_SUCCESS,
-        OPS_LOG_E(kPassName, "AddEdge for GemmV3 input c failed."), return nullptr);
+    FUSION_PASS_CHECK(!ConnectGemmV3Edges(rawGraph, a, b, c, gemmNode),
+                      OPS_LOG_E(kPassName, "Connect GemmV3 edges failed."), return nullptr);
+    FUSION_PASS_CHECK(!SetGemmV3AttrsAndDescs(gemmNode, nodeMatmul, nodeAssignAdd, args),
+                      OPS_LOG_E(kPassName, "Set GemmV3 attrs and descs failed."), return nullptr);
 
-    // Set dynamic attrs (need non-const local variables for SetAttr)
-    bool transA = args.isATrans;
-    bool transB = args.isBTrans;
-    bool enableHf32 = args.isHf32;
-    gemmNode.SetAttr("transpose_a", transA);
-    gemmNode.SetAttr("transpose_b", transB);
-    gemmNode.SetAttr("enable_hf32", enableHf32);
-
-    // Update descs from original nodes
-    TensorDesc desc;
-    nodeMatmul.GetInputDesc(0, desc);
-    gemmNode.UpdateInputDesc(0, desc);
-    nodeMatmul.GetInputDesc(1, desc);
-    gemmNode.UpdateInputDesc(1, desc);
-    nodeAssignAdd.GetInputDesc(0, desc);
-    gemmNode.UpdateInputDesc(2, desc);
-    nodeAssignAdd.GetOutputDesc(0, desc);
-    // Set output reuse input (output reuses input c's address, matching original SetReuseInput + SetReuseInputIndex)
-    desc.SetReuseInputIndex(static_cast<uint32_t>(kInputCIndex));
-    gemmNode.UpdateOutputDesc(0, desc);
-
-    // Copy infra attrs
     CopyOtherAttrs(nodeMatmul, gemmNode, kPassName);
 
-    // Get output tensor holder for BuildAndReset
     auto* yHolder = builder.GetCGraphBuilder()->GetTensorHolderFromNode(gemmNode, 0);
     auto y = EsTensorHolder(yHolder);
 
@@ -667,63 +695,43 @@ std::vector<PatternUniqPtr> MatmulToGemmOpFusionPass::Patterns()
 bool MatmulToGemmOpFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
 {
     OPS_LOG_D(kPassName, "Begin to do MatmulToGemmOpFusionPass MeetRequirements.");
-
     if (GetGeCompilerVersionNum() < kGeCompilerVersion900) {
         OPS_LOG_D(kPassName, "GE runtime < 9.0.0, skip fusion.");
         return false;
     }
-
-    // Dav3510 platform check (MUST for matmul repo)
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
     FUSION_PASS_CHECK(
         PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
         OPS_LOG_I(kPassName, "Can't get platformInfo."), return false);
-
     bool supportL12btBf16 = IsSupportL12BtBf16(platformInfo);
     uint32_t aiCoreCnt = platformInfo.soc_info.ai_core_cnt;
     if (aiCoreCnt == 0) {
         aiCoreCnt = 1;
     }
-
-    // Milan path: check platform intrinsics
     if (!supportL12btBf16) {
         FUSION_PASS_CHECK(!CheckPlatformIntrinsics(platformInfo),
                           OPS_LOG_I(kPassName, "matmul To gemmOp does not support in this platform."), return false);
     }
-
-    // Get captured nodes
     NodeIo matmulIo;
     FUSION_PASS_CHECK(matchResult->GetCapturedTensor(kCaptureMatMulSlot, matmulIo) != SUCCESS,
                       OPS_LOG_E(kPassName, "Failed to get captured MatMul tensor."), return false);
     GNode nodeMatmul = matmulIo.node;
-
     NodeIo assignAddIo;
     FUSION_PASS_CHECK(matchResult->GetCapturedTensor(kCaptureAssignAddSlot, assignAddIo) != SUCCESS,
                       OPS_LOG_E(kPassName, "Failed to get captured AssignAdd tensor."), return false);
     GNode nodeAssignAdd = assignAddIo.node;
-
-    // Find Cast node (if any)
     GNodePtr nodeCastPtr = FindCastNode(nodeAssignAdd);
-
-    // Validate MatMul
     GemmOpArgs args;
     FUSION_PASS_CHECK(!CheckNodeMatMul(nodeMatmul, supportL12btBf16, aiCoreCnt, args),
                       OPS_LOG_I(kPassName, "Node matmul check unsuccess, not support to do fusion."), return false);
-
-    // Validate Cast
     FUSION_PASS_CHECK(!CheckNodeCast(nodeCastPtr.get()),
                       OPS_LOG_I(kPassName, "Node cast check unsuccess, not support to do fusion."), return false);
-
-    // Validate AssignAdd
     FUSION_PASS_CHECK(!CheckNodeAssignAdd(nodeAssignAdd),
                       OPS_LOG_I(kPassName, "Node AssignAdd check unsuccess, not support to do fusion."), return false);
-
-    // Check AssignAdd has no input control edges
     FUSION_PASS_CHECK(!CheckAssignAddInputControl(nodeAssignAdd),
                       OPS_LOG_I(kPassName, "Node AssignAdd have input control edge, not support to do fusion."),
                       return false);
-
     OPS_LOG_D(kPassName, "MatmulToGemmOpFusionPass requirements met.");
     return true;
 }
