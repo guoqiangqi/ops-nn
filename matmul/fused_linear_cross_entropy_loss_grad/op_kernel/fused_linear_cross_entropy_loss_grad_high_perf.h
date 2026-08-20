@@ -463,7 +463,7 @@ private:
         GlobalTensor<HalfType>& A1NZGM = A1NZGMs[numNzGM];
         uint64_t gmInOffset = baseKIdx * tilingData.mm2Tiling.baseK * tilingData.VOut512BAlignedSize +
                               baseMIdx * tilingData.mm2Tiling.baseM;
-        uint64_t wsOutOffset = OUT_SIZE_PER_32B * tilingData.mm2Tiling.baseK * baseKIdx;
+        uint64_t wsOutOffset = (uint64_t)C0BlockCntPerBaseM * tilingData.BT_16ALIGNED * baseKIdx;
         uint16_t realK = (baseKIdx + mm2BaseCurrent != tilingData.mm2BaseKCnt) ?
                              tilingData.mm2Tiling.baseK :
                              tilingData.mm2TailK; // 本次实际处理行数
