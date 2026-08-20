@@ -16,6 +16,7 @@
 #include "foreach_copy.h"
 #include "foreach_cast.h"
 
+// ForeachCopy kernel implementation
 using namespace ForeachCopy;
 using namespace ForeachCast;
 
