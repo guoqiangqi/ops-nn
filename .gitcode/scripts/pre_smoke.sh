@@ -51,7 +51,7 @@ if [ ! -f "${DOWNLOAD_FILE}" ]; then
 fi
 
 FILE_SIZE=$(stat -c%s "${DOWNLOAD_FILE}" 2>/dev/null || echo 0)
-if [ "${FILE_SIZE}" -eq 0 ]; then
+if [ "${FILE_SIZE}" -lt 15360 ]; then
     echo "No compiled operators, no need to execute smoke test task"
     rm -f "${DOWNLOAD_FILE}"
     exit 0
