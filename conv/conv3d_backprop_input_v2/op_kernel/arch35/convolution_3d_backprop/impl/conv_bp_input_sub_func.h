@@ -258,14 +258,13 @@ __aicore__ inline void LoadBiasToBT(Intf* self)
     self->ctx.biasL1Buf_ = useBiasL1;
 
     LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTTbuf_.template Get<typename Intf::L0cT>();
+    WaitFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);
     dataCopyParams.blockLen = DivCeil(blockBytes, 64) << 1;
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
     PipeBarrier<PIPE_MTE1>();
     self->ctx.biasBTBuf_ = useBT;
 }
-
-template <class Intf>
-__aicore__ inline void FullLoadToScaleL1(Intf* self)
+(Intf* self)
 {
     if ASCEND_IS_AIV_SHOULD_RETURN {
         return;
