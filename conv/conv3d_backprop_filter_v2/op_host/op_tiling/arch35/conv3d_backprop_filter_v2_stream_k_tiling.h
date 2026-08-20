@@ -51,6 +51,9 @@ private:
 
     uint64_t GetSingleShapeKByStreamK();
 
+    uint64_t CalcMte2CountPerCore(uint64_t batchDoutPerCore, uint64_t singleCoreHo, uint64_t baseK, uint32_t stepKa,
+                                  uint32_t stepKb) const;
+
     bool IsSplitBatchDoutBetter();
 
     void DoStreamKTiling();
