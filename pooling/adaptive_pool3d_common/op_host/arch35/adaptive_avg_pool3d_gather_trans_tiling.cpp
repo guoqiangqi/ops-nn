@@ -31,12 +31,11 @@ uint64_t AdaptiveAvgPool3dGatherTransTiling::CalOccupySize(uint64_t ncBatch) con
     uint64_t dtypeSize = ge::GetSizeByDataType(input_.xDtype);
     uint64_t fp32Size = ge::GetSizeByDataType(ge::DT_FLOAT);
     uint64_t int32Size = ge::GetSizeByDataType(ge::DT_INT32);
-    uint64_t blockSize = Ops::Base::GetUbBlockSize(context_);
     uint64_t ncTotal = ncBatch * gtInfo_.ncFactor;
     uint64_t spatialBlock = gtInfo_.maxDInBlock * gtInfo_.inHW;
     uint64_t outBlock = gtInfo_.maxDoBlock * gtInfo_.outHW;
     uint64_t inQueSize = ncTotal * spatialBlock * dtypeSize;
-    uint64_t transBufSize = ncBatch * spatialBlock * gtInfo_.vfLen * dtypeSize;
+    uint64_t transBufSize = ncTotal * spatialBlock * dtypeSize;
     if (input_.xDtype != ge::DT_FLOAT) {
         transBufSize = std::max(transBufSize, ncTotal * outBlock * dtypeSize);
     }
@@ -60,10 +59,9 @@ void AdaptiveAvgPool3dGatherTransTiling::CalMaxDInBlock(uint64_t doFactor)
         uint64_t dLo = odStart * dIn / dOut;
         uint64_t dHi = (odEnd * dIn + dOut - 1) / dOut;
         maxDInBlock = std::max(maxDInBlock, dHi - dLo);
-        maxDoBlock = std::max(maxDoBlock, odEnd - odStart);
     }
     gtInfo_.maxDInBlock = maxDInBlock;
-    gtInfo_.maxDoBlock = maxDoBlock;
+    gtInfo_.maxDoBlock = doFactor;
 }
 
 void AdaptiveAvgPool3dGatherTransTiling::SetDoBlockInfo(uint64_t doFactor)
@@ -123,7 +121,7 @@ void AdaptiveAvgPool3dGatherTransTiling::CalBlockFactor()
 bool AdaptiveAvgPool3dGatherTransTiling::IsCapable()
 {
     OP_TILING_CHECK(GetAndCheckDataFormat() != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context_, "GetAndCheckDataFormat fail."), return ge::GRAPH_FAILED);
+                    VECTOR_INNER_ERR_REPORT_TILIING(context_, "GetAndCheckDataFormat fail."), return false;);
     if (input_.dataFormat != ge::Format::FORMAT_NCDHW) {
         OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool3dGatherTransTiling only support attr data_format NCDHW");
         return false;
