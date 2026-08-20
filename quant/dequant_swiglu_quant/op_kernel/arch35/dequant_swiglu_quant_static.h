@@ -528,7 +528,8 @@ __aicore__ inline void DequantSwigluQuantBaseStatic<TActScale, TQuantScale, TGro
                                     hasActScale_, ifBiasIntIndex_, ifBiasFloatIndex_, ifBiasFloat16Index_,
                                     ifBiasBfloat16Index_>>(
                 x1Ptr, x2Ptr, tmpXPtr, wScale1Ptr, wScale2Ptr, aScalePtr, bias1Ptr, bias2Ptr, xDimPerLoop, width,
-                repeatTimes, sizePerRepeat, xTypeUbAlignB32_, xTypeUbAlignB32_, xTypeUbAlignB32_, aScaleUbAlignB32_, 0);
+                repeatTimes, sizePerRepeat, xTypeUbAlignB32_, xTypeUbAlignB32_, xTypeUbAlignB32_, aScaleUbAlignB32_, 0,
+                tl_->clampLimit, tl_->gluAlpha, tl_->gluBias);
         }
 
         __ubuf__ float* qScalePtr = (__ubuf__ float*)inScaleLocal.GetPhyAddr(xUbAlignB32_ * 2);
