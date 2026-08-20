@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -18,14 +18,6 @@
 #include "layer_norm_grad_tiling.h"
 
 namespace optiling {
-constexpr static int64_t CONST_ZERO = 0;
-constexpr static int64_t CONST_ONE = 1;
-constexpr static int64_t CONST_TWO = 2;
-constexpr static int64_t CONST_THREE = 3;
-constexpr static int64_t CONST_SIX = 6;
-constexpr static int64_t CONST_EIGHT = 8;
-constexpr static int64_t CONST_SIXTEEN = 16;
-constexpr static int64_t MAX_CORE_NUM = 64;
 constexpr static int64_t M_TILE_MIN_SIZE = 16;
 constexpr static int64_t TRANSPOSE_64B_LIMIT = 64;
 constexpr static int64_t TRANSPOSE_M_THRESHOLD = 256;
@@ -47,119 +39,124 @@ bool LayerNormGradTransposeRegBaseTiling::IsCapable()
     return true;
 }
 
+// 给定MAlign候选，计算UB空间限制下的MMax
+// MMax = (UB - 16*N - 8*N*count) / (28*N + 24)，其中count由MAlign推导
+int64_t LayerNormGradTransposeRegBaseTiling::CalcGammaBetaMMax(
+    int64_t mAlign, int64_t row, int64_t coreNum, int64_t nAlign, int64_t ubSize)
+{
+    // 基于mAlign计算多核切分，得到主核totalRounds
+    int64_t maxBlockDim = row / mAlign;
+    int64_t blockDim = std::min(coreNum, maxBlockDim);
+    if (blockDim < 1) {
+        blockDim = 1;
+    }
+    int64_t mPerCore = row / blockDim;
+    int64_t mainCoreM = mPerCore + (row % blockDim > 0 ? 1 : 0); // 主核比尾核多1行
+    int64_t mainCoreLoop = mainCoreM / mAlign;
+    int64_t mainCoreTail = mainCoreM % mAlign;
+    int64_t totalRounds = mainCoreLoop + (mainCoreTail > 0 ? 1 : 0); // 主核总迭代轮数
+
+    // 二分累加参数：basicBlockLoop是totalRounds向下取最近的2的幂
+    int64_t basicBlockLoop = FindNearestPower2(totalRounds);
+    // cacheBufferCount = 2的幂次（1~64），即UB中cache buffer的存活层数
+    int64_t count = 1;
+    if (basicBlockLoop != 0) {
+        count = ULONG_BIT_LEN - static_cast<int64_t>(
+            __builtin_clzl(static_cast<uint64_t>(basicBlockLoop)));
+    }
+
+    // 代入UB空间公式，返回当前mAlign+count约束下的MMax
+    return (ubSize - 16 * nAlign - 8 * nAlign * count) / (28 * nAlign + 24);
+}
+
 ge::graphStatus LayerNormGradTransposeRegBaseTiling::GammaBetaKernelTiling()
 {
-    constexpr static int64_t gammaBetaMfactor = 64;
-    constexpr static int64_t gammaBetaNfactor = 64;
-
     int64_t row = static_cast<int64_t>(commonParams.rowSize);
     int64_t col = static_cast<int64_t>(commonParams.colSize);
-    int64_t blockNum = static_cast<int64_t>(commonParams.coreNum);
-    blockNum = std::min(MAX_CORE_NUM, blockNum);
-    int64_t blocksNeeded = ops::CeilDiv(row, gammaBetaMfactor);
-    int64_t usableBlocks = std::min(blocksNeeded, blockNum);
+    int64_t coreNum = static_cast<int64_t>(commonParams.coreNum);
+    int64_t ubSize = static_cast<int64_t>(commonParams.ubSizePlatForm);
 
-    int64_t mPerBlock = ops::FloorDiv(row, usableBlocks);
-    int64_t remainder = row - usableBlocks * mPerBlock;
-
-    int64_t nLoop = ops::FloorDiv(col, gammaBetaNfactor);
-    int64_t nTail = col - nLoop * gammaBetaNfactor;
-
-    int64_t nFactorBlockAligned = ops::CeilAlign(static_cast<int64_t>(gammaBetaNfactor * sizeof(float)),
-                                                 static_cast<int64_t>(commonParams.blockSize)) /
-                                   sizeof(float);
-    int64_t mFactorBlockAligned = ops::CeilAlign(static_cast<int64_t>(gammaBetaMfactor * sizeof(float)),
-                                                 static_cast<int64_t>(commonParams.blockSize)) /
-                                   sizeof(float);
-
-    int64_t mToProcessMainBlock = mPerBlock + 1;
-    int64_t mToProcessTailBlock = mPerBlock;
-
-    int64_t mLoopMainBlock = ops::FloorDiv(mToProcessMainBlock, gammaBetaMfactor);
-    int64_t mTotalLoopMainBlock = ops::CeilDiv(mToProcessMainBlock, gammaBetaMfactor);
-    int64_t mTailMainBlock = mToProcessMainBlock - mLoopMainBlock * gammaBetaMfactor;
-    int64_t basicBlockLoopMainBlock = FindNearestPower2(mTotalLoopMainBlock);
-    int64_t mainFoldCountMainBlock = mLoopMainBlock - basicBlockLoopMainBlock;
-
-    int64_t cacheBufferCountMainBlock = 1;
-    int64_t resultCacheIDMainBlock = 0;
-    if (basicBlockLoopMainBlock != 0) {
-        cacheBufferCountMainBlock = ULONG_BIT_LEN - static_cast<int64_t>(
-                                                        __builtin_clzl(static_cast<uint64_t>(basicBlockLoopMainBlock)));
-        resultCacheIDMainBlock = GetCacheID(basicBlockLoopMainBlock - 1);
+    // Step1: N轴对齐，fp32按8对齐，fp16/bf16按16对齐
+    int64_t NAlign = ops::CeilAlign(col, static_cast<int64_t>(B32_BLOCK_ALIGN_NUM));
+    if (commonParams.dyDtype == ge::DT_FLOAT16 || commonParams.dyDtype == ge::DT_BF16) {
+        NAlign = ops::CeilAlign(col, static_cast<int64_t>(B16_BLOCK_ALIGN_NUM));
     }
 
-    int64_t mLoopTailBlock = ops::FloorDiv(mToProcessTailBlock, gammaBetaMfactor);
-    int64_t mTotalLoopTailBlock = ops::CeilDiv(mToProcessTailBlock, gammaBetaMfactor);
-    int64_t mTailTailBlock = mToProcessTailBlock - mLoopTailBlock * gammaBetaMfactor;
-    int64_t basicBlockLoopTailBlock = FindNearestPower2(mTotalLoopTailBlock);
-    int64_t mainFoldCountTailBlock = mLoopTailBlock - basicBlockLoopTailBlock;
+    // Step2: 二分查找最大可行MAlign（64的倍数，区间[64, 32*64]即[64, 2048]）
+    // 循环依赖：MMax = (UB - 16*N - 8*N*count) / (28*N + 24)，其中count依赖MAlign
+    // 解法：对每个MAlign候选，先算多核切分得到主核totalRounds，再算basicBlockLoop和count，
+    //       最后用count代入公式算MMax，验证MMax >= MAlign是否成立
+    constexpr int64_t M_ALIGN_UNIT = 64;
+    constexpr int64_t M_ALIGN_MAX = 32 * M_ALIGN_UNIT; // 2048
+    int64_t lo = 1; // 二分下界（unit为单位），0表示未找到可行值
+    int64_t hi = M_ALIGN_MAX / M_ALIGN_UNIT;
+    int64_t bestUnit = 0;
 
-    int64_t cacheBufferCountTailBlock = 1;
-    int64_t resultCacheIDTailBlock = 0;
-    if (basicBlockLoopTailBlock != 0) {
-        cacheBufferCountTailBlock = ULONG_BIT_LEN - static_cast<int64_t>(
-                                                        __builtin_clzl(static_cast<uint64_t>(basicBlockLoopTailBlock)));
-        resultCacheIDTailBlock = GetCacheID(basicBlockLoopTailBlock - 1);
+    // 二分查找：MMax >= candidate 说明candidate可行，尝试更大的值
+    while (lo <= hi) {
+        int64_t mid = (lo + hi) / 2;
+        int64_t candidate = mid * M_ALIGN_UNIT;
+        int64_t mMax = CalcGammaBetaMMax(candidate, row, coreNum, NAlign, ubSize);
+        if (mMax >= candidate) {
+            bestUnit = mid;  // 可行，记录并尝试更大
+            lo = mid + 1;
+        } else {
+            hi = mid - 1;    // 不可行，缩小
+        }
     }
 
-    int64_t ubSizeNeed = (gammaBetaMfactor * gammaBetaNfactor * CONST_SIX + gammaBetaMfactor * CONST_TWO +
-                          gammaBetaNfactor * CONST_THREE + gammaBetaNfactor * cacheBufferCountMainBlock * CONST_TWO) *
-                         sizeof(float);
-    OP_TILING_CHECK(ubSizeNeed > static_cast<int64_t>(commonParams.ubSizePlatForm),
-                    OP_LOGI(context_->GetNodeName(),
-                            "Transpose RegBase template is not capable. merged shape is (%lu, %lu), ub size: %luB, "
-                            "ubSizeNeed: %ldB for gamma beta compute.",
-                            commonParams.rowSize, commonParams.colSize, commonParams.ubSizePlatForm, ubSizeNeed),
-                    return ge::GRAPH_PARAM_INVALID);
-
-    int64_t mLoopStg2 = ops::FloorDiv(usableBlocks, gammaBetaMfactor);
-    int64_t mTotalLoopStg2 = ops::CeilDiv(usableBlocks, gammaBetaMfactor);
-    int64_t mTailStg2 = usableBlocks - mLoopStg2 * gammaBetaMfactor;
-    int64_t mBasicBlockLoopStg2 = FindNearestPower2(mTotalLoopStg2);
-    int64_t mMainFoldCountStg2 = mTotalLoopStg2 - mBasicBlockLoopStg2;
-    int64_t mResultCacheIDStg2 = 0;
-    if (mBasicBlockLoopStg2 != 0) {
-        mResultCacheIDStg2 = GetCacheID(mBasicBlockLoopStg2 - 1);
+    // bestUnit为0表示连最小MAlign(64)都无法满足，UB空间不足
+    if (bestUnit == 0) {
+        OP_LOGI(context_->GetNodeName(),
+                "Transpose RegBase gamma_beta is not capable. col: %ld, ubSize: %luB",
+                col, commonParams.ubSizePlatForm);
+        return ge::GRAPH_PARAM_INVALID;
     }
-    OP_TILING_CHECK(cacheBufferCountMainBlock < mBasicBlockLoopStg2,
-                    OP_LOGI(context_->GetNodeName(),
-                            "Transpose RegBase template is not capable. merged shape is (%lu, %lu), ub size: %luB, "
-                            "betaGammaCacheBufferCount: %ld, betaGammaCacheBufferCountStg2: %ld.",
-                            commonParams.rowSize, commonParams.colSize, commonParams.ubSizePlatForm,
-                            cacheBufferCountMainBlock, mBasicBlockLoopStg2),
-                    return ge::GRAPH_PARAM_INVALID);
 
-    td_.set_gammaBetaUsableBlocks(usableBlocks);
-    td_.set_gammaBetaMPerBlock(mPerBlock);
-    td_.set_gammaBetaMReminder(remainder);
-    td_.set_gammaBetaNloop(nLoop);
-    td_.set_gammaBetaNtail(nTail);
-    td_.set_gammaBetaMfactorBlockAligned(mFactorBlockAligned);
-    td_.set_gammaBetaNfactorBlockAligned(nFactorBlockAligned);
+    int64_t MAlign = bestUnit * M_ALIGN_UNIT;
 
-    td_.set_gammabetaMToProcessMainBlock(mToProcessMainBlock);
-    td_.set_gammabetaMLoopMainBlock(mLoopMainBlock);
-    td_.set_gammabetaMTotalLoopMainBlock(mTotalLoopMainBlock);
-    td_.set_gammabetaMTailMainBlock(mTailMainBlock);
-    td_.set_gammabetaBasicBlockLoopMainBlock(basicBlockLoopMainBlock);
-    td_.set_gammabetaMainFoldCountMainBlock(mainFoldCountMainBlock);
-    td_.set_gammabetaCacheBufferCountMainBlock(cacheBufferCountMainBlock);
-    td_.set_gammabetaResultCacheIDMainBlock(resultCacheIDMainBlock);
+    // Step3: 基于最终MAlign计算多核切分
+    int64_t maxBlockDim = row / MAlign;
+    int64_t blockDim = std::min(coreNum, maxBlockDim);
+    if (blockDim < 1) {
+        blockDim = 1;
+    }
 
-    td_.set_gammabetaMToProcessTailBlock(mToProcessTailBlock);
-    td_.set_gammabetaMLoopTailBlock(mLoopTailBlock);
-    td_.set_gammabetaMTotalLoopTailBlock(mTotalLoopTailBlock);
-    td_.set_gammabetaMTailTailBlock(mTailTailBlock);
-    td_.set_gammabetaBasicBlockLoopTailBlock(basicBlockLoopTailBlock);
-    td_.set_gammabetaMainFoldCountTailBlock(mainFoldCountTailBlock);
-    td_.set_gammabetaCacheBufferCountTailBlock(cacheBufferCountTailBlock);
-    td_.set_gammabetaResultCacheIDTailBlock(resultCacheIDTailBlock);
+    int64_t mPerCore = row / blockDim;
+    int64_t remainder = row % blockDim;
 
-    td_.set_gammaBetaMTailStg2(mTailStg2);
-    td_.set_gammaBetaMBasicBlockLoopStg2(mBasicBlockLoopStg2);
-    td_.set_gammaBetaMMainFoldCountStg2(mMainFoldCountStg2);
-    td_.set_gammaBetaMResultCacheIDStg2(mResultCacheIDStg2);
+    int64_t mainCoreNum = remainder;
+    int64_t tailCoreNum = blockDim - remainder;
+    int64_t mainCoreM = mPerCore + 1;
+    int64_t tailCoreM = mPerCore;
+
+    int64_t mainCoreLoop = mainCoreM / MAlign;
+    int64_t mainCoreTail = mainCoreM % MAlign;
+
+    int64_t tailCoreLoop = tailCoreM / MAlign;
+    int64_t tailCoreTail = tailCoreM % MAlign;
+
+    if (mainCoreNum == 0) {
+        mainCoreNum = blockDim;
+        mainCoreLoop = tailCoreLoop;
+        mainCoreTail = tailCoreTail;
+        tailCoreNum = 0;
+        tailCoreLoop = 0;
+        tailCoreTail = 0;
+    }
+
+    td_.set_gammaBetaNAlign(NAlign);
+    td_.set_gammaBetaMAlign(MAlign);
+    td_.set_gammaBetaMainCoreNum(mainCoreNum);
+    td_.set_gammaBetaMainCoreLoop(mainCoreLoop);
+    td_.set_gammaBetaMainCoreMainBlockSize(MAlign);
+    td_.set_gammaBetaMainCoreTailBlockSize(mainCoreTail);
+    td_.set_gammaBetaTailCoreNum(tailCoreNum);
+    td_.set_gammaBetaTailCoreLoop(tailCoreLoop);
+    td_.set_gammaBetaTailCoreMainBlockSize(MAlign);
+    td_.set_gammaBetaTailCoreTailBlockSize(tailCoreTail);
+    td_.set_gammaBetaBlockDim(blockDim);
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -228,8 +225,10 @@ ge::graphStatus LayerNormGradTransposeRegBaseTiling::DoOpTiling()
     td_.set_pdbetaIsRequire(static_cast<int32_t>(commonParams.pdbetaIsRequire));
     td_.set_epsilon(commonParams.epsilon);
 
-    ge::graphStatus statusGammaBeta = GammaBetaKernelTiling();
-    OP_TILING_CHECK(statusGammaBeta != ge::GRAPH_SUCCESS, , return statusGammaBeta);
+    if (commonParams.pdgammaIsRequire || commonParams.pdbetaIsRequire) {
+        ge::graphStatus statusGammaBeta = GammaBetaKernelTiling();
+        OP_TILING_CHECK(statusGammaBeta != ge::GRAPH_SUCCESS, , return statusGammaBeta);
+    }
 
     if (commonParams.pdxIsRequire) {
         ge::graphStatus statusBackward = BackwardKernelTiling();
@@ -243,8 +242,10 @@ ge::graphStatus LayerNormGradTransposeRegBaseTiling::GetWorkspaceSize()
 {
     constexpr int64_t DEFAULT_WORKSPACE_SIZE = 16 * 1024 * 1024;
     constexpr int64_t NUM_TWO = 2;
-    int64_t wsSize = static_cast<int64_t>(commonParams.coreNum) * static_cast<int64_t>(commonParams.colSize) *
-                     NUM_TWO * static_cast<int64_t>(FLOAT_SIZE) + DEFAULT_WORKSPACE_SIZE;
+    int64_t gammaBetaBlockDim = td_.get_gammaBetaBlockDim();
+    int64_t gammaBetaNAlign = td_.get_gammaBetaNAlign();
+    int64_t wsSize = gammaBetaBlockDim * gammaBetaNAlign * NUM_TWO *
+                     static_cast<int64_t>(FLOAT_SIZE) + DEFAULT_WORKSPACE_SIZE;
     size_t* workspaces = context_->GetWorkspaceSizes(1);
     if (workspaces == nullptr) {
         return ge::GRAPH_FAILED;
@@ -255,7 +256,9 @@ ge::graphStatus LayerNormGradTransposeRegBaseTiling::GetWorkspaceSize()
 
 ge::graphStatus LayerNormGradTransposeRegBaseTiling::PostTiling()
 {
-    int64_t numBlocks = static_cast<int64_t>(commonParams.coreNum);
+    int64_t gammaBetaBlockDim = td_.get_gammaBetaBlockDim();
+    int64_t backwardBlockDim = td_.get_transposeBlockDim();
+    int64_t numBlocks = std::max(gammaBetaBlockDim, backwardBlockDim);
     context_->SetBlockDim(numBlocks);
     td_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(td_.GetDataSize());

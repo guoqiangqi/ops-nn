@@ -17,7 +17,8 @@
 #include "arch35/layer_norm_grad_recompute_backward_impl.h"
 #include "arch35/layer_norm_grad_grouped_reduce_big_m_impl.h"
 #include "arch35/layer_norm_grad_grouped_reduce_big_n_impl.h"
-#include "arch35/layer_norm_grad_transpose_regbase_impl.h"
+#include "arch35/layer_norm_grad_transpose_backward_impl.h"
+#include "arch35/layer_norm_grad_transpose_gamma_beta_impl.h"
 
 using namespace LayerNormGrad;
 
@@ -106,16 +107,16 @@ __aicore__ inline void InvokeLayerNormGradGroupedReduceBigNImpl(GM_ADDR dy, GM_A
 
 template <typename DY_TYPE, typename GAMMA_TYPE, typename PD_GAMMA_TYPE>
 __aicore__ inline void InvokeLayerNormGradTransposeRegBaseImpl(GM_ADDR dy, GM_ADDR x, GM_ADDR var, GM_ADDR mean,
-                                                                 GM_ADDR gamma, GM_ADDR pd_x, GM_ADDR pd_gamma,
-                                                                 GM_ADDR pd_beta, GM_ADDR workspace, GM_ADDR tiling)
+                                                                  GM_ADDR gamma, GM_ADDR pd_x, GM_ADDR pd_gamma,
+                                                                  GM_ADDR pd_beta, GM_ADDR workspace, GM_ADDR tiling)
 {
-    GET_TILING_DATA_WITH_STRUCT(LayerNormGradTilingDataGroupedReduceBigM, tiling_data_in, tiling);
-    const LayerNormGradTilingDataGroupedReduceBigM* __restrict tilingData = &tiling_data_in;
+    GET_TILING_DATA_WITH_STRUCT(LayerNormGradTilingDataTransposeRegBase, tiling_data_in, tiling);
+    const LayerNormGradTilingDataTransposeRegBase* __restrict tilingData = &tiling_data_in;
 
     if (tilingData->pdxIsRequire) {
         PRELOAD(4);
         TPipe pipeIn;
-        LayerNormGradTransposeRegBaseBackward<DY_TYPE, GAMMA_TYPE, LayerNormGradTilingDataGroupedReduceBigM>
+        LayerNormGradTransposeRegBaseBackward<DY_TYPE, GAMMA_TYPE, LayerNormGradTilingDataTransposeRegBase>
             opBackward;
         opBackward.Init(dy, x, var, mean, gamma, pd_x, workspace, tilingData, &pipeIn);
         opBackward.Process();
@@ -125,7 +126,8 @@ __aicore__ inline void InvokeLayerNormGradTransposeRegBaseImpl(GM_ADDR dy, GM_AD
     if (tilingData->pdbetaIsRequire || tilingData->pdgammaIsRequire) {
         PRELOAD(4);
         TPipe pipeGammaBetaBackward;
-        LayerNormGradGroupedReduceBigMGammaBeta<DY_TYPE, PD_GAMMA_TYPE> opGammaBetaBackward;
+        LayerNormGradTransposeGammaBeta<DY_TYPE, PD_GAMMA_TYPE, LayerNormGradTilingDataTransposeRegBase>
+            opGammaBetaBackward;
         opGammaBetaBackward.Init(dy, x, var, mean, pd_gamma, pd_beta, workspace, tilingData, &pipeGammaBetaBackward);
         opGammaBetaBackward.Process();
     }
