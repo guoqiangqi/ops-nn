@@ -751,7 +751,8 @@ static void ExtractStorageShapeInfo(const gert::TilingContext* context, size_t f
     otherParams.filter_gdkci1ghw = filter_shape->GetStorageShape().GetDim(kDkCin1HkWkFRACTALZ3DIdx);
     // NOTE only support shape of filter is (g'*dk*ci1_g'*hk*wk, co1', co0, ci0)
     otherParams.co1g = filter_shape->GetStorageShape().GetDim(kCo1FRACTALZ3DIdx);
-    if (!IsArchAfter35(context) && !IsSocVersionFuse(context)) {
+    if ((!IsArchAfter35(context) && !IsSocVersionFuse(context)) &&
+        ge::GetPrimaryFormat(context->GetInputDesc(filter_input_index)->GetStorageFormat()) != ge::FORMAT_NCDHW) {
         otherParams.co1g = filter_shape->GetStorageShape().GetDim(kCo1FRACTALZ3DIdx);
         if (context->GetOutputDesc(Y_INDEX)->GetDataType() == ge::DT_FLOAT && runInfoV2.groups > 1) {
             otherParams.co1g *= 2; // 2: BLOCK_NUM / FP32_C0
@@ -897,7 +898,10 @@ static bool GetShapeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo&
         auto out_backprop_format = static_cast<ge::Format>(ge::GetPrimaryFormat(out_backprop_desc->GetStorageFormat()));
         auto filter_format = static_cast<ge::Format>(ge::GetPrimaryFormat(filter_desc->GetStorageFormat()));
         auto y_format = static_cast<ge::Format>(ge::GetPrimaryFormat(y_desc->GetStorageFormat()));
-        OP_CHECK_IF(out_backprop_format != ge::FORMAT_NDC1HWC0 || filter_format != ge::FORMAT_FRACTAL_Z_3D,
+        // vector 兜底组合：out_backprop/filter 均为 NCDHW 原始格式（FP16），由 vec tiling 模板处理
+        bool isVecFormatCombo = (out_backprop_format == ge::FORMAT_NCDHW && filter_format == ge::FORMAT_NCDHW);
+        OP_CHECK_IF(!isVecFormatCombo &&
+                        (out_backprop_format != ge::FORMAT_NDC1HWC0 || filter_format != ge::FORMAT_FRACTAL_Z_3D),
                     OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
                         op_name, "out_backprop and filter",
                         (ge::TypeUtils::FormatToSerialString(out_backprop_format) + " and " +
@@ -1288,7 +1292,10 @@ static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runIn
         }
     }
 
-    if (!IsArchAfter35(context) && !IsSocVersionFuse(context)) {
+    // vector 兜底组合（filter 为 NCDHW 原始格式）无分形 storage 维，分形交叉校验无意义，跳过
+    if (!IsArchAfter35(context) && !IsSocVersionFuse(context) &&
+        ge::GetPrimaryFormat(context->GetInputDesc(static_cast<size_t>(FILTER_INDEX))->GetStorageFormat()) !=
+            ge::FORMAT_NCDHW) {
         int64_t filterGDkCi1gHW = static_cast<int64_t>(runInfoV2.real_g) * otherParams.b_shape.d * otherParams.ci1g *
                                   otherParams.b_shape.h * otherParams.b_shape.w;
 
@@ -1581,6 +1588,12 @@ static int64_t GetDfactor(T kd_factor, Conv3dBpInputV2RunInfo& runInfoV2, int32_
 static bool CheckL1SizeLimit(Conv3dBpInputV2RunInfo& runInfoV2, gert::TilingContext* context, OtherParams& otherParams)
 {
     if (IsArchAfter35(context) || IsSocVersionFuse(context)) {
+        return true;
+    }
+    // vector 兜底组合（filter 为 NCDHW 原始格式）：vec 实现不依赖 L1 分形 tiling，
+    // cube 的 L1 最小载入校验对其无意义，跳过——超 L1 的场景正是要路由到 vector 分支的场景
+    if (ge::GetPrimaryFormat(context->GetInputDesc(static_cast<size_t>(FILTER_INDEX))->GetStorageFormat()) ==
+        ge::FORMAT_NCDHW) {
         return true;
     }
     int64_t w_value = otherParams.a_shape.w * runInfoV2.stride_w;
