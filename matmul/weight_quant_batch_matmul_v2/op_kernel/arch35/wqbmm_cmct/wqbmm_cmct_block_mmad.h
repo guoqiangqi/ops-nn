@@ -428,23 +428,23 @@ private:
         fixpipeParams.srcStride = Align(curML0, WQBMM_BLOCK_CUBE);
         if constexpr (perChannelScale) {
             if constexpr (AscendC::IsSameType<C_T, int8_t>::value) {
-                fixpipeParams.quantPre = AscendC::QuantMode_t::VREQ8;
+                fixpipeParams.quantPre = QuantMode_t::VREQ8;
             } else if constexpr (AscendC::IsSameType<C_T, half>::value) {
-                fixpipeParams.quantPre = AscendC::QuantMode_t::VDEQF16;
+                fixpipeParams.quantPre = QuantMode_t::VDEQF16;
             } else if constexpr (AscendC::IsSameType<C_T, bfloat16_t>::value) {
-                fixpipeParams.quantPre = AscendC::QuantMode_t::VQS322BF16_PRE;
+                fixpipeParams.quantPre = QuantMode_t::VQS322BF16_PRE;
             } else {
-                fixpipeParams.quantPre = AscendC::QuantMode_t::NoQuant;
+                fixpipeParams.quantPre = QuantMode_t::NoQuant;
             }
         } else {
             if constexpr (AscendC::IsSameType<C_T, int8_t>::value) {
-                fixpipeParams.quantPre = AscendC::QuantMode_t::REQ8;
+                fixpipeParams.quantPre = QuantMode_t::REQ8;
             } else if constexpr (AscendC::IsSameType<C_T, half>::value) {
-                fixpipeParams.quantPre = AscendC::QuantMode_t::DEQF16;
+                fixpipeParams.quantPre = QuantMode_t::DEQF16;
             } else if constexpr (AscendC::IsSameType<C_T, bfloat16_t>::value) {
-                fixpipeParams.quantPre = AscendC::QuantMode_t::QS322BF16_PRE;
+                fixpipeParams.quantPre = QuantMode_t::QS322BF16_PRE;
             } else {
-                fixpipeParams.quantPre = AscendC::QuantMode_t::NoQuant;
+                fixpipeParams.quantPre = QuantMode_t::NoQuant;
             }
             fixpipeParams.deqScalar = quantScalar_;
         }
