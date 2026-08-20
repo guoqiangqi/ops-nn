@@ -12,7 +12,16 @@
  * \file matmul_to_gemm_op_fusion_pass.cpp
  * \brief matmul+cast+AssignAdd to GemmOp fusion pass
  *
- * Fusion replaces MatMul(+Cast)+AssignAdd with GemmV2 (Milan) or GemmV3 (David).
+ *                    x1    x2
+ *                     \    /                 x1 x2   input0   1    1
+ *      input0         matmul                  \  \     |     /    /
+ *         \             /                      a  b    c  alpha beta
+ *          \        (cast)         ===>        \  \  |  /     /
+ *           \         /                              GemmOp
+ *            AssignAdd                                 |
+ *               |                                    input0
+ *             input0
+ *
  * - Milan (!supportL12btBf16): MatMul(+Cast)+AssignAdd → GemmV2 + alpha/beta Const
  * - David  ( supportL12btBf16): MatMul(+Cast)+AssignAdd → GemmV3 (alpha/beta as attrs)
  */
