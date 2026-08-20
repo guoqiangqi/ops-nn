@@ -33,9 +33,10 @@
 #include "simt_api/asc_simt.h"
 #include "simt_api/asc_fp16.h"
 #include "simt_api/asc_bf16.h"
-// 公共 SortLib 库（index/sort_lib）：编译期经 CMake DEPENDENCIES=sort_lib 注入 include 根，
-// 落地路径为 sort_lib/arch35/sort_lib.h（与官方 PR 8922 一致）
-#include "sort_lib/arch35/sort_lib.h"
+// 公共 SortLib 库（index/sort_lib）：kernel 编译在 staging 目录 build/tbe/ascendc/ 下进行，
+// 各算子 op_kernel/ 被平铺为 <staging>/<op_name>/，故从 scatter_elements_v2/arch35/ 上溯
+// 两级至 staging 根，再进入 sort_lib/arch35/（依赖由 CMake DEPENDENCIES=sort_lib 保证落地）
+#include "../../sort_lib/arch35/sort_lib.h"
 
 namespace ScatterElements {
 
