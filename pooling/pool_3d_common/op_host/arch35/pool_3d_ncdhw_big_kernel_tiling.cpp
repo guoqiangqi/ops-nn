@@ -32,10 +32,25 @@ static constexpr int64_t NUM256 = 256;
 static constexpr int64_t BUFFER_NUM = 2;
 static constexpr int64_t TREE = 3;
 static constexpr int64_t TWO = 2;
+static constexpr int64_t FOUR = 4;
 static constexpr int64_t ONE = 1;
 bool Pool3DNcdhwBigKernelTiling::IsCapable()
 {
     if (inputData_.inputFormat != ge::Format::FORMAT_NCDHW) {
+        return false;
+    }
+    // ksize==stride(不重叠切块)且 dilation==1 的情况:
+    // 该形状现由专有模板 AvgPool3DNcdhwKsizeStrideTiling(优先级11, 含 pad 边缘回退)接管;
+    // 大核让位, 避免逐点整窗/滑窗/批处理(滑窗对大 stride 无复用, 逐列微搬是反模式)。
+    // 若真机基准表明大核更优, 删除本分支即可(可逆)。
+    const int64_t kD = inputData_.kernelSize[D_DIM];
+    const int64_t kH = inputData_.kernelSize[H_DIM]; 
+    const int64_t kW = inputData_.kernelSize[W_DIM];
+    const bool strideEqualsKernel =
+        (inputData_.stride[D_DIM] == kD && inputData_.stride[H_DIM] == kH && inputData_.stride[W_DIM] == kW);
+    const bool noDilation = inputData_.dilation[D_DIM] == 1 && inputData_.dilation[H_DIM] == 1 &&
+                            inputData_.dilation[W_DIM] == 1;
+    if (strideEqualsKernel && noDilation) {
         return false;
     }
     if (inputData_.batches * inputData_.outShape[D_DIM] * inputData_.outShape[H_DIM] * inputData_.outShape[W_DIM] <
@@ -75,6 +90,69 @@ void Pool3DNcdhwBigKernelTiling::DoUBTiling()
         divisor = TREE;
     }
     maxCount_ = Ops::Base::FloorAlign(maxCount_ / divisor, ubBlockSize) / inputData_.dtypeSize;
+    // W 维滑动窗口优化(相邻输出窗口重叠时复用已加载列求和):
+    // 仅当 dilation==1、1 <= sW < kW(部分重叠)、滑缓冲不超 UB 预算时启用。
+    // sW==kW 由批处理路径接管(enableWBatch), sW>kW 无重叠收益且会回落旧路径。
+    enableWSlide_ = 0;
+    if (inputData_.dilation[D_DIM] == ONE && inputData_.dilation[H_DIM] == ONE && inputData_.dilation[W_DIM] == ONE) {
+        const int64_t kD = inputData_.kernelSize[D_DIM];
+        const int64_t kH = inputData_.kernelSize[H_DIM];
+        const int64_t kW = inputData_.kernelSize[W_DIM];
+        const int64_t sW = inputData_.stride[W_DIM];
+        const int64_t colMax = kD * kH;
+        if (kW > ONE && sW >= ONE && sW < kW) {
+            // 滑动模式下的缓冲开销: 输入列缓冲(2*colMax*T) + 输出(OUT*T) + 循环缓冲(NUM256) +
+            // cast(colMax*4, fp16/bf16) + 列Sum环形缓冲(kW*4) + 滑动累计(4)
+            const int64_t used = BUFFER_NUM * colMax * inputData_.dtypeSize + OUT_BUFFER_LEN * inputData_.dtypeSize +
+                                 NUM256 + (inputData_.dtypeSize == TWO ? colMax * FOUR : 0) + kW * FOUR + FOUR;
+            if (used + NUM256 <= static_cast<int64_t>(ubSize_)) {
+                enableWSlide_ = 1;
+            }
+        }
+    }
+    // W 维批处理优化(kernelSize==stride, 无重叠精确切块场景):
+    // 相邻输出的 W 窗口在输入中紧邻连续, 每批 B 个输出共享一次行段连续加载,
+    // 收益在摊薄每输出的 strided DMA/队列/写回固定开销。仅当窗口正好连续切块
+    // (sW==kW, dilation==1)且 W 内部区非空、缓冲预算足够时启用。
+    enableWBatch_ = 0;
+    wBatchB_ = 0;
+    if (inputData_.dilation[D_DIM] == ONE && inputData_.dilation[H_DIM] == ONE && inputData_.dilation[W_DIM] == ONE &&
+        inputData_.stride[W_DIM] == inputData_.kernelSize[W_DIM]) {
+        const int64_t kD = inputData_.kernelSize[D_DIM];
+        const int64_t kH = inputData_.kernelSize[H_DIM];
+        const int64_t kW = inputData_.kernelSize[W_DIM];
+        const int64_t wIn = inputData_.inputShape[W_DIM];
+        const int64_t wOut = inputData_.outShape[W_DIM];
+        const int64_t lPad = inputData_.pad[LEFT_PAD_INDEX];
+        if (kW > ONE && kD >= ONE && kH >= ONE) {
+            // W 内部输出区间: 窗口 [w*kW - lPad, w*kW - lPad + kW) 完整落在输入内
+            const int64_t lo = (lPad + kW - ONE) / kW;  // ceil(lPad/kW)
+            int64_t hi = (wIn - kW + lPad) / kW + ONE;  // 独占上界
+            if (hi > wOut) {
+                hi = wOut;
+            }
+            if (hi > lo) {
+                // 批缓冲按最大段 Lp = ceil32(B*kW) 分配:
+                // acc(float) + rolling(float) + seg(T) + cast(float, fp16/bf16)
+                const int64_t wTypeCost = FOUR + FOUR + inputData_.dtypeSize +
+                                          (inputData_.dtypeSize == TWO ? FOUR : 0) + FOUR +
+                                          (inputData_.dtypeSize == TWO ? inputData_.dtypeSize : 0);
+                const int64_t avail =
+                    static_cast<int64_t>(ubSize_) - OUT_BUFFER_LEN * inputData_.dtypeSize - NUM256 - NUM256;
+                int64_t maxB = avail / (kW * wTypeCost);
+                maxB += 32 / kW;  // 允许一个 ceil32 对齐的余量, 之后取整为安全值
+                int64_t batch = (maxB < (hi - lo)) ? maxB : (hi - lo);
+                if (batch >= TWO) {
+                    const int64_t lpadAlign = ((batch * kW + 31) / 32) * 32;
+                    const int64_t used = lpadAlign * wTypeCost + OUT_BUFFER_LEN * inputData_.dtypeSize + NUM256;
+                    if (used + NUM256 <= static_cast<int64_t>(ubSize_)) {
+                        enableWBatch_ = 1;
+                        wBatchB_ = batch;
+                    }
+                }
+            }
+        }
+    }
 }
 
 ge::graphStatus Pool3DNcdhwBigKernelTiling::DoOpTiling()
@@ -137,6 +215,9 @@ void Pool3DNcdhwBigKernelTiling::SetTilingData()
     tiling.set_coreNums(coreNums_);
     tiling.set_maxCount(maxCount_);
     tiling.set_isSigOut(isSigOut_);
+    tiling.set_enableWSlide(enableWSlide_);
+    tiling.set_enableWBatch(enableWBatch_);
+    tiling.set_wBatchB(wBatchB_);
 }
 
 void Pool3DNcdhwBigKernelTiling::DumpTilingInfo()
@@ -171,6 +252,9 @@ void Pool3DNcdhwBigKernelTiling::DumpTilingInfo()
     str += " coreNums:" + std::to_string(tiling.get_coreNums());
     str += " maxCount:" + std::to_string(tiling.get_maxCount());
     str += " isSigOut:" + std::to_string(tiling.get_isSigOut());
+    str += " enableWSlide:" + std::to_string(tiling.get_enableWSlide());
+    str += " enableWBatch:" + std::to_string(tiling.get_enableWBatch());
+    str += " wBatchB:" + std::to_string(tiling.get_wBatchB());
     OP_LOGI(context_, "%s", str.c_str());
 }
 
@@ -185,7 +269,7 @@ ge::graphStatus AvgPool3DNcdhwBigKernelTiling::GetShapeAttrsInfo()
     return GetAvgPool3DShapeAttrsInfo(context_, inputData_);
 }
 
-REGISTER_POOL_TILING_TEMPLATE("AvgPool3D", AvgPool3DNcdhwBigKernelTiling, 11);
+REGISTER_POOL_TILING_TEMPLATE("AvgPool3D", AvgPool3DNcdhwBigKernelTiling, 15);
 
 //////////////////////////////// MaxPool3DNcdhwBigKernelTiling /////////////////////////////////
 ge::graphStatus MaxPool3DNcdhwBigKernelTiling::GetPlatformInfo()
@@ -198,5 +282,5 @@ ge::graphStatus MaxPool3DNcdhwBigKernelTiling::GetShapeAttrsInfo()
     return GetMaxPool3DShapeAttrsInfo(context_, inputData_);
 }
 
-REGISTER_OPS_POOL_TILING_TEMPLATE(MaxPool3D, MaxPool3DNcdhwBigKernelTiling, 11);
+REGISTER_OPS_POOL_TILING_TEMPLATE(MaxPool3D, MaxPool3DNcdhwBigKernelTiling, 15);
 } // namespace optiling
