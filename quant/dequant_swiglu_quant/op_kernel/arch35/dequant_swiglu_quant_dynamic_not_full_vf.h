@@ -320,11 +320,12 @@ __aicore__ inline void DequantAndSwiGluV2(__ubuf__ XType* xPtr, __ubuf__ float* 
 }
 
 template <typename XType, typename BiasType, bool IsXInt, bool IsXFloat16, bool IsXBfloat16, bool HasBias,
-          bool IsBiasInt, bool HasActiScale, bool IsBiasFloat, bool IsBiasFloat16, bool IsBiasBfloat16>
+          bool IsBiasInt, bool HasActiScale, bool IsBiasFloat, bool IsBiasFloat16, bool IsBiasBfloat16,
+          int SwigluMode_ = 0>
 __aicore__ inline void DequantAndSwiGlu(__ubuf__ XType* x1Ptr, __ubuf__ XType* x2Ptr, __ubuf__ float* wScale1Ptr,
                                         __ubuf__ float* wScale2Ptr, __ubuf__ float* aScalePtr,
-                                        __ubuf__ BiasType* bias1Ptr, __ubuf__ BiasType* bias2Ptr,
-                                        __ubuf__ float* xTempPtr, uint32_t tileData)
+                                        __ubuf__ BiasType* bias1Ptr, __ubuf__ BiasType* bias2Ptr, float clampLit,
+                                        float gluAlpha, float gluBias, __ubuf__ float* xTempPtr, uint32_t tileData)
 {
     AscendC::MicroAPI::RegTensor<XType> vreg0, vreg10;
     AscendC::MicroAPI::RegTensor<float> vreg1, vreg2, vreg3, vreg4, vreg5, vreg6;
@@ -430,13 +431,37 @@ __aicore__ inline void DequantAndSwiGlu(__ubuf__ XType* x1Ptr, __ubuf__ XType* x
             AscendC::MicroAPI::Add(vreg3, vreg3, vreg20, mask);
             AscendC::MicroAPI::Add(vreg13, vreg13, vreg21, mask);
         }
-        // Swish
-        AscendC::MicroAPI::Muls(vreg6, vreg3, -(scalarOne), mask);
-        AscendC::MicroAPI::Exp(vreg7, vreg6, mask);
-        AscendC::MicroAPI::Adds(vreg8, vreg7, scalarOne, mask);
-        AscendC::MicroAPI::Div<float, &DIV_MODE>(vreg9, vreg3, vreg8, mask);
-        // glu
-        AscendC::MicroAPI::Mul(vreg15, vreg9, vreg13, mask);
+        if constexpr (SwigluMode_ == 0) {
+            // mode0: SiLU 前后半，逐指令保持不变
+            // Swish
+            AscendC::MicroAPI::Muls(vreg6, vreg3, -(scalarOne), mask);
+            AscendC::MicroAPI::Exp(vreg7, vreg6, mask);
+            AscendC::MicroAPI::Adds(vreg8, vreg7, scalarOne, mask);
+            AscendC::MicroAPI::Div<float, &DIV_MODE>(vreg9, vreg3, vreg8, mask);
+            // glu
+            AscendC::MicroAPI::Mul(vreg15, vreg9, vreg13, mask);
+        } else if constexpr (SwigluMode_ == 2) {
+            // mode2: x_glu.clamp(max=L) -> x_glu·σ(α·x_glu); x_linear clamp(±L)+bias
+            AscendC::MicroAPI::Mins(vreg3, vreg3, clampLit, mask);
+            AscendC::MicroAPI::Muls(vreg6, vreg3, -gluAlpha, mask);
+            AscendC::MicroAPI::Exp(vreg7, vreg6, mask);
+            AscendC::MicroAPI::Adds(vreg8, vreg7, scalarOne, mask);
+            AscendC::MicroAPI::Div<float, &DIV_MODE>(vreg9, vreg3, vreg8, mask);
+            AscendC::MicroAPI::Mins(vreg13, vreg13, clampLit, mask);
+            AscendC::MicroAPI::Maxs(vreg13, vreg13, -clampLit, mask);
+            AscendC::MicroAPI::Adds(vreg13, vreg13, gluBias, mask);
+            AscendC::MicroAPI::Mul(vreg15, vreg9, vreg13, mask);
+        } else if constexpr (SwigluMode_ == 3) {
+            // mode3: SiLU(α=1) 后 clamp(max=L); x_linear clamp(±L) 无 bias
+            AscendC::MicroAPI::Muls(vreg6, vreg3, -(scalarOne), mask);
+            AscendC::MicroAPI::Exp(vreg7, vreg6, mask);
+            AscendC::MicroAPI::Adds(vreg8, vreg7, scalarOne, mask);
+            AscendC::MicroAPI::Div<float, &DIV_MODE>(vreg9, vreg3, vreg8, mask);
+            AscendC::MicroAPI::Mins(vreg9, vreg9, clampLit, mask);
+            AscendC::MicroAPI::Mins(vreg13, vreg13, clampLit, mask);
+            AscendC::MicroAPI::Maxs(vreg13, vreg13, -clampLit, mask);
+            AscendC::MicroAPI::Mul(vreg15, vreg9, vreg13, mask);
+        }
         // store: reg->ub
         AscendC::MicroAPI::StoreAlign(dstAddr, vreg15, mask);
     }
@@ -506,7 +531,7 @@ __aicore__ inline void CalculateReduceMax(__ubuf__ float* xTempPtr, __ubuf__ flo
     }
 
     // vreg[0]为最大值，vreg[1]为最大值对应索引
-    AscendC::MicroAPI::Reduce<ReduceType::MAX>(vreg4, vregTmpX, mask);
+    AscendC::MicroAPI::Reduce<AscendC::MicroAPI::ReduceType::MAX>(vreg4, vregTmpX, mask);
     AscendC::MicroAPI::Div(vreg5, vreg4, vregDiv, mask);
     // 和Scale已有的最大值进行对比
     AscendC::MicroAPI::LoadAlign(vregTempScale, scaleAddr);
