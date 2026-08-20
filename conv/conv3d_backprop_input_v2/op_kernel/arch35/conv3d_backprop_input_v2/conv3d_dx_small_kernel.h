@@ -341,9 +341,8 @@ private:
         if (hasBias_) {
             LoadBiasToBT(curN);
         }
-        bool hasVectorScale = tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT) ||
-                              tiling_->quantMode1 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT);
-        if (hasVectorScale) {
+        if (tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT) ||
+            tiling_->quantMode1 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
             SetFlag<HardEvent::MTE2_FIX>(EVENT_ID_MTE2_FIX);
             WaitFlag<HardEvent::MTE2_FIX>(EVENT_ID_MTE2_FIX);
         }
