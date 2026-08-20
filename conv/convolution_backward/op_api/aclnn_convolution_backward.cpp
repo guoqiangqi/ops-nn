@@ -330,7 +330,7 @@ static bool IsExceedL1For3DDx(const ConvolutionBackwardInputTensor& inputTensor,
     return (static_cast<uint64_t>(aL1Size + bL1Size + fillZeroSize) > l1Size) || !wSizeLimit;
 }
 
-// vec 兜底能力圈判定（不含HF32检查，由调用点结合 useHf32 判定）：
+// vec 兜底能力圈判定（不含HF32检查，调用点对 vec 分支关闭 HF32）：
 // 超 L1 且满足 vector 分支约束时才启用（FP16/BF16/FP32、groups==1、910b系、dx未被matmul承接）
 static bool IsConv3DVecFallbackCase(const ConvolutionBackwardInputTensor& inputTensor,
                                     const ConvolutionBackwardParams& params, const NpuArch curArch,
@@ -2867,9 +2867,10 @@ static aclnnStatus CalculateConv3DBackward(ConvolutionBackwardInputTensor& input
     auto promoteType = CalcPromoteType(inputTensor);
     bool useHf32 = ConvBackGoHf32(inputTensor, params.cubeMathType);
     // vector 兜底判定：cube 方案超 L1Size（切不出合法 L1 tiling 会报错）且在 vec 能力圈内时，
-    // 不转私有格式、保持 ND 原始格式直接喂 Conv3DBackpropInputV2 的 vector 分支
-    bool vecModeFlag = !useHf32 && IsConv3DVecFallbackCase(inputTensor, params, curArch, params.outputMask,
-                                                           conv3DBp2MatmulMask);
+    // 不转私有格式、保持 ND 原始格式直接喂 Conv3DBackpropInputV2 的 vector 分支。
+    // FP32 的 vec kernel 为原生 FP32 累加，不依赖 cube HF32，因此这里不再用 !useHf32 拦截 FP32。
+    bool vecModeFlag = IsConv3DVecFallbackCase(inputTensor, params, curArch, params.outputMask,
+                                               conv3DBp2MatmulMask);
     if (vecModeFlag) {
         useV2Flag = true;
         OP_LOGI("Conv3dBackpropInput cube exceeds L1 size, fallback to vector branch.");
@@ -2912,13 +2913,16 @@ static aclnnStatus CalculateConv3DBackward(ConvolutionBackwardInputTensor& input
             const_cast<aclTensor*>(tempTensor.gradOutput)->SetStorageFormat(op::Format::FORMAT_NCDHW);
             const_cast<aclTensor*>(tempTensor.gradOutput)->SetViewFormat(op::Format::FORMAT_NCDHW);
         }
+        // 进入 vec 分支后 dx 调用必须关闭 HF32：否则 Conv3DBackpropInputV2 会按 enable_hf32=1
+        // 走 cube 路径，weight 被转 FZ3D 后再次触发 CheckL1SizeLimit 超限。
+        bool dxUseHf32 = useHf32 && !vecModeFlag;
         if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
             useV2Flag = true;
-            gradInputNDC1HWC0 = l0op::Conv3DBackpropInput(tempTensor, params, executor, useHf32, &adptParams);
+            gradInputNDC1HWC0 = l0op::Conv3DBackpropInput(tempTensor, params, executor, dxUseHf32, &adptParams);
         } else {
-            gradInputNDC1HWC0 = GetGradInputNDC1HWC0(tempTensor, params, executor, useHf32, &adptParams);
+            gradInputNDC1HWC0 = GetGradInputNDC1HWC0(tempTensor, params, executor, dxUseHf32, &adptParams);
         }
-        if (useV2Flag && !useHf32 && (vecModeFlag || tempTensor.weight->GetDataType() != DataType::DT_FLOAT)) {
+        if (useV2Flag && (vecModeFlag || (!useHf32 && tempTensor.weight->GetDataType() != DataType::DT_FLOAT))) {
             // V2 非 HF32：非 FP32 不在黑名单；Vec 分支输出本身是 NCDHW，FP32 同样无需 TransData。
             outputTransdataFlag = false;
         }
