@@ -62,6 +62,13 @@ private:
     __aicore__ inline void ProcessMMode(uint32_t kL0, uint32_t kL0Iters, uint32_t kernelHxW, uint32_t mmadN,
                                         uint64_t hwOut, GM_ADDR y, const ExtendParams* extendParams,
                                         LocalTensor<weightType>& bl1Full);
+    __aicore__ inline void ProcessCinBlocks(LocalTensor<L0cT>& cl0, MmadParams& mp,
+                                            LocalTensor<weightType>& bl1Full, uint32_t kL0,
+                                            uint32_t kL0Iters, uint32_t kernelHxW, uint32_t curHi,
+                                            uint32_t padTop, uint32_t padBottom, uint32_t hiLoadOff,
+                                            uint32_t curWi, uint32_t wiLoadOff, uint32_t curM,
+                                            uint32_t setupMOff, uint32_t setupWoOff, int32_t padLeft,
+                                            int32_t padRight, bool loadWeight);
 };
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
@@ -305,6 +312,7 @@ Conv2dSmallKernelFmPartload<FmapType, weightType, biasType, out0Type, out1Type, 
 
         // ProcessCinBlocks handles the CinL1 chunk loop + KL0 inner loop internally.
         // loadWeight = false: weight already fully loaded, skip per-chunk LoadWeightL1Block.
+        printf("fm partload ProcessCinBlocks mOff=%d\n", mOff);
         this->ProcessCinBlocks(cl0, mp, bl1Full, kL0, kL0Iters, kernelHxW, curHi, padTop, padBottom, hiLoadOff,
                                this->orgWin_, 0, curM, mOff, 0, 0, 0, false);
 
@@ -314,4 +322,52 @@ Conv2dSmallKernelFmPartload<FmapType, weightType, biasType, out0Type, out1Type, 
     }
 }
 
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
+          bool isNHWCin, bool isNHWCout, bool IsHwMode>
+__aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasType, out0Type, out1Type, isNHWCin, isNHWCout,
+                             IsHwMode>::ProcessCinBlocks(LocalTensor<L0cT>& cl0, MmadParams& mp,
+                                                         LocalTensor<weightType>& bl1Full, uint32_t kL0,
+                                                         uint32_t kL0Iters, uint32_t kernelHxW, uint32_t curHi,
+                                                         uint32_t padTop, uint32_t padBottom, uint32_t hiLoadOff,
+                                                         uint32_t curWi, uint32_t wiLoadOff, uint32_t curM,
+                                                         uint32_t setupMOff, uint32_t setupWoOff, int32_t padLeft,
+                                                         int32_t padRight, bool loadWeight)
+{
+    SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
+    SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
+    for (uint32_t kl1 = 0; kl1 < this->cinL1Blocks_; kl1++) {
+        uint32_t cinOff;
+        uint32_t curCin;
+        uint32_t curCinOri;
+        uint32_t kOff;
+        uint32_t curKL1;
+        uint32_t kl1Buf;
+        event_t kl1Ev;
+        this->PrepareCinBlock(kl1, kernelHxW, cinOff, curCin, curCinOri, kOff, curKL1, kl1Buf, kl1Ev);
+
+        WaitFlag<HardEvent::MTE1_MTE2>(kl1Ev);
+
+        this->LoadFmapL1Chunk(kl1Buf, curHi, hiLoadOff, padTop, padBottom, curWi, wiLoadOff, cinOff, curCinOri);
+        if (loadWeight) {
+            this->LoadWeightL1Block(kOff, curKL1);
+        }
+
+        SetFlag<HardEvent::MTE2_MTE1>(kl1Ev);
+        WaitFlag<HardEvent::MTE2_MTE1>(kl1Ev);
+
+        this->SetupLoad3DForChunk(curHi, setupMOff, curM, padTop, padBottom, setupWoOff, padLeft, padRight, curWi);
+
+        uint32_t al1ElemCount = curHi * curWi * curCin;
+        uint32_t al1BufOff = kl1Buf * this->al1BufBytes_;
+        LocalTensor<FmapType> al1(TPosition::A1, al1BufOff, al1ElemCount);
+
+        this->RunKL0Loop(al1, bl1Full, cl0, mp, kOff, curKL1, kl1, kL0, kL0Iters);
+
+        SetFlag<HardEvent::MTE1_MTE2>(kl1Ev);
+    }
+
+
+    WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
+    WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
+}
 #endif // CONV2D_SMALL_KERNEL_FM_PARTLOAD_H
