@@ -109,11 +109,6 @@ static ge::graphStatus ValidateInputDtypes(gert::TilingContext* context, const c
         return ge::GRAPH_FAILED;
     }
 
-    auto varFormat = inputDesc->GetFormat().GetStorageFormat();
-    OP_CHECK_IF(varFormat != ge::FORMAT_ND && varFormat != ge::FORMAT_NCHW && varFormat != ge::FORMAT_NHWC,
-                OP_LOGE(opName, "var format must be ND/NCHW/NHWC, got %d", static_cast<int32_t>(varFormat)),
-                return ge::GRAPH_FAILED);
-
     for (size_t i = 1; i < NUM_INPUTS; i++) {
         auto desc = context->GetInputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, desc);
