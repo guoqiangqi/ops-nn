@@ -1528,11 +1528,11 @@ __aicore__ inline void L0C2L1(LocalTensor<T> dst, LocalTensor<T2> src, int m, in
     //
     // dstStride keeps the copy_matrix convention: alignedM * C0 ELEMENTS of the
     // DESTINATION dtype -- *16 for a b16 destination (C0 = 16), *32 for a b8 one.
-    // Spelled as 32/sizeof(T) rather than the literal 16 it used to be: for the
-    // only dtype this branch can reach (T = half) the value is bit-identical, and
-    // it stops the constant from being silently wrong if the branch is ever
-    // widened. That the unit is elements and not C0 blocks was MEASURED in the
-    // 5102 CPU simulation -- see the note on L0C2L1_VREQ8 below.
+    // Spelled as 32/sizeof(T) rather than the literal 16 it used to be: for a b16
+    // destination the two agree bit for bit, and the general form stops the
+    // constant from being silently wrong for a b8 destination. That the unit is
+    // elements and not C0 blocks was MEASURED in the 5102 CPU simulation -- see
+    // the note on L0C2L1_VREQ8 below.
     //
     // The fp32 L0C -> fp32 L1 case is deliberately NOT routed here. The a5 branch
     // above passes channelSplit = true (the 13th operand) to split the 16-wide C0
@@ -1540,8 +1540,10 @@ __aicore__ inline void L0C2L1(LocalTensor<T> dst, LocalTensor<T2> src, int m, in
     // cannot express that: FixpipeL0cToL1 hardcodes that operand to false and
     // dav_m510/kernel_operator_fixpipe_impl.h:255 asserts isChannelSplit == false
     // for L0C -> L1. Silently dropping it would write the wrong layout, so asking
-    // for it is a compile error instead. fused_conv2d only instantiates
-    // T = half, T2 = float.
+    // for it is a compile error instead. NOTE that fused_conv2d itself no longer
+    // instantiates this wrapper at all: its L0C -> L1 hop is the requantising
+    // L0C2L1_VREQ8 below (int32 L0C -> int8 L1). L0C2L1 is kept as the vendored
+    // scalar twin, so the branch above must stay general.
     QuantMode_t q;
     if constexpr(std::is_same<T, half>::value && std::is_same<T2, float>::value){
         q = F322F16;

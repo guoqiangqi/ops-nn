@@ -113,7 +113,17 @@ static_assert(sizeof(K::FmT) == 1 && sizeof(K::WtT) == 1 && sizeof(K::OutT) == 1
 static_assert(sizeof(K::AccT) == 4 && sizeof(K::BiasT) == 4, "expected int32 accumulator and bias");
 static_assert(sizeof(K::ScaleT) == 8, "expected uint64 requant table entries");
 
+// CORE COUNT, PINNED. MC62CM12AA (5102) has 8 fused cores. The host tiling
+// never hard-codes that -- it reads it from the platform via GetCoreNumAic()
+// -- but this UT cannot ask the platform, so it pins the value here and then
+// ASSERTS it (static_assert below, and ASSERT_EQ(td->blockDim, 8U) in the
+// tripwire block). The point is not to prevent the operator from ever running
+// on a different core count; it is to make that a LOUD change. Silently
+// launching on a different blockDim would change the chunk->core mapping under
+// a test whose whole coverage argument (24 = 3 * 8, no core idle, no chunk
+// computed twice) is stated in terms of this number.
 constexpr uint32_t BLOCK_DIM = 8;
+static_assert(BLOCK_DIM == 8, "5102 has 8 fused cores; this UT is written for blockDim == 8");
 constexpr int NCHUNK = K::NCHUNK; // 24
 
 // The kernel calls SetSysWorkspace(workspace) and returns IMMEDIATELY if it is
@@ -231,10 +241,24 @@ protected:
 // that also executes this kernel body, on the vector side, where the cube-only
 // on-chip buffers this kernel allocates unconditionally (TPosition::CO1 for the
 // two int32 L0C tiles, A2/B2, and the C2 bias table) do not exist. MEASURED:
-// with MIX_AIC_1_1 the run spawns 16 processes for blockDim = 8 and dies with
-// SIGSEGV followed by std::bad_alloc. The giveaway in that log is two DIFFERENT
-// pids both labelled CORE_1 -- the AIC/AIV pair for block 1. The same binary
-// under AIC_MODE matches the golden 516,096 / 516,096.
+// building this exact file with MIX_AIC_1_1 substituted below and rerunning
+// build.sh -u --opkernel --ops=fused_conv2d --soc=mc62 produced:
+//
+//     [ERROR][CORE_4][pid 529988] error happened!
+//     SIGSEGV Signal (Invalid memory reference) catched, backtrace info:
+//     terminate called after throwing an instance of std::bad_alloc
+//     out_elems=516096 nonzero=510123 golden_nonzero=508099
+//     unwritten=129024 mismatches=129024              -> FAILED
+//
+// Two giveaways there. First, two DIFFERENT pids carry the SAME core label
+// (CORE_4 is both pid 529988 and pid 529989) -- the AIC/AIV pair for block 4.
+// Second, the damage is not confined to the processes that crashed: the blocks
+// that died wrote nothing, so 129,024 outputs -- exactly chunks 12..23, the
+// second half of the image -- still held the sentinel. The same file under
+// AIC_MODE matches the golden 516,096 / 516,096.
+//
+// That run doubles as a live negative control for assertion (a) below: a run in
+// which part of the kernel genuinely wrote nothing, and the sentinel caught it.
 //
 // This operator is KERNEL_TYPE_AIC_ONLY by design and no vector work may be
 // added to it, so AIC_MODE is not a workaround; it is the correct mode.
@@ -337,11 +361,17 @@ TEST_F(FusedConv2DKernelTest, fused_conv2d_5102_int8_numeric)
     // kernel were broken. Today 24 = 3 * 8 exactly, so no core is idle either.
     ASSERT_EQ(td->chunkTotal, static_cast<uint32_t>(NCHUNK));
     ASSERT_EQ(td->chunksPerCore, 3U);
+    // blockDim is pinned to the part's 8 fused cores (see BLOCK_DIM above).
+    // Asserted against the literal 8 AND against the value the kernel is
+    // actually launched with, so the number recorded in the tiling blob and the
+    // number ICPU_RUN_KF forks on cannot drift apart unnoticed.
+    ASSERT_EQ(td->blockDim, 8U) << "the operator must run on the 5102's 8 fused cores";
+    ASSERT_EQ(td->blockDim, BLOCK_DIM) << "tiling blob blockDim disagrees with the launch blockDim";
     ASSERT_GE(td->chunksPerCore * BLOCK_DIM, static_cast<uint32_t>(NCHUNK))
         << "chunksPerCore * blockDim does not cover chunkTotal -- the written-element check "
            "below would then be a tiling bug, not a kernel bug";
 
-    AscendC::SetKernelMode(KernelMode::MIX_AIC_1_1);
+    AscendC::SetKernelMode(KernelMode::AIC_MODE);
     ICPU_RUN_KF(fused_conv2d, BLOCK_DIM, xBuf, w1Buf, b1Buf, s1Buf, w2Buf, b2Buf, s2Buf, yBuf, wsBuf, tilingBuf);
 
     // ---- compare -----------------------------------------------------------
