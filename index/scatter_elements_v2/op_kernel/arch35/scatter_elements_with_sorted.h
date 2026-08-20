@@ -33,7 +33,7 @@
 #include "simt_api/asc_simt.h"
 #include "simt_api/asc_fp16.h"
 #include "simt_api/asc_bf16.h"
-#include "sort_lib/sort_lib.h"
+#include "sort_lib/arch35/sort_lib.h"
 
 namespace ScatterElements {
 

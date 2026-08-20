@@ -26,7 +26,8 @@
 #include "util/math_util.h"
 
 // SortLib host 公开 API（SortTilingCompute / SortParams / SortTilingResult）
-#include "sort_lib_tiling.h"
+// 公共 SortLib 库（index/sort_lib/）：相对路径从 op_host/arch35/ 上溯至 index/ 再入 sort_lib/op_host/arch35/
+#include "../../../sort_lib/op_host/arch35/sort_lib_tiling.h"
 
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;

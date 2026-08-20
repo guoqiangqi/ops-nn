@@ -501,6 +501,14 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
                     static_cast<uint64_t>(ubSize_ - STATIC_UB_ESTIMATE),
                     static_cast<uint32_t>(keySize_),
                     4U, countMode_ == 0, keyDtype_);
+                if (sortR_.errCode != SortLib::SORT_TILING_OK) {
+                    // UB 不足以承载最小排序内核（公共 SortLib 报错而非旧副本硬编码兜底）：
+                    // 回退方案A，保持原 A 轴切核（1xxxxxx 前缀），避免无效核数/workspace。
+                    useIndexNumSplit_ = false;
+                    sortR_ = SortLib::SortTilingResult{};
+                }
+            }
+            if (useIndexNumSplit_) {
                 multiSortWsBytes_ = sortR_.workspaceBytes;
                 // 按索引总数切核：复用 A 轴切核字段承载 index-count 分核（设计文档 §2.4.2.3）
                 indicesNormBlockData_ = normBlockDataNew;
