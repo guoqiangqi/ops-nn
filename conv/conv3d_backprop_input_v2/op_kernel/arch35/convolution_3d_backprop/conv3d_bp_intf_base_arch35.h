@@ -36,7 +36,7 @@ struct ConvBpIntf {
     using Dst1T = typename Config::Dst1T;
     using L0cT = typename Config::L0cT;
     using BiasT = typename Config::BiasT;
-    using ScaleT = typename Config::ScaleT;
+    using ScaleT0 = typename Config::ScaleT0;
     using Scale1T = typename Config::Scale1T;
     using IndexT = typename AscendC::Conditional<AscendC::IsSameType<SrcBT, float>::value, uint32_t, uint16_t>::type;
     using ContextData = typename Ext::ContextData;
@@ -90,7 +90,7 @@ public:
         }
     }
 
-    __aicore__ inline void SetScale(const GlobalTensor<ScaleT>& scale)
+    __aicore__ inline void SetScale(const GlobalTensor<ScaleT0>& scale)
     {
         using Local = typename Ext::SetScale;
         if constexpr (CHECK_FUN(Local, Convolution3DBackpropFunc, this, scale)) {
@@ -236,9 +236,9 @@ public:
         }
         if ASCEND_IS_AIC_SCALAR {
             if constexpr (Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-                if (ctx.tiling_->quantMode ==
+                if (ctx.tiling_->quantMode0 ==
                     static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-                    ctx.scaleL1Que_.FreeTensor(ctx.scaleL1Buf_);
+                    ctx.scale0L1Que_.FreeTensor(ctx.scale0L1Buf_);
                 }
             }
             using Intf1 = Convolution3DBackprop::Output1Intf<ConvBpIntf<Config_, Impl>>;
