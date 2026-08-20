@@ -21,31 +21,6 @@
 #include "../../conv3d_backprop_input_v2_arch35_tiling_key.h"
 #include "../../../inc/macro.h"
 
-namespace Convolution3DBackpropFunc {
-constexpr event_t EVENT_ID_L1_A1_PING = static_cast<event_t>(0);
-constexpr event_t EVENT_ID_L1_A1_PONG = static_cast<event_t>(1);
-constexpr event_t EVENT_ID_L1_B1_PING = static_cast<event_t>(2);
-constexpr event_t EVENT_ID_L1_B1_PONG = static_cast<event_t>(3);
-
-template <class Intf>
-__aicore__ inline LocalTensor<typename Intf::SrcAT> GetA1TbufByFlag(Intf* self, bool flag)
-{
-    return flag ? self->ctx.a1Ping_.template Get<typename Intf::SrcAT>() :
-                  self->ctx.a1Pong_.template Get<typename Intf::SrcAT>();
-}
-
-__aicore__ inline event_t GetA1EventIdByFlag(bool flag) { return flag ? EVENT_ID_L1_A1_PING : EVENT_ID_L1_A1_PONG; }
-
-__aicore__ inline event_t GetB1EventIdByFlag(bool flag) { return flag ? EVENT_ID_L1_B1_PING : EVENT_ID_L1_B1_PONG; }
-
-template <class Intf>
-__aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1TbufByFlag(Intf* self, bool flag)
-{
-    return flag ? self->ctx.b1Ping_.template Get<typename Intf::SrcBT>() :
-                  self->ctx.b1Pong_.template Get<typename Intf::SrcBT>();
-}
-} // namespace Convolution3DBackpropFunc
-
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || __DAV_35_FAMILY__
 #include "impl/conv_bp_input_sub_func.h"
 #endif
