@@ -314,19 +314,21 @@ __aicore__ inline void FusedConv2DKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         // makes this NZ tile readable as a flat NC1HWC0 image by conv2's
         // img2col. static_assert'ed in the geometry header.
         //
-        // DEVICE-COMPILE GAP (CANN 9.2.0). This L0C -> L1 hop runs correctly in
-        // the 5102 CPU simulation, but ccec REJECTS the parameterised
-        // copy_matrix_cc_to_cbuf builtin for --cce-aicore-arch=dav-510r2 (every
-        // dtype pair, every arity; the identical call compiles for
-        // dav-c310-cube). The part HAS this fixpipe, so this is a toolchain /
-        // call-shape gap, not missing silicon, and the verification target here
-        // is the CPU simulation. The proven workaround, if a device build is
-        // ever needed before CANN fixes it, is the two-hop detour
-        //     L0C --fixpipe VREQ8--> int8 in UB --DataCopy--> int8 in L1
-        // (both copy_matrix_cc_to_ub and copy_ubuf_to_cbuf compile on
-        // dav-510r2). It is deliberately NOT implemented here: it costs a UB
-        // round trip and a vector-position buffer in a KERNEL_TYPE_AIC_ONLY
-        // operator.
+        // NOTE ON CANN 9.2.0. As shipped, ccec rejects this hop for
+        // --cce-aicore-arch=dav-510r2 with "does not support the given target
+        // feature". That is NOT a hardware limit and NOT a reason to route
+        // around it: the two architectures simply take different arities for the
+        // copy_matrix_cc_to_cbuf builtin -- 23 operands on dav-510r2, 25 on
+        // dav-c310-cube -- and CANN's own dav_m510/kernel_operator_fixpipe_impl.h
+        // emits the 25-operand (3510) form. Measured, with the sibling
+        // copy_matrix_cc_to_gm as the control: at 25 operands cc_to_cbuf is
+        // rejected on dav-510r2 and accepted on dav-c310-cube, at 23 it is the
+        // exact mirror, while cc_to_gm takes 25 on both. The 23-operand form
+        // emits real instructions on 5102 (two more than an empty kernel).
+        // The fix is to drop two operands in that CANN header, not to change
+        // anything here; it is written up separately as a CANN issue. Until that
+        // lands upstream, a device build of this operator needs the patched
+        // header, and the verification target is the CPU simulation.
         midFree.wait();
         fixReady.set();
         fixReady.wait();
