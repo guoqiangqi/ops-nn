@@ -35,7 +35,14 @@ rm -rf /root/ascend/log
 declare -a ops
 ops=("fatrelu_mul")
 
-
+non_skip_count=$(grep -vE '(\.md$|^tests/)' "${WORKSPACE}/pr_filelist.txt" | grep -cv '^$')
+if [ "${non_skip_count}" -eq 0 ]; then
+    echo "pr_filelist.txt only contains .md or tests/ files, skip build"
+    mkdir -p build_out
+    touch build_out/skip_build.run
+    touch single.tar.gz
+    exit 0
+fi
 # ==============================
 # 下载 single.tar.gz
 # ==============================
