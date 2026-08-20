@@ -37,10 +37,7 @@
 
 namespace ScatterElements {
 
-// 与 scatter_elements.h 保持一致的归约枚举（本文件独立定义，避免依赖 include 顺序）
-constexpr uint32_t REDU_NONE = 0;
-constexpr uint32_t REDU_ADD = 1;
-constexpr uint32_t REDU_MUL = 2;
+// REDU_NONE/REDU_ADD/REDU_MUL 已在 scatter_elements.h 定义（apt.cpp 总是先包含它）
 // WithSorted 专用：最后写者赢归约（reduction=none 实验用，非 scatter_elements.h 的枚举值）
 constexpr uint32_t REDU_LAST = 3;
 
