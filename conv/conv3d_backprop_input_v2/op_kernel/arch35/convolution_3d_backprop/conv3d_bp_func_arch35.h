@@ -417,10 +417,10 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
     bool a1DoubleBuf = self->ctx.tiling_->al1Pbuffer > 1;
     bool b1DoubleBuf = self->ctx.tiling_->bl1Pbuffer > 1;
 
-    constexpr uint32_t halfL1Size = TOTAL_L1_SIZE / 2;
     uint32_t aAligned = AlignUp(aMatrixByteSize, 32);
     uint32_t bAligned = AlignUp(bMatrixByteSize, 32);
-    self->ctx.pipe_.InitBuffer(self->ctx.l1TBuf_, TOTAL_L1_SIZE);
+    uint32_t totalL1Need = aAligned * self->ctx.tiling_->al1Pbuffer + bAligned * self->ctx.tiling_->bl1Pbuffer;
+    self->ctx.pipe_.InitBuffer(self->ctx.l1TBuf_, totalL1Need);
 
     uint32_t curOffset = 0;
     if (b1DoubleBuf && !a1DoubleBuf) {
@@ -437,12 +437,15 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         curOffset += bAligned;
     }
 
-    uint32_t pongBase = (a1DoubleBuf || b1DoubleBuf) ? ((curOffset > halfL1Size) ? curOffset : halfL1Size) : curOffset;
-
     if (b1DoubleBuf) {
-        uint32_t bPongOffset = pongBase + (a1DoubleBuf ? aAligned : 0);
         self->ctx.b1Pong_ = self->ctx.l1TBuf_
-                                .template Get<typename Intf::SrcBT>()[DivDtypeByte<typename Intf::SrcBT>(bPongOffset)];
+                                .template Get<typename Intf::SrcBT>()[DivDtypeByte<typename Intf::SrcBT>(curOffset)];
+        curOffset += bAligned;
+    }
+    if (a1DoubleBuf) {
+        self->ctx.a1Pong_ = self->ctx.l1TBuf_
+                                .template Get<typename Intf::SrcAT>()[DivDtypeByte<typename Intf::SrcAT>(curOffset)];
+        curOffset += aAligned;
     }
 
     if ASCEND_IS_AIC_SCALAR {
@@ -450,11 +453,6 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
             InitBiasTque(self, curOffset);
         }
         InitScaleTque(self, curOffset);
-
-        if (a1DoubleBuf) {
-            self->ctx.a1Pong_ = self->ctx.l1TBuf_
-                                    .template Get<typename Intf::SrcAT>()[DivDtypeByte<typename Intf::SrcAT>(pongBase)];
-        }
 
         self->ctx.a1PingPongFlag_ = true;
         self->ctx.b1PingPongFlag_ = true;
