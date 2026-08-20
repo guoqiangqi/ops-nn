@@ -289,6 +289,25 @@ TEST_F(AvgPool3DGradTiling, base_mixed_rank_out_inconsistent)
                           ge::GRAPH_FAILED);
 }
 
+TEST_F(AvgPool3DGradTiling, base_5d_merged_ndhwc_out)
+{
+    // aclnn merges N*C into the trailing channel for 5D inputs, so the op output may be
+    // declared as [1, D, H, W, N*C] while orig_input_shape keeps [N,C,D,H,W].
+    gert::StorageShape gradsShape = {{1, 1, 5, 1, 3321}, {1, 1, 5, 1, 3321}};
+    gert::StorageShape outputShape = {{1, 1, 17, 1, 3321}, {1, 1, 17, 1, 3321}};
+    RunMixedRankBaseCheck({3321, 1, 1, 17, 1}, gradsShape, outputShape, {1, 4, 1}, {1, 4, 1}, {0, 0, 2, 2, 0, 0},
+                          true, "NDHWC", ge::GRAPH_SUCCESS);
+}
+
+TEST_F(AvgPool3DGradTiling, base_5d_merged_out_h_mismatch)
+{
+    // Merged representation with a wrong H dimension is still rejected.
+    gert::StorageShape gradsShape = {{1, 1, 5, 1, 3321}, {1, 1, 5, 1, 3321}};
+    gert::StorageShape outputShape = {{1, 1, 9, 1, 3321}, {1, 1, 9, 1, 3321}};
+    RunMixedRankBaseCheck({3321, 1, 1, 17, 1}, gradsShape, outputShape, {1, 4, 1}, {1, 4, 1}, {0, 0, 2, 2, 0, 0},
+                          true, "NDHWC", ge::GRAPH_FAILED);
+}
+
 // ============================ SIMT ============================
 
 TEST_F(AvgPool3DGradTiling, simt_ndhwc_fp32)

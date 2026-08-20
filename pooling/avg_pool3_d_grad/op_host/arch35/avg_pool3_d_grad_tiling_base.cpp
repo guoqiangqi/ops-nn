@@ -218,6 +218,26 @@ static bool OutShapeMatches(const int32_t* shapeValue, const AvgPool3DCommon& or
             shapeValue[origDims.nDim] == outShape.GetDim(outDims.nDim));
 }
 
+// The aclnn layer merges N and C into a single trailing channel for 5D inputs, so the
+// output may be declared as [1, ..., N*C] instead of the separate [N,C,...] size list.
+// Accept that merged representation when it aligns with the grads' leading dim (physical
+// batch) and D/H/W still match.
+static bool OutShapeMergedMatches(const int32_t* shapeValue, const AvgPool3DCommon& origDims, const bool is5d,
+                                  const gert::Shape& outShape, const AvgPool3DCommon& outDims,
+                                  const gert::Shape& gradShape)
+{
+    if (!is5d || outShape.GetDimNum() != NCDHW_DIMS_) {
+        return false;
+    }
+    const int64_t outN = outShape.GetDim(outDims.nDim);
+    const int64_t outC = outShape.GetDim(outDims.cDim);
+    return outN == gradShape.GetDim(0) &&
+           outC * outN == static_cast<int64_t>(shapeValue[origDims.nDim]) * shapeValue[origDims.cDim] &&
+           shapeValue[origDims.dDim] == outShape.GetDim(outDims.dDim) &&
+           shapeValue[origDims.hDim] == outShape.GetDim(outDims.hDim) &&
+           shapeValue[origDims.wDim] == outShape.GetDim(outDims.wDim);
+}
+
 // orig_input_shape is a channel-first size list (4D [C,D,H,W], 5D [N,C,D,H,W]), i.e. its
 // D/H/W are the trailing three entries. The kernel front-end feeds native data_format-ordered
 // lists for 5D NDHWC ([N,D,H,W,C]), so decide by comparing orig against the grads' NDHWC
@@ -248,8 +268,9 @@ static void SetBatchChannelInfo(const ge::Format format, const bool is5d, const 
         inputData.batches = is5d ? shapeValue[origDims.nDim] * shapeValue[origDims.cDim] : shapeValue[origDims.cDim];
         inputData.channels = ONE;
     } else {
-        // NDHWC: N comes from the size list, C from the grads' trailing channel element.
-        inputData.batches = is5d ? shapeValue[origDims.nDim] : ONE;
+        // NDHWC: physical leading dim comes from the grads (N*C may be merged into the
+        // trailing channel for 5D inputs), C from the grads' trailing channel element.
+        inputData.batches = is5d ? gradShape.GetDim(0) : ONE;
         inputData.channels = gradShape.GetDim(gradShape.GetDimNum() - 1);
     }
 }
@@ -275,20 +296,24 @@ ge::graphStatus AvgPool3DGradTilingBase::SetInputParams()
     AvgPool3DCommon gradDims;
     SetGradDims(inputData.inputFormat, gradShape.GetDimNum(), gradDims);
 
-    // The output may be declared either as a channel-first size list or in the runtime
-    // layout; accept whichever mapping reproduces orig_input_shape.
+    // The output may be declared either as a channel-first size list, in the runtime
+    // layout, or with N*C merged into a single trailing channel; accept whichever mapping
+    // reproduces orig_input_shape.
     AvgPool3DCommon outDimsCf;
     SetSizeListDims(static_cast<int32_t>(outShape.GetDimNum()), outDimsCf);
     AvgPool3DCommon outDimsFmt;
     SetGradDims(inputData.inputFormat, outShape.GetDimNum(), outDimsFmt);
     AvgPool3DCommon outDims = outDimsCf;
-    if (!OutShapeMatches(shapeValue, origDims, is5d, outShape, outDimsCf)) {
-        if (!OutShapeMatches(shapeValue, origDims, is5d, outShape, outDimsFmt)) {
-            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "orig_input_shape and output",
-                                                   "shape mismatch",
-                                                   "orig_input_shape should be the same as output shape");
-            return ge::GRAPH_FAILED;
-        }
+    if (OutShapeMatches(shapeValue, origDims, is5d, outShape, outDimsCf)) {
+        outDims = outDimsCf;
+    } else if (OutShapeMatches(shapeValue, origDims, is5d, outShape, outDimsFmt)) {
+        outDims = outDimsFmt;
+    } else if (!OutShapeMergedMatches(shapeValue, origDims, is5d, outShape, outDimsFmt, gradShape)) {
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "orig_input_shape and output",
+                                               "shape mismatch",
+                                               "orig_input_shape should be the same as output shape");
+        return ge::GRAPH_FAILED;
+    } else {
         outDims = outDimsFmt;
     }
 
