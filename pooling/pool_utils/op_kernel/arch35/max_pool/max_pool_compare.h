@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file pool_kernel_common.h
- * \brief Common kernel utilities for pooling operators: SetNegInfReg, SToVSync, CycleUpdate
+ * \file max_pool_compare.h
+ * \brief Common comparison and update functions for max pooling operators
  */
-#ifndef POOL_KERNEL_COMMON_H_
-#define POOL_KERNEL_COMMON_H_
+#ifndef MAX_POOL_COMPARE_H_
+#define MAX_POOL_COMPARE_H_
 
 #include "kernel_operator.h"
 #include "simt_api/asc_simt.h"
@@ -22,29 +22,15 @@ namespace PoolCommon {
 
 using namespace AscendC;
 
-template <typename T>
-__aicore__ inline void SetNegInfReg(MicroAPI::RegTensor<T>& negInfReg)
-{
-    constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000;
-    constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;
-    constexpr uint16_t BFLOAT16_NEG_INF = 0xFF80;
-    using computeType = std::conditional_t<std::is_same<T, float>::value, uint32_t, uint16_t>;
-    if constexpr (std::is_same<T, float>::value) {
-        AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT32_NEG_INF));
-    } else if constexpr (std::is_same<T, half>::value) {
-        AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT16_NEG_INF));
-    } else {
-        AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (BFLOAT16_NEG_INF));
-    }
-}
-
-__aicore__ inline void SToVSync()
-{
-    event_t eventIDSToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-    SetFlag<HardEvent::S_V>(eventIDSToV);
-    WaitFlag<HardEvent::S_V>(eventIDSToV);
-}
-
+/*!
+ * \brief Update max value and index if val is greater or NaN
+ * \tparam VALUE_T Value type
+ * \tparam PROCESS_T Index offset type
+ * \param val Current value being compared
+ * \param idxOffset Index offset corresponding to val
+ * \param maxVal Pointer to running maximum (updated in place)
+ * \param maxIdx Pointer to running argmax index (updated in place)
+ */
 template <typename VALUE_T, typename PROCESS_T>
 __simt_callee__ __aicore__ inline void CycleUpdate(VALUE_T val, PROCESS_T idxOffset, VALUE_T* maxVal, PROCESS_T* maxIdx)
 {
@@ -54,6 +40,10 @@ __simt_callee__ __aicore__ inline void CycleUpdate(VALUE_T val, PROCESS_T idxOff
     }
 }
 
+/*!
+ * \brief CycleUpdate variant with explicit NaN propagation control
+ * \tparam NANPROP_T 1 = NaN propagates (using <= negation), 0 = strict greater-than
+ */
 template <typename VALUE_T, typename TYPE_T, const uint32_t NANPROP_T>
 __simt_callee__ __aicore__ inline void CycleUpdateNanProp(VALUE_T val, TYPE_T idxOffset, VALUE_T* maxVal,
                                                           TYPE_T* maxIdx)
@@ -73,4 +63,4 @@ __simt_callee__ __aicore__ inline void CycleUpdateNanProp(VALUE_T val, TYPE_T id
 
 } // namespace PoolCommon
 
-#endif // POOL_KERNEL_COMMON_H_
+#endif // MAX_POOL_COMPARE_H_

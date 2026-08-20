@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -9,12 +9,11 @@
  */
 
 /*!
- * \file pool_padding_common.h
+ * \file pool_padding.h
  * \brief Common padding functions for pool operators
  */
-
-#ifndef POOL_PADDING_COMMON_H_
-#define POOL_PADDING_COMMON_H_
+#ifndef POOL_PADDING_H_
+#define POOL_PADDING_H_
 
 #include "kernel_operator.h"
 
@@ -22,6 +21,9 @@ namespace PoolCommon {
 
 using namespace AscendC;
 
+/*!
+ * \brief Padding layout parameters
+ */
 struct PaddingParams {
     int64_t padLength;
     int64_t dataLength;
@@ -29,6 +31,15 @@ struct PaddingParams {
     int64_t stride;
 };
 
+/*!
+ * \brief Fill padding area with minValue then copy data into padded buffer
+ * \tparam T Element type
+ * \param srcUb Source UB tensor
+ * \param dstUb Destination UB tensor (must hold padded size)
+ * \param params Padding layout
+ * \param minValue Fill value for padding region
+ * \param totalLength Total element count after padding
+ */
 template <typename T>
 __aicore__ inline void PaddingCommon(LocalTensor<T>& srcUb, LocalTensor<T>& dstUb, const PaddingParams& params,
                                      T minValue, int64_t totalLength)
@@ -44,6 +55,9 @@ __aicore__ inline void PaddingCommon(LocalTensor<T>& srcUb, LocalTensor<T>& dstU
     }
 }
 
+/*!
+ * \brief PaddingCommon variant with explicit DataCopyParams
+ */
 template <typename T>
 __aicore__ inline void PaddingCommonWithParams(LocalTensor<T>& srcUb, LocalTensor<T>& dstUb,
                                                const PaddingParams& params, T minValue, int64_t totalLength,
@@ -61,4 +75,4 @@ __aicore__ inline void PaddingCommonWithParams(LocalTensor<T>& srcUb, LocalTenso
 
 } // namespace PoolCommon
 
-#endif // POOL_PADDING_COMMON_H_
+#endif // POOL_PADDING_H_

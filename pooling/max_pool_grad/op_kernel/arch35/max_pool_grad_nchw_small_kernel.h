@@ -24,7 +24,7 @@
 namespace MaxPoolGradNCHWSmallKernelNameSpace {
 using namespace AscendC;
 using ::DuplicateNegInfRegVF;
-using ::GenGatterIndex3DVF;
+using ::GenerateGatherIndex3DVF;
 using MaxPoolGradNCHWNameSpace::ConvertIndexInt32FastDiv;
 using MaxPoolGradNCHWNameSpace::ConvertIndexInt32FastDivVF;
 using MaxPoolGradNCHWNameSpace::ConvertIndexNcInt32FastDivVF;
@@ -525,7 +525,7 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>::Mul
         MicroAPI::RegTensor<int32_t> maxIndexConvertReg;
         MicroAPI::UnalignReg u1;
         __local_mem__ int32_t* argmaxAddrLocal = argmaxAddr;
-        GenGatterIndex2D<int32_t>(indexReg, static_cast<int32_t>(rate2D), static_cast<int32_t>(wOutputActual),
+        GenerateGatherIndex2D<int32_t>(indexReg, static_cast<int32_t>(rate2D), static_cast<int32_t>(wOutputActual),
                                   static_cast<int32_t>(wStride));
         for (uint16_t nc = 0; nc < static_cast<uint16_t>(highAxisActual); nc++) {
             int32_t ncInputOffset = nc * hInputActualPad * wInputActualAlignedPad;
@@ -563,7 +563,7 @@ __simd_vf__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>::Pr
     MicroAPI::RegTensor<int32_t> maxIndexConvertReg;
     MicroAPI::UnalignReg u1;
 
-    GenGatterIndex3DVF<int32_t>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
+    GenerateGatherIndex3DVF<int32_t>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
 
     ProcessW((__local_mem__ TYPE_ORIG_X*)computeAddr, hOffset, wInputActualAlignedPad, indexReg, hKernel, wKernel,
              repeatsElem, maxIndexReg, hDilation, wDilation);

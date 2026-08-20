@@ -21,7 +21,7 @@
 #endif
 #include "op_kernel/platform_util.h"
 #include "op_kernel/math_util.h"
-#include "pool_2d_gather_scatter_common.h"
+#include "pool_utils/arch35/index/pool_gather_scatter_2d.h"
 
 namespace MaxPoolV3 {
 using namespace AscendC;

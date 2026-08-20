@@ -19,7 +19,7 @@
 #include "../inc/kernel_utils.h"
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "pool_divisor_common.h"
+#include "pool_utils/arch35/avg_pool/avg_pool_divisor.h"
 
 namespace Pool3D {
 using namespace AscendC;

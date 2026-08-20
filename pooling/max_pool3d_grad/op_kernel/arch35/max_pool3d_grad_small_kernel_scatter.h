@@ -19,8 +19,10 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
-#include "pool_grad_scatter_common.h"
-#include "pool_kernel_common.h"
+#include "pool_utils/arch35/index/pool_grad_scatter_index.h"
+#include "pool_utils/arch35/max_pool/max_pool_compare.h"
+#include "pool_utils/arch35/max_pool/max_pool_value.h"
+#include "pool_utils/arch35/data_move/pool_sync.h"
 
 using namespace AscendC;
 using PoolCommon::FilterMask3D;

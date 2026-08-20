@@ -19,7 +19,9 @@
 #include "../inc/kernel_utils.h"
 #include "../inc/platform.h"
 #include "max_pool3d_grad_struct.h"
-#include "pool_kernel_common.h"
+#include "pool_utils/arch35/max_pool/max_pool_compare.h"
+#include "pool_utils/arch35/max_pool/max_pool_value.h"
+#include "pool_utils/arch35/data_move/pool_sync.h"
 
 #include "simt_api/asc_simt.h"
 #ifdef __CCE_KT_TEST__

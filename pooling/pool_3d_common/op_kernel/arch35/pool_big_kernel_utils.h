@@ -12,9 +12,11 @@
 #define POOL_BIG_KERNEL_UTILS_H_
 
 #include "kernel_operator.h"
+#include "pool_utils/arch35/max_pool/max_pool_value.h"
 
 namespace PoolBigKernelUtils {
 using namespace AscendC;
+using PoolCommon::DuplicateNegInfReg;
 
 constexpr int32_t FOUR = 4;
 
@@ -118,23 +120,6 @@ __aicore__ inline void CalcRealIndex(MicroAPI::RegTensor<T>& resIndex, MicroAPI:
         MicroAPI::Mul(wLen, wLen, v0, pregOneIndex);
         MicroAPI::Sub(v0, indexCast, wLen, pregOneIndex);
         MicroAPI::Add(resIndex, resIndex, v0, pregOneIndex);
-    }
-}
-
-template <typename T>
-__aicore__ inline void DuplicateNegInfReg(MicroAPI::RegTensor<T>& negInfReg)
-{
-    constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000;
-    constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;
-    constexpr uint16_t BFLOAT16_NEG_INF = 0xFF80;
-    using computeType = std::conditional_t<std::is_same<T, float>::value, uint32_t, uint16_t>;
-
-    if constexpr (std::is_same<T, float>::value) {
-        MicroAPI::Duplicate((MicroAPI::RegTensor<computeType>&)negInfReg, FLOAT32_NEG_INF);
-    } else if constexpr (std::is_same<T, half>::value) {
-        MicroAPI::Duplicate((MicroAPI::RegTensor<computeType>&)negInfReg, FLOAT16_NEG_INF);
-    } else {
-        MicroAPI::Duplicate((MicroAPI::RegTensor<computeType>&)negInfReg, BFLOAT16_NEG_INF);
     }
 }
 

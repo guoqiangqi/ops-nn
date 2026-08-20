@@ -21,7 +21,7 @@
 #include "../inc/platform.h"
 #include "max_pool3d_grad_with_argmax_struct.h"
 #include "../pool_3d_common/arch35/pool_3d_common.h"
-#include "pool_grad_scatter_common.h"
+#include "pool_utils/arch35/index/pool_grad_scatter_index.h"
 
 using namespace AscendC;
 using Pool3D::FastDivImpl;

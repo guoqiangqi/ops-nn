@@ -20,17 +20,18 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
 #include "../pool_3d_common/arch35/pool_3d_common.h"
-#include "maxpool_argmax_base_common.h"
+#include "pool_utils/arch35/index/pool_gather_index.h"
+#include "pool_utils/arch35/max_pool/max_pool_value.h"
 
 using namespace AscendC;
 using Pool3D::FastDivImpl;
 using PoolCommon::DuplicateNegInfReg;
 using PoolCommon::DuplicateNegInfRegVF;
-using PoolCommon::GenGatterIndex2D;
-using PoolCommon::GenGatterIndex2DVF;
-using PoolCommon::GenGatterIndex3D;
-using PoolCommon::GenGatterIndex3DVF;
-using PoolCommon::GenGatterIndex4D;
+using PoolCommon::GenerateGatherIndex2D;
+using PoolCommon::GenerateGatherIndex2DVF;
+using PoolCommon::GenerateGatherIndex3D;
+using PoolCommon::GenerateGatherIndex3DVF;
+using PoolCommon::GenerateGatherIndex4D;
 
 /**
  * \brief Fill buffer with negative infinity values (vectorized)

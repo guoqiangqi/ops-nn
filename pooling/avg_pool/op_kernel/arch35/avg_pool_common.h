@@ -19,8 +19,8 @@
 #include "op_kernel/math_util.h"
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "pool_2d_gather_scatter_common.h"
-#include "pool_divisor_common.h"
+#include "pool_utils/arch35/index/pool_gather_scatter_2d.h"
+#include "pool_utils/arch35/avg_pool/avg_pool_divisor.h"
 
 namespace AvgPool {
 using namespace AscendC;

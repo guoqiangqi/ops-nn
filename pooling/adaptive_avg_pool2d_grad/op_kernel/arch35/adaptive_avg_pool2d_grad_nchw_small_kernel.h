@@ -21,7 +21,8 @@
 #include "../inc/platform.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "adaptive_avg_pool2d_grad_struct.h"
-#include "adaptive_pool_big_kernel_common.h"
+#include "pool_utils/arch35/adaptive/adaptive_pool_data_move.h"
+#include "pool_utils/arch35/adaptive/adaptive_pool_reduce.h"
 #include <type_traits>
 
 namespace AdaptiveAvgPool2dGradOp {
