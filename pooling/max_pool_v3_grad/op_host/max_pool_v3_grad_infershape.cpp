@@ -19,6 +19,7 @@
 
 #include "log/log.h"
 #include "register/op_impl_registry.h"
+#include "runtime/infer_datatype_context.h"
 #include "runtime/infer_shape_context.h"
 #include "util/shape_util.h"
 
@@ -187,6 +188,17 @@ ge::graphStatus InferShapeMaxPoolV3Grad(gert::InferShapeContext* context)
     return HandleUnknownShape(context, origInputShape, origOutputShape, gradShape, outGradShape);
 }
 
-IMPL_OP_INFERSHAPE(MaxPoolV3Grad).InferShape(InferShapeMaxPoolV3Grad);
+static ge::graphStatus InferDataTypeForMaxPoolV3Grad(gert::InferDataTypeContext* context)
+{
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+
+    const ge::DataType origInputDtype = context->GetInputDataType(ORIG_INPUT_INDEX);
+    context->SetOutputDataType(OUT_GRAD_INDEX, origInputDtype);
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(MaxPoolV3Grad).InferShape(InferShapeMaxPoolV3Grad).InferDataType(InferDataTypeForMaxPoolV3Grad);
 
 } // namespace ops

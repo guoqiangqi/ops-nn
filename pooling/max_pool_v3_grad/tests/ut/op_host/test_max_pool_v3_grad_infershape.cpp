@@ -253,3 +253,66 @@ TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_unknown_dim_c_skip_compare)
     RunInfershape({1, -1, 4, 4}, {1, 2, 2, 2}, {1, 2, 2, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED",
                   {0, 0, 0, 0}, "NCHW", false, false, ge::GRAPH_SUCCESS, "[-1, -1, -1, -1]");
 }
+
+// ======================== InferDataType ========================
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_inferdatatype_fp32)
+{
+    auto dataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolV3Grad")->infer_datatype;
+
+    if (dataTypeFunc != nullptr) {
+        ge::DataType inputRef = ge::DT_FLOAT;
+        ge::DataType outputRef = ge::DT_FLOAT;
+        auto holder = gert::InferDataTypeContextFaker()
+                          .NodeIoNum(3, 1)
+                          .IrInstanceNum({1, 1, 1})
+                          .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
+                          .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
+                          .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
+                          .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_RESERVED)
+                          .InputDataTypes({&inputRef, &inputRef, &inputRef})
+                          .OutputDataTypes({&outputRef})
+                          .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
+                                      {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
+                                      {"padding_mode", Ops::NN::AnyValue::CreateFrom<std::string>("CALCULATED")},
+                                      {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
+                                      {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                      {"global_pooling", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                      {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                          .Build();
+        auto context = holder.GetContext<gert::InferDataTypeContext>();
+        EXPECT_EQ(dataTypeFunc(context), ge::GRAPH_SUCCESS);
+        ASSERT_NE(context, nullptr);
+        EXPECT_EQ(context->GetOutputDataType(0), outputRef);
+    }
+}
+
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_inferdatatype_int8)
+{
+    auto dataTypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("MaxPoolV3Grad")->infer_datatype;
+
+    if (dataTypeFunc != nullptr) {
+        ge::DataType inputRef = ge::DT_INT8;
+        ge::DataType outputRef = ge::DT_INT8;
+        auto holder = gert::InferDataTypeContextFaker()
+                          .NodeIoNum(3, 1)
+                          .IrInstanceNum({1, 1, 1})
+                          .NodeInputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_RESERVED)
+                          .NodeInputTd(1, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_RESERVED)
+                          .NodeInputTd(2, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_RESERVED)
+                          .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_RESERVED)
+                          .InputDataTypes({&inputRef, &inputRef, &inputRef})
+                          .OutputDataTypes({&outputRef})
+                          .NodeAttrs({{"ksize", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
+                                      {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({1, 1, 2, 2})},
+                                      {"padding_mode", Ops::NN::AnyValue::CreateFrom<std::string>("CALCULATED")},
+                                      {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>({0, 0, 0, 0})},
+                                      {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>("NCHW")},
+                                      {"global_pooling", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                                      {"ceil_mode", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                          .Build();
+        auto context = holder.GetContext<gert::InferDataTypeContext>();
+        EXPECT_EQ(dataTypeFunc(context), ge::GRAPH_SUCCESS);
+        ASSERT_NE(context, nullptr);
+        EXPECT_EQ(context->GetOutputDataType(0), outputRef);
+    }
+}
