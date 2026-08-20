@@ -990,37 +990,6 @@ TEST_F(Conv2DSqueezeBiasaddFusionPassTest, fusion_success_dtype_combinations)
 }
 
 // ==========================================================================================
-// No fusion: conv2d weights shared by multiple conv2d nodes
-// ==========================================================================================
-TEST_F(Conv2DSqueezeBiasaddFusionPassTest, no_fusion_weight_sharing)
-{
-    std::vector<int64_t> filterShape = {3, 16, 3, 3};
-    std::vector<int64_t> convOutShape = {1, 3, 244, 244};
-    TestGraph builder("no_fusion_weight_sharing");
-    auto graph = builder.SetSocAscend950()
-                     .AddData(DataConfig::Basic("SharedFilter", DT_FLOAT16, FORMAT_NCHW, filterShape))
-                     .AddConv2D(Conv2DConfig::Basic("Conv2D_0", DT_FLOAT16, DT_FLOAT16, FORMAT_NCHW,
-                                                     {1, 16, 244, 244}, filterShape, convOutShape),
-                                true, false, true)
-                     .AddNode(SqueezeConfig::Basic("Squeeze", DT_FLOAT16, FORMAT_NCHW, convOutShape,
-                                                   {3, 244, 244}))
-                     .AddNode(BiasAddConfig::Basic("BiasAdd", DT_FLOAT16, FORMAT_NCHW, {3, 244, 244}), {1})
-                     .AddConv2D(Conv2DConfig::Basic("Conv2D_1", DT_FLOAT16, DT_FLOAT16, FORMAT_NCHW,
-                                                     {1, 16, 244, 244}, filterShape, convOutShape),
-                                true, false, true)
-                     .Connect("SharedFilter", 0, "Conv2D_0", 1)
-                     .Connect("SharedFilter", 0, "Conv2D_1", 1)
-                     .Connect("Conv2D_0", 0, "Squeeze", 0)
-                     .Connect("Squeeze", 0, "BiasAdd", 0)
-                     .SetOutput("BiasAdd")
-                     .SetOutput("Conv2D_1")
-                     .Build();
-
-    TestTotalPass("no_fusion_weight_sharing", graph, CONV_NOT_CHANGED);
-    EXPECT_EQ(GraphChecker::CountNodes(graph, "Squeeze"), 1);
-}
-
-// ==========================================================================================
 // No fusion: Squeeze input is AvgPoolV2 (not Conv2D)
 // ==========================================================================================
 TEST_F(Conv2DSqueezeBiasaddFusionPassTest, no_fusion_squeeze_input_avgpool_v2)

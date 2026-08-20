@@ -57,7 +57,7 @@ void Conv2DSqueezeBiasaddFusionPass::InitMember()
 {
     convNode = nullptr;
     biasaddNode = nullptr;
-    squeezeNode = nullptr;
+    squeezeNodeName = "";
     convOutputShape = {};
     convOutputDesc = {};
     convDescInfo = ConvDescInfo();
@@ -73,15 +73,6 @@ bool Conv2DSqueezeBiasaddFusionPass::CheckMatchStructure(const GNode& matchNode)
     biasaddNode = FindOutNodeByType(matchNode, SQUEEZE_OUTPUT_INDEX, BIASADD);
     FUSION_PASS_CHECK(biasaddNode == nullptr,
                       OP_LOGD(FUSION_NAME, "squeeze output consumer is not BiasAdd."), return false);
-
-    auto squeezeOutNodes = matchNode.GetOutDataNodesAndPortIndexs(SQUEEZE_OUTPUT_INDEX);
-    FUSION_PASS_CHECK(squeezeOutNodes[0].second != BIASADD_X_INPUT_INDEX,
-                      OP_LOGD(FUSION_NAME, "squeeze is not connected to BiasAdd input 0."), return false);
-
-    auto squeezeInPair = biasaddNode->GetInDataNodesAndPortIndexs(BIASADD_X_INPUT_INDEX);
-    FUSION_PASS_CHECK(!IsNodeType(squeezeInPair.first, SQUEEZE),
-                      OP_LOGD(FUSION_NAME, "biasadd input 0 producer is not Squeeze."), return false);
-    squeezeNode = squeezeInPair.first;
     return true;
 }
 
@@ -89,18 +80,24 @@ bool Conv2DSqueezeBiasaddFusionPass::MeetRequirements(const GNode& matchNode)
 {
     FUSION_PASS_CHECK(convNode == nullptr, OP_LOGD(FUSION_NAME, "conv node is null."), return false);
     FUSION_PASS_CHECK(biasaddNode == nullptr, OP_LOGD(FUSION_NAME, "biasadd node is null."), return false);
-    FUSION_PASS_CHECK(squeezeNode == nullptr, OP_LOGD(FUSION_NAME, "squeeze node is null."), return false);
+
+    auto squeezeInPair = biasaddNode->GetInDataNodesAndPortIndexs(BIASADD_X_INPUT_INDEX);
+    FUSION_PASS_CHECK(!IsNodeType(squeezeInPair.first, SQUEEZE),
+                      OP_LOGD(FUSION_NAME, "biasadd input 0 producer is not Squeeze."), return false);
+
+    AscendString matchNodeName;
+    FUSION_PASS_CHECK_NOLOG(matchNode.GetName(matchNodeName) != GRAPH_SUCCESS, return false);
+    squeezeNodeName = matchNodeName;
 
     FUSION_PASS_CHECK_NOLOG(!ConvFusionUtilsPass::GetConvDescInfo(*convNode, convDescInfo), return false);
     OP_LOGD(convDescInfo.nodeNameStr, "Begin to do %s.", FUSION_NAME.c_str());
 
     FUSION_PASS_CHECK(convNode->GetOutputDesc(OUTPUT_INDEX, convOutputDesc) != GRAPH_SUCCESS,
-                      OP_LOGE(convDescInfo.nodeNameStr, "get conv output desc failed."), return false);
-    convOutputShape = convOutputDesc.GetShape().GetDims();
+                      OP_LOGW(convDescInfo.nodeNameStr, "get conv output desc failed."), return false);
 
     TensorDesc biasDesc;
     FUSION_PASS_CHECK(biasaddNode->GetInputDesc(BIASADD_BIAS_INPUT_INDEX, biasDesc) != GRAPH_SUCCESS,
-                      OP_LOGE(convDescInfo.nodeNameStr, "get biasadd bias desc failed."), return false);
+                      OP_LOGW(convDescInfo.nodeNameStr, "get biasadd bias desc failed."), return false);
     auto biasShape = biasDesc.GetShape().GetDims();
     FUSION_PASS_CHECK(biasShape.size() != BIAS_DIM,
                       OP_LOGD(convDescInfo.nodeNameStr, "bias dim is %zu, not 1, no fusion.", biasShape.size()),
@@ -108,7 +105,7 @@ bool Conv2DSqueezeBiasaddFusionPass::MeetRequirements(const GNode& matchNode)
 
     TensorDesc biasaddXDesc;
     FUSION_PASS_CHECK(biasaddNode->GetInputDesc(BIASADD_X_INPUT_INDEX, biasaddXDesc) != GRAPH_SUCCESS,
-                      OP_LOGE(convDescInfo.nodeNameStr, "get biasadd x desc failed."), return false);
+                      OP_LOGW(convDescInfo.nodeNameStr, "get biasadd x desc failed."), return false);
     FUSION_PASS_CHECK(ConvFusionUtilsPass::IsUnknownShape(biasaddXDesc),
                       OP_LOGD(convDescInfo.nodeNameStr, "biasadd x is unknown shape, no fusion."), return false);
     FUSION_PASS_CHECK(ConvFusionUtilsPass::IsUnknownShape(biasDesc),
@@ -123,23 +120,6 @@ bool Conv2DSqueezeBiasaddFusionPass::MeetRequirements(const GNode& matchNode)
     FUSION_PASS_CHECK(biasProducerType == VARIABLE,
                       OP_LOGD(convDescInfo.nodeNameStr, "training mode (Variable bias), no fusion."), return false);
 
-    auto filterProducerPair = convNode->GetInDataNodesAndPortIndexs(INPUT_FILTER_INDEX);
-    FUSION_PASS_CHECK(filterProducerPair.first == nullptr,
-                      OP_LOGD(convDescInfo.nodeNameStr, "filter producer is null."), return false);
-    int32_t convConsumerCount = 0;
-    for (auto& outPair : filterProducerPair.first->GetOutDataNodesAndPortIndexs(filterProducerPair.second)) {
-        AscendString type;
-        FUSION_PASS_CHECK_NOLOG(outPair.first == nullptr, continue);
-        FUSION_PASS_CHECK_NOLOG(outPair.first->GetType(type) != GRAPH_SUCCESS, continue);
-        if (type == CONV2D) {
-            convConsumerCount++;
-        }
-    }
-    FUSION_PASS_CHECK(convConsumerCount > 1,
-                      OP_LOGD(convDescInfo.nodeNameStr,
-                              "filter is shared by %d conv2d, no fusion.", convConsumerCount),
-                      return false);
-
     return true;
 }
 
@@ -149,19 +129,17 @@ void Conv2DSqueezeBiasaddFusionPass::PrintGraphStructure() const
 {
     AscendString convName;
     convNode->GetName(convName);
-    AscendString squeezeName;
-    squeezeNode->GetName(squeezeName);
     AscendString biasaddName;
     biasaddNode->GetName(biasaddName);
     OP_LOGI(convDescInfo.nodeNameStr,
             "%s: conv[%s] -> squeeze[%s] -> biasadd[%s] reordered to conv -> biasadd -> squeeze.",
-            FUSION_NAME.c_str(), convName.GetString(), squeezeName.GetString(), biasaddName.GetString());
+            FUSION_NAME.c_str(), convName.GetString(), squeezeNodeName.GetString(), biasaddName.GetString());
 }
 
 bool Conv2DSqueezeBiasaddFusionPass::ConvFusionReplaceImpl(GraphPtr& graph, GNode& matchNode,
                                                            CustomPassContext& passContext)
 {
-    std::vector<GNode> nodesBeforeFuse = {*convNode, *squeezeNode, *biasaddNode};
+    std::vector<GNode> nodesBeforeFuse = {*convNode, matchNode, *biasaddNode};
 
     AscendString failedReason;
 #if GE_COMPILER_VERSION_NUM >= 90100000U
@@ -172,7 +150,7 @@ bool Conv2DSqueezeBiasaddFusionPass::ConvFusionReplaceImpl(GraphPtr& graph, GNod
 
     FUSION_PASS_CHECK(!UpdateBiasAddDesc(),
                       OP_LOGE(convDescInfo.nodeNameStr, "Update biasadd desc failed."), return false);
-    FUSION_PASS_CHECK(RelinkEdges(*graph) != SUCCESS,
+    FUSION_PASS_CHECK(RelinkEdges(*graph, matchNode) != SUCCESS,
                       OP_LOGE(convDescInfo.nodeNameStr, "Relink edges failed."), return false);
 #if GE_COMPILER_VERSION_NUM >= 90100000U
     FUSION_PASS_CHECK(
@@ -184,32 +162,32 @@ bool Conv2DSqueezeBiasaddFusionPass::ConvFusionReplaceImpl(GraphPtr& graph, GNod
 
 bool Conv2DSqueezeBiasaddFusionPass::UpdateBiasAddDesc()
 {
+    convOutputShape = convOutputDesc.GetShape();
+
     TensorDesc biasaddXDesc;
     FUSION_PASS_CHECK(biasaddNode->GetInputDesc(BIASADD_X_INPUT_INDEX, biasaddXDesc) != GRAPH_SUCCESS,
                       OP_LOGE(convDescInfo.nodeNameStr, "get biasadd x desc failed."), return false);
-    biasaddXDesc.SetShape(Shape(convOutputShape));
-    biasaddXDesc.SetOriginShape(Shape(convOutputShape));
-    biasaddXDesc.SetRealDimCnt(static_cast<int64_t>(convOutputShape.size()));
+    biasaddXDesc.SetShape(convOutputShape);
+    biasaddXDesc.SetOriginShape(convOutputShape);
     FUSION_PASS_CHECK(biasaddNode->UpdateInputDesc(BIASADD_X_INPUT_INDEX, biasaddXDesc) != GRAPH_SUCCESS,
                       OP_LOGE(convDescInfo.nodeNameStr, "update biasadd x desc failed."), return false);
 
     TensorDesc biasaddYDesc;
     FUSION_PASS_CHECK(biasaddNode->GetOutputDesc(OUTPUT_INDEX, biasaddYDesc) != GRAPH_SUCCESS,
                       OP_LOGE(convDescInfo.nodeNameStr, "get biasadd y desc failed."), return false);
-    biasaddYDesc.SetShape(Shape(convOutputShape));
-    biasaddYDesc.SetOriginShape(Shape(convOutputShape));
-    biasaddYDesc.SetRealDimCnt(static_cast<int64_t>(convOutputShape.size()));
+    biasaddYDesc.SetShape(convOutputShape);
+    biasaddYDesc.SetOriginShape(convOutputShape);
     FUSION_PASS_CHECK(biasaddNode->UpdateOutputDesc(OUTPUT_INDEX, biasaddYDesc) != GRAPH_SUCCESS,
                       OP_LOGE(convDescInfo.nodeNameStr, "update biasadd y desc failed."), return false);
     return true;
 }
 
-Status Conv2DSqueezeBiasaddFusionPass::RelinkEdges(Graph& graph)
+Status Conv2DSqueezeBiasaddFusionPass::RelinkEdges(Graph& graph, GNode& squeezeNode)
 {
-    FUSION_PASS_CHECK(graph.RemoveEdge(*convNode, OUTPUT_INDEX, *squeezeNode, SQUEEZE_INPUT_INDEX) != GRAPH_SUCCESS,
+    FUSION_PASS_CHECK(graph.RemoveEdge(*convNode, OUTPUT_INDEX, squeezeNode, SQUEEZE_INPUT_INDEX) != GRAPH_SUCCESS,
                       OP_LOGE(convDescInfo.nodeNameStr, "Remove conv-squeeze edge failed."), return FAILED);
     FUSION_PASS_CHECK(
-        graph.RemoveEdge(*squeezeNode, SQUEEZE_OUTPUT_INDEX, *biasaddNode, BIASADD_X_INPUT_INDEX) != GRAPH_SUCCESS,
+        graph.RemoveEdge(squeezeNode, SQUEEZE_OUTPUT_INDEX, *biasaddNode, BIASADD_X_INPUT_INDEX) != GRAPH_SUCCESS,
         OP_LOGE(convDescInfo.nodeNameStr, "Remove squeeze-biasadd edge failed."), return FAILED);
 
     auto consumers = biasaddNode->GetOutDataNodesAndPortIndexs(OUTPUT_INDEX);
@@ -217,7 +195,7 @@ Status Conv2DSqueezeBiasaddFusionPass::RelinkEdges(Graph& graph)
         FUSION_PASS_CHECK_NOLOG(consumer == nullptr, continue);
         FUSION_PASS_CHECK(graph.RemoveEdge(*biasaddNode, OUTPUT_INDEX, *consumer, inPort) != GRAPH_SUCCESS,
                           OP_LOGE(convDescInfo.nodeNameStr, "Remove biasadd-outnode edge failed."), return FAILED);
-        FUSION_PASS_CHECK(graph.AddDataEdge(*squeezeNode, SQUEEZE_OUTPUT_INDEX, *consumer, inPort) != GRAPH_SUCCESS,
+        FUSION_PASS_CHECK(graph.AddDataEdge(squeezeNode, SQUEEZE_OUTPUT_INDEX, *consumer, inPort) != GRAPH_SUCCESS,
                           OP_LOGE(convDescInfo.nodeNameStr, "Add squeeze-outnode edge failed."), return FAILED);
     }
 
@@ -225,10 +203,11 @@ Status Conv2DSqueezeBiasaddFusionPass::RelinkEdges(Graph& graph)
         graph.AddDataEdge(*convNode, OUTPUT_INDEX, *biasaddNode, BIASADD_X_INPUT_INDEX) != GRAPH_SUCCESS,
         OP_LOGE(convDescInfo.nodeNameStr, "Add conv-biasadd edge failed."), return FAILED);
     FUSION_PASS_CHECK(
-        graph.AddDataEdge(*biasaddNode, OUTPUT_INDEX, *squeezeNode, SQUEEZE_INPUT_INDEX) != GRAPH_SUCCESS,
+        graph.AddDataEdge(*biasaddNode, OUTPUT_INDEX, squeezeNode, SQUEEZE_INPUT_INDEX) != GRAPH_SUCCESS,
         OP_LOGE(convDescInfo.nodeNameStr, "Add biasadd-squeeze edge failed."), return FAILED);
     return SUCCESS;
 }
-
+#if GE_COMPILER_VERSION_NUM >= 90100000U
 REG_FUSION_PASS(Conv2DSqueezeBiasaddFusionPass).Stage(CustomPassStage::kCompatibleInherited);
+#endif
 } // namespace Ops

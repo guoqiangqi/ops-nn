@@ -46,12 +46,12 @@ protected:
 
 private:
     bool UpdateBiasAddDesc();
-    ge::Status RelinkEdges(ge::Graph& graph);
+    ge::Status RelinkEdges(ge::Graph& graph, ge::GNode& squeezeNode);
 
     ge::GNodePtr convNode = nullptr;
     ge::GNodePtr biasaddNode = nullptr;
-    ge::GNodePtr squeezeNode = nullptr;
-    std::vector<int64_t> convOutputShape = {};
+    ge::AscendString squeezeNodeName;
+    ge::Shape convOutputShape = {};
     ge::TensorDesc convOutputDesc = {};
 };
 
