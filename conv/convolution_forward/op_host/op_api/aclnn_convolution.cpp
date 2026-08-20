@@ -807,44 +807,39 @@ public:
     };
 };
 
-class DimCheckerTbc : public ConvolutionChecker {
-public:
-    DimCheckerTbc() = default;
-    ~DimCheckerTbc() override = default;
-    aclnnStatus Check(ConvEngine& engine) override
-    {
-        size_t inputDim = engine.meta.input.shape.size();
-        if (!Any(inputDim, Equal<size_t>, CONV_1D_DIM_SIZE)) {
-            OP_LOGE_FOR_INVALID_SHAPEDIM(engine.entityName, "x", std::to_string(inputDim),
-                                         std::to_string(CONV_1D_DIM_SIZE));
-            return ACLNN_ERR_PARAM_INVALID;
-        }
+aclnnStatus CheckTbcDim(const ConvEngine& engine)
+{
+    size_t inputDim = engine.meta.input.shape.size();
+    if (!Any(inputDim, Equal<size_t>, CONV_1D_DIM_SIZE)) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM(engine.entityName, "x", std::to_string(inputDim),
+                                     std::to_string(CONV_1D_DIM_SIZE));
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
-        size_t weightDim = engine.meta.weight.shape.size();
-        if (!Any(weightDim, Equal<size_t>, CONV_1D_DIM_SIZE)) {
-            OP_LOGE_FOR_INVALID_SHAPEDIM(engine.entityName, "filter", std::to_string(weightDim),
-                                         std::to_string(CONV_1D_DIM_SIZE));
-            return ACLNN_ERR_PARAM_INVALID;
-        }
+    size_t weightDim = engine.meta.weight.shape.size();
+    if (!Any(weightDim, Equal<size_t>, CONV_1D_DIM_SIZE)) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM(engine.entityName, "filter", std::to_string(weightDim),
+                                     std::to_string(CONV_1D_DIM_SIZE));
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
-        size_t outputDim = engine.meta.output.shape.size();
-        if (!Any(outputDim, Equal<size_t>, CONV_1D_DIM_SIZE)) {
-            OP_LOGE_FOR_INVALID_SHAPEDIM(engine.entityName, "y", std::to_string(outputDim),
-                                         std::to_string(CONV_1D_DIM_SIZE));
-            return ACLNN_ERR_PARAM_INVALID;
-        }
+    size_t outputDim = engine.meta.output.shape.size();
+    if (!Any(outputDim, Equal<size_t>, CONV_1D_DIM_SIZE)) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM(engine.entityName, "y", std::to_string(outputDim),
+                                     std::to_string(CONV_1D_DIM_SIZE));
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
-        constexpr size_t biasDimAllowTbc = 1;
-        size_t biasDim = engine.meta.bias.shape.size();
-        if (!Any(biasDim, Equal<size_t>, biasDimAllowTbc)) {
-            OP_LOGE_FOR_INVALID_SHAPEDIM(engine.entityName, "bias", std::to_string(biasDim),
-                                         std::to_string(biasDimAllowTbc));
-            return ACLNN_ERR_PARAM_INVALID;
-        }
+    constexpr size_t biasDimAllowTbc = 1;
+    size_t biasDim = engine.meta.bias.shape.size();
+    if (!Any(biasDim, Equal<size_t>, biasDimAllowTbc)) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM(engine.entityName, "bias", std::to_string(biasDim),
+                                     std::to_string(biasDimAllowTbc));
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
-        return ACLNN_SUCCESS;
-    };
-};
+    return ACLNN_SUCCESS;
+}
 
 class DimCheckerDepthwise2d : public ConvolutionChecker {
 public:
@@ -2230,7 +2225,6 @@ static aclnnStatus CheckConvTbcParams(ConvEngine& engine)
     // math level check
     // common checkers: nullptr, dims, format
     checkList.push_back(make_unique<DtypeCheckerTbc>());
-    checkList.push_back(make_unique<DimCheckerTbc>());
     checkList.push_back(make_unique<FormatCheckerTbc>());
     checkList.push_back(make_unique<ValueCheckerTbc>());
     // different conv checkers: infershape and so on
@@ -3429,7 +3423,7 @@ static bool isNotDMA(const aclTensor* input, const aclTensor* weight, const aclT
                      (dilationW > DILATION_DMA) || (weightH > weight_DMA) || (weightW > weight_DMA);
     isDMASpec = isNotDMAFromPad(isDMASpec, padding);
     if (isDMASpec) {
-        OP_LOGD("Fulfill DMA requirement，return False");
+        OP_LOGD("Fulfill DMA requirement, return False");
         return false;
     }
 
@@ -3682,7 +3676,7 @@ static aclIntArray* ViewConv2dPad2dAs4d(const aclIntArray* intArray, aclOpExecut
 
 aclIntArray* View1dAs2d(const aclIntArray* intArray, int64_t expandValue, aclOpExecutor* executor)
 {
-    //将1维改成2维
+    // 将1维改成2维
     constexpr uint64_t newDimSize = 2;
     int64_t data[newDimSize];
     uint64_t size = intArray->Size();
@@ -3697,7 +3691,7 @@ aclIntArray* View1dAs2d(const aclIntArray* intArray, int64_t expandValue, aclOpE
 
 aclIntArray* View1dAs2dw(const aclIntArray* intArray, int64_t expandValue, aclOpExecutor* executor)
 {
-    //将1维改成2维
+    // 将1维改成2维
     constexpr uint64_t newDimSize = 2;
     int64_t data[newDimSize];
     uint64_t size = intArray->Size();
@@ -4192,7 +4186,7 @@ public:
           useHf32(useHf32Param),
           cubeMathType(cubeMathTypeParam),
           executor(executorParam),
-          entityName(entityNameParam){};
+          entityName(entityNameParam) {};
     virtual ~ConvolutionImpl()
     {
         input = nullptr;
@@ -4912,7 +4906,7 @@ private:
     bool ConvTranspose1dSwapHW = false;
     bool isConvTransposed1dSwitchHW() const
     {
-        //针对特定场景进行优化 outW>4096 N=1 inC<=768
+        // 针对特定场景进行优化 outW>4096 N=1 inC<=768
         if (!op::IsSupportND() && output->GetViewShape().GetDim(L_DIM_NCL_INDEX) > W_DIM_NCHW_VALUE_TRANSPOSE1D &&
             input->GetViewShape().GetDim(N_DIM_NCL_INDEX) == 1 &&
             input->GetViewShape().GetDim(C_DIM_NCL_INDEX) <= C_DIM_NCHW_VALUE_TRANSPOSE1D) {
@@ -4999,7 +4993,7 @@ private:
     bool ConvTransposed2dSwitchHW = false;
     bool isConvTransposed2dSwitchHW() const
     {
-        //针对特定场景进行优化 pad=0 dilation=1 outputPadding=0 outW>4096 N=1 inC<=768
+        // 针对特定场景进行优化 pad=0 dilation=1 outputPadding=0 outW>4096 N=1 inC<=768
         if (!op::IsSupportND() && (*stride)[0] == 1 && (*padding)[0] == 0 && (*dilation)[0] == 1 &&
             (*outputPadding)[0] == 0 &&
             output->GetViewShape().GetDim(W_DIM_NCHW_INDEX) > W_DIM_NCHW_VALUE_TRANSPOSE1D &&
@@ -5496,6 +5490,15 @@ aclnnStatus aclnnConvTbcGetWorkspaceSize(const aclTensor* self, const aclTensor*
     const aclIntArray* strideArray = (uniqueExecutor.get())->AllocIntArray(unitValue.data(), 1);   // [1]
     const aclIntArray* dilationArray = (uniqueExecutor.get())->AllocIntArray(unitValue.data(), 1); // [1]
     // permute & unsqueeze input, weight, output
+    // construct param and convolution engine
+    ConvParams params = {permuteInput,  permuteWeight, bias,    strideArray, padding,
+                         dilationArray, false,         nullptr, 1,           permuteOutputT,
+                         cubeMathType,  workspaceSize, executor};
+    ConvEngine convEngine(params);
+    convEngine.entityName = entityName;
+    if (CheckTbcDim(convEngine) != ACLNN_SUCCESS) {
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     FVector<int64_t> permuteDimsAll{1, 2, 0};
     FVector<int64_t> permuteDimsWeight{2, 1, 0};
     op::Shape inputShape = op::Shape({self->GetViewShape()[1], self->GetViewShape()[2], self->GetViewShape()[0]});
@@ -5511,12 +5514,7 @@ aclnnStatus aclnnConvTbcGetWorkspaceSize(const aclTensor* self, const aclTensor*
     auto* permuteWeight = weight->IsEmpty() ? ViewWithShape(weight, weightShape, uniqueExecutor.get()) :
                                               Permute(weight, permuteDimsWeight, uniqueExecutor.get());
     auto permuteOutputT = const_cast<aclTensor*>(permuteOutput);
-    // construct param and convolution engine
-    ConvParams params = {permuteInput,  permuteWeight, bias,    strideArray, padding,
-                         dilationArray, false,         nullptr, 1,           permuteOutputT,
-                         cubeMathType,  workspaceSize, executor};
-    ConvEngine convEngine(params);
-    convEngine.entityName = entityName;
+
     // conv_tbc param check
     ret = CheckConvTbcParams(convEngine);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
