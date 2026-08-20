@@ -357,21 +357,6 @@ protected:
                                                       tilingData.tCubeTiling.baseK * tilingData.tCubeTiling.stepKa,
                                                       tilingData.tCubeTiling.baseK * tilingData.tCubeTiling.stepKb,
                                                       tilingData.tCubeTiling.baseN * tilingData.tCubeTiling.stepN);
-        OP_LOGI(context_->GetNodeName(),
-                "MatMulV3TilingData: tCubeTiling.usedCoreNum=%d, singleCoreM=%d, singleCoreN=%d, singleCoreK=%d, "
-                "baseM=%d, baseN=%d, baseK=%d, depthA1=%d, depthB1=%d, stepM=%d, stepN=%d, stepKa=%d, stepKb=%d, "
-                "iterateOrder=%d, dbL0C=%d, BatchNum=%d; mTailCnt=%u, nTailCnt=%u, kTailCnt=%u, "
-                "mBaseTailSplitCnt=%u, nBaseTailSplitCnt=%u, mTailMain=%u, nTailMain=%u, mmadParam=%u, "
-                "aswWindowLen=%u, l2CacheDisable=%u",
-                tilingData.tCubeTiling.usedCoreNum, tilingData.tCubeTiling.singleCoreM,
-                tilingData.tCubeTiling.singleCoreN, tilingData.tCubeTiling.singleCoreK, tilingData.tCubeTiling.baseM,
-                tilingData.tCubeTiling.baseN, tilingData.tCubeTiling.baseK, tilingData.tCubeTiling.depthA1,
-                tilingData.tCubeTiling.depthB1, tilingData.tCubeTiling.stepM, tilingData.tCubeTiling.stepN,
-                tilingData.tCubeTiling.stepKa, tilingData.tCubeTiling.stepKb, tilingData.tCubeTiling.iterateOrder,
-                tilingData.tCubeTiling.dbL0C, tilingData.tCubeTiling.BatchNum, tilingData.mTailCnt,
-                tilingData.nTailCnt, tilingData.kTailCnt, tilingData.mBaseTailSplitCnt,
-                tilingData.nBaseTailSplitCnt, tilingData.mTailMain, tilingData.nTailMain, tilingData.mmadParam,
-                tilingData.aswWindowLen, static_cast<uint32_t>(tilingData.l2CacheDisable));
         return ret;
     };
 
@@ -415,21 +400,6 @@ protected:
         tilingData.broadcastAxisA = runInfo_.bmmRunInfo.broadcastAxisA;
         tilingData.broadcastAxisB = runInfo_.bmmRunInfo.broadcastAxisB;
         tilingData.mmadParam = supportMmadS8S4_ ? static_cast<uint8_t>(shiftValue_) : args_.isHf32;
-        OP_LOGI(context_->GetNodeName(),
-                "BatchMatMulV3TilingData: aBatchDimAll=%u, bBatchDimAll=%u, cBatchDimAll=%u, biasBatchDimAll=%u, "
-                "aBatchDim0=%u, aBatchDim1=%u, aBatchDim2=%u, aBatchDim3=%u, bBatchDim0=%u, bBatchDim1=%u, "
-                "bBatchDim2=%u, bBatchDim3=%u, cBatchDim0=%u, cBatchDim1=%u, cBatchDim2=%u, cBatchDim3=%u, "
-                "iterBatch=%u, batchOutNum=%u, mL1=%u, nL1=%u, kL1=%u, mmadParam=%u, l1BufferNum=%u, ubDB=%u, "
-                "sliceM=%u, srcNdStride=%u, innerBatch=%u, iterBatchL1=%u, iterBatchL0=%u, broadcastAxisA=%u, "
-                "broadcastAxisB=%u",
-                tilingData.aBatchDimAll, tilingData.bBatchDimAll, tilingData.cBatchDimAll, tilingData.biasBatchDimAll,
-                tilingData.aBatchDim0, tilingData.aBatchDim1, tilingData.aBatchDim2, tilingData.aBatchDim3,
-                tilingData.bBatchDim0, tilingData.bBatchDim1, tilingData.bBatchDim2, tilingData.bBatchDim3,
-                tilingData.cBatchDim0, tilingData.cBatchDim1, tilingData.cBatchDim2, tilingData.cBatchDim3,
-                tilingData.iterBatch, tilingData.batchOutNum, tilingData.mL1, tilingData.nL1, tilingData.kL1,
-                tilingData.mmadParam, tilingData.l1BufferNum, tilingData.ubDB, tilingData.sliceM,
-                tilingData.srcNdStride, tilingData.innerBatch, tilingData.iterBatchL1, tilingData.iterBatchL0,
-                tilingData.broadcastAxisA, tilingData.broadcastAxisB);
         return GetTilingDataProcess(tilingData.matMulTilingData);
     };
 
@@ -438,9 +408,6 @@ protected:
         // A全载和B全载基础API当前只支持单边batch, 后续放开后不能再用batchC
         tilingData.batchDimAll = batchInfo_->batchC;
         tilingData.batchX3 = args_.batchX3;
-        OP_LOGI(context_->GetNodeName(),
-                "BatchMatMulV3BasicTilingData: batchDimAll=%u, batchX3=%u",
-                tilingData.batchDimAll, tilingData.batchX3);
         return GetTilingDataProcess(tilingData.matMulTilingData);
     };
 
@@ -479,18 +446,6 @@ protected:
         tilingData.srcNdStride = sliceInfo.srcNdStride;
         tilingData.rowStride = sliceInfo.rowStride;
         tilingData.innerBatch = runInfo_.innerBatch;
-        OP_LOGI(context_->GetNodeName(),
-                "MatMulV3BasicTilingData: usedCoreNum=%u, m=%u, n=%u, k=%u, mL1=%u, nL1=%u, kL1=%u, baseM=%u, "
-                "baseN=%u, baseK=%u, skSingleCoreK=%u, mTailCnt=%u, nTailCnt=%u, mBaseTailSplitCnt=%u, "
-                "nBaseTailSplitCnt=%u, mTailMain=%u, nTailMain=%u, mmadParam=%u, l1BufferNum=%u, l0cDB=%u, "
-                "ubDB=%u, l2CacheDisable=%u, sliceM=%u, srcNdStride=%u, innerBatch=%u",
-                tilingData.usedCoreNum, tilingData.m, tilingData.n, tilingData.k, tilingData.mL1, tilingData.nL1,
-                tilingData.kL1, tilingData.baseM, tilingData.baseN, tilingData.baseK, tilingData.skSingleCoreK,
-                tilingData.mTailCnt, tilingData.nTailCnt, tilingData.mBaseTailSplitCnt,
-                tilingData.nBaseTailSplitCnt, tilingData.mTailMain, tilingData.nTailMain, tilingData.mmadParam,
-                tilingData.l1BufferNum, tilingData.l0cDB, tilingData.ubDB,
-                static_cast<uint32_t>(tilingData.l2CacheDisable), tilingData.sliceM, tilingData.srcNdStride,
-                tilingData.innerBatch);
         return ge::GRAPH_SUCCESS;
     };
 
@@ -511,15 +466,6 @@ protected:
         iterbatchTilingBasicData.needNdDma = runInfo_.needNdDma;
         iterbatchTilingBasicData.l2CacheDisable = SetDisableL2cache(args_.mValue, args_.kValue, args_.kValue,
                                                                     args_.nValue);
-        OP_LOGI(context_->GetNodeName(),
-                "BatchMatMulV3IterBatchBasicTilingData: m=%u, n=%u, k=%u, b=%u, iterBatchL1=%u, iterBatchL0=%u, "
-                "mmadParam=%u, baseM=%u, baseN=%u, baseK=%u, innerBatch=%u, batchX3=%u, needNdDma=%u, "
-                "l2CacheDisable=%u",
-                iterbatchTilingBasicData.m, iterbatchTilingBasicData.n, iterbatchTilingBasicData.k,
-                iterbatchTilingBasicData.b, iterbatchTilingBasicData.iterBatchL1, iterbatchTilingBasicData.iterBatchL0,
-                iterbatchTilingBasicData.mmadParam, iterbatchTilingBasicData.baseM, iterbatchTilingBasicData.baseN,
-                iterbatchTilingBasicData.baseK, iterbatchTilingBasicData.innerBatch, iterbatchTilingBasicData.batchX3,
-                iterbatchTilingBasicData.needNdDma, static_cast<uint32_t>(iterbatchTilingBasicData.l2CacheDisable));
         return ge::GRAPH_SUCCESS;
     };
 
@@ -539,14 +485,6 @@ protected:
         mergebatchTilingBasicData.batchX3 = args_.batchX3;
         mergebatchTilingBasicData.l2CacheDisable = SetDisableL2cache(args_.mValue, mergebatchTilingBasicData.kL1,
                                                                      mergebatchTilingBasicData.kL1, args_.nValue);
-        OP_LOGI(context_->GetNodeName(),
-                "BatchMatMulV3MergeBatchBasicTilingData: m=%u, n=%u, k=%u, b=%u, batchAL1=%u, batchBL1=%u, "
-                "batchL0=%u, kL1=%u, baseK=%u, mmadParam=%u, l2CacheDisable=%u, batchX3=%u",
-                mergebatchTilingBasicData.m, mergebatchTilingBasicData.n, mergebatchTilingBasicData.k,
-                mergebatchTilingBasicData.b, mergebatchTilingBasicData.batchAL1, mergebatchTilingBasicData.batchBL1,
-                mergebatchTilingBasicData.batchL0, mergebatchTilingBasicData.kL1, mergebatchTilingBasicData.baseK,
-                mergebatchTilingBasicData.mmadParam,
-                static_cast<uint32_t>(mergebatchTilingBasicData.l2CacheDisable), mergebatchTilingBasicData.batchX3);
         return ge::GRAPH_SUCCESS;
     };
 
@@ -562,12 +500,6 @@ protected:
         bmmToMulBasicData.batchNumLastRoundTail = runInfo_.bmmToMulInfo.batchNumLastRoundTail;
         bmmToMulBasicData.lastCoreNum = runInfo_.bmmToMulInfo.lastCoreNum;
         bmmToMulBasicData.alignNum = runInfo_.bmmToMulInfo.alignNum;
-        OP_LOGI(context_->GetNodeName(),
-                "BatchMatMulToMulBasicTilingData: m=%u, n=%u, b=%u, usedCoreNum=%u, singleCoreBatch=%u, "
-                "batchNum=%u, batchNumLastRound=%u, batchNumLastRoundTail=%u, lastCoreNum=%u, alignNum=%u",
-                bmmToMulBasicData.m, bmmToMulBasicData.n, bmmToMulBasicData.b, bmmToMulBasicData.usedCoreNum,
-                bmmToMulBasicData.singleCoreBatch, bmmToMulBasicData.batchNum, bmmToMulBasicData.batchNumLastRound,
-                bmmToMulBasicData.batchNumLastRoundTail, bmmToMulBasicData.lastCoreNum, bmmToMulBasicData.alignNum);
         return ge::GRAPH_SUCCESS;
     };
 
@@ -575,9 +507,6 @@ protected:
     {
         kEqZeroBasicTilingData.totalDataAmount = runInfo_.totalDataAmount;
         kEqZeroBasicTilingData.aivNum = runInfo_.usedCoreNum;
-        OP_LOGI(context_->GetNodeName(),
-                "MatMulV3KEqZeroBasicTilingData: totalDataAmount=%u, aivNum=%u",
-                kEqZeroBasicTilingData.totalDataAmount, kEqZeroBasicTilingData.aivNum);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -594,13 +523,6 @@ protected:
         matmulToMulBasicData.tailK = runInfo_.mmToMulInfo.tailK;
         matmulToMulBasicData.loopK = runInfo_.mmToMulInfo.loopK;
         matmulToMulBasicData.dataCopyMode = runInfo_.mmToMulInfo.dataCopyMode;
-        OP_LOGI(context_->GetNodeName(),
-                "MatMulToMulBasicTilingData: usedCoreNum=%u, tileNum=%u, m=%u, n=%u, k=%u, baseMN=%u, tailMN=%u, "
-                "baseK=%u, tailK=%u, loopK=%u, dataCopyMode=%u",
-                matmulToMulBasicData.usedCoreNum, matmulToMulBasicData.tileNum, matmulToMulBasicData.m,
-                matmulToMulBasicData.n, matmulToMulBasicData.k, matmulToMulBasicData.baseMN,
-                matmulToMulBasicData.tailMN, matmulToMulBasicData.baseK, matmulToMulBasicData.tailK,
-                matmulToMulBasicData.loopK, matmulToMulBasicData.dataCopyMode);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -613,11 +535,6 @@ protected:
         matmulToVectorBasicData.baseM = runInfo_.baseM;
         matmulToVectorBasicData.baseN = runInfo_.baseN;
         matmulToVectorBasicData.baseK = runInfo_.baseK;
-        OP_LOGI(context_->GetNodeName(),
-                "MatMulToVectorBasicTilingData: usedCoreNum=%u, m=%u, n=%u, k=%u, baseM=%u, baseN=%u, baseK=%u",
-                matmulToVectorBasicData.usedCoreNum, matmulToVectorBasicData.m, matmulToVectorBasicData.n,
-                matmulToVectorBasicData.k, matmulToVectorBasicData.baseM, matmulToVectorBasicData.baseN,
-                matmulToVectorBasicData.baseK);
         return ge::GRAPH_SUCCESS;
     }
 

@@ -28,7 +28,6 @@ MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3ToMulTiling, DAV_3510, B
 
 ge::graphStatus BatchMatMulV3ToMulTiling::DoOpTiling()
 {
-    OP_LOGI(args_.opName, "DoOpTiling in %s", __FILE__);
     uint64_t size = args_.aDtypeSize;
     uint64_t m = args_.mValue;
     uint64_t n = args_.nValue;
