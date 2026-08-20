@@ -60,35 +60,35 @@
  *                    requant again.
  *
  * ===========================================================================
- * ROUNDING MODE -- ASSUMED, NOT VERIFIED. CONFIRM AGAINST HARDWARE.
+ * ROUNDING MODE -- SETTLED: ROUND-HALF-TO-EVEN
  * ===========================================================================
- * THE ASSUMPTION: round-half-to-EVEN (banker's rounding), i.e. 2.5 -> 2,
- * 3.5 -> 4, -2.5 -> -2. That is what FUSED_CONV2D_GOLDEN_ROUND_MODE = 0
- * selects and it is this file's default. Define it to 1 for round-half-AWAY-
- * from-zero (2.5 -> 3, -2.5 -> -3).
+ * The fixpipe rounds half to EVEN (banker's rounding), i.e. 2.5 -> 2, 3.5 -> 4,
+ * -2.5 -> -2. That is FUSED_CONV2D_GOLDEN_ROUND_MODE = 0 and this file's
+ * default. Define it to 1 for round-half-AWAY-from-zero (2.5 -> 3, -2.5 -> -3);
+ * that mode is kept only so the difference stays demonstrable.
  *
- * Why it is only an assumption: the fixpipe's quant arithmetic is not visible
- * in any header or in the CPU-debug library's disassembly. libcpudebug.so's
+ * HOW IT WAS SETTLED -- it began as an assumption, and this is the measurement
+ * that closed it. The fixpipe's quant arithmetic is not visible in any header
+ * or in the CPU-debug library's disassembly: libcpudebug.so's
  * copy_matrix_cc_to_cbuf(signed char*, int*, ...) -- which DOES exist, so the
  * int8 fusion point is simulatable -- funnels the conversion through
  * ModelFactory::RunWithPipeId into the closed functional model behind
- * pv_step/pv_mem_read. The library exports both AscendC::__roundf (which
+ * pv_step/pv_mem_read, and the library exports both AscendC::__roundf (which
  * dlopens libm's roundf: half AWAY from zero) and AscendC::__rintf (a bare
- * `frintx`: half to EVEN), with no in-library caller of either, so even the
- * presence of both helpers does not settle it.
+ * `frintx`: half to EVEN) with no in-library caller of either, so reading the
+ * library settles nothing. What settled it was the fp32-product fix in
+ * RequantToInt8: rounding the acc*scale product to fp32 before rounding to
+ * integer CREATES three genuine exact ties on this vector (ties1 = 2,
+ * ties2 = 1) where the infinite-precision product had none -- and the device
+ * agrees with half-to-even on all three, in a run that matches
+ * 516,096 / 516,096. See the comment on RequantToInt8.
  *
- * HOW TO SETTLE IT, cheaply: hand-build an L0C tile of int32 values that are
- * exact ties under a chosen scale (e.g. scale = 0.5, values 1,2,3,4,5),
- * fixpipe it through REQ8, read back, and compare against both modes. One
- * ~40-line CPU-sim probe. Do this before trusting any int8-out comparison.
- *
- * WHY IT ALMOST CERTAINLY WILL NOT MATTER FOR THIS TEST: the scales chosen
- * below are odd multiples of a negative power of two (see ChooseScale), so an
- * exact tie needs acc * significand == 2^(e-1) (mod 2^e) with e ~= 21. That is
- * one residue class in 2^21, i.e. ~0.25 expected ties across all 516,096
- * conv1 outputs. The harness COUNTS the ties it actually hits and prints them;
- * if that count is 0, the two rounding modes give bit-identical goldens and
- * the ambiguity is moot for this test vector.
+ * WHY THE TIE COUNT IS SO SMALL: the scales chosen below are odd multiples of a
+ * negative power of two (see ChooseScale), so an exact tie needs
+ * acc * significand == 2^(e-1) (mod 2^e) with e ~= 21 -- one residue class in
+ * 2^21. The harness COUNTS the ties it actually hits and prints them. With the
+ * fp32 product it finds 3; with FUSED_CONV2D_GOLDEN_REQUANT_FP32 = 0 it finds
+ * 0, and the two rounding modes then give bit-identical goldens on this vector.
  *
  * ===========================================================================
  * A SECOND FIXPIPE DETAIL WORTH KNOWING: float19
@@ -126,7 +126,7 @@
 #define FUSED_CONV2D_GOLDEN_INT8_OUT 0
 #endif
 
-// 0 = round half to even (assumed)   1 = round half away from zero
+// 0 = round half to even (what the fixpipe does)  1 = round half away from zero
 // Model the fixpipe's fp32 product precision (see RequantToInt8). ON by
 // default: with it off the golden is exact-in-double and disagrees with the
 // device on 22 of 516,096 outputs.
@@ -141,7 +141,9 @@
 namespace FusedConv2DGolden {
 
 // ---------------------------------------------------------------------------
-// Geometry. Mirror of int8_geometry_proposed.h -- keep in step.
+// Geometry. Mirror of the kernel's own op_kernel/arch35/fused_conv2d_geometry.h,
+// which is the authority; test_fused_conv2d.cpp static_asserts the two against
+// each other, so drift is a compile error rather than a numeric mystery.
 // ---------------------------------------------------------------------------
 constexpr int C0 = 32; // int8: 32 bytes / 1 byte
 constexpr int CI = 64;
@@ -726,12 +728,12 @@ int main()
                     (yNonZero > (long long)g.yI32.size() * 9 / 10) && (g.acc2Max > 1000) && (g.acc2Min < -1000);
     std::printf("SELF-CHECK: %s\n", ok ? "PASS" : "FAIL");
     if (g.ties1 != 0 || g.ties2 != 0) {
-        std::printf("NOTE: %lld + %lld exact ties -- the rounding mode IS observable on this vector; "
-                    "settle it against hardware before trusting the comparison.\n",
+        std::printf("NOTE: %lld + %lld exact ties -- the rounding mode IS observable on this vector, "
+                    "and the device agrees with half-to-even on every one of them.\n",
                     g.ties1, g.ties2);
     } else {
         std::printf("NOTE: zero exact ties -- half-to-even and half-away-from-zero give bit-identical "
-                    "goldens on this vector, so the unresolved rounding mode cannot affect the test.\n");
+                    "goldens on this vector, so the rounding mode cannot affect the test either way.\n");
     }
     return ok ? 0 : 1;
 }

@@ -13,10 +13,9 @@
 # against the 5102's L1/L0. So exactly one soc here.
 #
 # NOTE on the soc list: AddOpTestCase splits supportedSocVersion on the CMake
-# list separator, i.e. a SEMICOLON. Writing "ascend950pr_9599 MC62CM12AA" with a
-# space produces one bogus token that matches nothing and silently disables
-# every soc -- if a second soc is ever added here it must be
-# "MC62CM12AA;<other>".
+# list separator, i.e. a SEMICOLON. Writing "MC62CM12AA <other>" with a space
+# produces one bogus token that matches nothing and silently disables every soc
+# -- if a second soc is ever added here it must be "MC62CM12AA;<other>".
 #
 # The third argument is the extra-compile-options string. This kernel takes no
 # DTYPE_* macros -- fused_conv2d.cpp is fixed at int8 in / int32 accumulate /

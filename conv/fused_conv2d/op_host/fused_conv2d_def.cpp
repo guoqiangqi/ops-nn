@@ -103,14 +103,14 @@ public:
             .ExtendCfgInfo("opInterface.value", "fused_conv2d")
             .ExtendCfgInfo("jitCompile.flag", "false");
 
-        // The kernel's geometry (fused_conv2d_geometry.h) is sized against the
-        // 5102's L1/L0, so mc62 is the config that matters; ascend950 is kept
-        // because it is what the operator was originally registered under and
-        // dropping it would change the op's advertised soc set in a way that is
-        // out of scope here. "mc62" (not "MC62CM12AA") is the spelling
-        // AddConfig takes -- see activation/hard_swish_grad_v2, the only other
-        // op in this tree that registers for this part.
-        this->AICore().AddConfig("ascend950", aicoreConfig);
+        // mc62 only. This operator is int8 in / int32 accumulate, which exists
+        // on 5102 and nowhere else in this tree: dav-510r2's mad() has an int32
+        // L0C destination and no float one, while dav-c310-cube (ascend950) is
+        // the exact mirror -- float only, no int32. Registering ascend950 here
+        // would advertise a configuration its cube cannot execute.
+        // "mc62" (not "MC62CM12AA") is the spelling AddConfig takes; it is the
+        // compute-unit short name from build.sh's SUPPORT_COMPUTE_UNIT_SHORT,
+        // and the same string names the op_host/config/<unit>/ directory.
         this->AICore().AddConfig("mc62", aicoreConfig);
     }
 };
