@@ -266,6 +266,74 @@ __aicore__ inline void Gen3DIndexOneForNDHWC(MicroAPI::RegTensor<T>& indexReg, i
     AscendC::MicroAPI::Add(indexReg, segmentScalarReg, segmentIncReg, preg);
 }
 
+template <typename T>
+__aicore__ inline void GenInitial4DIndicesForNDHWC(MicroAPI::RegTensor<T>& indexReg, int64_t colGenRate,
+                                                    int64_t rowGenRate, int64_t depthGenRate, int64_t colNum,
+                                                    int64_t fullBatchColNum, int64_t fullBatchRowNum,
+                                                    int64_t cOutputActual, int64_t cOutputAligned, int64_t rowNum)
+{
+    AscendC::MicroAPI::Arange(indexReg, 0);
+    AscendC::MicroAPI::RegTensor<T> segD;
+    AscendC::MicroAPI::RegTensor<T> remD;
+    AscendC::MicroAPI::RegTensor<T> segH;
+    AscendC::MicroAPI::RegTensor<T> remH;
+    AscendC::MicroAPI::RegTensor<T> segW;
+    AscendC::MicroAPI::RegTensor<T> remW;
+    AscendC::MicroAPI::RegTensor<T> constReg;
+    AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL>();
+
+    AscendC::MicroAPI::Duplicate(constReg, static_cast<T>(fullBatchRowNum * fullBatchColNum * cOutputActual));
+    AscendC::MicroAPI::Div(segD, indexReg, constReg, preg);
+    AscendC::MicroAPI::Muls(remD, segD, static_cast<T>(fullBatchRowNum * fullBatchColNum * cOutputActual), preg);
+    AscendC::MicroAPI::Sub(remD, indexReg, remD, preg);
+    AscendC::MicroAPI::Muls(segD, segD, static_cast<T>(depthGenRate * rowNum * colNum * cOutputAligned), preg);
+
+    AscendC::MicroAPI::Duplicate(constReg, static_cast<T>(fullBatchColNum * cOutputActual));
+    AscendC::MicroAPI::Div(segH, remD, constReg, preg);
+    AscendC::MicroAPI::Muls(remH, segH, static_cast<T>(fullBatchColNum * cOutputActual), preg);
+    AscendC::MicroAPI::Sub(remH, remD, remH, preg);
+    AscendC::MicroAPI::Muls(segH, segH, static_cast<T>(rowGenRate * colNum * cOutputAligned), preg);
+
+    AscendC::MicroAPI::Duplicate(constReg, static_cast<T>(cOutputActual));
+    AscendC::MicroAPI::Div(segW, remH, constReg, preg);
+    AscendC::MicroAPI::Muls(remW, segW, static_cast<T>(cOutputActual), preg);
+    AscendC::MicroAPI::Sub(remW, remH, remW, preg);
+    AscendC::MicroAPI::Muls(segW, segW, static_cast<T>(colGenRate * cOutputAligned), preg);
+
+    AscendC::MicroAPI::Add(indexReg, segD, segH, preg);
+    AscendC::MicroAPI::Add(indexReg, indexReg, segW, preg);
+    AscendC::MicroAPI::Add(indexReg, indexReg, remW, preg);
+}
+
+template <typename T>
+__aicore__ inline void Gen4DIndexOneForNDHWC(MicroAPI::RegTensor<T>& indexReg, int64_t rowGenRate,
+                                              int64_t depthGenRate, int64_t colNum, int64_t fullBatchRowNum,
+                                              int64_t cOutputActual, int64_t cOutputAligned, int64_t rowNum)
+{
+    AscendC::MicroAPI::Arange(indexReg, 0);
+    AscendC::MicroAPI::RegTensor<T> segD;
+    AscendC::MicroAPI::RegTensor<T> remD;
+    AscendC::MicroAPI::RegTensor<T> segH;
+    AscendC::MicroAPI::RegTensor<T> remH;
+    AscendC::MicroAPI::RegTensor<T> constReg;
+    AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL>();
+
+    AscendC::MicroAPI::Duplicate(constReg, static_cast<T>(fullBatchRowNum * cOutputActual));
+    AscendC::MicroAPI::Div(segD, indexReg, constReg, preg);
+    AscendC::MicroAPI::Muls(remD, segD, static_cast<T>(fullBatchRowNum * cOutputActual), preg);
+    AscendC::MicroAPI::Sub(remD, indexReg, remD, preg);
+    AscendC::MicroAPI::Muls(segD, segD, static_cast<T>(depthGenRate * rowNum * colNum * cOutputAligned), preg);
+
+    AscendC::MicroAPI::Duplicate(constReg, static_cast<T>(cOutputActual));
+    AscendC::MicroAPI::Div(segH, remD, constReg, preg);
+    AscendC::MicroAPI::Muls(remH, segH, static_cast<T>(cOutputActual), preg);
+    AscendC::MicroAPI::Sub(remH, remD, remH, preg);
+    AscendC::MicroAPI::Muls(segH, segH, static_cast<T>(rowGenRate * colNum * cOutputAligned), preg);
+
+    AscendC::MicroAPI::Add(indexReg, segD, segH, preg);
+    AscendC::MicroAPI::Add(indexReg, indexReg, remH, preg);
+}
+
 template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
 class AvgPool3DGradNDHWC {
 public:
@@ -286,6 +354,9 @@ public:
     template <const MicroAPI::RegTrait& Trait>
     __aicore__ inline void ConCMergeHWProcVF3D(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
                                                __local_mem__ uint32_t* helpAddr, __local_mem__ T3* helpAddrT3);
+    template <const MicroAPI::RegTrait& Trait>
+    __aicore__ inline void ConCMergeDHWCProcVF3D(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
+                                                 __local_mem__ uint32_t* helpAddr, __local_mem__ T3* helpAddrT3);
     __aicore__ inline void ProcessNoGradBlock();
     __aicore__ inline void CopyOut();
 
@@ -484,8 +555,38 @@ __aicore__ inline void AvgPool3DGradNDHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, C
     __local_mem__ T3* helpAddrT3 = (__local_mem__ T3*)helpTensorT3.GetPhyAddr();
 
     uint16_t computeSize = V_REG_SIZE / sizeof(float);
-    (void)computeSize;
-    ConCProcVF3D<AscendC::MicroAPI::RegTraitNumOne>(yAddr, gradAddr);
+    uint16_t concurrencyCount = computeSize / cOutputActual_;
+    if (concurrencyCount < 2) {
+        ConCProcVF3D<AscendC::MicroAPI::RegTraitNumOne>(yAddr, gradAddr);
+    } else {
+        uint32_t wFullBatchCount = wGradActual_ / curWProBatchSize_;
+        uint16_t hConcurrentCount = concurrencyCount / wFullBatchCount;
+        if (hConcurrentCount < 2) {
+            if constexpr (std::is_same<T3, int64_t>::value) {
+                ConCMergeWProcVF3D<AscendC::MicroAPI::RegTraitNumTwo>(yAddr, gradAddr, helpAddr, helpAddrT3);
+            } else {
+                ConCMergeWProcVF3D<AscendC::MicroAPI::RegTraitNumOne>(yAddr, gradAddr, helpAddr, helpAddrT3);
+            }
+        } else {
+            uint16_t hFullBatchCount = static_cast<uint16_t>(hGradActual_ / curHProBatchSize_);
+            uint16_t dConcurrentCount = hConcurrentCount / hFullBatchCount;
+            if (dConcurrentCount >= 2) {
+                if constexpr (std::is_same<T3, int64_t>::value) {
+                    ConCMergeDHWCProcVF3D<AscendC::MicroAPI::RegTraitNumTwo>(yAddr, gradAddr, helpAddr,
+                                                                              helpAddrT3);
+                } else {
+                    ConCMergeDHWCProcVF3D<AscendC::MicroAPI::RegTraitNumOne>(yAddr, gradAddr, helpAddr,
+                                                                              helpAddrT3);
+                }
+            } else {
+                if constexpr (std::is_same<T3, int64_t>::value) {
+                    ConCMergeHWProcVF3D<AscendC::MicroAPI::RegTraitNumTwo>(yAddr, gradAddr, helpAddr, helpAddrT3);
+                } else {
+                    ConCMergeHWProcVF3D<AscendC::MicroAPI::RegTraitNumOne>(yAddr, gradAddr, helpAddr, helpAddrT3);
+                }
+            }
+        }
+    }
 
     if constexpr (std::negation<std::is_same<T1, float>>::value) {
         Cast(yLocal.ReinterpretCast<T1>(), yLocal, RoundMode::CAST_RINT, calCount);
@@ -987,6 +1088,89 @@ __aicore__ inline void DoMergeHWBlock3D(
     }
 }
 
+template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE,
+          const uint32_t COUNT_PAD, const MicroAPI::RegTrait& Trait, bool UseOneIndex>
+__aicore__ inline void DoMergeDHWCBlock3D(
+    __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ uint32_t* helpAddr,
+    __local_mem__ T3* helpAddrT3, uint32_t mask, uint32_t nOffset, uint32_t nGradOffset,
+    uint32_t dhwGradBase, T3 dGradOffset, T3 hGradOffset, T3 wGradOffset,
+    int32_t wOutputActual, int32_t hOutputActual, int32_t dOutputActual, uint16_t cOutputAligned,
+    uint16_t cOutputActual, int32_t dOutput, int32_t hOutput, int32_t wOutput, uint16_t kD, uint16_t kH,
+    uint16_t kW, uint16_t padD, uint16_t padH, uint16_t padW, uint16_t padBackD, uint16_t padDownH,
+    uint16_t padRightW, int32_t divisorOverride, uint32_t strideD, uint32_t strideH, uint32_t strideW,
+    int32_t curDIndex, int32_t curHIndex, int32_t curWIndex)
+{
+    __VEC_SCOPE__
+    {
+        AscendC::MicroAPI::RegTensor<int32_t> zeroConstReg;
+        AscendC::MicroAPI::RegTensor<int32_t> wMaxReg;
+        AscendC::MicroAPI::RegTensor<int32_t> hMaxReg;
+        AscendC::MicroAPI::RegTensor<int32_t> dMaxReg;
+        if constexpr (IS_CHECK_RANGE == 1) {
+            AscendC::MicroAPI::Duplicate(zeroConstReg, int32_t(0));
+            AscendC::MicroAPI::Duplicate(wMaxReg, wOutputActual);
+            AscendC::MicroAPI::Duplicate(hMaxReg, hOutputActual);
+            AscendC::MicroAPI::Duplicate(dMaxReg, dOutputActual);
+        }
+        AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
+        AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
+        AscendC::MicroAPI::RegTensor<int32_t> wIndexReg;
+        AscendC::MicroAPI::RegTensor<int32_t> hIndexReg;
+        AscendC::MicroAPI::RegTensor<int32_t> dIndexReg;
+        AscendC::MicroAPI::RegTensor<int32_t> divisorReg;
+        AscendC::MicroAPI::RegTensor<T3, Trait> initialDRegIdx;
+        AscendC::MicroAPI::RegTensor<T3, Trait> initialHRegIdx;
+        AscendC::MicroAPI::RegTensor<T3, Trait> initialWRegIdx;
+        AscendC::MicroAPI::RegTensor<T3, Trait> tmplWRegIdx;
+        AscendC::MicroAPI::RegTensor<T3, Trait> outWStart;
+        AscendC::MicroAPI::RegTensor<T3, Trait> outHStart;
+        AscendC::MicroAPI::RegTensor<T3, Trait> outDStart;
+        AscendC::MicroAPI::RegTensor<T3, Trait> zeroConstRegT;
+        if constexpr (COUNT_PAD == 0) {
+            AscendC::MicroAPI::Duplicate(zeroConstRegT, T3(0));
+        }
+        AscendC::MicroAPI::MaskReg allMask =
+            AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+        AscendC::MicroAPI::MaskReg allMaskT3 =
+            AscendC::MicroAPI::CreateMask<T3, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
+        uint16_t vecElemCountU32 = V_REG_SIZE / sizeof(uint32_t);
+        uint16_t vecElemCountT3 = V_REG_SIZE / sizeof(T3);
+        if constexpr (UseOneIndex) {
+            AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr + vecElemCountU32);
+            AscendC::MicroAPI::DataCopy(initialDRegIdx,
+                                        helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3);
+            AscendC::MicroAPI::DataCopy(initialHRegIdx,
+                                        helpAddrT3 + INDEX_FOUR * INDEX_TWO * vecElemCountT3);
+            AscendC::MicroAPI::DataCopy(initialWRegIdx,
+                                        helpAddrT3 + INDEX_FIVE * INDEX_TWO * vecElemCountT3);
+        } else {
+            AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
+            AscendC::MicroAPI::DataCopy(initialDRegIdx, helpAddrT3);
+            AscendC::MicroAPI::DataCopy(initialHRegIdx, helpAddrT3 + INDEX_TWO * vecElemCountT3);
+            AscendC::MicroAPI::DataCopy(initialWRegIdx,
+                                        helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3);
+        }
+        uint32_t offset = (wGradOffset + dhwGradBase) * cOutputAligned + nGradOffset;
+        AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMask);
+        AscendC::MicroAPI::Adds(tmplWRegIdx, initialWRegIdx, wGradOffset, allMaskT3);
+        AscendC::MicroAPI::Muls(tmplWRegIdx, tmplWRegIdx, strideW, allMaskT3);
+        AscendC::MicroAPI::Adds(outDStart, initialDRegIdx, dGradOffset, allMaskT3);
+        AscendC::MicroAPI::Muls(outDStart, outDStart, strideD, allMaskT3);
+        AscendC::MicroAPI::Adds(outHStart, initialHRegIdx, hGradOffset, allMaskT3);
+        AscendC::MicroAPI::Muls(outHStart, outHStart, strideH, allMaskT3);
+        GenDivisor3D<T3, Trait, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(
+            divisorReg, outDStart, outHStart, tmplWRegIdx, zeroConstRegT, dOutput, hOutput, wOutput, padD, padH,
+            padW, padBackD, padDownH, padRightW, kD, kH, kW, divisorOverride, mask);
+        ComputeStridedIndices<T3, Trait>(outWStart, tmplWRegIdx, cOutputActual, cOutputAligned, curWIndex, padW);
+        ComputeOutDHWIndex<T3, Trait>(wIndexReg, hIndexReg, dIndexReg, outWStart, outHStart, outDStart, curWIndex,
+                                      curHIndex, curDIndex, cOutputAligned, padD, padH, padW, mask);
+        DoMulCNdhwc<T1, IS_CHECK_RANGE>(yAddr, gradAddr, parallelRegIndex, mask, nOffset, wOutputActual,
+                                        hOutputActual, dOutputActual, cOutputAligned, zeroConstReg, wMaxReg,
+                                        hMaxReg, dMaxReg, kD, kH, kW, divisorReg, wIndexReg, hIndexReg, dIndexReg,
+                                        (AscendC::MicroAPI::RegTensor<int32_t>&)tmplWRegIdx);
+    }
+}
+
 template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
 template <const MicroAPI::RegTrait& Trait>
 __aicore__ inline void AvgPool3DGradNDHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::ConCMergeHWProcVF3D(
@@ -1057,9 +1241,9 @@ __aicore__ inline void AvgPool3DGradNDHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, C
         AscendC::MicroAPI::MaskReg allMaskT3 =
             AscendC::MicroAPI::CreateMask<T3, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
         GenInitial3DIndicesForNDHWC<int32_t>((AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndex, wProBatchSize,
-                                              hConcurrentCount, wGradActual, wFullBatchCount, cOutputActual,
+                                              hProBatchSize, wGradActual, wFullBatchCount, cOutputActual,
                                               cOutputAligned);
-        Gen3DIndexOneForNDHWC<int32_t>((AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndexOne, hConcurrentCount,
+        Gen3DIndexOneForNDHWC<int32_t>((AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndexOne, hProBatchSize,
                                        wGradActual, cOutputActual, cOutputAligned);
         GenRepeatIndicesWithLoop<T3, Trait>(initialWRegIdx, wFullBatchCount, cOutputActual, wProBatchSize);
         GenRepeatIndices<T3, Trait>(initialHRegIdx, hProBatchSize, wFullBatchCount * cOutputActual);
@@ -1153,6 +1337,371 @@ __aicore__ inline void AvgPool3DGradNDHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, C
                         dOutputActual, cOutputAligned, cOutputActual, dOutput, hOutput, wOutput, kD, kH, kW,
                         padD, padH, padW, padBackD, padDownH, padRightW, divisorOverride, strideD, strideH,
                         strideW, curDIndex, curHIndex, curWIndex);
+                }
+            }
+        }
+    }
+}
+
+template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
+template <const MicroAPI::RegTrait& Trait>
+__aicore__ inline void AvgPool3DGradNDHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::ConCMergeDHWCProcVF3D(
+    __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ uint32_t* helpAddr,
+    __local_mem__ T3* helpAddrT3)
+{
+    int32_t dOutput = static_cast<int32_t>(tilingData_->dOutput);
+    int32_t hOutput = static_cast<int32_t>(tilingData_->hOutput);
+    int32_t wOutput = static_cast<int32_t>(tilingData_->wOutput);
+    uint16_t nOutputActual = static_cast<uint16_t>(nOutputActual_);
+    int32_t hOutputActual = static_cast<int32_t>(hOutputActual_);
+    int32_t wOutputActual = static_cast<int32_t>(wOutputActual_);
+    int32_t dOutputActual = static_cast<int32_t>(dOutputActual_);
+    int32_t curDIndex = static_cast<int32_t>(dAxisIndex_ * tilingData_->dOutputInner);
+    int32_t curHIndex = static_cast<int32_t>(hAxisIndex_ * tilingData_->hOutputInner);
+    int32_t curWIndex = static_cast<int32_t>(wAxisIndex_ * tilingData_->wOutputInner);
+    uint16_t cOutputActual = cOutputActual_;
+    uint16_t cOutputAligned = cOutputAligned_;
+    uint16_t dGradActual = static_cast<uint16_t>(dGradActual_);
+    uint16_t hGradActual = static_cast<uint16_t>(hGradActual_);
+    uint16_t wGradActual = static_cast<uint16_t>(wGradActual_);
+    uint32_t dGradActualStart = static_cast<uint32_t>(dGradActualStart_);
+    uint32_t hGradActualStart = static_cast<uint32_t>(hGradActualStart_);
+    uint32_t wGradActualStart = static_cast<uint32_t>(wGradActualStart_);
+    int32_t divisorOverride = static_cast<int32_t>(tilingData_->divisorOverride);
+    uint16_t kD = static_cast<uint16_t>(tilingData_->dKernel);
+    uint16_t kH = static_cast<uint16_t>(tilingData_->hKernel);
+    uint16_t kW = static_cast<uint16_t>(tilingData_->wKernel);
+    uint16_t padD = static_cast<uint16_t>(tilingData_->padFront);
+    uint16_t padBackD = static_cast<uint16_t>(tilingData_->padBack);
+    uint16_t padH = static_cast<uint16_t>(tilingData_->padTop);
+    uint16_t padW = static_cast<uint16_t>(tilingData_->padLeft);
+    uint16_t padDownH = static_cast<uint16_t>(tilingData_->padBottom);
+    uint16_t padRightW = static_cast<uint16_t>(tilingData_->padRight);
+    uint32_t strideD = static_cast<uint32_t>(tilingData_->dStride);
+    uint32_t strideH = static_cast<uint32_t>(tilingData_->hStride);
+    uint32_t strideW = static_cast<uint32_t>(tilingData_->wStride);
+    uint16_t dProBatchSize = curDProBatchSize_;
+    uint16_t hProBatchSize = curHProBatchSize_;
+    uint16_t wProBatchSize = curWProBatchSize_;
+    uint32_t wFullBatchCount = wGradActual / wProBatchSize;
+    uint16_t hFullBatchCount = hGradActual / hProBatchSize;
+    uint32_t dFullBatchCount = dGradActual / dProBatchSize;
+    uint16_t computeSize = V_REG_SIZE / sizeof(float);
+    uint16_t concurrencyCount = computeSize / cOutputActual;
+    uint16_t hConcurrentCount = concurrencyCount / wFullBatchCount;
+    uint16_t dConcurrentCount = hConcurrentCount / hFullBatchCount;
+    uint16_t dBlockConcurrentCount = dFullBatchCount / dConcurrentCount;
+    uint16_t dRemain = dGradActual - dBlockConcurrentCount * dConcurrentCount * dProBatchSize;
+    uint16_t dRemainBatchCount = dRemain / dProBatchSize;
+    uint16_t dRemainTail = dRemain - dRemainBatchCount * dProBatchSize;
+    uint16_t blockConcurrentCount = hFullBatchCount / hConcurrentCount;
+    uint16_t hRemain = hGradActual - blockConcurrentCount * hConcurrentCount * hProBatchSize;
+    uint16_t hRemainBatchCount = hRemain / hProBatchSize;
+    uint16_t hRemainTail = hRemain - hRemainBatchCount * hProBatchSize;
+    uint16_t wRemainTail = wGradActual - wFullBatchCount * wProBatchSize;
+    uint16_t vecElemCountU32 = V_REG_SIZE / sizeof(uint32_t);
+    uint16_t vecElemCountT3 = V_REG_SIZE / sizeof(T3);
+
+    uint32_t mask0 = wFullBatchCount * hFullBatchCount * dConcurrentCount * cOutputActual;
+    uint32_t mask1 = hFullBatchCount * dConcurrentCount * cOutputActual;
+    uint32_t mask2 = wFullBatchCount * hRemainBatchCount * dConcurrentCount * cOutputActual;
+    uint32_t mask3 = hRemainBatchCount * dConcurrentCount * cOutputActual;
+    uint32_t mask4 = wFullBatchCount * dConcurrentCount * cOutputActual;
+    uint32_t mask5 = dConcurrentCount * cOutputActual;
+    uint32_t mask6 = wFullBatchCount * hFullBatchCount * dRemainBatchCount * cOutputActual;
+    uint32_t mask7 = hFullBatchCount * dRemainBatchCount * cOutputActual;
+    uint32_t mask8 = wFullBatchCount * hRemainBatchCount * dRemainBatchCount * cOutputActual;
+    uint32_t mask9 = hRemainBatchCount * dRemainBatchCount * cOutputActual;
+    uint32_t mask10 = wFullBatchCount * dRemainBatchCount * cOutputActual;
+    uint32_t mask11 = dRemainBatchCount * cOutputActual;
+    uint32_t mask12 = wFullBatchCount * hFullBatchCount * cOutputActual;
+    uint32_t mask13 = hFullBatchCount * cOutputActual;
+    uint32_t mask14 = wFullBatchCount * hRemainBatchCount * cOutputActual;
+    uint32_t mask15 = hRemainBatchCount * cOutputActual;
+    uint32_t mask16 = wFullBatchCount * cOutputActual;
+    uint32_t mask17 = cOutputActual;
+
+    __VEC_SCOPE__
+    {
+        AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
+        AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndexOne;
+        AscendC::MicroAPI::RegTensor<T3, Trait> initialDRegIdx;
+        AscendC::MicroAPI::RegTensor<T3, Trait> initialHRegIdx;
+        AscendC::MicroAPI::RegTensor<T3, Trait> initialWRegIdx;
+        AscendC::MicroAPI::RegTensor<T3, Trait> initialDRegIdxOne;
+        AscendC::MicroAPI::RegTensor<T3, Trait> initialHRegIdxOne;
+        AscendC::MicroAPI::RegTensor<T3, Trait> initialWRegIdxOne;
+        AscendC::MicroAPI::MaskReg allMaskU32 =
+            AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+        AscendC::MicroAPI::MaskReg allMaskT3 =
+            AscendC::MicroAPI::CreateMask<T3, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
+        GenInitial4DIndicesForNDHWC<int32_t>((AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndex, wProBatchSize,
+                                              hProBatchSize, dProBatchSize, wGradActual, wFullBatchCount,
+                                              hFullBatchCount, cOutputActual, cOutputAligned, hGradActual);
+        Gen4DIndexOneForNDHWC<int32_t>((AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndexOne, hProBatchSize,
+                                       dProBatchSize, wGradActual, hFullBatchCount, cOutputActual, cOutputAligned,
+                                       hGradActual);
+        GenRepeatIndices<T3, Trait>(initialDRegIdx, dProBatchSize, hFullBatchCount * wFullBatchCount * cOutputActual);
+        GenRepeatIndices<T3, Trait>(initialHRegIdx, hProBatchSize, wFullBatchCount * cOutputActual);
+        GenRepeatIndicesWithLoop<T3, Trait>(initialWRegIdx, wFullBatchCount, cOutputActual, wProBatchSize);
+        GenRepeatIndices<T3, Trait>(initialDRegIdxOne, dProBatchSize, hFullBatchCount * cOutputActual);
+        GenRepeatIndices<T3, Trait>(initialHRegIdxOne, hProBatchSize, cOutputActual);
+        GenRepeatIndicesWithLoop<T3, Trait>(initialWRegIdxOne, 1, cOutputActual, wProBatchSize);
+        AscendC::MicroAPI::DataCopy(helpAddr, initialRegIndex, allMaskU32);
+        AscendC::MicroAPI::DataCopy(helpAddr + vecElemCountU32, initialRegIndexOne, allMaskU32);
+        AscendC::MicroAPI::DataCopy(helpAddrT3, initialDRegIdx, allMaskT3);
+        AscendC::MicroAPI::DataCopy(helpAddrT3 + INDEX_TWO * vecElemCountT3, initialHRegIdx, allMaskT3);
+        AscendC::MicroAPI::DataCopy(helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3, initialWRegIdx, allMaskT3);
+        AscendC::MicroAPI::DataCopy(helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3, initialDRegIdxOne,
+                                    allMaskT3);
+        AscendC::MicroAPI::DataCopy(helpAddrT3 + INDEX_FOUR * INDEX_TWO * vecElemCountT3, initialHRegIdxOne,
+                                    allMaskT3);
+        AscendC::MicroAPI::DataCopy(helpAddrT3 + INDEX_FIVE * INDEX_TWO * vecElemCountT3, initialWRegIdxOne,
+                                    allMaskT3);
+    }
+
+    for (uint16_t nIdx = 0; nIdx < nOutputActual; ++nIdx) {
+        uint32_t nOffset = nIdx * dOutputActual * hOutputActual * wOutputActual * cOutputAligned;
+        uint32_t nGradOffset = nIdx * dGradActual * hGradActual * wGradActual * cOutputAligned;
+        for (uint16_t dIdx = 0; dIdx < dBlockConcurrentCount; ++dIdx) {
+            for (uint16_t dProBatchIdx = 0; dProBatchIdx < dProBatchSize; ++dProBatchIdx) {
+                T3 dGradOffset = dIdx * dConcurrentCount * dProBatchSize + dProBatchIdx + dGradActualStart;
+                uint32_t dGradBase = (dIdx * dConcurrentCount * dProBatchSize + dProBatchIdx) * hGradActual *
+                                     wGradActual;
+                for (uint16_t hIdx = 0; hIdx < blockConcurrentCount; ++hIdx) {
+                    for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; ++hProBatchIdx) {
+                        T3 hGradOffset = hIdx * hConcurrentCount * hProBatchSize + hProBatchIdx + hGradActualStart;
+                        uint32_t dhwGradBase = dGradBase + hProBatchIdx * wGradActual +
+                                               hIdx * wGradActual * hProBatchSize * hConcurrentCount;
+                        for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
+                            T3 wGradOffset = wBatchIdx + wGradActualStart;
+                            DoMergeDHWCBlock3D<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD, Trait, false>(
+                                yAddr, gradAddr, helpAddr, helpAddrT3, mask0, nOffset, nGradOffset, dhwGradBase,
+                                dGradOffset, hGradOffset, wGradOffset, wOutputActual, hOutputActual, dOutputActual,
+                                cOutputAligned, cOutputActual, dOutput, hOutput, wOutput, kD, kH, kW, padD, padH,
+                                padW, padBackD, padDownH, padRightW, divisorOverride, strideD, strideH, strideW,
+                                curDIndex, curHIndex, curWIndex);
+                        }
+                        for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
+                            T3 wGradOffset = wBatchIdx + wFullBatchCount * wProBatchSize + wGradActualStart;
+                            DoMergeDHWCBlock3D<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD, Trait, true>(
+                                yAddr, gradAddr, helpAddr, helpAddrT3, mask1, nOffset, nGradOffset, dhwGradBase,
+                                dGradOffset, hGradOffset, wGradOffset, wOutputActual, hOutputActual, dOutputActual,
+                                cOutputAligned, cOutputActual, dOutput, hOutput, wOutput, kD, kH, kW, padD, padH,
+                                padW, padBackD, padDownH, padRightW, divisorOverride, strideD, strideH, strideW,
+                                curDIndex, curHIndex, curWIndex);
+                        }
+                    }
+                }
+                for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; ++hProBatchIdx) {
+                    T3 hGradOffset = blockConcurrentCount * hConcurrentCount * hProBatchSize + hProBatchIdx +
+                                     hGradActualStart;
+                    uint32_t dhwGradBase = dGradBase + hProBatchIdx * wGradActual +
+                                           blockConcurrentCount * hConcurrentCount * hProBatchSize * wGradActual;
+                    for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
+                        T3 wGradOffset = wBatchIdx + wGradActualStart;
+                        DoMergeDHWCBlock3D<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD, Trait, false>(
+                            yAddr, gradAddr, helpAddr, helpAddrT3, mask2, nOffset, nGradOffset, dhwGradBase,
+                            dGradOffset, hGradOffset, wGradOffset, wOutputActual, hOutputActual, dOutputActual,
+                            cOutputAligned, cOutputActual, dOutput, hOutput, wOutput, kD, kH, kW, padD, padH,
+                            padW, padBackD, padDownH, padRightW, divisorOverride, strideD, strideH, strideW,
+                            curDIndex, curHIndex, curWIndex);
+                    }
+                    for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
+                        T3 wGradOffset = wBatchIdx + wFullBatchCount * wProBatchSize + wGradActualStart;
+                        DoMergeDHWCBlock3D<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD, Trait, true>(
+                            yAddr, gradAddr, helpAddr, helpAddrT3, mask3, nOffset, nGradOffset, dhwGradBase,
+                            dGradOffset, hGradOffset, wGradOffset, wOutputActual, hOutputActual, dOutputActual,
+                            cOutputAligned, cOutputActual, dOutput, hOutput, wOutput, kD, kH, kW, padD, padH,
+                            padW, padBackD, padDownH, padRightW, divisorOverride, strideD, strideH, strideW,
+                            curDIndex, curHIndex, curWIndex);
+                    }
+                }
+                for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; ++hProBatchIdx) {
+                    T3 hGradOffset = hProBatchIdx + hRemainBatchCount * hProBatchSize +
+                                     blockConcurrentCount * hConcurrentCount * hProBatchSize + hGradActualStart;
+                    uint32_t dhwGradBase = dGradBase + hProBatchIdx * wGradActual +
+                                           hRemainBatchCount * hProBatchSize * wGradActual +
+                                           blockConcurrentCount * hConcurrentCount * hProBatchSize * wGradActual;
+                    for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
+                        T3 wGradOffset = wBatchIdx + wGradActualStart;
+                        DoMergeDHWCBlock3D<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD, Trait, false>(
+                            yAddr, gradAddr, helpAddr, helpAddrT3, mask4, nOffset, nGradOffset, dhwGradBase,
+                            dGradOffset, hGradOffset, wGradOffset, wOutputActual, hOutputActual, dOutputActual,
+                            cOutputAligned, cOutputActual, dOutput, hOutput, wOutput, kD, kH, kW, padD, padH,
+                            padW, padBackD, padDownH, padRightW, divisorOverride, strideD, strideH, strideW,
+                            curDIndex, curHIndex, curWIndex);
+                    }
+                    for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
+                        T3 wGradOffset = wBatchIdx + wFullBatchCount * wProBatchSize + wGradActualStart;
+                        DoMergeDHWCBlock3D<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD, Trait, true>(
+                            yAddr, gradAddr, helpAddr, helpAddrT3, mask5, nOffset, nGradOffset, dhwGradBase,
+                            dGradOffset, hGradOffset, wGradOffset, wOutputActual, hOutputActual, dOutputActual,
+                            cOutputAligned, cOutputActual, dOutput, hOutput, wOutput, kD, kH, kW, padD, padH,
+                            padW, padBackD, padDownH, padRightW, divisorOverride, strideD, strideH, strideW,
+                            curDIndex, curHIndex, curWIndex);
+                    }
+                }
+            }
+        }
+        for (uint16_t dProBatchIdx = 0; dProBatchIdx < dProBatchSize; ++dProBatchIdx) {
+            T3 dGradOffset = dBlockConcurrentCount * dConcurrentCount * dProBatchSize + dProBatchIdx +
+                             dGradActualStart;
+            uint32_t dGradBase = (dBlockConcurrentCount * dConcurrentCount * dProBatchSize + dProBatchIdx) *
+                                 hGradActual * wGradActual;
+            for (uint16_t hIdx = 0; hIdx < blockConcurrentCount; ++hIdx) {
+                for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; ++hProBatchIdx) {
+                    T3 hGradOffset = hIdx * hConcurrentCount * hProBatchSize + hProBatchIdx + hGradActualStart;
+                    uint32_t dhwGradBase = dGradBase + hProBatchIdx * wGradActual +
+                                           hIdx * wGradActual * hProBatchSize * hConcurrentCount;
+                    for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
+                        T3 wGradOffset = wBatchIdx + wGradActualStart;
+                        DoMergeDHWCBlock3D<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD, Trait, false>(
+                            yAddr, gradAddr, helpAddr, helpAddrT3, mask6, nOffset, nGradOffset, dhwGradBase,
+                            dGradOffset, hGradOffset, wGradOffset, wOutputActual, hOutputActual, dOutputActual,
+                            cOutputAligned, cOutputActual, dOutput, hOutput, wOutput, kD, kH, kW, padD, padH,
+                            padW, padBackD, padDownH, padRightW, divisorOverride, strideD, strideH, strideW,
+                            curDIndex, curHIndex, curWIndex);
+                    }
+                    for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
+                        T3 wGradOffset = wBatchIdx + wFullBatchCount * wProBatchSize + wGradActualStart;
+                        DoMergeDHWCBlock3D<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD, Trait, true>(
+                            yAddr, gradAddr, helpAddr, helpAddrT3, mask7, nOffset, nGradOffset, dhwGradBase,
+                            dGradOffset, hGradOffset, wGradOffset, wOutputActual, hOutputActual, dOutputActual,
+                            cOutputAligned, cOutputActual, dOutput, hOutput, wOutput, kD, kH, kW, padD, padH,
+                            padW, padBackD, padDownH, padRightW, divisorOverride, strideD, strideH, strideW,
+                            curDIndex, curHIndex, curWIndex);
+                    }
+                }
+            }
+            for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; ++hProBatchIdx) {
+                T3 hGradOffset = blockConcurrentCount * hConcurrentCount * hProBatchSize + hProBatchIdx +
+                                 hGradActualStart;
+                uint32_t dhwGradBase = dGradBase + hProBatchIdx * wGradActual +
+                                       blockConcurrentCount * hConcurrentCount * hProBatchSize * wGradActual;
+                for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
+                    T3 wGradOffset = wBatchIdx + wGradActualStart;
+                    DoMergeDHWCBlock3D<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD, Trait, false>(
+                        yAddr, gradAddr, helpAddr, helpAddrT3, mask8, nOffset, nGradOffset, dhwGradBase,
+                        dGradOffset, hGradOffset, wGradOffset, wOutputActual, hOutputActual, dOutputActual,
+                        cOutputAligned, cOutputActual, dOutput, hOutput, wOutput, kD, kH, kW, padD, padH,
+                        padW, padBackD, padDownH, padRightW, divisorOverride, strideD, strideH, strideW,
+                        curDIndex, curHIndex, curWIndex);
+                }
+                for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
+                    T3 wGradOffset = wBatchIdx + wFullBatchCount * wProBatchSize + wGradActualStart;
+                    DoMergeDHWCBlock3D<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD, Trait, true>(
+                        yAddr, gradAddr, helpAddr, helpAddrT3, mask9, nOffset, nGradOffset, dhwGradBase,
+                        dGradOffset, hGradOffset, wGradOffset, wOutputActual, hOutputActual, dOutputActual,
+                        cOutputAligned, cOutputActual, dOutput, hOutput, wOutput, kD, kH, kW, padD, padH,
+                        padW, padBackD, padDownH, padRightW, divisorOverride, strideD, strideH, strideW,
+                        curDIndex, curHIndex, curWIndex);
+                }
+            }
+            for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; ++hProBatchIdx) {
+                T3 hGradOffset = hProBatchIdx + hRemainBatchCount * hProBatchSize +
+                                 blockConcurrentCount * hConcurrentCount * hProBatchSize + hGradActualStart;
+                uint32_t dhwGradBase = dGradBase + hProBatchIdx * wGradActual +
+                                       hRemainBatchCount * hProBatchSize * wGradActual +
+                                       blockConcurrentCount * hConcurrentCount * hProBatchSize * wGradActual;
+                for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
+                    T3 wGradOffset = wBatchIdx + wGradActualStart;
+                    DoMergeDHWCBlock3D<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD, Trait, false>(
+                        yAddr, gradAddr, helpAddr, helpAddrT3, mask10, nOffset, nGradOffset, dhwGradBase,
+                        dGradOffset, hGradOffset, wGradOffset, wOutputActual, hOutputActual, dOutputActual,
+                        cOutputAligned, cOutputActual, dOutput, hOutput, wOutput, kD, kH, kW, padD, padH,
+                        padW, padBackD, padDownH, padRightW, divisorOverride, strideD, strideH, strideW,
+                        curDIndex, curHIndex, curWIndex);
+                }
+                for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
+                    T3 wGradOffset = wBatchIdx + wFullBatchCount * wProBatchSize + wGradActualStart;
+                    DoMergeDHWCBlock3D<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD, Trait, true>(
+                        yAddr, gradAddr, helpAddr, helpAddrT3, mask11, nOffset, nGradOffset, dhwGradBase,
+                        dGradOffset, hGradOffset, wGradOffset, wOutputActual, hOutputActual, dOutputActual,
+                        cOutputAligned, cOutputActual, dOutput, hOutput, wOutput, kD, kH, kW, padD, padH,
+                        padW, padBackD, padDownH, padRightW, divisorOverride, strideD, strideH, strideW,
+                        curDIndex, curHIndex, curWIndex);
+                }
+            }
+        }
+        for (uint16_t dProBatchIdx = 0; dProBatchIdx < dRemainTail; ++dProBatchIdx) {
+            T3 dGradOffset = dProBatchIdx + dRemainBatchCount * dProBatchSize +
+                             dBlockConcurrentCount * dConcurrentCount * dProBatchSize + dGradActualStart;
+            uint32_t dGradBase = (dProBatchIdx + dRemainBatchCount * dProBatchSize +
+                                  dBlockConcurrentCount * dConcurrentCount * dProBatchSize) * hGradActual *
+                                 wGradActual;
+            for (uint16_t hIdx = 0; hIdx < blockConcurrentCount; ++hIdx) {
+                for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; ++hProBatchIdx) {
+                    T3 hGradOffset = hIdx * hConcurrentCount * hProBatchSize + hProBatchIdx + hGradActualStart;
+                    uint32_t dhwGradBase = dGradBase + hProBatchIdx * wGradActual +
+                                           hIdx * wGradActual * hProBatchSize * hConcurrentCount;
+                    for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
+                        T3 wGradOffset = wBatchIdx + wGradActualStart;
+                        DoMergeDHWCBlock3D<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD, Trait, false>(
+                            yAddr, gradAddr, helpAddr, helpAddrT3, mask12, nOffset, nGradOffset, dhwGradBase,
+                            dGradOffset, hGradOffset, wGradOffset, wOutputActual, hOutputActual, dOutputActual,
+                            cOutputAligned, cOutputActual, dOutput, hOutput, wOutput, kD, kH, kW, padD, padH,
+                            padW, padBackD, padDownH, padRightW, divisorOverride, strideD, strideH, strideW,
+                            curDIndex, curHIndex, curWIndex);
+                    }
+                    for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
+                        T3 wGradOffset = wBatchIdx + wFullBatchCount * wProBatchSize + wGradActualStart;
+                        DoMergeDHWCBlock3D<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD, Trait, true>(
+                            yAddr, gradAddr, helpAddr, helpAddrT3, mask13, nOffset, nGradOffset, dhwGradBase,
+                            dGradOffset, hGradOffset, wGradOffset, wOutputActual, hOutputActual, dOutputActual,
+                            cOutputAligned, cOutputActual, dOutput, hOutput, wOutput, kD, kH, kW, padD, padH,
+                            padW, padBackD, padDownH, padRightW, divisorOverride, strideD, strideH, strideW,
+                            curDIndex, curHIndex, curWIndex);
+                    }
+                }
+            }
+            for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; ++hProBatchIdx) {
+                T3 hGradOffset = blockConcurrentCount * hConcurrentCount * hProBatchSize + hProBatchIdx +
+                                 hGradActualStart;
+                uint32_t dhwGradBase = dGradBase + hProBatchIdx * wGradActual +
+                                       blockConcurrentCount * hConcurrentCount * hProBatchSize * wGradActual;
+                for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
+                    T3 wGradOffset = wBatchIdx + wGradActualStart;
+                    DoMergeDHWCBlock3D<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD, Trait, false>(
+                        yAddr, gradAddr, helpAddr, helpAddrT3, mask14, nOffset, nGradOffset, dhwGradBase,
+                        dGradOffset, hGradOffset, wGradOffset, wOutputActual, hOutputActual, dOutputActual,
+                        cOutputAligned, cOutputActual, dOutput, hOutput, wOutput, kD, kH, kW, padD, padH,
+                        padW, padBackD, padDownH, padRightW, divisorOverride, strideD, strideH, strideW,
+                        curDIndex, curHIndex, curWIndex);
+                }
+                for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
+                    T3 wGradOffset = wBatchIdx + wFullBatchCount * wProBatchSize + wGradActualStart;
+                    DoMergeDHWCBlock3D<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD, Trait, true>(
+                        yAddr, gradAddr, helpAddr, helpAddrT3, mask15, nOffset, nGradOffset, dhwGradBase,
+                        dGradOffset, hGradOffset, wGradOffset, wOutputActual, hOutputActual, dOutputActual,
+                        cOutputAligned, cOutputActual, dOutput, hOutput, wOutput, kD, kH, kW, padD, padH,
+                        padW, padBackD, padDownH, padRightW, divisorOverride, strideD, strideH, strideW,
+                        curDIndex, curHIndex, curWIndex);
+                }
+            }
+            for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; ++hProBatchIdx) {
+                T3 hGradOffset = hProBatchIdx + hRemainBatchCount * hProBatchSize +
+                                 blockConcurrentCount * hConcurrentCount * hProBatchSize + hGradActualStart;
+                uint32_t dhwGradBase = dGradBase + hProBatchIdx * wGradActual +
+                                       hRemainBatchCount * hProBatchSize * wGradActual +
+                                       blockConcurrentCount * hConcurrentCount * hProBatchSize * wGradActual;
+                for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; ++wBatchIdx) {
+                    T3 wGradOffset = wBatchIdx + wGradActualStart;
+                    DoMergeDHWCBlock3D<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD, Trait, false>(
+                        yAddr, gradAddr, helpAddr, helpAddrT3, mask16, nOffset, nGradOffset, dhwGradBase,
+                        dGradOffset, hGradOffset, wGradOffset, wOutputActual, hOutputActual, dOutputActual,
+                        cOutputAligned, cOutputActual, dOutput, hOutput, wOutput, kD, kH, kW, padD, padH,
+                        padW, padBackD, padDownH, padRightW, divisorOverride, strideD, strideH, strideW,
+                        curDIndex, curHIndex, curWIndex);
+                }
+                for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; ++wBatchIdx) {
+                    T3 wGradOffset = wBatchIdx + wFullBatchCount * wProBatchSize + wGradActualStart;
+                    DoMergeDHWCBlock3D<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD, Trait, true>(
+                        yAddr, gradAddr, helpAddr, helpAddrT3, mask17, nOffset, nGradOffset, dhwGradBase,
+                        dGradOffset, hGradOffset, wGradOffset, wOutputActual, hOutputActual, dOutputActual,
+                        cOutputAligned, cOutputActual, dOutput, hOutput, wOutput, kD, kH, kW, padD, padH,
+                        padW, padBackD, padDownH, padRightW, divisorOverride, strideD, strideH, strideW,
+                        curDIndex, curHIndex, curWIndex);
                 }
             }
         }
