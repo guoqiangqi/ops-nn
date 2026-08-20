@@ -159,9 +159,12 @@ protected:
         uint64_t key = tilingKey_.GetTilingKey();
         OP_LOGI("FlatQuant", "SetTilingKey=%lu, blockDim=%ld.", key, compileInfo->aicNum);
         tilingContext_->SetTilingKey(key);
-        tilingData_.SaveToBuffer(tilingContext_->GetRawTilingData()->GetData(),
-                                 tilingContext_->GetRawTilingData()->GetCapacity());
-        tilingContext_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
+        auto rawTilingData = tilingContext_->GetRawTilingData();
+        OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, rawTilingData);
+        errno_t ret = memcpy_s(rawTilingData->GetData(), rawTilingData->GetCapacity(), &tilingData_,
+                               sizeof(tilingData_));
+        OP_CHECK_IF(ret != EOK, OP_LOGE(tilingContext_->GetNodeName(), "memcpy_s failed."), return ge::GRAPH_FAILED);
+        rawTilingData->SetDataSize(sizeof(tilingData_));
         return ge::GRAPH_SUCCESS;
     }
 
@@ -180,11 +183,11 @@ protected:
     void SetDstTypeMax()
     {
         if (dstTypeMax_ != nullptr) {
-            tilingData_.set_dstTypeMax(*dstTypeMax_);
-            tilingData_.set_invDstTypeMax(*dstTypeMax_ != ZERO_FLOAT ? ONE_FLOAT / *dstTypeMax_ : ZERO_FLOAT);
+            tilingData_.dstTypeMax = *dstTypeMax_;
+            tilingData_.invDstTypeMax = *dstTypeMax_ != ZERO_FLOAT ? ONE_FLOAT / *dstTypeMax_ : ZERO_FLOAT;
         } else {
-            tilingData_.set_dstTypeMax(ZERO_FLOAT);
-            tilingData_.set_invDstTypeMax(ZERO_FLOAT);
+            tilingData_.dstTypeMax = ZERO_FLOAT;
+            tilingData_.invDstTypeMax = ZERO_FLOAT;
         }
     }
 

@@ -38,13 +38,13 @@ ge::graphStatus FlatQuantArch22Tiling::SetBasicTilingData()
     if (!ValidateAll()) {
         return ge::GRAPH_FAILED;
     }
-    tilingData_.set_hasP2(hasP2_ ? 1 : 0);
-    tilingData_.set_groupNum(groupNum_);
-    tilingData_.set_groupListType(*groupListType_);
-    tilingData_.set_K(xShape_.GetDim(INDEX_ZERO));
-    tilingData_.set_M(xShape_.GetDim(INDEX_ONE));
-    tilingData_.set_N(xShape_.GetDim(INDEX_TWO));
-    tilingData_.set_clipRatio(*clipRatio_);
+    tilingData_.hasP2 = hasP2_ ? 1 : 0;
+    tilingData_.groupNum = groupNum_;
+    tilingData_.groupListType = *groupListType_;
+    tilingData_.K = xShape_.GetDim(INDEX_ZERO);
+    tilingData_.M = xShape_.GetDim(INDEX_ONE);
+    tilingData_.N = xShape_.GetDim(INDEX_TWO);
+    tilingData_.clipRatio = *clipRatio_;
     SetDstTypeMax();
     return ge::GRAPH_SUCCESS;
 }
