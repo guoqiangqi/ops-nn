@@ -388,10 +388,10 @@ private:
 
             if constexpr (MERGE) {
                 MicroAPI::RegTensor<int32_t> lastResIndex;
-                LoadOneValue<int32_t, int32_t>(argmaxAddr, lastResIndex, pregOne, bufferOffset);
+                LoadOneValue<int32_t>(argmaxAddr, lastResIndex, pregOne, bufferOffset);
 
                 MicroAPI::RegTensor<float> lastRes;
-                LoadOneValue<float, float>(maxValAddr, lastRes, pregOne, 0);
+                LoadOneValue<float>(maxValAddr, lastRes, pregOne, 0);
 
                 MicroAPI::MaskReg curNanMaskReg;
                 MicroAPI::MaskReg selReg;
