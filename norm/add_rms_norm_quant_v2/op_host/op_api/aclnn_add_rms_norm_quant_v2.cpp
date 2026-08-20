@@ -23,7 +23,6 @@
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
-#include "aclnn_kernels/reshape.h"
 
 #include "aclnn_add_rms_norm_quant_v2.h"
 #include "norm/add_rms_norm_quant/op_host/op_api/add_rms_norm_quant.h"
@@ -577,23 +576,9 @@ static aclnnStatus CheckParamsV2(AddRmsNormQuantV2InputTensor& inputTensor, AddR
     // 2. 检查输入/输出的shape大小
     CHECK_RET(CheckShapeDimV2(inputTensor, outputTensor), ACLNN_ERR_PARAM_INVALID);
 
-    return ACLNN_SUCCESS;
-}
+    // 3. gamma的shape必须与x1的后N维逐维相等
+    CHECK_RET(CheckShapeGammaX(inputTensor.x1, inputTensor.gamma), ACLNN_ERR_PARAM_INVALID);
 
-aclnnStatus SelfPreDealData(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNormQuantV2OutputTensor& outputTensor,
-                            int64_t& mode, aclOpExecutor* executor)
-{
-    auto ret = CheckParamsV2(inputTensor, outputTensor, mode);
-    CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    if (inputTensor.gamma->GetViewShape().GetDimNum() == DIM_TWO) {
-        auto gammaReshape = l0op::Reshape(inputTensor.gamma, {inputTensor.gamma->GetViewShape()[1]}, executor);
-        inputTensor.gamma = gammaReshape;
-    }
-    if (inputTensor.betaOptional != nullptr && inputTensor.betaOptional->GetViewShape().GetDimNum() == DIM_TWO) {
-        auto biasReshape = l0op::Reshape(inputTensor.betaOptional, {inputTensor.betaOptional->GetViewShape()[1]},
-                                         executor);
-        inputTensor.betaOptional = biasReshape;
-    }
     return ACLNN_SUCCESS;
 }
 
@@ -602,7 +587,7 @@ aclnnStatus ComputeAddRmsNormQuantV2(AddRmsNormQuantV2InputTensor& inputTensor,
                                      aclOpExecutor* executor)
 {
     int64_t mode = 0; // 0为postRmsNormQuant，1为preRmsNormQuant
-    auto ret = SelfPreDealData(inputTensor, outputTensor, mode, executor);
+    auto ret = CheckParamsV2(inputTensor, outputTensor, mode);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     aclTensor* y1ComputeOut = nullptr;
     aclTensor* resComputeOut = nullptr;
