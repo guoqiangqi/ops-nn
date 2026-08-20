@@ -164,40 +164,30 @@ ge::graphStatus AvgPool3DGradTilingBase::CheckAttrVal()
     return ge::GRAPH_SUCCESS;
 }
 
-// Dimension mapping for channel-first size lists (orig_input_shape values and the declared
-// output shape). The aclnn/eager/graph feeders all construct these lists in channel-first
-// order regardless of the data_format attr:
-//   4D: [C, D, H, W]  ;  5D: [N, C, D, H, W]
-// so D/H/W sit at the trailing three entries (same convention as the legacy tiling).
-static void SetSizeListDims(const int32_t shapeDim, AvgPool3DCommon& sizeDims)
-{
-    if (shapeDim == NCDHW_DIMS_) {
-        sizeDims.nDim = 0;
-        sizeDims.cDim = 1;
-        sizeDims.dDim = 2;
-        sizeDims.hDim = 3;
-        sizeDims.wDim = 4;
-    } else {
-        sizeDims.cDim = CDHW_C_DIM;
-        sizeDims.dDim = CDHW_D_DIM;
-        sizeDims.hDim = CDHW_H_DIM;
-        sizeDims.wDim = CDHW_W_DIM;
-    }
-}
-
 // Dimension mapping for the grads storage shape, resolved by the grads' own rank and the
 // runtime data_format (the grads tensor is physically arranged in that layout).
 static void SetGradDims(const ge::Format format, const int64_t gradDimNum, AvgPool3DCommon& gradDims)
 {
-    if (format == ge::Format::FORMAT_NCDHW) {
-        SetSizeListDims(static_cast<int32_t>(gradDimNum), gradDims);
-    } else if (gradDimNum == NCDHW_DIMS_) { // NDHWC 5D: [N, D, H, W, C]
+    if (format == ge::Format::FORMAT_NCDHW) { // channel-first
+        if (gradDimNum == NCDHW_DIMS_) {      // 5D: [N, C, D, H, W]
+            gradDims.nDim = 0;
+            gradDims.cDim = 1;
+            gradDims.dDim = 2;
+            gradDims.hDim = 3;
+            gradDims.wDim = 4;
+        } else {                              // 4D: [C, D, H, W]
+            gradDims.cDim = CDHW_C_DIM;
+            gradDims.dDim = CDHW_D_DIM;
+            gradDims.hDim = CDHW_H_DIM;
+            gradDims.wDim = CDHW_W_DIM;
+        }
+    } else if (gradDimNum == NCDHW_DIMS_) {   // NDHWC 5D: [N, D, H, W, C]
         gradDims.nDim = 0;
         gradDims.dDim = 1;
         gradDims.hDim = 2;
         gradDims.wDim = 3;
         gradDims.cDim = 4;
-    } else { // NDHWC 4D: [D, H, W, C]
+    } else {                                  // NDHWC 4D: [D, H, W, C]
         gradDims.dDim = DHWC_D_DIM;
         gradDims.hDim = DHWC_H_DIM;
         gradDims.wDim = DHWC_W_DIM;
@@ -245,18 +235,17 @@ static bool OutShapeMergedMatches(const int32_t* shapeValue, const AvgPool3DComm
 static AvgPool3DCommon ResolveOrigDims(const ge::Format format, const int32_t* shapeValue, const int32_t shapeDim,
                                        const gert::Shape& gradShape)
 {
+    if (shapeDim == NCDHW_DIMS_ && format == ge::Format::FORMAT_NDHWC &&
+        gradShape.GetDimNum() == NCDHW_DIMS_) {
+        AvgPool3DCommon ndhwc5;
+        SetGradDims(ge::Format::FORMAT_NDHWC, NCDHW_DIMS_, ndhwc5);
+        if (shapeValue[ndhwc5.nDim] == gradShape.GetDim(ndhwc5.nDim) &&
+            shapeValue[ndhwc5.cDim] == gradShape.GetDim(ndhwc5.cDim)) {
+            return ndhwc5;
+        }
+    }
     AvgPool3DCommon origDims;
-    SetSizeListDims(shapeDim, origDims);
-    if (shapeDim != NCDHW_DIMS_ || format != ge::Format::FORMAT_NDHWC ||
-        gradShape.GetDimNum() != NCDHW_DIMS_) {
-        return origDims;
-    }
-    AvgPool3DCommon ndhwc5;
-    SetGradDims(ge::Format::FORMAT_NDHWC, NCDHW_DIMS_, ndhwc5);
-    if (shapeValue[ndhwc5.nDim] == gradShape.GetDim(ndhwc5.nDim) &&
-        shapeValue[ndhwc5.cDim] == gradShape.GetDim(ndhwc5.cDim)) {
-        origDims = ndhwc5;
-    }
+    SetGradDims(ge::Format::FORMAT_NCDHW, shapeDim, origDims);
     return origDims;
 }
 
@@ -300,7 +289,7 @@ ge::graphStatus AvgPool3DGradTilingBase::SetInputParams()
     // layout, or with N*C merged into a single trailing channel; accept whichever mapping
     // reproduces orig_input_shape.
     AvgPool3DCommon outDimsCf;
-    SetSizeListDims(static_cast<int32_t>(outShape.GetDimNum()), outDimsCf);
+    SetGradDims(ge::Format::FORMAT_NCDHW, outShape.GetDimNum(), outDimsCf);
     AvgPool3DCommon outDimsFmt;
     SetGradDims(inputData.inputFormat, outShape.GetDimNum(), outDimsFmt);
     AvgPool3DCommon outDims = outDimsCf;
