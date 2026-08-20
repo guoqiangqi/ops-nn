@@ -19,21 +19,14 @@ add_all_modules_sources(
 # [OPTIONS "option1" "option2"] 其他编译选项
 add_kernel_sources(
     COMPUTE_UNITS ascend910b
-    SIMPLIFIED_KEY None
     AUTO_SYNC false
 )
 
 add_kernel_sources(
     KERNEL_SRC arch35/flat_quant.cpp
     COMPUTE_UNITS ascend950 ascend350
-    SIMPLIFIED_KEY None
     AUTO_SYNC false
-    OPTIONS "--cce-no-dcache-flush" "-DENABLE_CV_COMM_VIA_SSBUF=true"
-)
-
-add_kernel_sources(
-    KERNEL_SRC arch35/flat_quant.cpp
-    COMPUTE_UNITS mc62
+    OPTIONS  "-DENABLE_CV_COMM_VIA_SSBUF=true"
 )
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
