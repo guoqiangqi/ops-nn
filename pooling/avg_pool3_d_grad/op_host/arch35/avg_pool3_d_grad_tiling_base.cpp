@@ -285,25 +285,17 @@ ge::graphStatus AvgPool3DGradTilingBase::SetInputParams()
     AvgPool3DCommon gradDims;
     SetGradDims(inputData.inputFormat, gradShape.GetDimNum(), gradDims);
 
-    // The output may be declared either as a channel-first size list, in the runtime
-    // layout, or with N*C merged into a single trailing channel; accept whichever mapping
-    // reproduces orig_input_shape.
-    AvgPool3DCommon outDimsCf;
-    SetGradDims(ge::Format::FORMAT_NCDHW, outShape.GetDimNum(), outDimsCf);
+    // The output may be declared in the runtime layout or with N*C merged into a single
+    // trailing channel; accept whichever mapping reproduces orig_input_shape.
     AvgPool3DCommon outDimsFmt;
     SetGradDims(inputData.inputFormat, outShape.GetDimNum(), outDimsFmt);
-    AvgPool3DCommon outDims = outDimsCf;
-    if (OutShapeMatches(shapeValue, origDims, is5d, outShape, outDimsCf)) {
-        outDims = outDimsCf;
-    } else if (OutShapeMatches(shapeValue, origDims, is5d, outShape, outDimsFmt)) {
-        outDims = outDimsFmt;
-    } else if (!OutShapeMergedMatches(shapeValue, origDims, is5d, outShape, outDimsFmt, gradShape)) {
+    AvgPool3DCommon outDims = outDimsFmt;
+    if (!OutShapeMatches(shapeValue, origDims, is5d, outShape, outDimsFmt) &&
+        !OutShapeMergedMatches(shapeValue, origDims, is5d, outShape, outDimsFmt, gradShape)) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "orig_input_shape and output",
                                                "shape mismatch",
                                                "orig_input_shape should be the same as output shape");
         return ge::GRAPH_FAILED;
-    } else {
-        outDims = outDimsFmt;
     }
 
     SetBatchChannelInfo(inputData.inputFormat, is5d, shapeValue, origDims, gradShape, inputData);
