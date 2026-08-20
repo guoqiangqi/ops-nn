@@ -69,7 +69,6 @@ constexpr size_t GROUPS_IDX_CONV = 3;
 constexpr size_t PAD_MODE_IDX_CONV = 6;
 
 // QuantConv attr idx define
-constexpr size_t DTYPE_IDX_QUANT_CONV = 0;
 constexpr size_t STRIDES_IDX_QUANT_CONV = 1;
 constexpr size_t PADS_IDX_QUANT_CONV = 2;
 constexpr size_t DILATIONS_IDX_QUANT_CONV = 3;
@@ -97,8 +96,6 @@ constexpr size_t PAD_MODE_IDX_EXTEND_CONV = 7;
 constexpr size_t ENABLE_RELU0_IDX_EXTEND_CONV = 9;
 constexpr size_t ENABLE_RELU1_IDX_EXTEND_CONV = 10;
 constexpr size_t DUAL_OUT_IDX_EXTEND_CONV = 11;
-constexpr size_t DTYPE0_IDX_EXTEND_CONV = 12;
-constexpr size_t DTYPE1_IDX_EXTEND_CONV = 13;
 
 // Conv2D
 constexpr size_t CONV2DV2_SUPPORTED_DIM_NUM = 4;
@@ -237,8 +234,6 @@ const std::unordered_map<ge::Format, std::vector<size_t>> FORMAT_TO_IDX_MAP = {
     {ge::Format::FORMAT_DHWCN, {kNDimDHWCNIdx, kCDimDHWCNIdx, kDDimDHWCNIdx, kHDimDHWCNIdx, kWDimDHWCNIdx}},
     {ge::Format::FORMAT_HWCN, {kNDimHWCNIdx, kCDimHWCNIdx, kDDimUnsupportIdx, kHDimHWCNIdx, kWDimHWCNIdx}},
     {ge::Format::FORMAT_ND, {kDDimUnsupportIdx, kDimNDIdx, kDDimUnsupportIdx, kDDimUnsupportIdx, kDDimUnsupportIdx}}};
-
-std::string DTypeToStr(const ge::DataType dtype) { return ge::TypeUtils::DataTypeToSerialString(dtype); }
 
 static bool GetConvUnknownRankXShape(const InferShapeContext* context, ConvOpInfo& opInfo)
 {
@@ -854,14 +849,14 @@ static bool CheckOutputNegative(const InferShapeContext* context, const ConvOpIn
     if (opInfo.isConv2DLike) {
         yInferredShape = {opInfo.on, opInfo.oc, opInfo.oh, opInfo.ow};
         if (conv2dNegFlag) {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "y(infered)",
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "y(inferred)",
                                                   VectorToString(yInferredShape).c_str(), reason.c_str());
             return false;
         }
     } else if (opInfo.isConv3DLike) {
         yInferredShape = {opInfo.on, opInfo.oc, opInfo.od, opInfo.oh, opInfo.ow};
         if (conv2dNegFlag || opInfo.od < 0) {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "y(infered)",
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "y(inferred)",
                                                   VectorToString(yInferredShape).c_str(), reason.c_str());
             return false;
         }
@@ -885,7 +880,7 @@ static bool CheckOutputZeroTensor(const InferShapeContext* context, ConvOpInfo& 
     if (opInfo.isConv2DLike) {
         xyInferredShapes = {{opInfo.in, opInfo.ic, opInfo.ih, opInfo.iw}, {opInfo.on, opInfo.oc, opInfo.oh, opInfo.ow}};
         if (conv2dNoneZeroFlag) {
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, y(infered)",
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, y(inferred)",
                                                    VectorsToString(xyInferredShapes).c_str(), reason2.str().c_str());
             return false;
         }
@@ -893,7 +888,7 @@ static bool CheckOutputZeroTensor(const InferShapeContext* context, ConvOpInfo& 
         xyInferredShapes = {{opInfo.in, opInfo.ic, opInfo.id, opInfo.ih, opInfo.iw},
                             {opInfo.on, opInfo.oc, opInfo.od, opInfo.oh, opInfo.ow}};
         if (conv2dNoneZeroFlag && opInfo.od != 0) {
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, y(infered)",
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, y(inferred)",
                                                    VectorsToString(xyInferredShapes).c_str(), reason2.str().c_str());
             return false;
         }
@@ -903,7 +898,7 @@ static bool CheckOutputZeroTensor(const InferShapeContext* context, ConvOpInfo& 
                           std::to_string(opInfo.wFormatIdx[IDX_LIST_N_IDX]) + "] of filter cannot be 0";
     if (opInfo.opType == ConvOptype::QUANT_CONV3D || opInfo.opType == ConvOptype::QUANT_CONV2D) {
         if (opInfo.isInputZeroTensor || opInfo.isOutputZeroTensor) {
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, y(infered)",
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "x, y(inferred)",
                                                    VectorsToString(xyInferredShapes).c_str(), reason3.c_str());
             return false;
         }
@@ -1590,87 +1585,6 @@ static ge::graphStatus InferShapeRangeForExtendConv2D(gert::InferShapeRangeConte
     ConvOptype convType = ConvOptype::EXTEND_CONV2D;
     return InferShapeRangeForConvInner(context, convParamIdx, convType);
 }
-
-static ge::graphStatus InferDataTypeQuantConv3D(gert::InferDataTypeContext* context)
-{
-    OP_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("ConvolutionV2", "context is null."), return ge::GRAPH_FAILED);
-    OP_LOGI(context->GetNodeName(), "InferDataTypeQuantConv3D run begin. ");
-
-    const auto attrs = context->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    const int64_t* dtypeNum = attrs->GetAttrPointer<int64_t>(DTYPE_IDX_QUANT_CONV);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, dtypeNum);
-    ge::DataType outDtype = static_cast<ge::DataType>(*dtypeNum);
-    context->SetOutputDataType(0, outDtype);
-    OP_LOGD(context->GetNodeName(), "Set y dtype: %s success.", DTypeToStr(outDtype).c_str());
-    OP_LOGI(context->GetNodeName(), "InferDataTypeQuantConv3D run success. ");
-    return ge::GRAPH_SUCCESS;
-}
-
-static ge::graphStatus InferDataTypeQuantConv2D(gert::InferDataTypeContext* context)
-{
-    OP_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("ConvolutionV2", "context is null."), return ge::GRAPH_FAILED);
-    OP_LOGI(context->GetNodeName(), "InferDataTypeQuantConv2D run begin. ");
-
-    const auto attrs = context->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    const int64_t* dtypeNum = attrs->GetAttrPointer<int64_t>(DTYPE_IDX_QUANT_CONV);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, dtypeNum);
-    ge::DataType outDtype = static_cast<ge::DataType>(*dtypeNum);
-    context->SetOutputDataType(0, outDtype);
-    OP_LOGD(context->GetNodeName(), "Set y dtype: %s success.", DTypeToStr(outDtype).c_str());
-    OP_LOGI(context->GetNodeName(), "InferDataTypeQuantConv2D run success. ");
-    return ge::GRAPH_SUCCESS;
-}
-
-static ge::graphStatus InferDataTypeExtendConv2D(gert::InferDataTypeContext* context)
-{
-    OP_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("ConvolutionV2", "context is null."), return ge::GRAPH_FAILED);
-    OP_LOGI(context->GetNodeName(), "InferDataTypeExtendConv2D run begin. ");
-
-    const auto attrs = context->GetAttrs();
-    OPS_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    const int64_t* dtype0Num = attrs->GetAttrPointer<int64_t>(DTYPE0_IDX_EXTEND_CONV);
-    const int64_t* dtype1Num = attrs->GetAttrPointer<int64_t>(DTYPE1_IDX_EXTEND_CONV);
-    auto xDtype = context->GetInputDataType(X_IDX_CONV);
-    bool dtype0ValidFlag = (dtype0Num != nullptr) && (*dtype0Num != static_cast<int64_t>(-1));
-    bool dtype1ValidFlag = (dtype1Num != nullptr) && (*dtype1Num != static_cast<int64_t>(-1));
-
-    if (dtype0ValidFlag) {
-        ge::DataType out0Dtype = static_cast<ge::DataType>(*dtype0Num);
-        context->SetOutputDataType(Y0_IDX_EXTEND_CONV, out0Dtype);
-    } else {
-        if (xDtype == ge::DT_UNDEFINED) {
-            std::string reason = "when the dtype0 attribute is -1, the dtype of x cannot be " +
-                                 Ops::Base::ToString(ge::DT_UNDEFINED);
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x", Ops::Base::ToString(xDtype).c_str(),
-                                                  reason.c_str());
-            return ge::GRAPH_FAILED;
-        }
-        context->SetOutputDataType(Y0_IDX_EXTEND_CONV, xDtype);
-    }
-    OP_LOGD(context->GetNodeName(), "Set y0 dtype: %s success.",
-            DTypeToStr(context->GetOutputDataType(Y0_IDX_EXTEND_CONV)).c_str());
-
-    if (dtype1ValidFlag) {
-        ge::DataType out1Dtype = static_cast<ge::DataType>(*dtype1Num);
-        context->SetOutputDataType(Y1_IDX_EXTEND_CONV, out1Dtype);
-    } else {
-        if (xDtype == ge::DT_UNDEFINED) {
-            std::string reason = "when the dtype1 attribute is -1, the dtype of x cannot be " +
-                                 Ops::Base::ToString(ge::DT_UNDEFINED);
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x", Ops::Base::ToString(xDtype).c_str(),
-                                                  reason.c_str());
-            return ge::GRAPH_FAILED;
-        }
-        context->SetOutputDataType(Y1_IDX_EXTEND_CONV, xDtype);
-    }
-
-    OP_LOGD(context->GetNodeName(), "Set y1 dtype: %s success.",
-            DTypeToStr(context->GetOutputDataType(Y1_IDX_EXTEND_CONV)).c_str());
-    OP_LOGI(context->GetNodeName(), "InferDataTypeExtendConv2D run success. ");
-    return ge::GRAPH_SUCCESS;
-}
 } // namespace Conv
 
 IMPL_OP_INFERSHAPE(Conv2DV2)
@@ -1679,19 +1593,15 @@ IMPL_OP_INFERSHAPE(Conv2DV2)
 
 IMPL_OP_INFERSHAPE(Conv3DV2).InferShape(Ops::NN::Conv::InferShapeForConv3DV2);
 
-IMPL_OP_INFERSHAPE(QuantConv2D)
-    .InferShape(Ops::NN::Conv::InferShapeForQuantConv2D)
-    .InferDataType(Ops::NN::Conv::InferDataTypeQuantConv2D);
+IMPL_OP_INFERSHAPE(QuantConv2D).InferShape(Ops::NN::Conv::InferShapeForQuantConv2D);
 
 IMPL_OP_INFERSHAPE(QuantConv3D)
     .InferShape(Ops::NN::Conv::InferShapeForQuantConv3D)
-    .InferShapeRange(Ops::NN::Conv::InferShapeRangeForQuantConv3D)
-    .InferDataType(Ops::NN::Conv::InferDataTypeQuantConv3D);
+    .InferShapeRange(Ops::NN::Conv::InferShapeRangeForQuantConv3D);
 
 IMPL_OP_INFERSHAPE(ExtendConv2D)
     .InferShape(Ops::NN::Conv::InferShapeForExtendConv2D)
     .InferShapeRange(Ops::NN::Conv::InferShapeRangeForExtendConv2D)
-    .InferDataType(Ops::NN::Conv::InferDataTypeExtendConv2D)
     .PrivateAttr("fixed_shift_value", static_cast<int64_t>(0));
 } // namespace NN
 } // namespace Ops
