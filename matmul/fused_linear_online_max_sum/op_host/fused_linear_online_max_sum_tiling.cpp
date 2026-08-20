@@ -165,6 +165,9 @@ void FusedLinearOnlineMaxSumTiling::InitWorkspaceTiling()
     initWorkspaceLength_ = Ops::Base::FloorAlign(bufSize_ / BYTES_B32 / INIT_TYPE_NUM, BLOCK_DATA_B32);
     uint64_t btSizeAligned = Ops::Base::CeilAlign((btSize_ + 1) / DOUBLE_COF, BLOCK_DATA_B32);
     initWorkspaceLength_ = btSizeAligned < initWorkspaceLength_ ? btSizeAligned : initWorkspaceLength_;
+    if (initWorkspaceLength_ == static_cast<uint64_t>(0)) {
+        initWorkspaceLength_ = BLOCK_DATA_B32;
+    }
 }
 
 void FusedLinearOnlineMaxSumTiling::SetTilingKey()
@@ -176,8 +179,13 @@ void FusedLinearOnlineMaxSumTiling::SetTilingKey()
 void FusedLinearOnlineMaxSumTiling::TargetTiling()
 {
     uint64_t batchTasks = Ops::Base::CeilDiv(btSize_, BLOCK_DATA_B32);
-    batchTaksPerVecCore_ = batchTasks / aiVecNum_;
-    batchTaksTailVecCore_ = batchTasks % aiVecNum_;
+    if (aiVecNum_ > static_cast<uint64_t>(0)) {
+        batchTaksPerVecCore_ = batchTasks / aiVecNum_;
+        batchTaksTailVecCore_ = batchTasks % aiVecNum_;
+    } else {
+        batchTaksPerVecCore_ = static_cast<uint64_t>(0);
+        batchTaksTailVecCore_ = static_cast<uint64_t>(0);
+    }
 
     uint64_t targetBytes = BYTES_MAP.at(tilingContext_->GetInputDesc(INPUT_TARGET_IDX)->GetDataType());
     uint64_t bytesAligned = Ops::Base::FloorAlign(bufSize_ / NUM_THREE, REPEAT_BYTES);
@@ -246,11 +254,15 @@ ge::graphStatus FusedLinearOnlineMaxSumTiling::RunKernelTiling()
         aiCubeNum_ = totalTasks;
         aiVecNum_ = aiCubeNum_ * DOUBLE_COF;
     }
+    if (aiCubeNum_ == static_cast<uint64_t>(0)) {
+        aiCubeNum_ = static_cast<uint64_t>(1);
+        aiVecNum_ = DOUBLE_COF;
+    }
     cubeCoreNumAligned_ = Ops::Base::CeilAlign(aiCubeNum_, BLOCK_DATA_B32);
     InitWorkspaceTiling();
     TargetTiling();
 
-    if (hSize_ > static_cast<uint64_t>(0)) {
+    if (hSize_ > static_cast<uint64_t>(0) && btSize_ > static_cast<uint64_t>(0)) {
         matmulInputEmptyFlag_ = static_cast<uint64_t>(0);
         if (!GetMatmulTiling()) {
             return ge::GRAPH_FAILED;
