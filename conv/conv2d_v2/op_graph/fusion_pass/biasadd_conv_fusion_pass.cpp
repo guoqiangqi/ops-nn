@@ -1,0 +1,541 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*! \file biasadd_conv_fusion_pass.cpp
+ *  \brief Fuse Conv + Add/BiasAdd into a Conv with a bias input.
+ */
+#include "biasadd_conv_fusion_pass.h"
+
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "common/inc/error_util.h"
+#include "compliant_node_builder.h"
+#include "conv/common/op_graph/fusion_pass/conv_fusion_utils_pass.h"
+#include "es_math_ops.h"
+#include "es_nn_ops.h"
+#include "platform/platform_info.h"
+
+namespace Ops {
+using namespace NN;
+using namespace Conv;
+using namespace BiasaddConvFusion;
+using namespace ConvFusionUtils;
+using namespace ge;
+using namespace fe;
+using namespace fusion;
+
+namespace {
+
+bool IsConstCandidate(const GNode& consumer, int32_t inputIndex)
+{
+    const auto source = consumer.GetInDataNodesAndPortIndexs(inputIndex).first;
+    if (source == nullptr) {
+        return false;
+    }
+    AscendString sourceType;
+    source->GetType(sourceType);
+    if (sourceType == "Const") {
+        return true;
+    }
+    if (sourceType != "Data") {
+        return false;
+    }
+    const auto parent = source->GetInDataNodesAndPortIndexs(0).first;
+    if (parent != nullptr) {
+        AscendString parentType;
+        parent->GetType(parentType);
+        return parentType == "Const";
+    }
+    Tensor tensor;
+    const auto status = consumer.GetInputConstData(inputIndex, tensor);
+    return status != GRAPH_NODE_WITHOUT_CONST_INPUT;
+}
+
+bool NormalizeConstShape(const TensorDesc& convOutputDesc, const TensorDesc& biasDesc, const AscendString& convType,
+                         std::vector<int64_t>& normalizedShape)
+{
+    const auto dims = biasDesc.GetShape().GetDims();
+    if (dims.empty()) {
+        return false;
+    }
+    if (dims.size() == 1U) {
+        const auto outputDims = convOutputDesc.GetOriginShape().GetDims();
+        if (convType == "Conv2D" || convType == "DepthwiseConv2D") {
+            size_t channelIndex = 0U;
+            if (convOutputDesc.GetOriginFormat() == FORMAT_NCHW) {
+                channelIndex = 1U;
+            } else if (convOutputDesc.GetOriginFormat() == FORMAT_NHWC) {
+                channelIndex = 3U;
+            } else if (convOutputDesc.GetOriginFormat() == FORMAT_HWCN) {
+                channelIndex = 2U;
+            } else {
+                return false;
+            }
+            // The bounds check also rejects incomplete descs (format set but origin shape empty),
+            // matching the legacy Cout mismatch rejection.
+            if (channelIndex >= outputDims.size() || dims[0] != outputDims[channelIndex]) {
+                return false;
+            }
+        }
+        normalizedShape = dims;
+        return true;
+    }
+    int64_t oneCount = 0;
+    int64_t lastNonOne = 1;
+    for (const auto dim : dims) {
+        if (dim == -1 || dim == -2) {
+            return false;
+        }
+        if (dim == 1) {
+            ++oneCount;
+        } else {
+            lastNonOne = dim;
+        }
+    }
+    if (oneCount < 4) {
+        return false;
+    }
+    normalizedShape = {lastNonOne};
+    return true;
+}
+
+bool CheckConstBias(const GNode& conv, const GNode& addNode, const AscendString& convType)
+{
+    Tensor tensor;
+    TensorDesc convOutputDesc;
+    // A Const node may exist without a value payload; reject it like the legacy pass did.
+    FUSION_PASS_CHECK(addNode.GetInputConstData(1, tensor) != GRAPH_SUCCESS,
+                      OP_LOGD(FUSION_NAME, "Get Const bias data failed, no fusion."), return false);
+    conv.GetOutputDesc(0, convOutputDesc);
+    std::vector<int64_t> normalizedShape;
+    FUSION_PASS_CHECK(!NormalizeConstShape(convOutputDesc, tensor.GetTensorDesc(), convType, normalizedShape),
+                      OP_LOGD(FUSION_NAME, "Const bias shape, Cout or format does not meet fusion requirements."),
+                      return false);
+    return true;
+}
+
+bool CheckPlaceholderBias(const GNode& addNode, const AscendString& convType)
+{
+    const auto source = addNode.GetInDataNodesAndPortIndexs(1).first;
+    FUSION_PASS_CHECK(convType == "Conv3D", OP_LOGD(FUSION_NAME, "Conv3D does not support Placeholder fusion."),
+                      return false);
+    AscendString sourceType;
+    TensorDesc desc;
+    source->GetType(sourceType);
+    FUSION_PASS_CHECK(sourceType != "Data", OP_LOGD(FUSION_NAME, "Placeholder bias is not direct Data, no fusion."),
+                      return false);
+    source->GetOutputDesc(0, desc);
+    const auto dims = desc.GetShape().GetDims();
+    FUSION_PASS_CHECK(dims.size() != 1U, OP_LOGD(FUSION_NAME, "Placeholder bias rank is not one, no fusion."),
+                      return false);
+    FUSION_PASS_CHECK(dims[0] == -1 || dims[0] == -2,
+                      OP_LOGD(FUSION_NAME, "Placeholder bias has unknown dimension, no fusion."), return false);
+    OP_LOGD(FUSION_NAME, "Platform supports direct Conv and Placeholder bias fusion.");
+    return true;
+}
+
+bool CheckReshapeBias(const GNode& reshape)
+{
+    const auto biasSource = reshape.GetInDataNodesAndPortIndexs(0).first;
+    FUSION_PASS_CHECK(biasSource == nullptr, OP_LOGD(FUSION_NAME, "Reshape bias source node is null, no fusion."),
+                      return false);
+    FUSION_PASS_CHECK(!IsConstCandidate(reshape, 0),
+                      OP_LOGD(FUSION_NAME, "Reshape bias is not a Const candidate, no fusion."), return false);
+    FUSION_PASS_CHECK(IsConstCandidate(reshape, 1),
+                      OP_LOGD(FUSION_NAME, "Reshape shape is an additional Const candidate, no fusion."), return false);
+    Tensor tensor;
+    TensorDesc reshapeInputDesc;
+    TensorDesc biasOutputDesc;
+    FUSION_PASS_CHECK(reshape.GetInputConstData(0, tensor) != GRAPH_SUCCESS,
+                      OP_LOGD(FUSION_NAME, "Get Reshape bias Const data failed, no fusion."), return false);
+    biasSource->GetOutputDesc(0, biasOutputDesc);
+    // Fall back to the bias source output desc when the reshape input desc is missing or empty.
+    if (reshape.GetInputDesc(0, reshapeInputDesc) != GRAPH_SUCCESS || reshapeInputDesc.GetShape().GetDims().empty()) {
+        reshapeInputDesc = biasOutputDesc;
+    }
+    const auto dims = reshapeInputDesc.GetShape().GetDims();
+    const auto dtype = biasOutputDesc.GetDataType();
+    FUSION_PASS_CHECK(dims.size() != 1U, OP_LOGD(FUSION_NAME, "Reshape bias rank is not one, no fusion."),
+                      return false);
+    FUSION_PASS_CHECK(dtype != DT_FLOAT16 && dtype != DT_FLOAT,
+                      OP_LOGD(FUSION_NAME, "Reshape bias dtype is not FP16 or FP32, no fusion."), return false);
+    return true;
+}
+
+bool QueryPlatform(PlatformInfo& platformInfo)
+{
+    OptionalInfo optionalInfo;
+    FUSION_PASS_CHECK(
+        PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
+        OP_LOGD(FUSION_NAME, "Get platform info failed, no fusion."), return false);
+    return true;
+}
+
+bool SupportsFixPipe(const PlatformInfo& platformInfo)
+{
+    return platformInfo.ai_core_intrinsic_dtype_map.find(INTRINSIC_FIX_PIPE_L0C2OUT) !=
+           platformInfo.ai_core_intrinsic_dtype_map.end();
+}
+
+GNode BuildConvNode(Graph* graph, const char_t* type, const char_t* name)
+{
+    return es::CompliantNodeBuilder(graph)
+        .OpType(type)
+        .Name(name)
+        .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                      {"filter", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                      {"bias", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .Build();
+}
+
+GNode BuildAddNode(Graph* graph, const std::string& type)
+{
+    if (type == "BiasAdd") {
+        return es::CompliantNodeBuilder(graph)
+            .OpType("BiasAdd")
+            .Name("BiasAdd_pattern")
+            .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                          {"bias", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+            .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+            .Build();
+    }
+    return es::CompliantNodeBuilder(graph)
+        .OpType("Add")
+        .Name("Add_pattern")
+        .IrDefInputs({{"x1", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                      {"x2", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .Build();
+}
+
+GNode BuildReshapeNode(Graph* graph, const std::string& name)
+{
+    return es::CompliantNodeBuilder(graph)
+        .OpType("Reshape")
+        .Name(name.c_str())
+        .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
+                      {"shape", es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+        .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .Build();
+}
+
+es::EsTensorHolder BuildPatternConv(es::EsGraphBuilder& builder, const es::EsTensorHolder& x,
+                                    const es::EsTensorHolder& filter, const std::string& type)
+{
+    Graph* graph = builder.GetCGraphBuilder()->GetGraph();
+    const std::string convName = type + "_pattern";
+    GNode conv = BuildConvNode(graph, type.c_str(), convName.c_str());
+    es::AddEdgeAndUpdatePeerDesc(*graph, *x.GetProducer(), x.GetProducerOutIndex(), conv, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *filter.GetProducer(), filter.GetProducerOutIndex(), conv, 1);
+    return es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(conv, 0));
+}
+
+PatternUniqPtr MakeOrdinaryPattern(const std::string& convType, const std::string& addType)
+{
+    es::EsGraphBuilder builder((std::string(FUSION_NAME) + "_" + convType + "_" + addType).c_str());
+    auto x = builder.CreateInput(0);
+    auto filter = builder.CreateInput(1);
+    auto bias = builder.CreateInput(2);
+    auto convOutput = BuildPatternConv(builder, x, filter, convType);
+    Graph* graph = builder.GetCGraphBuilder()->GetGraph();
+    GNode addNode = BuildAddNode(graph, addType);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *convOutput.GetProducer(), convOutput.GetProducerOutIndex(), addNode, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *bias.GetProducer(), bias.GetProducerOutIndex(), addNode, 1);
+    auto output = es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(addNode, 0));
+    auto patternGraph = builder.BuildAndReset({output});
+    if (patternGraph == nullptr) {
+        return nullptr;
+    }
+    auto pattern = std::make_unique<Pattern>(std::move(*patternGraph));
+    pattern->CaptureTensor({*convOutput.GetProducer(), 0});
+    pattern->CaptureTensor({*output.GetProducer(), 0});
+    return pattern;
+}
+
+PatternUniqPtr MakeReshapePattern(bool hasDualOutputs)
+{
+    const std::string name = std::string(FUSION_NAME) + "_Conv3D_Add_R_" +
+                             (hasDualOutputs ? "dual_output" : "single_output");
+    es::EsGraphBuilder builder(name.c_str());
+    auto x = builder.CreateInput(0);
+    auto filter = builder.CreateInput(1);
+    auto bias = builder.CreateInput(2);
+    auto shape = builder.CreateInput(3);
+    auto convOutput = BuildPatternConv(builder, x, filter, "Conv3D");
+    Graph* graph = builder.GetCGraphBuilder()->GetGraph();
+    GNode reshape = BuildReshapeNode(graph, "Reshape_pattern");
+    GNode addNode = BuildAddNode(graph, "Add");
+    es::AddEdgeAndUpdatePeerDesc(*graph, *bias.GetProducer(), bias.GetProducerOutIndex(), reshape, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *shape.GetProducer(), shape.GetProducerOutIndex(), reshape, 1);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *convOutput.GetProducer(), convOutput.GetProducerOutIndex(), addNode, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graph, reshape, 0, addNode, 1);
+    auto reshapeOutput = es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(reshape, 0));
+    auto addOutput = es::EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(addNode, 0));
+    std::vector<es::EsTensorHolder> outputs = {addOutput};
+    if (hasDualOutputs) {
+        outputs.emplace_back(reshapeOutput);
+    }
+    auto patternGraph = builder.BuildAndReset(outputs);
+    if (patternGraph == nullptr) {
+        return nullptr;
+    }
+    auto pattern = std::make_unique<Pattern>(std::move(*patternGraph));
+    pattern->CaptureTensor({*convOutput.GetProducer(), 0});
+    pattern->CaptureTensor({addNode, 0});
+    pattern->CaptureTensor({reshape, 0});
+    return pattern;
+}
+
+void BuildReshapeReplacement(es::EsGraphBuilder& builder, const GNode& source,
+                             const std::vector<es::EsTensorHolder>& boundaryTensors,
+                             std::vector<es::EsTensorHolder>& outputs)
+{
+    TensorDesc outputDesc;
+    source.GetOutputDesc(0, outputDesc);
+    Graph* graph = builder.GetCGraphBuilder()->GetGraph();
+    GNode target = BuildReshapeNode(graph, "BiasaddConvFusionReshape");
+    es::AddEdgeAndUpdatePeerDesc(*graph, *boundaryTensors[2].GetProducer(), boundaryTensors[2].GetProducerOutIndex(),
+                                 target, 0);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *boundaryTensors[3].GetProducer(), boundaryTensors[3].GetProducerOutIndex(),
+                                 target, 1);
+    int64_t intValue = 0;
+    if (source.GetAttr("axis", intValue) == GRAPH_SUCCESS) {
+        target.SetAttr("axis", intValue);
+    }
+    if (source.GetAttr("num_axes", intValue) == GRAPH_SUCCESS) {
+        target.SetAttr("num_axes", intValue);
+    }
+    target.UpdateOutputDesc(0, outputDesc);
+    outputs.emplace_back(builder.GetCGraphBuilder()->GetTensorHolderFromNode(target, 0));
+}
+
+void CreateReplacementInputs(const std::unique_ptr<MatchResult>& matchResult, es::EsGraphBuilder& builder,
+                             std::vector<es::EsTensorHolder>& inputTensors, std::vector<TensorDesc>& inputDescs)
+{
+    std::vector<SubgraphInput> boundaryInputs;
+    matchResult->ToSubgraphBoundary()->GetAllInputs(boundaryInputs);
+    for (size_t index = 0; index < boundaryInputs.size(); ++index) {
+        const auto matchedInput = boundaryInputs[index].GetAllInputs().at(0);
+        TensorDesc desc;
+        matchedInput.node.GetInputDesc(matchedInput.index, desc);
+        inputDescs.emplace_back(desc);
+        inputTensors.emplace_back(builder.CreateInput(static_cast<int64_t>(index),
+                                                      (std::string("input_") + std::to_string(index)).c_str(),
+                                                      desc.GetDataType(), desc.GetFormat(), desc.GetShape().GetDims()));
+    }
+}
+
+void GetReplacementBiasShape(const TensorDesc& convOutputDesc, const GNode& biasConsumer, int32_t biasInputIndex,
+                             const AscendString& convType, std::vector<int64_t>& normalizedShape)
+{
+    if (!IsConstCandidate(biasConsumer, biasInputIndex)) {
+        return;
+    }
+    Tensor tensor;
+    biasConsumer.GetInputConstData(biasInputIndex, tensor);
+    NormalizeConstShape(convOutputDesc, tensor.GetTensorDesc(), convType, normalizedShape);
+}
+
+// Note: also rewrites the bias source node's output desc in the original graph.
+TensorDesc PrepareTargetBiasDesc(const GNode& conv, const GNode& addNode, const GNode& biasConsumer,
+                                 int32_t biasInputIndex, const TensorDesc& firstInputDesc)
+{
+    AscendString convType;
+    TensorDesc convOutputDesc;
+    std::vector<int64_t> normalizedShape;
+    conv.GetType(convType);
+    conv.GetOutputDesc(0, convOutputDesc);
+    GetReplacementBiasShape(convOutputDesc, biasConsumer, biasInputIndex, convType, normalizedShape);
+    const auto biasSource = biasConsumer.GetInDataNodesAndPortIndexs(biasInputIndex).first;
+    TensorDesc addInputDesc, sourceDesc;
+    addNode.GetInputDesc(0, addInputDesc);
+    biasSource->GetOutputDesc(0, sourceDesc);
+    const auto biasShape = normalizedShape.empty() ? sourceDesc.GetShape().GetDims() : normalizedShape;
+    sourceDesc.SetShape(Shape(biasShape));
+    sourceDesc.SetOriginShape(Shape(biasShape));
+    sourceDesc.SetFormat(static_cast<Format>(GetPrimaryFormat(addInputDesc.GetFormat())));
+    sourceDesc.SetOriginFormat(addInputDesc.GetOriginFormat());
+    biasSource->UpdateOutputDesc(0, sourceDesc);
+    TensorDesc targetBiasDesc = sourceDesc;
+    targetBiasDesc.SetOriginFormat(firstInputDesc.GetOriginFormat());
+    return targetBiasDesc;
+}
+
+void CopyConvAttrs(const GNode& source, GNode& target, const AscendString& convType)
+{
+    std::vector<int64_t> listValue;
+    if (source.GetAttr(STRIDES, listValue) == GRAPH_SUCCESS) {
+        target.SetAttr(STRIDES, listValue);
+    }
+    if (source.GetAttr(PADS, listValue) == GRAPH_SUCCESS) {
+        target.SetAttr(PADS, listValue);
+    }
+    if (source.GetAttr(DILATIONS, listValue) == GRAPH_SUCCESS) {
+        target.SetAttr(DILATIONS, listValue);
+    }
+    AscendString stringValue;
+    if (source.GetAttr(DATA_FORMAT, stringValue) == GRAPH_SUCCESS) {
+        target.SetAttr(DATA_FORMAT, stringValue);
+    }
+    if (source.GetAttr(PADDING, stringValue) == GRAPH_SUCCESS) {
+        target.SetAttr(PADDING, stringValue);
+    }
+    if (source.GetAttr(AUTO_PAD, stringValue) == GRAPH_SUCCESS) {
+        target.SetAttr(AUTO_PAD, stringValue);
+    }
+    int64_t intValue = 0;
+    if (source.GetAttr(OFFSET_X, intValue) == GRAPH_SUCCESS) {
+        target.SetAttr(OFFSET_X, intValue);
+    }
+    if (source.GetAttr(OP_IMPL_MODE_ENUM, intValue) == GRAPH_SUCCESS) {
+        target.SetAttr(OP_IMPL_MODE_ENUM, intValue);
+    }
+    if (convType != DEPTHWISE_CONV2D && source.GetAttr(GROUPS, intValue) == GRAPH_SUCCESS) {
+        target.SetAttr(GROUPS, intValue);
+    }
+}
+
+GNode BuildTargetConv(Graph& graph, const GNode& source, const std::vector<es::EsTensorHolder>& boundaryTensors,
+                      const std::vector<TensorDesc>& inputDescs, const TensorDesc& targetBiasDesc)
+{
+    AscendString convType;
+    AscendString convName;
+    source.GetType(convType);
+    source.GetName(convName);
+    GNode target = BuildConvNode(&graph, convType.GetString(), convName.GetString());
+    es::AddEdgeAndUpdatePeerDesc(graph, *boundaryTensors[0].GetProducer(), boundaryTensors[0].GetProducerOutIndex(),
+                                 target, 0);
+    es::AddEdgeAndUpdatePeerDesc(graph, *boundaryTensors[1].GetProducer(), boundaryTensors[1].GetProducerOutIndex(),
+                                 target, 1);
+    es::AddEdgeAndUpdatePeerDesc(graph, *boundaryTensors[2].GetProducer(), boundaryTensors[2].GetProducerOutIndex(),
+                                 target, BIAS_INPUT);
+    CopyConvAttrs(source, target, convType);
+    TensorDesc outputDesc;
+    source.GetOutputDesc(0, outputDesc);
+    target.UpdateInputDesc(0, inputDescs[0]);
+    target.UpdateInputDesc(1, inputDescs[1]);
+    target.UpdateInputDesc(BIAS_INPUT, targetBiasDesc);
+    target.UpdateOutputDesc(0, outputDesc);
+    return target;
+}
+
+void ReadMatchInfo(const std::unique_ptr<MatchResult>& matchResult, bool& hasDualOutputs, bool& isReshapeMode,
+                   GNode& conv, GNode& addNode)
+{
+    AscendString patternName;
+    matchResult->GetPatternGraph().GetName(patternName);
+    hasDualOutputs = patternName == RESHAPE_DUAL_OUTPUT_PATTERN.c_str();
+    isReshapeMode = hasDualOutputs || patternName == RESHAPE_SINGLE_OUTPUT_PATTERN.c_str();
+    NodeIo convOutput;
+    NodeIo addOutput;
+    matchResult->GetCapturedTensor(CONV_CAPTURE, convOutput);
+    matchResult->GetCapturedTensor(ADD_CAPTURE, addOutput);
+    conv = convOutput.node;
+    addNode = addOutput.node;
+}
+
+} // namespace
+
+std::vector<PatternUniqPtr> AABiasaddConvFusion::Patterns()
+{
+    std::vector<PatternUniqPtr> patterns;
+    patterns.emplace_back(MakeReshapePattern(false));
+    patterns.emplace_back(MakeReshapePattern(true));
+
+    for (const auto& convType : CONV_TYPES) {
+        for (const auto& addType : ADD_TYPES) {
+            patterns.emplace_back(MakeOrdinaryPattern(convType, addType));
+        }
+    }
+    return patterns;
+}
+
+bool AABiasaddConvFusion::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
+{
+    bool hasDualOutputs = false;
+    bool isReshapeMode = false;
+    GNode conv;
+    GNode addNode;
+    ReadMatchInfo(matchResult, hasDualOutputs, isReshapeMode, conv, addNode);
+    const char* candidateType = hasDualOutputs ? "R dual-output" : (isReshapeMode ? "R single-output" : "ordinary");
+    OP_LOGD(FUSION_NAME, "Begin to check BiasaddConv fusion requirements, candidate is %s.", candidateType);
+    FUSION_PASS_CHECK(!(conv.GetInDataNodesAndPortIndexs(BIAS_INPUT).first == nullptr),
+                      OP_LOGD(FUSION_NAME, "Conv already has bias, no fusion."), return false);
+    PlatformInfo platformInfo;
+    FUSION_PASS_CHECK_NOLOG(!QueryPlatform(platformInfo), return false);
+    if (isReshapeMode) {
+        NodeIo reshapeOutput;
+        matchResult->GetCapturedTensor(RESHAPE_CAPTURE, reshapeOutput);
+        return CheckReshapeBias(reshapeOutput.node);
+    }
+    AscendString convType;
+    conv.GetType(convType);
+    const auto bias = addNode.GetInDataNodesAndPortIndexs(1).first;
+    FUSION_PASS_CHECK(bias == nullptr, OP_LOGD(FUSION_NAME, "Bias source node is null, no fusion."), return false);
+    AscendString biasType;
+    bias->GetType(biasType);
+    if (biasType == "Variable") {
+        AscendString addType;
+        addNode.GetType(addType);
+        FUSION_PASS_CHECK(addType != "BiasAdd", OP_LOGD(FUSION_NAME, "Variable bias only supports BiasAdd, no fusion."),
+                          return false);
+        OP_LOGD(FUSION_NAME, "Variable bias meets requirements, fuse in training mode.");
+        return true;
+    }
+    if (IsConstCandidate(addNode, 1)) {
+        return CheckConstBias(conv, addNode, convType);
+    }
+    const bool supportsFixPipe = SupportsFixPipe(platformInfo);
+    if (supportsFixPipe) {
+        return CheckPlaceholderBias(addNode, convType);
+    }
+    return false;
+}
+
+GraphUniqPtr AABiasaddConvFusion::Replacement(const std::unique_ptr<MatchResult>& matchResult)
+{
+    OP_LOGD(FUSION_NAME, "Begin to build BiasaddConv replacement.");
+    bool hasDualOutputs = false;
+    bool isReshapeMode = false;
+    GNode conv;
+    GNode addNode;
+    ReadMatchInfo(matchResult, hasDualOutputs, isReshapeMode, conv, addNode);
+    es::EsGraphBuilder builder(FUSION_NAME.c_str());
+    std::vector<es::EsTensorHolder> boundaryTensors;
+    std::vector<TensorDesc> inputDescs;
+    CreateReplacementInputs(matchResult, builder, boundaryTensors, inputDescs);
+    GNode sourceReshape;
+    if (isReshapeMode) {
+        NodeIo reshapeOutput;
+        matchResult->GetCapturedTensor(RESHAPE_CAPTURE, reshapeOutput);
+        sourceReshape = reshapeOutput.node;
+    }
+    const GNode& biasConsumer = isReshapeMode ? sourceReshape : addNode;
+    const int32_t biasInputIndex = isReshapeMode ? 0 : 1;
+    const TensorDesc targetBiasDesc = PrepareTargetBiasDesc(conv, addNode, biasConsumer, biasInputIndex, inputDescs[0]);
+    Graph* graph = builder.GetCGraphBuilder()->GetGraph();
+    GNode targetConv = BuildTargetConv(*graph, conv, boundaryTensors, inputDescs, targetBiasDesc);
+    std::vector<es::EsTensorHolder> outputs = {builder.GetCGraphBuilder()->GetTensorHolderFromNode(targetConv, 0)};
+    if (isReshapeMode && hasDualOutputs) {
+        BuildReshapeReplacement(builder, sourceReshape, boundaryTensors, outputs);
+    }
+    AscendString convName;
+    conv.GetName(convName);
+    OP_LOGD(FUSION_NAME, "Build BiasaddConv replacement success for node %s.", convName.GetString());
+    return builder.BuildAndReset(outputs);
+}
+
+REG_FUSION_PASS(AABiasaddConvFusion).Stage(CustomPassStage::kCompatibleInherited);
+
+} // namespace Ops
