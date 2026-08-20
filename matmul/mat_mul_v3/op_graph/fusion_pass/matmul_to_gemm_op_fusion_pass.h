@@ -11,16 +11,6 @@
 /*!
  * \file matmul_to_gemm_op_fusion_pass.h
  * \brief matmul+cast+AssignAdd to GemmOp fusion pass
- *
- *                    x1    x2
- *                     \    /                 x1 x2   input0   1    1
- *      input0         matmul                  \  \     |     /    /
- *         \             /                      a  b    c  alpha beta
- *          \        (cast)         ===>          \  \  |  /     /
- *           \         /                              GemmOp
- *            AssignAdd                                 |
- *               |                                    input0
- *             input0
  */
 #ifndef NN_MATMUL_TO_GEMM_OP_FUSION_PASS_H
 #define NN_MATMUL_TO_GEMM_OP_FUSION_PASS_H
