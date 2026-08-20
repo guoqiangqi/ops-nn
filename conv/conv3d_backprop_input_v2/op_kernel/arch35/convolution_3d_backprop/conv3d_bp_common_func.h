@@ -63,7 +63,6 @@ template <class Intf>
 static __aicore__ inline void CalcL0KIdx(Intf* self, uint32_t& l0aKIdx, uint32_t& l0bKIdx, uint32_t curStepKa,
                                          uint32_t curStepKb, bool& a1PingPongFlag, bool& b1PingPongFlag)
 {
-    // 用局部变量更新取代频繁的除法和取余操作
     if (unlikely(l0aKIdx + 1 == curStepKa)) {
         l0aKIdx = 0;
         if (self->ctx.tiling_->al1Pbuffer > 1) {
@@ -78,6 +77,10 @@ static __aicore__ inline void CalcL0KIdx(Intf* self, uint32_t& l0aKIdx, uint32_t
             b1PingPongFlag = !b1PingPongFlag;
         }
     } else {
+        ++l0bKIdx;
+    }
+    else
+    {
         ++l0bKIdx;
     }
 }

@@ -349,8 +349,10 @@ protected:
         } else {
             this->CalBasicBlockCore(blockIdx, blockNum);
             if ASCEND_IS_AIC_SCALAR {
-                // dk等于1且B矩阵全载，则整个循环过程中B矩阵仅需要加载一次，在循环结束后释放
                 this->dedx_.FreeB1Tensor();
+                if (unlikely(this->tiling_->isBiasFullLoad && this->hasBias_)) {
+                    this->dedx_.FreeBiasTensor();
+                }
             }
         }
     }

@@ -29,6 +29,7 @@ DECLARE_CHECK_IMPL(SetScale);
 DECLARE_CHECK_IMPL(SetSingleShape);
 DECLARE_CHECK_IMPL(SetStartIdx);
 DECLARE_CHECK_IMPL(SetBatchCoreIdx);
+DECLARE_CHECK_IMPL(FreeBiasTensor);
 DECLARE_CHECK_SYNC_IMPL(Iterate);
 DECLARE_CHECK_SYNC_IMPL(IterateAll);
 DECLARE_CHECK_SYNC_IMPL(GetTensorC);
@@ -487,6 +488,10 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
             SetFlag<HardEvent::FIX_M>(EVENT_ID_L0C_PONG);
         }
+        if (unlikely(hasBias)) {
+            self->ctx.curBiasBtReleaseId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::M_MTE1>());
+            SetFlag<HardEvent::M_MTE1>(self->ctx.curBiasBtReleaseId_);
+        }
         if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
             self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
             SetFlag<HardEvent::FIX_MTE2>(EVENT_ID_SCALE_L1);
@@ -851,6 +856,20 @@ struct Init {
         InitTque<Intf>(self, hasBias);
         // kernel拆分、切Dk、C04场景，Init()先空下一个CrossCoreSetFlag()来保证End()里下的CrossCoreWaitFlag()可以成对
         CrossCoreSetHeadForMix<Intf>(self);
+    }
+};
+
+template <class Intf>
+struct FreeBiasTensor {
+    DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
+    static __aicore__ inline void call(Intf* self)
+    {
+        if ASCEND_IS_AIC_SCALAR {
+            if (self->ctx.hasBias_) {
+                self->ctx.curBiasBtReleaseId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::M_MTE1>());
+                SetFlag<HardEvent::M_MTE1>(self->ctx.curBiasBtReleaseId_);
+            }
+        }
     }
 };
 
