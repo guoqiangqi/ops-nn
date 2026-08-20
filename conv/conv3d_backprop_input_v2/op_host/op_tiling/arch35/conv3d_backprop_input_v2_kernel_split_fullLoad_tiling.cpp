@@ -30,11 +30,6 @@ namespace Conv {
 
 bool Conv3DDXV2KernelSplitFullLoadTiling::IsCapable()
 {
-    // 双输出写回路径未支持 KernelSplit，回退到普通 RowC/SmallKernel 模板。
-    if (hasDualOutput_) {
-        return false;
-    }
-
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch != NpuArch::DAV_3510 &&
         !IsSocVersionFuse(context_)) {
         return false;

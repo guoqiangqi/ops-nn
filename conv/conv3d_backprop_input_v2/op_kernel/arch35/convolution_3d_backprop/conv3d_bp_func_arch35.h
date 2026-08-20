@@ -394,11 +394,11 @@ __aicore__ inline void InitBiasTque(Intf* self)
 template <class Intf>
 __aicore__ inline void InitScaleTque(Intf* self)
 {
-    uint32_t scaleSize = DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::ScaleT), ONE_BLK_SIZE) *
+    uint32_t scaleSize = DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::ScaleT0), ONE_BLK_SIZE) *
                          ONE_BLK_SIZE;
     if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-        if (self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-            self->ctx.pipe_.InitBuffer(self->ctx.scaleL1Que_, 1, scaleSize);
+        if (self->ctx.tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            self->ctx.pipe_.InitBuffer(self->ctx.scale0L1Que_, 1, scaleSize);
         }
     }
 #ifdef DTYPE_Y1
@@ -761,7 +761,7 @@ static __aicore__ inline void SetDequantScale(Intf* self)
 {
     bool hasVectorScale = false;
     if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-        hasVectorScale = self->ctx.tiling_->quantMode ==
+        hasVectorScale = self->ctx.tiling_->quantMode0 ==
                          static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT);
     }
 #ifdef DTYPE_Y1
@@ -880,9 +880,9 @@ struct SetBias {
 template <class Intf>
 struct SetScale {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
-    static __aicore__ inline void call(Intf* self, const GlobalTensor<typename Intf::ScaleT>& scale)
+    static __aicore__ inline void call(Intf* self, const GlobalTensor<typename Intf::ScaleT0>& scale)
     {
-        self->ctx.scaleGlobal_ = scale;
+        self->ctx.scale0Global_ = scale;
     }
 };
 
@@ -1110,9 +1110,9 @@ struct IterateAll {
 
         if ASCEND_IS_AIC_SCALAR {
             if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-                if (self->ctx.tiling_->quantMode ==
+                if (self->ctx.tiling_->quantMode0 ==
                     static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-                    self->ctx.scaleL1Que_.FreeTensor(self->ctx.scaleL1Buf_);
+                    self->ctx.scale0L1Que_.FreeTensor(self->ctx.scale0L1Buf_);
                 }
             }
 #ifdef DTYPE_Y1
@@ -1210,9 +1210,9 @@ struct End {
         }
 
         if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            if (self->ctx.tiling_->quantMode ==
+            if (self->ctx.tiling_->quantMode0 ==
                 static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-                self->ctx.scaleL1Que_.FreeAllEvent();
+                self->ctx.scale0L1Que_.FreeAllEvent();
             }
         }
 #ifdef DTYPE_Y1

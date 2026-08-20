@@ -1799,11 +1799,11 @@ bool GetFusionMode(Conv3dBpInputV2RunInfo& runInfoV2, const char* opName, const 
         const int64_t* fusionMode = attrs->GetAttrPointer<int64_t>(idx);
         if (fusionMode != nullptr) {
             // fusion_mode 位编码：bit0 = y0 relu, bit1 = y1 relu（0=都关, 1=只y0, 2=只y1, 3=都开）
-            runInfoV2.enRelu = (*fusionMode & 0x1) ? 1 : 0;
+            runInfoV2.enRelu0 = (*fusionMode & 0x1) ? 1 : 0;
             runInfoV2.enRelu1 = (*fusionMode & 0x2) ? 1 : 0;
         } else {
             OP_LOGW(opName, "relu flag is not support, so we set 0 as default");
-            runInfoV2.enRelu = 0; // for extendConvTranspose fixpipe fusion pass, default value is 0
+            runInfoV2.enRelu0 = 0; // for extendConvTranspose fixpipe fusion pass, default value is 0
             runInfoV2.enRelu1 = 0;
         }
     }
