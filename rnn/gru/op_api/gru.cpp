@@ -37,7 +37,8 @@ Gru(const aclTensor* input, const aclTensor* weightInput, const aclTensor* weigh
     L0_DFX(Gru, input, weightInput, weightHidden, biasInput, biasHidden, seqLengthOptional, initHOptional, direction,
            train, yOut, outputHOut, rOut, zOut, nOut, nHOut);
     if (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910B &&
-        GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_93) {
+        GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_93 &&
+        GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950) {
         return gruNullptrInner;
     }
 
