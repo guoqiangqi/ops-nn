@@ -1276,11 +1276,11 @@ static void ExpectConvAddState(const std::shared_ptr<Graph>& graph, const ConvAd
 
 } // namespace
 
-class BiasaddConvFusionPassTest : public testing::Test {
+class AABiasaddConvFusionTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "BiasaddConvFusionPassTest SetUp" << std::endl; }
+    static void SetUpTestCase() { std::cout << "AABiasaddConvFusionTest SetUp" << std::endl; }
 
-    static void TearDownTestCase() { std::cout << "BiasaddConvFusionPassTest TearDown" << std::endl; }
+    static void TearDownTestCase() { std::cout << "AABiasaddConvFusionTest TearDown" << std::endl; }
 
     void SetUpFixpipePlatform()
     {
@@ -1320,7 +1320,7 @@ protected:
 
         CustomPassContext passContext;
         passContext.SetPassName(FUSION_NAME.c_str());
-        BiasaddConvFusionPass pass;
+        AABiasaddConvFusion pass;
         Status status = pass.Run(graph, passContext);
 
         EXPECT_EQ(status, expectedStatus);
@@ -1332,7 +1332,7 @@ protected:
     }
 };
 
-TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddConstSuccess)
+TEST_F(AABiasaddConvFusionTest, conv2dBiasAddConstSuccess)
 {
     SetUpFixpipePlatform();
 
@@ -1376,7 +1376,7 @@ TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddConstSuccess)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddConstSuccessNoFixpipe)
+TEST_F(AABiasaddConvFusionTest, conv2dBiasAddConstSuccessNoFixpipe)
 {
     SetUpNonFixpipePlatform();
 
@@ -1407,7 +1407,7 @@ TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddConstSuccessNoFixpipe)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, conv2dAddVariableFail)
+TEST_F(AABiasaddConvFusionTest, conv2dAddVariableFail)
 {
     SetUpFixpipePlatform();
 
@@ -1437,7 +1437,7 @@ TEST_F(BiasaddConvFusionPassTest, conv2dAddVariableFail)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, conv2dWithBiasFail)
+TEST_F(AABiasaddConvFusionTest, conv2dWithBiasFail)
 {
     SetUpFixpipePlatform();
 
@@ -1475,7 +1475,7 @@ TEST_F(BiasaddConvFusionPassTest, conv2dWithBiasFail)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddDataNoFixpipeFail)
+TEST_F(AABiasaddConvFusionTest, conv2dBiasAddDataNoFixpipeFail)
 {
     SetUpNonFixpipePlatform();
 
@@ -1505,7 +1505,7 @@ TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddDataNoFixpipeFail)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddDataFixpipeSuccess)
+TEST_F(AABiasaddConvFusionTest, conv2dBiasAddDataFixpipeSuccess)
 {
     SetUpFixpipePlatform();
 
@@ -1536,7 +1536,7 @@ TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddDataFixpipeSuccess)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, conv2dAddWrongShapeFail)
+TEST_F(AABiasaddConvFusionTest, conv2dAddWrongShapeFail)
 {
     SetUpFixpipePlatform();
 
@@ -1566,7 +1566,7 @@ TEST_F(BiasaddConvFusionPassTest, conv2dAddWrongShapeFail)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, conv3dAddReshapeDataFail)
+TEST_F(AABiasaddConvFusionTest, conv3dAddReshapeDataFail)
 {
     SetUpFixpipePlatform();
 
@@ -1603,7 +1603,7 @@ TEST_F(BiasaddConvFusionPassTest, conv3dAddReshapeDataFail)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, conv2dAddConstSuccess)
+TEST_F(AABiasaddConvFusionTest, conv2dAddConstSuccess)
 {
     SetUpFixpipePlatform();
 
@@ -1636,7 +1636,7 @@ TEST_F(BiasaddConvFusionPassTest, conv2dAddConstSuccess)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, depthwiseConv2dBiasAddConstSuccess)
+TEST_F(AABiasaddConvFusionTest, depthwiseConv2dBiasAddConstSuccess)
 {
     SetUpFixpipePlatform();
 
@@ -1668,7 +1668,7 @@ TEST_F(BiasaddConvFusionPassTest, depthwiseConv2dBiasAddConstSuccess)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, conv3dBiasAddConstSuccess)
+TEST_F(AABiasaddConvFusionTest, conv3dBiasAddConstSuccess)
 {
     SetUpFixpipePlatform();
 
@@ -1702,7 +1702,7 @@ TEST_F(BiasaddConvFusionPassTest, conv3dBiasAddConstSuccess)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, conv2dMultiDimBiasInsufficientOnesFail)
+TEST_F(AABiasaddConvFusionTest, conv2dMultiDimBiasInsufficientOnesFail)
 {
     SetUpFixpipePlatform();
 
@@ -1732,7 +1732,7 @@ TEST_F(BiasaddConvFusionPassTest, conv2dMultiDimBiasInsufficientOnesFail)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0Conv3dAddReshapeDataBiasMustNotFuse)
+TEST_F(AABiasaddConvFusionTest, p0Conv3dAddReshapeDataBiasMustNotFuse)
 {
     SetUpFixpipePlatform();
 
@@ -1771,7 +1771,7 @@ TEST_F(BiasaddConvFusionPassTest, p0Conv3dAddReshapeDataBiasMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0Conv3dAddReshapeBothConstMustNotFuse)
+TEST_F(AABiasaddConvFusionTest, p0Conv3dAddReshapeBothConstMustNotFuse)
 {
     SetUpFixpipePlatform();
 
@@ -1810,7 +1810,7 @@ TEST_F(BiasaddConvFusionPassTest, p0Conv3dAddReshapeBothConstMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, conv3dAddReshapeVariableFail)
+TEST_F(AABiasaddConvFusionTest, conv3dAddReshapeVariableFail)
 {
     SetUpFixpipePlatform();
 
@@ -1847,7 +1847,7 @@ TEST_F(BiasaddConvFusionPassTest, conv3dAddReshapeVariableFail)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, conv3dAddReshapeWrongDtypeFail)
+TEST_F(AABiasaddConvFusionTest, conv3dAddReshapeWrongDtypeFail)
 {
     SetUpFixpipePlatform();
 
@@ -1884,7 +1884,7 @@ TEST_F(BiasaddConvFusionPassTest, conv3dAddReshapeWrongDtypeFail)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, platformQueryFailureFail)
+TEST_F(AABiasaddConvFusionTest, platformQueryFailureFail)
 {
     PlatformInfoManager::Instance().platform_info_map_.clear();
 
@@ -1912,7 +1912,7 @@ TEST_F(BiasaddConvFusionPassTest, platformQueryFailureFail)
     EXPECT_EQ(CountNodes(graph, "BiasAdd"), 1);
 }
 
-TEST_F(BiasaddConvFusionPassTest, platformQueryFailureVariableFail)
+TEST_F(AABiasaddConvFusionTest, platformQueryFailureVariableFail)
 {
     PlatformInfoManager::Instance().platform_info_map_.clear();
 
@@ -1923,7 +1923,7 @@ TEST_F(BiasaddConvFusionPassTest, platformQueryFailureVariableFail)
     EXPECT_EQ(CountNodes(graph, "BiasAdd"), 1);
 }
 
-TEST_F(BiasaddConvFusionPassTest, platformQueryFailureReshapeFail)
+TEST_F(AABiasaddConvFusionTest, platformQueryFailureReshapeFail)
 {
     PlatformInfoManager::Instance().platform_info_map_.clear();
 
@@ -1935,7 +1935,7 @@ TEST_F(BiasaddConvFusionPassTest, platformQueryFailureReshapeFail)
     EXPECT_EQ(CountNodes(graph, "Reshape"), 1);
 }
 
-TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddVariableSuccess)
+TEST_F(AABiasaddConvFusionTest, conv2dBiasAddVariableSuccess)
 {
     SetUpFixpipePlatform();
 
@@ -1968,7 +1968,7 @@ TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddVariableSuccess)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, convAttrAndNamePreservation)
+TEST_F(AABiasaddConvFusionTest, convAttrAndNamePreservation)
 {
     SetUpFixpipePlatform();
 
@@ -2016,7 +2016,7 @@ TEST_F(BiasaddConvFusionPassTest, convAttrAndNamePreservation)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddMultiConsumersSuccess)
+TEST_F(AABiasaddConvFusionTest, conv2dBiasAddMultiConsumersSuccess)
 {
     SetUpFixpipePlatform();
 
@@ -2062,7 +2062,7 @@ TEST_F(BiasaddConvFusionPassTest, conv2dBiasAddMultiConsumersSuccess)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, conv2dMultiConsumersFail)
+TEST_F(AABiasaddConvFusionTest, conv2dMultiConsumersFail)
 {
     SetUpFixpipePlatform();
 
@@ -2104,7 +2104,7 @@ TEST_F(BiasaddConvFusionPassTest, conv2dMultiConsumersFail)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, conv2dAddInputDescMismatchMustFuse)
+TEST_F(AABiasaddConvFusionTest, conv2dAddInputDescMismatchMustFuse)
 {
     SetUpFixpipePlatform();
 
@@ -2128,7 +2128,7 @@ TEST_F(BiasaddConvFusionPassTest, conv2dAddInputDescMismatchMustFuse)
 
     CustomPassContext passContext;
     passContext.SetPassName(FUSION_NAME.c_str());
-    BiasaddConvFusionPass pass;
+    AABiasaddConvFusion pass;
     EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
     EXPECT_EQ(CountNodes(graph, "BiasAdd"), 0);
     EXPECT_EQ(CountNodes(graph, "Conv2D"), 1);
@@ -2143,7 +2143,7 @@ TEST_F(BiasaddConvFusionPassTest, conv2dAddInputDescMismatchMustFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0AddInputOrderBiasAddConstMustNotFuse)
+TEST_F(AABiasaddConvFusionTest, p0AddInputOrderBiasAddConstMustNotFuse)
 {
     SetUpFixpipePlatform();
 
@@ -2174,7 +2174,7 @@ TEST_F(BiasaddConvFusionPassTest, p0AddInputOrderBiasAddConstMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0AddInputOrderAddConstMustNotFuse)
+TEST_F(AABiasaddConvFusionTest, p0AddInputOrderAddConstMustNotFuse)
 {
     SetUpFixpipePlatform();
 
@@ -2205,7 +2205,7 @@ TEST_F(BiasaddConvFusionPassTest, p0AddInputOrderAddConstMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0ConstRank4AllOnesMustFuse)
+TEST_F(AABiasaddConvFusionTest, p0ConstRank4AllOnesMustFuse)
 {
     SetUpFixpipePlatform();
 
@@ -2242,7 +2242,7 @@ TEST_F(BiasaddConvFusionPassTest, p0ConstRank4AllOnesMustFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0ConstMissingPayloadMustNotFuse)
+TEST_F(AABiasaddConvFusionTest, p0ConstMissingPayloadMustNotFuse)
 {
     SetUpFixpipePlatform();
 
@@ -2276,7 +2276,7 @@ TEST_F(BiasaddConvFusionPassTest, p0ConstMissingPayloadMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0VariableDynamicShapeMustFuse)
+TEST_F(AABiasaddConvFusionTest, p0VariableDynamicShapeMustFuse)
 {
     SetUpFixpipePlatform();
 
@@ -2312,7 +2312,7 @@ TEST_F(BiasaddConvFusionPassTest, p0VariableDynamicShapeMustFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0ConvDynamicInputShapeMustNotFuse)
+TEST_F(AABiasaddConvFusionTest, p0ConvDynamicInputShapeMustNotFuse)
 {
     SetUpFixpipePlatform();
 
@@ -2343,7 +2343,7 @@ TEST_F(BiasaddConvFusionPassTest, p0ConvDynamicInputShapeMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0ParentConstDataRankOneMustFuseAsConst)
+TEST_F(AABiasaddConvFusionTest, p0ParentConstDataRankOneMustFuseAsConst)
 {
     SetUpFixpipePlatform();
 
@@ -2362,7 +2362,7 @@ TEST_F(BiasaddConvFusionPassTest, p0ParentConstDataRankOneMustFuseAsConst)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0ParentConstDataCoutMismatchMustNotFuse)
+TEST_F(AABiasaddConvFusionTest, p0ParentConstDataCoutMismatchMustNotFuse)
 {
     SetUpFixpipePlatform();
 
@@ -2386,7 +2386,7 @@ TEST_F(BiasaddConvFusionPassTest, p0ParentConstDataCoutMismatchMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0RModeReshapeMultiConsumerMustFuse)
+TEST_F(AABiasaddConvFusionTest, p0RModeReshapeMultiConsumerMustFuse)
 {
     SetUpFixpipePlatform();
 
@@ -2433,7 +2433,7 @@ TEST_F(BiasaddConvFusionPassTest, p0RModeReshapeMultiConsumerMustFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0StreamSwitchAddControlEdgeMustFuse)
+TEST_F(AABiasaddConvFusionTest, p0StreamSwitchAddControlEdgeMustFuse)
 {
     // The framework may preserve the migrated control dependency through an equivalent NoOp bridge.
     SetUpFixpipePlatform();
@@ -2479,7 +2479,7 @@ TEST_F(BiasaddConvFusionPassTest, p0StreamSwitchAddControlEdgeMustFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0ConvOutputDescMissingMustNotFuse)
+TEST_F(AABiasaddConvFusionTest, p0ConvOutputDescMissingMustNotFuse)
 {
     SetUpFixpipePlatform();
 
@@ -2514,7 +2514,7 @@ TEST_F(BiasaddConvFusionPassTest, p0ConvOutputDescMissingMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0UnsupportedConvTypeMustNotFuse)
+TEST_F(AABiasaddConvFusionTest, p0UnsupportedConvTypeMustNotFuse)
 {
     SetUpFixpipePlatform();
 
@@ -2546,7 +2546,7 @@ TEST_F(BiasaddConvFusionPassTest, p0UnsupportedConvTypeMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0UnsupportedAddTypeMustNotFuse)
+TEST_F(AABiasaddConvFusionTest, p0UnsupportedAddTypeMustNotFuse)
 {
     SetUpFixpipePlatform();
 
@@ -2586,7 +2586,7 @@ TEST_F(BiasaddConvFusionPassTest, p0UnsupportedAddTypeMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0ConvMissingFilterMustNotFuse)
+TEST_F(AABiasaddConvFusionTest, p0ConvMissingFilterMustNotFuse)
 {
     SetUpFixpipePlatform();
 
@@ -2619,7 +2619,7 @@ TEST_F(BiasaddConvFusionPassTest, p0ConvMissingFilterMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0AddMissingInputMustNotFuse)
+TEST_F(AABiasaddConvFusionTest, p0AddMissingInputMustNotFuse)
 {
     SetUpFixpipePlatform();
 
@@ -2656,7 +2656,7 @@ TEST_F(BiasaddConvFusionPassTest, p0AddMissingInputMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0DirectDataRankOrDynamicMustNotFuse)
+TEST_F(AABiasaddConvFusionTest, p0DirectDataRankOrDynamicMustNotFuse)
 {
     SetUpFixpipePlatform();
     for (const auto& biasDims : std::vector<std::vector<int64_t>>{{2, 32}, {-1}}) {
@@ -2669,7 +2669,7 @@ TEST_F(BiasaddConvFusionPassTest, p0DirectDataRankOrDynamicMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0Conv3dDirectDataMustNotFuse)
+TEST_F(AABiasaddConvFusionTest, p0Conv3dDirectDataMustNotFuse)
 {
     SetUpFixpipePlatform();
     auto graph = BuildP0DirectDataConvAddGraph("Conv3D", "BiasAdd", {4});
@@ -2680,7 +2680,7 @@ TEST_F(BiasaddConvFusionPassTest, p0Conv3dDirectDataMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0FixpipeAddDataMustFuse)
+TEST_F(AABiasaddConvFusionTest, p0FixpipeAddDataMustFuse)
 {
     SetUpFixpipePlatform();
     auto graph = BuildP0DirectDataConvAddGraph("Conv2D", "Add", {64});
@@ -2698,7 +2698,7 @@ TEST_F(BiasaddConvFusionPassTest, p0FixpipeAddDataMustFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0AddExtraInputMustNotFuse)
+TEST_F(AABiasaddConvFusionTest, p0AddExtraInputMustNotFuse)
 {
     SetUpFixpipePlatform();
     std::vector<int64_t> dimsX{1, 56, 56, 64};
@@ -2734,7 +2734,7 @@ TEST_F(BiasaddConvFusionPassTest, p0AddExtraInputMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0AddAmbiguousConvInputsMustNotFuse)
+TEST_F(AABiasaddConvFusionTest, p0AddAmbiguousConvInputsMustNotFuse)
 {
     SetUpFixpipePlatform();
     std::vector<int64_t> dimsX{1, 56, 56, 64};
@@ -2758,7 +2758,7 @@ TEST_F(BiasaddConvFusionPassTest, p0AddAmbiguousConvInputsMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0RModeDirectConstBiasDataShapeMustFuse)
+TEST_F(AABiasaddConvFusionTest, p0RModeDirectConstBiasDataShapeMustFuse)
 {
     SetUpFixpipePlatform();
     std::vector<int64_t> dimsX{1, 4, 8, 8, 8};
@@ -2792,7 +2792,7 @@ TEST_F(BiasaddConvFusionPassTest, p0RModeDirectConstBiasDataShapeMustFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0RModeConstBiasVariableShapeMustFuse)
+TEST_F(AABiasaddConvFusionTest, p0RModeConstBiasVariableShapeMustFuse)
 {
     // Legacy R mode only requires the shape source to be non-Const.
     SetUpFixpipePlatform();
@@ -2828,7 +2828,7 @@ TEST_F(BiasaddConvFusionPassTest, p0RModeConstBiasVariableShapeMustFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0RModeDynamicShapeDescMustFuse)
+TEST_F(AABiasaddConvFusionTest, p0RModeDynamicShapeDescMustFuse)
 {
     // Legacy R mode does not require a static runtime shape descriptor.
     SetUpFixpipePlatform();
@@ -2855,7 +2855,7 @@ TEST_F(BiasaddConvFusionPassTest, p0RModeDynamicShapeDescMustFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0RModeMissingReshapeOutputDescMustFuse)
+TEST_F(AABiasaddConvFusionTest, p0RModeMissingReshapeOutputDescMustFuse)
 {
     // Legacy R mode derives the bias descriptor from Add input 1, not Reshape output 0.
     SetUpFixpipePlatform();
@@ -2882,7 +2882,7 @@ TEST_F(BiasaddConvFusionPassTest, p0RModeMissingReshapeOutputDescMustFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0RModeReshapeAddInputOrderMustNotFuse)
+TEST_F(AABiasaddConvFusionTest, p0RModeReshapeAddInputOrderMustNotFuse)
 {
     SetUpFixpipePlatform();
     std::vector<int64_t> dimsX{1, 4, 8, 8, 8};
@@ -2909,7 +2909,7 @@ TEST_F(BiasaddConvFusionPassTest, p0RModeReshapeAddInputOrderMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0RModeParentConstShapeMustNotFuse)
+TEST_F(AABiasaddConvFusionTest, p0RModeParentConstShapeMustNotFuse)
 {
     SetUpFixpipePlatform();
     auto graphCase = BuildP0ParentConstMappedConv3DReshapeGraph(false, true);
@@ -2928,7 +2928,7 @@ TEST_F(BiasaddConvFusionPassTest, p0RModeParentConstShapeMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0RModeRank4BiasMustNotFuse)
+TEST_F(AABiasaddConvFusionTest, p0RModeRank4BiasMustNotFuse)
 {
     SetUpFixpipePlatform();
     std::vector<int64_t> dimsX{1, 4, 8, 8, 8};
@@ -2955,7 +2955,7 @@ TEST_F(BiasaddConvFusionPassTest, p0RModeRank4BiasMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0RModeDynamicBiasMustFuse)
+TEST_F(AABiasaddConvFusionTest, p0RModeDynamicBiasMustFuse)
 {
     // Legacy R mode accepts unknown dimensions for a rank-one FP16 or FP32 bias.
     SetUpFixpipePlatform();
@@ -2986,7 +2986,7 @@ TEST_F(BiasaddConvFusionPassTest, p0RModeDynamicBiasMustFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0ConstHighRankBiasShapeMustBeNormalized)
+TEST_F(AABiasaddConvFusionTest, p0ConstHighRankBiasShapeMustBeNormalized)
 {
     SetUpFixpipePlatform();
     auto graph = BuildP0DirectConstConvAddGraph(
@@ -3002,7 +3002,7 @@ TEST_F(BiasaddConvFusionPassTest, p0ConstHighRankBiasShapeMustBeNormalized)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0ConvImplModeAttrMustBePreserved)
+TEST_F(AABiasaddConvFusionTest, p0ConvImplModeAttrMustBePreserved)
 {
     SetUpFixpipePlatform();
     std::vector<int64_t> dimsX{1, 8, 8, 64};
@@ -3030,7 +3030,7 @@ TEST_F(BiasaddConvFusionPassTest, p0ConvImplModeAttrMustBePreserved)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0VariableSupportedConvTypesMustFuse)
+TEST_F(AABiasaddConvFusionTest, p0VariableSupportedConvTypesMustFuse)
 {
     SetUpFixpipePlatform();
     for (const auto& convType : std::vector<std::string>{"DepthwiseConv2D", "Conv3D"}) {
@@ -3043,7 +3043,7 @@ TEST_F(BiasaddConvFusionPassTest, p0VariableSupportedConvTypesMustFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0VariableAddInputOrderMustNotFuse)
+TEST_F(AABiasaddConvFusionTest, p0VariableAddInputOrderMustNotFuse)
 {
     SetUpFixpipePlatform();
     const std::vector<int64_t> dimsX{1, 8, 8, 64};
@@ -3063,7 +3063,7 @@ TEST_F(BiasaddConvFusionPassTest, p0VariableAddInputOrderMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0ConstRankMatrixMustNotFuse)
+TEST_F(AABiasaddConvFusionTest, p0ConstRankMatrixMustNotFuse)
 {
     SetUpFixpipePlatform();
     for (const auto& biasDims : std::vector<std::vector<int64_t>>{{}, {1, 64}, {1, 1, 64}}) {
@@ -3075,7 +3075,7 @@ TEST_F(BiasaddConvFusionPassTest, p0ConstRankMatrixMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0ConstNegativeShapeMustNotFuse)
+TEST_F(AABiasaddConvFusionTest, p0ConstNegativeShapeMustNotFuse)
 {
     SetUpFixpipePlatform();
     for (const auto& biasDims : std::vector<std::vector<int64_t>>{{-1}, {-2}, {-3}}) {
@@ -3087,7 +3087,7 @@ TEST_F(BiasaddConvFusionPassTest, p0ConstNegativeShapeMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0ConstMultipleNonOneDimensionsUseLastDimension)
+TEST_F(AABiasaddConvFusionTest, p0ConstMultipleNonOneDimensionsUseLastDimension)
 {
     SetUpFixpipePlatform();
     auto graph = BuildP0DirectConstConvAddGraph(
@@ -3105,7 +3105,7 @@ TEST_F(BiasaddConvFusionPassTest, p0ConstMultipleNonOneDimensionsUseLastDimensio
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0ConstCoutFormatMatrix)
+TEST_F(AABiasaddConvFusionTest, p0ConstCoutFormatMatrix)
 {
     SetUpFixpipePlatform();
     struct FormatCase {
@@ -3128,7 +3128,7 @@ TEST_F(BiasaddConvFusionPassTest, p0ConstCoutFormatMatrix)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0DataNonConstParentMustFuseAsPlaceholder)
+TEST_F(AABiasaddConvFusionTest, p0DataNonConstParentMustFuseAsPlaceholder)
 {
     SetUpFixpipePlatform();
     auto graphCase = BuildP0ParentConstMappedConvAddGraph({64}, "Identity");
@@ -3147,7 +3147,7 @@ TEST_F(BiasaddConvFusionPassTest, p0DataNonConstParentMustFuseAsPlaceholder)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0ParentConstInvalidShapeMustNotFuse)
+TEST_F(AABiasaddConvFusionTest, p0ParentConstInvalidShapeMustNotFuse)
 {
     SetUpFixpipePlatform();
     for (const auto& biasDims : std::vector<std::vector<int64_t>>{{-1}, {1, 1, 64}}) {
@@ -3161,7 +3161,7 @@ TEST_F(BiasaddConvFusionPassTest, p0ParentConstInvalidShapeMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0ParentConstPayloadMissingMustNotFallbackToPlaceholder)
+TEST_F(AABiasaddConvFusionTest, p0ParentConstPayloadMissingMustNotFallbackToPlaceholder)
 {
     SetUpFixpipePlatform();
 
@@ -3178,7 +3178,7 @@ TEST_F(BiasaddConvFusionPassTest, p0ParentConstPayloadMissingMustNotFallbackToPl
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0DirectConstCoutMismatchWithPayloadMustNotFuse)
+TEST_F(AABiasaddConvFusionTest, p0DirectConstCoutMismatchWithPayloadMustNotFuse)
 {
     SetUpFixpipePlatform();
 
@@ -3193,7 +3193,7 @@ TEST_F(BiasaddConvFusionPassTest, p0DirectConstCoutMismatchWithPayloadMustNotFus
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0RParentConstSourceCombinationsMustNotFuse)
+TEST_F(AABiasaddConvFusionTest, p0RParentConstSourceCombinationsMustNotFuse)
 {
     SetUpFixpipePlatform();
     for (const auto& sourceCase : std::vector<std::pair<bool, bool>>{{true, false}, {true, true}}) {
@@ -3208,7 +3208,7 @@ TEST_F(BiasaddConvFusionPassTest, p0RParentConstSourceCombinationsMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0RShapeInputMissingMustNotFuse)
+TEST_F(AABiasaddConvFusionTest, p0RShapeInputMissingMustNotFuse)
 {
     SetUpFixpipePlatform();
 
@@ -3223,7 +3223,7 @@ TEST_F(BiasaddConvFusionPassTest, p0RShapeInputMissingMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0AddGraphOutputMustFuse)
+TEST_F(AABiasaddConvFusionTest, p0AddGraphOutputMustFuse)
 {
     SetUpFixpipePlatform();
     auto graph = BuildP0DirectConstConvAddGraph({"Conv2D", "Add", {64}, {1, 4, 4, 64}, FORMAT_NHWC, "NHWC"});
@@ -3242,7 +3242,7 @@ TEST_F(BiasaddConvFusionPassTest, p0AddGraphOutputMustFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0TensorDescFieldsMustBePreserved)
+TEST_F(AABiasaddConvFusionTest, p0TensorDescFieldsMustBePreserved)
 {
     SetUpFixpipePlatform();
     const TensorDesc xDesc = MakeP0TensorDesc({1, 8, 8, 64}, FORMAT_NHWC, DT_FLOAT);
@@ -3287,7 +3287,7 @@ TEST_F(BiasaddConvFusionPassTest, p0TensorDescFieldsMustBePreserved)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0NonDirectConvAddMustNotFuse)
+TEST_F(AABiasaddConvFusionTest, p0NonDirectConvAddMustNotFuse)
 {
     SetUpFixpipePlatform();
     const std::vector<int64_t> dimsX{1, 8, 8, 64};
@@ -3317,7 +3317,7 @@ TEST_F(BiasaddConvFusionPassTest, p0NonDirectConvAddMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0UnsupportedBiasIntermediateMustNotFuse)
+TEST_F(AABiasaddConvFusionTest, p0UnsupportedBiasIntermediateMustNotFuse)
 {
     SetUpFixpipePlatform();
     const std::vector<int64_t> dimsX{1, 8, 8, 64};
@@ -3347,7 +3347,7 @@ TEST_F(BiasaddConvFusionPassTest, p0UnsupportedBiasIntermediateMustNotFuse)
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0ConstShapeMismatchUsesShapeForLegacyCompatibility)
+TEST_F(AABiasaddConvFusionTest, p0ConstShapeMismatchUsesShapeForLegacyCompatibility)
 {
     // Legacy C mode classifies the bias with Shape(), not OriginShape().
     SetUpFixpipePlatform();
@@ -3383,7 +3383,7 @@ TEST_F(BiasaddConvFusionPassTest, p0ConstShapeMismatchUsesShapeForLegacyCompatib
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0PlaceholderShapeMismatchUsesShapeForLegacyCompatibility)
+TEST_F(AABiasaddConvFusionTest, p0PlaceholderShapeMismatchUsesShapeForLegacyCompatibility)
 {
     // Legacy P mode classifies the bias with Shape(), not OriginShape().
     SetUpFixpipePlatform();
@@ -3420,7 +3420,7 @@ TEST_F(BiasaddConvFusionPassTest, p0PlaceholderShapeMismatchUsesShapeForLegacyCo
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0SharedConstSourceDescriptorMutationIsObservable)
+TEST_F(AABiasaddConvFusionTest, p0SharedConstSourceDescriptorMutationIsObservable)
 {
     // Legacy fusion mutates a shared Const bias descriptor before linking it to the fused Conv.
     SetUpFixpipePlatform();
@@ -3468,7 +3468,7 @@ TEST_F(BiasaddConvFusionPassTest, p0SharedConstSourceDescriptorMutationIsObserva
     ClearPlatform();
 }
 
-TEST_F(BiasaddConvFusionPassTest, p0VariableBiasOriginMetadataIsObservable)
+TEST_F(AABiasaddConvFusionTest, p0VariableBiasOriginMetadataIsObservable)
 {
     // Legacy fusion rewrites both the Variable source descriptor and the fused Conv bias descriptor.
     SetUpFixpipePlatform();
@@ -3697,8 +3697,8 @@ static void RunAcceptancePass(std::shared_ptr<Graph>& graph, Status expectedStat
 {
     ASSERT_NE(graph, nullptr);
     CustomPassContext passContext;
-    passContext.SetPassName("BiasaddConvFusionPass");
-    BiasaddConvFusionPass pass;
+    passContext.SetPassName("AABiasaddConvFusion");
+    AABiasaddConvFusion pass;
     ASSERT_EQ(pass.Run(graph, passContext), expectedStatus);
 }
 

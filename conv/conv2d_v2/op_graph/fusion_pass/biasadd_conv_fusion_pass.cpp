@@ -447,20 +447,22 @@ void ReadMatchInfo(const std::unique_ptr<MatchResult>& matchResult, bool& hasDua
 
 } // namespace
 
-std::vector<PatternUniqPtr> BiasaddConvFusionPass::Patterns()
+std::vector<PatternUniqPtr> AABiasaddConvFusion::Patterns()
 {
     std::vector<PatternUniqPtr> patterns;
+    patterns.emplace_back(MakeReshapePattern(false));
+    patterns.emplace_back(MakeReshapePattern(true));
+
     for (const auto& convType : CONV_TYPES) {
         for (const auto& addType : ADD_TYPES) {
             patterns.emplace_back(MakeOrdinaryPattern(convType, addType));
         }
     }
-    patterns.emplace_back(MakeReshapePattern(false));
-    patterns.emplace_back(MakeReshapePattern(true));
+    
     return patterns;
 }
 
-bool BiasaddConvFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
+bool AABiasaddConvFusion::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
 {
     bool hasDualOutputs = false;
     bool isReshapeMode = false;
@@ -502,7 +504,7 @@ bool BiasaddConvFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>&
     return false;
 }
 
-GraphUniqPtr BiasaddConvFusionPass::Replacement(const std::unique_ptr<MatchResult>& matchResult)
+GraphUniqPtr AABiasaddConvFusion::Replacement(const std::unique_ptr<MatchResult>& matchResult)
 {
     OP_LOGD(FUSION_NAME, "Begin to build BiasaddConv replacement.");
     bool hasDualOutputs = false;
@@ -535,6 +537,6 @@ GraphUniqPtr BiasaddConvFusionPass::Replacement(const std::unique_ptr<MatchResul
     return builder.BuildAndReset(outputs);
 }
 
-REG_FUSION_PASS(BiasaddConvFusionPass).Stage(CustomPassStage::kCompatibleInherited);
+REG_FUSION_PASS(AABiasaddConvFusion).Stage(CustomPassStage::kCompatibleInherited);
 
 } // namespace Ops

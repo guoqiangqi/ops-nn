@@ -25,10 +25,10 @@ namespace NN {
 namespace Conv {
 namespace BiasaddConvFusion {
 
-const std::string FUSION_NAME = "BiasaddConvFusionPass";
+const std::string FUSION_NAME = "AABiasaddConvFusion";
 const std::string INTRINSIC_FIX_PIPE_L0C2OUT = "Intrinsic_fix_pipe_l0c2out";
-const std::string RESHAPE_SINGLE_OUTPUT_PATTERN = "BiasaddConvFusionPass_Conv3D_Add_R_single_output";
-const std::string RESHAPE_DUAL_OUTPUT_PATTERN = "BiasaddConvFusionPass_Conv3D_Add_R_dual_output";
+const std::string RESHAPE_SINGLE_OUTPUT_PATTERN = "AABiasaddConvFusion_Conv3D_Add_R_single_output";
+const std::string RESHAPE_DUAL_OUTPUT_PATTERN = "AABiasaddConvFusion_Conv3D_Add_R_dual_output";
 
 constexpr int32_t CONV_CAPTURE = 0;
 constexpr int32_t ADD_CAPTURE = 1;
@@ -40,7 +40,7 @@ const std::vector<std::string> ADD_TYPES = {"Add", "BiasAdd"};
 
 } // namespace BiasaddConvFusion
 
-class __attribute__((visibility("default"))) BiasaddConvFusionPass : public ge::fusion::PatternFusionPass {
+class __attribute__((visibility("default"))) AABiasaddConvFusion : public ge::fusion::PatternFusionPass {
 protected:
     std::vector<ge::fusion::PatternUniqPtr> Patterns() override;
     bool MeetRequirements(const std::unique_ptr<ge::fusion::MatchResult>& matchResult) override;
