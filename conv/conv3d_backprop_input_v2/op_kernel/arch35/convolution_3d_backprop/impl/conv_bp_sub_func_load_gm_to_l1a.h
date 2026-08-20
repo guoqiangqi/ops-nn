@@ -16,8 +16,7 @@
 #ifndef CONV3D_BP_INPUT_SUB_FUNC_LOAD_GM_TO_L1A_ADVANCE_H
 #define CONV3D_BP_INPUT_SUB_FUNC_LOAD_GM_TO_L1A_ADVANCE_H
 
-#include "conv_bp_input_sub_func_utils.h"
-#include "conv_bp_input_sub_func_index_calc.h"
+#include "conv_bp_sub_func_mix.h"
 #include "conv_bp_input_sub_func_load_gm_to_l1.h"
 
 using AscendC::DivCeil;
@@ -503,20 +502,15 @@ __aicore__ inline void LoadToA1(Intf* self, uint32_t kIdx, uint32_t curDoutIdx, 
     if (!loadFlag || unlikely(kIdx >= self->ctx.kIter_ || (self->ctx.isA1FullLoadFlag_ && !self->ctx.isLoadA1_))) {
         return;
     }
-    bool a1Flag = self->ctx.a1PingPongFlag_;
-    event_t a1EventId = GetA1EventIdByFlag(a1Flag);
-
-    // TQue→TBuf: AllocTensor → Wait<MTE1_MTE2>，等待上一轮消费端 FreeTensor 释放 buffer
+    LocalTensor<typename Intf::SrcAT> useA1Buf = GetA1TbufByFlag<Intf>(self, self->ctx.a1PingPongFlag_);
+    event_t a1EventId = GetA1EventIdByFlag(self->ctx.a1PingPongFlag_);
     WaitFlag<HardEvent::MTE1_MTE2>(a1EventId);
-
-    LocalTensor<typename Intf::SrcAT> useA1Buf = GetA1TbufByFlag<Intf>(self, a1Flag);
 
     if constexpr (Intf::Config::cType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
         LoadToA1ForDn2Nz<Intf, typename Intf::SrcAT, ksCoutFullLoad>(self, useA1Buf, kIdx, curDoutIdx);
     } else {
         LoadToA1ForNd2Nz<Intf, typename Intf::SrcAT>(self, useA1Buf, kIdx, curDoutIdx);
     }
-    // TQue→TBuf: EnQue → Set<MTE2_MTE1>，通知消费端数据已就绪
     SetFlag<HardEvent::MTE2_MTE1>(a1EventId);
 }
 } // namespace Convolution3DBackpropFunc

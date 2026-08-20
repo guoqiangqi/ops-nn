@@ -16,10 +16,6 @@
 #ifndef CONV3D_BP_INPUT_SUB_FUNC_STORE_L0C_DISPATCH_H
 #define CONV3D_BP_INPUT_SUB_FUNC_STORE_L0C_DISPATCH_H
 
-#include "conv_bp_input_sub_func_utils.h"
-#include "conv_bp_input_sub_func_kernelsplit_hw.h"
-#include "conv_bp_input_sub_func_splitk_cast.h"
-#include "conv_bp_input_sub_func_store_l0c.h"
 #include "../../../../inc/macro.h"
 
 namespace Convolution3DBackpropFunc {
@@ -28,9 +24,12 @@ template <class Intf>
 static __aicore__ inline void FreeTensorC1Buf(Intf* self, LocalTensor<typename Intf::L0cT>& useC1Buf)
 {
     if ASCEND_IS_AIC_SCALAR {
-        // TQue→TBuf: SetFlag 替代 FreeTensor，通知 M 可以写入
-        const event_t l0cEventId = static_cast<event_t>(self->ctx.l0cPingPongFlag_);
-        SetFlag<HardEvent::FIX_M>(l0cEventId);
+        // l0c不搬运数据，需释放l0c的空间，否则会等待卡死
+        if (self->ctx.l0cPingPongFlag_) {
+            self->ctx.l0cPing_.FreeTensor(useC1Buf);
+        } else {
+            self->ctx.l0cPong_.FreeTensor(useC1Buf);
+        }
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
             self->ctx.l0cPingPongFlag_ = !self->ctx.l0cPingPongFlag_;
         }
@@ -44,12 +43,10 @@ static __aicore__ inline void L0CDeQue(Intf* self, LocalTensor<typename Intf::L0
         return;
     }
 
-    // TQue→TBuf: WaitFlag 替代 DeQue，等待 Mmad 完成后获取 LocalTensor
-    const event_t l0cEventId = static_cast<event_t>(self->ctx.l0cPingPongFlag_);
-    WaitFlag<HardEvent::M_FIX>(l0cEventId);
-    useC1Buf = self->ctx.l0cBuf_.template Get<typename Intf::L0cT>();
     if (self->ctx.l0cPingPongFlag_) {
-        useC1Buf = useC1Buf[self->ctx.l0cPingPongAddr_];
+        useC1Buf = self->ctx.l0cPing_.template DeQue<typename Intf::L0cT>();
+    } else {
+        useC1Buf = self->ctx.l0cPong_.template DeQue<typename Intf::L0cT>();
     }
 }
 
