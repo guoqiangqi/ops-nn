@@ -54,7 +54,7 @@ ge::graphStatus TilingArch354RmsNorm(gert::TilingContext* context, uint64_t numR
     ubFactor = (ubSize - RETAINED_SIZE_1K - numColAlignFullLoad * curElementByteGamma) /
                (numColAlignFullLoad * curElementByteX * MULTI_FACTOR_2 * DOUBLE_BUFFER_NUM +
                 FLOAT_BYTE_SIZE * (DOUBLE_BUFFER_NUM + X_REDUCE_TMP_NUM) + firstVcaddLength);
-    uint64_t fullLoadRMax = vectorLength * vectorLength * LOG_2 * LOG_2;
+    uint64_t fullLoadRMax = vectorLength * vectorLength * MULTI_FACTOR_2 * MULTI_FACTOR_2;
     if (ubFactor >= 1 && numColAlignFullLoad <= fullLoadRMax) {
         float avgFactor = (numCol == 0ULL) ? 0.0f : 1.0f / static_cast<float>(numCol);
         uint64_t colFlodFactor = powerFactor; // 二分累加折叠点

@@ -486,11 +486,9 @@ static ge::graphStatus Tiling4RmsNorm(gert::TilingContext* context)
     rowTail = blockFactor - (rowLoop - 1) * rowFactor;
     lastBlockRowTail = latsBlockFactor - (lastBlockRowLoop - 1) * rowFactor;
 
-    uint32_t vlFp32 = Ops::Base::GetVRegSize(context) / static_cast<uint32_t>(sizeof(float));
-    uint32_t b32BlockNum = Ops::Base::GetUbBlockSize(context) / static_cast<uint32_t>(sizeof(float));
-    uint32_t mulLoop = numColAlign / vlFp32;
-    uint32_t mulTail = numColAlign - mulLoop * vlFp32;
-    uint8_t dstRepStride = numColAlign / b32BlockNum;
+    uint32_t mulLoop = numColAlign / 64;
+    uint32_t mulTail = numColAlign - mulLoop * 64;
+    uint8_t dstRepStride = numColAlign / 8;
     tiling.set_mul_loop(mulLoop);
     tiling.set_mul_tail(mulTail);
     tiling.set_dst_rep_stride(dstRepStride);
