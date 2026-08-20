@@ -146,8 +146,14 @@ ge::graphStatus ScatterElementsV2AscTiling::GetShapeAttrsInfo()
         return ge::GRAPH_FAILED;
     }
 
-    bool isDetermType = reduction_ == 0 ||
-                        (reduction_ == 1 && SCAT_ELE_ADD_DETERM_DTYPE.find(dtype_) != SCAT_ELE_ADD_DETERM_DTYPE.end());
+    // 确定性判定：add 走 FP/int 白名单；none 的 int 类型也放寛（实验：走排序模板最后写者赢）
+    // none 的 FP 类型（float32/16/bf16）不参与——排序模板对 none 无舍入确定性价值
+    bool isDetermType =
+        (reduction_ == REDUCTION_ADD &&
+         SCAT_ELE_ADD_DETERM_DTYPE.find(dtype_) != SCAT_ELE_ADD_DETERM_DTYPE.end()) ||
+        (reduction_ == REDUCTION_NONE && (dtype_ == ge::DT_INT8 || dtype_ == ge::DT_INT16 ||
+                                          dtype_ == ge::DT_INT32 || dtype_ == ge::DT_UINT8 ||
+                                          dtype_ == ge::DT_INT64));
     if (context_->GetDeterministic() && isDetermType) {
         isDeterministic_ = 1;
     }
@@ -491,7 +497,8 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
 
         // === WithSorted：方案A判定 + SortLib 预算 + workspace 布局 ===
         // aAxisCoreNum = indicesUsedCoreNum_（现有 A 轴切核核数，line 447 公式）
-        if (reduction_ == REDUCTION_ADD) {
+        // 实验放寛：add 与 none 均启用（none 走排序模板的「最后写者赢」确定性验证）
+        if (reduction_ == REDUCTION_ADD || reduction_ == REDUCTION_NONE) {
             int64_t aAxisCoreNum = indicesUsedCoreNum_;
             int64_t normBlockDataNew =
                 std::max(Ops::Base::CeilDiv(indicesTotalNum_, totalCoreNum_), static_cast<int64_t>(UB_MIN_FACTOR));
@@ -575,10 +582,14 @@ uint64_t ScatterElementsV2AscTiling::GetTilingKey() const
     }
 
     tilingKey += factorStart * factor * factor * wanDigit;
-    // WithSorted 前缀提升：确定性 + add + 方案A启用 + FP16/FP32/BF16
+    // WithSorted 前缀提升：确定性 + (add||none) + 方案A启用 + dtype 白名单
     // 1xxxxxx → 2xxxxxx，触发 KernelScatterElementsWithSorted 模板路径
-    if (isDeterministic_ && reduction_ == REDUCTION_ADD && useIndexNumSplit_ &&
-        SCAT_ELE_ADD_DETERM_DTYPE.find(dtype_) != SCAT_ELE_ADD_DETERM_DTYPE.end()) {
+    bool wsDtypeOk = SCAT_ELE_ADD_DETERM_DTYPE.find(dtype_) != SCAT_ELE_ADD_DETERM_DTYPE.end() ||
+                     (reduction_ == REDUCTION_NONE &&
+                      (dtype_ == ge::DT_INT8 || dtype_ == ge::DT_INT16 || dtype_ == ge::DT_INT32 ||
+                       dtype_ == ge::DT_UINT8 || dtype_ == ge::DT_INT64));
+    if (isDeterministic_ && (reduction_ == REDUCTION_ADD || reduction_ == REDUCTION_NONE) &&
+        useIndexNumSplit_ && wsDtypeOk) {
         tilingKey += 1000000;
     }
     return tilingKey;
