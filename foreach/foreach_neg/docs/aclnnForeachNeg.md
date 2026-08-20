@@ -129,7 +129,10 @@ aclnnStatus aclnnForeachNeg(
   </tbody>
   </table>
 
+<!-- npu="950" id1 -->
   - Ascend 950PR/Ascend 950DT：不支持INT16、INT8、UINT8。
+<!-- end id1 -->
+
 
 - **返回值**
 
