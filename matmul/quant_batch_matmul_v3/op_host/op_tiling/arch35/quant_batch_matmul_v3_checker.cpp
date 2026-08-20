@@ -739,6 +739,44 @@ bool QuantBatchMatmulV3Checker::CheckBatchValidInMxPerGroupMode(const gert::Shap
 
 bool QuantBatchMatmulV3Checker::MxPertokenScaleShapeCheck(const gert::StorageShape* pertokenShape) const
 {
+    if (inputParams_.isScaleANz) {
+        const auto* rawPertokenShape = context_->GetOptionalInputShape(GetPertokenIdx());
+        if (rawPertokenShape == nullptr) {
+            return false;
+        }
+        const auto& storageShape = rawPertokenShape->GetStorageShape();
+        const size_t storageShapeLen = storageShape.GetDimNum();
+        if (storageShapeLen < 4 || storageShape.GetDim(storageShapeLen - 1) != 2 ||
+            storageShape.GetDim(storageShapeLen - 2) != 16) {
+            return false;
+        }
+        const size_t batchDimNum = storageShapeLen - 4;
+        const auto& logicalShape = pertokenShape->GetStorageShape();
+        if (logicalShape.GetDimNum() != batchDimNum + SCALE_THREE_DIM) {
+            return false;
+        }
+        for (size_t i = 0; i < batchDimNum; ++i) {
+            if (storageShape.GetDim(i) != logicalShape.GetDim(i)) {
+                return false;
+            }
+        }
+        const auto* x1Shape = context_->GetInputShape(GetX1Idx());
+        if (x1Shape == nullptr || x1Shape->GetOriginShape().GetDimNum() < DIM_NUM_TWO) {
+            return false;
+        }
+        const auto& x1OriginShape = x1Shape->GetOriginShape();
+        const size_t x1ShapeLen = x1OriginShape.GetDimNum();
+        const uint64_t expectedM1 =
+            ops::CeilDiv(static_cast<uint64_t>(x1OriginShape.GetDim(x1ShapeLen - DIM_NUM_TWO)), 16UL);
+        const uint64_t expectedKg = ops::CeilDiv(
+            static_cast<uint64_t>(x1OriginShape.GetDim(x1ShapeLen - LAST_FIRST_DIM_INDEX)),
+            qmmv3_tiling_const::MXFP_DIVISOR_SIZE);
+        if (static_cast<uint64_t>(storageShape.GetDim(batchDimNum)) != expectedM1 ||
+            static_cast<uint64_t>(storageShape.GetDim(batchDimNum + 1)) != expectedKg) {
+            return false;
+        }
+        return true;
+    }
     auto& pertoken = pertokenShape->GetStorageShape();
     auto pertokenShapeLen = pertoken.GetDimNum();
     OP_TILING_CHECK(pertokenShapeLen < MX_SCALE_MIN_DIM_WITH_BATCH,

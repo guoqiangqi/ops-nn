@@ -39,6 +39,8 @@ constexpr uint64_t L2_REAL_SIZE = 168; // B4真实的L2Size大小
 constexpr uint64_t L2_FAKE_SIZE = 96;  // B4被上层修改后的L2Size大小
 constexpr uint64_t GROUP_MKN_BIT_SIZE = 0xFFFF;
 constexpr size_t SCALE_PERGROUP_MIN_DIM_NUM = 2;
+constexpr int64_t SCALE_NZ_BLOCK_SIZE = 16;
+constexpr int64_t SCALE_NZ_C0_SIZE = 2;
 
 static constexpr int8_t OUTPUT_INFER_FAIL = static_cast<int8_t>(-1);
 static constexpr int8_t OUTPUT_INFER_SUCCESS = 1;
@@ -562,8 +564,32 @@ bool QuantBatchMatmulV3TilingBase::AnalyzeInputs()
     auto x1Shape = GetX1Shape(GetX1Idx());
     auto x2Shape = GetX2Shape(GetX2Idx());
     auto scaleShape = GetScaleShape(GetScaleIdx());
-    auto pertokenShape = GetPertokenShape(GetPertokenIdx());
-    inputParams_.isPertoken = pertokenShape != nullptr;
+    auto pertokenShapeRaw = GetPertokenShape(GetPertokenIdx());
+    inputParams_.isPertoken = pertokenShapeRaw != nullptr;
+    // Use the logical shape for quant mode and batch checks; the checker reads the raw NZ storage shape separately.
+    const gert::StorageShape* pertokenShape = pertokenShapeRaw;
+    gert::StorageShape pertokenOriginWrapper;
+    if (inputParams_.isScaleANz && pertokenShapeRaw != nullptr) {
+        auto& ptStorage = pertokenShapeRaw->GetStorageShape();
+        if (ptStorage.GetDimNum() >= 4 && ptStorage.GetDim(ptStorage.GetDimNum() - 1) == 2 &&
+            ptStorage.GetDim(ptStorage.GetDimNum() - 2) == 16) {
+            auto& ptOrigin = pertokenShapeRaw->GetOriginShape();
+            std::vector<int64_t> originDims;
+            originDims.reserve(ptOrigin.GetDimNum());
+            for (size_t i = 0; i < ptOrigin.GetDimNum(); ++i) {
+                originDims.push_back(ptOrigin.GetDim(i));
+            }
+            auto& wrappedOrigin = pertokenOriginWrapper.MutableOriginShape();
+            auto& wrappedStorage = pertokenOriginWrapper.MutableStorageShape();
+            wrappedOrigin.SetDimNum(originDims.size());
+            wrappedStorage.SetDimNum(originDims.size());
+            for (size_t i = 0; i < originDims.size(); ++i) {
+                wrappedOrigin.SetDim(i, originDims[i]);
+                wrappedStorage.SetDim(i, originDims[i]);
+            }
+            pertokenShape = &pertokenOriginWrapper;
+        }
+    }
     auto biasShape = GetBiasShape(GetBiasIdx());
     inputParams_.hasBias = biasShape != nullptr;
     inputParams_.batchBias = inputParams_.hasBias ? GetBatchSize(biasShape->GetStorageShape()) : 1;
@@ -788,6 +814,10 @@ void QuantBatchMatmulV3TilingBase::SetFormat()
     inputParams_.aFormat = ge::FORMAT_ND;
     inputParams_.bFormat = ge::FORMAT_ND;
     inputParams_.cFormat = ge::FORMAT_ND;
+    inputParams_.scaleFormat = ge::FORMAT_ND;
+    inputParams_.isScaleNz = false;
+    inputParams_.scaleAFormat = ge::FORMAT_ND;
+    inputParams_.isScaleANz = false;
     auto x1Desc = context_->GetInputDesc(GetX1Idx());
     if (static_cast<ge::Format>(ge::GetPrimaryFormat(x1Desc->GetStorageFormat())) == ge::Format::FORMAT_FRACTAL_NZ) {
         inputParams_.aFormat = ge::FORMAT_FRACTAL_NZ;
@@ -795,6 +825,31 @@ void QuantBatchMatmulV3TilingBase::SetFormat()
     auto x2Desc = context_->GetInputDesc(GetX2Idx());
     if (static_cast<ge::Format>(ge::GetPrimaryFormat(x2Desc->GetStorageFormat())) == ge::Format::FORMAT_FRACTAL_NZ) {
         inputParams_.bFormat = ge::FORMAT_FRACTAL_NZ;
+    }
+    auto scaleDesc = context_->GetInputDesc(GetScaleIdx());
+    auto isScaleNzStorage = [](const gert::StorageShape* shape) {
+        if (shape == nullptr) {
+            return false;
+        }
+        const auto& origin = shape->GetOriginShape();
+        const auto& storage = shape->GetStorageShape();
+        if (storage.GetDimNum() < 4 || storage.GetDimNum() != origin.GetDimNum() + 1) {
+            return false;
+        }
+        return storage.GetDim(storage.GetDimNum() - 1) == SCALE_NZ_C0_SIZE &&
+               storage.GetDim(storage.GetDimNum() - 2) == SCALE_NZ_BLOCK_SIZE;
+    };
+    if (static_cast<ge::Format>(ge::GetPrimaryFormat(scaleDesc->GetStorageFormat())) == ge::Format::FORMAT_FRACTAL_NZ ||
+        isScaleNzStorage(context_->GetInputShape(GetScaleIdx()))) {
+        inputParams_.scaleFormat = ge::FORMAT_FRACTAL_NZ;
+        inputParams_.isScaleNz = true;
+    }
+    auto pertokenDesc = context_->GetOptionalInputDesc(GetPertokenIdx());
+    if (pertokenDesc != nullptr &&
+        (static_cast<ge::Format>(ge::GetPrimaryFormat(pertokenDesc->GetStorageFormat())) == ge::Format::FORMAT_FRACTAL_NZ ||
+         isScaleNzStorage(context_->GetOptionalInputShape(GetPertokenIdx())))) {
+        inputParams_.scaleAFormat = ge::FORMAT_FRACTAL_NZ;
+        inputParams_.isScaleANz = true;
     }
 }
 
@@ -963,5 +1018,9 @@ void QuantBatchMatmulInfo::Reset()
     aFormat = ge::FORMAT_ND;
     bFormat = ge::FORMAT_ND;
     cFormat = ge::FORMAT_ND;
+    scaleFormat = ge::FORMAT_ND;
+    isScaleNz = false;
+    scaleAFormat = ge::FORMAT_ND;
+    isScaleANz = false;
 }
 } // namespace optiling
