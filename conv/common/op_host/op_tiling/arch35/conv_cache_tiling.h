@@ -367,6 +367,20 @@ public:
         return cachedTiling.size();
     }
 
+    // The cache key (ConvInputArgs) carries shape/dtype/attrs but NOT the SoC,
+    // and the platform info itself is read once and parked in npuArch_ /
+    // convTilingParseInfo_. Both are fine for a real part -- one process, one
+    // chip -- but a process that tiles the same conv for two different SoCs
+    // gets the first SoC's answer back for the second. Anything that switches
+    // SoC mid-process (a UT, an offline tool) must clear this first.
+    void ClearCachedTiling()
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        cachedTiling.clear();
+        npuArch_ = NpuArch::DAV_RESV;
+        convTilingParseInfo_ = ConvTilingParseInfo();
+    }
+
     NpuArch GetSocVersion()
     {
         std::lock_guard<std::mutex> lock(mutex_);
