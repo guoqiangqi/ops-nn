@@ -458,7 +458,6 @@ std::vector<PatternUniqPtr> AABiasaddConvFusion::Patterns()
             patterns.emplace_back(MakeOrdinaryPattern(convType, addType));
         }
     }
-    
     return patterns;
 }
 
