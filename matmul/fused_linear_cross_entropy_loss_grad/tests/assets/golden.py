@@ -119,3 +119,55 @@ def _unpack_target_mask_vec_torch(targetMask, BT):
                 result[i] = 1.0 if (targetMask[byte_idx].item() >> bit_idx) & 1 else 0.0
         return result
     return targetMask[:BT].float()
+
+
+class FusedLinearCrossEntropyLossGradTestSpec:
+    """TestSpec for cross_check + xpu-perf"""
+
+    def golden(grad, input, weight, target_mask, masked_target,
+               logits_max=None, sum_exp_logits=None, softmax=None, **kwargs):
+        return fused_linear_cross_entropy_loss_grad_golden(
+            grad, input, weight, target_mask, masked_target,
+            logits_max, sum_exp_logits, softmax)
+
+    def _fused_grad_torch(grad, input, weight, target_mask, masked_target,
+                          logits_max=None, sum_expLogits=None, softmax=None,
+                          label_smoothing=0.0, **kwargs):
+        import torch
+        BT = input.shape[0]
+        V = weight.shape[0]
+        H = weight.shape[1]
+
+        input_f32 = input.float()
+        weight_f32 = weight.float()
+        grad_f32 = grad.float() if grad.dim() >= 1 else torch.ones(BT, dtype=torch.float32)
+
+        if softmax is not None and softmax.dim() >= 2:
+            grad_logits = softmax.float().clone()
+        else:
+            logits = torch.matmul(input_f32, weight_f32.t())
+            lm = logits_max.float().unsqueeze(1) if logits_max is not None and logits_max.dim() >= 1 else logits.max(dim=1, keepdim=True)[0]
+            se = sum_expLogits.float().unsqueeze(1) if sum_expLogits is not None and sum_expLogits.dim() >= 1 else torch.exp(logits - lm).sum(dim=1, keepdim=True)
+            grad_logits = torch.exp(logits - lm) / se
+
+        tm = _unpack_target_mask_vec_torch(target_mask, BT)
+        mt = masked_target.long().clamp(0, V - 1)
+        update = 1.0 - tm
+        grad_logits[torch.arange(BT, device=input.device), mt] -= update
+        grad_logits = grad_logits * grad_f32.unsqueeze(1)
+
+        input_grad = torch.matmul(grad_logits, weight_f32)
+        weight_grad = torch.matmul(grad_logits.t(), input_f32)
+
+        out_dtype = input.dtype
+        return [input_grad.to(out_dtype), weight_grad.to(out_dtype)]
+
+    third_party = {"torch": _fused_grad_torch}
+
+    tolerance = {
+        "bfloat16": {"standard": "cross_check", "level": "L1"},
+        "float16": {"standard": "cross_check", "level": "L1"},
+    }
+
+
+__spec__ = {"fused_linear_cross_entropy_loss_grad": "FusedLinearCrossEntropyLossGradTestSpec"}

@@ -190,11 +190,10 @@ private:
                 auto idx = tilingData.V * i + maskedTarget1d;
                 SetFlag<HardEvent::MTE3_S>(evtIDMTE3ToS);
                 WaitFlag<HardEvent::MTE3_S>(evtIDMTE3ToS);
-                updateUB.SetValue(0, softmaxForUpdateGM.GetValue(idx) - 1.0f);
+                auto updateVal = softmaxForUpdateGM.GetValue(idx) - 1.0f;
                 SetFlag<HardEvent::S_MTE3>(evtIDSToMTE3);
                 WaitFlag<HardEvent::S_MTE3>(evtIDSToMTE3);
-                DataCopyExtParams copyParams{1, IN_BYTE_SIZE, 0, 0, 0};
-                DataCopyPad(softmaxForUpdateGM[idx], updateUB, copyParams);
+                softmaxForUpdateGM.SetValue(idx, updateVal);
             }
         }
     }
