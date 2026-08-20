@@ -43,6 +43,9 @@ static const int32_t CDHW_DIMS_ = 4;
 static const int32_t NCDHW_DIMS_ = 5;
 static const int32_t PAD_DIMS_ = 6;
 
+// Minimum workspace requested from the framework (16 MiB).
+static constexpr int64_t kMinWorkspaceBytes = 16 * 1024 * 1024;
+
 // dim positions within a 4-dim CDHW (channel-first) tensor
 static const int32_t CDHW_C_DIM = 0;
 static const int32_t CDHW_D_DIM = 1;
@@ -55,11 +58,10 @@ static const int32_t DHWC_W_DIM = 2;
 static const int32_t DHWC_C_DIM = 3;
 
 static const int32_t ONE = 1;
-static const int32_t TWO = 2;
 
-static inline bool IsInvalidType(const DataType dtype)
+static inline bool IsInvalidType(const ge::DataType& dtype)
 {
-    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
+    static const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
     return supportedDtype.count(dtype) == 0;
 }
 
@@ -203,6 +205,55 @@ static void SetGradDims(const ge::Format format, const int64_t gradDimNum, AvgPo
     }
 }
 
+// Whether the output shape, interpreted with the given output dims, reproduces the
+// orig_input_shape values parsed with origDims. The n-axis is checked only when both are 5D.
+static bool OutShapeMatches(const int32_t* shapeValue, const AvgPool3DCommon& origDims, const bool is5d,
+                            const gert::Shape& outShape, const AvgPool3DCommon& outDims)
+{
+    return shapeValue[origDims.cDim] == outShape.GetDim(outDims.cDim) &&
+           shapeValue[origDims.dDim] == outShape.GetDim(outDims.dDim) &&
+           shapeValue[origDims.hDim] == outShape.GetDim(outDims.hDim) &&
+           shapeValue[origDims.wDim] == outShape.GetDim(outDims.wDim) &&
+           (!is5d || outShape.GetDimNum() != NCDHW_DIMS_ ||
+            shapeValue[origDims.nDim] == outShape.GetDim(outDims.nDim));
+}
+
+// orig_input_shape is a channel-first size list (4D [C,D,H,W], 5D [N,C,D,H,W]), i.e. its
+// D/H/W are the trailing three entries. The kernel front-end feeds native data_format-ordered
+// lists for 5D NDHWC ([N,D,H,W,C]), so decide by comparing orig against the grads' NDHWC
+// layout (C is the trailing channel element).
+static AvgPool3DCommon ResolveOrigDims(const ge::Format format, const int32_t* shapeValue, const int32_t shapeDim,
+                                       const gert::Shape& gradShape)
+{
+    AvgPool3DCommon origDims;
+    SetSizeListDims(shapeDim, origDims);
+    if (shapeDim != NCDHW_DIMS_ || format != ge::Format::FORMAT_NDHWC ||
+        gradShape.GetDimNum() != NCDHW_DIMS_) {
+        return origDims;
+    }
+    AvgPool3DCommon ndhwc5;
+    SetGradDims(ge::Format::FORMAT_NDHWC, NCDHW_DIMS_, ndhwc5);
+    if (shapeValue[ndhwc5.nDim] == gradShape.GetDim(ndhwc5.nDim) &&
+        shapeValue[ndhwc5.cDim] == gradShape.GetDim(ndhwc5.cDim)) {
+        origDims = ndhwc5;
+    }
+    return origDims;
+}
+
+static void SetBatchChannelInfo(const ge::Format format, const bool is5d, const int32_t* shapeValue,
+                                const AvgPool3DCommon& origDims, const gert::Shape& gradShape,
+                                AvgPool3DGradInputInfo& inputData)
+{
+    if (format == ge::Format::FORMAT_NCDHW) {
+        inputData.batches = is5d ? shapeValue[origDims.nDim] * shapeValue[origDims.cDim] : shapeValue[origDims.cDim];
+        inputData.channels = ONE;
+    } else {
+        // NDHWC: N comes from the size list, C from the grads' trailing channel element.
+        inputData.batches = is5d ? shapeValue[origDims.nDim] : ONE;
+        inputData.channels = gradShape.GetDim(gradShape.GetDimNum() - 1);
+    }
+}
+
 ge::graphStatus AvgPool3DGradTilingBase::SetInputParams()
 {
     auto shapeTensor = context_->GetInputTensor(ORIG_INPUT_SHAPE_INDEX);
@@ -212,53 +263,27 @@ ge::graphStatus AvgPool3DGradTilingBase::SetInputParams()
         return ge::GRAPH_FAILED;
     }
     auto shapeDim = shapeTensor->GetOriginShape().GetShapeSize();
+    const bool is5d = (shapeDim == NCDHW_DIMS_);
 
     auto gradShape = context_->GetInputShape(GRAD_INDEX)->GetStorageShape();
     auto outShape = context_->GetOutputShape(OUTPUT_INDEX)->GetStorageShape();
 
-    // orig_input_shape is usually a channel-first size list (4D [C,D,H,W], 5D [N,C,D,H,W]),
-    // i.e. its D/H/W are the trailing three entries. The kernel front-end feeds native
-    // data_format-ordered lists for 5D NDHWC ([N,D,H,W,C]), so disambiguate the two orderings
-    // against the grads' trailing channel element (C of the NDHWC runtime layout).
-    AvgPool3DCommon sizeDims;
-    SetSizeListDims(shapeDim, sizeDims);
-    const bool is5d = (shapeDim == NCDHW_DIMS_);
+    const AvgPool3DCommon origDims = ResolveOrigDims(inputData.inputFormat, shapeValue, shapeDim, gradShape);
 
     // The grads storage shape follows the runtime data_format for its own rank, so it may
     // have a different rank than the size list (e.g. 4D input vs 5D NDHWC transposed grads).
     AvgPool3DCommon gradDims;
     SetGradDims(inputData.inputFormat, gradShape.GetDimNum(), gradDims);
 
-    AvgPool3DCommon origDims = sizeDims;
-    if (is5d && inputData.inputFormat == ge::Format::FORMAT_NDHWC && gradShape.GetDimNum() == NCDHW_DIMS_ &&
-        shapeValue[0] == gradShape.GetDim(0) && shapeValue[4] == gradShape.GetDim(4)) {
-        // Native NDHWC size list [N,D,H,W,C]; channel-first [N,C,D,H,W] (orig[1] == grads[4])
-        // keeps the trailing-3 mapping above.
-        origDims.nDim = 0;
-        origDims.dDim = 1;
-        origDims.hDim = 2;
-        origDims.wDim = 3;
-        origDims.cDim = 4;
-    }
-
-    // The output (gradient wrt input) may be declared either as a channel-first size list
-    // (4D CDHW / 5D NCDHW) or in the runtime layout (5D NDHWC [N,D,H,W,C]). Accept whichever
-    // mapping reproduces orig_input_shape; only a real mismatch is rejected.
+    // The output may be declared either as a channel-first size list or in the runtime
+    // layout; accept whichever mapping reproduces orig_input_shape.
     AvgPool3DCommon outDimsCf;
     SetSizeListDims(static_cast<int32_t>(outShape.GetDimNum()), outDimsCf);
     AvgPool3DCommon outDimsFmt;
     SetGradDims(inputData.inputFormat, outShape.GetDimNum(), outDimsFmt);
-    auto outShapeMatch = [&](const AvgPool3DCommon& outDims) -> bool {
-        return shapeValue[origDims.cDim] == outShape.GetDim(outDims.cDim) &&
-               shapeValue[origDims.dDim] == outShape.GetDim(outDims.dDim) &&
-               shapeValue[origDims.hDim] == outShape.GetDim(outDims.hDim) &&
-               shapeValue[origDims.wDim] == outShape.GetDim(outDims.wDim) &&
-               (!is5d || outShape.GetDimNum() != NCDHW_DIMS_ ||
-                shapeValue[origDims.nDim] == outShape.GetDim(outDims.nDim));
-    };
     AvgPool3DCommon outDims = outDimsCf;
-    if (!outShapeMatch(outDimsCf)) {
-        if (!outShapeMatch(outDimsFmt)) {
+    if (!OutShapeMatches(shapeValue, origDims, is5d, outShape, outDimsCf)) {
+        if (!OutShapeMatches(shapeValue, origDims, is5d, outShape, outDimsFmt)) {
             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "orig_input_shape and output",
                                                    "shape mismatch",
                                                    "orig_input_shape should be the same as output shape");
@@ -267,14 +292,7 @@ ge::graphStatus AvgPool3DGradTilingBase::SetInputParams()
         outDims = outDimsFmt;
     }
 
-    if (inputData.inputFormat == ge::Format::FORMAT_NCDHW) {
-        inputData.batches = is5d ? shapeValue[origDims.nDim] * shapeValue[origDims.cDim] : shapeValue[origDims.cDim];
-        inputData.channels = ONE;
-    } else {
-        // NDHWC: N comes from the size list, C from the grads' trailing channel element.
-        inputData.batches = is5d ? shapeValue[origDims.nDim] : ONE;
-        inputData.channels = gradShape.GetDim(gradShape.GetDimNum() - 1);
-    }
+    SetBatchChannelInfo(inputData.inputFormat, is5d, shapeValue, origDims, gradShape, inputData);
 
     inputData.inputShape = {shapeValue[origDims.dDim], shapeValue[origDims.hDim], shapeValue[origDims.wDim]};
     inputData.gradShape = {gradShape.GetDim(gradDims.dDim), gradShape.GetDim(gradDims.hDim),
@@ -282,23 +300,6 @@ ge::graphStatus AvgPool3DGradTilingBase::SetInputParams()
     inputData.outShape = {outShape.GetDim(outDims.dDim), outShape.GetDim(outDims.hDim),
                           outShape.GetDim(outDims.wDim)};
     return ge::GRAPH_SUCCESS;
-}
-
-static void SetCommDims(const ge::Format format, AvgPool3DCommon& commInfo)
-{
-    if (format == ge::Format::FORMAT_NCDHW) {
-        commInfo.nDim = 0;
-        commInfo.cDim = 1;
-        commInfo.dDim = 2;
-        commInfo.hDim = 3;
-        commInfo.wDim = 4;
-    } else {
-        commInfo.nDim = 0;
-        commInfo.dDim = 1;
-        commInfo.hDim = 2;
-        commInfo.wDim = 3;
-        commInfo.cDim = 4;
-    }
 }
 
 static void SetKernelSizeInfo(const gert::RuntimeAttrs* runtimeAttrs, const AvgPool3DCommon& commInfo,
@@ -415,7 +416,7 @@ ge::graphStatus AvgPool3DGradTilingBase::SetAttrParams()
     inputData.inputFormat =
         (formatStr == "NCDHW") ? ge::Format::FORMAT_NCDHW : ge::Format::FORMAT_NDHWC;
     AvgPool3DCommon commInfo;
-    SetCommDims(inputData.inputFormat, commInfo);
+    SetGradDims(inputData.inputFormat, NCDHW_DIMS_, commInfo);
 
     SetKernelSizeInfo(runtimeAttrs, commInfo, inputData);
     SetStrideInfo(runtimeAttrs, commInfo, inputData);
@@ -447,44 +448,34 @@ static bool IsPadValid(const AvgPool3DGradInputInfo& inputData)
 static void ComputeExpectedShape(const AvgPool3DGradInputInfo& inputData, int64_t& expectedD, int64_t& expectedH,
                                  int64_t& expectedW)
 {
+    // ceil_mode adds (stride - 1) to the numerator before the floor division.
     expectedD = (inputData.inputShape[D_DIM] - inputData.kernelSize[D_DIM] +
-                 inputData.pad[FRONT_PAD_INDEX] + inputData.pad[BACKEND_PAD_INDEX]) /
+                 inputData.pad[FRONT_PAD_INDEX] + inputData.pad[BACKEND_PAD_INDEX] +
+                 (inputData.ceilMode ? inputData.stride[D_DIM] - 1 : 0)) /
                     inputData.stride[D_DIM] +
                 1;
     expectedH = (inputData.inputShape[H_DIM] - inputData.kernelSize[H_DIM] +
-                 inputData.pad[TOP_PAD_INDEX] + inputData.pad[BOTTOM_PAD_INDEX]) /
+                 inputData.pad[TOP_PAD_INDEX] + inputData.pad[BOTTOM_PAD_INDEX] +
+                 (inputData.ceilMode ? inputData.stride[H_DIM] - 1 : 0)) /
                     inputData.stride[H_DIM] +
                 1;
     expectedW = (inputData.inputShape[W_DIM] - inputData.kernelSize[W_DIM] +
-                 inputData.pad[LEFT_PAD_INDEX] + inputData.pad[RIGHT_PAD_INDEX]) /
+                 inputData.pad[LEFT_PAD_INDEX] + inputData.pad[RIGHT_PAD_INDEX] +
+                 (inputData.ceilMode ? inputData.stride[W_DIM] - 1 : 0)) /
                     inputData.stride[W_DIM] +
                 1;
     if (!inputData.ceilMode) {
         return;
     }
-    expectedD = (inputData.inputShape[D_DIM] - inputData.kernelSize[D_DIM] +
-                 inputData.pad[FRONT_PAD_INDEX] + inputData.pad[BACKEND_PAD_INDEX] +
-                 inputData.stride[D_DIM] - 1) /
-                    inputData.stride[D_DIM] +
-                1;
-    expectedH = (inputData.inputShape[H_DIM] - inputData.kernelSize[H_DIM] +
-                 inputData.pad[TOP_PAD_INDEX] + inputData.pad[BOTTOM_PAD_INDEX] +
-                 inputData.stride[H_DIM] - 1) /
-                    inputData.stride[H_DIM] +
-                1;
-    expectedW = (inputData.inputShape[W_DIM] - inputData.kernelSize[W_DIM] +
-                 inputData.pad[LEFT_PAD_INDEX] + inputData.pad[RIGHT_PAD_INDEX] +
-                 inputData.stride[W_DIM] - 1) /
-                    inputData.stride[W_DIM] +
-                1;
+    // Drop a trailing window that starts beyond the padded input extent (torch ceil rule).
     if ((expectedD - 1) * inputData.stride[D_DIM] >= inputData.inputShape[D_DIM] + inputData.pad[FRONT_PAD_INDEX]) {
-        expectedD = expectedD - 1;
+        --expectedD;
     }
     if ((expectedH - 1) * inputData.stride[H_DIM] >= inputData.inputShape[H_DIM] + inputData.pad[TOP_PAD_INDEX]) {
-        expectedH = expectedH - 1;
+        --expectedH;
     }
     if ((expectedW - 1) * inputData.stride[W_DIM] >= inputData.inputShape[W_DIM] + inputData.pad[LEFT_PAD_INDEX]) {
-        expectedW = expectedW - 1;
+        --expectedW;
     }
 }
 
@@ -569,7 +560,7 @@ ge::graphStatus AvgPool3DGradTilingBase::GetWorkspaceSize()
 {
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    currentWorkspace[0] = 16U * 1024U * 1024U;
+    currentWorkspace[0] = kMinWorkspaceBytes;
     return ge::GRAPH_SUCCESS;
 }
 
