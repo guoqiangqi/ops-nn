@@ -131,7 +131,7 @@ struct ConvBpContext {
     using SrcBT = typename A::Type; // filter Type
     using DstT = typename D::Type;
     using BiasT = typename E::Type;
-    using ScaleT = typename F::Type;
+    using ScaleT0 = typename F::Type;
     using Scale1T = typename H::Type;
     using Dst1T = typename G::Type;
     using d1Type = G;
@@ -161,7 +161,7 @@ struct Output1Config : public Intf::Config {
     using DstT = typename Intf::Dst1T;
     using dType = typename Intf::Config::d1Type;
     using fType = typename Intf::Config::f1Type;
-    using ScaleT = typename Intf::Scale1T;
+    using ScaleT0 = typename Intf::Scale1T;
 };
 
 template <class Intf>
@@ -175,7 +175,7 @@ struct Output1Intf {
     using DstT = typename Intf::Dst1T;
     using L0cT = typename Intf::L0cT;
     using BiasT = typename Intf::BiasT;
-    using ScaleT = typename Intf::Scale1T;
+    using ScaleT0 = typename Intf::Scale1T;
     using ContextData = typename Intf::ContextData;
     ContextData ctx;
     constexpr static Conv3dConfig conv3dConfig = Intf::conv3dConfig;
@@ -184,7 +184,7 @@ struct Output1Intf {
 template <class Intf>
 __aicore__ inline uint8_t GetOutputQuantMode(const Intf* self)
 {
-    return Intf::IsSecondOutput ? self->ctx.tiling_->quantMode1 : self->ctx.tiling_->quantMode;
+    return Intf::IsSecondOutput ? self->ctx.tiling_->quantMode1 : self->ctx.tiling_->quantMode0;
 }
 } // namespace Convolution3DBackprop
 #endif
