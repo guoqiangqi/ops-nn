@@ -131,7 +131,8 @@ struct SeluGradDirectKit {
     }
 };
 
-// 整数中转 Kit：按对应浮点精度计算，并使用 CAST_TRUNC 向零截断回铸原 dtype。
+// 整数中转 Kit：按对应浮点精度计算。
+// int32 使用向零截断回铸；int8/uint8 使用普通转换回铸。
 template <typename T>
 struct SeluGradTransitKit {
     using ComputeT = std::conditional_t<std::is_same_v<T, int32_t>, float, half>;
@@ -163,7 +164,11 @@ struct SeluGradTransitKit {
         Cast(grad, gradLocal, RoundMode::CAST_NONE, n);
         Cast(out, outLocal, RoundMode::CAST_NONE, n);
         SeluGradSelectTfNative<ComputeT>(y, grad, out, branchA, branchB, tmp, selMask, n);
-        Cast(yLocal, y, RoundMode::CAST_TRUNC, n);
+        if constexpr (std::is_same_v<T, int32_t>) {
+            Cast(yLocal, y, RoundMode::CAST_TRUNC, n);
+        } else {
+            Cast(yLocal, y, RoundMode::CAST_NONE, n);
+        }
     }
 };
 
