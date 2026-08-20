@@ -88,7 +88,9 @@ bool PpMatmulInt8Tiling::IsCapable()
 ge::graphStatus PpMatmulInt8Tiling::DoOpTiling()
 {
     optiling::transpose_batch_mat_mul::TransposeBatchMatMulEinsumTiling tbmmEinsumTiling(context_, true);
-    tbmmEinsumTiling.DoTiling();
+    ge::graphStatus ret = tbmmEinsumTiling.DoTiling();
+    OP_TILING_CHECK(ret != ge::GRAPH_SUCCESS,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "PpMatmulInt8 DoTiling failed."), return ret);
     ppMatmulDefaultTilingData_ = tbmmEinsumTiling.ppMatmulDefaultTilingData_;
     return ge::GRAPH_SUCCESS;
 }
