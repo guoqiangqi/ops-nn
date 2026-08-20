@@ -370,7 +370,7 @@ DSQDynamicNotFull<ActiScaleType, QuantScaleType, GroupType, BiasType, XType, YTy
     // 第一步:求整行的ReduceMax值,并将反量化和SwiGlu的计算结果存放到GM上
     for (size_t loop = 0; loop < loopCount_; loop++) {
         uint32_t tileData = (loop == loopCount_ - 1 && tailBlockLength_ != 0) ? tailBlockLength_ : blockLength_;
-        if (swiGluMode_) {
+        if (swiGluMode_ == 1) {
             CopyInV2(groupIdx, rowIndex, loop, tileData, blockLength_);
             event_t eventID_MTE2_V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
             SetFlag<HardEvent::MTE2_V>(eventID_MTE2_V);
@@ -454,10 +454,26 @@ __aicore__ inline void DSQDynamicNotFull<ActiScaleType, QuantScaleType, GroupTyp
         bias2Ptr = (__ubuf__ BiasType*)biasLocal.GetPhyAddr(biasAlignLength_);
     }
 
-    VF_CALL<
-        DequantAndSwiGlu<XType, BiasType, ifXIntIndex_, ifXFloat16Index_, ifXBf16Index_, hasBiasIndex_, ifBiasIntIndex_,
-                         hasActScale_, ifBiasFloatIndex_, ifBiasFloat16Index_, ifBiasBfloat16Index_>>(
-        x1Ptr, x2Ptr, wScale1Ptr, wScale2Ptr, aScalePtr, bias1Ptr, bias2Ptr, xTempPtr_, tileData);
+    // mode0/2/3 共用前后半布局，仅激活数学不同
+    if (swiGluMode_ == 2) {
+        VF_CALL<DequantAndSwiGlu<XType, BiasType, ifXIntIndex_, ifXFloat16Index_, ifXBf16Index_, hasBiasIndex_,
+                                 ifBiasIntIndex_, hasActScale_, ifBiasFloatIndex_, ifBiasFloat16Index_,
+                                 ifBiasBfloat16Index_, 2>>(x1Ptr, x2Ptr, wScale1Ptr, wScale2Ptr, aScalePtr, bias1Ptr,
+                                                           bias2Ptr, clampLimit_, gluAlpha_, gluBias_, xTempPtr_,
+                                                           tileData);
+    } else if (swiGluMode_ == 3) {
+        VF_CALL<DequantAndSwiGlu<XType, BiasType, ifXIntIndex_, ifXFloat16Index_, ifXBf16Index_, hasBiasIndex_,
+                                 ifBiasIntIndex_, hasActScale_, ifBiasFloatIndex_, ifBiasFloat16Index_,
+                                 ifBiasBfloat16Index_, 3>>(x1Ptr, x2Ptr, wScale1Ptr, wScale2Ptr, aScalePtr, bias1Ptr,
+                                                           bias2Ptr, clampLimit_, gluAlpha_, gluBias_, xTempPtr_,
+                                                           tileData);
+    } else {
+        VF_CALL<DequantAndSwiGlu<XType, BiasType, ifXIntIndex_, ifXFloat16Index_, ifXBf16Index_, hasBiasIndex_,
+                                 ifBiasIntIndex_, hasActScale_, ifBiasFloatIndex_, ifBiasFloat16Index_,
+                                 ifBiasBfloat16Index_>>(x1Ptr, x2Ptr, wScale1Ptr, wScale2Ptr, aScalePtr, bias1Ptr,
+                                                        bias2Ptr, clampLimit_, gluAlpha_, gluBias_, xTempPtr_,
+                                                        tileData);
+    }
 
     xQueue_.FreeTensor(xLocal);
     if constexpr (ifXIntIndex_) {
