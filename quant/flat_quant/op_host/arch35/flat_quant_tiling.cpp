@@ -172,6 +172,7 @@ bool FlatQuantArch35Tiling::ValidateAll()
 static ge::graphStatus Tiling4FlatQuantTiling(gert::TilingContext* context)
 {
     OP_TILING_CHECK(context == nullptr, "FlatQuant context is null", return ge::GRAPH_FAILED);
+    OP_LOGI("FlatQuant", "FlatQuantArch35Tiling entered, soc arch35.");
     FlatQuantArch35Tiling tilingObject(context);
     return tilingObject.RunBigKernelTiling();
 }

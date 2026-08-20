@@ -156,7 +156,9 @@ protected:
     {
         auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
         tilingContext_->SetBlockDim(compileInfo->aicNum);
-        tilingContext_->SetTilingKey(tilingKey_.GetTilingKey());
+        uint64_t key = tilingKey_.GetTilingKey();
+        OP_LOGI("FlatQuant", "SetTilingKey=%lu, blockDim=%ld.", key, compileInfo->aicNum);
+        tilingContext_->SetTilingKey(key);
         tilingData_.SaveToBuffer(tilingContext_->GetRawTilingData()->GetData(),
                                  tilingContext_->GetRawTilingData()->GetCapacity());
         tilingContext_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
