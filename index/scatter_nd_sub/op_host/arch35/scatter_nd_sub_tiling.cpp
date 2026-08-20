@@ -20,6 +20,9 @@
  *   needCoreNum = max(needCoreVar, needCoreSlice)
  */
 
+#include <tuple>
+#include <algorithm>
+
 #include "log/log.h"
 #include "platform/platform_ascendc.h"
 #include "util/math_util.h"
@@ -41,6 +44,10 @@ constexpr uint32_t STATIC_UB_ESTIMATE = 0;
 constexpr int32_t IDX_VAR = 0;
 constexpr int32_t IDX_INDICES = 1;
 constexpr int32_t IDX_UPDATES = 2;
+
+constexpr uint32_t SCATTER_THREADS = 256;
+constexpr int64_t BUFFER_NUM = 2;
+constexpr int64_t PIPELINE_DEPTH = 2;
 
 struct ScatterNdSubCompileInfo {};
 
@@ -108,6 +115,24 @@ static void ComputeScatterCoreNum(int64_t totalVarElements, int64_t numSlices, i
     context->SetBlockDim(std::max(needCoreNum, static_cast<int64_t>(1)));
 }
 
+static std::tuple<uint32_t, int64_t, uint32_t> CalcScatterCopyTiling(int64_t totalLength, int64_t coreNum, uint64_t ubSize)
+{
+    int64_t numBlocks = std::min(coreNum, Ops::Base::CeilDiv(totalLength, PER_CORE_MIN));
+    if (numBlocks <= 0) numBlocks = 1;
+    int64_t blockLength = Ops::Base::CeilDiv(totalLength, numBlocks);
+    uint32_t tileSize = static_cast<uint32_t>(ubSize / PIPELINE_DEPTH / BUFFER_NUM);
+    tileSize = (tileSize / 512) * 512;
+    if (tileSize == 0) tileSize = 512;
+    return std::make_tuple(static_cast<uint32_t>(numBlocks), blockLength, tileSize);
+}
+
+static uint32_t CalcScatterBlocks(int64_t count, int64_t coreNum)
+{
+    int64_t need = Ops::Base::CeilDiv(count, static_cast<int64_t>(SCATTER_THREADS));
+    if (need < 1) need = 1;
+    return static_cast<uint32_t>(std::min(coreNum, need));
+}
+
 static ge::graphStatus SetLocalMemory(gert::TilingContext* context, uint64_t ubSize)
 {
     OP_CHECK_IF((ubSize <= DCACHE_SIZE + STATIC_UB_ESTIMATE),
@@ -128,6 +153,9 @@ static ge::graphStatus ScatterNdSubTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, varInput);
     auto indicesInput = context->GetInputShape(IDX_INDICES);
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesInput);
+    auto varDesc = context->GetInputDesc(IDX_VAR);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varDesc);
+    ge::DataType varDtype = varDesc->GetDataType();
 
     auto varShape = EnsureNotScalar(varInput->GetStorageShape());
     auto indicesShape = EnsureNotScalar(indicesInput->GetStorageShape());
@@ -150,7 +178,20 @@ static ge::graphStatus ScatterNdSubTilingFunc(gert::TilingContext* context)
         tiling->varStrides[i] = varStrides[i];
     }
 
-    ComputeScatterCoreNum(totalVarElements, numSlices, coreNum, context);
+    int64_t totalUpdates = numSlices * sliceSize;
+    tiling->totalUpdates = totalUpdates;
+    tiling->scatterThreads = SCATTER_THREADS;
+    tiling->scatterBlockDim = CalcScatterBlocks(totalUpdates, coreNum);
+
+    auto [copyBlocks, copyBlockLen, copyTileSz] = CalcScatterCopyTiling(totalVarElements, coreNum, ubSize);
+    tiling->copyBlockDim = copyBlocks;
+    tiling->copyBlockLength = copyBlockLen;
+    tiling->copyTileSize = copyTileSz;
+
+    bool useStrategyB = (varDtype == ge::DT_FLOAT)
+                        && (totalUpdates <= totalVarElements)
+                        && (numSlices >= 10);
+
     context->SetScheduleMode(1);
 
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
@@ -158,7 +199,14 @@ static ge::graphStatus ScatterNdSubTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(SetLocalMemory(context, ubSize) != ge::GRAPH_SUCCESS, OP_LOGE(context, "SetLocalMemory error"),
                 return ge::GRAPH_FAILED);
 
-    context->SetTilingKey(GET_TPL_TILING_KEY(SCATTER_ND_SUB_SCENE_DEFAULT));
+    if (useStrategyB) {
+        uint32_t blockDim = std::max(tiling->copyBlockDim, tiling->scatterBlockDim);
+        context->SetBlockDim(static_cast<int64_t>(blockDim));
+        context->SetTilingKey(GET_TPL_TILING_KEY(SCATTER_ND_SUB_SCENE_STRATEGY_B));
+    } else {
+        ComputeScatterCoreNum(totalVarElements, numSlices, coreNum, context);
+        context->SetTilingKey(GET_TPL_TILING_KEY(SCATTER_ND_SUB_SCENE_DEFAULT));
+    }
     return ge::GRAPH_SUCCESS;
 }
 

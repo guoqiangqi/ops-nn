@@ -27,6 +27,12 @@ struct ScatterNdSubTilingData {
     int64_t sliceSize = 0;
     int64_t varRank = 0;
     int64_t varStrides[MAX_VAR_RANK] = {0};
+    int64_t totalUpdates = 0;
+    uint32_t scatterBlockDim = 1;
+    uint32_t scatterThreads = 256;
+    uint32_t copyBlockDim = 1;
+    uint32_t copyTileSize = 512;
+    int64_t copyBlockLength = 0;
 };
 
 #endif // SCATTER_ND_SUB_TILING_DATA_H_

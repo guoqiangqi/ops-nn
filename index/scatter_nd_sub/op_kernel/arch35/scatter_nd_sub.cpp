@@ -21,6 +21,7 @@
  */
 
 #include "scatter_nd_sub_simt.h"
+#include "scatter_nd_sub_atomic.h"
 
 template <uint32_t schMode>
 __global__ __aicore__ void scatter_nd_sub(GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR var_out,
@@ -31,5 +32,10 @@ __global__ __aicore__ void scatter_nd_sub(GM_ADDR var, GM_ADDR indices, GM_ADDR 
 
     if constexpr (schMode == SCATTER_ND_SUB_SCENE_DEFAULT) {
         NsScatterNdSub::Process<DTYPE_VAR, DTYPE_INDICES>(var, indices, updates, var_out, workspace, &tilingData);
+    } else if constexpr (schMode == SCATTER_ND_SUB_SCENE_STRATEGY_B) {
+        NsScatterNdSub::ScatterCopyLogic<uint32_t>(var, var_out, tilingData.totalVarElements,
+                                                    tilingData.copyBlockLength, tilingData.copyTileSize);
+        AscendC::SyncAll();
+        NsScatterNdSub::ScatterNdSubScatterProcess<float, float, DTYPE_INDICES>(var_out, indices, updates, &tilingData);
     }
 }
