@@ -68,6 +68,19 @@ __simt_callee__ __aicore__ inline static void CycleUpdate(VALUE_T val, PROCESS_T
     }
 }
 
+// 除法策略与各自原版实现保持一致：
+//  - NDIM==3（MaxPool3DWithArgmaxV2）：32/64 位都用 Simt::UintDiv 魔数快除法
+//  - NDIM==2（MaxPoolWithArgmaxV3）  ：32/64 位都用普通除法（原有实现）
+template <typename T, int NDIM>
+__simt_callee__ __aicore__ inline static T FastOrPlainDiv(T val, T magic, T shift, T divisor)
+{
+    if constexpr (NDIM == 3) {
+        return Simt::UintDiv(val, magic, shift);
+    } else {
+        return val / divisor;
+    }
+}
+
 template <typename VAL_T, typename IDX_T, typename PROCESS_T, typename FASTDIV_T, uint32_t threadDim, int NDIM>
 __simt_vf__ __aicore__ LAUNCH_BOUND(threadDim) inline void MaxPoolWithArgmaxForwardFloorDim(
     const int64_t count, const __gm__ VAL_T* bottomData, const int64_t height, const int64_t width,
@@ -77,9 +90,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(threadDim) inline void MaxPoolWithArgmaxForw
     FASTDIV_T m0, FASTDIV_T shift0, FASTDIV_T m1, FASTDIV_T shift1)
 {
     for (FASTDIV_T index = blockIdx * blockDim.x + threadIdx.x; index < count; index = index + blockNum * blockDim.x) {
-        FASTDIV_T dim0Idx = Simt::UintDiv(index, m0, shift0);
+        FASTDIV_T dim0Idx = FastOrPlainDiv<FASTDIV_T, NDIM>(index, m0, shift0, static_cast<FASTDIV_T>(outputWidth));
         FASTDIV_T pw = index - dim0Idx * outputWidth;
-        FASTDIV_T dim1Idx = Simt::UintDiv(dim0Idx, m1, shift1);
+        FASTDIV_T dim1Idx = FastOrPlainDiv<FASTDIV_T, NDIM>(dim0Idx, m1, shift1, static_cast<FASTDIV_T>(outputHeight));
         FASTDIV_T ph = dim0Idx - dim1Idx * outputHeight;
         PROCESS_T hStart = ph * strideH - padH;
         PROCESS_T wStart = pw * strideW - padW;
@@ -118,11 +131,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(threadDim) inline void MaxPoolWithArgmaxForw
     FASTDIV_T m0, FASTDIV_T shift0, FASTDIV_T m1, FASTDIV_T shift1, FASTDIV_T m2, FASTDIV_T shift2)
 {
     for (FASTDIV_T index = blockIdx * blockDim.x + threadIdx.x; index < count; index = index + blockNum * blockDim.x) {
-        FASTDIV_T dim0Idx = Simt::UintDiv(index, m0, shift0);
+        FASTDIV_T dim0Idx = FastOrPlainDiv<FASTDIV_T, NDIM>(index, m0, shift0, static_cast<FASTDIV_T>(outputWidth));
         FASTDIV_T pw = index - dim0Idx * outputWidth;
-        FASTDIV_T dim1Idx = Simt::UintDiv(dim0Idx, m1, shift1);
+        FASTDIV_T dim1Idx = FastOrPlainDiv<FASTDIV_T, NDIM>(dim0Idx, m1, shift1, static_cast<FASTDIV_T>(outputHeight));
         FASTDIV_T ph = dim0Idx - dim1Idx * outputHeight;
-        FASTDIV_T nxc = Simt::UintDiv(dim1Idx, m2, shift2);
+        FASTDIV_T nxc = FastOrPlainDiv<FASTDIV_T, NDIM>(dim1Idx, m2, shift2, static_cast<FASTDIV_T>(outputDi));
         FASTDIV_T pd = dim1Idx - nxc * outputDi;
         PROCESS_T dStart = pd * strideD - padD;
         PROCESS_T hStart = ph * strideH - padH;
@@ -169,11 +182,11 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(threadDim) inline void MaxPoolWithArgmaxForw
     int32_t blockNum, FASTDIV_T m0, FASTDIV_T shift0, FASTDIV_T m1, FASTDIV_T shift1, FASTDIV_T m2, FASTDIV_T shift2)
 {
     for (FASTDIV_T index = blockIdx * blockDim.x + threadIdx.x; index < count; index = index + blockNum * blockDim.x) {
-        FASTDIV_T dim0Idx = Simt::UintDiv(index, m0, shift0);
+        FASTDIV_T dim0Idx = FastOrPlainDiv<FASTDIV_T, NDIM>(index, m0, shift0, static_cast<FASTDIV_T>(channels));
         FASTDIV_T c = index - dim0Idx * channels;
-        FASTDIV_T dim1Idx = Simt::UintDiv(dim0Idx, m1, shift1);
+        FASTDIV_T dim1Idx = FastOrPlainDiv<FASTDIV_T, NDIM>(dim0Idx, m1, shift1, static_cast<FASTDIV_T>(outputWidth));
         FASTDIV_T pw = dim0Idx - dim1Idx * outputWidth;
-        FASTDIV_T dim2Idx = Simt::UintDiv(dim1Idx, m2, shift2);
+        FASTDIV_T dim2Idx = FastOrPlainDiv<FASTDIV_T, NDIM>(dim1Idx, m2, shift2, static_cast<FASTDIV_T>(outputHeight));
         FASTDIV_T ph = dim1Idx - dim2Idx * outputHeight;
         PROCESS_T hStart = ph * strideH - padH;
         PROCESS_T wStart = pw * strideW - padW;
@@ -213,13 +226,13 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(threadDim) inline void MaxPoolWithArgmaxForw
     FASTDIV_T m1, FASTDIV_T shift1, FASTDIV_T m2, FASTDIV_T shift2, FASTDIV_T m3, FASTDIV_T shift3)
 {
     for (FASTDIV_T index = blockIdx * blockDim.x + threadIdx.x; index < count; index = index + blockNum * blockDim.x) {
-        FASTDIV_T dim0Idx = Simt::UintDiv(index, m0, shift0);
+        FASTDIV_T dim0Idx = FastOrPlainDiv<FASTDIV_T, NDIM>(index, m0, shift0, static_cast<FASTDIV_T>(channels));
         FASTDIV_T c = index - dim0Idx * channels;
-        FASTDIV_T dim1Idx = Simt::UintDiv(dim0Idx, m1, shift1);
+        FASTDIV_T dim1Idx = FastOrPlainDiv<FASTDIV_T, NDIM>(dim0Idx, m1, shift1, static_cast<FASTDIV_T>(outputWidth));
         FASTDIV_T pw = dim0Idx - dim1Idx * outputWidth;
-        FASTDIV_T dim2Idx = Simt::UintDiv(dim1Idx, m2, shift2);
+        FASTDIV_T dim2Idx = FastOrPlainDiv<FASTDIV_T, NDIM>(dim1Idx, m2, shift2, static_cast<FASTDIV_T>(outputHeight));
         FASTDIV_T ph = dim1Idx - dim2Idx * outputHeight;
-        FASTDIV_T n = Simt::UintDiv(dim2Idx, m3, shift3);
+        FASTDIV_T n = FastOrPlainDiv<FASTDIV_T, NDIM>(dim2Idx, m3, shift3, static_cast<FASTDIV_T>(outputDi));
         FASTDIV_T pd = dim2Idx - n * outputDi;
         PROCESS_T dStart = pd * strideD - padD;
         PROCESS_T hStart = ph * strideH - padH;

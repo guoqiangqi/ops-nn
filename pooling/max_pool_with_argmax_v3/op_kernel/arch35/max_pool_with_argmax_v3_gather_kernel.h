@@ -81,7 +81,7 @@ private:
 private:
     MaxPoolWithArgmaxGatherNameSpace::MaxPoolWithArgmaxGatherParams params_;
     MaxPoolWithArgmaxGatherNameSpace::MaxPoolWithArgmaxGatherKernel<T1, T2, MAX_POOL_GATHER_NDIM_2D, IS_PAD, int32_t,
-                                                                    T2>
+                                                                    int32_t>
         gather_;
 };
 } // namespace MaxPoolWithArgmaxV3GatherNameSpace
