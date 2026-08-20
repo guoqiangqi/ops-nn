@@ -15,6 +15,7 @@
 #ifndef FLAT_QUANT_VEC_H
 #define FLAT_QUANT_VEC_H
 
+#include "flat_quant_tiling_data.h"
 #include "tensor_utils.h"
 
 namespace FlatQuantNS {

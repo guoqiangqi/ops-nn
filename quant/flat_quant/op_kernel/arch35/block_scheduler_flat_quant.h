@@ -19,6 +19,7 @@
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
 #include "cmct/utils/common_utils.h"
+#include "../flat_quant_tiling_data.h"
 namespace Cmct {
 namespace Gemm {
 namespace Block {

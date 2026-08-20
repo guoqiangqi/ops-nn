@@ -19,12 +19,13 @@
 #include "cmct/block/block_scheduler_policy.h"
 #include "cmct/block/block_scheduler_utils.h"
 #include "cmct/kernel/kernel_flat_quant.h"
+#include "../flat_quant_tiling_data.h"
 #include "block_scheduler_flat_quant.h"
 
 namespace FlatQuantNS {
 using namespace Cmct;
 using namespace Cmct::Gemm;
-template <class X_TYPE, class Y_TYPE, class SCALE_TYPE, class C_LAYOUT>
+template <class X_TYPE, class Y_TYPE, class C_LAYOUT>
 __aicore__ inline void FlatQuantCmctKernel(GM_ADDR aGM, GM_ADDR p1GM, GM_ADDR p2GM, GM_ADDR cGM, GM_ADDR scaleGM,
                                            GM_ADDR workspaceGM, const FlatQuantTilingData& tilingData)
 {
@@ -35,7 +36,7 @@ __aicore__ inline void FlatQuantCmctKernel(GM_ADDR aGM, GM_ADDR p1GM, GM_ADDR p2
     // 定义矩阵的类型和布局
     using AType = X_TYPE;
     using BType = X_TYPE;
-    using BiasType = SCALE_TYPE;
+    using BiasType = fp8_e8m0_t;
     using OutType = Y_TYPE;
 
     using LayoutA = C_LAYOUT;
