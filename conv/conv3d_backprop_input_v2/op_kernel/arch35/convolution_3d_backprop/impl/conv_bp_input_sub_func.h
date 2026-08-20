@@ -76,6 +76,7 @@ static __aicore__ inline void MmadLocal(Intf* self, const LocalTensor<typename I
 {
     // eType is bias Class
     if (hasBias) {
+        WaitFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);
         if (self->ctx.mmad_.cmatrixInitVal && !self->ctx.computeBiasOnce_) {
             // bias 通路，C矩阵初始值通过BT（C2）进行初始化
             self->ctx.mmad_.cmatrixInitVal = 0; // 不初始化，使用bias的值
