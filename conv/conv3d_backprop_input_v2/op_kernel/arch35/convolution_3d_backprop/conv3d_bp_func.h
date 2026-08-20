@@ -417,26 +417,43 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
 
     bool a1DoubleBuf = self->ctx.tiling_->al1Pbuffer > 1;
     bool b1DoubleBuf = self->ctx.tiling_->bl1Pbuffer > 1;
+    bool singleSidePingPong = (a1DoubleBuf != b1DoubleBuf);
 
     uint32_t aAligned = AlignUp(aMatrixByteSize, 32);
     uint32_t bAligned = AlignUp(bMatrixByteSize, 32);
+    constexpr uint32_t halfL1Size = TOTAL_L1_SIZE / 2;
     self->ctx.pipe_.InitBuffer(self->ctx.l1TBuf_, TOTAL_L1_SIZE);
 
     uint32_t curOffset = 0;
-    self->ctx.a1Ping_ = self->ctx.l1TBuf_.template Get<typename Intf::SrcAT>()[0];
-    curOffset += aAligned;
-    if (a1DoubleBuf) {
-        self->ctx.a1Pong_ = self->ctx.l1TBuf_
-                                .template Get<typename Intf::SrcAT>()[DivDtypeByte<typename Intf::SrcAT>(curOffset)];
+    if (singleSidePingPong) {
+        self->ctx.a1Ping_ = self->ctx.l1TBuf_.template Get<typename Intf::SrcAT>()[0];
         curOffset += aAligned;
-    }
-    self->ctx.b1Ping_ = self->ctx.l1TBuf_
-                            .template Get<typename Intf::SrcBT>()[DivDtypeByte<typename Intf::SrcBT>(curOffset)];
-    curOffset += bAligned;
-    if (b1DoubleBuf) {
-        self->ctx.b1Pong_ = self->ctx.l1TBuf_
+        if (a1DoubleBuf) {
+            self->ctx
+                .a1Pong_ = self->ctx.l1TBuf_
+                               .template Get<typename Intf::SrcAT>()[DivDtypeByte<typename Intf::SrcAT>(curOffset)];
+            curOffset += aAligned;
+        }
+        self->ctx.b1Ping_ = self->ctx.l1TBuf_
                                 .template Get<typename Intf::SrcBT>()[DivDtypeByte<typename Intf::SrcBT>(curOffset)];
         curOffset += bAligned;
+    } else {
+        self->ctx.a1Ping_ = self->ctx.l1TBuf_.template Get<typename Intf::SrcAT>()[0];
+        curOffset += aAligned;
+        self->ctx.b1Ping_ = self->ctx.l1TBuf_
+                                .template Get<typename Intf::SrcBT>()[DivDtypeByte<typename Intf::SrcBT>(curOffset)];
+        curOffset += bAligned;
+        uint32_t pongBase = (curOffset > halfL1Size) ? curOffset : halfL1Size;
+        if (a1DoubleBuf) {
+            self->ctx.a1Pong_ = self->ctx.l1TBuf_
+                                    .template Get<typename Intf::SrcAT>()[DivDtypeByte<typename Intf::SrcAT>(pongBase)];
+        }
+        if (b1DoubleBuf) {
+            uint32_t bPongOffset = pongBase + (a1DoubleBuf ? aAligned : 0);
+            self->ctx
+                .b1Pong_ = self->ctx.l1TBuf_
+                               .template Get<typename Intf::SrcBT>()[DivDtypeByte<typename Intf::SrcBT>(bPongOffset)];
+        }
     }
 
     if ASCEND_IS_AIC_SCALAR {
