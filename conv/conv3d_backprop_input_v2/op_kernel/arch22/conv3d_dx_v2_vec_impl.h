@@ -235,7 +235,7 @@ private:
         SyncEvent<HardEvent::V_MTE3>();
 
         DataCopyExtParams outParams(1, static_cast<uint32_t>(gradInW) * sizeof(T), 0, 0, 0);
-        DataCopyPad<T, PaddingMode::Compact>(gradInputGm[rowBase], outH, outParams);
+        DataCopyPad<T>(gradInputGm[rowBase], outH, outParams);
 
         // 等本次 DataCopyPad 读完 outH，下一行的 Cast 才能覆写 outH。
         SyncEvent<HardEvent::MTE3_V>();
