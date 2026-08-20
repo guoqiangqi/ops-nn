@@ -448,10 +448,26 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     while (curBlock < curCount) {
         uint32_t mIdx = curBlock / blockDimN_;
         uint32_t nIdx = curBlock % blockDimN_;
-        /* Per-block workspace slot. Multi-core: coreIdx picks a distinct slot
-         * (cubeCount=0 per core when blockDimN<=coreNum). Single-core serial:
-         * cubeCount increments -> slot per block. Both modes disjoint. */
-        workSpaceOffset_ = mmBaseBlockOffset * (coreIdx_ + cubeCount_ * tilingData_->coreNum);
+        /* Per-block workspace slot, cycled mod parallNum like the V1 path
+         * (msd.h). The mmOut region holds exactly parallNum*coreNum slots;
+         * the raw (un-modded) cubeCount_*coreNum indexing overflowed into
+         * the per-core zn staging region as soon as a core processed its
+         * (parallNum+1)-th block — 2M>64 (blockDimM>4) on an 8-core part,
+         * i.e. M>=33 at N aligned to the BASEN table — and the clobbered
+         * zn made the kernel hang with aicore timeout (507014, ATK case 0:
+         * M=211 K=512 N=1024). Shapes with <= parallNum blocks per core
+         * (cubeCount_ < parallNum, e.g. every M<=32 shape) keep bit-identical
+         * slot assignment; only the wrap case changes. */
+        if (cubeCount_ >= tilingData_->parallNum) {
+            /* Slot wrap: this block reuses the slot of block
+             * (cubeCount_-parallNum). The previous VectorCompute's MTE2 reads
+             * of that slot must retire before MMCompute's MTE3 mmOut write —
+             * V1 solves this with CrossCoreWaitFlag(SYNC_AIV_TO_AIC) on the
+             * AIC/AIV split arch; the 310P unified core drains all pipes. */
+            PipeBarrier<PIPE_ALL>();
+        }
+        workSpaceOffset_ = mmBaseBlockOffset *
+            (coreIdx_ + (cubeCount_ % tilingData_->parallNum) * tilingData_->coreNum);
         // if (cubeCount_ == 0) {
         //     printf("V200:blk=%d loop0 mIdx=%u nIdx=%u parallNum=%u\n", GetBlockIdx(), mIdx, nIdx, tilingData_->parallNum);
         // }
@@ -746,7 +762,16 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
 
         /* prologue: group 0 -> L1 slot 0 (+ group-0 scale -> UB slot 0). */
         {
-            uint64_t gmBaseByte = x1Offset;
+            /* x1Offset is in int4b_t NIBBLES (mIdx*baseM*kSize_); the x1GmInt8
+             * view below is BYTES — convert (the group offset kOffNext already
+             * divides by INT4_SIZE; the mIdx part must too). Using the nibble
+             * count as a byte count read at 2x the row offset: every mIdx>=1
+             * block computed garbage (golden-verified: y rows of mIdx>=1 bands
+             * mean_rel~1.0 while mIdx=0 stayed ~2e-3), and large mIdx read
+             * past the in-place preprocessed [2M][K/2B] buffer — an
+             * allocation-layout-dependent unmapped-page MTE2 fault that hung
+             * the kernel (aicore timeout; ATK M=211 K512 N1024). */
+            uint64_t gmBaseByte = x1Offset / INT4_SIZE;
             for (uint32_t j = 0; j < kFracCount; j++) {
                 DataCopy(x1L1Raw[j * baseM_ * 32U],
                          x1GmInt8[gmBaseByte + j * 32U],
@@ -800,7 +825,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             if (loopK + 1 < groupNum_) {
                 uint32_t s2 = slot ^ 1U;
                 uint64_t kOffNext = static_cast<uint64_t>(loopK + 1) * groupSize_;
-                uint64_t gmBaseByte = x1Offset + kOffNext / INT4_SIZE;
+                uint64_t gmBaseByte = x1Offset / INT4_SIZE + kOffNext / INT4_SIZE;
                 for (uint32_t j = 0; j < kFracCount; j++) {
                     DataCopy(x1L1Raw[s2 * x1SlotBytes + j * baseM_ * 32U],
                              x1GmInt8[gmBaseByte + j * 32U],
@@ -901,8 +926,9 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
          * guards — device-verified (G2, 2026-08-18): flags left armed at kernel
          * exit poison the next launch's event state and the second invocation
          * hangs with aicore timeout (507014 / retCode=0x25). Multi-block
-         * shapes keep the baseline behavior instead (entry waits only fire
-         * when cubeCount_ > 0, which no evaluated shape reaches). */
+         * shapes keep the baseline behavior instead (entry waits fire from
+         * each core's 2nd block on; the guards' set/wait pairing balances per
+         * iteration, verified by the M<=32 multi-block shapes). */
         // if (coreIdx_ == 0) {
         //     DumpTensor(l0c, 100, 256);
         // }
