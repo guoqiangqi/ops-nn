@@ -334,36 +334,22 @@ static bool HasNonDefaultScale(const aclScalar* scaleOptional)
     return scaleOptional != nullptr && scaleOptional->ToFloat() != FUSED_MATMUL_DEFAULT_SCALE_VALUE;
 }
 
-static bool CheckScaleParam(const aclTensor* x, const aclScalar* scaleOptional, const char* name)
+static bool CheckScaleParam(const aclScalar* scaleOptional, const char* name)
 {
     if (scaleOptional == nullptr) {
         return true;
     }
-    // For low-precision matmul, a scale is either the input dtype or FP32:
-    // FP16 input accepts FP16/FP32, and BF16 input accepts BF16/FP32.
-    const auto inputType = x->GetDataType();
-    const bool isLowPrecisionInput = inputType == DataType::DT_FLOAT16 || inputType == DataType::DT_BF16;
     const auto scaleType = scaleOptional->GetDataType();
     if (scaleType != DataType::DT_FLOAT && scaleType != DataType::DT_FLOAT16 && scaleType != DataType::DT_BF16) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s only supports float32, float16 or bfloat16.", name);
         return false;
     }
-    if (isLowPrecisionInput && scaleType != DataType::DT_FLOAT && scaleType != inputType) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "alpha and beta dtype must match x dtype or be FP32; supported scale dtypes are FP16, BF16 and FP32.");
-        return false;
-    }
     return true;
 }
 
-static bool CheckScaleParams(const aclTensor* x, const aclScalar* alphaOptional, const aclScalar* betaOptional)
+static bool CheckScaleParams(const aclScalar* alphaOptional, const aclScalar* betaOptional)
 {
-    if (alphaOptional != nullptr && betaOptional != nullptr &&
-        alphaOptional->GetDataType() != betaOptional->GetDataType()) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "alpha and beta must have the same dtype when both are provided.");
-        return false;
-    }
-    return CheckScaleParam(x, alphaOptional, "alphaOptional") && CheckScaleParam(x, betaOptional, "betaOptional");
+    return CheckScaleParam(alphaOptional, "alphaOptional") && CheckScaleParam(betaOptional, "betaOptional");
 }
 
 static bool CheckFmmWithScaleAddScenario(const aclTensor* x, const aclTensor* x2, const aclTensor* bias,
@@ -446,7 +432,7 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* x2, const ac
     // 5. 检查cubeMathType
     CHECK_RET(CheckMathType(x, x2, cubeMathType), ACLNN_ERR_PARAM_INVALID);
 
-    CHECK_RET(CheckScaleParams(x, alphaOptional, betaOptional), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckScaleParams(alphaOptional, betaOptional), ACLNN_ERR_PARAM_INVALID);
     if (HasNonDefaultScale(alphaOptional) || HasNonDefaultScale(betaOptional)) {
         CHECK_RET(CheckFmmWithScaleAddScenario(x, x2, bias, x3, fusedOpType, y), ACLNN_ERR_PARAM_INVALID);
     }
@@ -694,7 +680,7 @@ aclnnStatus aclnnFusedMatmulGetWorkspaceSize(const aclTensor* x1, const aclTenso
                                              const aclTensor* y, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnFusedMatmul, DFX_IN(x1, x2, bias, x3, fusedOpType, cubeMathType), DFX_OUT(y));
-    OP_LOGW("aclnnFusedMatmul is deprecated and will be phased out. Use the fused_matmul Torch API or "
+    OP_LOGW("aclnnFusedMatmul is being phased out. Use the fused_matmul Torch API or "
             "aclnnFusedMatmulV2 instead.");
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
