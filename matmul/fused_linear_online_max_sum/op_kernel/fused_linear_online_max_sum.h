@@ -995,8 +995,10 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
         PIPE_V_MTE3();
         uint64_t gmOutOffset = mnConfig.mIdx * mnConfig.baseM * mnConfig.n + loopStart * mnConfig.n +
                                mnConfig.nIdx * mnConfig.baseN;
-        uint32_t dstStride = static_cast<uint32_t>((mnConfig.n - curSingleN) * sizeof(inputT) / BLOCK_BYTES);
+        // srcStride is UB-side (LocalTensor): unit = 32B blocks
         uint32_t srcStride = static_cast<uint32_t>((mnConfig.baseN - curSingleN) * sizeof(inputT) / BLOCK_BYTES);
+        // dstStride is GM-side (GlobalTensor): unit = bytes (NOT 32B blocks)
+        uint32_t dstStride = static_cast<uint32_t>((mnConfig.n - curSingleN) * sizeof(inputT));
         DataCopyExtParams copyOutParams{static_cast<uint16_t>(loopNum), static_cast<uint32_t>(curSingleN * sizeof(inputT)), srcStride, dstStride, 0};
         DataCopyPad(gmVocabParallelLogitsOut_[gmOutOffset], vocabParallelLogitsOutCastTensor, copyOutParams);
         PIPE_MTE3_MTE2();
