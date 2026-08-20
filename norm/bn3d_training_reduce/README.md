@@ -67,6 +67,10 @@
     </tr>
   </tbody></table>
 
+- <term>Atlas 训练系列产品</term>：`x`的数据类型支持FLOAT16、FLOAT32，不支持BFLOAT16；数据格式支持NDC1HWC0、NCHW。
+- <term>Atlas 推理系列产品</term>：`x`的数据类型支持FLOAT16、FLOAT32，不支持BFLOAT16；数据格式支持NDC1HWC0、NCDHW。
+- <term>Atlas 200I/500 A2 推理产品</term>：`x`的数据类型支持FLOAT16、FLOAT32，不支持BFLOAT16；数据格式仅支持NDC1HWC0。
+
 ### 格式与shape支持矩阵
 
 输入`x`的通道轴位置与规约轴由原始格式（origin format）唯一确定，每种原始格式支持的shape维度数不同。维度数不满足下表要求时直接报错，不会回退到其他格式的解释方式，也不会按shape数值推测通道轴位置。
