@@ -37,6 +37,10 @@ using namespace ScatterElements;
 #define SCAC_ELE_UINT32_IDX32_REDU_ADD_FP32_WS 2000100
 #define SCAC_ELE_UINT32_IDX32_REDU_ADD_FP16_WS 2000101
 #define SCAC_ELE_UINT32_IDX32_REDU_ADD_BF16_WS 2000127
+// 放寛 dtype 实验：int 类型（int8/int16/int32）确定性 add 也走 WithSorted 模板
+#define SCAC_ELE_UINT32_IDX32_REDU_ADD_INT8_WS 2000102
+#define SCAC_ELE_UINT32_IDX32_REDU_ADD_INT16_WS 2000106
+#define SCAC_ELE_UINT32_IDX32_REDU_ADD_INT32_WS 2000103
 
 #define SCAC_ELE_UINT32_IDX32_REDU_MUL_FP32 1000200
 #define SCAC_ELE_UINT32_IDX32_REDU_MUL_FP16 1000201
@@ -65,6 +69,10 @@ using namespace ScatterElements;
 #define SCAC_ELE_UINT32_IDX64_REDU_ADD_FP32_WS 2001100
 #define SCAC_ELE_UINT32_IDX64_REDU_ADD_FP16_WS 2001101
 #define SCAC_ELE_UINT32_IDX64_REDU_ADD_BF16_WS 2001127
+// 放寛 dtype 实验：int 类型（int8/int16/int32）确定性 add 也走 WithSorted 模板
+#define SCAC_ELE_UINT32_IDX64_REDU_ADD_INT8_WS 2001102
+#define SCAC_ELE_UINT32_IDX64_REDU_ADD_INT16_WS 2001106
+#define SCAC_ELE_UINT32_IDX64_REDU_ADD_INT32_WS 2001103
 
 #define SCAC_ELE_UINT32_IDX64_REDU_MUL_FP32 1001200
 #define SCAC_ELE_UINT32_IDX64_REDU_MUL_FP16 1001201
@@ -93,6 +101,10 @@ using namespace ScatterElements;
 #define SCAC_ELE_UINT64_IDX32_REDU_ADD_FP32_WS 2010100
 #define SCAC_ELE_UINT64_IDX32_REDU_ADD_FP16_WS 2010101
 #define SCAC_ELE_UINT64_IDX32_REDU_ADD_BF16_WS 2010127
+// 放寛 dtype 实验：int 类型（int8/int16/int32）确定性 add 也走 WithSorted 模板
+#define SCAC_ELE_UINT64_IDX32_REDU_ADD_INT8_WS 2010102
+#define SCAC_ELE_UINT64_IDX32_REDU_ADD_INT16_WS 2010106
+#define SCAC_ELE_UINT64_IDX32_REDU_ADD_INT32_WS 2010103
 
 #define SCAC_ELE_UINT64_IDX32_REDU_MUL_FP32 1010200
 #define SCAC_ELE_UINT64_IDX32_REDU_MUL_FP16 1010201
@@ -121,6 +133,10 @@ using namespace ScatterElements;
 #define SCAC_ELE_UINT64_IDX64_REDU_ADD_FP32_WS 2011100
 #define SCAC_ELE_UINT64_IDX64_REDU_ADD_FP16_WS 2011101
 #define SCAC_ELE_UINT64_IDX64_REDU_ADD_BF16_WS 2011127
+// 放寛 dtype 实验：int 类型（int8/int16/int32）确定性 add 也走 WithSorted 模板
+#define SCAC_ELE_UINT64_IDX64_REDU_ADD_INT8_WS 2011102
+#define SCAC_ELE_UINT64_IDX64_REDU_ADD_INT16_WS 2011106
+#define SCAC_ELE_UINT64_IDX64_REDU_ADD_INT32_WS 2011103
 
 #define SCAC_ELE_UINT64_IDX64_REDU_MUL_FP32 1011200
 #define SCAC_ELE_UINT64_IDX64_REDU_MUL_FP16 1011201
@@ -677,8 +693,23 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     TILING_KEY_IS(SCAC_ELE_UINT32_IDX32_REDU_MUL_INT8);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_ADD_INT8);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_MUL_INT8);
+    // 放寛 dtype 实验：确定性 add 走 WithSorted 模板
+    TILING_KEY_IS(SCAC_ELE_UINT32_IDX32_REDU_ADD_INT8_WS);
+    TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_ADD_INT8_WS);
 
-#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_ADD_INT8
+#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_ADD_INT8_WS
+    {
+        KernelScatterElementsWithSorted<int8_t, int32_t> op(&tilingData, &pipe);
+        op.Init(var, indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX32_REDU_ADD_INT8_WS
+    {
+        KernelScatterElementsWithSorted<int8_t, int32_t> op(&tilingData, &pipe);
+        op.Init(var, indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_ADD_INT8
     KernelScatterElements<int8_t, int32_t, uint32_t, int32_t, REDU_ADD, 1> op(pipe);
     op.Init(var, indices, updates, output, userWS, &tilingData);
     op.Process();
@@ -702,8 +733,23 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     TILING_KEY_IS(SCAC_ELE_UINT32_IDX64_REDU_MUL_INT8);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_ADD_INT8);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_MUL_INT8);
+    // 放寛 dtype 实验：确定性 add 走 WithSorted 模板
+    TILING_KEY_IS(SCAC_ELE_UINT32_IDX64_REDU_ADD_INT8_WS);
+    TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_ADD_INT8_WS);
 
-#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_ADD_INT8
+#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_ADD_INT8_WS
+    {
+        KernelScatterElementsWithSorted<int8_t, int64_t> op(&tilingData, &pipe);
+        op.Init(var, indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX64_REDU_ADD_INT8_WS
+    {
+        KernelScatterElementsWithSorted<int8_t, int64_t> op(&tilingData, &pipe);
+        op.Init(var, indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_ADD_INT8
     KernelScatterElements<int8_t, int64_t, uint32_t, int32_t, REDU_ADD, 1> op(pipe);
     op.Init(var, indices, updates, output, userWS, &tilingData);
     op.Process();
@@ -777,8 +823,23 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     TILING_KEY_IS(SCAC_ELE_UINT32_IDX32_REDU_MUL_INT32);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_ADD_INT32);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_MUL_INT32);
+    // 放寛 dtype 实验：确定性 add 走 WithSorted 模板
+    TILING_KEY_IS(SCAC_ELE_UINT32_IDX32_REDU_ADD_INT32_WS);
+    TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_ADD_INT32_WS);
 
-#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_ADD_INT32
+#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_ADD_INT32_WS
+    {
+        KernelScatterElementsWithSorted<int32_t, int32_t> op(&tilingData, &pipe);
+        op.Init(var, indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX32_REDU_ADD_INT32_WS
+    {
+        KernelScatterElementsWithSorted<int32_t, int32_t> op(&tilingData, &pipe);
+        op.Init(var, indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_ADD_INT32
     KernelScatterElements<int32_t, int32_t, uint32_t, uint32_t, REDU_ADD, 1> op(pipe);
     op.Init(var, indices, updates, output, userWS, &tilingData);
     op.Process();
@@ -802,8 +863,23 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     TILING_KEY_IS(SCAC_ELE_UINT32_IDX64_REDU_MUL_INT32);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_ADD_INT32);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_MUL_INT32);
+    // 放寛 dtype 实验：确定性 add 走 WithSorted 模板
+    TILING_KEY_IS(SCAC_ELE_UINT32_IDX64_REDU_ADD_INT32_WS);
+    TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_ADD_INT32_WS);
 
-#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_ADD_INT32
+#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_ADD_INT32_WS
+    {
+        KernelScatterElementsWithSorted<int32_t, int64_t> op(&tilingData, &pipe);
+        op.Init(var, indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX64_REDU_ADD_INT32_WS
+    {
+        KernelScatterElementsWithSorted<int32_t, int64_t> op(&tilingData, &pipe);
+        op.Init(var, indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_ADD_INT32
     KernelScatterElements<int32_t, int64_t, uint32_t, uint32_t, REDU_ADD, 1> op(pipe);
     op.Init(var, indices, updates, output, userWS, &tilingData);
     op.Process();
@@ -827,8 +903,23 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     TILING_KEY_IS(SCAC_ELE_UINT32_IDX32_REDU_MUL_INT16);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_ADD_INT16);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_MUL_INT16);
+    // 放寛 dtype 实验：确定性 add 走 WithSorted 模板
+    TILING_KEY_IS(SCAC_ELE_UINT32_IDX32_REDU_ADD_INT16_WS);
+    TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_ADD_INT16_WS);
 
-#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_ADD_INT16
+#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_ADD_INT16_WS
+    {
+        KernelScatterElementsWithSorted<int16_t, int32_t> op(&tilingData, &pipe);
+        op.Init(var, indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX32_REDU_ADD_INT16_WS
+    {
+        KernelScatterElementsWithSorted<int16_t, int32_t> op(&tilingData, &pipe);
+        op.Init(var, indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_ADD_INT16
     KernelScatterElements<int16_t, int32_t, uint32_t, int32_t, REDU_ADD, 1> op(pipe);
     op.Init(var, indices, updates, output, userWS, &tilingData);
     op.Process();
@@ -852,8 +943,23 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
     TILING_KEY_IS(SCAC_ELE_UINT32_IDX64_REDU_MUL_INT16);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_ADD_INT16);
     TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_MUL_INT16);
+    // 放寛 dtype 实验：确定性 add 走 WithSorted 模板
+    TILING_KEY_IS(SCAC_ELE_UINT32_IDX64_REDU_ADD_INT16_WS);
+    TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_ADD_INT16_WS);
 
-#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_ADD_INT16
+#if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_ADD_INT16_WS
+    {
+        KernelScatterElementsWithSorted<int16_t, int64_t> op(&tilingData, &pipe);
+        op.Init(var, indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX64_REDU_ADD_INT16_WS
+    {
+        KernelScatterElementsWithSorted<int16_t, int64_t> op(&tilingData, &pipe);
+        op.Init(var, indices, updates, output, userWS);
+        op.Process();
+    }
+#elif TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_ADD_INT16
     KernelScatterElements<int16_t, int64_t, uint32_t, int32_t, REDU_ADD, 1> op(pipe);
     op.Init(var, indices, updates, output, userWS, &tilingData);
     op.Process();
