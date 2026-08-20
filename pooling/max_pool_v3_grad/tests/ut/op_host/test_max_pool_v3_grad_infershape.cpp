@@ -141,6 +141,12 @@ TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_global_pooling_true)
                   {0, 0, 0, 0}, "NCHW", true, false, ge::GRAPH_SUCCESS, "[1, 1, 4, 4]");
 }
 
+TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_fail_non_4d_shape)
+{
+    RunInfershape({2, 3, 4}, {2, 3, 2}, {2, 3, 2}, ge::DT_FLOAT, {1, 1, 2, 2}, {1, 1, 2, 2}, "CALCULATED", {0, 0, 0, 0},
+                  "NCHW", false, false, ge::GRAPH_FAILED);
+}
+
 // ======================== Unknown Rank (-2) ========================
 TEST_F(MaxPoolV3GradInfershapeTest, max_pool_v3_grad_unknown_rank_orig_input)
 {

@@ -37,16 +37,8 @@ constexpr size_t ATTR_INDEX_DATA_FORMAT = 4;
 constexpr size_t ATTR_INDEX_GLOBAL_POOLING = 5;
 constexpr size_t ATTR_INDEX_CEIL_MODE = 6;
 
+constexpr size_t EXPECTED_RANK = 4;
 constexpr size_t ATTR_LIST_SIZE = 4;
-constexpr int64_t UNKNOWN_DIM_VALUE = -1LL;
-
-static inline void SetAllUnknownDim(const int64_t rank, gert::Shape* outputShape)
-{
-    outputShape->SetDimNum(rank);
-    for (int64_t i = 0; i < rank; ++i) {
-        outputShape->SetDim(i, UNKNOWN_DIM_VALUE);
-    }
-}
 
 static ge::graphStatus CheckAttrsValid(const gert::InferShapeContext* context)
 {
@@ -132,26 +124,33 @@ static ge::graphStatus CheckAttrsValid(const gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus HandleUnknownShape(const gert::InferShapeContext* context, const gert::Shape* origInputShape,
-                                          const gert::Shape* origOutputShape, const gert::Shape* gradShape,
-                                          gert::Shape* outGradShape)
+static ge::graphStatus HandleShape(const gert::InferShapeContext* context, const gert::Shape* origInputShape,
+                                   const gert::Shape* origOutputShape, const gert::Shape* gradShape,
+                                   gert::Shape* outGradShape)
 {
-    const int64_t origInputDimNum = static_cast<int64_t>(origInputShape->GetDimNum());
-    if (Ops::Base::IsUnknownShape(*origInputShape) || Ops::Base::IsUnknownShape(*origOutputShape) ||
-        Ops::Base::IsUnknownShape(*gradShape)) {
-        SetAllUnknownDim(origInputDimNum, outGradShape);
-        OP_LOGD(context->GetNodeName(), "runtime2.0 MaxPoolV3Grad infershape handle unknown shape.");
-        return ge::GRAPH_SUCCESS;
-    }
     if (Ops::Base::IsUnknownRank(*origInputShape) || Ops::Base::IsUnknownRank(*origOutputShape) ||
         Ops::Base::IsUnknownRank(*gradShape)) {
         Ops::Base::SetUnknownRank(*outGradShape);
-        OP_LOGD(context->GetNodeName(), "runtime2.0 MaxPoolV3Grad infershape handle unknown rank.");
+        OP_LOGD(context->GetNodeName(), "MaxPoolV3Grad infershape handle unknown rank.");
         return ge::GRAPH_SUCCESS;
     }
-    outGradShape->SetDimNum(origInputDimNum);
+
+    if (Ops::Base::IsUnknownShape(*origInputShape) || Ops::Base::IsUnknownShape(*origOutputShape) ||
+        Ops::Base::IsUnknownShape(*gradShape)) {
+        Ops::Base::SetUnknownShape(EXPECTED_RANK, *outGradShape);
+        OP_LOGD(context->GetNodeName(), "MaxPoolV3Grad infershape handle unknown shape.");
+        return ge::GRAPH_SUCCESS;
+    }
+
+    if (origInputShape->GetDimNum() != EXPECTED_RANK || origOutputShape->GetDimNum() != EXPECTED_RANK ||
+        gradShape->GetDimNum() != EXPECTED_RANK) {
+        OP_LOGE(context->GetNodeName(), "orig_input, orig_output and grad must be 4D tensors.");
+        return ge::GRAPH_FAILED;
+    }
+
     *outGradShape = *origInputShape;
-    OP_LOGD(context->GetNodeName(), "runtime2.0 MaxPoolV3Grad infershape run success.");
+
+    OP_LOGD(context->GetNodeName(), "MaxPoolV3Grad infershape run success.");
     return ge::GRAPH_SUCCESS;
 }
 
@@ -184,7 +183,7 @@ ge::graphStatus InferShapeMaxPoolV3Grad(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, gradShape);
     OP_CHECK_NULL_WITH_CONTEXT(context, outGradShape);
 
-    return HandleUnknownShape(context, origInputShape, origOutputShape, gradShape, outGradShape);
+    return HandleShape(context, origInputShape, origOutputShape, gradShape, outGradShape);
 }
 
 IMPL_OP_INFERSHAPE(MaxPoolV3Grad).InferShape(InferShapeMaxPoolV3Grad);
