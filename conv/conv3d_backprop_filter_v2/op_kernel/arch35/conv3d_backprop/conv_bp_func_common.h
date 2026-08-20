@@ -370,7 +370,7 @@ __aicore__ inline void ExecuteMmad(Intf* self, const LocalTensor<typename Intf::
     isFirstMmad = false;
 }
 
-template <class Intf>
+template <class Intf, bool isPreLoad = false>
 __aicore__ inline void ComputeLoop(Intf* self, Out2L1ScalarParams& out2L1Params, LocalTensor<typename Intf::SrcT>& l0a,
                                    LocalTensor<typename Intf::SrcT>& l0b, LocalTensor<typename Intf::L0cT>& l0c,
                                    bool& isFirstMmad, uint64_t curMKL1Idx, uint64_t curNKL1Idx, uint64_t hkIdx)
@@ -408,8 +408,9 @@ __aicore__ inline void ComputeLoop(Intf* self, Out2L1ScalarParams& out2L1Params,
             b1PingPongFlag = (curNKL1Idx + kbStepIdx + 1) & 1;
         }
         if constexpr (!Intf::conv3ddwConfig.isSplitKernelHW) {
-            ComputeLoadToB1<Intf>(self, b1PingPongFlag, out2L1Params, kbStepIdx, isB1NormalLoad, isBL1PingPong,
-                                  isLoadB1, skipCurrentHiCompute, skipCurrentHiComputePreLoad);
+            ComputeLoadToB1<Intf, isPreLoad>(self, b1PingPongFlag, out2L1Params, kbStepIdx, isB1NormalLoad,
+                                             isBL1PingPong, isLoadB1, skipCurrentHiCompute,
+                                             skipCurrentHiComputePreLoad);
         } else {
             LoadToB1SplitKernelHW<Intf>(self, b1PingPongFlag, out2L1Params, kbStepIdx, hkIdx, isLoadB1,
                                         skipCurrentHiCompute);
@@ -424,11 +425,11 @@ __aicore__ inline void ComputeLoop(Intf* self, Out2L1ScalarParams& out2L1Params,
         if (isAL1PingPong) {
             a1PingPongFlag = (curMKL1Idx + kaStepIdx + 1) & 1;
         }
-        ComputeLoadToA1<Intf>(self, a1PingPongFlag, k, out2L1Params, kaStepIdx, isA1NormalLoad, isAL1PingPong,
-                              isLoadA1);
+        ComputeLoadToA1<Intf, isPreLoad>(self, a1PingPongFlag, k, out2L1Params, kaStepIdx, isA1NormalLoad,
+                                         isAL1PingPong, isLoadA1);
 
         // MTE2流水中对L1B、L1A进行预取处理
-        if constexpr (!Intf::conv3ddwConfig.isSplitKernelHW) {
+        if constexpr (isPreLoad) {
             ComputeLoadToB1PreLoad<Intf>(self, b1PingPongFlag, out2L1Params, kbStepIdx, k, isB1NormalLoad,
                                          isBL1PingPong, isLoadB1, skipCurrentHiComputePreLoad);
             ComputeLoadToA1PreLoad<Intf>(self, a1PingPongFlag, k, out2L1Params, kaStepIdx, isA1NormalLoad,
