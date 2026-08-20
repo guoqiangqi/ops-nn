@@ -112,7 +112,6 @@ bool CheckNodesBeforeMatmul(const GNodePtr& preTransposeNode, const GNodePtr& pr
         OPS_LOG_D(kPassName, "preTransposeNode links to more than one node.");
         return false;
     }
-
     TensorDesc inDescTrans;
     TensorDesc outDescTrans;
     if (preTransposeNode->GetInputDesc(kIdx0, inDescTrans) != GRAPH_SUCCESS ||
@@ -120,24 +119,20 @@ bool CheckNodesBeforeMatmul(const GNodePtr& preTransposeNode, const GNodePtr& pr
         OPS_LOG_W(kPassName, "The inputDesc/outputDesc of preTransposeNode is null.");
         return false;
     }
-
     if (inDescTrans.GetDataType() != DT_FLOAT) {
         OPS_LOG_D(kPassName, "input dtype is not float.");
         return false;
     }
-
     if (IsUnknownShape(inDescTrans.GetShape())) {
         OPS_LOG_D(kPassName, "input shape is dynamic.");
         return false;
     }
-
     ge::Shape inShapeTrans = inDescTrans.GetOriginShape();
     ge::Shape outShapeTrans = outDescTrans.GetOriginShape();
     if (inShapeTrans.GetDimNum() != kDimNumThree || inShapeTrans.GetDims()[kDimNumThree - 1] != 1) {
         OPS_LOG_D(kPassName, "shape dim of transpose is not 3, or last dim of transpose is not 1.");
         return false;
     }
-
     if (inShapeTrans.GetDims()[0] != outShapeTrans.GetDims()[1] ||
         inShapeTrans.GetDims()[1] != outShapeTrans.GetDims()[0]) {
         OPS_LOG_D(kPassName, "perm of preTransposeNode is not {1,0,2}.");
@@ -150,7 +145,6 @@ bool CheckNodesBeforeMatmul(const GNodePtr& preTransposeNode, const GNodePtr& pr
         OPS_LOG_W(kPassName, "The outputDesc of preReshapeNode is null.");
         return false;
     }
-
     ge::Shape outShapeRes = outDescRes.GetOriginShape();
     if (outShapeRes.GetDimNum() != kDimNumTwo || outShapeRes.GetDims()[0] != outShapeTrans.GetDims()[0] ||
         outShapeRes.GetDims()[1] != outShapeTrans.GetDims()[1]) {
@@ -166,19 +160,16 @@ bool CheckMatmulNode(const GNodePtr& matmulNode)
         OPS_LOG_D(kPassName, "node is not matmul.");
         return false;
     }
-
     auto [x2InputNode, _] = matmulNode->GetInDataNodesAndPortIndexs(kIdx1);
     if (!IsType(x2InputNode, kOpTypeReshape)) {
         OPS_LOG_D(kPassName, "The input node of matmul x2 is not reshape.");
         return false;
     }
-
     auto mmOutNodes = matmulNode->GetOutDataNodesAndPortIndexs(kIdx0);
     if (mmOutNodes.size() > 1) {
         OPS_LOG_D(kPassName, "matmulNode links to more than one node.");
         return false;
     }
-
     bool transA = false;
     bool transB = false;
     if (matmulNode->GetAttr("transpose_x1", transA) != GRAPH_SUCCESS ||
@@ -190,7 +181,6 @@ bool CheckMatmulNode(const GNodePtr& matmulNode)
         OPS_LOG_D(kPassName, "transpose flag is not as expected.");
         return false;
     }
-
     TensorDesc inDescMatmul;
     if (matmulNode->GetInputDesc(kIdx0, inDescMatmul) != GRAPH_SUCCESS) {
         OPS_LOG_W(kPassName, "The inputDesc of matmulNode is null.");
@@ -210,7 +200,6 @@ bool CheckNodesAfterMatmul(const GNodePtr& suffReshapeNode, const GNodePtr& suff
         OPS_LOG_D(kPassName, "suffReshapeNode links to more than one node.");
         return false;
     }
-
     TensorDesc inDescRes;
     TensorDesc outDescRes;
     if (suffReshapeNode->GetInputDesc(kIdx0, inDescRes) != GRAPH_SUCCESS ||
@@ -218,7 +207,6 @@ bool CheckNodesAfterMatmul(const GNodePtr& suffReshapeNode, const GNodePtr& suff
         OPS_LOG_W(kPassName, "The inputDesc/outputDesc of suffReshapeNode is null.");
         return false;
     }
-
     ge::Shape inShapeRes = inDescRes.GetOriginShape();
     ge::Shape outShapeRes = outDescRes.GetOriginShape();
     if (outShapeRes.GetDimNum() != kDimNumThree || outShapeRes.GetDims()[0] != inShapeRes.GetDims()[0] ||
@@ -226,19 +214,16 @@ bool CheckNodesAfterMatmul(const GNodePtr& suffReshapeNode, const GNodePtr& suff
         OPS_LOG_D(kPassName, "reshape node pattern is not to add last dim 1 as expected.");
         return false;
     }
-
     auto suffTransOutNodes = suffTransposeNode->GetOutDataNodesAndPortIndexs(kIdx0);
     if (suffTransOutNodes.size() > 1) {
         OPS_LOG_D(kPassName, "suffTransposeNode links to more than one node.");
         return false;
     }
-
     TensorDesc outDescTrans;
     if (suffTransposeNode->GetOutputDesc(kIdx0, outDescTrans) != GRAPH_SUCCESS) {
         OPS_LOG_W(kPassName, "The outputDesc of suffTransposeNode is null.");
         return false;
     }
-
     ge::Shape outShapeTrans = outDescTrans.GetOriginShape();
     if (outShapeTrans.GetDims()[0] != outShapeRes.GetDims()[1] ||
         outShapeTrans.GetDims()[1] != outShapeRes.GetDims()[0]) {
@@ -257,19 +242,16 @@ bool ChangeConstNode(const GNodePtr& reshapeNode)
         OPS_LOG_D(kPassName, "Reshape has no const input at index 1.");
         return true;
     }
-
     TensorDesc outReshapeDescRes;
     if (reshapeNode->GetOutputDesc(kIdx0, outReshapeDescRes) != GRAPH_SUCCESS) {
         OPS_LOG_W(kPassName, "Failed to get output desc of reshape node.");
         return false;
     }
-
     auto [constNode, _] = reshapeNode->GetInDataNodesAndPortIndexs(kIdx1);
     if (constNode == nullptr) {
         OPS_LOG_D(kPassName, "const node is null.");
         return true;
     }
-
     AscendString constType;
     constNode->GetType(constType);
     if (constType != kOpTypeConst && constType != kOpTypeConstant) {
@@ -288,16 +270,13 @@ bool ChangeConstNode(const GNodePtr& reshapeNode)
         OPS_LOG_D(kPassName, "Const node is shared by multiple nodes, skip modifying.");
         return true;
     }
-
     ge::DataType dataDtype = constDescRes.GetDataType();
     int64_t dimNum = static_cast<int64_t>(outReshapeDescRes.GetOriginShape().GetDimNum());
-
     Tensor tensor;
     if (constNode->GetAttr("value", tensor) != GRAPH_SUCCESS) {
         OPS_LOG_W(kPassName, "Failed to get value attr from const node.");
         return false;
     }
-
     if (dataDtype == DT_INT32) {
         std::vector<int32_t> constValue;
         for (int64_t dimIndex = 0; dimIndex < dimNum; dimIndex++) {
@@ -315,7 +294,6 @@ bool ChangeConstNode(const GNodePtr& reshapeNode)
         tensor.SetTensorDesc(tensorDesc);
         tensor.SetData(reinterpret_cast<const uint8_t*>(constValue.data()), constValue.size() * sizeof(int64_t));
     }
-
     if (constNode->SetAttr("value", tensor) != GRAPH_SUCCESS) {
         OPS_LOG_W(kPassName, "Failed to set value attr to const node.");
         return false;
@@ -355,7 +333,6 @@ bool ProcessPreNodes(const GraphPtr& graph, const GNodePtr& preTransposeNode, co
         OPS_LOG_W(kPassName, "Remove preTransposeNode failed.");
         return false;
     }
-
     // 更新 preReshapeNode 的输入 desc
     TensorDesc newInDesc = resInDesc;
     newInDesc.SetShape(ge::Shape(newInShapeRes));
@@ -364,7 +341,6 @@ bool ProcessPreNodes(const GraphPtr& graph, const GNodePtr& preTransposeNode, co
         OPS_LOG_W(kPassName, "Update preReshapeNode input desc failed.");
         return false;
     }
-
     // 更新 preReshapeNode 的输出 desc
     std::vector<int64_t> newOutShapeRes = {newInShapeRes[0], newInShapeRes[1]};
     TensorDesc newOutDesc;
@@ -375,13 +351,11 @@ bool ProcessPreNodes(const GraphPtr& graph, const GNodePtr& preTransposeNode, co
         OPS_LOG_W(kPassName, "Update preReshapeNode output desc failed.");
         return false;
     }
-
     // 将前置 Transpose 的输入直接连到 preReshapeNode
     if (graph->AddDataEdge(*srcNode, srcPort, *preReshapeNode, kIdx0) != GRAPH_SUCCESS) {
         OPS_LOG_W(kPassName, "Add edge from previous node to preReshapeNode failed.");
         return false;
     }
-
     // 更新 preReshapeNode 的 const 输入
     if (!ChangeConstNode(preReshapeNode)) {
         OPS_LOG_W(kPassName, "Change the const input node of the preReshapeNode failed.");
@@ -411,7 +385,6 @@ bool ProcessMatmulNode(const GraphPtr& graph, const GNodePtr& matmulNode)
         OPS_LOG_W(kPassName, "Remove edge from x2 source to matmul failed.");
         return false;
     }
-
     // 交换 x1/x2：x2 来源 → x1, x1 来源 → x2
     if (graph->AddDataEdge(*x2SrcNode, x2SrcPort, *matmulNode, kIdx0) != GRAPH_SUCCESS) {
         OPS_LOG_W(kPassName, "Add edge from x2 source to matmul x1 failed.");
@@ -421,20 +394,17 @@ bool ProcessMatmulNode(const GraphPtr& graph, const GNodePtr& matmulNode)
         OPS_LOG_W(kPassName, "Add edge from x1 source to matmul x2 failed.");
         return false;
     }
-
     // 设置 transpose_x2 = true
     bool transB = true;
     if (matmulNode->SetAttr("transpose_x2", transB) != GRAPH_SUCCESS) {
         OPS_LOG_W(kPassName, "Set transpose_x2 failed.");
         return false;
     }
-
     // 更新 matmul 的输入 desc（从来源节点获取最新 desc）
     TensorDesc x1SrcOutDesc;
     x1SrcNode->GetOutputDesc(x1SrcPort, x1SrcOutDesc);
     TensorDesc x2SrcOutDesc;
     x2SrcNode->GetOutputDesc(x2SrcPort, x2SrcOutDesc);
-
     // 交换后：新 x1 = 旧 x2 来源, 新 x2 = 旧 x1 来源
     if (matmulNode->UpdateInputDesc(kIdx0, x2SrcOutDesc) != GRAPH_SUCCESS) {
         OPS_LOG_W(kPassName, "Update matmul x1 desc failed.");
@@ -444,7 +414,6 @@ bool ProcessMatmulNode(const GraphPtr& graph, const GNodePtr& matmulNode)
         OPS_LOG_W(kPassName, "Update matmul x2 desc failed.");
         return false;
     }
-
     // 更新 matmul 的输出 desc（交换前两维，与旧代码一致）
     TensorDesc outDesc;
     matmulNode->GetOutputDesc(kIdx0, outDesc);
@@ -485,7 +454,6 @@ bool ProcessSuffNodes(const GraphPtr& graph, const GNodePtr& suffReshapeNode, co
         OPS_LOG_W(kPassName, "Remove suffTransposeNode failed.");
         return false;
     }
-
     // 更新 suffReshapeNode 的输入 desc（交换前两维）
     TensorDesc inDescRes;
     suffReshapeNode->GetInputDesc(kIdx0, inDescRes);
@@ -496,7 +464,6 @@ bool ProcessSuffNodes(const GraphPtr& graph, const GNodePtr& suffReshapeNode, co
         inDescRes.SetOriginShape(ge::Shape(newInDims));
         suffReshapeNode->UpdateInputDesc(kIdx0, inDescRes);
     }
-
     // 更新 suffReshapeNode 的输出 desc（交换前两维，加最后1维）
     TensorDesc outDescRes;
     suffReshapeNode->GetOutputDesc(kIdx0, outDescRes);
@@ -507,13 +474,11 @@ bool ProcessSuffNodes(const GraphPtr& graph, const GNodePtr& suffReshapeNode, co
         outDescRes.SetOriginShape(ge::Shape(newOutDims));
         suffReshapeNode->UpdateOutputDesc(kIdx0, outDescRes);
     }
-
     // 将 suffReshapeNode 直接连到 outNode
     if (graph->AddDataEdge(*suffReshapeNode, kIdx0, *outNode, outPort) != GRAPH_SUCCESS) {
         OPS_LOG_W(kPassName, "Add edge from suffReshapeNode to outNode failed.");
         return false;
     }
-
     // 更新 suffReshapeNode 的 const 输入
     if (!ChangeConstNode(suffReshapeNode)) {
         OPS_LOG_W(kPassName, "Change the const input node of the suffReshapeNode failed.");
