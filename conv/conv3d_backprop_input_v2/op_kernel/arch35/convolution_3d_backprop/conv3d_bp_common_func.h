@@ -79,10 +79,6 @@ static __aicore__ inline void CalcL0KIdx(Intf* self, uint32_t& l0aKIdx, uint32_t
     } else {
         ++l0bKIdx;
     }
-    else
-    {
-        ++l0bKIdx;
-    }
 }
 
 template <class Intf>
