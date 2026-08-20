@@ -83,7 +83,7 @@ __aicore__ inline void QuantMatmulActivationQuantKernel(GM_ADDR x1, GM_ADDR x2, 
     Params params = {
         {matmulTiling.m, matmulTiling.n, matmulTiling.k, qmmaqTilingData_->mmTilingData.params.batchC},
         {x1, x2, y, bias, x1_scale, x2_scale}, // gm addr
-        {y, y_scale, matmulTiling.baseM, matmulTiling.baseN,
+        {y, y_scale, matmulTiling.baseM, matmulTiling.baseN, qmmaqTilingData_->dstTypeMax,
          static_cast<Blaze::Epilogue::Block::GeluAlg>(static_cast<uint8_t>(qmmaqTilingData_->activationType)),
          static_cast<Blaze::Epilogue::Block::QuantAlg>(static_cast<uint8_t>(qmmaqTilingData_->scaleAlg)),
          static_cast<Blaze::Epilogue::Block::ROUND_MODE_FP4>(static_cast<uint8_t>(qmmaqTilingData_->roundMode)),

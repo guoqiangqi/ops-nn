@@ -448,6 +448,15 @@ static inline aclnnStatus CheckDtype(const QuantMatmulActivationQuantWeightNzPar
     auto x2ScaleDtype = params.x2Scale->GetDataType();
     auto yDtype = params.y->GetDataType();
     auto yScaleDtype = params.yScale->GetDataType();
+    if (yDtype != static_cast<op::DataType>(params.y_dtype)) {
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            apiName, "y",
+            op::ToString(yDtype).GetString(),
+            FormatString("the dtype of y must be %s, which is the same as x1",
+                         op::ToString(static_cast<op::DataType>(params.y_dtype)).GetString())
+                .c_str());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
     if (IsMxFp8Input(params.x1, params.x2, params.y, params.yScale)) {
         CHECK_COND(IsMxQuantDim(params, apiName) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "Check IsMxQuantDim failed.");
         if (params.bias != nullptr && params.bias->GetDataType() != op::DataType::DT_FLOAT) {
@@ -459,11 +468,6 @@ static inline aclnnStatus CheckDtype(const QuantMatmulActivationQuantWeightNzPar
         return CheckMxfp8DtypeValid(params, apiName);
     } else if (IsMxFp4Input(params.x1, params.x2, params.y, params.yScale)) {
         CHECK_COND(IsMxQuantDim(params, apiName) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "Check IsMxQuantDim failed.");
-        if (params.transposeX1) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(apiName, "transposeX1", "true",
-                                                   "when the dtypes of x1, x2 and y are FP4, x1 can not be transposed");
-            return ACLNN_ERR_PARAM_INVALID;
-        }
         if (params.bias != nullptr && params.bias->GetDataType() != op::DataType::DT_FLOAT) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(apiName, "bias",
                                                    op::ToString(params.bias->GetDataType()).GetString(),
@@ -700,6 +704,40 @@ static inline aclnnStatus CheckExpectedShapes(const QuantMatmulActivationQuantWe
             FormatString("the shape of x2Scale must be %s", op::ToString(x2ScaleExpectShape).GetString()).c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
+    return ACLNN_SUCCESS;
+}
+
+static inline aclnnStatus CheckOutputShape(const QuantMatmulActivationQuantWeightNzParams& params,
+                                           const MatmulShapeInfo& shapeInfo, const char* apiName)
+{
+    auto& yView = params.y->GetViewShape();
+    int64_t yDimNum = yView.GetDimNum();
+    if (yView.GetDim(yDimNum - 2) != shapeInfo.mDim ||
+        yView.GetDim(yDimNum - 1) != shapeInfo.nDim) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(apiName, "y",
+            StripEnclosingSquareBrackets(op::ToString(yView).GetString()).c_str(),
+            FormatString("y last two dims must be [%ld, %ld], but got [%ld, %ld]",
+                         shapeInfo.mDim, shapeInfo.nDim,
+                         yView.GetDim(yDimNum - 2), yView.GetDim(yDimNum - 1)).c_str());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    auto& yScaleView = params.yScale->GetViewShape();
+    int64_t yScaleDimNum = yScaleView.GetDimNum();
+    int64_t expectedScaleN = Ops::Base::CeilDiv(shapeInfo.nDim, SPLIT_SIZE);
+    if (yScaleView.GetDim(yScaleDimNum - 3) != shapeInfo.mDim ||
+        yScaleView.GetDim(yScaleDimNum - 2) != expectedScaleN ||
+        yScaleView.GetDim(yScaleDimNum - 1) != MXFP_MULTI_BASE_SIZE) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(apiName, "yScale",
+            StripEnclosingSquareBrackets(op::ToString(yScaleView).GetString()).c_str(),
+            FormatString("yScale last three dims must be [%ld, %ld, %ld], but got [%ld, %ld, %ld]",
+                         shapeInfo.mDim, expectedScaleN, MXFP_MULTI_BASE_SIZE,
+                         yScaleView.GetDim(yScaleDimNum - 3),
+                         yScaleView.GetDim(yScaleDimNum - 2),
+                         yScaleView.GetDim(yScaleDimNum - 1)).c_str());
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
     return ACLNN_SUCCESS;
 }
 

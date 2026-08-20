@@ -76,261 +76,6 @@ static aclnnStatus CheckFormat(const QBMMActivationQuant::QuantMatmulActivationQ
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus IsMxQuantDim(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
-{
-    // scale 由固定 3 维（M/K/2 或 K/N/2）加上与 x1 一致的 batch 维度组成
-    int64_t x1DimNum = static_cast<int64_t>(params.x1->GetViewShape().GetDimNum());
-    int64_t x1BatchDimNum = std::max<int64_t>(x1DimNum - static_cast<int64_t>(MX_X1_DIM), 0);
-    int64_t expectedScaleDimNum = static_cast<int64_t>(MX_X1_SCALE_DIM) + x1BatchDimNum;
-
-    auto x1ScaleDimNum = params.x1Scale->GetViewShape().GetDimNum();
-    auto x2ScaleDimNum = params.x2Scale->GetViewShape().GetDimNum();
-    if (static_cast<int64_t>(x2ScaleDimNum) != expectedScaleDimNum) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2Scale",
-            FormatString("%zuD", x2ScaleDimNum).c_str(),
-            FormatString("when the quantization mode is mx, the shape dim of x2Scale must be %ld "
-                         "(batch dim of x1 %ld + fixed dim %zu)",
-                         expectedScaleDimNum, x1BatchDimNum, MX_X2_SCALE_DIM)
-                .c_str());
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    if (static_cast<int64_t>(x1ScaleDimNum) != expectedScaleDimNum) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1Scale",
-            FormatString("%zuD", x1ScaleDimNum).c_str(),
-            FormatString("when the quantization mode is mx, the shape dim of x1Scale must be %ld "
-                         "(batch dim of x1 %ld + fixed dim %zu)",
-                         expectedScaleDimNum, x1BatchDimNum, MX_X1_SCALE_DIM)
-                .c_str());
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-
-    return ACLNN_SUCCESS;
-}
-
-static aclnnStatus CheckInputDtypeValid(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
-{
-    if (!CheckType(params.x1->GetDataType(), X1_DTYPE_SUPPORT_LIST)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1",
-                                              op::ToString(params.x1->GetDataType()).GetString(),
-                                              FormatString("the dtype of x1 must be in dtype support list %s",
-                                                           op::ToString(X1_DTYPE_SUPPORT_LIST).GetString())
-                                                  .c_str());
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    if (!CheckType(params.x2->GetDataType(), X2_DTYPE_SUPPORT_LIST)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2",
-                                              op::ToString(params.x2->GetDataType()).GetString(),
-                                              FormatString("the dtype of x2 must be in dtype support list %s",
-                                                           op::ToString(X2_DTYPE_SUPPORT_LIST).GetString())
-                                                  .c_str());
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    return ACLNN_SUCCESS;
-}
-
-static aclnnStatus CheckMxfp8DtypeValid(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
-{
-    if (CheckInputDtypeValid(params) != ACLNN_SUCCESS) {
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    if (params.x1Scale->GetDataType() != op::DataType::DT_FLOAT8_E8M0) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1Scale",
-            op::ToString(params.x1Scale->GetDataType()).GetString(),
-            "when the quantization mode is mx, the dtype of x1Scale must be FLOAT8_E8M0");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    if (params.x2Scale->GetDataType() != op::DataType::DT_FLOAT8_E8M0) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2Scale",
-            op::ToString(params.x2Scale->GetDataType()).GetString(),
-            "when the quantization mode is mx, the dtype of x2Scale must be FLOAT8_E8M0");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    OP_LOGD("QuantMatmulActivationQuant CheckMxfp8DtypeValid success.");
-    return ACLNN_SUCCESS;
-}
-
-static inline bool IsMxFp8Input(const aclTensor* x1, const aclTensor* x2, const aclTensor* y,
-                                const aclTensor* yScale)
-{
-    if (x1 == nullptr || x2 == nullptr || y == nullptr || yScale == nullptr) {
-        return false;
-    }
-    auto x1Dtype = x1->GetDataType();
-    auto x2Dtype = x2->GetDataType();
-    auto yDtype = y->GetDataType();
-    if (!(x1Dtype == op::DataType::DT_FLOAT8_E4M3FN || x1Dtype == op::DataType::DT_FLOAT8_E5M2)) {
-        return false;
-    }
-    if (x2Dtype != op::DataType::DT_FLOAT8_E4M3FN) {
-        return false;
-    }
-    if (yDtype != op::DataType::DT_FLOAT8_E4M3FN && yDtype != op::DataType::DT_FLOAT8_E5M2) {
-        return false;
-    }
-    if (yScale->GetDataType() != op::DataType::DT_FLOAT8_E8M0) {
-        return false;
-    }
-    return true;
-}
-
-static inline bool IsMxFp4Input(const aclTensor* x1, const aclTensor* x2, const aclTensor* y,
-                                const aclTensor* yScale)
-{
-    if (x1 == nullptr || x2 == nullptr || y == nullptr || yScale == nullptr) {
-        return false;
-    }
-    return x1->GetDataType() == op::DataType::DT_FLOAT4_E2M1 &&
-           x2->GetDataType() == op::DataType::DT_FLOAT4_E2M1 &&
-           y->GetDataType() == op::DataType::DT_FLOAT4_E2M1 &&
-           yScale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
-}
-
-static aclnnStatus CheckMxfp4DtypeValid(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
-{
-    if (params.x1->GetDataType() != op::DataType::DT_FLOAT4_E2M1) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1",
-            op::ToString(params.x1->GetDataType()).GetString(),
-            "when the quantization mode is mx and x2 is FP4, the dtype of x1 must be FLOAT4_E2M1");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    if (params.x2->GetDataType() != op::DataType::DT_FLOAT4_E2M1) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2",
-            op::ToString(params.x2->GetDataType()).GetString(),
-            "when the quantization mode is mx and x1 is FP4, the dtype of x2 must be FLOAT4_E2M1");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    if (params.x1Scale->GetDataType() != op::DataType::DT_FLOAT8_E8M0) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1Scale",
-            op::ToString(params.x1Scale->GetDataType()).GetString(),
-            "when the quantization mode is mx, the dtype of x1Scale must be FLOAT8_E8M0");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    if (params.x2Scale->GetDataType() != op::DataType::DT_FLOAT8_E8M0) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x2Scale",
-            op::ToString(params.x2Scale->GetDataType()).GetString(),
-            "when the quantization mode is mx, the dtype of x2Scale must be FLOAT8_E8M0");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    OP_LOGD("QuantMatmulActivationQuant CheckMxfp4DtypeValid success.");
-    return ACLNN_SUCCESS;
-}
-
-static aclnnStatus CheckDtype(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
-{
-    auto x1Dtype = params.x1->GetDataType();
-    auto x2Dtype = params.x2->GetDataType();
-    auto x1ScaleDtype = params.x1Scale->GetDataType();
-    auto x2ScaleDtype = params.x2Scale->GetDataType();
-    auto yDtype = params.y->GetDataType();
-    auto yScaleDtype = params.yScale->GetDataType();
-    if (IsMxFp8Input(params.x1, params.x2, params.y, params.yScale)) {
-        CHECK_COND(IsMxQuantDim(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "Check IsMxQuantDim failed.");
-        if (params.bias != nullptr && params.bias->GetDataType() != op::DataType::DT_FLOAT) {
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "bias",
-                                                  op::ToString(params.bias->GetDataType()).GetString(),
-                                                  "the dtype of bias must be FLOAT");
-            return ACLNN_ERR_PARAM_INVALID;
-        }
-        return CheckMxfp8DtypeValid(params);
-    } else if (IsMxFp4Input(params.x1, params.x2, params.y, params.yScale)) {
-        CHECK_COND(IsMxQuantDim(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "Check IsMxQuantDim failed.");
-        if (params.bias != nullptr && params.bias->GetDataType() != op::DataType::DT_FLOAT) {
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON("aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "bias",
-                                                  op::ToString(params.bias->GetDataType()).GetString(),
-                                                  "the dtype of bias must be FLOAT");
-            return ACLNN_ERR_PARAM_INVALID;
-        }
-        return CheckMxfp4DtypeValid(params);
-    } else {
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-            "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1, x2, x1Scale, x2Scale, y, yScale",
-            FormatString("%s, %s, %s, %s", op::ToString(x1Dtype).GetString(), op::ToString(x2Dtype).GetString(),
-                         op::ToString(x1ScaleDtype).GetString(), op::ToString(x2ScaleDtype).GetString())
-                .c_str(),
-            FormatString("when the dtypes of x1 and x2 are %s and %s, and the dtypes of x1Scale and x2Scale are %s "
-                         "and %s, this dtype combination can not be supported",
-                         op::ToString(x1Dtype).GetString(), op::ToString(x2Dtype).GetString(),
-                         op::ToString(x1ScaleDtype).GetString(), op::ToString(x2ScaleDtype).GetString())
-                .c_str());
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-}
-
-static aclnnStatus CheckOptioanlAlg(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
-{
-    CHECK_RET(params.activationType != nullptr, ACLNN_ERR_PARAM_NULLPTR);
-    const std::string activationType(params.activationType);
-    if (activationType != "gelu_tanh" && activationType != "gelu_erf") {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize",
-                                              "activationType", activationType,
-                                              "The activationType must be gelu_tanh or gelu_erf");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    CHECK_RET(params.quantMode != nullptr, ACLNN_ERR_PARAM_NULLPTR);
-    const std::string quantMode(params.quantMode);
-    if (quantMode != "mx") {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "quantMode",
-                                              quantMode, "The quantMode must be mx");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    CHECK_RET(params.roundMode != nullptr, ACLNN_ERR_PARAM_NULLPTR);
-    std::string roundMode(params.roundMode);
-    if (roundMode != "rint" && roundMode != "floor" && roundMode != "round") {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "roundMode",
-                                              roundMode,
-                                              "roundMode optional values are rint/floor/round, it's enabled when "
-                                              "dynamic mx quant, fp8 only support rint, fp4 support all");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    if (params.scaleAlg != 0 && params.scaleAlg != 1) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "scaleAlg",
-                                              std::to_string(params.scaleAlg), "The scaleAlg optional values are 0/1");
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    if (CheckType(params.y->GetDataType(), Y_DTYPE_SUPPORT_LIST) && roundMode != "rint") {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "roundMode",
-                                              roundMode,
-                                              FormatString("roundMode must be rint when the dtype of y in %s",
-                                                           op::ToString(Y_DTYPE_SUPPORT_LIST).GetString())
-                                                  .c_str());
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    if (!CheckType(params.y->GetDataType(), Y_DTYPE_SUPPORT_LIST) && params.scaleAlg == 1) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON("aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "scaleAlg",
-                                              std::to_string(params.scaleAlg),
-                                              FormatString("scaleAlg can't be 1 when the dtype of y not in %s",
-                                                           op::ToString(Y_DTYPE_SUPPORT_LIST).GetString())
-                                                  .c_str());
-        return ACLNN_ERR_PARAM_INVALID;
-    }
-    return ACLNN_SUCCESS;
-}
-
-static MatmulShapeInfo GetMatmulShapeInfo(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
-{
-    int64_t x1DimNum = params.x1->GetViewShape().GetDimNum();
-    int64_t x2DimNum = params.x2->GetViewShape().GetDimNum();
-    return {
-        params.transposeX1 ?
-            params.x1->GetViewShape().GetDim(x1DimNum - 1) :
-            params.x1->GetViewShape().GetDim(x1DimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM),
-        params.transposeX1 ?
-            params.x1->GetViewShape().GetDim(x1DimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM) :
-            params.x1->GetViewShape().GetDim(x1DimNum - 1),
-        params.transposeX2 ?
-            params.x2->GetViewShape().GetDim(x2DimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM) :
-            params.x2->GetViewShape().GetDim(x2DimNum - 1),
-    };
-}
-
 static aclnnStatus CheckInputOutDims(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
 {
     auto x1DimNum = params.x1->GetViewShape().GetDimNum();
@@ -401,6 +146,33 @@ static aclnnStatus CheckShape(const QBMMActivationQuant::QuantMatmulActivationQu
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "CheckMKN failed.");
         return ACLNN_ERR_PARAM_INVALID;
     }
+    if (IsMxFp4Input(params.x1, params.x2, params.y, params.yScale)) {
+        if (params.transposeX1) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(API_NAME, "transposeX1", "true",
+                "when the format of x2 is FRACTAL_NZ and the dtypes of x1, x2 and y are FP4, x1 can not be transposed");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        if (shapeInfo.kDim <= 2) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(API_NAME, "K",
+                std::to_string(shapeInfo.kDim).c_str(),
+                "when the dtypes of x1, x2 and y are FP4, the K dimension must be greater than 2");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        int64_t x1InnerAxis = params.transposeX1 ? shapeInfo.mDim : shapeInfo.kDim;
+        if (x1InnerAxis % 2 != 0) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(API_NAME, params.transposeX1 ? "x1 M" : "x1 K",
+                std::to_string(x1InnerAxis).c_str(),
+                "when the dtypes of x1, x2 and y are FP4, the inner axis of x1 must be even");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+        int64_t x2InnerAxis = params.transposeX2 ? shapeInfo.kDim : shapeInfo.nDim;
+        if (x2InnerAxis % 2 != 0) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(API_NAME, params.transposeX2 ? "x2 K" : "x2 N",
+                std::to_string(x2InnerAxis).c_str(),
+                "when the dtypes of x1, x2 and y are FP4, the inner axis of x2 must be even");
+            return ACLNN_ERR_PARAM_INVALID;
+        }
+    }
     CHECK_COND(CheckMxScaleLastDim(params, API_NAME) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID, "CheckMxScaleLastDim failed.");
 
     if (params.bias != nullptr) {
@@ -439,7 +211,11 @@ static aclnnStatus CheckShape(const QBMMActivationQuant::QuantMatmulActivationQu
         }
     }
 
-    return CheckExpectedShapes(params, shapeInfo, API_NAME);
+    CHECK_COND(CheckExpectedShapes(params, shapeInfo, API_NAME) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID,
+               "CheckExpectedShapes failed.");
+    CHECK_COND(CheckOutputShape(params, shapeInfo, API_NAME) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID,
+               "CheckOutputShape failed.");
+    return ACLNN_SUCCESS;
 }
 
 static aclnnStatus CheckParams(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
@@ -571,17 +347,20 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
     // 空tensor 处理
     if (params.x1->IsEmpty() || params.x2->IsEmpty() || (params.x1Scale != nullptr && params.x1Scale->IsEmpty()) ||
         (params.x2Scale != nullptr && params.x2Scale->IsEmpty()) ||
-        (params.bias != nullptr && params.bias->IsEmpty())) {
+        (params.bias != nullptr && params.bias->IsEmpty()) ||
+        params.y->IsEmpty() || params.yScale->IsEmpty()) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-            API_NAME, "x1, x2, x1Scale, x2Scale, bias",
+            API_NAME, "x1, x2, x1Scale, x2Scale, bias, y, yScale",
             Ops::NN::FormatString(
-                "%s, %s, %s, %s, %s", op::ToString(x1->GetViewShape()).GetString(),
+                "%s, %s, %s, %s, %s, %s, %s", op::ToString(x1->GetViewShape()).GetString(),
                 op::ToString(x2->GetViewShape()).GetString(),
                 params.x1Scale != nullptr ? op::ToString(params.x1Scale->GetViewShape()).GetString() : "null",
                 op::ToString(x2Scale->GetViewShape()).GetString(),
-                params.bias != nullptr ? op::ToString(params.bias->GetViewShape()).GetString() : "null")
+                params.bias != nullptr ? op::ToString(params.bias->GetViewShape()).GetString() : "null",
+                op::ToString(params.y->GetViewShape()).GetString(),
+                op::ToString(params.yScale->GetViewShape()).GetString())
                 .c_str(),
-            Ops::NN::FormatString("The shapes of %s cannot be %s", "x1, x2, x1Scale, x2Scale, bias", "empty").c_str());
+            Ops::NN::FormatString("The shapes of %s cannot be %s", "x1, x2, x1Scale, x2Scale, bias, y, yScale", "empty").c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
 
