@@ -9,9 +9,9 @@
  */
 
 /*!
- * \file wqbmm_cmct_kernel.h
- * \brief wqbmmv2 自研 cmct 风格组件的 kernel 层：GlobalTensor 初始化、实例化 scheduler + mmad、
- *        tile -> m -> n 循环驱动 mmad。逻辑对标 matmul/common/cmct/kernel/kernel_matmul_without_que.h，
+ * \file kernel_wqbmm_asw_without_que.h
+ * \brief wqbmmv2 ASW 路径的 kernel 层：GlobalTensor 初始化、实例化 scheduler + mmad、
+ *        tile -> m -> n 循环驱动 mmad。逻辑对标 kernel/kernel_matmul_without_que.h，
  *        砍掉 host 侧校验与 splitK / NZ / 全载分支（ASW 仅 ND 非全载）。
  */
 #pragma once
@@ -23,13 +23,15 @@
 #include "kernel_operator.h"
 #endif
 
-#include "wqbmm_cmct_utils.h"
-#include "wqbmm_cmct_coord.h"
-#include "wqbmm_cmct_policy.h"
-#include "wqbmm_cmct_block_scheduler.h"
-#include "wqbmm_cmct_block_mmad_builder.h"
+#include "cmct/utils/common_utils.h"
+#include "cmct/utils/tuple_utils.h"
+#include "cmct/utils/device_utils.h"
+#include "cmct/utils/coord_utils.h"
+#include "cmct/policy/dispatch_policy.h"
+#include "cmct/block/block_scheduler_wqbmm_asw.h"
+#include "cmct/block/block_mmad_wqbmm_asw_builder.h"
 
-namespace WeightQuantBatchMatmulV2::Arch35::WqbmmCmct {
+namespace Cmct::Gemm::Kernel {
 
 template <class ProblemShape_, class BlockMmadBuilder_, class BlockScheduler_>
 class WqbmmKernelMatmul {
@@ -40,14 +42,12 @@ public:
 
     static constexpr bool transA = BlockMmadBuilder::transA;
     static constexpr bool transB = BlockMmadBuilder::transB;
-    // 经 Selector 两段式挂钩解析调度器本体
-    using BlockSchedulerOp =
-        typename WqbmmBlockSchedulerSelector<ProblemShape, typename BlockMmadBuilder::L1TileShape,
-                                             typename BlockMmadBuilder::L0TileShape, BlockScheduler, transA,
-                                             transB>::SchedulerOp;
+    // 经公共 Selector 两段式挂钩解析调度器本体
+    using BlockSchedulerOp = typename Block::BlockSchedulerSelector<
+        ProblemShape, typename BlockMmadBuilder::L1TileShape, typename BlockMmadBuilder::L0TileShape, BlockScheduler,
+        transA, transB>::SchedulerOp;
     using BlockMmadOp = typename BlockMmadBuilder::BlockMmadOp;
     using BlockMmadParams = typename BlockMmadBuilder::Params;
-    using BlockSchedulerParams = typename BlockSchedulerOp::Params;
     using AType = typename BlockMmadBuilder::AType;
     using BType = typename BlockMmadBuilder::BType;
     using CType = typename BlockMmadBuilder::CType;
@@ -57,13 +57,16 @@ public:
     using TupleL1L0Shape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t, int64_t, int64_t>;
     using BlockCoord = AscendC::Coord<int64_t, int64_t, int64_t, int64_t>;
 
+    // TilingData 由调用方（算子入口）指定，scheduler 经模板 Params 以 duck typing 读取字段
+    template <class TilingData>
     struct Params {
         ProblemShape problemShape;
         BlockMmadParams mmadParams;
-        BlockSchedulerParams schParams;
+        typename BlockSchedulerOp::template Params<TilingData> schParams;
     };
 
-    __aicore__ inline void operator()(const Params& params)
+    template <class TilingData>
+    __aicore__ inline void operator()(const Params<TilingData>& params)
     {
         if ASCEND_IS_AIV {
             return;
@@ -83,7 +86,7 @@ public:
 
         BlockMmadOp blockMmadOp;
         BlockSchedulerOp bs(params.problemShape, curBlockIdx, blockNum, params.schParams);
-        SetL2CacheHint<AType, BType>(bs.l2CacheDisable_, aGlobal_, bGlobal_);
+        SetL2CacheHint(bs.GetAL2CacheDisable(), bs.GetBL2CacheDisable(), aGlobal_, bGlobal_);
         int64_t tileNum = bs.GetTileNum();
         TupleShape tileL1 = bs.GetTileL1Shape();
         TupleShape tileL0 = bs.GetTileL0Shape();
@@ -93,8 +96,7 @@ public:
         }
 
         AscendC::SetMMLayoutTransform(true);
-        blockMmadOp.Init(problemShape_, tileL1, tileL0, isBias_, bs.GetL1BuferNum(), bs.GetL0cDB(),
-                         bs.GetShiftValue());
+        blockMmadOp.Init(problemShape_, tileL1, tileL0, isBias_, bs.GetL1BuferNum(), bs.GetL0cDB(), bs.GetShiftValue());
         if constexpr (BlockMmadOp::antiQuantMode == WqbmmAntiQuantMode::PER_TENSOR) {
             blockMmadOp.CacheQuantScalar(LoadQuantScalarFromGm(params.mmadParams.scaleGM));
         }
@@ -112,7 +114,9 @@ public:
                         return;
                     }
                     BlockCoord blockCoord = bs.GetBlockCoord(tileIdx);
-                    auto blockOffset = GetOffsetNd(blockCoord, problemShape_, transA, transB, isBias_);
+                    // {0, 1, 1} = sliceM 0 / srcNdStride 1 / innerBatch 1，本路径不存在非连续 ND 与 splitK
+                    auto blockOffset = GetOffsetForNDLayout(blockCoord, problemShape_, transA, transB, isBias_,
+                                                            {0, 1, 1}, blockShape, false);
                     int64_t offsetA = Get<0>(blockOffset);
                     int64_t offsetB = Get<1>(blockOffset);
                     int64_t offsetC = Get<2>(blockOffset);
@@ -137,4 +141,4 @@ private:
     bool isBias_ = false;
 };
 
-} // namespace WeightQuantBatchMatmulV2::Arch35::WqbmmCmct
+} // namespace Cmct::Gemm::Kernel

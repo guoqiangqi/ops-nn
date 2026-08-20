@@ -9,13 +9,13 @@
  */
 
 /*!
- * \file wqbmm_cmct_block_mmad.h
- * \brief wqbmmv2 自研 pingpong without que 的 block mmad，原生内建 antiquant：
+ * \file block_mmad_a16w8_fixpipe_antiquant.h
+ * \brief wqbmmv2 ASW 路径的 pingpong without que block mmad，原生内建 antiquant：
  *        - A=fp16 x W=int8 混合 Mmad，int32 累加，Fixpipe 随路反量化出 fp16/bf16/int8；
  *        - per-channel：scale(uint64 向量) GM->L1 双缓冲、随 tile nOffset 滚动，Fixpipe VDEQF16 向量模式；
  *        - per-tensor：Init 时从 GM 读 8 字节标量缓存，Fixpipe 传 deqScalar；
  *        - bias：L1 双缓冲加载，Fixpipe 前经 L1->BT(C2) 随 Mmad 加载；
- *        - 组织结构（pingpong、事件管理）对标 matmul/common/cmct/block/block_mmad_pingpong_without_que.h；
+ *        - 组织结构（pingpong、事件管理）对标 block/block_mmad_pingpong_without_que.h；
  *          指令序列/对齐规则/fixpipe 参数以本路径已验证的手写指令版 custom mmad 实践为准。
  *        砍掉 splitK、fp32 路径、DoubleCopyOut UB 路径与 RELU/ADD/MUL/GELU 融合分支。
  *        L1 静态布局（字节）：A x l1BufNum | B x l1BufNum | scale x 2(仅 per-channel) | bias x 2(若有)。
@@ -27,10 +27,13 @@
 #else
 #include "kernel_operator.h"
 #endif
-#include "wqbmm_cmct_utils.h"
-#include "wqbmm_cmct_policy.h"
+#include "cmct/utils/arch.h"
+#include "cmct/utils/common_utils.h"
+#include "cmct/utils/quant_batch_matmul_constant.h"
+#include "cmct/utils/tuple_utils.h"
+#include "cmct/policy/dispatch_policy.h"
 
-namespace WeightQuantBatchMatmulV2::Arch35::WqbmmCmct {
+namespace Cmct::Gemm::Block {
 
 template <class DispatchPolicy_, class L1TileShape_, class L0TileShape_, class AType_, class BType_, class CType_,
           class BiasType_>
@@ -55,17 +58,17 @@ public:
     using TupleL1L0Shape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t, int64_t, int64_t>;
 
     // L0/L0C 双缓冲容量（元素数）
-    constexpr static uint64_t HALF_L0A_ELEMS = WQBMM_L0A_SIZE / WQBMM_DOUBLE_BUFFER / sizeof(A_T);
-    constexpr static uint64_t HALF_L0B_ELEMS = WQBMM_L0B_SIZE / WQBMM_DOUBLE_BUFFER / sizeof(B_T);
-    constexpr static uint64_t HALF_L0C_ELEMS = AscendC::TOTAL_L0C_SIZE / WQBMM_DOUBLE_BUFFER / sizeof(L0cType);
+    constexpr static uint64_t HALF_L0A_ELEMS = L0A_SIZE / DOUBLE_BUFFER_COUNT / sizeof(A_T);
+    constexpr static uint64_t HALF_L0B_ELEMS = L0B_SIZE / DOUBLE_BUFFER_COUNT / sizeof(B_T);
+    constexpr static uint64_t HALF_L0C_ELEMS = AscendC::TOTAL_L0C_SIZE / DOUBLE_BUFFER_COUNT / sizeof(L0cType);
     constexpr static int32_t C0_SIZE_A = AscendC::AuxGetC0Size<A_T>();
     constexpr static int32_t C0_SIZE_W = AscendC::AuxGetC0Size<B_T>();
     constexpr static int32_t C0_SIZE_BIAS = AscendC::AuxGetC0Size<Bias_T>();
     // 硬事件 flag id
-    constexpr static uint16_t L1_BUF_FLAG_BASE = 0;   // MTE1_MTE2 / MTE2_MTE1: 0~3 为 A/B L1 buffer
-    constexpr static uint16_t BIAS_L1_FLAG_BASE = 4;  // MTE1_MTE2: 4/5 为 bias L1 双缓冲
-    constexpr static uint16_t L0_M_MTE1_FLAG = 6;     // M_MTE1: 6/7 为 L0 双缓冲
-    constexpr static uint16_t L0_MTE1_M_FLAG = 6;     // MTE1_M: 6/7 为 L0 双缓冲
+    constexpr static uint16_t L1_BUF_FLAG_BASE = 0;    // MTE1_MTE2 / MTE2_MTE1: 0~3 为 A/B L1 buffer
+    constexpr static uint16_t BIAS_L1_FLAG_BASE = 4;   // MTE1_MTE2: 4/5 为 bias L1 双缓冲
+    constexpr static uint16_t L0_M_MTE1_FLAG = 6;      // M_MTE1: 6/7 为 L0 双缓冲
+    constexpr static uint16_t L0_MTE1_M_FLAG = 6;      // MTE1_M: 6/7 为 L0 双缓冲
     constexpr static uint16_t SCALE_FIX_MTE2_FLAG = 0; // FIX_MTE2 / MTE2_FIX: 0/1 为 scale L1 双缓冲
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
     constexpr static uint8_t FIX_SHIFT_VAL_LEN_A16W16 = 58;
@@ -135,7 +138,7 @@ public:
         scaleL1BufBytes_ = perChannelScale ? nL1_ * sizeof(uint64_t) : 0;
         scaleL1Base_ = bL1Base_ + bL1Bytes_ * l1BufNum_;
         biasL1BufBytes_ = isBias_ ? nL1_ * sizeof(Bias_T) : 0;
-        biasL1Base_ = scaleL1Base_ + scaleL1BufBytes_ * WQBMM_DOUBLE_BUFFER;
+        biasL1Base_ = scaleL1Base_ + scaleL1BufBytes_ * DOUBLE_BUFFER_COUNT;
     }
 
     __aicore__ inline void CacheQuantScalar(uint64_t quantScalar) { quantScalar_ = quantScalar; }
@@ -177,7 +180,7 @@ public:
         uint64_t curKL1Iter = kL1Iter_;
         // 若 stepK>=2，首个 tile 前两轮将搬运量减半，提前启动 mmad
         bool isFirstLoopKL1Half = false;
-        if (isFirstTile && kL1 / baseK_ >= WQBMM_DOUBLE_BUFFER) {
+        if (isFirstTile && kL1 / baseK_ >= DOUBLE_BUFFER_COUNT) {
             isFirstLoopKL1Half = true;
             curKL1Iter++;
         }
@@ -186,7 +189,7 @@ public:
             uint64_t curKL1 = (iter0 + 1 == curKL1Iter) ? (k_ - kL1OffsetLength) : kL1;
             if (isFirstLoopKL1Half) {
                 if (iter0 == 0) {
-                    curKL1 = CeilAlign(kL1 / WQBMM_DOUBLE_BUFFER, WQBMM_BLOCK_CUBE);
+                    curKL1 = CeilAlign(kL1 / DOUBLE_BUFFER_COUNT, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
                 } else if (iter0 == 1) {
                     curKL1 = kL1 - kL1OffsetLength;
                 }
@@ -214,7 +217,7 @@ public:
                 CopyInA2(l0aLocal_[l0Parity * HALF_L0A_ELEMS], aL1ByteOffset, kL1Offset, curML1, curKL1, curML0, curK0);
                 bool needBias = isBias_ && iter0 == 0 && iter1 == 0;
                 if (needBias) {
-                    CopyBiasBt(biasBufId, Align(mmadParams.n, WQBMM_BLOCK_CUBE));
+                    CopyBiasBt(biasBufId, Align(mmadParams.n, static_cast<uint64_t>(AscendC::BLOCK_CUBE)));
                     // bias 在 L1 上的空间随 MTE1 读完成即可释放
                     AscendC::SetFlag<AscendC::HardEvent::MTE1_MTE2>(BIAS_L1_FLAG_BASE + biasBufId);
                 }
@@ -265,7 +268,7 @@ private:
         nd2nzParams.dValue = dDim;
         nd2nzParams.srcNdMatrixStride = 1;
         nd2nzParams.srcDValue = transA ? m_ : k_;
-        nd2nzParams.dstNzC0Stride = Align(nDim, WQBMM_BLOCK_CUBE);
+        nd2nzParams.dstNzC0Stride = Align(nDim, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
         nd2nzParams.dstNzNStride = 1;
         nd2nzParams.dstNzMatrixStride = 1;
         AscendC::DataCopy(aL1Local_[aL1ByteOffset / sizeof(A_T)], aGlobal, nd2nzParams);
@@ -282,7 +285,7 @@ private:
         nd2nzParams.dValue = dDim;
         nd2nzParams.srcNdMatrixStride = 1;
         nd2nzParams.srcDValue = transB ? k_ : n_;
-        nd2nzParams.dstNzC0Stride = Align(nDim, WQBMM_BLOCK_CUBE);
+        nd2nzParams.dstNzC0Stride = Align(nDim, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
         nd2nzParams.dstNzNStride = 1;
         nd2nzParams.dstNzMatrixStride = 1;
         AscendC::DataCopy(bL1Local_[bL1ByteOffset / sizeof(B_T)], bGlobal, nd2nzParams);
@@ -315,24 +318,24 @@ private:
                                     uint64_t kL1Offset, uint64_t curML1, uint64_t curKL1, uint64_t curML0,
                                     uint64_t curK0)
     {
-        uint64_t mL1Align = Align(curML1, WQBMM_BLOCK_CUBE);
+        uint64_t mL1Align = Align(curML1, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
         AscendC::LoadData2DParamsV2 loadDataParams;
         loadDataParams.mStartPosition = 0;
         loadDataParams.kStartPosition = 0;
         uint64_t aL1Offset = aL1ByteOffset / sizeof(A_T);
         if constexpr (!transA) {
             // (M, K)
-            loadDataParams.mStep = CeilDiv(curML0, WQBMM_BLOCK_CUBE);
+            loadDataParams.mStep = CeilDiv(curML0, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
             loadDataParams.kStep = CeilDiv(curK0, static_cast<uint64_t>(C0_SIZE_A));
-            loadDataParams.srcStride = CeilDiv(curML1, WQBMM_BLOCK_CUBE);
+            loadDataParams.srcStride = CeilDiv(curML1, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
             loadDataParams.dstStride = loadDataParams.mStep;
             loadDataParams.ifTranspose = false;
             aL1Offset += kL1Offset * mL1Align;
         } else {
             // (K, M)
-            loadDataParams.mStep = CeilDiv(curK0, WQBMM_BLOCK_CUBE);
+            loadDataParams.mStep = CeilDiv(curK0, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
             loadDataParams.kStep = CeilDiv(curML0, static_cast<uint64_t>(C0_SIZE_A));
-            loadDataParams.srcStride = CeilDiv(curKL1, WQBMM_BLOCK_CUBE);
+            loadDataParams.srcStride = CeilDiv(curKL1, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
             loadDataParams.dstStride = loadDataParams.kStep;
             loadDataParams.ifTranspose = true;
             aL1Offset += kL1Offset * C0_SIZE_A;
@@ -344,16 +347,16 @@ private:
                                     uint64_t kL1Offset, uint64_t curNL1, uint64_t curKL1, uint64_t curNL0,
                                     uint64_t curK0)
     {
-        uint64_t nL1Align = Align(curNL1, WQBMM_BLOCK_CUBE);
+        uint64_t nL1Align = Align(curNL1, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
         AscendC::LoadData2DParamsV2 loadDataParams;
         loadDataParams.mStartPosition = 0;
         loadDataParams.kStartPosition = 0;
         uint64_t bL1Offset = bL1ByteOffset / sizeof(B_T);
         if constexpr (transB) {
             // (N, K)
-            loadDataParams.mStep = CeilDiv(curNL0, WQBMM_BLOCK_CUBE);
+            loadDataParams.mStep = CeilDiv(curNL0, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
             loadDataParams.kStep = CeilDiv(curK0, static_cast<uint64_t>(C0_SIZE_W));
-            loadDataParams.srcStride = CeilDiv(curNL1, WQBMM_BLOCK_CUBE);
+            loadDataParams.srcStride = CeilDiv(curNL1, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
             loadDataParams.dstStride = loadDataParams.mStep;
             loadDataParams.ifTranspose = false;
             bL1Offset += kL1Offset * nL1Align;
@@ -361,19 +364,19 @@ private:
         } else {
             // (K, N)
             loadDataParams.kStep = CeilDiv(curNL0, static_cast<uint64_t>(C0_SIZE_W));
-            loadDataParams.srcStride = CeilDiv(curKL1, WQBMM_BLOCK_CUBE);
-            loadDataParams.dstStride = CeilDiv(curNL0, WQBMM_BLOCK_CUBE);
+            loadDataParams.srcStride = CeilDiv(curKL1, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
+            loadDataParams.dstStride = CeilDiv(curNL0, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
             loadDataParams.ifTranspose = true;
-            uint16_t fullMStep = static_cast<uint16_t>(CeilDiv(curK0, WQBMM_BLOCK_CUBE));
+            uint16_t fullMStep = static_cast<uint16_t>(CeilDiv(curK0, static_cast<uint64_t>(AscendC::BLOCK_CUBE)));
             if constexpr (AscendC::IsSameType<B_T, int8_t>::value || AscendC::IsSameType<B_T, uint8_t>::value) {
                 // int8 转置加载 mStep 最小为 2，按 2 个分型为步长循环加载
                 constexpr uint16_t M_STEP_MIN_VAL_B8 = 2;
-                uint16_t l0BLoop =
-                    CeilDiv(static_cast<uint64_t>(fullMStep), static_cast<uint64_t>(M_STEP_MIN_VAL_B8));
+                uint16_t l0BLoop = CeilDiv(static_cast<uint64_t>(fullMStep), static_cast<uint64_t>(M_STEP_MIN_VAL_B8));
                 loadDataParams.mStep = M_STEP_MIN_VAL_B8;
                 uint64_t dstOffset = 0;
-                uint64_t dstAddrStride = Align(curNL0, WQBMM_BLOCK_CUBE) * WQBMM_BLOCK_BYTE_SIZE;
-                uint16_t oriMstartPos = static_cast<uint16_t>(CeilDiv(kL1Offset, WQBMM_BLOCK_CUBE));
+                uint64_t dstAddrStride = Align(curNL0, static_cast<uint64_t>(AscendC::BLOCK_CUBE)) * BLOCK_BYTE_SIZE;
+                uint16_t oriMstartPos = static_cast<uint16_t>(
+                    CeilDiv(kL1Offset, static_cast<uint64_t>(AscendC::BLOCK_CUBE)));
                 for (uint16_t idx = 0; idx < l0BLoop; ++idx) {
                     loadDataParams.mStartPosition = oriMstartPos + M_STEP_MIN_VAL_B8 * idx;
                     AscendC::LoadData<B_T>(b2Local[dstOffset], bL1Local_[bL1Offset], loadDataParams);
@@ -390,15 +393,14 @@ private:
     __aicore__ inline void CopyBiasBt(uint16_t biasBufId, uint64_t nL0Align)
     {
         // s32 场景要对齐到 2，因此是 align(n / biasC0, 16 / biasC0)
-        uint64_t btAlign = WQBMM_BLOCK_CUBE / C0_SIZE_BIAS;
+        uint64_t btAlign = static_cast<uint64_t>(AscendC::BLOCK_CUBE) / C0_SIZE_BIAS;
         uint16_t burstLen = Align(nL0Align / C0_SIZE_BIAS, btAlign);
         AscendC::DataCopyParams biasParam{1, burstLen, 0, 0};
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
         biasParam.fixShiftVal = FIX_SHIFT_VAL_LEN_A16W16 - shiftValue_;
 #endif
         uint64_t biasL1ByteOffset = biasL1Base_ + biasBufId * biasL1BufBytes_;
-        AscendC::DataCopy(biasBtLocal_[baseN_ * biasBufId], biasL1Local_[biasL1ByteOffset / sizeof(Bias_T)],
-                          biasParam);
+        AscendC::DataCopy(biasBtLocal_[baseN_ * biasBufId], biasL1Local_[biasL1ByteOffset / sizeof(Bias_T)], biasParam);
     }
 
     __aicore__ inline void MmadCompute(AscendC::MmadParams& mmadParams, uint64_t l0cOffset, uint64_t l0Parity,
@@ -425,7 +427,7 @@ private:
         fixpipeParams.nSize = curNL0;
         fixpipeParams.mSize = curML0;
         fixpipeParams.dstStride = n_;
-        fixpipeParams.srcStride = Align(curML0, WQBMM_BLOCK_CUBE);
+        fixpipeParams.srcStride = Align(curML0, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
         if constexpr (perChannelScale) {
             if constexpr (AscendC::IsSameType<C_T, int8_t>::value) {
                 fixpipeParams.quantPre = QuantMode_t::VREQ8;
@@ -498,13 +500,12 @@ private:
     // 静态偏移视图，无 allocator；L1 上 A/B/scale/bias 共用 A1 空间，按字节偏移索引
     AscendC::LocalTensor<A_T> aL1Local_{AscendC::TPosition::A1, 0, AscendC::TOTAL_L1_SIZE / sizeof(A_T)};
     AscendC::LocalTensor<B_T> bL1Local_{AscendC::TPosition::A1, 0, AscendC::TOTAL_L1_SIZE / sizeof(B_T)};
-    AscendC::LocalTensor<uint64_t> scaleL1Local_{AscendC::TPosition::A1, 0,
-                                                 AscendC::TOTAL_L1_SIZE / sizeof(uint64_t)};
+    AscendC::LocalTensor<uint64_t> scaleL1Local_{AscendC::TPosition::A1, 0, AscendC::TOTAL_L1_SIZE / sizeof(uint64_t)};
     AscendC::LocalTensor<Bias_T> biasL1Local_{AscendC::TPosition::A1, 0, AscendC::TOTAL_L1_SIZE / sizeof(Bias_T)};
-    AscendC::LocalTensor<A_T> l0aLocal_{AscendC::TPosition::A2, 0, WQBMM_L0A_SIZE / sizeof(A_T)};
-    AscendC::LocalTensor<B_T> l0bLocal_{AscendC::TPosition::B2, 0, WQBMM_L0B_SIZE / sizeof(B_T)};
+    AscendC::LocalTensor<A_T> l0aLocal_{AscendC::TPosition::A2, 0, L0A_SIZE / sizeof(A_T)};
+    AscendC::LocalTensor<B_T> l0bLocal_{AscendC::TPosition::B2, 0, L0B_SIZE / sizeof(B_T)};
     AscendC::LocalTensor<L0cType> cL0Local_{AscendC::TPosition::CO1, 0, AscendC::TOTAL_L0C_SIZE / sizeof(L0cType)};
-    AscendC::LocalTensor<Bias_T> biasBtLocal_{AscendC::TPosition::C2, 0, WQBMM_BT_SIZE / sizeof(Bias_T)};
+    AscendC::LocalTensor<Bias_T> biasBtLocal_{AscendC::TPosition::C2, 0, QuantBatchMatmul::BT_SIZE / sizeof(Bias_T)};
 };
 
-} // namespace WeightQuantBatchMatmulV2::Arch35::WqbmmCmct
+} // namespace Cmct::Gemm::Block

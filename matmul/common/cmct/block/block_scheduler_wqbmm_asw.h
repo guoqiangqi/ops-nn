@@ -9,12 +9,13 @@
  */
 
 /*!
- * \file wqbmm_cmct_block_scheduler.h
- * \brief wqbmmv2 自研 ASWT 滑窗调度器：mTileNum/nTileNum、尾块拆分、4 行窗口 S 形扫描、
+ * \file block_scheduler_wqbmm_asw.h
+ * \brief wqbmmv2 ASW 滑窗调度器：mTileNum/nTileNum、尾块拆分、4 行窗口 S 形扫描、
  *        tile 按"先 MN 后 batch"线性展开（batchIdx = tileIdx / tileNum）。
  *        逻辑对标 matmul/mat_mul_v3/op_kernel/arch35/block_scheduler_aswt.h，
- *        tiling 字段适配 wqbmmv2_tiling::WqbmmV2AswBasicTilingData，
  *        砍掉 fp32 splitK、非连续 ND（sliceM/srcNdStride/innerBatch）等本路径不需要的分支。
+ *        tiling 数据经模板 Params 以 duck typing 方式传入（字段名需与
+ *        wqbmmv2_tiling::WqbmmV2AswBasicTilingData 一致），本头不依赖具体算子头文件。
  */
 #pragma once
 
@@ -23,11 +24,11 @@
 #else
 #include "kernel_operator.h"
 #endif
-#include "../weight_quant_batch_matmul_v2_arch35_tiling_data.h"
-#include "wqbmm_cmct_utils.h"
-#include "wqbmm_cmct_policy.h"
+#include "cmct/block/block_scheduler_policy.h"
+#include "cmct/block/block_scheduler_utils.h"
+#include "cmct/utils/common_utils.h"
 
-namespace WeightQuantBatchMatmulV2::Arch35::WqbmmCmct {
+namespace Cmct::Gemm::Block {
 
 template <class ProblemShape_, class L1TileShape_, class L0TileShape_>
 class WqbmmBlockSchedulerAswt {
@@ -64,7 +65,8 @@ public:
     uint8_t l1BufNum_{0};
     uint8_t l0cDB_{1};
     uint8_t ubDB_{1};
-    wqbmmv2_tiling::L2CacheMode l2CacheDisable_{wqbmmv2_tiling::L2CacheMode::L2_CACHE_DEFAULT};
+    bool aL2CacheDisable_{false};
+    bool bL2CacheDisable_{false};
     int64_t mL1NormCnt_{0};
     int64_t mL1TailSplitCnt_{1};
     int64_t mL1TailMain_{0};
@@ -74,53 +76,59 @@ public:
     int64_t nL1TailMain_{0};
     int64_t nL1TailLast_{0};
 
-    static constexpr uint64_t WINDOW_LEN = 4UL;
     using BlockShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>;
     using BlockL1L0Shape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t, int64_t, int64_t>;
     using BlockCoord = AscendC::Coord<int64_t, int64_t, int64_t, int64_t>;
     using ProblemShape = ProblemShape_;
 
+    // tiling 数据指针 + L2 cache 关闭标记（枚举到 bool 的映射由调用方完成，保持本头与算子解耦）
+    template <class TilingData>
     struct Params {
-        const wqbmmv2_tiling::WqbmmV2AswBasicTilingData* tilingData;
+        const TilingData* tilingData = nullptr;
+        bool aL2CacheDisable{false};
+        bool bL2CacheDisable{false};
     };
 
 public:
+    template <class TilingData>
     __aicore__ inline WqbmmBlockSchedulerAswt(const ProblemShape& shape, int64_t blockIdx, int64_t blockNum,
-                                              const Params& params)
+                                              const Params<TilingData>& params)
         : blockIdx_(blockIdx), blockNum_(blockNum)
     {
+        const TilingData* tilingData = params.tilingData;
+        aL2CacheDisable_ = params.aL2CacheDisable;
+        bL2CacheDisable_ = params.bL2CacheDisable;
         k_ = shape.k;
         batch_ = Max(shape.b, 1L);
-        mL1_ = params.tilingData->mL1;
-        nL1_ = params.tilingData->nL1;
-        kL1_ = params.tilingData->kL1;
-        baseM_ = params.tilingData->baseM;
-        baseN_ = params.tilingData->baseN;
-        baseK_ = params.tilingData->baseK;
-        mmadParam_ = params.tilingData->mmadParam; // 5102 场景为 shiftValue
-        l1BufNum_ = params.tilingData->l1BufferNum;
-        l0cDB_ = params.tilingData->l0cDB;
-        ubDB_ = params.tilingData->ubDB;
-        mTileNum_ = CeilDiv(shape.m, params.tilingData->mL1);
-        nTileNum_ = CeilDiv(shape.n, params.tilingData->nL1);
+        mL1_ = tilingData->mL1;
+        nL1_ = tilingData->nL1;
+        kL1_ = tilingData->kL1;
+        baseM_ = tilingData->baseM;
+        baseN_ = tilingData->baseN;
+        baseK_ = tilingData->baseK;
+        mmadParam_ = tilingData->mmadParam; // 5102 场景为 shiftValue
+        l1BufNum_ = tilingData->l1BufferNum;
+        l0cDB_ = tilingData->l0cDB;
+        ubDB_ = tilingData->ubDB;
+        mTileNum_ = CeilDiv(shape.m, mL1_);
+        nTileNum_ = CeilDiv(shape.n, nL1_);
         perCoreBlockNum_ = CeilDiv(mTileNum_ * nTileNum_ * batch_, blockNum_);
         tileNum_ = mTileNum_ * nTileNum_;
         int64_t tailTileNum = tileNum_ % blockNum_;
-        mL1TailSplitCnt_ = params.tilingData->mBaseTailSplitCnt;
-        nL1TailSplitCnt_ = params.tilingData->nBaseTailSplitCnt;
+        mL1TailSplitCnt_ = tilingData->mBaseTailSplitCnt;
+        nL1TailSplitCnt_ = tilingData->nBaseTailSplitCnt;
         mL1NormCnt_ = mTileNum_ - mL1TailSplitCnt_;
         nL1NormCnt_ = nTileNum_ - nL1TailSplitCnt_;
-        tailL1M_ = shape.m - mL1NormCnt_ * params.tilingData->mL1;
-        tailL1N_ = shape.n - nL1NormCnt_ * params.tilingData->nL1;
-        mL1TailMain_ = mL1TailSplitCnt_ == 1 ? tailL1M_ : params.tilingData->mTailMain;
+        tailL1M_ = shape.m - mL1NormCnt_ * mL1_;
+        tailL1N_ = shape.n - nL1NormCnt_ * nL1_;
+        mL1TailMain_ = mL1TailSplitCnt_ == 1 ? tailL1M_ : tilingData->mTailMain;
         mL1TailLast_ = tailL1M_ - (mL1TailSplitCnt_ - 1) * mL1TailMain_;
-        nL1TailMain_ = nL1TailSplitCnt_ == 1 ? tailL1N_ : params.tilingData->nTailMain;
+        nL1TailMain_ = nL1TailSplitCnt_ == 1 ? tailL1N_ : tilingData->nTailMain;
         nL1TailLast_ = tailL1N_ - (nL1TailSplitCnt_ - 1) * nL1TailMain_;
-        l2CacheDisable_ = params.tilingData->l2CacheDisable;
         blkK_ = k_;
         if (batch_ == 1) {
-            mTailCnt_ = params.tilingData->mTailCnt;
-            nTailCnt_ = params.tilingData->nTailCnt;
+            mTailCnt_ = tilingData->mTailCnt;
+            nTailCnt_ = tilingData->nTailCnt;
             int64_t mTailSplit = CeilDiv(mL1TailLast_, mTailCnt_);
             int64_t nTailSplit = CeilDiv(nL1TailLast_, nTailCnt_);
             mTailCnt_ = CeilDiv(mL1TailLast_, mTailSplit);
@@ -141,17 +149,9 @@ public:
 
     __aicore__ inline bool GetL0cDB() { return l0cDB_ > 1; }
 
-    __aicore__ inline bool GetAL2CacheDisable()
-    {
-        return (l2CacheDisable_ == wqbmmv2_tiling::L2CacheMode::ALL_L2_CACHE_DISABLE ||
-                l2CacheDisable_ == wqbmmv2_tiling::L2CacheMode::A_L2_CACHE_DISABLE);
-    }
+    __aicore__ inline bool GetAL2CacheDisable() { return aL2CacheDisable_; }
 
-    __aicore__ inline bool GetBL2CacheDisable()
-    {
-        return (l2CacheDisable_ == wqbmmv2_tiling::L2CacheMode::ALL_L2_CACHE_DISABLE ||
-                l2CacheDisable_ == wqbmmv2_tiling::L2CacheMode::B_L2_CACHE_DISABLE);
-    }
+    __aicore__ inline bool GetBL2CacheDisable() { return bL2CacheDisable_; }
 
     __aicore__ inline AscendC::Shape<int64_t, int64_t, int64_t, int64_t> GetTileL1Shape()
     {
@@ -256,10 +256,10 @@ private:
     }
 };
 
-// Selector 偏特化：WqbmmAswtScheduler 标签 -> ASWT 调度器本体
+// Selector 偏特化：WqbmmAswtScheduler 标签 -> wqbmmv2 ASW 调度器本体
 template <class ProblemShape_, class L1TileShape_, class L0TileShape_, bool TransA_, bool TransB_>
-struct WqbmmBlockSchedulerSelector<ProblemShape_, L1TileShape_, L0TileShape_, WqbmmAswtScheduler, TransA_, TransB_> {
+struct BlockSchedulerSelector<ProblemShape_, L1TileShape_, L0TileShape_, WqbmmAswtScheduler, TransA_, TransB_> {
     using SchedulerOp = WqbmmBlockSchedulerAswt<ProblemShape_, L1TileShape_, L0TileShape_>;
 };
 
-} // namespace WeightQuantBatchMatmulV2::Arch35::WqbmmCmct
+} // namespace Cmct::Gemm::Block
