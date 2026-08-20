@@ -10,7 +10,7 @@
 
 /*!
  * \file fused_conv2d_def.cpp
- * \brief operator registration for the fused conv1+conv2 operator
+ * \brief operator registration for the fused conv1+conv2 operator -- INT8 / MC62 (5102)
  *
  * Every tensor is declared ND and the kernel reads the raw buffer. That is
  * deliberate: the kernel's img2col wants the feature map already in NC1HWC0
@@ -19,13 +19,29 @@
  * requires. ND says "these are the bytes, do not touch them", and the expected
  * layouts are documented per input below.
  *
- * Layouts, for a caller:
- *   x        [C1*Hi*Wi, C0] fp16  -- NC1HWC0 flattened, C1 = Cin/16
- *   filter1  [Cout, K]      fp16  -- K = C1*kh*kw*C0, K-major (c1, kh, kw, c0)
- *   bias1    [Cout]         fp32
- *   filter2  [Cout, K]      fp16  -- same K-order as filter1
- *   bias2    [Cout]         fp32
- *   y        [Ho*Wo, Cout]  fp32  -- M-major, i.e. NHWC with N = 1
+ * THE ABI IS PINNED -- op_kernel/fused_conv2d.cpp and the kernel UT must agree
+ * with this list, in this order:
+ *   x        [C1*Hi*Wi, C0] int8    NC1HWC0 flattened, C1 = Cin/32, C0 = 32
+ *   filter1  [Cout, K]      int8    K = C1*kh*kw*C0, K-major (c1, kh, kw, c0)
+ *   bias1    [Cout]         int32
+ *   scale1   [Cout]         uint64  conv1 -> mid requant table, VREQ8 encoding
+ *   filter2  [Cout, K]      int8    same K-order as filter1
+ *   bias2    [Cout]         int32
+ *   scale2   [Cout]         uint64  conv2 -> y requant table
+ *   y        [Ho*Wo, Cout]  int8    M-major, i.e. NHWC with N = 1
+ *
+ * WHY INT8. The 5102 (MC62CM12AA) cube has no floating-point accumulator:
+ * mad() on dav-510r2 exists only with an int32 L0C destination. The pipeline is
+ * therefore int8 in / int32 accumulate / requantised int8 out, with the two
+ * requants done by the fixpipe on the way out of L0C.
+ *
+ * WHY THE SCALES ARE INPUTS. They are per-output-channel fixpipe deq-table
+ * entries, already packed into the hardware's uint64 encoding by the caller
+ * (bits [31:13] float19 scale, [45:37] signed offset, [46] signed-saturation
+ * flag). The kernel copies them verbatim into L1 and never computes or
+ * modifies them, so they are data, not attributes. C0 = 32 for int8, so a
+ * caller's fp16-era x or filter blob is NOT reinterpretable -- the C1/C0 split
+ * changed shape, not just dtype.
  */
 
 #include "register/op_def_registry.h"
@@ -37,32 +53,42 @@ public:
     {
         this->Input("x")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16})
+            .DataType({ge::DT_INT8})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
         this->Input("filter1")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16})
+            .DataType({ge::DT_INT8})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
         this->Input("bias1")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT})
+            .DataType({ge::DT_INT32})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND});
+        this->Input("scale1")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_UINT64})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
         this->Input("filter2")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16})
+            .DataType({ge::DT_INT8})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
         this->Input("bias2")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT})
+            .DataType({ge::DT_INT32})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND});
+        this->Input("scale2")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_UINT64})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
         this->Output("y")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT})
+            .DataType({ge::DT_INT8})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND});
 
@@ -77,7 +103,15 @@ public:
             .ExtendCfgInfo("opInterface.value", "fused_conv2d")
             .ExtendCfgInfo("jitCompile.flag", "false");
 
+        // The kernel's geometry (fused_conv2d_geometry.h) is sized against the
+        // 5102's L1/L0, so mc62 is the config that matters; ascend950 is kept
+        // because it is what the operator was originally registered under and
+        // dropping it would change the op's advertised soc set in a way that is
+        // out of scope here. "mc62" (not "MC62CM12AA") is the spelling
+        // AddConfig takes -- see activation/hard_swish_grad_v2, the only other
+        // op in this tree that registers for this part.
         this->AICore().AddConfig("ascend950", aicoreConfig);
+        this->AICore().AddConfig("mc62", aicoreConfig);
     }
 };
 

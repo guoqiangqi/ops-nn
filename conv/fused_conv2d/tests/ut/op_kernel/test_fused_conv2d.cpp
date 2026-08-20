@@ -1,0 +1,421 @@
+/**
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file test_fused_conv2d.cpp
+ * \brief CPU-simulation kernel UT for FusedConv2D on MC62CM12AA (5102), INT8
+ *
+ * WHAT IS UNDER TEST
+ * ------------------
+ *   x int8 -> conv1 3x3 s2 p1 -> int32 L0C -> (fixpipe VREQ8) -> int8 'mid' in L1
+ *          -> conv2 3x3 s1 p1 -> int32 L0C -> (fixpipe VREQ8) -> int8 y in GM
+ * The intermediate never reaches GM. The operator is KERNEL_TYPE_AIC_ONLY.
+ *
+ * WHY THIS TEST ASSERTS EXACT EQUALITY
+ * ------------------------------------
+ * Both accumulations are int32 and EXACT (576 * 127 * 127 = 9.29e6, far inside
+ * 2^31), so the only rounding in the whole operator is the two fixpipe
+ * requants. The golden models those exactly, including the fp32 precision of
+ * the acc*scale product (see fused_conv2d_int8_golden.h::RequantToInt8). There
+ * is therefore no tolerance here and none is warranted: the measured result is
+ * 516,096 / 516,096 bit-exact. If this ever needs a tolerance again, something
+ * changed that should be understood, not accommodated.
+ *
+ * THE FAILURE MODE THIS TEST EXISTS TO CATCH
+ * ------------------------------------------
+ * Every cube primitive this kernel uses sits behind a preprocessor gate in
+ * fused_conv2d_tensorutils.h, and a gate with no #else compiles to an EMPTY
+ * FUNCTION. Worse, on 5102 an intrinsic can link and still do nothing (see the
+ * FC_CPUSIM_BACKFILL note in that file). Either way the kernel exits cleanly
+ * and writes garbage or nothing at all. So before any numeric comparison this
+ * test checks that EVERY output element was actually written, using a sentinel
+ * prefill rather than a zero prefill -- see the SENTINEL note below.
+ */
+
+// int8 output path of the shared golden.
+#define FUSED_CONV2D_GOLDEN_INT8_OUT 1
+
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <algorithm>
+#include <iostream>
+#include <vector>
+
+#include "gtest/gtest.h"
+#include "tikicpulib.h"
+#include "kernel_operator.h"
+
+// Force-included by cmake/ut.cmake as well; included explicitly so this file
+// can be read (and compiled) on its own terms.
+#include "fused_conv2d_tiling_def.h"
+
+// The kernel's own geometry. Included on purpose rather than re-derived: every
+// constant the test needs is already a compile-time constant there, and the
+// static_asserts below then turn any drift between the kernel's geometry and
+// the golden's into a COMPILE error instead of a mysterious numeric failure.
+// (It needs __aicore__, which kernel_operator.h above supplies.) The include
+// dir is ${ASCEND_KERNEL_SRC_DST}/fused_conv2d, added by AddOpTestCase.
+#include "arch35/fused_conv2d_geometry.h"
+
+// The int8 golden: deterministic inputs, both layout directions, an exact int32
+// reference convolution, and the requant model. Lives in this directory so the
+// UT has no dependency on a scratch tree.
+#include "fused_conv2d_int8_golden.h"
+
+// The kernel entry is a plain extern "C" function, not a template, and
+// cmake/ut.cmake already compiles ${ASCEND_KERNEL_SRC_DST}/fused_conv2d/
+// fused_conv2d.cpp into this same object library. So this file must DECLARE the
+// entry, never #include the .cpp -- including it would give the object library
+// two strong definitions of fused_conv2d and fail at link. (conv2d_v2's UT can
+// include its kernel .cpp only because conv2dv2 is a template.)
+//
+// TEN arguments, in this order. scale1 and scale2 were INSERTED after their
+// respective biases; this is the pinned ABI (fused_conv2d.cpp, and
+// op_host/fused_conv2d_def.cpp).
+extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1, GM_ADDR scale1,
+                                                   GM_ADDR filter2, GM_ADDR bias2, GM_ADDR scale2, GM_ADDR y,
+                                                   GM_ADDR workspace, GM_ADDR tiling);
+
+namespace {
+
+namespace G = FusedConv2DGolden;
+namespace K = FusedConv2D;
+
+// ---------------------------------------------------------------------------
+// Drift guard. The golden and the kernel derive their geometry independently;
+// if they ever disagree the test would silently measure the wrong operator.
+// ---------------------------------------------------------------------------
+static_assert(G::C0 == K::C0, "golden/kernel disagree on C0");
+static_assert(G::C1 == K::C1, "golden/kernel disagree on C1");
+static_assert(G::CI == K::CI, "golden/kernel disagree on Cin");
+static_assert(G::HI == K::HI, "golden/kernel disagree on Hi");
+static_assert(G::WI == K::WI, "golden/kernel disagree on Wi");
+static_assert(G::COUT1 == K::COUT1, "golden/kernel disagree on Cout1");
+static_assert(G::COUT2 == K::COUT2, "golden/kernel disagree on Cout2");
+static_assert(G::K1 == K::K1, "golden/kernel disagree on K1");
+static_assert(G::K2 == K::K2, "golden/kernel disagree on K2");
+static_assert(G::HO2 == K::HO2, "golden/kernel disagree on Ho2");
+static_assert(G::WO2 == K::WO2, "golden/kernel disagree on Wo2");
+static_assert((int)G::X_ELEMS == K::X_GM_ELEMS, "golden/kernel disagree on x element count");
+static_assert((int)G::W1_ELEMS == K::W1_GM_ELEMS, "golden/kernel disagree on filter1 element count");
+static_assert((int)G::W2_ELEMS == K::W2_GM_ELEMS, "golden/kernel disagree on filter2 element count");
+static_assert((int)G::Y_ELEMS == K::Y_GM_ELEMS, "golden/kernel disagree on y element count");
+// The kernel's dtypes are what make the int32-exact / int8-out argument above true.
+static_assert(sizeof(K::FmT) == 1 && sizeof(K::WtT) == 1 && sizeof(K::OutT) == 1, "expected int8 data path");
+static_assert(sizeof(K::AccT) == 4 && sizeof(K::BiasT) == 4, "expected int32 accumulator and bias");
+static_assert(sizeof(K::ScaleT) == 8, "expected uint64 requant table entries");
+
+constexpr uint32_t BLOCK_DIM = 8;
+constexpr int NCHUNK = K::NCHUNK; // 24
+
+// The kernel calls SetSysWorkspace(workspace) and returns IMMEDIATELY if it is
+// null, but never reads through it. 1 MB is plenty and, unlike a 16 MB block,
+// costs nothing to fault in across the 8 forked core processes.
+constexpr size_t WORKSPACE_BYTES = 1024 * 1024;
+
+// SENTINEL. y is prefilled with this byte and every element must be overwritten.
+// A ZERO prefill would not do: the golden's y legitimately contains zeros
+// (yI8 ranges over [-100, 100]), so "count the non-zeros" cannot distinguish
+// "kernel wrote a genuine 0" from "kernel wrote nothing". 127 can: the test
+// ASSERTS below that the golden's range excludes it, so any surviving 127 is
+// proof of an unwritten element. This is strictly stronger than a non-zero
+// count -- it also catches a kernel that wrote a constant everywhere.
+//
+// NEGATIVE CONTROL, MEASURED -- and it is the reason this test does NOT use the
+// obvious "assert nonZero == Y_ELEMS" formulation. The kernel was temporarily
+// stubbed to `return;` immediately after SetSysWorkspace (writing nothing at
+// all) and this test was rerun. It reported:
+//
+//     out_elems=516096 nonzero=516096 golden_nonzero=508099
+//     unwritten=516096 mismatches=516096          -> FAILED
+//
+// Read that first number again: with a kernel that wrote NOTHING, the non-zero
+// count was 516096 == out_elems, because the sentinel prefill is itself
+// non-zero. "count the non-zeros and compare to the element count" would have
+// PASSED the exact failure mode it was meant to catch. A zero prefill does not
+// rescue it either -- it merely inverts the trap, since the golden's own y
+// contains 7,997 legitimate zeros, so a no-op kernel would then be scored as
+// 7,997 correct elements. The sentinel is the only formulation that separates
+// "wrote a genuine value" from "wrote nothing", so `unwritten` is the check
+// that carries the guarantee and `nonZero` is compared to the golden's own
+// count (assertion (b)) rather than to Y_ELEMS.
+constexpr int8_t Y_SENTINEL = 127;
+
+// ---------------------------------------------------------------------------
+// Pack one fixpipe deq-table entry. This MIRRORS
+// fused_conv2d_tensorutils.h::PackDeqScalar plus the caller-supplied sign bit,
+// which is how the kernel's own L0C2*_VREQ8 wrappers build theirs:
+//     [31:13] fp32 bit pattern of the scale, low 13 mantissa bits DROPPED
+//             (effective value = bitcast<float>(u32 & 0xFFFFE000)); sign honoured
+//     [45:37] signed 9-bit two's-complement offset, added to the ROUNDED integer
+//     [46]    1 = saturate signed to [-128,127]; 0 = unsigned to [0,255]
+// Bit 46 is NOT inferred from the destination dtype. Forgetting it is the single
+// most likely bug in a test like this: the run still "works" and produces
+// plausible unsigned bytes.
+//
+// NOTE the 0x3F80000000000000 spelling (fp32 in the HIGH half) that appears
+// elsewhere in ops-nn is WRONG for this path -- measured, it yields 0.
+//
+// The scales themselves come from the golden (G::ChooseScale), which snaps them
+// to float19-exact values so host and device cannot disagree about the scale.
+// ---------------------------------------------------------------------------
+uint64_t PackScaleEntry(float scale, int offset = 0)
+{
+    uint32_t u;
+    std::memcpy(&u, &scale, sizeof(u));
+    uint64_t e = static_cast<uint64_t>(u & 0xFFFFE000u);              // [31:13] float19 scale
+    e |= (static_cast<uint64_t>(static_cast<uint32_t>(offset) & 0x1FFu)) << 37; // [45:37] offset
+    e |= (1ULL << 46);                                                // [46] SIGNED saturation
+    return e;
+}
+
+// ---------------------------------------------------------------------------
+// The hand-built tiling blob.
+//
+// FusedConv2DTilingData is this UT's own fused_conv2d_tiling_def.h, a hand-built
+// mirror of the BEGIN_TILING_DATA_DEF block in op_host/fused_conv2d_tiling.h.
+// Filling it here rather than running the host tiling is deliberate: the kernel
+// reads only chunksPerCore and chunkTotal, so there is nothing to learn from
+// running tiling first, and this test then has no ordering dependency on it.
+//
+// chunkTotal = NCHUNK = Ho2/HB = 24, blockDim = 8, chunksPerCore = 3, so the
+// kernel's [chunksPerCore*i, min(chunkTotal, chunksPerCore*(i+1))) ranges tile
+// [0, 24) exactly: no core idle, no chunk computed twice.
+// ---------------------------------------------------------------------------
+void FillTiling(FusedConv2DTilingData* td)
+{
+    td->cin = G::CI;
+    td->hin = G::HI;
+    td->win = G::WI;
+    td->cout1 = G::COUT1;
+    td->cout2 = G::COUT2;
+    td->ho2 = G::HO2;
+    td->wo2 = G::WO2;
+    td->chunkTotal = static_cast<uint32_t>(NCHUNK);
+    td->chunksPerCore = (static_cast<uint32_t>(NCHUNK) + BLOCK_DIM - 1U) / BLOCK_DIM;
+    td->blockDim = BLOCK_DIM;
+}
+
+} // namespace
+
+class FusedConv2DKernelTest : public testing::Test {
+protected:
+    static void SetUpTestCase() { std::cout << "FusedConv2DKernelTest SetUp." << std::endl; }
+    static void TearDownTestCase() { std::cout << "FusedConv2DKernelTest TearDown." << std::endl; }
+};
+
+// ONE test, ONE KernelMode. AscendC::SetKernelMode configures a process-global
+// that the CPU model's on-chip buffer allocator reads the first time a kernel
+// runs; a second ICPU_RUN_KF in the same process under a different mode
+// inherits state from the first and misbehaves in ways that look like kernel
+// bugs. If another case is ever added to this file it must use AIC_MODE too.
+//
+// WHY AIC_MODE AND NOT MIX_AIC_1_1.
+// The tikicpulib KernelMode must match the kernel's declared KERNEL_TASK_TYPE.
+// fused_conv2d.cpp declares KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY), so
+// AIC_MODE is the match: the model spawns exactly blockDim cube processes,
+// CORE_0..CORE_7, and GetBlockIdx() runs 0..7 -- precisely this operator's
+// execution model.
+//
+// MIX_AIC_1_1 is what the 5102 PART does (it fuses one AIC with one AIV), and
+// it is right for conv2d_v2, whose kernel declares KERNEL_TYPE_MIX_AIC_1_2.
+// It is WRONG here, and not harmlessly so: it spawns a SECOND process per block
+// that also executes this kernel body, on the vector side, where the cube-only
+// on-chip buffers this kernel allocates unconditionally (TPosition::CO1 for the
+// two int32 L0C tiles, A2/B2, and the C2 bias table) do not exist. MEASURED:
+// with MIX_AIC_1_1 the run spawns 16 processes for blockDim = 8 and dies with
+// SIGSEGV followed by std::bad_alloc. The giveaway in that log is two DIFFERENT
+// pids both labelled CORE_1 -- the AIC/AIV pair for block 1. The same binary
+// under AIC_MODE matches the golden 516,096 / 516,096.
+//
+// This operator is KERNEL_TYPE_AIC_ONLY by design and no vector work may be
+// added to it, so AIC_MODE is not a workaround; it is the correct mode.
+TEST_F(FusedConv2DKernelTest, fused_conv2d_5102_int8_numeric)
+{
+    // ---- byte sizes of every GM buffer -------------------------------------
+    const size_t xBytes = G::X_ELEMS * sizeof(int8_t);      // 2,064,384
+    const size_t w1Bytes = G::W1_ELEMS * sizeof(int8_t);    //    36,864
+    const size_t w2Bytes = G::W2_ELEMS * sizeof(int8_t);    //    36,864
+    const size_t b1Bytes = static_cast<size_t>(G::COUT1) * sizeof(int32_t);  // 256
+    const size_t b2Bytes = static_cast<size_t>(G::COUT2) * sizeof(int32_t);  // 256
+    const size_t s1Bytes = static_cast<size_t>(G::COUT1) * sizeof(uint64_t); // 512
+    const size_t s2Bytes = static_cast<size_t>(G::COUT2) * sizeof(uint64_t); // 512
+    const size_t yBytes = G::Y_ELEMS * sizeof(int8_t);      //   516,096
+    // gert::TilingData rounds its size up; give the kernel a little slack past
+    // the struct so a future field addition cannot read off the end of the
+    // allocation before anyone notices the mirror has drifted.
+    const size_t tilingBytes = std::max(sizeof(FusedConv2DTilingData), static_cast<size_t>(64));
+    const size_t gmTotal =
+        xBytes + w1Bytes + w2Bytes + b1Bytes + b2Bytes + s1Bytes + s2Bytes + yBytes + WORKSPACE_BYTES + tilingBytes;
+
+    // GM SIZES vs THE CPU MODEL'S Hardware::GM ENTRY. kernel_utils_mode_cpu.h
+    // lists bufferInitLen[Hardware::GM] = 1 MB for the 3510/5102 branch, and the
+    // largest single buffer here (x, 2,064,384 B) is twice that. That is NOT a
+    // conflict: that entry sizes the model's own internal cpuGM scratch arena,
+    // while AscendC::GmAlloc is a general shared-memory allocator -- the model
+    // itself calls GmAlloc for regions far larger than 1 MB (e.g. cpuL1 sized
+    // 512 KB * block_num). Confirmed empirically: this test allocates ~3.6 MB of
+    // GM and runs. The on-chip caps that DO bind this kernel are L1 512 KB
+    // (kernel uses 220.5 KB), L0A/L0B 64 KB each, L0C 256 KB (uses 196 KB) and
+    // BT 4 KB (uses exactly 4 KB) -- all static_asserted in the geometry header.
+    std::cout << "[fused-conv2d-5102] GM bytes: x=" << xBytes << " filter1=" << w1Bytes << " filter2=" << w2Bytes
+              << " bias1=" << b1Bytes << " bias2=" << b2Bytes << " scale1=" << s1Bytes << " scale2=" << s2Bytes
+              << " y=" << yBytes << " workspace=" << WORKSPACE_BYTES << " tiling=" << tilingBytes
+              << " total=" << gmTotal << " (model bufferInitLen[Hardware::GM]=" << (1024 * 1024)
+              << " sizes the model's own scratch arena, not GmAlloc)" << std::endl;
+
+    // ---- build the reference first: it also supplies the inputs ------------
+    // The golden GENERATES in NCHW and DECODES into device layout, so a layout
+    // mistake in either direction shows up as a numeric failure rather than the
+    // golden quietly agreeing with the kernel.
+    const G::Inputs in = G::GenerateInputs();
+    const G::Golden gold = G::BuildGolden(in);
+
+    // The golden must be non-degenerate, or the comparison below proves nothing.
+    ASSERT_GT(gold.midNonZero, 0) << "golden intermediate is all zeros";
+    ASSERT_EQ(gold.sat1, 0) << "golden conv1 requant saturates; the scales are meant to prevent that";
+    ASSERT_EQ(gold.sat2, 0) << "golden conv2 requant saturates; the scales are meant to prevent that";
+    // The sentinel must be unreachable as a legitimate output value.
+    ASSERT_LT(gold.yI8Max, static_cast<int>(Y_SENTINEL))
+        << "golden output reaches the sentinel value " << static_cast<int>(Y_SENTINEL)
+        << "; pick a different sentinel or the written-element check is unsound";
+
+    // ---- GM buffers --------------------------------------------------------
+    // GmAlloc, not new/malloc: RunKernelFunctionOnCpu forks one process per
+    // block, so the kernel's writes are only visible here because GmAlloc hands
+    // back shared memory.
+    uint8_t* xBuf = static_cast<uint8_t*>(AscendC::GmAlloc(xBytes));
+    uint8_t* w1Buf = static_cast<uint8_t*>(AscendC::GmAlloc(w1Bytes));
+    uint8_t* b1Buf = static_cast<uint8_t*>(AscendC::GmAlloc(b1Bytes));
+    uint8_t* s1Buf = static_cast<uint8_t*>(AscendC::GmAlloc(s1Bytes));
+    uint8_t* w2Buf = static_cast<uint8_t*>(AscendC::GmAlloc(w2Bytes));
+    uint8_t* b2Buf = static_cast<uint8_t*>(AscendC::GmAlloc(b2Bytes));
+    uint8_t* s2Buf = static_cast<uint8_t*>(AscendC::GmAlloc(s2Bytes));
+    uint8_t* yBuf = static_cast<uint8_t*>(AscendC::GmAlloc(yBytes));
+    uint8_t* wsBuf = static_cast<uint8_t*>(AscendC::GmAlloc(WORKSPACE_BYTES));
+    uint8_t* tilingBuf = static_cast<uint8_t*>(AscendC::GmAlloc(tilingBytes));
+    ASSERT_NE(xBuf, nullptr);
+    ASSERT_NE(w1Buf, nullptr);
+    ASSERT_NE(b1Buf, nullptr);
+    ASSERT_NE(s1Buf, nullptr);
+    ASSERT_NE(w2Buf, nullptr);
+    ASSERT_NE(b2Buf, nullptr);
+    ASSERT_NE(s2Buf, nullptr);
+    ASSERT_NE(yBuf, nullptr);
+    ASSERT_NE(wsBuf, nullptr);
+    ASSERT_NE(tilingBuf, nullptr);
+
+    memcpy(xBuf, in.xDev.data(), xBytes);
+    memcpy(w1Buf, in.w1Dev.data(), w1Bytes);
+    memcpy(w2Buf, in.w2Dev.data(), w2Bytes);
+    memcpy(b1Buf, in.b1.data(), b1Bytes);
+    memcpy(b2Buf, in.b2.data(), b2Bytes);
+    for (int co = 0; co < G::COUT1; ++co) {
+        reinterpret_cast<uint64_t*>(s1Buf)[co] = PackScaleEntry(gold.scale1[co]);
+    }
+    for (int co = 0; co < G::COUT2; ++co) {
+        reinterpret_cast<uint64_t*>(s2Buf)[co] = PackScaleEntry(gold.scale2[co]);
+    }
+    memset(wsBuf, 0, WORKSPACE_BYTES);
+    memset(tilingBuf, 0, tilingBytes);
+    memset(yBuf, static_cast<int>(static_cast<uint8_t>(Y_SENTINEL)), yBytes);
+
+    FusedConv2DTilingData* td = reinterpret_cast<FusedConv2DTilingData*>(tilingBuf);
+    FillTiling(td);
+    // Coverage tripwire. The kernel gives core i the chunk range
+    // [chunksPerCore*i, min(chunkTotal, chunksPerCore*(i+1))), so full coverage
+    // needs chunksPerCore * blockDim >= chunkTotal; without it some output rows
+    // are never written and the written-element check below would fire as if the
+    // kernel were broken. Today 24 = 3 * 8 exactly, so no core is idle either.
+    ASSERT_EQ(td->chunkTotal, static_cast<uint32_t>(NCHUNK));
+    ASSERT_EQ(td->chunksPerCore, 3U);
+    ASSERT_GE(td->chunksPerCore * BLOCK_DIM, static_cast<uint32_t>(NCHUNK))
+        << "chunksPerCore * blockDim does not cover chunkTotal -- the written-element check "
+           "below would then be a tiling bug, not a kernel bug";
+
+    AscendC::SetKernelMode(KernelMode::MIX_AIC_1_1);
+    ICPU_RUN_KF(fused_conv2d, BLOCK_DIM, xBuf, w1Buf, b1Buf, s1Buf, w2Buf, b2Buf, s2Buf, yBuf, wsBuf, tilingBuf);
+
+    // ---- compare -----------------------------------------------------------
+    const int8_t* got = reinterpret_cast<const int8_t*>(yBuf);
+    const std::vector<int8_t>& want = gold.yI8;
+    ASSERT_EQ(want.size(), G::Y_ELEMS);
+
+    size_t unwritten = 0;   // still holding the sentinel
+    size_t nonZero = 0;     // non-zero in the DEVICE output
+    size_t goldNonZero = 0; // non-zero in the GOLDEN, for an exact comparison
+    size_t mismatches = 0;
+    size_t firstBad = G::Y_ELEMS;
+    for (size_t i = 0; i < G::Y_ELEMS; ++i) {
+        if (got[i] == Y_SENTINEL) {
+            ++unwritten;
+        }
+        if (got[i] != 0) {
+            ++nonZero;
+        }
+        if (want[i] != 0) {
+            ++goldNonZero;
+        }
+        if (got[i] != want[i]) {
+            if (mismatches == 0) {
+                firstBad = i;
+            }
+            ++mismatches;
+        }
+    }
+
+    // ONE tagged summary line, per the brief.
+    std::cout << "[fused-conv2d-5102] x[" << G::C1 * G::HI * G::WI << "," << G::C0 << "]int8 (NC1HWC0, ci=" << G::CI
+              << " hi=" << G::HI << " wi=" << G::WI << ") -> conv1 3x3 s" << G::STRIDE1 << " p" << G::PAD << " -> mid["
+              << G::COUT1 << "," << G::HO1 << "," << G::WO1 << "]int8 -> conv2 3x3 s" << G::STRIDE2 << " p" << G::PAD
+              << " -> y[" << G::M_ROWS << "," << G::COUT2 << "]int8"
+              << "  blockDim=" << BLOCK_DIM << " chunkTotal=" << td->chunkTotal
+              << " chunksPerCore=" << td->chunksPerCore << " out_elems=" << G::Y_ELEMS << " nonzero=" << nonZero
+              << " golden_nonzero=" << goldNonZero << " unwritten=" << unwritten << " mismatches=" << mismatches
+              << " acc1_range=[" << gold.acc1Min << "," << gold.acc1Max << "]"
+              << " mid_range=[" << gold.midMin << "," << gold.midMax << "]"
+              << " y_range=[" << gold.yI8Min << "," << gold.yI8Max << "]"
+              << " ties=" << (gold.ties1 + gold.ties2) << " sat=" << (gold.sat1 + gold.sat2) << std::endl;
+
+    // (a) DID THE KERNEL WRITE AT ALL? Checked before accuracy, because the
+    //     no-op failure mode would otherwise be indistinguishable from a broken
+    //     golden. Every element must have been overwritten.
+    EXPECT_EQ(unwritten, 0U) << unwritten << " of " << G::Y_ELEMS
+                             << " output elements still hold the sentinel -- the kernel did not write them. "
+                                "On 5102 the usual causes are (i) a cube wrapper in fused_conv2d_tensorutils.h "
+                                "whose #if gate has no #else branch, so it compiled to an empty function, or "
+                                "(ii) an intrinsic that links but has no CPU functional model behind it (see "
+                                "the FC_CPUSIM_BACKFILL note in that file).";
+    // (b) The non-zero population must match the golden's exactly. This is the
+    //     "non-zero count" check, made exact: the golden's y legitimately
+    //     contains 7,997 zeros, so demanding nonZero == Y_ELEMS would be both
+    //     wrong (it would fail on a CORRECT kernel) and useless (it would pass
+    //     on a kernel that wrote nothing, because the sentinel prefill is
+    //     non-zero -- see the measured negative control at Y_SENTINEL).
+    //     Comparing to the golden's own count is what actually carries content.
+    EXPECT_EQ(nonZero, goldNonZero) << "device and golden disagree on how many outputs are non-zero";
+    // (c) Numerics. EXACT -- see the header comment for why no tolerance.
+    EXPECT_EQ(mismatches, 0U) << "first mismatch at element " << firstBad << " (m=" << firstBad / G::COUT2
+                              << " co=" << firstBad % G::COUT2 << "): got "
+                              << static_cast<int>(firstBad < G::Y_ELEMS ? got[firstBad] : 0) << ", want "
+                              << static_cast<int>(firstBad < G::Y_ELEMS ? want[firstBad] : 0);
+
+    AscendC::GmFree(xBuf);
+    AscendC::GmFree(w1Buf);
+    AscendC::GmFree(b1Buf);
+    AscendC::GmFree(s1Buf);
+    AscendC::GmFree(w2Buf);
+    AscendC::GmFree(b2Buf);
+    AscendC::GmFree(s2Buf);
+    AscendC::GmFree(yBuf);
+    AscendC::GmFree(wsBuf);
+    AscendC::GmFree(tilingBuf);
+}

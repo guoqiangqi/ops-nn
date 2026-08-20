@@ -4,16 +4,18 @@
   "optional_output_mode": "gen_placeholder",
   "op_list": [
     {
-      "bin_filename": "FusedConv2D_ND_FP16_ND_FP16_FP32_ND_FP16_FP32_ND_FP32",
+      "bin_filename": "FusedConv2D_ND_INT8_ND_INT8_INT32_UINT64_ND_INT8_INT32_UINT64_ND_INT8",
       "inputs": [
-        { "name": "x",       "index": 0, "dtype": "float16", "format": "ND", "paramType": "required", "shape": [-2] },
-        { "name": "filter1", "index": 1, "dtype": "float16", "format": "ND", "paramType": "required", "shape": [-2] },
-        { "name": "bias1",   "index": 2, "dtype": "float32",   "format": "ND", "paramType": "required", "shape": [-2] },
-        { "name": "filter2", "index": 3, "dtype": "float16", "format": "ND", "paramType": "required", "shape": [-2] },
-        { "name": "bias2",   "index": 4, "dtype": "float32",   "format": "ND", "paramType": "required", "shape": [-2] }
+        { "name": "x",       "index": 0, "dtype": "int8",   "format": "ND", "paramType": "required", "shape": [-2] },
+        { "name": "filter1", "index": 1, "dtype": "int8",   "format": "ND", "paramType": "required", "shape": [-2] },
+        { "name": "bias1",   "index": 2, "dtype": "int32",  "format": "ND", "paramType": "required", "shape": [-2] },
+        { "name": "scale1",  "index": 3, "dtype": "uint64", "format": "ND", "paramType": "required", "shape": [-2] },
+        { "name": "filter2", "index": 4, "dtype": "int8",   "format": "ND", "paramType": "required", "shape": [-2] },
+        { "name": "bias2",   "index": 5, "dtype": "int32",  "format": "ND", "paramType": "required", "shape": [-2] },
+        { "name": "scale2",  "index": 6, "dtype": "uint64", "format": "ND", "paramType": "required", "shape": [-2] }
       ],
       "outputs": [
-        { "name": "y", "index": 0, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2] }
+        { "name": "y", "index": 0, "dtype": "int8", "format": "ND", "paramType": "required", "shape": [-2] }
       ]
     }
   ]
