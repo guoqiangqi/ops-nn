@@ -19,8 +19,29 @@
 
 #include "kernel_operator.h"
 #include "conv3d_backprop_input_v2_tiling_data.h"
+#include <type_traits>
 
 using namespace AscendC;
+
+template <typename T>
+__aicore__ inline float VecToFloat(T value)
+{
+    if constexpr (std::is_same<T, bfloat16_t>::value) {
+        return AscendC::ToFloat(value);
+    } else {
+        return static_cast<float>(value);
+    }
+}
+
+template <typename T>
+__aicore__ inline T VecFromFloat(float value)
+{
+    if constexpr (std::is_same<T, bfloat16_t>::value) {
+        return AscendC::Cast(value);
+    } else {
+        return static_cast<T>(value);
+    }
+}
 
 template <typename T>
 class KernelConv3dBackpropInputVecImpl {
@@ -148,7 +169,7 @@ private:
                         const uint64_t goRowBase = goPlaneBase + static_cast<uint64_t>(ho) * gradOutW;
 
                         for (uint32_t dw = 0; dw < dilatedWk; dw++) {
-                            const float wv = static_cast<float>(
+                            const float wv = VecToFloat(
                                 weightDilated.GetValue(dh * alignedDilatedW + dw));
                             if (wv == 0.0f) continue;
 
@@ -158,10 +179,10 @@ private:
                                 const int32_t wo = woRaw / strideW;
                                 if (wo >= static_cast<int32_t>(gradOutW)) continue;
 
-                                const float gVal = static_cast<float>(
+                                const float gVal = VecToFloat(
                                     gradOutputGm.GetValue(goRowBase + static_cast<uint32_t>(wo)));
-                                const float cur = static_cast<float>(gradInputGm.GetValue(rowBase + wi));
-                                gradInputGm.SetValue(rowBase + wi, T(cur + gVal * wv));
+                                const float cur = VecToFloat(gradInputGm.GetValue(rowBase + wi));
+                                gradInputGm.SetValue(rowBase + wi, VecFromFloat<T>(cur + gVal * wv));
                             }
                         }
                     }
