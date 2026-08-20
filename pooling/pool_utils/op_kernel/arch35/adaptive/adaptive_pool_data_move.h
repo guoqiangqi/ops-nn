@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file adaptive_pool_big_kernel_common.h
- * \brief Common kernel utilities for adaptive pool big kernel: StoreOneValue, LoadOneValue, LoadXLocalToReg, UpdateSum
+ * \file adaptive_pool_data_move.h
+ * \brief Low-level data movement helpers for adaptive pool big kernel
  */
-#ifndef ADAPTIVE_POOL_BIG_KERNEL_COMMON_H_
-#define ADAPTIVE_POOL_BIG_KERNEL_COMMON_H_
+#ifndef ADAPTIVE_POOL_DATA_MOVE_H_
+#define ADAPTIVE_POOL_DATA_MOVE_H_
 
 #include "kernel_operator.h"
 
@@ -28,13 +28,15 @@ constexpr MicroAPI::CastTrait CASTB2TOB4 = {MicroAPI::RegLayout::ZERO, MicroAPI:
 constexpr int32_t DIGHT4 = 4;
 constexpr uint32_t BUFFER_NUM = 2;
 
-__aicore__ inline void SyncVectorToScalar()
-{
-    event_t eventIDVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
-    SetFlag<HardEvent::V_S>(eventIDVToS);
-    WaitFlag<HardEvent::V_S>(eventIDVToS);
-}
-
+/*!
+ * \brief Store a single value from register to UB, dispatching by element size
+ * \tparam T Storage type (half, bfloat16_t, or 4-byte type)
+ * \tparam U Register value type
+ * \param dstAddr UB destination address
+ * \param srcReg Source register
+ * \param maskReg Mask register
+ * \param offset Element offset into dstAddr
+ */
 template <typename T, typename U>
 __aicore__ inline void StoreOneValue(const __ubuf__ void* dstAddr, MicroAPI::RegTensor<U>& srcReg,
                                      MicroAPI::MaskReg& maskReg, uint32_t offset)
@@ -58,6 +60,14 @@ __aicore__ inline void StoreOneValue(const __ubuf__ void* dstAddr, MicroAPI::Reg
     }
 }
 
+/*!
+ * \brief Load a single value from UB to register
+ * \tparam U Register value type
+ * \param srcAddr UB source address
+ * \param dstReg Destination register
+ * \param preg Mask register
+ * \param offset Element offset into srcAddr
+ */
 template <typename U>
 __aicore__ inline void LoadOneValue(const __ubuf__ void* srcAddr, MicroAPI::RegTensor<U>& dstReg,
                                     MicroAPI::MaskReg& preg, uint32_t offset)
@@ -72,6 +82,15 @@ __aicore__ inline void LoadOneValue(const __ubuf__ void* srcAddr, MicroAPI::RegT
     }
 }
 
+/*!
+ * \brief Load X-local data to register with optional half/bfloat16 cast to float
+ * \tparam T Storage type (half, bfloat16_t, or float)
+ * \tparam U Register value type
+ * \param srcAddr UB source address
+ * \param dstReg Destination register
+ * \param preg Mask register
+ * \param offset Address register with element stride
+ */
 template <typename T, typename U>
 __aicore__ inline void LoadXLocalToReg(const __ubuf__ void* srcAddr, MicroAPI::RegTensor<U>& dstReg,
                                        MicroAPI::MaskReg& preg, MicroAPI::AddrReg& offset)
@@ -90,74 +109,6 @@ __aicore__ inline void LoadXLocalToReg(const __ubuf__ void* srcAddr, MicroAPI::R
     }
 }
 
-template <typename U>
-__aicore__ inline void UpdateSum(MicroAPI::RegTensor<U>& res, const __ubuf__ U* storeLocalAddr, int32_t offset)
-{
-    // get data from local mem
-    MicroAPI::MaskReg pregOne = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::VL1>();
-    MicroAPI::RegTensor<U> lastRes;
-
-    // get last res from local mem
-    LoadOneValue<U>(storeLocalAddr, lastRes, pregOne, offset);
-
-    // calc sum
-    MicroAPI::Add(res, res, lastRes, pregOne);
-    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_LOAD, MicroAPI::MemType::VEC_STORE>();
-}
-
-template <int32_t SPLIT_MODE, typename T, typename U>
-__aicore__ inline void ComputeSumCommon(LocalTensor<T> xLocal, TBuf<QuePosition::VECCALC>& storeAddUB,
-                                        int64_t dataCount)
-{
-    LocalTensor<U> storeAddLocal = storeAddUB.template Get<U>();
-    __ubuf__ T* xLocalAddr = (__ubuf__ T*)xLocal.GetPhyAddr();
-    __ubuf__ U* storeLocalAddr = (__ubuf__ U*)storeAddLocal.GetPhyAddr();
-
-    uint32_t repeatCount = platform::GetVRegSize() / sizeof(U);
-    uint16_t repeatTimes = ops::CeilDiv(static_cast<uint32_t>(dataCount), repeatCount);
-    uint32_t dataCount_ = dataCount;
-
-    __VEC_SCOPE__
-    {
-        MicroAPI::RegTensor<U> vd0;
-        MicroAPI::RegTensor<U> vd1;
-        MicroAPI::RegTensor<U> res;
-        MicroAPI::MaskReg sumMask = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::VL1>();
-        MicroAPI::Duplicate(res, static_cast<U>(0));
-        for (uint16_t i = 0; i < repeatTimes; i++) {
-            MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<U>(dataCount_);
-            MicroAPI::AddrReg offset = MicroAPI::CreateAddrReg<T>(i, repeatCount);
-            LoadXLocalToReg<T, U>(xLocalAddr, vd0, p0, offset);
-            MicroAPI::ReduceSum(vd1, vd0, p0);
-            MicroAPI::Add(res, res, vd1, sumMask);
-        }
-        if constexpr (SPLIT_MODE != 0) {
-            UpdateSum<U>(res, storeLocalAddr, 0);
-        }
-        StoreOneValue<U, U>(storeLocalAddr, res, sumMask, 0);
-    }
-}
-
-template <typename KernelT, typename T>
-__aicore__ inline void TransInputCommon(KernelT& kernel, TQue<QuePosition::VECIN, BUFFER_NUM>& inputQue,
-                                        TQue<QuePosition::VECOUT, BUFFER_NUM>& transQue, uint32_t rowNum,
-                                        uint32_t colNum)
-{
-    LocalTensor<T> srcLocal = inputQue.template DeQue<T>();
-    LocalTensor<T> dstLocal = transQue.template AllocTensor<T>();
-
-    if constexpr (IsSameType<T, float>::value) {
-        kernel.template TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
-    } else {
-        kernel.TransposeB16(dstLocal, srcLocal, rowNum, colNum);
-    }
-
-    SyncVectorToScalar();
-
-    inputQue.FreeTensor(srcLocal);
-    transQue.EnQue(dstLocal);
-}
-
 } // namespace PoolCommon
 
-#endif // ADAPTIVE_POOL_BIG_KERNEL_COMMON_H_
+#endif // ADAPTIVE_POOL_DATA_MOVE_H_

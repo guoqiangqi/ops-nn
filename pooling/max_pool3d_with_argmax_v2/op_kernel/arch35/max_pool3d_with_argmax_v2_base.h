@@ -19,13 +19,15 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
-#include "pool_cal_gather_index_common.h"
-#include "pool_kernel_common.h"
+#include "pool_utils/arch35/index/pool_gather_index.h"
+#include "pool_utils/arch35/max_pool/max_pool_compare.h"
+#include "pool_utils/arch35/max_pool/max_pool_value.h"
+#include "pool_utils/arch35/data_move/pool_sync.h"
 
 using namespace AscendC;
-using PoolCommon::CalGatterIndex2D;
-using PoolCommon::CalGatterIndex3D;
-using PoolCommon::CalGatterIndex4D;
-using PoolCommon::SetNegInfReg;
+using PoolCommon::GenerateGatherIndex2D;
+using PoolCommon::GenerateGatherIndex3D;
+using PoolCommon::GenerateGatherIndex4D;
+using PoolCommon::DuplicateNegInfReg;
 
 #endif // MAX_POOL_WITH_ARGMAX_V3_BASE_H_

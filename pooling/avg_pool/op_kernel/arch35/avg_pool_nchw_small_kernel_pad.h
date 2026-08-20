@@ -19,7 +19,9 @@
 #include "../inc/kernel_utils.h"
 #include "op_kernel/math_util.h"
 #include "avg_pool_struct.h"
-#include "pool_2d_copy_common.h"
+#include "pool_utils/arch35/data_move/pool_copy_2d.h"
+#include "pool_utils/arch35/max_pool/max_pool_argmax_copy.h"
+#include "pool_utils/arch35/max_pool/max_pool_value.h"
 
 namespace AvgPool {
 using namespace AscendC;

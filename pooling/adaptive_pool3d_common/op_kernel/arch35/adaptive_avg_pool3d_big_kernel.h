@@ -16,7 +16,8 @@
 #define ADAPTIVE_AVG_POOL3D_BIG_KERNEL_H_
 
 #include "adaptive_pool3d_big_kernel.h"
-#include "adaptive_pool_big_kernel_common.h"
+#include "pool_utils/arch35/adaptive/adaptive_pool_data_move.h"
+#include "pool_utils/arch35/adaptive/adaptive_pool_reduce.h"
 
 namespace AdaptivePool3d {
 using namespace AscendC;

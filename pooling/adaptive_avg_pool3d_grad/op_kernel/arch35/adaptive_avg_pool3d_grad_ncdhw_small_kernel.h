@@ -22,7 +22,8 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "adaptive_avg_pool3d_grad_struct.h"
 #include "adaptive_avg_pool3d_grad_ncdhw_big_kernel.h"
-#include "adaptive_pool_big_kernel_common.h"
+#include "pool_utils/arch35/adaptive/adaptive_pool_data_move.h"
+#include "pool_utils/arch35/adaptive/adaptive_pool_reduce.h"
 
 namespace AdaptiveAvgPool3dGradOp {
 using namespace AscendC;

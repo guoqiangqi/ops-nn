@@ -36,13 +36,6 @@ static constexpr size_t DATA_FORMAT_ATTR_INDEX = 3;
 static constexpr size_t NCHW_DIM_NUM = 4;
 static constexpr int64_t UNKNOWN_DIM_VALUE_ = -1LL;
 
-static inline void SetAllUnknownDim(const int64_t rank, gert::Shape* output_shape)
-{
-    output_shape->SetDimNum(rank);
-    for (int64_t i = 0; i < rank; ++i) {
-        output_shape->SetDim(i, UNKNOWN_DIM_VALUE_);
-    }
-}
 
 static ge::graphStatus CheckAttrsValid(const gert::InferShapeContext* context)
 {
@@ -78,7 +71,7 @@ static ge::graphStatus HandleUnknownShape(const gert::InferShapeContext* context
     size_t x1DimNum = x1Shape->GetDimNum();
     if (Ops::Base::IsUnknownShape(*x1Shape) || Ops::Base::IsUnknownShape(*x2Shape) ||
         Ops::Base::IsUnknownShape(*gradShape)) {
-        SetAllUnknownDim(x1DimNum, yShape);
+        Ops::Base::SetUnknownShape(x1DimNum, *yShape);
         OP_LOGD(context->GetNodeName(), "runtime2.0 MaxPoolGrad infershape handle unknown rank or shape.");
         return ge::GRAPH_SUCCESS;
     }

@@ -42,19 +42,6 @@ static constexpr size_t INDEX_TWO = 2;
 static constexpr size_t INDEX_THREE = 3;
 static constexpr size_t KSIZE_STRIDES_FIXED_DIM_VALUE = 1;
 static constexpr int64_t UNKNOWN_DIM_VALUE_ = -1LL;
-
-inline ge::graphStatus SetAllUnknownDim(const int64_t rank, gert::Shape* output_shape)
-{
-    OP_CHECK_IF(output_shape == nullptr, OP_LOGD("SetAllUnknownDim", "the output_shape is nullptr, return unsuccess"),
-                return ge::GRAPH_FAILED);
-    output_shape->SetDimNum(rank);
-    for (int64_t i = 0; i < rank; ++i) {
-        output_shape->SetDim(i, UNKNOWN_DIM_VALUE_);
-    }
-    OP_LOGD("SetAllUnknownDim", "set all dim = -1, output = %s", Ops::Base::ToString(*output_shape).c_str());
-    return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus InferShapeForMaxPoolWithArgmax(gert::InferShapeContext* context)
 {
     if (context == nullptr) {
@@ -150,8 +137,8 @@ ge::graphStatus InferShapeForMaxPoolWithArgmax(gert::InferShapeContext* context)
     *out_indices_shape = *in_shape;
     auto dimNums = in_shape->GetDimNum();
     if (Ops::Base::IsUnknownShape(*in_shape)) {
-        SetAllUnknownDim(dimNums, out_shape);
-        SetAllUnknownDim(dimNums, out_indices_shape);
+        Ops::Base::SetUnknownShape(dimNums, *out_shape);
+        Ops::Base::SetUnknownShape(dimNums, *out_indices_shape);
         OP_LOGD(context->GetNodeName(), "runtime2.0 MaxPoolWithArgmax infershape handle unknown shape.");
         return ge::GRAPH_SUCCESS;
     }

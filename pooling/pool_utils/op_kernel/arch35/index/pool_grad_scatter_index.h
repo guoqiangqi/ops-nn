@@ -9,12 +9,11 @@
  */
 
 /*!
- * \file pool_grad_scatter_common.h
- * \brief Common mask generation, filter mask, and index generation utilities for pool grad scatter operators
+ * \file pool_grad_scatter_index.h
+ * \brief Mask generation, filter mask, and index generation for pool grad scatter operators
  */
-
-#ifndef POOL_GRAD_SCATTER_COMMON_H_
-#define POOL_GRAD_SCATTER_COMMON_H_
+#ifndef POOL_GRAD_SCATTER_INDEX_H_
+#define POOL_GRAD_SCATTER_INDEX_H_
 
 #include "kernel_operator.h"
 #include "op_kernel/platform_util.h"
@@ -23,6 +22,11 @@ namespace PoolCommon {
 
 using namespace AscendC;
 
+/*!
+ * \brief Generate typed mask register with optional dual-register support for int64
+ * \tparam T2 Mask element type
+ * \tparam T3 Index type (int32_t or int64_t)
+ */
 template <typename T2, typename T3>
 __aicore__ inline MicroAPI::MaskReg GenT2Mask(uint32_t& maskCount)
 {
@@ -35,6 +39,9 @@ __aicore__ inline MicroAPI::MaskReg GenT2Mask(uint32_t& maskCount)
     return reg;
 }
 
+/*!
+ * \brief Filter mask for 2D: keep elements where 0 <= h < hMax and 0 <= w < wMax
+ */
 __aicore__ inline void FilterMask(MicroAPI::MaskReg& preg, MicroAPI::RegTensor<int32_t>& hIndexReg,
                                   MicroAPI::RegTensor<int32_t>& wIndexReg, MicroAPI::RegTensor<int32_t>& zeroConstReg,
                                   MicroAPI::RegTensor<int32_t>& wMaxReg, MicroAPI::RegTensor<int32_t>& hMaxReg)
@@ -49,6 +56,9 @@ __aicore__ inline void FilterMask(MicroAPI::MaskReg& preg, MicroAPI::RegTensor<i
     AscendC::MicroAPI::MaskAnd(preg, preg, gtMask, allMask);
 }
 
+/*!
+ * \brief Filter mask for 3D: keep elements where 0 <= d < dMax, 0 <= h < hMax, 0 <= w < wMax
+ */
 __aicore__ inline void FilterMask3D(MicroAPI::MaskReg& preg, MicroAPI::RegTensor<int32_t>& dIndexReg,
                                     MicroAPI::RegTensor<int32_t>& hIndexReg, MicroAPI::RegTensor<int32_t>& wIndexReg,
                                     MicroAPI::RegTensor<int32_t>& zeroConstReg, MicroAPI::RegTensor<int32_t>& dMaxReg,
@@ -67,6 +77,9 @@ __aicore__ inline void FilterMask3D(MicroAPI::MaskReg& preg, MicroAPI::RegTensor
     AscendC::MicroAPI::MaskAnd(preg, preg, gtMask, allMask);
 }
 
+/*!
+ * \brief Filter mask for merged-W dimension only
+ */
 __aicore__ inline void FilterMaskForMergeW(MicroAPI::MaskReg& preg, MicroAPI::RegTensor<int32_t>& wIndexReg,
                                            MicroAPI::RegTensor<int32_t>& zeroConstReg,
                                            MicroAPI::RegTensor<int32_t>& wMaxReg)
@@ -79,6 +92,9 @@ __aicore__ inline void FilterMaskForMergeW(MicroAPI::MaskReg& preg, MicroAPI::Re
     AscendC::MicroAPI::MaskAnd(preg, preg, gtMask, allMask);
 }
 
+/*!
+ * \brief Generate initial 1D indices scaled by colGenRate
+ */
 template <typename T>
 __aicore__ inline void GenInitial1DIndices(MicroAPI::RegTensor<T>& indexReg, int64_t colGenRate)
 {
@@ -87,6 +103,9 @@ __aicore__ inline void GenInitial1DIndices(MicroAPI::RegTensor<T>& indexReg, int
     AscendC::MicroAPI::Muls(indexReg, indexReg, T(colGenRate), preg);
 }
 
+/*!
+ * \brief Generate initial 2D indices with batch decomposition
+ */
 template <typename T>
 __aicore__ inline void GenInitial2DIndices(MicroAPI::RegTensor<T>& indexReg, int64_t colGenRate, int64_t rowGenRate,
                                            int64_t colNumAligned, int64_t fullBatchColNum)
@@ -108,6 +127,9 @@ __aicore__ inline void GenInitial2DIndices(MicroAPI::RegTensor<T>& indexReg, int
     AscendC::MicroAPI::Add(indexReg, segmentScalarReg, segmentIncReg, preg);
 }
 
+/*!
+ * \brief Generate 2D index with unit column stride
+ */
 template <typename T>
 __aicore__ inline void Gen2DIndexOne(MicroAPI::RegTensor<T>& indexReg, int64_t rowGenRate, int64_t colNumAligned)
 {
@@ -116,6 +138,9 @@ __aicore__ inline void Gen2DIndexOne(MicroAPI::RegTensor<T>& indexReg, int64_t r
     AscendC::MicroAPI::Muls(indexReg, indexReg, T(rowGenRate * colNumAligned), preg);
 }
 
+/*!
+ * \brief Generate initial 3D indices with row/col decomposition
+ */
 template <typename T>
 __aicore__ inline void GenInitial3DIndices(MicroAPI::RegTensor<T>& indexReg, int64_t colGenRate, int64_t rowGenRate,
                                            int64_t colNumAligned, int64_t fullBatchColNum, int64_t fullBatchRowNum,
@@ -148,6 +173,9 @@ __aicore__ inline void GenInitial3DIndices(MicroAPI::RegTensor<T>& indexReg, int
     AscendC::MicroAPI::Add(indexReg, indexReg, segmentScalarReg, preg);
 }
 
+/*!
+ * \brief Generate 3D index with unit column stride
+ */
 template <typename T>
 __aicore__ inline void Gen3DIndexOne(MicroAPI::RegTensor<T>& indexReg, int64_t rowGenRate, int64_t colNumAligned,
                                      int64_t fullBatchRowNum, int64_t rowNumCount)
@@ -172,6 +200,9 @@ __aicore__ inline void Gen3DIndexOne(MicroAPI::RegTensor<T>& indexReg, int64_t r
     AscendC::MicroAPI::Add(indexReg, segmentIncReg, segmentScalarReg, preg);
 }
 
+/*!
+ * \brief Generate initial 3D indices with depth/row/col decomposition
+ */
 template <typename T>
 __aicore__ inline void GenInitial3DIndices(MicroAPI::RegTensor<T>& indexReg, int64_t dGenRate, int64_t rowGenRate,
                                            int64_t colGenRate, int64_t fullBatchRowNum, int64_t rowNumCount,
@@ -204,6 +235,9 @@ __aicore__ inline void GenInitial3DIndices(MicroAPI::RegTensor<T>& indexReg, int
     AscendC::MicroAPI::Add(indexReg, indexReg, segmentScalarReg, preg);
 }
 
+/*!
+ * \brief Generate 3D index with unit column stride and depth dimension
+ */
 template <typename T>
 __aicore__ inline void Gen3DIndexOne(MicroAPI::RegTensor<T>& indexReg, int64_t dGenRate, int64_t rowGenRate,
                                      int64_t colNumAligned, int64_t fullBatchRowNum, int64_t rowNumCount)
@@ -228,6 +262,9 @@ __aicore__ inline void Gen3DIndexOne(MicroAPI::RegTensor<T>& indexReg, int64_t d
     AscendC::MicroAPI::Add(indexReg, segmentIncReg, segmentScalarReg, preg);
 }
 
+/*!
+ * \brief Generate initial 3D indices with high (batch) dimension decomposition
+ */
 template <typename T>
 __aicore__ inline void GenInitial3DHighIndices(MicroAPI::RegTensor<T>& indexReg, int64_t highStride, int64_t colGenRate,
                                                int64_t rowGenRate, int64_t colNumAligned, int64_t fullBatchColNum,
@@ -265,6 +302,9 @@ __aicore__ inline void GenInitial3DHighIndices(MicroAPI::RegTensor<T>& indexReg,
     AscendC::MicroAPI::Add(indexReg, indexReg, wPartReg, preg);
 }
 
+/*!
+ * \brief Generate 3D high index with unit column stride
+ */
 template <typename T>
 __aicore__ inline void Gen3DHighIndexOne(MicroAPI::RegTensor<T>& indexReg, int64_t highStride, int64_t rowGenRate,
                                          int64_t colNumAligned, int64_t fullBatchRowNum)
@@ -289,6 +329,9 @@ __aicore__ inline void Gen3DHighIndexOne(MicroAPI::RegTensor<T>& indexReg, int64
     AscendC::MicroAPI::Add(indexReg, highPartReg, hPartReg, preg);
 }
 
+/*!
+ * \brief Generate initial 4D indices with high/depth/row/col decomposition
+ */
 template <typename T>
 __aicore__ inline void GenInitial4DIndices(MicroAPI::RegTensor<T>& indexReg, int64_t colGenRate, int64_t rowGenRate,
                                            int64_t colNumAligned, int64_t fullBatchColNum, int64_t fullBatchRowNum,
@@ -334,6 +377,9 @@ __aicore__ inline void GenInitial4DIndices(MicroAPI::RegTensor<T>& indexReg, int
     AscendC::MicroAPI::Add(indexReg, indexReg, wPartReg, preg);
 }
 
+/*!
+ * \brief Generate 4D index with unit column stride
+ */
 template <typename T>
 __aicore__ inline void Gen4DIndexOne(MicroAPI::RegTensor<T>& indexReg, int64_t rowGenRate, int64_t colNumAligned,
                                      int64_t fullBatchRowNum, int64_t fullBatchDepthNum, int64_t depthStride,
@@ -371,4 +417,4 @@ __aicore__ inline void Gen4DIndexOne(MicroAPI::RegTensor<T>& indexReg, int64_t r
 
 } // namespace PoolCommon
 
-#endif // POOL_GRAD_SCATTER_COMMON_H_
+#endif // POOL_GRAD_SCATTER_INDEX_H_

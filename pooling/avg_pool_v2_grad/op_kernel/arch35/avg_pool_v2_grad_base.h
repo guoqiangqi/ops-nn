@@ -16,7 +16,7 @@
 #ifndef AVG_POOL_V2_GRAD_BASE_H_
 #define AVG_POOL_V2_GRAD_BASE_H_
 
-#include "pool_grad_scatter_common.h"
+#include "pool_utils/arch35/index/pool_grad_scatter_index.h"
 
 namespace AvgPoolV2Grad {
 using namespace AscendC;
@@ -106,7 +106,7 @@ __aicore__ inline void GenDivisor(MicroAPI::RegTensor<int32_t>& divisorReg, Micr
 }
 
 template <typename T, const AscendC::MicroAPI::RegTrait& Trait = AscendC::MicroAPI::RegTraitNumOne>
-__aicore__ inline void GenGatterIndex2D(MicroAPI::RegTensor<T, Trait>& indexReg, T rate2D, T num1D, T rate1D = 1)
+__aicore__ inline void GenerateGatherIndex2D(MicroAPI::RegTensor<T, Trait>& indexReg, T rate2D, T num1D, T rate1D = 1)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);
     AscendC::MicroAPI::RegTensor<T, Trait> segmentScalarReg;
@@ -124,7 +124,7 @@ __aicore__ inline void GenGatterIndex2D(MicroAPI::RegTensor<T, Trait>& indexReg,
 }
 
 template <typename T, const AscendC::MicroAPI::RegTrait& Trait = AscendC::MicroAPI::RegTraitNumOne>
-__aicore__ inline void GenGatterIndex3D(MicroAPI::RegTensor<T, Trait>& indexReg, T rate3D, T num2D, T rate2D, T num1D,
+__aicore__ inline void GenerateGatherIndex3D(MicroAPI::RegTensor<T, Trait>& indexReg, T rate3D, T num2D, T rate2D, T num1D,
                                         T rate1D = 1)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);

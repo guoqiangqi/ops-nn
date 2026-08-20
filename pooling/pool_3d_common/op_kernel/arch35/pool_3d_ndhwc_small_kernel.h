@@ -21,7 +21,9 @@
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
 #include "gather_index_impl.h"
-#include "pool_2d_copy_common.h"
+#include "pool_utils/arch35/data_move/pool_copy_2d.h"
+#include "pool_utils/arch35/max_pool/max_pool_argmax_copy.h"
+#include "pool_utils/arch35/max_pool/max_pool_value.h"
 
 namespace Pool3D {
 using namespace AscendC;

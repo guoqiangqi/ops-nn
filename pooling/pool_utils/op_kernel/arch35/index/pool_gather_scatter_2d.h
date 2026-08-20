@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file pool_2d_gather_scatter_common.h
- * \brief Common gather/scatter index generation and fast division for 2D pooling operators
+ * \file pool_gather_scatter_2d.h
+ * \brief Gather/scatter index generation and fast division for 2D pooling operators
  */
-#ifndef POOL_2D_GATHER_SCATTER_COMMON_H_
-#define POOL_2D_GATHER_SCATTER_COMMON_H_
+#ifndef POOL_GATHER_SCATTER_2D_H_
+#define POOL_GATHER_SCATTER_2D_H_
 
 #include "kernel_operator.h"
 #include "op_kernel/platform_util.h"
@@ -22,6 +22,9 @@ namespace PoolCommon {
 
 using namespace AscendC;
 
+/*!
+ * \brief Map unsigned integer type to signed VCI register type
+ */
 template <typename T>
 struct VciTypeGet {
     using type = typename std::conditional<
@@ -31,7 +34,9 @@ struct VciTypeGet {
             typename std::conditional<std::is_same<T, uint64_t>::value, int64_t, T>::type>::type>::type;
 };
 
-/* ===================== FastDivImpl ===================== */
+/*!
+ * \brief Fast integer division using magic number multiplication
+ */
 __aicore__ inline void FastDivImpl(MicroAPI::RegTensor<uint32_t>& res, MicroAPI::RegTensor<uint32_t>& src,
                                    MicroAPI::RegTensor<uint32_t>& magic, int16_t shift, MicroAPI::MaskReg& mask)
 {
@@ -41,7 +46,11 @@ __aicore__ inline void FastDivImpl(MicroAPI::RegTensor<uint32_t>& res, MicroAPI:
     MicroAPI::ShiftRights(res, tmp, shift, mask);
 }
 
-/* ===================== GenScatterIndex ===================== */
+/*!
+ * \brief Generate scatter index for 2D pooling (NCHW)
+ * \tparam U Index type
+ * \tparam SingleRow If true, generate sequential indices; false for 2D decomposition
+ */
 template <typename U, bool SingleRow>
 __aicore__ inline void GenScatterIndex(uint32_t wIn, uint32_t wInDst, LocalTensor<U>& indexLocal)
 {
@@ -75,7 +84,9 @@ __aicore__ inline void GenScatterIndex(uint32_t wIn, uint32_t wInDst, LocalTenso
     }
 }
 
-/* ===================== NHWCGenScatterIndex ===================== */
+/*!
+ * \brief Generate scatter index for 2D pooling (NHWC)
+ */
 template <typename U, bool SingleRow>
 __aicore__ inline void NHWCGenScatterIndex(uint32_t wIn, uint32_t wInDstElms, uint32_t channels,
                                            LocalTensor<U>& indexLocal)
@@ -122,7 +133,9 @@ __aicore__ inline void NHWCGenScatterIndex(uint32_t wIn, uint32_t wInDstElms, ui
     }
 }
 
-/* ===================== NHWCGenGatherIndexSingleRow ===================== */
+/*!
+ * \brief Generate gather index for NHWC single-row case
+ */
 template <typename U>
 __aicore__ inline void NHWCGenGatherIndexSingleRow(uint32_t wStride, uint32_t channels, LocalTensor<U>& indexLocal)
 {
@@ -154,7 +167,9 @@ __aicore__ inline void NHWCGenGatherIndexSingleRow(uint32_t wStride, uint32_t ch
     }
 }
 
-/* ===================== NHWCGenGatherIndexMultiRow ===================== */
+/*!
+ * \brief Generate gather index for NHWC multi-row case
+ */
 template <typename U>
 __aicore__ inline void NHWCGenGatherIndexMultiRow(uint32_t wFactorOut, uint32_t wInElms, uint32_t hStride,
                                                   uint32_t wStride, uint32_t channels, LocalTensor<U>& indexLocal)
@@ -206,7 +221,9 @@ __aicore__ inline void NHWCGenGatherIndexMultiRow(uint32_t wFactorOut, uint32_t 
     }
 }
 
-/* ===================== NHWCGenGatherIndexMultiBatch ===================== */
+/*!
+ * \brief Generate gather index for NHWC multi-batch case
+ */
 template <typename U>
 __aicore__ inline void NHWCGenGatherIndexMultiBatch(uint32_t hFactorOut, uint32_t wFactorOut, uint32_t hIn,
                                                     uint32_t wInElms, uint32_t hStride, uint32_t wStride,
@@ -268,7 +285,9 @@ __aicore__ inline void NHWCGenGatherIndexMultiBatch(uint32_t hFactorOut, uint32_
     }
 }
 
-/* ===================== GenGatherIndexMultiBatch ===================== */
+/*!
+ * \brief Generate gather index for NCHW multi-batch case
+ */
 template <typename U>
 __aicore__ inline void GenGatherIndexMultiBatch(uint32_t hFactorOut, uint32_t wFactorOut, uint32_t batchElemtsIn,
                                                 uint32_t wIn, uint32_t hStride, uint32_t wStride,
@@ -323,7 +342,9 @@ __aicore__ inline void GenGatherIndexMultiBatch(uint32_t hFactorOut, uint32_t wF
     }
 }
 
-/* ===================== GenGatherIndexMultiRow ===================== */
+/*!
+ * \brief Generate gather index for NCHW multi-row case
+ */
 template <typename U>
 __aicore__ inline void GenGatherIndexMultiRow(uint32_t wFactorOut, uint32_t wIn, uint32_t hStride, uint32_t wStride,
                                               LocalTensor<U>& indexLocal)
@@ -362,7 +383,9 @@ __aicore__ inline void GenGatherIndexMultiRow(uint32_t wFactorOut, uint32_t wIn,
     }
 }
 
-/* ===================== GenGatherIndexSingleRow ===================== */
+/*!
+ * \brief Generate gather index for NCHW single-row case
+ */
 template <typename U>
 __aicore__ inline void GenGatherIndexSingleRow(uint32_t wStride, LocalTensor<U>& indexLocal)
 {
@@ -381,7 +404,9 @@ __aicore__ inline void GenGatherIndexSingleRow(uint32_t wStride, LocalTensor<U>&
     }
 }
 
-/* ===================== GenGatherIndexSingleKernel ===================== */
+/*!
+ * \brief Generate gather index for single-kernel (full kernel window) case
+ */
 template <typename U>
 __aicore__ inline void GenGatherIndexSingleKernel(uint32_t wIn, uint32_t kW, uint32_t kH, LocalTensor<U>& indexLocal)
 {
@@ -416,4 +441,4 @@ __aicore__ inline void GenGatherIndexSingleKernel(uint32_t wIn, uint32_t kW, uin
 
 } // namespace PoolCommon
 
-#endif // POOL_2D_GATHER_SCATTER_COMMON_H_
+#endif // POOL_GATHER_SCATTER_2D_H_

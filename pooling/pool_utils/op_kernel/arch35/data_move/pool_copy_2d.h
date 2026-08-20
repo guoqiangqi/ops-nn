@@ -9,15 +9,14 @@
  */
 
 /*!
- * \file pool_2d_copy_common.h
- * \brief Common data copy functions for 2D/3D pooling operators
+ * \file pool_copy_2d.h
+ * \brief Common GM/UB data copy helpers for 2D/3D pooling operators
  */
-#ifndef POOL_2D_COPY_COMMON_H_
-#define POOL_2D_COPY_COMMON_H_
+#ifndef POOL_COPY_2D_H_
+#define POOL_COPY_2D_H_
 
 #include "kernel_operator.h"
 #include "op_kernel/platform_util.h"
-#include "maxpool_argmax_base_common.h"
 
 namespace PoolCommon {
 
@@ -77,6 +76,9 @@ __aicore__ inline auto CeilAlign(T1 a, T2 align) -> decltype(a)
     return (a + align - 1) / align * align;
 }
 
+/*!
+ * \brief Copy a single row from GM to UB
+ */
 template <typename T>
 __aicore__ inline void CopyInSingleRowCore(const GlobalTensor<T>& srcGm, LocalTensor<T>& dstLocal,
                                            const SingleRowCopyParams& params)
@@ -94,6 +96,9 @@ __aicore__ inline void CopyInSingleRowCore(const GlobalTensor<T>& srcGm, LocalTe
     DataCopyPad(dstLocal, srcGm[params.offset], extParams, padExtParams);
 }
 
+/*!
+ * \brief Copy max output from UB to GM
+ */
 template <typename T>
 __aicore__ inline void CopyMaxOutCommon(TQue<QuePosition::VECOUT, 2>& maxUBOutput, const GlobalTensor<T>& maxGm,
                                         const MaxOutCopyParams& params)
@@ -108,6 +113,9 @@ __aicore__ inline void CopyMaxOutCommon(TQue<QuePosition::VECOUT, 2>& maxUBOutpu
     maxUBOutput.template FreeTensor<T>(maxOutLocal);
 }
 
+/*!
+ * \brief Copy multi-channel input from GM to UB (NCHW/NHWC)
+ */
 template <typename T>
 __aicore__ inline void CopyInMultiChannelsCommon(TQue<QuePosition::VECIN, 2>& inputQue, const GlobalTensor<T>& xGm,
                                                  const MultiChannelCopyParams& params)
@@ -142,6 +150,9 @@ __aicore__ inline void CopyInMultiChannelsCommon(TQue<QuePosition::VECIN, 2>& in
     inputQue.template EnQue(xLocal);
 }
 
+/*!
+ * \brief Copy multi-channel output from UB to GM
+ */
 template <typename T>
 __aicore__ inline void CopyOutMultiChannelsCommon(TQue<QuePosition::VECOUT, 2>& maxUBOutput,
                                                   const GlobalTensor<T>& maxGm, const MultiChannelCopyOutParams& params)
@@ -156,6 +167,9 @@ __aicore__ inline void CopyOutMultiChannelsCommon(TQue<QuePosition::VECOUT, 2>& 
     maxUBOutput.template FreeTensor<T>(maxOutLocal);
 }
 
+/*!
+ * \brief Copy multi-row input from GM to UB (NHWC layout)
+ */
 template <typename T>
 __aicore__ inline void CopyInMultiRowsNHWCCommon(TQue<QuePosition::VECIN, 2>& inputQue, const GlobalTensor<T>& xGm,
                                                  const MultiRowsCopyParams& params)
@@ -200,6 +214,11 @@ __aicore__ inline void CopyInMultiRowsNHWCCommon(TQue<QuePosition::VECIN, 2>& in
     inputQue.template EnQue(xLocal);
 }
 
+/*!
+ * \brief Copy multi-row input from GM to UB (NCHW layout)
+ * \tparam IS_PAD Whether padding is involved
+ * \tparam COMPACT Use Compact padding mode
+ */
 template <typename T, bool IS_PAD, bool COMPACT>
 __aicore__ inline void CopyInMultiRowsNCHWCommon(TQue<QuePosition::VECIN, 2>& inputQue, const GlobalTensor<T>& xGm,
                                                  const MultiRowsCopyParams& params)
@@ -281,6 +300,9 @@ struct SparseCopyParams {
     int64_t splitMode;
 };
 
+/*!
+ * \brief Copy sparse multi-row input from GM to UB
+ */
 template <typename T>
 __aicore__ inline void CopyInMultiRowsSparseCommon(TQue<QuePosition::VECIN, 2>& inputQue, const GlobalTensor<T>& xGm,
                                                    const SparseCopyParams& params)
@@ -327,6 +349,9 @@ __aicore__ inline void CopyInMultiRowsSparseCommon(TQue<QuePosition::VECIN, 2>& 
     inputQue.template EnQue(xLocal);
 }
 
+/*!
+ * \brief Copy a single unaligned result element from UB to UB
+ */
 template <typename T>
 __aicore__ inline void CopyResultToUbCommon(TBuf<TPosition::VECCALC>& uBOutput, TBuf<TPosition::VECCALC>& ubLoopResult,
                                             int64_t curIdx)
@@ -347,81 +372,6 @@ __aicore__ inline void CopyResultToUbCommon(TBuf<TPosition::VECCALC>& uBOutput, 
     }
 }
 
-template <typename T1, typename T2>
-__aicore__ inline void CopyResultToUbArgmaxCommon(__ubuf__ T1* maxValueLocal, __ubuf__ T2* argmaxLocal,
-                                                  __ubuf__ T1* maxValueHelp, __ubuf__ T2* argmaxHelp)
-{
-    __VEC_SCOPE__
-    {
-        AscendC::MicroAPI::RegTensor<T1> vreg0;
-        AscendC::MicroAPI::RegTensor<T2> argmaxUpdateVreg;
-        AscendC::MicroAPI::MaskReg pregAllT1 = AscendC::MicroAPI::CreateMask<T1, AscendC::MicroAPI::MaskPattern::ALL>();
-        AscendC::MicroAPI::MaskReg pregAllT2 = AscendC::MicroAPI::CreateMask<T2, AscendC::MicroAPI::MaskPattern::ALL>();
-        AscendC::MicroAPI::LoadAlign(vreg0, maxValueHelp);
-        AscendC::MicroAPI::LoadAlign(argmaxUpdateVreg, argmaxHelp);
-        AscendC::MicroAPI::StoreAlign(maxValueLocal, vreg0, pregAllT1);
-        AscendC::MicroAPI::StoreAlign(argmaxLocal, argmaxUpdateVreg, pregAllT2);
-    }
-}
-
-template <typename T>
-__aicore__ inline void FillPadNegVFCommon(__ubuf__ T* xLocalAddr, int32_t top, int32_t left, int32_t right,
-                                          int32_t down, int32_t wInputActual, int32_t hInputActual,
-                                          int32_t cOutputActualAlign, uint16_t nOutputActual, int32_t hInputActualAmend,
-                                          int32_t wInputActualAmend)
-{
-    uint32_t computeSize = Ops::Base::GetVRegSize() / sizeof(T);
-    uint32_t topCount = top * wInputActualAmend * cOutputActualAlign;
-    uint16_t topRepeatTimes = (topCount + computeSize - 1) / computeSize;
-    int32_t leftSingleRowCount = left * cOutputActualAlign;
-    uint16_t leftSingleRowRepeatTimes = (leftSingleRowCount + computeSize - 1) / computeSize;
-    int32_t leftStartOffset = topCount;
-    int32_t rightSingleRowCount = right * cOutputActualAlign;
-    uint16_t rightSingleRowRepeatTimes = (rightSingleRowCount + computeSize - 1) / computeSize;
-    int32_t rightStartOffset = topCount + (wInputActual + left) * cOutputActualAlign;
-    uint32_t downCount = down * wInputActualAmend * cOutputActualAlign;
-    uint16_t downRepeatTimes = (downCount + computeSize - 1) / computeSize;
-    int32_t downStartOffset = (hInputActual + top) * wInputActualAmend * cOutputActualAlign;
-    int32_t nStartOffset = hInputActualAmend * wInputActualAmend * cOutputActualAlign;
-
-    __VEC_SCOPE__
-    {
-        AscendC::MicroAPI::RegTensor<T> negInfReg;
-        PoolCommon::DuplicateNegInfReg(negInfReg);
-        for (uint16_t n = 0; n < nOutputActual; n++) {
-            int32_t nOffset = n * nStartOffset;
-            uint32_t topCountTmp = topCount;
-            for (uint16_t i = 0; i < topRepeatTimes; i++) {
-                AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<T>(topCountTmp);
-                AscendC::MicroAPI::StoreAlign(xLocalAddr + nOffset + i * computeSize, negInfReg, preg);
-            }
-            for (uint16_t hIndex = 0; hIndex < static_cast<uint16_t>(hInputActual); hIndex++) {
-                int32_t leftOffset = hIndex * wInputActualAmend * cOutputActualAlign + leftStartOffset;
-                uint32_t leftCount = leftSingleRowCount;
-                for (uint16_t i = 0; i < leftSingleRowRepeatTimes; i++) {
-                    AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<T>(leftCount);
-                    AscendC::MicroAPI::StoreAlign(xLocalAddr + nOffset + leftOffset + i * computeSize, negInfReg, preg);
-                }
-            }
-            for (uint16_t hIndex = 0; hIndex < static_cast<uint16_t>(hInputActual); hIndex++) {
-                int32_t rightOffset = hIndex * wInputActualAmend * cOutputActualAlign + rightStartOffset;
-                uint32_t rightCount = rightSingleRowCount;
-                for (uint16_t i = 0; i < rightSingleRowRepeatTimes; i++) {
-                    AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<T>(rightCount);
-                    AscendC::MicroAPI::StoreAlign(xLocalAddr + nOffset + rightOffset + i * computeSize, negInfReg,
-                                                  preg);
-                }
-            }
-            uint32_t downCountTmp = downCount;
-            for (uint16_t i = 0; i < downRepeatTimes; i++) {
-                AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::UpdateMask<T>(downCountTmp);
-                AscendC::MicroAPI::StoreAlign(xLocalAddr + nOffset + downStartOffset + i * computeSize, negInfReg,
-                                              preg);
-            }
-        }
-    }
-}
-
 } // namespace PoolCommon
 
-#endif // POOL_2D_COPY_COMMON_H_
+#endif // POOL_COPY_2D_H_

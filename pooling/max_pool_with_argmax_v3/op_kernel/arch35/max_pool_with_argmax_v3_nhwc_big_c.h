@@ -20,8 +20,12 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
 #include "max_pool_with_argmax_v3_base.h"
-#include "pool_kernel_common.h"
-#include "pool_2d_copy_common.h"
+#include "pool_utils/arch35/max_pool/max_pool_compare.h"
+#include "pool_utils/arch35/max_pool/max_pool_value.h"
+#include "pool_utils/arch35/data_move/pool_sync.h"
+#include "pool_utils/arch35/data_move/pool_copy_2d.h"
+#include "pool_utils/arch35/max_pool/max_pool_argmax_copy.h"
+#include "pool_utils/arch35/max_pool/max_pool_value.h"
 
 namespace MaxPoolWithArgmaxV3NHWC {
 using namespace AscendC;

@@ -20,6 +20,7 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "util/shape_util.h"
+#include "op_api/op_util.h"
 
 using namespace ge;
 
@@ -46,30 +47,6 @@ static constexpr size_t ATTR_DIVISOR_OVERRIDE_POS = 8;
 static constexpr size_t ONE = 1;
 static constexpr int32_t UNKNOWN_SHAPE_DIM = -1;
 static constexpr int64_t UNKNOWN_DIM_VALUE = -1LL;
-
-inline bool IsConstTensor(const gert::Tensor* inputTensor)
-{
-    if (inputTensor != nullptr) {
-        if (inputTensor->GetAddr() == nullptr) {
-            return inputTensor->GetShapeSize() == 0;
-        }
-        return true;
-    }
-    return false;
-}
-
-inline ge::graphStatus SetAllUnknownDim(const int64_t rank, gert::Shape* output_shape)
-{
-    OP_CHECK_IF(output_shape == nullptr, OP_LOGD("SetAllUnknownDim", "the output_shape is nullptr, return unsuccess"),
-                return ge::GRAPH_FAILED);
-    output_shape->SetDimNum(rank);
-    for (int64_t i = 0; i < rank; ++i) {
-        output_shape->SetDim(i, UNKNOWN_DIM_VALUE);
-    }
-    OP_LOGD("SetAllUnknownDim", "set all dim = -1, output = %s", Ops::Base::ToString(*output_shape).c_str());
-    return ge::GRAPH_SUCCESS;
-}
-
 ge::graphStatus InferShape4AvgPoolV2Grad(gert::InferShapeContext* context)
 {
     if (context == nullptr) {
@@ -182,8 +159,8 @@ ge::graphStatus InferShape4AvgPoolV2Grad(gert::InferShapeContext* context)
     gert::Shape* OutShape = context->GetOutputShape(IDX_OUTPUT);
     OP_CHECK_NULL_WITH_CONTEXT(context, OutShape);
 
-    if (Ops::Base::IsUnknownShape(*inputShape1) || !IsConstTensor(inputShape0)) {
-        SetAllUnknownDim(inputDimNum, OutShape);
+    if (Ops::Base::IsUnknownShape(*inputShape1) || !Ops::Nn::IsConstTensor(inputShape0)) {
+        Ops::Base::SetUnknownShape(inputDimNum, *OutShape);
         return ge::GRAPH_SUCCESS;
     }
 

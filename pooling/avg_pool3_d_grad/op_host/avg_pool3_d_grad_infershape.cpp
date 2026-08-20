@@ -18,25 +18,13 @@
 #include "error_util.h"
 #include "graph/utils/type_utils.h"
 #include "exe_graph/runtime/infer_shape_context.h"
+#include "op_api/op_util.h"
 
 namespace {
 constexpr size_t IDX_0 = 0;
 constexpr size_t IDX_1 = 1;
 constexpr size_t kConv3dDimSizeLimit = 5;
 constexpr int32_t UNKNOWN_SHAPE_DIM = -1;
-
-inline bool IsConstTensor(const gert::Tensor* input_tensor)
-{
-    if (input_tensor != nullptr) {
-        if (input_tensor->GetAddr() == nullptr) {
-            // empty tensor
-            return input_tensor->GetShapeSize() == 0;
-        }
-        return true;
-    }
-    return false;
-}
-
 constexpr int64_t UNKNOWN_DIM_VALUE_ = -1LL;
 
 /*
@@ -84,7 +72,7 @@ static graphStatus InferShapeForAvg(InferShapeContext* context, size_t const_ten
     auto first_input_shape = context->GetInputShape(IDX);
     OP_CHECK_IF(first_input_shape == nullptr, CUBE_INNER_ERR_REPORT(op_name, "get null input tensor."),
                 return GRAPH_FAILED);
-    if (IsUnknownShape(first_input_shape) || !IsConstTensor(const_tensor)) {
+    if (IsUnknownShape(first_input_shape) || !Ops::Nn::IsConstTensor(const_tensor)) {
         for (size_t idx = 0; idx < const_tensor_dim_num; ++idx) {
             y_shape->SetDim(idx, UNKNOWN_SHAPE_DIM);
         }

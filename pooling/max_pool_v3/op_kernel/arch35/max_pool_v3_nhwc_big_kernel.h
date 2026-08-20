@@ -16,7 +16,9 @@
 #define MAX_POOL_V3_NHWC_BIG_KERNEL_H_
 
 #include "max_pool_v3_common.h"
-#include "pool_2d_copy_common.h"
+#include "pool_utils/arch35/data_move/pool_copy_2d.h"
+#include "pool_utils/arch35/max_pool/max_pool_argmax_copy.h"
+#include "pool_utils/arch35/max_pool/max_pool_value.h"
 
 namespace MaxPoolV3 {
 using namespace AscendC;

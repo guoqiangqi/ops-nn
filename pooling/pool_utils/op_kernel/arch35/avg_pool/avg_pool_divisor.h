@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -9,17 +9,19 @@
  */
 
 /*!
- * \file pool_divisor_common.h
- * \brief Common divisor parameter struct for pool operators (2D and 3D)
+ * \file avg_pool_divisor.h
+ * \brief Divisor parameter struct for avg pool operators (2D and 3D)
  */
-
-#ifndef POOL_DIVISOR_COMMON_H_
-#define POOL_DIVISOR_COMMON_H_
+#ifndef AVG_POOL_DIVISOR_H_
+#define AVG_POOL_DIVISOR_H_
 
 #include <cstdint>
 
 namespace PoolCommon {
 
+/*!
+ * \brief Pooling divisor parameters covering kernel, stride, pad and output dims
+ */
 struct PoolDivisorParams {
     int64_t kD = 0;
     int64_t kH = 0;
@@ -46,4 +48,4 @@ struct PoolDivisorParams {
 
 } // namespace PoolCommon
 
-#endif // POOL_DIVISOR_COMMON_H_
+#endif // AVG_POOL_DIVISOR_H_

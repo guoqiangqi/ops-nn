@@ -9,12 +9,11 @@
  */
 
 /*!
- * \file maxpool_argmax_base_common.h
- * \brief Common GenGatterIndex and DuplicateNegInf functions for MaxPoolWithArgmax v1 and v3 operators
+ * \file pool_gather_index.h
+ * \brief GenerateGatherIndex2D/3D/4D for pooling gradient and argmax operators
  */
-
-#ifndef MAXPOOL_ARGMAX_BASE_COMMON_H_
-#define MAXPOOL_ARGMAX_BASE_COMMON_H_
+#ifndef POOL_GATHER_INDEX_H_
+#define POOL_GATHER_INDEX_H_
 
 #include "kernel_operator.h"
 
@@ -22,13 +21,19 @@ namespace PoolCommon {
 
 using namespace AscendC;
 
+/*!
+ * \brief Generate 2D gather index: decompose linear index into 2D segment + remainder
+ * \tparam T Index type (int32_t etc.)
+ * \param indexReg Output register holding computed indices
+ * \param rate2D Stride for the 2nd dimension
+ * \param num1D Number of elements per 1st-dimension segment
+ * \param rate1D Stride for the 1st dimension (default 1)
+ */
 template <typename T>
-__aicore__ inline void GenGatterIndex2D(MicroAPI::RegTensor<T>& indexReg, T rate2D, T num1D, T rate1D = 1)
+__aicore__ inline void GenerateGatherIndex2D(MicroAPI::RegTensor<T>& indexReg, T rate2D, T num1D, T rate1D = 1)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);
-    AscendC::MicroAPI::RegTensor<T> segmentScalarReg;
-    AscendC::MicroAPI::RegTensor<T> tmpReg;
-    AscendC::MicroAPI::RegTensor<T> constReg;
+    AscendC::MicroAPI::RegTensor<T> segmentScalarReg, tmpReg, constReg;
     AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL>();
     AscendC::MicroAPI::Duplicate(constReg, T(num1D));
     AscendC::MicroAPI::Div(segmentScalarReg, indexReg, constReg, preg);
@@ -36,12 +41,14 @@ __aicore__ inline void GenGatterIndex2D(MicroAPI::RegTensor<T>& indexReg, T rate
     AscendC::MicroAPI::Sub(indexReg, indexReg, tmpReg, preg);
     AscendC::MicroAPI::Muls(indexReg, indexReg, T(rate1D), preg);
     AscendC::MicroAPI::Muls(segmentScalarReg, segmentScalarReg, T(rate2D), preg);
-
     AscendC::MicroAPI::Add(indexReg, indexReg, segmentScalarReg, preg);
 }
 
+/*!
+ * \brief GenerateGatherIndex2D variant for simd_callee (VF) context
+ */
 template <typename T>
-__simd_callee__ inline void GenGatterIndex2DVF(MicroAPI::RegTensor<T>& indexReg, T rate2D, T num1D, T rate1D = 1)
+__simd_callee__ inline void GenerateGatherIndex2DVF(MicroAPI::RegTensor<T>& indexReg, T rate2D, T num1D, T rate1D = 1)
 {
     MicroAPI::Arange(indexReg, 0);
     MicroAPI::RegTensor<T> segmentScalarReg;
@@ -58,36 +65,44 @@ __simd_callee__ inline void GenGatterIndex2DVF(MicroAPI::RegTensor<T>& indexReg,
     MicroAPI::Add(indexReg, indexReg, segmentScalarReg, preg);
 }
 
+/*!
+ * \brief Generate 3D gather index: decompose linear index into 3D segments
+ * \tparam T Index type
+ * \param indexReg Output register
+ * \param rate3D Stride for the 3rd dimension
+ * \param num2D Number of elements per 2D segment
+ * \param rate2D Stride for the 2nd dimension
+ * \param num1D Number of elements per 1st-dimension segment
+ * \param rate1D Stride for the 1st dimension (default 1)
+ */
 template <typename T>
-__aicore__ inline void GenGatterIndex3D(MicroAPI::RegTensor<T>& indexReg, T rate3D, T num2D, T rate2D, T num1D,
-                                        T rate1D = 1)
+__aicore__ inline void GenerateGatherIndex3D(MicroAPI::RegTensor<T>& indexReg, T rate3D, T num2D, T rate2D, T num1D,
+                                             T rate1D = 1)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);
-    AscendC::MicroAPI::RegTensor<T> segmentScalarReg;
-    AscendC::MicroAPI::RegTensor<T> segmentScalarReg2;
-    AscendC::MicroAPI::RegTensor<T> tmpReg;
-    AscendC::MicroAPI::RegTensor<T> constReg;
+    AscendC::MicroAPI::RegTensor<T> segmentScalarReg, segmentScalarReg2, tmpReg, constReg;
     AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL>();
     AscendC::MicroAPI::Duplicate(constReg, T(num2D));
     AscendC::MicroAPI::Div(segmentScalarReg2, indexReg, constReg, preg);
     AscendC::MicroAPI::Muls(tmpReg, segmentScalarReg2, T(num2D), preg);
     AscendC::MicroAPI::Sub(indexReg, indexReg, tmpReg, preg);
     AscendC::MicroAPI::Muls(segmentScalarReg2, segmentScalarReg2, T(rate3D), preg);
-
     AscendC::MicroAPI::Duplicate(constReg, T(num1D));
     AscendC::MicroAPI::Div(segmentScalarReg, indexReg, constReg, preg);
     AscendC::MicroAPI::Muls(tmpReg, segmentScalarReg, T(num1D), preg);
     AscendC::MicroAPI::Sub(indexReg, indexReg, tmpReg, preg);
     AscendC::MicroAPI::Muls(indexReg, indexReg, T(rate1D), preg);
     AscendC::MicroAPI::Muls(segmentScalarReg, segmentScalarReg, T(rate2D), preg);
-
     AscendC::MicroAPI::Add(indexReg, indexReg, segmentScalarReg, preg);
     AscendC::MicroAPI::Add(indexReg, indexReg, segmentScalarReg2, preg);
 }
 
+/*!
+ * \brief GenerateGatherIndex3D variant for simd_callee (VF) context
+ */
 template <typename T>
-__simd_callee__ inline void GenGatterIndex3DVF(MicroAPI::RegTensor<T>& indexReg, T rate3D, T num2D, T rate2D, T num1D,
-                                               T rate1D = 1)
+__simd_callee__ inline void GenerateGatherIndex3DVF(MicroAPI::RegTensor<T>& indexReg, T rate3D, T num2D, T rate2D,
+                                                    T num1D, T rate1D = 1)
 {
     MicroAPI::Arange(indexReg, 0);
     MicroAPI::RegTensor<T> segmentScalarReg;
@@ -112,75 +127,46 @@ __simd_callee__ inline void GenGatterIndex3DVF(MicroAPI::RegTensor<T>& indexReg,
     MicroAPI::Add(indexReg, indexReg, segmentScalarReg2, preg);
 }
 
+/*!
+ * \brief Generate 4D gather index: decompose linear index into 4D segments
+ * \tparam T Index type
+ * \param indexReg Output register
+ * \param rate4D Stride for the 4th dimension
+ * \param num3D Number of elements per 3D segment
+ * \param rate3D Stride for the 3rd dimension
+ * \param num2D Number of elements per 2D segment
+ * \param rate2D Stride for the 2nd dimension
+ * \param num1D Number of elements per 1st-dimension segment
+ * \param rate1D Stride for the 1st dimension (default 1)
+ */
 template <typename T>
-__aicore__ inline void GenGatterIndex4D(MicroAPI::RegTensor<T>& indexReg, T rate4D, T num3D, T rate3D, T num2D,
-                                        T rate2D, T num1D, T rate1D = 1)
+__aicore__ inline void GenerateGatherIndex4D(MicroAPI::RegTensor<T>& indexReg, T rate4D, T num3D, T rate3D, T num2D,
+                                             T rate2D, T num1D, T rate1D = 1)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);
-    AscendC::MicroAPI::RegTensor<T> segmentScalarReg;
-    AscendC::MicroAPI::RegTensor<T> segmentScalarReg2;
-    AscendC::MicroAPI::RegTensor<T> segmentScalarReg3;
-    AscendC::MicroAPI::RegTensor<T> tmpReg;
-    AscendC::MicroAPI::RegTensor<T> constReg;
+    AscendC::MicroAPI::RegTensor<T> segmentScalarReg, segmentScalarReg2, segmentScalarReg3, tmpReg, constReg;
     AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL>();
     AscendC::MicroAPI::Duplicate(constReg, T(num3D));
     AscendC::MicroAPI::Div(segmentScalarReg3, indexReg, constReg, preg);
     AscendC::MicroAPI::Muls(tmpReg, segmentScalarReg3, T(num3D), preg);
     AscendC::MicroAPI::Sub(indexReg, indexReg, tmpReg, preg);
     AscendC::MicroAPI::Muls(segmentScalarReg3, segmentScalarReg3, T(rate4D), preg);
-
     AscendC::MicroAPI::Duplicate(constReg, T(num2D));
     AscendC::MicroAPI::Div(segmentScalarReg2, indexReg, constReg, preg);
     AscendC::MicroAPI::Muls(tmpReg, segmentScalarReg2, T(num2D), preg);
     AscendC::MicroAPI::Sub(indexReg, indexReg, tmpReg, preg);
     AscendC::MicroAPI::Muls(segmentScalarReg2, segmentScalarReg2, T(rate3D), preg);
-
     AscendC::MicroAPI::Duplicate(constReg, T(num1D));
     AscendC::MicroAPI::Div(segmentScalarReg, indexReg, constReg, preg);
     AscendC::MicroAPI::Muls(tmpReg, segmentScalarReg, T(num1D), preg);
     AscendC::MicroAPI::Sub(indexReg, indexReg, tmpReg, preg);
     AscendC::MicroAPI::Muls(indexReg, indexReg, T(rate1D), preg);
     AscendC::MicroAPI::Muls(segmentScalarReg, segmentScalarReg, T(rate2D), preg);
-
     AscendC::MicroAPI::Add(indexReg, indexReg, segmentScalarReg, preg);
     AscendC::MicroAPI::Add(indexReg, indexReg, segmentScalarReg2, preg);
     AscendC::MicroAPI::Add(indexReg, indexReg, segmentScalarReg3, preg);
 }
 
-template <typename T>
-__aicore__ inline void DuplicateNegInfReg(MicroAPI::RegTensor<T>& negInfReg)
-{
-    constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000;
-    constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;
-    constexpr uint16_t BFLOAT16_NEG_INF = 0xFF80;
-    using computeType = std::conditional_t<std::is_same<T, float>::value, uint32_t, uint16_t>;
-
-    if constexpr (std::is_same<T, float>::value) {
-        AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT32_NEG_INF));
-    } else if constexpr (std::is_same<T, half>::value) {
-        AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT16_NEG_INF));
-    } else {
-        AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (BFLOAT16_NEG_INF));
-    }
-}
-
-template <typename T>
-__simd_callee__ inline void DuplicateNegInfRegVF(MicroAPI::RegTensor<T>& negInfReg)
-{
-    constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000;
-    constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;
-    constexpr uint16_t BFLOAT16_NEG_INF = 0xFF80;
-    using computeType = std::conditional_t<std::is_same<T, float>::value, uint32_t, uint16_t>;
-
-    if constexpr (std::is_same<T, float>::value) {
-        MicroAPI::Duplicate((MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT32_NEG_INF));
-    } else if constexpr (std::is_same<T, half>::value) {
-        MicroAPI::Duplicate((MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT16_NEG_INF));
-    } else {
-        MicroAPI::Duplicate((MicroAPI::RegTensor<computeType>&)negInfReg, (BFLOAT16_NEG_INF));
-    }
-}
-
 } // namespace PoolCommon
 
-#endif // MAXPOOL_ARGMAX_BASE_COMMON_H_
+#endif // POOL_GATHER_INDEX_H_
