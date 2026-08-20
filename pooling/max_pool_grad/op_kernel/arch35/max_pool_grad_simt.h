@@ -15,7 +15,7 @@
 #include "simt_api/asc_simt.h"
 #include "../inc/kernel_utils.h"
 #include "../inc/platform.h"
-#include "../pool_grad_common/arch35/max_pool_grad_with_argmax_struct_common.h"
+#include "pool_utils/arch35/max_pool/max_pool_grad_with_argmax_struct_common.h"
 #include "max_pool_grad_struct.h"
 #include "pool_utils/arch35/max_pool/max_pool_compare.h"
 #include "pool_utils/arch35/max_pool/max_pool_value.h"

@@ -15,12 +15,12 @@
 #ifndef MAX_POOL_V3_NDHWC_SMALL_KERNEL_H_
 #define MAX_POOL_V3_NDHWC_SMALL_KERNEL_H_
 
-#include "copy_pad_impl.h"
-#include "pool_3d_common.h"
+#include "pool_utils/arch35/data_move/pool_3d_copy_pad_impl.h"
+#include "pool_utils/arch35/data_move/pool_3d_common.h"
 #include "../inc/platform.h"
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"
-#include "gather_index_impl.h"
+#include "pool_utils/arch35/index/pool_3d_gather_index_impl.h"
 #include "pool_utils/arch35/data_move/pool_copy_2d.h"
 #include "pool_utils/arch35/max_pool/max_pool_argmax_copy.h"
 #include "pool_utils/arch35/max_pool/max_pool_value.h"

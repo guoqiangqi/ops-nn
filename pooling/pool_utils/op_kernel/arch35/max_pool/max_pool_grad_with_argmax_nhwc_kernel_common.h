@@ -19,7 +19,7 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
-#include "max_pool_grad_with_argmax_base_common.h"
+#include "pool_utils/arch35/max_pool/max_pool_grad_with_argmax_base_common.h"
 
 namespace MaxPoolGradWithArgmaxNHWCNameSpace {
 // preg输入为T2 输出为T1

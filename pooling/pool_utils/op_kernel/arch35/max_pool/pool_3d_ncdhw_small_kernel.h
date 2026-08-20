@@ -15,8 +15,8 @@
 #ifndef POOL_3D_NCDHW_SMALL_KERNEL_H_
 #define POOL_3D_NCDHW_SMALL_KERNEL_H_
 
-#include "pool_3d_common.h"
-#include "gather_index_impl.h"
+#include "pool_utils/arch35/data_move/pool_3d_common.h"
+#include "pool_utils/arch35/index/pool_3d_gather_index_impl.h"
 
 #include "../inc/platform.h"
 #include "kernel_operator.h"

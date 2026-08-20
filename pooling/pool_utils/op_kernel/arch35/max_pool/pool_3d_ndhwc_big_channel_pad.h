@@ -15,8 +15,8 @@
 #ifndef MAX_POOL_V3_NDHWC_BIG_CHANNEL_PAD_H_
 #define MAX_POOL_V3_NDHWC_BIG_CHANNEL_PAD_H_
 
-#include "copy_pad_impl.h"
-#include "pool_3d_common.h"
+#include "pool_utils/arch35/data_move/pool_3d_copy_pad_impl.h"
+#include "pool_utils/arch35/data_move/pool_3d_common.h"
 #include "../inc/platform.h"
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"

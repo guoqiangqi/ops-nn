@@ -325,7 +325,7 @@ __aicore__ inline void GenGatherIndex(const ShapeInfo& param, LocalTensor<U>& in
 }
 
 /**
-#include "gather_index_impl.h"
+#include "pool_utils/arch35/index/pool_3d_gather_index_impl.h"
 // input [a, b, c]  gather_size [5, 2, 4] stride [as, bs, cs]
 GatherIndexImpl::ShapeInfo info = {
     {1, c, b*c, a*b*c, a*b*c},     //inStride

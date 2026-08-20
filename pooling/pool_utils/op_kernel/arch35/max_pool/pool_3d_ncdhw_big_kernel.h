@@ -15,7 +15,7 @@
 #ifndef POOL_3D_BIG_KERNEL_H_
 #define POOL_3D_BIG_KERNEL_H_
 
-#include "pool_3d_common.h"
+#include "pool_utils/arch35/data_move/pool_3d_common.h"
 #include "../inc/platform.h"
 #include "kernel_operator.h"
 #include "../inc/kernel_utils.h"

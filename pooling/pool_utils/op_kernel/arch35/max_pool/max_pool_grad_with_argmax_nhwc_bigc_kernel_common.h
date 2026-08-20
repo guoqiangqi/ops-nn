@@ -16,7 +16,7 @@
 #ifndef MAX_POOL_GRAD_WITH_ARGMAX_NHWC_BIGC_KERNEL_COMMON_H_
 #define MAX_POOL_GRAD_WITH_ARGMAX_NHWC_BIGC_KERNEL_COMMON_H_
 
-#include "max_pool_grad_with_argmax_nhwc_kernel_common.h"
+#include "pool_utils/arch35/max_pool/max_pool_grad_with_argmax_nhwc_kernel_common.h"
 
 namespace MaxPoolGradWithArgmaxNHWCNameSpace {
 template <typename T1, typename T2, typename T3, const uint32_t IS_CHECK_RANGE = 0, const uint32_t VER = VER_NORMAL>

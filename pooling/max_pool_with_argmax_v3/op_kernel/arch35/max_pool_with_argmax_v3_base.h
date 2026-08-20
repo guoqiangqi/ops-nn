@@ -19,7 +19,7 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "../inc/platform.h"
-#include "../pool_3d_common/arch35/pool_3d_common.h"
+#include "pool_utils/arch35/data_move/pool_3d_common.h"
 #include "pool_utils/arch35/index/pool_gather_index.h"
 #include "pool_utils/arch35/max_pool/max_pool_value.h"
 

@@ -16,7 +16,7 @@
 #ifndef MAX_POOL_GRAD_WITH_ARGMAX_BASE_COMMON_H_
 #define MAX_POOL_GRAD_WITH_ARGMAX_BASE_COMMON_H_
 
-#include "max_pool_grad_with_argmax_struct_common.h"
+#include "pool_utils/arch35/max_pool/max_pool_grad_with_argmax_struct_common.h"
 #include "pool_utils/arch35/index/pool_grad_scatter_index.h"
 
 using namespace AscendC;
