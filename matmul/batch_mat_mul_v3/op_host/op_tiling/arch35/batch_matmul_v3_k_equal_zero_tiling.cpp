@@ -42,7 +42,6 @@ bool BatchMatMulV3KEqZeroTiling::IsCapable()
 
 ge::graphStatus BatchMatMulV3KEqZeroTiling::DoOpTiling()
 {
-    OP_LOGI(args_.opName, "DoOpTiling in %s", __FILE__);
     runInfo_.totalDataAmount = args_.mValue * args_.nValue * batchInfo_->batchC;
     runInfo_.usedCoreNum = compileInfo_.aivNum;
     return ge::GRAPH_SUCCESS;

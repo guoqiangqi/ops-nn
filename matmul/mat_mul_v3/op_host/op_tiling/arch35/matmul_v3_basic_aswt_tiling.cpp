@@ -357,31 +357,7 @@ uint64_t MatMulV3BasicAswtTiling::GetTilingKey() const
 
 ge::graphStatus MatMulV3BasicAswtTiling::GetTilingData(TilingResult& tiling) const
 {
-    ge::graphStatus ret = GetTilingDataImpl<MatMulV3BasicTilingData>(tiling);
-    auto tilingData = std::static_pointer_cast<MatMulV3BasicTilingData>(tiling.tilingData);
-    OP_LOGI(args_.opName,
-            "MatMulV3BasicTilingData fields:\n"
-            "  usedCoreNum=%u, m=%u, n=%u, k=%u\n"
-            "  mL1=%u, nL1=%u, kL1=%u\n"
-            "  baseM=%u, baseN=%u, baseK=%u\n"
-            "  skSingleCoreK=%u\n"
-            "  mTailCnt=%u, nTailCnt=%u\n"
-            "  mBaseTailSplitCnt=%u, nBaseTailSplitCnt=%u\n"
-            "  mTailMain=%u, nTailMain=%u\n"
-            "  mmadParam=%u, l1BufferNum=%u, l0cDB=%u, ubDB=%u\n"
-            "  l2CacheDisable=%u\n"
-            "  sliceM=%u, srcNdStride=%u, innerBatch=%u",
-            tilingData->usedCoreNum, tilingData->m, tilingData->n, tilingData->k,
-            tilingData->mL1, tilingData->nL1, tilingData->kL1,
-            tilingData->baseM, tilingData->baseN, tilingData->baseK,
-            tilingData->skSingleCoreK,
-            tilingData->mTailCnt, tilingData->nTailCnt,
-            tilingData->mBaseTailSplitCnt, tilingData->nBaseTailSplitCnt,
-            tilingData->mTailMain, tilingData->nTailMain,
-            tilingData->mmadParam, tilingData->l1BufferNum, tilingData->l0cDB, tilingData->ubDB,
-            static_cast<uint32_t>(tilingData->l2CacheDisable),
-            tilingData->sliceM, tilingData->srcNdStride, tilingData->innerBatch);
-    return ret;
+    return GetTilingDataImpl<MatMulV3BasicTilingData>(tiling);
 }
 } // namespace matmul_v3_advanced
 } // namespace optiling
