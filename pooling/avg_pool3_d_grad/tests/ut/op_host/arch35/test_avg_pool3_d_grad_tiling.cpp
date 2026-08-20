@@ -260,6 +260,16 @@ TEST_F(AvgPool3DGradTiling, base_mixed_rank_invalid_grad)
                           ge::GRAPH_FAILED);
 }
 
+TEST_F(AvgPool3DGradTiling, base_mixed_rank_5d_out_ndhwc)
+{
+    // Runtime aclnn NDHWC branch: 4D orig [C,D,H,W], 5D NDHWC grads [1,D,H,W,C] and
+    // the op output is 5D NDHWC [1,D,H,W,C] as well (transposed back by the caller).
+    gert::StorageShape gradsShape = {{1, 3, 9, 9, 1}, {1, 3, 9, 9, 1}};
+    gert::StorageShape outputShape = {{1, 5, 15, 9, 1}, {1, 5, 15, 9, 1}};
+    RunMixedRankBaseCheck({1, 5, 15, 9}, gradsShape, outputShape, {5, 4, 1}, {2, 2, 1}, {2, 2, 0}, true, "NDHWC",
+                          ge::GRAPH_SUCCESS);
+}
+
 // ============================ SIMT ============================
 
 TEST_F(AvgPool3DGradTiling, simt_ndhwc_fp32)

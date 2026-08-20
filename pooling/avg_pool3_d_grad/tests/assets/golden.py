@@ -18,6 +18,10 @@ __golden__ = {
         "aclnnAvgPool3dBackward": "_aclnn_avg_pool3d_backward_golden",
         "aclnnAvgPool2dBackward": "_aclnn_avg_pool2d_backward_golden",
     },
+    "e2e": {
+        "torch.ops.aten.avg_pool3d_backward": "_aclnn_avg_pool3d_backward_golden",
+        "torch.ops.cann_ops_nn.avg_pool3d_backward": "_aclnn_avg_pool3d_backward_golden",
+    },
 }
 
 
@@ -41,7 +45,15 @@ def _acl_back_dtype(res, ref):
 
 
 def _acl_norm3(values, ndim3):
-    """长度 1 广播到 ndim3(=3 或 2)，其余长度原样（torch 侧仅收 3 或 2）。"""
+    """长度 1 广播到 ndim3(=3 或 2)，其余长度原样（torch 侧仅收 3 或 2）。
+
+    标量（int/bool/None）按单值广播，避免上游错位传参时出现难查的
+    TypeError/TypeError("bool object is not iterable")。
+    """
+    if values is None:
+        return [0] * ndim3
+    if isinstance(values, (bool, int)):
+        return [int(values)] * ndim3
     v = list(values)
     if len(v) == 1:
         return [v[0]] * ndim3
@@ -49,13 +61,13 @@ def _acl_norm3(values, ndim3):
 
 
 def _aclnn_avg_pool3d_backward_golden(
-    grad_output, self_t, output_t, kernel_size, stride, padding,
-    ceil_mode, count_include_pad, divisor_override, **kwargs):
+    grad_output, self_t, kernel_size, stride, padding,
+    ceil_mode, count_include_pad, divisor_override, output_t=None, **kwargs):
     """aclnnAvgPool3dBackward 的 torch 参考（0→None 对标 torch 语义）。
 
-    位置参数顺序与 TTK aclnn param_plan.build_args 一致：
-    (gradOutput, self, output, kernelSize, stride, padding,
-     ceilMode, countIncludePad, divisorOverride)
+    位置参数顺序与 aclnnAvgPool3dBackward 头文件实参顺序一致（output 在最后）：
+    (gradOutput, self, kernelSize, stride, padding,
+     ceilMode, countIncludePad, divisorOverride, output)
     """
     import torch
 
@@ -79,9 +91,14 @@ def _aclnn_avg_pool3d_backward_golden(
 
 
 def _aclnn_avg_pool2d_backward_golden(
-    grad_output, self_t, output_t, kernel_size, stride, padding,
-    ceil_mode, count_include_pad, divisor_override, **kwargs):
-    """aclnnAvgPool2dBackward 的 torch 参考（0→None 对标 torch 语义）。"""
+    grad_output, self_t, kernel_size, stride, padding,
+    ceil_mode, count_include_pad, divisor_override, cube_math_type=None, output_t=None, **kwargs):
+    """aclnnAvgPool2dBackward 的 torch 参考（0→None 对标 torch 语义）。
+
+    位置参数顺序与 aclnnAvgPool2dBackward 头文件实参顺序一致（output 在最后）：
+    (gradOutput, self, kernelSize, stride, padding, ceilMode,
+     countIncludePad, divisorOverride, cubeMathType, output)
+    """
     import torch
 
     k = _acl_norm3(kernel_size, 2)

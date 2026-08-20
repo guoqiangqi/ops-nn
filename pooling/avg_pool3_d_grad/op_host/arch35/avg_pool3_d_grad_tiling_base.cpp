@@ -216,12 +216,18 @@ ge::graphStatus AvgPool3DGradTilingBase::SetInputParams()
     auto gradShape = context_->GetInputShape(GRAD_INDEX)->GetStorageShape();
     auto outShape = context_->GetOutputShape(OUTPUT_INDEX)->GetStorageShape();
 
-    // orig_input_shape / output both carry the channel-first size list
-    // (4D [C,D,H,W], 5D [N,C,D,H,W]), so their D/H/W are the trailing three entries.
+    // orig_input_shape is a channel-first size list (4D [C,D,H,W], 5D [N,C,D,H,W]):
+    // its D/H/W are the trailing three entries. The output (gradient wrt input) follows
+    // the runtime layout: 5D tensors are arranged per data_format (NDHWC [N,D,H,W,C] or
+    // NCDHW [N,C,D,H,W]), while 4D tensors are channel-first CDHW.
     AvgPool3DCommon sizeDims;
     SetSizeListDims(shapeDim, sizeDims);
     AvgPool3DCommon outDims;
-    SetSizeListDims(static_cast<int32_t>(outShape.GetDimNum()), outDims);
+    if (outShape.GetDimNum() == NCDHW_DIMS_) {
+        SetGradDims(inputData.inputFormat, outShape.GetDimNum(), outDims);
+    } else {
+        SetSizeListDims(static_cast<int32_t>(outShape.GetDimNum()), outDims);
+    }
 
     // The grads storage shape follows the runtime data_format for its own rank, so it may
     // have a different rank than the size list (e.g. 4D input vs 5D NDHWC transposed grads).
@@ -245,7 +251,7 @@ ge::graphStatus AvgPool3DGradTilingBase::SetInputParams()
                           outShape.GetDim(outDims.wDim)};
 
     // orig_input_shape values must equal the declared output shape dimension by dimension
-    // (both are channel-first size lists; 4D has no batch axis).
+    // (orig is a channel-first size list; 4D has no batch axis).
     const bool outIs5d = (outShape.GetDimNum() == NCDHW_DIMS_);
     if (shapeValue[sizeDims.cDim] != outShape.GetDim(outDims.cDim) ||
         shapeValue[sizeDims.dDim] != outShape.GetDim(outDims.dDim) ||

@@ -89,6 +89,7 @@ ge::graphStatus AvgPool3DGradSimtTiling::DoOpTiling()
     context_->SetBlockDim(blockNum);
     // SIMT kernel requires AIV scheduling mode (same as other SIMT pooling ops).
     context_->SetScheduleMode(1);
+    DumpTilingInfo();
     return ge::GRAPH_SUCCESS;
 }
 
