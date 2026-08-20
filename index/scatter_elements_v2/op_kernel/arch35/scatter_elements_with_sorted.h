@@ -49,6 +49,7 @@ __aicore__ inline int64_t WithSortedAlignAllocN(int64_t n, int64_t elemSize)
 
 // ============================================================
 // 精度类型提升（half / bfloat16_t -> float 累加，单次舍入写回）
+// int8_t -> int32_t 累加（8 位逐元素累加会溢出，与普通路径 CAST_T 语义一致）
 // ============================================================
 template <typename T>
 struct WithSortedAccType {
@@ -61,6 +62,18 @@ struct WithSortedAccType<half> {
 template <>
 struct WithSortedAccType<bfloat16_t> {
     using type = float;
+};
+template <>
+struct WithSortedAccType<int8_t> {
+    using type = int32_t;
+};
+template <>
+struct WithSortedAccType<uint8_t> {
+    using type = int32_t;
+};
+template <>
+struct WithSortedAccType<int16_t> {
+    using type = int32_t;
 };
 
 template <typename T>
