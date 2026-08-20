@@ -14,7 +14,7 @@
 #include <dirent.h>
 #include <limits.h>
 #include "log/log.h"
-# test
+
 // 兼容opp整包场景：整包不编译本文件，仅子包编译
 namespace {
 static const std::string OPHOST_BUILTIN_SO_NAME = "libophost_nn.so";
@@ -30,6 +30,7 @@ namespace Ops {
 namespace NN {
 const LegacyCommonMgr& LegacyCommonMgr::GetInstance()
 {
+    // test
     // 简单修改，从单例改为返回静态常量，确保本so在被dlopen时就触发对libophost_comm_legacy.so的dlopen
     // GE的atc转om场景下，om在推理时so被释放到临时目录下，加载完删除，因此不能只靠单例被业务侧调用来触发对legacy的dlopen
     return LEGACY_COMMMON_MGR;
