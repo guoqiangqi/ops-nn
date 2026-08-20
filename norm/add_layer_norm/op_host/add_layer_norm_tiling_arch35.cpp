@@ -237,7 +237,6 @@ ge::graphStatus AddLayerNormRegbaseTiling::CheckInputsShape()
     OP_CHECK_NULL_WITH_CONTEXT(context_, inputShape3);
     auto storageShape3 = EnsureNotScalar(inputShape3->GetStorageShape());
 
-    // 关系类校验(不拒 0，空张量与正常路径都必须过)
     if (CheckShapesEqual(storageShape0, storageShape1) != ge::GRAPH_SUCCESS) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
             context_->GetNodeName(), "x1 and x2",
