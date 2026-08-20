@@ -78,7 +78,6 @@ bool BatchMatMulV3MergeBatchBasicApiTiling::IsCapable()
 
 ge::graphStatus BatchMatMulV3MergeBatchBasicApiTiling::DoOpTiling()
 {
-    OP_LOGI(args_.opName, "DoOpTiling in %s", __FILE__);
     uint64_t batchNumPerCore = ops::CeilDiv(batchInfo_->batchC, compileInfo_.aicNum);
     uint64_t maxBasek = compileInfo_.l0BSize / MIN_BATCH_L0 / alignNValue_ / args_.bDtypeSize / DB_SIZE;
     maxBasek = std::max(maxBasek / BASIC_BLOCK_SIZE_16 * BASIC_BLOCK_SIZE_16, BASIC_BLOCK_SIZE_16);

@@ -99,7 +99,6 @@ bool BatchMatMulV3BasicStreamKTiling::IsCapable()
 
 ge::graphStatus BatchMatMulV3BasicStreamKTiling::DoOpTiling()
 {
-    OP_LOGI(args_.opName, "DoOpTiling in %s", __FILE__);
     MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
 
     mCnt_ = MathUtil::CeilDivision(args_.mValue, runInfo_.baseM);
