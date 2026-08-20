@@ -90,13 +90,19 @@ __simt_callee__ inline T WithSortedFromAcc(typename WithSortedAccType<T>::type x
 // ============================================================
 // Stage-0: data(var) -> y(output) 全量拷贝（非 inplace 适配）
 // ============================================================
+// 硬件无 GM->GM 直连通路，必须经 UB 中转：DataCopyPad 仅提供
+// GM->UB(MTE2, 4 参数带 padParams) 与 UB->GM(MTE3, 3 参数) 两种形态。
+// 单块缓冲 + MTE3/MTE2 事件对保证读写不相互覆盖，与确定性路径 CopyToY 一致。
 template <typename DATA_T>
 __aicore__ inline void WithSortedCopyDataToY(GM_ADDR data, GM_ADDR y, int64_t dataAxis, int64_t loopLength)
 {
     uint32_t blockIdx = GetBlockIdx();
     uint32_t blockNum = GetBlockNum();
-    __gm__ DATA_T* dataGm = reinterpret_cast<__gm__ DATA_T*>(data);
-    __gm__ DATA_T* yGm = reinterpret_cast<__gm__ DATA_T*>(y);
+
+    GlobalTensor<DATA_T> dataGm;
+    GlobalTensor<DATA_T> yGm;
+    dataGm.SetGlobalBuffer(reinterpret_cast<__gm__ DATA_T*>(data));
+    yGm.SetGlobalBuffer(reinterpret_cast<__gm__ DATA_T*>(y));
 
     int64_t normBlockData = (dataAxis + blockNum - 1) / blockNum;
     if (normBlockData < 1) {
@@ -113,14 +119,37 @@ __aicore__ inline void WithSortedCopyDataToY(GM_ADDR data, GM_ADDR y, int64_t da
     int64_t curCoreData = (blockIdx != (usedCoreNum - 1)) ? normBlockData : tailBlockData;
     int64_t offset = static_cast<int64_t>(blockIdx) * normBlockData;
 
-    // 直接 GM->GM 批量搬（DataCopyPad 单块拷贝），一次排队一段 loopLength 上限缓冲
+    if (loopLength < 1) {
+        loopLength = 1;
+    }
+
+    // UB 中转缓冲：与本文件其余 UB 分配保持同一套 LocalMemAllocator 语义
+    // （Stage-0 结束即 SyncAll，后续 phase 的 ubAlloc 可安全复用同一段地址）
+    LocalMemAllocator<Hardware::UB> ubAlloc;
+    LocalTensor<DATA_T> copyLocal =
+        ubAlloc.Alloc<DATA_T>(static_cast<uint32_t>(WithSortedAlignAllocN(loopLength, sizeof(DATA_T))));
+
+    event_t eventMte2ToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_MTE3));
+    event_t eventMte3ToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
+
+    // GM->UB->GM 逐段搬运，一次最多 loopLength 个元素（tiling 已按 UB 容量对齐）
     while (curCoreData > 0) {
         int64_t copyLen = (curCoreData > loopLength) ? loopLength : curCoreData;
         DataCopyExtParams copyParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(copyLen * sizeof(DATA_T)),
                                         static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
-        DataCopyPad(yGm[offset], dataGm[offset], copyParams);
+        DataCopyPadExtParams<DATA_T> padParams = {false, static_cast<uint8_t>(0), static_cast<uint8_t>(0),
+                                                  static_cast<DATA_T>(0)};
+        DataCopyPad(copyLocal, dataGm[offset], copyParams, padParams);
+        SetFlag<HardEvent::MTE2_MTE3>(eventMte2ToMte3);
+        WaitFlag<HardEvent::MTE2_MTE3>(eventMte2ToMte3);
+        DataCopyPad(yGm[offset], copyLocal, copyParams);
         offset += copyLen;
         curCoreData -= copyLen;
+        if (curCoreData > 0) {
+            // 下一轮复用同一块 UB，需等本轮 MTE3 读完再被 MTE2 覆写
+            SetFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2);
+            WaitFlag<HardEvent::MTE3_MTE2>(eventMte3ToMte2);
+        }
     }
 }
 
@@ -232,9 +261,11 @@ __aicore__ inline void WithSortedProcess(GM_ADDR var, GM_ADDR indices, GM_ADDR u
 
     // === Stage-0: data(var) -> y(output) 全量拷贝（非 inplace 基数） ===
     WithSortedCopyDataToY<T>(var, output, td->dataAxis, td->loopLength);
-    // MTE2 写完 y，V_S event 保证核内可见；SyncAll 保证跨核可见（各核拷贝块可能被别核 Phase3 读）
-    SetFlag<HardEvent::V_S>(0);
-    WaitFlag<HardEvent::V_S>(0);
+    // 拷贝末尾由 MTE3 写 y，需等 MTE3 落盘后再放行核内后续访问；
+    // SyncAll 保证跨核可见（各核拷贝块可能被别核 Phase3 读）
+    event_t eventMte3ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
+    SetFlag<HardEvent::MTE3_S>(eventMte3ToS);
+    WaitFlag<HardEvent::MTE3_S>(eventMte3ToS);
     SyncAll();
 
     int32_t rank = td->rank;
