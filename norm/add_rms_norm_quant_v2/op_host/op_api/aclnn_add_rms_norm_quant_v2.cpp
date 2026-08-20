@@ -585,13 +585,16 @@ aclnnStatus SelfPreDealData(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNor
 {
     auto ret = CheckParamsV2(inputTensor, outputTensor, mode);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-    if (inputTensor.gamma->GetViewShape().GetDimNum() == DIM_TWO) {
+    if (inputTensor.gamma->GetViewShape().GetDimNum() == DIM_TWO && inputTensor.gamma->GetViewShape()[0] == 1) {
         auto gammaReshape = l0op::Reshape(inputTensor.gamma, {inputTensor.gamma->GetViewShape()[1]}, executor);
+        CHECK_RET(gammaReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
         inputTensor.gamma = gammaReshape;
     }
-    if (inputTensor.betaOptional != nullptr && inputTensor.betaOptional->GetViewShape().GetDimNum() == DIM_TWO) {
+    if (inputTensor.betaOptional != nullptr && inputTensor.betaOptional->GetViewShape().GetDimNum() == DIM_TWO &&
+        inputTensor.betaOptional->GetViewShape()[0] == 1) {
         auto biasReshape = l0op::Reshape(inputTensor.betaOptional, {inputTensor.betaOptional->GetViewShape()[1]},
                                          executor);
+        CHECK_RET(biasReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
         inputTensor.betaOptional = biasReshape;
     }
     return ACLNN_SUCCESS;
