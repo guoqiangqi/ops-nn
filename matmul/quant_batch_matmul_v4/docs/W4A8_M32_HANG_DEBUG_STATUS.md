@@ -78,7 +78,7 @@ export LD_LIBRARY_PATH=/usr/local/Ascend/cann-9.1.0/opp/vendors/custom_nn/op_api
 
 ## 5. 测试脚本（内嵌，可直接落盘使用）
 
-### 5.1 /tmp/m_repro.py — 挂死复现（单 M 一进程）
+### 5.1 /home/x00659134/tmp/m_repro.py — 挂死复现（单 M 一进程）
 
 ```python
 import sys, time, torch, torch_npu
@@ -101,7 +101,7 @@ print(f"M={M} K={K} N={N}: OK", flush=True)
 跑法：`timeout 130 /usr/local/python3.11.10/bin/python3 m_repro.py <M> 512 <N> 1`；
 rc=0 过 / rc=124 被 timeout 杀（挂）/ rc=1 + 507014 = aicore timeout。挂死后 device 内存要等一会才回收（立刻跑下一个会假 OOM 361001）。
 
-### 5.2 /tmp/m_check.py — 正确性（ATK CPU golden 分行带对比）
+### 5.2 /home/x00659134/tmp/m_check.py — 正确性（ATK CPU golden 分行带对比）
 
 与 m_repro 相同的输入构造 + NPU 调用，另用 numpy 复刻 ATK 执行器的 `msd_quant_pergroup_cpu`
 （hi=x//16、lo=(x&0xF)-8 行交错 → 分组 int32 matmul → 每组乘 fp32 scale 落 fp16 → 组间 fp16 累加
