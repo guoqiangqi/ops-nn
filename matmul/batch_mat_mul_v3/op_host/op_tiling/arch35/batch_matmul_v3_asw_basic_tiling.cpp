@@ -137,6 +137,17 @@ ge::graphStatus BatchMatMulV3AswBasicTiling::GetTilingData(TilingResult& tiling)
             mt.mTailCnt, mt.nTailCnt, mt.mBaseTailSplitCnt, mt.nBaseTailSplitCnt, mt.mTailMain, mt.nTailMain,
             mt.mmadParam, mt.l1BufferNum, mt.l0cDB, mt.ubDB, static_cast<uint32_t>(mt.l2CacheDisable), mt.sliceM,
             mt.srcNdStride, mt.innerBatch);
+    OP_LOGI(context_->GetNodeName(),
+            "BatchMatMulV3BasicTilingData(asw_basic) json: {\"batchDimAll\": %u, \"batchX3\": %u, "
+            "\"matMulTilingData\": {\"usedCoreNum\": %u, \"m\": %u, \"n\": %u, \"k\": %u, \"mL1\": %u, \"nL1\": %u, "
+            "\"kL1\": %u, \"baseM\": %u, \"baseN\": %u, \"baseK\": %u, \"skSingleCoreK\": %u, \"mTailCnt\": %u, "
+            "\"nTailCnt\": %u, \"mBaseTailSplitCnt\": %u, \"nBaseTailSplitCnt\": %u, \"mTailMain\": %u, "
+            "\"nTailMain\": %u, \"mmadParam\": %u, \"l1BufferNum\": %u, \"l0cDB\": %u, \"ubDB\": %u, "
+            "\"l2CacheDisable\": %u, \"sliceM\": %u, \"srcNdStride\": %u, \"innerBatch\": %u}}",
+            tilingData->batchDimAll, tilingData->batchX3, mt.usedCoreNum, mt.m, mt.n, mt.k, mt.mL1, mt.nL1, mt.kL1,
+            mt.baseM, mt.baseN, mt.baseK, mt.skSingleCoreK, mt.mTailCnt, mt.nTailCnt, mt.mBaseTailSplitCnt,
+            mt.nBaseTailSplitCnt, mt.mTailMain, mt.nTailMain, mt.mmadParam, mt.l1BufferNum, mt.l0cDB, mt.ubDB,
+            static_cast<uint32_t>(mt.l2CacheDisable), mt.sliceM, mt.srcNdStride, mt.innerBatch);
     return ret;
 }
 
