@@ -630,11 +630,11 @@ __aicore__ inline void DequantSwigluQuantStaticNotFull<TXtype, TActScale, TBias,
             } else if (ifQuantIsOne_) {
                 VF_CALL<SwigluSingleYWithQuantScale<hasQuantScale_, true>>(
                     tmpPtr, qScalePtr, tmpPtr, static_cast<uint32_t>(tl_->UbFactorDimy), repeatTimesPerFactor,
-                    sizePerRepeat, processNum, ifQuantIsOne_);
+                    sizePerRepeat, processNum, ifQuantIsOne_, tl_->clampLimit, tl_->gluAlpha, tl_->gluBias);
             } else {
                 VF_CALL<SwigluSingleYWithQuantScale<hasQuantScale_, false>>(
                     tmpPtr, qScalePtr, tmpPtr, static_cast<uint32_t>(tl_->UbFactorDimy), repeatTimesPerFactor,
-                    sizePerRepeat, processNum, ifQuantIsOne_);
+                    sizePerRepeat, processNum, ifQuantIsOne_, tl_->clampLimit, tl_->gluAlpha, tl_->gluBias);
             }
         } else {
             if constexpr (ifXIntIndex_) {
