@@ -264,7 +264,9 @@ __aicore__ inline void LoadBiasToBT(Intf* self)
     PipeBarrier<PIPE_MTE1>();
     self->ctx.biasBTBuf_ = useBT;
 }
-(Intf* self)
+
+template <class Intf>
+__aicore__ inline void FullLoadToScaleL1(Intf* self)
 {
     if ASCEND_IS_AIV_SHOULD_RETURN {
         return;
