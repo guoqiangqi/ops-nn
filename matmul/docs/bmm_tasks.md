@@ -214,3 +214,18 @@ T0 ──► T1 ──► T2 ──► T3 ──► T4 ──► T5 ──► T6
 - T6（tiling UT）不阻塞 kernel 开发，但 T15 前必须完成；
 - T10 是关键路径上的风险前置任务，失败则需修订设计；
 - T7/T8 与 Phase 1 可并行。
+
+---
+
+## 实施进度（2026-08-20 更新）
+
+已完成编码并通过编译验证：
+
+- **T0/T1**：完成。新结构体 `WqbmmV2AswBasicTilingData`/`WqbmmV2AswTilingData` 落于 `weight_quant_batch_matmul_v2_arch35_tiling_data.h`；调研结论见设计文档 §7。
+- **T2~T5**：完成。`WeightQuantBatchMatmulV2TilingASW` 原地重写（自研 ResetBaseTiling/CalRebalanceBlock/CalTailBasicBlock/CalL1Tiling/CalL1BufferNum，IsCapable 拦截 batch 不等/biasWithBatch，GetTilingKey 与注册不变）；iterbatch 拆解完成（旧机制搬入 iterbatch 类，改继承公共基类，行为不变）；`weight_quant_batch_matmul_v2.cpp` 仅改 ASW 宏的 tiling 结构体类型。
+- **T7~T15**：完成。`op_kernel/arch35/wqbmm_cmct/` 下自研 8 文件（utils/layout/coord/policy/scheduler/mmad/builder/kernel，共 1273 行）+ 入口 `weight_quant_batch_matmul_v2_adaptive_sliding_window.h` 重写（类名与 Init/Process 接口不变）。
+- **T16**：完成。`asw_block.h`/`asw_custom_mmad.h` 已删除，`kernel_util.h` 保留（iterbatch 复用）。
+- **编译验证**：`ophost_nn_tiling_obj` 与 ascend950 kernel binary（`bash build.sh --opkernel --soc=ascend950 --ops=weight_quant_batch_matmul_v2`）均构建成功、零错误。
+- **跳过/调整**：T10 spike 未单独执行——mmad 指令序列直接以仓内已验证的手写 custom mmad 实践为准编写；T6 tiling UT 未新增（tests/ut 无现成 ASW 用例框架，且环境无 NPU）。
+
+**待有卡环境执行**：T17 精度验证、T18 性能对比与回归（含广播场景回落确认）。

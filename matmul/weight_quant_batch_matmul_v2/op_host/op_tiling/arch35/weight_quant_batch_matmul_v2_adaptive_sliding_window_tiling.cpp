@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -15,9 +15,17 @@
 
 #include "weight_quant_batch_matmul_v2_adaptive_sliding_window_tiling.h"
 
+#include <cerrno>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
 #include "../weight_quant_batch_matmul_v2_tiling_key.h"
 #include "matmul/weight_quant_batch_matmul_v2/op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_data.h"
 #include "matmul/common/op_host/math_util.h"
+#include "platform/platform_infos_def.h"
 #include "../../../op_kernel/arch35/weight_quant_batch_matmul_v2_arch35_tiling_key.h"
 
 using namespace platform_ascendc;
@@ -27,15 +35,98 @@ namespace weight_quant_batch_matmul_v2 {
 constexpr uint64_t CUBE_BLOCK = 16;
 constexpr uint64_t L1_ALIGN_SIZE = 32;
 constexpr uint64_t L2_ALIGN_SIZE = 128;
-constexpr uint64_t CUBE_REDUCE_BLOCK = 32;
+constexpr uint32_t BASIC_BLOCK_SIZE_64 = 64;
 constexpr uint32_t BASIC_BLOCK_SIZE_128 = 128;
 constexpr uint32_t BASIC_BLOCK_SIZE_256 = 256;
 constexpr uint32_t BASIC_BLOCK_SIZE_512 = 512;
-constexpr uint32_t NUM_HALF = 2;
+constexpr uint64_t BASIC_BLOCK_K_128_BYTE = 128;
+constexpr uint64_t BASIC_BLOCK_K_256_BYTE = 256;
+constexpr uint64_t BASIC_BLOCK_K_512_BYTE = 512;
+constexpr uint64_t L1_SINGLE_SIZE_LIMIT = 48 * 1024UL;
+constexpr uint64_t MAX_STEP_K = 8;
+constexpr uint64_t STEPK_L1_THRESHOLD = 4;
+constexpr uint32_t NUM_TWO = 2;
+constexpr uint32_t NUM_FOUR = 4;
+constexpr uint32_t NUM_EIGHT = 8;
 constexpr uint32_t DB_SIZE = 2;
 constexpr uint32_t DATA_SIZE_L0C = 4;
+constexpr uint64_t KB_SIZE = 1024;
+constexpr uint64_t THOUSAND_NUM = 1000;
 constexpr uint64_t WORKSPACE_SIZE = 16 * 1024 * 1024;
 constexpr int32_t ASW_PRIORITY = 11;
+constexpr double BALANCE_RATE_EDGE = 0.9;
+constexpr double CUBE_BOUND_RATIO = 0.85;
+constexpr double EPSILON = 1e-9;
+constexpr double DEFAULT_CUBE_FREQ = 1650.0;
+} // namespace weight_quant_batch_matmul_v2
+
+namespace weight_quant_batch_matmul_v2 {
+namespace {
+int64_t StrToInt64WithDefault(const std::string& str, int64_t defaultValue)
+{
+    if (str.empty()) {
+        return defaultValue;
+    }
+    const char* s = str.c_str();
+    char* endPtr = nullptr;
+    errno = 0;
+    long long parsed = std::strtoll(s, &endPtr, 10);
+    if (errno != 0 || endPtr == s || *endPtr != '\0' || parsed < 0) {
+        return defaultValue;
+    }
+    return static_cast<int64_t>(parsed);
+}
+
+// 以下带宽/频信息获取逻辑与 mat_mul_v3 tiling helper 语义一致，基于平台信息自研实现
+double GetCoreFreq(const fe::PlatFormInfos* platformInfo)
+{
+    std::string freqStr = "1650";
+    platformInfo->GetPlatformRes("AICoreSpec", "cube_freq", freqStr);
+    // 1650: 默认频率(MHz)
+    return StrToInt64WithDefault(freqStr, static_cast<int64_t>(DEFAULT_CUBE_FREQ)) / static_cast<double>(THOUSAND_NUM);
+}
+
+double GetHbmBW(const fe::PlatFormInfos* platformInfo)
+{
+    std::string coreCntStr = "32";
+    std::string ddrRateStr = "31";
+    platformInfo->GetPlatformRes("SoCInfo", "ai_core_cnt", coreCntStr);
+    platformInfo->GetPlatformRes("AICoreMemoryRates", "ddr_rate", ddrRateStr);
+    // 32: 默认核数; 31: 默认 ddr_rate
+    return GetCoreFreq(platformInfo) * StrToInt64WithDefault(coreCntStr, 32) * StrToInt64WithDefault(ddrRateStr, 31) /
+           KB_SIZE;
+}
+
+double GetL2BW(const fe::PlatFormInfos* platformInfo)
+{
+    std::string coreCntStr = "32";
+    std::string l2RateStr = "100";
+    platformInfo->GetPlatformRes("SoCInfo", "ai_core_cnt", coreCntStr);
+    platformInfo->GetPlatformRes("AICoreMemoryRates", "l2_rate", l2RateStr);
+    // 32: 默认核数; 100: 默认 l2_rate
+    return GetCoreFreq(platformInfo) * StrToInt64WithDefault(coreCntStr, 32) * StrToInt64WithDefault(l2RateStr, 100) /
+           KB_SIZE;
+}
+} // namespace
+
+bool WeightQuantBatchMatmulV2TilingASW::IsCapable()
+{
+    // 方案A：自研 ASW 模板仅承接 batchA == batchB == batchC 的场景，batch 广播场景由其它模板兜底
+    bool isEqualBatch = matmulInfoPtr_->batchX0 == matmulInfoPtr_->batchWeight0 &&
+                        matmulInfoPtr_->batchX1 == matmulInfoPtr_->batchWeight1 &&
+                        matmulInfoPtr_->batchX2 == matmulInfoPtr_->batchWeight2 &&
+                        matmulInfoPtr_->batchX3 == matmulInfoPtr_->batchWeight3 &&
+                        matmulInfoPtr_->batchX0 == matmulInfoPtr_->batchY0 &&
+                        matmulInfoPtr_->batchX1 == matmulInfoPtr_->batchY1 &&
+                        matmulInfoPtr_->batchX2 == matmulInfoPtr_->batchY2 &&
+                        matmulInfoPtr_->batchX3 == matmulInfoPtr_->batchY3;
+    OP_TILING_CHECK(!isEqualBatch,
+                    OP_LOGI(opName_, "The ASW template only supports the scenario where batchA == batchB == batchC."),
+                    return false);
+    OP_TILING_CHECK(matmulInfoPtr_->biasWithBatch,
+                    OP_LOGI(opName_, "The ASW template does not support bias with batch."), return false);
+    return true;
+}
 
 ge::graphStatus WeightQuantBatchMatmulV2TilingASW::DoOpTiling()
 {
@@ -43,11 +134,13 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::DoOpTiling()
     OP_TILING_CHECK(InstantiateTilingData() == ge::GRAPH_FAILED,
                     OP_LOGE(opName_, "unable to get pointer of tiling data"), return ge::GRAPH_FAILED);
 
-    AnalyseSlidingWinInfo();
+    ResetBaseTiling();
+    OP_TILING_CHECK(CalRebalanceBlock() == ge::GRAPH_FAILED,
+                    OP_LOGE(opName_, "failed to calculate rebalance block"), return ge::GRAPH_FAILED);
+    CalTailBasicBlock();
     CalL1Tiling();
-    SetTilingData();
-    SetBatchParams();
-    return ge::GRAPH_SUCCESS;
+    CalL1BufferNum();
+    return SetTilingData();
 }
 
 ge::graphStatus WeightQuantBatchMatmulV2TilingASW::InstantiateTilingData()
@@ -55,7 +148,7 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::InstantiateTilingData()
     if (tilingData_ == nullptr) {
         try {
             // make_unique不会返回空指针，只会返回异常，无需在后面加空指针校验
-            tilingData_ = std::make_unique<wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams>();
+            tilingData_ = std::make_unique<wqbmmv2_tiling::WqbmmV2AswTilingData>();
         } catch (std::bad_alloc&) {
             OP_LOGE(opName_, "tiling data memory allocation failed");
             return ge::GRAPH_FAILED;
@@ -67,54 +160,6 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::InstantiateTilingData()
                     return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
-}
-
-void WeightQuantBatchMatmulV2TilingASW::AnalyseSlidingWinInfo()
-{
-    CalcBasicBlock();
-    adaptiveWin_.mBlockCnt = ops::CeilDiv(matmulInfoPtr_->mSize, adaptiveWin_.baseM);
-    adaptiveWin_.nBlockCnt = ops::CeilDiv(matmulInfoPtr_->nSize, adaptiveWin_.baseN);
-    adaptiveWin_.totalBlockCnt = adaptiveWin_.mBlockCnt * adaptiveWin_.nBlockCnt;
-    adaptiveWin_.mTail = matmulInfoPtr_->mSize - (adaptiveWin_.mBlockCnt - 1) * adaptiveWin_.baseM;
-    adaptiveWin_.nTail = matmulInfoPtr_->nSize - (adaptiveWin_.nBlockCnt - 1) * adaptiveWin_.baseN;
-    adaptiveWin_.totalWinCnt = ops::CeilDiv(adaptiveWin_.totalBlockCnt, static_cast<uint64_t>(compileInfoPtr_->aicNum));
-    adaptiveWin_.tailWinBlockCnt = (adaptiveWin_.totalBlockCnt) % compileInfoPtr_->aicNum;
-    if (adaptiveWin_.useTailWinLogic) {
-        CalcTailBasicBlock();
-    }
-}
-
-void WeightQuantBatchMatmulV2TilingASW::CalcBasicBlock()
-{
-    // baseM/baseN/baseK对齐原则
-    // 原则1：L1上x1、x2都是NZ排布，转置可选          须满足内轴32B对齐，外轴16对齐
-    // 原则2：L0上x1是Zz排布，x2是Zn排布，非转置      须满足baseM、baseN关于16对齐，baseK关于32B对齐
-    // 理论上需要同时满足原则1和原则2,但伪量化的x1Dtype可取{DT_FLOAT16, DT_BF16},
-    // x2Dtype可取{DT_INT8, DT_INT4, DT_FLOAT8_E4M3FN, DT_HIFLOAT8}
-    // sizeof(x1Dtype) <= 2, sizeof(x2Dtype) <= 1
-    // baseM满足原则1时，可能是关于32B对齐或关于16对齐，间接满足原则2
-    // baseN满足原则1时，可能是关于32B对齐或关于16对齐，间接满足原则2
-    // baseK满足32B对齐时，同时满足原则1和原则2
-    // 所以下列代码中的对齐计算方式合理
-    adaptiveWin_.baseM = std::min(matmulInfoPtr_->mSize, static_cast<uint64_t>(BASIC_BLOCK_SIZE_128));
-    adaptiveWin_.baseM = !matmulInfoPtr_->transA ?
-                             ops::CeilAlign(adaptiveWin_.baseM, CUBE_BLOCK) :
-                             ops::CeilAlign(adaptiveWin_.baseM,
-                                            GetShapeWithDataType(L1_ALIGN_SIZE, matmulInfoPtr_->aDtype));
-    adaptiveWin_.baseN = std::min(matmulInfoPtr_->nSize, static_cast<uint64_t>(BASIC_BLOCK_SIZE_128));
-    adaptiveWin_.baseN = matmulInfoPtr_->transB ?
-                             ops::CeilAlign(adaptiveWin_.baseN, CUBE_BLOCK) :
-                             ops::CeilAlign(adaptiveWin_.baseN,
-                                            GetShapeWithDataType(L1_ALIGN_SIZE, matmulInfoPtr_->bDtype));
-
-    uint64_t minBaseK = std::min(
-        std::min(GetShapeWithDataType(static_cast<uint64_t>(BASIC_BLOCK_SIZE_128), matmulInfoPtr_->aDtype),
-                 GetShapeWithDataType(static_cast<uint64_t>(BASIC_BLOCK_SIZE_128), matmulInfoPtr_->bDtype)),
-        matmulInfoPtr_->kSize);
-    uint64_t maxAlignSize = std::max(
-        static_cast<uint64_t>(GetShapeWithDataType(CUBE_REDUCE_BLOCK, matmulInfoPtr_->aDtype)),
-        static_cast<uint64_t>(GetShapeWithDataType(CUBE_REDUCE_BLOCK, matmulInfoPtr_->bDtype)));
-    adaptiveWin_.baseK = ops::CeilAlign(minBaseK, maxAlignSize);
 }
 
 uint64_t WeightQuantBatchMatmulV2TilingASW::GetShapeWithDataType(uint64_t shapeSize, ge::DataType dtype) const
@@ -146,137 +191,300 @@ uint64_t WeightQuantBatchMatmulV2TilingASW::GetSizeWithDataType(uint64_t shapeSi
     }
 }
 
-void WeightQuantBatchMatmulV2TilingASW::CalcTailBasicBlock()
+// 逻辑对齐 mat_mul_v3 的 MatMulV3TilingHelper::ResetBase（arch3510 分支），自研实现
+void WeightQuantBatchMatmulV2TilingASW::ResetBaseTiling()
 {
-    if (adaptiveWin_.tailWinBlockCnt == 0UL) {
-        return;
-    }
+    runInfo_.usedCoreNum = compileInfoPtr_->aicNum;
+    runInfo_.baseM = BASIC_BLOCK_SIZE_256;
+    runInfo_.baseN = BASIC_BLOCK_SIZE_256;
+    // baseK 按 128B 对齐：aDtype(fp16/bf16) 与 bDtype(int8等) 分别计算取大值，保证两侧 K 内轴均满足 128B 对齐
+    // （bDtype 为 int8 时 baseK 为 128 元素）
+    runInfo_.baseK = std::max(GetShapeWithDataType(BASIC_BLOCK_K_128_BYTE, matmulInfoPtr_->aDtype),
+                              GetShapeWithDataType(BASIC_BLOCK_K_128_BYTE, matmulInfoPtr_->bDtype));
+    runInfo_.stepM = 1;
+    runInfo_.stepN = 1;
+    runInfo_.stepKa = 1;
+    runInfo_.stepKb = 1;
+    runInfo_.depthA1 = DB_SIZE;
+    runInfo_.depthB1 = DB_SIZE;
+    runInfo_.dbL0c = 1;
+    runInfo_.ubDb = 1;
+    runInfo_.l1BufferNum = DB_SIZE;
+    runInfo_.mBlockCnt = 1;
+    runInfo_.nBlockCnt = 1;
+    runInfo_.mTailCnt = 1;
+    runInfo_.nTailCnt = 1;
+    runInfo_.cubeBoundParam = 0.0;
+    runInfo_.cubeBoundEdge = 0.0;
+}
 
-    uint64_t mTile = 1UL;
-    uint64_t nTile = 1UL;
-    uint64_t preSplit = 1UL;
-    uint64_t secSplit = 1UL;
-    auto& preSplitValid = adaptiveWin_.mTail >= adaptiveWin_.nTail ? mTile : nTile;
-    auto& secSplitValid = adaptiveWin_.mTail >= adaptiveWin_.nTail ? nTile : mTile;
-    while (CalUsedCoreNum(preSplit + 1, secSplit) <= compileInfoPtr_->aicNum) {
-        preSplit += 1UL;
-        // preSplit 在 mTail < nTail 时作用于 N 方向，需保证尾块拆分后的 tailN >= 2
-        bool preSplitNValid = adaptiveWin_.mTail >= adaptiveWin_.nTail ||
-                              adaptiveWin_.nTail / preSplit >= 2UL;
-        if (preSplitNValid && IsValidWeightNzTailSplit(preSplit, true)) {
-            preSplitValid = preSplit;
-        }
+// 逻辑对齐 mat_mul_v3 的 MatMulV3TilingHelper::GetRebalanceBlock，自研实现；
+// wqbmmv2 的 aDtype 仅支持 fp16/bf16，不涉及参考实现中的 FP32 分支
+ge::graphStatus WeightQuantBatchMatmulV2TilingASW::CalRebalanceBlock()
+{
+    // 获取规格，计算相关性能指标
+    fe::PlatFormInfos* platformInfo = context_->GetPlatformInfo();
+    OP_TILING_CHECK(platformInfo == nullptr, OP_LOGE(opName_, "platformInfo is null"), return ge::GRAPH_FAILED);
+    double hbmBW = GetHbmBW(platformInfo);
+    double l2BW = GetL2BW(platformInfo);
+    double singleCoreComputePower = GetCoreFreq(platformInfo) * NUM_EIGHT;
+    uint64_t aDtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(matmulInfoPtr_->aDtype));
+    uint64_t mSize = matmulInfoPtr_->mSize;
+    uint64_t nSize = matmulInfoPtr_->nSize;
+    uint64_t kSize = matmulInfoPtr_->kSize;
+    // balanceRateEdge用于判断是否取得最优解，进行减枝, 默认0.9
+    double cmr = (static_cast<double>(mSize) + nSize) / (static_cast<double>(mSize) * nSize);
+    double computePower = singleCoreComputePower * compileInfoPtr_->aicNum;
 
-        if (CalUsedCoreNum(preSplit, secSplit + 1) <= compileInfoPtr_->aicNum) {
-            secSplit += 1UL;
-            // secSplit 在 mTail >= nTail 时作用于 N 方向，需保证尾块拆分后的 tailN >= 2
-            bool secSplitNValid = adaptiveWin_.mTail < adaptiveWin_.nTail ||
-                                  adaptiveWin_.nTail / secSplit >= 2UL;
-            if (secSplitNValid && IsValidWeightNzTailSplit(secSplit, false)) {
-                secSplitValid = secSplit;
+    // 切K场景，要求输出size同时小于L0C和UB
+    uint64_t baseMNBufferLimit = runInfo_.usedCoreNum == compileInfoPtr_->aicNum ?
+                                     compileInfoPtr_->l0cSize :
+                                     std::min(compileInfoPtr_->l0cSize, compileInfoPtr_->ubSize);
+
+    uint64_t batchNum = matmulInfoPtr_->batchY;
+    double l2CacheUsage = std::max(
+        static_cast<double>(batchNum * (mSize + nSize) * kSize * aDtypeSize) / compileInfoPtr_->l2Size, 1.0);
+    runInfo_.cubeBoundEdge = (l2BW / computePower) + l2CacheUsage * (1 - l2BW / hbmBW) * cmr -
+                             (1 + l2BW / hbmBW) / kSize;
+    uint64_t baseMBest = std::min(ops::CeilAlign(mSize, static_cast<uint64_t>(CUBE_BLOCK)),
+                                  static_cast<uint64_t>(BASIC_BLOCK_SIZE_256));
+    uint64_t baseNBest = std::max(
+        static_cast<uint64_t>(CUBE_BLOCK),
+        std::min(ops::CeilAlign(nSize, static_cast<uint64_t>(CUBE_BLOCK)),
+                 ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_L0C / baseMBest, static_cast<uint64_t>(CUBE_BLOCK))));
+    double cubeBoundParamBest = (1.0 / baseMBest) + (1.0 / baseNBest);
+    bool isMemoryBound = cubeBoundParamBest > runInfo_.cubeBoundEdge;
+    uint64_t innerAlignUnit = isMemoryBound ? BASIC_BLOCK_SIZE_128 : BASIC_BLOCK_SIZE_64;
+
+    // fixpipe bound场景下，要求baseN是256B对齐，发挥搬出带宽
+    double fixpBoundEdge = (static_cast<double>(mSize) * nSize * hbmBW) / ((mSize + nSize) * l2BW);
+    uint64_t baseMAlignUnit = matmulInfoPtr_->transA ? innerAlignUnit / aDtypeSize : CUBE_BLOCK;
+    uint64_t baseNAlignUnit = (static_cast<double>(kSize) < fixpBoundEdge) ?
+                                  GetShapeWithDataType(BASIC_BLOCK_K_256_BYTE, matmulInfoPtr_->bDtype) :
+                                  (matmulInfoPtr_->transB ? CUBE_BLOCK :
+                                                            GetShapeWithDataType(innerAlignUnit,
+                                                                                 matmulInfoPtr_->bDtype));
+
+    // 计算候选解集的上界
+    uint64_t maxBaseM = GetMaxBaseWithLimit(baseMNBufferLimit, baseMAlignUnit, false, isMemoryBound);
+    uint64_t maxBaseN = GetMaxBaseWithLimit(baseMNBufferLimit, baseNAlignUnit, true, isMemoryBound);
+
+    runInfo_.baseM = std::max(static_cast<uint64_t>(CUBE_BLOCK),
+                              std::min(maxBaseM, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256)));
+    runInfo_.baseN = std::max(
+        static_cast<uint64_t>(CUBE_BLOCK),
+        std::min(maxBaseN, ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_L0C / runInfo_.baseM, baseNAlignUnit)));
+    runInfo_.cubeBoundParam = (1.0 / runInfo_.baseM) + (1.0 / runInfo_.baseN);
+    runInfo_.cubeBoundEdge = runInfo_.cubeBoundEdge * CUBE_BOUND_RATIO;
+    double balanceRate = GetBalanceRateWithTail(runInfo_.baseM, runInfo_.baseN);
+
+    for (uint64_t curBaseM = maxBaseM; curBaseM >= 1 && curBaseM <= maxBaseM; curBaseM -= baseMAlignUnit) {
+        uint64_t curMaxBaseN =
+            std::min(maxBaseN, ops::FloorAlign(baseMNBufferLimit / DATA_SIZE_L0C / curBaseM, baseNAlignUnit));
+        for (uint64_t curBaseN = curMaxBaseN; curBaseN >= 1 && curBaseN <= curMaxBaseN; curBaseN -= baseNAlignUnit) {
+            double curCubeBoundParam = (1.0 / curBaseM) + (1.0 / curBaseN);
+            double curBalanceRate = GetBalanceRateWithTail(curBaseM, curBaseN);
+            // 当前最优解满足负载均衡阈值时，本轮解集无法在计算访存拿到收益时过滤本轮解集
+            bool skipCond = balanceRate >= BALANCE_RATE_EDGE && curCubeBoundParam > runInfo_.cubeBoundParam &&
+                            curCubeBoundParam > runInfo_.cubeBoundEdge && runInfo_.cubeBoundEdge > 0;
+            if (skipCond) {
+                continue;
+            }
+            // 当前解满足cubebound并且负载均衡率更高
+            bool cubeBoundCond = curCubeBoundParam <= runInfo_.cubeBoundEdge && curBalanceRate > balanceRate;
+            // 综合评选负载均衡和计算访存能力
+            bool balanceCond = ((curCubeBoundParam / curBalanceRate) < (runInfo_.cubeBoundParam / balanceRate)) ||
+                               ((std::abs(curCubeBoundParam / curBalanceRate - runInfo_.cubeBoundParam / balanceRate) <
+                                 EPSILON) &&
+                                curBalanceRate > balanceRate);
+            if (cubeBoundCond || balanceCond) {
+                if (cubeBoundCond) {
+                    runInfo_.cubeBoundEdge = curCubeBoundParam;
+                }
+                runInfo_.baseM = curBaseM;
+                runInfo_.baseN = curBaseN;
+                runInfo_.cubeBoundParam = curCubeBoundParam;
+                balanceRate = curBalanceRate;
             }
         }
     }
-    adaptiveWin_.mTailTile = mTile;
-    adaptiveWin_.nTailTile = nTile;
+    runInfo_.baseM = std::min(ops::CeilAlign(mSize, static_cast<uint64_t>(CUBE_BLOCK)), runInfo_.baseM);
+    runInfo_.baseN = std::min(ops::CeilAlign(nSize, static_cast<uint64_t>(CUBE_BLOCK)), runInfo_.baseN);
+    CalBaseK();
+    runInfo_.mBlockCnt = ops::CeilDiv(mSize, runInfo_.baseM);
+    runInfo_.nBlockCnt = ops::CeilDiv(nSize, runInfo_.baseN);
+    runInfo_.usedCoreNum = std::min(batchNum * runInfo_.mBlockCnt * runInfo_.nBlockCnt, runInfo_.usedCoreNum);
+    // dbL0C 保持原约束：baseM*baseN*4B*2 不超过 l0cSize，且 baseN 不超过 256（CheckAntiQuantScale）才开 2
+    runInfo_.dbL0c = (runInfo_.baseM * runInfo_.baseN * DATA_SIZE_L0C * DB_SIZE <= compileInfoPtr_->l0cSize &&
+                      CheckAntiQuantScale(runInfo_.baseN, DB_SIZE)) ?
+                         DB_SIZE :
+                         1;
+    runInfo_.ubDb = runInfo_.baseM * runInfo_.baseN * DATA_SIZE_L0C <= compileInfoPtr_->ubSize ? DB_SIZE : 1;
+    return ge::GRAPH_SUCCESS;
 }
 
-bool WeightQuantBatchMatmulV2TilingASW::IsValidWeightNzTailSplit(uint64_t splitCnt, bool isPreSplit) const
+// 逻辑对齐 mat_mul_v3 的 GetMaxBaseWithLimit，自研实现；
+// 自研 kernel 的 bias 经 L1 加载、不占用 BT，省略参考实现中的 bias table 约束
+uint64_t WeightQuantBatchMatmulV2TilingASW::GetMaxBaseWithLimit(uint64_t baseMNBufferLimit, uint64_t baseAlignUnit,
+                                                                bool isRightMatrix, bool isMemoryBound) const
 {
-    if (matmulInfoPtr_->bFormat != ge::FORMAT_FRACTAL_NZ ||
-        (((isPreSplit && adaptiveWin_.mTail >= adaptiveWin_.nTail) ||
-          (!isPreSplit && adaptiveWin_.mTail < adaptiveWin_.nTail)))) {
-        return true;
+    uint64_t aDtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(matmulInfoPtr_->aDtype));
+    uint64_t shapeValue = isRightMatrix ? matmulInfoPtr_->nSize : matmulInfoPtr_->mSize;
+    // baseK限制，cube bound场景需要掩盖fixp，约束baseK至少128B，其他场景不做约束
+    uint64_t kAlignValue = ops::CeilAlign(matmulInfoPtr_->kSize, static_cast<uint64_t>(CUBE_BLOCK));
+    uint64_t kLimitValue = isMemoryBound ? CUBE_BLOCK : GetShapeWithDataType(BASIC_BLOCK_K_128_BYTE,
+                                                                             matmulInfoPtr_->aDtype);
+    uint64_t minKL0 = std::min(kLimitValue, kAlignValue) * aDtypeSize;
+    // L0 buffer限制
+    uint64_t maxBaseMNWithBuffer = baseMNBufferLimit / DATA_SIZE_L0C / CUBE_BLOCK;
+    uint64_t maxBaseBlock = std::min(compileInfoPtr_->l0aSize / DB_SIZE / minKL0, maxBaseMNWithBuffer);
+    // K内轴时，要求kL1至少512B对齐
+    uint64_t kAlignUnit = (!matmulInfoPtr_->transA || matmulInfoPtr_->transB) ?
+                              GetShapeWithDataType(BASIC_BLOCK_K_512_BYTE, matmulInfoPtr_->aDtype) :
+                              CUBE_BLOCK;
+    uint64_t maxBaseMNWithKInner =
+        compileInfoPtr_->l1Size / (NUM_TWO * DB_SIZE * aDtypeSize * std::min(kAlignUnit, kAlignValue));
+    maxBaseBlock = std::min(maxBaseBlock, maxBaseMNWithKInner);
+    // 输入shape约束
+    maxBaseBlock = std::min(ops::CeilAlign(shapeValue, baseAlignUnit), ops::FloorAlign(maxBaseBlock, baseAlignUnit));
+    if (shapeValue < baseAlignUnit) {
+        maxBaseBlock = std::min(maxBaseBlock, ops::CeilAlign(shapeValue, static_cast<uint64_t>(CUBE_BLOCK)));
     }
-    uint64_t tailN = adaptiveWin_.baseN / splitCnt;
+    return maxBaseBlock;
+}
+
+// 逻辑对齐 mat_mul_v3 的 GetBalanceRateWithTail 中 batch 场景的简化公式（bmm 恒有 batch 信息），自研实现
+double WeightQuantBatchMatmulV2TilingASW::GetBalanceRateWithTail(uint64_t baseM, uint64_t baseN) const
+{
+    uint64_t batchNum = matmulInfoPtr_->batchY;
+    uint64_t totalRound = batchNum * ops::CeilDiv(matmulInfoPtr_->mSize, baseM) *
+                          ops::CeilDiv(matmulInfoPtr_->nSize, baseN);
+    uint64_t mainRound = ops::CeilDiv(totalRound, runInfo_.usedCoreNum) - 1;
+    if (matmulInfoPtr_->mSize <= CUBE_BLOCK) {
+        baseM = matmulInfoPtr_->mSize;
+    }
+    if (matmulInfoPtr_->nSize <= CUBE_BLOCK) {
+        baseN = matmulInfoPtr_->nSize;
+    }
+    return (static_cast<double>(batchNum) * matmulInfoPtr_->mSize * matmulInfoPtr_->nSize / runInfo_.usedCoreNum) /
+           ((mainRound + 1) * baseM * baseN);
+}
+
+// 逻辑对齐 mat_mul_v3 的 GetBaseK，自研实现
+void WeightQuantBatchMatmulV2TilingASW::CalBaseK()
+{
+    uint64_t aDtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(matmulInfoPtr_->aDtype));
+    uint64_t kValueAlign = ops::CeilAlign(matmulInfoPtr_->kSize, static_cast<uint64_t>(CUBE_BLOCK));
+    uint64_t maxBaseK = compileInfoPtr_->l0aSize / DB_SIZE / aDtypeSize / std::max(runInfo_.baseM, runInfo_.baseN);
+    if (kValueAlign <= maxBaseK) {
+        runInfo_.baseK = kValueAlign;
+        return;
+    }
+    if (matmulInfoPtr_->transA && !matmulInfoPtr_->transB) {
+        runInfo_.baseK = ops::FloorAlign(maxBaseK, static_cast<uint64_t>(CUBE_BLOCK));
+        return;
+    }
+    if (maxBaseK * aDtypeSize >= BASIC_BLOCK_K_256_BYTE) {
+        runInfo_.baseK = ops::FloorAlign(maxBaseK, GetShapeWithDataType(BASIC_BLOCK_K_256_BYTE,
+                                                                        matmulInfoPtr_->aDtype));
+        return;
+    }
+    std::vector<uint64_t> baseKCandidate = {128, 64, 32, 16};
+    for (uint64_t baseK : baseKCandidate) {
+        if (maxBaseK >= baseK) {
+            runInfo_.baseK = baseK;
+            return;
+        }
+    }
+}
+
+// 尾轮基本块重切：逻辑对齐 mat_mul_v3 的 MatMulV3AswTiling::CalcTailBasicBlock，
+// 保留原实现 IsValidWeighNzTailSplit 的尾块拆分约束思想（weight ND 场景直接放行）
+void WeightQuantBatchMatmulV2TilingASW::CalTailBasicBlock()
+{
+    uint64_t mCnt = ops::CeilDiv(matmulInfoPtr_->mSize, runInfo_.baseM);
+    uint64_t nCnt = ops::CeilDiv(matmulInfoPtr_->nSize, runInfo_.baseN);
+    uint64_t mnCnt = mCnt * nCnt;
+    uint64_t tailCnt = mnCnt <= static_cast<uint64_t>(compileInfoPtr_->aicNum) ?
+                           0UL :
+                           mnCnt % compileInfoPtr_->aicNum;
+    runInfo_.mTailCnt = 1;
+    runInfo_.nTailCnt = 1;
+    if (tailCnt == 0UL) {
+        return;
+    }
+    while ((runInfo_.mTailCnt + 1UL) * runInfo_.nTailCnt * tailCnt <= compileInfoPtr_->aicNum &&
+           (!matmulInfoPtr_->transA ||
+            GetSizeWithDataType(ops::CeilDiv(runInfo_.baseM, runInfo_.mTailCnt), matmulInfoPtr_->aDtype) >
+                BASIC_BLOCK_K_128_BYTE)) {
+        runInfo_.mTailCnt += 1UL;
+        if (runInfo_.mTailCnt * (runInfo_.nTailCnt + 1UL) * tailCnt <= compileInfoPtr_->aicNum &&
+            (matmulInfoPtr_->transB ||
+             GetSizeWithDataType(ops::CeilDiv(runInfo_.baseN, runInfo_.nTailCnt), matmulInfoPtr_->bDtype) >
+                 BASIC_BLOCK_K_128_BYTE) &&
+            IsValidWeighNzTailSplit(runInfo_.nTailCnt + 1UL)) {
+            runInfo_.nTailCnt += 1UL;
+        }
+    }
+}
+
+bool WeightQuantBatchMatmulV2TilingASW::IsValidWeighNzTailSplit(uint64_t splitCnt) const
+{
+    if (matmulInfoPtr_->bFormat != ge::FORMAT_FRACTAL_NZ) {
+        return true; // weight ND 场景直接放行
+    }
+    uint64_t tailN = runInfo_.baseN / splitCnt;
     return tailN % GetShapeWithDataType(L1_ALIGN_SIZE, matmulInfoPtr_->bDtype) == 0;
 }
 
-uint32_t WeightQuantBatchMatmulV2TilingASW::CalUsedCoreNum() const
-{
-    if (adaptiveWin_.totalWinCnt > 1 || adaptiveWin_.tailWinBlockCnt == 0) {
-        return compileInfoPtr_->aicNum;
-    }
-
-    return adaptiveWin_.tailWinBlockCnt * adaptiveWin_.mTailTile * adaptiveWin_.nTailTile;
-}
-
-uint32_t WeightQuantBatchMatmulV2TilingASW::CalUsedCoreNum(uint32_t mTile, uint32_t nTile) const
-{
-    return mTile * nTile * adaptiveWin_.tailWinBlockCnt;
-}
-
+// 逻辑对齐 mat_mul_v3 的 CalL1TilingDefault，自研实现；
+// L1 预算中为 per-channel scale 预留 baseN*sizeof(uint64_t)、为 bias 预留 baseN*sizeof(biasDtype)
 void WeightQuantBatchMatmulV2TilingASW::CalL1Tiling()
 {
-    basicTiling_.usedCoreNum = CalUsedCoreNum();
-    OP_LOGD(opName_, "coreNum: %u", basicTiling_.usedCoreNum);
-    basicTiling_.baseM = adaptiveWin_.baseM;
-    basicTiling_.baseN = adaptiveWin_.baseN;
-    basicTiling_.baseK = adaptiveWin_.baseK;
-
-    basicTiling_.stepM = 1;
-    basicTiling_.stepN = 1;
-    basicTiling_.singleCoreM = std::min(matmulInfoPtr_->mSize, static_cast<uint64_t>(basicTiling_.baseM));
-    basicTiling_.singleCoreN = std::min(matmulInfoPtr_->nSize, static_cast<uint64_t>(basicTiling_.baseN));
-    basicTiling_.singleCoreK = matmulInfoPtr_->kSize;
-
-    uint64_t biasDtypeSize = ge::GetSizeByDataType(matmulInfoPtr_->biasDtype);
-    uint64_t scaleDtypeSize = ge::GetSizeByDataType(matmulInfoPtr_->antiQuantScaleDtype);
-    uint64_t totalL1Size = compileInfoPtr_->l1Size;
-
-    basicTiling_.iterateOrder = 0;
-    basicTiling_.dbL0c = ((basicTiling_.baseM * basicTiling_.baseN * DATA_SIZE_L0C * DB_SIZE <=
-                           compileInfoPtr_->l0cSize) &&
-                          CheckAntiQuantScale(basicTiling_.baseN, DB_SIZE)) ?
-                             DB_SIZE :
-                             1;
-    uint64_t singleCoreBiasSize = matmulInfoPtr_->hasBias ? basicTiling_.baseN * biasDtypeSize : 0;
-    uint64_t singleCoreScaleSize = matmulInfoPtr_->antiQuantType == QuantType::PER_CHANNEL ?
-                                       basicTiling_.baseN * scaleDtypeSize :
-                                       0;
-    uint64_t leftL1Size = totalL1Size - singleCoreBiasSize - singleCoreScaleSize;
-    CalL1TilingDepth(leftL1Size);
+    bool isKInner = !matmulInfoPtr_->transA || matmulInfoPtr_->transB;
+    uint64_t biasDtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(matmulInfoPtr_->biasDtype));
+    uint64_t totalL1Size =
+        compileInfoPtr_->l1Size - (matmulInfoPtr_->hasBias ? runInfo_.baseN * biasDtypeSize : 0UL);
+    totalL1Size -= matmulInfoPtr_->antiQuantType == QuantType::PER_CHANNEL ? runInfo_.baseN * sizeof(uint64_t) : 0UL;
+    // Shape约束 && issue queue约束
+    uint64_t maxStepK = std::min(ops::CeilDiv(matmulInfoPtr_->kSize, runInfo_.baseK), MAX_STEP_K);
+    uint64_t kAlignUnit = isKInner ? GetShapeWithDataType(BASIC_BLOCK_K_512_BYTE, matmulInfoPtr_->aDtype) : CUBE_BLOCK;
+    uint64_t resKL1 = 0;
+    uint64_t singleMteSize = 0;
+    for (uint64_t stepK = 1; stepK <= maxStepK; stepK++) {
+        uint64_t curKL1 = runInfo_.baseK * stepK;
+        uint64_t aL1Size = GetSizeWithDataType(runInfo_.baseM * curKL1, matmulInfoPtr_->aDtype);
+        uint64_t bL1Size = GetSizeWithDataType(runInfo_.baseN * curKL1, matmulInfoPtr_->bDtype);
+        if ((aL1Size + bL1Size) * DB_SIZE > totalL1Size ||
+            std::max(aL1Size, bL1Size) * DB_SIZE * NUM_TWO > compileInfoPtr_->l1Size) {
+            break;
+        }
+        bool condNoRes = resKL1 == 0;
+        bool condKAlign256B = curKL1 % GetShapeWithDataType(BASIC_BLOCK_K_256_BYTE, matmulInfoPtr_->aDtype) == 0;
+        bool condKAlign = resKL1 % kAlignUnit != 0 &&
+                          (condKAlign256B || (!condKAlign256B && singleMteSize < L1_SINGLE_SIZE_LIMIT));
+        bool condMteSize = resKL1 % kAlignUnit == 0 && curKL1 % kAlignUnit == 0 && singleMteSize < L1_SINGLE_SIZE_LIMIT;
+        if (condNoRes || condKAlign || condMteSize) {
+            resKL1 = curKL1;
+            singleMteSize = std::max(aL1Size, bL1Size);
+        }
+    }
+    runInfo_.stepKa = resKL1 / runInfo_.baseK;
+    runInfo_.stepKb = resKL1 / runInfo_.baseK;
+    runInfo_.depthA1 = runInfo_.stepKa * DB_SIZE;
+    runInfo_.depthB1 = runInfo_.stepKb * DB_SIZE;
 }
 
-void WeightQuantBatchMatmulV2TilingASW::CalL1TilingDepth(uint64_t leftL1Size)
+// l1开2db后依然只使用了一半的空间，则开启4 db。该字段仅在基础api场景生效
+void WeightQuantBatchMatmulV2TilingASW::CalL1BufferNum()
 {
-    // depthA1/B1恒>=2, 证明如下：
-    // 已知baseM/N/K <= 128, sizeof(x1Dtype) <= 2, sizeof(x2Dtype) <=1
-    // 则baseM * baseK * sizeof(x1Dtype) <= 32K, baseN * baseK * sizeof(x2Dtype) <= 16K
-    // 又因为 L1 bias和scale所需最大空间分别是baseN * sizeof(biasDtype) = 0.5K, baseN * sizeof(scaleDtype) = 1K
-    // 所以depth >= (L1Size - bias最大空间 - scale最大空间） / NUM_HALF / max(左基本块最大空间, 右基本块最大空间)
-    //           >=  (L1Size - 1.5K - 1K) / 2 / max(32K, 16K)
-    // 进一步计算，只要L1Size >= 129.5K, 则 depthA1/B1恒>=2，硬件规格显然满足
-    basicTiling_.depthA1 = leftL1Size / NUM_HALF /
-                           GetSizeWithDataType(static_cast<uint64_t>(basicTiling_.baseM * basicTiling_.baseK),
-                                               matmulInfoPtr_->aDtype);
-    basicTiling_.depthB1 = leftL1Size / NUM_HALF /
-                           GetSizeWithDataType(static_cast<uint64_t>(basicTiling_.baseN * basicTiling_.baseK),
-                                               matmulInfoPtr_->bDtype);
-    CalStepKs();
-}
-
-void WeightQuantBatchMatmulV2TilingASW::CalStepKs()
-{
-    basicTiling_.stepKa = basicTiling_.depthA1 / DB_SIZE;
-    basicTiling_.stepKb = basicTiling_.depthB1 / DB_SIZE;
-    if (basicTiling_.stepKa * basicTiling_.baseK > matmulInfoPtr_->kSize) {
-        basicTiling_.stepKa = ops::CeilDiv(matmulInfoPtr_->kSize, static_cast<uint64_t>(basicTiling_.baseK));
+    uint64_t abL1TensorSize =
+        GetSizeWithDataType(runInfo_.baseK * runInfo_.stepKa * runInfo_.baseM, matmulInfoPtr_->aDtype) +
+        GetSizeWithDataType(runInfo_.baseK * runInfo_.stepKb * runInfo_.baseN, matmulInfoPtr_->bDtype);
+    if (matmulInfoPtr_->hasBias) {
+        abL1TensorSize += runInfo_.baseN * ge::GetSizeByDataType(matmulInfoPtr_->biasDtype);
     }
-
-    if (basicTiling_.stepKb * basicTiling_.baseK > matmulInfoPtr_->kSize) {
-        basicTiling_.stepKb = ops::CeilDiv(matmulInfoPtr_->kSize, static_cast<uint64_t>(basicTiling_.baseK));
-    }
-
-    if (basicTiling_.stepKa > basicTiling_.stepKb) {
-        basicTiling_.stepKa = basicTiling_.stepKa / basicTiling_.stepKb * basicTiling_.stepKb;
-    }
-    if (basicTiling_.stepKb > basicTiling_.stepKa) {
-        basicTiling_.stepKb = basicTiling_.stepKb / basicTiling_.stepKa * basicTiling_.stepKa;
-    }
-
-    basicTiling_.depthA1 = basicTiling_.stepKa * DB_SIZE;
-    basicTiling_.depthB1 = basicTiling_.stepKb * DB_SIZE;
+    runInfo_.l1BufferNum = abL1TensorSize * NUM_FOUR <= compileInfoPtr_->l1Size ? NUM_FOUR : DB_SIZE;
 }
 
 bool WeightQuantBatchMatmulV2TilingASW::CheckAntiQuantScale(uint64_t baseN, uint64_t dbL0c) const
@@ -302,7 +510,7 @@ wqbmmv2_tiling::L2CacheMode WeightQuantBatchMatmulV2TilingASW::SetDisableL2cache
     bool flagB = matmulInfoPtr_->transB ?
                      (GetSizeWithDataType(static_cast<uint64_t>(kbL1), matmulInfoPtr_->bDtype) % L2_ALIGN_SIZE == 0UL) :
                      (GetSizeWithDataType(static_cast<uint64_t>(nL1), matmulInfoPtr_->bDtype) % L2_ALIGN_SIZE == 0UL);
-    bool rightNotL2Cache = basicTiling_.baseM >= matmulInfoPtr_->mSize && adaptiveWin_.mBlockCnt <= 1UL &&
+    bool rightNotL2Cache = runInfo_.baseM >= matmulInfoPtr_->mSize && runInfo_.mBlockCnt <= 1UL &&
                            GetSizeWithDataType(innerB, matmulInfoPtr_->bDtype) % L2_ALIGN_SIZE == 0UL && flagB;
     if (totalSize < compileInfoPtr_->l2Size) {
         if (rightNotL2Cache) {
@@ -318,7 +526,7 @@ wqbmmv2_tiling::L2CacheMode WeightQuantBatchMatmulV2TilingASW::SetDisableL2cache
     bool flagA = matmulInfoPtr_->transA ?
                      (GetSizeWithDataType(static_cast<uint64_t>(mL1), matmulInfoPtr_->aDtype) % L2_ALIGN_SIZE == 0UL) :
                      (GetSizeWithDataType(static_cast<uint64_t>(kaL1), matmulInfoPtr_->aDtype) % L2_ALIGN_SIZE == 0UL);
-    bool leftNotL2Cache = basicTiling_.baseN >= matmulInfoPtr_->nSize && adaptiveWin_.nBlockCnt <= 1UL &&
+    bool leftNotL2Cache = runInfo_.baseN >= matmulInfoPtr_->nSize && runInfo_.nBlockCnt <= 1UL &&
                           GetSizeWithDataType(innerA, matmulInfoPtr_->aDtype) % L2_ALIGN_SIZE == 0UL && flagA;
     if (leftNotL2Cache && rightNotL2Cache) {
         cacheMode = wqbmmv2_tiling::L2CacheMode::ALL_L2_CACHE_DISABLE;
@@ -334,79 +542,51 @@ wqbmmv2_tiling::L2CacheMode WeightQuantBatchMatmulV2TilingASW::SetDisableL2cache
     return cacheMode;
 }
 
-void WeightQuantBatchMatmulV2TilingASW::SetTilingData()
+ge::graphStatus WeightQuantBatchMatmulV2TilingASW::SetTilingData()
 {
-    tilingData_->hasBias = matmulInfoPtr_->hasBias;
-    tilingData_->mTailTile = adaptiveWin_.mTailTile;
-    tilingData_->nTailTile = adaptiveWin_.nTailTile;
-    tilingData_->shiftValue = shiftValue_;
-    tilingData_->l2CacheDisable = SetDisableL2cache(basicTiling_.baseM, basicTiling_.stepKa * basicTiling_.baseK,
-                                                    basicTiling_.stepKb * basicTiling_.baseK, basicTiling_.baseN);
-}
-
-void WeightQuantBatchMatmulV2TilingASW::SetBatchParams()
-{
-    tilingData_->params.batchA1 = matmulInfoPtr_->batchX0;
-    tilingData_->params.batchA2 = matmulInfoPtr_->batchX1;
-    tilingData_->params.batchA3 = matmulInfoPtr_->batchX2;
-    tilingData_->params.batchA4 = matmulInfoPtr_->batchX3;
-    tilingData_->params.batchA = matmulInfoPtr_->batchX;
-    tilingData_->params.batchB1 = matmulInfoPtr_->batchWeight0;
-    tilingData_->params.batchB2 = matmulInfoPtr_->batchWeight1;
-    tilingData_->params.batchB3 = matmulInfoPtr_->batchWeight2;
-    tilingData_->params.batchB4 = matmulInfoPtr_->batchWeight3;
-    tilingData_->params.batchB = matmulInfoPtr_->batchWeight;
-    tilingData_->params.batchC1 = matmulInfoPtr_->batchY0;
-    tilingData_->params.batchC2 = matmulInfoPtr_->batchY1;
-    tilingData_->params.batchC3 = matmulInfoPtr_->batchY2;
-    tilingData_->params.batchC4 = matmulInfoPtr_->batchY3;
-    tilingData_->params.batchC = matmulInfoPtr_->batchY;
-    tilingData_->params.biasWithBatch = static_cast<uint64_t>(matmulInfoPtr_->biasWithBatch);
+    auto& basicTiling = tilingData_->matMulTilingData;
+    basicTiling.usedCoreNum = static_cast<uint32_t>(runInfo_.usedCoreNum);
+    basicTiling.m = static_cast<uint32_t>(matmulInfoPtr_->mSize);
+    basicTiling.n = static_cast<uint32_t>(matmulInfoPtr_->nSize);
+    basicTiling.k = static_cast<uint32_t>(matmulInfoPtr_->kSize);
+    basicTiling.mL1 = static_cast<uint32_t>(
+        std::min(ops::CeilAlign(matmulInfoPtr_->mSize, static_cast<uint64_t>(CUBE_BLOCK)),
+                 runInfo_.baseM * runInfo_.stepM));
+    basicTiling.nL1 = static_cast<uint32_t>(
+        std::min(ops::CeilAlign(matmulInfoPtr_->nSize, static_cast<uint64_t>(CUBE_BLOCK)),
+                 runInfo_.baseN * runInfo_.stepN));
+    uint64_t stepK = std::min(std::min(runInfo_.stepKa, runInfo_.stepKb), STEPK_L1_THRESHOLD);
+    basicTiling.kL1 = static_cast<uint32_t>(runInfo_.baseK * stepK);
+    basicTiling.skSingleCoreK = static_cast<uint32_t>(matmulInfoPtr_->kSize); // 无切K场景置完整k
+    basicTiling.baseM = static_cast<uint32_t>(runInfo_.baseM);
+    basicTiling.baseN = static_cast<uint32_t>(runInfo_.baseN);
+    basicTiling.baseK = static_cast<uint32_t>(runInfo_.baseK);
+    basicTiling.mTailCnt = static_cast<uint32_t>(runInfo_.mTailCnt);
+    basicTiling.nTailCnt = static_cast<uint32_t>(runInfo_.nTailCnt);
+    basicTiling.mBaseTailSplitCnt = 1;
+    basicTiling.nBaseTailSplitCnt = 1;
+    basicTiling.mTailMain = 0;
+    basicTiling.nTailMain = 0;
+    // mmadParam 在 5102 平台承载 shiftValue，该字段为 uint8_t，取值不能超过 255
+    OP_TILING_CHECK(shiftValue_ > UINT8_MAX,
+                    OP_LOGE(opName_, "shiftValue[%u] exceeds the max value 255 supported by mmadParam", shiftValue_),
+                    return ge::GRAPH_FAILED);
+    basicTiling.mmadParam = static_cast<uint8_t>(shiftValue_);
+    basicTiling.l1BufferNum = static_cast<uint8_t>(runInfo_.l1BufferNum);
+    basicTiling.l0cDB = static_cast<uint8_t>(runInfo_.dbL0c);
+    basicTiling.ubDB = static_cast<uint8_t>(runInfo_.ubDb);
+    basicTiling.l2CacheDisable = SetDisableL2cache(basicTiling.mL1, basicTiling.kL1, basicTiling.kL1, basicTiling.nL1);
+    basicTiling.sliceM = 1;
+    basicTiling.srcNdStride = 1;
+    basicTiling.innerBatch = 1;
+    tilingData_->batchDimAll = static_cast<uint32_t>(matmulInfoPtr_->batchY);
+    tilingData_->batchX3 = static_cast<uint32_t>(matmulInfoPtr_->batchY3);
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus WeightQuantBatchMatmulV2TilingASW::DoLibApiTiling()
 {
-    tilingData_->matmulTiling.M = matmulInfoPtr_->mSize;
-    tilingData_->matmulTiling.N = matmulInfoPtr_->nSize;
-    tilingData_->matmulTiling.Ka = matmulInfoPtr_->kSize;
-    tilingData_->matmulTiling.Kb = matmulInfoPtr_->kSize;
-    tilingData_->matmulTiling.usedCoreNum = basicTiling_.usedCoreNum;
-    tilingData_->matmulTiling.singleCoreM = basicTiling_.singleCoreM;
-    tilingData_->matmulTiling.singleCoreN = basicTiling_.singleCoreN;
-    tilingData_->matmulTiling.singleCoreK = basicTiling_.singleCoreK;
-    tilingData_->matmulTiling.baseM = basicTiling_.baseM;
-    tilingData_->matmulTiling.baseN = basicTiling_.baseN;
-    tilingData_->matmulTiling.baseK = basicTiling_.baseK;
-    tilingData_->matmulTiling.depthA1 = basicTiling_.depthA1;
-    tilingData_->matmulTiling.depthB1 = basicTiling_.depthB1;
-    tilingData_->matmulTiling.stepM = basicTiling_.stepM;
-    tilingData_->matmulTiling.stepN = basicTiling_.stepN;
-    tilingData_->matmulTiling.stepKa = basicTiling_.stepKa;
-    tilingData_->matmulTiling.stepKb = basicTiling_.stepKb;
-    tilingData_->matmulTiling.isBias = matmulInfoPtr_->hasBias;
-    tilingData_->matmulTiling.iterateOrder = basicTiling_.iterateOrder;
-    tilingData_->matmulTiling.dbL0A = 2; // db switch, 1: off, 2: on
-    tilingData_->matmulTiling.dbL0B = 2; // db switch, 1: off, 2: on
-    tilingData_->matmulTiling.dbL0C = basicTiling_.dbL0c;
-    if (basicTiling_.iterBatch > 0U) {
-        // additional tiling for bmm
-        tilingData_->matmulTiling.BatchNum = basicTiling_.iterBatch;
-        tilingData_->matmulTiling.ALayoutInfoB = basicTiling_.iterBatch;
-        tilingData_->matmulTiling.ALayoutInfoS = basicTiling_.singleCoreM;
-        tilingData_->matmulTiling.ALayoutInfoN = 1;
-        tilingData_->matmulTiling.ALayoutInfoG = 1;
-        tilingData_->matmulTiling.ALayoutInfoD = basicTiling_.singleCoreK;
-        tilingData_->matmulTiling.BLayoutInfoB = basicTiling_.iterBatch;
-        tilingData_->matmulTiling.BLayoutInfoS = basicTiling_.singleCoreN;
-        tilingData_->matmulTiling.BLayoutInfoN = 1;
-        tilingData_->matmulTiling.BLayoutInfoG = 1;
-        tilingData_->matmulTiling.BLayoutInfoD = basicTiling_.singleCoreK;
-        tilingData_->matmulTiling.CLayoutInfoB = basicTiling_.iterBatch;
-        tilingData_->matmulTiling.CLayoutInfoS1 = basicTiling_.singleCoreM;
-        tilingData_->matmulTiling.CLayoutInfoN = 1;
-        tilingData_->matmulTiling.CLayoutInfoG = 1;
-        tilingData_->matmulTiling.CLayoutInfoS2 = basicTiling_.singleCoreN;
-    }
+    // 新 tiling data 不再内嵌 TCubeTiling，无需走 libapi tiling
     return ge::GRAPH_SUCCESS;
 }
 
@@ -421,37 +601,19 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::GetWorkspaceSize()
 ge::graphStatus WeightQuantBatchMatmulV2TilingASW::PostTiling()
 {
     OP_LOGD(opName_, "final tiling data size: %zu", tilingDataSize_);
-    const auto& mt = tilingData_->matmulTiling;
-    OP_LOGI(opName_, "ASWTilingData: hasBias=%u mTailTile=%u nTailTile=%u l2CacheDisable=%u shiftValue=%u "
-                     "reserved1=%u",
-            tilingData_->hasBias, tilingData_->mTailTile, tilingData_->nTailTile,
-            static_cast<uint32_t>(tilingData_->l2CacheDisable), tilingData_->shiftValue, tilingData_->reserved1);
-    OP_LOGI(opName_, "matmulTiling: usedCoreNum=%d M=%d N=%d Ka=%d Kb=%d singleCoreM=%d singleCoreN=%d "
-                     "singleCoreK=%d baseM=%d baseN=%d baseK=%d depthA1=%d depthB1=%d stepM=%d stepN=%d isBias=%d",
-            mt.usedCoreNum, mt.M, mt.N, mt.Ka, mt.Kb, mt.singleCoreM, mt.singleCoreN, mt.singleCoreK, mt.baseM,
-            mt.baseN, mt.baseK, mt.depthA1, mt.depthB1, mt.stepM, mt.stepN, mt.isBias);
-    OP_LOGI(opName_, "matmulTiling: transLength=%d iterateOrder=%d shareMode=%d shareL1Size=%d shareL0CSize=%d "
-                     "shareUbSize=%d batchM=%d batchN=%d singleBatchM=%d singleBatchN=%d stepKa=%d stepKb=%d "
-                     "depthAL1CacheUB=%d depthBL1CacheUB=%d dbL0A=%d dbL0B=%d dbL0C=%d",
-            mt.transLength, mt.iterateOrder, mt.shareMode, mt.shareL1Size, mt.shareL0CSize, mt.shareUbSize,
-            mt.batchM, mt.batchN, mt.singleBatchM, mt.singleBatchN, mt.stepKa, mt.stepKb, mt.depthAL1CacheUB,
-            mt.depthBL1CacheUB, mt.dbL0A, mt.dbL0B, mt.dbL0C);
-    OP_LOGI(opName_, "matmulTiling: ALayoutInfoB=%d ALayoutInfoS=%d ALayoutInfoN=%d ALayoutInfoG=%d "
-                     "ALayoutInfoD=%d BLayoutInfoB=%d BLayoutInfoS=%d BLayoutInfoN=%d BLayoutInfoG=%d "
-                     "BLayoutInfoD=%d CLayoutInfoB=%d CLayoutInfoS1=%d CLayoutInfoN=%d CLayoutInfoG=%d "
-                     "CLayoutInfoS2=%d BatchNum=%d mxTypePara=%d",
-            mt.ALayoutInfoB, mt.ALayoutInfoS, mt.ALayoutInfoN, mt.ALayoutInfoG, mt.ALayoutInfoD, mt.BLayoutInfoB,
-            mt.BLayoutInfoS, mt.BLayoutInfoN, mt.BLayoutInfoG, mt.BLayoutInfoD, mt.CLayoutInfoB, mt.CLayoutInfoS1,
-            mt.CLayoutInfoN, mt.CLayoutInfoG, mt.CLayoutInfoS2, mt.BatchNum, mt.mxTypePara);
-    OP_LOGI(opName_, "params: batchA=%lu batchB=%lu batchC=%lu batchA1=%lu batchA2=%lu batchA3=%lu batchA4=%lu "
-                     "batchB1=%lu batchB2=%lu batchB3=%lu batchB4=%lu batchC1=%lu batchC2=%lu batchC3=%lu "
-                     "batchC4=%lu biasWithBatch=%lu",
-            tilingData_->params.batchA, tilingData_->params.batchB, tilingData_->params.batchC,
-            tilingData_->params.batchA1, tilingData_->params.batchA2, tilingData_->params.batchA3,
-            tilingData_->params.batchA4, tilingData_->params.batchB1, tilingData_->params.batchB2,
-            tilingData_->params.batchB3, tilingData_->params.batchB4, tilingData_->params.batchC1,
-            tilingData_->params.batchC2, tilingData_->params.batchC3, tilingData_->params.batchC4,
-            tilingData_->params.biasWithBatch);
+    const auto& mt = tilingData_->matMulTilingData;
+    OP_LOGI(opName_,
+            "WqbmmV2AswTilingData: batchDimAll=%u batchX3=%u usedCoreNum=%u m=%u n=%u k=%u mL1=%u nL1=%u kL1=%u "
+            "baseM=%u baseN=%u baseK=%u skSingleCoreK=%u",
+            tilingData_->batchDimAll, tilingData_->batchX3, mt.usedCoreNum, mt.m, mt.n, mt.k, mt.mL1, mt.nL1, mt.kL1,
+            mt.baseM, mt.baseN, mt.baseK, mt.skSingleCoreK);
+    OP_LOGI(opName_,
+            "WqbmmV2AswTilingData: mTailCnt=%u nTailCnt=%u mBaseTailSplitCnt=%u nBaseTailSplitCnt=%u mTailMain=%u "
+            "nTailMain=%u mmadParam=%u l1BufferNum=%u l0cDB=%u ubDB=%u l2CacheDisable=%u sliceM=%u srcNdStride=%u "
+            "innerBatch=%u",
+            mt.mTailCnt, mt.nTailCnt, mt.mBaseTailSplitCnt, mt.nBaseTailSplitCnt, mt.mTailMain, mt.nTailMain,
+            mt.mmadParam, mt.l1BufferNum, mt.l0cDB, mt.ubDB, static_cast<uint32_t>(mt.l2CacheDisable), mt.sliceM,
+            mt.srcNdStride, mt.innerBatch);
     OP_TILING_CHECK(tilingDataSize_ % sizeof(uint64_t) != 0,
                     OP_LOGE(opName_, "tiling data size[%zu] is not aligned to 8", tilingDataSize_),
                     return ge::GRAPH_FAILED);
@@ -461,7 +623,7 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::PostTiling()
         OP_LOGE(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
     }
-    context_->SetBlockDim(basicTiling_.usedCoreNum);
+    context_->SetBlockDim(static_cast<uint32_t>(runInfo_.usedCoreNum));
     context_->GetRawTilingData()->SetDataSize(tilingDataSize_);
     return ge::GRAPH_SUCCESS;
 }

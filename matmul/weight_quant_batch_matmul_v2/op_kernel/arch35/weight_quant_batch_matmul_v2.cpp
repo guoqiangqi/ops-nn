@@ -121,7 +121,7 @@ static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_5 = VEC_ANTIQUANT_CONFI
 // 旧手写 ASW kernel（SUB_ALGO_ASW，多 batch 兜底）
 #define INVOKE_WEIGHT_QUANT_BMM_OP_ASW_IMPL(templateClass, ...)                                                       \
     do {                                                                                                              \
-        GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams, tilingDataIn,        \
+        GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WqbmmV2AswTilingData, tilingDataIn,                               \
                                     tiling);                                                                          \
         templateClass<DTYPE_X, DTYPE_WEIGHT, DTYPE_BIAS, DTYPE_Y, __VA_ARGS__> op;                                    \
         op.Init(x, weight, antiquantScale, antiquantOffset, quantScale, quantOffset, bias, y, userWS, &tilingDataIn); \
