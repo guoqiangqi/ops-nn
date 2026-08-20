@@ -631,7 +631,6 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
         MicroAPI::RegTensor<float> negReg;
         MicroAPI::RegTensor<float> expReg;
         MicroAPI::RegTensor<float> addsReg;
-        MicroAPI::RegTensor<float> sigmoidReg;
         MicroAPI::RegTensor<float> outFReg;
         MicroAPI::RegTensor<xDtype> outTReg;
 
@@ -650,12 +649,12 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
 
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregActF, vregAct, mask);
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregGateF, vregGate, mask);
+                MicroAPI::Mul(outFReg, vregActF, vregGateF, mask);
 
                 MicroAPI::Muls(negReg, vregActF, negScalarOne, mask);
                 MicroAPI::Exp(expReg, negReg, mask);
                 MicroAPI::Adds(addsReg, expReg, scalarOne, mask);
-                MicroAPI::Div(sigmoidReg, vregActF, addsReg, mask);
-                MicroAPI::Mul(outFReg, sigmoidReg, vregGateF, mask);
+                MicroAPI::Div(outFReg, outFReg, addsReg, mask);
 
                 MicroAPI::Cast<xDtype, float, CAST_FP32_TO_FP16_BF16>(outTReg, outFReg, mask);
                 MicroAPI::AddrReg outOffset = MicroAPI::CreateAddrReg<xDtype>(dim0vfLoopIdx, outAllNum, dim1vfLoopIdx,
@@ -673,12 +672,12 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
 
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregActF, vregAct, mask1);
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregGateF, vregGate, mask1);
+                MicroAPI::Mul(outFReg, vregActF, vregGateF, mask1);
 
                 MicroAPI::Muls(negReg, vregActF, negScalarOne, mask1);
                 MicroAPI::Exp(expReg, negReg, mask1);
                 MicroAPI::Adds(addsReg, expReg, scalarOne, mask1);
-                MicroAPI::Div(sigmoidReg, vregActF, addsReg, mask1);
-                MicroAPI::Mul(outFReg, sigmoidReg, vregGateF, mask1);
+                MicroAPI::Div(outFReg, outFReg, addsReg, mask1);
 
                 // mask2 writes zeros for positions beyond valid data (zero-mode mask)
                 MicroAPI::Cast<xDtype, float, CAST_FP32_TO_FP16_BF16>(outTReg, outFReg, mask1);
