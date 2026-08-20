@@ -20,6 +20,7 @@
 #include "../pool_3d_common/arch35/pool_3d_ncdhw_small_kernel_pad.h"
 #include "../pool_3d_common/arch35/avg_pool_3d_simt.h"
 #include "../pool_3d_common/arch35/pool_3d_ncdhw_big_kernel.h"
+#include "../pool_3d_common/arch35/pool_3d_ncdhw_ksize_stride_kernel.h"
 #include "../pool_3d_common/arch35/pool_3d_big_kernel_ndhwc.h"
 #include "../pool_3d_common/arch35/pool_3d_ndhwc_small_kernel.h"
 #include "../pool_3d_common/arch35/pool_3d_ndhwc_small_kernel_pad.h"
@@ -46,6 +47,7 @@ using namespace AvgPool3DSimt;
 #define POOL_3D_TILING_KEY_SMALL_KERNEL_NDHWC_PAD_DIV 211111
 #define POOL_3D_TILING_KEY_BIG_CHANNELS_NDHWC_PAD_DIV 222222
 #define BIG_KERNEL_FORMAT_NCDHW 511110
+#define POOL_3D_TILING_KEY_KSIZE_STRIDE_NCDHW 511120
 
 constexpr int32_t NCDHW = 0;
 constexpr int32_t NDHWC = 1;
@@ -127,6 +129,11 @@ extern "C" __global__ __aicore__ void avg_pool3_d(GM_ADDR x, GM_ADDR y, GM_ADDR 
     } else if (TILING_KEY_IS(BIG_KERNEL_FORMAT_NCDHW)) {
         GET_TILING_DATA_WITH_STRUCT(Pool3DNcdhwBigKernelTilingData, tilingData, tiling);
         Pool3D::Pool3DNcdhwBigKernel<DTYPE_X, Pool3D::OP_TYPE_AVG_POOL_3D> op(&pipeBase, &tilingData);
+        op.Init(x, y);
+        op.Process();
+    } else if (TILING_KEY_IS(POOL_3D_TILING_KEY_KSIZE_STRIDE_NCDHW)) {
+        GET_TILING_DATA_WITH_STRUCT(Pool3DNcdhwBigKernelTilingData, tilingData, tiling);
+        Pool3D::Pool3DNcdhwKsizeStrideKernel<DTYPE_X, Pool3D::OP_TYPE_AVG_POOL_3D> op(&pipeBase, &tilingData);
         op.Init(x, y);
         op.Process();
     } else if (TILING_KEY_IS(AVG_POOL_3D_TILING_KEY_ONE_KSIZE)) {

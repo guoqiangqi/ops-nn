@@ -56,6 +56,9 @@ TILING_DATA_FIELD_DEF(int64_t, totalIdx);
 TILING_DATA_FIELD_DEF(int64_t, coreNums);
 TILING_DATA_FIELD_DEF(int64_t, maxCount);
 TILING_DATA_FIELD_DEF(int64_t, isSigOut);
+TILING_DATA_FIELD_DEF(int64_t, enableWSlide);
+TILING_DATA_FIELD_DEF(int64_t, enableWBatch);
+TILING_DATA_FIELD_DEF(int64_t, wBatchB);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(MaxPool3D_511110, Pool3DNcdhwBigKernelTilingData);
@@ -91,6 +94,9 @@ public:
     int64_t maxCount_{0};
     int64_t isSigOut_{0};
     int64_t coreNums_{0};
+    int64_t enableWSlide_{0};
+    int64_t enableWBatch_{0};
+    int64_t wBatchB_{0};
 };
 
 class AvgPool3DNcdhwBigKernelTiling : public Pool3DNcdhwBigKernelTiling {
