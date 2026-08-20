@@ -31,6 +31,20 @@ function(kernel_src_copy)
         COMMAND bash -c "find ${SRC_DIR} -mindepth 1 -maxdepth 1 -exec cp -r {} ${KNCPY_DST_DIR}/${OP_NAME} \\;"
         VERBATIM
       )
+      if(${OP_NAME} STREQUAL "batch_norm3d")
+        add_custom_command(TARGET ${OP_NAME}_src_copy POST_BUILD
+          COMMAND ${CMAKE_COMMAND} -E make_directory ${KNCPY_DST_DIR}/batch_norm3_d
+          COMMAND bash -c "find ${SRC_DIR} -mindepth 1 -maxdepth 1 -exec cp -r {} ${KNCPY_DST_DIR}/batch_norm3_d \\;"
+          VERBATIM
+        )
+      endif()
+      if(${OP_NAME} STREQUAL "batch_norm3d_grad")
+        add_custom_command(TARGET ${OP_NAME}_src_copy POST_BUILD
+          COMMAND ${CMAKE_COMMAND} -E make_directory ${KNCPY_DST_DIR}/batch_norm3_d_grad
+          COMMAND bash -c "find ${SRC_DIR} -mindepth 1 -maxdepth 1 -exec cp -r {} ${KNCPY_DST_DIR}/batch_norm3_d_grad \\;"
+          VERBATIM
+        )
+      endif()
       add_dependencies(${KNCPY_TARGET} ${OP_NAME}_src_copy)
       if(ENABLE_CUSTOM AND ENABLE_ASC_BUILD)
         return()
@@ -40,6 +54,18 @@ function(kernel_src_copy)
           DIRECTORY ${SRC_DIR}/
           DESTINATION ${IMPL_INSTALL_DIR}/${OP_NAME}
         )
+        if(${OP_NAME} STREQUAL "batch_norm3d")
+          install(
+            DIRECTORY ${SRC_DIR}/
+            DESTINATION ${IMPL_INSTALL_DIR}/batch_norm3_d
+          )
+        endif()
+        if(${OP_NAME} STREQUAL "batch_norm3d_grad")
+          install(
+            DIRECTORY ${SRC_DIR}/
+            DESTINATION ${IMPL_INSTALL_DIR}/batch_norm3_d_grad
+          )
+        endif()
       endif()
     else()
       add_dependencies(${KNCPY_TARGET} ${OP_NAME}_src_copy)
