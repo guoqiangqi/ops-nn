@@ -73,6 +73,8 @@ TILING_DATA_FIELD_DEF(uint64_t, wsLinearIdxOff);
 TILING_DATA_FIELD_DEF(uint64_t, wsSortedOff);
 TILING_DATA_FIELD_DEF(uint64_t, wsPermOff);
 TILING_DATA_FIELD_DEF(uint64_t, wsSrcPosOff);
+// Sort 计数类型：0=uint32 计数, 1=int64 计数（SortInvoke CountT 模板实参）
+TILING_DATA_FIELD_DEF(int32_t, countMode);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2, ScatterElementsV2AscTilingData)

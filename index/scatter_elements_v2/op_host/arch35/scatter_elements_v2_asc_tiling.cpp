@@ -648,6 +648,7 @@ ge::graphStatus ScatterElementsV2AscTiling::PostTiling()
     tilingData_.set_wsSortedOff(wsSortedOff_);
     tilingData_.set_wsPermOff(wsPermOff_);
     tilingData_.set_wsSrcPosOff(wsSrcPosOff_);
+    tilingData_.set_countMode(countMode_);
 
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());

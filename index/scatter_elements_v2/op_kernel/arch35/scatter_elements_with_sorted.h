@@ -33,13 +33,18 @@
 #include "simt_api/asc_simt.h"
 #include "simt_api/asc_fp16.h"
 #include "simt_api/asc_bf16.h"
-#include "sort_lib/arch35/sort_lib.h"
+// 公共 SortLib：kernel_src_copy 把 index/sort_lib/op_kernel/arch35/ 复制到
+// build/tbe/ascendc/sort_lib/arch35/（UT 与 CI --opkernel 的编译根都是 build/tbe/ascendc/），
+// 故相对本目录（build/tbe/ascendc/scatter_elements_v2/arch35/）上溯两级即 sort_lib。
+#include "../../sort_lib/arch35/sort_lib.h"
 
 namespace ScatterElements {
 
 constexpr uint32_t WITH_SORTED_THREAD_NUM = 1024;
 constexpr int64_t WITH_SORTED_UB_ALIGN = 32;
 constexpr int64_t WITH_SORTED_UB_ALIGN_MASK = WITH_SORTED_UB_ALIGN - 1;
+// Stage-0 拷贝缓冲上限（元素）：UB 安全尺寸（fp32 8192*4B=32KB），防止 loopLength 过大撑爆 UB
+constexpr int64_t WS_STAGE0_COPY_MAX_ELEMS = 8192;
 
 __aicore__ inline int64_t WithSortedAlignAllocN(int64_t n, int64_t elemSize)
 {
@@ -89,14 +94,37 @@ __simt_callee__ inline T WithSortedFromAcc(typename WithSortedAccType<T>::type x
 
 // ============================================================
 // Stage-0: data(var) -> y(output) 全量拷贝（非 inplace 适配）
+// GM -> UB -> GM 两步中转，TQue 队列同步（与既有 determin 路径 CopyToY 一致，
+// 模拟器/tikicpulib 不支持 GM->GM 直接 DataCopyPad；
+// DataCopyPad MTE2/MTE3 的目标须为 GlobalTensor<T>，不能是裸 __gm__ 指针）
 // ============================================================
 template <typename DATA_T>
-__aicore__ inline void WithSortedCopyDataToY(GM_ADDR data, GM_ADDR y, int64_t dataAxis, int64_t loopLength)
+__aicore__ inline void WithSortedCopyDataToY(TQue<TPosition::VECIN, 1>& que, GlobalTensor<DATA_T>& dataGm,
+                                             GlobalTensor<DATA_T>& yGm, int64_t offset, int64_t copyLen)
+{
+    DataCopyExtParams copyParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(copyLen * sizeof(DATA_T)),
+                                    static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
+    DataCopyPadExtParams<DATA_T> padParams = {false, static_cast<uint8_t>(0), static_cast<uint8_t>(0),
+                                              static_cast<DATA_T>(0)};
+    LocalTensor<DATA_T> xLocal = que.AllocTensor<DATA_T>();
+    DataCopyPad(xLocal, dataGm[offset], copyParams, padParams);
+    que.EnQue(xLocal);
+
+    LocalTensor<DATA_T> yLocal = que.DeQue<DATA_T>();
+    DataCopyPad(yGm[offset], yLocal, copyParams);
+    que.FreeTensor(yLocal);
+}
+
+template <typename DATA_T>
+__aicore__ inline void WithSortedCopyDataToY(TQue<TPosition::VECIN, 1>& que, GM_ADDR data, GM_ADDR y, int64_t dataAxis,
+                                             int64_t loopLength)
 {
     uint32_t blockIdx = GetBlockIdx();
     uint32_t blockNum = GetBlockNum();
-    __gm__ DATA_T* dataGm = reinterpret_cast<__gm__ DATA_T*>(data);
-    __gm__ DATA_T* yGm = reinterpret_cast<__gm__ DATA_T*>(y);
+    GlobalTensor<DATA_T> dataGm;
+    GlobalTensor<DATA_T> yGm;
+    dataGm.SetGlobalBuffer(reinterpret_cast<__gm__ DATA_T*>(data));
+    yGm.SetGlobalBuffer(reinterpret_cast<__gm__ DATA_T*>(y));
 
     int64_t normBlockData = (dataAxis + blockNum - 1) / blockNum;
     if (normBlockData < 1) {
@@ -113,12 +141,13 @@ __aicore__ inline void WithSortedCopyDataToY(GM_ADDR data, GM_ADDR y, int64_t da
     int64_t curCoreData = (blockIdx != (usedCoreNum - 1)) ? normBlockData : tailBlockData;
     int64_t offset = static_cast<int64_t>(blockIdx) * normBlockData;
 
-    // 直接 GM->GM 批量搬（DataCopyPad 单块拷贝），一次排队一段 loopLength 上限缓冲
+    // 每段经 UB 中转（GM->UB->GM），队列双缓冲；段长自限 WS_STAGE0_COPY_MAX_ELEMS 防撑爆 UB
     while (curCoreData > 0) {
-        int64_t copyLen = (curCoreData > loopLength) ? loopLength : curCoreData;
-        DataCopyExtParams copyParams = {static_cast<uint16_t>(1), static_cast<uint32_t>(copyLen * sizeof(DATA_T)),
-                                        static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
-        DataCopyPad(yGm[offset], dataGm[offset], copyParams);
+        int64_t copyLen = (curCoreData > WS_STAGE0_COPY_MAX_ELEMS) ? WS_STAGE0_COPY_MAX_ELEMS : curCoreData;
+        if (copyLen > loopLength) {
+            copyLen = loopLength;
+        }
+        WithSortedCopyDataToY<DATA_T>(que, dataGm, yGm, offset, copyLen);
         offset += copyLen;
         curCoreData -= copyLen;
     }
@@ -231,7 +260,14 @@ __aicore__ inline void WithSortedProcess(GM_ADDR var, GM_ADDR indices, GM_ADDR u
     }
 
     // === Stage-0: data(var) -> y(output) 全量拷贝（非 inplace 基数） ===
-    WithSortedCopyDataToY<T>(var, output, td->dataAxis, td->loopLength);
+    // GM->UB->GM 队列中转，双缓冲；缓冲上限 WS_STAGE0_COPY_MAX_ELEMS（与 loopLength 取小）
+    TQue<TPosition::VECIN, 1> stage0Que;
+    int64_t copyBufElems = (td->loopLength > WS_STAGE0_COPY_MAX_ELEMS) ? WS_STAGE0_COPY_MAX_ELEMS : td->loopLength;
+    if (copyBufElems < 1) {
+        copyBufElems = 1;
+    }
+    pipe.InitBuffer(stage0Que, 1, static_cast<uint32_t>(copyBufElems * sizeof(T)));
+    WithSortedCopyDataToY<T>(stage0Que, var, output, td->dataAxis, td->loopLength);
     // MTE2 写完 y，V_S event 保证核内可见；SyncAll 保证跨核可见（各核拷贝块可能被别核 Phase3 读）
     SetFlag<HardEvent::V_S>(0);
     WaitFlag<HardEvent::V_S>(0);
