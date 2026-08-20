@@ -21,6 +21,7 @@
 #include "util/platform_util.h"
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_base.h"
+#include "exe_graph/runtime/tiling_context.h"
 #include "norm/lp_norm_v2/op_kernel/arch35/lp_norm_v2_dag.h"
 #include "norm/lp_norm_v2/op_kernel/arch35/lp_norm_v2_tiling_key.h"
 
@@ -457,5 +458,39 @@ ge::graphStatus TilingPrepare4LpNormV2(gert::TilingParseContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(LpNormV2).Tiling(Tiling4LpNormV2Func).TilingParse<ReduceOpCompileInfo>(TilingPrepare4LpNormV2);
+ge::graphStatus GenSimplifiedKey(gert::TilingContext* context, ge::char_t* simplifiedKey)
+{
+    static const size_t DEST_MAX = 128;
+    static const int32_t INPUT0_INDEX = 0;
+    OP_TILING_CHECK(simplifiedKey == nullptr,
+                    CUBE_INNER_ERR_REPORT(context->GetNodeName(), "simplifiedKey is null"),
+                    return ge::GRAPH_FAILED);
+    OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(INPUT0_INDEX));
+    OPS_CHECK_NULL_WITH_CONTEXT(context, context->GetOutputDesc(0));
+
+    auto inputDataType = context->GetInputDesc(INPUT0_INDEX)->GetDataType();
+    auto outputDataType = context->GetOutputDesc(0)->GetDataType();
+    auto detLevel = context->GetDeterministicLevel();
+
+    std::string levelTag;
+    if (detLevel == BATCH_INVARIANT_LEVEL) {
+        levelTag = "L3";
+    } else if (detLevel == 0) {
+        levelTag = "L0";
+    } else {
+        levelTag = "L1";
+    }
+
+    strcat_s(simplifiedKey, DEST_MAX, "diy,");
+    std::string simpleKeyTemp = levelTag + "/" + std::to_string(inputDataType) + "/" + std::to_string(outputDataType);
+    errno_t err = strcat_s(simplifiedKey, DEST_MAX, simpleKeyTemp.c_str());
+    if (err != 0) {
+        OP_LOGE(context->GetNodeName(), "GenSimplifiedKey strcat_s failed, err=%d", err);
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_OPTILING(LpNormV2).Tiling(Tiling4LpNormV2Func).TilingParse<ReduceOpCompileInfo>(TilingPrepare4LpNormV2)
+    .GenSimplifiedKey(GenSimplifiedKey);
 } // namespace optiling
