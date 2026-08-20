@@ -8,6 +8,24 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/*!
+ * \file matmul_reshape_transpose_fusion_pass.cpp
+ * \brief the pass will effect if the graph pattern is as follows:
+ *                     input1
+ *                       |
+ *                    transpose             input1
+ *                       |                     |
+ *            input0   reshape              reshape  input0
+ *               \      /          ====>        \      /
+ *                matmul                         matmul
+ *                  |                               |
+ *                reshape                        reshape
+ *                  |                               |
+ *               transpose                         out
+ *                  |
+ *                 out
+ */
+
 #include "matmul_reshape_transpose_fusion_pass.h"
 
 #include <algorithm>
@@ -86,10 +104,11 @@ bool CheckPlatformSupport()
 
 // ========== 检查逻辑 ==========
 
-bool CheckPreTranspose(const GNodePtr& preTransposeNode)
+bool CheckNodesBeforeMatmul(const GNodePtr& preTransposeNode, const GNodePtr& preReshapeNode)
 {
-    auto outNodes = preTransposeNode->GetOutDataNodesAndPortIndexs(kIdx0);
-    if (outNodes.size() > 1) {
+    // 检查前置 TransposeD
+    auto transOutNodes = preTransposeNode->GetOutDataNodesAndPortIndexs(kIdx0);
+    if (transOutNodes.size() > 1) {
         OPS_LOG_D(kPassName, "preTransposeNode links to more than one node.");
         return false;
     }
@@ -124,22 +143,15 @@ bool CheckPreTranspose(const GNodePtr& preTransposeNode)
         OPS_LOG_D(kPassName, "perm of preTransposeNode is not {1,0,2}.");
         return false;
     }
-    return true;
-}
 
-bool CheckPreReshape(const GNodePtr& preReshapeNode, const GNodePtr& preTransposeNode)
-{
+    // 检查前置 Reshape
     TensorDesc outDescRes;
     if (preReshapeNode->GetOutputDesc(kIdx0, outDescRes) != GRAPH_SUCCESS) {
         OPS_LOG_W(kPassName, "The outputDesc of preReshapeNode is null.");
         return false;
     }
 
-    TensorDesc outDescTrans;
-    preTransposeNode->GetOutputDesc(kIdx0, outDescTrans);
-    ge::Shape outShapeTrans = outDescTrans.GetOriginShape();
     ge::Shape outShapeRes = outDescRes.GetOriginShape();
-
     if (outShapeRes.GetDimNum() != kDimNumTwo || outShapeRes.GetDims()[0] != outShapeTrans.GetDims()[0] ||
         outShapeRes.GetDims()[1] != outShapeTrans.GetDims()[1]) {
         OPS_LOG_D(kPassName, "reshape node pattern is not to reduce last dim 1 as expected.");
@@ -191,7 +203,7 @@ bool CheckMatmulNode(const GNodePtr& matmulNode)
     return true;
 }
 
-bool CheckSuffReshapeAndTranspose(const GNodePtr& suffReshapeNode, const GNodePtr& suffTransposeNode)
+bool CheckNodesAfterMatmul(const GNodePtr& suffReshapeNode, const GNodePtr& suffTransposeNode)
 {
     auto suffResOutNodes = suffReshapeNode->GetOutDataNodesAndPortIndexs(kIdx0);
     if (suffResOutNodes.size() > 1) {
@@ -530,10 +542,6 @@ bool TryFuseOneChain(const GraphPtr& graph, GNode& node, CustomPassContext& pass
 
     GNodePtr preTransposePtr = std::make_shared<GNode>(node);
 
-    if (!CheckPreTranspose(preTransposePtr)) {
-        return false;
-    }
-
     auto transOutNodes = preTransposePtr->GetOutDataNodesAndPortIndexs(kIdx0);
     if (transOutNodes.size() != 1) {
         return false;
@@ -542,7 +550,7 @@ bool TryFuseOneChain(const GraphPtr& graph, GNode& node, CustomPassContext& pass
     if (!IsType(preReshapeNode, kOpTypeReshape)) {
         return false;
     }
-    if (!CheckPreReshape(preReshapeNode, preTransposePtr)) {
+    if (!CheckNodesBeforeMatmul(preTransposePtr, preReshapeNode)) {
         return false;
     }
 
@@ -572,7 +580,7 @@ bool TryFuseOneChain(const GraphPtr& graph, GNode& node, CustomPassContext& pass
         if (!IsTransposeType(suffTransposeNode)) {
             return false;
         }
-        if (!CheckSuffReshapeAndTranspose(suffReshapeNode, suffTransposeNode)) {
+        if (!CheckNodesAfterMatmul(suffReshapeNode, suffTransposeNode)) {
             return false; // 旧代码：任一后置检查失败则整体不融合
         }
         chains.push_back({mmNode, suffReshapeNode, suffTransposeNode});
