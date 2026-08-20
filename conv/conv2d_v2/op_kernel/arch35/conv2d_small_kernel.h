@@ -369,7 +369,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         uint32_t curKAL0 = tiling_->kL0;
         if (kOff + curK > kTotal_) {
             curK = kTotal_ - kOff;
-            curKAL0 = AlignB(tiling_.singleCoreCi, GK0FmapTail) * tiling_->kh * tiling_->kw * tiling_->kL0;
+            curKAL0 = AlignB(tiling_->singleCoreCi, GK0FmapTail) * tiling_->kh * tiling_->kw * tiling_->kL0;
             curKAL0 = curKAL0 == 0 ? tiling_->kL0 : curKAL0;
         }
         uint32_t buf = kl0Iter & 1;
