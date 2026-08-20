@@ -43,24 +43,18 @@ bool AvgPool3DNcdhwKsizeStrideTiling::IsCapable()
     if (inputData_.dilation[D_DIM] != ONE || inputData_.dilation[H_DIM] != ONE || inputData_.dilation[W_DIM] != ONE) {
         return false;
     }
-    // 仅支持无 pad
-    if (inputData_.pad[FRONT_PAD_INDEX] != 0 || inputData_.pad[BACKEND_PAD_INDEX] != 0 ||
-        inputData_.pad[TOP_PAD_INDEX] != 0 || inputData_.pad[BOTTOM_PAD_INDEX] != 0 ||
-        inputData_.pad[LEFT_PAD_INDEX] != 0 || inputData_.pad[RIGHT_PAD_INDEX] != 0) {
-        return false;
-    }
     if (kD < ONE || kH < ONE || kW < ONE) {
         return false;
     }
-    // UB 预算: 整行输入(in) + 滚动窗和(D) + cast + 输出行累计(acc) + gather暂存(tmp) + 输出(out)
+    // UB 预算: 整行输入(in) + 滚动窗和(D) + cast + 列和/段累计(acc/tmp >= max(wOut,kW)) + 输出(out)
     const int64_t wIn = inputData_.inputShape[W_DIM];
     const int64_t wOut = inputData_.outShape[W_DIM];
     const int64_t wInAlign = ((wIn + 31) / 32) * 32;
     const int64_t wOutAlign = ((wOut + 31) / 32) * 32;
+    const int64_t segAlign = ((((kW > wOut) ? kW : wOut) + 31) / 32) * 32;
     const int64_t dtypeSize = inputData_.dtypeSize;
-    int64_t needBytes = wInAlign * dtypeSize + wInAlign * sizeof(float) + wOutAlign * sizeof(float) +
-                        wOutAlign * sizeof(float) + wOutAlign * dtypeSize +
-                        (dtypeSize == TWO ? wInAlign * sizeof(float) : 0);
+    int64_t needBytes = wInAlign * dtypeSize + wInAlign * sizeof(float) + segAlign * (sizeof(float) * TWO) +
+                        wOutAlign * dtypeSize + (dtypeSize == TWO ? wInAlign * sizeof(float) : 0);
     return (needBytes + RESERVED_UB) <= static_cast<int64_t>(ubSize_);
 }
 

@@ -39,21 +39,18 @@ bool Pool3DNcdhwBigKernelTiling::IsCapable()
     if (inputData_.inputFormat != ge::Format::FORMAT_NCDHW) {
         return false;
     }
-    // ksize==stride(无重叠精确切块)且无 pad、dilation==1 的情况:
-    // 逐点整窗/滑窗/批处理都不占优(窗口互不重叠, 大核逐点 DMA 微小化是反模式),
-    // 让位给 SIMT(优先级19, A5 厂商 SPMD per-output 模板, 每元素恰读一次)。
+    // ksize==stride(不重叠切块)且 dilation==1 的情况:
+    // 该形状现由专有模板 AvgPool3DNcdhwKsizeStrideTiling(优先级11, 含 pad 边缘回退)接管;
+    // 大核让位, 避免逐点整窗/滑窗/批处理(滑窗对大 stride 无复用, 逐列微搬是反模式)。
     // 若真机基准表明大核更优, 删除本分支即可(可逆)。
     const int64_t kD = inputData_.kernelSize[D_DIM];
-    const int64_t kH = inputData_.kernelSize[H_DIM];
+    const int64_t kH = inputData_.kernelSize[H_DIM]; 
     const int64_t kW = inputData_.kernelSize[W_DIM];
     const bool strideEqualsKernel =
         (inputData_.stride[D_DIM] == kD && inputData_.stride[H_DIM] == kH && inputData_.stride[W_DIM] == kW);
-    const bool noPadding = inputData_.pad[FRONT_PAD_INDEX] == 0 && inputData_.pad[BACKEND_PAD_INDEX] == 0 &&
-                           inputData_.pad[TOP_PAD_INDEX] == 0 && inputData_.pad[BOTTOM_PAD_INDEX] == 0 &&
-                           inputData_.pad[LEFT_PAD_INDEX] == 0 && inputData_.pad[RIGHT_PAD_INDEX] == 0;
     const bool noDilation = inputData_.dilation[D_DIM] == 1 && inputData_.dilation[H_DIM] == 1 &&
                             inputData_.dilation[W_DIM] == 1;
-    if (strideEqualsKernel && noPadding && noDilation) {
+    if (strideEqualsKernel && noDilation) {
         return false;
     }
     if (inputData_.batches * inputData_.outShape[D_DIM] * inputData_.outShape[H_DIM] * inputData_.outShape[W_DIM] <
