@@ -346,9 +346,13 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
         uint32_t curKInnerKAL0 = kL0;
         if (kOffInner + curKInner > kOff + curKL1) {
             curKInner = kOff + curKL1 - kOffInner;
-            curKInnerKAL0 = AlignB(this->tiling_->singleCoreCi, this->GK0FmapTail) *
+
+        }
+        if (kl0 == kL0Iters - 1) {
+            curKInnerKAL0 = AlignB(this->tiling_->singleCoreCi, this->GK0Fmap) *
                             this->tiling_->kh * this->tiling_->kw % kL0;
             curKInnerKAL0 = curKInnerKAL0 == 0 ? kL0 : curKInnerKAL0;
+            curKInner = AlignB(curKInner, GK0);
         }
 
         uint32_t lbuf = kl0 % 2; // 2 pingpong
@@ -848,7 +852,7 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
     }
 
     uint32_t kL0 = CalcKL0();
-    uint32_t kL0Iters = CeilDiv(this->kTotal_, kL0);
+    uint32_t kL0Iters = CeilDiv(this->kTotalFmap_, kL0);
     uint32_t kernelHxW = this->tiling_->kh * this->tiling_->kw;
 
     LocalTensor<weightType> bl1Full(TPosition::B1, this->bl1OffBytes_, this->bl1ElemCount_);
