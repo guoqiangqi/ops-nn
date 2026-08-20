@@ -37,6 +37,13 @@
 
 namespace ScatterElements {
 
+// 与 scatter_elements.h 保持一致的归约枚举（本文件独立定义，避免依赖 include 顺序）
+constexpr uint32_t REDU_NONE = 0;
+constexpr uint32_t REDU_ADD = 1;
+constexpr uint32_t REDU_MUL = 2;
+// WithSorted 专用：最后写者赢归约（reduction=none 实验用，非 scatter_elements.h 的枚举值）
+constexpr uint32_t REDU_LAST = 3;
+
 constexpr uint32_t WITH_SORTED_THREAD_NUM = 1024;
 constexpr int64_t WITH_SORTED_UB_ALIGN = 32;
 constexpr int64_t WITH_SORTED_UB_ALIGN_MASK = WITH_SORTED_UB_ALIGN - 1;
@@ -216,9 +223,10 @@ inline void WithSortedPhase1LinearIdxKernel(
 }
 
 // ============================================================
-// Phase 3: 分段归约累加（段首线程单写者，无原子操作）
+// Phase 3: 分段归约（段首线程单写者，无原子操作）
+// ReduMode: REDU_ADD=求和累加（add 确定性核心）；REDU_LAST=最后写者赢（none）
 // ============================================================
-template <typename T, bool IsSubset, typename KeyT>
+template <typename T, bool IsSubset, typename KeyT, int ReduMode>
 __simt_vf__ __aicore__ __launch_bounds__(WITH_SORTED_THREAD_NUM)
 inline void WithSortedPhase3ScatterAddKernel(
     int64_t totalIndexNum,
@@ -236,27 +244,43 @@ inline void WithSortedPhase3ScatterAddKernel(
         if (pos > 0 && static_cast<int64_t>(sortedLinearIdx[pos - 1]) == target) {
             continue;
         }
-        // 本线程拥有该段，串行累加至段尾
-        AccT acc = static_cast<AccT>(0);
-        int64_t k = pos;
-        while (k < totalIndexNum && sortedLinearIdx[k] == target) {
-            if constexpr (IsSubset) {
-                acc += WithSortedToAcc<T>(src[srcPos[perm[k]]]);
-            } else {
-                acc += WithSortedToAcc<T>(src[perm[k]]);
+        if constexpr (ReduMode == REDU_ADD) {
+            // 本线程拥有该段，串行累加至段尾
+            AccT acc = static_cast<AccT>(0);
+            int64_t k = pos;
+            while (k < totalIndexNum && sortedLinearIdx[k] == target) {
+                if constexpr (IsSubset) {
+                    acc += WithSortedToAcc<T>(src[srcPos[perm[k]]]);
+                } else {
+                    acc += WithSortedToAcc<T>(src[perm[k]]);
+                }
+                k++;
             }
-            k++;
+            // 读 y 拷贝值作为累加基数（非 inplace：y 已由 Stage-0 复制 data），单写者写回
+            AccT base = WithSortedToAcc<T>(output[target]);
+            output[target] = WithSortedFromAcc<T>(base + acc);
+        } else {
+            // REDU_LAST：取本段 pos 最大（= perm 序最后）的更新，与旧确定性路径逐元素
+            // 顺序覆盖语义一致（pos 序 = 原 updates 行主序）；多位置更新不再被求和
+            int64_t k = pos;
+            int64_t last = pos;
+            while (k < totalIndexNum && sortedLinearIdx[k] == target) {
+                last = k;
+                k++;
+            }
+            if constexpr (IsSubset) {
+                output[target] = src[srcPos[perm[last]]];
+            } else {
+                output[target] = src[perm[last]];
+            }
         }
-        // 读 y 拷贝值作为累加基数（非 inplace：y 已由 Stage-0 复制 data），单写者写回
-        AccT base = WithSortedToAcc<T>(output[target]);
-        output[target] = WithSortedFromAcc<T>(base + acc);
     }
 }
 
 // ============================================================
 // 三段式 Process<CountT, IsSubset, KeyT>
 // ============================================================
-template <typename T, typename IdxT, typename CountT, bool IsSubset, typename KeyT>
+template <typename T, typename IdxT, typename CountT, bool IsSubset, typename KeyT, int ReduMode = REDU_ADD>
 __aicore__ inline void WithSortedProcess(GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR output,
                                          GM_ADDR workspace, const ScatterElementsV2AscTilingData* td)
 {
@@ -356,8 +380,8 @@ __aicore__ inline void WithSortedProcess(GM_ADDR var, GM_ADDR indices, GM_ADDR u
         (__gm__ char*)(usrWs + 0), p);
     SyncAll();
 
-    // === Phase 3: 分段归约累加（读 y 基数，写回 y） ===
-    asc_vf_call<WithSortedPhase3ScatterAddKernel<T, IsSubset, KeyT>>(
+    // === Phase 3: 分段归约（REDU_ADD 累加 / REDU_LAST 最后写者赢，读 y 基数写回 y） ===
+    asc_vf_call<WithSortedPhase3ScatterAddKernel<T, IsSubset, KeyT, ReduMode>>(
         dim3(WITH_SORTED_THREAD_NUM), td->indicesTotalNum,
         (__gm__ const T*)srcGm, (__gm__ T*)yGm,
         (__gm__ const KeyT*)sortedGm, (__gm__ const int32_t*)permGm,
@@ -368,8 +392,9 @@ __aicore__ inline void WithSortedProcess(GM_ADDR var, GM_ADDR indices, GM_ADDR u
 
 // ============================================================
 // 宿主类：按 tilingData 的 dtype/indices/countMode/shapeMode/keySize 运行时 dispatch
+// ReduMode：REDU_ADD=求和累加（add），REDU_LAST=最后写者赢（none 实验）
 // ============================================================
-template <typename T, typename IDX_T>
+template <typename T, typename IDX_T, int ReduMode = REDU_ADD>
 class KernelScatterElementsWithSorted {
 public:
     __aicore__ inline KernelScatterElementsWithSorted(const ScatterElementsV2AscTilingData* tilingData,
@@ -413,13 +438,13 @@ private:
     {
         // keySize = td->keySize（2=int16, 4=int32, 8=int64）
         if (keySize == 2) {
-            WithSortedProcess<T, IDX_T, CountT, IsSubset, int16_t>(
+            WithSortedProcess<T, IDX_T, CountT, IsSubset, int16_t, ReduMode>(
                 var_, indices_, updates_, y_, workspace_, tilingData_);
         } else if (keySize == 4) {
-            WithSortedProcess<T, IDX_T, CountT, IsSubset, int32_t>(
+            WithSortedProcess<T, IDX_T, CountT, IsSubset, int32_t, ReduMode>(
                 var_, indices_, updates_, y_, workspace_, tilingData_);
         } else {
-            WithSortedProcess<T, IDX_T, CountT, IsSubset, int64_t>(
+            WithSortedProcess<T, IDX_T, CountT, IsSubset, int64_t, ReduMode>(
                 var_, indices_, updates_, y_, workspace_, tilingData_);
         }
     }
