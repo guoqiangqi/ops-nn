@@ -129,7 +129,7 @@ TEST_F(flat_quant_test, test_case_float16_2)
             x, p1, p2, gl, o, qs, ws, t);
     };
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
-    ICPU_RUN_KF(flat_quant, blockDim, x, kronecker_p1, kronecker_p2, nullptr, out, quant_scale, workspace,
+    ICPU_RUN_KF(flat_quant_wrapper, blockDim, x, kronecker_p1, kronecker_p2, nullptr, out, quant_scale, workspace,
                 (uint8_t*)(tilingDatafromBin));
 
     WriteFile("./flat_quant_data/float16_output_quant_scale_flat_quant.bin", quant_scale, scaleByteSize);
@@ -184,7 +184,7 @@ TEST_F(flat_quant_test, test_case_float16_3)
             x, p1, p2, gl, o, qs, ws, t);
     };
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
-    ICPU_RUN_KF(flat_quant, blockDim, x, kronecker_p1, kronecker_p2, nullptr, out, quant_scale, workspace,
+    ICPU_RUN_KF(flat_quant_wrapper, blockDim, x, kronecker_p1, kronecker_p2, nullptr, out, quant_scale, workspace,
                 (uint8_t*)(tilingDatafromBin));
 
     WriteFile("./flat_quant_data/float16_output_quant_scale_flat_quant.bin", quant_scale, scaleByteSize);
@@ -287,7 +287,7 @@ TEST_F(flat_quant_test, test_case_float16_4)
             x, p1, p2, gl, o, qs, ws, t);
     };
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
-    ICPU_RUN_KF(flat_quant, blockDim, x, kronecker_p1, kronecker_p2, nullptr, out, quant_scale, workspace,
+    ICPU_RUN_KF(flat_quant_wrapper, blockDim, x, kronecker_p1, kronecker_p2, nullptr, out, quant_scale, workspace,
                 (uint8_t*)(tilingDatafromBin));
 
     WriteFile("./flat_quant_data/float16_output_quant_scale_flat_quant.bin", quant_scale, scaleByteSize);
@@ -341,7 +341,7 @@ TEST_F(flat_quant_test, test_case_float16_5)
             x, p1, p2, gl, o, qs, ws, t);
     };
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
-    ICPU_RUN_KF(flat_quant, blockDim, x, kronecker_p1, kronecker_p2, nullptr, out, quant_scale, workspace,
+    ICPU_RUN_KF(flat_quant_wrapper, blockDim, x, kronecker_p1, kronecker_p2, nullptr, out, quant_scale, workspace,
                 (uint8_t*)(tilingDatafromBin));
 
     WriteFile("./flat_quant_data/float16_output_quant_scale_flat_quant.bin", quant_scale, scaleByteSize);
@@ -399,7 +399,7 @@ TEST_F(flat_quant_test, test_case_float16_6)
             x, p1, p2, gl, o, qs, ws, t);
     };
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
-    ICPU_RUN_KF(flat_quant, blockDim, x, kronecker_p1, kronecker_p2, group_list, out, quant_scale, workspace,
+    ICPU_RUN_KF(flat_quant_wrapper, blockDim, x, kronecker_p1, kronecker_p2, group_list, out, quant_scale, workspace,
                 (uint8_t*)(tilingDatafromBin));
 
     WriteFile("./flat_quant_data/float16_output_quant_scale_flat_quant.bin", quant_scale, scaleByteSize);

@@ -37,7 +37,7 @@ protected:
     ge::graphStatus CalculateIterBatch() override;
 
 private:
-    bool CheckGroupList() { return true; }
+    bool CheckGroupList();
     bool CheckDstDtype(ge::DataType outDtype) const;
     bool CheckDstTypeMax(ge::DataType outDtype) const;
 

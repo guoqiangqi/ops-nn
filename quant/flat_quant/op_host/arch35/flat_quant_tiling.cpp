@@ -116,6 +116,15 @@ ge::graphStatus FlatQuantArch35Tiling::CalculateIterBatch()
     return ge::GRAPH_SUCCESS;
 }
 
+bool FlatQuantArch35Tiling::CheckGroupList()
+{
+    auto groupListTensor = tilingContext_->GetOptionalInputTensor(INDEX_THREE);
+    OP_CHECK_IF(groupListTensor != nullptr,
+                OP_LOGE(tilingContext_->GetNodeName(), "For ascend950, group_list only support nullptr."),
+                return false);
+    return true;
+}
+
 bool FlatQuantArch35Tiling::CheckDstDtype(ge::DataType outDtype) const
 {
     if (dstDtype_ != nullptr && outDtype == ge::DT_FLOAT4_E2M1) {
