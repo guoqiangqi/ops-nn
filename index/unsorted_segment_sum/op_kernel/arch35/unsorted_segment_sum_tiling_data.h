@@ -10,7 +10,7 @@
 
 /*!
  * \file unsorted_segment_sum_tiling_data.h
- * \brief unsorted_segment_sum tiling data structs (used by both host and kernel)
+ * \brief unsorted_segment_sum tiling data structs
  */
 
 #ifndef UNSORTED_SEGMENT_SUM_TILING_DATA_H
