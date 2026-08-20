@@ -17,7 +17,7 @@
   Bn3dTrainingReduce算子产出的逐通道统计量（sum、square_sum），结合scale、offset对输入x做
   批归一化得到输出y；同时计算当前batch的save统计量（batch_mean、batch_variance）供反向传播
   复用，并以factor（等价于PyTorch的momentum）为EMA权重更新running mean与running variance
-  （mean_out、variance_out，inplace写回输入mean、variance）。
+  （输出mean、variance，inplace写回输入mean、variance）。
 
 - 计算公式：
 
@@ -140,14 +140,14 @@
   <td>NCHW、NCDHW、NHWC、NDHWC、NDC1HWC0</td>
 </tr>
 <tr>
-  <td>mean_out</td>
+  <td>mean</td>
   <td>输出</td>
   <td>EMA更新后的running mean，inplace写回输入mean，对应公式中的mean_out。</td>
   <td>FLOAT32</td>
   <td>ND</td>
 </tr>
 <tr>
-  <td>variance_out</td>
+  <td>variance</td>
   <td>输出</td>
   <td>EMA更新后的running variance（合并的是无偏batch variance），inplace写回输入variance，对应公式中的variance_out。</td>
   <td>FLOAT32</td>
@@ -181,7 +181,7 @@
 
 - 通道轴C由x的数据格式决定。
 - y的数据类型、数据格式与shape均与x保持一致。
-- mean_out、variance_out、batch_mean、batch_variance的shape须与sum一致。
+- mean、variance、batch_mean、batch_variance的shape须与sum一致。
 - mean、variance为inplace输入输出：调用完成后原tensor内容被EMA更新后的running统计量覆盖。
 
 ## 调用说明

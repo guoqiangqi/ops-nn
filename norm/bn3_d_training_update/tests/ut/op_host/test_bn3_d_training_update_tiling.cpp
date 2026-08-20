@@ -16,7 +16,7 @@
  *   Inputs  (7): x, sum, square_sum, scale, offset, mean, variance
  *     - x: FLOAT16/FLOAT/BF16, rank 4 (NCHW) or rank 5 (NCDHW)
  *     - sum / square_sum / scale / offset / mean / variance: FLOAT32, shape (C,)
- *   Outputs (5): y, mean_out, variance_out, batch_mean, batch_variance
+ *   Outputs (5): y, mean, variance, batch_mean, batch_variance
  *     - y follows x; stats outputs follow sum
  *   Attrs   (2): factor (default 0.1), epsilon (default 1e-5)
  *

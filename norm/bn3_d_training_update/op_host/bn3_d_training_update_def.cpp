@@ -93,13 +93,13 @@ public:
             .Format(xFormats)
             .UnknownShapeFormat(xFormats)
             .AutoContiguous();
-        this->Output("mean_out")
+        this->Output("mean")
             .ParamType(REQUIRED)
             .DataType(statDTypes)
             .Format(statFormats)
             .UnknownShapeFormat(statFormats)
             .AutoContiguous();
-        this->Output("variance_out")
+        this->Output("variance")
             .ParamType(REQUIRED)
             .DataType(statDTypes)
             .Format(statFormats)

@@ -19,7 +19,7 @@
 
 // ---- §5.2 design constants (shared by all RANK instantiations) ----
 constexpr int64_t kMaxInputSlots = 7;  // x, sum, square_sum, scale, offset, mean, variance
-constexpr int64_t kMaxOutputSlots = 5; // y, mean_out, variance_out, batch_mean, batch_variance
+constexpr int64_t kMaxOutputSlots = 5; // y, mean, variance, batch_mean, batch_variance
 constexpr int64_t kPhysNodes = 5;      // physical live TBuf slots P (see §5.3 conclusion table)
 
 // ---- §5.3 UB-split result (source: FindSplitAxisBn3d) ----

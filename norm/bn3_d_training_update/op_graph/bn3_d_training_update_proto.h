@@ -28,10 +28,10 @@ REG_OP(BN3DTrainingUpdate)
     .INPUT(offset, TensorType({DT_FLOAT}))
     .INPUT(mean, TensorType({DT_FLOAT}))
     .INPUT(variance, TensorType({DT_FLOAT}))
-    // Outputs (5): y, mean_out, variance_out, batch_mean, batch_variance.
+    // Outputs (5): y, mean, variance, batch_mean, batch_variance.
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OUTPUT(mean_out, TensorType({DT_FLOAT}))
-    .OUTPUT(variance_out, TensorType({DT_FLOAT}))
+    .OUTPUT(mean, TensorType({DT_FLOAT}))
+    .OUTPUT(variance, TensorType({DT_FLOAT}))
     .OUTPUT(batch_mean, TensorType({DT_FLOAT}))
     .OUTPUT(batch_variance, TensorType({DT_FLOAT}))
     .ATTR(factor, Float, 0.1)
