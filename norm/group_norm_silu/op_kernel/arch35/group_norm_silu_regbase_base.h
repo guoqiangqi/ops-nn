@@ -110,9 +110,8 @@ __aicore__ inline void LoadInputData(RegTensor<float>& dst, __ubuf__ T* src, Mas
 }
 
 template <typename T, bool hasGamma, bool hasBeta>
-__aicore__ inline void LoadGammaAndBetaData(RegTensor<float>& gamma, RegTensor<float>& beta,
-                                            __ubuf__ T* gammaLocal, __ubuf__ T* betaLocal, MaskReg pregLoop,
-                                            uint32_t srcOffset)
+__aicore__ inline void LoadGammaAndBetaData(RegTensor<float>& gamma, RegTensor<float>& beta, __ubuf__ T* gammaLocal,
+                                            __ubuf__ T* betaLocal, MaskReg pregLoop, uint32_t srcOffset)
 {
     if constexpr (IsSameType<T, float>::value) {
         if constexpr (hasGamma) {
@@ -136,8 +135,7 @@ __aicore__ inline void LoadGammaAndBetaData(RegTensor<float>& gamma, RegTensor<f
 }
 
 template <typename T>
-__aicore__ inline void StoreOutputData(__ubuf__ T* dst, RegTensor<float>& src, MaskReg pregLoop,
-                                       uint32_t dstOffset)
+__aicore__ inline void StoreOutputData(__ubuf__ T* dst, RegTensor<float>& src, MaskReg pregLoop, uint32_t dstOffset)
 {
     if constexpr (IsSameType<T, float>::value) {
         StoreAlign(dst + dstOffset, src, pregLoop);
@@ -220,8 +218,7 @@ __aicore__ inline void CalRstdByHighPrecision(RegTensor<float>& var, RegTensor<f
 
 template <typename T>
 __aicore__ inline void VFInnerWelfordParallelUpdateWithInit(__ubuf__ T* x1Local, __ubuf__ float* tmpMeanLocal,
-                                                            __ubuf__ float* tmpVarLocal, uint64_t calLen,
-                                                            float scale)
+                                                            __ubuf__ float* tmpVarLocal, uint64_t calLen, float scale)
 {
     uint16_t loopCount = CeilDiv(calLen, VL_FP32);
     __VEC_SCOPE__
@@ -320,8 +317,7 @@ __aicore__ inline void VFWelfordParallelUpdate(__ubuf__ T* x1Local, __ubuf__ flo
   先将尾块折叠到整块上，整尾块vadd之后，做一次vcadd回刷到UB上，剩余整块直接vcadd回刷到UB上，最后对UB上的结果做完全二分对折
 */
 __aicore__ inline void VFWelfordParallelFinalizeAlign(__ubuf__ float* meanLocal, __ubuf__ float* rstdLocal,
-                                                      __ubuf__ float* tmpMeanLocal,
-                                                      __ubuf__ float* tmpVarLocal,
+                                                      __ubuf__ float* tmpMeanLocal, __ubuf__ float* tmpVarLocal,
                                                       __ubuf__ float* dichotomyAddLocal, uint32_t reduceCount,
                                                       uint32_t dichotomyAddPower, uint32_t dichotomyAddK,
                                                       uint32_t dichotomyAddLastNum, uint32_t offset, float reduceScale,
@@ -362,7 +358,7 @@ __aicore__ inline void VFWelfordParallelFinalizeAlign(__ubuf__ float* meanLocal,
             Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
             Reduce<ReduceType::SUM>(mean, sumMean, pregMain);
             StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, mean,
-                                                                                  pregMerge);
+                                                                                    pregMerge);
         }
 
         // PART2: 整块剩余部分vcadd回刷UB
@@ -402,7 +398,7 @@ __aicore__ inline void VFWelfordParallelFinalizeAlign(__ubuf__ float* meanLocal,
             Add(sumVar, dichotomyAddVarL, dichotomyAddVarR, pregMain);
             Reduce<ReduceType::SUM>(var, sumVar, pregMain);
             StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, var,
-                                                                                  pregMerge);
+                                                                                    pregMerge);
         }
 
         // PART2: 整块剩余部分vcadd回刷UB
@@ -449,10 +445,9 @@ __aicore__ inline void VFWelfordParallelFinalizeAlign(__ubuf__ float* meanLocal,
 
 // welford整块大于等于二分累加整块
 __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation1(
-    __ubuf__ float* meanLocal, __ubuf__ float* rstdLocal, __ubuf__ float* tmpMeanLocal,
-    __ubuf__ float* tmpVarLocal, __ubuf__ float* dichotomyAddLocal, uint32_t reduceCount,
-    uint32_t dichotomyAddPower, uint32_t dichotomyAddK, uint32_t dichotomyAddLastNum, uint32_t offset,
-    uint32_t tailSize, float reduceScale, float cnt, float eps)
+    __ubuf__ float* meanLocal, __ubuf__ float* rstdLocal, __ubuf__ float* tmpMeanLocal, __ubuf__ float* tmpVarLocal,
+    __ubuf__ float* dichotomyAddLocal, uint32_t reduceCount, uint32_t dichotomyAddPower, uint32_t dichotomyAddK,
+    uint32_t dichotomyAddLastNum, uint32_t offset, uint32_t tailSize, float reduceScale, float cnt, float eps)
 {
     float tailCnt = cnt + float(1.0);
     float coeff = tailCnt / cnt;
@@ -506,7 +501,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation1(
             Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
             Reduce<ReduceType::SUM>(mean, sumMean, pregMain);
             StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, mean,
-                                                                                  pregMerge);
+                                                                                    pregMerge);
         }
 
         // 处理welford第一次非对齐点, 整块使用tailCountScale,尾块部分使用tailCountScale, 部分使用countScale
@@ -530,9 +525,10 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation1(
         // 整块使用tailCountScale,尾块使用countScale
         for (uint16_t i = 0; i < dichotomyAddReminderLoopCount; i++) {
             pregLoop = UpdateMask<float>(sreg0);
-            LoadAlign(dichotomyAddMeanL, tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign);
-            LoadAlign(dichotomyAddMeanR, tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign +
-                                            dichotomyAddPower);
+            LoadAlign(dichotomyAddMeanL,
+                      tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign);
+            LoadAlign(dichotomyAddMeanR, tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 +
+                                             welfordDiffReminderAlign + dichotomyAddPower);
             Muls(dichotomyAddMeanL, dichotomyAddMeanL, tailCountScale, pregMain);
             Muls(dichotomyAddMeanR, dichotomyAddMeanR, countScale, pregLoop);
             Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
@@ -574,7 +570,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation1(
             Add(sumVar, dichotomyAddVarL, dichotomyAddVarR, pregMain);
             Reduce<ReduceType::SUM>(var, sumVar, pregMain);
             StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, var,
-                                                                                  pregMerge);
+                                                                                    pregMerge);
         }
         sreg0 = dichotomyAddReminder - welfordDiffLoopCount * VL_FP32;
         sreg1 = welfordDiffReminder;
@@ -607,12 +603,13 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation1(
 
         for (uint16_t i = 0; i < dichotomyAddReminderLoopCount; i++) {
             pregLoop = UpdateMask<float>(sreg0);
-            LoadAlign(dichotomyAddMeanL, tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign);
+            LoadAlign(dichotomyAddMeanL,
+                      tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign);
             Sub(deltaL, dichotomyAddMeanL, mean, pregMain);
             Mul(deltaL, deltaL, deltaL, pregMain);
             Muls(deltaL, deltaL, tailCnt, pregMain);
-            LoadAlign(dichotomyAddMeanR, tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign +
-                                            dichotomyAddPower);
+            LoadAlign(dichotomyAddMeanR, tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 +
+                                             welfordDiffReminderAlign + dichotomyAddPower);
             Sub(deltaR, dichotomyAddMeanR, mean, pregLoop);
             Mul(deltaR, deltaR, deltaR, pregLoop);
             Muls(deltaR, deltaR, cnt, pregLoop);
@@ -620,8 +617,8 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation1(
             LoadAlign(dichotomyAddVarL, tmpVarLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign);
             Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
             Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale, pregMain);
-            LoadAlign(dichotomyAddVarR,
-                     tmpVarLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign + dichotomyAddPower);
+            LoadAlign(dichotomyAddVarR, tmpVarLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign +
+                                            dichotomyAddPower);
             Add(dichotomyAddVarR, dichotomyAddVarR, deltaR, pregLoop);
             Muls(dichotomyAddVarR, dichotomyAddVarR, reduceScale, pregLoop);
             Add(sumVar, dichotomyAddVarL, dichotomyAddVarR, pregMain);
@@ -649,10 +646,9 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation1(
 
 // welford整块小于二分累加整块，并且小于等于二分累加尾块向上对齐
 __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation2(
-    __ubuf__ float* meanLocal, __ubuf__ float* rstdLocal, __ubuf__ float* tmpMeanLocal,
-    __ubuf__ float* tmpVarLocal, __ubuf__ float* dichotomyAddLocal, uint32_t reduceCount,
-    uint32_t dichotomyAddPower, uint32_t dichotomyAddK, uint32_t dichotomyAddLastNum, uint32_t offset,
-    uint32_t tailSize, float reduceScale, float cnt, float eps)
+    __ubuf__ float* meanLocal, __ubuf__ float* rstdLocal, __ubuf__ float* tmpMeanLocal, __ubuf__ float* tmpVarLocal,
+    __ubuf__ float* dichotomyAddLocal, uint32_t reduceCount, uint32_t dichotomyAddPower, uint32_t dichotomyAddK,
+    uint32_t dichotomyAddLastNum, uint32_t offset, uint32_t tailSize, float reduceScale, float cnt, float eps)
 {
     float tailCnt = cnt + float(1.0);
     float coeff = tailCnt / cnt;
@@ -706,7 +702,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation2(
             Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
             Reduce<ReduceType::SUM>(mean, sumMean, pregMain);
             StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, mean,
-                                                                                  pregMerge);
+                                                                                    pregMerge);
         }
 
         // 处理welford第一次非对齐点, 尾块使用countScale,整块部分使用tailCountScale, 部分使用countScale
@@ -730,9 +726,10 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation2(
         // 整块使用countScale,尾块使用countScale
         for (uint16_t i = 0; i < dichotomyAddReminderLoopCount; i++) {
             pregLoop = UpdateMask<float>(sreg0);
-            LoadAlign(dichotomyAddMeanL, tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign);
-            LoadAlign(dichotomyAddMeanR, tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign +
-                                            dichotomyAddPower);
+            LoadAlign(dichotomyAddMeanL,
+                      tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign);
+            LoadAlign(dichotomyAddMeanR, tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 +
+                                             welfordDiffReminderAlign + dichotomyAddPower);
             Muls(dichotomyAddMeanL, dichotomyAddMeanL, countScale, pregMain);
             Muls(dichotomyAddMeanR, dichotomyAddMeanR, countScale, pregLoop);
             Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
@@ -774,7 +771,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation2(
             Add(sumVar, dichotomyAddVarL, dichotomyAddVarR, pregMain);
             Reduce<ReduceType::SUM>(var, sumVar, pregMain);
             StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, var,
-                                                                                  pregMerge);
+                                                                                    pregMerge);
         }
         sreg0 = dichotomyAddReminder - welfordDiffLoopCount * VL_FP32;
         sreg1 = welfordDiffReminder;
@@ -807,12 +804,13 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation2(
 
         for (uint16_t i = 0; i < dichotomyAddReminderLoopCount; i++) {
             pregLoop = UpdateMask<float>(sreg0);
-            LoadAlign(dichotomyAddMeanL, tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign);
+            LoadAlign(dichotomyAddMeanL,
+                      tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign);
             Sub(deltaL, dichotomyAddMeanL, mean, pregMain);
             Mul(deltaL, deltaL, deltaL, pregMain);
             Muls(deltaL, deltaL, cnt, pregMain);
-            LoadAlign(dichotomyAddMeanR, tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign +
-                                            dichotomyAddPower);
+            LoadAlign(dichotomyAddMeanR, tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 +
+                                             welfordDiffReminderAlign + dichotomyAddPower);
             Sub(deltaR, dichotomyAddMeanR, mean, pregLoop);
             Mul(deltaR, deltaR, deltaR, pregLoop);
             Muls(deltaR, deltaR, cnt, pregLoop);
@@ -820,8 +818,8 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation2(
             LoadAlign(dichotomyAddVarL, tmpVarLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign);
             Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
             Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale, pregMain);
-            LoadAlign(dichotomyAddVarR,
-                     tmpVarLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign + dichotomyAddPower);
+            LoadAlign(dichotomyAddVarR, tmpVarLocal + (i + welfordDiffLoopCount) * VL_FP32 + welfordDiffReminderAlign +
+                                            dichotomyAddPower);
             Add(dichotomyAddVarR, dichotomyAddVarR, deltaR, pregLoop);
             Muls(dichotomyAddVarR, dichotomyAddVarR, reduceScale, pregLoop);
             Add(sumVar, dichotomyAddVarL, dichotomyAddVarR, pregMain);
@@ -850,10 +848,9 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation2(
 
 // 场景3：welford整块小于二分累加整块，并且大于二分累加尾块向上对齐
 __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation3(
-    __ubuf__ float* meanLocal, __ubuf__ float* rstdLocal, __ubuf__ float* tmpMeanLocal,
-    __ubuf__ float* tmpVarLocal, __ubuf__ float* dichotomyAddLocal, uint32_t reduceCount,
-    uint32_t dichotomyAddPower, uint32_t dichotomyAddK, uint32_t dichotomyAddLastNum, uint32_t offset,
-    uint32_t tailSize, float reduceScale, float cnt, float eps)
+    __ubuf__ float* meanLocal, __ubuf__ float* rstdLocal, __ubuf__ float* tmpMeanLocal, __ubuf__ float* tmpVarLocal,
+    __ubuf__ float* dichotomyAddLocal, uint32_t reduceCount, uint32_t dichotomyAddPower, uint32_t dichotomyAddK,
+    uint32_t dichotomyAddLastNum, uint32_t offset, uint32_t tailSize, float reduceScale, float cnt, float eps)
 {
     float tailCnt = cnt + float(1.0);
     float coeff = tailCnt / cnt;
@@ -908,7 +905,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation3(
             Add(sumMean, dichotomyAddMeanL, dichotomyAddMeanR, pregMain);
             Reduce<ReduceType::SUM>(mean, sumMean, pregMain);
             StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, mean,
-                                                                                  pregMerge);
+                                                                                    pregMerge);
         }
 
         // 剩余整块需要拆分成多部分
@@ -925,7 +922,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation3(
         for (uint16_t i = 0; i < welfordReminderLoopCount; i++) {
             pregLoop = UpdateMask<float>(sreg0);
             LoadAlign(dichotomyAddMeanL,
-                     tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + dichotomyAddReminderRoundUp);
+                      tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + dichotomyAddReminderRoundUp);
             Muls(dichotomyAddMeanL, dichotomyAddMeanL, countScale, pregMain);
             Muls(tmp, dichotomyAddMeanL, coeff, pregLoop);
             Move<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(dichotomyAddMeanL, tmp, pregLoop);
@@ -972,7 +969,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation3(
             Add(sumVar, dichotomyAddVarL, dichotomyAddVarR, pregMain);
             Reduce<ReduceType::SUM>(var, sumVar, pregMain);
             StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + i, var,
-                                                                                  pregMerge);
+                                                                                    pregMerge);
         }
 
         // 整块剩余部分回刷UB，整块使用tailCountScale
@@ -993,14 +990,14 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation3(
         for (uint16_t i = 0; i < welfordReminderLoopCount; i++) {
             pregLoop = UpdateMask<float>(sreg0);
             LoadAlign(dichotomyAddMeanL,
-                     tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + dichotomyAddReminderRoundUp);
+                      tmpMeanLocal + (i + welfordDiffLoopCount) * VL_FP32 + dichotomyAddReminderRoundUp);
             Sub(deltaL, dichotomyAddMeanL, mean, pregMain);
             Mul(deltaL, deltaL, deltaL, pregMain);
             Muls(deltaL, deltaL, cnt, pregMain);
             Muls(tmp, deltaL, coeff, pregLoop);
             Move<float, AscendC::MicroAPI::MaskMergeMode::MERGING>(deltaL, tmp, pregLoop);
             LoadAlign(dichotomyAddVarL,
-                     tmpVarLocal + (i + welfordDiffLoopCount) * VL_FP32 + dichotomyAddReminderRoundUp);
+                      tmpVarLocal + (i + welfordDiffLoopCount) * VL_FP32 + dichotomyAddReminderRoundUp);
             Add(dichotomyAddVarL, dichotomyAddVarL, deltaL, pregMain);
             Muls(dichotomyAddVarL, dichotomyAddVarL, reduceScale, pregMain);
             Reduce<ReduceType::SUM>(var, dichotomyAddVarL, pregMain);
@@ -1029,8 +1026,7 @@ __aicore__ inline void VFWelfordParallelFinalizeNonAlignSituation3(
 }
 
 __aicore__ inline void VFWelfordParallelFinalizeNonAlign(__ubuf__ float* meanLocal, __ubuf__ float* rstdLocal,
-                                                         __ubuf__ float* tmpMeanLocal,
-                                                         __ubuf__ float* tmpVarLocal,
+                                                         __ubuf__ float* tmpMeanLocal, __ubuf__ float* tmpVarLocal,
                                                          __ubuf__ float* dichotomyAddLocal, uint32_t reduceCount,
                                                          uint32_t dichotomyAddPower, uint32_t dichotomyAddK,
                                                          uint32_t dichotomyAddLastNum, uint32_t offset,
@@ -1078,11 +1074,10 @@ __aicore__ inline void VFWelfordParallelFinalize(__ubuf__ float* meanLocal, __ub
 
 template <typename T>
 __aicore__ inline void CalMeanAndRstdByDichotomyAdd(__ubuf__ T* xLocal, __ubuf__ float* meanLocal,
-                                                    __ubuf__ float* rstdLocal,
-                                                    __ubuf__ float* dichotomyAddLocal, uint16_t numPerCoreProcess,
-                                                    uint32_t dichotomyAddPower, uint32_t dichotomyAddK,
-                                                    uint32_t dichotomyAddLastNum, uint64_t powerOfTwoForReduce,
-                                                    uint64_t reduceCount, float eps)
+                                                    __ubuf__ float* rstdLocal, __ubuf__ float* dichotomyAddLocal,
+                                                    uint16_t numPerCoreProcess, uint32_t dichotomyAddPower,
+                                                    uint32_t dichotomyAddK, uint32_t dichotomyAddLastNum,
+                                                    uint64_t powerOfTwoForReduce, uint64_t reduceCount, float eps)
 {
     uint32_t dichotomyAddReminder = reduceCount - dichotomyAddPower;
     uint16_t dichotomyAddReminderLoopCount = CeilDiv(dichotomyAddReminder, VL_FP32);
@@ -1119,7 +1114,7 @@ __aicore__ inline void CalMeanAndRstdByDichotomyAdd(__ubuf__ T* xLocal, __ubuf__
                 Add(sumMean, dichotomyAddL, dichotomyAddR, pregMain);
                 Reduce<ReduceType::SUM>(mean, sumMean, pregMain);
                 StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + j, mean,
-                                                                                      pregMerge);
+                                                                                        pregMerge);
             }
 
             // 整块剩余部分vcadd回刷UB
@@ -1152,7 +1147,7 @@ __aicore__ inline void CalMeanAndRstdByDichotomyAdd(__ubuf__ T* xLocal, __ubuf__
                 Add(sumVar, dichotomyAddL, dichotomyAddR, pregMain);
                 Reduce<ReduceType::SUM>(var, sumVar, pregMain);
                 StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(dichotomyAddLocal + j, var,
-                                                                                      pregMerge);
+                                                                                        pregMerge);
             }
 
             // 整块剩余部分vcadd回刷UB
@@ -1176,9 +1171,9 @@ __aicore__ inline void CalMeanAndRstdByDichotomyAdd(__ubuf__ T* xLocal, __ubuf__
 
 // R轴小于64
 template <typename T>
-__aicore__ inline void CalMeanAndRstdSpecial(__ubuf__ T* xLocal, __ubuf__ float* meanLocal,
-                                             __ubuf__ float* rstdLocal, uint16_t numPerCoreProcess,
-                                             uint64_t powerOfTwoForReduce, uint64_t reduceCount, float eps)
+__aicore__ inline void CalMeanAndRstdSpecial(__ubuf__ T* xLocal, __ubuf__ float* meanLocal, __ubuf__ float* rstdLocal,
+                                             uint16_t numPerCoreProcess, uint64_t powerOfTwoForReduce,
+                                             uint64_t reduceCount, float eps)
 {
     uint32_t elemNumAlign = RoundUp<T>(reduceCount);
     float n = static_cast<float>(1) / static_cast<float>(powerOfTwoForReduce);
@@ -1217,11 +1212,10 @@ __aicore__ inline void CalMeanAndRstdSpecial(__ubuf__ T* xLocal, __ubuf__ float*
 }
 
 template <typename T>
-__aicore__ inline void CalMeanAndRstd(__ubuf__ T* xLocal, __ubuf__ float* meanLocal,
-                                      __ubuf__ float* rstdLocal, __ubuf__ float* dichotomyAddLocal,
-                                      uint16_t numPerCoreProcess, uint32_t dichotomyAddPower, uint32_t dichotomyAddK,
-                                      uint32_t dichotomyAddLastNum, uint64_t powerOfTwoForReduce, uint64_t reduceCount,
-                                      float eps)
+__aicore__ inline void CalMeanAndRstd(__ubuf__ T* xLocal, __ubuf__ float* meanLocal, __ubuf__ float* rstdLocal,
+                                      __ubuf__ float* dichotomyAddLocal, uint16_t numPerCoreProcess,
+                                      uint32_t dichotomyAddPower, uint32_t dichotomyAddK, uint32_t dichotomyAddLastNum,
+                                      uint64_t powerOfTwoForReduce, uint64_t reduceCount, float eps)
 {
     if (dichotomyAddPower >= VL_FP32) {
         CalMeanAndRstdByDichotomyAdd(xLocal, meanLocal, rstdLocal, dichotomyAddLocal, numPerCoreProcess,
@@ -1371,8 +1365,8 @@ __aicore__ inline void VFInnerNormalizeAndSwishUnAlign(__ubuf__ T1* xLocal, __ub
 template <typename T1, typename T2, bool activateSilu, bool hasGamma, bool hasBeta>
 __aicore__ inline void VFInnerNormalizeAndSwishAlign(__ubuf__ T1* xLocal, __ubuf__ T2* gammaLocal,
                                                      __ubuf__ T2* betaLocal, __ubuf__ float* meanLocal,
-                                                     __ubuf__ float* rstdLocal, __ubuf__ T1* yLocal,
-                                                     uint16_t rowsCount, int32_t reduceCount)
+                                                     __ubuf__ float* rstdLocal, __ubuf__ T1* yLocal, uint16_t rowsCount,
+                                                     int32_t reduceCount)
 {
     uint16_t loopCount = CeilDiv(reduceCount, VL_FP32);
     uint32_t reduceCountAlign = RoundUp<T1>(reduceCount);
@@ -1408,8 +1402,8 @@ __aicore__ inline void VFInnerNormalizeAndSwishAlign(__ubuf__ T1* xLocal, __ubuf
 template <typename T1, typename T2, bool activateSilu, bool hasGamma, bool hasBeta>
 __aicore__ inline void VFInnerNormalizeAndSwishFold(__ubuf__ T1* xLocal, __ubuf__ T2* gammaLocal,
                                                     __ubuf__ T2* betaLocal, __ubuf__ float* meanLocal,
-                                                    __ubuf__ float* rstdLocal, __ubuf__ T1* yLocal,
-                                                    uint16_t groupNums, uint16_t rowsCount, int32_t reduceCount)
+                                                    __ubuf__ float* rstdLocal, __ubuf__ T1* yLocal, uint16_t groupNums,
+                                                    uint16_t rowsCount, int32_t reduceCount)
 {
     uint16_t loopCount = CeilDiv(reduceCount, VL_FP32);
     uint32_t reduceCountAlign = RoundUp<T1>(reduceCount);
@@ -1451,11 +1445,10 @@ __aicore__ inline void VFInnerNormalizeAndSwishFold(__ubuf__ T1* xLocal, __ubuf_
 }
 
 template <typename T1, typename T2>
-__aicore__ inline void VFNormalizeAndSwishUnAlign(__ubuf__ T1* xLocal, __ubuf__ T2* gammaLocal,
-                                                  __ubuf__ T2* betaLocal, __ubuf__ float* meanLocal,
-                                                  __ubuf__ float* rstdLocal, __ubuf__ T1* yLocal,
-                                                  uint16_t rowsCount, int32_t reduceCount, bool activateSilu,
-                                                  bool hasGamma, bool hasBeta)
+__aicore__ inline void VFNormalizeAndSwishUnAlign(__ubuf__ T1* xLocal, __ubuf__ T2* gammaLocal, __ubuf__ T2* betaLocal,
+                                                  __ubuf__ float* meanLocal, __ubuf__ float* rstdLocal,
+                                                  __ubuf__ T1* yLocal, uint16_t rowsCount, int32_t reduceCount,
+                                                  bool activateSilu, bool hasGamma, bool hasBeta)
 {
     if (activateSilu) {
         if (hasGamma && hasBeta) {
@@ -1489,11 +1482,10 @@ __aicore__ inline void VFNormalizeAndSwishUnAlign(__ubuf__ T1* xLocal, __ubuf__ 
 }
 
 template <typename T1, typename T2>
-__aicore__ inline void VFNormalizeAndSwishAlign(__ubuf__ T1* xLocal, __ubuf__ T2* gammaLocal,
-                                                __ubuf__ T2* betaLocal, __ubuf__ float* meanLocal,
-                                                __ubuf__ float* rstdLocal, __ubuf__ T1* yLocal,
-                                                uint16_t rowsCount, int32_t reduceCount, bool activateSilu,
-                                                bool hasGamma, bool hasBeta)
+__aicore__ inline void VFNormalizeAndSwishAlign(__ubuf__ T1* xLocal, __ubuf__ T2* gammaLocal, __ubuf__ T2* betaLocal,
+                                                __ubuf__ float* meanLocal, __ubuf__ float* rstdLocal,
+                                                __ubuf__ T1* yLocal, uint16_t rowsCount, int32_t reduceCount,
+                                                bool activateSilu, bool hasGamma, bool hasBeta)
 {
     if (activateSilu) {
         if (hasGamma && hasBeta) {
@@ -1527,11 +1519,10 @@ __aicore__ inline void VFNormalizeAndSwishAlign(__ubuf__ T1* xLocal, __ubuf__ T2
 }
 
 template <typename T1, typename T2>
-__aicore__ inline void VFNormalizeAndSwishFold(__ubuf__ T1* xLocal, __ubuf__ T2* gammaLocal,
-                                               __ubuf__ T2* betaLocal, __ubuf__ float* meanLocal,
-                                               __ubuf__ float* rstdLocal, __ubuf__ T1* yLocal,
-                                               uint16_t groupNums, uint16_t rowsCount, int32_t reduceCount,
-                                               bool activateSilu, bool hasGamma, bool hasBeta)
+__aicore__ inline void VFNormalizeAndSwishFold(__ubuf__ T1* xLocal, __ubuf__ T2* gammaLocal, __ubuf__ T2* betaLocal,
+                                               __ubuf__ float* meanLocal, __ubuf__ float* rstdLocal,
+                                               __ubuf__ T1* yLocal, uint16_t groupNums, uint16_t rowsCount,
+                                               int32_t reduceCount, bool activateSilu, bool hasGamma, bool hasBeta)
 {
     if (activateSilu) {
         if (hasGamma && hasBeta) {
@@ -1695,9 +1686,9 @@ __aicore__ inline void ProcessMeanAndRstd(LocalTensor<float>& meanTensor, LocalT
                 Cast<T1, float, castTraitB322B16Even>(meanOut, mean, pregLoop);
                 Cast<T1, float, castTraitB322B16Even>(rstdOut, rstd, pregLoop);
                 StoreAlign<T1, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(meanOutLocal + i * VL_FP32, meanOut,
-                                                                          pregLoop);
+                                                                            pregLoop);
                 StoreAlign<T1, AscendC::MicroAPI::StoreDist::DIST_PACK_B32>(rstdOutLocal + i * VL_FP32, rstdOut,
-                                                                          pregLoop);
+                                                                            pregLoop);
             }
         }
         event_t eventIdVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));

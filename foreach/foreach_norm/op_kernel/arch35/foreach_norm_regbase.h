@@ -235,8 +235,8 @@ public:
                 StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(
                     (__ubuf__ float*)(outUbAddr + outOffset), reduceFloat, pregMarge);
             } else {
-                LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(
-                    outFloat, (__ubuf__ float*)(outUbAddr + outOffset));
+                LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_BRC_B32>(outFloat,
+                                                                            (__ubuf__ float*)(outUbAddr + outOffset));
                 if constexpr (modelOrd == POSITIVE_INF_SCALAR_NORM_MODEL_CODE) {
                     Max(outFloat, outFloat, reduceFloat, pregMarge);
                 } else {

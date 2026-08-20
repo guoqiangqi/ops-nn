@@ -82,11 +82,11 @@ struct CalcBCEWithLogitsV2 : public Vec::ElemwiseQuaternaryOP<T, T, T, T, T> {
                 MicroAPI::LoadAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regY, yAddr, (int32_t)oneRepeat);
                 if constexpr (HAS_WEIGHT) {
                     MicroAPI::LoadAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regWeight, weightAddr,
-                                                                                   (int32_t)oneRepeat);
+                                                                                    (int32_t)oneRepeat);
                 }
                 if constexpr (HAS_POS_WEIGHT) {
                     MicroAPI::LoadAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(regPosWeight, posWeightAddr,
-                                                                                   (int32_t)oneRepeat);
+                                                                                    (int32_t)oneRepeat);
                 }
 
                 MicroAPI::Mins(regMinVal, regX, (T)0.0f, pregUp);
@@ -114,7 +114,7 @@ struct CalcBCEWithLogitsV2 : public Vec::ElemwiseQuaternaryOP<T, T, T, T, T> {
                 }
 
                 MicroAPI::StoreAlign<T, MicroAPI::PostLiteral::POST_MODE_UPDATE>(lossAddr, regLoss, (int32_t)oneRepeat,
-                                                                               pregUp);
+                                                                                 pregUp);
             }
         }
 #endif
