@@ -10,4 +10,5 @@
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
     AddOpTestCase(scatter_elements_v2 "ascend910B1" "-DDTYPE_VAR=float -DDTYPE_INDICES=int32_t")
+    AddOpTestCase(scatter_elements_v2 "ascend950pr_9599" "-DDTYPE_VAR=float -DDTYPE_INDICES=int32_t" sort_lib UT_SRC_DIR ${CMAKE_CURRENT_SOURCE_DIR}/arch35)
 endif()
