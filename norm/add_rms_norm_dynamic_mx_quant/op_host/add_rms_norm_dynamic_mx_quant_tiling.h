@@ -62,9 +62,9 @@ public:
         return *this;
     }
 
-    uint64_t GetTilingKey() const
+    uint64_t GetTilingKey(uint64_t hasX3) const
     {
-        return GET_TPL_TILING_KEY(static_cast<uint64_t>(computeMode_), static_cast<uint64_t>(yDataType_));
+        return GET_TPL_TILING_KEY(static_cast<uint64_t>(computeMode_), static_cast<uint64_t>(yDataType_), hasX3);
     }
 
 private:
@@ -79,6 +79,7 @@ constexpr uint64_t X1_INDEX = 0;
 constexpr uint64_t X2_INDEX = 1;
 constexpr uint64_t GAMMA_INDEX = 2;
 constexpr uint64_t BETA_INDEX = 3;
+constexpr uint64_t X3_INDEX = 4;
 constexpr int64_t DIGIT_FOUR = 4;
 
 // Output indices
@@ -153,6 +154,7 @@ public:
     // Validation
     ge::graphStatus CheckShapeNull();
     ge::graphStatus CheckOptionalInput();
+    ge::graphStatus CheckX3Input();
     ge::graphStatus CheckInputShapeDim();
     ge::graphStatus CheckInputShapeValue();
     ge::graphStatus CheckInputDtype();
@@ -163,6 +165,9 @@ public:
 
     ge::graphStatus SetInputParams();
     MxRoundMode ParseRoundMode(const std::string& roundMode);
+
+    ge::graphStatus PostTilingImpl(void* structPtr, size_t structSize);
+    uint64_t GetTilingKeyCommon(add_rms_norm_dynamic_mx_quant::ComputeMode mode) const;
 
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;
@@ -211,6 +216,7 @@ protected:
     // Flags
     uint32_t betaFlag_{0};
     uint32_t rstdFlag_{0};
+    uint32_t hasX3_{0};
     bool gammaIsFp32_{false};
 };
 
@@ -230,6 +236,7 @@ protected:
     uint64_t GetTilingKey() const override;
     ge::graphStatus SetTilingParams();
     uint64_t CalUBTotalSize();
+    uint64_t CalFixedCost(uint64_t rowFactor);
     void SetTilingData();
     void PrintTilingData();
 

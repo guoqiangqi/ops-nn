@@ -16,10 +16,17 @@
 ## 功能说明
 
 - 算子功能：RmsNorm算子是大模型常用的归一化操作，相比LayerNorm算子，其去掉了减去均值的部分。DynamicMxQuant算子则是在尾轴上按blocksize=32分组进行动态MX量化的算子。AddRmsNormDynamicMxQuant算子将RmsNorm前的Add算子和RmsNorm归一化输出给到的DynamicMxQuant算子融合起来，减少搬入搬出操作。在输入尾轴axis上，根据每blocksize=32个数，计算出这组数对应的量化尺度mxscale，然后对这组数每一个除以mxscale，根据round_mode转换到对应的dst_type，得到量化结果y。在dst_type为FLOAT8_E4M3FN、FLOAT8_E5M2时，根据scale_alg的取值来指定计算mxscale的不同算法。
+- V2接口（CANN >= 9.2.0）：新增可选输入x3，当x3不为空时，计算公式变为 x = x3 + x1 + x2，支持三路残差加法。详见[aclnnAddRmsNormDynamicMxQuantV2](docs/aclnnAddRmsNormDynamicMxQuantV2.md)。
 - 计算公式：
 
+  当x3为空时（V1接口或V2接口x3传空）：
   $$
   x=x_{1}+x_{2}
+  $$
+
+  当x3不为空时（仅V2接口）：
+  $$
+  x=x_{3}+x_{1}+x_{2}
   $$
 
   $$
@@ -27,10 +34,10 @@
   $$
 
   当scale_alg为0时：
-  
+
    - 将RmsNorm输出y在尾轴维度上按k = 32个数分组，一组k个数 $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale,\{P_i\}_{i=1}^{k}\}$
     $$
-    shared\_exp = floor(log_2(max_i(|V_i|))) - emax 
+    shared\_exp = floor(log_2(max_i(|V_i|))) - emax
     $$
 
     $$
