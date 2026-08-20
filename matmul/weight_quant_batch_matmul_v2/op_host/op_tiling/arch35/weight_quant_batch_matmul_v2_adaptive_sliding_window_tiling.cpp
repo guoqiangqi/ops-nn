@@ -614,6 +614,17 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::PostTiling()
             mt.mTailCnt, mt.nTailCnt, mt.mBaseTailSplitCnt, mt.nBaseTailSplitCnt, mt.mTailMain, mt.nTailMain,
             mt.mmadParam, mt.l1BufferNum, mt.l0cDB, mt.ubDB, static_cast<uint32_t>(mt.l2CacheDisable), mt.sliceM,
             mt.srcNdStride, mt.innerBatch);
+    OP_LOGI(opName_,
+            "WqbmmV2AswTilingData json: {\"batchDimAll\": %u, \"batchX3\": %u, "
+            "\"matMulTilingData\": {\"usedCoreNum\": %u, \"m\": %u, \"n\": %u, \"k\": %u, \"mL1\": %u, \"nL1\": %u, "
+            "\"kL1\": %u, \"baseM\": %u, \"baseN\": %u, \"baseK\": %u, \"skSingleCoreK\": %u, \"mTailCnt\": %u, "
+            "\"nTailCnt\": %u, \"mBaseTailSplitCnt\": %u, \"nBaseTailSplitCnt\": %u, \"mTailMain\": %u, "
+            "\"nTailMain\": %u, \"mmadParam\": %u, \"l1BufferNum\": %u, \"l0cDB\": %u, \"ubDB\": %u, "
+            "\"l2CacheDisable\": %u, \"sliceM\": %u, \"srcNdStride\": %u, \"innerBatch\": %u}}",
+            tilingData_->batchDimAll, tilingData_->batchX3, mt.usedCoreNum, mt.m, mt.n, mt.k, mt.mL1, mt.nL1, mt.kL1,
+            mt.baseM, mt.baseN, mt.baseK, mt.skSingleCoreK, mt.mTailCnt, mt.nTailCnt, mt.mBaseTailSplitCnt,
+            mt.nBaseTailSplitCnt, mt.mTailMain, mt.nTailMain, mt.mmadParam, mt.l1BufferNum, mt.l0cDB, mt.ubDB,
+            static_cast<uint32_t>(mt.l2CacheDisable), mt.sliceM, mt.srcNdStride, mt.innerBatch);
     OP_TILING_CHECK(tilingDataSize_ % sizeof(uint64_t) != 0,
                     OP_LOGE(opName_, "tiling data size[%zu] is not aligned to 8", tilingDataSize_),
                     return ge::GRAPH_FAILED);
