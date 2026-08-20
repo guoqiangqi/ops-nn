@@ -26,5 +26,4 @@ struct InplaceApplyFtrlV2TilingData {
     int64_t totalElements = 0;
     int64_t blockFactor = 0;
     int64_t ubFactor = 0;
-    uint8_t mulLinearByLr = 0;
 };

@@ -21,7 +21,7 @@
  * 算子接口（REG_OP InplaceApplyFtrlV2）：
  *   9 输入: var, accum, linear, grad (ND state), lr, l1, l2, l2_shrinkage, lr_power (scalar {1})
  *   3 输出: var, accum, linear (in-place alias)
- *   2 属性: multiply_linear_by_lr (Bool, 默认 false), use_locking (Bool, 默认 false)
+ *   1 属性: use_locking (Bool, 默认 false)
  */
 
 #include <iostream>
@@ -150,7 +150,6 @@ static int CreateOppInGraph(const vector<int64_t>& tensorShape, DataType dtype,
                             vector<Operator>& inputs, vector<Operator>& outputs, Graph& graph)
 {
     auto op1 = op::InplaceApplyFtrlV2("inplace_apply_ftrl_v2_dyn");
-    op1.set_attr_multiply_linear_by_lr(false);
     op1.set_attr_use_locking(false);
 
     DataType scalarDtype = dtype;

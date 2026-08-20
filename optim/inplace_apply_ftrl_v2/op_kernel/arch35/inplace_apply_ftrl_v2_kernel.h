@@ -113,14 +113,11 @@ private:
     float l1Scalar_ = 0.0f;
     float l2Scalar_ = 0.0f;
     float l2sScalar_ = 0.0f;
-    bool mulLinearByLr_ = false;
     float lrPowerScalar_ = 0.0f;
     float invLr_ = 0.0f;
     float negLrPower_ = 0.0f;
     float twoL2_ = 0.0f;
-    float twoL2Lr_ = 0.0f;
     float twoL2s_ = 0.0f;
-    float l1Lr_ = 0.0f;
 
     int64_t blockOffset_ = 0;
     int64_t blockLen_ = 0;
@@ -243,12 +240,7 @@ __aicore__ inline void InplaceApplyFtrlV2<T>::LoadScalars(GM_ADDR lr, GM_ADDR l1
     negLrPower_ = -lrPowerScalar_;
     twoL2_ = 2.0f * l2Scalar_;
     twoL2s_ = 2.0f * l2sScalar_;
-    if (mulLinearByLr_) {
-        twoL2Lr_ = 2.0f * l2Scalar_ * lrScalar_;
-        l1Lr_ = l1Scalar_ * lrScalar_;
-    }
 }
-
 template <typename T>
 __aicore__ inline void InplaceApplyFtrlV2<T>::Init(GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_ADDR grad, GM_ADDR lr,
                                                    GM_ADDR l1, GM_ADDR l2, GM_ADDR l2_shrinkage, GM_ADDR lrPower,
@@ -256,7 +248,6 @@ __aicore__ inline void InplaceApplyFtrlV2<T>::Init(GM_ADDR var, GM_ADDR accum, G
                                                    const InplaceApplyFtrlV2TilingData* tilingData)
 {
     ubFactor_ = tilingData->ubFactor;
-    mulLinearByLr_ = (tilingData->mulLinearByLr != 0);
 
     if (tilingData->totalElements == 0 || tilingData->blockFactor == 0) {
         blockLen_ = 0;
@@ -398,28 +389,19 @@ __aicore__ inline void InplaceApplyFtrlV2<T>::ComputePow(int32_t n)
 template <typename T>
 __aicore__ inline void InplaceApplyFtrlV2<T>::ComputeLinearAndQuad(int32_t n)
 {
-    if (mulLinearByLr_) {
-        Sub(tmpA_, powNew_, tmpB_, n);
-        Mul(tmpA_, tmpA_, srcVar_, n);
-        Muls(tmpB_, gs_, lrScalar_, n);
-        Sub(tmpB_, tmpB_, tmpA_, n);
-        Add(linearNew_, srcLinear_, tmpB_, n);
-        Adds(quad_, powNew_, twoL2Lr_, n);
-    } else {
-        Sub(tmpA_, powNew_, tmpB_, n);
-        Muls(tmpA_, tmpA_, invLr_, n);
-        Mul(tmpA_, tmpA_, srcVar_, n);
-        Sub(tmpB_, gs_, tmpA_, n);
-        Add(linearNew_, srcLinear_, tmpB_, n);
-        Muls(quad_, powNew_, invLr_, n);
-        Adds(quad_, quad_, twoL2_, n);
-    }
+    Sub(tmpA_, powNew_, tmpB_, n);
+    Muls(tmpA_, tmpA_, invLr_, n);
+    Mul(tmpA_, tmpA_, srcVar_, n);
+    Sub(tmpB_, gs_, tmpA_, n);
+    Add(linearNew_, srcLinear_, tmpB_, n);
+    Muls(quad_, powNew_, invLr_, n);
+    Adds(quad_, quad_, twoL2_, n);
 }
 
 template <typename T>
 __aicore__ inline void InplaceApplyFtrlV2<T>::ComputeVarOut(int32_t n)
 {
-    float threshold = mulLinearByLr_ ? l1Lr_ : l1Scalar_;
+    float threshold = l1Scalar_;
 
     Muls(tmpA_, linearNew_, FLOAT_NEG_ONE, n);
     Adds(tmpA_, tmpA_, threshold, n);

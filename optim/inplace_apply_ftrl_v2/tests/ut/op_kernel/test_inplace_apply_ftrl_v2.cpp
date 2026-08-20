@@ -42,7 +42,8 @@ TEST_F(InplaceApplyFtrlV2KernelTest, test_fp32_basic)
     tilingData.totalElements = numElements;
     tilingData.blockFactor = numElements;
     tilingData.ubFactor = numElements;
-    tilingData.mulLinearByLr = 0;
+
+
 
     vector<float> var(numElements, 0.5f);
     vector<float> accum(numElements, 0.3f);
