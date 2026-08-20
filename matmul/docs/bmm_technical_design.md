@@ -191,3 +191,13 @@ struct WqbmmV2AswTilingData {                  // 对齐 BatchMatMulV3BasicTilin
 2. 精度：A=fp16/W=int8 × {per-tensor, per-channel} scale × {有/无 bias} × {transA, transB} 组合，对齐 fp32 参考。
 3. 性能：迁移前后 ASW 场景（典型 shape：大 K 小 M 的推理场景）对比，关注 L1 利用率与尾块负载均衡。
 4. 广播/边缘场景：确认回落路径正确（方案 A 下广播不进 ASW）。
+
+## 7. T0 前期调研结论（2026-08-19 确认）
+
+1. **旧文件删除边界**：`weight_quant_batch_matmul_v2_kernel_util.h`（UpdateGlobalAddrHelper/SetL2CacheHintHelper）被 iterbatch kernel 复用，**保留**；仅 `weight_quant_batch_matmul_v2_asw_block.h`、`weight_quant_batch_matmul_v2_asw_custom_mmad.h` 为旧 ASW kernel 独占，随切换下线。
+2. **antiquantOffset**：ASW 路径不消费（`UpdateGlobalAddrHelper` 只处理 scale；`checker_for_mmads8s4` 要求 antiquantOffset/quantScale/quantOffset 必须为空）。新 kernel 不实现 offset 路径，模板参数保留占位。
+3. **广播兜底**：s8s4 平台仅注册 ITERBATCH(9)、ASW(10/11) 两个模板，iterbatch 只承接单侧单轴广播；**双侧/多轴广播当前由 ASW 兜底**——方案 A 实施后此类场景将无模板承接（tiling 失败），属已知能力收敛，需在发布说明中注明并回归确认。
+4. **iterbatch 继承拆解**：`WeightQuantBatchMatmulV2IterbatchTiling` 继承 `WeightQuantBatchMatmulV2TilingASW` 并使用其 `tilingData_`(旧结构体)/`basicTiling_`/`InstantiateTilingData`/`SetBatchParams`/`SetDisableL2cache`/`GetShapeWithDataType`/`GetSizeWithDataType`/`CheckAntiQuantScale`/`CalL1TilingDepth` 及继承的 `DoLibApiTiling`/`PostTiling`/`GetWorkspaceSize`。ASW 类原地重写时，这些旧机制随 iterbatch 需要整体搬到 iterbatch 侧（iterbatch 改继承 `WeightQuantBatchMatmulV2Tiling`），iterbatch 行为保持 bit 级不变；旧 `WeightQuantBatchMatmulV2ASWTilingDataParams` 结构体保留（iterbatch kernel 仍消费）。
+5. **本仓库曾有同方向尝试并已回退**（commit 3e8d24f1d 等，详见 `matmul/weight_quant_batch_matmul_v2/docs/weight_quant_batch_matmul_v2_asw_cmct_tiling_summary.md`）：当时复用公共 cmct 链路且 kernel 收敛为 batch==1 专用，后被整体回退。本次方案的差异：全自研不复用公共 cmct、保留多 batch（batch 相等）支持、tiling 结构对齐 bmm v3。
+6. **构建环境**：CANN 位于 `/home/developer/Ascend/cann-9.0.0`，`build/` 已配置（ascend950/3510）；无 NPU 硬件，精度/性能验证需在有卡环境执行。
+
