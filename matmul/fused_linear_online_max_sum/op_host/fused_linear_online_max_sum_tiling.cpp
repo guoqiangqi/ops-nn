@@ -264,9 +264,7 @@ ge::graphStatus FusedLinearOnlineMaxSumTiling::RunKernelTiling()
     size_t* workspaces = tilingContext_->GetWorkspaceSizes(1);
     workspaces[0] = SYS_WORKSPACE_BYTES;
     workspaces[0] += btSize_ * BYTES_B32 * aiCubeNum_ * DOUBLE_COF; // high_performance
-    if (!static_cast<bool>(vocabParallelLogitsOutFlag_)) {
-        workspaces[0] += BASE_M * BASE_N * BYTES_B32 * aiCubeNum_ * DOUBLE_COF; // low memory
-    }
+    workspaces[0] += BASE_M * BASE_N * BYTES_B32 * aiCubeNum_ * DOUBLE_COF * nBlockNum; // mmOut workspace
 
     tilingData_.SaveToBuffer(tilingContext_->GetRawTilingData()->GetData(),
                              tilingContext_->GetRawTilingData()->GetCapacity());

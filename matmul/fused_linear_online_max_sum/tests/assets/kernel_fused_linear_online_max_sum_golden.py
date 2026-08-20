@@ -70,9 +70,9 @@ class FusedLinearOnlineMaxSumKernelSpec:
         return results
 
     tolerance = {
-        "float32": {"standard": "stat_rel_err", "rtol": 0.001, "atol": 0.001},
-        "float16": {"standard": "stat_rel_err", "rtol": 0.01, "atol": 0.01},
-        "bfloat16": {"standard": "stat_rel_err", "rtol": 0.01, "atol": 0.01},
+        "float32": {"standard": "stat_rel_err", "threshold": 0.001},
+        "float16": {"standard": "stat_rel_err", "threshold": 0.01},
+        "bfloat16": {"standard": "stat_rel_err", "threshold": 0.01},
         "uint8": {"standard": "binary_equal"},
         "int32": {"standard": "binary_equal"},
         "int64": {"standard": "binary_equal"},
