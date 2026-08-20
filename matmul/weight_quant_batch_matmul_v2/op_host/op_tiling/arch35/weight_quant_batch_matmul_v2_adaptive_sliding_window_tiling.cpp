@@ -78,7 +78,7 @@ int64_t StrToInt64WithDefault(const std::string& str, int64_t defaultValue)
 }
 
 // 以下带宽/频信息获取逻辑与 mat_mul_v3 tiling helper 语义一致，基于平台信息自研实现
-double GetCoreFreq(const fe::PlatFormInfos* platformInfo)
+double GetCoreFreq(fe::PlatFormInfos* platformInfo)
 {
     std::string freqStr = "1650";
     platformInfo->GetPlatformRes("AICoreSpec", "cube_freq", freqStr);
@@ -86,7 +86,7 @@ double GetCoreFreq(const fe::PlatFormInfos* platformInfo)
     return StrToInt64WithDefault(freqStr, static_cast<int64_t>(DEFAULT_CUBE_FREQ)) / static_cast<double>(THOUSAND_NUM);
 }
 
-double GetHbmBW(const fe::PlatFormInfos* platformInfo)
+double GetHbmBW(fe::PlatFormInfos* platformInfo)
 {
     std::string coreCntStr = "32";
     std::string ddrRateStr = "31";
@@ -97,7 +97,7 @@ double GetHbmBW(const fe::PlatFormInfos* platformInfo)
            KB_SIZE;
 }
 
-double GetL2BW(const fe::PlatFormInfos* platformInfo)
+double GetL2BW(fe::PlatFormInfos* platformInfo)
 {
     std::string coreCntStr = "32";
     std::string l2RateStr = "100";
