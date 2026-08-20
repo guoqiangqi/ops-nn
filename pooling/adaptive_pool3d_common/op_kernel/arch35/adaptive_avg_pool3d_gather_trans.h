@@ -155,9 +155,10 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::GenIndices(int64_t spati
         AscendC::Reg::DataCopy(idxChAddr, dstReg, genMask);
 
         for (uint16_t i = 0; i < scatterLoop; ++i) {
-            AscendC::Reg::Muls(dstScatter, srcScatter, scatterStride, scatterMask);
-            AscendC::Reg::DataCopy(idxScatterAddr + static_cast<uint32_t>(i) * vfLenFp32_, dstScatter, scatterMask);
-            AscendC::Reg::Adds(srcScatter, srcScatter, static_cast<int32_t>(vfLenFp32_), scatterMask);
+            AscendC::MicroAPI::Muls(dstScatter, srcScatter, scatterStride, scatterMask);
+            AscendC::MicroAPI::DataCopy(idxScatterAddr + static_cast<uint32_t>(i) * vfLenFp32_, dstScatter,
+                                        scatterMask);
+            AscendC::MicroAPI::Adds(srcScatter, srcScatter, static_cast<int32_t>(vfLenFp32_), scatterMask);
         }
     }
 }
@@ -212,27 +213,27 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::GatherTranspose(const Lo
         AscendC::MicroAPI::RegTensor<T> xReg3;
         AscendC::MicroAPI::RegTensor<RangeType_> idxReg;
         AscendC::MicroAPI::MaskReg mask = AscendC::MicroAPI::UpdateMask<T>(ncMask);
-        AscendC::Reg::DataCopy(idxReg, idxAddr);
+        AscendC::MicroAPI::DataCopy(idxReg, idxAddr);
         for (uint16_t i = 0; i < mainLoop; ++i) {
             uint32_t s = static_cast<uint32_t>(i) * GT_UNROLL;
-            AscendC::Reg::DataCopyGather((AscendC::Reg::RegTensor<T>&)xReg0, xInAddr + s,
-                                         (AscendC::Reg::RegTensor<IdxType_>&)idxReg, mask);
-            AscendC::Reg::DataCopyGather((AscendC::Reg::RegTensor<T>&)xReg1, xInAddr + s + 1,
-                                         (AscendC::Reg::RegTensor<IdxType_>&)idxReg, mask);
-            AscendC::Reg::DataCopyGather((AscendC::Reg::RegTensor<T>&)xReg2, xInAddr + s + 2,
-                                         (AscendC::Reg::RegTensor<IdxType_>&)idxReg, mask);
-            AscendC::Reg::DataCopyGather((AscendC::Reg::RegTensor<T>&)xReg3, xInAddr + s + 3,
-                                         (AscendC::Reg::RegTensor<IdxType_>&)idxReg, mask);
-            AscendC::Reg::DataCopy(transAddr + s * vfLen_, xReg0, mask);
-            AscendC::Reg::DataCopy(transAddr + (s + 1) * vfLen_, xReg1, mask);
-            AscendC::Reg::DataCopy(transAddr + (s + 2) * vfLen_, xReg2, mask);
-            AscendC::Reg::DataCopy(transAddr + (s + 3) * vfLen_, xReg3, mask);
+            AscendC::MicroAPI::DataCopyGather((AscendC::MicroAPI::RegTensor<T>&)xReg0, xInAddr + s,
+                                              (AscendC::MicroAPI::RegTensor<IdxType_>&)idxReg, mask);
+            AscendC::MicroAPI::DataCopyGather((AscendC::MicroAPI::RegTensor<T>&)xReg1, xInAddr + s + 1,
+                                              (AscendC::MicroAPI::RegTensor<IdxType_>&)idxReg, mask);
+            AscendC::MicroAPI::DataCopyGather((AscendC::MicroAPI::RegTensor<T>&)xReg2, xInAddr + s + 2,
+                                              (AscendC::MicroAPI::RegTensor<IdxType_>&)idxReg, mask);
+            AscendC::MicroAPI::DataCopyGather((AscendC::MicroAPI::RegTensor<T>&)xReg3, xInAddr + s + 3,
+                                              (AscendC::MicroAPI::RegTensor<IdxType_>&)idxReg, mask);
+            AscendC::MicroAPI::DataCopy(transAddr + s * vfLen_, xReg0, mask);
+            AscendC::MicroAPI::DataCopy(transAddr + (s + 1) * vfLen_, xReg1, mask);
+            AscendC::MicroAPI::DataCopy(transAddr + (s + 2) * vfLen_, xReg2, mask);
+            AscendC::MicroAPI::DataCopy(transAddr + (s + 3) * vfLen_, xReg3, mask);
         }
         for (uint16_t t = 0; t < tailLoop; ++t) {
             uint32_t s = tailStart + t;
-            AscendC::Reg::DataCopyGather((AscendC::Reg::RegTensor<T>&)xReg0, xInAddr + s,
-                                         (AscendC::Reg::RegTensor<IdxType_>&)idxReg, mask);
-            AscendC::Reg::DataCopy(transAddr + s * vfLen_, xReg0, mask);
+            AscendC::MicroAPI::DataCopyGather((AscendC::MicroAPI::RegTensor<T>&)xReg0, xInAddr + s,
+                                              (AscendC::MicroAPI::RegTensor<IdxType_>&)idxReg, mask);
+            AscendC::MicroAPI::DataCopy(transAddr + s * vfLen_, xReg0, mask);
         }
     }
 }
@@ -279,7 +280,7 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::Compute(int64_t groupIdx
                     AscendC::MicroAPI::RegTensor<int32_t> cntRegInt;
                     AscendC::MicroAPI::RegTensor<int32_t> idxScatterReg;
                     AscendC::MicroAPI::MaskReg mask = AscendC::MicroAPI::CreateMask<int32_t>();
-                    AscendC::Reg::DataCopy(idxScatterReg, idxScatterAddr);
+                    AscendC::MicroAPI::DataCopy(idxScatterReg, idxScatterAddr);
                     AscendC::MicroAPI::Duplicate(cntRegInt, cnt);
                     AscendC::MicroAPI::Cast<float, int32_t, castTraitGatherI32Fp32>(cntReg, cntRegInt, mask);
                     AscendC::MicroAPI::Duplicate(sumLo, static_cast<float>(0));
@@ -306,12 +307,13 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::Compute(int64_t groupIdx
                         }
                     }
                     AscendC::MicroAPI::Div(avgReg, sumLo, cntReg, mask);
-                    AscendC::Reg::DataCopyScatter(yTransAddr + outIdx, avgReg,
-                                                  (AscendC::Reg::RegTensor<uint32_t>&)idxScatterReg, mask);
+                    AscendC::MicroAPI::DataCopyScatter(yTransAddr + outIdx, avgReg,
+                                                       (AscendC::MicroAPI::RegTensor<uint32_t>&)idxScatterReg, mask);
                     if constexpr (twoHalf) {
                         AscendC::MicroAPI::Div(avgReg, sumHi, cntReg, mask);
-                        AscendC::Reg::DataCopyScatter(yTransAddr + outIdx + half2Off * outBlock, avgReg,
-                                                      (AscendC::Reg::RegTensor<uint32_t>&)idxScatterReg, mask);
+                        AscendC::MicroAPI::DataCopyScatter(yTransAddr + outIdx + half2Off * outBlock, avgReg,
+                                                           (AscendC::MicroAPI::RegTensor<uint32_t>&)idxScatterReg,
+                                                           mask);
                     }
                 }
             }
@@ -361,7 +363,7 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::CopyOut(int64_t ncTotal,
             AscendC::MicroAPI::MaskReg castMask;
             for (uint16_t i = 0; i < castLoop; ++i) {
                 castMask = AscendC::MicroAPI::UpdateMask<float>(remain);
-                AscendC::Reg::DataCopy(srcReg, srcAddr + static_cast<uint32_t>(i) * vfLenFp32_);
+                AscendC::MicroAPI::DataCopy(srcReg, srcAddr + static_cast<uint32_t>(i) * vfLenFp32_);
                 ops::StoreOneTensorForDtypeT<T>(dstAddr, srcReg, castMask, static_cast<uint32_t>(i) * vfLenFp32_);
             }
         }
