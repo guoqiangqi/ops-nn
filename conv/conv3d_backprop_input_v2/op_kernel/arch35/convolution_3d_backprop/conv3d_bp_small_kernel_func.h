@@ -251,7 +251,7 @@ __aicore__ inline void LoadBL0(LocalTensor<filterType>& b0, const LocalTensor<fi
 }
 
 template <typename outputType, bool output1 = false>
-__aicore__ inline void SetFixpipeQuant(FixpipeParamsC310<CO2Layout::COLUMN_MAJOR>& params)
+__aicore__ inline void SetFixpipeQuant(FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR>& params)
 {
     constexpr auto outputScaleFormat = output1 ? GetScaleFormat(scale1Format) : GetScaleFormat(scale0Format);
     const uint8_t outputQuantMode = output1 ? tiling_->quantMode1 : tiling_->quantMode0;
@@ -297,7 +297,7 @@ __aicore__ inline void SetFixpipeQuant(FixpipeParamsC310<CO2Layout::COLUMN_MAJOR
 __aicore__ inline void CopyOut(const LocalTensor<L0cT>& c0, uint32_t batchIdx, uint32_t mStart, uint32_t nStart,
                                uint32_t curM, uint32_t curMAlign, uint32_t curN)
 {
-    FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> params;
+    FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR> params;
     params.params.dnNum = 1;
     params.params.srcNzMatrixStride = 0;
     params.params.dstDnMatrixStride = 0;
@@ -323,7 +323,7 @@ __aicore__ inline void CopyOut(const LocalTensor<L0cT>& c0, uint32_t batchIdx, u
         Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR>(yGm_[dstOffset], c0, params);
     }
     if (hasSecondOutput_) {
-        FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> params1 = params;
+        FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR> params1 = params;
         SetFixpipeQuant<y1Type, true>(params1);
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
         // 第二路输出（y1）独立 relu：覆盖为 enRelu1（params 继承的是 y0 的 enRelu）。
