@@ -228,27 +228,16 @@ private:
             }
         }
 
-        // FP32 累加结果转回 FP16，再整体写回 GM
+        // FP32 累加结果转回 FP16，再整体写回 GM。
+        // 注意 gradInW 不一定是 32B 对齐，rowBase 可能落在非 32B 边界；
+        // DataCopy 要求 GM 地址对齐，必须用 DataCopyPad(Compact) 写整行。
         Cast(outH, rowAcc, RoundMode::CAST_RINT, alignedWi);
-        // 等 Cast 写完 outH，MTE3 DataCopy 才能读 outH。
         SyncEvent<HardEvent::V_MTE3>();
 
-        const uint32_t alignedOutElems = (gradInW / dataPerBlock) * dataPerBlock;
-        if (alignedOutElems != 0) {
-            const uint16_t alignedOutBlocks = static_cast<uint16_t>(alignedOutElems * sizeof(T) / ONE_BLK_SIZE);
-            DataCopyParams outParams(1, alignedOutBlocks, 0, 0);
-            DataCopy(gradInputGm[rowBase], outH, outParams);
-        }
-        // 等 Cast 写完 outH，标量尾块才能读 outH。
-        SyncEvent<HardEvent::V_S>();
-        for (uint32_t wi = alignedOutElems; wi < gradInW; wi++) {
-            gradInputGm.SetValue(rowBase + wi, outH.GetValue(wi));
-        }
+        DataCopyExtParams outParams(1, static_cast<uint32_t>(gradInW) * sizeof(T), 0, 0, 0);
+        DataCopyPad<T, PaddingMode::Compact>(gradInputGm[rowBase], outH, outParams);
 
-        // 标量尾块读完 outH 后，下一行的 Cast 才能覆写 outH。
-        SyncEvent<HardEvent::S_V>();
-
-        // 等本次 DataCopy 读完 outH，下一行的 Cast 才能覆写 outH。
+        // 等本次 DataCopyPad 读完 outH，下一行的 Cast 才能覆写 outH。
         SyncEvent<HardEvent::MTE3_V>();
     }
 
