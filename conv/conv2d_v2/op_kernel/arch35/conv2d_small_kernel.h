@@ -123,10 +123,8 @@ protected:
     uint32_t n1PerCore_;
     uint32_t k1Total_;
     uint32_t kTotal_;
-    uint32_t kTotalFmap_;
 
     uint32_t cinAligned_;
-    uint32_t cinAlignedFmap_;
     uint32_t orgWin_;
 
     // Group-axis iteration (M-mode only; HW-mode groups==1 so singleGroupIter_==1).
@@ -232,7 +230,6 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     }
 
     cinAligned_ = AlignB(tiling_->singleCoreCi, GK0);
-    cinAlignedFmap_ = AlignB(tiling_->singleCoreCi, GK0FmapTail);
     orgWin_ = static_cast<uint32_t>(tiling_->win);
 
     if constexpr (IsHwMode) {
@@ -312,7 +309,6 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     }
 
     // K/N dimensions
-    kTotalFmap_ = cinAlignedFmap_ * tiling_->kh * tiling_->kw;
     kTotal_ = cinAligned_ * tiling_->kh * tiling_->kw;
     n1PerCore_ = CeilDiv(actualCo_, GN0);
     k1Total_ = CeilDiv(kTotal_, GK0);
@@ -373,13 +369,8 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         uint32_t curKAL0 = tiling_->kL0;
         if (kOff + curK > kTotal_) {
             curK = kTotal_ - kOff;
-        }
-        if constexpr (GK0 != GK0FmapTail) {
-            if (kOff + curKAL0 > kTotalFmap_) {
-                curKAL0 = kTotalFmap_ - kOff;
-            }
-        } else {
-            curKAL0 = curK;
+            curKAL0 = AlignB(tiling_.singleCoreCi, GK0FmapTail) * tiling_->kh * tiling_->kw * tiling_->kL0;
+            curKAL0 = curKAL0 == 0 ? tiling_->kL0 : curKAL0;
         }
         uint32_t buf = kl0Iter & 1;
         event_t ev = static_cast<event_t>(buf);

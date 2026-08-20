@@ -343,8 +343,12 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
     for (uint32_t kl0 = kl0Start; kl0 < kl0End; kl0++) {
         uint32_t kOffInner = kl0 * kL0;
         uint32_t curKInner = kL0;
+        uint32_t curKInnerKAL0 = kL0;
         if (kOffInner + curKInner > kOff + curKL1) {
             curKInner = kOff + curKL1 - kOffInner;
+            curKInnerKAL0 = AlignB(this->tiling_->singleCoreCi, this->GK0FmapTail)
+                * this->tiling_->kh * this->tiling_->kh * kL0;
+            curKInnerKAL0 = curKInnerKAL0 == 0? kL0 : curKInnerKAL0;
         }
 
         uint32_t lbuf = kl0 % 2; // 2 pingpong
@@ -355,14 +359,14 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
 
         WaitFlag<HardEvent::M_MTE1>(lev);
 
-        this->DoLoadAL0(al1, al0, kOffInner - kOff, curKInner);
+        this->DoLoadAL0(al1, al0, kOffInner - kOff, curKInnerKAL0);
         this->DoLoadBL0(bl0, bl1Full, kOffInner, curKInner);
         SetFlag<HardEvent::MTE1_M>(lev);
         WaitFlag<HardEvent::MTE1_M>(lev);
 
         bool isLast = (kl1 == cinL1Blocks_ - 1) && (kl0 == kl0End - 1);
         mp.unitFlag = isLast ? UNIT_FLAG_ENABLE_WITH_FLIP : UNIT_FLAG_ENABLE_ONLY;
-        mp.k = curKInner;
+        mp.k = curKInnerKAL0;
 
         Mmad(cl0, al0, bl0, mp);
 
