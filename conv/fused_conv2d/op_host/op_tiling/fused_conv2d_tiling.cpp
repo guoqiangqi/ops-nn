@@ -22,7 +22,11 @@ namespace {
 // Mirrors op_kernel/arch35/fused_conv2d_geometry.h. The kernel's L1 residency
 // argument only closes for this shape, so tiling refuses everything else rather
 // than emitting a kernel launch that would read out of bounds.
-constexpr int64_t C0 = 16;
+// C0 is 32 for int8 (a C0 is always 32 BYTES on Ascend), so C1 = CI/C0 = 2 and
+// x's dim 0 is 2*288*112 = 64,512 -- it was 129,024 when C0 was 16. K is
+// C1*kh*kw*C0 = 2*3*3*32 = 576, numerically unchanged but now 2 strips of 288
+// instead of 4 of 144, so an fp16-era blob is not reinterpretable.
+constexpr int64_t C0 = 32;
 constexpr int64_t CI = 64;
 constexpr int64_t HI = 288;
 constexpr int64_t WI = 112;
@@ -46,11 +50,19 @@ static ge::graphStatus TilingForFusedConv2D(gert::TilingContext* context)
     }
 
     // x is a flat NC1HWC0 buffer: [C1*Hi*Wi, C0].
+    // Input order is PINNED (fused_conv2d_def.cpp):
+    //   0 x, 1 filter1, 2 bias1, 3 scale1, 4 filter2, 5 bias2, 6 scale2.
+    // scale1/scale2 were INSERTED after their biases, so filter2 moved 3 -> 4.
     const gert::StorageShape* xShape = context->GetInputShape(0);
     const gert::StorageShape* f1Shape = context->GetInputShape(1);
-    const gert::StorageShape* f2Shape = context->GetInputShape(3);
+    const gert::StorageShape* b1Shape = context->GetInputShape(2);
+    const gert::StorageShape* s1Shape = context->GetInputShape(3);
+    const gert::StorageShape* f2Shape = context->GetInputShape(4);
+    const gert::StorageShape* b2Shape = context->GetInputShape(5);
+    const gert::StorageShape* s2Shape = context->GetInputShape(6);
     const gert::StorageShape* yShape = context->GetOutputShape(0);
-    if (xShape == nullptr || f1Shape == nullptr || f2Shape == nullptr || yShape == nullptr) {
+    if (xShape == nullptr || f1Shape == nullptr || b1Shape == nullptr || s1Shape == nullptr || f2Shape == nullptr ||
+        b2Shape == nullptr || s2Shape == nullptr || yShape == nullptr) {
         return ge::GRAPH_FAILED;
     }
 
@@ -60,9 +72,14 @@ static ge::graphStatus TilingForFusedConv2D(gert::TilingContext* context)
 
     // Refuse loudly. A fused operator that silently accepted a shape it cannot
     // serve would produce wrong numbers, which is far worse than not running.
+    // The four 1-D tables (bias1, scale1, bias2, scale2) are all [Cout]. They
+    // are checked here because a short scale table is the one shape error that
+    // would NOT trap: the kernel copies a fixed 512 B into L1 regardless.
     bool ok = dimOr(xShape, 0) == (CI / C0) * HI * WI && dimOr(xShape, 1) == C0 &&
               dimOr(f1Shape, 0) == COUT && dimOr(f1Shape, 1) == KSIZE &&
               dimOr(f2Shape, 0) == COUT && dimOr(f2Shape, 1) == KSIZE &&
+              dimOr(b1Shape, 0) == COUT && dimOr(s1Shape, 0) == COUT &&
+              dimOr(b2Shape, 0) == COUT && dimOr(s2Shape, 0) == COUT &&
               dimOr(yShape, 0) == M_OUT && dimOr(yShape, 1) == COUT;
     if (!ok) {
         return ge::GRAPH_FAILED;
@@ -124,7 +141,8 @@ static ge::graphStatus InferShapeForFusedConv2D(gert::InferShapeContext* context
 
 static ge::graphStatus InferDataTypeForFusedConv2D(gert::InferDataTypeContext* context)
 {
-    context->SetOutputDataType(0, ge::DT_FLOAT);
+    // y is the requantised int8 output, not fp32 -- see fused_conv2d_def.cpp.
+    context->SetOutputDataType(0, ge::DT_INT8);
     return ge::GRAPH_SUCCESS;
 }
 

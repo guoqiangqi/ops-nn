@@ -10,66 +10,380 @@
 
 /*!
  * \file fused_conv2d_geometry.h
- * \brief compile-time geometry of the fused conv1+conv2 operator
+ * \brief compile-time geometry of the fused conv1+conv2 operator -- INT8 / MC62 (5102)
  *
  * Every constant here is load-bearing and the set is jointly constrained; do
  * not change one in isolation. The host tiling in
  * op_host/op_tiling/fused_conv2d_tiling.cpp checks the incoming shape against
  * these values and refuses anything else, so a mismatch is a clean error at
  * tiling time rather than wrong numbers at run time.
+ *
+ * -------------------------------------------------------------------------
+ * WHY INT8 -- what this file used to be, and what changed
+ * -------------------------------------------------------------------------
+ * This operator was fp16 in / fp32 accumulate / fp16 out. The 5102 (MC62CM12AA)
+ * cube has NO floating-point accumulator: mad() on dav-510r2 exists only with an
+ * int32 L0C destination. So the pipeline became
+ *
+ *     x int8 -> conv1 -> int32 L0C -> (fixpipe VREQ8 requant) -> int8 L1 'mid'
+ *            -> conv2 -> int32 L0C -> (fixpipe VREQ8 requant) -> int8 GM y
+ *
+ * The single structural change is C0: on Ascend a C0 is always 32 BYTES, so
+ * C0 = 32 / sizeof(T) goes 16 -> 32 when the feature map goes fp16 -> int8.
+ * Almost everything else below is either unchanged or downstream of that.
+ * Constants that changed carry their old value and the reason.
+ *
+ * -------------------------------------------------------------------------
+ * THE JOINT CONSTRAINTS. Do not change one constant in isolation.
+ * -------------------------------------------------------------------------
+ *
+ * (1) K granularity. The int8 cube's [DtypeMKN] entry in MC62CM12AA.ini is
+ *     DT_INT8 = 16, 32, 16, i.e. M0 = 16, K0 = 32, N0 = 16. Every TILE_K must
+ *     therefore be a multiple of 32. The fp16 kernel's TILE_K2 = 48 is a
+ *     multiple of 16 but NOT of 32 and is illegal here -- this is the one
+ *     constant that int8 forces us to re-derive rather than merely re-check.
+ *
+ * (2) The fusion-point layout identity. conv1's fixpipe writes 'mid' as NZ:
+ *         off(m, n) = (n / C0) * align16(dst_M) * C0 + m * C0 + (n % C0)
+ *     conv2's img2col reads 'mid' as a flat NC1HWC0 image:
+ *         off(c1, ih, iw, c0) = c1 * (Hi * Wi) * C0 + (ih * Wi + iw) * C0 + c0
+ *     These are the same bytes iff align16(M1) == MID_ROWS * WO1. Both sides
+ *     carry the same C0, so the identity is dtype-independent -- it just needs
+ *     M1 = MID_ROWS * WO1 to be 16-aligned, which is why HB must stay even.
+ *     (Wo = 56 = 8*7, so 56*HB is a multiple of 16 exactly when HB is even.)
+ *     If this is violated, channel strip 0 is right and every later strip is
+ *     displaced: plausible-looking, entirely wrong numbers.
+ *
+ * (3) The L0A/L0B ping-pong. The fp16 kernel indexed the L0A/L0B double buffer
+ *     with the K-tile index (l0a.get(g) in conv1, l0a.get(t) in conv2) while
+ *     the DEvent guarding it alternates on its own internal counter. That only
+ *     stays in step across chunks when TILES1 + TILES2 is even -- true by luck
+ *     for 18 + 12 = 30, false for the int8 18 + 9 = 27. fused_conv2d_impl.h now
+ *     indexes the buffer with a running counter that advances once per
+ *     l0Free1.wait(), so buffer index == wait counter parity BY CONSTRUCTION and
+ *     no parity constraint on TILES1/TILES2 remains. See the comment on
+ *     `l0Slot` there. Do not reintroduce l0a.get(tileIndex).
  */
 
 #ifndef FUSED_CONV2D_GEOMETRY_H
 #define FUSED_CONV2D_GEOMETRY_H
 
+#include <cstdint>
+
 namespace FusedConv2D {
 
-constexpr int C0 = 16;
+namespace geom_detail {
+__aicore__ constexpr int Ceil16(int x)
+{
+    return (x + 15) / 16 * 16;
+}
+} // namespace geom_detail
 
-// conv1: x[1, 64, 288, 112] fp16, 3x3, stride 2, pad 1  ->  [1, 64, 144, 56]
-constexpr int CI = 64;
-constexpr int HI = 288;
-constexpr int WI = 112;
-constexpr int C1 = CI / C0; // 4
-constexpr int COUT1 = 64;
-constexpr int STRIDE1 = 2;
-constexpr int HO1 = 144;
-constexpr int WO1 = 56;
+// ---------------------------------------------------------------------------
+// dtypes of the pipeline. Additive: the fp16 header had no aliases and the impl
+// spelled `half` / `float` inline. Naming them here makes the dtype of every
+// buffer checkable at the allocation site and a future dtype change one edit.
+// ---------------------------------------------------------------------------
+using FmT = int8_t;     // feature map in L1/L0A                     (was half)
+using WtT = int8_t;     // weights in L1/L0B                         (was half)
+using AccT = int32_t;   // L0C accumulator -- 5102 has no fp accumulator (was float)
+using MidT = int8_t;    // the fused intermediate in L1              (was half)
+using BiasT = int32_t;  // bias, delivered through the BT (C2) table (was float)
+using ScaleT = uint64_t; // packed per-channel requant table entry    (new)
+using OutT = int8_t;    // GM output, requantised                    (was float)
 
-// conv2: mid[1, 64, 144, 56] fp16, 3x3, stride 1, pad 1  ->  y[1, 64, 144, 56]
-constexpr int COUT2 = 64;
-constexpr int HO2 = 144;
-constexpr int WO2 = 56;
+// ---------------------------------------------------------------------------
+// C0 -- CHANGED 16 -> 32.
+//   C0 = 32 bytes / sizeof(elem) = 32 / 1 = 32.
+// This is the only first-principles change; everything else below either
+// follows from it or is unchanged.
+// ---------------------------------------------------------------------------
+constexpr int C0 = 32;
 
-constexpr int K1 = C1 * 3 * 3 * C0;    // 576, ordered (c1, kh, kw, c0)
-constexpr int K2 = (COUT1 / C0) * 3 * 3 * C0; // 576
+// conv1: x[1, 64, 288, 112] int8, 3x3, stride 2, pad 1  ->  [1, 64, 144, 56]
+constexpr int CI = 64;     // unchanged
+constexpr int HI = 288;    // unchanged
+constexpr int WI = 112;    // unchanged
+// C1 -- CHANGED 4 -> 2.  C1 = CI / C0 = 64 / 32 = 2. This is the trap that
+// ripples; see STRIPS_PER_BLOCK.
+constexpr int C1 = CI / C0;
+constexpr int COUT1 = 64;  // unchanged
+constexpr int STRIDE1 = 2; // unchanged
+constexpr int HO1 = 144;   // unchanged: (288 + 2*1 - 3) / 2 + 1 = 144
+constexpr int WO1 = 56;    // unchanged: (112 + 2*1 - 3) / 2 + 1 = 56
 
-// Output rows per chunk. HB drives everything: it fixes how many conv1 rows
-// must be resident (MID_ROWS = HB + 2, the 3x3 halo) and hence how many input
-// rows must be staged (XROWS).
-constexpr int HB = 6;
-constexpr int NCHUNK = HO2 / HB;               // 24
-constexpr int MID_ROWS = HB + 2;               // 8
-constexpr int XROWS = STRIDE1 * (MID_ROWS - 1) + 3; // 17
+// conv2: mid[1, 64, 144, 56] int8, 3x3, stride 1, pad 1  ->  y[1, 64, 144, 56]
+constexpr int COUT2 = 64;  // unchanged
+constexpr int STRIDE2 = 1; // unchanged (was implicit in the fp16 header)
+constexpr int HO2 = 144;   // unchanged
+constexpr int WO2 = 56;    // unchanged
 
-constexpr int M1 = MID_ROWS * WO1; // 448 rows of conv1 output held in L1
-constexpr int M2 = HB * WO2;       // 336 rows of conv2 output per chunk
+// Additive: the fp16 impl hard-coded the literals 3, 3, 1 at every call site.
+constexpr int KH = 3;
+constexpr int KW = 3;
+constexpr int PAD = 1;
 
-// conv1's K is walked in two halves so that only half the input channels need
-// to be resident at once; each half is 9 tiles of 32.
+// mid's own C1 -- additive, but load-bearing for constraint (2): conv2's L1
+// feature map has MID_C1 = COUT1 / C0 = 2 strips (was 4).
+constexpr int MID_C1 = COUT1 / C0;
+
+// K1 / K2 -- value UNCHANGED at 576, but for a different reason.
+//   fp16: C1 * kh * kw * C0 = 4 * 3 * 3 * 16 = 576
+//   int8: C1 * kh * kw * C0 = 2 * 3 * 3 * 32 = 576
+// K counts *elements*, and C1 * C0 == Cin either way, so K = Cin * kh * kw is
+// dtype-invariant. What changes is the K-ORDER granularity: the (c1, kh, kw, c0)
+// walk now has 2 outer strips of 288 instead of 4 of 144, so an fp16-era weight
+// blob is NOT reinterpretable as an int8 one.
+constexpr int K1 = C1 * KH * KW * C0;     // 576, ordered (c1, kh, kw, c0)
+constexpr int K2 = MID_C1 * KH * KW * C0; // 576
+
+// ---------------------------------------------------------------------------
+// Band schedule -- ALL UNCHANGED. HB drives everything: it fixes how many conv1
+// rows must be resident (MID_ROWS = HB + 2, the 3x3 halo) and hence how many
+// input rows must be staged (XROWS). HB is bounded by L0C, and L0C holds int32
+// here where it held fp32 before -- 4 bytes either way, so the bound is
+// identical:
+//   (align16(M1) + align16(M2)) * COUT * 4 <= 262144
+//   ((HB+2)*56 + HB*56) * 64 * 4 = 14336 * (2*HB + 2) <= 262144  =>  HB <= 8
+// HB must be even (constraint 2) and should divide HO2 = 144, so HB in {6, 8};
+// HB = 6 gives 24 chunks = 3 per core at blockDim 8, exactly covered.
+// (int8 frees a lot of L1 -- 220 KB used of 512 instead of 439 KB -- but L1 was
+// never the binding constraint for HB, L0C was, so the extra room buys nothing.)
+// ---------------------------------------------------------------------------
+constexpr int HB = 6;                               // unchanged
+constexpr int NCHUNK = HO2 / HB;                    // 24, unchanged
+constexpr int MID_ROWS = HB + 2;                    // 8, unchanged (3x3 halo)
+constexpr int XROWS = STRIDE1 * (MID_ROWS - 1) + 3; // 17, unchanged
+
+constexpr int M1 = MID_ROWS * WO1; // 448, unchanged. 16-aligned -> constraint (2) holds.
+constexpr int M2 = HB * WO2;       // 336, unchanged. 16-aligned -> img2col mStartPt legal.
+
+// ---------------------------------------------------------------------------
+// Cin blocking. conv1's K is walked in CIN_BLOCKS halves so that only half the
+// input channels need to be resident at once.
+//
+// CIN_BLOCKS = 2 -- unchanged.
+// STRIPS_PER_BLOCK -- CHANGED 2 -> 1:  C1 / CIN_BLOCKS = 2 / 2 = 1.
+//
+// THE TRAP. With C1 = 2 the "half the input channels" split is now one NC1HWC0
+// strip per block instead of two. Three places in fused_conv2d_impl.h read
+// these and all three still hold, but only because the identity
+//     KBLK == STRIPS_PER_BLOCK * KH * KW * C0
+// survived the change (1 * 3 * 3 * 32 = 288 == 2 * 3 * 3 * 16). Concretely:
+//   * `strip = blk * STRIPS_PER_BLOCK + s` degenerates to `strip = blk`, so the
+//     s-loop runs once and issues ONE 1904 x 32 Nd2Nz per block -- 60,928 B per
+//     DMA instead of two of 60,928. Still exactly the whole of strip `blk`.
+//   * the K range of block blk is [blk*288, blk*288+288), and K/288 == c1, so
+//     block blk still touches exactly the strip it just loaded. blk = 1 never
+//     reads strip 0's bytes, and strip 1 is not read while blk = 0 runs.
+//   * fm[strip * C0 * (XROWS * WI)] with C0 = 32 lands at 0 and 60,928, and the
+//     buffer is XROWS*WI*CI = 121,856 elements. Exact fit, no overlap.
+// CIN_BLOCKS = 2 is now the MAXIMUM legal split (a strip is indivisible), and
+// CIN_BLOCKS must divide C1 as well as K1 -- with C1 = 2 that is a real
+// constraint where with C1 = 4 it was slack. static_assert'ed below.
+// ---------------------------------------------------------------------------
 constexpr int CIN_BLOCKS = 2;
-constexpr int STRIPS_PER_BLOCK = C1 / CIN_BLOCKS; // 2
-constexpr int TILE_K1 = 32;
-constexpr int TILE_K2 = 48;
-constexpr int KBLK = K1 / CIN_BLOCKS;             // 288
-constexpr int TILES_PER_BLOCK = KBLK / TILE_K1;   // 9
-constexpr int TILES1 = K1 / TILE_K1;              // 18
-constexpr int TILES2 = K2 / TILE_K2;              // 12
+constexpr int STRIPS_PER_BLOCK = C1 / CIN_BLOCKS; // 1  (was 2)
+constexpr int KBLK = K1 / CIN_BLOCKS;             // 288, unchanged value
 
+// ---------------------------------------------------------------------------
+// TILE_K1 = 32 -- value unchanged, but now FORCED rather than chosen.
+// Legal values must (a) be a multiple of K0 = 32 and (b) divide KBLK = 288.
+// The divisors of 288 that are multiples of 32: {32, 96, 288}.
+//   TILE_K1 =  32 -> L0A 448 *  32 = 14,336 B   fits the 32,768 B slot
+//   TILE_K1 =  96 -> L0A 448 *  96 = 43,008 B   DOES NOT FIT
+//   TILE_K1 = 288 -> L0A 448 * 288 = 129,024 B  DOES NOT FIT
+// So 32 is the only option, and it is exactly ONE C0 fractal per tile (with
+// fp16 it was two, so L12L0A_IMG2COL now issues one load3d per tile instead of
+// two). L0B: align16(64) * 32 = 2,048 B.
+// ---------------------------------------------------------------------------
+constexpr int TILE_K1 = 32;
+
+// ---------------------------------------------------------------------------
+// TILE_K2 -- CHANGED 48 -> 64.
+//
+// 48 is ILLEGAL for int8: 48 % K0(32) != 0. Legal candidates are the multiples
+// of 32 that divide K2 = 576 and fit L0A (M2 * TILE_K2 <= 32,768 => <= 97):
+//     TILE_K2 = 32 -> TILES2 = 18, L0A 336*32 = 10,752 B
+//     TILE_K2 = 64 -> TILES2 =  9, L0A 336*64 = 21,504 B   <- chosen
+//     TILE_K2 = 96 -> TILES2 =  6, L0A 336*96 = 32,256 B
+// 64 halves the L0 reload count versus 32 while leaving 11 KB of slot headroom.
+//
+// One thing 64 does that 48 did not: 288 (the c1 stride in K-order) is not a
+// multiple of 64, so tile t = 4 spans K = [256, 320) and CROSSES the c1
+// boundary at 288. That is harmless here because L12L0A_IMG2COL issues one
+// load3d per C0 fractal with its own kStartPt (32 then 288 for that tile), and
+// the matching L0B columns are contiguous in the NZ weight buffer either way --
+// the mmad only sums over K, it does not care where the c1 seam falls.
+//
+// The other thing 64 does is make TILES1 + TILES2 = 27 ODD. On the fp16 kernel
+// that would have desynchronised the L0A/L0B ping-pong from chunk 1 onwards;
+// see constraint (3) in the file header for why it no longer can.
+// ---------------------------------------------------------------------------
+constexpr int TILE_K2 = 64;
+
+constexpr int TILES_PER_BLOCK = KBLK / TILE_K1; // 9, unchanged value (288/32)
+constexpr int TILES1 = K1 / TILE_K1;            // 18, unchanged value (576/32)
+constexpr int TILES2 = K2 / TILE_K2;            // 9   (was 12: 576/48)
+
+// PLANE_IN -- value unchanged at 32,256. It is a ROW count in the
+// [C1*HI*WI, C0] GM layout, not a byte count, so it does not scale with C0.
+// The impl multiplies it by C0 at the use site: x[(WI*b + strip*PLANE_IN)*C0].
+// That expression is now 32x the strip index, not 16x -- correct, because the
+// GM buffer is 2 strips of 32 wide, not 4 of 16.
 constexpr int PLANE_IN = HI * WI; // 32256, one C1 plane of the NC1HWC0 input
+
 // Highest conv1 output row a chunk may start staging from: beyond this the
-// window would run past the bottom of the conv1 image.
+// window would run past the bottom of the conv1 image. Unchanged -- purely a
+// row bound on the conv1 image.
 constexpr int A_LAST = HO1 - MID_ROWS; // 136
+
+// ---------------------------------------------------------------------------
+// Buffer sizing -- additive. These were magic numbers in the fp16 impl
+// (`l0a.Init(128 * 128)` etc.); naming them lets the static_asserts below
+// actually check what the kernel allocates.
+//
+// CPU-model caps, shared 3510||5102 branch of kernel_utils_mode_cpu.h:
+//   L1 512 KB, L0A 64 KB, L0B 64 KB, L0C 256 KB, BT 4 KB, UB 256 KB.
+// ---------------------------------------------------------------------------
+constexpr int L1_BYTES = 512 * 1024;
+constexpr int L0A_BYTES = 64 * 1024;
+constexpr int L0B_BYTES = 64 * 1024;
+constexpr int L0C_BYTES = 256 * 1024;
+constexpr int BT_BYTES = 4 * 1024;
+
+// L0A/L0B are DBuff (two slots each), so a slot is half the bank.
+constexpr int L0A_SLOT_BYTES = L0A_BYTES / 2; // 32,768
+constexpr int L0B_SLOT_BYTES = L0B_BYTES / 2; // 32,768
+
+// L0A holds align16(M) * TILE_K elements of 1 byte (img2col writes
+// nChunk = TILE_K/C0 fractals of align16(mExt)*C0).
+constexpr int L0A1_BYTES = geom_detail::Ceil16(M1) * TILE_K1 * (int)sizeof(FmT); // 448*32 = 14,336
+constexpr int L0A2_BYTES = geom_detail::Ceil16(M2) * TILE_K2 * (int)sizeof(FmT); // 336*64 = 21,504
+// L0B holds align16(Cout) * TILE_K elements of 1 byte.
+constexpr int L0B1_BYTES = geom_detail::Ceil16(COUT1) * TILE_K1 * (int)sizeof(WtT); // 64*32 = 2,048
+constexpr int L0B2_BYTES = geom_detail::Ceil16(COUT2) * TILE_K2 * (int)sizeof(WtT); // 64*64 = 4,096
+// Slot sizes to pass to DBuff::Init (in ELEMENTS, which for int8 == bytes).
+// The fp16 kernel passed 128*128 = 16,384 half = 32,768 B; the same 32,768 B
+// slot is 32,768 int8 elements.
+constexpr int L0A_SLOT_ELEMS = L0A_SLOT_BYTES / (int)sizeof(FmT); // 32,768
+constexpr int L0B_SLOT_ELEMS = L0B_SLOT_BYTES / (int)sizeof(WtT); // 32,768
+
+// L0C: two live tiles, int32. Unchanged from fp16 because fp32 and int32 are
+// both 4 bytes -- this is why the whole band schedule survives untouched.
+constexpr int L0C1_ELEMS = geom_detail::Ceil16(M1) * COUT1; // 28,672 -> 114,688 B
+constexpr int L0C2_ELEMS = geom_detail::Ceil16(M2) * COUT2; // 21,504 ->  86,016 B
+constexpr int L0C_USED_BYTES = (L0C1_ELEMS + L0C2_ELEMS) * (int)sizeof(AccT); // 200,704
+
+// BT: DBuff of 512 int32 -> 2,048 B per slot, 4,096 B total. Exactly the cap.
+// Unchanged from fp16 (512 float). Only COUT entries of each slot are used.
+constexpr int BT_SLOT_ELEMS = 512;
+
+// ---------------------------------------------------------------------------
+// L1 residents, in ELEMENTS (== bytes for the int8 ones). Allocation order in
+// fused_conv2d_impl.h is fm, mid, w1, w2, s1, s2, b1, b2 -- the two uint64
+// scale tables sit on a 512 B boundary that way (121856+28672+36864+36864 =
+// 224,256, and 224,256 % 512 == 0), which keeps the fixpipe's L1->FB fetch of
+// the deq table comfortably aligned.
+// ---------------------------------------------------------------------------
+constexpr int FM_L1_ELEMS = XROWS * WI * CI; // 121,856 B  (was 243,712 as fp16)
+constexpr int MID_L1_ELEMS = M1 * COUT1;     //  28,672 B  (was  57,344)
+constexpr int W1_L1_ELEMS = COUT1 * K1;      //  36,864 B  (was  73,728)
+constexpr int W2_L1_ELEMS = COUT2 * K2;      //  36,864 B  (was  73,728)
+constexpr int S1_L1_ELEMS = COUT1;           //     512 B  (new: uint64 per channel)
+constexpr int S2_L1_ELEMS = COUT2;           //     512 B  (new)
+constexpr int B1_L1_ELEMS = COUT1;           //     256 B  (int32, same as fp32)
+constexpr int B2_L1_ELEMS = COUT2;           //     256 B
+constexpr int L1_USED_BYTES = FM_L1_ELEMS * (int)sizeof(FmT) + MID_L1_ELEMS * (int)sizeof(MidT) +
+                              W1_L1_ELEMS * (int)sizeof(WtT) + W2_L1_ELEMS * (int)sizeof(WtT) +
+                              S1_L1_ELEMS * (int)sizeof(ScaleT) + S2_L1_ELEMS * (int)sizeof(ScaleT) +
+                              B1_L1_ELEMS * (int)sizeof(BiasT) + B2_L1_ELEMS * (int)sizeof(BiasT); // 225,792
+
+// Cube fractal shape for int8 on 5102: MC62CM12AA.ini [DtypeMKN] DT_INT8 = 16,32,16.
+constexpr int MMAD_M0 = 16;
+constexpr int MMAD_K0 = 32; // <- the reason TILE_K2 = 48 is illegal
+constexpr int MMAD_N0 = 16;
+
+// ---------------------------------------------------------------------------
+// Fixpipe strides, spelled once here because both are measured, not guessed
+// (probed in the 5102 CPU simulation -- see fused_conv2d_impl.h's fusion point).
+//
+// MID_FIX_DST_STRIDE: the L0C -> L1 NZ fixpipe's dstStride is the STRIP-TO-STRIP
+// distance in ELEMENTS of the destination dtype, not in C0 units and not in
+// bytes-of-the-source. align16(M1) * C0 = 448 * 32 = 14,336 int8 elements, which
+// is exactly conv2's Hi*Wi*C0 -- constraint (2), asserted below.
+// ---------------------------------------------------------------------------
+constexpr int MID_FIX_DST_STRIDE = geom_detail::Ceil16(M1) * C0; // 14,336 elements
+
+// GM buffer element counts, for the host and the UT.
+constexpr int X_GM_ELEMS = C1 * HI * WI * C0; // 2,064,384 int8  (halved in BYTES vs fp16)
+constexpr int W1_GM_ELEMS = COUT1 * K1;       //    36,864 int8
+constexpr int W2_GM_ELEMS = COUT2 * K2;       //    36,864 int8
+constexpr int B1_GM_ELEMS = COUT1;            //        64 int32
+constexpr int B2_GM_ELEMS = COUT2;            //        64 int32
+constexpr int S1_GM_ELEMS = COUT1;            //        64 uint64
+constexpr int S2_GM_ELEMS = COUT2;            //        64 uint64
+constexpr int M_ROWS = HO2 * WO2;             //     8,064
+constexpr int Y_GM_ELEMS = M_ROWS * COUT2;    //   516,096 int8
+
+// ---------------------------------------------------------------------------
+// Checks. Each one has bitten somebody.
+// ---------------------------------------------------------------------------
+static_assert(C0 == 32 / (int)sizeof(FmT), "C0 must be 32 bytes' worth of feature-map elements");
+static_assert(CI % C0 == 0, "Cin must be a whole number of C0s (no C0 padding path here)");
+static_assert(COUT1 % C0 == 0, "the fused intermediate's Cin must be a whole number of C0s");
+
+// The Cin split: CIN_BLOCKS must divide the STRIP count, not just K.
+static_assert(C1 % CIN_BLOCKS == 0, "CIN_BLOCKS must divide C1 -- with C0=32, C1 is only 2");
+static_assert(K1 % CIN_BLOCKS == 0, "CIN_BLOCKS must divide K1");
+static_assert(KBLK == STRIPS_PER_BLOCK * KH * KW * C0,
+              "the K range of a cin block must be exactly its strips' K range");
+static_assert(STRIPS_PER_BLOCK >= 1, "CIN_BLOCKS cannot exceed C1 -- a strip is indivisible");
+
+// int8 cube K granularity.
+static_assert(TILE_K1 % MMAD_K0 == 0, "TILE_K1 must be a multiple of the int8 cube K0 = 32");
+static_assert(TILE_K2 % MMAD_K0 == 0,
+              "TILE_K2 must be a multiple of the int8 cube K0 = 32 -- the fp16 kernel's 48 is illegal");
+static_assert(KBLK % TILE_K1 == 0, "TILE_K1 must tile a cin block exactly");
+static_assert(K2 % TILE_K2 == 0, "TILE_K2 must tile K2 exactly");
+
+// M alignment: img2col mStartPt/mExtension and the mmad M all want 16.
+static_assert(M1 % MMAD_M0 == 0, "M1 must be 16-aligned");
+static_assert(M2 % MMAD_M0 == 0, "M2 must be 16-aligned");
+static_assert(HB % 2 == 0, "HB must be even so that HB*56 and (HB+2)*56 are 16-aligned");
+static_assert(HO2 % HB == 0, "HB must divide Ho2 so no chunk is ragged");
+static_assert(COUT1 % MMAD_N0 == 0 && COUT2 % MMAD_N0 == 0, "Cout must be 16-aligned");
+// The NZ fixpipe rejects a non-multiple-of-16 nSize outright.
+static_assert(COUT1 % 16 == 0, "the L0C->L1 NZ fixpipe requires nSize % 16 == 0");
+
+// Constraint (2): the fixpipe's NZ strip stride must equal conv2's Hi*Wi*C0.
+static_assert(MID_FIX_DST_STRIDE == MID_ROWS * WO1 * C0,
+              "L0C->L1 dstStride (align16(M1)*C0 elements) must equal conv2's Hi*Wi*C0, or channel "
+              "strip 0 is correct and every later strip is displaced");
+static_assert(MID_L1_ELEMS == MID_C1 * MID_ROWS * WO1 * C0,
+              "the mid L1 buffer must be exactly MID_C1 NC1HWC0 strips");
+
+// Bank capacities.
+static_assert(L0A1_BYTES <= L0A_SLOT_BYTES, "conv1 L0A tile does not fit a DBuff slot");
+static_assert(L0A2_BYTES <= L0A_SLOT_BYTES, "conv2 L0A tile does not fit a DBuff slot");
+static_assert(L0B1_BYTES <= L0B_SLOT_BYTES, "conv1 L0B tile does not fit a DBuff slot");
+static_assert(L0B2_BYTES <= L0B_SLOT_BYTES, "conv2 L0B tile does not fit a DBuff slot");
+static_assert(L0A_SLOT_BYTES * 2 <= L0A_BYTES, "L0A DBuff exceeds the bank");
+static_assert(L0B_SLOT_BYTES * 2 <= L0B_BYTES, "L0B DBuff exceeds the bank");
+static_assert(L0C_USED_BYTES <= L0C_BYTES, "l0c1 + l0c2 exceed L0C -- both are live at the seam");
+static_assert(BT_SLOT_ELEMS * 2 * (int)sizeof(BiasT) <= BT_BYTES, "BT DBuff exceeds the bias table");
+static_assert(COUT1 <= BT_SLOT_ELEMS && COUT2 <= BT_SLOT_ELEMS, "bias row does not fit a BT slot");
+static_assert(L1_USED_BYTES <= L1_BYTES, "L1 residents exceed the bank");
+
+// The scale tables move as whole 32 B blocks.
+static_assert(S1_L1_ELEMS * (int)sizeof(ScaleT) % 32 == 0 && S2_L1_ELEMS * (int)sizeof(ScaleT) % 32 == 0,
+              "a requant table must be a whole number of 32 B DataCopy blocks");
+
+// Band schedule sanity.
+static_assert(XROWS <= HI, "a chunk stages more input rows than the image has");
+static_assert(STRIDE1 * (HO1 - 1) + KH - 2 * PAD <= HI, "conv1 output height is inconsistent with HI");
+static_assert(A_LAST >= 0 && A_LAST + MID_ROWS == HO1, "A_LAST must be the last legal window start");
+static_assert(NCHUNK * HB == HO2, "chunks must cover the output exactly");
 
 } // namespace FusedConv2D
 

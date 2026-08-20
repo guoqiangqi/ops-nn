@@ -10,7 +10,25 @@
 
 /*!
  * \file fused_conv2d.cpp
- * \brief entry point for the fused conv1+conv2 operator
+ * \brief entry point for the fused conv1+conv2 operator -- INT8 / MC62 (5102)
+ *
+ * THE ABI IS PINNED. Both the host and the kernel UT must match it exactly:
+ *
+ *   x        [C1*Hi*Wi, C0]  int8    C1 = 2, C0 = 32, Hi = 288, Wi = 112
+ *   filter1  [Cout1, K1]     int8    Cout1 = 64, K1 = 576, K-order (c1, kh, kw, c0)
+ *   bias1    [Cout1]         int32
+ *   scale1   [Cout1]         uint64  conv1 -> mid requant table, VREQ8 encoding
+ *   filter2  [Cout2, K2]     int8    Cout2 = 64, K2 = 576, same K-order
+ *   bias2    [Cout2]         int32
+ *   scale2   [Cout2]         uint64  conv2 -> y requant table
+ *   y        [Ho2*Wo2, Cout2] int8   Ho2 = 144, Wo2 = 56
+ *
+ * The scale tables are OPERATOR INPUTS carrying already-packed uint64 entries;
+ * the kernel does not compute them. Encoding (bit 46 included) is documented at
+ * L0C2L1_VREQ8 in arch35/fused_conv2d_tensorutils.h.
+ *
+ * Cube-only: there is no vector work in this operator at all, and none may be
+ * added -- 5102 runs MIX_AIC_1_1, so a cube<->vec handoff does not exist here.
  */
 
 #define K_MAX_SHAPE_DIM 0
@@ -22,8 +40,9 @@ using namespace AscendC;
 // Cube-only: there is no vector work in this operator at all.
 KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
 
-extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1, GM_ADDR filter2,
-                                                   GM_ADDR bias2, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filter1, GM_ADDR bias1, GM_ADDR scale1,
+                                                   GM_ADDR filter2, GM_ADDR bias2, GM_ADDR scale2, GM_ADDR y,
+                                                   GM_ADDR workspace, GM_ADDR tiling)
 {
     if (workspace == nullptr) {
         return;
@@ -32,6 +51,6 @@ extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filter1, G
 
     GET_TILING_DATA(tilingData, tiling);
 
-    FusedConv2D::FusedConv2DKernel(x, filter1, bias1, filter2, bias2, y, tilingData.chunksPerCore,
+    FusedConv2D::FusedConv2DKernel(x, filter1, bias1, scale1, filter2, bias2, scale2, y, tilingData.chunksPerCore,
                                    tilingData.chunkTotal);
 }
