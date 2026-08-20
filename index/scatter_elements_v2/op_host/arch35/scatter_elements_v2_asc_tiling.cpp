@@ -628,6 +628,7 @@ ge::graphStatus ScatterElementsV2AscTiling::PostTiling()
     // === WithSorted 新增字段（SortLib 参数 / workspace 偏移 / key / shapeMode，kernel Init 对应读取）===
     tilingData_.set_indicesTotalNum(indicesTotalNum_);
     tilingData_.set_keySize(keySize_);
+    tilingData_.set_countMode(countMode_);
     tilingData_.set_shapeMode(shapeMode_);
     tilingData_.set_dimNormalized(dim_);
     tilingData_.set_varAxisDim(varAxisDim_);
