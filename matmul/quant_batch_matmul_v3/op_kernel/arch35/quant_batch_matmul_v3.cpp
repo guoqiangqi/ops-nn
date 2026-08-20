@@ -39,6 +39,9 @@
 #ifndef FORMAT_FRACTAL_NZ
 #define FORMAT_FRACTAL_NZ
 #endif
+#ifndef FORMAT_ND
+#define FORMAT_ND
+#endif
 
 #if (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0)
 #include "qbmm_mx_basic_api_cmct.h"
@@ -165,8 +168,9 @@ constexpr CubeFormat format_y = CubeFormat::ND;
     do {                                                                                                       \
         if ASCEND_IS_AIC {                                                                                     \
             GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling); \
-            QbmmMxTensorApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, cLayout, fullLoadMode>(       \
-                x1, x2, scale, bias, pertokenScale, y, &tilingData);                                           \
+            QbmmMxTensorApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, cLayout, fullLoadMode,        \
+                                  QbmmV3ScaleBLayout, QbmmV3ScaleALayout>(                                    \
+                x1, x2, scale, bias, pertokenScale, y, &tilingData);                                          \
         }                                                                                                      \
     } while (0)
 
@@ -175,7 +179,8 @@ constexpr CubeFormat format_y = CubeFormat::ND;
         if ASCEND_IS_AIC {                                                                                           \
             GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData, tilingData,   \
                                         tiling);                                                                     \
-            QbmmMxWithoutBatchTensorApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, cLayout, fullLoadMode>( \
+            QbmmMxWithoutBatchTensorApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, cLayout, fullLoadMode,  \
+                                               QbmmV3ScaleBLayout, QbmmV3ScaleALayout>(                               \
                 x1, x2, scale, bias, pertokenScale, y, &tilingData);                                                 \
         }                                                                                                            \
     } while (0)
@@ -186,8 +191,8 @@ constexpr CubeFormat format_y = CubeFormat::ND;
             GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData, tilingData, \
                                         tiling);                                                                   \
             QbmmMxL0CPingpongWithoutBatchTensorApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, cLayout,   \
-                                                         fullLoadMode>(x1, x2, scale, bias, pertokenScale, y,      \
-                                                                       &tilingData);                               \
+                                                         fullLoadMode, QbmmV3ScaleBLayout, QbmmV3ScaleALayout>(    \
+                x1, x2, scale, bias, pertokenScale, y, &tilingData);                                              \
         }                                                                                                          \
     } while (0)
 
@@ -195,7 +200,8 @@ constexpr CubeFormat format_y = CubeFormat::ND;
     do {                                                                                                            \
         if ASCEND_IS_AIC {                                                                                          \
             GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);      \
-            QbmmMxL0CPingpongTensorApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, cLayout, fullLoadMode>( \
+            QbmmMxL0CPingpongTensorApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, cLayout, fullLoadMode,  \
+                                             QbmmV3ScaleBLayout, QbmmV3ScaleALayout>(                                \
                 x1, x2, scale, bias, pertokenScale, y, &tilingData);                                                \
         }                                                                                                           \
     } while (0)
@@ -203,8 +209,9 @@ constexpr CubeFormat format_y = CubeFormat::ND;
 #define QUANT_BMMV3_MX_STREAMK_BLAZE_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                          \
     do {                                                                                                          \
         GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData, tilingData, tiling); \
-        QbmmMxStreamKBasicApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, cLayout, fullLoadMode>(        \
-            x1, x2, scale, bias, pertokenScale, y, user1, &tilingData);                                           \
+        QbmmMxStreamKBasicApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, cLayout, fullLoadMode,         \
+                                    QbmmV3ScaleBLayout, QbmmV3ScaleALayout>(                                    \
+            x1, x2, scale, bias, pertokenScale, y, user1, &tilingData);                                         \
     } while (0)
 #endif
 
@@ -298,6 +305,39 @@ template <>
 struct QbmmV3TeBLayoutNz<1> {
     using Type = AscendC::Te::ZNLayoutPtn;
 };
+
+struct QbmmV3ScaleBLayoutNd {
+    using Type = Blaze::Gemm::AutoScaleBLayout;
+};
+struct QbmmV3ScaleBLayoutNz {
+    using Type = AscendC::Te::FrameLayoutFormat<AscendC::Te::NNLayoutPtn, AscendC::Std::Int<2>>;
+};
+struct QbmmV3ScaleALayoutNd {
+    using Type = Blaze::Gemm::AutoScaleBLayout;
+};
+struct QbmmV3ScaleALayoutNz {
+    using Type = AscendC::Te::FrameLayoutFormat<AscendC::Te::ZZLayoutPtn, AscendC::Std::Int<2>>;
+};
+#if defined(FORMAT_SCALE) && FORMAT_SCALE == FORMAT_FRACTAL_NZ
+using QbmmV3ScaleBLayout = QbmmV3ScaleBLayoutNz::Type;
+#elif defined(FORMAT_SCALE) && FORMAT_SCALE == FORMAT_ND
+using QbmmV3ScaleBLayout = QbmmV3ScaleBLayoutNd::Type;
+#else
+using QbmmV3ScaleBLayout = QbmmV3ScaleBLayoutNd::Type;
+#endif
+// ScaleA uses a Z-Z GM layout: [M1, Kg, 16, 2].
+#if defined(FORMAT_SCALE_A) && FORMAT_SCALE_A == FORMAT_FRACTAL_NZ
+using QbmmV3ScaleALayout = QbmmV3ScaleALayoutNz::Type;
+#define QBMMV3_SCALE_A_NZ_FORCE_BLAZE 1
+#elif defined(FORMAT_SCALE_A) && FORMAT_SCALE_A == FORMAT_ND
+using QbmmV3ScaleALayout = QbmmV3ScaleALayoutNd::Type;
+#define QBMMV3_SCALE_A_NZ_FORCE_BLAZE 0
+#else
+using QbmmV3ScaleALayout = QbmmV3ScaleALayoutNd::Type;
+#define QBMMV3_SCALE_A_NZ_FORCE_BLAZE 0
+#endif
+#define QBMMV3_BLAZE_API (TPL_APILEVEL == TPL_API_LEVEL_BLAZE || \
+                         (QBMMV3_SCALE_A_NZ_FORCE_BLAZE && TPL_APILEVEL == TPL_API_LEVEL_HIGH))
 #endif
 
 template <int TPL_TRANS>
@@ -447,7 +487,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
                              TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
                              TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
             QUANT_BMMV3_MX_STREAMK_BLAZE_IMPL_CLASS(TeALayout, TeBLayoutNz, AscendC::Te::NDExtLayoutPtn, 0);
-        } else if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI && TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
+        } else if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI && QBMMV3_BLAZE_API) {
             QUANT_BMMV3_MX_BLAZE_IMPL_CLASS(TeALayout, TeBLayoutNz, AscendC::Te::NDExtLayoutPtn, 0);
         } else if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG &&
                              TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
@@ -456,8 +496,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
                              TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
             QUANT_BMMV3_MX_L0C_PINGPONG_IMPL_CLASS(TeALayout, TeBLayoutNz, AscendC::Te::NDExtLayoutPtn,
                                                    Blaze::Gemm::A_FULL_LOAD_MODE);
-        } else if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI &&
-                             TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
+        } else if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI && QBMMV3_BLAZE_API) {
             QUANT_BMMV3_MX_BLAZE_IMPL_CLASS(TeALayout, TeBLayoutNz, AscendC::Te::NDExtLayoutPtn,
                                             Blaze::Gemm::A_FULL_LOAD_MODE);
         }
@@ -493,7 +532,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
                              TPL_KERNELTYPE == TPL_VEC_EPILOGUE_STREAMK_WITH_MMAPI &&
                              TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
             QUANT_BMMV3_MX_STREAMK_BLAZE_IMPL_CLASS(TeALayout, TeBLayoutNd, AscendC::Te::NDExtLayoutPtn, 0);
-        } else if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI && TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
+        } else if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI && QBMMV3_BLAZE_API) {
             QUANT_BMMV3_MX_BLAZE_IMPL_CLASS(TeALayout, TeBLayoutNd, AscendC::Te::NDExtLayoutPtn, 0);
         } else if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI_MX_L0C_PINGPONG &&
                              TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
@@ -502,8 +541,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(GM_ADDR x1, GM_ADDR x
                              TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
             QUANT_BMMV3_MX_L0C_PINGPONG_IMPL_CLASS(TeALayout, TeBLayoutNd, AscendC::Te::NDExtLayoutPtn,
                                                    Blaze::Gemm::A_FULL_LOAD_MODE);
-        } else if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI &&
-                             TPL_APILEVEL == TPL_API_LEVEL_BLAZE) {
+        } else if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI && QBMMV3_BLAZE_API) {
             QUANT_BMMV3_MX_BLAZE_IMPL_CLASS(TeALayout, TeBLayoutNd, AscendC::Te::NDExtLayoutPtn,
                                             Blaze::Gemm::A_FULL_LOAD_MODE);
         }

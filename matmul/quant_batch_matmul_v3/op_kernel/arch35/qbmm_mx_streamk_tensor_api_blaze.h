@@ -20,7 +20,8 @@
 #include "blaze/gemm/block/block_mmad_qbmm_mx.h"
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout,
-          uint64_t FULL_LOAD_MODE = 0>
+          uint64_t FULL_LOAD_MODE = 0, class ScaleBLayout = Blaze::Gemm::AutoScaleBLayout,
+          class ScaleALayout = Blaze::Gemm::AutoScaleBLayout>
 __aicore__ inline void QbmmMxStreamKBasicApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR scale, GM_ADDR bias,
                                                    GM_ADDR perTokenScale, GM_ADDR cGM, GM_ADDR workspaceGm,
                                                    const void* tilingData)
@@ -34,7 +35,8 @@ __aicore__ inline void QbmmMxStreamKBasicApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
 
     using DispatchPolicy = Blaze::Gemm::MatmulWithScaleMx<FULL_LOAD_MODE, false,
-                                                          Blaze::Gemm::KernelQbmmMultiBlockStreamK>;
+                                                          Blaze::Gemm::KernelQbmmMultiBlockStreamK,
+                                                          Blaze::Gemm::L0C2UB_MODE_NONE, ScaleBLayout, ScaleALayout>;
     using EpilogueDispatchPolicy = Blaze::Gemm::MatmulMultiBlockWithStreamK<>;
     using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueMatmulStreamK<WorkspaceType, OutType,
                                                                              EpilogueDispatchPolicy>;
