@@ -25,7 +25,7 @@
 namespace optiling {
 using namespace AvgPool3DGrad;
 
-static constexpr int64_t UB_RESERVED_SIZE = 1024 + 8192; // 1KB base + 8KB zero buffer
+static constexpr int64_t UB_RESERVED_SIZE = 1024 + 8192;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t COEXISTING_QUANTITY = 2;
 static constexpr int64_t DIGIT_TWO = 2;
