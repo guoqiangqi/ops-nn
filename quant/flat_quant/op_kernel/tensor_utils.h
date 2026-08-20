@@ -18,11 +18,13 @@
 #pragma once
 #include "kernel_operator.h"
 #include "lib/matmul_intf.h"
+#include "flat_quant_tiling_key_public.h"
 
 using namespace AscendC;
 
 namespace FlatQuantNS {
 constexpr MatmulConfig MDL_CFG = GetMDLConfig(false, false, 0, false, false, false, true);
+
 constexpr uint8_t MM_BASE_MODE = 1;
 constexpr uint8_t MM_DOUBLE_MODE = 2;
 constexpr uint8_t MM_SPLIT_MODE = 3;

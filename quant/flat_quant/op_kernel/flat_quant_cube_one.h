@@ -16,6 +16,7 @@
 #define FLAT_QUANT_CUBE_ONE_H
 
 #include <cmath>
+#include "flat_quant_tiling_data.h"
 #include "tensor_utils.h"
 
 namespace FlatQuantNS {

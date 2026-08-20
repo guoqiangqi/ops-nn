@@ -1,0 +1,34 @@
+/**
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#ifndef FLAT_QUANT_TILING_DATA_H
+#define FLAT_QUANT_TILING_DATA_H
+
+#include "kernel_tiling/kernel_tiling.h"
+
+#pragma pack(push, 8)
+struct alignas(8) FlatQuantTilingData {
+    uint8_t dataType = 0;
+    uint8_t hasP2 = 1;
+    int64_t K = 0;
+    int64_t M = 0;
+    int64_t N = 0;
+    int64_t iterBatch = 0;
+    float clipRatio = 1.0f;
+    float dstTypeMax = 0.0f;
+    float invDstTypeMax = 0.0f;
+    TCubeTiling matmulTilingR;
+    TCubeTiling matmulTilingL;
+    int64_t groupNum = 0;
+    int64_t groupListType = 0;
+};
+#pragma pack(pop)
+
+#endif // FLAT_QUANT_TILING_DATA_H
