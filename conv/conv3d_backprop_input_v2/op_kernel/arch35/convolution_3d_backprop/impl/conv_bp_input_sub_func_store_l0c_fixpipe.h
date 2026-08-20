@@ -25,7 +25,7 @@ using AscendC::LocalTensor;
 
 namespace Convolution3DBackpropFunc {
 
-// 选当前输出对应的 scalar scale GM：第二路输出(y1)用 scale1Global_，第一路(y0)用 scaleGlobal_。
+// 选当前输出对应的 scalar scale GM：第二路输出(y1)用 scale1Global_，第一路(y0)用 scale0Global_。
 // scale1Global_ 仅在双输出编译(DTYPE_Y1)下存在，而 IsSecondOutput=true 的 Intf 也只在 DTYPE_Y1 下实例化，
 // 故第二路分支由 if constexpr 编译期隔离，单输出编译不会引用到不存在的成员。
 template <class Intf>
@@ -36,14 +36,14 @@ static __aicore__ inline auto& GetScaleGlobal(Intf* self)
         return self->ctx.scale1Global_;
 #else
         // 单输出编译不会实例化 IsSecondOutput=true 的 Intf，此分支不可达。
-        return self->ctx.scaleGlobal_;
+        return self->ctx.scale0Global_;
 #endif
     } else {
-        return self->ctx.scaleGlobal_;
+        return self->ctx.scale0Global_;
     }
 }
 
-// 选当前输出对应的 vector scale L1 buffer：第二路用 scale1L1Buf_，第一路用 scaleL1Buf_。
+// 选当前输出对应的 vector scale L1 buffer：第二路用 scale1L1Buf_，第一路用 scale0L1Buf_。
 template <class Intf>
 static __aicore__ inline auto& GetScaleL1Buf(Intf* self)
 {
@@ -51,10 +51,10 @@ static __aicore__ inline auto& GetScaleL1Buf(Intf* self)
 #ifdef DTYPE_Y1
         return self->ctx.scale1L1Buf_;
 #else
-        return self->ctx.scaleL1Buf_;
+        return self->ctx.scale0L1Buf_;
 #endif
     } else {
-        return self->ctx.scaleL1Buf_;
+        return self->ctx.scale0L1Buf_;
     }
 }
 

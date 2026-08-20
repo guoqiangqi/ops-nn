@@ -65,10 +65,9 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPlatformInfo() { return ge::GRA
 void Conv3DDXV2InnerProductTiling::Reset()
 {
     hasBiasFlag_ = false;
-    hasScaleFlag_ = false;
+    hasScale0Flag_ = false;
     hasScale1Flag_ = false;
     hasDualOutput_ = false;
-    quantMode1_ = static_cast<uint8_t>(QuantMode::NO_QUANT);
     OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), 1,
                              context_->GetRawTilingData()->GetCapacity()) != EOK,
                     CUBE_INNER_ERR_REPORT(opName_, "Fail to clear tiling data"), return);
@@ -95,7 +94,7 @@ void Conv3DDXV2InnerProductTiling::Reset()
     dxt.set_isBiasFullLoad(1);
     dxt.set_enableVecTrans(1);
     dxt.set_enableFullLoad(0);
-    dxt.set_quantMode(0);
+    dxt.set_quantMode0(0);
     dxt.set_quantMode1(0);
     dxt.set_batch(1);
     dxt.set_cin(1);
@@ -220,22 +219,20 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
     }
 
     auto biasShape = context_->GetOptionalInputShape(BAIS_INDEX);
-    auto scaleShape = context_->GetOptionalInputShape(SCALE_INDEX);
+    auto scale0Shape = context_->GetOptionalInputShape(SCALE0_INDEX);
     const auto scale1Shape = opType_ == optiling::OpTypeV2::kExtendConvTranspose ?
                                  context_->GetOptionalInputShape(SCALE1_INDEX) :
                                  nullptr;
     hasBiasFlag_ = biasShape != nullptr && biasShape->GetStorageShape().GetShapeSize() != 0;
-    hasScaleFlag_ = scaleShape != nullptr && scaleShape->GetStorageShape().GetShapeSize() != 0;
+    hasScale0Flag_ = scale0Shape != nullptr && scale0Shape->GetStorageShape().GetShapeSize() != 0;
     hasScale1Flag_ = scale1Shape != nullptr && scale1Shape->GetStorageShape().GetShapeSize() != 0;
-    if (hasScaleFlag_) {
-        if (scaleShape->GetStorageShape().GetDim(0) == 1) {
-            runInfo_.quantMode = static_cast<uint8_t>(QuantMode::SCALAR_QUANT);
-        } else {
-            runInfo_.quantMode = static_cast<uint8_t>(QuantMode::VECTOR_QUANT);
-        }
+    if (hasScale0Flag_) {
+        runInfo_.quantMode0 = scale0Shape->GetStorageShape().GetDim(0) == 1 ?
+                          static_cast<uint8_t>(QuantMode::SCALAR_QUANT) :
+                          static_cast<uint8_t>(QuantMode::VECTOR_QUANT);
     }
     if (hasScale1Flag_) {
-        quantMode1_ = scale1Shape->GetStorageShape().GetDim(0) == 1 ?
+        runInfo_.quantMode1 = scale1Shape->GetStorageShape().GetDim(0) == 1 ?
                           static_cast<uint8_t>(QuantMode::SCALAR_QUANT) :
                           static_cast<uint8_t>(QuantMode::VECTOR_QUANT);
     }
@@ -1028,7 +1025,7 @@ void Conv3DDXV2InnerProductTiling::TranslateTilingData(
     dxt.set_isBiasFullLoad(tunerTiling->isBiasFullLoad);
     dxt.set_enableVecTrans(tunerTiling->enableVecTrans);
     dxt.set_enableFullLoad(tunerTiling->enableFullLoad);
-    dxt.set_quantMode(tunerTiling->quantMode);
+    dxt.set_quantMode0(tunerTiling->quantMode0);
     dxt.set_cinG(tunerTiling->cinG);
     dxt.set_coutG(tunerTiling->coutG);
     dxt.set_cout1(tunerTiling->cout1);
@@ -1052,7 +1049,7 @@ void Conv3DDXV2InnerProductTiling::TranslateTilingData(
     dxt.set_singleIterateDk(tunerTiling->singleIterateDk);
     dxt.set_singleCoreBatch(tunerTiling->singleCoreBatch);
     dxt.set_singleCoreM(tunerTiling->singleCoreM);
-    dxt.set_enRelu(tunerTiling->enRelu);
+    dxt.set_enRelu0(tunerTiling->enRelu0);
     dxt.set_kSegment(tunerTiling->kSegment);
     dxt.set_kSegmentTail(tunerTiling->kSegmentTail);
     dxt.set_kValueSegment(tunerTiling->kValueSegment);
@@ -1879,10 +1876,10 @@ void Conv3DDXV2InnerProductTiling::SetRunInfoTiling(optiling::Conv3DBackpropInpu
     dxt.set_initOutputFlag(runInfo_.initOutputFlag);
     dxt.set_isBiasFullLoad(isBiasFullLoad_);
     dxt.set_singleIterateDk(singleIterateDk_);
-    dxt.set_enRelu(runInfo_.enRelu);
+    dxt.set_enRelu0(runInfo_.enRelu0);
     dxt.set_enRelu1(runInfo_.enRelu1);
-    dxt.set_quantMode(runInfo_.quantMode);
-    dxt.set_quantMode1(quantMode1_);
+    dxt.set_quantMode0(runInfo_.quantMode0);
+    dxt.set_quantMode1(runInfo_.quantMode1);
     dxt.set_offsetX(runInfo_.offsetX);
     dxt.set_fixedShiftVal(runInfo_.fixedShiftVal);
 }
@@ -2074,10 +2071,6 @@ void Conv3DDXV2InnerProductTiling::PrintTilingData()
        << " enableVecTrans: " << static_cast<uint32_t>(tiling.get_enableVecTrans())
        << " kSCoutFullLoad: " << tiling.get_kSCoutFullLoad() << " kSUseWorkSpace: " << tiling.get_kSUseWorkSpace()
        << " enableFullLoad: " << static_cast<uint32_t>(tiling.get_enableFullLoad())
-        << " quantMode: " << static_cast<uint32_t>(tiling.get_quantMode()) << " enRelu: " << tiling.get_enRelu()
-        << " dualOutput: " << static_cast<uint32_t>(tiling.get_dualOutput())
-        << " quantMode1: " << static_cast<uint32_t>(tiling.get_quantMode1())
-        << " enRelu1: " << static_cast<uint32_t>(tiling.get_enRelu1())
        << " enableSplitK: " << static_cast<uint32_t>(tiling.get_enableSplitK())
        << " useUbAccumForSplitK: " << static_cast<uint32_t>(tiling.get_useUbAccumForSplitK())
        << " kSegment: " << tiling.get_kSegment() << " kSegmentTail: " << tiling.get_kSegmentTail()
@@ -2107,13 +2100,11 @@ void Conv3DDXV2InnerProductTiling::PrintRunInfoData()
        << " dilation_w:" << runInfo_.dilation_w << " enlarge: " << runInfo_.enlarge
        << " hf32_flag: " << runInfo_.hf32_flag << " a_dtype_bytes:" << runInfo_.a_dtype_bytes
        << " b_dtype_bytes: " << runInfo_.b_dtype_bytes << " c_dtype_bytes: " << runInfo_.c_dtype_bytes
-       << " initOutputFlag: " << runInfo_.initOutputFlag << " enRelu: " << static_cast<uint32_t>(runInfo_.enRelu)
+       << " initOutputFlag: " << runInfo_.initOutputFlag << " enRelu0: " << static_cast<uint32_t>(runInfo_.enRelu0)
        << " enRelu1: " << static_cast<uint32_t>(runInfo_.enRelu1)
-       << " quantMode: " << static_cast<uint32_t>(runInfo_.quantMode)
-       << " quantMode1: " << static_cast<uint32_t>(quantMode1_)
+       << " quantMode0: " << static_cast<uint32_t>(runInfo_.quantMode0)
+       << " quantMode1: " << static_cast<uint32_t>(runInfo_.quantMode1)
        << " hasDualOutput: " << static_cast<uint32_t>(hasDualOutput_)
-       << " hasScaleFlag: " << static_cast<uint32_t>(hasScaleFlag_)
-       << " hasScale1Flag: " << static_cast<uint32_t>(hasScale1Flag_)
        << " offsetX: " << static_cast<uint32_t>(runInfo_.offsetX)
        << " fixedShiftVal: " << static_cast<uint32_t>(runInfo_.fixedShiftVal)
        << " outBackpropFormat: " << static_cast<uint32_t>(runInfo_.outBackpropFormat)
