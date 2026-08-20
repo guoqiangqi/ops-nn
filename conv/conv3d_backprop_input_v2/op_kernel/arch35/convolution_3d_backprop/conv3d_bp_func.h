@@ -594,8 +594,15 @@ static __aicore__ inline void UpdateCurHoSize(Intf* self)
     }
 
     uint64_t curMIdx = self->ctx.curMStartIdx_ + self->ctx.curMIdx_ * self->ctx.tiling_->baseM;
-    uint32_t curHiIdx = curMIdx / curWi;
-    uint32_t curWiIdx = curMIdx - curHiIdx * curWi;
+    uint32_t curHiIdx;
+    uint32_t curWiIdx;
+    if (curMIdx == 0) {
+        curHiIdx = 0;
+        curWiIdx = 0;
+    } else {
+        curHiIdx = curMIdx / curWi;
+        curWiIdx = curMIdx - curHiIdx * curWi;
+    }
     self->ctx.load3d_.mStartPt = curWiIdx;
     uint32_t hiCal = DivCeil(self->ctx.baseUseM_ + curWiIdx, curWi);
     uint32_t endHoIdx = 0;
@@ -641,7 +648,11 @@ static __aicore__ inline void UpdateKComputeStatus(Intf* self)
 template <class Intf>
 static __aicore__ inline bool CheckFreeA1ForKernelSplit(Intf* self)
 {
-    // kernel拆分HW场景，如果subpad为负数，需要重新加载A矩阵
+    // 负 W pad 时各子 kernel 的裁剪区间不同，切换后需重新加载 A1。
+    if (self->ctx.tiling_->backpropPadLeft < 0 || self->ctx.tiling_->backpropPadRight < 0) {
+        return true;
+    }
+    // 反向 pad 为 0 的情况。
     if (self->ctx.tiling_->backpropPadUp == 0) {
         for (int splitIndex = 0; splitIndex < self->ctx.tiling_->strideW * self->ctx.tiling_->strideH; splitIndex++) {
             if (self->ctx.subPadUpList_[splitIndex] < 0) {
