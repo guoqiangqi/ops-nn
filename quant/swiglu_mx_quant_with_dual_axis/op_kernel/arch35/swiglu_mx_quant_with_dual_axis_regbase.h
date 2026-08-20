@@ -1002,7 +1002,7 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
             // -1 axis: max of pair + reduce
             MicroAPI::Max(absMaxDim1, x0Abs, x1Abs, maskAll);
             MicroAPI::ReduceDataBlock<AscendC::Reg::ReduceType::MAX>(absMaxDim1, absMaxDim1,
-                                                       maskAll); // -1轴 指数位计算结束 8个int16的数
+                                                                     maskAll); // -1轴 指数位计算结束 8个int16的数
 
             // -2 axis: accumulate column-wise max
             MicroAPI::Max(absMax1Dim2, absMax1Dim2, x0Abs, maskAll); // -2轴最大值
