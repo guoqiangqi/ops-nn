@@ -14,6 +14,18 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "../mat_mul_v3/arch35/mat_mul_tiling_data.h"
 
+#ifndef __biasbuf__
+#define __biasbuf__
+#endif
+
+#ifndef POS_LOWEST
+constexpr int32_t POS_LOWEST = 0;
+#endif
+
+#ifndef POS_HIGHEST
+constexpr int32_t POS_HIGHEST = 1;
+#endif
+
 inline void InitTqbmmTilingData(void* tiling, void* const_data)
 {
     memcpy(const_data, tiling, sizeof(BatchMatMulV3TilingData));
