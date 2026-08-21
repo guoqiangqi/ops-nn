@@ -207,8 +207,7 @@ public:
 
     template <bool sync = true>
     __aicore__ inline void IterateAll(const GlobalTensor<DstT>& output0, const GlobalTensor<Dst1T>& output1,
-                                      uint8_t enAtomic = 0, bool fullLoadBiasFlag_ = false,
-                                      bool freeBiasFlag_ = false)
+                                      uint8_t enAtomic = 0, bool fullLoadBiasFlag_ = false, bool freeBiasFlag_ = false)
     {
         bool hasBias = ctx.hasBias_;
         if (unlikely(hasBias && ctx.tiling_->isBiasFullLoad)) {
@@ -236,16 +235,14 @@ public:
         }
         if ASCEND_IS_AIC_SCALAR {
             if constexpr (Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-                if (ctx.tiling_->quantMode0 ==
-                    static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+                if (ctx.tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
                     ctx.scale0L1Que_.FreeTensor(ctx.scale0L1Buf_);
                 }
             }
             using Intf1 = Convolution3DBackprop::Output1Intf<ConvBpIntf<Config_, Impl>>;
             if constexpr (Intf1::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-                if (ctx.hasSecondOutput_ && ctx.tiling_->quantMode1 ==
-                                                static_cast<uint8_t>(
-                                                    Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+                if (ctx.hasSecondOutput_ &&
+                    ctx.tiling_->quantMode1 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
                     ctx.scale1L1Que_.FreeTensor(ctx.scale1L1Buf_);
                 }
             }

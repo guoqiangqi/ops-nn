@@ -149,8 +149,8 @@ static __aicore__ inline void LoadL0c2Gm(Intf* self, const GlobalTensor<typename
 
 template <class Intf>
 static __aicore__ inline void LoadL0c2GmDual(Intf* self, const GlobalTensor<typename Intf::DstT>& output0,
-                                             const GlobalTensor<typename Intf::Dst1T>& output1,
-                                             uint8_t enAtomic = 0, bool enSequentialWrite = false)
+                                             const GlobalTensor<typename Intf::Dst1T>& output1, uint8_t enAtomic = 0,
+                                             bool enSequentialWrite = false)
 {
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
         if ASCEND_IS_AIV_SHOULD_RETURN {

@@ -51,16 +51,16 @@ const size_t TRANSPOSE_X_INDEX = 1;
 const size_t TRANSPOSE_FILTER_INDEX = 2;
 const size_t BAIS_INDEX = 3;
 const size_t SCALE0_INDEX = 4;
-const size_t SCALE1_INDEX = 5;
+const size_t SCALE1_INDEX = 5; // MDC双输出场景下的第二个output对应的Scale1 input索引
 const size_t ENABLE_HF32_INDEX = 5;
 const size_t OUTPUT_PADDING_INDEX = 5;
 const size_t OFFSET_X_INDEX = 6;
 const size_t TRANSPOSE_ENABLE_HF32_INDEX = 7;
 const size_t K_FUSION_MODE_CONV3D_TRANSPOSE_IDX = 7;
 const size_t K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX = 8;
-const size_t DUAL_OUTPUT_EXTEND_CONV_TRANSPOSE_INDEX = 9;
-// ExtendConvTranspose registers fixed_shift_value as the first private attr after dual_output.
-const size_t FIXED_SHIFT_VAL_INDEX = 10;
+
+const size_t FIXED_SHIFT_VAL_INDEX = 10;                   // MDC定点数量化fixedShiftVal Attr索引
+const size_t DUAL_OUTPUT_EXTEND_CONV_TRANSPOSE_INDEX = 11; // MDC双输出场景标识符 Attr索引
 
 struct DtypeFlags {
     bool hif8flag = false;
@@ -169,10 +169,8 @@ protected:
     void PrintOpAttrs(const std::string& opName, optiling::Conv3DBackpropInputArch35TilingData& tiling);
     uint32_t GetVectorScaleCount() const
     {
-        const uint32_t scale0Count =
-            runInfo_.quantMode0 == static_cast<uint8_t>(QuantMode::VECTOR_QUANT) ? 1U : 0U;
-        const uint32_t scale1Count =
-            runInfo_.quantMode1 == static_cast<uint8_t>(QuantMode::VECTOR_QUANT) ? 1U : 0U;
+        const uint32_t scale0Count = runInfo_.quantMode0 == static_cast<uint8_t>(QuantMode::VECTOR_QUANT) ? 1U : 0U;
+        const uint32_t scale1Count = runInfo_.quantMode1 == static_cast<uint8_t>(QuantMode::VECTOR_QUANT) ? 1U : 0U;
         return scale0Count + scale1Count;
     }
 
@@ -180,8 +178,6 @@ protected:
     bool b1DbFlag_ = false;
     bool c0DbFlag_ = false;
     bool hasBiasFlag_ = false;
-    bool hasScale0Flag_ = false;
-    bool hasScale1Flag_ = false;
     bool hasDualOutput_ = false;
     uint8_t loadB2Condition_ = 0;
     uint8_t loadB1Condition_ = 0;

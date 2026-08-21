@@ -24,8 +24,8 @@ DECLARE_CHECK_IMPL(FreeB1Tensor);
 DECLARE_CHECK_SYNC_IMPL(IterateAllForKernelSplit);
 namespace Convolution3DBackpropFunc {
 template <class Intf>
-__aicore__ inline void Rearrange2Gm(Intf* self, const GlobalTensor<typename Intf::DstT>& output,
-                                    uint8_t enAtomic, bool enSequentialWrite);
+__aicore__ inline void Rearrange2Gm(Intf* self, const GlobalTensor<typename Intf::DstT>& output, uint8_t enAtomic,
+                                    bool enSequentialWrite);
 
 template <class Intf>
 static __aicore__ inline void RecalcStepForKernelSplit(Intf* self)
