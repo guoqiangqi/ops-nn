@@ -237,7 +237,7 @@ private:
     __aicore__ inline void ProcessFusedPairFp32()
     {
         FusedInitBuffer(C128_FUSED_INPUT_BUFFER);
-        for (uint32_t groupIdx = 0; groupIdx < tilingData_->aLoopTimes; groupIdx += 2) {
+        for (uint32_t groupIdx = 0; groupIdx < tilingData_->aLoopTimes; groupIdx += TWO) {
             int64_t baseOffset0 = groupIdx * tilingData_->aFactor;
             int64_t baseOffset1 = baseOffset0 + tilingData_->aFactor;
             // 每个tile按是否为最后一个A-tile取aLength,支持部分尾块(fp32 C∈65~127、fp16 C∈129~255)
