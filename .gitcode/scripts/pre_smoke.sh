@@ -15,7 +15,7 @@ export ASCEND_GLOBAL_LOG_LEVEL=2
 export ASCEND_SLOG_PRINT_TO_STDOUT=0
 source /usr/local/Ascend/cann/set_env.sh
 
-# set -euo pipefail
+
 
 log() {
   local dt
