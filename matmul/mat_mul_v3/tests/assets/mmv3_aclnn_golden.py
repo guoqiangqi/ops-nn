@@ -138,7 +138,7 @@ class AclnnAddmmTestSpec:
         out_dtype = _out_dtype(out, self)
 
         bmm = _kernel_bmm(
-            mat1_np, mat2_np, cubeMathType=cubeMathType, out_dtype=out_dtype, **kwargs
+            mat1_np, mat2_np, cubeMathType=cubeMathType, out_dtype=None, **kwargs
         )
 
         self_f = (
