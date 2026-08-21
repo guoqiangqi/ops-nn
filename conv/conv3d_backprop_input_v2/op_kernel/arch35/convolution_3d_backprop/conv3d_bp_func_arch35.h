@@ -498,50 +498,49 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         }
         InitScaleTque(self, curOffset);
     }
-}
 
-if ASCEND_IS_AIC_SCALAR {
-    self->ctx.a1PingPongFlag_ = true;
-    self->ctx.b1PingPongFlag_ = true;
-    if (a1DoubleBuf) {
-        SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PING);
-        SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PONG);
-    } else {
-        SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PING);
-    }
-    if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
-        if (b1DoubleBuf) {
-            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PING);
-            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PONG);
+    if ASCEND_IS_AIC_SCALAR {
+        self->ctx.a1PingPongFlag_ = true;
+        self->ctx.b1PingPongFlag_ = true;
+        if (a1DoubleBuf) {
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PING);
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PONG);
         } else {
-            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PING);
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PING);
+        }
+        if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
+            if (b1DoubleBuf) {
+                SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PING);
+                SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PONG);
+            } else {
+                SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PING);
+            }
+        }
+
+        if (self->ctx.tiling_->cl0Pbuffer > 1) {
+            uint32_t l0cSize = TOTAL_L0C_SIZE >> 1;
+            self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, l0cSize);
+            self->ctx.pipe_.InitBuffer(self->ctx.l0cPong_, l0cSize);
+        } else {
+            self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, TOTAL_L0C_SIZE);
+        }
+        self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
+        self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
+
+        SetFlag<HardEvent::FIX_M>(EVENT_ID_L0C_PING);
+        if (self->ctx.tiling_->cl0Pbuffer > 1) {
+            SetFlag<HardEvent::FIX_M>(EVENT_ID_L0C_PONG);
+        }
+        if (unlikely(hasBias)) {
+            SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
+        }
+        if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
+            self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            SetFlag<HardEvent::FIX_MTE2>(EVENT_ID_SCALE_L1);
         }
     }
 
-    if (self->ctx.tiling_->cl0Pbuffer > 1) {
-        uint32_t l0cSize = TOTAL_L0C_SIZE >> 1;
-        self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, l0cSize);
-        self->ctx.pipe_.InitBuffer(self->ctx.l0cPong_, l0cSize);
-    } else {
-        self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, TOTAL_L0C_SIZE);
-    }
-    self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
-    self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
-
-    SetFlag<HardEvent::FIX_M>(EVENT_ID_L0C_PING);
-    if (self->ctx.tiling_->cl0Pbuffer > 1) {
-        SetFlag<HardEvent::FIX_M>(EVENT_ID_L0C_PONG);
-    }
-    if (unlikely(hasBias)) {
-        SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
-    }
-    if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
-        self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-        SetFlag<HardEvent::FIX_MTE2>(EVENT_ID_SCALE_L1);
-    }
-}
-
-InitUbByteSize(self);
+    InitUbByteSize(self);
 }
 
 template <class Intf>
