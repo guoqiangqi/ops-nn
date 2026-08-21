@@ -14,14 +14,44 @@
  * vendored L0C2L1 / L0C2GM_NZ2ND only carry the scalar-quant (deqScalar) form.
  * They are written next to their scalar twins so the two stay comparable.
  *
- * It is vendored rather than re-derived because L12L0A_IMG2COL's A5/C310 branch
- * encodes three register writes (SetFmatrix, SetLoadDataPaddingValue,
- * SetLoadDataRepeat) that LoadData does not perform and whose absence is
- * silent: without them load3d returns data unrelated to its source. That was
+ * Every wrapper here is written for MC62 / 5102 alone -- the vendored header's
+ * a2/V220, A5/C310 and MX branches are gone, and the #error below refuses any
+ * other __NPU_ARCH__ rather than letting those branches vanish silently.
+ *
+ * It is vendored rather than re-derived because L12L0A_IMG2COL encodes three
+ * register writes (SetFmatrix, SetLoadDataPaddingValue, SetLoadDataRepeat) that
+ * LoadData does not perform and whose absence is silent: without them load3d
+ * returns data unrelated to its source. That was
  * found by board probe, not by reading the API docs -- see the comment at the
  * function. Re-transcribing it by hand is exactly the kind of change that
  * looks correct and produces garbage.
  */
+
+// ---------------------------------------------------------------------------
+// Target: MC62 / 5102, and nothing else
+// ---------------------------------------------------------------------------
+// This operator is int8 in / int32 accumulate, and 5102 is the only cube in this
+// tree that can do it: dav-510r2's mad() has an int32 L0C destination and no
+// float one, while dav-c310-cube (ascend950) is the exact mirror. There is no
+// second target to gate for, so every wrapper below is written against
+// dav-510r2 only and the non-5102 branches this header used to carry are gone.
+//
+// The gate is on __NPU_ARCH__ rather than on the device macros __DAV_*, because
+// __NPU_ARCH__ is the only one that survives BOTH compiles:
+//   * on device, dav-510r2 predefines __NPU_ARCH__ 5102 (plus __DAV_CUBE__ /
+//     __DAV_VEC__ -- but neither __DAV_C220_CUBE__ nor __DAV_C310__);
+//   * in the CPU simulation (ASCENDC_CPU_DEBUG) none of the __DAV_* macros are
+//     defined at all, only __CCE_AICORE__ and __NPU_ARCH__.
+// It is also what AscendC dispatches on: kernel_operator_*_intf_impl.h route
+// 5102 -> impl/basic_api/dav_m510/... and gate the whole "arch35" API surface
+// used below (LoadData2DParamsV2, LoadData3DParamsV2, FixpipeParamsArch3510,
+// the L1->BT DataCopy, the templated CrossCore*Flag) on it. Compiling this
+// header for any other part would silently drop those branches and leave empty
+// functions behind -- which is exactly the failure this #error exists to
+// prevent, so it is an error and not a warning.
+#if !defined(__NPU_ARCH__) || (__NPU_ARCH__ != 5102)
+#error "fused_conv2d is MC62-only: this header requires __NPU_ARCH__ == 5102 (device arch dav-510r2). Build with --soc=mc62."
+#endif
 
 #include "kernel_operator.h"
 #include <type_traits>
@@ -29,88 +59,18 @@
 
 using namespace AscendC;
 
-// ---------------------------------------------------------------------------
-// Target selection
-// ---------------------------------------------------------------------------
-// These wrappers were originally gated on the *device* macros __DAV_C220_CUBE__
-// and __DAV_C310__. That is wrong for two targets:
-//
-//   * MC62 (__NPU_ARCH__ == 5102, device arch dav-510r2) defines NEITHER, so
-//     every '#elif __DAV_C310__' branch vanished and the wrapper compiled to an
-//     empty function -- silently, with no diagnostic.
-//   * In the CPU simulation (ASCENDC_CPU_DEBUG) none of the __DAV_* macros are
-//     defined at all; only __CCE_AICORE__ and __NPU_ARCH__ are.
-//
-// AscendC itself dispatches on __NPU_ARCH__ -- see kernel_operator_*_intf_impl.h,
-// which route 3510 -> impl/basic_api/dav_3510/... and 5102 -> dav_m510/... and
-// which gate the whole "arch35" API surface (LoadData2DParamsV2,
-// LoadData3DParamsV2, FixpipeParamsArch3510, the L1->BT DataCopy, the templated
-// CrossCore*Flag) with '(__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)'.
-// Mirror that here so the gating means the same thing on device and in the
-// simulator.
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-#define FC_ARCH_3510 1
-#else
-#define FC_ARCH_3510 0
-#endif
-
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-#define FC_ARCH_5102 1
-#else
-#define FC_ARCH_5102 0
-#endif
-
-// The two arch35 cubes share the entire data-movement API used here.
-#define FC_ARCH_35X (FC_ARCH_3510 || FC_ARCH_5102)
-
-// The a2 kernel .cpp is compiled once per core type; on the vector (AIV) compile
-// __DAV_C220_CUBE__ is undefined and the cube-only wrappers must degrade to
-// empty no-ops rather than fail to build. This macro identifies exactly that
-// case so the catch-all '#else' below can stay a hard error for everything else.
-#if !defined(__DAV_C220_CUBE__) && (defined(__DAV_C220__) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 2201)))
-#define FC_ARCH_C220_NOCUBE 1
-#else
-#define FC_ARCH_C220_NOCUBE 0
-#endif
-
 #define PIPE_FIX (pipe_t)10
 
 #define ALLCUBE_READY(iiii, append_to_pipe) CrossCoreSetFlag<0x0, append_to_pipe>(iiii)
 #define ALLVEC_READY(iiii, append_to_pipe) CrossCoreSetFlag<0x0, append_to_pipe>(iiii)
 #define INTRACORE_ALLVEC_READY(iiii, append_to_pipe) CrossCoreSetFlag<0x1, append_to_pipe>(iiii)
 
-// A5/C310: cube (AIC) and the two vec sub-blocks (AIV0, AIV1) share one block, so the
-// cube<->vec point-to-point handoff uses the cheap hardware intra-block sync (sync mode
-// 0x4 -> set_intra_block / wait_intra_block, emitting the SET_INTRA_BLOCK / WAIT_INTRA_BLOCK
-// ISA ops) instead of the FFTS cross-core path (mode 0x2 -> ffts_cross_core_sync /
-// wait_flag_dev, emitting SET_CROSS_CORE / WAIT_FLAG_DEV). AscendC NotifyEventImpl /
-// WaitEventImpl dispatch on the mode: modeId==4 -> intra_block, else -> FFTS
-// (dav_c310/kernel_operator_sync_impl.h). The all-core barriers (ALLCUBE / ALLVEC /
-// INTRACORE) stay on FFTS below: they are genuinely cross-block.
-//
-// Mode 4 is per-sub-block (API doc atlasascendc_api_07_0273): an AIV1-issued flagId N is
-// seen by AIC as flagId N+16, while AIV0's flagId N stays N. So the CUBE side must
-// signal/await BOTH sub-blocks -- the "double-send" here and the "double-wait" in WAIT_VEC,
-// on flagId N and N+16 -- while each AIV side issues a single flagId N (the hardware adds
-// the +16 stride for AIV1). Without the double-send only one vec sub-block is released and
-// the other deadlocks. Constraint: user flag_id must be <= 10 so that N+16 (16..26) stays
-// clear of the AscendC reserved flags (11..15) and their AIV1 mirror (27..31).
-//
-// On MC62 (5102) the mode-4 story does not carry over: the part runs
+// There is no cube<->vec point-to-point sync on MC62: the part runs
 // MIX_AIC_1_1, i.e. cube and vector are the *same* core (the CPU model spawns
-// CORE_0..CORE_n, not AIC_n + AIV_2n), so there is no cube<->vec sub-block pair
-// to hand a flag between -- the equivalent ordering is a PipeBarrier. Rather
-// than pick a plausible-looking flag mode that has never been validated on the
-// part, using either of these on 5102 is a compile error. This operator is
-// cube-only and never issues them.
-#if FC_ARCH_3510
-#define CUBE_READY(iiii, append_to_pipe) \
-    do { \
-        CrossCoreSetFlag<0x4, append_to_pipe>(iiii); \
-        CrossCoreSetFlag<0x4, append_to_pipe>((iiii) + 16); \
-    } while (0)
-#define VEC_READY(iiii, append_to_pipe) CrossCoreSetFlag<0x4, append_to_pipe>(iiii)
-#elif FC_ARCH_5102
+// CORE_0..CORE_n, not AIC_n + AIV_2n), so there is no pair to hand a flag
+// between -- the equivalent ordering is a PipeBarrier. Rather than pick a
+// plausible-looking flag mode that has never been validated on the part, these
+// four are a compile error. This operator is cube-only and never issues them.
 #define CUBE_READY(iiii, append_to_pipe) \
     static_assert(false, "CUBE_READY: cube<->vec point-to-point sync does not exist on MC62 " \
                          "(__NPU_ARCH__ == 5102): the part is MIX_AIC_1_1, cube and vector are one " \
@@ -119,52 +79,25 @@ using namespace AscendC;
     static_assert(false, "VEC_READY: cube<->vec point-to-point sync does not exist on MC62 " \
                          "(__NPU_ARCH__ == 5102): the part is MIX_AIC_1_1, cube and vector are one " \
                          "core. Use PipeBarrier instead.")
-#else
-#define CUBE_READY(iiii, append_to_pipe) CrossCoreSetFlag<0x2, append_to_pipe>(iiii)
-#define VEC_READY(iiii, append_to_pipe) CrossCoreSetFlag<0x2, append_to_pipe>(iiii)
-#endif
 
-// The all-core barriers are genuinely cross-block on both arch35 parts and use
-// the same templated CrossCoreWaitFlag<mode, pipe> form; the untemplated
-// CrossCoreWaitFlag(id) below is the a2/V220 legacy spelling.
-#if FC_ARCH_35X
+// The all-core barriers ARE genuinely cross-block on 5102 and keep the
+// templated CrossCoreWaitFlag<mode, pipe> form.
 #define ALLCUBE_WAIT(iiii, append_to_pipe) CrossCoreWaitFlag<0x0, append_to_pipe>(iiii)
 #define ALLVEC_WAIT(iiii, append_to_pipe) CrossCoreWaitFlag<0x0, append_to_pipe>(iiii)
 #define INTRACORE_ALLVEC_WAIT(iiii, append_to_pipe) CrossCoreWaitFlag<0x1, append_to_pipe>(iiii)
-#else
-#define ALLCUBE_WAIT(iiii, append_to_pipe) CrossCoreWaitFlag(iiii)
-#define ALLVEC_WAIT(iiii, append_to_pipe) CrossCoreWaitFlag(iiii)
-#define INTRACORE_ALLVEC_WAIT(iiii, append_to_pipe) CrossCoreWaitFlag(iiii)
-#endif
 
-#if FC_ARCH_3510
-#define WAIT_CUBE(iiii, append_to_pipe) CrossCoreWaitFlag<0x4, append_to_pipe>(iiii)
-// Cube-side double-wait: await both vec sub-blocks (AIV0 on flagId N, AIV1 on N+16).
-// See the CUBE_READY note above for the mode-4 per-sub-block mapping.
-#define WAIT_VEC(iiii, append_to_pipe) \
-    do { \
-        CrossCoreWaitFlag<0x4, append_to_pipe>(iiii); \
-        CrossCoreWaitFlag<0x4, append_to_pipe>((iiii) + 16); \
-    } while (0)
-#elif FC_ARCH_5102
 #define WAIT_CUBE(iiii, append_to_pipe) \
     static_assert(false, "WAIT_CUBE: see CUBE_READY -- no cube<->vec point-to-point sync on MC62 " \
                          "(__NPU_ARCH__ == 5102).")
 #define WAIT_VEC(iiii, append_to_pipe) \
     static_assert(false, "WAIT_VEC: see CUBE_READY -- no cube<->vec point-to-point sync on MC62 " \
                          "(__NPU_ARCH__ == 5102).")
-#else
-#define WAIT_CUBE(iiii, append_to_pipe) CrossCoreWaitFlag(iiii)
-#define WAIT_VEC(iiii, append_to_pipe) CrossCoreWaitFlag(iiii)
-#endif
 
 constexpr uint64_t VECTORFULLMASK[2] = {(uint64_t)-1, (uint64_t)-1};
-// FixpipeConfig grows an isToUB field on both arch35 parts (kernel_struct_fixpipe.h
-// gates it with '__NPU_ARCH__ == 3510 || __NPU_ARCH__ == 5102'), so the two-argument
-// form is available on 5102 as well; 5102 adds a third, defaulted, enableFixVal.
-#if FC_ARCH_35X
+// FixpipeConfig carries an isToUB field on 5102 (kernel_struct_fixpipe.h gates it
+// on __NPU_ARCH__), so the two-argument form is available; 5102 adds a third,
+// defaulted, enableFixVal.
 constexpr FixpipeConfig CFG_ROW_MAJOR_UB = {CO2Layout::ROW_MAJOR, true};
-#endif
 
 __aicore__ constexpr HardEvent GetHardEventByPipe(pipe_t src, pipe_t dst){
     if (src==PIPE_MTE2){
@@ -654,10 +587,9 @@ __aicore__ inline void GM2L1_ND2NZ(LocalTensor<T> dst, GlobalTensor<T> src, int 
     DataCopy(dst, src, param);
 }
 
-#if FC_ARCH_35X
 // DN2NZ: GM holds the matrix transposed (GM[n, m] -> dst NZ[m, n]); W is the GM row stride (>= h).
-// Dn2NzParams is an arch35 DataCopy shape, available on 3510 and 5102 alike
-// (kernel_operator_data_copy_intf_impl.h gates it with 3510 || 5102).
+// Dn2NzParams is an arch35 DataCopy shape; kernel_operator_data_copy_intf_impl.h
+// gates it on __NPU_ARCH__ and 5102 is in.
 template<typename T>
 __aicore__ inline void GM2L1_DN2NZ(LocalTensor<T> dst, GlobalTensor<T> src, int h, int w, int W, int Hdst){
     Dn2NzParams param;
@@ -672,46 +604,6 @@ __aicore__ inline void GM2L1_DN2NZ(LocalTensor<T> dst, GlobalTensor<T> src, int 
     DataCopy(dst, src, param);
 }
 
-#endif
-
-// Dense MX scale: GM stores logical e8m0 scale [rows, k_groups] row-major. Reinterpret
-// adjacent e8m0 pairs as half, then use Dn2Nz to materialize the compact physical stream
-// consumed by l1_to_l0_mx: [ceil(rows / 16), ceil(k_groups / 2), 16, 2 bytes].
-//
-// 3510 only. The Dn2Nz move itself would work on 5102, but the scale stream has no
-// consumer there: MmadMx / mad_mx do not exist on 5102 (see MMAD_MX below), so the
-// whole MX path stops at the matmul.
-template<typename T>
-__aicore__ inline void GM2L1_MX_SCALE_DN2NZ(
-    LocalTensor<T> dst,
-    GlobalTensor<T> src,
-    int rows,
-    int kGroups,
-    int srcKGroups)
-{
-#if FC_ARCH_3510
-    static_assert(sizeof(T) == 1 && std::is_integral<T>::value,
-                  "GM2L1_MX_SCALE_DN2NZ expects uint8_t-like dst/src");
-    LocalTensor<half> dstHalf = dst.template ReinterpretCast<half>();
-    GlobalTensor<half> srcHalf = src.template ReinterpretCast<half>();
-    int dstHalfCols = CeilDiv(kGroups, 2);
-    int srcHalfCols = CeilDiv(srcKGroups, 2);
-    Dn2NzParams param;
-    param.dnNum = 1;
-    param.nValue = dstHalfCols;
-    param.dValue = rows;
-    param.srcDnMatrixStride = 0;
-    param.srcDValue = srcHalfCols;
-    param.dstNzC0Stride = dstHalfCols;
-    param.dstNzNStride = 1;
-    param.dstNzMatrixStride = 0;
-    DataCopy(dstHalf, srcHalf, param);
-#else
-    static_assert(sizeof(T) == 0,
-        "GM2L1_MX_SCALE_DN2NZ is only supported on a5/Atlas 350 (__NPU_ARCH__ == 3510): "
-        "MC62 (5102) has no MX matmul to consume the scale stream");
-#endif
-}
 
 // NOTE: This only support float
 __aicore__ inline void GM2L1_ND2ZZ(LocalTensor<float> dst, GlobalTensor<float> src, int h, int w, int W, int Hdst){
@@ -804,16 +696,9 @@ __aicore__ inline void TRANSDATA5HD(LocalTensor<T> dst, LocalTensor<T> src,
 
 template<typename T>
 __aicore__ inline void LOADL0(LocalTensor<T> dst, LocalTensor<T> src, int m, int n){
-#ifdef __DAV_C220_CUBE__
-    int C0 = 32 / sizeof(T);
-    LoadData2DParams param;
-    param.repeatTimes = Align16B(m)*((n+C0-1)/C0*C0)*sizeof(T)/32/16;
-    param.srcStride = 1;
-    LoadData(dst, src, param);
-#elif FC_ARCH_35X
-    // Both arch35 cubes need the V2 param form: the v1 LoadData2DParams path is
-    // dead on 5102 (dav_m510/kernel_operator_mm_impl.h:27 LoadData2DL12L0ACal is
-    // a bare ASSERT(false)), and the V2 form is what 3510 uses too.
+    // The V2 param form is mandatory: the v1 LoadData2DParams path is dead on
+    // 5102 -- dav_m510/kernel_operator_mm_impl.h:27 LoadData2DL12L0ACal is a bare
+    // ASSERT(false).
     int C0 = 32 / sizeof(T);
     LoadData2DParamsV2 param;
     param.mStep = 1;
@@ -821,116 +706,10 @@ __aicore__ inline void LOADL0(LocalTensor<T> dst, LocalTensor<T> src, int m, int
     param.srcStride = 1;
     param.dstStride = 1;
     LoadData(dst, src, param);
-#else
-    static_assert(sizeof(T) == 0,
-        "LOADL0: unsupported target -- expected __DAV_C220_CUBE__, or __NPU_ARCH__ 3510 / 5102");
-#endif
 }
-
-template<typename TDst, typename TSrc, typename TMx>
-__aicore__ inline void LOADL0_MX(
-    LocalTensor<TDst> dst,
-    LocalTensor<TSrc> src,
-    LocalTensor<TMx> srcMx,
-    int mStep,
-    int kStep,
-    int srcStride,
-    int dstStride,
-    bool ifTranspose,
-    int mxXStep,
-    int mxYStep,
-    int mxSrcStride,
-    int mxDstStride)
-{
-#if FC_ARCH_3510
-    LoadData2DParamsV2 param;
-    param.mStep = mStep;
-    param.kStep = kStep;
-    param.srcStride = srcStride;
-    param.dstStride = dstStride;
-    param.ifTranspose = ifTranspose;
-
-    LoadData2DMxParams mxParam;
-    mxParam.xStartPosition = 0;
-    mxParam.yStartPosition = 0;
-    mxParam.xStep = mxXStep;
-    mxParam.yStep = mxYStep;
-    mxParam.srcStride = mxSrcStride;
-    mxParam.dstStride = mxDstStride;
-
-    auto srcMxE8m0 = srcMx.template ReinterpretCast<fp8_e8m0_t>();
-    LoadData(dst, src, srcMxE8m0, param, mxParam);
-#else
-    static_assert(sizeof(TDst) == 0,
-        "LOADL0_MX is only supported on a5/Atlas 350 (__NPU_ARCH__ == 3510). The MX load itself "
-        "compiles on MC62 (5102) but there is no MX matmul there to consume it (see MMAD_MX)");
-#endif
-}
-
-template<typename TDst, typename TSrc, typename TMx>
-__aicore__ inline void L0NZ2NZ_MX(
-    LocalTensor<TDst> dst,
-    LocalTensor<TSrc> src,
-    LocalTensor<TMx> srcMx,
-    int mdst,
-    int ndst,
-    int msrc,
-    int nsrc)
-{
-#if FC_ARCH_3510
-    int C0 = 32 / sizeof(TSrc);
-    int mStep = CeilDiv(mdst, 16);
-    int kStep = CeilDiv(ndst, C0);
-    int dataSrcStride = CeilDiv(msrc, 16);
-    int dataDstStride = CeilDiv(mdst, 16);
-    int mxKStep = CeilDiv(ndst, C0 * 2);
-    int mxSrcStride = CeilDiv(nsrc, C0 * 2);
-    LOADL0_MX(
-        dst, src, srcMx,
-        mStep, kStep, dataSrcStride, dataDstStride,
-        false,
-        mStep, mxKStep, mxSrcStride, mxKStep);
-#else
-    static_assert(sizeof(TDst) == 0,
-        "L0NZ2NZ_MX is only supported on a5/Atlas 350 (__NPU_ARCH__ == 3510); MC62 (5102) has no MX matmul");
-#endif
-}
-
-template<typename TDst, typename TSrc, typename TMx>
-__aicore__ inline void L0NZ2ZN_MX(
-    LocalTensor<TDst> dst,
-    LocalTensor<TSrc> src,
-    LocalTensor<TMx> srcMx,
-    int mdst,
-    int ndst,
-    int msrc,
-    int nsrc)
-{
-#if FC_ARCH_3510
-    int C0 = 32 / sizeof(TSrc);
-    int mStep = CeilDiv(mdst, 16);
-    int kStep = CeilDiv(ndst, C0);
-    int dataSrcStride = CeilDiv(msrc, 16);
-    int dataDstStride = CeilDiv(ndst, 16);
-    int mxXStep = CeilDiv(ndst, 16);
-    int mxKStep = CeilDiv(mdst, C0 * 2);
-    int mxSrcStride = CeilDiv(msrc, C0 * 2);
-
-    LOADL0_MX(
-        dst, src, srcMx,
-        mStep, kStep, dataSrcStride, dataDstStride,
-        true,
-        mxXStep, mxKStep, mxSrcStride, mxKStep);
-#else
-    static_assert(sizeof(TDst) == 0,
-        "L0NZ2ZN_MX is only supported on a5/Atlas 350 (__NPU_ARCH__ == 3510); MC62 (5102) has no MX matmul");
-#endif
-}
-
 
 // load3d img2col window: L1 NC1HWC0 fmap -> L0A native hardware layout.
-// a2/b* is validated as ZZ; a5pr/950PR is board validated.
-// Args follow the documented Img2colView semantics in doc/conv2d.md: k/m
+// Board validated. Args follow the documented Img2colView semantics in doc/conv2d.md: k/m
 // start+extent on the virtual [M, K]; padValue fixed 0.
 template <typename T>
 __aicore__ inline void L12L0A_IMG2COL(LocalTensor<T> dst, LocalTensor<T> src,
@@ -938,23 +717,6 @@ __aicore__ inline void L12L0A_IMG2COL(LocalTensor<T> dst, LocalTensor<T> src,
     int padL, int padR, int padT, int padB,
     int strideH, int strideW, int dilationH, int dilationW,
     int k0, int m0, int kExt, int mExt){
-#if defined(__DAV_C220_CUBE__)
-    // a2/V220: load3d natively materializes the full [mExt, kExt] window in one call.
-    LoadData3DParamsV2<T> p;
-    p.padList[0] = (uint8_t)padL; p.padList[1] = (uint8_t)padR;
-    p.padList[2] = (uint8_t)padT; p.padList[3] = (uint8_t)padB;
-    p.l1H = (uint16_t)h; p.l1W = (uint16_t)w;
-    p.channelSize = (uint16_t)c;
-    p.kExtension = (uint16_t)kExt; p.mExtension = (uint16_t)mExt;
-    p.kStartPt = (uint16_t)k0; p.mStartPt = (uint16_t)m0;
-    p.strideW = (uint8_t)strideW; p.strideH = (uint8_t)strideH;
-    p.filterW = (uint8_t)kw; p.filterH = (uint8_t)kh;
-    p.dilationFilterW = (uint8_t)dilationW; p.dilationFilterH = (uint8_t)dilationH;
-    p.enTranspose = false; p.enSmallK = false;
-    p.padValue = (T)0;
-    p.filterSizeW = false; p.filterSizeH = false; p.fMatrixCtrl = false;
-    LoadData(dst, src, p);
-#elif FC_ARCH_35X
     // A5/C310 needs three registers programmed that LoadData does not touch, and
     // getting any of them wrong is silent. Reading the CANN implementation for
     // this arch (dav_c310/kernel_operator_mm_impl.h::LoadData3DV2L12L0ACal) makes
@@ -1031,67 +793,13 @@ __aicore__ inline void L12L0A_IMG2COL(LocalTensor<T> dst, LocalTensor<T> src,
         p.kStartPt = (uint16_t)(k0 + i * C0);
         LoadData(dst[i * dstKFracStride], src, p);
     }
-#else
-    // No #else here used to mean an unknown target compiled this to an empty
-    // function that loaded nothing, with no diagnostic at all.
-    static_assert(sizeof(T) == 0,
-        "L12L0A_IMG2COL: unsupported target -- expected __DAV_C220_CUBE__, or "
-        "__NPU_ARCH__ 3510 / 5102");
-#endif
-}
-
-
-template <typename T>
-__aicore__ inline void L0NZ2ZZ(LocalTensor<T> dst, LocalTensor<T> src, int mdst, int ndst, int msrc, int nsrc){
-#ifdef __DAV_C220_CUBE__
-    LoadData2DParams param;
-    int C0 = 32 / sizeof(T);
-    param.repeatTimes = (ndst+C0-1)/(C0);
-    param.srcStride = (msrc+15)/16;
-
-    for (int i=0; i<(mdst+15)/16; ++i){
-        LoadData(dst[16*i*((ndst+C0-1)/C0*C0)], src[i*16*C0], param);
-    }
-#else
-    // Never implemented for arch35. The old '#elif __DAV_C310__' with an empty
-    // body made this a silent no-op on A5; unused by fused_conv2d, so leave it
-    // unimplemented but make calling it a hard error rather than a lie.
-    static_assert(sizeof(T) == 0,
-        "L0NZ2ZZ: not implemented for arch35 (__NPU_ARCH__ 3510 / 5102)");
-#endif
 }
 
 
 template<typename T> 
 __aicore__ inline void L0NZ2ZN(LocalTensor<T> dst, LocalTensor<T> src, int mdst, int ndst, int msrc, int nsrc){
-#ifdef __DAV_C220_CUBE__
-    if constexpr(std::is_same<T, int8_t>::value){
-        LoadData2dTransposeParams loadDataParams;
-        loadDataParams.startIndex = 0;
-        loadDataParams.repeatTimes = (ndst + 31) / 32;
-        loadDataParams.srcStride = (msrc + 31) / 32;
-        loadDataParams.dstGap = 1;
-        loadDataParams.dstFracGap = 0;
-        for (int i=0; i<(mdst+31)/32; ++i){
-            LoadDataWithTranspose(dst[i*32*Align32B(ndst)], src[i*32*32], loadDataParams);
-        }
-    }else{
-        LoadData2DParams param;
-        param.repeatTimes = (ndst+32/sizeof(T)-1)/(32/sizeof(T));
-        param.srcStride = (msrc+15)/16;
-        param.ifTranspose = true;
-
-        int C0 = 32 / sizeof(T);
-
-        for (int i=0; i<(mdst+15)/16; ++i){
-            LoadData(dst[16*i*((ndst+C0-1)/C0*C0)], src[i*16*C0], param);
-        }
-    }
-    
-#elif FC_ARCH_35X
-    // Same body on both arch35 cubes: LoadData2DParamsV2 with ifTranspose is
-    // handled by dav_m510/kernel_operator_mm_impl.h:148 LoadData2DL12L0ACal
-    // exactly as by the 3510 one.
+    // LoadData2DParamsV2 with ifTranspose, handled by
+    // dav_m510/kernel_operator_mm_impl.h:148 LoadData2DL12L0ACal.
     int C0 = 32 / sizeof(T);
     LoadData2DParamsV2 param;
     param.mStep = (mdst+15)/16;
@@ -1100,168 +808,24 @@ __aicore__ inline void L0NZ2ZN(LocalTensor<T> dst, LocalTensor<T> src, int mdst,
     param.dstStride = (ndst+15)/16;
     param.ifTranspose = true;
     LoadData(dst, src, param);
-#else
-    static_assert(sizeof(T) == 0,
-        "L0NZ2ZN: unsupported target -- expected __DAV_C220_CUBE__, or __NPU_ARCH__ 3510 / 5102");
-#endif
 }
 
 template<typename T> 
 __aicore__ inline void L0NZ2NZ(LocalTensor<T> dst, LocalTensor<T> src, int mdst, int ndst, int msrc, int nsrc){
-#ifdef __DAV_C220_CUBE__
-    if (mdst==msrc){
-        LOADL0(dst, src, mdst, ndst);
-    }else{
-        LoadData2DParams param;
-        param.repeatTimes = (mdst+15)/16;
-        param.srcStride = 1;
-        int C0 = 32 / sizeof(T);
-        for (int i=0; i<(ndst+C0-1)/C0; ++i){
-            LoadData(dst[C0*i*((mdst+15)/16*16)], src[C0*i*((msrc+15)/16*16)], param);
-        }
-    }
-#elif FC_ARCH_35X
-    // Same body on both arch35 cubes. On 5102 this used to compile to an empty
-    // function -- L0B was left holding whatever the previous tile put there, and
-    // the mmad silently reused stale weights.
+    // Before the __NPU_ARCH__ gating this compiled to an empty function on 5102
+    // -- L0B was left holding whatever the previous tile put there, and the mmad
+    // silently reused stale weights.
     LoadData2DParamsV2 param;
     param.mStep = (mdst+15)/16;
     param.kStep = (ndst+32/sizeof(T)-1)/(32/sizeof(T));
     param.srcStride = (msrc+15)/16;
     param.dstStride = (mdst+15)/16;
     LoadData(dst, src, param);
-#else
-    static_assert(sizeof(T) == 0,
-        "L0NZ2NZ: unsupported target -- expected __DAV_C220_CUBE__, or __NPU_ARCH__ 3510 / 5102");
-#endif
-}
-
-
-template<typename T> 
-__aicore__ inline void L0NZ2NN(LocalTensor<T> dst, LocalTensor<T> src, int mdst, int ndst, int msrc, int nsrc){
-#ifdef __DAV_C220_CUBE__
-    if constexpr(std::is_same<T, int8_t>::value){
-        LoadData2dTransposeParams loadDataParams;
-        loadDataParams.startIndex = 0;
-        loadDataParams.repeatTimes = (mdst + 31) / 32;
-        loadDataParams.srcStride = 1;
-        loadDataParams.dstGap = 0;
-        loadDataParams.dstFracGap = (mdst + 31) / 32 - 1;
-        for (int i=0; i<(ndst+31)/32; ++i){
-            LoadDataWithTranspose(dst[i*32*Align32B(mdst)], src[i*32*Align32B(msrc)], loadDataParams);
-        }
-    }else{
-        LoadData2DParams param;
-        param.repeatTimes = (mdst+15)/16;
-        param.srcStride = 1;
-        param.ifTranspose = true;
-        int C0 = 32 / sizeof(T);
-        for (int i=0; i<(ndst+C0-1)/C0; ++i){
-            LoadData(dst[C0*i*((mdst+15)/16*16)], src[C0*i*((msrc+15)/16*16)], param);
-        }
-    }
-#else
-    static_assert(sizeof(T) == 0,
-        "L0NZ2NN: not implemented for arch35 (__NPU_ARCH__ 3510 / 5102)");
-#endif
-}
-
-
-// NOTE: This only support float. Templated purely so that the unsupported-target
-// static_assert below is dependent and therefore fires at the call site instead
-// of at every parse of this header; T is always deduced as float.
-template <typename T>
-__aicore__ inline void L0ZZ2ZZ(LocalTensor<T> dst, LocalTensor<T> src, int mdst, int ndst, int msrc, int nsrc){
-#ifdef __DAV_C220_CUBE__
-    static_assert(std::is_same<T, float>::value, "L0ZZ2ZZ only supports float");
-    if ((ndst == nsrc)&&(ndst%16>8)){
-        LOADL0(dst, src, mdst, ndst);
-        return;
-    }
-
-    LoadData2DParams param;
-    param.repeatTimes = CeilDiv(ndst, 8);
-    param.srcStride = 1;
-
-    for (int i = 0; i < CeilDiv(mdst, 16); ++i){
-        LoadData(
-            dst[i * 16 * Align8B(ndst)],
-            src[i * 16 * Align16B(nsrc)],
-            param
-        );
-    }
-#else
-    static_assert(sizeof(T) == 0,
-        "L0ZZ2ZZ: not implemented for arch35 (__NPU_ARCH__ 3510 / 5102)");
-#endif
-}
-
-// NOTE: This only support float; templated for the same reason as L0ZZ2ZZ.
-template <typename T>
-__aicore__ inline void L0ZZ2NZ(LocalTensor<T> dst, LocalTensor<T> src, int mdst, int ndst, int msrc, int nsrc){
-#ifdef __DAV_C220_CUBE__
-    static_assert(std::is_same<T, float>::value, "L0ZZ2NZ only supports float");
-    LoadData2DParams param;
-    param.repeatTimes = CeilDiv(mdst, 16);
-    param.srcStride = Align16B(nsrc) / 8;
-
-    for (int i = 0; i < CeilDiv(ndst, 8); ++i){
-        LoadData(
-            dst[i * 8 * Align16B(mdst)],
-            src[i * 8 * 16],
-            param
-        );
-    }
-#else
-    static_assert(sizeof(T) == 0,
-        "L0ZZ2NZ: not implemented for arch35 (__NPU_ARCH__ 3510 / 5102)");
-#endif
-}
-
-template<typename T> 
-__aicore__ inline void L0ZZ2NN(LocalTensor<T> dst, LocalTensor<T> src, int mdst, int ndst, int msrc, int nsrc){
-#ifdef __DAV_C220_CUBE__
-    LoadData2dTransposeParams loadDataParams;
-    loadDataParams.startIndex = 0;
-    loadDataParams.repeatTimes = (mdst + 15) / 16;
-    loadDataParams.srcStride = (nsrc + 15) / 16;
-    loadDataParams.dstGap = 1;
-    loadDataParams.dstFracGap = 0;
-    for (int i=0; i<(ndst+15)/16; ++i){
-        LoadDataWithTranspose(dst[i*16*Align16B(mdst)], src[i*16*16], loadDataParams);
-    }
-#else
-    static_assert(sizeof(T) == 0,
-        "L0ZZ2NN: not implemented for arch35 (__NPU_ARCH__ 3510 / 5102); "
-        "LoadDataWithTranspose is a hard ASSERT(false) on 5102 "
-        "(dav_m510/kernel_operator_mm_impl.h:341)");
-#endif
-}
-
-template<typename T> 
-__aicore__ inline void L0ZZ2ZN(LocalTensor<T> dst, LocalTensor<T> src, int mdst, int ndst, int msrc, int nsrc){
-#ifdef __DAV_C220_CUBE__
-    LoadData2dTransposeParams loadDataParams;
-    loadDataParams.startIndex = 0;
-    loadDataParams.repeatTimes = CeilDiv(ndst,16);
-    loadDataParams.srcStride = 1;
-    loadDataParams.dstGap = 0;
-    loadDataParams.dstFracGap = CeilDiv(ndst, 16) - 1;
-    for (int i=0; i<(mdst+15)/16;++i){
-        LoadDataWithTranspose(dst[i*16*Align16B(ndst)], src[i*16*Align16B(nsrc)], loadDataParams);
-    }
-#else
-    static_assert(sizeof(T) == 0,
-        "L0ZZ2ZN: not implemented for arch35 (__NPU_ARCH__ 3510 / 5102); "
-        "LoadDataWithTranspose is a hard ASSERT(false) on 5102 "
-        "(dav_m510/kernel_operator_mm_impl.h:341)");
-#endif
 }
 
 
 template <typename TDst, typename TSrc>
 __aicore__ inline void L1_TO_BT(LocalTensor<TDst> dstC2, LocalTensor<TSrc> srcL1, int n){
-#if defined(__DAV_C220_CUBE__) || FC_ARCH_35X
     // Load a contiguous L1 bias row into the C2 bias-table buffer. MTE1 widens
     // fp16/bf16 L1 values to an fp32 C2 destination when the tensor types differ.
     // This is the CANN LoadBias2C2 formula: same-width fp32/int32 entries occupy
@@ -1283,11 +847,12 @@ __aicore__ inline void L1_TO_BT(LocalTensor<TDst> dstC2, LocalTensor<TSrc> srcL1
     if (sizeof(TDst) == sizeof(TSrc)) {
         lenBurst = (uint16_t)(((lenBurst + 1) / 2) * 2);
     }
-#if FC_ARCH_5102 && defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
+#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
 
     // ================= FC_CPUSIM_BACKFILL ===================================
-    // CPU-SIMULATION ONLY.  Double-gated on FC_ARCH_5102 && ASCENDC_CPU_DEBUG,
-    // so this cannot reach device codegen.
+    // CPU-SIMULATION ONLY.  Gated on ASCENDC_CPU_DEBUG -- and this header only
+    // compiles at all for 5102 (see the #error at the top) -- so it cannot
+    // reach device codegen.
     //
     // CANN 9.2.0 ships an INCOMPLETE CPU functional model for 5102.  The 5102
     // arch headers (asc/impl/basic_api/dav_m510/) emit builtin overloads that
@@ -1321,17 +886,6 @@ __aicore__ inline void L1_TO_BT(LocalTensor<TDst> dstC2, LocalTensor<TSrc> srcL1
 #else
     DataCopy(dstC2, srcL1, {(uint16_t)1, lenBurst, (uint16_t)0, (uint16_t)0});
 #endif
-#elif FC_ARCH_C220_NOCUBE
-    // No body: the kernel .cpp is compiled once per core type (AIC/AIV); on the
-    // a2 vector (AIV) compile __DAV_C220_CUBE__ is undefined, so this template must
-    // compile to an empty no-op (it is only ever called on the cube side), exactly
-    // like LOADL0 and the other cube-only wrappers. The DSL-level assert_valid_device
-    // gate already rejects unsupported devices.
-#else
-    static_assert(sizeof(TDst) == 0,
-        "L1_TO_BT: unsupported target -- expected __DAV_C220_CUBE__ (or the a2 AIV compile), "
-        "or __NPU_ARCH__ 3510 / 5102");
-#endif
 }
 
 
@@ -1360,14 +914,12 @@ __aicore__ inline void GM2UBPAD(LocalTensor<T> dst, GlobalTensor<T> src, int nBu
     DataCopyPad(dst, src, param, padparam);
 }
 
-#if FC_ARCH_35X
 template<typename T, uint8_t dim, const NdDmaConfig& config = kDefaultNdDmaConfig>
 __aicore__ inline void GM2UB_ND_DMA(LocalTensor<T> dst, GlobalTensor<T> src, const NdDmaLoopInfo<dim>& loopInfo, T constantValue){
     NdDmaParams<T, dim> params{loopInfo, constantValue};
     NdDmaDci();
     DataCopy<T, dim, config>(dst, src, params);
 }
-#endif
 
 template<typename T>
 __aicore__ inline void UB2GM(GlobalTensor<T> dst, LocalTensor<T> src, int nBurst, int burstLen, int srcStride, int dstStride){
@@ -1470,51 +1022,12 @@ __aicore__ inline void UB2UB_ND2NZ_COMPACT(LocalTensor<T> dst, LocalTensor<T> sr
 
 template <typename T, typename T2>
 __aicore__ inline void L0C2L1(LocalTensor<T> dst, LocalTensor<T2> src, int m, int n, int dst_M, int nz_M, bool reluEn){
-#ifdef __DAV_C220_CUBE__
-    // Temporarily disable the C220 float->float L0C2L1 path.
-    // Keep the old branch commented for reference until support is clarified.
-    /*
-    if constexpr(std::is_same<T, float>::value && std::is_same<T2, float>::value){
-        copy_matrix_cc_to_cbuf((__cbuf__ T*)dst.GetPhyAddr(), (__cc__ T2*)src.GetPhyAddr(), 0, n, m, dst_M*2, (nz_M+15)/16*16, 0, NoQuant, (uint8_t)reluEn, false, false);
-    }else
-    */
-    if constexpr(std::is_same<T, half>::value && std::is_same<T2, float>::value){
-        copy_matrix_cc_to_cbuf((__cbuf__ T*)dst.GetPhyAddr(), (__cc__ T2*)src.GetPhyAddr(), 0, n, m, dst_M, (nz_M+15)/16*16, 0, F322F16, (uint8_t)reluEn, false, false);
-    }else if constexpr(std::is_same<T, bfloat16_t>::value && std::is_same<T2, float>::value){
-        copy_matrix_cc_to_cbuf((__cbuf__ T*)dst.GetPhyAddr(), (__cc__ T2*)src.GetPhyAddr(), 0, n, m, dst_M, (nz_M+15)/16*16, 0, F322BF16, (uint8_t)reluEn, false, false);
-    }else{
-        copy_matrix_cc_to_cbuf((__cbuf__ T*)dst.GetPhyAddr(), (__cc__ T2*)src.GetPhyAddr(), 0, n, m, dst_M*sizeof(T2)/2, (nz_M+15)/16*16, 0, NoQuant, (uint8_t)reluEn, false, false);
-    }
-#elif FC_ARCH_3510
-    // This one does not support relu yet. Need to implement in the future 
-    QuantMode_t q;
-    if constexpr(std::is_same<T, float>::value && std::is_same<T2, float>::value){
-        q = NoQuant; 
-    }else if constexpr(std::is_same<T, half>::value && std::is_same<T2, float>::value){
-        q = F322F16;
-    }else if constexpr(std::is_same<T, bfloat16_t>::value && std::is_same<T2, float>::value){
-        q = F322BF16;
-    }else{
-        q = NoQuant;
-    }
-    if constexpr(std::is_same<T, float>::value && std::is_same<T2, float>::value){
-        copy_matrix_cc_to_cbuf((__cbuf__ float*) dst.GetPhyAddr(), (__cc__ float*) src.GetPhyAddr(), 0, n, m, (dst_M+15)/16*16*8, (nz_M+15)/16*16, 0, 0, 0, NoQuant,
-                                (uint8_t)reluEn, true, false, 0, 0, false, false,
-                                0, false, false, false, false, false, false);
-    }
-    else{
-        copy_matrix_cc_to_cbuf((__cbuf__ T*) dst.GetPhyAddr(), (__cc__ T2*) src.GetPhyAddr(), 0, n, m, (dst_M+15)/16*16*16, (nz_M+15)/16*16, 0, 0, 0, q,
-                                (uint8_t)reluEn, false, false, 0, 0, false, false,
-                                0, false, false, false, false, false, false);
-    }
-
-#elif FC_ARCH_5102
-    // 5102 cannot reuse the raw call above: its copy_matrix_cc_to_cbuf takes a
-    // different operand list -- dav_m510/kernel_operator_fixpipe_impl.h:284 passes
-    // preClipReluMode where dav_3510/kernel_operator_fixpipe_impl.h:217 passes a
-    // literal 0, and 5102 adds the FIX_SHIFT operand. Go through the public
-    // Fixpipe instead; the raw-intrinsic route is exactly what made this wrapper
-    // compile to an empty function on 5102 in the first place.
+    // L0C -> L1 through the PUBLIC Fixpipe, not a hand-written
+    // copy_matrix_cc_to_cbuf. The raw-intrinsic route is what made this wrapper
+    // compile to an empty function on 5102 in the first place: 5102's operand
+    // list is its own -- dav_m510/kernel_operator_fixpipe_impl.h:284 passes
+    // preClipReluMode where dav_3510:217 passes a literal 0, and 5102 adds the
+    // FIX_SHIFT operand -- so a call transcribed from any other part misses.
     //
     // It is the same instruction, not a different one. With CO2Layout::NZ,
     // FixpipeL0C2L1Impl (dav_m510:705) skips SetLoop3Para, takes the
@@ -1522,8 +1035,7 @@ __aicore__ inline void L0C2L1(LocalTensor<T> dst, LocalTensor<T2> src, int m, in
     //   copy_matrix_cc_to_cbuf(dst, src, 0, nSize, mSize, dstStride, srcStride, 0,
     //                          preClipReluMode, unitFlag, quantPre, reluEn,
     //                          false, nz2ndEn=false, NoConv, 0, ..., nz2dnEn=false)
-    // with nIterIndex = 0 (so srcOffset = dstOffset = 0) -- operand for operand
-    // what the a5 branch above spells out, with unitFlag = 0 and
+    // with nIterIndex = 0 (so srcOffset = dstOffset = 0), unitFlag = 0 and
     // preClipReluMode = NOCLIP_RELU (0).
     //
     // dstStride keeps the copy_matrix convention: alignedM * C0 ELEMENTS of the
@@ -1534,16 +1046,16 @@ __aicore__ inline void L0C2L1(LocalTensor<T> dst, LocalTensor<T2> src, int m, in
     // elements and not C0 blocks was MEASURED in the 5102 CPU simulation -- see
     // the note on L0C2L1_VREQ8 below.
     //
-    // The fp32 L0C -> fp32 L1 case is deliberately NOT routed here. The a5 branch
-    // above passes channelSplit = true (the 13th operand) to split the 16-wide C0
+    // The fp32 L0C -> fp32 L1 case is deliberately NOT reachable here. It needs
+    // channelSplit = true (the 13th copy_matrix operand) to split the 16-wide C0
     // into the two 8-wide halves an fp32 NZ tile needs, and the public Fixpipe
     // cannot express that: FixpipeL0cToL1 hardcodes that operand to false and
     // dav_m510/kernel_operator_fixpipe_impl.h:255 asserts isChannelSplit == false
     // for L0C -> L1. Silently dropping it would write the wrong layout, so asking
-    // for it is a compile error instead. NOTE that fused_conv2d itself no longer
-    // instantiates this wrapper at all: its L0C -> L1 hop is the requantising
-    // L0C2L1_VREQ8 below (int32 L0C -> int8 L1). L0C2L1 is kept as the vendored
-    // scalar twin, so the branch above must stay general.
+    // for it is a compile error instead. NOTE that fused_conv2d itself does not
+    // instantiate this wrapper at all: its L0C -> L1 hop is the requantising
+    // L0C2L1_VREQ8 below (int32 L0C -> int8 L1); L0C2L1 is the scalar twin, kept
+    // so the two stay comparable.
     QuantMode_t q;
     if constexpr(std::is_same<T, half>::value && std::is_same<T2, float>::value){
         q = F322F16;
@@ -1566,10 +1078,6 @@ __aicore__ inline void L0C2L1(LocalTensor<T> dst, LocalTensor<T2> src, int m, in
     p.reluEn = reluEn;
     p.isChannelSplit = false;
     Fixpipe<T, T2, CFG_NZ>(dst, src, p);
-#else
-    static_assert(sizeof(T) == 0,
-        "L0C2L1: unsupported target -- expected __DAV_C220_CUBE__, or __NPU_ARCH__ 3510 / 5102");
-#endif
 }
 
 
@@ -1617,7 +1125,6 @@ __aicore__ inline void L0C2L1(LocalTensor<T> dst, LocalTensor<T2> src, int m, in
 template <typename T, typename T2>
 __aicore__ inline void L0C2L1_VREQ8(LocalTensor<T> dst, LocalTensor<T2> src, LocalTensor<uint64_t> scaleL1,
                                     int m, int n, int dst_M, int nz_M, bool reluEn = false, uint8_t unitFlag = 0){
-#if FC_ARCH_35X
     static_assert(sizeof(T) == 1 && std::is_integral<T>::value,
         "L0C2L1_VREQ8: VREQ8 is the int32 -> 8-bit requant; the L1 destination must be int8_t or uint8_t");
     static_assert(std::is_integral<T2>::value && sizeof(T2) == 4,
@@ -1634,11 +1141,6 @@ __aicore__ inline void L0C2L1_VREQ8(LocalTensor<T> dst, LocalTensor<T2> src, Loc
     p.unitFlag = unitFlag;
     p.isChannelSplit = false;
     Fixpipe<T, T2, CFG_NZ>(dst, src, scaleL1, p);
-#else
-    static_assert(sizeof(T) == 0,
-        "L0C2L1_VREQ8: the per-channel requantising L0C -> L1 fixpipe is arch35 only "
-        "(__NPU_ARCH__ 3510 / 5102)");
-#endif
 }
 
 
@@ -1667,12 +1169,8 @@ template <typename T, typename T2>
 __aicore__ inline void ResolveFixpipeQuant(QuantMode_t& q, uint64_t& deqScalar, float scale, int offset, bool scaledQuant, bool hif8Hybrid){
     deqScalar = 0;
     if constexpr(std::is_same<T, float>::value && std::is_same<T2, float>::value){
-#if FC_ARCH_35X
         if (scaledQuant){ q = QF322F32_PRE; deqScalar = PackDeqScalar(scale, 0); }  // a5: scaled fp32 L0C -> fp32
         else q = NoQuant;
-#else
-        q = NoQuant;
-#endif
     }else if constexpr(std::is_same<T, half>::value && std::is_same<T2, float>::value){
         if (scaledQuant){ q = QF322F16_PRE; deqScalar = PackDeqScalar(scale, 0); }   // a5: scaled fp32 L0C -> fp16
         else q = F322F16;
@@ -1689,13 +1187,11 @@ __aicore__ inline void ResolveFixpipeQuant(QuantMode_t& q, uint64_t& deqScalar, 
     }else if constexpr(sizeof(T) == 1 && std::is_integral<T>::value && std::is_integral<T2>::value){
         q = REQ8; deqScalar = PackDeqScalar(scale, offset);              // int32 L0C -> 8-bit requant
         if constexpr(std::is_signed<T>::value) deqScalar |= (1ULL << 46); // s8 dst -> signed saturation
-#if FC_ARCH_35X
     }else if constexpr(std::is_same<T, float8_e4m3_t>::value && std::is_same<T2, float>::value){
         q = QF322FP8_PRE; deqScalar = PackDeqScalar(scale, 0);            // a5: fp32 L0C -> fp8 e4m3
     }else if constexpr(std::is_same<T, hifloat8_t>::value && std::is_same<T2, float>::value){
         q = hif8Hybrid ? QF322HIF8_PRE_HYBRID : QF322HIF8_PRE;            // a5: fp32 L0C -> hif8
         deqScalar = PackDeqScalar(scale, 0);                             // (hybrid vs half-to-away rounding)
-#endif
     }else{
         q = NoQuant;
     }
@@ -1706,24 +1202,11 @@ __aicore__ inline void L0C2GM_NZ2ND(GlobalTensor<T> dst, LocalTensor<T2> src, in
     QuantMode_t q;
     uint64_t deqScalar;
     ResolveFixpipeQuant<T, T2>(q, deqScalar, scale, offset, scaledQuant, hif8Hybrid);
-#ifdef __DAV_C220_CUBE__
-    FixpipeParamsV220 fixpipeParams;
-    fixpipeParams.nSize = n;
-    fixpipeParams.mSize = m;
-    fixpipeParams.srcStride = (nz_M+15)/16*16;
-    fixpipeParams.dstStride = N;
-    fixpipeParams.ndNum = 1;
-    fixpipeParams.srcNdStride = 1;
-    fixpipeParams.dstNdStride = 1;
-    fixpipeParams.quantPre = q;
-    fixpipeParams.deqScalar = deqScalar;
-    fixpipeParams.reluEn = reluEn;
-    Fixpipe(dst, src, fixpipeParams);
-#elif FC_ARCH_35X
-    // a5/C310 reuses the shared deqScalar packing (PackDeqScalar + sign bit, above the
-    // #ifdef); this assumes the a5 bit-layout matches a2/V220 -- validated on Ascend950 cannsim.
+    // The deqScalar bit-layout is the shared one packed by PackDeqScalar (+ the
+    // dst-sign bit); it is the a2/V220 layout and holds here -- measured in the
+    // 5102 CPU simulation, see the note on L0C2GM_NZ2ND_VREQ8 below.
     //
-    // Unchanged on MC62 (5102): FixpipeParamsC310 / FixpipeParamsArch3510 are declared
+    // FixpipeParamsC310 / FixpipeParamsArch3510 are CANN's type names; both are declared
     // without any arch guard (kernel_struct_fixpipe.h:190/225 -- 5102 only adds a
     // defaulted fixShiftVal), and the L0C->GM Fixpipe overload taking them is gated
     // '(__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)'
@@ -1738,10 +1221,6 @@ __aicore__ inline void L0C2GM_NZ2ND(GlobalTensor<T> dst, LocalTensor<T2> src, in
     fixpipeParams.deqScalar = deqScalar;
     fixpipeParams.reluEn = reluEn;
     Fixpipe(dst, src, fixpipeParams);
-#else
-    static_assert(sizeof(T) == 0,
-        "L0C2GM_NZ2ND: unsupported target -- expected __DAV_C220_CUBE__, or __NPU_ARCH__ 3510 / 5102");
-#endif
 }
 
 
@@ -1761,7 +1240,6 @@ __aicore__ inline void L0C2GM_NZ2ND(GlobalTensor<T> dst, LocalTensor<T2> src, in
 template <typename T, typename T2>
 __aicore__ inline void L0C2GM_NZ2ND_VREQ8(GlobalTensor<T> dst, LocalTensor<T2> src, LocalTensor<uint64_t> scaleL1,
                                           int m, int n, int N, int nz_M, bool reluEn = false, uint8_t unitFlag = 0){
-#if FC_ARCH_35X
     static_assert(sizeof(T) == 1 && std::is_integral<T>::value,
         "L0C2GM_NZ2ND_VREQ8: VREQ8 is the int32 -> 8-bit requant; the GM destination must be int8_t or uint8_t");
     static_assert(std::is_integral<T2>::value && sizeof(T2) == 4,
@@ -1783,11 +1261,6 @@ __aicore__ inline void L0C2GM_NZ2ND_VREQ8(GlobalTensor<T> dst, LocalTensor<T2> s
     p.params.srcNdStride = 0;
     p.params.dstNdStride = (uint32_t)N;
     Fixpipe<T, T2, CFG_ROW_MAJOR>(dst, src, scaleL1, p);
-#else
-    static_assert(sizeof(T) == 0,
-        "L0C2GM_NZ2ND_VREQ8: the per-channel requantising L0C -> GM fixpipe is arch35 only "
-        "(__NPU_ARCH__ 3510 / 5102)");
-#endif
 }
 
 
@@ -1802,17 +1275,6 @@ __aicore__ inline void L0C2GM_NZ2NZ(GlobalTensor<T> dst, LocalTensor<T2> src, in
     QuantMode_t q;
     uint64_t deqScalar;
     ResolveFixpipeQuant<T, T2>(q, deqScalar, scale, offset, scaledQuant, hif8Hybrid);
-#ifdef __DAV_C220_CUBE__
-    FixpipeParamsV220 p;
-    p.nSize = n;
-    p.mSize = m;
-    p.srcStride = (nz_M+15)/16*16;
-    p.dstStride = mPad * 16 * sizeof(T) / 32;
-    p.quantPre = q;
-    p.deqScalar = deqScalar;
-    p.reluEn = reluEn;
-    Fixpipe<T, T2, CFG_NZ>(dst, src, p);
-#elif FC_ARCH_35X
     // CFG_NZ = {CO2Layout::NZ}, so the params must be templated to the same NZ
     // format (the default FixpipeParamsC310 is ROW_MAJOR and won't match Fixpipe<CFG_NZ>).
     FixpipeParamsC310<CO2Layout::NZ> p;
@@ -1826,10 +1288,6 @@ __aicore__ inline void L0C2GM_NZ2NZ(GlobalTensor<T> dst, LocalTensor<T2> src, in
     p.deqScalar = deqScalar;
     p.reluEn = reluEn;
     Fixpipe<T, T2, CFG_NZ>(dst, src, p);
-#else
-    static_assert(sizeof(T) == 0,
-        "L0C2GM_NZ2NZ: unsupported target -- expected __DAV_C220_CUBE__, or __NPU_ARCH__ 3510 / 5102");
-#endif
 }
 
 
@@ -1848,7 +1306,6 @@ __aicore__ inline void L0C2GM_NZ2DN(GlobalTensor<T> dst, LocalTensor<T2> src, in
     QuantMode_t q;
     uint64_t deqScalar;
     ResolveFixpipeQuant<T, T2>(q, deqScalar, scale, offset, scaledQuant, hif8Hybrid);
-#if FC_ARCH_35X
     // CFG_COLUMN_MAJOR = {CO2Layout::COLUMN_MAJOR}; the params must be templated to the
     // same DN format (the default FixpipeParamsC310 is ROW_MAJOR).
     FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> p;
@@ -1867,10 +1324,6 @@ __aicore__ inline void L0C2GM_NZ2DN(GlobalTensor<T> dst, LocalTensor<T2> src, in
     p.reluEn = reluEn;
     p.unitFlag = unitFlag;
     Fixpipe<T, T2, CFG_COLUMN_MAJOR>(dst, src, p);
-#else
-    static_assert(sizeof(T) == 0,
-        "L0C2GM_NZ2DN (NZ2DN fixpipe) is only supported on arch35 (__NPU_ARCH__ 3510 / 5102)");
-#endif
 }
 
 
@@ -1883,7 +1336,6 @@ __aicore__ inline void L0C2UB_NZ2ND(LocalTensor<T> dst, LocalTensor<T2> src, int
     QuantMode_t q;
     uint64_t deqScalar;
     ResolveFixpipeQuant<T, T2>(q, deqScalar, scale, offset, scaledQuant, hif8Hybrid);
-#if FC_ARCH_35X
     FixpipeParamsC310<CO2Layout::ROW_MAJOR> fixpipeParams;
     fixpipeParams.nSize = n;
     fixpipeParams.mSize = m;
@@ -1895,17 +1347,12 @@ __aicore__ inline void L0C2UB_NZ2ND(LocalTensor<T> dst, LocalTensor<T2> src, int
     fixpipeParams.subBlockId = subBlkId;
     fixpipeParams.reluEn = reluEn;
     Fixpipe<T, T2, CFG_ROW_MAJOR_UB>(dst, src, fixpipeParams);
-#else
-    static_assert(sizeof(T) == 0,
-        "L0C2UB_NZ2ND (L0C -> UB fixpipe) is only supported on arch35 (__NPU_ARCH__ 3510 / 5102)");
-#endif
 }
 
 
 template <typename T1, typename T2, typename T3>
 __aicore__ inline void MMAD(LocalTensor<T1> dst, LocalTensor<T2> src0, LocalTensor<T3> src1, uint16_t m, uint16_t k, uint16_t n, bool cmatrixInitVal, uint8_t unitFlag = 0){
     // static_assert(std::is_same<T2, T3>::value, "MMAD requires src0/src1 to have the same datatype");
-#if FC_ARCH_5102
     // MC62 (__NPU_ARCH__ == 5102) has NO floating-point accumulator in the cube.
     // dav-510r2 only exposes mad() with an int32 L0C destination -- f16xf16->s32,
     // f16xs8->s32, s16xs16->s32, s16xs8->s32, s8xs8->s32, s8xs4/s4xs4->s32 -- and
@@ -1934,12 +1381,12 @@ __aicore__ inline void MMAD(LocalTensor<T1> dst, LocalTensor<T2> src0, LocalTens
         "NOT fail to compile in the CPU simulation: it binds to the bias-address mad overload "
         "with every operand shifted one slot, so the mmad silently runs with n = 0. Use an "
         "int32 L0C accumulator (f16xf16->s32 with fixShiftVal) instead.");
-#endif
-#if FC_ARCH_5102 && defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
+#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
 
     // ================= FC_CPUSIM_BACKFILL ===================================
-    // CPU-SIMULATION ONLY.  Double-gated on FC_ARCH_5102 && ASCENDC_CPU_DEBUG,
-    // so this cannot reach device codegen.
+    // CPU-SIMULATION ONLY.  Gated on ASCENDC_CPU_DEBUG -- and this header only
+    // compiles at all for 5102 (see the #error at the top) -- so it cannot
+    // reach device codegen.
     //
     // CANN 9.2.0 ships an INCOMPLETE CPU functional model for 5102.  The 5102
     // arch headers (asc/impl/basic_api/dav_m510/) emit builtin overloads that
@@ -1977,82 +1424,19 @@ __aicore__ inline void MMAD(LocalTensor<T1> dst, LocalTensor<T2> src0, LocalTens
     Mmad(dst, src0, src1, param);
 } 
 
-template <typename T1, typename T2, typename T3>
-__aicore__ inline void MMAD_MX(LocalTensor<T1> dst, LocalTensor<T2> src0, LocalTensor<T3> src1, uint16_t m, uint16_t k, uint16_t n, bool cmatrixInitVal){
-#if FC_ARCH_3510
-    static_assert(std::is_same<T1, float>::value, "MMAD_MX requires float L0C destination");
-    static_assert(
-        (
-            (std::is_same<T2, mx_fp8_e4m3_t>::value || std::is_same<T2, mx_fp8_e5m2_t>::value) &&
-            (std::is_same<T3, mx_fp8_e4m3_t>::value || std::is_same<T3, mx_fp8_e5m2_t>::value)
-        ) ||
-        (
-            (std::is_same<T2, fp4x2_e2m1_t>::value || std::is_same<T2, fp4x2_e1m2_t>::value) &&
-            (std::is_same<T3, fp4x2_e2m1_t>::value || std::is_same<T3, fp4x2_e1m2_t>::value)
-        ),
-        "MMAD_MX requires both sources to be MX FP8 or both sources to be FP4");
-    MmadParams param;
-    param.m = (m+15)/16*16;
-    param.n = n;
-    param.k = k;
-    param.cmatrixInitVal = cmatrixInitVal;
-    Mmad(dst, src0, src1, param);
-#else
-    static_assert(sizeof(T1) == 0,
-        "MMAD_MX is only supported on a5/Atlas 350 (__NPU_ARCH__ == 3510). MC62 (5102) has no "
-        "mad_mx: dav_m510's MmadCal has no MX branch and MmadMx is gated '__NPU_ARCH__ == 3510' "
-        "in kernel_operator_mm_intf_impl.h");
-#endif
-}
-
-template <typename T1, typename T2, typename T3, typename TB>
-__aicore__ inline void MMAD_MX_BIAS(LocalTensor<T1> dst, LocalTensor<T2> src0, LocalTensor<T3> src1,
-                                    LocalTensor<TB> bias, uint16_t m, uint16_t k, uint16_t n){
-#if FC_ARCH_3510
-    // MX (scale) matmul with a C2 bias table: C = bias + scale_a*A @ (scale_b*B) on the
-    // is_init K-tile. The per-block MX scales are intrinsic to the MX operand types (set up
-    // by the L0AMX/L0BMX buffers), while the bias rides the 4-arg Mmad's C2 (bias-table)
-    // operand -- so this is MMAD_MX's type contract plus MMAD_BIAS's cmatrixInitVal=false.
-    // a5/Atlas 350 (C310) only. Later accumulate tiles must use plain MMAD_MX.
-    static_assert(std::is_same<T1, float>::value, "MMAD_MX_BIAS requires float L0C destination");
-    static_assert(
-        (
-            (std::is_same<T2, mx_fp8_e4m3_t>::value || std::is_same<T2, mx_fp8_e5m2_t>::value) &&
-            (std::is_same<T3, mx_fp8_e4m3_t>::value || std::is_same<T3, mx_fp8_e5m2_t>::value)
-        ) ||
-        (
-            (std::is_same<T2, fp4x2_e2m1_t>::value || std::is_same<T2, fp4x2_e1m2_t>::value) &&
-            (std::is_same<T3, fp4x2_e2m1_t>::value || std::is_same<T3, fp4x2_e1m2_t>::value)
-        ),
-        "MMAD_MX_BIAS requires both sources to be MX FP8 or both sources to be FP4");
-    MmadParams param;
-    param.m = (m+15)/16*16;
-    param.n = n;
-    param.k = k;
-    param.cmatrixInitVal = false;
-    Mmad(dst, src0, src1, bias, param);
-#else
-    static_assert(sizeof(T1) == 0,
-        "MMAD_MX_BIAS is only supported on a5/Atlas 350 (__NPU_ARCH__ == 3510); see MMAD_MX");
-#endif
-}
-
 template <typename T1, typename T2, typename T3, typename TB>
 __aicore__ inline void MMAD_BIAS(LocalTensor<T1> dst, LocalTensor<T2> src0, LocalTensor<T3> src1,
                                  LocalTensor<TB> bias, uint16_t m, uint16_t k, uint16_t n,
                                  uint8_t unitFlag = 0){
-#if defined(__DAV_C220_CUBE__) || FC_ARCH_35X
     // C = bias + A@B on the is_init K-tile. cmatrixInitVal=false initializes C from
     // the bias table; the 4-arg Mmad auto-derives cmatrixSource=true from the bias's
-    // C2 (bias-table) position. Later accumulate tiles must use plain MMAD. Supported
-    // on a2 (910b / C220), a5 (Atlas 350 / C310) and MC62 (5102): bias is fp32 for
-    // float/half/bf16 inputs and int32 for int8@int8 (Mmad datatype tables 8 & 9).
+    // C2 (bias-table) position. Later accumulate tiles must use plain MMAD. On 5102
+    // the bias is int32, matching the int8@int8 -> int32 mad (Mmad datatype table 9).
     // The 4-arg Mmad and its Hardware::BIAS dispatch are arch-neutral
     // (kernel_operator_mm_base_impl.h:479); dav_m510/kernel_operator_mm_impl.h:383
     // supplies the 5102 MmadCal. Before this change the wrapper compiled away on
     // 5102, so the initialising K-tile neither seeded C from the bias table nor
     // multiplied anything.
-#if FC_ARCH_5102
     // Same 5102 floating-point-accumulator restriction as plain MMAD above; see
     // the long note there for why the CPU simulation lets the fp32 form through.
     static_assert(!std::is_floating_point<T1>::value && !std::is_same<T1, half>::value &&
@@ -2062,12 +1446,12 @@ __aicore__ inline void MMAD_BIAS(LocalTensor<T1> dst, LocalTensor<T2> src0, Loca
         "NOT fail to compile in the CPU simulation: it binds to the bias-address mad overload "
         "with every operand shifted one slot, so the mmad silently runs with n = 0. Use an "
         "int32 L0C accumulator (f16xf16->s32 with fixShiftVal) instead.");
-#endif
-#if FC_ARCH_5102 && defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
+#if defined(ASCENDC_CPU_DEBUG) && ASCENDC_CPU_DEBUG == 1
 
     // ================= FC_CPUSIM_BACKFILL ===================================
-    // CPU-SIMULATION ONLY.  Double-gated on FC_ARCH_5102 && ASCENDC_CPU_DEBUG,
-    // so this cannot reach device codegen.
+    // CPU-SIMULATION ONLY.  Gated on ASCENDC_CPU_DEBUG -- and this header only
+    // compiles at all for 5102 (see the #error at the top) -- so it cannot
+    // reach device codegen.
     //
     // CANN 9.2.0 ships an INCOMPLETE CPU functional model for 5102.  The 5102
     // arch headers (asc/impl/basic_api/dav_m510/) emit builtin overloads that
@@ -2113,14 +1497,6 @@ __aicore__ inline void MMAD_BIAS(LocalTensor<T1> dst, LocalTensor<T2> src0, Loca
     param.cmatrixInitVal = false;
     param.unitFlag = unitFlag;
     Mmad(dst, src0, src1, bias, param);
-#elif FC_ARCH_C220_NOCUBE
-    // No body (see L1_TO_BT): on the a2 AIV compile __DAV_C220_CUBE__ is
-    // undefined, so this cube-only template must compile to an empty no-op.
-#else
-    static_assert(sizeof(T1) == 0,
-        "MMAD_BIAS: unsupported target -- expected __DAV_C220_CUBE__ (or the a2 AIV compile), "
-        "or __NPU_ARCH__ 3510 / 5102");
-#endif
 }
 
 
