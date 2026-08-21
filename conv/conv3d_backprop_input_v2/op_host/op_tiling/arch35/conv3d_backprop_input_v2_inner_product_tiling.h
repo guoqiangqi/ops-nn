@@ -111,6 +111,7 @@ protected:
     ge::graphStatus GetShapeAttrsInfoBase();
     ge::graphStatus SetCoreMemSizeInfo();
     bool GetShapeFormatInfo();
+    bool IsDirectFz() const;
     bool AnalyzeDtype() const;
     ge::graphStatus GetPublicShapeAttrsInfo();
     void SetFuseTilingRunInfo();

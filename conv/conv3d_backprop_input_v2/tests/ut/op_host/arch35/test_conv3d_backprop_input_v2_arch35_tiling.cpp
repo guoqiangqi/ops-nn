@@ -2549,13 +2549,13 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, direct_fz_b1_enumerates_last_physica
     });
 }
 
-TEST_F(Conv3DBackpropInputV2TilingRunTime3, direct_fz_accepts_5d_filter_with_d_equal_one)
+TEST_F(Conv3DBackpropInputV2TilingRunTime3, conv3d_fz_accepts_5d_filter_with_d_equal_one)
 {
     auto param = cases_params_950[0];
     const std::initializer_list<int64_t> filterShape = {32, 16, 1, 1, 1};
     const std::initializer_list<int64_t> outBackpropShape = {1, 32, 1, 5, 5};
     const std::initializer_list<int64_t> yShape = {1, 32, 1, 5, 5};
-    param.case_name = "direct_fz_accepts_5d_filter_with_d_equal_one";
+    param.case_name = "conv3d_fz_accepts_5d_filter_with_d_equal_one";
     param.dtype = "float16";
     param.filter_ori_shape = filterShape;
     param.filter_shape = filterShape;
@@ -2568,17 +2568,17 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, direct_fz_accepts_5d_filter_with_d_e
     param.groups = 2;
     param.tiling_result = true;
 
-    // 校验 5D Direct FZ 总入口。
+    // 普通 Conv3D FZ 仍保持 5D filter 契约。
     TestOneParamCase(param, [](gert::TilingContext*) {}, true, false);
 }
 
-TEST_F(Conv3DBackpropInputV2TilingRunTime3, direct_fz_rejects_4d_filter)
+TEST_F(Conv3DBackpropInputV2TilingRunTime3, conv3d_fz_rejects_4d_filter)
 {
     auto param = cases_params_950[0];
     const std::initializer_list<int64_t> filterShape = {32, 16, 1, 1};
     const std::initializer_list<int64_t> outBackpropShape = {1, 32, 1, 5, 5};
     const std::initializer_list<int64_t> yShape = {1, 32, 1, 5, 5};
-    param.case_name = "direct_fz_rejects_4d_filter";
+    param.case_name = "conv3d_fz_rejects_4d_filter";
     param.dtype = "float16";
     param.filter_ori_shape = filterShape;
     param.filter_shape = filterShape;
@@ -2594,13 +2594,13 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, direct_fz_rejects_4d_filter)
     TestOneParamCase(param, [](gert::TilingContext*) {}, true, false);
 }
 
-TEST_F(Conv3DBackpropInputV2TilingRunTime3, direct_fz_rejects_5d_filter_with_d_greater_one)
+TEST_F(Conv3DBackpropInputV2TilingRunTime3, conv3d_fz_rejects_invalid_depth_shape)
 {
     auto param = cases_params_950[0];
     const std::initializer_list<int64_t> filterShape = {32, 16, 2, 1, 1};
     const std::initializer_list<int64_t> outBackpropShape = {1, 32, 1, 5, 5};
     const std::initializer_list<int64_t> yShape = {1, 32, 1, 5, 5};
-    param.case_name = "direct_fz_rejects_5d_filter_with_d_greater_one";
+    param.case_name = "conv3d_fz_rejects_invalid_depth_shape";
     param.dtype = "float16";
     param.filter_ori_shape = filterShape;
     param.filter_shape = filterShape;
@@ -2622,6 +2622,7 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, group_load_route_keys_a16w16)
         constexpr uint32_t gmToL1 = 0;
         constexpr uint32_t directFzGmToL1 = 5;
         Ops::NN::Conv::Conv3DDXV2InnerProductTiling tiling(context);
+        tiling.opType_ = optiling::OpTypeV2::kExtendConvTranspose;
         Ops::NN::Conv::L0TilingParams l0Params;
         Ops::NN::Conv::L1TilingParams l1Params;
 
@@ -2667,6 +2668,7 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, group_load_route_keys_a16w8_reserved
     TestOneParamCase(cases_params_950[0], [](gert::TilingContext* context) {
         constexpr uint32_t directFzGmToL1 = 5;
         Ops::NN::Conv::Conv3DDXV2InnerProductTiling tiling(context);
+        tiling.opType_ = optiling::OpTypeV2::kExtendConvTranspose;
         Ops::NN::Conv::L0TilingParams l0Params;
         Ops::NN::Conv::L1TilingParams l1Params;
         tiling.runInfo_.filterFormat = ge::FORMAT_FRACTAL_Z;
