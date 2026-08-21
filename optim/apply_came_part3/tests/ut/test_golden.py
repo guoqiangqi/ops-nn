@@ -114,7 +114,7 @@ class ApplyCamePart3GoldenTest(unittest.TestCase):
         def scalar(value):
             return torch.tensor([value], dtype=torch.float32)
 
-        benchmark = ApplyCamePart3TorchBenchmark(use_first_moment=True)
+        benchmark = ApplyCamePart3TorchBenchmark(use_first_moment=True, compile_graph=False)
         m_out, _, _, _ = benchmark(
             u,
             m,

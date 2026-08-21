@@ -60,7 +60,7 @@ merge_factor = align_up(ceil_div(partial_axis, used_cores), 8)
 5. moment 为 FP16/BF16 时先解包并转换为 FP32；仅输出 `m` 在写回前按 RINT 转回原 dtype。
 6. 本核对直接归约轴累加，并把跨核 partial 写入 workspace。
 7. `SyncAll` 后，各核按固定的 `producer=0..used_cores-1` 顺序合并其负责的归约输出。
-8. 每核写出兼容性的总和 partial；再次 `SyncAll` 后由核 0 读取已经完成的 `sum_u_r`，用 64 路 TwoSum 扩展和有界标量尾段生成 `[1]` 的 `sum_u_rc`。
+8. 每核写出兼容性的总和 partial；再次 `SyncAll` 后由核 0 读取已经完成的 `sum_u_r`。单列或至少包含一个完整 64-lane 向量的行使用 64 路 TwoSum 扩展和有界标量尾段；masked sub-vector 行使用 64 路普通累加与末端硬件树归约，生成 `[1]` 的 `sum_u_rc`。
 
 ## 4. Workspace 布局
 
@@ -72,7 +72,7 @@ host 返回的 workspace 大小为：
 + used_cores * 8 * sizeof(float)
 ```
 
-kernel 通过 `GetUserWorkspace` 跳过系统区。用户区前半段存每核的行/列 partial，后半段按 8 个 FP32 元素一个 slot 保留每核总和 scratch，保证每个 slot 32B 对齐；最终总和从完成的 `sum_u_r` 做补偿归约。
+kernel 通过 `GetUserWorkspace` 跳过系统区。用户区前半段存每核的行/列 partial，后半段按 8 个 FP32 元素一个 slot 保留每核总和 scratch，保证每个 slot 32B 对齐；最终总和从完成的 `sum_u_r` 按上述首轮行归约拓扑选择补偿或 lane-tree 归约。
 
 ## 5. RegBase API 与同步
 
@@ -101,5 +101,3 @@ kernel 通过 `GetUserWorkspace` 跳过系统区。用户区前半段存每核�
 - 内部ACLNN ABI仅对shape为`[1]`的`sum_u_rc`及其余合法契约声称执行支持；shape为`[]`的负例用于验证参数拒绝，不计入合法通路数。
 - 性能以Ascend 950发布二进制上板数据为准；A100对照使用等价PyTorch Tensor组合的`torch.compile(fullgraph=True)`结果，不把它描述为融合ApplyCamePart3 API。
 - VF控制流改造的因果效果采用同设备A/B/A括号测试；正式性能门禁采用200条release-binary与A100同名case逐条比较。
-
-实测中，GEIR连通50/50、四输出三方cross-check 200/200、XPU状态50/50均通过；内部ACLNN ABI合法用例84/84通过、非法`sum_u_rc=[]`负例72/72按预期拒绝；release-kernel泛化800/800通过；200条跨设备性能的折算G/N min/mean为2.205831x/9.242724x，性能门禁通过。独立104条三方精度集的严格L1仅380/416通过，因此当前整体正式验收结论为**FAIL**。复现方法见[测试说明](../tests/README.md)，正式结果见 myOpen 交付件 `05_test_result/`。

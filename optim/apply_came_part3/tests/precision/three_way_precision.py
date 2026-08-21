@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate A100 outputs and shared inputs for formal three-way precision."""
+"""Generate eager A100 outputs and shared inputs for three-way precision."""
 
 import argparse
 import ast
@@ -85,9 +85,8 @@ def gpu_run(cases, dump_dir, gpu_dir):
                 tensors.append(torch.from_numpy(value).to(device))
         u, m, eps, beta1, clip_threshold, sum_square_u, global_shape = tensors
         use_first = ast.literal_eval(row["attributes"])["use_first_moment"]
-        torch._dynamo.reset()
-        compiled_compute = ApplyCamePart3TorchBenchmark(use_first_moment=use_first)
-        outputs = compiled_compute(
+        eager_compute = ApplyCamePart3TorchBenchmark(use_first_moment=use_first, compile_graph=False)
+        outputs = eager_compute(
             u, m, eps, beta1, clip_threshold, sum_square_u, global_shape)
         for output_index, output in enumerate(outputs):
             host_output = output.float() if output.dtype == torch.bfloat16 else output

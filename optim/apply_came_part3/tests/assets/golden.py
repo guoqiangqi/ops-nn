@@ -127,17 +127,20 @@ def apply_came_part3_golden(
 
 
 class ApplyCamePart3TorchBenchmark:
-    """PyTorch competitor implementation used for GPU cross-check and timing."""
+    """PyTorch competitor used eagerly for precision and compiled for timing."""
 
     def __init__(self, use_first_moment=False, compile_graph=False, **kwargs):
-        import torch
-
         del kwargs
         self.use_first_moment = bool(use_first_moment)
-        # Precision comparison needs the same rounding boundaries as the NPU
-        # kernel. Eager execution keeps the moment multiplies/add distinct;
-        # torch.compile may legally fuse them back into an FMA.
-        self._compiled = torch.compile(self._compute, fullgraph=True) if compile_graph else self._compute
+        # Precision runs stay eager so that reciprocal/multiply, the two moment
+        # multiplies plus add, and square-plus-epsilon keep the same explicit
+        # FP32 rounding boundaries as the NPU kernel. Performance callers may
+        # opt into torch.compile explicitly.
+        self._compute_impl = self._compute
+        if compile_graph:
+            import torch
+
+            self._compute_impl = torch.compile(self._compute, fullgraph=True)
 
     def _compute(self, u, m, eps, beta1, clip_threshold, sum_square_u, global_shape=None):
         import torch
@@ -174,7 +177,7 @@ class ApplyCamePart3TorchBenchmark:
         return [m_out, stat.sum(dim=1), stat.sum(dim=0), stat.sum().reshape(1)]
 
     def __call__(self, u, m, eps, beta1, clip_threshold, sum_square_u, global_shape=None):
-        return self._compiled(u, m, eps, beta1, clip_threshold, sum_square_u, global_shape)
+        return self._compute_impl(u, m, eps, beta1, clip_threshold, sum_square_u, global_shape)
 
 
 class ApplyCamePart3TestSpec:
