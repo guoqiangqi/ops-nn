@@ -334,7 +334,7 @@ find_test_cases() {
 
     # 第一步：查找通用用例（st/ttk_kernel_*.csv 等）
     for prefix in "${search_prefixes[@]}"; do
-        local csv_files=$(find "${st_path}" -maxdepth 1 -name "${prefix}_*.csv" -type f 2>/dev/null)
+        local csv_files=$(find "${st_path}" -maxdepth 1 -name "${prefix}_*.csv" \( -type f -o -type l \) 2>/dev/null)
         for csv_file in ${csv_files}; do
             local test_type="${prefix#ttk_}"
             test_case_files+=("${test_type}:${csv_file}")
@@ -346,7 +346,7 @@ find_test_cases() {
         local arch_path="${st_path}/${arch}"
         if [[ -d "${arch_path}" ]]; then
             for prefix in "${search_prefixes[@]}"; do
-                local csv_files=$(find "${arch_path}" -maxdepth 1 -name "${prefix}_*.csv" -type f 2>/dev/null)
+                local csv_files=$(find "${arch_path}" -maxdepth 1 -name "${prefix}_*.csv" \( -type f -o -type l \) 2>/dev/null)
                 for csv_file in ${csv_files}; do
                     local test_type="${prefix#ttk_}"
                     test_case_files+=("${test_type}:${csv_file}")
