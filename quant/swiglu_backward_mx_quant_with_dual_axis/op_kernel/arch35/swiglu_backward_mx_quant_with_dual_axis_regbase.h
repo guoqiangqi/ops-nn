@@ -585,15 +585,14 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
                 MicroAPI::Mul(regOut, regOut, regA, mask);
                 MicroAPI::Adds(regOut, regOut, scalarOne, mask);
                 MicroAPI::Mul(regOut, regOut, regB, mask);
+                MicroAPI::Mul(regSig, regSig, regGrad, mask);
                 MicroAPI::Mul(regOut, regOut, regSig, mask);
-                MicroAPI::Mul(regOut, regOut, regGrad, mask);
 
                 MicroAPI::AddrReg outOffsetA = MicroAPI::CreateAddrReg<xDtype>(dim0vfLoopIdx, outAllNum, dim1vfLoopIdx,
                                                                                VF_LEN_FP32);
                 MicroAPI::Cast<xDtype, float, CAST_FP32_TO_FP16_BF16>(regHalf, regOut, mask);
                 DataCopy<xDtype, MicroAPI::StoreDist::DIST_PACK_B32>(gradXAddr, regHalf, outOffsetA, mask);
 
-                MicroAPI::Mul(regSig, regSig, regGrad, mask);
                 MicroAPI::Mul(regSig, regSig, regA, mask);
 
                 MicroAPI::Cast<xDtype, float, CAST_FP32_TO_FP16_BF16>(regHalf, regSig, mask);
