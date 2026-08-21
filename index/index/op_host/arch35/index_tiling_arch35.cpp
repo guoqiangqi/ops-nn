@@ -14,6 +14,7 @@
  */
 
 #include <string_view>
+#include <algorithm>
 #include "op_common/op_host/util/const_util.h"
 #include "log/log.h"
 #include "op_host/tiling_templates_registry.h"
@@ -145,7 +146,59 @@ ge::graphStatus IndexSimtTiling::GetParamsShapeInfo()
     if (context_->GetDynamicInputTensor(paramIndicesIdx, 0) != nullptr && indicesNum == 0) {
         indicesNum = MAX_DIM;
     }
-    if (!isIndexPut_ && inputDimNum_ == static_cast<uint32_t>(DIM_2) && indicesNum == DIM_2) {
+
+    // ===== 新增：广播检查与计算 =====
+    isBroadcast_ = false;
+    if (indicesNum > 1) {
+        auto firstIndexShape = context_->GetDynamicInputShape(paramIndicesIdx, 0)->GetStorageShape();
+        for (int32_t i = 1; i < indicesNum; ++i) {
+            if (context_->GetDynamicInputShape(paramIndicesIdx, i)->GetStorageShape() != firstIndexShape) {
+                isBroadcast_ = true;
+                break;
+            }
+        }
+    }
+    if (isBroadcast_) {
+        broadcastDimNum_ = 0;
+        for (int32_t i = 0; i < indicesNum; ++i) {
+            auto curShape = context_->GetDynamicInputShape(paramIndicesIdx, i)->GetStorageShape();
+            broadcastDimNum_ = std::max(broadcastDimNum_, static_cast<uint32_t>(curShape.GetDimNum()));
+        }
+        broadcastDimNum_ = std::min(broadcastDimNum_, static_cast<uint32_t>(8)); // 最多支持8维广播
+        for (int32_t d = 0; d < broadcastDimNum_; ++d) {
+            uint64_t maxDim = 1;
+            for (int32_t i = 0; i < indicesNum; ++i) {
+                auto curShape = context_->GetDynamicInputShape(paramIndicesIdx, i)->GetStorageShape();
+                int32_t curDimNum = static_cast<int32_t>(curShape.GetDimNum());
+                int32_t dimIdx = curDimNum - broadcastDimNum_ + d;
+                uint64_t curDim = (dimIdx >= 0) ? curShape.GetDim(dimIdx) : 1;
+                maxDim = std::max(maxDim, curDim);
+            }
+            broadcastShape_[d] = maxDim;
+        }
+        for (uint32_t d = broadcastDimNum_; d < 8; ++d) {
+            broadcastShape_[d] = 1;
+        }
+        for (int32_t i = 0; i < indicesNum; ++i) {
+            auto curShape = context_->GetDynamicInputShape(paramIndicesIdx, i)->GetStorageShape();
+            int32_t curDimNum = static_cast<int32_t>(curShape.GetDimNum());
+            uint64_t curStride = 1;
+            for (int32_t d = broadcastDimNum_ - 1; d >= 0; --d) {
+                int32_t dimIdx = curDimNum - broadcastDimNum_ + d;
+                if (dimIdx >= 0) {
+                    uint64_t dimVal = curShape.GetDim(dimIdx);
+                    indexOriginalStride_[i][d] = curStride;
+                    broadcastMask_[i][d] = (dimVal == broadcastShape_[d]) ? 1 : 0;
+                    curStride *= dimVal;
+                } else {
+                    indexOriginalStride_[i][d] = 0;
+                    broadcastMask_[i][d] = 0;
+                }
+            }
+        }
+    }
+
+    if (!isIndexPut_ && inputDimNum_ == static_cast<uint32_t>(DIM_2) && indicesNum == DIM_2 && !isBroadcast_) {
         isPerfTemplate_ = true;
     }
     indicesNum_ = static_cast<uint32_t>(indicesNum);
@@ -160,6 +213,13 @@ ge::graphStatus IndexSimtTiling::GetParamsShapeInfo()
     OP_CHECK_NULL_WITH_CONTEXT(context_, curIndexShape);
     auto const indexSizeVal = curIndexShape->GetStorageShape();
     indexLength_ = indexSizeVal.GetShapeSize();
+    if (isBroadcast_) {
+        uint64_t broadcastSize = 1;
+        for (uint32_t d = 0; d < broadcastDimNum_; ++d) {
+            broadcastSize *= broadcastShape_[d];
+        }
+        indexLength_ = broadcastSize;
+    }
     // the length of index tensor since they shoud be the same for every dim
     OP_LOGD("IndexSimt", "indices number: %d, index length: %lu", indicesNum, indexLength_);
     return ge::GRAPH_SUCCESS;
@@ -221,6 +281,21 @@ ge::graphStatus IndexSimtTiling::PostTiling()
         tilingData_->inputDimNum = inputDimNum_;
         tilingData_->inputLength = inputLength_;
         tilingData_->outputLength = outputLength_;
+        
+        // ===== 新增：填充广播参数 =====
+        if (isBroadcast_) {
+            tilingData_->isBroadcast = 1;
+            tilingData_->broadcastDimNum = broadcastDimNum_;
+            for (uint32_t d = 0; d < 8; ++d) {
+                tilingData_->broadcastShape[d] = broadcastShape_[d];
+            }
+            for (uint32_t j = 0; j < indicesNum_; ++j) {
+                for (uint32_t d = 0; d < 8; ++d) {
+                    tilingData_->indexOriginalStride[j][d] = indexOriginalStride_[j][d];
+                    tilingData_->broadcastMask[j][d] = broadcastMask_[j][d];
+                }
+            }
+        }
     }
     context_->SetBlockDim(std::min(Ops::Base::CeilDiv(outputLength_, usedThread), coreNum_));
     context_->SetLocalMemorySize(ubSize_ - DCACHE_SIZE);

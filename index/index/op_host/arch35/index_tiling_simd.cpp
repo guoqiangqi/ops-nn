@@ -132,6 +132,17 @@ bool IndexTilingSimd::IsCapable()
         OP_LOGE(context_->GetNodeName(), "merge input shape error!");
         return false;
     }
+
+    // ===== 新增：广播场景不走 SIMD =====
+    if (indexedDimNum_ > 1) {
+        auto firstShape = context_->GetDynamicInputShape(INDICES_IDX, 0)->GetStorageShape();
+        for (uint32_t i = 1; i < indexedDimNum_; ++i) {
+            if (context_->GetDynamicInputShape(INDICES_IDX, i)->GetStorageShape() != firstShape) {
+                return false;
+            }
+        }
+    }
+
     if (mergeInputShapeDim_ == 0) {
         return false;
     }

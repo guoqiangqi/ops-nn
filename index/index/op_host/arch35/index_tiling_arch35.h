@@ -55,6 +55,13 @@ private:
     uint64_t xDtype_ = 0;
     IndexSimtTilingData* tilingData_{nullptr};
     IndexPerfSimtTilingData* perfTilingData_{nullptr};
+
+    // Broadcast parameters
+    bool isBroadcast_{false};
+    uint32_t broadcastDimNum_{0};
+    uint64_t broadcastShape_[8] = {1, 1, 1, 1, 1, 1, 1, 1};
+    uint64_t indexOriginalStride_[8][8] = {{0}};
+    uint64_t broadcastMask_[8][8] = {{0}};
 };
 
 } // namespace optiling

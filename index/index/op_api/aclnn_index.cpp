@@ -253,12 +253,7 @@ bool check_index_aicore(const aclTensor* self, const FVector<const aclTensor*, 8
         }
     }
 
-    // indices must have same shape
-    for (size_t idx = 1; idx < indices.size(); idx++) {
-        if (indices[idx]->GetViewShape() != indices[idx - 1]->GetViewShape()) {
-            return false;
-        }
-    }
+    // 删除强制要求 indices shape 必须相同的检查，允许广播
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     const auto& dTypeSupportList = GetAicoreSupportDtypeList();
     if (!CheckType(self->GetDataType(), dTypeSupportList)) {
