@@ -197,11 +197,6 @@ bool UpdateShapeParams(const gert::TilingContext* context, const Conv3dBpInputV2
 void ExtractStorageShapeInfo(const gert::TilingContext* context, size_t filter_input_index,
                              size_t out_backprop_input_index, const Conv3dBpInputV2RunInfo& runInfoV2,
                              OtherParams& otherParams);
-bool ValidateOriginShapeDims(const gert::TilingContext* context, const gert::Shape& out_backprop_ori_shape,
-                             const gert::Shape& filter_ori_shape, const gert::Shape& y_ori_shape);
-bool CalShapeInfoFromDesc(const gert::TilingContext* context, size_t filter_input_index,
-                          size_t out_backprop_input_index, const Conv3dBpInputV2RunInfo& runInfoV2,
-                          OtherParams& otherParams);
 bool GetShapeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, optiling::OpTypeV2 op_type,
                     bool isV2Impl, OtherParams& otherParams);
 void ReCalDilation(const gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2,
