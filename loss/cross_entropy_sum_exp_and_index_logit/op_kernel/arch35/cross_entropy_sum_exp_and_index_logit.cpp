@@ -32,7 +32,7 @@ extern "C" __global__ __aicore__ void cross_entropy_sum_exp_and_index_logit(GM_A
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_NONE_TILING;
     // 单 TilingKey 100（CE_REGBASE），dtype 差异由 DTYPE 宏编译期实例化
-    if (TILING_KEY_IS(CE_REGBASE)) {
+    if (1) {
         GET_TILING_DATA_WITH_STRUCT(CrossEntropySumExpAndIndexLogitRegBaseTilingData, tilingData, tiling);
         KernelCrossEntropyRegbase<DTYPE_VOCAB_PARALLEL_LOGITS> op;
         op.Init(vocab_parallel_logits, target, global_logits_max, predicted_logits, sum_exp_logits, exp_logits,
