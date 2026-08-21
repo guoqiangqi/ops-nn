@@ -150,7 +150,7 @@ private:
         if (strideW != 1) {
             return false;
         }
-        if (padLDx != 0) {
+        if (padLDx < 0 || padLDx > 255) {
             return false;
         }
         if (dilatedWk > 255 || gradInW == 0 || gradOutW == 0 || dataPerBlock == 0) {
@@ -163,22 +163,39 @@ private:
                                              LocalTensor<float>& rowAcc, LocalTensor<float>& prod,
                                              LocalTensor<T>& gradRow)
     {
-        if (dw >= gradOutW) {
+        const int32_t delta = static_cast<int32_t>(dw) - padLDx;
+        const int32_t first = delta < 0 ? -delta : 0;
+        const int64_t endExclusive64 = static_cast<int64_t>(gradOutW) - delta;
+        if (endExclusive64 <= first) {
             return;
         }
 
-        const uint32_t validLen = gradOutW - dw > gradInW ? gradInW : gradOutW - dw;
+        uint32_t endExclusive = static_cast<uint32_t>(endExclusive64);
+        if (endExclusive > gradInW) {
+            endExclusive = gradInW;
+        }
+        const uint32_t leftPad = static_cast<uint32_t>(first);
+        if (leftPad >= endExclusive) {
+            return;
+        }
+
+        const uint32_t validLen = endExclusive - leftPad;
         if (validLen == 0) {
             return;
         }
-        const uint32_t rightPad = gradInW - validLen;
+        const uint32_t rightPad = gradInW - endExclusive;
+        const uint32_t srcStart = delta > 0 ? static_cast<uint32_t>(delta) : 0;
+        if (srcStart >= gradOutW) {
+            return;
+        }
 
         Duplicate(gradRow, static_cast<T>(0), alignedWi);
         SyncEvent<HardEvent::V_MTE2>();
 
         DataCopyExtParams tapParams(1, validLen * sizeof(T), 0, 0, 0);
-        DataCopyPadExtParams<T> tapPad(true, 0, static_cast<uint8_t>(rightPad), static_cast<T>(0));
-        DataCopyPad<T>(gradRow, gradOutputGm[goRowBase + dw], tapParams, tapPad);
+        DataCopyPadExtParams<T> tapPad(true, static_cast<uint8_t>(leftPad),
+                                       static_cast<uint8_t>(rightPad), static_cast<T>(0));
+        DataCopyPad<T>(gradRow, gradOutputGm[goRowBase + srcStart], tapParams, tapPad);
 
         SyncEvent<HardEvent::MTE2_V>();
 
