@@ -18,16 +18,78 @@
 - argmax位置通过从orig_input重新计算每个池化窗口的最大值确定（不依赖orig_output）。当窗口内存在多个输入位置等于最大值时，仅首个匹配位置接收梯度（first-wins策略，与TensorFlow一致）。
 
 - 计算公式：
+  反向传播将梯度回传到 argmax 位置，对于每个池化输出位置 $(ho, wo)$，从 orig_input 对应窗口中找到 argmax 位置 $(h^*, w^*)$：
 
-对于每个池化输出位置$(ho, wo)$，从orig_input对应窗口中找到argmax位置$(h^*, w^*)$：
+  $$
+  out\_grad[n, c, h^*, w^*] \mathrel{+}= grad[n, c, ho, wo]
+  $$
 
-$$
-out\_grad[n, c, h^*, w^*] \mathrel{+}= grad[n, c, ho, wo]
-$$
+  $$
+  out\_grad[n, c, h, w] \mathrel{+}= 0 \quad \text{for } (h, w) \neq (h^*, w^*)
+  $$
 
-$$
-out\_grad[n, c, h, w] \mathrel{+}= 0 \quad \text{for } (h, w) \neq (h^*, w^*)
-$$
+  out_grad 的 H/W 维度与 orig_input 一致，orig_output 的 H/W 维度按 padding_mode 推导如下。设 H 维池化窗口大小为 $k_h$、步长为 $s_h$，W 维池化窗口大小为 $k_w$、步长为 $s_w$：
+
+  - 当 padding_mode 为 "SAME" 时，输出尺寸为：
+
+    $$
+    H_{out} = \lceil \frac{H_{in}}{s_h} \rceil, \quad W_{out} = \lceil \frac{W_{in}}{s_w} \rceil
+    $$
+
+    总 padding 大小为：
+
+    $$
+    pad_h = \max((H_{out} - 1) \times s_h + k_h - H_{in}, 0), \quad pad_w = \max((W_{out} - 1) \times s_w + k_w - W_{in}, 0)
+    $$
+
+    其中 $pad_{top} = \lfloor pad_h / 2 \rfloor$、$pad_{bottom} = pad_h - pad_{top}$，$pad_{left} = \lfloor pad_w / 2 \rfloor$、$pad_{right} = pad_w - pad_{left}$。
+
+  - 当 padding_mode 为 "VALID" 时，无 padding，输出尺寸为：
+
+    $$
+    pad_{top} = pad_{bottom} = pad_{left} = pad_{right} = 0
+    $$
+
+    $$
+    H_{out} = \lfloor \frac{H_{in} - k_h}{s_h} \rfloor + 1, \quad W_{out} = \lfloor \frac{W_{in} - k_w}{s_w} \rfloor + 1
+    $$
+
+  - 当 padding_mode 为 "CALCULATED" 时，$pad_{top} = pads[0]$、$pad_{bottom} = pads[1]$、$pad_{left} = pads[2]$、$pad_{right} = pads[3]$：
+
+    - 当 ceil_mode 为 false 时，输出尺寸为：
+
+      $$
+      H_{out} = \lfloor \frac{H_{in} + pad_{top} + pad_{bottom} - k_h}{s_h} \rfloor + 1
+      $$
+
+      $$
+      W_{out} = \lfloor \frac{W_{in} + pad_{left} + pad_{right} - k_w}{s_w} \rfloor + 1
+      $$
+
+    - 当 ceil_mode 为 true 时，输出尺寸为：
+
+      $$
+      H_{out} = \lceil \frac{H_{in} + pad_{top} + pad_{bottom} - k_h}{s_h} \rceil + 1
+      $$
+
+      $$
+      W_{out} = \lceil \frac{W_{in} + pad_{left} + pad_{right} - k_w}{s_w} \rceil + 1
+      $$
+
+      若滑窗左上角起始位置落在下侧/右侧 pad 填充位或界外（无法取到有效值），则该滑窗结果被舍弃，对应空间轴 shape 减 1：
+
+      $$
+      \begin{cases}
+      H_{out} = H_{out} - 1 & \text{if } (H_{out} - 1) \times s_h \ge H_{in} + pad_{top} \\
+      W_{out} = W_{out} - 1 & \text{if } (W_{out} - 1) \times s_w \ge W_{in} + pad_{left}
+      \end{cases}
+      $$
+
+  - 当 global_pooling 为 true 时，池化窗口覆盖整个 H/W 维度：
+
+    $$
+    k_h = H_{in}, \quad k_w = W_{in}, \quad pad_{top} = pad_{bottom} = pad_{left} = pad_{right} = 0, \quad H_{out} = W_{out} = 1
+    $$
 
 ## 参数说明
 
