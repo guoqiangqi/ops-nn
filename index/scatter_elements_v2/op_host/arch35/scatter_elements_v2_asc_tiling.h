@@ -132,7 +132,6 @@ private:
     uint32_t sortSharedBufSize_ = 0;
     // === WithSorted host 侧内部状态 ===
     bool useIndexNumSplit_ = false;      // 方案A判定：按索引总数切核核数 > A轴切核核数
-    int64_t aAxisCoreNum_ = 0;           // 原确定性模板 A 轴切核核数（shape 派生，WithSorted 准入条件用）
     int32_t shapeMode_ = 0;              // 0=SAME, 1=SUBSET
     ge::DataType keyDtype_ = ge::DT_UNDEFINED;  // Sort key dtype
     int32_t countMode_ = 0;              // 0=uint32, 1=int64 计数
