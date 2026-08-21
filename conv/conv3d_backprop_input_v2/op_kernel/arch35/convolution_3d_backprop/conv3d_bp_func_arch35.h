@@ -486,7 +486,9 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
             SetFlag<HardEvent::FIX_M>(EVENT_ID_L0C_PONG);
         }
         if (unlikely(hasBias)) {
-            SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
+            self->ctx.curBiasBtReleaseId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::M_MTE1>());
+            SetFlag<HardEvent::M_MTE1>(self->ctx.curBiasBtReleaseId_);
+            self->ctx.biasLoaded_ = false;
         }
         if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
             self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
@@ -1095,8 +1097,11 @@ struct IterateAll {
         bool hasBias = self->ctx.hasBias_;
         if (unlikely(hasBias && self->ctx.tiling_->isBiasFullLoad)) {
             if ASCEND_IS_AIC_SCALAR {
-                if (freeBiasFlag_) {
-                    SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
+                if (freeBiasFlag_ && self->ctx.biasLoaded_) {
+                    self->ctx.curBiasBtReleaseId_ = static_cast<event_t>(
+                        GetTPipePtr()->AllocEventID<HardEvent::M_MTE1>());
+                    SetFlag<HardEvent::M_MTE1>(self->ctx.curBiasBtReleaseId_);
+                    self->ctx.biasLoaded_ = false;
                 }
             }
             if (fullLoadBiasFlag_) {
@@ -1194,8 +1199,10 @@ struct End {
     {
         CrossCoreWaitTailForMix<Intf>(self);
         if ASCEND_IS_AIC_SCALAR {
-            if (unlikely(self->ctx.hasBias_ && self->ctx.tiling_->isBiasFullLoad)) {
-                WaitFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
+            if (unlikely(self->ctx.hasBias_ && self->ctx.tiling_->isBiasFullLoad && self->ctx.biasLoaded_)) {
+                WaitFlag<HardEvent::M_MTE1>(self->ctx.curBiasBtReleaseId_);
+                GetTPipePtr()->ReleaseEventID<HardEvent::M_MTE1>(self->ctx.curBiasBtReleaseId_);
+                self->ctx.biasLoaded_ = false;
             }
             if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
                 self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
