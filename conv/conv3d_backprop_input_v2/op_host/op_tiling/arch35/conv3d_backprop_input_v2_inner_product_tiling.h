@@ -108,6 +108,7 @@ protected:
     ge::graphStatus GetShapeAttrsInfoBase();
     ge::graphStatus SetCoreMemSizeInfo();
     bool GetShapeFormatInfo();
+    bool IsDirectFz() const;
     bool AnalyzeDtype() const;
     ge::graphStatus GetPublicShapeAttrsInfo();
     bool CheckDtypeFormatAttrs(size_t aMatrixesIndex, size_t bMatrixesIndex, bool hif8flag, bool fp8e4m3flag) const;
