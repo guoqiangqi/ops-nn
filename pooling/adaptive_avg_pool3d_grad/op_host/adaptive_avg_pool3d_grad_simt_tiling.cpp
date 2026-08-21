@@ -76,8 +76,6 @@ bool AdaptiveAvgPool3dGradTilingSimt::NeedInt64(int64_t isize, int64_t osize) co
 {
     // int32 档 kernel 用 uint32_t 做 span 计算（EndIndexIn2Out 的 (inIdx+1)*osize 等），
     // 中间值 <= isize*osize，超过 UINT32_MAX 才会无符号回绕，故以 UINT32_MAX 为界。
-    // 不能直接用 MAX_INT32：落在 (2^31-1, 2^32-1) 的乘积在 uint32 下不溢出，转 int64 是白费性能；
-    // 反之超过 UINT32_MAX 必须转 int64，否则 span 计算错误。
     return static_cast<uint64_t>(isize) * static_cast<uint64_t>(osize) > MAX_UINT32;
 }
 uint64_t AdaptiveAvgPool3dGradTilingSimt::GetTilingKey() const
@@ -85,12 +83,9 @@ uint64_t AdaptiveAvgPool3dGradTilingSimt::GetTilingKey() const
     int64_t outDataCount = inputData.nX * inputData.cX * inputData.dX * inputData.hX * inputData.wX;
     int64_t inDataCount = inputData.nGrad * inputData.cGrad * inputData.dGrad * inputData.hGrad * inputData.wGrad;
     // kernel 以 n*c*inD*inH*inW 作为 uint32 循环上界，输入元素总数也必须 <= UINT32_MAX，
-    // 否则 count 回绕导致索引分解错乱、输出漏写。outDataCount <= MAX_INT32 已保证
-    // 输出侧偏移不超界；divisor 侧各轴长 <= MAX_INT32 由框架 uint32 magic 公式限制兜底。
+    // outDataCount <= MAX_INT32 保证输出侧偏移不超界；
     bool needInt64 = (outDataCount > static_cast<int64_t>(MAX_INT32) ||
                       inDataCount > static_cast<int64_t>(MAX_UINT32) ||
-                      inputData.dX > static_cast<int64_t>(MAX_INT32) || inputData.hX > static_cast<int64_t>(MAX_INT32) ||
-                      inputData.wX > static_cast<int64_t>(MAX_INT32) ||
                       NeedInt64(inputData.dX, inputData.dGrad) || NeedInt64(inputData.hX, inputData.hGrad) ||
                       NeedInt64(inputData.wX, inputData.wGrad));
     uint32_t idxDtype = needInt64 ? TPL_INT64 : TPL_INT32;
