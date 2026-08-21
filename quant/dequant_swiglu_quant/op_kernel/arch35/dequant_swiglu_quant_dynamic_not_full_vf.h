@@ -143,7 +143,7 @@ __aicore__ inline void DequantAndSwiGluV2(__ubuf__ XType* xPtr, __ubuf__ float* 
         AscendC::Reg::Muls(vregS2, vregS0, -gluAlpha, mask);
         AscendC::Reg::Exp(vregS3, vregS2, mask);
         AscendC::Reg::Adds(vregS4, vregS3, scalarOne, mask);
-        AscendC::Reg::Div<float, &DIV_MODE>(vregS5, vregS0, vregS4, mask);
+        AscendC::Reg::Div(vregS5, vregS0, vregS4, mask);
         // glu
         AscendC::Reg::Mins(vregS1, vregS1, clampLit, mask);
         AscendC::Reg::Maxs(vregS1, vregS1, -clampLit, mask);
@@ -302,7 +302,7 @@ __aicore__ inline void DequantAndSwiGluV2(__ubuf__ XType* xPtr, __ubuf__ float* 
     AscendC::Reg::Muls(vregS2, vregS0, -gluAlpha, mask);
     AscendC::Reg::Exp(vregS3, vregS2, mask);
     AscendC::Reg::Adds(vregS4, vregS3, scalarOne, mask);
-    AscendC::Reg::Div<float, &DIV_MODE>(vregS5, vregS0, vregS4, mask);
+    AscendC::Reg::Div(vregS5, vregS0, vregS4, mask);
     // glu
     AscendC::Reg::Mins(vregS1, vregS1, clampLit, mask);
     AscendC::Reg::Maxs(vregS1, vregS1, -clampLit, mask);
