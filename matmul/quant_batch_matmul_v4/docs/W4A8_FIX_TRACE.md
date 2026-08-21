@@ -276,3 +276,115 @@ kernel 退出无遗留 armed flag（规避 G2 跨 launch 毒化）。
 - 本 trace: docs/W4A8_FIX_TRACE.md
 - 交接文档更新: docs/W4A8_M32_HANG_DEBUG_STATUS.md（本侧副本）
 - patch: docs/W4A8_M33_HANG_FIX.patch（git diff 生成，供合回主仓库）
+
+# 第三轮：干净构建回归 + 真实 ATK 全量 20 用例（Round 6，2026-08-21 下午）
+
+## Round 6 — DBG2 守卫修正 + 干净构建安装 + 指纹验证 + ATK 全量回归
+
+### 6.1 #ifdef/#define-0 恒真坑（本轮修的第三个小 bug，已归档）
+
+- 现象: Round 5 遗留 1 的"上库前常规构建"做了（15:25），但源码里 DBG2 探针守卫写的是
+  `#ifdef QBMM_V200_DBG2`——而开关定义是 `#define QBMM_V200_DBG2 0`。**#ifdef 只判定
+  "是否定义"，值为 0 也算已定义 → 守卫恒真**，15:10 构建的二进制 DBG2 打印关不掉。
+- 修复: 三处守卫 `#ifdef` → `#if`（commit 89257caa9）。**教训归档: 数值型调试开关守卫
+  必须用 `#if`（按值判定），`#ifdef` 配 `#define X 0` 是恒真反模式。**
+- 15:25 干净构建指纹验证（安装至 private_opp 后）:
+  `/tmp/atk_ratio.py 888 1024 1024` 输出无任何 "[AIV Block ...] DBG2" 行，
+  max=0.109 avg=0.514 rmse=0.899 PASS——干净二进制确认（遗留 1 关闭）。
+
+### 6.2 ATK 私有环境新坑: ASCEND_CUSTOM_OPP_PATH 的两个消费者层级冲突（EZ1013）
+
+- 现象: ATK 按 root 约定（`ASCEND_CUSTOM_OPP_PATH=private_opp`，atk-test 文档 §0）
+  跑全量，16 条 NPU 侧 case 全部 561000/EZ1013:
+  "In the dynamic shape scenario, the JSON configuration file of operator
+  aclnnQuantMatmulV5_1_QuantBatchMatmulV4 cannot be found."
+- 根因: 同一个环境变量有两个消费者、层级约定相反——
+  - ATK `acl_wrapper.py::get_opp_lib_path` 把它当 **opp 根**，拼 `{root}/vendors/custom*/op_api/lib/libcust_opapi.so` 找 api so（找得到 → pyaclnn 直调成功发出）；
+  - CANN runtime 把它当 **vendor 目录本身**（set_env.bash 官方写法），扫 `{vendor}/op_impl` 找算子实现 JSON——root 层级下找不到 → EZ1013。
+  - torch 场景（Round 1 踩坑）只有 runtime 一个消费者，vendor 约定即可；ATK 场景单变量无法同时满足。
+- **解法（不动 ATK 框架）**: ATK 提供的最高优先级独立变量 `ATK_CUSTOM_OPP_PATH`
+  （直接指定 so 文件路径）覆盖 wrapper 查找，`ASCEND_CUSTOM_OPP_PATH` 保持 vendor 约定给 runtime:
+  ```
+  export ASCEND_CUSTOM_OPP_PATH=/home/x00659134-benchmark/private_opp/vendors/custom_nn   # CANN runtime 用
+  export ATK_CUSTOM_OPP_PATH=/home/x00659134-benchmark/private_opp/vendors/custom_nn/op_api/lib/libcust_opapi.so  # ATK wrapper 用
+  export LD_LIBRARY_PATH=/home/x00659134-benchmark/private_opp/vendors/custom_nn/op_api/lib:$LD_LIBRARY_PATH
+  ```
+- 单条验证 case0 M=211 acc_pass_result:Pass 后放全量。附带: 本容器 atk 在 python3.11 下
+  缺 pytz 依赖（pip 补装），文档所称"系统 python3.12 有 atk"与本容器现状不符。
+
+### 6.3 ATK 全量 20 条结果（干净二进制，json md5 d044718fae19ae8dfecfeb4e18b4f694 与基线同批）
+
+汇总（vs 今晨基线 2026-08-21-10-08-16，对方环境）:
+
+| 指标 | 基线 | Round 6 |
+|---|---|---|
+| 总用例 | 20 | 20 |
+| 执行成功 | 16 | 16 |
+| 执行失败 | 4 (16/17/18/19) | 4 (16/17/18/19，维持) |
+| 精度通过 | 10 | **15** |
+| 通过率 | 50.0% | **75.0%** |
+| 精度达标 | Failed | Failed（仅 case5 卡线） |
+
+逐条（ratio = max/avg/rms，阈值 2.0/1.2/1.2）:
+
+| case | M,K,N | 基线 ratio | 基线 | 新 ratio | 新 | 判定 |
+|---|---|---|---|---|---|---|
+| 0 | 211,512,1024 | 0.690/0.874/0.818 | PASS | 0.646/0.641/0.670 | PASS | 保持 |
+| 1 | 205,1024,512 | 0.902/0.997/0.847 | PASS | 0.296/0.513/0.578 | PASS | 保持(改善) |
+| 2 | 933,768,256 | 0.148/0.643/0.847 | PASS | 0.574/0.563/0.600 | PASS | 保持 |
+| 3 | 662,768,1024 | 1.000/0.947/0.835 | PASS | 0.706/0.637/0.607 | PASS | 保持(改善) |
+| 4 | 194,2048,512 | 2.162/1.055/0.885 | FAIL | 0.262/0.408/0.481 | PASS | **转过** |
+| 5 | 888,1024,1024 | 7.805/1.118/0.845 | FAIL | 2.014/0.614/0.576 | FAIL | 卡线(见 6.4) |
+| 6 | 311,1024,2304 | 2.799/1.093/0.859 | FAIL | 0.870/0.613/0.580 | PASS | **转过** |
+| 7 | 480,256,15360 | 1.160/0.969/0.737 | PASS | 1.160/0.969/0.737 | PASS | **逐位一致**(g=1) |
+| 8 | 157,6656,512 | inf 族 | FAIL | 0.939/0.377/0.999 | PASS | **转过**(钳位生效) |
+| 9 | 583,768,5632 | 0.412/0.950/0.840 | PASS | 0.501/0.611/0.610 | PASS | 保持 |
+| 10 | 697,768,5888 | 1.411/1.053/0.837 | PASS | 1.000/0.684/0.607 | PASS | 保持 |
+| 11 | 9657,512,256 | 1.666/1.038/0.837 | PASS | 0.762/0.737/0.692 | PASS | 保持(改善) |
+| 12 | 5428,1024,1024 | 1.000/1.012/0.855 | PASS | 0.414/0.548/0.574 | PASS | 保持(改善) |
+| 13 | 938,1024,7680 | 4.125/1.133/0.856 | FAIL | 1.000/0.574/0.576 | PASS | **转过** |
+| 14 | 18927,256,16128 | 1.000/0.935/0.738 | PASS | 1.000/0.935/0.738 | PASS | **逐位一致**(g=1) |
+| 15 | 6254,4864,512 | inf 族 | FAIL | 1.000/0.395/0.994 | PASS | **转过**(钳位生效) |
+| 16 | 45210,768,5120 | 执行失败 | FAIL | 执行失败 | FAIL | ATK 侧(非 kernel) |
+| 17 | 27419,1024,21248 | 执行失败 | FAIL | TIMEOUT | FAIL | ATK 侧(非 kernel) |
+| 18 | 34827,1024,51456 | TIMEOUT | FAIL | TIMEOUT | FAIL | ATK 侧(非 kernel) |
+| 19 | 12286,29576,10752 | 执行失败 | FAIL | 执行失败 | FAIL | ATK 侧(非 kernel) |
+
+- 预期 6 条精度失败中 **5 条转过**（4/6/8/13/15），case 7/14 与旧 kernel 逐位一致
+  （ratio 三元组逐位相同）证明 g=1 路径零回归，其余原 PASS 全部保持且裕量普遍扩大。
+- case 16（input.bin 缺失）/17/19（ATK CPU golden 自身 numpy 崩溃）/18（TIMEOUT，
+  N=51456 CPU golden 跑不完）维持失败——ATK 框架侧问题，非 kernel 问题，未触碰。
+- 来源验证: 本轮 atk.log 中 DBG2/561103/TransData/EZ1013/AIV Block 特征行数全部为 0。
+
+### 6.4 case 5 卡线分析（唯一精度遗留，非 kernel 数值缺陷）
+
+- ATK 报告: max_ratio=2.0141 > 2.0（超 0.7%），avg 0.614 ✓ / rms 0.576 ✓ / 小值域 1.0 ✓。
+- 离线 oracle（落盘张量 pyaclnn_5/cpu_5/cpu_benchmark_5 复算）: ratio max=2.014178，
+  与报告一致，判定无误。NPU 最差元素 idx=203082: bm=-0.00374619（灾难性取消点），
+  npu=-0.5586 / cpu0=0.1178；CPU0 最差点 idx=149553: npu=1.2275 / cpu0=-5.1523
+  （该点 NPU 反而远准于 golden）。两个实现最差元素位置不同——**max-of-ratio 判定的
+  固有运气性**: 分子分母各取各自最差元素，谁的最差元素落在更刁钻的取消点谁吃亏。
+- 数据依赖佐证: 同 shape 888/1024/1024 我方 seed=77 随机数据 max_ratio 仅 0.109——
+  同一二进制、不同数据，max ratio 从 0.109 到 2.014 的摆幅即取消点运气的直接证据。
+- 语义层面 NPU（fp32 组间累加）全库均值误差 0.0024 < golden（fp16 累加）0.0039，
+  avg/rms ratio 0.61/0.58 全面占优；kernel 已无可再收窄的误差项（scale 截断由
+  npu_trans_quant_param 语义决定，NPU 与 CPU golden 同源）。结论: 判定机制边际 case，
+  记录遗留，不为过线扭曲数值语义。
+
+### 6.5 产物
+
+- commit: 89257caa9（#ifdef→#if 守卫修正）、a9595f887（patch 同步更新），本地未 push
+- patch: docs/W4A8_PRECISION_FIX_v2.patch = git diff 3e0c23f8f HEAD（Round 5 方案 D + 守卫修正）
+- ATK 报告: /home/x00659134-benchmark/atk-test/quantmatmul_v5/atk_output/
+  all_quant_batch_matmul_v5_2026-08-21-16-14-54-193190/report/（xlsx）+ log/atk.log
+- 失败环境证据（EZ1013 踩坑）: 同目录 all_quant_batch_matmul_v5_2026-08-21-15-37-58-305788/
+- 离线 oracle: /tmp/atk_oracle_case5.py
+
+## 遗留（第三轮新增汇总）
+
+1. case 5 (888,1024,1024) 精度卡线 2.014/2.0（超 0.7%），avg/rms 大幅达标——判定机制
+   取消点运气，见 6.4；如需过线只能寄望 ATK 换判定口径（如 max 改分位数）或换批用例数据
+2. ATK 侧 4 条（16/17/18/19）维持失败: 16 input.bin 缺失、17/19 ATK CPU golden numpy
+   崩溃、18 CPU golden TIMEOUT——均非 kernel 问题
+3. 性能量化未做（本轮纯正确性回归）; Round 5 遗留 2 的性能方向不变
+
