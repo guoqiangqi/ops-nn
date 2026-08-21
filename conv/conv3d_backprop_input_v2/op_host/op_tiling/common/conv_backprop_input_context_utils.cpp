@@ -30,6 +30,17 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 
+static ge::Format NormalizePrimaryFormat(const ge::Format format)
+{
+    return static_cast<ge::Format>(ge::GetPrimaryFormat(format));
+}
+
+static bool IsExtendDirectFz(const gert::TilingContext* context, const optiling::OpTypeV2 opType,
+                             const ge::Format filterFormat)
+{
+    return opType == optiling::OpTypeV2::kExtendConvTranspose && IsSocVersionFuse(context) &&
+           NormalizePrimaryFormat(filterFormat) == ge::FORMAT_FRACTAL_Z;
+}
 bool CheckRangeInt64(int64_t value, int32_t value_low, int32_t value_up)
 {
     if (value < value_low || value > value_up) {
@@ -359,6 +370,13 @@ void GetNCDHWShape(const T& origin_shape, Shape& ncdhw_shape, const ge::Format& 
         ncdhw_shape.d = origin_shape[0];     // 0: D
         ncdhw_shape.h = origin_shape[1];     // 1: H
         ncdhw_shape.w = origin_shape[2];     // 2: W
+    } else if (origin_format == ge::FORMAT_NCHW) {
+        // ExtendConvTranspose Direct FZ 的 filter 已在前置流程完成 C/N 转置，origin shape 为 [C, N, H, W]。
+        ncdhw_shape.batch = origin_shape[1]; // 1: N
+        ncdhw_shape.c = origin_shape[0];     // 0: C
+        ncdhw_shape.d = 1;
+        ncdhw_shape.h = origin_shape[2]; // 2: H
+        ncdhw_shape.w = origin_shape[3]; // 3: W
     }
 }
 
@@ -623,8 +641,9 @@ void ExtractStorageShapeInfo(const gert::TilingContext* context, size_t filter_i
     }
 }
 
-bool ValidateOriginShapeDims(const gert::TilingContext* context, const gert::Shape& out_backprop_ori_shape,
-                             const gert::Shape& filter_ori_shape, const gert::Shape& y_ori_shape)
+static bool ValidateOriginShapeDims(const gert::TilingContext* context, const gert::Shape& out_backprop_ori_shape,
+                                    const gert::Shape& filter_ori_shape, const gert::Shape& y_ori_shape,
+                                    const ge::Format filterOriFormat, const bool isExtendDirectFz)
 {
     const auto op_name = context->GetNodeName();
     OP_CHECK_IF(out_backprop_ori_shape.GetDimNum() != K_ORI_SHAPE_DIM_3D,
@@ -632,10 +651,11 @@ bool ValidateOriginShapeDims(const gert::TilingContext* context, const gert::Sha
                                              std::to_string(out_backprop_ori_shape.GetDimNum()).c_str(),
                                              std::to_string(K_ORI_SHAPE_DIM_3D).c_str()),
                 return false);
-    // Conv2D 融合已补 D 轴，filter 始终为 5D。
-    OP_CHECK_IF(filter_ori_shape.GetDimNum() != K_ORI_SHAPE_DIM_3D,
+    const bool isDirectFz4D = isExtendDirectFz && filterOriFormat == ge::FORMAT_NCHW;
+    const size_t expectedFilterDim = isDirectFz4D ? K_ORI_SHAPE_DIM_2D : K_ORI_SHAPE_DIM_3D;
+    OP_CHECK_IF(filter_ori_shape.GetDimNum() != expectedFilterDim,
                 OP_LOGE_FOR_INVALID_SHAPEDIM(op_name, "filter", std::to_string(filter_ori_shape.GetDimNum()).c_str(),
-                                             std::to_string(K_ORI_SHAPE_DIM_3D).c_str()),
+                                             std::to_string(expectedFilterDim).c_str()),
                 return false);
     OP_CHECK_IF(y_ori_shape.GetDimNum() != K_ORI_SHAPE_DIM_3D,
                 OP_LOGE_FOR_INVALID_SHAPEDIM(op_name, "y", std::to_string(y_ori_shape.GetDimNum()).c_str(),
@@ -644,9 +664,9 @@ bool ValidateOriginShapeDims(const gert::TilingContext* context, const gert::Sha
     return true;
 }
 
-bool CalShapeInfoFromDesc(const gert::TilingContext* context, size_t filter_input_index,
-                          size_t out_backprop_input_index, const Conv3dBpInputV2RunInfo& runInfoV2,
-                          OtherParams& otherParams)
+static bool CalShapeInfoFromDesc(const gert::TilingContext* context, size_t filter_input_index,
+                                 size_t out_backprop_input_index, const Conv3dBpInputV2RunInfo& runInfoV2,
+                                 const optiling::OpTypeV2 opType, OtherParams& otherParams)
 {
     auto filter_desc = context->GetInputDesc(filter_input_index);
     auto out_backprop_desc = context->GetInputDesc(out_backprop_input_index);
@@ -667,7 +687,9 @@ bool CalShapeInfoFromDesc(const gert::TilingContext* context, size_t filter_inpu
     const auto& y_ori_shape = y_shape->GetOriginShape();
     const auto op_name = context->GetNodeName();
 
-    if (!ValidateOriginShapeDims(context, out_backprop_ori_shape, filter_ori_shape, y_ori_shape)) {
+    const bool isExtendDirectFz = IsExtendDirectFz(context, opType, filter_desc->GetStorageFormat());
+    if (!ValidateOriginShapeDims(context, out_backprop_ori_shape, filter_ori_shape, y_ori_shape, filter_ori_format,
+                                 isExtendDirectFz)) {
         return false;
     }
 
@@ -714,6 +736,7 @@ bool GetShapeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
     auto out_backprop_ori_format = out_backprop_desc->GetOriginFormat();
     auto filter_ori_format = filter_desc->GetOriginFormat();
     auto y_ori_format = y_desc->GetOriginFormat();
+    const bool isExtendDirectFz = IsExtendDirectFz(context, op_type, filter_desc->GetStorageFormat());
     OP_CHECK_IF(out_backprop_ori_format != y_ori_format,
                 OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(op_name, "out_backprop and y",
                                                         (ge::TypeUtils::FormatToSerialString(out_backprop_ori_format) +
@@ -728,10 +751,12 @@ bool GetShapeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
                 return false);
     if (IsArchAfter35(context) || IsSocVersionFuse(context)) {
         OP_CHECK_IF(filter_ori_format != ge::FORMAT_NDHWC && filter_ori_format != ge::FORMAT_NCDHW &&
-                        filter_ori_format != ge::FORMAT_DHWCN,
+                        filter_ori_format != ge::FORMAT_DHWCN &&
+                        !(isExtendDirectFz && filter_ori_format == ge::FORMAT_NCHW),
                     OP_LOGE_FOR_INVALID_FORMAT(op_name, "filter",
                                                ge::TypeUtils::FormatToSerialString(filter_ori_format).c_str(),
-                                               "NDHWC or NCDHW or DHWCN"),
+                                               isExtendDirectFz ? "NDHWC or NCDHW or DHWCN or NCHW"
+                                                                : "NDHWC or NCDHW or DHWCN"),
                     return false);
         OP_CHECK_IF(!CheckStorageFormat(context, filter_input_index, out_backprop_input_index, op_type),
                     OP_LOGE(op_name, "Check storage format From Desc fail."), return false);
@@ -768,7 +793,8 @@ bool GetShapeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
         }
     }
 
-    OP_CHECK_IF(!CalShapeInfoFromDesc(context, filter_input_index, out_backprop_input_index, runInfoV2, otherParams),
+    OP_CHECK_IF(!CalShapeInfoFromDesc(context, filter_input_index, out_backprop_input_index, runInfoV2, op_type,
+                                     otherParams),
                 OP_LOGE(op_name, "Cal Shape Info From Desc fail."), return false);
     return true;
 }
@@ -824,11 +850,10 @@ bool CalGroups(gert::TilingContext* context, OtherParams& otherParams, Conv3dBpI
         return false);
 
     if (IsArchAfter35(context) || IsSocVersionFuse(context)) {
-        const bool isFuseDirectFz = IsSocVersionFuse(context) && runInfoV2.filterFormat == ge::FORMAT_FRACTAL_Z;
         bool invalidFilterFormat = runInfoV2.filterFormat != ge::FORMAT_NCDHW &&
                                    runInfoV2.filterFormat != ge::FORMAT_NDHWC &&
                                    runInfoV2.filterFormat != ge::FORMAT_DHWCN &&
-                                   !isFuseDirectFz;
+                                   runInfoV2.filterFormat != ge::FORMAT_FRACTAL_Z;
         bool invalidOutBackpropFormat = runInfoV2.outBackpropFormat != ge::FORMAT_NCDHW &&
                                         runInfoV2.outBackpropFormat != ge::FORMAT_NDHWC;
         bool invalidYFormat = runInfoV2.yFormat != ge::FORMAT_NCDHW && runInfoV2.yFormat != ge::FORMAT_NDHWC;
@@ -1093,11 +1118,12 @@ static bool SafeMulU64(uint64_t lhs, uint64_t rhs, uint64_t& result)
     return true;
 }
 
-static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, OtherParams& otherParams)
+static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, OtherParams& otherParams,
+                     const optiling::OpTypeV2 opType)
 {
-    const bool isDirectFz = IsSocVersionFuse(context) && runInfoV2.filterFormat == ge::FORMAT_FRACTAL_Z;
+    const bool isDirectFz = IsExtendDirectFz(context, opType, runInfoV2.filterFormat);
     const bool isDirectGroupFz = isDirectFz && runInfoV2.groups > 1;
-    // Direct FZ 当前仅支持 5D filter 的 D=1。
+    // Direct FZ 当前仅支持 filter 的逻辑 D=1。
     OP_CHECK_IF(isDirectFz && otherParams.b_shape.d != 1,
                 CUBE_INNER_ERR_REPORT(context->GetNodeName(),
                                       "FRACTAL_Z filter only supports kernel_d == 1, but got kernel_d = %ld.",
@@ -1118,15 +1144,16 @@ static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runIn
             (std::to_string(otherParams.a_shape.c) + " and " + std::to_string(runInfoV2.groups)).c_str(),
             FormatString("The value of out_backporp of C must be at least group(%d)", runInfoV2.groups).c_str()),
         return false);
-    // Direct FZ 按 filter C0 计算 enlarge，普通路径保持原公式。
-    const int64_t enlargeC0 = isDirectFz ? otherParams.b_shape.c0 : otherParams.c_shape.c0;
-    int32_t dx_c_extend = MathUtil::Lcm(otherParams.b_shape.c, enlargeC0) / otherParams.b_shape.c;
-    int32_t dy_c_extend = MathUtil::Lcm(dy_c_ori, kBlockSize) / dy_c_ori;
+    // Direct FZ 的 N 轴（output-per-group）按 N0=16 对齐，K 轴（input-per-group）按 filter C0 对齐。
+    const int64_t dxAlign = isDirectFz ? kBlockSize : otherParams.c_shape.c0;
+    const int64_t dyAlign = isDirectFz ? otherParams.b_shape.c0 : kBlockSize;
+    int32_t dx_c_extend = MathUtil::Lcm(otherParams.b_shape.c, dxAlign) / otherParams.b_shape.c;
+    int32_t dy_c_extend = MathUtil::Lcm(static_cast<int64_t>(dy_c_ori), dyAlign) / dy_c_ori;
     otherParams.multiple_extend = std::min(MathUtil::Lcm(dx_c_extend, dy_c_extend),
                                            static_cast<int64_t>(runInfoV2.groups));
     runInfoV2.real_g = (static_cast<int64_t>(runInfoV2.groups) + otherParams.multiple_extend - 1) /
                        otherParams.multiple_extend;
-    otherParams.ci1g = Ops::Base::CeilDiv(otherParams.multiple_extend * otherParams.b_shape.c, enlargeC0);
+    otherParams.ci1g = Ops::Base::CeilDiv(otherParams.multiple_extend * otherParams.b_shape.c, dxAlign);
     int32_t co1g = (otherParams.multiple_extend * dy_c_ori + kBlockSize - 1) / kBlockSize;
     if (context->GetOutputDesc(Y_INDEX)->GetDataType() == ge::DT_FLOAT && runInfoV2.groups > 1) {
         co1g *= 2; // 2: BLOCK_NUM / FP32_C0
@@ -1620,15 +1647,15 @@ bool GetInputOutputFormat(const gert::TilingContext* context, Conv3dBpInputV2Run
 
     const auto out_backprop_desc = context->GetInputDesc(aMatrixIndex);
     OP_CHECK_IF(out_backprop_desc == nullptr, CUBE_INNER_ERR_REPORT(opName, "out_backprop_desc is null"), return false);
-    ge::Format outBackpropFormat = out_backprop_desc->GetStorageFormat();
+    ge::Format outBackpropFormat = NormalizePrimaryFormat(out_backprop_desc->GetStorageFormat());
 
     const auto filter_desc = context->GetInputDesc(bMatrixIndex);
     OP_CHECK_IF(filter_desc == nullptr, CUBE_INNER_ERR_REPORT(opName, "filter_desc is null"), return false);
-    ge::Format filterFormat = filter_desc->GetStorageFormat();
+    ge::Format filterFormat = NormalizePrimaryFormat(filter_desc->GetStorageFormat());
 
     const auto y_desc = context->GetOutputDesc(Y_INDEX);
     OP_CHECK_IF(y_desc == nullptr, CUBE_INNER_ERR_REPORT(opName, "y_desc is null"), return false);
-    ge::Format yFormat = y_desc->GetStorageFormat();
+    ge::Format yFormat = NormalizePrimaryFormat(y_desc->GetStorageFormat());
 
     runInfoV2.outBackpropFormat = outBackpropFormat;
     runInfoV2.filterFormat = filterFormat;
@@ -1669,7 +1696,8 @@ bool Conv3DBackpropInputParseFunc(gert::TilingContext* context, optiling::OpType
     OP_CHECK_IF(!CalGroups(context, otherParams, runInfoV2), OP_LOGW(op_name, "Calc groups failed."), return false);
     OP_CHECK_IF(!CalPads(context, runInfoV2, opType, otherParams), OP_LOGW(op_name, "Calc pads failed."), return false);
     OP_CHECK_IF(!CalModify(context, runInfoV2, otherParams), OP_LOGW(op_name, "Modify pad failed."), return false);
-    OP_CHECK_IF(!CalRealG(context, runInfoV2, otherParams), OP_LOGW(op_name, "Calc real_g failed."), return false);
+    OP_CHECK_IF(!CalRealG(context, runInfoV2, otherParams, opType), OP_LOGW(op_name, "Calc real_g failed."),
+                return false);
     OP_CHECK_IF(!CalScale(context, runInfoV2, otherParams), OP_LOGW(op_name, "Scale size too big, not support."),
                 return false);
     return true;

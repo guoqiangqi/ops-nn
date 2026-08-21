@@ -411,7 +411,7 @@ bool Conv3DDXV2SmallKernelTiling::HasSmallKernelBufferBudget() const
 
 bool Conv3DDXV2SmallKernelTiling::CheckSmallKernelEnable()
 {
-    if (!IsSocVersionFuse(context_)) {
+    if (!IsSocVersionFuse(context_) || IsDirectFz()) {
         return false;
     }
     // 维度要求: D=1, group=1
