@@ -20,7 +20,7 @@
           "dtype": "int64",
           "format": "ND",
           "paramType": "required",
-          "shape": [-1, -1]
+          "shape": [-2]
         }
       ],
       "attrs": []
@@ -44,7 +44,7 @@
           "dtype": "int64",
           "format": "ND",
           "paramType": "required",
-          "shape": [-1, -1]
+          "shape": [-2]
         }
       ],
       "attrs": []
@@ -68,7 +68,7 @@
           "dtype": "int64",
           "format": "ND",
           "paramType": "required",
-          "shape": [-1, -1]
+          "shape": [-2]
         }
       ],
       "attrs": []
@@ -92,7 +92,7 @@
           "dtype": "int64",
           "format": "ND",
           "paramType": "required",
-          "shape": [-1, -1]
+          "shape": [-2]
         }
       ],
       "attrs": []
