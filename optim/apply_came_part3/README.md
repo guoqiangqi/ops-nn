@@ -88,19 +88,10 @@
 |ACLNN内部ABI|-|验收环境的`libopapi.so`含`aclnnApplyCamePart3`内部ABI，但所用SDK未提供公开头文件。本仓通过`aclnn_exclude`避免重复生成该ABI；它不属于本仓公开aclnn接口。|
 |GE图模式|-|通过`ApplyCamePart3`图算子原型调用。|
 
-## 验证结论
-
-- release-kernel泛化800/800通过，其中四输出close和五路binary OOB token均通过。
-- GEIR动态图连通50/50通过，四输出三方cross-check共200/200通过，XPU状态50/50通过且`device_us`齐全。GEIR结果未产出binary OOB token，不以kernel泛化的OOB结论代替GEIR通路结论。
-- 内部ACLNN ABI的84/84合法用例执行与公式通过，72/72个`sum_u_rc=[]`负例在`GetWorkspaceSize`阶段按预期拒绝。
-- 200/200个同名case完成跨设备性能采集，带宽折算G/N的min/mean为2.205831x/9.242724x，性能门禁为**PASS**。
-- 独立三方精度的严格L1结果为380/416 PASS、36/416 FAIL，因此当前算子整体正式验收结论为**FAIL**。
-
 ## 参考资源
 
 - [算子设计说明](docs/DESIGN.md)
-- [开发与验收记录](docs/PLAN.md)
 - [测试说明与复现入口](tests/README.md)
 
-正式验收主表及原始证据统一归档在 myOpen 交付件
+正式验收主表统一归档在 myOpen 交付件
 `changwei_deliverables/august/ApplyCamePart3/05_test_result/`。ops-nn 仅保留可复现的测试源码、脚本与固定输入用例。

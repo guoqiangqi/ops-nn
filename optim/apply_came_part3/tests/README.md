@@ -1,7 +1,7 @@
 # ApplyCamePart3 测试
 
-本目录只保存可复现的测试代码、固定输入集和必要说明。测试运行产生的原始日志、设备输出、
-对比明细与正式交付报告应保存在 myOpen 对应交付目录，不在这里长期留存。
+本目录只保存可复现的测试代码、固定输入集和必要说明。测试运行产生的原始日志、设备输出和
+对比明细保存在仓外验证目录；myOpen对应交付目录只保存规定的正式结果表。
 
 ## 目录职责
 
@@ -49,8 +49,11 @@ python3 -m ttk kernel \
   -o log/apply_came_part3/generalization_raw_800.csv
 ```
 
-50 例 GEIR 使用 `st/arch35/ttk_geir_apply_came_part3_50.csv`，以 TTK GEIR runner 的
-`-d true -c false -b release --compare cross_check --xpu-perf` 参数执行，并加载同一 golden。
+50例GEIR使用`st/arch35/ttk_geir_apply_came_part3_50.csv`。同批输入分两次执行：三方精度加载
+`assets/golden.py`并使用`--compare cross_check`；最优GPU性能加载
+`assets/golden_performance.py`并使用`--xpu-perf`。两次均使用TTK GEIR runner的
+`-d true -c false -b release`参数，再按testcase合并结果。正式性能判据统一采用myOpen全局
+folded G/N门槛，不使用raw G/N另设门槛。
 
 200 例 A100 CUDA Events 基准：
 
@@ -80,4 +83,4 @@ python3 optim/apply_came_part3/tests/precision/formal_precision_report.py \
 mixed-tolerance 只是诊断项，可通过 `--mixed-tolerance-path`加载，或用
 `--no-mixed-tolerance`显式跳过；两种情况都不改变正式 L1 结论。内部 ACLNN ABI 入口为
 `st/aclnnApplyCamePart3/aclnn_apply_came_part3_144_cases.cpp`。运行依赖实际的 dump、release vendor
-和设备环境，产物应写到仓外或 myOpen 的 `05_test_result/*/raw/`。
+和设备环境，运行产物写到仓外验证目录；myOpen的`05_test_result/`仅保存正式结果表。

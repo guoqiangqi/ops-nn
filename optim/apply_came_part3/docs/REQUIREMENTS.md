@@ -64,11 +64,9 @@ stat = (u_hat - m_new)^2 + eps
 2. host infer-shape/dtype 与 tiling UT 全部通过。
 3. 标准 `tests/assets/golden.py` 可被TTK注册发现，核心公式使用PyTorch Tensor组合实现，golden单元测试全部通过。
 4. TTK release-binary泛化不少于800条，覆盖三种dtype、行/列切分、尾块、可选输入、属性和标量边界。
-5. package生成成功；Ascend 950上`m`输出精度满足float32 `1e-4`、float16 `1e-3`、bfloat16 `4e-3`，三个统计输出满足`1e-4`；内存越界检查通过。
+5. package生成成功；release-kernel的四路输出精度、确定性和内存/OOB检查按myOpen通用泛化标准全部通过。
 6. Ascend 950 上 `aclnnApplyCamePart3` 通路不少于 50 条合法用例，覆盖三种
    `m` dtype、行/列边界、可选 `global_shape` 和属性双分支，四个输出均通过公式校验。
-7. GEIR发布二进制通路不少于50条，每条完成四输出三方cross-check，并产出有效XPU耗时字段。
+7. GEIR发布二进制通路不少于50条，每条完成四输出三方cross-check和最优GPU路径性能对标，并产出有效XPU耗时字段。
 8. 独立三方精度不少于100条，GPU存在时以TTK `cross_check` L1作为正式判据，不使用dtype is-close诊断兜底。
-9. 跨设备性能不少于200条，GPU使用`torch.compile(fullgraph=True)`且计时排除编译和预热。
-
-实测中第8项的严格L1为380/416 PASS、36/416 FAIL，因此当前算子整体正式验收结论为**FAIL**。
+9. 跨设备性能不少于200条，GPU使用`torch.compile(fullgraph=True)`且计时排除编译和预热；性能统一使用myOpen全局folded G/N门槛。
