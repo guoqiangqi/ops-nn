@@ -13,17 +13,13 @@ import numpy as np
 
 
 __golden__ = {
-    "kernel": {
-        "foreach_div_scalar_list": "foreach_div_scalar_list_golden"
-    },
-    "aclnn": {
-        "aclnnForeachDivScalarList": "aclnn_foreach_div_scalar_list_golden"
-    }
+    "kernel": {"foreach_div_scalar_list": "foreach_div_scalar_list_golden"},
+    "aclnn": {"aclnnForeachDivScalarList": "aclnn_foreach_div_scalar_list_golden"},
 }
 
 
 def foreach_div_scalar_list_golden(x, scalars, **kwargs):
-    '''
+    """
     Golden function for foreach_div_scalar_list.
     All the parameters (names and order) follow @foreach_div_scalar_list_def.cpp without outputs.
     All the input Tensors are numpy.ndarray.
@@ -34,7 +30,7 @@ def foreach_div_scalar_list_golden(x, scalars, **kwargs):
 
     Returns:
         Tuple of output tensors
-    '''
+    """
     import torch
 
     dtype = x[0].dtype
@@ -43,7 +39,7 @@ def foreach_div_scalar_list_golden(x, scalars, **kwargs):
     input_pts = []
     scalar_pts = []
     for idx, inp in enumerate(x):
-        if 'float16' in dtype_str:
+        if "float16" in dtype_str:
             inp = inp.astype(np.float32)
         inp_pt = torch.from_numpy(inp)
         input_pts.append(inp_pt)
@@ -57,8 +53,9 @@ def foreach_div_scalar_list_golden(x, scalars, **kwargs):
 
 
 def _to_torch_float64(tensor):
-    '''Convert numpy.ndarray or torch.Tensor to torch.float64 tensor.'''
+    """Convert numpy.ndarray or torch.Tensor to torch.float64 tensor."""
     import torch
+
     if isinstance(tensor, np.ndarray):
         return torch.from_numpy(tensor.astype(np.float64))
     return tensor.to(torch.float64)
@@ -79,7 +76,7 @@ def _aclnn_foreach_div_scalar_list_core(x, scalars):
 
 
 def aclnn_foreach_div_scalar_list_golden(x, scalars, out, **kwargs):
-    '''
+    """
     Aclnn golden for aclnnForeachDivScalarList.
     All the parameters (name & order) follow
         function `aclnnForeachDivScalarListGetWorkspaceSize` in aclnn_foreach_div_scalar_list.h
@@ -93,5 +90,5 @@ def aclnn_foreach_div_scalar_list_golden(x, scalars, out, **kwargs):
 
     Returns:
         Output tensors.
-    '''
+    """
     return _aclnn_foreach_div_scalar_list_core(x, scalars)
