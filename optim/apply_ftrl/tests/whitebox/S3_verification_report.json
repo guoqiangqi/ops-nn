@@ -1,0 +1,44 @@
+{
+  "op_name": "apply_ftrl",
+  "platform": "npu_arch=DAV_3510, soc_version=ASCEND950, chip_model=Ascend950PR, core_count=64, ub_size=248",
+  "status": "pass",
+  "scope": "cases_path_key_coverage",
+  "check": "cases_path_key_coverage",
+  "checks_total": 1,
+  "checks_pass": 1,
+  "checks_fail": 0,
+  "checks_warn": 0,
+  "metrics": {
+    "case_count": 3,
+    "dtype_param": "var_dtype",
+    "reachable_path_count": 3,
+    "covered_reachable_path_count": 3,
+    "reachable_path_coverage": "100.00%",
+    "param_def_path_count": 3,
+    "covered_param_def_path_count": 3,
+    "param_def_path_coverage": "100.00%",
+    "expected_tilingkey_count": 3,
+    "covered_tilingkey_count": 3,
+    "tilingkey_coverage": "100.00%",
+    "param_def_entry_count": 3,
+    "covered_param_def_entry_count": 3,
+    "param_def_entry_coverage": "100.00%",
+    "missing_reachable_paths": [],
+    "missing_param_def_paths": [],
+    "unknown_paths": [],
+    "missing_tilingkeys": [],
+    "unknown_tilingkeys": [],
+    "missing_param_def_entries": []
+  },
+  "issues": [],
+  "inputs": {
+    "path_list": "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/S2P1_path_list.json",
+    "param_def": "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/S2P2_param_def.json",
+    "cases": "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/S2P2_cases.json"
+  },
+  "limitations": [
+    "Does not inspect S2P2_gen_cases.py implementation details.",
+    "Does not judge sampling quality or case distribution beyond coverage.",
+    "Does not re-review source code semantics."
+  ]
+}

@@ -1,0 +1,182 @@
+[
+  {
+    "network_name": "WideAndDeep_wide_FTRL",
+    "layer_context": "Wide&Deep wide/linear branch optimizer step; FTRL with L1 sparsity updates linear weights of a large sparse cross-feature vocab",
+    "shapes": {
+      "var_shape": [1000000],
+      "accum_shape": [1000000],
+      "linear_shape": [1000000],
+      "grad_shape": [1000000],
+      "lr_shape": [1],
+      "l1_shape": [1],
+      "l2_shape": [1],
+      "lr_power_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "WideAndDeep_wide_FTRL_2D",
+    "layer_context": "Wide&Deep wide branch linear weights stored as 2D [vocab, 1]; FTRL optimizer step",
+    "shapes": {
+      "var_shape": [100000, 1],
+      "accum_shape": [100000, 1],
+      "linear_shape": [100000, 1],
+      "grad_shape": [100000, 1],
+      "lr_shape": [1],
+      "l1_shape": [1],
+      "l2_shape": [1],
+      "lr_power_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "DeepFM_linear_FTRL",
+    "layer_context": "DeepFM first-order linear (FM) part; FTRL updates the per-feature linear weights",
+    "shapes": {
+      "var_shape": [200000],
+      "accum_shape": [200000],
+      "linear_shape": [200000],
+      "grad_shape": [200000],
+      "lr_shape": [1],
+      "l1_shape": [1],
+      "l2_shape": [1],
+      "lr_power_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "DLRM_embedding_FTRL",
+    "layer_context": "DLRM categorical embedding table [cardinality, embedding_dim]; FTRL optimizer step over sparse embedding rows",
+    "shapes": {
+      "var_shape": [1000000, 64],
+      "accum_shape": [1000000, 64],
+      "linear_shape": [1000000, 64],
+      "grad_shape": [1000000, 64],
+      "lr_shape": [1],
+      "l1_shape": [1],
+      "l2_shape": [1],
+      "lr_power_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "LogisticRegression_FTRL",
+    "layer_context": "Classic online logistic regression / CTR linear model trained with FTRL-Proximal",
+    "shapes": {
+      "var_shape": [10000],
+      "accum_shape": [10000],
+      "linear_shape": [10000],
+      "grad_shape": [10000],
+      "lr_shape": [1],
+      "l1_shape": [1],
+      "l2_shape": [1],
+      "lr_power_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "GoogleWnD_large_vocab_FTRL",
+    "layer_context": "Google Wide&Deep large hashed cross-feature vocab; wide part FTRL step",
+    "shapes": {
+      "var_shape": [2000000],
+      "accum_shape": [2000000],
+      "linear_shape": [2000000],
+      "grad_shape": [2000000],
+      "lr_shape": [1],
+      "l1_shape": [1],
+      "l2_shape": [1],
+      "lr_power_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "WideAndDeep_embedding_FTRL_fp16",
+    "layer_context": "Wide&Deep sparse embedding table [vocab, dim] in half precision; FTRL optimizer step",
+    "shapes": {
+      "var_shape": [50000, 16],
+      "accum_shape": [50000, 16],
+      "linear_shape": [50000, 16],
+      "grad_shape": [50000, 16],
+      "lr_shape": [1],
+      "l1_shape": [1],
+      "l2_shape": [1],
+      "lr_power_shape": [1]
+    },
+    "dtypes": "float16"
+  },
+  {
+    "network_name": "YouTubeDNN_wide_FTRL_bf16",
+    "layer_context": "YouTube recommendation candidate model wide/linear weights in bfloat16; FTRL optimizer step",
+    "shapes": {
+      "var_shape": [100000, 8],
+      "accum_shape": [100000, 8],
+      "linear_shape": [100000, 8],
+      "grad_shape": [100000, 8],
+      "lr_shape": [1],
+      "l1_shape": [1],
+      "l2_shape": [1],
+      "lr_power_shape": [1]
+    },
+    "dtypes": "bfloat16"
+  },
+  {
+    "network_name": "DIN_linear_FTRL",
+    "layer_context": "Deep Interest Network linear/logits weights; FTRL optimizer step",
+    "shapes": {
+      "var_shape": [80000],
+      "accum_shape": [80000],
+      "linear_shape": [80000],
+      "grad_shape": [80000],
+      "lr_shape": [1],
+      "l1_shape": [1],
+      "l2_shape": [1],
+      "lr_power_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "xDeepFM_linear_FTRL",
+    "layer_context": "xDeepFM linear component per-feature weights; FTRL optimizer step",
+    "shapes": {
+      "var_shape": [300000],
+      "accum_shape": [300000],
+      "linear_shape": [300000],
+      "grad_shape": [300000],
+      "lr_shape": [1],
+      "l1_shape": [1],
+      "l2_shape": [1],
+      "lr_power_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "CriteoCTR_dense_FTRL",
+    "layer_context": "Criteo CTR dense MLP first-layer weight [in_features, out_features]; FTRL optimizer step",
+    "shapes": {
+      "var_shape": [512, 256],
+      "accum_shape": [512, 256],
+      "linear_shape": [512, 256],
+      "grad_shape": [512, 256],
+      "lr_shape": [1],
+      "l1_shape": [1],
+      "l2_shape": [1],
+      "lr_power_shape": [1]
+    },
+    "dtypes": "float32"
+  },
+  {
+    "network_name": "DCN_cross_linear_FTRL",
+    "layer_context": "Deep&Cross Network linear/cross weight vector; small dense FTRL optimizer step",
+    "shapes": {
+      "var_shape": [4096],
+      "accum_shape": [4096],
+      "linear_shape": [4096],
+      "grad_shape": [4096],
+      "lr_shape": [1],
+      "l1_shape": [1],
+      "l2_shape": [1],
+      "lr_power_shape": [1]
+    },
+    "dtypes": "float32"
+  }
+]

@@ -1,0 +1,33 @@
+{
+  "operator": "apply_ftrl",
+  "platform": {
+    "npu_arch": "DAV_3510",
+    "soc_version": "ASCEND950"
+  },
+  "verification": {
+    "status": "pass",
+    "missing_files": []
+  },
+  "tiling": {
+    "entry_function": "Tiling4ApplyFtrl",
+    "file_list": [
+      {
+        "path": "op_host/apply_ftrl_tiling.cpp",
+        "priority": "P0"
+      }
+    ],
+    "excluded": []
+  },
+  "kernel": {
+    "total_key_count": 0,
+    "file_list": [
+      {
+        "path": "op_kernel/arch35/apply_ftrl.cpp",
+        "priority": "P0",
+        "pattern": "C",
+        "key_count": 0
+      }
+    ],
+    "excluded": []
+  }
+}

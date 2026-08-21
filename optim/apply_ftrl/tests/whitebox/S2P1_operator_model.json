@@ -1,0 +1,87 @@
+{
+  "op_name": "apply_ftrl",
+  "platform": "npu_arch=DAV_3510, soc_version=ASCEND950, chip_model=Ascend950PR, core_count=64, ub_size=248",
+
+  "inputs": [
+    {
+      "name": "var",
+      "param_type": "REQUIRED",
+      "dtype": {"values": ["bfloat16", "float16", "float32"]},
+      "rank": {"min": 1, "max": 8},
+      "shape": {"constraints": ["ND format", "reference shape for accum/linear/grad (they must equal var shape)", "supports empty tensor (totalElements==0 handled by tiling)"]},
+      "value_domain": null
+    },
+    {
+      "name": "accum",
+      "param_type": "REQUIRED",
+      "dtype": {"sync_with": "var"},
+      "rank": {"sync_with": "var"},
+      "shape": {"sync_with": "var"},
+      "value_domain": {"type": "non_negative"}
+    },
+    {
+      "name": "linear",
+      "param_type": "REQUIRED",
+      "dtype": {"sync_with": "var"},
+      "rank": {"sync_with": "var"},
+      "shape": {"sync_with": "var"},
+      "value_domain": null
+    },
+    {
+      "name": "grad",
+      "param_type": "REQUIRED",
+      "dtype": {"sync_with": "var"},
+      "rank": {"sync_with": "var"},
+      "shape": {"sync_with": "var"},
+      "value_domain": null
+    },
+    {
+      "name": "lr",
+      "param_type": "REQUIRED",
+      "dtype": {"sync_with": "var"},
+      "rank": {"min": 0, "max": 1},
+      "shape": {"constraints": ["scalar tensor: 0-D or shape size 1 (numel==1)", "dtype must equal var dtype"]},
+      "value_domain": {"type": "non_zero"}
+    },
+    {
+      "name": "l1",
+      "param_type": "REQUIRED",
+      "dtype": {"sync_with": "var"},
+      "rank": {"min": 0, "max": 1},
+      "shape": {"constraints": ["scalar tensor: 0-D or shape size 1 (numel==1)", "dtype must equal var dtype"]},
+      "value_domain": null
+    },
+    {
+      "name": "l2",
+      "param_type": "REQUIRED",
+      "dtype": {"sync_with": "var"},
+      "rank": {"min": 0, "max": 1},
+      "shape": {"constraints": ["scalar tensor: 0-D or shape size 1 (numel==1)", "dtype must equal var dtype"]},
+      "value_domain": null
+    },
+    {
+      "name": "lr_power",
+      "param_type": "REQUIRED",
+      "dtype": {"sync_with": "var"},
+      "rank": {"min": 0, "max": 1},
+      "shape": {"constraints": ["scalar tensor: 0-D or shape size 1 (numel==1)", "dtype must equal var dtype"]},
+      "value_domain": null
+    }
+  ],
+
+  "attributes": [],
+
+  "outputs": [
+    {
+      "name": "var",
+      "param_type": "REQUIRED",
+      "dtype": {"sync_with": "var"},
+      "shape": {"rule": "same_as_input", "input": "var", "source": "apply_ftrl_infershape.cpp:54"}
+    }
+  ],
+
+  "torch_npu_api_exposure": {
+    "status": "not_found",
+    "param_gaps": []
+  }
+}

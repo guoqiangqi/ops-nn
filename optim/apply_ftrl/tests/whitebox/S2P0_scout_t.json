@@ -1,0 +1,44 @@
+{
+  "operator": "apply_ftrl",
+  "platform": {
+    "npu_arch": "DAV_3510",
+    "soc_version": "ASCEND950"
+  },
+  "scan_baseline": {
+    "total_files": 1,
+    "valid_files": 1,
+    "excluded_files": 0
+  },
+  "entries": [
+    {
+      "file": "op_host/apply_ftrl_tiling.cpp",
+      "priority": "P0",
+      "registrations": [
+        {
+          "macro": "IMPL_OP_OPTILING",
+          "op_name": "ApplyFtrl",
+          "entry_type": "function",
+          "entry_function": "Tiling4ApplyFtrl",
+          "entry_file": "op_host/apply_ftrl_tiling.cpp",
+          "entry_line": 285,
+          "entry_in_p0": true,
+          "hop": 0
+        }
+      ],
+      "key_setting": "SetTilingKey",
+      "platform_branches": [
+        {
+          "pattern": "ASCENDC_TPL_SEL_PARAM",
+          "line": 24
+        },
+        {
+          "pattern": "ASCENDC_TPL_SEL_PARAM",
+          "line": 218
+        }
+      ]
+    }
+  ],
+  "p1_files": [],
+  "p1_file_reasons": {},
+  "excluded": []
+}

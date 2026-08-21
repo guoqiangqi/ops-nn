@@ -1,0 +1,208 @@
+{
+  "status": "passed",
+  "op_name": "apply_ftrl",
+  "duration_s": 53.249,
+  "counts": {
+    "low_cases": 23,
+    "high_cases": 207,
+    "low_csv_rows": 23,
+    "high_csv_rows": 207
+  },
+  "steps": {
+    "input_check": {
+      "status": "passed",
+      "required_for_csv": [
+        "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox",
+        "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/S5_cases_low.json",
+        "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/S5_cases_high.json",
+        "/workspace/huangqiang/hq_claude/issue/cannbot-skills/ops/ascendc-whitebox-design/scripts/ttk_generate_kernel_csv.py",
+        "/workspace/huangqiang/hq_claude/issue/cannbot-skills/ops/ascendc-whitebox-design/scripts/ttk_validate_csv.py",
+        "/workspace/huangqiang/hq_claude/issue/cannbot-skills/ops/ascendc-whitebox-design/scripts/ttk_precheck_env.py"
+      ],
+      "optional_for_kernel": [
+        "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit"
+      ],
+      "missing_required_for_csv": [],
+      "missing_optional_for_kernel": []
+    },
+    "generate_csv": {
+      "cmd": "python3 /workspace/huangqiang/hq_claude/issue/cannbot-skills/ops/ascendc-whitebox-design/scripts/ttk_generate_kernel_csv.py --op-name apply_ftrl --low-cases /workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/S5_cases_low.json --high-cases /workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/S5_cases_high.json --low-csv /workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/ttk_apply_ftrl_cases_low.csv --high-csv /workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/ttk_apply_ftrl_cases_high.csv",
+      "cwd": "/workspace/huangqiang/hq_claude/issue/workspace/issue-29",
+      "returncode": 0,
+      "duration_s": 0.049,
+      "stdout_tail": "",
+      "stderr_tail": "PASS: wrote 23 low rows to /workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/ttk_apply_ftrl_cases_low.csv\nPASS: wrote 207 high rows to /workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/ttk_apply_ftrl_cases_high.csv\n",
+      "low_csv_rows": 23,
+      "high_csv_rows": 207,
+      "status": "passed"
+    },
+    "validate_low_csv": {
+      "cmd": "python3 /workspace/huangqiang/hq_claude/issue/cannbot-skills/ops/ascendc-whitebox-design/scripts/ttk_validate_csv.py /workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/ttk_apply_ftrl_cases_low.csv",
+      "cwd": "/workspace/huangqiang/hq_claude/issue/workspace/issue-29",
+      "returncode": 0,
+      "duration_s": 0.022,
+      "stdout_tail": "",
+      "stderr_tail": "",
+      "status": "passed"
+    },
+    "validate_high_csv": {
+      "cmd": "python3 /workspace/huangqiang/hq_claude/issue/cannbot-skills/ops/ascendc-whitebox-design/scripts/ttk_validate_csv.py /workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/ttk_apply_ftrl_cases_high.csv",
+      "cwd": "/workspace/huangqiang/hq_claude/issue/workspace/issue-29",
+      "returncode": 0,
+      "duration_s": 0.026,
+      "stdout_tail": "",
+      "stderr_tail": "",
+      "status": "passed"
+    },
+    "precheck": {
+      "cmd": "python3 /workspace/huangqiang/hq_claude/issue/cannbot-skills/ops/ascendc-whitebox-design/scripts/ttk_precheck_env.py --whitebox-dir /workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox --ops-test-kit-path /workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit",
+      "cwd": "/workspace/huangqiang/hq_claude/issue/workspace/issue-29",
+      "returncode": 0,
+      "duration_s": 0.215,
+      "stdout_tail": "",
+      "stderr_tail": "PASS: TTK environment precheck passed, see /workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/ttk_precheck_report.json\n",
+      "precheck_status": "passed",
+      "kernel_gate": {
+        "status": "passed",
+        "reason": "passed"
+      },
+      "status": "passed"
+    },
+    "run_low_one": {
+      "cmd": "python3 -m ttk kernel -i /workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/ttk_apply_ftrl_cases_low.csv -o /workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/ttk_apply_ftrl_cases_low_one_result.csv -t case00001 --pc 1 --seed 42 --golden-mode Disable",
+      "cwd": "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit",
+      "returncode": 0,
+      "duration_s": 26.26,
+      "stdout_tail": "----------------------------------------------------------------------+ \n2026-08-21 16:57:19,259 [INFO] [853510 MP MT] [instance_base.py:287]: \n+------------------------------------------------------------------------------------------------------+\n| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 14s Rev: 40f91a7                     |\n+------------------------------------------------------------------------------------------------------+\n| 7   Ascend950PR_9579 V100 ???C OK        | 854118 case00001        OnDynCompilation     RUNNING  9s  |\n| AIC   0  % 100  Mhz / 1650 Mhz           |                                                           |\n| VEC   0  % ???? Mhz                      |                                                           |\n| HBM   4  % 3200 Mhz Bandwidth: 0  %      |                                                           |\n+------------------------------------------------------------------------------------------------------+ \nstart compile Ascend C operator ApplyFtrl. kernel name is dyn_op_case00001\n2026-08-21 16:57:23,098 [INFO] [854118 case00001 OnProfilingPrint] [profiling.py:559]: \n====================================================================\n=======================================================\n==================================\nOp Name: apply_ftrl\n//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////\nInput Shape: ((-1, -1), (-1, -1), (-1, -1), (-1, -1), (-1,), (-1,), (-1,), (-1,))\nInput Dtype: ('float16', 'float16', 'float16', 'float16', 'float16', 'float16', 'float16', 'float16')\nInput Actual Shape: ((1, 61), (1, 61), (1, 61), (1, 61), (1,), (1,), (1,), (1,))\nKernel Name: dyn_op_case00001\nCompilation Result: SUCC\nBlockDim: 1\nWorkspace Bytes: (16777216,)\nTiling Data Parsed Dict: (61, 0, 1, 2560, 512, 0, 1, 0, 1, 0, 1, 0, 512, 0, 61, 0, 2560, 0, 1, 0)\nTiling Data Parsed Tuple(int32): (61, 0, 1, 2560, 512, 0, 1, 0, 1, 0, 1, 0, 512, 0, 61, 0, 2560, 0, 1, 0)\nTiling Key: 1 (0x0000000000000001)\nClear Atomic: False\nSimt UB: 0 Bytes\n//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////\nKernel Name: CST_OFF\nCompilation Result: CST_OFF\nBlockDim: 0\nWorkspace Bytes: None\nClear Atomic: False\nSimt UB: 0 Bytes\n//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////\nKernel Name: BIN_OFF\nCompilation Result: BIN_OFF\nBlockDim: 0\nWorkspace Bytes: None\nTiling Data Parsed Dict: ('BIN_OFF', False)\nTiling Data Parsed Tuple(int32): None\nTiling Key: BIN_OFF (BIN_OFF)\nClear Atomic: False\nSimt UB: 0 Bytes\n////////////////////////////\nGolden Shape: ('SUPPRESSED',)\nGolden Dtype: ('SUPPRESSED',)\nOutput Shape: ((1, 61),)\nOutput Dtype: ('float16',)\nInput Data Range: ((-5.59, 1.79), (-9.87, 6.19), (3.96, 6.12), (-6.89, -3.19), (-3.27, 9.14), (-8.15, -8.07), (2.07, 6.95), (4.59, 6.14))\nPrecision Tolerance: ((0.001, 0.001),)\nMode: ASCEND_ONBOARD\nPID: 854118\nDevice: 0\n==================================\n=======================================================\n==================================================================== \n2026-08-21 16:57:25,549 [INFO] [854118 case00001 OnReturning] [profiling.py:419]: \n########################\nPerformance result:                Comparison result:                 Memory check:\nDYN_PERF: 3.297                    DYN_GOLD: SUPPRESSED               DYN_MEM: OK,OK                   \nCST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 \nBIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 \nSTATUS: PASS                       PRECISION_STATUS: PASS\n########################\n \n2026-08-21 16:57:25,555 [INFO] [853510 MP MT] [instance_base.py:136]: ttk Profiling complete \n2026-08-21 16:57:29,943 [INFO] [853510 MP MT] [instance_base.py:311]: \n==================== TTK Test Summary ===================\n  Total    : 1\n  PASS     : 1\n  FAIL     : 0\n  SKIP/NA  : 0\n  PassRate : 100.00%  (1/1)\n========================================================= \n",
+      "stderr_tail": "",
+      "testcase_name": "case00001",
+      "inspection": {
+        "status": "passed",
+        "execution_pass": true,
+        "result_csv": "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/ttk_apply_ftrl_cases_low_one_result.csv",
+        "expected_testcase": "case00001",
+        "selected_testcase": "case00001",
+        "checks": {
+          "command_returncode": 0,
+          "command_returncode_zero": true,
+          "result_csv_exists": true,
+          "row_count": 1,
+          "row_found": true,
+          "required_fields_present": true,
+          "dyn_precision": "SUPPRESSED",
+          "memory_oob_status": "PASS"
+        },
+        "observed_fields": {
+          "dyn_precision": "SUPPRESSED",
+          "perf_status": "PASS",
+          "memory_oob_status": "PASS"
+        },
+        "pass_conditions": [
+          "TTK kernel command returncode is 0",
+          "result CSV exists",
+          "target testcase row exists",
+          "required fields exist: testcase_name, dyn_precision, memory_oob_status",
+          "dyn_precision is SUPPRESSED under --golden-mode Disable",
+          "memory_oob_status is PASS or empty"
+        ],
+        "failures": []
+      },
+      "status": "passed"
+    },
+    "run_high_one": {
+      "cmd": "python3 -m ttk kernel -i /workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/ttk_apply_ftrl_cases_high.csv -o /workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/ttk_apply_ftrl_cases_high_one_result.csv -t case00001 --pc 1 --seed 42 --golden-mode Disable",
+      "cwd": "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit",
+      "returncode": 0,
+      "duration_s": 26.67,
+      "stdout_tail": "----------------------------------------------------------------------+ \n2026-08-21 16:57:45,633 [INFO] [854773 MP MT] [instance_base.py:287]: \n+------------------------------------------------------------------------------------------------------+\n| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 14s Rev: 40f91a7                     |\n+------------------------------------------------------------------------------------------------------+\n| 7   Ascend950PR_9579 V100 ???C OK        | 855146 case00001        OnDynCompilation     RUNNING  9s  |\n| AIC   0  % 100  Mhz / 1650 Mhz           |                                                           |\n| VEC   0  % ???? Mhz                      |                                                           |\n| HBM   4  % 3200 Mhz Bandwidth: 0  %      |                                                           |\n+------------------------------------------------------------------------------------------------------+ \nstart compile Ascend C operator ApplyFtrl. kernel name is dyn_op_case00001\n2026-08-21 16:57:49,575 [INFO] [855146 case00001 OnProfilingPrint] [profiling.py:559]: \n====================================================================\n=======================================================\n==================================\nOp Name: apply_ftrl\n//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////\nInput Shape: ((-1, -1), (-1, -1), (-1, -1), (-1, -1), (-1,), (-1,), (-1,), (-1,))\nInput Dtype: ('float16', 'float16', 'float16', 'float16', 'float16', 'float16', 'float16', 'float16')\nInput Actual Shape: ((1, 61), (1, 61), (1, 61), (1, 61), (1,), (1,), (1,), (1,))\nKernel Name: dyn_op_case00001\nCompilation Result: SUCC\nBlockDim: 1\nWorkspace Bytes: (16777216,)\nTiling Data Parsed Dict: (61, 0, 1, 2560, 512, 0, 1, 0, 1, 0, 1, 0, 512, 0, 61, 0, 2560, 0, 1, 0)\nTiling Data Parsed Tuple(int32): (61, 0, 1, 2560, 512, 0, 1, 0, 1, 0, 1, 0, 512, 0, 61, 0, 2560, 0, 1, 0)\nTiling Key: 1 (0x0000000000000001)\nClear Atomic: False\nSimt UB: 0 Bytes\n//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////\nKernel Name: CST_OFF\nCompilation Result: CST_OFF\nBlockDim: 0\nWorkspace Bytes: None\nClear Atomic: False\nSimt UB: 0 Bytes\n//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////\nKernel Name: BIN_OFF\nCompilation Result: BIN_OFF\nBlockDim: 0\nWorkspace Bytes: None\nTiling Data Parsed Dict: ('BIN_OFF', False)\nTiling Data Parsed Tuple(int32): None\nTiling Key: BIN_OFF (BIN_OFF)\nClear Atomic: False\nSimt UB: 0 Bytes\n////////////////////////////\nGolden Shape: ('SUPPRESSED',)\nGolden Dtype: ('SUPPRESSED',)\nOutput Shape: ((1, 61),)\nOutput Dtype: ('float16',)\nInput Data Range: ((-5.59, 1.79), (-9.87, 6.19), (3.96, 6.12), (-6.89, -3.19), (-3.27, 9.14), (-8.15, -8.07), (2.07, 6.95), (4.59, 6.14))\nPrecision Tolerance: ((0.001, 0.001),)\nMode: ASCEND_ONBOARD\nPID: 855146\nDevice: 0\n==================================\n=======================================================\n==================================================================== \n2026-08-21 16:57:52,078 [INFO] [855146 case00001 OnReturning] [profiling.py:419]: \n########################\nPerformance result:                Comparison result:                 Memory check:\nDYN_PERF: 3.271                    DYN_GOLD: SUPPRESSED               DYN_MEM: OK,OK                   \nCST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 \nBIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 \nSTATUS: PASS                       PRECISION_STATUS: PASS\n########################\n \n2026-08-21 16:57:52,084 [INFO] [854773 MP MT] [instance_base.py:136]: ttk Profiling complete \n2026-08-21 16:57:56,596 [INFO] [854773 MP MT] [instance_base.py:311]: \n==================== TTK Test Summary ===================\n  Total    : 1\n  PASS     : 1\n  FAIL     : 0\n  SKIP/NA  : 0\n  PassRate : 100.00%  (1/1)\n========================================================= \n",
+      "stderr_tail": "",
+      "testcase_name": "case00001",
+      "inspection": {
+        "status": "passed",
+        "execution_pass": true,
+        "result_csv": "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/ttk_apply_ftrl_cases_high_one_result.csv",
+        "expected_testcase": "case00001",
+        "selected_testcase": "case00001",
+        "checks": {
+          "command_returncode": 0,
+          "command_returncode_zero": true,
+          "result_csv_exists": true,
+          "row_count": 1,
+          "row_found": true,
+          "required_fields_present": true,
+          "dyn_precision": "SUPPRESSED",
+          "memory_oob_status": "PASS"
+        },
+        "observed_fields": {
+          "dyn_precision": "SUPPRESSED",
+          "perf_status": "PASS",
+          "memory_oob_status": "PASS"
+        },
+        "pass_conditions": [
+          "TTK kernel command returncode is 0",
+          "result CSV exists",
+          "target testcase row exists",
+          "required fields exist: testcase_name, dyn_precision, memory_oob_status",
+          "dyn_precision is SUPPRESSED under --golden-mode Disable",
+          "memory_oob_status is PASS or empty"
+        ],
+        "failures": []
+      },
+      "status": "passed"
+    }
+  },
+  "outputs": {
+    "low_csv": "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/ttk_apply_ftrl_cases_low.csv",
+    "high_csv": "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/ttk_apply_ftrl_cases_high.csv",
+    "precheck_report": "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/ttk_precheck_report.json",
+    "low_result_csv": "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/ttk_apply_ftrl_cases_low_one_result.csv",
+    "high_result_csv": "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/ttk_apply_ftrl_cases_high_one_result.csv",
+    "module_report": "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/ttk_module_report.json"
+  },
+  "kernel_gate": {
+    "status": "passed",
+    "reason": "passed"
+  },
+  "acceptance": {
+    "accepted": true,
+    "status": "passed",
+    "reason": "result_csv_accepted",
+    "summary": "TTK module acceptance passed: low/high result CSV inline analysis passed.",
+    "criteria": {
+      "source": "result_csv_inline_analysis",
+      "required_result_fields": [
+        "testcase_name",
+        "dyn_precision",
+        "memory_oob_status"
+      ],
+      "accepted_dyn_precision": [
+        "SUPPRESSED"
+      ],
+      "accepted_memory_oob_status": [
+        "",
+        "PASS"
+      ],
+      "perf_status_required": false
+    },
+    "results": {
+      "low": {
+        "accepted": true,
+        "testcase_name": "case00001",
+        "dyn_precision": "SUPPRESSED",
+        "memory_oob_status": "PASS",
+        "result_csv": "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/ttk_apply_ftrl_cases_low_one_result.csv"
+      },
+      "high": {
+        "accepted": true,
+        "testcase_name": "case00001",
+        "dyn_precision": "SUPPRESSED",
+        "memory_oob_status": "PASS",
+        "result_csv": "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/ttk_apply_ftrl_cases_high_one_result.csv"
+      }
+    },
+    "failures": [],
+    "next_action": "none"
+  },
+  "issues": [],
+  "warnings": []
+}
