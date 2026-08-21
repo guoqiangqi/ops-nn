@@ -329,7 +329,7 @@ public:
                                    pMask, i * outerStride + innerStride);
 
                     ComputeStoreDx(xAddr, dyAddr, dxAddr, meanReg, rstdReg, gammaReg, dgammaReg, dbetaReg, reciprocal,
-                                   pMask, i * outerStride + innerStride * TWO);
+                                   pMask, i * outerStride + innerStride * 2);
                 }
             }
         } else if (rDim_ == FOUR) {
@@ -402,7 +402,7 @@ public:
                                    pMask, i * outerStride + innerStride);
 
                     ComputeStoreDx(xAddr, dyAddr, dxAddr, meanReg, rstdReg, gammaReg, dgammaReg, dbetaReg, reciprocal,
-                                   pMask, i * outerStride + innerStride * TWO);
+                                   pMask, i * outerStride + innerStride * 2);
 
                     ComputeStoreDx(xAddr, dyAddr, dxAddr, meanReg, rstdReg, gammaReg, dgammaReg, dbetaReg, reciprocal,
                                    pMask, i * outerStride + innerStride * 3);
@@ -533,11 +533,11 @@ public:
                         loopTimes = loopTimes >> 1;
                         LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
                         for (uint16_t j = 0; j < loopTimes; ++j) {
-                            LoadTwoTensorSum(dbetawsAddr, xReg, pMask, i * outerStride + (TWO * j + 0) * innerStride,
-                                             i * outerStride + (TWO * j + 1) * innerStride);
+                            LoadTwoTensorSum(dbetawsAddr, xReg, pMask, i * outerStride + (2 * j + 0) * innerStride,
+                                             i * outerStride + (2 * j + 1) * innerStride);
                             StoreOneTensor<float>(dbetawsAddr, xReg, pMask, i * outerStride + j * innerStride);
-                            LoadTwoTensorSum(dgammawsAddr, xReg, pMask, i * outerStride + (TWO * j + 0) * innerStride,
-                                             i * outerStride + (TWO * j + 1) * innerStride);
+                            LoadTwoTensorSum(dgammawsAddr, xReg, pMask, i * outerStride + (2 * j + 0) * innerStride,
+                                             i * outerStride + (2 * j + 1) * innerStride);
                             StoreOneTensor<float>(dgammawsAddr, xReg, pMask, i * outerStride + j * innerStride);
                         }
                     }
