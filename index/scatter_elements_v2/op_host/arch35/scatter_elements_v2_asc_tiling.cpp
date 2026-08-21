@@ -496,14 +496,14 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
         sortSharedBufSize_ = GetMaxSortTmpBuf(sortDim);
 
         // === WithSorted：方案A判定 + SortLib 预算 + workspace 布局 ===
-        // aAxisCoreNum = indicesUsedCoreNum_（现有 A 轴切核核数，line 447 公式）
-        // 实验放寛：add 与 none 均启用（none 走排序模板的「最后写者赢」确定性验证）
+        // aAxisCoreNum = 原确定性模板 A 轴切核核数（= indicesUsedCoreNum_，按 shape 派生：
+        // CeilDiv(aSplitDim, indicesNormBlockData_)），WithSorted 准入需其 < 总核数一半
+        aAxisCoreNum_ = indicesUsedCoreNum_;
         if (reduction_ == REDUCTION_ADD || reduction_ == REDUCTION_NONE) {
-            int64_t aAxisCoreNum = indicesUsedCoreNum_;
             int64_t normBlockDataNew =
                 std::max(Ops::Base::CeilDiv(indicesTotalNum_, totalCoreNum_), static_cast<int64_t>(UB_MIN_FACTOR));
             int64_t idxNumCoreNum = Ops::Base::CeilDiv(indicesTotalNum_, normBlockDataNew);
-            useIndexNumSplit_ = idxNumCoreNum > aAxisCoreNum;
+            useIndexNumSplit_ = idxNumCoreNum > aAxisCoreNum_;
             if (useIndexNumSplit_) {
                 // SortLib 单核/多核自动切换：总元素数小且能塞下则 isSingleCore，否则多核 radix。
                 // 库版 SortTilingCompute 内部已显式扣 DCACHE_SIZE（32K），此处额外扣 STATIC_UB_ESTIMATE
@@ -594,10 +594,17 @@ uint64_t ScatterElementsV2AscTiling::GetTilingKey() const
     tilingKey += factorStart * factor * factor * wanDigit;
     // WithSorted 前缀提升：确定性 + (add||none) + 方案A启用 + dtype 白名单
     // 1xxxxxx → 2xxxxxx，触发 KernelScatterElementsWithSorted 模板路径
-    bool wsDtypeOk = SCAT_ELE_ADD_DETERM_DTYPE.find(dtype_) != SCAT_ELE_ADD_DETERM_DTYPE.end() ||
-                     (reduction_ == REDUCTION_NONE &&
-                      (dtype_ == ge::DT_INT8 || dtype_ == ge::DT_INT16 || dtype_ == ge::DT_INT32 ||
-                       dtype_ == ge::DT_UINT8 || dtype_ == ge::DT_INT64));
+    // 准入条件（新）：
+    //  1) int 类型（int8/16/32/64，uint8 无 WS 分派键）且 rank==1（一维）才准入当前模板；
+    //  2) float 类型（fp32/fp16/bf16）：原确定性模板分核数（aAxisCoreNum_ = CeilDiv(aSplitDim,
+    //     indicesNormBlockData_)，纯 shape 派生）必须 < 总核数一半——大张量按 A 轴切核即用满核时
+    //     自动落到原确定性模板，仅小张量（原模板用核不足一半）才走排序精简路径。
+    bool wsIntRank1Ok =
+        (dtype_ == ge::DT_INT8 || dtype_ == ge::DT_INT16 || dtype_ == ge::DT_INT32 || dtype_ == ge::DT_INT64) &&
+        rank_ == 1;
+    bool wsFloatHalfCoreOk = (dtype_ == ge::DT_FLOAT || dtype_ == ge::DT_FLOAT16 || dtype_ == ge::DT_BF16) &&
+                             aAxisCoreNum_ * 2 < totalCoreNum_;
+    bool wsDtypeOk = wsIntRank1Ok || wsFloatHalfCoreOk;
     if (isDeterministic_ && (reduction_ == REDUCTION_ADD || reduction_ == REDUCTION_NONE) &&
         useIndexNumSplit_ && wsDtypeOk) {
         tilingKey += 1000000;
