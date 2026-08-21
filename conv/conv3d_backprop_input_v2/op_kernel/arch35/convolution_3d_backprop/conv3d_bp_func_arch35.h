@@ -498,10 +498,6 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         }
         InitScaleTque(self, curOffset);
     }
-    if (b1DoubleBuf) {
-        self->ctx.b1Pong_ = self->ctx.l1TBuf_
-                                .template Get<typename Intf::SrcBT>()[DivDtypeByte<typename Intf::SrcBT>(curOffset)];
-    }
 }
 
 if ASCEND_IS_AIC_SCALAR {
