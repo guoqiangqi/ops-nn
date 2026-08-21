@@ -154,11 +154,11 @@ std::string GetPlatform()
     fe::OptionalInfo optionalInfo;
     FUSION_PASS_CHECK(
         fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
-        OPS_LOG_W(kPassName, "Get platform info failed."), return "");
+        OPS_LOG_E(kPassName, "Get platform info failed."), return "");
     static const std::set<std::string> supportPlatList = {kPlatAscend910B, kPlatAscend910_93, kPlatAscend950};
     const std::string currentPlat = platformInfo.str_info.short_soc_version;
     FUSION_PASS_CHECK(supportPlatList.count(currentPlat) == 0,
-                      OPS_LOG_I(kPassName, "Fusion TransposeBatchMatMul not supported on this platform."), return "");
+                      OPS_LOG_W(kPassName, "Fusion TransposeBatchMatMul not supported on this platform."), return "");
     return currentPlat;
 }
 
@@ -167,16 +167,16 @@ bool CheckTransposeNode(const GNodePtr& transNode, const std::vector<int64_t>& a
     FUSION_PASS_CHECK(transNode == nullptr, OPS_LOG_W(kPassName, "node is null, fusion is not supported"),
                       return false);
     FUSION_PASS_CHECK(!IsTransposeType(*transNode),
-                      OPS_LOG_I(kPassName, "node is not transpose, fusion is not supported"), return false);
+                      OPS_LOG_W(kPassName, "node is not transpose, fusion is not supported"), return false);
     std::vector<int64_t> permList;
     if (IsType(*transNode, kOpTypeTransposeD)) {
         FUSION_PASS_CHECK(transNode->GetAttr("perm", permList) != GRAPH_SUCCESS,
-                          OPS_LOG_I(kPassName, "Get perm attr failed."), return false);
+                          OPS_LOG_W(kPassName, "Get perm attr failed."), return false);
     } else {
         FUSION_PASS_CHECK(!GetTransposePermFromConst(*transNode, permList),
-                          OPS_LOG_I(kPassName, "GetTransposePerm failed"), return false);
+                          OPS_LOG_W(kPassName, "GetTransposePerm failed"), return false);
     }
-    FUSION_PASS_CHECK(permList != allowedPerm, OPS_LOG_I(kPassName, "perm list not supported, fusion is not supported"),
+    FUSION_PASS_CHECK(permList != allowedPerm, OPS_LOG_W(kPassName, "perm list not supported, fusion is not supported"),
                       return false);
     return true;
 }
@@ -184,18 +184,18 @@ bool CheckTransposeNode(const GNodePtr& transNode, const std::vector<int64_t>& a
 bool CheckReshapeNode(const GNodePtr& reshapeNode)
 {
     FUSION_PASS_CHECK(reshapeNode == nullptr, OPS_LOG_W(kPassName, "reshape_node is null."), return false);
-    FUSION_PASS_CHECK(!IsType(*reshapeNode, kOpTypeReshape), OPS_LOG_I(kPassName, "reshape_node type does not match."),
+    FUSION_PASS_CHECK(!IsType(*reshapeNode, kOpTypeReshape), OPS_LOG_W(kPassName, "reshape_node type does not match."),
                       return false);
     FUSION_PASS_CHECK(GetOutputConsumerCount(*reshapeNode, 0) > 1,
-                      OPS_LOG_I(kPassName, "reshape_node links to more than one node."), return false);
+                      OPS_LOG_W(kPassName, "reshape_node links to more than one node."), return false);
     TensorDesc reshapeInDesc;
     TensorDesc reshapeOutDesc;
     FUSION_PASS_CHECK(reshapeNode->GetInputDesc(0, reshapeInDesc) != GRAPH_SUCCESS ||
                           reshapeNode->GetOutputDesc(0, reshapeOutDesc) != GRAPH_SUCCESS,
-                      OPS_LOG_W(kPassName, "InputDesc/OutputDesc of reshape_node must not be null."), return false);
+                      OPS_LOG_E(kPassName, "InputDesc/OutputDesc of reshape_node must not be null."), return false);
     bool validReshapePattern = reshapeInDesc.GetShape().GetDimNum() == kAllowDim &&
                                reshapeOutDesc.GetShape().GetDimNum() == kAllowDim;
-    FUSION_PASS_CHECK(!validReshapePattern, OPS_LOG_I(kPassName, "reshape pattern of reshape_node is not as expected."),
+    FUSION_PASS_CHECK(!validReshapePattern, OPS_LOG_W(kPassName, "reshape pattern of reshape_node is not as expected."),
                       return false);
     return true;
 }
@@ -295,18 +295,24 @@ bool CheckOptimizedBatch(const GNode& bmmNode)
     fe::OptionalInfo optionalInfo;
     FUSION_PASS_CHECK(
         fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
-        OPS_LOG_W(kPassName, "Get platform info failed."), return false);
+        OPS_LOG_E(kPassName, "Get platform info failed."), return false);
     TensorDesc x1Desc;
     TensorDesc x2Desc;
     FUSION_PASS_CHECK(bmmNode.GetInputDesc(kX1InputIdx, x1Desc) != GRAPH_SUCCESS,
-                      OPS_LOG_W(kPassName, "Get x1 input desc failed."), return false);
+                      OPS_LOG_E(kPassName, "Get x1 input desc failed."), return false);
     FUSION_PASS_CHECK(bmmNode.GetInputDesc(kX2InputIdx, x2Desc) != GRAPH_SUCCESS,
-                      OPS_LOG_W(kPassName, "Get x2 input desc failed."), return false);
+                      OPS_LOG_E(kPassName, "Get x2 input desc failed."), return false);
     auto inputShapeX1 = x1Desc.GetShape().GetDims();
     auto inputShapeX2 = x2Desc.GetShape().GetDims();
     uint64_t dtypeSize = x1Desc.GetDataType() == ge::DT_FLOAT ? kFloat32Size : kFloat16Size;
-    return CheckShapeEqualToMul(platformInfo, dtypeSize, inputShapeX1, inputShapeX2) ||
-           CheckIterBatchMatmul(platformInfo, dtypeSize, inputShapeX1, inputShapeX2);
+    bool shapeEqualToMul = CheckShapeEqualToMul(platformInfo, dtypeSize, inputShapeX1, inputShapeX2);
+    bool iterBatchMatmul = CheckIterBatchMatmul(platformInfo, dtypeSize, inputShapeX1, inputShapeX2);
+    if (shapeEqualToMul) {
+        OPS_LOG_I(kPassName, "Enter matmultomul template (CheckShapeEqualToMul).");
+    } else if (iterBatchMatmul) {
+        OPS_LOG_I(kPassName, "Enter iterbatch matmul template (CheckIterBatchMatmul).");
+    }
+    return shapeEqualToMul || iterBatchMatmul;
 }
 
 void GetBatchSplitFactor(const GNode& bmmNode, int64_t& batchSplitFactor, int64_t batch)
@@ -316,31 +322,31 @@ void GetBatchSplitFactor(const GNode& bmmNode, int64_t& batchSplitFactor, int64_
         return;
     }
     FUSION_PASS_CHECK(GetOutputConsumerCount(*transNode3, 0) > 1,
-                      OPS_LOG_I(kPassName, "trans_node_3 links to more than one node."), return);
+                      OPS_LOG_W(kPassName, "trans_node_3 links to more than one node."), return);
     TensorDesc outputDescTrans3;
     FUSION_PASS_CHECK(transNode3->GetOutputDesc(0, outputDescTrans3) != GRAPH_SUCCESS,
-                      OPS_LOG_W(kPassName, "OutputDesc of trans_node_3 must not be null."), return);
+                      OPS_LOG_E(kPassName, "OutputDesc of trans_node_3 must not be null."), return);
     auto outShapeTrans3 = outputDescTrans3.GetShape().GetDims();
 
     auto reshapeNode1 = GetOutputNode(*transNode3, 0);
-    FUSION_PASS_CHECK(!CheckReshapeNode(reshapeNode1), OPS_LOG_I(kPassName, "reshape_node_1 is not as expected."),
+    FUSION_PASS_CHECK(!CheckReshapeNode(reshapeNode1), OPS_LOG_W(kPassName, "reshape_node_1 is not as expected."),
                       return);
     auto reshapeNode2 = GetOutputNode(*reshapeNode1, 0);
-    FUSION_PASS_CHECK(!CheckReshapeNode(reshapeNode2), OPS_LOG_I(kPassName, "reshape_node_2 is not as expected."),
+    FUSION_PASS_CHECK(!CheckReshapeNode(reshapeNode2), OPS_LOG_W(kPassName, "reshape_node_2 is not as expected."),
                       return);
     auto transNode4 = GetOutputNode(*reshapeNode2, 0);
     FUSION_PASS_CHECK(!CheckTransposeNode(transNode4, kPerm102),
-                      OPS_LOG_I(kPassName, "trans_node_4 is not as expected."), return);
+                      OPS_LOG_W(kPassName, "trans_node_4 is not as expected."), return);
     TensorDesc outputDescTrans4;
     FUSION_PASS_CHECK(transNode4->GetOutputDesc(0, outputDescTrans4) != GRAPH_SUCCESS,
-                      OPS_LOG_W(kPassName, "OutputDesc of trans_node_4 must not be null."), return);
+                      OPS_LOG_E(kPassName, "OutputDesc of trans_node_4 must not be null."), return);
     auto outShapeTrans4 = outputDescTrans4.GetShape().GetDims();
     FUSION_PASS_CHECK(
         outputDescTrans3.GetShape().GetDimNum() != kAllowDim || outputDescTrans4.GetShape().GetDimNum() != kAllowDim,
-        OPS_LOG_I(kPassName, "output dim num of trans_node should be 3"), return);
+        OPS_LOG_W(kPassName, "output dim num of trans_node should be 3"), return);
     FUSION_PASS_CHECK(outShapeTrans4[kBatchDimIdx] == 0 || batch % outShapeTrans4[kBatchDimIdx] != 0 ||
                           outShapeTrans3[kBatchDimIdx] != outShapeTrans4[kMDimIdx],
-                      OPS_LOG_I(kPassName,
+                      OPS_LOG_W(kPassName,
                                 "the first dim of out_shape[%ld] should be a factor of batch[%ld], "
                                 "and m_dim[%ld] should not be split.",
                                 outShapeTrans4[kBatchDimIdx], batch, outShapeTrans4[kMDimIdx]),
@@ -364,11 +370,11 @@ bool SetGeIrAttrs(GNode& tbmmNode, const GNode& bmmNode, const TbmmPerms& perms,
     int64_t opImplModeEnum = 0;
     if (bmmNode.GetAttr("_op_impl_mode_enum", opImplModeEnum) == GRAPH_SUCCESS) {
         bool enableHf32 = (static_cast<uint64_t>(opImplModeEnum) & kHf32EnableBit) != 0UL;
-        OP_LOGI(kPassName, "BMM enable_hf32: %d.", enableHf32);
+        OPS_LOG_I(kPassName, "BMM enable_hf32: %d.", enableHf32);
         FUSION_PASS_CHECK(tbmmNode.SetAttr("enable_hf32", enableHf32) != GRAPH_SUCCESS,
                           OPS_LOG_E(kPassName, "Set enable_hf32 for TBMM failed."), return false);
     } else {
-        OP_LOGW(kPassName, "Failed to get _op_impl_mode_enum from BMM.");
+        OPS_LOG_W(kPassName, "Failed to get _op_impl_mode_enum from BMM.");
     }
     return true;
 }
@@ -430,7 +436,7 @@ bool RemoveNodeFully(const GraphPtr& graph, GNode& node)
         auto [srcNode, srcPort] = node.GetInDataNodesAndPortIndexs(static_cast<int64_t>(port));
         if (srcNode != nullptr) {
             FUSION_PASS_CHECK(graph->RemoveEdge(*srcNode, srcPort, node, port) != GRAPH_SUCCESS,
-                              OPS_LOG_W(kPassName, "Failed to remove input edge."), return false);
+                              OPS_LOG_E(kPassName, "Failed to remove input edge."), return false);
         }
     }
     auto outputSize = node.GetOutputsSize();
@@ -438,7 +444,7 @@ bool RemoveNodeFully(const GraphPtr& graph, GNode& node)
         auto consumers = node.GetOutDataNodesAndPortIndexs(static_cast<int64_t>(port));
         for (auto& [consumer, inPort] : consumers) {
             FUSION_PASS_CHECK(graph->RemoveEdge(node, port, *consumer, inPort) != GRAPH_SUCCESS,
-                              OPS_LOG_W(kPassName, "Failed to remove output edge."), return false);
+                              OPS_LOG_E(kPassName, "Failed to remove output edge."), return false);
         }
     }
     FUSION_PASS_CHECK(graph->RemoveNode(node) != GRAPH_SUCCESS, OPS_LOG_E(kPassName, "Failed to remove node."),
@@ -466,7 +472,7 @@ bool CheckBatchMatMulNodePattern1(const GNode& bmmNode, GNodePtr& transNode1, co
                       OPS_LOG_E(kPassName, "Get adj_x1 failed."), return false);
     FUSION_PASS_CHECK(bmmNode.GetAttr(kAttrAdjX2, x2TransFlag) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Get adj_x2 failed."), return false);
-    FUSION_PASS_CHECK(x1TransFlag || x2TransFlag, OPS_LOG_I(kPassName, "bmm node's attr only supports no trans"),
+    FUSION_PASS_CHECK(x1TransFlag || x2TransFlag, OPS_LOG_W(kPassName, "bmm node's attr only supports no trans"),
                       return false);
 
     TensorDesc x1Desc;
@@ -481,22 +487,22 @@ bool CheckBatchMatMulNodePattern1(const GNode& bmmNode, GNodePtr& transNode1, co
 
     bool isDynamic = IsUnknownShape(x1Desc.GetShape()) || IsUnknownShape(x2Desc.GetShape()) ||
                      IsUnknownShape(outputDesc.GetShape());
-    FUSION_PASS_CHECK(isDynamic, OPS_LOG_I(kPassName, "only static shape is supported"), return false);
+    FUSION_PASS_CHECK(isDynamic, OPS_LOG_W(kPassName, "only static shape is supported"), return false);
 
     bool isBf16Fp16Fp32 = (x1Desc.GetDataType() == ge::DT_FLOAT || x1Desc.GetDataType() == ge::DT_FLOAT16 ||
                            x1Desc.GetDataType() == ge::DT_BF16) &&
                           x1Desc.GetDataType() == x2Desc.GetDataType() &&
                           x1Desc.GetDataType() == outputDesc.GetDataType();
-    FUSION_PASS_CHECK(!isBf16Fp16Fp32, OPS_LOG_I(kPassName, "only bf16/fp16/fp32 are supported"), return false);
+    FUSION_PASS_CHECK(!isBf16Fp16Fp32, OPS_LOG_W(kPassName, "only bf16/fp16/fp32 are supported"), return false);
 
     FUSION_PASS_CHECK(x1Desc.GetShape().GetDimNum() != kAllowDim || x2Desc.GetShape().GetDimNum() != kAllowDim,
-                      OPS_LOG_I(kPassName, "input shape dim is not as expected"), return false);
+                      OPS_LOG_W(kPassName, "input shape dim is not as expected"), return false);
 
     auto inputShapeX2 = x2Desc.GetShape().GetDims();
     batch = inputShapeX2[kBatchDimIdx];
 
     FUSION_PASS_CHECK(bmmNode.GetInputsSize() > kInputSizeWithoutBias,
-                      OPS_LOG_I(kPassName, "tbmm does not support bias"), return false);
+                      OPS_LOG_W(kPassName, "tbmm does not support bias"), return false);
 
     if (currentPlat != kPlatAscend950) {
         int64_t inputK = inputShapeX2[kMDimIdx];
@@ -514,10 +520,10 @@ bool CheckBatchMatMulNodePattern1(const GNode& bmmNode, GNodePtr& transNode1, co
             transNode1 = nullptr;
         }
         FUSION_PASS_CHECK(!(supportTransNode1 || notSupportTransNode1),
-                          OPS_LOG_I(kPassName, "bmm node's shape does not support fusion"), return false);
+                          OPS_LOG_W(kPassName, "bmm node's shape does not support fusion"), return false);
     } else {
         FUSION_PASS_CHECK(transNode1 == nullptr && CheckOptimizedBatch(bmmNode),
-                          OPS_LOG_I(kPassName, "bmm node's shape does not support fusion."), return false);
+                          OPS_LOG_W(kPassName, "bmm node's shape does not support fusion."), return false);
     }
 
     batchSplitFactor = 1;
@@ -532,7 +538,7 @@ bool CheckBatchMatMulNodePattern2(const GNode& bmmNode, TensorDesc& x1Desc, Tens
     bool x1TransFlag = false;
     FUSION_PASS_CHECK(bmmNode.GetAttr(kAttrAdjX1, x1TransFlag) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Get adj_x1 failed."), return false);
-    FUSION_PASS_CHECK(x1TransFlag, OPS_LOG_I(kPassName, "bmm node's attr does not support A trans"), return false);
+    FUSION_PASS_CHECK(x1TransFlag, OPS_LOG_W(kPassName, "bmm node's attr does not support A trans"), return false);
 
     FUSION_PASS_CHECK(bmmNode.GetInputDesc(kX1InputIdx, x1Desc) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Get x1 input desc failed."), return false);
@@ -543,7 +549,7 @@ bool CheckBatchMatMulNodePattern2(const GNode& bmmNode, TensorDesc& x1Desc, Tens
 
     bool isDynamic = IsUnknownShape(x1Desc.GetShape()) || IsUnknownShape(x2Desc.GetShape()) ||
                      IsUnknownShape(outputDesc.GetShape());
-    FUSION_PASS_CHECK(isDynamic, OPS_LOG_I(kPassName, "only static shape is supported"), return false);
+    FUSION_PASS_CHECK(isDynamic, OPS_LOG_W(kPassName, "only static shape is supported"), return false);
 
     auto inputShapeX1 = x1Desc.GetShape().GetDims();
     auto inputShapeX2 = x2Desc.GetShape().GetDims();
@@ -552,10 +558,10 @@ bool CheckBatchMatMulNodePattern2(const GNode& bmmNode, TensorDesc& x1Desc, Tens
     bool supportInnerAxis = (currentPlat == kPlatAscend950 ||
                              inputShapeX1[kPattern2B1DimIdx] * inputShapeX1[kPattern2LastDimIdx] <
                                  kPattern2InnerAxisLimit);
-    FUSION_PASS_CHECK(!supportInnerAxis, OPS_LOG_I(kPassName, "inner axis must be less than 65536"), return false);
+    FUSION_PASS_CHECK(!supportInnerAxis, OPS_LOG_W(kPassName, "inner axis must be less than 65536"), return false);
 
     FUSION_PASS_CHECK(bmmNode.GetInputsSize() > kInputSizeWithoutBias,
-                      OPS_LOG_I(kPassName, "tbmm does not support bias"), return false);
+                      OPS_LOG_W(kPassName, "tbmm does not support bias"), return false);
 
     return true;
 }
@@ -599,7 +605,7 @@ bool CheckPattern2Limit(const GNode& bmmNode)
 bool CheckBmmTransposePattern1(GNodePtr& transNode1, GNodePtr& transNode2)
 {
     FUSION_PASS_CHECK(CheckTransposeNode(transNode1, kPerm021),
-                      OPS_LOG_I(kPassName, "bmm node's attr does not support A trans"), return true);
+                      OPS_LOG_W(kPassName, "bmm node's attr does not support A trans"), return true);
     if (!CheckTransposeNode(transNode2, kPerm021) || GetOutputConsumerCount(*transNode2, 0) != 1) {
         transNode2 = nullptr;
     }
@@ -618,11 +624,11 @@ Status CollectTransposeNodesPattern1(const GNode& bmmNode, const std::string& cu
         transNode2 = nullptr;
     } else {
         FUSION_PASS_CHECK(CheckBmmTransposePattern1(transNode1, transNode2),
-                          OPS_LOG_I(kPassName, "bmm node's attr does not support trans"), return GRAPH_NOT_CHANGED);
+                          OPS_LOG_W(kPassName, "bmm node's attr does not support trans"), return GRAPH_NOT_CHANGED);
     }
     transNode3 = GetOutputNode(bmmNode, 0);
     FUSION_PASS_CHECK(!CheckTransposeNode(transNode3, kPerm102),
-                      OPS_LOG_I(kPassName, "bmm output node is invalid, fusion is not supported"),
+                      OPS_LOG_W(kPassName, "bmm output node is invalid, fusion is not supported"),
                       return GRAPH_NOT_CHANGED);
     if (transNode1 != nullptr && GetOutputConsumerCount(*transNode1, 0) > 1) {
         transNode1 = nullptr;
@@ -696,7 +702,7 @@ void ReportFusionPattern1(const GNode& bmmNode, const GNodePtr& transNode1, cons
     }
     if (ge::fusion::GraphFuseInspectorUtils::ReportFuse != nullptr) {
         if (ge::fusion::GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, {tbmmNode}, passContext) != SUCCESS) {
-            OP_LOGW(kPassName, "Failed to report fusion result.");
+            OPS_LOG_W(kPassName, "Failed to report fusion result.");
         }
     }
 }
@@ -804,19 +810,19 @@ Status RemoveOldNodesPattern1(const GraphPtr& graph, GNode& bmmNode, GNodePtr& t
 Status DoFusionPattern1(const GraphPtr& graph, GNode& bmmNode, const std::string& currentPlat,
                         CustomPassContext& passContext)
 {
-    OP_LOGI(kPassName, "Begin DoFusionPattern1.");
+    OPS_LOG_I(kPassName, "Begin DoFusionPattern1.");
 
     GNodePtr transNode1;
     GNodePtr transNode2;
     GNodePtr transNode3;
     FUSION_PASS_CHECK(
         CollectTransposeNodesPattern1(bmmNode, currentPlat, transNode1, transNode2, transNode3) != SUCCESS,
-        OPS_LOG_I(kPassName, "Collect transpose nodes failed."), return GRAPH_NOT_CHANGED);
+        OPS_LOG_W(kPassName, "Collect transpose nodes failed."), return GRAPH_NOT_CHANGED);
 
     int64_t batchSplitFactor = 1;
     int64_t batch = 1;
     FUSION_PASS_CHECK(!CheckBatchMatMulNodePattern1(bmmNode, transNode1, currentPlat, batchSplitFactor, batch),
-                      OPS_LOG_I(kPassName, "Parameter[bmm_node] should not be changed."), return GRAPH_NOT_CHANGED);
+                      OPS_LOG_W(kPassName, "Parameter[bmm_node] should not be changed."), return GRAPH_NOT_CHANGED);
 
     GNode tbmmNode;
     FUSION_PASS_CHECK(CreateAndSetupTbmmNodePattern1(graph, bmmNode, transNode1, transNode2, transNode3,
@@ -839,7 +845,7 @@ Status DoFusionPattern1(const GraphPtr& graph, GNode& bmmNode, const std::string
     FUSION_PASS_CHECK(RemoveOldNodesPattern1(graph, bmmNode, transNode1, transNode2) != SUCCESS,
                       OPS_LOG_E(kPassName, "RemoveOldNodes failed."), return FAILED);
 
-    OP_LOGI(kPassName, "batchmatmul to transposeBatchmatmul pattern1 fusion succeeded.");
+    OPS_LOG_I(kPassName, "batchmatmul to transposeBatchmatmul pattern1 fusion succeeded.");
     return SUCCESS;
 }
 
@@ -938,13 +944,13 @@ Status CreateOutputReshapeAndRelink(const GraphPtr& graph, GNode& bmmNode, GNode
 
 Status DoFusionPattern2(const GraphPtr& graph, GNode& bmmNode, CustomPassContext& passContext)
 {
-    OP_LOGI(kPassName, "Begin DoFusionPattern2.");
+    OPS_LOG_I(kPassName, "Begin DoFusionPattern2.");
 
     TensorDesc x1Desc;
     TensorDesc x2Desc;
     TensorDesc outputDesc;
     FUSION_PASS_CHECK(!CheckBatchMatMulNodePattern2(bmmNode, x1Desc, x2Desc, outputDesc),
-                      OPS_LOG_I(kPassName, "Parameter[bmm_node] should not be changed."), return GRAPH_NOT_CHANGED);
+                      OPS_LOG_W(kPassName, "Parameter[bmm_node] should not be changed."), return GRAPH_NOT_CHANGED);
 
     auto shapeX1 = x1Desc.GetShape().GetDims();
     auto shapeX2 = x2Desc.GetShape().GetDims();
@@ -985,13 +991,13 @@ Status DoFusionPattern2(const GraphPtr& graph, GNode& bmmNode, CustomPassContext
     if (ge::fusion::GraphFuseInspectorUtils::ReportFuse != nullptr) {
         if (ge::fusion::GraphFuseInspectorUtils::ReportFuse(
                 nodesBeforeFuse, {tbmmNode, reshape1Node, reshape2Node, reshape3Node}, passContext) != SUCCESS) {
-            OP_LOGW(kPassName, "Failed to report fusion result.");
+            OPS_LOG_W(kPassName, "Failed to report fusion result.");
         }
     }
     FUSION_PASS_CHECK(!RemoveNodeFully(graph, bmmNode), OPS_LOG_E(kPassName, "remove batch_matmul node failed."),
                       return FAILED);
 
-    OP_LOGI(kPassName, "batchmatmul to transposeBatchmatmul pattern2 fusion succeeded.");
+    OPS_LOG_I(kPassName, "batchmatmul to transposeBatchmatmul pattern2 fusion succeeded.");
     return SUCCESS;
 }
 
@@ -1014,23 +1020,23 @@ bool ValidateNodeInputs(const GNode& matchedNode)
 Status ProcessBatchMatMulNode(const GraphPtr& graph, GNode& bmmNode, CustomPassContext& passContext)
 {
     const std::string currentPlat = GetPlatform();
-    FUSION_PASS_CHECK(currentPlat.empty(), OPS_LOG_I(kPassName, "platform limit."), return GRAPH_NOT_CHANGED);
+    FUSION_PASS_CHECK(currentPlat.empty(), OPS_LOG_W(kPassName, "platform limit."), return GRAPH_NOT_CHANGED);
 
     FUSION_PASS_CHECK(!ValidateNodeInputs(bmmNode), OPS_LOG_E(kPassName, "Validate node inputs failed."),
                       return GRAPH_NOT_CHANGED);
 
     if (CheckPattern2Limit(bmmNode)) {
-        OP_LOGI(kPassName, "Match pattern2, begin DoFusionPattern2.");
+        OPS_LOG_I(kPassName, "Match pattern2, begin DoFusionPattern2.");
         auto status = DoFusionPattern2(graph, bmmNode, passContext);
         if (status != SUCCESS) {
-            OP_LOGI(kPassName, "Bmm Node in Pattern 2 does not satisfy condition.");
+            OPS_LOG_W(kPassName, "Bmm Node in Pattern 2 does not satisfy condition.");
         }
         return status;
     }
-    OP_LOGI(kPassName, "Match pattern1, begin DoFusionPattern1.");
+    OPS_LOG_I(kPassName, "Match pattern1, begin DoFusionPattern1.");
     auto status = DoFusionPattern1(graph, bmmNode, currentPlat, passContext);
     if (status != SUCCESS) {
-        OP_LOGI(kPassName, "Bmm Node in Pattern 1 does not satisfy condition.");
+        OPS_LOG_W(kPassName, "Bmm Node in Pattern 1 does not satisfy condition.");
     }
     return status;
 }
@@ -1039,7 +1045,7 @@ Status ProcessBatchMatMulNode(const GraphPtr& graph, GNode& bmmNode, CustomPassC
 
 Status BatchMatMul2TransposeBatchMatMulFusionPass::Run(GraphPtr& graph, CustomPassContext& passContext)
 {
-    OP_LOGD(kPassName, "Enter BatchMatMul2TransposeBatchMatMulFusionPass.");
+    OPS_LOG_D(kPassName, "Enter BatchMatMul2TransposeBatchMatMulFusionPass.");
     if (!IsTargetVersion()) {
         return GRAPH_NOT_CHANGED;
     }
@@ -1055,7 +1061,7 @@ Status BatchMatMul2TransposeBatchMatMulFusionPass::Run(GraphPtr& graph, CustomPa
         }
     }
     if (bmmNodeList.empty()) {
-        OP_LOGD(kPassName, "No BatchMatMul/BatchMatMulV2 node, skip fusion pass.");
+        OPS_LOG_W(kPassName, "No BatchMatMul/BatchMatMulV2 node, skip fusion pass.");
         return GRAPH_NOT_CHANGED;
     }
 
@@ -1069,7 +1075,7 @@ Status BatchMatMul2TransposeBatchMatMulFusionPass::Run(GraphPtr& graph, CustomPa
         }
     }
 
-    OP_LOGD(kPassName, "Exit BatchMatMul2TransposeBatchMatMulFusionPass.");
+    OPS_LOG_D(kPassName, "Exit BatchMatMul2TransposeBatchMatMulFusionPass.");
     return changed ? SUCCESS : GRAPH_NOT_CHANGED;
 }
 

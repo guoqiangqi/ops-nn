@@ -106,7 +106,7 @@ bool GetTransposePerm(const GNode& transposeNode, std::vector<int32_t>& permValu
     std::vector<int64_t> permInt64;
     if (transType == kOpTypeTransposeD) {
         if (transposeNode.GetAttr("perm", permInt64) != GRAPH_SUCCESS) {
-            OP_LOGW(kPassName, "Get attr perm failed.");
+            OPS_LOG_E(kPassName, "Get attr perm failed.");
             return false;
         }
     } else {
@@ -126,18 +126,18 @@ bool CheckTransposeFusion(const GNode& transposeNode, int32_t inputIndex, DataTy
     AscendString transType;
     FUSION_PASS_CHECK(transposeNode.GetType(transType) != GRAPH_SUCCESS, , return false);
     FUSION_PASS_CHECK(transType != kOpTypeTransposeD && transType != kOpTypeTranspose,
-                      OP_LOGD(kPassName, "Transpose type is %s.", transType.GetString()), return false);
+                      OPS_LOG_W(kPassName, "Transpose type is %s.", transType.GetString()), return false);
 
     auto outConsumers = transposeNode.GetOutDataNodesAndPortIndexs(0);
     FUSION_PASS_CHECK(inputIndex == 0 && outConsumers.size() != 1,
-                      OP_LOGD(kPassName, "when input index is 0, Transpose output is not 1."), return false);
+                      OPS_LOG_W(kPassName, "when input index is 0, Transpose output is not 1."), return false);
     FUSION_PASS_CHECK(inputIndex == 1 && outConsumers.size() != 1 && dataDtype != DT_FLOAT16 && dataDtype != DT_BF16,
-                      OP_LOGD(kPassName, "input index is 1 and dtype isn't fp16 or bf16, transpose out is not 1."),
+                      OPS_LOG_W(kPassName, "input index is 1 and dtype isn't fp16 or bf16, transpose out is not 1."),
                       return false);
 
     auto outControlNodes = transposeNode.GetOutControlNodes();
     FUSION_PASS_CHECK(!outControlNodes.empty(),
-                      OP_LOGI(kPassName, "transpose have output control edge, not support to do fusion."),
+                      OPS_LOG_W(kPassName, "transpose have output control edge, not support to do fusion."),
                       return false);
 
     TensorDesc transInputDesc;
@@ -150,15 +150,16 @@ bool CheckTransposeFusion(const GNode& transposeNode, int32_t inputIndex, DataTy
     int32_t permLen = static_cast<int32_t>(permValue.size());
     auto inputDims = transInputDesc.GetShape().GetDims();
     int32_t inputDimNum = static_cast<int32_t>(inputDims.size());
-    FUSION_PASS_CHECK(permLen != inputDimNum || permLen < kDimLimit,
-                      OP_LOGD(kPassName,
-                              "perm value dim should be equal to input dim and must be >= 2, now perm value len is %d, "
-                              "input shape len is %d.",
-                              permLen, inputDimNum),
-                      return false);
+    FUSION_PASS_CHECK(
+        permLen != inputDimNum || permLen < kDimLimit,
+        OPS_LOG_W(kPassName,
+                  "perm value dim should be equal to input dim and must be >= 2, now perm value len is %d, "
+                  "input shape len is %d.",
+                  permLen, inputDimNum),
+        return false);
 
     for (int i = 0; i < permLen - kDimLimit; i++) {
-        FUSION_PASS_CHECK(permValue[i] != i, OP_LOGD(kPassName, "batch dim is transposed."), return false);
+        FUSION_PASS_CHECK(permValue[i] != i, OPS_LOG_W(kPassName, "batch dim is transposed."), return false);
     }
 
     return permValue[permLen - 1] == permLen - kDimLimit && permValue[permLen - kDimLimit] == permLen - 1;
@@ -180,7 +181,7 @@ bool SwapLastTwoDims(TensorDesc& desc)
 {
     auto dims = desc.GetShape().GetDims();
     FUSION_PASS_CHECK(dims.size() < static_cast<size_t>(kDimLimit),
-                      OPS_LOG_E(kPassName, "MatMul input shape dim must be >= 2."), return false);
+                      OPS_LOG_W(kPassName, "MatMul input shape dim must be >= 2."), return false);
     std::swap(dims[dims.size() - 1], dims[dims.size() - static_cast<size_t>(kDimLimit)]);
     Shape shape(dims);
     desc.SetShape(shape);
@@ -190,7 +191,7 @@ bool SwapLastTwoDims(TensorDesc& desc)
     desc.GetShapeRange(shapeRange);
     if (!shapeRange.empty()) {
         FUSION_PASS_CHECK(shapeRange.size() != dims.size(),
-                          OPS_LOG_E(kPassName, "MatMul input shape dim and range dim are not equal."), return false);
+                          OPS_LOG_W(kPassName, "MatMul input shape dim and range dim are not equal."), return false);
         std::swap(shapeRange[shapeRange.size() - 1], shapeRange[shapeRange.size() - static_cast<size_t>(kDimLimit)]);
         desc.SetShapeRange(shapeRange);
     }
@@ -261,11 +262,11 @@ bool RemoveNodeFully(const GraphPtr& graph, const GNodePtr& node)
         auto [srcNode, srcPort] = node->GetInDataNodesAndPortIndexs(static_cast<int32_t>(i));
         if (srcNode != nullptr) {
             FUSION_PASS_CHECK(graph->RemoveEdge(*srcNode, srcPort, *node, static_cast<int32_t>(i)) != GRAPH_SUCCESS,
-                              OPS_LOG_W(kPassName, "Failed to remove input edge at index %zu.", i), return false);
+                              OPS_LOG_E(kPassName, "Failed to remove input edge at index %zu.", i), return false);
         }
     }
 
-    FUSION_PASS_CHECK(graph->RemoveNode(*node) != GRAPH_SUCCESS, OPS_LOG_W(kPassName, "Failed to remove node."),
+    FUSION_PASS_CHECK(graph->RemoveNode(*node) != GRAPH_SUCCESS, OPS_LOG_E(kPassName, "Failed to remove node."),
                       return false);
     return true;
 }
@@ -277,7 +278,7 @@ void ReportTransposeFusion(const std::vector<GNode>& nodesBeforeFuse, const GNod
         return;
     }
     if (ge::fusion::GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, {fusedNode}, passContext) != SUCCESS) {
-        OP_LOGW(kPassName, "Failed to report fusion result.");
+        OPS_LOG_W(kPassName, "Failed to report fusion result.");
     }
 }
 
@@ -286,18 +287,18 @@ Status ProcessNode(const GraphPtr& graph, GNode& matmulNode, CustomPassContext& 
 {
     TensorDesc inputDesc1;
     if (matmulNode.GetInputDesc(1, inputDesc1) != GRAPH_SUCCESS) {
-        OP_LOGW(kPassName, "The input desc is null.");
+        OPS_LOG_E(kPassName, "The input desc is null.");
         return GRAPH_NOT_CHANGED;
     }
 
     DataType dataDtype = inputDesc1.GetDataType();
     if (dataDtype != DT_FLOAT16 && dataDtype != DT_FLOAT && dataDtype != DT_BF16) {
-        OP_LOGD(kPassName, "Transpose MatMul Fusion only supports float16 and float32 and bfloat16.");
+        OPS_LOG_W(kPassName, "Transpose MatMul Fusion only supports float16 and float32 and bfloat16.");
         return GRAPH_NOT_CHANGED;
     }
 
     AscendString opType;
-    FUSION_PASS_CHECK(matmulNode.GetType(opType) != GRAPH_SUCCESS, OPS_LOG_W(kPassName, "Get matmul node type failed."),
+    FUSION_PASS_CHECK(matmulNode.GetType(opType) != GRAPH_SUCCESS, OPS_LOG_E(kPassName, "Get matmul node type failed."),
                       return GRAPH_NOT_CHANGED);
     const char* attrPrefix = IsBatchOp(opType) ? "adj_x" : "transpose_x";
 
@@ -315,7 +316,7 @@ Status ProcessNode(const GraphPtr& graph, GNode& matmulNode, CustomPassContext& 
             continue;
         }
 
-        OP_LOGD(kPassName, "Start to do transpose fusion for input %d.", inputIndex);
+        OPS_LOG_D(kPassName, "Start to do transpose fusion for input %d.", inputIndex);
         bool needRemoveTranspose = false;
         if (!DoTransposeFusion(graph, *transposeNode, inputIndex, attrPrefix, needRemoveTranspose)) {
             return GRAPH_FAILED;
@@ -329,7 +330,7 @@ Status ProcessNode(const GraphPtr& graph, GNode& matmulNode, CustomPassContext& 
     }
 
     if (!isFusionTranspose) {
-        OP_LOGD(kPassName, "No need to do transpose fusion.");
+        OPS_LOG_W(kPassName, "No need to do transpose fusion.");
         return GRAPH_NOT_CHANGED;
     }
 
@@ -337,11 +338,11 @@ Status ProcessNode(const GraphPtr& graph, GNode& matmulNode, CustomPassContext& 
 
     for (auto& node : nodesToRemove) {
         if (!RemoveNodeFully(graph, node)) {
-            OP_LOGW(kPassName, "Failed to remove transpose node.");
+            OPS_LOG_W(kPassName, "Failed to remove transpose node.");
         }
     }
 
-    OP_LOGI(kPassName, "Succeeded in executing fusion pass.");
+    OPS_LOG_I(kPassName, "Succeeded in executing fusion pass.");
     return SUCCESS;
 }
 
@@ -349,9 +350,9 @@ Status ProcessNode(const GraphPtr& graph, GNode& matmulNode, CustomPassContext& 
 
 Status BatchMatMulTransposeFusionPass::Run(GraphPtr& graph, CustomPassContext& passContext)
 {
-    OP_LOGD(kPassName, "Enter BatchMatMulTransposeFusionPass.");
+    OPS_LOG_D(kPassName, "Enter BatchMatMulTransposeFusionPass.");
     if (graph == nullptr || !graph->IsValid()) {
-        OP_LOGW(kPassName, "Graph is null or invalid, skip fusion pass.");
+        OPS_LOG_W(kPassName, "Graph is null or invalid, skip fusion pass.");
         return GRAPH_NOT_CHANGED;
     }
 
@@ -362,11 +363,11 @@ Status BatchMatMulTransposeFusionPass::Run(GraphPtr& graph, CustomPassContext& p
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
     if (PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS) {
-        OP_LOGD(kPassName, "Can't get platformInfo.");
+        OPS_LOG_W(kPassName, "Can't get platformInfo.");
         return GRAPH_NOT_CHANGED;
     }
     if (!IsSupportL12BtBf16(platformInfo)) {
-        OP_LOGD(kPassName, "Not supported on this platform.");
+        OPS_LOG_W(kPassName, "Not supported on this platform.");
         return GRAPH_NOT_CHANGED;
     }
 
@@ -391,7 +392,7 @@ Status BatchMatMulTransposeFusionPass::Run(GraphPtr& graph, CustomPassContext& p
         }
     }
 
-    OP_LOGD(kPassName, "Leave BatchMatMulTransposeFusionPass.");
+    OPS_LOG_D(kPassName, "Leave BatchMatMulTransposeFusionPass.");
     return changed ? SUCCESS : GRAPH_NOT_CHANGED;
 }
 
