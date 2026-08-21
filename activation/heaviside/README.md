@@ -74,11 +74,8 @@
 
 ## 约束说明
 
-- input、values、out 的数据类型必须一致。
-- values 为标量（单元素）或与 input 的 shape 相同，kernel 内部不广播，按相同线性偏移读取 values。
-- 支持空 Tensor（0 元素），此时不执行计算。
-- NaN 输入输出 0（NaN 不等于自身，被替换为 -1 后按 input < 0 处理）。
-- +Inf 输入输出 1，-Inf 输入输出 0。
+- input、values、out的数据类型必须一致。
+- values为标量（单元素）或与input的shape相同，kernel内部不广播，按相同线性偏移读取values。
 
 ## 调用说明
 
