@@ -26,6 +26,17 @@ using namespace AscendC;
 constexpr uint32_t VECTOR_ELEMENTS_FP32 = 64;
 constexpr uint32_t UB_BLOCK_BYTES = 32;
 constexpr uint32_t FINAL_REDUCTION_ELEMENTS = 2 * VECTOR_ELEMENTS_FP32;
+constexpr uint32_t FP32_EXPONENT_MASK = 0x7F800000U;
+constexpr uint32_t FP32_MANTISSA_MASK = 0x007FFFFFU;
+
+// AICore scalar comparisons built with -O3 do not reliably preserve IEEE NaN
+// ordering. Inspect the FP32 representation so max(1, NaN) follows the
+// documented/A2 reference behavior and selects 1.
+__aicore__ inline bool IsNanFp32(float value)
+{
+    const uint32_t bits = __builtin_bit_cast(uint32_t, value);
+    return ((bits & FP32_EXPONENT_MASK) == FP32_EXPONENT_MASK) && ((bits & FP32_MANTISSA_MASK) != 0U);
+}
 
 constexpr AscendC::Reg::CastTrait CAST_B16_TO_FP32 = {AscendC::Reg::RegLayout::ZERO,
                                                        AscendC::Reg::SatMode::UNKNOWN,
@@ -350,18 +361,12 @@ public:
         if (tiling_->hasGlobalShape != 0U) {
             LoadGlobalShape(globalShape, globalN, globalM);
         }
+        const float scale = square / (globalN * globalM) / clip;
         float maxValue = 1.0f;
-        // Match the A2 reference for the zero-threshold boundary without
-        // relying on target-specific NaN comparison behavior.
-        if (clip == 0.0f) {
-            inverseClip_ = square == 0.0f ? 1.0f : 0.0f;
-        } else {
-            const float scale = square / (globalN * globalM) / clip;
-            if (scale > 1.0f) {
-                maxValue = scale;
-            }
-            inverseClip_ = 1.0f / maxValue;
+        if (!IsNanFp32(scale) && scale > 1.0f) {
+            maxValue = scale;
         }
+        inverseClip_ = 1.0f / maxValue;
         oneMinusBeta1_ = 1.0f - beta1_;
 
         if (tiling_->splitMode == APPLY_CAME_PART3_SPLIT_ROW) {

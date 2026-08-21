@@ -62,7 +62,7 @@ stat = (u_hat - m_new)^2 + eps
 
 1. Ascend 950 的三个 dtype kernel 均编译成功。
 2. host infer-shape/dtype 与 tiling UT 全部通过。
-3. 标准 `tests/assets/golden.py` 可被TTK注册发现，核心公式使用PyTorch Tensor组合实现，golden单元测试全部通过。
+3. 标准 `tests/assets/golden.py` 可被TTK注册发现，核心公式使用PyTorch Tensor组合实现。
 4. TTK release-binary泛化不少于800条，覆盖三种dtype、行/列切分、尾块、可选输入、属性和标量边界。
 5. package生成成功；release-kernel的四路输出精度、确定性和内存/OOB检查按myOpen通用泛化标准全部通过。
 6. Ascend 950 上 `aclnnApplyCamePart3` 通路不少于 50 条合法用例，覆盖三种

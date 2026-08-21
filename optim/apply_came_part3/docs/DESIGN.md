@@ -93,7 +93,7 @@ kernel 通过 `GetUserWorkspace` 跳过系统区。用户区前半段存每核�
 ## 7. 边界与验证口径
 
 - host 不读取输入 Tensor 数值；`clip_threshold=0`、非有限标量或非正 `global_shape` 均按 A2 的 FP32/IEEE 分支执行，不做额外拒绝。
-- ACLNN ABI 当前未随 CANN SDK 安装公开头文件，本仓通路 harness 按已安装
+- ACLNN ABI 当前未随 CANN SDK 安装公开头文件，验收环境按已安装
   `libopapi.so` 的 ABI 声明调用。真机验证确认 `sum_u_rc=[1]` 为合法契约；旧
   canndev GE shape UT 使用的标量 `[]` 会在 ACLNN `GetWorkspaceSize` 阶段被拒绝。
 - 跨核partial使用workspace和全核同步，以保证通用shape与确定性。
