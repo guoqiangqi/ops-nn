@@ -474,14 +474,11 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
             InitBiasTque(self, curOffset);
         }
         InitScaleTque(self, curOffset);
-    }
-
-    if (bothDoubleBuf) {
-        self->ctx.b1Pong_ = self->ctx.l1TBuf_
-                                .template Get<typename Intf::SrcBT>()[DivDtypeByte<typename Intf::SrcBT>(pongBase)];
-        uint32_t aPongOffset = pongBase + bAligned;
         self->ctx.a1Pong_ = self->ctx.l1TBuf_
-                                .template Get<typename Intf::SrcAT>()[DivDtypeByte<typename Intf::SrcAT>(aPongOffset)];
+                                .template Get<typename Intf::SrcAT>()[DivDtypeByte<typename Intf::SrcAT>(pongBase)];
+        uint32_t bPongOffset = pongBase + aAligned;
+        self->ctx.b1Pong_ = self->ctx.l1TBuf_
+                                .template Get<typename Intf::SrcBT>()[DivDtypeByte<typename Intf::SrcBT>(bPongOffset)];
     } else {
         if (a1DoubleBuf) {
             self->ctx
