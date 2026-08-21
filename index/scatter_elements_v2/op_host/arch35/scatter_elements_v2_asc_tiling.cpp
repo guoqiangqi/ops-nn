@@ -432,6 +432,31 @@ int64_t ScatterElementsV2AscTiling::CalBestBaseSize(int64_t baseXoStart, int64_t
     return baseXoStart;
 }
 
+// WithSorted 排序模板准入判定。在 dtype 白名单（原有）基础上叠加两项收紧条件：
+//   1) int 类型（int8/uint8/int16/int32/int64）：仅一维（rank_ == 1）准入；
+//   2) float 类型（fp32/fp16/bf16）：要求原确定性模板的 A 轴分核数不足总核数一半，
+//      即排序模板只在原模板明显吃不满核（分核数 < totalCoreNum_/2）时才接管。
+// 该判定的结果同时决定 useIndexNumSplit_（是否覆写共用切核字段）与 tilingKey 前缀提升，
+// 保证「切核语义」与「模板选择」同源，不准入时原确定性模板的 tiling 完全不受影响。
+bool ScatterElementsV2AscTiling::IsWithSortedAdmitted(int64_t aAxisCoreNum) const
+{
+    bool wsDtypeOk = SCAT_ELE_ADD_DETERM_DTYPE.find(dtype_) != SCAT_ELE_ADD_DETERM_DTYPE.end() ||
+                     (reduction_ == REDUCTION_NONE &&
+                      (dtype_ == ge::DT_INT8 || dtype_ == ge::DT_INT16 || dtype_ == ge::DT_INT32 ||
+                       dtype_ == ge::DT_UINT8 || dtype_ == ge::DT_INT64));
+    if (!wsDtypeOk) {
+        return false;
+    }
+    bool isIntDtype = dtype_ == ge::DT_INT8 || dtype_ == ge::DT_UINT8 || dtype_ == ge::DT_INT16 ||
+                      dtype_ == ge::DT_INT32 || dtype_ == ge::DT_INT64;
+    if (isIntDtype) {
+        return rank_ == 1; // 条件1：int 仅一维准入
+    }
+    bool isFloatDtype = dtype_ == ge::DT_FLOAT || dtype_ == ge::DT_FLOAT16 || dtype_ == ge::DT_BF16;
+    // 条件2：float 需原确定性模板分核数 < 总核数一半（乘 2 比较避免整除截断）
+    return isFloatDtype && aAxisCoreNum * 2 < totalCoreNum_;
+}
+
 ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
 {
     int64_t usedCoreNumAlignTotal = Ops::Base::CeilDiv(allAxis_, MAX_THREAD_NUM);
@@ -495,11 +520,16 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
         int64_t sortDim = baseS_ * baseA_;
         sortSharedBufSize_ = GetMaxSortTmpBuf(sortDim);
 
-        // === WithSorted：方案A判定 + SortLib 预算 + workspace 布局 ===
-        // aAxisCoreNum = indicesUsedCoreNum_（现有 A 轴切核核数，line 447 公式）
+        // === WithSorted：准入判定 + 方案A判定 + SortLib 预算 + workspace 布局 ===
+        // aAxisCoreNum = indicesUsedCoreNum_（原确定性模板 A 轴切核核数，上方公式刚算出）
+        // 【准入必须在此判定，不能滞后到 GetTilingKey】：下方 useIndexNumSplit_ 分支会把
+        // indicesNormBlockData_/indicesUsedCoreNum_/indicesTailBlockData_ 覆写成 index-count
+        // 切核语义，而这三个字段为 WithSorted 与原确定性模板共用。若准入在 GetTilingKey 里
+        // 单独判，会出现「字段已被覆写、key 却回落 1xxxxxx」的错配，原确定性模板按错误块
+        // 大小寻址（ProcessPatternASA 的 blockOffset）直接越界。
         // 实验放寛：add 与 none 均启用（none 走排序模板的「最后写者赢」确定性验证）
-        if (reduction_ == REDUCTION_ADD || reduction_ == REDUCTION_NONE) {
-            int64_t aAxisCoreNum = indicesUsedCoreNum_;
+        int64_t aAxisCoreNum = indicesUsedCoreNum_;
+        if ((reduction_ == REDUCTION_ADD || reduction_ == REDUCTION_NONE) && IsWithSortedAdmitted(aAxisCoreNum)) {
             int64_t normBlockDataNew =
                 std::max(Ops::Base::CeilDiv(indicesTotalNum_, totalCoreNum_), static_cast<int64_t>(UB_MIN_FACTOR));
             int64_t idxNumCoreNum = Ops::Base::CeilDiv(indicesTotalNum_, normBlockDataNew);
@@ -592,14 +622,11 @@ uint64_t ScatterElementsV2AscTiling::GetTilingKey() const
     }
 
     tilingKey += factorStart * factor * factor * wanDigit;
-    // WithSorted 前缀提升：确定性 + (add||none) + 方案A启用 + dtype 白名单
-    // 1xxxxxx → 2xxxxxx，触发 KernelScatterElementsWithSorted 模板路径
-    bool wsDtypeOk = SCAT_ELE_ADD_DETERM_DTYPE.find(dtype_) != SCAT_ELE_ADD_DETERM_DTYPE.end() ||
-                     (reduction_ == REDUCTION_NONE &&
-                      (dtype_ == ge::DT_INT8 || dtype_ == ge::DT_INT16 || dtype_ == ge::DT_INT32 ||
-                       dtype_ == ge::DT_UINT8 || dtype_ == ge::DT_INT64));
-    if (isDeterministic_ && (reduction_ == REDUCTION_ADD || reduction_ == REDUCTION_NONE) &&
-        useIndexNumSplit_ && wsDtypeOk) {
+    // WithSorted 前缀提升：1xxxxxx → 2xxxxxx，触发 KernelScatterElementsWithSorted 模板路径。
+    // useIndexNumSplit_ 仅在 DoOpTiling 的 isDeterministic_ && (add||none) && IsWithSortedAdmitted()
+    // 分支内置真，已蕴含全部准入条件；此处直接复用而不重复判定，确保「共用切核字段是否被
+    // 覆写为 index-count 语义」与「key 前缀」严格一致——否则原确定性模板会按错误块大小越界。
+    if (useIndexNumSplit_) {
         tilingKey += 1000000;
     }
     return tilingKey;

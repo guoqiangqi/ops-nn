@@ -103,6 +103,8 @@ protected:
     void CombineIndicesAxis();
     uint32_t GetMaxSortTmpBuf(int64_t sortDim);
     int64_t CalBestBaseSize(int64_t baseXoStart, int64_t baseXoEnd);
+    // WithSorted 排序模板准入：dtype 白名单 + int 仅一维 / float 需原模板分核数不足半核
+    bool IsWithSortedAdmitted(int64_t aAxisCoreNum) const;
 
 private:
     int16_t dim_ = 0;
