@@ -60,6 +60,16 @@ inline bool IndexNonContinuousTiling::ParamTypeIsInvalid(ge::DataType& x)
 
 bool IndexNonContinuousTiling::IsCapable()
 {
+    // ===== 新增：广播场景不走非连续策略 =====
+    if (tensorNum_ > 1) {
+        auto firstShape = context_->GetDynamicInputShape(paramIndicesIdx_, 0)->GetStorageShape();
+        for (int64_t i = 1; i < tensorNum_; ++i) {
+            if (context_->GetDynamicInputShape(paramIndicesIdx_, i)->GetStorageShape() != firstShape) {
+                return false;
+            }
+        }
+    }
+
     if (indexShape_.GetDimNum() > MAX_SUPPORT_DIM_NUM || xShape_.GetDimNum() > MAX_SUPPORT_DIM_NUM) {
         return false;
     } else {
