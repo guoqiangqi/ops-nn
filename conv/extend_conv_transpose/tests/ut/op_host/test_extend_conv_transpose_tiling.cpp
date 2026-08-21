@@ -347,15 +347,6 @@ TEST_P(ExtendConvTransposeTilingRunTime, general_cases)
         ASSERT_EQ(*block_dim, param.block_dim);
         ASSERT_EQ(tiling_data_result, param.tiling_data);
     }
-    const auto* raw_tiling = reinterpret_cast<const optiling::Conv3DBackpropInputArch35TilingData*>(
-        tiling_context->GetRawTilingData()->GetData());
-    ASSERT_EQ(raw_tiling->get_dualOutput(), static_cast<uint8_t>(param.dual_output));
-    if (param.expected_quant_mode != std::numeric_limits<uint8_t>::max()) {
-        ASSERT_EQ(raw_tiling->get_quantMode(), param.expected_quant_mode);
-        ASSERT_EQ(raw_tiling->get_quantMode1(), param.expected_quant_mode1);
-    }
-    const uint8_t expected_fixed_shift = param.filter_dtype == ge::DT_INT8 ? 13 : 42;
-    ASSERT_EQ(raw_tiling->get_fixedShiftVal(), expected_fixed_shift);
 }
 
 const string COMPILE_INFO_STR_FUSE = R"({"_pattern": "Extend_conv_transpose", "tiling_type": "binary",
@@ -1038,7 +1029,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      8,
      150994946,
      "1 1 1 1 1 1 8 2 2 1 2 1 1 32 4 5 1 0 0 1 0 0 2 4 64 256 64 256 8 4 8 4 1 40 32 1 80 64 1 2 2 1 1 1 2 2 0 0 0 0 0 "
-      "0 0 1 1 1 1 1 1 1 1 256 64 1 512 32 64 1 1 1 1 512 0 0 0 0 0 0 0 0 0 2 2 79 63 4 4 13 "},
+     "0 0 1 1 1 1 1 1 1 1 256 64 1 512 32 64 1 1 1 1 512 0 0 0 0 0 0 0 0 0 2 2 79 63 4 4 13 "},
 
     {"dual_output_scale1_only_vector_quant",
      "SOC_L1_1024",

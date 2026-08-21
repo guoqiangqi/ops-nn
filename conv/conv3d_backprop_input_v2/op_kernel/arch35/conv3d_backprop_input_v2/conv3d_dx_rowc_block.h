@@ -39,8 +39,7 @@ public:
     __aicore__ inline Conv3dDxOswBlock(){};
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
                                 const Conv3DBackpropInputArch35TilingData& tilingData, GM_ADDR bias = nullptr,
-                                GM_ADDR scale0 = nullptr, GM_ADDR y1 = nullptr,
-                                GM_ADDR scale1 = nullptr)
+                                GM_ADDR scale0 = nullptr, GM_ADDR y1 = nullptr, GM_ADDR scale1 = nullptr)
     {
         InitTilingData(tilingData);
 
@@ -343,8 +342,8 @@ protected:
         this->freeBiasFlag_ = this->fullLoadBiasFlag_ && firstloadbias;
 #ifdef DTYPE_Y1
         if (this->hasSecondOutput_) {
-            this->dedx_.IterateAll(this->yGm_[this->offsetC_], this->y1Gm_[this->offsetC_], 0,
-                                   this->fullLoadBiasFlag_, this->freeBiasFlag_);
+            this->dedx_.IterateAll(this->yGm_[this->offsetC_], this->y1Gm_[this->offsetC_], 0, this->fullLoadBiasFlag_,
+                                   this->freeBiasFlag_);
         } else {
 #endif
             this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0, this->fullLoadBiasFlag_, this->freeBiasFlag_);
