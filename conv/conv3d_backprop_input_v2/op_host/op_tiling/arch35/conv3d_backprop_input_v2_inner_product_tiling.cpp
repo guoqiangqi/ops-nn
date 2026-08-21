@@ -220,7 +220,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
 
     auto biasShape = context_->GetOptionalInputShape(BAIS_INDEX);
     auto scale0Shape = context_->GetOptionalInputShape(SCALE0_INDEX);
-    const auto scale1Shape = opType_ == optiling::OpTypeV2::kExtendConvTranspose ?
+    const auto scale1Shape = opType_ == IsSocVersionFuse(context_) ?
                                  context_->GetOptionalInputShape(SCALE1_INDEX) :
                                  nullptr;
     hasBiasFlag_ = biasShape != nullptr && biasShape->GetStorageShape().GetShapeSize() != 0;
@@ -228,13 +228,13 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
     hasScale1Flag_ = scale1Shape != nullptr && scale1Shape->GetStorageShape().GetShapeSize() != 0;
     if (hasScale0Flag_) {
         runInfo_.quantMode0 = scale0Shape->GetStorageShape().GetDim(0) == 1 ?
-                          static_cast<uint8_t>(QuantMode::SCALAR_QUANT) :
-                          static_cast<uint8_t>(QuantMode::VECTOR_QUANT);
+                                  static_cast<uint8_t>(QuantMode::SCALAR_QUANT) :
+                                  static_cast<uint8_t>(QuantMode::VECTOR_QUANT);
     }
     if (hasScale1Flag_) {
         runInfo_.quantMode1 = scale1Shape->GetStorageShape().GetDim(0) == 1 ?
-                          static_cast<uint8_t>(QuantMode::SCALAR_QUANT) :
-                          static_cast<uint8_t>(QuantMode::VECTOR_QUANT);
+                                  static_cast<uint8_t>(QuantMode::SCALAR_QUANT) :
+                                  static_cast<uint8_t>(QuantMode::VECTOR_QUANT);
     }
 
     const auto offset = context_->GetAttrs()->GetAttrPointer<int64_t>(OFFSET_X_INDEX);
@@ -264,8 +264,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
         return ge::GRAPH_FAILED);
     SetRunInfoTiling(tilingData_);
     if (opType_ == optiling::OpTypeV2::kExtendConvTranspose) {
-        const auto dualOutput =
-            context_->GetAttrs()->GetAttrPointer<bool>(DUAL_OUTPUT_EXTEND_CONV_TRANSPOSE_INDEX);
+        const auto dualOutput = context_->GetAttrs()->GetAttrPointer<bool>(DUAL_OUTPUT_EXTEND_CONV_TRANSPOSE_INDEX);
         hasDualOutput_ = dualOutput != nullptr && *dualOutput;
         tilingData_.set_dualOutput(hasDualOutput_);
     }

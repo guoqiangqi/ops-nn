@@ -33,8 +33,8 @@ right now.
  * The height (H), width (W) dimension must be in [1, 511].
  * @li bias: Optional. An optional 1D tensor of type float16, float32 or int32.
  * The data is stored in the order of: [out_channels].
- * @li scale0: An optional 1D tensor. Quantization/dequantization parameter corresponding to y0.
- * @li scale1: An optional 1D tensor. Quantization/dequantization parameter corresponding to y1. \n
+ * @li scale: An optional 1D tensor. Quantization/dequantization/weighting parameter corresponding to
+* the first output, which is of the channelwise type. \n
 
 *@par Attributes:
  * @li strides: Required. A tuple/list of 5 integers. Specifies the stride of the sliding window
@@ -76,23 +76,18 @@ right now.
  * @li offset_x: Optional. Defaults to 0. Reserved.
  * @li fusion_mode: Optional. Only support 0 or 1, Indicates whether relu is enabled for the output. Defaults to 0.
 * If 0, relu is disable for the output.
- * @li y_quant_mode: Optional. Defaults to 0. Reserved. \n
- * @li dual_output: Optional. Indicates whether dual outputs are used. Defaults to false.
- * When dual_output is false, only y0 is connected to the graph. When dual_output is true, both y0 and y1 are used.
+* @li y_quant_mode: Optional. Defaults to 0. Reserved. \n
 
 *@par Outputs:
- * @li y0: A tensor of type int8 or float16.
- * @li y1: A tensor of type int8 or float16. It has the same shape and format as y0.
+ * y: It has the same type and format as "x".
 */
 REG_OP(ExtendConvTranspose)
     .INPUT(input_size, TensorType({DT_INT32, DT_INT64}))
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT8}))
     .INPUT(filter, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT8}))
     .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_FLOAT32, DT_INT32}))
-    .OPTIONAL_INPUT(scale0, TensorType({DT_UINT64}))
-    .OPTIONAL_INPUT(scale1, TensorType({DT_UINT64}))
-    .OUTPUT(y0, TensorType({DT_FLOAT16, DT_INT8}))
-    .OPTIONAL_OUTPUT(y1, TensorType({DT_FLOAT16, DT_INT8}))
+    .OPTIONAL_INPUT(scale, TensorType({DT_UINT64}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT8}))
     .REQUIRED_ATTR(strides, ListInt)
     .REQUIRED_ATTR(pads, ListInt)
     .ATTR(dilations, ListInt, {1, 1, 1, 1, 1})
@@ -102,7 +97,6 @@ REG_OP(ExtendConvTranspose)
     .ATTR(offset_x, Int, 0)
     .ATTR(fusion_mode, Int, 0)
     .ATTR(y_quant_mode, Int, 0)
-    .ATTR(dual_output, Bool, false)
     .OP_END_FACTORY_REG(ExtendConvTranspose)
 } // namespace ge
 

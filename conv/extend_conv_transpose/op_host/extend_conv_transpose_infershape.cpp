@@ -343,8 +343,7 @@ static bool SetOutputShape(gert::InferShapeContext* context, const Conv3DInputSh
 static ge::graphStatus CopyOutputShapeToY1(gert::InferShapeContext* context)
 {
     const auto y0Shape = context->GetOutputShape(0);
-    OP_CHECK_IF(y0Shape == nullptr,
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y0 shape is null"),
+    OP_CHECK_IF(y0Shape == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y0 shape is null"),
                 return ge::GRAPH_FAILED);
 
     // y1 is optional for legacy single-output graphs. When it exists, keep its
@@ -414,6 +413,7 @@ IMPL_OP_INFERSHAPE(ExtendConvTranspose)
     .InferShape(Ops::NN::Conv::InferShapeForExtendConvTranspose)
     .InputsDataDependency({0})
     .PrivateAttr(FIXED_SHIFT_VALUE, static_cast<int64_t>(0));
+    .PrivateAttr("dual_output", false);
 
 } // namespace NN
 } // namespace Ops
