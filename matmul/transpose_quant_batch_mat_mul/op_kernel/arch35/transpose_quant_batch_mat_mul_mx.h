@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -21,7 +21,8 @@
 template <class A_TYPE, class B_TYPE, class SCALE_TYPE, class C_TYPE, class BIAS_TYPE, class aLayout, class bLayout,
           class cLayout, uint64_t FULL_LOAD_MODE = 0, uint64_t PERM_X1 = 0, uint64_t NON_CONTIGUOUS_TYPE = 0>
 __aicore__ inline void TqbmmMxTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR scale, GM_ADDR bias,
-                                              GM_ADDR perTokenScale, GM_ADDR cGM, const void* tilingData)
+                                              GM_ADDR perTokenScale, GM_ADDR cGM,
+                                              const BatchMatMulV3TilingData& tilingData)
 {
     using AType = A_TYPE;
     using BType = B_TYPE;
@@ -45,20 +46,20 @@ __aicore__ inline void TqbmmMxTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR 
 
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
-    const DequantBmm::QuantBatchMatmulV3BasicAPITilingData&
-        quantBmmTilingData = *static_cast<const DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingData);
-    const DequantBmm::QuantBatchMatmulV3BasicAPIDataParams& dataParams = quantBmmTilingData.params;
-    const DequantBmm::BasicAPICubeTiling& matmulTiling = quantBmmTilingData.matmulTiling;
-    const DequantBmm::SlidingWindowParams& slidingWindowParams = quantBmmTilingData.adaptiveSlidingWin;
-    MatmulKernel{}(
-        Params{{matmulTiling.m, matmulTiling.n, matmulTiling.k, dataParams.batchC},
-               {aGM, bGM, cGM, bias, perTokenScale, scale}, // gm addr
-               {matmulTiling.kBL1, matmulTiling.scaleKL1, matmulTiling.nBufferNum},
-               {matmulTiling.baseM, matmulTiling.baseN, slidingWindowParams.mTailTile, slidingWindowParams.nTailTile,
-                slidingWindowParams.mBaseTailSplitCnt, slidingWindowParams.nBaseTailSplitCnt,
-                slidingWindowParams.mTailMain, slidingWindowParams.nTailMain},
-               {dataParams.batchA1, dataParams.batchA2, dataParams.batchA3, dataParams.batchA4, dataParams.batchB1,
-                dataParams.batchB2, dataParams.batchB3, dataParams.batchB4, dataParams.batchC1, dataParams.batchC2,
-                dataParams.batchC3, dataParams.batchC4, dataParams.biasThreeDim, matmulTiling.baseM, matmulTiling.baseN,
-                matmulTiling.baseK, matmulTiling.isBias, matmulTiling.dbL0C, matmulTiling.weightMustHitL2}});
+    const auto& tCubeTiling = tilingData.matMulTilingData.tCubeTiling;
+    Params params = {{tCubeTiling.M, tCubeTiling.N, tCubeTiling.Ka, tilingData.cBatchDimAll},
+                     {aGM, bGM, cGM, bias, perTokenScale, scale},
+                     {tilingData.kL1, tilingData.kL1, tilingData.l1BufferNum},
+                     {static_cast<int64_t>(tCubeTiling.baseM), static_cast<int64_t>(tCubeTiling.baseN),
+                      tilingData.matMulTilingData.mTailCnt, tilingData.matMulTilingData.nTailCnt,
+                      tilingData.matMulTilingData.mBaseTailSplitCnt, tilingData.matMulTilingData.nBaseTailSplitCnt,
+                      tilingData.matMulTilingData.mTailMain, tilingData.matMulTilingData.nTailMain},
+                     {tilingData.aBatchDim0, tilingData.aBatchDim1, tilingData.aBatchDim2, tilingData.aBatchDim3,
+                      tilingData.bBatchDim0, tilingData.bBatchDim1, tilingData.bBatchDim2, tilingData.bBatchDim3,
+                      tilingData.cBatchDim0, tilingData.cBatchDim1, tilingData.cBatchDim2, tilingData.cBatchDim3, 0,
+                      static_cast<uint32_t>(tCubeTiling.baseM), static_cast<uint32_t>(tCubeTiling.baseN),
+                      static_cast<uint32_t>(tCubeTiling.baseK), static_cast<uint32_t>(tCubeTiling.isBias),
+                      static_cast<uint32_t>(tCubeTiling.dbL0C), 1}};
+    MatmulKernel mm;
+    mm(params);
 }

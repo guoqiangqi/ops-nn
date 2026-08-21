@@ -20,7 +20,6 @@
 #include "matmul_v3_compile_info_advanced.h"
 #include "matmul_v3_tiling_helper.h"
 #include "matmul_v3_tiling_data.h"
-#include "matmul/quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 #include "error_util.h"
 #include "matmul/common/op_host/log_format_util.h"
 
@@ -410,13 +409,6 @@ protected:
         tilingData.batchDimAll = batchInfo_->batchC;
         tilingData.batchX3 = args_.batchX3;
         return GetTilingDataProcess(tilingData.matMulTilingData);
-    };
-
-    virtual ge::graphStatus GetTilingDataProcess(DequantBmm::QuantBatchMatmulV3BasicAPITilingData& tilingData) const
-    {
-        (void)tilingData;
-        OP_LOGE(context_->GetNodeName(), "GetTilingDataProcess(QuantBatchMatmulV3BasicAPITilingData) not implemented");
-        return ge::GRAPH_FAILED;
     };
 
     // MM基础API模板GetTilingDataProcess
