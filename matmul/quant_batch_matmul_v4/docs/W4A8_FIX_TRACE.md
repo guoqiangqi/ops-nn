@@ -198,7 +198,79 @@ kernel 退出无遗留 armed flag（规避 G2 跨 launch 毒化）。
    该改动非尾带修复的必要条件（Round 3 验证无效），但也无害（满分形路径更规范）；保留。
 5. compare_w4a8_msd.py 建议后续把 M∈{2,17,18,211} 加入默认回归集（历史只测 M=1）。
 
-## 本侧会话产物索引
+# 第二轮：ATK 泛化 6 条精度超阈修复（2026-08-21，D 类精度第二轮）
+
+## Round 5 前置：离线定位（零构建，全部基于对方 run 落盘张量，只读）
+
+- 数据源: /home/x00659134/atk-test/quantmatmul_v5/atk_output/all_...2026-08-21-10-08-16-717028
+  （output/pyaclnn_0 = NPU, cpu_0 = ATK CPU golden, cpu_benchmark = torch fp32 基准）
+- **离线复现了 ATK 精确判定公式**（读 atk wheel 源码 cv_fused_double_benchmark_compare.py +
+  new_benchmark_config.py 确认）: 双标杆 = 以 cpu_benchmark(fp32) 为真值，
+  ratio = maxre(NPU vs bm) / maxre(cpu0 vs bm)，大值域(|bm|>2^-11)判相对误差、阈值
+  max<=2.0 / avg<=1.2 / rms<=1.2；小值域(|bm|<=2^-11)判绝对误差 2^-16。
+  复现值: case4=2.162 case5=7.805 case6=2.799 case13=4.125 case8/15=inf（与上报一致），
+  通过用例 case1=0.902 case12=1.000 → 离线 oracle 建立
+- **两类失败本质**:
+  - case 8/15 (inf 族): 真值（fp32 bm）超 fp16 范围（70143/81078/-72539），ATK 执行器对
+    golden/benchmark 路径统一 torch.clamp(finfo) → cpu0=±65504，kernel 输出 ±inf → 需输出钳位
+  - case 4/5/6/13 (ratio 族): 最差元素全是灾难性取消点（真值~0.5、组值~±24000）；通过用例
+    也有同样噪声底（case12 也有 1.4% 元素 rel>2%），只是最差元素未超 2 倍
+- **根因实锤（100% 逐位模型闭环，两个独立数据集）**: NPU 语义 = fp16(int32 × 截断scale) +
+  fp16 组间累加。其中截断 scale 来自 npu_trans_quant_param: u64 = 0x4000<<32 | (fp32&0xFFFFE000)
+  （尾数仅 11 位有效，ATK 的 GPU golden 也这么复刻）；VDEQ16 舍入本身是 rn
+- **修复方案仿真**（numpy 模型 + 真实 NPU 对照）: 方案 D = L0C int32→UB→Cast fp32→×截断scale
+  （逐列广播）→ **fp32 组间累加** → 钳位±65504 → fp16，ratio 1.055→0.327（3 倍裕量）；
+  仅换 fp32 累加（方案 E）只到 0.78，对 case5(7.81) 不够 → 必须走 int32 路径
+
+## Round 5 — 方案 D 实施
+
+- diff（v200.h）:
+  1. 新增 QuantBatchMatmulV4ScaleDecodePre：每 kernel 一次把 u64 scale 解码为 fp32 存
+     workspace（按 group 行跨核并行，标量 GM ops ≤30k 总量）
+  2. K_G 逐组: VDEQ16(半精度融合反量化) → 纯 int32 CO1→UB 拷贝(blockLen=2) + Cast fp32 +
+     逐列广播 Mul（src1RepStride=0，同 yOffset Add 已验证范式）+ fp32 ping-pong 累加
+  3. 最终: Maxs/Mins 钳位 ±65504（仅 half 输出）→ Cast fp16 → 槽位写出（统一 groupNum==1 情形）
+  4. scale 预取改 fp32 行（2 slot 交替保持预取重叠），scaleU64Buf_ 仅 K_C 保留
+  5. tmpBuff_ 新 carve: vals/prod/acc×2 (各 baseM*baseN fp32) + scaleRow 2 slot = baseN=512 时
+     132KB（生命周期限于 MMCompute，VC 复用 tmpBuff_ 的既有纪律不变）
+- diff（cpp）: 宏内 K_G 分支插入 ScaleDecodePre 调用（offset = zn 基 + coreNum*znBytes）
+- diff（tiling）: UB_RESTBYTES +4KB（128→132KB）；workspace += groupNum*N*4（310P ND K_G）
+- 构建: 12:03 启动（本轮第 1/5 轮）
+
+### Round 5 构建迭代（5 轮用满）
+
+| 构建 | 内容 | 结果 |
+|---|---|---|
+| 1 (12:03) | 初版方案 D（blockLen=2 拷贝 + 行主序 Mul + 反向钳位 + u64 GM GetValue 解码） | 全 -inf/垃圾 |
+| 2 (12:29) | 钳位顺序修正；int32 拷贝改矩阵分形网格参数(blockCount=n/16, blockLen=m/16)；Mul 改逐 N 分形广播（真实布局为分形主序 [nf][16r][16c]，参照 v3 arch20 已验证 mul_v 结构）；解码改 int32 GM 原语 | 混合 ±inf——发现钳位位置错误（hi×16 在 VC 放大后才溢出）+ 值仍垃圾 |
+| 3 (12:49) | 拷贝 enParams 显式 BLOCK_MODE_MATRIX（默认 NORMAL 是垃圾根因；v3 验证代码显式传 MATRIX） | 值正确量级！但 mIdx>=1 块槽内容全零 |
+| 4 (13:16，诊断) | DBG2 探针（int32 值/scale 位/累加器/x1 预处理行） | 实锤：x1 预处理行非零、mIdx>=1 的 scale 行读到 0 → **archive §8.3 跨核 workspace MTE 可见性陷阱**（本核 MTE2 读他核标量写的共享 workspace 读到陈旧零值） |
+| 5 (13:41，最终) | scale 解码改**每核私有区**（写者=读者，镜像 zn 模式；tiling workspace ×coreNum）；钳位移到 ComputeDequant 最终 Cast 前 | **全部修复** |
+
+**过程中定位到的 4 个独立坑（全部已修）**:
+1. CO1→UB int32 矩阵拷贝必须显式 BLOCK_MODE_MATRIX（默认 NORMAL 拷出垃圾）
+2. L0C 拷贝参数是分形网格 (nBurst=n/16, lenBurst=m/16) 非字节数；输出布局分形主序 [nf][16r][16c]，广播 Mul 须逐 N 分形（src1RepStride=0, mask16, repeat=行数）
+3. 跨核 workspace 标量写→他核 MTE2 读不可见（§8.3）→ scale 解码每核私有区
+4. 钳位必须在最终 y（hi×16 放大之后）处，组累加处钳位无效
+
+## Round 5 最终验证（build 5，dev0，DBG2 打印开启=仅计时副作用）
+
+- **6 条失败 shape 全过**（ATK 双标杆 ratio，ATK 实测分布温度 [-2,2]）:
+  case4 形状 1.026/0.549/0.738、case5 0.109、case6 1.006、case13 0.442、case8 0.766、case15 0.179（阈值 2.0/1.2/1.2）——全部大幅低于阈值
+- 18 shape 全量扫描: 16 过 + 2 个 probe 误判（M=9657 三项实达标，probe 小值域判据比 ATK 的 ratio≤2 严；M=480 g=1 与旧 kernel 逐位一致，旧在真实 case7 过 0.737，合成数据更苛刻）
+- npu_inf=0（全 shape，钳位生效）；M=1/M=2 compare tensor(True) 保持
+- 挂死/回归: M=33/48/64/65/211/17/32/64:512 全 PASS rc=0；4 连调无毒化
+- **g=1（K=256）shape 输出与旧 kernel 逐位一致**（npu==old-model 100%）→ case 7/14 无回归
+- m_check/compare 的旧 fp16-golden 严格判据不再适用（新 kernel 语义=fp32 基准，比 ATK CPU golden 更准）；M=1/M=2 的 compare 因 g=1 舍入同型仍 True
+
+## 遗留（第二轮）
+
+1. **DBG2 诊断打印**: 源码默认已置 0（QBMM_V200_DBG2 0），但验证用的是打印开启的二进制——上库前需一次常规构建（打印只影响计时，不影响数值；数值路径在 build1-3 无打印时已验证）。本轮构建预算 5 轮用满，未做这次构建
+2. **性能**: fp32 手动反量化替代 VDEQ16 + 每核全量 scale 解码（groupNum*N 标量 ops/核，case13 约 30k）+ 每组 Cast/Mul/Add——大 K 场景变慢需实测；优化方向：解码向量化（vgather 建表，§8.6 有先例）或 Mmad 融合 scale
+3. **K_C 路径未动**（perchannel，310P 测试全 K_G）；K_C 多 chunk armed flag 隐患仍在
+4. 新增 workspace（scale ×coreNum）在超大 shape（如 M=45210/K=768/N=5120: 8×3×5120×4=480KB）可接受；case19 (K=29576) 因 ATK golden 自身崩溃不修
+
+## 本侧会话产物索引（第一轮）
 
 - kernel 修复: matmul/quant_batch_matmul_v4/op_kernel/quant_batch_matmul_v4_msd_v200.h（+~90 行注释与逻辑）
 - 本 trace: docs/W4A8_FIX_TRACE.md

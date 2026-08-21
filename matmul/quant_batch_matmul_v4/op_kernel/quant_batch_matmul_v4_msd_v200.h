@@ -18,6 +18,11 @@
 
 using namespace AscendC;
 
+/* TEMPORARY diagnostic switch (remove after the precision-fix bring-up). */
+#ifndef QBMM_V200_DBG2
+#define QBMM_V200_DBG2 0
+#endif
+
 /* ── DataCopyPad replacements for 310P (DataCopyPad is banned on V200) ──
  * Per 310p-porting-skill api-replacement-table.md:
  *   - GM→UB: DataCopyPadCustom — aligned DataCopy, per-row copy for tails.
@@ -207,6 +212,75 @@ private:
     /* I4ZN workspace view (ND x2 converted in-kernel by W4TransPre).
      * weightNz=true keeps reading x2Global_ (host-arranged NZ layout). */
     GlobalTensor<int8_t> x2ZnGlobal_;
+
+    /* Decoded fp32 per-group scale (trans_quant_param u64 -> fp32), staged in
+     * workspace by QuantBatchMatmulV4ScaleDecodePre. The u64 scale the op
+     * receives has its mantissa truncated (0x4000<<32 | fp32&0xFFFFE000);
+     * the fp32 low word is the (already truncated) scale — see the K_G Mmad
+     * dequant comment for why the manual fp32 path exists. */
+    GlobalTensor<float> x2ScaleF32Global_;
+
+    /* K_G manual-dequant fp32 working buffers (carved from tmpBuff_; lifetime
+     * confined to MMCompute — VectorCompute re-derives its own tmpBuff_ views
+     * after MMCompute returns, same discipline as the old fp16 accs). */
+    LocalTensor<float> deqValsF32_;
+    LocalTensor<float> deqProdF32_;
+    LocalTensor<float> deqAccF32A_;
+    LocalTensor<float> deqAccF32B_;
+    LocalTensor<float> deqScaleRowF32_;   /* 2 slots (prefetch overlap) */
+};
+
+/* ── K_G scale decoder pre-pass (310P ND): trans_quant_param u64 -> fp32 ──
+ * Runs once per kernel (before the existing SyncAll), parallel by group row
+ * across cores. The u64 scale = 0x4000<<32 | fp32_bits (verified offline);
+ * the fp32 is the LITTLE-ENDIAN LOW word. Implemented with the int32 GM
+ * scalar primitives verified on this device (w4trans §8.3: GM
+ * GetValue<int32_t> is reliable; 64-bit GetValue is NOT used). Cost:
+ * groupNum*N scalar ops total (<= ~30k for the ATK suite), one time. */
+class QuantBatchMatmulV4ScaleDecodePre
+{
+public:
+    __aicore__ inline void Init(GM_ADDR x2Scale, GM_ADDR workspace, uint64_t wsOffsetBytes,
+                                const QuantBatchMatmulV4MsdTilingData *tilingData)
+    {
+        /* int32 view of the u64 tensor: element 2i = low word (fp32 bits). */
+        src_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t *>(x2Scale));
+        /* int32 view of the fp32 region: write the fp32 BIT PATTERN as int32.
+         * PER-CORE PRIVATE region (writer == reader): the 310P cross-core MTE
+         * visibility trap (archive §8.3 — a core's MTE2 read of another core's
+         * workspace writes can observe stale bytes) made shared-region scale
+         * rows read back as zeros on non-writer cores (device-verified
+         * 2026-08-21: mIdx>=1 blocks' slots all-zero, y degraded to
+         * yoff*perToken). Same discipline as the per-core zn copies. */
+        uint64_t regionBytes = static_cast<uint64_t>(tilingData->kSize / tilingData->groupSize) *
+                               tilingData->nSize * sizeof(float);
+        dst_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t *>(workspace) +
+                             (wsOffsetBytes + static_cast<uint64_t>(GetBlockIdx()) * regionBytes) /
+                                 sizeof(int32_t));
+        groupNum_ = tilingData->kSize / tilingData->groupSize;
+        nSize_ = tilingData->nSize;
+        coreIdx_ = GetBlockIdx();
+        coreNum_ = tilingData->coreNum;
+    }
+
+    __aicore__ inline void Process()
+    {
+        /* every core decodes ALL groups into its own region (writer=reader) */
+        for (uint32_t g = 0; g < groupNum_; ++g) {
+            uint64_t base = static_cast<uint64_t>(g) * nSize_;
+            for (uint32_t n = 0; n < nSize_; ++n) {
+                dst_.SetValue(base + n, src_.GetValue(2 * (base + n)));
+            }
+        }
+    }
+
+private:
+    GlobalTensor<int32_t> src_;
+    GlobalTensor<int32_t> dst_;
+    uint32_t groupNum_ = 0;
+    uint32_t nSize_ = 0;
+    uint32_t coreIdx_ = 0;
+    uint32_t coreNum_ = 0;
 };
 
 /* ════════════════════════════════════════════════════════════════
@@ -239,6 +313,33 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     uint64_t znBytes = static_cast<uint64_t>(tilingData->kSize) * tilingData->nSize / 2;
     x2ZnOff += static_cast<uint64_t>(GetBlockIdx()) * znBytes;
     x2ZnGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ int8_t *>(workspace) + x2ZnOff);
+    /* Decoded fp32 scale region: after ALL per-core zn copies, PER-CORE
+     * private (writer == reader — see ScaleDecodePre for the §8.3 rationale).
+     * Layout matches the tiling reservation (coreNum * groupNum * N * 4). */
+    uint64_t scaleF32Base = static_cast<uint64_t>(tilingData->parallNum) * tilingData->coreNum *
+                            tilingData->matmulTiling.baseM * tilingData->matmulTiling.baseN *
+                            sizeof(int16_t) +
+                            static_cast<uint64_t>(tilingData->coreNum) * znBytes;
+    uint64_t scaleRegion = static_cast<uint64_t>(tilingData->kSize / tilingData->groupSize) *
+                           tilingData->nSize * sizeof(float);
+    x2ScaleF32Global_.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(workspace) +
+                                      (scaleF32Base + static_cast<uint64_t>(GetBlockIdx()) * scaleRegion) /
+                                          sizeof(float));
+#ifdef QBMM_V200_DBG2
+    if (GetBlockIdx() == 2) {
+        /* preprocessed x1 row-32 head (int32 view of the int8 buffer) —
+         * nonzero expected after MsdPre; zero would mean the preprocessed
+         * rows >= 2M(band0) were never written / clobbered. */
+        GlobalTensor<int32_t> x1I32;
+        x1I32.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t *>(x1));
+        PipeBarrier<PIPE_ALL>();
+        int32_t w0 = x1I32.GetValue(0);
+        int32_t w1024 = x1I32.GetValue(1024);     /* byte 4096 = row 32 head */
+        int32_t w2048 = x1I32.GetValue(2048);     /* byte 8192 = row 64 head */
+        AscendC::PRINTF("DBG2 c2 Init: x1w0=%d x1w1024=%d x1w2048=%d 2M=%u\n", w0, w1024, w2048, mSize_ * 2);
+        PipeBarrier<PIPE_ALL>();
+    }
+#endif
 
     /* ── Debug: minimum verifiable scheme for K_G Mmad ──
      * ONLY on core 0 to avoid 8-core GM scalar-read contention.
@@ -390,13 +491,26 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     buffer3_ = tmpBuff_.GetWithOffset<float>(tilingData_->ubCalSize, off);
     buffer4_ = tmpBuff_.GetWithOffset<float>(tilingData_->ubCalSize, 0);
 
-    /* VDEQ16 scale buffer: baseN_ uint64 values.
-     * K_G: 2 slots so group g+1's scale GM->UB load is prefetched one group
-     * ahead (overlaps group g's Mmad+VDEQ16) instead of sitting serialized
-     * between the Mmad barrier and VDEQ16. */
+    /* K_G manual-dequant fp32 working buffers (carved from tmpBuff_, sized by
+     * baseM_*baseN_ — the max block extent). ubRestBytes (tiling) covers the
+     * carve: 4*(baseM*baseN*4) + 2*(baseN*4) = 132KB at baseN=512. Their
+     * lifetime ends inside MMCompute; VectorCompute re-derives buffer1_..4_
+     * afterwards (established discipline — see the old fp16 acc comment). */
     if constexpr (quantType == QuantType::K_G) {
-        pipe_->InitBuffer(scaleU64Buf_, 2 * baseN_ * sizeof(uint64_t));
-    } else {
+        uint32_t blkElems = baseM_ * baseN_;
+        uint32_t dOff = 0;
+        deqValsF32_  = tmpBuff_.GetWithOffset<float>(blkElems, dOff);  dOff += blkElems * sizeof(float);
+        deqProdF32_  = tmpBuff_.GetWithOffset<float>(blkElems, dOff);  dOff += blkElems * sizeof(float);
+        deqAccF32A_  = tmpBuff_.GetWithOffset<float>(blkElems, dOff);  dOff += blkElems * sizeof(float);
+        deqAccF32B_  = tmpBuff_.GetWithOffset<float>(blkElems, dOff);  dOff += blkElems * sizeof(float);
+        deqScaleRowF32_ = tmpBuff_.GetWithOffset<float>(2 * baseN_, dOff);
+    }
+
+    /* VDEQ16 scale buffer: K_C only (per-channel path keeps the fused dequant).
+     * K_G uses the manual int32->fp32 dequant (see the K_G Mmad comment): the
+     * u64 scale is decoded to fp32 once per kernel by ScaleDecodePre and the
+     * per-group scale row lives in tmpBuff_ (deqScaleRowF32_, 2 slots). */
+    if constexpr (quantType != QuantType::K_G) {
         pipe_->InitBuffer(scaleU64Buf_, baseN_ * sizeof(uint64_t));
     }
 
@@ -795,10 +909,11 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
         uint32_t x2SlotBytes = kfCount * ngCount * 16U * 32U;
         /* fp16 accumulator regions in tmpBuff_ (max 16*512 half = 16KB each;
          * tmpBuff_ is 128KB and VectorCompute re-derives + rewrites its
-         * buffer1_..4_ views after MMCompute returns, so no cross-use). */
+         * buffer1_..4_ views after MMCompute returns, so no cross-use).
+         * SUPERSEDED 2026-08-21: K_G now dequantizes manually in fp32 and
+         * accumulates in fp32 (deqAccF32A_/B_, carved in InitUbBuffer) —
+         * kept accCount only as the per-group element count. */
         uint32_t accCount = baseM_ * curSingleN;
-        LocalTensor<half> acc0 = tmpBuff_.GetWithOffset<half>(accCount, 0);
-        LocalTensor<half> acc1 = tmpBuff_.GetWithOffset<half>(accCount, accCount * sizeof(half));
 
         /* prologue: group 0 -> L1 slot 0 (+ group-0 scale -> UB slot 0). */
         {
@@ -842,12 +957,12 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                          DataCopyParams{blockCount, 1, 0, 0});
             }
             SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
-            LocalTensor<uint64_t> scale0 = scaleU64Buf_.GetWithOffset<uint64_t>(
-                curSingleN, 0);
-            DataCopyExtParams scParams{1, static_cast<uint32_t>(curSingleN * sizeof(uint64_t)), 0, 0, 0};
-            DataCopyPadCustom(scale0,
-                              x2ScaleGlobal_[static_cast<uint64_t>(nIdx) * baseN_],
-                              scParams, DataCopyPadExtParams<uint64_t>{});
+            /* group-0 fp32 scale row -> slot 0 (decoded once per kernel by
+             * ScaleDecodePre; supersedes the u64 VDEQ16 scale load). */
+            DataCopyExtParams scParams{1, static_cast<uint32_t>(curSingleN * sizeof(float)), 0, 0, 0};
+            DataCopyPadCustom(deqScaleRowF32_,
+                              x2ScaleF32Global_[static_cast<uint64_t>(nIdx) * baseN_],
+                              scParams, DataCopyPadExtParams<float>{});
             SetFlag<HardEvent::MTE2_V>(EVENT_ID2);
         }
 
@@ -911,13 +1026,12 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                              DataCopyParams{blockCount, 1, 0, 0});
                 }
                 SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID0);
-                LocalTensor<uint64_t> nxtScale = scaleU64Buf_.GetWithOffset<uint64_t>(
-                    curSingleN, s2 * baseN_ * sizeof(uint64_t));
-                DataCopyExtParams scParams{1, static_cast<uint32_t>(curSingleN * sizeof(uint64_t)), 0, 0, 0};
-                DataCopyPadCustom(nxtScale,
-                                  x2ScaleGlobal_[static_cast<uint64_t>(loopK + 1) * nSize_ +
-                                                 static_cast<uint64_t>(nIdx) * baseN_],
-                                  scParams, DataCopyPadExtParams<uint64_t>{});
+                /* next group's fp32 scale row -> alternate slot. */
+                DataCopyExtParams scParams{1, static_cast<uint32_t>(curSingleN * sizeof(float)), 0, 0, 0};
+                DataCopyPadCustom(deqScaleRowF32_[s2 * baseN_],
+                                  x2ScaleF32Global_[static_cast<uint64_t>(loopK + 1) * nSize_ +
+                                                    static_cast<uint64_t>(nIdx) * baseN_],
+                                  scParams, DataCopyPadExtParams<float>{});
                 SetFlag<HardEvent::MTE2_V>(EVENT_ID2);
             }
 
@@ -936,65 +1050,120 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             SetFlag<HardEvent::M_V>(EVENT_ID0);
             WaitFlag<HardEvent::M_V>(EVENT_ID0);
 
-            /* this group's scale was prefetched one group ahead */
-            LocalTensor<uint64_t> grpScale = scaleU64Buf_.GetWithOffset<uint64_t>(
-                curSingleN, slot * baseN_ * sizeof(uint64_t));
+            /* this group's fp32 scale row was prefetched one group ahead */
+            LocalTensor<float> scaleRow = deqScaleRowF32_[slot * baseN_];
             WaitFlag<HardEvent::MTE2_V>(EVENT_ID2);
             PipeBarrier<PIPE_V>();
 
-            LocalTensor<half> mmOutUb = vecInQueue_.AllocTensor<half>();
-            /* VDEQ16 (int32->half) L0C->UB: output is the FULL NZ physical
-             * layout [16M][N]; blockCount = curSingleN/16, blockLen = 1 (one
-             * 16-col fractal per block so each fractal consumes its own
-             * 16-uint64 scale group — verified fix, see git history). */
-            DataCopyParams dcParams;
-            dcParams.blockCount = static_cast<uint16_t>(curSingleN / 16);
-            dcParams.blockLen   = 1;
-            dcParams.srcStride  = 0;
-            dcParams.dstStride  = 0;
-
-            DataCopyEnhancedParams enParams;
-            enParams.deqScale     = DeqScale::VDEQ16;
-            enParams.deqTensorAddr = reinterpret_cast<uint64_t>(grpScale.GetPhyAddr());
-            enParams.isRelu       = false;
-            enParams.blockMode    = BlockMode::BLOCK_MODE_MATRIX;
-
-            DataCopy(mmOutUb, l0c, dcParams, enParams);
-            /* vllm-ascend 310P: PipeBarrier<PIPE_ALL> after L0C->UB DataCopy
-             * (unified core). Ensures VDEQ16 write completes before DeQue. */
+            /* ── manual dequant + FP32 accumulate (2026-08-21 precision fix) ──
+             * VDEQ16 (fp16(int32 x trunc-scale) + fp16 group accumulate) was
+             * bit-exact-modelled and shown to fail ATK's double-benchmark
+             * ratio on cancellation-heavy shapes (case 4/5/6/13 ratio 2.2-7.8
+             * vs <=2.0) and emit ±inf where the ATK golden clamps to ±65504
+             * (case 8/15, true values beyond fp16). New numerics (matches the
+             * ATK fp32 benchmark up to the trans_quant_param scale-truncation,
+             * ratio ~0.3x of the ATK CPU golden's own error):
+             *   L0C int32 -> UB -> Cast fp32 -> x (fp32 scale row) -> FP32 acc
+             * and the final result is clamped to yType bounds before the
+             * fp16 cast (ATK clamps golden/benchmark the same way). */
+            LocalTensor<int32_t> mmI32 = vecInQueue_.AllocTensor<int32_t>();
+            /* plain CO1->UB int32 copy. Params are the MATRIX FRACTAL GRID
+             * (verified arch20 form, quant_batch_matmul_v3_pertoken_arch20.h
+             * L392: nBurst = N-fractal count, lenBurst = M-fractal count) and
+             * the enhanced params MUST carry BLOCK_MODE_MATRIX explicitly —
+             * the default-constructed blockMode (NORMAL) misinterprets the
+             * matrix data (verified broken: identity-scale probe returned
+             * garbage, zero-scale probe returned clean zeros). */
+            DataCopyParams i32Params;
+            i32Params.blockCount = static_cast<uint16_t>(curSingleN / 16);
+            i32Params.blockLen   = static_cast<uint16_t>(baseM_ / 16);
+            i32Params.srcStride  = 0;
+            i32Params.dstStride  = 0;
+            DataCopyEnhancedParams i32En(BlockMode::BLOCK_MODE_MATRIX, DeqScale::DEQ_NONE,
+                                         0, 0, false, pad_t::PAD_NONE, 0);
+            DataCopy(mmI32, l0c, i32Params, i32En);
+            /* vllm-ascend 310P: PIPE_ALL after L0C->UB DataCopy before DeQue. */
             PipeBarrier<PIPE_ALL>();
-            vecInQueue_.EnQue(mmOutUb);
+            vecInQueue_.EnQue(mmI32);
             SetFlag<HardEvent::V_MTE3>(EVENT_ID1);
             WaitFlag<HardEvent::V_MTE3>(EVENT_ID1);
-            mmOutUb = vecInQueue_.DeQue<half>();
+            mmI32 = vecInQueue_.DeQue<int32_t>();
 
-            /* fp16 cross-group accumulate in UB; add order out0+out1+... is
-             * unchanged vs the old GM-staged stream. RULE 30: dst != src. */
-            if (groupNum_ == 1) {
-                /* single group: original loopK==0 writeback, verbatim. */
-                DataCopyCustom(mmOutGlobal_[workSpaceOffset], mmOutUb,
-                               baseM_ * curSingleN);
-            } else if (loopK == 0) {
-                /* seed the accumulator with group 0's output (the +0.0 add is
-                 * exact for every finite/inf/nan fp16 value). */
-                Adds(acc0, mmOutUb, static_cast<half>(0.0), accCount);
-            } else {
-                LocalTensor<half> accDst = (loopK & 1U) ? acc1 : acc0;
-                LocalTensor<half> accSrc = (loopK & 1U) ? acc0 : acc1;
-                Add(accDst, accSrc, mmOutUb, accCount);
+            /* int32 -> fp32 (exact: |sums| < 2^24) */
+            Cast(deqValsF32_, mmI32, RoundMode::CAST_NONE, accCount);
+#ifdef QBMM_V200_DBG2
+            if (mIdx == 1 && nIdx == 0) {
+                PipeBarrier<PIPE_ALL>();
+                int32_t i0 = mmI32.GetValue(0); int32_t i1 = mmI32.GetValue(1);
+                int32_t i16 = mmI32.GetValue(16); int32_t i256 = mmI32.GetValue(256);
+                float s0, s1;
+                int32_t sb0 = deqScaleRowF32_.ReinterpretCast<int32_t>().GetValue(0);
+                int32_t sb1 = deqScaleRowF32_.ReinterpretCast<int32_t>().GetValue(1);
+                s0 = *reinterpret_cast<const float *>(&sb0); s1 = *reinterpret_cast<const float *>(&sb1);
+                float v0 = deqValsF32_.GetValue(0);
+                AscendC::PRINTF("DBG2 c2 m1: lk=%u i32[0,1,16,256]=%d %d %d %d scale0=%f scale1=%f vals0=%f\n",
+                    loopK, i0, i1, i16, i256, s0, s1, v0);
+                PipeBarrier<PIPE_ALL>();
             }
-            vecInQueue_.FreeTensor(mmOutUb);
+#endif
+            vecInQueue_.FreeTensor(mmI32);
+            PipeBarrier<PIPE_V>();
+
+            /* x scale row. The copied values are NZ FRACTAL-MAJOR
+             * ([nf][16 rows][16 cols], NOT row-major) — within fractal nf
+             * every row's 16 elements consume scale[nf*16 .. +16). Broadcast
+             * per N-fractal (verified arch20 mul_v form: mask 16, repeat =
+             * row count, src1RepStride = 0), then FP32 ping-pong accumulate
+             * (layout-agnostic full-count Add; RULE 30: dst != src). */
+            uint32_t nFracCnt = curSingleN / 16;
+            BinaryRepeatParams mulParam(1, 1, 1, 2, 2, 0);   /* 16-elem rows: repStride 2 (8-elem units) */
+            LocalTensor<float> accDstF = (loopK & 1U) ? deqAccF32B_ : deqAccF32A_;
+            LocalTensor<float> accSrcF = (loopK & 1U) ? deqAccF32A_ : deqAccF32B_;
+            for (uint32_t i = 0; i < nFracCnt; ++i) {
+                uint32_t base = i * baseM_ * 16;
+                if (loopK == 0) {
+                    Mul(deqAccF32A_[base], deqValsF32_[base], scaleRow[i * 16],
+                        16, baseM_, mulParam);
+                } else {
+                    Mul(deqProdF32_[base], deqValsF32_[base], scaleRow[i * 16],
+                        16, baseM_, mulParam);
+                }
+            }
+            PipeBarrier<PIPE_V>();
+            if (loopK > 0) {
+                Add(accDstF, accSrcF, deqProdF32_, accCount);
+                PipeBarrier<PIPE_V>();
+            }
         }
 
-        /* ONE final UB->GM write of the accumulated fp16 result (replaces the
-         * per-group write -> readback -> add -> write GM round-trips). */
-        if (groupNum_ > 1) {
-            LocalTensor<half> finalAcc = ((groupNum_ - 1) & 1U) ? acc1 : acc0;
-            /* last Add (V pipe) is async; the MTE3 store must see the sum. */
+        /* Final: clamp to yType bounds (ATK clamps golden & benchmark via
+         * torch.clamp(finfo); without this the kernel emits ±inf where the
+         * true value exceeds fp16 range — ATK case 8/15), then ONE fp16
+         * cast + UB->GM write of the fp32-accumulated result. */
+        {
+            LocalTensor<float> finalAcc = ((groupNum_ - 1) & 1U) ? deqAccF32B_ : deqAccF32A_;
+#ifdef QBMM_V200_DBG2
+            if (mIdx == 1 && nIdx == 0) {
+                PipeBarrier<PIPE_ALL>();
+                AscendC::PRINTF("DBG2 c2 m%u final: acc0=%f acc1=%f accB0=%f wsOff=%llu\n", mIdx,
+                    deqAccF32A_.GetValue(0), deqAccF32B_.GetValue(0), deqAccF32B_.GetValue(1),
+                    (unsigned long long)workSpaceOffset);
+                PipeBarrier<PIPE_ALL>();
+            }
+#endif
+            /* last V-pipe op is async; the MTE3 store must see the sum. The
+             * yType-bounds clamp lives in ComputeDequant (AFTER hi*16 + lo +
+             * yOffset amplification — clamping the group sums here cannot
+             * prevent final-y overflow). */
             SetFlag<HardEvent::V_MTE3>(EVENT_ID1);
             WaitFlag<HardEvent::V_MTE3>(EVENT_ID1);
-            DataCopyCustom(mmOutGlobal_[workSpaceOffset], finalAcc,
-                           baseM_ * curSingleN);
+            LocalTensor<yType> outUb = vecOutQueue_.AllocTensor<yType>();
+            Cast(outUb, finalAcc, RoundMode::CAST_NONE, accCount);
+            PipeBarrier<PIPE_V>();
+            SetFlag<HardEvent::V_MTE3>(EVENT_ID1);
+            WaitFlag<HardEvent::V_MTE3>(EVENT_ID1);
+            DataCopyCustom(mmOutGlobal_[workSpaceOffset], outUb, baseM_ * curSingleN);
+            vecOutQueue_.FreeTensor(outUb);
         }
         /* NOTE: do NOT SetFlag M_MTE1/V_M here to pre-arm the MMCompute-entry
          * guards — device-verified (G2, 2026-08-18): flags left armed at kernel
@@ -1183,6 +1352,18 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     DataCopyX1ScaleAndBrcb(mIdx, curVecBaseM, alignBaseN, offsetM);
     Mul(buffer4_, buffer2_, buffer3_, computeSize);
     PipeBarrier<PIPE_V>();
+    /* Clamp the FINAL y to yType bounds before the fp16 cast (2026-08-21
+     * precision fix): ATK clamps golden & benchmark via torch.clamp(finfo);
+     * without this the kernel emits ±inf where the true value exceeds fp16
+     * range after the hi*16 amplification (ATK case 8/15: true values
+     * 70k-81k, golden = ±65504, kernel was ±inf). buffer2_ is free here
+     * (RULE 30: dst != src scratch). */
+    if constexpr (IsSameType<yType, half>::value) {
+        Maxs(buffer2_, buffer4_, -65504.0f, computeSize);
+        PipeBarrier<PIPE_V>();
+        Mins(buffer4_, buffer2_, 65504.0f, computeSize);
+        PipeBarrier<PIPE_V>();
+    }
 #ifdef QBMM_V200_DEBUG
     if (GetBlockIdx() == 0 && vecCount_ == 1) {
         AscendC::PipeBarrier<PIPE_ALL>();

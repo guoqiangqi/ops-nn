@@ -46,9 +46,13 @@
     /* 310P: convert ND int4 x2 into I4ZN workspace in-kernel (A2/A3 keep
      * host-side arrangement; NZ-format x2 on 310P keeps its own path). */
     #define MSD_DO_W4TRANS(WeightNz) (!(WeightNz))
+    /* 310P K_G: decode the trans_quant_param u64 scale into fp32 workspace
+     * once per kernel (the manual fp32 dequant path reads it per group). */
+    #define MSD_DO_SCALE_DECODE(Qt) ((Qt) == QuantType::K_G)
 #else
     #define MSD_DO_PREPROCESS ASCEND_IS_AIV
     #define MSD_DO_W4TRANS(WeightNz) (false && (WeightNz))
+    #define MSD_DO_SCALE_DECODE(Qt) (false)
 #endif
 
 #define QBMM_MSD_IMPL_CLASS(quantType, ...)                                                                                          \
@@ -59,6 +63,7 @@
         uint64_t znOff = static_cast<uint64_t>(tilingDataIn.parallNum) *                                                             \
                          tilingDataIn.coreNum * tilingDataIn.matmulTiling.baseM *                                                    \
                          tilingDataIn.matmulTiling.baseN * sizeof(int16_t);                                                          \
+        uint64_t znBytes = static_cast<uint64_t>(tilingDataIn.kSize) * tilingDataIn.nSize / 2;                                       \
         if (MSD_DO_PREPROCESS) {                                                                                                     \
             QuantBatchMatmulV4MsdPre opPre;                                                                                          \
             opPre.Init(x1, x1, userWS, &tilingDataIn, &tPipe);                                                                       \
@@ -68,6 +73,14 @@
                 QuantBatchMatmulV4W4TransPre w4Pre;                                                                                  \
                 w4Pre.Init(x2, userWS, znOff, &tilingDataIn, &tPipe);                                                                \
                 w4Pre.Process();                                                                                                     \
+            }                                                                                                                        \
+            if (MSD_DO_SCALE_DECODE(quantType)) {                                                                                    \
+                /* 310P K_G: decode the trans_quant_param u64 scale (fp32 in the low                                                 \
+                 * word) into a PER-CORE fp32 workspace region after the zn copies                                                   \
+                 * (writer==reader; see ScaleDecodePre for the §8.3 rationale). */                                                   \
+                QuantBatchMatmulV4ScaleDecodePre sPre;                                                                               \
+                sPre.Init(x2_scale, userWS, znOff + tilingDataIn.coreNum * znBytes, &tilingDataIn);                                  \
+                sPre.Process();                                                                                                      \
             }                                                                                                                        \
             tPipe.Reset();                                                                                                           \
             tPipe.Destroy();                                                                                                         \
