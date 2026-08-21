@@ -91,7 +91,8 @@ static __aicore__ inline void LoadL0c2GmForNz2Dn(Intf* self, const GlobalTensor<
     fixPipeParams.srcStride = AlignUp16(self->ctx.baseUseM_); // src N stride, loop1_src_stride (unit: 32B)
     fixPipeParams.reluEn = Intf::IsSecondOutput ? self->ctx.tiling_->enRelu1 : self->ctx.tiling_->enRelu0;
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
-    fixPipeParams.preReluMode = static_cast<ReluMode>(Intf::IsSecondOutput ? self->ctx.tiling_->enRelu1 : self->ctx.tiling_->enRelu0);
+    fixPipeParams.preReluMode = static_cast<ReluMode>(Intf::IsSecondOutput ? self->ctx.tiling_->enRelu1 :
+                                                                             self->ctx.tiling_->enRelu0);
 #endif
     uint64_t dstOffset = ComputeDstOffset(self, fixPipeParams);
     if (self->ctx.enableSplitDk_ || self->ctx.useUbAccumForSplitK_) {
@@ -219,7 +220,8 @@ static __aicore__ inline void LoadL0c2GmDnForKernelSplitH(Intf* self, const Glob
     fixPipeParams.dstStride = self->ctx.diHiWi_; // dst N stride, loop2_dst_stride (unit: element)
     fixPipeParams.reluEn = Intf::IsSecondOutput ? self->ctx.tiling_->enRelu1 : self->ctx.tiling_->enRelu0;
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
-    fixPipeParams.preReluMode = static_cast<ReluMode>(Intf::IsSecondOutput ? self->ctx.tiling_->enRelu1 : self->ctx.tiling_->enRelu0);
+    fixPipeParams.preReluMode = static_cast<ReluMode>(Intf::IsSecondOutput ? self->ctx.tiling_->enRelu1 :
+                                                                             self->ctx.tiling_->enRelu0);
 #endif
     int64_t srcOffset = 0;
     // fixpipe->gm 需要分首块，中间块，尾块分别对齐到16，然后再搬到gm
@@ -281,7 +283,8 @@ static __aicore__ inline void LoadL0c2GmNdForKernelSplitH(Intf* self, const Glob
     fixPipeParams.dstStride = self->ctx.tiling_->cin; // dst N stride, loop2_dst_stride (unit: element)
     fixPipeParams.reluEn = Intf::IsSecondOutput ? self->ctx.tiling_->enRelu1 : self->ctx.tiling_->enRelu0;
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
-    fixPipeParams.preReluMode = static_cast<ReluMode>(Intf::IsSecondOutput ? self->ctx.tiling_->enRelu1 : self->ctx.tiling_->enRelu0);
+    fixPipeParams.preReluMode = static_cast<ReluMode>(Intf::IsSecondOutput ? self->ctx.tiling_->enRelu1 :
+                                                                             self->ctx.tiling_->enRelu0);
 #endif
     int64_t srcOffset = 0;
     if (self->ctx.headWi_ != 0) {             // 需要首块

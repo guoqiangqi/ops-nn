@@ -24,16 +24,15 @@ template <typename filterType, int filterFormat, typename dedyType, int dedyForm
           uint8_t b1Condition = TPL_GM_TO_L1, bool enableC04Flag = false, typename scale0Type = uint64_t,
           int scale0Format = FORMAT_MAX, typename y1Type = yType, typename scale1Type = scale0Type,
           int scale1Format = scale0Format>
-class Conv3dDxKsBlock : public Conv3dDxOswBlock<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat,
-                                                 biasType, biasFormat, b2Condition, kernelSplitMode, groupMode,
-                                                 b1Condition, enableC04Flag, scale0Type, scale0Format, y1Type,
-                                                 scale1Type, scale1Format> {
+class Conv3dDxKsBlock
+    : public Conv3dDxOswBlock<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat, biasType, biasFormat,
+                              b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag, scale0Type,
+                              scale0Format, y1Type, scale1Type, scale1Format> {
 public:
     __aicore__ inline Conv3dDxKsBlock(){};
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
                                 const Conv3DBackpropInputArch35TilingData& tilingData, GM_ADDR bias = nullptr,
-                                GM_ADDR scale0 = nullptr, GM_ADDR y1 = nullptr,
-                                GM_ADDR scale1 = nullptr)
+                                GM_ADDR scale0 = nullptr, GM_ADDR y1 = nullptr, GM_ADDR scale1 = nullptr)
     {
         if constexpr (kernelSplitMode != TPL_SPLIT_KERNEL_HW) {
             if ASCEND_IS_AIV_SHOULD_RETURN {

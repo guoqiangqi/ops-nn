@@ -343,8 +343,7 @@ static bool SetOutputShape(gert::InferShapeContext* context, const Conv3DInputSh
 static ge::graphStatus CopyOutputShapeToY1(gert::InferShapeContext* context)
 {
     const auto y0Shape = context->GetOutputShape(0);
-    OP_CHECK_IF(y0Shape == nullptr,
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y0 shape is null"),
+    OP_CHECK_IF(y0Shape == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y0 shape is null"),
                 return ge::GRAPH_FAILED);
 
     // y1 is optional for legacy single-output graphs. When it exists, keep its

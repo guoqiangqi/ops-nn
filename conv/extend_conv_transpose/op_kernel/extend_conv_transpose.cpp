@@ -29,8 +29,7 @@ using namespace AscendC;
 
 #ifdef DTYPE_Y1
 using ExtendConvTransposeY1Type = DTYPE_Y1;
-#define EXTEND_CONV_TRANSPOSE_INIT_OP(op) \
-    op.Init(filter, x, y0, workSpace, tilingData, bias, scale0, y1, scale1)
+#define EXTEND_CONV_TRANSPOSE_INIT_OP(op) op.Init(filter, x, y0, workSpace, tilingData, bias, scale0, y1, scale1)
 #else
 // y1 is optional. Reuse y0's type for single-output compile variants; the
 // single-output initialization keeps the original resource layout and call path.
@@ -38,11 +37,11 @@ using ExtendConvTransposeY1Type = DTYPE_Y0;
 #define EXTEND_CONV_TRANSPOSE_INIT_OP(op) op.Init(filter, x, y0, workSpace, tilingData, bias, scale0)
 #endif
 
-#define EXTEND_CONV_TRANSPOSE_RUN_OP(...)                                      \
-    do {                                                                       \
-        __VA_ARGS__ op;                                                        \
-        EXTEND_CONV_TRANSPOSE_INIT_OP(op);                                      \
-        op.Process();                                                          \
+#define EXTEND_CONV_TRANSPOSE_RUN_OP(...)  \
+    do {                                   \
+        __VA_ARGS__ op;                    \
+        EXTEND_CONV_TRANSPOSE_INIT_OP(op); \
+        op.Process();                      \
     } while (0)
 
 #define EXTEND_CONV_TRANSPOSE_RUN_OP_VECTRANSPOSE(...)      \
@@ -104,19 +103,19 @@ __global__ __aicore__ void extend_conv_transpose(GM_ADDR input_size, GM_ADDR x, 
     }
 
     if constexpr (kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
-        EXTEND_CONV_TRANSPOSE_RUN_OP(Conv3dDxKsBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y0, FORMAT_Y0,
-                                                     DTYPE_BIAS, FORMAT_BIAS, loadB2Condition, kernelSplitMode,
-                                                     groupConvMode, loadB1Condition, false, DTYPE_SCALE0, FORMAT_SCALE0,
-                                                     ExtendConvTransposeY1Type, DTYPE_SCALE1, FORMAT_SCALE1>);
+        EXTEND_CONV_TRANSPOSE_RUN_OP(
+            Conv3dDxKsBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y0, FORMAT_Y0, DTYPE_BIAS,
+                            FORMAT_BIAS, loadB2Condition, kernelSplitMode, groupConvMode, loadB1Condition, false,
+                            DTYPE_SCALE0, FORMAT_SCALE0, ExtendConvTransposeY1Type, DTYPE_SCALE1, FORMAT_SCALE1>);
     } else if constexpr ((isBasicBlockTiling == true) && (loadB1Condition == TPL_VEC_TO_L1_C04)) {
-        EXTEND_CONV_TRANSPOSE_RUN_OP(Conv3dDxOswBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y0, FORMAT_Y0,
-                                                      DTYPE_BIAS, FORMAT_BIAS, loadB2Condition, kernelSplitMode,
-                                                      groupConvMode, TPL_GM_TO_L1, true, DTYPE_SCALE0, FORMAT_SCALE0,
-                                                      ExtendConvTransposeY1Type, DTYPE_SCALE1, FORMAT_SCALE1>);
+        EXTEND_CONV_TRANSPOSE_RUN_OP(
+            Conv3dDxOswBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y0, FORMAT_Y0, DTYPE_BIAS,
+                             FORMAT_BIAS, loadB2Condition, kernelSplitMode, groupConvMode, TPL_GM_TO_L1, true,
+                             DTYPE_SCALE0, FORMAT_SCALE0, ExtendConvTransposeY1Type, DTYPE_SCALE1, FORMAT_SCALE1>);
     } else {
         EXTEND_CONV_TRANSPOSE_RUN_OP(
-            Conv3dDxOswBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y0, FORMAT_Y0, DTYPE_BIAS, FORMAT_BIAS,
-                             loadB2Condition, kernelSplitMode, groupConvMode, loadB1Condition, false, DTYPE_SCALE0,
-                             FORMAT_SCALE0, ExtendConvTransposeY1Type, DTYPE_SCALE1, FORMAT_SCALE1>);
+            Conv3dDxOswBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y0, FORMAT_Y0, DTYPE_BIAS,
+                             FORMAT_BIAS, loadB2Condition, kernelSplitMode, groupConvMode, loadB1Condition, false,
+                             DTYPE_SCALE0, FORMAT_SCALE0, ExtendConvTransposeY1Type, DTYPE_SCALE1, FORMAT_SCALE1>);
     }
 }
