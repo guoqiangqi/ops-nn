@@ -307,9 +307,9 @@ static void SetKernelSizeInfo(const gert::RuntimeAttrs* runtimeAttrs, const AvgP
 {
     auto kernelSize = runtimeAttrs->GetListInt(KERNEL_POS);
     auto kSizeDim = kernelSize->GetSize();
-    int64_t dKernelSize = ONE;
-    int64_t hKernelSize = ONE;
-    int64_t wKernelSize = ONE;
+    int64_t dKernelSize = DIGIT_ONE;
+    int64_t hKernelSize = DIGIT_ONE;
+    int64_t wKernelSize = DIGIT_ONE;
     if (kSizeDim == ONE_DIMS) {
         dKernelSize = kernelSize->GetData()[ZERO_DIMS];
         hKernelSize = dKernelSize;
@@ -331,9 +331,9 @@ static void SetStrideInfo(const gert::RuntimeAttrs* runtimeAttrs, const AvgPool3
 {
     auto stride = runtimeAttrs->GetListInt(STRIDE_POS);
     auto strideDim = stride->GetSize();
-    int64_t dStride = ONE;
-    int64_t hStride = ONE;
-    int64_t wStride = ONE;
+    int64_t dStride = DIGIT_ONE;
+    int64_t hStride = DIGIT_ONE;
+    int64_t wStride = DIGIT_ONE;
     if (strideDim == ONE_DIMS) {
         dStride = stride->GetData()[ZERO_DIMS];
         hStride = dStride;
@@ -507,8 +507,8 @@ ge::graphStatus AvgPool3DGradTilingBase::CheckGradValid()
 
 void AvgPool3DGradTilingBase::SetOtherInputParams()
 {
-    inputData.isInt32Meet = IsGreaterThanInt32Max(inputData) ? 0 : ONE;
-    inputData.hasDivisor = inputData.divisorOverride ? ONE : 0;
+    inputData.isInt32Meet = IsGreaterThanInt32Max(inputData) ? 0 : DIGIT_ONE;
+    inputData.hasDivisor = inputData.divisorOverride ? DIGIT_ONE : 0;
 }
 
 ge::graphStatus AvgPool3DGradTilingBase::GetPlatformInfo()
