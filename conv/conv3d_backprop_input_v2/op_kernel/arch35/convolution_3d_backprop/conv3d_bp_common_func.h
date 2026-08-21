@@ -29,6 +29,7 @@ constexpr event_t EVENT_ID_L1_B1_PING = static_cast<event_t>(2);
 constexpr event_t EVENT_ID_L1_B1_PONG = static_cast<event_t>(3);
 constexpr event_t EVENT_ID_L0C_PING = static_cast<event_t>(4);
 constexpr event_t EVENT_ID_L0C_PONG = static_cast<event_t>(5);
+constexpr event_t EVENT_ID_BIAS_BT = static_cast<event_t>(7);
 constexpr event_t EVENT_ID_SCALE_L1 = static_cast<event_t>(8);
 
 template <class Intf>
