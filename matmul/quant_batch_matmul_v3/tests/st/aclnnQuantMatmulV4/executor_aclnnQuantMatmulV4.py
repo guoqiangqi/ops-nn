@@ -46,47 +46,53 @@ class AclnnQuantMatmulV4(BaseApi):
         # 值域截断点
         value_max = 127 if self.x1.dtype == torch.int8 else 7
         if self.bias == None and self.pertoken == None:
-            logging.info(f"用例 id: {self.task_result.case_config.id} | 场景 0: pertoken - 无  bias - 无")
+            logging.info(f"Case ID: {self.task_result.case_config.id} | Scenario 0: pertoken - no, bias - no")
             # out = x1 @ x2 ∗ scale + offset
             out = torch.matmul(self.x1, self.x2).to(self.scale.dtype) * self.scale
             if self.offset != None:
                 out = out.to(self.offset.dtype) + self.offset
 
         elif self.pertoken == None and self.bias.dtype == torch.int32:
-            logging.info(f"用例 id: {self.task_result.case_config.id} | 场景 1: pertoken - 无  bias - INT32")
+            logging.info(f"Case ID: {self.task_result.case_config.id} | Scenario 1: pertoken - no, bias - INT32")
             # out = (x1 @ x2 + bias) ∗ scale + offset
             out = (torch.matmul(self.x1, self.x2).to(self.bias.dtype) + self.bias).to(self.scale.dtype) * self.scale
             if self.offset != None:
                 out = out.to(self.offset.dtype) + self.offset
 
         elif self.pertoken == None and self.bias.dtype in [torch.bfloat16, torch.float32]:
-            logging.info(f"用例 id: {self.task_result.case_config.id} | 场景 2: pertoken - 无  bias - BFLOAT16/FLOAT32")
+            logging.info(
+                f"Case ID: {self.task_result.case_config.id} | Scenario 2: "
+                "pertoken - no, bias - BFLOAT16/FLOAT32"
+            )
             # out = x1 @ x2 ∗ scale + bias
             out = torch.matmul(self.x1, self.x2)
             out = out.to(self.scale.dtype) * self.scale
             out = out.to(self.bias.dtype) + self.bias
 
         elif self.pertoken != None and self.bias == None:
-            logging.info(f"用例 id: {self.task_result.case_config.id} | 场景 3: pertoken - 有  bias - 无")
+            logging.info(f"Case ID: {self.task_result.case_config.id} | Scenario 3: pertoken - yes, bias - no")
             # out = x1 @ x2 ∗ scale ∗ pertokenScaleOptional
             out = torch.matmul(self.x1, self.x2).to(self.scale.dtype) * self.scale 
             out = out.to(self.pertoken.dtype) * self.pertoken.unsqueeze(1) 
 
         elif self.pertoken != None and self.bias.dtype == torch.int32:
-            logging.info(f"用例 id: {self.task_result.case_config.id} | 场景 4: pertoken - 有  bias - INT32")
+            logging.info(f"Case ID: {self.task_result.case_config.id} | Scenario 4: pertoken - yes, bias - INT32")
             # out=(x1 @ x2 + bias) ∗ scale ∗ pertokenScaleOptional
             out = (torch.matmul(self.x1, self.x2) + self.bias).to(self.scale.dtype) * self.scale
             out = out.to(self.pertoken.dtype) * self.pertoken.unsqueeze(1) 
 
         elif self.pertoken != None and self.bias.dtype in [torch.bfloat16, torch.float16, torch.float32]:
-            logging.info(f"用例 id: {self.task_result.case_config.id} | 场景 5: pertoken - 有  bias - BFLOAT16/FLOAT16/FLOAT32")
+            logging.info(
+                f"Case ID: {self.task_result.case_config.id} | Scenario 5: "
+                "pertoken - yes, bias - BFLOAT16/FLOAT16/FLOAT32"
+            )
             # out = x1 @ x2 ∗ scale ∗ pertokenScaleOptional + bias
             out = torch.matmul(self.x1, self.x2).to(self.scale.dtype) * self.scale 
             out = out.to(self.pertoken.dtype) * self.pertoken.unsqueeze(1) 
             out = out.to(self.bias.dtype) + self.bias
 
         else:
-            logging.error("输入 dtype 组合无效.")
+            logging.error("Invalid input dtype combination.")
             raise ValueError
 
         return out.to(self.out_dtype)
