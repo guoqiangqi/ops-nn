@@ -41,7 +41,6 @@ constexpr uint8_t ENABLE_C04 = 1;
 constexpr uint8_t ENABLE_TILING_HK = 2;
 constexpr uint8_t ENABLE_TILING_HK_WK = 3;
 constexpr uint8_t ENABLE_SMALL_KERNEL = 4;
-constexpr uint8_t ENABLE_DIRECT_FZ = 5;
 constexpr uint32_t MAX_16_BIT_NUM = 65535;
 constexpr uint32_t USE_UB_SIZE = 32 * 1024;
 constexpr uint32_t F8_C0_BITS = 5;
@@ -364,16 +363,23 @@ bool Conv3DDXV2InnerProductTiling::GetShapeFormatInfo()
     const auto out_backprop_desc = context_->GetInputDesc(aMatrixIndex);
     OP_TILING_CHECK(out_backprop_desc == nullptr, CUBE_INNER_ERR_REPORT(opName_, "out_backprop_desc is null"),
                     return false);
-    runInfo_.outBackpropFormat = out_backprop_desc->GetStorageFormat();
+    runInfo_.outBackpropFormat =
+        static_cast<ge::Format>(ge::GetPrimaryFormat(out_backprop_desc->GetStorageFormat()));
 
     const auto filter_desc = context_->GetInputDesc(bMatrixIndex);
     OP_TILING_CHECK(filter_desc == nullptr, CUBE_INNER_ERR_REPORT(opName_, "filter_desc is null"), return false);
-    runInfo_.filterFormat = filter_desc->GetStorageFormat();
+    runInfo_.filterFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(filter_desc->GetStorageFormat()));
 
     const auto y_desc = context_->GetOutputDesc(Y_INDEX);
     OP_TILING_CHECK(y_desc == nullptr, CUBE_INNER_ERR_REPORT(opName_, "y_desc is null"), return false);
-    runInfo_.yFormat = y_desc->GetStorageFormat();
+    runInfo_.yFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(y_desc->GetStorageFormat()));
     return true;
+}
+
+bool Conv3DDXV2InnerProductTiling::IsDirectFz() const
+{
+    return opType_ == optiling::OpTypeV2::kExtendConvTranspose && IsSocVersionFuse(context_) &&
+           static_cast<ge::Format>(ge::GetPrimaryFormat(runInfo_.filterFormat)) == ge::FORMAT_FRACTAL_Z;
 }
 
 bool Conv3DDXV2InnerProductTiling::AnalyzeFuseDtype(const DtypeFlags flags, const ge::DataType outputBackpropDtype,
@@ -718,9 +724,9 @@ bool Conv3DDXV2InnerProductTiling::CheckVecTransEnable(const CoreTilingParams& c
 
 uint32_t Conv3DDXV2InnerProductTiling::GetLoadB1Condition()
 {
-    if (IsSocVersionFuse(context_) && runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z) {
+    if (IsDirectFz()) {
         // 逻辑格式仍为 NCDHW，使用独立模板态标识 Direct FZ。
-        return ENABLE_DIRECT_FZ;
+        return TPL_FZ_GM_TO_L1;
     } else if (tilingRunInfo_.enableC04Flag) {
         return ENABLE_C04;
     } else if (tilingRunInfo_.tilingHkWkMode == TILING_HK) {
@@ -736,11 +742,14 @@ uint32_t Conv3DDXV2InnerProductTiling::GetLoadB1Condition()
 uint32_t Conv3DDXV2InnerProductTiling::GetLoadB2Condition(const L1TilingParams& l1Params,
                                                           const L0TilingParams& l0Params)
 {
-    if (IsSocVersionFuse(context_) && runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z) {
+    if (IsDirectFz()) {
         // A16W16 仍需 B2 逆序；A16W8 已由 TransData 完成逆序。
         const bool isA16W8 = dtypeByteL0a_ == ge::GetSizeByDataType(ge::DT_FLOAT16) &&
                              dtypeByteL0b_ == ge::GetSizeByDataType(ge::DT_INT8);
         return isA16W8 ? B2_NO_TRANSPOSE_NO_REVERSE : B2_REVERSE_ONLY;
+    }
+    if (IsSocVersionFuse(context_) && runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z && runInfo_.groups == 1) {
+        return B2_NO_TRANSPOSE_NO_REVERSE; // 非 Extend 的单 group FZ 保持原有预处理契约。
     }
 
     a1DbFlag_ = l1Params.al1Pbuffer == DB_ON;
@@ -852,9 +861,9 @@ void Conv3DDXV2InnerProductTiling::SetTilingData(const CoreTilingParams& corePar
 
 bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
 {
-    if (IsSocVersionFuse(context_) && runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z && runInfo_.groups > 1) {
+    if (IsDirectFz()) {
         // Direct FZ 的布局字段使用实时 tiling 结果。
-        OP_LOGD(context_->GetNodeName(), "Skip knowledge tiling for direct group FRACTAL_Z.");
+        OP_LOGD(context_->GetNodeName(), "Skip knowledge tiling for direct FRACTAL_Z.");
         return false;
     }
     std::shared_ptr<tuningtiling::TuningTilingDef> tuningTiling = GetKnowledgeTiling();
@@ -1379,7 +1388,7 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
     }
 
     uint64_t bL1Size = 0;
-    const bool isDirectFz = IsSocVersionFuse(context_) && runInfo_.filterFormat == ge::FORMAT_FRACTAL_Z;
+    const bool isDirectFz = IsDirectFz();
     if (isDirectFz) {
         uint64_t bMatrixByteSize = 0;
         if (!ValidateDirectFzB1Copy(l1Params, l0Params, bMatrixByteSize) ||
