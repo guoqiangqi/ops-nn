@@ -78,7 +78,7 @@
 
 #include <cstdint>
 
-namespace FusedConv2D {
+namespace FusedConv2d {
 
 namespace geom_detail {
 __aicore__ constexpr int Ceil16(int x)
@@ -393,6 +393,6 @@ static_assert(STRIDE1 * (HO1 - 1) + KH - 2 * PAD <= HI, "conv1 output height is 
 static_assert(A_LAST >= 0 && A_LAST + MID_ROWS == HO1, "A_LAST must be the last legal window start");
 static_assert(NCHUNK * HB == HO2, "chunks must cover the output exactly");
 
-} // namespace FusedConv2D
+} // namespace FusedConv2d
 
 #endif // FUSED_CONV2D_GEOMETRY_H

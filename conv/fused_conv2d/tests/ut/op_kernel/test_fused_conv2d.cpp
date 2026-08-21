@@ -10,7 +10,7 @@
 
 /*!
  * \file test_fused_conv2d.cpp
- * \brief CPU-simulation kernel UT for FusedConv2D on MC62CM12AA (5102), INT8
+ * \brief CPU-simulation kernel UT for FusedConv2d on MC62CM12AA (5102), INT8
  *
  * WHAT IS UNDER TEST
  * ------------------
@@ -86,8 +86,8 @@ extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filter1, G
 
 namespace {
 
-namespace G = FusedConv2DGolden;
-namespace K = FusedConv2D;
+namespace G = FusedConv2dGolden;
+namespace K = FusedConv2d;
 
 // ---------------------------------------------------------------------------
 // Drift guard. The golden and the kernel derive their geometry independently;
@@ -191,7 +191,7 @@ uint64_t PackScaleEntry(float scale, int offset = 0)
 // ---------------------------------------------------------------------------
 // The hand-built tiling blob.
 //
-// FusedConv2DTilingData is this UT's own fused_conv2d_tiling_def.h, a hand-built
+// FusedConv2dTilingData is this UT's own fused_conv2d_tiling_def.h, a hand-built
 // mirror of the BEGIN_TILING_DATA_DEF block in op_host/fused_conv2d_tiling.h.
 // Filling it here rather than running the host tiling is deliberate: the kernel
 // reads only chunksPerCore and chunkTotal, so there is nothing to learn from
@@ -201,7 +201,7 @@ uint64_t PackScaleEntry(float scale, int offset = 0)
 // kernel's [chunksPerCore*i, min(chunkTotal, chunksPerCore*(i+1))) ranges tile
 // [0, 24) exactly: no core idle, no chunk computed twice.
 // ---------------------------------------------------------------------------
-void FillTiling(FusedConv2DTilingData* td)
+void FillTiling(FusedConv2dTilingData* td)
 {
     td->cin = G::CI;
     td->hin = G::HI;
@@ -217,10 +217,10 @@ void FillTiling(FusedConv2DTilingData* td)
 
 } // namespace
 
-class FusedConv2DKernelTest : public testing::Test {
+class FusedConv2dKernelTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "FusedConv2DKernelTest SetUp." << std::endl; }
-    static void TearDownTestCase() { std::cout << "FusedConv2DKernelTest TearDown." << std::endl; }
+    static void SetUpTestCase() { std::cout << "FusedConv2dKernelTest SetUp." << std::endl; }
+    static void TearDownTestCase() { std::cout << "FusedConv2dKernelTest TearDown." << std::endl; }
 };
 
 // ONE test, ONE KernelMode. AscendC::SetKernelMode configures a process-global
@@ -263,7 +263,7 @@ protected:
 //
 // This operator is KERNEL_TYPE_AIC_ONLY by design and no vector work may be
 // added to it, so AIC_MODE is not a workaround; it is the correct mode.
-TEST_F(FusedConv2DKernelTest, fused_conv2d_5102_int8_numeric)
+TEST_F(FusedConv2dKernelTest, fused_conv2d_5102_int8_numeric)
 {
     // ---- byte sizes of every GM buffer -------------------------------------
     const size_t xBytes = G::X_ELEMS * sizeof(int8_t);      // 2,064,384
@@ -277,7 +277,7 @@ TEST_F(FusedConv2DKernelTest, fused_conv2d_5102_int8_numeric)
     // gert::TilingData rounds its size up; give the kernel a little slack past
     // the struct so a future field addition cannot read off the end of the
     // allocation before anyone notices the mirror has drifted.
-    const size_t tilingBytes = std::max(sizeof(FusedConv2DTilingData), static_cast<size_t>(64));
+    const size_t tilingBytes = std::max(sizeof(FusedConv2dTilingData), static_cast<size_t>(64));
     const size_t gmTotal =
         xBytes + w1Bytes + w2Bytes + b1Bytes + b2Bytes + s1Bytes + s2Bytes + yBytes + WORKSPACE_BYTES + tilingBytes;
 
@@ -353,7 +353,7 @@ TEST_F(FusedConv2DKernelTest, fused_conv2d_5102_int8_numeric)
     memset(tilingBuf, 0, tilingBytes);
     memset(yBuf, static_cast<int>(static_cast<uint8_t>(Y_SENTINEL)), yBytes);
 
-    FusedConv2DTilingData* td = reinterpret_cast<FusedConv2DTilingData*>(tilingBuf);
+    FusedConv2dTilingData* td = reinterpret_cast<FusedConv2dTilingData*>(tilingBuf);
     FillTiling(td);
     // Coverage tripwire. The kernel gives core i the chunk range
     // [chunksPerCore*i, min(chunkTotal, chunksPerCore*(i+1))), so full coverage

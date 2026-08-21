@@ -10,7 +10,7 @@
 
 /*!
  * \file test_fused_conv2d_tiling.cpp
- * \brief host tiling UT for FusedConv2D -- INT8 / MC62 (5102)
+ * \brief host tiling UT for FusedConv2d -- INT8 / MC62 (5102)
  *
  * WHY THIS FILE EXISTS AT ALL.
  * The completeness check for the host side was
@@ -27,7 +27,7 @@
  * which is what "confirm tiling still builds" was supposed to mean.
  *
  * WHAT IT CHECKS.
- *  1. TilingForFusedConv2D returns GRAPH_SUCCESS on the one shape family the
+ *  1. TilingForFusedConv2d returns GRAPH_SUCCESS on the one shape family the
  *     kernel fixed L1/L0 geometry can serve, and emits the tiling the kernel UT
  *     hand-builds: chunkTotal 24, chunksPerCore 3, blockDim 8.
  *  2. It REFUSES anything else. Tiling is the only thing standing between a
@@ -93,7 +93,7 @@ const char* kCompileInfo = R"({"hardware_info":
 
 // gert::StorageShape only has an initializer_list constructor, so runtime-sized
 // shapes are appended dim by dim. Both the origin and the storage shape are
-// filled: TilingForFusedConv2D reads GetStorageShape().
+// filled: TilingForFusedConv2d reads GetStorageShape().
 gert::StorageShape MakeShape(const std::vector<int64_t>& dims)
 {
     gert::StorageShape shape;
@@ -106,7 +106,7 @@ gert::StorageShape MakeShape(const std::vector<int64_t>& dims)
 
 // THE SERIALIZED TILING BLOB, decoded the way the KERNEL decodes it.
 //
-// Not optiling::FusedConv2DTilingData: that is the host-side CLASS the
+// Not optiling::FusedConv2dTilingData: that is the host-side CLASS the
 // BEGIN_TILING_DATA_DEF macros generate, and reinterpret_cast-ing the raw
 // buffer to it is undefined -- measured, it throws std::bad_array_new_length.
 // What SaveToBuffer writes is the packed field sequence, and this mirror is a
@@ -138,7 +138,7 @@ struct TilingResult {
     TilingBlob data{};
 };
 
-// Drive TilingForFusedConv2D once. Shapes are parameters so the reject cases
+// Drive TilingForFusedConv2d once. Shapes are parameters so the reject cases
 // can perturb exactly one of them.
 // npuArch is a parameter so that rejects_non_5102_platform can hand tiling a
 // platform that is well-formed in every other respect and differs only in the
@@ -162,7 +162,7 @@ TilingResult RunTiling(const std::vector<int64_t>& xShapeDims, const std::vector
     std::vector<void*> inputShapes = {&x, &f1, &b1, &s1, &f2, &b2, &s2};
     std::vector<void*> outputShapes = {&y};
 
-    const std::string opType = "FusedConv2D";
+    const std::string opType = "FusedConv2d";
     // If this fires, the op did not register -- almost always because
     // op_host/fused_conv2d_def.cpp or the IMPL_OP_OPTILING line failed to
     // compile into the module, which is the very thing this file is here to
@@ -179,7 +179,7 @@ TilingResult RunTiling(const std::vector<int64_t>& xShapeDims, const std::vector
 
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
-    // TilingPrepareForFusedConv2D is TilingParse<int> and reads nothing, so the
+    // TilingPrepareForFusedConv2d is TilingParse<int> and reads nothing, so the
     // compile-info object only has to exist and be the right type.
     int compileInfo = 0;
 
@@ -235,14 +235,14 @@ TilingResult RunTiling(const std::vector<int64_t>& xShapeDims, const std::vector
 
 } // namespace
 
-class FusedConv2DTiling : public testing::Test {
+class FusedConv2dTiling : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "FusedConv2DTiling SetUp." << std::endl; }
-    static void TearDownTestCase() { std::cout << "FusedConv2DTiling TearDown." << std::endl; }
+    static void SetUpTestCase() { std::cout << "FusedConv2dTiling SetUp." << std::endl; }
+    static void TearDownTestCase() { std::cout << "FusedConv2dTiling TearDown." << std::endl; }
 };
 
 // The supported shape, and the exact numbers the kernel UT hand-builds.
-TEST_F(FusedConv2DTiling, accepts_the_supported_int8_shape)
+TEST_F(FusedConv2dTiling, accepts_the_supported_int8_shape)
 {
     TilingResult r = RunTiling({X_ROWS, C0}, {COUT, KSIZE}, {COUT, KSIZE}, {M_OUT, COUT});
     ASSERT_EQ(r.status, ge::GRAPH_SUCCESS);
@@ -277,19 +277,19 @@ TEST_F(FusedConv2DTiling, accepts_the_supported_int8_shape)
 // THE INT8 SHAPE CHANGE. [129024, 16] is x as it was when C0 was 16 (fp16). It
 // has the same 2,064,384 elements as the int8 [64512, 32], so nothing about the
 // buffer size would give it away -- only this check does.
-TEST_F(FusedConv2DTiling, rejects_fp16_era_x_shape)
+TEST_F(FusedConv2dTiling, rejects_fp16_era_x_shape)
 {
     TilingResult r = RunTiling({129024, 16}, {COUT, KSIZE}, {COUT, KSIZE}, {M_OUT, COUT});
     EXPECT_EQ(r.status, ge::GRAPH_FAILED);
 }
 
-TEST_F(FusedConv2DTiling, rejects_wrong_x_rows)
+TEST_F(FusedConv2dTiling, rejects_wrong_x_rows)
 {
     TilingResult r = RunTiling({X_ROWS + C0, C0}, {COUT, KSIZE}, {COUT, KSIZE}, {M_OUT, COUT});
     EXPECT_EQ(r.status, ge::GRAPH_FAILED);
 }
 
-TEST_F(FusedConv2DTiling, rejects_wrong_filter_k)
+TEST_F(FusedConv2dTiling, rejects_wrong_filter_k)
 {
     TilingResult r = RunTiling({X_ROWS, C0}, {COUT, KSIZE / 2}, {COUT, KSIZE}, {M_OUT, COUT});
     EXPECT_EQ(r.status, ge::GRAPH_FAILED);
@@ -297,7 +297,7 @@ TEST_F(FusedConv2DTiling, rejects_wrong_filter_k)
     EXPECT_EQ(r2.status, ge::GRAPH_FAILED);
 }
 
-TEST_F(FusedConv2DTiling, rejects_wrong_output_shape)
+TEST_F(FusedConv2dTiling, rejects_wrong_output_shape)
 {
     TilingResult r = RunTiling({X_ROWS, C0}, {COUT, KSIZE}, {COUT, KSIZE}, {M_OUT / 2, COUT});
     EXPECT_EQ(r.status, ge::GRAPH_FAILED);
@@ -309,7 +309,7 @@ TEST_F(FusedConv2DTiling, rejects_wrong_output_shape)
 // cube, it shares the whole data-movement API this operator uses, and it is what
 // the kernel headers used to also compile for. It has no int32 cube accumulator,
 // so a launch there would compute nothing; tiling refuses before that.
-TEST_F(FusedConv2DTiling, rejects_non_5102_platform)
+TEST_F(FusedConv2dTiling, rejects_non_5102_platform)
 {
     TilingResult r3510 = RunTiling({X_ROWS, C0}, {COUT, KSIZE}, {COUT, KSIZE}, {M_OUT, COUT}, COUT, COUT, "3510");
     EXPECT_EQ(r3510.status, ge::GRAPH_FAILED);
@@ -322,7 +322,7 @@ TEST_F(FusedConv2DTiling, rejects_non_5102_platform)
 // passed, so a [32] table would be read half out of bounds and the operator
 // would produce plausible-looking wrong numbers. Tiling is the only place this
 // can be caught.
-TEST_F(FusedConv2DTiling, rejects_short_bias_or_scale_table)
+TEST_F(FusedConv2dTiling, rejects_short_bias_or_scale_table)
 {
     TilingResult rBias = RunTiling({X_ROWS, C0}, {COUT, KSIZE}, {COUT, KSIZE}, {M_OUT, COUT}, COUT / 2, COUT);
     EXPECT_EQ(rBias.status, ge::GRAPH_FAILED);

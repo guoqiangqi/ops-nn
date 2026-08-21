@@ -51,6 +51,6 @@ extern "C" __global__ __aicore__ void fused_conv2d(GM_ADDR x, GM_ADDR filter1, G
 
     GET_TILING_DATA(tilingData, tiling);
 
-    FusedConv2D::FusedConv2DKernel(x, filter1, bias1, scale1, filter2, bias2, scale2, y, tilingData.chunksPerCore,
+    FusedConv2d::FusedConv2dKernel(x, filter1, bias1, scale1, filter2, bias2, scale2, y, tilingData.chunksPerCore,
                                    tilingData.chunkTotal);
 }

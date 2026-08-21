@@ -24,7 +24,7 @@ namespace optiling {
 // stays resident in L1, which only closes for one shape family. Tiling
 // therefore carries no split factors -- it carries the shape it verified and
 // the chunk range each core owns, and refuses anything it cannot serve.
-BEGIN_TILING_DATA_DEF(FusedConv2DTilingData)
+BEGIN_TILING_DATA_DEF(FusedConv2dTilingData)
 TILING_DATA_FIELD_DEF(uint32_t, cin);
 TILING_DATA_FIELD_DEF(uint32_t, hin);
 TILING_DATA_FIELD_DEF(uint32_t, win);
@@ -37,7 +37,7 @@ TILING_DATA_FIELD_DEF(uint32_t, chunksPerCore);  // ceil(chunkTotal / blockDim)
 TILING_DATA_FIELD_DEF(uint32_t, blockDim);
 END_TILING_DATA_DEF;
 
-REGISTER_TILING_DATA_CLASS(FusedConv2D, FusedConv2DTilingData)
+REGISTER_TILING_DATA_CLASS(FusedConv2d, FusedConv2dTilingData)
 } // namespace optiling
 
 #endif // FUSED_CONV2D_TILING_H

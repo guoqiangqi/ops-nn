@@ -83,9 +83,9 @@
 #include "fused_conv2d_tensorutils.h"
 #include "fused_conv2d_geometry.h"
 
-namespace FusedConv2D {
+namespace FusedConv2d {
 
-__aicore__ inline void FusedConv2DKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, GM_ADDR s1_, GM_ADDR w2_, GM_ADDR b2_,
+__aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, GM_ADDR s1_, GM_ADDR w2_, GM_ADDR b2_,
                                          GM_ADDR s2_, GM_ADDR y_, uint32_t chunksPerCore, uint32_t chunkTotal)
 {
     TPipe pipe;
@@ -380,6 +380,6 @@ __aicore__ inline void FusedConv2DKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     l0Free0.set();
 }
 
-} // namespace FusedConv2D
+} // namespace FusedConv2d
 
 #endif // FUSED_CONV2D_IMPL_H

@@ -1,10 +1,10 @@
 {
-  "op_type": "FusedConv2D",
+  "op_type": "FusedConv2d",
   "optional_input_mode": "gen_placeholder",
   "optional_output_mode": "gen_placeholder",
   "op_list": [
     {
-      "bin_filename": "FusedConv2D_ND_INT8_ND_INT8_INT32_UINT64_ND_INT8_INT32_UINT64_ND_INT8",
+      "bin_filename": "FusedConv2d_ND_INT8_ND_INT8_INT32_UINT64_ND_INT8_INT32_UINT64_ND_INT8",
       "inputs": [
         { "name": "x",       "index": 0, "dtype": "int8",   "format": "ND", "paramType": "required", "shape": [-2] },
         { "name": "filter1", "index": 1, "dtype": "int8",   "format": "ND", "paramType": "required", "shape": [-2] },

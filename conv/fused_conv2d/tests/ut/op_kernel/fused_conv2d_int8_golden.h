@@ -10,7 +10,7 @@
 
 /*!
  * \file int8_golden.h
- * \brief self-contained CPU golden + device-layout helpers for the int8 FusedConv2D UT (MC62 / 5102)
+ * \brief self-contained CPU golden + device-layout helpers for the int8 FusedConv2d UT (MC62 / 5102)
  *
  * Header-only, no dependencies beyond the C++17 standard library. Include it in
  * tests/ut/op_kernel/test_fused_conv2d.cpp, or compile it standalone with
@@ -138,7 +138,7 @@
 #define FUSED_CONV2D_GOLDEN_ROUND_MODE 0
 #endif
 
-namespace FusedConv2DGolden {
+namespace FusedConv2dGolden {
 
 // ---------------------------------------------------------------------------
 // Geometry. Mirror of the kernel's own op_kernel/arch35/fused_conv2d_geometry.h,
@@ -663,7 +663,7 @@ inline const std::vector<int32_t>& GoldenOutput(const Golden& g)
 }
 #endif
 
-} // namespace FusedConv2DGolden
+} // namespace FusedConv2dGolden
 
 // ---------------------------------------------------------------------------
 // Standalone self-check.
@@ -676,7 +676,7 @@ inline const std::vector<int32_t>& GoldenOutput(const Golden& g)
 
 int main()
 {
-    using namespace FusedConv2DGolden;
+    using namespace FusedConv2dGolden;
 
     // Layout round-trip. If either transform is wrong the golden is wrong in a
     // way no amount of numeric comparison would reveal, so check it first.

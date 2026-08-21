@@ -10,7 +10,7 @@
 
 /*!
  * \file fused_conv2d_tiling_def.h
- * \brief hand-built mirror of optiling::FusedConv2DTilingData for the kernel UT
+ * \brief hand-built mirror of optiling::FusedConv2dTilingData for the kernel UT
  *
  * HAND-BUILT MIRROR. This is not generated; it duplicates, field for field and
  * in declaration order, the BEGIN_TILING_DATA_DEF block in
@@ -42,7 +42,7 @@
 
 #pragma pack(1)
 
-struct FusedConv2DTilingData {
+struct FusedConv2dTilingData {
     uint32_t cin = 0;
     uint32_t hin = 0;
     uint32_t win = 0;
@@ -57,15 +57,15 @@ struct FusedConv2DTilingData {
 
 #pragma pack()
 
-inline void InitTilingData(uint8_t* tiling, FusedConv2DTilingData* constData)
+inline void InitTilingData(uint8_t* tiling, FusedConv2dTilingData* constData)
 {
     if (constData != nullptr && tiling != nullptr) {
-        memcpy_s(constData, sizeof(FusedConv2DTilingData), tiling, sizeof(FusedConv2DTilingData));
+        memcpy_s(constData, sizeof(FusedConv2dTilingData), tiling, sizeof(FusedConv2dTilingData));
     }
 }
 
 #define GET_TILING_DATA(tilingData, tilingArg) \
-    FusedConv2DTilingData tilingData;          \
+    FusedConv2dTilingData tilingData;          \
     InitTilingData(tilingArg, &tilingData)
 
 #endif // _GE_FUSED_CONV2D_TILING_H_

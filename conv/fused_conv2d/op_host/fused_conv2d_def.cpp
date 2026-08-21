@@ -47,9 +47,9 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-class FusedConv2D : public OpDef {
+class FusedConv2d : public OpDef {
 public:
-    explicit FusedConv2D(const char* name) : OpDef(name)
+    explicit FusedConv2d(const char* name) : OpDef(name)
     {
         this->Input("x")
             .ParamType(REQUIRED)
@@ -115,5 +115,5 @@ public:
     }
 };
 
-OP_ADD(FusedConv2D);
+OP_ADD(FusedConv2d);
 } // namespace ops
