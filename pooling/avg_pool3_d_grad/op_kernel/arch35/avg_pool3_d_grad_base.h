@@ -32,6 +32,13 @@ constexpr uint32_t INDEX_THREE = 3;
 constexpr uint32_t INDEX_FOUR = 4;
 constexpr uint32_t V_REG_SIZE = 256;
 
+constexpr uint32_t ZERO = 0;
+constexpr uint32_t DIGIT_ONE = 1;
+constexpr uint32_t DIGIT_TWO = 2;
+constexpr uint32_t DIGIT_THREE = 3;
+constexpr uint32_t DIGIT_FOUR = 4;
+constexpr uint32_t DIGIT_FIVE = 5;
+
 using computeType = float;
 
 constexpr AscendC::MicroAPI::CastTrait castTraitT1ComputeType = {
