@@ -13,7 +13,6 @@
  * \brief
  */
 #include "../../mat_mul_v3/arch35/mat_mul_tiling_data.h"
-#include "../../quant_batch_matmul_v3/arch35/quant_batch_matmul_v3_tiling_data.h"
 #include "transpose_quant_batch_mat_mul_tiling_key.h"
 #include "transpose_quant_batch_mat_mul_asw_kernel_advanced.h"
 #include "transpose_quant_batch_mat_mul_tiling_key_public.h"
@@ -68,7 +67,7 @@ constexpr MatmulConfig MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG = GetMDLConfig(false, fa
         if ASCEND_IS_AIC {                                                                                             \
             TqbmmMxTensorApiKernel<DTYPE_X1, DTYPE_X2, DTYPE_X2_SCALE, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, cLayout, \
                                    0, PERM_X1, NON_CONTIGUOUS_TYPE>(aGM, bGM, x2_scaleGM, biasGM, x1_scaleGM, cGM,     \
-                                                                    &tilingData);                                      \
+                                                                    tilingData);                                       \
         }                                                                                                              \
     } while (0)
 
@@ -86,7 +85,6 @@ __global__ __aicore__ void transpose_quant_batch_mat_mul(GM_ADDR aGM, GM_ADDR bG
     REGISTER_TILING_DEFAULT(BatchMatMulV3TilingData);
     GET_TILING_DATA(tilingData, tilingGM);
 
-#if !__FIXED_POINT_ONLY_CUBE_TO_L0C__
     using layoutA = AscendC::Std::conditional_t<aTran, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn>;
     using layoutB = AscendC::Std::conditional_t<
         bTran,
@@ -98,11 +96,8 @@ __global__ __aicore__ void transpose_quant_batch_mat_mul(GM_ADDR aGM, GM_ADDR bG
     using layoutC = AscendC::Te::NDExtLayoutPtn;
 
     if constexpr (API_LEVEL == static_cast<int8_t>(TQBMMApiLevel::TENSOR_LEVEL) && (isMxfp8 || isMxfp4)) {
-        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tilingGM);
         TQBMM_MX_BLAZE_IMPL_CLASS(layoutA, layoutB, layoutC);
     }
-#endif
-
     if constexpr (API_LEVEL == static_cast<int8_t>(TQBMMApiLevel::HIGH_LEVEL)) {
         if constexpr (sizeof(DTYPE_X2_SCALE) == sizeof(uint64_t)) {
             TQBMM_IMPL_CLASS_COMMON_TRNAS(aTran, bTran, static_cast<int8_t>(TQBMMPrecisionMode::PRECISION_MODE_HIFP8),
