@@ -419,8 +419,9 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
 
     uint32_t aAligned = AlignUp(aMatrixByteSize, 32);
     uint32_t bAligned = AlignUp(bMatrixByteSize, 32);
-    uint32_t totalL1Need = aAligned * self->ctx.tiling_->al1Pbuffer + bAligned * self->ctx.tiling_->bl1Pbuffer;
-    self->ctx.pipe_.InitBuffer(self->ctx.l1TBuf_, totalL1Need);
+    constexpr uint32_t halfL1Size = TOTAL_L1_SIZE / 2;
+    // uint32_t totalL1Need = aAligned * self->ctx.tiling_->al1Pbuffer + bAligned * self->ctx.tiling_->bl1Pbuffer;
+    self->ctx.pipe_.InitBuffer(self->ctx.l1TBuf_, TOTAL_L1_SIZE);
 
     uint32_t curOffset = 0;
     if (b1DoubleBuf && !a1DoubleBuf) {
@@ -436,7 +437,11 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
                                 .template Get<typename Intf::SrcBT>()[DivDtypeByte<typename Intf::SrcBT>(curOffset)];
         curOffset += bAligned;
     }
-
+    if (unlikely(hasBias)) {
+        InitBiasTque(self, curOffset);
+    }
+    InitScaleTque(self, curOffset);
+    curOffset = curOffset > halfL1Size ? curOffset : halfL1Size;
     if (b1DoubleBuf) {
         self->ctx.b1Pong_ = self->ctx.l1TBuf_
                                 .template Get<typename Intf::SrcBT>()[DivDtypeByte<typename Intf::SrcBT>(curOffset)];
@@ -445,15 +450,10 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
     if (a1DoubleBuf) {
         self->ctx.a1Pong_ = self->ctx.l1TBuf_
                                 .template Get<typename Intf::SrcAT>()[DivDtypeByte<typename Intf::SrcAT>(curOffset)];
-        curOffset += aAligned;
+        // curOffset += aAligned;
     }
 
     if ASCEND_IS_AIC_SCALAR {
-        if (unlikely(hasBias)) {
-            InitBiasTque(self, curOffset);
-        }
-        InitScaleTque(self, curOffset);
-
         self->ctx.a1PingPongFlag_ = true;
         self->ctx.b1PingPongFlag_ = true;
         if (a1DoubleBuf) {
