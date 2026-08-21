@@ -15,6 +15,7 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "op_api/runtime2_util.h"
+#include "util/shape_util.h"
 
 using namespace ge;
 namespace ops {
@@ -42,6 +43,22 @@ static ge::graphStatus BatchNormExt2InferShape(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, reserveSpace1Shape);
     gert::Shape* reserveSpace2Shape = context->GetOutputShape(RESERVE_SPACE_2_OUTPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, reserveSpace2Shape);
+
+    // 动态 rank(-2):输出 shape 随输入传递未知 rank,避免把 -2 标记值推成非法形状
+    if (Ops::Base::IsUnknownRank(*xShape)) {
+        Ops::Base::SetUnknownRank(*yShape);
+        Ops::Base::SetUnknownRank(*meanShape);
+        Ops::Base::SetUnknownRank(*varianceShape);
+        Ops::Base::SetUnknownRank(*reserveSpace1Shape);
+        Ops::Base::SetUnknownRank(*reserveSpace2Shape);
+        return GRAPH_SUCCESS;
+    }
+    if (Ops::Base::IsUnknownRank(*scaleShape)) {
+        Ops::Base::SetUnknownRank(*meanShape);
+        Ops::Base::SetUnknownRank(*varianceShape);
+        Ops::Base::SetUnknownRank(*reserveSpace1Shape);
+        Ops::Base::SetUnknownRank(*reserveSpace2Shape);
+    }
 
     *yShape = *xShape;
     *meanShape = *scaleShape;
