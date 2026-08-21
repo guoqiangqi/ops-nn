@@ -93,13 +93,13 @@ public:
             .Format(xFormats)
             .UnknownShapeFormat(xFormats)
             .AutoContiguous();
-        this->Output("mean_out")
+        this->Output("mean")
             .ParamType(REQUIRED)
             .DataType(statDTypes)
             .Format(statFormats)
             .UnknownShapeFormat(statFormats)
             .AutoContiguous();
-        this->Output("variance_out")
+        this->Output("variance")
             .ParamType(REQUIRED)
             .DataType(statDTypes)
             .Format(statFormats)
@@ -117,8 +117,8 @@ public:
             .Format(statFormats)
             .UnknownShapeFormat(statFormats)
             .AutoContiguous();
-        this->Attr("factor").AttrType(OPTIONAL).Float(0.1f);
-        this->Attr("epsilon").AttrType(OPTIONAL).Float(1.0e-5f);
+        this->Attr("factor").AttrType(REQUIRED).Float(0.1f);
+        this->Attr("epsilon").AttrType(REQUIRED).Float(1.0e-5f);
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)

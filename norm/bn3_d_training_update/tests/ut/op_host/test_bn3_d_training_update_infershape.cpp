@@ -14,10 +14,10 @@
  *
  * Schema (aligned to op_host/bn3_d_training_update_infershape.cpp):
  *   Inputs  (7): x, sum, square_sum, scale, offset, mean, variance
- *   Outputs (5): y, mean_out, variance_out, batch_mean, batch_variance
+ *   Outputs (5): y, mean, variance, batch_mean, batch_variance
  * InferShape contract:
  *   - y (output 0) follows x (input 0) shape
- *   - mean_out / variance_out / batch_mean / batch_variance (outputs 1..4)
+ *   - mean / variance / batch_mean / batch_variance (outputs 1..4)
  *     follow sum (input 1) shape
  */
 

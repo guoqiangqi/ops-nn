@@ -131,7 +131,7 @@ ge::graphStatus TilingFuncBN3DTrainingUpdate(gert::TilingContext* context)
     // ----------------------------------------------------------------------
     // 2. Read input/output shapes + dtype + format
     //    7 inputs:  x, sum, square_sum, scale, offset, mean, variance
-    //    5 outputs: y, mean_out, variance_out, batch_mean, batch_variance
+    //    5 outputs: y, mean, variance, batch_mean, batch_variance
     // ----------------------------------------------------------------------
     std::vector<std::vector<int64_t>> input_shapes;
     std::vector<std::vector<int64_t>> output_shapes;

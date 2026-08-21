@@ -16,9 +16,9 @@
  *   Inputs  (7): x, sum, square_sum, scale, offset, mean, variance
  *     - x: FLOAT16/FLOAT/BF16, rank 4 (NCHW) or rank 5 (NCDHW)
  *     - sum / square_sum / scale / offset / mean / variance: FLOAT32, shape (C,)
- *   Outputs (5): y, mean_out, variance_out, batch_mean, batch_variance
+ *   Outputs (5): y, mean, variance, batch_mean, batch_variance
  *     - y follows x; stats outputs follow sum
- *   Attrs   (2): factor (default 0.1), epsilon (default 1e-5)
+ *   Attrs   (2, required): factor, epsilon
  *
  * TilingKey contract (DESIGN §5.1, rank fork):
  *   key 0 = RANK_4 (BN3_D_TRAINING_UPDATE_RANK_4)

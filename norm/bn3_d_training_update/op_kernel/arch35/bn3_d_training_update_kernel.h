@@ -1162,11 +1162,17 @@ __aicore__ inline void BN3DTrainingUpdateKernel<T, RANK>::Process()
     AscendC::Muls(buf_[UB2].Get<float>(), buf_[UB2].Get<float>(), td_->factor, C);           // uv*factor UB2
     AscendC::Add(buf_[UB1].Get<float>(), buf_[UB1].Get<float>(), buf_[UB2].Get<float>(), C); // variance_out UB1
 
-    // CopyOut mean_out / variance_out.
+    // CopyOut mean_out / variance_out — only block 0 actually writes: with
+    // the inplace prototype the outputs share the input GM slots, and a
+    // multi-core write would clobber the other cores' Segment-A reads of the
+    // same addresses. The V_MTE3 event stays on ALL cores so the later
+    // MTE3_MTE2 waits (re-derive / stage) keep their normal semantics.
     AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
     AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
-    CopyOutOneF(coord, OUT_MEAN, UB4, C);
-    CopyOutOneF(coord, OUT_VAR, UB1, C);
+    if (AscendC::GetBlockIdx() == 0) {
+        CopyOutOneF(coord, OUT_MEAN, UB4, C);
+        CopyOutOneF(coord, OUT_VAR, UB1, C);
+    }
 
     // ── batch_mean CopyOut: re-derive from sum  →  UB1 ──
     AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
