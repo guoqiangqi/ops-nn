@@ -147,7 +147,7 @@ __aicore__ inline void DequantAndSwiGluV2(__ubuf__ XType* xPtr, __ubuf__ float* 
         AscendC::MicroAPI::Muls(vregS2, vregS0, -gluAlpha, mask);
         AscendC::MicroAPI::Exp(vregS3, vregS2, mask);
         AscendC::MicroAPI::Adds(vregS4, vregS3, scalarOne, mask);
-        AscendC::MicroAPI::Div<float, &DIV_MODE>(vregS5, vregS0, vregS4, mask);
+        AscendC::MicroAPI::Div(vregS5, vregS0, vregS4, mask);
         // glu
         AscendC::MicroAPI::Mins(vregS1, vregS1, clampLit, mask);
         AscendC::MicroAPI::Maxs(vregS1, vregS1, -clampLit, mask);
@@ -309,7 +309,7 @@ __aicore__ inline void DequantAndSwiGluV2(__ubuf__ XType* xPtr, __ubuf__ float* 
     AscendC::MicroAPI::Muls(vregS2, vregS0, -gluAlpha, mask);
     AscendC::MicroAPI::Exp(vregS3, vregS2, mask);
     AscendC::MicroAPI::Adds(vregS4, vregS3, scalarOne, mask);
-    AscendC::MicroAPI::Div<float, &DIV_MODE>(vregS5, vregS0, vregS4, mask);
+    AscendC::MicroAPI::Div(vregS5, vregS0, vregS4, mask);
     // glu
     AscendC::MicroAPI::Mins(vregS1, vregS1, clampLit, mask);
     AscendC::MicroAPI::Maxs(vregS1, vregS1, -clampLit, mask);
@@ -434,7 +434,7 @@ __aicore__ inline void DequantAndSwiGlu(__ubuf__ XType* x1Ptr, __ubuf__ XType* x
         AscendC::MicroAPI::Muls(vreg6, vreg3, -(scalarOne), mask);
         AscendC::MicroAPI::Exp(vreg7, vreg6, mask);
         AscendC::MicroAPI::Adds(vreg8, vreg7, scalarOne, mask);
-        AscendC::MicroAPI::Div<float, &DIV_MODE>(vreg9, vreg3, vreg8, mask);
+        AscendC::MicroAPI::Div(vreg9, vreg3, vreg8, mask);
         // glu
         AscendC::MicroAPI::Mul(vreg15, vreg9, vreg13, mask);
         // store: reg->ub
