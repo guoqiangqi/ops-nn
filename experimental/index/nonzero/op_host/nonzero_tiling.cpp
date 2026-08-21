@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -27,14 +27,21 @@ constexpr int64_t WS_PER_CORE = 8; // 8 int32s per core workspace
 // Supported input data types (must match the tiling key DATATYPE_DECL list).
 static const std::set<ge::DataType> SUPPORTED_DTYPES = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT32};
 
-static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
+static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context, uint32_t usedCoreNum)
 {
     OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    // System workspace: the AscendC lib API reserves a fixed, platform-defined
+    // workspace for kernel execution (same pattern as the sibling index ops).
+    // It is required by the framework, not sized by the op, so keep it as a
+    // separate term instead of folding it into the user workspace.
     uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-    uint32_t coreNum = ascendcPlatform.GetCoreNum();
-    size_t usrSize = coreNum * WS_PER_CORE * sizeof(int32_t);
+    // User workspace: one 8-int32 count header per launched core. The kernel is
+    // launched with usedCoreNum cores (single core in the framework build), so
+    // size by usedCoreNum, NOT the platform core count (GetCoreNum()).
+    size_t usrSize = usedCoreNum * WS_PER_CORE * sizeof(int32_t);
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = usrSize + sysWorkspaceSize;
     return ge::GRAPH_SUCCESS;
 }
@@ -97,7 +104,7 @@ static ge::graphStatus NonzeroTilingFunc(gert::TilingContext* context)
     // ---------- 5. Tiling key / Workspace / blockDim ----------
     // Set the per-dtype tiling key so the framework dispatches the matching kernel template.
     SetTilingKey(context, dataType);
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+    OP_CHECK_IF(GetWorkspaceSize(context, usedCoreNum) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
                 return ge::GRAPH_FAILED);
     context->SetBlockDim(usedCoreNum);
 

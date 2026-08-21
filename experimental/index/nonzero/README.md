@@ -3,8 +3,13 @@
 ## 产品支持情况
 
 | 产品 | 是否支持 |
-| ---- | :----:|
-|Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件|√|
+| :----------------------------------------------------------- | :------: |
+| <term>Ascend 950PR/Ascend 950DT</term> | √ |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | × |
+| <term>Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件</term> | √ |
+| <term>Atlas 200I/500 A2 推理产品</term> | × |
+| <term>Atlas 推理系列产品</term> | × |
+| <term>Atlas 训练系列产品</term> | × |
 
 ## 功能说明
 
@@ -30,21 +35,21 @@
 | 参数名 | 输入/输出 | 描述 | 数据类型 | 数据格式 |
 |--------|:----------:|------|----------|:--------:|
 | x | 输入 | 需要查找非零元素的输入张量 | FLOAT, FLOAT16, BFLOAT16, INT32 | ND |
-| y | 输出 | 非零元素索引 [K, ndim] | INT64 | ND |
+| y | 输出 | 非零元素索引 [K, ndim]，其中 K 为非零元素数量，ndim 为输入 x 的维度数（维数） | INT64 | ND |
 
 ## 约束说明
 
 - 输入维度至少为 2。
-- 输出第一维（K = 非零元素数量）为动态维度。
+- 输出第一维（K = 非零元素数量）为动态维度；第二维固定为输入 x 的维度数 `ndim`。
 - 全零输入时输出形状 [0, ndim]。
-- 所有 dtype（fp32/fp16/bf16/int32）在核内直接处理，无 host 端转换。
+- 所有 dtype（float32/float16/bfloat16/int32）在核内直接处理，无 host 端转换。
 
 ## 实现说明
 
 **核内算法**：
 - 每核按 `TILE_ELEMS=8192` 宽的 tile 读取输入（DataCopyPad GM→UB），对 0 做
   `Compares(CMPMODE::NE)` 得到按位打包的 mask。
-- bf16/int32 无可用 setcc，先 `Cast` 到 float 再比较；fp32/fp16 直接比较。
+- bfloat16/int32 无可用 setcc，先 `Cast` 到 float 再比较；float32/float16 直接比较。
 - mask 按 uint32 字扫描，用最小置位位提取（`w &= w-1`）只遍历非零位，扫描代价
   正比于非零数而非 tile 宽。
 - `(row, col)` 用增量推进（按列间距 + 单次 div/mod 回绕），避免每非零一次 64 位除法。
@@ -67,11 +72,11 @@
 
 - 100-case 套件精确命中 **10/20/40/30** 分布（零跨界）；
 - **逐 case 几何平均加速比 3.657x**，全部 case 加速比 >1（min 1.78x）；
-- 按 dtype：fp32 3.51x · fp16 3.31x · bf16 3.34x · int32 5.67x；
+- 按 dtype：float32 3.51x · float16 3.31x · bfloat16 3.34x · int32 5.67x；
 - 加权总加速比 Σref/Σasc = 3.98x。
 
 测量方式：单 msprof 启动、同进程、每 case ref/asc 各 3 次取 min、累加全部
-计算 kernel Task_Duration。fp32/fp16/bf16（AiCore 参考）与官方逐 case harness
+计算 kernel Task_Duration。float32/float16/bfloat16（AiCore 参考）与官方逐 case harness
 交叉验证偏差 ≤6%；int32 参考走 AiCpu（host 侧 kernel），独立进程冷启动开销
 （~350-400us 地板）会使官方 harness 的 int32 加速比虚高，此处用同进程稳态
 测量消除该伪影。200 例精度集 200/200 通过。framework/aclnn 单核构建以正确性
