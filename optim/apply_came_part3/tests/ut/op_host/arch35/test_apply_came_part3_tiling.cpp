@@ -11,8 +11,8 @@
 #include <gtest/gtest.h>
 
 #include "tiling_case_executor.h"
-#include "../../../op_host/arch35/apply_came_part3_tiling.h"
-#include "../../../op_kernel/arch35/apply_came_part3_tiling_data.h"
+#include "../../../../op_host/arch35/apply_came_part3_tiling.h"
+#include "../../../../op_kernel/arch35/apply_came_part3_tiling_data.h"
 
 namespace {
 using TensorDesc = gert::TilingContextPara::TensorDescription;

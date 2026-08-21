@@ -91,7 +91,6 @@
 ## 参考资源
 
 - [算子设计说明](docs/DESIGN.md)
-- [测试说明与复现入口](tests/README.md)
 
 正式验收主表统一归档在 myOpen 交付件
 `changwei_deliverables/august/ApplyCamePart3/05_test_result/`。ops-nn 仅保留可复现的测试源码、脚本与固定输入用例。
