@@ -14,6 +14,7 @@
  */
 
 #include "../op_kernel/fused_adam_tiling_data.h"
+#include "fused_adam_tiling.h"
 #include "register/op_impl_registry.h"
 #include "util/math_util.h"
 #include "log/log.h"
@@ -47,51 +48,6 @@ static constexpr int64_t SINGLE_CORE_PROCESS_BYTES_LOWER_BOUND = 1024;
 static constexpr uint64_t TILING_KEY_FLOAT = 0;
 static constexpr uint64_t TILING_KEY_HALF = 1;
 static constexpr uint64_t TILING_KEY_BF16 = 2;
-
-class FusedAdamTilingGenerator {
-public:
-    explicit FusedAdamTilingGenerator(gert::TilingContext* context) : tilingContext_(context){};
-
-    ge::graphStatus CalcTilingData();
-    ge::graphStatus SetTilingData();
-    ge::graphStatus GetPlatformInfo();
-    ge::graphStatus GetAttrInfo();
-    ge::graphStatus GetInputTensorInfo();
-    uint32_t GetOptionalInput(uint32_t OPTIONAL_INPUT_IDX);
-    ge::graphStatus CheckShapeAllPositive(const gert::Shape& shape, uint32_t idx)
-    std::string TilingDataToString();
-    ge::graphStatus CheckShapeAndDType(uint32_t paramIdx, uint32_t tensorIdx, gert::Shape paramsShape, ge::DataType, const char* name);
-    ge::graphStatus CheckStateSteps();
-
-private:
-    gert::TilingContext* tilingContext_;
-
-    float lr_;
-    float beta1_;
-    float beta2_;
-    float weightDecay_;
-    float eps_;
-    uint32_t amsgrad_;
-    uint32_t maximize_;
-    uint32_t useGradScale_;
-    uint32_t useFoundInf_;
-
-    uint32_t coreNum_;
-    uint32_t ubSize_;
-    uint32_t sysWorkspaceSize_;
-
-    uint32_t usedCoreNum_;
-
-    ge::DataType dataType_ = ge::DT_UNDEFINED;
-    ge::DataType stepDtype_ = ge::DT_UNDEFINED;
-    uint32_t tensorNum_;
-    uint64_t totalDataCount_ = 0;
-    uint64_t tensorDataCountList_[MAX_TENSOR_CONT_950] = {0};
-    uint32_t tensorStartList_[MAX_CORE_CONT_950] = {0};
-    uint32_t tensorEndList_[MAX_CORE_CONT_950] = {0};
-    uint64_t tensorStartOffsetList_[MAX_CORE_CONT_950] = {0};
-    uint64_t tensorEndOffsetList_[MAX_CORE_CONT_950] = {0};
-}
 
 std::string FusedAdamTilingGenerator::TilingDataToString() {
     return "lr = " + std::to_string(lr_) + ", beta1 = " + std::to_string(beta1_) +

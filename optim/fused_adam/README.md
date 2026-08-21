@@ -75,7 +75,7 @@ $$
   </tr></thead>
 <tbody>
   <tr>
-    <td>params</td>
+    <td>paramsRef</td>
     <td>输入/输出</td>
     <td>待更新的模型参数，对应公式中的 θ。函数内会原地更新。</td>
     <td>BFLOAT16、FLOAT16、FLOAT</td>
@@ -89,66 +89,80 @@ $$
     <td>ND</td>
   </tr>
   <tr>
-    <td>exp_avgs</td>
+    <td>expAvgsRef</td>
     <td>输入/输出</td>
     <td>一阶矩估计（动量），对应公式中的 m。函数内原地更新。</td>
     <td>BFLOAT16、FLOAT16、FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
-    <td>exp_avgs_sqs</td>
+    <td>expAvgSqsRef</td>
     <td>输入/输出</td>
     <td>二阶矩估计（方差），对应公式中的 v。函数内原地更新。</td>
     <td>BFLOAT16、FLOAT16、FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
-    <td>max_exp_avgs_sqs</td>
+    <td>maxExpAvgSqsRef</td>
     <td>输入/输出</td>
     <td>当 amsgrad=True 时使用的最大二阶矩估计，对应公式中的 max_v。函数内原地更新。</td>
     <td>BFLOAT16、FLOAT16、FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
-    <td>state_steps</td>
+    <td>stateSteps</td>
     <td>输入/输出</td>
-    <td>优化步数计数器，对应公式中的 t。每次更新时自增。</td>
-    <td>BFLOAT16、FLOAT16、FLOAT</td>
+    <td>优化步数计数器，对应公式中的 t。</td>
+    <td>INT64、FLOAT</td>
     <td>ND</td>
+  </tr>
+    <tr>
+    <td>gradScaleOptional</td>
+    <td>可选输入</td>
+    <td>可选输入，梯度缩放因子 s，用于混合精度训练（如 Loss Scaling）。若提供，则梯度会先除以该张量再更新。</td>
+    <td>FLOAT</td>
+    <td>-</td>
+  </tr>
+  <tr>
+    <td>foundInfOptional</td>
+    <td>可选输入</td>
+    <td>可选输入，指示梯度中是否出现无穷大或 NaN 的标记张量。若提供且等于1时，跳过本次更新。</td>
+    <td>FLOAT</td>
+    <td>-</td>
   </tr>
   <tr>
     <td>lr</td>
     <td>属性</td>
-    <td>学习率，对应公式中的η。</td>
-    <td>BFLOAT16、FLOAT16、FLOAT</td>
+    <td>学习率，对应公式中的η，取值范围是(0,1)，默认为0.001。</td>
+    <td>FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>beta1</td>
     <td>属性</td>
-    <td>一阶矩估计的衰减率，标量，对应公式中的β1。</td>
+    <td>一阶矩估计的衰减率，标量，对应公式中的β1，取值范围是(0,1)，默认为0.9。</td>
     <td>BFLOAT16、FLOAT16、FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>beta2</td>
     <td>属性</td>
-    <td>二阶矩估计的衰减率，标量，对应公式中的β2。</td>
-    <td>BFLOAT16、FLOAT16、FLOAT</td>
+    <td>二阶矩估计的衰减率，标量，对应公式中的β2，取值范围是(0,1)，默认为0.999。</td>
+    <td>FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>weight_decay</td>
     <td>属性</td>
-    <td>权重衰减值，对应公式中的weightDecay，默认为0。</td>
+    <td>权重衰减值，对应公式中的weightDecay，取值范围是(0,1)，默认为0.0。</td>
     <td>FLOAT</td>
     <td>-</td>
   </tr>
   <tr>
     <td>eps</td>
     <td>属性</td>
-    <td>用于数值稳定性的小常数，标量，对应公司中的ε。</td>
-    <td>BFLOAT16、FLOAT16、FLOAT</td>
+    <td>用于数值稳定性的小常数，标量，对应公式中的ε，默认为1e-8。</td>
+    <td>FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
@@ -165,20 +179,6 @@ $$
     <td>BOOL</td>
     <td>-</td>
   </tr>
-  <tr>
-    <td>grad_scale</td>
-    <td>可选属性</td>
-    <td>梯度缩放因子 s，用于混合精度训练（如 Loss Scaling）。若提供，则梯度会先除以该张量再更新。</td>
-    <td>BFLOAT16、FLOAT16、FLOAT</td>
-    <td>-</td>
-  </tr>
-  <tr>
-    <td>found_inf</td>
-    <td>可选属性</td>
-    <td>指示梯度中是否出现无穷大或 NaN 的标记张量。若提供且检测到异常，则跳过本次更新。</td>
-    <td>BFLOAT16、FLOAT16、FLOAT</td>
-    <td>-</td>
-  </tr>
 </tbody></table>
 
 ## 约束说明
@@ -187,7 +187,7 @@ $$
 
 - 同一个TensorList中每个Tensor的shape必须一致；paramsRef、expAvgsRef、expAvgSqsRef、maxExpAvgSqsRef、grads对应位置的Tensor的shape也必须一致。
 
-- stateSteps支持INT64、FLOAT32，TensorList中每个Tensor的shape必须为\[1\]。
+- stateSteps支持INT64、FLOAT32，tensorList长度必须与params一致，TensorList中每个Tensor不能为空且shape最好为\[1\]，否则会取第零个元素作为对应tensor的stateStep值。
 
 - amsgrad为false时，maxExpAvgSqsRef可为空；amsgrad为true时，maxExpAvgSqsRef必选且shape需与paramsRef一致。
 

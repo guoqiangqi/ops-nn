@@ -58,7 +58,7 @@ $$
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnFusedAdamGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnFusedAdam”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnFusedAdamGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnFusedAdam”接口执行计算。
 
 ```cpp
 aclnnStatus aclnnFusedAdamGetWorkspaceSize(
@@ -70,11 +70,11 @@ aclnnStatus aclnnFusedAdamGetWorkspaceSize(
     const aclTensorList* stateSteps,
     const aclTensor*     gradScaleOptional,
     const aclTensor*     foundInfOptional,
-    float                lr,
-    float                beta1,
-    float                beta2,
-    float                weightDecay,
-    float                eps,
+    double                lr,
+    double                beta1,
+    double                beta2,
+    double                weightDecay,
+    double                eps,
     bool                 amsgrad,
     bool                 maximize,
     uint64_t*            workspaceSize,
@@ -196,51 +196,51 @@ aclnnStatus aclnnFusedAdam(
         <td>x</td>
       </tr>
       <tr>
-        <td>lr（float）</td>
+        <td>lr（double）</td>
         <td>输入</td>
         <td>学习率，公式中的η。</td>
         <td>-</td>
-        <td>FLOAT</td>
+        <td>DOUBLE</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
       </tr>
       <tr>
-        <td>beta1（float）</td>
+        <td>beta1（double）</td>
         <td>输入</td>
         <td>β<sub>1</sub>参数。</td>
         <td>-</td>
-        <td>FLOAT</td>
+        <td>DOUBLE</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
       </tr>
       <tr>
-        <td>beta2（float）</td>
+        <td>beta2（double）</td>
         <td>输入</td>
         <td>β<sub>2</sub>参数。</td>
         <td>-</td>
-        <td>FLOAT</td>
+        <td>DOUBLE</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
       </tr>
       <tr>
-        <td>weightDecay（float）</td>
+        <td>weightDecay（double）</td>
         <td>输入</td>
         <td>权重衰减系数，公式中的λ。</td>
         <td>-</td>
-        <td>FLOAT</td>
+        <td>DOUBLE</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
       </tr>
       <tr>
-        <td>eps（float）</td>
+        <td>eps（double）</td>
         <td>输入</td>
         <td>防止除数为0。</td>
         <td>-</td>
-        <td>FLOAT</td>
+        <td>DOUBLE</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -289,7 +289,7 @@ aclnnStatus aclnnFusedAdam(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
 
@@ -369,7 +369,7 @@ aclnnStatus aclnnFusedAdam(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -382,7 +382,7 @@ aclnnStatus aclnnFusedAdam(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include "acl/acl.h"
@@ -468,9 +468,9 @@ int main()
     std::vector<float> maxexpavgsqsHostData1 = {1, 2, 3, 4, 5, 6, 7, 8};
     std::vector<float> stepsHostData1 = {3};
 
-    
+
     std::vector<float> gradScaleOptionalHostData = {2};
-    
+
     std::vector<float> paramsRefHostData2 = {9, 10, 11, 12};
     std::vector<float> gradsHostData2 = {0.9, 1.0, 1.1, 1.2};
     std::vector<float> expavgsHostData2 = {-1, -2, -3, -4};
@@ -478,7 +478,7 @@ int main()
     std::vector<float> maxexpavgsqsHostData2 = {2, 2, 2, 2};
     std::vector<float> stepsHostData2 = {4};
 
-    
+
     std::vector<int64_t> inputShape1 = {2, 2, 2};
     std::vector<int64_t> inputShape2 = {2, 2};
     std::vector<int64_t> scalarShape = {1};
@@ -560,11 +560,11 @@ int main()
     aclTensorList* maxexpavgsqsList = aclCreateTensorList(maxexpavgsqsData.data(), maxexpavgsqsData.size());
     aclTensorList* stepsList = aclCreateTensorList(stepsListData.data(), stepsListData.size());
 
-    float lr = 0.001f;
-    float beta1 = 0.9f;
-    float beta2 = 0.999f;
-    float weightDecay = 0.0f;
-    float eps = 1e-8;
+    double lr = 0.001f;
+    double beta1 = 0.9f;
+    double beta2 = 0.999f;
+    double weightDecay = 0.0f;
+    double eps = 1e-8;
     bool amsgrad = true;
     bool maximize = false;
 
@@ -621,7 +621,7 @@ int main()
     aclrtFree(expavgsqs1DeviceAddr);
     aclrtFree(maxexpavgsqs1DeviceAddr);
     aclrtFree(steps1DeviceAddr);
-    
+
     aclrtFree(paramsRef2DeviceAddr);
     aclrtFree(grads2DeviceAddr);
     aclrtFree(expavgs2DeviceAddr);
