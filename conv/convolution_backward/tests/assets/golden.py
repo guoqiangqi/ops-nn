@@ -69,6 +69,7 @@ def simulate_hf32_precision(data, short_soc_version=None):
     if short_soc_version is None:
         try:
             import torch_npu
+
             soc_name = torch_npu.npu.get_soc_version()
             if soc_name in (260, 261):
                 short_soc_version = "Ascend950"
