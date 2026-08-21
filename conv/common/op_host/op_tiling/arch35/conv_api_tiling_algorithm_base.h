@@ -47,6 +47,7 @@ protected:
     uint64_t InferHiL1(uint64_t hoL1, uint64_t kh, int64_t hi) const;
     uint64_t InferWiL1(uint64_t woL1, uint64_t kw, int64_t wi) const;
     void SetPBufferRes();
+    void SetWeightBypassFlag();
     void ResetOptGroupDoubleBuffer(bool resetFlag);
     bool CheckL0Buffer(uint64_t currmL0, uint64_t currkL0, uint64_t currnL0) const;
     bool CheckOptGroupPreload() const;

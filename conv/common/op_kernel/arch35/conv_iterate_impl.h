@@ -36,6 +36,7 @@ CONV_DECLARE_REG_IMPL(PreFusionProcess);
 template <class Intf, uint32_t ImplType>
 struct Iterate {
     template <bool sync = true>
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ != 5162)
     static __aicore__ inline bool call(Intf* self, bool enPartialSum = false, bool* updateL1Flag = nullptr)
     {
         if ASCEND_IS_AIC_CONV {
@@ -103,8 +104,29 @@ struct Iterate {
                                                       const uint64_t& kIter, const uint64_t& multiKBL1);
     static __aicore__ inline bool UpdateCommonIters(Intf* self, TempIters& tempIters);
     static __aicore__ inline void ConfigUpdateL1Flag(Intf* self);
+#else
+    static __aicore__ inline bool call(Intf* self, IterateParam& iterParam, bool enPartialSum = false,
+                                       bool* updateL1Flag = nullptr);
+    static __aicore__ inline bool IterateImplHWMode(Intf* self, IterateParam& iterParam, bool enPartialSum);
+    static __aicore__ inline void IterateK(Intf* self, IterateParam& iterParam,);
+    static __aicore__ inline void IterateBiasScale(Intf* self, IterateParam& iterParam);
+    static __aicore__ inline void ReduceK(Intf* self, IterateParam& iterParam);
+    static __aicore__ inline void ReduceOneK(Intf* self, IterateParam& iterParam);
+    static __aicore__ inline void InitIterParam(Intf* self, IterateParam& iterParam);
+    static __aicore__ inline void SetPreQuantAndReluMode(Intf* self, ConvFixParams& convFixParams);
+    static __aicore__ inline void SetParamsFor5162(Intf* self, ConvKernelParams& kernelParams,
+                                                   ConvFMatrixStepPosParams& convFMatrixParams,
+                                                   ConvStrideParams& strideParams,
+                                                   IterateParam& iterParam);
+    static __aicore__ inline void ProcessL0ModuleFor5162(Intf* self, IterateParam& iterParam,
+                                                         const uint64_t kStartPosition, const uint64_t kStep,
+                                                         uint16_t hStartPosIter, ConvKernelParams& kernelParams,
+                                                         ConvFMatrixStepPosParams& convFMatrixParams,
+                                                         ConvStrideParams& strideParams, ConvFixParams& convFixParams);
+#endif
 };
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ != 5162)
 template <class Intf, uint32_t ImplType>
 struct PreFusionProcess {
     template <bool sync = true>
@@ -1076,6 +1098,7 @@ __aicore__ void Iterate<Intf, ImplType>::ConfigUpdateL1Flag(Intf* self)
         }
     }
 }
+#endif
 
 }; // namespace ConvFunc
 
