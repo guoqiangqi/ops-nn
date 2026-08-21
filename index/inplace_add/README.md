@@ -11,12 +11,6 @@
 | <term>Atlas 推理系列产品</term>                          |    √     |
 | <term>Atlas 训练系列产品</term>                          |    √     |
 
-产品差异：
-
-- Ascend 950PR/Ascend 950DT：原生AI Core实现，支持功能说明中列出的全部13种数据类型。
-- Atlas A3 训练系列产品/Atlas A3 推理系列产品、Atlas A2 训练系列产品/Atlas A2 推理系列产品、Atlas 200I/500 A2 推理产品、Atlas 推理系列产品：无原生AI Core实现，由图融合规则AInplaceAddFusionPass改写为TensorMove与ScatterAdd执行，可用数据类型受ScatterAdd约束，为FLOAT16、FLOAT32、INT32。
-- Atlas 训练系列产品：同上由图融合规则改写执行，可用数据类型为FLOAT32、INT32。
-
 ## 功能说明
 
 - 算子功能：根据`indices`指定的第0维位置，将`v`中的切片加到`x`的对应切片，并原地更新`x`。输出`y`与`x`共享存储。
@@ -110,6 +104,10 @@
   </tbody>
 </table>
 
+- <term>Ascend 950PR/Ascend 950DT</term>：采用原生AI Core实现，`x`、`v`和`y`支持参数说明中列出的全部13种数据类型。
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas 200I/500 A2 推理产品</term>、<term>Atlas 推理系列产品</term>：未提供原生AI Core实现。GE图模式下，`AInplaceAddFusionPass`将本算子改写为`TensorMove`和`ScatterAdd`执行；`x`、`v`和`y`支持FLOAT16、FLOAT、INT32。
+- <term>Atlas 训练系列产品</term>：未提供原生AI Core实现。GE图模式下，`AInplaceAddFusionPass`将本算子改写为`TensorMove`和`ScatterAdd`执行；`x`、`v`和`y`支持FLOAT、INT32。
+
 ## 约束说明
 
 - `x`、`v`、`y`支持1～8维，`indices`仅支持一维；`v`的维度数必须与`x`相同。
@@ -129,13 +127,4 @@
 
 | 调用方式 | 样例代码 | 说明 |
 | :------- | :------- | :--- |
-| 图模式接口 | [test_geir_inplace_add](examples/test_geir_inplace_add.cpp) | 通过[算子IR](op_graph/inplace_add_proto.h)构建InplaceAdd算子图并执行RunGraph验证；样例使用INT64验证原生Ascend 950 binary。 |
-
-GE/IR构图片段：
-
-```cpp
-auto inplaceAdd = ge::op::InplaceAdd("inplace_add");
-inplaceAdd.set_input_x(xData);
-inplaceAdd.set_input_indices(indicesData);
-inplaceAdd.set_input_v(vData);
-```
+| GE图模式 | [test_geir_inplace_add](examples/test_geir_inplace_add.cpp) | 通过[算子IR](op_graph/inplace_add_proto.h)构建InplaceAdd算子图并执行RunGraph验证；样例使用INT64验证原生Ascend 950 binary。 |
