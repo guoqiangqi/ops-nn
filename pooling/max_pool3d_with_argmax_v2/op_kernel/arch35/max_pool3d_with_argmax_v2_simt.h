@@ -272,5 +272,4 @@ __aicore__ inline void MaxPool3DWithArgmaxV2Simt<VALUE_T, INDICES_T, Format_T, u
     }
 }
 } // namespace MaxPool3DWithArgmaxV2WithSimt
-
 #endif // MAX_POOL3D_WITH_ARGMAX_V2_SIMT_H
