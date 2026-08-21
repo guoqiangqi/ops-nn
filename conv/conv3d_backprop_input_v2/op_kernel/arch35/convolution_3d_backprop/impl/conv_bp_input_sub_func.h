@@ -286,8 +286,8 @@ __aicore__ inline void FullLoadToScaleL1(Intf* self)
     DataCopyPadParams padParams(true, 0, rightPadding, 0);
     if constexpr (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
         if (self->ctx.tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-            LocalTensor<typename Intf::ScaleT0> useScaleL1 =
-                self->ctx.scale0L1Que_.template AllocTensor<typename Intf::ScaleT0>();
+            LocalTensor<typename Intf::ScaleT0> useScaleL1 = self->ctx.scale0L1Que_
+                                                                 .template AllocTensor<typename Intf::ScaleT0>();
             DataCopyPad<typename Intf::ScaleT0>(useScaleL1, self->ctx.scale0Global_, dataCopyParams, padParams);
             self->ctx.scale0L1Que_.EnQue(useScaleL1);
             self->ctx.scale0L1Buf_ = self->ctx.scale0L1Que_.template DeQue<typename Intf::ScaleT0>();
@@ -296,10 +296,10 @@ __aicore__ inline void FullLoadToScaleL1(Intf* self)
 #ifdef DTYPE_Y1
     using Intf1 = Convolution3DBackprop::Output1Intf<Intf>;
     if constexpr (Intf1::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-        if (self->ctx.hasSecondOutput_ && self->ctx.tiling_->quantMode1 ==
-                                              static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-            LocalTensor<typename Intf::Scale1T> useScale1L1 =
-                self->ctx.scale1L1Que_.template AllocTensor<typename Intf::Scale1T>();
+        if (self->ctx.hasSecondOutput_ &&
+            self->ctx.tiling_->quantMode1 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            LocalTensor<typename Intf::Scale1T> useScale1L1 = self->ctx.scale1L1Que_
+                                                                  .template AllocTensor<typename Intf::Scale1T>();
             DataCopyPad<typename Intf::Scale1T>(useScale1L1, self->ctx.scale1Global_, dataCopyParams, padParams);
             self->ctx.scale1L1Que_.EnQue(useScale1L1);
             self->ctx.scale1L1Buf_ = self->ctx.scale1L1Que_.template DeQue<typename Intf::Scale1T>();
