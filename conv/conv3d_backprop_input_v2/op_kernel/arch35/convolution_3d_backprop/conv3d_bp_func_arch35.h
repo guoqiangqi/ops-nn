@@ -451,7 +451,7 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         pongBase = (pingSize <= halfL1Size) ? halfL1Size : pingSize;
         totalL1Need = pongBase + aAligned + bAligned;
     } else {
-        totalL1Need = aAligned + bAligned + biasSize + scaleSize;
+        totalL1Need = aAligned + bAligned;
         if (a1DoubleBuf) {
             totalL1Need += aAligned;
         }
@@ -1140,8 +1140,8 @@ struct IterateAll {
     {
         bool hasBias = self->ctx.hasBias_;
         if (unlikely(hasBias && self->ctx.tiling_->isBiasFullLoad)) {
-            WaitFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
             if (fullLoadBiasFlag_) {
+                WaitFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
                 Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
             }
         }
