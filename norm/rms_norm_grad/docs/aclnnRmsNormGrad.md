@@ -290,7 +290,13 @@ aclnnStatus aclnnRmsNormGrad(
   <!-- end id10 -->
 
 - 确定性计算：
-  - aclnnRmsNormGrad默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+
+  <!-- npu="A3,910b,310p" id11 -->
+  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnRmsNormGrad默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+  <!-- end id11 -->
+  <!-- npu="950" id12 -->
+  - <term>Ascend 950PR/Ascend 950DT</term>：aclnnRmsNormGrad默认确定性实现。
+  <!-- end id12 -->
 
 ## 调用示例
 
@@ -440,7 +446,7 @@ int main()
     void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret;);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     }
     // 调用aclnnRmsNormGrad第二段接口
     ret = aclnnRmsNormGrad(workspaceAddr, workspaceSize, executor, stream);

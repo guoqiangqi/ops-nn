@@ -173,7 +173,7 @@ void AddLayerNormQuantRegbaseTiling::SetTilingDataAndTilingKeyAndWorkSpace(AddLa
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     currentWorkspace[0] = usrWorkspaceSize;
 
-    OP_LOGI("SetTilingDataAndTilingKeyAndWorkSpace", "Tilingdata tilingKey = %u, usr Workspace: %zu", tilingKey,
+    OP_LOGI("SetTilingDataAndTilingKeyAndWorkSpace", "TilingData tilingKey = %u, usr Workspace: %zu", tilingKey,
             usrWorkspaceSize);
     OP_LOGI("SetTilingData", "blockSize: %u, usedCoreNum:%u, vlFp32:%u, rowsPerCore:%ld, rowsPerTailCore:%ld",
             this->blockSize_, this->usedCoreNum_, this->vlFp32_, this->rowsPerCore_, this->rowsPerTailCore_);
@@ -404,12 +404,12 @@ bool AddLayerNormQuantRegbaseTiling::DoUbTiling()
     if (this->isDynamicQuant_) {
         OP_CHECK_IF(CheckDynQuantFullLoadTiling(), OP_LOGW(context_->GetNodeName(), "Ub Tiling: FullLoad."),
                     return true);
-        OP_CHECK_IF(CheckDynQuantWelfordTiling(), OP_LOGW(context_->GetNodeName(), "Ub Tiling: WelFord."), return true);
+        OP_CHECK_IF(CheckDynQuantWelfordTiling(), OP_LOGW(context_->GetNodeName(), "Ub Tiling: Welford."), return true);
         return false;
     } else {
         OP_CHECK_IF(CheckStcQuantFullLoadTiling(), OP_LOGW(context_->GetNodeName(), "Ub Tiling: FullLoad."),
                     return true);
-        OP_CHECK_IF(CheckStcQuantWelfordTiling(), OP_LOGW(context_->GetNodeName(), "Ub Tiling: WelFord."), return true);
+        OP_CHECK_IF(CheckStcQuantWelfordTiling(), OP_LOGW(context_->GetNodeName(), "Ub Tiling: Welford."), return true);
         return false;
     }
 }
@@ -587,7 +587,7 @@ bool AddLayerNormQuantRegbaseTiling::CheckTensorAndAttr()
     bool weightShapeEqual = ((*gammaShape) == (*betaShape));
     OP_CHECK_IF(!(elewiseShapeEqual && weightShapeEqual),
                 OP_LOGW(this->context_->GetNodeName(),
-                        "Got x1/x2/y1/x shape not equat OR gamma/beta Shape not equal, tiling FAILED."),
+                        "Got x1/x2/y1/x shape not equal OR gamma/beta Shape not equal, tiling FAILED."),
                 return false);
 
     OP_CHECK_IF(HasZeroDim(x1Shape),
@@ -738,7 +738,7 @@ bool AddLayerNormQuantRegbaseTiling::CheckOptionalInputDtype(ge::DataType x1Dtyp
     ge::DataType baseDtype{};
     bool hasBase = false;
 
-    auto checkOpt = [&](bool exist, int32_t idx, const char* name) -> bool {
+    auto checkOpt = [this, x1Dtype, &baseDtype, &hasBase](bool exist, int32_t idx, const char* name) -> bool {
         if (!exist) {
             return true;
         }
@@ -834,8 +834,8 @@ bool AddLayerNormQuantRegbaseTiling::CheckDtype()
 
 bool AddLayerNormQuantRegbaseTiling::CheckOutputDtype(ge::DataType x1Dtype)
 {
-    auto checkEq = [&](bool guard, int32_t idx, const std::string& name, ge::DataType expected,
-                       const std::string& reason) -> bool {
+    auto checkEq = [this](bool guard, int32_t idx, const std::string& name, ge::DataType expected,
+                          const std::string& reason) -> bool {
         if (!guard) {
             return true;
         }
@@ -850,7 +850,6 @@ bool AddLayerNormQuantRegbaseTiling::CheckOutputDtype(ge::DataType x1Dtype)
         }
         return true;
     };
-
     if (!checkEq(true, Y1_IDX, "y1", ge::DT_INT8, "y1 dtype must be int8")) {
         return false;
     }
