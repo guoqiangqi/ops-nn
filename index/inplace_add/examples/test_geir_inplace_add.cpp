@@ -43,6 +43,7 @@ using std::vector;
 namespace {
 constexpr int32_t RET_FAILED = -1;
 constexpr int32_t RET_SUCCESS = 0;
+constexpr DataType kTestDataType = DT_FLOAT;
 std::vector<std::unique_ptr<uint8_t[]>> g_inputHolder;
 
 string GetTime()
@@ -164,14 +165,14 @@ int32_t WriteDataToFile(const string& binFile, uint64_t dataSize, uint8_t* input
 bool CheckOutput(const Tensor& output)
 {
     const vector<int64_t> expectedShape = {4, 6};
-    if (output.GetTensorDesc().GetDataType() != DT_INT64 ||
+    if (output.GetTensorDesc().GetDataType() != kTestDataType ||
         output.GetTensorDesc().GetShape().GetDims() != expectedShape || output.GetData() == nullptr) {
         return false;
     }
 
-    const auto* values = reinterpret_cast<const int64_t*>(output.GetData());
+    const auto* values = reinterpret_cast<const float*>(output.GetData());
     for (size_t row = 0; row < static_cast<size_t>(expectedShape[0]); ++row) {
-        const int64_t expected = row < 2 ? 4 : 2;
+        const float expected = row < 2 ? 4.0F : 2.0F;
         for (size_t column = 0; column < static_cast<size_t>(expectedShape[1]); ++column) {
             const size_t offset = row * static_cast<size_t>(expectedShape[1]) + column;
             if (values[offset] != expected) {
@@ -212,9 +213,9 @@ int32_t AddDataInput(Graph& graph, vector<Tensor>& input, vector<Operator>& inpu
 int32_t CreateOppInGraph(vector<Tensor>& input, vector<Operator>& inputs, vector<Operator>& outputs, Graph& graph)
 {
     auto inplaceAdd = op::InplaceAdd("inplaceAdd1");
-    // INT64 is intentionally used here so the existing TensorMove + ScatterAdd fusion pass does not
-    // replace InplaceAdd. This example therefore validates the native Ascend 950 InplaceAdd binary.
-    DataType xDtype = DT_INT64;
+    // FLOAT is supported by the legacy TensorMove + ScatterAdd fusion. Using it here detects whether
+    // Ascend 950 keeps the native InplaceAdd node instead of silently taking the legacy graph path.
+    DataType xDtype = kTestDataType;
     vector<int64_t> xShape = {4, 6};
     vector<int64_t> indicesShape = {2};
     vector<int64_t> vShape = {2, 6};

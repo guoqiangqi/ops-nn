@@ -250,11 +250,11 @@ TEST_F(InplaceAddFusionPassTest, inplaceAddFusionUnsupportedPlatformFail)
     EXPECT_EQ(CountNodeByType(graph, kScatterAddType), 0);
 }
 
-// Positive: Ascend950 (a non-310 platform) still fuses.
-TEST_F(InplaceAddFusionPassTest, inplaceAddFusion950Success)
+// Ascend950 has a native InplaceAdd implementation and must keep the original graph node.
+TEST_F(InplaceAddFusionPassTest, inplaceAddFusion950Skip)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
+    fe::PlatformInfo platformInfo{};
+    fe::OptionalInfo optiCompilationInfo{};
     platformInfo.soc_info.ai_core_cnt = 64;
     platformInfo.str_info.short_soc_version = "Ascend950";
     optiCompilationInfo.soc_version = "Ascend950";
@@ -266,6 +266,8 @@ TEST_F(InplaceAddFusionPassTest, inplaceAddFusion950Success)
     ops::AInplaceAddFusionPass pass;
     Status status = pass.Run(graph, passContext);
 
-    EXPECT_EQ(status, SUCCESS);
-    EXPECT_EQ(CountNodeByType(graph, kScatterAddType), 1);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodeByType(graph, kInplaceAddType), 1);
+    EXPECT_EQ(CountNodeByType(graph, kTensorMoveType), 0);
+    EXPECT_EQ(CountNodeByType(graph, kScatterAddType), 0);
 }
