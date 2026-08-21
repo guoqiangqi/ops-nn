@@ -71,6 +71,8 @@ public:
         padHDx = dx.padHDx; padUDx = dx.padUDx; padLDx = dx.padLDx;
         dilatedHk = dx.dilatedHk; dilatedWk = dx.dilatedWk;
         alignedDilatedW = dx.alignedDilatedW;
+        dataPerBlock = dx.dataPerBlock == 0 ? static_cast<uint32_t>(32 / sizeof(T)) : dx.dataPerBlock;
+        alignedWi = ((gradInW + dataPerBlock - 1) / dataPerBlock) * dataPerBlock;
 
         blockDim = static_cast<uint32_t>(tilingData->params.coreNum);
 
@@ -83,6 +85,12 @@ public:
         gradInputGm.SetGlobalBuffer((__gm__ T*)gradInput, totalGradIn);
 
         pipe.InitBuffer(tmpBufWeightDilated, kernelH * alignedDilatedW * sizeof(T));
+        if constexpr (std::is_same<T, bfloat16_t>::value) {
+            pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
+            pipe.InitBuffer(tmpBufProd, alignedWi * sizeof(float));
+            pipe.InitBuffer(tmpBufGradRow, alignedWi * sizeof(T));
+            pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+        }
     }
 
     __aicore__ inline void Process()
@@ -103,13 +111,29 @@ public:
         uint64_t start, end;
         Partition(blockIdx, blockDim, totalRows, start, end);
         for (uint64_t r = start; r < end; r++) {
-            ComputeRow(r);
+            if constexpr (std::is_same<T, bfloat16_t>::value) {
+                if (CanUseBf16VecRow()) {
+                    ComputeRowBf16Vec(r);
+                } else {
+                    ComputeRow(r);
+                }
+            } else {
+                ComputeRow(r);
+            }
         }
 
         PRINTF("[VecConv3dDx] core %u/%u done", blockIdx, blockDim);
     }
 
 private:
+    template <HardEvent E>
+    __aicore__ inline void SyncEvent()
+    {
+        event_t evt = static_cast<event_t>(pipe.FetchEventID(E));
+        SetFlag<E>(evt);
+        WaitFlag<E>(evt);
+    }
+
     __aicore__ inline void Partition(uint32_t idx, uint32_t cores, uint64_t total, uint64_t& start,
                                      uint64_t& end) const
     {
@@ -117,6 +141,125 @@ private:
         start = static_cast<uint64_t>(idx) * per;
         end = (start + per < total) ? (start + per) : total;
         if (start > total) start = total;
+    }
+
+    // 仅 BF16 使用：strideW=1 时，W 维的错位用 DataCopyPad 的左右零填充在 UB
+    // 内构造出来，从而避免逐点 scalar GetValue/SetValue。
+    __aicore__ inline bool CanUseBf16VecRow() const
+    {
+        if (strideW != 1) {
+            return false;
+        }
+        if (padLDx != 0) {
+            return false;
+        }
+        if (dilatedWk > 255 || gradInW == 0 || gradOutW == 0 || dataPerBlock == 0) {
+            return false;
+        }
+        return alignedWi <= 0xFFFFU;
+    }
+
+    __aicore__ inline void AccumulateBf16Tap(uint64_t goRowBase, uint32_t dw, float wv,
+                                             LocalTensor<float>& rowAcc, LocalTensor<float>& prod,
+                                             LocalTensor<T>& gradRow)
+    {
+        if (dw >= gradOutW) {
+            return;
+        }
+
+        const uint32_t validLen = gradOutW - dw > gradInW ? gradInW : gradOutW - dw;
+        if (validLen == 0) {
+            return;
+        }
+        const uint32_t rightPad = gradInW - validLen;
+
+        Duplicate(gradRow, static_cast<T>(0), alignedWi);
+        SyncEvent<HardEvent::V_MTE2>();
+
+        DataCopyExtParams tapParams(1, validLen * sizeof(T), 0, 0, 0);
+        DataCopyPadExtParams<T> tapPad(true, 0, static_cast<uint8_t>(rightPad), static_cast<T>(0));
+        DataCopyPad<T>(gradRow, gradOutputGm[goRowBase + dw], tapParams, tapPad);
+
+        SyncEvent<HardEvent::MTE2_V>();
+
+        Cast(prod, gradRow, RoundMode::CAST_NONE, alignedWi);
+        Muls(prod, prod, wv, alignedWi);
+        Add(rowAcc, rowAcc, prod, alignedWi);
+    }
+
+    __aicore__ inline void ComputeRowBf16Vec(uint64_t r)
+    {
+        uint64_t rest = r;
+        const uint32_t hi = rest % gradInH; rest /= gradInH;
+        const uint32_t diRow = rest % gradInD; rest /= gradInD;
+        const uint32_t ci = rest % gradInC; rest /= gradInC;
+        const uint32_t n = static_cast<uint32_t>(rest);
+
+        const uint64_t rowBase = (static_cast<uint64_t>(n) * gradInC + ci) * gradInD * gradInH * gradInW +
+                                 static_cast<uint64_t>(diRow) * gradInH * gradInW +
+                                 static_cast<uint64_t>(hi) * gradInW;
+
+        LocalTensor<float> rowAcc = tmpBufRowAcc.Get<float>();
+        LocalTensor<float> prod = tmpBufProd.Get<float>();
+        LocalTensor<T> gradRow = tmpBufGradRow.Get<T>();
+        LocalTensor<T> outH = tmpBufOutH.Get<T>();
+        LocalTensor<T> weightDilated = tmpBufWeightDilated.Get<T>();
+
+        Duplicate(rowAcc, 0.0f, alignedWi);
+
+        for (uint32_t co = 0; co < gradOutC; co++) {
+            for (uint32_t doIdx = 0; doIdx < gradOutD; doIdx++) {
+                for (uint32_t dk = 0; dk < kernelD; dk++) {
+                    const int32_t di = static_cast<int32_t>(doIdx) * strideD +
+                                       static_cast<int32_t>(dk) * dilationD - padFront;
+                    if (di != static_cast<int32_t>(diRow)) continue;
+
+                    for (uint32_t i = 0; i < kernelH * alignedDilatedW; i++) {
+                        weightDilated.SetValue(i, static_cast<T>(0));
+                    }
+                    const uint64_t wBase = (static_cast<uint64_t>(co) * gradInC + ci) * kernelD * kernelH * kernelW +
+                                           static_cast<uint64_t>(dk) * kernelH * kernelW;
+                    for (uint32_t kh = 0; kh < kernelH; kh++) {
+                        for (uint32_t kw = 0; kw < kernelW; kw++) {
+                            const uint32_t dh = (kernelH - 1 - kh) * dilationH;
+                            const uint32_t dw = (kernelW - 1 - kw) * dilationW;
+                            weightDilated.SetValue(dh * alignedDilatedW + dw,
+                                                   weightGm.GetValue(wBase + kh * kernelW + kw));
+                        }
+                    }
+
+                    const uint64_t goPlaneBase = (static_cast<uint64_t>(n) * gradOutC + co) *
+                                                     gradOutD * gradOutH * gradOutW +
+                                                 static_cast<uint64_t>(doIdx) * gradOutH * gradOutW;
+
+                    for (uint32_t dh = 0; dh < dilatedHk; dh++) {
+                        const int32_t hoRaw = static_cast<int32_t>(dh + hi) - padUDx;
+                        if (hoRaw < 0 || hoRaw % strideH != 0) continue;
+                        const int32_t ho = hoRaw / strideH;
+                        if (ho >= static_cast<int32_t>(gradOutH)) continue;
+
+                        const uint64_t goRowBase = goPlaneBase + static_cast<uint64_t>(ho) * gradOutW;
+
+                        for (uint32_t dw = 0; dw < dilatedWk; dw++) {
+                            const float wv = VecToFloat(
+                                weightDilated.GetValue(dh * alignedDilatedW + dw));
+                            if (wv == 0.0f) continue;
+
+                            AccumulateBf16Tap(goRowBase, dw, wv, rowAcc, prod, gradRow);
+                        }
+                    }
+                }
+            }
+        }
+
+        Cast(outH, rowAcc, RoundMode::CAST_RINT, alignedWi);
+        SyncEvent<HardEvent::V_MTE3>();
+
+        DataCopyExtParams outParams(1, static_cast<uint32_t>(gradInW) * sizeof(T), 0, 0, 0);
+        DataCopyPad<T>(gradInputGm[rowBase], outH, outParams);
+
+        // 等本次 MTE3 读完 outH，下一行的 Cast 才能覆写 outH。
+        SyncEvent<HardEvent::MTE3_V>();
     }
 
     __aicore__ inline void ComputeRow(uint64_t r)
@@ -199,10 +342,15 @@ private:
     uint32_t dilationD, dilationH, dilationW;
     int32_t padFront, padHDx, padUDx, padLDx;
     uint32_t dilatedHk, dilatedWk, alignedDilatedW;
+    uint32_t dataPerBlock, alignedWi;
     uint32_t blockDim;
 
     TPipe pipe;
     TBuf<QuePosition::VECCALC> tmpBufWeightDilated;
+    TBuf<QuePosition::VECCALC> tmpBufRowAcc;
+    TBuf<QuePosition::VECCALC> tmpBufProd;
+    TBuf<QuePosition::VECCALC> tmpBufGradRow;
+    TBuf<QuePosition::VECCALC> tmpBufOutH;
 
     GlobalTensor<T> gradOutputGm;
     GlobalTensor<T> weightGm;
