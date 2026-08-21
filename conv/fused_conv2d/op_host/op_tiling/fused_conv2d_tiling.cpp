@@ -44,7 +44,7 @@ constexpr int64_t M_OUT = HO * WO;  // 8064
 
 namespace optiling {
 
-static ge::graphStatus TilingForFusedConv2D(gert::TilingContext* context)
+static ge::graphStatus TilingForFusedConv2d(gert::TilingContext* context)
 {
     auto platform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
 
@@ -107,7 +107,7 @@ static ge::graphStatus TilingForFusedConv2D(gert::TilingContext* context)
     // Trim cores that ceil() would leave with nothing to do.
     blockDim = static_cast<uint32_t>((NCHUNK + chunksPerCore - 1) / chunksPerCore);
 
-    FusedConv2DTilingData tilingData;
+    FusedConv2dTilingData tilingData;
     tilingData.set_cin(static_cast<uint32_t>(CI));
     tilingData.set_hin(static_cast<uint32_t>(HI));
     tilingData.set_win(static_cast<uint32_t>(WI));
@@ -133,16 +133,16 @@ static ge::graphStatus TilingForFusedConv2D(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingPrepareForFusedConv2D(gert::TilingParseContext* context)
+static ge::graphStatus TilingPrepareForFusedConv2d(gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(FusedConv2D).Tiling(TilingForFusedConv2D).TilingParse<int>(TilingPrepareForFusedConv2D);
+IMPL_OP_OPTILING(FusedConv2d).Tiling(TilingForFusedConv2d).TilingParse<int>(TilingPrepareForFusedConv2d);
 } // namespace optiling
 
 namespace ops {
-static ge::graphStatus InferShapeForFusedConv2D(gert::InferShapeContext* context)
+static ge::graphStatus InferShapeForFusedConv2d(gert::InferShapeContext* context)
 {
     gert::Shape* yShape = context->GetOutputShape(0);
     if (yShape == nullptr) {
@@ -154,12 +154,12 @@ static ge::graphStatus InferShapeForFusedConv2D(gert::InferShapeContext* context
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataTypeForFusedConv2D(gert::InferDataTypeContext* context)
+static ge::graphStatus InferDataTypeForFusedConv2d(gert::InferDataTypeContext* context)
 {
     // y is the requantised int8 output, not fp32 -- see fused_conv2d_def.cpp.
     context->SetOutputDataType(0, ge::DT_INT8);
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(FusedConv2D).InferShape(InferShapeForFusedConv2D).InferDataType(InferDataTypeForFusedConv2D);
+IMPL_OP_INFERSHAPE(FusedConv2d).InferShape(InferShapeForFusedConv2d).InferDataType(InferDataTypeForFusedConv2d);
 } // namespace ops

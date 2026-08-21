@@ -1,4 +1,4 @@
-# FusedConv2D
+# FusedConv2d
 
 ## 产品支持情况
 
@@ -88,10 +88,10 @@ shape 错误，因为 kernel 无论如何都搬固定的 512 B。
 
 ## 调用说明
 
-生成的 aclnn 接口为 `aclnnFusedConv2D`，头文件 `aclnnop/aclnn_fused_conv2_d.h`：
+生成的 aclnn 接口为 `aclnnFusedConv2d`，头文件 `aclnnop/aclnn_fused_conv2d.h`：
 
 ```c
-aclnnFusedConv2DGetWorkspaceSize(x, filter1, bias1, scale1, filter2, bias2, scale2, out,
+aclnnFusedConv2dGetWorkspaceSize(x, filter1, bias1, scale1, filter2, bias2, scale2, out,
                                  &workspaceSize, &executor);
-aclnnFusedConv2D(workspace, workspaceSize, executor, stream);
+aclnnFusedConv2d(workspace, workspaceSize, executor, stream);
 ```
