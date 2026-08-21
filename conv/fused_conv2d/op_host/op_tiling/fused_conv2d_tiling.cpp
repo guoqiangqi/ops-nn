@@ -17,6 +17,9 @@
 #include "register/op_def_registry.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "tiling/tiling_api.h"
+// platform_ascendc.h only forward-declares NpuArch; soc_spec.h is where the
+// enumerators live. Same include ops-nn's other arch-gated tilings use.
+#include "platform/soc_spec.h"
 
 namespace {
 // Mirrors op_kernel/arch35/fused_conv2d_geometry.h. The kernel's L1 residency
@@ -44,6 +47,18 @@ namespace optiling {
 static ge::graphStatus TilingForFusedConv2D(gert::TilingContext* context)
 {
     auto platform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+
+    // MC62 / 5102 ONLY, checked at runtime.
+    // The kernel is written against dav-510r2 and nothing else: int8 in, int32
+    // accumulate, per-channel VREQ8 requant out. Its headers refuse to compile
+    // for any other __NPU_ARCH__ (op_kernel/arch35/*.h) and fused_conv2d_def.cpp
+    // registers exactly one config, "mc62". This is the runtime half of that
+    // same statement -- if a graph somehow reaches this tiling on another part,
+    // refuse here rather than emit a launch for a binary that does not exist.
+    if (platform.GetCurNpuArch() != NpuArch::DAV_5102) {
+        return ge::GRAPH_FAILED;
+    }
+
     uint32_t aicNum = platform.GetCoreNumAic();
     if (aicNum == 0) {
         return ge::GRAPH_FAILED;

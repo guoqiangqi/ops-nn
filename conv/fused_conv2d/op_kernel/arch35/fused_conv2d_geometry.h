@@ -68,6 +68,14 @@
 #ifndef FUSED_CONV2D_GEOMETRY_H
 #define FUSED_CONV2D_GEOMETRY_H
 
+// MC62 / 5102 only. Every size below is a 5102 on-chip capacity (L1 512 KB,
+// L0A/L0B 64 KB, L0C 256 KB, BT 4 KB) and the dtype set is the 5102 cube's
+// int8 -> int32 one. Compiled for another part these constants would still
+// build and would be quietly wrong, so refuse instead.
+#if !defined(__NPU_ARCH__) || (__NPU_ARCH__ != 5102)
+#error "fused_conv2d is MC62-only: this header requires __NPU_ARCH__ == 5102 (device arch dav-510r2). Build with --soc=mc62."
+#endif
+
 #include <cstdint>
 
 namespace FusedConv2D {

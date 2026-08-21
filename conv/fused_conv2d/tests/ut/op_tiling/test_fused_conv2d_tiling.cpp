@@ -32,7 +32,9 @@
  *     hand-builds: chunkTotal 24, chunksPerCore 3, blockDim 8.
  *  2. It REFUSES anything else. Tiling is the only thing standing between a
  *     caller with the wrong shape and a kernel that would read out of bounds,
- *     so the refusals are the load-bearing half.
+ *     so the refusals are the load-bearing half. That includes the PART: this
+ *     operator is MC62-only, and rejects_non_5102_platform pins that a platform
+ *     identical in every way except __NPU_ARCH__ is turned away.
  *  3. The int8 x dim-0. With C0 = 32 bytes (int8) rather than 16 (fp16),
  *     C1 = Cin/C0 = 2 and x is [2*288*112, 32] = [64512, 32]. The fp16-era
  *     value was [129024, 16]. Case rejects_fp16_era_x_shape pins that: it is
@@ -138,9 +140,12 @@ struct TilingResult {
 
 // Drive TilingForFusedConv2D once. Shapes are parameters so the reject cases
 // can perturb exactly one of them.
+// npuArch is a parameter so that rejects_non_5102_platform can hand tiling a
+// platform that is well-formed in every other respect and differs only in the
+// part it describes.
 TilingResult RunTiling(const std::vector<int64_t>& xShapeDims, const std::vector<int64_t>& f1Dims,
                        const std::vector<int64_t>& f2Dims, const std::vector<int64_t>& yDims, int64_t biasLen = COUT,
-                       int64_t scaleLen = COUT)
+                       int64_t scaleLen = COUT, const char* npuArch = "5102")
 {
     TilingResult out;
 
@@ -170,7 +175,7 @@ TilingResult RunTiling(const std::vector<int64_t>& xShapeDims, const std::vector
 
     std::map<std::string, std::string> socInfos, aicoreSpec, intrinsics;
     GetPlatFormInfos(kCompileInfo, socInfos, aicoreSpec, intrinsics);
-    std::map<std::string, std::string> socVersionInfos = {{"NpuArch", "5102"}};
+    std::map<std::string, std::string> socVersionInfos = {{"NpuArch", npuArch}};
 
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
@@ -296,6 +301,20 @@ TEST_F(FusedConv2DTiling, rejects_wrong_output_shape)
 {
     TilingResult r = RunTiling({X_ROWS, C0}, {COUT, KSIZE}, {COUT, KSIZE}, {M_OUT / 2, COUT});
     EXPECT_EQ(r.status, ge::GRAPH_FAILED);
+}
+
+// MC62 / 5102 ONLY. Everything about this call is the supported case except the
+// part: shapes, dtypes and core count are the ones accepts_the_supported_int8_
+// shape passes. 3510 is the near miss that matters -- it is the other "arch35"
+// cube, it shares the whole data-movement API this operator uses, and it is what
+// the kernel headers used to also compile for. It has no int32 cube accumulator,
+// so a launch there would compute nothing; tiling refuses before that.
+TEST_F(FusedConv2DTiling, rejects_non_5102_platform)
+{
+    TilingResult r3510 = RunTiling({X_ROWS, C0}, {COUT, KSIZE}, {COUT, KSIZE}, {M_OUT, COUT}, COUT, COUT, "3510");
+    EXPECT_EQ(r3510.status, ge::GRAPH_FAILED);
+    TilingResult r2201 = RunTiling({X_ROWS, C0}, {COUT, KSIZE}, {COUT, KSIZE}, {M_OUT, COUT}, COUT, COUT, "2201");
+    EXPECT_EQ(r2201.status, ge::GRAPH_FAILED);
 }
 
 // A SHORT SCALE TABLE IS THE ONE ERROR THAT WOULD NOT TRAP AT RUNTIME: the
