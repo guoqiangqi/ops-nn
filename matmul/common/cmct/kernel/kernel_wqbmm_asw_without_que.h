@@ -122,9 +122,12 @@ public:
                     int64_t offsetC = Get<2>(blockOffset);
                     int64_t offsetBias = Get<3>(blockOffset);
                     offsetC += mOffset * n + nOffset;
-                    // per-channel scale 与 bias 均按 N 索引，共用 offsetBias 作为 GM 偏移
-                    blockMmadOp(cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias],
-                                scaleGlobal_[offsetBias], blockShape, tileIdx == curBlockIdx);
+                    // offsetBias 在无 bias 时恒为 0（见 GetOffsetForNDLayout），per-channel scale 的 N 向
+                    // GM 偏移必须独立计算；scale 与 bias 均按 N 元素索引，需叠加 nIter 的 nOffset
+                    int64_t offsetScale = Get<1>(blockCoord) + nOffset;
+                    blockMmadOp(cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB],
+                                biasGlobal_[offsetBias + nOffset], scaleGlobal_[offsetScale], blockShape,
+                                tileIdx == curBlockIdx);
                 }
             }
         }
