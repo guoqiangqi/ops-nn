@@ -17,7 +17,7 @@
 #include <cstdint>
 #include "adaptive_avg_pool3d_gather_trans_tiling.h"
 
-constexpr uint64_t GT_KERNEL_SIZE_LIMIT = 4;
+constexpr uint64_t GT_KERNEL_SIZE_LIMIT = 6;
 constexpr uint64_t GT_RESERVE_UB_SIZE = 0;
 constexpr uint64_t GT_DOUBLE = 2;
 constexpr uint64_t GT_NC_SIZE_LIMIT = 6000;
