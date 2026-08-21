@@ -166,7 +166,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
         <td>可选输入</td>
         <td>偏置输入，公式中的<code>bias</code>。</td>
         <td>当不需要时传入空指针。</td>
-        <td>FLOAT16、BFLOAT16、、FLOAT</td>
+        <td>FLOAT16、BFLOAT16、FLOAT</td>
         <td>ND</td>
         <td>1、2</td>
         <td>×</td>
@@ -180,7 +180,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
         MX<a href="../../../docs/zh/context/quant_mode_introduction.md" target="_blank">量化模式</a>下，值固定要求传32；<br>
         perchannel<a href="../../../docs/zh/context/quant_mode_introduction.md" target="_blank">量化模式</a>下，值传0。<br>
         </td>
-        <td>UINT64</td>
+        <td>INT</td>
         <td>-</td>
         <td>-</td>
         <td>-</td>
@@ -436,6 +436,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       *tensor = aclCreateTensor(
           shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
           *deviceAddr);
+      CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); return ACL_ERROR_INVALID_PARAM);
       return 0;
   }
 
@@ -484,6 +485,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
               nzShape.size(), *deviceAddr);
       }
 
+      CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); return ACL_ERROR_INVALID_PARAM);
       return 0;
   }
 
@@ -757,6 +759,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       *tensor = aclCreateTensor(
           shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
           *deviceAddr);
+      CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); return ACL_ERROR_INVALID_PARAM);
       return 0;
   }
 
@@ -768,7 +771,8 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       auto size =static_cast<uint64_t>(GetShapeSize(shape) * sizeof(T));
       const aclIntArray* mat2Size = aclCreateIntArray(shape.data(), shape.size());
       auto ret = aclnnCalculateMatmulWeightSizeV2(mat2Size, dataType, &size);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCalculateMamtulWeightSizeV2 failed. ERROR: %d\n", ret); return ret);
+      aclDestroyIntArray(mat2Size);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCalculateMatmulWeightSizeV2 failed. ERROR: %d\n", ret); return ret);
 
       // 调用aclrtMalloc申请device侧内存
       ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
@@ -787,6 +791,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       *tensor = aclCreateTensor(
           shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
           *deviceAddr);
+      CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); return ACL_ERROR_INVALID_PARAM);
       return 0;
   }
 
@@ -934,7 +939,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
       int32_t deviceId = 0;
       aclrtStream stream;
       auto ret = AclnnWeightQuantBatchMatmulNzA16W8Test(deviceId, stream);
-      CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("AclnnWeightQuantBatchMatmulV2Test failed. ERROR: %d\n", ret);
+      CHECK_FREE_RET(ret == ACL_SUCCESS, LOG_PRINT("AclnnWeightQuantBatchMatmulNzA16W8Test failed. ERROR: %d\n", ret);
                      return ret);
 
       Finalize(deviceId, stream);

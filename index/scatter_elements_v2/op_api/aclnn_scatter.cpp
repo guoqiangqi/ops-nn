@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License")
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -28,14 +28,14 @@
 #include "op_api/scatter_update.h"
 #include "../../tf_scatter_add/op_host/op_api/tf_scatter_add.h"
 #include "../../scatter_add_with_sorted/op_host/op_api/scatter_add_with_sorted.h"
-#include "../../linear_index/op_host/op_api/linear_index.h"
+#include "../../linear_index/op_api/linear_index.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/slice.h"
 #include "aclnn_kernels/reshape.h"
 
 #include "aclnn_kernels/common/op_error_check.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
@@ -808,6 +808,7 @@ static aclnnStatus ExecScatterGetWorkspaceSize(const aclTensor* self, int64_t di
     } else {
         ret = ExecScatterBase(self, dim, index, src, reduce, out, uniqueExecutor.get(), includeSelf);
     }
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
     return ret;

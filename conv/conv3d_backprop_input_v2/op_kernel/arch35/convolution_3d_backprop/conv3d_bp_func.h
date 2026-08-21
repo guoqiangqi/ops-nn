@@ -414,36 +414,19 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
     ascendc_assert((usedBufferSize <= TOTAL_L1_SIZE), "l1 size exceeds limit");
 #endif
 
-    bool a1DoubleBuf = self->ctx.tiling_->al1Pbuffer > 1;
-    bool b1DoubleBuf = self->ctx.tiling_->bl1Pbuffer > 1;
     if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
         if ASCEND_IS_AIC_SCALAR {
-            self->ctx.pipe_.InitBuffer(self->ctx.b1Ping_, bMatrixByteSize);
-            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PING);
-            if (b1DoubleBuf) {
-                self->ctx.pipe_.InitBuffer(self->ctx.b1Pong_, bMatrixByteSize);
-                SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PONG);
-            }
+            self->ctx.pipe_.InitBuffer(self->ctx.inQueL1B_, self->ctx.tiling_->bl1Pbuffer, bMatrixByteSize);
         }
     } else {
-        self->ctx.pipe_.InitBuffer(self->ctx.b1Ping_, bMatrixByteSize);
-        if (b1DoubleBuf) {
-            self->ctx.pipe_.InitBuffer(self->ctx.b1Pong_, bMatrixByteSize);
+        self->ctx.pipe_.InitBuffer(self->ctx.b1UbPing_, bMatrixByteSize);
+        if (self->ctx.tiling_->bl1Pbuffer > 1) {
+            self->ctx.pipe_.InitBuffer(self->ctx.b1UbPong_, bMatrixByteSize);
         }
     }
 
     if ASCEND_IS_AIC_SCALAR {
-        self->ctx.pipe_.InitBuffer(self->ctx.a1Ping_, aMatrixByteSize);
-        SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PING);
-        if (a1DoubleBuf) {
-            self->ctx.pipe_.InitBuffer(self->ctx.a1Pong_, aMatrixByteSize);
-            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PONG);
-        }
-    }
-
-    if ASCEND_IS_AIC_SCALAR {
-        self->ctx.a1PingPongFlag_ = true;
-        self->ctx.b1PingPongFlag_ = true;
+        self->ctx.pipe_.InitBuffer(self->ctx.inQueL1A_, self->ctx.tiling_->al1Pbuffer, aMatrixByteSize);
         if (self->ctx.tiling_->cl0Pbuffer > 1) {
             uint32_t l0cSize = TOTAL_L0C_SIZE >> 1;
             self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, l0cSize);
@@ -468,12 +451,12 @@ static __aicore__ inline void FreeFullLoadL1Tensor(Intf* self)
     if ASCEND_IS_AIC_SCALAR {
         // 全载场景，如果Tensor已经被载入了，进行释放
         if (self->ctx.isB1FullLoadFlag_ && self->ctx.isFreeB1_ && !self->ctx.isLoadB1_) {
-            SetFlag<HardEvent::MTE1_MTE2>(self->ctx.curB1EventId_);
+            self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);
             self->ctx.isLoadB1_ = true;
         }
 
         if (self->ctx.isA1FullLoadFlag_ && self->ctx.isFreeA1_ && !self->ctx.isLoadA1_) {
-            SetFlag<HardEvent::MTE1_MTE2>(self->ctx.curA1EventId_);
+            self->ctx.inQueL1A_.FreeTensor(self->ctx.cacheA1Buf_);
             self->ctx.isLoadA1_ = true;
         }
     }
@@ -599,8 +582,15 @@ static __aicore__ inline void UpdateCurHoSize(Intf* self)
     }
 
     uint64_t curMIdx = self->ctx.curMStartIdx_ + self->ctx.curMIdx_ * self->ctx.tiling_->baseM;
-    uint32_t curHiIdx = curMIdx / curWi;
-    uint32_t curWiIdx = curMIdx - curHiIdx * curWi;
+    uint32_t curHiIdx;
+    uint32_t curWiIdx;
+    if (curMIdx == 0) {
+        curHiIdx = 0;
+        curWiIdx = 0;
+    } else {
+        curHiIdx = curMIdx / curWi;
+        curWiIdx = curMIdx - curHiIdx * curWi;
+    }
     self->ctx.load3d_.mStartPt = curWiIdx;
     uint32_t hiCal = DivCeil(self->ctx.baseUseM_ + curWiIdx, curWi);
     uint32_t endHoIdx = 0;
@@ -646,7 +636,11 @@ static __aicore__ inline void UpdateKComputeStatus(Intf* self)
 template <class Intf>
 static __aicore__ inline bool CheckFreeA1ForKernelSplit(Intf* self)
 {
-    // kernel拆分HW场景，如果subpad为负数，需要重新加载A矩阵
+    // 负 W pad 时各子 kernel 的裁剪区间不同，切换后需重新加载 A1。
+    if (self->ctx.tiling_->backpropPadLeft < 0 || self->ctx.tiling_->backpropPadRight < 0) {
+        return true;
+    }
+    // 反向 pad 为 0 的情况。
     if (self->ctx.tiling_->backpropPadUp == 0) {
         for (int splitIndex = 0; splitIndex < self->ctx.tiling_->strideW * self->ctx.tiling_->strideH; splitIndex++) {
             if (self->ctx.subPadUpList_[splitIndex] < 0) {
@@ -682,7 +676,7 @@ static __aicore__ inline void UpdateFullLoadL1Status(Intf* self)
                             self->ctx.curDinIdx_ == self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_ - 1) ||
                            self->ctx.tiling_->dk > 1;
         bool suppressB1Free = self->ctx.isB1FullLoadFlag_ && self->ctx.tiling_->dk == 1 &&
-                              self->ctx.tiling_->enableFullLoad && !Intf::conv3dConfig.enableC04Flag &&
+                              self->ctx.curEnableFullLoad_ && !Intf::conv3dConfig.enableC04Flag &&
                               self->ctx.tiling_->group == 1;
         self->ctx.isFreeB1_ = isLastMNIter && isLastDIter && !suppressB1Free;
     }
@@ -800,12 +794,14 @@ template <class Intf>
 struct Init {
     // 定义call函数的默认重载函数，支持任意类型任意数量的参数
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
-    static __aicore__ inline void call(Intf* self, const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling,
+    static __aicore__ inline void call(Intf* self, const Conv3DBackpropInputArch35TilingData& tiling,
                                        const bool hasBias)
     {
         self->ctx.hasBias_ = hasBias;
-        self->ctx.tiling_ = tiling;
-        if (tiling->hf32Flag) {
+        // kernel侧通过ctx持有tiling指针，供后续全流程访问，避免向kernel内部逐层传递引用
+        self->ctx.tiling_ = &(tiling);
+        self->ctx.curEnableFullLoad_ = self->ctx.tiling_->enableFullLoad;
+        if (self->ctx.tiling_->hf32Flag) {
             SetHF32Mode(true);
         }
         CheckTiling<Intf>(self);
@@ -949,8 +945,6 @@ static __aicore__ inline void InitFirstIterState(Intf* self)
     self->ctx.isFirstIter_ = false;
     self->ctx.isLoadA1_ = true;
     self->ctx.isFreeA1_ = false;
-    self->ctx.a1PingPongFlag_ = true;
-    self->ctx.b1PingPongFlag_ = true;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         self->ctx.rearrangeHIndex_ = 0;
         self->ctx.rearrangeWIndex_ = 0;
@@ -962,7 +956,7 @@ static __aicore__ inline void InitFirstIterState(Intf* self)
         }
     } else {
         if (!self->ctx.isB1FullLoadFlag_ || self->ctx.tiling_->dk > 1 || Intf::conv3dConfig.enableC04Flag ||
-            !self->ctx.tiling_->enableFullLoad || self->ctx.tiling_->group != 1) {
+            !self->ctx.curEnableFullLoad_ || self->ctx.tiling_->group != 1) {
             self->ctx.isLoadB1_ = true;
             self->ctx.isFreeB1_ = false;
         }
@@ -1163,6 +1157,9 @@ struct End {
     static __aicore__ inline void call(Intf* self)
     {
         CrossCoreWaitTailForMix<Intf>(self);
+
+        self->ctx.inQueL1A_.FreeAllEvent();
+        self->ctx.inQueL1B_.FreeAllEvent();
 
         self->ctx.l0cPing_.FreeAllEvent();
         if (self->ctx.tiling_->cl0Pbuffer > 1) {

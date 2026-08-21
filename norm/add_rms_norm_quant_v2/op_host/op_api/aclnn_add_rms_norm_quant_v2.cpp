@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "aclnn/aclnn_base.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
@@ -127,7 +127,7 @@ static bool CheckOutputNotNull(aclTensor* y1Out, aclTensor* y2Out, const aclTens
     OP_CHECK_NULL(y2Out, return false);
     OP_CHECK_NULL(xOut, return false);
     if (nullptr != resOut) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The rmsNormOut tensor's should be nullptr in computeV1.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The rmsNormOut tensor should be nullptr in computeV1.");
         return false;
     }
     return true;
