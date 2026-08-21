@@ -325,7 +325,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     x2ScaleF32Global_.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(workspace) +
                                       (scaleF32Base + static_cast<uint64_t>(GetBlockIdx()) * scaleRegion) /
                                           sizeof(float));
-#ifdef QBMM_V200_DBG2
+#if QBMM_V200_DBG2
     if (GetBlockIdx() == 2) {
         /* preprocessed x1 row-32 head (int32 view of the int8 buffer) —
          * nonzero expected after MsdPre; zero would mean the preprocessed
@@ -1091,7 +1091,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
 
             /* int32 -> fp32 (exact: |sums| < 2^24) */
             Cast(deqValsF32_, mmI32, RoundMode::CAST_NONE, accCount);
-#ifdef QBMM_V200_DBG2
+#if QBMM_V200_DBG2
             if (mIdx == 1 && nIdx == 0) {
                 PipeBarrier<PIPE_ALL>();
                 int32_t i0 = mmI32.GetValue(0); int32_t i1 = mmI32.GetValue(1);
@@ -1142,7 +1142,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
          * cast + UB->GM write of the fp32-accumulated result. */
         {
             LocalTensor<float> finalAcc = ((groupNum_ - 1) & 1U) ? deqAccF32B_ : deqAccF32A_;
-#ifdef QBMM_V200_DBG2
+#if QBMM_V200_DBG2
             if (mIdx == 1 && nIdx == 0) {
                 PipeBarrier<PIPE_ALL>();
                 AscendC::PRINTF("DBG2 c2 m%u final: acc0=%f acc1=%f accB0=%f wsOff=%llu\n", mIdx,
