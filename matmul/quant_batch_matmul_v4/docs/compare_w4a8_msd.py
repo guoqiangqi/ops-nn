@@ -124,24 +124,24 @@ def nd_to_ndpack(x2):
     return flat.reshape(K, N // 8)
 
 if __name__ == "__main__":
-    M = int(os.environ.get("W4A8_M", "1"))
+    M = int(os.environ.get("W4A8_M", "22"))
     K = int(os.environ.get("W4A8_K", "512"))      # K%256==0 (K_G), K%64==0 (fractal)
     N = int(os.environ.get("W4A8_N", "1024"))     # N%64==0 (fractal + 32B row stride)
     group_size = 256
     assert K % 256 == 0 and K % 64 == 0 and N % 64 == 0
 
-    x1 = torch.arange(K, dtype=torch.int8).unsqueeze(0).repeat(M, 1)
+    x1 = torch.randint(-128, 128, [M, K], dtype=torch.int8)
     # x1 = 0..511 按 int8 环回(mod 256) -> 覆盖正负值, hi/lo nibble 双向都测到
-    x2 = (torch.arange(K * N, dtype=torch.int32) % 7 + 1).reshape(K, N)
+    x2 = torch.randint(1, 8, (K, N), dtype=torch.int32)
     # 权重取 1..7 循环 —— 非全 1! 当年暴露 NZ->ZN 布局错误的回归用例(全 1 权重对转置不敏感)
     torch.manual_seed(20260813)           # 固定随机种子, y_offset 可复现
     y_offset = torch.randn([N, ], dtype=torch.float32)   # 随机 yOffset (两边同值即可比对)
     # per-token scale [M,1]: [0.2,0.3,0.5] cycle, truncated to M (=1 -> [0.2])
     # K_G 模式 tiling 要求 x1Scale 必须是 2 维 (m,1)
-    x1_scale = torch.tensor([0.2, 0.3, 0.5], dtype=torch.float32)[:M].reshape(M, 1)
+    x1_scale = torch.randn([M, 1], dtype=torch.float32) * 0.01
     # x2_scale [K/gs, N]: 0.1-0.5 cycle over flattened K*N (like x2's 1..7)
     # 故意非均匀: 2026-08-13 修的 VDEQ16 blockCount bug(16 列以上 scale 错)就是被非 1.0 scale 暴露的
-    x2_scale = ((torch.arange(K // group_size * N) % 5) * 0.1 + 0.1).reshape(K // group_size, N).float()
+    x2_scale = torch.randn([K // group_size, N], dtype=torch.float32).uniform_(0, 1)
     group_size_list = [0, 0, group_size]  # [gsM, gsN, gsK], API 侧拼成 gsK|gsN<<16|gsM<<32 传给 kernel
 
     x1_npu = x1.npu()  # ND->NZ  ⚠ 注释过时: 310P A8W4 路径在 API 层明确跳过 TransData, x1 保持 ND
