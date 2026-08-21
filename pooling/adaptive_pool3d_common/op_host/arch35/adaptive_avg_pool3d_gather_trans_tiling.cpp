@@ -36,13 +36,13 @@ uint64_t AdaptiveAvgPool3dGatherTransTiling::CalOccupySize(uint64_t ncBatch) con
     uint64_t ncTotal = ncBatch * gtInfo_.ncFactor;
     uint64_t spatialBlock = gtInfo_.maxDInBlock * gtInfo_.inHW;
     uint64_t outBlock = gtInfo_.maxDoBlock * gtInfo_.outHW;
-    uint64_t inQueSize = ncTotal * spatialBlock * dtypeSize;
-    uint64_t transBufSize = ncBatch * spatialBlock * gtInfo_.vfLen * dtypeSize;
+    uint64_t inQueSize = Ops::Base::CeilAlign(ncTotal * spatialBlock * dtypeSize, blockSize);
+    uint64_t transBufSize = Ops::Base::CeilAlign(ncBatch * spatialBlock * gtInfo_.vfLen * dtypeSize, blockSize);
     if (input_.xDtype != ge::DT_FLOAT) {
-        transBufSize = std::max(transBufSize, ncTotal * outBlock * dtypeSize);
+        transBufSize = std::max(transBufSize, Ops::Base::CeilAlign(ncTotal * outBlock * dtypeSize, blockSize));
     }
-    uint64_t yTransBufSize = ncTotal * outBlock * fp32Size;
-    uint64_t indexBufSize = gtInfo_.vfLen * int32Size;
+    uint64_t yTransBufSize = Ops::Base::CeilAlign(ncTotal * outBlock * fp32Size, blockSize);
+    uint64_t indexBufSize = Ops::Base::CeilAlign(gtInfo_.vfLen * int32Size, blockSize);
     uint64_t shareBufSize = std::max(inQueSize, yTransBufSize);
     uint64_t allBufSize = shareBufSize + transBufSize + indexBufSize * GT_DOUBLE;
     return allBufSize;
