@@ -116,9 +116,10 @@ static __aicore__ inline uint32_t DivDtypeByte(uint32_t a)
 }
 
 template <class Intf, typename SrcType>
-__aicore__ inline void InitZeroValue(Intf* self, const LocalTensor<SrcType>& buf, bool useOffsetX = false)
+__aicore__ inline void InitZeroValue(Intf* self, const LocalTensor<SrcType>& buf, uint32_t lenBytes,
+                                     bool useOffsetX = false)
 {
-    uint32_t len = buf.GetSize() * sizeof(SrcType);
+    uint32_t len = lenBytes;
     uint16_t padValue = 0;
     if constexpr (std::is_same<SrcType, int8_t>::value) {
         if (useOffsetX) {

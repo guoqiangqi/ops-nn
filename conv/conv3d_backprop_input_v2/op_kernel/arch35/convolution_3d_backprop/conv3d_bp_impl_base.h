@@ -89,6 +89,8 @@ public:
         DEFINE_STUCT_FIELD(event_t, curL0cEventId_);
         DEFINE_STUCT_FIELD(bool, a1PingPongFlag_);
         DEFINE_STUCT_FIELD(bool, b1PingPongFlag_);
+        DEFINE_STUCT_FIELD(uint32_t, aMatrixByteSize_);
+        DEFINE_STUCT_FIELD(uint32_t, bMatrixByteSize_);
         DEFINE_STUCT_FIELD(uint32_t, curLoadKbl1_);
         DEFINE_STUCT_FIELD(uint32_t, curNIdx_);
         DEFINE_STUCT_FIELD(uint64_t, curMIdx_);
