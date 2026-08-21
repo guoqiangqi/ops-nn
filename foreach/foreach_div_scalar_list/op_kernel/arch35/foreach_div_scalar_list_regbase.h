@@ -12,6 +12,7 @@
  * \file foreach_div_scalar_list_regbase.h
  * \brief
  */
+// ci测试
 #ifndef FOREACH_DIV_SCALAR_LIST_REGBASE_H
 #define FOREACH_DIV_SCALAR_LIST_REGBASE_H
 

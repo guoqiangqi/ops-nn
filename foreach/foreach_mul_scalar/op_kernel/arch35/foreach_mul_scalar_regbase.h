@@ -12,6 +12,7 @@
  * \file foreach_mul_scalar_regbase.h
  * \brief
  */
+// ci测试
 #ifndef FOREACH_MUL_SCALAR_REGBASE_H
 #define FOREACH_MUL_SCALAR_REGBASE_H
 

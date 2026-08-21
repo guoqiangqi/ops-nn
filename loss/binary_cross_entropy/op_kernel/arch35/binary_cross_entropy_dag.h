@@ -12,6 +12,7 @@
  * \file binary_cross_entropy_dag.h
  * \brief binary_cross_entropy_dag head file
  */
+// ci测试
 #ifndef ASCENDC_BINARY_CROSS_ENTROPY_DAG_H_
 #define ASCENDC_BINARY_CROSS_ENTROPY_DAG_H_
 #include <cmath>

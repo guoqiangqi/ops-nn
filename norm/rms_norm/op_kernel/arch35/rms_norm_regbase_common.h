@@ -12,6 +12,7 @@
  * \file rms_norm_regbase_common.h
  * \brief RmsNorm regbase common
  */
+// ci测试
 #ifndef OPS_BUILT_IN_TBE_IMPL_ASCENDC_RMS_NORM_REGBASE_COMMON_H
 #define OPS_BUILT_IN_TBE_IMPL_ASCENDC_RMS_NORM_REGBASE_COMMON_H
 #include "kernel_operator.h"

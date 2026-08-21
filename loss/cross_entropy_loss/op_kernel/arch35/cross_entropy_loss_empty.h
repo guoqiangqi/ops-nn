@@ -11,6 +11,7 @@
  * \file cross_entropy_loss_empty.h
  * \brief
  */
+// ci测试
 
 #ifndef CROSS_ENTROPY_LOSS_EMPTY_H
 #define CROSS_ENTROPY_LOSS_EMPTY_H
