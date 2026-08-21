@@ -147,7 +147,7 @@ __aicore__ inline void DequantAndSwiGluV2(__ubuf__ XType* xPtr, __ubuf__ float* 
         AscendC::MicroAPI::Muls(vregS2, vregS0, -gluAlpha, mask);
         AscendC::MicroAPI::Exp(vregS3, vregS2, mask);
         AscendC::MicroAPI::Adds(vregS4, vregS3, scalarOne, mask);
-        AscendC::MicroAPI::Div<float, &DIV_MODE>(vregS5, vregS0, vregS4, mask);
+        AscendC::MicroAPI::Div(vregS5, vregS0, vregS4, mask);
         // glu
         AscendC::MicroAPI::Mins(vregS1, vregS1, clampLit, mask);
         AscendC::MicroAPI::Maxs(vregS1, vregS1, -clampLit, mask);
@@ -309,7 +309,7 @@ __aicore__ inline void DequantAndSwiGluV2(__ubuf__ XType* xPtr, __ubuf__ float* 
     AscendC::MicroAPI::Muls(vregS2, vregS0, -gluAlpha, mask);
     AscendC::MicroAPI::Exp(vregS3, vregS2, mask);
     AscendC::MicroAPI::Adds(vregS4, vregS3, scalarOne, mask);
-    AscendC::MicroAPI::Div<float, &DIV_MODE>(vregS5, vregS0, vregS4, mask);
+    AscendC::MicroAPI::Div(vregS5, vregS0, vregS4, mask);
     // glu
     AscendC::MicroAPI::Mins(vregS1, vregS1, clampLit, mask);
     AscendC::MicroAPI::Maxs(vregS1, vregS1, -clampLit, mask);
@@ -433,11 +433,11 @@ __aicore__ inline void DequantAndSwiGlu(__ubuf__ XType* x1Ptr, __ubuf__ XType* x
         }
         if constexpr (SwigluMode_ == 0) {
             // mode0: SiLU 前后半，逐指令保持不变
-            // Swish
+            // Swish（sigmoid 除法采用普通 Div，与 MR9025 性能优化及 V2 路径一致）
             AscendC::MicroAPI::Muls(vreg6, vreg3, -(scalarOne), mask);
             AscendC::MicroAPI::Exp(vreg7, vreg6, mask);
             AscendC::MicroAPI::Adds(vreg8, vreg7, scalarOne, mask);
-            AscendC::MicroAPI::Div<float, &DIV_MODE>(vreg9, vreg3, vreg8, mask);
+            AscendC::MicroAPI::Div(vreg9, vreg3, vreg8, mask);
             // glu
             AscendC::MicroAPI::Mul(vreg15, vreg9, vreg13, mask);
         } else if constexpr (SwigluMode_ == 2) {
@@ -446,7 +446,7 @@ __aicore__ inline void DequantAndSwiGlu(__ubuf__ XType* x1Ptr, __ubuf__ XType* x
             AscendC::MicroAPI::Muls(vreg6, vreg3, -gluAlpha, mask);
             AscendC::MicroAPI::Exp(vreg7, vreg6, mask);
             AscendC::MicroAPI::Adds(vreg8, vreg7, scalarOne, mask);
-            AscendC::MicroAPI::Div<float, &DIV_MODE>(vreg9, vreg3, vreg8, mask);
+            AscendC::MicroAPI::Div(vreg9, vreg3, vreg8, mask);
             AscendC::MicroAPI::Mins(vreg13, vreg13, clampLit, mask);
             AscendC::MicroAPI::Maxs(vreg13, vreg13, -clampLit, mask);
             AscendC::MicroAPI::Adds(vreg13, vreg13, gluBias, mask);
@@ -456,7 +456,7 @@ __aicore__ inline void DequantAndSwiGlu(__ubuf__ XType* x1Ptr, __ubuf__ XType* x
             AscendC::MicroAPI::Muls(vreg6, vreg3, -(scalarOne), mask);
             AscendC::MicroAPI::Exp(vreg7, vreg6, mask);
             AscendC::MicroAPI::Adds(vreg8, vreg7, scalarOne, mask);
-            AscendC::MicroAPI::Div<float, &DIV_MODE>(vreg9, vreg3, vreg8, mask);
+            AscendC::MicroAPI::Div(vreg9, vreg3, vreg8, mask);
             AscendC::MicroAPI::Mins(vreg9, vreg9, clampLit, mask);
             AscendC::MicroAPI::Mins(vreg13, vreg13, clampLit, mask);
             AscendC::MicroAPI::Maxs(vreg13, vreg13, -clampLit, mask);
