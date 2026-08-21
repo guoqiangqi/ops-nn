@@ -22,6 +22,8 @@
 #include "../inc/load_store_utils.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "adaptive_pool3d_tiling_struct.h"
+#include "op_kernel/platform_util.h"
+
 
 namespace AdaptivePool3d {
 using namespace AscendC;
@@ -95,7 +97,7 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::Init(GM_ADDR x, GM_ADDR 
     tileNum_ = ops::CeilDiv(tilingData_.ncOuter, tilingData_.ncBatch);
     int64_t totalTasks = tilingData_.doOuter * tileNum_;
     int64_t curTaskNum = tilingData_.blockFactor;
-    int64_t ubBlockSize = static_cast<int64_t>(Ops::Base::GetUbBlockSize());
+    uint32_t ubBlockSize = Ops::Base::GetUbBlockSize();
 
     if (GetBlockIdx() == tilingData_.useCoreNum - 1) {
         curTaskNum = tilingData_.blockTail;
@@ -110,20 +112,20 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::Init(GM_ADDR x, GM_ADDR 
     xGm_.SetGlobalBuffer((__gm__ T*)x);
     yGm_.SetGlobalBuffer((__gm__ T*)y);
 
-    int64_t maxNcTotal = tilingData_.ncBatch * tilingData_.ncFactor;
-    int64_t maxSpatialBlock = tilingData_.maxDInBlock * inHW_;
-    int64_t maxOutBlock = tilingData_.maxDoBlock * outHW_;
-    int64_t transBufSize = ops::CeilAlign(tilingData_.ncBatch * maxSpatialBlock * vfLen_ * sizeof(T), ubBlockSize);
+    uint32_t maxNcTotal = tilingData_.ncBatch * tilingData_.ncFactor;
+    uint32_t maxSpatialBlock = tilingData_.maxDInBlock * inHW_;
+    uint32_t maxOutBlock = tilingData_.maxDoBlock * outHW_;
+    uint32_t transBufSize = ops::CeilAlign(static_cast<uint32_t>(tilingData_.ncBatch * maxSpatialBlock * vfLen_ * sizeof(T)), ubBlockSize);
 
     if constexpr (!IsSameType<T, float>::value) {
-        int64_t castBufSize = ops::CeilAlign(maxNcTotal * maxOutBlock * sizeof(T), ubBlockSize);
+        uint32_t castBufSize = ops::CeilAlign(static_cast<uint32_t>(maxNcTotal * maxOutBlock * sizeof(T)), ubBlockSize);
         transBufSize = transBufSize > castBufSize ? transBufSize : castBufSize;
     }
 
     pipe_.InitBuffer(transBuf_, transBufSize);
-    int64_t stageInSize = ops::CeilAlign(maxNcTotal * maxSpatialBlock * sizeof(T), ubBlockSize);
-    int64_t stageOutSize = ops::CeilAlign(maxNcTotal * maxOutBlock * sizeof(float), ubBlockSize);
-    int64_t indexBufSize = ops::CeilAlign(static_cast<int64_t>(vfLen_ * sizeof(int32_t)), ubBlockSize);
+    uint32_t stageInSize = ops::CeilAlign(static_cast<uint32_t>(maxNcTotal * maxSpatialBlock * sizeof(T)), ubBlockSize);
+    uint32_t stageOutSize = ops::CeilAlign(static_cast<uint32_t>(maxNcTotal * maxOutBlock * sizeof(float)), ubBlockSize);
+    uint32_t indexBufSize = ops::CeilAlign(static_cast<uint32_t>(vfLen_ * sizeof(int32_t)), ubBlockSize);
     pipe_.InitBuffer(shareBuf_, stageInSize > stageOutSize ? stageInSize : stageOutSize);
     pipe_.InitBuffer(idxChBuf_, indexBufSize);
     pipe_.InitBuffer(idxScatterBuf_, indexBufSize);
