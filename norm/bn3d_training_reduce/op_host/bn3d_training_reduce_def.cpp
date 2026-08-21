@@ -14,17 +14,18 @@
  */
 
 #include "register/op_def_registry.h"
+#include "bn3d_training_reduce_check_support.h"
 
 namespace ops {
 // arch35-only（Ascend950），GE-only：本算子不提供 aclnn 接口。
 //
-// 输入 x：dtype {fp16, fp32, bf16}，storage format 为 channel-first 的 NCDHW / NCHW，
-// 以及私有格式 NDC1HWC0。
+// 公开 origin format 仅支持 NCDHW / NDHWC。NDC1HWC0 当前由 CheckSupport 提前拒绝；
+// 其 storage 注册及 InferShape / Tiling / Kernel 实现保留，便于框架内部排布与后续重新开放。
+// 输入 x：dtype {fp16, fp32, bf16}，storage format 为 NCDHW / NCHW / NDC1HWC0。
 // 输出 sum / square_sum：dtype 恒 DT_FLOAT，format 跟随输入（与 canndev ascend950 op_info 的
 // output0.format 逐行等于 input0.format 保持一致）。
 //
-// 9 行 = 3 dtype × 3 format，与 canndev ascend950 op_info 中 BN3DTrainingReduce 的
-// 9 行支持面完全一致。
+// 9 行 storage 能力继续与 canndev ascend950 op_info 对齐；该内部能力集合不等于公开 origin 支持面。
 class BN3DTrainingReduce : public OpDef {
 public:
     explicit BN3DTrainingReduce(const char* name) : OpDef(name)
@@ -58,11 +59,13 @@ public:
 
         // 权威 REG_OP 无属性，此处不得新增 axis / keep_dims / layout / C0 等。
 
+        this->AICore().SetCheckSupport(CheckSupport4BN3DTrainingReduce);
+
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
+            .NeedCheckSupportFlag(true)
             .PrecisionReduceFlag(false)
             .ExtendCfgInfo("opFile.value", "bn3d_training_reduce")
             // OpType "BN3DTrainingReduce" 自动转 snake 会得到 "bn3_d_training_reduce"（BN3D 被切成

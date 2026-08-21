@@ -12,10 +12,10 @@
  * \file test_geir_bn3d_training_reduce.cpp
  * \brief BN3DTrainingReduce 图模式（GE IR）调用样例。
  *
- * 用法：test_geir_bn3d_training_reduce [fp32|fp16|bf16] [rank5|rank4|rank3|rank2|ndc1hwc0|NxCx...]
+ * 用法：test_geir_bn3d_training_reduce [fp32|fp16|bf16] [rank5|rank4|rank3|rank2|ndhwc|NxCx...]
  * 默认 fp32 + rank5。第二参数亦可直接给自定义 shape（如 4x64x2x2x8192）以驱动特定 tiling 分支。
- * 除 ndc1hwc0 用例外，origin format 恒为 NCDHW（支持 rank 2~5），storage format 交由 GE 选择；
- * ndc1hwc0 用例的 format 为私有格式 NDC1HWC0 [N,D,C1,H,W,C0]，输出 [1,1,C1,1,1,C0]。
+ * rank2~rank5 与自定义 shape 使用 NCDHW origin；ndhwc 使用 [N,D,H,W,C] origin。
+ * storage format 均交由 GE 选择，本样例只覆盖 Ascend 950 当前公开的 NCDHW / NDHWC origin。
  * 样例内置 CPU 参考值比对，能直接暴露两类典型错误：
  *   - sum 与 square_sum 接反；
  *   - square_sum 被实现成 (Σx)² 而不是 Σ(x²)。
@@ -209,9 +209,9 @@ int main(int argc, char* argv[])
             xDtype = DT_FLOAT;
         }
     }
-    // origin format 恒为 NCDHW：C 轴语义只由 origin format 决定，而 NCDHW 覆盖 rank 2~5。
+    // 默认 origin format 为 NCDHW：C 轴语义只由 origin format 决定，NCDHW 覆盖 rank 2~5。
     // origin NCHW 不构造用例——canndev 的两版 InferShape（legacy reduce_ops.cc 与 runtime
-    // bn_3d_training.cc）都只认 NDHWC / NCDHW / NDC1HWC0，origin NCHW 一律 GRAPH_FAILED。
+    // bn_3d_training.cc）均拒绝 origin NCHW。
     // op_info 中的 NCHW 行是留给 GE 的 storage format 选择的；实测 rank 4 时 GE 仍选 NCDHW
     // （见 PreRunAfterBuild dump 中该节点 layout="NCDHW"），故本样例不覆盖 NCHW kernel 行。
     if (argc > 2) {
@@ -222,10 +222,10 @@ int main(int argc, char* argv[])
             xShape = {2, 3, 16};
         } else if (rank == "rank2") {
             xShape = {2, 3};
-        } else if (rank == "ndc1hwc0" || rank == "NDC1HWC0") {
-            // 私有格式 [N, D, C1, H, W, C0]：归约 N/D/H/W，保留 C1 与 C0。
-            xFormat = FORMAT_NDC1HWC0;
-            xShape = {2, 3, 2, 4, 4, 16};
+        } else if (rank == "ndhwc" || rank == "NDHWC") {
+            // 公开 channel-last 格式 [N, D, H, W, C]：归约 N/D/H/W，保留 C。
+            xFormat = FORMAT_NDHWC;
+            xShape = {2, 4, 4, 8, 3};
         } else if (rank.find('x') != string::npos) {
             // 自定义 shape，形如 4x64x2x2x8192：用于驱动 tiling 的分支（多核分通道、
             // R0 全载 nTile>1 的跨 N 跳搬、以及单行 R0 放不下时的 sub-R 分块）。
@@ -308,36 +308,31 @@ int main(int argc, char* argv[])
     }
     printf("%s - INFO - [XIR]: RunGraph success\n", GetTime().c_str());
 
-    // CPU 参考值。两种布局都归一化为 R1-A-R0，GM 线性下标同为
+    // CPU 参考值。公开的两种 origin 布局都归一化为 R1-A-R0：
     //   idx(r1, a, r0) = r1 * (A * R0) + a * R0 + r0
-    //   * channel-first（NCDHW）：R1 = N，A = C，R0 = product(dim2:)，每通道产出 1 个标量；
-    //   * NDC1HWC0 [N,D,C1,H,W,C0]：R1 = N*D，A = C1，R0 = H*W*C0，每通道产出 C0 个标量，
-    //     且 r0 内第 (r0 % C0) 个元素归属通道内的 c0 分量。
+    //   * channel-first（NCDHW）：R1 = N，A = C，R0 = product(dim2:)；
+    //   * channel-last（NDHWC）：R1 = N*D*H*W，A = C，R0 = 1。
     int64_t numN = 0;  // R1
     int64_t numC = 0;  // A
     int64_t numR0 = 1; // R0
-    int64_t outPerChannel = 1;
-    if (xFormat == FORMAT_NDC1HWC0) {
-        numN = xShape[0] * xShape[1];              // N * D
-        numC = xShape[2];                          // C1
-        numR0 = xShape[3] * xShape[4] * xShape[5]; // H * W * C0
-        outPerChannel = xShape[5];                 // C0
+    if (xFormat == FORMAT_NDHWC) {
+        numN = xShape[0] * xShape[1] * xShape[2] * xShape[3];
+        numC = xShape[4];
     } else {
         numN = xShape[0];
         numC = xShape[1];
         for (size_t i = 2; i < xShape.size(); i++)
             numR0 *= xShape[i];
     }
-    const int64_t outLen = numC * outPerChannel;
+    const int64_t outLen = numC;
     vector<double> refSum(outLen, 0.0);
     vector<double> refSquareSum(outLen, 0.0);
     for (int64_t n = 0; n < numN; ++n) {
         for (int64_t c = 0; c < numC; ++c) {
             for (int64_t r = 0; r < numR0; ++r) {
                 const double v = static_cast<double>(actualFp32[n * numC * numR0 + c * numR0 + r]);
-                const int64_t slot = c * outPerChannel + (r % outPerChannel);
-                refSum[slot] += v;
-                refSquareSum[slot] += v * v;
+                refSum[c] += v;
+                refSquareSum[c] += v * v;
             }
         }
     }

@@ -12,8 +12,9 @@
  * \file test_bn3d_training_reduce_infershape.cpp
  * \brief arch35 核心路径 UT —— InferShape
  *
- * 契约（spec.yaml / README 格式支持矩阵）：通道轴与归约轴完全由 **origin format** 决定，
- * 不按 shape 数值猜测：
+ * 公开契约：Ascend 950 的 CheckSupport 仅放行 NCDHW / NDHWC origin，NDC1HWC0 origin
+ * 在 Kernel 选路前失败。内部 InferShape 能力继续保留，通道轴与归约轴完全由
+ * **origin format** 决定，不按 shape 数值猜测：
  *   - NCDHW    : rank 2~5，C = dim1        → 输出 [C]
  *   - NDHWC    : 仅 rank 5，C = dim4       → 输出 [C]
  *   - NDC1HWC0 : 仅 rank 6                 → 输出 [1,1,C1,1,1,C0]
@@ -34,6 +35,7 @@
 #include <iostream>
 #include "infershape_test_util.h"
 #include "../../../op_graph/bn3d_training_reduce_proto.h"
+#include "../../../op_host/bn3d_training_reduce_check_support.h"
 #include "log/log.h"
 #include "ut_op_common.h"
 #include "ut_op_util.h"
@@ -44,6 +46,42 @@ protected:
 
     static void TearDownTestCase() { std::cout << "BN3DTrainingReduceInferTest TearDown" << std::endl; }
 };
+
+namespace {
+ge::graphStatus RunCheckSupport(ge::Format originFormat, const std::vector<int64_t>& inputShape,
+                                ge::AscendString& result)
+{
+    using namespace ge;
+    std::vector<std::pair<int64_t, int64_t>> shapeRange;
+    auto testOp = op::BN3DTrainingReduce("BN3DTrainingReduce");
+    TENSOR_INPUT_WITH_SHAPE(testOp, x, inputShape, DT_FLOAT, originFormat, shapeRange);
+    return ops::CheckSupport4BN3DTrainingReduce(testOp, result);
+}
+} // namespace
+
+// ---------------------------------------------------------------------------
+// 公开 origin-format 策略：NCDHW / NDHWC 放行，NDC1HWC0 在能力选择阶段拒绝。
+// ---------------------------------------------------------------------------
+TEST_F(BN3DTrainingReduceInferTest, check_support_ncdhw_public_origin)
+{
+    ge::AscendString result;
+    EXPECT_EQ(RunCheckSupport(ge::FORMAT_NCDHW, {2, 3, 4, 4, 8}, result), ge::GRAPH_SUCCESS);
+    EXPECT_NE(std::string(result.GetString()).find(R"("isSupported": "True")"), std::string::npos);
+}
+
+TEST_F(BN3DTrainingReduceInferTest, check_support_ndhwc_public_origin)
+{
+    ge::AscendString result;
+    EXPECT_EQ(RunCheckSupport(ge::FORMAT_NDHWC, {2, 4, 4, 8, 3}, result), ge::GRAPH_SUCCESS);
+    EXPECT_NE(std::string(result.GetString()).find(R"("isSupported": "True")"), std::string::npos);
+}
+
+TEST_F(BN3DTrainingReduceInferTest, check_support_ndc1hwc0_public_origin_disabled)
+{
+    ge::AscendString result;
+    EXPECT_EQ(RunCheckSupport(ge::FORMAT_NDC1HWC0, {2, 3, 2, 4, 4, 16}, result), ge::GRAPH_FAILED);
+    EXPECT_NE(std::string(result.GetString()).find(R"("isSupported": "False")"), std::string::npos);
+}
 
 // ---------------------------------------------------------------------------
 // origin NCDHW rank 5：[2,3,4,4,8] → sum/square_sum [3]（只保留 C 轴）
@@ -163,7 +201,8 @@ TEST_F(BN3DTrainingReduceInferTest, infer_shape_ndhwc_rank4_failed_007)
 }
 
 // ---------------------------------------------------------------------------
-// origin NDC1HWC0 rank 6：[N,D,C1,H,W,C0] → [1,1,C1,1,1,C0]
+// 内部保留能力：origin NDC1HWC0 rank 6 的 InferShape 仍可推导私有输出形态。
+// 公开图路径已由上面的 CheckSupport 策略用例确认会提前拒绝。
 // ---------------------------------------------------------------------------
 TEST_F(BN3DTrainingReduceInferTest, infer_shape_ndc1hwc0_rank6_008)
 {
@@ -181,7 +220,7 @@ TEST_F(BN3DTrainingReduceInferTest, infer_shape_ndc1hwc0_rank6_008)
 }
 
 // ---------------------------------------------------------------------------
-// origin NDC1HWC0 rank 5：仅支持 rank 6 → GRAPH_FAILED
+// 内部保留能力：origin NDC1HWC0 仍只接受 rank 6。
 // ---------------------------------------------------------------------------
 TEST_F(BN3DTrainingReduceInferTest, infer_shape_ndc1hwc0_rank5_failed_009)
 {
@@ -264,7 +303,7 @@ TEST_F(BN3DTrainingReduceInferTest, infer_shape_unknown_rank_ndhwc_013)
 }
 
 // ---------------------------------------------------------------------------
-// unknown rank + NDC1HWC0：输出 [1,1,-1,1,1,-1]。
+// 内部保留能力：unknown rank + NDC1HWC0 输出 [1,1,-1,1,1,-1]。
 //
 // 这是本实现相对 canndev 唯一一处有意偏离：canndev 的 NDC1HWC0 分支漏写
 // !is_unknown_rank 短路（NDHWC / NCDHW 两个分支都有），unknown rank 时 dimNum=1
