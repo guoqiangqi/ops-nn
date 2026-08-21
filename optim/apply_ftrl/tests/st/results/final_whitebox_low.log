@@ -1,0 +1,1733 @@
+2026-08-21 17:51:53,267 [INFO] [952899 MP MT] [bridge.py:299]: Command: ttk op -i /workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/ttk_apply_ftrl_cases_low.csv
+2026-08-21 17:51:53,267 [INFO] [952899 MP MT] [instance_base.py:108]: TTK Profiling Start!
+2026-08-21 17:51:53,267 [INFO] [952899 MP MT] [instance_base.py:109]: Mode: ASCEND_ONBOARD
+2026-08-21 17:51:53,271 [INFO] [952899 MP MT] [instance_base.py:112]: Device Platform: Ascend950PR_9579
+2026-08-21 17:51:53,271 [INFO] [952899 MP MT] [instance_base.py:119]: Device Count: 1
+2026-08-21 17:51:53,271 [INFO] [952899 MP MT] [instance_base.py:345]: Preparing testcases ...
+2026-08-21 17:51:53,271 [INFO] [952899 MP MT] [instance_base.py:347]: Reading testcase file /workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/whitebox/ttk_apply_ftrl_cases_low.csv ...
+2026-08-21 17:51:53,271 [INFO] [952899 MP MT] [instance_base.py:410]: Input testcase file is not a valid zip file, switch to normal csv mode...
+2026-08-21 17:51:53,271 [INFO] [952899 MP MT] [instance_base.py:600]: Reading normal csv testcases...
+2026-08-21 17:51:53,277 [INFO] [952899 TestcaseManager case00000] [op_info_keeper.py:329]: Loading custom op info from: /workspace/huangqiang/hq_claude/issue/workspace/issue-29/custom_opp/vendors/customize_nn/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json
+2026-08-21 17:51:53,315 [INFO] [952899 MP MT] [instance_base.py:351]: Checking testcase name...
+2026-08-21 17:51:53,315 [INFO] [952899 MP MT] [instance_base.py:354]: Case number: 23
+2026-08-21 17:51:54,136 [INFO] [952899 MP MT] [object.py:119]: Launching knowledge base Server process
+2026-08-21 17:51:54,167 [INFO] [952899 MP MT] [object.py:124]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.CREATED !!! Update ...
+2026-08-21 17:51:55,167 [INFO] [952899 MP MT] [object.py:124]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.CREATED !!! Update ...
+2026-08-21 17:51:55,924 [INFO] [953039 KBS MT] [knowledge_base.py:33]: KnowledgeBaseInterface init success.
+2026-08-21 17:51:56,168 [INFO] [952899 MP MT] [object.py:124]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.WAITING !!! Update ...
+2026-08-21 17:51:57,168 [INFO] [952899 MP MT] [object.py:130]: Knowledge base Server Pid: 953039
+2026-08-21 17:51:57,168 [INFO] [952899 MP MT] [instance_base.py:427]: Initialize output csv file...
+2026-08-21 17:51:57,187 [INFO] [952899 MP MT] [instance_base.py:158]: Process per device: 4
+2026-08-21 17:51:57,187 [INFO] [952899 MP MT] [instance_base.py:160]: Preparing Task Executors...
+2026-08-21 17:51:57,589 [INFO] [952899 MP MT] [instance_base.py:287]:
++------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 23 ET: 4s Rev: UNKNOWN                     |
++------------------------------------------------------------------------------------------------------+
+| 7   Ascend950PR_9579 V100 ???C OK        | 953267 D0P0             UNKNOWN              IDLE     0s  |
+| AIC   0  % 100  Mhz / 1650 Mhz           | 953268 D0P1             UNKNOWN              IDLE     0s  |
+| VEC   0  % ???? Mhz                      | 953269 D0P2             UNKNOWN              IDLE     0s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 953270 D0P3             UNKNOWN              IDLE     0s  |
++------------------------------------------------------------------------------------------------------+
+2026-08-21 17:51:58,357 [INFO] [953269 case00002 OnDynCompilation] [op_info_keeper.py:329]: Loading custom op info from: /workspace/huangqiang/hq_claude/issue/workspace/issue-29/custom_opp/vendors/customize_nn/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json
+2026-08-21 17:51:58,388 [INFO] [953267 case00021 OnDynCompilation] [op_info_keeper.py:329]: Loading custom op info from: /workspace/huangqiang/hq_claude/issue/workspace/issue-29/custom_opp/vendors/customize_nn/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json
+2026-08-21 17:51:58,458 [INFO] [953270 case00002 OnBinCompilation] [op_info_keeper.py:329]: Loading custom op info from: /workspace/huangqiang/hq_claude/issue/workspace/issue-29/custom_opp/vendors/customize_nn/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json
+2026-08-21 17:51:58,469 [INFO] [953268 case00021 OnBinCompilation] [op_info_keeper.py:329]: Loading custom op info from: /workspace/huangqiang/hq_claude/issue/workspace/issue-29/custom_opp/vendors/customize_nn/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json
+2026-08-21 17:51:58,497 [INFO] [953270 case00002 OnBinCompilation] [binary_kernel_match.py:273]: simplified_key is ApplyFtrl/d=0,p=0/0,2/0,2/0,2/0,2/0,2/0,2/0,2/0,2/0,2 Explain:ApplyFtrl/determination=0,impl_mode=/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND
+2026-08-21 17:51:58,507 [INFO] [953268 case00021 OnBinCompilation] [binary_kernel_match.py:273]: simplified_key is ApplyFtrl/d=0,p=0/27,2/27,2/27,2/27,2/27,2/27,2/27,2/27,2/27,2 Explain:ApplyFtrl/determination=0,impl_mode=/bfloat16,ND/bfloat16,ND/bfloat16,ND/bfloat16,ND/bfloat16,ND/bfloat16,ND/bfloat16,ND/bfloat16,ND/bfloat16,ND
+2026-08-21 17:51:59,281 [ERROR] [953268 case00021 OnBinOpTiling] [dynamic_compilation.py:215]: OPTILING_FAILURE
+Traceback (most recent call last):
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/compilation/dynamic_compilation.py", line 213, in dyn_do_tiling
+    tiling_result = interface.call_const_op_tiling(result, testcase)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/operator/op_interface.py", line 312, in call_const_op_tiling
+    raise RuntimeError(f"OPTILING_FAILURE: \n"
+RuntimeError: OPTILING_FAILURE:
+***************************************************************************
+[ERROR] OP(953268,python3):2026-08-21-17:51:58.778.452 [apply_ftrl_tiling.cpp:80][OPS_NN][CheckScalarShape][953268] OpName:[] Parameter l2 of  has incorrect shape [0]. Reason: The param must be a scalar(0D) or have shape size 1.
+[ERROR] OP(953268,python3):2026-08-21-17:51:58.780.121 [apply_ftrl_tiling.cpp:122][OPS_NN][CheckShapeAndType][953268] OpName:[] Parameter l2 of  has incorrect shape dim 1. It should be 0D.
+[ERROR] OP(953268,python3):2026-08-21-17:51:58.780.136 [apply_ftrl_tiling.cpp:259][OPS_NN][RunTiling][953268] OpName:[ApplyFtrl:] Shape and dtype check failed.
+[ERROR] GE(953268,python3):2026-08-21-17:51:58.780.146 [op_tiling_py.cc:1796]953268 TbeOptilingPyInterfaceNew: ErrorNo: 4294967295(failed)Op ApplyFtrl tiling failed
+[ERROR] GE(953268,python3):2026-08-21-17:51:58.780.192 [op_tiling_py.cc:1894]953268 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+***************************************************************************
+start compile Ascend C operator ApplyFtrl. kernel name is dyn_op_case00002
+2026-08-21 17:52:03,490 [ERROR] [953269 case00002 OnDynCompilation] [dynamic_compilation.py:182]: Dyn operator dyn_op_case00002 build artifacts not found
+start compile Ascend C operator ApplyFtrl. kernel name is dyn_op_case00021
+2026-08-21 17:52:03,566 [ERROR] [953267 case00021 OnDynCompilation] [dynamic_compilation.py:182]: Dyn operator dyn_op_case00021 build artifacts not found
+2026-08-21 17:52:03,571 [INFO] [953269 case00002 OnGenInput] [custom_plugin_manager.py:74]: CustomPluginManager initialized with plugin_path: (PosixPath('/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/assets/golden.py'),)
+2026-08-21 17:52:03,571 [INFO] [953269 case00002 OnGenInput] [custom_plugin_manager.py:109]: Scanning custom input for type: kernel
+2026-08-21 17:52:03,572 [INFO] [953269 case00002 OnGenInput] [custom_plugin_manager.py:115]: Scanned 0 custom input.kernel functions
+2026-08-21 17:52:03,573 [INFO] [953269 case00002 OnGenGolden] [custom_plugin_manager.py:109]: Scanning custom golden for type: kernel
+2026-08-21 17:52:03,573 [INFO] [953269 case00002 OnGenGolden] [custom_plugin_manager.py:115]: Scanned 1 custom golden.kernel functions
+2026-08-21 17:52:03,573 [INFO] [953269 case00002 OnGenGolden] [custom_plugin_manager.py:142]: Loaded custom golden: kernel.apply_ftrl from /workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/assets/golden.py
+2026-08-21 17:52:03,676 [INFO] [953269 case00002 OnProfilingPrint] [profiling.py:559]:
+====================================================================
+=======================================================
+==================================
+Op Name: apply_ftrl
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1), (-1, -1, -1), (-1, -1, -1), (-1, -1, -1), (-1,), (-1,), (-1,), (-1,))
+Input Dtype: ('float32', 'float32', 'float32', 'float32', 'float32', 'float32', 'float32', 'float32')
+Input Actual Shape: ((1, 1, 332), (1, 1, 332), (1, 1, 332), (1, 1, 332), (1,), (1,), (1,), (1,))
+Kernel Name: DYN_OPERATOR_BUILD_LOST
+Compilation Result: DYN_OPERATOR_BUILD_LOST
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OPERATOR_BUILD_LOST', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OPERATOR_BUILD_LOST (DYN_OPERATOR_BUILD_LOST)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyFtrl_m5b0p3u8x8b7r7j5p8x1r7c4e5j0a7b8_high_performance
+Compilation Result: SUCC
+BlockDim: 1
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (332, 0, 512, 0, 512, 0)
+Tiling Data Parsed Tuple(int32): (332, 0, 512, 0, 512, 0)
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1, 1, 332),)
+Golden Dtype: ('float32',)
+Output Shape: ((1, 1, 332),)
+Output Dtype: ('float32',)
+Input Data Range: ((0.72, 9.46), (-2.43, 1.04), (2.37, 6.59), (1.55, 7.23), (-9.08, 4.09), (-5.44, -4.21), (-8.4, -5.34), (-7.98, -4.44))
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 953269
+Device: 0
+==================================
+=======================================================
+====================================================================
+start compile Ascend C operator ApplyFtrl. kernel name is dyn_op_case00010
+2026-08-21 17:52:04,207 [ERROR] [953270 case00010 OnDynCompilation] [dynamic_compilation.py:182]: Dyn operator dyn_op_case00010 build artifacts not found
+2026-08-21 17:52:04,414 [ERROR] [953267 case00022 OnBinOpTiling] [dynamic_compilation.py:215]: OPTILING_FAILURE
+Traceback (most recent call last):
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/compilation/dynamic_compilation.py", line 213, in dyn_do_tiling
+    tiling_result = interface.call_const_op_tiling(result, testcase)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/operator/op_interface.py", line 312, in call_const_op_tiling
+    raise RuntimeError(f"OPTILING_FAILURE: \n"
+RuntimeError: OPTILING_FAILURE:
+***************************************************************************
+[ERROR] OP(953267,python3):2026-08-21-17:52:03.912.449 [apply_ftrl_tiling.cpp:80][OPS_NN][CheckScalarShape][953267] OpName:[] Parameter lr_power of  has incorrect shape [0]. Reason: The param must be a scalar(0D) or have shape size 1.
+[ERROR] OP(953267,python3):2026-08-21-17:52:03.913.981 [apply_ftrl_tiling.cpp:122][OPS_NN][CheckShapeAndType][953267] OpName:[] Parameter lr_power of  has incorrect shape dim 1. It should be 0D.
+[ERROR] OP(953267,python3):2026-08-21-17:52:03.913.995 [apply_ftrl_tiling.cpp:259][OPS_NN][RunTiling][953267] OpName:[ApplyFtrl:] Shape and dtype check failed.
+[ERROR] GE(953267,python3):2026-08-21-17:52:03.914.004 [op_tiling_py.cc:1796]953267 TbeOptilingPyInterfaceNew: ErrorNo: 4294967295(failed)Op ApplyFtrl tiling failed
+[ERROR] GE(953267,python3):2026-08-21-17:52:03.914.030 [op_tiling_py.cc:1894]953267 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+***************************************************************************
+2026-08-21 17:52:04,485 [INFO] [953267 case00009 OnBinCompilation] [binary_kernel_match.py:273]: simplified_key is ApplyFtrl/d=0,p=0/1,2/1,2/1,2/1,2/1,2/1,2/1,2/1,2/1,2 Explain:ApplyFtrl/determination=0,impl_mode=/float16,ND/float16,ND/float16,ND/float16,ND/float16,ND/float16,ND/float16,ND/float16,ND/float16,ND
+start compile Ascend C operator ApplyFtrl. kernel name is dyn_op_case00022
+2026-08-21 17:52:04,844 [ERROR] [953268 case00022 OnDynCompilation] [dynamic_compilation.py:182]: Dyn operator dyn_op_case00022 build artifacts not found
+2026-08-21 17:52:05,495 [ERROR] [953268 case00015 OnBinOpTiling] [dynamic_compilation.py:215]: OPTILING_FAILURE
+Traceback (most recent call last):
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/compilation/dynamic_compilation.py", line 213, in dyn_do_tiling
+    tiling_result = interface.call_const_op_tiling(result, testcase)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/operator/op_interface.py", line 312, in call_const_op_tiling
+    raise RuntimeError(f"OPTILING_FAILURE: \n"
+RuntimeError: OPTILING_FAILURE:
+***************************************************************************
+[ERROR] GE(953268,python3):2026-08-21-17:51:58.780.192 [op_tiling_py.cc:1894]953268 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+[ERROR] OP(953268,python3):2026-08-21-17:52:04.995.147 [apply_ftrl_tiling.cpp:138][OPS_NN][CheckShapeAndType][953268] OpName:[] Parameters var and accum of  have incorrect shapes [0] and [294]. Reason: The shapes of input accum and var must be the same.
+[ERROR] OP(953268,python3):2026-08-21-17:52:04.995.204 [apply_ftrl_tiling.cpp:259][OPS_NN][RunTiling][953268] OpName:[ApplyFtrl:] Shape and dtype check failed.
+[ERROR] GE(953268,python3):2026-08-21-17:52:04.995.220 [op_tiling_py.cc:1796]953268 TbeOptilingPyInterfaceNew: ErrorNo: 4294967295(failed)Op ApplyFtrl tiling failed
+[ERROR] GE(953268,python3):2026-08-21-17:52:04.995.252 [op_tiling_py.cc:1894]953268 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+***************************************************************************
+2026-08-21 17:52:06,302 [INFO] [953269 case00002 OnReturning] [profiling.py:419]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OPERATOR_BUILD_LOST  DYN_GOLD: DYN_OPERATOR_BUILD_LOST  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: 4.33                     BIN_GOLD: 100.0%                   BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+########################
+
+2026-08-21 17:52:06,368 [ERROR] [953269 case00021 OnGenGolden] [output_generation.py:266]: Golden generation failure: index 0 is out of bounds for axis 0 with size 0
+Traceback (most recent call last):
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/output_generation.py", line 261, in __generate_golden
+    golden_results = __invoke_golden(context, golden_func, output_dtypes)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/output_generation.py", line 240, in __invoke_golden
+    return __call_custom_golden_func(context, golden_func, __sig_params(golden_func))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/output_generation.py", line 161, in __call_custom_golden_func
+    results = golden_func(*context.input_arrays, **kwargs)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/assets/golden.py", line 76, in apply_ftrl_golden
+    l2_f = _scalar_f32(l2)
+           ^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/assets/golden.py", line 36, in _scalar_f32
+    return np.float32(float(np.asarray(x).astype(np.float32).flat[0]))
+                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^
+IndexError: index 0 is out of bounds for axis 0 with size 0
+2026-08-21 17:52:06,466 [INFO] [953269 case00021 OnProfilingPrint] [profiling.py:559]:
+====================================================================
+=======================================================
+==================================
+Op Name: apply_ftrl
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1,), (-1,), (-1,), (-1,), (-1,), (-1,), (0,), (-1,))
+Input Dtype: ('bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16')
+Input Actual Shape: ((294,), (294,), (294,), (294,), (1,), (1,), (0,), (1,))
+Kernel Name: DYN_OPERATOR_BUILD_LOST
+Compilation Result: DYN_OPERATOR_BUILD_LOST
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OPERATOR_BUILD_LOST', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OPERATOR_BUILD_LOST (DYN_OPERATOR_BUILD_LOST)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyFtrl_c6q7b0z3s8g5y1p2f9j5h4t2v2i9y7p6_high_performance
+Compilation Result: SUCC
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('OPTILING_FAILURE', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: OPTILING_FAILURE (OPTILING_FAILURE)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ('GOLDEN_FAILURE',)
+Golden Dtype: ('GOLDEN_FAILURE',)
+Output Shape: ((294,),)
+Output Dtype: ('bfloat16',)
+Input Data Range: ((-5.55, 6.33), (-3.9, -0.79), (-5.45, 5.91), (-9.53, -6.14), (-3.43, 7.29), (-4.42, 9.34), (-2.01, 2.83), (0.72, 9.62))
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 953269
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-08-21 17:52:06,467 [INFO] [953269 case00021 OnReturning] [profiling.py:419]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OPERATOR_BUILD_LOST  DYN_GOLD: DYN_OPERATOR_BUILD_LOST  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: INVALID_TILING           BIN_GOLD: INVALID_TILING           BIN_MEM: UNKNOWN
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+########################
+
+2026-08-21 17:52:06,711 [INFO] [953269 case00010 OnProfilingPrint] [profiling.py:559]:
+====================================================================
+=======================================================
+==================================
+Op Name: apply_ftrl
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1), (-1, -1), (-1, -1), (-1, -1), (-1,), (-1,), (-1,), (-1,))
+Input Dtype: ('bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16')
+Input Actual Shape: ((100000, 8), (100000, 8), (100000, 8), (100000, 8), (1,), (1,), (1,), (1,))
+Kernel Name: DYN_OPERATOR_BUILD_LOST
+Compilation Result: DYN_OPERATOR_BUILD_LOST
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OPERATOR_BUILD_LOST', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OPERATOR_BUILD_LOST (DYN_OPERATOR_BUILD_LOST)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyFtrl_c6q7b0z3s8g5y1p2f9j5h4t2v2i9y7p6_high_performance
+Compilation Result: SUCC
+BlockDim: 56
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (800000, 0, 14336, 0, 1024, 0)
+Tiling Data Parsed Tuple(int32): (800000, 0, 14336, 0, 1024, 0)
+Tiling Key: 27 (0x000000000000001b)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((100000, 8),)
+Golden Dtype: ('bfloat16',)
+Output Shape: ((100000, 8),)
+Output Dtype: ('bfloat16',)
+Input Data Range: ((-8.58, 2.62), (-5.42, 8.11), (-8.58, 7.19), (-5.24, 3.38), (-7.35, -5.72), (1.42, 8.71), (-0.55, 5.69), (-6.19, 6.15))
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 953269
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-08-21 17:52:07,493 [INFO] [952899 MP MT] [instance_base.py:287]:
++------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 8% 2 / 23 ET: 14s Rev: UNKNOWN                    |
++------------------------------------------------------------------------------------------------------+
+| 7   Ascend950PR_9579 V100 ???C OK        | 953267 case00015        OnDynCompilation     RUNNING  2s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz           | 953268 case00013        OnDynCompilation     RUNNING  1s  |
+| VEC   0  % ???? Mhz                      | 953269 case00010        OnBinProfiling       RUNNING  0s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 953270 case00009        OnDynCompilation     RUNNING  3s  |
++------------------------------------------------------------------------------------------------------+
+2026-08-21 17:52:07,882 [INFO] [953269 case00010 OnReturning] [profiling.py:419]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OPERATOR_BUILD_LOST  DYN_GOLD: DYN_OPERATOR_BUILD_LOST  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: 29.262                   BIN_GOLD: 99.999125%               BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+########################
+
+2026-08-21 17:52:07,946 [ERROR] [953269 case00022 OnGenGolden] [output_generation.py:266]: Golden generation failure: index 0 is out of bounds for axis 0 with size 0
+Traceback (most recent call last):
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/output_generation.py", line 261, in __generate_golden
+    golden_results = __invoke_golden(context, golden_func, output_dtypes)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/output_generation.py", line 240, in __invoke_golden
+    return __call_custom_golden_func(context, golden_func, __sig_params(golden_func))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/output_generation.py", line 161, in __call_custom_golden_func
+    results = golden_func(*context.input_arrays, **kwargs)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/assets/golden.py", line 77, in apply_ftrl_golden
+    lrp_f = _scalar_f32(lr_power)
+            ^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/assets/golden.py", line 36, in _scalar_f32
+    return np.float32(float(np.asarray(x).astype(np.float32).flat[0]))
+                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^
+IndexError: index 0 is out of bounds for axis 0 with size 0
+2026-08-21 17:52:08,051 [INFO] [953269 case00022 OnProfilingPrint] [profiling.py:559]:
+====================================================================
+=======================================================
+==================================
+Op Name: apply_ftrl
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1,), (-1,), (-1,), (-1,), (-1,), (-1,), (-1,), (0,))
+Input Dtype: ('bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16')
+Input Actual Shape: ((294,), (294,), (294,), (294,), (1,), (1,), (1,), (0,))
+Kernel Name: DYN_OPERATOR_BUILD_LOST
+Compilation Result: DYN_OPERATOR_BUILD_LOST
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OPERATOR_BUILD_LOST', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OPERATOR_BUILD_LOST (DYN_OPERATOR_BUILD_LOST)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyFtrl_c6q7b0z3s8g5y1p2f9j5h4t2v2i9y7p6_high_performance
+Compilation Result: SUCC
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('OPTILING_FAILURE', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: OPTILING_FAILURE (OPTILING_FAILURE)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ('GOLDEN_FAILURE',)
+Golden Dtype: ('GOLDEN_FAILURE',)
+Output Shape: ((294,),)
+Output Dtype: ('bfloat16',)
+Input Data Range: ((-7.69, 8.78), (-6.43, 9.41), (-4.69, 9.25), (-7.83, -1.31), (-3.73, 4.57), (0.23, 2.12), (-2.3, 1.53), (-4.91, 4.18))
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 953269
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-08-21 17:52:08,052 [INFO] [953269 case00022 OnReturning] [profiling.py:419]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OPERATOR_BUILD_LOST  DYN_GOLD: DYN_OPERATOR_BUILD_LOST  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: INVALID_TILING           BIN_GOLD: INVALID_TILING           BIN_MEM: UNKNOWN
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+########################
+
+2026-08-21 17:52:08,922 [ERROR] [953269 case00013 OnBinOpTiling] [dynamic_compilation.py:215]: OPTILING_FAILURE
+Traceback (most recent call last):
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/compilation/dynamic_compilation.py", line 213, in dyn_do_tiling
+    tiling_result = interface.call_const_op_tiling(result, testcase)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/operator/op_interface.py", line 312, in call_const_op_tiling
+    raise RuntimeError(f"OPTILING_FAILURE: \n"
+RuntimeError: OPTILING_FAILURE:
+***************************************************************************
+No plog file found for current process, please check ascend log manually for details
+***************************************************************************
+start compile Ascend C operator ApplyFtrl. kernel name is dyn_op_case00009
+2026-08-21 17:52:09,432 [ERROR] [953270 case00009 OnDynCompilation] [dynamic_compilation.py:182]: Dyn operator dyn_op_case00009 build artifacts not found
+2026-08-21 17:52:09,575 [INFO] [953270 case00009 OnGenInput] [custom_plugin_manager.py:74]: CustomPluginManager initialized with plugin_path: (PosixPath('/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/assets/golden.py'),)
+2026-08-21 17:52:09,575 [INFO] [953270 case00009 OnGenInput] [custom_plugin_manager.py:109]: Scanning custom input for type: kernel
+2026-08-21 17:52:09,576 [INFO] [953270 case00009 OnGenInput] [custom_plugin_manager.py:115]: Scanned 0 custom input.kernel functions
+2026-08-21 17:52:09,577 [INFO] [953270 case00009 OnGenGolden] [custom_plugin_manager.py:109]: Scanning custom golden for type: kernel
+2026-08-21 17:52:09,578 [INFO] [953270 case00009 OnGenGolden] [custom_plugin_manager.py:115]: Scanned 1 custom golden.kernel functions
+2026-08-21 17:52:09,578 [INFO] [953270 case00009 OnGenGolden] [custom_plugin_manager.py:142]: Loaded custom golden: kernel.apply_ftrl from /workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/assets/golden.py
+2026-08-21 17:52:09,793 [INFO] [953270 case00009 OnProfilingPrint] [profiling.py:559]:
+====================================================================
+=======================================================
+==================================
+Op Name: apply_ftrl
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1), (-1, -1), (-1, -1), (-1, -1), (-1,), (-1,), (-1,), (-1,))
+Input Dtype: ('float16', 'float16', 'float16', 'float16', 'float16', 'float16', 'float16', 'float16')
+Input Actual Shape: ((50000, 16), (50000, 16), (50000, 16), (50000, 16), (1,), (1,), (1,), (1,))
+Kernel Name: DYN_OPERATOR_BUILD_LOST
+Compilation Result: DYN_OPERATOR_BUILD_LOST
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OPERATOR_BUILD_LOST', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OPERATOR_BUILD_LOST (DYN_OPERATOR_BUILD_LOST)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyFtrl_w2u9i1y8p3y9b9s7w2k0a8u7f9y0u1d3_high_performance
+Compilation Result: SUCC
+BlockDim: 56
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (800000, 0, 14336, 0, 1024, 0)
+Tiling Data Parsed Tuple(int32): (800000, 0, 14336, 0, 1024, 0)
+Tiling Key: 1 (0x0000000000000001)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((50000, 16),)
+Golden Dtype: ('float16',)
+Output Shape: ((50000, 16),)
+Output Dtype: ('float16',)
+Input Data Range: ((-5.76, -1.54), (0.79, 4.6), (-5.98, -3.77), (3.0, 9.9), (-1.24, 0.35), (-7.58, -5.51), (-3.24, 1.77), (-5.6, -5.4))
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 953270
+Device: 0
+==================================
+=======================================================
+====================================================================
+start compile Ascend C operator ApplyFtrl. kernel name is dyn_op_case00015
+2026-08-21 17:52:09,997 [ERROR] [953267 case00015 OnDynCompilation] [dynamic_compilation.py:182]: Dyn operator dyn_op_case00015 build artifacts not found
+2026-08-21 17:52:10,681 [ERROR] [953267 case00019 OnBinOpTiling] [dynamic_compilation.py:215]: OPTILING_FAILURE
+Traceback (most recent call last):
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/compilation/dynamic_compilation.py", line 213, in dyn_do_tiling
+    tiling_result = interface.call_const_op_tiling(result, testcase)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/operator/op_interface.py", line 312, in call_const_op_tiling
+    raise RuntimeError(f"OPTILING_FAILURE: \n"
+RuntimeError: OPTILING_FAILURE:
+***************************************************************************
+[ERROR] OP(953267,python3):2026-08-21-17:52:10.181.092 [apply_ftrl_tiling.cpp:80][OPS_NN][CheckScalarShape][953267] OpName:[] Parameter lr of  has incorrect shape [0]. Reason: The param must be a scalar(0D) or have shape size 1.
+[ERROR] OP(953267,python3):2026-08-21-17:52:10.181.138 [apply_ftrl_tiling.cpp:122][OPS_NN][CheckShapeAndType][953267] OpName:[] Parameter lr of  has incorrect shape dim 1. It should be 0D.
+[ERROR] OP(953267,python3):2026-08-21-17:52:10.181.150 [apply_ftrl_tiling.cpp:259][OPS_NN][RunTiling][953267] OpName:[ApplyFtrl:] Shape and dtype check failed.
+[ERROR] GE(953267,python3):2026-08-21-17:52:10.181.162 [op_tiling_py.cc:1796]953267 TbeOptilingPyInterfaceNew: ErrorNo: 4294967295(failed)Op ApplyFtrl tiling failed
+[ERROR] GE(953267,python3):2026-08-21-17:52:10.181.205 [op_tiling_py.cc:1894]953267 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+***************************************************************************
+start compile Ascend C operator ApplyFtrl. kernel name is dyn_op_case00013
+2026-08-21 17:52:10,826 [ERROR] [953268 case00013 OnDynCompilation] [dynamic_compilation.py:182]: Dyn operator dyn_op_case00013 build artifacts not found
+2026-08-21 17:52:11,497 [ERROR] [953268 case00020 OnBinOpTiling] [dynamic_compilation.py:215]: OPTILING_FAILURE
+Traceback (most recent call last):
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/compilation/dynamic_compilation.py", line 213, in dyn_do_tiling
+    tiling_result = interface.call_const_op_tiling(result, testcase)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/operator/op_interface.py", line 312, in call_const_op_tiling
+    raise RuntimeError(f"OPTILING_FAILURE: \n"
+RuntimeError: OPTILING_FAILURE:
+***************************************************************************
+[ERROR] OP(953268,python3):2026-08-21-17:52:10.996.917 [apply_ftrl_tiling.cpp:80][OPS_NN][CheckScalarShape][953268] OpName:[] Parameter l1 of  has incorrect shape [0]. Reason: The param must be a scalar(0D) or have shape size 1.
+[ERROR] OP(953268,python3):2026-08-21-17:52:10.996.972 [apply_ftrl_tiling.cpp:122][OPS_NN][CheckShapeAndType][953268] OpName:[] Parameter l1 of  has incorrect shape dim 1. It should be 0D.
+[ERROR] OP(953268,python3):2026-08-21-17:52:10.996.987 [apply_ftrl_tiling.cpp:259][OPS_NN][RunTiling][953268] OpName:[ApplyFtrl:] Shape and dtype check failed.
+[ERROR] GE(953268,python3):2026-08-21-17:52:10.997.002 [op_tiling_py.cc:1796]953268 TbeOptilingPyInterfaceNew: ErrorNo: 4294967295(failed)Op ApplyFtrl tiling failed
+[ERROR] GE(953268,python3):2026-08-21-17:52:10.997.057 [op_tiling_py.cc:1894]953268 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+***************************************************************************
+2026-08-21 17:52:12,448 [INFO] [953270 case00009 OnReturning] [profiling.py:419]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OPERATOR_BUILD_LOST  DYN_GOLD: DYN_OPERATOR_BUILD_LOST  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: 22.438                   BIN_GOLD: 100.0%                   BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+########################
+
+2026-08-21 17:52:12,552 [INFO] [953270 case00015 OnProfilingPrint] [profiling.py:559]:
+====================================================================
+=======================================================
+==================================
+Op Name: apply_ftrl
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((0,), (-1,), (-1,), (-1,), (-1,), (-1,), (-1,), (-1,))
+Input Dtype: ('bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16')
+Input Actual Shape: ((0,), (294,), (294,), (294,), (1,), (1,), (1,), (1,))
+Kernel Name: DYN_OPERATOR_BUILD_LOST
+Compilation Result: DYN_OPERATOR_BUILD_LOST
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OPERATOR_BUILD_LOST', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OPERATOR_BUILD_LOST (DYN_OPERATOR_BUILD_LOST)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyFtrl_c6q7b0z3s8g5y1p2f9j5h4t2v2i9y7p6_high_performance
+Compilation Result: SUCC
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('OPTILING_FAILURE', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: OPTILING_FAILURE (OPTILING_FAILURE)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((0,),)
+Golden Dtype: ('bfloat16',)
+Output Shape: ((0,),)
+Output Dtype: ('bfloat16',)
+Input Data Range: ((-1.62, 1.67), (0.46, 8.69), (-5.91, 4.32), (-5.23, -2.08), (-4.0, 3.43), (-3.68, 5.04), (-8.55, -0.83), (9.92, 9.97))
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 953270
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-08-21 17:52:12,552 [INFO] [953270 case00015 OnReturning] [profiling.py:419]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OPERATOR_BUILD_LOST  DYN_GOLD: DYN_OPERATOR_BUILD_LOST  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: INVALID_TILING           BIN_GOLD: INVALID_TILING           BIN_MEM: UNKNOWN
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+########################
+
+2026-08-21 17:52:12,687 [INFO] [953270 case00013 OnProfilingPrint] [profiling.py:559]:
+====================================================================
+=======================================================
+==================================
+Op Name: apply_ftrl
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1), (-1, -1), (-1, -1), (-1, -1), (-1,), (-1,), (-1,), (-1,))
+Input Dtype: ('float32', 'float32', 'float32', 'float32', 'float32', 'float32', 'float32', 'float32')
+Input Actual Shape: ((512, 256), (512, 256), (512, 256), (512, 256), (1,), (1,), (1,), (1,))
+Kernel Name: DYN_OPERATOR_BUILD_LOST
+Compilation Result: DYN_OPERATOR_BUILD_LOST
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OPERATOR_BUILD_LOST', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OPERATOR_BUILD_LOST (DYN_OPERATOR_BUILD_LOST)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyFtrl_m5b0p3u8x8b7r7j5p8x1r7c4e5j0a7b8_high_performance
+Compilation Result: SUCC
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('OPTILING_FAILURE', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: OPTILING_FAILURE (OPTILING_FAILURE)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((512, 256),)
+Golden Dtype: ('float32',)
+Output Shape: ((512, 256),)
+Output Dtype: ('float32',)
+Input Data Range: ((-2.42, 9.71), (-4.7, 5.68), (-1.54, -0.9), (9.15, 9.91), (1.12, 4.37), (-6.9, -4.07), (1.58, 9.37), (0.84, 4.96))
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 953270
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-08-21 17:52:12,688 [INFO] [953270 case00013 OnReturning] [profiling.py:419]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OPERATOR_BUILD_LOST  DYN_GOLD: DYN_OPERATOR_BUILD_LOST  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: INVALID_TILING           BIN_GOLD: INVALID_TILING           BIN_MEM: UNKNOWN
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+########################
+
+2026-08-21 17:52:13,361 [ERROR] [953270 case00018 OnBinOpTiling] [dynamic_compilation.py:215]: OPTILING_FAILURE
+Traceback (most recent call last):
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/compilation/dynamic_compilation.py", line 213, in dyn_do_tiling
+    tiling_result = interface.call_const_op_tiling(result, testcase)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/operator/op_interface.py", line 312, in call_const_op_tiling
+    raise RuntimeError(f"OPTILING_FAILURE: \n"
+RuntimeError: OPTILING_FAILURE:
+***************************************************************************
+[ERROR] OP(953270,python3):2026-08-21-17:52:12.860.491 [apply_ftrl_tiling.cpp:138][OPS_NN][CheckShapeAndType][953270] OpName:[] Parameters var and grad of  have incorrect shapes [294] and [0]. Reason: The shapes of input grad and var must be the same.
+[ERROR] OP(953270,python3):2026-08-21-17:52:12.860.540 [apply_ftrl_tiling.cpp:259][OPS_NN][RunTiling][953270] OpName:[ApplyFtrl:] Shape and dtype check failed.
+[ERROR] GE(953270,python3):2026-08-21-17:52:12.860.552 [op_tiling_py.cc:1796]953270 TbeOptilingPyInterfaceNew: ErrorNo: 4294967295(failed)Op ApplyFtrl tiling failed
+[ERROR] GE(953270,python3):2026-08-21-17:52:12.860.586 [op_tiling_py.cc:1894]953270 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+***************************************************************************
+start compile Ascend C operator ApplyFtrl. kernel name is dyn_op_case00019
+2026-08-21 17:52:15,243 [ERROR] [953269 case00019 OnDynOpTiling] [dynamic_compilation.py:215]: OPTILING_FAILURE
+Traceback (most recent call last):
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/compilation/dynamic_compilation.py", line 213, in dyn_do_tiling
+    tiling_result = interface.call_const_op_tiling(result, testcase)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/operator/op_interface.py", line 312, in call_const_op_tiling
+    raise RuntimeError(f"OPTILING_FAILURE: \n"
+RuntimeError: OPTILING_FAILURE:
+***************************************************************************
+[ERROR] OP(953269,python3):2026-08-21-17:52:14.743.032 [apply_ftrl_tiling.cpp:80][OPS_NN][CheckScalarShape][953269] OpName:[] Parameter lr of  has incorrect shape [0]. Reason: The param must be a scalar(0D) or have shape size 1.
+[ERROR] OP(953269,python3):2026-08-21-17:52:14.743.091 [apply_ftrl_tiling.cpp:122][OPS_NN][CheckShapeAndType][953269] OpName:[] Parameter lr of  has incorrect shape dim 1. It should be 0D.
+[ERROR] OP(953269,python3):2026-08-21-17:52:14.743.103 [apply_ftrl_tiling.cpp:259][OPS_NN][RunTiling][953269] OpName:[ApplyFtrl:] Shape and dtype check failed.
+[ERROR] GE(953269,python3):2026-08-21-17:52:14.743.118 [op_tiling_py.cc:1796]953269 TbeOptilingPyInterfaceNew: ErrorNo: 4294967295(failed)Op ApplyFtrl tiling failed
+[ERROR] GE(953269,python3):2026-08-21-17:52:14.743.159 [op_tiling_py.cc:1894]953269 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+***************************************************************************
+2026-08-21 17:52:15,313 [ERROR] [953269 case00019 OnGenGolden] [output_generation.py:266]: Golden generation failure: index 0 is out of bounds for axis 0 with size 0
+Traceback (most recent call last):
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/output_generation.py", line 261, in __generate_golden
+    golden_results = __invoke_golden(context, golden_func, output_dtypes)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/output_generation.py", line 240, in __invoke_golden
+    return __call_custom_golden_func(context, golden_func, __sig_params(golden_func))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/output_generation.py", line 161, in __call_custom_golden_func
+    results = golden_func(*context.input_arrays, **kwargs)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/assets/golden.py", line 74, in apply_ftrl_golden
+    lr_f = _scalar_f32(lr)
+           ^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/assets/golden.py", line 36, in _scalar_f32
+    return np.float32(float(np.asarray(x).astype(np.float32).flat[0]))
+                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^
+IndexError: index 0 is out of bounds for axis 0 with size 0
+2026-08-21 17:52:15,371 [INFO] [953269 case00019 OnProfilingPrint] [profiling.py:559]:
+====================================================================
+=======================================================
+==================================
+Op Name: apply_ftrl
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1,), (-1,), (-1,), (-1,), (0,), (-1,), (-1,), (-1,))
+Input Dtype: ('bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16')
+Input Actual Shape: ((294,), (294,), (294,), (294,), (0,), (1,), (1,), (1,))
+Kernel Name: dyn_op_case00019
+Compilation Result: SUCC
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('OPTILING_FAILURE', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: OPTILING_FAILURE (OPTILING_FAILURE)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyFtrl_c6q7b0z3s8g5y1p2f9j5h4t2v2i9y7p6_high_performance
+Compilation Result: SUCC
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('OPTILING_FAILURE', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: OPTILING_FAILURE (OPTILING_FAILURE)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ('GOLDEN_FAILURE',)
+Golden Dtype: ('GOLDEN_FAILURE',)
+Output Shape: ((294,),)
+Output Dtype: ('bfloat16',)
+Input Data Range: ((-7.45, -7.04), (-3.83, 7.98), (5.92, 7.21), (-5.8, 7.98), (-7.94, -5.01), (5.6, 7.68), (-1.87, 2.41), (-6.91, 8.6))
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 953269
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-08-21 17:52:15,372 [INFO] [953269 case00019 OnReturning] [profiling.py:419]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INVALID_TILING           DYN_GOLD: INVALID_TILING           DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: INVALID_TILING           BIN_GOLD: INVALID_TILING           BIN_MEM: UNKNOWN
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+########################
+
+2026-08-21 17:52:16,014 [ERROR] [953269 case00017 OnBinOpTiling] [dynamic_compilation.py:215]: OPTILING_FAILURE
+Traceback (most recent call last):
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/compilation/dynamic_compilation.py", line 213, in dyn_do_tiling
+    tiling_result = interface.call_const_op_tiling(result, testcase)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/operator/op_interface.py", line 312, in call_const_op_tiling
+    raise RuntimeError(f"OPTILING_FAILURE: \n"
+RuntimeError: OPTILING_FAILURE:
+***************************************************************************
+[ERROR] GE(953269,python3):2026-08-21-17:52:14.743.159 [op_tiling_py.cc:1894]953269 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+[ERROR] OP(953269,python3):2026-08-21-17:52:15.514.100 [apply_ftrl_tiling.cpp:138][OPS_NN][CheckShapeAndType][953269] OpName:[] Parameters var and linear of  have incorrect shapes [294] and [0]. Reason: The shapes of input linear and var must be the same.
+[ERROR] OP(953269,python3):2026-08-21-17:52:15.514.150 [apply_ftrl_tiling.cpp:259][OPS_NN][RunTiling][953269] OpName:[ApplyFtrl:] Shape and dtype check failed.
+[ERROR] GE(953269,python3):2026-08-21-17:52:15.514.161 [op_tiling_py.cc:1796]953269 TbeOptilingPyInterfaceNew: ErrorNo: 4294967295(failed)Op ApplyFtrl tiling failed
+[ERROR] GE(953269,python3):2026-08-21-17:52:15.514.192 [op_tiling_py.cc:1894]953269 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+***************************************************************************
+start compile Ascend C operator ApplyFtrl. kernel name is dyn_op_case00020
+2026-08-21 17:52:16,881 [ERROR] [953267 case00020 OnDynOpTiling] [dynamic_compilation.py:215]: OPTILING_FAILURE
+Traceback (most recent call last):
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/compilation/dynamic_compilation.py", line 213, in dyn_do_tiling
+    tiling_result = interface.call_const_op_tiling(result, testcase)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/operator/op_interface.py", line 312, in call_const_op_tiling
+    raise RuntimeError(f"OPTILING_FAILURE: \n"
+RuntimeError: OPTILING_FAILURE:
+***************************************************************************
+[ERROR] OP(953267,python3):2026-08-21-17:52:16.380.391 [apply_ftrl_tiling.cpp:80][OPS_NN][CheckScalarShape][953267] OpName:[] Parameter l1 of  has incorrect shape [0]. Reason: The param must be a scalar(0D) or have shape size 1.
+[ERROR] OP(953267,python3):2026-08-21-17:52:16.380.468 [apply_ftrl_tiling.cpp:122][OPS_NN][CheckShapeAndType][953267] OpName:[] Parameter l1 of  has incorrect shape dim 1. It should be 0D.
+[ERROR] OP(953267,python3):2026-08-21-17:52:16.380.483 [apply_ftrl_tiling.cpp:259][OPS_NN][RunTiling][953267] OpName:[ApplyFtrl:] Shape and dtype check failed.
+[ERROR] GE(953267,python3):2026-08-21-17:52:16.380.519 [op_tiling_py.cc:1796]953267 TbeOptilingPyInterfaceNew: ErrorNo: 4294967295(failed)Op ApplyFtrl tiling failed
+[ERROR] GE(953267,python3):2026-08-21-17:52:16.380.555 [op_tiling_py.cc:1894]953267 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+***************************************************************************
+start compile Ascend C operator ApplyFtrl. kernel name is dyn_op_case00018
+2026-08-21 17:52:16,934 [ERROR] [953268 case00018 OnDynCompilation] [dynamic_compilation.py:182]: Dyn operator dyn_op_case00018 build artifacts not found
+2026-08-21 17:52:16,977 [INFO] [953267 case00020 OnGenInput] [custom_plugin_manager.py:74]: CustomPluginManager initialized with plugin_path: (PosixPath('/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/assets/golden.py'),)
+2026-08-21 17:52:16,977 [INFO] [953267 case00020 OnGenInput] [custom_plugin_manager.py:109]: Scanning custom input for type: kernel
+2026-08-21 17:52:16,978 [INFO] [953267 case00020 OnGenInput] [custom_plugin_manager.py:115]: Scanned 0 custom input.kernel functions
+2026-08-21 17:52:16,979 [INFO] [953267 case00020 OnGenGolden] [custom_plugin_manager.py:109]: Scanning custom golden for type: kernel
+2026-08-21 17:52:16,979 [INFO] [953267 case00020 OnGenGolden] [custom_plugin_manager.py:115]: Scanned 1 custom golden.kernel functions
+2026-08-21 17:52:16,979 [INFO] [953267 case00020 OnGenGolden] [custom_plugin_manager.py:142]: Loaded custom golden: kernel.apply_ftrl from /workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/assets/golden.py
+2026-08-21 17:52:16,980 [ERROR] [953267 case00020 OnGenGolden] [output_generation.py:266]: Golden generation failure: index 0 is out of bounds for axis 0 with size 0
+Traceback (most recent call last):
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/output_generation.py", line 261, in __generate_golden
+    golden_results = __invoke_golden(context, golden_func, output_dtypes)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/output_generation.py", line 240, in __invoke_golden
+    return __call_custom_golden_func(context, golden_func, __sig_params(golden_func))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/output_generation.py", line 161, in __call_custom_golden_func
+    results = golden_func(*context.input_arrays, **kwargs)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/assets/golden.py", line 75, in apply_ftrl_golden
+    l1_f = _scalar_f32(l1)
+           ^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/assets/golden.py", line 36, in _scalar_f32
+    return np.float32(float(np.asarray(x).astype(np.float32).flat[0]))
+                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^
+IndexError: index 0 is out of bounds for axis 0 with size 0
+2026-08-21 17:52:17,040 [INFO] [953267 case00020 OnProfilingPrint] [profiling.py:559]:
+====================================================================
+=======================================================
+==================================
+Op Name: apply_ftrl
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1,), (-1,), (-1,), (-1,), (-1,), (0,), (-1,), (-1,))
+Input Dtype: ('bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16')
+Input Actual Shape: ((294,), (294,), (294,), (294,), (1,), (0,), (1,), (1,))
+Kernel Name: dyn_op_case00020
+Compilation Result: SUCC
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('OPTILING_FAILURE', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: OPTILING_FAILURE (OPTILING_FAILURE)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyFtrl_c6q7b0z3s8g5y1p2f9j5h4t2v2i9y7p6_high_performance
+Compilation Result: SUCC
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('OPTILING_FAILURE', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: OPTILING_FAILURE (OPTILING_FAILURE)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ('GOLDEN_FAILURE',)
+Golden Dtype: ('GOLDEN_FAILURE',)
+Output Shape: ((294,),)
+Output Dtype: ('bfloat16',)
+Input Data Range: ((7.29, 9.52), (6.22, 7.63), (-9.5, 4.73), (-3.36, 8.62), (6.04, 7.28), (-4.66, 6.21), (-7.84, 5.75), (7.17, 7.44))
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 953267
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-08-21 17:52:17,042 [INFO] [953267 case00020 OnReturning] [profiling.py:419]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INVALID_TILING           DYN_GOLD: INVALID_TILING           DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: INVALID_TILING           BIN_GOLD: INVALID_TILING           BIN_MEM: UNKNOWN
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+########################
+
+2026-08-21 17:52:17,106 [ERROR] [953267 case00018 OnGenGolden] [output_generation.py:266]: Golden generation failure: operands could not be broadcast together with shapes (294,) (0,)
+Traceback (most recent call last):
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/output_generation.py", line 261, in __generate_golden
+    golden_results = __invoke_golden(context, golden_func, output_dtypes)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/output_generation.py", line 240, in __invoke_golden
+    return __call_custom_golden_func(context, golden_func, __sig_params(golden_func))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/output_generation.py", line 161, in __call_custom_golden_func
+    results = golden_func(*context.input_arrays, **kwargs)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/assets/golden.py", line 81, in apply_ftrl_golden
+    accum_new = (accum_f + grad_sq).astype(np.float32)
+                 ~~~~~~~~^~~~~~~~~
+ValueError: operands could not be broadcast together with shapes (294,) (0,)
+2026-08-21 17:52:17,175 [INFO] [953267 case00018 OnProfilingPrint] [profiling.py:559]:
+====================================================================
+=======================================================
+==================================
+Op Name: apply_ftrl
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1,), (-1,), (-1,), (0,), (-1,), (-1,), (-1,), (-1,))
+Input Dtype: ('bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16')
+Input Actual Shape: ((294,), (294,), (294,), (0,), (1,), (1,), (1,), (1,))
+Kernel Name: DYN_OPERATOR_BUILD_LOST
+Compilation Result: DYN_OPERATOR_BUILD_LOST
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OPERATOR_BUILD_LOST', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OPERATOR_BUILD_LOST (DYN_OPERATOR_BUILD_LOST)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyFtrl_c6q7b0z3s8g5y1p2f9j5h4t2v2i9y7p6_high_performance
+Compilation Result: SUCC
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('OPTILING_FAILURE', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: OPTILING_FAILURE (OPTILING_FAILURE)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ('GOLDEN_FAILURE',)
+Golden Dtype: ('GOLDEN_FAILURE',)
+Output Shape: ((0,),)
+Output Dtype: ('bfloat16',)
+Input Data Range: ((-4.47, -1.53), (-9.93, 5.42), (-4.76, 2.74), (1.03, 4.82), (-9.81, -1.45), (-8.5, 7.66), (0.91, 8.08), (1.65, 6.69))
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 953267
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-08-21 17:52:17,176 [INFO] [953267 case00018 OnReturning] [profiling.py:419]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OPERATOR_BUILD_LOST  DYN_GOLD: DYN_OPERATOR_BUILD_LOST  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: INVALID_TILING           BIN_GOLD: INVALID_TILING           BIN_MEM: UNKNOWN
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+########################
+
+2026-08-21 17:52:17,546 [INFO] [952899 MP MT] [instance_base.py:287]:
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 43% 10 / 23 ET: 24s Rev: UNKNOWN                   |
++-------------------------------------------------------------------------------------------------------+
+| 7   Ascend950PR_9579 V100 ???C OK        | 953267 case00003        OnDynCompilation     RUNNING  0s   |
+| AIC   0  % 100  Mhz / 1650 Mhz           | 953268 case00003        BinEstablishInterface RUNNING  0s  |
+| VEC   0  % ???? Mhz                      | 953269 case00000        OnDynCompilation     RUNNING  1s   |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 953270 case00017        OnDynCompilation     RUNNING  4s   |
++-------------------------------------------------------------------------------------------------------+
+start compile Ascend C operator ApplyFtrl. kernel name is dyn_op_case00017
+2026-08-21 17:52:19,152 [ERROR] [953270 case00017 OnDynOpTiling] [dynamic_compilation.py:215]: OPTILING_FAILURE
+Traceback (most recent call last):
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/compilation/dynamic_compilation.py", line 213, in dyn_do_tiling
+    tiling_result = interface.call_const_op_tiling(result, testcase)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/operator/op_interface.py", line 312, in call_const_op_tiling
+    raise RuntimeError(f"OPTILING_FAILURE: \n"
+RuntimeError: OPTILING_FAILURE:
+***************************************************************************
+[ERROR] GE(953270,python3):2026-08-21-17:52:12.860.586 [op_tiling_py.cc:1894]953270 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+[ERROR] OP(953270,python3):2026-08-21-17:52:18.651.901 [apply_ftrl_tiling.cpp:138][OPS_NN][CheckShapeAndType][953270] OpName:[] Parameters var and linear of  have incorrect shapes [294] and [0]. Reason: The shapes of input linear and var must be the same.
+[ERROR] OP(953270,python3):2026-08-21-17:52:18.651.952 [apply_ftrl_tiling.cpp:259][OPS_NN][RunTiling][953270] OpName:[ApplyFtrl:] Shape and dtype check failed.
+[ERROR] GE(953270,python3):2026-08-21-17:52:18.651.968 [op_tiling_py.cc:1796]953270 TbeOptilingPyInterfaceNew: ErrorNo: 4294967295(failed)Op ApplyFtrl tiling failed
+[ERROR] GE(953270,python3):2026-08-21-17:52:18.651.993 [op_tiling_py.cc:1894]953270 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+***************************************************************************
+2026-08-21 17:52:19,221 [ERROR] [953270 case00017 OnGenGolden] [output_generation.py:266]: Golden generation failure: operands could not be broadcast together with shapes (0,) (294,)
+Traceback (most recent call last):
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/output_generation.py", line 261, in __generate_golden
+    golden_results = __invoke_golden(context, golden_func, output_dtypes)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/output_generation.py", line 240, in __invoke_golden
+    return __call_custom_golden_func(context, golden_func, __sig_params(golden_func))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/output_generation.py", line 161, in __call_custom_golden_func
+    results = golden_func(*context.input_arrays, **kwargs)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/assets/golden.py", line 95, in apply_ftrl_golden
+    linear_new = (linear_f + grad_sub).astype(np.float32)
+                  ~~~~~~~~~^~~~~~~~~~
+ValueError: operands could not be broadcast together with shapes (0,) (294,)
+2026-08-21 17:52:19,281 [INFO] [953270 case00017 OnProfilingPrint] [profiling.py:559]:
+====================================================================
+=======================================================
+==================================
+Op Name: apply_ftrl
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1,), (-1,), (0,), (-1,), (-1,), (-1,), (-1,), (-1,))
+Input Dtype: ('bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16')
+Input Actual Shape: ((294,), (294,), (0,), (294,), (1,), (1,), (1,), (1,))
+Kernel Name: dyn_op_case00017
+Compilation Result: SUCC
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('OPTILING_FAILURE', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: OPTILING_FAILURE (OPTILING_FAILURE)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyFtrl_c6q7b0z3s8g5y1p2f9j5h4t2v2i9y7p6_high_performance
+Compilation Result: SUCC
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('OPTILING_FAILURE', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: OPTILING_FAILURE (OPTILING_FAILURE)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ('GOLDEN_FAILURE',)
+Golden Dtype: ('GOLDEN_FAILURE',)
+Output Shape: ((0,),)
+Output Dtype: ('bfloat16',)
+Input Data Range: ((3.27, 8.78), (-7.69, -7.31), (-7.86, 1.06), (-4.55, 2.1), (-5.93, 4.35), (-4.72, 2.68), (-0.23, 8.11), (-8.15, 6.92))
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 953270
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-08-21 17:52:19,281 [INFO] [953270 case00017 OnReturning] [profiling.py:419]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INVALID_TILING           DYN_GOLD: INVALID_TILING           DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: INVALID_TILING           BIN_GOLD: INVALID_TILING           BIN_MEM: UNKNOWN
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+########################
+
+2026-08-21 17:52:19,935 [ERROR] [953270 case00016 OnBinOpTiling] [dynamic_compilation.py:215]: OPTILING_FAILURE
+Traceback (most recent call last):
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/compilation/dynamic_compilation.py", line 213, in dyn_do_tiling
+    tiling_result = interface.call_const_op_tiling(result, testcase)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/operator/op_interface.py", line 312, in call_const_op_tiling
+    raise RuntimeError(f"OPTILING_FAILURE: \n"
+RuntimeError: OPTILING_FAILURE:
+***************************************************************************
+[ERROR] GE(953270,python3):2026-08-21-17:52:18.651.993 [op_tiling_py.cc:1894]953270 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+[ERROR] OP(953270,python3):2026-08-21-17:52:19.435.033 [apply_ftrl_tiling.cpp:138][OPS_NN][CheckShapeAndType][953270] OpName:[] Parameters var and accum of  have incorrect shapes [294] and [0]. Reason: The shapes of input accum and var must be the same.
+[ERROR] OP(953270,python3):2026-08-21-17:52:19.435.079 [apply_ftrl_tiling.cpp:259][OPS_NN][RunTiling][953270] OpName:[ApplyFtrl:] Shape and dtype check failed.
+[ERROR] GE(953270,python3):2026-08-21-17:52:19.435.090 [op_tiling_py.cc:1796]953270 TbeOptilingPyInterfaceNew: ErrorNo: 4294967295(failed)Op ApplyFtrl tiling failed
+[ERROR] GE(953270,python3):2026-08-21-17:52:19.435.114 [op_tiling_py.cc:1894]953270 DoOpTilingForCompile: ErrorNo: 4294967295(failed)TbeOpTilingPyInterfaceOld failed.
+***************************************************************************
+start compile Ascend C operator ApplyFtrl. kernel name is dyn_op_case00000
+2026-08-21 17:52:21,555 [INFO] [953269 case00000 OnProfilingPrint] [profiling.py:559]:
+====================================================================
+=======================================================
+==================================
+Op Name: apply_ftrl
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1,), (-1,), (-1,), (-1,), (-1,), (-1,), (-1,), (-1,))
+Input Dtype: ('bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16')
+Input Actual Shape: ((294,), (294,), (294,), (294,), (1,), (1,), (1,), (1,))
+Kernel Name: dyn_op_case00000
+Compilation Result: SUCC
+BlockDim: 1
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (294, 0, 512, 0, 512, 0)
+Tiling Data Parsed Tuple(int32): (294, 0, 512, 0, 512, 0)
+Tiling Key: 27 (0x000000000000001b)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyFtrl_c6q7b0z3s8g5y1p2f9j5h4t2v2i9y7p6_high_performance
+Compilation Result: SUCC
+BlockDim: 1
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (294, 0, 512, 0, 512, 0)
+Tiling Data Parsed Tuple(int32): (294, 0, 512, 0, 512, 0)
+Tiling Key: 27 (0x000000000000001b)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((294,),)
+Golden Dtype: ('bfloat16',)
+Output Shape: ((294,),)
+Output Dtype: ('bfloat16',)
+Input Data Range: ((-9.5, 2.79), (-5.54, -4.5), (3.53, 4.73), (-8.26, 7.84), (-9.4, -1.56), (-5.63, 0.11), (-9.47, -6.02), (0.9, 3.0))
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 953269
+Device: 0
+==================================
+=======================================================
+====================================================================
+start compile Ascend C operator ApplyFtrl. kernel name is dyn_op_case00003
+2026-08-21 17:52:22,251 [ERROR] [953267 case00003 OnDynCompilation] [dynamic_compilation.py:182]: Dyn operator dyn_op_case00003 build artifacts not found
+start compile Ascend C operator ApplyFtrl. kernel name is dyn_op_case00016
+2026-08-21 17:52:22,836 [ERROR] [953268 case00016 OnDynCompilation] [dynamic_compilation.py:182]: Dyn operator dyn_op_case00016 build artifacts not found
+2026-08-21 17:52:23,757 [INFO] [953269 case00000 OnReturning] [profiling.py:419]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: 4.626                    DYN_GOLD: 100.0%                   DYN_MEM: OK,OK
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: 4.632                    BIN_GOLD: 100.0%                   BIN_MEM: OK,OK
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+
+2026-08-21 17:52:23,978 [INFO] [953269 case00003 OnProfilingPrint] [profiling.py:559]:
+====================================================================
+=======================================================
+==================================
+Op Name: apply_ftrl
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1,), (-1,), (-1,), (-1,), (-1,), (-1,), (-1,), (-1,))
+Input Dtype: ('float32', 'float32', 'float32', 'float32', 'float32', 'float32', 'float32', 'float32')
+Input Actual Shape: ((1000000,), (1000000,), (1000000,), (1000000,), (1,), (1,), (1,), (1,))
+Kernel Name: DYN_OPERATOR_BUILD_LOST
+Compilation Result: DYN_OPERATOR_BUILD_LOST
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OPERATOR_BUILD_LOST', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OPERATOR_BUILD_LOST (DYN_OPERATOR_BUILD_LOST)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyFtrl_m5b0p3u8x8b7r7j5p8x1r7c4e5j0a7b8_high_performance
+Compilation Result: SUCC
+BlockDim: 56
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (1000000, 0, 17920, 0, 1024, 0)
+Tiling Data Parsed Tuple(int32): (1000000, 0, 17920, 0, 1024, 0)
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1000000,),)
+Golden Dtype: ('float32',)
+Output Shape: ((1000000,),)
+Output Dtype: ('float32',)
+Input Data Range: ((-2.7, 2.71), (-5.81, -2.6), (-4.66, 8.73), (2.18, 2.96), (-6.58, 4.58), (-6.73, -2.41), (2.8, 9.79), (1.14, 3.69))
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 953269
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-08-21 17:52:24,199 [ERROR] [953270 case00016 OnGenGolden] [output_generation.py:266]: Golden generation failure: operands could not be broadcast together with shapes (0,) (294,)
+Traceback (most recent call last):
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/output_generation.py", line 261, in __generate_golden
+    golden_results = __invoke_golden(context, golden_func, output_dtypes)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/output_generation.py", line 240, in __invoke_golden
+    return __call_custom_golden_func(context, golden_func, __sig_params(golden_func))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-test-kit/ttk/core_modules/npu/op/output_generation.py", line 161, in __call_custom_golden_func
+    results = golden_func(*context.input_arrays, **kwargs)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/assets/golden.py", line 81, in apply_ftrl_golden
+    accum_new = (accum_f + grad_sq).astype(np.float32)
+                 ~~~~~~~~^~~~~~~~~
+ValueError: operands could not be broadcast together with shapes (0,) (294,)
+2026-08-21 17:52:24,225 [INFO] [953268 case00007 OnGenInput] [custom_plugin_manager.py:74]: CustomPluginManager initialized with plugin_path: (PosixPath('/workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/assets/golden.py'),)
+2026-08-21 17:52:24,225 [INFO] [953268 case00007 OnGenInput] [custom_plugin_manager.py:109]: Scanning custom input for type: kernel
+2026-08-21 17:52:24,226 [INFO] [953268 case00007 OnGenInput] [custom_plugin_manager.py:115]: Scanned 0 custom input.kernel functions
+2026-08-21 17:52:24,226 [INFO] [953268 case00007 OnGenGolden] [custom_plugin_manager.py:109]: Scanning custom golden for type: kernel
+2026-08-21 17:52:24,227 [INFO] [953268 case00007 OnGenGolden] [custom_plugin_manager.py:115]: Scanned 1 custom golden.kernel functions
+2026-08-21 17:52:24,227 [INFO] [953268 case00007 OnGenGolden] [custom_plugin_manager.py:142]: Loaded custom golden: kernel.apply_ftrl from /workspace/huangqiang/hq_claude/issue/workspace/issue-29/ops-nn/optim/apply_ftrl/tests/assets/golden.py
+2026-08-21 17:52:24,888 [INFO] [953267 case00012 OnProfilingPrint] [profiling.py:559]:
+====================================================================
+=======================================================
+==================================
+Op Name: apply_ftrl
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1,), (-1,), (-1,), (-1,), (-1,), (-1,), (-1,), (-1,))
+Input Dtype: ('float32', 'float32', 'float32', 'float32', 'float32', 'float32', 'float32', 'float32')
+Input Actual Shape: ((300000,), (300000,), (300000,), (300000,), (1,), (1,), (1,), (1,))
+Kernel Name: DYN_OPERATOR_BUILD_LOST
+Compilation Result: DYN_OPERATOR_BUILD_LOST
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OPERATOR_BUILD_LOST', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OPERATOR_BUILD_LOST (DYN_OPERATOR_BUILD_LOST)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyFtrl_m5b0p3u8x8b7r7j5p8x1r7c4e5j0a7b8_high_performance
+Compilation Result: SUCC
+BlockDim: 54
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (300000, 0, 5632, 0, 1024, 0)
+Tiling Data Parsed Tuple(int32): (300000, 0, 5632, 0, 1024, 0)
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((300000,),)
+Golden Dtype: ('float32',)
+Output Shape: ((300000,),)
+Output Dtype: ('float32',)
+Input Data Range: ((-5.0, 8.47), (-1.14, 7.23), (-8.99, 1.01), (6.72, 9.99), (8.53, 9.38), (-6.67, 6.97), (-5.73, -0.29), (-8.83, -1.98))
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 953267
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-08-21 17:52:24,962 [INFO] [953269 case00003 OnReturning] [profiling.py:419]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OPERATOR_BUILD_LOST  DYN_GOLD: DYN_OPERATOR_BUILD_LOST  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: 25.108                   BIN_GOLD: 100.0%                   BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+########################
+
+2026-08-21 17:52:26,364 [INFO] [953270 case00016 OnProfilingPrint] [profiling.py:559]:
+====================================================================
+=======================================================
+==================================
+Op Name: apply_ftrl
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1,), (0,), (-1,), (-1,), (-1,), (-1,), (-1,), (-1,))
+Input Dtype: ('bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16', 'bfloat16')
+Input Actual Shape: ((294,), (0,), (294,), (294,), (1,), (1,), (1,), (1,))
+Kernel Name: DYN_OPERATOR_BUILD_LOST
+Compilation Result: DYN_OPERATOR_BUILD_LOST
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OPERATOR_BUILD_LOST', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OPERATOR_BUILD_LOST (DYN_OPERATOR_BUILD_LOST)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyFtrl_c6q7b0z3s8g5y1p2f9j5h4t2v2i9y7p6_high_performance
+Compilation Result: SUCC
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('OPTILING_FAILURE', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: OPTILING_FAILURE (OPTILING_FAILURE)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ('GOLDEN_FAILURE',)
+Golden Dtype: ('GOLDEN_FAILURE',)
+Output Shape: ((0,),)
+Output Dtype: ('bfloat16',)
+Input Data Range: ((-8.53, -5.74), (-4.7, 8.67), (7.59, 7.62), (-6.85, -2.61), (4.07, 6.67), (2.23, 9.74), (-9.84, 3.08), (-4.01, 6.34))
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 953270
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-08-21 17:52:26,365 [INFO] [953270 case00016 OnReturning] [profiling.py:419]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OPERATOR_BUILD_LOST  DYN_GOLD: DYN_OPERATOR_BUILD_LOST  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: INVALID_TILING           BIN_GOLD: INVALID_TILING           BIN_MEM: UNKNOWN
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+########################
+
+2026-08-21 17:52:26,374 [INFO] [953268 case00007 OnProfilingPrint] [profiling.py:559]:
+====================================================================
+=======================================================
+==================================
+Op Name: apply_ftrl
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1,), (-1,), (-1,), (-1,), (-1,), (-1,), (-1,), (-1,))
+Input Dtype: ('float32', 'float32', 'float32', 'float32', 'float32', 'float32', 'float32', 'float32')
+Input Actual Shape: ((10000,), (10000,), (10000,), (10000,), (1,), (1,), (1,), (1,))
+Kernel Name: DYN_OPERATOR_BUILD_LOST
+Compilation Result: DYN_OPERATOR_BUILD_LOST
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OPERATOR_BUILD_LOST', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OPERATOR_BUILD_LOST (DYN_OPERATOR_BUILD_LOST)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyFtrl_m5b0p3u8x8b7r7j5p8x1r7c4e5j0a7b8_high_performance
+Compilation Result: SUCC
+BlockDim: 20
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (10000, 0, 512, 0, 512, 0)
+Tiling Data Parsed Tuple(int32): (10000, 0, 512, 0, 512, 0)
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((10000,),)
+Golden Dtype: ('float32',)
+Output Shape: ((10000,),)
+Output Dtype: ('float32',)
+Input Data Range: ((-6.43, 0.01), (7.41, 8.25), (-4.03, 2.78), (-6.94, 2.18), (0.79, 5.25), (0.61, 5.57), (-9.99, -3.52), (-9.61, 8.58))
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 953268
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-08-21 17:52:26,448 [INFO] [953267 case00012 OnReturning] [profiling.py:419]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OPERATOR_BUILD_LOST  DYN_GOLD: DYN_OPERATOR_BUILD_LOST  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: 11.195                   BIN_GOLD: 100.0%                   BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+########################
+
+2026-08-21 17:52:27,475 [INFO] [952899 MP MT] [instance_base.py:287]:
++------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 65% 15 / 23 ET: 34s Rev: UNKNOWN                  |
++------------------------------------------------------------------------------------------------------+
+| 7   Ascend950PR_9579 V100 ???C OK        | 953267 case00008        OnAcquireLock        RUNNING  0s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz           | 953268 case00007        OnBinProfiling       RUNNING  1s  |
+| VEC   0  % ???? Mhz                      | 953269 case00011        OnAcquireLock        RUNNING  2s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 953270 case00014        OnAcquireLock        RUNNING  0s  |
++------------------------------------------------------------------------------------------------------+
+2026-08-21 17:52:27,920 [INFO] [953269 case00011 OnProfilingPrint] [profiling.py:559]:
+====================================================================
+=======================================================
+==================================
+Op Name: apply_ftrl
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1,), (-1,), (-1,), (-1,), (-1,), (-1,), (-1,), (-1,))
+Input Dtype: ('float32', 'float32', 'float32', 'float32', 'float32', 'float32', 'float32', 'float32')
+Input Actual Shape: ((80000,), (80000,), (80000,), (80000,), (1,), (1,), (1,), (1,))
+Kernel Name: DYN_OPERATOR_BUILD_LOST
+Compilation Result: DYN_OPERATOR_BUILD_LOST
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OPERATOR_BUILD_LOST', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OPERATOR_BUILD_LOST (DYN_OPERATOR_BUILD_LOST)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyFtrl_m5b0p3u8x8b7r7j5p8x1r7c4e5j0a7b8_high_performance
+Compilation Result: SUCC
+BlockDim: 53
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (80000, 0, 1536, 0, 1024, 0)
+Tiling Data Parsed Tuple(int32): (80000, 0, 1536, 0, 1024, 0)
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((80000,),)
+Golden Dtype: ('float32',)
+Output Shape: ((80000,),)
+Output Dtype: ('float32',)
+Input Data Range: ((-8.06, -1.38), (-1.53, -0.66), (3.47, 4.58), (-8.03, 9.68), (-3.21, -1.95), (-5.03, 7.23), (-6.2, -1.03), (-4.43, -1.56))
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 953269
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-08-21 17:52:28,006 [INFO] [953268 case00007 OnReturning] [profiling.py:419]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OPERATOR_BUILD_LOST  DYN_GOLD: DYN_OPERATOR_BUILD_LOST  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: 4.268                    BIN_GOLD: 100.0%                   BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+########################
+
+2026-08-21 17:52:28,939 [INFO] [953270 case00014 OnProfilingPrint] [profiling.py:559]:
+====================================================================
+=======================================================
+==================================
+Op Name: apply_ftrl
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1,), (-1,), (-1,), (-1,), (-1,), (-1,), (-1,), (-1,))
+Input Dtype: ('float32', 'float32', 'float32', 'float32', 'float32', 'float32', 'float32', 'float32')
+Input Actual Shape: ((4096,), (4096,), (4096,), (4096,), (1,), (1,), (1,), (1,))
+Kernel Name: DYN_OPERATOR_BUILD_LOST
+Compilation Result: DYN_OPERATOR_BUILD_LOST
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OPERATOR_BUILD_LOST', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OPERATOR_BUILD_LOST (DYN_OPERATOR_BUILD_LOST)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyFtrl_m5b0p3u8x8b7r7j5p8x1r7c4e5j0a7b8_high_performance
+Compilation Result: SUCC
+BlockDim: 8
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (4096, 0, 512, 0, 512, 0)
+Tiling Data Parsed Tuple(int32): (4096, 0, 512, 0, 512, 0)
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((4096,),)
+Golden Dtype: ('float32',)
+Output Shape: ((4096,),)
+Output Dtype: ('float32',)
+Input Data Range: ((-8.86, 1.68), (0.06, 7.05), (-6.85, 9.22), (-8.4, -6.28), (1.9, 3.5), (-7.6, -5.3), (-5.08, 7.81), (1.89, 2.39))
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 953270
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-08-21 17:52:29,007 [INFO] [953269 case00011 OnReturning] [profiling.py:419]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OPERATOR_BUILD_LOST  DYN_GOLD: DYN_OPERATOR_BUILD_LOST  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: 6.684                    BIN_GOLD: 100.0%                   BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+########################
+
+2026-08-21 17:52:29,932 [INFO] [953267 case00008 OnProfilingPrint] [profiling.py:559]:
+====================================================================
+=======================================================
+==================================
+Op Name: apply_ftrl
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1,), (-1,), (-1,), (-1,), (-1,), (-1,), (-1,), (-1,))
+Input Dtype: ('float32', 'float32', 'float32', 'float32', 'float32', 'float32', 'float32', 'float32')
+Input Actual Shape: ((2000000,), (2000000,), (2000000,), (2000000,), (1,), (1,), (1,), (1,))
+Kernel Name: DYN_OPERATOR_BUILD_LOST
+Compilation Result: DYN_OPERATOR_BUILD_LOST
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OPERATOR_BUILD_LOST', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OPERATOR_BUILD_LOST (DYN_OPERATOR_BUILD_LOST)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyFtrl_m5b0p3u8x8b7r7j5p8x1r7c4e5j0a7b8_high_performance
+Compilation Result: SUCC
+BlockDim: 56
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (2000000, 0, 35840, 0, 1024, 0)
+Tiling Data Parsed Tuple(int32): (2000000, 0, 35840, 0, 1024, 0)
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((2000000,),)
+Golden Dtype: ('float32',)
+Output Shape: ((2000000,),)
+Output Dtype: ('float32',)
+Input Data Range: ((6.63, 7.57), (-8.84, -3.85), (7.56, 8.94), (-8.29, -0.28), (-8.62, 5.21), (-7.43, 5.32), (-0.49, 1.0), (-4.7, 7.45))
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 953267
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-08-21 17:52:30,009 [INFO] [953270 case00014 OnReturning] [profiling.py:419]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OPERATOR_BUILD_LOST  DYN_GOLD: DYN_OPERATOR_BUILD_LOST  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: 4.225                    BIN_GOLD: 100.0%                   BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+########################
+
+2026-08-21 17:52:30,843 [INFO] [953269 case00004 OnProfilingPrint] [profiling.py:559]:
+====================================================================
+=======================================================
+==================================
+Op Name: apply_ftrl
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1), (-1, -1), (-1, -1), (-1, -1), (-1,), (-1,), (-1,), (-1,))
+Input Dtype: ('float32', 'float32', 'float32', 'float32', 'float32', 'float32', 'float32', 'float32')
+Input Actual Shape: ((100000, 1), (100000, 1), (100000, 1), (100000, 1), (1,), (1,), (1,), (1,))
+Kernel Name: DYN_OPERATOR_BUILD_LOST
+Compilation Result: DYN_OPERATOR_BUILD_LOST
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OPERATOR_BUILD_LOST', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OPERATOR_BUILD_LOST (DYN_OPERATOR_BUILD_LOST)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyFtrl_m5b0p3u8x8b7r7j5p8x1r7c4e5j0a7b8_high_performance
+Compilation Result: SUCC
+BlockDim: 49
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (100000, 0, 2048, 0, 1024, 0)
+Tiling Data Parsed Tuple(int32): (100000, 0, 2048, 0, 1024, 0)
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((100000, 1),)
+Golden Dtype: ('float32',)
+Output Shape: ((100000, 1),)
+Output Dtype: ('float32',)
+Input Data Range: ((5.52, 6.86), (-9.36, -5.42), (-4.65, -3.69), (-5.78, 8.86), (-3.71, 7.53), (-2.09, 3.11), (-0.82, 8.29), (-5.07, -4.7))
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 953269
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-08-21 17:52:30,931 [INFO] [953267 case00008 OnReturning] [profiling.py:419]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OPERATOR_BUILD_LOST  DYN_GOLD: DYN_OPERATOR_BUILD_LOST  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: 44.972                   BIN_GOLD: 100.0%                   BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+########################
+
+2026-08-21 17:52:31,847 [INFO] [953270 case00005 OnProfilingPrint] [profiling.py:559]:
+====================================================================
+=======================================================
+==================================
+Op Name: apply_ftrl
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1,), (-1,), (-1,), (-1,), (-1,), (-1,), (-1,), (-1,))
+Input Dtype: ('float32', 'float32', 'float32', 'float32', 'float32', 'float32', 'float32', 'float32')
+Input Actual Shape: ((200000,), (200000,), (200000,), (200000,), (1,), (1,), (1,), (1,))
+Kernel Name: DYN_OPERATOR_BUILD_LOST
+Compilation Result: DYN_OPERATOR_BUILD_LOST
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OPERATOR_BUILD_LOST', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OPERATOR_BUILD_LOST (DYN_OPERATOR_BUILD_LOST)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyFtrl_m5b0p3u8x8b7r7j5p8x1r7c4e5j0a7b8_high_performance
+Compilation Result: SUCC
+BlockDim: 56
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (200000, 0, 3584, 0, 1024, 0)
+Tiling Data Parsed Tuple(int32): (200000, 0, 3584, 0, 1024, 0)
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((200000,),)
+Golden Dtype: ('float32',)
+Output Shape: ((200000,),)
+Output Dtype: ('float32',)
+Input Data Range: ((-4.75, 1.23), (1.69, 7.96), (-5.61, -2.01), (0.19, 9.95), (-9.06, -8.18), (-7.81, 2.55), (-1.56, 5.84), (-8.73, -2.37))
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 953270
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-08-21 17:52:31,937 [INFO] [953269 case00004 OnReturning] [profiling.py:419]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OPERATOR_BUILD_LOST  DYN_GOLD: DYN_OPERATOR_BUILD_LOST  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: 7.272                    BIN_GOLD: 100.0%                   BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+########################
+
+2026-08-21 17:52:32,973 [INFO] [953270 case00005 OnReturning] [profiling.py:419]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OPERATOR_BUILD_LOST  DYN_GOLD: DYN_OPERATOR_BUILD_LOST  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: 8.516                    BIN_GOLD: 99.994%                  BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+########################
+
+2026-08-21 17:52:34,095 [INFO] [953267 case00001 OnProfilingPrint] [profiling.py:559]:
+====================================================================
+=======================================================
+==================================
+Op Name: apply_ftrl
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1), (-1, -1), (-1, -1), (-1, -1), (-1,), (-1,), (-1,), (-1,))
+Input Dtype: ('float16', 'float16', 'float16', 'float16', 'float16', 'float16', 'float16', 'float16')
+Input Actual Shape: ((1, 61), (1, 61), (1, 61), (1, 61), (1,), (1,), (1,), (1,))
+Kernel Name: DYN_OPERATOR_BUILD_LOST
+Compilation Result: DYN_OPERATOR_BUILD_LOST
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OPERATOR_BUILD_LOST', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OPERATOR_BUILD_LOST (DYN_OPERATOR_BUILD_LOST)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyFtrl_w2u9i1y8p3y9b9s7w2k0a8u7f9y0u1d3_high_performance
+Compilation Result: SUCC
+BlockDim: 1
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (61, 0, 512, 0, 512, 0)
+Tiling Data Parsed Tuple(int32): (61, 0, 512, 0, 512, 0)
+Tiling Key: 1 (0x0000000000000001)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1, 61),)
+Golden Dtype: ('float16',)
+Output Shape: ((1, 61),)
+Output Dtype: ('float16',)
+Input Data Range: ((-5.59, 1.79), (-9.87, 6.19), (3.96, 6.12), (-6.89, -3.19), (-3.27, 9.14), (-8.15, -8.07), (2.07, 6.95), (4.59, 6.14))
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 953267
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-08-21 17:52:35,215 [INFO] [953267 case00001 OnReturning] [profiling.py:419]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OPERATOR_BUILD_LOST  DYN_GOLD: DYN_OPERATOR_BUILD_LOST  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: 3.912                    BIN_GOLD: 100.0%                   BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+########################
+
+2026-08-21 17:52:38,050 [INFO] [952899 MP MT] [instance_base.py:287]:
++------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 95% 22 / 23 ET: 44s Rev: UNKNOWN                  |
++------------------------------------------------------------------------------------------------------+
+| 7   Ascend950PR_9579 V100 ???C OK        | 953268 case00006        OnGenInput           RUNNING  9s  |
+| AIC   0  % 100  Mhz / 1650 Mhz           |                                                           |
+| VEC   0  % ???? Mhz                      |                                                           |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      |                                                           |
++------------------------------------------------------------------------------------------------------+
+2026-08-21 17:52:41,727 [INFO] [953268 case00006 OnProfilingPrint] [profiling.py:559]:
+====================================================================
+=======================================================
+==================================
+Op Name: apply_ftrl
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1), (-1, -1), (-1, -1), (-1, -1), (-1,), (-1,), (-1,), (-1,))
+Input Dtype: ('float32', 'float32', 'float32', 'float32', 'float32', 'float32', 'float32', 'float32')
+Input Actual Shape: ((1000000, 64), (1000000, 64), (1000000, 64), (1000000, 64), (1,), (1,), (1,), (1,))
+Kernel Name: DYN_OPERATOR_BUILD_LOST
+Compilation Result: DYN_OPERATOR_BUILD_LOST
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OPERATOR_BUILD_LOST', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OPERATOR_BUILD_LOST (DYN_OPERATOR_BUILD_LOST)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyFtrl_m5b0p3u8x8b7r7j5p8x1r7c4e5j0a7b8_high_performance
+Compilation Result: SUCC
+BlockDim: 56
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (64000000, 0, 1143296, 0, 1024, 0)
+Tiling Data Parsed Tuple(int32): (64000000, 0, 1143296, 0, 1024, 0)
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1000000, 64),)
+Golden Dtype: ('float32',)
+Output Shape: ((1000000, 64),)
+Output Dtype: ('float32',)
+Input Data Range: ((0.58, 9.92), (7.22, 9.42), (-9.77, 4.41), (0.74, 3.63), (-4.66, 2.82), (-7.77, -1.3), (-0.93, 9.08), (-4.73, 7.52))
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 953268
+Device: 0
+==================================
+=======================================================
+====================================================================
+2026-08-21 17:52:44,145 [INFO] [953268 case00006 OnReturning] [profiling.py:419]:
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OPERATOR_BUILD_LOST  DYN_GOLD: DYN_OPERATOR_BUILD_LOST  DYN_MEM: UNKNOWN
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN
+BIN_PERF: 1438.914                 BIN_GOLD: 100.0%                   BIN_MEM: OK,OK
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+########################
+
+2026-08-21 17:52:44,145 [INFO] [952899 MP MT] [instance_base.py:136]: ttk Profiling complete
+2026-08-21 17:52:48,292 [INFO] [952899 MP MT] [instance_base.py:311]:
+==================== TTK Test Summary ===================
+  Total    : 23
+  PASS     : 1
+  FAIL     : 22
+  SKIP/NA  : 0
+  PassRate : 4.35%  (1/23)
+=========================================================

@@ -1,0 +1,93 @@
+{
+  "operator": "apply_ftrl",
+  "phase": "phase3-3.1-final-precision-acceptance",
+  "date": "2026-08-21",
+  "platform": {
+    "chip": "Ascend950PR_9579",
+    "arch": "dav-3510/arch35",
+    "cann": "9.0.0-beta.2",
+    "mode": "ASCEND_ONBOARD_real_npu",
+    "npu_health": "OK"
+  },
+  "cp_policy": "CP① RegBase ≡ 原 atvoss/DAG(fp32) 等价比对；不引入 fp64 oracle",
+  "authoritative_metric": "bin_precision (deployed RegBase release binary, real-NPU kernel)",
+  "cpp_st": {
+    "harness": "ttk kernel -b release --compare close, plugin=assets/golden.py",
+    "L0": {
+      "benign_bin_precision": "5/5=100%",
+      "cases": "L0_02/03/04/05/06"
+    },
+    "L1": {
+      "benign_bin_precision": "27/27=100%",
+      "note": "16 aggregate FAIL = dyn-path flake (DYN_OPERATOR_BUILD_LOST parallel / INVALID_TILING serial); bin_precision=100% every benign case, cross-run failure-set differs => toolchain flake not precision"
+    },
+    "benign_total_bin_precision": "32/32=100%",
+    "key_scenario": {
+      "apply_ftrl_L0_01_f32_key": {
+        "bin_precision": "80.90557124890202%",
+        "tiling_key": 0
+      },
+      "apply_ftrl_L1_PERF_f32_key": {
+        "bin_precision": "80.91249600734648%",
+        "tiling_key": 0
+      },
+      "verdict": "equivalent_pass (CP①)"
+    },
+    "tiling_keys_executed": [
+      0,
+      1,
+      27
+    ]
+  },
+  "pytorch_st": {
+    "harness": "run.sh --torch --level ALL (aclnn 两段式端到端)",
+    "totals": {
+      "PASS": 29,
+      "FAIL": 0,
+      "EQUIV": 5,
+      "SKIP": 0
+    },
+    "benign": "29/29=100% close",
+    "equiv_cases": [
+      "apply_ftrl_L0_01_f32_key(var 80.66%)",
+      "apply_ftrl_L1_07_f16_key(linear 57.92%)",
+      "apply_ftrl_L1_12_bf16_key(linear 37.06%)",
+      "apply_ftrl_L1_24_f32_accum1k(linear 87.50%)",
+      "apply_ftrl_L1_PERF_f32_key(var 80.66%)"
+    ],
+    "equiv_verdict": "all in-band vs powf-vs-explog equivalence baseline; CP① equivalent_pass"
+  },
+  "key_scenario_equivalence": {
+    "N": 1602944,
+    "metric": "close rtol=1e-4 atol=1e-5",
+    "RegBase_NPU_vs_fp32_golden_DAG": "80.9054%",
+    "fp32_golden_DAG_vs_fp64_oracle": "100% (informational, NOT acceptance oracle)",
+    "equivalence_baseline_powf_vs_explog": "81.8338%",
+    "cpp_st_close": "80.91%",
+    "pytorch_st_close": "80.66%",
+    "band": "80.63%~81.83%",
+    "pathological_set_coverage": "100% of domain cancel_rel<1e-3; 35.92% grad^2 ULP-annihilated; 100% of NPU mismatches inside pathological set",
+    "benign_subset_fp32_equivalence": "100% on fp32 well-conditioned set",
+    "verdict": "equivalent_pass — fp32 catastrophic-cancellation equivalence-class intrinsic discreteness, not a RegBase rewrite regression"
+  },
+  "dtype_coverage": {
+    "float32": "tiling_key0 PASS",
+    "float16": "tiling_key1 PASS",
+    "bfloat16": "tiling_key27 PASS"
+  },
+  "no_pass_fixing": {
+    "kernel": "unmodified",
+    "golden": "unmodified",
+    "tolerances": "unmodified (spec/CSV precision_tolerances as-is)",
+    "interface": "unmodified"
+  },
+  "machine_evidence_files": [
+    "ops-nn/optim/apply_ftrl/tests/st/results/final_ttk_L0_close.csv",
+    "ops-nn/optim/apply_ftrl/tests/st/results/final_ttk_L1_close.csv",
+    "ops-nn/optim/apply_ftrl/tests/st/results/final_ttk_L1_close_serial.csv",
+    "ops-nn/optim/apply_ftrl/tests/st/results/final_pytorch_st_ALL.log",
+    "ops-nn/optim/apply_ftrl/tests/st/results/final_whitebox_low.csv",
+    "ops-nn/optim/apply_ftrl/tests/st/results/keydump/equivalence_evidence.txt",
+    "ops-nn/optim/apply_ftrl/tests/st/results/keydump/equivalence_evidence.py"
+  ]
+}
