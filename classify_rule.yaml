@@ -436,6 +436,7 @@ activation-c@ops-nn:
         - ops/ops-nn/activation/fast_gelu_grad/op_api/
         - ops/ops-nn/activation/fatrelu_mul/
         - ops/ops-nn/activation/clipped_swiglu/
+        - ops/ops-nn/activation/clipped_swiglu_grad/
         - ops/ops-nn/activation/ge_glu_grad_v2/op_graph/
         - ops/ops-nn/activation/ge_glu_grad_v2/op_host/
         - ops/ops-nn/activation/ge_glu_grad_v2/op_kernel/ge_glu_grad_v2.cpp
@@ -517,6 +518,8 @@ activation-c@ops-nn:
         - ops/ops-nn/activation/sigmoid/op_api/
         - ops/ops-nn/activation/sigmoid_grad/op_api/
         - ops/ops-nn/activation/silu_grad/op_api/
+        - ops/ops-nn/activation/situ_glu/
+        - ops/ops-nn/activation/situ_glu_grad/
         - ops/ops-nn/activation/softmax_cross_entropy_with_logits/op_api/
         - ops/ops-nn/activation/softmax_grad/op_api/
         - ops/ops-nn/activation/softmax_v2/op_api/
@@ -539,6 +542,8 @@ activation-c@ops-nn:
         - ops/ops-nn/activation/threshold/
         - ops/ops-nn/activation/threshold_grad_v2_d/op_api/
         - ops/ops-nn/rnn/bidirection_lstm/op_host/bidirection_lstm_tiling.cpp
+        - ops/ops-nn/quant/dequant_situ_quant/
+        - ops/ops-nn/quant/situ_mx_quant/
       opensource_style: null
       kernel_style: null
     unrelease:
@@ -557,6 +562,8 @@ activation-c@ops-nn:
         - ops/ops-nn/activation/fatrelu_mul/examples/
         - ops/ops-nn/activation/clipped_swiglu/tests/
         - ops/ops-nn/activation/clipped_swiglu/examples/
+        - ops/ops-nn/activation/clipped_swiglu_grad/tests/
+        - ops/ops-nn/activation/clipped_swiglu_grad/examples/
         - ops/ops-nn/activation/ge_glu_grad_v2/tests/
         - ops/ops-nn/activation/ge_glu_grad_v2/examples/
         - ops/ops-nn/activation/ge_glu_v2/tests/
@@ -631,6 +638,10 @@ activation-c@ops-nn:
         - ops/ops-nn/activation/sigmoid_grad/examples/
         - ops/ops-nn/activation/silu_grad/tests/
         - ops/ops-nn/activation/silu_grad/examples/
+        - ops/ops-nn/activation/situ_glu/tests/
+        - ops/ops-nn/activation/situ_glu/examples/
+        - ops/ops-nn/activation/situ_glu_grad/tests/
+        - ops/ops-nn/activation/situ_glu_grad/examples/
         - ops/ops-nn/activation/softmax_cross_entropy_with_logits/tests/
         - ops/ops-nn/activation/softmax_cross_entropy_with_logits/examples/
         - ops/ops-nn/activation/softmax_grad/tests/
@@ -659,6 +670,10 @@ activation-c@ops-nn:
         - ops/ops-nn/activation/threshold/examples/
         - ops/ops-nn/activation/threshold_grad_v2_d/tests/
         - ops/ops-nn/activation/threshold_grad_v2_d/examples/
+        - ops/ops-nn/quant/dequant_situ_quant/tests/
+        - ops/ops-nn/quant/dequant_situ_quant/examples/
+        - ops/ops-nn/quant/situ_mx_quant/tests/
+        - ops/ops-nn/quant/situ_mx_quant/examples/
       non_delivery: null
       open_source: null
 
