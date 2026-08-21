@@ -20,7 +20,7 @@
  *   3. 空 Tensor 短路（dim0=0 → blockNum=0，避免除零）
  *   4. 多核切分（blockFormer 512 元素对齐，每核 ≥ 4KB）
  *   5. UB 切分（byte 量纲；alignFactor = 256/elemBytes；ubFormer 256B 对齐）
- *   6. 设置 TilingKey（单一 dtype 维度，ASCENDC_TPL_SEL_PARAM）
+ *   6. 设置 blockDim 并序列化 TilingData（dtype 由 def profile 驱动，不进入 TilingKey）
  *
  * 支持全 4 dtype（float16/bfloat16/float32/int32）。elemBytes 由 ge::GetSizeByDataType(dataType)
  *   运行时取（fp16/bf16=2、fp32/int32=4），alignFactor 随之参数化（256/elemBytes = 128/128/64/64）；
@@ -38,7 +38,6 @@
 #include "op_common/op_host/util/platform_util.h"
 #include <set>
 #include "../../op_kernel/arch35/relu6_d_tiling_data.h"
-#include "../../op_kernel/arch35/relu6_d_tiling_key.h"
 
 namespace optiling {
 
@@ -54,6 +53,7 @@ constexpr int64_t ALIGN_256 = 256;                       // UB 对齐字节数�
 constexpr int64_t BUFFER_NUM = 4;                        // double buffer：2×VECIN + 2×VECOUT
 constexpr float RELU6_SCALE_FACTOR = 6.0f;               // 上界阈值系数：upperThreshold = 6*scale
 constexpr float DEFAULT_SCALE = 1.0f;                    // scale 默认值
+constexpr size_t MAX_SUPPORTED_RANK = 8;                 // README 接口约束：最高支持 8 维
 
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -86,6 +86,10 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     // 输入 x shape → 展平为 dim0（rank=0 → 1，空 Tensor → 0）
     auto inputX = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
+    OP_CHECK_IF(inputX->GetStorageShape().GetDimNum() > MAX_SUPPORTED_RANK,
+                OP_LOGE(context, "Relu6D: input rank %zu exceeds supported range [0, 8]; input name=x",
+                        inputX->GetStorageShape().GetDimNum()),
+                return ge::GRAPH_FAILED);
     auto inputShapeX = EnsureNotScalar(inputX->GetStorageShape());
     *dim0 = inputShapeX.GetShapeSize();
 
@@ -93,9 +97,25 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_INT32};
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+    const auto inputFormat = inputDesc->GetFormat().GetStorageFormat();
+    OP_CHECK_IF(inputFormat != ge::FORMAT_ND,
+                OP_LOGE(context, "Relu6D: input[0] format %d is unsupported; input name=x, legal format=ND",
+                        static_cast<int>(inputFormat)),
+                return ge::GRAPH_FAILED);
+
+    auto outputDesc = context->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputDesc);
+    const auto outputFormat = outputDesc->GetFormat().GetStorageFormat();
+    OP_CHECK_IF(outputFormat != ge::FORMAT_ND,
+                OP_LOGE(context, "Relu6D: output[0] format %d is unsupported; output name=y, legal format=ND",
+                        static_cast<int>(outputFormat)),
+                return ge::GRAPH_FAILED);
+
     *dataType = inputDesc->GetDataType();
     OP_CHECK_IF(supportedDtype.count(*dataType) == 0,
-                OP_LOGE(context, "Relu6D: unsupported dtype %d (supports FLOAT16/BF16/FLOAT/INT32)",
+                OP_LOGE(context,
+                        "Relu6D: unsupported dtype %d (supports FLOAT16/BF16/FLOAT/INT32); input name=x, legal "
+                        "dtypes={FLOAT16,BF16,FLOAT,INT32}",
                         static_cast<int>(*dataType)),
                 return ge::GRAPH_FAILED);
 
@@ -182,13 +202,11 @@ static ge::graphStatus Relu6DTilingFunc(gert::TilingContext* context)
     // 上界阈值 = 6*scale（scale=0 → 0；scale<0 → 负值）
     tiling->upperThreshold = RELU6_SCALE_FACTOR * scale;
     tiling->dim0 = dim0;
-
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
+    context->SetTilingKey(0); // 单一算法路径；dtype 由 def profile 驱动，不进入 TilingKey
 
     // 空 Tensor 短路（dim0=0）：blockNum=0，kernel 守卫 return；BlockDim 不可为 0 故设 1
     if (dim0 == 0) {
         context->SetBlockDim(1);
-        ASCENDC_TPL_SEL_PARAM(context, dTypeX);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -199,8 +217,6 @@ static ge::graphStatus Relu6DTilingFunc(gert::TilingContext* context)
     ComputeTilingParams(tiling, dim0, dataType, ubSize, availableCoreNum);
     context->SetBlockDim(static_cast<uint32_t>(tiling->blockNum));
 
-    // 6. 设置 TilingKey（单一 dtype 维度，ASCENDC_TPL_SEL_PARAM）
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX);
     return ge::GRAPH_SUCCESS;
 }
 

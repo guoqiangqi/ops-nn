@@ -582,8 +582,15 @@ static __aicore__ inline void UpdateCurHoSize(Intf* self)
     }
 
     uint64_t curMIdx = self->ctx.curMStartIdx_ + self->ctx.curMIdx_ * self->ctx.tiling_->baseM;
-    uint32_t curHiIdx = curMIdx / curWi;
-    uint32_t curWiIdx = curMIdx - curHiIdx * curWi;
+    uint32_t curHiIdx;
+    uint32_t curWiIdx;
+    if (curMIdx == 0) {
+        curHiIdx = 0;
+        curWiIdx = 0;
+    } else {
+        curHiIdx = curMIdx / curWi;
+        curWiIdx = curMIdx - curHiIdx * curWi;
+    }
     self->ctx.load3d_.mStartPt = curWiIdx;
     uint32_t hiCal = DivCeil(self->ctx.baseUseM_ + curWiIdx, curWi);
     uint32_t endHoIdx = 0;
@@ -629,7 +636,11 @@ static __aicore__ inline void UpdateKComputeStatus(Intf* self)
 template <class Intf>
 static __aicore__ inline bool CheckFreeA1ForKernelSplit(Intf* self)
 {
-    // kernel拆分HW场景，如果subpad为负数，需要重新加载A矩阵
+    // 负 W pad 时各子 kernel 的裁剪区间不同，切换后需重新加载 A1。
+    if (self->ctx.tiling_->backpropPadLeft < 0 || self->ctx.tiling_->backpropPadRight < 0) {
+        return true;
+    }
+    // 反向 pad 为 0 的情况。
     if (self->ctx.tiling_->backpropPadUp == 0) {
         for (int splitIndex = 0; splitIndex < self->ctx.tiling_->strideW * self->ctx.tiling_->strideH; splitIndex++) {
             if (self->ctx.subPadUpList_[splitIndex] < 0) {
@@ -665,7 +676,7 @@ static __aicore__ inline void UpdateFullLoadL1Status(Intf* self)
                             self->ctx.curDinIdx_ == self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_ - 1) ||
                            self->ctx.tiling_->dk > 1;
         bool suppressB1Free = self->ctx.isB1FullLoadFlag_ && self->ctx.tiling_->dk == 1 &&
-                              self->ctx.tiling_->enableFullLoad && !Intf::conv3dConfig.enableC04Flag &&
+                              self->ctx.curEnableFullLoad_ && !Intf::conv3dConfig.enableC04Flag &&
                               self->ctx.tiling_->group == 1;
         self->ctx.isFreeB1_ = isLastMNIter && isLastDIter && !suppressB1Free;
     }
@@ -783,12 +794,14 @@ template <class Intf>
 struct Init {
     // 定义call函数的默认重载函数，支持任意类型任意数量的参数
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
-    static __aicore__ inline void call(Intf* self, const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling,
+    static __aicore__ inline void call(Intf* self, const Conv3DBackpropInputArch35TilingData& tiling,
                                        const bool hasBias)
     {
         self->ctx.hasBias_ = hasBias;
-        self->ctx.tiling_ = tiling;
-        if (tiling->hf32Flag) {
+        // kernel侧通过ctx持有tiling指针，供后续全流程访问，避免向kernel内部逐层传递引用
+        self->ctx.tiling_ = &(tiling);
+        self->ctx.curEnableFullLoad_ = self->ctx.tiling_->enableFullLoad;
+        if (self->ctx.tiling_->hf32Flag) {
             SetHF32Mode(true);
         }
         CheckTiling<Intf>(self);
@@ -943,7 +956,7 @@ static __aicore__ inline void InitFirstIterState(Intf* self)
         }
     } else {
         if (!self->ctx.isB1FullLoadFlag_ || self->ctx.tiling_->dk > 1 || Intf::conv3dConfig.enableC04Flag ||
-            !self->ctx.tiling_->enableFullLoad || self->ctx.tiling_->group != 1) {
+            !self->ctx.curEnableFullLoad_ || self->ctx.tiling_->group != 1) {
             self->ctx.isLoadB1_ = true;
             self->ctx.isFreeB1_ = false;
         }

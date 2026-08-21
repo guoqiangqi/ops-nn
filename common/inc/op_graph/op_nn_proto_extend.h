@@ -107,42 +107,44 @@ REG_OP(AdaptiveMaxPool2d)
     .ATTR(use_locking, Bool, false)
     .OP_END_FACTORY_REG(ApplyAdamWithAmsgradV2)
 
-    /**
-    *@brief Updates "var" according to the AddSign update . \n
+/**
+*@brief Updates "var" according to the AddSign update . \n
 
-    *@par Inputs:
-    *Seven inputs, including:
-    * @li var: A ND Tensor of type TensorType::NumberType().
-    * @li m: A ND Tensor of the same type as "var".
-    * @li lr: A Tensor of the same type as "var", for the scaling factor. Must be a scalar.
-    *     Support Dimension: 1D.
-    *     Support format: ND.
-    * @li alpha: A Tensor of the same type as "var". Must be a scalar.
-    *     Support Dimension: 1D.
-    *     Support format: ND.
-    * @li sign_decay: A Tensor of the same type as "var". Must be a scalar.
-    *     Support Dimension: 1D.
-    *     Support format: ND.
-    * @li beta: A Tensor of the same type as "var". Must be a scalar.
-    *     Support Dimension: 1D.
-    *     Support format: ND.
-    * @li grad: A Tensor of the same type as "var", for the gradient.
-    *     Support format: ND.
-    *     Support Dimension: 2D.
+*@par Inputs:
+*Seven inputs, including:
+* @li var: A ND Tensor of type TensorType::NumberType().
+* @li m: A ND Tensor of the same type as "var".
+* @li lr: A Tensor of the same type as "var", for the scaling factor. Must be a scalar.
+*     Support Dimension: 1D.
+*     Support format: ND.
+* @li alpha: A Tensor of the same type as "var". Must be a scalar.
+*     Support Dimension: 1D.
+*     Support format: ND.
+* @li sign_decay: A Tensor of the same type as "var". Must be a scalar.
+*     Support Dimension: 1D.
+*     Support format: ND.
+* @li beta: A Tensor of the same type as "var". Must be a scalar.
+*     Support Dimension: 1D.
+*     Support format: ND.
+* @li grad: A Tensor of the same type as "var", for the gradient.
+*     Support format: ND.
+*     Support Dimension: 2D.
 
-    *@par Attributes:
-    *use_locking: An optional bool. Defaults to "False".
-    *     If "True", updating of the "var" and "m" tensors will be
-    *     protected by a lock; otherwise the behavior is undefined,
-    *     but may exhibit less contention . \n
+*@par Attributes:
+*use_locking: An optional bool. Defaults to "False".
+*     If "True", updating of the "var" and "m" tensors will be
+*     protected by a lock; otherwise the behavior is undefined,
+*     but may exhibit less contention . \n
 
-    *@par Outputs:
-    *var: A ND Tensor. Has the same type and shape with "var" . \n
+*@par Outputs:
+*var: A ND Tensor. Has the same type and shape with "var" . \n
 
-    *@par Third-party framework compatibility
-    * Compatible with the TensorFlow operator ApplyAddSign.
-    */
-    REG_OP(ApplyAddSign)
+*@par Third-party framework compatibility
+* Compatible with the TensorFlow operator ApplyAddSign.
+*/
+#ifndef OPS_PROTO_DEF_APPLYADDSIGN
+#define OPS_PROTO_DEF_APPLYADDSIGN
+        REG_OP(ApplyAddSign)
     .INPUT(var, TensorType::NumberType())
     .INPUT(m, TensorType::NumberType())
     .INPUT(lr, TensorType::NumberType())
@@ -153,6 +155,7 @@ REG_OP(AdaptiveMaxPool2d)
     .OUTPUT(var, TensorType::NumberType())
     .ATTR(use_locking, Bool, false)
     .OP_END_FACTORY_REG(ApplyAddSign)
+#endif
 
     /**
      * @brief Anti quantizes the input . \n
@@ -951,28 +954,6 @@ REG_OP(AdaptiveMaxPool2d)
     .OP_END_FACTORY_REG(BatchMatMulV2)
 
     /**
-     *@brief Normalizes the input .
-     *@par Inputs:
-     * One input:
-     *x: An NCHW tensor of type float16 or float32 . \n
-     *@par Attributes:
-     *@li eps: An optional float32 epsilon for not dividing by zero. Defaults to "1e-9" . \n
-     *@li axes: A list of Intefers, along which axis to reduce. Defaults to "[0, 2, 3]" . \n
-     *@par Outputs:
-     *y: An NCHW tensor of type float16 or float32 . \n
-     *@attention Constraints:
-     * The input tensor must have the NCHW format, whose shape length must be 4.
-     *@par Third-party framework compatibility
-     * Compatible with the ONNX operator MeanVarianceNormalization.
-     */
-    REG_OP(MVNV2)
-    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))  /* "First operand." */
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16})) /* "Result, has same element type as inputs" */
-    .ATTR(eps, Float, 1e-9f)
-    .ATTR(axes, ListInt, {0, 2, 3})
-    .OP_END_FACTORY_REG(MVNV2)
-
-    /**
     * @brief Sum the alpha according to the offset and ksize,
         and quadrature it with the sigmoid value of energy.
     * @par Inputs:
@@ -996,25 +977,6 @@ REG_OP(AdaptiveMaxPool2d)
     .OUTPUT(y, TensorType::BasicType())
     .REQUIRED_ATTR(ksize, Int)
     .OP_END_FACTORY_REG(MovingSumWithSigmoid)
-
-    /**
-     *@brief Generate the responsible flags of anchor in a single feature map.
-     *@par Inputs:
-     * gt_bboxes: Ground truth box, 2-D Tensor of type float32 with shape `[batch, 4]`.
-     *@par Attributes:
-     *@li featmap_size: The size of feature maps. It is a listint and size is 2.
-     *@li strides: Stride of current level, listint.
-     *@li num_base_anchors: The number of base anchors.
-     *@par Outputs:
-     * flags: The valid flags of each anchor in a single level, 1-D Tensor of type uint8.
-     */
-    REG_OP(AnchorResponseFlags)
-    .INPUT(gt_bboxes, TensorType({DT_FLOAT}))
-    .OUTPUT(flags, TensorType({DT_UINT8}))
-    .REQUIRED_ATTR(featmap_size, ListInt)
-    .REQUIRED_ATTR(strides, ListInt)
-    .REQUIRED_ATTR(num_base_anchors, Int)
-    .OP_END_FACTORY_REG(AnchorResponseFlags)
 
     /**
     * @brief Anti quantizes the input .
@@ -3556,57 +3518,6 @@ REG_OP(AdaptiveMaxPool2d)
     .OP_END_FACTORY_REG(MaxPoolGradWithArgmaxV2)
 
     /**
-    * @brief Computes gradients of the maxpooling function .
-
-    * @par Inputs:
-    * @li orig_input: Original forward input tensor. Support type: float16, float32, Support format:[NCHW, NHWC].
-    * @li orig_output: Has the same shape and type as "x1", Support format:[NCHW, NHWC].
-    * @li grad: Has the same shape and type as "x1", Support format:[NCHW, NHWC]. \n
-
-    * @par Attributes:
-    * @li ksize: A required list of int8, int16, int32, or int64 values,
-    * specifying the size of the window for each dimension of the input tensor.
-    * No default value.
-    * @li strides: A required list of int8, int16, int32, or int64 values,
-    * specifying the stride of the sliding window for each dimension of
-    * the input tensor. No default value.
-    * @li padding_mode: A required string. Defaults to "CALCULATED".
-    * @li pads:A required list of int8, int16, int32, or int64 values,
-    * a data to caculate when padding_mode is "CALCULATED".
-    * @li data_format: An optional string. Defaults to "NHWC" .
-    * @li global_pooling: An optional bool. Whether to use the global pooling.
-    * If global_pooling = true, kernel size and paddings will be ignored.
-    * Default False. When the input parameters are set to float16, global_pooling does not support being set to true.
-    * @li ceil_mode: An optional bool. Whether to use the ceil function to calculate output
-    * height and width. If it is set to False, the floor function will be used. Default False \n
-
-    * @par Outputs:
-    * out_grad: A mutable tensor. Has the same shape, type and format as "x1" . \n
-
-    * @attention Constraints:
-    * @li Computing gradients of global pooling is not supported, which means
-    * "ksize < x1".
-    * @li "ksize" is in the range [1, 255]. "strides" is in the range [1, 63]
-    * @li in static situation, orig_input, orig_output, grad and y cannot support float32.
-
-    * @par Third-party framework compatibility
-    * Compatible with the TensorFlow operator MaxPoolGrad.
-    */
-    REG_OP(MaxPoolV3Grad)
-    .INPUT(orig_input, TensorType::RealNumberType())
-    .INPUT(orig_output, TensorType::RealNumberType())
-    .INPUT(grad, TensorType::RealNumberType())
-    .OUTPUT(out_grad, TensorType::RealNumberType())
-    .REQUIRED_ATTR(ksize, ListInt)
-    .REQUIRED_ATTR(strides, ListInt)
-    .ATTR(padding_mode, String, "CALCULATED")
-    .ATTR(pads, ListInt, {0, 0, 0, 0})
-    .ATTR(data_format, String, "NCHW")
-    .ATTR(global_pooling, Bool, false)
-    .ATTR(ceil_mode, Bool, false)
-    .OP_END_FACTORY_REG(MaxPoolV3Grad)
-
-    /**
      *@brief Updates '*var' according to the Adam algorithm..
      *   lr_t := {learning_rate} * sqrt{1 - beta_2^t} / (1 - beta_1^t)
      *   m_t := beta_1 * m_{t-1} + (1 - beta_1) * g
@@ -4131,32 +4042,6 @@ REG_OP(AdaptiveMaxPool2d)
     * @brief Performs reduced batch normalization .
 
     * @par Inputs:
-    * x: A 4D tensor of type float16 or float32 or bfloat16, with format NHWC or NCHW.
-    * Indicates the input tensor, that is, the original data to be normalized.
-
-    * @par Outputs:
-    * @li sum: A 1D tensor of type float32 for SUM reduced "x". It represents the sum of the input tensor "x" on the C
-    axis.
-    * The shape of sum is consistent with the C axis of "x". Has the same format as "x".
-    * @li square_sum: A 1D tensor of type float32 for SUMSQ reduced "x". It represents the sum of squares of the input
-    tensor "x" on the C axis.
-    * The shape of sum is consistent with the C axis of "x". Has the same format as "x". \n
-
-    * @attention Constraints:
-    * This operator is a BatchNorm fusion operator for updating the moving
-    * averages for training.
-    * This operator is used in conjunction with BNTrainingReduce.
-    */
-    REG_OP(BNTrainingReduce)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OUTPUT(sum, TensorType({DT_FLOAT}))
-    .OUTPUT(square_sum, TensorType({DT_FLOAT}))
-    .OP_END_FACTORY_REG(BNTrainingReduce)
-
-    /**
-    * @brief Performs reduced batch normalization .
-
-    * @par Inputs:
     * x: A 5D tensor of type float16 or float32 or bfloat16, with format NDHWC or NCDHW.
     * Represents the input tensor in batch normalization training.
     * When the C axis is 0, other dimensions support empty tensors; when the C axis is not 0, other dimensions do not
@@ -4421,110 +4306,6 @@ REG_OP(AdaptiveMaxPool2d)
     .REQUIRED_ATTR(epsilon, Float)
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .OP_END_FACTORY_REG(BNInfer)
-
-    /**
-    * @brief Performs reduced batch normalization. For some scenes which don't
-    * contain assign moving average .
-
-    * @par Inputs:
-    * Five inputs, including:
-    * @li x: A 4D tensor of type float16/float32/bfloat16, with format NHWC or NCHW. Empty tensors are not supported.
-    * Input tensor, that is, the original data that needs to be normalized.
-    * @li sum: A 1D tensor of type float32, the shape is same as dim C of input "x", for the output of operator
-    BNTrainingReduce.
-    * It represents the sum of the input tensor "x" on the C axis. Has the same format as "x".
-    * @li square_sum: A 1D tensor of type float32, the shape is same as dim C of input "x", for the output of operator
-    BNTrainingReduce.
-    * It represents the sum of squares of the input tensor "x" on the C axis. Has the same format as "x".
-    * @li scale: A 1D tensor of type float32, the shape is same as dim C of input "x", for the scaling factor. Has the
-    same format as "x".
-    * @li offset: A 1D tensor of type float32, the shape is same as dim C of input "x", for the scaling offset. Has the
-    same format as "x". \n
-
-    * @par Attributes:
-    * epsilon: A required float32, specifying the small value added to variance
-    * to avoid dividing by zero. \n
-
-    * @par Outputs:
-    * Three outputs, including:
-    * @li y: A 4D tensor of type float16 or float32 or bfloat16, for normalized "x". Empty tensors are not supported.
-    * Has the same dype, format and shape as "x".
-    * @li batch_mean: A 1D tensor of type float32, for the mean of "x". shape must be C channel. Has the same format as
-    "x".
-    * @li batch_variance: A 1D tensor of type float32, for the variance of "x" . shape must be C channel. Has the same
-    format as "x". \n
-
-    * @attention Constraints:
-    * @li This operator is used in conjunction with BNTrainingReduce.
-    * @li For Atlas 200/300/500 Inference Product, the result accuracy fails to reach 1/1000 due to
-    * the square root instruction.
-    */
-    REG_OP(BNTrainingUpdateV2)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .INPUT(sum, TensorType({DT_FLOAT}))
-    .INPUT(square_sum, TensorType({DT_FLOAT}))
-    .INPUT(scale, TensorType({DT_FLOAT}))
-    .INPUT(offset, TensorType({DT_FLOAT}))
-    .REQUIRED_ATTR(epsilon, Float)
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OUTPUT(batch_mean, TensorType({DT_FLOAT}))
-    .OUTPUT(batch_variance, TensorType({DT_FLOAT}))
-    .OP_END_FACTORY_REG(BNTrainingUpdateV2)
-
-    /**
-    * @brief Performs reduced batch normalization v3. For some scenes which
-    * don't contain assign moving average .
-
-    * @par Inputs:
-    * Five inputs, including:
-    * @li x: A 4D tensor of type float16 or float32 or bfloat16, with format NHWC or NCHW. Empty tensors are not
-    supported.
-    * Input tensor, that is, the original data that needs to be normalized.
-    * @li sum: A 1D tensor of type float32, the shape is same as dim C of input "x", for the output of operator
-    BNTrainingReduce.
-    * It represents the sum of the input tensor "x" on the C axis. Has the same format as "x".
-    * @li square_sum: A 1D tensor of type float32, the shape is same as dim C of input "x", for the output of operator
-    BNTrainingReduce.
-    * It represents the sum of squares of the input tensor "x" on the C axis. Has the same format as "x".
-    * @li scale: A 1D tensor of type float32, the shape is same as dim C of input "x", for the scaling factor. Has the
-    same format as "x".
-    * @li offset: A 1D tensor of type float32, the shape is same as dim C of input "x", for the scaling offset. Has the
-    same format as "x". \n
-
-    * @par Attributes:
-    * epsilon: A required float32, specifying the small value added to variance
-    * to avoid dividing by zero. \n
-
-    * @par Outputs:
-    * @li y: A 4D tensor of type float16 or float32 or bfloat16, for normalized "x". Empty tensors are not supported.
-    * Has the same dype, format and shape as "x".
-    * @li batch_mean: A 1D tensor of type float32, for the mean of "x". shape must be C channel. Has the same format as
-    "x".
-    * @li batch_variance: A 1D tensor of type float32, for the variance of "x" . shape must be C channel. Has the same
-    format as "x".
-    * @li reserve_1: A 1D tensor of type float32, for the mean of batch "x".
-    * Has the same type, shape and format as input "sum".
-    * @li reserve_2: A 1D tensor of type float32, for the variance of batch "x".
-    * Has the same type, shape and format as input "sum". \n
-
-    * @attention Constraints:
-    * @li This operator is used in conjunction with BNTrainingReduce.
-    * @li For Atlas 200/300/500 Inference Product, the result accuracy fails to reach 1/1000 due to
-    * the square root instruction.
-    */
-    REG_OP(BNTrainingUpdateV3)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .INPUT(sum, TensorType({DT_FLOAT}))
-    .INPUT(square_sum, TensorType({DT_FLOAT}))
-    .INPUT(scale, TensorType({DT_FLOAT}))
-    .INPUT(offset, TensorType({DT_FLOAT}))
-    .REQUIRED_ATTR(epsilon, Float)
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OUTPUT(batch_mean, TensorType({DT_FLOAT}))
-    .OUTPUT(batch_variance, TensorType({DT_FLOAT}))
-    .OUTPUT(reserve_1, TensorType({DT_FLOAT}))
-    .OUTPUT(reserve_2, TensorType({DT_FLOAT}))
-    .OP_END_FACTORY_REG(BNTrainingUpdateV3)
 
     /**
     * @brief Performs the backpropagation of BatchNorm .
@@ -4892,32 +4673,35 @@ REG_OP(AdaptiveMaxPool2d)
     .ATTR(reduction, String, "mean")
     .OP_END_FACTORY_REG(SoftmaxFocalLoss)
 
-    /**
-    * @brief Performs the backpropagation of SmoothL1Loss for training scenarios .
+/**
+* @brief Performs the backpropagation of SmoothL1Loss for training scenarios .
 
-    * @par Inputs:
-    * Three inputs, including:
-    * @li predict: A multi-dimensional Tensor of type float16 or float32 or bfloat16, specifying the predictive value.
-    * @li label: A multi-dimensional Tensor of float16 or float32 or bfloat16, specifying the target value.
-    * @li dout: A multi-dimensional Tensor of float16 or float32 or bfloat16,
-        specifying the gradient transferred from the upper layer . \n
+* @par Inputs:
+* Three inputs, including:
+* @li predict: A multi-dimensional Tensor of type float16 or float32 or bfloat16, specifying the predictive value.
+* @li label: A multi-dimensional Tensor of float16 or float32 or bfloat16, specifying the target value.
+* @li dout: A multi-dimensional Tensor of float16 or float32 or bfloat16,
+    specifying the gradient transferred from the upper layer . \n
 
-    * @par Attributes:
-    * sigma: Must be a floating point number. Defaults to "1.0" . \n
+* @par Attributes:
+* sigma: Must be a floating point number. Defaults to "1.0" . \n
 
-    * @par Outputs:
-    * gradient: Return gradient. Has the same dimensions and type as "predict" . \n
+* @par Outputs:
+* gradient: Return gradient. Has the same dimensions and type as "predict" . \n
 
-    * @par Third-party framework compatibility
-    * Compatible with the scenario where "reduction" is set to "none"of PyTorch operator SmoothL1LossGrad.
-    */
-    REG_OP(SmoothL1LossGrad)
+* @par Third-party framework compatibility
+* Compatible with the scenario where "reduction" is set to "none"of PyTorch operator SmoothL1LossGrad.
+*/
+#ifndef OPS_PROTO_DEF_SMOOTHL1LOSSGRAD
+#define OPS_PROTO_DEF_SMOOTHL1LOSSGRAD
+        REG_OP(SmoothL1LossGrad)
     .INPUT(predict, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .INPUT(label, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .INPUT(dout, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .OUTPUT(gradient, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .ATTR(sigma, Float, 1.0)
     .OP_END_FACTORY_REG(SmoothL1LossGrad)
+#endif
 
     /**
     *@brief Layernorm operator interface implementation with given sum and square sum of input tensor \n
