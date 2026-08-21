@@ -90,6 +90,15 @@ public:
             pipe.InitBuffer(tmpBufProd, alignedWi * sizeof(float));
             pipe.InitBuffer(tmpBufGradRow, alignedWi * sizeof(T));
             pipe.InitBuffer(tmpBufOutH, alignedWi * sizeof(T));
+            // F1 fix: 事件 ID 一次性获取、循环内复用。禁止在热循环里反复
+            // FetchEventID（EventID 数量有限，且连续 Set 同一 ID 是未定义行为）。
+            evtVToMte2_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE2));
+            evtMte2ToV_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE2_V));
+            evtVToMte3_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE3));
+            evtMte3ToV_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE3_V));
+            evtVToS_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_S));
+            evtMte2ToS_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE2_S));
+            evtMte3ToS_ = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE3_S));
         }
     }
 
@@ -110,6 +119,13 @@ public:
         uint64_t totalRows = static_cast<uint64_t>(batch) * gradInC * gradInD * gradInH;
         uint64_t start, end;
         Partition(blockIdx, blockDim, totalRows, start, end);
+        // 每核打印一次：确认 PRINTF 通路可用 + 核数/分区 + 是否走 BF16 快路径。
+        // 注意：AscendC PRINTF 不保证支持 %llu，统一转 uint32 用 %u 打印。
+        PRINTF("[VecDx-BF16] core %u/%u rows=[%u,%u) useBf16Vec=%d dumpRow=%u",
+               blockIdx, blockDim,
+               static_cast<uint32_t>(start), static_cast<uint32_t>(end),
+               (std::is_same<T, bfloat16_t>::value && CanUseBf16VecRow()) ? 1 : 0,
+               static_cast<uint32_t>(debugRow_));
         for (uint64_t r = start; r < end; r++) {
             if constexpr (std::is_same<T, bfloat16_t>::value) {
                 if (CanUseBf16VecRow()) {
@@ -126,14 +142,6 @@ public:
     }
 
 private:
-    template <HardEvent E>
-    __aicore__ inline void SyncEvent()
-    {
-        event_t evt = static_cast<event_t>(pipe.FetchEventID(E));
-        SetFlag<E>(evt);
-        WaitFlag<E>(evt);
-    }
-
     __aicore__ inline void Partition(uint32_t idx, uint32_t cores, uint64_t total, uint64_t& start,
                                      uint64_t& end) const
     {
@@ -190,18 +198,63 @@ private:
         }
 
         Duplicate(gradRow, static_cast<T>(0), alignedWi);
-        SyncEvent<HardEvent::V_MTE2>();
+        SetFlag<HardEvent::V_MTE2>(evtVToMte2_);
+        WaitFlag<HardEvent::V_MTE2>(evtVToMte2_);
 
         DataCopyExtParams tapParams(1, validLen * sizeof(T), 0, 0, 0);
         DataCopyPadExtParams<T> tapPad(true, static_cast<uint8_t>(leftPad),
                                        static_cast<uint8_t>(rightPad), static_cast<T>(0));
         DataCopyPad<T>(gradRow, gradOutputGm[goRowBase + srcStart], tapParams, tapPad);
 
-        SyncEvent<HardEvent::MTE2_V>();
+        SetFlag<HardEvent::MTE2_V>(evtMte2ToV_);
+        WaitFlag<HardEvent::MTE2_V>(evtMte2ToV_);
+
+        // 探针 B：前两个 tap（leftPad=8/7）+ 第一个 leftPad=0 的对齐 tap。
+        // 标量读 gradRow 前必须先等 MTE2 写完（MTE2_S），否则读到旧数据。
+        if (dumpTapCount_ < 2 || (dumpTapCount_ == 2 && leftPad == 0)) {
+            SetFlag<HardEvent::MTE2_S>(evtMte2ToS_);
+            WaitFlag<HardEvent::MTE2_S>(evtMte2ToS_);
+            PRINTF("[VecDx-BF16] tap#%u gradRow[0..15] (dw=%u delta=%d leftPad=%u validLen=%u wv=%f): "
+                   "%f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f",
+                   dumpTapCount_, dw, delta, leftPad, validLen, wv,
+                   VecToFloat(gradRow.GetValue(0)), VecToFloat(gradRow.GetValue(1)),
+                   VecToFloat(gradRow.GetValue(2)), VecToFloat(gradRow.GetValue(3)),
+                   VecToFloat(gradRow.GetValue(4)), VecToFloat(gradRow.GetValue(5)),
+                   VecToFloat(gradRow.GetValue(6)), VecToFloat(gradRow.GetValue(7)),
+                   VecToFloat(gradRow.GetValue(8)), VecToFloat(gradRow.GetValue(9)),
+                   VecToFloat(gradRow.GetValue(10)), VecToFloat(gradRow.GetValue(11)),
+                   VecToFloat(gradRow.GetValue(12)), VecToFloat(gradRow.GetValue(13)),
+                   VecToFloat(gradRow.GetValue(14)), VecToFloat(gradRow.GetValue(15)));
+            dumpTapCount_++;
+        }
 
         Cast(prod, gradRow, RoundMode::CAST_NONE, alignedWi);
+        if (dumpProdOnce_) {
+            dumpProdOnce_ = false;
+            // 探针 C：标量读 prod 前必须先等向量 Cast 完成（V_S）
+            SetFlag<HardEvent::V_S>(evtVToS_);
+            WaitFlag<HardEvent::V_S>(evtVToS_);
+            PRINTF("[VecDx-BF16] first tap prod[0..15] after Cast: "
+                   "%f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f",
+                   prod.GetValue(0), prod.GetValue(1), prod.GetValue(2), prod.GetValue(3),
+                   prod.GetValue(4), prod.GetValue(5), prod.GetValue(6), prod.GetValue(7),
+                   prod.GetValue(8), prod.GetValue(9), prod.GetValue(10), prod.GetValue(11),
+                   prod.GetValue(12), prod.GetValue(13), prod.GetValue(14), prod.GetValue(15));
+        }
         Muls(prod, prod, wv, alignedWi);
         Add(rowAcc, rowAcc, prod, alignedWi);
+        if (dumpRowAccOnce_) {
+            dumpRowAccOnce_ = false;
+            // 调试：等向量 Add 完成后标量读 rowAcc，验证首 tap 的累加
+            SetFlag<HardEvent::V_S>(evtVToS_);
+            WaitFlag<HardEvent::V_S>(evtVToS_);
+            PRINTF("[VecDx-BF16] first tap rowAcc[0..15] after Add: "
+                   "%f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f",
+                   rowAcc.GetValue(0), rowAcc.GetValue(1), rowAcc.GetValue(2), rowAcc.GetValue(3),
+                   rowAcc.GetValue(4), rowAcc.GetValue(5), rowAcc.GetValue(6), rowAcc.GetValue(7),
+                   rowAcc.GetValue(8), rowAcc.GetValue(9), rowAcc.GetValue(10), rowAcc.GetValue(11),
+                   rowAcc.GetValue(12), rowAcc.GetValue(13), rowAcc.GetValue(14), rowAcc.GetValue(15));
+        }
     }
 
     __aicore__ inline void ComputeRowBf16Vec(uint64_t r)
@@ -221,6 +274,12 @@ private:
         LocalTensor<T> gradRow = tmpBufGradRow.Get<T>();
         LocalTensor<T> outH = tmpBufOutH.Get<T>();
         LocalTensor<T> weightDilated = tmpBufWeightDilated.Get<T>();
+
+        if (r == debugRow_ || r == debugRow1_) {
+            PRINTF("[VecDx-BF16] row %u enter BF16 vec fast path "
+                   "(padLDx=%d dilatedWk=%u alignedWi=%u)",
+                   static_cast<uint32_t>(r), padLDx, dilatedWk, alignedWi);
+        }
 
         Duplicate(rowAcc, 0.0f, alignedWi);
 
@@ -269,14 +328,71 @@ private:
             }
         }
 
+        if (r == debugRow_ || r == debugRow1_) {
+            // 调试：标量读 rowAcc 前先等向量 Add 全部完成
+            SetFlag<HardEvent::V_S>(evtVToS_);
+            WaitFlag<HardEvent::V_S>(evtVToS_);
+            PRINTF("[VecDx-BF16] row %u rowAcc[0..15] before Cast: "
+                   "%f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f",
+                   static_cast<uint32_t>(r),
+                   rowAcc.GetValue(0), rowAcc.GetValue(1), rowAcc.GetValue(2), rowAcc.GetValue(3),
+                   rowAcc.GetValue(4), rowAcc.GetValue(5), rowAcc.GetValue(6), rowAcc.GetValue(7),
+                   rowAcc.GetValue(8), rowAcc.GetValue(9), rowAcc.GetValue(10), rowAcc.GetValue(11),
+                   rowAcc.GetValue(12), rowAcc.GetValue(13), rowAcc.GetValue(14), rowAcc.GetValue(15));
+        }
+
         Cast(outH, rowAcc, RoundMode::CAST_RINT, alignedWi);
-        SyncEvent<HardEvent::V_MTE3>();
+        SetFlag<HardEvent::V_MTE3>(evtVToMte3_);
+        WaitFlag<HardEvent::V_MTE3>(evtVToMte3_);
+
+        if (r == debugRow_ || r == debugRow1_) {
+            // 调试：标量读 outH 前先等向量 Cast 完成
+            SetFlag<HardEvent::V_S>(evtVToS_);
+            WaitFlag<HardEvent::V_S>(evtVToS_);
+            PRINTF("[VecDx-BF16] row %u outH[0..15]: "
+                   "%f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f",
+                   static_cast<uint32_t>(r),
+                   VecToFloat(outH.GetValue(0)), VecToFloat(outH.GetValue(1)),
+                   VecToFloat(outH.GetValue(2)), VecToFloat(outH.GetValue(3)),
+                   VecToFloat(outH.GetValue(4)), VecToFloat(outH.GetValue(5)),
+                   VecToFloat(outH.GetValue(6)), VecToFloat(outH.GetValue(7)),
+                   VecToFloat(outH.GetValue(8)), VecToFloat(outH.GetValue(9)),
+                   VecToFloat(outH.GetValue(10)), VecToFloat(outH.GetValue(11)),
+                   VecToFloat(outH.GetValue(12)), VecToFloat(outH.GetValue(13)),
+                   VecToFloat(outH.GetValue(14)), VecToFloat(outH.GetValue(15)));
+        }
 
         DataCopyExtParams outParams(1, static_cast<uint32_t>(gradInW) * sizeof(T), 0, 0, 0);
         DataCopyPad<T>(gradInputGm[rowBase], outH, outParams);
 
         // 等本次 MTE3 读完 outH，下一行的 Cast 才能覆写 outH。
-        SyncEvent<HardEvent::MTE3_V>();
+        SetFlag<HardEvent::MTE3_V>(evtMte3ToV_);
+        WaitFlag<HardEvent::MTE3_V>(evtMte3ToV_);
+
+        if (r == debugRow_ || r == debugRow1_) {
+            // 调试：等 MTE3 写 GM 完成后，标量回读校验写盘内容
+            SetFlag<HardEvent::MTE3_S>(evtMte3ToS_);
+            WaitFlag<HardEvent::MTE3_S>(evtMte3ToS_);
+            PRINTF("[VecDx-BF16] row %u GM[rowBase+0..15] after writeback: "
+                   "%f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f",
+                   static_cast<uint32_t>(r),
+                   VecToFloat(gradInputGm.GetValue(rowBase + 0)),
+                   VecToFloat(gradInputGm.GetValue(rowBase + 1)),
+                   VecToFloat(gradInputGm.GetValue(rowBase + 2)),
+                   VecToFloat(gradInputGm.GetValue(rowBase + 3)),
+                   VecToFloat(gradInputGm.GetValue(rowBase + 4)),
+                   VecToFloat(gradInputGm.GetValue(rowBase + 5)),
+                   VecToFloat(gradInputGm.GetValue(rowBase + 6)),
+                   VecToFloat(gradInputGm.GetValue(rowBase + 7)),
+                   VecToFloat(gradInputGm.GetValue(rowBase + 8)),
+                   VecToFloat(gradInputGm.GetValue(rowBase + 9)),
+                   VecToFloat(gradInputGm.GetValue(rowBase + 10)),
+                   VecToFloat(gradInputGm.GetValue(rowBase + 11)),
+                   VecToFloat(gradInputGm.GetValue(rowBase + 12)),
+                   VecToFloat(gradInputGm.GetValue(rowBase + 13)),
+                   VecToFloat(gradInputGm.GetValue(rowBase + 14)),
+                   VecToFloat(gradInputGm.GetValue(rowBase + 15)));
+        }
     }
 
     __aicore__ inline void ComputeRow(uint64_t r)
@@ -368,6 +484,19 @@ private:
     TBuf<QuePosition::VECCALC> tmpBufProd;
     TBuf<QuePosition::VECCALC> tmpBufGradRow;
     TBuf<QuePosition::VECCALC> tmpBufOutH;
+
+    event_t evtVToMte2_;
+    event_t evtMte2ToV_;
+    event_t evtVToMte3_;
+    event_t evtMte3ToV_;
+    event_t evtVToS_;
+    event_t evtMte2ToS_;
+    event_t evtMte3ToS_;
+    uint32_t dumpTapCount_ = 0;
+    bool dumpProdOnce_ = true;
+    bool dumpRowAccOnce_ = true;
+    uint64_t debugRow_ = 0;
+    uint64_t debugRow1_ = 1;
 
     GlobalTensor<T> gradOutputGm;
     GlobalTensor<T> weightGm;
