@@ -31,7 +31,10 @@ const std::vector<uint64_t> BASEN = {64, 128, 256, 512}; // baseN切分方案
 constexpr uint32_t INT4_SIZE = 2;                        // sizeof(int4)的倒数
 constexpr uint32_t UB_CALSIZE = 32U * 256U;              // ub上每块buffer的size
 constexpr uint32_t UB_BUFFER_NUMBER = 4;                 // ub上分成4块buffer
-constexpr uint32_t UB_RESTBYTES = UB_CALSIZE * sizeof(float) * UB_BUFFER_NUMBER;
+/* +4KB: K_G manual-dequant fp32 carve in tmpBuff_ needs 4*(baseM*baseN*4) +
+ * 2*(baseN*4) = 132KB at baseN=512 (128KB base + 2 scale slots); the extra
+ * headroom covers the scale-row slots. VectorCompute keeps its 128KB view. */
+constexpr uint32_t UB_RESTBYTES = UB_CALSIZE * sizeof(float) * UB_BUFFER_NUMBER + 4U * 1024U;
 constexpr uint32_t CV_PARAll_NUM = 4;
 constexpr size_t SUPPORT_DIM = 2;
 
@@ -450,6 +453,12 @@ bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerGroup()
          * reserved the staging area; with the load-balanced blockDimN==coreNum
          * mapping every core writes its own region, so reserve coreNum copies. */
         workspaceSize_ += tilingData_->coreNum * inputParams_.kSize * inputParams_.nSize / INT4_SIZE;
+        /* 310P K_G: decoded fp32 scale staging after the zn region — PER-CORE
+         * private copies (coreNum * groupNum * N * 4, writer==reader — the
+         * shared-region variant hit the 310P cross-core MTE visibility trap,
+         * archive §8.3). Written once per kernel by ScaleDecodePre. */
+        workspaceSize_ += tilingData_->coreNum *
+            (inputParams_.kSize / inputParams_.groupSize) * inputParams_.nSize * sizeof(float);
     }
     return true;
 }
