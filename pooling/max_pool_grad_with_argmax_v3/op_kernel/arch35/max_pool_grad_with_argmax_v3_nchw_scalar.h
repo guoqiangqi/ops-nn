@@ -157,7 +157,17 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::ComputeActualO
     int64_t argmaxWIndex = remain - argmaxHIndex * tilingData_.argmaxWOuterTail;
     argmaxWActual = (argmaxWIndex == (tilingData_.argmaxWOuterTail - 1) ? tilingData_.argmaxWTailTail :
                                                                           tilingData_.argmaxWInnerTail);
-    argmaxGmOffset = highAxisArgmaxOffset_ +
+    const int64_t hWindowRowsTail = tilingData_.hArgmax - hAxisArgmaxOffset_ / tilingData_.wArgmax -
+                                    argmaxHIndex * tilingData_.argmaxHInnerTail;
+    const int64_t wWindowColsTail = tilingData_.wArgmax - wAxisArgmaxOffset_ -
+                                    argmaxWIndex * tilingData_.argmaxWInnerTail;
+    if (argmaxHActual > hWindowRowsTail) {
+        argmaxHActual = hWindowRowsTail;
+    }
+    if (argmaxWActual > wWindowColsTail) {
+        argmaxWActual = wWindowColsTail;
+    }
+    argmaxGmOffset = highAxisArgmaxOffset_ + hAxisArgmaxOffset_ + wAxisArgmaxOffset_ +
                      argmaxNcIndex * tilingData_.argmaxNcInnerTail * tilingData_.hArgmax * tilingData_.wArgmax +
                      argmaxHIndex * tilingData_.argmaxHInnerTail * tilingData_.wArgmax +
                      argmaxWIndex * tilingData_.argmaxWInnerTail;
@@ -178,7 +188,17 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::ComputeActualO
     int64_t argmaxWIndex = remain - argmaxHIndex * tilingData_.argmaxWOuter;
     argmaxWActual = (argmaxWIndex == (tilingData_.argmaxWOuter - 1) ? tilingData_.argmaxWTail :
                                                                       tilingData_.argmaxWInner);
-    argmaxGmOffset = highAxisArgmaxOffset_ +
+    const int64_t hWindowRowsNorm = tilingData_.hArgmax - hAxisArgmaxOffset_ / tilingData_.wArgmax -
+                                    argmaxHIndex * tilingData_.argmaxHInner;
+    const int64_t wWindowColsNorm = tilingData_.wArgmax - wAxisArgmaxOffset_ -
+                                    argmaxWIndex * tilingData_.argmaxWInner;
+    if (argmaxHActual > hWindowRowsNorm) {
+        argmaxHActual = hWindowRowsNorm;
+    }
+    if (argmaxWActual > wWindowColsNorm) {
+        argmaxWActual = wWindowColsNorm;
+    }
+    argmaxGmOffset = highAxisArgmaxOffset_ + hAxisArgmaxOffset_ + wAxisArgmaxOffset_ +
                      argmaxNcIndex * tilingData_.argmaxNcInner * tilingData_.hArgmax * tilingData_.wArgmax +
                      argmaxHIndex * tilingData_.argmaxHInner * tilingData_.wArgmax +
                      argmaxWIndex * tilingData_.argmaxWInner;
@@ -229,6 +249,10 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::ProcessPerLoop
     AscendC::PRINTF("[mpga] core%u ploop begin iters=%u\n", GetBlockIdx(), (uint32_t)currentInnerLoop);
     for (int64_t i = 0; i < currentInnerLoop; i++) {
         ComputeActualOffset(i, argmaxNcActual, argmaxHActual, argmaxWActual, argmaxGmOffset, argmaxNcIndex);
+        if (argmaxHActual <= 0 || argmaxWActual <= 0) {
+            // 该 chunk 的窗口+分区累计已越出平面（如 H/W 分区且窗口起点>0 的尾 chunk），无任何需处理的数据
+            continue;
+        }
         AscendC::PRINTF("[mpga] core%u ploop iter=%d hAct=%d wAct=%d ncIdx=%d\n", GetBlockIdx(), (int32_t)i,
                         (int32_t)argmaxHActual, (int32_t)argmaxWActual, (int32_t)argmaxNcIndex);
         CopyInArgmaxGrad(argmaxNcActual, argmaxHActual, argmaxWActual, argmaxGmOffset);
@@ -256,20 +280,44 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::CopyInArgmaxGr
     LocalTensor<T1> gradLocal = gradQue_.AllocTensor<T1>();
     LocalTensor<T2> argmaxLocal = argmaxQue_.AllocTensor<T2>();
     DataCopyPadExtParams<T1> paramsT1 = {false, 0, 0, 0};
-    DataCopyExtParams copyInParamT1 = {
-        static_cast<uint16_t>(1), static_cast<uint32_t>(argmaxNcActual * argmaxHActual * argmaxWActual * sizeof(T1)),
-        static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
-    AscendC::PRINTF("[mpga] core%u copyin grad off=%u len=%u\n", GetBlockIdx(), (uint32_t)argmaxGmOffset,
-                    (uint32_t)(argmaxNcActual * argmaxHActual * argmaxWActual));
+    const uint16_t rowCount = static_cast<uint16_t>(argmaxHActual);
+    // 行距搬运：blockCount=行数、每行 blockLen=窗口宽、srcStride 跳行（wArgmax 宽行间的空隙），
+    // UB 侧 dstStride=0 紧凑排布，保持 Compute 线性索引不变；外圈按 nc 平面循环跨平面。
+    const uint32_t rowLenT1 = static_cast<uint32_t>(argmaxWActual * sizeof(T1));
+    const uint32_t rowGapT1 = static_cast<uint32_t>((tilingData_.wArgmax - argmaxWActual) * sizeof(T1));
+    LoopModeParams loopModeParamsT1;
+    loopModeParamsT1.loop1Size = static_cast<uint16_t>(argmaxNcActual);
+    loopModeParamsT1.loop2Size = 1;
+    loopModeParamsT1.loop1SrcStride =
+        static_cast<uint32_t>(tilingData_.hArgmax * tilingData_.wArgmax * sizeof(T1));
+    loopModeParamsT1.loop2SrcStride = 0;
+    loopModeParamsT1.loop1DstStride = static_cast<uint32_t>(argmaxHActual * argmaxWActual * sizeof(T1));
+    loopModeParamsT1.loop2DstStride = 0;
+    SetLoopModePara(loopModeParamsT1, DataCopyMVType::OUT_TO_UB);
+    DataCopyExtParams copyInParamT1 = {rowCount, rowLenT1, rowGapT1, static_cast<uint32_t>(0),
+                                       static_cast<uint32_t>(0)};
+    AscendC::PRINTF("[mpga] core%u copyin grad off=%u rows=%u rowlen=%u\n", GetBlockIdx(),
+                    (uint32_t)argmaxGmOffset, (uint32_t)argmaxHActual, (uint32_t)argmaxWActual);
     DataCopyPad(gradLocal, gradGm_[argmaxGmOffset], copyInParamT1, paramsT1);
 
     DataCopyPadExtParams<T2> paramsT2 = {false, 0, 0, 0};
-    DataCopyExtParams copyInParamT2 = {
-        static_cast<uint16_t>(1), static_cast<uint32_t>(argmaxNcActual * argmaxHActual * argmaxWActual * sizeof(T2)),
-        static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
-    AscendC::PRINTF("[mpga] core%u copyin argmax off=%u len=%u\n", GetBlockIdx(), (uint32_t)argmaxGmOffset,
-                    (uint32_t)(argmaxNcActual * argmaxHActual * argmaxWActual));
+    const uint32_t rowLenT2 = static_cast<uint32_t>(argmaxWActual * sizeof(T2));
+    const uint32_t rowGapT2 = static_cast<uint32_t>((tilingData_.wArgmax - argmaxWActual) * sizeof(T2));
+    LoopModeParams loopModeParamsT2;
+    loopModeParamsT2.loop1Size = static_cast<uint16_t>(argmaxNcActual);
+    loopModeParamsT2.loop2Size = 1;
+    loopModeParamsT2.loop1SrcStride =
+        static_cast<uint32_t>(tilingData_.hArgmax * tilingData_.wArgmax * sizeof(T2));
+    loopModeParamsT2.loop2SrcStride = 0;
+    loopModeParamsT2.loop1DstStride = static_cast<uint32_t>(argmaxHActual * argmaxWActual * sizeof(T2));
+    loopModeParamsT2.loop2DstStride = 0;
+    SetLoopModePara(loopModeParamsT2, DataCopyMVType::OUT_TO_UB);
+    DataCopyExtParams copyInParamT2 = {rowCount, rowLenT2, rowGapT2, static_cast<uint32_t>(0),
+                                       static_cast<uint32_t>(0)};
+    AscendC::PRINTF("[mpga] core%u copyin argmax off=%u rows=%u rowlen=%u\n", GetBlockIdx(),
+                    (uint32_t)argmaxGmOffset, (uint32_t)argmaxHActual, (uint32_t)argmaxWActual);
     DataCopyPad(argmaxLocal, argmaxGm_[argmaxGmOffset], copyInParamT2, paramsT2);
+    ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
     gradQue_.EnQue(gradLocal);
     argmaxQue_.EnQue(argmaxLocal);
     return;
@@ -287,12 +335,25 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::CopyOut()
     int64_t wOutputAxisOffset = wAxisIndex_ * tilingData_.wOutputInner;
     int64_t outputGmOffset = highOutputAxisOffset + hOutputAxisOffset + wOutputAxisOffset;
 
+    LoopModeParams loopModeParamsT1;
+    loopModeParamsT1.loop1Size = static_cast<uint16_t>(highAxisActual_);
+    loopModeParamsT1.loop2Size = 1;
+    // yLocal 平面步长是 hOutputInner*wOutputInner（Compute 实际写入的排布）
+    loopModeParamsT1.loop1SrcStride =
+        static_cast<uint32_t>(tilingData_.hOutputInner * tilingData_.wOutputInner * sizeof(T1));
+    loopModeParamsT1.loop2SrcStride = 0;
+    loopModeParamsT1.loop1DstStride =
+        static_cast<uint32_t>(tilingData_.hOutput * tilingData_.wOutput * sizeof(T1));
+    loopModeParamsT1.loop2DstStride = 0;
+    SetLoopModePara(loopModeParamsT1, DataCopyMVType::UB_TO_OUT);
     DataCopyExtParams copyOutParamT1 = {
-        static_cast<uint16_t>(1), static_cast<uint32_t>(highAxisActual_ * hOutputActual_ * wOutputActual_ * sizeof(T1)),
-        static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
-    AscendC::PRINTF("[mpga] core%u copyout y off=%u len=%u\n", GetBlockIdx(), (uint32_t)outputGmOffset,
-                    (uint32_t)(highAxisActual_ * hOutputActual_ * wOutputActual_));
+        static_cast<uint16_t>(hOutputActual_), static_cast<uint32_t>(wOutputActual_ * sizeof(T1)),
+        static_cast<uint32_t>(0), static_cast<uint32_t>((tilingData_.wOutput - wOutputActual_) * sizeof(T1)),
+        static_cast<uint32_t>(0)};
+    AscendC::PRINTF("[mpga] core%u copyout y off=%u rows=%u rowlen=%u\n", GetBlockIdx(), (uint32_t)outputGmOffset,
+                    (uint32_t)hOutputActual_, (uint32_t)wOutputActual_);
     DataCopyPad(yGm_[outputGmOffset], yLocal, copyOutParamT1);
+    ResetLoopModePara(DataCopyMVType::UB_TO_OUT);
     outputQue_.FreeTensor(yLocal);
 }
 template <typename T1, typename T2>
