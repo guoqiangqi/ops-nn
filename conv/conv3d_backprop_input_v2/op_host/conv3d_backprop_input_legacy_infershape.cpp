@@ -31,7 +31,7 @@ static ge::graphStatus InferShape4Conv2DBackpropInput(gert::InferShapeContext* c
     if (ret == ge::GRAPH_SUCCESS) {
         auto yShape = context->GetOutputShape(0);
         if (yShape != nullptr) {
-            OP_LOGI(context->GetNodeName(), "[InferShape] Conv2DBackpropInput y_shape: %s",
+            OP_LOGD(context->GetNodeName(), "[InferShape] Conv2DBackpropInput y_shape: %s",
                     Ops::Base::ToString(*yShape).c_str());
         }
     }
@@ -44,7 +44,7 @@ static ge::graphStatus InferShape4Conv3DBackpropInput(gert::InferShapeContext* c
     if (ret == ge::GRAPH_SUCCESS) {
         auto yShape = context->GetOutputShape(0);
         if (yShape != nullptr) {
-            OP_LOGI(context->GetNodeName(), "[InferShape] Conv3DBackpropInput y_shape: %s",
+            OP_LOGD(context->GetNodeName(), "[InferShape] Conv3DBackpropInput y_shape: %s",
                     Ops::Base::ToString(*yShape).c_str());
         }
     }

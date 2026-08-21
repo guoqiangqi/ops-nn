@@ -32,7 +32,7 @@ static ge::graphStatus InferShape4Conv2DTranspose(gert::InferShapeContext* conte
     if (ret == ge::GRAPH_SUCCESS) {
         auto yShape = context->GetOutputShape(0);
         if (yShape != nullptr) {
-            OP_LOGI(context->GetNodeName(), "[InferShape] Conv2DTranspose y_shape: %s",
+            OP_LOGD(context->GetNodeName(), "[InferShape] Conv2DTranspose y_shape: %s",
                     Ops::Base::ToString(*yShape).c_str());
         }
     }
@@ -45,7 +45,7 @@ static ge::graphStatus InferShape4Conv3DTranspose(gert::InferShapeContext* conte
     if (ret == ge::GRAPH_SUCCESS) {
         auto yShape = context->GetOutputShape(0);
         if (yShape != nullptr) {
-            OP_LOGI(context->GetNodeName(), "[InferShape] Conv3DTranspose y_shape: %s",
+            OP_LOGD(context->GetNodeName(), "[InferShape] Conv3DTranspose y_shape: %s",
                     Ops::Base::ToString(*yShape).c_str());
         }
     }
