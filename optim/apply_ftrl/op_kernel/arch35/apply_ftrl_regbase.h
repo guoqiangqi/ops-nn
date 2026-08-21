@@ -15,8 +15,20 @@
  * This is the RegBase rewrite of the former atvoss/DAG implementation
  * (apply_ftrl_dag.h). Functionality / interface / dtype / precision semantics
  * are unchanged; only the kernel implementation paradigm is rewritten to a
- * single-pass hand-written elementwise kernel using the high-order LocalTensor
- * vector API plus an independent high-order Power stage.
+ * register-level RegBase kernel: the pre-Power and post-Power arithmetic are
+ * each fused into a single register VF (__simd_vf__ + AscendC::Reg::* with
+ * RegTensor / MaskReg / LoadAlign / StoreAlign), and the Power stage is an
+ * independent high-order VF between them.
+ *
+ * Three-stage data flow (VF operands are __ubuf__ float*, Power consumes UB
+ * LocalTensor, so the stages hand off through UB):
+ *   VF1 (register, pre-Power) : accum_new = accum + grad*grad
+ *   Power (high-order, indep) : anp = Power(accum_new, index)
+ *                               ap  = Power(accum,     index)
+ *   VF2 (register, post-Power): linear_new / quadratic / sign / var_new,
+ *                               and accum_out = accum_new.
+ * The per-tile element count `count` is the real currentNum; the register VFs
+ * handle the tail via MaskReg (UpdateMask), so pad lanes never affect results.
  *
  * Per-element FTRL-proximal V1 update (compute order strictly aligned with the
  * original apply_ftrl_dag.h, NO reordering):
@@ -63,36 +75,127 @@
 
 namespace NsApplyFtrl {
 
-using AscendC::Abs;
-using AscendC::Add;
-using AscendC::Adds;
 using AscendC::Cast;
-using AscendC::CMPMODE;
-using AscendC::CompareScalar;
 using AscendC::DataCopyExtParams;
 using AscendC::DataCopyPad;
 using AscendC::DataCopyPadExtParams;
-using AscendC::Div;
-using AscendC::Divs;
 using AscendC::Duplicate;
 using AscendC::GetBlockIdx;
 using AscendC::GlobalTensor;
 using AscendC::HardEvent;
 using AscendC::LocalTensor;
-using AscendC::Mul;
-using AscendC::Muls;
 using AscendC::PipeBarrier;
 using AscendC::Power;
 using AscendC::QuePosition;
 using AscendC::RoundMode;
-using AscendC::Select;
-using AscendC::SELMODE;
 using AscendC::SetFlag;
-using AscendC::Sub;
 using AscendC::TBuf;
 using AscendC::TPipe;
 using AscendC::TQue;
 using AscendC::WaitFlag;
+
+// =============================================================================
+// Register-level VF bodies (arch35 / DAV_3510). Namespace-scope __simd_vf__
+// free functions invoked via asc_vf_call from ComputeFp32Core. They always run
+// in fp32 (the fp16/bf16 paths Cast to fp32 first). count == real element count;
+// the tail of the last VL-chunk is masked off by UpdateMask.
+// =============================================================================
+
+// VF1 (pre-Power, register-fused): accum_new = accum + grad * grad.
+template <typename T>
+__simd_vf__ inline void ApplyFtrlPreVF(__ubuf__ T* accumNewOut, __ubuf__ T* accum, __ubuf__ T* grad, uint32_t count,
+                                       uint32_t VL, uint16_t rep)
+{
+    using namespace AscendC::Reg;
+    RegTensor<T> accReg, gradReg, tmpReg;
+    MaskReg mask;
+    AddrReg aReg;
+
+    for (uint16_t i = 0; i < rep; ++i) {
+        aReg = CreateAddrReg<T>(i, VL);
+        mask = UpdateMask<T>(count);
+        LoadAlign(accReg, accum, aReg);
+        LoadAlign(gradReg, grad, aReg);
+        Mul<T>(tmpReg, gradReg, gradReg, mask); // grad^2
+        Add<T>(tmpReg, accReg, tmpReg, mask);   // accum + grad^2 = accum_new
+        StoreAlign(accumNewOut, tmpReg, aReg, mask);
+    }
+}
+
+// VF2 (post-Power, register-fused): compute order strictly follows the DAG.
+//   linear_new = linear + grad - (anp - ap) * var / lr
+//   quadratic  = anp / lr + 2*l2
+//   sign       = [linear_new > 0] - [linear_new < 0]
+//   var_new    = (|linear_new| > l1) ? (sign*l1 - linear_new) / quadratic : 0
+//   accum_out  = accum_new
+// The register has no Divs, so "/ lr" uses a broadcast lrReg + tensor Div (true
+// division, matching the original Divs semantics). varOut/accumOut/linearOut may
+// alias var/accum/linear (fp16/bf16 path): every input is loaded before the
+// aliased output is stored, and accum is already consumed by Power beforehand.
+template <typename T>
+__simd_vf__ inline void ApplyFtrlPostVF(__ubuf__ T* varOut, __ubuf__ T* accumOut, __ubuf__ T* linearOut,
+                                        __ubuf__ T* anp, __ubuf__ T* ap, __ubuf__ T* var, __ubuf__ T* linear,
+                                        __ubuf__ T* grad, __ubuf__ T* accumNew, T lr, T l1, T twoL2, uint32_t count,
+                                        uint32_t VL, uint16_t rep)
+{
+    using namespace AscendC::Reg;
+    RegTensor<T> anpReg, apReg, varReg, linReg, gradReg, accNewReg;
+    RegTensor<T> lnReg, quadReg, numReg, signReg, posReg, negReg, tmpReg;
+    RegTensor<T> lrReg, oneReg, zeroReg;
+    MaskReg mask, mGt, mLt, mAbs;
+    AddrReg aReg;
+
+    // Loop-invariant constant registers.
+    Duplicate<T, T, RegTensor<T>>(lrReg, lr);
+    Duplicate<T, T, RegTensor<T>>(oneReg, T(1.0));
+    Duplicate<T, T, RegTensor<T>>(zeroReg, T(0.0));
+
+    for (uint16_t i = 0; i < rep; ++i) {
+        aReg = CreateAddrReg<T>(i, VL);
+        mask = UpdateMask<T>(count);
+
+        LoadAlign(anpReg, anp, aReg);
+        LoadAlign(apReg, ap, aReg);
+        LoadAlign(varReg, var, aReg);
+        LoadAlign(linReg, linear, aReg);
+        LoadAlign(gradReg, grad, aReg);
+
+        // linear_new = linear + grad - (anp - ap) * var / lr
+        Sub<T>(tmpReg, anpReg, apReg, mask);   // anp - ap
+        Mul<T>(tmpReg, tmpReg, varReg, mask);  // * var
+        Div<T>(tmpReg, tmpReg, lrReg, mask);   // / lr
+        Sub<T>(tmpReg, gradReg, tmpReg, mask); // grad - tmp
+        Add<T>(lnReg, linReg, tmpReg, mask);   // linear_new
+
+        // quadratic = anp / lr + 2*l2
+        Div<T>(quadReg, anpReg, lrReg, mask);
+        Adds<T>(quadReg, quadReg, twoL2, mask);
+
+        // sign(linear_new) = [linear_new > 0] - [linear_new < 0]
+        Compares<T, AscendC::CMPMODE::GT>(mGt, lnReg, T(0.0), mask);
+        Select<T>(posReg, oneReg, zeroReg, mGt); // [linear_new > 0]
+        Compares<T, AscendC::CMPMODE::LT>(mLt, lnReg, T(0.0), mask);
+        Select<T>(negReg, oneReg, zeroReg, mLt); // [linear_new < 0]
+        Sub<T>(signReg, posReg, negReg, mask);   // sign
+
+        // numerator = sign*l1 - linear_new ; var_select = numerator / quadratic
+        Muls<T>(numReg, signReg, l1, mask);
+        Sub<T>(numReg, numReg, lnReg, mask);
+        Div<T>(numReg, numReg, quadReg, mask);
+
+        // var_new = (|linear_new| > l1) ? var_select : 0
+        Abs<T>(tmpReg, lnReg, mask);
+        Compares<T, AscendC::CMPMODE::GT>(mAbs, tmpReg, l1, mask);
+        Select<T>(tmpReg, numReg, zeroReg, mAbs); // reuse tmpReg as var_new
+
+        // accum_out = accum_new (accum already consumed by Power).
+        LoadAlign(accNewReg, accumNew, aReg);
+
+        StoreAlign(varOut, tmpReg, aReg, mask);
+        StoreAlign(linearOut, lnReg, aReg, mask);
+        StoreAlign(accumOut, accNewReg, aReg, mask);
+    }
+}
 
 template <typename T>
 class ApplyFtrl {
@@ -377,8 +480,11 @@ __aicore__ inline void ApplyFtrl<T>::CopyInTile(int64_t gmOffset, int64_t curren
 }
 
 // =============================================================================
-// ComputeFp32Core: FTRL-proximal V1 in fp32. Op order strictly follows
-//   apply_ftrl_dag.h. varOut/accumOut/linearOut may alias var/accum/linear.
+// ComputeFp32Core: FTRL-proximal V1 in fp32, register-level RegBase. Splits into
+//   VF1 (pre-Power, __simd_vf__) -> Power x2 (high-order, independent) ->
+//   VF2 (post-Power, __simd_vf__). Compute order strictly follows apply_ftrl_dag.h.
+//   `n` is the real element count for this tile; the VFs mask their own tails.
+//   varOut/accumOut/linearOut may alias var/accum/linear (fp16/bf16 path).
 // =============================================================================
 template <typename T>
 __aicore__ inline void ApplyFtrl<T>::ComputeFp32Core(const LocalTensor<float>& var, const LocalTensor<float>& accum,
@@ -387,82 +493,38 @@ __aicore__ inline void ApplyFtrl<T>::ComputeFp32Core(const LocalTensor<float>& v
                                                      const LocalTensor<float>& accumOut,
                                                      const LocalTensor<float>& linearOut, int32_t n)
 {
-    LocalTensor<float> anp = anpBuf_.template Get<float>();
-    LocalTensor<float> ap = apBuf_.template Get<float>();
-    LocalTensor<float> t0 = t0Buf_.template Get<float>();
-    LocalTensor<float> t1 = t1Buf_.template Get<float>();
-    LocalTensor<uint8_t> mask = maskBuf_.template Get<uint8_t>();
+    LocalTensor<float> anp = anpBuf_.template Get<float>();     // accum_new_power (Power dst)
+    LocalTensor<float> ap = apBuf_.template Get<float>();       // accum_power     (Power dst)
+    LocalTensor<float> accumNew = t1Buf_.template Get<float>(); // accum_new (VF1 out -> Power src)
 
     const float index = -lrPowerScalar_; // DAG OpIndex = Muls(lr_power, -1)
     const float lr = lrScalar_;
     const float l1 = l1Scalar_;
     const float twoL2 = 2.0f * l2Scalar_; // DAG OpL2Mul2 = Muls(l2, 2)
 
-    // accum_new = accum + grad*grad
-    Mul(t0, grad, grad, n); // t0 = grad^2
-    PipeBarrier<PIPE_V>();
-    Add(t1, accum, t0, n); // t1 = accum_new
+    const uint32_t count = static_cast<uint32_t>(n);
+    constexpr uint32_t VL_F = AscendC::GetVecLen() / sizeof(float);
+    const uint16_t rep = AscendC::CeilDivision(count, VL_F);
+
+    // VF1 (register-fused, pre-Power): accum_new = accum + grad*grad.
+    asc_vf_call<ApplyFtrlPreVF<float>>((__ubuf__ float*)accumNew.GetPhyAddr(), (__ubuf__ float*)accum.GetPhyAddr(),
+                                       (__ubuf__ float*)grad.GetPhyAddr(), count, VL_F, rep);
     PipeBarrier<PIPE_V>();
 
-    // Independent Power stage (hard-constraint 2): whole-UB LocalTensor<float>,
-    // src/dst non-overlapping (t1 -> anp, accum -> ap).
-    Power<float>(anp, t1, index, n); // anp = accum_new_power
+    // Independent Power VF (hard-constraint 2): whole-UB LocalTensor<float>,
+    // src/dst non-overlapping (accumNew -> anp, accum -> ap; raw accum, no abs).
+    Power<float>(anp, accumNew, index, count);
     PipeBarrier<PIPE_V>();
-    Power<float>(ap, accum, index, n); // ap  = accum_power  (raw accum, no abs)
-    PipeBarrier<PIPE_V>();
-
-    // accum output = accum_new (accum was last read by the Power above).
-    Adds(accumOut, t1, 0.0f, n);
+    Power<float>(ap, accum, index, count);
     PipeBarrier<PIPE_V>();
 
-    // linear_new = linear + grad - (accum_new_power - accum_power) * var / lr
-    Sub(t0, anp, ap, n); // t0 = anp - ap
-    PipeBarrier<PIPE_V>();
-    Mul(t0, t0, var, n); // t0 = (anp - ap) * var
-    PipeBarrier<PIPE_V>();
-    Divs(t0, t0, lr, n); // t0 = (anp - ap) * var / lr
-    PipeBarrier<PIPE_V>();
-    Sub(t0, grad, t0, n); // t0 = grad - t0
-    PipeBarrier<PIPE_V>();
-    Add(linearOut, linear, t0, n); // linearOut = linear + t0 = linear_new
-    PipeBarrier<PIPE_V>();
-
-    // sign(linear_new) = [linear_new > 0] - [linear_new < 0]
-    Duplicate(ap, 1.0f, n); // ones (ap free after accum_power consumed)
-    PipeBarrier<PIPE_V>();
-    CompareScalar(mask, linearOut, 0.0f, CMPMODE::GT, n);
-    PipeBarrier<PIPE_V>();
-    Select(t0, mask, ap, 0.0f, SELMODE::VSEL_TENSOR_SCALAR_MODE, n); // t0 = [ln > 0]
-    PipeBarrier<PIPE_V>();
-    CompareScalar(mask, linearOut, 0.0f, CMPMODE::LT, n);
-    PipeBarrier<PIPE_V>();
-    Select(t1, mask, ap, 0.0f, SELMODE::VSEL_TENSOR_SCALAR_MODE, n); // t1 = [ln < 0]
-    PipeBarrier<PIPE_V>();
-    Sub(t0, t0, t1, n); // t0 = sign
-    PipeBarrier<PIPE_V>();
-
-    // numerator = sign * l1 - linear_new
-    Muls(t0, t0, l1, n); // t0 = sign * l1
-    PipeBarrier<PIPE_V>();
-    Sub(t0, t0, linearOut, n); // t0 = sign*l1 - linear_new
-    PipeBarrier<PIPE_V>();
-
-    // quadratic = accum_new_power / lr + 2 * l2
-    Divs(t1, anp, lr, n); // t1 = anp / lr
-    PipeBarrier<PIPE_V>();
-    Adds(t1, t1, twoL2, n); // t1 = quadratic
-    PipeBarrier<PIPE_V>();
-
-    // var_select_true = numerator / quadratic
-    Div(t0, t0, t1, n);
-    PipeBarrier<PIPE_V>();
-
-    // var_new = (|linear_new| > l1) ? var_select_true : 0
-    Abs(t1, linearOut, n); // t1 = |linear_new|
-    PipeBarrier<PIPE_V>();
-    CompareScalar(mask, t1, l1, CMPMODE::GT, n);
-    PipeBarrier<PIPE_V>();
-    Select(varOut, mask, t0, 0.0f, SELMODE::VSEL_TENSOR_SCALAR_MODE, n);
+    // VF2 (register-fused, post-Power): linear_new / quadratic / sign / var_new,
+    // and accum_out = accum_new.
+    asc_vf_call<ApplyFtrlPostVF<float>>((__ubuf__ float*)varOut.GetPhyAddr(), (__ubuf__ float*)accumOut.GetPhyAddr(),
+                                        (__ubuf__ float*)linearOut.GetPhyAddr(), (__ubuf__ float*)anp.GetPhyAddr(),
+                                        (__ubuf__ float*)ap.GetPhyAddr(), (__ubuf__ float*)var.GetPhyAddr(),
+                                        (__ubuf__ float*)linear.GetPhyAddr(), (__ubuf__ float*)grad.GetPhyAddr(),
+                                        (__ubuf__ float*)accumNew.GetPhyAddr(), lr, l1, twoL2, count, VL_F, rep);
     PipeBarrier<PIPE_V>();
 }
 
@@ -483,35 +545,40 @@ __aicore__ inline void ApplyFtrl<T>::Compute(int64_t currentNum)
 
     constexpr int64_t kAlignBlockF32 = 32 / sizeof(float);
     int64_t alignedNum = ((currentNum + kAlignBlockF32 - 1) / kAlignBlockF32) * kAlignBlockF32;
-    int32_t n = static_cast<int32_t>(alignedNum);
+    // Register VFs process the real element count and mask their own tails; Cast
+    // still runs over the 32B-aligned block so the fp32 cast-buffers stay well
+    // formed on partial tiles.
+    int32_t count = static_cast<int32_t>(currentNum);
+    int32_t na = static_cast<int32_t>(alignedNum);
 
     if constexpr (std::is_same_v<T, float>) {
-        ComputeFp32Core(varLocal, accumLocal, linearLocal, gradLocal, varOutLocal, accumOutLocal, linearOutLocal, n);
+        ComputeFp32Core(varLocal, accumLocal, linearLocal, gradLocal, varOutLocal, accumOutLocal, linearOutLocal,
+                        count);
     } else {
         LocalTensor<float> varF32 = varF32Buf_.template Get<float>();
         LocalTensor<float> accumF32 = accumF32Buf_.template Get<float>();
         LocalTensor<float> linearF32 = linearF32Buf_.template Get<float>();
         LocalTensor<float> gradF32 = gradF32Buf_.template Get<float>();
 
-        Cast(varF32, varLocal, RoundMode::CAST_NONE, n);
-        Cast(accumF32, accumLocal, RoundMode::CAST_NONE, n);
-        Cast(linearF32, linearLocal, RoundMode::CAST_NONE, n);
-        Cast(gradF32, gradLocal, RoundMode::CAST_NONE, n);
+        Cast(varF32, varLocal, RoundMode::CAST_NONE, na);
+        Cast(accumF32, accumLocal, RoundMode::CAST_NONE, na);
+        Cast(linearF32, linearLocal, RoundMode::CAST_NONE, na);
+        Cast(gradF32, gradLocal, RoundMode::CAST_NONE, na);
         PipeBarrier<PIPE_V>();
 
         // Outputs alias the fp32 input cast-buffers; ComputeFp32Core ordering is
         // aliasing-safe (see per-step comments).
-        ComputeFp32Core(varF32, accumF32, linearF32, gradF32, varF32, accumF32, linearF32, n);
+        ComputeFp32Core(varF32, accumF32, linearF32, gradF32, varF32, accumF32, linearF32, count);
         PipeBarrier<PIPE_V>();
 
         if constexpr (std::is_same_v<T, bfloat16_t>) {
-            Cast(varOutLocal, varF32, RoundMode::CAST_ROUND, n);
-            Cast(accumOutLocal, accumF32, RoundMode::CAST_ROUND, n);
-            Cast(linearOutLocal, linearF32, RoundMode::CAST_ROUND, n);
+            Cast(varOutLocal, varF32, RoundMode::CAST_ROUND, na);
+            Cast(accumOutLocal, accumF32, RoundMode::CAST_ROUND, na);
+            Cast(linearOutLocal, linearF32, RoundMode::CAST_ROUND, na);
         } else {
-            Cast(varOutLocal, varF32, RoundMode::CAST_RINT, n);
-            Cast(accumOutLocal, accumF32, RoundMode::CAST_RINT, n);
-            Cast(linearOutLocal, linearF32, RoundMode::CAST_RINT, n);
+            Cast(varOutLocal, varF32, RoundMode::CAST_RINT, na);
+            Cast(accumOutLocal, accumF32, RoundMode::CAST_RINT, na);
+            Cast(linearOutLocal, linearF32, RoundMode::CAST_RINT, na);
         }
         PipeBarrier<PIPE_V>();
     }
