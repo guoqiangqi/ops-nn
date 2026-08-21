@@ -127,4 +127,4 @@
 
 | 调用方式 | 样例代码 | 说明 |
 | :------- | :------- | :--- |
-| GE图模式 | [test_geir_inplace_add](examples/test_geir_inplace_add.cpp) | 通过[算子IR](op_graph/inplace_add_proto.h)构建InplaceAdd算子图并执行RunGraph验证；样例使用FLOAT验证Ascend 950关闭旧融合后调用原生binary。 |
+| GE图模式 | [test_geir_inplace_add](examples/test_geir_inplace_add.cpp) | 通过[算子IR](op_graph/inplace_add_proto.h)构建InplaceAdd算子图并执行RunGraph验证；样例覆盖FLOAT、FLOAT16、BFLOAT16、INT8、UINT8、INT32，验证Ascend 950关闭旧融合后调用原生binary。 |
