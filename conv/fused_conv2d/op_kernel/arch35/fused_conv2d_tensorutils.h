@@ -4,27 +4,26 @@
  * \file fused_conv2d_tensorutils.h
  * \brief thin AscendC wrappers used by fused_conv2d_impl.h
  *
- * Vendored from the EasyASC code generator's runtime header. Only ten of these
- * are used here (GM2L1, GM2L1_ND2NZ, GM2L1PAD, L1_TO_BT, L12L0A_IMG2COL,
- * L0NZ2NZ, MMAD, MMAD_BIAS, L0C2L1_VREQ8, L0C2GM_NZ2ND_VREQ8) plus
- * SEvent/DEvent/DBuff.
+ * Vendored from the EasyASC code generator's runtime header and cut down to
+ * exactly what fused_conv2d_impl.h reaches: ten wrappers (GM2L1, GM2L1_ND2NZ,
+ * GM2L1PAD, L1_TO_BT, L12L0A_IMG2COL, L0NZ2NZ, MMAD, MMAD_BIAS, L0C2L1_VREQ8,
+ * L0C2GM_NZ2ND_VREQ8), the SEvent/DEvent/DBuff plumbing they need, and nothing
+ * else. Everything here is written for MC62 / 5102 alone -- the vendored
+ * header's a2/V220, A5/C310 and MX branches are gone, and the #error below
+ * refuses any other __NPU_ARCH__ rather than letting those branches vanish
+ * silently.
  *
- * The two _VREQ8 stores are the only ADDITIONS to the vendored set: the int8
+ * The two _VREQ8 stores are ADDITIONS to the vendored set: the int8
  * fused_conv2d needs a per-channel requantising fixpipe on both hops, and the
- * vendored L0C2L1 / L0C2GM_NZ2ND only carry the scalar-quant (deqScalar) form.
- * They are written next to their scalar twins so the two stay comparable.
- *
- * Every wrapper here is written for MC62 / 5102 alone -- the vendored header's
- * a2/V220, A5/C310 and MX branches are gone, and the #error below refuses any
- * other __NPU_ARCH__ rather than letting those branches vanish silently.
+ * vendored L0C -> L1 / L0C -> GM stores only carried the scalar-quant
+ * (deqScalar) form.
  *
  * It is vendored rather than re-derived because L12L0A_IMG2COL encodes three
  * register writes (SetFmatrix, SetLoadDataPaddingValue, SetLoadDataRepeat) that
  * LoadData does not perform and whose absence is silent: without them load3d
- * returns data unrelated to its source. That was
- * found by board probe, not by reading the API docs -- see the comment at the
- * function. Re-transcribing it by hand is exactly the kind of change that
- * looks correct and produces garbage.
+ * returns data unrelated to its source. That was found by board probe, not by
+ * reading the API docs -- see the comment at the function. Re-transcribing it by
+ * hand is exactly the kind of change that looks correct and produces garbage.
  */
 
 // ---------------------------------------------------------------------------
@@ -61,43 +60,6 @@ using namespace AscendC;
 
 #define PIPE_FIX (pipe_t)10
 
-#define ALLCUBE_READY(iiii, append_to_pipe) CrossCoreSetFlag<0x0, append_to_pipe>(iiii)
-#define ALLVEC_READY(iiii, append_to_pipe) CrossCoreSetFlag<0x0, append_to_pipe>(iiii)
-#define INTRACORE_ALLVEC_READY(iiii, append_to_pipe) CrossCoreSetFlag<0x1, append_to_pipe>(iiii)
-
-// There is no cube<->vec point-to-point sync on MC62: the part runs
-// MIX_AIC_1_1, i.e. cube and vector are the *same* core (the CPU model spawns
-// CORE_0..CORE_n, not AIC_n + AIV_2n), so there is no pair to hand a flag
-// between -- the equivalent ordering is a PipeBarrier. Rather than pick a
-// plausible-looking flag mode that has never been validated on the part, these
-// four are a compile error. This operator is cube-only and never issues them.
-#define CUBE_READY(iiii, append_to_pipe) \
-    static_assert(false, "CUBE_READY: cube<->vec point-to-point sync does not exist on MC62 " \
-                         "(__NPU_ARCH__ == 5102): the part is MIX_AIC_1_1, cube and vector are one " \
-                         "core. Use PipeBarrier instead.")
-#define VEC_READY(iiii, append_to_pipe) \
-    static_assert(false, "VEC_READY: cube<->vec point-to-point sync does not exist on MC62 " \
-                         "(__NPU_ARCH__ == 5102): the part is MIX_AIC_1_1, cube and vector are one " \
-                         "core. Use PipeBarrier instead.")
-
-// The all-core barriers ARE genuinely cross-block on 5102 and keep the
-// templated CrossCoreWaitFlag<mode, pipe> form.
-#define ALLCUBE_WAIT(iiii, append_to_pipe) CrossCoreWaitFlag<0x0, append_to_pipe>(iiii)
-#define ALLVEC_WAIT(iiii, append_to_pipe) CrossCoreWaitFlag<0x0, append_to_pipe>(iiii)
-#define INTRACORE_ALLVEC_WAIT(iiii, append_to_pipe) CrossCoreWaitFlag<0x1, append_to_pipe>(iiii)
-
-#define WAIT_CUBE(iiii, append_to_pipe) \
-    static_assert(false, "WAIT_CUBE: see CUBE_READY -- no cube<->vec point-to-point sync on MC62 " \
-                         "(__NPU_ARCH__ == 5102).")
-#define WAIT_VEC(iiii, append_to_pipe) \
-    static_assert(false, "WAIT_VEC: see CUBE_READY -- no cube<->vec point-to-point sync on MC62 " \
-                         "(__NPU_ARCH__ == 5102).")
-
-constexpr uint64_t VECTORFULLMASK[2] = {(uint64_t)-1, (uint64_t)-1};
-// FixpipeConfig carries an isToUB field on 5102 (kernel_struct_fixpipe.h gates it
-// on __NPU_ARCH__), so the two-argument form is available; 5102 adds a third,
-// defaulted, enableFixVal.
-constexpr FixpipeConfig CFG_ROW_MAJOR_UB = {CO2Layout::ROW_MAJOR, true};
 
 __aicore__ constexpr HardEvent GetHardEventByPipe(pipe_t src, pipe_t dst){
     if (src==PIPE_MTE2){
@@ -144,76 +106,6 @@ __aicore__ constexpr HardEvent GetHardEventByPipe(pipe_t src, pipe_t dst){
     return HardEvent::MTE3_MTE2;
 }
 
-__aicore__ inline void OccupyMMTE1Events(){
-    if ASCEND_IS_AIC{
-        TPipe* pipe_ptr = GetTPipePtr();
-        pipe_ptr->AllocEventID<HardEvent::M_MTE1>();
-        pipe_ptr->AllocEventID<HardEvent::M_MTE1>();
-        pipe_ptr->AllocEventID<HardEvent::M_MTE1>();
-    }
-}
-
-
-__aicore__ constexpr int Align8B(int x){
-    return (x + 7) / 8 * 8;
-}
-
-__aicore__ constexpr int Align16B(int x){
-    return (x + 15) / 16 * 16;
-}
-
-__aicore__ constexpr int Align32B(int x){
-    return (x + 31) / 32 * 32;
-}
-
-__aicore__ constexpr int Align64B(int x){
-    return (x + 63) / 64 * 64;
-}
-
-__aicore__ constexpr int Align128B(int x){
-    return (x + 127) / 128 * 128;
-}
-
-__aicore__ constexpr int Align256B(int x){
-    return (x + 255) / 256 * 256;
-}
-
-__aicore__ constexpr int Align512B(int x){
-    return (x + 511) / 512 * 512;
-}
-
-__aicore__ inline int CeilDiv(int a, int b){
-    return (b==0) ? 0 : ( (a + b - 1) / b );
-}
-
-__aicore__ inline void SetVectorMaskByCount(int count){
-    uint64_t maskLow;
-    uint64_t maskHigh;
-    if (count <= 0){
-        maskLow = 0;
-        maskHigh = 0;
-    }else if (count < 64){
-        maskLow = ((uint64_t)1 << count) - 1;
-        maskHigh = 0;
-    }else if (count == 64){
-        maskLow = (uint64_t)-1;
-        maskHigh = 0;
-    }else if (count < 128){
-        maskLow = (uint64_t)-1;
-        maskHigh = ((uint64_t)1 << (count - 64)) - 1;
-    }else{
-        maskLow = (uint64_t)-1;
-        maskHigh = (uint64_t)-1;
-    }
-    SetVectorMask<half, MaskMode::NORMAL>(maskHigh, maskLow);
-}
-
-template <typename T, typename T1, typename T2>
-__aicore__ inline T1 shiftAddr(T1 base, uint64_t size, T2 &offset){
-    auto res = base + offset;
-    offset += size*sizeof(T);
-    return res;
-}
 
 template <typename T1, typename T2>
 __aicore__ inline T1 Min(T1 a, T2 b){
@@ -233,8 +125,6 @@ __aicore__ inline LocalTensor<T> AllocateLocalTensor(int len){
     ptr->InitBuffer(tbuf, len * sizeof(T));
     return tbuf.template Get<T>();
 }
-
-/* ------------- Tensor ------------- */ 
 
 
 /* ------------- Double Buffer ------------- */ 
@@ -262,112 +152,6 @@ private:
     TBuf<pos> buf1, buf2;
     LocalTensor<T> tsr1, tsr2;
 };
-/* ------------- Double Buffer ------------- */ 
-
-
-/* ------------- Triple Buffer ------------- */ 
-template <typename T, TPosition pos>
-class TBuff{
-public:
-    __aicore__ inline TBuff(){}
-    __aicore__ inline void Init(int len){
-        TPipe* ptr = GetTPipePtr();
-        ptr->InitBuffer(buf1, len * sizeof(T));
-        ptr->InitBuffer(buf2, len * sizeof(T));
-        ptr->InitBuffer(buf3, len * sizeof(T));
-        tsr1 = buf1.template Get<T>();
-        tsr2 = buf2.template Get<T>();
-        tsr3 = buf3.template Get<T>();
-    }
-    
-    __aicore__ inline LocalTensor<T> get(int i){
-        if (i%3==0){
-            return tsr1;
-        }else if (i%3==1){
-            return tsr2;
-        }else{
-            return tsr3;
-        }
-    }
-private:
-    TBuf<pos> buf1, buf2, buf3;
-    LocalTensor<T> tsr1, tsr2, tsr3;
-};
-/* ------------- Triple Buffer ------------- */ 
-
-
-/* ------------- Quadro Buffer ------------- */ 
-template <typename T, TPosition pos>
-class QBuff{
-public:
-    __aicore__ inline QBuff(){}
-    __aicore__ inline void Init(int len){
-        TPipe* ptr = GetTPipePtr();
-        ptr->InitBuffer(buf1, len * sizeof(T));
-        ptr->InitBuffer(buf2, len * sizeof(T));
-        ptr->InitBuffer(buf3, len * sizeof(T));
-        ptr->InitBuffer(buf4, len * sizeof(T));
-        tsr1 = buf1.template Get<T>();
-        tsr2 = buf2.template Get<T>();
-        tsr3 = buf3.template Get<T>();
-        tsr4 = buf4.template Get<T>();
-    }
-    
-    __aicore__ inline LocalTensor<T> get(int i){
-        if (i%4==0){
-            return tsr1;
-        }else if (i%4==1){
-            return tsr2;
-        }else if (i%4==2){
-            return tsr3;
-        }else{
-            return tsr4;
-        }
-    }
-private:
-    TBuf<pos> buf1, buf2, buf3, buf4;
-    LocalTensor<T> tsr1, tsr2, tsr3, tsr4;
-};
-/* ------------- Quadro Buffer ------------- */ 
-
-
-/* ------------- Penta Buffer ------------- */ 
-template <typename T, TPosition pos>
-class PBuff{
-public:
-    __aicore__ inline PBuff(){}
-    __aicore__ inline void Init(int len){
-        TPipe* ptr = GetTPipePtr();
-        ptr->InitBuffer(buf1, len * sizeof(T));
-        ptr->InitBuffer(buf2, len * sizeof(T));
-        ptr->InitBuffer(buf3, len * sizeof(T));
-        ptr->InitBuffer(buf4, len * sizeof(T));
-        ptr->InitBuffer(buf5, len * sizeof(T));
-        tsr1 = buf1.template Get<T>();
-        tsr2 = buf2.template Get<T>();
-        tsr3 = buf3.template Get<T>();
-        tsr4 = buf4.template Get<T>();
-        tsr5 = buf5.template Get<T>();
-    }
-    
-    __aicore__ inline LocalTensor<T> get(int i){
-        if (i%5==0){
-            return tsr1;
-        }else if (i%5==1){
-            return tsr2;
-        }else if (i%5==2){
-            return tsr3;
-        }else if (i%5==3){
-            return tsr4;
-        }else{
-            return tsr5;
-        }
-    }
-private:
-    TBuf<pos> buf1, buf2, buf3, buf4, buf5;
-    LocalTensor<T> tsr1, tsr2, tsr3, tsr4, tsr5;
-};
-/* ------------- Penta Buffer ------------- */ 
 
 
 /* ------------- Events ------------- */ 
@@ -403,7 +187,6 @@ public:
 private:
     event_t id1;
 };
-
 
 
 template <pipe_t p1, pipe_t p2, bool preset>
@@ -455,123 +238,6 @@ private:
 };
 
 
-template <pipe_t p1, pipe_t p2, bool preset>
-class TEvent{
-public:
-    __aicore__ inline TEvent(){
-        TPipe* pipe_ptr = GetTPipePtr();
-        id1 = (event_t)pipe_ptr->AllocEventID<GetHardEventByPipe(p1, p2)>();
-        id2 = (event_t)pipe_ptr->AllocEventID<GetHardEventByPipe(p1, p2)>();
-        id3 = (event_t)pipe_ptr->AllocEventID<GetHardEventByPipe(p1, p2)>();
-        if constexpr (preset){
-            setall();
-        }
-    }
-    __aicore__ inline ~TEvent(){
-        if constexpr (preset){
-            release();
-        }
-    }
-    __aicore__ inline void wait(){
-        if (wait_cnt%3==0){
-            wait_flag(p1, p2, id1);
-        }else if (wait_cnt%3==1){
-            wait_flag(p1, p2, id2);
-        }else{
-            wait_flag(p1, p2, id3);
-        }
-        wait_cnt ++;
-    }
-    __aicore__ inline void set(){
-        if (set_cnt%3==0){
-            set_flag(p1, p2, id1);
-        }else if (set_cnt%3==1){
-            set_flag(p1, p2, id2);
-        }else{
-            set_flag(p1, p2, id3);
-        }
-        set_cnt ++;
-    }
-    __aicore__ inline void setall(){
-        set();
-        set();
-        set();
-    }
-    __aicore__ inline void release(){
-        for (int i=wait_cnt; i<set_cnt; ++i){
-            wait();
-        }
-    }
-
-private:
-    event_t id1, id2, id3;
-    int wait_cnt = 0;
-    int set_cnt = 0;
-};
-
-
-template <pipe_t p1, pipe_t p2, bool preset>
-class QEvent{
-public:
-    __aicore__ inline QEvent(){
-        TPipe* pipe_ptr = GetTPipePtr();
-        id1 = (event_t)pipe_ptr->AllocEventID<GetHardEventByPipe(p1, p2)>();
-        id2 = (event_t)pipe_ptr->AllocEventID<GetHardEventByPipe(p1, p2)>();
-        id3 = (event_t)pipe_ptr->AllocEventID<GetHardEventByPipe(p1, p2)>();
-        id4 = (event_t)pipe_ptr->AllocEventID<GetHardEventByPipe(p1, p2)>();
-        if constexpr (preset){
-            setall();
-        }
-    }
-    __aicore__ inline ~QEvent(){
-        if constexpr (preset){
-            release();
-        }
-    }
-    __aicore__ inline void wait(){
-        if (wait_cnt%4==0){
-            wait_flag(p1, p2, id1);
-        }else if (wait_cnt%4==1){
-            wait_flag(p1, p2, id2);
-        }else if (wait_cnt%4==2){
-            wait_flag(p1, p2, id3);
-        }else{
-            wait_flag(p1, p2, id4);
-        }
-        wait_cnt ++;
-    }
-    __aicore__ inline void set(){
-        if (set_cnt%4==0){
-            set_flag(p1, p2, id1);
-        }else if (set_cnt%4==1){
-            set_flag(p1, p2, id2);
-        }else if (set_cnt%4==2){
-            set_flag(p1, p2, id3);
-        }else{
-            set_flag(p1, p2, id4);
-        }
-        set_cnt ++;
-    }
-    __aicore__ inline void setall(){
-        set();
-        set();
-        set();
-        set();
-    }
-    __aicore__ inline void release(){
-        for (int i=wait_cnt; i<set_cnt; ++i){
-            wait();
-        }
-    }
-
-private:
-    event_t id1, id2, id3, id4;
-    int wait_cnt = 0;
-    int set_cnt = 0;
-};
-
-
-
 /* ------------- Funcs -------------- */
 template<typename T>
 __aicore__ inline void GM2L1_ND2NZ(LocalTensor<T> dst, GlobalTensor<T> src, int h, int w, int W, int Hdst){
@@ -587,65 +253,6 @@ __aicore__ inline void GM2L1_ND2NZ(LocalTensor<T> dst, GlobalTensor<T> src, int 
     DataCopy(dst, src, param);
 }
 
-// DN2NZ: GM holds the matrix transposed (GM[n, m] -> dst NZ[m, n]); W is the GM row stride (>= h).
-// Dn2NzParams is an arch35 DataCopy shape; kernel_operator_data_copy_intf_impl.h
-// gates it on __NPU_ARCH__ and 5102 is in.
-template<typename T>
-__aicore__ inline void GM2L1_DN2NZ(LocalTensor<T> dst, GlobalTensor<T> src, int h, int w, int W, int Hdst){
-    Dn2NzParams param;
-    param.dnNum = 1;
-    param.nValue = h;
-    param.dValue = w;
-    param.srcDnMatrixStride = 0;
-    param.srcDValue = W;
-    param.dstNzC0Stride = (Hdst + 15) / 16 * 16;
-    param.dstNzNStride = 1;
-    param.dstNzMatrixStride = 0;
-    DataCopy(dst, src, param);
-}
-
-
-// NOTE: This only support float
-__aicore__ inline void GM2L1_ND2ZZ(LocalTensor<float> dst, GlobalTensor<float> src, int h, int w, int W, int Hdst){
-    if (W<4096){
-        Nd2NzParams param;
-        param.ndNum = h/16;
-        param.nValue = 16;
-        param.dValue = w;
-        param.srcNdMatrixStride = W*16;
-        param.srcDValue = W;
-        param.dstNzC0Stride = 16;
-        param.dstNzNStride = 1;
-        param.dstNzMatrixStride = Align16B(w)*16;
-        DataCopy(dst, src, param);
-    }else{
-        Nd2NzParams param;
-        param.ndNum = 1;
-        param.nValue = 16;
-        param.dValue = w;
-        param.srcNdMatrixStride = 0;
-        param.srcDValue = W;
-        param.dstNzC0Stride = 16;
-        param.dstNzNStride = 1;
-        param.dstNzMatrixStride = 0;
-        for (int i=0;i<h/16;++i){
-            DataCopy(dst[i*16*Align16B(w)], src[i*16*W], param);
-        }
-    }
-    if (h%16!=0){
-        Nd2NzParams param;
-        param.ndNum = 1;
-        param.nValue = h%16;
-        param.dValue = w;
-        param.srcNdMatrixStride = 0;
-        param.srcDValue = W;
-        param.dstNzC0Stride = 16;
-        param.dstNzNStride = 1;
-        param.dstNzMatrixStride = 0;
-        int tail_start = h/16*16;
-        DataCopy(dst[tail_start*Align16B(w)], src[tail_start*W], param);
-    }
-}
 
 template<typename T>
 __aicore__ inline void GM2L1(LocalTensor<T> dst, GlobalTensor<T> src, int nBurst, int burstLen, int srcStride, int dstStride){
@@ -672,41 +279,6 @@ __aicore__ inline void GM2L1PAD(LocalTensor<T> dst, GlobalTensor<T> src, int nBu
     DataCopyPad<T, PaddingMode::Normal>(dst, src, param, padparam);
 }
 
-
-// 16x16 b16 block transpose (vnchwconv). Row strides in elements (each row
-// base must be 32B aligned), rep strides in 32B blocks. repeat==1 forces both
-// rep strides to 0 (HW treats them as a base offset on single repeats).
-template<typename T>
-__aicore__ inline void TRANSDATA5HD(LocalTensor<T> dst, LocalTensor<T> src,
-        int repeat, int srcRowStride, int dstRowStride, int srcRepStride, int dstRepStride){
-    uint64_t dstList[NCHW_CONV_ADDR_LIST_SIZE];
-    uint64_t srcList[NCHW_CONV_ADDR_LIST_SIZE];
-    for (int i = 0; i < NCHW_CONV_ADDR_LIST_SIZE; ++i) {
-        dstList[i] = (uint64_t)dst[i * dstRowStride].GetPhyAddr();
-        srcList[i] = (uint64_t)src[i * srcRowStride].GetPhyAddr();
-    }
-    TransDataTo5HDParams p;
-    p.dstHighHalf = false;
-    p.srcHighHalf = false;
-    p.repeatTimes = (uint8_t)repeat;
-    p.dstRepStride = repeat == 1 ? 0 : (uint16_t)dstRepStride;
-    p.srcRepStride = repeat == 1 ? 0 : (uint16_t)srcRepStride;
-    TransDataTo5HD<T>(dstList, srcList, p);
-}
-
-template<typename T>
-__aicore__ inline void LOADL0(LocalTensor<T> dst, LocalTensor<T> src, int m, int n){
-    // The V2 param form is mandatory: the v1 LoadData2DParams path is dead on
-    // 5102 -- dav_m510/kernel_operator_mm_impl.h:27 LoadData2DL12L0ACal is a bare
-    // ASSERT(false).
-    int C0 = 32 / sizeof(T);
-    LoadData2DParamsV2 param;
-    param.mStep = 1;
-    param.kStep = Align16B(m)*((n+C0-1)/C0*C0)*sizeof(T)/32/16;
-    param.srcStride = 1;
-    param.dstStride = 1;
-    LoadData(dst, src, param);
-}
 
 // load3d img2col window: L1 NC1HWC0 fmap -> L0A native hardware layout.
 // Board validated. Args follow the documented Img2colView semantics in doc/conv2d.md: k/m
@@ -797,20 +369,6 @@ __aicore__ inline void L12L0A_IMG2COL(LocalTensor<T> dst, LocalTensor<T> src,
 
 
 template<typename T> 
-__aicore__ inline void L0NZ2ZN(LocalTensor<T> dst, LocalTensor<T> src, int mdst, int ndst, int msrc, int nsrc){
-    // LoadData2DParamsV2 with ifTranspose, handled by
-    // dav_m510/kernel_operator_mm_impl.h:148 LoadData2DL12L0ACal.
-    int C0 = 32 / sizeof(T);
-    LoadData2DParamsV2 param;
-    param.mStep = (mdst+15)/16;
-    param.kStep = (ndst+C0-1)/C0;
-    param.srcStride = (msrc+15)/16;
-    param.dstStride = (ndst+15)/16;
-    param.ifTranspose = true;
-    LoadData(dst, src, param);
-}
-
-template<typename T> 
 __aicore__ inline void L0NZ2NZ(LocalTensor<T> dst, LocalTensor<T> src, int mdst, int ndst, int msrc, int nsrc){
     // Before the __NPU_ARCH__ gating this compiled to an empty function on 5102
     // -- L0B was left holding whatever the previous tile put there, and the mmad
@@ -889,198 +447,6 @@ __aicore__ inline void L1_TO_BT(LocalTensor<TDst> dstC2, LocalTensor<TSrc> srcL1
 }
 
 
-template<typename T>
-__aicore__ inline void GM2UB(LocalTensor<T> dst, GlobalTensor<T> src, int nBurst, int burstLen, int srcStride, int dstStride){
-    DataCopyParams param;
-    param.blockCount = nBurst;
-    param.blockLen = burstLen;
-    param.srcStride = srcStride;
-    param.dstStride = dstStride;
-    DataCopy(dst, src, param);
-}
-
-template<typename T>
-__aicore__ inline void GM2UBPAD(LocalTensor<T> dst, GlobalTensor<T> src, int nBurst, int burstLenByte, int srcStrideByte, int dstStride){
-    DataCopyExtParams param;
-    param.blockCount = nBurst;
-    param.blockLen = burstLenByte;
-    param.srcStride = srcStrideByte;
-    param.dstStride = dstStride;
-
-    DataCopyPadExtParams<T> padparam;
-    padparam.isPad = false;
-    padparam.leftPadding = 0;
-    padparam.rightPadding = 0;
-    DataCopyPad(dst, src, param, padparam);
-}
-
-template<typename T, uint8_t dim, const NdDmaConfig& config = kDefaultNdDmaConfig>
-__aicore__ inline void GM2UB_ND_DMA(LocalTensor<T> dst, GlobalTensor<T> src, const NdDmaLoopInfo<dim>& loopInfo, T constantValue){
-    NdDmaParams<T, dim> params{loopInfo, constantValue};
-    NdDmaDci();
-    DataCopy<T, dim, config>(dst, src, params);
-}
-
-template<typename T>
-__aicore__ inline void UB2GM(GlobalTensor<T> dst, LocalTensor<T> src, int nBurst, int burstLen, int srcStride, int dstStride){
-    DataCopyParams param;
-    param.blockCount = nBurst;
-    param.blockLen = burstLen;
-    param.srcStride = srcStride;
-    param.dstStride = dstStride;
-    DataCopy(dst, src, param);
-}
-
-template<typename T>
-__aicore__ inline void UB2GMPAD(GlobalTensor<T> dst, LocalTensor<T> src, int nBurst, int burstLenByte, int srcStride, int dstStrideByte){
-    DataCopyExtParams param;
-    param.blockCount = nBurst;
-    param.blockLen = burstLenByte;
-    param.srcStride = srcStride;
-    param.dstStride = dstStrideByte;
-
-    DataCopyPad(dst, src, param);
-}
-
-template<typename T>
-__aicore__ inline void UB2UB(LocalTensor<T> dst, LocalTensor<T> src, int nBurst, int burstLen, int srcStride, int dstStride){
-    DataCopyParams param;
-    param.blockCount = nBurst;
-    param.blockLen = burstLen;
-    param.srcStride = srcStride;
-    param.dstStride = dstStride;
-    DataCopy(dst, src, param);
-}
-
-template<typename T>
-__aicore__ inline void UB2L1(LocalTensor<T> dst, LocalTensor<T> src, int nBurst, int burstLen, int srcStride, int dstStride){
-    DataCopyParams param;
-    param.blockCount = nBurst;
-    param.blockLen = burstLen;
-    param.srcStride = srcStride;
-    param.dstStride = dstStride;
-    DataCopy(dst, src, param);
-}
-
-template<typename T>
-__aicore__ inline void UB2L1_NZ(LocalTensor<T> dst, LocalTensor<T> src, int mdst, int ndst, int msrc, int nsrc, int Msrc = -1){
-    // msrc = valid rows to copy (src view span); Msrc = physical fractal-row stride of the src
-    // NZ tile (src shape). srcStride = Msrc - msrc skips the per-fractal-col padding rows (e.g.
-    // an odd stride used to dodge UB bank conflict). Msrc < 0 -> compact (Msrc == msrc, srcStride 0,
-    // identical to the old behaviour). NZ row = C0 elems = 32B = 1 datablock, so the diff is in rows.
-    const int C0 = 32 / sizeof(T);
-    if (Msrc < 0) Msrc = msrc;
-    DataCopyParams param;
-    param.blockCount = (nsrc + C0 - 1) / C0;
-    param.blockLen = msrc;
-    param.srcStride = Msrc - msrc;
-    param.dstStride = (mdst + 15) / 16 * 16 - msrc;
-    DataCopy(dst, src, param);
-}
-
-template<typename T>
-__aicore__ inline void UB2L1_ND2NZ(LocalTensor<T> dst, LocalTensor<T> src, int mdst, int ndst, int msrc, int nsrc, int Nsrc){
-    // default msrc <= mdst, nsrc <= Nsrc.  nsrc is the span of columns
-    // being moved; Nsrc is the row stride of the underlying src tile.
-    const int C0 = 32 / sizeof(T);
-    DataCopyParams param;
-    param.blockCount = msrc;
-    param.blockLen = 1;
-    param.srcStride = (Nsrc + C0 - 1) / C0 - 1;
-    param.dstStride = 0;
-    for (int i=0; i<(nsrc + C0 - 1) / C0; ++i){
-        DataCopy(dst[i*C0*((mdst + 15) / 16 * 16)], src[i*C0], param);
-    }
-}
-
-template<typename T>
-__aicore__ inline void UB2UB_ND2NZ(LocalTensor<T> dst, LocalTensor<T> src, int mdst, int ndst, int msrc, int nsrc){
-    const int C0 = 32 / sizeof(T);
-    DataCopyParams param;
-    param.blockCount = (nsrc + C0 - 1) / C0;
-    param.blockLen = 1;
-    param.srcStride = 0;
-    param.dstStride = (mdst + 15) / 16 * 16 - 1;
-    for (int i=0; i<msrc; ++i){
-        DataCopy(dst[i*C0], src[i*nsrc], param);
-    }
-}
-
-template<typename T>
-__aicore__ inline void UB2UB_ND2NZ_COMPACT(LocalTensor<T> dst, LocalTensor<T> src, int m, int n){
-    const int C0 = 32 / sizeof(T);
-    DataCopyParams param;
-    param.blockCount = (n + C0 - 1) / C0;
-    param.blockLen = 1;
-    param.srcStride = 0;
-    param.dstStride = m - 1;
-    for (int i=0; i<m; ++i){
-        DataCopy(dst[i*C0], src[i*n], param);
-    }
-}
-
-
-template <typename T, typename T2>
-__aicore__ inline void L0C2L1(LocalTensor<T> dst, LocalTensor<T2> src, int m, int n, int dst_M, int nz_M, bool reluEn){
-    // L0C -> L1 through the PUBLIC Fixpipe, not a hand-written
-    // copy_matrix_cc_to_cbuf. The raw-intrinsic route is what made this wrapper
-    // compile to an empty function on 5102 in the first place: 5102's operand
-    // list is its own -- dav_m510/kernel_operator_fixpipe_impl.h:284 passes
-    // preClipReluMode where dav_3510:217 passes a literal 0, and 5102 adds the
-    // FIX_SHIFT operand -- so a call transcribed from any other part misses.
-    //
-    // It is the same instruction, not a different one. With CO2Layout::NZ,
-    // FixpipeL0C2L1Impl (dav_m510:705) skips SetLoop3Para, takes the
-    // preReluMode == NO_RELU path, and FixpipeL0cToL1 (dav_m510:255) emits
-    //   copy_matrix_cc_to_cbuf(dst, src, 0, nSize, mSize, dstStride, srcStride, 0,
-    //                          preClipReluMode, unitFlag, quantPre, reluEn,
-    //                          false, nz2ndEn=false, NoConv, 0, ..., nz2dnEn=false)
-    // with nIterIndex = 0 (so srcOffset = dstOffset = 0), unitFlag = 0 and
-    // preClipReluMode = NOCLIP_RELU (0).
-    //
-    // dstStride keeps the copy_matrix convention: alignedM * C0 ELEMENTS of the
-    // DESTINATION dtype -- *16 for a b16 destination (C0 = 16), *32 for a b8 one.
-    // Spelled as 32/sizeof(T) rather than the literal 16 it used to be: for a b16
-    // destination the two agree bit for bit, and the general form stops the
-    // constant from being silently wrong for a b8 destination. That the unit is
-    // elements and not C0 blocks was MEASURED in the 5102 CPU simulation -- see
-    // the note on L0C2L1_VREQ8 below.
-    //
-    // The fp32 L0C -> fp32 L1 case is deliberately NOT reachable here. It needs
-    // channelSplit = true (the 13th copy_matrix operand) to split the 16-wide C0
-    // into the two 8-wide halves an fp32 NZ tile needs, and the public Fixpipe
-    // cannot express that: FixpipeL0cToL1 hardcodes that operand to false and
-    // dav_m510/kernel_operator_fixpipe_impl.h:255 asserts isChannelSplit == false
-    // for L0C -> L1. Silently dropping it would write the wrong layout, so asking
-    // for it is a compile error instead. NOTE that fused_conv2d itself does not
-    // instantiate this wrapper at all: its L0C -> L1 hop is the requantising
-    // L0C2L1_VREQ8 below (int32 L0C -> int8 L1); L0C2L1 is the scalar twin, kept
-    // so the two stay comparable.
-    QuantMode_t q;
-    if constexpr(std::is_same<T, half>::value && std::is_same<T2, float>::value){
-        q = F322F16;
-    }else if constexpr(std::is_same<T, bfloat16_t>::value && std::is_same<T2, float>::value){
-        q = F322BF16;
-    }else{
-        q = NoQuant;
-    }
-    static_assert(!(std::is_same<T, float>::value && std::is_same<T2, float>::value),
-        "L0C2L1: fp32 L0C -> fp32 L1 needs the channelSplit fixpipe operand, which the public "
-        "AscendC Fixpipe hardcodes to false and dav_m510 asserts must be false for L0C -> L1; "
-        "not reachable on __NPU_ARCH__ == 5102 through this wrapper");
-    FixpipeParamsC310<CO2Layout::NZ> p;
-    p.nSize = (uint16_t)n;
-    p.mSize = (uint16_t)m;
-    p.srcStride = (uint16_t)((nz_M+15)/16*16);
-    p.dstStride = (uint32_t)((dst_M+15)/16*16*(32/(int)sizeof(T)));
-    p.quantPre = q;
-    p.deqScalar = 0;
-    p.reluEn = reluEn;
-    p.isChannelSplit = false;
-    Fixpipe<T, T2, CFG_NZ>(dst, src, p);
-}
-
-
 // L0C -> L1 with a PER-CHANNEL requant (VREQ8), NZ destination: an int32
 // accumulator comes down to int8 in one fixpipe, straight into L1 where the next
 // convolution's img2col reads it. This is fused_conv2d's fusion point.
@@ -1094,10 +460,10 @@ __aicore__ inline void L0C2L1(LocalTensor<T> dst, LocalTensor<T2> src, int m, in
 //     [45:37] signed 9-bit two's-complement offset, added to the ROUNDED integer
 //     [46]    1 = saturate signed to [-128,127]; 0 = unsigned to [0,255]. It is
 //             NOT inferred from T -- an int8 destination REQUIRES bit 46 set.
-// Rounding is round-half-to-even. PackDeqScalar (below) builds [31:13]+[45:37];
-// bit 46 is the caller's, exactly as in ResolveFixpipeQuant's scalar REQ8 case.
-// NOTE the 0x3F80000000000000 spelling used elsewhere in ops-nn (fp32 in the HIGH
-// half) is WRONG for this path -- measured, it yields 0.
+// Rounding is round-half-to-even. The table is built by the CALLER (it is an
+// operator input); this wrapper only stages it. NOTE the 0x3F80000000000000
+// spelling used elsewhere in ops-nn (fp32 in the HIGH half) is WRONG for this
+// path -- measured, it yields 0.
 //
 // STRIDES.
 //   srcStride = align16(nz_M): the L0C loop-1 stride, in rows, as everywhere else.
@@ -1144,92 +510,11 @@ __aicore__ inline void L0C2L1_VREQ8(LocalTensor<T> dst, LocalTensor<T2> src, Loc
 }
 
 
-// Pack an a2/V220 fixpipe scalar-quant deqScalar (validated on Ascend910B3):
-//   [31:13] scale  -- float19 (top 19 bits of the fp32 scale; low 13 bits unused)
-//   [45:37] offset -- signed int9, added after the int9 round
-//   [46]    sign   -- set by the caller from the dst dtype, NOT here
-__aicore__ inline uint64_t PackDeqScalar(float scale, int offset){
-    union { float f; uint32_t u; } cvt; cvt.f = scale;
-    uint64_t deq = (uint64_t)(cvt.u & 0xFFFFE000u);            // scale  -> [31:13]
-    deq |= ((uint64_t)((uint32_t)offset & 0x1FFu)) << 37;      // offset -> [45:37]
-    return deq;
-}
-
-// L0C -> GM with an optional scalar dequant/requant. The fixpipe quant MODE is
-// inferred from the (src, dst) dtype pair, and for 8-bit output the signed/unsigned
-// saturation is taken from the dst dtype (int8_t -> signed, uint8_t -> unsigned).
-// scale/offset feed the deqScalar; they are ignored by the pure-cast modes.
-// scaledQuant=true (set by codegen when l0c.requant() supplies a non-default scale/offset)
-// switches the fp32->float/half/bf16 casts to their a5-only scaled QF322*_PRE variants.
-// Resolve the fixpipe scalar quant MODE + packed deqScalar from the (dst T, L0C-src T2) dtype
-// pair. Shared by the L0C->GM and L0C->UB stores so the two stay in lock-step. scaledQuant
-// routes the fp32->float/half/bf16 casts to the a5-only scaled QF322*_PRE variants; hif8Hybrid
-// picks QF322HIF8_PRE_HYBRID. scale/offset feed the deqScalar (ignored by the pure-cast modes).
-template <typename T, typename T2>
-__aicore__ inline void ResolveFixpipeQuant(QuantMode_t& q, uint64_t& deqScalar, float scale, int offset, bool scaledQuant, bool hif8Hybrid){
-    deqScalar = 0;
-    if constexpr(std::is_same<T, float>::value && std::is_same<T2, float>::value){
-        if (scaledQuant){ q = QF322F32_PRE; deqScalar = PackDeqScalar(scale, 0); }  // a5: scaled fp32 L0C -> fp32
-        else q = NoQuant;
-    }else if constexpr(std::is_same<T, half>::value && std::is_same<T2, float>::value){
-        if (scaledQuant){ q = QF322F16_PRE; deqScalar = PackDeqScalar(scale, 0); }   // a5: scaled fp32 L0C -> fp16
-        else q = F322F16;
-    }else if constexpr(std::is_same<T, bfloat16_t>::value && std::is_same<T2, float>::value){
-        if (scaledQuant){ q = QF322BF16_PRE; deqScalar = PackDeqScalar(scale, 0); }  // a5: scaled fp32 L0C -> bf16
-        else q = F322BF16;
-    }else if constexpr(std::is_same<T, bfloat16_t>::value && std::is_integral<T2>::value){
-        q = QS322BF16_PRE; deqScalar = PackDeqScalar(scale, 0);           // a5: int32 L0C -> bf16 dequant
-    }else if constexpr(std::is_same<T, half>::value && std::is_integral<T2>::value){
-        q = DEQF16; deqScalar = PackDeqScalar(scale, 0);                  // int32 L0C -> fp16 dequant
-    }else if constexpr(sizeof(T) == 1 && std::is_integral<T>::value && std::is_same<T2, float>::value){
-        q = QF322B8_PRE; deqScalar = PackDeqScalar(scale, offset);        // fp32 L0C -> 8-bit
-        if constexpr(std::is_signed<T>::value) deqScalar |= (1ULL << 46); // s8 dst -> signed saturation
-    }else if constexpr(sizeof(T) == 1 && std::is_integral<T>::value && std::is_integral<T2>::value){
-        q = REQ8; deqScalar = PackDeqScalar(scale, offset);              // int32 L0C -> 8-bit requant
-        if constexpr(std::is_signed<T>::value) deqScalar |= (1ULL << 46); // s8 dst -> signed saturation
-    }else if constexpr(std::is_same<T, float8_e4m3_t>::value && std::is_same<T2, float>::value){
-        q = QF322FP8_PRE; deqScalar = PackDeqScalar(scale, 0);            // a5: fp32 L0C -> fp8 e4m3
-    }else if constexpr(std::is_same<T, hifloat8_t>::value && std::is_same<T2, float>::value){
-        q = hif8Hybrid ? QF322HIF8_PRE_HYBRID : QF322HIF8_PRE;            // a5: fp32 L0C -> hif8
-        deqScalar = PackDeqScalar(scale, 0);                             // (hybrid vs half-to-away rounding)
-    }else{
-        q = NoQuant;
-    }
-}
-
-template <typename T, typename T2>
-__aicore__ inline void L0C2GM_NZ2ND(GlobalTensor<T> dst, LocalTensor<T2> src, int m, int n, int N, int nz_M, bool reluEn, float scale = 1.0f, int offset = 0, bool scaledQuant = false, bool hif8Hybrid = false){
-    QuantMode_t q;
-    uint64_t deqScalar;
-    ResolveFixpipeQuant<T, T2>(q, deqScalar, scale, offset, scaledQuant, hif8Hybrid);
-    // The deqScalar bit-layout is the shared one packed by PackDeqScalar (+ the
-    // dst-sign bit); it is the a2/V220 layout and holds here -- measured in the
-    // 5102 CPU simulation, see the note on L0C2GM_NZ2ND_VREQ8 below.
-    //
-    // FixpipeParamsC310 / FixpipeParamsArch3510 are CANN's type names; both are declared
-    // without any arch guard (kernel_struct_fixpipe.h:190/225 -- 5102 only adds a
-    // defaulted fixShiftVal), and the L0C->GM Fixpipe overload taking them is gated
-    // '(__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)'
-    // (kernel_operator_fixpipe_intf_impl.h:250). Before this change the whole store
-    // compiled away on 5102 and the operator produced no output at all.
-    FixpipeParamsC310 fixpipeParams;
-    fixpipeParams.nSize = n;
-    fixpipeParams.mSize = m;
-    fixpipeParams.srcStride = (nz_M+15)/16*16;
-    fixpipeParams.dstStride = N;
-    fixpipeParams.quantPre = q;
-    fixpipeParams.deqScalar = deqScalar;
-    fixpipeParams.reluEn = reluEn;
-    Fixpipe(dst, src, fixpipeParams);
-}
-
-
 // L0C -> GM with a PER-CHANNEL requant (VREQ8), NZ2ND: the int32 accumulator
 // becomes an int8 [m, n] row-major tile in GM. Same scale table and the same
 // entry encoding as L0C2L1_VREQ8 above -- read that comment, it is the contract.
 //
-// This is the VECTOR-quant twin of L0C2GM_NZ2ND. It is a separate wrapper rather
-// than a flag on that one because the two take different Fixpipe overloads: the
+// VECTOR quant, not scalar: the two take different Fixpipe overloads -- the
 // scalar form carries a uint64 deqScalar in the params, the vector form takes the
 // L1 table as a third tensor argument. Mixing them is a silent failure -- the
 // cbufWorkspace overload with a NON-vector quantPre writes NOTHING at all
@@ -1261,92 +546,6 @@ __aicore__ inline void L0C2GM_NZ2ND_VREQ8(GlobalTensor<T> dst, LocalTensor<T2> s
     p.params.srcNdStride = 0;
     p.params.dstNdStride = (uint32_t)N;
     Fixpipe<T, T2, CFG_ROW_MAJOR>(dst, src, scaleL1, p);
-}
-
-
-// L0C [m, n] tile -> GM kept NZ ([C1=n/16] strips of [mPad, 16]); dst points at the
-// tile's row m0 inside strip 0, strips are mPad rows apart. One native NZ fixpipe:
-// needs the explicit CFG_NZ template config (the default config is NZ2ND and reads
-// dstStride as an ND row width); dstStride = strip-to-strip in 32B blocks (mPad*2 for
-// fp32), the copy_matrix dst_M*2 convention. quantPre dispatch shared with NZ2ND
-// (ResolveFixpipeQuant). 910B3-validated over a unit scan.
-template <typename T, typename T2>
-__aicore__ inline void L0C2GM_NZ2NZ(GlobalTensor<T> dst, LocalTensor<T2> src, int m, int n, int mPad, int nz_M, bool reluEn = false, float scale = 1.0f, int offset = 0, bool scaledQuant = false, bool hif8Hybrid = false){
-    QuantMode_t q;
-    uint64_t deqScalar;
-    ResolveFixpipeQuant<T, T2>(q, deqScalar, scale, offset, scaledQuant, hif8Hybrid);
-    // CFG_NZ = {CO2Layout::NZ}, so the params must be templated to the same NZ
-    // format (the default FixpipeParamsC310 is ROW_MAJOR and won't match Fixpipe<CFG_NZ>).
-    FixpipeParamsC310<CO2Layout::NZ> p;
-    p.nSize = n;
-    p.mSize = m;
-    p.srcStride = (nz_M+15)/16*16;
-    // a5/C310 Fixpipe dstStride is in ELEMENTS (mirrors L0C2GM_NZ2ND's dstStride=N),
-    // not a2/V220's 32B-block unit. The NZ strip-to-strip stride is mPad*C0 elements.
-    p.dstStride = mPad * 16;
-    p.quantPre = q;
-    p.deqScalar = deqScalar;
-    p.reluEn = reluEn;
-    Fixpipe<T, T2, CFG_NZ>(dst, src, p);
-}
-
-
-// L0C [m, n] tile -> GM transposed to DN: the NZ2DN fixpipe (CO2Layout::COLUMN_MAJOR)
-// writes the transpose, out[j, i] = L0C[i, j], so the dst is an [n, m] ND plane.
-// dstStride = M_dst, the row width of that [n, m] dst (>= m), in ELEMENTS -- mirrors
-// L0C2GM_NZ2ND's dstStride=N (the C310 element convention), not the a2/V220 32B-block
-// unit. nSize/mSize still describe the L0C source tile (n cols, m rows); only the
-// write pattern is transposed. quantPre dispatch shared with NZ2ND (ResolveFixpipeQuant).
-// arch35 only (3510 / 5102) -- validated on Ascend950 cannsim; the NZ2DN fixpipe and
-// Nz2DnParams are gated '(__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)' throughout
-// AscendC, and dav_m510/kernel_operator_fixpipe_impl.h:229 SetLoop3Para handles
-// CO2Layout::COLUMN_MAJOR the same way dav_3510 does.
-template <typename T, typename T2>
-__aicore__ inline void L0C2GM_NZ2DN(GlobalTensor<T> dst, LocalTensor<T2> src, int m, int n, int M_dst, int nz_M, bool reluEn = false, float scale = 1.0f, int offset = 0, bool scaledQuant = false, bool hif8Hybrid = false, uint8_t unitFlag = 0){
-    QuantMode_t q;
-    uint64_t deqScalar;
-    ResolveFixpipeQuant<T, T2>(q, deqScalar, scale, offset, scaledQuant, hif8Hybrid);
-    // CFG_COLUMN_MAJOR = {CO2Layout::COLUMN_MAJOR}; the params must be templated to the
-    // same DN format (the default FixpipeParamsC310 is ROW_MAJOR).
-    FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> p;
-    p.nSize = n;
-    p.mSize = m;
-    p.srcStride = (nz_M+15)/16*16;
-    p.dstStride = M_dst;
-    // Nz2DnParams{dnNum, srcNzMatrixStride, dstDnMatrixStride, srcNzC0Stride}. The
-    // default ctor leaves srcNzC0Stride=0 (innermost/loop0 source stride), which pins
-    // the source m-walk to row 0 -- every output column then gets src[0, n] (verified on
-    // Ascend950 cannsim). The matmul adv_api (FixpipeParamsUtil, arch 3510) sets {1,0,0,1};
-    // mirror it so the transpose actually advances the source.
-    p.params = {1, 0, 0, 1};
-    p.quantPre = q;
-    p.deqScalar = deqScalar;
-    p.reluEn = reluEn;
-    p.unitFlag = unitFlag;
-    Fixpipe<T, T2, CFG_COLUMN_MAJOR>(dst, src, p);
-}
-
-
-// L0C -> UB with an optional scalar dequant/requant (a5/C310 only). Mirrors L0C2GM_NZ2ND's
-// quant dispatch (shared ResolveFixpipeQuant). dualMode = 0(SINGLE)/1(SPLITM)/2(SPLITN); the
-// requant/relu features are only valid in SINGLE (the stub gates this), so scale/offset/
-// scaledQuant/hif8Hybrid keep their plain-cast defaults for the dual-lane stores.
-template <typename T, typename T2>
-__aicore__ inline void L0C2UB_NZ2ND(LocalTensor<T> dst, LocalTensor<T2> src, int m, int n, int N, int nz_M, int dualMode, bool subBlkId, bool reluEn = false, float scale = 1.0f, int offset = 0, bool scaledQuant = false, bool hif8Hybrid = false){
-    QuantMode_t q;
-    uint64_t deqScalar;
-    ResolveFixpipeQuant<T, T2>(q, deqScalar, scale, offset, scaledQuant, hif8Hybrid);
-    FixpipeParamsC310<CO2Layout::ROW_MAJOR> fixpipeParams;
-    fixpipeParams.nSize = n;
-    fixpipeParams.mSize = m;
-    fixpipeParams.srcStride = (nz_M+15)/16*16;
-    fixpipeParams.dstStride = N;
-    fixpipeParams.quantPre = q;
-    fixpipeParams.deqScalar = deqScalar;
-    fixpipeParams.dualDstCtl = dualMode;
-    fixpipeParams.subBlockId = subBlkId;
-    fixpipeParams.reluEn = reluEn;
-    Fixpipe<T, T2, CFG_ROW_MAJOR_UB>(dst, src, fixpipeParams);
 }
 
 
@@ -1499,64 +698,3 @@ __aicore__ inline void MMAD_BIAS(LocalTensor<T1> dst, LocalTensor<T2> src0, Loca
     Mmad(dst, src0, src1, bias, param);
 }
 
-
-template <typename T>
-__aicore__ inline void MERGESORT4(LocalTensor<T> dst, LocalTensor<T> src){
-    MrgSort4Info params;
-    params.elementLengths[0] = 32;
-    params.elementLengths[1] = 32;
-    params.elementLengths[2] = 32;
-    params.elementLengths[3] = 32;
-    params.ifExhaustedSuspension = false;
-    params.validBit = 0b1111;
-    params.repeatTimes = 1;
-
-    MrgSortSrcList<T> srcList;
-    srcList.src1 = src[0];
-    srcList.src2 = src[32 * 1 * 2 * 4 / sizeof(T)];
-    srcList.src3 = src[32 * 2 * 2 * 4 / sizeof(T)];
-    srcList.src4 = src[32 * 3 * 2 * 4 / sizeof(T)];
-
-    MrgSort<T>(dst, srcList, params);
-} 
-
-
-template <typename T>
-__aicore__ inline void MERGESORT4(LocalTensor<T> dst, LocalTensor<T> src, const uint16_t length_per_seq, const uint8_t repeat){
-    MrgSort4Info params;
-    params.elementLengths[0] = length_per_seq;
-    params.elementLengths[1] = length_per_seq;
-    params.elementLengths[2] = length_per_seq;
-    params.elementLengths[3] = length_per_seq;
-    params.ifExhaustedSuspension = false;
-    params.validBit = 0b1111;
-    params.repeatTimes = repeat;
-
-    MrgSortSrcList<T> srcList;
-    srcList.src1 = src[0];
-    srcList.src2 = src[length_per_seq * 1 * 2 * 4 / sizeof(T)];
-    srcList.src3 = src[length_per_seq * 2 * 2 * 4 / sizeof(T)];
-    srcList.src4 = src[length_per_seq * 3 * 2 * 4 / sizeof(T)];
-
-    MrgSort<T>(dst, srcList, params);
-} 
-
-template <typename T>
-__aicore__ inline void MERGESORT2SEQ(LocalTensor<T> dst, LocalTensor<T> src1, LocalTensor<T> src2, const uint16_t size1, const uint16_t size2){
-    MrgSort4Info params;
-    params.elementLengths[0] = size1;
-    params.elementLengths[1] = size2;
-    params.elementLengths[2] = 0;
-    params.elementLengths[3] = 0;
-    params.ifExhaustedSuspension = false;
-    params.validBit = 3;
-    params.repeatTimes = 1;
-
-    MrgSortSrcList<T> srcList;
-    srcList.src1 = src1;
-    srcList.src2 = src2;
-    srcList.src3 = src2;
-    srcList.src4 = src2;
-
-    MrgSort<T>(dst, srcList, params);
-}

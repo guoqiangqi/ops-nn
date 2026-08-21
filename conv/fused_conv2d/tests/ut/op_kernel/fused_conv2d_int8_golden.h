@@ -93,8 +93,8 @@
  * ===========================================================================
  * A SECOND FIXPIPE DETAIL WORTH KNOWING: float19
  * ===========================================================================
- * fused_conv2d_tensorutils.h::PackDeqScalar keeps only the top 19 bits of the
- * fp32 scale ([31:13]) -- 1 sign + 8 exponent + 10 mantissa bits. A scale the
+ * A deq-table entry keeps only the top 19 bits of the fp32 scale in [31:13]
+ * -- 1 sign + 8 exponent + 10 mantissa bits. A scale the
  * host computes in fp32 is therefore TRUNCATED before the hardware sees it.
  * ChooseScale below emits only float19-exact values, so the golden and the
  * device use bit-identical scales and this cannot become a mystery residual.
@@ -236,7 +236,7 @@ inline float ChooseScale(float raw)
     }
     uint32_t u;
     std::memcpy(&u, &raw, sizeof(u));
-    u &= 0xFFFFE000u; // keep sign + exponent + top 10 mantissa bits  == PackDeqScalar's float19
+    u &= 0xFFFFE000u; // keep sign + exponent + top 10 mantissa bits  == the table's float19
     u |= 0x00002000u; // force the lowest retained mantissa bit -> odd significand
     float out;
     std::memcpy(&out, &u, sizeof(out));
