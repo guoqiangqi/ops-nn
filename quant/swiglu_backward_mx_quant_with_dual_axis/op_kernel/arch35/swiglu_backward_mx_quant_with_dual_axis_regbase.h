@@ -789,7 +789,7 @@ __aicore__ inline void SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mo
         MicroAPI::RegTensor<uint32_t> invMax, manMaskReg, expMaskReg, zero32Reg, scaleBiasReg;
         MicroAPI::RegTensor<uint32_t> nan32Reg, fp8Nan32Reg;
 
-        MicroAPI::MaskReg cmpResult, zeroMask, p0, p1, p2;
+        MicroAPI::MaskReg cmpResult, zeroMask, p0, p1;
         MicroAPI::RegTensor<uint32_t> exp32Reg, man32Reg, expOne32Reg, extractExp;
         MicroAPI::RegTensor<uint32_t> halfScale;
         MicroAPI::RegTensor<uint16_t> scale16;
@@ -820,13 +820,10 @@ __aicore__ inline void SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mo
             MicroAPI::ShiftRights(exp32Reg, max32Reg, SHR_NUM_FOR_FP32, maskAll32);
             MicroAPI::And(man32Reg, max32Reg, manMaskReg, maskAll32);
             MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, exp32Reg, static_cast<uint32_t>(0), maskAll32);
-            MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p1, exp32Reg, EXP_254, maskAll32);
-            MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p2, man32Reg, static_cast<uint32_t>(0), maskAll32);
-            MicroAPI::MaskAnd(p0, p0, p1, maskAll32);
-            MicroAPI::MaskAnd(p0, p0, p2, maskAll32);
+            MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p0, exp32Reg, EXP_254, p0);
+            MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, man32Reg, static_cast<uint32_t>(0), p0);
             MicroAPI::CompareScalar<uint32_t, CMPMODE::EQ>(p1, exp32Reg, static_cast<uint32_t>(0), maskAll32);
-            MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p2, man32Reg, HALF_FOR_MAN, maskAll32);
-            MicroAPI::MaskAnd(p1, p1, p2, maskAll32);
+            MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p1, man32Reg, HALF_FOR_MAN, p1);
             MicroAPI::MaskOr(p0, p0, p1, maskAll32);
             MicroAPI::Adds(expOne32Reg, exp32Reg, 1, maskAll32);
             MicroAPI::Select(extractExp, expOne32Reg, exp32Reg, p0);
@@ -879,7 +876,7 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
         MicroAPI::RegTensor<int8_t> indexShiftS8, extractIdx;
         MicroAPI::RegTensor<uint16_t> absMask;
 
-        MicroAPI::MaskReg cmpResult, zeroMask, p0, p1, p2;
+        MicroAPI::MaskReg cmpResult, zeroMask, p0, p1;
         MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<xDtype, MicroAPI::MaskPattern::ALL>();
         MicroAPI::MaskReg maskAll32 = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
         MicroAPI::MaskReg maskReduceB8 = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::VL8>();
@@ -940,17 +937,13 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
 
             MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, (MicroAPI::RegTensor<uint32_t>&)regB,
                                                            static_cast<uint32_t>(0), maskAll32);
-            MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p1, (MicroAPI::RegTensor<uint32_t>&)regB, EXP_254,
-                                                           maskAll32);
-            MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p2, (MicroAPI::RegTensor<uint32_t>&)regU16_1,
-                                                           static_cast<uint32_t>(0), maskAll32);
-            MicroAPI::MaskAnd(p0, p0, p1, maskAll32);
-            MicroAPI::MaskAnd(p0, p0, p2, maskAll32);
+            MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p0, (MicroAPI::RegTensor<uint32_t>&)regB, EXP_254, p0);
+            MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, (MicroAPI::RegTensor<uint32_t>&)regU16_1,
+                                                           static_cast<uint32_t>(0), p0);
             MicroAPI::CompareScalar<uint32_t, CMPMODE::EQ>(p1, (MicroAPI::RegTensor<uint32_t>&)regB,
                                                            static_cast<uint32_t>(0), maskAll32);
-            MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p2, (MicroAPI::RegTensor<uint32_t>&)regU16_1, HALF_FOR_MAN,
-                                                           maskAll32);
-            MicroAPI::MaskAnd(p1, p1, p2, maskAll32);
+            MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p1, (MicroAPI::RegTensor<uint32_t>&)regU16_1, HALF_FOR_MAN,
+                                                           p1);
             MicroAPI::MaskOr(p0, p0, p1, maskAll32);
 
             MicroAPI::Adds(expAddOne32, (MicroAPI::RegTensor<uint32_t>&)regB, 1, maskAll32);
