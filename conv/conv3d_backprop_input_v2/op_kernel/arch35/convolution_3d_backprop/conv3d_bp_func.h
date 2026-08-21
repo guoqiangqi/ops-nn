@@ -380,14 +380,35 @@ __aicore__ inline void CalcMatrixByteSize(Intf* self, uint32_t& aMatrixByteSize,
 }
 
 template <class Intf>
-__aicore__ inline void InitBiasTque(Intf* self, uint32_t& curOffset)
+__aicore__ inline uint32_t CalcBiasL1Size(Intf* self)
 {
     uint32_t biasSize = self->ctx.tiling_->isBiasFullLoad ?
                             (DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::BiasT), 64) << 6) :
                             (DivCeil(self->ctx.tiling_->baseN * sizeof(typename Intf::BiasT), 64) << 6);
-    uint32_t biasSizeAligned = AlignUp(biasSize, 32);
+    return AlignUp(biasSize, 32);
+}
+
+template <class Intf>
+__aicore__ inline uint32_t CalcScaleL1Size(Intf* self)
+{
+    if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
+        self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+        uint32_t scaleSize = DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::ScaleT), ONE_BLK_SIZE) *
+                             ONE_BLK_SIZE;
+        return AlignUp(scaleSize, 32);
+    }
+    return 0;
+}
+
+template <class Intf>
+__aicore__ inline void InitBiasTque(Intf* self, uint32_t& curOffset)
+{
+    uint32_t biasSizeAligned = CalcBiasL1Size<Intf>(self);
     self->ctx.biasL1Buf_ = self->ctx.l1TBuf_
                                .template Get<typename Intf::BiasT>()[DivDtypeByte<typename Intf::BiasT>(curOffset)];
+    uint32_t biasSize = self->ctx.tiling_->isBiasFullLoad ?
+                            (DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::BiasT), 64) << 6) :
+                            (DivCeil(self->ctx.tiling_->baseN * sizeof(typename Intf::BiasT), 64) << 6);
     self->ctx.pipe_.InitBuffer(self->ctx.biasBTTBuf_, biasSize);
     curOffset += biasSizeAligned;
 }
@@ -397,9 +418,7 @@ __aicore__ inline void InitScaleTque(Intf* self, uint32_t& curOffset)
 {
     if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
         self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-        uint32_t scaleSize = DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::ScaleT), ONE_BLK_SIZE) *
-                             ONE_BLK_SIZE;
-        uint32_t scaleSizeAligned = AlignUp(scaleSize, 32);
+        uint32_t scaleSizeAligned = CalcScaleL1Size<Intf>(self);
         self->ctx
             .scaleL1Buf_ = self->ctx.l1TBuf_
                                .template Get<typename Intf::ScaleT>()[DivDtypeByte<typename Intf::ScaleT>(curOffset)];
@@ -420,37 +439,34 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
     uint32_t aAligned = AlignUp(aMatrixByteSize, 32);
     uint32_t bAligned = AlignUp(bMatrixByteSize, 32);
     constexpr uint32_t halfL1Size = TOTAL_L1_SIZE / 2;
-    // uint32_t totalL1Need = aAligned * self->ctx.tiling_->al1Pbuffer + bAligned * self->ctx.tiling_->bl1Pbuffer;
-    self->ctx.pipe_.InitBuffer(self->ctx.l1TBuf_, TOTAL_L1_SIZE);
+
+    uint32_t biasSize = hasBias ? CalcBiasL1Size<Intf>(self) : 0;
+    uint32_t scaleSize = CalcScaleL1Size<Intf>(self);
+    uint32_t pingSize = aAligned + bAligned + biasSize + scaleSize;
+    uint32_t pongSize = (a1DoubleBuf ? aAligned : 0) + (b1DoubleBuf ? bAligned : 0);
+    uint32_t pongBase = (pingSize <= halfL1Size) ? halfL1Size : pingSize;
+    uint32_t totalL1Need = pongBase + pongSize;
+    self->ctx.pipe_.InitBuffer(self->ctx.l1TBuf_, totalL1Need);
 
     uint32_t curOffset = 0;
-    if (b1DoubleBuf && !a1DoubleBuf) {
-        self->ctx.b1Ping_ = self->ctx.l1TBuf_.template Get<typename Intf::SrcBT>()[0];
-        curOffset += bAligned;
-        self->ctx.a1Ping_ = self->ctx.l1TBuf_
-                                .template Get<typename Intf::SrcAT>()[DivDtypeByte<typename Intf::SrcAT>(curOffset)];
-        curOffset += aAligned;
-    } else {
-        self->ctx.a1Ping_ = self->ctx.l1TBuf_.template Get<typename Intf::SrcAT>()[0];
-        curOffset += aAligned;
-        self->ctx.b1Ping_ = self->ctx.l1TBuf_
-                                .template Get<typename Intf::SrcBT>()[DivDtypeByte<typename Intf::SrcBT>(curOffset)];
-        curOffset += bAligned;
-    }
+    self->ctx.a1Ping_ = self->ctx.l1TBuf_.template Get<typename Intf::SrcAT>()[0];
+    curOffset += aAligned;
+    self->ctx.b1Ping_ = self->ctx.l1TBuf_
+                            .template Get<typename Intf::SrcBT>()[DivDtypeByte<typename Intf::SrcBT>(curOffset)];
+    curOffset += bAligned;
     if (unlikely(hasBias)) {
         InitBiasTque(self, curOffset);
     }
     InitScaleTque(self, curOffset);
-    curOffset = curOffset > halfL1Size ? curOffset : halfL1Size;
+
     if (b1DoubleBuf) {
         self->ctx.b1Pong_ = self->ctx.l1TBuf_
-                                .template Get<typename Intf::SrcBT>()[DivDtypeByte<typename Intf::SrcBT>(curOffset)];
-        curOffset += bAligned;
+                                .template Get<typename Intf::SrcBT>()[DivDtypeByte<typename Intf::SrcBT>(pongBase)];
     }
     if (a1DoubleBuf) {
+        uint32_t aPongOffset = pongBase + (b1DoubleBuf ? bAligned : 0);
         self->ctx.a1Pong_ = self->ctx.l1TBuf_
-                                .template Get<typename Intf::SrcAT>()[DivDtypeByte<typename Intf::SrcAT>(curOffset)];
-        // curOffset += aAligned;
+                                .template Get<typename Intf::SrcAT>()[DivDtypeByte<typename Intf::SrcAT>(aPongOffset)];
     }
 
     if ASCEND_IS_AIC_SCALAR {
