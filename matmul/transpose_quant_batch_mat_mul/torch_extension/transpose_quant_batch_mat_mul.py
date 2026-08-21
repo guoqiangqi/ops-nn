@@ -26,6 +26,10 @@ _MX_ACL_DTYPES = tuple(
     d for d in (_FP4_E2M1_ACL, _FP8_E4M3FN_ACL) if isinstance(d, int)
 )
 
+
+def _is_fp4_acl(acl_dtype):
+    return _FP4_E2M1_ACL is not None and acl_dtype == _FP4_E2M1_ACL
+
 # dtype attr (int) -> torch output dtype, matching op_api aclnn output rules.
 _DTYPE_TO_TORCH = {1: torch.float16, 27: torch.bfloat16}
 
@@ -103,8 +107,8 @@ class TransposeQuantBatchMatMulOpBuilder(OpBuilder):
                 batch_split_factor if batch_split_factor is not None else 1
             )
 
-            x1_is_fp4 = x1_dtype == _FP4_E2M1_ACL
-            x2_is_fp4 = x2_dtype == _FP4_E2M1_ACL
+            x1_is_fp4 = _is_fp4_acl(x1_dtype)
+            x2_is_fp4 = _is_fp4_acl(x2_dtype)
             x1_last_dim = x1.dim() - 1
             x2_last_dim = x2.dim() - 1
 
