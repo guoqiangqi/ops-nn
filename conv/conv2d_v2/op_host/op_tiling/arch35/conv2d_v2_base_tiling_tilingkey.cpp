@@ -216,7 +216,6 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
         descInfo_.fMapDtype == descInfo_.weightDtype) {
         return CONV_SMALL_KERNEL;
     }
-
     return CONV_NOT_SMALL_KERNEL;
 }
 
