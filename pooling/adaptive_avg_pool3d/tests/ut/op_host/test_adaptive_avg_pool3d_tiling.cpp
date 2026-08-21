@@ -20,6 +20,8 @@
 #include "ut_op_util.h"
 #include "ut_op_common.h"
 #include "platform/platform_infos_def.h"
+#include "tiling/platform/platform_ascendc.h"
+#include "op_host/tiling_templates_registry.h"
 
 using namespace std;
 using namespace ge;
@@ -30,6 +32,8 @@ struct AdaptiveAvgPool3dTilingTestParam {
     std::initializer_list<int64_t> x_shape;
     std::initializer_list<int64_t> y_shape;
     std::initializer_list<int64_t> output_size;
+    string data_format;
+    string npu_arch;
 
     ge::DataType data_type;
 
@@ -77,7 +81,30 @@ TEST_P(AdaptiveAvgPool3dTilingTest, test_case_adaptive_avg_pool3d_tiling)
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
-    string compile_info_string = R"({"hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+    string compile_info_string;
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+
+    std::map<std::string, std::string> soc_version_infos;
+    std::map<std::string, std::string> npu_arch_infos;
+    if (param.npu_arch == "3510") {
+        soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+        npu_arch_infos = {{"NpuArch", "3510"}};
+        compile_info_string = R"({
+        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
+                          "Intrinsic_fix_pipe_l0c2out": false,
+                          "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true,
+                          "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
+                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
+                          "CORE_NUM": 64}
+                          })";
+    } else {
+        soc_version_infos = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
+        npu_arch_infos = {{"NpuArch", "2201"}};
+        compile_info_string = R"({"hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                                                       "Intrinsic_fix_pipe_l0c2out": false,
                                                       "Intrinsic_data_move_l12ub": true,
                                                       "Intrinsic_data_move_l0c2ub": true,
@@ -86,9 +113,7 @@ TEST_P(AdaptiveAvgPool3dTilingTest, test_case_adaptive_avg_pool3d_tiling)
                                                       "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
                                                       "CORE_NUM": 40}
                                     })";
-    map<string, string> soc_infos;
-    map<string, string> aicore_spec;
-    map<string, string> intrinsics;
+    }
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
@@ -109,6 +134,9 @@ TEST_P(AdaptiveAvgPool3dTilingTest, test_case_adaptive_avg_pool3d_tiling)
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
                                                                                             intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
+                                                                                            soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npu_arch_infos);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     // tilingFunc simulate
@@ -118,6 +146,7 @@ TEST_P(AdaptiveAvgPool3dTilingTest, test_case_adaptive_avg_pool3d_tiling)
     ASSERT_NE(tiling_data, nullptr);
 
     auto holder = gert::TilingContextFaker()
+                      .SetOpType(op_type)
                       .NodeIoNum(1, 1)
                       .IrInstanceNum({1})
                       .InputShapes({&x_shape})
@@ -126,7 +155,8 @@ TEST_P(AdaptiveAvgPool3dTilingTest, test_case_adaptive_avg_pool3d_tiling)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
                       .NodeInputTd(0, param.data_type, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, param.data_type, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"output_size", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(output_size)}})
+                      .NodeAttrs({{"output_size", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(output_size)},
+                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(param.data_format)}})
                       .TilingData(tiling_data.get())
                       .Workspace(ws_size)
                       .Build();
@@ -137,9 +167,15 @@ TEST_P(AdaptiveAvgPool3dTilingTest, test_case_adaptive_avg_pool3d_tiling)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
+    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("version", npu_arch_infos);
 
     // workspaces nullptr return failed
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    auto tiling_ret = tiling_func(tiling_context);
+    std::cout << "[DEBUG] case=" << param.case_name << " ret=" << tiling_ret
+              << " key=" << tiling_context->GetTilingKey() << " blockDim=" << tiling_context->GetBlockDim()
+              << std::endl;
+    EXPECT_EQ(tiling_ret, ge::GRAPH_SUCCESS);
     // check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, param.expected_tiling_key);
@@ -154,6 +190,8 @@ static AdaptiveAvgPool3dTilingTestParam cases[] = {
      {1, 64, 24, 24, 8192},
      {1, 16, 12, 12, 8192},
      {16, 12, 12},
+     "NCDHW",
+     "2201",
      ge::DT_FLOAT,
      40,
      12,
@@ -162,6 +200,8 @@ static AdaptiveAvgPool3dTilingTestParam cases[] = {
      {1, 64, 24, 24, 8192},
      {1, 16, 12, 12, 8192},
      {16, 12, 12},
+     "NCDHW",
+     "2201",
      ge::DT_FLOAT16,
      40,
      11,
@@ -170,6 +210,8 @@ static AdaptiveAvgPool3dTilingTestParam cases[] = {
      {1, 64, 24, 24, 8192},
      {1, 16, 12, 12, 8192},
      {16, 12, 12},
+     "NCDHW",
+     "2201",
      ge::DT_BF16,
      40,
      10,
@@ -178,6 +220,8 @@ static AdaptiveAvgPool3dTilingTestParam cases[] = {
      {1, 64, 24, 24, 4096},
      {1, 16, 4, 1, 4096},
      {16, 4, 1},
+     "NCDHW",
+     "2201",
      ge::DT_FLOAT,
      40,
      22,
@@ -186,6 +230,8 @@ static AdaptiveAvgPool3dTilingTestParam cases[] = {
      {1, 64, 24, 24, 4096},
      {1, 16, 4, 1, 4096},
      {16, 4, 1},
+     "NCDHW",
+     "2201",
      ge::DT_FLOAT16,
      40,
      21,
@@ -194,6 +240,8 @@ static AdaptiveAvgPool3dTilingTestParam cases[] = {
      {1, 64, 24, 24, 4096},
      {1, 16, 4, 1, 4096},
      {16, 4, 1},
+     "NCDHW",
+     "2201",
      ge::DT_BF16,
      40,
      20,
@@ -202,6 +250,8 @@ static AdaptiveAvgPool3dTilingTestParam cases[] = {
      {1, 64, 24, 24, 4096},
      {1, 16, 12, 12, 4096},
      {16, 12, 12},
+     "NCDHW",
+     "2201",
      ge::DT_FLOAT,
      40,
      32,
@@ -210,6 +260,8 @@ static AdaptiveAvgPool3dTilingTestParam cases[] = {
      {1, 64, 24, 24, 4096},
      {1, 16, 12, 12, 4096},
      {16, 12, 12},
+     "NCDHW",
+     "2201",
      ge::DT_FLOAT16,
      40,
      31,
@@ -218,6 +270,8 @@ static AdaptiveAvgPool3dTilingTestParam cases[] = {
      {1, 64, 24, 24, 10},
      {1, 16, 12, 12, 10},
      {16, 12, 12},
+     "NCDHW",
+     "2201",
      ge::DT_FLOAT16,
      40,
      31,
@@ -226,6 +280,8 @@ static AdaptiveAvgPool3dTilingTestParam cases[] = {
      {1, 64, 24, 24, 4096},
      {1, 16, 12, 12, 4096},
      {16, 12, 12},
+     "NCDHW",
+     "2201",
      ge::DT_BF16,
      40,
      30,
@@ -234,10 +290,42 @@ static AdaptiveAvgPool3dTilingTestParam cases[] = {
      {1, 1, 1, 492814, 1},
      {1, 1, 66, 98, 1},
      {1, 66, 98},
+     "NCDHW",
+     "2201",
      ge::DT_FLOAT16,
      40,
      11,
      "1 16 1 1 492814 1 66 98 162 28 161 12 64 0 5030 0 15 "},
+    {"test_case_adaptive_avg_pool3d_gather_trans_bfloat16",
+     {10791, 67, 4, 2, 2},
+     {10791, 67, 2, 1, 2},
+     {2, 1, 2},
+     "NCDHW",
+     "3510",
+     ge::DT_BF16,
+     49,
+     32,
+     "4 2 2 2 1 2 49 4 3 128 5649 53 29 2 1 2 4 2 "},
+    {"test_case_adaptive_avg_pool3d_gather_trans_float16",
+     {4, 13776, 18, 2, 3},
+     {4, 13776, 9, 2, 2},
+     {9, 2, 2},
+     "NCDHW",
+     "3510",
+     ge::DT_FLOAT16,
+     54,
+     32,
+     "18 2 3 9 2 2 54 2 2 128 431 64 4 9 1 9 18 9 "},
+    {"test_case_adaptive_avg_pool3d_gather_trans_float32",
+     {19, 2883, 6, 6, 6},
+     {19, 2883, 5, 5, 6},
+     {5, 5, 6},
+     "NCDHW",
+     "3510",
+     ge::DT_FLOAT,
+     62,
+     32,
+     "6 6 6 5 5 6 62 7 1 64 856 57 2 5 1 5 6 5 "},
 };
 
 INSTANTIATE_TEST_CASE_P(AdaptiveAvgPool3d, AdaptiveAvgPool3dTilingTest, testing::ValuesIn(cases));
