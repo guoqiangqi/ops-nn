@@ -63,6 +63,7 @@ public:
 
         this->InitGlobalBuffers(x, wi, wh, bi, bh, batch_sizes, init_h, y, output_h, r, z, n, n_h, workspace);
         this->InitVectorBuf();
+        this->InitEventId();
     }
 
     __aicore__ inline void Process()
@@ -74,9 +75,6 @@ public:
         SyncAll();
         //  如果没有初始隐藏态，初始化状态
         if (this->tiling->isInith == 0) {
-            //  确保matmul完成
-            SyncAll();
-
             //  执行一次T,生成初始隐藏态
             this->ProcessInitHZero();
             //  根据方向，更新下一时刻隐藏态
@@ -91,11 +89,11 @@ public:
             } else {
                 this->inputGm.initHGm = this->outputGm.outHGm;
             }
+            SyncAll();
         }
 
         int64_t tIdx = this->tiling->isInith == 0 ? 1 : 0;
         for (; tIdx < this->tiling->timeStep; tIdx++) {
-            SyncAll();
             //  计算hidden的matmul
             this->ProcessHiddenMM(tIdx);
 
@@ -165,6 +163,12 @@ private:
     AscendC::LocalTensor<float> ubLocal4;
     AscendC::LocalTensor<float> ubLocal5;
     AscendC::LocalTensor<half> ubFp16;
+
+    //  Event IDs
+    event_t eventMte2ToV;
+    event_t eventVToMte3;
+    event_t eventMte3ToV;
+    event_t eventVToS;
 
     TBuf<AscendC::TPosition::VECCALC> buf1;
     TBuf<AscendC::TPosition::VECCALC> buf2;
@@ -323,6 +327,13 @@ private:
         }
     }
 
+    __aicore__ inline void InitEventId()
+    {
+        this->eventMte2ToV = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE2_V>());
+        this->eventVToMte3 = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::V_MTE3>());
+        this->eventMte3ToV = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE3_V>());
+        this->eventVToS = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::V_S>());
+    }
     __aicore__ inline void PrefillInitHGmOut()
     {
         if (this->tiling->direction != 1 || this->tiling->isSeqLength == 0) {
@@ -347,8 +358,8 @@ private:
             for (int64_t nb = 0; nb < nBlk; ++nb) {
                 int64_t allStartN = nb * this->tiling->baseN;
                 int64_t calcN = (allStartN + this->tiling->baseN > this->tiling->hiddenSize) ?
-                                (this->tiling->hiddenSize - allStartN) :
-                                this->tiling->baseN;
+                                    (this->tiling->hiddenSize - allStartN) :
+                                    this->tiling->baseN;
                 int64_t offset = r * this->tiling->hiddenSize + allStartN;
                 if (this->tiling->isInith == 1) {
                     //  有初始隐态：从init_h拷贝到outHGm
@@ -545,7 +556,8 @@ private:
             dataCopyParams.dstStride = (rowLen - calcN) * sizeof(half);
 
             DataCopyPad(gm[offset], ubH, dataCopyParams);
-            PipeBarrier<PIPE_ALL>();
+            SetFlag<HardEvent::MTE3_V>(this->eventMte3ToV);
+            WaitFlag<HardEvent::MTE3_V>(this->eventMte3ToV);
         } else {
             DataCopyParams dataCopyParams;
             dataCopyParams.blockCount = calcM;
@@ -554,6 +566,8 @@ private:
             dataCopyParams.dstStride = (rowLen - calcN) * sizeof(float);
 
             DataCopyPad(gm[offset], ub, dataCopyParams);
+            SetFlag<HardEvent::MTE3_V>(this->eventMte3ToV);
+            WaitFlag<HardEvent::MTE3_V>(this->eventMte3ToV);
         }
     }
 
@@ -580,9 +594,11 @@ private:
             for (int64_t i = 0; i < calcM; i++) {
                 DataCopyPad(ubH[i * alignedCalcN], gm[offset], dataCopyParams, padParams);
             }
-            PipeBarrier<PIPE_ALL>();
+            SetFlag<HardEvent::MTE2_V>(this->eventMte2ToV);
+            WaitFlag<HardEvent::MTE2_V>(this->eventMte2ToV);
             Cast(ub, ubH, RoundMode::CAST_NONE, calcSizeAlign);
-            PipeBarrier<PIPE_V>();
+            SetFlag<HardEvent::V_MTE3>(this->eventVToMte3);
+            WaitFlag<HardEvent::V_MTE3>(this->eventVToMte3);
         } else {
             DataCopyParams dataCopyParams;
             dataCopyParams.blockCount = 1;
@@ -695,14 +711,15 @@ private:
 
         CopyGateFromWorkspace(ubInputR, this->outputGm.inputMMWorkspace, inputGateR, calcM, calcN, workspaceRowLen);
         CopyGateFromWorkspace(ubHiddenR, this->outputGm.hiddenMMWorkspace, hiddenGateR, calcM, calcN, workspaceRowLen);
-        PipeBarrier<PIPE_ALL>();
+        SetFlag<HardEvent::MTE2_V>(this->eventMte2ToV);
+        WaitFlag<HardEvent::MTE2_V>(this->eventMte2ToV);
 
         Add(ubResetGate, ubInputR, ubHiddenR, calcSizeAlign);
         Sigmoid(ubResetGate, ubResetGate, calcSizeAlign); //  r = sigmoid(i_r + h_r)  Ub3
-        PipeBarrier<PIPE_ALL>();
+        SetFlag<HardEvent::V_S>(this->eventVToS);
+        WaitFlag<HardEvent::V_S>(this->eventVToS);
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outRGm, ubResetGate, compactBaseOut, calcM, calcN, outputRowLen);
-            PipeBarrier<PIPE_ALL>();
         }
 
         //  更新门 z
@@ -712,14 +729,15 @@ private:
 
         CopyGateFromWorkspace(ubInputZ, this->outputGm.inputMMWorkspace, inputGateZ, calcM, calcN, workspaceRowLen);
         CopyGateFromWorkspace(ubHiddenZ, this->outputGm.hiddenMMWorkspace, hiddenGateZ, calcM, calcN, workspaceRowLen);
-        PipeBarrier<PIPE_ALL>();
+        SetFlag<HardEvent::MTE2_V>(this->eventMte2ToV);
+        WaitFlag<HardEvent::MTE2_V>(this->eventMte2ToV);
 
         Add(ubUpdateGate, ubInputZ, ubHiddenZ, calcSizeAlign);
         Sigmoid(ubUpdateGate, ubUpdateGate, calcSizeAlign); // z = sigmoid(i_z + h_z)  Ub4
-        PipeBarrier<PIPE_ALL>();
+        SetFlag<HardEvent::V_S>(this->eventVToS);
+        WaitFlag<HardEvent::V_S>(this->eventVToS);
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outZGm, ubUpdateGate, compactBaseOut, calcM, calcN, outputRowLen);
-            PipeBarrier<PIPE_ALL>();
         }
 
         //  new_gate
@@ -729,20 +747,20 @@ private:
 
         CopyGateFromWorkspace(ubInputN, this->outputGm.inputMMWorkspace, inputGateN, calcM, calcN, workspaceRowLen);
         CopyGateFromWorkspace(ubHiddenN, this->outputGm.hiddenMMWorkspace, hiddenGateN, calcM, calcN, workspaceRowLen);
-        PipeBarrier<PIPE_ALL>();
+        SetFlag<HardEvent::MTE2_V>(this->eventMte2ToV);
+        WaitFlag<HardEvent::MTE2_V>(this->eventMte2ToV);
         //  反向输出h_n 存疑？
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outNHGm, ubHiddenN, compactBaseOut, calcM, calcN, outputRowLen);
-            PipeBarrier<PIPE_ALL>();
         }
 
         Mul(ubHiddenN, ubResetGate, ubHiddenN, calcSizeAlign);
         Add(ubNewGate, ubInputN, ubHiddenN, calcSizeAlign);
         Tanh(ubNewGate, ubNewGate, calcSizeAlign); //  n = tanh(i_n + r * h_n) Ub5
-        PipeBarrier<PIPE_ALL>();
+        SetFlag<HardEvent::V_S>(this->eventVToS);
+        WaitFlag<HardEvent::V_S>(this->eventVToS);
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outNGm, ubNewGate, compactBaseOut, calcM, calcN, outputRowLen);
-            PipeBarrier<PIPE_ALL>();
         }
 
         //  h_t
@@ -762,9 +780,9 @@ private:
         Mul(ubHt, ubUpdateGate, ubHPrev, calcSizeAlign);
         //  (1 - z) * new_gate + z * h_t
         Add(ubHt, ubHt, ubBufTemp, calcSizeAlign);
-        PipeBarrier<PIPE_ALL>();
+        SetFlag<HardEvent::V_S>(this->eventVToS);
+        WaitFlag<HardEvent::V_S>(this->eventVToS);
         CopyToOutput(this->outputGm.outHGm, ubHt, baseOut, calcM, calcN, outputRowLen);
-        PipeBarrier<PIPE_ALL>();
         CopyToOutput(this->outputGm.outYGm, ubHt, compactBaseOut, calcM, calcN, outputRowLen);
         PipeBarrier<PIPE_ALL>();
     }
@@ -851,14 +869,15 @@ private:
         } else {
             Duplicate(ubHiddenR, 0.0f, calcSizeAlign);
         }
-        PipeBarrier<PIPE_ALL>();
+        SetFlag<HardEvent::MTE2_V>(this->eventMte2ToV);
+        WaitFlag<HardEvent::MTE2_V>(this->eventMte2ToV);
 
         Add(ubResetGate, ubInputR, ubHiddenR, calcSizeAlign);
         Sigmoid(ubResetGate, ubResetGate, calcSizeAlign);
-        PipeBarrier<PIPE_V>();
+        SetFlag<HardEvent::V_S>(this->eventVToS);
+        WaitFlag<HardEvent::V_S>(this->eventVToS);
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outRGm, ubResetGate, compactBaseOut, calcM, calcN, outputRowLen);
-            PipeBarrier<PIPE_ALL>();
         }
 
         //  sigmoid(input_z + bh)
@@ -872,14 +891,15 @@ private:
         } else {
             Duplicate(ubHiddenZ, 0.0f, calcSizeAlign);
         }
-        PipeBarrier<PIPE_ALL>();
+        SetFlag<HardEvent::MTE2_V>(this->eventMte2ToV);
+        WaitFlag<HardEvent::MTE2_V>(this->eventMte2ToV);
 
         Add(ubUpdateGate, ubInputZ, ubHiddenZ, calcSizeAlign);
         Sigmoid(ubUpdateGate, ubUpdateGate, calcSizeAlign);
-        PipeBarrier<PIPE_V>();
+        SetFlag<HardEvent::V_S>(this->eventVToS);
+        WaitFlag<HardEvent::V_S>(this->eventVToS);
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outZGm, ubUpdateGate, compactBaseOut, calcM, calcN, outputRowLen);
-            PipeBarrier<PIPE_ALL>();
         }
 
         //  tanh(input_n)
@@ -893,20 +913,20 @@ private:
         } else {
             Duplicate(ubHiddenN, 0.0f, calcSizeAlign);
         }
-        PipeBarrier<PIPE_ALL>();
+        SetFlag<HardEvent::MTE2_V>(this->eventMte2ToV);
+        WaitFlag<HardEvent::MTE2_V>(this->eventMte2ToV);
 
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outNHGm, ubHiddenN, compactBaseOut, calcM, calcN, outputRowLen);
-            PipeBarrier<PIPE_ALL>();
         }
 
         Mul(ubHiddenN, ubResetGate, ubHiddenN, calcSizeAlign);
         Add(ubNewGate, ubInputN, ubHiddenN, calcSizeAlign);
         Tanh(ubNewGate, ubNewGate, calcSizeAlign);
-        PipeBarrier<PIPE_V>();
+        SetFlag<HardEvent::V_S>(this->eventVToS);
+        WaitFlag<HardEvent::V_S>(this->eventVToS);
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outNGm, ubNewGate, compactBaseOut, calcM, calcN, outputRowLen);
-            PipeBarrier<PIPE_ALL>();
         }
 
         //  h_t = (1-z) * n
@@ -916,10 +936,10 @@ private:
         Duplicate(ubBufTemp, 1.0f, calcSizeAlign);
         Sub(ubBufTemp, ubBufTemp, ubUpdateGate, calcSizeAlign);
         Mul(ubHt, ubBufTemp, ubNewGate, calcSizeAlign);
-        PipeBarrier<PIPE_V>();
+        SetFlag<HardEvent::V_S>(this->eventVToS);
+        WaitFlag<HardEvent::V_S>(this->eventVToS);
 
         CopyToOutput(this->outputGm.outHGm, ubHt, baseOut, calcM, calcN, outputRowLen);
-        PipeBarrier<PIPE_ALL>();
         CopyToOutput(this->outputGm.outYGm, ubHt, compactBaseOut, calcM, calcN, outputRowLen);
     }
 
