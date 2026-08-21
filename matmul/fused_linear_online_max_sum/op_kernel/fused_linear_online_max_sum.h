@@ -33,6 +33,7 @@ constexpr uint32_t DATA_PER_BLOCK_B32 = 8;
 constexpr uint32_t DATA_PER_BLOCK_B16 = 16;
 constexpr uint32_t DATA_PER_BLOCK_B8 = 32;
 constexpr uint64_t DOUBLE_BUFFER = 2;
+constexpr uint64_t DOUBLE_COF = 2;
 constexpr uint64_t BASE_M = 128;
 constexpr uint64_t BASE_N = 256;
 constexpr uint64_t BASE_BLOCK_SIZE = 32768;
@@ -338,7 +339,7 @@ __aicore__ inline void FusedLinearOnlineMaxSumOp<inputT, targetT, mmT, mmOutFlag
     gmPredictedLogitsLocal_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(predictedLogitsLocal));
     gmTargetMask_.SetGlobalBuffer(reinterpret_cast<__gm__ uint8_t*>(targetMask));
     gmMaskedTarget_.SetGlobalBuffer(reinterpret_cast<__gm__ targetT*>(maskedTarget));
-    mmOutTensor_.SetGlobalBuffer(reinterpret_cast<__gm__ mmT*>(userWorkspace) + m_ * cubeCoreNum_ * NUM_FOUR);
+    mmOutTensor_.SetGlobalBuffer(reinterpret_cast<__gm__ mmT*>(userWorkspace) + m_ * cubeCoreNum_ * DOUBLE_COF);
     if constexpr (mmOutFlag) {
         gmVocabParallelLogitsOut_.SetGlobalBuffer(reinterpret_cast<__gm__ inputT*>(vocabParallelLogitsOut));
     }
