@@ -123,6 +123,7 @@ static void DumpTilingData(gert::TilingContext* context, const NPUAllocFloatStat
 
 static ge::graphStatus NPUAllocFloatStatusTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context, "NPUAllocFloatStatus TilingFunc enter");
     OP_CHECK_IF(ValidateInputs(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "ValidateInputs failed"),
                 return ge::GRAPH_FAILED);
 
@@ -152,6 +153,7 @@ static ge::graphStatus NPUAllocFloatStatusTilingFunc(gert::TilingContext* contex
                 return ge::GRAPH_FAILED);
 
     context->SetTilingKey(GetTilingKey());
+    OP_LOGD(context, "NPUAllocFloatStatus TilingFunc done, needCoreNum=%d", tiling->needCoreNum);
     return ge::GRAPH_SUCCESS;
 }
 
