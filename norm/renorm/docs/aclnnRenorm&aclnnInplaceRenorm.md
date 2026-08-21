@@ -4,14 +4,24 @@
 
 ## 产品支持情况
 
-| 产品                                                         | 是否支持 |
-| :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                             |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    √     |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas 推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas 训练系列产品</term>：支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -65,7 +75,7 @@
   - aclnnRenorm：需新建一个输出张量对象存储计算结果。
   - aclnnInplaceRenorm：无需新建输出张量对象，直接在输入张量的内存中存储计算结果。
 
-- 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnRenormGetWorkspaceSize”或者“aclnnInplaceRenormGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnRenorm”或者“aclnnInplaceRenorm”接口执行计算。
+- 每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnRenormGetWorkspaceSize”或者“aclnnInplaceRenormGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnRenorm”或者“aclnnInplaceRenorm”接口执行计算。
 
   ```Cpp
   aclnnStatus aclnnRenormGetWorkspaceSize(
@@ -203,12 +213,14 @@
   </tbody>
   </table>
 
+  <!-- npu="910" id7 -->
   - <term>Atlas 训练系列产品</term>：参数`self`、`out`的数据类型不支持BFLOAT16。
+  <!-- end id7 -->
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
@@ -295,7 +307,7 @@
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## aclnnInplaceRenormGetWorkspaceSize
 
@@ -386,12 +398,14 @@
   </tbody>
   </table>
 
+  <!-- npu="910" id8 -->
   - <term>Atlas 训练系列产品</term>：参数`selfRef`的数据类型不支持BFLOAT16。
+  <!-- end id8 -->
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
-  
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
+
   第一段接口完成入参校验，出现以下场景时报错：
 
   <table style="undefined;table-layout: fixed;width: 1170px"><colgroup>
@@ -472,7 +486,7 @@
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -483,7 +497,7 @@
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 - **aclnnRenorm示例代码：**
 
@@ -492,19 +506,19 @@
   #include <vector>
   #include "acl/acl.h"
   #include "aclnnop/aclnn_renorm.h"
-  
+
   #define CHECK_RET(cond, return_expr) \
       do {                             \
           if (!(cond)) {               \
               return_expr;             \
           }                            \
       } while (0)
-  
+
   #define LOG_PRINT(message, ...)         \
       do {                                \
           printf(message, ##__VA_ARGS__); \
       } while (0)
-  
+
   int64_t GetShapeSize(const std::vector<int64_t>& shape)
   {
       int64_t shapeSize = 1;
@@ -513,7 +527,7 @@
       }
       return shapeSize;
   }
-  
+
   int Init(int32_t deviceId, aclrtStream* stream)
   {
       // 固定写法，资源初始化
@@ -525,7 +539,7 @@
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
       return 0;
   }
-  
+
   template <typename T>
   int CreateAclTensor(
       const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
@@ -538,20 +552,20 @@
       // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
       ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
-  
+
       // 计算连续tensor的strides
       std::vector<int64_t> strides(shape.size(), 1);
       for (int64_t i = shape.size() - 2; i >= 0; i--) {
           strides[i] = shape[i + 1] * strides[i + 1];
       }
-  
+
       // 调用aclCreateTensor接口创建aclTensor
       *tensor = aclCreateTensor(
           shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
           *deviceAddr);
       return 0;
   }
-  
+
   int main()
   {
       // 1. （固定写法）device/stream初始化，参考acl API手册
@@ -560,7 +574,7 @@
       aclrtStream stream;
       auto ret = Init(deviceId, &stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
-  
+
       // 2. 构造输入与输出，需要根据API的接口自定义构造
       std::vector<int64_t> selfShape = {3, 3};
       std::vector<int64_t> outShape = {3, 3};
@@ -587,7 +601,7 @@
       // 创建out aclTensor
       ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
-  
+
       // 3. 调用CANN算子库API，需要修改为具体的API名称
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
@@ -603,11 +617,11 @@
       // 调用aclnnRenorm第二段接口
       ret = aclnnRenorm(workspaceAddr, workspaceSize, executor, stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRenorm failed. ERROR: %d\n", ret); return ret);
-  
+
       // 4. （固定写法）同步等待任务执行结束
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
-  
+
       // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
       auto size = GetShapeSize(outShape);
       std::vector<float> resultData(size, 0);
@@ -618,7 +632,7 @@
       for (int64_t i = 0; i < size; i++) {
           LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
       }
-  
+
       // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
       aclDestroyTensor(self);
       aclDestroyScalar(p);
@@ -629,25 +643,25 @@
   ```
 
 - **aclnnInplaceRenorm示例代码：**
-  
+
   ```Cpp
   #include <iostream>
   #include <vector>
   #include "acl/acl.h"
   #include "aclnnop/aclnn_renorm.h"
-  
+
   #define CHECK_RET(cond, return_expr) \
       do {                             \
           if (!(cond)) {               \
               return_expr;             \
           }                            \
       } while (0)
-  
+
   #define LOG_PRINT(message, ...)         \
       do {                                \
           printf(message, ##__VA_ARGS__); \
       } while (0)
-  
+
   int64_t GetShapeSize(const std::vector<int64_t>& shape)
   {
       int64_t shapeSize = 1;
@@ -656,7 +670,7 @@
       }
       return shapeSize;
   }
-  
+
   int Init(int32_t deviceId, aclrtStream* stream)
   {
       // 固定写法，资源初始化
@@ -668,7 +682,7 @@
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
       return 0;
   }
-  
+
   template <typename T>
   int CreateAclTensor(
       const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
@@ -681,20 +695,20 @@
       // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
       ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
-  
+
       // 计算连续tensor的strides
       std::vector<int64_t> strides(shape.size(), 1);
       for (int64_t i = shape.size() - 2; i >= 0; i--) {
           strides[i] = shape[i + 1] * strides[i + 1];
       }
-  
+
       // 调用aclCreateTensor接口创建aclTensor
       *tensor = aclCreateTensor(
           shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
           *deviceAddr);
       return 0;
   }
-  
+
   int main()
   {
       // 1. （固定写法）device/stream初始化，参考acl API手册
@@ -703,7 +717,7 @@
       aclrtStream stream;
       auto ret = Init(deviceId, &stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
-  
+
       // 2. 构造输入与输出，需要根据API的接口自定义构造
       std::vector<int64_t> selfRefShape = {3, 3};
       void* selfRefDeviceAddr = nullptr;
@@ -724,7 +738,7 @@
       // 创建maxNorm aclScalar
       maxNorm = aclCreateScalar(&maxNormValue, aclDataType::ACL_FLOAT);
       CHECK_RET(maxNorm != nullptr, return ret);
-  
+
       // 3. 调用CANN算子库API，需要修改为具体的API名称
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor;
@@ -739,12 +753,12 @@
       }
       // 调用aclnnInplaceRenorm第二段接口
       ret = aclnnInplaceRenorm(workspaceAddr, workspaceSize, executor, stream);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRenorm failed. ERROR: %d\n", ret); return ret);
-  
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnInplaceRenorm failed. ERROR: %d\n", ret); return ret);
+
       // 4. （固定写法）同步等待任务执行结束
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
-  
+
       // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
       auto size = GetShapeSize(selfRefShape);
       std::vector<float> resultData(size, 0);
@@ -755,12 +769,12 @@
       for (int64_t i = 0; i < size; i++) {
           LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
       }
-  
+
       // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
       aclDestroyTensor(selfRef);
       aclDestroyScalar(p);
       aclDestroyScalar(maxNorm);
-  
+
       // 7. 释放device资源，需要根据具体API的接口定义修改
       aclrtFree(selfRefDeviceAddr);
       if (workspaceSize > 0) {

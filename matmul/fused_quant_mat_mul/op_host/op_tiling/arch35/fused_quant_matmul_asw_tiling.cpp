@@ -74,6 +74,16 @@ bool FusedQuantMatMulASWTiling::AnalyzeAttrs()
         return false);
     fusedOpType_ = static_cast<uint64_t>(it->second);
 
+    // skip ascendc_op_para_size (idx 6), read enable_uncache (idx 7)
+    idx++;
+    if (attrs->GetAttrNum() > idx) {
+        auto enableUncachePtr = attrs->GetAttrPointer<int64_t>(idx);
+        enableUncache_ = (enableUncachePtr != nullptr && *enableUncachePtr != 0);
+    } else {
+        OP_LOGW(inputParams_.opName, "enable_uncache attr not registered, use default.");
+    }
+    idx++;
+
     OP_LOGI(inputParams_.opName, "Init attr param, transA: %s, transB: %s, outDtype: %ld, fused op type: %s",
             inputParams_.transA ? "true" : "false", inputParams_.transB ? "true" : "false", inputParams_.outDtype,
             fusedOpType);
@@ -337,14 +347,14 @@ bool FusedQuantMatMulASWTiling::IsCapable()
 
 uint64_t FusedQuantMatMulASWTiling::GetTilingKey() const
 {
-    auto biasMode = GetBiasMode();
+    auto batchMode = GetBatchMode();
     auto kernelType = GetKernelType();
     OP_LOGD(inputParams_.opName,
-            "tilingKey encode with transA: %lu, transB: %lu, BiasMode: %lu, KernelType: %lu, fusedOpType: %lu",
-            static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB), biasMode,
+            "tilingKey encode with transA: %lu, transB: %lu, BatchMode: %lu, KernelType: %lu, fusedOpType: %lu",
+            static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB), batchMode,
             kernelType, fusedOpType_);
 
     return GET_TPL_TILING_KEY(static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB),
-                              biasMode, kernelType, static_cast<uint64_t>(fusedOpType_));
+                              batchMode, kernelType, static_cast<uint64_t>(fusedOpType_));
 }
 } // namespace optiling

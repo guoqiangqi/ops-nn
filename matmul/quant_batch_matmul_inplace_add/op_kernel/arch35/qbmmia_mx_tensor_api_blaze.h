@@ -29,7 +29,7 @@ __aicore__ inline void QbmmiaMxTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR
     using BiasType = float;
     using OutType = C_TYPE;
 
-    using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueEmpty;
+    using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueEmpty;
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, aLayout,
                                                                                 bLayout, AType>;
@@ -49,12 +49,12 @@ __aicore__ inline void QbmmiaMxTensorApiKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR
     MatmulKernel{}(
         Params{{matmulTiling.m, matmulTiling.n, matmulTiling.k, dataParams.batchC},
                {aGM, bGM, cGM, nullptr, perTokenScale, scale},
-               {matmulTiling.stepKb * matmulTiling.baseK, matmulTiling.scaleKL1, matmulTiling.nBufferNum},
+               {matmulTiling.kBL1, matmulTiling.scaleKL1, matmulTiling.nBufferNum},
                {matmulTiling.baseM, matmulTiling.baseN, slidingWindowParams.mTailTile, slidingWindowParams.nTailTile,
                 slidingWindowParams.mBaseTailSplitCnt, slidingWindowParams.nBaseTailSplitCnt,
                 slidingWindowParams.mTailMain, slidingWindowParams.nTailMain},
                {dataParams.batchA1, dataParams.batchA2, dataParams.batchA3, dataParams.batchA4, dataParams.batchB1,
                 dataParams.batchB2, dataParams.batchB3, dataParams.batchB4, dataParams.batchC1, dataParams.batchC2,
                 dataParams.batchC3, dataParams.batchC4, dataParams.biasThreeDim, matmulTiling.baseM, matmulTiling.baseN,
-                matmulTiling.baseK, matmulTiling.isBias, matmulTiling.dbL0C}});
+                matmulTiling.baseK, matmulTiling.isBias, matmulTiling.dbL0C, matmulTiling.weightMustHitL2}});
 }

@@ -169,11 +169,12 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_block_fp8)
     ExecuteTilingCase(tc);
 }
 
-TEST_F(SwigluGroupQuantTilingTest, tiling_block_fp8_y_origin)
+TEST_F(SwigluGroupQuantTilingTest, tiling_error_block_fp8_y_origin)
 {
     TilingCase tc;
     tc.outputOrigin = true;
     tc.roundScale = true;
+    tc.status = ge::GRAPH_FAILED;
     ExecuteTilingCase(tc);
 }
 
@@ -194,7 +195,7 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_mx_fp8)
     ExecuteTilingCase(tc);
 }
 
-TEST_F(SwigluGroupQuantTilingTest, tiling_mx_fp8_y_origin)
+TEST_F(SwigluGroupQuantTilingTest, tiling_error_mx_fp8_y_origin)
 {
     TilingCase tc;
     tc.scaleDtype = ge::DT_FLOAT8_E8M0;
@@ -202,6 +203,7 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_mx_fp8_y_origin)
     tc.quantMode = 1;
     tc.roundScale = true;
     tc.outputOrigin = true;
+    tc.status = ge::GRAPH_FAILED;
     ExecuteTilingCase(tc);
 }
 
@@ -211,7 +213,7 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_mx_fp4)
     tc.yDtype = ge::DT_FLOAT4_E2M1;
     tc.scaleDtype = ge::DT_FLOAT8_E8M0;
     tc.xShape = {{2, 8, 1024}, {2, 8, 1024}};
-    tc.yShape = {{2, 8, 256}, {2, 8, 256}};
+    tc.yShape = {{2, 8, 512}, {2, 8, 512}};
     tc.scaleShape = {{2, 8, 8, 2}, {2, 8, 8, 2}};
     tc.yOriginShape = {{2, 8, 512}, {2, 8, 512}};
     tc.dstType = ge::DT_FLOAT4_E2M1;
@@ -306,6 +308,277 @@ TEST_F(SwigluGroupQuantTilingTest, tiling_error_zero_clamp_limit)
 {
     TilingCase tc;
     tc.clampLimit = 0.0f;
+    tc.status = ge::GRAPH_FAILED;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_hifp8_static)
+{
+    TilingCase tc;
+    tc.xDtype = ge::DT_FLOAT16;
+    tc.yDtype = ge::DT_HIFLOAT8;
+    tc.scaleDtype = ge::DT_FLOAT;
+    tc.yOriginDtype = ge::DT_FLOAT16;
+    tc.xShape = {{8, 128, 8192}, {8, 128, 8192}};
+    tc.yShape = {{8, 128, 4096}, {8, 128, 4096}};
+    tc.scaleShape = {{1}, {1}};
+    tc.yOriginShape = {{8, 128, 4096}, {8, 128, 4096}};
+    tc.dstType = ge::DT_HIFLOAT8;
+    tc.quantMode = 2;
+    tc.hasScale = true;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_hifp8_static_group)
+{
+    TilingCase tc;
+    tc.xDtype = ge::DT_BF16;
+    tc.yDtype = ge::DT_HIFLOAT8;
+    tc.scaleDtype = ge::DT_FLOAT;
+    tc.yOriginDtype = ge::DT_BF16;
+    tc.xShape = {{8, 128, 8192}, {8, 128, 8192}};
+    tc.groupIndexShape = {{2}, {2}};
+    tc.yShape = {{8, 128, 4096}, {8, 128, 4096}};
+    tc.scaleShape = {{2}, {2}};
+    tc.yOriginShape = {{8, 128, 4096}, {8, 128, 4096}};
+    tc.dstType = ge::DT_HIFLOAT8;
+    tc.quantMode = 2;
+    tc.hasGroupIndex = true;
+    tc.hasScale = true;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_hifp8_dynamic)
+{
+    TilingCase tc;
+    tc.xDtype = ge::DT_FLOAT16;
+    tc.yDtype = ge::DT_HIFLOAT8;
+    tc.scaleDtype = ge::DT_FLOAT;
+    tc.yOriginDtype = ge::DT_FLOAT16;
+    tc.xShape = {{8, 128, 8192}, {8, 128, 8192}};
+    tc.yShape = {{8, 128, 4096}, {8, 128, 4096}};
+    tc.scaleShape = {{1}, {1}};
+    tc.yOriginShape = {{8, 128, 4096}, {8, 128, 4096}};
+    tc.dstType = ge::DT_HIFLOAT8;
+    tc.quantMode = 3;
+    tc.dstTypeMax = 15.0f;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_hifp8_dynamic_group)
+{
+    TilingCase tc;
+    tc.xDtype = ge::DT_BF16;
+    tc.yDtype = ge::DT_HIFLOAT8;
+    tc.scaleDtype = ge::DT_FLOAT;
+    tc.yOriginDtype = ge::DT_BF16;
+    tc.xShape = {{8, 128, 8192}, {8, 128, 8192}};
+    tc.groupIndexShape = {{4}, {4}};
+    tc.yShape = {{8, 128, 4096}, {8, 128, 4096}};
+    tc.scaleShape = {{4}, {4}};
+    tc.yOriginShape = {{8, 128, 4096}, {8, 128, 4096}};
+    tc.dstType = ge::DT_HIFLOAT8;
+    tc.quantMode = 3;
+    tc.dstTypeMax = 15.0f;
+    tc.hasGroupIndex = true;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_hifp8_dynamic_output_origin)
+{
+    TilingCase tc;
+    tc.xDtype = ge::DT_FLOAT16;
+    tc.yDtype = ge::DT_HIFLOAT8;
+    tc.scaleDtype = ge::DT_FLOAT;
+    tc.yOriginDtype = ge::DT_FLOAT16;
+    tc.xShape = {{8, 128, 8192}, {8, 128, 8192}};
+    tc.yShape = {{8, 128, 4096}, {8, 128, 4096}};
+    tc.scaleShape = {{1}, {1}};
+    tc.yOriginShape = {{8, 128, 4096}, {8, 128, 4096}};
+    tc.dstType = ge::DT_HIFLOAT8;
+    tc.quantMode = 3;
+    tc.dstTypeMax = 15.0f;
+    tc.outputOrigin = true;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_error_hifp8_static_without_scale)
+{
+    TilingCase tc;
+    tc.xDtype = ge::DT_FLOAT16;
+    tc.yDtype = ge::DT_HIFLOAT8;
+    tc.scaleDtype = ge::DT_FLOAT;
+    tc.yOriginDtype = ge::DT_FLOAT16;
+    tc.xShape = {{8, 128, 8192}, {8, 128, 8192}};
+    tc.yShape = {{8, 128, 4096}, {8, 128, 4096}};
+    tc.scaleShape = {{1}, {1}};
+    tc.yOriginShape = {{8, 128, 4096}, {8, 128, 4096}};
+    tc.dstType = ge::DT_HIFLOAT8;
+    tc.quantMode = 2;
+    tc.hasScale = false;
+    tc.status = ge::GRAPH_FAILED;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_error_hifp8_invalid_y_dtype)
+{
+    TilingCase tc;
+    tc.xDtype = ge::DT_FLOAT16;
+    tc.yDtype = ge::DT_FLOAT8_E4M3FN;
+    tc.scaleDtype = ge::DT_FLOAT;
+    tc.yOriginDtype = ge::DT_FLOAT16;
+    tc.xShape = {{8, 128, 8192}, {8, 128, 8192}};
+    tc.yShape = {{8, 128, 4096}, {8, 128, 4096}};
+    tc.scaleShape = {{1}, {1}};
+    tc.yOriginShape = {{8, 128, 4096}, {8, 128, 4096}};
+    tc.dstType = ge::DT_HIFLOAT8;
+    tc.quantMode = 3;
+    tc.status = ge::GRAPH_FAILED;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_error_hifp8_static_wrong_scale_dtype)
+{
+    TilingCase tc;
+    tc.xDtype = ge::DT_FLOAT16;
+    tc.yDtype = ge::DT_HIFLOAT8;
+    tc.scaleDtype = ge::DT_FLOAT16;
+    tc.yOriginDtype = ge::DT_FLOAT16;
+    tc.xShape = {{8, 128, 8192}, {8, 128, 8192}};
+    tc.yShape = {{8, 128, 4096}, {8, 128, 4096}};
+    tc.scaleShape = {{1}, {1}};
+    tc.yOriginShape = {{8, 128, 4096}, {8, 128, 4096}};
+    tc.dstType = ge::DT_HIFLOAT8;
+    tc.quantMode = 2;
+    tc.hasScale = true;
+    tc.status = ge::GRAPH_FAILED;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_error_hifp8_dynamic_wrong_yscale_dtype)
+{
+    TilingCase tc;
+    tc.xDtype = ge::DT_FLOAT16;
+    tc.yDtype = ge::DT_HIFLOAT8;
+    tc.scaleDtype = ge::DT_FLOAT8_E8M0;
+    tc.yOriginDtype = ge::DT_FLOAT16;
+    tc.xShape = {{8, 128, 8192}, {8, 128, 8192}};
+    tc.yShape = {{8, 128, 4096}, {8, 128, 4096}};
+    tc.scaleShape = {{1}, {1}};
+    tc.yOriginShape = {{8, 128, 4096}, {8, 128, 4096}};
+    tc.dstType = ge::DT_HIFLOAT8;
+    tc.quantMode = 3;
+    tc.status = ge::GRAPH_FAILED;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_error_invalid_x_rank)
+{
+    // x rank must be in [2, 8]; rank-1 x is invalid.
+    TilingCase tc;
+    tc.xShape = {{8192}, {8192}};
+    tc.yShape = {{4096}, {4096}};
+    tc.scaleShape = {{32}, {32}};
+    tc.yOriginShape = {{4096}, {4096}};
+    tc.status = ge::GRAPH_FAILED;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_error_x_rank_gt_8)
+{
+    // x rank must be in [2, 8]; rank-9 x is invalid.
+    TilingCase tc;
+    tc.xShape = {{1, 1, 1, 1, 1, 1, 1, 8, 512}, {1, 1, 1, 1, 1, 1, 1, 8, 512}};
+    tc.yShape = {{1, 1, 1, 1, 1, 1, 1, 8, 256}, {1, 1, 1, 1, 1, 1, 1, 8, 256}};
+    tc.scaleShape = {{1, 1, 1, 1, 1, 1, 1, 8, 2}, {1, 1, 1, 1, 1, 1, 1, 8, 2}};
+    tc.yOriginShape = {{1, 1, 1, 1, 1, 1, 1, 8, 256}, {1, 1, 1, 1, 1, 1, 1, 8, 256}};
+    tc.status = ge::GRAPH_FAILED;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_error_empty_x)
+{
+    // Empty tensor is not supported; x outer dim 0 is invalid.
+    TilingCase tc;
+    tc.xShape = {{0, 512}, {0, 512}};
+    tc.yShape = {{0, 256}, {0, 256}};
+    tc.scaleShape = {{0, 2}, {0, 2}};
+    tc.yOriginShape = {{0, 256}, {0, 256}};
+    tc.status = ge::GRAPH_FAILED;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_error_invalid_group_index_rank)
+{
+    // group_index must be 1D; 2D group_index is invalid.
+    TilingCase tc;
+    tc.hasGroupIndex = true;
+    tc.groupIndexShape = {{2, 2}, {2, 2}};
+    tc.status = ge::GRAPH_FAILED;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_error_empty_group_index)
+{
+    // group_index must not be an empty tensor.
+    TilingCase tc;
+    tc.hasGroupIndex = true;
+    tc.groupIndexShape = {{0}, {0}};
+    tc.status = ge::GRAPH_FAILED;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_error_invalid_weight_rank)
+{
+    // weight rank must be in [1, 8]; rank-9 weight is invalid.
+    TilingCase tc;
+    tc.hasWeight = true;
+    tc.weightShape = {{1, 1, 1, 1, 1, 1, 1, 1, 1024}, {1, 1, 1, 1, 1, 1, 1, 1, 1024}};
+    tc.status = ge::GRAPH_FAILED;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_error_invalid_y_shape)
+{
+    // y last dim must be D/2; 1024 is invalid for x last dim 8192.
+    TilingCase tc;
+    tc.yShape = {{8, 128, 1024}, {8, 128, 1024}};
+    tc.status = ge::GRAPH_FAILED;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_error_invalid_scale_shape)
+{
+    // y_scale last dim must be ceil((D/2)/128) = 32; 16 is invalid.
+    TilingCase tc;
+    tc.scaleShape = {{8, 128, 16}, {8, 128, 16}};
+    tc.status = ge::GRAPH_FAILED;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_error_invalid_mx_scale_shape)
+{
+    // MX y_scale shape must be [..., ceil(ceil((D/2)/32)/2), 2].
+    TilingCase tc;
+    tc.scaleDtype = ge::DT_FLOAT8_E8M0;
+    tc.scaleShape = {{8, 128, 64}, {8, 128, 64}};
+    tc.quantMode = 1;
+    tc.roundScale = true;
+    tc.status = ge::GRAPH_FAILED;
+    ExecuteTilingCase(tc);
+}
+
+TEST_F(SwigluGroupQuantTilingTest, tiling_error_invalid_y_origin_shape)
+{
+    // y_origin last dim must be D/2; 1024 is invalid for x last dim 8192.
+    TilingCase tc;
+    tc.yDtype = ge::DT_HIFLOAT8;
+    tc.scaleDtype = ge::DT_FLOAT;
+    tc.dstType = ge::DT_HIFLOAT8;
+    tc.quantMode = 2;
+    tc.hasScale = true;
+    tc.outputOrigin = true;
+    tc.yOriginShape = {{8, 128, 1024}, {8, 128, 1024}};
     tc.status = ge::GRAPH_FAILED;
     ExecuteTilingCase(tc);
 }

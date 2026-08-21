@@ -17,7 +17,7 @@
 #define CONV_OPT_GROUP_IMPL_H
 
 #include "conv_config.h"
-#include "conv_framework_util.h"
+#include "conv_framework_util_arch35.h"
 #include "conv_opt_group_init_impl.h"
 #include "conv_util.h"
 
@@ -305,6 +305,12 @@ template <class Intf>
 __aicore__ inline bool OptGroupPreloadVecImpl(Intf* self)
 {
     while (self->ctx.groupOptIter < self->ctx.singleGroupOpt) {
+        if constexpr (Intf::groupOptPreloadFlag) {
+            if (self->ctx.groupOptIter == self->ctx.singleGroupOpt - 1 && self->ctx.updateEnlarge != 0) {
+                self->ctx.singleGroups = self->ctx.updateEnlarge;
+            }
+        }
+
         if (self->ctx.vecId != (self->ctx.groupOptIter % VEC_NUM)) {
             self->ctx.groupOptIter++;
             continue;

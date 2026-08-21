@@ -96,6 +96,17 @@ uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::GetBatchCoreCnt() const { retu
 
 const void* AdaptiveSlidingWindowCubeBasicAPITiling::GetTilingData() const { return &tilingData_; }
 
+uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::GetKernelType() const
+{
+    if (isAFullLoad_) {
+        return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI);
+    }
+    if (compileInfo_.npuArch == NpuArch::DAV_RESV && isBFullLoad_) {
+        return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI);
+    }
+    return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI);
+}
+
 uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::GetApiLevel(NpuArch npuArch) const
 {
     switch (npuArch) {
@@ -177,8 +188,8 @@ ge::graphStatus AdaptiveSlidingWindowCubeBasicAPITiling::DoLibApiTiling()
 
 void AdaptiveSlidingWindowCubeBasicAPITiling::CalculateNBufferNum4Cube()
 {
-    tilingData_.matmulTiling.stepKa = basicTiling_.stepKa;
-    tilingData_.matmulTiling.stepKb = basicTiling_.stepKb;
+    tilingData_.matmulTiling.kAL1 = basicTiling_.stepKa * tilingData_.matmulTiling.baseK;
+    tilingData_.matmulTiling.kBL1 = basicTiling_.stepKb * tilingData_.matmulTiling.baseK;
     uint64_t kL1 = 0;
     if (isAFullLoad_) {
         kL1 = basicTiling_.stepKb * tilingData_.matmulTiling.baseK;
@@ -216,8 +227,9 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::CalculateNBufferNum4Cube()
     tilingData_.matmulTiling.nBufferNum = usedL1Size <= aicoreParams_.l1Size ? qmmv3_tiling_const::L1_FOUR_BUFFER :
                                                                                qmmv3_tiling_const::L1_TWO_BUFFER;
     if (tilingData_.matmulTiling.nBufferNum == qmmv3_tiling_const::L1_FOUR_BUFFER) {
-        tilingData_.matmulTiling.stepKa = std::min(basicTiling_.stepKa, basicTiling_.stepKb);
-        tilingData_.matmulTiling.stepKb = tilingData_.matmulTiling.stepKa;
+        tilingData_.matmulTiling.kAL1 = std::min(basicTiling_.stepKa, basicTiling_.stepKb) *
+                                        tilingData_.matmulTiling.baseK;
+        tilingData_.matmulTiling.kBL1 = tilingData_.matmulTiling.kAL1;
     }
 }
 
@@ -280,6 +292,8 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::AnalyseFullLoadInfo()
 void AdaptiveSlidingWindowCubeBasicAPITiling::SetTilingData()
 {
     QuantBatchMatMulV3TilingUtil::SetCommonTilingData(inputParams_, tilingData_);
+    tilingData_.matmulTiling.weightMustHitL2 = static_cast<uint8_t>(
+        IsWeightMustHitL2(inputParams_, basicTiling_.baseM));
     if (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ) {
         tilingData_.params.x1QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::DEFAULT);
         tilingData_.params.x2QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERCHANNEL_MODE);

@@ -12,15 +12,25 @@
 #define CONV_BACKPROP_FUSION_BASE_PASS_H
 
 #include "conv_backprop_fusion_utils_pass.h"
+#include "ge/compliant_node_builder.h"
+#include "ge/es_graph_builder.h"
+#include "ge/es_tensor_holder.h"
 #include "ge/fusion/pass/decompose_pass.h"
+#include "log/log.h"
+#include "register/register_custom_pass.h"
 
 namespace ops {
+using namespace ge;
+using namespace ge::es;
+using namespace fusion;
+using namespace ConvBackpropFusionUtils;
 
 // ConvBackprop属性结构体
 struct ConvBackpropAttrs {
     std::vector<int64_t> strides;
     std::vector<int64_t> pads;
     std::vector<int64_t> dilations;
+    std::vector<int64_t> input_size;
     int64_t groups = 0;
     std::string dataFormat;
     int64_t opImplModeEnum = 0;
@@ -32,6 +42,7 @@ struct ConvBackpropAttrs {
         strides.clear();
         pads.clear();
         dilations.clear();
+        input_size.clear();
         groups = 0;
         dataFormat = "";
         opImplModeEnum = 0;
@@ -61,9 +72,13 @@ protected:
 
     virtual bool UpdateNodeInputDescInfo(ge::GNode* node);
 
+    virtual void SetNodeAttrs(ge::GNode& outNode);
+
     virtual ge::AscendString GetNodeType() const = 0;
 
-    virtual bool CheckTransposeNeeded() = 0;
+    virtual bool CheckTransposeNeeded() { return false; }
+
+    bool Update2DInputDesc(ge::TensorDesc& inputDesc);
 
 protected:
     NpuArch npuArch = NpuArch::DAV_RESV;
@@ -74,6 +89,11 @@ protected:
     ge::TensorDesc outputDesc;
 
     ConvBackpropAttrs convBpAttr;
+
+    // 是否是动态算子调用，带D算子为false，950中动静归一全部为true
+    bool isDynamic = true;
+
+    bool isArch35 = true;
 };
 
 } // namespace ops

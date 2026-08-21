@@ -197,15 +197,15 @@ private:
     __aicore__ inline void ComputeOneLineXSquareSum(LocalTensor<float>& rstdLocal, int64_t gmRowOffset,
                                                     uint32_t rowIndex)
     {
-        DataCopyPadParams padParams{false, 0, 0, 0};
-        DataCopyParams xDataCopyParams;
-        xDataCopyParams.blockCount = 1;
-        xDataCopyParams.srcStride = 0;
-        xDataCopyParams.dstStride = 0;
-        DataCopyParams xFoldDataCopyParams;
-        xFoldDataCopyParams.blockCount = 1;
-        xFoldDataCopyParams.srcStride = 0;
-        xFoldDataCopyParams.dstStride = 0;
+        DataCopyPadExtParams<T_X> padParams{false, 0, 0, 0};
+        DataCopyExtParams xDataCopyExtParams;
+        xDataCopyExtParams.blockCount = 1;
+        xDataCopyExtParams.srcStride = 0;
+        xDataCopyExtParams.dstStride = 0;
+        DataCopyExtParams xFoldDataCopyExtParams;
+        xFoldDataCopyExtParams.blockCount = 1;
+        xFoldDataCopyExtParams.srcStride = 0;
+        xFoldDataCopyExtParams.dstStride = 0;
 
         LocalTensor<float> cacheLocal = cacheBuf.Get<float>();
         LocalTensor<float> xFp32Tmp = xFp32Buf.Get<float>();
@@ -215,14 +215,14 @@ private:
             int64_t xGmOffset2 = gmRowOffset + baseN_ * (r + powerSplit_);
 
             // Step1: Load main tile, compute (x1+x2)² → xFp32Tmp, then Free
-            xDataCopyParams.blockLen = baseN_ * sizeof(T_X);
+            xDataCopyExtParams.blockLen = baseN_ * sizeof(T_X);
             LocalTensor<T_X> x1Local = inQueueX1.AllocTensor<T_X>();
-            DataCopyPad(x1Local, x1Gm[xGmOffset1], xDataCopyParams, padParams);
+            DataCopyPad(x1Local, x1Gm[xGmOffset1], xDataCopyExtParams, padParams);
             inQueueX1.EnQue<T_X>(x1Local);
             x1Local = inQueueX1.DeQue<T_X>();
 
             LocalTensor<T_X> x2Local = inQueueX2.AllocTensor<T_X>();
-            DataCopyPad(x2Local, x2Gm[xGmOffset1], xDataCopyParams, padParams);
+            DataCopyPad(x2Local, x2Gm[xGmOffset1], xDataCopyExtParams, padParams);
             inQueueX2.EnQue<T_X>(x2Local);
             x2Local = inQueueX2.DeQue<T_X>();
 
@@ -232,14 +232,14 @@ private:
 
             // Step2: Load fold tile, compute (x1Fold+x2Fold)² and accumulate to xFp32Tmp, then Free
             if (r < mainFoldCount_) {
-                xFoldDataCopyParams.blockLen = baseN_ * sizeof(T_X);
+                xFoldDataCopyExtParams.blockLen = baseN_ * sizeof(T_X);
                 LocalTensor<T_X> x1FoldLocal = inQueueX1.AllocTensor<T_X>();
-                DataCopyPad(x1FoldLocal, x1Gm[xGmOffset2], xFoldDataCopyParams, padParams);
+                DataCopyPad(x1FoldLocal, x1Gm[xGmOffset2], xFoldDataCopyExtParams, padParams);
                 inQueueX1.EnQue<T_X>(x1FoldLocal);
                 x1FoldLocal = inQueueX1.DeQue<T_X>();
 
                 LocalTensor<T_X> x2FoldLocal = inQueueX2.AllocTensor<T_X>();
-                DataCopyPad(x2FoldLocal, x2Gm[xGmOffset2], xFoldDataCopyParams, padParams);
+                DataCopyPad(x2FoldLocal, x2Gm[xGmOffset2], xFoldDataCopyExtParams, padParams);
                 inQueueX2.EnQue<T_X>(x2FoldLocal);
                 x2FoldLocal = inQueueX2.DeQue<T_X>();
 
@@ -247,14 +247,14 @@ private:
                 inQueueX1.FreeTensor(x1FoldLocal);
                 inQueueX2.FreeTensor(x2FoldLocal);
             } else if (r == mainFoldCount_ && foldTail_ > 0) {
-                xFoldDataCopyParams.blockLen = foldTail_ * sizeof(T_X);
+                xFoldDataCopyExtParams.blockLen = foldTail_ * sizeof(T_X);
                 LocalTensor<T_X> x1FoldLocal = inQueueX1.AllocTensor<T_X>();
-                DataCopyPad(x1FoldLocal, x1Gm[xGmOffset2], xFoldDataCopyParams, padParams);
+                DataCopyPad(x1FoldLocal, x1Gm[xGmOffset2], xFoldDataCopyExtParams, padParams);
                 inQueueX1.EnQue<T_X>(x1FoldLocal);
                 x1FoldLocal = inQueueX1.DeQue<T_X>();
 
                 LocalTensor<T_X> x2FoldLocal = inQueueX2.AllocTensor<T_X>();
-                DataCopyPad(x2FoldLocal, x2Gm[xGmOffset2], xFoldDataCopyParams, padParams);
+                DataCopyPad(x2FoldLocal, x2Gm[xGmOffset2], xFoldDataCopyExtParams, padParams);
                 inQueueX2.EnQue<T_X>(x2FoldLocal);
                 x2FoldLocal = inQueueX2.DeQue<T_X>();
 
@@ -270,15 +270,14 @@ private:
         }
 
         // final accumulated result to rstdLocal
-        __local_mem__ float* dstPtr = (__local_mem__ float*)rstdLocal.GetPhyAddr();
-        __local_mem__ float* cachePtr = (__local_mem__ float*)cacheLocal.GetPhyAddr() +
-                                        resultCacheID_ * AR_RECOMPUTE_SUM_LEN;
+        __ubuf__ float* dstPtr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+        __ubuf__ float* cachePtr = (__ubuf__ float*)cacheLocal.GetPhyAddr() + resultCacheID_ * AR_RECOMPUTE_SUM_LEN;
         __VEC_SCOPE__
         {
             RegTensor<float> a;
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-            DataCopy<float, LoadDist::DIST_NORM>(a, cachePtr);
-            DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr + rowIndex, a, pregOne);
+            LoadAlign<float, LoadDist::DIST_NORM>(a, cachePtr);
+            StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(dstPtr + rowIndex, a, pregOne);
         }
     }
 
@@ -286,13 +285,13 @@ private:
     __aicore__ inline void CalculateY(LocalTensor<float>& xFp32Local, LocalTensor<T_X>& yLocal,
                                       LocalTensor<float>& rstdLocal, uint32_t curN, uint32_t rowIdx)
     {
-        __local_mem__ float* xFp32Tmp = (__local_mem__ float*)xFp32Local.GetPhyAddr();
-        __local_mem__ T_GAMMA* gammaInUb = (__local_mem__ T_GAMMA*)gammaLocal_.GetPhyAddr();
-        __local_mem__ T_X* yInUb = (__local_mem__ T_X*)yLocal.GetPhyAddr();
-        __local_mem__ float* rstdInUb = (__local_mem__ float*)rstdLocal.GetPhyAddr();
-        __local_mem__ T_GAMMA* betaInUb;
+        __ubuf__ float* xFp32Tmp = (__ubuf__ float*)xFp32Local.GetPhyAddr();
+        __ubuf__ T_GAMMA* gammaInUb = (__ubuf__ T_GAMMA*)gammaLocal_.GetPhyAddr();
+        __ubuf__ T_X* yInUb = (__ubuf__ T_X*)yLocal.GetPhyAddr();
+        __ubuf__ float* rstdInUb = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+        __ubuf__ T_GAMMA* betaInUb;
         if constexpr (hasBeta) {
-            betaInUb = (__local_mem__ T_GAMMA*)betaLocal_.GetPhyAddr();
+            betaInUb = (__ubuf__ T_GAMMA*)betaLocal_.GetPhyAddr();
         }
 
         uint16_t loopCols = static_cast<uint16_t>((curN + VL_F32 - 1) / VL_F32);
@@ -302,7 +301,7 @@ private:
             RegTensor<float> xRegFp32, gammaRegFp32, rstdReg, betaRegFp32;
             MaskReg maskReg;
 
-            AscendC::MicroAPI::DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdInUb + rowIdx);
+            AscendC::MicroAPI::LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdInUb + rowIdx);
             uint32_t sregCount = curN;
             for (uint16_t r = 0; r < loopCols; ++r) {
                 uint32_t offset = r * VL_F32;

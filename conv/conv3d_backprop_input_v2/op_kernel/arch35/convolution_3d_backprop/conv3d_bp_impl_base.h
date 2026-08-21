@@ -17,18 +17,17 @@
 #define CONV3D_BP_IMPL_ADVANCE_H
 
 #include "conv3d_bp_config_base.h"
-#include "conv3d_bp_func.h"
-#include "conv3d_bp_util.h"
+#include "conv3d_bp_func_arch35.h"
+#include "conv3d_bp_util_arch35.h"
 #include "basic_api/kernel_basic_intf.h"
 #include "kernel_common.h"
-#include "../conv3d_backprop_input_v2/conv3d_backprop_input_v2_tiling_data.h"
 
 using AscendC::LoadData2DParams;
 using AscendC::LoadData3DParamsV2;
 using AscendC::MmadParams;
 using AscendC::TPipe;
 using AscendC::TQue;
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || __DAV_35_FAMILY__
 using AscendC::LoadData2DParamsV2;
 #endif
 
@@ -66,7 +65,8 @@ public:
     struct ContextData : public Config::ContextData {
         __aicore__ inline ContextData(){};
         DEFINE_STUCT_FIELD(TPipe, pipe_);
-        DEFINE_STUCT_FIELD(const conv_bp_v2_kernel::TConv3DInputV2Tiling*, tiling_);
+        DEFINE_STUCT_FIELD(const Conv3DBackpropInputArch35TilingData*, tiling_);
+        DEFINE_STUCT_FIELD(uint8_t, curEnableFullLoad_);
         DEFINE_STUCT_FIELD(uint64_t, mIter_);
         DEFINE_STUCT_FIELD(uint32_t, nIter_);
         DEFINE_STUCT_FIELD(uint64_t, kIter_);
@@ -177,7 +177,7 @@ public:
         DEFINE_STUCT_FIELD(LocalTensor<typename Intf::ScaleT>, scaleL1Buf_);
         DEFINE_STUCT_FIELD(GlobalTensor<float>, l0cOutGm_); // tmp workspace to store result data with fp32
         DEFINE_STUCT_FIELD(GlobalTensor<typename Intf::DstT>, l0cOutWorkspace_); // tmp workspace for kernel split
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || __DAV_35_FAMILY__
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, b1UbPing_, TPosition::B1);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, b1UbPong_, TPosition::B1);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, vecBuf_, TPosition::VECIN);

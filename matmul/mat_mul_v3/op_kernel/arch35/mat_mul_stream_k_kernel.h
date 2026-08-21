@@ -27,7 +27,7 @@ static __aicore__ inline void CustomDataCopyOut(const __gm__ void* gm, const Loc
                                                 const void* dataCopyOutParams, const uint64_t tilingPtr,
                                                 const uint64_t dataPtr)
 {
-    FixpipeParamsC310<CO2Layout::ROW_MAJOR> fixpipeParams;
+    FixpipeParamsArch3510<CO2Layout::ROW_MAJOR> fixpipeParams;
     auto params = static_cast<const DataCopyOutParams*>(dataCopyOutParams);
     fixpipeParams.nSize = params->oriNSize;
     fixpipeParams.dstStride = params->dstStride;
@@ -153,7 +153,7 @@ __aicore__ inline void MatmulStreamKKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, BL
         SetAtomicNone();
         mm_.SetSubBlockIdx(0);
         mm_.Init(&block_.matmulTilingData_->tCubeTiling, pipe_);
-        mm_.SetHF32(block_.matmulTilingData_->isHf32, 1);
+        mm_.SetHF32(block_.matmulTilingData_->mmadParam, 1);
         SetMMLayoutTransform(true); // fixp使用n搬出，达到cube和fixp并行的效果
         for (uint64_t j = 0; j < block_.params_.round; j++) {
             StreamKAicProcess(block_.UpdateLoopIndex(j));

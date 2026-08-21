@@ -2,14 +2,14 @@
 
 ## 产品支持情况
 
-| 产品 | 是否支持 |
-| :----------------------------------------------------------- | :------:|
-| <term>Ascend 950PR/Ascend 950DT</term>                       | √ |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     | √ |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     | √ |
-| <term>Atlas 200I/500 A2 推理产品</term>                      | × |
-| <term>Atlas 推理系列产品</term>                              | × |
-| <term>Atlas 训练系列产品</term>                              | √ |
+|产品             |  是否支持  |
+|:-------------------------|:----------:|
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>     |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -83,28 +83,14 @@
 
 ## 约束说明
 
-- input_gradients 和 input_features 的 dtype 必须一致，不支持混合精度。
-- input_gradients 和 input_features 满足 broadcast 关系，broadcast 后 shape 与 input_features 相同；output_backprops 的 shape 与 input_features 相同。
-- beta 和 threshold 为 Host 侧标量属性，非 Tensor。
+- input_gradients和input_features的dtype必须一致，不支持混合精度。
+- input_gradients和input_features满足broadcast关系，broadcast后shape与input_features相同；output_backprops的shape与input_features相同。
+- beta和threshold为Host侧标量属性，非Tensor。
 - 默认确定性实现。
 
 ## 调用说明
 
-<table><thead>
-  <tr>
-    <th>调用方式</th>
-    <th>调用样例</th>
-    <th>说明</th>
-  </tr></thead>
-<tbody>
-  <tr>
-    <td>aclnn调用</td>
-    <td><a href="examples/test_aclnn_softplus_v2_grad.cpp">test_aclnn_softplus_v2_grad</a></td>
-    <td>参见<a href="../../docs/zh/invocation/quick_op_invocation.md">算子调用</a>完成算子编译和验证。</td>
-  </tr>
-  <tr>
-    <td>图模式调用</td>
-    <td><a href="examples/test_geir_softplus_v2_grad.cpp">test_geir_softplus_v2_grad</a></td>
-    <td>通过<a href="op_graph/softplus_v2_grad_proto.h">算子IR</a>构图方式调用SoftplusV2Grad算子。</td>
-  </tr>
-</tbody></table>
+| 调用方式 | 调用样例                                                                   | 说明                                                             |
+|--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
+| aclnn调用 | [test_aclnn_softplus_v2_grad](./examples/test_aclnn_softplus_v2_grad.cpp) | 通过[aclnnSoftplusBackward](./docs/aclnnSoftplusBackward.md)接口方式调用SoftplusV2Grad算子。    |
+| 图模式调用 | [test_geir_softplus_v2_grad](./examples/test_geir_softplus_v2_grad.cpp)   | 通过<a href="op_graph/softplus_v2_grad_proto.h">算子IR</a>构图方式调用SoftplusV2Grad算子。 |

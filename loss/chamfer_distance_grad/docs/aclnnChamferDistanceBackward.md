@@ -4,14 +4,24 @@
 
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>     |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas 推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas 训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -23,50 +33,51 @@
   - ChamferDistance（倒角距离）正向算子计算公式为：
 
     $dist1_i=Min((x_{1_i}−x_2)^2+(y_{1_i}−y_2)^2)，x_2, y_2∈xyz2$
+
     $dist2_i=Min((x_{2_i}-x_1)^2+(y_{2_i}-y_1)^2)，x_1, y_1∈xyz1$
 
   - 反向算子即为对该公式求导，计算公式为：
-    - $dist1_i$ 对$x_{1_i}$ 的导数 $=2*grad\_dist1*(x_{1_i}-x_2)$
+    - $dist1_i$ 对$x_{1_i}$ 的导数 $=2*gradDist1*(x_{1_i}-x_2)$
 
-      其中：$x_{1_i}∈xyz1$，$x_2$是根据正向输出的id1的索引值从xyz2中取出距离最小的点的横坐标，单点求导公式如上，因为单点梯度更新的位置是连续的，所以考虑多点并行计算。
+      其中：$x_{1_i}∈xyz1$，$x_2$是根据正向输出的idx1的索引值从xyz2中取出距离最小的点的横坐标，单点求导公式如上，因为单点梯度更新的位置是连续的，所以考虑多点并行计算。
 
-    - $dist1_i对y_{1_i}$ 的导数 $=2*grad\_dist1*(y_{1_i}-y_2)$
+    - $dist1_i对y_{1_i}$ 的导数 $=2*gradDist1*(y_{1_i}-y_2)$
 
-      其中$y_{1_i}∈xyz1$，$y_2$是根据正向输出的id1的索引值从xyz2中取出距离最小的点的纵坐标，单点求导公式如上，因为单点梯度更新的位置是连续的，所以也可以考虑多点并行计算。
+      其中$y_{1_i}∈xyz1$，$y_2$是根据正向输出的idx1的索引值从xyz2中取出距离最小的点的纵坐标，单点求导公式如上，因为单点梯度更新的位置是连续的，所以也可以考虑多点并行计算。
 
-    - $dist1_i$ 对 $x_2$的导数 $=-2*grad\_dist1*(x_1-x_{2_i})$
+    - $dist1_i$ 对 $x_2$的导数 $=-2*gradDist1*(x_1-x_{2_i})$
 
-      其中$x_{2_i}∈xyz2，x_1$是根据正向输出的id1的索引值从xyz2中取出距离最小的点的横坐标，单点求导公式如上，因为单点梯度需要根据最小距离值对应的索引值去更新，所以这块无法并行只能单点计算。
+      其中$x_{2_i}∈xyz2，x_1$是根据正向输出的idx1的索引值从xyz2中取出距离最小的点的横坐标，单点求导公式如上，因为单点梯度需要根据最小距离值对应的索引值去更新，所以这块无法并行只能单点计算。
 
-    - $dist1_i$ 对$y_2$的导数$=-2*grad\_dist1*(y_1-y_{2_i})$
+    - $dist1_i$ 对$y_2$的导数$=-2*gradDist1*(y_1-y_{2_i})$
 
-      其中$y_{2_i}∈xyz2$，$y_1$是根据正向输出的id1的索引值从xyz2中取出距离最小的点的纵坐标，单点求导公式如上，因为单点梯度需要根据最小值对应的索引值去更新，所以这块也无法并行只能单点计算。
+      其中$y_{2_i}∈xyz2$，$y_1$是根据正向输出的idx1的索引值从xyz2中取出距离最小的点的纵坐标，单点求导公式如上，因为单点梯度需要根据最小值对应的索引值去更新，所以这块也无法并行只能单点计算。
 
   对应$dist2_i$对$x_{2_i}$ 、$x_1$、$y_{2_i}$ 、$y_1$的导数和上述过程类似，这里不再赘述。
 
   最终计算公式如下，i∈[0,n)：
 
-  $grad_xyz1[2*i] = 2*grad\_dist1*(x_{1_i}-x_2) - 2*grad\_dist1*(x_1-x_{2_i})$
+  $gradXyz1[2*i] = 2*gradDist1*(x_{1_i}-x_2) - 2*gradDist1*(x_1-x_{2_i})$
 
-  $grad_xyz1[2*i+1] = 2*grad\_dist1*(y_{1_i}-y_2) - 2*grad\_dist1*(y_1-y_{2_i})$
+  $gradXyz1[2*i+1] = 2*gradDist1*(y_{1_i}-y_2) - 2*gradDist1*(y_1-y_{2_i})$
 
-  $grad_xyz2[2*i] = 2*grad\_dist2*(x_{1_i}-x_2) - 2*grad\_dist2*(x_1-x_{2_i})$
+  $gradXyz2[2*i] = 2*gradDist2*(x_{1_i}-x_2) - 2*gradDist2*(x_1-x_{2_i})$
 
-  $grad_xyz2[2*i+1] = 2*grad\_dist2*(y_{1_i}-y_2) - 2*grad\_dist2*(y_1-y_{2_i})$
+  $gradXyz2[2*i+1] = 2*gradDist2*(y_{1_i}-y_2) - 2*gradDist2*(y_1-y_{2_i})$
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnChamferDistanceBackwardGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnChamferDistanceBackward”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnChamferDistanceBackwardGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnChamferDistanceBackward”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnChamferDistanceBackwardGetWorkspaceSize(
-    const aclTensor* xyz1, 
-    const aclTensor* xyz2, 
-    const aclTensor* idx1, 
+    const aclTensor* xyz1,
+    const aclTensor* xyz2,
+    const aclTensor* idx1,
     const aclTensor* idx2,
-    const aclTensor* gradDist1, 
-    const aclTensor* gradDist2, 
-    aclTensor*       gradXyz1, 
+    const aclTensor* gradDist1,
+    const aclTensor* gradDist2,
+    aclTensor*       gradXyz1,
     aclTensor*       gradXyz2,
     uint64_t*        workspaceSize,
     aclOpExecutor**  executor)
@@ -74,9 +85,9 @@ aclnnStatus aclnnChamferDistanceBackwardGetWorkspaceSize(
 
 ```Cpp
 aclnnStatus aclnnChamferDistanceBackward(
-    void*            workspace, 
-    uint64_t         workspaceSize, 
-    aclOpExecutor*   executor, 
+    void*            workspace,
+    uint64_t         workspaceSize,
+    aclOpExecutor*   executor,
     aclrtStream      stream)
 ```
 
@@ -210,10 +221,10 @@ aclnnStatus aclnnChamferDistanceBackward(
 
 - **返回值**：
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口完成入参校验，出现以下场景时报错：
-  
+
   <table class="tg" style="undefined;table-layout: fixed; width: 951px"><colgroup>
   <col style="width: 258px">
   <col style="width: 86px">
@@ -229,7 +240,7 @@ aclnnStatus aclnnChamferDistanceBackward(
     <tr>
       <td class="tg-0pky">ACLNN_ERR_PARAM_NULLPTR</td>
       <td class="tg-0pky">161001</td>
-      <td class="tg-0pky">传入的xyz1、xyz2、idx1、idx2、gradDist1、gradDist2或输出grad_xyz1、grad_xyz2是空指针。</td>
+      <td class="tg-0pky">传入的xyz1、xyz2、idx1、idx2、gradDist1、gradDist2或输出gradXyz1、gradXyz2是空指针。</td>
     </tr>
     <tr>
       <td class="tg-0pky" rowspan="3">ACLNN_ERR_PARAM_INVALID</td>
@@ -286,7 +297,7 @@ aclnnStatus aclnnChamferDistanceBackward(
 
 - **返回值**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
@@ -295,7 +306,7 @@ aclnnStatus aclnnChamferDistanceBackward(
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
 #include <iostream>

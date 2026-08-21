@@ -16,9 +16,11 @@
 #ifndef MATH_COMMON_ONNX_COMMON_H
 #define MATH_COMMON_ONNX_COMMON_H
 
+#include <map>
+#include <cerrno>
+#include <cstdlib>
 #include <string>
 #include <vector>
-#include <map>
 
 #include "stub_ops.h"
 #include "register/register.h"
@@ -29,6 +31,21 @@
 #include "onnx/proto/ge_onnx.pb.h"
 
 namespace domi {
+inline bool StrToFloat(const std::string& str, float& value)
+{
+    if (str.empty()) {
+        return false;
+    }
+    errno = 0;
+    char* end_ptr = nullptr;
+    const float parsed = std::strtof(str.c_str(), &end_ptr);
+    if (end_ptr == str.c_str() || *end_ptr != '\0' || errno == ERANGE) {
+        return false;
+    }
+    value = parsed;
+    return true;
+}
+
 template <typename T>
 inline std::string GetOpName(const T& op)
 {
@@ -85,6 +102,15 @@ inline Status ChangeFormatFromOnnx(ge::Operator& op, const int idx, ge::Format f
     return SUCCESS;
 }
 
+inline int64_t GetEnableUncacheFromNode(const ge::onnx::NodeProto* node)
+{
+    for (const auto& attr : node->attribute()) {
+        if (attr.name() == "enable_uncache" && attr.type() == ge::onnx::AttributeProto::INT) {
+            return attr.i();
+        }
+    }
+    return 0;
+}
 } // namespace domi
 
 #endif //  MATH_COMMON_ONNX_COMMON_H

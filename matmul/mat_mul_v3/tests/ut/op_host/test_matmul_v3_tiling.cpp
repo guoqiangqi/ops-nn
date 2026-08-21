@@ -40,8 +40,10 @@ string get_map_string(const std::map<string, string>& map, const string& key)
 
 bool IsDisplayTilingdata(const string& case_name, size_t index, uint64_t tilingKey)
 {
-    // 0-18 22-27 30-32 48-57 表示mm实际用到的tilingdata
-    if (index < 18UL || (index >= 22UL && index <= 27UL) || (index >= 30UL && index <= 32UL) ||
+    // 0-18 23-27 30-32 48-57 表示mm实际用到的tilingdata
+    // 新增rowStride后原字段innerBatch的index=22 按照之前设计, 非连续字段不在参数化用例中验证，单独设计ut验证即可
+    // 特修改此处index >= 23UL，跳过innerBatch slice rowStride这些字段
+    if (index < 18UL || (index >= 23UL && index <= 27UL) || (index >= 30UL && index <= 32UL) ||
         (index >= 48UL && index <= 57UL)) {
         return true;
     }
@@ -262,8 +264,8 @@ static void TestSlice(const TilingTestParam& param)
     // init tiling class
     optiling::matmul_v3_advanced::MatMulV3Tiling mmv3Tiling(tiling_context);
     // only for ut coverage
-    bool checkNonContiguous = mmv3Tiling.CheckIsNonContiguous(mkDims, knDims);
-    bool checkSlice = mmv3Tiling.CheckSelfSlice(mkDims);
+    auto checkNonContiguous = mmv3Tiling.ExtractNonContiguousDims(mkDims, knDims);
+    auto checkSlice = mmv3Tiling.ExtractSliceDims(mkDims);
 }
 
 static void TestOneParamCase(const TilingTestParam& param)
@@ -2002,7 +2004,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      31,
      18UL,
-     "31 11665 47 89 384 48 64 384 48 32 89 1 1 1 1 0 0 33686016 "},
+     "31 11665 47 89 384 48 128 384 48 32 89 1 1 1 1 0 0 33686016 "},
     {"MatMulV3_950_basic_testNZ_aFullLoad",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":true,"transpose_b":true, "offset_x":0, "opImplMode":0},
@@ -2031,7 +2033,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      31,
      82UL,
-     "31 32 8400 16 32 272 16 32 272 16 16 1 1 1 1 0 0 33686016 0 32 1 0 "},
+     "31 32 8400 16 32 272 64 32 272 16 16 1 1 1 1 0 0 33686016 0 32 1 0 "},
     {"MatMulV3_950_basic_testNZ_aswt",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":true,"transpose_b":false, "offset_x":0, "opImplMode":0},
@@ -2060,7 +2062,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      28,
      18UL,
-     "28 8906 2 15083 320 16 96 320 16 48 15083 1 1 1 1 0 0 33686016 "},
+     "28 8906 2 15083 320 16 192 320 16 48 15083 1 1 1 1 0 0 33686016 "},
     {"MatMulV3_950_basic_test15",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true, "offset_x":0, "opImplMode":0},
@@ -2176,7 +2178,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      27,
      66UL,
-     "27 4 1280 8192 16 48 512 16 48 256 8192 1 1 1 1 0 0 33686016 0 16 1 0 "},
+     "27 4 1280 8192 16 48 1024 16 48 256 8192 1 1 1 1 0 0 33686016 0 16 1 0 "},
     {"MatMulV3_950_basic_test20",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":true,"transpose_b":true, "offset_x":0, "opImplMode":0},
@@ -2263,7 +2265,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      30,
      66UL,
-     "30 48 3306 953 48 112 256 48 112 128 953 1 1 1 1 0 0 33686016 0 48 1 0 "},
+     "30 48 3306 953 48 112 512 48 112 128 953 1 1 1 1 0 0 33686016 0 48 1 0 "},
     // {
     //   "MatMulV3_950_al1_full_load_23", "MatMulV3", R"({"_pattern": "MatMul",
     //   "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "opImplMode":0},
@@ -2308,7 +2310,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      27,
      66UL,
-     "27 190 2130 16 64 256 16 64 256 16 16 1 1 1 1 0 0 33686016 "},
+     "27 190 2130 16 64 256 64 64 256 16 16 1 1 1 1 0 0 33686016 "},
     {"MatMulV3_950_abl1_full_load_04",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "opImplMode":0},
@@ -2337,7 +2339,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      32,
      66UL,
-     "32 304 3152 112 160 208 128 160 208 64 112 1 1 1 1 0 0 33620480 0 160 1 0 "},
+     "32 304 3152 112 160 208 256 160 208 64 112 1 1 1 1 0 0 33620480 0 160 1 0 "},
     {"MatMulV3_950_al1_full_load_05",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false},
@@ -2582,7 +2584,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      27,
      66UL,
-     "27 560 80 953 64 32 512 64 32 256 953 1 1 1 1 0 0 33686016 0 64 1 0 "},
+     "27 560 80 953 64 32 1024 64 32 256 953 1 1 1 1 0 0 33686016 0 64 1 0 "},
     {"MatMulV3_950_abl1_full_load_27",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false,"offset_x":0, "opImplMode":0},
@@ -2611,7 +2613,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      20,
      18UL,
-     "20 640 480 32 128 128 32 128 128 32 32 1 1 1 1 0 0 33686016 "},
+     "20 640 480 32 128 128 128 128 128 32 32 1 1 1 1 0 0 33686016 "},
     {"MatMulV3_950_abl1_full_load_28",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "opImplMode":0},
@@ -2640,7 +2642,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      32,
      66UL,
-     "32 512 16 1024 16 16 1024 16 16 512 1024 1 1 1 1 0 0 33686016 0 16 1 0 ",
+     "32 512 16 1024 16 16 2048 16 16 512 1024 1 1 1 1 0 0 33686016 0 16 1 0 ",
      ge::DT_FLOAT,
      ge::DT_FLOAT},
     {"MatMulV3_950_abl1_full_load_29",
@@ -2671,7 +2673,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      24,
      18UL,
-     "24 560 20 300 48 16 320 48 16 160 300 1 1 1 1 0 0 33686016 ",
+     "24 560 20 300 48 16 640 48 16 160 300 1 1 1 1 0 0 33686016 ",
      ge::DT_FLOAT,
      ge::DT_FLOAT},
     {"MatMulV3_950_abl1_full_load_31",
@@ -2702,7 +2704,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      30,
      66UL,
-     "30 944 80 48 32 80 48 32 80 48 48 1 1 1 1 0 0 33686016 0 32 1 0 "},
+     "30 944 80 48 32 80 192 32 80 48 48 1 1 1 1 0 0 33686016 0 32 1 0 "},
     {"MatMulV3_950_bl1_full_load_32",
      "MatMulV3",
      R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false, "offset_x":0, "opImplMode":0},
@@ -2731,7 +2733,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      32,
      18UL,
-     "32 1022 25 1024 32 32 512 32 32 256 1024 1 1 1 1 0 0 33686016 0 32 1 0 ",
+     "32 1022 25 1024 32 32 1024 32 32 256 1024 1 1 1 1 0 0 33686016 0 32 1 0 ",
      ge::DT_FLOAT,
      ge::DT_FLOAT},
     {"MatMulV3_950_fixpipe_opti_01",
@@ -2822,7 +2824,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      20,
      24578UL,
-     "20 160 128 2080000 32 32 512 32 32 256 2080000 1 1 1 1 0 0 33686016 0 32 1 0 ",
+     "20 160 128 2080000 32 32 1024 32 32 256 2080000 1 1 1 1 0 0 33686016 0 32 1 0 ",
      ge::DT_FLOAT,
      ge::DT_FLOAT},
     // ASWT大于一轮切换基础API
@@ -4711,11 +4713,300 @@ TEST_F(MatMulV3TilingRuntime, 950_slice_non_contiguous_case)
     uint32_t block_dim = tiling_context->GetBlockDim();
     string case_name = "950_slice_non_contiguous_case";
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData(), case_name, tiling_key);
-    auto golden_tiling_data = GenGoldenTilingData("1 10 4 7 16 16 16 16 16 16 7 1 1 1 1 0 0 33686016 0 2 0 0",
+    auto golden_tiling_data = GenGoldenTilingData("1 10 4 7 16 16 64 16 16 16 7 1 1 1 1 0 0 33686016 0 2 0 0",
                                                   case_name, tiling_key);
     cout << "===== 950_slice_non_contiguous_case:" << tiling_key << " === \n" << tiling_data_result << std::endl;
     ASSERT_EQ(tiling_key, 20482);
     ASSERT_EQ(block_dim, 1);
+    ASSERT_EQ(tiling_data_result, golden_tiling_data);
+}
+
+// ========== rowStride 验证测试用例 ==========
+
+// Case 1: 连续 + 转置 (rowStride应该等于1)
+TEST_F(MatMulV3TilingRuntime, 950_rowstride_continuous_transpose)
+{
+    gert::StorageShape x1_shape = {{128, 256}, {128, 256}};
+    gert::StorageShape x2_shape = {{128, 64}, {128, 64}};
+
+    gert::TensorV2 x1Tensor(x1_shape, {ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()}, TensorPlacement::kOnHost,
+                            ge::DT_FLOAT16, nullptr, nullptr);
+    gert::TensorV2 x2Tensor(x2_shape, {ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()}, TensorPlacement::kOnHost,
+                            ge::DT_FLOAT16, nullptr, nullptr);
+
+    std::vector<gert::StorageShape> output_shapes(1, {{256, 64}, {256, 64}});
+    std::vector<void*> output_shapes_ref(1);
+    for (size_t i = 0; i < output_shapes.size(); ++i) {
+        output_shapes_ref[i] = &output_shapes[i];
+    }
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    string compile_info_string =
+        R"({"_pattern": "MatMul", "attrs":{"transpose_a":true,"transpose_b":false,"offset_x":0,"opImplMode":0},
+      "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
+      "block_dim":{"CORE_NUM":32, "vector_core_cnt": 64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
+      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 235952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM":32, "vector_core_cnt": 64, "socVersion": "Ascend950" },
+      "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})";
+    optiling::MatmulV3CompileInfo compile_info;
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    map<string, string> soc_version;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+    aicore_spec["cube_freq"] = "1800";
+
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3"), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling_parse;
+    auto gen_simplifiedkey_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->gen_simplifiedkey;
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+    if (get_map_string(soc_version, "NpuArch") == "3510") {
+        compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+    }
+
+    auto tiling_data = gert::TilingData::CreateCap(2048);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    std::vector<gert::TensorV2*> inputTensors = {&x1Tensor, &x2Tensor};
+
+    gert::KernelRunContextHolder holder;
+    holder = gert::TilingContextFaker()
+                 .SetOpType("MatMulV3")
+                 .IrInstanceNum({1, 1}, {1})
+                 .InputTensors(inputTensors)
+                 .OutputShapes(output_shapes_ref)
+                 .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(true)},
+                             {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                             {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                             {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                 .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                 .CompileInfo(&compile_info)
+                 .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                 .TilingData(tiling_data.get())
+                 .Workspace(ws_size)
+                 .Build();
+
+    auto tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    ge::char_t simplifiedKey[100] = {0};
+    ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
+    uint64_t tiling_key = tiling_context->GetTilingKey();
+    uint32_t block_dim = tiling_context->GetBlockDim();
+    string case_name = "950_rowstride_continuous_transpose";
+    auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData(), case_name, tiling_key);
+    auto golden_tiling_data = GenGoldenTilingData("4 256 64 128 64 64 512 64 64 128 128 1 1 1 1 0 0 33686016",
+                                                  case_name, tiling_key);
+    cout << "===== " << case_name << ":" << tiling_key << " === \n" << tiling_data_result << std::endl;
+    ASSERT_EQ(tiling_key, 18UL);
+    ASSERT_EQ(block_dim, 4);
+    ASSERT_EQ(tiling_data_result, golden_tiling_data);
+}
+
+// Case 2: 连续 + 不转置 (rowStride应该等于k=256)
+TEST_F(MatMulV3TilingRuntime, 950_rowstride_continuous_no_transpose)
+{
+    gert::StorageShape x1_shape = {{128, 256}, {128, 256}};
+    gert::StorageShape x2_shape = {{256, 64}, {256, 64}};
+
+    gert::TensorV2 x1Tensor(x1_shape, {ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()}, TensorPlacement::kOnHost,
+                            ge::DT_FLOAT16, nullptr, nullptr);
+    gert::TensorV2 x2Tensor(x2_shape, {ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()}, TensorPlacement::kOnHost,
+                            ge::DT_FLOAT16, nullptr, nullptr);
+
+    std::vector<gert::StorageShape> output_shapes(1, {{128, 64}, {128, 64}});
+    std::vector<void*> output_shapes_ref(1);
+    for (size_t i = 0; i < output_shapes.size(); ++i) {
+        output_shapes_ref[i] = &output_shapes[i];
+    }
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    string compile_info_string =
+        R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false,"offset_x":0,"opImplMode":0},
+      "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
+      "block_dim":{"CORE_NUM":32, "vector_core_cnt": 64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
+      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 235952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM":32, "vector_core_cnt": 64, "socVersion": "Ascend950" },
+      "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})";
+    optiling::MatmulV3CompileInfo compile_info;
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    map<string, string> soc_version;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+    aicore_spec["cube_freq"] = "1800";
+
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3"), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling_parse;
+    auto gen_simplifiedkey_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->gen_simplifiedkey;
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+    if (get_map_string(soc_version, "NpuArch") == "3510") {
+        compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+    }
+
+    auto tiling_data = gert::TilingData::CreateCap(2048);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    std::vector<gert::TensorV2*> inputTensors = {&x1Tensor, &x2Tensor};
+
+    gert::KernelRunContextHolder holder;
+    holder = gert::TilingContextFaker()
+                 .SetOpType("MatMulV3")
+                 .IrInstanceNum({1, 1}, {1})
+                 .InputTensors(inputTensors)
+                 .OutputShapes(output_shapes_ref)
+                 .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                             {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                             {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                             {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                 .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                 .CompileInfo(&compile_info)
+                 .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                 .TilingData(tiling_data.get())
+                 .Workspace(ws_size)
+                 .Build();
+
+    auto tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    ge::char_t simplifiedKey[100] = {0};
+    ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
+    uint64_t tiling_key = tiling_context->GetTilingKey();
+    uint32_t block_dim = tiling_context->GetBlockDim();
+    string case_name = "950_rowstride_continuous_no_transpose";
+    auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData(), case_name, tiling_key);
+    auto golden_tiling_data = GenGoldenTilingData("8 128 64 256 16 64 1024 16 64 256 256 1 1 1 1 0 0 33686016",
+                                                  case_name, tiling_key);
+    cout << "===== " << case_name << ":" << tiling_key << " === \n" << tiling_data_result << std::endl;
+    ASSERT_EQ(tiling_key, 2UL);
+    ASSERT_EQ(block_dim, 8);
+    ASSERT_EQ(tiling_data_result, golden_tiling_data);
+}
+
+// Case 3: 非连续 2D slice (rowStride应该等于stride[0]=66)
+TEST_F(MatMulV3TilingRuntime, 950_rowstride_noncontiguous_2d_slice)
+{
+    // view shape: [128, 64], storage shape: [128, 66]
+    // stride: [66, 1]
+    gert::StorageShape x1_shape = {{128, 64}, {128, 66}};
+    gert::StorageShape x2_shape = {{64, 32}, {64, 32}};
+
+    gert::TensorV2 x1Tensor(x1_shape, {ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()}, TensorPlacement::kOnHost,
+                            ge::DT_FLOAT16, nullptr, nullptr);
+    gert::TensorV2 x2Tensor(x2_shape, {ge::FORMAT_ND, ge::FORMAT_ND, ExpandDimsType()}, TensorPlacement::kOnHost,
+                            ge::DT_FLOAT16, nullptr, nullptr);
+
+    std::vector<gert::StorageShape> output_shapes(1, {{128, 32}, {128, 32}});
+    std::vector<void*> output_shapes_ref(1);
+    for (size_t i = 0; i < output_shapes.size(); ++i) {
+        output_shapes_ref[i] = &output_shapes[i];
+    }
+
+    fe::PlatFormInfos platform_info;
+    platform_info.Init();
+    string compile_info_string =
+        R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":false,"offset_x":0,"opImplMode":0},
+      "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
+      "block_dim":{"CORE_NUM":32, "vector_core_cnt": 64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
+      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 235952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM":32, "vector_core_cnt": 64, "socVersion": "Ascend950" },
+      "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})";
+    optiling::MatmulV3CompileInfo compile_info;
+    auto kernel_holder = gert::KernelRunContextFaker()
+                             .KernelIONum(2, 1)
+                             .Inputs({const_cast<char*>(compile_info_string.c_str()),
+                                      reinterpret_cast<void*>(&platform_info)})
+                             .Outputs({&compile_info})
+                             .Build();
+
+    map<string, string> soc_infos;
+    map<string, string> aicore_spec;
+    map<string, string> intrinsics;
+    map<string, string> soc_version;
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+    aicore_spec["cube_freq"] = "1800";
+
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3"), nullptr);
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling;
+    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->tiling_parse;
+    auto gen_simplifiedkey_func = gert::OpImplRegistry::GetInstance().GetOpImpl("MatMulV3")->gen_simplifiedkey;
+    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", soc_version);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("VectorCore");
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
+                                                                                            intrinsics);
+    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+    if (get_map_string(soc_version, "NpuArch") == "3510") {
+        compile_info.aivNum = std::stoi(soc_infos["vector_core_cnt"]);
+    }
+
+    auto tiling_data = gert::TilingData::CreateCap(2048);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    std::vector<gert::TensorV2*> inputTensors = {&x1Tensor, &x2Tensor};
+
+    gert::KernelRunContextHolder holder;
+    holder = gert::TilingContextFaker()
+                 .SetOpType("MatMulV3")
+                 .IrInstanceNum({1, 1}, {1})
+                 .InputTensors(inputTensors)
+                 .OutputShapes(output_shapes_ref)
+                 .NodeAttrs({{"adj_x1", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                             {"adj_x2", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                             {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                             {"opImplMode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                 .NodeOutputTd(0, DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+                 .CompileInfo(&compile_info)
+                 .PlatformInfo(reinterpret_cast<char*>(&platform_info))
+                 .TilingData(tiling_data.get())
+                 .Workspace(ws_size)
+                 .Build();
+
+    auto tiling_context = holder.GetContext<gert::TilingContext>();
+    ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    ge::char_t simplifiedKey[100] = {0};
+    ASSERT_EQ(gen_simplifiedkey_func(tiling_context, simplifiedKey), ge::GRAPH_SUCCESS);
+    uint64_t tiling_key = tiling_context->GetTilingKey();
+    uint32_t block_dim = tiling_context->GetBlockDim();
+    string case_name = "950_rowstride_noncontiguous_2d_slice";
+    auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData(), case_name, tiling_key);
+    auto golden_tiling_data = GenGoldenTilingData("8 128 32 64 16 32 256 16 32 64 64 1 1 1 1 0 0 33686016", case_name,
+                                                  tiling_key);
+    cout << "===== " << case_name << ":" << tiling_key << " === \n" << tiling_data_result << std::endl;
+    ASSERT_EQ(tiling_key, 2UL);
+    ASSERT_EQ(block_dim, 8);
     ASSERT_EQ(tiling_data_result, golden_tiling_data);
 }
 

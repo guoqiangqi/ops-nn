@@ -74,11 +74,11 @@ private:
     uint32_t yDtypeSize{1};
 
     // align value
-    int64_t xGammaBetaAlign{32};
-    int64_t scalesAlign{32};
-    int64_t zeroPointsAlign{32};
-    int64_t yAlign{32};
-    int64_t rstdAlign{32};
+    int64_t xGammaBetaAlign{0};
+    int64_t scalesAlign{0};
+    int64_t zeroPointsAlign{0};
+    int64_t yAlign{0};
+    int64_t rstdAlign{0};
 
     // calculate value
     int64_t curBlockFactor{0};
@@ -352,7 +352,7 @@ private:
         dataCopyPadExtParamsGamma.paddingValue = 0;
         DataCopyExtParams copyInParamsGamma;
         copyInParamsGamma.blockCount = 1;
-        copyInParamsGamma.blockLen = xGammaBetaAlign * sizeof(T_X);
+        copyInParamsGamma.blockLen = numR * sizeof(T_X);
         copyInParamsGamma.srcStride = 0;
         copyInParamsGamma.dstStride = 0;
         DataCopyPad(gammaLocal, gammaGm, copyInParamsGamma, dataCopyPadExtParamsGamma);
@@ -367,7 +367,11 @@ private:
         dataCopyPadExtParamsScales.paddingValue = 0;
         DataCopyExtParams copyInParamsScales;
         copyInParamsScales.blockCount = 1;
-        copyInParamsScales.blockLen = scalesAlign * sizeof(T_SCALES);
+        if (numQ == 1) {
+            copyInParamsScales.blockLen = sizeof(T_SCALES);
+        } else {
+            copyInParamsScales.blockLen = numR * sizeof(T_SCALES);
+        }
         copyInParamsScales.srcStride = 0;
         copyInParamsScales.dstStride = 0;
         DataCopyPad(scales1Local, scales1Gm, copyInParamsScales, dataCopyPadExtParamsScales);
@@ -380,7 +384,11 @@ private:
         dataCopyPadExtParamszeroPoints.paddingValue = 0;
         DataCopyExtParams copyInParamszeroPoints;
         copyInParamszeroPoints.blockCount = 1;
-        copyInParamszeroPoints.blockLen = zeroPointsAlign * sizeof(T_ZEROPOINTS);
+        if (numQ == 1) {
+            copyInParamszeroPoints.blockLen = sizeof(T_ZEROPOINTS);
+        } else {
+            copyInParamszeroPoints.blockLen = numR * sizeof(T_ZEROPOINTS);
+        }
         copyInParamszeroPoints.srcStride = 0;
         copyInParamszeroPoints.dstStride = 0;
 
@@ -604,16 +612,16 @@ private:
         uint32_t sregR = static_cast<uint16_t>(numR);
         uint32_t sregxGammaBetaAlign = static_cast<uint16_t>(xGammaBetaAlign);
         uint32_t sregyAlign = static_cast<uint16_t>(yAlign);
-        __local_mem__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
-        __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
-        __local_mem__ T_X* gammaAddr = (__ubuf__ T_X*)gammaLocal.GetPhyAddr();
-        __local_mem__ T_SCALES* scales1Addr = (__ubuf__ T_SCALES*)scales1Local.GetPhyAddr();
-        __local_mem__ T_ZEROPOINTS* zeroPoints1Addr;
-        __local_mem__ T_SCALES* scales2Addr;
-        __local_mem__ T_ZEROPOINTS* zeroPoints2Addr;
-        __local_mem__ T_X* betaAddr;
-        __local_mem__ yDtype* y1Addr;
-        __local_mem__ yDtype* y2Addr;
+        __ubuf__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
+        __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+        __ubuf__ T_X* gammaAddr = (__ubuf__ T_X*)gammaLocal.GetPhyAddr();
+        __ubuf__ T_SCALES* scales1Addr = (__ubuf__ T_SCALES*)scales1Local.GetPhyAddr();
+        __ubuf__ T_ZEROPOINTS* zeroPoints1Addr;
+        __ubuf__ T_SCALES* scales2Addr;
+        __ubuf__ T_ZEROPOINTS* zeroPoints2Addr;
+        __ubuf__ T_X* betaAddr;
+        __ubuf__ yDtype* y1Addr;
+        __ubuf__ yDtype* y2Addr;
 
         if constexpr (HAS_ZEROPINTS1) {
             zeroPoints1Addr = (__ubuf__ T_ZEROPOINTS*)zeroPoints1Local.GetPhyAddr();

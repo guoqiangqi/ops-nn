@@ -50,7 +50,9 @@ __aicore__ inline uint32_t CalFmapHForKernelSplitInner(Intf* self, uint32_t mL1S
     } else {
         hiCal = fMapHNum;
     }
-    uint32_t khDilation = (hk - 1) * self->ctx.tiling_->dilationH + 1;
+    // 使用预计算的膨胀参数或根据hk动态计算
+    uint32_t khDilation = (hk == self->ctx.tiling_->hk) ? self->ctx.tiling_->khDilation :
+                                                          (hk - 1) * self->ctx.tiling_->dilationH + 1;
     return (hiCal - 1) + khDilation;
 }
 
@@ -142,7 +144,8 @@ static __aicore__ inline void InitParamsForKernelSplitHW(Intf* self)
     self->ctx.splitHStartIndex_ = self->ctx.tiling_->padUp % self->ctx.tiling_->strideH;
     self->ctx.splitIndex_ = self->ctx.splitHStartIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWStartIndex_;
 
-    // 0,1,2,3 sub kernel index, kernel4*4：4个子kernel均为2*2；kernel3*3：2*2,2*1,1*2,1*1；kernel2*2：4个子kernel均为1*1
+    // 0,1,2,3 sub kernel index,
+    // kernel4*4：4个子kernel均为2*2；kernel3*3：2*2,2*1,1*2,1*1；kernel2*2：4个子kernel均为1*1
     // stride>kernel且不可拆分时（如1x1 stride=2），尾子kernel为0，回退为DivCeil值
     uint32_t wkLeft = DivCeil(self->ctx.tiling_->wk, self->ctx.tiling_->strideW);
     uint32_t wkRight = self->ctx.tiling_->wk - wkLeft;
@@ -235,7 +238,7 @@ static __aicore__ inline void RecalcBaseUseMForKernelSplit(Intf* self)
                           self->ctx.splitWi_;
     // hi不对齐strideH时，会出现两个子kenrel计算得Msize不一样大得场景，需要重新计算baseUseN, 避免多搬
     uint64_t curMIdx = self->ctx.curMStartIdx_ + self->ctx.curMIdx_ * self->ctx.tiling_->baseM;
-    if (curMIdx > subKernelM) {
+    if (curMIdx >= subKernelM) {
         self->ctx.needComputeFlag_ = false;
         self->ctx.curHoSize_ = 0;
     } else if (curMIdx + self->ctx.baseUseM_ > subKernelM) {
@@ -331,7 +334,7 @@ struct FreeB1Tensor {
         } else if (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
             // c04场景和group>1（包括enlarge>1）场景不支持calRound间不释放B矩阵
             if (self->ctx.isB1FullLoadFlag_ && self->ctx.tiling_->dk == 1 && !Intf::conv3dConfig.enableC04Flag &&
-                self->ctx.tiling_->enableFullLoad && self->ctx.tiling_->group == 1) {
+                self->ctx.curEnableFullLoad_ && self->ctx.tiling_->group == 1) {
                 self->ctx.isLoadB1_ = true;
                 self->ctx.isFreeB1_ = false;
                 self->ctx.inQueL1B_.FreeTensor(self->ctx.cacheB1Buf_);

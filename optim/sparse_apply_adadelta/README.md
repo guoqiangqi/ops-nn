@@ -5,8 +5,8 @@
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
 | <term>Ascend 950PR/Ascend 950DT</term>                     |     √    |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>    |    ×     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>    |    ×     |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>    |    √     |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>    |    √     |
 | <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
 | <term>Atlas 推理系列产品</term>                               |    ×     |
 | <term>Atlas 训练系列产品</term>                               |    ×     |
@@ -103,7 +103,7 @@ $$
     <tr>
       <td>indices</td>
       <td>输入</td>
-      <td>索引向量，指定需要更新的行，值必须唯一。</td>
+      <td>索引向量，指定需要更新的行。取值范围[0, var的第一维大小)，值必须唯一，不支持越界索引。</td>
       <td>INT32、INT64</td>
       <td>ND</td>
     </tr>

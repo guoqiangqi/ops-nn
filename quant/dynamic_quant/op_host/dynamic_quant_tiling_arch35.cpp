@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -38,6 +38,8 @@ constexpr uint32_t Y_INDEX = 0;
 constexpr uint32_t SCALE_INDEX = 1;
 constexpr uint32_t OFFSET_INDEX = 2;
 constexpr uint32_t ONE = 1;
+constexpr uint32_t DOUBLE = 2;
+constexpr uint32_t FOURBLE = 4;
 // 16 * 1024 * 1024
 constexpr uint32_t SYS_WORKSPACE_SIZE = 16777216;
 constexpr uint32_t COMPARE_INT = 255;
@@ -69,6 +71,20 @@ static map<const ge::DataType, const uint32_t> g_dTypeLen = {{ge::DT_INT32, 4}, 
 constexpr uint32_t SPLIT_M_SCHEDULE_MODE = 1;
 constexpr uint32_t PER_CHANNEL_EXCLUDE_DIM = 2;
 constexpr uint32_t PER_CHANNEL_N_BASE_SIZE = 64;
+// perchannel UB 预留倍数（scale/offset/col_max/col_min 等 float buffer 的预留空间系数）
+constexpr uint32_t PER_CHANNEL_RESERVED_FACTOR = 8;
+// perchannel float buffer 数量：col_max、col_min、scale、offset
+constexpr uint32_t PER_CHANNEL_FLOAT_BUF_NUM = 4;
+// row 对齐到 16 字节
+constexpr uint32_t ROW_ALIGN_SIZE = 16;
+// UB 队列平滑 buffer 系数
+constexpr uint32_t SMOOTH_QUEUE_FACTOR = 2;
+// UB 队列主 buffer 系数
+constexpr uint32_t MAIN_QUEUE_FACTOR = 4;
+// INT4 偶数对齐位掩码
+constexpr uint32_t EVEN_ALIGN_MASK = 1;
+// batch mode 调度模式
+constexpr uint32_t BATCH_SCHEDULE_MODE = 1;
 
 constexpr float HIFLOAT8_MAX_VALUE = 32768.0;
 constexpr float FLT_EPSILON = 1e-6f;
@@ -81,9 +97,9 @@ auto AlignUp(T a) -> T
 
 void DynamicQuantRegbaseTiling::SetTilingKey(gert::TilingContext* context) const
 {
-    int64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint32_t>(useDb), quantMode_, static_cast<uint32_t>(hasSmooth),
-                                           static_cast<uint32_t>(isSymmetrical_));
-    OP_LOGD(context, "regbase tilingKey is %ld", tilingKey);
+    uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint32_t>(useDb), quantMode_, static_cast<uint32_t>(hasSmooth),
+                                            static_cast<uint32_t>(isSymmetrical_));
+    OP_LOGD(context, "regbase tilingKey is %lu", tilingKey);
     context->SetTilingKey(tilingKey);
 }
 ge::graphStatus DynamicQuantRegbaseTiling::CheckOpDim(const gert::StorageShape* shape1,
@@ -494,8 +510,8 @@ void DynamicQuantRegbaseTiling::SetTilingData(gert::TilingContext* context) cons
 // 处理空Tensor的tiling
 ge::graphStatus DynamicQuantRegbaseTiling::DoEmptyTensorTiling(gert::TilingContext* context) const
 {
-    int64_t tilingKey = GET_TPL_TILING_KEY(0U, TPL_EMPTY_TENSOR, 0U, 0U);
-    OP_LOGD(context, "DoEmptyTensorTiling, the last dim must be 0, tilingKey is %ld", tilingKey);
+    uint64_t tilingKey = GET_TPL_TILING_KEY(0U, TPL_EMPTY_TENSOR, 0U, 0U);
+    OP_LOGD(context, "DoEmptyTensorTiling, the last dim must be 0, tilingKey is %lu", tilingKey);
     context->SetTilingKey(tilingKey);
 
     size_t* workSpaces = context->GetWorkspaceSizes(1);
@@ -534,7 +550,7 @@ void DynamicQuantRegbaseTiling::CalculateCoreNum(const gert::TilingContext* cont
 void DynamicQuantRegbaseTiling::CalculateTilingData()
 {
     // 每个row的元素数量对齐16
-    uint32_t alignedRowLen = AlignUp<16>(rowLen);
+    uint32_t alignedRowLen = AlignUp<ROW_ALIGN_SIZE>(rowLen);
     uint64_t maxUseUbSize = ubSize - RESERVED_LENGTH;
     uint32_t smoothBuffer = (hasSmooth ? 1UL : 0UL);
     uint32_t offsetBuffer = 1UL;
@@ -550,9 +566,15 @@ void DynamicQuantRegbaseTiling::CalculateTilingData()
     // 一个UB可以装下一个row，但是无法开启double buffer
     // 一个UB可以装下一个row，但是可以开启double buffer
     if (calcSize > maxUseUbSize) {
-        uint64_t calcLargeBuf = 2UL * (static_cast<uint64_t>(smoothBuffer) * 2UL +
-                                       4UL); // for inQueue,outQueue&smoothQueue DB
-        maxUseUbSize -= RESERVED_LENGTH;     // for scaleQueue DB
+        // pertoken 场景下，若 token 数 <= 核数的一半，尾轴多核切分以利用更多核
+        if (quantMode_ != TPL_PER_TENSOR_FULL_LOAD && groupNum == 0 && rowNum <= vectorCoreNum / DOUBLE &&
+            calcSize >= FOURBLE * maxUseUbSize) {
+            CalculateTilingForPertenLargeMulticore(maxUseUbSize, smoothBuffer);
+            return;
+        }
+        uint64_t calcLargeBuf = DOUBLE * (static_cast<uint64_t>(smoothBuffer) * SMOOTH_QUEUE_FACTOR +
+                                          MAIN_QUEUE_FACTOR); // for inQueue,outQueue&smoothQueue DB
+        maxUseUbSize -= RESERVED_LENGTH;                      // for scaleQueue DB
         useDb = true;
         innerLoopEle = static_cast<uint32_t>(maxUseUbSize) / static_cast<uint32_t>(calcLargeBuf) / FLOAT_NUM_ONE_RPT *
                        FLOAT_NUM_ONE_RPT;
@@ -596,7 +618,7 @@ void DynamicQuantRegbaseTiling::IsCapableForFullLoad(const gert::TilingContext* 
     int64_t tempNBlockSize = 1;
     int64_t tempMBlockSize = 1;
     int64_t tempBatchBlockSize = 1;
-    uint64_t maxUseUbSize = ubSize - RESERVED_LENGTH * 8;
+    uint64_t maxUseUbSize = ubSize - RESERVED_LENGTH * PER_CHANNEL_RESERVED_FACTOR;
     for (int32_t i = 1; i <= nMaxLoopNum; i++) {
         // maximum m blocksize in ub, buffers in ub are: x, y, scale, offset, smoothscale
         // db * (mMaxBlockSize * nBlockSize * (sizeof(half) + sizeof(int8)) + 4 * nBlockSize * sizeof(float) + mLen *
@@ -637,7 +659,7 @@ void DynamicQuantRegbaseTiling::IsCapableForRecompute(const gert::TilingContext*
     int64_t newSize;
     int64_t tempBlockNumForN;
     int64_t tempTailBlockNum;
-    uint64_t maxUseUbSize = ubSize - RESERVED_LENGTH * 8;
+    uint64_t maxUseUbSize = ubSize - RESERVED_LENGTH * PER_CHANNEL_RESERVED_FACTOR;
     // recompute
     if (quantMode_ != TPL_PER_CHANNEL_FULL_LOAD && nBlockNum * totalBatchLen >= vectorCoreNum) {
         iscapable = true;
@@ -662,14 +684,15 @@ void DynamicQuantRegbaseTiling::IsCapableForRecompute(const gert::TilingContext*
         // maximum m blocksize in ub, buffers in ub are: x, smoothscale, y, col_max, col_min, scale, offset
         // db * (mMaxBlockSize * nBlockSize * (sizeof(half) + sizeof(int8)) + 4 * nBlockSize * sizeof(float) +
         // mMaxBlockSize * sizeof(half)) < maxUbSize
-        mBlockSize = (static_cast<int64_t>(maxUseUbSize) - 4 * USE_BUFFER_NUM * sizeof(float) * nBlockSize) /
+        mBlockSize = (static_cast<int64_t>(maxUseUbSize) -
+                      PER_CHANNEL_FLOAT_BUF_NUM * USE_BUFFER_NUM * sizeof(float) * nBlockSize) /
                      (nBlockSize * USE_BUFFER_NUM * (sizeof(int16_t) + sizeof(int8_t)) +
                       USE_BUFFER_NUM * sizeof(int16_t));
         OPS_ERR_IF(
             mBlockSize <= 0,
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "mBlockSize", std::to_string(mBlockSize),
                                                   "The value of mBlockSize must be greater than 0"),
-            return );
+            return);
         mBlockNum = Ops::Base::CeilDiv(mLen, mBlockSize);
         totalBlockNum = totalBatchLen * nBlockNum;
     }
@@ -682,12 +705,13 @@ void DynamicQuantRegbaseTiling::IsCapableForRecompute(const gert::TilingContext*
 void DynamicQuantRegbaseTiling::IsCapableForSplitM(gert::TilingContext* context)
 {
     int64_t mMaxBlockSize;
-    uint64_t maxUseUbSize = ubSize - RESERVED_LENGTH * 8;
+    uint64_t maxUseUbSize = ubSize - RESERVED_LENGTH * PER_CHANNEL_RESERVED_FACTOR;
     if (quantMode_ == TPL_PER_CHANNEL_SPLIT_M) {
         context->SetScheduleMode(SPLIT_M_SCHEDULE_MODE);
         // db * (mMaxBlockSize * nBlockSize * (sizeof(half) + sizeof(int8)) + 4 * nBlockSize * sizeof(float) +
         // mMaxBlockSize * sizeof(half)) < maxUbSize
-        mMaxBlockSize = (static_cast<int64_t>(maxUseUbSize) - 4 * USE_BUFFER_NUM * sizeof(float) * nBlockSize) /
+        mMaxBlockSize = (static_cast<int64_t>(maxUseUbSize) -
+                         PER_CHANNEL_FLOAT_BUF_NUM * USE_BUFFER_NUM * sizeof(float) * nBlockSize) /
                         (nBlockSize * USE_BUFFER_NUM * (sizeof(int16_t) + sizeof(int8_t)) +
                          USE_BUFFER_NUM * sizeof(int16_t));
         mBlockSize = mMaxBlockSize;
@@ -698,6 +722,68 @@ void DynamicQuantRegbaseTiling::IsCapableForSplitM(gert::TilingContext* context)
         totalBlockNum = batchBlockNum * mBlockNum * nBlockNum;
         OP_LOGD(context->GetNodeName(), "Entering perchannel split m template");
     }
+}
+
+void DynamicQuantRegbaseTiling::CalculateTilingForPertenLargeMulticore(uint64_t maxUseUbSize, uint32_t smoothBuffer)
+{
+    quantMode_ = TPL_PERTEN_LARGE_MULTICORE;
+
+    // 每个 token 分配的核数（至少 2，由前置条件 rowNum <= vectorCoreNum/2 保证）
+    uint32_t coreNumPerToken = vectorCoreNum / static_cast<uint32_t>(rowNum);
+    if (coreNumPerToken < DOUBLE) {
+        coreNumPerToken = DOUBLE;
+    }
+
+    // 每个核处理的 rowLen 切片大小
+    uint32_t elePerHeadCore = (rowLen + coreNumPerToken - 1) / coreNumPerToken;
+    uint32_t elePerTailCore = rowLen / coreNumPerToken;
+
+    if (yDtype == ge::DT_INT4) {
+        if ((elePerTailCore & 1) != 0) {
+            elePerTailCore = elePerTailCore & ~EVEN_ALIGN_MASK;
+        }
+        uint32_t remaining = rowLen - elePerTailCore * coreNumPerToken;
+        if (remaining == 0) {
+            elePerHeadCore = elePerTailCore;
+        } else {
+            elePerHeadCore = elePerTailCore + DOUBLE;
+        }
+    }
+
+    uint32_t headSlices = 0;
+    if (elePerHeadCore == elePerTailCore) {
+        headSlices = coreNumPerToken;
+    } else {
+        uint32_t diff = elePerHeadCore - elePerTailCore;
+        headSlices = (rowLen - coreNumPerToken * elePerTailCore) / diff;
+    }
+
+    // 总核数
+    coreNum = coreNumPerToken * static_cast<uint32_t>(rowNum);
+
+    // UB 内循环切分参数
+    uint64_t calcBuf = DOUBLE * (static_cast<uint64_t>(smoothBuffer) * SMOOTH_QUEUE_FACTOR + MAIN_QUEUE_FACTOR);
+    uint64_t calcMaxUb = maxUseUbSize;
+    calcMaxUb -= RESERVED_LENGTH;
+
+    useDb = true;
+    innerLoopEle = static_cast<uint32_t>(calcMaxUb) / static_cast<uint32_t>(calcBuf) / FLOAT_NUM_ONE_RPT *
+                   FLOAT_NUM_ONE_RPT;
+
+    // 尾核处理的元素数与 inner-loop 的关系
+    innerLoopTimes = elePerHeadCore / innerLoopEle;
+    innerLoopTail = elePerHeadCore % innerLoopEle;
+
+    // 多核协作时，一次只处理一个 token 的切片，所以 multiRow 固定为 1
+    // multiRowNumHeadCore 复用为 headSlices，kernel 侧据此判断核的切片类型
+    multiRowNumHeadCore = headSlices;
+    multiRowNumTailCore = 1;
+
+    // 用 rowPerHeadCore/rowPerTailCore 传递每个核切片的元素数
+    rowPerHeadCore = elePerHeadCore;
+    rowPerTailCore = elePerTailCore;
+    // headCoreNum 复用为 coreNumPerToken，kernel 侧据此判断当前核属于哪个 token
+    headCoreNum = coreNumPerToken;
 }
 
 ge::graphStatus DynamicQuantRegbaseTiling::CalculateTilingDataForPerChannel(gert::TilingContext* context)
@@ -830,8 +916,9 @@ ge::graphStatus DynamicQuantRegbaseTiling::RunFusionKernelTiling(gert::TilingCon
     }
 
     if (quantMode_ == TPL_PER_TENSOR_FULL_LOAD || quantMode_ == TPL_PER_TENSOR_LARGE_SHAPE ||
-        quantMode_ == TPL_MOE_PER_TENSOR_FULL_LOAD || quantMode_ == TPL_MOE_PER_TENSOR_LARGE_SHAPE) {
-        context->SetScheduleMode(1); // 设置为batch mode模式，所有核同时启动
+        quantMode_ == TPL_MOE_PER_TENSOR_FULL_LOAD || quantMode_ == TPL_MOE_PER_TENSOR_LARGE_SHAPE ||
+        quantMode_ == TPL_PERTEN_LARGE_MULTICORE) {
+        context->SetScheduleMode(BATCH_SCHEDULE_MODE); // 设置为batch mode模式，所有核同时启动
     }
     context->SetBlockDim(coreNum);
     return ge::GRAPH_SUCCESS;

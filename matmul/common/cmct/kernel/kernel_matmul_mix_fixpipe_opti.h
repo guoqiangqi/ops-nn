@@ -172,7 +172,6 @@ public:
         TupleShape tileL1 = bs.GetTileL1Shape();
         TupleShape tileL0 = bs.GetTileL0Shape();
         int64_t realBlockNum = bs.GetBlockNum(params.problemShape, blockNum);
-        bool isHf32 = bs.Gethf32Flag();
         bool enableUbDB = bs.GetUbDB();
         if constexpr (FUSED_OP_TYPE == OP_TYPE_ADD || FUSED_OP_TYPE == OP_TYPE_MUL) {
             enableUbDB = false;
@@ -181,6 +180,7 @@ public:
             return;
         }
         // come from the block_mmad_pingpong_without_que.h
+        bool isHf32 = bs.GetHf32Flag();
         if (isHf32) {
             AscendC::SetHF32Mode(1);
             AscendC::SetHF32TransMode(1);
@@ -224,6 +224,7 @@ public:
                     if (Get<0>(blockShape) <= 0 || Get<1>(blockShape) <= 0) {
                         if (isHf32) {
                             AscendC::SetHF32Mode(0);
+                            AscendC::SetHF32TransMode(0);
                         }
                         return;
                     }
@@ -268,6 +269,7 @@ public:
         }
         if (isHf32) {
             AscendC::SetHF32Mode(0);
+            AscendC::SetHF32TransMode(0);
         }
     }
 

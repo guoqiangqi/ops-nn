@@ -31,5 +31,7 @@ static ge::graphStatus InferShapeRangeForBatchMatMulV3(gert::InferShapeRangeCont
 namespace ops {
 IMPL_OP_INFERSHAPE(BatchMatMulV3)
     .InferShape(InferShapeForBatchMatMulV3)
-    .InferShapeRange(InferShapeRangeForBatchMatMulV3);
+    .InferShapeRange(InferShapeRangeForBatchMatMulV3)
+    .PrivateAttr("enable_uncache", static_cast<int64_t>(0))
+    .PrivateAttr("fixed_shift_value", static_cast<int64_t>(0));
 }

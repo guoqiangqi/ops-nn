@@ -22,7 +22,7 @@ using namespace AscendC;
 using NormCommon::NormCommonRegbase::LoadRegForDtype;
 using NormCommon::NormCommonRegbase::StoreRegForDtype;
 
-template <typename DX, typename DG>
+template <typename DX, typename DG, bool IS_GEMMA>
 class KernelRmsNormRegBasePerf {
 public:
     __aicore__ inline KernelRmsNormRegBasePerf() {}
@@ -30,7 +30,6 @@ public:
                                 const RMSNormArch35TilingData* tiling)
     {
         // Tilingdata init
-        is_gemma = tiling->is_gemma;
         curBlockIdx = GetBlockIdx();
         coreNum = GetBlockNum();
         numRow = tiling->num_row;
@@ -160,10 +159,10 @@ private:
     __aicore__ inline void ComputeY(LocalTensor<DX> xLocal, LocalTensor<DG> gammaLocal, LocalTensor<float> rstdLocal,
                                     LocalTensor<DX> yLocal, uint64_t curUbFactor)
     {
-        __local_mem__ DX* xLocalAddr = (__local_mem__ DX*)xLocal.GetPhyAddr();
-        __local_mem__ DG* gammaLocalUbAddr = (__local_mem__ DG*)gammaLocal.GetPhyAddr();
-        __local_mem__ float* rstdLocalUbAddr = (__local_mem__ float*)rstdLocal.GetPhyAddr();
-        __local_mem__ DX* yLocalUbAddr = (__local_mem__ DX*)yLocal.GetPhyAddr();
+        __ubuf__ DX* xLocalAddr = (__ubuf__ DX*)xLocal.GetPhyAddr();
+        __ubuf__ DG* gammaLocalUbAddr = (__ubuf__ DG*)gammaLocal.GetPhyAddr();
+        __ubuf__ float* rstdLocalUbAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+        __ubuf__ DX* yLocalUbAddr = (__ubuf__ DX*)yLocal.GetPhyAddr();
 
         uint32_t colNum = static_cast<uint32_t>(numCol);
         uint16_t curAloops = static_cast<uint16_t>(curUbFactor);
@@ -180,13 +179,13 @@ private:
 
             for (uint16_t i = 0; i < curAloops; i++) {
                 uint32_t sregElewiseNum = numCol;
-                DataCopy<float, LoadDist::DIST_BRC_B32>(RstdReg, rstdLocalUbAddr + i);
+                LoadAlign<float, LoadDist::DIST_BRC_B32>(RstdReg, rstdLocalUbAddr + i);
                 for (uint16_t j = 0; j < colLoops; j++) {
                     MaskReg pregCurLoop = UpdateMask<float>(sregElewiseNum);
                     LoadRegForDtype(xLocalAddr, xReg, pregCurLoop, (i * colNumAlign + j * VectorLenB32));
                     Mul(mul1Reg, xReg, RstdReg, pregCurLoop);
                     LoadRegForDtype(gammaLocalUbAddr, gammaReg, pregCurLoop, (j * VectorLenB32));
-                    if (is_gemma) {
+                    if constexpr (IS_GEMMA) {
                         RegTensor<float> gammaAddReg;
                         Adds(gammaAddReg, gammaReg, 1.0f, pregCurLoop);
                         Mul(mul2Reg, mul1Reg, gammaAddReg, pregCurLoop);
@@ -237,7 +236,6 @@ private:
     static constexpr float RMS_ZERO = 0.0f;
     static constexpr int32_t NUM_ONE = 1;
     static constexpr int32_t NUM_TWO = 2;
-    uint8_t is_gemma = 0;
 };
 } // namespace RmsNorm
 #endif // OPS_BUILT_IN_TBE_IMPL_ASCENDC_RMS_NORM_REGBASE_PERF_H

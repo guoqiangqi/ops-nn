@@ -95,9 +95,16 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         *totalElements = yShape.GetShapeSize();
     }
 
-    auto inputDesc = context->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-    *dataType = inputDesc->GetDataType();
+    auto gradientsDesc = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradientsDesc);
+    auto outputsDesc = context->GetInputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputsDesc);
+    OP_CHECK_IF(
+        outputsDesc->GetDataType() != gradientsDesc->GetDataType(),
+        OP_LOGE(context, "gradients and outputs must have the same dtype, gradients=%d, outputs=%d",
+                static_cast<int32_t>(gradientsDesc->GetDataType()), static_cast<int32_t>(outputsDesc->GetDataType())),
+        return ge::GRAPH_FAILED);
+    *dataType = gradientsDesc->GetDataType();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -352,8 +359,8 @@ static ge::graphStatus SeluGradTilingFunc(gert::TilingContext* context)
     // 空 Tensor 快速返回
     if (totalElements == 0) {
         context->SetBlockDim(1);
-        uint32_t dTypeXEmpty = static_cast<uint32_t>(dataType);
-        ASCENDC_TPL_SEL_PARAM(context, dTypeXEmpty, static_cast<uint32_t>(SELU_GRAD_ONE_DIM));
+        uint32_t emptyMode = static_cast<uint32_t>(SELU_GRAD_ONE_DIM);
+        ASCENDC_TPL_SEL_PARAM(context, emptyMode);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -367,10 +374,9 @@ static ge::graphStatus SeluGradTilingFunc(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    // 7. 设置核数 + TilingKey（dtype + schMode 双参数）
+    // 7. 设置核数 + TilingKey（仅 schMode，dtype 由 def 驱动展开）
     SetUsedCoreNum(context, tiling, totalElements, needBroadcast);
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX, schMode);
+    ASCENDC_TPL_SEL_PARAM(context, schMode);
 
     return ge::GRAPH_SUCCESS;
 }
