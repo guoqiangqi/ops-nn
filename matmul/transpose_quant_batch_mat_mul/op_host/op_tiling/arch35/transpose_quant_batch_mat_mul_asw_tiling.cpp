@@ -19,7 +19,6 @@
 #include "op_host/tiling_key.h"
 #include "../../../op_kernel/arch35/transpose_quant_batch_mat_mul_tiling_key.h"
 #include "matmul/common/op_host/math_util.h"
-#include "matmul/quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_tiling_base.h"
 
 using Ops::NN::MathUtil;
 namespace optiling {
@@ -30,18 +29,15 @@ MM_REGISTER_TILING_TEMPLATE(TransposeQuantBatchMatMul, TransposeQuantBatchMatMul
 ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
 {
     MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
-    isMXFP4_ = IsMXFP4(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX));
+    isMXFP4_ = IsMXFP4(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX),
+                       context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX));
     if (isMXFP4_) {
-        // DT_FLOAT4_E2M1: 2 elements per byte. GetSizeByDataType returns a bit-encoding
-        // (1004) instead of the real byte size (0.5), so ResetBase produces baseK == 0.
-        // Re-derive baseK as the K direction element count (matching MXFP8 semantics
-        // where baseK == K) to avoid a divide-by-zero SIGFPE and a wrong K tile.
         runInfo_.baseK = BASIC_BLOCK_K_128_BYTE;
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_MXFP4;
         apiLevel_ = TQBMMApiLevel::TENSOR_LEVEL;
         CalL1Tiling();
-    } else if (IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX),
-                              context_->GetOptionalInputDesc(SCALE_X2_IDX))) {
+    } else if (IsMxFp8(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX),
+                       context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX))) {
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_MXFP8;
         apiLevel_ = TQBMMApiLevel::TENSOR_LEVEL;
         CalL1Tiling();
@@ -53,13 +49,12 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
         MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     }
     GetTransposeBatchMatMulInfo();
-    CheckApiLevelAndModel();
     return ge::GRAPH_SUCCESS;
 }
 
 bool TransposeQuantBatchMatMulAswTiling::IsCapable()
 {
-    if (!IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX)) &&
+    if (!(IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX), context_->GetOptionalInputDesc(SCALE_X2_IDX))) &&
         compileInfo_.aivNum != compileInfo_.aicNum * NUM_TWO) {
         OP_LOGE(args_.opName,
                 "TransposeQuantBatchMatMul is only supported for aivNum == aicNum *2.aivNum:%llu,aicNum:%llu",
@@ -97,14 +92,6 @@ void TransposeQuantBatchMatMulAswTiling::GetTransposeBatchMatMulInfo()
     }
 }
 
-void TransposeQuantBatchMatMulAswTiling::CheckApiLevelAndModel()
-{
-    bool isNoSupportNpuArch = compileInfo_.npuArch == NpuArch::DAV_RESV;
-    if (isNoSupportNpuArch) {
-        apiLevel_ = TQBMMApiLevel::HIGH_LEVEL;
-    }
-}
-
 void TransposeQuantBatchMatMulAswTiling::CalL1Tiling()
 {
     uint64_t leftL1Size = compileInfo_.l1Size;
@@ -115,16 +102,16 @@ void TransposeQuantBatchMatMulAswTiling::CalL1Tiling()
                                     runInfo_.baseM * runInfo_.baseK * args_.aDtypeSize;
     uint64_t baseBSize = isMXFP4_ ? ((runInfo_.baseN * runInfo_.baseK + 1) >> 1) :
                                     runInfo_.baseN * runInfo_.baseK * args_.bDtypeSize;
-    bool isMXFP8 = IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX),
-                                  context_->GetOptionalInputDesc(SCALE_X2_IDX));
-    uint64_t baseScaleASize = !isMXFP8 ?
+    bool hasMXScale = IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX),
+                                     context_->GetOptionalInputDesc(SCALE_X2_IDX));
+    uint64_t baseScaleASize = !hasMXScale ?
                                   0 :
                                   ops::CeilAlign(ops::CeilDiv(static_cast<uint64_t>(runInfo_.baseK), MX_GROUP_SIZE),
                                                  MXFP_MULTI_BASE_SIZE) *
                                       runInfo_.baseM *
                                       ge::GetSizeByDataType(
                                           context_->GetOptionalInputDesc(SCALE_X1_IDX)->GetDataType());
-    uint64_t baseScaleBSize = !isMXFP8 ?
+    uint64_t baseScaleBSize = !hasMXScale ?
                                   0 :
                                   ops::CeilAlign(ops::CeilDiv(static_cast<uint64_t>(runInfo_.baseK), MX_GROUP_SIZE),
                                                  MXFP_MULTI_BASE_SIZE) *
@@ -143,7 +130,7 @@ void TransposeQuantBatchMatMulAswTiling::CalL1Tiling()
         runInfo_.depthB1 = depthASec < depthBSec ? depthBSec : depthInit;
     }
     CalStepKs();
-    if (isMXFP8) {
+    if (hasMXScale) {
         CalScaleFactors(baseASize, baseBSize, baseScaleASize, baseScaleBSize);
     }
     runInfo_.singleCoreM = runInfo_.baseM;
@@ -258,9 +245,6 @@ uint64_t TransposeQuantBatchMatMulAswTiling::GetNumBlocks() const { return compi
 
 ge::graphStatus TransposeQuantBatchMatMulAswTiling::GetTilingData(TilingResult& tiling) const
 {
-    if (apiLevel_ == TQBMMApiLevel::TENSOR_LEVEL) {
-        return GetTilingDataImpl<DequantBmm::QuantBatchMatmulV3BasicAPITilingData>(tiling);
-    }
     return GetTilingDataImpl<BatchMatMulV3TilingData>(tiling);
 }
 
@@ -289,84 +273,6 @@ std::vector<size_t> TransposeQuantBatchMatMulAswTiling::GetWorkspaceSize() const
     std::vector<size_t> workspaceSize{0};
     return workspaceSize;
 };
-
-ge::graphStatus TransposeQuantBatchMatMulAswTiling::GetTilingDataProcess(
-    DequantBmm::QuantBatchMatmulV3BasicAPITilingData& tilingData) const
-{
-    // 先通过已有的 BatchMatMulV3TilingData 流程完成 tiling 计算
-    BatchMatMulV3TilingData batchTilingData;
-    ge::graphStatus ret = GetTilingDataProcess(batchTilingData);
-    if (ret != ge::GRAPH_SUCCESS) {
-        return ret;
-    }
-    // 将 BatchMatMulV3TilingData 转换为 QuantBatchMatmulV3BasicAPITilingData
-    ConvertToMxBasicTilingData(batchTilingData, tilingData);
-    return ge::GRAPH_SUCCESS;
-}
-
-void TransposeQuantBatchMatMulAswTiling::ConvertToMxBasicTilingData(
-    const BatchMatMulV3TilingData& src, DequantBmm::QuantBatchMatmulV3BasicAPITilingData& dst) const
-{
-    const auto& cubeTiling = src.matMulTilingData.tCubeTiling;
-    const uint32_t m = static_cast<uint32_t>(cubeTiling.M);
-    const uint32_t n = static_cast<uint32_t>(cubeTiling.N);
-    const uint32_t k = static_cast<uint32_t>(cubeTiling.Ka);
-    // BasicAPICubeTiling fields. The MMAD path requires an aligned main tile
-    // (M multiple of 16, N multiple of the dtype C0: 64 for MXFP4 / 32 for
-    // MXFP8). Snap the per-tile base down to an aligned value <= min(m, baseM)
-    // so the scheduler can split any non-aligned M/N into an aligned main block
-    // (mB.tile) + a tail handled inside the mmad, matching QGMM behavior.
-    const uint32_t mAlign = 16;
-    const uint32_t nAlign = isMXFP4_ ? 64U : 32U;
-    uint32_t baseM = std::min(m, static_cast<uint32_t>(cubeTiling.baseM));
-    uint32_t baseN = std::min(n, static_cast<uint32_t>(cubeTiling.baseN));
-    baseM = (baseM / mAlign) * mAlign;
-    baseN = (baseN / nAlign) * nAlign;
-    baseM = std::max(baseM, mAlign);
-    baseN = std::max(baseN, nAlign);
-    dst.matmulTiling.m = m;
-    dst.matmulTiling.n = n;
-    dst.matmulTiling.k = k;
-    dst.matmulTiling.baseM = baseM;
-    dst.matmulTiling.baseN = baseN;
-    dst.matmulTiling.baseK = static_cast<uint32_t>(cubeTiling.baseK);
-    // K-direction L1 window covers the whole K for a single K-tile when K is small;
-    // otherwise keep the host-computed step*baseK.
-    const uint32_t kL1 = std::max(static_cast<uint32_t>(cubeTiling.stepKa * cubeTiling.baseK),
-                                  static_cast<uint32_t>(cubeTiling.stepKb * cubeTiling.baseK));
-    dst.matmulTiling.kAL1 = std::min(kL1, k);
-    dst.matmulTiling.kBL1 = std::min(kL1, k);
-    dst.matmulTiling.scaleKL1 = std::min(kL1, k);
-    dst.matmulTiling.nBufferNum = src.l1BufferNum > 0 ? src.l1BufferNum : static_cast<uint8_t>(2);
-    dst.matmulTiling.isBias = static_cast<uint8_t>(cubeTiling.isBias);
-    dst.matmulTiling.dbL0C = static_cast<uint8_t>(cubeTiling.dbL0C);
-    dst.matmulTiling.weightMustHitL2 = 1;
-    // QuantBatchmatmulV3BasicAPIDataParams fields - batch dims
-    dst.params.batchA = src.aBatchDimAll;
-    dst.params.batchB = src.bBatchDimAll;
-    dst.params.batchC = src.cBatchDimAll;
-    dst.params.batchA1 = src.aBatchDim0;
-    dst.params.batchA2 = src.aBatchDim1;
-    dst.params.batchA3 = src.aBatchDim2;
-    dst.params.batchA4 = src.aBatchDim3;
-    dst.params.batchB1 = src.bBatchDim0;
-    dst.params.batchB2 = src.bBatchDim1;
-    dst.params.batchB3 = src.bBatchDim2;
-    dst.params.batchB4 = src.bBatchDim3;
-    dst.params.batchC1 = src.cBatchDim0;
-    dst.params.batchC2 = src.cBatchDim1;
-    dst.params.batchC3 = src.cBatchDim2;
-    dst.params.batchC4 = src.cBatchDim3;
-    dst.params.biasThreeDim = 0;
-    // SlidingWindowParams
-    dst.adaptiveSlidingWin.mTailTile = src.matMulTilingData.mTailCnt;
-    dst.adaptiveSlidingWin.nTailTile = src.matMulTilingData.nTailCnt;
-    dst.adaptiveSlidingWin.mBaseTailSplitCnt = src.matMulTilingData.mBaseTailSplitCnt;
-    dst.adaptiveSlidingWin.nBaseTailSplitCnt = src.matMulTilingData.nBaseTailSplitCnt;
-    dst.adaptiveSlidingWin.mTailMain = src.matMulTilingData.mTailMain;
-    dst.adaptiveSlidingWin.nTailMain = src.matMulTilingData.nTailMain;
-}
-
 } // namespace transpose_quant_batch_mat_mul_advanced
 
 } // namespace optiling
