@@ -19,8 +19,9 @@
  *
  * Tiling strategy (host apply_ftrl_tiling.cpp):
  *   1. Multi-core split: blockFactor = CeilAlign(CeilDiv(total, coreNum),
- *      ubBlockSize) so neighbouring cores never trample each other's GM.
- *   2. UB split: ubFactor = per-UB-iteration element count (32B aligned).
+ *      BLOCK_ALIGN_ELEM=512) so neighbouring cores never trample each other's GM.
+ *   2. UB split: ubFactor = per-UB-iteration element count
+ *      (UB_ALIGN_ELEM=64 elements, i.e. 256B for fp32).
  */
 
 #ifndef APPLY_FTRL_TILING_DATA_H
@@ -31,7 +32,7 @@
 struct ApplyFtrlTilingData {
     // Total number of elements in var/accum/linear/grad (all share one shape).
     int64_t totalElements = 0;
-    // Number of elements handled by one core (aligned up to ubBlockSize).
+    // Number of elements handled by one core (aligned up to BLOCK_ALIGN_ELEM=512).
     int64_t blockFactor = 0;
     // Number of elements processed per UB iteration.
     int64_t ubFactor = 0;
