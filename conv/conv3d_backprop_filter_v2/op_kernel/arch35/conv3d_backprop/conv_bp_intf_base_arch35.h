@@ -64,21 +64,21 @@ public:
         }
     }
 
-    __aicore__ inline void SetSingleShape(uint64_t singleCoreM, uint64_t singleCoreN, uint64_t singleCoreK,
+    __aicore__ inline void SetSingleShape(uint64_t singleCoreM, uint64_t singleCoreN, uint64_t singleCoreHo,
                                           uint32_t singleShapeCin, uint32_t singleShapeBatch)
     {
         using Local = typename Ext::SetSingleShape;
-        if constexpr (CHECK_FUN(Local, ConvolutionBackpropFunc, this, singleCoreM, singleCoreN, singleCoreK,
+        if constexpr (CHECK_FUN(Local, ConvolutionBackpropFunc, this, singleCoreM, singleCoreN, singleCoreHo,
                                 singleShapeCin, singleShapeBatch)) {
-            Local::call(this, singleCoreM, singleCoreN, singleCoreK, singleShapeCin, singleShapeBatch);
+            Local::call(this, singleCoreM, singleCoreN, singleCoreHo, singleShapeCin, singleShapeBatch);
         }
     }
 
-    __aicore__ inline void SetSingleShapeK(uint64_t singleCoreK)
+    __aicore__ inline void SetSingleShapeHo(uint64_t singleCoreHo)
     {
-        using Local = typename Ext::SetSingleShapeK;
-        if constexpr (CHECK_FUN(Local, ConvolutionBackpropFunc, this, singleCoreK)) {
-            Local::call(this, singleCoreK);
+        using Local = typename Ext::SetSingleShapeHo;
+        if constexpr (CHECK_FUN(Local, ConvolutionBackpropFunc, this, singleCoreHo)) {
+            Local::call(this, singleCoreHo);
         }
     }
 

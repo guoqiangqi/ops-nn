@@ -29,7 +29,7 @@ DECLARE_CHECK_IMPL(Init);
 DECLARE_CHECK_IMPL(SetFmap);
 DECLARE_CHECK_IMPL(SetOutBackprop);
 DECLARE_CHECK_IMPL(SetSingleShape);
-DECLARE_CHECK_IMPL(SetSingleShapeK);
+DECLARE_CHECK_IMPL(SetSingleShapeHo);
 DECLARE_CHECK_IMPL(SetStartIdx);
 DECLARE_CHECK_IMPL(SetDeterministicCoreInfo);
 DECLARE_CHECK_SYNC_IMPL(DeterministicReduceKInUb);
@@ -93,8 +93,9 @@ __aicore__ inline void ComputeNormal(Intf* self, Out2L1ScalarParams& out2L1Param
             }
             uint64_t curMKL1Idx = self->ctx.stepKaRound * self->ctx.curMIdx_;
             uint64_t curNKL1Idx = self->ctx.stepKbRound * self->ctx.curNIdx_;
-            if (self->ctx.tiling_->stepKa == self->ctx.kIter_) {
-                ComputeLoop<Intf, true>(self, out2L1Params, l0a, l0b, l0c, isFirstMmad, curMKL1Idx, curNKL1Idx, 0);
+            // A1和B1只Load一次的情况不需要走预取处理
+            if (self->ctx.stepKaRound == 1 || self->ctx.stepKbRound == 1) {
+                ComputeLoop<Intf, false>(self, out2L1Params, l0a, l0b, l0c, isFirstMmad, curMKL1Idx, curNKL1Idx, 0);
             } else {
                 ComputeLoop<Intf, true>(self, out2L1Params, l0a, l0b, l0c, isFirstMmad, curMKL1Idx, curNKL1Idx, 0);
             }
@@ -166,11 +167,11 @@ struct SetOutBackprop {
 };
 
 template <class Intf>
-struct SetSingleShapeK {
+struct SetSingleShapeHo {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, ConvolutionBackpropFunc);
-    static __aicore__ inline void call(Intf* self, uint64_t singleShapeK)
+    static __aicore__ inline void call(Intf* self, uint64_t singleCoreHo)
     {
-        self->ctx.singleShapeHo_ = singleShapeK / self->ctx.tiling_->wo;
+        self->ctx.singleShapeHo_ = singleCoreHo;
         InitStepKParams<Intf>(self);
     }
 };
@@ -178,7 +179,7 @@ struct SetSingleShapeK {
 template <class Intf>
 struct SetSingleShape {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, ConvolutionBackpropFunc);
-    static __aicore__ inline void call(Intf* self, uint64_t singleShapeM, uint64_t singleShapeN, uint64_t singleShapeK,
+    static __aicore__ inline void call(Intf* self, uint64_t singleShapeM, uint64_t singleShapeN, uint64_t singleCoreHo,
                                        uint32_t singleShapeCin, uint32_t singleShapeBatch)
     {
         self->ctx.singleShapeCout_ = singleShapeM;
@@ -195,7 +196,7 @@ struct SetSingleShape {
         }
 
         InitStepMParams<Intf>(self);
-        self->SetSingleShapeK(singleShapeK);
+        self->SetSingleShapeHo(singleCoreHo);
         InitStepNParams<Intf>(self);
         // 每次iterall之前都需将如下变量初始化赋值一次，否则会出现尾块精度问题
         self->ctx.head_ = 0;
