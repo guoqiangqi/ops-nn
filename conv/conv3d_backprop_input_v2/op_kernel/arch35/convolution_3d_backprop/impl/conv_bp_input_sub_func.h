@@ -210,7 +210,7 @@ __aicore__ inline void FullLoadBias(Intf* self)
     LocalTensor<typename Intf::BiasT> useBiasL1 = self->ctx.biasL1Buf_;
     uint16_t blockBytes = self->ctx.singleShapeCin_ * sizeof(typename Intf::BiasT);
     if (blockBytes == 0 || ((blockBytes - 1) / ONE_BLK_SIZE) % 2 == 0) {
-        InitZeroValue<Intf, typename Intf::BiasT>(self, useBiasL1);
+        InitZeroValue<Intf, typename Intf::BiasT>(self, useBiasL1, DivCeil(blockBytes, 64) << 6);
     }
     DataCopyParams dataCopyParams(1, blockBytes, 0, 0);
     uint8_t rightPadding = DivCeil(blockBytes, ONE_BLK_SIZE) * ONE_BLK_SIZE / sizeof(typename Intf::BiasT) -
@@ -249,7 +249,7 @@ __aicore__ inline void LoadBiasToBT(Intf* self)
     LocalTensor<typename Intf::BiasT> useBiasL1 = self->ctx.biasL1Buf_;
     uint16_t blockBytes = btCinSize * sizeof(typename Intf::BiasT);
     if (blockBytes == 0 || ((blockBytes - 1) / ONE_BLK_SIZE) % 2 == 0) {
-        InitZeroValue<Intf, typename Intf::BiasT>(self, useBiasL1);
+        InitZeroValue<Intf, typename Intf::BiasT>(self, useBiasL1, DivCeil(blockBytes, 64) << 6);
     }
     DataCopyParams dataCopyParams(1, blockBytes, 0, 0);
     uint8_t rightPadding = DivCeil(blockBytes, ONE_BLK_SIZE) * ONE_BLK_SIZE / sizeof(typename Intf::BiasT) - btCinSize;

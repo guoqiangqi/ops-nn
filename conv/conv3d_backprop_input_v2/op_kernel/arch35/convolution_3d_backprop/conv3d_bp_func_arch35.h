@@ -432,6 +432,8 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
     uint32_t bMatrixByteSize = 0;
     uint32_t aMatrixByteSize = 0;
     CalcMatrixByteSize(self, aMatrixByteSize, bMatrixByteSize);
+    self->ctx.aMatrixByteSize_ = aMatrixByteSize;
+    self->ctx.bMatrixByteSize_ = bMatrixByteSize;
 
     bool a1DoubleBuf = self->ctx.tiling_->al1Pbuffer > 1;
     bool b1DoubleBuf = self->ctx.tiling_->bl1Pbuffer > 1;
@@ -451,7 +453,7 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         pongBase = (pingSize <= halfL1Size) ? halfL1Size : pingSize;
         totalL1Need = pongBase + aAligned + bAligned;
     } else {
-        totalL1Need = aAligned + bAligned;
+        totalL1Need = aAligned + bAligned + biasSize + scaleSize;
         if (a1DoubleBuf) {
             totalL1Need += aAligned;
         }
