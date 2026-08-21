@@ -590,7 +590,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     al1BufBytes_ = al1ElemPerBuf_ * sizeof(FmapT);
     bl1ElemCount_ = k1Total_ * n1PerCore_ * GN0 * GK0;
     enableBatchDoubleBuffer_ = singleCoreBatch_ > 1;
-    if (enableBatchDoubleBuffer_ && SetupL1Layout(2) > L1_SIZE) {
+    if (enableBatchDoubleBuffer_ && SetupL1Layout(2) > TOTAL_L1_SIZE) {
         enableBatchDoubleBuffer_ = false;
     }
     if (!enableBatchDoubleBuffer_) {

@@ -186,7 +186,7 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
 {
     this->bl1ElemCount_ = this->k1Total_ * this->n1PerCore_ * GN0 * this->GK0;
     this->enableBatchDoubleBuffer_ = this->singleCoreBatch_ > 1;
-    if (this->enableBatchDoubleBuffer_ && ApplyL1SplitLayout(4) > L1_SIZE) {
+    if (this->enableBatchDoubleBuffer_ && ApplyL1SplitLayout(4) > TOTAL_L1_SIZE) {
         this->enableBatchDoubleBuffer_ = false;
     }
     if (!this->enableBatchDoubleBuffer_) {
