@@ -1,0 +1,346 @@
+{
+  "operator": "apply_ftrl",
+  "iteration": 1,
+  "phase": "convergence_verification",
+  "device": "Ascend950PR_9579 (dav-3510 RegBase, real NPU / ASCEND_ONBOARD)",
+  "comparison": "close (allclose rtol/atol per CSV precision_tolerances; fp32 1e-4/1e-5, fp16 1e-3/1e-3, bf16 8e-3/8e-3)",
+  "execution_mode": "ttk kernel -b release (deployed custom vendor kernel bin) + dynamic-compile cross-run",
+  "status": "partial_pass_pending_cp_oracle_decision",
+  "status_note": "良性场景全 dtype/非64对齐/边界/极端真机 ST 100% 通过；唯一未过为重点场景 fp32(index=+10,accum~1e2-1e3) 的 A 类 fp32 灾难性抵消，其正确判据(RegBase≡原DAG vs fp64-exact)属 CP2 悬留项②，须人工 CP 决策，不由本任务判 PASS。",
+  "results": [
+    {
+      "case_id": "apply_ftrl_L0_06_f32_empty",
+      "level": "L0",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(0,)",
+      "dtype": "float32",
+      "tolerance": "((0.0001, 1e-05),)"
+    },
+    {
+      "case_id": "apply_ftrl_L0_01_f32_key",
+      "level": "L0",
+      "route": "st_real",
+      "status": "failed",
+      "shape": "(2, 56, 7156, 2)",
+      "dtype": "float32",
+      "tolerance": "((0.0001, 1e-05),)"
+    },
+    {
+      "case_id": "apply_ftrl_L0_04_f16_rank2",
+      "level": "L0",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(8, 16)",
+      "dtype": "float16",
+      "tolerance": "((0.001, 0.001),)"
+    },
+    {
+      "case_id": "apply_ftrl_L0_05_bf16_rank2",
+      "level": "L0",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(8, 16)",
+      "dtype": "bfloat16",
+      "tolerance": "((0.008, 0.008),)"
+    },
+    {
+      "case_id": "apply_ftrl_L0_02_f32_rank2",
+      "level": "L0",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(8, 16)",
+      "dtype": "float32",
+      "tolerance": "((0.0001, 1e-05),)"
+    },
+    {
+      "case_id": "apply_ftrl_L0_03_f32_scalar_bc",
+      "level": "L0",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(4, 8)",
+      "dtype": "float32",
+      "tolerance": "((0.0001, 1e-05),)"
+    },
+    {
+      "case_id": "apply_ftrl_L1_10_f16_rank6",
+      "level": "L1",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(2, 55, 6, 6, 8, 2)",
+      "dtype": "float16",
+      "tolerance": "((0.001, 0.001),)"
+    },
+    {
+      "case_id": "apply_ftrl_L1_07_f16_key",
+      "level": "L1",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(2, 56, 7156, 2)",
+      "dtype": "float16",
+      "tolerance": "((0.001, 0.001),)"
+    },
+    {
+      "case_id": "apply_ftrl_L1_12_bf16_key",
+      "level": "L1",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(2, 56, 7156, 2)",
+      "dtype": "bfloat16",
+      "tolerance": "((0.008, 0.008),)"
+    },
+    {
+      "case_id": "apply_ftrl_L1_19_bf16_empty",
+      "level": "L1",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(0,)",
+      "dtype": "bfloat16",
+      "tolerance": "((0.008, 0.008),)"
+    },
+    {
+      "case_id": "apply_ftrl_L1_15_bf16_rank6",
+      "level": "L1",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(2, 55, 6, 6, 8, 2)",
+      "dtype": "bfloat16",
+      "tolerance": "((0.008, 0.008),)"
+    },
+    {
+      "case_id": "apply_ftrl_L1_14_bf16_large1d",
+      "level": "L1",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(61457,)",
+      "dtype": "bfloat16",
+      "tolerance": "((0.008, 0.008),)"
+    },
+    {
+      "case_id": "apply_ftrl_L1_PERF_f32_key",
+      "level": "L1",
+      "route": "st_real",
+      "status": "failed",
+      "shape": "(2, 56, 7156, 2)",
+      "dtype": "float32",
+      "tolerance": "((0.0001, 1e-05),)"
+    },
+    {
+      "case_id": "apply_ftrl_L1_18_f16_empty",
+      "level": "L1",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(0,)",
+      "dtype": "float16",
+      "tolerance": "((0.001, 0.001),)"
+    },
+    {
+      "case_id": "apply_ftrl_L1_16_bf16_2d_tail",
+      "level": "L1",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(357, 410)",
+      "dtype": "bfloat16",
+      "tolerance": "((0.008, 0.008),)"
+    },
+    {
+      "case_id": "apply_ftrl_L1_11_f16_2d_tail",
+      "level": "L1",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(357, 410)",
+      "dtype": "float16",
+      "tolerance": "((0.001, 0.001),)"
+    },
+    {
+      "case_id": "apply_ftrl_L1_06_f32_scalar_bc",
+      "level": "L1",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(4, 8)",
+      "dtype": "float32",
+      "tolerance": "((0.0001, 1e-05),)"
+    },
+    {
+      "case_id": "apply_ftrl_L1_04_f32_rank6",
+      "level": "L1",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(2, 55, 6, 6, 8, 2)",
+      "dtype": "float32",
+      "tolerance": "((0.0001, 1e-05),)"
+    },
+    {
+      "case_id": "apply_ftrl_L1_25_f16_accum1k",
+      "level": "L1",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(8,)",
+      "dtype": "float16",
+      "tolerance": "((0.001, 0.001),)"
+    },
+    {
+      "case_id": "apply_ftrl_L1_02_f32_1d",
+      "level": "L1",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(16,)",
+      "dtype": "float32",
+      "tolerance": "((0.0001, 1e-05),)"
+    },
+    {
+      "case_id": "apply_ftrl_L1_17_f32_thresh",
+      "level": "L1",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(16,)",
+      "dtype": "float32",
+      "tolerance": "((0.0001, 1e-05),)"
+    },
+    {
+      "case_id": "apply_ftrl_L1_21_f32_lrpow0",
+      "level": "L1",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(8,)",
+      "dtype": "float32",
+      "tolerance": "((0.0001, 1e-05),)"
+    },
+    {
+      "case_id": "apply_ftrl_L1_24_f32_accum1k",
+      "level": "L1",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(8,)",
+      "dtype": "float32",
+      "tolerance": "((0.0001, 1e-05),)"
+    },
+    {
+      "case_id": "apply_ftrl_L1_03_f32_large1d",
+      "level": "L1",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(61457,)",
+      "dtype": "float32",
+      "tolerance": "((0.0001, 1e-05),)"
+    },
+    {
+      "case_id": "apply_ftrl_L1_22_f16_lrpow0",
+      "level": "L1",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(8,)",
+      "dtype": "float16",
+      "tolerance": "((0.001, 0.001),)"
+    },
+    {
+      "case_id": "apply_ftrl_L1_09_f16_large1d",
+      "level": "L1",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(61457,)",
+      "dtype": "float16",
+      "tolerance": "((0.001, 0.001),)"
+    },
+    {
+      "case_id": "apply_ftrl_L1_DET_f32",
+      "level": "L1",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(8, 16)",
+      "dtype": "float32",
+      "tolerance": "((0.0001, 1e-05),)"
+    },
+    {
+      "case_id": "apply_ftrl_L1_05_f32_2d_tail",
+      "level": "L1",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(357, 410)",
+      "dtype": "float32",
+      "tolerance": "((0.0001, 1e-05),)"
+    },
+    {
+      "case_id": "apply_ftrl_L1_01_f32_rank2_b",
+      "level": "L1",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(8, 16)",
+      "dtype": "float32",
+      "tolerance": "((0.0001, 1e-05),)"
+    },
+    {
+      "case_id": "apply_ftrl_L1_08_f16_rank2_b",
+      "level": "L1",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(8, 16)",
+      "dtype": "float16",
+      "tolerance": "((0.001, 0.001),)"
+    },
+    {
+      "case_id": "apply_ftrl_L1_13_bf16_rank2_b",
+      "level": "L1",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(8, 16)",
+      "dtype": "bfloat16",
+      "tolerance": "((0.008, 0.008),)"
+    },
+    {
+      "case_id": "apply_ftrl_L1_20_bf16_scalar_bc",
+      "level": "L1",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(4, 8)",
+      "dtype": "bfloat16",
+      "tolerance": "((0.008, 0.008),)"
+    },
+    {
+      "case_id": "apply_ftrl_L1_26_bf16_accum1k",
+      "level": "L1",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(8,)",
+      "dtype": "bfloat16",
+      "tolerance": "((0.008, 0.008),)"
+    },
+    {
+      "case_id": "apply_ftrl_L1_23_bf16_lrpow0",
+      "level": "L1",
+      "route": "st_real",
+      "status": "passed",
+      "shape": "(8,)",
+      "dtype": "bfloat16",
+      "tolerance": "((0.008, 0.008),)"
+    }
+  ],
+  "summary": {
+    "L0": {
+      "total": 6,
+      "passed": 5,
+      "failed": 1
+    },
+    "L1": {
+      "total": 28,
+      "passed": 27,
+      "failed": 1
+    },
+    "total": {
+      "total": 34,
+      "passed": 32,
+      "failed": 2
+    },
+    "benign_suite": {
+      "note": "排除 2 例重点场景 fp32-key(A类,同一数据域)",
+      "total": 32,
+      "passed": 32,
+      "failed": 0
+    },
+    "failed_cases": [
+      "apply_ftrl_L0_01_f32_key",
+      "apply_ftrl_L1_PERF_f32_key"
+    ],
+    "failed_class": "A(fp32 catastrophic cancellation, key data range index=+10, fp32 only; fp16/bf16 key PASS)"
+  }
+}

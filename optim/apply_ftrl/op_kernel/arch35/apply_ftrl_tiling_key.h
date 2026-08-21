@@ -10,21 +10,32 @@
 
 /*!
  * \file apply_ftrl_tiling_key.h
- * \brief
+ * \brief ApplyFtrl TilingKey template-argument declaration (arch35 / Ascend950).
+ *
+ * Single-datatype TilingKey (D_T_VAR only): one template-instantiation per
+ * dtype, one binary each. Tail is handled uniformly by DataCopyPad, empty
+ * tensor (N=0) is short-circuited in host/kernel, so neither consumes an extra
+ * key -> TilingKey count = 1 dimension.
+ *
+ * Uses the ASCENDC_TPL_ARGS_DECL template-argument mechanism. The deprecated
+ * TILING_KEY_IS / BEGIN_TILING_DATA_DEF macros are forbidden.
  */
 
 #ifndef APPLY_FTRL_TILING_KEY_H
 #define APPLY_FTRL_TILING_KEY_H
 
-#define ELEMENTWISE_TPL_SCH_MODE_0 0
-#define ELEMENTWISE_TPL_SCH_MODE_1 1
-
 #include "ascendc/host_api/tiling/template_argument.h"
 
-ASCENDC_TPL_ARGS_DECL(ApplyFtrl, ASCENDC_TPL_UINT_DECL(schMode, 1, ASCENDC_TPL_UI_LIST, ELEMENTWISE_TPL_SCH_MODE_0,
-                                                       ELEMENTWISE_TPL_SCH_MODE_1));
+// CPU UT (__CCE_KT_TEST__) compiles the non-template extern "C" entry directly
+// and does not register host tiling keys; the C_DT_* / ASCENDC_TPL_* macros are
+// unavailable in that kernel-only include set, so the registration is masked.
+#ifndef __CCE_KT_TEST__
+ASCENDC_TPL_ARGS_DECL(ApplyFtrl,
+                      ASCENDC_TPL_DATATYPE_DECL(D_T_VAR, C_DT_FLOAT, C_DT_FLOAT16, C_DT_BF16, ASCENDC_TPL_INPUT(0)));
 
-ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST, ELEMENTWISE_TPL_SCH_MODE_0,
-                                                          ELEMENTWISE_TPL_SCH_MODE_1)));
+ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T_VAR, C_DT_FLOAT)),
+                ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T_VAR, C_DT_FLOAT16)),
+                ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_DATATYPE_SEL(D_T_VAR, C_DT_BF16)), );
+#endif // __CCE_KT_TEST__
 
 #endif // APPLY_FTRL_TILING_KEY_H

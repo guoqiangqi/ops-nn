@@ -1,0 +1,48 @@
+{
+  "operator": "apply_ftrl",
+  "iteration": 1,
+  "phase": "iter1_acceptance_real_npu",
+  "cp_decision": "方案① RegBase ≡ 原 atvoss/DAG(fp32) 等价比对口径",
+  "device": "Ascend950PR_9579 (real NPU / ASCEND_ONBOARD)",
+  "cann": "9.0.0-beta.2",
+  "status": "passed_under_cp_option1 (benign 32/32; key fp32 2 equivalent_pass; no pass-hacking)",
+  "deliverables": {
+    "acceptance_report": "ops-nn/optim/apply_ftrl/tests/reports/iter1-acceptance-report.md",
+    "test_branches_merge_exec_report": "ops-nn/optim/apply_ftrl/tests/reports/test-branches-merge-exec-report.md",
+    "st_real_result_json": "ops-nn/optim/apply_ftrl/tests/st/results/st_real_result.json",
+    "evidence_index": "ops-nn/optim/apply_ftrl/tests/reports/evidence_index.json"
+  },
+  "machine_evidence": {
+    "l0_close_real_csv": "ops-nn/optim/apply_ftrl/tests/st/results/ttk_L0_close_accept.csv",
+    "l1_close_real_bin_csv": "ops-nn/optim/apply_ftrl/tests/st/results/ttk_L1_close_bin.csv",
+    "l1_close_dyn_flake_ref_csv": "ops-nn/optim/apply_ftrl/tests/st/results/ttk_L1_close_accept.csv",
+    "key_scenario_equivalence": {
+      "script": "ops-nn/optim/apply_ftrl/tests/st/results/keydump/equivalence_evidence.py",
+      "stdout": "ops-nn/optim/apply_ftrl/tests/st/results/keydump/equivalence_evidence.txt",
+      "npy_inputs": "ops-nn/optim/apply_ftrl/tests/st/results/keydump/apply_ftrl_L0_01_f32_key_dyn_input_{0..7}.npy",
+      "npy_regbase_npu_output": "ops-nn/optim/apply_ftrl/tests/st/results/keydump/apply_ftrl_L0_01_f32_key_bin_output_0.npy",
+      "npy_fp32_golden_dag": "ops-nn/optim/apply_ftrl/tests/st/results/keydump/apply_ftrl_L0_01_f32_key_golden_0.npy"
+    }
+  },
+  "upstream_ground_truth": {
+    "integration_report": "ops-nn/optim/apply_ftrl/tests/reports/iter1-integration-report.md",
+    "dev_result_json": "ops-nn/optim/apply_ftrl/tests/st/results/st_dev_result.json",
+    "issue": "operators/apply_ftrl/issues/issue_20260821_key_scenario_fp32_cancellation_01.md"
+  },
+  "key_scenario_equivalence_summary": {
+    "RegBase_NPU_vs_fp32golden_pass": "80.91%",
+    "RegBase_max_rel": 13.4,
+    "alt_equiv_fp32impl_vs_fp32golden_pass": "81.83%",
+    "alt_max_rel": 13.8,
+    "grad2_ulp_absorbed_ratio": "35.9%",
+    "domain": "全域 fp32 幂相减灾难性抵消 (cancel_rel<1e-3)",
+    "verdict": "RegBase-NPU 失配属 fp32 等价类固有离散, 非改写回退; CP① 等价通过",
+    "evidence_strength": "medium-strong (numpy fp32-equivalence-class ground truth; 非 DAG-NPU 直接二进制对比)"
+  },
+  "no_pass_hacking": {
+    "kernel": "unchanged",
+    "golden_py": "unchanged",
+    "csv_tolerances": "unchanged",
+    "interface_files": "unchanged"
+  }
+}

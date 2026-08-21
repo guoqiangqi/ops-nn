@@ -10,27 +10,45 @@
 
 /* !
  * \file apply_ftrl.cpp
- * \brief apply_ftrl
+ * \brief ApplyFtrl kernel entry (arch35 / Ascend950).
+ *
+ * Signature follows registry-invoke convention:
+ *   all inputs -> output -> workspace -> tiling
+ *
+ * Template is driven by ASCENDC_TPL_SEL_PARAM on the host: D_T_VAR selects the
+ * input/output dtype (C_DT_FLOAT / C_DT_FLOAT16 / C_DT_BF16). fp16 / bf16 are
+ * cast to fp32 inside the kernel template and cast back on output.
+ *
+ * In-place semantics: var_out is the declared output; accum and linear are
+ * written back in place via their input GM addresses (passed to Init as
+ * accumOut / linearOut).
  */
-#include "apply_ftrl_dag.h"
-#include "apply_ftrl_tiling_key.h"
-#include "apply_ftrl_tiling_data.h"
-#include "kernel_operator.h"
-#include "atvoss/elewise/elewise_sch.h"
 
-using namespace AscendC;
-using namespace ApplyFtrlOp;
-using namespace ApplyFtrlOpTiling;
+#include "apply_ftrl_regbase.h"
 
-template <uint64_t schMode>
+#ifdef __CCE_KT_TEST__
+// CPU UT entry: single non-template extern "C" symbol, dtype injected by the
+// compile-time macro DTYPE_VAR (see tests/ut/op_kernel/CMakeLists.txt).
+extern "C" __global__ __aicore__ void apply_ftrl(GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_ADDR grad, GM_ADDR lr,
+                                                 GM_ADDR l1, GM_ADDR l2, GM_ADDR lr_power, GM_ADDR var_out,
+                                                 GM_ADDR workspace, GM_ADDR tiling)
+{
+    GET_TILING_DATA_WITH_STRUCT(ApplyFtrlTilingData, tilingData, tiling);
+    NsApplyFtrl::ApplyFtrl<DTYPE_VAR> op;
+    // accum / linear are both inputs and in-place write-back ports.
+    op.Init(var, accum, linear, grad, lr, l1, l2, lr_power, var_out, accum, linear, &tilingData);
+    op.Process();
+}
+#else
+template <typename D_T_VAR>
 __global__ __aicore__ void apply_ftrl(GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_ADDR grad, GM_ADDR lr, GM_ADDR l1,
                                       GM_ADDR l2, GM_ADDR lr_power, GM_ADDR var_out, GM_ADDR workspace, GM_ADDR tiling)
 {
-    REGISTER_TILING_DEFAULT(ApplyFtrlRegbaseTilingData);
-    GET_TILING_DATA_WITH_STRUCT(ApplyFtrlRegbaseTilingData, tilingData, tiling);
-    TPipe pipe;
-    ElementwiseSch<schMode, ApplyFtrlOp::ApplyFtrlDag<DTYPE_VAR>::OpDag> sch(&(tilingData.elewiseTiling), &pipe);
-    sch.Init(var, accum, linear, grad, lr, l1, l2, lr_power, var_out, accum, linear);
-    sch.Process();
-    return;
+    REGISTER_TILING_DEFAULT(ApplyFtrlTilingData);
+    GET_TILING_DATA_WITH_STRUCT(ApplyFtrlTilingData, tilingData, tiling);
+    NsApplyFtrl::ApplyFtrl<D_T_VAR> op;
+    // accum / linear are both inputs and in-place write-back ports.
+    op.Init(var, accum, linear, grad, lr, l1, l2, lr_power, var_out, accum, linear, &tilingData);
+    op.Process();
 }
+#endif
