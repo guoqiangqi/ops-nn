@@ -39,15 +39,6 @@ def rms_norm_grad_golden(dy, x, rstd, gamma, **kwargs):
     
     def _to_torch(arr):
         if arr.dtype.name == 'bfloat16':
-            return torch.from_numpy(arr.view(np.float16)).view(torch.bfloat16)
-        return torch.from_numpy(arr)
-    
-    ori_dtype = x.dtype
-    _np_to_torch = {np.float16: torch.float16, np.float32: torch.float32,
-                    np.int8: torch.int8, np.int16: torch.int16, np.int32: torch.int32}
-    
-    def _to_torch(arr):
-        if arr.dtype.name == 'bfloat16':
             return torch.from_numpy(arr.view(np.int16)).view(torch.bfloat16)
         return torch.from_numpy(arr)
     
@@ -55,6 +46,11 @@ def rms_norm_grad_golden(dy, x, rstd, gamma, **kwargs):
         if t.dtype == torch.bfloat16:
             return t.view(torch.int16).numpy().view(np.dtype('bfloat16'))
         return t.numpy()
+    
+    ori_dtype = x.dtype
+    ori_shape = x.shape
+    _np_to_torch = {np.float16: torch.float16, np.float32: torch.float32,
+                    np.int8: torch.int8, np.int16: torch.int16, np.int32: torch.int32}
     
     dy_torch = _to_torch(dy).to(torch.float32)
     x_torch = _to_torch(x).to(torch.float32)
@@ -68,9 +64,9 @@ def rms_norm_grad_golden(dy, x, rstd, gamma, **kwargs):
         dx = torch.empty(x_torch.shape)
         dgamma = torch.full((d,), torch.nan)
         if ori_dtype.name == 'bfloat16':
-            dx = _torch_to_np(dx)
+            dx = _torch_to_np(dx.to(torch.bfloat16))
         else:
-            dx = dx.to(ori_dtype).numpy()
+            dx = dx.to(_np_to_torch[ori_dtype.type]).numpy()
         dgamma = dgamma.to(torch.float32)
         return dx, dgamma.numpy()
     
@@ -82,10 +78,11 @@ def rms_norm_grad_golden(dy, x, rstd, gamma, **kwargs):
     dgamma = (grad_y_reshaped * (x_reshaped * rstd_reshaped)).sum(0, keepdims=False)
     dx = (grad_y_reshaped * gamma_reshaped - x_reshaped * rstd_reshaped * (grad_y_reshaped * gamma_reshaped * (x_reshaped * rstd_reshaped)).mean(-1, keepdims=True)) * rstd_reshaped
     
+    dx = dx.reshape(ori_shape)
     if ori_dtype.name == 'bfloat16':
-        dx = _torch_to_np(dx)
+        dx = _torch_to_np(dx.to(torch.bfloat16))
     else:
-        dx = dx.to(ori_dtype).numpy()
+        dx = dx.to(_np_to_torch[ori_dtype.type]).numpy()
     dgamma = dgamma.to(torch.float32)
     
     return dx, dgamma.numpy()
