@@ -1094,9 +1094,7 @@ struct IterateAll {
     {
         bool hasBias = self->ctx.hasBias_;
         if (unlikely(hasBias && self->ctx.tiling_->isBiasFullLoad)) {
-            if ASCEND_IS_AIC_SCALAR {
-                WaitFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
-            }
+            WaitFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
             if (fullLoadBiasFlag_) {
                 Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
             }
