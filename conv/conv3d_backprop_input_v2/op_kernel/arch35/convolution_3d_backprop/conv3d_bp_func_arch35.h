@@ -1095,9 +1095,7 @@ struct IterateAll {
         bool hasBias = self->ctx.hasBias_;
         if (unlikely(hasBias && self->ctx.tiling_->isBiasFullLoad)) {
             if ASCEND_IS_AIC_SCALAR {
-                if (freeBiasFlag_) {
-                    SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
-                }
+                WaitFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
             }
             if (fullLoadBiasFlag_) {
                 Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
@@ -1118,6 +1116,11 @@ struct IterateAll {
             self->template IterateAllForKernelSplit<sync>(output, enAtomic);
         }
 
+        if (unlikely(hasBias && self->ctx.tiling_->isBiasFullLoad)) {
+            if ASCEND_IS_AIC_SCALAR {
+                SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
+            }
+        }
         if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
             self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
             if ASCEND_IS_AIC_SCALAR {
