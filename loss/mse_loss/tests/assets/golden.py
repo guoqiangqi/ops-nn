@@ -13,7 +13,28 @@
 import functools
 import numpy as np
 
-__golden__ = {"kernel": {"mse_loss": "mse_loss_golden", "mse_loss_grad": "mse_loss_grad_golden"}}
+__golden__ = {
+    "kernel": {"mse_loss": "mse_loss_golden", "mse_loss_grad": "mse_loss_grad_golden"},
+    "aclnn": {"aclnnMseLoss": "aclnn_mse_loss_golden"},
+}
+
+_REDUCTION_INT_TO_STR = {0: "none", 1: "mean", 2: "sum"}
+
+
+def aclnn_mse_loss_golden(self_t, target_t, reduction, out_t=None, **kwargs):
+    import torch
+    red = _REDUCTION_INT_TO_STR.get(int(reduction), "mean")
+    diff = self_t - target_t
+    sqr = diff * diff
+    if red == "sum":
+        result = sqr.to(torch.float32).sum()
+    elif red == "mean":
+        result = sqr.to(torch.float32).sum() / sqr.numel()
+    else:
+        result = sqr
+    if out_t is not None and hasattr(out_t, "dtype"):
+        result = result.to(out_t.dtype)
+    return result
 
 
 def mse_loss_golden(input0, input1, *, reduction="mean", **kwargs):
