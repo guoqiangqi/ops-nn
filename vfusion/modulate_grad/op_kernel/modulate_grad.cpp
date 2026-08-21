@@ -334,11 +334,11 @@ private:
     __aicore__ inline void CopyInScale(uint64_t scaleOffset, uint32_t lenD)
     {
         LocalTensor<T> scaleLocal = scaleQueue_.AllocTensor<T>();
-        DataCopyExtParams scaleParams{static_cast<uint16_t>(1), static_cast<uint32_t>(rowBytes), 0, 0, 0};
-
-        DataCopyPadExtParams<T> scalePadParams{true, 0, rowPadElements, static_cast<T>(0)};
-
-        DataCopyPad(scaleLocal, scaleGm_[scaleOffset], scaleParams, scalePadParams);
+        if (has_scale_) {
+            DataCopyExtParams scaleParams{static_cast<uint16_t>(1), static_cast<uint32_t>(rowBytes), 0, 0, 0};
+            DataCopyPadExtParams<T> scalePadParams{true, 0, rowPadElements, static_cast<T>(0)};
+            DataCopyPad(scaleLocal, scaleGm_[scaleOffset], scaleParams, scalePadParams);
+        }
         scaleQueue_.EnQue(scaleLocal);
         PipeBarrier<PIPE_ALL>();
     }
