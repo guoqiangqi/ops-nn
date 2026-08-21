@@ -56,11 +56,6 @@ using namespace MaxPoolGradWithArgmaxNHWCNameSpace;
 extern "C" __global__ __aicore__ void max_pool_grad_with_argmax_v3(GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y,
                                                                    GM_ADDR workspace, GM_ADDR tiling)
 {
-    for (int i = 0; i < g_oomAddrArange.count; i++) {
-        AscendC::PRINTF("gm addr: %p, gm len: %d\n", g_oomAddrArange.addr[i], g_oomAddrArange.len[i]);
-    }
-    AscendC::PRINTF("gm count start:%d\n", g_oomAddrArange.count);
-
     AscendC::TPipe pipeBase;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(MaxPoolGradWithArgmaxNHWCTilingCommonData);
@@ -234,8 +229,4 @@ extern "C" __global__ __aicore__ void max_pool_grad_with_argmax_v3(GM_ADDR x, GM
         op.Init(x, grad, argmax, y, pipeBase, tilingDataIn);
         op.Process();
     }
-    for (int i = 0; i < g_oomAddrArange.count; i++) {
-        AscendC::PRINTF("gm addr: %p, gm len: %d\n", g_oomAddrArange.addr[i], g_oomAddrArange.len[i]);
-    }
-    AscendC::PRINTF("gm count end:%d\n", g_oomAddrArange.count);
 }

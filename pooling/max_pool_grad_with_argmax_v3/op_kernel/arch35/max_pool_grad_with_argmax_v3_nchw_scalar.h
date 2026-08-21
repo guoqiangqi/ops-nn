@@ -74,6 +74,7 @@ private:
     int64_t hAxisArgmaxOffset_ = 0;
     int64_t wAxisArgmaxOffset_ = 0;
     bool isTailBlock_ = false;
+    bool isWSplit_ = false;
 };
 template <typename T1, typename T2>
 __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::Init(GM_ADDR x, GM_ADDR grad, GM_ADDR argmax,
@@ -81,8 +82,10 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::Init(GM_ADDR x
 {
     blockIdx_ = GetBlockIdx();
     argmaxPlaneSize_ = tilingData_.hArgmax * tilingData_.wArgmax;
+    isWSplit_ = (tilingData_.argmaxWInner < tilingData_.wArgmax) ||
+                (tilingData_.argmaxWInnerTail < tilingData_.wArgmax);
     curCoreProcessNum_ = (blockIdx_ + 1 == tilingData_.usedCoreNum) ? tilingData_.tailCoreProcessNum :
-                                                                      tilingData_.normalCoreProcessNum;
+                                                                       tilingData_.normalCoreProcessNum;
     gradGm_.SetGlobalBuffer((__gm__ T1*)grad);
     argmaxGm_.SetGlobalBuffer((__gm__ T2*)argmax);
     yGm_.SetGlobalBuffer((__gm__ T1*)y);
@@ -157,7 +160,20 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::ComputeActualO
     int64_t argmaxWIndex = remain - argmaxHIndex * tilingData_.argmaxWOuterTail;
     argmaxWActual = (argmaxWIndex == (tilingData_.argmaxWOuterTail - 1) ? tilingData_.argmaxWTailTail :
                                                                           tilingData_.argmaxWInnerTail);
+    if (isWSplit_) {
+        const int64_t hWindowRows = tilingData_.hArgmax - hAxisArgmaxOffset_ / tilingData_.wArgmax -
+                                    argmaxHIndex * tilingData_.argmaxHInnerTail;
+        const int64_t wWindowCols = tilingData_.wArgmax - wAxisArgmaxOffset_ -
+                                    argmaxWIndex * tilingData_.argmaxWInnerTail;
+        if (argmaxHActual > hWindowRows) {
+            argmaxHActual = hWindowRows;
+        }
+        if (argmaxWActual > wWindowCols) {
+            argmaxWActual = wWindowCols;
+        }
+    }
     argmaxGmOffset = highAxisArgmaxOffset_ +
+                     (isWSplit_ ? hAxisArgmaxOffset_ + wAxisArgmaxOffset_ : 0) +
                      argmaxNcIndex * tilingData_.argmaxNcInnerTail * tilingData_.hArgmax * tilingData_.wArgmax +
                      argmaxHIndex * tilingData_.argmaxHInnerTail * tilingData_.wArgmax +
                      argmaxWIndex * tilingData_.argmaxWInnerTail;
@@ -178,7 +194,20 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::ComputeActualO
     int64_t argmaxWIndex = remain - argmaxHIndex * tilingData_.argmaxWOuter;
     argmaxWActual = (argmaxWIndex == (tilingData_.argmaxWOuter - 1) ? tilingData_.argmaxWTail :
                                                                       tilingData_.argmaxWInner);
+    if (isWSplit_) {
+        const int64_t hWindowRows = tilingData_.hArgmax - hAxisArgmaxOffset_ / tilingData_.wArgmax -
+                                    argmaxHIndex * tilingData_.argmaxHInner;
+        const int64_t wWindowCols = tilingData_.wArgmax - wAxisArgmaxOffset_ -
+                                    argmaxWIndex * tilingData_.argmaxWInner;
+        if (argmaxHActual > hWindowRows) {
+            argmaxHActual = hWindowRows;
+        }
+        if (argmaxWActual > wWindowCols) {
+            argmaxWActual = wWindowCols;
+        }
+    }
     argmaxGmOffset = highAxisArgmaxOffset_ +
+                     (isWSplit_ ? hAxisArgmaxOffset_ + wAxisArgmaxOffset_ : 0) +
                      argmaxNcIndex * tilingData_.argmaxNcInner * tilingData_.hArgmax * tilingData_.wArgmax +
                      argmaxHIndex * tilingData_.argmaxHInner * tilingData_.wArgmax +
                      argmaxWIndex * tilingData_.argmaxWInner;
@@ -220,21 +249,18 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::ProcessPerLoop
     WaitFlag<HardEvent::V_S>(eventVSToCompute);
     if (tilingData_.hArgmax - hAxisArgmaxOffset_ / tilingData_.wArgmax <= 0 ||
         tilingData_.wArgmax - wAxisArgmaxOffset_ <= 0) {
-        // 空窗口块（如 ceilMode=false 时的最后尾块）没有任何 grad 行与之相关，
-        // yLocal 已清零，直接输出零块，避免 0/负长度 DataCopyPad
         outputQue_.EnQue(yLocal);
         CopyOut();
         return;
     }
-    AscendC::PRINTF("[mpga] core%u ploop begin iters=%u\n", GetBlockIdx(), (uint32_t)currentInnerLoop);
     for (int64_t i = 0; i < currentInnerLoop; i++) {
         ComputeActualOffset(i, argmaxNcActual, argmaxHActual, argmaxWActual, argmaxGmOffset, argmaxNcIndex);
-        AscendC::PRINTF("[mpga] core%u ploop iter=%d hAct=%d wAct=%d ncIdx=%d\n", GetBlockIdx(), (int32_t)i,
-                        (int32_t)argmaxHActual, (int32_t)argmaxWActual, (int32_t)argmaxNcIndex);
+        if (argmaxHActual <= 0 || argmaxWActual <= 0) {
+            continue;
+        }
         CopyInArgmaxGrad(argmaxNcActual, argmaxHActual, argmaxWActual, argmaxGmOffset);
         Compute(yLocal, argmaxNcActual, argmaxHActual, argmaxWActual, argmaxNcIndex);
     }
-    AscendC::PRINTF("[mpga] core%u ploop end\n", GetBlockIdx());
     if constexpr (std::negation<std::is_same<T1, float>>::value) {
         // Precise sync: the Scalar accumulation writes to yLocal must complete before
         // the Vector Cast reads yLocal, otherwise the cast may consume stale data.
@@ -259,16 +285,12 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::CopyInArgmaxGr
     DataCopyExtParams copyInParamT1 = {
         static_cast<uint16_t>(1), static_cast<uint32_t>(argmaxNcActual * argmaxHActual * argmaxWActual * sizeof(T1)),
         static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
-    AscendC::PRINTF("[mpga] core%u copyin grad off=%u len=%u\n", GetBlockIdx(), (uint32_t)argmaxGmOffset,
-                    (uint32_t)(argmaxNcActual * argmaxHActual * argmaxWActual));
     DataCopyPad(gradLocal, gradGm_[argmaxGmOffset], copyInParamT1, paramsT1);
 
     DataCopyPadExtParams<T2> paramsT2 = {false, 0, 0, 0};
     DataCopyExtParams copyInParamT2 = {
         static_cast<uint16_t>(1), static_cast<uint32_t>(argmaxNcActual * argmaxHActual * argmaxWActual * sizeof(T2)),
         static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
-    AscendC::PRINTF("[mpga] core%u copyin argmax off=%u len=%u\n", GetBlockIdx(), (uint32_t)argmaxGmOffset,
-                    (uint32_t)(argmaxNcActual * argmaxHActual * argmaxWActual));
     DataCopyPad(argmaxLocal, argmaxGm_[argmaxGmOffset], copyInParamT2, paramsT2);
     gradQue_.EnQue(gradLocal);
     argmaxQue_.EnQue(argmaxLocal);
@@ -290,8 +312,6 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::CopyOut()
     DataCopyExtParams copyOutParamT1 = {
         static_cast<uint16_t>(1), static_cast<uint32_t>(highAxisActual_ * hOutputActual_ * wOutputActual_ * sizeof(T1)),
         static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
-    AscendC::PRINTF("[mpga] core%u copyout y off=%u len=%u\n", GetBlockIdx(), (uint32_t)outputGmOffset,
-                    (uint32_t)(highAxisActual_ * hOutputActual_ * wOutputActual_));
     DataCopyPad(yGm_[outputGmOffset], yLocal, copyOutParamT1);
     outputQue_.FreeTensor(yLocal);
 }
@@ -306,8 +326,6 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::Compute(LocalT
     event_t eventIDMTE2ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
     SetFlag<HardEvent::MTE2_S>(eventIDMTE2ToS);
     WaitFlag<HardEvent::MTE2_S>(eventIDMTE2ToS);
-    AscendC::PRINTF("[mpga] core%u compute start hAct=%d wAct=%d ncAct=%d\n", GetBlockIdx(), (int32_t)argmaxHActual,
-                    (int32_t)argmaxWActual, (int32_t)argmaxNcActual);
     computeType gradValue;
     int64_t argmaxCountInner = argmaxHActual * argmaxWActual;
     for (int64_t i = 0; i < argmaxNcActual; i++) {
@@ -349,8 +367,6 @@ __aicore__ inline int32_t MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::ConvertInde
         relativeWIndex >= curWEndIndex) {
         return INVALID_INDEX_VALUE;
     }
-    // Tail 块内层循环使用 Tail 分区（argmaxNcInnerTail/OuterTail），y 索引的跨 nc 步长必须与实际
-    // 使用的分区一致，否则会映射到错误的 nc 切片甚至超出 yLocal 缓冲区。
     int64_t ncInnerStride = isTailBlock_ ? tilingData_.argmaxNcInnerTail : tilingData_.argmaxNcInner;
     int32_t ubIndex = (relativeHIndex - curHStartIndex) * wOutputActual_ + (relativeWIndex - curWStartIndex) +
                       (argmaxLoopIndex * ncInnerStride + innerNcIndex) * tilingData_.hOutputInner *
