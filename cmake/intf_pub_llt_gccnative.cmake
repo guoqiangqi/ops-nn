@@ -7,6 +7,12 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
+if(NOT DEFINED _CANN_ABI_GEN_EXPR)
+  set(_CANN_ABI_GEN_EXPR
+      "$<$<COMPILE_LANGUAGE:CXX>:$<IF:$<BOOL:$<TARGET_PROPERTY:CANN_GLIBCXX_USE_CXX11_ABI>>,_GLIBCXX_USE_CXX11_ABI=$<TARGET_PROPERTY:CANN_GLIBCXX_USE_CXX11_ABI>,_GLIBCXX_USE_CXX11_ABI=0>>"
+  )
+endif()
+
 if(TARGET intf_llt_pub)
   message(STATUS "intf_llt_pub has been found, no need add library")
   return()
@@ -17,7 +23,7 @@ target_include_directories(intf_llt_pub INTERFACE
   ${GMOCK_INCLUDE}
 )
 target_compile_definitions(intf_llt_pub INTERFACE
-  _GLIBCXX_USE_CXX11_ABI=0
+  ${_CANN_ABI_GEN_EXPR}
   CFG_BUILD_DEBUG
 )
 target_compile_options(intf_llt_pub INTERFACE
@@ -44,7 +50,7 @@ target_include_directories(intf_llt_pub_asan INTERFACE
   ${GMOCK_INCLUDE}
 )
 target_compile_definitions(intf_llt_pub_asan INTERFACE
-  _GLIBCXX_USE_CXX11_ABI=0
+  ${_CANN_ABI_GEN_EXPR}
   CFG_BUILD_DEBUG
 )
 target_compile_options(intf_llt_pub_asan INTERFACE
@@ -73,7 +79,7 @@ target_include_directories(intf_llt_pub_asan_cxx14 INTERFACE
   ${GMOCK_INCLUDE}
 )
 target_compile_definitions(intf_llt_pub_asan_cxx14 INTERFACE
-  _GLIBCXX_USE_CXX11_ABI=0
+  ${_CANN_ABI_GEN_EXPR}
   CFG_BUILD_DEBUG
 )
 target_compile_options(intf_llt_pub_asan_cxx14 INTERFACE
@@ -102,7 +108,7 @@ target_include_directories(intf_llt_pub_asan_cxx17 INTERFACE
   ${GMOCK_INCLUDE}
 )
 target_compile_definitions(intf_llt_pub_asan_cxx17 INTERFACE
-  _GLIBCXX_USE_CXX11_ABI=0
+  ${_CANN_ABI_GEN_EXPR}
   CFG_BUILD_DEBUG
 )
 target_compile_options(intf_llt_pub_asan_cxx17 INTERFACE
