@@ -275,7 +275,7 @@ if(UT_TEST_ALL OR OP_KERNEL_AICPU_UT)
     target_include_directories(${AICPU_OP_KERNEL_MODULE_NAME}_common_obj PRIVATE
         ${GTEST_INCLUDE}
     )
-    target_compile_definitions(${AICPU_OP_KERNEL_MODULE_NAME}_common_obj PRIVATE _GLIBCXX_USE_CXX11_ABI=1)
+    set_target_properties(${AICPU_OP_KERNEL_MODULE_NAME}_common_obj PROPERTIES CANN_GLIBCXX_USE_CXX11_ABI 1)
     target_link_libraries(${AICPU_OP_KERNEL_MODULE_NAME}_common_obj PRIVATE
         $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
         gtest
@@ -613,7 +613,6 @@ function(AddOpTestCase)
 
         target_compile_definitions(${opName}_${socVersion}_tiling_tmp PRIVATE
                 LOG_CPP
-                _GLIBCXX_USE_CXX11_ABI=0
                 )
         target_link_libraries(${opName}_${socVersion}_tiling_tmp PRIVATE
                 $<BUILD_INTERFACE:dlog_headers>
