@@ -63,9 +63,20 @@ def ensure_list(param, num_dims):
 def simulate_hf32_precision(data, short_soc_version=None):
     """
     Simulate HF32 (Half Float 32) precision.
-    Ascend910B (default): truncates lower 12 bits of float32 mantissa, keeping 20 bits with rounding.
-    Ascend910_95: truncates lower 13 bits of float32 mantissa, keeping 19 bits with rounding.
+    Ascend910B: truncates lower 12 bits, keeping 20 bits with rounding.
+    Ascend950 (A5): truncates lower 13 bits, keeping 19 bits with rounding.
     """
+    if short_soc_version is None:
+        try:
+            import torch_npu
+            soc_name = torch_npu.npu.get_soc_version()
+            if soc_name in (260, 261):
+                short_soc_version = "Ascend950"
+            elif soc_name in (220, 221):
+                short_soc_version = "Ascend910B"
+        except Exception:
+            pass
+
     input_hf32 = data.view(np.int32)
     if short_soc_version in ("Ascend910B",):
         input_hf32 = np.right_shift(np.right_shift(input_hf32, 11) + 1, 1)
