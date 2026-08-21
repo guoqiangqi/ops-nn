@@ -23,6 +23,7 @@ constexpr uint64_t GT_DOUBLE = 2;
 constexpr uint64_t GT_NC_SIZE_LIMIT = 6000;
 constexpr uint64_t GT_MAX_BLOCK_COUNT = 4095;
 constexpr int16_t GT_B16_IDX_MAX = 32767;
+constexpr uint64_t GT_W_FULL_GATHER_DEGRADE_KSIZE = 3;
 
 namespace optiling {
 
@@ -31,11 +32,12 @@ uint64_t AdaptiveAvgPool3dGatherTransTiling::CalOccupySize(uint64_t ncBatch) con
     uint64_t dtypeSize = ge::GetSizeByDataType(input_.xDtype);
     uint64_t fp32Size = ge::GetSizeByDataType(ge::DT_FLOAT);
     uint64_t int32Size = ge::GetSizeByDataType(ge::DT_INT32);
+    uint64_t blockSize = Ops::Base::GetUbBlockSize(context_);
     uint64_t ncTotal = ncBatch * gtInfo_.ncFactor;
     uint64_t spatialBlock = gtInfo_.maxDInBlock * gtInfo_.inHW;
     uint64_t outBlock = gtInfo_.maxDoBlock * gtInfo_.outHW;
     uint64_t inQueSize = ncTotal * spatialBlock * dtypeSize;
-    uint64_t transBufSize = ncTotal * spatialBlock * dtypeSize;
+    uint64_t transBufSize = ncBatch * spatialBlock * gtInfo_.vfLen * dtypeSize;
     if (input_.xDtype != ge::DT_FLOAT) {
         transBufSize = std::max(transBufSize, ncTotal * outBlock * dtypeSize);
     }
@@ -59,9 +61,10 @@ void AdaptiveAvgPool3dGatherTransTiling::CalMaxDInBlock(uint64_t doFactor)
         uint64_t dLo = odStart * dIn / dOut;
         uint64_t dHi = (odEnd * dIn + dOut - 1) / dOut;
         maxDInBlock = std::max(maxDInBlock, dHi - dLo);
+        maxDoBlock = std::max(maxDoBlock, odEnd - odStart);
     }
     gtInfo_.maxDInBlock = maxDInBlock;
-    gtInfo_.maxDoBlock = doFactor;
+    gtInfo_.maxDoBlock = maxDoBlock;
 }
 
 void AdaptiveAvgPool3dGatherTransTiling::SetDoBlockInfo(uint64_t doFactor)
@@ -121,7 +124,7 @@ void AdaptiveAvgPool3dGatherTransTiling::CalBlockFactor()
 bool AdaptiveAvgPool3dGatherTransTiling::IsCapable()
 {
     OP_TILING_CHECK(GetAndCheckDataFormat() != ge::GRAPH_SUCCESS,
-                    VECTOR_INNER_ERR_REPORT_TILIING(context_, "GetAndCheckDataFormat fail."), return false;);
+                    VECTOR_INNER_ERR_REPORT_TILIING(context_, "GetAndCheckDataFormat fail."), return ge::GRAPH_FAILED);
     if (input_.dataFormat != ge::Format::FORMAT_NCDHW) {
         OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool3dGatherTransTiling only support attr data_format NCDHW");
         return false;
@@ -145,7 +148,9 @@ bool AdaptiveAvgPool3dGatherTransTiling::IsCapable()
     bool isNcLenEnough = input_.nIn * input_.cIn >= GT_NC_SIZE_LIMIT;
     CalDoFactor();
     bool isUbSizeEnough = (CalOccupySize(1) <= gtInfo_.availableUbSize) && IsIndexInRange();
-    bool isCapable = isKernelSizeMeet && isNcLenEnough && isUbSizeEnough;
+    bool isWDimFullGatherDegrade = (input_.dIn == input_.dOut) && (input_.hIn == input_.hOut) && (input_.wOut == 1) &&
+                                   (gtInfo_.kernelWMax >= GT_W_FULL_GATHER_DEGRADE_KSIZE);
+    bool isCapable = isKernelSizeMeet && isNcLenEnough && isUbSizeEnough && !isWDimFullGatherDegrade;
     OP_LOGD(context_->GetNodeName(), "AdaptiveAvgPool3dGatherTransTiling IsCapable check: %s",
             isCapable ? "true" : "false");
     return isCapable;
