@@ -160,9 +160,10 @@ constexpr size_t WORKSPACE_BYTES = 1024 * 1024;
 constexpr int8_t Y_SENTINEL = 127;
 
 // ---------------------------------------------------------------------------
-// Pack one fixpipe deq-table entry. This MIRRORS
-// fused_conv2d_tensorutils.h::PackDeqScalar plus the caller-supplied sign bit,
-// which is how the kernel's own L0C2*_VREQ8 wrappers build theirs:
+// Pack one fixpipe deq-table entry. scale1/scale2 are OPERATOR INPUTS -- the
+// kernel only stages them into L1 -- so this is the caller's job, and the
+// encoding below is the contract documented at L0C2L1_VREQ8 in
+// fused_conv2d_tensorutils.h:
 //     [31:13] fp32 bit pattern of the scale, low 13 mantissa bits DROPPED
 //             (effective value = bitcast<float>(u32 & 0xFFFFE000)); sign honoured
 //     [45:37] signed 9-bit two's-complement offset, added to the ROUNDED integer
