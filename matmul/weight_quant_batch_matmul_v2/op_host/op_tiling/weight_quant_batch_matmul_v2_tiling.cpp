@@ -177,8 +177,7 @@ void GetXWeightInputShape(WeightQuantBatchMatmulInfo& matmulInfo, const gert::St
     auto weightShapeLen = weightShape->GetOriginShape().GetDimNum();
     uint64_t weightLastDim = weightShape->GetOriginShape().GetDim(weightShapeLen - LAST_FIRST_DIM_INDEX);
     uint64_t weightFirstDim = weightShape->GetOriginShape().GetDim(weightShapeLen - LAST_SECOND_DIM_INDEX);
-    if (matmulInfo.bFormat == ge::FORMAT_FRACTAL_NZ_C0_2 || matmulInfo.bFormat == ge::FORMAT_FRACTAL_NZ ||
-        matmulInfo.bFormat == ge::FORMAT_FRACTAL_NZ_C0_16) {
+    if (matmulInfo.bFormat == ge::FORMAT_FRACTAL_NZ_C0_2 || matmulInfo.bFormat == ge::FORMAT_FRACTAL_NZ) {
         size_t weigthDimNum = weightShape->GetStorageShape().GetDimNum();
         matmulInfo.c0Size = weightShape->GetStorageShape().GetDim(weigthDimNum - 1);
     }

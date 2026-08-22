@@ -82,8 +82,7 @@ bool WeightQuantBatchMatmulV2TilingAS::IsCapable()
                         "The dtype of antiQuantScaleDtype can not be UINT64 on DAV3510"),
                     return false);
     OP_TILING_CHECK(
-        ((matmulInfoPtr_->bDtype == ge::DT_INT4 && (matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ ||
-                                                    matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ_C0_16)) &&
+        ((matmulInfoPtr_->bDtype == ge::DT_INT4 && matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ) &&
          (matmulInfoPtr_->transA || matmulInfoPtr_->transB)),
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(opName_, "transA, transB",
                                                (std::string(matmulInfoPtr_->transA ? "true" : "false") + ", " +
@@ -94,8 +93,7 @@ bool WeightQuantBatchMatmulV2TilingAS::IsCapable()
         return false);
 
     OP_TILING_CHECK(
-        ((matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ || matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ_C0_16) &&
-         matmulInfoPtr_->c0Size != SUPPORT_C0_SIZE),
+        (matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ && matmulInfoPtr_->c0Size != SUPPORT_C0_SIZE),
         OP_LOGI(opName_,
                 "the adaptive split template only support c0 is 16 when weight's layout is FRACTAL_NZ, but c0 is [%lu]",
                 matmulInfoPtr_->c0Size),
@@ -103,9 +101,7 @@ bool WeightQuantBatchMatmulV2TilingAS::IsCapable()
 
     // PS 从RegBase模板迁移的场景: pergroup int4 Nz groupsize(32, 64, 128, 256)
     bool isMigrationScenario = matmulInfoPtr_->antiQuantType == QuantType::PER_GROUP;
-    bool isSupported = matmulInfoPtr_->bDtype == ge::DT_INT4 &&
-                       (matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ ||
-                        matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ_C0_16) &&
+    bool isSupported = matmulInfoPtr_->bDtype == ge::DT_INT4 && matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ &&
                        std::find(SUPPORTED_GROUP_SIZE.begin(), SUPPORTED_GROUP_SIZE.end(), matmulInfoPtr_->groupSize) !=
                            SUPPORTED_GROUP_SIZE.end();
     OP_TILING_CHECK(

@@ -53,8 +53,7 @@ bool WeightQuantBatchMatmulV2RegBase::IsCapable()
         return false;
     }
 
-    if ((matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ || matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ_C0_16) &&
-        matmulInfoPtr_->c0Size != SUPPORT_C0_SIZE) {
+    if (matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ && matmulInfoPtr_->c0Size != SUPPORT_C0_SIZE) {
         OP_LOGI(opName_,
                 "the reg base template only support c0 is 16 when weight's layout is FRACTAL_NZ, but c0 is [%lu]",
                 matmulInfoPtr_->c0Size);

@@ -1481,8 +1481,9 @@ static aclnnStatus ModifyTensorDtype(const aclTensor*& tensorRef, aclTensor* ten
 
 static aclnnStatus SetNZC0FormatToNZFormat(aclTensor* input)
 {
-    if (input->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ_C0_2 ||
-        input->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ_C0_16) {
+    // 仅服务 INT32/FLOAT 载体的 legacy 打包路径；NZ_C0_16 为 4-bit 紧凑排布专用，
+    // 由 TensorPreProcess 的 4-bit 分支单独处理，不会进入此函数
+    if (input->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ_C0_2) {
         input->SetViewFormat(op::Format::FORMAT_ND);
         input->SetOriginalFormat(op::Format::FORMAT_ND);
         input->SetStorageFormat(op::Format::FORMAT_FRACTAL_NZ);
