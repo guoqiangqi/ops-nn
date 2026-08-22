@@ -1249,6 +1249,9 @@ struct End {
                 self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
                 WaitFlag<HardEvent::FIX_MTE2>(EVENT_ID_SCALE_L1);
             }
+            WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PING);
+            WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PING);
+            WaitFlag<HardEvent::FIX_M>(EVENT_ID_L0C_PING);
         }
 
         if (self->ctx.tiling_->hf32Flag) {
