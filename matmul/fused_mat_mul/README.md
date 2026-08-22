@@ -143,6 +143,11 @@
       <tr>
         <td>aclnn接口</td>
         <td><a href="examples/arch35/test_aclnn_fused_mat_mul.cpp">test_aclnn_fused_mat_mul</a></td>
-        <td>通过<a href="docs/aclnnFusedMatmul.md">aclnnFusedMatmul</a>接口方式调用FusedMatmul算子。该样例使用V1接口，新代码推荐使用aclnnFusedMatmulV2。</td>
+        <td>通过<a href="docs/aclnnFusedMatmul.md">aclnnFusedMatmul</a>、<a href="docs/aclnnFusedMatmulV2.md">aclnnFusedMatmulV2</a>接口方式调用FusedMatmul算子。该样例使用V1接口。</td>
+      </tr>
+      <tr>
+        <td>torch接口</td>
+        <td><a href="torch_extension/fused_mat_mul.py">fused_matmul</a></td>
+        <td>通过<a href="docs/torchapi_fused_matmul.md">fused_matmul</a>接口方式调用FusedMatmul算子。</td>
       </tr>
   </tbody></table>
