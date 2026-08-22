@@ -979,44 +979,66 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
     __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* mxScale2Addr,
     __ubuf__ uint16_t* mxScale2ReciprocalAddr)
 {
-    int64_t localVlForHalfNumber = VF_LEN_B16;
-    int64_t localUBBlockSize = UB_BLOCK_SIZE;
     uint32_t localInvDtypeMax = invDtypeMax_;
+    __ubuf__ uint16_t* tempMaxAddr = mxScale2ReciprocalAddr;
 
     __VEC_SCOPE__
     {
-        // ===== Register declarations =====
         MicroAPI::RegTensor<xDtype> x0, x1;
         MicroAPI::RegTensor<uint16_t> x0Abs, x1Abs;
         MicroAPI::RegTensor<uint16_t> absMaxDim1;
-        MicroAPI::RegTensor<xDtype> absMaxDim1Unpack;
-        MicroAPI::RegTensor<uint16_t> absMax1Dim2, absMax2Dim2;
-
-        // CLUB FP32 computation registers
+        MicroAPI::RegTensor<uint16_t> scale2Slot0Part0, scale2Slot0Part1;
+        MicroAPI::RegTensor<uint16_t> scale2Slot1Part0, scale2Slot1Part1;
         MicroAPI::RegTensor<uint32_t> max32, exp32, man32, expAddOne32, extractExp;
         MicroAPI::RegTensor<uint32_t> halfScale;
         MicroAPI::RegTensor<uint16_t> scale16;
-        MicroAPI::RegTensor<uint8_t> scale8Zero, scale8One;
-        MicroAPI::RegTensor<uint16_t> recip16Zero, recip16One;
-
-        // -2 axis output registers
-        MicroAPI::RegTensor<uint8_t> mxScale2ZeroB8, mxScale2OneB8;
-        MicroAPI::RegTensor<uint16_t> recip2Zero, recip2One;
-
-        // Constants
+        MicroAPI::RegTensor<uint8_t> scale8Reg, scale8Row;
+        MicroAPI::RegTensor<uint16_t> recip16Reg, recip16Row;
+        MicroAPI::RegTensor<int8_t> extractIdx;
         MicroAPI::RegTensor<uint16_t> absMask;
         MicroAPI::RegTensor<uint32_t> invMax, manMaskReg, expMaskReg, zeroReg32, scaleBiasReg;
         MicroAPI::RegTensor<uint32_t> nanReg32, fp8NanReg32;
-
-        // Masks
         MicroAPI::MaskReg cmpResult, zeroMask, p0, p1;
         MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<xDtype, MicroAPI::MaskPattern::ALL>();
         MicroAPI::MaskReg maskAll32 = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
-        MicroAPI::MaskReg maskB8 = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::ALL>();
         MicroAPI::MaskReg maskReduceB8 = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::VL8>();
         MicroAPI::MaskReg maskReduceB16 = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::VL16>();
+        MicroAPI::UnalignReg ureg;
 
         MicroAPI::Duplicate(absMask, ABS_MASK_FOR_16BIT);
+        MicroAPI::Duplicate(scale2Slot0Part0, static_cast<uint16_t>(0));
+        MicroAPI::Duplicate(scale2Slot0Part1, static_cast<uint16_t>(0));
+        MicroAPI::Duplicate(scale2Slot1Part0, static_cast<uint16_t>(0));
+        MicroAPI::Duplicate(scale2Slot1Part1, static_cast<uint16_t>(0));
+
+        // Phase 1: collect scale1 maxima compactly while preserving perf/all's
+        // two independent 32-row scale2 slots.
+        for (uint16_t i = 0; i < BLOCK_SIZE; i++) {
+            MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_DINTLV_B16>(
+                x0, x1, xAddr, dataLen);
+            MicroAPI::And(x0Abs, (MicroAPI::RegTensor<uint16_t>&)x0, absMask, maskAll);
+            MicroAPI::And(x1Abs, (MicroAPI::RegTensor<uint16_t>&)x1, absMask, maskAll);
+            MicroAPI::Max(absMaxDim1, x0Abs, x1Abs, maskAll);
+            MicroAPI::ReduceMaxWithDataBlock(absMaxDim1, absMaxDim1, maskAll);
+            MicroAPI::StoreUnAlign<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                tempMaxAddr, absMaxDim1, ureg, dataLen / BLOCK_SIZE);
+            MicroAPI::Max(scale2Slot0Part0, scale2Slot0Part0, x0Abs, maskAll);
+            MicroAPI::Max(scale2Slot0Part1, scale2Slot0Part1, x1Abs, maskAll);
+        }
+        for (uint16_t i = BLOCK_SIZE; i < blockCount; i++) {
+            MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_DINTLV_B16>(
+                x0, x1, xAddr, dataLen);
+            MicroAPI::And(x0Abs, (MicroAPI::RegTensor<uint16_t>&)x0, absMask, maskAll);
+            MicroAPI::And(x1Abs, (MicroAPI::RegTensor<uint16_t>&)x1, absMask, maskAll);
+            MicroAPI::Max(absMaxDim1, x0Abs, x1Abs, maskAll);
+            MicroAPI::ReduceMaxWithDataBlock(absMaxDim1, absMaxDim1, maskAll);
+            MicroAPI::StoreUnAlign<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                tempMaxAddr, absMaxDim1, ureg, dataLen / BLOCK_SIZE);
+            MicroAPI::Max(scale2Slot1Part0, scale2Slot1Part0, x0Abs, maskAll);
+            MicroAPI::Max(scale2Slot1Part1, scale2Slot1Part1, x1Abs, maskAll);
+        }
+        MicroAPI::StoreUnAlignPost(tempMaxAddr, ureg, 0);
+
         MicroAPI::Duplicate(invMax, localInvDtypeMax);
         MicroAPI::Duplicate(manMaskReg, MAN_MASK_FLOAT);
         MicroAPI::Duplicate(expMaskReg, MAX_EXP_FOR_FP32);
@@ -1025,75 +1047,65 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
         MicroAPI::Duplicate(nanReg32, static_cast<uint32_t>(NAN_CUSTOMIZATION));
         MicroAPI::Duplicate(fp8NanReg32, MAX_EXP_FOR_FP8_IN_FP32);
 
-        // ===== Row loop: extract abs max for both axes =====
-        for (uint16_t slotIdx = 0; slotIdx < blockCount / BLOCK_SIZE; slotIdx++) {
-            MicroAPI::Duplicate(absMax1Dim2, static_cast<uint16_t>(0));
-            MicroAPI::Duplicate(absMax2Dim2, static_cast<uint16_t>(0));
-            for (uint16_t i = 0; i < BLOCK_SIZE; i++) {
-            MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_DINTLV_B16>(
-                x0, x1, xAddr, 256);
-
-            // Absolute value (CLUB)
-            MicroAPI::And(x0Abs, (MicroAPI::RegTensor<uint16_t>&)x0, absMask, maskAll);
-            MicroAPI::And(x1Abs, (MicroAPI::RegTensor<uint16_t>&)x1, absMask, maskAll);
-
-            // -1 axis: max of pair + reduce
-            MicroAPI::Max(absMaxDim1, x0Abs, x1Abs, maskAll);
-            MicroAPI::ReduceMaxWithDataBlock(absMaxDim1, absMaxDim1, maskAll); // -1轴 指数位计算结束 8个int16的数
-
-            // -2 axis: accumulate column-wise max
-            MicroAPI::Max(absMax1Dim2, absMax1Dim2, x0Abs, maskAll); // -2轴最大值
-            MicroAPI::Max(absMax2Dim2, absMax2Dim2, x1Abs, maskAll); // -2轴最大值
-
-            // ---- -1 axis CLUB scale: ZERO half (even positions after ReduceMax) ----
-            MicroAPI::UnPack((AscendC::MicroAPI::RegTensor<uint32_t>&)absMaxDim1Unpack,
-                             (AscendC::MicroAPI::RegTensor<uint16_t>&)absMaxDim1);
-            MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>((MicroAPI::RegTensor<float>&)max32, absMaxDim1Unpack,
-                                                               maskAll);
-
+        // Phase 2: convert 64 cached maxima per VF, then scatter eight rows
+        // back to the original 32-byte-aligned scale/reciprocal layout.
+        __ubuf__ uint16_t* readMaxAddr = mxScale2ReciprocalAddr;
+        uint16_t scaleCount = dataLen / BLOCK_SIZE;
+        uint16_t batchCount = ops::CeilDiv(static_cast<uint16_t>(blockCount * scaleCount),
+                                           static_cast<uint16_t>(VF_LEN_FP32));
+        for (uint16_t j = 0; j < batchCount; j++) {
+            MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE,
+                               MicroAPI::LoadDist::DIST_UNPACK_B16>(absMaxDim1, readMaxAddr, VF_LEN_FP32);
+            MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>((MicroAPI::RegTensor<float>&)max32,
+                                                               (MicroAPI::RegTensor<xDtype>&)absMaxDim1, maskAll);
             MicroAPI::Compare<uint32_t, CMPMODE::LT>(cmpResult, max32, expMaskReg, maskAll32);
             MicroAPI::Compare<uint32_t, CMPMODE::NE>(zeroMask, max32, zeroReg32, maskAll32);
             MicroAPI::Mul((MicroAPI::RegTensor<float>&)max32, (MicroAPI::RegTensor<float>&)max32,
                           (MicroAPI::RegTensor<float>&)invMax, maskAll32);
             MicroAPI::ShiftRights(exp32, max32, SHR_NUM_FOR_FP32, maskAll32);
             MicroAPI::And(man32, max32, manMaskReg, maskAll32);
-
             MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, exp32, static_cast<uint32_t>(0), maskAll32);
             MicroAPI::CompareScalar<uint32_t, CMPMODE::LT>(p0, exp32, EXP_254, p0);
             MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p0, man32, static_cast<uint32_t>(0), p0);
             MicroAPI::CompareScalar<uint32_t, CMPMODE::EQ>(p1, exp32, static_cast<uint32_t>(0), maskAll32);
             MicroAPI::CompareScalar<uint32_t, CMPMODE::GT>(p1, man32, HALF_FOR_MAN, p1);
             MicroAPI::MaskOr(p0, p0, p1, maskAll32);
-
             MicroAPI::Adds(expAddOne32, exp32, 1, maskAll32);
             MicroAPI::Select(extractExp, expAddOne32, exp32, p0);
             MicroAPI::Select<uint32_t>(extractExp, extractExp, fp8NanReg32, cmpResult);
             MicroAPI::Select<uint32_t>(extractExp, extractExp, zeroReg32, zeroMask);
-
-            MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(scale16, extractExp); // -1轴scale结果
-
+            MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(scale16, extractExp);
+            MicroAPI::Pack<uint8_t, uint16_t, MicroAPI::HighLowPart::LOWEST>(scale8Reg, scale16);
             MicroAPI::ShiftLefts(extractExp, extractExp, SHR_NUM_FOR_BF16, maskAll32);
             MicroAPI::Sub(halfScale, scaleBiasReg, extractExp, maskAll32);
             MicroAPI::Select<uint32_t>(halfScale, halfScale, nanReg32, cmpResult);
             MicroAPI::Select<uint32_t>(halfScale, halfScale, zeroReg32, zeroMask);
-            MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(recip16Zero,
-                                                                              halfScale); // -1轴int16 1/scale结束
+            MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(recip16Reg, halfScale);
 
-            // ---- -1 axis CLUB scale: ONE half (odd positions after ReduceMax) ----
-            MicroAPI::Pack<uint8_t, uint16_t, MicroAPI::HighLowPart::LOWEST>(scale8Zero, scale16);
-            MicroAPI::DataCopy<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(mxScale1Addr, scale8Zero, 32,
-                                                                                 maskReduceB8);
-            MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(mxScale1ReciprocalAddr, recip16Zero,
-                                                                                  16, maskReduceB16);
+            for (uint16_t k = 0; k < 8; k++) {
+                MicroAPI::Arange(extractIdx, static_cast<int8_t>(k * 8));
+                MicroAPI::Gather(scale8Row, scale8Reg, (MicroAPI::RegTensor<uint8_t>&)extractIdx);
+                MicroAPI::DataCopy<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(mxScale1Addr, scale8Row, 32,
+                                                                                     maskReduceB8);
+                MicroAPI::Arange(extractIdx, static_cast<int8_t>(k * 16));
+                MicroAPI::Gather((MicroAPI::RegTensor<uint8_t>&)recip16Row,
+                                 (MicroAPI::RegTensor<uint8_t>&)recip16Reg,
+                                 (MicroAPI::RegTensor<uint8_t>&)extractIdx);
+                MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
+                    mxScale1ReciprocalAddr, recip16Row, 16, maskReduceB16);
             }
+        }
+
+        // Reuse the temporary area for the normal axis=-2 maxima output.
+        MicroAPI::DataCopy<uint16_t, MicroAPI::StoreDist::DIST_INTLV_B16>(
+            mxScale2ReciprocalAddr, scale2Slot0Part0, scale2Slot0Part1, maskAll);
+        if (blockCount > BLOCK_SIZE) {
             MicroAPI::DataCopy<uint16_t, MicroAPI::StoreDist::DIST_INTLV_B16>(
-                mxScale2ReciprocalAddr + slotIdx * dataLen, absMax1Dim2, absMax2Dim2, maskAll);
+                mxScale2ReciprocalAddr + dataLen, scale2Slot1Part0, scale2Slot1Part1, maskAll);
         }
     }
-    // scaleAlg = 1时都提升到fp32计算， 这样-2轴没法在一个vf完成，故需要在ComputeScaleCuBLASSecondLast完成
     ComputeScaleCuBLASSecondLast(dataLen, localInvDtypeMax, mxScale2ReciprocalAddr, mxScale2Addr);
 }
-
 // ============================================================================
 // ComputeY1ToFP8 — quantize SwiGLU result to FP8 along axis=-1
 // ============================================================================
