@@ -11,11 +11,11 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <cstring>
 #include <limits>
 #include <string>
 #include <vector>
 
+#include "securec.h"
 #include "common/inc/error_util.h"
 #include "version/ge-compiler_version.h"
 #include "acl/acl_rt.h"
@@ -361,14 +361,22 @@ bool GetTransposePermFromConst(const GNode& transposeNode, std::vector<int64_t>&
         size_t cnt = permConst.GetSize() / sizeof(int32_t);
         for (size_t i = 0; i < cnt; ++i) {
             int32_t val = 0;
-            std::memcpy(&val, permData + i * sizeof(int32_t), sizeof(int32_t));
+            errno_t ret = memcpy_s(&val, sizeof(int32_t), permData + i * sizeof(int32_t), sizeof(int32_t));
+            if (ret != EOK) {
+                OPS_LOG_E("GetTransposePerm", "memcpy_s failed, ret=%d.", ret);
+                return false;
+            }
             permValue.push_back(static_cast<int64_t>(val));
         }
     } else if (permDtype == DT_INT64) {
         size_t cnt = permConst.GetSize() / sizeof(int64_t);
         for (size_t i = 0; i < cnt; ++i) {
             int64_t val = 0;
-            std::memcpy(&val, permData + i * sizeof(int64_t), sizeof(int64_t));
+            errno_t ret = memcpy_s(&val, sizeof(int64_t), permData + i * sizeof(int64_t), sizeof(int64_t));
+            if (ret != EOK) {
+                OPS_LOG_E("GetTransposePerm", "memcpy_s failed, ret=%d.", ret);
+                return false;
+            }
             permValue.push_back(val);
         }
     } else {

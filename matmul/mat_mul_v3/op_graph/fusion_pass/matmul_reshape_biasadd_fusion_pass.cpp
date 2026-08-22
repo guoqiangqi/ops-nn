@@ -34,7 +34,6 @@
 
 #include "common/inc/error_util.h"
 #include "common/op_graph/fusion_pass/matmul_fusion_utils_pass.h"
-#include "ge/compliant_node_builder.h"
 #include "version/ge-compiler_version.h"
 #include "acl/acl_rt.h"
 
@@ -326,6 +325,7 @@ Status RelinkOutputEdges(const GraphPtr& graph, GNode& addOpNode, GNode& reshape
     auto outPairs = addOpNode.GetOutDataNodesAndPortIndexs(0);
     for (auto& [dstOpNodePtr, dstPort] : outPairs) {
         if (dstOpNodePtr == nullptr) {
+            OPS_LOG_W(kPassName, "Output consumer node is null, skip.");
             continue;
         }
         GNode dstOpNode = *dstOpNodePtr;
@@ -337,7 +337,7 @@ Status RelinkOutputEdges(const GraphPtr& graph, GNode& addOpNode, GNode& reshape
     return SUCCESS;
 }
 
-Status TransferCtrlEdges(const GraphPtr& graph, GNode& addOpNode, GNode& matmulOpNode)
+Status TransferCtrlEdges(const GraphPtr& graph, const GNode& addOpNode, GNode& matmulOpNode)
 {
     for (auto& srcNodePtr : addOpNode.GetInControlNodes()) {
         if (srcNodePtr != nullptr) {

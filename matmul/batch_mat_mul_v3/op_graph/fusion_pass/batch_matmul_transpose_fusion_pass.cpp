@@ -137,7 +137,7 @@ bool CheckTransposeFusion(const GNode& transposeNode, int32_t inputIndex, DataTy
 
     auto outControlNodes = transposeNode.GetOutControlNodes();
     FUSION_PASS_CHECK(!outControlNodes.empty(),
-                      OPS_LOG_W(kPassName, "transpose have output control edge, not support to do fusion."),
+                      OPS_LOG_W(kPassName, "Transpose has output control edge, fusion is not supported."),
                       return false);
 
     TensorDesc transInputDesc;
@@ -218,6 +218,11 @@ bool DoTransposeFusion(const GraphPtr& graph, GNode& transposeNode, int32_t data
 
     std::vector<GNodePtr> matmulConsumers;
     for (auto& [consumer, inputPort] : outConsumers) {
+        if (consumer == nullptr) {
+            OPS_LOG_W(kPassName, "Consumer node is null, skip.");
+            needRemoveTranspose = false;
+            continue;
+        }
         AscendString consumerType;
         if (consumer->GetType(consumerType) != GRAPH_SUCCESS) {
             needRemoveTranspose = false;
@@ -309,6 +314,7 @@ Status ProcessNode(const GraphPtr& graph, GNode& matmulNode, CustomPassContext& 
     for (int32_t inputIndex = 0; inputIndex <= 1; inputIndex++) {
         auto transposeNode = GetInputNode(matmulNode, inputIndex);
         if (transposeNode == nullptr) {
+            OPS_LOG_W(kPassName, "Transpose node of input %d is null, skip.", inputIndex);
             continue;
         }
 

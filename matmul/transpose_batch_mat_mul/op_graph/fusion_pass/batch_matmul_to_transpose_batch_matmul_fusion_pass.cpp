@@ -23,7 +23,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <cstring>
 #include <string>
 #include <vector>
 
@@ -315,10 +314,11 @@ bool CheckOptimizedBatch(const GNode& bmmNode)
     return shapeEqualToMul || iterBatchMatmul;
 }
 
-void GetBatchSplitFactor(const GNode& bmmNode, int64_t& batchSplitFactor, int64_t batch)
+void GetBatchSplitFactor(const GNode& bmmNode, int64_t batch, int64_t& batchSplitFactor)
 {
     auto transNode3 = GetOutputNode(bmmNode, 0);
     if (transNode3 == nullptr) {
+        OPS_LOG_W(kPassName, "trans_node_3 is null, skip batch split factor.");
         return;
     }
     FUSION_PASS_CHECK(GetOutputConsumerCount(*transNode3, 0) > 1,
@@ -443,6 +443,10 @@ bool RemoveNodeFully(const GraphPtr& graph, GNode& node)
     for (size_t port = 0; port < outputSize; ++port) {
         auto consumers = node.GetOutDataNodesAndPortIndexs(static_cast<int64_t>(port));
         for (auto& [consumer, inPort] : consumers) {
+            if (consumer == nullptr) {
+                OPS_LOG_W(kPassName, "Consumer node is null, skip.");
+                continue;
+            }
             FUSION_PASS_CHECK(graph->RemoveEdge(node, port, *consumer, inPort) != GRAPH_SUCCESS,
                               OPS_LOG_E(kPassName, "Failed to remove output edge."), return false);
         }
@@ -527,7 +531,7 @@ bool CheckBatchMatMulNodePattern1(const GNode& bmmNode, GNodePtr& transNode1, co
     }
 
     batchSplitFactor = 1;
-    GetBatchSplitFactor(bmmNode, batchSplitFactor, batch);
+    GetBatchSplitFactor(bmmNode, batch, batchSplitFactor);
     return true;
 }
 
@@ -760,6 +764,10 @@ Status ProcessBatchSplitPattern1(const GraphPtr& graph, GNode& tbmmNode, const G
                           OPS_LOG_E(kPassName, "Update tbmm output desc failed."), return FAILED);
         auto transNode4Consumers = transNode4->GetOutDataNodesAndPortIndexs(0);
         for (auto& [consumer, inPort] : transNode4Consumers) {
+            if (consumer == nullptr) {
+                OPS_LOG_W(kPassName, "Consumer node is null, skip.");
+                continue;
+            }
             FUSION_PASS_CHECK(graph->RemoveEdge(*transNode4, 0, *consumer, inPort) != GRAPH_SUCCESS,
                               OPS_LOG_E(kPassName, "remove edge failed."), return FAILED);
             FUSION_PASS_CHECK(graph->AddDataEdge(tbmmNode, 0, *consumer, inPort) != GRAPH_SUCCESS,
@@ -787,6 +795,10 @@ Status RelinkTbmmOutputEdgesPattern1(const GraphPtr& graph, GNode& tbmmNode, con
 {
     auto transNode3Consumers = transNode3->GetOutDataNodesAndPortIndexs(0);
     for (auto& [consumer, inPort] : transNode3Consumers) {
+        if (consumer == nullptr) {
+            OPS_LOG_W(kPassName, "Consumer node is null, skip.");
+            continue;
+        }
         FUSION_PASS_CHECK(graph->RemoveEdge(*transNode3, 0, *consumer, inPort) != GRAPH_SUCCESS,
                           OPS_LOG_E(kPassName, "remove edge failed."), return FAILED);
         FUSION_PASS_CHECK(graph->AddDataEdge(tbmmNode, 0, *consumer, inPort) != GRAPH_SUCCESS,
@@ -861,11 +873,13 @@ Status CreateInputReshapeNode(const GraphPtr& graph, GNode& bmmNode, const std::
 {
     int64_t srcOutPort = 0;
     auto srcNode = GetInputNode(bmmNode, inputPort, &srcOutPort);
-    FUSION_PASS_CHECK(srcNode == nullptr, OPS_LOG_E(kPassName, "Failed to get x%d source node.", inputPort + 1),
+    FUSION_PASS_CHECK(srcNode == nullptr,
+                      OPS_LOG_E(kPassName, "Failed to get x%d source node.", static_cast<int32_t>(inputPort + 1)),
                       return FAILED);
     TensorDesc srcOutDesc;
     FUSION_PASS_CHECK(srcNode->GetOutputDesc(srcOutPort, srcOutDesc) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get x%d source output desc failed.", inputPort + 1), return FAILED);
+                      OPS_LOG_E(kPassName, "Get x%d source output desc failed.", static_cast<int32_t>(inputPort + 1)),
+                      return FAILED);
     TensorDesc reshapeOutDesc = srcOutDesc;
     reshapeOutDesc.SetShape(ge::Shape(tbmmShape));
     reshapeOutDesc.SetOriginShape(ge::Shape(tbmmShape));
@@ -939,6 +953,10 @@ Status CreateOutputReshapeAndRelink(const GraphPtr& graph, GNode& bmmNode, GNode
                       OPS_LOG_E(kPassName, "add edge failed."), return FAILED);
     auto bmmConsumers = bmmNode.GetOutDataNodesAndPortIndexs(0);
     for (auto& [consumer, inPort] : bmmConsumers) {
+        if (consumer == nullptr) {
+            OPS_LOG_W(kPassName, "Consumer node is null, skip.");
+            continue;
+        }
         FUSION_PASS_CHECK(graph->RemoveEdge(bmmNode, 0, *consumer, inPort) != GRAPH_SUCCESS,
                           OPS_LOG_E(kPassName, "remove edge failed."), return FAILED);
         FUSION_PASS_CHECK(graph->AddDataEdge(reshape3Node, 0, *consumer, inPort) != GRAPH_SUCCESS,
