@@ -429,73 +429,52 @@ __aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roun
             auto ms2RecipAddr = (__ubuf__ uint16_t*)mxScale2Reciprocal.GetPhyAddr();
 
             int64_t calcBlockLoop = calcPadRowAlgin / BLOCK_SIZE;
-            if constexpr (scaleAlg == TPL_SCALE_ALG_0) {
 
-                for (int64_t blk = 0; blk < calcBlockLoop; blk++) { // 多少个32，这里一次只计算32行
-                    int64_t sOff = blk * BLOCK_SIZE * ubRowLen_;
-                    int64_t yOff = sOff;
-                    if constexpr (IsSameType<y1Dtype, fp4x2_e2m1_t>::value || IsSameType<y1Dtype, fp4x2_e1m2_t>::value) {
-                        yOff = sOff / DIGIT_TWO;
-                    }
-                    int64_t s1Off = blk * BLOCK_SIZE * ops::CeilAlign(ubRowLen_ / BLOCK_SIZE, oneBlockCountB8_);
-                    int64_t s2Off = blk * ubRowLen_;
-                    int64_t r1Off = blk * BLOCK_SIZE * ops::CeilAlign(ubRowLen_ / BLOCK_SIZE, oneBlockCountB16_);
-                    int64_t r2Off = blk * ubRowLen_;
+            if constexpr (scaleAlg != TPL_SCALE_ALG_0) {
+                ComputeScaleCuBLAS(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(calcPadRowAlgin),
+                                   swigluAddr, ms1Addr, ms1RecipAddr, ms2Addr, ms2RecipAddr);
+            }
 
+            for (int64_t blk = 0; blk < calcBlockLoop; blk++) { // 多少个32，这里一次只计算32行
+                int64_t sOff = blk * BLOCK_SIZE * ubRowLen_;
+                int64_t yOff = sOff;
+                if constexpr (IsSameType<y1Dtype, fp4x2_e2m1_t>::value || IsSameType<y1Dtype, fp4x2_e1m2_t>::value) {
+                    yOff = sOff / DIGIT_TWO;
+                }
+                int64_t s1Off = blk * BLOCK_SIZE * ops::CeilAlign(ubRowLen_ / BLOCK_SIZE, oneBlockCountB8_);
+                int64_t s2Off = blk * ubRowLen_;
+                int64_t r1Off = blk * BLOCK_SIZE * ops::CeilAlign(ubRowLen_ / BLOCK_SIZE, oneBlockCountB16_);
+                int64_t r2Off = blk * ubRowLen_;
+
+                if constexpr (scaleAlg == TPL_SCALE_ALG_0) {
                     ComputeScaleOcp(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
                                     swigluAddr + sOff, ms1Addr + s1Off, ms1RecipAddr + r1Off, ms2Addr + s2Off,
                                     ms2RecipAddr + r2Off);
-                    if constexpr (IsSameType<y1Dtype, fp4x2_e2m1_t>::value || IsSameType<y1Dtype, fp4x2_e1m2_t>::value) {
-                        // 算Y1是交织处理
-                        ComputeY1ToFP4(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                                       swigluAddr + sOff, ms1RecipAddr + r1Off, y1Addr + yOff);
-                        // 算y2是按单VF处理，基本块是两个VF长度，所以需要算两次
-                        ComputeY2ToFP4(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                                       swigluAddr + sOff, ms2RecipAddr + r2Off, y2Addr + yOff);
-                        ComputeY2ToFP4(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                                       swigluAddr + sOff + VF_LEN_B16, ms2RecipAddr + r2Off + VF_LEN_B16,
-                                       y2Addr + yOff + VF_LEN_B16 / DIGIT_TWO);
-                    } else {
-                        ComputeY1ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                                       swigluAddr + sOff, ms1RecipAddr + r1Off, y1Addr + yOff);
-                        ComputeY2ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                                       swigluAddr + sOff, ms2RecipAddr + r2Off, y2Addr + yOff);
-                    }
                 }
+                if constexpr (IsSameType<y1Dtype, fp4x2_e2m1_t>::value || IsSameType<y1Dtype, fp4x2_e1m2_t>::value) {
+                    // 算Y1是交织处理
+                    ComputeY1ToFP4(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
+                                   swigluAddr + sOff, ms1RecipAddr + r1Off, y1Addr + yOff);
+                    // 算y2是按单VF处理，基本块是两个VF长度，所以需要算两次
+                    ComputeY2ToFP4(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
+                                   swigluAddr + sOff, ms2RecipAddr + r2Off, y2Addr + yOff);
+                    ComputeY2ToFP4(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
+                                   swigluAddr + sOff + VF_LEN_B16, ms2RecipAddr + r2Off + VF_LEN_B16,
+                                   y2Addr + yOff + VF_LEN_B16 / DIGIT_TWO);
+                } else {
+                    ComputeY1ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
+                                   swigluAddr + sOff, ms1RecipAddr + r1Off, y1Addr + yOff);
+                    ComputeY2ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
+                                   swigluAddr + sOff, ms2RecipAddr + r2Off, y2Addr + yOff);
+                }
+            }
+            if constexpr (scaleAlg == TPL_SCALE_ALG_0) {
                 // Scale2 interleave
                 for (int64_t blk = 1; blk < calcBlockLoop; blk += 2) {
                     auto src0Addr = (__ubuf__ uint8_t*)mxScale2[(blk - 1) * ubRowLen_].GetPhyAddr();
                     auto src1Addr = (__ubuf__ uint8_t*)mxScale2[blk * ubRowLen_].GetPhyAddr();
                     auto dstAddr = (__ubuf__ uint8_t*)mxScale2[(blk - 1) * ubRowLen_].GetPhyAddr();
                     ComputeInterleave(dstAddr, src0Addr, src1Addr);
-                }
-            } else {
-                ComputeScaleCuBLAS(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(calcPadRowAlgin),
-                                   swigluAddr, ms1Addr, ms1RecipAddr, ms2Addr, ms2RecipAddr);
-                for (int64_t blk = 0; blk < calcBlockLoop; blk++) { // 多少个32，这里一次只计算32行
-                    int64_t sOff = blk * BLOCK_SIZE * ubRowLen_;
-                    int64_t yOff = sOff;
-                    if constexpr (IsSameType<y1Dtype, fp4x2_e2m1_t>::value || IsSameType<y1Dtype, fp4x2_e1m2_t>::value) {
-                        yOff = sOff / DIGIT_TWO;
-                    }
-                    int64_t r1Off = blk * BLOCK_SIZE * ops::CeilAlign(ubRowLen_ / BLOCK_SIZE, oneBlockCountB16_);
-                    int64_t r2Off = blk * ubRowLen_;
-                    if constexpr (IsSameType<y1Dtype, fp4x2_e2m1_t>::value || IsSameType<y1Dtype, fp4x2_e1m2_t>::value) {
-                        // 算Y1是交织处理
-                        ComputeY1ToFP4(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                                       swigluAddr + sOff, ms1RecipAddr + r1Off, y1Addr + yOff);
-                        // 算y2是按单VF处理，基本块是两个VF长度，所以需要算两次
-                        ComputeY2ToFP4(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                                       swigluAddr + sOff, ms2RecipAddr + r2Off, y2Addr + yOff);
-                        ComputeY2ToFP4(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                                       swigluAddr + sOff + VF_LEN_B16, ms2RecipAddr + r2Off + VF_LEN_B16,
-                                       y2Addr + yOff + VF_LEN_B16 / DIGIT_TWO);
-                    } else {
-                        ComputeY1ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                                       swigluAddr + sOff, ms1RecipAddr + r1Off, y1Addr + yOff);
-                        ComputeY2ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                                       swigluAddr + sOff, ms2RecipAddr + r2Off, y2Addr + yOff);
-                    }
                 }
             }
             mxScaleQueue1_.template EnQue(mxScale1);
