@@ -207,6 +207,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
         return ge::GRAPH_FAILED;
     }
 
+    
     // input attribute 拦截 （stride dilation）
     if (!SetRunInfoToV2(context_, runInfo_, opType_)) {
         OP_LOGE(context_->GetNodeName(), "SetRunInfoToV2 failed");
