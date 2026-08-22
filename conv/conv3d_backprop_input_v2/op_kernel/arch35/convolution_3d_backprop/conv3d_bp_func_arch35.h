@@ -459,7 +459,6 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
         if (unlikely(hasBias)) {
             InitBiasTque(self);
-            SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
         }
         InitScaleTque(self);
     }

@@ -198,7 +198,7 @@ static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx
         self->ctx.isLoadB1_ = true;
         SetFlag<HardEvent::MTE1_MTE2>(self->ctx.curB1EventId_);
         if (hasBias && (!self->ctx.tiling_->isBiasFullLoad)) {
-            SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
+            // TQue→TBuf: 无需 FreeTensor, AIC顺序执行保证Mmad已读完
         }
     }
 }
