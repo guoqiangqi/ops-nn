@@ -67,24 +67,29 @@ CustomPassStage GetInplaceAddPassStage()
 #endif
 }
 
-// ScatterAdd var/updates supported dtypes, split by SoC version.
-// Base set: dtypes registered for ScatterAdd on every non-Ascend310 platform.
-// Ext set: dtypes ONLY registered via scatter_add_def.cpp's
-//          this->AICore().AddConfig("ascend950", aicoreConfig) — must stay in sync
-//          with that OpDef; update both places together when OpDef adds more SoCs.
+// ScatterAdd var/updates supported dtypes.
+// All dtypes are treated as supported by default; only older SoCs that did not
+// register INT8/UINT8/BF16 kernels are explicitly excluded via a blacklist.
+// New SoCs automatically inherit the full dtype set without code changes here.
 bool IsSupportedDataDtype(const DataType dtype, const std::string& socVersion)
 {
-    static const std::initializer_list<DataType> kBaseDtypes = {DT_FLOAT16, DT_FLOAT, DT_INT32};
-    static const std::initializer_list<DataType> kExtDtypes = {DT_INT8, DT_UINT8, DT_BF16};
-
-    if (std::find(kBaseDtypes.begin(), kBaseDtypes.end(), dtype) != kBaseDtypes.end()) {
-        return true;
+    static const std::initializer_list<DataType> kAllDtypes = {DT_FLOAT16, DT_FLOAT, DT_INT32,
+                                                               DT_INT8,    DT_UINT8, DT_BF16};
+    if (std::find(kAllDtypes.begin(), kAllDtypes.end(), dtype) == kAllDtypes.end()) {
+        return false;
     }
-    static const char* kExtDtypeSoc = "Ascend950";
-    if (socVersion == kExtDtypeSoc && std::find(kExtDtypes.begin(), kExtDtypes.end(), dtype) != kExtDtypes.end()) {
-        return true;
+    // INT8/UINT8/BF16 kernels are not registered on older SoCs (e.g. Ascend910_93).
+    static const std::initializer_list<DataType> kLimitedDtypes = {DT_INT8, DT_UINT8, DT_BF16};
+    static const std::initializer_list<const char*> kLimitedSocs = {"Ascend910", "Ascend910_93", "Ascend910B",
+                                                                    "Ascend310P"};
+    if (std::find(kLimitedDtypes.begin(), kLimitedDtypes.end(), dtype) != kLimitedDtypes.end()) {
+        for (const auto* soc : kLimitedSocs) {
+            if (socVersion == soc) {
+                return false;
+            }
+        }
     }
-    return false;
+    return true;
 }
 
 // ScatterAdd indices supported dtypes (IndexNumberType: int32/int64).
@@ -95,18 +100,25 @@ bool IsSupportedIndicesDtype(const DataType dtype)
            kSupportedIndicesDtypes.end();
 }
 
-// The original pass only excludes Ascend310; every other platform keeps the fusion.
-// Now also returns the resolved SoC string so callers can feed it into
-// IsSupportedDataDtype() for SoC-aware dtype gating.
-bool IsSupportSoc(std::string& curSoc)
+// Returns the current SoC short version string, or empty string on failure.
+std::string GetCurrentSocVersion()
 {
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
     if (PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS) {
+        return {};
+    }
+    return platformInfo.str_info.short_soc_version;
+}
+
+// The original pass only excludes Ascend310; every other platform keeps the fusion.
+bool IsSupportSoc()
+{
+    const std::string curSoc = GetCurrentSocVersion();
+    if (curSoc.empty()) {
         OP_LOGW(kPassName.c_str(), "Get platform info failed, not fusion.");
         return false;
     }
-    curSoc = platformInfo.str_info.short_soc_version;
     OPS_LOG_D(kPassName.c_str(), "cur_soc is %s", curSoc.c_str());
     if (curSoc == kNotSupportSoc) {
         OPS_LOG_D(kPassName.c_str(), "cur_soc %s not support.", curSoc.c_str());
@@ -211,11 +223,10 @@ bool AInplaceAddFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>&
     }
 
     // Platform check: keep the original behavior, only exclude Ascend310.
-    // curSoc is reused below to gate the ext dtype whitelist (INT8/UINT8/BF16).
-    std::string curSoc;
-    if (!IsSupportSoc(curSoc)) {
+    if (!IsSupportSoc()) {
         return false;
     }
+    const std::string curSoc = GetCurrentSocVersion();
 
     NodeIo inplaceAddIo;
     OP_LOGE_IF(match_result->GetCapturedTensor(kCaptureInplaceAdd, inplaceAddIo) != SUCCESS, false, kPassName.c_str(),
