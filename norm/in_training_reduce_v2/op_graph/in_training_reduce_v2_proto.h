@@ -20,8 +20,8 @@
 namespace ge {
 /**
 * @brief InstanceNorm training-forward reduce stage, paired with INTrainingUpdateV2.
-* For each instance-channel (n, c), reduces over the spatial axes (H, W for 4D NCHW;
-* D, H, W for 5D NCDHW) and outputs the raw sum (sum = Sigma x) and squared sum
+* For each instance-channel (n, c), reduces over the spatial axes (H, W for 4D;
+* D, H, W for 5D) and outputs the raw sum (sum = Sigma x) and squared sum
 * (square_sum = Sigma x^2). The reduction keeps N and C; outputs are raw sums
  * (no division by R, no affine). fp16 inputs are promoted to fp32 for
  * accumulation, and the outputs are always fp32.
@@ -32,8 +32,9 @@ namespace ge {
 *        (spatial) axes, must be positive. A zero-sized reduction axis is rejected at
 *        tiling time (the REDUCE_EMPTY template that would write the all-zero
 *        [N, C, 1, ...] outputs is not part of this iteration). Must be one of the
- *        following types: float16, float32. 4D with format NCHW, 5D with
-*        format NCDHW, or 2D~8D with format ND (the second dim is fixed as dim C).
+ *        following types: float16, float32. 4D with format NCHW or NHWC, 5D
+ *        with format NCDHW or NDHWC, or 2D~8D with format ND (the second dim
+ *        is fixed as dim C).
 
 * @par Outputs:
 * Two outputs:

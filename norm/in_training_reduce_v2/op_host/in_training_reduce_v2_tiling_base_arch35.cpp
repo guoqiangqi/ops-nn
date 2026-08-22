@@ -22,6 +22,8 @@ using namespace Ops::Base;
 namespace {
 constexpr int64_t NCHW_DIM_NUM = 4;
 constexpr int64_t NCDHW_DIM_NUM = 5;
+constexpr int64_t NHWC_DIM_NUM = 4;
+constexpr int64_t NDHWC_DIM_NUM = 5;
 constexpr int64_t ND_MIN_DIM_NUM = 2;
 constexpr int64_t ND_MAX_DIM_NUM = 8;
 
@@ -124,6 +126,34 @@ ge::graphStatus INTrainingReduceV2RegbaseTilingBase::ParseShapeByFormat()
             return ge::GRAPH_FAILED;
         }
         r = xStorageShape.GetDim(DIM_2) * xStorageShape.GetDim(DIM_3) * xStorageShape.GetDim(DIM_4);
+    } else if (format == FORMAT_NHWC) {
+        OP_CHECK_IF(
+            xDimNum != NHWC_DIM_NUM,
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x", std::to_string(xDimNum).c_str(),
+                                                     "The shape dim of input x must be 4 when the format of x is NHWC"),
+            return ge::GRAPH_FAILED);
+        a1 = xStorageShape.GetDim(DIM_0);
+        r = xStorageShape.GetDim(DIM_1) * xStorageShape.GetDim(DIM_2);
+        a0 = xStorageShape.GetDim(DIM_3);
+        OP_CHECK_IF(a1 <= 0 || a0 <= 0,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        context_->GetNodeName(), "x", ToString(xStorageShape).c_str(),
+                        "The N-dimension and C-dimension of input x must be positive numbers"),
+                    return ge::GRAPH_FAILED);
+    } else if (format == FORMAT_NDHWC) {
+        OP_CHECK_IF(xDimNum != NDHWC_DIM_NUM,
+                    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                        context_->GetNodeName(), "x", std::to_string(xDimNum).c_str(),
+                        "The shape dim of input x must be 5 when the format of x is NDHWC"),
+                    return ge::GRAPH_FAILED);
+        a1 = xStorageShape.GetDim(DIM_0);
+        r = xStorageShape.GetDim(DIM_1) * xStorageShape.GetDim(DIM_2) * xStorageShape.GetDim(DIM_3);
+        a0 = xStorageShape.GetDim(DIM_4);
+        OP_CHECK_IF(a1 <= 0 || a0 <= 0,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        context_->GetNodeName(), "x", ToString(xStorageShape).c_str(),
+                        "The N-dimension and C-dimension of input x must be positive numbers"),
+                    return ge::GRAPH_FAILED);
     } else if (format == FORMAT_ND) {
         OP_CHECK_IF(xDimNum < ND_MIN_DIM_NUM || xDimNum > ND_MAX_DIM_NUM,
                     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
@@ -135,7 +165,8 @@ ge::graphStatus INTrainingReduceV2RegbaseTilingBase::ParseShapeByFormat()
         }
         r = xStorageShape.GetShapeSize() / a1 / a0;
     } else {
-        OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "x", ToString(format).c_str(), "NCHW, NCDHW or ND");
+        OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "x", ToString(format).c_str(),
+                                   "NCHW, NHWC, NCDHW, NDHWC or ND");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;

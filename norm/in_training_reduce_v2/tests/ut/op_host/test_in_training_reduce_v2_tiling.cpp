@@ -10,10 +10,10 @@
 
 /*!
  * \file test_in_training_reduce_v2_tiling.cpp
- * \brief arch35 核心路径 UT —— Tiling（AR_FULL_REDUCE / R 全载）
+ * \brief arch35 核心路径 UT —— Tiling（AR channel-first / ARA channel-last）
  *   契约（spec.yaml / DESIGN §5.1/§6.3）：
  *     - TilingKey == 200000（AR_FULL_REDUCE）
- *     - IsCapable 对 NCHW / ND / NCDHW 返回 true（一期支持）
+ *     - NCHW / NCDHW / ND 走 AR key 200000；NHWC / NDHWC 走 ARA key 400000
  *     - 输入 1（x）/ 输出 2（sum, square_sum），无 attr
  *     - 典型 shape [4,16,32,32] fp32 tiling 成功，产出非空 TilingData
  */
@@ -60,7 +60,8 @@ static const char* kCompileInfoStr = R"({
 // 非 const 的 StorageShape*，若用 const& 则 &x_shape 得 const 指针，导致 const void*→void* 转换失败。
 // td_out 非空时，额外把下发的 TilingData 拷回给调用方，供 sub-R 用例校验 rFactor / numChunks。
 static uint64_t RunTiling(gert::StorageShape& x_shape, gert::StorageShape& out_shape, ge::DataType dtype,
-                          ge::Format fmt, INTrainingReduceV2ARFullReduceTilingData* td_out = nullptr)
+                          ge::Format fmt, INTrainingReduceV2ARFullReduceTilingData* td_out = nullptr,
+                          INTrainingReduceV2ARAReduceTilingData* ara_td_out = nullptr)
 {
     std::map<std::string, std::string> soc_version_infos = {{"NpuArch", "3510"}};
     map<string, string> soc_infos;
@@ -140,6 +141,13 @@ static uint64_t RunTiling(gert::StorageShape& x_shape, gert::StorageShape& out_s
             return UINT64_MAX;
         }
         *td_out = *reinterpret_cast<const INTrainingReduceV2ARFullReduceTilingData*>(raw->GetData());
+    }
+    if (ara_td_out != nullptr) {
+        auto raw = tiling_context->GetRawTilingData();
+        if (raw == nullptr || raw->GetDataSize() < sizeof(*ara_td_out)) {
+            return UINT64_MAX;
+        }
+        *ara_td_out = *reinterpret_cast<const INTrainingReduceV2ARAReduceTilingData*>(raw->GetData());
     }
     return tiling_context->GetTilingKey();
 }
@@ -445,4 +453,70 @@ TEST_F(INTrainingReduceV2TilingTest, tiling_ar_full_reduce_nc_over_uint32_small_
     ASSERT_EQ(td.numR, 4UL);
     // N*C 用 64 位乘出来仍然正确（32 位会回绕成 0）
     ASSERT_EQ(td.numN * td.numC, 4294967296UL);
+}
+
+// ---------------------------------------------------------------------------
+// ARA：4D NHWC 直接支持，输入抽象 [N,R,C]，输出物理连续 [N,C]。
+// ---------------------------------------------------------------------------
+TEST_F(INTrainingReduceV2TilingTest, tiling_ara_reduce_nhwc_fp32_400000_020)
+{
+    gert::StorageShape x_shape = {{4, 8, 16, 96}, {4, 8, 16, 96}};
+    gert::StorageShape out_shape = {{4, 1, 1, 96}, {4, 1, 1, 96}};
+    INTrainingReduceV2ARAReduceTilingData td{};
+    uint64_t key = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_NHWC, nullptr, &td);
+    ASSERT_EQ(key, 400000U);
+    ASSERT_EQ(td.numN, 4U);
+    ASSERT_EQ(td.numR, 128U);
+    ASSERT_EQ(td.numC, 96U);
+    ASSERT_EQ(td.cOuter, 1U);
+    ASSERT_EQ(td.tileCTail, 96U);
+    ASSERT_EQ(td.rFactor, td.numR); // 该 shape 可全载
+    ASSERT_EQ(td.numChunks, 1U);
+}
+
+// ---------------------------------------------------------------------------
+// ARA：5D NDHWC fp16，C 超一个 128 列 tile，覆盖 C tail 与多 tile 分核。
+// ---------------------------------------------------------------------------
+TEST_F(INTrainingReduceV2TilingTest, tiling_ara_reduce_ndhwc_fp16_c_tail_400000_021)
+{
+    gert::StorageShape x_shape = {{2, 4, 5, 6, 130}, {2, 4, 5, 6, 130}};
+    gert::StorageShape out_shape = {{2, 1, 1, 1, 130}, {2, 1, 1, 1, 130}};
+    INTrainingReduceV2ARAReduceTilingData td{};
+    uint64_t key = RunTiling(x_shape, out_shape, ge::DT_FLOAT16, ge::FORMAT_NDHWC, nullptr, &td);
+    ASSERT_EQ(key, 400000U);
+    ASSERT_EQ(td.numN, 2U);
+    ASSERT_EQ(td.numR, 120U);
+    ASSERT_EQ(td.numC, 130U);
+    ASSERT_EQ(td.tileCLen, 128U);
+    ASSERT_EQ(td.cOuter, 2U);
+    ASSERT_EQ(td.tileCTail, 2U);
+}
+
+// ---------------------------------------------------------------------------
+// ARA 大 R：rFactor 由固定 UB 求出，numChunks>1；UB 占用不随总 R 增长。
+// ---------------------------------------------------------------------------
+TEST_F(INTrainingReduceV2TilingTest, tiling_ara_reduce_nhwc_large_r_split_400000_022)
+{
+    gert::StorageShape x_shape = {{1, 1000, 1000, 16}, {1, 1000, 1000, 16}};
+    gert::StorageShape out_shape = {{1, 1, 1, 16}, {1, 1, 1, 16}};
+    INTrainingReduceV2ARAReduceTilingData td{};
+    uint64_t key = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_NHWC, nullptr, &td);
+    ASSERT_EQ(key, 400000U);
+    ASSERT_EQ(td.numR, 1000000U);
+    ASSERT_GT(td.rFactor, 0U);
+    ASSERT_LT(td.rFactor, td.numR);
+    ASSERT_EQ(td.numChunks, (td.numR + td.rFactor - 1) / td.rFactor);
+    uint64_t ubBytes = td.rFactor * td.tileCLen * sizeof(float) * 2 + td.tileCLen * sizeof(float) * 2;
+    ASSERT_LE(ubBytes, kUsableUb);
+}
+
+// ---------------------------------------------------------------------------
+// ARA 空规约轴：与 AR 契约一致，不支持空 tensor。
+// ---------------------------------------------------------------------------
+TEST_F(INTrainingReduceV2TilingTest, tiling_ara_reduce_ndhwc_r0_rejected_023)
+{
+    gert::StorageShape x_shape = {{2, 0, 4, 8, 16}, {2, 0, 4, 8, 16}};
+    gert::StorageShape out_shape = {{2, 1, 1, 1, 16}, {2, 1, 1, 1, 16}};
+    uint64_t key = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_NDHWC);
+    ASSERT_EQ(key, UINT64_MAX);
 }

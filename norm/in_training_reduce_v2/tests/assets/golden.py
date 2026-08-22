@@ -11,7 +11,9 @@
 
 """INTrainingReduceV2 multi-path golden in the TestSpec format.
 
-The operator keeps N and C and reduces every spatial axis (dimension 2 onward):
+The operator keeps N and C and reduces every spatial axis.  Channel-first
+formats reduce dimension 2 onward; channel-last formats reduce dimensions
+between N and the final C axis:
 
     sum        = sum(x)
     square_sum = sum(x * x)
@@ -25,6 +27,8 @@ As an ``in_training`` large-reduction operator, its CPU true-value core computes
 in FP64.  Promote mode also exposes FP64 outputs to cross-check; no promoted
 FP64 input is ever cast downward.
 """
+
+import hashlib
 
 import numpy as np
 import torch
@@ -60,6 +64,25 @@ def _true_value_input(x):
     return x.to(torch.float64)
 
 
+def _input_format(kwargs, default="ND"):
+    """Return the logical input format carried by TestSpec metadata."""
+    for key in ("input_ori_formats", "input_formats"):
+        formats = kwargs.get(key) or []
+        if formats:
+            value = formats[0]
+            if isinstance(value, (list, tuple)):
+                value = value[0]
+            return str(value).upper()
+    return default
+
+
+def _spatial_dims(x, kwargs, default_format="ND"):
+    fmt = _input_format(kwargs, default_format)
+    if fmt in ("NHWC", "NDHWC"):
+        return tuple(range(1, x.ndim - 1))
+    return tuple(range(2, x.ndim))
+
+
 def _compute(x, **kwargs):
     """Return ``[sum, square_sum]`` as Torch tensors in def.cpp output order.
 
@@ -68,9 +91,8 @@ def _compute(x, **kwargs):
     the instance/in_training family convention and accumulate in FP64.  This
     is an upward true-value choice, not an override that lowers Promote input.
     """
-    del kwargs  # INTrainingReduceV2 has no attributes.
     x_compute = _true_value_input(x)
-    reduce_dims = tuple(range(2, x_compute.ndim))
+    reduce_dims = _spatial_dims(x_compute, kwargs)
 
     if not reduce_dims:
         # A rank-2 ND input has no spatial dimension, so each (N, C) row has R=1.
@@ -113,6 +135,37 @@ def _kernel_golden(x, **kwargs):
     return result
 
 
+def _customize_inputs(x, **kwargs):
+    """Create deterministic normal-distribution inputs for tagged L1 cases.
+
+    TTK's native ``input_data_ranges`` path generates uniform values.  The
+    500-case generalization generator tags half of its rows with ``_normal_``;
+    this hook replaces only those inputs and leaves all other suites unchanged.
+    A SHA-256-derived seed makes each testcase stable across Python processes.
+    """
+    testcase_name = str(kwargs.get("testcase_name", ""))
+    if "_normal_" not in testcase_name:
+        return (x,)
+
+    input_ranges = kwargs.get("input_ranges") or ()
+    if not input_ranges or input_ranges[0][0] is None or input_ranges[0][1] is None:
+        return (x,)
+    lower, upper = input_ranges[0]
+    if lower == upper:
+        x.fill(lower)
+        return (x,)
+
+    digest = hashlib.sha256(testcase_name.encode("utf-8")).digest()
+    seed = int.from_bytes(digest[:8], byteorder="little", signed=False)
+    generator = np.random.default_rng(seed)
+    mean = (float(lower) + float(upper)) / 2.0
+    standard_deviation = (float(upper) - float(lower)) / 6.0
+    values = generator.normal(mean, standard_deviation, size=x.shape)
+    values = np.clip(values, lower, upper).astype(x.dtype, copy=False)
+    np.copyto(x, values, casting="unsafe")
+    return (x,)
+
+
 class _INTrainingReduceV2Compose:
     """Independent GPU competitor composition aligned with the arch35 kernel.
 
@@ -131,22 +184,18 @@ class _INTrainingReduceV2Compose:
     """
 
     def __init__(self, **kwargs):
-        del kwargs  # The proto declares no attributes.
+        self.input_format = _input_format(kwargs)
 
     def __call__(self, x, **kwargs):
-        del kwargs
         x_compute = _kernel_compute_input(x)
+        reduce_dims = _spatial_dims(x_compute, kwargs, self.input_format)
 
-        if x_compute.ndim > 2:
-            rows = torch.reshape(x_compute, (*x_compute.shape[:2], -1))
-            # Kernel sum path: ReduceSum over the original x lanes.
-            sum_out = torch.sum(rows, dim=-1, keepdim=True)
-            # Kernel square-sum path: Mul first, then an independent ReduceSum.
-            squared = torch.mul(rows, rows)
-            square_sum_out = torch.sum(squared, dim=-1, keepdim=True)
-            output_shape = (*x_compute.shape[:2], *(1,) * (x_compute.ndim - 2))
-            sum_out = torch.reshape(sum_out, output_shape)
-            square_sum_out = torch.reshape(square_sum_out, output_shape)
+        if reduce_dims:
+            # Kernel sum path: reduce the original x lanes.
+            sum_out = torch.sum(x_compute, dim=reduce_dims, keepdim=True)
+            # Kernel square-sum path: Mul first, then an independent reduction.
+            squared = torch.mul(x_compute, x_compute)
+            square_sum_out = torch.sum(squared, dim=reduce_dims, keepdim=True)
         else:
             sum_out = torch.clone(x_compute)
             square_sum_out = torch.mul(x_compute, x_compute)
@@ -165,6 +214,7 @@ class INTrainingReduceV2KernelSpec:
     def golden(x, **kwargs):
         return _kernel_golden(x, **kwargs)
 
+    customize_inputs = _customize_inputs
     third_party = {"torch": _INTrainingReduceV2Compose}
     tolerance = _TOL
 

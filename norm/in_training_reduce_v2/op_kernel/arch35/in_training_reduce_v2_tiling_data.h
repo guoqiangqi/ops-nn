@@ -40,4 +40,20 @@ struct INTrainingReduceV2ARFullReduceTilingData {
     uint64_t tailChunks;     // 末组的 chunk 数 = numChunks - (numGroups-1)*chunksPerGroup
 };
 
+// ARA reduce（NHWC / NDHWC）路径 TilingData。
+// 输入物理布局抽象为 [N, R, C]，按 C 切 tile、沿 R 归约；R 放不下 UB 时按 rFactor 分块，
+// sum / square_sum 的 fp32 向量累加器跨分块保留在 UB 中，因此总 UB 占用与 numR 无关。
+struct INTrainingReduceV2ARAReduceTilingData {
+    uint64_t numN;       // N 轴（A1）
+    uint64_t numR;       // 空间规约轴 R = H*W（5D: D*H*W）
+    uint64_t numC;       // C 轴（A0，channel-last 的末维）
+    uint64_t totalTiles; // numN * cOuter
+    uint64_t tilesPerCore;
+    uint64_t cOuter;    // ceil(numC / tileCLen)
+    uint64_t tileCLen;  // 常规 C tile 长度（fp32 VL 的整数倍）
+    uint64_t tileCTail; // 尾 C tile 的有效长度
+    uint64_t rFactor;   // 单次搬入 UB 的 R 行数
+    uint64_t numChunks; // ceil(numR / rFactor)
+};
+
 #endif // _IN_TRAINING_REDUCE_V2_TILING_DATA_H_
