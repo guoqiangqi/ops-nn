@@ -24,7 +24,7 @@ namespace ge {
 *  x = x1 + x2 \n
 *  rstd = np.rsqrt(np.mean(np.power(x,2), reduce_axis, keepdims=True) + epsilon)) \n
 *  y2 = gamma * (x * rstd) \n
-*  y1 = cast16232(y2) \n
+*  y1 = cast1632(y2) \n
 
 * @par Inputs
 * Three inputs, including:
