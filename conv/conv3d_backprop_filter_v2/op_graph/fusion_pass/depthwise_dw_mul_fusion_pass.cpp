@@ -93,7 +93,7 @@ bool DepthwiseDwMulFusionPass::ValidateFilterDesc(const GNode& matchedNode)
 
     int64_t groups = 0;
     OP_CHECK_IF(matchedNode.GetAttr("groups", groups) != GRAPH_SUCCESS,
-                OP_LOGW(GetNodeType().GetString(), "Failed to get groups attr"), return false);
+                OP_LOGE(GetNodeType().GetString(), "Failed to get groups attr"), return false);
     OP_CHECK_IF(groups <= 0 || groups > GROUP_MAX_RANGE,
                 OP_LOGE(GetNodeType().GetString(), "groups=%ld should be in range [1, 65535].", groups), return false);
     return true;
