@@ -30,8 +30,9 @@ namespace ge {
  * bfloat16 is only supported in Ascend 950 AI processor. For "quant" and "relu_quant", bias only supports float16.
  * @li x3: An Optional tensor. For "add", "mul" and "scale_add", x3 is the fused matrix input. For "quant" and
  *
- * "relu_quant",
- * x3 must be a uint64 tensor with shape [1], carrying the encoded logical quantization parameter.
+ * "relu_quant", x3 must be a uint64 tensor with shape [1], carrying the encoded logical quantization parameter.
+ *
+ *
  * @par Attributes:
  * @li transpose_x1: A bool. If True, changes the shape of "x1" from [M, K] to
  * [K, M] before multiplication.
@@ -44,11 +45,12 @@ namespace ge {
  * Default type is defined as "".
  * @li inner_precise: An int. 0 means high
  * precision vector fusion, 1 means high performance vector fusion.
- * @li alpha: An optional float scalar attribute. It scales the matrix multiplication result.
- * @li beta: An optional
- * float scalar attribute. It scales x3.
- * @par Outputs: y: The result matrix tensor. Must be one of the following
- * types: float16, bfloat16, float32, int8.
+ * @li alpha: An optional float scalar attribute. It
+ * scales the matrix multiplication result.
+ * @li beta: An optional float scalar attribute. It scales x3.
+ * @par
+ * Outputs:
+ * y: The result matrix tensor. Must be one of the following types: float16, bfloat16, float32, int8.
  */
 REG_OP(FusedMatMul)
     .INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
