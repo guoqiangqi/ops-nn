@@ -387,8 +387,8 @@ __aicore__ inline void InitBiasTque(Intf* self)
     uint32_t biasSize = self->ctx.tiling_->isBiasFullLoad ?
                             (DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::BiasT), 64) << 6) :
                             (DivCeil(self->ctx.tiling_->baseN * sizeof(typename Intf::BiasT), 64) << 6);
-    self->ctx.pipe_.InitBuffer(self->ctx.biasL1Que_, 1, biasSize);
-    self->ctx.pipe_.InitBuffer(self->ctx.biasBTQue_, 1, biasSize);
+    self->ctx.pipe_.InitBuffer(self->ctx.biasL1Tbuf_, biasSize);
+    self->ctx.pipe_.InitBuffer(self->ctx.biasBTTbuf_, biasSize);
 }
 
 template <class Intf>
@@ -398,7 +398,7 @@ __aicore__ inline void InitScaleTque(Intf* self)
         self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
         uint32_t scaleSize = DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::ScaleT), ONE_BLK_SIZE) *
                              ONE_BLK_SIZE;
-        self->ctx.pipe_.InitBuffer(self->ctx.scaleL1Que_, 1, scaleSize);
+        self->ctx.pipe_.InitBuffer(self->ctx.scaleL1Tbuf_, scaleSize);
     }
 }
 
@@ -459,6 +459,7 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
         if (unlikely(hasBias)) {
             InitBiasTque(self);
+            SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
         }
         InitScaleTque(self);
     }
@@ -820,10 +821,7 @@ struct FreeBiasTensor {
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
     static __aicore__ inline void call(Intf* self)
     {
-        if ASCEND_IS_AIC_SCALAR {
-            self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
-            self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
-        }
+        // TQue→TBuf: 无需 FreeTensor
     }
 };
 
@@ -1063,10 +1061,7 @@ struct IterateAll {
         bool hasBias = self->ctx.hasBias_;
         if (unlikely(hasBias && self->ctx.tiling_->isBiasFullLoad)) {
             if (freeBiasFlag_) {
-                if ASCEND_IS_AIC_SCALAR {
-                    self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
-                    self->ctx.biasBTQue_.FreeTensor(self->ctx.biasBTBuf_);
-                }
+                // TQue→TBuf: 无需 FreeTensor
             }
             if (fullLoadBiasFlag_) {
                 Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
@@ -1090,7 +1085,7 @@ struct IterateAll {
         if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
             self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
             if ASCEND_IS_AIC_SCALAR {
-                self->ctx.scaleL1Que_.FreeTensor(self->ctx.scaleL1Buf_);
+                // TQue→TBuf: 无需 FreeTensor
             }
         }
         self->ctx.isFirstIter_ = true;
@@ -1173,15 +1168,7 @@ struct End {
             }
         }
 
-        if (unlikely(self->ctx.hasBias_)) {
-            self->ctx.biasL1Que_.FreeAllEvent();
-            self->ctx.biasBTQue_.FreeAllEvent();
-        }
-
-        if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
-            self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-            self->ctx.scaleL1Que_.FreeAllEvent();
-        }
+        // TQue→TBuf: biasL1Tbuf_/biasBTTbuf_/scaleL1Tbuf_ 无需 FreeAllEvent
 
         if (self->ctx.tiling_->hf32Flag) {
             SetHF32Mode(false);
