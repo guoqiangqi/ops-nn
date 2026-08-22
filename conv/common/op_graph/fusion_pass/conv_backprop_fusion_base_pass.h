@@ -36,7 +36,7 @@ struct ConvBackpropAttrs {
     int64_t opImplModeEnum = 0;
     bool hf32 = false;
     bool from_depthwise = false;
-    std::string padding;
+    ge::AscendString padding = "";
 
     void Reset()
     {
