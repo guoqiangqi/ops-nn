@@ -13,13 +13,17 @@
 #include <thread>
 #include <nlohmann/json.hpp>
 #include <gtest/gtest.h>
+#include <memory>
+#include "exe_graph/runtime/continuous_vector.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
-#include "../../../../mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_compile_info_advanced.h"
 #include "platform/platform_infos_def.h"
 #include "test_cube_util.h"
+#include "tiling_context_faker.h"
+#include "../../../../mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_compile_info_advanced.h"
+#include "../../../op_host/op_tiling/arch35/fused_matmul_asw_basic_tiling.h"
 
 using namespace std;
 using namespace ge;
@@ -2886,7 +2890,238 @@ static TilingTestParam ascend950_cases_params[] = {
      32,
      85988353UL,
      ""},
+    {"FusedMatMul_950_unsupported_fused_op_type",
+     "FusedMatMul",
+     "not_supported_op",
+     R"({"_pattern": "MatMul", "attrs":{"transpose_a":false,"transpose_b":true, "offset_x":0, "enable_hf32":0},
+      "binary_attrs":{"bias_flag":false, "nd_flag":true, "split_k_flag":false, "zero_flag":false, "weight_nz": false, "l2_size":134217728},"binary_mode_flag":true,
+      "block_dim":{"CORE_NUM":32, "vector_core_cnt": 64},"corerect_range_flag":null,"dynamic_mode":"dynamic_mkn", "fused_double_operand_num": 0,
+      "hardware_info": {"BT_SIZE": 4096, "load3d_constraints": "unknown", "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": false, "Intrinsic_data_move_l0c2ub": false, "Intrinsic_data_move_l12bt": true, "Intrinsic_data_move_out2l1_nd2nz": true, "UB_SIZE": 253952, "L2_SIZE": 134217728, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144, "CORE_NUM": 32, "vector_core_cnt": 64, "socVersion": "Ascend950" },
+      "format_a":"ND","format_b":"ND","repo_range":{},"repo_seeds":{}})",
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     false,
+     true,
+     0,
+     false,
+     true,
+     {4096, 8192},
+     {128, 8192},
+     {4096, 128},
+     {4096, 8192},
+     {128, 8192},
+     {4096, 128},
+     false,
+     0,
+     0,
+     32,
+     33558561UL,
+     "",
+     ge::DT_FLOAT16,
+     ge::DT_FLOAT16,
+     ge::DT_FLOAT16,
+     ge::GRAPH_FAILED},
 };
 
 INSTANTIATE_TEST_CASE_P(FusedMatMulAscend950, FusedMatMulTilingRuntime, testing::ValuesIn(ascend950_cases_params));
+} // namespace
+
+namespace {
+
+using namespace optiling;
+using namespace optiling::fused_matmul;
+using namespace optiling::matmul_v3_advanced;
+
+gert::KernelRunContextHolder BuildAswTilingContext()
+{
+    struct TestCompileInfo {};
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+    TestCompileInfo compileInfo;
+    auto workspaceSizeHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHolder.get());
+    gert::StorageShape inputShape = {{8, 16}, {8, 16}};
+    gert::StorageShape outputShape = {{2, 4, 8}, {2, 4, 8}};
+    auto tilingData = gert::TilingData::CreateCap(64);
+    auto* rawTilingData = reinterpret_cast<gert::TilingData*>(tilingData.get());
+
+    return gert::TilingContextFaker()
+        .SetOpType("FusedMatMul")
+        .NodeIoNum(3, 1)
+        .IrInstanceNum({1, 1, 1}, {1})
+        .NodeInputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .InputShapes({&inputShape, &inputShape, &inputShape})
+        .OutputShapes({&outputShape})
+        .CompileInfo(&compileInfo)
+        .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+        .TilingData(rawTilingData)
+        .Workspace(wsSize)
+        .Build();
+}
+
+class FusedMatMulAswBasicApiTilingForTest : public FusedMatMulAswBasicApiTiling {
+public:
+    using FusedMatMulAswBasicApiTiling::FusedMatMulAswBasicApiTiling;
+
+    void UpdateBFullLoadDepthForTest() { UpdateBFullLoadDepth(); }
+
+    void SetRunInfoBaseM(uint64_t v) { runInfo_.baseM = v; }
+
+    void SetRunInfoBaseN(uint64_t v) { runInfo_.baseN = v; }
+
+    void SetRunInfoBaseK(uint64_t v) { runInfo_.baseK = v; }
+
+    uint64_t GetRunInfoStepKa() const { return runInfo_.stepKa; }
+
+    uint64_t GetRunInfoStepKb() const { return runInfo_.stepKb; }
+
+    uint64_t GetRunInfoDepthA1() const { return runInfo_.depthA1; }
+
+    uint64_t GetRunInfoDepthB1() const { return runInfo_.depthB1; }
+
+    uint64_t GetRunInfoL1BufferNum() const { return runInfo_.l1BufferNum; }
+
+    uint64_t GetRunInfoDbL0C() const { return runInfo_.dbL0C; }
+
+    uint64_t GetRunInfoUbDB() const { return runInfo_.mixInfo.ubDB; }
+
+    uint64_t GetRunInfoSingleCoreM() const { return runInfo_.singleCoreM; }
+
+    uint64_t GetRunInfoSingleCoreN() const { return runInfo_.singleCoreN; }
+};
+
+class FusedMatMulAswBasicApiTilingTest : public testing::Test {
+protected:
+    void SetUp() override
+    {
+        holder_ = BuildAswTilingContext();
+        context_ = holder_.GetContext<gert::TilingContext>();
+        ASSERT_NE(context_, nullptr);
+        args_.aDtypeSize = 2;
+        args_.bDtypeSize = 2;
+        args_.aType = ge::DT_FLOAT16;
+        args_.bType = ge::DT_FLOAT16;
+        args_.cType = ge::DT_FLOAT16;
+        args_.aFormat = ge::FORMAT_ND;
+        args_.bFormat = ge::FORMAT_ND;
+        args_.batchInfo = &batchInfo_;
+    }
+
+    void SetShape(uint64_t m, uint64_t n, uint64_t k)
+    {
+        args_.mValue = m;
+        args_.nValue = n;
+        args_.kValue = k;
+    }
+
+    void SetCompileInfo(uint64_t l1Size, uint64_t l0CSize, uint64_t ubSize)
+    {
+        compileInfo_.l1Size = l1Size;
+        compileInfo_.l0CSize = l0CSize;
+        compileInfo_.ubSize = ubSize;
+    }
+
+    std::unique_ptr<FusedMatMulAswBasicApiTilingForTest> CreateTiling()
+    {
+        cfg_ = std::make_unique<MatMulTilingCfg>(false, &compileInfo_, &args_, nullptr);
+        return std::make_unique<FusedMatMulAswBasicApiTilingForTest>(context_, *cfg_);
+    }
+
+    gert::KernelRunContextHolder holder_;
+    gert::TilingContext* context_ = nullptr;
+    MatmulV3CompileInfo compileInfo_;
+    MatMulV3Args args_;
+    MatMulV3BatchInfo batchInfo_;
+    std::unique_ptr<MatMulTilingCfg> cfg_;
+};
+
+TEST_F(FusedMatMulAswBasicApiTilingTest, UpdateBFullLoadDepth_Normal)
+{
+    SetShape(4096, 2048, 1024);
+    SetCompileInfo(8388608, 262144, 196608);
+    auto tiling = CreateTiling();
+    tiling->SetRunInfoBaseM(128);
+    tiling->SetRunInfoBaseN(256);
+    tiling->SetRunInfoBaseK(128);
+
+    tiling->UpdateBFullLoadDepthForTest();
+
+    EXPECT_EQ(tiling->GetRunInfoStepKb(), 8UL);    // CeilDiv(1024, 128)
+    EXPECT_EQ(tiling->GetRunInfoDepthB1(), 64UL);  // stepN(8) * stepKb(8)
+    EXPECT_EQ(tiling->GetRunInfoStepKa(), 64UL);   // remainL1 / DB_SIZE / aPerStep
+    EXPECT_EQ(tiling->GetRunInfoDepthA1(), 128UL); // stepKa * DB_SIZE
+    EXPECT_EQ(tiling->GetRunInfoL1BufferNum(), 2UL);
+    EXPECT_EQ(tiling->GetRunInfoDbL0C(), 2UL);
+    EXPECT_EQ(tiling->GetRunInfoUbDB(), 2UL);
+    EXPECT_EQ(tiling->GetRunInfoSingleCoreM(), 128UL);
+    EXPECT_EQ(tiling->GetRunInfoSingleCoreN(), args_.nValue);
+}
+
+TEST_F(FusedMatMulAswBasicApiTilingTest, UpdateBFullLoadDepth_WithBias)
+{
+    SetShape(4096, 2048, 1024);
+    SetCompileInfo(8388608, 262144, 196608);
+    args_.hasBias = true;
+    args_.biasType = ge::DT_FLOAT;
+    auto tiling = CreateTiling();
+    tiling->SetRunInfoBaseM(128);
+    tiling->SetRunInfoBaseN(256);
+    tiling->SetRunInfoBaseK(128);
+
+    tiling->UpdateBFullLoadDepthForTest();
+
+    EXPECT_EQ(tiling->GetRunInfoStepKb(), 8UL);
+    EXPECT_EQ(tiling->GetRunInfoDepthB1(), 64UL);
+    EXPECT_EQ(tiling->GetRunInfoStepKa(), 63UL); // bias occupies L1
+    EXPECT_EQ(tiling->GetRunInfoDepthA1(), 126UL);
+    EXPECT_EQ(tiling->GetRunInfoL1BufferNum(), 2UL);
+    EXPECT_EQ(tiling->GetRunInfoDbL0C(), 2UL);
+    EXPECT_EQ(tiling->GetRunInfoUbDB(), 2UL);
+    EXPECT_EQ(tiling->GetRunInfoSingleCoreM(), 128UL);
+    EXPECT_EQ(tiling->GetRunInfoSingleCoreN(), args_.nValue);
+}
+
+TEST_F(FusedMatMulAswBasicApiTilingTest, UpdateBFullLoadDepth_L1NotEnough)
+{
+    SetShape(4096, 2048, 1024);
+    SetCompileInfo(1024, 262144, 196608);
+    auto tiling = CreateTiling();
+    tiling->SetRunInfoBaseM(128);
+    tiling->SetRunInfoBaseN(256);
+    tiling->SetRunInfoBaseK(128);
+
+    tiling->UpdateBFullLoadDepthForTest();
+
+    EXPECT_EQ(tiling->GetRunInfoStepKb(), 8UL);
+    EXPECT_EQ(tiling->GetRunInfoDepthB1(), 64UL);
+    EXPECT_EQ(tiling->GetRunInfoStepKa(), 1UL);  // untouched default
+    EXPECT_EQ(tiling->GetRunInfoDepthA1(), 1UL); // untouched default
+    EXPECT_EQ(tiling->GetRunInfoL1BufferNum(), 2UL);
+    EXPECT_EQ(tiling->GetRunInfoDbL0C(), 0UL);
+    EXPECT_EQ(tiling->GetRunInfoUbDB(), 1UL);
+}
+
+TEST_F(FusedMatMulAswBasicApiTilingTest, UpdateBFullLoadDepth_AEmptyStep)
+{
+    SetShape(4096, 2048, 1024);
+    SetCompileInfo(8388608, 262144, 196608);
+    auto tiling = CreateTiling();
+    tiling->SetRunInfoBaseM(0); // aPerStep == 0
+    tiling->SetRunInfoBaseN(1);
+    tiling->SetRunInfoBaseK(1);
+
+    tiling->UpdateBFullLoadDepthForTest();
+
+    EXPECT_EQ(tiling->GetRunInfoStepKb(), 1024UL); // CeilDiv(1024, 1)
+    EXPECT_EQ(tiling->GetRunInfoDepthB1(), 1024UL * 2048UL);
+    EXPECT_EQ(tiling->GetRunInfoStepKa(), 1UL);
+    EXPECT_EQ(tiling->GetRunInfoDepthA1(), 1UL);
+}
+
 } // namespace
