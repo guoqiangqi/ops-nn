@@ -454,9 +454,6 @@ __aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roun
                                        swigluAddr + sOff, ms1RecipAddr + r1Off, y1Addr + yOff);
                         ComputeY2ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
                                        swigluAddr + sOff, ms2RecipAddr + r2Off, y2Addr + yOff);
-                        ComputeY2ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                                       swigluAddr + sOff + VF_LEN_B16, ms2RecipAddr + r2Off + VF_LEN_B16,
-                                       y2Addr + yOff + VF_LEN_B16);
                     }
                 }
                 // Scale2 interleave
@@ -492,9 +489,6 @@ __aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roun
                                        swigluAddr + sOff, ms1RecipAddr + r1Off, y1Addr + yOff);
                         ComputeY2ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
                                        swigluAddr + sOff, ms2RecipAddr + r2Off, y2Addr + yOff);
-                        ComputeY2ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                                       swigluAddr + sOff + VF_LEN_B16, ms2RecipAddr + r2Off + VF_LEN_B16,
-                                       y2Addr + yOff + VF_LEN_B16);
                     }
                 }
             }
@@ -1293,54 +1287,88 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
     __ubuf__ uint8_t* y2Addr)
 {
     int64_t localUbRowLen = ubRowLen_;
+    constexpr uint32_t dualLoadLen = VF_LEN_B16 * DIGIT_TWO;
 
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<xDtype> x;
-        MicroAPI::RegTensor<float> x0FP32;
-        MicroAPI::RegTensor<float> x1FP32;
-        MicroAPI::RegTensor<uint16_t> reversedShareExp;
-        MicroAPI::RegTensor<float> reversedShareExp0FP32;
-        MicroAPI::RegTensor<float> reversedShareExp1FP32;
-        MicroAPI::RegTensor<y1Dtype> yZeroFP8;
-        MicroAPI::RegTensor<y1Dtype> yOneFP8;
+        MicroAPI::RegTensor<xDtype> xEven;
+        MicroAPI::RegTensor<xDtype> xOdd;
+        MicroAPI::RegTensor<uint16_t> reciprocalEven;
+        MicroAPI::RegTensor<uint16_t> reciprocalOdd;
+        MicroAPI::RegTensor<float> reciprocalEvenFP32Layout0;
+        MicroAPI::RegTensor<float> reciprocalEvenFP32Layout1;
+        MicroAPI::RegTensor<float> reciprocalOddFP32Layout0;
+        MicroAPI::RegTensor<float> reciprocalOddFP32Layout1;
+        MicroAPI::RegTensor<float> xEvenFP32Layout0;
+        MicroAPI::RegTensor<float> xEvenFP32Layout1;
+        MicroAPI::RegTensor<float> xOddFP32Layout0;
+        MicroAPI::RegTensor<float> xOddFP32Layout1;
+        MicroAPI::RegTensor<y1Dtype> yEvenFP8Layout0;
+        MicroAPI::RegTensor<y1Dtype> yEvenFP8Layout2;
+        MicroAPI::RegTensor<y1Dtype> yOddFP8Layout1;
+        MicroAPI::RegTensor<y1Dtype> yOddFP8Layout3;
 
-        MicroAPI::MaskReg pregAll8 = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::ALL>();
-        MicroAPI::MaskReg pregAll16 = MicroAPI::CreateMask<uint16_t, MicroAPI::MaskPattern::ALL>();
-        MicroAPI::MaskReg pregAll32 = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
+        MicroAPI::MaskReg maskB8 = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::ALL>();
+        MicroAPI::MaskReg maskB16 = MicroAPI::CreateMask<uint16_t, MicroAPI::MaskPattern::ALL>();
+        MicroAPI::MaskReg maskB32 = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
 
-        // Load per-column 1/scale
-        MicroAPI::DataCopy<uint16_t, MicroAPI::LoadDist::DIST_NORM>(reversedShareExp, mxScale2ReciprocalAddr);
-        MicroAPI::Cast<float, bfloat16_t, CAST_X_TO_FP32_ZERO>(
-            reversedShareExp0FP32, (MicroAPI::RegTensor<bfloat16_t>&)reversedShareExp, pregAll16);
-        MicroAPI::Cast<float, bfloat16_t, CAST_X_TO_FP32_ONE>(
-            reversedShareExp1FP32, (MicroAPI::RegTensor<bfloat16_t>&)reversedShareExp, pregAll16);
+        // Load all 256 reciprocal values once and reuse them for all 32 rows in this scale2 slot.
+        MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE,
+                           MicroAPI::LoadDist::DIST_DINTLV_B16>(
+            reciprocalEven, reciprocalOdd, mxScale2ReciprocalAddr, dualLoadLen);
+        if constexpr (IsSameType<xDtype, half>::value) {
+            MicroAPI::Cast<float, bfloat16_t, CAST_X_TO_FP32_ZERO>(
+                reciprocalEvenFP32Layout0, (MicroAPI::RegTensor<bfloat16_t>&)reciprocalEven, maskB16);
+            MicroAPI::Cast<float, bfloat16_t, CAST_X_TO_FP32_ONE>(
+                reciprocalEvenFP32Layout1, (MicroAPI::RegTensor<bfloat16_t>&)reciprocalEven, maskB16);
+            MicroAPI::Cast<float, bfloat16_t, CAST_X_TO_FP32_ZERO>(
+                reciprocalOddFP32Layout0, (MicroAPI::RegTensor<bfloat16_t>&)reciprocalOdd, maskB16);
+            MicroAPI::Cast<float, bfloat16_t, CAST_X_TO_FP32_ONE>(
+                reciprocalOddFP32Layout1, (MicroAPI::RegTensor<bfloat16_t>&)reciprocalOdd, maskB16);
+        }
 
-        for (uint16_t j = 0; j < blockCount; j++) {
-            MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_NORM>(x, xAddr + j * localUbRowLen);
-            MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(x0FP32, x, pregAll16);
-            MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(x1FP32, x, pregAll16);
+        for (uint16_t row = 0; row < blockCount; row++) {
+            __ubuf__ xDtype* xCursor = xAddr + row * localUbRowLen;
+            MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE,
+                               MicroAPI::LoadDist::DIST_DINTLV_B16>(xEven, xOdd, xCursor, dualLoadLen);
+            if constexpr (IsSameType<xDtype, half>::value) {
+                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(xEvenFP32Layout0, xEven, maskB16);
+                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(xEvenFP32Layout1, xEven, maskB16);
+                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(xOddFP32Layout0, xOdd, maskB16);
+                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(xOddFP32Layout1, xOdd, maskB16);
 
-            MicroAPI::Mul(x0FP32, x0FP32, reversedShareExp0FP32, pregAll32);
-            MicroAPI::Mul(x1FP32, x1FP32, reversedShareExp1FP32, pregAll32);
+                MicroAPI::Mul(xEvenFP32Layout0, xEvenFP32Layout0, reciprocalEvenFP32Layout0, maskB32);
+                MicroAPI::Mul(xEvenFP32Layout1, xEvenFP32Layout1, reciprocalEvenFP32Layout1, maskB32);
+                MicroAPI::Mul(xOddFP32Layout0, xOddFP32Layout0, reciprocalOddFP32Layout0, maskB32);
+                MicroAPI::Mul(xOddFP32Layout1, xOddFP32Layout1, reciprocalOddFP32Layout1, maskB32);
+            } else {
+                MicroAPI::Mul(xEven, xEven, (MicroAPI::RegTensor<xDtype>&)reciprocalEven, maskB16);
+                MicroAPI::Mul(xOdd, xOdd, (MicroAPI::RegTensor<xDtype>&)reciprocalOdd, maskB16);
+                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(xEvenFP32Layout0, xEven, maskB16);
+                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(xEvenFP32Layout1, xEven, maskB16);
+                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(xOddFP32Layout0, xOdd, maskB16);
+                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(xOddFP32Layout1, xOdd, maskB16);
+            }
 
-            MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(yZeroFP8, (MicroAPI::RegTensor<float>&)x0FP32,
-                                                                  pregAll32);
-            MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>((MicroAPI::RegTensor<uint16_t>&)yZeroFP8,
-                                                                              (MicroAPI::RegTensor<uint32_t>&)yZeroFP8);
+            MicroAPI::Cast<y1Dtype, float, CAST_32_TO_80>(yEvenFP8Layout0, xEvenFP32Layout0, maskB32);
+            MicroAPI::Cast<y1Dtype, float, CAST_32_TO_82>(yEvenFP8Layout2, xEvenFP32Layout1, maskB32);
+            MicroAPI::Cast<y1Dtype, float, CAST_32_TO_81>(yOddFP8Layout1, xOddFP32Layout0, maskB32);
+            MicroAPI::Cast<y1Dtype, float, CAST_32_TO_83>(yOddFP8Layout3, xOddFP32Layout1, maskB32);
 
-            MicroAPI::Cast<y1Dtype, float, castTraitFp32toYdtype>(yOneFP8, (MicroAPI::RegTensor<float>&)x1FP32,
-                                                                  pregAll32);
-            MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>((MicroAPI::RegTensor<uint16_t>&)yOneFP8,
-                                                                              (MicroAPI::RegTensor<uint32_t>&)yOneFP8);
+            MicroAPI::Add((MicroAPI::RegTensor<uint8_t>&)yEvenFP8Layout0,
+                          (MicroAPI::RegTensor<uint8_t>&)yEvenFP8Layout0,
+                          (MicroAPI::RegTensor<uint8_t>&)yEvenFP8Layout2, maskB8);
+            MicroAPI::Add((MicroAPI::RegTensor<uint8_t>&)yOddFP8Layout1,
+                          (MicroAPI::RegTensor<uint8_t>&)yOddFP8Layout1,
+                          (MicroAPI::RegTensor<uint8_t>&)yOddFP8Layout3, maskB8);
+            MicroAPI::Add((MicroAPI::RegTensor<uint8_t>&)yEvenFP8Layout0,
+                          (MicroAPI::RegTensor<uint8_t>&)yEvenFP8Layout0,
+                          (MicroAPI::RegTensor<uint8_t>&)yOddFP8Layout1, maskB8);
 
-            MicroAPI::Interleave((MicroAPI::RegTensor<uint16_t>&)yZeroFP8, (MicroAPI::RegTensor<uint16_t>&)yOneFP8,
-                                 (MicroAPI::RegTensor<uint16_t>&)yZeroFP8, (MicroAPI::RegTensor<uint16_t>&)yOneFP8);
-
-            MicroAPI::Pack<uint8_t, uint16_t, MicroAPI::HighLowPart::LOWEST>((MicroAPI::RegTensor<uint8_t>&)yZeroFP8,
-                                                                             (MicroAPI::RegTensor<uint16_t>&)yZeroFP8);
-
-            DataCopy(y2Addr + (j * localUbRowLen), (MicroAPI::RegTensor<uint8_t>&)yZeroFP8, pregAll8);
+            __ubuf__ uint8_t* yCursor = y2Addr + row * localUbRowLen;
+            MicroAPI::DataCopy<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE,
+                               MicroAPI::StoreDist::DIST_NORM_B8>(
+                yCursor, (MicroAPI::RegTensor<uint8_t>&)yEvenFP8Layout0, dualLoadLen, maskB8);
         }
     }
 }
