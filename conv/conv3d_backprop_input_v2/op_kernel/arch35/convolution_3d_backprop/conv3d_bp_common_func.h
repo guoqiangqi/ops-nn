@@ -22,15 +22,6 @@
 #include "../../../inc/macro.h"
 
 namespace Convolution3DBackpropFunc {
-// 同步事件id
-constexpr event_t EVENT_ID_L1_A1_PING = static_cast<event_t>(0);
-constexpr event_t EVENT_ID_L1_A1_PONG = static_cast<event_t>(1);
-constexpr event_t EVENT_ID_L1_B1_PING = static_cast<event_t>(2);
-constexpr event_t EVENT_ID_L1_B1_PONG = static_cast<event_t>(3);
-constexpr event_t EVENT_ID_L0C_PING = static_cast<event_t>(4);
-constexpr event_t EVENT_ID_L0C_PONG = static_cast<event_t>(5);
-constexpr event_t EVENT_ID_BIAS_BT = static_cast<event_t>(7);
-constexpr event_t EVENT_ID_SCALE_L1 = static_cast<event_t>(8);
 
 template <class Intf>
 __aicore__ inline LocalTensor<typename Intf::SrcAT> GetA1TbufByFlag(Intf* self, bool flag)
@@ -38,11 +29,23 @@ __aicore__ inline LocalTensor<typename Intf::SrcAT> GetA1TbufByFlag(Intf* self, 
     return flag ? self->ctx.a1Ping_ : self->ctx.a1Pong_;
 }
 
-__aicore__ inline event_t GetA1EventIdByFlag(bool flag) { return flag ? EVENT_ID_L1_A1_PING : EVENT_ID_L1_A1_PONG; }
+template <class Intf>
+__aicore__ inline event_t GetA1EventIdByFlag(Intf* self, bool flag)
+{
+    return flag ? self->ctx.a1PingEventId_ : self->ctx.a1PongEventId_;
+}
 
-__aicore__ inline event_t GetB1EventIdByFlag(bool flag) { return flag ? EVENT_ID_L1_B1_PING : EVENT_ID_L1_B1_PONG; }
+template <class Intf>
+__aicore__ inline event_t GetB1EventIdByFlag(Intf* self, bool flag)
+{
+    return flag ? self->ctx.b1PingEventId_ : self->ctx.b1PongEventId_;
+}
 
-__aicore__ inline event_t GetL0cEventIdByFlag(bool flag) { return flag ? EVENT_ID_L0C_PING : EVENT_ID_L0C_PONG; }
+template <class Intf>
+__aicore__ inline event_t GetL0cEventIdByFlag(Intf* self, bool flag)
+{
+    return flag ? self->ctx.l0cPingEventId_ : self->ctx.l0cPongEventId_;
+}
 
 template <class Intf>
 __aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1TbufByFlag(Intf* self, bool flag)
@@ -180,7 +183,7 @@ static __aicore__ inline void ComputeL0AForKernelSplit(Intf* self, uint32_t l0aK
                  (!self->ctx.isA1FullLoadFlag_ || (self->ctx.isA1FullLoadFlag_ && self->ctx.isLoadA1_)))) {
         self->ctx.isLoadA1_ = false;
         self->ctx.cacheA1Buf_ = GetA1TbufByFlag<Intf>(self, self->ctx.a1PingPongFlag_);
-        self->ctx.curA1EventId_ = GetA1EventIdByFlag(self->ctx.a1PingPongFlag_);
+        self->ctx.curA1EventId_ = GetA1EventIdByFlag<Intf>(self, self->ctx.a1PingPongFlag_);
         WaitFlag<HardEvent::MTE2_MTE1>(self->ctx.curA1EventId_);
     }
 
@@ -199,7 +202,7 @@ static __aicore__ inline void ComputeL0A(Intf* self, uint32_t l0aKIdx, uint32_t 
 {
     if (unlikely(l0aKIdx == 0)) {
         self->ctx.cacheA1Buf_ = GetA1TbufByFlag<Intf>(self, self->ctx.a1PingPongFlag_);
-        self->ctx.curA1EventId_ = GetA1EventIdByFlag(self->ctx.a1PingPongFlag_);
+        self->ctx.curA1EventId_ = GetA1EventIdByFlag<Intf>(self, self->ctx.a1PingPongFlag_);
         WaitFlag<HardEvent::MTE2_MTE1>(self->ctx.curA1EventId_);
     }
 
@@ -218,7 +221,7 @@ static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx
                  (!self->ctx.isB1FullLoadFlag_ || (self->ctx.isB1FullLoadFlag_ && self->ctx.isLoadB1_)))) {
         self->ctx.isLoadB1_ = false;
         self->ctx.cacheB1Buf_ = GetB1TbufByFlag<Intf>(self, self->ctx.b1PingPongFlag_);
-        self->ctx.curB1EventId_ = GetB1EventIdByFlag(self->ctx.b1PingPongFlag_);
+        self->ctx.curB1EventId_ = GetB1EventIdByFlag<Intf>(self, self->ctx.b1PingPongFlag_);
         WaitFlag<HardEvent::MTE2_MTE1>(self->ctx.curB1EventId_);
     }
 
@@ -300,7 +303,8 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
         }
 
         if ASCEND_IS_AIC_SCALAR {
-            WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
+            event_t l0aEventId = l0PingPongFlag ? self->ctx.l0aPongEventId_ : self->ctx.l0aPingEventId_;
+            WaitFlag<HardEvent::M_MTE1>(l0aEventId);
             l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
             l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
             if (l0PingPongFlag) {
@@ -318,11 +322,12 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
 
         ComputeL0B<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b);
         if ASCEND_IS_AIC_SCALAR {
-            SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
-            WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);
+            event_t l0aEventId = l0PingPongFlag ? self->ctx.l0aPongEventId_ : self->ctx.l0aPingEventId_;
+            SetFlag<HardEvent::MTE1_M>(l0aEventId);
+            WaitFlag<HardEvent::MTE1_M>(l0aEventId);
             CalcParamsMmad<Intf>(self, kIdx, isFirstDk);
             MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
-            SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
+            SetFlag<HardEvent::M_MTE1>(l0aEventId);
 
             l0PingPongFlag ^= self->ctx.enableL0PingPong_;
         }
@@ -339,7 +344,8 @@ static __aicore__ inline void ComputeForBias(Intf* self, LocalTensor<typename In
 {
     ComputeBTBias<Intf>(self);
     if ASCEND_IS_AIC_SCALAR {
-        WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
+        event_t l0aEventId = l0PingPongFlag ? self->ctx.l0aPongEventId_ : self->ctx.l0aPingEventId_;
+        WaitFlag<HardEvent::M_MTE1>(l0aEventId);
         l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
         l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
         if (l0PingPongFlag) {
@@ -349,13 +355,13 @@ static __aicore__ inline void ComputeForBias(Intf* self, LocalTensor<typename In
 
         LoadL0Zero<Intf>(self, l0a, self->ctx.tiling_->baseM, l0b, self->ctx.tiling_->baseN);
 
-        SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
-        WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);
+        SetFlag<HardEvent::MTE1_M>(l0aEventId);
+        WaitFlag<HardEvent::MTE1_M>(l0aEventId);
         CalcParamsMmad<Intf>(self, 0, isFirstDk);
         self->ctx.mmad_.k = GetDataBlockSizeInBytes() / sizeof(typename Intf::SrcBT);
         MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
         self->ctx.mmad_.k = self->ctx.tiling_->baseK;
-        SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
+        SetFlag<HardEvent::M_MTE1>(l0aEventId);
         l0PingPongFlag ^= self->ctx.enableL0PingPong_;
     }
 }
