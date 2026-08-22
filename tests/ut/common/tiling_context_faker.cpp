@@ -306,7 +306,7 @@ KernelRunContextHolder TilingContextFaker::Build()
     std::vector<Tensor*> inputTensorsPtr;
     bool inputPacked = std::find(inputInstanceNum_.begin(), inputInstanceNum_.end(), 0) != inputInstanceNum_.end();
     for (size_t idx = 0; idx < inputTensors_.size(); ++idx) {
-        if (inputPacked || inputInstanceNumPacked_[idx] > 0) {
+        if (inputPacked || (idx < inputInstanceNumPacked_.size() && inputInstanceNumPacked_[idx] > 0)) {
             inputTensorsPtr.push_back(&(inputTensors_[idx]));
         }
     }
