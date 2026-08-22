@@ -113,11 +113,13 @@ ge::graphStatus BatchNormExt2InferTiling::DoOpTiling()
         // 默认策略: 先按照B0, B1把UB切满
         int64_t b1FactorMax = CeilDiv(fusedB1Len_, aTileBase_);
         b1Inner = std::min(factorMax, b1FactorMax);
+        b1Inner = std::max<int64_t>(1, b1Inner);
         b1Outer = CeilDiv(fusedB1Len_, b1Inner * aTileBase_);
 
         factorMax = factorMax / b1Inner;
         int64_t b0FactorMax = fusedB0Len_;
         b0Inner = std::min(factorMax, b0FactorMax);
+        b0Inner = std::max<int64_t>(1, b0Inner);
         b0Outer = CeilDiv(fusedB0Len_, b0Inner);
 
         factorMax = factorMax / b0Inner;
@@ -158,8 +160,6 @@ ge::graphStatus BatchNormExt2InferTiling::DoOpTiling()
 
     tilingData_.set_totalTiles(totalTiles);
     tilingData_.set_tilesPerCore(tilesPerCore);
-    tilingData_.set_usedCoreNums(usedCoreNums_);
-    tilingData_.set_totalB0Len(fusedB0Len_);
     tilingData_.set_totalALen(fusedALen_);
     tilingData_.set_totalB1Len(fusedB1Len_);
     tilingData_.set_b0Outer(b0Outer);

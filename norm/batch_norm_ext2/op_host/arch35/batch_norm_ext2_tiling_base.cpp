@@ -22,7 +22,7 @@ static const char* inputParamNames[] = {"input_x", "input_scale", "input_offset"
 static const char* outputParamNames[] = {"output_y", "output_mean", "output_variance", "output_reserve_space_1",
                                          "output_reserve_space_2"};
 
-string BNTensorDesc2String(const gert::StorageShape* shape, const gert::CompileTimeTensorDesc* tensor)
+static string BNTensorDesc2String(const gert::StorageShape* shape, const gert::CompileTimeTensorDesc* tensor)
 {
     if (shape == nullptr || tensor == nullptr) {
         return "nil ";
@@ -41,7 +41,7 @@ string BNTensorDesc2String(const gert::StorageShape* shape, const gert::CompileT
     return oss.str();
 }
 
-string BNDebugTilingContext(gert::TilingContext* context)
+static string BNDebugTilingContext(gert::TilingContext* context)
 {
     std::ostringstream oss;
     for (size_t i = 0; i < context->GetComputeNodeInfo()->GetInputsNum(); ++i) {

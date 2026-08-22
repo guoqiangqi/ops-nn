@@ -70,10 +70,8 @@ struct BatchNormExt2WelfordRegbaseTilingData {
     int64_t aBlockFactor;
     int64_t aGatherLimit;
     int64_t parallelN;
-    int64_t processSize;
     int64_t ubSize;
     int64_t elemNum;
-    int64_t vlLenFp32;
     int64_t cutR1OrR0;
     int64_t binaryAddK;
     int64_t binaryAddLastNum;
@@ -155,8 +153,6 @@ struct BatchNormExt2RARBlockSplitRTilingData {
 struct BatchNormExt2InferTilingData {
     int64_t totalTiles;
     int64_t tilesPerCore;
-    int64_t usedCoreNums;
-    int64_t totalB0Len;
     int64_t totalALen;
     int64_t totalB1Len;
     int64_t b0Outer;
@@ -175,7 +171,6 @@ struct BatchNormExt2InferTilingData {
 struct BatchNormExt2InferLastChannelTilingData {
     int64_t totalTiles;
     int64_t tilesPerCore;
-    int64_t usedCoreNums;
     int64_t totalALen;
     int64_t aOuter;
     int64_t bOuter;

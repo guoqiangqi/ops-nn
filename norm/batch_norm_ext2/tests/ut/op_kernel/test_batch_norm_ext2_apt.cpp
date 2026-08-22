@@ -165,10 +165,8 @@ TEST_F(batch_norm_ext2_test, test_welford_float32)
     tilingDatafromBin->aBlockFactor = 1;
     tilingDatafromBin->aGatherLimit = 8;
     tilingDatafromBin->parallelN = 1;
-    tilingDatafromBin->processSize = 40960;
     tilingDatafromBin->ubSize = 61440;
     tilingDatafromBin->elemNum = 4096;
-    tilingDatafromBin->vlLenFp32 = 64;
     tilingDatafromBin->cutR1OrR0 = 0;
     tilingDatafromBin->binaryAddK = 1;
     tilingDatafromBin->binaryAddLastNum = 64;
@@ -192,8 +190,6 @@ TEST_F(batch_norm_ext2_test, test_infer_float32)
 
     tilingDatafromBin->totalTiles = 1;
     tilingDatafromBin->tilesPerCore = 1;
-    tilingDatafromBin->usedCoreNums = 1;
-    tilingDatafromBin->totalB0Len = 1;
     tilingDatafromBin->totalALen = 2;
     tilingDatafromBin->totalB1Len = 1;
     tilingDatafromBin->b0Outer = 1;
