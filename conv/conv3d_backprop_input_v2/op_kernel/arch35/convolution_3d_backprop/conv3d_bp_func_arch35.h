@@ -498,17 +498,17 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         InitScaleTque(self, curOffset);
     }
 
-    if ASCEND_IS_AIC_SCALAR {
-        self->ctx.a1PingEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>());
-        self->ctx.a1PongEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>());
-        self->ctx.b1PingEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>());
-        self->ctx.b1PongEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>());
-        self->ctx.l0cPingEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::FIX_M>());
-        self->ctx.l0cPongEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::FIX_M>());
-        self->ctx.l0aPingEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_M>());
-        self->ctx.l0aPongEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_M>());
-        self->ctx.scaleEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::FIX_MTE2>());
+    self->ctx.a1PingEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>());
+    self->ctx.a1PongEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>());
+    self->ctx.b1PingEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>());
+    self->ctx.b1PongEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>());
+    self->ctx.l0cPingEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::FIX_M>());
+    self->ctx.l0cPongEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::FIX_M>());
+    self->ctx.l0aPingEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_M>());
+    self->ctx.l0aPongEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_M>());
+    self->ctx.scaleEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::FIX_MTE2>());
 
+    if ASCEND_IS_AIC_SCALAR {
         self->ctx.a1PingPongFlag_ = true;
         self->ctx.b1PingPongFlag_ = true;
         if (a1DoubleBuf) {
@@ -1240,17 +1240,15 @@ struct End {
     static __aicore__ inline void call(Intf* self)
     {
         CrossCoreWaitTailForMix<Intf>(self);
-        if ASCEND_IS_AIC_SCALAR {
-            GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(self->ctx.a1PingEventId_);
-            GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(self->ctx.a1PongEventId_);
-            GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(self->ctx.b1PingEventId_);
-            GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(self->ctx.b1PongEventId_);
-            GetTPipePtr()->ReleaseEventID<HardEvent::FIX_M>(self->ctx.l0cPingEventId_);
-            GetTPipePtr()->ReleaseEventID<HardEvent::FIX_M>(self->ctx.l0cPongEventId_);
-            GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_M>(self->ctx.l0aPingEventId_);
-            GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_M>(self->ctx.l0aPongEventId_);
-            GetTPipePtr()->ReleaseEventID<HardEvent::FIX_MTE2>(self->ctx.scaleEventId_);
-        }
+        GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(self->ctx.a1PingEventId_);
+        GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(self->ctx.a1PongEventId_);
+        GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(self->ctx.b1PingEventId_);
+        GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(self->ctx.b1PongEventId_);
+        GetTPipePtr()->ReleaseEventID<HardEvent::FIX_M>(self->ctx.l0cPingEventId_);
+        GetTPipePtr()->ReleaseEventID<HardEvent::FIX_M>(self->ctx.l0cPongEventId_);
+        GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_M>(self->ctx.l0aPingEventId_);
+        GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_M>(self->ctx.l0aPongEventId_);
+        GetTPipePtr()->ReleaseEventID<HardEvent::FIX_MTE2>(self->ctx.scaleEventId_);
 
         if (self->ctx.tiling_->hf32Flag) {
             SetHF32Mode(false);
