@@ -15,6 +15,7 @@
 #include "tiling_context_faker.h"
 #include "tiling_case_executor.h"
 #include "../../../../op_host/arch35/in_training_reduce_grad_tiling_arch35.h"
+#include "../../../../op_kernel/arch35/in_training_reduce_grad_tiling_key.h"
 
 namespace INTrainingReduceGradTilingUT {
 using namespace std;
@@ -111,11 +112,10 @@ TEST_F(INTrainingReduceGradTilingTest, Fp16_LargeShape_MultiCore)
     EXPECT_GE(info.blockNum, 1u);
 }
 
-TEST_F(INTrainingReduceGradTilingTest, Boundary_EmptyTensor_HW0)
+TEST_F(INTrainingReduceGradTilingTest, Reject_EmptyTensor_HW0)
 {
     TilingInfo info;
-    ASSERT_TRUE(RunOneCase({2, 4, 0, 0}, {2, 4, 1, 1}, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::GRAPH_SUCCESS, info));
-    EXPECT_GE(info.blockNum, 1u);
+    ASSERT_FALSE(RunOneCase({2, 4, 0, 0}, {2, 4, 1, 1}, ge::DT_FLOAT, ge::FORMAT_NCHW, ge::GRAPH_FAILED, info));
 }
 
 TEST_F(INTrainingReduceGradTilingTest, Reject_DyDtypeUnsupported)

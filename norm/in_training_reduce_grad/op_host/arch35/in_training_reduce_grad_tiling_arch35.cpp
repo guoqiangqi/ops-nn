@@ -29,8 +29,8 @@
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
-#include "../../op_kernel/arch35/in_training_reduce_grad_tiling_struct.h"
-#include "../../op_kernel/arch35/in_training_reduce_grad_struct.h"
+#include "../../op_kernel/arch35/in_training_reduce_grad_tiling_data.h"
+#include "../../op_kernel/arch35/in_training_reduce_grad_tiling_key.h"
 #include "in_training_reduce_grad_tiling_arch35.h"
 
 #include <algorithm>
@@ -270,13 +270,12 @@ public:
         if (ValidateShape() != ge::GRAPH_SUCCESS)
             return ge::GRAPH_FAILED;
 
-        // Step 6: Empty tensor short-circuit (§9 step 4)
+        // Step 6: num == 0 → GRAPH_FAILED (align canndev intraining_reduce_grad.cc:67-71)
         int64_t dy_rank = (int64_t)raw_input_shapes_[0].size();
         int64_t num = ComputeNumElements(dy_rank);
         if (num == 0) {
-            ctx_->SetBlockDim(1);
-            ASCENDC_TPL_SEL_PARAM(ctx_, IN_TRAINING_REDUCE_GRAD_RANK_4);
-            return ge::GRAPH_SUCCESS;
+            OP_LOGE(ctx_->GetNodeName(), "training_reduce_grad invalid dim value 0. (num=H*W=0)");
+            return ge::GRAPH_FAILED;
         }
 
         // Step 7: DoTilingAndSet (4D only, RANK_4)

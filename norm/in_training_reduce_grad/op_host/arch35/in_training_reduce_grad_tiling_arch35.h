@@ -18,12 +18,12 @@
  * 从 TilingPrepareForINTrainingReduceGrad 传递到 Tiling 运行时
  */
 
-#ifndef OPS_MATH_SCALE_OP_HOST_ARCH35_IN_TRAINING_REDUCE_GRAD_TILING_ARCH35_H
-#define OPS_MATH_SCALE_OP_HOST_ARCH35_IN_TRAINING_REDUCE_GRAD_TILING_ARCH35_H
+#ifndef OPS_NORM_IN_TRAINING_REDUCE_GRAD_TILING_ARCH35_H
+#define OPS_NORM_IN_TRAINING_REDUCE_GRAD_TILING_ARCH35_H
 
 // Include the tiling data struct definition — this is shared between
 // host-side tiling and device-side kernel (same struct, different compilation).
-#include "../../op_kernel/arch35/in_training_reduce_grad_tiling_struct.h"
+#include "../../op_kernel/arch35/in_training_reduce_grad_tiling_data.h"
 
 namespace optiling {
 
@@ -39,10 +39,6 @@ namespace optiling {
 //   coreNum — number of available AIV (AI Vector) cores on the NPU
 //   ubSize  — size of Unified Buffer (UB) in bytes per core
 //             UB is the fast on-chip memory used for kernel computation
-//
-// To create FooBar: rename to FooBarCompileInfo.
-//   Most operators need the same fields (coreNum, ubSize).
-//   Add fields here if your operator needs additional compile-time info.
 // ---------------------------------------------------------------------------
 struct INTrainingReduceGradCompileInfo {
     uint64_t coreNum;

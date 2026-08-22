@@ -21,8 +21,7 @@
  */
 
 #include "kernel_operator.h"
-#include "arch35/in_training_reduce_grad_kernel.h"
-#include "arch35/in_training_reduce_grad_tiling_struct.h"
+#include "arch35/in_training_reduce_grad.h"
 
 // ===========================================================================
 // Kernel entry: function name = snake_case(OpType) = in_training_reduce_grad
