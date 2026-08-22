@@ -104,7 +104,7 @@
   </tbody>
 </table>
 
-- <term>Ascend 950PR/Ascend 950DT</term>：采用原生AI Core实现，GE图模式下不执行`AInplaceAddFusionPass`改写，`x`、`v`和`y`支持参数说明中列出的全部13种数据类型。
+- <term>Ascend 950PR/Ascend 950DT</term>：采用原生AI Core实现，`x`、`v`和`y`支持参数说明中列出的全部13种数据类型。
 - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas 200I/500 A2 推理产品</term>、<term>Atlas 推理系列产品</term>：未提供原生AI Core实现。GE图模式下，`AInplaceAddFusionPass`将本算子改写为`TensorMove`和`ScatterAdd`执行；`x`、`v`和`y`支持FLOAT16、FLOAT、INT32。
 - <term>Atlas 训练系列产品</term>：未提供原生AI Core实现。GE图模式下，`AInplaceAddFusionPass`将本算子改写为`TensorMove`和`ScatterAdd`执行；`x`、`v`和`y`支持FLOAT、INT32。
 
@@ -127,4 +127,4 @@
 
 | 调用方式 | 样例代码 | 说明 |
 | :------- | :------- | :--- |
-| GE图模式 | [test_geir_inplace_add](examples/test_geir_inplace_add.cpp) | 通过[算子IR](op_graph/inplace_add_proto.h)构建InplaceAdd算子图并执行RunGraph验证；样例覆盖FLOAT、FLOAT16、BFLOAT16、INT8、UINT8、INT32，验证Ascend 950关闭旧融合后调用原生binary。 |
+| GE图模式 | [test_geir_inplace_add](examples/test_geir_inplace_add.cpp) | 通过[算子IR](op_graph/inplace_add_proto.h)构建InplaceAdd算子图并执行RunGraph验证；样例使用INT64验证原生Ascend 950 binary。 |
