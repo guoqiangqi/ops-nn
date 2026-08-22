@@ -560,14 +560,8 @@ private:
                 }
             }
 
-            ReduceSum(vSum, accSum, pregFull);
-            ReduceSum(vSquare, accSq, pregFull);
-            // 补偿量先横向归约再扣除，口径与 FinalizeChannel 完全一致（理由见那里）。
-            // y / t 在循环结束后已无用，直接复用以免增加寄存器压力。
-            ReduceSum(y, cSum, pregFull);
-            ReduceSum(t, cSq, pregFull);
-            Sub(vSum, vSum, y, pregFull);
-            Sub(vSquare, vSquare, t, pregFull);
+            CompensatedReduceSum(vSum, accSum, cSum, zeroReg, pregFull);
+            CompensatedReduceSum(vSquare, accSq, cSq, zeroReg, pregFull);
             StoreOneFp32(sumUb, vSum, pregOne, slot);
             StoreOneFp32(squareSumUb, vSquare, pregOne, slot);
         }
@@ -679,15 +673,67 @@ private:
         }
     }
 
-    // 整个通道累加完毕后才做的唯一一次水平归约。
+    // 把 64 lane 的 fp32 主值 hi 与 Kahan 补偿量 comp 做完整的补偿二叉树归约。
     //
-    // ★补偿量必须先横向归约再扣除，不能逐 lane 扣★
-    // Kahan 结束时 acc 里少掉的部分记在 c 里，更准的和是 acc - c。但逐 lane 做
-    // acc_i - c_i 是错的：c_i 的量级恰好就是 ulp(acc_i)，fp32 下这个减法只能把结果
-    // 挪 0 或 1 个格点，c_i 的大部分信息在舍入里没了（实测见 02_design.md §4.8.4，
-    // 那次"逐 lane 扣"的尝试全量通过率 91.50% -> 86.00%，被回退）。
-    // 先把 64 个 c_i 横向归约：它们彼此量级相近，求和几乎无损，得到的总补偿 C 是
-    // 最终结果尺度上的有效修正量（~1 ulp(S)），再做一次 S - C 即可。
+    // Kahan 的更准值是 hi - comp，因此先令 lo = -comp。每层用 Gather 把当前有效区的
+    // 偶数 / 奇数 lane 配成一对，再用 Knuth TwoSum 恢复 hi 加法舍掉的低位：
+    //
+    //   s = a + b
+    //   bb = s - a
+    //   err = (a - (s - bb)) + (b - bb)
+    //
+    // 子节点原有的 lo 与 err 一起传到下一层。Gather 在寄存器内完成重排，因此 64→1
+    // 的全部 6 层都不受 UB 32B 对齐约束；最终仅首 lane 有效。
+    //
+    // 非有限值需要单独守护：inf 参与 TwoSum 的误差表达式会产生 nan，但此时主值 inf
+    // 已经是正确传播结果，误差项应视为 0；若主值本身因 +inf + -inf 得到 nan，则仍由
+    // hi 原样传播。复用 SanitizeComp 仅清理 err 中的 nan，不改动 hi。
+    __aicore__ inline void CompensatedReduceSum(RegTensor<float>& dst, RegTensor<float>& hi, RegTensor<float>& comp,
+                                                RegTensor<float>& zeroReg, MaskReg& pregFull)
+    {
+        RegTensor<float> lo;
+        RegTensor<float> lhsHi;
+        RegTensor<float> rhsHi;
+        RegTensor<float> lhsLo;
+        RegTensor<float> rhsLo;
+        RegTensor<float> tmp;
+        RegTensor<float> err;
+        RegTensor<int32_t> evenIndex;
+        RegTensor<int32_t> oddIndex;
+
+        Muls(lo, comp, static_cast<float>(-1.0), pregFull);
+        AscendC::Reg::Arange(evenIndex, static_cast<int32_t>(0));
+        ShiftLefts(evenIndex, evenIndex, static_cast<int16_t>(1), pregFull);
+        Adds(oddIndex, evenIndex, static_cast<int32_t>(1), pregFull);
+
+        for (uint16_t activeCount = static_cast<uint16_t>(VL_FP32 / 2U); activeCount > 0;
+             activeCount = static_cast<uint16_t>(activeCount / 2U)) {
+            uint32_t activeWidth = activeCount;
+            MaskReg pregActive = UpdateMask<float>(activeWidth);
+
+            AscendC::Reg::Gather<float, uint32_t>(lhsHi, hi, (RegTensor<uint32_t>&)evenIndex);
+            AscendC::Reg::Gather<float, uint32_t>(rhsHi, hi, (RegTensor<uint32_t>&)oddIndex);
+            AscendC::Reg::Gather<float, uint32_t>(lhsLo, lo, (RegTensor<uint32_t>&)evenIndex);
+            AscendC::Reg::Gather<float, uint32_t>(rhsLo, lo, (RegTensor<uint32_t>&)oddIndex);
+
+            Add(hi, lhsHi, rhsHi, pregActive); // s
+            Sub(tmp, hi, lhsHi, pregActive);   // bb = s - a
+            Sub(err, hi, tmp, pregActive);     // s - bb
+            Sub(err, lhsHi, err, pregActive);  // a - (s - bb)
+            Sub(tmp, rhsHi, tmp, pregActive);  // b - bb
+            Add(err, err, tmp, pregActive);
+            SanitizeComp(err, zeroReg, pregActive);
+
+            Add(lo, lhsLo, rhsLo, pregActive);
+            Add(lo, lo, err, pregActive);
+        }
+        Add(dst, hi, lo, pregFull);
+    }
+
+    // 普通 channel-first 收尾：主值与补偿量必须作为双分量数一起归约。
+    // 逐 lane 先做 acc_i - comp_i 会在大数减末位补偿时再次舍入；分别 ReduceSum(acc)
+    // 与 ReduceSum(comp) 再相减，又无法恢复主值横向归约中新产生的误差。因此两路输出
+    // 都通过 CompensatedReduceSum 逐层携带低位误差，最后只写首 lane。
     __aicore__ inline void FinalizeChannel(__local_mem__ float* accUb, __local_mem__ float* sumUb,
                                            __local_mem__ float* squareSumUb, uint32_t slot)
     {
@@ -695,31 +741,23 @@ private:
         __local_mem__ float* compUb = CompSlot(accUb, 0);
         __VEC_SCOPE__
         {
-            RegTensor<float> accSum;
-            RegTensor<float> accSq;
-            RegTensor<float> vSum;
-            RegTensor<float> vSquare;
-            RegTensor<float> vCompSum;
-            RegTensor<float> vCompSq;
+            RegTensor<float> acc;
+            RegTensor<float> comp;
+            RegTensor<float> result;
+            RegTensor<float> zeroReg;
             MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
             MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
 
-            DataCopy<float, LoadDist::DIST_NORM>(accSum, accUb);
-            DataCopy<float, LoadDist::DIST_NORM>(accSq, accUb + VL_FP32);
-            ReduceSum(vSum, accSum, pregFull);
-            ReduceSum(vSquare, accSq, pregFull);
+            Duplicate(zeroReg, static_cast<float>(0.0), pregFull);
+            DataCopy<float, LoadDist::DIST_NORM>(acc, accUb);
+            DataCopy<float, LoadDist::DIST_NORM>(comp, compUb);
+            CompensatedReduceSum(result, acc, comp, zeroReg, pregFull);
+            StoreOneFp32(sumUb, result, pregOne, slot);
 
-            DataCopy<float, LoadDist::DIST_NORM>(accSum, compUb);
-            DataCopy<float, LoadDist::DIST_NORM>(accSq, compUb + VL_FP32);
-            ReduceSum(vCompSum, accSum, pregFull);
-            ReduceSum(vCompSq, accSq, pregFull);
-
-            // 非有限值下 SanitizeComp 已把 c 置 0，此处减 0，inf/nan 传播契约不变。
-            Sub(vSum, vSum, vCompSum, pregFull);
-            Sub(vSquare, vSquare, vCompSq, pregFull);
-
-            StoreOneFp32(sumUb, vSum, pregOne, slot);
-            StoreOneFp32(squareSumUb, vSquare, pregOne, slot);
+            DataCopy<float, LoadDist::DIST_NORM>(acc, accUb + VL_FP32);
+            DataCopy<float, LoadDist::DIST_NORM>(comp, compUb + VL_FP32);
+            CompensatedReduceSum(result, acc, comp, zeroReg, pregFull);
+            StoreOneFp32(squareSumUb, result, pregOne, slot);
         }
     }
 
