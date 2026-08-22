@@ -22,7 +22,7 @@
  *   Step 5: 校验 shape（dy==x, variance 空间维=1, rank==4）
  *   Step 6: 空 tensor 短路（num=H*W=0）
  *   Step 7: PadAndSqueeze + FindSplitAxis + MultiCoreSplit + FillTilingData
- *   Step 8: SetBlockDim + SetTilingKey(RANK_4)
+ *   Step 8: SetBlockDim + ASCENDC_TPL_SEL_PARAM(RANK_4)
  */
 
 #include "register/op_def_registry.h"
@@ -275,14 +275,16 @@ public:
         int64_t num = ComputeNumElements(dy_rank);
         if (num == 0) {
             ctx_->SetBlockDim(1);
+            ASCENDC_TPL_SEL_PARAM(ctx_, IN_TRAINING_REDUCE_GRAD_RANK_4);
             return ge::GRAPH_SUCCESS;
         }
 
         // Step 7: DoTilingAndSet (4D only, RANK_4)
         auto ret = DoTilingAndSet<4>(num);
-        if (ret == ge::GRAPH_SUCCESS)
-            ctx_->SetTilingKey(GET_TPL_TILING_KEY(IN_TRAINING_REDUCE_GRAD_RANK_4));
-        return ret;
+        if (ret != ge::GRAPH_SUCCESS)
+            return ret;
+        ASCENDC_TPL_SEL_PARAM(ctx_, IN_TRAINING_REDUCE_GRAD_RANK_4);
+        return ge::GRAPH_SUCCESS;
     }
 
 private:
