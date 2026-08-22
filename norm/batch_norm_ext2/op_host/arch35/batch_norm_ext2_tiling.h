@@ -113,10 +113,8 @@ TILING_DATA_FIELD_DEF(int64_t, numLastCore);
 TILING_DATA_FIELD_DEF(int64_t, aBlockFactor);
 TILING_DATA_FIELD_DEF(int64_t, aGatherLimit);
 TILING_DATA_FIELD_DEF(int64_t, parallelN);
-TILING_DATA_FIELD_DEF(int64_t, processSize);
 TILING_DATA_FIELD_DEF(int64_t, ubSize);
 TILING_DATA_FIELD_DEF(int64_t, elemNum);
-TILING_DATA_FIELD_DEF(int64_t, vlLenFp32);
 TILING_DATA_FIELD_DEF(int64_t, cutR1OrR0);
 TILING_DATA_FIELD_DEF(int64_t, binaryAddK);
 TILING_DATA_FIELD_DEF(int64_t, binaryAddLastNum);
@@ -177,8 +175,6 @@ REGISTER_TILING_DATA_CLASS(BatchNormExt2_600000, BatchNormExt2BlockSplitRTilingD
 BEGIN_TILING_DATA_DEF(BatchNormExt2InferTilingData)
 TILING_DATA_FIELD_DEF(int64_t, totalTiles);
 TILING_DATA_FIELD_DEF(int64_t, tilesPerCore);
-TILING_DATA_FIELD_DEF(int64_t, usedCoreNums);
-TILING_DATA_FIELD_DEF(int64_t, totalB0Len);
 TILING_DATA_FIELD_DEF(int64_t, totalALen);
 TILING_DATA_FIELD_DEF(int64_t, totalB1Len);
 TILING_DATA_FIELD_DEF(int64_t, b0Outer);
@@ -200,7 +196,6 @@ REGISTER_TILING_DATA_CLASS(BatchNormExt2_911000, BatchNormExt2InferTilingData);
 BEGIN_TILING_DATA_DEF(BatchNormExt2InferLastChannelTilingData)
 TILING_DATA_FIELD_DEF(int64_t, totalTiles);
 TILING_DATA_FIELD_DEF(int64_t, tilesPerCore);
-TILING_DATA_FIELD_DEF(int64_t, usedCoreNums);
 TILING_DATA_FIELD_DEF(int64_t, totalALen);
 TILING_DATA_FIELD_DEF(int64_t, aOuter);
 TILING_DATA_FIELD_DEF(int64_t, bOuter);
@@ -316,8 +311,8 @@ protected:
     float exponentialAvgFactor_{0};
     bool isTraining_{true};
 
-    ge::DataType xDtype_;
-    ge::Format xFormat_;
+    ge::DataType xDtype_{ge::DT_UNDEFINED};
+    ge::Format xFormat_{ge::FORMAT_RESERVED};
 };
 
 class BatchNormExt2TilingInferBase : public BatchNormExt2TilingBase {

@@ -39,7 +39,6 @@ constexpr int64_t SMALL_TENSOR_QUEUE_NUM = 6;
 struct BatchNormExt2InferLastChannelTilingDataForUt {
     int64_t totalTiles;
     int64_t tilesPerCore;
-    int64_t usedCoreNums;
     int64_t totalALen;
     int64_t aOuter;
     int64_t bOuter;
@@ -54,8 +53,6 @@ struct BatchNormExt2InferLastChannelTilingDataForUt {
 struct BatchNormExt2InferTilingDataForUt {
     int64_t totalTiles;
     int64_t tilesPerCore;
-    int64_t usedCoreNums;
-    int64_t totalB0Len;
     int64_t totalALen;
     int64_t totalB1Len;
     int64_t b0Outer;
@@ -494,13 +491,12 @@ TEST_F(BatchNormExt2TilingTest, batch_norm_ext2_tiling_infer_nchw_small_ab1_b0_b
 
     gert::StorageShape b0BelowShape = {{minSmallAB1B0Len - 1, 3, 1, 2}, {minSmallAB1B0Len - 1, 3, 1, 2}};
     RunBatchNormExt2InferTilingForTest(b0BelowShape, ge::FORMAT_NCHW, 3, 910000, &tilingData);
-    EXPECT_EQ(tilingData.totalB0Len, minSmallAB1B0Len - 1);
     EXPECT_EQ(tilingData.totalALen, 3);
     EXPECT_EQ(tilingData.totalB1Len, 2);
 
     gert::StorageShape b0BoundaryShape = {{minSmallAB1B0Len, 3, 1, 2}, {minSmallAB1B0Len, 3, 1, 2}};
     RunBatchNormExt2InferTilingForTest(b0BoundaryShape, ge::FORMAT_NCHW, 3, 910000, &tilingData);
-    EXPECT_EQ(tilingData.totalB0Len, minSmallAB1B0Len);
+    EXPECT_EQ(tilingData.totalALen, 3);
     EXPECT_EQ(tilingData.totalALen, 3);
     EXPECT_EQ(tilingData.totalB1Len, 2);
 }

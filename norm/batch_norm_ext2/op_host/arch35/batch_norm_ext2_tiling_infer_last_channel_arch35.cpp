@@ -111,7 +111,6 @@ ge::graphStatus BatchNormExt2InferLastChannelTiling::FillLastChannelTilingForBSp
 
     tilingData.set_totalTiles(totalTiles);
     tilingData.set_tilesPerCore(tilesPerCore);
-    tilingData.set_usedCoreNums(usedCoreNums_);
     tilingData.set_totalALen(fusedALen_);
     tilingData.set_aOuter(1);
     tilingData.set_bOuter(bOuter);
@@ -165,6 +164,7 @@ ge::graphStatus BatchNormExt2InferLastChannelTiling::DoOpTiling()
     // 先按照B切分，再切A
     int64_t bFactorMax = ubBufferSize / aTileBase_;
     int64_t bInner = fusedB0Len_ <= bFactorMax ? fusedB0Len_ : bFactorMax;
+    bInner = std::max<int64_t>(1, bInner);
     int64_t bOuter = Ops::Base::CeilDiv(fusedB0Len_, bInner);
     int64_t bTail = fusedB0Len_ % bInner;
     int64_t tileBlockBTail = bTail == 0 ? bInner : bTail;
@@ -187,7 +187,6 @@ ge::graphStatus BatchNormExt2InferLastChannelTiling::DoOpTiling()
 
     tilingData.set_totalTiles(totalTiles);
     tilingData.set_tilesPerCore(tilesPerCore);
-    tilingData.set_usedCoreNums(usedCoreNums_);
     tilingData.set_totalALen(fusedALen_);
     tilingData.set_aOuter(aOuter);
     tilingData.set_bOuter(bOuter);
