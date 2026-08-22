@@ -715,7 +715,6 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
         MicroAPI::RegTensor<float> negReg;
         MicroAPI::RegTensor<float> expReg;
         MicroAPI::RegTensor<float> addsReg;
-        MicroAPI::RegTensor<float> sigmoidReg;
         MicroAPI::RegTensor<float> outFReg;
         MicroAPI::RegTensor<xDtype> outTReg;
         MicroAPI::MaskReg mask = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
@@ -727,11 +726,11 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
                 MicroAPI::DataCopy<xDtype, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregGate, gateAddr, srcOffset);
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregActF, vregAct, mask);
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(vregGateF, vregGate, mask);
+                MicroAPI::Mul(outFReg, vregActF, vregGateF, mask);
                 MicroAPI::Muls(negReg, vregActF, negScalarOne, mask);
                 MicroAPI::Exp(expReg, negReg, mask);
                 MicroAPI::Adds(addsReg, expReg, scalarOne, mask);
-                MicroAPI::Div(sigmoidReg, vregActF, addsReg, mask);
-                MicroAPI::Mul(outFReg, sigmoidReg, vregGateF, mask);
+                MicroAPI::Div(outFReg, outFReg, addsReg, mask);
                 MicroAPI::Cast<xDtype, float, CAST_FP32_TO_FP16_BF16>(outTReg, outFReg, mask);
                 MicroAPI::AddrReg outOffset = MicroAPI::CreateAddrReg<xDtype>(row, FULL_TILE_COLS, vf, 64);
                 DataCopy<xDtype, MicroAPI::StoreDist::DIST_PACK_B32>(swigluOutAddr, outTReg, outOffset, mask);
