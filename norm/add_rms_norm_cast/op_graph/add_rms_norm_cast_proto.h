@@ -22,7 +22,7 @@ namespace ge {
 * @brief AddRmsNormCast operator interface implementation. \n
 *  calculating: x1, x2, gamma \n
 *  x = x1 + x2 \n
-*  rstd = np.rsqrt(np.mean(np.power(x,2), reduce_axis, keepdims=True) + epsilon)) \n
+*  rstd = np.rsqrt(np.mean(np.power(x,2), reduce_axis, keepdims=True) + epsilon) \n
 *  y2 = gamma * (x * rstd) \n
 *  y1 = cast16232(y2) \n
 
