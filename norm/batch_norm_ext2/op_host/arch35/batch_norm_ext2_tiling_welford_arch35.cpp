@@ -94,7 +94,6 @@ ge::graphStatus BatchNormExt2WelfordReduceTilingBase::DoOpTiling()
     usedCoreNums_ = tilingData.get_realCoreNum();
 
     tilingData.set_elemNum(r1_ * r0_);
-    tilingData.set_vlLenFp32(vlFp32_);
 
     int64_t elemSize = FLOAT16_BYTES;
     if (xDtype_ == ge::DT_FLOAT) {
@@ -111,8 +110,7 @@ ge::graphStatus BatchNormExt2WelfordReduceTilingBase::DoOpTiling()
     uint64_t smallUbNum = RoundUp(tilingData.get_aGatherLimit() * FLOAT32_BYTES, blockSize_);
     uint64_t smallUbSize = (smallUbNum * SMALL_BUFFER_NUM * DOUBLE_BUFFER) * FLOAT32_BYTES;
 
-    int64_t binaryAddBufNum = (totalUBSize / (DOUBLE_BUFFER * LARGE_BUFFER_NUM_QUEUE * elemSize)) /
-                              tilingData.get_vlLenFp32();
+    int64_t binaryAddBufNum = (totalUBSize / (DOUBLE_BUFFER * LARGE_BUFFER_NUM_QUEUE * elemSize)) / vlFp32_;
     int64_t binaryAddBufSize = ((binaryAddBufNum * FLOAT32_BYTES + blockSize_ - 1) / blockSize_) * blockSize_;
 
     // smallUbSize / blockSize_ 是无符号数，直接相减会在表达式内下溢（算术转换发生在赋值之前，
@@ -138,7 +136,6 @@ ge::graphStatus BatchNormExt2WelfordReduceTilingBase::DoOpTiling()
         tilingData.set_ubSize(ubSizeAlign);
         parallelN = ubSizeAlign;
         tilingData.set_parallelN(parallelN);
-        tilingData.set_processSize(ubSizeAlign);
         tilingData.set_cutR1OrR0(0);
     } else {
         int64_t r1Factor = ubSizeAlign / r0_;
@@ -153,7 +150,6 @@ ge::graphStatus BatchNormExt2WelfordReduceTilingBase::DoOpTiling()
         tilingData.set_ubSize(ubSizeAlign);
         parallelN = processSize;
         tilingData.set_parallelN(parallelN);
-        tilingData.set_processSize(processSize);
         tilingData.set_cutR1OrR0(1);
     }
 
@@ -167,7 +163,7 @@ ge::graphStatus BatchNormExt2WelfordReduceTilingBase::DoOpTiling()
                 return ge::GRAPH_FAILED);
 
     // binary add param
-    int64_t vlLenFp32 = tilingData.get_vlLenFp32();
+    int64_t vlLenFp32 = vlFp32_;
     binaryAddQuotient = vlLenFp32;
     while (binaryAddQuotient < parallelN) {
         binaryAddQuotient = binaryAddQuotient * BINARY_ADD_COEF;
