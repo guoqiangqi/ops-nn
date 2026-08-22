@@ -17,6 +17,7 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
+#include "../inc/platform.h"
 #include "../../norm_common/reduce_common_regbase.h"
 #include "batch_norm_v3_regbase_common.h"
 
@@ -48,16 +49,9 @@ constexpr static int64_t NDDMA_THIRD_DIM = 2;
 constexpr static int64_t NDDMA_DIM_NUM = 3;
 constexpr static int64_t DICHOTOMY_ADD_COEFF = 2;
 
-__aicore__ inline constexpr uint32_t GetUbBlockSize() { return 32U; }
+__aicore__ inline constexpr uint32_t GetUbBlockSize() { return platform::GetUbBlockSize(); }
 
-__aicore__ inline constexpr uint32_t GetVRegSize()
-{
-#if __CCE_AICORE__ == 310 || __NPU_ARCH == 5102
-    return AscendC::VECTOR_REG_WIDTH;
-#else
-    return 256U;
-#endif
-}
+__aicore__ inline constexpr uint32_t GetVRegSize() { return platform::GetVRegSize(); }
 
 template <typename T>
 __aicore__ inline T FloorDiv(T a, T b)
