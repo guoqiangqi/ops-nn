@@ -1,8 +1,0 @@
-{
-  "groups": ["G1"],
-  "paths": [
-    {"id": "T1K1", "reachability": "reachable", "group": "G1"},
-    {"id": "T2K1", "reachability": "reachable", "group": "G1"},
-    {"id": "T3K1", "reachability": "reachable", "group": "G1"}
-  ]
-}
