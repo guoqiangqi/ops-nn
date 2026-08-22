@@ -13,8 +13,8 @@
 
 ## 功能说明
 
-- 算子功能：INTrainingReduceV2是Instance Normalization（实例归一化）训练前向的reduce（规约）阶段算子，与InTrainingUpdateV2配对使用。对每个实例通道 (n, c)，在其空间维度（4D NCHW的H、W；5D NCDHW的D、H、W）上分别求和与求平方和，输出统计量`sum`（Σx）与`square_sum`（Σx²），规约轴保留（keepdims）。规约仅沿空间轴，N与C保留（区别于[BatchNorm](../batch_norm_v3/README.md)沿N规约）；输出为原始和，不做1/R缩放（均值/方差由下游`InTrainingUpdateV2`阶段计算）。
-- 计算公式（以4D NCHW为例，5D NCDHW沿D、H、W规约同理）：
+- 算子功能：INTrainingReduceV2是Instance Normalization（实例归一化）训练前向的reduce（规约）阶段算子，与InTrainingUpdateV2配对使用。对每个实例通道 (n, c)，在其空间维度（4D的H、W；5D的D、H、W）上分别求和与求平方和，输出统计量`sum`（Σx）与`square_sum`（Σx²），规约轴保留（keepdims）。规约仅沿空间轴，N与C保留（区别于[BatchNorm](../batch_norm_v3/README.md)沿N规约）；输出为原始和，不做1/R缩放（均值/方差由下游`InTrainingUpdateV2`阶段计算）。Ascend 950直接支持NCHW、NHWC、NCDHW、NDHWC四种公开特征图格式；两个统计输出的format固定为ND，逻辑shape仍按输入布局保留N、C轴并将空间轴置1。
+- 计算公式（以4D NCHW为例；NHWC仅改变轴顺序，5D沿D、H、W规约）：
 
   $$
   sum_{(n,c)} = \sum_{h=0}^{H-1} \sum_{w=0}^{W-1} x_{(n,c,h,w)}
@@ -47,14 +47,14 @@
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td><ul><li>表示需要规约的输入特征图，对应公式中的`x`。</li><li>仅沿空间轴规约，N、C轴保留。</li><li>NCHW：shape支持4D。</li><li>NCDHW：shape支持5D。</li><li>ND：shape支持2~8D，其中第2维固定为C轴。</li></ul></td>
+      <td><ul><li>表示需要规约的输入特征图，对应公式中的`x`。</li><li>仅沿空间轴规约，N、C轴保留。</li><li>NCHW、NHWC：shape支持4D。</li><li>NCDHW、NDHWC：shape支持5D。</li><li>ND：shape支持2~8D，其中第2维固定为C轴。</li></ul></td>
       <td>FLOAT32、FLOAT16</td>
-      <td>NCHW/NCDHW/ND</td>
+      <td>NCHW/NHWC/NCDHW/NDHWC/ND</td>
     </tr>
     <tr>
       <td>sum</td>
       <td>输出</td>
-      <td><ul><li>表示对x沿空间轴求和的结果，对应公式中的`sum`。</li><li>数据类型固定为FLOAT32，与输入x的dtype无关。</li><li>shape维度数与输入x一致，N、C与输入x保持一致，空间（规约）轴置1，即 [N, C, 1, 1]（4D）或 [N, C, 1, 1, 1]（5D）。</li></ul></td>
+      <td><ul><li>表示对x沿空间轴求和的结果，对应公式中的`sum`。</li><li>数据类型固定为FLOAT32，与输入x的dtype无关。</li><li>shape维度数与输入x一致，N、C与输入x保持一致，空间（规约）轴置1：NCHW为 [N, C, 1, 1]，NHWC为 [N, 1, 1, C]，NCDHW为 [N, C, 1, 1, 1]，NDHWC为 [N, 1, 1, 1, C]。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>

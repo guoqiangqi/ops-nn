@@ -11,7 +11,9 @@
 
 """INTrainingReduceV2 multi-path golden in the TestSpec format.
 
-The operator keeps N and C and reduces every spatial axis (dimension 2 onward):
+The operator keeps N and C and reduces every spatial axis.  Channel-first
+formats reduce dimension 2 onward; channel-last formats reduce dimensions
+between N and the final C axis:
 
     sum        = sum(x)
     square_sum = sum(x * x)
@@ -60,6 +62,25 @@ def _true_value_input(x):
     return x.to(torch.float64)
 
 
+def _input_format(kwargs, default="ND"):
+    """Return the logical input format carried by TestSpec metadata."""
+    for key in ("input_ori_formats", "input_formats"):
+        formats = kwargs.get(key) or []
+        if formats:
+            value = formats[0]
+            if isinstance(value, (list, tuple)):
+                value = value[0]
+            return str(value).upper()
+    return default
+
+
+def _spatial_dims(x, kwargs, default_format="ND"):
+    fmt = _input_format(kwargs, default_format)
+    if fmt in ("NHWC", "NDHWC"):
+        return tuple(range(1, x.ndim - 1))
+    return tuple(range(2, x.ndim))
+
+
 def _compute(x, **kwargs):
     """Return ``[sum, square_sum]`` as Torch tensors in def.cpp output order.
 
@@ -68,9 +89,8 @@ def _compute(x, **kwargs):
     the instance/in_training family convention and accumulate in FP64.  This
     is an upward true-value choice, not an override that lowers Promote input.
     """
-    del kwargs  # INTrainingReduceV2 has no attributes.
     x_compute = _true_value_input(x)
-    reduce_dims = tuple(range(2, x_compute.ndim))
+    reduce_dims = _spatial_dims(x_compute, kwargs)
 
     if not reduce_dims:
         # A rank-2 ND input has no spatial dimension, so each (N, C) row has R=1.
@@ -131,22 +151,18 @@ class _INTrainingReduceV2Compose:
     """
 
     def __init__(self, **kwargs):
-        del kwargs  # The proto declares no attributes.
+        self.input_format = _input_format(kwargs)
 
     def __call__(self, x, **kwargs):
-        del kwargs
         x_compute = _kernel_compute_input(x)
+        reduce_dims = _spatial_dims(x_compute, kwargs, self.input_format)
 
-        if x_compute.ndim > 2:
-            rows = torch.reshape(x_compute, (*x_compute.shape[:2], -1))
-            # Kernel sum path: ReduceSum over the original x lanes.
-            sum_out = torch.sum(rows, dim=-1, keepdim=True)
-            # Kernel square-sum path: Mul first, then an independent ReduceSum.
-            squared = torch.mul(rows, rows)
-            square_sum_out = torch.sum(squared, dim=-1, keepdim=True)
-            output_shape = (*x_compute.shape[:2], *(1,) * (x_compute.ndim - 2))
-            sum_out = torch.reshape(sum_out, output_shape)
-            square_sum_out = torch.reshape(square_sum_out, output_shape)
+        if reduce_dims:
+            # Kernel sum path: reduce the original x lanes.
+            sum_out = torch.sum(x_compute, dim=reduce_dims, keepdim=True)
+            # Kernel square-sum path: Mul first, then an independent reduction.
+            squared = torch.mul(x_compute, x_compute)
+            square_sum_out = torch.sum(squared, dim=reduce_dims, keepdim=True)
         else:
             sum_out = torch.clone(x_compute)
             square_sum_out = torch.mul(x_compute, x_compute)

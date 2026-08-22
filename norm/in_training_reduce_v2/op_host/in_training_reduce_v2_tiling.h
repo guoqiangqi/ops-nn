@@ -35,6 +35,7 @@ using namespace Ops::NN::Optiling;
 
 namespace optiling {
 static constexpr uint64_t IN_TRAINING_REDUCE_V2_AR_FULL_REDUCE_PRIORITY = 9000;
+static constexpr uint64_t IN_TRAINING_REDUCE_V2_ARA_REDUCE_PRIORITY = 10000;
 
 constexpr uint32_t INPUT_X_INDEX = 0;
 constexpr uint32_t OUTPUT_SUM_INDEX = 0;
@@ -121,6 +122,29 @@ private:
 
     int64_t binaryAddQuotient;
     INTrainingReduceV2ARFullReduceTilingData td_;
+};
+
+class INTrainingReduceV2ARAReduceTiling : public INTrainingReduceV2RegbaseTilingBase {
+public:
+    explicit INTrainingReduceV2ARAReduceTiling(gert::TilingContext* context)
+        : INTrainingReduceV2RegbaseTilingBase(context)
+    {}
+    ~INTrainingReduceV2ARAReduceTiling() override = default;
+
+    void Reset(gert::TilingContext* context) override
+    {
+        INTrainingReduceV2RegbaseTilingBase::Reset(context);
+        blockNum_ = 0;
+    }
+
+protected:
+    bool IsCapable() override;
+    uint64_t GetTilingKey() const override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus PostTiling() override;
+
+private:
+    INTrainingReduceV2ARAReduceTilingData td_;
 };
 
 } // namespace optiling

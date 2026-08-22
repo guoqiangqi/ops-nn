@@ -39,9 +39,9 @@ static ge::graphStatus InferShape4INTrainingReduceV2(gert::InferShapeContext* co
     //   channel-first（NCHW / NCDHW / ND）—— C 在 dim 1；
     //   channel-last （NHWC / NDHWC）      —— C 在最后一维。
     // def.cpp 的 Format 列声明的是 storage format（kernel 吃什么物理排布），
-    // 约束不到 origin format —— 后者是用户网络自带的轴语义，TF 来源的网络天然是
-    // NHWC，GE 会自行插 TransData 把数据转成我们声明的 storage format 再喂 kernel，
-    // 但 InferShape 跑在 TransData 插入之前，看到的仍是原始语义，必须自行分支。
+    // origin format 仍决定用户网络中的轴语义。950 直接支持 channel-first 与
+    // channel-last 两种公开排布；即使图优化阶段改变 storage format，InferShape 仍需
+    // 按 origin format 推导输出逻辑 shape。
     // 与 canndev（op_proto/runtime/in_training_reduce_v2.cc）及同仓 instance_norm
     // （op_host/instance_norm_infershape.cpp）的既定契约保持一致。
     auto x_desc = context->GetInputDesc(0);

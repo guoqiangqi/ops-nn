@@ -15,9 +15,8 @@
  *     - InferShape：输入 x [N,C,H,W] → sum/square_sum shape 均为 [N,C,1,1]
  *                   （N,C 取自 x、空间轴置 1）；5D [N,C,D,H,W] → [N,C,1,1,1]。
  *     - C 轴位置由 origin format 决定：channel-first（NCHW/NCDHW/ND）在 dim 1，
- *       channel-last（NHWC/NDHWC）在最后一维。def.cpp 的 Format 列声明的是
- *       storage format，约束不到 origin format —— 后者由用户网络决定（TF 来源
- *       天然是 NHWC），GE 会插 TransData 转排布，但 InferShape 跑在其之前。
+ *       channel-last（NHWC/NDHWC）在最后一维。950 对两类公开排布均直接支持；
+ *       InferShape 仍按 origin format 判断用户网络中的 C 轴语义。
  *
  *   InferDataType（输出恒 DT_FLOAT）已按交付件划分挪到
  *   op_graph/in_training_reduce_v2_graph_infer.cpp。op_graph UT 模块只链
