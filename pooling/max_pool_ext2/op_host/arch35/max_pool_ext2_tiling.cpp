@@ -13,6 +13,7 @@
  * \brief Tiling implementation for max_pool_ext2 operator
  */
 
+#include <string>
 #include "log/log.h"
 #include "platform/platform_ascendc.h"
 #include "util/math_util.h"
@@ -144,11 +145,12 @@ static ge::graphStatus Tiling4MaxPoolExt2(gert::TilingContext* context)
                 OP_LOGE(opName_, "input shape dim must be 4, got %zu", inputShape.GetDimNum()),
                 return ge::GRAPH_FAILED);
 
-    // 3. 从 origin format 确定 H/W 维度位置
-    auto inputDesc = context->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-    auto originFormat = inputDesc->GetOriginFormat();
-    bool isNHWC = (originFormat == ge::FORMAT_NHWC);
+    // 3. 从 data_format 属性确定 H/W 维度位置
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    auto dataFormat = attrs->GetAttrPointer<char>(EXT2_INDEX_DATA_FORMAT);
+    std::string fmtStr = (dataFormat != nullptr) ? std::string(dataFormat) : "NHWC";
+    bool isNHWC = (fmtStr == "NHWC");
     int64_t hDim = isNHWC ? 1 : 2;
     int64_t wDim = isNHWC ? 2 : 3;
 

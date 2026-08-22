@@ -18,6 +18,7 @@
 #include "log/log.h"
 #include "util/shape_util.h"
 #include <algorithm>
+#include <string>
 
 using namespace ge;
 namespace ops {
@@ -167,20 +168,17 @@ static ge::graphStatus InferShape4MaxPoolExt2(gert::InferShapeContext* context)
                 OP_LOGE(opName_, "input shape dim must be 4, got %zu", inShape->GetDimNum()),
                 return GRAPH_FAILED);
 
-    // 从输入 tensor 的 origin format 确定 h_dim/w_dim
-    auto srcTd = context->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, srcTd);
-    auto inputFormat = srcTd->GetOriginFormat();
-    size_t hDim = inputFormat == FORMAT_NHWC ? 1 : 2;
-    size_t wDim = inputFormat == FORMAT_NHWC ? 2 : 3;
+    // 从 data_format 属性确定 h_dim/w_dim
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    auto dataFormat = attrs->GetAttrPointer<char>(EXT2_INDEX_DATA_FORMAT);
+    std::string fmtStr = (dataFormat != nullptr) ? std::string(dataFormat) : "NHWC";
+    size_t hDim = (fmtStr == "NHWC") ? 1 : 2;
+    size_t wDim = (fmtStr == "NHWC") ? 2 : 3;
 
     // 校验 ksize 属性（ksize 长度==4, ksize[0]==1, ksize[C_dim]==1）
     OP_CHECK_IF(ValidateKsizeAttrs(context, hDim) != ge::GRAPH_SUCCESS,
                 OP_LOGE(opName_, "ValidateKsizeAttrs error"), return GRAPH_FAILED);
-
-    // 从 ATTR 读取 padding（ATTR index 2）
-    auto attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     auto paddingMode = attrs->GetAttrPointer<char>(EXT2_INDEX_PADDING);
     OP_CHECK_NULL_WITH_CONTEXT(context, paddingMode);
     auto it = std::find_if(kFuncMap.begin(), kFuncMap.end(),
