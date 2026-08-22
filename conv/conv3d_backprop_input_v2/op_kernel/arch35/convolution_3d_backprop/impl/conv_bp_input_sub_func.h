@@ -233,6 +233,10 @@ __aicore__ inline void FullLoadBias(Intf* self)
     }
 #endif
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
+    auto biasBtEventId = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_M>());
+    SetFlag<HardEvent::MTE1_M>(biasBtEventId);
+    WaitFlag<HardEvent::MTE1_M>(biasBtEventId);
+    GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_M>(biasBtEventId);
     self->ctx.biasBTBuf_ = useBT;
 }
 
