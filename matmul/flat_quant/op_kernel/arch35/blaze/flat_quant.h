@@ -16,17 +16,15 @@
 #ifndef FLAT_QUANT_H
 #define FLAT_QUANT_H
 
-#include "blaze/gemm/block/block_mmad_flat_quant.h"
-#include "blaze/gemm/block/block_scheduler_flat_quant.h"
-#include "blaze/gemm/kernel/kernel_flat_quant.h"
-#include "blaze/gemm/policy/dispatch_policy.h"
+#include "blaze/attention/block/block_mmad_flat_quant.h"
+#include "blaze/attention/block/block_scheduler_flat_quant.h"
+#include "blaze/attention/kernel/kernel_flat_quant.h"
+#include "blaze/attention/policy/dispatch_policy.h"
 #include "blaze/epilogue/block/block_epilogue_flat_quant.h"
 #include "blaze/epilogue/fusion/default_fusion_op.h"
 #include "tensor_api/tensor.h"
 
 namespace FlatQuantNS {
-using namespace Blaze;
-using namespace Blaze::Gemm;
 
 namespace layout {
 struct RowMajor {};
@@ -50,15 +48,17 @@ __aicore__ inline void FlatQuantBlazeKernel(GM_ADDR aGM, GM_ADDR p1GM, GM_ADDR p
     using CMatmulType = AscendC::MatmulType<AscendC::TPosition::VECIN, CubeFormat::ND, OutType>;
     using BiasMatmulType = AscendC::MatmulType<AscendC::TPosition::GM, CubeFormat::ND, BiasType>;
 
-    using DispatchPolicy = MatmulFlatQuant;
-    using BlockMmad = Block::BlockMmad<DispatchPolicy, AMatmulType, LayoutA, BMatmulType, LayoutB, CMatmulType, LayoutC,
-                                       BiasMatmulType, LayoutC>;
-    using BlockScheduler = Block::BlockSchedulerFlatQuant<AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>>;
-    using BlockEpilogue = Block::BlockEpilogueFlatQuant<AType, OutType, BiasType>;
-    using FusionOp = Epilogue::Fusion::DefaultFusion<OutType, AType>;
+    using BlockScheduler = Blaze::Attention::Block::BlockSchedulerFlatQuant<
+        AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>>;
+    using DispatchPolicy = Blaze::Attention::MatmulFlatQuant<Blaze::Attention::KernelFlatQuant>;
+    using BlockMmad = Blaze::Attention::Block::BlockMmad<DispatchPolicy, AMatmulType, LayoutA, BMatmulType, LayoutB,
+                                                         CMatmulType, LayoutC, BiasMatmulType, LayoutC>;
+    using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueFlatQuant<AType, OutType, BiasType>;
+    using FusionOp = Blaze::Epilogue::Fusion::DefaultFusion<OutType, AType>;
 
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
-    using MatmulKernel = Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+    using MatmulKernel = Blaze::Attention::Kernel::AttentionUniversal<ProblemShape, BlockMmad, BlockEpilogue,
+                                                                      BlockScheduler>;
     using Params = typename MatmulKernel::Params;
 
     typename BlockScheduler::Params schParams;
