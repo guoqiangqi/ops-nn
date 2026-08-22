@@ -68,19 +68,9 @@
   y = cast\_float32(x1 @ x2 + bias)
   $$
 
-  aclnnFusedMatmulV2传入非默认alpha或beta，且fusedOpType为"add"时：
-
-  $$
-  y = alpha * (x1 @ x2) + beta * x3
-  $$
-
-  该场景不支持bias，算子内部使用"scale_add"融合模式完成计算。
-
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用第一段接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用对应的第二段接口执行计算。
-
-> **说明：** aclnnFusedMatmulGetWorkspaceSize和aclnnFusedMatmul接口正在逐步废弃，推荐使用aclnnFusedMatmulV2GetWorkspaceSize和aclnnFusedMatmulV2接口，或使用fused_matmul Torch接口。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用aclnnFusedMatmulGetWorkspaceSize接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用aclnnFusedMatmul接口执行计算。
 
 ```cpp
 aclnnStatus aclnnFusedMatmulGetWorkspaceSize(
@@ -103,32 +93,7 @@ aclnnStatus aclnnFusedMatmul(
   aclrtStream      stream)
 ```
 
-```cpp
-aclnnStatus aclnnFusedMatmulV2GetWorkspaceSize(
-  const aclTensor *x1,
-  const aclTensor *x2,
-  const aclTensor *bias,
-  const aclTensor *x3,
-  const aclScalar *alphaOptional,
-  const aclScalar *betaOptional,
-  const char      *fusedOpType,
-  int8_t           cubeMathType,
-  const aclTensor *y,
-  uint64_t        *workspaceSize,
-  aclOpExecutor   **executor)
-```
-
-```cpp
-aclnnStatus aclnnFusedMatmulV2(
-  void            *workspace,
-  uint64_t         workspaceSize,
-  aclOpExecutor   *executor,
-  aclrtStream      stream)
-```
-
 ## aclnnFusedMatmulGetWorkspaceSize
-
-> **说明：** 该接口正在逐步废弃，推荐使用aclnnFusedMatmulV2GetWorkspaceSize。
 
 - **参数说明：**
   <table style="undefined;table-layout: fixed; width: 1550px"><colgroup>
@@ -194,6 +159,32 @@ aclnnStatus aclnnFusedMatmulV2(
         <td>√</td>
       </tr>
       <tr>
+        <td>fusedOpType</td>
+        <td>输入</td>
+        <td>表示指定Matmul算子支持的融合模式，对应公式中的OP。</td>
+        <td><li>融合模式取值必须是""（表示不做融合）、"16cast32"、"add"、"mul"、"gelu_erf"、"gelu_tanh"、"relu"中的一种。</li></td>
+        <td>STRING</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
+        <td>cubeMathType</td>
+        <td>输入</td>
+        <td>用于指定Cube单元的计算逻辑。</td>
+        <td>如果输入的数据类型存在互推导关系，该参数默认对互推导后的数据类型进行处理。支持的枚举值如下：<ul>
+          <li>0：KEEP_DTYPE，保持输入的数据类型进行计算。</li>
+          <li>1：ALLOW_FP32_DOWN_PRECISION，支持将输入数据降精度计算。</li>
+          <li>2：USE_FP16，支持将输入降精度至FLOAT16计算。</li>
+          <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。</li>
+          <li>4：USE_FP32_ADD，支持使用高精度方式进行计算。</li></ul>
+        </td>
+        <td>INT8</td>
+        <td>-</td>
+        <td>-</td>
+        <td>-</td>
+      </tr>
+      <tr>
         <td>y</td>
         <td>输出</td>
         <td>表示计算的输出矩阵，对应公式中的y。</td>
@@ -202,33 +193,6 @@ aclnnStatus aclnnFusedMatmulV2(
         <td>ND</td>
         <td>2-6（fusedOpType为""、"relu"时）；2-3（fusedOpType为"add"、"mul"时）；2（其他取值）</td>
         <td>√</td>
-      </tr>
-    <tr>
-      <td>cubeMathType</td>
-      <td>输入</td>
-      <td>用于指定Cube单元的计算逻辑。</td>
-      <td>如果输入的数据类型存在互推导关系，该参数默认对互推导后的数据类型进行处理。支持的枚举值如下：<ul>
-        <li>0：KEEP_DTYPE，保持输入的数据类型进行计算。</li>
-        <li>1：ALLOW_FP32_DOWN_PRECISION，支持将输入数据降精度计算。</li>
-        <li>2：USE_FP16，支持将输入降精度至FLOAT16计算。</li>
-        <li>3：USE_HF32，支持将输入降精度至数据类型HFLOAT32计算。</li>
-        <li>4：USE_FP32_ADD，支持使用高精度方式进行计算。</li></ul>
-      </td>
-      <td>INT8</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
-      <tr>
-        <td>fusedOpType</td>
-        <td>输入</td>
-        <td>表示指定Matmul算子支持的融合模式，对应公式中的OP。</td>
-        <td><li>融合模式取值必须是""（表示不做融合）、"16cast32"、"add"、"mul"、"gelu_erf"、"gelu_tanh"、"relu"中的一种。</li>
-        <li>"scale_add"是算子内部使用的融合模式，不支持用户直接传入。当aclnnFusedMatmulV2GetWorkspaceSize传入"add"，且alpha或beta不为1时，算子内部会使用"scale_add"，因此运行日志中可能出现该取值。</li></td>
-        <td>STRING</td>
-        <td>-</td>
-        <td>-</td>
-        <td>-</td>
       </tr>
       <tr>
         <td>workspaceSize</td>
@@ -313,13 +277,11 @@ aclnnStatus aclnnFusedMatmulV2(
         <td>x1和x2无法做数据类型推导。</td>
       </tr>
       <tr>
-        <td>当传入的fusedOpType属于""、"add"、"mul"、"relu"中的一种,且输入的数据类型为float32时, cubeMathType只支持3。</td>
+        <td>当传入的fusedOpType属于""、"add"、"mul"、"relu"中的一种，且输入的数据类型为FLOAT32时，cubeMathType只支持3。</td>
       </tr>
   </tbody></table>
 
 ## aclnnFusedMatmul
-
-> **说明：** 该接口正在逐步废弃，推荐使用aclnnFusedMatmulV2。
 
 - **参数说明：**
   <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
@@ -360,71 +322,6 @@ aclnnStatus aclnnFusedMatmulV2(
 
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
-## aclnnFusedMatmulV2GetWorkspaceSize
-
-- **参数说明：**
-
-  x1、x2、bias、x3、fusedOpType、cubeMathType、y、workspaceSize和executor的参数说明与aclnnFusedMatmulGetWorkspaceSize一致。新增参数说明如下：
-
-  <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
-    <col style="width: 180px">
-    <col style="width: 130px">
-    <col style="width: 270px">
-    <col style="width: 450px">
-    </colgroup>
-    <thead>
-      <tr>
-        <th>参数名</th>
-        <th>输入/输出</th>
-        <th>描述</th>
-        <th>使用说明</th>
-      </tr>
-    </thead>
-    <tbody>
-      <tr>
-        <td>alphaOptional</td>
-        <td>输入</td>
-        <td>可选缩放系数，用于缩放矩阵乘结果。</td>
-        <td><ul>
-          <li>传入空指针时取值为1.0。</li>
-          <li>支持FLOAT16、BFLOAT16、FLOAT32。</li>
-        </ul></td>
-      </tr>
-      <tr>
-        <td>betaOptional</td>
-        <td>输入</td>
-        <td>可选缩放系数，用于缩放x3。</td>
-        <td><ul>
-          <li>传入空指针时取值为1.0。</li>
-          <li>支持FLOAT16、BFLOAT16、FLOAT32。</li>
-        </ul></td>
-      </tr>
-    </tbody>
-  </table>
-
-  当alphaOptional或betaOptional不为1时，还需要满足以下条件：
-
-  - fusedOpType必须为"add"；
-  - 仅支持Ascend 950PR/Ascend 950DT；
-  - bias必须为空指针，x3必须为有效Tensor；
-  - x1、x2、x3和y的数据类型必须相同，且为FLOAT16或BFLOAT16；
-  - x1、x2、x3和y必须为三维ND格式，shape严格满足`x1[B,M,K] * x2[B,K,N] + x3[B,M,N] -> y[B,M,N]`，不支持batch轴广播；
-  - 不支持x1或x2的最后两维转置。
-
-- **返回值：**
-
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。除aclnnFusedMatmulGetWorkspaceSize列出的场景外，缩放系数的数据类型或上述非默认缩放约束不满足时，返回ACLNN_ERR_PARAM_INVALID。
-
-## aclnnFusedMatmulV2
-
-- **参数说明：**
-
-  workspace、workspaceSize、executor和stream的参数说明与aclnnFusedMatmul一致，其中workspaceSize和executor由aclnnFusedMatmulV2GetWorkspaceSize获取。
-
-- **返回值：**
-
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
-
 ## 约束说明
 
 - 确定性说明：
@@ -434,11 +331,10 @@ aclnnStatus aclnnFusedMatmulV2(
 
   <!-- end id8 -->
 
-- 当fusedOpType取值为"gelu_erf"、"gelu_tanh"时，x1、x2的数据类型必须为BFLOAT16、FLOAT16;当fusedOpType为""、"relu"时, x1、x2的数据类型必须为FLOAT32（cubeMathType只支持3）、BFLOAT16、FLOAT16；当fusedOpType取值为"16cast32"时，x1、x2的数据类型必须为BFLOAT16、FLOAT16；当fusedOpType为"add"、"mul"时, x1、x2、x3的数据类型必须为FLOAT32（cubeMathType只支持3）、BFLOAT16、FLOAT16。
+- 当fusedOpType取值为"gelu_erf"、"gelu_tanh"时，x1、x2的数据类型必须为BFLOAT16、FLOAT16；当fusedOpType为""、"relu"时，x1、x2的数据类型必须为FLOAT32（cubeMathType只支持3）、BFLOAT16、FLOAT16；当fusedOpType取值为"16cast32"时，x1、x2的数据类型必须为BFLOAT16、FLOAT16；当fusedOpType为"add"、"mul"时，x1、x2、x3的数据类型必须为FLOAT32（cubeMathType只支持3）、BFLOAT16、FLOAT16。
 - 当fusedOpType取值为""、"relu"、"add"、"mul"、"gelu_tanh"、"gelu_erf"、"16cast32"时，在多维场景下，不满足broadcast场景，batch维度需要一致。
 - 当fusedOpType取值为"add"、"mul"时，在BMM（三维）场景下，x1、x2和y支持三维；x3支持2-3维，二维x3可按矩阵广播用于三维输出，三维x3的batch轴需要与y一致或为1。
 - 当fusedOpType取值为"16cast32"时，输出y的数据类型必须为FLOAT32。
-- aclnnFusedMatmulV2传入非默认alpha或beta时，仅支持fusedOpType为"add"的三维非转置场景，不支持bias和batch轴广播，x1、x2、x3和y必须为相同的FLOAT16或BFLOAT16数据类型。
 
 ## 调用示例
 
@@ -548,20 +444,19 @@ int main() {
   const char* fusedOpType = "add";
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor = nullptr;
-  // 调用aclnnFusedMatmulV2第一段接口。alpha和beta传入空指针时取值为1.0
-  ret = aclnnFusedMatmulV2GetWorkspaceSize(x, x2, nullptr, x3, nullptr, nullptr, fusedOpType, cubeMathType, y,
-                                            &workspaceSize, &executor);
+  // 调用aclnnFusedMatmul第一段接口
+  ret = aclnnFusedMatmulGetWorkspaceSize(x, x2, nullptr, x3, fusedOpType, cubeMathType, y, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS,
-            LOG_PRINT("aclnnFusedMatmulV2GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+            LOG_PRINT("aclnnFusedMatmulGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
   }
-  // 调用aclnnFusedMatmulV2第二段接口
-  ret = aclnnFusedMatmulV2(workspaceAddr, workspaceSize, executor, stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFusedMatmulV2 failed. ERROR: %d\n", ret); return ret);
+  // 调用aclnnFusedMatmul第二段接口
+  ret = aclnnFusedMatmul(workspaceAddr, workspaceSize, executor, stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFusedMatmul failed. ERROR: %d\n", ret); return ret);
 
   // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);

@@ -10,3 +10,4 @@
 - [flat_quant](../../quant/flat_quant/docs/torchapi_flat_quant.md)
 - [matmul_emu_split_weight](../../matmul/matmul_emu_split_weight/docs/torchapi_matmul_emu_split_weight.md)
 - [mx_to_block_mx_quant](../../quant/mx_to_block_mx_quant/docs/torchapi_mx_to_block_mx_quant.md)
+- [fused_matmul](../../matmul/fused_mat_mul/docs/torchapi_fused_matmul.md)
