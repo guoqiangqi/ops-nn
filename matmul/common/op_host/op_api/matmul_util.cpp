@@ -399,7 +399,9 @@ static bool CheckAscendCScenario(const aclTensor* x1, const aclTensor* x2, const
         OP_LOGI("Not mat_mul_v3 case for unsupported npu arch or unsupported Format.");
         return false;
     }
-    bool alwaysUseV3 = IsNpuArch3510Series();
+    // Ascend910_93(A3) 与 3510 一样，ND 场景全部走 MatMulV3；910B 仍按 shape 白名单
+    bool alwaysUseV3 = IsNpuArch3510Series() ||
+                       (op::GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93);
     return (alwaysUseV3 || Ops::NN::MmCheckHitV3Shape(x1, x2, bias, transposeX1, transposeX2,
                                                       mmOpInfo.support_info.mat2_format, mmOpInfo.supporSplitK));
 }

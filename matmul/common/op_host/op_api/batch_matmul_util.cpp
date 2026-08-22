@@ -221,7 +221,7 @@ static bool CheckAscendCScenario(const aclTensor* x1, const aclTensor* x2, const
         return true;
     }
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    if (IsNpuArch3510Series()) {
+    if (IsNpuArch3510Series() || (op::GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93)) {
         return true;
     }
     if ((npuArch != NpuArch::DAV_2201) || mmOpInfo.support_info.self_format != ge::FORMAT_ND ||

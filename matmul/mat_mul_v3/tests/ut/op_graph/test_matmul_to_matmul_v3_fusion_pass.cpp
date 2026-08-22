@@ -46,6 +46,19 @@ void SetPlatformInfo910B1()
     PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
 }
 
+void SetPlatformInfo910_93()
+{
+    PlatformInfo platformInfo;
+    OptionalInfo optionalInfo;
+    platformInfo.soc_info.ai_core_cnt = 24;
+    optionalInfo.soc_version = "Ascend910_93";
+    platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_fix_pipe_l0c2out"] = {"float16"};
+    platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_data_move_out2l1_nd2nz"] = {"float16"};
+    platformInfo.str_info.short_soc_version = "Ascend910_93";
+    PlatformInfoManager::Instance().platform_info_map_["Ascend910_93"] = platformInfo;
+    PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
+}
+
 void SetPlatformInfo950()
 {
     PlatformInfo platformInfo;
@@ -296,6 +309,22 @@ TEST_F(MatMulToMatmulV3FusionPassTest, unsupportedPlatform910B1Fp16Fail)
     MatMulToMatmulV3FusionPass pass;
     Status status = pass.Run(graph, passContext);
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+}
+
+TEST_F(MatMulToMatmulV3FusionPassTest, ascend910_93Fp16FusionSuccess)
+{
+    SetPlatformInfo910_93();
+
+    auto graph = BuildMatMulLikeGraph("ascend910_93Fp16FusionSuccess", "MatMul", {10832, 4224}, {4224, 1408},
+                                      {10832, 1408}, DT_FLOAT16, false, false);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "MatMul"), 0);
+    EXPECT_EQ(CountNodes(graph, "MatMulV3"), 1);
 }
 
 TEST_F(MatMulToMatmulV3FusionPassTest, matMulFp16FusionSuccess)
