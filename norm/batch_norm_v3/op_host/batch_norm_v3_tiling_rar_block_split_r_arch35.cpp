@@ -40,7 +40,6 @@ constexpr int64_t BINARY_ADD_COEF = 2;
 constexpr int64_t BINARY_ADD_COEF_FOUR = 4;
 constexpr int64_t WSP_RESERVED_SIZE = 16L * 1024L * 1024L;
 constexpr int64_t MEAN_AND_VAR_NODE_NUM = 2;
-constexpr int64_t FIRST_VCADD_RESULT_MAX_NUM = 128;
 } // namespace
 
 static int64_t FindBinaryQuotient(int64_t len)
@@ -238,7 +237,7 @@ ge::graphStatus BatchNormV3RARBlockSplitRTiling::DoOpTiling()
                                 FP32_BYTE;
     int64_t tmpbuffer3AlignSize = std::max(static_cast<int64_t>(aicoreParams_.numBlocks) * patternAAlign,
                                            static_cast<int64_t>(
-                                               Ops::Base::CeilAlign(FIRST_VCADD_RESULT_MAX_NUM, fp32EleNumPerBlock))) *
+                                               Ops::Base::CeilAlign(2 * vl, fp32EleNumPerBlock))) *
                                   FP32_BYTE;
 
     OP_LOGD(context_->GetNodeName(),
