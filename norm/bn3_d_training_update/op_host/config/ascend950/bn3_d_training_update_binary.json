@@ -95,7 +95,7 @@
           "format_match_mode": "FormatFixed"
         },
         {
-          "name": "mean_out",
+          "name": "mean",
           "index": 1,
           "dtype": "float32",
           "format": "ND",
@@ -106,7 +106,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "variance_out",
+          "name": "variance",
           "index": 2,
           "dtype": "float32",
           "format": "ND",
@@ -246,7 +246,7 @@
           "format_match_mode": "FormatFixed"
         },
         {
-          "name": "mean_out",
+          "name": "mean",
           "index": 1,
           "dtype": "float32",
           "format": "ND",
@@ -257,7 +257,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "variance_out",
+          "name": "variance",
           "index": 2,
           "dtype": "float32",
           "format": "ND",
@@ -397,7 +397,7 @@
           "format_match_mode": "FormatFixed"
         },
         {
-          "name": "mean_out",
+          "name": "mean",
           "index": 1,
           "dtype": "float32",
           "format": "ND",
@@ -408,7 +408,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "variance_out",
+          "name": "variance",
           "index": 2,
           "dtype": "float32",
           "format": "ND",
@@ -548,7 +548,7 @@
           "format_match_mode": "FormatFixed"
         },
         {
-          "name": "mean_out",
+          "name": "mean",
           "index": 1,
           "dtype": "float32",
           "format": "ND",
@@ -559,7 +559,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "variance_out",
+          "name": "variance",
           "index": 2,
           "dtype": "float32",
           "format": "ND",
@@ -699,7 +699,7 @@
           "format_match_mode": "FormatFixed"
         },
         {
-          "name": "mean_out",
+          "name": "mean",
           "index": 1,
           "dtype": "float32",
           "format": "ND",
@@ -710,7 +710,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "variance_out",
+          "name": "variance",
           "index": 2,
           "dtype": "float32",
           "format": "ND",
@@ -850,7 +850,7 @@
           "format_match_mode": "FormatFixed"
         },
         {
-          "name": "mean_out",
+          "name": "mean",
           "index": 1,
           "dtype": "float32",
           "format": "ND",
@@ -861,7 +861,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "variance_out",
+          "name": "variance",
           "index": 2,
           "dtype": "float32",
           "format": "ND",
@@ -1001,7 +1001,7 @@
           "format_match_mode": "FormatFixed"
         },
         {
-          "name": "mean_out",
+          "name": "mean",
           "index": 1,
           "dtype": "float32",
           "format": "ND",
@@ -1012,7 +1012,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "variance_out",
+          "name": "variance",
           "index": 2,
           "dtype": "float32",
           "format": "ND",
@@ -1152,7 +1152,7 @@
           "format_match_mode": "FormatFixed"
         },
         {
-          "name": "mean_out",
+          "name": "mean",
           "index": 1,
           "dtype": "float32",
           "format": "ND",
@@ -1163,7 +1163,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "variance_out",
+          "name": "variance",
           "index": 2,
           "dtype": "float32",
           "format": "ND",
@@ -1303,7 +1303,7 @@
           "format_match_mode": "FormatFixed"
         },
         {
-          "name": "mean_out",
+          "name": "mean",
           "index": 1,
           "dtype": "float32",
           "format": "ND",
@@ -1314,7 +1314,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "variance_out",
+          "name": "variance",
           "index": 2,
           "dtype": "float32",
           "format": "ND",
@@ -1454,7 +1454,7 @@
           "format_match_mode": "FormatFixed"
         },
         {
-          "name": "mean_out",
+          "name": "mean",
           "index": 1,
           "dtype": "float32",
           "format": "ND",
@@ -1465,7 +1465,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "variance_out",
+          "name": "variance",
           "index": 2,
           "dtype": "float32",
           "format": "ND",
@@ -1605,7 +1605,7 @@
           "format_match_mode": "FormatFixed"
         },
         {
-          "name": "mean_out",
+          "name": "mean",
           "index": 1,
           "dtype": "float32",
           "format": "ND",
@@ -1616,7 +1616,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "variance_out",
+          "name": "variance",
           "index": 2,
           "dtype": "float32",
           "format": "ND",
@@ -1756,7 +1756,7 @@
           "format_match_mode": "FormatFixed"
         },
         {
-          "name": "mean_out",
+          "name": "mean",
           "index": 1,
           "dtype": "float32",
           "format": "ND",
@@ -1767,7 +1767,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "variance_out",
+          "name": "variance",
           "index": 2,
           "dtype": "float32",
           "format": "ND",

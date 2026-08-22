@@ -20,7 +20,6 @@
 namespace ge {
 
 REG_OP(BN3DTrainingUpdate)
-    // Inputs (7): x, sum, square_sum, scale, offset, mean, variance.
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .INPUT(sum, TensorType({DT_FLOAT}))
     .INPUT(square_sum, TensorType({DT_FLOAT}))
@@ -28,14 +27,13 @@ REG_OP(BN3DTrainingUpdate)
     .INPUT(offset, TensorType({DT_FLOAT}))
     .INPUT(mean, TensorType({DT_FLOAT}))
     .INPUT(variance, TensorType({DT_FLOAT}))
-    // Outputs (5): y, mean_out, variance_out, batch_mean, batch_variance.
+    .REQUIRED_ATTR(factor, Float)
+    .REQUIRED_ATTR(epsilon, Float)
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OUTPUT(mean_out, TensorType({DT_FLOAT}))
-    .OUTPUT(variance_out, TensorType({DT_FLOAT}))
+    .OUTPUT(mean, TensorType({DT_FLOAT}))
+    .OUTPUT(variance, TensorType({DT_FLOAT}))
     .OUTPUT(batch_mean, TensorType({DT_FLOAT}))
     .OUTPUT(batch_variance, TensorType({DT_FLOAT}))
-    .ATTR(factor, Float, 0.1)
-    .ATTR(epsilon, Float, 1.0e-5)
     .OP_END_FACTORY_REG(BN3DTrainingUpdate)
 }
 
