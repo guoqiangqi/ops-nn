@@ -1243,14 +1243,19 @@ struct End {
         CrossCoreWaitTailForMix<Intf>(self);
         if ASCEND_IS_AIC_SCALAR {
             if (unlikely(self->ctx.hasBias_ && self->ctx.tiling_->isBiasFullLoad)) {
+                SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
                 WaitFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
             }
             if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
                 self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+                SetFlag<HardEvent::FIX_MTE2>(EVENT_ID_SCALE_L1);
                 WaitFlag<HardEvent::FIX_MTE2>(EVENT_ID_SCALE_L1);
             }
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PING);
             WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PING);
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PING);
             WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PING);
+            SetFlag<HardEvent::FIX_M>(EVENT_ID_L0C_PING);
             WaitFlag<HardEvent::FIX_M>(EVENT_ID_L0C_PING);
         }
 
