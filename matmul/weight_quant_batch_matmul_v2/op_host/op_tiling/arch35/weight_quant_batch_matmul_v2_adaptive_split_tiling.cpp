@@ -82,8 +82,8 @@ bool WeightQuantBatchMatmulV2TilingAS::IsCapable()
                         "The dtype of antiQuantScaleDtype can not be UINT64 on DAV3510"),
                     return false);
     OP_TILING_CHECK(
-        ((matmulInfoPtr_->bDtype == ge::DT_INT4 && matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ) &&
-         (matmulInfoPtr_->transA || matmulInfoPtr_->transB)),
+        (matmulInfoPtr_->bDtype == ge::DT_INT4 && matmulInfoPtr_->bFormat == ge::FORMAT_FRACTAL_NZ) &&
+            (matmulInfoPtr_->transA || matmulInfoPtr_->transB),
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(opName_, "transA, transB",
                                                (std::string(matmulInfoPtr_->transA ? "true" : "false") + ", " +
                                                 std::string(matmulInfoPtr_->transB ? "true" : "false"))
