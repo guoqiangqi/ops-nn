@@ -82,7 +82,7 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::Init(GM_ADDR x
     blockIdx_ = GetBlockIdx();
     argmaxPlaneSize_ = tilingData_.hArgmax * tilingData_.wArgmax;
     curCoreProcessNum_ = (blockIdx_ + 1 == tilingData_.usedCoreNum) ? tilingData_.tailCoreProcessNum :
-                                                                       tilingData_.normalCoreProcessNum;
+                                                                      tilingData_.normalCoreProcessNum;
     gradGm_.SetGlobalBuffer((__gm__ T1*)grad);
     argmaxGm_.SetGlobalBuffer((__gm__ T2*)argmax);
     yGm_.SetGlobalBuffer((__gm__ T1*)y);
@@ -159,8 +159,7 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::ComputeActualO
                                                                           tilingData_.argmaxWInnerTail);
     const int64_t hWindowRows = tilingData_.hArgmax - hAxisArgmaxOffset_ / tilingData_.wArgmax -
                                 argmaxHIndex * tilingData_.argmaxHInnerTail;
-    const int64_t wWindowCols = tilingData_.wArgmax - wAxisArgmaxOffset_ -
-                                argmaxWIndex * tilingData_.argmaxWInnerTail;
+    const int64_t wWindowCols = tilingData_.wArgmax - wAxisArgmaxOffset_ - argmaxWIndex * tilingData_.argmaxWInnerTail;
     if (argmaxHActual > hWindowRows) {
         argmaxHActual = hWindowRows;
     }
@@ -190,8 +189,7 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::ComputeActualO
                                                                       tilingData_.argmaxWInner);
     const int64_t hWindowRows = tilingData_.hArgmax - hAxisArgmaxOffset_ / tilingData_.wArgmax -
                                 argmaxHIndex * tilingData_.argmaxHInner;
-    const int64_t wWindowCols = tilingData_.wArgmax - wAxisArgmaxOffset_ -
-                                argmaxWIndex * tilingData_.argmaxWInner;
+    const int64_t wWindowCols = tilingData_.wArgmax - wAxisArgmaxOffset_ - argmaxWIndex * tilingData_.argmaxWInner;
     if (argmaxHActual > hWindowRows) {
         argmaxHActual = hWindowRows;
     }
@@ -342,8 +340,8 @@ __aicore__ inline void MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::Compute(LocalT
 }
 template <typename T1, typename T2>
 __aicore__ inline int32_t MaxPoolGradWithArgmaxV3NCHWScalar<T1, T2>::ConvertIndexToUBIndex(int64_t indexValue,
-                                                                                            int64_t innerNcIndex,
-                                                                                            int64_t argmaxLoopIndex)
+                                                                                           int64_t innerNcIndex,
+                                                                                           int64_t argmaxLoopIndex)
 {
     int64_t curHStartIndex = hAxisIndex_ * tilingData_.hOutputInner;
     int64_t curWStartIndex = wAxisIndex_ * tilingData_.wOutputInner;
