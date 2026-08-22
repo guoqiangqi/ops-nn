@@ -1044,7 +1044,8 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
 
         // Phase 1: collect scale1 maxima compactly while preserving perf/all's
         // two independent 32-row scale2 slots.
-        for (uint16_t i = 0; i < BLOCK_SIZE; i++) {
+        uint16_t slot0Rows = blockCount < BLOCK_SIZE ? blockCount : BLOCK_SIZE;
+        for (uint16_t i = 0; i < slot0Rows; i++) {
             MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_DINTLV_B16>(
                 x0, x1, xAddr, dataLen);
             MicroAPI::And(x0Abs, (MicroAPI::RegTensor<uint16_t>&)x0, absMask, maskAll);
@@ -1056,7 +1057,7 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
             MicroAPI::Max(scale2Slot0Part0, scale2Slot0Part0, x0Abs, maskAll);
             MicroAPI::Max(scale2Slot0Part1, scale2Slot0Part1, x1Abs, maskAll);
         }
-        for (uint16_t i = BLOCK_SIZE; i < blockCount; i++) {
+        for (uint16_t i = slot0Rows; i < blockCount; i++) {
             MicroAPI::DataCopy<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_DINTLV_B16>(
                 x0, x1, xAddr, dataLen);
             MicroAPI::And(x0Abs, (MicroAPI::RegTensor<uint16_t>&)x0, absMask, maskAll);
