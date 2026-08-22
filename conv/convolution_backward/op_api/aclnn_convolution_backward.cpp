@@ -17,6 +17,7 @@
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
+#include "aclnn_kernels/slice.h"
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/transdata.h"
 #include "op_api/op_api_def_nn.h"
@@ -1556,6 +1557,22 @@ static aclnnStatus CalcConv2DBackTransposeInputGrad(ConvolutionBackwardInputTens
              OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The calculation with empty tensor failed, Conv2d5Hd return nullptr."),
              return ACLNN_ERR_INNER_NULLPTR);
 
+    if (params.transposed && params.outputPadding != nullptr) {
+        auto tmpShape = gradInputTmp->GetViewShape();
+        auto outputShape = outputTensor.gradInput->GetViewShape();
+        FVector<int64_t> offsets(tmpShape.GetDimNum(), 0);
+        FVector<int64_t> sizes(tmpShape.GetDimNum(), 0);
+        for (size_t i = 0; i < tmpShape.GetDimNum(); i++) {
+            sizes[i] = outputShape.GetDim(i);
+        }
+        auto offsetsArr = executor->AllocIntArray(offsets.data(), offsets.size());
+        auto sizesArr = executor->AllocIntArray(sizes.data(), sizes.size());
+        gradInputTmp = l0op::Slice(gradInputTmp, offsetsArr, sizesArr, executor);
+        OP_CHECK(gradInputTmp != nullptr,
+                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Slice gradInputTmp for output_padding failed, return nullptr."),
+                 return ACLNN_ERR_INNER_NULLPTR);
+    }
+
     outputPostProcessRet = OutputPostProcess(outputTensor.gradInput, gradInputTmp, "gradInput", params.groups,
                                              executor);
     CHECK_RET(outputPostProcessRet == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
@@ -2859,6 +2876,21 @@ static aclnnStatus CalcConv3DBackTransposeInputGrad(ConvolutionBackwardInputTens
         OP_CHECK(gradInputTmp != nullptr,
                  OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "l0function result of Conv3dv2NCDHW return nullptr."),
                  return ACLNN_ERR_INNER_NULLPTR);
+        if (params.transposed && params.outputPadding != nullptr) {
+            auto tmpShape = gradInputTmp->GetViewShape();
+            auto outputShape = outputTensor.gradInput->GetViewShape();
+            FVector<int64_t> offsets(tmpShape.GetDimNum(), 0);
+            FVector<int64_t> sizes(tmpShape.GetDimNum(), 0);
+            for (size_t i = 0; i < tmpShape.GetDimNum(); i++) {
+                sizes[i] = outputShape.GetDim(i);
+            }
+            auto offsetsArr = executor->AllocIntArray(offsets.data(), offsets.size());
+            auto sizesArr = executor->AllocIntArray(sizes.data(), sizes.size());
+            gradInputTmp = l0op::Slice(gradInputTmp, offsetsArr, sizesArr, executor);
+            OP_CHECK(gradInputTmp != nullptr,
+                     OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Slice gradInputTmp for output_padding failed, return nullptr."),
+                     return ACLNN_ERR_INNER_NULLPTR);
+        }
         outputPostProcessRet = OutputPostProcessTransposed(outputTensor.gradInput, gradInputTmp, "gradInput", executor);
     } else {
         if (useHf32) {
@@ -2877,6 +2909,21 @@ static aclnnStatus CalcConv3DBackTransposeInputGrad(ConvolutionBackwardInputTens
         OP_CHECK(gradInputTmp != nullptr,
                  OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "l0function result of Conv3d6Hd return nullptr."),
                  return ACLNN_ERR_INNER_NULLPTR);
+        if (params.transposed && params.outputPadding != nullptr) {
+            auto tmpShape = gradInputTmp->GetViewShape();
+            auto outputShape = outputTensor.gradInput->GetViewShape();
+            FVector<int64_t> offsets(tmpShape.GetDimNum(), 0);
+            FVector<int64_t> sizes(tmpShape.GetDimNum(), 0);
+            for (size_t i = 0; i < tmpShape.GetDimNum(); i++) {
+                sizes[i] = outputShape.GetDim(i);
+            }
+            auto offsetsArr = executor->AllocIntArray(offsets.data(), offsets.size());
+            auto sizesArr = executor->AllocIntArray(sizes.data(), sizes.size());
+            gradInputTmp = l0op::Slice(gradInputTmp, offsetsArr, sizesArr, executor);
+            OP_CHECK(gradInputTmp != nullptr,
+                     OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Slice gradInputTmp for output_padding failed, return nullptr."),
+                     return ACLNN_ERR_INNER_NULLPTR);
+        }
         outputPostProcessRet = OutputPostProcess(outputTensor.gradInput, gradInputTmp, "gradInput", params.groups,
                                                  executor);
     }
