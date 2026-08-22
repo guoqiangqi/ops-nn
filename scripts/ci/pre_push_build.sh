@@ -198,6 +198,61 @@ identify_changes() {
 }
 
 # ---------------------------------------------------------------------------
+# 3a. pre-commit 格式检查 (clang-format / codespell / OAT 等)
+#     对齐远端 Pre_Commit 门禁, 在编译前先跑格式检查, 避免格式问题推送后才暴露
+# ---------------------------------------------------------------------------
+run_precommit_check() {
+    log_echo "[pre-push] >>> pre-commit check (clang-format / codespell / OAT)"
+
+    # 仅检查 PR 变更中的 C/C++/Python/YAML/JSON 等可格式化文件
+    local fmt_files=""
+    while IFS= read -r f; do
+        [[ -z "$f" ]] && continue
+        case "$f" in
+            *.c|*.h|*.cpp|*.hpp|*.cc|*.hh|*.cxx|*.hxx|*.asc|*.py|*.yaml|*.yml|*.json) fmt_files="$fmt_files $f" ;;
+        esac
+    done < "$PR_FILELIST"
+
+    if [[ -z "$fmt_files" ]]; then
+        log_echo "[pre-push][SKIP] pre-commit: no formattable files in PR"
+        return 0
+    fi
+
+    # 优先使用 pre-commit (与远端一致), 降级到 clang-format
+    if command -v pre-commit >/dev/null 2>&1; then
+        log_echo "[pre-push]   using pre-commit"
+        run_cmd_silent "pre-commit" precommit.log "" \
+            bash -c "cat $PR_FILELIST | awk '\$0 != \".pre-commit-config.yaml\"' | xargs pre-commit run --show-diff-on-failure --files"
+    elif command -v clang-format >/dev/null 2>&1; then
+        log_echo "[pre-push]   pre-commit not found, falling back to clang-format only"
+        local fmt_log="precommit.log"
+        : > "$fmt_log"
+        local rc=0
+        set +e
+        clang-format --style=file --verbose -i $fmt_files >> "$fmt_log" 2>&1
+        rc=$?
+        set -e
+        cat "$fmt_log" >> pre_push_build.log
+        if [[ $rc -ne 0 ]]; then
+            log_echo "[pre-push][FAILED] clang-format (exit $rc), check log: $fmt_log"
+            exit $rc
+        fi
+        # 检查 clang-format 是否修改了文件
+        local dirty
+        dirty=$(git diff --name-only -- $fmt_files)
+        if [[ -n "$dirty" ]]; then
+            log_echo "[pre-push][FAILED] clang-format modified files (format violation):"
+            log_echo "$dirty"
+            log_echo "[pre-push][HINT] Run: clang-format --style=file -i <files>"
+            exit 1
+        fi
+        log_echo "[pre-push][PASSED] clang-format"
+    else
+        log_echo "[pre-push][WARN] Neither pre-commit nor clang-format found, skipping format check."
+    fi
+}
+
+# ---------------------------------------------------------------------------
 # 3b. 打印本次将执行的环节与命令概览
 # ---------------------------------------------------------------------------
 print_pipeline() {
@@ -214,19 +269,22 @@ print_pipeline() {
     log_echo "===================================================================="
 
     if [[ "$mode" == "FULL" ]]; then
-        log_echo "  [1] JIT build           : bash build.sh --pkg --jit -j${THREAD_NUM}"
-        log_echo "  [2] ophost UT           : bash build.sh -u --ophost -f $PR_FILELIST -j${THREAD_NUM}"
-        log_echo "  [3] opapi UT            : bash build.sh -u --opapi -f $PR_FILELIST -j${THREAD_NUM}"
+        log_echo "  [1] pre-commit          : pre-commit run --files (clang-format / codespell / OAT)"
+        log_echo "  [2] JIT build           : bash build.sh --pkg --jit -j${THREAD_NUM}"
+        log_echo "  [3] ophost UT           : bash build.sh -u --ophost -f $PR_FILELIST -j${THREAD_NUM}"
+        log_echo "  [4] opapi UT            : bash build.sh -u --opapi -f $PR_FILELIST -j${THREAD_NUM}"
         if [[ "$BASE_BRANCH_NAME" == "master" ]]; then
-            log_echo "  [4] opgraph UT          : bash build.sh -u --opgraph -f $PR_FILELIST -j${THREAD_NUM}"
-            log_echo "  [5] opkernel UT         : bash scripts/ci/check_kernel_ut.sh $PR_FILELIST --no_cov"
+            log_echo "  [5] opgraph UT          : bash build.sh -u --opgraph -f $PR_FILELIST -j${THREAD_NUM}"
+            log_echo "  [6] opkernel UT         : bash scripts/ci/check_kernel_ut.sh $PR_FILELIST --no_cov"
         fi
-        log_echo "  [6] single-op pkg       : bash scripts/ci/check_pkg.sh $PR_FILELIST -j${THREAD_NUM} --no_force"
-        log_echo "  [7] ascend950 pkg       : bash scripts/ci/compile_ascend950_pkg.sh $PR_FILELIST --no_force -j${THREAD_NUM}"
-        log_echo "  [8] A2 smoke            : bash scripts/ci/check_example.sh $PR_FILELIST (needs 910B)"
-        log_echo "  [9] experimental pkg    : bash scripts/ci/check_experimental_pkg.sh $PR_FILELIST"
+        log_echo "  [7] single-op pkg       : bash scripts/ci/check_pkg.sh $PR_FILELIST -j${THREAD_NUM} --no_force"
+        log_echo "  [8] ascend950 pkg       : bash scripts/ci/compile_ascend950_pkg.sh $PR_FILELIST --no_force -j${THREAD_NUM}"
+        log_echo "  [9] A2 smoke            : bash scripts/ci/check_example.sh $PR_FILELIST (needs 910B)"
+        log_echo "  [10] experimental pkg   : bash scripts/ci/check_experimental_pkg.sh $PR_FILELIST"
     else
         local idx=1
+        log_echo "  [$idx] pre-commit       : pre-commit run --files (clang-format / codespell / OAT)"
+        idx=$((idx+1))
         if [[ "$need_jit_build" == "true" ]]; then
             log_echo "  [$idx] JIT build        : bash build.sh --pkg --jit -j${THREAD_NUM}"
             idx=$((idx+1))
@@ -434,7 +492,10 @@ main() {
     identify_changes
     print_pipeline
 
-    # 仅文档/配置/cmake/scripts 变更时，所有流程直接跳过
+    # pre-commit 格式检查在所有模式、所有变更类型下都执行(只要有可格式化文件)
+    run_precommit_check
+
+    # 仅文档/配置/cmake/scripts 变更时, 跳过编译与 UT
     if [[ "$md_only" == "true" ]]; then
         log_echo "[pre-push] Only docs/config/cmake/scripts changed, skipping all build & UT."
         log_echo "[pre-push][HINT] If scripts/ci or CMakeLists were modified, CI script changes are NOT verified locally. Review manually."
