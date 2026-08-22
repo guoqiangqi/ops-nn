@@ -597,6 +597,11 @@ bool CheckPattern2Limit(const GNode& bmmNode)
         OPS_LOG_D(kPassName, "Pattern2 only supports fp32.");
         return false;
     }
+    int64_t opImplModeEnum = 0;
+    if (bmmNode.GetAttr("_op_impl_mode_enum", opImplModeEnum) == GRAPH_SUCCESS) {
+        bool enableHf32 = (static_cast<uint64_t>(opImplModeEnum) & kHf32EnableBit) != 0UL;
+        FUSION_PASS_CHECK(enableHf32, OPS_LOG_W(kPassName, "Pattern2 does not support hf32."), return false);
+    }
     return true;
 }
 
