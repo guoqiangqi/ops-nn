@@ -210,7 +210,7 @@ public:
 private:
     __aicore__ inline void InitUbBuffers();
     __aicore__ inline void BuildBf16OneConstant();
-    __aicore__ inline float LoadScalar(const GlobalTensor<T>& src);
+    __aicore__ inline void LoadAllScalars();
 
     __aicore__ inline void CopyInTile(int64_t gmOffset, int64_t currentNum);
     __aicore__ inline void Compute(int64_t currentNum);
@@ -250,10 +250,12 @@ private:
     TBuf<QuePosition::VECCALC> t1Buf_;   // rolling temp 1
     TBuf<QuePosition::VECCALC> maskBuf_; // uint8 compare mask (fp32-sized allocation)
 
-    // bf16 scalar-load scratch (32B each) + bf16(1.0) const buffer.
-    TBuf<QuePosition::VECCALC> scalarLoadBuf_;
-    TBuf<QuePosition::VECCALC> scalarLoadF32Buf_;
-    TBuf<QuePosition::VECCALC> bf16ConstBuf_;
+    // Batched scalar prefetch: lr / l1 / l2 / lr_power staged in 4 aligned 32B
+    // slots of one UB buffer so the 4 GM reads issue back-to-back and settle on a
+    // single sync (bf16 additionally collapses to one Cast + one V_S sync).
+    TBuf<QuePosition::VECCALC> scalarBatchBuf_;    // 4*32B, all dtypes
+    TBuf<QuePosition::VECCALC> scalarBatchF32Buf_; // bf16: batched Cast dst + one-const scratch
+    TBuf<QuePosition::VECCALC> bf16ConstBuf_;      // cached bf16(1.0)
 
     GlobalTensor<T> varGm_;
     GlobalTensor<T> accumGm_;
@@ -279,40 +281,60 @@ private:
 };
 
 // =============================================================================
-// LoadScalar: read element [0] of a 1-element GM tensor into a float register.
-//   fp32 / fp16 : direct GetValue + static_cast<float>.
-//   bfloat16_t  : DMA into a 32B bf16 LocalTensor, vector Cast bf16->fp32, then
-//                 read [0]. Avoids the unsupported scalar-path bf16 cast.
+// LoadAllScalars: batched prefetch of lr / l1 / l2 / lr_power.
+//   The 4 one-element GM reads are issued back-to-back into 4 aligned 32B slots
+//   of one UB buffer, so their GM latencies overlap and settle on a SINGLE sync
+//   (previously each scalar paid its own round-trip; head-overhead cut matters
+//   most on tiny shapes, whose kernel time is a fixed floor).
+//   fp32 / fp16 : one MTE2->S sync, then read the 4 slots (fp16 static_cast).
+//   bfloat16_t  : one MTE2->V sync, ONE vector Cast over the whole 4-slot span,
+//                 one V->S sync, then read (collapses 4 Cast + 8 syncs to 1 + 2).
+//                 Avoids the unsupported scalar-path bf16 cast.
 // =============================================================================
 template <typename T>
-__aicore__ inline float ApplyFtrl<T>::LoadScalar(const GlobalTensor<T>& src)
+__aicore__ inline void ApplyFtrl<T>::LoadAllScalars()
 {
+    constexpr int32_t SL = 32 / static_cast<int32_t>(sizeof(T)); // elems per 32B slot
+    LocalTensor<T> buf = scalarBatchBuf_.template Get<T>();      // 4*SL elems (128B)
+
+    DataCopyExtParams params;
+    params.blockCount = 1;
+    params.blockLen = static_cast<uint32_t>(sizeof(T));
+    params.srcStride = 0;
+    params.dstStride = 0;
+    DataCopyPadExtParams<T> pad{false, 0, 0, 0};
+
+    // 4 back-to-back async single-element copies into 4 aligned slots.
+    DataCopyPad(buf[0 * SL], lrGm_, params, pad);
+    DataCopyPad(buf[1 * SL], l1Gm_, params, pad);
+    DataCopyPad(buf[2 * SL], l2Gm_, params, pad);
+    DataCopyPad(buf[3 * SL], lrPowerGm_, params, pad);
+
     if constexpr (std::is_same_v<T, bfloat16_t>) {
-        LocalTensor<T> tmp = scalarLoadBuf_.template Get<T>();
-        LocalTensor<float> tmpF32 = scalarLoadF32Buf_.template Get<float>();
-
-        DataCopyExtParams params;
-        params.blockCount = 1;
-        params.blockLen = static_cast<uint32_t>(sizeof(T));
-        params.srcStride = 0;
-        params.dstStride = 0;
-        DataCopyPadExtParams<T> pad{false, 0, 0, 0};
-        DataCopyPad(tmp, src, params, pad);
-
         event_t evtMte2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(evtMte2V);
         WaitFlag<HardEvent::MTE2_V>(evtMte2V);
 
-        constexpr int32_t kBlockF32 = 32 / sizeof(float);
-        Cast(tmpF32, tmp, RoundMode::CAST_NONE, kBlockF32);
+        LocalTensor<float> f32 = scalarBatchF32Buf_.template Get<float>();
+        Cast(f32, buf, RoundMode::CAST_NONE, 4 * SL); // one Cast over the whole span
 
         event_t evtVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(evtVS);
         WaitFlag<HardEvent::V_S>(evtVS);
 
-        return tmpF32.GetValue(0);
+        lrScalar_ = f32.GetValue(0 * SL);
+        l1Scalar_ = f32.GetValue(1 * SL);
+        l2Scalar_ = f32.GetValue(2 * SL);
+        lrPowerScalar_ = f32.GetValue(3 * SL);
     } else {
-        return static_cast<float>(src.GetValue(0));
+        event_t evtMte2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(evtMte2S);
+        WaitFlag<HardEvent::MTE2_S>(evtMte2S);
+
+        lrScalar_ = static_cast<float>(buf.GetValue(0 * SL));
+        l1Scalar_ = static_cast<float>(buf.GetValue(1 * SL));
+        l2Scalar_ = static_cast<float>(buf.GetValue(2 * SL));
+        lrPowerScalar_ = static_cast<float>(buf.GetValue(3 * SL));
     }
 }
 
@@ -337,9 +359,12 @@ __aicore__ inline void ApplyFtrl<T>::InitUbBuffers()
         pipe_.InitBuffer(gradF32Buf_, ubFactor_ * sizeof(float));
     }
 
+    // Batched scalar buffer: 4 aligned 32B slots (128B), all dtypes.
+    pipe_.InitBuffer(scalarBatchBuf_, 4 * 32);
     if constexpr (std::is_same_v<T, bfloat16_t>) {
-        pipe_.InitBuffer(scalarLoadBuf_, 32);
-        pipe_.InitBuffer(scalarLoadF32Buf_, 32);
+        // bf16 Cast dst: 4 slots x 16 bf16 elem = 64 f32 elem = 256B (also reused
+        // as the fp32 scratch for BuildBf16OneConstant).
+        pipe_.InitBuffer(scalarBatchF32Buf_, 4 * 16 * static_cast<int32_t>(sizeof(float)));
         pipe_.InitBuffer(bf16ConstBuf_, 32);
     }
 
@@ -358,7 +383,7 @@ template <typename T>
 __aicore__ inline void ApplyFtrl<T>::BuildBf16OneConstant()
 {
     if constexpr (std::is_same_v<T, bfloat16_t>) {
-        LocalTensor<float> oneF32 = scalarLoadF32Buf_.template Get<float>();
+        LocalTensor<float> oneF32 = scalarBatchF32Buf_.template Get<float>();
         LocalTensor<T> oneConst = bf16ConstBuf_.template Get<T>();
         constexpr int32_t kBlockF32 = 32 / sizeof(float);
         Duplicate(oneF32, 1.0f, kBlockF32);
@@ -410,10 +435,7 @@ __aicore__ inline void ApplyFtrl<T>::Init(GM_ADDR var, GM_ADDR accum, GM_ADDR li
 
     InitUbBuffers();
 
-    lrScalar_ = LoadScalar(lrGm_);
-    l1Scalar_ = LoadScalar(l1Gm_);
-    l2Scalar_ = LoadScalar(l2Gm_);
-    lrPowerScalar_ = LoadScalar(lrPowerGm_);
+    LoadAllScalars();
 
     BuildBf16OneConstant();
 }
