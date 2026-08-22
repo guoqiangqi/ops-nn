@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：对4D输入张量按通道维做批量归一化（Batch Normalization），与TensorFlow算子fused_batch_norm_v2兼容。
+- 算子功能：对4D输入张量按通道维做批量归一化（Batch Normalization）。
 
 - 计算公式：
 
