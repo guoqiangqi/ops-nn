@@ -42,7 +42,7 @@ static __aicore__ inline void L0CDeQue(Intf* self, LocalTensor<typename Intf::L0
         return;
     }
 
-    self->ctx.curL0cEventId_ = GetL0cEventIdByFlag(self->ctx.l0cPingPongFlag_);
+    self->ctx.curL0cEventId_ = GetL0cEventIdByFlag<Intf>(self, self->ctx.l0cPingPongFlag_);
     WaitFlag<HardEvent::M_FIX>(self->ctx.curL0cEventId_);
     if (self->ctx.l0cPingPongFlag_) {
         useC1Buf = self->ctx.l0cPing_.template Get<typename Intf::L0cT>();
@@ -122,7 +122,7 @@ static __aicore__ inline void LoadL0c2Gm(Intf* self, const GlobalTensor<typename
     L0CDeQue<Intf>(self, useC1Buf);
     SetEnAtomic<Intf>(self, enAtomic);
     if (self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-        WaitFlag<HardEvent::MTE2_FIX>(EVENT_ID_SCALE_L1);
+        WaitFlag<HardEvent::MTE2_FIX>(self->ctx.scaleEventId_);
     }
     if constexpr (Intf::Config::dType::format == Convolution3DBackprop::CubeFormat::NCDHW) {
         LoadL0c2OutForNz2Dn<Intf>(self, output, useC1Buf);

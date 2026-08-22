@@ -280,7 +280,7 @@ __aicore__ inline void FullLoadToScaleL1(Intf* self)
     uint8_t rightPadding = DivCeil(self->ctx.singleShapeCin_, 4) * 4 - self->ctx.singleShapeCin_;
     DataCopyPadParams padParams(true, 0, rightPadding, 0);
     DataCopyPad<typename Intf::ScaleT>(useScaleL1, self->ctx.scaleGlobal_, dataCopyParams, padParams);
-    SetFlag<HardEvent::MTE2_FIX>(EVENT_ID_SCALE_L1);
+    SetFlag<HardEvent::MTE2_FIX>(self->ctx.scaleEventId_);
     self->ctx.scaleL1Buf_ = useScaleL1;
 }
 
