@@ -316,7 +316,7 @@ aclnnStatus aclnnApplyCamePart3(
 
 ## 调用示例
 
-完整示例请参见[test_aclnn_apply_came_part3.cpp](../examples/test_aclnn_apply_came_part3.cpp)，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。两段式接口的核心调用如下：
+Ascend 950完整示例请参见[test_aclnn_apply_came_part3.cpp](../examples/arch35/test_aclnn_apply_came_part3.cpp)，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。两段式接口的核心调用如下：
 
 ```Cpp
 uint64_t workspaceSize = 0;
