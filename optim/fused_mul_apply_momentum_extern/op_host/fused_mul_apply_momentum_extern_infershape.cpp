@@ -69,10 +69,22 @@ static ge::graphStatus InferShape4FusedMulApplyMomentumExtern(gert::InferShapeCo
     *varOut = *varShape;
     *varCopyOut = *varCopyShape;
     *accumOut = *accumShape;
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%zu, output1 dimNum=%zu, output2 dimNum=%zu",
+            varOut->GetDimNum(), varCopyOut->GetDimNum(), accumOut->GetDimNum());
 
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(FusedMulApplyMomentumExtern).InferShape(InferShape4FusedMulApplyMomentumExtern);
+static ge::graphStatus InferDataType4FusedMulApplyMomentumExtern(gert::InferDataTypeContext* context)
+{
+    context->SetOutputDataType(OUT_VAR, context->GetInputDataType(IDX_VAR));
+    context->SetOutputDataType(OUT_VAR_COPY, context->GetInputDataType(IDX_VAR_COPY));
+    context->SetOutputDataType(OUT_ACCUM, context->GetInputDataType(IDX_ACCUM));
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(FusedMulApplyMomentumExtern)
+    .InferShape(InferShape4FusedMulApplyMomentumExtern)
+    .InferDataType(InferDataType4FusedMulApplyMomentumExtern);
 
 } // namespace ops

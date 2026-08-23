@@ -11,32 +11,121 @@
 
 /*!
  * \file apply_adam_v2_infershape.cpp
- * \brief
+ * \brief InferShape for ApplyAdamV2.
+ *        Output[0, 1, 2] follow var shape, with optimizer input shape validation.
  */
+#include <cstring>
+#include <string>
+#include <vector>
+
 #include "log/log.h"
 #include "register/op_impl_registry.h"
-#include "op_host/infershape_elewise_util.h"
 
 using namespace ge;
+
+namespace {
+constexpr int64_t VAR_IDX = 0;
+constexpr int64_t M_IDX = 1;
+constexpr int64_t V_IDX = 2;
+constexpr int64_t LR_IDX = 3;
+constexpr int64_t BETA_1_IDX = 4;
+constexpr int64_t BETA_2_IDX = 5;
+constexpr int64_t EPSILON_IDX = 6;
+constexpr int64_t GRAD_IDX = 7;
+constexpr int64_t MAX_GRAD_NORM_IDX = 8;
+constexpr int64_t GLOBAL_GRAD_NORM_IDX = 9;
+constexpr int64_t WEIGHT_DECAY_IDX = 10;
+constexpr int64_t STEP_SIZE_IDX = 11;
+constexpr int64_t ADAM_MODE_ATTR_IDX = 0;
+constexpr const char* OP_NAME = "ApplyAdamV2";
+
+static bool InputShapeCheck(const gert::InferShapeContext* context, const gert::Shape* varShape)
+{
+    const std::vector<int64_t> inputList = {M_IDX, V_IDX, GRAD_IDX};
+    const std::vector<std::string> inputNames = {"m", "v", "grad"};
+    for (size_t i = 0; i < inputList.size(); ++i) {
+        const gert::Shape* inputShape = context->GetInputShape(inputList[i]);
+        if (inputShape == nullptr) {
+            OP_LOGE(OP_NAME, "input[%ld] shape is null", inputList[i]);
+            return false;
+        }
+        if (*inputShape != *varShape) {
+            OP_LOGE(OP_NAME, "input %s shape must be equal to var shape", inputNames[i].c_str());
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool ScalarInputShapeCheck(gert::InferShapeContext* context, const gert::Shape* beta1Shape)
+{
+    std::vector<int64_t> inputList = {
+        LR_IDX, BETA_2_IDX, EPSILON_IDX, MAX_GRAD_NORM_IDX, GLOBAL_GRAD_NORM_IDX, WEIGHT_DECAY_IDX};
+    std::vector<std::string> inputNames = {
+        "lr", "beta2", "epsilon", "max_grad_norm", "global_grad_norm", "weight_decay"};
+
+    const auto attrs = context->GetAttrs();
+    if (attrs == nullptr) {
+        OP_LOGE(OP_NAME, "attrs is null");
+        return false;
+    }
+    const char* adamMode = attrs->GetAttrPointer<char>(ADAM_MODE_ATTR_IDX);
+    if ((adamMode != nullptr) && (std::strcmp(adamMode, "mbart_adam") == 0)) {
+        inputList.push_back(STEP_SIZE_IDX);
+        inputNames.push_back("step_size");
+    }
+    for (size_t i = 0; i < inputList.size(); ++i) {
+        const gert::Shape* inputShape = context->GetInputShape(inputList[i]);
+        if (inputShape == nullptr) {
+            OP_LOGE(OP_NAME, "input[%ld] shape is null", inputList[i]);
+            return false;
+        }
+        if (*inputShape != *beta1Shape) {
+            OP_LOGE(OP_NAME, "input %s shape must be equal to beta1 shape", inputNames[i].c_str());
+            return false;
+        }
+    }
+    return true;
+}
+} // namespace
 
 namespace ops {
 static ge::graphStatus InferShapeForApplyAdamV2(gert::InferShapeContext* context)
 {
     OP_LOGD(context, "InferShapeForApplyAdamV2 begin.");
-    ge::graphStatus ret = ge::GRAPH_FAILED;
-    ret = Ops::Base::InferShape4Elewise(context);
-    OP_CHECK_IF(ret == ge::GRAPH_FAILED, OP_LOGE(context, "InferShapeForApplyAdamV2 failed."), return ge::GRAPH_FAILED);
-    OP_LOGD(context, "InferShapeForApplyAdamV2 end");
-    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%ld", static_cast<int64_t>(context->GetOutputShape(0)->GetDimNum()));
-    return ret;
-}
 
-static graphStatus InferDataTypeForApplyAdamV2(gert::InferDataTypeContext* context)
-{
-    context->SetOutputDataType(0, context->GetInputDataType(0));
-    context->SetOutputDataType(1, context->GetInputDataType(1));
-    context->SetOutputDataType(2, context->GetInputDataType(2));
-    return GRAPH_SUCCESS;
+    const auto varShape = context->GetInputShape(VAR_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
+    const auto beta1Shape = context->GetInputShape(BETA_1_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, beta1Shape);
+
+    const bool beta1ShapeValid =
+        (beta1Shape->GetDimNum() == 1 &&
+         (beta1Shape->GetDim(0) == -2 || beta1Shape->GetDim(0) == -1 || beta1Shape->GetDim(0) == 1)) ||
+        beta1Shape->IsScalar();
+    OP_CHECK_IF(!beta1ShapeValid,
+                OP_LOGE(context->GetNodeName(), "shape of beta1 must be scalar or one element"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!InputShapeCheck(context, varShape),
+                OP_LOGE(context->GetNodeName(), "optimizer tensor shape validation failed"),
+                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!ScalarInputShapeCheck(context, beta1Shape),
+                OP_LOGE(context->GetNodeName(), "optimizer scalar shape validation failed"),
+                return ge::GRAPH_FAILED);
+
+    static const std::vector<int64_t> outputIdxList = {VAR_IDX, M_IDX, V_IDX};
+    for (const int64_t idx : outputIdxList) {
+        auto outputShape = context->GetOutputShape(idx);
+        OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
+        *outputShape = *varShape;
+    }
+
+    OP_LOGI(context->GetNodeName(),
+            "[InferShape] output0 dimNum=%ld, output1 dimNum=%ld, output2 dimNum=%ld",
+            static_cast<int64_t>(context->GetOutputShape(VAR_IDX)->GetDimNum()),
+            static_cast<int64_t>(context->GetOutputShape(M_IDX)->GetDimNum()),
+            static_cast<int64_t>(context->GetOutputShape(V_IDX)->GetDimNum()));
+    return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP_INFERSHAPE(ApplyAdamV2).InferShape(InferShapeForApplyAdamV2);

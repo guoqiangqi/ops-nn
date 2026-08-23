@@ -26,7 +26,13 @@ using namespace ge;
 namespace ops {
 static ge::graphStatus InferShape4HardShrink(gert::InferShapeContext* context)
 {
-    return Ops::Base::InferShape4Elewise(context);
+    ge::graphStatus ret = Ops::Base::InferShape4Elewise(context);
+    if (ret == ge::GRAPH_SUCCESS) {
+        const gert::Shape* outputShape = context->GetOutputShape(0);
+        OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
+        OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%zu", outputShape->GetDimNum());
+    }
+    return ret;
 }
 
 IMPL_OP_INFERSHAPE(HardShrink).InferShape(InferShape4HardShrink);

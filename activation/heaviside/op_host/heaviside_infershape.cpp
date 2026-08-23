@@ -38,7 +38,7 @@ static ge::graphStatus InferShape4Heaviside(gert::InferShapeContext* context)
 
     *yShape = *xShape;
 
-    OP_LOGD(context, "End to do InferShape4Heaviside");
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%zu", yShape->GetDimNum());
     return GRAPH_SUCCESS;
 }
 

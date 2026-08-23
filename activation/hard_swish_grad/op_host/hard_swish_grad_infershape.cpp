@@ -20,6 +20,7 @@
 
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
+#include "log/log.h"
 
 using namespace ge;
 
@@ -36,9 +37,18 @@ static ge::graphStatus InferShape4HardSwishGrad(gert::InferShapeContext* context
         return ge::GRAPH_FAILED;
     }
     *output_shape = *input_shape;
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%zu", output_shape->GetDimNum());
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(HardSwishGrad).InferShape(InferShape4HardSwishGrad);
+static ge::graphStatus InferDataType4HardSwishGrad(gert::InferDataTypeContext* context)
+{
+    context->SetOutputDataType(0, context->GetInputDataType(0));
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(HardSwishGrad)
+    .InferShape(InferShape4HardSwishGrad)
+    .InferDataType(InferDataType4HardSwishGrad);
 
 } // namespace ops

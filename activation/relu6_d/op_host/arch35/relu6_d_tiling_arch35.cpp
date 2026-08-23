@@ -175,7 +175,7 @@ static void ComputeTilingParams(Relu6DTilingData* tiling, int64_t dim0, ge::Data
 
 static ge::graphStatus Relu6DTilingFunc(gert::TilingContext* context)
 {
-    OP_LOGI(context->GetNodeName(), "Enter Relu6DTilingFunc");
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     // 1. 平台信息
     uint64_t ubSize;
     int64_t availableCoreNum;
@@ -207,6 +207,13 @@ static ge::graphStatus Relu6DTilingFunc(gert::TilingContext* context)
     // 空 Tensor 短路（dim0=0）：blockNum=0，kernel 守卫 return；BlockDim 不可为 0 故设 1
     if (dim0 == 0) {
         context->SetBlockDim(1);
+        OP_LOGI(context->GetNodeName(),
+                "[TilingData] dim0=%ld, coreNum=%d, blockFormer=%ld, blockNum=%ld, ubFormer=%ld, "
+                "ubLoopOfFormerBlock=%ld, ubTailOfFormerBlock=%ld, ubLoopOfTailBlock=%ld, "
+                "ubTailOfTailBlock=%ld, upperThreshold=%f",
+                tiling->dim0, tiling->coreNum, tiling->blockFormer, tiling->blockNum, tiling->ubFormer,
+                tiling->ubLoopOfFormerBlock, tiling->ubTailOfFormerBlock, tiling->ubLoopOfTailBlock,
+                tiling->ubTailOfTailBlock, tiling->upperThreshold);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -216,7 +223,13 @@ static ge::graphStatus Relu6DTilingFunc(gert::TilingContext* context)
                 return ge::GRAPH_FAILED);
     ComputeTilingParams(tiling, dim0, dataType, ubSize, availableCoreNum);
     context->SetBlockDim(static_cast<uint32_t>(tiling->blockNum));
-
+    OP_LOGI(context->GetNodeName(),
+            "[TilingData] dim0=%ld, coreNum=%d, blockFormer=%ld, blockNum=%ld, ubFormer=%ld, "
+            "ubLoopOfFormerBlock=%ld, ubTailOfFormerBlock=%ld, ubLoopOfTailBlock=%ld, "
+            "ubTailOfTailBlock=%ld, upperThreshold=%f",
+            tiling->dim0, tiling->coreNum, tiling->blockFormer, tiling->blockNum, tiling->ubFormer,
+            tiling->ubLoopOfFormerBlock, tiling->ubTailOfFormerBlock, tiling->ubLoopOfTailBlock,
+            tiling->ubTailOfTailBlock, tiling->upperThreshold);
     return ge::GRAPH_SUCCESS;
 }
 

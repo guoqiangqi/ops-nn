@@ -33,6 +33,8 @@ static ge::graphStatus InferShape4BNTrainingReduce(gert::InferShapeContext* cont
     if (isUnknownRank) {
         *sumShape = *xShape;
         *squareSumShape = *xShape;
+        OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%zu, output1 dimNum=%zu",
+                sumShape->GetDimNum(), squareSumShape->GetDimNum());
         return GRAPH_SUCCESS;
     }
     if (xShape->GetDimNum() != 4) {
@@ -52,6 +54,8 @@ static ge::graphStatus InferShape4BNTrainingReduce(gert::InferShapeContext* cont
     sumShape->SetDim(0, channel);
     squareSumShape->SetDimNum(1);
     squareSumShape->SetDim(0, channel);
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%zu, output1 dimNum=%zu", sumShape->GetDimNum(),
+            squareSumShape->GetDimNum());
     return GRAPH_SUCCESS;
 }
 

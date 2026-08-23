@@ -125,7 +125,7 @@ static ge::graphStatus BuildExpandedTable(gert::TilingContext* context, int32_t 
 
 static ge::graphStatus DataFormatDimMapTilingFunc(gert::TilingContext* context)
 {
-    OP_LOGI(context->GetNodeName(), "Enter DataFormatDimMapTilingFunc");
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
@@ -148,6 +148,14 @@ static ge::graphStatus DataFormatDimMapTilingFunc(gert::TilingContext* context)
         context->SetBlockDim(1);
         uint32_t modeZero = 0;
         ASCENDC_TPL_SEL_PARAM(context, modeZero);
+        OP_LOGI(context->GetNodeName(),
+                "[TilingData] totalNum=%ld, blockFactor=%ld, ubFactor=%ld, formatLen=%d, "
+                "expandedTable=[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]",
+                tilingZero->totalNum, tilingZero->blockFactor, tilingZero->ubFactor, tilingZero->formatLen,
+                tilingZero->expandedTable[0], tilingZero->expandedTable[1], tilingZero->expandedTable[2],
+                tilingZero->expandedTable[3], tilingZero->expandedTable[4], tilingZero->expandedTable[5],
+                tilingZero->expandedTable[6], tilingZero->expandedTable[7], tilingZero->expandedTable[8],
+                tilingZero->expandedTable[9]);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -176,6 +184,14 @@ static ge::graphStatus DataFormatDimMapTilingFunc(gert::TilingContext* context)
     context->SetBlockDim(CeilDiv(totalIdx, tiling->blockFactor));
     uint32_t mode = 0;
     ASCENDC_TPL_SEL_PARAM(context, mode);
+    OP_LOGI(context->GetNodeName(),
+            "[TilingData] totalNum=%ld, blockFactor=%ld, ubFactor=%ld, formatLen=%d, "
+            "expandedTable=[%d,%d,%d,%d,%d,%d,%d,%d,%d,%d]",
+            tiling->totalNum, tiling->blockFactor, tiling->ubFactor, tiling->formatLen,
+            tiling->expandedTable[0], tiling->expandedTable[1], tiling->expandedTable[2],
+            tiling->expandedTable[3], tiling->expandedTable[4], tiling->expandedTable[5],
+            tiling->expandedTable[6], tiling->expandedTable[7], tiling->expandedTable[8],
+            tiling->expandedTable[9]);
     return ge::GRAPH_SUCCESS;
 }
 

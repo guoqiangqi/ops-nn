@@ -35,6 +35,7 @@ static ge::graphStatus InferShape4LpNormUpdate(gert::InferShapeContext* context)
 
     // 设置输出形状 = 输入形状
     *output_shape = *input_shape;
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%zu", output_shape->GetDimNum());
 
     return ge::GRAPH_SUCCESS;
 }

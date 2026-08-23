@@ -49,6 +49,7 @@ static ge::graphStatus InferShape4Relu6D(gert::InferShapeContext* context)
 
     // y.shape = x.shape（无广播）
     *outputShape = *inputShape;
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%zu", outputShape->GetDimNum());
 
     return ge::GRAPH_SUCCESS;
 }

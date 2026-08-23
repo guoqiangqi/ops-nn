@@ -17,6 +17,7 @@
 
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
+#include "log/log.h"
 
 using namespace ge;
 
@@ -35,9 +36,18 @@ static ge::graphStatus InferShape4HardSigmoidGrad(gert::InferShapeContext* conte
     }
 
     *output_shape = *input_shape;
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%zu", output_shape->GetDimNum());
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(HardSigmoidGrad).InferShape(InferShape4HardSigmoidGrad);
+static ge::graphStatus InferDataType4HardSigmoidGrad(gert::InferDataTypeContext* context)
+{
+    context->SetOutputDataType(0, context->GetInputDataType(0));
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(HardSigmoidGrad)
+    .InferShape(InferShape4HardSigmoidGrad)
+    .InferDataType(InferDataType4HardSigmoidGrad);
 
 } // namespace ops

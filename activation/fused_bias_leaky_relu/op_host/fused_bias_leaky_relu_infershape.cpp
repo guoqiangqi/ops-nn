@@ -30,6 +30,7 @@ static ge::graphStatus InferShape4FusedBiasLeakyRelu(gert::InferShapeContext* co
     gert::Shape* outputShape = context->GetOutputShape(IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
     *outputShape = *inputShape;
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%zu", outputShape->GetDimNum());
     return ge::GRAPH_SUCCESS;
 }
 

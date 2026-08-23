@@ -290,6 +290,7 @@ static ge::graphStatus PrepareTilingInput(gert::TilingContext* context, TilingIn
 // tiling 分发入口
 static ge::graphStatus LpNormUpdateTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     // 1、获取平台/属性信息并初始化 TilingData
     TilingInputInfo info{};
     OP_CHECK_IF(PrepareTilingInput(context, info) != ge::GRAPH_SUCCESS, OP_LOGE(context, "PrepareTilingInput failed"),
@@ -304,6 +305,8 @@ static ge::graphStatus LpNormUpdateTilingFunc(gert::TilingContext* context)
     if (info.totalNum == 0) {
         context->SetBlockDim(1);
         ASCENDC_TPL_SEL_PARAM(context, static_cast<uint64_t>(tilingKey));
+        OP_LOGI(context, "[TilingData] totalNum=0, blockFactor=0, ubFactor=0, epsEff=%f, invP=%f, powerTmpBufferSize=0",
+                epsEff, invP);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -327,10 +330,9 @@ static ge::graphStatus LpNormUpdateTilingFunc(gert::TilingContext* context)
     ASCENDC_TPL_SEL_PARAM(context, static_cast<uint64_t>(tilingKey));
 
     OP_LOGI(context,
-            "LpNormUpdate: tilingKey=%d | p=%f, epsEff=%f, invP=%f | totalNum=%ld, blockFactor=%ld, ubFactor=%ld, "
-            "usedCoreNum=%ld",
-            tilingKey, info.pVal, epsEff, invP, info.totalNum, splitResult.blockFactor, splitResult.ubFactor,
-            usedCoreNum);
+            "[TilingData] totalNum=%ld, blockFactor=%ld, ubFactor=%ld, epsEff=%f, invP=%f, powerTmpBufferSize=%ld",
+            info.tiling->totalNum, info.tiling->blockFactor, info.tiling->ubFactor, info.tiling->epsEff,
+            info.tiling->invP, info.tiling->powerTmpBufferSize);
 
     return ge::GRAPH_SUCCESS;
 }

@@ -55,7 +55,13 @@ static ge::graphStatus ModulateGradInferShape(gert::InferShapeContext* context)
         *gradShiftShape = *shiftShape;
     }
 
-    OP_LOGD(context, "End to do ModulateGradInferShape");
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%zu", gradInputShape->GetDimNum());
+    if (scaleShape != nullptr && gradScaleShape != nullptr) {
+        OP_LOGI(context->GetNodeName(), "[InferShape] output1 dimNum=%zu", gradScaleShape->GetDimNum());
+    }
+    if (shiftShape != nullptr && gradShiftShape != nullptr) {
+        OP_LOGI(context->GetNodeName(), "[InferShape] output2 dimNum=%zu", gradShiftShape->GetDimNum());
+    }
     return ge::GRAPH_SUCCESS;
 }
 

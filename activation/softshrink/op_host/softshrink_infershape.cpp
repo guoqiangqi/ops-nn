@@ -30,8 +30,17 @@ using namespace ge;
 namespace ops {
 static ge::graphStatus InferShape4Softshrink(gert::InferShapeContext* context)
 {
-    return Ops::Base::InferShape4Elewise(context);
+    const auto ret = Ops::Base::InferShape4Elewise(context);
+    OP_CHECK_IF(ret != ge::GRAPH_SUCCESS,
+                OP_LOGE(context->GetNodeName(), "SoftShrink InferShape failed"),
+                return ret);
+    const auto outputShape = context->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outputShape);
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%ld",
+            static_cast<int64_t>(outputShape->GetDimNum()));
+    return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP_INFERSHAPE(Softshrink).InferShape(InferShape4Softshrink);
+IMPL_OP_INFERSHAPE(SoftShrink).InferShape(InferShape4Softshrink);
 } // namespace ops

@@ -274,6 +274,11 @@ ge::graphStatus GroupQuantTiling::PostTiling()
                 return ge::GRAPH_FAILED);
     tilingData.SaveToBuffer(rawTilingData->GetData(), rawTilingData->GetCapacity());
     rawTilingData->SetDataSize(tilingData.GetDataSize());
+    OP_LOGI(context_->GetNodeName(),
+            "[TilingData] dimS=%ld, dimE=%ld, dimH=%ld, hasOffset=%ld, needCoreNum=%ld, preCoreNum=%ld, xRowNumPreCore=%ld, xRowNumPostCore=%ld",
+            tilingData.get_dimS(), tilingData.get_dimE(), tilingData.get_dimH(), tilingData.get_hasOffset(),
+            tilingData.get_needCoreNum(), tilingData.get_preCoreNum(), tilingData.get_xRowNumPreCore(),
+            tilingData.get_xRowNumPostCore());
 
     OP_LOGD(context_->GetNodeName(), "PostTiling end.");
     return ge::GRAPH_SUCCESS;
@@ -281,6 +286,7 @@ ge::graphStatus GroupQuantTiling::PostTiling()
 
 static ge::graphStatus Tiling4GroupQuant(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     // 初始化算子Tiling类
     GroupQuantTiling tiling(context);
     // 执行算子tiling框架

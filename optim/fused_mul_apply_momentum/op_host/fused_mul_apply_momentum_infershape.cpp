@@ -38,7 +38,8 @@ static ge::graphStatus InferShapeForFusedMulApplyMomentum(gert::InferShapeContex
         }
         *outShape = *inShape;
     }
-    OP_LOGD(context, "InferShapeForFusedMulApplyMomentum end");
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%zu, output1 dimNum=%zu", inShape->GetDimNum(),
+            inShape->GetDimNum());
     return ge::GRAPH_SUCCESS;
 }
 
