@@ -857,13 +857,11 @@ static bool CheckNotNull(const aclTensor* x, const aclTensor* weight, const aclT
 static bool CheckWeightFormat(const aclTensor* weight)
 {
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
-        // A16S4 紧凑 INT4 / A16F4 紧凑 FP4 NZ_C0_16 由 TensorPreProcess 转换为 FRACTAL_NZ 后走 NZ kernel
-        bool formatValid = weight->GetStorageFormat() == op::Format::FORMAT_ND ||
-                           (Is4BitCompactWeightDtype(weight) &&
-                            weight->GetStorageFormat() == op::Format::FORMAT_FRACTAL_NZ_C0_16);
-        if (!formatValid) {
+        // 950 上 V2/V3 仅支持 ND weight；NZ（含 4-bit 紧凑 NZ_C0_16）统一走
+        // aclnnWeightQuantBatchMatmulNz 接口
+        if (weight->GetStorageFormat() != op::Format::FORMAT_ND) {
             OP_LOGE_FOR_INVALID_FORMAT(kOpName, "weight", op::ToString(weight->GetStorageFormat()).GetString(),
-                                       "FORMAT_ND, or FORMAT_FRACTAL_NZ_C0_16 for INT4/FP4");
+                                       "FORMAT_ND");
             return false;
         }
     }
@@ -1857,7 +1855,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulNzGetWorkspaceSize(
     CHECK_RET(socRes == ACLNN_SUCCESS, socRes);
     CHECK_RET(CheckNotNull(x, weight, antiquantScale, y), ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckOptionalNotNull(quantScaleOptional, quantOffsetOptional), ACLNN_ERR_PARAM_NULLPTR);
-    // NZ_C0_16 为 4-bit 紧凑排布（INT4/FP4）专用，与 V2/V3 接口 CheckWeightFormat 的 dtype 限定对齐
+    // NZ_C0_16 为 4-bit 紧凑排布（INT4/FP4）专用，仅经本 Nz 接口进入（950 上 V2/V3 仅支持 ND）
     bool nzFormatValid = IsNzFormat(weight) && (weight->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ_C0_16 ||
                                                 Is4BitCompactWeightDtype(weight));
     OP_CHECK(nzFormatValid,
