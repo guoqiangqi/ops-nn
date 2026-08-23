@@ -22,7 +22,7 @@ constexpr uint64_t GT_RESERVE_UB_SIZE = 0;
 constexpr uint64_t GT_DOUBLE = 2;
 constexpr uint64_t GT_NC_SIZE_LIMIT = 6000;
 constexpr uint64_t GT_MAX_BLOCK_COUNT = 4095;
-constexpr int16_t GT_B16_IDX_MAX = 32767;
+constexpr int16_t GT_B16_IDX_MAX = 65535;
 constexpr uint64_t GT_W_FULL_GATHER_DEGRADE_KSIZE = 3;
 
 namespace optiling {
