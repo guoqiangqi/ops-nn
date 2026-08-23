@@ -85,7 +85,7 @@
 
 |调用方式|调用样例|说明|
 |:--|:--|:--|
-|ACLNN|[test_aclnn_apply_came_part3](./examples/test_aclnn_apply_came_part3.cpp)|通过[aclnnApplyCamePart3](./docs/aclnnApplyCamePart3.md)两段式接口调用。构建采用`ACLNNTYPE aclnn`，由OpDef自动生成头文件和接口实现并打入`custom_nn/op_api/lib/libcust_opapi.so`。Ascend 950调用须先加载本仓`custom_nn`环境，避免回落到CANN官方同名接口的旧SoC支持列表。|
+|ACLNN|[test_aclnn_apply_came_part3](./examples/arch35/test_aclnn_apply_came_part3.cpp)|通过[aclnnApplyCamePart3](./docs/aclnnApplyCamePart3.md)两段式接口调用。本仓example仅用于验证Ascend 950实现，A2/A3接口由CANN内置实现提供。构建采用`ACLNNTYPE aclnn`，由OpDef自动生成头文件和接口实现并打入`custom_nn/op_api/lib/libcust_opapi.so`。Ascend 950调用须先加载本仓`custom_nn`环境，避免回落到CANN官方同名接口的旧SoC支持列表。|
 |GE图模式|-|通过`ApplyCamePart3`图算子原型调用。|
 
 ## 参考资源
