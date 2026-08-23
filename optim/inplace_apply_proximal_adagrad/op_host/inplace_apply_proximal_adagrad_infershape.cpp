@@ -22,6 +22,7 @@
 
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
+#include "log/log.h"
 using namespace ge;
 
 namespace ops {
@@ -52,6 +53,9 @@ static ge::graphStatus InferShape4InplaceApplyProximalAdagrad(gert::InferShapeCo
         return ge::GRAPH_FAILED;
     }
     *accumOutShape = *accumShape;
+
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%ld",
+            static_cast<int64_t>(varOutShape->GetDimNum()));
 
     return ge::GRAPH_SUCCESS;
 }
