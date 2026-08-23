@@ -22,11 +22,12 @@ Only one registration key is needed: kernel and GEIR both resolve the snake-case
 operator name and share :class:`InplaceAddKernelSpec`.  The legacy ``__golden__``
 entry remains available and calls the same Torch computation core.
 
-The reference math uses the Torch competitor operators (``torch.index_add`` for
-the true value, ``Tensor.index_put_(accumulate=True)`` for the independent
-third-party leg) rather than a NumPy formula, so the two paths cannot share a
-misreading of the contract.  Both are single native-dtype adds per output
-element, which is what the kernel performs, so no promotion is applied.
+The reference math uses two Torch computation APIs (``torch.index_add`` for the
+golden value and ``Tensor.index_put_(accumulate=True)`` for the third-party
+leg), both independent of the C++ kernel.  They intentionally share index
+normalization, wide-unsigned adaptation, and output restoration.  The golden
+leg additionally promotes complex32 to complex64 because its CPU index_add
+kernel is unavailable, whereas the third-party index_put_ leg keeps complex32.
 """
 
 import numpy as np
