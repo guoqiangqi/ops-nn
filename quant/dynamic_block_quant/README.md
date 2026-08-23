@@ -26,7 +26,7 @@
   $$
 
   $$
-  y = cast\_to\_[FP8/HiF8/INT8](x / scale)
+  y = cast\_to\_\[FP8/HiF8/INT8](x / scale)
   $$
 
   其中block\_reduce\_max代表求每个block中的最大值。
