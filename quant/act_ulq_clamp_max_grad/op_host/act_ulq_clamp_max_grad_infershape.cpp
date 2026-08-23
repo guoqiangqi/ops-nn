@@ -92,6 +92,7 @@ static ge::graphStatus InferShape4ActULQClampMaxGrad(gert::InferShapeContext* co
 
     // 全轴归约 → 输出 0 维标量 shape=()
     outShape->SetDimNum(0);
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%ld", static_cast<int64_t>(outShape->GetDimNum()));
     return ge::GRAPH_SUCCESS;
 }
 

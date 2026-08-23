@@ -34,6 +34,7 @@ static ge::graphStatus InferShape4ApplyFtrlV2(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, varRefShape);
     *varRefShape = *varShape;
 
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%ld", static_cast<int64_t>(varRefShape->GetDimNum()));
     return ge::GRAPH_SUCCESS;
 }
 

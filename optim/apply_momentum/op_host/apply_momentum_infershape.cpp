@@ -28,6 +28,7 @@ static ge::graphStatus InferShapeForApplyMomentum(gert::InferShapeContext* conte
     OP_CHECK_IF(ret == ge::GRAPH_FAILED, OP_LOGE(context, "InferShapeForApplyMomentum failed."),
                 return ge::GRAPH_FAILED);
     OP_LOGD(context, "InferShapeForApplyMomentum end");
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%ld", static_cast<int64_t>(context->GetOutputShape(0)->GetDimNum()));
     return ret;
 }
 
