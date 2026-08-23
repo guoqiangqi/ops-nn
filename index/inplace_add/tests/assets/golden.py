@@ -25,9 +25,10 @@ entry remains available and calls the same Torch computation core.
 The reference math uses two Torch computation APIs (``torch.index_add`` for the
 golden value and ``Tensor.index_put_(accumulate=True)`` for the third-party
 leg), both independent of the C++ kernel.  They intentionally share index
-normalization, wide-unsigned adaptation, and output restoration.  The golden
-leg additionally promotes complex32 to complex64 because its CPU index_add
-kernel is unavailable, whereas the third-party index_put_ leg keeps complex32.
+normalization, wide-unsigned adaptation, and output restoration.  In TTK's
+NumPy path, complex32 is represented by a trailing pair of float16 components,
+so both legs add those components directly.  The explicit Torch complex32 path
+keeps a compatibility promotion in the golden leg only.
 """
 
 import numpy as np
@@ -45,14 +46,13 @@ __golden__ = {
 
 # Float outputs declare cross_check so the third_party leg below is actually taken
 # and the three-way precision column gets filled. cross_check needs a reachable XPU
-# endpoint; where none is configured, run TTK with `--compare bin` -- resolve.py
-# ranks the CLI above Spec.tolerance for float and complex outputs, which turns the
-# whole suite into a bit-exact comparison. That is the stricter judgement and the
-# kernel meets it: every registered case normalizes to unique target rows, so each
-# output element is a single native-dtype add that reproduces the Torch reference
-# bit for bit (verified on Ascend 950 across float16/float32/bfloat16, NaN/Inf rows
-# included). Integer outputs never take part in cross_check -- they resolve to
-# binary_equal regardless of what is declared here.
+# endpoint; where none is configured, run TTK with `--compare binary` -- resolve.py
+# ranks the CLI above Spec.tolerance for float and complex outputs. TTK's
+# binary_equal first compares bytes, then treats output/golden NaNs at the same
+# positions as equivalent if the byte comparison differs; finite values and Inf
+# remain byte-exact, while the NaN payload is outside the contract. Integer outputs
+# never take part in cross_check -- they resolve to binary_equal regardless of what
+# is declared here.
 _TOL = {
     "complex32": {"standard": "cross_check", "level": "L1"},
     "complex64": {"standard": "cross_check", "level": "L1"},
@@ -69,10 +69,10 @@ _TOL = {
     "uint64": {"standard": "binary_equal"},
 }
 
-# torch.index_add lacks a CPU kernel for complex32, so the golden path runs it in
-# complex64 and narrows back afterwards. The accumulated row values stay exact:
-# complex64 covers every complex32 addend, and the narrowing is the same rounding
-# the kernel performs when it writes the row back.
+# Compatibility for callers that pass a real torch.complex32 Tensor directly.
+# TTK's NumPy complex32 representation arrives here as float16 components and does
+# not hit this mapping; both TTK reference legs therefore use the same component
+# representation exercised by the binary kernel.
 _GOLDEN_PROMOTE = {torch.complex32: torch.complex64}
 
 
