@@ -34,6 +34,8 @@ constexpr int64_t DIM_3 = 3;
 constexpr int64_t DIM_4 = 4;
 
 const std::vector<ge::DataType> DTYPE_LIST = {ge::DataType::DT_FLOAT16, ge::DataType::DT_FLOAT};
+
+inline bool CheckedMul(int64_t lhs, int64_t rhs, int64_t& out) { return !__builtin_mul_overflow(lhs, rhs, &out); }
 } // namespace
 
 namespace optiling {
@@ -83,9 +85,34 @@ ge::graphStatus INTrainingReduceV2RegbaseTilingBase::GetShapeAttrsInfo()
         return ge::GRAPH_FAILED;
     }
 
+    int64_t totalElements = 0;
+    OP_CHECK_IF(!CheckedMul(a1, a0, totalElements) || !CheckedMul(totalElements, r, totalElements),
+                OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", ToString(xStorageShape).c_str(),
+                                                      "The total element count of input x overflows int64"),
+                return ge::GRAPH_FAILED);
+
     if (CheckDtypeValid() != ge::GRAPH_SUCCESS) {
         OP_LOGE(context_->GetNodeName(), "Not supported datatype info.");
         return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus INTrainingReduceV2RegbaseTilingBase::ParseSpatialProduct(int64_t firstDim, int64_t endDim)
+{
+    r = 1;
+    for (int64_t i = firstDim; i < endDim; ++i) {
+        const int64_t dim = xStorageShape.GetDim(i);
+        OP_CHECK_IF(dim <= 0,
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        context_->GetNodeName(), "x", ToString(xStorageShape).c_str(),
+                        "Every spatial reduction dimension of input x must be a positive number"),
+                    return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            !CheckedMul(r, dim, r),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", ToString(xStorageShape).c_str(),
+                                                  "The product of spatial dimensions of input x overflows int64"),
+            return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -115,7 +142,9 @@ ge::graphStatus INTrainingReduceV2RegbaseTilingBase::ParseShapeByFormat()
         if (ParseAndCheckNC() != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
         }
-        r = xStorageShape.GetDim(DIM_2) * xStorageShape.GetDim(DIM_3);
+        if (ParseSpatialProduct(DIM_2, NCHW_DIM_NUM) != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
     } else if (format == FORMAT_NCDHW) {
         OP_CHECK_IF(xDimNum != NCDHW_DIM_NUM,
                     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
@@ -125,7 +154,9 @@ ge::graphStatus INTrainingReduceV2RegbaseTilingBase::ParseShapeByFormat()
         if (ParseAndCheckNC() != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
         }
-        r = xStorageShape.GetDim(DIM_2) * xStorageShape.GetDim(DIM_3) * xStorageShape.GetDim(DIM_4);
+        if (ParseSpatialProduct(DIM_2, NCDHW_DIM_NUM) != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
     } else if (format == FORMAT_NHWC) {
         OP_CHECK_IF(
             xDimNum != NHWC_DIM_NUM,
@@ -133,13 +164,15 @@ ge::graphStatus INTrainingReduceV2RegbaseTilingBase::ParseShapeByFormat()
                                                      "The shape dim of input x must be 4 when the format of x is NHWC"),
             return ge::GRAPH_FAILED);
         a1 = xStorageShape.GetDim(DIM_0);
-        r = xStorageShape.GetDim(DIM_1) * xStorageShape.GetDim(DIM_2);
         a0 = xStorageShape.GetDim(DIM_3);
         OP_CHECK_IF(a1 <= 0 || a0 <= 0,
                     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                         context_->GetNodeName(), "x", ToString(xStorageShape).c_str(),
                         "The N-dimension and C-dimension of input x must be positive numbers"),
                     return ge::GRAPH_FAILED);
+        if (ParseSpatialProduct(DIM_1, DIM_3) != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
     } else if (format == FORMAT_NDHWC) {
         OP_CHECK_IF(xDimNum != NDHWC_DIM_NUM,
                     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
@@ -147,13 +180,15 @@ ge::graphStatus INTrainingReduceV2RegbaseTilingBase::ParseShapeByFormat()
                         "The shape dim of input x must be 5 when the format of x is NDHWC"),
                     return ge::GRAPH_FAILED);
         a1 = xStorageShape.GetDim(DIM_0);
-        r = xStorageShape.GetDim(DIM_1) * xStorageShape.GetDim(DIM_2) * xStorageShape.GetDim(DIM_3);
         a0 = xStorageShape.GetDim(DIM_4);
         OP_CHECK_IF(a1 <= 0 || a0 <= 0,
                     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                         context_->GetNodeName(), "x", ToString(xStorageShape).c_str(),
                         "The N-dimension and C-dimension of input x must be positive numbers"),
                     return ge::GRAPH_FAILED);
+        if (ParseSpatialProduct(DIM_1, DIM_4) != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
     } else if (format == FORMAT_ND) {
         OP_CHECK_IF(xDimNum < ND_MIN_DIM_NUM || xDimNum > ND_MAX_DIM_NUM,
                     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
@@ -163,7 +198,9 @@ ge::graphStatus INTrainingReduceV2RegbaseTilingBase::ParseShapeByFormat()
         if (ParseAndCheckNC() != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
         }
-        r = xStorageShape.GetShapeSize() / a1 / a0;
+        if (ParseSpatialProduct(DIM_2, xDimNum) != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
     } else {
         OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "x", ToString(format).c_str(),
                                    "NCHW, NHWC, NCDHW, NDHWC or ND");

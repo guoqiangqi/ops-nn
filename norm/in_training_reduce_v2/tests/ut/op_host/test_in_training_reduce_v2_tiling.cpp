@@ -20,6 +20,7 @@
 
 #include <iostream>
 #include <fstream>
+#include <limits>
 #include <vector>
 #include <gtest/gtest.h>
 #include "log/log.h"
@@ -168,6 +169,16 @@ static uint64_t SubRUbBytes(const INTrainingReduceV2ARFullReduceTilingData& td, 
 }
 
 constexpr uint64_t kUsableUb = 245760 - 512; // UB_SIZE - RESERVE_FOR_ALIGN
+
+static gert::StorageShape MakeStorageShape(const std::vector<int64_t>& dims)
+{
+    gert::StorageShape shape;
+    for (int64_t dim : dims) {
+        shape.MutableOriginShape().AppendDim(dim);
+        shape.MutableStorageShape().AppendDim(dim);
+    }
+    return shape;
+}
 
 // sub-R 一组自洽性断言：分块 / 分组参数彼此对得上，且 Kernel 按这组参数申请的 UB 不越界。
 // 任何 R（含超 uint32）都必须满足，用它取代逐用例手写断言。
@@ -519,4 +530,179 @@ TEST_F(INTrainingReduceV2TilingTest, tiling_ara_reduce_ndhwc_r0_rejected_023)
     gert::StorageShape out_shape = {{2, 1, 1, 1, 16}, {2, 1, 1, 1, 16}};
     uint64_t key = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_NDHWC);
     ASSERT_EQ(key, UINT64_MAX);
+}
+
+// ---------------------------------------------------------------------------
+// 空 Tensor 契约：任一轴为 0 均必须在 Host Tiling 阶段拒绝。
+// 覆盖四种固定 rank format 的逐轴 0、ND rank 2~8 的逐轴 0、
+// 多轴同时为 0 以及 rank-1 空 shape，避免只验一个空维就扩大宣称。
+// ---------------------------------------------------------------------------
+TEST_F(INTrainingReduceV2TilingTest, tiling_empty_tensor_all_axes_rejected_024)
+{
+    const std::vector<std::pair<ge::Format, std::vector<int64_t>>> fixedRankCases = {
+        {ge::FORMAT_NCHW, {2, 3, 4, 5}},
+        {ge::FORMAT_NHWC, {2, 3, 4, 5}},
+        {ge::FORMAT_NCDHW, {2, 3, 4, 5, 6}},
+        {ge::FORMAT_NDHWC, {2, 3, 4, 5, 6}},
+    };
+    for (const auto& [format, baseDims] : fixedRankCases) {
+        for (size_t axis = 0; axis < baseDims.size(); ++axis) {
+            auto dims = baseDims;
+            dims[axis] = 0;
+            SCOPED_TRACE("format=" + std::to_string(static_cast<int64_t>(format)) + ", axis=" + std::to_string(axis));
+            auto xShape = MakeStorageShape(dims);
+            auto outShape = MakeStorageShape(std::vector<int64_t>(dims.size(), 1));
+            EXPECT_EQ(RunTiling(xShape, outShape, ge::DT_FLOAT, format), UINT64_MAX);
+        }
+    }
+
+    for (size_t rank = 2; rank <= 8; ++rank) {
+        for (size_t axis = 0; axis < rank; ++axis) {
+            std::vector<int64_t> dims(rank, 2);
+            dims[axis] = 0;
+            SCOPED_TRACE("ND rank=" + std::to_string(rank) + ", axis=" + std::to_string(axis));
+            auto xShape = MakeStorageShape(dims);
+            auto outShape = MakeStorageShape(std::vector<int64_t>(rank, 1));
+            EXPECT_EQ(RunTiling(xShape, outShape, ge::DT_FLOAT, ge::FORMAT_ND), UINT64_MAX);
+        }
+    }
+
+    auto multiZeroShape = MakeStorageShape({0, 3, 0, 5});
+    auto multiZeroOut = MakeStorageShape({1, 1, 1, 1});
+    EXPECT_EQ(RunTiling(multiZeroShape, multiZeroOut, ge::DT_FLOAT, ge::FORMAT_NHWC), UINT64_MAX);
+
+    auto rankOneEmptyShape = MakeStorageShape({0});
+    auto rankOneOut = MakeStorageShape({1});
+    EXPECT_EQ(RunTiling(rankOneEmptyShape, rankOneOut, ge::DT_FLOAT, ge::FORMAT_ND), UINT64_MAX);
+}
+
+// ---------------------------------------------------------------------------
+// ARA 非法 shape：channel-last 分支的负维与错 rank 必须明确拒绝。
+// ---------------------------------------------------------------------------
+TEST_F(INTrainingReduceV2TilingTest, tiling_ara_negative_and_wrong_rank_rejected_025)
+{
+    const std::vector<std::pair<ge::Format, std::vector<int64_t>>> cases = {
+        {ge::FORMAT_NHWC, {2, 3, 4, -1}},
+        {ge::FORMAT_NDHWC, {2, -1, 4, 5, 6}},
+        {ge::FORMAT_NHWC, {2, 3, 4}},
+        {ge::FORMAT_NDHWC, {2, 3, 4, 5}},
+    };
+    for (const auto& [format, dims] : cases) {
+        SCOPED_TRACE("format=" + std::to_string(static_cast<int64_t>(format)) +
+                     ", rank=" + std::to_string(dims.size()));
+        auto xShape = MakeStorageShape(dims);
+        auto outShape = MakeStorageShape(std::vector<int64_t>(dims.size(), 1));
+        EXPECT_EQ(RunTiling(xShape, outShape, ge::DT_FLOAT, format), UINT64_MAX);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// ARA GM 行跨度超过 uint32 但仍在 3510 的 40-bit stride 范围内：
+// Host 必须保留 64 位 C，Kernel 的 DataCopyExtParams::srcStride 也不得收窄。
+// 本 UT 不分配巨型 Tensor，仅验证 tiling 数据和边界闸。
+// ---------------------------------------------------------------------------
+TEST_F(INTrainingReduceV2TilingTest, tiling_ara_src_stride_over_uint32_preserved_026)
+{
+    constexpr int64_t kC = (1LL << 30) + 129;
+    gert::StorageShape x_shape = {{1, 1, 2, kC}, {1, 1, 2, kC}};
+    gert::StorageShape out_shape = {{1, 1, 1, kC}, {1, 1, 1, kC}};
+    INTrainingReduceV2ARAReduceTilingData td{};
+    uint64_t key = RunTiling(x_shape, out_shape, ge::DT_FLOAT, ge::FORMAT_NHWC, nullptr, &td);
+
+    ASSERT_EQ(key, 400000U);
+    EXPECT_EQ(td.numC, static_cast<uint64_t>(kC));
+    const int64_t srcStrideBytes = CalcINTrainingReduceV2ARASrcStrideBytes(td.numC, td.tileCLen, sizeof(float));
+    EXPECT_EQ(srcStrideBytes, static_cast<int64_t>((td.numC - td.tileCLen) * sizeof(float)));
+    EXPECT_GT(srcStrideBytes, static_cast<int64_t>(UINT32_MAX));
+}
+
+// ---------------------------------------------------------------------------
+// Host 安全闸：空间轴乘积 / 总元素数溢出 int64，或 ARA 行宽超过
+// DataCopyPad 的 40-bit GM stride 时，必须拒绝而不是静默回绕。
+// ---------------------------------------------------------------------------
+TEST_F(INTrainingReduceV2TilingTest, tiling_shape_products_and_gm_stride_overflow_rejected_027)
+{
+    // Each shape below wraps to a positive value with unchecked int64
+    // multiplication, so an implementation that only tests the wrapped
+    // result for <= 0 would incorrectly accept it.
+    constexpr int64_t kPow32 = 1LL << 32;
+    gert::StorageShape spatialOverflow = {{1, kPow32, kPow32 + 1, 1}, {1, kPow32, kPow32 + 1, 1}};
+    gert::StorageShape spatialOverflowOut = {{1, 1, 1, 1}, {1, 1, 1, 1}};
+    EXPECT_EQ(RunTiling(spatialOverflow, spatialOverflowOut, ge::DT_FLOAT, ge::FORMAT_NHWC), UINT64_MAX);
+
+    gert::StorageShape ncOverflow = {{kPow32, kPow32 + 1, 1, 1}, {kPow32, kPow32 + 1, 1, 1}};
+    gert::StorageShape ncOverflowOut = {{1, 1, 1, 1}, {1, 1, 1, 1}};
+    EXPECT_EQ(RunTiling(ncOverflow, ncOverflowOut, ge::DT_FLOAT, ge::FORMAT_NCHW), UINT64_MAX);
+
+    constexpr int64_t kPow31 = 1LL << 31;
+    gert::StorageShape ncrOverflow = {{kPow31, kPow31, 1, 5}, {kPow31, kPow31, 1, 5}};
+    gert::StorageShape ncrOverflowOut = {{1, 1, 1, 1}, {1, 1, 1, 1}};
+    EXPECT_EQ(RunTiling(ncrOverflow, ncrOverflowOut, ge::DT_FLOAT, ge::FORMAT_NCHW), UINT64_MAX);
+
+    constexpr int64_t kStrideTooWideC = 1LL << 38;
+    gert::StorageShape strideOverflow = {{1, 1, 2, kStrideTooWideC}, {1, 1, 2, kStrideTooWideC}};
+    gert::StorageShape strideOverflowOut = {{1, 1, 1, kStrideTooWideC}, {1, 1, 1, kStrideTooWideC}};
+    EXPECT_EQ(RunTiling(strideOverflow, strideOverflowOut, ge::DT_FLOAT, ge::FORMAT_NHWC), UINT64_MAX);
+}
+
+// Exact 40-bit DataCopyPad GM-stride boundary for both supported dtypes.
+TEST_F(INTrainingReduceV2TilingTest, tiling_ara_gm_stride_exact_boundaries_028)
+{
+    const auto expectAccepted = [](int64_t c, ge::DataType dtype) {
+        auto xShape = MakeStorageShape({1, 1, 1, c});
+        auto outShape = MakeStorageShape({1, 1, 1, c});
+        EXPECT_EQ(RunTiling(xShape, outShape, dtype, ge::FORMAT_NHWC), 400000U);
+    };
+    const auto expectRejected = [](int64_t c, ge::DataType dtype) {
+        auto xShape = MakeStorageShape({1, 1, 1, c});
+        auto outShape = MakeStorageShape({1, 1, 1, c});
+        EXPECT_EQ(RunTiling(xShape, outShape, dtype, ge::FORMAT_NHWC), UINT64_MAX);
+    };
+
+    expectAccepted((1LL << 38) - 1, ge::DT_FLOAT);
+    expectRejected(1LL << 38, ge::DT_FLOAT);
+    expectAccepted((1LL << 39) - 1, ge::DT_FLOAT16);
+    expectRejected(1LL << 39, ge::DT_FLOAT16);
+}
+
+// R may reach INT64_MAX when N=C=1.  Byte arithmetic must route this shape to
+// sub-R before multiplying R by the dtype width; the old signed expression
+// wrapped and commonly selected the full-load path with rAlign=0.
+TEST_F(INTrainingReduceV2TilingTest, tiling_ar_full_reduce_r_dtype_bytes_overflow_safe_029)
+{
+    constexpr int64_t kMaxI64 = std::numeric_limits<int64_t>::max();
+    const std::vector<std::pair<ge::DataType, uint64_t>> cases = {
+        {ge::DT_FLOAT16, sizeof(uint16_t)},
+        {ge::DT_FLOAT, sizeof(float)},
+    };
+    for (const auto& [dtype, elemSize] : cases) {
+        SCOPED_TRACE("dtype=" + std::to_string(static_cast<int64_t>(dtype)));
+        auto xShape = MakeStorageShape({1, 1, kMaxI64});
+        auto outShape = MakeStorageShape({1, 1, 1});
+        INTrainingReduceV2ARFullReduceTilingData td{};
+        ASSERT_EQ(RunTiling(xShape, outShape, dtype, ge::FORMAT_ND, &td), 200000U);
+        ASSERT_EQ(td.numR, static_cast<uint64_t>(kMaxI64));
+        ExpectSubRSelfConsistent(td, elemSize);
+    }
+}
+
+// With totalCnt=INT64_MAX and 64 cores, the last core's mathematical upper
+// bound is 64*2^57=2^63.  The shared range helpers must clamp by subtraction,
+// and the Host tiling values must exercise that exact boundary.
+TEST_F(INTrainingReduceV2TilingTest, tiling_ar_full_reduce_last_core_range_overflow_safe_030)
+{
+    constexpr uint64_t kMaxI64 = static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
+    constexpr uint64_t kPerCoreCnt = 1ULL << 57;
+    constexpr uint64_t kLastBlock = 63;
+
+    auto xShape = MakeStorageShape({static_cast<int64_t>(kMaxI64), 1, 1});
+    auto outShape = MakeStorageShape({static_cast<int64_t>(kMaxI64), 1, 1});
+    INTrainingReduceV2ARFullReduceTilingData td{};
+    ASSERT_EQ(RunTiling(xShape, outShape, ge::DT_FLOAT, ge::FORMAT_ND, &td), 200000U);
+    ASSERT_EQ(td.isSubRTiling, 0U);
+    ASSERT_EQ(td.perCoreCnt, kPerCoreCnt);
+
+    const uint64_t start = CalcINTrainingReduceV2ARStartIndex(kLastBlock, td.perCoreCnt, kMaxI64);
+    EXPECT_EQ(start, kMaxI64 - kPerCoreCnt + 1);
+    EXPECT_EQ(CalcINTrainingReduceV2AREndIndex(start, td.perCoreCnt, kMaxI64), kMaxI64);
 }

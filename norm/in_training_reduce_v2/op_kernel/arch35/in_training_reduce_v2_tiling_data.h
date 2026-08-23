@@ -56,4 +56,44 @@ struct INTrainingReduceV2ARAReduceTilingData {
     uint64_t numChunks; // ceil(numR / rFactor)
 };
 
+// DataCopyExtParams::srcStride is a byte stride.  Keep the arithmetic in
+// 64 bits: valid arch35 GM strides can exceed UINT32_MAX and are bounded by
+// the Host tiling check to less than 2^40 bytes.
+#if defined(__CCE_AICORE__)
+#define IN_TRAINING_REDUCE_V2_AICORE __aicore__
+#else
+#define IN_TRAINING_REDUCE_V2_AICORE
+#endif
+IN_TRAINING_REDUCE_V2_AICORE inline constexpr int64_t CalcINTrainingReduceV2ARASrcStrideBytes(uint64_t numC,
+                                                                                              uint64_t currentC,
+                                                                                              uint64_t elemSize)
+{
+    return static_cast<int64_t>(numC - currentC) * static_cast<int64_t>(elemSize);
+}
+
+// Clamp the full-load AR tile range without ever evaluating a product or sum
+// beyond totalCnt.  The last core can hit this boundary for totalCnt=INT64_MAX:
+// 64 * ceil(INT64_MAX / 64) is 2^63 and would overflow signed int64.
+IN_TRAINING_REDUCE_V2_AICORE inline constexpr uint64_t CalcINTrainingReduceV2ARStartIndex(uint64_t blockIdx,
+                                                                                          uint64_t perCoreCnt,
+                                                                                          uint64_t totalCnt)
+{
+    if (perCoreCnt == 0 || totalCnt == 0 || blockIdx > (totalCnt - 1) / perCoreCnt) {
+        return totalCnt;
+    }
+    return blockIdx * perCoreCnt;
+}
+
+IN_TRAINING_REDUCE_V2_AICORE inline constexpr uint64_t CalcINTrainingReduceV2AREndIndex(uint64_t startIndex,
+                                                                                        uint64_t perCoreCnt,
+                                                                                        uint64_t totalCnt)
+{
+    if (startIndex >= totalCnt) {
+        return totalCnt;
+    }
+    const uint64_t remaining = totalCnt - startIndex;
+    return startIndex + ((perCoreCnt < remaining) ? perCoreCnt : remaining);
+}
+#undef IN_TRAINING_REDUCE_V2_AICORE
+
 #endif // _IN_TRAINING_REDUCE_V2_TILING_DATA_H_

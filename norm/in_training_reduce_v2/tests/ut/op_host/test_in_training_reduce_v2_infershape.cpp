@@ -142,6 +142,11 @@ TEST_F(INTrainingReduceV2InferTest, infer_shape_dynamic_minus2_005)
     TENSOR_INPUT_WITH_SHAPE(test_op, x, input_x_shape, input_x_dtype, FORMAT_ND, shape_range_x);
 
     EXPECT_EQ(InferShapeTest(test_op), ge::GRAPH_SUCCESS);
+    const std::vector<int64_t> expected_output_shape = {-2};
+    auto output_sum_desc = test_op.GetOutputDesc(0);
+    EXPECT_EQ(output_sum_desc.GetShape().GetDims(), expected_output_shape);
+    auto output_square_sum_desc = test_op.GetOutputDesc(1);
+    EXPECT_EQ(output_square_sum_desc.GetShape().GetDims(), expected_output_shape);
 }
 
 // ---------------------------------------------------------------------------

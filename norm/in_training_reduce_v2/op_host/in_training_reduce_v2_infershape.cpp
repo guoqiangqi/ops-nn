@@ -15,6 +15,7 @@
 
 #include "log/log.h"
 #include "register/op_impl_registry.h"
+#include "op_common/op_host/util/shape_util.h"
 
 using namespace ge;
 using namespace Ops::Base;
@@ -34,6 +35,12 @@ static ge::graphStatus InferShape4INTrainingReduceV2(gert::InferShapeContext* co
     OP_CHECK_NULL_WITH_CONTEXT(context, sum_shape);
     gert::Shape* square_sum_shape = context->GetOutputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, square_sum_shape);
+
+    if (Ops::Base::IsUnknownRank(*x_shape)) {
+        Ops::Base::SetUnknownRank(*sum_shape);
+        Ops::Base::SetUnknownRank(*square_sum_shape);
+        return GRAPH_SUCCESS;
+    }
 
     // C 轴的位置由 **origin format** 决定，不能硬编码 dim 1：
     //   channel-first（NCHW / NCDHW / ND）—— C 在 dim 1；

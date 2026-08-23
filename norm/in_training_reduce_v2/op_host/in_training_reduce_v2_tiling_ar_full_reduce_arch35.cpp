@@ -55,7 +55,17 @@ bool INTrainingReduceV2ARFullReduceTiling::IsCapable()
         elemSize = FP16_BYTE;
     }
 
-    uint64_t rAlign = Ops::Base::CeilAlign(r * elemSize, ubBlockSize) / elemSize;
+    const uint64_t elemSizeU64 = static_cast<uint64_t>(elemSize);
+    const uint64_t elementsPerBlock = static_cast<uint64_t>(ubBlockSize) / elemSizeU64;
+    const uint64_t rAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(r), elementsPerBlock);
+    const uint64_t usable = aicoreParams_.ubSize - RESERVE_FOR_ALIGN;
+    // If the double-buffered input row alone cannot fit in UB, the full-load
+    // denominator below is necessarily larger than usable.  Route to sub-R
+    // before forming byte products: r can be INT64_MAX, for which r*2/r*4
+    // would overflow signed int64 (and fp32 also exceeds uint64).
+    if (rAlign > usable / (elemSizeU64 * NUM_2)) {
+        return DoSubRTiling(rAlign, 0, elemSize);
+    }
     // 计算二分累加折叠点：小于 rAlign 的最大 2 的幂
     uint64_t binAddQuotient = rAlign == 0 ? 1 : (1UL << (ULONG_BIT_LEN - 1 - __builtin_clzl(rAlign)));
     binAddQuotient = (binAddQuotient == rAlign) ? binAddQuotient / NUM_2 : binAddQuotient;
@@ -68,7 +78,7 @@ bool INTrainingReduceV2ARFullReduceTiling::IsCapable()
     //   outQueueSquareSum_:   sizeof(float)            # 双 buf → * 2
     //   binaryAddBuf_:        binAddBufferOneline      # Σx  折叠 scratch
     //   squareBinaryAddBuf_:  binAddBufferOneline      # Σx² 折叠 scratch（独立，消除跨 VEC_SCOPE 冒险）
-    uint64_t cInner = (aicoreParams_.ubSize - RESERVE_FOR_ALIGN) /
+    uint64_t cInner = usable /
                       (rAlign * elemSize * NUM_2 + sizeof(float) * NUM_2 * NUM_2 + binAddBufferOneline * NUM_2);
     if (cInner < 1) {
         // 单行 R 全载超单次 UB 容量 → sub-R 分块路径（DESIGN §6.3 路 A），同 TilingKey + isSubRTiling 标志。

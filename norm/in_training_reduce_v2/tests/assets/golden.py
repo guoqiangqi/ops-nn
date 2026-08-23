@@ -48,8 +48,8 @@ _TOL = {
 }
 
 
-def _kernel_compute_input(x):
-    """Match the kernel input arithmetic without lowering a diagnostic FP64 input."""
+def _competitor_compute_input(x):
+    """Apply the public FP16/FP32 input and fixed-FP32-output contract."""
     if x.dtype in (torch.float16, torch.bfloat16):
         return x.to(torch.float32)
     return x
@@ -134,41 +134,34 @@ def _kernel_golden(x, **kwargs):
 
 
 class _INTrainingReduceV2Compose:
-    """Independent GPU competitor composition aligned with the arch35 kernel.
+    """Independent Torch composition derived from the public operator contract.
 
-    Operation order follows the implementation, rather than replacing the two
-    outputs with a variance/mean identity:
-
-    1. ``LoadTensorForDtypeTIn`` promotes FP16 lanes to FP32;
-    2. the sum path reduces the original values;
-    3. the square-sum path performs ``Mul(x, x)`` first, then reduces it;
-    4. both NPU outputs are stored as FP32.
-
-    High-level Torch cannot prescribe the exact RegBase VL=64 lane-wise
-    ``ReduceSum``/pairwise tree used by ``in_training_reduce_v2_ar_full_reduce.h``.
-    This composition therefore matches the observable dtype and operation
-    sequence, while the backend owns the internal reduction tree.
+    The contract defines two separate statistics, ``sum(x)`` and
+    ``sum(square(x))``, with FP16/FP32 inputs and fixed FP32 outputs.  The
+    competitor expresses those equations directly with high-level Torch ops;
+    it intentionally makes no assumption about the NPU kernel's tiling, vector
+    width, reduction tree, or instruction sequence.
     """
 
     def __init__(self, **kwargs):
         self.input_format = _input_format(kwargs)
 
     def __call__(self, x, **kwargs):
-        x_compute = _kernel_compute_input(x)
+        x_compute = _competitor_compute_input(x)
         reduce_dims = _spatial_dims(x_compute, kwargs, self.input_format)
 
         if reduce_dims:
-            # Kernel sum path: reduce the original x lanes.
+            # Contract equation 1: reduce the original values.
             sum_out = torch.sum(x_compute, dim=reduce_dims, keepdim=True)
-            # Kernel square-sum path: Mul first, then an independent reduction.
+            # Contract equation 2: square each value, then reduce independently.
             squared = torch.mul(x_compute, x_compute)
             square_sum_out = torch.sum(squared, dim=reduce_dims, keepdim=True)
         else:
             sum_out = torch.clone(x_compute)
             square_sum_out = torch.mul(x_compute, x_compute)
 
-        # NPU T_SUM is always float.  This cast aligns the competitor outputs;
-        # it does not alter the Promote-aware CPU true-value path in _compute().
+        # Both public outputs are fixed FP32.  This does not alter the
+        # Promote-aware CPU true-value path in _compute().
         return [
             sum_out.to(dtype=torch.float32),
             square_sum_out.to(dtype=torch.float32),

@@ -73,6 +73,7 @@ protected:
     ge::graphStatus CheckDtypeValid();
     ge::graphStatus CheckShapeAllNotNegative(gert::Shape& shape);
     ge::graphStatus ParseShapeByFormat();
+    ge::graphStatus ParseSpatialProduct(int64_t firstDim, int64_t endDim);
     // N / C 轴取值 + 正数校验，NCHW / NCDHW / ND 三个分支共用
     ge::graphStatus ParseAndCheckNC();
 

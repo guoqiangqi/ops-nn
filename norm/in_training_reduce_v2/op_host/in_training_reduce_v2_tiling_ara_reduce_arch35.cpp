@@ -27,6 +27,7 @@ constexpr uint64_t FP16_BYTES = sizeof(uint16_t);
 constexpr uint64_t DOUBLE_BUFFER = 2;
 constexpr uint64_t OUTPUT_NUM = 2;
 constexpr uint64_t A0_UB_FACTOR = 2;
+constexpr uint64_t MAX_GM_STRIDE_BYTES = (1UL << 40) - 1;
 } // namespace
 
 namespace optiling {
@@ -38,6 +39,9 @@ bool INTrainingReduceV2ARAReduceTiling::IsCapable()
 ge::graphStatus INTrainingReduceV2ARAReduceTiling::DoOpTiling()
 {
     const uint64_t elemSize = dataType == ge::DT_FLOAT16 ? FP16_BYTES : FP32_BYTES;
+    OP_CHECK_IF(static_cast<uint64_t>(a0) > MAX_GM_STRIDE_BYTES / elemSize,
+                OP_LOGE(context_->GetNodeName(), "ARA input row exceeds the 40-bit GM stride limit."),
+                return ge::GRAPH_FAILED);
     const uint64_t tileCLen = static_cast<uint64_t>(vlfp32) * A0_UB_FACTOR;
     const uint64_t outputBytes = tileCLen * FP32_BYTES * OUTPUT_NUM;
 

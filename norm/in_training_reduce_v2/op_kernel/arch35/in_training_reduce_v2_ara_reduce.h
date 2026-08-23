@@ -32,6 +32,8 @@ using AscendC::Reg::StoreAlign;
 using AscendC::Reg::UpdateMask;
 
 constexpr uint32_t ARA_PAIRWISE_GROUP = 4;
+static_assert(sizeof(decltype(DataCopyExtParams::srcStride)) >= sizeof(int64_t),
+              "ARA GM source stride requires a 64-bit DataCopyExtParams field");
 
 template <typename T_X>
 class INTrainingReduceV2ARAReduce {
@@ -124,8 +126,8 @@ private:
         DataCopyExtParams copyParams{
             static_cast<uint16_t>(currentR),
             static_cast<uint32_t>(currentC * sizeof(T_X)),
-            static_cast<uint32_t>((numC_ - currentC) * sizeof(T_X)),
-            static_cast<uint32_t>(0),
+            CalcINTrainingReduceV2ARASrcStrideBytes(numC_, currentC, sizeof(T_X)),
+            static_cast<int64_t>(0),
             0,
         };
         DataCopyPadExtParams<T_X> padParams{

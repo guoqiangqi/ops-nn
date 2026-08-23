@@ -111,12 +111,11 @@ public:
             ProcessSubR();
             return;
         }
-        int64_t totalCnt = numN_ * cOuter_;
-        // perCoreCnt_ 为 uint64_t，先显式降回 int64_t，避免与 totalCnt 做有符号/无符号混合比较
-        int64_t perCoreCnt = static_cast<int64_t>(perCoreCnt_);
-        int64_t startIndex = blockIdx_ * perCoreCnt;
-        int64_t endIndex = ((blockIdx_ + 1) * perCoreCnt > totalCnt) ? totalCnt : (blockIdx_ + 1) * perCoreCnt;
-        for (int64_t i = startIndex; i < endIndex; ++i) {
+        const uint64_t totalCnt = static_cast<uint64_t>(numN_) * static_cast<uint64_t>(cOuter_);
+        const uint64_t startIndex = CalcINTrainingReduceV2ARStartIndex(static_cast<uint64_t>(blockIdx_), perCoreCnt_,
+                                                                       totalCnt);
+        const uint64_t endIndex = CalcINTrainingReduceV2AREndIndex(startIndex, perCoreCnt_, totalCnt);
+        for (uint64_t i = startIndex; i < endIndex; ++i) {
             uint64_t nIdx = i % numN_;
             uint64_t cIdx = i / numN_;
             uint64_t cOffset = cIdx * cInner_;
