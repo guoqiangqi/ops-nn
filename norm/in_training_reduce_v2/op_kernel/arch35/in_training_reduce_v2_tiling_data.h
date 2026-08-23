@@ -40,4 +40,60 @@ struct INTrainingReduceV2ARFullReduceTilingData {
     uint64_t tailChunks;     // 末组的 chunk 数 = numChunks - (numGroups-1)*chunksPerGroup
 };
 
+// ARA reduce（NHWC / NDHWC）路径 TilingData。
+// 输入物理布局抽象为 [N, R, C]，按 C 切 tile、沿 R 归约；R 放不下 UB 时按 rFactor 分块，
+// sum / square_sum 的 fp32 向量累加器跨分块保留在 UB 中，因此总 UB 占用与 numR 无关。
+struct INTrainingReduceV2ARAReduceTilingData {
+    uint64_t numN;       // N 轴（A1）
+    uint64_t numR;       // 空间规约轴 R = H*W（5D: D*H*W）
+    uint64_t numC;       // C 轴（A0，channel-last 的末维）
+    uint64_t totalTiles; // numN * cOuter
+    uint64_t tilesPerCore;
+    uint64_t cOuter;    // ceil(numC / tileCLen)
+    uint64_t tileCLen;  // 常规 C tile 长度（fp32 VL 的整数倍）
+    uint64_t tileCTail; // 尾 C tile 的有效长度
+    uint64_t rFactor;   // 单次搬入 UB 的 R 行数
+    uint64_t numChunks; // ceil(numR / rFactor)
+};
+
+// DataCopyExtParams::srcStride is a byte stride.  Keep the arithmetic in
+// 64 bits: valid arch35 GM strides can exceed UINT32_MAX and are bounded by
+// the Host tiling check to less than 2^40 bytes.
+#if defined(__CCE_AICORE__)
+#define IN_TRAINING_REDUCE_V2_AICORE __aicore__
+#else
+#define IN_TRAINING_REDUCE_V2_AICORE
+#endif
+IN_TRAINING_REDUCE_V2_AICORE inline constexpr int64_t CalcINTrainingReduceV2ARASrcStrideBytes(uint64_t numC,
+                                                                                              uint64_t currentC,
+                                                                                              uint64_t elemSize)
+{
+    return static_cast<int64_t>(numC - currentC) * static_cast<int64_t>(elemSize);
+}
+
+// Clamp the full-load AR tile range without ever evaluating a product or sum
+// beyond totalCnt.  The last core can hit this boundary for totalCnt=INT64_MAX:
+// 64 * ceil(INT64_MAX / 64) is 2^63 and would overflow signed int64.
+IN_TRAINING_REDUCE_V2_AICORE inline constexpr uint64_t CalcINTrainingReduceV2ARStartIndex(uint64_t blockIdx,
+                                                                                          uint64_t perCoreCnt,
+                                                                                          uint64_t totalCnt)
+{
+    if (perCoreCnt == 0 || totalCnt == 0 || blockIdx > (totalCnt - 1) / perCoreCnt) {
+        return totalCnt;
+    }
+    return blockIdx * perCoreCnt;
+}
+
+IN_TRAINING_REDUCE_V2_AICORE inline constexpr uint64_t CalcINTrainingReduceV2AREndIndex(uint64_t startIndex,
+                                                                                        uint64_t perCoreCnt,
+                                                                                        uint64_t totalCnt)
+{
+    if (startIndex >= totalCnt) {
+        return totalCnt;
+    }
+    const uint64_t remaining = totalCnt - startIndex;
+    return startIndex + ((perCoreCnt < remaining) ? perCoreCnt : remaining);
+}
+#undef IN_TRAINING_REDUCE_V2_AICORE
+
 #endif // _IN_TRAINING_REDUCE_V2_TILING_DATA_H_

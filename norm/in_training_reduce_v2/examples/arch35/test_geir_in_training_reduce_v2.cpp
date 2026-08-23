@@ -141,6 +141,10 @@ int main(int argc, char* argv[])
             xFormat = FORMAT_NCDHW;
             xShape = {2, 3, 4, 4, 8};
         }
+        if (fmt == "NDHWC") {
+            xFormat = FORMAT_NDHWC;
+            xShape = {2, 4, 4, 8, 3};
+        }
         if (fmt == "ND") {
             xFormat = FORMAT_ND;
             xShape = {2, 3, 64};
@@ -148,6 +152,10 @@ int main(int argc, char* argv[])
         if (fmt == "NCHW") {
             xFormat = FORMAT_NCHW;
             xShape = {2, 3, 8, 8};
+        }
+        if (fmt == "NHWC") {
+            xFormat = FORMAT_NHWC;
+            xShape = {2, 8, 8, 3};
         }
     }
     printf("%s - INFO - [XIR]: x dtype=%d format=%d shape=[", GetTime().c_str(), xDtype, xFormat);

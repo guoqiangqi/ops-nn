@@ -15,9 +15,8 @@
  *     - InferShape：输入 x [N,C,H,W] → sum/square_sum shape 均为 [N,C,1,1]
  *                   （N,C 取自 x、空间轴置 1）；5D [N,C,D,H,W] → [N,C,1,1,1]。
  *     - C 轴位置由 origin format 决定：channel-first（NCHW/NCDHW/ND）在 dim 1，
- *       channel-last（NHWC/NDHWC）在最后一维。def.cpp 的 Format 列声明的是
- *       storage format，约束不到 origin format —— 后者由用户网络决定（TF 来源
- *       天然是 NHWC），GE 会插 TransData 转排布，但 InferShape 跑在其之前。
+ *       channel-last（NHWC/NDHWC）在最后一维。950 对两类公开排布均直接支持；
+ *       InferShape 仍按 origin format 判断用户网络中的 C 轴语义。
  *
  *   InferDataType（输出恒 DT_FLOAT）已按交付件划分挪到
  *   op_graph/in_training_reduce_v2_graph_infer.cpp。op_graph UT 模块只链
@@ -143,6 +142,11 @@ TEST_F(INTrainingReduceV2InferTest, infer_shape_dynamic_minus2_005)
     TENSOR_INPUT_WITH_SHAPE(test_op, x, input_x_shape, input_x_dtype, FORMAT_ND, shape_range_x);
 
     EXPECT_EQ(InferShapeTest(test_op), ge::GRAPH_SUCCESS);
+    const std::vector<int64_t> expected_output_shape = {-2};
+    auto output_sum_desc = test_op.GetOutputDesc(0);
+    EXPECT_EQ(output_sum_desc.GetShape().GetDims(), expected_output_shape);
+    auto output_square_sum_desc = test_op.GetOutputDesc(1);
+    EXPECT_EQ(output_square_sum_desc.GetShape().GetDims(), expected_output_shape);
 }
 
 // ---------------------------------------------------------------------------
