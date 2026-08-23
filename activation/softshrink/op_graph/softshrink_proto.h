@@ -41,6 +41,25 @@ REG_OP(Softshrink)
     .ATTR(lambd, Float, 0.5)
     .OP_END_FACTORY_REG(Softshrink)
 
+/**
+ * @brief Legacy-compatible SoftShrink registration.
+ *
+ * @par Inputs:
+ * One input:
+ * @li input_x: A Tensor. Must be one of: float16, float32, bfloat16.
+ *
+ * @par Attributes:
+ * @li lambd: An optional float. Defaults to 0.5.
+ *
+ * @par Outputs:
+ * output_y: A Tensor with the same type and shape as input_x.
+ */
+REG_OP(SoftShrink)
+    .INPUT(input_x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .OUTPUT(output_y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
+    .ATTR(lambd, Float, 0.5)
+    .OP_END_FACTORY_REG(SoftShrink)
+
 } // namespace ge
 
 #endif // OPS_OP_PROTO_INC_SOFTSHRINK_H_
