@@ -45,7 +45,7 @@ constexpr int64_t TQ_COMPRESS_MAX_TOKENS_PER_BATCH = 12;
 constexpr int64_t TQ_COMPRESS_NORM_SLOT_FLOATS = 16;
 constexpr int64_t TQ_COMPRESS_UB_RESERVE = 1024;
 
-// slot layout: [0, headDim/2) packed nibbles | [headDim/2, headDim/2+2) vecNorm fp16 | pad
+// Mode 0: packed nibbles | fp16 latent norm | pad. Mode 1: packed nibbles | fp16 corrected scale.
 inline int64_t TqCompressSlotSize(int64_t headDim)
 {
     int64_t used = headDim / 2 + TQ_COMPRESS_SCALE_BYTES;

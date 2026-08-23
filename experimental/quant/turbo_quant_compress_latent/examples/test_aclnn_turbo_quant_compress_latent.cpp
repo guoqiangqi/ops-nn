@@ -9,6 +9,7 @@
  */
 
 #include <cmath>
+#include <cstdlib>
 #include <iostream>
 #include <vector>
 #include "acl/acl.h"
@@ -28,9 +29,9 @@
 
 constexpr int64_t NUM_TOKENS = 2;
 constexpr int64_t HEAD_DIM = 512;
-constexpr int64_t SLOT_SIZE = 320; // alignUp(HEAD_DIM / 2 + 2, 64)
+constexpr int64_t LEGACY_SLOT_SIZE = 320;  // alignUp(HEAD_DIM / 2 + 2, 64)
+constexpr int64_t COMPACT_SLOT_SIZE = 258; // HEAD_DIM / 2 + sizeof(float16)
 constexpr int64_t N_CENT = 16;
-constexpr int64_t OUTPUT_MODE = 0;
 
 int64_t GetShapeSize(const std::vector<int64_t>& shape)
 {
@@ -90,8 +91,20 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
     return 0;
 }
 
-int main()
+int main(int argc, char* argv[])
 {
+    const char* outputModeEnv = std::getenv("TQ_OUTPUT_MODE");
+    int64_t outputMode = 0;
+    if (argc > 1) {
+        outputMode = std::strtol(argv[1], nullptr, 10);
+    } else if (outputModeEnv != nullptr) {
+        outputMode = std::strtol(outputModeEnv, nullptr, 10);
+    }
+    CHECK_RET(outputMode == 0 || outputMode == 1,
+              LOG_PRINT("output_mode only supports 0 or 1, but got %ld\n", outputMode); return 1);
+    const int64_t slotSize = outputMode == 1 ? COMPACT_SLOT_SIZE : LEGACY_SLOT_SIZE;
+    LOG_PRINT("run TurboQuantCompressLatent with output_mode=%ld, slot_size=%ld\n", outputMode, slotSize);
+
     // 1. （固定写法）device/stream初始化，参考acl API手册
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
@@ -102,7 +115,7 @@ int main()
     // 2. 构造输入与输出，需要根据API的接口自定义构造
     std::vector<int64_t> latentShape = {NUM_TOKENS, HEAD_DIM};
     std::vector<int64_t> centroidsShape = {N_CENT};
-    std::vector<int64_t> slotShape = {NUM_TOKENS, SLOT_SIZE};
+    std::vector<int64_t> slotShape = {NUM_TOKENS, slotSize};
 
     void* latentDeviceAddr = nullptr;
     void* centroidsDeviceAddr = nullptr;
@@ -121,7 +134,7 @@ int main()
     std::vector<float> centroidsHostData = {
         -0.1209128f, -0.0911112f, -0.0711246f, -0.0551360f, -0.0413207f, -0.0287497f, -0.0170049f, -0.0056868f,
         0.0054729f,  0.0168041f,  0.0285761f,  0.0410862f,  0.0549298f,  0.0710182f,  0.0911537f,  0.1203780f};
-    std::vector<uint8_t> slotHostData(NUM_TOKENS * SLOT_SIZE, 0);
+    std::vector<uint8_t> slotHostData(NUM_TOKENS * slotSize, 0);
 
     // 创建latent aclTensor
     ret = CreateAclTensor(latentHostData, latentShape, &latentDeviceAddr, aclDataType::ACL_FLOAT, &latent);
@@ -139,7 +152,7 @@ int main()
 
     // 调用aclnnTurboQuantCompressLatent第一段接口
     ret = aclnnTurboQuantCompressLatentGetWorkspaceSize(
-        latent, centroids, OUTPUT_MODE, slot, &workspaceSize, &executor);
+        latent, centroids, outputMode, slot, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTurboQuantCompressLatentGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
 

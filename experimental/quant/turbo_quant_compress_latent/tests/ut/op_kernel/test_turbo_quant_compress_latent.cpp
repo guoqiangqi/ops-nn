@@ -111,7 +111,25 @@ TEST_F(turbo_quant_compress_latent_test, batched_ragged_tail) { RunCase(33, 8, 3
 // Batch at the compile-time maximum.
 TEST_F(turbo_quant_compress_latent_test, batched_max) { RunCase(24, 12, 12); }
 
-TEST_F(turbo_quant_compress_latent_test, compact_corrected) { RunCase(33, 8, 8, "gauss_lat", 1); }
+// Compact corrected mode uses the same split/batch machinery but adds centroid-norm correction and
+// writes a non-aligned 258-byte GM row. Cover each control-flow boundary independently.
+TEST_F(turbo_quant_compress_latent_test, compact_single_token) { RunCase(1, 1, 1, "gauss_lat", 1); }
+
+TEST_F(turbo_quant_compress_latent_test, compact_one_token_per_core) { RunCase(8, 1, 1, "gauss_lat", 1); }
+
+TEST_F(turbo_quant_compress_latent_test, compact_ragged_last_core) { RunCase(33, 8, 1, "gauss_lat", 1); }
+
+TEST_F(turbo_quant_compress_latent_test, compact_batched_ragged_tail) { RunCase(33, 8, 3, "gauss_lat", 1); }
+
+TEST_F(turbo_quant_compress_latent_test, compact_batched_max) { RunCase(24, 12, 12, "gauss_lat", 1); }
+
+TEST_F(turbo_quant_compress_latent_test, compact_empty_tensor) { RunCase(0, 1, 1, "gauss_lat", 1); }
+
+TEST_F(turbo_quant_compress_latent_test, compact_uniform_wide_range) { RunCase(33, 8, 8, "uniform", 1); }
+
+TEST_F(turbo_quant_compress_latent_test, compact_all_centroid_offsets) { RunCase(1, 1, 1, "all_centroids", 1); }
+
+TEST_F(turbo_quant_compress_latent_test, compact_non_finite) { RunCase(9, 4, 4, "mixinf", 1); }
 
 // Batch larger than the tokens a core owns: the count clamps on the very first batch.
 TEST_F(turbo_quant_compress_latent_test, batch_larger_than_tokens) { RunCase(5, 5, 12); }

@@ -35,6 +35,13 @@
   slot_{i,k} = nibble_{i,2k}\ |\ (nibble_{i,2k+1} \ll 4), \quad 0 \le k < headDim/2
   $$
 
+  `output_mode=1`额外计算：
+
+  $$
+  correctedScale_i = \frac{norm_i}
+  {\sqrt{\sum_d centroids_{nibble_{i,d}}^2 + \epsilon}}
+  $$
+
   由于`centroids`升序排列，相邻中心的中点构成15个单调递增的边界，统计`u`超过了多少个边界即等价于取最近的码本中心下标。
 
 ## 参数说明
@@ -110,6 +117,9 @@
 ## 性能
 
 测试环境：Atlas A2 训练系列产品（910B4，40 个 Vector 核，UB 192 KB），CANN 9.0.1。耗时取 `torch_npu.profiler` 落盘的 `kernel_details.csv` 中 `Duration(us)` 的最小值（warmup 5 次、active 10~15 次）。`headDim` 固定为 512。
+
+> 以下为既有 `output_mode=0`（320B slot）实测数据，不代表本次新增的
+> `output_mode=1`（258B compact corrected slot）性能；模式1需按 `TEST_GUIDE.md` 单独补测。
 
 ### 与 DynamicQuant（INT4）的对比
 

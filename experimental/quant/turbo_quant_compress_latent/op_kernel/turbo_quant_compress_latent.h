@@ -14,11 +14,13 @@
  *
  * Input  latent    [numTokens, headDim] fp32, already rotated by the signed Hadamard and NOT normalized.
  * Input  centroids [16]                 fp32, the Lloyd-Max codebook, sorted ascending.
- * Output slot      [numTokens, slotSize] uint8, slotSize = alignUp(headDim / 2 + 2, 64).
+ * Output slot      [numTokens, slotSize] uint8. Mode 0 uses alignUp(headDim / 2 + 2, 64); mode 1 uses
+ *                  headDim / 2 + 2.
  *
  * Per token: norm = ||z|| ; u = z / norm ; nibble[d] = #{midpoint boundaries <= u[d]}, i.e. the index of
  * the nearest centroid ; the nibbles are packed two per byte in dim order into slot[0, headDim/2) and the
- * fp16 norm is stored at slot[headDim/2, headDim/2 + 2). The remaining pad bytes are zero.
+ * fp16 scale is stored at slot[headDim/2, headDim/2 + 2). Mode 0 stores the latent norm and zeroes the
+ * remaining pad bytes. Mode 1 stores norm(latent) / norm(selectedCentroids) without output padding.
  *
  * The nearest-centroid search is a chain of 15 dependent compare/select/add rounds whose per-instruction
  * issue cost dominates the actual arithmetic, so tokensPerBatch tokens are folded into every vector

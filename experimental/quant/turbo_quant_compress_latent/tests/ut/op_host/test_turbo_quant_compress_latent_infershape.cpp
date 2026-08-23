@@ -29,10 +29,12 @@ protected:
 };
 
 static void RunInferShape(const std::vector<int64_t>& latentDims, const std::vector<int64_t>& expectSlotDims,
-                          int64_t outputMode = 0)
+                          int64_t outputMode = 0, bool setOutputMode = true)
 {
     ge::op::TurboQuantCompressLatent op;
-    op.SetAttr("output_mode", outputMode);
+    if (setOutputMode) {
+        op.SetAttr("output_mode", outputMode);
+    }
 
     ge::TensorDesc latentDesc;
     ge::Shape latentShape(latentDims);
@@ -57,6 +59,11 @@ static void RunInferShape(const std::vector<int64_t>& latentDims, const std::vec
 TEST_F(TurboQuantCompressLatentInferShapeTest, head_dim_512) { RunInferShape({128, 512}, {128, 320}); }
 
 TEST_F(TurboQuantCompressLatentInferShapeTest, single_token) { RunInferShape({1, 512}, {1, 320}); }
+
+TEST_F(TurboQuantCompressLatentInferShapeTest, default_output_mode)
+{
+    RunInferShape({8, 512}, {8, 320}, 0, false);
+}
 
 TEST_F(TurboQuantCompressLatentInferShapeTest, compact_corrected) { RunInferShape({128, 512}, {128, 258}, 1); }
 
