@@ -9,9 +9,9 @@
 # ----------------------------------------------------------------------------
 
 add_all_modules_sources(
-    # CANN libopapi.so already provides the aclnnApplyCamePart3 ABI. Reuse it
-    # for Ascend 950 dispatch instead of generating a duplicate ACLNN symbol.
-    ACLNNTYPE aclnn_exclude
+    # Generate the vendor-local ACLNN entry so Ascend 950 dispatch does not
+    # fall through to the legacy CANN libopapi.so SoC support list.
+    ACLNNTYPE aclnn
     COMPUTE_UNIT ascend950
     TILING_DIR arch35
     DISABLE_IN_OPP TRUE

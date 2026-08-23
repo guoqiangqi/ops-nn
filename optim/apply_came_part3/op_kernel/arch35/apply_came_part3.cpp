@@ -37,7 +37,7 @@ extern "C" __global__ __aicore__ void apply_came_part3(GM_ADDR u, GM_ADDR m_in, 
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
 
     TPipe pipe;
-    NsApplyCamePart3::ApplyCamePart3Kernel<DTYPE_M> op;
+    NsApplyCamePart3::ApplyCamePart3Kernel<DTYPE_M_IN> op;
     op.Init(u, m_in, eps, beta1, clip_threshold, sum_square_u, global_shape, m_out, sum_u_r, sum_u_c,
             sum_u_rc, userWorkspace, &tilingData, &pipe);
     op.Process();
