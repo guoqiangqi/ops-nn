@@ -14,6 +14,7 @@
  */
 #include "heaviside_tiling.h"
 #include <vector>
+#include "op_common/log/log.h"
 #include "register/tilingdata_base.h"
 #include "register/op_impl_registry.h"
 
