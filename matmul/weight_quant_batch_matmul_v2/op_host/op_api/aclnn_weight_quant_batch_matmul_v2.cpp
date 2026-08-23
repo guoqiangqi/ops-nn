@@ -1550,9 +1550,8 @@ static aclnnStatus TensorPreProcess(TupleTensor mandatoryTensors, TupleTensor op
                op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
         auto weightTemp = executor->CreateView(weight, weight->GetViewShape(), weight->GetViewOffset());
         CHECK_RET(weightTemp != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        // 对于 NZ 格式，view strides 应该反映物理内存布局
-        // NZ 的物理布局是 [N/16, K/16, 16, 16]，所以 strides 应该基于这个布局计算
-        // 但这里我们保持原始的 view strides，因为 kernel 会根据 storage shape 来访问内存
+        // NZ_C0_16 由非转置 preprocess 路径产生，无需像存量 NZ 分支一样按转置交换 OriginalShape；
+        // kernel 按 storage shape 访问内存，view strides 保持原样透传
         weightTemp->SetViewStrides(weight->GetViewStrides());
         weightTemp->SetStorageShape(weight->GetStorageShape());
         weightTemp->SetOriginalShape(weight->GetViewShape());
