@@ -19,6 +19,7 @@
 
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
+#include "log/log.h"
 
 using namespace ge;
 
@@ -35,6 +36,7 @@ static ge::graphStatus InferShape4ApplyProximalGradientDescent(gert::InferShapeC
         return ge::GRAPH_FAILED;
     }
     *outShape = *varShape;
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%ld", static_cast<int64_t>(outShape->GetDimNum()));
     return ge::GRAPH_SUCCESS;
 }
 

@@ -253,6 +253,7 @@ ge::graphStatus AdvanceStepTilingHelper::PostTiling(AdvanceStepTilingData* tilin
     tilingData->set_lastCoreSeqs(this->lastCoreSeqs_);
     tilingData->set_perLoopMaxSeqs(this->perLoopMaxSeqs_);
     tilingData->set_specNum(this->specNum_);
+    OP_LOGI(context_->GetNodeName(), "[TilingData] needCoreNum=%ld, perCoreSeqs=%ld, perLoopMaxSeqs=%ld, specNum=%ld", static_cast<int64_t>(this->needCoreNum_), this->perCoreSeqs_, this->perLoopMaxSeqs_, this->specNum_);
     OP_LOGD("AdvanceStepTilingHelper::PostTiling", "Tilingdata perCoreSeqs: %ld, lastCoreSeqs: %ld, specNum: %ld",
             this->perCoreSeqs_, this->lastCoreSeqs_, this->specNum_);
 
@@ -323,6 +324,7 @@ ge::graphStatus AdvanceStepTilingHelper::Tiling4AdvanceStepLegacy()
 static ge::graphStatus Tiling4AdvanceStep(gert::TilingContext* context)
 {
     OP_CHECK_IF(nullptr == context, OP_LOGE("AdvanceStep", "Context is null"), return ge::GRAPH_FAILED);
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     OP_LOGI(context, "Enter Tiling4AdvanceStep");
     AdvanceStepTilingData tiling;
     AdvanceStepTilingHelper instanceAdvanceStepTilingHelper(context);

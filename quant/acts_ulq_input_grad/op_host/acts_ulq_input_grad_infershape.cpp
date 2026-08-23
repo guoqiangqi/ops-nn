@@ -49,6 +49,7 @@ static ge::graphStatus InferShape4ActsULQInputGrad(gert::InferShapeContext* cont
     OP_CHECK_NULL_WITH_CONTEXT(context, xGradShape);
 
     *xGradShape = *yGradShape;
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%ld", static_cast<int64_t>(xGradShape->GetDimNum()));
     return ge::GRAPH_SUCCESS;
 }
 

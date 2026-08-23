@@ -219,6 +219,7 @@ static ge::graphStatus CalcTilingData(gert::TilingContext* context, ActsULQInput
 
 static ge::graphStatus ActsULQInputGradTilingFunc(gert::TilingContext* context)
 {
+    OP_LOGD(context->GetNodeName(), "Begin the tiling process for Arch35 architecture");
     // 1、平台信息
     uint64_t ubSize = 0;
     int64_t availableCoreNum = 0;
@@ -262,6 +263,8 @@ static ge::graphStatus ActsULQInputGradTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(
         CalcTilingData(context, tiling, totalIdx, ubSize, availableCoreNum, yGradBytes, maskBytes) != ge::GRAPH_SUCCESS,
         OP_LOGE(context, "CalcTilingData error"), return ge::GRAPH_FAILED);
+
+    OP_LOGI(context->GetNodeName(), "[TilingData] dim0=%ld, coreNum=%d, blockFormer=%ld, ubFormer=%ld", tiling->dim0, tiling->coreNum, tiling->blockFormer, tiling->ubFormer);
 
     // 6、TilingKey（模板参数选择，禁止 TILING_KEY_IS 宏）
     // 参数顺序与 tiling_key.h ASCENDC_TPL_ARGS_DECL 一致：仅 BUFFER_MODE

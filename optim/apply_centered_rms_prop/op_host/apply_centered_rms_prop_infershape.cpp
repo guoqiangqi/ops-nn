@@ -36,6 +36,7 @@ static ge::graphStatus InferShape4ApplyCenteredRMSProp(gert::InferShapeContext* 
     OP_CHECK_NULL_WITH_CONTEXT(context, outShape);
     *outShape = *varShape;
 
+    OP_LOGI(context->GetNodeName(), "[InferShape] output0 dimNum=%ld", static_cast<int64_t>(outShape->GetDimNum()));
     return ge::GRAPH_SUCCESS;
 }
 
