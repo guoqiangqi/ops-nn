@@ -39,5 +39,5 @@ static graphStatus InferDataTypeForApplyAdamV2(gert::InferDataTypeContext* conte
     return GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(ApplyAdamV2).InferShape(InferShapeForApplyAdamV2).InferDataType(InferDataTypeForApplyAdamV2);
+IMPL_OP_INFERSHAPE(ApplyAdamV2).InferShape(InferShapeForApplyAdamV2);
 } // namespace ops
