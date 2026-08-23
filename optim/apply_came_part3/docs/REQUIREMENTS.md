@@ -40,9 +40,10 @@ stat = (u_hat - m_new)^2 + eps
 
 ## 4. 产品与接口边界
 
-- 支持：Ascend 950 / DAV_3510，GE 图模式，以及 CANN 已有的实验性
-  `aclnnApplyCamePart3` ABI。本仓使用 `aclnn_exclude` 避免重复生成同名接口，
-  不代表排除 ACLNN 调用。
+- 支持：Ascend 950 / DAV_3510、GE 图模式，以及由本仓 OpDef 自动生成的
+  `aclnnApplyCamePart3` 两段式接口。构建采用 `ACLNNTYPE aclnn`，将接口
+  头文件和实现交付到 `custom_nn/op_api`；Ascend 950 运行时加载 vendor-local
+  `libcust_opapi.so`。
 - A2/A3 实现由 canndev 分别注册 `ascend910b` 和 `ascend910_93`；本仓新增
   Ascend 950 实现，保持同一 ACLNN ABI 的算法和参数排列。
 - 不支持：AICPU、空 Tensor、非 ND format、rank 非 2 的矩阵。

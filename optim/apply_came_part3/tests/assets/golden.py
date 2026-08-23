@@ -27,6 +27,13 @@ __spec__ = {
 
 def _numeric_array(value):
     """Decode the void representation used by TTK for bfloat16 arrays."""
+    import torch
+
+    if isinstance(value, torch.Tensor):
+        tensor = value.detach().cpu()
+        if tensor.dtype == torch.bfloat16:
+            tensor = tensor.to(torch.float32)
+        return tensor.numpy()
     value = np.asarray(value)
     if value.dtype.kind == "V" and value.dtype.itemsize == 2:
         import ml_dtypes
@@ -38,6 +45,8 @@ def _numeric_array(value):
 def _to_torch(value):
     import torch
 
+    if isinstance(value, torch.Tensor):
+        return value.detach().cpu().contiguous()
     return torch.from_numpy(np.ascontiguousarray(_numeric_array(value)))
 
 
@@ -53,6 +62,10 @@ def _reference_tensor(value):
 
 def _cast_moment_output(value, source):
     """Convert a torch FP32 moment result back to the TTK input dtype."""
+    import torch
+
+    if isinstance(source, torch.Tensor):
+        return value.detach().cpu().to(source.dtype)
     array = value.detach().cpu().numpy()
     source = np.asarray(source)
     if source.dtype.kind == "V" and source.dtype.itemsize == 2:
@@ -70,7 +83,7 @@ def apply_came_part3_golden(
     clip_threshold,
     sum_square_u,
     global_shape=None,
-    *,
+    *aclnn_tail,
     use_first_moment=False,
     **kwargs,
 ):
@@ -81,11 +94,21 @@ def apply_came_part3_golden(
     clipping divisor at 1, while a positive value divided by zero produces an
     infinite divisor and therefore an inverse clipping factor of 0.
     """
+    if aclnn_tail:
+        if len(aclnn_tail) == 5:
+            # Auto-generated ACLNN metadata exposes four output placeholders
+            # after the positional attribute to the custom golden callback.
+            use_first_moment = aclnn_tail[0]
+        elif len(aclnn_tail) == 1:
+            use_first_moment = aclnn_tail[0]
+        else:
+            raise TypeError(f"unexpected ACLNN callback tail of length {len(aclnn_tail)}")
     del kwargs
     import torch
 
-    u_array = np.asarray(u)
-    m_array = np.asarray(m)
+    is_torch_input = isinstance(u, torch.Tensor)
+    u_array = _numeric_array(u)
+    m_array = _numeric_array(m)
     if u_array.ndim != 2 or m_array.ndim != 2 or u_array.shape != m_array.shape:
         raise ValueError("u and m must have the same non-empty rank-2 shape")
     if u_array.size == 0:
@@ -117,12 +140,16 @@ def apply_came_part3_golden(
     stat = difference * difference + _reference_tensor(eps).reshape(-1)[0].to(compute_dtype)
 
     if bool(np.asarray(use_first_moment).reshape(-1)[0]):
-        m_out = _cast_moment_output(updated_m, m_array)
+        m_out = _cast_moment_output(updated_m, m)
     else:
-        m_out = np.array(m_array, copy=True)
-    sum_u_r = stat.sum(dim=1).numpy()
-    sum_u_c = stat.sum(dim=0).numpy()
-    sum_u_rc = stat.sum().reshape(1).numpy()
+        m_out = m.detach().cpu().clone() if isinstance(m, torch.Tensor) else np.array(m_array, copy=True)
+    sum_u_r = stat.sum(dim=1)
+    sum_u_c = stat.sum(dim=0)
+    sum_u_rc = stat.sum().reshape(1)
+    if not is_torch_input:
+        sum_u_r = sum_u_r.numpy()
+        sum_u_c = sum_u_c.numpy()
+        sum_u_rc = sum_u_rc.numpy()
     return [m_out, sum_u_r, sum_u_c, sum_u_rc]
 
 
@@ -169,10 +196,10 @@ class ApplyCamePart3TorchBenchmark:
         update_term = u_hat * one_minus_beta
         updated_m = moment_term + update_term
         difference = u_hat - updated_m
-        # The arch35 kernel uses MulAddDst for square + epsilon, so express
-        # exactly that one fused boundary on the competitor as well.
-        epsilon = eps.reshape(-1)[0].expand_as(difference)
-        stat = torch.addcmul(epsilon, difference, difference)
+        # Keep the eager competitor aligned with the operator expression rather
+        # than coupling the reference to a backend-specific fused instruction.
+        stat = difference * difference
+        stat = stat + eps.reshape(-1)[0]
         m_out = updated_m.to(m.dtype) if self.use_first_moment else m.clone()
         return [m_out, stat.sum(dim=1), stat.sum(dim=0), stat.sum().reshape(1)]
 
@@ -191,7 +218,7 @@ class ApplyCamePart3TestSpec:
 
 
 class ApplyCamePart3AclnnTestSpec(ApplyCamePart3TestSpec):
-    """Specification alias matching the internal ACLNN entry name."""
+    """Specification alias matching the generated ACLNN entry name."""
 
     tolerance = {
         "float32": {"standard": "stat_rel_err"},

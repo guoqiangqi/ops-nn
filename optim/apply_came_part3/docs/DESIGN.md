@@ -12,10 +12,11 @@ op_graph/proto
 ```
 
 算子注册为 `ApplyCamePart3`，kernel 文件名为 `apply_came_part3`。CMake 使用
-`add_all_modules_sources` 收集 host 源和 UT。CANN 的 `libopapi.so` 已包含实验性
-`aclnnApplyCamePart3` ABI，因此 `ACLNNTYPE aclnn_exclude` 用于避免本仓重复生成
-同名接口，并不表示 ACLNN 调用不受支持。Ascend 950 实现复用该 ABI，由已有
-executor 按 op type `ApplyCamePart3` 派发到本仓 kernel。
+`add_all_modules_sources(... ACLNNTYPE aclnn ...)` 收集 host 源，并从 OpDef
+自动生成 `aclnnApplyCamePart3` 头文件和接口实现，打入 vendor-local
+`libcust_opapi.so`。生成 wrapper 的 SoC 支持列表包含 Ascend 950，executor 按
+op type `ApplyCamePart3` 派发到本仓 kernel，避免回落到官方 `libopapi.so` 的旧
+SoC 支持列表。
 
 ## 2. Tiling 设计
 
@@ -46,8 +47,9 @@ merge_factor = align_up(ceil_div(partial_axis, used_cores), 8)
 - `u` FP32 输入；
 - 输入 `m` 和输出 `m` 两个 moment dtype buffer；
 - FP32 merge 输入；
-- FP32 列/行 accumulator；
-- 32B scalar buffer 和 512B（128 个 FP32）UB 最终归约状态。
+- FP32 列归约树。树的第 0 段为当前行的 `stat`，后续各段分别保存
+  `1/2/4/...` 行规模的普通 FP32 partial；
+- 32B scalar buffer 和 2 KiB（64 个 32B 对齐 slot）UB 最终归约状态。
 
 主 buffer 单元素字节数为 `3 * sizeof(float) + 2 * sizeof(moment)`，从 UB 总量中预留 4 KiB 后计算 `ubFactor`，并向下对齐到 64 个 FP32 元素。
 
@@ -58,9 +60,13 @@ merge_factor = align_up(ceil_div(partial_axis, used_cores), 8)
 3. 初始化本核的直接输出或 partial workspace，并执行 `SyncAll`。
 4. 按 UB tile 搬入一行中的连续列段，使用 RegBase API 计算 `u_hat`、`m_new` 和 `stat`。
 5. moment 为 FP16/BF16 时先解包并转换为 FP32；仅输出 `m` 在写回前按 RINT 转回原 dtype。
-6. 本核对直接归约轴累加，并把跨核 partial 写入 workspace。
+6. 本核使用二进制层级槽在线两两折叠行 partial；不使用 Kahan、TwoSum 或
+   high/low correction。完成的列 partial 写入 workspace。
 7. `SyncAll` 后，各核按固定的 `producer=0..used_cores-1` 顺序合并其负责的归约输出。
-8. 每核写出兼容性的总和 partial；再次 `SyncAll` 后由核 0 读取已经完成的 `sum_u_r`。单列或至少包含一个完整 64-lane 向量的行使用 64 路 TwoSum 扩展和有界标量尾段；masked sub-vector 行使用 64 路普通累加与末端硬件树归约，生成 `[1]` 的 `sum_u_rc`。
+8. 每核将其本地 tile total 以普通 FP32 树形折叠后写入 workspace；再次
+   `SyncAll` 后由核 0 按固定 producer 顺序对这些 partial 做两两折叠，生成
+   `[1]` 的 `sum_u_rc`。该拓扑与 A2 的“tile partial → workspace → post
+   ReduceSum”一致。
 
 ## 4. Workspace 布局
 
@@ -72,12 +78,14 @@ host 返回的 workspace 大小为：
 + used_cores * 8 * sizeof(float)
 ```
 
-kernel 通过 `GetUserWorkspace` 跳过系统区。用户区前半段存每核的行/列 partial，后半段按 8 个 FP32 元素一个 slot 保留每核总和 scratch，保证每个 slot 32B 对齐；最终总和从完成的 `sum_u_r` 按上述首轮行归约拓扑选择补偿或 lane-tree 归约。
+kernel 通过 `GetUserWorkspace` 跳过系统区。用户区前半段存每核的行/列
+partial，后半段按 8 个 FP32 元素一个 slot 保存每核 tile total，保证每个
+slot 32B 对齐；最终总和只归约这些 tile partial，不再重新扫描 `sum_u_r`。
 
 ## 5. RegBase API 与同步
 
 - 搬运：`DataCopyPad`，用于非 32B 对齐尾块。
-- 向量：`LoadAlign`、`Cast`、`Muls`、`Add`、`Sub`、`MulAddDst`、`Reduce`、`StoreAlign`。
+- 向量：`LoadAlign`、`Cast`、`Muls`、`Mul`、`Adds`、`Add`、`Sub`、`Reduce`、`StoreAlign`。
 - 尾块：`UpdateMask(remain)`控制有效元素，padding不参与计算。
 - VF控制流：按 [SIMD VF 编程约束](https://gitcode.com/cann/cann-samples/blob/master/Samples/1_Features/hardware_features/simd_vf_constraints/README.md)，Scalar侧预计算初始`foldPoint`、stage数和paired-block数；五个`__simd_vf__`及两个`__simd_callee__`调用链内不含运行时`if`、`while`、三元表达式、`break`或`continue`，只保留`uint16_t`规范`for`和编译期`if constexpr`，最大语法嵌套两层。内层边界在该次内层循环期间不变，已消除直接 mutable-bound 违规；后续 stage 的边界仍由外层 loop-carried 状态计算，因此只声称源码约束和 arch35 目标构建通过，不凭源码声称已生成特定的嵌套 VLOOP。
 - 同步：队列 EnQue/DeQue 管理 MTE2/V；显式 event 同步 V/MTE3、V/S、S/MTE3；跨核阶段使用 `SyncAll`。
@@ -93,11 +101,12 @@ kernel 通过 `GetUserWorkspace` 跳过系统区。用户区前半段存每核�
 ## 7. 边界与验证口径
 
 - host 不读取输入 Tensor 数值；`clip_threshold=0`、非有限标量或非正 `global_shape` 均按 A2 的 FP32/IEEE 分支执行，不做额外拒绝。
-- ACLNN ABI 当前未随 CANN SDK 安装公开头文件，验收环境按已安装
-  `libopapi.so` 的 ABI 声明调用。真机验证确认 `sum_u_rc=[1]` 为合法契约；旧
-  canndev GE shape UT 使用的标量 `[]` 会在 ACLNN `GetWorkspaceSize` 阶段被拒绝。
+- 本仓 custom package 安装自动生成的 `aclnn_apply_came_part3.h`；ACLNN 验证
+  编译、链接并加载 vendor-local `libcust_opapi.so`。真机验证确认
+  `sum_u_rc=[1]` 为合法契约；旧 canndev GE shape UT 使用的标量 `[]` 会在
+  ACLNN `GetWorkspaceSize` 阶段被拒绝。
 - 跨核partial使用workspace和全核同步，以保证通用shape与确定性。
 - GEIR以动态图构图、编译、执行、四输出三方cross-check和XPU `device_us`作为通路证据。GEIR runner不产出kernel runner的binary OOB token；内存/OOB由800条release-kernel泛化用例单独覆盖。
-- 内部ACLNN ABI仅对shape为`[1]`的`sum_u_rc`及其余合法契约声称执行支持；shape为`[]`的负例用于验证参数拒绝，不计入合法通路数。
+- 本仓ACLNN接口仅对shape为`[1]`的`sum_u_rc`及其余合法契约声称执行支持；shape为`[]`的负例用于验证参数拒绝，不计入合法通路数。
 - 性能以Ascend 950发布二进制上板数据为准；A100对照使用等价PyTorch Tensor组合的`torch.compile(fullgraph=True)`结果，不把它描述为融合ApplyCamePart3 API。
 - VF控制流改造的因果效果采用同设备A/B/A括号测试；正式性能门禁采用200条release-binary与A100同名case逐条比较。
