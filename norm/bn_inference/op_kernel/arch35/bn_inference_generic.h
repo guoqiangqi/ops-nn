@@ -1,0 +1,378 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+#ifndef BN_INFERENCE_GENERIC_H
+#define BN_INFERENCE_GENERIC_H
+
+#include "bn_inference_common.h"
+#include "bn_inference_tiling_data.h"
+
+namespace BNInferenceOps {
+template <typename T_X, typename T_MEAN, typename T_VARIANCE, typename T_SCALE, typename T_OFFSET, bool HAS_SCALE,
+          bool HAS_OFFSET, bool CHANNEL_LAST>
+class BNInferenceGeneric {
+public:
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR mean, GM_ADDR variance, GM_ADDR scale, GM_ADDR offset, GM_ADDR y,
+                                const BNInferenceTilingData* tilingData, TPipe* pipe)
+    {
+        tilingData_ = tilingData;
+        pipe_ = pipe;
+        xGm_.SetGlobalBuffer((__gm__ T_X*)x);
+        meanGm_.SetGlobalBuffer((__gm__ T_MEAN*)mean);
+        varianceGm_.SetGlobalBuffer((__gm__ T_VARIANCE*)variance);
+        if constexpr (HAS_SCALE) {
+            scaleGm_.SetGlobalBuffer((__gm__ T_SCALE*)scale);
+        }
+        if constexpr (HAS_OFFSET) {
+            offsetGm_.SetGlobalBuffer((__gm__ T_OFFSET*)offset);
+        }
+        yGm_.SetGlobalBuffer((__gm__ T_X*)y);
+
+        int64_t maxXElements = CHANNEL_LAST ? tilingData_->tileRows * tilingData_->tileElements :
+                                              tilingData_->tileElements;
+        pipe_->InitBuffer(xQueue_, BUFFER_NUM, AlignUpBlock(maxXElements * sizeof(T_X)));
+        pipe_->InitBuffer(yQueue_, BUFFER_NUM, AlignUpBlock(maxXElements * sizeof(T_X)));
+        pipe_->InitBuffer(meanQueue_, BUFFER_NUM, AlignUpBlock(tilingData_->paramTileLen * sizeof(T_MEAN)));
+        pipe_->InitBuffer(varianceQueue_, BUFFER_NUM, AlignUpBlock(tilingData_->paramTileLen * sizeof(T_VARIANCE)));
+        if constexpr (HAS_SCALE) {
+            pipe_->InitBuffer(scaleQueue_, BUFFER_NUM, AlignUpBlock(tilingData_->paramTileLen * sizeof(T_SCALE)));
+            pipe_->InitBuffer(scaleCache_, AlignUpBlock(tilingData_->paramCacheLen * sizeof(float)));
+        }
+        if constexpr (HAS_OFFSET) {
+            pipe_->InitBuffer(offsetQueue_, BUFFER_NUM, AlignUpBlock(tilingData_->paramTileLen * sizeof(T_OFFSET)));
+            pipe_->InitBuffer(offsetCache_, AlignUpBlock(tilingData_->paramCacheLen * sizeof(float)));
+        }
+        pipe_->InitBuffer(meanCache_, AlignUpBlock(tilingData_->paramCacheLen * sizeof(float)));
+        pipe_->InitBuffer(rstdCache_, AlignUpBlock(tilingData_->paramCacheLen * sizeof(float)));
+    }
+
+    __aicore__ inline void Process()
+    {
+        const int64_t blockIdx = GetBlockIdx();
+        const int64_t tileCount = tilingData_->baseTilesPerCore + (blockIdx < tilingData_->extraCoreCount ? 1 : 0);
+        const int64_t beginTile = blockIdx * tilingData_->baseTilesPerCore +
+                                  (blockIdx < tilingData_->extraCoreCount ? blockIdx : tilingData_->extraCoreCount);
+        int64_t cachedCBegin = -1;
+        int64_t cachedCLen = -1;
+        for (int64_t localTile = 0; localTile < tileCount; ++localTile) {
+            const int64_t tileId = beginTile + localTile;
+            if constexpr (CHANNEL_LAST) {
+                ProcessChannelLastTile(tileId, cachedCBegin, cachedCLen);
+            } else {
+                ProcessChannelFirstTile(tileId, cachedCBegin, cachedCLen);
+            }
+        }
+    }
+
+private:
+    template <typename T>
+    __aicore__ inline LocalTensor<T> StageParameter(TQue<QuePosition::VECIN, 1>& queue, GlobalTensor<T>& gm,
+                                                    int64_t offset, int64_t count)
+    {
+        LocalTensor<T> local = queue.template AllocTensor<T>();
+        DataCopyExtParams params{1, static_cast<uint32_t>(count * sizeof(T)), 0, 0, 0};
+        DataCopyPadExtParams<T> pad{false, 0, 0, 0};
+        DataCopyPad(local, gm[offset], params, pad);
+        queue.EnQue(local);
+        return queue.template DeQue<T>();
+    }
+
+    __aicore__ inline void PrepareParameters(int64_t cBegin, int64_t cLen)
+    {
+        LocalTensor<T_MEAN> mean = StageParameter(meanQueue_, meanGm_, cBegin, cLen);
+        LocalTensor<T_VARIANCE> variance = StageParameter(varianceQueue_, varianceGm_, cBegin, cLen);
+        LocalTensor<T_SCALE> scale;
+        LocalTensor<T_OFFSET> offset;
+        __local_mem__ T_SCALE* scaleAddr = nullptr;
+        __local_mem__ T_OFFSET* offsetAddr = nullptr;
+        if constexpr (HAS_SCALE) {
+            scale = StageParameter(scaleQueue_, scaleGm_, cBegin, cLen);
+            scaleAddr = (__local_mem__ T_SCALE*)scale.GetPhyAddr();
+        }
+        if constexpr (HAS_OFFSET) {
+            offset = StageParameter(offsetQueue_, offsetGm_, cBegin, cLen);
+            offsetAddr = (__local_mem__ T_OFFSET*)offset.GetPhyAddr();
+        }
+
+        VFPrepareParameters((__local_mem__ T_MEAN*)mean.GetPhyAddr(), (__local_mem__ T_VARIANCE*)variance.GetPhyAddr(),
+                            scaleAddr, offsetAddr, (__local_mem__ float*)meanCache_.Get<float>().GetPhyAddr(),
+                            (__local_mem__ float*)rstdCache_.Get<float>().GetPhyAddr(),
+                            HAS_SCALE ? (__local_mem__ float*)scaleCache_.Get<float>().GetPhyAddr() : nullptr,
+                            HAS_OFFSET ? (__local_mem__ float*)offsetCache_.Get<float>().GetPhyAddr() : nullptr,
+                            static_cast<uint16_t>(cLen));
+
+        meanQueue_.FreeTensor(mean);
+        varianceQueue_.FreeTensor(variance);
+        if constexpr (HAS_SCALE) {
+            scaleQueue_.FreeTensor(scale);
+        }
+        if constexpr (HAS_OFFSET) {
+            offsetQueue_.FreeTensor(offset);
+        }
+    }
+
+    __aicore__ inline void VFPrepareParameters(__local_mem__ T_MEAN* mean, __local_mem__ T_VARIANCE* variance,
+                                               __local_mem__ T_SCALE* scale, __local_mem__ T_OFFSET* offset,
+                                               __local_mem__ float* meanCache, __local_mem__ float* rstdCache,
+                                               __local_mem__ float* scaleCache, __local_mem__ float* offsetCache,
+                                               uint16_t count)
+    {
+        __VEC_SCOPE__
+        {
+            RegTensor<float> meanReg;
+            RegTensor<float> varianceReg;
+            RegTensor<float> rstdReg;
+            RegTensor<float> scaleReg;
+            RegTensor<float> offsetReg;
+            const uint16_t loopCount = (count + VL_FP32 - 1) / VL_FP32;
+            for (uint16_t i = 0; i < loopCount; ++i) {
+                const uint16_t processed = i * VL_FP32;
+                uint32_t active = count - processed > VL_FP32 ? VL_FP32 : count - processed;
+                MaskReg mask = AscendC::MicroAPI::UpdateMask<float>(active);
+                LoadUnalignedOnce(mean + processed, meanReg, mask, active);
+                LoadUnalignedOnce(variance + processed, varianceReg, mask, active);
+                ComputeRstdExact(varianceReg, rstdReg, mask, tilingData_->epsilon);
+                if constexpr (HAS_SCALE) {
+                    LoadUnalignedOnce(scale + processed, scaleReg, mask, active);
+                }
+                if constexpr (HAS_OFFSET) {
+                    LoadUnalignedOnce(offset + processed, offsetReg, mask, active);
+                }
+                StoreFromFp32(meanCache, meanReg, mask, processed);
+                StoreFromFp32(rstdCache, rstdReg, mask, processed);
+                if constexpr (HAS_SCALE) {
+                    StoreFromFp32(scaleCache, scaleReg, mask, processed);
+                }
+                if constexpr (HAS_OFFSET) {
+                    StoreFromFp32(offsetCache, offsetReg, mask, processed);
+                }
+            }
+        }
+    }
+
+    __aicore__ inline void EnsureParameters(int64_t cBegin, int64_t cLen, int64_t& cachedCBegin, int64_t& cachedCLen)
+    {
+        if (cBegin != cachedCBegin || cLen != cachedCLen) {
+            PrepareParameters(cBegin, cLen);
+            cachedCBegin = cBegin;
+            cachedCLen = cLen;
+        }
+    }
+
+    __aicore__ inline void CopyInContiguous(int64_t gmOffset, int64_t count)
+    {
+        LocalTensor<T_X> x = xQueue_.AllocTensor<T_X>();
+        DataCopyExtParams params{1, static_cast<uint32_t>(count * sizeof(T_X)), 0, 0, 0};
+        DataCopyPadExtParams<T_X> pad{false, 0, 0, 0};
+        DataCopyPad<T_X, PaddingMode::Compact>(x, xGm_[gmOffset], params, pad);
+        xQueue_.EnQue(x);
+    }
+
+    __aicore__ inline void CopyOutContiguous(int64_t gmOffset, int64_t count)
+    {
+        LocalTensor<T_X> y = yQueue_.DeQue<T_X>();
+        DataCopyExtParams params{1, static_cast<uint32_t>(count * sizeof(T_X)), 0, 0, 0};
+        DataCopyPad<T_X, PaddingMode::Compact>(yGm_[gmOffset], y, params);
+        yQueue_.FreeTensor(y);
+    }
+
+    __aicore__ inline void CopyInChannelLast(int64_t gmOffset, int64_t rows, int64_t cLen)
+    {
+        LocalTensor<T_X> x = xQueue_.AllocTensor<T_X>();
+        DataCopyExtParams params{static_cast<uint16_t>(rows), static_cast<uint32_t>(cLen * sizeof(T_X)),
+                                 (tilingData_->c - cLen) * static_cast<int64_t>(sizeof(T_X)), 0, 0};
+        DataCopyPadExtParams<T_X> pad{false, 0, 0, 0};
+        DataCopyPad<T_X, PaddingMode::Compact>(x, xGm_[gmOffset], params, pad);
+        xQueue_.EnQue(x);
+    }
+
+    __aicore__ inline void CopyOutChannelLast(int64_t gmOffset, int64_t rows, int64_t cLen)
+    {
+        LocalTensor<T_X> y = yQueue_.DeQue<T_X>();
+        DataCopyExtParams params{static_cast<uint16_t>(rows), static_cast<uint32_t>(cLen * sizeof(T_X)), 0,
+                                 (tilingData_->c - cLen) * static_cast<int64_t>(sizeof(T_X)), 0};
+        DataCopyPad<T_X, PaddingMode::Compact>(yGm_[gmOffset], y, params);
+        yQueue_.FreeTensor(y);
+    }
+
+    __aicore__ inline void ComputeChannelFirst(uint16_t count)
+    {
+        LocalTensor<T_X> x = xQueue_.DeQue<T_X>();
+        LocalTensor<T_X> y = yQueue_.AllocTensor<T_X>();
+        __local_mem__ T_X* xAddr = (__local_mem__ T_X*)x.GetPhyAddr();
+        __local_mem__ T_X* yAddr = (__local_mem__ T_X*)y.GetPhyAddr();
+        __local_mem__ float* meanAddr = (__local_mem__ float*)meanCache_.Get<float>().GetPhyAddr();
+        __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdCache_.Get<float>().GetPhyAddr();
+        __local_mem__ float* scaleAddr = HAS_SCALE ? (__local_mem__ float*)scaleCache_.Get<float>().GetPhyAddr() :
+                                                     nullptr;
+        __local_mem__ float* offsetAddr = HAS_OFFSET ? (__local_mem__ float*)offsetCache_.Get<float>().GetPhyAddr() :
+                                                       nullptr;
+        VFComputeChannelFirst(xAddr, yAddr, meanAddr, rstdAddr, scaleAddr, offsetAddr, count);
+        yQueue_.EnQue(y);
+        xQueue_.FreeTensor(x);
+    }
+
+    __aicore__ inline void VFComputeChannelFirst(__local_mem__ T_X* x, __local_mem__ T_X* y, __local_mem__ float* mean,
+                                                 __local_mem__ float* rstd, __local_mem__ float* scale,
+                                                 __local_mem__ float* offset, uint16_t count)
+    {
+        __VEC_SCOPE__
+        {
+            RegTensor<float> xReg;
+            RegTensor<float> yReg;
+            RegTensor<float> meanReg;
+            RegTensor<float> rstdReg;
+            RegTensor<float> scaleReg;
+            RegTensor<float> offsetReg;
+            MaskReg allMask = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+            AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(meanReg, mean);
+            AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(rstdReg, rstd);
+            if constexpr (HAS_SCALE) {
+                AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(scaleReg, scale);
+            } else {
+                AscendC::Reg::Duplicate(scaleReg, 1.0f, allMask);
+            }
+            if constexpr (HAS_OFFSET) {
+                AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(offsetReg, offset);
+            } else {
+                AscendC::Reg::Duplicate(offsetReg, 0.0f, allMask);
+            }
+            AscendC::MicroAPI::UnalignReg xState;
+            AscendC::MicroAPI::UnalignReg yState;
+            __local_mem__ T_X* xCurrent = x;
+            __local_mem__ T_X* yCurrent = y;
+            AscendC::MicroAPI::DataCopyUnAlignPre(xState, xCurrent);
+            const uint16_t loopCount = (count + VL_FP32 - 1) / VL_FP32;
+            for (uint16_t i = 0; i < loopCount; ++i) {
+                const uint16_t processed = i * VL_FP32;
+                uint32_t active = count - processed > VL_FP32 ? VL_FP32 : count - processed;
+                MaskReg mask = AscendC::MicroAPI::UpdateMask<float>(active);
+                LoadUnalignedToFp32(xCurrent, xReg, xState, mask, active);
+                NormalizeExact(xReg, meanReg, rstdReg, scaleReg, offsetReg, yReg, mask);
+                StoreUnalignedFromFp32(yCurrent, yReg, yState, mask, active);
+            }
+            AscendC::MicroAPI::DataCopyUnAlignPost(yCurrent, yState, 0);
+        }
+    }
+
+    __aicore__ inline void ComputeChannelLast(uint16_t rows, uint16_t cLen)
+    {
+        LocalTensor<T_X> x = xQueue_.DeQue<T_X>();
+        LocalTensor<T_X> y = yQueue_.AllocTensor<T_X>();
+        VFComputeChannelLast((__local_mem__ T_X*)x.GetPhyAddr(), (__local_mem__ T_X*)y.GetPhyAddr(),
+                             (__local_mem__ float*)meanCache_.Get<float>().GetPhyAddr(),
+                             (__local_mem__ float*)rstdCache_.Get<float>().GetPhyAddr(),
+                             HAS_SCALE ? (__local_mem__ float*)scaleCache_.Get<float>().GetPhyAddr() : nullptr,
+                             HAS_OFFSET ? (__local_mem__ float*)offsetCache_.Get<float>().GetPhyAddr() : nullptr, rows,
+                             cLen);
+        yQueue_.EnQue(y);
+        xQueue_.FreeTensor(x);
+    }
+
+    __aicore__ inline void VFComputeChannelLast(__local_mem__ T_X* x, __local_mem__ T_X* y, __local_mem__ float* mean,
+                                                __local_mem__ float* rstd, __local_mem__ float* scale,
+                                                __local_mem__ float* offset, uint16_t rows, uint16_t cLen)
+    {
+        __VEC_SCOPE__
+        {
+            RegTensor<float> xReg;
+            RegTensor<float> yReg;
+            RegTensor<float> meanReg;
+            RegTensor<float> rstdReg;
+            RegTensor<float> scaleReg;
+            RegTensor<float> offsetReg;
+            for (uint16_t row = 0; row < rows; ++row) {
+                __local_mem__ T_X* xCurrent = x + row * cLen;
+                __local_mem__ T_X* yCurrent = y + row * cLen;
+                AscendC::MicroAPI::UnalignReg xState;
+                AscendC::MicroAPI::UnalignReg yState;
+                AscendC::MicroAPI::DataCopyUnAlignPre(xState, xCurrent);
+                const uint16_t loopCount = (cLen + VL_FP32 - 1) / VL_FP32;
+                for (uint16_t i = 0; i < loopCount; ++i) {
+                    const uint16_t processed = i * VL_FP32;
+                    uint32_t active = cLen - processed > VL_FP32 ? VL_FP32 : cLen - processed;
+                    MaskReg mask = AscendC::MicroAPI::UpdateMask<float>(active);
+                    LoadUnalignedToFp32(xCurrent, xReg, xState, mask, active);
+                    LoadUnalignedOnce(mean + processed, meanReg, mask, active);
+                    LoadUnalignedOnce(rstd + processed, rstdReg, mask, active);
+                    if constexpr (HAS_SCALE) {
+                        LoadUnalignedOnce(scale + processed, scaleReg, mask, active);
+                    } else {
+                        AscendC::Reg::Duplicate(scaleReg, 1.0f, mask);
+                    }
+                    if constexpr (HAS_OFFSET) {
+                        LoadUnalignedOnce(offset + processed, offsetReg, mask, active);
+                    } else {
+                        AscendC::Reg::Duplicate(offsetReg, 0.0f, mask);
+                    }
+                    NormalizeExact(xReg, meanReg, rstdReg, scaleReg, offsetReg, yReg, mask);
+                    StoreUnalignedFromFp32(yCurrent, yReg, yState, mask, active);
+                }
+                AscendC::MicroAPI::DataCopyUnAlignPost(yCurrent, yState, 0);
+            }
+        }
+    }
+
+    __aicore__ inline void ProcessChannelFirstTile(int64_t tileId, int64_t& cachedCBegin, int64_t& cachedCLen)
+    {
+        const int64_t b1Block = tileId % tilingData_->innerTileCount;
+        const int64_t ncIndex = tileId / tilingData_->innerTileCount;
+        const int64_t channel = ncIndex % tilingData_->c;
+        const int64_t batch = ncIndex / tilingData_->c;
+        const int64_t b1Begin = b1Block * tilingData_->tileElements;
+        const int64_t count = tilingData_->inner - b1Begin < tilingData_->tileElements ? tilingData_->inner - b1Begin :
+                                                                                         tilingData_->tileElements;
+        const int64_t gmOffset = (batch * tilingData_->c + channel) * tilingData_->inner + b1Begin;
+        EnsureParameters(channel, 1, cachedCBegin, cachedCLen);
+        CopyInContiguous(gmOffset, count);
+        ComputeChannelFirst(static_cast<uint16_t>(count));
+        CopyOutContiguous(gmOffset, count);
+    }
+
+    __aicore__ inline void ProcessChannelLastTile(int64_t tileId, int64_t& cachedCBegin, int64_t& cachedCLen)
+    {
+        const int64_t bBlock = tileId % tilingData_->innerTileCount;
+        const int64_t cBlock = tileId / tilingData_->innerTileCount;
+        const int64_t bBegin = bBlock * tilingData_->tileRows;
+        const int64_t cBegin = cBlock * tilingData_->tileElements;
+        const int64_t rows = tilingData_->inner - bBegin < tilingData_->tileRows ? tilingData_->inner - bBegin :
+                                                                                   tilingData_->tileRows;
+        const int64_t cLen = tilingData_->c - cBegin < tilingData_->tileElements ? tilingData_->c - cBegin :
+                                                                                   tilingData_->tileElements;
+        const int64_t gmOffset = bBegin * tilingData_->c + cBegin;
+        EnsureParameters(cBegin, cLen, cachedCBegin, cachedCLen);
+        CopyInChannelLast(gmOffset, rows, cLen);
+        ComputeChannelLast(static_cast<uint16_t>(rows), static_cast<uint16_t>(cLen));
+        CopyOutChannelLast(gmOffset, rows, cLen);
+    }
+
+private:
+    const BNInferenceTilingData* tilingData_ = nullptr;
+    TPipe* pipe_ = nullptr;
+    GlobalTensor<T_X> xGm_;
+    GlobalTensor<T_MEAN> meanGm_;
+    GlobalTensor<T_VARIANCE> varianceGm_;
+    GlobalTensor<T_SCALE> scaleGm_;
+    GlobalTensor<T_OFFSET> offsetGm_;
+    GlobalTensor<T_X> yGm_;
+    TQue<QuePosition::VECIN, 1> xQueue_;
+    TQue<QuePosition::VECOUT, 1> yQueue_;
+    TQue<QuePosition::VECIN, 1> meanQueue_;
+    TQue<QuePosition::VECIN, 1> varianceQueue_;
+    TQue<QuePosition::VECIN, 1> scaleQueue_;
+    TQue<QuePosition::VECIN, 1> offsetQueue_;
+    TBuf<TPosition::VECCALC> meanCache_;
+    TBuf<TPosition::VECCALC> rstdCache_;
+    TBuf<TPosition::VECCALC> scaleCache_;
+    TBuf<TPosition::VECCALC> offsetCache_;
+};
+} // namespace BNInferenceOps
+
+#endif // BN_INFERENCE_GENERIC_H
