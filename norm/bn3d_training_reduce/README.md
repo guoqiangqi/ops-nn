@@ -47,21 +47,21 @@
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td><ul><li>支持空Tensor，仅支持通道轴为0，不支持N轴与空间规约轴为0：NCDHW的第2维或NDHWC的第5维为0时，两个输出均为空Tensor且不执行规约；通道轴不为0时，N轴与全部空间规约轴的大小必须大于0，否则报错。</li><li>表示需要规约的输入特征图，对应公式中的`x`。</li><li>跨N轴与全部空间轴规约，仅C轴保留。</li><li>各数据格式支持的shape维度数不同，详见<a href="#格式与shape支持矩阵">格式与shape支持矩阵</a>。</li></ul></td>
+      <td><ul><li>支持空Tensor，仅支持通道轴为0，不支持N轴与空间规约轴为0：NCDHW的第2维或NDHWC的第5维为0时，两个输出均为空Tensor且不执行规约；通道轴不为0时，N轴与全部空间规约轴的大小必须大于0，否则报错。</li><li>表示需要规约的输入特征图，对应公式中的<code>x</code>。</li><li>跨N轴与全部空间轴规约，仅C轴保留。</li><li>各数据格式支持的shape维度数不同，详见<a href="#格式与shape支持矩阵">格式与shape支持矩阵</a>。</li></ul></td>
       <td>FLOAT16、FLOAT32、BFLOAT16</td>
       <td>NCDHW/NDHWC</td>
     </tr>
     <tr>
       <td>sum</td>
       <td>输出</td>
-      <td><ul><li>输入`x`的通道轴为0时为空Tensor。</li><li>表示对x求和的结果，对应公式中的`sum`。</li><li>数据类型固定为FLOAT32，与输入x的dtype无关。</li><li>数据格式与输入x保持一致。</li><li>逻辑shape为[C]。</li></ul></td>
+      <td><ul><li>输入<code>x</code>的通道轴为0时为空Tensor。</li><li>表示对x求和的结果，对应公式中的<code>sum</code>。</li><li>数据类型固定为FLOAT32，与输入x的dtype无关。</li><li>数据格式与输入x保持一致。</li><li>逻辑shape为[C]。</li></ul></td>
       <td>FLOAT32</td>
       <td>NCDHW/NDHWC</td>
     </tr>
     <tr>
       <td>square_sum</td>
       <td>输出</td>
-      <td><ul><li>输入`x`的通道轴为0时为空Tensor。</li><li>表示对x求平方和的结果，对应公式中的`squareSum`。</li><li>数据类型、shape、数据格式与输出sum保持一致。</li></ul></td>
+      <td><ul><li>输入<code>x</code>的通道轴为0时为空Tensor。</li><li>表示对x求平方和的结果，对应公式中的<code>squareSum</code>。</li><li>数据类型、shape、数据格式与输出sum保持一致。</li></ul></td>
       <td>FLOAT32</td>
       <td>NCDHW/NDHWC</td>
     </tr>
@@ -89,13 +89,16 @@
 - 产品支持情况表按整个CANN包的可得性给出。本仓（ops-nn）只交付<term>Ascend 950PR/Ascend 950DT</term>的实现，表中其余产品由CANN包内既有实现提供。
 - 输出`sum`、`square_sum`的数据类型恒为FLOAT32，与输入`x`的dtype无关；FLOAT16、BFLOAT16输入全程提升FLOAT32计算与累加。
 - 输出为原始和（Σx、Σx²），不做1/R缩放；均值与方差由下游`BN3DTrainingUpdate`计算。
-- 空Tensor：仅支持通道轴为0。NCDHW的第2维或NDHWC的第5维为0时，两个输出均为空Tensor，不执行规约计算（不下发规约Kernel），此时其余各轴取值不限。通道轴不为0时，N轴与全部空间规约轴D、H、W的大小必须大于0，为0则在Host Tiling阶段判非法并返回失败——因为此时输出非空却没有任何元素可累加。
-- shape各维按INT64处理，单维大小与元素总数均不受INT32/UINT32限制，只要元素总数在INT64内可表达即可（溢出则在Host Tiling阶段报错，不静默回绕）；实际上限由设备内存决定。内核中仅有的32位字段是硬件搬运参数（`DataCopyExtParams`的`srcStride`为UINT32、`blockCount`为UINT16），二者均由Host侧看护：跨N字节间隔超出UINT32时回退为单行搬运（此时该字段不参与寻址），单次搬运行数不超过65535。
+- 空Tensor：仅支持通道轴为0。NCDHW的第2维或NDHWC的第5维为0时，两个输出均为空Tensor；Host下发一个`blockDim=1`的no-op任务，Kernel根据`usedCoreNum=0`立即返回，不执行规约计算。此时其余各轴取值不限。通道轴不为0时，N轴与全部空间规约轴D、H、W的大小必须大于0，为0则在Host Tiling阶段判非法并返回失败——因为此时输出非空却没有任何元素可累加。
+- shape各维按INT64处理，空间维乘积、元素总数、R0对齐及影响寻址或UB预算的派生字节数均在Host Tiling阶段做溢出检查，不允许静默回绕，无法安全表达时明确报错。仅参与累加槽数选择的`numSteps`/`totalChain`溢出时安全饱和到INT64_MAX；该启发式在此范围已得到同一槽数选择，不参与寻址。Kernel内部的`numChunks`为UINT32，Host会拒绝超过其上限的sub-R切分。硬件搬运参数同样受Host看护：跨N字节间隔超出`DataCopyExtParams.srcStride`的UINT32范围时回退为单行搬运（此时该字段不参与寻址），`blockCount`对应的单次搬运行数不超过65535。实际上限还受设备内存约束。
 - 支持动态shape与动态rank：图编译期允许shape、rank未知，执行期以具体shape重新校验，具体shape不允许含负值维度。rank未知时，原始格式为NCDHW、NDHWC的输出shape为[-1]。
-- 规约顺序随分核与切分策略变化，本算子不承诺跨实现或跨分核的bitwise一致。有限值场景下`sum`与`square_sum`需各自满足FLOAT32混合容差（rtol=2^-10、atol=2^-16）。
+- 规约顺序随分核与切分策略变化，本算子不承诺跨实现或跨分核的bitwise一致。有限值场景下`sum`与`square_sum`按TTK的FLOAT32精度标准验收：逐元素混合容差rtol=2^-10、atol=2^-16，允许不满足该混合容差的元素比例不超过1%（ptol=0.01）。三方cross-check用于补充评估相对竞品的精度竞争力。
+- Ascend 950 上的低通道超大规约会使用多核分段：每核结果写入私有workspace，同步后按固定顺序补偿归并；不使用非确定顺序的原子累加。该内部workspace由框架自动申请，不增加用户参数。
 - 输入含NaN、Inf时，按IEEE 754语义传播到对应通道的两个输出；有限值平方或累加溢出FLOAT32时，允许输出Inf。
 
 ## 调用说明
+
+本算子是图模式内部算子，仅提供算子IR构图入口，不提供aclnn对外接口。
 
 | 调用方式   | 调用样例           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
