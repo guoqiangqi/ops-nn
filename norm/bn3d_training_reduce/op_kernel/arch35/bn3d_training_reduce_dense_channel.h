@@ -159,6 +159,20 @@ public:
                 // 的 UB 往返（小通道场景下这些固定开销是主导项，见 ProcessChannelFused）。
                 if constexpr (!C0_PACKED) {
                     if (fusedSingleTile_) {
+                        if (numR0_ == 1) {
+                            ProcessChannelFusedR0One(c, sumUb, squareSumUb, j);
+                            continue;
+                        }
+                        // 单通道、单行且 R0 很短时，通用分块路径只有一个朴素块，块内
+                        // Σx 的舍入误差没有补偿。仅 FP32 的这类小工作量用 TwoSum 保留
+                        // 低位；其余 fused 路径保持原性能口径。
+                        if constexpr (IsSameType<T_X, float>::value) {
+                            if (numN_ == 1 && numC_ == 1 && numR0_ > VL_FP32 &&
+                                numR0_ <= static_cast<uint64_t>(KAHAN_BLOCK_CHUNKS) * VL_FP32) {
+                                ProcessChannelFusedShortFp32(c, sumUb, squareSumUb, j);
+                                continue;
+                            }
+                        }
                         ProcessChannelFused(c, sumUb, squareSumUb, j);
                         continue;
                     }
@@ -225,9 +239,9 @@ private:
             CopyInRows(c, nBase, cnt);
             LocalTensor<T_X> xLocal = inQueueX_.DeQue<T_X>();
             __local_mem__ T_X* xUb = (__local_mem__ T_X*)xLocal.GetPhyAddr();
-            // 槽轮转在标量侧完成，AccumulateRows 的 __VEC_SCOPE__ 内部一行不改。
-            AccumulateRows(xUb, AccSlot(accUb, slot), CompSlot(accUb, slot), cnt, static_cast<uint32_t>(r0Align_),
-                           static_cast<uint32_t>(numR0_));
+            // 槽轮转与精度策略均在标量侧选择，普通类型仍实例化原始累加路径。
+            AccumulateRowsByPrecisionPolicy(xUb, AccSlot(accUb, slot), CompSlot(accUb, slot), cnt,
+                                            static_cast<uint32_t>(r0Align_), static_cast<uint32_t>(numR0_));
             inQueueX_.FreeTensor(xLocal);
             slot = NextSlot(slot);
         }
@@ -256,7 +270,7 @@ private:
 
                 LocalTensor<T_X> xIn = inQueueX_.DeQue<T_X>();
                 __local_mem__ T_X* xUb = (__local_mem__ T_X*)xIn.GetPhyAddr();
-                AccumulateRows(xUb, AccSlot(accUb, slot), CompSlot(accUb, slot), 1, 0, curLen);
+                AccumulateRowsByPrecisionPolicy(xUb, AccSlot(accUb, slot), CompSlot(accUb, slot), 1, 0, curLen);
                 inQueueX_.FreeTensor(xIn);
                 slot = NextSlot(slot);
             }
@@ -348,6 +362,23 @@ private:
     // c = (t - acc) - y 遇到 ±inf 会退化成 nan，回灌下一块把 acc 也污染成 nan，
     // 实测挂掉 16 条 inf/nan 用例里的 12 条。故每次合并后必须调 SanitizeComp() 把
     // 非有限的 c 清零，见该函数的说明。
+    // FP16 的平方在 FP32 中可精确表示；full-R 多 tile、多槽说明总归约链较长，此时把
+    // 每个朴素块的偶/奇 chunk 拆成两条独立链再合并，可把块内 Σx² 依赖链减半，而每块
+    // 只增加一次 Duplicate + Add。其他 dtype、sub-R、单槽及 C0 packed 继续走原实现。
+    __aicore__ inline void AccumulateRowsByPrecisionPolicy(__local_mem__ T_X* xUb, __local_mem__ float* accUb,
+                                                           __local_mem__ float* compUb, uint16_t rows,
+                                                           uint32_t rowStride, uint32_t validLen)
+    {
+        if constexpr (!C0_PACKED && IsSameType<T_X, half>::value) {
+            if (isSubR_ == 0 && nTile_ < numN_ && numAccSlots_ > 1 && numR0_ > VL_FP32) {
+                AccumulateRows<true>(xUb, accUb, compUb, rows, rowStride, validLen);
+                return;
+            }
+        }
+        AccumulateRows<false>(xUb, accUb, compUb, rows, rowStride, validLen);
+    }
+
+    template <bool BALANCE_SQUARE>
     __aicore__ inline void AccumulateRows(__local_mem__ T_X* xUb, __local_mem__ float* accUb,
                                           __local_mem__ float* compUb, uint16_t rows, uint32_t rowStride,
                                           uint32_t validLen)
@@ -357,6 +388,10 @@ private:
         const uint16_t numBlocks = sp.numBlocks;
         const uint16_t period = sp.period;
         const uint16_t period0 = sp.period0;
+        const uint16_t period0Pairs = static_cast<uint16_t>(period0 / 2U);
+        const uint16_t period0Tail = static_cast<uint16_t>(period0 - period0Pairs * 2U);
+        const uint16_t periodPairs = static_cast<uint16_t>(period / 2U);
+        const uint16_t periodTail = static_cast<uint16_t>(period - periodPairs * 2U);
         __VEC_SCOPE__
         {
             RegTensor<float> accSum;
@@ -386,15 +421,46 @@ private:
                 // ── 块 0：period0 个 chunk（含余数）。chunks >= 1 故必然执行，无需判空 ──
                 Duplicate(blkSum, static_cast<float>(0.0), pregFull);
                 Duplicate(blkSq, static_cast<float>(0.0), pregFull);
-                for (uint16_t k = 0; k < period0; ++k) {
-                    MaskReg preg = UpdateMask<float>(width);
-                    LoadTensorForDtypeTIn<T_X>(xUb, x, preg, baseOffset + (chunkBase + k) * VL_FP32);
-                    // 尾块无效 lane 先清零，再以全掩码累加。
-                    // 不能直接用 preg 累加：ZEROING 语义会把累加器在无效 lane 上清掉。
-                    ShiftLefts((RegTensor<uint32_t>&)x, (RegTensor<uint32_t>&)x, static_cast<int16_t>(0), preg);
-                    Mul(xSquare, x, x, pregFull); // 已清零的 lane 平方后仍为 0，不污染 Σx²
-                    Add(blkSum, blkSum, x, pregFull);
-                    Add(blkSq, blkSq, xSquare, pregFull);
+                if constexpr (BALANCE_SQUARE) {
+                    // t 在块尾 Kahan 合并前尚未使用，借作奇数 chunk 的第二条平方累加链。
+                    Duplicate(t, static_cast<float>(0.0), pregFull);
+                    for (uint16_t k = 0; k < period0Pairs; ++k) {
+                        const uint16_t chunk = static_cast<uint16_t>(k * 2U);
+                        MaskReg preg = UpdateMask<float>(width);
+                        LoadTensorForDtypeTIn<T_X>(xUb, x, preg, baseOffset + (chunkBase + chunk) * VL_FP32);
+                        ShiftLefts((RegTensor<uint32_t>&)x, (RegTensor<uint32_t>&)x, static_cast<int16_t>(0), preg);
+                        Mul(xSquare, x, x, pregFull);
+                        Add(blkSum, blkSum, x, pregFull);
+                        Add(blkSq, blkSq, xSquare, pregFull);
+
+                        preg = UpdateMask<float>(width);
+                        LoadTensorForDtypeTIn<T_X>(xUb, x, preg, baseOffset + (chunkBase + chunk + 1U) * VL_FP32);
+                        ShiftLefts((RegTensor<uint32_t>&)x, (RegTensor<uint32_t>&)x, static_cast<int16_t>(0), preg);
+                        Mul(xSquare, x, x, pregFull);
+                        Add(blkSum, blkSum, x, pregFull);
+                        Add(t, t, xSquare, pregFull);
+                    }
+                    for (uint16_t k = 0; k < period0Tail; ++k) {
+                        MaskReg preg = UpdateMask<float>(width);
+                        const uint16_t chunk = static_cast<uint16_t>(period0Pairs * 2U + k);
+                        LoadTensorForDtypeTIn<T_X>(xUb, x, preg, baseOffset + (chunkBase + chunk) * VL_FP32);
+                        ShiftLefts((RegTensor<uint32_t>&)x, (RegTensor<uint32_t>&)x, static_cast<int16_t>(0), preg);
+                        Mul(xSquare, x, x, pregFull);
+                        Add(blkSum, blkSum, x, pregFull);
+                        Add(blkSq, blkSq, xSquare, pregFull);
+                    }
+                    Add(blkSq, blkSq, t, pregFull);
+                } else {
+                    for (uint16_t k = 0; k < period0; ++k) {
+                        MaskReg preg = UpdateMask<float>(width);
+                        LoadTensorForDtypeTIn<T_X>(xUb, x, preg, baseOffset + (chunkBase + k) * VL_FP32);
+                        // 尾块无效 lane 先清零，再以全掩码累加。
+                        // 不能直接用 preg 累加：ZEROING 语义会把累加器在无效 lane 上清掉。
+                        ShiftLefts((RegTensor<uint32_t>&)x, (RegTensor<uint32_t>&)x, static_cast<int16_t>(0), preg);
+                        Mul(xSquare, x, x, pregFull); // 已清零的 lane 平方后仍为 0，不污染 Σx²
+                        Add(blkSum, blkSum, x, pregFull);
+                        Add(blkSq, blkSq, xSquare, pregFull);
+                    }
                 }
                 chunkBase = static_cast<uint16_t>(chunkBase + period0);
                 // Σx：把块和 Kahan 合并进累加器
@@ -416,13 +482,43 @@ private:
                 for (uint16_t b = 1; b < numBlocks; ++b) {
                     Duplicate(blkSum, static_cast<float>(0.0), pregFull);
                     Duplicate(blkSq, static_cast<float>(0.0), pregFull);
-                    for (uint16_t k = 0; k < period; ++k) {
-                        MaskReg preg = UpdateMask<float>(width);
-                        LoadTensorForDtypeTIn<T_X>(xUb, x, preg, baseOffset + (chunkBase + k) * VL_FP32);
-                        ShiftLefts((RegTensor<uint32_t>&)x, (RegTensor<uint32_t>&)x, static_cast<int16_t>(0), preg);
-                        Mul(xSquare, x, x, pregFull);
-                        Add(blkSum, blkSum, x, pregFull);
-                        Add(blkSq, blkSq, xSquare, pregFull);
+                    if constexpr (BALANCE_SQUARE) {
+                        Duplicate(t, static_cast<float>(0.0), pregFull);
+                        for (uint16_t k = 0; k < periodPairs; ++k) {
+                            const uint16_t chunk = static_cast<uint16_t>(k * 2U);
+                            MaskReg preg = UpdateMask<float>(width);
+                            LoadTensorForDtypeTIn<T_X>(xUb, x, preg, baseOffset + (chunkBase + chunk) * VL_FP32);
+                            ShiftLefts((RegTensor<uint32_t>&)x, (RegTensor<uint32_t>&)x, static_cast<int16_t>(0), preg);
+                            Mul(xSquare, x, x, pregFull);
+                            Add(blkSum, blkSum, x, pregFull);
+                            Add(blkSq, blkSq, xSquare, pregFull);
+
+                            preg = UpdateMask<float>(width);
+                            LoadTensorForDtypeTIn<T_X>(xUb, x, preg, baseOffset + (chunkBase + chunk + 1U) * VL_FP32);
+                            ShiftLefts((RegTensor<uint32_t>&)x, (RegTensor<uint32_t>&)x, static_cast<int16_t>(0), preg);
+                            Mul(xSquare, x, x, pregFull);
+                            Add(blkSum, blkSum, x, pregFull);
+                            Add(t, t, xSquare, pregFull);
+                        }
+                        for (uint16_t k = 0; k < periodTail; ++k) {
+                            MaskReg preg = UpdateMask<float>(width);
+                            const uint16_t chunk = static_cast<uint16_t>(periodPairs * 2U + k);
+                            LoadTensorForDtypeTIn<T_X>(xUb, x, preg, baseOffset + (chunkBase + chunk) * VL_FP32);
+                            ShiftLefts((RegTensor<uint32_t>&)x, (RegTensor<uint32_t>&)x, static_cast<int16_t>(0), preg);
+                            Mul(xSquare, x, x, pregFull);
+                            Add(blkSum, blkSum, x, pregFull);
+                            Add(blkSq, blkSq, xSquare, pregFull);
+                        }
+                        Add(blkSq, blkSq, t, pregFull);
+                    } else {
+                        for (uint16_t k = 0; k < period; ++k) {
+                            MaskReg preg = UpdateMask<float>(width);
+                            LoadTensorForDtypeTIn<T_X>(xUb, x, preg, baseOffset + (chunkBase + k) * VL_FP32);
+                            ShiftLefts((RegTensor<uint32_t>&)x, (RegTensor<uint32_t>&)x, static_cast<int16_t>(0), preg);
+                            Mul(xSquare, x, x, pregFull);
+                            Add(blkSum, blkSum, x, pregFull);
+                            Add(blkSq, blkSq, xSquare, pregFull);
+                        }
                     }
                     chunkBase = static_cast<uint16_t>(chunkBase + period);
                     Sub(y, blkSum, cSum, pregFull);
@@ -460,6 +556,147 @@ private:
     //
     // 只对 C0_PACKED == false 启用：C0 折叠要从 accUb + VL_FP32 + k * numC0 处按 numC0
     // 递进地整宽载入，依赖累加器落在 UB 上，寄存器版做不到。
+    //
+    // R0 == 1 时每行只有 lane 0 有效，水平归约退化为恒等映射。短链 Kahan 的
+    // y = x - c 会在临界舍入点把结果推到相邻 fp32，固定输入已复现该问题。这里用
+    // error-free TwoSum 把每次加法的舍入误差累计在 lo 中，最后一次性做 hi + lo；
+    // 其他 R0 仍走原分块 Kahan 路径，避免改变大规约的性能与数值口径。
+    __aicore__ inline void ProcessChannelFusedR0One(uint64_t c, __local_mem__ float* sumUb,
+                                                    __local_mem__ float* squareSumUb, uint32_t slot)
+    {
+        const uint16_t rows = static_cast<uint16_t>(numN_);
+        CopyInRows(c, 0, rows);
+        LocalTensor<T_X> xLocal = inQueueX_.DeQue<T_X>();
+        __local_mem__ T_X* xUb = (__local_mem__ T_X*)xLocal.GetPhyAddr();
+        const uint32_t rowStride = static_cast<uint32_t>(r0Align_);
+
+        __VEC_SCOPE__
+        {
+            RegTensor<float> accSum;
+            RegTensor<float> accSq;
+            RegTensor<float> loSum;
+            RegTensor<float> loSq;
+            RegTensor<float> x;
+            RegTensor<float> xSquare;
+            RegTensor<float> t;
+            RegTensor<float> bb;
+            RegTensor<float> err;
+            RegTensor<float> tmp;
+            RegTensor<float> vSum;
+            RegTensor<float> vSquare;
+            RegTensor<float> zeroReg;
+            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+
+            Duplicate(accSum, static_cast<float>(0.0), pregFull);
+            Duplicate(accSq, static_cast<float>(0.0), pregFull);
+            Duplicate(loSum, static_cast<float>(0.0), pregFull);
+            Duplicate(loSq, static_cast<float>(0.0), pregFull);
+            Duplicate(zeroReg, static_cast<float>(0.0), pregFull);
+
+            for (uint16_t i = 0; i < rows; ++i) {
+                LoadTensorForDtypeTIn<T_X>(xUb, x, pregOne, static_cast<uint32_t>(i) * rowStride);
+                // fp32 直载不消费 pregOne，显式清掉 padding lane；b16 路径执行同一操作无害。
+                ShiftLefts((RegTensor<uint32_t>&)x, (RegTensor<uint32_t>&)x, static_cast<int16_t>(0), pregOne);
+                Mul(xSquare, x, x, pregFull);
+
+                // (accSum, loSum) += x：TwoSum 精确恢复 accSum + x 的舍入误差。
+                Add(t, accSum, x, pregFull);
+                Sub(bb, t, accSum, pregFull);
+                Sub(err, t, bb, pregFull);
+                Sub(err, accSum, err, pregFull);
+                Sub(tmp, x, bb, pregFull);
+                Add(err, err, tmp, pregFull);
+                SanitizeComp(err, zeroReg, pregFull);
+                Add(loSum, loSum, err, pregFull);
+                Adds(accSum, t, static_cast<float>(0.0), pregFull);
+
+                // (accSq, loSq) += x^2：平方仍先在 fp32 中完成，与通用路径语义一致。
+                Add(t, accSq, xSquare, pregFull);
+                Sub(bb, t, accSq, pregFull);
+                Sub(err, t, bb, pregFull);
+                Sub(err, accSq, err, pregFull);
+                Sub(tmp, xSquare, bb, pregFull);
+                Add(err, err, tmp, pregFull);
+                SanitizeComp(err, zeroReg, pregFull);
+                Add(loSq, loSq, err, pregFull);
+                Adds(accSq, t, static_cast<float>(0.0), pregFull);
+            }
+
+            Add(vSum, accSum, loSum, pregFull);
+            Add(vSquare, accSq, loSq, pregFull);
+            StoreOneFp32(sumUb, vSum, pregOne, slot);
+            StoreOneFp32(squareSumUb, vSquare, pregOne, slot);
+        }
+        inQueueX_.FreeTensor(xLocal);
+    }
+
+    // 单通道单行、至多 K 个 chunk 的 FP32 小归约：通用 fused 路径在这里仅生成一个
+    // 朴素块，块间 Kahan 没有机会修复 Σx 的纵向舍入误差。对 Σx 逐 chunk 用 TwoSum
+    // 保存低位，再交给既有补偿横向树；Σx² 维持原来的朴素块顺序，避免改变已通过输出。
+    // 该分支最多处理 512 个元素且只产出一个通道，额外指令不会放大到大 shape。
+    __aicore__ inline void ProcessChannelFusedShortFp32(uint64_t c, __local_mem__ float* sumUb,
+                                                        __local_mem__ float* squareSumUb, uint32_t slot)
+    {
+        CopyInRows(c, 0, 1);
+        LocalTensor<T_X> xLocal = inQueueX_.DeQue<T_X>();
+        __local_mem__ T_X* xUb = (__local_mem__ T_X*)xLocal.GetPhyAddr();
+        const uint32_t validLen = static_cast<uint32_t>(numR0_);
+        const uint16_t chunks = static_cast<uint16_t>((validLen + VL_FP32 - 1) / VL_FP32);
+
+        __VEC_SCOPE__
+        {
+            RegTensor<float> accSum;
+            RegTensor<float> accSq;
+            RegTensor<float> loSum;
+            RegTensor<float> x;
+            RegTensor<float> xSquare;
+            RegTensor<float> t;
+            RegTensor<float> bb;
+            RegTensor<float> err;
+            RegTensor<float> tmp;
+            RegTensor<float> vSum;
+            RegTensor<float> vSquare;
+            RegTensor<float> zeroReg;
+            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
+            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
+
+            Duplicate(accSum, static_cast<float>(0.0), pregFull);
+            Duplicate(accSq, static_cast<float>(0.0), pregFull);
+            Duplicate(loSum, static_cast<float>(0.0), pregFull);
+            Duplicate(zeroReg, static_cast<float>(0.0), pregFull);
+
+            uint32_t width = validLen;
+            for (uint16_t k = 0; k < chunks; ++k) {
+                MaskReg preg = UpdateMask<float>(width);
+                LoadTensorForDtypeTIn<T_X>(xUb, x, preg, static_cast<uint32_t>(k) * VL_FP32);
+                ShiftLefts((RegTensor<uint32_t>&)x, (RegTensor<uint32_t>&)x, static_cast<int16_t>(0), preg);
+                Mul(xSquare, x, x, pregFull);
+
+                Add(t, accSum, x, pregFull);
+                Sub(bb, t, accSum, pregFull);
+                Sub(err, t, bb, pregFull);
+                Sub(err, accSum, err, pregFull);
+                Sub(tmp, x, bb, pregFull);
+                Add(err, err, tmp, pregFull);
+                SanitizeComp(err, zeroReg, pregFull);
+                Add(loSum, loSum, err, pregFull);
+                Adds(accSum, t, static_cast<float>(0.0), pregFull);
+
+                Add(accSq, accSq, xSquare, pregFull);
+            }
+
+            // CompensatedReduceSum 的低分量约定为 -comp，TwoSum 保存的是 +lo。
+            Muls(loSum, loSum, static_cast<float>(-1.0), pregFull);
+            CompensatedReduceSum(vSum, accSum, loSum, zeroReg, pregFull);
+            Duplicate(loSum, static_cast<float>(0.0), pregFull);
+            CompensatedReduceSum(vSquare, accSq, loSum, zeroReg, pregFull);
+            StoreOneFp32(sumUb, vSum, pregOne, slot);
+            StoreOneFp32(squareSumUb, vSquare, pregOne, slot);
+        }
+        inQueueX_.FreeTensor(xLocal);
+    }
+
     __aicore__ inline void ProcessChannelFused(uint64_t c, __local_mem__ float* sumUb, __local_mem__ float* squareSumUb,
                                                uint32_t slot)
     {
