@@ -24,7 +24,6 @@
 #include "adaptive_pool3d_tiling_struct.h"
 #include "op_kernel/platform_util.h"
 
-
 namespace AdaptivePool3d {
 using namespace AscendC;
 using namespace ops;
@@ -46,6 +45,7 @@ public:
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y);
     __aicore__ inline void GenIndices(int64_t spatialBlock, int64_t outBlock);
+    __aicore__ inline void GenChannelIndices(int64_t spatialBlock);
     __aicore__ inline void CopyIn(int64_t ncTotal, int64_t ncStart, int64_t dLo, int64_t spatialBlock, bool isSplit);
     __aicore__ inline void GatherTranspose(const LocalTensor<T>& xLocal, int64_t groupIdx, int64_t ncNum,
                                            int64_t spatialBlock);
@@ -115,7 +115,8 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::Init(GM_ADDR x, GM_ADDR 
     uint32_t maxNcTotal = tilingData_.ncBatch * tilingData_.ncFactor;
     uint32_t maxSpatialBlock = tilingData_.maxDInBlock * inHW_;
     uint32_t maxOutBlock = tilingData_.maxDoBlock * outHW_;
-    uint32_t transBufSize = ops::CeilAlign(static_cast<uint32_t>(tilingData_.ncBatch * maxSpatialBlock * vfLen_ * sizeof(T)), ubBlockSize);
+    uint32_t transBufSize = ops::CeilAlign(
+        static_cast<uint32_t>(tilingData_.ncBatch * maxSpatialBlock * vfLen_ * sizeof(T)), ubBlockSize);
 
     if constexpr (!IsSameType<T, float>::value) {
         uint32_t castBufSize = ops::CeilAlign(static_cast<uint32_t>(maxNcTotal * maxOutBlock * sizeof(T)), ubBlockSize);
@@ -124,7 +125,8 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::Init(GM_ADDR x, GM_ADDR 
 
     pipe_.InitBuffer(transBuf_, transBufSize);
     uint32_t stageInSize = ops::CeilAlign(static_cast<uint32_t>(maxNcTotal * maxSpatialBlock * sizeof(T)), ubBlockSize);
-    uint32_t stageOutSize = ops::CeilAlign(static_cast<uint32_t>(maxNcTotal * maxOutBlock * sizeof(float)), ubBlockSize);
+    uint32_t stageOutSize = ops::CeilAlign(static_cast<uint32_t>(maxNcTotal * maxOutBlock * sizeof(float)),
+                                           ubBlockSize);
     uint32_t indexBufSize = ops::CeilAlign(static_cast<uint32_t>(vfLen_ * sizeof(int32_t)), ubBlockSize);
     pipe_.InitBuffer(shareBuf_, stageInSize > stageOutSize ? stageInSize : stageOutSize);
     pipe_.InitBuffer(idxChBuf_, indexBufSize);
@@ -132,30 +134,55 @@ __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::Init(GM_ADDR x, GM_ADDR 
 }
 
 template <typename T>
+__aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::GenChannelIndices(int64_t spatialBlock)
+{
+    constexpr bool twoHalf = !IsSameType<T, float>::value;
+    if constexpr (twoHalf) {
+        LocalTensor<IdxType_> idxChLocal = idxChBuf_.Get<IdxType_>();
+        __local_mem__ IdxType_* idxChAddr = (__local_mem__ IdxType_*)idxChLocal.GetPhyAddr();
+        IdxType_ chStride = static_cast<IdxType_>(spatialBlock);
+        __VEC_SCOPE__
+        {
+            AscendC::MicroAPI::RegTensor<RangeType_> srcReg;
+            AscendC::MicroAPI::RegTensor<IdxType_> dstReg;
+            AscendC::MicroAPI::MaskReg genMask = AscendC::MicroAPI::CreateMask<IdxType_>();
+
+            AscendC::Reg::Arange(srcReg, 0);
+            AscendC::MicroAPI::Muls(dstReg, (AscendC::MicroAPI::RegTensor<IdxType_>&)srcReg, chStride, genMask);
+            AscendC::MicroAPI::DataCopy(idxChAddr, dstReg, genMask);
+        }
+    } else {
+        LocalTensor<RangeType_> idxChLocal = idxChBuf_.Get<RangeType_>();
+        __local_mem__ RangeType_* idxChAddr = (__local_mem__ RangeType_*)idxChLocal.GetPhyAddr();
+        RangeType_ chStride = static_cast<RangeType_>(spatialBlock);
+        __VEC_SCOPE__
+        {
+            AscendC::MicroAPI::RegTensor<RangeType_> srcReg;
+            AscendC::MicroAPI::RegTensor<RangeType_> dstReg;
+            AscendC::MicroAPI::MaskReg genMask = AscendC::MicroAPI::CreateMask<RangeType_>();
+
+            AscendC::Reg::Arange(srcReg, 0);
+            AscendC::Reg::Muls(dstReg, srcReg, chStride, genMask);
+            AscendC::Reg::DataCopy(idxChAddr, dstReg, genMask);
+        }
+    }
+}
+
+template <typename T>
 __aicore__ inline void AdaptiveAvgPool3dGatherTrans<T>::GenIndices(int64_t spatialBlock, int64_t outBlock)
 {
-    LocalTensor<RangeType_> idxChLocal = idxChBuf_.Get<RangeType_>();
+    GenChannelIndices(spatialBlock);
     LocalTensor<int32_t> idxScatterLocal = idxScatterBuf_.Get<int32_t>();
-    __local_mem__ RangeType_* idxChAddr = (__local_mem__ RangeType_*)idxChLocal.GetPhyAddr();
     __local_mem__ int32_t* idxScatterAddr = (__local_mem__ int32_t*)idxScatterLocal.GetPhyAddr();
-    RangeType_ chStride = static_cast<RangeType_>(spatialBlock);
     int32_t scatterStride = static_cast<int32_t>(outBlock);
     uint16_t scatterLoop = static_cast<uint16_t>(ops::CeilDiv(vfLen_, vfLenFp32_));
     __VEC_SCOPE__
     {
-        AscendC::MicroAPI::RegTensor<RangeType_> srcReg;
-        AscendC::MicroAPI::RegTensor<RangeType_> dstReg;
         AscendC::MicroAPI::RegTensor<int32_t> srcScatter;
         AscendC::MicroAPI::RegTensor<int32_t> dstScatter;
-
-        AscendC::MicroAPI::MaskReg genMask = AscendC::MicroAPI::CreateMask<RangeType_>();
         AscendC::MicroAPI::MaskReg scatterMask = AscendC::MicroAPI::CreateMask<int32_t>();
 
-        AscendC::Reg::Arange(srcReg, 0);
         AscendC::Reg::Arange(srcScatter, 0);
-
-        AscendC::Reg::Muls(dstReg, srcReg, chStride, genMask);
-        AscendC::Reg::DataCopy(idxChAddr, dstReg, genMask);
 
         for (uint16_t i = 0; i < scatterLoop; ++i) {
             AscendC::MicroAPI::Muls(dstScatter, srcScatter, scatterStride, scatterMask);
