@@ -59,8 +59,10 @@ static const aclTensor* LpNormUpdateAiCpu(const aclTensor* self, int64_t p, floa
 const aclTensor* LpNormUpdate(const aclTensor* self, int64_t p, float eps,
                               [[maybe_unused]] const op::DataType relType, aclOpExecutor* executor)
 {
-    OP_CHECK_NULL(self, return nullptr);
-    OP_CHECK_NULL(executor, return nullptr);
+    OP_CHECK(self != nullptr, OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "LpNormUpdate input self must not be null."),
+             return nullptr);
+    OP_CHECK(executor != nullptr, OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "LpNormUpdate executor must not be null."),
+             return nullptr);
     OP_CHECK(self->GetDataType() == op::DataType::DT_FLOAT,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "LpNormUpdate only supports float input, but got %s.",
                      op::ToString(self->GetDataType()).GetString()),
@@ -68,7 +70,8 @@ const aclTensor* LpNormUpdate(const aclTensor* self, int64_t p, float eps,
 
     const auto updateOut =
         executor->AllocTensor(self->GetViewShape(), self->GetDataType(), self->GetViewFormat());
-    OP_CHECK_NULL(updateOut, return nullptr);
+    OP_CHECK(updateOut != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "LpNormUpdate failed to allocate output tensor."),
+             return nullptr);
     if (IsAiCoreSupport(self)) {
         return LpNormUpdateAiCore(self, p, eps, updateOut, executor);
     }
