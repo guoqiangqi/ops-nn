@@ -8,6 +8,8 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
-__all__ = ["situ_mx_quant"]
+# dequant_situ_quant 与 situ_mx_quant 已按分布式目录规范迁移至各自算子目录的
+# torch_extension/ 下（quant/dequant_situ_quant/torch_extension/、
+# quant/situ_mx_quant/torch_extension/），构建时由 setup.py 自动收集，此处不再保留导出。
 
-from .situ_mx_quant import situ_mx_quant
+__all__ = []
