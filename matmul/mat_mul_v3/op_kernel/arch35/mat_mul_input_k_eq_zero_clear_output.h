@@ -52,7 +52,7 @@ __aicore__ inline void MatMulInputKEqZeroClearOutput(GM_ADDR biasGM, GM_ADDR cGM
     outputGM.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE_Y*>(cGM), totalDataAmount);
 
     uint64_t coreIdx = AscendC::GetBlockIdx();
-    if (coreIdx > usedAivNum) {
+    if (coreIdx > usedAivNum || (coreIdx == usedAivNum && tailDataCount == 0)) {
         return;
     }
 
