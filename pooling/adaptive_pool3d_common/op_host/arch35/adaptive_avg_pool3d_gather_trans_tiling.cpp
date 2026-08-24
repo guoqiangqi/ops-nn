@@ -12,7 +12,6 @@
  * \file adaptive_avg_pool3d_gather_trans_tiling.cpp
  * \brief
  */
-
 #include <algorithm>
 #include <cstdint>
 #include "adaptive_avg_pool3d_gather_trans_tiling.h"
