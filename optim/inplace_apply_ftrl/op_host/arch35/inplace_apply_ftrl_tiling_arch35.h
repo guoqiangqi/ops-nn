@@ -39,7 +39,7 @@ constexpr size_t IDX_VAR = 0;
 constexpr size_t IDX_ACCUM = 1;
 constexpr size_t IDX_LINEAR = 2;
 constexpr size_t IDX_GRAD = 3;
-constexpr size_t ATTR_MUL_LINEAR_BY_LR = 1;
+constexpr size_t IDX_LR_POWER = 7;
 
 inline int64_t CeilDiv(int64_t a, int64_t b) { return (a + b - 1) / b; }
 inline int64_t CeilAlign(int64_t v, int64_t f) { return CeilDiv(v, f) * f; }

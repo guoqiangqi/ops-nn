@@ -22,7 +22,6 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "exe_graph/runtime/tiling_context.h"
-#include "exe_graph/runtime/runtime_attrs.h"
 #include "optim/inplace_apply_ftrl/op_kernel/arch35/inplace_apply_ftrl_tiling_data.h"
 #include "inplace_apply_ftrl_tiling_arch35.h"
 
@@ -56,7 +55,7 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* u
 }
 
 static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* totalElements,
-                                         ge::DataType* dataType, bool* mulLinearByLr)
+                                         ge::DataType* dataType)
 {
     auto inputVar = context->GetInputShape(IDX_VAR);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputVar);
@@ -92,11 +91,6 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
                 return ge::GRAPH_FAILED);
     *totalElements = r.totalElements;
 
-    const gert::RuntimeAttrs* attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    const bool* p = attrs->GetAttrPointer<bool>(ATTR_MUL_LINEAR_BY_LR);
-    *mulLinearByLr = (p != nullptr) ? *p : false;
-
     return ge::GRAPH_SUCCESS;
 }
 
@@ -119,8 +113,7 @@ ge::graphStatus InplaceApplyFtrlTilingFunc(gert::TilingContext* context)
 
     int64_t totalElements;
     ge::DataType dataType;
-    bool mulLinearByLr = false;
-    OP_CHECK_IF(GetShapeAttrsInfo(context, &totalElements, &dataType, &mulLinearByLr) != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(GetShapeAttrsInfo(context, &totalElements, &dataType) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
@@ -134,7 +127,6 @@ ge::graphStatus InplaceApplyFtrlTilingFunc(gert::TilingContext* context)
     tiling->totalElements = totalElements;
 
     if (totalElements == 0) {
-        tiling->mulLinearByLr = mulLinearByLr ? 1 : 0;
         context->SetBlockDim(1U);
         return ge::GRAPH_SUCCESS;
     }
@@ -148,7 +140,6 @@ ge::graphStatus InplaceApplyFtrlTilingFunc(gert::TilingContext* context)
 
     tiling->blockFactor = blockFactor;
     tiling->ubFactor = ubFactor;
-    tiling->mulLinearByLr = mulLinearByLr ? 1 : 0;
     context->SetBlockDim(static_cast<uint32_t>(CeilDiv(totalElements, blockFactor)));
 
     return ge::GRAPH_SUCCESS;

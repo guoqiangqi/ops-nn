@@ -23,12 +23,11 @@
 namespace ge {
 /**
  * @brief Updates "var" according to the FTRL-Proximal scheme.
- *  computing process (standard path, multiply_linear_by_lr=false):
+ *  computing process:
  *    accum_new = accum + grad * grad
  *    pow_new = accum_new ^ (-lr_power)
  *    linear_new = linear + grad - (pow_new - pow_old) / lr * var
  *    var_new = (|linear_new| > l1) ? (sign(linear_new) * l1 - linear_new) / (pow_new / lr + 2 * l2) : 0
- *  MLBL path (multiply_linear_by_lr=true): linear_new uses grad*lr and quadratic uses pow_new + 2*l2*lr.
  *
  * @attention Constraints:
  *  All input tensors must have the same shape.
@@ -45,8 +44,6 @@ namespace ge {
  *
  * @par Attributes:
  * @li use_locking: An optional bool. Defaults to "False".
- * @li multiply_linear_by_lr: An optional bool. Defaults to "False".
- *     If "True", the linear update uses grad*lr and quadratic uses pow_new + 2*l2*lr.
  *
  * @par Outputs:
  * @li var: A mutable tensor. Has the same type as input "var".
@@ -73,7 +70,6 @@ REG_OP(InplaceApplyFtrl)
     .OUTPUT(accum, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OUTPUT(linear, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .ATTR(use_locking, Bool, false)
-    .ATTR(multiply_linear_by_lr, Bool, false)
     .OP_END_FACTORY_REG(InplaceApplyFtrl)
 } // namespace ge
 

@@ -12,18 +12,14 @@
 
 /*!
  * \file inplace_apply_ftrl.h
- * \brief InplaceApplyFtrl Kernel（arch35, FTRL-Proximal + MLBL）
+ * \brief InplaceApplyFtrl Kernel（arch35, FTRL-Proximal）
  *
- * Formula (standard path, multiply_linear_by_lr=false):
+ * Formula:
  *   accum_new = accum + grad * grad
  *   pow_new = |accum_new| ^ (-lr_power)
  *   linear_new = linear + (grad - (pow_new - pow_old) / lr * var)
  *   quadratic = pow_new / lr + 2 * l2
  *   var_new = (|linear_new| > l1) ? (sign(linear_new) * l1 - linear_new) / quadratic : 0
- *
- * MLBL path (multiply_linear_by_lr=true):
- *   linear_new = linear + (grad * lr - (pow_new - pow_old) * var)
- *   quadratic = pow_new + 2 * l2 * lr
  *
  * FP32 路径: ReinterpretCast IN tensors as fp32 source (no separate buffers)
  * FP16/BF16 路径: half VECIN TQue → Cast → FP32 VECCALC TBuf → 计算 → Cast → half VECOUT TQue
@@ -121,12 +117,10 @@ private:
     float lrScalar_ = 0.0f;
     float l1Scalar_ = 0.0f;
     float l2Scalar_ = 0.0f;
-    bool mulLinearByLr_ = false;
     float lrPowerScalar_ = 0.0f;
-    float invLr_ = 0.0f;       // 1/lr (standard path)
+    float invLr_ = 0.0f;       // 1/lr
     float negLrPower_ = 0.0f;  // -lr_power
-    float twoL2_ = 0.0f;       // 2*l2 (standard path)
-    float twoL2Lr_ = 0.0f;     // 2*l2*lr (MLBL path)
+    float twoL2_ = 0.0f;       // 2*l2
 
     int64_t blockOffset_ = 0;
     int64_t blockLen_ = 0;
@@ -196,7 +190,6 @@ __aicore__ inline void InplaceApplyFtrl<T>::Init(
     GM_ADDR var_out, GM_ADDR accum_out, GM_ADDR linear_out, const InplaceApplyFtrlTilingData* tilingData)
 {
     ubFactor_ = tilingData->ubFactor;
-    mulLinearByLr_ = (tilingData->mulLinearByLr != 0);
 
     if (tilingData->totalElements == 0 || tilingData->blockFactor == 0) {
         blockLen_ = 0;
@@ -252,9 +245,6 @@ __aicore__ inline void InplaceApplyFtrl<T>::Init(
     invLr_ = 1.0f / lrScalar_;
     negLrPower_ = -lrPowerScalar_;
     twoL2_ = 2.0f * l2Scalar_;
-    if (mulLinearByLr_) {
-        twoL2Lr_ = 2.0f * l2Scalar_ * lrScalar_;
-    }
 }
 
 // ============================================================================
@@ -403,28 +393,16 @@ __aicore__ inline void InplaceApplyFtrl<T>::ComputePow(int32_t n)
 template <typename T>
 __aicore__ inline void InplaceApplyFtrl<T>::ComputeLinearAndQuad(int32_t n)
 {
-    if (mulLinearByLr_) {
-        // MLBL S4: delta_pow = pow_new - pow_old
-        Sub(tmpA_, powNew_, tmpB_, n);
-        // MLBL S5: linear_new = linear + (grad*lr - delta_pow*var)
-        Mul(tmpA_, tmpA_, srcVar_, n);
-        Muls(tmpB_, srcGrad_, lrScalar_, n);
-        Sub(tmpB_, tmpB_, tmpA_, n);
-        Add(linearNew_, srcLinear_, tmpB_, n);
-        // MLBL S6: quadratic = pow_new + 2*l2*lr
-        Adds(quad_, powNew_, twoL2Lr_, n);
-    } else {
-        // Standard S4: delta_pow = (pow_new - pow_old) / lr
-        Sub(tmpA_, powNew_, tmpB_, n);
-        Muls(tmpA_, tmpA_, invLr_, n);
-        // Standard S5: linear_new = linear + (grad - delta_pow*var)
-        Mul(tmpA_, tmpA_, srcVar_, n);
-        Sub(tmpB_, srcGrad_, tmpA_, n);
-        Add(linearNew_, srcLinear_, tmpB_, n);
-        // Standard S6: quadratic = pow_new/lr + 2*l2
-        Muls(quad_, powNew_, invLr_, n);
-        Adds(quad_, quad_, twoL2_, n);
-    }
+    // S4: delta_pow = (pow_new - pow_old) / lr
+    Sub(tmpA_, powNew_, tmpB_, n);
+    Muls(tmpA_, tmpA_, invLr_, n);
+    // S5: linear_new = linear + (grad - delta_pow*var)
+    Mul(tmpA_, tmpA_, srcVar_, n);
+    Sub(tmpB_, srcGrad_, tmpA_, n);
+    Add(linearNew_, srcLinear_, tmpB_, n);
+    // S6: quadratic = pow_new/lr + 2*l2
+    Muls(quad_, powNew_, invLr_, n);
+    Adds(quad_, quad_, twoL2_, n);
 }
 
 // ============================================================================
