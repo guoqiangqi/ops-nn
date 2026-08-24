@@ -32,6 +32,9 @@ static ge::graphStatus UnsortedSegmentInferShapeImpl(const int64_t& first_dim, c
 {
     const size_t x_rank = x_shape->GetDimNum();
     const size_t segment_ids_rank = segment_ids_shape->GetDimNum();
+    if (segment_ids_rank > x_rank) {
+        return ge::GRAPH_FAILED;
+    }
     size_t output_rank = x_rank - segment_ids_rank + 1;
     output_shape->SetDimNum(output_rank);
     output_shape->SetDim(0, first_dim);
