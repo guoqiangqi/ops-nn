@@ -61,6 +61,9 @@ ge::graphStatus Conv3DDXV2SmallKernelTiling::DoLibApiTiling()
     tilingRunInfo_.enableSmallKernel = true;
 
     if (isGetTilingFromRepo) {
+        if (hasBiasFlag_) {
+            tilingData_.set_initOutputFlag(0);
+        }
         OP_LOGD(context_->GetNodeName(),
                 "Conv3DBackpropInputV2 AscendC: SmallKernel get tiling from knowledge_tiling success.");
         PrintTilingSummary();
