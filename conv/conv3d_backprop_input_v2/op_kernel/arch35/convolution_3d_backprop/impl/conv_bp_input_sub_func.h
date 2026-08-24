@@ -209,6 +209,7 @@ __aicore__ inline void FullLoadBias(Intf* self)
     }
     LocalTensor<typename Intf::BiasT> useBiasL1 = self->ctx.biasL1Buf_;
     uint16_t blockBytes = self->ctx.singleShapeCin_ * sizeof(typename Intf::BiasT);
+    WaitFlag<HardEvent::MTE1_MTE2>(self->ctx.biasL1EventId_);
     if (blockBytes == 0 || ((blockBytes - 1) / ONE_BLK_SIZE) % 2 == 0) {
         InitZeroValue<Intf, typename Intf::BiasT>(self, useBiasL1, DivCeil(blockBytes, 64) << 6);
     }
@@ -216,7 +217,6 @@ __aicore__ inline void FullLoadBias(Intf* self)
     uint8_t rightPadding = DivCeil(blockBytes, ONE_BLK_SIZE) * ONE_BLK_SIZE / sizeof(typename Intf::BiasT) -
                            self->ctx.singleShapeCin_;
     DataCopyPadParams padParams(true, 0, rightPadding, 0);
-    WaitFlag<HardEvent::MTE1_MTE2>(self->ctx.biasL1EventId_);
 #ifndef __CCE_KT_TEST__
     DataCopyPad<typename Intf::BiasT>(useBiasL1, self->ctx.biasGlobal_, dataCopyParams, padParams);
 #endif
@@ -246,6 +246,7 @@ __aicore__ inline void LoadBiasToBT(Intf* self)
                                                                            self->ctx.baseUseN_;
     LocalTensor<typename Intf::BiasT> useBiasL1 = self->ctx.biasL1Buf_;
     uint16_t blockBytes = btCinSize * sizeof(typename Intf::BiasT);
+    WaitFlag<HardEvent::MTE1_MTE2>(self->ctx.biasL1EventId_);
     if (blockBytes == 0 || ((blockBytes - 1) / ONE_BLK_SIZE) % 2 == 0) {
         InitZeroValue<Intf, typename Intf::BiasT>(self, useBiasL1, DivCeil(blockBytes, 64) << 6);
     }
@@ -253,7 +254,6 @@ __aicore__ inline void LoadBiasToBT(Intf* self)
     uint8_t rightPadding = DivCeil(blockBytes, ONE_BLK_SIZE) * ONE_BLK_SIZE / sizeof(typename Intf::BiasT) - btCinSize;
     DataCopyPadParams padParams(true, 0, rightPadding, 0);
     uint64_t biasOffset = self->ctx.curCinStartIdx_ + self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
-    WaitFlag<HardEvent::MTE1_MTE2>(self->ctx.biasL1EventId_);
 #ifndef __CCE_KT_TEST__
     DataCopyPad<typename Intf::BiasT>(useBiasL1, self->ctx.biasGlobal_[biasOffset], dataCopyParams, padParams);
 #endif
