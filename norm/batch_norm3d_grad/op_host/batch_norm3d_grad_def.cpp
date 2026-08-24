@@ -131,8 +131,8 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "batch_norm3_d_grad")
-            .ExtendCfgInfo("opInterface.value", "batch_norm3_d_grad");
+            .ExtendCfgInfo("opFile.value", "batch_norm3d_grad")
+            .ExtendCfgInfo("opInterface.value", "batch_norm3d_grad");
         this->AICore().AddConfig("ascend950", regbaseCfg);
     }
 };

@@ -18,7 +18,7 @@
 #include <sstream>
 #include <string>
 #include "gtest/gtest.h"
-#include "batch_norm3_d_grad_tiling_def.h"
+#include "batch_norm3d_grad_tiling_def.h"
 
 #ifdef __CCE_KT_TEST__
 #include "tikicpulib.h"
@@ -33,7 +33,7 @@
 
 using namespace std;
 
-extern "C" __global__ __aicore__ void batch_norm3_d_grad(GM_ADDR y_backprop, GM_ADDR x, GM_ADDR scale,
+extern "C" __global__ __aicore__ void batch_norm3d_grad(GM_ADDR y_backprop, GM_ADDR x, GM_ADDR scale,
                                                          GM_ADDR reserve_space1, GM_ADDR reserve_space2,
                                                          GM_ADDR reserve_space3, GM_ADDR x_backprop,
                                                          GM_ADDR scale_backprop, GM_ADDR offset_backprop,
@@ -99,7 +99,7 @@ void ExcuteTestCase(const std::vector<int64_t>& xShape, const std::vector<int64_
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceFileSize);
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_RUN_KF(batch_norm3_d_grad, realBlockNum, dy, x, scale, mean, var, reserve_space3, dx, dscale, dbias,
+    ICPU_RUN_KF(batch_norm3d_grad, realBlockNum, dy, x, scale, mean, var, reserve_space3, dx, dscale, dbias,
                 reserver_space_4, reserver_space_5, workspace, tiling);
 
     AscendC::GmFree(dy);

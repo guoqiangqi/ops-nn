@@ -43,7 +43,7 @@ using namespace BNGRARRecomputeSplitR0;
 
 static constexpr int DOUBLE_BUFFER = 2;
 
-extern "C" __global__ __aicore__ void batch_norm3_d_grad(GM_ADDR y_backprop, GM_ADDR x, GM_ADDR scale,
+extern "C" __global__ __aicore__ void batch_norm3d_grad(GM_ADDR y_backprop, GM_ADDR x, GM_ADDR scale,
                                                          GM_ADDR reserve_space_1, GM_ADDR reserve_space_2,
                                                          GM_ADDR x_backprop, GM_ADDR scale_backprop,
                                                          GM_ADDR offset_backprop, GM_ADDR reserve_space_4,

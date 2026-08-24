@@ -16,7 +16,7 @@
 #define __BATCH_NORM3D_GRAD_COMMON_H__
 
 #include "kernel_operator.h"
-#include "batch_norm3_d_grad_tiling_data.h"
+#include "batch_norm3d_grad_tiling_data.h"
 #include "../inc/platform.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "../../norm_common/reduce_common_regbase.h"

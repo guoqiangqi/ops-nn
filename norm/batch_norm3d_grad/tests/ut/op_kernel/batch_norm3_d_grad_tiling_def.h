@@ -26,7 +26,7 @@
 #define DTYPE_SAVE_MEAN float_t
 #define __CCE_UT_TEST__
 
-#include "../../../op_kernel/arch35/batch_norm3_d_grad_tiling_data.h"
+#include "../../../op_kernel/arch35/batch_norm3d_grad_tiling_data.h"
 
 template <typename T>
 inline void InitTilingData(uint8_t* tiling, T* const_data)

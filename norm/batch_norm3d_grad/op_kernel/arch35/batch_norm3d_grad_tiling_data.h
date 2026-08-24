@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file batch_norm3_d_grad_tiling_data.h
- * \brief batch_norm3_d_grad plain tiling-data structs, shared by host tiling and kernel.
+ * \file batch_norm3d_grad_tiling_data.h
+ * \brief batch_norm3d_grad plain tiling-data structs, shared by host tiling and kernel.
  */
 
-#ifndef NORM_BATCH_NORM3_D_GRAD_TILING_DATA_H
-#define NORM_BATCH_NORM3_D_GRAD_TILING_DATA_H
+#ifndef NORM_BATCH_NORM3D_GRAD_TILING_DATA_H
+#define NORM_BATCH_NORM3D_GRAD_TILING_DATA_H
 
 #include <cstdint>
 
@@ -320,4 +320,4 @@ struct BatchNorm3DGradRARSplitCoreR0TilingData {
     int64_t lastCoreBinAddResultCacheID = 0;
 };
 
-#endif // NORM_BATCH_NORM3_D_GRAD_TILING_DATA_H
+#endif // NORM_BATCH_NORM3D_GRAD_TILING_DATA_H
