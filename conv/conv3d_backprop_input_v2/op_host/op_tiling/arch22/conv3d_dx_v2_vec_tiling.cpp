@@ -132,7 +132,9 @@ void Conv3DDXV2VecTiling::ComputeVecTiling()
     dx.wk = runInfo_.kernel_w;
     dx.dk = runInfo_.kernel_d;
 
-    dx.group = runInfo_.real_g;
+    dx.group = runInfo_.groups; // vec kernel 按真实 groups 做 weight 寻址；real_g 会因 multiple_extend 合并分组
+    OP_LOGI(opName_, "vec dx tiling: groups=%d, real_g=%d, cin=%d, cout=%d",
+            runInfo_.groups, runInfo_.real_g, runInfo_.dedx_cin, runInfo_.dedy_cout);
     dx.strideH = runInfo_.stride_h;
     dx.strideW = runInfo_.stride_w;
     dx.strideD = runInfo_.stride_d;

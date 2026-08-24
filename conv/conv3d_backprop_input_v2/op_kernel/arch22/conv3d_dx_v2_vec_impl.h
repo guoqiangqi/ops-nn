@@ -64,6 +64,10 @@ public:
         kernelD = dx.dk;
         kernelH = dx.hk;
         kernelW = dx.wk;
+        // groups>1 时 weight 为 [Cout, Cin/groups, kD,kH,kW] 分组布局，需按组定位
+        groups = dx.group == 0 ? 1 : dx.group;
+        cinPerGroup = gradInC / groups;
+        coutPerGroup = gradOutC / groups;
 
         strideD = dx.strideD; strideH = dx.strideH; strideW = dx.strideW;
         dilationD = dx.dilationD; dilationH = dx.dilationH; dilationW = dx.dilationW;
@@ -77,7 +81,7 @@ public:
         blockDim = static_cast<uint32_t>(tilingData->params.coreNum);
 
         uint64_t totalGradOut = static_cast<uint64_t>(batch) * gradOutC * gradOutD * gradOutH * gradOutW;
-        uint64_t totalWeight = static_cast<uint64_t>(gradOutC) * gradInC * kernelD * kernelH * kernelW;
+        uint64_t totalWeight = static_cast<uint64_t>(gradOutC) * cinPerGroup * kernelD * kernelH * kernelW;
         uint64_t totalGradIn = static_cast<uint64_t>(batch) * gradInC * gradInD * gradInH * gradInW;
 
         gradOutputGm.SetGlobalBuffer((__gm__ T*)gradOutput, totalGradOut);
@@ -283,7 +287,12 @@ private:
 
         Duplicate(rowAcc, 0.0f, alignedWi);
 
-        for (uint32_t co = 0; co < gradOutC; co++) {
+        // groups>1：输入行 ci 只归约同组输出通道 [coStart, coEnd)，weight 通道步长为 cinPerGroup
+        const uint32_t group = ci / cinPerGroup;
+        const uint32_t ciLocal = ci - group * cinPerGroup;
+        const uint32_t coStart = group * coutPerGroup;
+        const uint32_t coEnd = coStart + coutPerGroup;
+        for (uint32_t co = coStart; co < coEnd; co++) {
             for (uint32_t doIdx = 0; doIdx < gradOutD; doIdx++) {
                 for (uint32_t dk = 0; dk < kernelD; dk++) {
                     const int32_t di = static_cast<int32_t>(doIdx) * strideD +
@@ -293,7 +302,8 @@ private:
                     for (uint32_t i = 0; i < kernelH * alignedDilatedW; i++) {
                         weightDilated.SetValue(i, static_cast<T>(0));
                     }
-                    const uint64_t wBase = (static_cast<uint64_t>(co) * gradInC + ci) * kernelD * kernelH * kernelW +
+                    const uint64_t wBase = (static_cast<uint64_t>(co) * cinPerGroup + ciLocal) *
+                                               kernelD * kernelH * kernelW +
                                            static_cast<uint64_t>(dk) * kernelH * kernelW;
                     for (uint32_t kh = 0; kh < kernelH; kh++) {
                         for (uint32_t kw = 0; kw < kernelW; kw++) {
@@ -411,7 +421,12 @@ private:
         }
 
         LocalTensor<T> weightDilated = tmpBufWeightDilated.Get<T>();
-        for (uint32_t co = 0; co < gradOutC; co++) {
+        // groups>1：输入行 ci 只归约同组输出通道 [coStart, coEnd)，weight 通道步长为 cinPerGroup
+        const uint32_t group = ci / cinPerGroup;
+        const uint32_t ciLocal = ci - group * cinPerGroup;
+        const uint32_t coStart = group * coutPerGroup;
+        const uint32_t coEnd = coStart + coutPerGroup;
+        for (uint32_t co = coStart; co < coEnd; co++) {
             for (uint32_t doIdx = 0; doIdx < gradOutD; doIdx++) {
                 for (uint32_t dk = 0; dk < kernelD; dk++) {
                     const int32_t di = static_cast<int32_t>(doIdx) * strideD +
@@ -421,7 +436,8 @@ private:
                     for (uint32_t i = 0; i < kernelH * alignedDilatedW; i++) {
                         weightDilated.SetValue(i, T(0));
                     }
-                    const uint64_t wBase = (static_cast<uint64_t>(co) * gradInC + ci) * kernelD * kernelH * kernelW +
+                    const uint64_t wBase = (static_cast<uint64_t>(co) * cinPerGroup + ciLocal) *
+                                               kernelD * kernelH * kernelW +
                                            static_cast<uint64_t>(dk) * kernelH * kernelW;
                     for (uint32_t kh = 0; kh < kernelH; kh++) {
                         for (uint32_t kw = 0; kw < kernelW; kw++) {
@@ -470,6 +486,7 @@ private:
 private:
     uint32_t batch, gradOutC, gradOutD, gradOutH, gradOutW;
     uint32_t gradInC, gradInD, gradInH, gradInW;
+    uint32_t groups, cinPerGroup, coutPerGroup;
     uint32_t kernelD, kernelH, kernelW;
     int32_t strideD, strideH, strideW;
     uint32_t dilationD, dilationH, dilationW;

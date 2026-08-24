@@ -331,11 +331,13 @@ static bool IsExceedL1For3DDx(const ConvolutionBackwardInputTensor& inputTensor,
 }
 
 // vec 兜底能力圈判定（不含HF32检查，调用点对 vec 分支关闭 HF32）：
-// 超 L1 且满足 vector 分支约束时才启用（FP16/BF16/FP32、groups==1、910b系、dx未被matmul承接）
+// 超 L1 且满足 vector 分支约束时才启用（FP16/BF16/FP32、groups>=1 分组感知寻址、910b系、dx未被matmul承接）
 static bool IsConv3DVecFallbackCase(const ConvolutionBackwardInputTensor& inputTensor,
                                     const ConvolutionBackwardParams& params, const NpuArch curArch,
                                     const aclBoolArray* outputMask, const vector<bool>& matmulMask)
 {
+    OP_LOGI("conv3d dx vec check: groups=%d, curArch=%d, outputMask0=%d, matmulMask0=%d",
+            params.groups, static_cast<int>(curArch), (*outputMask)[0] ? 1 : 0, matmulMask[0] ? 1 : 0);
     if (curArch != NpuArch::DAV_2201) { // vec 仅注册于 910b/910_93，其余架构强制V2会找不到算子
         return false;
     }
@@ -344,9 +346,6 @@ static bool IsConv3DVecFallbackCase(const ConvolutionBackwardInputTensor& inputT
     }
     if ((*outputMask)[1] && !matmulMask[1]) {
         // dw同请求且未由matmul承接：weight/gradOutput仍需转私有格式走cube，不能进vec兜底
-        return false;
-    }
-    if (params.groups != 1) { // vector kernel 的 weight 寻址无 group 维
         return false;
     }
     auto dtype = inputTensor.input->GetDataType();
