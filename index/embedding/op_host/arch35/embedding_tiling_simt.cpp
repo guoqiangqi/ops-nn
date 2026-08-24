@@ -49,8 +49,6 @@ const static uint64_t DTYPE_B64_KEY = 3;
 const static uint64_t DTYPE_B32_KEY = 2;
 const static uint64_t DTYPE_B16_KEY = 1;
 const static uint64_t DTYPE_B8_KEY = 0;
-const static uint64_t SIMD_TILING_KEY = 1000000099UL;
-const static uint64_t SIMD_TWO_DIM_TILING_KEY = 1000000299UL;
 const static uint64_t SIMT_TWO_DIM_BASE_KEY = 2000000000UL;
 const static uint64_t EMPTY_TILING_KEY = 3000000000UL;
 const static int64_t MIN_OUTPUT_FULL_LOAD_SIZE = 2048;
@@ -257,6 +255,12 @@ bool EmbeddingTilingBase::IsSimtTwoDim()
     return isTwoDim && (!isSimd);
 }
 
+bool EmbeddingTilingBase::IsSimdTwoDim()
+{
+    bool isTwoDim = batchSize_ == 1 && outerSize_ == 1;
+    return isTwoDim;
+}
+
 ge::graphStatus EmbeddingTilingBase::DoOpTiling()
 {
     ubBlockSize_ = static_cast<int32_t>(Ops::Base::GetUbBlockSize(context_));
@@ -264,28 +268,26 @@ ge::graphStatus EmbeddingTilingBase::DoOpTiling()
     if (MargeAxis() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
+    if (IsPcieThrough()) {
+        return DoOpTilingForSimd();
+    }
     if (IsSimtTwoDim()) {
         tilingMode_ = TILING_SIMT_TWO_DIM;
         return SimtTwoDimTiling();
     } else {
-        OP_LOGE_FOR_INVALID_SHAPEDIM(opName_, "x", xShape_.GetDimNum() + "D", "2D");
+        OP_LOGE_FOR_INVALID_SHAPEDIM(opName_, "x", (std::to_string(xShape_.GetDimNum()) + "D").c_str(), "2D");
         return ge::GRAPH_FAILED;
     }
 }
 
 ge::graphStatus EmbeddingTilingBase::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
-uint64_t EmbeddingTilingBase::GetTilingKey() const
+void EmbeddingTilingBase::DumpTilingInfo()
 {
-    uint64_t tilingKey = 0UL;
     if (tilingMode_ == TILING_SIMT_TWO_DIM) {
-        tilingKey = SIMT_TWO_DIM_BASE_KEY + static_cast<uint64_t>(improveDtypeSize_);
+        ShowBaseTilingData();
     }
-    OP_LOGD(opName_, "tilingKey is %lu", tilingKey);
-    return tilingKey;
 }
-
-void EmbeddingTilingBase::DumpTilingInfo() { ShowBaseTilingData(); }
 ge::graphStatus EmbeddingTilingBase::GetWorkspaceSize()
 {
     // 计算workspace大小
@@ -302,9 +304,6 @@ ge::graphStatus EmbeddingTilingBase::PostTiling()
         simtTwoDimTilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(),
                                            context_->GetRawTilingData()->GetCapacity());
         context_->GetRawTilingData()->SetDataSize(simtTwoDimTilingData_.GetDataSize());
-    }
-
-    if (tilingMode_ == TILING_SIMT_TWO_DIM) {
         context_->SetLocalMemorySize(static_cast<uint32_t>(ubSize_ - DCACHE_SIZE));
     }
     return ge::GRAPH_SUCCESS;
