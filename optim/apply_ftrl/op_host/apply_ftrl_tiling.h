@@ -10,39 +10,47 @@
 
 /*!
  * \file apply_ftrl_tiling.h
- * \brief
+ * \brief ApplyFtrl host tiling (arch35 / Ascend950) — RegBase rewrite.
  */
 #ifndef RUNTIME_V2_OP_IMPL_APPLY_FTRL_REGBASE_TILING_H_
 #define RUNTIME_V2_OP_IMPL_APPLY_FTRL_REGBASE_TILING_H_
 
-#include "atvoss/elewise/elewise_tiling.h"
-#include "register/tilingdata_base.h"
-#include "../op_kernel/arch35/apply_ftrl_dag.h"
-#include "../op_kernel/arch35/apply_ftrl_tiling_key.h"
+#include "register/op_def_registry.h"
 #include "../op_kernel/arch35/apply_ftrl_tiling_data.h"
+#include "../op_kernel/arch35/apply_ftrl_tiling_key.h"
 
 namespace optiling {
-using namespace Ops::Base;
-using namespace ApplyFtrlOpTiling;
+
 class ApplyFtrlRegbaseTiling {
 public:
-    explicit ApplyFtrlRegbaseTiling(gert::TilingContext* context) : tilingContext_(context){};
+    explicit ApplyFtrlRegbaseTiling(gert::TilingContext* context) : tilingContext_(context) {};
 
     ge::graphStatus RunTiling();
-    ApplyFtrlRegbaseTilingData* tiling_ = nullptr;
 
 protected:
-    ge::graphStatus DoElewiseTiling();
+    // Shape / dtype validation (unchanged semantics vs the atvoss version).
     ge::graphStatus CheckScalarShape(int32_t inputIdx);
     ge::graphStatus CheckSameShape(int32_t inputIdx, const gert::Shape& input0Shape);
     ge::graphStatus CheckSameDtype(int32_t inputIdx, const ge::DataType& input0Dtype);
     ge::graphStatus CheckShapeAndType();
-    ge::graphStatus SetTilingData();
+
+    // Platform / shape acquisition.
+    ge::graphStatus GetPlatformInfo(uint64_t& ubSize, int64_t& coreNum);
+    ge::graphStatus GetShapeInfo(int64_t& totalElements, ge::DataType& dataType);
+
+    // Multi-core split then UB split.
+    ge::graphStatus ComputeMultiCoreSplit(int64_t totalElements, int64_t coreNum, int64_t& blockFactor,
+                                          int64_t& usedCoreNum);
+    ge::graphStatus ComputeUbSplit(uint64_t ubSize, ge::DataType dataType, int64_t blockFactor, int64_t& ubFactor);
+
+    void SetTilingKey(ge::DataType dataType);
+    ge::graphStatus FillTiling(int64_t totalElements, ge::DataType dataType, uint64_t ubSize, int64_t coreNum,
+                               ApplyFtrlTilingData* tiling);
 
 private:
     gert::TilingContext* tilingContext_;
-    uint64_t tilingKey = 0;
 };
+
 } // namespace optiling
 
 #endif // RUNTIME_V2_OP_IMPL_APPLY_FTRL_REGBASE_TILING_H_
