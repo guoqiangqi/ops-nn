@@ -301,15 +301,9 @@ TEST_P(ExtendConvTransposeTilingRunTime, general_cases)
         {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
         {"fusion_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(param.fusion_mode)},
         {"y_quant_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
-        // dual_output 与 fixed_shift_value 在 host 侧注册为 PrivateAttr（见
-        // extend_conv_transpose_infershape.cpp 的 IMPL_OP_INFERSHAPE 链），UT 侧仍经
-        // NodeAttrs 注入：gert 运行时 private attr 同样存储在节点 attrs 中，读取路径不变。
+        {"placehodlder", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+        {"fixed_shift_value", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
         {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(param.dual_output)}};
-    if (param.legacy_dtype_attrs) {
-        node_attrs.emplace_back("dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1));
-        node_attrs.emplace_back("dtype1", Ops::NN::AnyValue::CreateFrom<int64_t>(-1));
-    }
-    node_attrs.emplace_back("fixed_shift_value", Ops::NN::AnyValue::CreateFrom<int64_t>(0));
 
     auto holder = gert::TilingContextFaker()
                       .SetOpType(op_type)
@@ -521,7 +515,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      true,
      6,
      16777218,
-     "1 1 1 1 1 1 6 1 1 2 2 2 1 16 4 4 1 0 0 1 0 0 2 1 192 256 192 256 16 12 16 12 1 18 7 1 36 14 1 4 4 1 1 1 2 2 0 0 "
+     "1 1 1 1 1 1 6 1 1 2 2 2 1 16 4 4 1 0 0 1 0 0 0 1 192 256 192 256 16 12 16 12 1 18 7 1 36 14 1 4 4 1 1 1 2 2 0 0 "
      "1 1 1 1 0 2 2 2 2 1 1 1 1 256 64 1 256 128 64 16 16 1 1 252 0 0 0 0 0 0 0 0 0 4 4 35 13 16 16 42 "},
 
     {"net_ndhwc_fp16_2_fp16_stride_2_no_scale",
@@ -560,7 +554,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      true,
      8,
      150994946,
-     "1 1 1 1 1 1 8 2 2 1 2 1 1 16 4 4 1 0 0 1 0 0 2 1 1 256 1 256 16 1 16 1 1 36 64 1 72 128 1 2 2 1 1 1 2 2 0 0 0 0 "
+     "1 1 1 1 1 1 8 2 2 1 2 1 1 16 4 4 1 0 0 1 0 0 0 1 1 256 1 256 16 1 16 1 1 36 64 1 72 128 1 2 2 1 1 1 2 2 0 0 0 0 "
      "0 0 0 1 1 1 1 1 1 1 1 256 16 1 576 16 16 1 1 1 1 576 0 0 0 0 0 0 0 0 0 2 2 71 127 4 4 42 "},
 
     {"net_ndhwc_int8_2_fp16_stride_4",
@@ -638,7 +632,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      true,
      8,
      16777218,
-     "1 1 1 1 1 1 8 1 1 2 2 1 1 16 4 4 1 0 0 1 0 1 2 1 128 64 32 16 4 8 1 2 1 32 60 1 64 120 1 2 2 4 4 1 2 2 0 0 0 0 0 "
+     "1 1 1 1 1 1 8 1 1 2 2 1 1 16 4 4 1 0 0 1 0 1 0 1 128 64 32 16 4 8 1 2 1 32 60 1 64 120 1 2 2 4 4 1 2 2 0 0 0 0 0 "
      "0 0 1 1 1 1 1 1 1 1 16 32 1 960 32 32 2 2 1 1 960 0 0 0 0 0 0 0 0 0 2 2 63 119 4 4 42 "},
 
     {"net_ndhwc_a16w8_2_fp16_stride_2",
@@ -716,7 +710,7 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      true,
      8,
      150994946,
-     "1 1 1 1 1 1 8 2 2 1 2 1 1 32 4 5 1 0 0 1 0 0 2 1 1 256 1 256 8 1 8 1 1 36 64 1 72 128 1 2 2 1 1 1 2 2 0 0 0 0 0 "
+     "1 1 1 1 1 1 8 2 2 1 2 1 1 32 4 5 1 0 0 1 0 0 0 1 1 256 1 256 8 1 8 1 1 36 64 1 72 128 1 2 2 1 1 1 2 2 0 0 0 0 0 "
      "0 0 1 1 1 1 1 1 1 1 256 16 1 512 32 16 1 1 1 1 512 0 0 0 0 0 0 0 0 0 2 2 71 127 4 4 13 "},
 
     {"net_ndhwc_a16w8_2_fp16_pertensor_quant_mode",
