@@ -93,19 +93,6 @@ inline int64_t ubFactor(uint64_t ubSize, int64_t bf) {
  return uf;
 }
 
-inline uint32_t padTail(int64_t total, int64_t ubBs) {
- return ((total % ubBs) != 0) ? 1u : 0u;
-}
-struct KeyDims { uint32_t dTypeVar; uint32_t padTail; uint32_t hasL1; uint32_t mulLinearByLr; };
-inline KeyDims keyDims(ge::DataType dt, int64_t total, int64_t ubBs, bool mlbl) {
- return KeyDims{static_cast<uint32_t>(dt), padTail(total, ubBs), 1u, mlbl ? 1u : 0u};
-}
-
-struct EmptyTiling { int64_t blockFactor; int64_t ubFactor; uint32_t blockDim; KeyDims key; };
-inline EmptyTiling emptyTiling(ge::DataType dt, bool mlbl) {
- return EmptyTiling{0, 0, 1u, keyDims(dt, 0, 1, mlbl)};
-}
-
 } // namespace oracle
 
 // ---------------------------------------------------------------------------
@@ -249,72 +236,4 @@ INSTANTIATE_TEST_SUITE_P(Section92, GetShapeInfoTest, testing::Values(
  ShapeInfoCase{"bad_dtype_int32", {4, 8}, {4, 8}, {4, 8}, {4, 8}, ge::DT_INT32},
  // bad dtype DOUBLE → status=2
  ShapeInfoCase{"bad_dtype_double",{100}, {100}, {100}, {100}, ge::DT_DOUBLE}
-));
-
-// ===========================================================================
-// EncodeTilingKeyDims — 4-dim D_T_VAR×PAD_TAIL×HAS_L1×MUL_LINEAR_BY_LR.
-// dTypeVar = (uint32)dataType; padTail = (total%ubBs!=0); hasL1=1; mlbl=attr.
-// ===========================================================================
-struct TilingKeyCase {
- const char* name;
- ge::DataType dtype;
- int64_t total;
- int64_t ubBs;
- bool mulLinearByLr;
-};
-class EncodeTilingKeyTest : public testing::TestWithParam<TilingKeyCase> {};
-TEST_P(EncodeTilingKeyTest, Formula) {
- const auto& p = GetParam();
- oracle::KeyDims exp = oracle::keyDims(p.dtype, p.total, p.ubBs, p.mulLinearByLr);
- optiling::TilingKeyDims act =
- optiling::EncodeTilingKeyDims(p.dtype, p.total, p.ubBs, p.mulLinearByLr);
- EXPECT_EQ(act.dTypeVar, exp.dTypeVar) << "case=" << p.name;
- EXPECT_EQ(act.padTail, exp.padTail) << "case=" << p.name;
- EXPECT_EQ(act.hasL1, exp.hasL1) << "case=" << p.name;
- EXPECT_EQ(act.mulLinearByLr, exp.mulLinearByLr) << "case=" << p.name;
-}
-INSTANTIATE_TEST_SUITE_P(Section95, EncodeTilingKeyTest, testing::Values(
- // fp32 total=2048 ubBs=8: 2048%8=0 → padTail=0, std path
- TilingKeyCase{"fp32_align_std", ge::DT_FLOAT, 2048, 8, false},
- // fp32 total=2049 ubBs=8: 2049%8=1 → padTail=1
- TilingKeyCase{"fp32_tail_std", ge::DT_FLOAT, 2049, 8, false},
- // fp32 MLBL path
- TilingKeyCase{"fp32_align_mlbl", ge::DT_FLOAT, 2048, 8, true},
- // fp16 ubBs=16, 2048%16=0 → padTail=0
- TilingKeyCase{"fp16_align_std", ge::DT_FLOAT16, 2048, 16, false},
- // fp16 2049%16=1 → padTail=1
- TilingKeyCase{"fp16_tail_mlbl", ge::DT_FLOAT16, 2049, 16, true},
- // bf16 ubBs=16, 2048%16=0 → padTail=0, MLBL
- TilingKeyCase{"bf16_align_mlbl", ge::DT_BF16, 2048, 16, true},
- // bf16 17%16=1 → padTail=1, std
- TilingKeyCase{"bf16_tail_std", ge::DT_BF16, 17, 16, false}
-));
-
-// ===========================================================================
-// CalcEmptyTensorTiling — totalElements==0 short-circuit:
-// blockFactor=0, ubFactor=0, blockDim=1, key=(dtype, PAD_TAIL=0, HAS_L1=1, MLBL).
-// ===========================================================================
-struct EmptyCase {
- const char* name;
- ge::DataType dtype;
- bool mulLinearByLr;
-};
-class EmptyTensorTest : public testing::TestWithParam<EmptyCase> {};
-TEST_P(EmptyTensorTest, Formula) {
- const auto& p = GetParam();
- oracle::EmptyTiling exp = oracle::emptyTiling(p.dtype, p.mulLinearByLr);
- optiling::EmptyTilingResult act =
- optiling::CalcEmptyTensorTiling(p.dtype, p.mulLinearByLr);
- EXPECT_EQ(act.blockFactor, exp.blockFactor) << "case=" << p.name;
- EXPECT_EQ(act.ubFactor, exp.ubFactor) << "case=" << p.name;
- EXPECT_EQ(act.blockDim, exp.blockDim) << "case=" << p.name;
- EXPECT_EQ(act.key.dTypeVar, exp.key.dTypeVar) << "case=" << p.name;
- EXPECT_EQ(act.key.padTail, exp.key.padTail) << "case=" << p.name;
- EXPECT_EQ(act.key.hasL1, exp.key.hasL1) << "case=" << p.name;
- EXPECT_EQ(act.key.mulLinearByLr, exp.key.mulLinearByLr) << "case=" << p.name;
-}
-INSTANTIATE_TEST_SUITE_P(Section95Empty, EmptyTensorTest, testing::Values(
- EmptyCase{"fp32_empty_std", ge::DT_FLOAT, false},
- EmptyCase{"fp16_empty_mlbl", ge::DT_FLOAT16, true},
- EmptyCase{"bf16_empty_std", ge::DT_BF16, false}
 ));

@@ -15,7 +15,7 @@
 
 InplaceApplyFtrl 实现 FTRL-Proximal（Follow The Regularized Leader）优化器的单步参数更新，用于稀疏特征场景下的在线学习与大规模推荐模型训练。算子读取当前权重 `var`、梯度平方累积器 `accum`、线性累加器 `linear` 与当前步梯度 `grad`，按 FTRL 公式就地更新 `var`、`accum`、`linear` 三个状态量；`lr`、`l1`、`l2`、`lr_power` 为标量超参。内部计算固定使用 fp32，输入与输出可为 bfloat16、float16 或 float32。
 
-标准 V1 更新公式（`multiply_linear_by_lr=false`）为：
+标准 V1 更新公式为：
 
 $$
 \begin{aligned}
@@ -28,8 +28,6 @@ var &= \begin{cases} x / y, & |linear_{new}| > l1 \\ 0, & |linear_{new}| \le l1 
 accum &= accum_{new},\quad linear = linear_{new}
 \end{aligned}
 $$
-
-当 `multiply_linear_by_lr=true` 时，`lr` 乘入 `linear` 更新与 quadratic 分母，消除标准路径中的 $1/lr$ 除法：$\sigma' = |accum_{new}|^{-lr\_power} - |accum|^{-lr\_power}$，$linear_{new} = linear + grad \cdot lr - \sigma' \cdot var$，$y = |accum_{new}|^{-lr\_power} + 2 \cdot l2 \cdot lr$，两路径在 $lr > 0$ 时代数等价，true 路径在 lr 极小时数值更稳定。公式中 `accum` 的幂底统一使用 $|accum| + 10^{-30}$ 作为下界保护，避免 $\ln(0)$ 产生 $-\infty$ 级联。
 
 ## 参数说明
 
@@ -132,13 +130,6 @@ $$
 <td>use_locking</td>
 <td>可选属性</td>
 <td>是否对更新加锁，默认 false，当前仅支持 false。</td>
-<td>Bool</td>
-<td>-</td>
-</tr>
-<tr>
-<td>multiply_linear_by_lr</td>
-<td>可选属性</td>
-<td>数值稳定性变体开关，默认 false；true 时 lr 乘入 linear 更新与 quadratic 分母，消除 1/lr 除法。</td>
 <td>Bool</td>
 <td>-</td>
 </tr>
