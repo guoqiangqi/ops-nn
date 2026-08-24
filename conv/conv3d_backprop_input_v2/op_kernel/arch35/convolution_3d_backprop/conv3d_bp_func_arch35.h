@@ -509,6 +509,7 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
     self->ctx.scaleEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::FIX_MTE2>());
     if (unlikely(hasBias)) {
         self->ctx.biasL1EventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>());
+        self->ctx.biasL1Mte2Mte1EventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE2_MTE1>());
     }
 
     if ASCEND_IS_AIC_SCALAR {
@@ -549,6 +550,7 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         }
         if (unlikely(hasBias)) {
             SetFlag<HardEvent::MTE1_MTE2>(self->ctx.biasL1EventId_);
+            SetFlag<HardEvent::MTE2_MTE1>(self->ctx.biasL1Mte2Mte1EventId_);
         }
     }
 
@@ -1257,6 +1259,7 @@ struct End {
         GetTPipePtr()->ReleaseEventID<HardEvent::FIX_MTE2>(self->ctx.scaleEventId_);
         if (unlikely(self->ctx.hasBias_)) {
             GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(self->ctx.biasL1EventId_);
+            GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_MTE1>(self->ctx.biasL1Mte2Mte1EventId_);
         }
 
         if (self->ctx.tiling_->hf32Flag) {
