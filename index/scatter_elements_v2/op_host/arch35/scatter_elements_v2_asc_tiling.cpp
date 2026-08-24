@@ -44,9 +44,6 @@ constexpr int64_t ASCENDC_TOOLS_WORKSPACE = 16777216; // 16M
 constexpr int64_t DETERM_DB_BUFFER = 2;
 constexpr int64_t UB_MIN_FACTOR = 1024;
 constexpr int64_t SIMT_UB_RES_SIZE = 640;
-constexpr int64_t SORT_ELEMENT_ALIGN = 32;
-constexpr int64_t SORT_RADIX_FIXED_TMP_SIZE = 512;
-constexpr int64_t SORT_RADIX_BASE_TMP_BYTES_PER_ELEMENT = 7;
 
 static const std::set<ge::DataType> SCAT_ELE_NONE_DTYPE = {ge::DT_FLOAT,  ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT64,
                                                            ge::DT_INT32,  ge::DT_INT16,   ge::DT_INT8, ge::DT_UINT8,
@@ -357,17 +354,17 @@ void ScatterElementsV2AscTiling::GetCastTypeSize()
 
 uint32_t ScatterElementsV2AscTiling::GetMaxSortTmpBuf(int64_t sortDim)
 {
-    if (sortDim <= 0 || indicesTypeSize_ <= 0) {
-        return 0;
-    }
-
-    // Arch35 RADIX_SORT, isReuseSource=false, hasSrcIndex=false and hasDstIndex=true.
-    // Keep this equivalent to GetSortMaxMinTmpSize, but avoid its process-global
-    // PlatformAscendCManager while evaluating every binary-search candidate.
-    int64_t alignedSortDim = Ops::Base::CeilAlign(sortDim, SORT_ELEMENT_ALIGN);
-    int64_t tmpBytesPerElement =
-        SORT_RADIX_BASE_TMP_BYTES_PER_ELEMENT + indicesTypeSize_ + static_cast<int64_t>(sizeof(uint32_t));
-    return static_cast<uint32_t>(alignedSortDim * tmpBytesPerElement + SORT_RADIX_FIXED_TMP_SIZE);
+    std::vector<int64_t> shapeVec = {sortDim};
+    ge::Shape srcShape(shapeVec);
+    AscendC::SortConfig config;
+    config.type = AscendC::SortType::RADIX_SORT;
+    config.isDescend = false;
+    config.hasSrcIndex = false;
+    config.hasDstIndex = true;
+    uint32_t maxValue = 0;
+    uint32_t minValue = 0;
+    GetSortMaxMinTmpSize(srcShape, indicesDtype_, ge::DT_UINT32, false, config, maxValue, minValue);
+    return maxValue;
 }
 
 int64_t ScatterElementsV2AscTiling::GetSortTileBufferSize(int64_t sortDim, uint32_t* sortSharedBufSize)
