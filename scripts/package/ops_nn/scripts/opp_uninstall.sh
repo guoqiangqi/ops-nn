@@ -207,7 +207,6 @@ whl_uninstall_package() {
           local ret=$?
           if [ $ret -ne 0 ]; then
               logandprint "[WARNING]: uninstall ${_module} failed, error code: $ret."
-              exit 1
           else
               logandprint "[INFO]: ${_module} uninstalled successfully!"
           fi
@@ -218,7 +217,6 @@ whl_uninstall_package() {
       local ret=$?
       if [ $ret -ne 0 ]; then
           logandprint "[WARNING]: uninstall ${_module} failed, error code: $ret."
-          exit 1
       else
           logandprint "[INFO]: ${_module} uninstalled successfully!"
       fi
@@ -232,6 +230,21 @@ uninstall_es_whl() {
     chmod u+w -R "${whl_install_dir_path}"/es_nn 2> /dev/null
     chmod u+w -R "${whl_install_dir_path}"/es_nn-*.dist-info 2> /dev/null
     whl_uninstall_package "${python_es_whl_name}" "${whl_install_dir_path}"
+
+    # The wheel is installed into a private target directory. pip uninstall
+    # may not remove files from that directory, so clean up the owned files explicitly.
+    rm -rf "${whl_install_dir_path}/es_nn" 2>/dev/null
+    rm -rf "${whl_install_dir_path}"/es_nn-*.dist-info 2>/dev/null
+
+    if [ -d "${whl_install_dir_path}" ] && [ -z "$(ls -A "${whl_install_dir_path}" 2>/dev/null)" ]; then
+        rmdir "${whl_install_dir_path}" 2>/dev/null || true
+    fi
+    local python_parent="${TARGET_VERSION_DIR}/python"
+    if [ -d "${python_parent}" ] && [ -z "$(ls -A "${python_parent}" 2>/dev/null)" ]; then
+        rmdir "${python_parent}" 2>/dev/null || true
+    fi
+
+    logandprint "[INFO]: ${python_es_whl_name} whl package removed"
 }
 
 uninstall_cann_ops_nn_whl() {
