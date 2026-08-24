@@ -49,6 +49,7 @@ private:
                                                  const LocalTensor<float>& rstdTensor,
                                                  const LocalTensor<float>& meanTensor,
                                                  LocalTensor<float>& xMainTensor,
+                                                 LocalTensor<float>& dyMainTensor,
                                                  const int64_t rowSize, const int64_t colSize,
                                                  const int64_t stride);
     __aicore__ inline void EpilogueStag1();
@@ -214,32 +215,39 @@ __aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingD
     // var + epsilon -> rstd (1/sqrt(var+epsilon))
     ComputeRstdFromVar(rstdOut, td_->epsilon, mfactor);
 
-    // dy/x 用 NDDMA 转置搬运，随路cast到fp32
+    // dy/x 用 NDDMA 转置搬运
     LocalTensor<float> dyMain = inQueueDy.template AllocTensor<float>();
     if constexpr (IsSameType<T, float>::value) {
         CopyInTranspose<T>(dyMain.ReinterpretCast<T>(), dyInTensorGM[gmOffset], mfactor, N, MAlign);
-        inQueueDy.EnQue(dyMain);
-        dyOut = inQueueDy.template DeQue<float>();
+    } else if (td_->pdgammaIsRequire) {
+        // dgamma路径: T在[MAlign]偏移, 延迟到ComputeDyMulXNormMain中用LoadTensorForDtypeT
+        CopyInTranspose<T>(dyMain.template ReinterpretCast<T>()[MAlign], dyInTensorGM[gmOffset], mfactor, N, 2 * MAlign);
     } else {
+        // dbeta-only路径: T在[MAlign]偏移 + cast到float
         LocalTensor<T> dyCastTemp = dyMain.template ReinterpretCast<T>()[MAlign];
         CopyInTranspose<T>(dyCastTemp, dyInTensorGM[gmOffset], mfactor, N, 2 * MAlign);
         inQueueDy.EnQue(dyMain);
         dyOut = inQueueDy.template DeQue<float>();
         CastToFp32From<T>(dyOut, dyCastTemp, NAlign, mfactor, MAlign);
+
+        // x: dbeta-only时x不使用, 仍需搬运和释放
+        LocalTensor<float> xMain = inQueueX.template AllocTensor<float>();
+        CopyInTranspose<T>(xMain.template ReinterpretCast<T>()[MAlign], xInTensorGM[gmOffset], mfactor, N, 2 * MAlign);
+        inQueueX.EnQue(xMain);
+        xOut = inQueueX.template DeQue<float>();
+        return;
     }
+    inQueueDy.EnQue(dyMain);
+    dyOut = inQueueDy.template DeQue<float>();
 
     LocalTensor<float> xMain = inQueueX.template AllocTensor<float>();
     if constexpr (IsSameType<T, float>::value) {
         CopyInTranspose<T>(xMain.ReinterpretCast<T>(), xInTensorGM[gmOffset], mfactor, N, MAlign);
-        inQueueX.EnQue(xMain);
-        xOut = inQueueX.template DeQue<float>();
     } else {
-        LocalTensor<T> xCastTemp = xMain.template ReinterpretCast<T>()[MAlign];
-        CopyInTranspose<T>(xCastTemp, xInTensorGM[gmOffset], mfactor, N, 2 * MAlign);
-        inQueueX.EnQue(xMain);
-        xOut = inQueueX.template DeQue<float>();
-        CastToFp32From<T>(xOut, xCastTemp, NAlign, mfactor, MAlign);
+        CopyInTranspose<T>(xMain.template ReinterpretCast<T>()[MAlign], xInTensorGM[gmOffset], mfactor, N, 2 * MAlign);
     }
+    inQueueX.EnQue(xMain);
+    xOut = inQueueX.template DeQue<float>();
 }
 
 template <typename T, typename PD_GAMMA_TYPE, typename TilingDataT>
@@ -273,6 +281,7 @@ __aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingD
 {
     // 转置布局 [NAlign, MAlign]: 每行i是第i个N元素，每列j是第j个M元素
     // mean/rstd shape是[M]，按M轴用LoadAlign加载向量
+    // 非float类型T: dy/x的T数据在[MAlign]偏移处, 计算结果(float)写回[0]偏移处
     if (rowSize <= 0 || colSize <= 0) {
         return;
     }
@@ -280,6 +289,7 @@ __aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingD
     uint16_t innerLoopTimes = static_cast<uint16_t>(
         CeilDiv(static_cast<int64_t>(colSize * sizeof(float)), static_cast<int64_t>(GetVRegSize())));
     uint32_t outerLoopStride = static_cast<uint32_t>(stride);
+    uint32_t outerLoopStrideDtypeT = static_cast<uint32_t>(IsSameType<T, float>::value ? stride : stride * 2);
     uint32_t innerLoopStride = VL_FP32;
     if (innerLoopTimes == 1) {
         __VEC_SCOPE__
@@ -288,18 +298,21 @@ __aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingD
             __ubuf__ float* mean = (__ubuf__ float*)meanTensor.GetPhyAddr();
             __ubuf__ float* rstd = (__ubuf__ float*)rstdTensor.GetPhyAddr();
             __ubuf__ float* dy = (__ubuf__ float*)dyTensor.GetPhyAddr();
+            __ubuf__ T* dyT = (__ubuf__ T*)dyTensor.GetPhyAddr();
+            __ubuf__ T* xT = (__ubuf__ T*)xTensor.GetPhyAddr();
             uint32_t count = static_cast<uint32_t>(colSize);
             AscendC::MicroAPI::MaskReg pMask = AscendC::MicroAPI::UpdateMask<float>(count);
             AscendC::MicroAPI::RegTensor<float> xReg, dyReg, meanReg, rstdReg, tmpReg, resultReg;
             LoadAlign(meanReg, mean);
             LoadAlign(rstdReg, rstd);
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-                LoadAlign(xReg, x + i * outerLoopStride);
-                LoadAlign(dyReg, dy + i * outerLoopStride);
+                LoadTensorForDtypeT<T>(dyT, dyReg, pMask, i * outerLoopStrideDtypeT);
+                LoadTensorForDtypeT<T>(xT, xReg, pMask, i * outerLoopStrideDtypeT);
                 Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(tmpReg, xReg, meanReg, pMask);
                 Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(resultReg, tmpReg, rstdReg, pMask);
                 Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(resultReg, resultReg, dyReg, pMask);
                 StoreAlign(x + i * outerLoopStride, resultReg, pMask);
+                StoreAlign(dy + i * outerLoopStride, dyReg, pMask);
             }
         }
     } else {
@@ -309,6 +322,8 @@ __aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingD
             __ubuf__ float* mean = (__ubuf__ float*)meanTensor.GetPhyAddr();
             __ubuf__ float* rstd = (__ubuf__ float*)rstdTensor.GetPhyAddr();
             __ubuf__ float* dy = (__ubuf__ float*)dyTensor.GetPhyAddr();
+            __ubuf__ T* dyT = (__ubuf__ T*)dyTensor.GetPhyAddr();
+            __ubuf__ T* xT = (__ubuf__ T*)xTensor.GetPhyAddr();
             AscendC::MicroAPI::MaskReg pMask;
             AscendC::MicroAPI::RegTensor<float> xReg, dyReg, meanReg, rstdReg, tmpReg, resultReg;
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
@@ -317,12 +332,13 @@ __aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingD
                     pMask = AscendC::MicroAPI::UpdateMask<float>(count);
                     LoadAlign(meanReg, mean + j * innerLoopStride);
                     LoadAlign(rstdReg, rstd + j * innerLoopStride);
-                    LoadAlign(xReg, x + i * outerLoopStride + j * innerLoopStride);
-                    LoadAlign(dyReg, dy + i * outerLoopStride + j * innerLoopStride);
+                    LoadTensorForDtypeT<T>(dyT, dyReg, pMask, i * outerLoopStrideDtypeT + j * innerLoopStride);
+                    LoadTensorForDtypeT<T>(xT, xReg, pMask, i * outerLoopStrideDtypeT + j * innerLoopStride);
                     Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(tmpReg, xReg, meanReg, pMask);
                     Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(resultReg, tmpReg, rstdReg, pMask);
                     Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(resultReg, resultReg, dyReg, pMask);
                     StoreAlign(x + i * outerLoopStride + j * innerLoopStride, resultReg, pMask);
+                    StoreAlign(dy + i * outerLoopStride + j * innerLoopStride, dyReg, pMask);
                 }
             }
         }
@@ -333,12 +349,13 @@ template <typename T, typename PD_GAMMA_TYPE, typename TilingDataT>
 __aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingDataT>::ComputeDyMulXNormFold(
     const LocalTensor<float>& dyTensor, const LocalTensor<float>& xTensor,
     const LocalTensor<float>& rstdTensor, const LocalTensor<float>& meanTensor,
-    LocalTensor<float>& xMainTensor,
+    LocalTensor<float>& xMainTensor, LocalTensor<float>& dyMainTensor,
     const int64_t rowSize, const int64_t colSize, const int64_t stride)
 {
     // 转置布局 [NAlign, MAlign]: 每行i是第i个N元素，每列j是第j个M元素
     // mean/rstd shape是[M]，按M轴用LoadAlign加载向量
-    // 融合: result = (x - mean) * rstd * dy, 然后 xMain += result
+    // 融合: result = (x - mean) * rstd * dy, xMain += result; 同时 dyMain += dy(cast to fp32)
+    // 非float类型T: dy/x的T数据在[MAlign]偏移处, 计算结果(float)写回[0]偏移处
     if (rowSize <= 0 || colSize <= 0) {
         return;
     }
@@ -346,6 +363,7 @@ __aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingD
     uint16_t innerLoopTimes = static_cast<uint16_t>(
         CeilDiv(static_cast<int64_t>(colSize * sizeof(float)), static_cast<int64_t>(GetVRegSize())));
     uint32_t outerLoopStride = static_cast<uint32_t>(stride);
+    uint32_t outerLoopStrideDtypeT = static_cast<uint32_t>(IsSameType<T, float>::value ? stride : stride * 2);
     uint32_t innerLoopStride = VL_FP32;
     if (innerLoopTimes == 1) {
         __VEC_SCOPE__
@@ -355,20 +373,26 @@ __aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingD
             __ubuf__ float* rstd = (__ubuf__ float*)rstdTensor.GetPhyAddr();
             __ubuf__ float* dy = (__ubuf__ float*)dyTensor.GetPhyAddr();
             __ubuf__ float* xMain = (__ubuf__ float*)xMainTensor.GetPhyAddr();
+            __ubuf__ float* dyMain = (__ubuf__ float*)dyMainTensor.GetPhyAddr();
+            __ubuf__ T* dyT = (__ubuf__ T*)dyTensor.GetPhyAddr();
+            __ubuf__ T* xT = (__ubuf__ T*)xTensor.GetPhyAddr();
             uint32_t count = static_cast<uint32_t>(colSize);
             AscendC::MicroAPI::MaskReg pMask = AscendC::MicroAPI::UpdateMask<float>(count);
-            AscendC::MicroAPI::RegTensor<float> xReg, dyReg, meanReg, rstdReg, tmpReg, resultReg, xMainReg;
+            AscendC::MicroAPI::RegTensor<float> xReg, dyReg, meanReg, rstdReg, tmpReg, resultReg, xMainReg, dyMainReg;
             LoadAlign(meanReg, mean);
             LoadAlign(rstdReg, rstd);
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-                LoadAlign(xReg, x + i * outerLoopStride);
-                LoadAlign(dyReg, dy + i * outerLoopStride);
+                LoadTensorForDtypeT<T>(dyT, dyReg, pMask, i * outerLoopStrideDtypeT);
+                LoadTensorForDtypeT<T>(xT, xReg, pMask, i * outerLoopStrideDtypeT);
                 LoadAlign(xMainReg, xMain + i * outerLoopStride);
+                LoadAlign(dyMainReg, dyMain + i * outerLoopStride);
                 Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(tmpReg, xReg, meanReg, pMask);
                 Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(resultReg, tmpReg, rstdReg, pMask);
                 Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(resultReg, resultReg, dyReg, pMask);
                 Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(resultReg, xMainReg, resultReg, pMask);
+                Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dyReg, dyMainReg, dyReg, pMask);
                 StoreAlign(xMain + i * outerLoopStride, resultReg, pMask);
+                StoreAlign(dyMain + i * outerLoopStride, dyReg, pMask);
             }
         }
     } else {
@@ -379,22 +403,28 @@ __aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingD
             __ubuf__ float* rstd = (__ubuf__ float*)rstdTensor.GetPhyAddr();
             __ubuf__ float* dy = (__ubuf__ float*)dyTensor.GetPhyAddr();
             __ubuf__ float* xMain = (__ubuf__ float*)xMainTensor.GetPhyAddr();
+            __ubuf__ float* dyMain = (__ubuf__ float*)dyMainTensor.GetPhyAddr();
+            __ubuf__ T* dyT = (__ubuf__ T*)dyTensor.GetPhyAddr();
+            __ubuf__ T* xT = (__ubuf__ T*)xTensor.GetPhyAddr();
             AscendC::MicroAPI::MaskReg pMask;
-            AscendC::MicroAPI::RegTensor<float> xReg, dyReg, meanReg, rstdReg, tmpReg, resultReg, xMainReg;
+            AscendC::MicroAPI::RegTensor<float> xReg, dyReg, meanReg, rstdReg, tmpReg, resultReg, xMainReg, dyMainReg;
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
                 uint32_t count = static_cast<uint32_t>(colSize);
                 for (uint16_t j = 0; j < innerLoopTimes; ++j) {
                     pMask = AscendC::MicroAPI::UpdateMask<float>(count);
                     LoadAlign(meanReg, mean + j * innerLoopStride);
                     LoadAlign(rstdReg, rstd + j * innerLoopStride);
-                    LoadAlign(xReg, x + i * outerLoopStride + j * innerLoopStride);
-                    LoadAlign(dyReg, dy + i * outerLoopStride + j * innerLoopStride);
+                    LoadTensorForDtypeT<T>(dyT, dyReg, pMask, i * outerLoopStrideDtypeT + j * innerLoopStride);
+                    LoadTensorForDtypeT<T>(xT, xReg, pMask, i * outerLoopStrideDtypeT + j * innerLoopStride);
                     LoadAlign(xMainReg, xMain + i * outerLoopStride + j * innerLoopStride);
+                    LoadAlign(dyMainReg, dyMain + i * outerLoopStride + j * innerLoopStride);
                     Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(tmpReg, xReg, meanReg, pMask);
                     Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(resultReg, tmpReg, rstdReg, pMask);
                     Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(resultReg, resultReg, dyReg, pMask);
                     Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(resultReg, xMainReg, resultReg, pMask);
+                    Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dyReg, dyMainReg, dyReg, pMask);
                     StoreAlign(xMain + i * outerLoopStride + j * innerLoopStride, resultReg, pMask);
+                    StoreAlign(dyMain + i * outerLoopStride + j * innerLoopStride, dyReg, pMask);
                 }
             }
         }
@@ -519,13 +549,12 @@ __aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingD
                 LocalTensor<float> foldRstd;
                 CopyInData(foldIdx, foldMfactor, foldDy, foldX, foldMean, foldRstd);
 
-                // dbeta: dyFold加到dyMain
-                if (td_->pdbetaIsRequire) {
-                    VectorAdd(dyMain_, dyMain_, foldDy, NAlign, foldMfactor, MAlign);
-                }
-                // dgamma: 融合VF计算fold块 dy_mul_x_norm 并累加到xMain
+                // dgamma+dbeta: 融合VF计算fold块 dy_mul_x_norm 累加到xMain, 同时cast foldDy并累加到dyMain
                 if (td_->pdgammaIsRequire) {
-                    ComputeDyMulXNormFold(foldDy, foldX, foldRstd, foldMean, xMain_, NAlign, foldMfactor, MAlign);
+                    ComputeDyMulXNormFold(foldDy, foldX, foldRstd, foldMean, xMain_, dyMain_, NAlign, foldMfactor, MAlign);
+                } else if (td_->pdbetaIsRequire) {
+                    // dbeta-only: foldDy已在CopyInData中cast到float
+                    VectorAdd(dyMain_, dyMain_, foldDy, NAlign, foldMfactor, MAlign);
                 }
 
                 inQueueMean.FreeTensor(foldMean);
