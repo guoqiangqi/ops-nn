@@ -19,36 +19,45 @@
 namespace ops {
 static const std::map<std::string, std::vector<ge::DataType>> conv2dv2FmapDataType = {
     {"ascend950",
-     {ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_HIFLOAT8, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT}}};
+     {ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_HIFLOAT8, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT}},
+    {"kirin9030", {ge::DT_FLOAT16, ge::DT_FLOAT16}}};
 static const std::map<std::string, std::vector<ge::DataType>> conv2dv2WeightDataType = {
     {"ascend950",
-     {ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_HIFLOAT8, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT}}};
+     {ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_HIFLOAT8, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT}},
+    {"kirin9030", {ge::DT_FLOAT16, ge::DT_FLOAT16}}};
 static const std::map<std::string, std::vector<ge::DataType>> conv2dv2BiasDataType = {
-    {"ascend950",
-     {ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT}}};
+    {"ascend950", {ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT}},
+    {"kirin9030", {ge::DT_FLOAT16, ge::DT_FLOAT16}}};
 static const std::map<std::string, std::vector<ge::DataType>> conv2dv2OffsetWDataType = {
-    {"ascend950", {ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8}}};
+    {"ascend950", {ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8, ge::DT_INT8}},
+    {"kirin9030", {ge::DT_INT8, ge::DT_INT8}}};
 static const std::map<std::string, std::vector<ge::DataType>> conv2dv2OutputDataType = {
     {"ascend950",
-     {ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_HIFLOAT8, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT}}};
+     {ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_HIFLOAT8, ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT}},
+    {"kirin9030", {ge::DT_FLOAT16, ge::DT_FLOAT16}}};
 static const std::map<std::string, std::vector<ge::Format>> conv2dV2FmapFormat = {
     {"ascend950",
      {ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
-      ge::FORMAT_NHWC}}};
+      ge::FORMAT_NHWC}},
+    {"kirin9030", {ge::FORMAT_NCHW, ge::FORMAT_NHWC}}};
 static const std::map<std::string, std::vector<ge::Format>> conv2dV2WeightFormat = {
     {"ascend950",
      {ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_HWCN, ge::FORMAT_HWCN,
-      ge::FORMAT_HWCN}}};
+      ge::FORMAT_HWCN}},
+    {"kirin9030", {ge::FORMAT_NCHW, ge::FORMAT_HWCN}}};
 static const std::map<std::string, std::vector<ge::Format>> conv2dV2BiasFormat = {
     {"ascend950",
-     {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND}}};
+     {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND}},
+    {"kirin9030", {ge::FORMAT_ND, ge::FORMAT_ND}}};
 static const std::map<std::string, std::vector<ge::Format>> conv2dV2OffsetWFormat = {
     {"ascend950",
-     {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND}}};
+     {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND}},
+    {"kirin9030", {ge::FORMAT_ND, ge::FORMAT_ND}}};
 static const std::map<std::string, std::vector<ge::Format>> conv2dV2OutputFormat = {
     {"ascend950",
      {ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NCHW, ge::FORMAT_NHWC, ge::FORMAT_NHWC,
-      ge::FORMAT_NHWC}}};
+      ge::FORMAT_NHWC}},
+    {"kirin9030", {ge::FORMAT_NCHW, ge::FORMAT_NHWC}}};
 
 class Conv2DV2 : public OpDef {
 public:
@@ -102,6 +111,18 @@ public:
             .ExtendCfgInfo("jitCompile.flag", "false");
 
         SetAscendConfig(aicoreConfig, "ascend950");
+
+        OpAICoreConfig arch31Config;
+        arch31Config.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(false)
+            .DynamicRankSupportFlag(false)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .PrecisionReduceFlag(false)
+            .ExtendCfgInfo("opFile.value", "conv2d_v2")
+            .ExtendCfgInfo("opInterface.value", "conv2d_v2")
+            .ExtendCfgInfo("aclnnSupport.value", "support_aclnn");
+        SetAscendConfig(arch31Config, "kirin9030");
     }
 
 private:

@@ -326,11 +326,14 @@ conv_forward_ascendc@ops-nn:
         - ops/ops-nn/conv/common/tests/ut/op_graph/test_conv_fusion_pass_framework.h
         - ops/ops-nn/conv/conv2d_v2/op_graph/
         - ops/ops-nn/conv/conv2d_v2/op_host/config/ascend950/
+        - ops/ops-nn/conv/conv2d_v2/op_host/config/kirin9030/
         - ops/ops-nn/conv/conv2d_v2/op_host/conv2d_v2_def.cpp
         - ops/ops-nn/conv/conv2d_v2/op_host/op_tiling/conv2d_v2_tiling.h
         - ops/ops-nn/conv/conv2d_v2/op_host/op_tiling/conv2d_v2_mdc_tiling.cpp
         - ops/ops-nn/conv/conv2d_v2/op_host/op_tiling/conv2d_v2_tiling.cpp
+        - ops/ops-nn/conv/conv2d_v2/op_host/op_tiling/arch31/
         - ops/ops-nn/conv/conv2d_v2/op_host/op_tiling/arch35/
+        - ops/ops-nn/conv/conv2d_v2/op_kernel/arch31/
         - ops/ops-nn/conv/conv2d_v2/op_kernel/arch35/
         - ops/ops-nn/conv/conv2d_v2/op_kernel/conv2d_v2.cpp
         - ops/ops-nn/conv/conv3d_v2/op_graph/
