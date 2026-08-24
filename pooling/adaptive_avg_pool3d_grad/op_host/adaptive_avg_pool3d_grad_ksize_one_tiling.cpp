@@ -21,7 +21,7 @@ namespace optiling {
 static constexpr int64_t BUFFER_NUM = 2;
 static constexpr int64_t FLOAT16_SIZE = 2;
 static constexpr int64_t FLOAT32_SIZE = 4;
-static constexpr int64_t UB_RESVERVED_SIZE = 1024;
+static constexpr int64_t UB_RESERVED_SIZE = 1024;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t MIN_DATA_SIZE = 1024;
 static constexpr int64_t ALIGN_LENTH = 512;
