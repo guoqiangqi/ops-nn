@@ -18,6 +18,7 @@
  *        A=fp16 x W=int8 混合输入；仅支持 ND、batchA==batchB==batchC；antiquantOffset 不支持。
  *        自研 mmad 的 K 粒度须满足 B 侧 C0 对齐（int8 为 32 元素）：host 侧保证 K % 32 == 0
  *        且 baseK/kL1 均为 32 的倍数，否则回退其它模板。
+ *        B 在 L1 按 NZ 格式 C0 内轴对齐分配（!transB 时 nL1 向上对齐到 C0），host 侧预算口径一致。
  */
 #pragma once
 

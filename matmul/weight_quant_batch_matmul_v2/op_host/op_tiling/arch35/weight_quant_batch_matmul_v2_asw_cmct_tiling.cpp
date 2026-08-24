@@ -469,23 +469,31 @@ bool WeightQuantBatchMatmulV2TilingAswCmct::IsValidWeighNzTailSplit(uint64_t spl
 }
 
 // 逻辑对齐 mat_mul_v3 的 CalL1TilingDefault，自研实现；
-// L1 预算中为 per-channel scale 预留 baseN*sizeof(uint64_t)、为 bias 预留 baseN*sizeof(biasDtype)
+// L1 预算中为 per-channel scale 预留 baseN*sizeof(uint64_t)、为 bias 预留 baseN*sizeof(biasDtype)，
+// kernel 中 scale/bias 均为双缓冲，需按 DB_SIZE 倍预留
 void WeightQuantBatchMatmulV2TilingAswCmct::CalL1Tiling()
 {
     bool isKInner = !matmulInfoPtr_->transA || matmulInfoPtr_->transB;
     uint64_t biasDtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(matmulInfoPtr_->biasDtype));
     uint64_t totalL1Size =
-        compileInfoPtr_->l1Size - (matmulInfoPtr_->hasBias ? runInfo_.baseN * biasDtypeSize : 0UL);
-    totalL1Size -= matmulInfoPtr_->antiQuantType == QuantType::PER_CHANNEL ? runInfo_.baseN * sizeof(uint64_t) : 0UL;
+        compileInfoPtr_->l1Size - (matmulInfoPtr_->hasBias ? runInfo_.baseN * biasDtypeSize * DB_SIZE : 0UL);
+    totalL1Size -= matmulInfoPtr_->antiQuantType == QuantType::PER_CHANNEL ?
+                       runInfo_.baseN * sizeof(uint64_t) * DB_SIZE :
+                       0UL;
     // Shape约束 && issue queue约束
     uint64_t maxStepK = std::min(ops::CeilDiv(matmulInfoPtr_->kSize, runInfo_.baseK), MAX_STEP_K);
     uint64_t kAlignUnit = isKInner ? GetShapeWithDataType(BASIC_BLOCK_K_512_BYTE, matmulInfoPtr_->aDtype) : CUBE_BLOCK;
     uint64_t resKL1 = 0;
     uint64_t singleMteSize = 0;
+    // B 为 NZ 格式，C0 内轴需按 C0 对齐占用 L1：transB 时 K 为内轴，否则 N 为内轴
+    uint64_t c0B = GetShapeWithDataType(L1_ALIGN_SIZE, matmulInfoPtr_->bDtype);
     for (uint64_t stepK = 1; stepK <= maxStepK; stepK++) {
         uint64_t curKL1 = runInfo_.baseK * stepK;
         uint64_t aL1Size = GetSizeWithDataType(runInfo_.baseM * curKL1, matmulInfoPtr_->aDtype);
-        uint64_t bL1Size = GetSizeWithDataType(runInfo_.baseN * curKL1, matmulInfoPtr_->bDtype);
+        uint64_t bL1Elems =
+            matmulInfoPtr_->transB ? runInfo_.baseN * ops::CeilAlign(curKL1, c0B) :
+                                     ops::CeilAlign(runInfo_.baseN, c0B) * curKL1;
+        uint64_t bL1Size = GetSizeWithDataType(bL1Elems, matmulInfoPtr_->bDtype);
         if ((aL1Size + bL1Size) * DB_SIZE > totalL1Size ||
             std::max(aL1Size, bL1Size) * DB_SIZE * NUM_TWO > compileInfoPtr_->l1Size) {
             break;
@@ -509,13 +517,23 @@ void WeightQuantBatchMatmulV2TilingAswCmct::CalL1Tiling()
 // l1开2db后依然只使用了一半的空间，则开启4 db。该字段仅在基础api场景生效
 void WeightQuantBatchMatmulV2TilingAswCmct::CalL1BufferNum()
 {
+    uint64_t c0B = GetShapeWithDataType(L1_ALIGN_SIZE, matmulInfoPtr_->bDtype);
+    uint64_t kL1B = runInfo_.baseK * runInfo_.stepKb;
+    // B 为 NZ 格式，C0 内轴需按 C0 对齐占用 L1：transB 时 K 为内轴，否则 N 为内轴
+    uint64_t bL1Elems = matmulInfoPtr_->transB ? runInfo_.baseN * ops::CeilAlign(kL1B, c0B) :
+                                                 ops::CeilAlign(runInfo_.baseN, c0B) * kL1B;
     uint64_t abL1TensorSize =
         GetSizeWithDataType(runInfo_.baseK * runInfo_.stepKa * runInfo_.baseM, matmulInfoPtr_->aDtype) +
-        GetSizeWithDataType(runInfo_.baseK * runInfo_.stepKb * runInfo_.baseN, matmulInfoPtr_->bDtype);
-    if (matmulInfoPtr_->hasBias) {
-        abL1TensorSize += runInfo_.baseN * ge::GetSizeByDataType(matmulInfoPtr_->biasDtype);
-    }
-    runInfo_.l1BufferNum = abL1TensorSize * NUM_FOUR <= compileInfoPtr_->l1Size ? NUM_FOUR : DB_SIZE;
+        GetSizeWithDataType(bL1Elems, matmulInfoPtr_->bDtype);
+    // scale/bias 为固定双缓冲区域，不随 l1BufferNum 翻倍
+    uint64_t fixedL1Size =
+        (matmulInfoPtr_->hasBias ? runInfo_.baseN * ge::GetSizeByDataType(matmulInfoPtr_->biasDtype) : 0UL) *
+        DB_SIZE;
+    fixedL1Size += matmulInfoPtr_->antiQuantType == QuantType::PER_CHANNEL ?
+                       runInfo_.baseN * sizeof(uint64_t) * DB_SIZE :
+                       0UL;
+    runInfo_.l1BufferNum =
+        abL1TensorSize * NUM_FOUR + fixedL1Size <= compileInfoPtr_->l1Size ? NUM_FOUR : DB_SIZE;
 }
 
 bool WeightQuantBatchMatmulV2TilingAswCmct::CheckAntiQuantScale(uint64_t baseN, uint64_t dbL0c) const

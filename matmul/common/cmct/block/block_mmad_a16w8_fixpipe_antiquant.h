@@ -133,7 +133,9 @@ public:
         kL1Iter_ = CeilDiv(k_, kL1_);
         // L1 静态布局（字节）：A x l1BufNum | B x l1BufNum | scale x 2 | bias x 2
         aL1Bytes_ = mL1_ * kL1_ * sizeof(A_T);
-        bL1Bytes_ = nL1_ * kL1_ * sizeof(B_T);
+        // NZ 格式下 C0 内轴须按 C0 对齐分配：transB 时 B 为 (N, K)（K 为内轴），否则为 (K, N)（N 为内轴）
+        bL1Bytes_ = transB ? nL1_ * Align(kL1_, static_cast<uint64_t>(C0_SIZE_W)) * sizeof(B_T)
+                           : Align(nL1_, static_cast<uint64_t>(C0_SIZE_W)) * kL1_ * sizeof(B_T);
         bL1Base_ = aL1Bytes_ * l1BufNum_;
         scaleL1BufBytes_ = perChannelScale ? nL1_ * sizeof(uint64_t) : 0;
         scaleL1Base_ = bL1Base_ + bL1Bytes_ * l1BufNum_;
