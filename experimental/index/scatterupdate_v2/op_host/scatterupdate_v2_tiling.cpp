@@ -88,9 +88,19 @@ static ge::graphStatus ScatterupdateV2TilingFunc(gert::TilingContext* context)
     // 1. platform
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
+    auto updatesShape = context->GetInputShape(2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, updatesShape);
+    const auto updatesStorageShape = updatesShape->GetStorageShape();
+    OP_CHECK_IF(updatesStorageShape.GetDimNum() == 0,
+                OP_LOGE(context, "updates must have at least one dimension"),
+                return ge::GRAPH_FAILED);
+    const int64_t updatesDim0 = updatesStorageShape.GetDim(0);
+    OP_CHECK_IF(updatesDim0 <= 0 || updatesStorageShape.GetShapeSize() <= 0,
+                OP_LOGE(context, "updates must not be empty"),
+                return ge::GRAPH_FAILED);
     uint32_t totalIndicesNum = context->GetInputShape(1)->GetStorageShape().GetShapeSize();
-    uint32_t totalUpdatesNum = context->GetInputShape(2)->GetStorageShape().GetShapeSize();
-    uint32_t stride = totalUpdatesNum / (context->GetInputShape(2)->GetStorageShape().GetDim(0));
+    uint32_t totalUpdatesNum = updatesStorageShape.GetShapeSize();
+    uint32_t stride = totalUpdatesNum / static_cast<uint32_t>(updatesDim0);
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
     uint32_t typeLength = 0;
