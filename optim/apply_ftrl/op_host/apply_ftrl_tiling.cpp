@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -19,13 +19,13 @@
 #include <iostream>
 
 #include "error_util.h"
+#include "op_common/op_host/util/platform_util.h"
 #include "register/op_def_registry.h"
 #include "register/tilingdata_base.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "op_host/tiling_templates_registry.h"
 
 using namespace ge;
-using namespace ApplyFtrlOp;
 using namespace ApplyFtrlOpTiling;
 
 namespace optiling {
@@ -119,25 +119,94 @@ ge::graphStatus ApplyFtrlRegbaseTiling::CheckShapeAndType()
     return ge::GRAPH_SUCCESS;
 }
 
+// ---------------------------------------------------------------------------
+// Self-written elementwise core-split (replaces atvoss ElewiseBaseTiling::DoTiling).
+//
+// WHY self-written instead of atvoss: the deployed graph kernel is the hand-written RegBase
+// kernel (op_kernel/arch35/apply_ftrl_regbase.h), which does NOT execute the atvoss DAG.
+// Since ubFormer is fully determined by the kernel's own per-dtype UB footprint, we compute
+// the split directly and drop atvoss entirely.
+//
+// UB footprint: 7 payload tiles x depth-2 ping-pong + 7 single-buffered fp32 cross-stage
+// carriers (accumNew + accum for Power base ; powNew + pow for Power result ; quad + linearNew
+// for VF2->VF3 ; negLrPow for tensor-tensor Power) => fp32 84 B/elem, fp16/bf16 56 B/elem.
 ge::graphStatus ApplyFtrlRegbaseTiling::DoElewiseTiling()
 {
-    ElewiseBaseTiling eleBaseTiling(tilingContext_);
+    int32_t FP32_VL = static_cast<int32_t>(Ops::Base::GetVRegSize(tilingContext_) / sizeof(float));
+    // Kernel per-element UB demand (op_kernel/arch35/apply_ftrl_regbase.h):
+    //   7 payload tiles, depth-2 double-buffered  => NUM_DB_TILES * DB_DEPTH * sizeof(dtype)
+    //   + 6 single-buffered fp32 cross-stage carriers => NUM_FP32_CARRIERS * sizeof(fp32)
+    // => fp32 = 7*2*4 + 6*4 = 80 B/elem ; fp16/bf16 = 7*2*2 + 6*4 = 52 B/elem.
+    constexpr int32_t NUM_DB_TILES = 7;      // payload tiles that are double-buffered
+    constexpr int32_t DB_DEPTH = 2;          // ping-pong depth
+    constexpr int32_t NUM_FP32_CARRIERS = 7; // single-buffered fp32 cross-stage carriers
+    constexpr int32_t FP32_BYTES = 4;
+
     auto varDesc = tilingContext_->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, varDesc);
     ge::DataType varDType = varDesc->GetDataType();
-    ge::graphStatus ret = ge::GRAPH_FAILED;
-    if (varDType == ge::DT_FLOAT) {
-        ret = eleBaseTiling.DoTiling<ApplyFtrlOp::ApplyFtrlDag<float, float>::OpDag>(tiling_->elewiseTiling);
-    } else if (varDType == ge::DT_FLOAT16) {
-        ret = eleBaseTiling.DoTiling<ApplyFtrlOp::ApplyFtrlDag<half, float>::OpDag>(tiling_->elewiseTiling);
-    } else if (varDType == ge::DT_BF16) {
-        ret = eleBaseTiling.DoTiling<ApplyFtrlOp::ApplyFtrlDag<bfloat16_t, float>::OpDag>(tiling_->elewiseTiling);
-    } else {
+    OP_CHECK_IF(
+        varDType != ge::DT_FLOAT && varDType != ge::DT_FLOAT16 && varDType != ge::DT_BF16,
         OP_LOGE_FOR_INVALID_DTYPE(tilingContext_->GetNodeName(), "var",
-                                  ge::TypeUtils::DataTypeToSerialString(varDType).c_str(), "fp32, fp16 or bf16");
-        ret = ge::GRAPH_FAILED;
+                                  ge::TypeUtils::DataTypeToSerialString(varDType).c_str(), "fp32, fp16 or bf16"),
+        return ge::GRAPH_FAILED);
+
+    auto platformInfo = tilingContext_->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, platformInfo);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+    int32_t coreNum = static_cast<int32_t>(ascendcPlatform.GetCoreNumAiv());
+    OP_CHECK_IF(coreNum <= 0, OP_LOGE(tilingContext_, "Get aiv core num failed"), return ge::GRAPH_FAILED);
+
+    uint64_t ubSize = 0;
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    OP_CHECK_IF(ubSize == 0, OP_LOGE(tilingContext_, "Get UB size failed"), return ge::GRAPH_FAILED);
+
+    auto inputShape = tilingContext_->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, inputShape);
+    auto storageShape = inputShape->GetStorageShape();
+    int64_t elemNum = 1;
+    for (size_t i = 0; i < storageShape.GetDimNum(); ++i) {
+        int64_t dim = storageShape.GetDim(i);
+        OP_CHECK_IF(dim <= 0, OP_LOGE(tilingContext_, "var dim %zu must be > 0, got %ld", i, dim),
+                    return ge::GRAPH_FAILED);
+        elemNum *= dim;
     }
-    return ret;
+
+    int32_t dtypeSize = (varDType == ge::DT_FLOAT) ? FP32_BYTES : 2;
+    int32_t bytesPerElem = NUM_DB_TILES * DB_DEPTH * dtypeSize + NUM_FP32_CARRIERS * FP32_BYTES;
+    int32_t ubFormer = static_cast<int32_t>(ubSize / static_cast<uint64_t>(bytesPerElem));
+    ubFormer = (ubFormer / FP32_VL) * FP32_VL;
+    if (ubFormer <= 0) {
+        ubFormer = FP32_VL;
+    }
+
+    auto ceilDiv = [](int64_t a, int64_t b) -> int64_t { return (a + b - 1) / b; };
+
+    int64_t blockFormer = ((ceilDiv(elemNum, coreNum) + FP32_VL - 1) / FP32_VL) * FP32_VL;
+    if (blockFormer < FP32_VL) {
+        blockFormer = FP32_VL;
+    }
+    int64_t blockNum = ceilDiv(elemNum, blockFormer);
+    int64_t blockTail = elemNum - (blockNum - 1) * blockFormer;
+
+    int64_t ubLoopOfFormerBlock = ceilDiv(blockFormer, ubFormer);
+    int64_t ubTailOfFormerBlock = blockFormer - (ubLoopOfFormerBlock - 1) * static_cast<int64_t>(ubFormer);
+    int64_t ubLoopOfTailBlock = ceilDiv(blockTail, ubFormer);
+    int64_t ubTailOfTailBlock = blockTail - (ubLoopOfTailBlock - 1) * static_cast<int64_t>(ubFormer);
+
+    auto& t = tiling_->elewiseTiling;
+    t.dim0 = elemNum;
+    t.coreNum = coreNum;
+    t.ubFormer = ubFormer;
+    t.blockFormer = blockFormer;
+    t.blockNum = blockNum;
+    t.ubLoopOfFormerBlock = ubLoopOfFormerBlock;
+    t.ubLoopOfTailBlock = ubLoopOfTailBlock;
+    t.ubTailOfFormerBlock = ubTailOfFormerBlock;
+    t.ubTailOfTailBlock = ubTailOfTailBlock;
+    t.elemNum = elemNum;
+    t.scheMode = 0;
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus ApplyFtrlRegbaseTiling::SetTilingData()
@@ -146,7 +215,7 @@ ge::graphStatus ApplyFtrlRegbaseTiling::SetTilingData()
     size_t* currentWorkspace = tilingContext_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, currentWorkspace);
     currentWorkspace[0] = SYS_WORKSPACE;
-    tilingKey = GET_TPL_TILING_KEY(tiling_->elewiseTiling.scheMode);
+    tilingKey = GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0);
     tilingContext_->SetTilingKey(tilingKey);
     uint32_t numBlocks = static_cast<uint32_t>(tiling_->elewiseTiling.blockNum);
     OP_CHECK_IF(numBlocks <= 0, OP_LOGE(tilingContext_, "Get numBlocks failed"), return ge::GRAPH_FAILED);
