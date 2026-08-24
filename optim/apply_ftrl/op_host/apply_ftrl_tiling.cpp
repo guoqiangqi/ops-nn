@@ -40,14 +40,24 @@ namespace optiling {
 constexpr size_t SYS_WORKSPACE = 16777216; // 16MB system workspace
 constexpr int64_t BLOCK_ALIGN_ELEM = 512;  // multi-core block factor alignment (elements)
 constexpr int64_t UB_ALIGN_ELEM = 64;      // UB tile alignment: 256B / sizeof(fp32)
+// Per-tile element target (elements). Kept intentionally SMALL: this kernel is
+// double-buffered (queue depth 2), so many small tiles let CopyIn(tile n+1)
+// overlap Compute(tile n) — the MTE2/VEC cross-tile overlap that keeps the vector
+// pipeline fed. Enlarging this (measured at 8192) fills UB to ~100%, collapses the
+// double-buffering headroom, serialises MTE↔VEC and regressed fp32 large shapes
+// ~2.2x while overflowing UB for fp16/bf16. So the per-tile overhead is instead
+// attacked inside the kernel (fusing the two double-float Power calls), not by
+// growing the tile. Do not raise this without re-checking UB_BUFFER_COUNT_HALF.
 constexpr int64_t TILE_ELEM_NUM_TARGET = 1024;
 constexpr int64_t SIZE_FP32 = 4;
 // Per-element UB footprint in 4-byte (fp32) units. See apply_ftrl_regbase.h.
-//   fp32 : 4 IN q x2 + 3 OUT q x2 + 5 fp32 scratch                 = 19
-//   half : (4 IN + 3 OUT) x2 half-queues (=14B->3.5u) + 4 cast + 5 scratch,
-//          rounded up conservatively                                = 16
-constexpr int64_t UB_BUFFER_COUNT_FP32 = 19;
-constexpr int64_t UB_BUFFER_COUNT_HALF = 16;
+// The fused-Power rewrite replaces the 5 old fp32 scratch buffers (anp/ap/t0/t1/
+// mask) with 2 double-width buffers (powSrc/powDst, each 2*ubFactor floats), i.e.
+// 4 units of per-element footprint — one unit LESS than before.
+//   fp32 : 4 IN q x2 + 3 OUT q x2 + (powSrc 2 + powDst 2)           = 18
+//   half : (4 IN + 3 OUT) x2 half-queues (7u) + 4 cast + (2+2) pow  = 15
+constexpr int64_t UB_BUFFER_COUNT_FP32 = 18;
+constexpr int64_t UB_BUFFER_COUNT_HALF = 15;
 
 constexpr int32_t SCALAR_INPUT_LR_INDEX = 4;
 constexpr int32_t INPUT_NUM = 8;

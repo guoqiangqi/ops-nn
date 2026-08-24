@@ -22,9 +22,13 @@
  *
  * Three-stage data flow (VF operands are __ubuf__ float*, Power consumes UB
  * LocalTensor, so the stages hand off through UB):
- *   VF1 (register, pre-Power) : accum_new = accum + grad*grad
- *   Power (high-order, indep) : anp = Power(accum_new, index)
- *                               ap  = Power(accum,     index)
+ *   VF1 (register, pre-Power) : accum_new = accum + grad*grad, and stage the two
+ *                               Power operands contiguously: powSrc = [accum_new | accum]
+ *   Power (high-order, indep) : ONE fused Power over powSrc -> powDst = [anp | ap]
+ *                               (anp = Power(accum_new,index), ap = Power(accum,index)).
+ *                               Elementwise => bit-identical to two separate Power
+ *                               calls, but pays the double-float setup/fill once and
+ *                               drops the inter-Power barrier (higher vector-busy ratio).
  *   VF2 (register, post-Power): linear_new / quadratic / sign / var_new,
  *                               and accum_out = accum_new.
  * The per-tile element count `count` is the real currentNum; the register VFs
@@ -58,7 +62,8 @@
  *
  * The Power stage is an independent VF operating on whole-UB LocalTensor<float>
  * blocks (hard-constraint 2): Power only consumes LocalTensor, and its
- * source / destination addresses never overlap (dedicated anpBuf_ / apBuf_).
+ * source / destination addresses never overlap (dedicated powSrcBuf_ / powDstBuf_,
+ * each 2*ubFactor floats holding the [accum_new|accum] and [anp|ap] halves).
  *
  * NOTE: op_kernel/CMakeLists.txt builds this with AUTO_SYNC=false, so explicit
  * PipeBarrier<PIPE_V> is inserted between dependent vector ops (queue
@@ -101,10 +106,18 @@ using AscendC::WaitFlag;
 // the tail of the last VL-chunk is masked off by UpdateMask.
 // =============================================================================
 
-// VF1 (pre-Power, register-fused): accum_new = accum + grad * grad.
+// VF1 (pre-Power, register-fused): accum_new = accum + grad * grad, AND stage the
+// two Power operands contiguously in one buffer so the two Power calls fuse into
+// one. accReg (raw accum) is already loaded to compute accum_new, so writing it a
+// second time into the second half (accumCopyOut = powSrc + alignedN) is one extra
+// StoreAlign of an already-live register — near free. Layout produced:
+//   powSrc[0 .. count)          = accum_new   (Power src half A -> anp)
+//   powSrc[alignedN .. +count)  = accum       (Power src half B -> ap)
+// A single Power over [0, alignedN+count) then yields both anp and ap, removing the
+// second Power's fixed double-float setup/fill and the inter-Power PipeBarrier.
 template <typename T>
-__simd_vf__ inline void ApplyFtrlPreVF(__ubuf__ T* accumNewOut, __ubuf__ T* accum, __ubuf__ T* grad, uint32_t count,
-                                       uint32_t VL, uint16_t rep)
+__simd_vf__ inline void ApplyFtrlPreVF(__ubuf__ T* accumNewOut, __ubuf__ T* accumCopyOut, __ubuf__ T* accum,
+                                       __ubuf__ T* grad, uint32_t count, uint32_t VL, uint16_t rep)
 {
     using namespace AscendC::Reg;
     RegTensor<T> accReg, gradReg, tmpReg;
@@ -116,9 +129,10 @@ __simd_vf__ inline void ApplyFtrlPreVF(__ubuf__ T* accumNewOut, __ubuf__ T* accu
         mask = UpdateMask<T>(count);
         LoadAlign(accReg, accum, aReg);
         LoadAlign(gradReg, grad, aReg);
-        Mul<T>(tmpReg, gradReg, gradReg, mask); // grad^2
-        Add<T>(tmpReg, accReg, tmpReg, mask);   // accum + grad^2 = accum_new
-        StoreAlign(accumNewOut, tmpReg, aReg, mask);
+        Mul<T>(tmpReg, gradReg, gradReg, mask);       // grad^2
+        Add<T>(tmpReg, accReg, tmpReg, mask);         // accum + grad^2 = accum_new
+        StoreAlign(accumNewOut, tmpReg, aReg, mask);  // -> powSrc first half (anp src)
+        StoreAlign(accumCopyOut, accReg, aReg, mask); // raw accum -> powSrc second half (ap src)
     }
 }
 
@@ -243,12 +257,12 @@ private:
     TBuf<QuePosition::VECCALC> linearF32Buf_;
     TBuf<QuePosition::VECCALC> gradF32Buf_;
 
-    // fp32 scratch compute buffers (both paths share).
-    TBuf<QuePosition::VECCALC> anpBuf_;  // accum_new_power (also independent Power dst)
-    TBuf<QuePosition::VECCALC> apBuf_;   // accum_power     (also reused for the sign "ones")
-    TBuf<QuePosition::VECCALC> t0Buf_;   // rolling temp 0
-    TBuf<QuePosition::VECCALC> t1Buf_;   // rolling temp 1
-    TBuf<QuePosition::VECCALC> maskBuf_; // uint8 compare mask (fp32-sized allocation)
+    // fp32 scratch compute buffers (both paths share). Fused-Power layout: one
+    // contiguous src buffer holds [accum_new | accum] and one contiguous dst buffer
+    // holds [anp | ap], so the two Power calls collapse into a single Power over the
+    // whole span (each 2 * ubFactor floats). Non-overlapping src/dst (hard-constraint 2).
+    TBuf<QuePosition::VECCALC> powSrcBuf_; // [accum_new | accum]  (Power src, 2*ubFactor)
+    TBuf<QuePosition::VECCALC> powDstBuf_; // [anp | ap]           (Power dst, 2*ubFactor)
 
     // Batched scalar prefetch: lr / l1 / l2 / lr_power staged in 4 aligned 32B
     // slots of one UB buffer so the 4 GM reads issue back-to-back and settle on a
@@ -368,11 +382,9 @@ __aicore__ inline void ApplyFtrl<T>::InitUbBuffers()
         pipe_.InitBuffer(bf16ConstBuf_, 32);
     }
 
-    pipe_.InitBuffer(anpBuf_, ubFactor_ * sizeof(float));
-    pipe_.InitBuffer(apBuf_, ubFactor_ * sizeof(float));
-    pipe_.InitBuffer(t0Buf_, ubFactor_ * sizeof(float));
-    pipe_.InitBuffer(t1Buf_, ubFactor_ * sizeof(float));
-    pipe_.InitBuffer(maskBuf_, ubFactor_ * sizeof(float));
+    // Fused Power: src/dst each span both halves ([accum_new|accum] / [anp|ap]).
+    pipe_.InitBuffer(powSrcBuf_, 2 * ubFactor_ * sizeof(float));
+    pipe_.InitBuffer(powDstBuf_, 2 * ubFactor_ * sizeof(float));
 }
 
 // =============================================================================
@@ -503,7 +515,7 @@ __aicore__ inline void ApplyFtrl<T>::CopyInTile(int64_t gmOffset, int64_t curren
 
 // =============================================================================
 // ComputeFp32Core: FTRL-proximal V1 in fp32, register-level RegBase. Splits into
-//   VF1 (pre-Power, __simd_vf__) -> Power x2 (high-order, independent) ->
+//   VF1 (pre-Power, __simd_vf__) -> one fused Power (high-order, independent) ->
 //   VF2 (post-Power, __simd_vf__). Compute order strictly follows apply_ftrl_dag.h.
 //   `n` is the real element count for this tile; the VFs mask their own tails.
 //   varOut/accumOut/linearOut may alias var/accum/linear (fp16/bf16 path).
@@ -515,9 +527,8 @@ __aicore__ inline void ApplyFtrl<T>::ComputeFp32Core(const LocalTensor<float>& v
                                                      const LocalTensor<float>& accumOut,
                                                      const LocalTensor<float>& linearOut, int32_t n)
 {
-    LocalTensor<float> anp = anpBuf_.template Get<float>();     // accum_new_power (Power dst)
-    LocalTensor<float> ap = apBuf_.template Get<float>();       // accum_power     (Power dst)
-    LocalTensor<float> accumNew = t1Buf_.template Get<float>(); // accum_new (VF1 out -> Power src)
+    LocalTensor<float> powSrc = powSrcBuf_.template Get<float>(); // [accum_new | accum]
+    LocalTensor<float> powDst = powDstBuf_.template Get<float>(); // [anp | ap]
 
     const float index = -lrPowerScalar_; // DAG OpIndex = Muls(lr_power, -1)
     const float lr = lrScalar_;
@@ -527,34 +538,49 @@ __aicore__ inline void ApplyFtrl<T>::ComputeFp32Core(const LocalTensor<float>& v
     const uint32_t count = static_cast<uint32_t>(n);
     constexpr uint32_t VL_F = AscendC::GetVecLen() / sizeof(float);
     const uint16_t rep = AscendC::CeilDivision(count, VL_F);
+    // Second Power operand starts at a 32B(=8 fp32)-aligned offset so its base
+    // pointer is LoadAlign/StoreAlign-legal. For full tiles (count multiple of 8)
+    // alignedN == count and the two halves are packed back-to-back; only the last
+    // partial tile leaves a <8-element unused gap (stale finite data, never read).
+    constexpr uint32_t kAlign8 = 32 / sizeof(float);
+    const uint32_t alignedN = ((count + kAlign8 - 1) / kAlign8) * kAlign8;
+    __ubuf__ float* powSrcA = (__ubuf__ float*)powSrc.GetPhyAddr(); // accum_new half
+    __ubuf__ float* powSrcB = powSrcA + alignedN;                   // accum half
+    __ubuf__ float* powDstA = (__ubuf__ float*)powDst.GetPhyAddr(); // anp half
+    __ubuf__ float* powDstB = powDstA + alignedN;                   // ap  half
 
-    // VF1 (register-fused, pre-Power): accum_new = accum + grad*grad.
-    asc_vf_call<ApplyFtrlPreVF<float>>((__ubuf__ float*)accumNew.GetPhyAddr(), (__ubuf__ float*)accum.GetPhyAddr(),
+    // VF1 (register-fused, pre-Power): accum_new = accum + grad*grad, and stage
+    // both Power operands contiguously: accum_new -> powSrc[0..), accum -> powSrc[alignedN..).
+    asc_vf_call<ApplyFtrlPreVF<float>>(powSrcA, powSrcB, (__ubuf__ float*)accum.GetPhyAddr(),
                                        (__ubuf__ float*)grad.GetPhyAddr(), count, VL_F, rep);
     PipeBarrier<PIPE_V>();
 
-    // Independent Power VF (hard-constraint 2): whole-UB LocalTensor<float>,
-    // src/dst non-overlapping (accumNew -> anp, accum -> ap; raw accum, no abs).
-    // Bit-exact with apply_ftrl_dag.h: the DAG's Vec::Power fixes
-    // config={PowerAlgo::DOUBLE_FLOAT_TECH} (double-float / higher precision).
-    // The default Power config is INTRINSIC (hardware power, lower precision),
-    // which is the ONLY numerical divergence vs the DAG. Pin the same algorithm
-    // here so RegBase reproduces the DAG output bit-for-bit (the scalar-exponent
-    // overload internally Duplicates `index` into a register, matching the DAG's
-    // tensor-exponent path). See CANN power_c310_impl.h LoadSrcScalarData.
+    // Fused independent Power VF (hard-constraint 2): ONE Power over the contiguous
+    // [accum_new | accum] span yields [anp | ap] in powDst. src/dst non-overlapping;
+    // raw accum, no abs. Elementwise, so each output is bit-identical to the former
+    // two separate Power(count) calls — position/batch length do not affect a
+    // Power result. Fusing halves the double-float fixed setup/fill and drops the
+    // inter-Power PipeBarrier, so VEC idles less (higher vector-busy ratio).
+    // Bit-exact with apply_ftrl_dag.h: DAG's Vec::Power fixes
+    // config={PowerAlgo::DOUBLE_FLOAT_TECH} (double-float / higher precision); the
+    // default INTRINSIC (hardware power) is the ONLY numerical divergence vs the DAG,
+    // so we pin the same algorithm here. See CANN power_c310_impl.h.
+    // NOTE: an INTRINSIC (single-pass hardware pow) build was measured — it meets the
+    // spec tolerance (fp32 rtol 1e-4, residual max 0.20) but gives ~0% large-shape
+    // speedup because large shapes are HBM-bound (7 in/out tensor streams), NOT
+    // VEC-bound; the VEC-side Power cost is fully overlapped. So INTRINSIC only forfeits
+    // bit-exactness for no gain — DOUBLE_FLOAT_TECH is kept.
     static constexpr AscendC::PowerConfig kPowerCfg = {AscendC::PowerAlgo::DOUBLE_FLOAT_TECH};
-    Power<float, false, kPowerCfg>(anp, accumNew, index, count);
-    PipeBarrier<PIPE_V>();
-    Power<float, false, kPowerCfg>(ap, accum, index, count);
+    Power<float, false, kPowerCfg>(powDst, powSrc, index, alignedN + count);
     PipeBarrier<PIPE_V>();
 
     // VF2 (register-fused, post-Power): linear_new / quadratic / sign / var_new,
-    // and accum_out = accum_new.
+    // and accum_out = accum_new. anp = powDst[0..), ap = powDst[alignedN..),
+    // accum_new = powSrc[0..) (Power leaves its src intact).
     asc_vf_call<ApplyFtrlPostVF<float>>((__ubuf__ float*)varOut.GetPhyAddr(), (__ubuf__ float*)accumOut.GetPhyAddr(),
-                                        (__ubuf__ float*)linearOut.GetPhyAddr(), (__ubuf__ float*)anp.GetPhyAddr(),
-                                        (__ubuf__ float*)ap.GetPhyAddr(), (__ubuf__ float*)var.GetPhyAddr(),
-                                        (__ubuf__ float*)linear.GetPhyAddr(), (__ubuf__ float*)grad.GetPhyAddr(),
-                                        (__ubuf__ float*)accumNew.GetPhyAddr(), lr, l1, twoL2, count, VL_F, rep);
+                                        (__ubuf__ float*)linearOut.GetPhyAddr(), powDstA, powDstB,
+                                        (__ubuf__ float*)var.GetPhyAddr(), (__ubuf__ float*)linear.GetPhyAddr(),
+                                        (__ubuf__ float*)grad.GetPhyAddr(), powSrcA, lr, l1, twoL2, count, VL_F, rep);
     PipeBarrier<PIPE_V>();
 }
 
