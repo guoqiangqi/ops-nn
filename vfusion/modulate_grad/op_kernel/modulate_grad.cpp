@@ -385,19 +385,27 @@ private:
         for (uint32_t l = 0; l < currentL_; ++l) {
             uint32_t address = currentD_ * l;
             if (has_scale_) {
-                Mul(computegradInputLocal[address], computegradOutputLocal[address], computescaleLocal[0], d_size);
-            } else if constexpr (std::is_same<T, float>::value) {
-                Muls(computegradInputLocal[address], computegradOutputLocal[address], 1.0f, d_size);
-            } else {
-                // Muls does not support bfloat16 on ascend910b.  Cast to
-                // float and back to perform the identity copy.
-                Cast(gradOutputFp32, computegradOutputLocal[address], RoundMode::CAST_NONE, d_size);
+                // Mul does not support bf16 dst on ascend910b.  Compute
+                // grad_input = grad_output * scale in FP32, then cast back.
+                ConvertToFloat(gradOutputFp32, computegradOutputLocal[address], d_size);
                 PipeBarrier<PIPE_V>();
-                Cast(computegradInputLocal[address], gradOutputFp32, RoundMode::CAST_RINT, d_size);
+                ConvertToFloat(inputFp32, computescaleLocal[0], d_size);
+                PipeBarrier<PIPE_V>();
+                Mul(gradOutputFp32, gradOutputFp32, inputFp32, d_size);
+                PipeBarrier<PIPE_V>();
+                ConvertFromFloat(computegradInputLocal[address], gradOutputFp32, d_size);
+            } else {
+                // grad_input = grad_output (identity copy via FP32, since
+                // Muls does not support bf16 on ascend910b either).
+                ConvertToFloat(gradOutputFp32, computegradOutputLocal[address], d_size);
+                PipeBarrier<PIPE_V>();
+                ConvertFromFloat(computegradInputLocal[address], gradOutputFp32, d_size);
             }
             PipeBarrier<PIPE_V>();
 
             if (has_scale_ || has_shift_) {
+                // Reload gradOutputFp32 since the scale branch above may
+                // have overwritten it with grad_output * scale.
                 ConvertToFloat(gradOutputFp32, computegradOutputLocal[address], d_size);
                 PipeBarrier<PIPE_V>();
             }
@@ -428,7 +436,7 @@ private:
         }
     }
 
-    __aicore__ inline void ConvertFromFloat(LocalTensor<T>& dst, LocalTensor<float> src, uint32_t count)
+    __aicore__ inline void ConvertFromFloat(LocalTensor<T> dst, LocalTensor<float> src, uint32_t count)
     {
         if constexpr (std::is_same<T, float>::value) {
             Muls(dst, src, 1.0f, count);
