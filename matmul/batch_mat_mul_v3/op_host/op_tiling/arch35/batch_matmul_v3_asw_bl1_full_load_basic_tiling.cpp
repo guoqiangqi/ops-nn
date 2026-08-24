@@ -83,7 +83,7 @@ ge::graphStatus BatchMatMulV3AswBL1FullLoadBasicTiling::DoOpTiling()
     uint64_t bL1TensorSize = alignKbValue * alignNValue * args_.bDtypeSize;
 
     uint64_t aL1TensorSize = runInfo_.baseM * runInfo_.baseK * runInfo_.stepKa * args_.aDtypeSize;
-    uint64_t bias4BufferSize = args_.hasBias ?  alignNValue * GetSizeByDataType(args_.biasType) * NUM_FOUR : 0UL;
+    uint64_t bias4BufferSize = args_.hasBias ? alignNValue * GetSizeByDataType(args_.biasType) * NUM_FOUR : 0UL;
     uint64_t dtypeSize = GetSizeByDataType(ge::DT_FLOAT);
     runInfo_.dbL0C = runInfo_.baseM * runInfo_.baseN * dtypeSize * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE : 1UL;
     runInfo_.stepN = ops::CeilDiv(args_.nValue, runInfo_.baseN);
