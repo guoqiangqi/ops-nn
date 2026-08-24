@@ -24,7 +24,7 @@
 #include "platform/platform_infos_def.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "util/math_util.h"
-#include "../../op_kernel/arch35/batch_norm3_d_grad_tiling_data.h"
+#include "../../op_kernel/arch35/batch_norm3d_grad_tiling_data.h"
 
 namespace optiling {
 constexpr int64_t INDEX_0 = 0;
