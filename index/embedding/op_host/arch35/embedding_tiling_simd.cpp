@@ -1,0 +1,93 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file embedding_tiling_simd.cpp
+ * \brief SIMD tiling implementation for Embedding operator.
+ */
+#include "embedding_tiling_simt.h"
+
+namespace optiling {
+
+const static int64_t BUFFER_NUM = 2;
+const static int64_t INDICES_SIZE = 8192;
+
+static bool IsPcieThroughImpl(gert::TilingContext* context)
+{
+#ifdef METADEF_VERSION_NUM >= 90200000
+    bool isPcie = context->GetPcieThroughFlag();
+    OP_LOGI("Embedding", "IsPcieThrough: %d", isPcie);
+    return isPcie;
+#else
+    OP_LOGI("Embedding", "IsPcieThrough: false (METADEF < 90200000)");
+    return false;
+#endif
+}
+
+bool EmbeddingTilingBase::IsPcieThrough() { return IsPcieThroughImpl(context_); }
+
+ge::graphStatus EmbeddingTilingBase::DoOpTilingForSimd()
+{
+    ubBlockSize_ = static_cast<int32_t>(Ops::Base::GetUbBlockSize(context_));
+    vRegSize_ = static_cast<int32_t>(Ops::Base::GetVRegSize(context_));
+    if (MargeAxis() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    tilingMode_ = TILING_SIMD_TWO_DIM;
+    return SimdTwoDimTiling();
+}
+
+ge::graphStatus EmbeddingTilingBase::SimdTwoDimTiling()
+{
+    if (gatherSize_ == 0) {
+        needCoreNum_ = 1;
+        simdTwoDimTilingData_.set_needCoreNum(static_cast<int16_t>(needCoreNum_));
+        simdTwoDimTilingData_.set_indiceFactor(0);
+        simdTwoDimTilingData_.set_dtypeSize(improveDtypeSize_);
+        simdTwoDimTilingData_.set_gatherDimSize(gatherDimSize_);
+        simdTwoDimTilingData_.set_gatherSize(gatherSize_);
+        simdTwoDimTilingData_.set_innerSize(innerSize_);
+        simdTwoDimTilingData_.set_blockFactor(0);
+        simdTwoDimTilingData_.set_tailBlockFactor(0);
+        simdTwoDimTilingData_.set_maxElement(0);
+        return ge::GRAPH_SUCCESS;
+    }
+    int64_t blockFactor = gatherSize_ / aivNum_;
+    int64_t tailBlockFactor = gatherSize_ - blockFactor * aivNum_;
+    int64_t ubBlockSize = static_cast<int64_t>(Ops::Base::GetUbBlockSize(context_));
+    int64_t ubAviable = (ubSize_ - INDICES_SIZE) / ubBlockSize * ubBlockSize / improveDtypeSize_ / BUFFER_NUM;
+    int32_t indiceFactor = INDICES_SIZE / indicesDtypeSize_;
+    needCoreNum_ = blockFactor > 0 ? aivNum_ : tailBlockFactor;
+
+    simdTwoDimTilingData_.set_needCoreNum(static_cast<int16_t>(needCoreNum_));
+    simdTwoDimTilingData_.set_indiceFactor(indiceFactor);
+    simdTwoDimTilingData_.set_dtypeSize(improveDtypeSize_);
+    simdTwoDimTilingData_.set_gatherDimSize(gatherDimSize_);
+    simdTwoDimTilingData_.set_gatherSize(gatherSize_);
+    simdTwoDimTilingData_.set_innerSize(innerSize_);
+    simdTwoDimTilingData_.set_blockFactor(blockFactor);
+    simdTwoDimTilingData_.set_tailBlockFactor(tailBlockFactor);
+    simdTwoDimTilingData_.set_maxElement(ubAviable);
+    return ge::GRAPH_SUCCESS;
+}
+
+void EmbeddingTilingBase::ShowSimdTilingData()
+{
+    OP_LOGI(opName_,
+            "simdTwoDimTilingData is needCoreNum: %d, indiceFactor: %d, dtypeSize: %d, gatherDimSize: %ld,"
+            "gatherSize: %ld, innerSize: %ld, blockFactor: %ld, tailBlockFactor: %ld, maxElement: %ld",
+            simdTwoDimTilingData_.get_needCoreNum(), simdTwoDimTilingData_.get_indiceFactor(),
+            simdTwoDimTilingData_.get_dtypeSize(), simdTwoDimTilingData_.get_gatherDimSize(),
+            simdTwoDimTilingData_.get_gatherSize(), simdTwoDimTilingData_.get_innerSize(),
+            simdTwoDimTilingData_.get_blockFactor(), simdTwoDimTilingData_.get_tailBlockFactor(),
+            simdTwoDimTilingData_.get_maxElement());
+}
+
+} // namespace optiling
