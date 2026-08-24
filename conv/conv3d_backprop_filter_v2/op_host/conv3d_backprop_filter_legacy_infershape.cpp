@@ -75,6 +75,7 @@ IMPL_OP_INFERSHAPE(DepthwiseConv2DBackpropFilter)
     .InferShape(Ops::NN::Conv::InferShape4Conv2DBackpropFilter)
     .InferDataType(Ops::NN::Conv::InferDataTypeForConv2DBackpropFilter)
     .InputsDataDependency({1})
+    .PrivateAttr("groups", 1L)
     .PrivateAttr("padding", "")
     .PrivateAttr("_op_impl_mode_enum", 0L);
 
