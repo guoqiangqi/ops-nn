@@ -52,6 +52,34 @@ REGISTER_TILING_TEMPLATE("WeightQuantBatchMatmulV2", WeightQuantBatchMatmulV2Til
 REGISTER_TILING_TEMPLATE("WeightQuantBatchMatmulV2", WeightQuantBatchMatmulV2TilingFixpipe, FIXPIPE_PRIORITY);
 REGISTER_TILING_TEMPLATE("WeightQuantBatchMatmulV2", WeightQuantBatchMatmulV2WeightNz, WEIGHT_NZ_PRIORITY);
 
+static const char* SocVersionToString(platform_ascendc::SocVersion socVersion)
+{
+    switch (socVersion) {
+        case platform_ascendc::SocVersion::ASCEND910: return "Ascend910";
+        case platform_ascendc::SocVersion::ASCEND910B: return "Ascend910B";
+        case platform_ascendc::SocVersion::ASCEND910_93: return "Ascend910_93";
+        case platform_ascendc::SocVersion::ASCEND950: return "Ascend950"; // ASCEND910_95 是其别名
+        case platform_ascendc::SocVersion::ASCEND910_55: return "Ascend910_55"; // AS31XM1 与其枚举值相同
+        case platform_ascendc::SocVersion::ASCEND310: return "Ascend310";
+        case platform_ascendc::SocVersion::ASCEND310P: return "Ascend310P";
+        case platform_ascendc::SocVersion::ASCEND310B: return "Ascend310B";
+        case platform_ascendc::SocVersion::ASCEND610: return "Ascend610";
+        case platform_ascendc::SocVersion::ASCEND610Lite: return "Ascend610Lite";
+        case platform_ascendc::SocVersion::ASCEND031: return "Ascend031";
+        case platform_ascendc::SocVersion::ASCEND035: return "Ascend035";
+        case platform_ascendc::SocVersion::BS9SX1A: return "BS9SX1A";
+        case platform_ascendc::SocVersion::BS9SX2A: return "BS9SX2A";
+        case platform_ascendc::SocVersion::HI3796CV300CS: return "Hi3796CV300CS";
+        case platform_ascendc::SocVersion::HI3796CV300ES: return "Hi3796CV300ES";
+        case platform_ascendc::SocVersion::MC61AM21A: return "MC61AM21A";
+        case platform_ascendc::SocVersion::MC62CM12A: return "MC62CM12A";
+        case platform_ascendc::SocVersion::SD3403: return "SD3403";
+        case platform_ascendc::SocVersion::KIRINX90: return "KirinX90";
+        case platform_ascendc::SocVersion::KIRIN9030: return "Kirin9030";
+        default: return "Unknown";
+    }
+}
+
 static ge::graphStatus ArchNotSupportMmadS8S4(gert::TilingContext* context, platform_ascendc::SocVersion socVersion)
 {
     OP_LOGI(context->GetNodeName(), "Platform not support Intrinsic_mmad s8s4");
@@ -93,6 +121,8 @@ static ge::graphStatus WeightQuantBatchMatmulV2TilingFunc(gert::TilingContext* c
         socVersion = compileInfoPtr->socVersion;
         supportMmadS8S4 = compileInfoPtr->supportMmadS8S4;
     }
+    OP_LOGI(context->GetNodeName(), "WeightQuantBatchMatmulV2 socVersion: %s, supportMmadS8S4: %d",
+            SocVersionToString(socVersion), supportMmadS8S4);
     if (socVersion != platform_ascendc::SocVersion::ASCEND310P) {
         OP_LOGI(context->GetNodeName(), "Platform support Intrinsic_fix_pipe_l0c2out");
         if (supportMmadS8S4) {
