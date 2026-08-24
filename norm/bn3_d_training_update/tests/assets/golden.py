@@ -144,6 +144,46 @@ def _compute(
 # ---------------------------------------------------------------------------
 # kernel/geir Spec:numpy 进出,golden 只做容器转换后调 _compute。
 # ---------------------------------------------------------------------------
+
+class _Bn3dThirdPartyCompose:
+    def __init__(self, **kwargs):
+        self.factor = float(kwargs.get("factor", 0.1))
+        self.epsilon = float(kwargs.get("epsilon", 1.0e-5))
+
+    def _update_eager(self, x, sum_t, square_sum, scale, offset, mean, variance):
+        x_dt = x.dtype
+        x_f32 = x.float()
+        C = sum_t.shape[0]
+        numel = x.numel()
+        num = numel // C
+
+        num_rec = (1.0 / num) if num > 0 else 0.0  # 空 batch 契约,与 _compute 同款
+        batch_mean = sum_t * num_rec
+        save_variance = square_sum * num_rec - batch_mean * batch_mean
+        inv_std = 1.0 / torch.sqrt(save_variance + self.epsilon)
+        multiplier = scale * inv_std
+        addend = offset - multiplier * batch_mean
+
+        ch = _channel_axis(tuple(x.shape), C)
+        view = [1] * x.dim()
+        view[ch] = C
+        y = x_f32 * multiplier.view(view) + addend.view(view)
+
+        scaler = 0.0 if num == 1 else float(num) / float(num - 1)
+        unbiased_batch_var = save_variance * scaler
+        mean_out = mean * (1.0 - self.factor) + batch_mean * self.factor
+        variance_out = variance * (1.0 - self.factor) + unbiased_batch_var * self.factor
+        return [y.to(x_dt), mean_out, variance_out, batch_mean, save_variance]
+
+    def __call__(self, x, sum, square_sum, scale, offset, mean, variance):
+        try:
+            fn = torch.compile(self._update_eager, mode="reduce-overhead")
+            return fn(x, sum, square_sum, scale, offset, mean, variance)
+        except Exception:
+            return self._update_eager(x, sum, square_sum, scale, offset, mean, variance)
+
+
+
 class Bn3dKernelSpec:
     @staticmethod
     def _attr(kwargs, name, default):
@@ -175,7 +215,7 @@ class Bn3dKernelSpec:
 
     # 三方标杆(远端 GPU 执行):与算子实现同算法(FMA 形式),torch.compile 融合为最优形态,
     # 编译失败回落 eager。
-    third_party = {"torch": "_Bn3dThirdPartyCompose"}
+    third_party = {"torch": _Bn3dThirdPartyCompose}
 
     tolerance = {
         "float32": {"standard": "cross_check", "level": "L1"},
@@ -219,41 +259,6 @@ def bn3d_training_update_golden(
 # mean, variance, factor, epsilon)。torch.compile 包一层拿最优形态,失败回落 eager。
 # 输出必须 cast 到 NPU 输出 dtype(y 回 x dtype;统计量 fp32),保证 cross_check 同精度对等。
 # ---------------------------------------------------------------------------
-class _Bn3dThirdPartyCompose:
-    def __init__(self, **kwargs):
-        self.factor = float(kwargs.get("factor", 0.1))
-        self.epsilon = float(kwargs.get("epsilon", 1.0e-5))
-
-    def _update_eager(self, x, sum_t, square_sum, scale, offset, mean, variance):
-        x_dt = x.dtype
-        x_f32 = x.float()
-        C = sum_t.shape[0]
-        numel = x.numel()
-        num = numel // C
-
-        num_rec = (1.0 / num) if num > 0 else 0.0  # 空 batch 契约,与 _compute 同款
-        batch_mean = sum_t * num_rec
-        save_variance = square_sum * num_rec - batch_mean * batch_mean
-        inv_std = 1.0 / torch.sqrt(save_variance + self.epsilon)
-        multiplier = scale * inv_std
-        addend = offset - multiplier * batch_mean
-
-        view = (1, C) + (1,) * (x.dim() - 2)
-        y = x_f32 * multiplier.view(view) + addend.view(view)
-
-        scaler = 0.0 if num == 1 else float(num) / float(num - 1)
-        unbiased_batch_var = save_variance * scaler
-        mean_out = mean * (1.0 - self.factor) + batch_mean * self.factor
-        variance_out = variance * (1.0 - self.factor) + unbiased_batch_var * self.factor
-        return [y.to(x_dt), mean_out, variance_out, batch_mean, save_variance]
-
-    def __call__(self, x, sum, square_sum, scale, offset, mean, variance):
-        try:
-            fn = torch.compile(self._update_eager, mode="reduce-overhead")
-            return fn(x, sum, square_sum, scale, offset, mean, variance)
-        except Exception:
-            return self._update_eager(x, sum, square_sum, scale, offset, mean, variance)
-
 
 # ---------------------------------------------------------------------------
 # 通路支持面(照 01_requirement.md §3.3):
