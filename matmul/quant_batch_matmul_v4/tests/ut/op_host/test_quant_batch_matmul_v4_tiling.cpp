@@ -28,7 +28,7 @@
 #include "../../../op_host/op_tiling/arch35/quant_batch_matmul_v4_tiling.h"
 #include "test_cube_util.h"
 #include "platform/platform_infos_def.h"
-#include "../../../../common/op_host/math_util.h"
+#include "../../../../common/op_host/math_util_nn.h"
 #include "ut_string_utils.h"
 
 using namespace ut_str;
