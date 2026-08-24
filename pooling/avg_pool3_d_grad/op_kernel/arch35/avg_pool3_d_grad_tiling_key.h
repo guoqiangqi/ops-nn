@@ -22,7 +22,10 @@ namespace AvgPool3DGrad {
 #define TPL_NCDHW_KERNEL 1
 #define TPL_NDHWC_KERNEL 2
 #define TPL_SIMT_KERNEL 3
+<<<<<<< HEAD
 #define TPL_KSIZE_ONE_KERNEL 4
+=======
+>>>>>>> 1f51268da1 (feat(avg_pool3_d_grad): 实现 arch35 架构支持)
 
 #define TPL_NCDHW_FORMAT 0
 #define TPL_NDHWC_FORMAT 1
