@@ -13,8 +13,7 @@
  * \brief
  */
 
-#ifndef FLAT_QUANT_H
-#define FLAT_QUANT_H
+#pragma once
 
 #include "blaze/attention/block/block_mmad_flat_quant.h"
 #include "blaze/attention/block/block_scheduler_flat_quant.h"
@@ -25,10 +24,6 @@
 #include "tensor_api/tensor.h"
 
 namespace FlatQuantNS {
-
-namespace layout {
-struct RowMajor {};
-} // namespace layout
 
 template <class X_TYPE, class Y_TYPE, class SCALE_TYPE, class C_LAYOUT>
 __aicore__ inline void FlatQuantBlazeKernel(GM_ADDR aGM, GM_ADDR p1GM, GM_ADDR p2GM, GM_ADDR cGM, GM_ADDR scaleGM,
@@ -87,4 +82,3 @@ __aicore__ inline void FlatQuantBlazeKernel(GM_ADDR aGM, GM_ADDR p1GM, GM_ADDR p
     mm(params);
 }
 } // namespace FlatQuantNS
-#endif // FLAT_QUANT_H
