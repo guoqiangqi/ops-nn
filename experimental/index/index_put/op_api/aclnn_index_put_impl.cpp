@@ -20,14 +20,13 @@
  */
 #include "aclnn_index_put_impl.h"
 #include "index_put.h" // 本工程 experimental l0op::IndexPut（AICORE 单算子）
-#include "index/index_check/op_api/index_check.h"
+#include "../../index_check/op_api/index_check.h" // 同 PR 从算子，用相对路径避免依赖仓库根 -I(CI 暂存树)
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/cast.h"
 #include "level0/broadcast_to.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/common/op_error_check.h"
-#include "common/inc/op_api/op_api_def.h"
 #include "aclnn/aclnn_base.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
@@ -38,7 +37,6 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/shape_utils.h"
 #include "opdev/platform.h"
-#include "op_api/level2_base.h"
 #if __has_include("runtime/context.h")
 #include "runtime/context.h"
 #else
@@ -128,8 +126,8 @@ static bool CheckIndicesDtypeValid(const aclTensorList* indices)
 
 static inline bool CheckShape(const aclTensor* selfRef, const aclTensorList* indices)
 {
-    // self的维度必须小于等于8
-    OP_CHECK_MAX_DIM(selfRef, MAX_SUPPORT_DIMS_NUMS, return false);
+    // self的维度必须小于等于8（DIMLIMIT 与 common/inc/op_api/op_api_def.h 的 MAX_SUPPORT_DIMS_NUMS 保持一致）
+    OP_CHECK_MAX_DIM(selfRef, DIMLIMIT, return false);
     // indices的size必须小于self DimSize
     int64_t indicesSize = static_cast<int64_t>(indices->Size());
     if (indicesSize > static_cast<int64_t>(selfRef->GetViewShape().GetDimNum())) {
