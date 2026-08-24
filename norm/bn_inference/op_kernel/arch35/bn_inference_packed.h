@@ -15,18 +15,21 @@
 #include "bn_inference_tiling_data.h"
 
 namespace BNInferenceOps {
-template <typename T_X, typename T_MEAN, typename T_VARIANCE, typename T_SCALE, typename T_OFFSET, bool HAS_SCALE,
-          bool HAS_OFFSET, bool CHANNEL_LAST>
+template <typename T_X, typename T_MEAN, typename T_VARIANCE, typename T_MOMENTUM, typename T_SCALE, typename T_OFFSET,
+          bool HAS_SCALE, bool HAS_OFFSET, bool CHANNEL_LAST>
 class BNInferencePacked {
 public:
-    __aicore__ inline void Init(GM_ADDR x, GM_ADDR mean, GM_ADDR variance, GM_ADDR scale, GM_ADDR offset, GM_ADDR y,
-                                const BNInferenceTilingData* tilingData, TPipe* pipe)
+    __aicore__ inline void Init(GM_ADDR x, GM_ADDR mean, GM_ADDR variance, GM_ADDR momentum, GM_ADDR scale,
+                                GM_ADDR offset, GM_ADDR y, const BNInferenceTilingData* tilingData, TPipe* pipe)
     {
         tilingData_ = tilingData;
         pipe_ = pipe;
         xGm_.SetGlobalBuffer((__gm__ T_X*)x);
         meanGm_.SetGlobalBuffer((__gm__ T_MEAN*)mean);
         varianceGm_.SetGlobalBuffer((__gm__ T_VARIANCE*)variance);
+        if constexpr (!HAS_SCALE && !HAS_OFFSET) {
+            momentumGm_.SetGlobalBuffer((__gm__ T_MOMENTUM*)momentum, 1);
+        }
         if constexpr (HAS_SCALE) {
             scaleGm_.SetGlobalBuffer((__gm__ T_SCALE*)scale);
         }
@@ -40,6 +43,9 @@ public:
         pipe_->InitBuffer(yQueue_, BUFFER_NUM, AlignUpBlock(maxXElements * sizeof(T_X)));
         pipe_->InitBuffer(meanQueue_, BUFFER_NUM, AlignUpBlock(tilingData_->paramTileLen * sizeof(T_MEAN)));
         pipe_->InitBuffer(varianceQueue_, BUFFER_NUM, AlignUpBlock(tilingData_->paramTileLen * sizeof(T_VARIANCE)));
+        if constexpr (!HAS_SCALE && !HAS_OFFSET) {
+            pipe_->InitBuffer(momentumBuffer_, UB_BLOCK_BYTES);
+        }
         if constexpr (HAS_SCALE) {
             pipe_->InitBuffer(scaleQueue_, BUFFER_NUM, AlignUpBlock(tilingData_->paramTileLen * sizeof(T_SCALE)));
             pipe_->InitBuffer(scaleCache_, AlignUpBlock(tilingData_->paramCacheLen * sizeof(float)));
@@ -55,6 +61,9 @@ public:
 
     __aicore__ inline void Process()
     {
+        if constexpr (!HAS_SCALE && !HAS_OFFSET) {
+            LoadMomentumFactor();
+        }
         InitGatherOffsets();
         PrepareParameters();
         const int64_t blockIdx = GetBlockIdx();
@@ -76,6 +85,27 @@ public:
     }
 
 private:
+    __aicore__ inline void LoadMomentumFactor()
+    {
+        LocalTensor<T_MOMENTUM> momentum = momentumBuffer_.Get<T_MOMENTUM>();
+        DataCopyExtParams params{1, static_cast<uint32_t>(sizeof(T_MOMENTUM)), 0, 0, 0};
+        DataCopyPadExtParams<T_MOMENTUM> pad{false, 0, 0, 0};
+        DataCopyPad(momentum, momentumGm_, params, pad);
+        event_t event = static_cast<event_t>(pipe_->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(event);
+        WaitFlag<HardEvent::MTE2_S>(event);
+        float momentumValue = 0.0f;
+        if constexpr (IsSameType<T_MOMENTUM, bfloat16_t>::value) {
+            momentumValue = AscendC::ToFloat(momentum.GetValue(0));
+        } else {
+            momentumValue = static_cast<float>(momentum.GetValue(0));
+        }
+        factor_ = momentumValue == 0.0f ? 0.0f : 1.0f / momentumValue;
+        if constexpr (IsSameType<T_MOMENTUM, half>::value) {
+            factor_ = static_cast<float>(static_cast<half>(factor_));
+        }
+    }
+
     template <typename T>
     __aicore__ inline LocalTensor<T> StageParameter(TQue<QuePosition::VECIN, 1>& queue, GlobalTensor<T>& gm)
     {
@@ -149,20 +179,36 @@ private:
             RegTensor<float> rstdReg;
             RegTensor<float> scaleReg;
             RegTensor<float> offsetReg;
-            uint32_t maskLen = cacheLen;
-            MaskReg mask = AscendC::MicroAPI::UpdateMask<float>(maskLen);
-            LoadOffsetUnaligned(gatherOffset, offsets, maskLen);
-            GatherToFp32(mean, meanReg, offsets, mask, maskLen);
-            GatherToFp32(variance, varianceReg, offsets, mask, maskLen);
-            ComputeRstdExact(varianceReg, rstdReg, mask, tilingData_->epsilon);
+            RegTensor<float> alphaReg;
+            RegTensor<float> betaReg;
+            const uint32_t validLen = cacheLen;
+            uint32_t maskCount = validLen;
+            MaskReg mask = AscendC::MicroAPI::UpdateMask<float>(maskCount);
+            LoadOffsetUnaligned(gatherOffset, offsets, validLen);
+            GatherToFp32(mean, meanReg, offsets, mask, validLen);
+            GatherToFp32(variance, varianceReg, offsets, mask, validLen);
             if constexpr (HAS_SCALE) {
-                GatherToFp32(scale, scaleReg, offsets, mask, maskLen);
+                GatherToFp32(scale, scaleReg, offsets, mask, validLen);
             }
             if constexpr (HAS_OFFSET) {
-                GatherToFp32(offset, offsetReg, offsets, mask, maskLen);
+                GatherToFp32(offset, offsetReg, offsets, mask, validLen);
             }
-            StoreFromFp32(meanCache, meanReg, mask, 0);
-            StoreFromFp32(rstdCache, rstdReg, mask, 0);
+            if constexpr (!HAS_SCALE && !HAS_OFFSET) {
+                FoldWithoutAffine<T_MEAN, T_VARIANCE>(meanReg, varianceReg, alphaReg, betaReg, mask,
+                                                      tilingData_->epsilon, factor_);
+            } else if constexpr (HAS_SCALE && HAS_OFFSET) {
+                FoldWithAffine<T_MEAN, T_VARIANCE>(meanReg, varianceReg, scaleReg, offsetReg, alphaReg, betaReg, mask,
+                                                   tilingData_->epsilon);
+            } else {
+                ComputeRstdExact(varianceReg, rstdReg, mask, tilingData_->epsilon);
+            }
+            if constexpr (HAS_SCALE == HAS_OFFSET) {
+                StoreFromFp32(meanCache, alphaReg, mask, 0);
+                StoreFromFp32(rstdCache, betaReg, mask, 0);
+            } else {
+                StoreFromFp32(meanCache, meanReg, mask, 0);
+                StoreFromFp32(rstdCache, rstdReg, mask, 0);
+            }
             if constexpr (HAS_SCALE) {
                 StoreFromFp32(scaleCache, scaleReg, mask, 0);
             }
@@ -207,8 +253,8 @@ private:
             RegTensor<float> rstdReg;
             RegTensor<float> scaleReg;
             RegTensor<float> offsetReg;
-            uint32_t cacheMaskLen = cacheLen;
-            MaskReg cacheMask = AscendC::MicroAPI::UpdateMask<float>(cacheMaskLen);
+            uint32_t cacheMaskCount = cacheLen;
+            MaskReg cacheMask = AscendC::MicroAPI::UpdateMask<float>(cacheMaskCount);
             LoadUnalignedOnce(mean, meanReg, cacheMask, cacheLen);
             LoadUnalignedOnce(rstd, rstdReg, cacheMask, cacheLen);
             if constexpr (HAS_SCALE) {
@@ -230,10 +276,15 @@ private:
             const uint16_t loopCount = (count + cacheLen - 1) / cacheLen;
             for (uint16_t i = 0; i < loopCount; ++i) {
                 const uint16_t processed = i * cacheLen;
-                uint32_t active = count - processed > cacheLen ? cacheLen : count - processed;
-                MaskReg mask = AscendC::MicroAPI::UpdateMask<float>(active);
+                const uint32_t active = count - processed > cacheLen ? cacheLen : count - processed;
+                uint32_t maskCount = active;
+                MaskReg mask = AscendC::MicroAPI::UpdateMask<float>(maskCount);
                 LoadUnalignedToFp32(xCurrent, xReg, xState, mask, active);
-                NormalizeExact(xReg, meanReg, rstdReg, scaleReg, offsetReg, yReg, mask);
+                if constexpr (HAS_SCALE == HAS_OFFSET) {
+                    ApplyFoldedAffine<T_X>(xReg, meanReg, rstdReg, yReg, mask);
+                } else {
+                    NormalizeExact(xReg, meanReg, rstdReg, scaleReg, offsetReg, yReg, mask);
+                }
                 StoreUnalignedFromFp32(yCurrent, yReg, yState, mask, active);
             }
             AscendC::MicroAPI::DataCopyUnAlignPost(yCurrent, yState, 0);
@@ -254,6 +305,7 @@ private:
     GlobalTensor<T_X> xGm_;
     GlobalTensor<T_MEAN> meanGm_;
     GlobalTensor<T_VARIANCE> varianceGm_;
+    GlobalTensor<T_MOMENTUM> momentumGm_;
     GlobalTensor<T_SCALE> scaleGm_;
     GlobalTensor<T_OFFSET> offsetGm_;
     GlobalTensor<T_X> yGm_;
@@ -263,11 +315,13 @@ private:
     TQue<QuePosition::VECIN, 1> varianceQueue_;
     TQue<QuePosition::VECIN, 1> scaleQueue_;
     TQue<QuePosition::VECIN, 1> offsetQueue_;
+    TBuf<TPosition::VECCALC> momentumBuffer_;
     TBuf<TPosition::VECCALC> gatherOffset_;
     TBuf<TPosition::VECCALC> meanCache_;
     TBuf<TPosition::VECCALC> rstdCache_;
     TBuf<TPosition::VECCALC> scaleCache_;
     TBuf<TPosition::VECCALC> offsetCache_;
+    float factor_ = 0.0f;
 };
 } // namespace BNInferenceOps
 

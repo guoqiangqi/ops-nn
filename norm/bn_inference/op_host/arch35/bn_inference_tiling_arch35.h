@@ -24,6 +24,23 @@ struct BNInferenceCompileInfo {
     int64_t blockSize = 0;
 };
 
+struct BNInferenceInputInfo {
+    const gert::CompileTimeTensorDesc* xDesc = nullptr;
+    const gert::CompileTimeTensorDesc* meanDesc = nullptr;
+    const gert::CompileTimeTensorDesc* varianceDesc = nullptr;
+    const gert::CompileTimeTensorDesc* momentumDesc = nullptr;
+    const gert::CompileTimeTensorDesc* scaleDesc = nullptr;
+    const gert::CompileTimeTensorDesc* offsetDesc = nullptr;
+    const gert::CompileTimeTensorDesc* yDesc = nullptr;
+    const gert::StorageShape* xShape = nullptr;
+    const gert::StorageShape* meanShape = nullptr;
+    const gert::StorageShape* varianceShape = nullptr;
+    const gert::StorageShape* momentumShape = nullptr;
+    const gert::StorageShape* scaleShape = nullptr;
+    const gert::StorageShape* offsetShape = nullptr;
+    const gert::StorageShape* yShape = nullptr;
+};
+
 class BNInferenceTiling {
 public:
     explicit BNInferenceTiling(gert::TilingContext* context) : context_(context) {}
@@ -32,6 +49,12 @@ public:
 private:
     ge::graphStatus GetPlatformInfo();
     ge::graphStatus ValidateAndReadInputs();
+    ge::graphStatus ReadInputInfo(BNInferenceInputInfo& info);
+    ge::graphStatus ValidateFeatureTensor(const BNInferenceInputInfo& info, bool& hasZeroDim);
+    ge::graphStatus ValidateOutputTensor(const BNInferenceInputInfo& info) const;
+    ge::graphStatus ValidateParameterTensors(const BNInferenceInputInfo& info) const;
+    ge::graphStatus ResolveDtypes(const BNInferenceInputInfo& info);
+    ge::graphStatus ReadAttributesAndShape(const BNInferenceInputInfo& info, bool hasZeroDim);
     ge::graphStatus SelectTiling();
     ge::graphStatus FillTilingData();
     bool TrySelectPackedChannelFirst();
@@ -39,6 +62,8 @@ private:
     bool SelectGenericChannelFirst();
     bool SelectGenericChannelLast();
     bool GetParamLedger(int64_t paramLen, int64_t cacheLen, bool packed, int64_t& fixedBytes) const;
+    bool TryGetPackedRows(int64_t totalRows, int64_t rowElements, int64_t unavailable, int64_t& rows) const;
+    bool TryGetGenericChannelLastRows(int64_t cTile, int64_t& rows) const;
 
     gert::TilingContext* context_ = nullptr;
     int64_t coreNum_ = 0;
@@ -48,6 +73,7 @@ private:
     int64_t xBytes_ = 0;
     int64_t meanBytes_ = 0;
     int64_t varianceBytes_ = 0;
+    int64_t momentumBytes_ = 0;
     int64_t scaleBytes_ = 0;
     int64_t offsetBytes_ = 0;
     int64_t n_ = 0;

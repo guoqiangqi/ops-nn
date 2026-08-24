@@ -12,109 +12,104 @@
  * \file bn_inference_def.cpp
  * \brief Ascend 950 operator definition for BNInference.
  */
-#include <array>
 #include <vector>
+#include "bn_inference_dtype.h"
 #include "register/op_def_registry.h"
 
 namespace ops {
 namespace {
-struct DtypeCombination {
-    ge::DataType x;
-    ge::DataType statistics;
-    ge::DataType momentum;
-    ge::DataType affine;
+struct SupportLists {
+    std::vector<ge::DataType> xDtypes;
+    std::vector<ge::DataType> statisticDtypes;
+    std::vector<ge::DataType> momentumDtypes;
+    std::vector<ge::DataType> affineDtypes;
+    std::vector<ge::Format> featureFormats;
+    std::vector<ge::Format> parameterFormats;
 };
 
-// Keep this table synchronized with 03b_math_spec.yaml.  It intentionally is not a Cartesian product.
-const std::array<DtypeCombination, 11> DTYPE_COMBINATIONS = {{
-    {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT},
-    {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT16},
-    {ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_BF16},
-    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16},
-    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16},
-    {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16},
-    {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_BF16},
-    {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT},
-    {ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT},
-    {ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16},
-    {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16},
-}};
-
-const std::array<ge::Format, 4> FEATURE_FORMATS = {ge::FORMAT_NCHW, ge::FORMAT_NHWC, ge::FORMAT_NCDHW,
-                                                   ge::FORMAT_NDHWC};
+SupportLists BuildSupportLists()
+{
+    SupportLists lists;
+    const size_t configCount = BNInferenceSupport::FEATURE_FORMATS.size() *
+                               BNInferenceSupport::DTYPE_COMBINATIONS.size();
+    lists.xDtypes.reserve(configCount);
+    lists.statisticDtypes.reserve(configCount);
+    lists.momentumDtypes.reserve(configCount);
+    lists.affineDtypes.reserve(configCount);
+    lists.featureFormats.reserve(configCount);
+    lists.parameterFormats.reserve(configCount);
+    for (const ge::Format format : BNInferenceSupport::FEATURE_FORMATS) {
+        for (const auto& combination : BNInferenceSupport::DTYPE_COMBINATIONS) {
+            lists.xDtypes.push_back(combination.x);
+            lists.statisticDtypes.push_back(combination.statistics);
+            lists.momentumDtypes.push_back(combination.momentum);
+            lists.affineDtypes.push_back(combination.affine);
+            lists.featureFormats.push_back(format);
+            lists.parameterFormats.push_back(ge::FORMAT_ND);
+        }
+    }
+    return lists;
+}
 } // namespace
 
 class BNInference : public OpDef {
 public:
     explicit BNInference(const char* name) : OpDef(name)
     {
-        std::vector<ge::DataType> xDtypes;
-        std::vector<ge::DataType> statisticDtypes;
-        std::vector<ge::DataType> momentumDtypes;
-        std::vector<ge::DataType> affineDtypes;
-        std::vector<ge::Format> featureFormats;
-        std::vector<ge::Format> parameterFormats;
-        xDtypes.reserve(FEATURE_FORMATS.size() * DTYPE_COMBINATIONS.size());
-        statisticDtypes.reserve(xDtypes.capacity());
-        momentumDtypes.reserve(xDtypes.capacity());
-        affineDtypes.reserve(xDtypes.capacity());
-        featureFormats.reserve(xDtypes.capacity());
-        parameterFormats.reserve(xDtypes.capacity());
+        const SupportLists support = BuildSupportLists();
+        ConfigureTensorIo(support);
+        ConfigureAttributesAndPlatform();
+    }
 
-        for (const ge::Format format : FEATURE_FORMATS) {
-            for (const DtypeCombination& combination : DTYPE_COMBINATIONS) {
-                xDtypes.push_back(combination.x);
-                statisticDtypes.push_back(combination.statistics);
-                momentumDtypes.push_back(combination.momentum);
-                affineDtypes.push_back(combination.affine);
-                featureFormats.push_back(format);
-                parameterFormats.push_back(ge::FORMAT_ND);
-            }
-        }
-
+private:
+    void ConfigureTensorIo(const SupportLists& support)
+    {
         this->Input("x")
             .ParamType(REQUIRED)
-            .DataType(xDtypes)
-            .Format(featureFormats)
-            .UnknownShapeFormat(featureFormats)
+            .DataType(support.xDtypes)
+            .Format(support.featureFormats)
+            .UnknownShapeFormat(support.featureFormats)
             .AutoContiguous();
         this->Input("mean")
             .ParamType(REQUIRED)
-            .DataType(statisticDtypes)
-            .Format(parameterFormats)
-            .UnknownShapeFormat(parameterFormats)
+            .DataType(support.statisticDtypes)
+            .Format(support.parameterFormats)
+            .UnknownShapeFormat(support.parameterFormats)
             .AutoContiguous();
         this->Input("variance")
             .ParamType(REQUIRED)
-            .DataType(statisticDtypes)
-            .Format(parameterFormats)
-            .UnknownShapeFormat(parameterFormats)
+            .DataType(support.statisticDtypes)
+            .Format(support.parameterFormats)
+            .UnknownShapeFormat(support.parameterFormats)
             .AutoContiguous();
         this->Input("momentum")
             .ParamType(REQUIRED)
-            .DataType(momentumDtypes)
-            .Format(parameterFormats)
-            .UnknownShapeFormat(parameterFormats)
+            .DataType(support.momentumDtypes)
+            .Format(support.parameterFormats)
+            .UnknownShapeFormat(support.parameterFormats)
             .AutoContiguous();
         this->Input("scale")
             .ParamType(OPTIONAL)
-            .DataType(affineDtypes)
-            .Format(parameterFormats)
-            .UnknownShapeFormat(parameterFormats)
+            .DataType(support.affineDtypes)
+            .Format(support.parameterFormats)
+            .UnknownShapeFormat(support.parameterFormats)
             .AutoContiguous();
         this->Input("offset")
             .ParamType(OPTIONAL)
-            .DataType(affineDtypes)
-            .Format(parameterFormats)
-            .UnknownShapeFormat(parameterFormats)
+            .DataType(support.affineDtypes)
+            .Format(support.parameterFormats)
+            .UnknownShapeFormat(support.parameterFormats)
             .AutoContiguous();
         this->Output("y")
             .ParamType(REQUIRED)
-            .DataType(xDtypes)
-            .Format(featureFormats)
-            .UnknownShapeFormat(featureFormats)
+            .DataType(support.xDtypes)
+            .Format(support.featureFormats)
+            .UnknownShapeFormat(support.featureFormats)
             .AutoContiguous();
+    }
 
+    void ConfigureAttributesAndPlatform()
+    {
         this->Attr("epsilon").AttrType(OPTIONAL).Float(1e-5f);
         this->Attr("use_global_stats").AttrType(OPTIONAL).Bool(true);
         this->Attr("mode").AttrType(OPTIONAL).Int(1);

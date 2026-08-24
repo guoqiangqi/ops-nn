@@ -11,13 +11,12 @@
 #ifndef BN_INFERENCE_TILING_DATA_H
 #define BN_INFERENCE_TILING_DATA_H
 
+#include <cstddef>
 #include <cstdint>
 
 struct BNInferenceTilingData {
-    int64_t totalTiles;
     int64_t baseTilesPerCore;
     int64_t extraCoreCount;
-    int64_t usedCoreNum;
     int64_t n;
     int64_t c;
     int64_t inner;
@@ -27,10 +26,12 @@ struct BNInferenceTilingData {
     int64_t paramCacheLen;
     int64_t innerTileCount;
     float epsilon;
-    // Explicit ABI padding: keep this device-side mirror at 104 bytes.
+    // Explicit ABI padding: keep this device-side mirror at 88 bytes.
     uint32_t reserved;
 };
 
-static_assert(sizeof(BNInferenceTilingData) == 104, "BNInference tiling ABI must remain 104 bytes");
+constexpr size_t BN_INFERENCE_TILING_DATA_EXPECTED_BYTES = 88U;
+static_assert(sizeof(BNInferenceTilingData) == BN_INFERENCE_TILING_DATA_EXPECTED_BYTES,
+              "BNInference tiling ABI size changed unexpectedly");
 
 #endif // BN_INFERENCE_TILING_DATA_H

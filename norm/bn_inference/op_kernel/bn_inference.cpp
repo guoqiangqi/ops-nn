@@ -22,26 +22,36 @@
 using namespace AscendC;
 using namespace BNInferenceOps;
 
-#define BN_INFERENCE_RUN_GENERIC(HAS_SCALE, HAS_OFFSET, CHANNEL_LAST)                                             \
-    do {                                                                                                          \
-        GET_TILING_DATA_WITH_STRUCT(BNInferenceTilingData, tilingData, tiling);                                   \
-        TPipe pipe;                                                                                               \
-        BNInferenceGeneric<DTYPE_X, DTYPE_MEAN, DTYPE_VARIANCE, DTYPE_SCALE, DTYPE_OFFSET, HAS_SCALE, HAS_OFFSET, \
-                           CHANNEL_LAST>                                                                          \
-            op;                                                                                                   \
-        op.Init(x, mean, variance, scale, offset, y, &tilingData, &pipe);                                         \
-        op.Process();                                                                                             \
+// Optional inputs do not have DTYPE_* macros when they are absent in GE/TTK compilation.
+// The fallback types are only used to instantiate branches guarded by the HAS_* template flags.
+#ifndef DTYPE_SCALE
+#define DTYPE_SCALE DTYPE_X
+#endif
+
+#ifndef DTYPE_OFFSET
+#define DTYPE_OFFSET DTYPE_X
+#endif
+
+#define BN_INFERENCE_RUN_GENERIC(HAS_SCALE, HAS_OFFSET, CHANNEL_LAST)                                                 \
+    do {                                                                                                              \
+        GET_TILING_DATA_WITH_STRUCT(BNInferenceTilingData, tilingData, tiling);                                       \
+        TPipe pipe;                                                                                                   \
+        BNInferenceGeneric<DTYPE_X, DTYPE_MEAN, DTYPE_VARIANCE, DTYPE_MOMENTUM, DTYPE_SCALE, DTYPE_OFFSET, HAS_SCALE, \
+                           HAS_OFFSET, CHANNEL_LAST>                                                                  \
+            op;                                                                                                       \
+        op.Init(x, mean, variance, momentum, scale, offset, y, &tilingData, &pipe);                                   \
+        op.Process();                                                                                                 \
     } while (0)
 
-#define BN_INFERENCE_RUN_PACKED(HAS_SCALE, HAS_OFFSET, CHANNEL_LAST)                                             \
-    do {                                                                                                         \
-        GET_TILING_DATA_WITH_STRUCT(BNInferenceTilingData, tilingData, tiling);                                  \
-        TPipe pipe;                                                                                              \
-        BNInferencePacked<DTYPE_X, DTYPE_MEAN, DTYPE_VARIANCE, DTYPE_SCALE, DTYPE_OFFSET, HAS_SCALE, HAS_OFFSET, \
-                          CHANNEL_LAST>                                                                          \
-            op;                                                                                                  \
-        op.Init(x, mean, variance, scale, offset, y, &tilingData, &pipe);                                        \
-        op.Process();                                                                                            \
+#define BN_INFERENCE_RUN_PACKED(HAS_SCALE, HAS_OFFSET, CHANNEL_LAST)                                                 \
+    do {                                                                                                             \
+        GET_TILING_DATA_WITH_STRUCT(BNInferenceTilingData, tilingData, tiling);                                      \
+        TPipe pipe;                                                                                                  \
+        BNInferencePacked<DTYPE_X, DTYPE_MEAN, DTYPE_VARIANCE, DTYPE_MOMENTUM, DTYPE_SCALE, DTYPE_OFFSET, HAS_SCALE, \
+                          HAS_OFFSET, CHANNEL_LAST>                                                                  \
+            op;                                                                                                      \
+        op.Init(x, mean, variance, momentum, scale, offset, y, &tilingData, &pipe);                                  \
+        op.Process();                                                                                                \
     } while (0)
 
 extern "C" __global__ __aicore__ void bn_inference(GM_ADDR x, GM_ADDR mean, GM_ADDR variance, GM_ADDR momentum,

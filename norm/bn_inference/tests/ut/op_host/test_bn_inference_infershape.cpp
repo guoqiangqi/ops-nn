@@ -47,14 +47,11 @@ TEST(BNInferenceInferShapeTest, CopiesNhwcShape)
     ExpectShapeCopied({2, 4, 5, 3}, ge::DT_FLOAT16, ge::FORMAT_NHWC, 3);
 }
 
-TEST(BNInferenceInferShapeTest, CopiesNcdhwShape)
-{
-    ExpectShapeCopied({2, 3, 4, 5, 6}, ge::DT_BF16, ge::FORMAT_NCDHW, 3);
-}
+TEST(BNInferenceInferShapeTest, CopiesNdRank4Shape) { ExpectShapeCopied({2, 3, 4, 5}, ge::DT_BF16, ge::FORMAT_ND, 3); }
 
-TEST(BNInferenceInferShapeTest, CopiesNdhwcShape)
+TEST(BNInferenceInferShapeTest, CopiesNdRank5Shape)
 {
-    ExpectShapeCopied({2, 4, 5, 6, 3}, ge::DT_FLOAT, ge::FORMAT_NDHWC, 3);
+    ExpectShapeCopied({2, 3, 4, 5, 6}, ge::DT_FLOAT, ge::FORMAT_ND, 3);
 }
 
 TEST(BNInferenceInferShapeTest, CopiesEmptyChannelShape)
