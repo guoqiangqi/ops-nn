@@ -41,11 +41,26 @@ TILING_DATA_FIELD_DEF(int32_t, perCoreElements);
 TILING_DATA_FIELD_DEF(int32_t, lastCoreElements);
 END_TILING_DATA_DEF;
 
+BEGIN_TILING_DATA_DEF(EmbeddingTilingDataSimdTwoDim)
+TILING_DATA_FIELD_DEF(int16_t, needCoreNum);
+TILING_DATA_FIELD_DEF(int32_t, indiceFactor);
+TILING_DATA_FIELD_DEF(int32_t, dtypeSize);
+TILING_DATA_FIELD_DEF(int64_t, gatherDimSize);
+TILING_DATA_FIELD_DEF(int64_t, gatherSize);
+TILING_DATA_FIELD_DEF(int64_t, innerSize);
+TILING_DATA_FIELD_DEF(int64_t, blockFactor);
+TILING_DATA_FIELD_DEF(int64_t, tailBlockFactor);
+TILING_DATA_FIELD_DEF(int64_t, maxElement);
+END_TILING_DATA_DEF;
+
 REGISTER_TILING_DATA_CLASS(Embedding, EmbeddingTilingDataSimtTwoDim)
 struct EmbeddingCompileInfo {
     uint64_t coreNum;
     uint64_t ubSize;
 };
+
+static constexpr int32_t TILING_SIMD_TWO_DIM = 5;
+static constexpr int32_t TILING_SIMT_TWO_DIM = 6;
 
 class EmbeddingTilingBase : public TilingBaseClass {
 public:
@@ -81,13 +96,19 @@ private:
     inline ge::graphStatus GetXInfoAndCheck();
     inline ge::graphStatus GetIndicesInfoAndCheck();
     void ShowBaseTilingData();
+    void ShowSimdTilingData();
     ge::graphStatus MargeAxis();
     ge::graphStatus SimtTwoDimTiling();
+    ge::graphStatus SimdTwoDimTiling();
     int64_t XDtypeImprove();
     bool IsSimtTwoDim();
+    bool IsSimdTwoDim();
+    bool IsPcieThrough();
+    ge::graphStatus DoOpTilingForSimd();
     int64_t aivNum_;
     const char* opName_ = "";
     EmbeddingTilingDataSimtTwoDim simtTwoDimTilingData_;
+    EmbeddingTilingDataSimdTwoDim simdTwoDimTilingData_;
 #ifdef DAVID_FPGA
     int64_t threadNum_ = 128;
 #else

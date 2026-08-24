@@ -190,6 +190,7 @@ static bool CheckEmbeddingKernel(const aclTensor* weight, const aclTensor* indic
 
 static bool IsUseNoContiguous(const aclTensor* weight, const aclTensor* indices, const aclTensor* out)
 {
+    return true;
     if (!Ops::NN::AclnnUtil::IsRegbase()) {
         return false;
     }
