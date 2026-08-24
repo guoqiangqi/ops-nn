@@ -93,15 +93,11 @@
 
 ## 约束说明
 
-- 本仓新增的AscendC实现物理路径为<term>Ascend 950PR/Ascend 950DT</term>（DAV_3510/arch35）；算子整体支持情况以“产品支持情况”表为准。
-- Atlas A2和Atlas A3的既有实现由canndev TBE/AscendC提供，产品映射分别为 `ascend910b` 和 `ascend910_93`；依据为 `canndev/ops/built-in/op_host/apply_came_part1.cpp` 的产品配置以及 `canndev/ops/built-in/tbe/op_info_cfg/parser/ascendc_config.json` 中 `ApplyCamePart1` 的 `compute_units` 配置。
 - `grad` rank不小于2，数据格式为ND，所有维度都必须大于0；最后两维为<code>[N, M]</code>，前导维作为batch维。
 - `eps` 为FLOAT32类型、ND格式的标量或单元素一维张量。
 - `sum_grad_r`、`sum_grad_c`和`sum_grad_rc`的数据类型均为FLOAT32。
 
 ## 调用说明
-
-本算子不提供aclnn接口，仅支持图模式调用。
 
 | 调用方式 | 调用样例 | 说明 |
 |---|---|---|
