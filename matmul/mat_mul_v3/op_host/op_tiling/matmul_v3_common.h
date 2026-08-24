@@ -12,7 +12,7 @@
  * \file matmul_v3_common.h
  * \brief
  */
-#ifndef __OP_HOST_MATMUL_V3_COMMON_H__
+#ifndef __OP_HOST_MATMUL_V3_COMMON_H__ 
 #define __OP_HOST_MATMUL_V3_COMMON_H__
 
 #include <cstdint>

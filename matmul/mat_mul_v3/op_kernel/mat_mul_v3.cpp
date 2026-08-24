@@ -13,7 +13,7 @@
  * \brief
  */
 
-#include "kernel_operator.h"
+#include "kernel_operator.h" 
 #include "mat_mul_v3_common.h"
 #include "mat_mul_base_kernel.h"
 #include "mat_mul_deterministic_splitk_kernel.h"
