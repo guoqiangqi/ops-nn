@@ -57,10 +57,8 @@ struct CaseResult {
 #define ADD_INPUT_MODE(intputIndex, intputName, intputDtype, inputShape, mode)                                       \
     vector<int64_t> placeholder##intputIndex##_real_shape = inputShape;                                              \
     vector<int64_t> placeholder##intputIndex##_graph_shape = ((mode) == RUN_MODE_D) ?                                \
-                                                                  vector<int64_t>(                                    \
-                                                                     placeholder##intputIndex##_real_shape.size(),   \
-                                                                      -1) :                                           \
-                                                                  placeholder##intputIndex##_real_shape;              \
+                                                                   vector<int64_t>{-2} :                               \
+                                                                   placeholder##intputIndex##_real_shape;              \
     auto placeholder##intputIndex = op::Data("placeholder" #intputIndex).set_attr_index(0);                          \
     TensorDesc placeholder##intputIndex##_desc_graph = TensorDesc(ge::Shape(placeholder##intputIndex##_graph_shape), \
                                                                    FORMAT_ND, intputDtype);                           \
@@ -109,7 +107,7 @@ struct CaseResult {
 
 #define ADD_OUTPUT_MODE(outputIndex, outputName, outputDtype, outputShape, mode)                                    \
     vector<int64_t> output##outputIndex##_graph_shape = ((mode) == RUN_MODE_D) ?                                    \
-                                                            vector<int64_t>(outputShape.size(), -1) :               \
+                                                            vector<int64_t>{-2} :                                     \
                                                             outputShape;                                            \
     TensorDesc outputName##outputIndex##_desc = TensorDesc(ge::Shape(output##outputIndex##_graph_shape), FORMAT_ND, \
                                                            outputDtype);                                            \
@@ -191,21 +189,35 @@ int32_t GenOnesData(
     return SUCCESS;
 }
 
-std::vector<int64_t> ComputeMaxPoolOutputShape(const std::vector<int64_t>& inputShape)
+std::vector<int64_t> ComputeMaxPoolOutputShape(const std::vector<int64_t>& inputShape,
+    const std::vector<int64_t>& ksize, const std::vector<int64_t>& strides,
+    const std::string& padding, const std::string& data_format)
 {
     std::vector<int64_t> outputShape = inputShape;
     if (inputShape.size() == 4) {
-        int64_t H = inputShape[1];
-        int64_t W = inputShape[2];
-        int64_t sH = 2;
-        int64_t sW = 2;
-        outputShape[1] = (H + sH - 1) / sH;
-        outputShape[2] = (W + sW - 1) / sW;
+        bool isNHWC = (data_format == "NHWC");
+        size_t hDim = isNHWC ? 1 : 2;
+        size_t wDim = isNHWC ? 2 : 3;
+        int64_t H = inputShape[hDim];
+        int64_t W = inputShape[wDim];
+        int64_t kH = ksize[hDim];
+        int64_t kW = ksize[wDim];
+        int64_t sH = strides[hDim];
+        int64_t sW = strides[wDim];
+        if (padding == "SAME") {
+            outputShape[hDim] = (H + sH - 1) / sH;
+            outputShape[wDim] = (W + sW - 1) / sW;
+        } else {
+            outputShape[hDim] = (H - kH + sH) / sH;
+            outputShape[wDim] = (W - kW + sW) / sW;
+        }
     }
     return outputShape;
 }
 
 int CreateOppInGraph(RunMode mode, DataType inDtype, const std::vector<int64_t>& xShape,
+    const std::vector<int64_t>& ksize, const std::vector<int64_t>& strides,
+    const std::string& padding, const std::string& data_format,
     std::vector<ge::Tensor>& input, std::vector<Operator>& inputs, std::vector<Operator>& outputs,
     Graph& graph)
 {
@@ -214,27 +226,22 @@ int CreateOppInGraph(RunMode mode, DataType inDtype, const std::vector<int64_t>&
     auto add1 = op::MaxPoolExt2("add1");
     ADD_INPUT_MODE(1, x, inDtype, xShape, mode);
 
-    std::vector<int64_t> yShape = ComputeMaxPoolOutputShape(xShape);
+    std::vector<int64_t> yShape = ComputeMaxPoolOutputShape(xShape, ksize, strides, padding, data_format);
     ADD_OUTPUT_MODE(1, y, inDtype, yShape, mode);
 
-    // ====== 属性设置 ======
-    // ksize: ListInt — 强类型接口 set_attr_ksize
-    add1.set_attr_ksize({1, 2, 2, 1});
-    // strides: ListInt — 强类型接口 set_attr_strides
-    add1.set_attr_strides({1, 2, 2, 1});
-    // padding: String — 弱类型接口 SetAttr，必须传 const char*
-    add1.SetAttr("padding", "SAME");
-    // data_format: String — 弱类型接口 SetAttr，必须传 const char*
-    add1.SetAttr("data_format", "NHWC");
-    // =====================================================================================
+    add1.set_attr_ksize(ksize);
+    add1.set_attr_strides(strides);
+    add1.SetAttr("padding", padding.c_str());
+    add1.SetAttr("data_format", data_format.c_str());
 
     outputs.push_back(add1);
-    // 添加完毕
     return SUCCESS;
 }
 
 CaseResult RunOneCase(ge::Session* session, uint32_t graph_id, RunMode mode,
                       DataType dtype, const std::vector<int64_t>& shape,
+                      const std::vector<int64_t>& ksize, const std::vector<int64_t>& strides,
+                      const std::string& padding, const std::string& data_format,
                       const std::string& case_name)
 {
     CaseResult r;
@@ -251,7 +258,7 @@ CaseResult RunOneCase(ge::Session* session, uint32_t graph_id, RunMode mode,
     std::vector<Operator> inputs{};
     std::vector<Operator> outputs{};
 
-    Status ret = CreateOppInGraph(mode, dtype, shape, input, inputs, outputs, graph);
+    Status ret = CreateOppInGraph(mode, dtype, shape, ksize, strides, padding, data_format, input, inputs, outputs, graph);
     if (ret != SUCCESS) {
         r.err_msg = "CreateOppInGraph failed";
         return r;
@@ -342,13 +349,21 @@ int main(int argc, char* argv[])
     };
 
     // shape 场景矩阵（max pooling 要求 4D 输入，场景已适配为 4D）
-    struct ShapeEntry { std::vector<int64_t> shape; std::string name; };
+    struct ShapeEntry {
+        std::vector<int64_t> shape;
+        std::string name;
+        std::vector<int64_t> ksize;
+        std::vector<int64_t> strides;
+        std::string padding;
+        std::string data_format;
+    };
     std::vector<ShapeEntry> shape_list = {
-        {{32, 4, 4, 4},             "regular"},   // 常规 4D 池化场景
-        {{1, 1, 1, 1},              "minimal"},   // 最小 4D（标量边界适配）
-        {{1, 8, 1, 3},              "1d_spatial"},// 仅 H 维变化（1D 空间池化适配）
-        {{0, 4, 4, 4},              "empty"},     // 空 tensor 边界
-        {{2, 32, 32, 16},           "large"},     // 大空间维度（上界适配）
+        {{32, 4, 4, 4},       "regular",    {1,2,2,1}, {1,2,2,1}, "SAME", "NHWC"},
+        {{1, 1, 1, 1},        "minimal",    {1,2,2,1}, {1,2,2,1}, "SAME", "NHWC"},
+        {{1, 8, 1, 3},        "1d_spatial", {1,2,2,1}, {1,2,2,1}, "SAME", "NHWC"},
+        {{0, 4, 4, 4},        "empty",      {1,2,2,1}, {1,2,2,1}, "SAME", "NHWC"},
+        {{2, 32, 32, 16},     "large",      {1,2,2,1}, {1,2,2,1}, "SAME", "NHWC"},
+        {{50, 100, 150, 70},  "bb_l1_3",    {1,3,3,1}, {1,1,1,1}, "VALID","NHWC"},
     };
 
     // 单 session 复用
@@ -370,7 +385,7 @@ int main(int argc, char* argv[])
                 std::string mode_name = (mode == RUN_MODE_S) ? "S" : "D";
                 std::string case_name = d.name + "_" + s.name + "_" + mode_name;
                 printf("\n%s - INFO - [XIR]: ===== %s =====\n", GetTime().c_str(), case_name.c_str());
-                CaseResult r = RunOneCase(session, graph_id, mode, d.dt, s.shape, case_name);
+                CaseResult r = RunOneCase(session, graph_id, mode, d.dt, s.shape, s.ksize, s.strides, s.padding, s.data_format, case_name);
                 results.push_back(r);
                 graph_id++;
             }

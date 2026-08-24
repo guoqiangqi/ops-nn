@@ -144,7 +144,7 @@ __simt_callee__ __aicore__ inline T ScanWindow(
                          + static_cast<uint64_t>(wIn);
             }
             T val = xGm[inOffset];
-            if (val > maxVal) {
+            if (val > maxVal || isnan(val)) {
                 maxVal = val;
             }
         }
