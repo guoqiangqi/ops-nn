@@ -217,7 +217,6 @@ __aicore__ inline void FullLoadBias(Intf* self)
                            self->ctx.singleShapeCin_;
     DataCopyPadParams padParams(true, 0, rightPadding, 0);
     WaitFlag<HardEvent::MTE1_MTE2>(self->ctx.biasL1EventId_);
-    WaitFlag<HardEvent::MTE2_MTE1>(self->ctx.biasL1Mte2Mte1EventId_);
 #ifndef __CCE_KT_TEST__
     DataCopyPad<typename Intf::BiasT>(useBiasL1, self->ctx.biasGlobal_, dataCopyParams, padParams);
 #endif
@@ -255,7 +254,6 @@ __aicore__ inline void LoadBiasToBT(Intf* self)
     DataCopyPadParams padParams(true, 0, rightPadding, 0);
     uint64_t biasOffset = self->ctx.curCinStartIdx_ + self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
     WaitFlag<HardEvent::MTE1_MTE2>(self->ctx.biasL1EventId_);
-    WaitFlag<HardEvent::MTE2_MTE1>(self->ctx.biasL1Mte2Mte1EventId_);
 #ifndef __CCE_KT_TEST__
     DataCopyPad<typename Intf::BiasT>(useBiasL1, self->ctx.biasGlobal_[biasOffset], dataCopyParams, padParams);
 #endif
