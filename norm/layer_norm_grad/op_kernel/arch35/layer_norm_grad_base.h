@@ -129,7 +129,7 @@ public:
     __aicore__ inline static void StoreTensorForDtypeT(__ubuf__ T* dst, AscendC::Reg::RegTensor<float>& src,
                                                        AscendC::Reg::MaskReg& preg, uint32_t offset);
     template <typename T>
-    __aicore__ inline static void LoadTensorForDtypeT(const __local_mem__ T* src,
+    __aicore__ inline static void LoadTensorForDtypeT(const __ubuf__ T* src,
                                                        AscendC::Reg::RegTensor<float>& dst,
                                                        AscendC::Reg::MaskReg& preg, uint32_t offset);
     template <typename T>
@@ -913,15 +913,15 @@ __aicore__ inline void LayerNormGradBase::StoreTensorForDtypeT(__ubuf__ T* dst, 
 }
 
 template <typename T>
-__aicore__ inline void LayerNormGradBase::LoadTensorForDtypeT(const __local_mem__ T* src,
+__aicore__ inline void LayerNormGradBase::LoadTensorForDtypeT(const __ubuf__ T* src,
                                                                  AscendC::MicroAPI::RegTensor<float>& dst,
                                                                  AscendC::MicroAPI::MaskReg& preg, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
-        DataCopy<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(dst, (__local_mem__ float*)src + offset);
+        LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(dst, (__ubuf__ float*)src + offset);
     } else {
         AscendC::MicroAPI::RegTensor<T> tmpReg;
-        DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(tmpReg, (__local_mem__ T*)src + offset);
+        LoadAlign<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(tmpReg, (__ubuf__ T*)src + offset);
         Cast<float, T, castTraitB162B32>(dst, tmpReg, preg);
     }
 }
@@ -964,12 +964,12 @@ __aicore__ inline void LayerNormGradBase::ComputeDxCommonTransposeReuse(
     if (innerLoopTimes == 1) {
         __VEC_SCOPE__
         {
-            __local_mem__ T* dst = (__local_mem__ T*)dstTensor.GetPhyAddr();
-            __local_mem__ float* dyg = (__local_mem__ float*)dyGammaTensor.GetPhyAddr();
-            __local_mem__ float* xn = (__local_mem__ float*)xNormTensor.GetPhyAddr();
-            __local_mem__ float* sum1 = (__local_mem__ float*)sum1Tensor.GetPhyAddr();
-            __local_mem__ float* sum2 = (__local_mem__ float*)sum2Tensor.GetPhyAddr();
-            __local_mem__ float* var = (__local_mem__ float*)varTensor.GetPhyAddr();
+            __ubuf__ T* dst = (__ubuf__ T*)dstTensor.GetPhyAddr();
+            __ubuf__ float* dyg = (__ubuf__ float*)dyGammaTensor.GetPhyAddr();
+            __ubuf__ float* xn = (__ubuf__ float*)xNormTensor.GetPhyAddr();
+            __ubuf__ float* sum1 = (__ubuf__ float*)sum1Tensor.GetPhyAddr();
+            __ubuf__ float* sum2 = (__ubuf__ float*)sum2Tensor.GetPhyAddr();
+            __ubuf__ float* var = (__ubuf__ float*)varTensor.GetPhyAddr();
             uint32_t count = static_cast<uint32_t>(colSize);
             AscendC::MicroAPI::MaskReg pMask = AscendC::MicroAPI::UpdateMask<float>(count);
 
@@ -977,14 +977,14 @@ __aicore__ inline void LayerNormGradBase::ComputeDxCommonTransposeReuse(
             AscendC::MicroAPI::RegTensor<float> sum1Reg, sum2Reg, varReg, rstdReg;
             AscendC::MicroAPI::RegTensor<float> Reg1, Reg2, Reg3, Reg4, Reg5;
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
-                DataCopy(dygReg, dyg + i * outerLoopStride);
-                DataCopy(sum1Reg, sum1);
-                DataCopy(sum2Reg, sum2);
-                DataCopy(varReg, var);
+                LoadAlign(dygReg, dyg + i * outerLoopStride);
+                LoadAlign(sum1Reg, sum1);
+                LoadAlign(sum2Reg, sum2);
+                LoadAlign(varReg, var);
                 AscendC::MicroAPI::MaskReg
                     pregRstdAll1 = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
                 NormCommon::ComputeRstdNewtonRaphsonReg(varReg, rstdReg, pregRstdAll1, epsilon);
-                DataCopy(xReg, xn + i * outerLoopStride);
+                LoadAlign(xReg, xn + i * outerLoopStride);
                 Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg1, dygReg, floatN, pMask);
                 Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg2, Reg1, sum1Reg, pMask);
                 Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg3, xReg, sum2Reg, pMask);
@@ -997,12 +997,12 @@ __aicore__ inline void LayerNormGradBase::ComputeDxCommonTransposeReuse(
     } else {
         __VEC_SCOPE__
         {
-            __local_mem__ T* dst = (__local_mem__ T*)dstTensor.GetPhyAddr();
-            __local_mem__ float* dyg = (__local_mem__ float*)dyGammaTensor.GetPhyAddr();
-            __local_mem__ float* xn = (__local_mem__ float*)xNormTensor.GetPhyAddr();
-            __local_mem__ float* sum1 = (__local_mem__ float*)sum1Tensor.GetPhyAddr();
-            __local_mem__ float* sum2 = (__local_mem__ float*)sum2Tensor.GetPhyAddr();
-            __local_mem__ float* var = (__local_mem__ float*)varTensor.GetPhyAddr();
+            __ubuf__ T* dst = (__ubuf__ T*)dstTensor.GetPhyAddr();
+            __ubuf__ float* dyg = (__ubuf__ float*)dyGammaTensor.GetPhyAddr();
+            __ubuf__ float* xn = (__ubuf__ float*)xNormTensor.GetPhyAddr();
+            __ubuf__ float* sum1 = (__ubuf__ float*)sum1Tensor.GetPhyAddr();
+            __ubuf__ float* sum2 = (__ubuf__ float*)sum2Tensor.GetPhyAddr();
+            __ubuf__ float* var = (__ubuf__ float*)varTensor.GetPhyAddr();
 
             AscendC::MicroAPI::RegTensor<float> xReg, dygReg, dxReg;
             AscendC::MicroAPI::RegTensor<float> sum1Reg, sum2Reg, varReg, rstdReg;
@@ -1012,14 +1012,14 @@ __aicore__ inline void LayerNormGradBase::ComputeDxCommonTransposeReuse(
                 uint32_t count = static_cast<uint32_t>(colSize);
                 for (uint16_t j = 0; j < innerLoopTimes; ++j) {
                     pMask = AscendC::MicroAPI::UpdateMask<float>(count);
-                    DataCopy(dygReg, dyg + i * outerLoopStride + j * innerLoopStride);
-                    DataCopy(sum1Reg, sum1 + j * innerLoopStride);
-                    DataCopy(sum2Reg, sum2 + j * innerLoopStride);
-                    DataCopy(varReg, var + j * innerLoopStride);
+                    LoadAlign(dygReg, dyg + i * outerLoopStride + j * innerLoopStride);
+                    LoadAlign(sum1Reg, sum1 + j * innerLoopStride);
+                    LoadAlign(sum2Reg, sum2 + j * innerLoopStride);
+                    LoadAlign(varReg, var + j * innerLoopStride);
                     AscendC::MicroAPI::MaskReg
                         pregRstdAll2 = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
                     NormCommon::ComputeRstdNewtonRaphsonReg(varReg, rstdReg, pregRstdAll2, epsilon);
-                    DataCopy(xReg, xn + i * outerLoopStride + j * innerLoopStride);
+                    LoadAlign(xReg, xn + i * outerLoopStride + j * innerLoopStride);
                     Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg1, dygReg, floatN, pMask);
                     Sub<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg2, Reg1, sum1Reg, pMask);
                     Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(Reg3, xReg, sum2Reg, pMask);
