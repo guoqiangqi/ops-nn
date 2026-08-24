@@ -1,0 +1,101 @@
+{
+  "op_type": "SigmoidFocalLoss",
+  "op_list": [
+    {
+      "bin_filename": "SigmoidFocalLoss_0e0dfd79dc20dc1ec01ea7b8ecd78b47",
+      "inputs": [
+        {
+          "name": "pred",
+          "index": 0,
+          "dtype": "float16",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [-2],
+          "format_match_mode": "FormatAgnostic"
+        },
+        {
+          "name": "target",
+          "index": 1,
+          "dtype": "int32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [-2],
+          "format_match_mode": "FormatAgnostic"
+        },
+        {
+          "name": "weight",
+          "index": 2,
+          "dtype": "float16",
+          "format": "ND",
+          "paramType": "optional",
+          "shape": [-2],
+          "format_match_mode": "FormatAgnostic"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "y",
+          "index": 0,
+          "dtype": "float16",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [-2],
+          "format_match_mode": "FormatAgnostic"
+        }
+      ],
+      "attrs": [
+        {"name": "gamma", "dtype": "float", "value": 2.0},
+        {"name": "alpha", "dtype": "float", "value": 0.25},
+        {"name": "reduction", "dtype": "string", "value": "mean"}
+      ]
+    },
+    {
+      "bin_filename": "SigmoidFocalLoss_8acf10de88b5b6e8395d54de6f5f22f2",
+      "inputs": [
+        {
+          "name": "pred",
+          "index": 0,
+          "dtype": "float32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [-2],
+          "format_match_mode": "FormatAgnostic"
+        },
+        {
+          "name": "target",
+          "index": 1,
+          "dtype": "int32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [-2],
+          "format_match_mode": "FormatAgnostic"
+        },
+        {
+          "name": "weight",
+          "index": 2,
+          "dtype": "float32",
+          "format": "ND",
+          "paramType": "optional",
+          "shape": [-2],
+          "format_match_mode": "FormatAgnostic"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "y",
+          "index": 0,
+          "dtype": "float32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [-2],
+          "format_match_mode": "FormatAgnostic"
+        }
+      ],
+      "attrs": [
+        {"name": "gamma", "dtype": "float", "value": 2.0},
+        {"name": "alpha", "dtype": "float", "value": 0.25},
+        {"name": "reduction", "dtype": "string", "value": "mean"}
+      ]
+    }
+  ]
+}
