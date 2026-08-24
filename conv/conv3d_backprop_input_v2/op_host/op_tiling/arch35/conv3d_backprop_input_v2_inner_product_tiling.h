@@ -59,7 +59,7 @@ const size_t TRANSPOSE_ENABLE_HF32_INDEX = 7;
 const size_t K_FUSION_MODE_CONV3D_TRANSPOSE_IDX = 7;
 const size_t K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX = 8;
 
-const size_t FIXED_SHIFT_VAL_INDEX = 10; // MDC定点数量化fixedShiftVal Attr索引
+const size_t FIXED_SHIFT_VAL_INDEX = 10;                   // MDC定点数量化fixedShiftVal Attr索引
 const size_t DUAL_OUTPUT_EXTEND_CONV_TRANSPOSE_INDEX = 11; // MDC双输出场景标识符 Attr索引
 
 struct DtypeFlags {
@@ -178,8 +178,6 @@ protected:
     bool b1DbFlag_ = false;
     bool c0DbFlag_ = false;
     bool hasBiasFlag_ = false;
-    bool hasScale0Flag_ = false;
-    bool hasScale1Flag_ = false;
     bool hasDualOutput_ = false;
     uint8_t loadB2Condition_ = 0;
     uint8_t loadB1Condition_ = 0;
