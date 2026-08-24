@@ -34,6 +34,7 @@ static bool Isclose(float a, float b, float rel_tol = FLT_EPSILON, float abs_tol
 string BNTensorDesc2String3D(const gert::StorageShape* shape, const gert::CompileTimeTensorDesc* tensor)
 {
     if (shape == nullptr || tensor == nullptr) {
+        
         return "nil ";
     }
 
