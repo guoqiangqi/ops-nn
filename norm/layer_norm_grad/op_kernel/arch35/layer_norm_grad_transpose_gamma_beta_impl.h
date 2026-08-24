@@ -216,26 +216,12 @@ __aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingD
     ComputeRstdFromVar(rstdOut, td_->epsilon, mfactor);
 
     // dy/x 用 NDDMA 转置搬运
+    // 非float类型T: T数据在[MAlign]偏移处, cast延迟到ComputeDyMulXNormMain/Fold中用LoadTensorForDtypeT
     LocalTensor<float> dyMain = inQueueDy.template AllocTensor<float>();
     if constexpr (IsSameType<T, float>::value) {
         CopyInTranspose<T>(dyMain.ReinterpretCast<T>(), dyInTensorGM[gmOffset], mfactor, N, MAlign);
-    } else if (td_->pdgammaIsRequire) {
-        // dgamma路径: T在[MAlign]偏移, 延迟到ComputeDyMulXNormMain中用LoadTensorForDtypeT
-        CopyInTranspose<T>(dyMain.template ReinterpretCast<T>()[MAlign], dyInTensorGM[gmOffset], mfactor, N, 2 * MAlign);
     } else {
-        // dbeta-only路径: T在[MAlign]偏移 + cast到float
-        LocalTensor<T> dyCastTemp = dyMain.template ReinterpretCast<T>()[MAlign];
-        CopyInTranspose<T>(dyCastTemp, dyInTensorGM[gmOffset], mfactor, N, 2 * MAlign);
-        inQueueDy.EnQue(dyMain);
-        dyOut = inQueueDy.template DeQue<float>();
-        CastToFp32From<T>(dyOut, dyCastTemp, NAlign, mfactor, MAlign);
-
-        // x: dbeta-only时x不使用, 仍需搬运和释放
-        LocalTensor<float> xMain = inQueueX.template AllocTensor<float>();
-        CopyInTranspose<T>(xMain.template ReinterpretCast<T>()[MAlign], xInTensorGM[gmOffset], mfactor, N, 2 * MAlign);
-        inQueueX.EnQue(xMain);
-        xOut = inQueueX.template DeQue<float>();
-        return;
+        CopyInTranspose<T>(dyMain.template ReinterpretCast<T>()[MAlign], dyInTensorGM[gmOffset], mfactor, N, 2 * MAlign);
     }
     inQueueDy.EnQue(dyMain);
     dyOut = inQueueDy.template DeQue<float>();
@@ -549,13 +535,8 @@ __aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingD
                 LocalTensor<float> foldRstd;
                 CopyInData(foldIdx, foldMfactor, foldDy, foldX, foldMean, foldRstd);
 
-                // dgamma+dbeta: 融合VF计算fold块 dy_mul_x_norm 累加到xMain, 同时cast foldDy并累加到dyMain
-                if (td_->pdgammaIsRequire) {
-                    ComputeDyMulXNormFold(foldDy, foldX, foldRstd, foldMean, xMain_, dyMain_, NAlign, foldMfactor, MAlign);
-                } else if (td_->pdbetaIsRequire) {
-                    // dbeta-only: foldDy已在CopyInData中cast到float
-                    VectorAdd(dyMain_, dyMain_, foldDy, NAlign, foldMfactor, MAlign);
-                }
+                // 融合VF计算fold块 dy_mul_x_norm 累加到xMain, 同时cast foldDy并累加到dyMain
+                ComputeDyMulXNormFold(foldDy, foldX, foldRstd, foldMean, xMain_, dyMain_, NAlign, foldMfactor, MAlign);
 
                 inQueueMean.FreeTensor(foldMean);
                 inQueueRstd.FreeTensor(foldRstd);
