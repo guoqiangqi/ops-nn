@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file test_batch_norm3d_grad.cpp
+ * \file test_batch_norm3_d_grad.cpp
  * \brief
  */
 
@@ -40,10 +40,10 @@ extern "C" __global__ __aicore__ void batch_norm3_d_grad(GM_ADDR y_backprop, GM_
                                                          GM_ADDR reserve_space4, GM_ADDR reserve_space5,
                                                          GM_ADDR workspace, GM_ADDR tiling);
 
-class batch_norm3d_grad_test : public testing::Test {
+class batch_norm3_d_grad_test : public testing::Test {
 protected:
-    static void SetUpTestCase() { cout << "batch_norm3d_grad_test SetUp\n" << endl; }
-    static void TearDownTestCase() { cout << "batch_norm3d_grad_test TearDown\n" << endl; }
+    static void SetUpTestCase() { cout << "batch_norm3_d_grad_test SetUp\n" << endl; }
+    static void TearDownTestCase() { cout << "batch_norm3_d_grad_test TearDown\n" << endl; }
 };
 
 std::string Shape2Str(const std::vector<int64_t>& shape)
@@ -117,7 +117,7 @@ void ExcuteTestCase(const std::vector<int64_t>& xShape, const std::vector<int64_
     AscendC::GmFree(tiling);
 }
 
-TEST_F(batch_norm3d_grad_test, test_split_r1_float32)
+TEST_F(batch_norm3_d_grad_test, test_split_r1_float32)
 {
     std::vector<int64_t> xShape = {5, 2, 32, 128};
     std::vector<int64_t> wShape = {2};
@@ -157,7 +157,7 @@ TEST_F(batch_norm3d_grad_test, test_split_r1_float32)
     ExcuteTestCase(xShape, wShape, dtype, tilingKey, blockNum, (uint8_t*)tilingDatafromBin);
 }
 
-TEST_F(batch_norm3d_grad_test, test_full_load_float32)
+TEST_F(batch_norm3_d_grad_test, test_full_load_float32)
 {
     std::vector<int64_t> xShape = {32, 2, 13, 16};
     std::vector<int64_t> wShape = {2};
@@ -188,7 +188,7 @@ TEST_F(batch_norm3d_grad_test, test_full_load_float32)
     ExcuteTestCase(xShape, wShape, dtype, tilingKey, blockNum, (uint8_t*)tilingDatafromBin);
 }
 
-TEST_F(batch_norm3d_grad_test, test_split_r0_float32)
+TEST_F(batch_norm3_d_grad_test, test_split_r0_float32)
 {
     std::vector<int64_t> xShape = {1, 2, 448, 448};
     std::vector<int64_t> wShape = {2};
@@ -228,7 +228,7 @@ TEST_F(batch_norm3d_grad_test, test_split_r0_float32)
     ExcuteTestCase(xShape, wShape, dtype, tilingKey, blockNum, (uint8_t*)tilingDatafromBin);
 }
 
-TEST_F(batch_norm3d_grad_test, test_infer_channel_last_float32)
+TEST_F(batch_norm3_d_grad_test, test_infer_channel_last_float32)
 {
     std::vector<int64_t> xShape = {10, 2, 3, 200};
     std::vector<int64_t> wShape = {200};
@@ -273,7 +273,7 @@ TEST_F(batch_norm3d_grad_test, test_infer_channel_last_float32)
     ExcuteTestCase(xShape, wShape, dtype, tilingKey, blockNum, (uint8_t*)tilingDatafromBin);
 }
 
-TEST_F(batch_norm3d_grad_test, test_infer_splitR1_float32)
+TEST_F(batch_norm3_d_grad_test, test_infer_splitR1_float32)
 {
     std::vector<int64_t> xShape = {1, 5, 1, 1};
     std::vector<int64_t> wShape = {1};
@@ -328,7 +328,7 @@ TEST_F(batch_norm3d_grad_test, test_infer_splitR1_float32)
     ExcuteTestCase(xShape, wShape, dtype, tilingKey, blockNum, (uint8_t*)tilingDatafromBin);
 }
 
-TEST_F(batch_norm3d_grad_test, test_infer_splitR0_float32)
+TEST_F(batch_norm3_d_grad_test, test_infer_splitR0_float32)
 {
     std::vector<int64_t> xShape = {1, 192, 192, 1, 1};
     std::vector<int64_t> wShape = {1};

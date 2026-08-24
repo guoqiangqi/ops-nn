@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file batch_norm3d_grad_recompute_split_r0_regbase.h
+ * \file batch_norm3_d_grad_recompute_split_r0_regbase.h
  * \brief
  */
 

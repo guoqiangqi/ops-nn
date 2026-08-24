@@ -3299,7 +3299,7 @@
   </tr>
   <tr>
     <td>norm</td>
-    <td><a href="../../norm/batch_norm3_d_grad/README.md">batch_norm3d_grad</a></td>
+    <td><a href="../../norm/batch_norm3_d_grad/README.md">batch_norm3_d_grad</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✗</td>

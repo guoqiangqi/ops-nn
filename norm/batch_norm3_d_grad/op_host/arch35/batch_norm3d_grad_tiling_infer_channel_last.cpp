@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file batch_norm3d_grad_tiling_infer_channel_last.cpp
+ * \file batch_norm3_d_grad_tiling_infer_channel_last.cpp
  * \brief
  */
 

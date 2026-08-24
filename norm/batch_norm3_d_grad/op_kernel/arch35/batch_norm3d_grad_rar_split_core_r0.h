@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file batch_norm3d_grad_rar_split_core_r0.h
+ * \file batch_norm3_d_grad_rar_split_core_r0.h
  * \brief
  */
 

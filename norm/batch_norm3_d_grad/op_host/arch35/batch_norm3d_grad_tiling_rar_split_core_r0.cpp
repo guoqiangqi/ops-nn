@@ -9,7 +9,7 @@
  */
 
 /* !
- * \file batch_norm3d_grad_tiling_rar_split_core_r0.cpp
+ * \file batch_norm3_d_grad_tiling_rar_split_core_r0.cpp
  * \brief
  */
 

@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file batch_norm3d_grad_v3_tiling_def.h
+ * \file batch_norm3_d_grad_v3_tiling_def.h
  * \brief
  */
 
