@@ -98,6 +98,7 @@ public:
         DEFINE_STUCT_FIELD(event_t, scaleEventId_);
         DEFINE_STUCT_FIELD(event_t, biasL1EventId_);
         DEFINE_STUCT_FIELD(event_t, biasL1Mte2Mte1EventId_);
+        DEFINE_STUCT_FIELD(event_t, btEventId_);
         DEFINE_STUCT_FIELD(bool, a1PingPongFlag_);
         DEFINE_STUCT_FIELD(bool, b1PingPongFlag_);
         DEFINE_STUCT_FIELD(uint32_t, aMatrixByteSize_);
