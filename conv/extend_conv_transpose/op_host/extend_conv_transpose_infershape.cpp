@@ -411,6 +411,7 @@ static ge::graphStatus InferShapeForExtendConvTranspose(gert::InferShapeContext*
 
 IMPL_OP_INFERSHAPE(ExtendConvTranspose)
     .InferShape(Ops::NN::Conv::InferShapeForExtendConvTranspose)
+    .InferDataType(Ops::NN::Conv::InferDataTypeForConvTransposeV2)
     .InputsDataDependency({0})
     .PrivateAttr(FIXED_SHIFT_VALUE, static_cast<int64_t>(0))
     .PrivateAttr("dual_output", false);

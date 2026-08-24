@@ -153,7 +153,13 @@ TEST_F(ExtendConvTransposeProtoTest, base_dtype)
                            {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(dilations)},
                            {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(groups)},
                            {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(data_format)},
-                           {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(output_padding)}})
+                           {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(output_padding)},
+                           {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                           {"fusion_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                           {"y_quant_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                           {"placehodlder", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                           {"fixed_shift_value", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+                           {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(0)}})
                       .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
                       .NodeInputTd(2, ge::DT_FLOAT16, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW)
