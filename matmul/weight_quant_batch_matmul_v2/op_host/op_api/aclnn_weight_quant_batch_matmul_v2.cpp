@@ -1854,12 +1854,9 @@ aclnnStatus aclnnWeightQuantBatchMatmulNzGetWorkspaceSize(
     CHECK_RET(socRes == ACLNN_SUCCESS, socRes);
     CHECK_RET(CheckNotNull(x, weight, antiquantScale, y), ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckOptionalNotNull(quantScaleOptional, quantOffsetOptional), ACLNN_ERR_PARAM_NULLPTR);
-    // NZ_C0_16 为 4-bit 紧凑排布（INT4/FP4）专用，仅经本 Nz 接口进入（950 上 V2/V3 仅支持 ND）
-    bool nzFormatValid = IsNzFormat(weight) && (weight->GetStorageFormat() != Format::FORMAT_FRACTAL_NZ_C0_16 ||
-                                                Is4BitCompactWeightDtype(weight));
-    OP_CHECK(nzFormatValid,
+    OP_CHECK(IsNzFormat(weight),
              OP_LOGE_FOR_INVALID_FORMAT(kOpName, "weight", op::ToString(weight->GetStorageFormat()).GetString(),
-                                        "FORMAT_FRACTAL_NZ, or FORMAT_FRACTAL_NZ_C0_16 for INT4/FP4"),
+                                        "FORMAT_FRACTAL_NZ"),
              return ACLNN_ERR_PARAM_INVALID);
     const aclTensor* tensorWeight = weight;
     const aclTensor* antiquantScaleRef = antiquantScale;
