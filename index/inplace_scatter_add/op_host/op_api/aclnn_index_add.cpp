@@ -433,9 +433,7 @@ aclnnStatus aclnnIndexAddGetWorkspaceSize(const aclTensor* self, const int64_t d
     const aclTensor* alphaTensor = nullptr;
     bool is91095 = Ops::NN::AclnnUtil::IsRegbase();
     bool useNewOp = (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
-                     GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
-                     (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950 &&
-                      (deterministicValue != 0))) &&
+                     GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) &&
                     dim == 0 && self->GetViewShape().GetDim(0) < MAX_SORT_SHAPE_DIM &&
                     (self->GetDataType() == op::DataType::DT_BF16 || self->GetDataType() == op::DataType::DT_FLOAT16) &&
                     (!(self->GetViewShape().GetDimNum() == 0 && index->GetViewShape().GetShapeSize() == 1));
@@ -460,14 +458,14 @@ aclnnStatus aclnnIndexAddGetWorkspaceSize(const aclTensor* self, const int64_t d
     if (inplaceScatterAddSupport(selfContiguous, dim, alpha)) {
         indexAddOut = l0op::InplaceScatterAddAiCore(selfContiguous, indexContiguous, sourceContiguous,
                                                     uniqueExecutor.get());
-    } else if (useNewOp) {
-        indexAddOut = DoIndexAddWithSorted(selfContiguous, dim, indexContiguous, sourceContiguous, alphaTensor,
-                                           uniqueExecutor.get());
-    } else if (is91095 && deterministicValue != 0 && self->GetViewShape().GetDimNum() > 0) {
-        OP_LOGD("[IndexAddIndexPut] dispatch to index_put branch, is91095=%d, deterministicValue=%ld.", is91095,
-                deterministicValue);
-        indexAddOut = DoIndexAddWithIndexPut(selfContiguous, dim, indexContiguous, sourceContiguous, alphaTensor,
-                                             uniqueExecutor.get());
+    // } else if (useNewOp) {
+    //     indexAddOut = DoIndexAddWithSorted(selfContiguous, dim, indexContiguous, sourceContiguous, alphaTensor,
+    //                                        uniqueExecutor.get());
+    // } else if (is91095 && deterministicValue != 0 && self->GetViewShape().GetDimNum() > 0) {
+    //     OP_LOGD("[IndexAddIndexPut] dispatch to index_put branch, is91095=%d, deterministicValue=%ld.", is91095,
+    //             deterministicValue);
+    //     indexAddOut = DoIndexAddWithIndexPut(selfContiguous, dim, indexContiguous, sourceContiguous, alphaTensor,
+    //                                          uniqueExecutor.get());
     } else if (IsAICoreSupport(self)) {
         indexAddOut = l0op::InplaceIndexAddAiCore(selfContiguous, dim, indexContiguous, sourceContiguous, alphaTensor,
                                                   uniqueExecutor.get());
