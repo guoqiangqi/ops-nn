@@ -34,24 +34,28 @@ constexpr uint32_t V_REG_SIZE = 256;
 using computeType = float;
 
 constexpr AscendC::MicroAPI::CastTrait castTraitT1ComputeType = {
-    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
+    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::UNKNOWN};
 
 constexpr AscendC::MicroAPI::CastTrait castTraitI64I32 = {
-    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_ROUND};
+    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_ROUND};
 
 constexpr AscendC::MicroAPI::CastTrait castTraitU32U16 = {
-    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_RINT};
 
 constexpr AscendC::MicroAPI::CastTrait castTraitI32F32 = {
     AscendC::MicroAPI::RegLayout::UNKNOWN, AscendC::MicroAPI::SatMode::UNKNOWN,
     AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
 
+constexpr AscendC::MicroAPI::DivSpecificMode divHighPrecisionMode = {AscendC::MicroAPI::MaskMergeMode::ZEROING, true,
+                                                                     DivAlgo::PRECISION_0ULP_FTZ_TRUE};
+
 // 3D divisor for a single axis (D/H/W), mirroring v2 ComputeDivisor.
 template <typename T, const MicroAPI::RegTrait& Trait, const uint32_t COUNT_PAD>
-__aicore__ inline void ComputeDivisor1D(MicroAPI::RegTensor<int32_t>& divisorAxis, MicroAPI::RegTensor<T, Trait>& outStart,
+__aicore__ inline void ComputeDivisor1D(MicroAPI::RegTensor<int32_t>& divisorAxis,
+                                        MicroAPI::RegTensor<T, Trait>& outStart,
                                         MicroAPI::RegTensor<T, Trait>& zeroConstRegT, int32_t outputSize,
                                         uint16_t padLeft, uint16_t padRight, uint16_t kSize, uint32_t count)
 {
@@ -78,8 +82,7 @@ __aicore__ inline void ComputeDivisor1D(MicroAPI::RegTensor<int32_t>& divisorAxi
 template <typename T, const MicroAPI::RegTrait& Trait, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE,
           const uint32_t COUNT_PAD>
 __aicore__ inline void GenDivisor3D(MicroAPI::RegTensor<int32_t>& divisorReg, MicroAPI::RegTensor<T, Trait>& outDStart,
-                                    MicroAPI::RegTensor<T, Trait>& outHStart,
-                                    MicroAPI::RegTensor<T, Trait>& outWStart,
+                                    MicroAPI::RegTensor<T, Trait>& outHStart, MicroAPI::RegTensor<T, Trait>& outWStart,
                                     MicroAPI::RegTensor<T, Trait>& zeroConstRegT, int32_t dOutput, int32_t hOutput,
                                     int32_t wOutput, uint16_t padD, uint16_t padH, uint16_t padW, uint16_t padBackD,
                                     uint16_t padDownH, uint16_t padRightW, uint16_t kD, uint16_t kH, uint16_t kW,
@@ -157,11 +160,10 @@ __aicore__ inline int64_t PEnd(int64_t index, int64_t pad, int64_t stride, int64
 }
 
 // 3D range filter for d/h/w indices (IS_CHECK_RANGE).
-__aicore__ inline void FilterMask3D(MicroAPI::MaskReg& preg, MicroAPI::RegTensor<int32_t>& dIndexReg,
-                                    MicroAPI::RegTensor<int32_t>& hIndexReg,
-                                    MicroAPI::RegTensor<int32_t>& wIndexReg, MicroAPI::RegTensor<int32_t>& zeroConstReg,
-                                    MicroAPI::RegTensor<int32_t>& dMaxReg, MicroAPI::RegTensor<int32_t>& hMaxReg,
-                                    MicroAPI::RegTensor<int32_t>& wMaxReg)
+__aicore__ inline void FilterMaskForDhwParallel(
+    MicroAPI::MaskReg& preg, MicroAPI::RegTensor<int32_t>& dIndexReg, MicroAPI::RegTensor<int32_t>& hIndexReg,
+    MicroAPI::RegTensor<int32_t>& wIndexReg, MicroAPI::RegTensor<int32_t>& zeroConstReg,
+    MicroAPI::RegTensor<int32_t>& dMaxReg, MicroAPI::RegTensor<int32_t>& hMaxReg, MicroAPI::RegTensor<int32_t>& wMaxReg)
 {
     AscendC::MicroAPI::MaskReg gtMask = AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::ALL>();
     AscendC::MicroAPI::MaskReg allMask = AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::ALL>();
@@ -184,10 +186,10 @@ __aicore__ inline void GradientAcc(__local_mem__ computeType* yAddr, MicroAPI::R
     AscendC::MicroAPI::RegTensor<computeType> divisorCastReg;
     AscendC::MicroAPI::RegTensor<computeType> divisorResReg;
     AscendC::MicroAPI::DataCopyGather(scatterAccResReg, yAddr, (AscendC::MicroAPI::RegTensor<uint32_t>&)scatterIndexReg,
-                                       pregRes);
+                                      pregRes);
     AscendC::MicroAPI::Cast<computeType, int32_t, castTraitI32F32>(divisorCastReg, divisorReg, pregRes);
-    
-    AscendC::MicroAPI::Div(divisorResReg, gradReg, divisorCastReg, pregRes);
+
+    AscendC::MicroAPI::Div<computeType, &divHighPrecisionMode>(divisorResReg, gradReg, divisorCastReg, pregRes);
     AscendC::MicroAPI::Add(scatterAccResReg, scatterAccResReg, divisorResReg, pregRes);
     AscendC::MicroAPI::DataCopyScatter(yAddr, scatterAccResReg,
                                        (AscendC::MicroAPI::RegTensor<uint32_t>&)scatterIndexReg, pregRes);
@@ -200,8 +202,8 @@ __aicore__ inline void GetConCurrentInput(MicroAPI::RegTensor<computeType>& grad
     if constexpr (std::negation<std::is_same<T1, float>>::value) {
         AscendC::MicroAPI::RegTensor<T1> gradRegT1;
         AscendC::MicroAPI::RegTensor<uint16_t> parallelRegIndexU16;
-        AscendC::MicroAPI::MaskReg allMaskU32 =
-            AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+        AscendC::MicroAPI::MaskReg
+            allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
         AscendC::MicroAPI::Cast<uint16_t, uint32_t, castTraitU32U16>(parallelRegIndexU16, parallelRegIndex, allMaskU32);
         AscendC::MicroAPI::Pack(parallelRegIndexU16, (AscendC::MicroAPI::RegTensor<int32_t>&)parallelRegIndexU16);
         AscendC::MicroAPI::DataCopyGather(gradRegT1, gradAddr, parallelRegIndexU16, pregT1);
@@ -360,11 +362,11 @@ __aicore__ inline void ComputeOutWHIndex(MicroAPI::RegTensor<int32_t>& wIndexReg
     hIndexReg = (AscendC::MicroAPI::RegTensor<int32_t>&)hIndexRegTwo.reg[0];
 }
 
-__aicore__ inline void FilterMaskForMergeW(MicroAPI::MaskReg& preg, MicroAPI::RegTensor<int32_t>& hIndexReg,
-                                           MicroAPI::RegTensor<int32_t>& wIndexReg,
-                                           MicroAPI::RegTensor<int32_t>& zeroConstReg,
-                                           MicroAPI::RegTensor<int32_t>& wMaxReg,
-                                           MicroAPI::RegTensor<int32_t>& hMaxReg)
+__aicore__ inline void FilterMaskForHwParallel(MicroAPI::MaskReg& preg, MicroAPI::RegTensor<int32_t>& hIndexReg,
+                                               MicroAPI::RegTensor<int32_t>& wIndexReg,
+                                               MicroAPI::RegTensor<int32_t>& zeroConstReg,
+                                               MicroAPI::RegTensor<int32_t>& wMaxReg,
+                                               MicroAPI::RegTensor<int32_t>& hMaxReg)
 {
     AscendC::MicroAPI::MaskReg gtMask = AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::ALL>();
     AscendC::MicroAPI::MaskReg allMask = AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::ALL>();
@@ -375,9 +377,9 @@ __aicore__ inline void FilterMaskForMergeW(MicroAPI::MaskReg& preg, MicroAPI::Re
     AscendC::MicroAPI::MaskAnd(preg, preg, gtMask, allMask);
 }
 
-__aicore__ inline void FilterMaskForMergeHW(MicroAPI::MaskReg& preg, MicroAPI::RegTensor<int32_t>& wIndexReg,
-                                            MicroAPI::RegTensor<int32_t>& zeroConstReg,
-                                            MicroAPI::RegTensor<int32_t>& wMaxReg)
+__aicore__ inline void FilterMaskForWParallel(MicroAPI::MaskReg& preg, MicroAPI::RegTensor<int32_t>& wIndexReg,
+                                              MicroAPI::RegTensor<int32_t>& zeroConstReg,
+                                              MicroAPI::RegTensor<int32_t>& wMaxReg)
 {
     AscendC::MicroAPI::MaskReg gtMask = AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::ALL>();
     AscendC::MicroAPI::MaskReg allMask = AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::ALL>();
