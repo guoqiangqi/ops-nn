@@ -25,10 +25,18 @@ constexpr uint32_t BUFFER_NUM = 2;
 constexpr int64_t DOUBLE = 2;
 constexpr uint32_t HELP_BUFFER = 1024;
 constexpr uint32_t HELP_BUFFER_T3 = 2048;
+constexpr uint32_t HELP_BUFFER_T3_NDHWC = 9216;
 
 constexpr uint32_t INDEX_TWO = 2;
 constexpr uint32_t INDEX_THREE = 3;
 constexpr uint32_t INDEX_FOUR = 4;
+constexpr uint32_t INDEX_FIVE = 5;
+constexpr uint32_t INDEX_SIX = 6;
+constexpr uint32_t INDEX_SEVEN = 7;
+constexpr uint32_t INDEX_EIGHT = 8;
+constexpr uint32_t INDEX_NINE = 9;
+constexpr uint32_t INDEX_TEN = 10;
+constexpr uint32_t INDEX_ELEVEN = 11;
 
 using computeType = float;
 
