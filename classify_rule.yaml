@@ -494,8 +494,14 @@ activation-c@ops-nn:
         - ops/ops-nn/activation/glu/op_kernel/glu_small_shape.h
         - ops/ops-nn/activation/hard_shrink/op_api/
         - ops/ops-nn/activation/hard_shrink_grad/op_api/
-        - ops/ops-nn/activation/hard_sigmoid/
+        - ops/ops-nn/activation/hard_sigmoid/op_api/
+        - ops/ops-nn/activation/hard_sigmoid/op_graph/
+        - ops/ops-nn/activation/hard_sigmoid/op_host/hard_sigmoid_def.cpp
+        - ops/ops-nn/activation/hard_sigmoid/op_host/hard_sigmoid_infershape.cpp
         - ops/ops-nn/activation/hard_sigmoid_grad/op_api/
+        - ops/ops-nn/activation/hard_sigmoid_grad/op_graph/
+        - ops/ops-nn/activation/hard_sigmoid_grad/op_host/hard_sigmoid_grad_def.cpp
+        - ops/ops-nn/activation/hard_sigmoid_grad/op_host/hard_sigmoid_grad_infershape.cpp
         - ops/ops-nn/activation/hard_swish/op_host/op_api/
         - ops/ops-nn/activation/hard_swish_grad_v2
         - ops/ops-nn/activation/hardtanh_grad/op_api/
@@ -524,7 +530,10 @@ activation-c@ops-nn:
         - ops/ops-nn/activation/softmax_grad/op_api/
         - ops/ops-nn/activation/softmax_v2/op_api/
         - ops/ops-nn/activation/softplus_v2/op_api/
-        - ops/ops-nn/activation/softplus_v2_grad/
+        - ops/ops-nn/activation/softplus_v2_grad/op_api/
+        - ops/ops-nn/activation/softplus_v2_grad/op_graph/
+        - ops/ops-nn/activation/softplus_v2_grad/op_host/softplus_v2_grad_def.cpp
+        - ops/ops-nn/activation/softplus_v2_grad/op_host/softplus_v2_grad_infershape.cpp
         - ops/ops-nn/activation/softshrink/op_api/
         - ops/ops-nn/activation/softshrink_grad/
         - ops/ops-nn/activation/squared_relu/
@@ -539,6 +548,14 @@ activation-c@ops-nn:
         - ops/ops-nn/activation/swi_glu_grad/
         - ops/ops-nn/activation/swish/op_api/
         - ops/ops-nn/activation/swish_grad/op_api/
+        - ops/ops-nn/activation/swish_grad/op_graph/
+        - ops/ops-nn/activation/swish_grad/op_host/swish_grad_def.cpp
+        - ops/ops-nn/activation/swish_grad/op_host/swish_grad_infershape.cpp
+        - ops/ops-nn/activation/swiglu_group_quant/op_host/arch35/swiglu_group_quant_hifp8_tiling.cpp
+        - ops/ops-nn/activation/swiglu_group_quant/op_host/arch35/swiglu_group_quant_hifp8_tiling.h
+        - ops/ops-nn/activation/swiglu_group_quant/op_kernel/arch35/swiglu_dynamic_group_quant_hifp8.h
+        - ops/ops-nn/activation/swiglu_group_quant/op_kernel/arch35/swiglu_group_quant_hifp8_base.h
+        - ops/ops-nn/activation/swiglu_group_quant/op_kernel/arch35/swiglu_static_group_quant_hifp8.h
         - ops/ops-nn/activation/threshold/
         - ops/ops-nn/activation/threshold_grad_v2_d/op_api/
         - ops/ops-nn/rnn/bidirection_lstm/op_host/bidirection_lstm_tiling.cpp
@@ -1591,6 +1608,18 @@ HPTG5@ops-nn:
         - ops/ops-nn/activation/swi_glu/op_host/swi_glu_infershape.cpp
         - ops/ops-nn/activation/swi_glu/op_host/swi_glu_tiling.cpp
         - ops/ops-nn/activation/swi_glu/op_host/swi_glu_tiling.h
+        - ops/ops-nn/activation/swiglu_group_quant/op_graph/
+        - ops/ops-nn/activation/swiglu_group_quant/op_host/swiglu_group_quant_def.cpp
+        - ops/ops-nn/activation/swiglu_group_quant/op_host/swiglu_group_quant_infershape.cpp
+        - ops/ops-nn/activation/swiglu_group_quant/op_host/arch35/swiglu_group_quant_tiling.cpp
+        - ops/ops-nn/activation/swiglu_group_quant/op_host/arch35/swiglu_group_quant_tiling.h
+        - ops/ops-nn/activation/swiglu_group_quant/op_host/arch35/swiglu_group_quant_tiling_base.h
+        - ops/ops-nn/activation/swiglu_group_quant/op_host/arch35/swiglu_group_quant_tiling_register.cpp
+        - ops/ops-nn/activation/swiglu_group_quant/op_kernel/swiglu_group_quant.cpp
+        - ops/ops-nn/activation/swiglu_group_quant/op_kernel/arch35/swiglu_group_quant_base.h
+        - ops/ops-nn/activation/swiglu_group_quant/op_kernel/arch35/swiglu_group_quant_perf.h
+        - ops/ops-nn/activation/swiglu_group_quant/op_kernel/arch35/swiglu_mx_quant_perf.h
+        - ops/ops-nn/activation/swiglu_group_quant/op_kernel/arch35/swiglu_mxfp4_quant_perf.h
         - ops/ops-nn/norm/group_norm_silu/op_host/group_norm_silu_def.cpp
         - ops/ops-nn/norm/group_norm_silu/op_host/group_norm_silu_infershape.cpp
         - ops/ops-nn/norm/group_norm_silu/op_host/group_norm_silu_tiling.cpp
