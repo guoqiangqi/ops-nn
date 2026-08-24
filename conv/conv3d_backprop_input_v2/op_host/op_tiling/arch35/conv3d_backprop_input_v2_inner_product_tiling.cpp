@@ -398,7 +398,11 @@ bool Conv3DDXV2InnerProductTiling::GetShapeFormatInfo()
 
 bool Conv3DDXV2InnerProductTiling::IsDirectFz() const
 {
-    return opType_ == optiling::OpTypeV2::kExtendConvTranspose && IsSocVersionFuse(context_) &&
+    const bool isSupportedOp = opType_ == optiling::OpTypeV2::kConv3DBackpropInputV2 ||
+                               opType_ == optiling::OpTypeV2::kExtendConvTranspose;
+    const auto compileInfo = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>();
+    const bool isArch35 = compileInfo != nullptr && compileInfo->npuArch == NpuArch::DAV_3510;
+    return isSupportedOp && (isArch35 || IsSocVersionFuse(context_)) &&
            static_cast<ge::Format>(ge::GetPrimaryFormat(runInfo_.filterFormat)) == ge::FORMAT_FRACTAL_Z;
 }
 
