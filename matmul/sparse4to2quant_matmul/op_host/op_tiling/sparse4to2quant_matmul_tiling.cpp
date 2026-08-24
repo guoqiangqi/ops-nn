@@ -23,7 +23,7 @@
 #include <tuple>
 
 #include "op_host/tiling_templates_registry.h"
-#include "common/op_host/op_tiling/tiling_type.h"
+#include "common/op_host/op_tiling/tiling_type_mm.h"
 #include "common/op_host/op_tiling/hash.h"
 #include "error_util.h"
 #include "graph/utils/type_utils.h"
