@@ -16,80 +16,16 @@
 #define ADAPTIVE_AVG_POOL3D_BIG_KERNEL_H_
 
 #include "adaptive_pool3d_big_kernel.h"
+#include "pool_utils/arch35/adaptive/adaptive_pool_data_move.h"
+#include "pool_utils/arch35/adaptive/adaptive_pool_reduce.h"
 
 namespace AdaptivePool3d {
 using namespace AscendC;
+using PoolCommon::LoadOneValue;
+using PoolCommon::LoadXLocalToReg;
+using PoolCommon::StoreOneValue;
+using PoolCommon::UpdateSum;
 constexpr int32_t STORE_ADD_BUFFER = 1024;
-
-template <typename T, typename U>
-__aicore__ inline void StoreOneValue(const __ubuf__ void* dstAddr, MicroAPI::RegTensor<U>& srcReg,
-                                     MicroAPI::MaskReg& maskReg, uint32_t offset)
-{
-    auto addr = (__ubuf__ T*)dstAddr + offset;
-    if constexpr (IsSameType<T, half>::value) {
-        MicroAPI::RegTensor<half> regfp16;
-        MicroAPI::Cast<half, float, CASTB4TOB2>(regfp16, srcReg, maskReg);
-        MicroAPI::StoreAlign<half, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>(addr, regfp16, maskReg);
-    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
-        MicroAPI::RegTensor<bfloat16_t> regBf16;
-        MicroAPI::Cast<bfloat16_t, float, CASTB4TOB2>(regBf16, srcReg, maskReg);
-        MicroAPI::StoreAlign<bfloat16_t, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B16>(addr, regBf16, maskReg);
-    } else if constexpr (sizeof(T) == DIGHT4) {
-        MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_FIRST_ELEMENT_B32>(addr, (MicroAPI::RegTensor<T>&)srcReg,
-                                                                             maskReg);
-    } else {
-        MicroAPI::UnalignRegForStore uReg;
-        MicroAPI::StoreUnAlign(addr, srcReg, uReg, 1);
-        MicroAPI::StoreUnAlignPost(addr, uReg, 0);
-    }
-}
-
-template <typename U>
-__aicore__ inline void LoadOneValue(const __ubuf__ void* srcAddr, MicroAPI::RegTensor<U>& dstReg,
-                                    MicroAPI::MaskReg& preg, uint32_t offset)
-{
-    auto addr = (__ubuf__ U*)srcAddr + offset;
-    if constexpr (sizeof(U) == DIGHT4) {
-        MicroAPI::LoadAlign<U, MicroAPI::LoadDist::DIST_BRC_B32>(dstReg, addr);
-    } else {
-        MicroAPI::UnalignRegForLoad ureg;
-        MicroAPI::LoadUnAlignPre(ureg, addr);
-        MicroAPI::LoadUnAlign(dstReg, ureg, addr, 1);
-    }
-}
-
-template <typename T, typename U>
-__aicore__ inline void LoadXLocalToReg(const __ubuf__ void* srcAddr, MicroAPI::RegTensor<U>& dstReg,
-                                       MicroAPI::MaskReg& preg, MicroAPI::AddrReg& offset)
-{
-    if constexpr (IsSameType<T, half>::value) {
-        MicroAPI::RegTensor<half> regfp16;
-        MicroAPI::LoadAlign<half, MicroAPI::LoadDist::DIST_UNPACK_B16>(regfp16, (__ubuf__ half*)srcAddr, offset);
-        MicroAPI::Cast<float, half, CASTB2TOB4>(dstReg, regfp16, preg);
-    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
-        MicroAPI::RegTensor<bfloat16_t> regBf16;
-        MicroAPI::LoadAlign<bfloat16_t, MicroAPI::LoadDist::DIST_UNPACK_B16>(regBf16, (__ubuf__ bfloat16_t*)srcAddr,
-                                                                             offset);
-        MicroAPI::Cast<float, bfloat16_t, CASTB2TOB4>(dstReg, regBf16, preg);
-    } else {
-        MicroAPI::LoadAlign(dstReg, (__ubuf__ float*)srcAddr, offset);
-    }
-}
-
-template <typename U>
-__aicore__ inline void UpdateSum(MicroAPI::RegTensor<U>& res, const __ubuf__ U* storeLocalAddr, int32_t offset)
-{
-    // get data from local mem
-    MicroAPI::MaskReg pregOne = MicroAPI::CreateMask<U, MicroAPI::MaskPattern::VL1>();
-    MicroAPI::RegTensor<U> lastRes;
-
-    // get last res from local mem
-    LoadOneValue<U>(storeLocalAddr, lastRes, pregOne, offset);
-
-    // calc sum
-    MicroAPI::Add(res, res, lastRes, pregOne);
-    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_LOAD, MicroAPI::MemType::VEC_STORE>();
-}
 
 template <typename T>
 class AdaptiveAvgPool3dBigKernel : public AdaptivePool3dBigKernel<T> {

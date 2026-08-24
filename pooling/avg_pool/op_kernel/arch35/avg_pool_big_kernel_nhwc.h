@@ -17,6 +17,9 @@
 #include "avg_pool_common.h"
 #include "op_kernel/math_util.h"
 #include "avg_pool_struct.h"
+#include "pool_utils/arch35/data_move/pool_copy_2d.h"
+#include "pool_utils/arch35/max_pool/max_pool_argmax_copy.h"
+#include "pool_utils/arch35/max_pool/max_pool_value.h"
 
 namespace AvgPool {
 using namespace AscendC;
@@ -196,19 +199,7 @@ template <typename T>
 __aicore__ inline void AvgPoolNhwcBigKernel<T>::CopyInSingleRow(int64_t offset, int64_t blockLen)
 {
     LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-
-    DataCopyPadExtParams<T> padExtParams;
-    padExtParams.isPad = false;
-    padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = 0;
-    padExtParams.paddingValue = 0;
-
-    DataCopyExtParams extParams;
-    extParams.blockCount = 1;
-    extParams.blockLen = blockLen * sizeof(T);
-    extParams.srcStride = 0;
-    extParams.dstStride = 0;
-    DataCopyPad(xLocal, xGm_[offset], extParams, padExtParams);
+    PoolCommon::CopyInSingleRowCore(xGm_, xLocal, {offset, blockLen});
     inputQue_.EnQue(xLocal);
 }
 
