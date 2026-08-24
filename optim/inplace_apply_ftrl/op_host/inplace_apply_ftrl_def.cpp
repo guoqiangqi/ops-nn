@@ -12,7 +12,7 @@
 
 /*!
  * \file inplace_apply_ftrl_def.cpp
- * \brief InplaceApplyFtrl 算子定义：8 输入 + 3 输出 + 2 属性
+ * \brief InplaceApplyFtrl 算子定义：8 输入 + 3 输出 + 1 属性
  */
 
 #include "register/op_def_registry.h"
@@ -87,7 +87,6 @@ public:
             .AutoContiguous();
 
         this->Attr("use_locking").AttrType(OPTIONAL).Bool(false);
-        this->Attr("multiply_linear_by_lr").AttrType(OPTIONAL).Bool(false);
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
