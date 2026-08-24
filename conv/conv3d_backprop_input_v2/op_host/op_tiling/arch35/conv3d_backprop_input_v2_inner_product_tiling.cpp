@@ -65,8 +65,6 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPlatformInfo() { return ge::GRA
 void Conv3DDXV2InnerProductTiling::Reset()
 {
     hasBiasFlag_ = false;
-    hasScale0Flag_ = false;
-    hasScale1Flag_ = false;
     hasDualOutput_ = false;
     OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), 1,
                              context_->GetRawTilingData()->GetCapacity()) != EOK,
@@ -220,18 +218,15 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
 
     auto biasShape = context_->GetOptionalInputShape(BAIS_INDEX);
     auto scale0Shape = context_->GetOptionalInputShape(SCALE0_INDEX);
-    const auto scale1Shape = opType_ == IsSocVersionFuse(context_) ?
-                                 context_->GetOptionalInputShape(SCALE1_INDEX) :
-                                 nullptr;
+    const auto scale1Shape = IsSocVersionFuse(context_) ? context_->GetOptionalInputShape(SCALE1_INDEX) :
+                                                                     nullptr;
     hasBiasFlag_ = biasShape != nullptr && biasShape->GetStorageShape().GetShapeSize() != 0;
-    hasScale0Flag_ = scale0Shape != nullptr && scale0Shape->GetStorageShape().GetShapeSize() != 0;
-    hasScale1Flag_ = scale1Shape != nullptr && scale1Shape->GetStorageShape().GetShapeSize() != 0;
-    if (hasScale0Flag_) {
+    if (scale0Shape != nullptr && scale0Shape->GetStorageShape().GetShapeSize() != 0) {
         runInfo_.quantMode0 = scale0Shape->GetStorageShape().GetDim(0) == 1 ?
                                   static_cast<uint8_t>(QuantMode::SCALAR_QUANT) :
                                   static_cast<uint8_t>(QuantMode::VECTOR_QUANT);
     }
-    if (hasScale1Flag_) {
+    if (scale1Shape != nullptr && scale1Shape->GetStorageShape().GetShapeSize() != 0) {
         runInfo_.quantMode1 = scale1Shape->GetStorageShape().GetDim(0) == 1 ?
                                   static_cast<uint8_t>(QuantMode::SCALAR_QUANT) :
                                   static_cast<uint8_t>(QuantMode::VECTOR_QUANT);
@@ -250,6 +245,10 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
         } else {
             runInfo_.fixedShiftVal = static_cast<uint8_t>(*fixedShiftVal);
         }
+
+        const auto dualOutput = context_->GetAttrs()->GetAttrPointer<bool>(DUAL_OUTPUT_EXTEND_CONV_TRANSPOSE_INDEX);
+        hasDualOutput_ = dualOutput != nullptr && *dualOutput;
+        tilingData_.set_dualOutput(hasDualOutput_);
     }
     blockSize_ = BYTE_BLOCK / runInfo_.b_dtype_bytes;
     dtypeByteL0a_ = runInfo_.a_dtype_bytes;
@@ -263,12 +262,6 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
                               coreNum_),
         return ge::GRAPH_FAILED);
     SetRunInfoTiling(tilingData_);
-    if (opType_ == optiling::OpTypeV2::kExtendConvTranspose) {
-        const auto dualOutput = context_->GetAttrs()->GetAttrPointer<bool>(DUAL_OUTPUT_EXTEND_CONV_TRANSPOSE_INDEX);
-        hasDualOutput_ = dualOutput != nullptr && *dualOutput;
-        tilingData_.set_dualOutput(hasDualOutput_);
-    }
-
     return ge::GRAPH_SUCCESS;
 }
 
@@ -2104,7 +2097,7 @@ void Conv3DDXV2InnerProductTiling::PrintRunInfoData()
        << " quantMode0: " << static_cast<uint32_t>(runInfo_.quantMode0)
        << " quantMode1: " << static_cast<uint32_t>(runInfo_.quantMode1)
        << " hasDualOutput: " << static_cast<uint32_t>(hasDualOutput_)
-       << " offsetX: " << static_cast<int8_t>(runInfo_.offsetX)
+       << " offsetX: " << static_cast<int32_t>(runInfo_.offsetX)
        << " fixedShiftVal: " << static_cast<uint32_t>(runInfo_.fixedShiftVal)
        << " outBackpropFormat: " << static_cast<uint32_t>(runInfo_.outBackpropFormat)
        << " filterFormat: " << static_cast<uint32_t>(runInfo_.filterFormat)
