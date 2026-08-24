@@ -674,6 +674,19 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingAswCmct::PostTiling()
             mt.baseM, mt.baseN, mt.baseK, mt.skSingleCoreK, mt.mTailCnt, mt.nTailCnt, mt.mBaseTailSplitCnt,
             mt.nBaseTailSplitCnt, mt.mTailMain, mt.nTailMain, mt.mmadParam, mt.l1BufferNum, mt.l0cDB, mt.ubDB,
             static_cast<uint32_t>(mt.l2CacheDisable), mt.sliceM, mt.srcNdStride, mt.innerBatch);
+    // 打印 tilingKey 及其组成字段，便于定位 kernel 模板实例
+    OP_LOGI(opName_,
+            "WqbmmV2AswTilingData tilingKey: %lu (socVersionType=%lu subSocVersionType=%lu antiquantScenario=%lu "
+            "algorithm=%lu subAlgorithm=%u templateCustom=%u apiConstexpr=%u transA=%d transB=%d antiquantType=%u "
+            "quantType=%u hasAntiquantOffset=%d hasBias=%d isBiasFp32=%d isWeightNz=%d)",
+            GetTilingKey(), static_cast<uint64_t>(WQBMMV2_SOC_SUPPORT_MMAD_S8S4),
+            static_cast<uint64_t>(WQBMMV2_DEFAULT), static_cast<uint64_t>(WQBMMV2_DEFAULT),
+            static_cast<uint64_t>(WQBMMV2_ALGO_FIXPIPE_ANTIQUANT),
+            static_cast<uint32_t>(algorithmSubCategory_), static_cast<uint32_t>(mte2Config_), 0U,
+            static_cast<int32_t>(matmulInfoPtr_->transA), static_cast<int32_t>(matmulInfoPtr_->transB),
+            static_cast<uint32_t>(matmulInfoPtr_->antiQuantType), static_cast<uint32_t>(matmulInfoPtr_->quantType),
+            static_cast<int32_t>(matmulInfoPtr_->hasAntiQuantOffset), static_cast<int32_t>(matmulInfoPtr_->hasBias),
+            static_cast<int32_t>(matmulInfoPtr_->biasDtype == ge::DT_FLOAT && matmulInfoPtr_->hasBias), 0);
     OP_TILING_CHECK(tilingDataSize_ % sizeof(uint64_t) != 0,
                     OP_LOGE(opName_, "tiling data size[%zu] is not aligned to 8", tilingDataSize_),
                     return ge::GRAPH_FAILED);
