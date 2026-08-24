@@ -49,7 +49,9 @@ merge_factor = align_up(ceil_div(partial_axis, used_cores), 8)
 - FP32 merge 输入；
 - FP32 列归约树。树的第 0 段为当前行的 `stat`，后续各段分别保存
   `1/2/4/...` 行规模的普通 FP32 partial；
-- 32B scalar buffer 和 2 KiB（64 个 32B 对齐 slot）UB 最终归约状态。
+- 32B scalar buffer 和 2 KiB（64 个 32B 对齐 slot）UB 最终归约状态；
+  其中前 64 个 FP32 元素保存 tile scalar tree，剩余 448 个元素复用为
+  行方向每个 64 元素 repeat 的 FP32 partial scratch。
 
 主 buffer 单元素字节数为 `3 * sizeof(float) + 2 * sizeof(moment)`，从 UB 总量中预留 4 KiB 后计算 `ubFactor`，并向下对齐到 64 个 FP32 元素。
 
@@ -60,8 +62,10 @@ merge_factor = align_up(ceil_div(partial_axis, used_cores), 8)
 3. 初始化本核的直接输出或 partial workspace，并执行 `SyncAll`。
 4. 按 UB tile 搬入一行中的连续列段，使用 RegBase API 计算 `u_hat`、`m_new` 和 `stat`。
 5. moment 为 FP16/BF16 时先解包并转换为 FP32；仅输出 `m` 在写回前按 RINT 转回原 dtype。
-6. 本核使用二进制层级槽在线两两折叠行 partial；不使用 Kahan、TwoSum 或
-   high/low correction。完成的列 partial 写入 workspace。
+6. 行方向先对每个 64 元素 repeat 执行 `Reduce(SUM)`，再将这些 partial
+   按固定二分树折叠；列方向使用二进制层级槽在线两两折叠行 partial。
+   两条路径都只使用普通 FP32 累加，不使用 Kahan、TwoSum 或 high/low
+   correction。完成的列 partial 写入 workspace。
 7. `SyncAll` 后，各核按固定的 `producer=0..used_cores-1` 顺序合并其负责的归约输出。
 8. 每核将其本地 tile total 以普通 FP32 树形折叠后写入 workspace；再次
    `SyncAll` 后由核 0 按固定 producer 顺序对这些 partial 做两两折叠，生成
