@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef INCLUDE_COMMON_FUNC_H
-#define INCLUDE_COMMON_FUNC_H
+#ifndef INCLUDE_MMCD_COMMON_FUNC_H
+#define INCLUDE_MMCD_COMMON_FUNC_H
 
 #include <limits>
 #include <type_traits>
@@ -116,4 +116,4 @@ __aicore__ __attribute__((always_inline)) inline uint64_t L0HalfSize()
     return 32 * 1024 / sizeof(Dtype);
 }
 
-#endif
+#endif // INCLUDE_MMCD_COMMON_FUNC_H
