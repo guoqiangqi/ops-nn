@@ -336,7 +336,7 @@ public:
                                                 const AscendC::LocalTensor<L0cType>& l0c, const uint64_t mInGM,
                                                 const uint64_t nInGM, const uint64_t curIterBatchL0)
     {
-        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
+        AscendC::FixpipeParamsArch3510<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
         fixpipeParams.nSize = static_cast<uint16_t>(nInGM);
         fixpipeParams.mSize = static_cast<uint16_t>(mInGM);
         fixpipeParams.dstStride = n_;
@@ -410,7 +410,7 @@ public:
     __aicore__ inline void CopyOut(const AscendC::LocalTensor<C_T>& dstLocal, const AscendC::LocalTensor<L0cType>& l0c,
                                    const uint64_t mInGM, const uint64_t nInGM, const uint64_t curIterBatchL0)
     {
-        AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
+        AscendC::FixpipeParamsArch3510<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
         fixpipeParams.nSize = Align(nInGM, AscendC::BLOCK_CUBE);
         fixpipeParams.mSize = Align(mInGM, AscendC::BLOCK_CUBE);
         fixpipeParams.dstStride = Align(nInGM, AscendC::BLOCK_CUBE);
@@ -449,7 +449,7 @@ public:
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(abL1EventID_ & 0x1); // wait last loop mte1 to finish
             CopyInA1(aGlobal, al1Local[alignedM_ * alignedK_ * mainIterBatchL1 * (abL1EventID_ & 0x1)], curIterBatchL1,
                      m_, k_, alignedM_, alignedK_);
-            CopyInC1(biasGlobal, biasL1Local[alignedN_ * (abL1EventID_ & 0x1)], alignedN_, isBias_);
+            CopyInC1(biasGlobal, biasL1Local[alignedN_ * (abL1EventID_ & 0x1)], n_, isBias_);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>(abL1EventID_ & 0x1); // set current loop mte1 to wait
 
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>((abL1EventID_ & 0x1) + L1_EVENT_ID_OFFSET);
@@ -462,7 +462,7 @@ public:
             CopyInA1(aGlobal[m_ * k_ * mainIterBatchL1 * blockNum],
                      al1Local[alignedM_ * alignedK_ * mainIterBatchL1 * ((abL1EventID_ + 1) & 0x1)], nextIterBatchL1,
                      m_, k_, alignedM_, alignedK_);
-            CopyInC1(biasGlobal, biasL1Local[alignedN_ * ((abL1EventID_ + 1) & 0x1)], alignedN_, isBias_);
+            CopyInC1(biasGlobal, biasL1Local[alignedN_ * ((abL1EventID_ + 1) & 0x1)], n_, isBias_);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_MTE1>((abL1EventID_ + 1) & 0x1); // set current loop mte1 to wait
 
             AscendC::WaitFlag<AscendC::HardEvent::MTE1_MTE2>(((abL1EventID_ + 1) & 0x1) + L1_EVENT_ID_OFFSET);
