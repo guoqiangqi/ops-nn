@@ -142,7 +142,7 @@ __aicore__ inline void AvgPool3DGradKsizeOne<T, HAS_DIVISOR>::ComputeDiv(uint32_
                 MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(gradReg, gradAddr, srcAddrReg);
                 MicroAPI::Cast<float32_t, T, castTraitT1ComputeType>(tmpReg, gradReg, maskReg);
                 MicroAPI::Div(tmpReg, tmpReg, divisorReg, maskReg);
-                MicroAPI::Cast<T, float32_t, castTraitB32ToB16>(resultReg, tmpReg, maskReg);
+                MicroAPI::Cast<T, float32_t, castTraitU32U16>(resultReg, tmpReg, maskReg);
                 MicroAPI::DataCopy<T, MicroAPI::StoreDist::DIST_PACK_B32>(outputAddr, resultReg, dstAddrReg, maskReg);
             }
         }
