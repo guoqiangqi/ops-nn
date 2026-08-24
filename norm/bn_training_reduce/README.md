@@ -55,14 +55,14 @@
     <td>输出</td>
     <td>沿N、H、W轴归约得到的每通道元素和。</td>
     <td>FLOAT</td>
-    <td>与x相同（GE内核）；ND（aclnn接口）</td>
+    <td>与x相同（GE内核）</td>
   </tr>
   <tr>
     <td>square_sum</td>
     <td>输出</td>
     <td>沿N、H、W轴归约得到的每通道平方和。</td>
     <td>FLOAT</td>
-    <td>与x相同（GE内核）；ND（aclnn接口）</td>
+    <td>与x相同（GE内核）</td>
   </tr>
 </tbody></table>
 
