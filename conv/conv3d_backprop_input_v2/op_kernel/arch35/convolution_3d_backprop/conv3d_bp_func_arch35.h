@@ -550,7 +550,6 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         }
         if (unlikely(hasBias)) {
             SetFlag<HardEvent::MTE1_MTE2>(self->ctx.biasL1EventId_);
-            SetFlag<HardEvent::MTE2_MTE1>(self->ctx.biasL1Mte2Mte1EventId_);
         }
     }
 
