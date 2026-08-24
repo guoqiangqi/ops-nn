@@ -49,7 +49,7 @@ private:
     uint32_t splitByD_, coresPerB_, formerNum_, formerLength_;
     uint32_t tailNum_, tailLength_, maxRowsPerTile_;
 
-    //当前核心处理的相关参数
+    // 当前核心处理的相关参数
     uint32_t coreId_, b_index_, d_start_, totalD_, totalcutD_;
     uint32_t currentL_, currentD_, len_, num, cores_;
     // B较大时分块参数
@@ -359,14 +359,13 @@ private:
     __aicore__ inline void ComputeGradients(LocalTensor<T>& computeinputLocal, LocalTensor<T>& computegradOutputLocal,
                                             LocalTensor<T>& computescaleLocal, LocalTensor<T>& computegradInputLocal)
     {
-        LocalTensor<float> gradOutputFp32 =
-            reductionWorkspaceBuf_.GetWithOffset<float>(d_size, 0 * accumulationRowBytes_);
-        LocalTensor<float> inputFp32 =
-            reductionWorkspaceBuf_.GetWithOffset<float>(d_size, 1 * accumulationRowBytes_);
-        LocalTensor<float> gradShiftAcc =
-            reductionWorkspaceBuf_.GetWithOffset<float>(d_size, 2 * accumulationRowBytes_);
-        LocalTensor<float> gradScaleAcc =
-            reductionWorkspaceBuf_.GetWithOffset<float>(d_size, 3 * accumulationRowBytes_);
+        LocalTensor<float> gradOutputFp32 = reductionWorkspaceBuf_.GetWithOffset<float>(d_size,
+                                                                                        0 * accumulationRowBytes_);
+        LocalTensor<float> inputFp32 = reductionWorkspaceBuf_.GetWithOffset<float>(d_size, 1 * accumulationRowBytes_);
+        LocalTensor<float> gradShiftAcc = reductionWorkspaceBuf_.GetWithOffset<float>(d_size,
+                                                                                      2 * accumulationRowBytes_);
+        LocalTensor<float> gradScaleAcc = reductionWorkspaceBuf_.GetWithOffset<float>(d_size,
+                                                                                      3 * accumulationRowBytes_);
         if (tileLIndex == 0) {
             if (has_shift_) {
                 Duplicate<float>(gradShiftAcc, 0.0f, d_size);
@@ -459,8 +458,8 @@ private:
     __aicore__ inline void CopyOutScaleShift(uint64_t ssOffset, uint32_t lenD)
     {
         if (has_scale_) {
-            LocalTensor<float> gradScaleAcc =
-                reductionWorkspaceBuf_.GetWithOffset<float>(d_size, 3 * accumulationRowBytes_);
+            LocalTensor<float> gradScaleAcc = reductionWorkspaceBuf_.GetWithOffset<float>(d_size,
+                                                                                          3 * accumulationRowBytes_);
             DataCopyExtParams scaleParams{1, static_cast<uint32_t>(rowBytes), 0, 0, 0};
             if constexpr (std::is_same<T, float>::value) {
                 DataCopyPad(gradScaleGm_[ssOffset], gradScaleAcc, scaleParams);
@@ -475,8 +474,8 @@ private:
             PipeBarrier<PIPE_ALL>();
         }
         if (has_shift_) {
-            LocalTensor<float> gradShiftAcc =
-                reductionWorkspaceBuf_.GetWithOffset<float>(d_size, 2 * accumulationRowBytes_);
+            LocalTensor<float> gradShiftAcc = reductionWorkspaceBuf_.GetWithOffset<float>(d_size,
+                                                                                          2 * accumulationRowBytes_);
             DataCopyExtParams shiftParams{1, static_cast<uint32_t>(rowBytes), 0, 0, 0};
             if constexpr (std::is_same<T, float>::value) {
                 DataCopyPad(gradShiftGm_[ssOffset], gradShiftAcc, shiftParams);
