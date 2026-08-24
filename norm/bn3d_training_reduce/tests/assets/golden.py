@@ -21,7 +21,7 @@
 | 通路   | 支持 | 依据（实测） |
 |--------|------|-------------|
 | kernel | ✅   | `op_kernel/arch35/bn3d_training_reduce_dense_channel.h` 有 arch35 实现 |
-| geir   | ✅   | `op_graph/bn3d_training_reduce_proto.h:42` 有 `REG_OP(BN3DTrainingReduce)` |
+| geir   | ✅   | `op_graph/bn3d_training_reduce_proto.h:44` 有 `REG_OP(BN3DTrainingReduce)` |
 | aclnn  | ❌   | 无 `op_host/op_api/`、无 `docs/aclnn*.md`；`op_host/CMakeLists.txt:13`
 |        |      | 显式 `ACLNNTYPE aclnn_exclude`（本算子图模式专用，不对外提供 aclnn） |
 | e2e    | ❌   | 见文件末尾【不存在】说明 |
@@ -104,7 +104,9 @@ def _input_format(kwargs):
     """取当前输入 format。
 
     kernel 直调收到的是已选定的 storage format；GEIR 的公开 NDHWC
-    用例收到的是外部 Data format。两者都是 golden 实际输入数组的布局。
+    用例收到的是外部 Data format。当 third_party 使用逻辑原布局数组时，
+    TTK 会把 input_ori_formats 作为 input_formats 传入。因此该字段始终与
+    当前计算实际收到的数组布局一致。
     """
     fmts = kwargs.get("input_formats") or ()
     if not fmts:
@@ -159,11 +161,11 @@ def _compute(x, **kwargs):
 class _Compose:
     """竞品标杆：远端 GPU server 上用 torch 原生归约算出同语义结果。
 
-    与 `_compute` 的独立性：本算子的竞品接口就是 `torch.sum` 本身，不存在"另一套
-    高层 API"可选；三方铁律又明令禁止改用更准的等价写法（Kahan / 分块补偿归约会
-    让竞品凭空更准 → cross_check 假红）。故两条腿的区分点在**精度与设备**：
-    golden = CPU fp64 真值，本类 = GPU fp32 原生规约。GPU 与 NPU 仅输出 dtype 相同，
-    实现、切分和归约顺序彼此独立。
+    当前 TTK 的 cross_check 与 xpu_perf 共用这一个 third_party，因此这里使用
+    竞品 GPU 上真实、原生且可计时的 `torch.sum` / `torch.square`。数学语义
+    与算子对齐，但不复制 NPU 内部的 Kahan/TwoSum、分块大小或归约树；
+    那些是 NPU 实现细节，复制进竞品腿会改变真实性能标杆。独立高精度真值
+    由 CPU fp64 `_compute` 承担，本类仅承担 GPU fp32 竞品腿。
 
     浮点输出必须 cast 回 NPU 的输出 dtype，否则竞品对 golden 的误差远小于 NPU，
     ratio 会凭空爆表。本算子两个输出恒 fp32。
