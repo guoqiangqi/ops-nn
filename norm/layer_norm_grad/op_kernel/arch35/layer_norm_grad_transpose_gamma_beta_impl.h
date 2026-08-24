@@ -37,6 +37,8 @@ private:
     __aicore__ inline void CopyInData(const int64_t mi, const int64_t mfactor,
                                       LocalTensor<float>& dyOut, LocalTensor<float>& xOut,
                                       LocalTensor<float>& meanOut, LocalTensor<float>& rstdOut);
+    __aicore__ inline void EpilogueStag1();
+    __aicore__ inline void Stage2();
     __aicore__ inline void ComputeRstdFromVar(LocalTensor<float>& rstdTensor, float epsilon, int64_t count);
     __aicore__ inline void ComputeDyMulXNormMain(const LocalTensor<float>& dyTensor,
                                                  const LocalTensor<float>& xTensor,
@@ -52,8 +54,6 @@ private:
                                                  LocalTensor<float>& dyMainTensor,
                                                  const int64_t rowSize, const int64_t colSize,
                                                  const int64_t stride);
-    __aicore__ inline void EpilogueStag1();
-    __aicore__ inline void Stage2();
 
 private:
     const TilingDataT* __restrict td_;
@@ -194,6 +194,136 @@ __aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingD
 }
 
 template <typename T, typename PD_GAMMA_TYPE, typename TilingDataT>
+__aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingDataT>::Process()
+{
+    if (GetBlockIdx() < blockDim) {
+        // stage 1: 核内累加
+        dbetaCache = dbetaCacheBuffer.Get<float>();
+        dgammaCache = dgammaCacheBuffer.Get<float>();
+
+        int64_t loopCnt = basicBlockLoop ? basicBlockLoop : 1;
+
+        for (int64_t i = 0; i < loopCnt; ++i) {
+            int64_t curMfactor = (currentLoop != 0) ? MAlign : currentMTail;
+
+            // 1. 搬运主块数据
+            LocalTensor<float> mean;
+            LocalTensor<float> rstd;
+            CopyInData(i, curMfactor, dyMain_, xMain_, mean, rstd);
+
+            // 2. 主块计算: dgamma VF计算 dy_mul_x_norm (结果放回x)
+            ComputeDyMulXNormMain(dyMain_, xMain_, rstd, mean, NAlign, curMfactor, MAlign);
+
+            // 3. 折叠块: 将非2的幂部分累加到主块上
+            if (basicBlockLoop != 0 && ((i < mainFoldCount) || (i == mainFoldCount && currentMTail > 0 && currentLoop != 0))) {
+                int64_t foldMfactor = (i < mainFoldCount) ? MAlign : currentMTail;
+                int64_t foldIdx = i + basicBlockLoop;
+
+                LocalTensor<float> foldDy;
+                LocalTensor<float> foldX;
+                LocalTensor<float> foldMean;
+                LocalTensor<float> foldRstd;
+                CopyInData(foldIdx, foldMfactor, foldDy, foldX, foldMean, foldRstd);
+
+                // 融合VF计算fold块 dy_mul_x_norm 累加到xMain, 同时cast foldDy并累加到dyMain
+                ComputeDyMulXNormFold(foldDy, foldX, foldRstd, foldMean, xMain_, dyMain_, NAlign, foldMfactor, MAlign);
+
+                inQueueMean.FreeTensor(foldMean);
+                inQueueRstd.FreeTensor(foldRstd);
+                inQueueDy.FreeTensor(foldDy);
+                inQueueX.FreeTensor(foldX);
+            }
+
+            // 4. 求和环节: LastReduceSum + UpdateCache
+            int64_t cacheID = GetCacheID(i);
+            LocalTensor<float> reduceSumTensor = reduceSumBuffer.Get<float>();
+            LocalTensor<float> dbetaSum = reduceSumTensor;
+            LocalTensor<float> dgammaSum = reduceSumTensor[NAlign];
+            LocalTensor<float> tmpData = tmpDataBuffer.Get<float>();
+
+            LastReduceSum(dbetaSum, dyMain_, tmpData, NAlign, curMfactor, MAlign);
+            UpdateCache(dbetaCache, dbetaSum, cacheID, NAlign, NAlign);
+
+            LastReduceSum(dgammaSum, xMain_, tmpData, NAlign, curMfactor, MAlign);
+            UpdateCache(dgammaCache, dgammaSum, cacheID, NAlign, NAlign);
+
+            // 释放 dy x mean rstd
+            inQueueMean.FreeTensor(mean);
+            inQueueRstd.FreeTensor(rstd);
+            inQueueDy.FreeTensor(dyMain_);
+            inQueueX.FreeTensor(xMain_);
+        }
+
+        EpilogueStag1();
+    }
+
+    SyncAll();
+
+    if (GetBlockIdx() != 0) {
+        return;
+    }
+
+    Stage2();
+}
+
+template <typename T, typename PD_GAMMA_TYPE, typename TilingDataT>
+__aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingDataT>::Stage2()
+{
+    // stage 2: core 0 做核间 ReduceSum RA
+    dbetaWorkspaceGM.SetGlobalBuffer((__gm__ float*)savedWorkspaceAddr, blockDim * NAlign);
+    dgammaWorkspaceGM.SetGlobalBuffer((__gm__ float*)savedWorkspaceAddr + blockDim * NAlign, blockDim * NAlign);
+    dgammaOutTensorGM.SetGlobalBuffer((__gm__ PD_GAMMA_TYPE*)savedPdGammaAddr, N);
+    dbetaOutTensorGM.SetGlobalBuffer((__gm__ PD_GAMMA_TYPE*)savedPdBetaAddr, N);
+
+    LocalTensor<float> tmpData = tmpDataBuffer.Get<float>();
+    LocalTensor<float> reduceSumTensor = reduceSumBuffer.Get<float>();
+
+    // dbeta: 从workspace搬运到x buffer, ReduceSum RA, cast, CopyOut
+    LocalTensor<float> dbetaData = inQueueX.template AllocTensor<float>();
+    CopyIn(dbetaData, dbetaWorkspaceGM, blockDim * NAlign);
+    inQueueX.EnQue(dbetaData);
+    dbetaData = inQueueX.template DeQue<float>();
+
+    uint32_t srcShape[2] = {static_cast<uint32_t>(blockDim), static_cast<uint32_t>(NAlign)};
+    LocalTensor<PD_GAMMA_TYPE> dbetaOut = outQueueDbeta.template AllocTensor<PD_GAMMA_TYPE>();
+    if constexpr (IsSameType<PD_GAMMA_TYPE, float>::value) {
+        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, false>(
+            dbetaOut, dbetaData, tmpData.template ReinterpretCast<uint8_t>(), srcShape, false);
+    } else {
+        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, false>(
+            reduceSumTensor, dbetaData, tmpData.template ReinterpretCast<uint8_t>(), srcShape, false);
+        CopyUB2UBWithCast<PD_GAMMA_TYPE>(dbetaOut, reduceSumTensor, N);
+    }
+    inQueueX.FreeTensor(dbetaData);
+    outQueueDbeta.EnQue(dbetaOut);
+    dbetaOut = outQueueDbeta.template DeQue<PD_GAMMA_TYPE>();
+    CopyOut<PD_GAMMA_TYPE>(dbetaOutTensorGM, dbetaOut, N);
+    outQueueDbeta.FreeTensor(dbetaOut);
+
+    // dgamma: 从workspace搬运到dy buffer, ReduceSum RA, cast, CopyOut
+    LocalTensor<float> dgammaData = inQueueDy.template AllocTensor<float>();
+    CopyIn(dgammaData, dgammaWorkspaceGM, blockDim * NAlign);
+    inQueueDy.EnQue(dgammaData);
+    dgammaData = inQueueDy.template DeQue<float>();
+
+    uint32_t srcShape[2] = {static_cast<uint32_t>(blockDim), static_cast<uint32_t>(NAlign)};
+    LocalTensor<PD_GAMMA_TYPE> dgammaOut = outQueueDgamma.template AllocTensor<PD_GAMMA_TYPE>();
+    if constexpr (IsSameType<PD_GAMMA_TYPE, float>::value) {
+        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, false>(
+            dgammaOut, dgammaData, tmpData.template ReinterpretCast<uint8_t>(), srcShape, false);
+    } else {
+        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, false>(
+            reduceSumTensor, dgammaData, tmpData.template ReinterpretCast<uint8_t>(), srcShape, false);
+        CopyUB2UBWithCast<PD_GAMMA_TYPE>(dgammaOut, reduceSumTensor, N);
+    }
+    inQueueDy.FreeTensor(dgammaData);
+    outQueueDgamma.EnQue(dgammaOut);
+    dgammaOut = outQueueDgamma.template DeQue<PD_GAMMA_TYPE>();
+    CopyOut<PD_GAMMA_TYPE>(dgammaOutTensorGM, dgammaOut, N);
+    outQueueDgamma.FreeTensor(dgammaOut);
+}
+
+template <typename T, typename PD_GAMMA_TYPE, typename TilingDataT>
 __aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingDataT>::CopyInData(
     const int64_t mi, const int64_t mfactor,
     LocalTensor<float>& dyOut, LocalTensor<float>& xOut,
@@ -234,6 +364,25 @@ __aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingD
     }
     inQueueX.EnQue(xMain);
     xOut = inQueueX.template DeQue<float>();
+}
+
+template <typename T, typename PD_GAMMA_TYPE, typename TilingDataT>
+__aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingDataT>::EpilogueStag1()
+{
+    // 取cache里的结果，搬运到GM的workspace上
+    LocalTensor<float> dbetaResult = outQueueDbeta.template AllocTensor<float>();
+    CopyUB2UB(dbetaResult, dbetaCache[resultCacheID * NAlign], NAlign);
+    outQueueDbeta.EnQue(dbetaResult);
+    dbetaResult = outQueueDbeta.template DeQue<float>();
+    CopyOut<float>(dbetaWorkspaceGM, dbetaResult, NAlign);
+    outQueueDbeta.FreeTensor(dbetaResult);
+
+    LocalTensor<float> dgammaResult = outQueueDgamma.template AllocTensor<float>();
+    CopyUB2UB(dgammaResult, dgammaCache[resultCacheID * NAlign], NAlign);
+    outQueueDgamma.EnQue(dgammaResult);
+    dgammaResult = outQueueDgamma.template DeQue<float>();
+    CopyOut<float>(dgammaWorkspaceGM, dgammaResult, NAlign);
+    outQueueDgamma.FreeTensor(dgammaResult);
 }
 
 template <typename T, typename PD_GAMMA_TYPE, typename TilingDataT>
@@ -415,155 +564,6 @@ __aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingD
             }
         }
     }
-}
-
-template <typename T, typename PD_GAMMA_TYPE, typename TilingDataT>
-__aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingDataT>::EpilogueStag1()
-{
-    // 取cache里的结果，搬运到GM的workspace上
-    LocalTensor<float> dbetaResult = outQueueDbeta.template AllocTensor<float>();
-    CopyUB2UB(dbetaResult, dbetaCache[resultCacheID * NAlign], NAlign);
-    outQueueDbeta.EnQue(dbetaResult);
-    dbetaResult = outQueueDbeta.template DeQue<float>();
-    CopyOut<float>(dbetaWorkspaceGM, dbetaResult, NAlign);
-    outQueueDbeta.FreeTensor(dbetaResult);
-
-    LocalTensor<float> dgammaResult = outQueueDgamma.template AllocTensor<float>();
-    CopyUB2UB(dgammaResult, dgammaCache[resultCacheID * NAlign], NAlign);
-    outQueueDgamma.EnQue(dgammaResult);
-    dgammaResult = outQueueDgamma.template DeQue<float>();
-    CopyOut<float>(dgammaWorkspaceGM, dgammaResult, NAlign);
-    outQueueDgamma.FreeTensor(dgammaResult);
-}
-
-template <typename T, typename PD_GAMMA_TYPE, typename TilingDataT>
-__aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingDataT>::Stage2()
-{
-    // stage 2: core 0 做核间 ReduceSum RA
-    dbetaWorkspaceGM.SetGlobalBuffer((__gm__ float*)savedWorkspaceAddr, blockDim * NAlign);
-    dgammaWorkspaceGM.SetGlobalBuffer((__gm__ float*)savedWorkspaceAddr + blockDim * NAlign, blockDim * NAlign);
-    dgammaOutTensorGM.SetGlobalBuffer((__gm__ PD_GAMMA_TYPE*)savedPdGammaAddr, N);
-    dbetaOutTensorGM.SetGlobalBuffer((__gm__ PD_GAMMA_TYPE*)savedPdBetaAddr, N);
-
-    LocalTensor<float> tmpData = tmpDataBuffer.Get<float>();
-    LocalTensor<float> reduceSumTensor = reduceSumBuffer.Get<float>();
-
-    // dbeta: 从workspace搬运到x buffer, ReduceSum RA, cast, CopyOut
-    LocalTensor<float> dbetaData = inQueueX.template AllocTensor<float>();
-    CopyIn(dbetaData, dbetaWorkspaceGM, blockDim * NAlign);
-    inQueueX.EnQue(dbetaData);
-    dbetaData = inQueueX.template DeQue<float>();
-
-    uint32_t srcShape[2] = {static_cast<uint32_t>(blockDim), static_cast<uint32_t>(NAlign)};
-    LocalTensor<PD_GAMMA_TYPE> dbetaOut = outQueueDbeta.template AllocTensor<PD_GAMMA_TYPE>();
-    if constexpr (IsSameType<PD_GAMMA_TYPE, float>::value) {
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, false>(
-            dbetaOut, dbetaData, tmpData.template ReinterpretCast<uint8_t>(), srcShape, false);
-    } else {
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, false>(
-            reduceSumTensor, dbetaData, tmpData.template ReinterpretCast<uint8_t>(), srcShape, false);
-        CopyUB2UBWithCast<PD_GAMMA_TYPE>(dbetaOut, reduceSumTensor, N);
-    }
-    inQueueX.FreeTensor(dbetaData);
-    outQueueDbeta.EnQue(dbetaOut);
-    dbetaOut = outQueueDbeta.template DeQue<PD_GAMMA_TYPE>();
-    CopyOut<PD_GAMMA_TYPE>(dbetaOutTensorGM, dbetaOut, N);
-    outQueueDbeta.FreeTensor(dbetaOut);
-
-    // dgamma: 从workspace搬运到dy buffer, ReduceSum RA, cast, CopyOut
-    LocalTensor<float> dgammaData = inQueueDy.template AllocTensor<float>();
-    CopyIn(dgammaData, dgammaWorkspaceGM, blockDim * NAlign);
-    inQueueDy.EnQue(dgammaData);
-    dgammaData = inQueueDy.template DeQue<float>();
-
-    uint32_t srcShape[2] = {static_cast<uint32_t>(blockDim), static_cast<uint32_t>(NAlign)};
-    LocalTensor<PD_GAMMA_TYPE> dgammaOut = outQueueDgamma.template AllocTensor<PD_GAMMA_TYPE>();
-    if constexpr (IsSameType<PD_GAMMA_TYPE, float>::value) {
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, false>(
-            dgammaOut, dgammaData, tmpData.template ReinterpretCast<uint8_t>(), srcShape, false);
-    } else {
-        AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, false>(
-            reduceSumTensor, dgammaData, tmpData.template ReinterpretCast<uint8_t>(), srcShape, false);
-        CopyUB2UBWithCast<PD_GAMMA_TYPE>(dgammaOut, reduceSumTensor, N);
-    }
-    inQueueDy.FreeTensor(dgammaData);
-    outQueueDgamma.EnQue(dgammaOut);
-    dgammaOut = outQueueDgamma.template DeQue<PD_GAMMA_TYPE>();
-    CopyOut<PD_GAMMA_TYPE>(dgammaOutTensorGM, dgammaOut, N);
-    outQueueDgamma.FreeTensor(dgammaOut);
-}
-
-template <typename T, typename PD_GAMMA_TYPE, typename TilingDataT>
-__aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingDataT>::Process()
-{
-    if (GetBlockIdx() < blockDim) {
-        // stage 1: 核内累加
-        dbetaCache = dbetaCacheBuffer.Get<float>();
-        dgammaCache = dgammaCacheBuffer.Get<float>();
-
-        int64_t loopCnt = basicBlockLoop ? basicBlockLoop : 1;
-
-        for (int64_t i = 0; i < loopCnt; ++i) {
-            int64_t curMfactor = (currentLoop != 0) ? MAlign : currentMTail;
-
-            // 1. 搬运主块数据
-            LocalTensor<float> mean;
-            LocalTensor<float> rstd;
-            CopyInData(i, curMfactor, dyMain_, xMain_, mean, rstd);
-
-            // 2. 主块计算: dgamma VF计算 dy_mul_x_norm (结果放回x)
-            ComputeDyMulXNormMain(dyMain_, xMain_, rstd, mean, NAlign, curMfactor, MAlign);
-
-            // 3. 折叠块: 将非2的幂部分累加到主块上
-            if (basicBlockLoop != 0 && ((i < mainFoldCount) || (i == mainFoldCount && currentMTail > 0 && currentLoop != 0))) {
-                int64_t foldMfactor = (i < mainFoldCount) ? MAlign : currentMTail;
-                int64_t foldIdx = i + basicBlockLoop;
-
-                LocalTensor<float> foldDy;
-                LocalTensor<float> foldX;
-                LocalTensor<float> foldMean;
-                LocalTensor<float> foldRstd;
-                CopyInData(foldIdx, foldMfactor, foldDy, foldX, foldMean, foldRstd);
-
-                // 融合VF计算fold块 dy_mul_x_norm 累加到xMain, 同时cast foldDy并累加到dyMain
-                ComputeDyMulXNormFold(foldDy, foldX, foldRstd, foldMean, xMain_, dyMain_, NAlign, foldMfactor, MAlign);
-
-                inQueueMean.FreeTensor(foldMean);
-                inQueueRstd.FreeTensor(foldRstd);
-                inQueueDy.FreeTensor(foldDy);
-                inQueueX.FreeTensor(foldX);
-            }
-
-            // 4. 求和环节: LastReduceSum + UpdateCache
-            int64_t cacheID = GetCacheID(i);
-            LocalTensor<float> reduceSumTensor = reduceSumBuffer.Get<float>();
-            LocalTensor<float> dbetaSum = reduceSumTensor;
-            LocalTensor<float> dgammaSum = reduceSumTensor[NAlign];
-            LocalTensor<float> tmpData = tmpDataBuffer.Get<float>();
-
-            LastReduceSum(dbetaSum, dyMain_, tmpData, NAlign, curMfactor, MAlign);
-            UpdateCache(dbetaCache, dbetaSum, cacheID, NAlign, NAlign);
-
-            LastReduceSum(dgammaSum, xMain_, tmpData, NAlign, curMfactor, MAlign);
-            UpdateCache(dgammaCache, dgammaSum, cacheID, NAlign, NAlign);
-
-            // 释放 dy x mean rstd
-            inQueueMean.FreeTensor(mean);
-            inQueueRstd.FreeTensor(rstd);
-            inQueueDy.FreeTensor(dyMain_);
-            inQueueX.FreeTensor(xMain_);
-        }
-
-        EpilogueStag1();
-    }
-
-    SyncAll();
-
-    if (GetBlockIdx() != 0) {
-        return;
-    }
-
-    Stage2();
 }
 
 } // namespace LayerNormGrad
