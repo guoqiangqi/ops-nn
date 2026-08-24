@@ -12,6 +12,10 @@
 <td style="text-align:center">√</td>
 </tr>
 <tr>
+<td><term>Kirin9030</term></td>
+<td style="text-align:center">√</td>
+</tr>
+<tr>
 <td><term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term></td>
 <td style="text-align:center">×</td>
 </tr>
@@ -146,6 +150,20 @@
 </table>
 
 ## 约束说明
+
+- Kirin9030：
+  - 仅支持FLOAT16。
+  - 支持运行时动态shape编译，输入、filter和输出在执行tiling时必须是
+    具体的4维shape；不支持动态rank。
+  - 支持NCHW/OIHW/NCHW和NHWC/HWCN/NHWC两组格式。可选bias为
+    FLOAT16一维张量，可选offset_w为长度1的INT8一维张量。
+  - 支持显式或派生padding、stride、dilation和groups；具体几何与资源
+    组合由注册tiling校验，不满足当前Kirin9030实现范围时明确返回失败。
+  - `enable_hf32=true`不支持。当前Kirin9030执行配置限定为单block，
+    不代表算子数学语义本身具有单核限制。
+  - Kirin9030产品实现由`op_kernel/arch31`和
+    `op_host/op_tiling/arch31`共同维护；注册tiling是正式执行路径唯一的
+    tiling数据生产者。
 
 - Ascend 950PR/Ascend 950DT：
   - 当`x`数据类型为`HIFLOAT8`时，`filter`的数据类型必须与`x`一致。`N`维度大小应该大于等于0。`H`、`W`维度大小应该大于等于0（等于0的场景仅在输出`y`的`H`、`W`维度也等于0时支持）。`C`维度大小应该大于等于0（等于0的场景仅在输出`y`的任意维度也等于0时支持）。

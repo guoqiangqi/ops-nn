@@ -116,6 +116,11 @@ function(gen_es_nn_lib_ready_cust)
     DESTINATION ${ES_LIB_INSTALL_DIR}
     OPTIONAL
   )
+  install(
+    FILES ${CMAKE_BINARY_DIR}/es_packages_math/lib64/libes_math.so
+    DESTINATION ${ES_LIB_INSTALL_DIR}
+    OPTIONAL
+  )
 endfunction()
 
 # graph_plugin shared
@@ -239,6 +244,10 @@ function(gen_cust_opapi_symbol)
 
   if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
     add_dependencies(cust_opapi opapi_math)
+    install(
+      TARGETS opapi_math
+      LIBRARY DESTINATION ${ACLNN_LIB_INSTALL_DIR}
+    )
   endif()
 
   target_sources(
@@ -264,14 +273,17 @@ function(gen_cust_optiling_symbol)
   target_sources(
     cust_opmaster
     PUBLIC $<$<TARGET_EXISTS:${OPHOST_NAME}_tiling_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_tiling_obj>>
+           $<$<TARGET_EXISTS:${OPHOST_NAME}_infer_obj>:$<TARGET_OBJECTS:${OPHOST_NAME}_infer_obj>>
            $<$<TARGET_EXISTS:${COMMON_NAME}_obj>:$<TARGET_OBJECTS:${COMMON_NAME}_obj>>
            $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
+           $<$<TARGET_EXISTS:opbase_infer_objs>:$<TARGET_OBJECTS:opbase_infer_objs>>
            $<$<TARGET_EXISTS:opbase_tiling_objs>:$<TARGET_OBJECTS:opbase_tiling_objs>>
     )
 
   target_link_libraries(
     cust_opmaster
     PUBLIC $<BUILD_INTERFACE:intf_pub_cxx17>
+    mmpa
     -Wl,-Bsymbolic
     )
 endfunction()
@@ -329,6 +341,7 @@ function(gen_cust_proto_symbol)
       -Wl,--no-as-needed
       es_math
       es_nn
+      mmpa
       -Wl,--as-needed
   )
   file(GLOB_RECURSE proto_headers ${ASCEND_AUTOGEN_PATH}/*_proto.h)

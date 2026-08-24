@@ -42,6 +42,19 @@ function(pack_custom)
       LIBRARY
         ${op_package_list}
     )
+
+    set(cust_proto_package_target ${PACK_CUSTOM_NAME}_ascendc_cust_op_proto)
+    if(TARGET ${cust_proto_package_target})
+      set_target_properties(${cust_proto_package_target} PROPERTIES
+        INSTALL_RPATH "\$ORIGIN/../../../es/lib/linux/${CMAKE_SYSTEM_PROCESSOR}"
+      )
+    endif()
+    set(cust_opapi_package_target ${PACK_CUSTOM_NAME}_ascendc_cust_opapi)
+    if(TARGET ${cust_opapi_package_target})
+      set_target_properties(${cust_opapi_package_target} PROPERTIES
+        INSTALL_RPATH "\$ORIGIN"
+      )
+    endif()
   endif()
 endfunction()
 

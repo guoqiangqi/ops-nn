@@ -8,6 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#if defined(CONV2DV2_ARCH31_PRODUCT)
+#include "arch31/conv2d_v2.cpp"
+#else
+
 /*!
  * \file conv2dv2_apt.cpp
  * \brief
@@ -185,3 +189,5 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
 
 #endif
 }
+
+#endif // CONV2DV2_ARCH31_PRODUCT

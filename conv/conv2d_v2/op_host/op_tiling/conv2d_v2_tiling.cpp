@@ -14,6 +14,7 @@
  */
 
 #include "arch35/conv2d_v2_base_tiling.h"
+#include "arch31/conv2d_v2_tiling.h"
 
 #include "op_host/tiling_templates_registry.h"
 #include "register/op_def_registry.h"
@@ -26,7 +27,17 @@ namespace optiling {
 // using op_tiling register capability in "tiling_templates_registry" for AscendC conv2d operator
 CONV_REGISTER_TILING_TEMPLATE(Conv2DV2, Conv2dBaseTiling, static_cast<int32_t>(NpuArch::DAV_3510), 0);
 
-static ge::graphStatus Conv2DV2TilingFunc(gert::TilingContext* context) { return ConvTilingFunc(context); }
+static ge::graphStatus Conv2DV2TilingFunc(gert::TilingContext* context)
+{
+    if (context == nullptr || context->GetPlatformInfo() == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto platform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    if (platform.GetCurNpuArch() == NpuArch::DAV_3113) {
+        return TilingConv2DV2Arch31(context);
+    }
+    return ConvTilingFunc(context);
+}
 
 IMPL_OP_OPTILING(Conv2DV2).Tiling(Conv2DV2TilingFunc).TilingParse<ConvTilingParseInfo>(TilingPrepareForConv);
 } // namespace optiling
