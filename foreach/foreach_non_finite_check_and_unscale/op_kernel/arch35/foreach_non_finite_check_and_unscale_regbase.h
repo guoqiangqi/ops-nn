@@ -12,6 +12,7 @@
  * \file foreach_non_finite_check_and_unscale_regbase.h
  * \brief
  */
+// ci测试
 #ifndef FOREACH_NON_FINITE_CHECK_AND_UNSCALE_REGBASE_H
 #define FOREACH_NON_FINITE_CHECK_AND_UNSCALE_REGBASE_H
 
