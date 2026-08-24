@@ -36,42 +36,62 @@ protected:
 TEST_F(InplaceApplyFtrlV2KernelTest, test_fp32_basic)
 {
     constexpr size_t numElements = 256;
-    size_t dataSize = numElements * sizeof(float);
+    constexpr uint32_t blockDim = 1;
+    const size_t dataSize = numElements * sizeof(float);
+    const size_t scalarSize = sizeof(float);
 
-    InplaceApplyFtrlV2TilingData tilingData;
-    tilingData.totalElements = numElements;
-    tilingData.blockFactor = numElements;
-    tilingData.ubFactor = numElements;
+    auto* var = static_cast<uint8_t*>(AscendC::GmAlloc(dataSize));
+    auto* accum = static_cast<uint8_t*>(AscendC::GmAlloc(dataSize));
+    auto* linear = static_cast<uint8_t*>(AscendC::GmAlloc(dataSize));
+    auto* grad = static_cast<uint8_t*>(AscendC::GmAlloc(dataSize));
+    auto* lr = static_cast<uint8_t*>(AscendC::GmAlloc(scalarSize));
+    auto* l1 = static_cast<uint8_t*>(AscendC::GmAlloc(scalarSize));
+    auto* l2 = static_cast<uint8_t*>(AscendC::GmAlloc(scalarSize));
+    auto* l2Shrinkage = static_cast<uint8_t*>(AscendC::GmAlloc(scalarSize));
+    auto* lrPower = static_cast<uint8_t*>(AscendC::GmAlloc(scalarSize));
+    auto* varOut = static_cast<uint8_t*>(AscendC::GmAlloc(dataSize));
+    auto* accumOut = static_cast<uint8_t*>(AscendC::GmAlloc(dataSize));
+    auto* linearOut = static_cast<uint8_t*>(AscendC::GmAlloc(dataSize));
+    auto* workspace = static_cast<uint8_t*>(AscendC::GmAlloc(1024));
+    auto* tiling = static_cast<uint8_t*>(AscendC::GmAlloc(sizeof(InplaceApplyFtrlV2TilingData)));
 
+    auto* varData = reinterpret_cast<float*>(var);
+    auto* accumData = reinterpret_cast<float*>(accum);
+    auto* linearData = reinterpret_cast<float*>(linear);
+    auto* gradData = reinterpret_cast<float*>(grad);
+    for (size_t i = 0; i < numElements; ++i) {
+        varData[i] = 0.5f;
+        accumData[i] = 0.3f;
+        linearData[i] = 0.1f;
+        gradData[i] = 0.01f;
+    }
+    *reinterpret_cast<float*>(lr) = 0.1f;
+    *reinterpret_cast<float*>(l1) = 0.01f;
+    *reinterpret_cast<float*>(l2) = 0.001f;
+    *reinterpret_cast<float*>(l2Shrinkage) = 0.0f;
+    *reinterpret_cast<float*>(lrPower) = -0.5f;
 
+    auto* tilingData = reinterpret_cast<InplaceApplyFtrlV2TilingData*>(tiling);
+    tilingData->totalElements = numElements;
+    tilingData->blockFactor = numElements;
+    tilingData->ubFactor = numElements;
 
-    vector<float> var(numElements, 0.5f);
-    vector<float> accum(numElements, 0.3f);
-    vector<float> linear(numElements, 0.1f);
-    vector<float> grad(numElements, 0.01f);
-    vector<float> lr = {0.1f};
-    vector<float> l1 = {0.01f};
-    vector<float> l2 = {0.001f};
-    vector<float> l2Shrinkage = {0.0f};
-    vector<float> lrPower = {-0.5f};
-    vector<float> varOut(numElements, 0.0f);
-    vector<float> accumOut(numElements, 0.0f);
-    vector<float> linearOut(numElements, 0.0f);
-    vector<uint8_t> workspace(1024, 0);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(inplace_apply_ftrl_v2, blockDim, var, accum, linear, grad, lr, l1, l2, l2Shrinkage, lrPower, varOut,
+                accumOut, linearOut, workspace, tiling);
 
-#ifdef __CCE_KT_TEST__
-    TilingDataCopy(tilingData, tilingBuf.data(), sizeof(InplaceApplyFtrlV2TilingData));
-    EXPECT_EQ(reinterpret_cast<uintptr_t>(tilingBuf.data()) % 64, 0);
-
-    auto* kernel = tiki::otb::KernelRegistry::GetInstance();
-    auto tilingAddr = tiki::otb::AllocKernelTensor(tilingBuf.size());
-
-    ICPU_RUN({
-        inplace_apply_ftrl_v2(var.data(), accum.data(), linear.data(), grad.data(), lr.data(), l1.data(), l2.data(),
-                              l2Shrinkage.data(), lrPower.data(), varOut.data(), accumOut.data(), linearOut.data(),
-                              workspace.data(), tilingAddr);
-    });
-    tiki::otb::FreeKernelTensor(tilingAddr);
-#endif
-    SUCCEED();
+    AscendC::GmFree(var);
+    AscendC::GmFree(accum);
+    AscendC::GmFree(linear);
+    AscendC::GmFree(grad);
+    AscendC::GmFree(lr);
+    AscendC::GmFree(l1);
+    AscendC::GmFree(l2);
+    AscendC::GmFree(l2Shrinkage);
+    AscendC::GmFree(lrPower);
+    AscendC::GmFree(varOut);
+    AscendC::GmFree(accumOut);
+    AscendC::GmFree(linearOut);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
 }

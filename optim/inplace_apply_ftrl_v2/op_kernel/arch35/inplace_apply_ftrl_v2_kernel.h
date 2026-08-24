@@ -46,9 +46,12 @@ constexpr float FLOAT_HALF = 0.5f;
 constexpr float FLOAT_NEG_ONE = -1.0f;
 constexpr float POW_FLOOR_EPS = 1e-30f;
 constexpr float RELATIVE_MIN_Q = 1e-4f;
+constexpr float RELATIVE_MIN_Q_P025_SQRT = 1e-4f;
 constexpr float RELATIVE_MAX_Q_P09 = 0.02f;
 constexpr float RELATIVE_MIN_Q_P15 = 2e-4f;
 constexpr float RELATIVE_MAX_Q_P15 = 0.01f;
+constexpr float RELATIVE_POLY_MIN_Q_P15 = 2e-6f;
+constexpr float RELATIVE_POLY_MAX_Q_P15 = 1e-5f;
 constexpr float LR_POWER_ZERO = 0.0f;
 
 static constexpr PowerConfig kDoubleFloatPowerConfig = {PowerAlgo::DOUBLE_FLOAT_TECH};
@@ -58,6 +61,7 @@ constexpr float LR_POWER_NEG_TWO = -2.0f;
 constexpr float LR_POWER_NEG_THREE = -3.0f;
 constexpr float LR_POWER_NEG_POINT_ONE = -0.1f;
 constexpr float LR_POWER_NEG_POINT_TWO_FIVE = -0.25f;
+constexpr float LR_POWER_NEG_POINT_SEVEN_FIVE = -0.75f;
 constexpr float LR_POWER_NEG_POINT_ZERO_ONE = -0.01f;
 constexpr float LR_POWER_NEG_POINT_NINE = -0.9f;
 constexpr float LR_POWER_NEG_ONE_POINT_FIVE = -1.5f;
@@ -67,6 +71,7 @@ static constexpr DivConfig DIV_0ULP_CONFIG = {DivAlgo::PRECISION_0ULP_FTZ_FALSE}
 template <typename T>
 class InplaceApplyFtrlV2 {
     static constexpr bool IS_FLOAT = std::is_same<T, float>::value;
+    static constexpr bool IS_HALF = std::is_same<T, half>::value;
     static constexpr bool DIRECT_SCALAR = std::is_same<T, float>::value || std::is_same<T, half>::value;
     static constexpr int64_t DMA_BLOCK_ELEM = 32 / static_cast<int64_t>(sizeof(T));
 
@@ -133,6 +138,8 @@ private:
     float l2sScalar_ = 0.0f;
     float lrPowerScalar_ = 0.0f;
     float negLrPower_ = 0.0f;
+    float relativeC2_ = 0.0f;
+    float relativeC3_ = 0.0f;
     float twoL2_ = 0.0f;
     float twoL2s_ = 0.0f;
 
@@ -254,6 +261,8 @@ __aicore__ inline void InplaceApplyFtrlV2<T>::LoadScalars(GM_ADDR lr, GM_ADDR l1
     l2sScalar_ = LoadScalar(l2_shrinkage);
     lrPowerScalar_ = LoadScalar(lrPower);
     negLrPower_ = -lrPowerScalar_;
+    relativeC2_ = negLrPower_ * (negLrPower_ - 1.0f) * 0.5f;
+    relativeC3_ = negLrPower_ * (negLrPower_ - 1.0f) * (negLrPower_ - 2.0f) / 6.0f;
     twoL2s_ = 2.0f * l2sScalar_;
     twoL2_ = 2.0f * l2Scalar_;
 }
@@ -415,6 +424,18 @@ __aicore__ inline void InplaceApplyFtrlV2<T>::ComputePow(int32_t n)
     } else if (lrPowerScalar_ == LR_POWER_NEG_HALF) {
         Sqrt<float, SQRT_0ULP_CONFIG>(powNew_, accumNew_, n);
         Sqrt<float, SQRT_0ULP_CONFIG>(tmpB_, srcAccum_, n);
+    } else if (lrPowerScalar_ == LR_POWER_NEG_POINT_SEVEN_FIVE) {
+        Sqrt<float, SQRT_0ULP_CONFIG>(tmpA_, accumNew_, n);
+        Mul(tmpA_, accumNew_, tmpA_, n);
+        Sqrt<float, SQRT_0ULP_CONFIG>(powNew_, tmpA_, n);
+        Sqrt<float, SQRT_0ULP_CONFIG>(tmpA_, srcAccum_, n);
+        Mul(tmpA_, srcAccum_, tmpA_, n);
+        Sqrt<float, SQRT_0ULP_CONFIG>(tmpB_, tmpA_, n);
+    } else if (lrPowerScalar_ == LR_POWER_NEG_ONE_POINT_FIVE) {
+        Sqrt<float, SQRT_0ULP_CONFIG>(tmpA_, accumNew_, n);
+        Mul(powNew_, accumNew_, tmpA_, n);
+        Sqrt<float, SQRT_0ULP_CONFIG>(tmpA_, srcAccum_, n);
+        Mul(tmpB_, srcAccum_, tmpA_, n);
     } else {
         Adds(tmpA_, accumNew_, POW_FLOOR_EPS, n);
         Adds(tmpB_, srcAccum_, POW_FLOOR_EPS, n);
@@ -435,9 +456,42 @@ __aicore__ inline void InplaceApplyFtrlV2<T>::ComputeLinearAndQuad(int32_t n)
         Sub(quad_, powNew_, tmpB_, n);
         Div<float, DIV_0ULP_CONFIG>(tmpA_, accumNew_, srcAccum_, n);
         Adds(linearNew_, tmpA_, FLOAT_NEG_ONE, n);
-        Power<float, false, kDoubleFloatPowerConfig>(tmpA_, tmpA_, negLrPower_, static_cast<uint32_t>(n));
+        if (lrPowerScalar_ == LR_POWER_NEG_POINT_TWO_FIVE) {
+            Adds(srcGrad_, tmpA_, FLOAT_ZERO, n);
+            Power<float, false, kDoubleFloatPowerConfig>(tmpA_, tmpA_, negLrPower_, static_cast<uint32_t>(n));
+            Sqrt<float, SQRT_0ULP_CONFIG>(srcGrad_, srcGrad_, n);
+            Sqrt<float, SQRT_0ULP_CONFIG>(srcGrad_, srcGrad_, n);
+            CompareScalar(mask_, linearNew_, RELATIVE_MIN_Q_P025_SQRT, CMPMODE::GT, n);
+            Select(tmpA_, mask_, srcGrad_, tmpA_, SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
+        } else if (lrPowerScalar_ == LR_POWER_NEG_ONE_POINT_FIVE) {
+            Sqrt<float, SQRT_0ULP_CONFIG>(srcGrad_, tmpA_, n);
+            Mul(tmpA_, tmpA_, srcGrad_, n);
+        } else {
+            Power<float, false, kDoubleFloatPowerConfig>(tmpA_, tmpA_, negLrPower_, static_cast<uint32_t>(n));
+        }
         Adds(tmpA_, tmpA_, FLOAT_NEG_ONE, n);
         Mul(tmpA_, tmpA_, tmpB_, n);
+
+        if constexpr (IS_HALF) {
+            if (lrPowerScalar_ == LR_POWER_NEG_ONE_POINT_FIVE) {
+                // In the measured FP16 cancellation window, evaluate
+                // (1 + q)^p - 1 with a third-order binomial polynomial. The
+                // first omitted term is O(q^4); other dtypes retain the
+                // direct/relative Power paths because they regressed in A/B.
+                Duplicate(srcGrad_, relativeC3_, n);
+                Mul(srcGrad_, srcGrad_, linearNew_, n);
+                Adds(srcGrad_, srcGrad_, relativeC2_, n);
+                Mul(srcGrad_, srcGrad_, linearNew_, n);
+                Adds(srcGrad_, srcGrad_, negLrPower_, n);
+                Mul(srcGrad_, srcGrad_, linearNew_, n);
+                Mul(srcGrad_, srcGrad_, tmpB_, n);
+                CompareScalar(mask_, linearNew_, RELATIVE_POLY_MIN_Q_P15, CMPMODE::GE, n);
+                Select(srcGrad_, mask_, srcGrad_, quad_, SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
+                CompareScalar(mask_, linearNew_, RELATIVE_POLY_MAX_Q_P15, CMPMODE::LE, n);
+                Select(tmpA_, mask_, srcGrad_, quad_, SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
+            }
+        }
+
         CompareScalar(mask_, srcAccum_, FLOAT_ZERO, CMPMODE::GT, n);
         Select(tmpA_, mask_, tmpA_, quad_, SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
         if (lrPowerScalar_ == LR_POWER_NEG_POINT_NINE) {
@@ -446,10 +500,12 @@ __aicore__ inline void InplaceApplyFtrlV2<T>::ComputeLinearAndQuad(int32_t n)
             CompareScalar(mask_, linearNew_, RELATIVE_MAX_Q_P09, CMPMODE::LE, n);
             Select(tmpA_, mask_, tmpA_, quad_, SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
         } else if (lrPowerScalar_ == LR_POWER_NEG_ONE_POINT_FIVE) {
-            CompareScalar(mask_, linearNew_, RELATIVE_MIN_Q_P15, CMPMODE::GT, n);
-            Select(tmpA_, mask_, tmpA_, quad_, SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
-            CompareScalar(mask_, linearNew_, RELATIVE_MAX_Q_P15, CMPMODE::LE, n);
-            Select(tmpA_, mask_, tmpA_, quad_, SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
+            if constexpr (!IS_HALF) {
+                CompareScalar(mask_, linearNew_, RELATIVE_MIN_Q_P15, CMPMODE::GT, n);
+                Select(tmpA_, mask_, tmpA_, quad_, SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
+                CompareScalar(mask_, linearNew_, RELATIVE_MAX_Q_P15, CMPMODE::LE, n);
+                Select(tmpA_, mask_, tmpA_, quad_, SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
+            }
         }
         // The relative form fixes cancellation for close powers, but adds one
         // extra Power rounding when the two powers are well separated.
@@ -460,6 +516,7 @@ __aicore__ inline void InplaceApplyFtrlV2<T>::ComputeLinearAndQuad(int32_t n)
     } else {
         Sub(tmpA_, powNew_, tmpB_, n);
     }
+
 #if defined(ASCENDC_DUMP) && FTRL_INTERMEDIATE_DUMP
     DumpTensor(tmpA_, 120 + GetBlockIdx() * 1000, n);
 #endif
