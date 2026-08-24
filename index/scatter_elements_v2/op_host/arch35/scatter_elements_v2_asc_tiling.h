@@ -80,7 +80,9 @@ protected:
     void GetCastTypeSize();
     void CombineIndicesAxis();
     uint32_t GetMaxSortTmpBuf(int64_t sortDim);
-    int64_t CalBestBaseSize(int64_t baseXoStart, int64_t baseXoEnd);
+    int64_t GetSortTileBufferSize(int64_t sortDim, uint32_t* sortSharedBufSize = nullptr);
+    bool CanFitSortDim(int64_t sortDim, uint32_t* sortSharedBufSize = nullptr);
+    int64_t FindMaxBaseSize(int64_t baseSizeStart, int64_t baseSizeEnd, int64_t fixedFactor);
 
 private:
     int16_t dim_ = 0;
