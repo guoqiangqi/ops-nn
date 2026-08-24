@@ -386,11 +386,14 @@ private:
             uint32_t address = currentD_ * l;
             if (has_scale_) {
                 Mul(computegradInputLocal[address], computegradOutputLocal[address], computescaleLocal[0], d_size);
+            } else if constexpr (std::is_same<T, float>::value) {
+                Muls(computegradInputLocal[address], computegradOutputLocal[address], 1.0f, d_size);
             } else {
-                // VECIN and VECOUT tensors cannot be copied reliably with the
-                // local DataCopy overload.  Use a vector identity operation so
-                // grad_input is defined when the optional scale is absent.
-                Muls(computegradInputLocal[address], computegradOutputLocal[address], static_cast<T>(1), d_size);
+                // Muls does not support bfloat16 on ascend910b.  Cast to
+                // float and back to perform the identity copy.
+                Cast(gradOutputFp32, computegradOutputLocal[address], RoundMode::CAST_NONE, d_size);
+                PipeBarrier<PIPE_V>();
+                Cast(computegradInputLocal[address], gradOutputFp32, RoundMode::CAST_RINT, d_size);
             }
             PipeBarrier<PIPE_V>();
 
