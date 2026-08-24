@@ -10,6 +10,7 @@
 #include "cube_util.h"
 #include "aclnn_kernels/contiguous.h"
 #include "opdev/tensor_view_utils.h"
+#include "op_api/op_api_def_nn.h"
 #include "opdev/platform.h"
 using namespace op;
 
