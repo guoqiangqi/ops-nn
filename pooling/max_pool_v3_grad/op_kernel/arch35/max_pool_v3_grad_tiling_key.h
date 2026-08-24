@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
@@ -14,12 +14,19 @@
  * \file max_pool_v3_grad_tiling_key.h
  * \brief Tiling key declare for max_pool_v3_grad operator
  *
- * TilingKey 编码场景模式（overlapMode），dtype 由 DTYPE_ORIG_INPUT 宏自动实例化。
+ * TilingKey 编码场景模式（schMode），dtype 由 DTYPE_ORIG_INPUT 宏自动实例化。
  *
+ * SIMT 路径（0-3，绑定 MaxPoolV3GradTilingData）:
  *   schMode = 0 (NON_OVERLAP_NCHW): stride>=kernel, NCHW 4D 布局
  *   schMode = 1 (NON_OVERLAP_NHWC): stride>=kernel, NHWC 4D 布局
  *   schMode = 2 (OVERLAP_NCHW):     stride<kernel,  NCHW 4D 布局（ForwardPass + GatherPass）
  *   schMode = 3 (OVERLAP_NHWC):     stride<kernel,  NHWC 4D 布局（ForwardPass + GatherPass）
+ *
+ * SIMD 路径（4-7，绑定 MaxPoolGradWithArgmaxNCHWTilingCommonData）:
+ *   schMode = 4 (SMALL_NCHW_NO_CHECK): 小 kernel, NCHW, 不检查 range
+ *   schMode = 5 (SMALL_NCHW_CHECK):    小 kernel, NCHW, 检查 range
+ *   schMode = 6 (BIG_NCHW_NO_CHECK):   大 kernel, NCHW, 不检查 range
+ *   schMode = 7 (BIG_NCHW_CHECK):      大 kernel, NCHW, 检查 range
  */
 
 #ifndef MAX_POOL_V3_GRAD_TILING_KEY_H_
@@ -27,30 +34,43 @@
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
-// schMode 编码：bit0=overlapMode, bit1=inputFormat
+// schMode 编码：0-3 SIMT, 4-7 SIMD
 #define MAX_POOL_V3_GRAD_TPL_MODE_NON_OVERLAP_NCHW 0
 #define MAX_POOL_V3_GRAD_TPL_MODE_NON_OVERLAP_NHWC 1
 #define MAX_POOL_V3_GRAD_TPL_MODE_OVERLAP_NCHW 2
 #define MAX_POOL_V3_GRAD_TPL_MODE_OVERLAP_NHWC 3
+#define MAX_POOL_V3_GRAD_TPL_MODE_SMALL_NCHW_NO_CHECK 4
+#define MAX_POOL_V3_GRAD_TPL_MODE_SMALL_NCHW_CHECK 5
+#define MAX_POOL_V3_GRAD_TPL_MODE_BIG_NCHW_NO_CHECK 6
+#define MAX_POOL_V3_GRAD_TPL_MODE_BIG_NCHW_CHECK 7
 
 ASCENDC_TPL_ARGS_DECL(MaxPoolV3Grad,
-                      ASCENDC_TPL_UINT_DECL(schMode, 2, ASCENDC_TPL_UI_LIST, MAX_POOL_V3_GRAD_TPL_MODE_NON_OVERLAP_NCHW,
+                      ASCENDC_TPL_UINT_DECL(schMode, ASCENDC_TPL_4_BW, ASCENDC_TPL_UI_LIST,
+                                            MAX_POOL_V3_GRAD_TPL_MODE_NON_OVERLAP_NCHW,
                                             MAX_POOL_V3_GRAD_TPL_MODE_NON_OVERLAP_NHWC,
                                             MAX_POOL_V3_GRAD_TPL_MODE_OVERLAP_NCHW,
-                                            MAX_POOL_V3_GRAD_TPL_MODE_OVERLAP_NHWC));
+                                            MAX_POOL_V3_GRAD_TPL_MODE_OVERLAP_NHWC,
+                                            MAX_POOL_V3_GRAD_TPL_MODE_SMALL_NCHW_NO_CHECK,
+                                            MAX_POOL_V3_GRAD_TPL_MODE_SMALL_NCHW_CHECK,
+                                            MAX_POOL_V3_GRAD_TPL_MODE_BIG_NCHW_NO_CHECK,
+                                            MAX_POOL_V3_GRAD_TPL_MODE_BIG_NCHW_CHECK));
 
 ASCENDC_TPL_SEL(
+    // SIMT 0-3: MaxPoolV3GradTilingData（所有 SIMT schMode 值共享同一 tiling struct）
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
-                         ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST, MAX_POOL_V3_GRAD_TPL_MODE_NON_OVERLAP_NCHW),
+                         ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST,
+                                              MAX_POOL_V3_GRAD_TPL_MODE_NON_OVERLAP_NCHW,
+                                              MAX_POOL_V3_GRAD_TPL_MODE_NON_OVERLAP_NHWC,
+                                              MAX_POOL_V3_GRAD_TPL_MODE_OVERLAP_NCHW,
+                                              MAX_POOL_V3_GRAD_TPL_MODE_OVERLAP_NHWC),
                          ASCENDC_TPL_TILING_STRUCT_SEL(MaxPoolV3GradTilingData)),
+    // SIMD 4-7: MaxPoolGradWithArgmaxNCHWTilingCommonData（所有 SIMD schMode 值共享同一 tiling struct）
     ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
-                         ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST, MAX_POOL_V3_GRAD_TPL_MODE_NON_OVERLAP_NHWC),
-                         ASCENDC_TPL_TILING_STRUCT_SEL(MaxPoolV3GradTilingData)),
-    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
-                         ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST, MAX_POOL_V3_GRAD_TPL_MODE_OVERLAP_NCHW),
-                         ASCENDC_TPL_TILING_STRUCT_SEL(MaxPoolV3GradTilingData)),
-    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
-                         ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST, MAX_POOL_V3_GRAD_TPL_MODE_OVERLAP_NHWC),
-                         ASCENDC_TPL_TILING_STRUCT_SEL(MaxPoolV3GradTilingData)));
+                         ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST,
+                                              MAX_POOL_V3_GRAD_TPL_MODE_SMALL_NCHW_NO_CHECK,
+                                              MAX_POOL_V3_GRAD_TPL_MODE_SMALL_NCHW_CHECK,
+                                              MAX_POOL_V3_GRAD_TPL_MODE_BIG_NCHW_NO_CHECK,
+                                              MAX_POOL_V3_GRAD_TPL_MODE_BIG_NCHW_CHECK),
+                         ASCENDC_TPL_TILING_STRUCT_SEL(MaxPoolGradWithArgmaxNCHWTilingCommonData)));
 
 #endif // MAX_POOL_V3_GRAD_TILING_KEY_H_

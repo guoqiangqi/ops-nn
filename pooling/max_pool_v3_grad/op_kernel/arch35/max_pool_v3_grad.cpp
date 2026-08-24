@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
@@ -14,46 +14,96 @@
  * \file max_pool_v3_grad.cpp
  * \brief Kernel entry for max_pool_v3_grad operator
  *
- * TilingKey 编码 overlapMode + inputFormat
- *   schMode = 0 (NON_OVERLAP_NCHW): stride>=kernel, NCHW 4D 布局
- *   schMode = 1 (NON_OVERLAP_NHWC): stride>=kernel, NHWC 4D 布局
- *   schMode = 2 (OVERLAP_NCHW):     stride<kernel,  NCHW 4D 布局（ForwardPass + GatherPass）
- *   schMode = 3 (OVERLAP_NHWC):     stride<kernel,  NHWC 4D 布局（ForwardPass + GatherPass）
+ * TilingKey 编码 schMode:
+ *   schMode = 0 (NON_OVERLAP_NCHW): stride>=kernel, NCHW 4D 布局 (SIMT)
+ *   schMode = 1 (NON_OVERLAP_NHWC): stride>=kernel, NHWC 4D 布局 (SIMT)
+ *   schMode = 2 (OVERLAP_NCHW):     stride<kernel,  NCHW 4D 布局 (SIMT)
+ *   schMode = 3 (OVERLAP_NHWC):     stride<kernel,  NHWC 4D 布局 (SIMT)
+ *   schMode = 4 (SMALL_NCHW_NO_CHECK): 小 kernel, NCHW, 不检查 range (SIMD)
+ *   schMode = 5 (SMALL_NCHW_CHECK):    小 kernel, NCHW, 检查 range (SIMD)
+ *   schMode = 6 (BIG_NCHW_NO_CHECK):   大 kernel, NCHW, 不检查 range (SIMD)
+ *   schMode = 7 (BIG_NCHW_CHECK):      大 kernel, NCHW, 检查 range (SIMD)
  *
  * 入口参数顺序 = 原型 INPUTs(orig_input, orig_output, grad) + OUTPUTs(out_grad)
  *              + 固定尾参 (workspace, tiling)，不含 ATTR (通过 tilingData 传递)。
  *
- * ⚠️ workspace 必须通过 GetUserWorkspace 获取用户区指针。
- *    ascend950 (dav_3510) RESERVED_WORKSPACE=16MB，直接使用 workspace 会将用户数据
- *    写入系统保留区，与框架内部 workspace 操作互相踩踏，导致 overlap 路径精度 FAIL。
+ * SIMT 路径 (schMode 0-3):
+ *   ⚠️ workspace 必须通过 GetUserWorkspace 获取用户区指针。
+ *   ascend950 (dav_3510) RESERVED_WORKSPACE=16MB，直接使用 workspace 会将用户数据
+ *   写入系统保留区，与框架内部 workspace 操作互相踩踏，导致 overlap 路径精度 FAIL。
+ *
+ * SIMD 路径 (schMode 4-7):
+ *   复用 max_pool_grad 的 NCHW big/small kernel。
+ *   orig_output 在 SIMD kernel 中不使用（ForwardPass 从 orig_input 重新计算 argmax）。
  */
 
 #include "max_pool_v3_grad_simt.h"
+#include "max_pool_v3_grad_tiling_key.h"
+
+// SIMD 路径: 复用 max_pool_grad 的 kernel headers 和 tiling struct
+// 在 build 目录中，各算子 kernel 源码位于 tbe/ascendc/{op_name}/arch35/
+// 通过 ../../{op_name}/arch35/ 相对路径引用（从当前 arch35/ 目录上溯两级到 tbe/ascendc/）
+#include "../../pool_grad_common/arch35/max_pool_grad_with_argmax_struct_common.h"
+#include "../../max_pool_grad/arch35/max_pool_grad_struct.h"
+#include "../../max_pool_grad/arch35/max_pool_grad_nchw_big_kernel.h"
+#include "../../max_pool_grad/arch35/max_pool_grad_nchw_small_kernel.h"
+
+using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
+using namespace MaxPoolGradNCHWBigKernelNameSpace;
+using namespace MaxPoolGradNCHWSmallKernelNameSpace;
 
 template <uint32_t schMode>
 __global__ __aicore__ void max_pool_v3_grad(GM_ADDR orig_input, GM_ADDR orig_output, GM_ADDR grad, GM_ADDR out_grad,
                                             GM_ADDR workspace, GM_ADDR tiling)
 {
+    // SIMD 路径需要 workspace 非空检查；SIMT 路径在 Process 内处理 workspace
+    if (workspace == nullptr || GetUserWorkspace(workspace) == nullptr || g_coreType == AIC) {
+        return;
+    }
+    TPipe pipe;
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+    // 仅注册一个 default tiling struct（SIMT 路径的 MaxPoolV3GradTilingData）
+    // SIMD 路径的 MaxPoolGradWithArgmaxNCHWTilingCommonData 由 TPL 系统通过
+    // ASCENDC_TPL_TILING_STRUCT_SEL 注册，不需要 REGISTER_TILING_DEFAULT
     REGISTER_TILING_DEFAULT(MaxPoolV3GradTilingData);
-    GET_TILING_DATA_WITH_STRUCT(MaxPoolV3GradTilingData, tilingData, tiling);
-
-    GM_ADDR userWorkspace = AscendC::GetUserWorkspace(workspace);
 
     // if constexpr 编译期分发，每个 schMode 生成独立 kernel binary
-    if constexpr (schMode == MAX_POOL_V3_GRAD_TPL_MODE_NON_OVERLAP_NCHW) {
-        NsMaxPoolV3Grad::Process<DTYPE_ORIG_INPUT, 0, 0>(orig_input, orig_output, grad, out_grad, userWorkspace,
-                                                         &tilingData);
-    }
-    if constexpr (schMode == MAX_POOL_V3_GRAD_TPL_MODE_NON_OVERLAP_NHWC) {
-        NsMaxPoolV3Grad::Process<DTYPE_ORIG_INPUT, 0, 1>(orig_input, orig_output, grad, out_grad, userWorkspace,
-                                                         &tilingData);
-    }
-    if constexpr (schMode == MAX_POOL_V3_GRAD_TPL_MODE_OVERLAP_NCHW) {
-        NsMaxPoolV3Grad::Process<DTYPE_ORIG_INPUT, 1, 0>(orig_input, orig_output, grad, out_grad, userWorkspace,
-                                                         &tilingData);
-    }
-    if constexpr (schMode == MAX_POOL_V3_GRAD_TPL_MODE_OVERLAP_NHWC) {
-        NsMaxPoolV3Grad::Process<DTYPE_ORIG_INPUT, 1, 1>(orig_input, orig_output, grad, out_grad, userWorkspace,
-                                                         &tilingData);
+    if constexpr (schMode <= MAX_POOL_V3_GRAD_TPL_MODE_OVERLAP_NHWC) {
+        // ===== SIMT 路径 (schMode 0-3) =====
+        GET_TILING_DATA_WITH_STRUCT(MaxPoolV3GradTilingData, tilingData, tiling);
+        GM_ADDR userWorkspace = AscendC::GetUserWorkspace(workspace);
+
+        if constexpr (schMode == MAX_POOL_V3_GRAD_TPL_MODE_NON_OVERLAP_NCHW) {
+            NsMaxPoolV3Grad::Process<DTYPE_ORIG_INPUT, 0, 0>(orig_input, orig_output, grad, out_grad, userWorkspace,
+                                                             &tilingData);
+        }
+        if constexpr (schMode == MAX_POOL_V3_GRAD_TPL_MODE_NON_OVERLAP_NHWC) {
+            NsMaxPoolV3Grad::Process<DTYPE_ORIG_INPUT, 0, 1>(orig_input, orig_output, grad, out_grad, userWorkspace,
+                                                             &tilingData);
+        }
+        if constexpr (schMode == MAX_POOL_V3_GRAD_TPL_MODE_OVERLAP_NCHW) {
+            NsMaxPoolV3Grad::Process<DTYPE_ORIG_INPUT, 1, 0>(orig_input, orig_output, grad, out_grad, userWorkspace,
+                                                             &tilingData);
+        }
+        if constexpr (schMode == MAX_POOL_V3_GRAD_TPL_MODE_OVERLAP_NHWC) {
+            NsMaxPoolV3Grad::Process<DTYPE_ORIG_INPUT, 1, 1>(orig_input, orig_output, grad, out_grad, userWorkspace,
+                                                             &tilingData);
+        }
+    } else if constexpr (schMode == MAX_POOL_V3_GRAD_TPL_MODE_SMALL_NCHW_NO_CHECK ||
+                         schMode == MAX_POOL_V3_GRAD_TPL_MODE_SMALL_NCHW_CHECK) {
+        // ===== SIMD 小 kernel 路径 (schMode 4-5) =====
+        GET_TILING_DATA_WITH_STRUCT(MaxPoolGradWithArgmaxNCHWTilingCommonData, tilingData, tiling);
+        constexpr bool isCheckRange = (schMode == MAX_POOL_V3_GRAD_TPL_MODE_SMALL_NCHW_CHECK);
+        PoolGradNCHWSmallKernel<DTYPE_ORIG_INPUT, isCheckRange> op(pipe, tilingData);
+        op.Init(orig_input, orig_output, grad, out_grad);
+        op.Process();
+    } else if constexpr (schMode == MAX_POOL_V3_GRAD_TPL_MODE_BIG_NCHW_NO_CHECK ||
+                         schMode == MAX_POOL_V3_GRAD_TPL_MODE_BIG_NCHW_CHECK) {
+        // ===== SIMD 大 kernel 路径 (schMode 6-7) =====
+        GET_TILING_DATA_WITH_STRUCT(MaxPoolGradWithArgmaxNCHWTilingCommonData, tilingData, tiling);
+        constexpr bool isCheckRange = (schMode == MAX_POOL_V3_GRAD_TPL_MODE_BIG_NCHW_CHECK);
+        MaxPoolGradNCHWBigKernel<DTYPE_ORIG_INPUT, isCheckRange> op;
+        op.Init(orig_input, orig_output, grad, out_grad, pipe, tilingData);
+        op.Process();
     }
 }

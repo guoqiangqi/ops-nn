@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
@@ -14,23 +14,19 @@
  * \file max_pool_v3_grad_tiling.cpp
  * \brief Tiling implementation for max_pool_v3_grad operator
  *
+ * 路径分发:
+ *   NCHW + dilation=1 + isInt32Meet=0 → SIMD 路径 (schMode 4-7)
+ *   其他（NHWC 或 SIMD 不满足）       → SIMT 路径 (schMode 0-3)
+ *
+ * SIMT 路径:
  *   - 输入 shape 强制 4D (GetDimNum() == 4)
- *   - 动态 shape (-1) 拦截: infershape 放行后, tiling 阶段对 -1 维直接报错
- *   - data_format 属性实际影响 H/W/C 维索引:
- *       NCHW: h_dim=2, w_dim=3, c_dim=1
- *       NHWC: h_dim=1, w_dim=2, c_dim=3
- *   - ksize/strides 按 data_format 解析 H/W 维
- *   - totalOutputPos = N × C × Ho × Wo
- *   - totalInputElements = N × C × H × W
- *   - floor_div / ceil_div 对齐 Python // (向负无穷取整)，覆盖空 tensor 场景
- *   - Ho/Wo 钳位 max(Ho,0)/max(Wo,0)，对 VALID/SAME/CALCULATED 三种模式统一生效
- *   - SetScheduleMode(1) 无条件调用 (非重叠/重叠路径均需 SyncAll)
- *   - TilingKey 仅编码 overlapMode，dtype 由 DTYPE_ 宏自动实例化
- *   - GetWorkspaceSizes(1) 无条件调用 (含系统 workspace)
- *   - 属性校验: ksize/strides/pads 长度==4, ksize/strides N/C维==1, ksize[H,W]∈[1,255],
- *               strides[H,W]∈[1,63], pads≥0(CALCULATED), orig_output N/C维==orig_input,
- *               grad shape==orig_output
- *   - workspace: 重叠模式需要 int32 argmax 索引区 (totalOutputPos * sizeof(int32_t))
+ *   - totalOutputPos = N × C × Ho × Wo, totalInputElements = N × C × H × W
+ *   - SetScheduleMode(1), GetWorkspaceSizes(1)
+ *
+ * SIMD 路径:
+ *   - 复用 MaxPoolGradNCHWTilingCommon 进行 UB/Block 切分
+ *   - 填充 MaxPoolGradWithArgmaxNCHWTilingCommonData tiling struct
+ *   - workspace = WS_SYS_SIZE (16MB 系统保留区)
  */
 
 #include <cstdint>
@@ -41,13 +37,18 @@
 #include "util/platform_util.h"
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
+#include "max_pool_v3_grad_tiling.h"
 #include "../../op_kernel/arch35/max_pool_v3_grad_tiling_data.h"
 #include "../../op_kernel/arch35/max_pool_v3_grad_tiling_key.h"
 
 namespace optiling {
 
 using namespace Ops::NN::OpTiling;
+using namespace MaxPoolGradWithArgmaxNHWCNameSpace;
 
+// ============================================================================
+// SIMT 路径常量（保持现有逻辑不变）
+// ============================================================================
 constexpr uint32_t DCACHE_SIZE = 128 * 1024;    // DCache 预留
 constexpr uint32_t STATIC_UB_ESTIMATE = 0;      // 纯 GM 计算模式，无静态 UB 数组
 constexpr int64_t PER_CORE_MIN_ELEMENTS = 1024; // 下限保护，对齐到 32
@@ -63,6 +64,10 @@ constexpr int32_t ATTR_INDEX_CEIL_MODE = 6;
 constexpr int32_t ATTR_LIST_SIZE = 4;
 
 struct MaxPoolV3GradCompileInfo {};
+
+// ============================================================================
+// SIMT 路径辅助函数（保持现有逻辑不变）
+// ============================================================================
 
 static int64_t FloorDiv(int64_t a, int64_t b)
 {
@@ -92,7 +97,7 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     return ge::GRAPH_SUCCESS;
 }
 
-// ValidateAttrs: 属性校验 (与 infershape 形成双重校验)。ksize/strides 按 data_format 解析 H/W 维。
+// ValidateAttrs: 属性校验 (与 infershape 形成双重校验)。
 static ge::graphStatus ValidateAttrs(gert::TilingContext* context, const char* paddingMode, const char* dataFormat,
                                      bool globalPooling, bool ceilMode, const int64_t* ksize, const int64_t* strides,
                                      const int64_t* pads)
@@ -115,8 +120,6 @@ static ge::graphStatus ValidateAttrs(gert::TilingContext* context, const char* p
                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "ceil_mode", "true",
                                                       "must be false under SAME/VALID"),
                 return ge::GRAPH_FAILED);
-    // N/C 维 ksize/strides 必须为 1 (与 canndev check_param 对齐)
-    // NCHW: ksize[0]=N, ksize[1]=C; NHWC: ksize[0]=N, ksize[3]=C
     int32_t cIdx = (dataFormatStr == "NCHW") ? 1 : 3;
     OP_CHECK_IF(ksize[0] != 1 || ksize[cIdx] != 1,
                 OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
@@ -129,8 +132,6 @@ static ge::graphStatus ValidateAttrs(gert::TilingContext* context, const char* p
             context->GetNodeName(), "strides[N], strides[C]",
             (std::to_string(strides[0]) + ", " + std::to_string(strides[cIdx])).c_str(), "strides[N,C] must be 1"),
         return ge::GRAPH_FAILED);
-    // NCHW: ksize[2]/ksize[3], strides[2]/strides[3] 为 H/W 维
-    // NHWC: ksize[1]/ksize[2], strides[1]/strides[2] 为 H/W 维
     int32_t hIdx = (dataFormatStr == "NCHW") ? 2 : 1;
     int32_t wIdx = (dataFormatStr == "NCHW") ? 3 : 2;
     OP_CHECK_IF(ksize[hIdx] < 1 || ksize[hIdx] > 255 || ksize[wIdx] < 1 || ksize[wIdx] > 255,
@@ -158,12 +159,9 @@ static ge::graphStatus ValidateAttrs(gert::TilingContext* context, const char* p
     return ge::GRAPH_SUCCESS;
 }
 
-// IsMulOverflow: 非负乘法溢出检查 (a, b 均 >= 0)。
-// 维度值和元素计数恒非负，乘法溢出仅在此场景发生。
 static bool IsMulOverflow(int64_t a, int64_t b) { return a > 0 && b > 0 && a > INT64_MAX / b; }
 
 // ComputePoolParams: 计算 padding 和输出尺寸 (与 Golden _compute_pool_params 严格对齐)。
-// Ho/Wo 钳位 max(Ho,0)/max(Wo,0)。
 static void ComputePoolParams(int64_t H, int64_t W, int64_t kh, int64_t kw, int64_t sh, int64_t sw,
                               const char* paddingMode, const int64_t* pads, bool ceilMode, int64_t& padTop,
                               int64_t& padLeft, int64_t& Ho, int64_t& Wo)
@@ -195,11 +193,166 @@ static void ComputePoolParams(int64_t H, int64_t W, int64_t kh, int64_t kw, int6
             Wo = FloorDiv(W - kw + padLeft + padRight, sw) + 1;
         }
     }
-    // 钳位为 0 后 totalOutputPos=0，kernel 内循环不执行，返回全 0 out_grad。
     Ho = std::max(Ho, static_cast<int64_t>(0));
     Wo = std::max(Wo, static_cast<int64_t>(0));
 }
 
+// ============================================================================
+// SIMD 路径: DoBufferCalculate 实现
+// 与 max_pool_grad/op_host/arch35/max_pool_grad_nchw_tiling.cpp 中的实现一致
+// ============================================================================
+void MaxPoolV3GradNCHWTilingHelper::DoBufferCalculate()
+{
+    if (inputData->hKernel * inputData->wKernel < V3_GRAD_KSIZE_THRESHOLD) {
+        int64_t hInputInner = Ops::Base::CeilDiv(splitData.hOutputInner + inputData->hKernel - 1, inputData->hStride);
+        int64_t wInputInner = Ops::Base::CeilDiv(splitData.wOutputInner + inputData->wKernel - 1, inputData->wStride);
+        int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock);
+        int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
+        int64_t wInputAligned = Ops::Base::CeilAlign(
+            splitData.wOutputInner + ((inputData->wKernel - V3_GRAD_KERNEL_OFFSET) * inputData->wDilation) * V3_GRAD_DOUBLE,
+            baseData.maxDataNumInOneBlock);
+
+        int64_t inputPlaneSizeHW = hInputInner * wInputInnerAligned;
+        int64_t outputPlaneSizeHW = splitData.hOutputInner * wOutputInnerAligned;
+
+        splitData.inputBufferSize = splitData.highAxisInner *
+                                    (splitData.hOutputInner +
+                                     ((inputData->hKernel - V3_GRAD_KERNEL_OFFSET) * inputData->hDilation) * V3_GRAD_DOUBLE) *
+                                    wInputAligned * baseData.inputBytes;
+        splitData.gradBufferSize = splitData.highAxisInner * inputPlaneSizeHW * baseData.inputBytes;
+        splitData.argmaxBufferSize = splitData.highAxisInner * inputPlaneSizeHW *
+                                     (inputData->isInt32Meet ? V3_GRAD_INT32_SIZE * 2 : V3_GRAD_INT32_SIZE);
+        splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * V3_GRAD_FLOAT32_SIZE;
+
+        int64_t tmpTotalBufferSize = splitData.inputBufferSize + splitData.outputBufferSize + splitData.gradBufferSize;
+        splitData.totalBufferSize = tmpTotalBufferSize * V3_GRAD_DOUBLE_BUFFER + splitData.argmaxBufferSize;
+        if (baseData.isPad == 1) {
+            splitData.totalBufferSize += splitData.inputBufferSize;
+        }
+    } else {
+        const int64_t hArgmaxInner = std::min<int64_t>(
+            inputData->hGrad, Ops::Base::CeilDiv(splitData.hOutputInner + inputData->hKernel - 1, inputData->hStride));
+        const int64_t wArgmaxInner = std::min<int64_t>(
+            inputData->wGrad, Ops::Base::CeilDiv(splitData.wOutputInner + inputData->wKernel - 1, inputData->wStride));
+
+        const int64_t wArgmaxInnerAligned = Ops::Base::CeilAlign(wArgmaxInner, baseData.maxDataNumInOneBlock);
+        const int64_t wOutputInnerAligned = Ops::Base::CeilAlign(splitData.wOutputInner, baseData.maxDataNumInOneBlock);
+
+        const int64_t gradPlaneSizeHW = hArgmaxInner * wArgmaxInnerAligned;
+        const int64_t argmaxPlaneSizeHW = hArgmaxInner * wArgmaxInner;
+        const int64_t outputPlaneSizeHW = splitData.hOutputInner * wOutputInnerAligned;
+
+        splitData.gradBufferSize = splitData.highAxisInner * gradPlaneSizeHW * baseData.inputBytes;
+        splitData.argmaxBufferSize = splitData.highAxisInner * argmaxPlaneSizeHW * baseData.indexBytes;
+        splitData.outputBufferSize = splitData.highAxisInner * outputPlaneSizeHW * V3_GRAD_FLOAT32_SIZE;
+
+        const int64_t fullKernelCount = inputData->hKernel * inputData->wKernel;
+        const int64_t fullKernelBytes = fullKernelCount * baseData.inputBytes;
+        const int64_t forwardInputAvailableBytes = std::max<int64_t>(
+            0, baseData.availableUb - splitData.argmaxBufferSize - V3_GRAD_BIG_MERGE_BUF_ALIGN);
+        const int64_t maxLoadCount = std::max<int64_t>(1, forwardInputAvailableBytes / baseData.inputBytes);
+
+        if (fullKernelBytes <= forwardInputAvailableBytes) {
+            splitData.inputBufferSize = fullKernelBytes;
+        } else {
+            splitData.inputBufferSize = maxLoadCount * baseData.inputBytes;
+        }
+
+        const int64_t forwardStageBufferSize = splitData.inputBufferSize * V3_GRAD_DOUBLE_BUFFER + V3_GRAD_BIG_MERGE_BUF_ALIGN;
+        const int64_t backwardStageBufferSize = splitData.gradBufferSize * V3_GRAD_DOUBLE_BUFFER +
+                                                splitData.outputBufferSize * V3_GRAD_DOUBLE_BUFFER;
+
+        splitData.totalBufferSize = splitData.argmaxBufferSize +
+                                    std::max<int64_t>(forwardStageBufferSize, backwardStageBufferSize);
+    }
+}
+
+// ============================================================================
+// SIMD 路径: 填充 inputData + 执行 NCHW tiling
+// ============================================================================
+static ge::graphStatus DoNCHWSimdTiling(gert::TilingContext* context, int64_t N, int64_t C, int64_t H, int64_t W,
+                                        int64_t Ho, int64_t Wo, int64_t kh, int64_t kw, int64_t sh, int64_t sw,
+                                        int64_t padTop, int64_t padLeft, ge::DataType inputDtype,
+                                        uint64_t ubSize, int64_t coreNum)
+{
+    // 1. 填充 inputData
+    MaxPoolGradWithArgmaxInputInfoCommon inputData;
+    inputData.nX = N;
+    inputData.cX = C;
+    inputData.hX = H;
+    inputData.wX = W;
+    inputData.nGrad = N;
+    inputData.cGrad = C;
+    inputData.hGrad = Ho;
+    inputData.wGrad = Wo;
+    inputData.hKernel = kh;
+    inputData.wKernel = kw;
+    inputData.hStride = sh;
+    inputData.wStride = sw;
+    inputData.hPad = padTop;
+    inputData.wPad = padLeft;
+    inputData.hDilation = 1;  // v3_grad 无 dilation 属性，默认 1
+    inputData.wDilation = 1;
+    inputData.ceilMode = false;  // SIMD 路径不使用 ceilMode（已在 ComputePoolParams 中处理）
+    inputData.inputDtype = inputDtype;
+    inputData.indexDtype = ge::DataType::DT_INT32;
+    inputData.inputFormat = ge::Format::FORMAT_NCHW;
+    // isInt32Meet: H*W 是否超过 INT32_MAX
+    int64_t planeSize = H * W;
+    inputData.isInt32Meet = (planeSize > static_cast<int64_t>(INT32_MAX)) ? 1 : 0;
+
+    // 2. SIMD 能力检查: dilation=1 + isInt32Meet=0
+    if (inputData.isInt32Meet != 0) {
+        OP_LOGI(context->GetNodeName(), "NCHW SIMD not capable: isInt32Meet=%ld, fallback to SIMT",
+                inputData.isInt32Meet);
+        return ge::GRAPH_PARAM_INVALID;  // 回退到 SIMT
+    }
+
+    // 3. 创建 tiling helper 并执行
+    MaxPoolGradWithArgmaxHardwareInfo hwInfo;
+    hwInfo.coreNum = coreNum;
+    hwInfo.ubSize = static_cast<int64_t>(ubSize);
+
+    MaxPoolV3GradNCHWTilingHelper commonTiling(&inputData);
+    commonTiling.InitializationVars(context, &hwInfo);
+
+    if (!commonTiling.CheckUBSize()) {
+        OP_LOGI(context->GetNodeName(), "NCHW SIMD not capable: CheckUBSize failed, fallback to SIMT");
+        return ge::GRAPH_PARAM_INVALID;  // 回退到 SIMT
+    }
+
+    // 4. 确定 schMode: small(4/5) vs big(6/7), check vs no_check
+    bool isBigKernel = (kh * kw >= V3_GRAD_KSIZE_THRESHOLD);
+    bool isCheckRange = (commonTiling.GetSplitData().isCheckRange != 0);
+
+    uint64_t tilingKey = 0;
+    if (!isBigKernel && !isCheckRange) {
+        tilingKey = GET_TPL_TILING_KEY(MAX_POOL_V3_GRAD_TPL_MODE_SMALL_NCHW_NO_CHECK);
+    } else if (!isBigKernel && isCheckRange) {
+        tilingKey = GET_TPL_TILING_KEY(MAX_POOL_V3_GRAD_TPL_MODE_SMALL_NCHW_CHECK);
+    } else if (isBigKernel && !isCheckRange) {
+        tilingKey = GET_TPL_TILING_KEY(MAX_POOL_V3_GRAD_TPL_MODE_BIG_NCHW_NO_CHECK);
+    } else {
+        tilingKey = GET_TPL_TILING_KEY(MAX_POOL_V3_GRAD_TPL_MODE_BIG_NCHW_CHECK);
+    }
+
+    // 5. 执行 DoOpTiling（包含 DoUBTiling + DoBlockTiling + SetTilingData）
+    commonTiling.DoOpTiling(context, tilingKey);
+
+    // 6. PostTiling（设置 TilingKey 和 BlockDim）
+    commonTiling.PostTiling(context);
+
+    // 7. 设置 workspace（SIMD 路径只需系统 workspace）
+    size_t* ws = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, ws);
+    ws[0] = static_cast<size_t>(WS_SYS_SIZE);
+
+    return ge::GRAPH_SUCCESS;
+}
+
+// ============================================================================
+// 主 Tiling 函数: 根据 data_format 分发到 SIMD 或 SIMT 路径
+// ============================================================================
 static ge::graphStatus MaxPoolV3GradTilingFunc(gert::TilingContext* context)
 {
     // 1. 获取平台信息
@@ -217,7 +370,6 @@ static ge::graphStatus MaxPoolV3GradTilingFunc(gert::TilingContext* context)
                                                          std::to_string(origInputShape.GetDimNum()).c_str(),
                                                          "must be 4D (NCHW/NHWC)"),
                 return ge::GRAPH_FAILED);
-    // 动态 shape (-1) 拦截: tiling 阶段需要具体 H/W/C 值，不支持动态 shape
     for (size_t i = 0; i < origInputShape.GetDimNum(); ++i) {
         OP_CHECK_IF(origInputShape.GetDim(i) == UNKNOWN_DIM,
                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "orig_input",
@@ -231,7 +383,6 @@ static ge::graphStatus MaxPoolV3GradTilingFunc(gert::TilingContext* context)
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
 
-    // ksize: 先 null 检查 + 长度校验，再取 GetData()
     auto ksizePtr = attrs->GetListInt(ATTR_INDEX_KSIZE);
     OP_CHECK_NULL_WITH_CONTEXT(context, ksizePtr);
     OP_CHECK_IF(
@@ -240,7 +391,6 @@ static ge::graphStatus MaxPoolV3GradTilingFunc(gert::TilingContext* context)
         return ge::GRAPH_FAILED);
     const int64_t* ksize = ksizePtr->GetData();
 
-    // strides: 先 null 检查 + 长度校验，再取 GetData()
     auto stridesPtr = attrs->GetListInt(ATTR_INDEX_STRIDES);
     OP_CHECK_NULL_WITH_CONTEXT(context, stridesPtr);
     OP_CHECK_IF(stridesPtr->GetSize() != ATTR_LIST_SIZE,
@@ -252,7 +402,6 @@ static ge::graphStatus MaxPoolV3GradTilingFunc(gert::TilingContext* context)
     auto paddingMode = attrs->GetAttrPointer<char>(ATTR_INDEX_PADDING_MODE);
     OP_CHECK_NULL_WITH_CONTEXT(context, paddingMode);
 
-    // pads: 先 null 检查 + 长度校验，再取 GetData()
     auto padsPtr = attrs->GetListInt(ATTR_INDEX_PADS);
     OP_CHECK_NULL_WITH_CONTEXT(context, padsPtr);
     OP_CHECK_IF(
@@ -293,7 +442,6 @@ static ge::graphStatus MaxPoolV3GradTilingFunc(gert::TilingContext* context)
         sh = strides[2];
         sw = strides[3];
     } else {
-        // NHWC
         inputFormat = 1;
         H = origInputShape.GetDim(1);
         W = origInputShape.GetDim(2);
@@ -311,7 +459,7 @@ static ge::graphStatus MaxPoolV3GradTilingFunc(gert::TilingContext* context)
     int64_t Wo = 0;
     ComputePoolParams(H, W, kh, kw, sh, sw, paddingMode, pads, *ceilMode, padTop, padLeft, Ho, Wo);
 
-    // 7. 校验 grad.shape == orig_output.shape (4D 逐维校验)
+    // 7. 校验 grad.shape == orig_output.shape
     auto gradShapePtr = context->GetInputShape(2);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradShapePtr);
     auto gradShape = gradShapePtr->GetStorageShape();
@@ -327,7 +475,6 @@ static ge::graphStatus MaxPoolV3GradTilingFunc(gert::TilingContext* context)
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "orig_output",
                                                  std::to_string(origOutputShape.GetDimNum()).c_str(), "must be 4D"),
         return ge::GRAPH_FAILED);
-    // 动态 shape (-1) 拦截: tiling 阶段需要具体 shape 值，不支持动态 shape
     for (size_t i = 0; i < gradShape.GetDimNum(); ++i) {
         OP_CHECK_IF(gradShape.GetDim(i) == UNKNOWN_DIM,
                     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "grad",
@@ -351,8 +498,7 @@ static ge::graphStatus MaxPoolV3GradTilingFunc(gert::TilingContext* context)
                     return ge::GRAPH_FAILED);
     }
 
-    // 8. 校验 orig_output 的 N/C 维与 orig_input 一致 (与 canndev check_param 对齐)
-    //    N/C 维在池化过程中不变，orig_output 和 orig_input 必须相同
+    // 8. 校验 orig_output 的 N/C 维与 orig_input 一致
     int32_t cIdxOut = (inputFormat == 0) ? 1 : 3;
     OP_CHECK_IF(
         origOutputShape.GetDim(0) != origInputShape.GetDim(0),
@@ -368,10 +514,32 @@ static ge::graphStatus MaxPoolV3GradTilingFunc(gert::TilingContext* context)
                                                            .c_str(),
                                                        "orig_output C must be equal to orig_input C"),
                 return ge::GRAPH_FAILED);
+
+    // 9. 获取输入 dtype
+    auto inputDesc = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+    ge::DataType inputDtype = inputDesc->GetDataType();
+
+    // ========================================================================
+    // 10. 路径分发
+    // ========================================================================
+    // NCHW 格式优先尝试 SIMD 路径
+    if (dataFormatStr == "NCHW") {
+        auto simdRet = DoNCHWSimdTiling(context, N, C, H, W, Ho, Wo, kh, kw, sh, sw, padTop, padLeft,
+                                        inputDtype, ubSize, coreNum);
+        if (simdRet == ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_SUCCESS;  // SIMD 路径成功
+        }
+        // simdRet == GRAPH_PARAM_INVALID → 回退到 SIMT
+        OP_LOGI(context->GetNodeName(), "NCHW SIMD not capable, fallback to SIMT NCHW");
+    }
+
+    // ========================================================================
+    // SIMT 路径（NHWC 或 NCHW 回退）
+    // ========================================================================
     bool overlap = (sh < kh) || (sw < kw);
     int32_t overlapMode = overlap ? 1 : 0;
 
-    // 9. 核数切分: 物理核均分 -> 反推实际核数
     int64_t hoWo = Ho * Wo;
     int64_t hw = H * W;
     OP_CHECK_IF(IsMulOverflow(Ho, Wo),
@@ -409,11 +577,9 @@ static ge::graphStatus MaxPoolV3GradTilingFunc(gert::TilingContext* context)
                               static_cast<int32_t>(Ops::Base::CeilDiv(totalOutputPos, perCoreElements)) :
                               1;
 
-    // 10. Workspace 分配: 重叠模式需要 int32 argmax 索引区 (ForwardPass 存 argmax → GatherPass 累加)。
-    //     非重叠路径不需要 workspace。
+    // Workspace: 重叠模式需要 int32 argmax 索引区
     int64_t userWorkspaceSize = 0;
     if (overlapMode == 1) {
-        // argmax 存空间偏移 hi*W+wi（同一 n,c slice 内唯一），最大值 = H*W-1。
         userWorkspaceSize = totalOutputPos * static_cast<int64_t>(sizeof(int32_t));
     }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
@@ -422,7 +588,7 @@ static ge::graphStatus MaxPoolV3GradTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, ws);
     ws[0] = static_cast<size_t>(userWorkspaceSize + static_cast<int64_t>(sysWorkspaceSize));
 
-    // 11. 填充 TilingData (HoWo/Wo/C/HW/W/kh/kw/sh/sw/padTop/padLeft 为 int64_t，无需 static_cast)
+    // 填充 TilingData
     MaxPoolV3GradTilingData* tiling = context->GetTilingData<MaxPoolV3GradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(MaxPoolV3GradTilingData), 0, sizeof(MaxPoolV3GradTilingData)) != EOK,
@@ -444,13 +610,10 @@ static ge::graphStatus MaxPoolV3GradTilingFunc(gert::TilingContext* context)
     tiling->padLeft = padLeft;
     tiling->overlapMode = overlapMode;
 
-    // 12. 设置 BlockDim / TilingKey / ScheduleMode / LocalMemory
+    // 设置 BlockDim / TilingKey / ScheduleMode / LocalMemory
     context->SetBlockDim(needCoreNum);
-    // SetScheduleMode(1): 两条路径的 Process 均使用 SyncAll()，必须启用多核同步。
     context->SetScheduleMode(1);
 
-    //   schMode = 0 (NON_OVERLAP_NCHW), 1 (NON_OVERLAP_NHWC)
-    //   schMode = 2 (OVERLAP_NCHW),     3 (OVERLAP_NHWC)
     uint64_t tilingKey = 0;
     if (overlapMode == 0) {
         tilingKey = (inputFormat == 0) ? GET_TPL_TILING_KEY(MAX_POOL_V3_GRAD_TPL_MODE_NON_OVERLAP_NCHW) :
