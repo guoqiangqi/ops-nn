@@ -35,10 +35,7 @@ namespace optiling {
 //   BOTTOM_PAD_INDEX=3, LEFT_PAD_INDEX=4, RIGHT_PAD_INDEX=5
 //   DivRtn(x, y)
 
-<<<<<<< HEAD
-=======
 static constexpr int64_t MAX_INPUT_ELEMENTS = std::numeric_limits<uint16_t>::max();
->>>>>>> 2bd929380beb0540b3f665a68ebd5ef6c33f0413
 // Backward semantics: gradShape is the pooled (forward output) shape,
 // outShape equals inputShape (the original input restored by orig_input_shape).
 struct AvgPool3DGradInputInfo {
