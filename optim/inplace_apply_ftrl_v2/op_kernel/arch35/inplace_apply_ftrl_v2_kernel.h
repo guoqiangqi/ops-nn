@@ -23,10 +23,6 @@
 #include "adv_api/math/power.h"
 #include "inplace_apply_ftrl_v2_tiling_data.h"
 
-#ifndef FTRL_INTERMEDIATE_DUMP
-#define FTRL_INTERMEDIATE_DUMP 0
-#endif
-
 namespace NsInplaceApplyFtrl {
 using namespace AscendC;
 
@@ -342,24 +338,10 @@ __aicore__ inline void InplaceApplyFtrlV2<T>::Compute(int64_t nDma, int64_t nCom
     gs_ = bGs_.template Get<float>();
     mask_ = bMask_.template Get<uint8_t>();
     PrepareFp32Sources(nDma, nComp);
-#if defined(ASCENDC_DUMP) && FTRL_INTERMEDIATE_DUMP
-    DumpTensor(srcVar_, 100 + GetBlockIdx() * 1000, n);
-    DumpTensor(srcAccum_, 101 + GetBlockIdx() * 1000, n);
-    DumpTensor(srcLinear_, 102 + GetBlockIdx() * 1000, n);
-    DumpTensor(srcGrad_, 103 + GetBlockIdx() * 1000, n);
-#endif
     ComputePow(n);
-#if defined(ASCENDC_DUMP) && FTRL_INTERMEDIATE_DUMP
-    DumpTensor(accumNew_, 110 + GetBlockIdx() * 1000, n);
-    DumpTensor(powNew_, 111 + GetBlockIdx() * 1000, n);
-    DumpTensor(tmpB_, 112 + GetBlockIdx() * 1000, n);
-#endif
 
     Muls(gs_, srcVar_, twoL2s_, n);
     Add(gs_, gs_, srcGrad_, n);
-#if defined(ASCENDC_DUMP) && FTRL_INTERMEDIATE_DUMP
-    DumpTensor(gs_, 113 + GetBlockIdx() * 1000, n);
-#endif
 
     ComputeLinearAndQuad(n);
     ComputeVarOut(n);
@@ -517,31 +499,15 @@ __aicore__ inline void InplaceApplyFtrlV2<T>::ComputeLinearAndQuad(int32_t n)
         Sub(tmpA_, powNew_, tmpB_, n);
     }
 
-#if defined(ASCENDC_DUMP) && FTRL_INTERMEDIATE_DUMP
-    DumpTensor(tmpA_, 120 + GetBlockIdx() * 1000, n);
-#endif
     Duplicate(linearNew_, lrScalar_, n);
     Div<float, DIV_0ULP_CONFIG>(quad_, tmpA_, linearNew_, n);
     Mul(quad_, quad_, srcVar_, n);
-#if defined(ASCENDC_DUMP) && FTRL_INTERMEDIATE_DUMP
-    DumpTensor(quad_, 121 + GetBlockIdx() * 1000, n);
-#endif
     Adds(tmpB_, gs_, FLOAT_ZERO, n);
-#if defined(ASCENDC_DUMP) && FTRL_INTERMEDIATE_DUMP
-    DumpTensor(tmpB_, 122 + GetBlockIdx() * 1000, n);
-#endif
     Sub(tmpB_, tmpB_, quad_, n);
-#if defined(ASCENDC_DUMP) && FTRL_INTERMEDIATE_DUMP
-    DumpTensor(tmpB_, 123 + GetBlockIdx() * 1000, n);
-#endif
     Add(linearNew_, srcLinear_, tmpB_, n);
     Duplicate(tmpB_, lrScalar_, n);
     Div<float, DIV_0ULP_CONFIG>(quad_, powNew_, tmpB_, n);
     Adds(quad_, quad_, twoL2_, n);
-#if defined(ASCENDC_DUMP) && FTRL_INTERMEDIATE_DUMP
-    DumpTensor(linearNew_, 124 + GetBlockIdx() * 1000, n);
-    DumpTensor(quad_, 125 + GetBlockIdx() * 1000, n);
-#endif
 }
 
 template <typename T>
@@ -555,22 +521,12 @@ __aicore__ inline void InplaceApplyFtrlV2<T>::ComputeVarOut(int32_t n)
     Muls(tmpB_, tmpB_, FLOAT_NEG_ONE, n);
     CompareScalar(mask_, linearNew_, FLOAT_ZERO, CMPMODE::GE, n);
     Select(powNew_, mask_, tmpA_, tmpB_, SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
-#if defined(ASCENDC_DUMP) && FTRL_INTERMEDIATE_DUMP
-    DumpTensor(powNew_, 130 + GetBlockIdx() * 1000, n);
-#endif
-
     Div<float, DIV_0ULP_CONFIG>(tmpA_, powNew_, quad_, n);
-#if defined(ASCENDC_DUMP) && FTRL_INTERMEDIATE_DUMP
-    DumpTensor(tmpA_, 131 + GetBlockIdx() * 1000, n);
-#endif
 
     Abs(tmpB_, linearNew_, n);
     CompareScalar(mask_, tmpB_, threshold, CMPMODE::GT, n);
     asc_vf_call<&FtrlVFZeroInit>(reinterpret_cast<__ubuf__ float*>(powNew_.GetPhyAddr()), n);
     Select(tmpB_, mask_, tmpA_, powNew_, SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
-#if defined(ASCENDC_DUMP) && FTRL_INTERMEDIATE_DUMP
-    DumpTensor(tmpB_, 133 + GetBlockIdx() * 1000, n);
-#endif
 }
 
 template <typename T>
