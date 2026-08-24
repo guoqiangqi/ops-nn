@@ -491,21 +491,24 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
     LocalTensor<float> lossUb = lossUb_.Get<float>();
     VToS();
     T2 index = targetUb.GetValue(j);
+    if (index == ignoreData_) {
+        lossUb.SetValue(j, 0.0f);
+        if constexpr (isWeight == 1 || (reduction == 1 && isWeight == 0)) {
+            LocalTensor<float> weightUb = weightUb_.Get<float>();
+            weightUb.SetValue(j, 0.0f);
+        }
+        SToV();
+        return;
+    }
     ASSERT((0 <= index && index < c_) && "Target is not in [0, C)");
     if constexpr (isWeight == 1) {
         LocalTensor<float> weightUb = weightUb_.Get<float>();
         float weightValue = weightGm_.GetValue(index);
-        if (index == ignoreData_) {
-            weightValue = 0.0f;
-        }
         weightUb.SetValue(j, weightValue); // weight Gather的结果
     }
     if constexpr (reduction == 1 && isWeight == 0) {
         float weightValue = 1.0f;
         LocalTensor<float> weightUb = weightUb_.Get<float>();
-        if (index == ignoreData_) {
-            weightValue = 0.0f;
-        }
         weightUb.SetValue(j, weightValue);
     }
     if (index >= onceC_ * kk && index < onceC_ * kk + onceC) {
@@ -1282,6 +1285,9 @@ __aicore__ inline void CrossEntropyLossBigC<T1, T2, reduction, isWeight, labelS,
         LocalTensor<float> cacheUb = cacheUb_.Get<float>();
         float sumSmooth = cacheUb.GetValue(cacheStart_ * ONE_BLOCK_NUM_B32);
         LocalTensor<float> smoothUb = smoothUb_.Get<float>();
+        if (targetUb.GetValue(j) == ignoreData_) {
+            sumSmooth = 0.0f;
+        }
         smoothUb.SetValue(j, sumSmooth);
     }
 }

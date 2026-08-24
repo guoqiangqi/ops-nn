@@ -728,7 +728,10 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
         AscendC::MicroAPI::RegTensor<int32_t> indexReg1;
         AscendC::MicroAPI::RegTensor<int32_t> indexReg2;
         AscendC::MicroAPI::RegTensor<int32_t> targetDstReg;
+        AscendC::MicroAPI::RegTensor<int32_t> targetSafeReg;
+        AscendC::MicroAPI::RegTensor<int32_t> indexZeroReg;
         AscendC::MicroAPI::Duplicate(indexReg0, static_cast<int32_t>(rAlign));
+        AscendC::MicroAPI::Duplicate(indexZeroReg, 0);
         AscendC::MicroAPI::Arange(indexReg1, 0);
         AscendC::MicroAPI::Mul(indexReg2, indexReg0, indexReg1, regAll);
 
@@ -745,7 +748,13 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
             MicroAPI::Compares<int32_t, CMPMODE::EQ>(dstMask, targetReg, ignoreData, regAll);
 
             if constexpr (isWeight == 1) {
-                MicroAPI::Gather(weightGatherReg, weightAddr, (MicroAPI::RegTensor<uint32_t>&)targetReg, regGather);
+                if constexpr (ignorex == 0) {
+                    MicroAPI::Select(targetSafeReg, indexZeroReg, targetReg, dstMask);
+                    MicroAPI::Gather(weightGatherReg, weightAddr, (MicroAPI::RegTensor<uint32_t>&)targetSafeReg,
+                                     regGather);
+                } else {
+                    MicroAPI::Gather(weightGatherReg, weightAddr, (MicroAPI::RegTensor<uint32_t>&)targetReg, regGather);
+                }
                 MicroAPI::Select(weightDestReg, reg0, weightGatherReg, dstMask);
                 MicroAPI::StoreAlign(weightYnAddr + i * vfLen, weightDestReg, regGather);
             } else {
@@ -758,7 +767,12 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
                 MicroAPI::Select(smoothLossDestReg, reg0, smoothLossReg, dstMask);
                 MicroAPI::StoreAlign(smoothLossAddr + i * vfLen, smoothLossDestReg, regGather);
             }
-            MicroAPI::Add(targetDstReg, indexReg2, targetReg, regAll);
+            if constexpr (ignorex == 0) {
+                MicroAPI::Select(targetSafeReg, indexZeroReg, targetReg, dstMask);
+                MicroAPI::Add(targetDstReg, indexReg2, targetSafeReg, regAll);
+            } else {
+                MicroAPI::Add(targetDstReg, indexReg2, targetReg, regAll);
+            }
             MicroAPI::Gather(lossOutGatherReg, logPropAddr + i * vfLen * rAlign,
                              (MicroAPI::RegTensor<uint32_t>&)targetDstReg, regGather);
             MicroAPI::Select(lossOutDestReg, reg0, lossOutGatherReg, dstMask);
@@ -775,7 +789,12 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
             MicroAPI::Compares<int32_t, CMPMODE::EQ>(dstMask, targetReg, ignoreData, regAll);
 
             if constexpr (isWeight == 1) {
-                MicroAPI::Gather(weightGatherReg, weightAddr, (MicroAPI::RegTensor<uint32_t>&)targetReg, preg);
+                if constexpr (ignorex == 0) {
+                    MicroAPI::Select(targetSafeReg, indexZeroReg, targetReg, dstMask);
+                    MicroAPI::Gather(weightGatherReg, weightAddr, (MicroAPI::RegTensor<uint32_t>&)targetSafeReg, preg);
+                } else {
+                    MicroAPI::Gather(weightGatherReg, weightAddr, (MicroAPI::RegTensor<uint32_t>&)targetReg, preg);
+                }
                 MicroAPI::Select(weightDestReg, reg0, weightGatherReg, dstMask);
                 MicroAPI::StoreAlign(weightYnAddr + repeatTimes * vfLen, weightDestReg, preg);
             } else {
@@ -788,7 +807,12 @@ __aicore__ inline void CrossEntropyLossFullLoad<T1, T2, reduction, isWeight, lab
                 MicroAPI::Select(smoothLossDestReg, reg0, smoothLossReg, dstMask);
                 MicroAPI::StoreAlign(smoothLossAddr + repeatTimes * vfLen, smoothLossDestReg, preg);
             }
-            MicroAPI::Add(targetDstReg, indexReg2, targetReg, regAll);
+            if constexpr (ignorex == 0) {
+                MicroAPI::Select(targetSafeReg, indexZeroReg, targetReg, dstMask);
+                MicroAPI::Add(targetDstReg, indexReg2, targetSafeReg, regAll);
+            } else {
+                MicroAPI::Add(targetDstReg, indexReg2, targetReg, regAll);
+            }
             MicroAPI::Gather(lossOutGatherReg, logPropAddr + repeatTimes * vfLen * rAlign,
                              (MicroAPI::RegTensor<uint32_t>&)targetDstReg, preg);
             MicroAPI::Select(lossOutDestReg, reg0, lossOutGatherReg, dstMask);
