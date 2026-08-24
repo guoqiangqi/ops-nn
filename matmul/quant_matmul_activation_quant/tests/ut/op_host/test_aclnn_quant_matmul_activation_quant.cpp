@@ -172,6 +172,9 @@ TEST_P(QuantMatmulActivationQuantAclnnTest, CsvTest)
                                          ACL_FORMAT_ND) :
                               TensorDesc();
 
+    bool hasY = !param.yShapeStr.empty();
+    bool hasYScale = !param.yScaleShapeStr.empty();
+
     bool transposeX1 = ParseBool(param.transposeX1Str);
     bool transposeX2 = ParseBool(param.transposeX2Str);
     int64_t groupSize = ParseInt64OrDefault(param.groupSizeStr, 0);
@@ -187,14 +190,14 @@ TEST_P(QuantMatmulActivationQuantAclnnTest, CsvTest)
             aclnnQuantMatmulActivationQuantWeightNz,
             INPUT(x1Desc, x2Desc, x1ScaleDesc, x2ScaleDesc, biasDesc, transposeX1, transposeX2, groupSize,
                   param.activationType.c_str(), param.quantMode.c_str(), param.roundMode.c_str(), scaleAlg, dstTypeMax),
-            OUTPUT(yDesc, yScaleDesc));
+            OUTPUT(hasY ? yDesc : TensorDesc(), hasYScale ? yScaleDesc : TensorDesc()));
         aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     } else {
         auto ut = OP_API_UT(
             aclnnQuantMatmulActivationQuantWeightNz,
             INPUT(x1Desc, x2Desc, x1ScaleDesc, x2ScaleDesc, nullptr, transposeX1, transposeX2, groupSize,
                   param.activationType.c_str(), param.quantMode.c_str(), param.roundMode.c_str(), scaleAlg, dstTypeMax),
-            OUTPUT(yDesc, yScaleDesc));
+            OUTPUT(hasY ? yDesc : TensorDesc(), hasYScale ? yScaleDesc : TensorDesc()));
         aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
     }
 
