@@ -113,8 +113,8 @@ static ge::graphStatus ComputeOutputShapeAndPadding(gert::TilingContext* context
         tPad = padH / 2;
         lPad = padW / 2;
     } else if (paddingStr == "VALID") {
-        outH = (H - kH + sH) / sH;
-        outW = (W - kW + sW) / sW;
+        outH = std::max(int64_t(0), (H - kH + sH) / sH);
+        outW = std::max(int64_t(0), (W - kW + sW) / sW);
         tPad = 0;
         lPad = 0;
     } else {
