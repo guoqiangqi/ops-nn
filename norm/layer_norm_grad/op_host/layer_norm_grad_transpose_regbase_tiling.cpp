@@ -220,20 +220,13 @@ ge::graphStatus LayerNormGradTransposeRegBaseTiling::DoOpTiling()
 {
     td_.set_row(static_cast<int64_t>(commonParams.rowSize));
     td_.set_col(static_cast<int64_t>(commonParams.colSize));
-    td_.set_pdxIsRequire(static_cast<int32_t>(commonParams.pdxIsRequire));
-    td_.set_pdgammaIsRequire(static_cast<int32_t>(commonParams.pdgammaIsRequire));
-    td_.set_pdbetaIsRequire(static_cast<int32_t>(commonParams.pdbetaIsRequire));
     td_.set_epsilon(commonParams.epsilon);
 
-    if (commonParams.pdgammaIsRequire || commonParams.pdbetaIsRequire) {
-        ge::graphStatus statusGammaBeta = GammaBetaKernelTiling();
-        OP_TILING_CHECK(statusGammaBeta != ge::GRAPH_SUCCESS, , return statusGammaBeta);
-    }
+    ge::graphStatus statusGammaBeta = GammaBetaKernelTiling();
+    OP_TILING_CHECK(statusGammaBeta != ge::GRAPH_SUCCESS, , return statusGammaBeta);
 
-    if (commonParams.pdxIsRequire) {
-        ge::graphStatus statusBackward = BackwardKernelTiling();
-        OP_TILING_CHECK(statusBackward != ge::GRAPH_SUCCESS, , return statusBackward);
-    }
+    ge::graphStatus statusBackward = BackwardKernelTiling();
+    OP_TILING_CHECK(statusBackward != ge::GRAPH_SUCCESS, , return statusBackward);
 
     return ge::GRAPH_SUCCESS;
 }
