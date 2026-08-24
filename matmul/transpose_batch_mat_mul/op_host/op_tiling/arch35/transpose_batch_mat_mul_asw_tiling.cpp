@@ -55,7 +55,7 @@ void TransposeBatchMatMulAswTiling::BaseLoadBalance()
     uint64_t nMaxTile = ops::CeilDiv(args_.nValue, baseNAlignNum);
     uint64_t tempBaseM = runInfo_.baseM;
     uint64_t tempBaseN = runInfo_.baseN;
-    uint64_t coreNumMN = compileInfo_.aicNum / batchInfo_->batchC;
+    uint64_t coreNumMN = ops::FloorDiv(compileInfo_.aicNum, batchInfo_->batchC);
     if (mMaxTile * nMaxTile >= coreNumMN || (!args_.isATrans && args_.isBTrans)) {
         uint64_t mCore = ops::CeilDiv(args_.mValue, runInfo_.baseM);
         uint64_t nCore = ops::CeilDiv(args_.nValue, runInfo_.baseN);
