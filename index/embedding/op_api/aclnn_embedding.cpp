@@ -13,7 +13,7 @@
  * \brief
  */
 #include "aclnn_embedding.h"
-#include "op_api/gather_v2.h"
+#include "level0/gather_v2.h"
 #include "embedding.h"
 #include "aclnn_kernels/contiguous.h"
 #include "opdev/common_types.h"
