@@ -467,13 +467,13 @@ TEST_F(l2BatchNormTest, l2_batch_norm_float32_strided)
 
 TEST_F(l2BatchNormTest, l2_batch_norm_float32_7d)
 {
-    auto selfDesc = TensorDesc({3, 5, 4, 6, 7, 2, 2}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto selfDesc = TensorDesc({3, 5, 4, 6, 7, 2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
     auto weightDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1, 1, 1, 1});
     auto biasDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{0, 0, 0, 0, 0});
     auto rMeanDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{0, 0, 0, 0, 0});
     auto rVarDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1, 1, 1, 1});
 
-    auto outDesc = TensorDesc({3, 5, 4, 6, 7, 2, 2}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto outDesc = TensorDesc({3, 5, 4, 6, 7, 2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
     auto meanDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND);
     auto varDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND);
 

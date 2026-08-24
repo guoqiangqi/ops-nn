@@ -585,8 +585,8 @@ TEST_F(l2BatchNormBackwardTest, l2_batch_norm_backward_mask3_int32)
 
 TEST_F(l2BatchNormBackwardTest, l2_batch_norm_backward_float32_7d)
 {
-    auto gradOutDesc = TensorDesc({3, 5, 4, 6, 7, 2, 2}, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(1, 10);
-    auto selfDesc = TensorDesc({3, 5, 4, 6, 7, 2, 2}, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(1, 10);
+    auto gradOutDesc = TensorDesc({3, 5, 4, 6, 7, 2, 2}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(1, 10);
+    auto selfDesc = TensorDesc({3, 5, 4, 6, 7, 2, 2}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(1, 10);
 
     auto weightDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1, 1, 1, 1});
     auto rMeanDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{0, 0, 0, 0, 0});
@@ -595,7 +595,7 @@ TEST_F(l2BatchNormBackwardTest, l2_batch_norm_backward_float32_7d)
     auto sVarDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 1, 1, 1, 1});
     auto output_mask = BoolArrayDesc(vector<bool>{true, true, true});
 
-    auto gradInDesc = TensorDesc({3, 5, 4, 6, 7, 2, 2}, ACL_FLOAT, ACL_FORMAT_NCHW);
+    auto gradInDesc = TensorDesc({3, 5, 4, 6, 7, 2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
     auto gradWeightDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND);
     auto gradBiasDesc = TensorDesc({5}, ACL_FLOAT, ACL_FORMAT_ND);
 
