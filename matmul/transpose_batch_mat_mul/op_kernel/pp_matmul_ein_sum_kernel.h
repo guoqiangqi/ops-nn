@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -21,7 +21,7 @@
 #include "stub_fun.h"
 #endif
 #include "utils/common_func.h"
-#include "utils/common.h"
+#include "utils/transpose_batch_mat_mul_common.h"
 #include "utils/hardware.h"
 #include "utils/iterator.h"
 #include "utils/utils.h"
