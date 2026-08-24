@@ -477,11 +477,12 @@ __aicore__ inline void InvokeKernel(GM_ADDR x, GM_ADDR weight, GM_ADDR antiquant
     static constexpr bool B8 = IsSameType<DTYPE_WEIGHT, int8_t>::value ||
                                IsSameType<DTYPE_WEIGHT, float8_e4m3_t>::value ||
                                IsSameType<DTYPE_WEIGHT, hifloat8_t>::value;
-    static constexpr bool USE_BLAZE = IsSameType<DTYPE_X, half>::value &&
-                                      (IsSameType<DTYPE_WEIGHT, int8_t>::value ||
-                                       IsSameType<DTYPE_WEIGHT, hifloat8_t>::value ||
-                                       IsSameType<DTYPE_WEIGHT, float8_e4m3_t>::value) &&
-                                      IsSameType<DTYPE_Y, half>::value;
+    static constexpr bool USE_BLAZE =
+        (IsSameType<DTYPE_X, half>::value || IsSameType<DTYPE_X, bfloat16_t>::value) &&
+        (IsSameType<DTYPE_WEIGHT, int8_t>::value ||
+         IsSameType<DTYPE_WEIGHT, hifloat8_t>::value ||
+         IsSameType<DTYPE_WEIGHT, float8_e4m3_t>::value) &&
+        (IsSameType<DTYPE_Y, half>::value || IsSameType<DTYPE_Y, bfloat16_t>::value);
     static constexpr uint32_t UB_MTE2_INNER_SIZE = TemplateCustom == 0 || TemplateCustom == 1 || TemplateCustom == 4 ?
                                                        512 :
                                                    TemplateCustom == 2 || TemplateCustom == 6 ? 1024 :
