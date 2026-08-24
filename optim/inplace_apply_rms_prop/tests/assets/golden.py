@@ -142,27 +142,15 @@ def _torch_rms_prop(var, ms, mom, lr, rho, momentum, epsilon, grad):
     return [value.to(target_dtype) for value in (var_out, ms_out, mom_out)]
 
 
-try:
-    _compiled_torch_rms_prop = torch.compile(_torch_rms_prop, fullgraph=True)
-except (AttributeError, RuntimeError):
-    _compiled_torch_rms_prop = None
-
-
 class _TorchRMSPropCompose:
-    """Compiled PyTorch composition for three-way precision and performance."""
+    """Eager PyTorch composition used as the independent GPU baseline."""
 
     def __init__(self, use_locking=False, **kwargs):
         del use_locking, kwargs
 
     def __call__(self, var, ms, mom, lr, rho, momentum, epsilon, grad, **kwargs):
         del kwargs
-        inputs = (var, ms, mom, lr, rho, momentum, epsilon, grad)
-        if _compiled_torch_rms_prop is not None:
-            try:
-                return _compiled_torch_rms_prop(*inputs)
-            except RuntimeError:
-                pass
-        return _torch_rms_prop(*inputs)
+        return _torch_rms_prop(var, ms, mom, lr, rho, momentum, epsilon, grad)
 
 
 class InplaceApplyRMSPropKernelSpec:
