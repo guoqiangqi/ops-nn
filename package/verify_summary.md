@@ -198,13 +198,13 @@
 sed 只替换 `MicroAPI::`→`Reg::` 不覆盖 alias 声明，
 导致 `Reg::` 无法解析，已统一修正为 `namespace Reg = AscendC::Reg;`
 
-### op_host 注释（不修改）
+### op_host 注释（已清理）
 quant/fake_quant_with_min_max_vars/op_host/arch35/fake_quant_with_min_max_vars_tiling.cpp
-仅注释中提及 "VF MicroAPI"，无实际代码调用，不修改。
+注释中 "VF MicroAPI" 已统一替换为 "VF Reg"。
 
-### using namespace AscendC::MicroAPI（保留）
-多个文件有 `using namespace AscendC::MicroAPI;`，sed 不匹配（无 `::`），
-CANN 头文件中 `MicroAPI = Reg` 别名仍有效，不影响编译和二进制产物。
+### 注释残留清理（已完成）
+迁移后 24 个 arch35 文件注释中仍残留 "MicroAPI" 文字（docstring/行内注释），
+已全部替换为 "Reg"，确保代码与注释一致。涉及文件见下方清单。
 
 ### 最终统计
 - PASS: 178

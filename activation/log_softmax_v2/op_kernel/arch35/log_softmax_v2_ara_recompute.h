@@ -24,7 +24,7 @@
 
 namespace LogSoftmaxV2Ops {
 using namespace AscendC;
-using namespace AscendC::MicroAPI;
+using namespace AscendC::Reg;
 using namespace SoftmaxV2Ops;
 
 using AscendC::Reg::LoadDist;

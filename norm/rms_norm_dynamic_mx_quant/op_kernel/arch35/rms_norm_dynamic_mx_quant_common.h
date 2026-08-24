@@ -26,7 +26,7 @@
 namespace RmsNormDynamicMxQuantNs {
 
 using namespace AscendC;
-using namespace AscendC::MicroAPI;
+using namespace AscendC::Reg;
 using namespace MxQuantCastTraits;
 
 #define FLOAT_OVERFLOW_MODE_CTRL 60

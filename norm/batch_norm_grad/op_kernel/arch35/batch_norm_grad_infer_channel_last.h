@@ -33,7 +33,7 @@ using AscendC::Reg::RegTensor;
 using AscendC::Reg::LocalMemBar;
 using AscendC::Reg::MemType;
 
-using namespace AscendC::MicroAPI;
+using namespace AscendC::Reg;
 using AscendC::Reg::MaskMergeMode;
 using AscendC::Reg::StoreDist;
 

@@ -17,7 +17,7 @@
  *        without the SmallKernel kernel<128 restriction (which would otherwise fall
  *        through to the slow scalar BigKernel path).
  *
- * \arch Ascend950 / A5 / DAV_3510 only, RegBase (MicroAPI) main path, VL = 256 Byte.
+ * \arch Ascend950 / A5 / DAV_3510 only, RegBase (Reg) main path, VL = 256 Byte.
  *       [RegBase-native] Host-side gate: AdaptivePool2dBaseTiling::GetShapeAttrsInfo
  *       rejects GetCurNpuArch() != NpuArch::DAV_3510.
  */

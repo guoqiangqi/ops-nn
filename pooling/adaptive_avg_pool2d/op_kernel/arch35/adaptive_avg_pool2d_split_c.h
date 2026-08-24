@@ -30,7 +30,7 @@
  *        Hides base CopyInputBatch/TransInputBatch with wi-chunk versions
  *        (different signatures: wiBase/wiLen/wChunkAlign parameters).
  *
- * \arch Ascend950 / A5 / DAV_3510 only, RegBase (MicroAPI) main path, VL = 256 Byte.
+ * \arch Ascend950 / A5 / DAV_3510 only, RegBase (Reg) main path, VL = 256 Byte.
  *       [RegBase-native] Host-side gate: AdaptivePool2dBaseTiling::GetShapeAttrsInfo
  *       rejects GetCurNpuArch() != NpuArch::DAV_3510.
  */

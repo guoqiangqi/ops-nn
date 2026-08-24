@@ -17,7 +17,7 @@
 #include "kernel_operator.h"
 namespace GroupNormSilu {
 using namespace AscendC;
-using namespace AscendC::MicroAPI;
+using namespace AscendC::Reg;
 using AscendC::Reg::MaskReg;
 using AscendC::Reg::RegTensor;
 using AscendC::Reg::UnalignReg;

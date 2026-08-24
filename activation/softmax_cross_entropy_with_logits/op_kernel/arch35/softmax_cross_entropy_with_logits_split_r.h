@@ -22,7 +22,7 @@
 
 namespace SoftmaxCrossEntropyWithLogits {
 using namespace AscendC;
-using namespace AscendC::MicroAPI;
+using namespace AscendC::Reg;
 
 template <typename T, uint64_t schId, uint64_t featuresBrc, uint64_t labelsBrc, uint64_t db>
 class SoftmaxCrossEntropyWithLogitsSplitR {

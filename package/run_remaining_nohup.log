@@ -1,0 +1,17 @@
+=== Remaining migration started Mon Aug 24 10:04:44 AM CST 2026 ===
+Phase 1: Replacing ALL remaining MicroAPI...
+  Residual (excl comments): 0
+Phase 2: Saving modified files...
+  Saved 1397 files
+Phase 3: Verifying operators with existing baseline...
+[2/52] ada_layer_norm (has baseline)
+  [PASS] A=0 B=0
+[5/52] add_layer_norm_grad (has baseline)
+  [PASS] A=3 B=3
+[6/52] add_rms_norm (has baseline)
+  [PASS] A=3 B=3
+[7/52] add_rms_norm_cast (has baseline)
+  [PASS] A=2 B=2
+[8/52] add_rms_norm_dynamic_mx_quant (has baseline)
+  [PASS] A=16 B=16
+[9/52] add_rms_norm_dynamic_quant (has baseline)

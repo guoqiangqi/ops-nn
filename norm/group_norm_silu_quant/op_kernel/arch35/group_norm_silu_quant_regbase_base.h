@@ -19,7 +19,7 @@
 #include "group_norm_silu_quant_tiling_data.h"
 namespace GroupNormSiluQuant {
 using namespace AscendC;
-using namespace AscendC::MicroAPI;
+using namespace AscendC::Reg;
 using AscendC::Reg::MaskReg;
 using AscendC::Reg::RegTensor;
 using AscendC::Reg::UnalignReg;

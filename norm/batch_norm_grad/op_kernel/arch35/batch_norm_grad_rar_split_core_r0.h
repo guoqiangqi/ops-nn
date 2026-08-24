@@ -23,7 +23,7 @@
 
 namespace BatchNormGrad {
 using namespace AscendC;
-using namespace AscendC::MicroAPI;
+using namespace AscendC::Reg;
 
 template <typename DY_DTYPE, typename WEIGHT_DTYPE>
 class BatchNormGradRARSplitCoreR0 {

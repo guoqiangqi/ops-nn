@@ -24,7 +24,7 @@
 
 namespace SparseSoftmaxCrossEntropyWithLogits {
 using namespace AscendC;
-using namespace AscendC::MicroAPI;
+using namespace AscendC::Reg;
 
 template <typename T1, typename T2, uint64_t schId, uint64_t db>
 __simt_vf__ __aicore__ LAUNCH_BOUND(1024) inline void UbSimtComputeLoopRSplit(

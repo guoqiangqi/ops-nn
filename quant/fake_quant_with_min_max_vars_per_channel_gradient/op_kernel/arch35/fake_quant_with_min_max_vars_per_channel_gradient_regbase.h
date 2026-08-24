@@ -10,7 +10,7 @@
 
 /*!
  * \file fake_quant_with_min_max_vars_per_channel_gradient_regbase.h
- * \brief regbase / MicroAPI implementation for FakeQuantWithMinMaxVarsPerChannelGradient (FP32).
+ * \brief regbase / Reg implementation for FakeQuantWithMinMaxVarsPerChannelGradient (FP32).
  *
  * D-chunked design: every UB-resident buffer is sized by dTileLen (not by D), so the
  * kernel scales to arbitrarily large channel count. Outer loop iterates d-chunks;

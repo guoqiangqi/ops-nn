@@ -1,0 +1,137 @@
+=== Remaining migration resumed Mon Aug 24 10:38:44 AM CST 2026 ===
+[1/52] acts_ulq_input_grad (no baseline, full 4-step)
+  Step1: revert + baseline...
+  baseline: 4 .o files
+  Step2: restore + build after...
+  [PASS] A=4 B=4
+[2/52] ada_layer_norm (already done)
+[3/52] adaptive_max_pool2d (no baseline, full 4-step)
+  Step1: revert + baseline...
+  baseline: 6 .o files
+  Step2: restore + build after...
+  [PASS] A=6 B=6
+[4/52] adaptive_max_pool3d_grad (no baseline, full 4-step)
+  Step1: revert + baseline...
+  baseline: 6 .o files
+  Step2: restore + build after...
+  [PASS] A=6 B=6
+[5/52] add_layer_norm_grad (already done)
+[6/52] add_rms_norm (already done)
+[7/52] add_rms_norm_cast (already done)
+[8/52] add_rms_norm_dynamic_mx_quant (already done)
+[9/52] add_rms_norm_dynamic_quant (has baseline)
+  [PASS] A=10 B=10
+[10/52] add_rms_norm_quant (has baseline)
+  [PASS] A=416 B=416
+[11/52] batch_norm_grad (has baseline)
+  [PASS] A=12 B=12
+[12/52] batch_norm_grad_v3 (has baseline)
+  [PASS] A=28 B=28
+[13/52] clipped_swiglu (has baseline)
+  [PASS] A=3 B=3
+[14/52] confusion_softmax_grad (has baseline)
+  [PASS] A=3 B=3
+[15/52] elu (has baseline)
+  [DIFF] A=3 B=0
+[16/52] embedding_hash_table_lookup_or_insert (has baseline)
+  [PASS] A=1 B=1
+[17/52] group_norm (has baseline)
+  [DIFF] A=2 B=0
+[18/52] group_norm_silu (has baseline)
+  [PASS] A=10 B=10
+[19/52] group_norm_silu_quant (has baseline)
+  [PASS] A=2 B=2
+[20/52] group_norm_v2 (has baseline)
+  [PASS] A=5 B=5
+[21/52] inplace_index_add (has baseline)
+  [PASS] A=18 B=18
+[22/52] instance_norm (has baseline)
+  [PASS] A=25 B=25
+[23/52] in_training_reduce_v2 (has baseline)
+  [PASS] A=6 B=6
+[24/52] in_training_update_grad (has baseline)
+  [PASS] A=2 B=2
+[25/52] l2_loss (no baseline, full 4-step)
+  Step1: revert + baseline...
+  baseline: 3 .o files
+  Step2: restore + build after...
+  [PASS] A=3 B=3
+[26/52] l2_normalize_grad (has baseline)
+  [PASS] A=2 B=2
+[27/52] log_softmax_grad (has baseline)
+  [DIFF] A=3 B=0
+[28/52] log_softmax_v2 (has baseline)
+  [DIFF] A=6 B=0
+[29/52] lp_loss (no baseline, full 4-step)
+  Step1: revert + baseline...
+  baseline: 3 .o files
+  Step2: restore + build after...
+  [PASS] A=3 B=3
+[30/52] lp_norm_v2 (no baseline, full 4-step)
+  Step1: revert + baseline...
+  baseline: 5 .o files
+  Step2: restore + build after...
+  [PASS] A=5 B=5
+[31/52] mse_loss (no baseline, full 4-step)
+  Step1: revert + baseline...
+  baseline: 3 .o files
+  Step2: restore + build after...
+  [PASS] A=3 B=3
+[32/52] multi_add_rms_norm_dynamic_quant (has baseline)
+  [PASS] A=2 B=2
+[33/52] multilabel_margin_loss (has baseline)
+  [PASS] A=6 B=6
+[34/52] p_relu_grad_reduce (no baseline, full 4-step)
+  Step1: revert + baseline...
+  baseline: 3 .o files
+  Step2: restore + build after...
+  [PASS] A=3 B=3
+[35/52] renorm (no baseline, full 4-step)
+  Step1: revert + baseline...
+  baseline: 3 .o files
+  Step2: restore + build after...
+  [PASS] A=3 B=3
+[36/52] rms_norm (has baseline)
+  [PASS] A=5 B=5
+[37/52] rms_norm_dynamic_mx_quant (has baseline)
+  [PASS] A=16 B=16
+[38/52] rms_norm_grad (has baseline)
+  [PASS] A=5 B=5
+[39/52] rms_norm_grad_quant (has baseline)
+  [PASS] A=18 B=18
+[40/52] rms_norm_quant_v2 (has baseline)
+  [PASS] A=460 B=460
+[41/52] scatter_nd_add (has baseline)
+  [PASS] A=20 B=20
+[42/52] scatter_nd_update (has baseline)
+  [PASS] A=60 B=60
+[43/52] scatter_update (has baseline)
+  [PASS] A=24 B=24
+[44/52] sigmoid (has baseline)
+  [DIFF] A=6 B=6
+[45/52] smooth_l1_loss_v2 (no baseline, full 4-step)
+  Step1: revert + baseline...
+  baseline: 3 .o files
+  Step2: restore + build after...
+  [PASS] A=3 B=3
+[46/52] soft_margin_loss (no baseline, full 4-step)
+  Step1: revert + baseline...
+  baseline: 3 .o files
+  Step2: restore + build after...
+  [PASS] A=3 B=3
+[47/52] softmax_cross_entropy_with_logits (has baseline)
+  [PASS] A=6 B=6
+[48/52] softmax_grad (has baseline)
+  [PASS] A=6 B=6
+[49/52] softmax_grad_ext (has baseline)
+  [PASS] A=3 B=3
+[50/52] softmax_v2 (has baseline)
+  [DIFF] A=8 B=0
+[51/52] sparse_softmax_cross_entropy_with_logits (has baseline)
+  [PASS] A=6 B=6
+[52/52] swiglu_group_grad (has baseline)
+  [PASS] A=3 B=3
+=== Done Mon Aug 24 12:12:19 PM CST 2026 ===
+PASS: 46
+FAIL: 0
+DIFF: 6

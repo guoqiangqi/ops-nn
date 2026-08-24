@@ -27,7 +27,7 @@
 
 namespace AddRmsNormDynamicMxQuant {
 using namespace AscendC;
-using namespace AscendC::MicroAPI;
+using namespace AscendC::Reg;
 using namespace MxQuantCastTraits;
 using AscendC::Reg::Add;
 using AscendC::Reg::CreateMask;

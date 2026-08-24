@@ -18,7 +18,7 @@
 #include "../../norm_common/reduce_common_regbase.h"
 namespace GroupNormV2 {
 using namespace AscendC;
-using namespace AscendC::MicroAPI;
+using namespace AscendC::Reg;
 using AscendC::Reg::MaskReg;
 using AscendC::Reg::RegTensor;
 using AscendC::Reg::UnalignRegForLoad;

@@ -22,7 +22,7 @@
 
 namespace BatchNormGradV3 {
 using namespace AscendC;
-using namespace AscendC::MicroAPI;
+using namespace AscendC::Reg;
 
 static constexpr int64_t CONST_ONE = 1;
 static constexpr int64_t CONST_TWO = 2;

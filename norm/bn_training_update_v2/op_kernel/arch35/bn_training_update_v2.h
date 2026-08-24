@@ -10,7 +10,7 @@
 
 /*!
  * \file bn_training_update_v2.h
- * \brief BNTrainingUpdateV2 arch35(regbase/MicroAPI) kernel
+ * \brief BNTrainingUpdateV2 arch35(regbase/Reg) kernel
  *        numRecip       = 1 / (N * R)                          （host 下发，fp64 算后舍入 fp32）
  *        batch_mean[c]     = sum[c] * numRecip
  *        batch_variance[c] = square_sum[c] * numRecip - batch_mean[c]^2

@@ -14,7 +14,7 @@
  * \file l2_normalize_grad_regbase_common.h
  * \brief L2NormalizeGrad arch35 (Ascend950 / regbase) common idioms.
  *
- * Shared constants + MicroAPI helpers for the three DX templates.
+ * Shared constants + Reg helpers for the three DX templates.
  * Compute is done in fp32 (x/y/dy cast to fp32 on load, dx cast back on store),
  * matching the ascend910b reference (l2_normalize_grad.py) fp32 accumulation.
  */
@@ -27,7 +27,7 @@
 
 namespace L2NormalizeGrad {
 using namespace AscendC;
-using namespace AscendC::MicroAPI;
+using namespace AscendC::Reg;
 using AscendC::Reg::CreateMask;
 using AscendC::Reg::LoadDist;
 using AscendC::Reg::MaskPattern;

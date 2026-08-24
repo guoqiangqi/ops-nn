@@ -24,7 +24,7 @@
 #include "../../norm_common/reduce_common_regbase.h"
 namespace AddRmsNorm {
 using namespace AscendC;
-using namespace AscendC::MicroAPI;
+using namespace AscendC::Reg;
 using namespace NormCommon;
 using namespace NormCommon::NormCommonRegbase;
 using AscendC::Reg::Add;

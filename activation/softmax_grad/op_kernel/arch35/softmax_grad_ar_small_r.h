@@ -23,7 +23,7 @@
 
 namespace SoftmaxGradOps {
 using namespace AscendC;
-using namespace AscendC::MicroAPI;
+using namespace AscendC::Reg;
 
 using AscendC::Reg::LoadDist;
 using AscendC::Reg::MaskMergeMode;

@@ -18,7 +18,7 @@
 
 namespace MxQuantCastTraits {
 using namespace AscendC;
-using namespace AscendC::MicroAPI;
+using namespace AscendC::Reg;
 
 constexpr AscendC::Reg::CastTrait castTraitHalf2Bf16 = {
     AscendC::Reg::RegLayout::UNKNOWN, AscendC::Reg::SatMode::UNKNOWN,

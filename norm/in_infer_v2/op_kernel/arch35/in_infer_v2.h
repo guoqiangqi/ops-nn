@@ -10,7 +10,7 @@
 
 /*!
  * \file in_infer_v2.h
- * \brief INInferV2 arch35(regbase/MicroAPI) kernel
+ * \brief INInferV2 arch35(regbase/Reg) kernel
  *        y              = (x - mean) * (gamma / sqrt(variance + epsilon)) + beta   （gamma/beta 可选）
  *                         无 gamma/beta 时 y = (x - mean) / sqrt(variance + epsilon)
  *        batch_mean     = mean / batch_variance = variance                    （透传拷贝）

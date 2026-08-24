@@ -33,7 +33,7 @@ using namespace AscendC;
 constexpr uint32_t SCALAR_SLICE1_CAP = 8192;
 constexpr SortConfig scatterSortConfig{SortType::RADIX_SORT, false}; // radix sort of int32 index keys
 
-// Subword (int8/uint8) <-> int32 conversion via MicroAPI. High-level Cast<int32,int8> is broken on
+// Subword (int8/uint8) <-> int32 conversion via Reg. High-level Cast<int32,int8> is broken on
 // dav_3510 (produces garbage for signed int8); the established ops-nn pattern is UNPACK4_B8 (widen,
 // sign-correct by the RegTensor<T> type) and PACK4_B32 (narrow, low-byte/wrapping). Mirrors
 // scatter_add_common.h CastToInt32 / CastToOrigin.

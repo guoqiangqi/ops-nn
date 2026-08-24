@@ -12,8 +12,8 @@
  * \file inplace_index_add_with_sorted_fix.h
  * \brief A5 (ascend950) Fix kernel — bufCnt=3, float32 compute, Cast at CopyIn/CopyOut boundary
  *
- *   CopySelfIn:  Load T→staging, MicroAPI VF Cast T→float32→compute area
- *   CopyValueIn: Same: Load T→staging, MicroAPI VF Cast T→float32→compute area
+ *   CopySelfIn:  Load T→staging, Reg VF Cast T→float32→compute area
+ *   CopyValueIn: Same: Load T→staging, Reg VF Cast T→float32→compute area
  *   Compute:     Pure float32 VF (T=float, DIST_NORM, zero Cast inside VF)
  *   CopyOut:     AscendC Cast float32→T, DataCopy→VECOUT→GM
  */
@@ -256,7 +256,7 @@ private:
         ifContinue = true;
     }
 
-    // ---- §6.5.1 CopySelfIn: T→float32 via MicroAPI VF ----
+    // ---- §6.5.1 CopySelfIn: T→float32 via Reg VF ----
     __aicore__ inline void CopySelfIn(int32_t index, int64_t progress, int64_t dataLen)
     {
         // 1. Alloc float buffer
@@ -281,7 +281,7 @@ private:
         uint16_t loops = AscendC::CeilDivision(count * sizeof(float), platform::GetVRegSize());
         uint32_t loopsStride = platform::GetVRegSize() / sizeof(float);  // = 64
 
-        // 4. MicroAPI VF: T staging → DIST_UNPACK_B16 → Cast float32 → DataCopy to float compute area
+        // 4. Reg VF: T staging → DIST_UNPACK_B16 → Cast float32 → DataCopy to float compute area
         __VEC_SCOPE__ {
             __local_mem__ float* dst = reinterpret_cast<__local_mem__ float*>(inputLocal.GetPhyAddr());
             __local_mem__ T* src = reinterpret_cast<__local_mem__ T*>(inputLocalT.GetPhyAddr()) + inputOffset;
@@ -304,7 +304,7 @@ private:
         inputLocal = inQueueSelfFix.DeQue<float>();
     }
 
-    // ---- §6.5.2 CopyValueIn: T→float32 via MicroAPI VF (same as CopySelfIn) ----
+    // ---- §6.5.2 CopyValueIn: T→float32 via Reg VF (same as CopySelfIn) ----
     __aicore__ inline void CopyValueIn(int32_t index, int64_t progress, int64_t dataLen)
     {
         // 1. Alloc float buffer
@@ -328,7 +328,7 @@ private:
         uint16_t loops = AscendC::CeilDivision(count * sizeof(float), platform::GetVRegSize());
         uint32_t loopsStride = platform::GetVRegSize() / sizeof(float);  // = 64
 
-        // 4. MicroAPI VF: T → float32 Cast
+        // 4. Reg VF: T → float32 Cast
         __VEC_SCOPE__ {
             __local_mem__ float* dst = reinterpret_cast<__local_mem__ float*>(valueLocal.GetPhyAddr());
             __local_mem__ T* src = reinterpret_cast<__local_mem__ T*>(valueLocalT.GetPhyAddr()) + valueOffset;

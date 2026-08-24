@@ -13,7 +13,7 @@
  * \brief Regbase VF kernel for ClippedSwigluGrad (Ascend 950 / arch35)
  *
  * 基于910B版反向逻辑，改写为arch35 RegBase VF模式：
- * - Phase 1 (__VEC_SCOPE__)：MicroAPI RegTensor 计算 da/db，同时存原始 a/b 到 tmpBuf
+ * - Phase 1 (__VEC_SCOPE__)：Reg RegTensor 计算 da/db，同时存原始 a/b 到 tmpBuf
  * - Phase 2 (LocalTensor)：CompareScalar + Select 做 mask（a/b 已在 tmpBuf，无需 Gather）
  * - Phase 3 (LocalTensor)：Scatter(交错) / Copy(前后切分) 散回 dxFloatLocal
  * - 16-bit：Phase 3 后 Cast float→T
@@ -442,7 +442,7 @@ __aicore__ inline void ClippedSwigluGradArch35Kernel<T, isInterleaved, isGroup>:
     __local_mem__ T* x0Addr = xAddr;
     __local_mem__ T* x1Addr = xAddr + static_cast<uint32_t>(xLocalOffset2_);
 
-    // ---- Phase 1: MicroAPI compute da/db + store original a/b ----
+    // ---- Phase 1: Reg compute da/db + store original a/b ----
     __VEC_SCOPE__
     {
         Reg::RegTensor<float> vregX0;

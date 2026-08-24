@@ -1,0 +1,23 @@
+=== DIFF fix started Mon Aug 24 12:20:22 PM CST 2026 ===
+[elu]
+  bindir: build/binary/ascend950/bin/ascend950/elu
+  [PASS] A=3 B=3
+[group_norm]
+  bindir: build/binary/ascend950/bin/ascend950/group_norm
+  [PASS] A=2 B=2
+[log_softmax_grad]
+  bindir: build/binary/ascend950/bin/ascend950/log_softmax_grad
+  [PASS] A=3 B=3
+[log_softmax_v2]
+  bindir: build/binary/ascend950/bin/ascend950/log_softmax_v2
+  [PASS] A=6 B=6
+[sigmoid]
+  bindir: build/binary/ascend950/bin/ascend950/sigmoid
+  [PASS] A=6 B=6
+[softmax_v2]
+  bindir: build/binary/ascend950/bin/ascend950/softmax_v2
+  [PASS] A=8 B=8
+=== DIFF fix done Mon Aug 24 12:22:43 PM CST 2026 ===
+PASS: 52
+DIFF: 0
+FAIL: 0

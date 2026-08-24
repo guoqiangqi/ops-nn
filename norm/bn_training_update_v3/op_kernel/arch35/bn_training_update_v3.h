@@ -10,7 +10,7 @@
 
 /*!
  * \file bn_training_update_v3.h
- * \brief BNTrainingUpdateV3 arch35(regbase/MicroAPI) kernel
+ * \brief BNTrainingUpdateV3 arch35(regbase/Reg) kernel
  *        numRecip       = 1 / (N * R)                          （host 下发，fp64 算后舍入 fp32）
  *        batchVarScaler = num / (num - 1)（num==1 时 0.0，host 下发，fp64 算后舍入 fp32）
  *        save_mean[c]      = sum[c] * numRecip

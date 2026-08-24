@@ -82,7 +82,7 @@ private:
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueueY;
     TBuf<QuePosition::VECOUT> bufTempI32; // temp for int32 round intermediate
 
-    // VF MicroAPI CastTraits
+    // VF Reg CastTraits
     static constexpr AscendC::Reg::CastTrait CAST_TRAIT_FP32_TO_INT32_FLOOR = {
         AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
         AscendC::Reg::MaskMergeMode::ZEROING, RoundMode::CAST_FLOOR};

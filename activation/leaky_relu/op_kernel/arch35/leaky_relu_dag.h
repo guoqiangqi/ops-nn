@@ -10,7 +10,7 @@
 
 /*!
  * \file leaky_relu_dag.h
- * \brief LeakyReLU 算子 DAG 定义及 MicroAPI 自定义 Kernel 实现
+ * \brief LeakyReLU 算子 DAG 定义及 Reg 自定义 Kernel 实现
  */
 #ifndef OPS_NN_ACTIVATION_LEAKY_RELU_OP_KERNEL_ARCH35_LEAKY_RELU_DAG_H
 #define OPS_NN_ACTIVATION_LEAKY_RELU_OP_KERNEL_ARCH35_LEAKY_RELU_DAG_H

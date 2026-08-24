@@ -32,7 +32,7 @@ static constexpr Reg::CastTrait castTraitInt16ToFp32 = {Reg::RegLayout::ZERO, Re
 __simd_vf__ void IndexStatisticInt32VF(__ubuf__ uint32_t* srcM, __ubuf__ float* dstLocalAddr, int32_t lastDimShift,
                                        uint16_t mainLoop, uint32_t tailNum, uint16_t tailLoop)
 {
-    using namespace AscendC::MicroAPI;
+    using namespace AscendC::Reg;
     MaskReg patAllB32 = CreateMask<uint32_t, MaskPattern::ALL>();
     MaskReg patAllB16 = CreateMask<uint16_t, MaskPattern::ALL>();
     MaskReg patAllB8 = CreateMask<uint8_t, MaskPattern::ALL>();
@@ -139,7 +139,7 @@ __aicore__ void IndexStatisticInt32(LocalTensor<INDICE_CAST_TYPE>& srcLocal, Loc
 __simd_vf__ void IndexStatisticInt64VF(__ubuf__ uint64_t* srcM, __ubuf__ float* dstLocalAddr, int32_t lastDimShift,
                                        uint32_t dataLen, uint16_t loopSize)
 {
-    using namespace AscendC::MicroAPI;
+    using namespace AscendC::Reg;
     MaskReg patAllB32 = CreateMask<uint32_t, MaskPattern::ALL>();
     MaskReg patAllB16 = CreateMask<uint16_t, MaskPattern::ALL>();
 

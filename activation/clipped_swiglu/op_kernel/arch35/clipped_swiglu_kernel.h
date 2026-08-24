@@ -26,7 +26,7 @@
 namespace ClippedSwigluOp {
 
 using namespace AscendC;
-using namespace AscendC::MicroAPI;
+using namespace AscendC::Reg;
 
 constexpr int64_t DB_BUFFER = 2;
 constexpr int64_t BLOCK_SIZE = Ops::Base::GetUbBlockSize(); // 32
