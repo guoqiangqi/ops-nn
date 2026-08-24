@@ -49,7 +49,7 @@ static std::vector<const gert::Tensor*> getIndicesWithMask(std::vector<const ger
 
 static graphStatus IndexByTensorHostExecuteFunc(OpExecuteContext* hostApiCtx)
 {
-    OP_CHECK_IF(hostApiCtx == nullptr, OP_LOGE(hostApiCtx->GetNodeName(), "hostApiCtx is null"), return GRAPH_FAILED);
+    OP_CHECK_IF(hostApiCtx == nullptr, OP_LOGE("IndexByTensor", "hostApiCtx is null"), return GRAPH_FAILED);
     OP_LOGD(hostApiCtx->GetNodeName(), "Enter IndexByTensorHostExecuteFunc");
 
     // self
