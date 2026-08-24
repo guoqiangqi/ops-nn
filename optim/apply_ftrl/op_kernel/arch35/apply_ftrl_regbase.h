@@ -535,9 +535,17 @@ __aicore__ inline void ApplyFtrl<T>::ComputeFp32Core(const LocalTensor<float>& v
 
     // Independent Power VF (hard-constraint 2): whole-UB LocalTensor<float>,
     // src/dst non-overlapping (accumNew -> anp, accum -> ap; raw accum, no abs).
-    Power<float>(anp, accumNew, index, count);
+    // Bit-exact with apply_ftrl_dag.h: the DAG's Vec::Power fixes
+    // config={PowerAlgo::DOUBLE_FLOAT_TECH} (double-float / higher precision).
+    // The default Power config is INTRINSIC (hardware power, lower precision),
+    // which is the ONLY numerical divergence vs the DAG. Pin the same algorithm
+    // here so RegBase reproduces the DAG output bit-for-bit (the scalar-exponent
+    // overload internally Duplicates `index` into a register, matching the DAG's
+    // tensor-exponent path). See CANN power_c310_impl.h LoadSrcScalarData.
+    static constexpr AscendC::PowerConfig kPowerCfg = {AscendC::PowerAlgo::DOUBLE_FLOAT_TECH};
+    Power<float, false, kPowerCfg>(anp, accumNew, index, count);
     PipeBarrier<PIPE_V>();
-    Power<float>(ap, accum, index, count);
+    Power<float, false, kPowerCfg>(ap, accum, index, count);
     PipeBarrier<PIPE_V>();
 
     // VF2 (register-fused, post-Power): linear_new / quadratic / sign / var_new,
