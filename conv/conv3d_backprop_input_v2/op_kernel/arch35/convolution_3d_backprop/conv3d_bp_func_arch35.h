@@ -385,7 +385,7 @@ __aicore__ inline uint32_t CalcBiasL1Size(Intf* self)
     uint32_t biasSize = self->ctx.tiling_->isBiasFullLoad ?
                             (DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::BiasT), 64) << 6) :
                             (DivCeil(self->ctx.tiling_->baseN * sizeof(typename Intf::BiasT), 64) << 6);
-    return AlignUp(biasSize, 32);
+    return AlignUp(biasSize, ONE_BLK_SIZE);
 }
 
 template <class Intf>
@@ -395,7 +395,7 @@ __aicore__ inline uint32_t CalcScaleL1Size(Intf* self)
         self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
         uint32_t scaleSize = DivCeil(self->ctx.tiling_->singleCoreCin * sizeof(typename Intf::ScaleT), ONE_BLK_SIZE) *
                              ONE_BLK_SIZE;
-        return AlignUp(scaleSize, 32);
+        return AlignUp(scaleSize, ONE_BLK_SIZE);
     }
     return 0;
 }
@@ -439,8 +439,8 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
     bool b1DoubleBuf = self->ctx.tiling_->bl1Pbuffer > 1;
     bool bothDoubleBuf = a1DoubleBuf && b1DoubleBuf;
 
-    uint32_t aAligned = AlignUp(aMatrixByteSize, 32);
-    uint32_t bAligned = AlignUp(bMatrixByteSize, 32);
+    uint32_t aAligned = AlignUp(aMatrixByteSize, ONE_BLK_SIZE);
+    uint32_t bAligned = AlignUp(bMatrixByteSize, ONE_BLK_SIZE);
     constexpr uint32_t halfL1Size = TOTAL_L1_SIZE / 2;
 
     uint32_t biasSize = hasBias ? CalcBiasL1Size<Intf>(self) : 0;
