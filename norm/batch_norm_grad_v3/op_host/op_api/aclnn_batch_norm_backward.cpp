@@ -160,6 +160,40 @@ static bool CheckOtherDtypeValid(const aclTensor* weight, const aclTensor* runni
     return true;
 }
 
+static bool CheckFormatDimConsistency(const aclTensor* tensor, const char* tensorName)
+{
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
+        return true;
+    }
+
+    auto format = tensor->GetStorageFormat();
+    auto dimNum = tensor->GetViewShape().GetDimNum();
+
+    if (format == Format::FORMAT_ND) {
+        return true;
+    }
+
+    if (dimNum < BN2D_INPUT_DIMS) {
+        return true;
+    }
+
+    if ((format == Format::FORMAT_NCHW || format == Format::FORMAT_NHWC) && dimNum != BN2D_INPUT_DIMS) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "%s is %zuD tensor but format is [%s] (4D format), dim should be 4. "
+                "Use FORMAT_ND for tensors with dim != 4.",
+                tensorName, dimNum, op::ToString(format).GetString());
+        return false;
+    }
+    if ((format == Format::FORMAT_NCDHW || format == Format::FORMAT_NDHWC) && dimNum != MAX_BN_DIMS) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "%s is %zuD tensor but format is [%s] (5D format), dim should be 5. "
+                "Use FORMAT_ND for tensors with dim != 5.",
+                tensorName, dimNum, op::ToString(format).GetString());
+        return false;
+    }
+    return true;
+}
+
 static bool CheckFormat(const aclTensor* gradOut, const aclTensor* input, const aclTensor* gradInput,
                         const aclBoolArray* outputMask)
 {
@@ -177,18 +211,10 @@ static bool CheckFormat(const aclTensor* gradOut, const aclTensor* input, const 
         return false;
     }
     if (Ops::NN::AclnnUtil::IsRegbase()) {
-        if ((input->GetViewShape().GetDimNum() == MAX_BN_DIMS) &&
-            ((input->GetStorageFormat() != Format::FORMAT_NCDHW) &&
-             (input->GetStorageFormat() != Format::FORMAT_NDHWC))) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of input should be NCDHW or NDHWC, when input dim is 5.");
-            return false;
-        }
-
-        if (((*outputMask)[0] && gradInput->GetViewShape().GetDimNum() == MAX_BN_DIMS) &&
-            ((gradInput->GetStorageFormat() != Format::FORMAT_NCDHW) &&
-             (gradInput->GetStorageFormat() != Format::FORMAT_NDHWC))) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of output should be NCDHW or NDHWC, when input dim is 5.");
-            return false;
+        CHECK_RET(CheckFormatDimConsistency(gradOut, "gradOut"), false);
+        CHECK_RET(CheckFormatDimConsistency(input, "input"), false);
+        if ((*outputMask)[0]) {
+            CHECK_RET(CheckFormatDimConsistency(gradInput, "gradInput"), false);
         }
     }
     // 如果输入格式是私有格式，记录日志，直接报错
