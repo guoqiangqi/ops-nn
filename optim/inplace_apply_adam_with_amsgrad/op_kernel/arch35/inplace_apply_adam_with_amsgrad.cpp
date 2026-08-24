@@ -1,3 +1,13 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 // =============================================================================
 // inplace_apply_adam_with_amsgrad_package/op_kernel/inplace_apply_adam_with_amsgrad_apt.cpp
 // =============================================================================
@@ -46,12 +56,13 @@
 //
 // =============================================================================
 
-#include "kernel_operator.h"                           // Ascend C kernel framework (AscendC:: namespace)
+#include "kernel_operator.h" // Ascend C kernel framework (AscendC:: namespace)
 // [REF_SAMPLE] the copied sample project instantiated its compute kernel class here:
-// [REF_SAMPLE] #include "./inplace_apply_adam_with_amsgrad_kernel.h"   // sample Kernel<T, RANK> class (kept untouched in this project)
-#include "./inplace_apply_adam_with_amsgrad_kernel.h"                 // InplaceApplyAdamWithAmsgradKernel<T, RANK> (DESIGN §10/§11; Task 29 Branch-0)
-#include "./inplace_apply_adam_with_amsgrad_tiling_data.h"            // InplaceApplyAdamWithAmsgradTilingData<RANK> struct + TilingData4/TilingData8 aliases (DESIGN §7)
-#include "./inplace_apply_adam_with_amsgrad_struct.h"                 // ASCENDC_TPL_ARGS_DECL/SEL: RANK template dispatch (tiling keys)
+// [REF_SAMPLE] #include "./inplace_apply_adam_with_amsgrad_kernel.h"   // sample Kernel<T, RANK> class (kept untouched
+// in this project)
+#include "./inplace_apply_adam_with_amsgrad_kernel.h" // InplaceApplyAdamWithAmsgradKernel<T, RANK> (DESIGN §10/§11; Task 29 Branch-0)
+#include "./inplace_apply_adam_with_amsgrad_tiling_data.h" // InplaceApplyAdamWithAmsgradTilingData<RANK> struct + TilingData4/TilingData8 aliases (DESIGN §7)
+#include "./inplace_apply_adam_with_amsgrad_struct.h" // ASCENDC_TPL_ARGS_DECL/SEL: RANK template dispatch (tiling keys)
 
 // The two RANK-tier tiling data aliases (DESIGN §7) are provided by the
 // TilingData header above:
@@ -102,13 +113,12 @@
 // RANK=8 tier runs the full Branch-1 compute chain (Task 36) — the kernel
 // class is shared, RANK=8 triggers the NDDMA outer-loop staging path.
 // ===========================================================================
-template<int RANK>
-__global__ __aicore__ void inplace_apply_adam_with_amsgrad(
-    GM_ADDR var, GM_ADDR m, GM_ADDR v, GM_ADDR vhat,
-    GM_ADDR beta1_power, GM_ADDR beta2_power, GM_ADDR lr,
-    GM_ADDR beta1, GM_ADDR beta2, GM_ADDR epsilon, GM_ADDR grad,
-    GM_ADDR var_out, GM_ADDR m_out, GM_ADDR v_out, GM_ADDR vhat_out,
-    GM_ADDR workspace, GM_ADDR tiling)
+template <int RANK>
+__global__ __aicore__ void inplace_apply_adam_with_amsgrad(GM_ADDR var, GM_ADDR m, GM_ADDR v, GM_ADDR vhat,
+                                                           GM_ADDR beta1_power, GM_ADDR beta2_power, GM_ADDR lr,
+                                                           GM_ADDR beta1, GM_ADDR beta2, GM_ADDR epsilon, GM_ADDR grad,
+                                                           GM_ADDR var_out, GM_ADDR m_out, GM_ADDR v_out,
+                                                           GM_ADDR vhat_out, GM_ADDR workspace, GM_ADDR tiling)
 {
     // [REF_SAMPLE] ---- original sample compute dispatch (kept for reference) ----
     // [REF_SAMPLE] // Bundle input pointers into an array for the kernel.
@@ -146,8 +156,7 @@ __global__ __aicore__ void inplace_apply_adam_with_amsgrad(
         // Input slot order = OpDef declaration order (DESIGN §2.1):
         //   0=var, 1=m, 2=v, 3=vhat, 4=beta1_power, 5=beta2_power, 6=lr,
         //   7=beta1, 8=beta2, 9=epsilon, 10=grad
-        GM_ADDR ins[MAX_INPUT_SLOTS]  = {var, m, v, vhat, beta1_power, beta2_power,
-                                         lr, beta1, beta2, epsilon, grad};
+        GM_ADDR ins[MAX_INPUT_SLOTS] = {var, m, v, vhat, beta1_power, beta2_power, lr, beta1, beta2, epsilon, grad};
         // Output slot order = OpDef declaration order; the in-place outputs
         // alias the same-name inputs' GM addresses at runtime (DESIGN §2.5).
         GM_ADDR outs[MAX_OUTPUT_SLOTS] = {var_out, m_out, v_out, vhat_out};
@@ -167,8 +176,7 @@ __global__ __aicore__ void inplace_apply_adam_with_amsgrad(
         // Input slot order = OpDef declaration order (same as Branch-0):
         //   0=var, 1=m, 2=v, 3=vhat, 4=beta1_power, 5=beta2_power, 6=lr,
         //   7=beta1, 8=beta2, 9=epsilon, 10=grad
-        GM_ADDR ins[MAX_INPUT_SLOTS]  = {var, m, v, vhat, beta1_power, beta2_power,
-                                         lr, beta1, beta2, epsilon, grad};
+        GM_ADDR ins[MAX_INPUT_SLOTS] = {var, m, v, vhat, beta1_power, beta2_power, lr, beta1, beta2, epsilon, grad};
         // Output slot order = OpDef declaration order; the in-place outputs
         // alias the same-name inputs' GM addresses at runtime (DESIGN §2.5).
         GM_ADDR outs[MAX_OUTPUT_SLOTS] = {var_out, m_out, v_out, vhat_out};
@@ -177,5 +185,5 @@ __global__ __aicore__ void inplace_apply_adam_with_amsgrad(
         kernel.Process();
     }
 
-    (void)workspace;  // 16MB system reservation; kernel does not compute with it (DESIGN §8)
+    (void)workspace; // 16MB system reservation; kernel does not compute with it (DESIGN §8)
 }

@@ -1,3 +1,13 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 // =============================================================================
 // inplace_apply_adam_with_amsgrad_package/op_host/arch35/inplace_apply_adam_with_amsgrad_tiling_arch35.h
 // =============================================================================
@@ -46,8 +56,8 @@
 #include <set>
 #include <vector>
 
-#include "graph/types.h"                          // ge::DataType, ge::Format
-#include "exe_graph/runtime/tiling_context.h"     // gert::TilingContext
+#include "graph/types.h"                      // ge::DataType, ge::Format
+#include "exe_graph/runtime/tiling_context.h" // gert::TilingContext
 
 // Include the tiling data struct definition — this is shared between
 // host-side tiling and device-side kernel (same struct, different compilation).
@@ -100,21 +110,20 @@ bool CheckBroadcastShape(const std::vector<std::vector<int64_t>>& paddedIn,
 // --- Input preprocessing (DESIGN §9 输入预处理: pad-1 → squeeze-1 →
 //     normalize, order fixed) ---
 bool PadAndSqueeze(const std::vector<std::vector<int64_t>>& inputShapes,
-                   const std::vector<std::vector<int64_t>>& outputShapes,
-                   std::vector<int64_t>& maximumBroShape,
+                   const std::vector<std::vector<int64_t>>& outputShapes, std::vector<int64_t>& maximumBroShape,
                    std::vector<std::vector<int64_t>>& normalInputShapes,
                    std::vector<std::vector<int64_t>>& normalOutputShapes);
 
 // --- UB split (DESIGN §9 UB 切分): single root split axis scan from the
 //     innermost dim; perBufElems = ((ubPerCore/physNodes) & ~31) / dtypeSize
 //     (def-driven dtype, no Cast). Empty tensor → aI=0 / aO=1 / aITail=0. ---
-bool FindSplitAxis(const std::vector<int64_t>& maxBroShape, int64_t dtypeSize, int64_t ubPerCore,
-                   int64_t physNodes, SplitResult& out);
+bool FindSplitAxis(const std::vector<int64_t>& maxBroShape, int64_t dtypeSize, int64_t ubPerCore, int64_t physNodes,
+                   SplitResult& out);
 
 // --- Multi-core split (DESIGN §9 多核切分): numCores = min(totalTiles,
 //     maxCores) — dynamic, never hardcoded, never 0 for legal shapes. ---
-bool MultiCoreSplit(const std::vector<int64_t>& maxBroShape, const SplitResult& ubSplit,
-                    int64_t maxCores, MultiCoreResult& out);
+bool MultiCoreSplit(const std::vector<int64_t>& maxBroShape, const SplitResult& ubSplit, int64_t maxCores,
+                    MultiCoreResult& out);
 
 // --- GM stride precomputation (row-major; size-1 dims get stride 0 —
 //     scalar hyper-param slots 4..9 end up all-0, kernel takes first element,
@@ -178,10 +187,10 @@ private:
     std::vector<int64_t> max_bro_shape_;                     // normalized (PadAndSqueeze)
     std::vector<std::vector<int64_t>> normal_input_shapes_;  // normalized per-input shapes
     std::vector<std::vector<int64_t>> normal_output_shapes_; // normalized per-output shapes
-    int64_t dtype_size_ = 0;  // bytes per element (fp16/bf16=2 / fp32=4), UB budget only
-    int64_t rank_ = 0;        // effective rank after PadAndSqueeze (1–8)
-    uint64_t coreNum_ = 0;    // AIV core count (CompileInfo primary / platform API fallback)
-    uint64_t ubSize_ = 0;     // UB bytes per core (CompileInfo primary / platform API fallback)
+    int64_t dtype_size_ = 0;                                 // bytes per element (fp16/bf16=2 / fp32=4), UB budget only
+    int64_t rank_ = 0;                                       // effective rank after PadAndSqueeze (1–8)
+    uint64_t coreNum_ = 0; // AIV core count (CompileInfo primary / platform API fallback)
+    uint64_t ubSize_ = 0;  // UB bytes per core (CompileInfo primary / platform API fallback)
 };
 
 } // namespace optiling

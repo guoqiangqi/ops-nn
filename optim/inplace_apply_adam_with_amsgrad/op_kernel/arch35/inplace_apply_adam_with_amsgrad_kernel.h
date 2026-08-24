@@ -1,3 +1,13 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 // =============================================================================
 // inplace_apply_adam_with_amsgrad_package/op_kernel/arch35/inplace_apply_adam_with_amsgrad_kernel.h
 // =============================================================================
@@ -61,10 +71,10 @@
 // =============================================================================
 
 #pragma once
-#include "kernel_operator.h"                                        // Ascend C core framework
-#include "inplace_apply_adam_with_amsgrad_tiling_data.h"            // InplaceApplyAdamWithAmsgradTilingData<RANK> (DESIGN §7)
-#include "inplace_apply_adam_with_amsgrad_struct.h"                 // INPLACE_APPLY_ADAM_WITH_AMSGRAD_RANK_4/8 TPL keys
-#include "utils/std/cmath.h"                                        // AscendC::Std::sqrt (Init scalar-domain sqrt + fp32 VF4 scalar sqrt, DESIGN §11 #5 / §1.4)
+#include "kernel_operator.h"                             // Ascend C core framework
+#include "inplace_apply_adam_with_amsgrad_tiling_data.h" // InplaceApplyAdamWithAmsgradTilingData<RANK> (DESIGN §7)
+#include "inplace_apply_adam_with_amsgrad_struct.h"      // INPLACE_APPLY_ADAM_WITH_AMSGRAD_RANK_4/8 TPL keys
+#include "utils/std/cmath.h" // AscendC::Std::sqrt (Init scalar-domain sqrt + fp32 VF4 scalar sqrt, DESIGN §11 #5 / §1.4)
 
 // ============================================================
 // Kernel-side helper functions (int64_t* versions, no std::vector;
@@ -74,8 +84,7 @@
 
 // Multi-core split decode: tile range [start, end) owned by this core
 // (DESIGN §9 MultiCoreSplit: first coresTail cores get tilesMain+1 tiles).
-__aicore__ inline void GetCoreRange(int64_t coreId, int64_t tilesMain, int64_t coresTail,
-    int64_t& start, int64_t& end)
+__aicore__ inline void GetCoreRange(int64_t coreId, int64_t tilesMain, int64_t coresTail, int64_t& start, int64_t& end)
 {
     if (coreId < coresTail) {
         start = coreId * (tilesMain + 1);
@@ -88,20 +97,20 @@ __aicore__ inline void GetCoreRange(int64_t coreId, int64_t tilesMain, int64_t c
 
 // UB split segment size for this tile: the tail tile (aOOff == aO-1) takes
 // aITail, all others take aI (empty tensor: aI=aITail=0 -> count=0).
-__aicore__ inline int64_t GetUBSplitRange(
-    int64_t aOOff, int64_t aO, int64_t aI, int64_t aITail)
+__aicore__ inline int64_t GetUBSplitRange(int64_t aOOff, int64_t aO, int64_t aI, int64_t aITail)
 {
     return (aOOff == aO - 1) ? aITail : aI;
 }
 
 // flat tile index -> effective_shape coordinate: outer-product decode +
 // split-axis in-block offset aOOff*aI.
-__aicore__ inline bool FlatToEffectiveCoord(int64_t flat, const int64_t* maxBroShape,
-    int64_t rank, int64_t splitAxis, int64_t aI, int64_t aO, int64_t* effCoord)
+__aicore__ inline bool FlatToEffectiveCoord(int64_t flat, const int64_t* maxBroShape, int64_t rank, int64_t splitAxis,
+                                            int64_t aI, int64_t aO, int64_t* effCoord)
 {
     for (int64_t d = 0; d < rank; d++)
         effCoord[d] = 0;
-    if (aO <= 0) return false;
+    if (aO <= 0)
+        return false;
     int64_t aOOff = flat % aO;
     int64_t outer = flat / aO;
     for (int64_t d = splitAxis - 1; d >= 0; d--) {
@@ -114,8 +123,7 @@ __aicore__ inline bool FlatToEffectiveCoord(int64_t flat, const int64_t* maxBroS
 
 // coordinate -> GM offset in ELEMENTS (not bytes; GlobalTensor::operator[]
 // takes an element index, DESIGN §9 错题集).
-__aicore__ inline int64_t CalcInputOffset(
-    const int64_t* effCoord, const int64_t* strides, int64_t rank)
+__aicore__ inline int64_t CalcInputOffset(const int64_t* effCoord, const int64_t* strides, int64_t rank)
 {
     int64_t offset = 0;
     for (int64_t d = 0; d < rank; d++)
@@ -123,8 +131,7 @@ __aicore__ inline int64_t CalcInputOffset(
     return offset;
 }
 
-__aicore__ inline int64_t CalcOutputOffset(
-    const int64_t* effCoord, const int64_t* strides, int64_t rank)
+__aicore__ inline int64_t CalcOutputOffset(const int64_t* effCoord, const int64_t* strides, int64_t rank)
 {
     int64_t offset = 0;
     for (int64_t d = 0; d < rank; d++)
@@ -135,8 +142,8 @@ __aicore__ inline int64_t CalcOutputOffset(
 // Elements transferred for one tile = split-axis segment x inner-axis product
 // (this operator: five tensors share one shape and no broadcast axis exists,
 // so normalShape[splitAxis] != 1 and splitElems is always aISeg).
-__aicore__ inline int64_t CalcOutputTransferCount(
-    const int64_t* normalShape, int64_t rank, int64_t splitAxis, int64_t aISeg)
+__aicore__ inline int64_t CalcOutputTransferCount(const int64_t* normalShape, int64_t rank, int64_t splitAxis,
+                                                  int64_t aISeg)
 {
     int64_t splitElems = (normalShape[splitAxis] == 1) ? 1 : aISeg;
     int64_t innerElems = 1;
@@ -153,27 +160,24 @@ __aicore__ inline int64_t CalcOutputTransferCount(
 
 // VF1: m_new = m + (grad - m) * (1 - beta1)              [DESIGN §1.3 eq. 2]
 template <typename T>
-__simd_vf__ inline void MUpdateVF(
-    __ubuf__ T* dstAddr, __ubuf__ T* gradAddr, __ubuf__ T* mAddr,
-    T oneMinusBeta1, int64_t count, uint32_t oneRepeatSize, uint16_t repeatTimes);
+__simd_vf__ inline void MUpdateVF(__ubuf__ T* dstAddr, __ubuf__ T* gradAddr, __ubuf__ T* mAddr, T oneMinusBeta1,
+                                  int64_t count, uint32_t oneRepeatSize, uint16_t repeatTimes);
 
 // VF2: v_new = v + (grad^2 - v) * (1 - beta2)            [DESIGN §1.3 eq. 3]
 template <typename T>
-__simd_vf__ inline void VUpdateVF(
-    __ubuf__ T* dstAddr, __ubuf__ T* gradAddr, __ubuf__ T* vAddr,
-    T oneMinusBeta2, int64_t count, uint32_t oneRepeatSize, uint16_t repeatTimes);
+__simd_vf__ inline void VUpdateVF(__ubuf__ T* dstAddr, __ubuf__ T* gradAddr, __ubuf__ T* vAddr, T oneMinusBeta2,
+                                  int64_t count, uint32_t oneRepeatSize, uint16_t repeatTimes);
 
 // VF3: vhat_new = where(vhat < v_new, v_new, vhat)       [DESIGN §1.3 eq. 4]
 template <typename T>
-__simd_vf__ inline void VhatUpdateVF(
-    __ubuf__ T* dstAddr, __ubuf__ T* vhatAddr, __ubuf__ T* vNewAddr,
-    int64_t count, uint32_t oneRepeatSize, uint16_t repeatTimes);
+__simd_vf__ inline void VhatUpdateVF(__ubuf__ T* dstAddr, __ubuf__ T* vhatAddr, __ubuf__ T* vNewAddr, int64_t count,
+                                     uint32_t oneRepeatSize, uint16_t repeatTimes);
 
 // VF4: var_new = var - (alpha * m_new) / (sqrt(vhat_new) + epsilon)  [eq. 5]
 template <typename T>
-__simd_vf__ inline void VarUpdateVF(
-    __ubuf__ T* dstAddr, __ubuf__ T* mNewAddr, __ubuf__ T* vhatNewAddr, __ubuf__ T* varAddr,
-    T alpha, T epsilon, int64_t count, uint32_t oneRepeatSize, uint16_t repeatTimes);
+__simd_vf__ inline void VarUpdateVF(__ubuf__ T* dstAddr, __ubuf__ T* mNewAddr, __ubuf__ T* vhatNewAddr,
+                                    __ubuf__ T* varAddr, T alpha, T epsilon, int64_t count, uint32_t oneRepeatSize,
+                                    uint16_t repeatTimes);
 
 // ===========================================================================
 // class InplaceApplyAdamWithAmsgradKernel<T, RANK>
@@ -194,10 +198,10 @@ __simd_vf__ inline void VarUpdateVF(
 // ===========================================================================
 template <typename T, int64_t RANK>
 class InplaceApplyAdamWithAmsgradKernel {
-    static constexpr int64_t MAX_RANK = 8;        // max supported rank (coord buffer; spec rank_range [0, 8])
-    static constexpr int64_t MAX_NDDMA_DIMS = 5;  // NDDMA hardware dimension limit
+    static constexpr int64_t MAX_RANK = 8;       // max supported rank (coord buffer; spec rank_range [0, 8])
+    static constexpr int64_t MAX_NDDMA_DIMS = 5; // NDDMA hardware dimension limit
     static constexpr int64_t ND = (RANK <= MAX_NDDMA_DIMS) ? RANK : MAX_NDDMA_DIMS;
-    static constexpr uint32_t VL = AscendC::GetVecLen() / sizeof(T);  // elements per repeat
+    static constexpr uint32_t VL = AscendC::GetVecLen() / sizeof(T); // elements per repeat
 
     // Tensor input slots {0,1,2,3,10} = var/m/v/vhat/grad take part in the
     // per-tile NDDMA copy; scalar hyper-param slots 4..9 (shape all-1 /
@@ -208,19 +212,20 @@ class InplaceApplyAdamWithAmsgradKernel {
 
     AscendC::TPipe pipe_;
     const InplaceApplyAdamWithAmsgradTilingData<RANK>* td_;
-    AscendC::GlobalTensor<T> gmIn_[MAX_INPUT_SLOTS];    // 11: var/m/v/vhat + 6 scalar hyper-params + grad
-    AscendC::GlobalTensor<T> gmOut_[MAX_OUTPUT_SLOTS];  // 4: var/m/v/vhat (same GM address as the same-name inputs, §2.5)
-    AscendC::TBuf<AscendC::TPosition::VECCALC> buf_[PHYS_NODES];  // PHYS_NODES=5 (§9 P conclusion table)
+    AscendC::GlobalTensor<T> gmIn_[MAX_INPUT_SLOTS]; // 11: var/m/v/vhat + 6 scalar hyper-params + grad
+    AscendC::GlobalTensor<T>
+        gmOut_[MAX_OUTPUT_SLOTS]; // 4: var/m/v/vhat (same GM address as the same-name inputs, §2.5)
+    AscendC::TBuf<AscendC::TPosition::VECCALC> buf_[PHYS_NODES]; // PHYS_NODES=5 (§9 P conclusion table)
     AscendC::MultiCopyParams<T, ND> nddmaParams_[MAX_INPUT_SLOTS];
     int64_t nddmaOuterIters_[MAX_INPUT_SLOTS];
     int64_t ndmmaDims_;
     // Scalar hyper-params: first element fetched in Init and precomputed per
     // §1.3 S0; resident for the whole kernel as VF scalar parameters (they
     // occupy no B slot, DESIGN §9).
-    T oneMinusBeta1_;   // 1 - beta1                                     (VF1 scalar parameter)
-    T oneMinusBeta2_;   // 1 - beta2                                     (VF2 scalar parameter)
-    T alpha_;           // lr * sqrt(1 - beta2_power) / (1 - beta1_power) (VF4 scalar parameter)
-    T epsilon_;         // epsilon                                       (VF4 scalar parameter, divide guard §1.4)
+    T oneMinusBeta1_; // 1 - beta1                                     (VF1 scalar parameter)
+    T oneMinusBeta2_; // 1 - beta2                                     (VF2 scalar parameter)
+    T alpha_;         // lr * sqrt(1 - beta2_power) / (1 - beta1_power) (VF4 scalar parameter)
+    T epsilon_;       // epsilon                                       (VF4 scalar parameter, divide guard §1.4)
 
 public:
     // -----------------------------------------------------------------------
@@ -257,26 +262,28 @@ public:
         // the hardware, DESIGN §9 错题集).
         const int64_t* dstShape = td_->maxBroShape;
         int64_t k = td_->split.axis;
-        ndmmaDims_ = (RANK - k <= ND) ? (RANK - k) : ND;  // NDDMA dims = min(RANK-k, ND), 3 layers disjoint
+        ndmmaDims_ = (RANK - k <= ND) ? (RANK - k) : ND; // NDDMA dims = min(RANK-k, ND), 3 layers disjoint
         for (int t = 0; t < kNumTensorInputs; t++) {
-            const int inp = kTensorInputSlots[t];         // {0,1,2,3,10} = var/m/v/vhat/grad
+            const int inp = kTensorInputSlots[t]; // {0,1,2,3,10} = var/m/v/vhat/grad
             int64_t inner = 1;
             int64_t nd = 0;
-            for (int64_t d = RANK - 1; d >= k && nd < ND; d--) {  // NDDMA dim[0]=innermost, fill backwards
-                nddmaParams_[inp].loopInfo.loopSize[nd]      = (d == k) ? 0 : dstShape[d];  // split axis filled per tile by CopyInBrc
-                nddmaParams_[inp].loopInfo.loopSrcStride[nd] = td_->inputStrides[inp][d];   // GM physical stride
-                nddmaParams_[inp].loopInfo.loopDstStride[nd] = inner;                       // UB contiguous layout
-                nddmaParams_[inp].loopInfo.loopLpSize[nd]    = 0;
-                nddmaParams_[inp].loopInfo.loopRpSize[nd]    = 0;
+            for (int64_t d = RANK - 1; d >= k && nd < ND; d--) { // NDDMA dim[0]=innermost, fill backwards
+                nddmaParams_[inp].loopInfo.loopSize[nd] = (d == k) ?
+                                                              0 :
+                                                              dstShape[d]; // split axis filled per tile by CopyInBrc
+                nddmaParams_[inp].loopInfo.loopSrcStride[nd] = td_->inputStrides[inp][d]; // GM physical stride
+                nddmaParams_[inp].loopInfo.loopDstStride[nd] = inner;                     // UB contiguous layout
+                nddmaParams_[inp].loopInfo.loopLpSize[nd] = 0;
+                nddmaParams_[inp].loopInfo.loopRpSize[nd] = 0;
                 inner *= (d == k) ? td_->split.aI : dstShape[d];
                 nd++;
             }
-            for (; nd < ND; nd++) {                          // unused dims: size=1 (no-op)
-                nddmaParams_[inp].loopInfo.loopSize[nd]      = 1;
+            for (; nd < ND; nd++) { // unused dims: size=1 (no-op)
+                nddmaParams_[inp].loopInfo.loopSize[nd] = 1;
                 nddmaParams_[inp].loopInfo.loopSrcStride[nd] = 0;
                 nddmaParams_[inp].loopInfo.loopDstStride[nd] = inner;
-                nddmaParams_[inp].loopInfo.loopLpSize[nd]    = 0;
-                nddmaParams_[inp].loopInfo.loopRpSize[nd]    = 0;
+                nddmaParams_[inp].loopInfo.loopLpSize[nd] = 0;
+                nddmaParams_[inp].loopInfo.loopRpSize[nd] = 0;
             }
             // outer loop only covers the gap between the flat layer and the
             // NDDMA layer: d = k .. RANK-ndmmaDims_-1 (Branch-1 RANK=8 path)
@@ -315,29 +322,22 @@ public:
     {
         // eventIDs fetched once via FetchEventID — never hardcoded; events of
         // the same class share one eventID (reused after each WaitFlag clears)
-        int32_t evMTE2toV    = static_cast<int32_t>(
-            GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V));
-        int32_t evVtoMTE2    = static_cast<int32_t>(
-            GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE2));
-        int32_t evVtoMTE3    = static_cast<int32_t>(
-            GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3));
-        int32_t evMTE3toMTE2 = static_cast<int32_t>(
-            GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_MTE2));
+        int32_t evMTE2toV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V));
+        int32_t evVtoMTE2 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE2));
+        int32_t evVtoMTE3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3));
+        int32_t evMTE3toMTE2 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_MTE2));
         // fp32 scalar-sqrt sync events (V↔S for Scalar-unit GetValue/SetValue)
         int32_t evVtoS = 0, evStoV = 0;
         if constexpr (std::is_same_v<T, float>) {
-            evVtoS = static_cast<int32_t>(
-                GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S));
-            evStoV = static_cast<int32_t>(
-                GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_V));
+            evVtoS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S));
+            evStoV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::S_V));
         }
 
         int64_t start, end;
-        GetCoreRange(AscendC::GetBlockIdx(), td_->multicore.tilesMain,
-                     td_->multicore.coresTail, start, end);
+        GetCoreRange(AscendC::GetBlockIdx(), td_->multicore.tilesMain, td_->multicore.coresTail, start, end);
 
-        constexpr int UB0 = 0, UB1 = 1, UB2 = 2, UB3 = 3, UB4 = 4;   // TBuf slots (PHYS_NODES=5)
-        constexpr int VAR = 0, M = 1, V = 2, VHAT = 3, GRAD = 10;    // tensor input slots
+        constexpr int UB0 = 0, UB1 = 1, UB2 = 2, UB3 = 3, UB4 = 4; // TBuf slots (PHYS_NODES=5)
+        constexpr int VAR = 0, M = 1, V = 2, VHAT = 3, GRAD = 10;  // tensor input slots
         constexpr int OUT_VAR = 0, OUT_M = 1, OUT_V = 2, OUT_VHAT = 3;
 
         // Inner-axis product (elements per split-axis row inside one tile)
@@ -347,12 +347,11 @@ public:
 
         int64_t coord[MAX_RANK] = {};
         for (int64_t flat = start; flat < end; flat++) {
-            int64_t aISeg = GetUBSplitRange(flat % td_->split.aO, td_->split.aO,
-                                            td_->split.aI, td_->split.aITail);
+            int64_t aISeg = GetUBSplitRange(flat % td_->split.aO, td_->split.aO, td_->split.aI, td_->split.aITail);
             int64_t count = aISeg * innerCount;
-            if (count == 0) continue;   // empty tensor (aI=0) no-op short-circuit: no copy/compute/sync
-            FlatToEffectiveCoord(flat, td_->maxBroShape, RANK,
-                                 td_->split.axis, td_->split.aI, td_->split.aO, coord);
+            if (count == 0)
+                continue; // empty tensor (aI=0) no-op short-circuit: no copy/compute/sync
+            FlatToEffectiveCoord(flat, td_->maxBroShape, RANK, td_->split.axis, td_->split.aI, td_->split.aO, coord);
             uint16_t rep = AscendC::CeilDivision(count, VL);
 
             // bf16 tier VF4 runs the register-domain Cast fp32 sub-chain:
@@ -369,7 +368,8 @@ public:
             // Previous tile CopyOut(MTE3) done -> this tile CopyIn(MTE2) may
             // start (UB WAR + in-place same-address round ordering; first
             // round skips the Wait).
-            if (flat != start) AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+            if (flat != start)
+                AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
 
             // S1: CopyInBrc grad->B0   live after: [B0] (grad still read by VF2)
             CopyInBrc(coord, GRAD, UB0, aISeg);
@@ -382,11 +382,9 @@ public:
             // S3: VF1 m_new = m + (grad - m)*(1-beta1)   [Sub->Muls->Add, len 3;
             //      bf16: Sub->Duplicate->Mul->Add]
             //      live after: [B0, B2] (B1(m) freed)
-            asc_vf_call<MUpdateVF<T>>(
-                (__ubuf__ T*)buf_[UB2].Get<T>().GetPhyAddr(),
-                (__ubuf__ T*)buf_[UB0].Get<T>().GetPhyAddr(),
-                (__ubuf__ T*)buf_[UB1].Get<T>().GetPhyAddr(),
-                oneMinusBeta1_, count, VL, rep);
+            asc_vf_call<MUpdateVF<T>>((__ubuf__ T*)buf_[UB2].Get<T>().GetPhyAddr(),
+                                      (__ubuf__ T*)buf_[UB0].Get<T>().GetPhyAddr(),
+                                      (__ubuf__ T*)buf_[UB1].Get<T>().GetPhyAddr(), oneMinusBeta1_, count, VL, rep);
             // WAR: B1 V-read done -> S4 MTE2 may overwrite
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
@@ -401,11 +399,9 @@ public:
             // S5: VF2 v_new = v + (grad^2 - v)*(1-beta2)   [Mul->Sub->Muls->Add, len 4;
             //      bf16: Mul->Sub->Duplicate->Mul->Add]
             //      live after: [B2, B3] (B0(grad fork source consumed), B1(v) freed)
-            asc_vf_call<VUpdateVF<T>>(
-                (__ubuf__ T*)buf_[UB3].Get<T>().GetPhyAddr(),
-                (__ubuf__ T*)buf_[UB0].Get<T>().GetPhyAddr(),
-                (__ubuf__ T*)buf_[UB1].Get<T>().GetPhyAddr(),
-                oneMinusBeta2_, count, VL, rep);
+            asc_vf_call<VUpdateVF<T>>((__ubuf__ T*)buf_[UB3].Get<T>().GetPhyAddr(),
+                                      (__ubuf__ T*)buf_[UB0].Get<T>().GetPhyAddr(),
+                                      (__ubuf__ T*)buf_[UB1].Get<T>().GetPhyAddr(), oneMinusBeta2_, count, VL, rep);
             // WAR: B0,B1 V-read done -> S6 MTE2 may overwrite B0
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
@@ -420,11 +416,9 @@ public:
             // S7: VF3 vhat_new = where(vhat < v_new, v_new, vhat)  [Compare->Select, len 2;
             //      NaN compare false -> keep old vhat, aligns with TF cwiseMax]
             //      live after: [B2, B3, B4] (B0(vhat) freed)
-            asc_vf_call<VhatUpdateVF<T>>(
-                (__ubuf__ T*)buf_[UB4].Get<T>().GetPhyAddr(),
-                (__ubuf__ T*)buf_[UB0].Get<T>().GetPhyAddr(),
-                (__ubuf__ T*)buf_[UB3].Get<T>().GetPhyAddr(),
-                count, VL, rep);
+            asc_vf_call<VhatUpdateVF<T>>((__ubuf__ T*)buf_[UB4].Get<T>().GetPhyAddr(),
+                                         (__ubuf__ T*)buf_[UB0].Get<T>().GetPhyAddr(),
+                                         (__ubuf__ T*)buf_[UB3].Get<T>().GetPhyAddr(), count, VL, rep);
             // WAR: B0 V-read done -> S8 MTE2 may overwrite
             AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(evVtoMTE2);
@@ -447,30 +441,27 @@ public:
                 // fp32 scalar var-update: V_S sync (VF3/VF1 V-writes → S reads)
                 AscendC::SetFlag<AscendC::HardEvent::V_S>(evVtoS);
                 AscendC::WaitFlag<AscendC::HardEvent::V_S>(evVtoS);
-                AscendC::LocalTensor<float> mBuf    = buf_[UB2].Get<float>();
+                AscendC::LocalTensor<float> mBuf = buf_[UB2].Get<float>();
                 AscendC::LocalTensor<float> vhatBuf = buf_[UB4].Get<float>();
-                AscendC::LocalTensor<float> varBuf  = buf_[UB0].Get<float>();
-                AscendC::LocalTensor<float> outBuf  = buf_[UB1].Get<float>();
+                AscendC::LocalTensor<float> varBuf = buf_[UB0].Get<float>();
+                AscendC::LocalTensor<float> outBuf = buf_[UB1].Get<float>();
                 const float a = alpha_;
                 const float e = epsilon_;
                 for (int64_t i = 0; i < count; i++) {
                     float sqVhat = AscendC::Std::sqrt(vhatBuf.GetValue(static_cast<uint32_t>(i)));
-                    float denom  = sqVhat + e;
-                    float numer  = a * mBuf.GetValue(static_cast<uint32_t>(i));
-                    float quot   = numer / denom;
-                    outBuf.SetValue(static_cast<uint32_t>(i),
-                                    varBuf.GetValue(static_cast<uint32_t>(i)) - quot);
+                    float denom = sqVhat + e;
+                    float numer = a * mBuf.GetValue(static_cast<uint32_t>(i));
+                    float quot = numer / denom;
+                    outBuf.SetValue(static_cast<uint32_t>(i), varBuf.GetValue(static_cast<uint32_t>(i)) - quot);
                 }
                 // S_V sync (S writes → V/MTE3 reads for CopyOut)
                 AscendC::SetFlag<AscendC::HardEvent::S_V>(evStoV);
                 AscendC::WaitFlag<AscendC::HardEvent::S_V>(evStoV);
             } else {
                 asc_vf_call<VarUpdateVF<T>>(
-                    (__ubuf__ T*)buf_[UB1].Get<T>().GetPhyAddr(),
-                    (__ubuf__ T*)buf_[UB2].Get<T>().GetPhyAddr(),
-                    (__ubuf__ T*)buf_[UB4].Get<T>().GetPhyAddr(),
-                    (__ubuf__ T*)buf_[UB0].Get<T>().GetPhyAddr(),
-                    alpha_, epsilon_, count, vlVF4, repVF4);
+                    (__ubuf__ T*)buf_[UB1].Get<T>().GetPhyAddr(), (__ubuf__ T*)buf_[UB2].Get<T>().GetPhyAddr(),
+                    (__ubuf__ T*)buf_[UB4].Get<T>().GetPhyAddr(), (__ubuf__ T*)buf_[UB0].Get<T>().GetPhyAddr(), alpha_,
+                    epsilon_, count, vlVF4, repVF4);
             }
 
             // WAR: V-write done (B1,B2,B3,B4) -> MTE3 may read (all compute
@@ -482,10 +473,10 @@ public:
             // S10..S13: four in-place output write-backs (MTE3 sequential;
             // every output's CopyOut is later than ALL CopyIns of the
             // same-name input). Order m -> v -> vhat -> var.
-            CopyOutOne(coord, OUT_M, UB2, aISeg);     // m_new    -> gmOut_[1]
-            CopyOutOne(coord, OUT_V, UB3, aISeg);     // v_new    -> gmOut_[2]
-            CopyOutOne(coord, OUT_VHAT, UB4, aISeg);  // vhat_new -> gmOut_[3]
-            CopyOutOne(coord, OUT_VAR, UB1, aISeg);   // var_new  -> gmOut_[0]
+            CopyOutOne(coord, OUT_M, UB2, aISeg);    // m_new    -> gmOut_[1]
+            CopyOutOne(coord, OUT_V, UB3, aISeg);    // v_new    -> gmOut_[2]
+            CopyOutOne(coord, OUT_VHAT, UB4, aISeg); // vhat_new -> gmOut_[3]
+            CopyOutOne(coord, OUT_VAR, UB1, aISeg);  // var_new  -> gmOut_[0]
 
             // Cross-round WAR: this round's CopyOut(MTE3) done -> next round's
             // CopyIn(MTE2) may overwrite UB (last round skips the SetFlag;
@@ -509,38 +500,37 @@ private:
     // -----------------------------------------------------------------------
     __aicore__ inline void FetchScalarHyperparams()
     {
-        int32_t ev = static_cast<int32_t>(
-            GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V));
+        int32_t ev = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V));
         AscendC::LocalTensor<T> scratch = buf_[0].Get<T>();
         AscendC::DataCopyExtParams extParams;
         extParams.blockCount = 1;
-        extParams.blockLen   = sizeof(T);   // single element (fp32=4B / fp16/bf16=2B)
-        extParams.srcStride  = 0;
-        extParams.dstStride  = 0;
-        AscendC::DataCopyPadExtParams<T> padParams;  // no padding (isPad=false defaults)
+        extParams.blockLen = sizeof(T); // single element (fp32=4B / fp16/bf16=2B)
+        extParams.srcStride = 0;
+        extParams.dstStride = 0;
+        AscendC::DataCopyPadExtParams<T> padParams; // no padding (isPad=false defaults)
 
         T beta1Power, beta2Power, lr, beta1, beta2, epsilon;
-        AscendC::DataCopyPad(scratch, gmIn_[4][0], extParams, padParams);  // beta1_power first element
+        AscendC::DataCopyPad(scratch, gmIn_[4][0], extParams, padParams); // beta1_power first element
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ev);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ev);
         beta1Power = scratch.GetValue(0);
-        AscendC::DataCopyPad(scratch, gmIn_[5][0], extParams, padParams);  // beta2_power first element
+        AscendC::DataCopyPad(scratch, gmIn_[5][0], extParams, padParams); // beta2_power first element
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ev);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ev);
         beta2Power = scratch.GetValue(0);
-        AscendC::DataCopyPad(scratch, gmIn_[6][0], extParams, padParams);  // lr first element
+        AscendC::DataCopyPad(scratch, gmIn_[6][0], extParams, padParams); // lr first element
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ev);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ev);
         lr = scratch.GetValue(0);
-        AscendC::DataCopyPad(scratch, gmIn_[7][0], extParams, padParams);  // beta1 first element
+        AscendC::DataCopyPad(scratch, gmIn_[7][0], extParams, padParams); // beta1 first element
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ev);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ev);
         beta1 = scratch.GetValue(0);
-        AscendC::DataCopyPad(scratch, gmIn_[8][0], extParams, padParams);  // beta2 first element
+        AscendC::DataCopyPad(scratch, gmIn_[8][0], extParams, padParams); // beta2 first element
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ev);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ev);
         beta2 = scratch.GetValue(0);
-        AscendC::DataCopyPad(scratch, gmIn_[9][0], extParams, padParams);  // epsilon first element
+        AscendC::DataCopyPad(scratch, gmIn_[9][0], extParams, padParams); // epsilon first element
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ev);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ev);
         epsilon = scratch.GetValue(0);
@@ -578,21 +568,21 @@ private:
         if constexpr (std::is_same_v<T, bfloat16_t>) {
             oneMinusBeta1_ = AscendC::Cast(1.0f - AscendC::Cast(beta1));
             oneMinusBeta2_ = AscendC::Cast(1.0f - AscendC::Cast(beta2));
-            T sqrtArg      = AscendC::Cast(1.0f - AscendC::Cast(beta2Power));
-            T sqrtVal      = AscendC::Cast(AscendC::Std::sqrt(AscendC::Cast(sqrtArg)));
-            T alphaNum     = AscendC::Cast(AscendC::Cast(lr) * AscendC::Cast(sqrtVal));
-            T alphaDen     = AscendC::Cast(1.0f - AscendC::Cast(beta1Power));
-            alpha_         = AscendC::Cast(AscendC::Cast(alphaNum) / AscendC::Cast(alphaDen));
+            T sqrtArg = AscendC::Cast(1.0f - AscendC::Cast(beta2Power));
+            T sqrtVal = AscendC::Cast(AscendC::Std::sqrt(AscendC::Cast(sqrtArg)));
+            T alphaNum = AscendC::Cast(AscendC::Cast(lr) * AscendC::Cast(sqrtVal));
+            T alphaDen = AscendC::Cast(1.0f - AscendC::Cast(beta1Power));
+            alpha_ = AscendC::Cast(AscendC::Cast(alphaNum) / AscendC::Cast(alphaDen));
         } else {
             oneMinusBeta1_ = static_cast<T>(1.0f - static_cast<float>(beta1));
             oneMinusBeta2_ = static_cast<T>(1.0f - static_cast<float>(beta2));
-            T sqrtArg      = static_cast<T>(1.0f - static_cast<float>(beta2Power));
-            T sqrtVal      = static_cast<T>(AscendC::Std::sqrt(static_cast<float>(sqrtArg)));
-            T alphaNum     = static_cast<T>(static_cast<float>(lr) * static_cast<float>(sqrtVal));
-            T alphaDen     = static_cast<T>(1.0f - static_cast<float>(beta1Power));
-            alpha_         = static_cast<T>(static_cast<float>(alphaNum) / static_cast<float>(alphaDen));
+            T sqrtArg = static_cast<T>(1.0f - static_cast<float>(beta2Power));
+            T sqrtVal = static_cast<T>(AscendC::Std::sqrt(static_cast<float>(sqrtArg)));
+            T alphaNum = static_cast<T>(static_cast<float>(lr) * static_cast<float>(sqrtVal));
+            T alphaDen = static_cast<T>(1.0f - static_cast<float>(beta1Power));
+            alpha_ = static_cast<T>(static_cast<float>(alphaNum) / static_cast<float>(alphaDen));
         }
-        epsilon_       = epsilon;
+        epsilon_ = epsilon;
     }
 
     // -----------------------------------------------------------------------
@@ -605,29 +595,28 @@ private:
     // 5-dim hardware limit (nddmaOuterIters_; three layers Flat/Outer/NDDMA
     // stay disjoint, DESIGN §9 错题集).
     // -----------------------------------------------------------------------
-    __aicore__ inline void CopyInBrc(
-        const int64_t* coord, int inputIdx, int slot, int64_t aISeg)
+    __aicore__ inline void CopyInBrc(const int64_t* coord, int inputIdx, int slot, int64_t aISeg)
     {
         int64_t k = td_->split.axis;
-        int64_t off = CalcInputOffset(coord, td_->inputStrides[inputIdx], RANK);  // element index (not bytes)
+        int64_t off = CalcInputOffset(coord, td_->inputStrides[inputIdx], RANK); // element index (not bytes)
         const int64_t* dstShape = td_->maxBroShape;
 
         auto params = nddmaParams_[inputIdx];
-        int64_t kNd = RANK - 1 - k;                    // split axis index in NDDMA coords (dim[0]=innermost)
+        int64_t kNd = RANK - 1 - k; // split axis index in NDDMA coords (dim[0]=innermost)
         int64_t inner = 1;
         for (int64_t nd = 0; nd < ND; nd++) {
-            if (nd == kNd) params.loopInfo.loopSize[nd] = aISeg;  // split axis: this tile's segment (tail = aITail)
+            if (nd == kNd)
+                params.loopInfo.loopSize[nd] = aISeg; // split axis: this tile's segment (tail = aITail)
             params.loopInfo.loopDstStride[nd] = inner;
             inner *= params.loopInfo.loopSize[nd];
         }
 
-        static constexpr AscendC::NdDmaConfig cfg = { false, AscendC::NdDmaConfig::unsetPad,
-                                                       AscendC::NdDmaConfig::unsetPad, false };
+        static constexpr AscendC::NdDmaConfig cfg = {false, AscendC::NdDmaConfig::unsetPad,
+                                                     AscendC::NdDmaConfig::unsetPad, false};
 
         if constexpr (RANK <= MAX_NDDMA_DIMS) {
             // RANK <= 5: single DataCopy covers all dims
-            AscendC::DataCopy<T, ND, cfg>(
-                buf_[slot].Get<T>(), gmIn_[inputIdx][off], params);
+            AscendC::DataCopy<T, ND, cfg>(buf_[slot].Get<T>(), gmIn_[inputIdx][off], params);
         } else {
             // RANK > 5: outer loop stages the dims beyond the NDDMA 5-dim
             // limit, outer strides reuse inputStrides
@@ -640,8 +629,7 @@ private:
                     elemAdj += (tmp % sz) * td_->inputStrides[inputIdx][d];
                     tmp /= sz;
                 }
-                AscendC::DataCopy<T, ND, cfg>(
-                    buf[oi * inner], gmIn_[inputIdx][elemBase + elemAdj], params);
+                AscendC::DataCopy<T, ND, cfg>(buf[oi * inner], gmIn_[inputIdx][elemBase + elemAdj], params);
             }
         }
     }
@@ -652,17 +640,15 @@ private:
     // DESIGN §10 CopyOut). In-place: gmOut_[outputIdx] aliases the same-name
     // input GM address; written at the same element offset as the input tile.
     // -----------------------------------------------------------------------
-    __aicore__ inline void CopyOutOne(
-        const int64_t* coord, int outputIdx, int slot, int64_t aISeg)
+    __aicore__ inline void CopyOutOne(const int64_t* coord, int outputIdx, int slot, int64_t aISeg)
     {
-        int64_t off = CalcOutputOffset(coord, td_->outputStrides[outputIdx], RANK);  // element index (not bytes)
-        int64_t cnt = CalcOutputTransferCount(td_->outputShapes[outputIdx], RANK,
-                                              td_->split.axis, aISeg);
+        int64_t off = CalcOutputOffset(coord, td_->outputStrides[outputIdx], RANK); // element index (not bytes)
+        int64_t cnt = CalcOutputTransferCount(td_->outputShapes[outputIdx], RANK, td_->split.axis, aISeg);
         AscendC::DataCopyExtParams extParams;
         extParams.blockCount = 1;
-        extParams.blockLen   = cnt * sizeof(T);   // fp32: cnt*4 / fp16/bf16: cnt*2 (bytes)
-        extParams.srcStride  = 0;
-        extParams.dstStride  = 0;
+        extParams.blockLen = cnt * sizeof(T); // fp32: cnt*4 / fp16/bf16: cnt*2 (bytes)
+        extParams.srcStride = 0;
+        extParams.dstStride = 0;
         AscendC::DataCopyPad(gmOut_[outputIdx][off], buf_[slot].Get<T>(), extParams);
     }
 };
@@ -683,12 +669,11 @@ private:
 // Call site §10 S3: asc_vf_call<MUpdateVF<T>>(B2, B0, B1, oneMinusBeta1_, count, VL, rep)
 // ------------------------------------------------------------
 template <typename T>
-__simd_vf__ inline void MUpdateVF(
-    __ubuf__ T* dstAddr,        // output: B2 (m_new)
-    __ubuf__ T* gradAddr,       // input:  B0 (grad)
-    __ubuf__ T* mAddr,          // input:  B1 (m)
-    T oneMinusBeta1,            // scalar: 1 - beta1 (Init precompute, resident)
-    int64_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
+__simd_vf__ inline void MUpdateVF(__ubuf__ T* dstAddr,  // output: B2 (m_new)
+                                  __ubuf__ T* gradAddr, // input:  B0 (grad)
+                                  __ubuf__ T* mAddr,    // input:  B1 (m)
+                                  T oneMinusBeta1,      // scalar: 1 - beta1 (Init precompute, resident)
+                                  int64_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
 {
     AscendC::Reg::RegTensor<T> regGrad, regM, regTmp, regOut;
     AscendC::Reg::MaskReg mask;
@@ -699,16 +684,16 @@ __simd_vf__ inline void MUpdateVF(
         mask = AscendC::Reg::UpdateMask<T>(maskCnt);
         AscendC::Reg::LoadAlign(regGrad, gradAddr, aReg);
         AscendC::Reg::LoadAlign(regM, mAddr, aReg);
-        AscendC::Reg::Sub(regTmp, regGrad, regM, mask);          // grad - m (all 3 dtypes)
+        AscendC::Reg::Sub(regTmp, regGrad, regM, mask); // grad - m (all 3 dtypes)
         if constexpr (std::is_same_v<T, bfloat16_t>) {
             // bf16: Muls unsupported -> Duplicate scalar into reg + Mul
             AscendC::Reg::RegTensor<T> regS;
-            AscendC::Reg::Duplicate(regS, oneMinusBeta1, mask);  // scalar materialization (bf16)
-            AscendC::Reg::Mul(regTmp, regTmp, regS, mask);       // * (1-beta1) (bf16)
+            AscendC::Reg::Duplicate(regS, oneMinusBeta1, mask); // scalar materialization (bf16)
+            AscendC::Reg::Mul(regTmp, regTmp, regS, mask);      // * (1-beta1) (bf16)
         } else {
             AscendC::Reg::Muls(regTmp, regTmp, oneMinusBeta1, mask); // * (1-beta1) (fp32/fp16)
         }
-        AscendC::Reg::Add(regOut, regM, regTmp, mask);           // m + ... (all 3 dtypes)
+        AscendC::Reg::Add(regOut, regM, regTmp, mask); // m + ... (all 3 dtypes)
         AscendC::Reg::StoreAlign(dstAddr, regOut, aReg, mask);
     }
 }
@@ -720,12 +705,11 @@ __simd_vf__ inline void MUpdateVF(
 // Call site §10 S5: asc_vf_call<VUpdateVF<T>>(B3, B0, B1, oneMinusBeta2_, count, VL, rep)
 // ------------------------------------------------------------
 template <typename T>
-__simd_vf__ inline void VUpdateVF(
-    __ubuf__ T* dstAddr,        // output: B3 (v_new)
-    __ubuf__ T* gradAddr,       // input:  B0 (grad)
-    __ubuf__ T* vAddr,          // input:  B1 (v)
-    T oneMinusBeta2,            // scalar: 1 - beta2
-    int64_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
+__simd_vf__ inline void VUpdateVF(__ubuf__ T* dstAddr,  // output: B3 (v_new)
+                                  __ubuf__ T* gradAddr, // input:  B0 (grad)
+                                  __ubuf__ T* vAddr,    // input:  B1 (v)
+                                  T oneMinusBeta2,      // scalar: 1 - beta2
+                                  int64_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
 {
     AscendC::Reg::RegTensor<T> regGrad, regV, regTmp, regOut;
     AscendC::Reg::MaskReg mask;
@@ -736,17 +720,17 @@ __simd_vf__ inline void VUpdateVF(
         mask = AscendC::Reg::UpdateMask<T>(maskCnt);
         AscendC::Reg::LoadAlign(regGrad, gradAddr, aReg);
         AscendC::Reg::LoadAlign(regV, vAddr, aReg);
-        AscendC::Reg::Mul(regTmp, regGrad, regGrad, mask);       // grad^2 (all 3 dtypes)
-        AscendC::Reg::Sub(regTmp, regTmp, regV, mask);           // grad^2 - v (all 3 dtypes)
+        AscendC::Reg::Mul(regTmp, regGrad, regGrad, mask); // grad^2 (all 3 dtypes)
+        AscendC::Reg::Sub(regTmp, regTmp, regV, mask);     // grad^2 - v (all 3 dtypes)
         if constexpr (std::is_same_v<T, bfloat16_t>) {
             // bf16: Muls unsupported -> Duplicate scalar into reg + Mul
             AscendC::Reg::RegTensor<T> regS;
-            AscendC::Reg::Duplicate(regS, oneMinusBeta2, mask);  // scalar materialization (bf16)
-            AscendC::Reg::Mul(regTmp, regTmp, regS, mask);       // * (1-beta2) (bf16)
+            AscendC::Reg::Duplicate(regS, oneMinusBeta2, mask); // scalar materialization (bf16)
+            AscendC::Reg::Mul(regTmp, regTmp, regS, mask);      // * (1-beta2) (bf16)
         } else {
             AscendC::Reg::Muls(regTmp, regTmp, oneMinusBeta2, mask); // * (1-beta2) (fp32/fp16)
         }
-        AscendC::Reg::Add(regOut, regV, regTmp, mask);           // v + ... (all 3 dtypes)
+        AscendC::Reg::Add(regOut, regV, regTmp, mask); // v + ... (all 3 dtypes)
         AscendC::Reg::StoreAlign(dstAddr, regOut, aReg, mask);
     }
 }
@@ -759,11 +743,10 @@ __simd_vf__ inline void VUpdateVF(
 // Call site §10 S7: asc_vf_call<VhatUpdateVF<T>>(B4, B0, B3, count, VL, rep)
 // ------------------------------------------------------------
 template <typename T>
-__simd_vf__ inline void VhatUpdateVF(
-    __ubuf__ T* dstAddr,        // output: B4 (vhat_new)
-    __ubuf__ T* vhatAddr,       // input:  B0 (vhat)
-    __ubuf__ T* vNewAddr,       // input:  B3 (v_new)
-    int64_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
+__simd_vf__ inline void VhatUpdateVF(__ubuf__ T* dstAddr,  // output: B4 (vhat_new)
+                                     __ubuf__ T* vhatAddr, // input:  B0 (vhat)
+                                     __ubuf__ T* vNewAddr, // input:  B3 (v_new)
+                                     int64_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
 {
     AscendC::Reg::RegTensor<T> regVhat, regVNew, regOut;
     AscendC::Reg::MaskReg mask, maskLt;
@@ -802,21 +785,20 @@ __simd_vf__ inline void VhatUpdateVF(
 // semantics; fp32->bf16 roundMode forbids CAST_NONE (static_assert) ->
 // CAST_RINT).
 static constexpr AscendC::Reg::CastTrait CT_BF16_TO_F32 = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
-    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN};
-static constexpr AscendC::Reg::CastTrait CT_F32_TO_BF16 = {
-    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
-    AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+    AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN, AscendC::Reg::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::UNKNOWN};
+static constexpr AscendC::Reg::CastTrait CT_F32_TO_BF16 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+                                                           AscendC::Reg::MaskMergeMode::ZEROING,
+                                                           AscendC::RoundMode::CAST_RINT};
 
 template <typename T>
-__simd_vf__ inline void VarUpdateVF(
-    __ubuf__ T* dstAddr,        // output: B1 (var_new)
-    __ubuf__ T* mNewAddr,       // input:  B2 (m_new)
-    __ubuf__ T* vhatNewAddr,    // input:  B4 (vhat_new)
-    __ubuf__ T* varAddr,        // input:  B0 (var)
-    T alpha,                    // scalar: alpha = lr*sqrt(1-beta2^t)/(1-beta1^t) (Init S0)
-    T epsilon,                  // scalar: epsilon (epsilon_divide_guard, §1.4)
-    int64_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
+__simd_vf__ inline void VarUpdateVF(__ubuf__ T* dstAddr,     // output: B1 (var_new)
+                                    __ubuf__ T* mNewAddr,    // input:  B2 (m_new)
+                                    __ubuf__ T* vhatNewAddr, // input:  B4 (vhat_new)
+                                    __ubuf__ T* varAddr,     // input:  B0 (var)
+                                    T alpha,                 // scalar: alpha = lr*sqrt(1-beta2^t)/(1-beta1^t) (Init S0)
+                                    T epsilon,               // scalar: epsilon (epsilon_divide_guard, §1.4)
+                                    int64_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
 {
     if constexpr (std::is_same_v<T, bfloat16_t>) {
         // -- bf16 tier: register-domain Cast fp32 sub-chain with per-op bf16
@@ -831,21 +813,22 @@ __simd_vf__ inline void VarUpdateVF(
         //    a Cast fp32→bf16 (CAST_RINT) → Cast bf16→fp32 round-trip that
         //    truncates the fp32 register to bf16 precision, exactly reproducing
         //    the intermediate rounding TF applies.
-        AscendC::Reg::RegTensor<T> regM, regVhat, regVar, regOut;              // bf16 side (load/store)
+        AscendC::Reg::RegTensor<T> regM, regVhat, regVar, regOut; // bf16 side (load/store)
         AscendC::Reg::RegTensor<float> regMF32, regVhatF32, regVarF32, regNumF32, regOutF32;
-        AscendC::Reg::RegTensor<T> regRoundBf;                                 // temp bf16 for per-op rounding
+        AscendC::Reg::RegTensor<T> regRoundBf; // temp bf16 for per-op rounding
         AscendC::Reg::MaskReg mask;
         AscendC::Reg::AddrReg aReg;
-        const float alphaF32 = AscendC::Cast(alpha);          // scalar-domain bf16→float (AscendC::Cast; bisheng backend does not support static_cast for bf16)
-        const float epsilonF32 = AscendC::Cast(epsilon);      // bf16-rounded epsilon in fp32 form
+        const float alphaF32 = AscendC::Cast(
+            alpha); // scalar-domain bf16→float (AscendC::Cast; bisheng backend does not support static_cast for bf16)
+        const float epsilonF32 = AscendC::Cast(epsilon); // bf16-rounded epsilon in fp32 form
         uint32_t maskCnt = static_cast<uint32_t>(count);
         for (uint16_t i = 0; i < repeatTimes; ++i) {
-            aReg = AscendC::Reg::CreateAddrReg<T>(i, oneRepeatSize);  // oneRepeatSize = fp32 slot granularity
-            mask = AscendC::Reg::UpdateMask<float>(maskCnt);          // mask counted in fp32-slot elements
+            aReg = AscendC::Reg::CreateAddrReg<T>(i, oneRepeatSize); // oneRepeatSize = fp32 slot granularity
+            mask = AscendC::Reg::UpdateMask<float>(maskCnt);         // mask counted in fp32-slot elements
             AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(regM, mNewAddr, aReg);
             AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(regVhat, vhatNewAddr, aReg);
             AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(regVar, varAddr, aReg);
-            AscendC::Reg::Cast<float, T, CT_BF16_TO_F32>(regMF32, regM, mask);      // bf16->fp32
+            AscendC::Reg::Cast<float, T, CT_BF16_TO_F32>(regMF32, regM, mask); // bf16->fp32
             AscendC::Reg::Cast<float, T, CT_BF16_TO_F32>(regVhatF32, regVhat, mask);
             AscendC::Reg::Cast<float, T, CT_BF16_TO_F32>(regVarF32, regVar, mask);
             // sqrt(vhat_new): fp32 Sqrt, round to bf16 (matching TF bf16(sqrt(float(vhat))))
@@ -866,7 +849,7 @@ __simd_vf__ inline void VarUpdateVF(
             AscendC::Reg::Cast<float, T, CT_BF16_TO_F32>(regNumF32, regRoundBf, mask);
             // var - quot: fp32 Sub, final Cast to bf16 (matching TF bf16(bf16(var)-bf16(quot)))
             AscendC::Reg::Sub(regOutF32, regVarF32, regNumF32, mask);
-            AscendC::Reg::Cast<T, float, CT_F32_TO_BF16>(regOut, regOutF32, mask);  // fp32->bf16 (CAST_RINT)
+            AscendC::Reg::Cast<T, float, CT_F32_TO_BF16>(regOut, regOutF32, mask); // fp32->bf16 (CAST_RINT)
             AscendC::Reg::StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(dstAddr, regOut, aReg, mask);
         }
     } else {

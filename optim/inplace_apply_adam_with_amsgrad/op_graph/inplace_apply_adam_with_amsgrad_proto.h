@@ -1,3 +1,13 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 // =============================================================================
 // inplace_apply_adam_with_amsgrad_package/op_graph/inplace_apply_adam_with_amsgrad_proto.h
 // =============================================================================
@@ -33,7 +43,7 @@
 #ifndef INPLACE_APPLY_ADAM_WITH_AMSGRAD_PROTO_H
 #define INPLACE_APPLY_ADAM_WITH_AMSGRAD_PROTO_H
 
-#include "graph/operator_reg.h"  // REG_OP, OP_END_FACTORY_REG, TensorType macros
+#include "graph/operator_reg.h" // REG_OP, OP_END_FACTORY_REG, TensorType macros
 
 namespace ge {
 
@@ -78,6 +88,6 @@ REG_OP(InplaceApplyAdamWithAmsgrad)
 // [REF_SAMPLE]     .ATTR(scale_from_blob, Bool, true)
 // [REF_SAMPLE]     .OP_END_FACTORY_REG(InplaceApplyAdamWithAmsgrad)
 // [REF_SAMPLE] ---- end of original sample registration ----
-}
+} // namespace ge
 
 #endif

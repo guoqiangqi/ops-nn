@@ -1,3 +1,13 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 // =============================================================================
 // inplace_apply_adam_with_amsgrad_package/op_host/inplace_apply_adam_with_amsgrad_infershape.cpp
 // =============================================================================
@@ -45,10 +55,11 @@ constexpr size_t kNumOutputs = 4UL;
 // V2 gert Shape represents an unknown rank as a single dim holding the
 // UNKNOWN_DIM_NUM sentinel (see graph/types.h). This matches the role's
 // UNKNOWN_RANK identification rule for the V2 gert path.
-inline bool IsUnknownRank(const gert::Shape& shape) {
+inline bool IsUnknownRank(const gert::Shape& shape)
+{
     return shape.GetDimNum() == 1UL && shape.GetDim(0) == ge::UNKNOWN_DIM_NUM;
 }
-}  // namespace
+} // namespace
 
 // ---------------------------------------------------------------------------
 // InferShape4InplaceApplyAdamWithAmsgrad(context) — shape inference function
@@ -96,8 +107,7 @@ ge::graphStatus InferShape4InplaceApplyAdamWithAmsgrad(gert::InferShapeContext* 
             const gert::Shape* slotShape = context->GetInputShape(slot);
             OP_CHECK_NULL_WITH_CONTEXT(context, slotShape);
             if (*slotShape != *varShape) {
-                OP_LOGE(context->GetNodeName(),
-                        "shape_mismatch: state input %zu differs from var", slot);
+                OP_LOGE(context->GetNodeName(), "shape_mismatch: state input %zu differs from var", slot);
                 return ge::GRAPH_FAILED;
             }
         }
@@ -117,9 +127,8 @@ ge::graphStatus InferShape4InplaceApplyAdamWithAmsgrad(gert::InferShapeContext* 
         if (rank == 1UL && slotShape->GetDim(0) == 1) {
             continue;
         }
-        OP_LOGE(context->GetNodeName(),
-                "shape_mismatch: scalar input %zu rank=%zu is neither rank-0 nor [1]",
-                slot, rank);
+        OP_LOGE(context->GetNodeName(), "shape_mismatch: scalar input %zu rank=%zu is neither rank-0 nor [1]", slot,
+                rank);
         return ge::GRAPH_FAILED;
     }
 

@@ -1,3 +1,13 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 // =============================================================================
 // inplace_apply_adam_with_amsgrad_package/op_kernel/arch35/inplace_apply_adam_with_amsgrad_tiling_data.h
 // =============================================================================
@@ -58,7 +68,7 @@
 //                 kernel takes first element, §7 约束表)
 //   slot 10    = grad                      (same shape as var)
 // ---------------------------------------------------------------------------
-constexpr int64_t MAX_INPUT_SLOTS  = 11;
+constexpr int64_t MAX_INPUT_SLOTS = 11;
 
 // ---------------------------------------------------------------------------
 // MAX_OUTPUT_SLOTS — number of output tensors (DESIGN §2.1):
@@ -72,7 +82,7 @@ constexpr int64_t MAX_OUTPUT_SLOTS = 4;
 //   (m_new / v_new / vhat_new) + var source + var_new destination = 5,
 //   hitting the logical lower bound (full L/P trace see DESIGN §9).
 // ---------------------------------------------------------------------------
-constexpr int64_t PHYS_NODES       = 5;
+constexpr int64_t PHYS_NODES = 5;
 
 // ---------------------------------------------------------------------------
 // SplitResult — UB split result computed by FindSplitAxis (DESIGN §9)
@@ -129,19 +139,19 @@ struct MultiCoreResult {
 //   outputShapes  — per-output padded shapes (= var shape, five tensors share one shape)
 //   outputStrides — per-output GM strides (contiguous, no broadcast axis)
 // ---------------------------------------------------------------------------
-template<int64_t RANK>
+template <int64_t RANK>
 struct InplaceApplyAdamWithAmsgradTilingData {
-    SplitResult     split;            // UB split result (source: FindSplitAxis, §9)
-    MultiCoreResult multicore;        // multi-core split result (source: MultiCoreSplit, §9)
-    int64_t         rank;             // effective rank (after PadAndSqueeze, 1–8)
-    int64_t         perBufBytes;      // bytes per buffer = (ubSize/PHYS_NODES) & ~31 (§9 P 结论表)
-    int64_t         maxBroShape[RANK]; // normalized dim sizes (UB/multi-core split coordinate system)
-    int64_t         numInputs;        // input tensor count (= 11)
-    int64_t         numOutputs;       // output tensor count (= 4)
-    int64_t         inputShapes [MAX_INPUT_SLOTS][RANK];  // per-input padded shape (scalar slots 4..9 all 1)
-    int64_t         inputStrides[MAX_INPUT_SLOTS][RANK];  // per-input GM stride (scalar slots 4..9 all 0)
-    int64_t         outputShapes[MAX_OUTPUT_SLOTS][RANK]; // per-output padded shape (= var shape)
-    int64_t         outputStrides[MAX_OUTPUT_SLOTS][RANK];// per-output GM stride (contiguous)
+    SplitResult split;                             // UB split result (source: FindSplitAxis, §9)
+    MultiCoreResult multicore;                     // multi-core split result (source: MultiCoreSplit, §9)
+    int64_t rank;                                  // effective rank (after PadAndSqueeze, 1–8)
+    int64_t perBufBytes;                           // bytes per buffer = (ubSize/PHYS_NODES) & ~31 (§9 P 结论表)
+    int64_t maxBroShape[RANK];                     // normalized dim sizes (UB/multi-core split coordinate system)
+    int64_t numInputs;                             // input tensor count (= 11)
+    int64_t numOutputs;                            // output tensor count (= 4)
+    int64_t inputShapes[MAX_INPUT_SLOTS][RANK];    // per-input padded shape (scalar slots 4..9 all 1)
+    int64_t inputStrides[MAX_INPUT_SLOTS][RANK];   // per-input GM stride (scalar slots 4..9 all 0)
+    int64_t outputShapes[MAX_OUTPUT_SLOTS][RANK];  // per-output padded shape (= var shape)
+    int64_t outputStrides[MAX_OUTPUT_SLOTS][RANK]; // per-output GM stride (contiguous)
 };
 
 // Two RANK-tier aliases used by apt.cpp (DESIGN §10 kernel entry dispatches

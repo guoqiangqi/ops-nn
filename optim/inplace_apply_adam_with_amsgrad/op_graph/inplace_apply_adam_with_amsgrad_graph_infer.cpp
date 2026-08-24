@@ -1,3 +1,13 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 // =============================================================================
 // inplace_apply_adam_with_amsgrad_package/op_graph/inplace_apply_adam_with_amsgrad_graph_infer.cpp
 // =============================================================================
@@ -36,7 +46,7 @@ namespace {
 constexpr size_t kNumInputs = 11UL;
 // Number of in-place outputs (proto.md §1: 4 REQUIRED outputs var/m/v/vhat).
 constexpr size_t kNumOutputs = 4UL;
-}  // namespace
+} // namespace
 
 // ---------------------------------------------------------------------------
 // InferDataTypeForInplaceApplyAdamWithAmsgrad(context) — data type inference callback
@@ -48,7 +58,7 @@ constexpr size_t kNumOutputs = 4UL;
 //   - The 4 in-place outputs take the same dtype as input var (#0); there is
 //     no dtype promotion.
 // ---------------------------------------------------------------------------
-ge::graphStatus InferDataTypeForInplaceApplyAdamWithAmsgrad(gert::InferDataTypeContext *context)
+ge::graphStatus InferDataTypeForInplaceApplyAdamWithAmsgrad(gert::InferDataTypeContext* context)
 {
     // [REF_SAMPLE] ---- original sample inference logic (kept for reference) ----
     // [REF_SAMPLE] // GetInputDataType(0): read the dtype of the first input (index 0 = x)
@@ -58,11 +68,9 @@ ge::graphStatus InferDataTypeForInplaceApplyAdamWithAmsgrad(gert::InferDataTypeC
     // [REF_SAMPLE] return ge::GRAPH_SUCCESS;
     // [REF_SAMPLE] ---- end of original sample inference logic ----
 
-    const ge::DataType dtype = context->GetInputDataType(0UL);  // var drives dtype
-    if (dtype != ge::DT_FLOAT && dtype != ge::DT_FLOAT16 &&
-        dtype != ge::DT_BF16) {
-        OP_LOGE(context->GetNodeName(),
-                "dtype_not_supported: var dtype=%d not in {DT_FLOAT, DT_FLOAT16, DT_BF16}",
+    const ge::DataType dtype = context->GetInputDataType(0UL); // var drives dtype
+    if (dtype != ge::DT_FLOAT && dtype != ge::DT_FLOAT16 && dtype != ge::DT_BF16) {
+        OP_LOGE(context->GetNodeName(), "dtype_not_supported: var dtype=%d not in {DT_FLOAT, DT_FLOAT16, DT_BF16}",
                 static_cast<int>(dtype));
         return ge::GRAPH_FAILED;
     }
@@ -70,9 +78,7 @@ ge::graphStatus InferDataTypeForInplaceApplyAdamWithAmsgrad(gert::InferDataTypeC
     // Combination consistency: inputs 1..10 must equal var dtype (§2.2 rows).
     for (size_t i = 1UL; i < kNumInputs; ++i) {
         if (context->GetInputDataType(i) != dtype) {
-            OP_LOGE(context->GetNodeName(),
-                    "dtype_not_supported: input %zu dtype differs from var",
-                    i);
+            OP_LOGE(context->GetNodeName(), "dtype_not_supported: input %zu dtype differs from var", i);
             return ge::GRAPH_FAILED;
         }
     }

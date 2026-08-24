@@ -30,7 +30,7 @@ using namespace ge;
 
 namespace {
 
-constexpr const char *kOpType = "InplaceApplyAdamWithAmsgrad";
+constexpr const char* kOpType = "InplaceApplyAdamWithAmsgrad";
 constexpr int64_t kMockCoreNum = 64;
 constexpr int64_t kMockUbSize = 262144;
 constexpr size_t kWorkspaceBytes = 16 * 1024 * 1024;
@@ -44,7 +44,7 @@ constexpr int64_t kSlotHyperLast = 9;
 // formulas. These functions never call the tiling function under test.
 // =====================================================================
 
-static vector<int64_t> OracleEffectiveShape(const vector<int64_t> &state)
+static vector<int64_t> OracleEffectiveShape(const vector<int64_t>& state)
 {
     vector<int64_t> eff;
     for (int64_t d : state) {
@@ -58,12 +58,9 @@ static vector<int64_t> OracleEffectiveShape(const vector<int64_t> &state)
     return eff;
 }
 
-static int64_t OraclePerBufBytes(int64_t ubSize)
-{
-    return (ubSize / PHYS_NODES) & ~31LL;
-}
+static int64_t OraclePerBufBytes(int64_t ubSize) { return (ubSize / PHYS_NODES) & ~31LL; }
 
-static SplitResult OracleFindSplitAxis(const vector<int64_t> &eff, int64_t perBufElems)
+static SplitResult OracleFindSplitAxis(const vector<int64_t>& eff, int64_t perBufElems)
 {
     SplitResult out{0, 0, 0, 0};
     int64_t rank = static_cast<int64_t>(eff.size());
@@ -89,7 +86,7 @@ static SplitResult OracleFindSplitAxis(const vector<int64_t> &eff, int64_t perBu
     return out;
 }
 
-static MultiCoreResult OracleMultiCoreSplit(const vector<int64_t> &eff, const SplitResult &sp, int64_t maxCores)
+static MultiCoreResult OracleMultiCoreSplit(const vector<int64_t>& eff, const SplitResult& sp, int64_t maxCores)
 {
     MultiCoreResult out{0, 0, 0, 0};
     int64_t outerProd = 1;
@@ -103,7 +100,7 @@ static MultiCoreResult OracleMultiCoreSplit(const vector<int64_t> &eff, const Sp
     return out;
 }
 
-static vector<int64_t> OracleRowMajorStrides(const vector<int64_t> &s)
+static vector<int64_t> OracleRowMajorStrides(const vector<int64_t>& s)
 {
     int64_t rank = static_cast<int64_t>(s.size());
     vector<int64_t> st(rank, 0);
@@ -132,8 +129,7 @@ struct Expected {
     uint32_t blockDim = 1;
 };
 
-static Expected OracleComputeExpected(const vector<int64_t> &state, DataType dtype,
-                                      int64_t ubSize, int64_t maxCores)
+static Expected OracleComputeExpected(const vector<int64_t>& state, DataType dtype, int64_t ubSize, int64_t maxCores)
 {
     Expected e;
     vector<int64_t> eff = OracleEffectiveShape(state);
@@ -160,7 +156,7 @@ static Expected OracleComputeExpected(const vector<int64_t> &state, DataType dty
 // Helpers
 // =====================================================================
 
-static gert::StorageShape MakeShape(const vector<int64_t> &dims)
+static gert::StorageShape MakeShape(const vector<int64_t>& dims)
 {
     gert::StorageShape s;
     for (int64_t d : dims) {
@@ -172,8 +168,7 @@ static gert::StorageShape MakeShape(const vector<int64_t> &dims)
 
 using TD = gert::TilingContextPara::TensorDescription;
 
-static vector<TD> MakeInputs(const vector<int64_t> &state, const vector<int64_t> &hyper,
-                             DataType dtype)
+static vector<TD> MakeInputs(const vector<int64_t>& state, const vector<int64_t>& hyper, DataType dtype)
 {
     vector<TD> inputs;
     for (int i = 0; i < 4; i++) {
@@ -186,7 +181,7 @@ static vector<TD> MakeInputs(const vector<int64_t> &state, const vector<int64_t>
     return inputs;
 }
 
-static vector<TD> MakeOutputs(const vector<int64_t> &state, DataType dtype)
+static vector<TD> MakeOutputs(const vector<int64_t>& state, DataType dtype)
 {
     vector<TD> outputs;
     for (int i = 0; i < 4; i++) {
@@ -203,20 +198,17 @@ static optiling::InplaceApplyAdamWithAmsgradCompileInfo MakeCi()
     return ci;
 }
 
-static gert::TilingContextPara MakePara(const vector<int64_t> &state,
-                                        const vector<int64_t> &hyper,
-                                        DataType dtype,
-                                        optiling::InplaceApplyAdamWithAmsgradCompileInfo &ci)
+static gert::TilingContextPara MakePara(const vector<int64_t>& state, const vector<int64_t>& hyper, DataType dtype,
+                                        optiling::InplaceApplyAdamWithAmsgradCompileInfo& ci)
 {
-    return gert::TilingContextPara(kOpType, MakeInputs(state, hyper, dtype),
-                                   MakeOutputs(state, dtype), &ci,
+    return gert::TilingContextPara(kOpType, MakeInputs(state, hyper, dtype), MakeOutputs(state, dtype), &ci,
                                    kMockCoreNum, kMockUbSize);
 }
 
 template <int64_t RANK>
-static void VerifyFields(const uint8_t *data, const Expected &e)
+static void VerifyFields(const uint8_t* data, const Expected& e)
 {
-    auto *td = reinterpret_cast<const InplaceApplyAdamWithAmsgradTilingData<RANK> *>(data);
+    auto* td = reinterpret_cast<const InplaceApplyAdamWithAmsgradTilingData<RANK>*>(data);
     EXPECT_EQ(td->split.axis, e.split.axis);
     EXPECT_EQ(td->split.aI, e.split.aI);
     EXPECT_EQ(td->split.aO, e.split.aO);
@@ -234,8 +226,7 @@ static void VerifyFields(const uint8_t *data, const Expected &e)
     }
 }
 
-static void RunSuccess(const vector<int64_t> &state, const vector<int64_t> &hyper,
-                       DataType dtype)
+static void RunSuccess(const vector<int64_t>& state, const vector<int64_t>& hyper, DataType dtype)
 {
     auto ci = MakeCi();
     auto para = MakePara(state, hyper, dtype, ci);
@@ -254,8 +245,7 @@ static void RunSuccess(const vector<int64_t> &state, const vector<int64_t> &hype
     }
 }
 
-static void RunReject(const vector<int64_t> &state, const vector<int64_t> &hyper,
-                      DataType dtype)
+static void RunReject(const vector<int64_t>& state, const vector<int64_t>& hyper, DataType dtype)
 {
     auto ci = MakeCi();
     auto para = MakePara(state, hyper, dtype, ci);
@@ -270,90 +260,45 @@ class InplaceApplyAdamWithAmsgradTilingTest : public testing::Test {};
 // Public tiling cases (test_tiling.cpp: 17 success + 6 reject = 23)
 // =====================================================================
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, pad_standard_2x3)
-{
-    RunSuccess({2, 3}, {}, DT_FLOAT);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, pad_standard_2x3) { RunSuccess({2, 3}, {}, DT_FLOAT); }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, pad_rank0_scalar_state)
-{
-    RunSuccess({}, {}, DT_FLOAT);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, pad_rank0_scalar_state) { RunSuccess({}, {}, DT_FLOAT); }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, pad_empty_0x3_kept)
-{
-    RunSuccess({0, 3}, {}, DT_FLOAT);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, pad_empty_0x3_kept) { RunSuccess({0, 3}, {}, DT_FLOAT); }
 
 TEST_F(InplaceApplyAdamWithAmsgradTilingTest, pad_hyper_rank1_not_in_split_coord)
 {
     RunSuccess({2, 3, 4}, {1}, DT_FLOAT);
 }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, pad_all_ones_shape)
-{
-    RunSuccess({1, 1}, {}, DT_FLOAT);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, pad_all_ones_shape) { RunSuccess({1, 1}, {}, DT_FLOAT); }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, split_main_block_single_tile)
-{
-    RunSuccess({4, 5}, {}, DT_FLOAT);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, split_main_block_single_tile) { RunSuccess({4, 5}, {}, DT_FLOAT); }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, split_tail_divisible)
-{
-    RunSuccess({26208}, {}, DT_FLOAT);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, split_tail_divisible) { RunSuccess({26208}, {}, DT_FLOAT); }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, split_tail_nondivisible)
-{
-    RunSuccess({20000}, {}, DT_FLOAT);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, split_tail_nondivisible) { RunSuccess({20000}, {}, DT_FLOAT); }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, split_multicore_cap_balance)
-{
-    RunSuccess({1310400}, {}, DT_FLOAT);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, split_multicore_cap_balance) { RunSuccess({1310400}, {}, DT_FLOAT); }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, split_fp16_dtype_size)
-{
-    RunSuccess({40000}, {}, DT_FLOAT16);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, split_fp16_dtype_size) { RunSuccess({40000}, {}, DT_FLOAT16); }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, accept_bf16_standard_2x3)
-{
-    RunSuccess({2, 3}, {}, DT_BF16);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, accept_bf16_standard_2x3) { RunSuccess({2, 3}, {}, DT_BF16); }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, split_bf16_dtype_size)
-{
-    RunSuccess({40000}, {}, DT_BF16);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, split_bf16_dtype_size) { RunSuccess({40000}, {}, DT_BF16); }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, split_empty_aI0_blockdim1)
-{
-    RunSuccess({0, 3}, {}, DT_FLOAT);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, split_empty_aI0_blockdim1) { RunSuccess({0, 3}, {}, DT_FLOAT); }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, route_rank4_to_key0)
-{
-    RunSuccess({2, 3, 4, 5}, {}, DT_FLOAT);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, route_rank4_to_key0) { RunSuccess({2, 3, 4, 5}, {}, DT_FLOAT); }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, route_rank5_to_key1)
-{
-    RunSuccess({2, 2, 2, 2, 2}, {}, DT_FLOAT);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, route_rank5_to_key1) { RunSuccess({2, 2, 2, 2, 2}, {}, DT_FLOAT); }
 
 TEST_F(InplaceApplyAdamWithAmsgradTilingTest, route_rank8_to_key1)
 {
     RunSuccess({2, 2, 2, 2, 2, 2, 2, 3}, {}, DT_FLOAT);
 }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, route_bf16_rank5_to_key1)
-{
-    RunSuccess({2, 2, 2, 2, 2}, {}, DT_BF16);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, route_bf16_rank5_to_key1) { RunSuccess({2, 2, 2, 2, 2}, {}, DT_BF16); }
 
 // --- Rejection cases (§4.2 N1/N2/N3) ---
 
@@ -369,15 +314,9 @@ TEST_F(InplaceApplyAdamWithAmsgradTilingTest, reject_N1_five_tensor_shape_mismat
     ExecuteTestCase(para, ge::GRAPH_FAILED);
 }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, reject_N2_dtype_fp64_unsupported)
-{
-    RunReject({2, 3}, {}, DT_DOUBLE);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, reject_N2_dtype_fp64_unsupported) { RunReject({2, 3}, {}, DT_DOUBLE); }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, reject_N2_dtype_int32_unsupported)
-{
-    RunReject({2, 3}, {}, DT_INT32);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, reject_N2_dtype_int32_unsupported) { RunReject({2, 3}, {}, DT_INT32); }
 
 TEST_F(InplaceApplyAdamWithAmsgradTilingTest, reject_N2_dtype_inconsistent_across_inputs)
 {
@@ -390,89 +329,41 @@ TEST_F(InplaceApplyAdamWithAmsgradTilingTest, reject_N2_dtype_inconsistent_acros
     ExecuteTestCase(para, ge::GRAPH_FAILED);
 }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, reject_N3_hyperparam_rank_gt_1)
-{
-    RunReject({2, 3}, {1, 1}, DT_FLOAT);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, reject_N3_hyperparam_rank_gt_1) { RunReject({2, 3}, {1, 1}, DT_FLOAT); }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, reject_N3_hyperparam_rank1_dim_ne_1)
-{
-    RunReject({2, 3}, {2}, DT_FLOAT);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, reject_N3_hyperparam_rank1_dim_ne_1) { RunReject({2, 3}, {2}, DT_FLOAT); }
 
 // =====================================================================
 // Branch-0 cases (test_tiling_branch0.cpp: 14 success)
 // =====================================================================
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b0_main_single_tile_2x3_fp32)
-{
-    RunSuccess({2, 3}, {}, DT_FLOAT);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b0_main_single_tile_2x3_fp32) { RunSuccess({2, 3}, {}, DT_FLOAT); }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b0_main_single_tile_2x3_fp16)
-{
-    RunSuccess({2, 3}, {}, DT_FLOAT16);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b0_main_single_tile_2x3_fp16) { RunSuccess({2, 3}, {}, DT_FLOAT16); }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b0_tail_nondivisible_1d_fp32)
-{
-    RunSuccess({16896}, {}, DT_FLOAT);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b0_tail_nondivisible_1d_fp32) { RunSuccess({16896}, {}, DT_FLOAT); }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b0_tail_divisible_1d_fp32)
-{
-    RunSuccess({26208}, {}, DT_FLOAT);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b0_tail_divisible_1d_fp32) { RunSuccess({26208}, {}, DT_FLOAT); }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b0_tail_unaligned_127_fp32)
-{
-    RunSuccess({127}, {}, DT_FLOAT);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b0_tail_unaligned_127_fp32) { RunSuccess({127}, {}, DT_FLOAT); }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b0_tail_unaligned_129_fp16)
-{
-    RunSuccess({129}, {}, DT_FLOAT16);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b0_tail_unaligned_129_fp16) { RunSuccess({129}, {}, DT_FLOAT16); }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b0_rank0_scalar_normalized_fp32)
-{
-    RunSuccess({}, {}, DT_FLOAT);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b0_rank0_scalar_normalized_fp32) { RunSuccess({}, {}, DT_FLOAT); }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b0_all_ones_normalized_fp32)
-{
-    RunSuccess({1, 1}, {}, DT_FLOAT);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b0_all_ones_normalized_fp32) { RunSuccess({1, 1}, {}, DT_FLOAT); }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b0_empty_0x3_fp32)
-{
-    RunSuccess({0, 3}, {}, DT_FLOAT);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b0_empty_0x3_fp32) { RunSuccess({0, 3}, {}, DT_FLOAT); }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b0_empty_0x3_fp16)
-{
-    RunSuccess({0, 3}, {}, DT_FLOAT16);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b0_empty_0x3_fp16) { RunSuccess({0, 3}, {}, DT_FLOAT16); }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b0_multicore_balance_1d_fp32)
-{
-    RunSuccess({1310400}, {}, DT_FLOAT);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b0_multicore_balance_1d_fp32) { RunSuccess({1310400}, {}, DT_FLOAT); }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b0_rank4_delta0_2x3x4x5_fp32)
-{
-    RunSuccess({2, 3, 4, 5}, {1}, DT_FLOAT);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b0_rank4_delta0_2x3x4x5_fp32) { RunSuccess({2, 3, 4, 5}, {1}, DT_FLOAT); }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b0_split_inner_axis_fp32)
-{
-    RunSuccess({2, 100, 200}, {}, DT_FLOAT);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b0_split_inner_axis_fp32) { RunSuccess({2, 100, 200}, {}, DT_FLOAT); }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b0_fp16_large_1d)
-{
-    RunSuccess({40000}, {}, DT_FLOAT16);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b0_fp16_large_1d) { RunSuccess({40000}, {}, DT_FLOAT16); }
 
 // =====================================================================
 // Branch-1 cases (test_tiling_branch1.cpp: 19 success)
@@ -533,25 +424,16 @@ TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b4_tail_nonaligned_fp16)
     RunSuccess({2, 2, 2, 2, 65537}, {}, DT_FLOAT16);
 }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b4_tail_nonaligned_bf16)
-{
-    RunSuccess({2, 2, 2, 2, 65537}, {}, DT_BF16);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b4_tail_nonaligned_bf16) { RunSuccess({2, 2, 2, 2, 65537}, {}, DT_BF16); }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b5_high_rank_empty_fp32)
-{
-    RunSuccess({0, 2, 2, 2, 2, 2}, {}, DT_FLOAT);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b5_high_rank_empty_fp32) { RunSuccess({0, 2, 2, 2, 2, 2}, {}, DT_FLOAT); }
 
 TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b5_high_rank_empty_fp16)
 {
     RunSuccess({0, 2, 2, 2, 2, 2}, {}, DT_FLOAT16);
 }
 
-TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b5_high_rank_empty_bf16)
-{
-    RunSuccess({0, 2, 2, 2, 2, 2}, {}, DT_BF16);
-}
+TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b5_high_rank_empty_bf16) { RunSuccess({0, 2, 2, 2, 2, 2}, {}, DT_BF16); }
 
 TEST_F(InplaceApplyAdamWithAmsgradTilingTest, b6_multicore_balance_fp32)
 {

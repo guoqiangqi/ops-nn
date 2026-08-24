@@ -1,3 +1,13 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
 // =============================================================================
 // inplace_apply_adam_with_amsgrad_package/op_host/arch35/inplace_apply_adam_with_amsgrad_tiling_arch35.cpp
 // =============================================================================
@@ -79,15 +89,15 @@ namespace inplace_apply_adam_with_amsgrad {
 // §2.2/§2.3 (def-driven dtype: all three combinations are all-same-dtype;
 // DT_BF16 added by the 2026-08-08 customer requirement change).
 // ---------------------------------------------------------------------------
-static const std::set<ge::DataType> SUPPORTED_DTYPES  = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16};
-static const std::set<ge::Format>   SUPPORTED_FORMATS = {ge::FORMAT_ND};
-constexpr int64_t MAX_RANK       = 8;  // state tensor rank cap (spec rank_range [0, 8])
-constexpr int64_t HYPER_MAX_RANK = 1;  // scalar hyper-param rank cap (rank-0 or [1])
+static const std::set<ge::DataType> SUPPORTED_DTYPES = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16};
+static const std::set<ge::Format> SUPPORTED_FORMATS = {ge::FORMAT_ND};
+constexpr int64_t MAX_RANK = 8;       // state tensor rank cap (spec rank_range [0, 8])
+constexpr int64_t HYPER_MAX_RANK = 1; // scalar hyper-param rank cap (rank-0 or [1])
 
 // Slot layout (DESIGN §2.1): 0..3 = var/m/v/vhat, 4..9 = scalar
 // hyper-params (beta1_power/beta2_power/lr/beta1/beta2/epsilon), 10 = grad.
 constexpr int64_t SLOT_HYPER_FIRST = 4;
-constexpr int64_t SLOT_HYPER_LAST  = 9;
+constexpr int64_t SLOT_HYPER_LAST = 9;
 
 // The five tensors that must share one identical shape (§2.4: no broadcast
 // among var/m/v/vhat/grad; TF shape-fn Merge semantics, §3.1).
@@ -120,8 +130,8 @@ bool CheckDtypeSupportAndCombination(gert::TilingContext* ctx, int64_t numInputs
     ge::DataType varDtype = varDesc->GetDataType();
     if (supportedDtypes.find(varDtype) == supportedDtypes.end()) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(ctx->GetNodeName(), "input[0] var",
-            ge::TypeUtils::DataTypeToSerialString(varDtype).c_str(),
-            "dtype not in the supported list {float16, float, bfloat16}");
+                                              ge::TypeUtils::DataTypeToSerialString(varDtype).c_str(),
+                                              "dtype not in the supported list {float16, float, bfloat16}");
         return false;
     }
     for (int64_t i = 1; i < numInputs; i++) {
@@ -129,11 +139,10 @@ bool CheckDtypeSupportAndCombination(gert::TilingContext* ctx, int64_t numInputs
         OP_CHECK_NULL_WITH_CONTEXT(ctx, desc);
         ge::DataType dt = desc->GetDataType();
         if (dt != varDtype) {
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(ctx->GetNodeName(),
-                ("input[" + std::to_string(i) + "]").c_str(),
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                ctx->GetNodeName(), ("input[" + std::to_string(i) + "]").c_str(),
                 ge::TypeUtils::DataTypeToSerialString(dt).c_str(),
-                ("dtype inconsistent with input[0] " +
-                 ge::TypeUtils::DataTypeToSerialString(varDtype)).c_str());
+                ("dtype inconsistent with input[0] " + ge::TypeUtils::DataTypeToSerialString(varDtype)).c_str());
             return false;
         }
     }
@@ -151,7 +160,8 @@ bool CheckFormatSupport(gert::TilingContext* ctx, int64_t numInputs, int64_t num
         OP_CHECK_NULL_WITH_CONTEXT(ctx, desc);
         ge::Format fmt = desc->GetStorageFormat();
         if (supportedFormats.find(fmt) == supportedFormats.end()) {
-            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(ctx->GetNodeName(), "input",
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+                ctx->GetNodeName(), "input",
                 ("[" + std::to_string(i) + "] " + ge::TypeUtils::FormatToSerialString(fmt)).c_str(),
                 "format not in the supported list {ND}");
             return false;
@@ -162,7 +172,8 @@ bool CheckFormatSupport(gert::TilingContext* ctx, int64_t numInputs, int64_t num
         OP_CHECK_NULL_WITH_CONTEXT(ctx, desc);
         ge::Format fmt = desc->GetStorageFormat();
         if (supportedFormats.find(fmt) == supportedFormats.end()) {
-            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(ctx->GetNodeName(), "output",
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+                ctx->GetNodeName(), "output",
                 ("[" + std::to_string(i) + "] " + ge::TypeUtils::FormatToSerialString(fmt)).c_str(),
                 "format not in the supported list {ND}");
             return false;
@@ -184,7 +195,8 @@ bool CheckMaxDimensions(const std::vector<std::vector<int64_t>>& inputShapes,
     for (size_t i = 0; i < inputShapes.size(); i++) {
         int64_t cap = (i >= (size_t)SLOT_HYPER_FIRST && i <= (size_t)SLOT_HYPER_LAST) ? HYPER_MAX_RANK : maxRank;
         if ((int64_t)inputShapes[i].size() > cap) {
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("CheckMaxDimensions", "input",
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                "CheckMaxDimensions", "input",
                 ("[" + std::to_string(i) + "] rank " + std::to_string(inputShapes[i].size())).c_str(),
                 ("rank must not exceed " + std::to_string(cap)).c_str());
             return false;
@@ -192,7 +204,8 @@ bool CheckMaxDimensions(const std::vector<std::vector<int64_t>>& inputShapes,
     }
     for (size_t i = 0; i < outputShapes.size(); i++) {
         if ((int64_t)outputShapes[i].size() > maxRank) {
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("CheckMaxDimensions", "output",
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                "CheckMaxDimensions", "output",
                 ("[" + std::to_string(i) + "] rank " + std::to_string(outputShapes[i].size())).c_str(),
                 ("rank must not exceed " + std::to_string(maxRank)).c_str());
             return false;
@@ -214,16 +227,19 @@ bool CheckShapeConsistency(const std::vector<std::vector<int64_t>>& inputShapes)
     for (size_t s = 1; s < SAME_SHAPE_SLOTS.size(); s++) {
         int64_t i = SAME_SHAPE_SLOTS[s];
         if (inputShapes[i].size() != ref.size()) {
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON("CheckShapeConsistency", "input",
+            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                "CheckShapeConsistency", "input",
                 ("[" + std::to_string(i) + "] rank " + std::to_string(inputShapes[i].size())).c_str(),
                 ("rank must equal input[0] var rank " + std::to_string(ref.size())).c_str());
             return false;
         }
         for (size_t d = 0; d < ref.size(); d++) {
             if (inputShapes[i][d] != ref[d]) {
-                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("CheckShapeConsistency", "input",
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                    "CheckShapeConsistency", "input",
                     ("[" + std::to_string(i) + "] dim[" + std::to_string(d) + "] " +
-                     std::to_string((long)inputShapes[i][d])).c_str(),
+                     std::to_string((long)inputShapes[i][d]))
+                        .c_str(),
                     ("dim must equal input[0] var dim " + std::to_string((long)ref[d])).c_str());
                 return false;
             }
@@ -252,8 +268,8 @@ bool CheckHyperParamShapes(const std::vector<std::vector<int64_t>>& inputShapes)
             }
             dims += "]";
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON("CheckHyperParamShapes", "input",
-                ("[" + std::to_string(i) + "] " + dims).c_str(),
-                "scalar hyper-param must be rank-0 or [1]");
+                                                   ("[" + std::to_string(i) + "] " + dims).c_str(),
+                                                   "scalar hyper-param must be rank-0 or [1]");
             return false;
         }
     }
@@ -278,9 +294,11 @@ bool CheckBroadcastShape(const std::vector<std::vector<int64_t>>& paddedIn,
                 if (ref == -1) {
                     ref = paddedIn[i][d];
                 } else if (paddedIn[i][d] != ref) {
-                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON("CheckBroadcastShape", "input size and ref size",
-                        (std::string("dim ") + std::to_string(d) + " input[" + std::to_string(i) +
-                         "] size " + std::to_string(paddedIn[i][d]) + " and " + std::to_string(ref)).c_str(),
+                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                        "CheckBroadcastShape", "input size and ref size",
+                        (std::string("dim ") + std::to_string(d) + " input[" + std::to_string(i) + "] size " +
+                         std::to_string(paddedIn[i][d]) + " and " + std::to_string(ref))
+                            .c_str(),
                         "broadcast incompatible: input sizes must be equal or 1");
                     return false;
                 }
@@ -291,9 +309,11 @@ bool CheckBroadcastShape(const std::vector<std::vector<int64_t>>& paddedIn,
                 if (ref == -1) {
                     ref = paddedOut[i][d];
                 } else if (paddedOut[i][d] != ref) {
-                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON("CheckBroadcastShape", "output size and ref size",
-                        (std::string("dim ") + std::to_string(d) + " output[" + std::to_string(i) +
-                         "] size " + std::to_string(paddedOut[i][d]) + " and " + std::to_string(ref)).c_str(),
+                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                        "CheckBroadcastShape", "output size and ref size",
+                        (std::string("dim ") + std::to_string(d) + " output[" + std::to_string(i) + "] size " +
+                         std::to_string(paddedOut[i][d]) + " and " + std::to_string(ref))
+                            .c_str(),
                         "broadcast incompatible: output sizes must be equal or 1");
                     return false;
                 }
@@ -320,13 +340,12 @@ bool CheckBroadcastShape(const std::vector<std::vector<int64_t>>& paddedIn,
 // system (degenerate-form row 4, §7 约束表).
 // ---------------------------------------------------------------------------
 bool PadAndSqueeze(const std::vector<std::vector<int64_t>>& inputShapes,
-                   const std::vector<std::vector<int64_t>>& outputShapes,
-                   std::vector<int64_t>& maximumBroShape,
+                   const std::vector<std::vector<int64_t>>& outputShapes, std::vector<int64_t>& maximumBroShape,
                    std::vector<std::vector<int64_t>>& normalInputShapes,
                    std::vector<std::vector<int64_t>>& normalOutputShapes)
 {
-    int64_t numInputs  = (int64_t)inputShapes.size();   // = 11
-    int64_t numOutputs = (int64_t)outputShapes.size();  // = 4
+    int64_t numInputs = (int64_t)inputShapes.size();   // = 11
+    int64_t numOutputs = (int64_t)outputShapes.size(); // = 4
     int64_t maxRank = 0;
     for (auto& s : inputShapes)
         maxRank = std::max(maxRank, (int64_t)s.size());
@@ -341,8 +360,10 @@ bool PadAndSqueeze(const std::vector<std::vector<int64_t>>& inputShapes,
         return p;
     };
     std::vector<std::vector<int64_t>> paddedIn(numInputs), paddedOut(numOutputs);
-    for (int64_t i = 0; i < numInputs; i++) paddedIn[i]  = pad(inputShapes[i]);
-    for (int64_t i = 0; i < numOutputs; i++) paddedOut[i] = pad(outputShapes[i]);
+    for (int64_t i = 0; i < numInputs; i++)
+        paddedIn[i] = pad(inputShapes[i]);
+    for (int64_t i = 0; i < numOutputs; i++)
+        paddedOut[i] = pad(outputShapes[i]);
 
     // squeeze-1 — drop a dim when every input+output is 1 there.
     // maxDim accumulates over the non-1 sizes only: this operator's five
@@ -371,15 +392,19 @@ bool PadAndSqueeze(const std::vector<std::vector<int64_t>>& inputShapes,
         }
         if (!allOne) {
             maximumBroShape.push_back(maxDim);
-            for (int64_t i = 0; i < numInputs; i++) normalInputShapes[i].push_back(paddedIn[i][d]);
-            for (int64_t i = 0; i < numOutputs; i++) normalOutputShapes[i].push_back(paddedOut[i][d]);
+            for (int64_t i = 0; i < numInputs; i++)
+                normalInputShapes[i].push_back(paddedIn[i][d]);
+            for (int64_t i = 0; i < numOutputs; i++)
+                normalOutputShapes[i].push_back(paddedOut[i][d]);
         }
     }
     // normalize — all-scalar (maximumBroShape empty) → (1,)
     if (maximumBroShape.empty()) {
         maximumBroShape.push_back(1);
-        for (int64_t i = 0; i < numInputs; i++) normalInputShapes[i].push_back(1);
-        for (int64_t i = 0; i < numOutputs; i++) normalOutputShapes[i].push_back(1);
+        for (int64_t i = 0; i < numInputs; i++)
+            normalInputShapes[i].push_back(1);
+        for (int64_t i = 0; i < numOutputs; i++)
+            normalOutputShapes[i].push_back(1);
     }
     return true;
 }
@@ -405,10 +430,10 @@ bool PadAndSqueeze(const std::vector<std::vector<int64_t>>& inputShapes,
 //   out.aO     — tile count along the split axis (ceil)
 //   out.aITail — tail-block size (aI when evenly divisible)
 // ---------------------------------------------------------------------------
-bool FindSplitAxis(const std::vector<int64_t>& maxBroShape, int64_t dtypeSize, int64_t ubPerCore,
-                   int64_t physNodes, SplitResult& out)
+bool FindSplitAxis(const std::vector<int64_t>& maxBroShape, int64_t dtypeSize, int64_t ubPerCore, int64_t physNodes,
+                   SplitResult& out)
 {
-    int64_t perBufBytes = (ubPerCore / physNodes) & ~31LL;  // 32B align, TBuf hardware requirement
+    int64_t perBufBytes = (ubPerCore / physNodes) & ~31LL; // 32B align, TBuf hardware requirement
     int64_t perBufElems = perBufBytes / dtypeSize;
     // Safety net: if ubPerCore is 0 (platform API returned 0 UB size in an
     // edge-case compilation context), perBufElems=0 would cause division-
@@ -422,14 +447,14 @@ bool FindSplitAxis(const std::vector<int64_t>& maxBroShape, int64_t dtypeSize, i
     int64_t inner = 1;
     for (int64_t k = rank - 1; k >= 0; k--) {
         if (maxBroShape[k] * inner > perBufElems) {
-            out.aI = perBufElems / inner;                       // inner-axis tile size (elements)
-            out.aO = (maxBroShape[k] + out.aI - 1) / out.aI;    // tile count (ceil)
+            out.aI = perBufElems / inner;                    // inner-axis tile size (elements)
+            out.aO = (maxBroShape[k] + out.aI - 1) / out.aI; // tile count (ceil)
             int64_t rem = maxBroShape[k] % out.aI;
-            out.aITail = (rem == 0) ? out.aI : rem;             // tail block (aI when divisible)
+            out.aITail = (rem == 0) ? out.aI : rem; // tail block (aI when divisible)
             out.axis = k;
             return true;
         }
-        if (k == 0) {                                           // whole extent fits in one tile
+        if (k == 0) { // whole extent fits in one tile
             out.axis = 0;
             out.aI = maxBroShape[0];
             out.aO = 1;
@@ -451,13 +476,14 @@ bool FindSplitAxis(const std::vector<int64_t>& maxBroShape, int64_t dtypeSize, i
 // (kernel-side GetCoreRange decode, §10). Empty tensor: totalTiles=1 →
 // numCores=1 → SetBlockDim(1) (never 0).
 // ---------------------------------------------------------------------------
-bool MultiCoreSplit(const std::vector<int64_t>& maxBroShape, const SplitResult& ubSplit,
-                    int64_t maxCores, MultiCoreResult& out)
+bool MultiCoreSplit(const std::vector<int64_t>& maxBroShape, const SplitResult& ubSplit, int64_t maxCores,
+                    MultiCoreResult& out)
 {
     int64_t k = ubSplit.axis, outerProd = 1;
-    for (int64_t j = 0; j < k; j++) outerProd *= maxBroShape[j];
+    for (int64_t j = 0; j < k; j++)
+        outerProd *= maxBroShape[j];
     out.totalTiles = outerProd * ubSplit.aO;
-    out.numCores   = (out.totalTiles < maxCores) ? out.totalTiles : maxCores;  // dynamic core count
+    out.numCores = (out.totalTiles < maxCores) ? out.totalTiles : maxCores; // dynamic core count
     // Safety net: if maxCores is 0 (platform API returned 0 on a device not
     // covered by the GetCoreNumAiv→GetCoreNumAic fallback above), clamp to 1
     // to prevent division-by-zero. SetBlockDim(0) is strictly forbidden
@@ -465,8 +491,8 @@ bool MultiCoreSplit(const std::vector<int64_t>& maxBroShape, const SplitResult& 
     if (out.numCores < 1) {
         out.numCores = 1;
     }
-    out.tilesMain  = out.totalTiles / out.numCores;
-    out.coresTail  = out.totalTiles % out.numCores;
+    out.tilesMain = out.totalTiles / out.numCores;
+    out.coresTail = out.totalTiles % out.numCores;
     return true;
 }
 
@@ -482,9 +508,13 @@ bool PrecomputeInputStrides(const std::vector<int64_t>& s, std::vector<int64_t>&
     int64_t rank = (int64_t)s.size();
     strides.assign(rank, 0);
     for (int64_t d = rank - 1; d >= 0; d--) {
-        if (s[d] == 1) { strides[d] = 0; continue; }
+        if (s[d] == 1) {
+            strides[d] = 0;
+            continue;
+        }
         int64_t prod = 1;
-        for (int64_t j = d + 1; j < rank; j++) prod *= s[j];
+        for (int64_t j = d + 1; j < rank; j++)
+            prod *= s[j];
         strides[d] = prod;
     }
     return true;
@@ -495,9 +525,13 @@ bool PrecomputeOutputStrides(const std::vector<int64_t>& s, std::vector<int64_t>
     int64_t rank = (int64_t)s.size();
     strides.assign(rank, 0);
     for (int64_t d = rank - 1; d >= 0; d--) {
-        if (s[d] == 1) { strides[d] = 0; continue; }
+        if (s[d] == 1) {
+            strides[d] = 0;
+            continue;
+        }
         int64_t prod = 1;
-        for (int64_t j = d + 1; j < rank; j++) prod *= s[j];
+        for (int64_t j = d + 1; j < rank; j++)
+            prod *= s[j];
         strides[d] = prod;
     }
     return true;
@@ -602,7 +636,8 @@ ge::graphStatus InplaceApplyAdamWithAmsgradTiling::GetShapeInfo()
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
         std::vector<int64_t> dims;
         gert::Shape s = shape->GetStorageShape();
-        for (size_t d = 0; d < s.GetDimNum(); ++d) dims.push_back(s.GetDim(d));
+        for (size_t d = 0; d < s.GetDimNum(); ++d)
+            dims.push_back(s.GetDim(d));
         raw_input_shapes_.push_back(dims);
     }
     for (int64_t i = 0; i < MAX_OUTPUT_SLOTS; ++i) {
@@ -610,35 +645,34 @@ ge::graphStatus InplaceApplyAdamWithAmsgradTiling::GetShapeInfo()
         OP_CHECK_NULL_WITH_CONTEXT(ctx_, shape);
         std::vector<int64_t> dims;
         gert::Shape s = shape->GetStorageShape();
-        for (size_t d = 0; d < s.GetDimNum(); ++d) dims.push_back(s.GetDim(d));
+        for (size_t d = 0; d < s.GetDimNum(); ++d)
+            dims.push_back(s.GetDim(d));
         raw_output_shapes_.push_back(dims);
     }
 
     // ① dtype (def-driven, customer requirement 2): support + combination
-    OP_CHECK_IF(
-        !CheckDtypeSupportAndCombination(ctx_, MAX_INPUT_SLOTS, SUPPORTED_DTYPES),
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(ctx_->GetNodeName(), "inputs", "unsupported",
-                                              "dtype check failed: need {float16, float, bfloat16}, all 11 inputs same dtype"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckDtypeSupportAndCombination(ctx_, MAX_INPUT_SLOTS, SUPPORTED_DTYPES),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                    ctx_->GetNodeName(), "inputs", "unsupported",
+                    "dtype check failed: need {float16, float, bfloat16}, all 11 inputs same dtype"),
+                return ge::GRAPH_FAILED);
 
     // def-driven dtype: only dtypeSize is read for the UB split budget —
     // no dtype branch, no dtype conversion (DESIGN §9)
     ge::DataType dtype = ctx_->GetInputDesc(0)->GetDataType();
-    dtype_size_ = (dtype == ge::DT_FLOAT) ? 4 : 2;  // fp32 → 4, fp16/bf16 → 2
+    dtype_size_ = (dtype == ge::DT_FLOAT) ? 4 : 2; // fp32 → 4, fp16/bf16 → 2
 
     // ② format: all ND (§2.3)
-    OP_CHECK_IF(
-        !CheckFormatSupport(ctx_, MAX_INPUT_SLOTS, MAX_OUTPUT_SLOTS, SUPPORTED_FORMATS),
-        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(ctx_->GetNodeName(), "inputs/outputs", "unsupported",
-                                               "format check failed: need ND"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckFormatSupport(ctx_, MAX_INPUT_SLOTS, MAX_OUTPUT_SLOTS, SUPPORTED_FORMATS),
+                OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(ctx_->GetNodeName(), "inputs/outputs", "unsupported",
+                                                       "format check failed: need ND"),
+                return ge::GRAPH_FAILED);
 
     // ③ dimension: state rank ≤ 8 / hyper-param rank ≤ 1
-    OP_CHECK_IF(
-        !CheckMaxDimensions(raw_input_shapes_, raw_output_shapes_, MAX_RANK),
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(ctx_->GetNodeName(), "inputs/outputs", "exceeded",
-                                                 "dimension check failed"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckMaxDimensions(raw_input_shapes_, raw_output_shapes_, MAX_RANK),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(ctx_->GetNodeName(), "inputs/outputs", "exceeded",
+                                                         "dimension check failed"),
+                return ge::GRAPH_FAILED);
 
     // ④ attr: use_locking is a bool placeholder attr (§2.1) — the bool value
     // range {true, false} is closed and does not affect dispatch (the same
@@ -647,31 +681,29 @@ ge::graphStatus InplaceApplyAdamWithAmsgradTiling::GetShapeInfo()
     // ⑤ shape: five tensors same shape (input 0/1/2/3/10)
     OP_CHECK_IF(
         !CheckShapeConsistency(raw_input_shapes_),
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ctx_->GetNodeName(), "input var/m/v/vhat/grad shapes",
-                                               "inconsistent", "shape_mismatch: five tensors must share one shape"),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ctx_->GetNodeName(), "input var/m/v/vhat/grad shapes", "inconsistent",
+                                               "shape_mismatch: five tensors must share one shape"),
         return ge::GRAPH_FAILED);
     // ⑤ shape: scalar hyper-param form (input 4..9 rank-0 or [1])
-    OP_CHECK_IF(
-        !CheckHyperParamShapes(raw_input_shapes_),
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ctx_->GetNodeName(), "input hyper-param shapes",
-                                               "invalid", "shape_mismatch: scalar hyper-params must be rank-0 or [1]"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(!CheckHyperParamShapes(raw_input_shapes_),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ctx_->GetNodeName(), "input hyper-param shapes", "invalid",
+                                                       "shape_mismatch: scalar hyper-params must be rank-0 or [1]"),
+                return ge::GRAPH_FAILED);
 
     // normalize: pad-1 → squeeze-1 → (1,) for all-scalar
-    PadAndSqueeze(raw_input_shapes_, raw_output_shapes_,
-                  max_bro_shape_, normal_input_shapes_, normal_output_shapes_);
+    PadAndSqueeze(raw_input_shapes_, raw_output_shapes_, max_bro_shape_, normal_input_shapes_, normal_output_shapes_);
     rank_ = (int64_t)max_bro_shape_.size();
 
     // ⑤ broadcast compatibility final check (paradigm fallback, §9)
     OP_CHECK_IF(
         !CheckBroadcastShape(normal_input_shapes_, normal_output_shapes_, rank_),
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ctx_->GetNodeName(), "input/output shapes",
-            "incompatible", "check broadcast shape failed, shapes must be broadcast-compatible"),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ctx_->GetNodeName(), "input/output shapes", "incompatible",
+                                               "check broadcast shape failed, shapes must be broadcast-compatible"),
         return ge::GRAPH_FAILED);
 
     // trace: preprocessing result
-    OP_LOGI(ctx_->GetNodeName(), "GetShapeInfo done rank %ld dtype_size %ld ub %lu core %lu",
-            rank_, dtype_size_, ubSize_, coreNum_);
+    OP_LOGI(ctx_->GetNodeName(), "GetShapeInfo done rank %ld dtype_size %ld ub %lu core %lu", rank_, dtype_size_,
+            ubSize_, coreNum_);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -715,22 +747,24 @@ ge::graphStatus InplaceApplyAdamWithAmsgradTiling::DoTilingAndSet()
     // by PHYS_NODES (= 5) buffers, 32B down-aligned (TBuf requirement).
     int64_t perBufBytes = (ubPerCore / PHYS_NODES) & ~31LL;
 
-    FindSplitAxis(max_bro_shape_, dtype_size_, ubPerCore, PHYS_NODES, tiling->split);                  // UB split
-    MultiCoreSplit(max_bro_shape_, tiling->split, (int64_t)coreNum_, tiling->multicore);  // multi-core split
+    FindSplitAxis(max_bro_shape_, dtype_size_, ubPerCore, PHYS_NODES, tiling->split);    // UB split
+    MultiCoreSplit(max_bro_shape_, tiling->split, (int64_t)coreNum_, tiling->multicore); // multi-core split
     tiling->perBufBytes = perBufBytes;
 
     tiling->rank = rank_;
-    int64_t delta = R - rank_;  // front-pad dim count
+    int64_t delta = R - rank_; // front-pad dim count
 
     // maxBroShape: front-pad 1s, right-shift the real values
-    for (int64_t d = 0; d < delta; d++) tiling->maxBroShape[d] = 1;
-    for (int64_t d = 0; d < rank_; d++) tiling->maxBroShape[d + delta] = max_bro_shape_[d];
+    for (int64_t d = 0; d < delta; d++)
+        tiling->maxBroShape[d] = 1;
+    for (int64_t d = 0; d < rank_; d++)
+        tiling->maxBroShape[d + delta] = max_bro_shape_[d];
 
     // split axis right-shifts with the front padding
     tiling->split.axis += delta;
 
-    tiling->numInputs  = (int64_t)normal_input_shapes_.size();    // = 11
-    tiling->numOutputs = (int64_t)normal_output_shapes_.size();   // = 4
+    tiling->numInputs = (int64_t)normal_input_shapes_.size();   // = 11
+    tiling->numOutputs = (int64_t)normal_output_shapes_.size(); // = 4
 
     // -----------------------------------------------------------------------
     // BRANCH-TIER per-slot field fill — DESIGN-BRANCH-0 §2 clause 3 /
@@ -750,17 +784,17 @@ ge::graphStatus InplaceApplyAdamWithAmsgradTiling::DoTilingAndSet()
         if (i < (int64_t)normal_input_shapes_.size()) {
             std::vector<int64_t> strides;
             PrecomputeInputStrides(normal_input_shapes_[i], strides);
-            for (int64_t d = 0; d < delta; d++) {          // front-pad dims
-                tiling->inputShapes[i][d]  = 1;
+            for (int64_t d = 0; d < delta; d++) { // front-pad dims
+                tiling->inputShapes[i][d] = 1;
                 tiling->inputStrides[i][d] = 0;
             }
-            for (int64_t d = 0; d < rank_; d++) {          // real values right-shifted
-                tiling->inputShapes[i][d + delta]  = normal_input_shapes_[i][d];
+            for (int64_t d = 0; d < rank_; d++) { // real values right-shifted
+                tiling->inputShapes[i][d + delta] = normal_input_shapes_[i][d];
                 tiling->inputStrides[i][d + delta] = strides[d];
             }
-        } else {                                           // unused slot
+        } else { // unused slot
             for (int64_t d = 0; d < R; d++) {
-                tiling->inputShapes[i][d]  = 1;
+                tiling->inputShapes[i][d] = 1;
                 tiling->inputStrides[i][d] = 0;
             }
         }
@@ -771,17 +805,17 @@ ge::graphStatus InplaceApplyAdamWithAmsgradTiling::DoTilingAndSet()
         if (i < (int64_t)normal_output_shapes_.size()) {
             std::vector<int64_t> strides;
             PrecomputeOutputStrides(normal_output_shapes_[i], strides);
-            for (int64_t d = 0; d < delta; d++) {          // front-pad dims
-                tiling->outputShapes[i][d]  = 1;
+            for (int64_t d = 0; d < delta; d++) { // front-pad dims
+                tiling->outputShapes[i][d] = 1;
                 tiling->outputStrides[i][d] = 0;
             }
-            for (int64_t d = 0; d < rank_; d++) {          // real values right-shifted
-                tiling->outputShapes[i][d + delta]  = normal_output_shapes_[i][d];
+            for (int64_t d = 0; d < rank_; d++) { // real values right-shifted
+                tiling->outputShapes[i][d + delta] = normal_output_shapes_[i][d];
                 tiling->outputStrides[i][d + delta] = strides[d];
             }
-        } else {                                           // unused slot
+        } else { // unused slot
             for (int64_t d = 0; d < R; d++) {
-                tiling->outputShapes[i][d]  = 1;
+                tiling->outputShapes[i][d] = 1;
                 tiling->outputStrides[i][d] = 0;
             }
         }
@@ -789,29 +823,26 @@ ge::graphStatus InplaceApplyAdamWithAmsgradTiling::DoTilingAndSet()
     // OP_LOGI full-field trace: per-slot shape / stride arrays
     for (int64_t i = 0; i < MAX_INPUT_SLOTS; i++) {
         OP_LOGI(ctx_->GetNodeName(), "TilingData input[%ld]: shape=%s stride=%s", i,
-                Arr2String(tiling->inputShapes[i], R).c_str(),
-                Arr2String(tiling->inputStrides[i], R).c_str());
+                Arr2String(tiling->inputShapes[i], R).c_str(), Arr2String(tiling->inputStrides[i], R).c_str());
     }
     for (int64_t i = 0; i < MAX_OUTPUT_SLOTS; i++) {
         OP_LOGI(ctx_->GetNodeName(), "TilingData output[%ld]: shape=%s stride=%s", i,
-                Arr2String(tiling->outputShapes[i], R).c_str(),
-                Arr2String(tiling->outputStrides[i], R).c_str());
+                Arr2String(tiling->outputShapes[i], R).c_str(), Arr2String(tiling->outputStrides[i], R).c_str());
     }
 
     // dynamic core count; SetBlockDim(0) strictly forbidden (empty tensor → 1)
     ctx_->SetBlockDim(tiling->multicore.numCores);
 
     // trace: public TilingData fields (per-slot arrays traced above)
-    OP_LOGI(ctx_->GetNodeName(), "TilingData: perBufBytes=%ld rank=%ld->R=%d "
+    OP_LOGI(ctx_->GetNodeName(),
+            "TilingData: perBufBytes=%ld rank=%ld->R=%d "
             "maxBroShape=%s "
             "split(axis=%ld aI=%ld aO=%ld aITail=%ld) "
             "multi(numCores=%ld totalTiles=%ld tilesMain=%ld coresTail=%ld) numInputs=%ld numOutputs=%ld",
-            tiling->perBufBytes, rank_, (int)R,
-            Arr2String(tiling->maxBroShape, R).c_str(),
-            tiling->split.axis, tiling->split.aI, tiling->split.aO, tiling->split.aITail,
-            tiling->multicore.numCores, tiling->multicore.totalTiles,
-            tiling->multicore.tilesMain, tiling->multicore.coresTail,
-            tiling->numInputs, tiling->numOutputs);
+            tiling->perBufBytes, rank_, (int)R, Arr2String(tiling->maxBroShape, R).c_str(), tiling->split.axis,
+            tiling->split.aI, tiling->split.aO, tiling->split.aITail, tiling->multicore.numCores,
+            tiling->multicore.totalTiles, tiling->multicore.tilesMain, tiling->multicore.coresTail, tiling->numInputs,
+            tiling->numOutputs);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -828,7 +859,8 @@ ge::graphStatus InplaceApplyAdamWithAmsgradTiling::DoTilingAndSet()
 ge::graphStatus InplaceApplyAdamWithAmsgradTiling::RunTiling()
 {
     ge::graphStatus ret = GetShapeInfo();
-    if (ret != ge::GRAPH_SUCCESS) return ret;
+    if (ret != ge::GRAPH_SUCCESS)
+        return ret;
 
     int64_t mapped = (rank_ <= 4) ? 4 : 8;
     if (mapped == 4) {
@@ -859,10 +891,11 @@ ge::graphStatus TilingFuncInplaceApplyAdamWithAmsgrad(gert::TilingContext* conte
     OP_LOGI(context->GetNodeName(), "Enter TilingFuncInplaceApplyAdamWithAmsgrad");
     InplaceApplyAdamWithAmsgradTiling tiling(context);
     auto ret = tiling.RunTiling();
-    if (ret != ge::GRAPH_SUCCESS) return ret;
+    if (ret != ge::GRAPH_SUCCESS)
+        return ret;
     size_t* workspaces = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, workspaces);
-    workspaces[0] = WORKSPACE_SIZE_BYTES;  // 16MB system reservation (§9)
+    workspaces[0] = WORKSPACE_SIZE_BYTES; // 16MB system reservation (§9)
     return ge::GRAPH_SUCCESS;
 }
 
@@ -891,7 +924,7 @@ ge::graphStatus TilingPrepareForInplaceApplyAdamWithAmsgrad(gert::TilingParseCon
     if (coreNum == 0) {
         coreNum = ap.GetCoreNumAic();
     }
-    compileInfo->coreNum = coreNum;                                   // AiCore count
+    compileInfo->coreNum = coreNum;                                            // AiCore count
     ap.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo->ubSize); // UB size
     return ge::GRAPH_SUCCESS;
 }
@@ -904,6 +937,8 @@ ge::graphStatus TilingPrepareForInplaceApplyAdamWithAmsgrad(gert::TilingParseCon
 // No .TilingInputsDataDependency(...) — this operator has no value-dependent
 // inputs (all 11 inputs are runtime tensors, scalar hyper-params included).
 // ---------------------------------------------------------------------------
-IMPL_OP_OPTILING(InplaceApplyAdamWithAmsgrad).Tiling(TilingFuncInplaceApplyAdamWithAmsgrad).TilingParse<InplaceApplyAdamWithAmsgradCompileInfo>(TilingPrepareForInplaceApplyAdamWithAmsgrad);
+IMPL_OP_OPTILING(InplaceApplyAdamWithAmsgrad)
+    .Tiling(TilingFuncInplaceApplyAdamWithAmsgrad)
+    .TilingParse<InplaceApplyAdamWithAmsgradCompileInfo>(TilingPrepareForInplaceApplyAdamWithAmsgrad);
 
 } // namespace optiling
