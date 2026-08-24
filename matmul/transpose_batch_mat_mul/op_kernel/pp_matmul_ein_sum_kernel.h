@@ -20,7 +20,7 @@
 #include "stub_def.h"
 #include "stub_fun.h"
 #endif
-#include "utils/common_func.h"
+#include "utils/tbmm_common_func.h"
 #include "utils/transpose_batch_mat_mul_common.h"
 #include "utils/hardware.h"
 #include "utils/iterator.h"
