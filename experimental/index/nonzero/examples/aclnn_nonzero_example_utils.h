@@ -84,6 +84,8 @@ struct AclResources {
         }
         ret = aclrtMemcpy(*deviceAddress, bytes, hostData.data(), bytes, ACL_MEMCPY_HOST_TO_DEVICE);
         if (ret != ACL_SUCCESS) {
+            (void)aclrtFree(*deviceAddress);
+            *deviceAddress = nullptr;
             return ret;
         }
         std::vector<int64_t> tensorStrides(shape.size(), 1);
@@ -92,7 +94,12 @@ struct AclResources {
         }
         *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, tensorStrides.data(), 0, ACL_FORMAT_ND,
                                   shape.data(), shape.size(), *deviceAddress);
-        return *tensor == nullptr ? ACL_ERROR_FAILURE : ACL_SUCCESS;
+        if (*tensor == nullptr) {
+            (void)aclrtFree(*deviceAddress);
+            *deviceAddress = nullptr;
+            return ACL_ERROR_FAILURE;
+        }
+        return ACL_SUCCESS;
     }
 
     int32_t deviceId = 0;
