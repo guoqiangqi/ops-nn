@@ -257,6 +257,24 @@ bool EmbeddingTilingBase::IsSimtTwoDim()
     return isTwoDim && (!isSimd);
 }
 
+bool EmbeddingTilingBase::IsSimdTwoDim()
+{
+    bool isTwoDim = batchSize_ == 1 && outerSize_ == 1;
+    return isTwoDim;
+}
+
+bool EmbeddingTilingBase::IsPcieThrough()
+{
+#ifdef METADEF_VERSION_NUM >= 90200000
+    bool isPcie = context_->GetPcieThroughFlag();
+    OP_LOGI(opName_, "IsPcieThrough: %d", isPcie);
+    return isPcie;
+#else
+    OP_LOGI(opName_, "IsPcieThrough: false (METADEF < 90200000)");
+    return false;
+#endif
+}
+
 ge::graphStatus EmbeddingTilingBase::DoOpTiling()
 {
     ubBlockSize_ = static_cast<int32_t>(Ops::Base::GetUbBlockSize(context_));
@@ -264,11 +282,15 @@ ge::graphStatus EmbeddingTilingBase::DoOpTiling()
     if (MargeAxis() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
+    if (IsPcieThrough()) {
+        tilingMode_ = TILING_SIMD_TWO_DIM;
+        return SimdTwoDimTiling();
+    }
     if (IsSimtTwoDim()) {
         tilingMode_ = TILING_SIMT_TWO_DIM;
         return SimtTwoDimTiling();
     } else {
-        OP_LOGE_FOR_INVALID_SHAPEDIM(opName_, "x", xShape_.GetDimNum() + "D", "2D");
+        OP_LOGE_FOR_INVALID_SHAPEDIM(opName_, "x", (std::to_string(xShape_.GetDimNum()) + "D").c_str(), "2D");
         return ge::GRAPH_FAILED;
     }
 }
@@ -278,14 +300,23 @@ ge::graphStatus EmbeddingTilingBase::DoLibApiTiling() { return ge::GRAPH_SUCCESS
 uint64_t EmbeddingTilingBase::GetTilingKey() const
 {
     uint64_t tilingKey = 0UL;
-    if (tilingMode_ == TILING_SIMT_TWO_DIM) {
+    if (tilingMode_ == TILING_SIMD_TWO_DIM) {
+        tilingKey = SIMD_TWO_DIM_TILING_KEY + static_cast<uint64_t>(indicesDtypeSize_ / 4 - 1);
+    } else if (tilingMode_ == TILING_SIMT_TWO_DIM) {
         tilingKey = SIMT_TWO_DIM_BASE_KEY + static_cast<uint64_t>(improveDtypeSize_);
     }
-    OP_LOGD(opName_, "tilingKey is %lu", tilingKey);
+    OP_LOGI(opName_, "tilingKey is %lu", tilingKey);
     return tilingKey;
 }
 
-void EmbeddingTilingBase::DumpTilingInfo() { ShowBaseTilingData(); }
+void EmbeddingTilingBase::DumpTilingInfo()
+{
+    if (tilingMode_ == TILING_SIMD_TWO_DIM) {
+        ShowSimdTilingData();
+    } else {
+        ShowBaseTilingData();
+    }
+}
 ge::graphStatus EmbeddingTilingBase::GetWorkspaceSize()
 {
     // 计算workspace大小
@@ -298,7 +329,11 @@ ge::graphStatus EmbeddingTilingBase::PostTiling()
     context_->SetBlockDim(needCoreNum_);
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     currentWorkspace[0] = workspaceSize_;
-    if (tilingMode_ == TILING_SIMT_TWO_DIM) {
+    if (tilingMode_ == TILING_SIMD_TWO_DIM) {
+        simdTwoDimTilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(),
+                                           context_->GetRawTilingData()->GetCapacity());
+        context_->GetRawTilingData()->SetDataSize(simdTwoDimTilingData_.GetDataSize());
+    } else if (tilingMode_ == TILING_SIMT_TWO_DIM) {
         simtTwoDimTilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(),
                                            context_->GetRawTilingData()->GetCapacity());
         context_->GetRawTilingData()->SetDataSize(simtTwoDimTilingData_.GetDataSize());
