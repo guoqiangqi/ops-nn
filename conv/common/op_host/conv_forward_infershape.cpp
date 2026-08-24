@@ -1671,10 +1671,21 @@ static ge::graphStatus InferDataTypeExtendConv2D(gert::InferDataTypeContext* con
     OP_LOGI(context->GetNodeName(), "InferDataTypeExtendConv2D run success. ");
     return ge::GRAPH_SUCCESS;
 }
+
+static ge::graphStatus InferDataTypeConv2DV2(gert::InferDataTypeContext* context)
+{
+    OP_CHECK(context == nullptr, CUBE_INNER_ERR_REPORT("Conv2DV2", "context is null."), return ge::GRAPH_FAILED);
+    const auto xDtype = context->GetInputDataType(X_IDX_CONV);
+    OP_CHECK(xDtype == ge::DT_UNDEFINED, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "the dtype of x is undefined."),
+             return ge::GRAPH_FAILED);
+    context->SetOutputDataType(Y_IDX_CONV, xDtype);
+    return ge::GRAPH_SUCCESS;
+}
 } // namespace Conv
 
 IMPL_OP_INFERSHAPE(Conv2DV2)
     .InferShape(Ops::NN::Conv::InferShapeForConv2DV2)
+    .InferDataType(Ops::NN::Conv::InferDataTypeConv2DV2)
     .PrivateAttr("fixed_shift_value", static_cast<int64_t>(0));
 
 IMPL_OP_INFERSHAPE(Conv3DV2).InferShape(Ops::NN::Conv::InferShapeForConv3DV2);

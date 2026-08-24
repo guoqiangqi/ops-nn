@@ -8,6 +8,10 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#if defined(CONV2DV2_ARCH31_PRODUCT)
+#include "arch31/conv2d_v2.cpp"
+#else
+
 /*!
  * \file conv2dv2_apt.cpp
  * \brief
@@ -162,7 +166,7 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
             Conv2dBase<fmapType, weightType, outputType, biasType, scaleType,
                        Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, IterOrder,
                                      GroupType, EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch,
-                                     DisContinuous, BatchOne, NoPad, SmallWeight>>
+                                     DisContinuous, BatchOne, NoPad, SmallWeight> >
                 baseConv2d;
             baseConv2d.RunConv2dKernel(x, filter, bias, y, tilingData);
         } else if constexpr (GroupType == CONV_GROUP_TYPE_OPT_SIMPLIFIED_GROUP_CONV) {
@@ -177,7 +181,7 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
             GroupConv2d<fmapType, weightType, outputType, biasType, scaleType,
                         Conv2DV1Param<FmapTiling, WeightTiling, L1PingPong, L0PingPong, OutputOrder, IterOrder,
                                       GroupType, EnableSmallChannel, WeightUbTrans, FmapCopyMode, InnerBatch,
-                                      DisContinuous, BatchOne, NoPad, SmallWeight>>
+                                      DisContinuous, BatchOne, NoPad, SmallWeight> >
                 groupConv2d;
             groupConv2d.RunConv2dKernel(x, filter, bias, y, tilingData);
         }
@@ -185,3 +189,5 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
 
 #endif
 }
+
+#endif // CONV2DV2_ARCH31_PRODUCT
