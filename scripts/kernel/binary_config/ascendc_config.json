@@ -37,7 +37,7 @@
     {"name":"LeakyRelu", "compute_units": ["ascend950", "mc62"], "auto_sync" : false, "compile_options": {"ascend950":["--cce-simd-vf-fusion=true", "--cce-simd-at-voss=true"], "mc62": ["--cce-no-dcache-flush"]}, "impl_mode" : ""},
     {"name":"MishGrad", "compute_units": ["ascend950"], "auto_sync" : false, "compile_options": {"ascend950":["--cce-no-dcache-flush"]}, "impl_mode" : ""},
     {"name":"Softplus", "compute_units": ["ascend950", "mc62"], "auto_sync" : false, "compile_options": {"ascend950":["--cce-simd-vf-fusion=true", "--cce-simd-at-voss=true"], "mc62": ["--cce-no-dcache-flush"]}, "impl_mode" : ""},
-    {"name":"SoftplusV2", "compute_units": ["ascend950"], "auto_sync" : false, "compile_options": {"ascend950":["--cce-simd-vf-fusion=true", "--cce-no-dcache-flush"]}, "impl_mode" : ""},
+    {"name":"SoftplusV2", "compute_units": ["ascend950", "kirin9030"], "auto_sync" : false, "compile_options": {"ascend950":["--cce-simd-vf-fusion=true", "--cce-no-dcache-flush"]}, "impl_mode" : ""},
     {"name":"Mish", "compute_units": ["ascend950"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
     {"name":"Elu", "compute_units": ["ascend950", "mc62"], "auto_sync": false, "impl_mode": "", "compile_options": {"ascend950": ["--cce-no-dcache-flush"], "mc62": ["--cce-no-dcache-flush"]}},
     {"name":"RsqrtGrad", "compute_units": ["ascend950"], "auto_sync" : false, "compile_options": {"ascend950":["--cce-simd-vf-fusion=true", "--cce-simd-at-voss=true"]}, "impl_mode" : ""},

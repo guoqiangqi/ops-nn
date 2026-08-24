@@ -22,6 +22,7 @@
 <!-- npu="910" id6 -->
 - <term>Atlas 训练系列产品</term>：支持
 <!-- end id6 -->
+- <term>Atlas Kirin 9030 处理器系列产品</term>：支持动态Shape，输入秩为0至8，不支持动态Rank；数据类型支持FLOAT16和FLOAT。
 
 ## 功能说明
 
@@ -149,6 +150,8 @@ aclnnStatus aclnnSoftplus(
    <!-- npu="910,310p" id7 -->
    - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT16、FLOAT。
    <!-- end id7 -->
+
+   - <term>Atlas Kirin 9030 处理器系列产品</term>：支持动态Shape，输入秩为0至8，不支持动态Rank；数据类型支持FLOAT16、FLOAT。
 
 - **返回值**
 
