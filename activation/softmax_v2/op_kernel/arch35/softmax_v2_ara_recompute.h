@@ -25,11 +25,11 @@ namespace SoftmaxV2Ops {
 using namespace AscendC;
 using namespace AscendC::MicroAPI;
 
-using AscendC::MicroAPI::LoadDist;
-using AscendC::MicroAPI::MaskMergeMode;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::StoreDist;
+using AscendC::Reg::LoadDist;
+using AscendC::Reg::MaskMergeMode;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::RegTensor;
+using AscendC::Reg::StoreDist;
 using AscendC::Reg::LoadAlign;
 using AscendC::Reg::StoreAlign;
 

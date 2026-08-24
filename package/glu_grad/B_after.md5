@@ -1,0 +1,3 @@
+9481009e70f4fac1ae0aa33e49067af0  glu_grad/GLUGrad_fp16_high_performance.o
+cd756e8524d4cc30f31ea2767ff672c7  glu_grad/GLUGrad_fp32_high_performance.o
+fe87aaf95f56f52abe68d5029c7da0cc  glu_grad/GLUGrad_bf16_high_performance.o

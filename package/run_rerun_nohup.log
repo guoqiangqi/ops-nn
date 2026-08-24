@@ -1,0 +1,371 @@
+=== Rerun started Fri Aug 21 10:33:40 PM CST 2026 ===
+[1/62] Processing: conv2d_v2
+  dir: ./conv/conv2d_v2/op_kernel, MicroAPI files: 3
+  baseline: 7 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 7 .o files
+  [PASS]
+[2/62] Processing: foreach_addcmul_scalar
+  dir: ./foreach/foreach_addcmul_scalar/op_kernel, MicroAPI files: 1
+  baseline: 5 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 5 .o files
+  [PASS]
+[3/62] Processing: foreach_add_scalar_list
+  dir: ./foreach/foreach_add_scalar_list/op_kernel, MicroAPI files: 1
+  baseline: 4 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 4 .o files
+  [PASS]
+[4/62] Processing: foreach_div_scalar_list
+  dir: ./foreach/foreach_div_scalar_list/op_kernel, MicroAPI files: 1
+  baseline: 3 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 3 .o files
+  [PASS]
+[5/62] Processing: foreach_lerp_scalar
+  dir: ./foreach/foreach_lerp_scalar/op_kernel, MicroAPI files: 1
+  baseline: 3 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 3 .o files
+  [PASS]
+[6/62] Processing: foreach_mul_scalar_list
+  dir: ./foreach/foreach_mul_scalar_list/op_kernel, MicroAPI files: 1
+  baseline: 4 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 4 .o files
+  [PASS]
+[7/62] Processing: foreach_non_finite_check_and_unscale
+  dir: ./foreach/foreach_non_finite_check_and_unscale/op_kernel, MicroAPI files: 1
+  baseline: 3 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 3 .o files
+  [PASS]
+[8/62] Processing: foreach_norm
+  dir: ./foreach/foreach_norm/op_kernel, MicroAPI files: 1
+  baseline: 6 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 6 .o files
+  [PASS]
+[9/62] Processing: embedding_hash_table_lookup_or_insert
+  dir: ./hash/embedding_hash_table_lookup_or_insert/op_kernel, MicroAPI files: 1
+  baseline: 1 .o files
+  replaced, residual (excl namespace alias): 1
+  after: 1 .o files
+  [PASS]
+[10/62] Processing: inplace_index_add_with_sorted
+  dir: ./index/inplace_index_add_with_sorted/op_kernel, MicroAPI files: 1
+  baseline: 2 .o files
+  replaced, residual (excl namespace alias): 6
+  after: 2 .o files
+  [PASS]
+[11/62] Processing: binary_cross_entropy
+  dir: ./loss/binary_cross_entropy/op_kernel, MicroAPI files: 1
+  baseline: 9 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 9 .o files
+  [PASS]
+[12/62] Processing: chamfer_distance
+  dir: ./loss/chamfer_distance/op_kernel, MicroAPI files: 1
+  baseline: 3 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 3 .o files
+  [PASS]
+[13/62] Processing: cross_entropy_loss
+  dir: ./loss/cross_entropy_loss/op_kernel, MicroAPI files: 2
+  baseline: 6 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 6 .o files
+  [PASS]
+[14/62] Processing: cross_entropy_loss_grad
+  dir: ./loss/cross_entropy_loss_grad/op_kernel, MicroAPI files: 4
+  baseline: 6 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 6 .o files
+  [PASS]
+[15/62] Processing: fused_cross_entropy_loss_with_max_sum
+  dir: ./loss/fused_cross_entropy_loss_with_max_sum/op_kernel, MicroAPI files: 1
+  baseline: 1 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 1 .o files
+  [PASS]
+[16/62] Processing: logit
+  dir: ./loss/logit/op_kernel, MicroAPI files: 1
+  baseline: 3 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 3 .o files
+  [PASS]
+[17/62] Processing: logit_grad
+  dir: ./loss/logit_grad/op_kernel, MicroAPI files: 1
+  baseline: 3 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 3 .o files
+  [PASS]
+[18/62] Processing: multilabel_margin_loss
+  dir: ./loss/multilabel_margin_loss/op_kernel, MicroAPI files: 1
+  baseline: 6 .o files
+  replaced, residual (excl namespace alias): 2
+  after: 6 .o files
+  [PASS]
+[19/62] Processing: sigmoid_cross_entropy_with_logits
+  dir: ./loss/sigmoid_cross_entropy_with_logits/op_kernel, MicroAPI files: 1
+  baseline: 3 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 3 .o files
+  [PASS]
+[20/62] Processing: smooth_l1_loss_grad
+  dir: ./loss/smooth_l1_loss_grad/op_kernel, MicroAPI files: 1
+  baseline: 3 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 3 .o files
+  [PASS]
+[21/62] Processing: softmax_focal_loss
+  dir: ./loss/softmax_focal_loss/op_kernel, MicroAPI files: 2
+  baseline: 4 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 4 .o files
+  [PASS]
+[22/62] Processing: softmax_focal_loss_grad
+  dir: ./loss/softmax_focal_loss_grad/op_kernel, MicroAPI files: 2
+  baseline: 2 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 2 .o files
+  [PASS]
+[23/62] Processing: sparse_softmax_cross_entropy_with_logits
+  dir: ./loss/sparse_softmax_cross_entropy_with_logits/op_kernel, MicroAPI files: 2
+  baseline: 6 .o files
+  replaced, residual (excl namespace alias): 1
+  after: 6 .o files
+  [PASS]
+[24/62] Processing: add_layer_norm
+  dir: ./norm/add_layer_norm/op_kernel, MicroAPI files: 2
+  baseline: 9 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 9 .o files
+  [PASS]
+[25/62] Processing: add_layer_norm_grad
+  dir: ./norm/add_layer_norm_grad/op_kernel, MicroAPI files: 3
+  baseline: 3 .o files
+  replaced, residual (excl namespace alias): 3
+  after: 3 .o files
+  [PASS]
+[26/62] Processing: add_rms_norm_dynamic_quant
+  dir: ./norm/add_rms_norm_dynamic_quant/op_kernel, MicroAPI files: 1
+  baseline: 10 .o files
+  replaced, residual (excl namespace alias): 1
+  after: 10 .o files
+  [PASS]
+[27/62] Processing: bn_training_update_v2
+  dir: ./norm/bn_training_update_v2/op_kernel, MicroAPI files: 1
+  baseline: 3 .o files
+  replaced, residual (excl namespace alias): 1
+  after: 3 .o files
+  [PASS]
+[28/62] Processing: bn_training_update_v3
+  dir: ./norm/bn_training_update_v3/op_kernel, MicroAPI files: 1
+  baseline: 3 .o files
+  replaced, residual (excl namespace alias): 1
+  after: 3 .o files
+  [PASS]
+[29/62] Processing: deep_norm
+  dir: ./norm/deep_norm/op_kernel, MicroAPI files: 2
+  baseline: 3 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 3 .o files
+  [PASS]
+[30/62] Processing: deep_norm_grad
+  dir: ./norm/deep_norm_grad/op_kernel, MicroAPI files: 1
+  baseline: 3 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 3 .o files
+  [PASS]
+[31/62] Processing: group_norm_silu_quant
+  dir: ./norm/group_norm_silu_quant/op_kernel, MicroAPI files: 3
+  baseline: 2 .o files
+  replaced, residual (excl namespace alias): 5
+  after: 2 .o files
+  [PASS]
+[32/62] Processing: in_infer_v2
+  dir: ./norm/in_infer_v2/op_kernel, MicroAPI files: 1
+  baseline: 2 .o files
+  replaced, residual (excl namespace alias): 1
+  after: 2 .o files
+  [PASS]
+[33/62] Processing: instance_norm_grad
+  dir: ./norm/instance_norm_grad/op_kernel, MicroAPI files: 1
+  baseline: 4 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 4 .o files
+  [PASS]
+[34/62] Processing: in_training_update_grad
+  dir: ./norm/in_training_update_grad/op_kernel, MicroAPI files: 1
+  baseline: 2 .o files
+  replaced, residual (excl namespace alias): 1
+  after: 2 .o files
+  [PASS]
+[35/62] Processing: l2_normalize_grad
+  dir: ./norm/l2_normalize_grad/op_kernel, MicroAPI files: 1
+  baseline: 2 .o files
+  replaced, residual (excl namespace alias): 2
+  after: 2 .o files
+  [PASS]
+[36/62] Processing: multi_add_rms_norm_dynamic_quant
+  dir: ./norm/multi_add_rms_norm_dynamic_quant/op_kernel, MicroAPI files: 1
+  baseline: 2 .o files
+  replaced, residual (excl namespace alias): 1
+  after: 2 .o files
+  [PASS]
+[37/62] Processing: rms_norm_grad_quant
+  dir: ./norm/rms_norm_grad_quant/op_kernel, MicroAPI files: 5
+  baseline: 18 .o files
+  replaced, residual (excl namespace alias): 1
+  after: 18 .o files
+  [PASS]
+[38/62] Processing: apply_adam
+  dir: ./optim/apply_adam/op_kernel, MicroAPI files: 1
+  baseline: 3 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 3 .o files
+  [PASS]
+[39/62] Processing: inplace_apply_adadelta
+  dir: ./optim/inplace_apply_adadelta/op_kernel, MicroAPI files: 1
+  baseline: 2 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 2 .o files
+  [PASS]
+[40/62] Processing: adaptive_avg_pool2d_grad
+  dir: ./pooling/adaptive_avg_pool2d_grad/op_kernel, MicroAPI files: 2
+  baseline: 3 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 3 .o files
+  [PASS]
+[41/62] Processing: ascend_anti_quant
+  dir: ./quant/ascend_anti_quant/op_kernel, MicroAPI files: 2
+  baseline: 8 .o files
+  replaced, residual (excl namespace alias): 4
+  after: 8 .o files
+  [PASS]
+[42/62] Processing: dynamic_quant_update_scatter
+  dir: ./quant/dynamic_quant_update_scatter/op_kernel, MicroAPI files: 1
+  baseline: 4 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 4 .o files
+  [PASS]
+[43/62] Processing: dynamic_quant_update_scatter_v2
+  dir: ./quant/dynamic_quant_update_scatter_v2/op_kernel, MicroAPI files: 1
+  baseline: 2 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 2 .o files
+  [PASS]
+[44/62] Processing: fake_quant_with_min_max_vars_gradient
+  dir: ./quant/fake_quant_with_min_max_vars_gradient/op_kernel, MicroAPI files: 1
+  baseline: 1 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 1 .o files
+  [PASS]
+[45/62] Processing: modulate
+  dir: ./vfusion/modulate/op_kernel, MicroAPI files: 1
+  baseline: 3 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 3 .o files
+  [PASS]
+[46/62] Processing: embedding_dense_grad
+  dir: ./index/embedding_dense_grad/op_kernel, MicroAPI files: 3
+  baseline: 12 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 12 .o files
+  [PASS]
+[47/62] Processing: gather_v2
+  dir: ./index/gather_v2/op_kernel, MicroAPI files: 2
+  baseline: 216 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 216 .o files
+  [PASS]
+[48/62] Processing: index
+  dir: ./index/index/op_kernel, MicroAPI files: 1
+  baseline: 18 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 18 .o files
+  [PASS]
+[49/62] Processing: index_fill
+  dir: ./index/index_fill/op_kernel, MicroAPI files: 1
+  baseline: 20 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 20 .o files
+  [PASS]
+[50/62] Processing: index_fill_d
+  dir: ./index/index_fill_d/op_kernel, MicroAPI files: 1
+  baseline: 6 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 6 .o files
+  [PASS]
+[51/62] Processing: kl_div_loss_grad
+  dir: ./loss/kl_div_loss_grad/op_kernel, MicroAPI files: 1
+  baseline: 3 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 3 .o files
+  [PASS]
+[52/62] Processing: nll_loss
+  dir: ./loss/nll_loss/op_kernel, MicroAPI files: 1
+  baseline: 54 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 54 .o files
+  [PASS]
+[53/62] Processing: sigmoid_cross_entropy_with_logits_grad_v2
+  dir: ./loss/sigmoid_cross_entropy_with_logits_grad_v2/op_kernel, MicroAPI files: 1
+  baseline: 3 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 3 .o files
+  [PASS]
+[54/62] Processing: sigmoid_cross_entropy_with_logits_v2
+  dir: ./loss/sigmoid_cross_entropy_with_logits_v2/op_kernel, MicroAPI files: 1
+  baseline: 5 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 5 .o files
+  [PASS]
+[55/62] Processing: foreach_div_scalar
+  dir: ./foreach/foreach_div_scalar/op_kernel, MicroAPI files: 1
+  baseline: 3 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 3 .o files
+  [PASS]
+[56/62] Processing: max_pool_v3
+  dir: ./pooling/max_pool_v3/op_kernel, MicroAPI files: 7
+  baseline: 9 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 9 .o files
+  [PASS]
+[57/62] Processing: max_pool_with_argmax_v3
+  dir: ./pooling/max_pool_with_argmax_v3/op_kernel, MicroAPI files: 5
+  baseline: 6 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 6 .o files
+  [PASS]
+[58/62] Processing: quantize
+  dir: ./quant/quantize/op_kernel, MicroAPI files: 9
+  baseline: 78 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 78 .o files
+  [PASS]
+[59/62] Processing: sync_batch_norm_gather_stats
+  dir: ./norm/sync_batch_norm_gather_stats/op_kernel, MicroAPI files: 3
+  baseline: 3 .o files
+  replaced, residual (excl namespace alias): 0
+  after: 3 .o files
+  [PASS]
+[60/62] Processing: dual_level_quant_batch_matmul
+  dir: ./matmul/dual_level_quant_batch_matmul/op_kernel, MicroAPI files: 1
+  baseline: 2 .o files
+  replaced, residual (excl namespace alias): 0
+  [FAIL] build after
+[61/62] Processing: quant_batch_matmul_v4
+  dir: ./matmul/quant_batch_matmul_v4/op_kernel, MicroAPI files: 2
+  baseline: 7 .o files
+  replaced, residual (excl namespace alias): 0
+  [FAIL] build after
+[62/62] Processing: weight_quant_batch_matmul_v2
+  dir: ./matmul/weight_quant_batch_matmul_v2/op_kernel, MicroAPI files: 7
+  baseline: 18 .o files
+  replaced, residual (excl namespace alias): 0
+  [FAIL] build after
+=== Rerun done Sat Aug 22 01:18:07 AM CST 2026 ===

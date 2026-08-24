@@ -1,0 +1,2 @@
+e641e8b7122d335683082496eaeea3a2  add_rms_norm_cast/AddRmsNormCast_bf16_high_performance.o
+fa3c7515a707ed2851fb9635ab30fe3e  add_rms_norm_cast/AddRmsNormCast_fp16_high_performance.o

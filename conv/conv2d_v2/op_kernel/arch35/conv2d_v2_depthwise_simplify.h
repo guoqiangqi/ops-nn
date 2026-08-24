@@ -526,13 +526,13 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
 
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<IndexT> indexReg;
-        MicroAPI::MaskReg maskReg = MicroAPI::UpdateMask<IndexT>(maskL);
-        MicroAPI::DataCopy<IndexT>(indexReg, indexAddr);
+        Reg::RegTensor<IndexT> indexReg;
+        Reg::MaskReg maskReg = Reg::UpdateMask<IndexT>(maskL);
+        Reg::DataCopy<IndexT>(indexReg, indexAddr);
 
         for (uint16_t repeat = 0; repeat < repeatTimes; ++repeat) {
-            MicroAPI::Adds<IndexT, IndexT>(indexReg, indexReg, nStride, maskReg);
-            MicroAPI::DataCopy<IndexT>(indexAddr + dstOffset, indexReg, maskReg);
+            Reg::Adds<IndexT, IndexT>(indexReg, indexReg, nStride, maskReg);
+            Reg::DataCopy<IndexT>(indexAddr + dstOffset, indexReg, maskReg);
             dstOffset += elesPerRepeat;
         }
     }
@@ -570,17 +570,17 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
 
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<DTYPE> gatherReg;
-        MicroAPI::RegTensor<IndexT> indexReg;
-        MicroAPI::MaskReg gatherMaskReg = MicroAPI::CreateMask<DTYPE, MicroAPI::MaskPattern::ALL>();
-        MicroAPI::MaskReg vstsMaskReg = MicroAPI::CreateMask<DTYPE, MicroAPI::MaskPattern::ALL>();
+        Reg::RegTensor<DTYPE> gatherReg;
+        Reg::RegTensor<IndexT> indexReg;
+        Reg::MaskReg gatherMaskReg = Reg::CreateMask<DTYPE, Reg::MaskPattern::ALL>();
+        Reg::MaskReg vstsMaskReg = Reg::CreateMask<DTYPE, Reg::MaskPattern::ALL>();
 
         __local_mem__ DTYPE* srcAddr = (__local_mem__ DTYPE*)ndTensor.GetPhyAddr();
         LocalTensor<DTYPE> nzTmp(TPosition::VECIN, ubNzOffBytes_, nzBufElems_);
         __local_mem__ DTYPE* dstAddr = (__local_mem__ DTYPE*)nzTmp.GetPhyAddr();
         __local_mem__ IndexT* indexAddr = (__local_mem__ IndexT*)indexTensor.GetPhyAddr();
 
-        MicroAPI::DataCopy<IndexT>(indexReg, indexAddr);
+        Reg::DataCopy<IndexT>(indexReg, indexAddr);
 
         for (uint16_t ci1OptIndex = 0; ci1OptIndex < ciLoopTimes; ++ci1OptIndex) {
             for (uint16_t khkwIndex = 0; khkwIndex < khkwLoopTimes; ++khkwIndex) {
@@ -590,10 +590,10 @@ __aicore__ inline void DepthwiseConv2dSimplifiedKernel<CONV_CFG, DTYPE, FmapForm
                     uint32_t dstOffset = ci1OptIndex * dstCiStride + khkwIndex * dstKhKwStride +
                                          coOptIndex * dstCoStride;
 
-                    MicroAPI::DataCopyGather<DTYPE, DTYPE, IndexT>(gatherReg, srcAddr + srcOffset, indexReg,
+                    Reg::DataCopyGather<DTYPE, DTYPE, IndexT>(gatherReg, srcAddr + srcOffset, indexReg,
                                                                    gatherMaskReg);
 
-                    MicroAPI::DataCopy<DTYPE>(dstAddr + dstOffset, (MicroAPI::RegTensor<DTYPE>&)gatherReg, vstsMaskReg);
+                    Reg::DataCopy<DTYPE>(dstAddr + dstOffset, (Reg::RegTensor<DTYPE>&)gatherReg, vstsMaskReg);
                 }
             }
         }

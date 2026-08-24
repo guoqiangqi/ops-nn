@@ -37,8 +37,8 @@ constexpr int64_t SWI_FACTOR = 2;
 constexpr int64_t ZERO_CHUNK_BYTES = 65535 / BLOCK_SIZE * BLOCK_SIZE;
 constexpr uint32_t VF_LEN_FP32 = Ops::Base::GetVRegSize() / sizeof(float);
 
-static constexpr MicroAPI::CastTrait CAST_BF16_FP16_TO_FP32 = {MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::UNKNOWN,
-                                                               MicroAPI::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+static constexpr Reg::CastTrait CAST_BF16_FP16_TO_FP32 = {Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
+                                                               Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
 template <typename T, bool isInterleaved, bool isGroup>
 class ClippedSwigluGradArch35Kernel {
@@ -68,8 +68,8 @@ private:
     __aicore__ inline void InitZeroBuffer();
     __aicore__ inline void ZeroInvalidRows();
     __aicore__ inline int64_t AlignBytes(int64_t number) { return (number + BLOCK_SIZE - 1) / BLOCK_SIZE * BLOCK_SIZE; }
-    __aicore__ inline void LoadOneTensor(__local_mem__ void* input, MicroAPI::RegTensor<float>& dst,
-                                         MicroAPI::MaskReg& preg, uint32_t offset);
+    __aicore__ inline void LoadOneTensor(__local_mem__ void* input, Reg::RegTensor<float>& dst,
+                                         Reg::MaskReg& preg, uint32_t offset);
 
 private:
     GlobalTensor<T> xGm_;
@@ -394,15 +394,15 @@ __aicore__ inline void ClippedSwigluGradArch35Kernel<T, isInterleaved, isGroup>:
 
 template <typename T, bool isInterleaved, bool isGroup>
 __aicore__ inline void ClippedSwigluGradArch35Kernel<T, isInterleaved, isGroup>::LoadOneTensor(
-    __local_mem__ void* input, MicroAPI::RegTensor<float>& dst, MicroAPI::MaskReg& preg, uint32_t offset)
+    __local_mem__ void* input, Reg::RegTensor<float>& dst, Reg::MaskReg& preg, uint32_t offset)
 {
     if constexpr (std::is_same_v<T, half>) {
-        MicroAPI::RegTensor<half> xFp16;
-        DataCopy<half, MicroAPI::LoadDist::DIST_UNPACK_B16>(xFp16, (__local_mem__ half*)input + offset);
+        Reg::RegTensor<half> xFp16;
+        DataCopy<half, Reg::LoadDist::DIST_UNPACK_B16>(xFp16, (__local_mem__ half*)input + offset);
         Cast<float, half, CAST_BF16_FP16_TO_FP32>(dst, xFp16, preg);
     } else if constexpr (std::is_same_v<T, bfloat16_t>) {
-        MicroAPI::RegTensor<bfloat16_t> xBf16;
-        DataCopy<bfloat16_t, MicroAPI::LoadDist::DIST_UNPACK_B16>(xBf16, (__local_mem__ bfloat16_t*)input + offset);
+        Reg::RegTensor<bfloat16_t> xBf16;
+        DataCopy<bfloat16_t, Reg::LoadDist::DIST_UNPACK_B16>(xBf16, (__local_mem__ bfloat16_t*)input + offset);
         Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(dst, xBf16, preg);
     } else {
         DataCopy(dst, (__local_mem__ float*)input + offset);
@@ -445,60 +445,60 @@ __aicore__ inline void ClippedSwigluGradArch35Kernel<T, isInterleaved, isGroup>:
     // ---- Phase 1: MicroAPI compute da/db + store original a/b ----
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<float> vregX0;
-        MicroAPI::RegTensor<float> vregX1;
-        MicroAPI::RegTensor<float> vregDY;
-        MicroAPI::RegTensor<float> vregX0DeF;
-        MicroAPI::RegTensor<float> vregX1DeF;
-        MicroAPI::RegTensor<float> minsReg;
-        MicroAPI::RegTensor<float> mulsReg;
-        MicroAPI::RegTensor<float> expReg;
-        MicroAPI::RegTensor<float> addsReg;
-        MicroAPI::RegTensor<float> sigReg;
-        MicroAPI::RegTensor<float> outFReg;
-        MicroAPI::RegTensor<float> tmpReg;
-        MicroAPI::RegTensor<float> oneReg;
+        Reg::RegTensor<float> vregX0;
+        Reg::RegTensor<float> vregX1;
+        Reg::RegTensor<float> vregDY;
+        Reg::RegTensor<float> vregX0DeF;
+        Reg::RegTensor<float> vregX1DeF;
+        Reg::RegTensor<float> minsReg;
+        Reg::RegTensor<float> mulsReg;
+        Reg::RegTensor<float> expReg;
+        Reg::RegTensor<float> addsReg;
+        Reg::RegTensor<float> sigReg;
+        Reg::RegTensor<float> outFReg;
+        Reg::RegTensor<float> tmpReg;
+        Reg::RegTensor<float> oneReg;
 
-        MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-        MicroAPI::MaskReg maskT = MicroAPI::UpdateMask<float>(tail);
+        Reg::MaskReg maskAll = Reg::CreateMask<float, Reg::MaskPattern::ALL>();
+        Reg::MaskReg maskT = Reg::UpdateMask<float>(tail);
 
         for (uint16_t vfIdx = 0; vfIdx < dim1VfTimes + tailTimes; vfIdx++) {
             uint32_t offset = vfIdx * VF_LEN_FP32;
-            MicroAPI::MaskReg preg = (vfIdx < dim1VfTimes) ? maskAll : maskT;
+            Reg::MaskReg preg = (vfIdx < dim1VfTimes) ? maskAll : maskT;
 
             if constexpr (isInterleaved) {
                 uint32_t vfLenT = VF_LEN_FP32 * SWI_FACTOR;
-                MicroAPI::AddrReg srcIdxOffset = MicroAPI::CreateAddrReg<T>(vfIdx, vfLenT);
+                Reg::AddrReg srcIdxOffset = Reg::CreateAddrReg<T>(vfIdx, vfLenT);
                 if constexpr (std::is_same_v<T, half>) {
-                    MicroAPI::RegTensor<half> vregX0Raw;
-                    MicroAPI::RegTensor<half> vregX1Raw;
-                    MicroAPI::DataCopy<half, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX0Raw, xAddr, srcIdxOffset);
-                    MicroAPI::DataCopy<half, MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                    Reg::RegTensor<half> vregX0Raw;
+                    Reg::RegTensor<half> vregX1Raw;
+                    Reg::DataCopy<half, Reg::LoadDist::DIST_UNPACK_B16>(vregX0Raw, xAddr, srcIdxOffset);
+                    Reg::DataCopy<half, Reg::LoadDist::DIST_UNPACK_B16>(
                         vregX1Raw, xAddr + static_cast<uint32_t>(VF_LEN_FP32), srcIdxOffset);
-                    MicroAPI::Cast<float, half, CAST_BF16_FP16_TO_FP32>(vregX0, vregX0Raw, maskAll);
-                    MicroAPI::Cast<float, half, CAST_BF16_FP16_TO_FP32>(vregX1, vregX1Raw, maskAll);
+                    Reg::Cast<float, half, CAST_BF16_FP16_TO_FP32>(vregX0, vregX0Raw, maskAll);
+                    Reg::Cast<float, half, CAST_BF16_FP16_TO_FP32>(vregX1, vregX1Raw, maskAll);
                 } else if constexpr (std::is_same_v<T, bfloat16_t>) {
-                    MicroAPI::RegTensor<bfloat16_t> vregX0Raw;
-                    MicroAPI::RegTensor<bfloat16_t> vregX1Raw;
-                    MicroAPI::DataCopy<bfloat16_t, MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX0Raw, xAddr, srcIdxOffset);
-                    MicroAPI::DataCopy<bfloat16_t, MicroAPI::LoadDist::DIST_UNPACK_B16>(
+                    Reg::RegTensor<bfloat16_t> vregX0Raw;
+                    Reg::RegTensor<bfloat16_t> vregX1Raw;
+                    Reg::DataCopy<bfloat16_t, Reg::LoadDist::DIST_UNPACK_B16>(vregX0Raw, xAddr, srcIdxOffset);
+                    Reg::DataCopy<bfloat16_t, Reg::LoadDist::DIST_UNPACK_B16>(
                         vregX1Raw, xAddr + static_cast<uint32_t>(VF_LEN_FP32), srcIdxOffset);
-                    MicroAPI::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vregX0, vregX0Raw, maskAll);
-                    MicroAPI::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vregX1, vregX1Raw, maskAll);
+                    Reg::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vregX0, vregX0Raw, maskAll);
+                    Reg::Cast<float, bfloat16_t, CAST_BF16_FP16_TO_FP32>(vregX1, vregX1Raw, maskAll);
                 } else {
-                    MicroAPI::DataCopy((MicroAPI::RegTensor<T>&)vregX0, xAddr, srcIdxOffset);
-                    MicroAPI::DataCopy((MicroAPI::RegTensor<T>&)vregX1, xAddr + static_cast<uint32_t>(VF_LEN_FP32),
+                    Reg::DataCopy((Reg::RegTensor<T>&)vregX0, xAddr, srcIdxOffset);
+                    Reg::DataCopy((Reg::RegTensor<T>&)vregX1, xAddr + static_cast<uint32_t>(VF_LEN_FP32),
                                        srcIdxOffset);
                 }
-                MicroAPI::DeInterleave(vregX0DeF, vregX1DeF, vregX0, vregX1);
+                Reg::DeInterleave(vregX0DeF, vregX1DeF, vregX0, vregX1);
             } else {
                 LoadOneTensor(x0Addr, vregX0DeF, preg, offset);
                 LoadOneTensor(x1Addr, vregX1DeF, preg, offset);
             }
             LoadOneTensor(dyAddr, vregDY, preg, offset);
 
-            MicroAPI::DataCopy(tmpAddr + offset, vregX0DeF, preg);
-            MicroAPI::DataCopy(tmpAddr + halfU32 + offset, vregX1DeF, preg);
+            Reg::DataCopy(tmpAddr + offset, vregX0DeF, preg);
+            Reg::DataCopy(tmpAddr + halfU32 + offset, vregX1DeF, preg);
 
             Mins(minsReg, vregX0DeF, clampLimit, preg);
 
@@ -515,7 +515,7 @@ __aicore__ inline void ClippedSwigluGradArch35Kernel<T, isInterleaved, isGroup>:
 
             Mul(outFReg, vregDY, minsReg, preg);
             Mul(outFReg, outFReg, sigReg, preg);
-            MicroAPI::DataCopy(vecAddr + halfU32 + offset, outFReg, preg);
+            Reg::DataCopy(vecAddr + halfU32 + offset, outFReg, preg);
 
             Muls(tmpReg, sigReg, -1.0f, preg);
             Adds(tmpReg, tmpReg, scalarOne, preg);
@@ -525,7 +525,7 @@ __aicore__ inline void ClippedSwigluGradArch35Kernel<T, isInterleaved, isGroup>:
             Mul(tmpReg, tmpReg, sigReg, preg);
             Mul(tmpReg, tmpReg, vregX1DeF, preg);
             Mul(outFReg, tmpReg, vregDY, preg);
-            MicroAPI::DataCopy(vecAddr + offset, outFReg, preg);
+            Reg::DataCopy(vecAddr + offset, outFReg, preg);
         }
     }
 

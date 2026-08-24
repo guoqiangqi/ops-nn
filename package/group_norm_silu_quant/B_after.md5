@@ -1,0 +1,2 @@
+2e368ba5d060b33332150e7800ea21c2  group_norm_silu_quant/GroupNormSiluQuant_bf16_950_high_performance.o
+910928a8de5c2b51238f78f067c7d716  group_norm_silu_quant/GroupNormSiluQuant_float16_950_high_performance.o

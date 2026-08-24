@@ -1,0 +1,815 @@
+=== Migration started Fri Aug 21 05:19:04 PM CST 2026 ===
+[1/178] Processing: clipped_swiglu
+  files: 1, dir: ./activation/clipped_swiglu/op_kernel
+  baseline: 3 .o files
+  replaced, residual: 1
+  after: 3 .o files
+  [PASS]
+[2/178] Processing: clipped_swiglu_grad
+  files: 1, dir: ./activation/clipped_swiglu_grad/op_kernel
+  baseline: 3 .o files
+  replaced, residual: 2
+  after: 3 .o files
+  [PASS]
+[3/178] Processing: confusion_softmax_grad
+  files: 4, dir: ./activation/confusion_softmax_grad/op_kernel
+  baseline: 3 .o files
+  replaced, residual: 1
+  after: 3 .o files
+  [PASS]
+[4/178] Processing: fast_gelu
+  files: 1, dir: ./activation/fast_gelu/op_kernel
+  baseline: 6 .o files
+  replaced, residual: 0
+  after: 6 .o files
+  [PASS]
+[5/178] Processing: fast_gelu_grad
+  files: 1, dir: ./activation/fast_gelu_grad/op_kernel
+  baseline: 6 .o files
+  replaced, residual: 0
+  after: 6 .o files
+  [PASS]
+[6/178] Processing: gelu
+  files: 1, dir: ./activation/gelu/op_kernel
+  baseline: 6 .o files
+  replaced, residual: 0
+  after: 6 .o files
+  [PASS]
+[7/178] Processing: gelu_grad
+  files: 1, dir: ./activation/gelu_grad/op_kernel
+  baseline: 6 .o files
+  replaced, residual: 0
+  after: 6 .o files
+  [PASS]
+[8/178] Processing: gelu_grad_v2
+  files: 1, dir: ./activation/gelu_grad_v2/op_kernel
+  baseline: 6 .o files
+  replaced, residual: 0
+  after: 6 .o files
+  [PASS]
+[9/178] Processing: gelu_quant
+  files: 4, dir: ./activation/gelu_quant/op_kernel
+  baseline: 20 .o files
+  replaced, residual: 0
+  after: 20 .o files
+  [PASS]
+[10/178] Processing: gelu_v2
+  files: 1, dir: ./activation/gelu_v2/op_kernel
+  baseline: 6 .o files
+  replaced, residual: 0
+  after: 6 .o files
+  [PASS]
+[11/178] Processing: glu
+  files: 1, dir: ./activation/glu/op_kernel
+  baseline: 3 .o files
+  replaced, residual: 0
+  after: 3 .o files
+  [PASS]
+[12/178] Processing: glu_grad
+  files: 1, dir: ./activation/glu_grad/op_kernel
+  baseline: 3 .o files
+  replaced, residual: 0
+  after: 3 .o files
+  [PASS]
+[13/178] Processing: leaky_relu
+  files: 1, dir: ./activation/leaky_relu/op_kernel
+  baseline: 3 .o files
+  replaced, residual: 1
+  after: 3 .o files
+  [PASS]
+[14/178] Processing: log_sigmoid
+  files: 1, dir: ./activation/log_sigmoid/op_kernel
+  baseline: 3 .o files
+  replaced, residual: 0
+  after: 3 .o files
+  [PASS]
+[15/178] Processing: logsigmoid_grad
+  files: 1, dir: ./activation/logsigmoid_grad/op_kernel
+  baseline: 3 .o files
+  replaced, residual: 0
+  after: 3 .o files
+  [PASS]
+[16/178] Processing: log_softmax_grad
+  files: 6, dir: ./activation/log_softmax_grad/op_kernel
+  baseline: 3 .o files
+  replaced, residual: 4
+  after: 3 .o files
+  [PASS]
+[17/178] Processing: log_softmax_v2
+  files: 5, dir: ./activation/log_softmax_v2/op_kernel
+  baseline: 6 .o files
+  replaced, residual: 2
+  after: 6 .o files
+  [PASS]
+[18/178] Processing: mish
+  files: 1, dir: ./activation/mish/op_kernel
+  baseline: 9 .o files
+  replaced, residual: 0
+  after: 9 .o files
+  [PASS]
+[19/178] Processing: mish_grad
+  files: 1, dir: ./activation/mish_grad/op_kernel
+  baseline: 6 .o files
+  replaced, residual: 0
+  after: 6 .o files
+  [PASS]
+[20/178] Processing: p_relu
+  files: 1, dir: ./activation/p_relu/op_kernel
+  baseline: 3 .o files
+  replaced, residual: 0
+  after: 3 .o files
+  [PASS]
+[21/178] Processing: p_relu_grad_update
+  files: 1, dir: ./activation/p_relu_grad_update/op_kernel
+  baseline: 3 .o files
+  replaced, residual: 0
+  after: 3 .o files
+  [PASS]
+[22/178] Processing: relu6_d
+  files: 1, dir: ./activation/relu6_d/op_kernel
+  baseline: 4 .o files
+  replaced, residual: 0
+  after: 4 .o files
+  [PASS]
+[23/178] Processing: sigmoid
+  files: 3, dir: ./activation/sigmoid/op_kernel
+  baseline: 6 .o files
+  replaced, residual: 0
+  after: 6 .o files
+  [PASS]
+[24/178] Processing: sigmoid_grad
+  files: 3, dir: ./activation/sigmoid_grad/op_kernel
+  baseline: 3 .o files
+  replaced, residual: 0
+  after: 3 .o files
+  [PASS]
+[25/178] Processing: silu_grad
+  files: 18, dir: ./activation/silu_grad/op_kernel
+  baseline: 9 .o files
+  replaced, residual: 0
+  after: 9 .o files
+  [PASS]
+[26/178] Processing: softmax_cross_entropy_with_logits
+  files: 2, dir: ./activation/softmax_cross_entropy_with_logits/op_kernel
+  baseline: 6 .o files
+  replaced, residual: 1
+  after: 6 .o files
+  [PASS]
+[27/178] Processing: softmax_grad
+  files: 6, dir: ./activation/softmax_grad/op_kernel
+  baseline: 6 .o files
+  replaced, residual: 4
+  after: 6 .o files
+  [PASS]
+[28/178] Processing: softmax_grad_ext
+  files: 4, dir: ./activation/softmax_grad_ext/op_kernel
+  baseline: 3 .o files
+  replaced, residual: 1
+  after: 3 .o files
+  [PASS]
+[29/178] Processing: softmax_v2
+  files: 6, dir: ./activation/softmax_v2/op_kernel
+  baseline: 8 .o files
+  replaced, residual: 2
+  after: 8 .o files
+  [PASS]
+[30/178] Processing: swi_glu_grad
+  files: 2, dir: ./activation/swi_glu_grad/op_kernel
+  baseline: 3 .o files
+  replaced, residual: 0
+  after: 3 .o files
+  [PASS]
+[31/178] Processing: swish
+  files: 4, dir: ./activation/swish/op_kernel
+  baseline: 3 .o files
+  replaced, residual: 0
+  after: 3 .o files
+  [PASS]
+[32/178] Processing: swish_grad
+  files: 1, dir: ./activation/swish_grad/op_kernel
+  baseline: 3 .o files
+  replaced, residual: 0
+  after: 3 .o files
+  [PASS]
+[33/178] Processing: conv2d_v2
+  [SKIP] no MicroAPI (already replaced?)
+[34/178] Processing: foreach_addcmul_scalar
+  [SKIP] no MicroAPI (already replaced?)
+[35/178] Processing: foreach_add_scalar_list
+  [SKIP] no MicroAPI (already replaced?)
+[36/178] Processing: foreach_div_scalar
+  [SKIP] no MicroAPI (already replaced?)
+[37/178] Processing: foreach_div_scalar_list
+  [SKIP] no MicroAPI (already replaced?)
+[38/178] Processing: foreach_lerp_scalar
+  [SKIP] no MicroAPI (already replaced?)
+[39/178] Processing: foreach_mul_scalar_list
+  [SKIP] no MicroAPI (already replaced?)
+[40/178] Processing: foreach_non_finite_check_and_unscale
+  [SKIP] no MicroAPI (already replaced?)
+[41/178] Processing: foreach_norm
+  [SKIP] no MicroAPI (already replaced?)
+[42/178] Processing: embedding_hash_table_lookup_or_insert
+  [SKIP] no MicroAPI (already replaced?)
+[43/178] Processing: broadcast_gradient_args
+  files: 2, dir: ./index/broadcast_gradient_args/op_kernel
+  baseline: 2 .o files
+  replaced, residual: 0
+  after: 2 .o files
+  [PASS]
+[44/178] Processing: bucketize_v2
+  files: 1, dir: ./index/bucketize_v2/op_kernel
+  baseline: 16 .o files
+  replaced, residual: 0
+  after: 16 .o files
+  [PASS]
+[45/178] Processing: embedding_bag
+  files: 1, dir: ./index/embedding_bag/op_kernel
+  baseline: 12 .o files
+  replaced, residual: 0
+  after: 12 .o files
+  [PASS]
+[46/178] Processing: embedding_dense_grad
+  [SKIP] no MicroAPI (already replaced?)
+[47/178] Processing: embedding_dense_grad_v2
+  files: 1, dir: ./index/embedding_dense_grad_v2/op_kernel
+  baseline: 6 .o files
+  replaced, residual: 0
+  after: 6 .o files
+  [PASS]
+[48/178] Processing: gather_elements
+  files: 1, dir: ./index/gather_elements/op_kernel
+  baseline: 30 .o files
+  replaced, residual: 0
+  after: 30 .o files
+  [PASS]
+[49/178] Processing: gather_nd
+  files: 3, dir: ./index/gather_nd/op_kernel
+  baseline: 8 .o files
+  replaced, residual: 0
+  after: 8 .o files
+  [PASS]
+[50/178] Processing: gather_v2
+  [SKIP] no MicroAPI (already replaced?)
+[51/178] Processing: index
+  [SKIP] no MicroAPI (already replaced?)
+[52/178] Processing: index_fill
+  [SKIP] no MicroAPI (already replaced?)
+[53/178] Processing: index_fill_d
+  [SKIP] no MicroAPI (already replaced?)
+[54/178] Processing: index_put_v2
+  files: 1, dir: ./index/index_put_v2/op_kernel
+  baseline: 32 .o files
+  replaced, residual: 0
+  after: 32 .o files
+  [PASS]
+[55/178] Processing: index_put_with_sort_v2
+  files: 2, dir: ./index/index_put_with_sort_v2/op_kernel
+  baseline: 21 .o files
+  replaced, residual: 0
+  after: 21 .o files
+  [PASS]
+[56/178] Processing: inplace_index_add
+  files: 5, dir: ./index/inplace_index_add/op_kernel
+  baseline: 18 .o files
+  replaced, residual: 2
+  after: 18 .o files
+  [PASS]
+[57/178] Processing: inplace_index_add_with_sorted
+  [SKIP] no MicroAPI (already replaced?)
+[58/178] Processing: inplace_index_fill
+  files: 1, dir: ./index/inplace_index_fill/op_kernel
+  baseline: 20 .o files
+  replaced, residual: 0
+  after: 20 .o files
+  [PASS]
+[59/178] Processing: map_index
+  files: 1, dir: ./index/map_index/op_kernel
+  baseline: 1 .o files
+  replaced, residual: 0
+  after: 1 .o files
+  [PASS]
+[60/178] Processing: masked_scatter
+  [SKIP] no MicroAPI (already replaced?)
+[61/178] Processing: non_zero
+  files: 13, dir: ./index/non_zero/op_kernel
+  baseline: 22 .o files
+  replaced, residual: 0
+  after: 22 .o files
+  [PASS]
+[62/178] Processing: non_zero_with_value
+  files: 2, dir: ./index/non_zero_with_value/op_kernel
+  baseline: 12 .o files
+  replaced, residual: 0
+  after: 12 .o files
+  [PASS]
+[63/178] Processing: quant_update_scatter
+  files: 7, dir: ./index/quant_update_scatter/op_kernel
+  baseline: 16 .o files
+  replaced, residual: 0
+  after: 16 .o files
+  [PASS]
+[64/178] Processing: repeat_interleave
+  files: 4, dir: ./index/repeat_interleave/op_kernel
+  baseline: 24 .o files
+  replaced, residual: 0
+  after: 24 .o files
+  [PASS]
+[65/178] Processing: repeat_interleave_grad
+  files: 4, dir: ./index/repeat_interleave_grad/op_kernel
+  baseline: 6 .o files
+  replaced, residual: 0
+  after: 6 .o files
+  [PASS]
+[66/178] Processing: reverse_sequence
+  files: 3, dir: ./index/reverse_sequence/op_kernel
+  baseline: 8 .o files
+  replaced, residual: 0
+  after: 8 .o files
+  [PASS]
+[67/178] Processing: reverse_v2
+  files: 1, dir: ./index/reverse_v2/op_kernel
+  baseline: 8 .o files
+  replaced, residual: 0
+  after: 8 .o files
+  [PASS]
+[68/178] Processing: scatter_add
+  files: 4, dir: ./index/scatter_add/op_kernel
+  baseline: 24 .o files
+  replaced, residual: 0
+  after: 24 .o files
+  [PASS]
+[69/178] Processing: scatter_elements
+  files: 1, dir: ./index/scatter_elements/op_kernel
+  baseline: 20 .o files
+  replaced, residual: 0
+  after: 20 .o files
+  [PASS]
+[70/178] Processing: scatter_elements_v2
+  files: 1, dir: ./index/scatter_elements_v2/op_kernel
+  baseline: 20 .o files
+  replaced, residual: 0
+  after: 20 .o files
+  [PASS]
+[71/178] Processing: scatter_nd
+  files: 1, dir: ./index/scatter_nd/op_kernel
+  baseline: 24 .o files
+  replaced, residual: 0
+  after: 24 .o files
+  [PASS]
+[72/178] Processing: scatter_nd_add
+  files: 4, dir: ./index/scatter_nd_add/op_kernel
+  baseline: 20 .o files
+  replaced, residual: 2
+  after: 20 .o files
+  [PASS]
+[73/178] Processing: scatter_nd_update
+  files: 2, dir: ./index/scatter_nd_update/op_kernel
+  baseline: 60 .o files
+  replaced, residual: 2
+  after: 60 .o files
+  [PASS]
+[74/178] Processing: scatter_update
+  files: 2, dir: ./index/scatter_update/op_kernel
+  baseline: 24 .o files
+  replaced, residual: 2
+  after: 24 .o files
+  [PASS]
+[75/178] Processing: segment_sum
+  files: 1, dir: ./index/segment_sum/op_kernel
+  baseline: 28 .o files
+  replaced, residual: 0
+  after: 28 .o files
+  [PASS]
+[76/178] Processing: sparse_slice
+  files: 1, dir: ./index/sparse_slice/op_kernel
+  baseline: 10 .o files
+  replaced, residual: 0
+  after: 10 .o files
+  [PASS]
+[77/178] Processing: unique_consecutive
+  files: 1, dir: ./index/unique_consecutive/op_kernel
+  baseline: 22 .o files
+  replaced, residual: 0
+  after: 22 .o files
+  [PASS]
+[78/178] Processing: unsorted_segment_sum
+  files: 2, dir: ./index/unsorted_segment_sum/op_kernel
+  baseline: 84 .o files
+  replaced, residual: 0
+  after: 84 .o files
+  [PASS]
+[79/178] Processing: binary_cross_entropy
+  [SKIP] no MicroAPI (already replaced?)
+[80/178] Processing: chamfer_distance
+  [SKIP] no MicroAPI (already replaced?)
+[81/178] Processing: cross_entropy_loss
+  [SKIP] no MicroAPI (already replaced?)
+[82/178] Processing: cross_entropy_loss_grad
+  [SKIP] no MicroAPI (already replaced?)
+[83/178] Processing: fused_cross_entropy_loss_with_max_sum
+  [SKIP] no MicroAPI (already replaced?)
+[84/178] Processing: kl_div_loss_grad
+  [SKIP] no MicroAPI (already replaced?)
+[85/178] Processing: logit
+  [SKIP] no MicroAPI (already replaced?)
+[86/178] Processing: logit_grad
+  [SKIP] no MicroAPI (already replaced?)
+[87/178] Processing: multilabel_margin_loss
+  [SKIP] no MicroAPI (already replaced?)
+[88/178] Processing: nll_loss
+  [SKIP] no MicroAPI (already replaced?)
+[89/178] Processing: sigmoid_cross_entropy_with_logits
+  [SKIP] no MicroAPI (already replaced?)
+[90/178] Processing: sigmoid_cross_entropy_with_logits_grad_v2
+  [SKIP] no MicroAPI (already replaced?)
+[91/178] Processing: sigmoid_cross_entropy_with_logits_v2
+  [SKIP] no MicroAPI (already replaced?)
+[92/178] Processing: smooth_l1_loss_grad
+  [SKIP] no MicroAPI (already replaced?)
+[93/178] Processing: softmax_focal_loss
+  [SKIP] no MicroAPI (already replaced?)
+[94/178] Processing: softmax_focal_loss_grad
+  [SKIP] no MicroAPI (already replaced?)
+[95/178] Processing: sparse_softmax_cross_entropy_with_logits
+  [SKIP] no MicroAPI (already replaced?)
+[96/178] Processing: dual_level_quant_batch_matmul
+  files: 1, dir: ./matmul/dual_level_quant_batch_matmul/op_kernel
+  baseline: 2 .o files
+  replaced, residual: 1
+  [FAIL] build after
+[97/178] Processing: fused_quant_mat_mul
+  files: 1, dir: ./matmul/fused_quant_mat_mul/op_kernel
+  baseline: 0 .o files
+  replaced, residual: 0
+  after: 0 .o files
+  [PASS]
+[98/178] Processing: quant_batch_matmul_v4
+  files: 2, dir: ./matmul/quant_batch_matmul_v4/op_kernel
+  baseline: 7 .o files
+  replaced, residual: 2
+  [FAIL] build after
+[99/178] Processing: weight_quant_batch_matmul_v2
+  files: 7, dir: ./matmul/weight_quant_batch_matmul_v2/op_kernel
+  baseline: 18 .o files
+  replaced, residual: 7
+  [FAIL] build after
+[100/178] Processing: ada_layer_norm
+  files: 1, dir: ./norm/ada_layer_norm/op_kernel
+  baseline: 0 .o files
+  replaced, residual: 1
+  after: 0 .o files
+  [PASS]
+[101/178] Processing: add_layer_norm
+  [SKIP] no MicroAPI (already replaced?)
+[102/178] Processing: add_layer_norm_grad
+  [SKIP] no MicroAPI (already replaced?)
+[103/178] Processing: add_layer_norm_quant
+  files: 1, dir: ./norm/add_layer_norm_quant/op_kernel
+  baseline: 46 .o files
+  replaced, residual: 0
+  after: 46 .o files
+  [PASS]
+[104/178] Processing: add_rms_norm
+  files: 2, dir: ./norm/add_rms_norm/op_kernel
+  baseline: 3 .o files
+  replaced, residual: 1
+  after: 3 .o files
+  [PASS]
+[105/178] Processing: add_rms_norm_cast
+  files: 2, dir: ./norm/add_rms_norm_cast/op_kernel
+  baseline: 2 .o files
+  replaced, residual: 1
+  after: 2 .o files
+  [PASS]
+[106/178] Processing: add_rms_norm_dynamic_mx_quant
+  files: 5, dir: ./norm/add_rms_norm_dynamic_mx_quant/op_kernel
+  baseline: 16 .o files
+  replaced, residual: 1
+  after: 16 .o files
+  [PASS]
+[107/178] Processing: add_rms_norm_dynamic_quant
+  [SKIP] no MicroAPI (already replaced?)
+[108/178] Processing: add_rms_norm_quant
+  files: 1, dir: ./norm/add_rms_norm_quant/op_kernel
+  baseline: 416 .o files
+  replaced, residual: 1
+  after: 416 .o files
+  [PASS]
+[109/178] Processing: batch_norm
+  files: 11, dir: ./norm/batch_norm/op_kernel
+  baseline: 15 .o files
+  replaced, residual: 0
+  after: 15 .o files
+  [PASS]
+[110/178] Processing: batch_norm_grad
+  files: 11, dir: ./norm/batch_norm_grad/op_kernel
+  baseline: 12 .o files
+  replaced, residual: 3
+  after: 12 .o files
+  [PASS]
+[111/178] Processing: batch_norm_grad_v3
+  files: 10, dir: ./norm/batch_norm_grad_v3/op_kernel
+  baseline: 28 .o files
+  replaced, residual: 1
+  after: 28 .o files
+  [PASS]
+[112/178] Processing: batch_norm_v3
+  files: 12, dir: ./norm/batch_norm_v3/op_kernel
+  baseline: 35 .o files
+  replaced, residual: 0
+  after: 35 .o files
+  [PASS]
+[113/178] Processing: bn_training_update_v2
+  [SKIP] no MicroAPI (already replaced?)
+[114/178] Processing: bn_training_update_v3
+  [SKIP] no MicroAPI (already replaced?)
+[115/178] Processing: deep_norm
+  [SKIP] no MicroAPI (already replaced?)
+[116/178] Processing: deep_norm_grad
+  [SKIP] no MicroAPI (already replaced?)
+[117/178] Processing: group_norm
+  [SKIP] no MicroAPI (already replaced?)
+[118/178] Processing: group_norm_grad
+  files: 4, dir: ./norm/group_norm_grad/op_kernel
+  baseline: 5 .o files
+  replaced, residual: 0
+  after: 5 .o files
+  [PASS]
+[119/178] Processing: group_norm_silu
+  files: 1, dir: ./norm/group_norm_silu/op_kernel
+  baseline: 10 .o files
+  replaced, residual: 1
+  after: 10 .o files
+  [PASS]
+[120/178] Processing: group_norm_silu_quant
+  [SKIP] no MicroAPI (already replaced?)
+[121/178] Processing: group_norm_swish_grad
+  files: 2, dir: ./norm/group_norm_swish_grad/op_kernel
+  baseline: 12 .o files
+  replaced, residual: 0
+  after: 12 .o files
+  [PASS]
+[122/178] Processing: group_norm_v2
+  files: 1, dir: ./norm/group_norm_v2/op_kernel
+  baseline: 5 .o files
+  replaced, residual: 1
+  after: 5 .o files
+  [PASS]
+[123/178] Processing: in_infer_v2
+  [SKIP] no MicroAPI (already replaced?)
+[124/178] Processing: instance_norm
+  files: 5, dir: ./norm/instance_norm/op_kernel
+  baseline: 25 .o files
+  replaced, residual: 1
+  after: 25 .o files
+  [PASS]
+[125/178] Processing: instance_norm_grad
+  [SKIP] no MicroAPI (already replaced?)
+[126/178] Processing: in_training_reduce_v2
+  files: 1, dir: ./norm/in_training_reduce_v2/op_kernel
+  baseline: 6 .o files
+  replaced, residual: 3
+  after: 6 .o files
+  [PASS]
+[127/178] Processing: in_training_update_grad
+  [SKIP] no MicroAPI (already replaced?)
+[128/178] Processing: l2_normalize_grad
+  [SKIP] no MicroAPI (already replaced?)
+[129/178] Processing: layer_norm_grad
+  files: 6, dir: ./norm/layer_norm_grad/op_kernel
+  baseline: 7 .o files
+  replaced, residual: 0
+  after: 7 .o files
+  [PASS]
+[130/178] Processing: layer_norm_grad_v3
+  files: 1, dir: ./norm/layer_norm_grad_v3/op_kernel
+  baseline: 7 .o files
+  replaced, residual: 0
+  after: 7 .o files
+  [PASS]
+[131/178] Processing: layer_norm_v3
+  files: 6, dir: ./norm/layer_norm_v3/op_kernel
+  baseline: 15 .o files
+  replaced, residual: 0
+  after: 15 .o files
+  [PASS]
+[132/178] Processing: layer_norm_v4
+  files: 4, dir: ./norm/layer_norm_v4/op_kernel
+  baseline: 10 .o files
+  replaced, residual: 0
+  after: 10 .o files
+  [PASS]
+[133/178] Processing: multi_add_rms_norm_dynamic_quant
+  [SKIP] no MicroAPI (already replaced?)
+[134/178] Processing: rms_norm
+  files: 1, dir: ./norm/rms_norm/op_kernel
+  baseline: 5 .o files
+  replaced, residual: 1
+  after: 5 .o files
+  [PASS]
+[135/178] Processing: rms_norm_dynamic_mx_quant
+  files: 3, dir: ./norm/rms_norm_dynamic_mx_quant/op_kernel
+  baseline: 16 .o files
+  replaced, residual: 3
+  after: 16 .o files
+  [PASS]
+[136/178] Processing: rms_norm_grad
+  files: 5, dir: ./norm/rms_norm_grad/op_kernel
+  baseline: 5 .o files
+  replaced, residual: 1
+  after: 5 .o files
+  [PASS]
+[137/178] Processing: rms_norm_grad_quant
+  [SKIP] no MicroAPI (already replaced?)
+[138/178] Processing: rms_norm_quant_v2
+  files: 2, dir: ./norm/rms_norm_quant_v2/op_kernel
+  baseline: 460 .o files
+  replaced, residual: 1
+  after: 460 .o files
+  [PASS]
+[139/178] Processing: sync_batch_norm_gather_stats
+  [SKIP] no MicroAPI (already replaced?)
+[140/178] Processing: apply_adam
+  [SKIP] no MicroAPI (already replaced?)
+[141/178] Processing: apply_adam_d
+  [SKIP] no MicroAPI (already replaced?)
+[142/178] Processing: apply_adam_w
+  [SKIP] no MicroAPI (already replaced?)
+[143/178] Processing: inplace_apply_adadelta
+  [SKIP] no MicroAPI (already replaced?)
+[144/178] Processing: adaptive_avg_pool2d
+  files: 8, dir: ./pooling/adaptive_avg_pool2d/op_kernel
+  baseline: 3 .o files
+  replaced, residual: 5
+  after: 3 .o files
+  [PASS]
+[145/178] Processing: adaptive_avg_pool2d_grad
+  [SKIP] no MicroAPI (already replaced?)
+[146/178] Processing: adaptive_avg_pool3d_grad
+  files: 2, dir: ./pooling/adaptive_avg_pool3d_grad/op_kernel
+  baseline: 3 .o files
+  replaced, residual: 0
+  after: 3 .o files
+  [PASS]
+[147/178] Processing: avg_pool
+  files: 7, dir: ./pooling/avg_pool/op_kernel
+  baseline: 3 .o files
+  replaced, residual: 0
+  after: 3 .o files
+  [PASS]
+[148/178] Processing: avg_pool_v2_grad
+  files: 3, dir: ./pooling/avg_pool_v2_grad/op_kernel
+  baseline: 3 .o files
+  replaced, residual: 0
+  after: 3 .o files
+  [PASS]
+[149/178] Processing: max_pool3d_grad
+  files: 5, dir: ./pooling/max_pool3d_grad/op_kernel
+  baseline: 3 .o files
+  replaced, residual: 0
+  after: 3 .o files
+  [PASS]
+[150/178] Processing: max_pool3d_grad_with_argmax
+  files: 3, dir: ./pooling/max_pool3d_grad_with_argmax/op_kernel
+  baseline: 6 .o files
+  replaced, residual: 0
+  after: 6 .o files
+  [PASS]
+[151/178] Processing: max_pool3d_with_argmax_v2
+  files: 4, dir: ./pooling/max_pool3d_with_argmax_v2/op_kernel
+  baseline: 6 .o files
+  replaced, residual: 0
+  after: 6 .o files
+  [PASS]
+[152/178] Processing: max_pool_grad
+  files: 3, dir: ./pooling/max_pool_grad/op_kernel
+  baseline: 3 .o files
+  replaced, residual: 0
+  after: 3 .o files
+  [PASS]
+[153/178] Processing: max_pool_v3
+  [SKIP] no MicroAPI (already replaced?)
+[154/178] Processing: max_pool_with_argmax
+  files: 3, dir: ./pooling/max_pool_with_argmax/op_kernel
+  baseline: 6 .o files
+  replaced, residual: 0
+  after: 6 .o files
+  [PASS]
+[155/178] Processing: max_pool_with_argmax_v3
+  [SKIP] no MicroAPI (already replaced?)
+[156/178] Processing: ascend_anti_quant
+  [SKIP] no MicroAPI (already replaced?)
+[157/178] Processing: ascend_quant
+  files: 2, dir: ./quant/ascend_quant/op_kernel
+  baseline: 10 .o files
+  replaced, residual: 0
+  after: 10 .o files
+  [PASS]
+[158/178] Processing: dequant_bias
+  files: 1, dir: ./quant/dequant_bias/op_kernel
+  baseline: 8 .o files
+  replaced, residual: 0
+  after: 8 .o files
+  [PASS]
+[159/178] Processing: dequant_swiglu_quant
+  files: 4, dir: ./quant/dequant_swiglu_quant/op_kernel
+  baseline: 36 .o files
+  replaced, residual: 0
+  after: 36 .o files
+  [PASS]
+[160/178] Processing: dynamic_block_quant
+  files: 4, dir: ./quant/dynamic_block_quant/op_kernel
+  baseline: 12 .o files
+  replaced, residual: 0
+  after: 12 .o files
+  [PASS]
+[161/178] Processing: dynamic_dual_level_mx_quant
+  files: 1, dir: ./quant/dynamic_dual_level_mx_quant/op_kernel
+  baseline: 2 .o files
+  replaced, residual: 0
+  after: 2 .o files
+  [PASS]
+[162/178] Processing: dynamic_mx_quant_with_dual_axis
+  files: 1, dir: ./quant/dynamic_mx_quant_with_dual_axis/op_kernel
+  baseline: 8 .o files
+  replaced, residual: 0
+  after: 8 .o files
+  [PASS]
+[163/178] Processing: dynamic_quant
+  files: 12, dir: ./quant/dynamic_quant/op_kernel
+  baseline: 10 .o files
+  replaced, residual: 0
+  after: 10 .o files
+  [PASS]
+[164/178] Processing: dynamic_quant_update_scatter
+  [SKIP] no MicroAPI (already replaced?)
+[165/178] Processing: dynamic_quant_update_scatter_v2
+  [SKIP] no MicroAPI (already replaced?)
+[166/178] Processing: fake_quant_affine_cachemask
+  files: 2, dir: ./quant/fake_quant_affine_cachemask/op_kernel
+  baseline: 6 .o files
+  replaced, residual: 0
+  after: 6 .o files
+  [PASS]
+[167/178] Processing: fake_quant_with_min_max_vars
+  files: 1, dir: ./quant/fake_quant_with_min_max_vars/op_kernel
+  baseline: 1 .o files
+  replaced, residual: 1
+  after: 1 .o files
+  [PASS]
+[168/178] Processing: fake_quant_with_min_max_vars_gradient
+  [SKIP] no MicroAPI (already replaced?)
+[169/178] Processing: fake_quant_with_min_max_vars_per_channel
+  files: 1, dir: ./quant/fake_quant_with_min_max_vars_per_channel/op_kernel
+  baseline: 1 .o files
+  replaced, residual: 0
+  after: 1 .o files
+  [PASS]
+[170/178] Processing: fake_quant_with_min_max_vars_per_channel_gradient
+  files: 1, dir: ./quant/fake_quant_with_min_max_vars_per_channel_gradient/op_kernel
+  baseline: 1 .o files
+  replaced, residual: 1
+  after: 1 .o files
+  [PASS]
+[171/178] Processing: grouped_dynamic_block_quant
+  files: 2, dir: ./quant/grouped_dynamic_block_quant/op_kernel
+  baseline: 6 .o files
+  replaced, residual: 0
+  after: 6 .o files
+  [PASS]
+[172/178] Processing: quantize
+  [SKIP] no MicroAPI (already replaced?)
+[173/178] Processing: situ_mx_quant
+  files: 1, dir: ./quant/situ_mx_quant/op_kernel
+  baseline: 8 .o files
+  replaced, residual: 0
+  after: 8 .o files
+  [PASS]
+[174/178] Processing: swiglu_backward_mx_quant_with_dual_axis
+  files: 1, dir: ./quant/swiglu_backward_mx_quant_with_dual_axis/op_kernel
+  baseline: 8 .o files
+  replaced, residual: 0
+  after: 8 .o files
+  [PASS]
+[175/178] Processing: swiglu_group_grad
+  files: 1, dir: ./quant/swiglu_group_grad/op_kernel
+  baseline: 3 .o files
+  replaced, residual: 1
+  after: 3 .o files
+  [PASS]
+[176/178] Processing: swiglu_mx_quant
+  files: 3, dir: ./quant/swiglu_mx_quant/op_kernel
+  baseline: 16 .o files
+  replaced, residual: 0
+  after: 16 .o files
+  [PASS]
+[177/178] Processing: swiglu_mx_quant_with_dual_axis
+  files: 1, dir: ./quant/swiglu_mx_quant_with_dual_axis/op_kernel
+  baseline: 8 .o files
+  replaced, residual: 0
+  after: 8 .o files
+  [PASS]
+[178/178] Processing: modulate
+  [SKIP] no MicroAPI (already replaced?)
+=== Migration done Fri Aug 21 10:23:53 PM CST 2026 ===

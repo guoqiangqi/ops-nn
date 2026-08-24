@@ -1,0 +1,3 @@
+09f3019da8aaacfcaec70798a3850cb2  add_rms_norm/AddRmsNorm_fp32_high_performance.o
+1aa978afe703be5acf886ca5a25a23ee  add_rms_norm/AddRmsNorm_bf16_high_performance.o
+1bea5b66f069e7481fe5d2488c1ab51e  add_rms_norm/AddRmsNorm_fp16_high_performance.o

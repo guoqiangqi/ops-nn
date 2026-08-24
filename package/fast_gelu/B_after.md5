@@ -1,0 +1,6 @@
+18cf8d84300487f32e35a43073c2403f  fast_gelu/FastGelu_fp16_high_precision.o
+203b5455391679a9fb4467164ff50eb8  fast_gelu/FastGelu_fp32_high_precision.o
+3604277bb6d90ba2bbce31ae61f06986  fast_gelu/FastGelu_fp32_high_performance.o
+b4d036a7bee4a5adb4ce008701e08a1a  fast_gelu/FastGelu_bf16_high_precision.o
+d8273f9ca01c9f88d5c01c35ce2a59b9  fast_gelu/FastGelu_fp16_high_performance.o
+dc285b16c2f978848d2260e73f856872  fast_gelu/FastGelu_bf16_high_performance.o

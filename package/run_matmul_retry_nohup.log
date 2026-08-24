@@ -1,0 +1,20 @@
+=== Matmul retry started Sat Aug 22 01:22:47 AM CST 2026 ===
+[dual_level_quant_batch_matmul]
+  dir: ./matmul/dual_level_quant_batch_matmul/op_kernel, MicroAPI files: 0
+  baseline: 2 .o files
+  already replaced
+  after: 2 .o files
+  [PASS]
+[quant_batch_matmul_v4]
+  dir: ./matmul/quant_batch_matmul_v4/op_kernel, MicroAPI files: 0
+  baseline: 7 .o files
+  already replaced
+  after: 7 .o files
+  [PASS]
+[weight_quant_batch_matmul_v2]
+  dir: ./matmul/weight_quant_batch_matmul_v2/op_kernel, MicroAPI files: 0
+  baseline: 18 .o files
+  already replaced
+  after: 18 .o files
+  [PASS]
+=== Matmul retry done Sat Aug 22 01:31:23 AM CST 2026 ===

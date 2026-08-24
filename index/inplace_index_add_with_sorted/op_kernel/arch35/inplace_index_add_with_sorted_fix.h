@@ -33,10 +33,10 @@ constexpr int64_t NUM_TWO = 2;
 constexpr int64_t INDEX_UB_NUM = 1536;
 constexpr uint32_t B32_REP_SIZE = platform::GetVRegSize() / sizeof(float);  // = 64
 
-constexpr MicroAPI::CastTrait castTraitB162B32 = {
-    MicroAPI::RegLayout::ZERO,
-    MicroAPI::SatMode::UNKNOWN,
-    MicroAPI::MaskMergeMode::ZEROING,
+constexpr Reg::CastTrait castTraitB162B32 = {
+    Reg::RegLayout::ZERO,
+    Reg::SatMode::UNKNOWN,
+    Reg::MaskMergeMode::ZEROING,
     RoundMode::UNKNOWN,
 };
 
@@ -55,17 +55,17 @@ __simd_vf__ inline void IndexAddSimdVf(
     __ubuf__ T* selfUb, __ubuf__ T* valueUb,
     __ubuf__ T* outUb, uint32_t count, uint32_t oneRepeat, uint16_t repeat)
 {
-    MicroAPI::RegTensor<T> selfReg, valueReg, outReg;
-    MicroAPI::MaskReg mask;
+    Reg::RegTensor<T> selfReg, valueReg, outReg;
+    Reg::MaskReg mask;
 
     for (uint16_t r = 0; r < repeat; ++r) {
         uint32_t offset = r * oneRepeat;
         uint32_t curCount = (r == repeat - 1) ? (count - r * oneRepeat) : oneRepeat;
-        mask = MicroAPI::UpdateMask<T>(curCount);
-        MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_NORM>(selfReg,  selfUb  + offset);
-        MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_NORM>(valueReg, valueUb + offset);
-        MicroAPI::Add(outReg, selfReg, valueReg, mask);
-        MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_NORM>(outUb + offset, outReg, mask);
+        mask = Reg::UpdateMask<T>(curCount);
+        Reg::LoadAlign<T, Reg::LoadDist::DIST_NORM>(selfReg,  selfUb  + offset);
+        Reg::LoadAlign<T, Reg::LoadDist::DIST_NORM>(valueReg, valueUb + offset);
+        Reg::Add(outReg, selfReg, valueReg, mask);
+        Reg::StoreAlign<T, Reg::StoreDist::DIST_NORM>(outUb + offset, outReg, mask);
     }
 }
 
@@ -74,18 +74,18 @@ __simd_vf__ inline void IndexAddSimdVfAlpha(
     __ubuf__ T* selfUb, __ubuf__ T* valueUb,
     __ubuf__ T* outUb, uint32_t count, uint32_t oneRepeat, uint16_t repeat, float alphaVal)
 {
-    MicroAPI::RegTensor<T> selfReg, valueReg, scaledReg, outReg;
-    MicroAPI::MaskReg mask;
+    Reg::RegTensor<T> selfReg, valueReg, scaledReg, outReg;
+    Reg::MaskReg mask;
 
     for (uint16_t r = 0; r < repeat; ++r) {
         uint32_t offset = r * oneRepeat;
         uint32_t curCount = (r == repeat - 1) ? (count - r * oneRepeat) : oneRepeat;
-        mask = MicroAPI::UpdateMask<T>(curCount);
-        MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_NORM>(selfReg,  selfUb  + offset);
-        MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_NORM>(valueReg, valueUb + offset);
-        MicroAPI::Muls(scaledReg, valueReg, alphaVal, mask);
-        MicroAPI::Add(outReg, selfReg, scaledReg, mask);
-        MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_NORM>(outUb + offset, outReg, mask);
+        mask = Reg::UpdateMask<T>(curCount);
+        Reg::LoadAlign<T, Reg::LoadDist::DIST_NORM>(selfReg,  selfUb  + offset);
+        Reg::LoadAlign<T, Reg::LoadDist::DIST_NORM>(valueReg, valueUb + offset);
+        Reg::Muls(scaledReg, valueReg, alphaVal, mask);
+        Reg::Add(outReg, selfReg, scaledReg, mask);
+        Reg::StoreAlign<T, Reg::StoreDist::DIST_NORM>(outUb + offset, outReg, mask);
     }
 }
 
@@ -287,15 +287,15 @@ private:
             __local_mem__ T* src = reinterpret_cast<__local_mem__ T*>(inputLocalT.GetPhyAddr()) + inputOffset;
             uint32_t sreg = static_cast<uint32_t>(count);
 
-            MicroAPI::MaskReg mask;
-            MicroAPI::RegTensor<T> aReg;
-            MicroAPI::RegTensor<float> bReg;
+            Reg::MaskReg mask;
+            Reg::RegTensor<T> aReg;
+            Reg::RegTensor<float> bReg;
 
             for (uint16_t i = 0; i < loops; i++) {
-                mask = MicroAPI::UpdateMask<float>(sreg);
-                MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(aReg, src + i * loopsStride);
-                MicroAPI::Cast<float, T, castTraitB162B32>(bReg, aReg, mask);
-                MicroAPI::DataCopy(dst + i * loopsStride, bReg, mask);
+                mask = Reg::UpdateMask<float>(sreg);
+                Reg::DataCopy<T, Reg::LoadDist::DIST_UNPACK_B16>(aReg, src + i * loopsStride);
+                Reg::Cast<float, T, castTraitB162B32>(bReg, aReg, mask);
+                Reg::DataCopy(dst + i * loopsStride, bReg, mask);
             }
         }
 
@@ -334,14 +334,14 @@ private:
             __local_mem__ T* src = reinterpret_cast<__local_mem__ T*>(valueLocalT.GetPhyAddr()) + valueOffset;
             uint32_t sreg = static_cast<uint32_t>(count);
 
-            MicroAPI::MaskReg mask;
-            MicroAPI::RegTensor<T> aReg;
-            MicroAPI::RegTensor<float> bReg;
+            Reg::MaskReg mask;
+            Reg::RegTensor<T> aReg;
+            Reg::RegTensor<float> bReg;
             for (uint16_t i = 0; i < loops; i++) {
-                mask = MicroAPI::UpdateMask<float>(sreg);
-                MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(aReg, src + i * loopsStride);
-                MicroAPI::Cast<float, T, castTraitB162B32>(bReg, aReg, mask);
-                MicroAPI::DataCopy(dst + i * loopsStride, bReg, mask);
+                mask = Reg::UpdateMask<float>(sreg);
+                Reg::DataCopy<T, Reg::LoadDist::DIST_UNPACK_B16>(aReg, src + i * loopsStride);
+                Reg::Cast<float, T, castTraitB162B32>(bReg, aReg, mask);
+                Reg::DataCopy(dst + i * loopsStride, bReg, mask);
             }
         }
 

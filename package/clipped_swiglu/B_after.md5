@@ -1,0 +1,3 @@
+411914a16db205986d44ce1be3656dcc  clipped_swiglu/ClippedSwiglu_bf16_high_performance.o
+4754100cb08d1d01cefd3541df316cad  clipped_swiglu/ClippedSwiglu_fp32_high_performance.o
+bb2f8d4f7cc2b01774b0ffc7973c4473  clipped_swiglu/ClippedSwiglu_fp16_high_performance.o

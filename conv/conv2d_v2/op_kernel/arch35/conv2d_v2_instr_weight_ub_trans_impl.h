@@ -135,21 +135,21 @@ public:
 
         __VEC_SCOPE__
         {
-            MicroAPI::RegTensor<RegT> gatherReg;
-            MicroAPI::RegTensor<IndexT> indexReg;
-            MicroAPI::MaskReg gatherMaskReg = MicroAPI::CreateMask<RegT, MicroAPI::MaskPattern::ALL>();
-            MicroAPI::MaskReg vstsMaskReg;
+            Reg::RegTensor<RegT> gatherReg;
+            Reg::RegTensor<IndexT> indexReg;
+            Reg::MaskReg gatherMaskReg = Reg::CreateMask<RegT, Reg::MaskPattern::ALL>();
+            Reg::MaskReg vstsMaskReg;
             if constexpr (Intf::isQuantScene) {
-                vstsMaskReg = MicroAPI::CreateMask<DstT, MicroAPI::MaskPattern::H>();
+                vstsMaskReg = Reg::CreateMask<DstT, Reg::MaskPattern::H>();
             } else {
-                vstsMaskReg = MicroAPI::CreateMask<DstT, MicroAPI::MaskPattern::ALL>();
+                vstsMaskReg = Reg::CreateMask<DstT, Reg::MaskPattern::ALL>();
             }
 
             __local_mem__ SrcT* srcAddr = (__local_mem__ SrcT*)self_->ctx.ndTensor.GetPhyAddr();
             __local_mem__ DstT* dstAddr = (__local_mem__ DstT*)self_->ctx.nzTensor.GetPhyAddr();
             __local_mem__ IndexT* indexAddr = (__local_mem__ IndexT*)indexTensor.GetPhyAddr();
 
-            MicroAPI::DataCopy<IndexT>(indexReg, indexAddr);
+            Reg::DataCopy<IndexT>(indexReg, indexAddr);
 
             for (uint16_t ci1OptIndex = 0; ci1OptIndex < ciLoopTimes; ++ci1OptIndex) {
                 for (uint16_t khkwIndex = 0; khkwIndex < khkwLoopTimes; ++khkwIndex) {
@@ -158,15 +158,15 @@ public:
                         uint32_t dstOffset = ci1OptIndex * dstCiStride + khkwIndex * dstKhKwStride +
                                              coOptIndex * dstCoStride;
 
-                        MicroAPI::DataCopyGather<RegT, SrcT, IndexT>(gatherReg, srcAddr + srcOffset, indexReg,
+                        Reg::DataCopyGather<RegT, SrcT, IndexT>(gatherReg, srcAddr + srcOffset, indexReg,
                                                                      gatherMaskReg);
 
                         if constexpr (Intf::isQuantScene) {
                             // Remove the higher zeros of the int16_t data gathered by the Micro Gather instr
-                            MicroAPI::Pack<uint8_t, RegT, MicroAPI::HighLowPart::LOWEST>(
-                                (MicroAPI::RegTensor<uint8_t>&)gatherReg, gatherReg);
+                            Reg::Pack<uint8_t, RegT, Reg::HighLowPart::LOWEST>(
+                                (Reg::RegTensor<uint8_t>&)gatherReg, gatherReg);
                         }
-                        MicroAPI::DataCopy<DstT>(dstAddr + dstOffset, (MicroAPI::RegTensor<DstT>&)gatherReg,
+                        Reg::DataCopy<DstT>(dstAddr + dstOffset, (Reg::RegTensor<DstT>&)gatherReg,
                                                  vstsMaskReg);
                     }
                 }
@@ -195,13 +195,13 @@ private:
 
         __VEC_SCOPE__
         {
-            MicroAPI::RegTensor<IndexT> indexReg;
-            MicroAPI::DataCopy<IndexT>(indexReg, indexAddr);
-            MicroAPI::MaskReg maskReg = MicroAPI::UpdateMask<IndexT>(maskL);
+            Reg::RegTensor<IndexT> indexReg;
+            Reg::DataCopy<IndexT>(indexReg, indexAddr);
+            Reg::MaskReg maskReg = Reg::UpdateMask<IndexT>(maskL);
 
             for (uint16_t repeat = 0; repeat < repeatTimes; ++repeat) {
-                MicroAPI::Adds<IndexT, IndexT>(indexReg, indexReg, nStride, maskReg);
-                MicroAPI::DataCopy<IndexT>(indexAddr + dstOffset, indexReg, maskReg);
+                Reg::Adds<IndexT, IndexT>(indexReg, indexReg, nStride, maskReg);
+                Reg::DataCopy<IndexT>(indexAddr + dstOffset, indexReg, maskReg);
                 dstOffset += elesPerRepeat;
             }
         }
