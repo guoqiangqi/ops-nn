@@ -94,6 +94,8 @@ private:
     void DoUBTiling();
     void DoBlockTiling();
     void SetTilingData();
+    void PrintBaseData() const;
+    void PrintSplitData() const;
 
     AvgPool3DGradNCDHWBaseInfo baseData;
     AvgPool3DGradNCDHWSplitInfo splitData;
