@@ -9,22 +9,57 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
+"""Kernel-level golden for DualLevelQuantBatchMatmul.
+
+op: dual_level_quant_batch_matmul
+formula: y = dequant(dual_level_quant(x1) @ dual_level_quant(x2)) + bias
+"""
+
+import os
+import sys
+
 import numpy as np
 from ml_dtypes import bfloat16
 
-try:
-    from en_dtypes import float4_e2m1
-    _HAS_FLOAT4 = True
-except ImportError:
-    _HAS_FLOAT4 = False
+sys.path.insert(
+    0, os.path.join(os.path.dirname(__file__), "../../../common/tests/st/arch35")
+)
+import matmul_golden_util as _util
 
-__golden__ = {
-    "kernel": {
-        "dual_level_quant_batch_matmul": "dual_level_quant_batch_matmul_golden"
-    }
-}
 
 _DTYPE_ATTR_MAP = {1: np.float16, 27: bfloat16}
+
+
+def _e8m0_to_float(arr):
+    raw = arr.view(np.uint8).astype(np.float32)
+    result = np.power(2.0, raw - 127.0)
+    result[raw == 255.0] = np.nan
+    return result
+
+
+def _cast_output_dtype(arr, dtype_name):
+    dtype_map = {"float16": np.float16, "float32": np.float32, "bfloat16": bfloat16}
+    target = dtype_map.get(dtype_name)
+    if target is not None:
+        return arr.astype(target)
+    return arr.astype(dtype_name)
+
+
+def _nz_to_nd(data, ori_shape=None):
+    shape = data.shape
+    batch_dims = len(shape) - 4
+    perm = list(range(batch_dims)) + [batch_dims + 1, batch_dims + 2, batch_dims + 0, batch_dims + 3]
+    data = np.transpose(data, perm)
+    m1 = shape[batch_dims + 1]
+    m0_actual = shape[batch_dims + 2]
+    n1 = shape[batch_dims + 0]
+    n0_actual = shape[batch_dims + 3]
+    data = data.reshape(*shape[:batch_dims], m1 * m0_actual, n1 * n0_actual)
+    if ori_shape is not None:
+        target_M = ori_shape[-2]
+        target_N = ori_shape[-1]
+        data = data[..., :target_M, :target_N]
+    return data
 
 
 def customize_inputs(x1, x2, x1_level0_scale, x1_level1_scale, x2_level0_scale,
@@ -43,16 +78,10 @@ def pre_compare(*outputs, **kwargs):
     return list(outputs)
 
 
-def dual_level_quant_batch_matmul_golden(x1, x2, x1_level0_scale, x1_level1_scale,
-                                          x2_level0_scale, x2_level1_scale, bias=None, *,
-                                          dtype=1, transpose_x1=False, transpose_x2=True,
-                                          level0_group_size=512, level1_group_size=32,
-                                          **kwargs):
-    x1, x2, x1_level0_scale, x1_level1_scale, x2_level0_scale, x2_level1_scale, bias = customize_inputs(
-        x1, x2, x1_level0_scale, x1_level1_scale, x2_level0_scale, x2_level1_scale, bias,
-        dtype=dtype, transpose_x1=transpose_x1, transpose_x2=transpose_x2,
-        level0_group_size=level0_group_size, level1_group_size=level1_group_size, **kwargs)
-
+def _kernel_compute(x1, x2, x1_level0_scale, x1_level1_scale, x2_level0_scale,
+                    x2_level1_scale, bias=None, *, dtype=1, transpose_x1=False,
+                    transpose_x2=True, level0_group_size=512, level1_group_size=32,
+                    **kwargs):
     x1_f32 = x1.astype(np.float32)
     x2_f32 = x2.astype(np.float32)
 
@@ -104,59 +133,32 @@ def dual_level_quant_batch_matmul_golden(x1, x2, x1_level0_scale, x1_level1_scal
     return [acc]
 
 
-class DualLevelQuantBatchMatmulAssets:
+class DualLevelQuantBatchMatmulTestSpec:
+    compare = _util.isclose_compare
 
-    golden = dual_level_quant_batch_matmul_golden
-    customize_inputs = customize_inputs
-    pre_compare = pre_compare
+    @staticmethod
+    def golden(
+        x1, x2, x1_level0_scale, x1_level1_scale, x2_level0_scale,
+        x2_level1_scale, bias=None, *, dtype=1, transpose_x1=False,
+        transpose_x2=True, level0_group_size=512, level1_group_size=32,
+        **kwargs,
+    ):
+        input_formats = kwargs.get("input_formats", ())
+        input_ori_shapes = kwargs.get("input_ori_shapes", ())
 
-    tolerance = {
-        "float16": {
-            "standard": "BenchmarkCompareStandard",
-            "avg_re_rtol": 2.0,
-            "max_re_rtol": 10.0,
-            "rmse_rtol": 2.0,
-            "small_value": 0.001,
-            "small_value_atol": 1e-5,
-        },
-        "bfloat16": {
-            "standard": "BenchmarkCompareStandard",
-            "avg_re_rtol": 2.0,
-            "max_re_rtol": 10.0,
-            "rmse_rtol": 2.0,
-            "small_value": 0.001,
-            "small_value_atol": 1e-5,
-        },
-    }
+        if len(input_formats) > 1 and input_formats[1] == "FRACTAL_NZ":
+            ori_shape = input_ori_shapes[1] if len(input_ori_shapes) > 1 else None
+            if ori_shape is not None and tuple(x2.shape) != tuple(ori_shape):
+                x2 = _nz_to_nd(x2, ori_shape)
 
-
-def _e8m0_to_float(arr):
-    raw = arr.view(np.uint8).astype(np.float32)
-    result = np.power(2.0, raw - 127.0)
-    result[raw == 255.0] = np.nan
-    return result
+        return _kernel_compute(
+            x1, x2, x1_level0_scale, x1_level1_scale, x2_level0_scale,
+            x2_level1_scale, bias, dtype=dtype, transpose_x1=transpose_x1,
+            transpose_x2=transpose_x2, level0_group_size=level0_group_size,
+            level1_group_size=level1_group_size, **kwargs,
+        )
 
 
-def _cast_output_dtype(arr, dtype_name):
-    dtype_map = {"float16": np.float16, "float32": np.float32, "bfloat16": bfloat16}
-    target = dtype_map.get(dtype_name)
-    if target is not None:
-        return arr.astype(target)
-    return arr.astype(dtype_name)
-
-
-def _nz_to_nd(data, ori_shape=None):
-    shape = data.shape
-    batch_dims = len(shape) - 4
-    perm = list(range(batch_dims)) + [batch_dims + 1, batch_dims + 2, batch_dims + 0, batch_dims + 3]
-    data = np.transpose(data, perm)
-    m1 = shape[batch_dims + 1]
-    m0_actual = shape[batch_dims + 2]
-    n1 = shape[batch_dims + 0]
-    n0_actual = shape[batch_dims + 3]
-    data = data.reshape(*shape[:batch_dims], m1 * m0_actual, n1 * n0_actual)
-    if ori_shape is not None:
-        target_M = ori_shape[-2]
-        target_N = ori_shape[-1]
-        data = data[..., :target_M, :target_N]
-    return data
+__spec__ = {
+    "dual_level_quant_batch_matmul": "DualLevelQuantBatchMatmulTestSpec",
+}
