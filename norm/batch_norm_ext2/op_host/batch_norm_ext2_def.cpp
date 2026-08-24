@@ -81,7 +81,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "batch_norm_ext2_apt");
+            .ExtendCfgInfo("opFile.value", "batch_norm_ext2");
 
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
