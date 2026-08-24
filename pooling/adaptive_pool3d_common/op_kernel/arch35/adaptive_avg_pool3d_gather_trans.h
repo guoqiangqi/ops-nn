@@ -12,7 +12,6 @@
  * \file adaptive_avg_pool3d_gather_trans.h
  * \brief
  */
-
 #ifndef ADAPTIVE_AVG_POOL3D_GATHER_TRANS_H_
 #define ADAPTIVE_AVG_POOL3D_GATHER_TRANS_H_
 
