@@ -11,7 +11,7 @@
 #ifndef PP_MATMUL_I8_NZ_COMPRESS_H
 #define PP_MATMUL_I8_NZ_COMPRESS_H
 
-#include "kernels/utils/kernel/common.h"
+#include "kernels/utils/kernel/matmul_v2_compress_dequant_common.h"
 #include "kernels/utils/kernel/mem.h"
 #include "kernels/utils/kernel/iterator.h"
 #include "kernels/utils/kernel/mma.h"
