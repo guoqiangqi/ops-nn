@@ -473,3 +473,17 @@ int main() {
   return 0;
 }
 ```
+
+## 修订记录
+
+| 日期 | 变更说明 |
+| --- | --- |
+| 2026-08-24 | 核对确认 aclnnForeachAddcmulList 已支持 <term>Ascend 950PR/Ascend 950DT</term>（A5），资料描述与实现一致。核对依据见下。 |
+
+**A5（Ascend 950PR/Ascend 950DT）支持核对依据：**
+
+- 资料描述：本文档“产品支持情况”章节已声明 <term>Ascend 950PR/Ascend 950DT</term>：支持。
+- 算子原型注册：`op_host/foreach_addcmul_list_def.cpp` 中已通过 `this->AICore().AddConfig("ascend950")` 注册 A5 平台。
+- Kernel 实现：`op_kernel/arch35/foreach_addcmul_list.cpp` 及 `op_kernel/arch35/foreach_addcmul_list_regbase.h` 提供面向 A5（RegBase/DAV_3510）的核函数实现，覆盖 FLOAT16、FLOAT、INT32、BFLOAT16 数据类型。
+
+结论：aclnnForeachAddcmulList 在 A5（Ascend 950PR/Ascend 950DT）上的支持已在代码与资料中同步落地，原 issue 反馈的“资料描述不支持 A5”在当前版本已不存在。
