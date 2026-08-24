@@ -239,9 +239,9 @@ ge::graphStatus BatchNormRARBlockSplitRTiling::DoOpTiling()
 
     int64_t blockDimAlignSize = Ops::Base::CeilAlign(static_cast<int64_t>(aicoreParams_.blockDim), fp32EleNumPerBlock) *
                                 FP32_BYTE;
-    int64_t tmpbuffer3AlignSize = std::max(static_cast<int64_t>(aicoreParams_.blockDim) * patternAAlign,
-                                           static_cast<int64_t>(
-                                               Ops::Base::CeilAlign(2 * vlFp32_, fp32EleNumPerBlock))) *
+    int64_t tmpbuffer3AlignSize = std::max(
+                                      static_cast<int64_t>(aicoreParams_.blockDim) * patternAAlign,
+                                      static_cast<int64_t>(Ops::Base::CeilAlign(2 * vlFp32_, fp32EleNumPerBlock))) *
                                   FP32_BYTE;
 
     OP_LOGI(context_->GetNodeName(), "BatchNormRARBlockSplitRTiling DoOpTiling: runningMeanVarSize is %lu !",

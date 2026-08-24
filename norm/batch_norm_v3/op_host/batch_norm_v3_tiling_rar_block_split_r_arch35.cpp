@@ -236,8 +236,7 @@ ge::graphStatus BatchNormV3RARBlockSplitRTiling::DoOpTiling()
                                                      fp32EleNumPerBlock) *
                                 FP32_BYTE;
     int64_t tmpbuffer3AlignSize = std::max(static_cast<int64_t>(aicoreParams_.numBlocks) * patternAAlign,
-                                           static_cast<int64_t>(
-                                               Ops::Base::CeilAlign(2 * vl, fp32EleNumPerBlock))) *
+                                           static_cast<int64_t>(Ops::Base::CeilAlign(2 * vl, fp32EleNumPerBlock))) *
                                   FP32_BYTE;
 
     OP_LOGD(context_->GetNodeName(),
