@@ -127,7 +127,8 @@ bool ValidateAddBiasShape(const GNode& biasDataNode, const Shape& reshapeOutShap
                       return false);
 
     int64_t biasLength = 1;
-    FUSION_PASS_CHECK(!CalcBiasLength(biasShapeVec, biasLength), , return false);
+    FUSION_PASS_CHECK(!CalcBiasLength(biasShapeVec, biasLength), OPS_LOG_W(kPassName, "Calc bias length failed."),
+                      return false);
     FUSION_PASS_CHECK(biasLength != matmulOutShape.GetDim(1),
                       OPS_LOG_W(kPassName, "Bias dim is not equal to matmul output n dim."), return false);
     for (size_t i = 0; i < biasShapeVec.size(); i++) {
@@ -146,7 +147,8 @@ bool ValidateBiasAddBiasShape(const GNode& biasDataNode, const Shape& reshapeOut
     auto biasShapeVec = biasOutDesc.GetShape().GetDims();
 
     int64_t biasLength = 1;
-    FUSION_PASS_CHECK(!CalcBiasLength(biasShapeVec, biasLength), , return false);
+    FUSION_PASS_CHECK(!CalcBiasLength(biasShapeVec, biasLength), OPS_LOG_W(kPassName, "Calc bias length failed."),
+                      return false);
     FUSION_PASS_CHECK(biasLength != reshapeOutShape.GetDim(reshapeOutShape.GetDimNum() - 1),
                       OPS_LOG_W(kPassName, "Bias dim is not equal to matmul output n dim."), return false);
     return true;
@@ -234,16 +236,19 @@ bool ValidateFusionPreconditions(const GNode& matmulOpNode, const GNode& reshape
                                  const GNode& biasDataNode)
 {
     Shape matmulOutShape;
-    FUSION_PASS_CHECK(!ValidateMatMulNode(matmulOpNode, matmulOutShape), , return false);
+    FUSION_PASS_CHECK(!ValidateMatMulNode(matmulOpNode, matmulOutShape),
+                      OPS_LOG_W(kPassName, "Validate matmul node failed."), return false);
 
     Shape reshapeOutShape;
     TensorDesc reshapeOutDesc;
-    FUSION_PASS_CHECK(!ValidateReshapeNode(reshapeOpNode, matmulOutShape, reshapeOutShape, reshapeOutDesc), ,
-                      return false);
+    FUSION_PASS_CHECK(!ValidateReshapeNode(reshapeOpNode, matmulOutShape, reshapeOutShape, reshapeOutDesc),
+                      OPS_LOG_W(kPassName, "Validate reshape node failed."), return false);
 
-    FUSION_PASS_CHECK(!ValidateAddOpNode(addOpNode, biasDataNode, reshapeOutDesc), , return false);
+    FUSION_PASS_CHECK(!ValidateAddOpNode(addOpNode, biasDataNode, reshapeOutDesc),
+                      OPS_LOG_W(kPassName, "Validate add op node failed."), return false);
 
-    FUSION_PASS_CHECK(!ValidateBiasShape(addOpNode, biasDataNode, reshapeOutShape, matmulOutShape), , return false);
+    FUSION_PASS_CHECK(!ValidateBiasShape(addOpNode, biasDataNode, reshapeOutShape, matmulOutShape),
+                      OPS_LOG_W(kPassName, "Validate bias shape failed."), return false);
     return true;
 }
 
@@ -434,7 +439,8 @@ Status MatMulReshapeBiasAddFusionPass::Run(GraphPtr& graph, CustomPassContext& p
     FUSION_PASS_CHECK(graph == nullptr || !graph->IsValid(),
                       OPS_LOG_W(kPassName, "Graph is null or invalid, skip fusion pass."), return GRAPH_NOT_CHANGED);
 
-    FUSION_PASS_CHECK(!IsTargetVersion(), , return GRAPH_NOT_CHANGED);
+    FUSION_PASS_CHECK(!IsTargetVersion(), OPS_LOG_W(kPassName, "Not target version, skip fusion pass."),
+                      return GRAPH_NOT_CHANGED);
 
     passContext.SetPassName(kPassName);
 
@@ -454,7 +460,8 @@ Status MatMulReshapeBiasAddFusionPass::Run(GraphPtr& graph, CustomPassContext& p
             changed = true;
             continue;
         }
-        FUSION_PASS_CHECK(status != GRAPH_NOT_CHANGED, , return status);
+        FUSION_PASS_CHECK(status != GRAPH_NOT_CHANGED, OPS_LOG_E(kPassName, "Fuse node failed, status=%d.", status),
+                          return status);
     }
 
     OPS_LOG_D(kPassName, "Exit MatMulReshapeBiasAddFusionPass.");

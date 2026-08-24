@@ -124,7 +124,8 @@ bool GetTransposePerm(const GNode& transposeNode, std::vector<int32_t>& permValu
 bool CheckTransposeFusion(const GNode& transposeNode, int32_t inputIndex, DataType dataDtype)
 {
     AscendString transType;
-    FUSION_PASS_CHECK(transposeNode.GetType(transType) != GRAPH_SUCCESS, , return false);
+    FUSION_PASS_CHECK(transposeNode.GetType(transType) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get transpose node type failed."), return false);
     FUSION_PASS_CHECK(transType != kOpTypeTransposeD && transType != kOpTypeTranspose,
                       OPS_LOG_W(kPassName, "Transpose type is %s.", transType.GetString()), return false);
 
@@ -145,7 +146,8 @@ bool CheckTransposeFusion(const GNode& transposeNode, int32_t inputIndex, DataTy
                       OPS_LOG_E(kPassName, "The opdesc of transpose is null."), return false);
 
     std::vector<int32_t> permValue;
-    FUSION_PASS_CHECK(!GetTransposePerm(transposeNode, permValue), , return false);
+    FUSION_PASS_CHECK(!GetTransposePerm(transposeNode, permValue), OPS_LOG_W(kPassName, "Get transpose perm failed."),
+                      return false);
 
     int32_t permLen = static_cast<int32_t>(permValue.size());
     auto inputDims = transInputDesc.GetShape().GetDims();
