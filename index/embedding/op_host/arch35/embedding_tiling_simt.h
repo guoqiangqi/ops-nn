@@ -28,6 +28,7 @@
 #include "error_util.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "op_api/runtime2_util_nn.h"
+#include "embedding_tiling_simd.h"
 
 namespace optiling {
 using Ops::NN::Optiling::TilingBaseClass;
@@ -81,13 +82,18 @@ private:
     inline ge::graphStatus GetXInfoAndCheck();
     inline ge::graphStatus GetIndicesInfoAndCheck();
     void ShowBaseTilingData();
+    void ShowSimdTilingData();
     ge::graphStatus MargeAxis();
     ge::graphStatus SimtTwoDimTiling();
+    ge::graphStatus SimdTwoDimTiling();
     int64_t XDtypeImprove();
     bool IsSimtTwoDim();
+    bool IsSimdTwoDim();
+    bool IsPcieThrough();
     int64_t aivNum_;
     const char* opName_ = "";
     EmbeddingTilingDataSimtTwoDim simtTwoDimTilingData_;
+    EmbeddingTilingDataSimdTwoDim simdTwoDimTilingData_;
 #ifdef DAVID_FPGA
     int64_t threadNum_ = 128;
 #else
