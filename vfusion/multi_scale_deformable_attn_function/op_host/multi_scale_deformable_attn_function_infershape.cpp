@@ -24,6 +24,7 @@ using namespace ge;
 namespace {
 constexpr size_t INPUT_VALUE_INDEX = 0;
 constexpr size_t INPUT_LOCAT_INDEX = 3;
+constexpr size_t INPUT_ATTN_WEIGHT_INDEX = 4;
 constexpr size_t OUTPUT_Y_INDEX = 0;
 constexpr size_t INPUT_VALUE_DIM_0 = 0;
 constexpr size_t INPUT_VALUE_DIM_3 = 3;
@@ -46,6 +47,10 @@ static ge::graphStatus InferShapeForMultiScaleDeformableAttnFunction(gert::Infer
     if (samplingLocationsShape == nullptr) {
         return ge::GRAPH_FAILED;
     }
+    const gert::Shape* attentionWeightsShape = context->GetInputShape(INPUT_ATTN_WEIGHT_INDEX);
+    if (attentionWeightsShape == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
     gert::Shape* yShape = context->GetOutputShape(OUTPUT_Y_INDEX);
     if (yShape == nullptr) {
         return ge::GRAPH_FAILED;
@@ -60,6 +65,11 @@ static ge::graphStatus InferShapeForMultiScaleDeformableAttnFunction(gert::Infer
     if (isTranspose) {
         numHeads = INPUT_LOCAT_DIM_1;
         numQueries = INPUT_LOCAT_DIM_5;
+    }
+    const int64_t samplingQueries = samplingLocationsShape->GetDim(numQueries);
+    const int64_t attentionQueries = attentionWeightsShape->GetDim(numQueries);
+    if (samplingQueries >= 0 && attentionQueries >= 0 && samplingQueries != attentionQueries) {
+        return ge::GRAPH_FAILED;
     }
     const size_t outputRank = 3;
     yShape->SetDimNum(outputRank);
