@@ -39,6 +39,7 @@ constexpr uint32_t BASIC_BLOCK_SIZE_64 = 64;
 constexpr uint32_t BASIC_BLOCK_SIZE_128 = 128;
 constexpr uint32_t BASIC_BLOCK_SIZE_256 = 256;
 constexpr uint32_t BASIC_BLOCK_SIZE_512 = 512;
+constexpr uint64_t BASIC_BLOCK_K_32_BYTE = 32;
 constexpr uint64_t BASIC_BLOCK_K_128_BYTE = 128;
 constexpr uint64_t BASIC_BLOCK_K_256_BYTE = 256;
 constexpr uint64_t BASIC_BLOCK_K_512_BYTE = 512;
@@ -125,6 +126,11 @@ bool WeightQuantBatchMatmulV2TilingAswCmct::IsCapable()
                     return false);
     OP_TILING_CHECK(matmulInfoPtr_->biasWithBatch,
                     OP_LOGI(opName_, "The ASW CMCT template does not support bias with batch."), return false);
+    // 自研 mmad 的 K 粒度须满足 B 侧 C0 对齐（int8 权重为 32 元素），K 尾块无法凑整时回退其它模板
+    uint64_t kC0B = GetShapeWithDataType(BASIC_BLOCK_K_32_BYTE, matmulInfoPtr_->bDtype);
+    OP_TILING_CHECK(matmulInfoPtr_->kSize % kC0B != 0,
+                    OP_LOGI(opName_, "The ASW CMCT template requires K aligned to %lu elements.", kC0B),
+                    return false);
     return true;
 }
 
@@ -370,18 +376,42 @@ double WeightQuantBatchMatmulV2TilingAswCmct::GetBalanceRateWithTail(uint64_t ba
            ((mainRound + 1) * baseM * baseN);
 }
 
-// 逻辑对齐 mat_mul_v3 的 GetBaseK，自研实现
+// 逻辑对齐 mat_mul_v3 的 GetBaseK，自研实现；
+// 自研 mmad 的 K 粒度须同时满足 A/B 两侧 C0 对齐（B 为 int8 时 C0=32 元素），
+// L0A 容量不足时优先缩减 baseM/baseN，禁止把 baseK 降到 B 侧 C0 以下
 void WeightQuantBatchMatmulV2TilingAswCmct::CalBaseK()
 {
     uint64_t aDtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(matmulInfoPtr_->aDtype));
-    uint64_t kValueAlign = ops::CeilAlign(matmulInfoPtr_->kSize, static_cast<uint64_t>(CUBE_BLOCK));
-    uint64_t maxBaseK = compileInfoPtr_->l0aSize / DB_SIZE / aDtypeSize / std::max(runInfo_.baseM, runInfo_.baseN);
+    uint64_t kC0B = GetShapeWithDataType(BASIC_BLOCK_K_32_BYTE, matmulInfoPtr_->bDtype);
+    uint64_t kValueAlign = ops::CeilAlign(matmulInfoPtr_->kSize, kC0B);
+    auto getMaxBaseK = [this, aDtypeSize]() {
+        return compileInfoPtr_->l0aSize / DB_SIZE / aDtypeSize / std::max(runInfo_.baseM, runInfo_.baseN);
+    };
+    uint64_t maxBaseK = getMaxBaseK();
+    // L0A 放不下最小合法 baseK 时，循环减半 baseM/baseN 中较大者（保底 CUBE_BLOCK）
+    while (maxBaseK < kC0B && std::max(runInfo_.baseM, runInfo_.baseN) > static_cast<uint64_t>(CUBE_BLOCK)) {
+        if (runInfo_.baseM >= runInfo_.baseN) {
+            runInfo_.baseM =
+                std::max(ops::FloorAlign(runInfo_.baseM / NUM_TWO, static_cast<uint64_t>(CUBE_BLOCK)),
+                         static_cast<uint64_t>(CUBE_BLOCK));
+        } else {
+            runInfo_.baseN =
+                std::max(ops::FloorAlign(runInfo_.baseN / NUM_TWO, static_cast<uint64_t>(CUBE_BLOCK)),
+                         static_cast<uint64_t>(CUBE_BLOCK));
+        }
+        maxBaseK = getMaxBaseK();
+    }
+    if (maxBaseK < kC0B) {
+        // 理论不可达（baseM/baseN 已缩到 CUBE_BLOCK），保底取 kC0B，避免 baseK 为 0
+        runInfo_.baseK = kC0B;
+        return;
+    }
     if (kValueAlign <= maxBaseK) {
         runInfo_.baseK = kValueAlign;
         return;
     }
     if (matmulInfoPtr_->transA && !matmulInfoPtr_->transB) {
-        runInfo_.baseK = ops::FloorAlign(maxBaseK, static_cast<uint64_t>(CUBE_BLOCK));
+        runInfo_.baseK = ops::FloorAlign(maxBaseK, kC0B);
         return;
     }
     if (maxBaseK * aDtypeSize >= BASIC_BLOCK_K_256_BYTE) {
@@ -389,9 +419,10 @@ void WeightQuantBatchMatmulV2TilingAswCmct::CalBaseK()
                                                                         matmulInfoPtr_->aDtype));
         return;
     }
+    // 候选值必须满足 B 侧 C0 对齐（int8 时 16 被过滤）
     std::vector<uint64_t> baseKCandidate = {128, 64, 32, 16};
     for (uint64_t baseK : baseKCandidate) {
-        if (maxBaseK >= baseK) {
+        if (baseK >= kC0B && maxBaseK >= baseK) {
             runInfo_.baseK = baseK;
             return;
         }

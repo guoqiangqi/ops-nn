@@ -189,7 +189,9 @@ public:
             uint64_t curKL1 = (iter0 + 1 == curKL1Iter) ? (k_ - kL1OffsetLength) : kL1;
             if (isFirstLoopKL1Half) {
                 if (iter0 == 0) {
-                    curKL1 = CeilAlign(kL1 / DOUBLE_BUFFER_COUNT, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
+                    // 半载粒度须对齐到 baseK_，保证切分后的 curK0 仍是 baseK_ 整数倍
+                    // （int8 权重时 mmad 的 K 粒度为 32，16 对齐会切出非法 K 块）
+                    curKL1 = CeilAlign(kL1 / DOUBLE_BUFFER_COUNT, baseK_);
                 } else if (iter0 == 1) {
                     curKL1 = kL1 - kL1OffsetLength;
                 }

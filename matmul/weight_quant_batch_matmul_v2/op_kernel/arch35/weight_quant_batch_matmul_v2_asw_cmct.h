@@ -16,6 +16,8 @@
  *        结构对标 mat_mul_v3 的 mat_mul_pingpong_basic_cmct.h。
  *        保留 scale（per-tensor 标量 / per-channel uint64 向量，fixpipe 随路反量化）与
  *        A=fp16 x W=int8 混合输入；仅支持 ND、batchA==batchB==batchC；antiquantOffset 不支持。
+ *        自研 mmad 的 K 粒度须满足 B 侧 C0 对齐（int8 为 32 元素）：host 侧保证 K % 32 == 0
+ *        且 baseK/kL1 均为 32 的倍数，否则回退其它模板。
  */
 #pragma once
 
