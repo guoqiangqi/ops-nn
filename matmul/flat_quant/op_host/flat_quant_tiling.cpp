@@ -79,6 +79,7 @@ private:
     bool CheckGroupList();
     bool CheckDstDtype(ge::DataType outDtype) const;
     bool CheckDstTypeMax(ge::DataType outDtype) const;
+    bool CheckNAlignment(ge::DataType outDtype) const;
     void GetKernelMode(int64_t aivNum);
     uint8_t DetermineMmMode(ge::DataType outDtype) const;
     void CalculateWorkspace(int64_t aivNum, ge::DataType outDtype);
@@ -450,6 +451,24 @@ bool FlatQuantTiling::CheckDstTypeMax(ge::DataType outDtype) const
     return true;
 }
 
+bool FlatQuantTiling::CheckNAlignment(ge::DataType outDtype) const
+{
+    int64_t n = xShape_.GetDim(INDEX_TWO);
+    if (outDtype == ge::DT_FLOAT4_E2M1 || outDtype == ge::DT_INT4) {
+        OP_CHECK_IF(n % FACTOR_TWO != 0,
+                    OP_LOGE(tilingContext_->GetNodeName(),
+                            "When out dtype is FLOAT4_E2M1 or INT4, N2 must be even, got %ld.", n),
+                    return false);
+    }
+    if (outDtype == ge::DT_INT32) {
+        OP_CHECK_IF(
+            n % NUM_EIGHT != 0,
+            OP_LOGE(tilingContext_->GetNodeName(), "When out dtype is INT32, N2 must be multiple of 8, got %ld.", n),
+            return false);
+    }
+    return true;
+}
+
 bool FlatQuantTiling::ValidateAll()
 {
     if (!CheckShapes()) {
@@ -468,6 +487,9 @@ bool FlatQuantTiling::ValidateAll()
         return false;
     }
     if (!CheckDstTypeMax(outDtype)) {
+        return false;
+    }
+    if (!CheckNAlignment(outDtype)) {
         return false;
     }
     return true;
