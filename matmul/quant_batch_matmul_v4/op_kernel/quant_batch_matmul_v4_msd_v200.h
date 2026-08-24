@@ -158,6 +158,7 @@ private:
     GlobalTensor<xType>     x1Global_;
     GlobalTensor<wType>     x2Global_;
     GlobalTensor<half>      mmOutGlobal_;
+    GlobalTensor<float>     mmOutF32Global_;
     GlobalTensor<scaleType> x1ScaleGlobal_;
     GlobalTensor<uint64_t>  x2ScaleGlobal_;
     GlobalTensor<float>     yOffsetGlobal_;
@@ -298,6 +299,7 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     x1Global_.SetGlobalBuffer(reinterpret_cast<__gm__ xType *>(x1));
     x2Global_.SetGlobalBuffer(reinterpret_cast<__gm__ wType *>(x2));
     mmOutGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ half *>(workspace));
+    mmOutF32Global_.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(workspace));
     x1ScaleGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ scaleType *>(x1_scale));
     x2ScaleGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t *>(x2_scale));
     yOffsetGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(y_offset));
@@ -1136,10 +1138,15 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             }
         }
 
-        /* Final: clamp to yType bounds (ATK clamps golden & benchmark via
-         * torch.clamp(finfo); without this the kernel emits ±inf where the
-         * true value exceeds fp16 range — ATK case 8/15), then ONE fp16
-         * cast + UB->GM write of the fp32-accumulated result. */
+        /* Combine MSD high/low rows in fp32 before crossing the GM workspace.
+         * The old path independently cast both rows to fp16, so low-row
+         * rounding was amplified by the later high*16+low reconstruction
+         * (ATK case 5 worst point: 300.300781 -> 300.25).
+         *
+         * The compact fp32 geometry has exactly the same byte size as the old
+         * full fp16 geometry:
+         *   (baseM/2)*N*sizeof(float) == baseM*N*sizeof(half).
+         * Therefore workspace tiling and slot offsets stay unchanged. */
         {
             LocalTensor<float> finalAcc = ((groupNum_ - 1) & 1U) ? deqAccF32B_ : deqAccF32A_;
 #if QBMM_V200_DBG2
@@ -1151,19 +1158,27 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
                 PipeBarrier<PIPE_ALL>();
             }
 #endif
-            /* last V-pipe op is async; the MTE3 store must see the sum. The
-             * yType-bounds clamp lives in ComputeDequant (AFTER hi*16 + lo +
-             * yOffset amplification — clamping the group sums here cannot
-             * prevent final-y overflow). */
-            SetFlag<HardEvent::V_MTE3>(EVENT_ID1);
-            WaitFlag<HardEvent::V_MTE3>(EVENT_ID1);
-            LocalTensor<yType> outUb = vecOutQueue_.AllocTensor<yType>();
-            Cast(outUb, finalAcc, RoundMode::CAST_NONE, accCount);
+            const uint32_t logicalM = baseM_ / 2;
+            const uint32_t nFracCnt = curSingleN / 16;
+            for (uint32_t nf = 0; nf < nFracCnt; ++nf) {
+                for (uint32_t r = 0; r < logicalM; ++r) {
+                    const uint32_t src = nf * baseM_ * 16 + 2 * r * 16;
+                    const uint32_t dst = nf * logicalM * 16 + r * 16;
+                    Muls(deqValsF32_[dst], finalAcc[src], 16.0f, 16);
+                }
+            }
+            PipeBarrier<PIPE_V>();
+            for (uint32_t nf = 0; nf < nFracCnt; ++nf) {
+                for (uint32_t r = 0; r < logicalM; ++r) {
+                    const uint32_t src = nf * baseM_ * 16 + 2 * r * 16;
+                    const uint32_t dst = nf * logicalM * 16 + r * 16;
+                    Add(deqProdF32_[dst], deqValsF32_[dst], finalAcc[src + 16], 16);
+                }
+            }
             PipeBarrier<PIPE_V>();
             SetFlag<HardEvent::V_MTE3>(EVENT_ID1);
             WaitFlag<HardEvent::V_MTE3>(EVENT_ID1);
-            DataCopyCustom(mmOutGlobal_[workSpaceOffset], outUb, baseM_ * curSingleN);
-            vecOutQueue_.FreeTensor(outUb);
+            DataCopyCustom(mmOutF32Global_[workSpaceOffset / 2], deqProdF32_, logicalM * curSingleN);
         }
         /* NOTE: do NOT SetFlag M_MTE1/V_M here to pre-arm the MMCompute-entry
          * guards — device-verified (G2, 2026-08-18): flags left armed at kernel
@@ -1224,44 +1239,52 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
             vecCount_++;
             if (taskRation != 0 && vecCount_ % taskRation != subBlockIdx_) { continue; }
             if (offsetM + vecBaseM >= curCubeSingleM) { curVecBaseM = curCubeSingleM - offsetM; }
-            LocalTensor<half> mmOutLocal = vecInQueue_.AllocTensor<half>();
-            /* GM→UB 2D: per-row DataCopyPadCustom with alignBaseN dst stride.
-             * Source rows are interleaved (srcDim0 = curVecBaseN * 2).
-             * Each row padded to alignBaseN to match consumer's computeSize.
-             *
-             * 310P NZ-layout readback (VDEQ16 L0C→UB output is [16M][16N]
-             * fractal, NOT [2M][N] row-major like the 910B reference):
-             *   fractal (mFrac, nf) holds rows mFrac*16..mFrac*16+15 × cols
-             *   nf*16..nf*16+15 (256 half). Physical row p = mFrac*16 + rowIn
-             *   lives at fractal offset nf*256 + rowIn*16.
-             *   Logical output rows: high row = offsetM*2 + 2r,
-             *   low row = offsetM*2 + 1 + 2r (row-major high/low interleave).
-             * Verified via desc=42..45: mmOutUb[32]=0 (row2 garbage), [256]=-128
-             * (fractal1 row0). */
             uint32_t nFrac = curVecBaseN / 16;
-            for (uint32_t r = 0; r < curVecBaseM; ++r) {
-                uint32_t physRow = offsetM * 2 + 2 * r;
-                uint32_t mFrac = physRow / 16;
-                uint32_t rowIn = physRow % 16;
-                for (uint32_t nf = 0; nf < nFrac; ++nf) {
-                    DataCopyPadCustom(mmOutLocal[r * alignBaseN + nf * 16],
-                                      mmOutGlobal_[mmOutOffset + mFrac * curVecBaseN * 16 + nf * 256 + rowIn * 16],
-                                      DataCopyExtParams{1, static_cast<uint32_t>(16 * sizeof(half)), 0, 0, 0},
-                                      DataCopyPadExtParams<half>{});
+            if constexpr (quantType == QuantType::K_G) {
+                LocalTensor<float> mmOutLocal = vecInQueue_.AllocTensor<float>();
+                const uint32_t logicalM = baseM_ / 2;
+                const uint64_t blockBase = workSpaceOffset / 2;
+                const uint32_t firstNFrac = offsetN / 16;
+                for (uint32_t r = 0; r < curVecBaseM; ++r) {
+                    for (uint32_t nf = 0; nf < nFrac; ++nf) {
+                        const uint64_t src = blockBase
+                            + static_cast<uint64_t>(firstNFrac + nf) * logicalM * 16
+                            + (offsetM + r) * 16;
+                        DataCopyPadCustom(mmOutLocal[r * alignBaseN + nf * 16], mmOutF32Global_[src],
+                                          DataCopyExtParams{1, static_cast<uint32_t>(16 * sizeof(float)), 0, 0, 0},
+                                          DataCopyPadExtParams<float>{});
+                    }
                 }
-            }
-            for (uint32_t r = 0; r < curVecBaseM; ++r) {
-                uint32_t physRow = offsetM * 2 + 1 + 2 * r;
-                uint32_t mFrac = physRow / 16;
-                uint32_t rowIn = physRow % 16;
-                for (uint32_t nf = 0; nf < nFrac; ++nf) {
-                    DataCopyPadCustom(mmOutLocal[curVecBaseM * alignBaseN + r * alignBaseN + nf * 16],
-                                      mmOutGlobal_[mmOutOffset + mFrac * curVecBaseN * 16 + nf * 256 + rowIn * 16],
-                                      DataCopyExtParams{1, static_cast<uint32_t>(16 * sizeof(half)), 0, 0, 0},
-                                      DataCopyPadExtParams<half>{});
+                vecInQueue_.EnQue(mmOutLocal);
+            } else {
+                LocalTensor<half> mmOutLocal = vecInQueue_.AllocTensor<half>();
+                /* K_C retains the original full [16M][16N] fp16 NZ workspace. */
+                for (uint32_t r = 0; r < curVecBaseM; ++r) {
+                    uint32_t physRow = offsetM * 2 + 2 * r;
+                    uint32_t mFrac = physRow / 16;
+                    uint32_t rowIn = physRow % 16;
+                    for (uint32_t nf = 0; nf < nFrac; ++nf) {
+                        DataCopyPadCustom(mmOutLocal[r * alignBaseN + nf * 16],
+                                          mmOutGlobal_[mmOutOffset + mFrac * curVecBaseN * 16
+                                              + nf * 256 + rowIn * 16],
+                                          DataCopyExtParams{1, static_cast<uint32_t>(16 * sizeof(half)), 0, 0, 0},
+                                          DataCopyPadExtParams<half>{});
+                    }
                 }
+                for (uint32_t r = 0; r < curVecBaseM; ++r) {
+                    uint32_t physRow = offsetM * 2 + 1 + 2 * r;
+                    uint32_t mFrac = physRow / 16;
+                    uint32_t rowIn = physRow % 16;
+                    for (uint32_t nf = 0; nf < nFrac; ++nf) {
+                        DataCopyPadCustom(mmOutLocal[curVecBaseM * alignBaseN + r * alignBaseN + nf * 16],
+                                          mmOutGlobal_[mmOutOffset + mFrac * curVecBaseN * 16
+                                              + nf * 256 + rowIn * 16],
+                                          DataCopyExtParams{1, static_cast<uint32_t>(16 * sizeof(half)), 0, 0, 0},
+                                          DataCopyPadExtParams<half>{});
+                    }
+                }
+                vecInQueue_.EnQue(mmOutLocal);
             }
-            vecInQueue_.EnQue(mmOutLocal);
             ComputeDequant(mIdx, curVecBaseM, alignBaseN, curVecBaseN, offsetM);
             LocalTensor<yType> yLocal = vecOutQueue_.DeQue<yType>();
             /* UB→GM 2D: per-row DataCopyCustom with alignBaseN src stride,
@@ -1300,40 +1323,48 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     uint32_t mIdx, uint32_t curVecBaseM, uint32_t alignBaseN, uint32_t curVecBaseN, uint32_t offsetM)
 {
     uint32_t computeSize = curVecBaseM * alignBaseN;
-    LocalTensor<half> mmOutInUb = vecInQueue_.DeQue<half>();
-#ifdef QBMM_V200_DEBUG
-    /* P11 (desc=58): VectorCompute readback of mmOut (col 0..47, row-major
-     * after NZ regather). Verify col 32+ reads correct VDEQ16 values. */
-    if (GetBlockIdx() == 0 && vecCount_ == 1) {
-        AscendC::PipeBarrier<PIPE_ALL>();
-        DumpTensor(mmOutInUb, 58, 48);
-        DumpTensor(mmOutInUb[32], 59, 8);
-        AscendC::PipeBarrier<PIPE_ALL>();
-    }
-#endif
-    /* Zero-fill stale tail from DataCopyPadCustom (310P lacks DataCopyPad
-     * zero-fill). Tail = alignBaseN - curVecBaseN elements per row.
-     * Evidence: api-replacement-table.md line 124-125 recommends Duplicate
-     * for masking stale UB tail. Duplicate<half> on 310P has 128-element
-     * limit (behavior-differences.md line 157), but tail < 16, so safe.
-     * DeQue provides MTE2->V sync, so V pipe (Duplicate) can safely write. */
-    if (alignBaseN > curVecBaseN) {
-        uint32_t tailLen = alignBaseN - curVecBaseN;
-        for (uint32_t r = 0; r < curVecBaseM * 2; ++r) {
-            Duplicate(mmOutInUb[r * alignBaseN + curVecBaseN], half(0), tailLen);
+    if constexpr (quantType == QuantType::K_G) {
+        LocalTensor<float> mmOutInUb = vecInQueue_.DeQue<float>();
+        if (alignBaseN > curVecBaseN) {
+            uint32_t tailLen = alignBaseN - curVecBaseN;
+            for (uint32_t r = 0; r < curVecBaseM; ++r) {
+                Duplicate(mmOutInUb[r * alignBaseN + curVecBaseN], 0.0f, tailLen);
+            }
+            PipeBarrier<PIPE_V>();
         }
+        /* Materialize the compact fp32 workspace input in buffer3_, which is
+         * the common yOffset-add source below. */
+        Muls(buffer3_, mmOutInUb, 1.0f, computeSize);
+        PipeBarrier<PIPE_V>();
+        vecInQueue_.FreeTensor(mmOutInUb);
+    } else {
+        LocalTensor<half> mmOutInUb = vecInQueue_.DeQue<half>();
+#ifdef QBMM_V200_DEBUG
+        /* P11 (desc=58): VectorCompute readback of the K_C fp16 workspace. */
+        if (GetBlockIdx() == 0 && vecCount_ == 1) {
+            AscendC::PipeBarrier<PIPE_ALL>();
+            DumpTensor(mmOutInUb, 58, 48);
+            DumpTensor(mmOutInUb[32], 59, 8);
+            AscendC::PipeBarrier<PIPE_ALL>();
+        }
+#endif
+        if (alignBaseN > curVecBaseN) {
+            uint32_t tailLen = alignBaseN - curVecBaseN;
+            for (uint32_t r = 0; r < curVecBaseM * 2; ++r) {
+                Duplicate(mmOutInUb[r * alignBaseN + curVecBaseN], half(0), tailLen);
+            }
+            PipeBarrier<PIPE_V>();
+        }
+        uint32_t castSize = computeSize + ops::CeilDiv(computeSize, HALF_ALIGN) * HALF_ALIGN;
+        Cast(buffer1_, mmOutInUb, RoundMode::CAST_NONE, castSize);
+        PipeBarrier<PIPE_V>();
+        vecInQueue_.FreeTensor(mmOutInUb);
+        Muls(buffer2_, buffer1_, 16.0f, computeSize);
+        PipeBarrier<PIPE_V>();
+        uint32_t addStartAddr = ops::CeilDiv(computeSize, HALF_ALIGN) * HALF_ALIGN;
+        Add(buffer3_, buffer1_[addStartAddr], buffer2_, computeSize);
         PipeBarrier<PIPE_V>();
     }
-    uint32_t castSize = computeSize + ops::CeilDiv(computeSize, HALF_ALIGN) * HALF_ALIGN;
-    Cast(buffer1_, mmOutInUb, RoundMode::CAST_NONE, castSize);
-    PipeBarrier<PIPE_V>();
-    vecInQueue_.FreeTensor(mmOutInUb);
-    const float RIGHT_MOVE = 16.0f;
-    Muls(buffer2_, buffer1_, RIGHT_MOVE, computeSize);
-    PipeBarrier<PIPE_V>();
-    uint32_t addStartAddr = ops::CeilDiv(computeSize, HALF_ALIGN) * HALF_ALIGN;
-    Add(buffer3_, buffer1_[addStartAddr], buffer2_, computeSize);
-    PipeBarrier<PIPE_V>();
     uint32_t loop = alignBaseN / 64;
     uint8_t blkStride = static_cast<uint8_t>(alignBaseN * sizeof(float) / 32);
     BinaryRepeatParams param(1, 1, 1, blkStride, blkStride, 0);
@@ -1373,7 +1404,6 @@ QuantBatchMatmulV4MsdV200<xType, wType, scaleType, yType, quantType, bTrans, wei
     }
     if (GetBlockIdx() == 1 && vecCount_ == 1) {
         AscendC::PipeBarrier<PIPE_ALL>();
-        DumpTensor(mmOutInUb, 32, 16);  /* core 1 读回的 mmOut 输入 (期望 -128) */
         DumpTensor(buffer3_, 33, 16);   /* core 1 Add 合并后 (期望 -2176) */
         AscendC::PipeBarrier<PIPE_ALL>();
     }

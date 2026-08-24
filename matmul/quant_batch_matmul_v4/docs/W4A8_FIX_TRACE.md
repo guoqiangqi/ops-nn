@@ -388,3 +388,35 @@ kernel 退出无遗留 armed flag（规避 G2 跨 launch 毒化）。
    崩溃、18 CPU golden TIMEOUT——均非 kernel 问题
 3. 性能量化未做（本轮纯正确性回归）; Round 5 遗留 2 的性能方向不变
 
+# 第四轮：case 5 边际精度根因与 fp32 workspace 修复（Round 7，2026-08-21 晚）
+
+## 7.1 基线与复现
+
+- 正式合并 `person/quant_matmul_optimize/x2_nd@70670b76a`：
+  - 本地 merge commit `e019135fe`
+  - 远端 Docker merge commit `cec6a0183`
+- 使用双路径 OPP 环境变量复现 case 5：max/avg/rms ratio =
+  `2.014127/0.613846/0.575914`，仅 max 超阈值 2.0。
+- 成对累加实验 `(g0+g1)+(g2+g3)` 与顺序 fp32 累加输出逐位一致，排除组间加法顺序。
+
+## 7.2 DumpTensor 根因证据
+
+case 5 最差元素 `y[198,330]` 在 mIdx=24/nIdx=0 的高低位路径：
+
+- Cube fp32 累加：high=`-18.562500`，low=`300.300781`
+- 旧 half workspace 读回：high=`-18.562500`，low=`300.250000`
+- 旧重组：`low + high*16 = 3.250000`
+- 加 yOffset `-3.456463` 后为 `-0.206463`
+- 乘 x1Scale `2.705347` 后为 `-0.558554`，Cast 后 `-0.558594`
+
+根因：Cube→Vector workspace 将 high/low 独立 Cast 为 fp16，low 的 `-0.050781` 量化误差经后处理放大。
+
+## 7.3 修复与验证
+
+- Cube 侧先做 fp32 `low + high*16`，再写紧凑 fp32 workspace。
+- 空间恒等：`16*N*sizeof(fp16) == 8*N*sizeof(fp32)`，无需增加 workspace 或修改 tiling 槽位。
+- Vector 侧直接读取紧凑 fp32，K_C 原 fp16 路径保持不变。
+- case 5 修复后 ratio=`1.515172/0.346259/0.416385`，精度 PASS。
+- ATK case 0–15 全量回归：16/16 执行成功、16/16 精度 PASS。
+- case 16/17/19 的 CPU golden 在 `np.matmul` 触发 ATK `SoftTimeLimitExceeded`；
+  case 18 为超大 shape TIMEOUT。四条均无法形成精度比较结果，不属于 kernel 精度失败。
