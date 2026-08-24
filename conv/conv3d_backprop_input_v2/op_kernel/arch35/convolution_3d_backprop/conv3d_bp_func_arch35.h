@@ -508,7 +508,7 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
     self->ctx.l0aPongEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_M>());
     self->ctx.scaleEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::FIX_MTE2>());
     if (unlikely(hasBias)) {
-        self->ctx.btEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::M_MTE1>());
+        self->ctx.biasL1EventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_MTE2>());
     }
 
     if ASCEND_IS_AIC_SCALAR {
@@ -548,7 +548,7 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
             SetFlag<HardEvent::FIX_MTE2>(self->ctx.scaleEventId_);
         }
         if (unlikely(hasBias)) {
-            SetFlag<HardEvent::M_MTE1>(self->ctx.btEventId_);
+            SetFlag<HardEvent::MTE1_MTE2>(self->ctx.biasL1EventId_);
         }
     }
 
@@ -1152,11 +1152,6 @@ struct IterateAll {
     {
         bool hasBias = self->ctx.hasBias_;
         if (unlikely(hasBias && self->ctx.tiling_->isBiasFullLoad)) {
-            if (freeBiasFlag_) {
-                if ASCEND_IS_AIC_SCALAR {
-                    SetFlag<HardEvent::M_MTE1>(self->ctx.btEventId_);
-                }
-            }
             if (fullLoadBiasFlag_) {
                 Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
             }
@@ -1261,7 +1256,7 @@ struct End {
         GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_M>(self->ctx.l0aPongEventId_);
         GetTPipePtr()->ReleaseEventID<HardEvent::FIX_MTE2>(self->ctx.scaleEventId_);
         if (unlikely(self->ctx.hasBias_)) {
-            GetTPipePtr()->ReleaseEventID<HardEvent::M_MTE1>(self->ctx.btEventId_);
+            GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_MTE2>(self->ctx.biasL1EventId_);
         }
 
         if (self->ctx.tiling_->hf32Flag) {
