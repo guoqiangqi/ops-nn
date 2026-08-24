@@ -19,8 +19,8 @@
 #include "opdev/op_executor.h"
 
 namespace l0op {
-std::tuple<const aclTensorList*, const aclTensorList*, const aclTensorList*, const aclTensorList*> FusedAdam(
-    const aclTensorList* paramsRef, const aclTensorList* grads, const aclTensorList* expAvgsRef,
+std::tuple<const aclTensorList*,const aclTensorList*, const aclTensorList*, const aclTensorList*, const aclTensorList*> FusedAdam(
+    const aclTensorList* paramsRef, const aclTensorList* gradsRef, const aclTensorList* expAvgsRef,
     const aclTensorList* expAvgSqsRef, const aclTensorList* maxExpAvgSqsRef, const aclTensorList* stateSteps,
     const aclTensor* gradScaleOptional, const aclTensor* foundInfOptional, float lr, float beta1, float beta2,
     float weightDecay, float eps, bool amsgrad, bool maximize, aclOpExecutor* executor);

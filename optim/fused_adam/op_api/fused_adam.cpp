@@ -23,31 +23,36 @@
 #include "opdev/platform.h"
 #include "opdev/format_utils.h"
 #include "aclnn_kernels/common/op_error_check.h"
+#include <iostream>
 
 using namespace op;
 
 namespace l0op {
 OP_TYPE_REGISTER(FusedAdam);
 
-std::tuple<const aclTensorList*, const aclTensorList*, const aclTensorList*, const aclTensorList*> FusedAdam(
-    const aclTensorList* paramsRef, const aclTensorList* grads, const aclTensorList* expAvgsRef,
+std::tuple<const aclTensorList*, const aclTensorList*, const aclTensorList*, const aclTensorList*, const aclTensorList*> FusedAdam(
+    const aclTensorList* paramsRef, const aclTensorList* gradsRef, const aclTensorList* expAvgsRef,
     const aclTensorList* expAvgSqsRef, const aclTensorList* maxExpAvgSqsRef, const aclTensorList* stateSteps,
     const aclTensor* gradScaleOptional, const aclTensor* foundInfOptional, float lr, float beta1, float beta2,
     float weightDecay, float eps, bool amsgrad, bool maximize, aclOpExecutor* executor)
 {
-    L0_DFX(FusedAdam, paramsRef, grads, expAvgsRef, expAvgSqsRef, maxExpAvgSqsRef, stateSteps, gradScaleOptional,
+    std:: cout << "FusedAdam" << std::endl;
+    L0_DFX(FusedAdam, paramsRef, gradsRef, expAvgsRef, expAvgSqsRef, maxExpAvgSqsRef, stateSteps, gradScaleOptional,
            foundInfOptional, lr, beta1, beta2, weightDecay, eps, amsgrad, maximize);
+    std:: cout << "FusedAdam L0_DFX" << std::endl;
 
     auto retAicore = ADD_TO_LAUNCHER_LIST_AICORE(FusedAdam,
-                                                 OP_INPUT(paramsRef, grads, expAvgsRef, expAvgSqsRef, maxExpAvgSqsRef,
+                                                 OP_INPUT(paramsRef, gradsRef, expAvgsRef, expAvgSqsRef, maxExpAvgSqsRef,
                                                           stateSteps, gradScaleOptional, foundInfOptional),
-                                                 OP_OUTPUT(paramsRef, expAvgsRef, expAvgSqsRef, maxExpAvgSqsRef),
+                                                 OP_OUTPUT(paramsRef, gradsRef, expAvgsRef, expAvgSqsRef, maxExpAvgSqsRef),
                                                  OP_ATTR(lr, beta1, beta2, weightDecay, eps, amsgrad, maximize));
+    std:: cout << "FusedAdam ADD_TO_LAUNCHER_LIST_AICORE" << std::endl;
     if (retAicore != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "FusedAdam ADD_TO_LAUNCHER_LIST_AICORE failed.");
     }
-    return std::tuple<const aclTensorList*, const aclTensorList*, const aclTensorList*, const aclTensorList*>(
-        paramsRef, expAvgsRef, expAvgSqsRef, maxExpAvgSqsRef);
+    std:: cout << "FusedAdam ADD_TO_LAUNCHER_LIST_AICORE2" << std::endl;
+    return std::tuple<const aclTensorList*, const aclTensorList*, const aclTensorList*, const aclTensorList*, const aclTensorList*>(
+        paramsRef, gradsRef, expAvgsRef, expAvgSqsRef, maxExpAvgSqsRef);
 }
 
 } // namespace l0op

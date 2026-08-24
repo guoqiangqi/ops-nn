@@ -32,7 +32,7 @@ extern "C" {
  *
  * @param [in] paramsRef: device侧的aclTensorList，需要更新的参数列表。
  *   数据类型支持FLOAT、FLOAT16、BFLOAT16。数据格式支持ND。
- * @param [in] grads: device侧的aclTensorList，梯度列表。数据类型、shape需要与params一致。
+ * @param [in] gradsRef: device侧的aclTensorList，梯度列表。数据类型、shape需要与params一致。
  * @param [in] expAvgsRef: device侧的aclTensorList，优化器一阶矩。数据类型、shape需要与params一致。
  * @param [in] expAvgSqsRef: device侧的aclTensorList，优化器二阶矩。数据类型、shape需要与params一致。
  * @param [in] maxExpAvgSqsRef: device侧的aclTensorList，保存最大二阶矩。数据类型、shape需要与params一致。
@@ -51,7 +51,7 @@ extern "C" {
  * @return aclnnStatus: 返回状态码。
  */
 ACLNN_API aclnnStatus aclnnFusedAdamGetWorkspaceSize(
-    const aclTensorList* paramsRef, const aclTensorList* grads, const aclTensorList* expAvgsRef,
+    const aclTensorList* paramsRef, const aclTensorList* gradsRef, const aclTensorList* expAvgsRef,
     const aclTensorList* expAvgSqsRef, const aclTensorList* maxExpAvgSqsRef, const aclTensorList* stateSteps,
     const aclTensor* gradScaleOptional, const aclTensor* foundInfOptional, double lr, double beta1, double beta2,
     double weightDecay, double eps, bool amsgrad, bool maximize, uint64_t* workspaceSize, aclOpExecutor** executor);

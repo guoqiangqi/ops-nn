@@ -18,12 +18,14 @@
 
 #include "kernel_operator.h"
 #include "fused_adam_utils.h"
+#include "fused_adam_tiling_data.h"
+// #include "utils/debug/asc_printf.h"
 
 namespace FusedAdam {
 using namespace AscendC;
 
 constexpr int32_t BYTE_ONE_BLOCK = 32;
-constexpr int32_t BUFFER_NUM = 2;
+constexpr int32_t BUFFER_NUM = 1;
 constexpr int32_t INDEX_PARAMS = 0;
 constexpr int32_t INDEX_GRADS = 1;
 constexpr int32_t INDEX_EXP_AVG = 2;
@@ -33,16 +35,17 @@ constexpr int32_t INDEX_STEP = 5;
 constexpr int32_t BLOCK_SIZE_FOR_FLOAT32 = 8;
 
 constexpr int32_t SINGLE_BUFFER_COUNT = 12*1024/4;
-// constexpr int32_t SINGLE_BUFFER_COUNT_B16 = 10*1024/2;
 
 template <typename T>
-class FusedAdamKernelRegbase {
+class FusedAdamKernelRegBase {
     static constexpr bool isFloat = std::is_same_v<T, float>;
 public:
-    __aicore__ inline FusedAdamWKernel(TPipe* pipe) : pipe_(pipe){};
-    __aicore__ inline void Init(GM_ADDR params, GM_ADDR grads, GM_ADDR exp_avgs, GM_ADDR exp_avg_sqs, GM_ADDR max_exp_avg_sqs, GM_ADDR state_steps, GM_ADDR grad_scale, GM_ADDR found_inf, GM_ADDR params_ref, GM_ADDR grads_ref, GM_ADDR exp_avgs_ref, GM_ADDR exp_avg_sqs_ref, GM_ADDR max_exp_avg_sqs_ref, const FusedAdamWTilingData& tiling);
+    __aicore__ inline FusedAdamKernelRegBase(TPipe* pipe) : pipe_(pipe){};
+    __aicore__ inline void InitSingleTensorParam(uint32_t idx, uint64_t start, uint64_t end);
+    __aicore__ inline void Init(GM_ADDR params, GM_ADDR grads, GM_ADDR exp_avgs, GM_ADDR exp_avg_sqs, GM_ADDR max_exp_avg_sqs, GM_ADDR state_steps, GM_ADDR grad_scale, GM_ADDR found_inf, GM_ADDR params_ref, GM_ADDR grads_ref, GM_ADDR exp_avgs_ref, GM_ADDR exp_avg_sqs_ref, GM_ADDR max_exp_avg_sqs_ref, const FusedAdamTilingData& tilingData);
     __aicore__ inline void Process();
-    __aicore__ inline void InitCoreData();
+    __aicore__ inline float ScalarPow(float x, float y);
+    __aicore__ inline void InitCoreData(const FusedAdamTilingData& tiling);
     __aicore__ inline void ProcessSingleFP32(uint32_t tensorIndex, uint64_t tensorStartOffset, uint64_t tensorEndOffset);
     __aicore__ inline void ProcessSingleFP16BF16(uint32_t tensorIndex, uint64_t tensorStartOffset, uint64_t tensorEndOffset);
 private:
@@ -58,10 +61,10 @@ private:
     uint64_t useFoundInf_{0};
     uint64_t usedCoreNum_{0};
     const uint64_t* tensorDataCountList_ = nullptr;
-    uint64_t tensorsStart_{0};
-    uint64_t tensorsEnd_{0};
-    uint64_t tensorsStartOffset_{0};
-    uint64_t tensorsEndOffset_{0};
+    const uint32_t* tensorStartList_ = nullptr;
+    const uint32_t* tensorEndList_ = nullptr;
+    const uint64_t* tensorStartOffsetList_ = nullptr;
+    const uint64_t* tensorEndOffsetList_ = nullptr;
     // group2
     float stepCount_{0.0f};
     float invGradScaleValue_{1.0f};
@@ -89,6 +92,7 @@ private:
     ListTensorDesc maxExpAvgSqsList_;
     ListTensorDesc stateStepsList_;
     ListTensorDesc paramsOutList_;
+    ListTensorDesc gradsOutList_;
     ListTensorDesc expAvgsOutList_;
     ListTensorDesc expAvgSqsOutList_;
     ListTensorDesc maxExpAvgSqsOutList_;
@@ -123,8 +127,11 @@ private:
 };
 
 template <typename T>
-__aicore__ inline void FusedAdamKernelRegBase<T>::Init(GM_ADDR params, GM_ADDR grads, GM_ADDR exp_avgs, GM_ADDR exp_avg_sqs, GM_ADDR max_exp_avg_sqs, GM_ADDR state_steps, GM_ADDR grad_scale, GM_ADDR found_inf, GM_ADDR params_ref, GM_ADDR grads_ref, GM_ADDR exp_avgs_ref, GM_ADDR exp_avg_sqs_ref, GM_ADDR max_exp_avg_sqs_ref, const FusedAdamWTilingData& tiling) {
-    InitCoreData(tiling);
+__aicore__ inline void FusedAdamKernelRegBase<T>::Init(GM_ADDR params, GM_ADDR grads, GM_ADDR exp_avgs, GM_ADDR exp_avg_sqs, GM_ADDR max_exp_avg_sqs, GM_ADDR state_steps, GM_ADDR grad_scale, GM_ADDR found_inf, GM_ADDR params_ref, GM_ADDR grads_ref, GM_ADDR exp_avgs_ref, GM_ADDR exp_avg_sqs_ref, GM_ADDR max_exp_avg_sqs_ref, const FusedAdamTilingData& tilingData) {
+    // if (GetBlockIdx() >= usedCoreNum_) {
+    //     return;
+    // }
+    InitCoreData(tilingData);
     paramsList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(params));
     gradsList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(grads));
     expAvgsList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(exp_avgs));
@@ -139,38 +146,40 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::Init(GM_ADDR params, GM_ADDR g
         maxExpAvgSqsOutList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(max_exp_avg_sqs_ref));
     }
     if (useGradScale_) {
-        gmGradScale.SetGlobalBuffer((__gm__ float*)grad_scale, 1);
-        invGradScaleValue_ = 1.0f / static_cast<float>(gmGradScale.GetValue(0));
+        gmGradScale_.SetGlobalBuffer((__gm__ float*)grad_scale, 1);
+        invGradScaleValue_ = 1.0f / static_cast<float>(gmGradScale_.GetValue(0));
     }
     if (useFoundInf_) {
-        gmFoundInf.SetGlobalBuffer((__gm__ float*)found_inf, 1);
+        gmFoundInf_.SetGlobalBuffer((__gm__ float*)found_inf, 1);
     }
     // FP32: 直接使用float类型，无需额外的cast区域
-    pipe_->InitBuffer(paramBuf1_, BUFFER_NUM, SINGLE_BUFFER_COUNT * sizeof(float));
-    pipe_->InitBuffer(paramBuf2_, BUFFER_NUM, SINGLE_BUFFER_COUNT * sizeof(float));
-    pipe_->InitBuffer(gradBuf1_, BUFFER_NUM, SINGLE_BUFFER_COUNT * sizeof(float));
-    pipe_->InitBuffer(gradBuf2_, BUFFER_NUM, SINGLE_BUFFER_COUNT * sizeof(float));
-    pipe_->InitBuffer(mBuf1_, BUFFER_NUM, SINGLE_BUFFER_COUNT * sizeof(float));
-    pipe_->InitBuffer(mBuf2_, BUFFER_NUM, SINGLE_BUFFER_COUNT * sizeof(float));
-    pipe_->InitBuffer(vBuf1_, BUFFER_NUM, SINGLE_BUFFER_COUNT * sizeof(float));
-    pipe_->InitBuffer(vBuf2_, BUFFER_NUM, SINGLE_BUFFER_COUNT * sizeof(float));
+    pipe_->InitBuffer(paramBuf1_, SINGLE_BUFFER_COUNT * sizeof(float));
+    pipe_->InitBuffer(paramBuf2_, SINGLE_BUFFER_COUNT * sizeof(float));
+    pipe_->InitBuffer(gradBuf1_, SINGLE_BUFFER_COUNT * sizeof(float));
+    pipe_->InitBuffer(gradBuf2_, SINGLE_BUFFER_COUNT * sizeof(float));
+    pipe_->InitBuffer(grad2Buf1_, SINGLE_BUFFER_COUNT * sizeof(float));
+    pipe_->InitBuffer(grad2Buf2_, SINGLE_BUFFER_COUNT * sizeof(float));
+    pipe_->InitBuffer(mBuf1_, SINGLE_BUFFER_COUNT * sizeof(float));
+    pipe_->InitBuffer(mBuf2_, SINGLE_BUFFER_COUNT * sizeof(float));
+    pipe_->InitBuffer(vBuf1_, SINGLE_BUFFER_COUNT * sizeof(float));
+    pipe_->InitBuffer(vBuf2_, SINGLE_BUFFER_COUNT * sizeof(float));
     if (amsgrad_) {
-        pipe_->InitBuffer(maxvBuf1_, BUFFER_NUM, SINGLE_BUFFER_COUNT * sizeof(float));
-        pipe_->InitBuffer(maxvBuf2_, BUFFER_NUM, SINGLE_BUFFER_COUNT * sizeof(float));
+        pipe_->InitBuffer(maxvBuf1_, SINGLE_BUFFER_COUNT * sizeof(float));
+        pipe_->InitBuffer(maxvBuf2_, SINGLE_BUFFER_COUNT * sizeof(float));
     }
     if constexpr (!isFloat) {
         // FP32: 直接使用float类型，无需额外的cast区域
-        pipe_->InitBuffer(paramB16Buf1_, BUFFER_NUM, SINGLE_BUFFER_COUNT * sizeof(T));
-        pipe_->InitBuffer(paramB16Buf2_, BUFFER_NUM, SINGLE_BUFFER_COUNT * sizeof(T));
-        pipe_->InitBuffer(gradB16Buf1_, BUFFER_NUM, SINGLE_BUFFER_COUNT * sizeof(T));
-        pipe_->InitBuffer(gradB16Buf2_, BUFFER_NUM, SINGLE_BUFFER_COUNT * sizeof(T));
-        pipe_->InitBuffer(mBufB161_, BUFFER_NUM, SINGLE_BUFFER_COUNT * sizeof(T));
-        pipe_->InitBuffer(mBufB162_, BUFFER_NUM, SINGLE_BUFFER_COUNT * sizeof(T));
-        pipe_->InitBuffer(vBufB161_, BUFFER_NUM, SINGLE_BUFFER_COUNT * sizeof(T));
-        pipe_->InitBuffer(vBufB162_, BUFFER_NUM, SINGLE_BUFFER_COUNT * sizeof(T));
+        pipe_->InitBuffer(paramB16Buf1_, SINGLE_BUFFER_COUNT * sizeof(T));
+        pipe_->InitBuffer(paramB16Buf2_, SINGLE_BUFFER_COUNT * sizeof(T));
+        pipe_->InitBuffer(gradB16Buf1_, SINGLE_BUFFER_COUNT * sizeof(T));
+        pipe_->InitBuffer(gradB16Buf2_, SINGLE_BUFFER_COUNT * sizeof(T));
+        pipe_->InitBuffer(mB16Buf1_, SINGLE_BUFFER_COUNT * sizeof(T));
+        pipe_->InitBuffer(mB16Buf2_, SINGLE_BUFFER_COUNT * sizeof(T));
+        pipe_->InitBuffer(vB16Buf1_, SINGLE_BUFFER_COUNT * sizeof(T));
+        pipe_->InitBuffer(vB16Buf2_, SINGLE_BUFFER_COUNT * sizeof(T));
         if (amsgrad_) {
-            pipe_->InitBuffer(maxvB16Buf1_, BUFFER_NUM, SINGLE_BUFFER_COUNT * sizeof(T));
-            pipe_->InitBuffer(maxvB16Buf2_, BUFFER_NUM, SINGLE_BUFFER_COUNT * sizeof(T));
+            pipe_->InitBuffer(maxvB16Buf1_, SINGLE_BUFFER_COUNT * sizeof(T));
+            pipe_->InitBuffer(maxvB16Buf2_, SINGLE_BUFFER_COUNT * sizeof(T));
         }
     }
     pipe_->InitBuffer(powBuf1_, 32);
@@ -178,23 +187,22 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::Init(GM_ADDR params, GM_ADDR g
 }
 
 template <typename T>
-__aicore__ inline void FusedAdamKernelRegBase<T>::InitCoreData(const FusedAdamWTilingData& tiling) {
-    blockIdx = GetBlockIdx();
-    lr_ = tiling.lr;
-    beta1_ = tiling.beta1;
-    beta2_ = tiling.beta2;
-    weightDecay_ = tiling.weightDecay;
-    eps_ = tiling.eps;
-    amsgrad_ = tiling.amsgrad;
-    maximize_ = tiling.maximize;
-    useGradScale_ = tiling.useGradScale;
-    useFoundInf_ = tiling.useFoundInf;
-    usedCoreNum_ = tiling.usedCoreNum;
-    tensorDataCountList_ = tilingData->tensorDataCountList;
-    tensorStart_ = tiling.tensorStartList[blockIdx];
-    tensorEnd_ = tiling.tensorEndList[blockIdx];
-    tensorStartOffset_ = tiling.tensorStartOffsetList[blockIdx];
-    tensorEndOffset_ = tiling.tensorEndOffsetList[blockIdx];
+__aicore__ inline void FusedAdamKernelRegBase<T>::InitCoreData(const FusedAdamTilingData& tilingData) {
+    lr_ = tilingData.lr;
+    beta1_ = tilingData.beta1;
+    beta2_ = tilingData.beta2;
+    weightDecay_ = tilingData.weightDecay;
+    eps_ = tilingData.eps;
+    amsgrad_ = tilingData.amsgrad;
+    maximize_ = tilingData.maximize;
+    useGradScale_ = tilingData.useGradScale;
+    useFoundInf_ = tilingData.useFoundInf;
+    usedCoreNum_ = tilingData.usedCoreNum;
+    tensorDataCountList_ = tilingData.tensorDataCountList_;
+    tensorStartList_ = tilingData.tensorStartList_;
+    tensorEndList_ = tilingData.tensorEndList_;
+    tensorStartOffsetList_ = tilingData.tensorStartOffsetList_;
+    tensorEndOffsetList_ = tilingData.tensorEndOffsetList_;
 }
 
 template <typename T>
@@ -207,14 +215,14 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::InitSingleTensorParam(uint32_t
     gmParamsOut_.SetGlobalBuffer(paramsOutList_.GetDataPtr<T>(idx)+start, count);
     gmGradsOut_.SetGlobalBuffer(gradsOutList_.GetDataPtr<T>(idx)+start, count);
     gmExpAvgOut_.SetGlobalBuffer(expAvgsOutList_.GetDataPtr<T>(idx)+start, count);
-    gmExpAvgSqsOut.SetGlobalBuffer(expAvgSqsOutList_.GetDataPtr<T>(idx)+start, count);
+    gmExpAvgSqsOut_.SetGlobalBuffer(expAvgSqsOutList_.GetDataPtr<T>(idx)+start, count);
     if (amsgrad_) {
-        gmMaxExpAvgSqs.SetGlobalBuffer(maxExpAvgSqsList_.GetDataPtr<T>(idx)+start, count);
-        gmMaxExpAvgSqsOut.SetGlobalBuffer(maxExpAvgSqsOutList_.GetDataPtr<T>(idx)+start, count);
+        gmMaxExpAvgSqs_.SetGlobalBuffer(maxExpAvgSqsList_.GetDataPtr<T>(idx)+start, count);
+        gmMaxExpAvgSqsOut_.SetGlobalBuffer(maxExpAvgSqsOutList_.GetDataPtr<T>(idx)+start, count);
     }
 
-    gmStateSteps.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(stateStepsList_.GetDataPtr<float>(idx)), 1);
-    stepCount_ = static_cast<float>(gmStateSteps.GetValue(0));
+    gmStateSteps_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(stateStepsList_.GetDataPtr<float>(idx)), 1);
+    stepCount_ = static_cast<float>(gmStateSteps_.GetValue(0));
     stepCount_ += 1;
     float biasCorrection1 = 1.0f - ScalarPow(beta1_, stepCount_);
     float biasCorrection2 = 1.0f - ScalarPow(beta2_, stepCount_);
@@ -225,8 +233,8 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::InitSingleTensorParam(uint32_t
 template <typename T>
 __aicore__ inline float FusedAdamKernelRegBase<T>::ScalarPow(float x, float y)
 {
-    LocalTensor<float> baseLocal = tempBuf_.Get<float>();
-    LocalTensor<float> outLocal = tempBuf2_.Get<float>();
+    LocalTensor<float> baseLocal = powBuf1_.Get<float>();
+    LocalTensor<float> outLocal = powBuf2_.Get<float>();
     PipeBarrier<PIPE_V>();
     Duplicate(baseLocal, x, BLOCK_SIZE_FOR_FLOAT32);
     PipeBarrier<PIPE_V>();
@@ -243,33 +251,62 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::Process() {
     if (GetBlockIdx() >= usedCoreNum_) {
         return;
     }
+    // InitSingleTensorParam(0,0,8);
+    // PipeBarrier<PIPE_ALL>();
+    // if constexpr (std::is_same_v<T, float>) {
+    // Duplicate(powBuf1_.Get<float>(), 0.0f, BLOCK_SIZE_FOR_FLOAT32);
+    // PipeBarrier<PIPE_V>();
+    // event_t eventIdVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+    // SetFlag<HardEvent::V_MTE3>(eventIdVToMTE3);
+    // WaitFlag<HardEvent::V_MTE3>(eventIdVToMTE3);
+    // // DataCopyPad(gmParams_, powBuf1_.Get<float>(), {1, static_cast<uint16_t>(8 * sizeof(float)), 0, 0});
+    // // DataCopyPad(gmExpAvg_, powBuf1_.Get<float>(), {1, static_cast<uint16_t>(8 * sizeof(float)), 0, 0});
+    // // DataCopyPad(gmExpAvgSqs_, powBuf1_.Get<float>(), {1, static_cast<uint16_t>(8 * sizeof(float)), 0, 0});
+    // // DataCopyPad(gmMaxExpAvgSqs_, powBuf1_.Get<float>(), {1, static_cast<uint16_t>(8 * sizeof(float)), 0, 0});
+    // // DataCopyPad(gmParamsOut_, powBuf1_.Get<float>(), {1, static_cast<uint16_t>(8 * sizeof(float)), 0, 0});
+    // // DataCopyPad(gmExpAvgOut_, powBuf1_.Get<float>(), {1, static_cast<uint16_t>(8 * sizeof(float)), 0, 0});
+    // // DataCopyPad(gmExpAvgSqsOut_, powBuf1_.Get<float>(), {1, static_cast<uint16_t>(8 * sizeof(float)), 0, 0});
+    // // DataCopyPad(gmMaxExpAvgSqsOut_, powBuf1_.Get<float>(), {1, static_cast<uint16_t>(8 * sizeof(float)), 0, 0});
+    // }
+    // PipeBarrier<PIPE_ALL>();
     if (this->useFoundInf_) {
-        float foundInfValue = static_cast<float>(gmFoundInf.GetValue(0));
+        float foundInfValue = static_cast<float>(gmFoundInf_.GetValue(0));
         if (foundInfValue == 1.0f) {
             return;
         }
     }
+    uint32_t tensorStart = tensorStartList_[GetBlockIdx()];
+    uint32_t tensorEnd = tensorEndList_[GetBlockIdx()];
+    uint64_t tensorStartOffset = tensorStartOffsetList_[GetBlockIdx()];
+    uint64_t tensorEndOffset = tensorEndOffsetList_[GetBlockIdx()];
     if constexpr (std::is_same_v<T, float>) {
-        if (tensorStart_ == tensorEnd_) {
-            ProcessSingleFP32(tensorStart_, tensorStartOffset_, tensorEndOffset_ - tensorStartOffset_);
+        if ((tensorStart == tensorEnd) && (tensorEndOffset == tensorStartOffset)) {
+            return;
+        }
+        else if (tensorStart == tensorEnd) {
+            ProcessSingleFP32(tensorStart, tensorStartOffset, tensorEndOffset - tensorStartOffset);
         } else {
-            ProcessSingleFP32(tensorStart_, tensorStartOffset_, tensorDataCountList_[idx] - tensorStartOffset_);
-            for (idx = tensorStart_ + 1; idx < tensorEnd_; i++) {
-                ProcessSingleFP32(idx, 0, tensorDataCountList_[idx]);
-            }
-            ProcessSingleFP32(tensorEnd_, 0, tensorEndOffset_);
+            ProcessSingleFP32(tensorStart, tensorStartOffset, tensorDataCountList_[tensorStart] - tensorStartOffset);
+            // for (uint32_t idx = tensorStart + 1; idx < tensorEnd; idx++) {
+            //     ProcessSingleFP32(idx, 0, tensorDataCountList_[idx]);
+            // }
+            ProcessSingleFP32(tensorEnd, 0, tensorEndOffset);
         }
     } else {
-        if (tensorStart_ == tensorEnd_) {
-            ProcessSingleFP16BF16(tensorStart_, tensorStartOffset_, tensorEndOffset_ - tensorStartOffset_);
-        } else {
-            ProcessSingleFP16BF16(tensorStart_, tensorStartOffset_, tensorDataCountList_[idx] - tensorStartOffset_);
-            for (idx = tensorStart_ + 1; idx < tensorEnd_; i++) {
-                ProcessSingleFP16BF16(idx, 0, tensorDataCountList_[idx]);
-            }
-            ProcessSingleFP16BF16(tensorEnd_, 0, tensorEndOffset_);
-        }
+        // if ((tensorStart == tensorEnd) && (tensorEndOffset == tensorStartOffset)) {
+        //     return;
+        // }
+        // else if (tensorStart == tensorEnd) {
+        //     ProcessSingleFP16BF16(tensorStart, tensorStartOffset, tensorEndOffset - tensorStartOffset);
+        // } else {
+        //     ProcessSingleFP16BF16(tensorStart, tensorStartOffset, tensorDataCountList_[tensorStart] - tensorStartOffset);
+        //     for (uint32_t idx = tensorStart + 1; idx < tensorEnd; idx++) {
+        //         ProcessSingleFP16BF16(idx, 0, tensorDataCountList_[idx]);
+        //     }
+        //     ProcessSingleFP16BF16(tensorEnd, 0, tensorEndOffset);
+        // }
     }
+    PipeBarrier<PIPE_ALL>();
 }
 
 template <typename T>
@@ -279,6 +316,10 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ProcessSingleFP32(uint32_t idx
     uint64_t count = end - start;
     uint64_t loopNum = (count + SINGLE_BUFFER_COUNT -1) / SINGLE_BUFFER_COUNT;
     uint64_t lastLoopCount = count % SINGLE_BUFFER_COUNT;
+    // printf("fmt string int idx: %d\n", idx);
+    // printf("fmt string int count: %d\n", count);
+    // printf("fmt string int loopNum: %d\n", loopNum);
+    // printf("fmt string int lastLoopCount: %d\n", lastLoopCount);
     // param
     SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
     SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID1);
@@ -292,32 +333,32 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ProcessSingleFP32(uint32_t idx
     auto paramSyncID = pingpongflag ? EVENT_ID0 : EVENT_ID1;
     auto gradSyncID = pingpongflag ? EVENT_ID2 : EVENT_ID3;
     auto mvmaxvSyncID = pingpongflag ? EVENT_ID4 : EVENT_ID5;
-    LocalTensor<float> paramBuf = pingpongflag ? paramBuf1_.Get() : paramBuf2_.Get();
-    LocalTensor<float> gradBuf = pingpongflag ? gradBuf1_.Get() : gradBuf2_.Get();
-    LocalTensor<float> mBuf = pingpongflag ? mBuf1_.Get() : mBuf2_.Get();
-    LocalTensor<float> vBuf = pingpongflag ? paramBuf1_.Get() : paramBuf2_.Get();
-    if (amsgrad_) {
-        LocalTensor<float> maxvBuf = pingpongflag ? maxvBuf1_.Get() : maxvBuf2_.Get();
-    }
-    uint32_t oneRepeatSize = AscendC::GetVecLen() / sizeof(float);
-    for (uint64_t i=0; i<LoopNum; i++) {
+    LocalTensor<float> paramBuf = pingpongflag ? paramBuf1_.Get<float>() : paramBuf2_.Get<float>();
+    LocalTensor<float> gradBuf = pingpongflag ? gradBuf1_.Get<float>() : gradBuf2_.Get<float>();
+    LocalTensor<float> grad2Buf = pingpongflag ? grad2Buf1_.Get<float>() : grad2Buf2_.Get<float>();
+    LocalTensor<float> mBuf = pingpongflag ? mBuf1_.Get<float>() : mBuf2_.Get<float>();
+    LocalTensor<float> vBuf = pingpongflag ? vBuf1_.Get<float>() : vBuf2_.Get<float>();
+    LocalTensor<float> maxvBuf = pingpongflag ? maxvBuf1_.Get<float>() : maxvBuf2_.Get<float>();
+    uint32_t oneRepeatSize = GetVecLen() / sizeof(float);
+    for (uint64_t i=0; i<loopNum; i++) {
         uint64_t offset = i*SINGLE_BUFFER_COUNT;
-        uint64_t dataCount = (i==LoopNum-1) ? lastLoopCount : SINGLE_BUFFER_COUNT;
-        uint16_t repeatTimes = AscendC::CeilDivision(static_cast<uint32_t>(len), oneRepeatSize);
+        uint64_t dataCount = (i==loopNum-1) ? lastLoopCount : SINGLE_BUFFER_COUNT;
+        uint16_t repeatTimes = CeilDivision(static_cast<uint32_t>(dataCount), oneRepeatSize);
         DataCopyParams copyParams = {1, static_cast<uint16_t>(dataCount * sizeof(float)), 0, 0};
         DataCopyPadParams padParams = {false, 0, 0, 0};
+        // printf("fmt string int dataCount: %d\n", dataCount);
 
         // init
         paramSyncID = pingpongflag ? EVENT_ID0 : EVENT_ID1;
         gradSyncID = pingpongflag ? EVENT_ID2 : EVENT_ID3;
         mvmaxvSyncID = pingpongflag ? EVENT_ID4 : EVENT_ID5;
-        paramBuf = pingpongflag ? paramBuf1_.Get() : paramBuf2_.Get();
-        gradBuf = pingpongflag ? gradBuf1_.Get() : gradBuf2_.Get();
-        grad2Buf = pingpongflag ? grad2Buf1_.Get() : grad2Buf2_.Get();
-        mBuf = pingpongflag ? mBuf1_.Get() : mBuf2_.Get();
-        vBuf = pingpongflag ? paramBuf1_.Get() : paramBuf2_.Get();
+        paramBuf = pingpongflag ? paramBuf1_.Get<float>() : paramBuf2_.Get<float>();
+        gradBuf = pingpongflag ? gradBuf1_.Get<float>() : gradBuf2_.Get<float>();
+        grad2Buf = pingpongflag ? grad2Buf1_.Get<float>() : grad2Buf2_.Get<float>();
+        mBuf = pingpongflag ? mBuf1_.Get<float>() : mBuf2_.Get<float>();
+        vBuf = pingpongflag ? vBuf1_.Get<float>() : vBuf2_.Get<float>();
         if (amsgrad_) {
-            maxvBuf = pingpongflag ? maxvBuf1_.Get() : maxvBuf2_.Get();
+            maxvBuf = pingpongflag ? maxvBuf1_.Get<float>() : maxvBuf2_.Get<float>();
         }
 
         // COMPUTE
@@ -327,7 +368,7 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ProcessSingleFP32(uint32_t idx
 
         WaitFlag<HardEvent::MTE2_V>(gradSyncID);
         if (useGradScale_) {
-            Muls(gradBuf, gradBuf, invGradScaleValue_, dataCount);
+            Muls(gradBuf, gradBuf, 0.01f, dataCount);
         }
 
         WaitFlag<HardEvent::MTE3_MTE2>(paramSyncID);
@@ -336,16 +377,16 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ProcessSingleFP32(uint32_t idx
 
         PipeBarrier<PIPE_V>();
         WaitFlag<HardEvent::MTE2_V>(paramSyncID);
-        if (maximize) {
-            asc_vf_call<MaximizeAndWeightDecayFP32>(grad2Buf.GetPhyAddr(), paramBuf.GetPhyAddr(), gradBuf.GetPhyAddr(), weightDecay_, dataCount, oneRepeatSize, repeatTimes);
+        if (maximize_) {
+            asc_vf_call<MaximizeAndWeightDecayFP32>((__ubuf__ float*)grad2Buf.GetPhyAddr(), (__ubuf__ float*)paramBuf.GetPhyAddr(), (__ubuf__ float*)gradBuf.GetPhyAddr(), weightDecay_, dataCount, oneRepeatSize, repeatTimes);
         } else {
-            asc_vf_call<WeightDecayFP32>(grad2Buf.GetPhyAddr(), paramBuf.GetPhyAddr(), gradBuf.GetPhyAddr(), weightDecay_, dataCount, oneRepeatSize, repeatTimes);
+            asc_vf_call<WeightDecayFP32>((__ubuf__ float*)grad2Buf.GetPhyAddr(), (__ubuf__ float*)paramBuf.GetPhyAddr(), (__ubuf__ float*)gradBuf.GetPhyAddr(), weightDecay_, dataCount, oneRepeatSize, repeatTimes);
         }
         SetFlag<HardEvent::V_MTE3>(gradSyncID);
 
         WaitFlag<HardEvent::V_MTE3>(gradSyncID);
         if (useGradScale_) {
-            DataCopyPad(gmGradsOut_[offset], gradBuf, copyParams, padParams);
+            DataCopyPad(gmGrads_[offset], gradBuf, copyParams);
         }
         SetFlag<HardEvent::MTE3_MTE2>(gradSyncID);
 
@@ -359,34 +400,34 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ProcessSingleFP32(uint32_t idx
 
         WaitFlag<HardEvent::MTE2_V>(mvmaxvSyncID);
         if (amsgrad_) {
-            asc_vf_call<UpdateMVMaxV>(mBuf.GetPhyAddr(), vBuf.GetPhyAddr(), maxvBuf.GetPhyAddr(), grad2Buf.GetPhyAddr(), beta1_, beta2_, 1.0f - beta1_, 1.0f - beta2_, dataCount, oneRepeatSize, repeatTimes);
+            asc_vf_call<UpdateMVMaxVFP32>((__ubuf__ float*)mBuf.GetPhyAddr(), (__ubuf__ float*)vBuf.GetPhyAddr(), (__ubuf__ float*)maxvBuf.GetPhyAddr(), (__ubuf__ float*)grad2Buf.GetPhyAddr(), beta1_, beta2_, 1.0f - beta1_, 1.0f - beta2_, dataCount, oneRepeatSize, repeatTimes);
         } else {
-            asc_vf_call<UpdateMV>(mBuf.GetPhyAddr(), vBuf.GetPhyAddr(), grad2Buf.GetPhyAddr(), beta1_, beta2_, 1.0f - beta1_, 1.0f - beta2_, dataCount, oneRepeatSize, repeatTimes);
+            asc_vf_call<UpdateMVFP32>((__ubuf__ float*)mBuf.GetPhyAddr(), (__ubuf__ float*)vBuf.GetPhyAddr(), (__ubuf__ float*)grad2Buf.GetPhyAddr(), beta1_, beta2_, 1.0f - beta1_, 1.0f - beta2_, dataCount, oneRepeatSize, repeatTimes);
         }
 
         PipeBarrier<PIPE_V>();
 
         if (amsgrad_) {
-            asc_vf_call<UpdateParamFP32>(paramBuf.GetPhyAddr(), mBuf.GetPhyAddr(), maxvBuf.GetPhyAddr(), -stepSize_, biasCorrection2Sqrt_, dataCount, oneRepeatSize, repeatTimes);
+            asc_vf_call<UpdateParamFP32>((__ubuf__ float*)paramBuf.GetPhyAddr(), (__ubuf__ float*)mBuf.GetPhyAddr(), (__ubuf__ float*)maxvBuf.GetPhyAddr(), -stepSize_, biasCorrection2Sqrt_, eps_, dataCount, oneRepeatSize, repeatTimes);
         } else {
-            asc_vf_call<UpdateParamFP32>(paramBuf.GetPhyAddr(), mBuf.GetPhyAddr(), vBuf.GetPhyAddr(), -stepSize_, biasCorrection2Sqrt_, dataCount, oneRepeatSize, repeatTimes);
+            asc_vf_call<UpdateParamFP32>((__ubuf__ float*)paramBuf.GetPhyAddr(), (__ubuf__ float*)mBuf.GetPhyAddr(), (__ubuf__ float*)vBuf.GetPhyAddr(), -stepSize_, biasCorrection2Sqrt_, eps_, dataCount, oneRepeatSize, repeatTimes);
         }
         SetFlag<HardEvent::V_MTE3>(mvmaxvSyncID);
         SetFlag<HardEvent::V_MTE3>(paramSyncID);
 
         WaitFlag<HardEvent::V_MTE3>(mvmaxvSyncID);
-        DataCopyPad(gmExpAvgOut_[offset], mBuf, copyParams, padParams);
-        DataCopyPad(gmExpAvgSqsOut_[offset], vBuf, copyParams, padParams);
+        DataCopyPad(gmExpAvg_[offset], mBuf, copyParams);
+        DataCopyPad(gmExpAvgSqs_[offset], vBuf, copyParams);
         if (amsgrad_) {
-            DataCopyPad(gmMaxExpAvgSqsOut_[offset], maxvBuf, copyParams, padParams);
+            DataCopyPad(gmMaxExpAvgSqs_[offset], maxvBuf, copyParams);
         }
         SetFlag<HardEvent::MTE3_MTE2>(mvmaxvSyncID);
 
         WaitFlag<HardEvent::V_MTE3>(paramSyncID);
-        DataCopyPad(gmParamsOut_[offset], paramBuf, copyParams, padParams);
+        DataCopyPad(gmParams_[offset], paramBuf, copyParams);
         SetFlag<HardEvent::MTE3_MTE2>(paramSyncID);
 
-        pingpongflag = !pingpongflag;
+        // pingpongflag = !pingpongflag;
     }
     WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
     WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID1);
@@ -416,47 +457,44 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ProcessSingleFP16BF16(uint32_t
     auto paramSyncID = pingpongflag ? EVENT_ID0 : EVENT_ID1;
     auto gradSyncID = pingpongflag ? EVENT_ID2 : EVENT_ID3;
     auto mvmaxvSyncID = pingpongflag ? EVENT_ID4 : EVENT_ID5;
-    LocalTensor<float> paramB16Buf = pingpongflag ? paramB16Buf1_.Get() : paramB16Buf2_.Get();
-    LocalTensor<float> gradB16Buf = pingpongflag ? gradB16Buf1_.Get() : gradB16Buf2_.Get();
-    LocalTensor<float> mB16Buf = pingpongflag ? mB16Buf1_.Get() : mB16Buf2_.Get();
-    LocalTensor<float> vB16Buf = pingpongflag ? paramB16Buf1_.Get() : paramB16Buf2_.Get();
-    if (amsgrad_) {
-        LocalTensor<float> maxvB16Buf = pingpongflag ? maxvB16Buf1_.Get() : maxvB16Buf2_.Get();
-    }
-    LocalTensor<float> paramBuf = pingpongflag ? paramBuf1_.Get() : paramBuf2_.Get();
-    LocalTensor<float> gradBuf = pingpongflag ? gradBuf1_.Get() : gradBuf2_.Get();
-    LocalTensor<float> mBuf = pingpongflag ? mBuf1_.Get() : mBuf2_.Get();
-    LocalTensor<float> vBuf = pingpongflag ? paramBuf1_.Get() : paramBuf2_.Get();
-    if (amsgrad_) {
-        LocalTensor<float> maxvBuf = pingpongflag ? maxvBuf1_.Get() : maxvBuf2_.Get();
-    }
-    uint32_t oneRepeatSize = AscendC::GetVecLen() / sizeof(float);
-    for (uint64_t i=0; i<LoopNum; i++) {
+    LocalTensor<T> paramB16Buf = pingpongflag ? paramB16Buf1_.Get<T>() : paramB16Buf2_.Get<T>();
+    LocalTensor<T> gradB16Buf = pingpongflag ? gradB16Buf1_.Get<T>() : gradB16Buf2_.Get<T>();
+    LocalTensor<T> mB16Buf = pingpongflag ? mB16Buf1_.Get<T>() : mB16Buf2_.Get<T>();
+    LocalTensor<T> vB16Buf = pingpongflag ? paramB16Buf1_.Get<T>() : paramB16Buf2_.Get<T>();
+    LocalTensor<T> maxvB16Buf = pingpongflag ? maxvB16Buf1_.Get<T>() : maxvB16Buf2_.Get<T>();
+    LocalTensor<float> paramBuf = pingpongflag ? paramBuf1_.Get<float>() : paramBuf2_.Get<float>();
+    LocalTensor<float> gradBuf = pingpongflag ? gradBuf1_.Get<float>() : gradBuf2_.Get<float>();
+    LocalTensor<float> grad2Buf = pingpongflag ? grad2Buf1_.Get<float>() : grad2Buf2_.Get<float>();
+    LocalTensor<float> mBuf = pingpongflag ? mBuf1_.Get<float>() : mBuf2_.Get<float>();
+    LocalTensor<float> vBuf = pingpongflag ? vBuf1_.Get<float>() : vBuf2_.Get<float>();
+    LocalTensor<float> maxvBuf = pingpongflag ? maxvBuf1_.Get<float>() : maxvBuf2_.Get<float>();
+    uint32_t oneRepeatSize = GetVecLen() / sizeof(float);
+    for (uint64_t i=0; i<loopNum; i++) {
         uint64_t offset = i*SINGLE_BUFFER_COUNT;
-        uint64_t dataCount = (i==LoopNum-1) ? lastLoopCount : SINGLE_BUFFER_COUNT;
-        uint16_t repeatTimes = AscendC::CeilDivision(static_cast<uint32_t>(len), oneRepeatSize);
+        uint64_t dataCount = (i==loopNum-1) ? lastLoopCount : SINGLE_BUFFER_COUNT;
+        uint16_t repeatTimes = CeilDivision(static_cast<uint32_t>(dataCount), oneRepeatSize);
         DataCopyParams copyParams = {1, static_cast<uint16_t>(dataCount * sizeof(T)), 0, 0};
         DataCopyPadParams padParams = {false, 0, 0, 0};
 
         // init fp16
-        paramB16Buf = pingpongflag ? paramB16Buf1_.Get() : paramB16Buf2_.Get();
-        gradB16Buf = pingpongflag ? gradB16Buf1_.Get() : gradB16Buf2_.Get();
-        mB16Buf = pingpongflag ? mB16Buf1_.Get() : mB16Buf2_.Get();
-        vB16Buf = pingpongflag ? paramB16Buf1_.Get() : paramB16Buf2_.Get();
+        paramB16Buf = pingpongflag ? paramB16Buf1_.Get<T>() : paramB16Buf2_.Get<T>();
+        gradB16Buf = pingpongflag ? gradB16Buf1_.Get<T>() : gradB16Buf2_.Get<T>();
+        mB16Buf = pingpongflag ? mB16Buf1_.Get<T>() : mB16Buf2_.Get<T>();
+        vB16Buf = pingpongflag ? vB16Buf1_.Get<T>() : vB16Buf2_.Get<T>();
         if (amsgrad_) {
-            maxvB16Buf = pingpongflag ? maxvB16Buf1_.Get() : maxvB16Buf2_.Get();
+            maxvB16Buf = pingpongflag ? maxvB16Buf1_.Get<T>() : maxvB16Buf2_.Get<T>();
         }
         // init fp32
         paramSyncID = pingpongflag ? EVENT_ID0 : EVENT_ID1;
         gradSyncID = pingpongflag ? EVENT_ID2 : EVENT_ID3;
         mvmaxvSyncID = pingpongflag ? EVENT_ID4 : EVENT_ID5;
-        paramBuf = pingpongflag ? paramBuf1_.Get() : paramBuf2_.Get();
-        gradBuf = pingpongflag ? gradBuf1_.Get() : gradBuf2_.Get();
-        grad2Buf = pingpongflag ? grad2Buf1_.Get() : grad2Buf2_.Get();
-        mBuf = pingpongflag ? mBuf1_.Get() : mBuf2_.Get();
-        vBuf = pingpongflag ? paramBuf1_.Get() : paramBuf2_.Get();
+        paramBuf = pingpongflag ? paramBuf1_.Get<float>() : paramBuf2_.Get<float>();
+        gradBuf = pingpongflag ? gradBuf1_.Get<float>() : gradBuf2_.Get<float>();
+        grad2Buf = pingpongflag ? grad2Buf1_.Get<float>() : grad2Buf2_.Get<float>();
+        mBuf = pingpongflag ? mBuf1_.Get<float>() : mBuf2_.Get<float>();
+        vBuf = pingpongflag ? vBuf1_.Get<float>() : vBuf2_.Get<float>();
         if (amsgrad_) {
-            maxvBuf = pingpongflag ? maxvBuf1_.Get() : maxvBuf2_.Get();
+            maxvBuf = pingpongflag ? maxvBuf1_.Get<float>() : maxvBuf2_.Get<float>();
         }
 
         // COMPUTE
@@ -479,10 +517,10 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ProcessSingleFP16BF16(uint32_t
         WaitFlag<HardEvent::MTE2_V>(paramSyncID);
         Cast(paramBuf, paramB16Buf, RoundMode::CAST_NONE, dataCount);
         PipeBarrier<PIPE_V>();
-        if (maximize) {
-            asc_vf_call<MaximizeAndWeightDecayFP32>(grad2Buf.GetPhyAddr(), paramBuf.GetPhyAddr(), gradBuf.GetPhyAddr(), weightDecay_, dataCount, oneRepeatSize, repeatTimes);
+        if (maximize_) {
+            asc_vf_call<MaximizeAndWeightDecayFP32>((__ubuf__ float*)grad2Buf.GetPhyAddr(), (__ubuf__ float*)paramBuf.GetPhyAddr(), (__ubuf__ float*)gradBuf.GetPhyAddr(), weightDecay_, dataCount, oneRepeatSize, repeatTimes);
         } else {
-            asc_vf_call<WeightDecayFP32>(grad2Buf.GetPhyAddr(), paramBuf.GetPhyAddr(), gradBuf.GetPhyAddr(), weightDecay_, dataCount, oneRepeatSize, repeatTimes);
+            asc_vf_call<WeightDecayFP32>((__ubuf__ float*)grad2Buf.GetPhyAddr(), (__ubuf__ float*)paramBuf.GetPhyAddr(), (__ubuf__ float*)gradBuf.GetPhyAddr(), weightDecay_, dataCount, oneRepeatSize, repeatTimes);
         }
         PipeBarrier<PIPE_V>();
         Cast(gradB16Buf, gradBuf, RoundMode::CAST_RINT, dataCount);
@@ -490,7 +528,7 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ProcessSingleFP16BF16(uint32_t
 
         WaitFlag<HardEvent::V_MTE3>(gradSyncID);
         if (useGradScale_) {
-            DataCopyPad(gmGradsOut_[offset], gradB16Buf, copyParams, padParams);
+            DataCopyPad(gmGradsOut_[offset], gradB16Buf, copyParams);
         }
         SetFlag<HardEvent::MTE3_MTE2>(gradSyncID);
 
@@ -508,17 +546,17 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ProcessSingleFP16BF16(uint32_t
         Cast(maxvBuf, maxvB16Buf, RoundMode::CAST_NONE, dataCount);
         PipeBarrier<PIPE_V>();
         if (amsgrad_) {
-            asc_vf_call<UpdateMVMaxV>(mBuf.GetPhyAddr(), vBuf.GetPhyAddr(), maxvBuf.GetPhyAddr(), grad2Buf.GetPhyAddr(), beta1_, beta2_, 1.0f - beta1_, 1.0f - beta2_, dataCount, oneRepeatSize, repeatTimes);
+            asc_vf_call<UpdateMVMaxVFP32>((__ubuf__ float*)mBuf.GetPhyAddr(), (__ubuf__ float*)vBuf.GetPhyAddr(), (__ubuf__ float*)maxvBuf.GetPhyAddr(), (__ubuf__ float*)grad2Buf.GetPhyAddr(), beta1_, beta2_, 1.0f - beta1_, 1.0f - beta2_, dataCount, oneRepeatSize, repeatTimes);
         } else {
-            asc_vf_call<UpdateMV>(mBuf.GetPhyAddr(), vBuf.GetPhyAddr(), grad2Buf.GetPhyAddr(), beta1_, beta2_, 1.0f - beta1_, 1.0f - beta2_, dataCount, oneRepeatSize, repeatTimes);
+            asc_vf_call<UpdateMVFP32>((__ubuf__ float*)mBuf.GetPhyAddr(), (__ubuf__ float*)vBuf.GetPhyAddr(), (__ubuf__ float*)grad2Buf.GetPhyAddr(), beta1_, beta2_, 1.0f - beta1_, 1.0f - beta2_, dataCount, oneRepeatSize, repeatTimes);
         }
 
         PipeBarrier<PIPE_V>();
 
         if (amsgrad_) {
-            asc_vf_call<UpdateParamFP32>(paramBuf.GetPhyAddr(), mBuf.GetPhyAddr(), maxvBuf.GetPhyAddr(), -stepSize_, biasCorrection2Sqrt_, dataCount, oneRepeatSize, repeatTimes);
+            asc_vf_call<UpdateParamFP32>((__ubuf__ float*)paramBuf.GetPhyAddr(), (__ubuf__ float*)mBuf.GetPhyAddr(), (__ubuf__ float*)maxvBuf.GetPhyAddr(), -stepSize_, biasCorrection2Sqrt_, eps_, dataCount, oneRepeatSize, repeatTimes);
         } else {
-            asc_vf_call<UpdateParamFP32>(paramBuf.GetPhyAddr(), mBuf.GetPhyAddr(), vBuf.GetPhyAddr(), -stepSize_, biasCorrection2Sqrt_, dataCount, oneRepeatSize, repeatTimes);
+            asc_vf_call<UpdateParamFP32>((__ubuf__ float*)paramBuf.GetPhyAddr(), (__ubuf__ float*)mBuf.GetPhyAddr(), (__ubuf__ float*)vBuf.GetPhyAddr(), -stepSize_, biasCorrection2Sqrt_, eps_, dataCount, oneRepeatSize, repeatTimes);
         }
         PipeBarrier<PIPE_V>();
         Cast(mBuf, mBuf, RoundMode::CAST_RINT, dataCount);
@@ -531,15 +569,15 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ProcessSingleFP16BF16(uint32_t
         SetFlag<HardEvent::V_MTE3>(paramSyncID);
 
         WaitFlag<HardEvent::V_MTE3>(mvmaxvSyncID);
-        DataCopyPad(gmExpAvgOut_[offset], mB16Buf, copyParams, padParams);
-        DataCopyPad(gmExpAvgSqsOut_[offset], vB16Buf, copyParams, padParams);
+        DataCopyPad(gmExpAvgOut_[offset], mB16Buf, copyParams);
+        DataCopyPad(gmExpAvgSqsOut_[offset], vB16Buf, copyParams);
         if (amsgrad_) {
-            DataCopyPad(gmMaxExpAvgSqsOut_[offset], maxvB16Buf, copyParams, padParams);
+            DataCopyPad(gmMaxExpAvgSqsOut_[offset], maxvB16Buf, copyParams);
         }
         SetFlag<HardEvent::MTE3_MTE2>(mvmaxvSyncID);
 
         WaitFlag<HardEvent::V_MTE3>(paramSyncID);
-        DataCopyPad(gmParamsOut_[offset], paramB16Buf, copyParams, padParams);
+        DataCopyPad(gmParamsOut_[offset], paramB16Buf, copyParams);
         SetFlag<HardEvent::MTE3_MTE2>(paramSyncID);
 
         pingpongflag = !pingpongflag;

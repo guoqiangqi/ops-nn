@@ -2,7 +2,7 @@
   "op_type": "FusedAdam",
   "op_list": [
     {
-      "bin_filename": "FusedAdam_bfloat16_step_fp32_2",
+      "bin_filename": "FusedAdam_bfloat16_step_fp32_0",
       "inputs": [
         [
           {
@@ -254,7 +254,7 @@
       "outputs": [
         [
           {
-            "name": "params_ref",
+            "name": "params",
             "index": 0,
             "dtype": "float16",
             "format": "ND",
@@ -264,7 +264,7 @@
         ],
         [
           {
-            "name": "grads_ref",
+            "name": "grads",
             "index": 1,
             "dtype": "float16",
             "format": "ND",
@@ -274,7 +274,7 @@
         ],
         [
           {
-            "name": "exp_avgs_ref",
+            "name": "exp_avgs",
             "index": 2,
             "dtype": "float16",
             "format": "ND",
@@ -284,7 +284,7 @@
         ],
         [
           {
-            "name": "exp_avg_sqs_ref",
+            "name": "exp_avg_sqs",
             "index": 3,
             "dtype": "float16",
             "format": "ND",
@@ -294,7 +294,7 @@
         ],
         [
           {
-            "name": "max_exp_avg_sqs_ref",
+            "name": "max_exp_avg_sqs",
             "index": 4,
             "dtype": "float16",
             "format": "ND",
@@ -342,7 +342,7 @@
       ]
     },
     {
-      "bin_filename": "FusedAdam_float32_step_fp32_0",
+      "bin_filename": "FusedAdam_float32_step_fp32_2",
       "inputs": [
         [
           {
@@ -424,7 +424,7 @@
       "outputs": [
         [
           {
-            "name": "params_ref",
+            "name": "params",
             "index": 0,
             "dtype": "float32",
             "format": "ND",
@@ -434,7 +434,7 @@
         ],
         [
           {
-            "name": "grads_ref",
+            "name": "grads",
             "index": 1,
             "dtype": "float32",
             "format": "ND",
@@ -444,7 +444,7 @@
         ],
         [
           {
-            "name": "exp_avgs_ref",
+            "name": "exp_avgs",
             "index": 2,
             "dtype": "float32",
             "format": "ND",
@@ -454,7 +454,7 @@
         ],
         [
           {
-            "name": "exp_avg_sqs_ref",
+            "name": "exp_avg_sqs",
             "index": 3,
             "dtype": "float32",
             "format": "ND",
@@ -464,7 +464,7 @@
         ],
         [
           {
-            "name": "max_exp_avg_sqs_ref",
+            "name": "max_exp_avg_sqs",
             "index": 4,
             "dtype": "float32",
             "format": "ND",
@@ -512,7 +512,7 @@
       ]
     },
     {
-      "bin_filename": "FusedAdam_bfloat16_step_int64_2",
+      "bin_filename": "FusedAdam_bfloat16_step_int64_0",
       "inputs": [
         [
           {
@@ -594,7 +594,7 @@
       "outputs": [
         [
           {
-            "name": "params_ref",
+            "name": "params",
             "index": 0,
             "dtype": "bfloat16",
             "format": "ND",
@@ -604,7 +604,7 @@
         ],
         [
           {
-            "name": "grads_ref",
+            "name": "grads",
             "index": 1,
             "dtype": "bfloat16",
             "format": "ND",
@@ -614,7 +614,7 @@
         ],
         [
           {
-            "name": "exp_avgs_ref",
+            "name": "exp_avgs",
             "index": 2,
             "dtype": "bfloat16",
             "format": "ND",
@@ -624,7 +624,7 @@
         ],
         [
           {
-            "name": "exp_avg_sqs_ref",
+            "name": "exp_avg_sqs",
             "index": 3,
             "dtype": "bfloat16",
             "format": "ND",
@@ -634,7 +634,7 @@
         ],
         [
           {
-            "name": "max_exp_avg_sqs_ref",
+            "name": "max_exp_avg_sqs",
             "index": 4,
             "dtype": "bfloat16",
             "format": "ND",
@@ -764,7 +764,7 @@
       "outputs": [
         [
           {
-            "name": "params_ref",
+            "name": "params",
             "index": 0,
             "dtype": "float16",
             "format": "ND",
@@ -774,7 +774,7 @@
         ],
         [
           {
-            "name": "grads_ref",
+            "name": "grads",
             "index": 1,
             "dtype": "float16",
             "format": "ND",
@@ -784,7 +784,7 @@
         ],
         [
           {
-            "name": "exp_avgs_ref",
+            "name": "exp_avgs",
             "index": 2,
             "dtype": "float16",
             "format": "ND",
@@ -794,7 +794,7 @@
         ],
         [
           {
-            "name": "exp_avg_sqs_ref",
+            "name": "exp_avg_sqs",
             "index": 3,
             "dtype": "float16",
             "format": "ND",
@@ -804,7 +804,7 @@
         ],
         [
           {
-            "name": "max_exp_avg_sqs_ref",
+            "name": "max_exp_avg_sqs",
             "index": 4,
             "dtype": "float16",
             "format": "ND",
@@ -852,7 +852,7 @@
       ]
     },
     {
-      "bin_filename": "FusedAdam_float32_step_int64_0",
+      "bin_filename": "FusedAdam_float32_step_int64_2",
       "inputs": [
         [
           {
@@ -934,7 +934,7 @@
       "outputs": [
         [
           {
-            "name": "params_ref",
+            "name": "params",
             "index": 0,
             "dtype": "float32",
             "format": "ND",
@@ -944,7 +944,7 @@
         ],
         [
           {
-            "name": "grads_ref",
+            "name": "grads",
             "index": 1,
             "dtype": "float32",
             "format": "ND",
@@ -954,7 +954,7 @@
         ],
         [
           {
-            "name": "exp_avgs_ref",
+            "name": "exp_avgs",
             "index": 2,
             "dtype": "float32",
             "format": "ND",
@@ -964,7 +964,7 @@
         ],
         [
           {
-            "name": "exp_avg_sqs_ref",
+            "name": "exp_avg_sqs",
             "index": 3,
             "dtype": "float32",
             "format": "ND",
@@ -974,7 +974,7 @@
         ],
         [
           {
-            "name": "max_exp_avg_sqs_ref",
+            "name": "max_exp_avg_sqs",
             "index": 4,
             "dtype": "float32",
             "format": "ND",

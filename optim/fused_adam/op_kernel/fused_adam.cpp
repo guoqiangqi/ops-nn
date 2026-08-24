@@ -27,18 +27,16 @@ extern "C" __global__ __aicore__ void fused_adam(GM_ADDR params, GM_ADDR grads, 
     GET_TILING_DATA_WITH_STRUCT(FusedAdamTilingData, tilingData, tiling);
 
     if (TILING_KEY_IS(0)) {
-        FusedAdamKernelRegbase<float> op();
-        op.Init(params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps, grad_scale, found_inf, params_ref,
-                grads_ref, exp_avgs_ref, exp_avg_sqs_ref, max_exp_avg_sqs_ref, tilingData, tensorStart, tensorEnd);
+        FusedAdamKernelRegBase<float> op(&pipe);
+        op.Init(params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps, grad_scale, found_inf, params_ref, grads_ref, exp_avgs_ref, exp_avg_sqs_ref, max_exp_avg_sqs_ref, tilingData);
         op.Process();
     } else if (TILING_KEY_IS(1)) {
-        FusedAdamKernelRegbase<half> op();
-        op.Init(params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps, grad_scale, found_inf, params_ref,
-                grads_ref, exp_avgs_ref, exp_avg_sqs_ref, max_exp_avg_sqs_ref, tilingData, tensorStart, tensorEnd);
+        FusedAdamKernelRegBase<half> op(&pipe);
+        op.Init(params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps, grad_scale, found_inf, params_ref, grads_ref, exp_avgs_ref, exp_avg_sqs_ref, max_exp_avg_sqs_ref, tilingData);
         op.Process();
     } else if (TILING_KEY_IS(2)) {
-        FusedAdamKernelRegbase<bfloat16_t> op();
-        op.Init(params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps, grad_scale, found_inf, params_ref, grads_ref, exp_avgs_ref, exp_avg_sqs_ref, max_exp_avg_sqs_ref, tilingData, tensorStart, tensorEnd);
+        FusedAdamKernelRegBase<bfloat16_t> op(&pipe);
+        op.Init(params, grads, exp_avgs, exp_avg_sqs, max_exp_avg_sqs, state_steps, grad_scale, found_inf, params_ref, grads_ref, exp_avgs_ref, exp_avg_sqs_ref, max_exp_avg_sqs_ref, tilingData);
         op.Process();
     }
 }

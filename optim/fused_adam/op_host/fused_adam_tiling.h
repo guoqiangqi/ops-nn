@@ -24,19 +24,20 @@ namespace optiling {
 
 struct FusedAdamCompileInfo {};
 
-class FusedAdamTilingGenerator {
+class FusedAdamTiling {
 public:
-    explicit FusedAdamTilingGenerator(gert::TilingContext* context) : tilingContext_(context){};
+    explicit FusedAdamTiling(gert::TilingContext* context) : tilingContext_(context){};
 
-    ge::graphStatus CalcTilingData();
-    ge::graphStatus SetTilingData();
+    void CalcTilingData();
+    uint64_t CalcTilingKey();
+    void SetTilingData(FusedAdamTilingData* tilingData);
     ge::graphStatus GetPlatformInfo();
     ge::graphStatus GetAttrInfo();
     ge::graphStatus GetInputTensorInfo();
     uint32_t GetOptionalInput(uint32_t OPTIONAL_INPUT_IDX);
-    ge::graphStatus CheckShapeAllPositive(const gert::Shape& shape, uint32_t idx)
+    ge::graphStatus CheckShapeAllPositive(const gert::Shape& shape, uint32_t idx);
     std::string TilingDataToString();
-    ge::graphStatus CheckShapeAndDType(uint32_t paramIdx, uint32_t tensorIdx, gert::Shape paramsShape, ge::DataType, const char* name);
+    ge::graphStatus CheckShapeAndDType(uint32_t paramIdx, uint32_t tensorIdx, const gert::Shape& paramsShape, ge::DataType, const char* name);
     ge::graphStatus CheckStateSteps();
 
 private:
@@ -53,13 +54,13 @@ private:
     uint32_t useFoundInf_;
 
     uint32_t coreNum_;
-    uint32_t ubSize_;
-    uint32_t sysWorkspaceSize_;
+    uint64_t ubSize_;
+    uint64_t sysWorkspaceSize_;
 
     uint32_t usedCoreNum_;
 
     ge::DataType dataType_ = ge::DT_UNDEFINED;
-    ge::DataType stepDtype_ = ge::DT_UNDEFINED;
+    ge::DataType scalarType_ = ge::DT_UNDEFINED;
     uint32_t tensorNum_;
     uint64_t totalDataCount_ = 0;
     uint64_t tensorDataCountList_[MAX_TENSOR_CONT_950] = {0};
@@ -67,6 +68,6 @@ private:
     uint32_t tensorEndList_[MAX_CORE_CONT_950] = {0};
     uint64_t tensorStartOffsetList_[MAX_CORE_CONT_950] = {0};
     uint64_t tensorEndOffsetList_[MAX_CORE_CONT_950] = {0};
-}
+};
 } // namespace optiling
 #endif // _OPS_BUILD_IN_OP_TILING_RUNTIME_FUSED_ADAMW_TILING_H_

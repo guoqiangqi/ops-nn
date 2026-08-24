@@ -21,7 +21,8 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "platform/platform_infos_def.h"
-#include <cmath>
+#include <algorithm>
+#include <graph/utils/type_utils.h>
 
 using namespace std;
 namespace optiling {
@@ -49,30 +50,33 @@ static constexpr uint64_t TILING_KEY_FLOAT = 0;
 static constexpr uint64_t TILING_KEY_HALF = 1;
 static constexpr uint64_t TILING_KEY_BF16 = 2;
 
-std::string FusedAdamTilingGenerator::TilingDataToString() {
+std::string FusedAdamTiling::TilingDataToString() {
     return "lr = " + std::to_string(lr_) + ", beta1 = " + std::to_string(beta1_) +
            ", beta2 = " + std::to_string(beta2_) + ", weightDecay = " + std::to_string(weightDecay_) +
            ", eps = " + std::to_string(eps_) + ", amsgrad = " + std::to_string(amsgrad_) +
            ", maximize = " + std::to_string(maximize_) + ", useGradScale = " + std::to_string(useGradScale_) +
-           ", useFoundInf = " + std::to_string(useFoundInf_) + ", tensorNum = " + std::to_string(tilingData->tensorNum) +
-           ", tensorsPerCore = " + std::to_string(tilingData->tensorsPerCore) + ", usedCoreNum = " + std::to_string(tilingData->usedCoreNum) +
-           ", coreCalcMax = " + std::to_string(tilingData->coreCalcMax);
+           ", useFoundInf = " + std::to_string(useFoundInf_);
 }
 
 // get coreNum_, ubSize_, sysWorkspaceSize_
-ge::graphStatus FusedAdamTilingGenerator::GetPlatformInfo() {
+ge::graphStatus FusedAdamTiling::GetPlatformInfo() {
+    std::cout << "Z" << std::endl;
     auto platformInfo = tilingContext_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, platformInfo);
+    std::cout << "A" << std::endl;
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     coreNum_ = static_cast<uint32_t>(ascendcPlatform.GetCoreNumAiv());
+    std::cout << "B" << std::endl;
     OP_CHECK_IF(coreNum_ == 0, OP_LOGE(tilingContext_, "coreNum is 0"), return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize_);
+    std::cout << "C" << std::endl;
     OP_CHECK_IF(ubSize_ == 0, OP_LOGE(tilingContext_, "ubSize is 0"), return ge::GRAPH_FAILED);
     sysWorkspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
+    std::cout << "D" << std::endl;
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus FusedAdamTilingGenerator::GetAttrInfo() {
+ge::graphStatus FusedAdamTiling::GetAttrInfo() {
     auto* attrs = tilingContext_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, attrs);
 
@@ -107,7 +111,7 @@ ge::graphStatus FusedAdamTilingGenerator::GetAttrInfo() {
     return ge::GRAPH_SUCCESS;
 }
 
-uint32_t inline FusedAdamTilingGenerator::GetOptionalInput(uint32_t OPTIONAL_INPUT_IDX)
+uint32_t inline FusedAdamTiling::GetOptionalInput(uint32_t OPTIONAL_INPUT_IDX)
 {
     auto tempInput = tilingContext_->GetOptionalInputTensor(OPTIONAL_INPUT_IDX);
     if (tempInput != nullptr) {
@@ -133,11 +137,11 @@ uint32_t inline FusedAdamTilingGenerator::GetOptionalInput(uint32_t OPTIONAL_INP
     }
 }
 
-ge::graphStatus FusedAdamTilingGenerator::CheckShapeAllPositive(const gert::Shape& shape, uint32_t idx) {
+ge::graphStatus FusedAdamTiling::CheckShapeAllPositive(const gert::Shape& shape, uint32_t idx) {
     for (size_t i = 0; i < shape.GetDimNum(); i++) {
         OP_CHECK_IF(shape.GetDim(i) < 0,
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                context_->GetNodeName(), "x", std::to_string(shape.GetDim(i)).c_str(),
+                tilingContext_->GetNodeName(), "x", std::to_string(shape.GetDim(i)).c_str(),
                 "All axes of tensors in the tensor list must be 0 or positive numbers. Currently, the " + std::to_string(i) + "th axis of the " + std::to_string(idx) + "th tensor in the tensor list does not meet the condition"),
             return ge::GRAPH_FAILED);
     }
@@ -145,45 +149,45 @@ ge::graphStatus FusedAdamTilingGenerator::CheckShapeAllPositive(const gert::Shap
 }
 
 // check InputTensorList[paramIdx][tensorIdx] if is same with given shape and dtype. 
-ge::graphStatus FusedAdamTilingGenerator::CheckShapeAndDType(uint32_t paramIdx, uint32_t tensorIdx, gert::Shape paramsShape, ge::DataType paramsDtype, const char* name) {
-    auto shapePtr = tilingContext_->GetDynamicInputShape(idx, i);
+ge::graphStatus FusedAdamTiling::CheckShapeAndDType(uint32_t paramIdx, uint32_t tensorIdx, const gert::Shape& paramsShape, ge::DataType paramsDtype, const char* name) {
+    auto shapePtr = tilingContext_->GetDynamicInputShape(paramIdx, tensorIdx);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, shapePtr);
     if (shapePtr->GetStorageShape() != paramsShape) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(tilingContext_->GetNodeName(), name, Ops::Base::ToString(shapePtr->GetStorageShape()).c_str(), "should have the same shape as params");
         return ge::GRAPH_FAILED;
     }
-    auto dtypeInputInner = context->GetDynamicInputDesc(idx, 0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, dtypeInputInner);
+    auto dtypeInputInner = tilingContext_->GetDynamicInputDesc(paramIdx, tensorIdx);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, dtypeInputInner);
     auto dtype = dtypeInputInner->GetDataType();
     if (dtype != paramsDtype) {
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), name, Ops::Base::ToString(dtype).c_str(), "should have the same dtype as params");
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext_->GetNodeName(), name, Ops::Base::ToString(dtype).c_str(), "should have the same dtype as params");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
 };
 
-ge::graphStatus FusedAdamTilingGenerator::CheckStateSteps() {
+ge::graphStatus FusedAdamTiling::CheckStateSteps() {
     auto computeNodeInfo = tilingContext_->GetComputeNodeInfo();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, computeNodeInfo);
 
     auto anchorInstanceInfo = computeNodeInfo->GetInputInstanceInfo(INPUT_STATE_STEPS_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, anchorInstanceInfo);
 
-    OP_CHECK_IF(tensorNum_ == anchorInstanceInfo->GetInstanceNum(), OP_LOGE(context_, "The stateSteps tensorList length is not match params."), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tensorNum_ != anchorInstanceInfo->GetInstanceNum(), OP_LOGE(tilingContext_, "The stateSteps tensorList length is not match params."), return ge::GRAPH_FAILED);
     for (uint32_t i = 0; i < tensorNum_; i++) {
-        auto tempDesc = context_->GetDynamicInputDesc(INPUT_STATE_STEPS_IDX, i);
-        OP_CHECK_IF(tempDesc == nullptr, OP_LOGE(context_, "The stateSteps %u desc is null.", i), return ge::GRAPH_FAILED);
+        auto tempDesc = tilingContext_->GetDynamicInputDesc(INPUT_STATE_STEPS_IDX, i);
+        OP_CHECK_IF(tempDesc == nullptr, OP_LOGE(tilingContext_, "The stateSteps %u desc is null.", i), return ge::GRAPH_FAILED);
         auto tempDtype = tempDesc->GetDataType();
         // Determine whether all data types are consistent.
         if (scalarType_ == ge::DT_UNDEFINED) {
             scalarType_ = tempDtype;
             if ( (scalarType_ != ge::DT_FLOAT) && (scalarType_ != ge::DT_INT64) ) {
-                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "params/grads/exp_avgs/exp_avg_sqs", Ops::Base::ToString(paramsDtype).c_str(), "float and int64");
+                OP_LOGE_FOR_INVALID_DTYPE(tilingContext_->GetNodeName(), "stepStates", Ops::Base::ToString(scalarType_).c_str(), "float and int64");
                 return ge::GRAPH_FAILED;
             }
         } else if (tempDtype != scalarType_) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                context_->GetNodeName(), GetFirstTensorName(), ge::TypeUtils::DataTypeToSerialString(paramsDtype).c_str(),
+                tilingContext_->GetNodeName(), "params", ge::TypeUtils::DataTypeToSerialString(scalarType_).c_str(),
                 ("The dtypes of all tensors in the tensor list must be the same. "
                  "Currently, the dtype of the " +
                  std::to_string(i) + "th tensor is inconsistent with that (" +
@@ -192,42 +196,46 @@ ge::graphStatus FusedAdamTilingGenerator::CheckStateSteps() {
             return ge::GRAPH_FAILED;
         }
     }
-    return ge::GRAPH_SUCCESS
+    return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus FusedAdamTilingGenerator::GetInputTensorInfo() {
+ge::graphStatus FusedAdamTiling::GetInputTensorInfo() {
     auto computeNodeInfo = tilingContext_->GetComputeNodeInfo();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, computeNodeInfo);
+    std::cout << "AA" << std::endl;
 
     auto anchorInstanceInfo = computeNodeInfo->GetInputInstanceInfo(INPUT_PARAMS_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, anchorInstanceInfo);
+    std::cout << "BB" << std::endl;
 
     tensorNum_ = anchorInstanceInfo->GetInstanceNum();
     OP_CHECK_IF(tensorNum_ > MAX_TENSOR_CONT_950 || tensorNum_ <= 0,
         OP_LOGE_FOR_INVALID_TENSORNUM(
-            context_->GetNodeName(), GetFirstTensorName(), static_cast<int64_t>(tensorNum_),
+            tilingContext_->GetNodeName(), "params", static_cast<int64_t>(tensorNum_),
             ("within the range [1, " + std::to_string(MAX_TENSOR_CONT_950) + "]").c_str()),
         return ge::GRAPH_FAILED);
 
     useGradScale_ = GetOptionalInput(INPUT_GRAD_SCALE_IDX);
     useFoundInf_ = GetOptionalInput(INPUT_FOUND_INF_IDX);
+    std::cout << "CC" << std::endl;
 
     totalDataCount_ = 0;
     dataType_ = ge::DT_UNDEFINED;
     for (uint32_t i = 0; i < tensorNum_; i++) {
-        auto tempDesc = context_->GetDynamicInputDesc(INPUT_PARAMS_IDX, i);
-        OP_CHECK_IF(tempDesc == nullptr, OP_LOGE(context_, "The input %u desc is null.", i), return ge::GRAPH_FAILED);
+        std::cout << "DD" << std::endl;
+        auto tempDesc = tilingContext_->GetDynamicInputDesc(INPUT_PARAMS_IDX, i);
+        OP_CHECK_IF(tempDesc == nullptr, OP_LOGE(tilingContext_, "The input %u desc is null.", i), return ge::GRAPH_FAILED);
         auto paramsDtype = tempDesc->GetDataType();
         // Determine whether all data types are consistent.
         if (dataType_ == ge::DT_UNDEFINED) {
             dataType_ = paramsDtype;
             if ( (dataType_ != ge::DT_FLOAT) && (dataType_ != ge::DT_BF16) && (dataType_ != ge::DT_FLOAT16) ) {
-                OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "params/grads/exp_avgs/exp_avg_sqs", Ops::Base::ToString(paramsDtype).c_str(), "float16, bfloat16 and float");
+                OP_LOGE_FOR_INVALID_DTYPE(tilingContext_->GetNodeName(), "params/grads/exp_avgs/exp_avg_sqs", Ops::Base::ToString(paramsDtype).c_str(), "float16, bfloat16 and float");
                 return ge::GRAPH_FAILED;
             }
         } else if (paramsDtype != dataType_) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                context_->GetNodeName(), GetFirstTensorName(), ge::TypeUtils::DataTypeToSerialString(paramsDtype).c_str(),
+                tilingContext_->GetNodeName(), "params", ge::TypeUtils::DataTypeToSerialString(paramsDtype).c_str(),
                 ("The dtypes of all tensors in the tensor list must be the same. "
                  "Currently, the dtype of the " +
                  std::to_string(i) + "th tensor is inconsistent with that (" +
@@ -235,46 +243,50 @@ ge::graphStatus FusedAdamTilingGenerator::GetInputTensorInfo() {
                     .c_str());
             return ge::GRAPH_FAILED;
         }
-        auto paramsShape = context_->GetDynamicInputShape(0, i);
-        OP_CHECK_IF(paramsShape == nullptr, OP_LOGE(context_, "The input %u shape is null.", i), return ge::GRAPH_FAILED);
+        std::cout << "EE" << std::endl;
+        auto paramsShape = tilingContext_->GetDynamicInputShape(0, i);
+        OP_CHECK_IF(paramsShape == nullptr, OP_LOGE(tilingContext_, "The input %u shape is null.", i), return ge::GRAPH_FAILED);
         // check max dim
         OP_CHECK_IF(paramsShape->GetStorageShape().GetDimNum() > MAX_SUPPORT_DIM_NUMS,
                     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                        context_->GetNodeName(), GetFirstTensorName(),
+                        tilingContext_->GetNodeName(), "params",
                         std::to_string(paramsShape->GetStorageShape().GetDimNum()).c_str(),
                         "The shape dim of the " + std::to_string(i) +
                             "th tensor in the tensor list should be less than or equal to 8"),
                     return ge::GRAPH_FAILED);
-        if (CheckShapeAndDType(INPUT_GRADS_IDX, i, paramsShape, paramsDtype, "grads") != ge::GRAPH_SUCCESS) {
+        if (CheckShapeAndDType(INPUT_GRADS_IDX, i, paramsShape->GetStorageShape(), paramsDtype, "grads") != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
         }
-        if (CheckShapeAndDType(INPUT_EXP_AVGS_IDX, i, paramsShape, paramsDtype, "exp_avgs") != ge::GRAPH_SUCCESS) {
+        if (CheckShapeAndDType(INPUT_EXP_AVGS_IDX, i, paramsShape->GetStorageShape(), paramsDtype, "exp_avgs") != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
         }
-        if (CheckShapeAndDType(INPUT_EXP_AVG_SQS_IDX, i, paramsShape, paramsDtype, "exp_avg_sqs") != ge::GRAPH_SUCCESS) {
+        if (CheckShapeAndDType(INPUT_EXP_AVG_SQS_IDX, i, paramsShape->GetStorageShape(), paramsDtype, "exp_avg_sqs") != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
         }
         if (amsgrad_ != 0) {
-            if (CheckShapeAndDType(INPUT_MAX_EXP_AVG_SQS_IDX, i, paramsShape, paramsDtype, "max_exp_avg_sqs") != ge::GRAPH_SUCCESS) {
+            if (CheckShapeAndDType(INPUT_MAX_EXP_AVG_SQS_IDX, i, paramsShape->GetStorageShape(), paramsDtype, "max_exp_avg_sqs") != ge::GRAPH_SUCCESS) {
                 return ge::GRAPH_FAILED;
             }
         }
+        std::cout << "FF" << std::endl;
         if (CheckStateSteps() != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
         }
+        std::cout << "GG" << std::endl;
 
         // Make a 32-byte alignment for each Tensor
-        tensorDataCountList_[i] = tempShape->GetStorageShape().GetShapeSize();
-        if (CheckShapeAllPositive(tempShape->GetStorageShape(), i) != ge::GRAPH_SUCCESS) {
+        tensorDataCountList_[i] = paramsShape->GetStorageShape().GetShapeSize();
+        if (CheckShapeAllPositive(paramsShape->GetStorageShape(), i) != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
         }
         totalDataCount_ += tensorDataCountList_[i];
+        std::cout << "HH" << std::endl;
     }
 
     return ge::GRAPH_SUCCESS;
 }
 
-void FusedAdamTilingGenerator::CalcTilingData() {
+void FusedAdamTiling::CalcTilingData() {
     int64_t sizePerElem = ge::GetSizeByDataType(dataType_);
     int64_t elementsPerBlock = BLOCK_SIZE / sizePerElem;
     int64_t blocksPerCore = SINGLE_CORE_PROCESS_BYTES_LOWER_BOUND / BLOCK_SIZE;
@@ -283,12 +295,15 @@ void FusedAdamTilingGenerator::CalcTilingData() {
     uint64_t tensorBlockCount[MAX_TENSOR_CONT_950];
     int64_t totalBlocks = 0;
     for (int64_t i = 0; i < tensorNum_; ++i) {
-        tensorBlockCount[i] = Ops::Base::CeilDiv(tensorDataCountList_[i], elementsPerBlock);
+        tensorBlockCount[i] = (tensorDataCountList_[i] + elementsPerBlock - 1) / elementsPerBlock;
+        (tensorDataCountList_[i] + elementsPerBlock - 1) / elementsPerBlock;
         totalBlocks += tensorBlockCount[i];
     }
-    uint32_t tempBlockPerCore = Ops::Base::CeilDiv(totalBlocks, usedCoreNum_);
-    blocksPerCore = std::max(blocksPerCore, tempBlockPerCore);
-    usedCoreNum_ = Ops::Base::CeilDiv(totalBlocks, blocksPerCore);
+    uint32_t tempBlockPerCore = (totalBlocks + usedCoreNum_ - 1)/usedCoreNum_;
+    blocksPerCore = max(blocksPerCore, static_cast<int64_t>(tempBlockPerCore));
+    usedCoreNum_ = (totalBlocks + blocksPerCore - 1)/blocksPerCore;
+    std::cout << "blocksPerCore: " << blocksPerCore << std::endl;
+    std::cout << "totalBlocks: " << totalBlocks << std::endl;
     if (totalDataCount_ == 0) {
         usedCoreNum_ = 1;
         tensorStartList_[0] = 0;
@@ -299,17 +314,19 @@ void FusedAdamTilingGenerator::CalcTilingData() {
     }
     int64_t tensorIdx = 0;        // 当前张量索引
     int64_t blockOffsetInTensor = 0;   // 当前张量内的元素偏移（以elementsPerBlock为单位）
-    for (uint32_t coreIdx = 0; coreIdx < usedCoreNum; coreIdx++) {
-        int64_t remainingBlocks = (coreIdx == usedCoreNum - 1)
+    for (uint32_t coreIdx = 0; coreIdx < usedCoreNum_; coreIdx++) {
+        int64_t remainingBlocks = (coreIdx == usedCoreNum_ - 1)
                              ? (totalBlocks - coreIdx * blocksPerCore)  // 最后一个核：剩余块
                              : blocksPerCore;
         tensorStartList_[coreIdx] = tensorIdx;
         tensorStartOffsetList_[coreIdx] = blockOffsetInTensor * elementsPerBlock;
         // 消耗 coreBlocks 个块
         while ( (tensorBlockCount[tensorIdx] - blockOffsetInTensor) < remainingBlocks ) {
+            std::cout << "remainingBlocks: " << remainingBlocks << std::endl;
             remainingBlocks -= tensorBlockCount[tensorIdx] - blockOffsetInTensor;
             blockOffsetInTensor = 0;
             tensorIdx++;
+            std::cout << "tensorIdx: " << tensorIdx << std::endl;
         }
         // here tensorBlockCount[tensorIdx] >= remainingBlocks
         tensorEndList_[coreIdx] = tensorIdx;
@@ -326,7 +343,7 @@ void FusedAdamTilingGenerator::CalcTilingData() {
     }
 }
 
-uint64_t FusedAdamTilingGenerator::CalcTilingKey() {
+uint64_t FusedAdamTiling::CalcTilingKey() {
     switch (dataType_) {
         case ge::DT_FLOAT:
             return TILING_KEY_FLOAT;
@@ -339,54 +356,84 @@ uint64_t FusedAdamTilingGenerator::CalcTilingKey() {
     }
 }
 
-void FusedAdamTilingGenerator::SetTilingData()
+void FusedAdamTiling::SetTilingData(FusedAdamTilingData* tilingData)
 {
     tilingData->lr = lr_;
+    std::cout << "lr: " << tilingData->lr << std::endl;
     tilingData->beta1 = beta1_;
+    std::cout << "beta1: " << tilingData->beta1 << std::endl;
     tilingData->beta2 = beta2_;
+    std::cout << "beta2: " << tilingData->beta2 << std::endl;
     tilingData->weightDecay = weightDecay_;
+    std::cout << "weightDecay: " << tilingData->weightDecay << std::endl;
     tilingData->eps = eps_;
+    std::cout << "eps: " << tilingData->eps << std::endl;
     tilingData->amsgrad = amsgrad_;
+    std::cout << "amsgrad: " << tilingData->amsgrad << std::endl;
     tilingData->maximize = maximize_;
+    std::cout << "maximize: " << tilingData->maximize << std::endl;
     tilingData->useGradScale = useGradScale_;
+    std::cout << "useGradScale: " << tilingData->useGradScale << std::endl;
     tilingData->useFoundInf = useFoundInf_;
+    std::cout << "useFoundInf: " << tilingData->useFoundInf << std::endl;
     tilingData->tensorNum = tensorNum_;
+    std::cout << "tensorNum: " << tilingData->tensorNum << std::endl;
     tilingData->usedCoreNum = usedCoreNum_;
+    std::cout << "usedCoreNum: " << tilingData->usedCoreNum << std::endl;
+    std::cout << "i\tcnt\t"<< std::endl;
     for (uint32_t i = 0; i< tensorNum_; i++) {
-        tilingData->tensorDataCountList[i] = tensorDataCountList_[i];
+        tilingData->tensorDataCountList_[i] = tensorDataCountList_[i];
+        std::cout << i << "\t" << tilingData->tensorDataCountList_[i] << std::endl;
     }
+    for (uint32_t i = tensorNum_; i< MAX_TENSOR_CONT_950; i++) {
+        tilingData->tensorDataCountList_[i] = 0;
+    }
+    std::cout << "i\tstart\tend\tso\teo"<< std::endl;
     for (uint32_t i = 0; i< usedCoreNum_; i++) {
-        tilingData->tensorStartList[i] = tensorStartList_[i];
-        tilingData->tensorEndList[i] = tensorEndList_[i];
-        tilingData->tensorStartOffsetList[i] = tensorStartOffsetList_[i];
-        tilingData->tensorEndOffsetList[i] = tensorEndOffsetList_[i];
+        tilingData->tensorStartList_[i] = tensorStartList_[i];
+        tilingData->tensorEndList_[i] = tensorEndList_[i];
+        tilingData->tensorStartOffsetList_[i] = tensorStartOffsetList_[i];
+        tilingData->tensorEndOffsetList_[i] = tensorEndOffsetList_[i];
+        std::cout << i << "\t" << tilingData->tensorStartList_[i] << "\t" << tensorEndList_[i] << "\t" << tensorStartOffsetList_[i] << "\t" << tensorEndOffsetList_[i] << std::endl;
+    }
+    for (uint32_t i = usedCoreNum_; i< MAX_CORE_CONT_950; i++) {
+        tilingData->tensorStartList_[i] = 0;
+        tilingData->tensorEndList_[i] = 0;
+        tilingData->tensorStartOffsetList_[i] = 0;
+        tilingData->tensorEndOffsetList_[i] = tensorEndOffsetList_[i];
     }
 
     size_t* workspaceSize = tilingContext_->GetWorkspaceSizes(1);
     *workspaceSize = sysWorkspaceSize_;
+    std::cout << "CalcTilingKey: " << CalcTilingKey() << std::endl;
     tilingContext_->SetTilingKey(CalcTilingKey());
     tilingContext_->SetBlockDim(usedCoreNum_);
 }
 
 ge::graphStatus FusedAdamTilingFunc(gert::TilingContext* context)
 {
+    std::cout << "FusedAdamTilingFunc" << std::endl;
     OP_LOGD(context, "FusedAdamTilingFunc");
-    FusedAdamTilingGenerator tilingGenerator(context)
+    FusedAdamTiling tilingGenerator(context);
+    std::cout << "FusedAdamTilingFunc01" << std::endl;
 
     OP_CHECK_IF(tilingGenerator.GetPlatformInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+    std::cout << "FusedAdamTilingFunc11" << std::endl;
     OP_CHECK_IF(tilingGenerator.GetAttrInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetAttrInfo error"), return ge::GRAPH_FAILED);
+    std::cout << "FusedAdamTilingFunc12" << std::endl;
     OP_CHECK_IF(tilingGenerator.GetInputTensorInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetInputTensorInfo error"), return ge::GRAPH_FAILED);
 
     // no need to check outputinfo, because all outputs is just some of inputs.
+    std::cout << "FusedAdamTilingFunc2" << std::endl;
 
     tilingGenerator.CalcTilingData();
 
     FusedAdamTilingData* tilingData = context->GetTilingData<FusedAdamTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
     OP_CHECK_IF(memset_s(tilingData, sizeof(FusedAdamTilingData), 0, sizeof(FusedAdamTilingData)) != EOK, OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-
+    std::cout << "FusedAdamTilingFunc3" << std::endl;
     tilingGenerator.SetTilingData(tilingData);
-    OP_LOGD(context, "tiling data: %s", TilingDataToString().c_str());
+    OP_LOGD(context, "tiling data: %s", tilingGenerator.TilingDataToString().c_str());
     return ge::GRAPH_SUCCESS;
 }
 

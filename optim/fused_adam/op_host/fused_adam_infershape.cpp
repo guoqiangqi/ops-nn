@@ -23,9 +23,10 @@ static constexpr size_t INPUT_EXP_AVGS_INDEX = 2;
 static constexpr size_t INPUT_EXP_AVG_SQS_INDEX = 3;
 static constexpr size_t INPUT_MAX_EXP_AVG_SQS_INDEX = 4;
 static constexpr size_t OUTPUT_PARAMS_INDEX = 0;
-static constexpr size_t OUTPUT_EXP_AVGS_INDEX = 1;
-static constexpr size_t OUTPUT_EXP_AVG_SQS_INDEX = 2;
-static constexpr size_t OUTPUT_MAX_EXP_AVG_SQS_INDEX = 3;
+static constexpr size_t OUTPUT_GRADS_INDEX = 1;
+static constexpr size_t OUTPUT_EXP_AVGS_INDEX = 2;
+static constexpr size_t OUTPUT_EXP_AVG_SQS_INDEX = 3;
+static constexpr size_t OUTPUT_MAX_EXP_AVG_SQS_INDEX = 4;
 
 namespace ops {
 static ge::graphStatus InferShapeForFusedAdam(gert::InferShapeContext* context)
@@ -45,6 +46,8 @@ static ge::graphStatus InferShapeForFusedAdam(gert::InferShapeContext* context)
 
     auto paramsOutInstanceInfo = context->GetIrOutputInstanceInfo(OUTPUT_PARAMS_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, paramsOutInstanceInfo);
+    auto gradsOutInstanceInfo = context->GetIrOutputInstanceInfo(OUTPUT_GRADS_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradsOutInstanceInfo);
     auto expAvgsOutInstanceInfo = context->GetIrOutputInstanceInfo(OUTPUT_EXP_AVGS_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, expAvgsOutInstanceInfo);
     auto expAvgSqsOutInstanceInfo = context->GetIrOutputInstanceInfo(OUTPUT_EXP_AVG_SQS_INDEX);
@@ -72,15 +75,17 @@ static ge::graphStatus InferShapeForFusedAdam(gert::InferShapeContext* context)
 
         gert::Shape* paramsRefShape = context->GetOutputShape(paramsOutInstanceInfo->GetInstanceStart() + i);
         OP_CHECK_NULL_WITH_CONTEXT(context, paramsRefShape);
+        gert::Shape* gradsRefShape = context->GetOutputShape(paramsOutInstanceInfo->GetInstanceStart() + i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, gradsRefShape);
         gert::Shape* expAvgsRefShape = context->GetOutputShape(expAvgsOutInstanceInfo->GetInstanceStart() + i);
         OP_CHECK_NULL_WITH_CONTEXT(context, expAvgsRefShape);
         gert::Shape* expAvgSqsRefShape = context->GetOutputShape(expAvgSqsOutInstanceInfo->GetInstanceStart() + i);
         OP_CHECK_NULL_WITH_CONTEXT(context, expAvgSqsRefShape);
-        gert::Shape* maxExpAvgSqsRefShape = context->GetOutputShape(maxExpAvgSqsOutInstanceInfo->GetInstanceStart() +
-                                                                    i);
+        gert::Shape* maxExpAvgSqsRefShape = context->GetOutputShape(maxExpAvgSqsOutInstanceInfo->GetInstanceStart() + i);
         OP_CHECK_NULL_WITH_CONTEXT(context, maxExpAvgSqsRefShape);
 
         *paramsRefShape = *paramsShape;
+        *gradsRefShape = *gradsShape;
         *expAvgsRefShape = *expAvgsShape;
         *expAvgSqsRefShape = *expAvgSqsShape;
         *maxExpAvgSqsRefShape = *maxExpAvgSqsShape;
@@ -101,6 +106,8 @@ static graphStatus InferDataTypeForFusedAdam(gert::InferDataTypeContext* context
 
     auto paramsOutInstanceInfo = context->GetIrOutputInstanceInfo(OUTPUT_PARAMS_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, paramsOutInstanceInfo);
+    auto gradsOutInstanceInfo = context->GetIrOutputInstanceInfo(OUTPUT_GRADS_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradsOutInstanceInfo);
     auto expAvgsOutInstanceInfo = context->GetIrOutputInstanceInfo(OUTPUT_EXP_AVGS_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, expAvgsOutInstanceInfo);
     auto expAvgSqsOutInstanceInfo = context->GetIrOutputInstanceInfo(OUTPUT_EXP_AVG_SQS_INDEX);
@@ -111,6 +118,8 @@ static graphStatus InferDataTypeForFusedAdam(gert::InferDataTypeContext* context
     for (uint32_t i = 0; i < inputNum; i++) {
         context->SetOutputDataType(paramsOutInstanceInfo->GetInstanceStart() + i,
                                    context->GetDynamicInputDataType(INPUT_PARAMS_INDEX, i));
+        context->SetOutputDataType(gradsOutInstanceInfo->GetInstanceStart() + i,
+                                   context->GetDynamicInputDataType(INPUT_GRADS_INDEX, i));
         context->SetOutputDataType(expAvgsOutInstanceInfo->GetInstanceStart() + i,
                                    context->GetDynamicInputDataType(INPUT_EXP_AVGS_INDEX, i));
         context->SetOutputDataType(expAvgSqsOutInstanceInfo->GetInstanceStart() + i,

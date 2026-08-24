@@ -169,8 +169,7 @@ int main()
     ret = CreateAclTensor(stepsHostData2, inputShape2, &steps2DeviceAddr, aclDataType::ACL_FLOAT, &steps2);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    ret = CreateAclTensor(gradScaleOptionalHostData, scalarShape, &gradScaleOptionalDeviceAddr, aclDataType::ACL_FLOAT,
-                          &gradScaleOptional);
+    ret = CreateAclTensor(gradScaleOptionalHostData, scalarShape, &gradScaleOptionalDeviceAddr, aclDataType::ACL_FLOAT, &gradScaleOptional);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     std::vector<aclTensor*> paramsRefListData = {paramsRef1, paramsRef2};
@@ -182,7 +181,7 @@ int main()
     aclTensorList* paramsRefList = aclCreateTensorList(paramsRefListData.data(), paramsRefListData.size());
     aclTensorList* gradsList = aclCreateTensorList(gradsListData.data(), gradsListData.size());
     aclTensorList* expavgsList = aclCreateTensorList(expavgsListData.data(), expavgsListData.size());
-    aclTensorList* expavgsqsListList = aclCreateTensorList(expavgsqsListData.data(), expavgsqsListData.size());
+    aclTensorList* expavgsqsList = aclCreateTensorList(expavgsqsListData.data(), expavgsqsListData.size());
     aclTensorList* maxexpavgsqsList = aclCreateTensorList(maxexpavgsqsData.data(), maxexpavgsqsData.size());
     aclTensorList* stepsList = aclCreateTensorList(stepsListData.data(), stepsListData.size());
 
@@ -196,15 +195,22 @@ int main()
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
+    LOG_PRINT("SUCCESSFULLY GO HERE\n");
 
-    ret = aclnnFusedAdamGetWorkspaceSize(paramsRefList, gradsList, expavgsList, expavgsqsListList, maxexpavgsqsList, stepsList, gradScaleOptional, foundInfOptional, lr, beta1, beta2, weightDecay, eps, amsgrad, maximize, &workspaceSize, &executor);
+    std::cout << "hello world" << std::endl;
+
+    ret = aclnnFusedAdamGetWorkspaceSize(paramsRefList, gradsList, expavgsList, expavgsqsList, maxexpavgsqsList, stepsList, gradScaleOptional, foundInfOptional, lr, beta1, beta2, weightDecay, eps, amsgrad, maximize, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFusedAdamGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+
+    LOG_PRINT("SUCCESSFULLY GO HERE\n");
 
     void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     }
+
+    LOG_PRINT("SUCCESSFULLY GO HERE\n");
 
     ret = aclnnFusedAdam(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFusedAdam failed. ERROR: %d\n", ret); return ret);
@@ -233,7 +239,7 @@ int main()
     aclDestroyTensorList(paramsRefList);
     aclDestroyTensorList(gradsList);
     aclDestroyTensorList(expavgsList);
-    aclDestroyTensorList(expavgsqsListList);
+    aclDestroyTensorList(expavgsqsList);
     aclDestroyTensorList(maxexpavgsqsList);
     aclDestroyTensorList(stepsList);
     aclDestroyTensor(gradScaleOptional);
