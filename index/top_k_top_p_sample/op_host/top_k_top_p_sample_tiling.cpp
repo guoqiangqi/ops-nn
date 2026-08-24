@@ -377,6 +377,10 @@ ge::graphStatus TopKTopPSampleTiling::RunKernelTiling(gert::TilingContext* conte
     const gert::Shape& logitsShape = context->GetInputShape(LOGITS_INDEX)->GetStorageShape();
     rowNum = logitsShape[B_DIM_INDEX];
     rowLen = logitsShape[V_DIM_INDEX];
+    if (rowNum == 0) {
+        OP_LOGE(context->GetNodeName(), "rowNum must be greater than 0.");
+        return ge::GRAPH_FAILED;
+    }
 
     numCore = vectorCoreNum;
 
