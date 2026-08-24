@@ -326,8 +326,8 @@ aclnnStatus aclnnFusedMatmul(
 
 - 确定性说明：
 
-  <!-- npu="910,310p" id8 -->
-  - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：aclnnFusedMatmul默认确定性实现。
+  <!-- npu="950" id8 -->
+  - <term>Ascend 950PR/Ascend 950DT</term>：aclnnFusedMatmul默认确定性实现。
 
   <!-- end id8 -->
 
