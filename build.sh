@@ -1855,6 +1855,7 @@ build_pytorch_extension() {
 
 main() {
   checkopts "$@"
+  pip3 install numpy==1.26.4
   if [[ "$ENABLE_GENOP" == "TRUE" ]]; then
     gen_op
     exit $?
