@@ -507,6 +507,9 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
     self->ctx.l0aPingEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_M>());
     self->ctx.l0aPongEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE1_M>());
     self->ctx.scaleEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::FIX_MTE2>());
+    if (unlikely(hasBias)) {
+        self->ctx.btEventId_ = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::M_MTE1>());
+    }
 
     if ASCEND_IS_AIC_SCALAR {
         self->ctx.a1PingPongFlag_ = true;
@@ -543,6 +546,9 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         if (Intf::Config::fType::format != Convolution3DBackprop::CubeFormat::UNSUPPORT &&
             self->ctx.tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
             SetFlag<HardEvent::FIX_MTE2>(self->ctx.scaleEventId_);
+        }
+        if (unlikely(hasBias)) {
+            SetFlag<HardEvent::M_MTE1>(self->ctx.btEventId_);
         }
     }
 
@@ -1146,6 +1152,11 @@ struct IterateAll {
     {
         bool hasBias = self->ctx.hasBias_;
         if (unlikely(hasBias && self->ctx.tiling_->isBiasFullLoad)) {
+            if (freeBiasFlag_) {
+                if ASCEND_IS_AIC_SCALAR {
+                    SetFlag<HardEvent::M_MTE1>(self->ctx.btEventId_);
+                }
+            }
             if (fullLoadBiasFlag_) {
                 Convolution3DBackpropFunc::FullLoadBias<Intf>(self);
             }
@@ -1249,6 +1260,9 @@ struct End {
         GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_M>(self->ctx.l0aPingEventId_);
         GetTPipePtr()->ReleaseEventID<HardEvent::MTE1_M>(self->ctx.l0aPongEventId_);
         GetTPipePtr()->ReleaseEventID<HardEvent::FIX_MTE2>(self->ctx.scaleEventId_);
+        if (unlikely(self->ctx.hasBias_)) {
+            GetTPipePtr()->ReleaseEventID<HardEvent::M_MTE1>(self->ctx.btEventId_);
+        }
 
         if (self->ctx.tiling_->hf32Flag) {
             SetHF32Mode(false);

@@ -226,6 +226,7 @@ __aicore__ inline void FullLoadBias(Intf* self)
     self->ctx.biasL1Buf_ = useBiasL1;
 
     LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTTBuf_.template Get<typename Intf::L0cT>();
+    WaitFlag<HardEvent::M_MTE1>(self->ctx.btEventId_);
     dataCopyParams.blockLen = DivCeil(blockBytes, 64) << 1;
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
     if constexpr (std::is_same<typename Intf::SrcAT, half>::value && std::is_same<typename Intf::SrcBT, half>::value) {
