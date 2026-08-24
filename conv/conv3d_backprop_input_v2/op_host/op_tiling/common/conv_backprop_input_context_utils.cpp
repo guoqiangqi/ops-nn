@@ -124,13 +124,6 @@ static ge::Format NormalizePrimaryFormat(const ge::Format format)
     return static_cast<ge::Format>(ge::GetPrimaryFormat(format));
 }
 
-static bool IsExtendDirectFz(const gert::TilingContext* context, const optiling::OpTypeV2 opType,
-                             const ge::Format filterFormat)
-{
-    return opType == optiling::OpTypeV2::kExtendConvTranspose && IsSocVersionFuse(context) &&
-           NormalizePrimaryFormat(filterFormat) == ge::FORMAT_FRACTAL_Z;
-}
-
 class Shape {
 public:
     int64_t batch = 1;
@@ -195,6 +188,22 @@ bool CheckRangeInt64(int64_t value, int32_t value_low, int32_t value_up)
 static bool IsArchAfter35(const gert::TilingContext* context)
 {
     return context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->npuArch == NpuArch::DAV_3510;
+}
+
+static bool IsDirectFzEnabled(const gert::TilingContext* context, const optiling::OpTypeV2 opType,
+                              const ge::Format filterFormat)
+{
+    const bool isSupportedOp = opType == optiling::OpTypeV2::kConv3DBackpropInputV2 ||
+                               opType == optiling::OpTypeV2::kExtendConvTranspose;
+    return isSupportedOp && (IsArchAfter35(context) || IsSocVersionFuse(context)) &&
+           NormalizePrimaryFormat(filterFormat) == ge::FORMAT_FRACTAL_Z;
+}
+
+static bool IsExtendDirectFzMetadata(const gert::TilingContext* context, const optiling::OpTypeV2 opType,
+                                     const ge::Format filterFormat)
+{
+    return opType == optiling::OpTypeV2::kExtendConvTranspose &&
+           IsDirectFzEnabled(context, opType, filterFormat);
 }
 
 static bool IsSupportedDtypeForOutputPadding(const ge::DataType dtype)
@@ -663,6 +672,7 @@ static bool CheckStorageFormat(const gert::TilingContext* context, size_t filter
     auto filter_format = static_cast<ge::Format>(ge::GetPrimaryFormat(filter_desc->GetStorageFormat()));
     auto y_format = static_cast<ge::Format>(ge::GetPrimaryFormat(y_desc->GetStorageFormat()));
     const auto op_name = context->GetNodeName();
+    const bool isDirectFz = IsDirectFzEnabled(context, op_type, filter_desc->GetStorageFormat());
 
     std::unordered_set<ge::Format> valid_out_bp_format;
     if ((IsArchAfter35(context) || IsSocVersionFuse(context)) && op_type == optiling::OpTypeV2::kExtendConvTranspose) {
@@ -678,6 +688,9 @@ static bool CheckStorageFormat(const gert::TilingContext* context, size_t filter
         valid_filter_format = {ge::FORMAT_NCDHW};
     } else {
         valid_filter_format = {ge::FORMAT_NCDHW, ge::FORMAT_NDHWC, ge::FORMAT_DHWCN};
+    }
+    if (isDirectFz) {
+        valid_filter_format.insert(ge::FORMAT_FRACTAL_Z);
     }
 
     std::unordered_set<ge::Format> valid_y_format;
@@ -824,7 +837,7 @@ static bool CalShapeInfoFromDesc(const gert::TilingContext* context, size_t filt
     const auto& y_ori_shape = y_shape->GetOriginShape();
     const auto op_name = context->GetNodeName();
 
-    const bool isExtendDirectFz = IsExtendDirectFz(context, opType, filter_desc->GetStorageFormat());
+    const bool isExtendDirectFz = IsExtendDirectFzMetadata(context, opType, filter_desc->GetStorageFormat());
     if (!ValidateOriginShapeDims(context, out_backprop_ori_shape, filter_ori_shape, y_ori_shape, filter_ori_format,
                                  isExtendDirectFz)) {
         return false;
@@ -872,7 +885,7 @@ static bool GetShapeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo&
     auto out_backprop_ori_format = out_backprop_desc->GetOriginFormat();
     auto filter_ori_format = filter_desc->GetOriginFormat();
     auto y_ori_format = y_desc->GetOriginFormat();
-    const bool isExtendDirectFz = IsExtendDirectFz(context, op_type, filter_desc->GetStorageFormat());
+    const bool isExtendDirectFz = IsExtendDirectFzMetadata(context, op_type, filter_desc->GetStorageFormat());
     OP_CHECK_IF(out_backprop_ori_format != y_ori_format,
                 OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(op_name, "out_backprop and y",
                                                         (ge::TypeUtils::FormatToSerialString(out_backprop_ori_format) +
@@ -1253,7 +1266,7 @@ static bool SafeMulU64(uint64_t lhs, uint64_t rhs, uint64_t& result)
 static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, OtherParams& otherParams,
                      const optiling::OpTypeV2 opType)
 {
-    const bool isDirectFz = IsExtendDirectFz(context, opType, runInfoV2.filterFormat);
+    const bool isDirectFz = IsDirectFzEnabled(context, opType, runInfoV2.filterFormat);
     const bool isDirectGroupFz = isDirectFz && runInfoV2.groups > 1;
     // Direct FZ 当前仅支持 filter 的逻辑 D=1。
     OP_CHECK_IF(isDirectFz && otherParams.b_shape.d != 1,

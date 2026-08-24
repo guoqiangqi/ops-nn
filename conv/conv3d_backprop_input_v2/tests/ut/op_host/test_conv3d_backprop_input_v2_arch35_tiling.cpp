@@ -15,6 +15,7 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <cstring>
 #include <vector>
 #include <thread>
 #include <nlohmann/json.hpp>
@@ -198,9 +199,11 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
 }
 
 using TilingContextHook = std::function<void(gert::TilingContext*)>;
+using TilingResultHook = std::function<void(gert::TilingContext*)>;
 
 static void TestOneParamCase(const Conv3DBpInputV2TilingTestParam& param, const TilingContextHook& contextHook = {},
-                             bool runTilingAfterHook = false, bool checkTilingOutput = true)
+                             bool runTilingAfterHook = false, bool checkTilingOutput = true,
+                             const TilingResultHook& tilingResultHook = {})
 {
     std::cout << "run case " << param.case_name << std::endl;
 
@@ -314,6 +317,9 @@ static void TestOneParamCase(const Conv3DBpInputV2TilingTestParam& param, const 
     } else {
         ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
         return;
+    }
+    if (tilingResultHook) {
+        tilingResultHook(tiling_context);
     }
     if (!checkTilingOutput) {
         return;
@@ -2458,6 +2464,61 @@ TEST_F(Conv3DBackpropInputV2TilingRunTime3, conv3d_fz_accepts_5d_filter_with_d_e
 
     // 普通 Conv3D FZ 仍保持 5D filter 契约。
     TestOneParamCase(param, [](gert::TilingContext*) {}, true, false);
+}
+
+TEST_F(Conv3DBackpropInputV2TilingRunTime3, conv3d_fz_arch35_split_uses_direct_enlarge_route)
+{
+    auto param = cases_params_950[0];
+    const std::initializer_list<int64_t> filterOriginShape = {24, 8, 1, 1, 1};
+    const std::initializer_list<int64_t> filterStorageShape = {2, 1, 16, 16};
+    const std::initializer_list<int64_t> featureShape = {1, 24, 1, 2, 2};
+    param.case_name = "conv3d_fz_arch35_split_uses_direct_enlarge_route";
+    param.dtype = "float16";
+    param.filter_ori_shape = filterOriginShape;
+    param.filter_shape = filterStorageShape;
+    param.out_backprop_ori_shape = featureShape;
+    param.out_backprop_shape = featureShape;
+    param.y_ori_shape = featureShape;
+    param.y_shape = featureShape;
+    param.filter_ori_format = ge::FORMAT_NCDHW;
+    param.filter_format = ge::FORMAT_FRACTAL_Z;
+    param.groups = 3;
+    param.tiling_result = true;
+
+    // 不安装 contextHook，确保本用例使用 Arch35 split 平台属性，而不是测试辅助逻辑注入的 fuse 属性。
+    TestOneParamCase(param, {}, false, false, [](gert::TilingContext* context) {
+        constexpr uint64_t directFzEnlargeReverseOnlyKey = 0x0B010002ULL;
+        constexpr size_t enlargeOffset = 6 * sizeof(uint32_t) + sizeof(uint64_t) + 9;
+        constexpr size_t u32FieldsOffset = 6 * sizeof(uint32_t) + sizeof(uint64_t) + 16;
+        constexpr size_t cinGOffset = u32FieldsOffset + 3 * sizeof(uint32_t);
+        constexpr size_t coutGOffset = u32FieldsOffset + 4 * sizeof(uint32_t);
+        constexpr size_t groupOffset = u32FieldsOffset + 18 * sizeof(uint32_t);
+        constexpr size_t oriGroupOffset = u32FieldsOffset + 19 * sizeof(uint32_t);
+
+        const auto* tilingKey = context->GetOutputPointer<uint64_t>(0);
+        const auto* rawTilingData = context->GetRawTilingData();
+        ASSERT_NE(tilingKey, nullptr);
+        ASSERT_NE(rawTilingData, nullptr);
+        ASSERT_GE(rawTilingData->GetDataSize(), oriGroupOffset + sizeof(uint32_t));
+        EXPECT_EQ(*tilingKey, directFzEnlargeReverseOnlyKey);
+
+        const auto* data = reinterpret_cast<const uint8_t*>(rawTilingData->GetData());
+        uint8_t enlarge = 0;
+        uint32_t cinG = 0;
+        uint32_t coutG = 0;
+        uint32_t group = 0;
+        uint32_t oriGroup = 0;
+        std::memcpy(&enlarge, data + enlargeOffset, sizeof(enlarge));
+        std::memcpy(&cinG, data + cinGOffset, sizeof(cinG));
+        std::memcpy(&coutG, data + coutGOffset, sizeof(coutG));
+        std::memcpy(&group, data + groupOffset, sizeof(group));
+        std::memcpy(&oriGroup, data + oriGroupOffset, sizeof(oriGroup));
+        EXPECT_EQ(enlarge, 2);
+        EXPECT_EQ(cinG, 16);
+        EXPECT_EQ(coutG, 16);
+        EXPECT_EQ(group, 2);
+        EXPECT_EQ(oriGroup, 3);
+    });
 }
 
 TEST_F(Conv3DBackpropInputV2TilingRunTime3, conv3d_fz_rejects_4d_filter)
