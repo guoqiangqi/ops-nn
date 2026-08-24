@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file bn3_d_training_update_apt.cpp
+ * \file bn3_d_training_update.cpp
  * \brief
  */
 #include "kernel_operator.h"

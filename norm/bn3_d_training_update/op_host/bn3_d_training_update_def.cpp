@@ -126,7 +126,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "bn3_d_training_update_apt");
+            .ExtendCfgInfo("opFile.value", "bn3_d_training_update");
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };

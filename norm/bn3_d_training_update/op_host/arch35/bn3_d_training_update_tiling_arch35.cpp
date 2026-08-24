@@ -20,9 +20,9 @@
 
 #include "norm/bn3_d_training_update/op_kernel/arch35/bn3_d_training_update_tiling_struct.h" // BN3DTrainingUpdateTilingData<kRank>
 #include "norm/bn3_d_training_update/op_kernel/arch35/bn3_d_training_update_struct.h" // BN3_D_TRAINING_UPDATE_RANK_4/5 + GET_TPL_TILING_KEY
-#include "../bn3_d_training_update_tiling_common.h"                                   // §5.3 common formulas
-#include "../bn3_d_training_update_tiling_branch0.h"                                  // ComputeBranch0Tiling (RANK=4)
-#include "../bn3_d_training_update_tiling_branch1.h"                                  // ComputeBranch1Tiling (RANK=5)
+#include "bn3_d_training_update_tiling_common.h"                                   // §5.3 common formulas
+#include "bn3_d_training_update_tiling_branch0.h"                                  // ComputeBranch0Tiling (RANK=4)
+#include "bn3_d_training_update_tiling_branch1.h"                                  // ComputeBranch1Tiling (RANK=5)
 #include "bn3_d_training_update_tiling_arch35.h" // TilingFuncBN3DTrainingUpdate decl
 
 #include <vector>
