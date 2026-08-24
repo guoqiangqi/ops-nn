@@ -412,7 +412,7 @@ static ge::graphStatus InferShapeForExtendConvTranspose(gert::InferShapeContext*
 IMPL_OP_INFERSHAPE(ExtendConvTranspose)
     .InferShape(Ops::NN::Conv::InferShapeForExtendConvTranspose)
     .InputsDataDependency({0})
-    .PrivateAttr(FIXED_SHIFT_VALUE, static_cast<int64_t>(0));
+    .PrivateAttr(FIXED_SHIFT_VALUE, static_cast<int64_t>(0))
     .PrivateAttr("dual_output", false);
 
 } // namespace NN

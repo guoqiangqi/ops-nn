@@ -301,6 +301,9 @@ TEST_P(ExtendConvTransposeTilingRunTime, general_cases)
         {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
         {"fusion_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(param.fusion_mode)},
         {"y_quant_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+        // dual_output 与 fixed_shift_value 在 host 侧注册为 PrivateAttr（见
+        // extend_conv_transpose_infershape.cpp 的 IMPL_OP_INFERSHAPE 链），UT 侧仍经
+        // NodeAttrs 注入：gert 运行时 private attr 同样存储在节点 attrs 中，读取路径不变。
         {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(param.dual_output)}};
     if (param.legacy_dtype_attrs) {
         node_attrs.emplace_back("dtype0", Ops::NN::AnyValue::CreateFrom<int64_t>(-1));
