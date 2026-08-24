@@ -12,7 +12,7 @@
  * \file mat_mul_v3_proto.h
  * \brief
  */
-#ifndef OPS_MATMUL_MAT_MUL_V3_PROTO_H_
+#ifndef OPS_MATMUL_MAT_MUL_V3_PROTO_H_ 
 #define OPS_MATMUL_MAT_MUL_V3_PROTO_H_
 
 #include "graph/operator_reg.h"

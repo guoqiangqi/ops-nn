@@ -17,7 +17,7 @@
 #include "common/op_host/matmul_common_infershape.h"
 #include "log/log.h"
 
-using namespace gert;
+using namespace gert; 
 namespace {
 constexpr size_t MATMUL_MIN_SHAPE_SIZE = 2;
 constexpr size_t MATMUL_MAX_SHAPE_SIZE = 4;

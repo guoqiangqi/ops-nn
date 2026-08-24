@@ -15,7 +15,7 @@
 
 #include "aclnn_matmul.h"
 
-#include "aclnn_kernels/common/op_error_check.h"
+#include "aclnn_kernels/common/op_error_check.h" 
 #include "opdev/common_types.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
