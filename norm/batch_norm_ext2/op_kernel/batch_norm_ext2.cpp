@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file batch_norm_ext2_apt.cpp
+ * \file batch_norm_ext2.cpp
  * \brief
  */
 
