@@ -420,7 +420,7 @@ __aicore__ inline void AvgPool3DGradNDHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, C
     pipe_->InitBuffer(outputQue_, BUFFER_NUM, tilingData_->outputBufferSize);
     pipe_->InitBuffer(gradQue_, BUFFER_NUM, tilingData_->inputGradBufferSize);
     pipe_->InitBuffer(helpBuf_, HELP_BUFFER);
-    pipe_->InitBuffer(helpBufT3_, HELP_BUFFER_T3);
+    pipe_->InitBuffer(helpBufT3_, HELP_BUFFER_T3_NDHWC);
 }
 
 template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE, const uint32_t COUNT_PAD>
