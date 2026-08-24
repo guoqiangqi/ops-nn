@@ -37,8 +37,11 @@ public:
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "nonzero");
+        // Atlas A2 (Ascend910B) and Atlas A3 (Ascend910_93) share the DAV_2201
+        // architecture (same generation); at runtime Ascend910_93 maps to
+        // ASCEND910B, so a single ascend910b registration covers both A2 and A3.
+        // Ascend 950PR/950DT (A5, DAV_3510) is not verified and stays unregistered.
         this->AICore().AddConfig("ascend910b", aicoreConfig);
-        this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
 OP_ADD(Nonzero);
