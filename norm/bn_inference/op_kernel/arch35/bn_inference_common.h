@@ -82,6 +82,16 @@ __aicore__ inline void StoreFromFp32(__local_mem__ T* dst, RegTensor<float>& src
 }
 
 template <typename T>
+__aicore__ inline void RoundTripFp32(RegTensor<float>& value, MaskReg& mask)
+{
+    if constexpr (!IsSameType<T, float>::value) {
+        RegTensor<T> rounded;
+        AscendC::Reg::Cast<T, float, CAST_FP32_TO_B16>(rounded, value, mask);
+        AscendC::Reg::Cast<float, T, CAST_B16_TO_FP32>(value, rounded, mask);
+    }
+}
+
+template <typename T>
 __aicore__ inline void LoadUnalignedToFp32(__local_mem__ T*& src, RegTensor<float>& dst,
                                            AscendC::MicroAPI::UnalignReg& state, MaskReg& mask,
                                            uint32_t postUpdateStride)
@@ -142,7 +152,8 @@ __aicore__ inline void GatherToFp32(__local_mem__ T* src, RegTensor<float>& dst,
     if constexpr (IsSameType<T, float>::value) {
         AscendC::MicroAPI::Gather(dst, (__local_mem__ float*)src, offsets, fp32Mask);
     } else {
-        MaskReg b16Mask = AscendC::MicroAPI::UpdateMask<T>(count);
+        uint32_t maskCount = count;
+        MaskReg b16Mask = AscendC::MicroAPI::UpdateMask<T>(maskCount);
         RegTensor<uint16_t> offsetsB16;
         RegTensor<T> gathered;
         RegTensor<T> unpacked;
@@ -173,6 +184,56 @@ __aicore__ inline void NormalizeExact(RegTensor<float>& x, RegTensor<float>& mea
     AscendC::Reg::Mul(y, y, rstd, mask);
     AscendC::Reg::Mul(y, y, gamma, mask);
     AscendC::Reg::Add(y, y, beta, mask);
+}
+
+template <typename T_MEAN, typename T_VARIANCE>
+__aicore__ inline void FoldWithoutAffine(RegTensor<float>& mean, RegTensor<float>& variance, RegTensor<float>& alpha,
+                                         RegTensor<float>& beta, MaskReg& mask, float epsilon, float factor)
+{
+    RegTensor<float> factorReg;
+    RegTensor<float> negFactorReg;
+    RegTensor<float> epsilonReg;
+    RegTensor<float> oneReg;
+    AscendC::Reg::Duplicate(factorReg, factor, mask);
+    AscendC::Reg::Duplicate(negFactorReg, -factor, mask);
+    AscendC::Reg::Mul(alpha, negFactorReg, mean, mask);
+    AscendC::Reg::Mul(variance, variance, factorReg, mask);
+    AscendC::Reg::Duplicate(epsilonReg, epsilon, mask);
+    AscendC::Reg::Add(variance, variance, epsilonReg, mask);
+    AscendC::Reg::Sqrt(beta, variance, mask);
+    AscendC::Reg::Duplicate(oneReg, 1.0f, mask);
+    AscendC::Reg::Div(beta, oneReg, beta, mask);
+    RoundTripFp32<T_MEAN>(alpha, mask);
+    RoundTripFp32<T_VARIANCE>(beta, mask);
+}
+
+template <typename T_MEAN, typename T_VARIANCE>
+__aicore__ inline void FoldWithAffine(RegTensor<float>& mean, RegTensor<float>& variance, RegTensor<float>& scale,
+                                      RegTensor<float>& offset, RegTensor<float>& alpha, RegTensor<float>& beta,
+                                      MaskReg& mask, float epsilon)
+{
+    RegTensor<float> epsilonReg;
+    RegTensor<float> oneReg;
+    AscendC::Reg::Duplicate(epsilonReg, epsilon, mask);
+    AscendC::Reg::Add(variance, variance, epsilonReg, mask);
+    AscendC::Reg::Sqrt(variance, variance, mask);
+    AscendC::Reg::Duplicate(oneReg, 1.0f, mask);
+    AscendC::Reg::Div(beta, oneReg, variance, mask);
+    AscendC::Reg::Mul(beta, scale, beta, mask);
+    AscendC::Reg::Div(alpha, offset, scale, mask);
+    AscendC::Reg::Mul(alpha, alpha, variance, mask);
+    AscendC::Reg::Sub(alpha, alpha, mean, mask);
+    RoundTripFp32<T_MEAN>(alpha, mask);
+    RoundTripFp32<T_VARIANCE>(beta, mask);
+}
+
+template <typename T_X>
+__aicore__ inline void ApplyFoldedAffine(RegTensor<float>& x, RegTensor<float>& alpha, RegTensor<float>& beta,
+                                         RegTensor<float>& y, MaskReg& mask)
+{
+    AscendC::Reg::Add(y, x, alpha, mask);
+    RoundTripFp32<T_X>(y, mask);
+    AscendC::Reg::Mul(y, y, beta, mask);
 }
 } // namespace BNInferenceOps
 

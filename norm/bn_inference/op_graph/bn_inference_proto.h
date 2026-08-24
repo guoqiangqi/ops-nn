@@ -22,12 +22,18 @@ namespace ge {
  * @brief Performs inference batch normalization on a 4-D or 5-D tensor.
  *
  * @par Inputs:
- * @li x: A 4-D NCHW/NHWC or 5-D NCDHW/NDHWC tensor.
+ * @li x: A 4-D NCHW/NHWC/ND tensor or a 5-D NCDHW/NDHWC/ND tensor. NCHW/NCDHW use channel axis 1,
+ *     and NHWC/NDHWC use the last axis. For ND storage, the corresponding public origin format selects
+ *     the same channel axis, while an ND origin uses axis 1.
  * @li mean: A one-dimensional tensor of length C.
  * @li variance: A one-dimensional tensor of length C.
- * @li momentum: A rank-0 tensor with shape [], or a rank-1 tensor with shape [1]/[C]. Its value does not affect y.
- * @li scale: Optional one-dimensional tensor of length C. Missing scale is treated as one.
- * @li offset: Optional one-dimensional tensor of length C. Missing offset is treated as zero.
+ * @li momentum: A rank-0 tensor with shape [], or a rank-1 tensor with shape [1]/[C]. When scale and offset are both
+ *     absent, only its first flattened element is used by the canndev-compatible folded expression. Otherwise its
+ *     value does not affect y.
+ * @li scale: Optional one-dimensional tensor of length C. Scale-only is an Ascend 950 standard BatchNorm extension;
+ *     when scale and offset are both present, the canndev-compatible folded expression is used.
+ * @li offset: Optional one-dimensional tensor of length C. Offset-only is an Ascend 950 standard BatchNorm extension;
+ *     when scale and offset are both present, the canndev-compatible folded expression is used.
  *
  * @par Outputs:
  * @li y: A tensor with the same shape, data type, and format as x.

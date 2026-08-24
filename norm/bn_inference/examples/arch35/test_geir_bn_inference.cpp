@@ -31,9 +31,9 @@ constexpr int32_t kSuccess = 0;
 constexpr int32_t kFailed = -1;
 
 struct FormatConfig {
-    ge::Format format;
+    ge::Format format = ge::FORMAT_RESERVED;
     std::vector<int64_t> shape;
-    int64_t channels;
+    int64_t channels = 0;
 };
 
 bool ResolveFormat(const std::string& name, FormatConfig& config)
@@ -52,6 +52,14 @@ bool ResolveFormat(const std::string& name, FormatConfig& config)
     }
     if (name == "NDHWC") {
         config = {ge::FORMAT_NDHWC, {2, 2, 4, 5, 3}, 3};
+        return true;
+    }
+    if (name == "ND4") {
+        config = {ge::FORMAT_ND, {2, 3, 4, 5}, 3};
+        return true;
+    }
+    if (name == "ND5") {
+        config = {ge::FORMAT_ND, {2, 3, 2, 4, 5}, 3};
         return true;
     }
     return false;
@@ -73,6 +81,7 @@ bool MakeHostTensor(const std::vector<int64_t>& shape, ge::Format format, float 
     desc.SetRealDimCnt(shape.size());
     desc.SetPlacement(ge::kPlacementHost);
     desc.SetFormat(format);
+    desc.SetOriginFormat(format);
 
     const int64_t count = ElementCount(shape);
     std::vector<float> values(static_cast<size_t>(count));
@@ -115,7 +124,7 @@ int main(int argc, char* argv[])
     bool hasScale = false;
     bool hasOffset = false;
     if (!ResolveFormat(formatName, config) || !ParseOptionalMask(optionalMask, hasScale, hasOffset)) {
-        std::cerr << "Usage: " << argv[0] << " [NCHW|NHWC|NCDHW|NDHWC] [none|scale|offset|both]" << std::endl;
+        std::cerr << "Usage: " << argv[0] << " [NCHW|NHWC|NCDHW|NDHWC|ND4|ND5] [none|scale|offset|both]" << std::endl;
         return kFailed;
     }
 
@@ -156,7 +165,8 @@ int main(int argc, char* argv[])
     bn.set_attr_use_global_stats(true);
     bn.set_attr_mode(1);
 
-    const ge::TensorDesc xDesc(ge::Shape(config.shape), config.format, ge::DT_FLOAT);
+    ge::TensorDesc xDesc(ge::Shape(config.shape), config.format, ge::DT_FLOAT);
+    xDesc.SetOriginFormat(config.format);
     bn.update_output_desc_y(xDesc);
     graph.SetInputs(graphInputs).SetOutputs({bn});
 

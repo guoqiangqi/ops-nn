@@ -16,8 +16,11 @@
 #include <array>
 #include <cstdint>
 #include <limits>
+#include <string>
 #include "bn_inference_tiling_arch35.h"
+#include "../bn_inference_dtype.h"
 #include "../../op_kernel/arch35/bn_inference_tiling_key.h"
+#include "graph/utils/type_utils.h"
 #include "log/log.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "register/tilingdata_base.h"
@@ -25,10 +28,8 @@
 using namespace optiling;
 
 BEGIN_TILING_DATA_DEF(BNInferenceTilingDataDef)
-TILING_DATA_FIELD_DEF(int64_t, totalTiles);
 TILING_DATA_FIELD_DEF(int64_t, baseTilesPerCore);
 TILING_DATA_FIELD_DEF(int64_t, extraCoreCount);
-TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
 TILING_DATA_FIELD_DEF(int64_t, n);
 TILING_DATA_FIELD_DEF(int64_t, c);
 TILING_DATA_FIELD_DEF(int64_t, inner);
@@ -38,7 +39,7 @@ TILING_DATA_FIELD_DEF(int64_t, paramTileLen);
 TILING_DATA_FIELD_DEF(int64_t, paramCacheLen);
 TILING_DATA_FIELD_DEF(int64_t, innerTileCount);
 TILING_DATA_FIELD_DEF(float, epsilon);
-// Explicit ABI padding: keep the serialized tiling data layout at 104 bytes.
+// Explicit ABI padding: keep the serialized host layout identical to the device-side mirror.
 TILING_DATA_FIELD_DEF(uint32_t, reserved);
 END_TILING_DATA_DEF;
 
@@ -76,27 +77,7 @@ constexpr int64_t SMALL_CL_C_LIMIT = 8;
 constexpr int64_t SMALL_CL_MIN_B = 65536;
 constexpr int64_t MIN_SMALL_CF_N_PER_CORE = 2;
 constexpr int64_t FP32_BYTES = 4;
-
-struct DtypeCombination {
-    ge::DataType x;
-    ge::DataType statistics;
-    ge::DataType momentum;
-    ge::DataType affine;
-};
-
-const std::array<DtypeCombination, 11> DTYPE_COMBINATIONS = {{
-    {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT},
-    {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT16},
-    {ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_BF16},
-    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16},
-    {ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT16},
-    {ge::DT_BF16, ge::DT_BF16, ge::DT_BF16, ge::DT_BF16},
-    {ge::DT_BF16, ge::DT_BF16, ge::DT_FLOAT, ge::DT_BF16},
-    {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT},
-    {ge::DT_BF16, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT},
-    {ge::DT_BF16, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16},
-    {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_FLOAT16, ge::DT_FLOAT16},
-}};
+constexpr size_t SIMPLIFIED_KEY_CAPACITY = 100;
 
 bool TryAddNonNegative(int64_t lhs, int64_t rhs, int64_t& result)
 {
@@ -155,6 +136,17 @@ bool IsParameterShape(const gert::StorageShape* shape, int64_t c)
 {
     return shape != nullptr && shape->GetStorageShape().GetDimNum() == 1 && shape->GetStorageShape().GetDim(0) == c;
 }
+
+ge::Format GetFeatureBinaryFormat(ge::Format format)
+{
+    const ge::Format primaryFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(format));
+    // The kernel implementation is format-macro independent. Public 5-D layouts share the ND binary while
+    // tiling keeps the real descriptor format to select the correct channel axis.
+    if (primaryFormat == ge::FORMAT_NCDHW || primaryFormat == ge::FORMAT_NDHWC) {
+        return ge::FORMAT_ND;
+    }
+    return primaryFormat;
+}
 } // namespace
 
 namespace optiling {
@@ -189,164 +181,273 @@ ge::graphStatus BNInferenceTiling::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus BNInferenceTiling::ValidateAndReadInputs()
+ge::graphStatus BNInferenceTiling::ReadInputInfo(BNInferenceInputInfo& info)
 {
-    const auto* xDesc = context_->GetInputDesc(INPUT_X);
-    const auto* meanDesc = context_->GetInputDesc(INPUT_MEAN);
-    const auto* varianceDesc = context_->GetInputDesc(INPUT_VARIANCE);
-    const auto* momentumDesc = context_->GetInputDesc(INPUT_MOMENTUM);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, xDesc);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, meanDesc);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, varianceDesc);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, momentumDesc);
-    const auto* xShapePtr = context_->GetRequiredInputShape(INPUT_X);
-    const auto* meanShapePtr = context_->GetRequiredInputShape(INPUT_MEAN);
-    const auto* varianceShapePtr = context_->GetRequiredInputShape(INPUT_VARIANCE);
-    const auto* momentumShapePtr = context_->GetRequiredInputShape(INPUT_MOMENTUM);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, xShapePtr);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, meanShapePtr);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, varianceShapePtr);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, momentumShapePtr);
-
-    const auto* scaleDesc = context_->GetOptionalInputDesc(INPUT_SCALE);
-    const auto* offsetDesc = context_->GetOptionalInputDesc(INPUT_OFFSET);
-    const auto* scaleShapePtr = context_->GetOptionalInputShape(INPUT_SCALE);
-    const auto* offsetShapePtr = context_->GetOptionalInputShape(INPUT_OFFSET);
-    OP_CHECK_IF((scaleDesc == nullptr) != (scaleShapePtr == nullptr),
-                OP_LOGE(context_, "BNInference: scale descriptor and shape presence differ"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF((offsetDesc == nullptr) != (offsetShapePtr == nullptr),
-                OP_LOGE(context_, "BNInference: offset descriptor and shape presence differ"), return ge::GRAPH_FAILED);
-    hasScale_ = scaleDesc != nullptr;
-    hasOffset_ = offsetDesc != nullptr;
-
-    const gert::Shape& xShape = xShapePtr->GetStorageShape();
-    const int64_t rank = static_cast<int64_t>(xShape.GetDimNum());
-    const ge::Format xFormat = xDesc->GetStorageFormat();
-    channelLast_ = xFormat == ge::FORMAT_NHWC || xFormat == ge::FORMAT_NDHWC;
-    const bool validFeature = (xFormat == ge::FORMAT_NCHW && rank == 4) || (xFormat == ge::FORMAT_NHWC && rank == 4) ||
-                              (xFormat == ge::FORMAT_NCDHW && rank == 5) || (xFormat == ge::FORMAT_NDHWC && rank == 5);
-    OP_CHECK_IF(!validFeature,
-                OP_LOGE(context_,
-                        "BNInference: x format/rank pair (%d, %ld) must be NCHW/NHWC rank 4 or "
-                        "NCDHW/NDHWC rank 5",
-                        static_cast<int>(xFormat), rank),
-                return ge::GRAPH_FAILED);
-
-    bool hasZeroDim = false;
-    for (int64_t i = 0; i < rank; ++i) {
-        const int64_t dim = xShape.GetDim(i);
-        OP_CHECK_IF(dim < 0, OP_LOGE(context_, "BNInference: runtime x dim %ld is negative", i),
-                    return ge::GRAPH_FAILED);
-        hasZeroDim = hasZeroDim || dim == 0;
+    info.xDesc = context_->GetInputDesc(INPUT_X);
+    info.meanDesc = context_->GetInputDesc(INPUT_MEAN);
+    info.varianceDesc = context_->GetInputDesc(INPUT_VARIANCE);
+    info.momentumDesc = context_->GetInputDesc(INPUT_MOMENTUM);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, info.xDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, info.meanDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, info.varianceDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, info.momentumDesc);
+    info.xShape = context_->GetRequiredInputShape(INPUT_X);
+    info.meanShape = context_->GetRequiredInputShape(INPUT_MEAN);
+    info.varianceShape = context_->GetRequiredInputShape(INPUT_VARIANCE);
+    info.momentumShape = context_->GetRequiredInputShape(INPUT_MOMENTUM);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, info.xShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, info.meanShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, info.varianceShape);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, info.momentumShape);
+    info.scaleDesc = context_->GetOptionalInputDesc(INPUT_SCALE);
+    info.offsetDesc = context_->GetOptionalInputDesc(INPUT_OFFSET);
+    info.scaleShape = context_->GetOptionalInputShape(INPUT_SCALE);
+    info.offsetShape = context_->GetOptionalInputShape(INPUT_OFFSET);
+    if ((info.scaleDesc == nullptr) != (info.scaleShape == nullptr)) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "scale", "descriptor/shape mismatch",
+                                              "descriptor and storage shape must both be present or both be absent");
+        return ge::GRAPH_FAILED;
     }
+    if ((info.offsetDesc == nullptr) != (info.offsetShape == nullptr)) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "offset", "descriptor/shape mismatch",
+                                              "descriptor and storage shape must both be present or both be absent");
+        return ge::GRAPH_FAILED;
+    }
+    hasScale_ = info.scaleDesc != nullptr;
+    hasOffset_ = info.offsetDesc != nullptr;
+    info.yDesc = context_->GetOutputDesc(OUTPUT_Y);
+    info.yShape = context_->GetOutputShape(OUTPUT_Y);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, info.yDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, info.yShape);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus BNInferenceTiling::ValidateFeatureTensor(const BNInferenceInputInfo& info, bool& hasZeroDim)
+{
+    const gert::Shape& xShape = info.xShape->GetStorageShape();
+    const int64_t rank = static_cast<int64_t>(xShape.GetDimNum());
+    const ge::Format xFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(info.xDesc->GetStorageFormat()));
+    const ge::Format xOriginFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(info.xDesc->GetOriginFormat()));
+    const bool validFormat = xFormat == ge::FORMAT_NCHW || xFormat == ge::FORMAT_NHWC || xFormat == ge::FORMAT_NCDHW ||
+                             xFormat == ge::FORMAT_NDHWC || xFormat == ge::FORMAT_ND;
+    if (!validFormat) {
+        OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "x", ge::TypeUtils::FormatToSerialString(xFormat).c_str(),
+                                   "NCHW, NHWC, NCDHW, NDHWC or ND");
+        return ge::GRAPH_FAILED;
+    }
+    bool validRank = (xFormat == ge::FORMAT_ND && (rank == 4 || rank == 5)) ||
+                     ((xFormat == ge::FORMAT_NCHW || xFormat == ge::FORMAT_NHWC) && rank == 4) ||
+                     ((xFormat == ge::FORMAT_NCDHW || xFormat == ge::FORMAT_NDHWC) && rank == 5);
+    if (xFormat == ge::FORMAT_ND) {
+        const bool validOriginFormat = xOriginFormat == ge::FORMAT_ND || xOriginFormat == ge::FORMAT_NCHW ||
+                                       xOriginFormat == ge::FORMAT_NHWC || xOriginFormat == ge::FORMAT_NCDHW ||
+                                       xOriginFormat == ge::FORMAT_NDHWC;
+        if (!validOriginFormat) {
+            OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "x origin",
+                                       ge::TypeUtils::FormatToSerialString(xOriginFormat).c_str(),
+                                       "ND, NCHW, NHWC, NCDHW or NDHWC");
+            return ge::GRAPH_FAILED;
+        }
+        const bool validOriginRank = xOriginFormat == ge::FORMAT_ND ||
+                                     ((xOriginFormat == ge::FORMAT_NCHW || xOriginFormat == ge::FORMAT_NHWC) &&
+                                      rank == 4) ||
+                                     ((xOriginFormat == ge::FORMAT_NCDHW || xOriginFormat == ge::FORMAT_NDHWC) &&
+                                      rank == 5);
+        validRank = validRank && validOriginRank;
+    }
+    if (!validRank) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x", std::to_string(rank).c_str(),
+                                                 "NCHW/NHWC origins require rank 4, NCDHW/NDHWC origins require "
+                                                 "rank 5, and an ND origin permits rank 4 or 5");
+        return ge::GRAPH_FAILED;
+    }
+    hasZeroDim = false;
+    for (int64_t i = 0; i < rank; ++i) {
+        if (xShape.GetDim(i) < 0) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
+                                                  "runtime dimensions must be non-negative");
+            return ge::GRAPH_FAILED;
+        }
+        hasZeroDim = hasZeroDim || xShape.GetDim(i) == 0;
+    }
+    // canndev preserves the logical origin format when a public layout is materialized as ND storage.
+    // A plain ND origin retains the legacy BNInferenceD plane-contiguous fallback (C is dimension 1).
+    channelLast_ = xFormat == ge::FORMAT_NHWC || xFormat == ge::FORMAT_NDHWC ||
+                   (xFormat == ge::FORMAT_ND &&
+                    (xOriginFormat == ge::FORMAT_NHWC || xOriginFormat == ge::FORMAT_NDHWC));
     n_ = xShape.GetDim(0);
     c_ = channelLast_ ? xShape.GetDim(rank - 1) : xShape.GetDim(1);
+    return ge::GRAPH_SUCCESS;
+}
 
-    const auto* yDesc = context_->GetOutputDesc(OUTPUT_Y);
-    const auto* yShapePtr = context_->GetOutputShape(OUTPUT_Y);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, yDesc);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, yShapePtr);
-    const gert::Shape& yShape = yShapePtr->GetStorageShape();
-    OP_CHECK_IF(yShape.GetDimNum() != xShape.GetDimNum(), OP_LOGE(context_, "BNInference: y rank must equal x rank"),
-                return ge::GRAPH_FAILED);
-    for (size_t i = 0; i < xShape.GetDimNum(); ++i) {
-        OP_CHECK_IF(yShape.GetDim(i) != xShape.GetDim(i),
-                    OP_LOGE(context_, "BNInference: y dim %zu (%ld) differs from x (%ld)", i, yShape.GetDim(i),
-                            xShape.GetDim(i)),
-                    return ge::GRAPH_FAILED);
+ge::graphStatus BNInferenceTiling::ValidateOutputTensor(const BNInferenceInputInfo& info) const
+{
+    const gert::Shape& xShape = info.xShape->GetStorageShape();
+    const gert::Shape& yShape = info.yShape->GetStorageShape();
+    bool sameShape = yShape.GetDimNum() == xShape.GetDimNum();
+    for (size_t i = 0; sameShape && i < xShape.GetDimNum(); ++i) {
+        sameShape = yShape.GetDim(i) == xShape.GetDim(i);
     }
-    OP_CHECK_IF(yDesc->GetStorageFormat() != xFormat,
-                OP_LOGE(context_, "BNInference: y format %d differs from x format %d",
-                        static_cast<int>(yDesc->GetStorageFormat()), static_cast<int>(xFormat)),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(yDesc->GetDataType() != xDesc->GetDataType(),
-                OP_LOGE(context_, "BNInference: y dtype %d differs from x dtype %d",
-                        static_cast<int>(yDesc->GetDataType()), static_cast<int>(xDesc->GetDataType())),
-                return ge::GRAPH_FAILED);
+    if (!sameShape) {
+        const std::string shapes = Ops::Base::ToString(xShape) + " and " + Ops::Base::ToString(yShape);
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "x and y", shapes.c_str(),
+                                               "y shape must equal x shape");
+        return ge::GRAPH_FAILED;
+    }
+    if (info.yDesc->GetStorageFormat() != info.xDesc->GetStorageFormat()) {
+        OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), "y",
+                                   ge::TypeUtils::FormatToSerialString(info.yDesc->GetStorageFormat()).c_str(),
+                                   ge::TypeUtils::FormatToSerialString(info.xDesc->GetStorageFormat()).c_str());
+        return ge::GRAPH_FAILED;
+    }
+    const ge::Format xStorageFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(info.xDesc->GetStorageFormat()));
+    const ge::Format xOriginFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(info.xDesc->GetOriginFormat()));
+    const ge::Format yOriginFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(info.yDesc->GetOriginFormat()));
+    if (xStorageFormat == ge::FORMAT_ND && yOriginFormat != xOriginFormat) {
+        const std::string formats = ge::TypeUtils::FormatToSerialString(yOriginFormat) + " and " +
+                                    ge::TypeUtils::FormatToSerialString(xOriginFormat);
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(context_->GetNodeName(), "y and x origin", formats.c_str(),
+                                               "y and x must have the same logical origin format");
+        return ge::GRAPH_FAILED;
+    }
+    if (info.yDesc->GetDataType() != info.xDesc->GetDataType()) {
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "y",
+                                  ge::TypeUtils::DataTypeToSerialString(info.yDesc->GetDataType()).c_str(),
+                                  ge::TypeUtils::DataTypeToSerialString(info.xDesc->GetDataType()).c_str());
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
 
+ge::graphStatus BNInferenceTiling::ValidateParameterTensors(const BNInferenceInputInfo& info) const
+{
     const auto checkNdFormat = [this](const gert::CompileTimeTensorDesc* desc, const char* name) {
-        if (desc->GetStorageFormat() != ge::FORMAT_ND) {
-            OP_LOGE(context_, "BNInference: %s format %d must be ND", name, static_cast<int>(desc->GetStorageFormat()));
-            return false;
+        if (desc->GetStorageFormat() == ge::FORMAT_ND) {
+            return true;
         }
-        return true;
+        OP_LOGE_FOR_INVALID_FORMAT(context_->GetNodeName(), name,
+                                   ge::TypeUtils::FormatToSerialString(desc->GetStorageFormat()).c_str(), "ND");
+        return false;
     };
-    OP_CHECK_IF(!checkNdFormat(meanDesc, "mean") || !checkNdFormat(varianceDesc, "variance") ||
-                    !checkNdFormat(momentumDesc, "momentum") || (hasScale_ && !checkNdFormat(scaleDesc, "scale")) ||
-                    (hasOffset_ && !checkNdFormat(offsetDesc, "offset")),
-                OP_LOGE(context_, "BNInference: parameter format validation failed"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(!IsParameterShape(meanShapePtr, c_) || !IsParameterShape(varianceShapePtr, c_),
-                OP_LOGE(context_, "BNInference: mean and variance must both have shape [C]=[%ld]", c_),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(hasScale_ && !IsParameterShape(scaleShapePtr, c_),
-                OP_LOGE(context_, "BNInference: scale must have shape [C]=[%ld]", c_), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(hasOffset_ && !IsParameterShape(offsetShapePtr, c_),
-                OP_LOGE(context_, "BNInference: offset must have shape [C]=[%ld]", c_), return ge::GRAPH_FAILED);
+    if (!checkNdFormat(info.meanDesc, "mean") || !checkNdFormat(info.varianceDesc, "variance") ||
+        !checkNdFormat(info.momentumDesc, "momentum") || (hasScale_ && !checkNdFormat(info.scaleDesc, "scale")) ||
+        (hasOffset_ && !checkNdFormat(info.offsetDesc, "offset"))) {
+        return ge::GRAPH_FAILED;
+    }
+    if (!IsParameterShape(info.meanShape, c_) || !IsParameterShape(info.varianceShape, c_)) {
+        const std::string shapes = Ops::Base::ToString(info.meanShape->GetStorageShape()) + " and " +
+                                   Ops::Base::ToString(info.varianceShape->GetStorageShape());
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "mean and variance", shapes.c_str(),
+                                               "both shapes must be [C]");
+        return ge::GRAPH_FAILED;
+    }
+    if (hasScale_ && !IsParameterShape(info.scaleShape, c_)) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "scale",
+                                              Ops::Base::ToString(info.scaleShape->GetStorageShape()).c_str(),
+                                              "shape must be [C]");
+        return ge::GRAPH_FAILED;
+    }
+    if (hasOffset_ && !IsParameterShape(info.offsetShape, c_)) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "offset",
+                                              Ops::Base::ToString(info.offsetShape->GetStorageShape()).c_str(),
+                                              "shape must be [C]");
+        return ge::GRAPH_FAILED;
+    }
+    const gert::Shape& momentumShape = info.momentumShape->GetStorageShape();
+    const bool validMomentum = momentumShape.GetDimNum() == 0 ||
+                               (momentumShape.GetDimNum() == 1 &&
+                                (momentumShape.GetDim(0) == 1 || momentumShape.GetDim(0) == c_));
+    if (!validMomentum) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "momentum",
+                                              Ops::Base::ToString(momentumShape).c_str(),
+                                              "shape must be scalar [], [1] or [C]");
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
 
-    const gert::Shape& momentumShape = momentumShapePtr->GetStorageShape();
-    const bool validMomentumShape = momentumShape.GetDimNum() == 0 ||
-                                    (momentumShape.GetDimNum() == 1 &&
-                                     (momentumShape.GetDim(0) == 1 || momentumShape.GetDim(0) == c_));
-    OP_CHECK_IF(!validMomentumShape,
-                OP_LOGE(context_, "BNInference: momentum must have rank 0 shape [] or rank 1 shape [1]/[C]"),
-                return ge::GRAPH_FAILED);
-
-    const ge::DataType xDtype = xDesc->GetDataType();
-    const ge::DataType meanDtype = meanDesc->GetDataType();
-    const ge::DataType varianceDtype = varianceDesc->GetDataType();
-    const ge::DataType momentumDtype = momentumDesc->GetDataType();
-    bool dtypeMatched = false;
-    for (const DtypeCombination& combination : DTYPE_COMBINATIONS) {
+ge::graphStatus BNInferenceTiling::ResolveDtypes(const BNInferenceInputInfo& info)
+{
+    const ge::DataType xDtype = info.xDesc->GetDataType();
+    const ge::DataType meanDtype = info.meanDesc->GetDataType();
+    const ge::DataType varianceDtype = info.varianceDesc->GetDataType();
+    const ge::DataType momentumDtype = info.momentumDesc->GetDataType();
+    bool matched = false;
+    for (const auto& combination : BNInferenceSupport::DTYPE_COMBINATIONS) {
         if (xDtype == combination.x && meanDtype == combination.statistics && varianceDtype == combination.statistics &&
-            momentumDtype == combination.momentum && (!hasScale_ || scaleDesc->GetDataType() == combination.affine) &&
-            (!hasOffset_ || offsetDesc->GetDataType() == combination.affine)) {
-            dtypeMatched = true;
+            momentumDtype == combination.momentum &&
+            (!hasScale_ || info.scaleDesc->GetDataType() == combination.affine) &&
+            (!hasOffset_ || info.offsetDesc->GetDataType() == combination.affine)) {
+            matched = true;
             break;
         }
     }
-    OP_CHECK_IF(!dtypeMatched, OP_LOGE(context_, "BNInference: input dtypes do not match any supported row"),
-                return ge::GRAPH_FAILED);
+    if (!matched) {
+        const std::string dtypes = ge::TypeUtils::DataTypeToSerialString(xDtype) + ", " +
+                                   ge::TypeUtils::DataTypeToSerialString(meanDtype) + ", " +
+                                   ge::TypeUtils::DataTypeToSerialString(varianceDtype) + ", " +
+                                   ge::TypeUtils::DataTypeToSerialString(momentumDtype);
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "x, mean, variance and momentum",
+                                               dtypes.c_str(), "all inputs must match one supported dtype row");
+        return ge::GRAPH_FAILED;
+    }
     xBytes_ = GetDtypeBytes(xDtype);
     meanBytes_ = GetDtypeBytes(meanDtype);
     varianceBytes_ = GetDtypeBytes(varianceDtype);
-    scaleBytes_ = hasScale_ ? GetDtypeBytes(scaleDesc->GetDataType()) : 0;
-    offsetBytes_ = hasOffset_ ? GetDtypeBytes(offsetDesc->GetDataType()) : 0;
-    OP_CHECK_IF(xBytes_ == 0 || meanBytes_ == 0 || varianceBytes_ == 0 || (hasScale_ && scaleBytes_ == 0) ||
-                    (hasOffset_ && offsetBytes_ == 0),
-                OP_LOGE(context_, "BNInference: failed to resolve dtype byte size"), return ge::GRAPH_FAILED);
+    momentumBytes_ = GetDtypeBytes(momentumDtype);
+    scaleBytes_ = hasScale_ ? GetDtypeBytes(info.scaleDesc->GetDataType()) : 0;
+    offsetBytes_ = hasOffset_ ? GetDtypeBytes(info.offsetDesc->GetDataType()) : 0;
+    return ge::GRAPH_SUCCESS;
+}
 
+ge::graphStatus BNInferenceTiling::ReadAttributesAndShape(const BNInferenceInputInfo& info, bool hasZeroDim)
+{
     auto attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     const float* epsilon = attrs->GetFloat(ATTR_EPSILON);
     epsilon_ = epsilon == nullptr ? 1e-5f : *epsilon;
-
     empty_ = hasZeroDim;
     if (empty_) {
         totalElements_ = 0;
         inner_ = 0;
         return ge::GRAPH_SUCCESS;
     }
-
+    const gert::Shape& xShape = info.xShape->GetStorageShape();
+    const int64_t rank = static_cast<int64_t>(xShape.GetDimNum());
     inner_ = 1;
-    if (channelLast_) {
-        for (int64_t i = 0; i < rank - 1; ++i) {
-            OP_CHECK_IF(!TryMulNonNegative(inner_, xShape.GetDim(i), inner_),
-                        OP_LOGE(context_, "BNInference: channel-last outer product overflows int64"),
-                        return ge::GRAPH_FAILED);
+    const int64_t firstInnerAxis = channelLast_ ? 0 : 2;
+    const int64_t lastInnerAxis = channelLast_ ? rank - 1 : rank;
+    for (int64_t i = firstInnerAxis; i < lastInnerAxis; ++i) {
+        if (!TryMulNonNegative(inner_, xShape.GetDim(i), inner_)) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
+                                                  "logical row product must fit in int64");
+            return ge::GRAPH_FAILED;
         }
-        OP_CHECK_IF(!TryMulNonNegative(inner_, c_, totalElements_),
-                    OP_LOGE(context_, "BNInference: total element count overflows int64"), return ge::GRAPH_FAILED);
-    } else {
-        for (int64_t i = 2; i < rank; ++i) {
-            OP_CHECK_IF(!TryMulNonNegative(inner_, xShape.GetDim(i), inner_),
-                        OP_LOGE(context_, "BNInference: channel-first spatial product overflows int64"),
-                        return ge::GRAPH_FAILED);
-        }
-        int64_t nc = 0;
-        OP_CHECK_IF(!TryMulNonNegative(n_, c_, nc) || !TryMulNonNegative(nc, inner_, totalElements_),
-                    OP_LOGE(context_, "BNInference: total element count overflows int64"), return ge::GRAPH_FAILED);
+    }
+    int64_t outer = channelLast_ ? inner_ : n_;
+    if (!channelLast_ && !TryMulNonNegative(outer, c_, outer)) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
+                                              "N*C product must fit in int64");
+        return ge::GRAPH_FAILED;
+    }
+    if (!TryMulNonNegative(outer, channelLast_ ? c_ : inner_, totalElements_)) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x", Ops::Base::ToString(xShape).c_str(),
+                                              "element count must fit in int64");
+        return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus BNInferenceTiling::ValidateAndReadInputs()
+{
+    BNInferenceInputInfo info;
+    bool hasZeroDim = false;
+    if (ReadInputInfo(info) != ge::GRAPH_SUCCESS || ValidateFeatureTensor(info, hasZeroDim) != ge::GRAPH_SUCCESS ||
+        ValidateOutputTensor(info) != ge::GRAPH_SUCCESS || ValidateParameterTensors(info) != ge::GRAPH_SUCCESS ||
+        ResolveDtypes(info) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    return ReadAttributesAndShape(info, hasZeroDim);
 }
 
 bool BNInferenceTiling::GetParamLedger(int64_t paramLen, int64_t cacheLen, bool packed, int64_t& fixedBytes) const
@@ -365,6 +466,16 @@ bool BNInferenceTiling::GetParamLedger(int64_t paramLen, int64_t cacheLen, bool 
         return false;
     }
 
+    if (!hasScale_ && !hasOffset_) {
+        int64_t momentumBytes = 0;
+        int64_t total = 0;
+        if (!TryAlignedTensorBytes(1, momentumBytes_, blockSize_, momentumBytes) ||
+            !TryAddNonNegative(fixedBytes, momentumBytes, total)) {
+            return false;
+        }
+        fixedBytes = total;
+    }
+
     int64_t cacheBytes = 0;
     int64_t cacheCount = (packed ? 3 : 2) + (hasScale_ ? 1 : 0) + (hasOffset_ ? 1 : 0);
     int64_t allCacheBytes = 0;
@@ -372,6 +483,33 @@ bool BNInferenceTiling::GetParamLedger(int64_t paramLen, int64_t cacheLen, bool 
     return TryAlignedTensorBytes(cacheLen, FP32_BYTES, blockSize_, cacheBytes) &&
            TryMulNonNegative(cacheBytes, cacheCount, allCacheBytes) &&
            TryAddNonNegative(fixedBytes, allCacheBytes, total) && (fixedBytes = total, true);
+}
+
+bool BNInferenceTiling::TryGetPackedRows(int64_t totalRows, int64_t rowElements, int64_t unavailable,
+                                         int64_t& rows) const
+{
+    int64_t bytesPerRow = 0;
+    int64_t fourBytesPerRow = 0;
+    if (!TryMulNonNegative(rowElements, xBytes_, bytesPerRow) || !TryMulNonNegative(bytesPerRow, 4, fourBytesPerRow) ||
+        fourBytesPerRow <= 0) {
+        return false;
+    }
+    rows = std::min(totalRows, (ubSize_ - unavailable) / fourBytesPerRow);
+    rows = std::min(rows, static_cast<int64_t>(std::numeric_limits<uint32_t>::max()) / bytesPerRow);
+    rows = std::min(rows, static_cast<int64_t>(std::numeric_limits<uint16_t>::max()) / rowElements);
+    while (rows > 0) {
+        int64_t elements = 0;
+        int64_t xyOne = 0;
+        int64_t xyAll = 0;
+        int64_t ledger = 0;
+        if (TryMulNonNegative(rows, rowElements, elements) &&
+            TryAlignedTensorBytes(elements, xBytes_, blockSize_, xyOne) && TryMulNonNegative(xyOne, 4, xyAll) &&
+            TryAddNonNegative(unavailable, xyAll, ledger) && ledger <= ubSize_) {
+            return true;
+        }
+        --rows;
+    }
+    return false;
 }
 
 bool BNInferenceTiling::TrySelectPackedChannelFirst()
@@ -395,28 +533,8 @@ bool BNInferenceTiling::TrySelectPackedChannelFirst()
     if (!TryAddNonNegative(PIPE_META_RESERVE, fixedBytes, unavailable) || unavailable >= ubSize_) {
         return false;
     }
-    int64_t bytesPerRow = 0;
-    int64_t fourBytesPerRow = 0;
-    if (!TryMulNonNegative(q, xBytes_, bytesPerRow) || !TryMulNonNegative(bytesPerRow, 4, fourBytesPerRow) ||
-        fourBytesPerRow <= 0) {
-        return false;
-    }
-    int64_t rows = std::min(n_, (ubSize_ - unavailable) / fourBytesPerRow);
-    const int64_t dmaRows = static_cast<int64_t>(std::numeric_limits<uint32_t>::max()) / bytesPerRow;
-    rows = std::min(rows, dmaRows);
-    rows = std::min(rows, static_cast<int64_t>(std::numeric_limits<uint16_t>::max()) / q);
-    while (rows > 0) {
-        int64_t elements = 0;
-        int64_t xyOne = 0;
-        int64_t xyAll = 0;
-        int64_t ledger = 0;
-        if (TryMulNonNegative(rows, q, elements) && TryAlignedTensorBytes(elements, xBytes_, blockSize_, xyOne) &&
-            TryMulNonNegative(xyOne, 4, xyAll) && TryAddNonNegative(unavailable, xyAll, ledger) && ledger <= ubSize_) {
-            break;
-        }
-        --rows;
-    }
-    if (rows <= 0) {
+    int64_t rows = 0;
+    if (!TryGetPackedRows(n_, q, unavailable, rows)) {
         return false;
     }
     int64_t tiles = 0;
@@ -451,28 +569,8 @@ bool BNInferenceTiling::TrySelectPackedChannelLast()
     if (!TryAddNonNegative(PIPE_META_RESERVE, fixedBytes, unavailable) || unavailable >= ubSize_) {
         return false;
     }
-    int64_t bytesPerRow = 0;
-    int64_t fourBytesPerRow = 0;
-    if (!TryMulNonNegative(c_, xBytes_, bytesPerRow) || !TryMulNonNegative(bytesPerRow, 4, fourBytesPerRow) ||
-        fourBytesPerRow <= 0) {
-        return false;
-    }
-    int64_t rows = std::min(inner_, (ubSize_ - unavailable) / fourBytesPerRow);
-    const int64_t dmaRows = static_cast<int64_t>(std::numeric_limits<uint32_t>::max()) / bytesPerRow;
-    rows = std::min(rows, dmaRows);
-    rows = std::min(rows, static_cast<int64_t>(std::numeric_limits<uint16_t>::max()) / c_);
-    while (rows > 0) {
-        int64_t elements = 0;
-        int64_t xyOne = 0;
-        int64_t xyAll = 0;
-        int64_t ledger = 0;
-        if (TryMulNonNegative(rows, c_, elements) && TryAlignedTensorBytes(elements, xBytes_, blockSize_, xyOne) &&
-            TryMulNonNegative(xyOne, 4, xyAll) && TryAddNonNegative(unavailable, xyAll, ledger) && ledger <= ubSize_) {
-            break;
-        }
-        --rows;
-    }
-    if (rows <= 0) {
+    int64_t rows = 0;
+    if (!TryGetPackedRows(inner_, c_, unavailable, rows)) {
         return false;
     }
     int64_t tiles = 0;
@@ -536,6 +634,35 @@ bool BNInferenceTiling::SelectGenericChannelFirst()
     return true;
 }
 
+bool BNInferenceTiling::TryGetGenericChannelLastRows(int64_t cTile, int64_t& rows) const
+{
+    int64_t fixedBytes = 0;
+    int64_t unavailable = 0;
+    int64_t perRowElements = 0;
+    int64_t perRowBytes = 0;
+    rows = 0;
+    if (!GetParamLedger(cTile, cTile, false, fixedBytes) ||
+        !TryAddNonNegative(PIPE_META_RESERVE, fixedBytes, unavailable) || unavailable >= ubSize_ ||
+        !TryMulNonNegative(cTile, xBytes_, perRowElements) || !TryMulNonNegative(perRowElements, 4, perRowBytes) ||
+        perRowBytes <= 0 || perRowElements > static_cast<int64_t>(std::numeric_limits<uint32_t>::max())) {
+        return false;
+    }
+    rows = std::min(inner_, (ubSize_ - unavailable) / perRowBytes);
+    rows = std::min(rows, static_cast<int64_t>(std::numeric_limits<uint16_t>::max()));
+    while (rows > 0) {
+        int64_t elements = 0;
+        int64_t xyOne = 0;
+        int64_t xyAll = 0;
+        int64_t ledger = 0;
+        if (TryMulNonNegative(rows, cTile, elements) && TryAlignedTensorBytes(elements, xBytes_, blockSize_, xyOne) &&
+            TryMulNonNegative(xyOne, 4, xyAll) && TryAddNonNegative(unavailable, xyAll, ledger) && ledger <= ubSize_) {
+            return true;
+        }
+        --rows;
+    }
+    return false;
+}
+
 bool BNInferenceTiling::SelectGenericChannelLast()
 {
     const int64_t vlFp32 = vectorLength_ / FP32_BYTES;
@@ -548,31 +675,8 @@ bool BNInferenceTiling::SelectGenericChannelLast()
         cTile = (cTile / vlFp32) * vlFp32;
     }
     while (cTile > 0) {
-        int64_t fixedBytes = 0;
-        int64_t unavailable = 0;
-        int64_t perRowElements = 0;
-        int64_t perRowBytes = 0;
         int64_t rows = 0;
-        if (GetParamLedger(cTile, cTile, false, fixedBytes) &&
-            TryAddNonNegative(PIPE_META_RESERVE, fixedBytes, unavailable) && unavailable < ubSize_ &&
-            TryMulNonNegative(cTile, xBytes_, perRowElements) && TryMulNonNegative(perRowElements, 4, perRowBytes) &&
-            perRowBytes > 0 && perRowElements <= static_cast<int64_t>(std::numeric_limits<uint32_t>::max())) {
-            rows = std::min(inner_, (ubSize_ - unavailable) / perRowBytes);
-            rows = std::min(rows, static_cast<int64_t>(std::numeric_limits<uint16_t>::max()));
-            while (rows > 0) {
-                int64_t elements = 0;
-                int64_t xyOne = 0;
-                int64_t xyAll = 0;
-                int64_t ledger = 0;
-                if (TryMulNonNegative(rows, cTile, elements) &&
-                    TryAlignedTensorBytes(elements, xBytes_, blockSize_, xyOne) && TryMulNonNegative(xyOne, 4, xyAll) &&
-                    TryAddNonNegative(unavailable, xyAll, ledger) && ledger <= ubSize_) {
-                    break;
-                }
-                --rows;
-            }
-        }
-        if (rows > 0) {
+        if (TryGetGenericChannelLastRows(cTile, rows)) {
             int64_t cBlocks = 0;
             int64_t bBlocks = 0;
             int64_t total = 0;
@@ -627,10 +731,8 @@ ge::graphStatus BNInferenceTiling::FillTilingData()
                         sizeof(BNInferenceTilingData)),
                 return ge::GRAPH_FAILED);
     auto* data = reinterpret_cast<BNInferenceTilingData*>(raw->GetData());
-    data->totalTiles = totalTiles_;
     data->baseTilesPerCore = baseTilesPerCore_;
     data->extraCoreCount = extraCoreCount_;
-    data->usedCoreNum = usedCoreNum_;
     data->n = n_;
     data->c = c_;
     data->inner = inner_;
@@ -690,7 +792,88 @@ static ge::graphStatus TilingPrepareForBNInference(gert::TilingParseContext* con
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus GenSimplifiedKeyForBNInference(gert::TilingContext* context, ge::char_t* simplifiedKey)
+{
+    OP_CHECK_IF(context == nullptr, OP_LOGE("BNInference", "Context is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_NULL_WITH_CONTEXT(context, simplifiedKey);
+    const auto* xDesc = context->GetInputDesc(INPUT_X);
+    const auto* meanDesc = context->GetInputDesc(INPUT_MEAN);
+    const auto* varianceDesc = context->GetInputDesc(INPUT_VARIANCE);
+    const auto* momentumDesc = context->GetInputDesc(INPUT_MOMENTUM);
+    const auto* scaleDesc = context->GetOptionalInputDesc(INPUT_SCALE);
+    const auto* offsetDesc = context->GetOptionalInputDesc(INPUT_OFFSET);
+    const auto* yDesc = context->GetOutputDesc(OUTPUT_Y);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context, meanDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varianceDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context, momentumDesc);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yDesc);
+
+    if (scaleDesc != nullptr && offsetDesc != nullptr && scaleDesc->GetDataType() != offsetDesc->GetDataType()) {
+        const std::string dtypes = ge::TypeUtils::DataTypeToSerialString(scaleDesc->GetDataType()) + " and " +
+                                   ge::TypeUtils::DataTypeToSerialString(offsetDesc->GetDataType());
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "scale and offset", dtypes.c_str(),
+                                               "scale and offset must have the same dtype");
+        return ge::GRAPH_FAILED;
+    }
+    const ge::DataType requestedAffine = scaleDesc != nullptr ?
+                                             scaleDesc->GetDataType() :
+                                             (offsetDesc != nullptr ? offsetDesc->GetDataType() : ge::DT_UNDEFINED);
+    ge::DataType affineDtype = ge::DT_UNDEFINED;
+    for (const auto& combination : BNInferenceSupport::DTYPE_COMBINATIONS) {
+        if (xDesc->GetDataType() == combination.x && meanDesc->GetDataType() == combination.statistics &&
+            varianceDesc->GetDataType() == combination.statistics &&
+            momentumDesc->GetDataType() == combination.momentum &&
+            (requestedAffine == ge::DT_UNDEFINED || requestedAffine == combination.affine)) {
+            affineDtype = combination.affine;
+            break;
+        }
+    }
+    if (affineDtype == ge::DT_UNDEFINED) {
+        const std::string dtypes = ge::TypeUtils::DataTypeToSerialString(xDesc->GetDataType()) + ", " +
+                                   ge::TypeUtils::DataTypeToSerialString(meanDesc->GetDataType()) + ", " +
+                                   ge::TypeUtils::DataTypeToSerialString(momentumDesc->GetDataType()) + ", " +
+                                   ge::TypeUtils::DataTypeToSerialString(requestedAffine);
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "x, statistics, momentum and affine",
+                                               dtypes.c_str(), "the dtype tuple is not registered for BNInference");
+        return ge::GRAPH_FAILED;
+    }
+
+    const ge::Format xBinaryFormat = GetFeatureBinaryFormat(xDesc->GetStorageFormat());
+    const ge::Format yBinaryFormat = GetFeatureBinaryFormat(yDesc->GetStorageFormat());
+    const std::array<int32_t, 14> fields = {
+        static_cast<int32_t>(xBinaryFormat),
+        static_cast<int32_t>(meanDesc->GetStorageFormat()),
+        static_cast<int32_t>(varianceDesc->GetStorageFormat()),
+        static_cast<int32_t>(momentumDesc->GetStorageFormat()),
+        static_cast<int32_t>(ge::FORMAT_ND),
+        static_cast<int32_t>(ge::FORMAT_ND),
+        static_cast<int32_t>(yBinaryFormat),
+        static_cast<int32_t>(xDesc->GetDataType()),
+        static_cast<int32_t>(meanDesc->GetDataType()),
+        static_cast<int32_t>(varianceDesc->GetDataType()),
+        static_cast<int32_t>(momentumDesc->GetDataType()),
+        static_cast<int32_t>(affineDtype),
+        static_cast<int32_t>(affineDtype),
+        static_cast<int32_t>(yDesc->GetDataType()),
+    };
+    std::string key = "diy,";
+    for (size_t i = 0; i < fields.size(); ++i) {
+        if (i != 0) {
+            key.push_back('/');
+        }
+        key.append(std::to_string(fields[i]));
+    }
+    OP_CHECK_IF(key.size() + 1 > SIMPLIFIED_KEY_CAPACITY,
+                OP_LOGE(context, "BNInference: simplified key length %zu exceeds capacity %zu", key.size() + 1,
+                        SIMPLIFIED_KEY_CAPACITY),
+                return ge::GRAPH_FAILED);
+    std::copy_n(key.c_str(), key.size() + 1, simplifiedKey);
+    return ge::GRAPH_SUCCESS;
+}
+
 IMPL_OP_OPTILING(BNInference)
     .Tiling(TilingForBNInference)
-    .TilingParse<BNInferenceCompileInfo>(TilingPrepareForBNInference);
+    .TilingParse<BNInferenceCompileInfo>(TilingPrepareForBNInference)
+    .GenSimplifiedKey(GenSimplifiedKeyForBNInference);
 } // namespace optiling

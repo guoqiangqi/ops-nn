@@ -15,25 +15,49 @@
 
 ## 功能说明
 
-- 算子功能：使用外部给定的逐通道均值和方差，对4D或5D输入执行推理态批归一化，并可分别选择是否执行缩放和偏移。输出`y`的shape、数据类型和数据格式均与`x`一致。
-- 计算公式：
+- 算子功能：执行canndev中`BnHost + BNInferenceD`融合链的推理态批归一化语义。输出`y`的shape、数据类型和数据格式均与`x`一致。
+- 本实现不支持直接调用`BNInferenceD`，`BNInference`也不能自动兼容该调用。`BnHost + BNInferenceD`融合链由`BNInference`的原始统计量接口生成，而独立`BNInferenceD`接收预折叠系数；两者的`REG_OP`、ABI和输入语义不同。
+- `scale`和`offset`均缺失（4输入）时，计算公式为：
 
   $$
-  r_c = variance_c + epsilon
-  $$
-
-  $$
-  rstd_c = 1 / \sqrt{r_c}
+  factor = momentum_0 == 0 ? 0 : 1 / momentum_0
   $$
 
   $$
-  y_i = ((x_i - mean_c) * rstd_c) * gamma_c + beta_c
+  alpha_c = -factor * mean_c
   $$
 
-  其中，$c$为元素$i$所属的逻辑通道。`scale`存在时$gamma=scale$，缺失时$gamma=1$；`offset`存在时$beta=offset$，缺失时$beta=0$。两个可选输入彼此独立。
+  $$
+  beta_c = 1 / \sqrt{factor * variance_c + epsilon}
+  $$
 
-- 计算严格按照`Add(variance, epsilon) -> Sqrt -> Div(1, ·) -> Sub(x, mean) -> Mul(rstd) -> Mul(gamma) -> Add(beta)`的顺序执行。即使`scale`或`offset`缺失，也分别保留`Mul(1)`或`Add(0)`步骤。
-- 所有数据类型均使用FLOAT32中间计算，最后转换为`x`的数据类型。算子不对`variance + epsilon`做截断或替换，NaN和Inf按各步骤的IEEE规则传播。
+  $$
+  y_i = (x_i + alpha_c) * beta_c
+  $$
+
+- `scale`和`offset`均存在（6输入）时，`momentum`的数值不参与计算，计算公式为：
+
+  $$
+  s_c = \sqrt{variance_c + epsilon},\quad inv\_s_c = 1 / s_c
+  $$
+
+  $$
+  beta_c = scale_c * inv\_s_c
+  $$
+
+  $$
+  alpha_c = (offset_c / scale_c) * s_c - mean_c
+  $$
+
+  $$
+  y_i = (x_i + alpha_c) * beta_c
+  $$
+
+  上述折叠顺序是可观察语义；在`scale=0`、根号输入为Inf等特殊值场景，不能改写为代数上仅在普通有限值域等价的标准BatchNorm展开式。
+
+- 仅有`scale`或仅有`offset`的5输入组合是Ascend 950支持扩展。此时按标准推理态BatchNorm计算，缺失的`scale`按1、缺失的`offset`按0，`momentum`数值不参与计算。canndev的既有`HostBNFusionPass`只生成4输入或6输入链。
+
+- 4输入和6输入链先按`mean/variance`的数据类型量化隐藏的`alpha/beta`，再严格执行`Add(x, alpha) -> Mul(beta)`；低精度`x`的Add结果按`x`的数据类型舍入后再做Mul。5输入扩展使用FLOAT32中间计算。算子不对根号输入做截断或替换，NaN和Inf按各步骤的IEEE规则传播。
 
 ## 参数说明
 
@@ -57,9 +81,9 @@
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td>待归一化的特征图。NCHW、NHWC支持4D；NCDHW、NDHWC支持5D。逻辑通道轴在NCHW/NCDHW中为第1轴，在NHWC/NDHWC中为末轴。</td>
+      <td>待归一化的特征图。NCHW、NHWC支持4D，NCDHW、NDHWC支持5D，ND支持4D或5D。NCHW/NCDHW的逻辑通道轴为第1轴，NHWC/NDHWC为末轴；storage format为ND时，origin format为NCHW/NCDHW取第1轴，为NHWC/NDHWC取末轴，origin format仍为ND时沿用第1轴。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
-      <td>NCHW、NHWC、NCDHW、NDHWC</td>
+      <td>NCHW、NHWC、NCDHW、NDHWC、ND</td>
     </tr>
     <tr>
       <td>mean</td>
@@ -78,21 +102,21 @@
     <tr>
       <td>momentum</td>
       <td>输入</td>
-      <td>兼容输入，shape支持0维张量（shape为[]）、[1]或[C]。其数值不参与y的计算。</td>
+      <td>shape支持rank=0（shape为[]）、[1]或[C]。4输入链只读取展平后的首元素并据此计算factor；[C]的其余元素不参与计算。6输入链及5输入扩展不读取其数值。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>scale</td>
       <td>可选输入</td>
-      <td>逐通道缩放参数，存在时shape为[C]；缺失时按逐通道1参与Mul步骤。</td>
+      <td>逐通道缩放参数，存在时shape为[C]。与offset同时存在时进入canndev 6输入折叠链；单独存在时进入Ascend 950标准BatchNorm扩展。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>offset</td>
       <td>可选输入</td>
-      <td>逐通道偏移参数，存在时shape为[C]；缺失时按逐通道0参与Add步骤。</td>
+      <td>逐通道偏移参数，存在时shape为[C]。与scale同时存在时进入canndev 6输入折叠链；单独存在时进入Ascend 950标准BatchNorm扩展。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
@@ -122,7 +146,7 @@
       <td>输出</td>
       <td>归一化结果，shape、数据类型和数据格式均与x一致。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
-      <td>NCHW、NHWC、NCDHW、NDHWC</td>
+      <td>NCHW、NHWC、NCDHW、NDHWC、ND</td>
     </tr>
   </tbody>
 </table>
@@ -146,7 +170,7 @@
 ## 约束说明
 
 - `mean`和`variance`的shape必须为[C]；存在的`scale`和`offset`的shape也必须为[C]。
-- 本目录新增的Ascend 950实现中，`x`和`y`仅支持NCHW、NHWC、NCDHW、NDHWC，不支持ND、NC1HWC0、NDC1HWC0；该说明不改变其他产品已有实现的格式支持范围。
+- 本目录新增的Ascend 950实现中，`x`和`y`仅支持公开格式NCHW、NHWC、NCDHW、NDHWC、ND。storage format为ND时保留公开origin format语义：NCHW/NHWC用于4D，NCDHW/NDHWC用于5D。该说明不改变其他产品已有实现的格式支持范围。
 - 支持空Tensor。`x`的任意维可以为0，输出为同shape的空Tensor；Host仍会校验所有输入契约，Kernel不访问任何输入或输出GM。C=0时，逐通道参数的shape须为[0]。
 - shape、元素数和地址偏移按64位处理；实际可分配大小仍受运行环境可用内存限制。
 - 图执行框架通过`AutoContiguous`将非连续输入转为连续布局；Kernel仅处理转换后的连续布局，输出为连续Tensor。
@@ -157,7 +181,7 @@
 
 | 调用方式 | 调用样例 | 说明 |
 |:---|:---|:---|
-| 图模式调用 | [test_geir_bn_inference](./examples/arch35/test_geir_bn_inference.cpp) | 通过[算子IR](./op_graph/bn_inference_proto.h)构图并调用BNInference算子，可选择四种公开格式和四种可选输入组合。 |
+| 图模式调用 | [test_geir_bn_inference](./examples/arch35/test_geir_bn_inference.cpp) | 通过[算子IR](./op_graph/bn_inference_proto.h)构图并调用BNInference算子，可选择NCHW、NHWC、NCDHW、NDHWC或4D/5D ND storage format，并覆盖四种可选输入组合。ND storage下的通道轴遵循公开origin format。 |
 
 ## 参考资源
 
