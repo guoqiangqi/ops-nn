@@ -15,6 +15,7 @@
 - [matmul_emu_split_weight](../../matmul/matmul_emu_split_weight/docs/torchapi_matmul_emu_split_weight.md)
 - [cross_entropy_sum_exp_and_index_logit](../../loss/cross_entropy_sum_exp_and_index_logit/docs/torchapi_cross_entropy_sum_exp_and_index_logit.md)
 - [mx_to_block_mx_quant](../../quant/mx_to_block_mx_quant/docs/torchapi_mx_to_block_mx_quant.md)
+- [avg_pool3d_backward](../../pooling/avg_pool3_d_grad/docs/torchapi_avg_pool3_d_grad.md)
 - [dequant_situ_quant](../../quant/dequant_situ_quant/docs/torchapi_dequant_situ_quant.md)
 - [situ_mx_quant](../../quant/situ_mx_quant/docs/torchapi_situ_mx_quant.md)
 - [fused_matmul](../../matmul/fused_mat_mul/docs/torchapi_fused_matmul.md)
