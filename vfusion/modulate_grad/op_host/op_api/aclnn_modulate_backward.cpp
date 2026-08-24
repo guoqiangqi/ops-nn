@@ -100,7 +100,9 @@ static bool CheckMaxDimension(const aclTensor* grad_output, const aclTensor* inp
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The dimension of self must be 3");
         return false;
     }
-    if ((grad_output->IsEmpty() || input->IsEmpty()) && (!scale->IsEmpty() || !shift->IsEmpty())) {
+    const bool hasNonEmptyScale = scale != nullptr && !scale->IsEmpty();
+    const bool hasNonEmptyShift = shift != nullptr && !shift->IsEmpty();
+    if ((grad_output->IsEmpty() || input->IsEmpty()) && (hasNonEmptyScale || hasNonEmptyShift)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "when grad_output or input is empty, scale and shift must be empty");
         return false;
     }
@@ -114,7 +116,8 @@ static bool CheckDimension(const aclTensor* grad_output, const aclTensor* input,
     auto gradoutput_Shape = grad_output->GetViewShape();
     //检查Format
     if (input->GetStorageFormat() != Format::FORMAT_ND || grad_output->GetStorageFormat() != Format::FORMAT_ND ||
-        scale->GetStorageFormat() != Format::FORMAT_ND || shift->GetStorageFormat() != Format::FORMAT_ND) {
+        (scale != nullptr && scale->GetStorageFormat() != Format::FORMAT_ND) ||
+        (shift != nullptr && shift->GetStorageFormat() != Format::FORMAT_ND)) {
         OP_LOGW("Format only support ND");
     }
     if (CheckNotNullForScaleAndShift(scale)) {

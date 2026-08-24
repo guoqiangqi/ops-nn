@@ -44,6 +44,49 @@ TEST_F(l2_modulate_backward_test, ascend910B_case_0)
     //     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     //     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
+
+TEST_F(l2_modulate_backward_test, ascend910B_optional_scale_null)
+{
+    auto grad_output_desc = TensorDesc({2, 3, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-10, 10);
+    auto input_desc = TensorDesc({2, 3, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-10, 10);
+    auto shift_desc = TensorDesc({2, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-10, 10);
+    auto grad_input_desc = TensorDesc({2, 3, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-10, 10);
+    auto grad_shift_desc = TensorDesc({2, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-10, 10);
+
+    auto ut = OP_API_UT(aclnnModulateBackward,
+                        INPUT(grad_output_desc, input_desc, (aclTensor*)nullptr, shift_desc),
+                        OUTPUT(grad_input_desc, (aclTensor*)nullptr, grad_shift_desc));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+TEST_F(l2_modulate_backward_test, ascend910B_optional_shift_null)
+{
+    auto grad_output_desc = TensorDesc({2, 3, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-10, 10);
+    auto input_desc = TensorDesc({2, 3, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-10, 10);
+    auto scale_desc = TensorDesc({2, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-10, 10);
+    auto grad_input_desc = TensorDesc({2, 3, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-10, 10);
+    auto grad_scale_desc = TensorDesc({2, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-10, 10);
+
+    auto ut = OP_API_UT(aclnnModulateBackward,
+                        INPUT(grad_output_desc, input_desc, scale_desc, (aclTensor*)nullptr),
+                        OUTPUT(grad_input_desc, grad_scale_desc, (aclTensor*)nullptr));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
+
+TEST_F(l2_modulate_backward_test, ascend910B_both_optional_null)
+{
+    auto grad_output_desc = TensorDesc({2, 3, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-10, 10);
+    auto input_desc = TensorDesc({2, 3, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-10, 10);
+    auto grad_input_desc = TensorDesc({2, 3, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-10, 10);
+
+    auto ut = OP_API_UT(aclnnModulateBackward,
+                        INPUT(grad_output_desc, input_desc, (aclTensor*)nullptr, (aclTensor*)nullptr),
+                        OUTPUT(grad_input_desc, (aclTensor*)nullptr, (aclTensor*)nullptr));
+    uint64_t workspace_size = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
+}
 // // checkNotNull
 // TEST_F(l2_modulate_backward_test, ascend910B_case_1) {
 //     auto scale_desc = TensorDesc({32, 1024}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-10, 10);
