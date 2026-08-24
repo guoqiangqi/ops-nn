@@ -230,7 +230,8 @@ __aicore__ inline void FullLoadBias(Intf* self)
     }
 #endif
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
-    PipeBarrier<PIPE_MTE1>();
+    SetFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);
+    WaitFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);
     self->ctx.biasBTBuf_ = useBT;
 }
 
@@ -260,7 +261,8 @@ __aicore__ inline void LoadBiasToBT(Intf* self)
     LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTTbuf_.template Get<typename Intf::L0cT>();
     dataCopyParams.blockLen = DivCeil(blockBytes, 64) << 1;
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
-    PipeBarrier<PIPE_MTE1>();
+    SetFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);
+    WaitFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);
     self->ctx.biasBTBuf_ = useBT;
 }
 
