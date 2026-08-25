@@ -34,6 +34,18 @@
  *          跳过归约；归约结果跨 rSlice 累加进 accOff/accScale 后写出。
  *          ReduceSum 后 PipeBarrier<PIPE_V> 排干 V pipe（实测：adv_api 非对齐
  *          LoadUnAlign 序列与后续 VF/MTE 混排会污染地址寄存器，致后续 DMA 错误访存）。
+ *
+ *        小 C 深归约快路（cLenCap==1，即 innerSize > qCap 或 C<=核数）：
+ *        - 每 (n,c) 段为连续 1D：大块 1D DataCopyPad（sliceR 字段下发 chunk 元素数），
+ *          mean/rstd 退化为标量（Adds/Muls 标量-向量指令，免展开系数）；
+ *        - VF 纯 elementwise 逐位置写 scratch（accRowG_/accRowP_ 复用；零 RMW 零寄存器
+ *          跨块携带——实测本平台寄存器跨块持有累加会被 __VEC_SCOPE__ 软流水偶发丢块，
+ *          掩码 load+累加组合亦不可靠），每 chunk 两发位置归约 [1,eff64]→[1] 累加进
+ *          accOff/accScale（慢路每 slice 同款已验证形态）；
+ *        - 尾部 eff%64(<64 元素)：独立 64 槽尾缓冲(expMean_/expRstd_ 复用)，标量
+ *          SetValue 写全 64 槽(值+显式补零) + MTE2_S/S_V 事件对 + ReduceSum [1,64]，
+ *          全程无掩码无隐式填充——修掉慢路每片 ~19us 固定开销(BuildExpanded/ZeroBuf/
+ *          每片归约)在小 C 深 R 形态把单核带宽压到 ~1.7GB/s 的问题。
  */
 
 #ifndef BN_TRAINING_UPDATE_GRAD_H
@@ -136,19 +148,41 @@ public:
         pipe_->InitBuffer(statMeanQue_, 1, (tl_->cLenCap + VL_FP32) * sizeof(float));
         pipe_->InitBuffer(statVarQue_, 1, (tl_->cLenCap + VL_FP32) * sizeof(float));
         pipe_->InitBuffer(outQue_, 1, (tl_->cLenCap + VL_FP32) * sizeof(float));
-        pipe_->InitBuffer(accRowG_, (qCap_ + VL_FP32) * sizeof(float));
-        pipe_->InitBuffer(accRowP_, (qCap_ + VL_FP32) * sizeof(float));
+        if (tl_->cLenCap == 1) {
+            // 快路:accRowG/P 复用为位置化 scratch(chunk+2VL 槽);expMean/expRstd 复用为
+            // 尾部 64 槽;expMean2/expRstd2 为 Kahan 补偿缓冲;无 qCap 级展开系数/二维累加器
+            pipe_->InitBuffer(accRowG_, (tl_->sliceR + 2 * VL_FP32) * sizeof(float));
+            pipe_->InitBuffer(accRowP_, (tl_->sliceR + 2 * VL_FP32) * sizeof(float));
+            pipe_->InitBuffer(expMean_, 2 * VL_FP32 * sizeof(float));
+            pipe_->InitBuffer(expRstd_, 2 * VL_FP32 * sizeof(float));
+            pipe_->InitBuffer(kahanOff_, 2 * VL_FP32 * sizeof(float));
+            pipe_->InitBuffer(kahanScale_, 2 * VL_FP32 * sizeof(float));
+        } else {
+            pipe_->InitBuffer(accRowG_, (qCap_ + VL_FP32) * sizeof(float));
+            pipe_->InitBuffer(accRowP_, (qCap_ + VL_FP32) * sizeof(float));
+            pipe_->InitBuffer(expMean_, (qCap_ + VL_FP32) * sizeof(float));
+            pipe_->InitBuffer(expRstd_, (qCap_ + VL_FP32) * sizeof(float));
+        }
         pipe_->InitBuffer(dstG_, (cLenPad_ + VL_FP32) * sizeof(float));
         pipe_->InitBuffer(dstP_, (cLenPad_ + VL_FP32) * sizeof(float));
         pipe_->InitBuffer(accOff_, (tl_->cLenCap + VL_FP32) * sizeof(float));
         pipe_->InitBuffer(accScale_, (tl_->cLenCap + VL_FP32) * sizeof(float));
         pipe_->InitBuffer(rstdBuf_, (tl_->cLenCap + VL_FP32) * sizeof(float));
-        pipe_->InitBuffer(expMean_, (qCap_ + VL_FP32) * sizeof(float));
-        pipe_->InitBuffer(expRstd_, (qCap_ + VL_FP32) * sizeof(float));
         pipe_->InitBuffer(reduceTmp_, REDUCE_TMP_BYTES);
     }
 
     __aicore__ inline void Process()
+    {
+        if (tl_->cLenCap == 1) {
+            ProcessFast(); // 小 C 深归约快路(单 channel chunk,1D 连续段 + 位置化 scratch)
+        } else {
+            ProcessSlow();
+        }
+    }
+
+private:
+    // 慢路(通用):channel chunk × R 分片 × N 行 tile 三层循环
+    __aicore__ inline void ProcessSlow()
     {
         // channel chunk 主循环：核内累加归约后直接写输出 GM（channel 归属唯一，零核间通信）
         int64_t cEnd = cStart_ + cRangeLen_;
@@ -171,6 +205,378 @@ public:
             WritePartials(cPos, len);
             statMeanQue_.FreeTensor(meanUb);
             statVarQue_.FreeTensor(varUb);
+        }
+    }
+
+    // 快路(cLenCap==1):逐 channel,逐 (n,c) 连续段 1D 大块 DMA + 标量系数 + 位置化 scratch;
+    // channel 归属唯一,直写输出(零核间通信)
+    __aicore__ inline void ProcessFast()
+    {
+        for (int64_t cPos = cStart_; cPos < cStart_ + cRangeLen_; cPos++) {
+            LocalTensor<float> meanUb = StageStat(statMeanQue_, meanGm_, cPos, 1);
+            LocalTensor<float> varUb = StageStat(statVarQue_, varGm_, cPos, 1);
+            ComputeRstd((__ubuf__ float*)varUb.GetPhyAddr(), 1);
+            // VF 写(rstd)→ 标量读的 V_S 同步
+            event_t eventVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+            SetFlag<HardEvent::V_S>(eventVS);
+            WaitFlag<HardEvent::V_S>(eventVS);
+            float meanVal = meanUb.GetValue(0);
+            float rstdVal = rstdBuf_.Get<float>().GetValue(0);
+            statMeanQue_.FreeTensor(meanUb);
+            statVarQue_.FreeTensor(varUb);
+
+            ZeroBuf(accOff_, 1);
+            ZeroBuf(accScale_, 1);
+            ZeroBuf(kahanOff_, VL_FP32); // Kahan 补偿位清零(每 channel)
+            ZeroBuf(kahanScale_, VL_FP32);
+            if (tl_->numC == 1) {
+                // C==1:全平面 [N*R] 连续,摊平为单段 1D 循环(免逐段尾部开销)
+                for (int64_t r0 = 0; r0 < tl_->numN * tl_->innerSize; r0 += tl_->sliceR) {
+                    int64_t total = tl_->numN * tl_->innerSize;
+                    int64_t eff = (total - r0 < tl_->sliceR) ? (total - r0) : tl_->sliceR;
+                    AccumChunk(r0, eff, meanVal, rstdVal);
+                }
+            } else if (tl_->innerSize == 1 && tl_->numN > 1 && tl_->numN * tl_->numC <= tl_->sliceR) {
+                // R==1 且 C>1 的微形态(如 256x3):channel 数据跨步 C,整平面一次 1D 搬入,
+                // 标量按步长 C 抽取(标量读 DMA 数据 MTE2_S 同步,已验证形态)
+                ProcessScalarTinyR(cPos, meanVal, rstdVal);
+            } else if (tl_->innerSize < static_cast<int64_t>(VL_FP32) && tl_->numN > 1) {
+                // 小 R 大 N 批处理:2D DataCopyPad 按 [nRows,R] 整批搬入(行距 C*R)
+                ProcessSmallR(cPos, meanVal, rstdVal);
+            } else {
+                for (int64_t n = 0; n < tl_->numN; n++) {
+                    int64_t segBase = (n * tl_->numC + cPos) * tl_->innerSize;
+                    for (int64_t r0 = 0; r0 < tl_->innerSize; r0 += tl_->sliceR) {
+                        int64_t eff = (tl_->innerSize - r0 < tl_->sliceR) ? (tl_->innerSize - r0) : tl_->sliceR;
+                        AccumChunk(segBase + r0, eff, meanVal, rstdVal);
+                    }
+                }
+            }
+            WritePartials(cPos, 1);
+        }
+    }
+
+    // 标量读 T 并升 fp32(bf16 标量 cast 后端不支持,按位 <<16 提升,位精确)
+    __aicore__ inline float ScalarToFp32(LocalTensor<T>& t, uint32_t idx)
+    {
+        if constexpr (std::is_same<T, float>::value) {
+            return t.GetValue(idx);
+        } else if constexpr (std::is_same<T, half>::value) {
+            return static_cast<float>(t.GetValue(idx));
+        } else {
+            bfloat16_t v = t.GetValue(idx);
+            uint16_t bits = *reinterpret_cast<uint16_t*>(&v);
+            uint32_t fbits = static_cast<uint32_t>(bits) << 16;
+            return *reinterpret_cast<float*>(&fbits);
+        }
+    }
+
+    // Kahan 补偿累加(全 lane 同算,仅 lane0 有意义):src → acc,comp 为补偿位。
+    // 深 R 下 chunk 部分和上千次顺序累加的 fp32 截断是精度瓶颈(实测 1x8x18.7M 例
+    // 重对消 channel 误差 3.2e-3 超联合容差);Kahan 把累加误差从 O(n·eps) 降到 O(eps)。
+    __aicore__ inline void KahanAdd(__ubuf__ float* accAddr, __ubuf__ float* compAddr, __ubuf__ float* srcAddr)
+    {
+        __VEC_SCOPE__
+        {
+            RegTensor<float> srcReg, sumReg, cReg, yReg, tReg;
+            MaskReg fullMask = CreateMask<float, MaskPattern::ALL>();
+            DataCopy<float, LoadDist::DIST_NORM>(srcReg, srcAddr);
+            DataCopy<float, LoadDist::DIST_NORM>(sumReg, accAddr);
+            DataCopy<float, LoadDist::DIST_NORM>(cReg, compAddr);
+            Sub(yReg, srcReg, cReg, fullMask); // y = src - c
+            Add(tReg, sumReg, yReg, fullMask); // t = sum + y
+            Sub(cReg, tReg, sumReg, fullMask); // (t - sum)
+            Sub(cReg, cReg, yReg, fullMask);   // c = (t - sum) - y
+            DataCopy<float, StoreDist::DIST_NORM>(accAddr, tReg, fullMask);
+            DataCopy<float, StoreDist::DIST_NORM>(compAddr, cReg, fullMask);
+        }
+    }
+
+    // 快路单 chunk:1D DataCopyPad 搬 grads/x 一段连续 eff 元素;64 整除部分走 VF 纯
+    // elementwise 逐位置写 scratch(accRowG_/accRowP_ 复用;不同块不同地址,零 RMW 零寄存器
+    // 跨块携带——实测寄存器跨块持有累加会被 __VEC_SCOPE__ 软流水偶发丢块),随后两发位置
+    // 归约 [1,eff64]→[1] 累加进 accOff/accScale(慢路每 slice 同款已验证形态);
+    // 尾部 eff%64(<64 元素)走独立 64 槽尾缓冲(expMean_/expRstd_ 复用):标量 SetValue
+    // 写值+显式补零满 64 槽(实测 ZeroBuf 的掩码 store 与标量写同 buffer 组合不可靠;
+    // 标量读 DMA 数据前必须 MTE2_S,缺则读陈旧 UB,r32 探针确定性复现),S_V 后
+    // ReduceSum [1,64] 再累加。全程无掩码。
+    __aicore__ inline void AccumChunk(int64_t gmOff, int64_t eff, float meanVal, float rstdVal)
+    {
+        DataCopyExtParams cpIn{1, static_cast<uint32_t>(eff * sizeof(T)), 0, 0, 0};
+        uint32_t misalign = cpIn.blockLen & 31U;
+        uint8_t rightPad = static_cast<uint8_t>(misalign == 0U ? 0U : (32U - misalign) / sizeof(T));
+        DataCopyPadExtParams<T> padIn{true, 0, rightPad, static_cast<T>(0)};
+
+        LocalTensor<T> gUb = gQue_.AllocTensor<T>();
+        DataCopyPad(gUb, gradsGm_[gmOff], cpIn, padIn);
+        gQue_.EnQue(gUb);
+        gUb = gQue_.DeQue<T>();
+        LocalTensor<T> xUb = xQue_.AllocTensor<T>();
+        DataCopyPad(xUb, xGm_[gmOff], cpIn, padIn);
+        xQue_.EnQue(xUb);
+        xUb = xQue_.DeQue<T>();
+
+        int64_t eff64 = eff / static_cast<int64_t>(VL_FP32) * static_cast<int64_t>(VL_FP32);
+        if (eff64 > 0) {
+            __ubuf__ T* gAddr = (__ubuf__ T*)gUb.GetPhyAddr();
+            __ubuf__ T* xAddr = (__ubuf__ T*)xUb.GetPhyAddr();
+            __ubuf__ float* scrGAddr = (__ubuf__ float*)accRowG_.Get<float>().GetPhyAddr();
+            __ubuf__ float* scrPAddr = (__ubuf__ float*)accRowP_.Get<float>().GetPhyAddr();
+            uint16_t blocks = static_cast<uint16_t>(eff64 / static_cast<int64_t>(VL_FP32)); // 恒整除
+            float negMean = -meanVal; // MicroAPI 无 Subs:x+(-mean) 与 x-mean IEEE 逐位一致
+            __VEC_SCOPE__
+            {
+                RegTensor<float> gReg, xReg, tReg;
+                MaskReg fullMask = CreateMask<float, MaskPattern::ALL>();
+                for (uint16_t i = 0; i < blocks; i++) {
+                    uint32_t offset = i * VL_FP32;
+                    LoadToFp32(gAddr, gReg, fullMask, offset);
+                    LoadToFp32(xAddr, xReg, fullMask, offset);
+                    Adds(tReg, xReg, negMean, fullMask);
+                    Muls(tReg, tReg, rstdVal, fullMask);
+                    Mul(tReg, gReg, tReg, fullMask);
+                    DataCopy<float, StoreDist::DIST_NORM>(scrGAddr + offset, gReg, fullMask);
+                    DataCopy<float, StoreDist::DIST_NORM>(scrPAddr + offset, tReg, fullMask);
+                }
+            }
+            // 位置归约 [1,eff64]→[1] × 2 路(ReduceSum 后 PipeBarrier 排干 V pipe,同慢路教训)
+            LocalTensor<float> scrG = accRowG_.Get<float>();
+            LocalTensor<float> scrP = accRowP_.Get<float>();
+            LocalTensor<float> dstGTensor = dstG_.Get<float>();
+            LocalTensor<float> dstPTensor = dstP_.Get<float>();
+            LocalTensor<uint8_t> reduceTmpTensor = reduceTmp_.Get<uint8_t>();
+            uint32_t srcShape[2] = {1, static_cast<uint32_t>(eff64)};
+            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(dstGTensor, scrG, reduceTmpTensor, srcShape,
+                                                                          false);
+            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(dstPTensor, scrP, reduceTmpTensor, srcShape,
+                                                                          false);
+            PipeBarrier<PIPE_V>();
+            KahanAdd((__ubuf__ float*)accOff_.Get<float>().GetPhyAddr(),
+                     (__ubuf__ float*)kahanOff_.Get<float>().GetPhyAddr(),
+                     (__ubuf__ float*)dstG_.Get<float>().GetPhyAddr());
+            KahanAdd((__ubuf__ float*)accScale_.Get<float>().GetPhyAddr(),
+                     (__ubuf__ float*)kahanScale_.Get<float>().GetPhyAddr(),
+                     (__ubuf__ float*)dstP_.Get<float>().GetPhyAddr());
+        }
+        // 标量尾(<64 元素):独立 64 槽尾缓冲,全部已验证原语
+        int64_t rem = eff - eff64;
+        if (rem > 0) {
+            // DeQue 只给 MTE2→V 同步,标量管读 UB 前必须补 MTE2_S(实测缺失读陈旧 UB)
+            event_t eventMS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+            SetFlag<HardEvent::MTE2_S>(eventMS);
+            WaitFlag<HardEvent::MTE2_S>(eventMS);
+            LocalTensor<float> tailG = expMean_.Get<float>();
+            LocalTensor<float> tailP = expRstd_.Get<float>();
+            for (int64_t k = eff64; k < eff; k++) {
+                float gv = ScalarToFp32(gUb, static_cast<uint32_t>(k));
+                float xv = ScalarToFp32(xUb, static_cast<uint32_t>(k));
+                tailG.SetValue(static_cast<uint32_t>(k - eff64), gv);
+                tailP.SetValue(static_cast<uint32_t>(k - eff64), gv * ((xv - meanVal) * rstdVal)); // 运算序对齐
+            }
+            for (int64_t k = rem; k < static_cast<int64_t>(VL_FP32); k++) { // 显式补零(不依赖 ZeroBuf)
+                tailG.SetValue(static_cast<uint32_t>(k), 0.0f);
+                tailP.SetValue(static_cast<uint32_t>(k), 0.0f);
+            }
+            event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+            SetFlag<HardEvent::S_V>(eventSV);
+            WaitFlag<HardEvent::S_V>(eventSV);
+            LocalTensor<float> dstGTensor = dstG_.Get<float>();
+            LocalTensor<float> dstPTensor = dstP_.Get<float>();
+            LocalTensor<uint8_t> reduceTmpTensor = reduceTmp_.Get<uint8_t>();
+            uint32_t tailShape[2] = {1, VL_FP32};
+            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(dstGTensor, tailG, reduceTmpTensor, tailShape,
+                                                                          false);
+            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(dstPTensor, tailP, reduceTmpTensor, tailShape,
+                                                                          false);
+            PipeBarrier<PIPE_V>();
+            KahanAdd((__ubuf__ float*)accOff_.Get<float>().GetPhyAddr(),
+                     (__ubuf__ float*)kahanOff_.Get<float>().GetPhyAddr(),
+                     (__ubuf__ float*)dstG_.Get<float>().GetPhyAddr());
+            KahanAdd((__ubuf__ float*)accScale_.Get<float>().GetPhyAddr(),
+                     (__ubuf__ float*)kahanScale_.Get<float>().GetPhyAddr(),
+                     (__ubuf__ float*)dstP_.Get<float>().GetPhyAddr());
+        }
+        gQue_.FreeTensor(gUb);
+        xQue_.FreeTensor(xUb);
+    }
+
+    // R==1 且 C>1 的微形态(如 256x3):整平面 [N*C] 一次 1D 搬入(channel c 的元素在
+    // 平面内步长 C),标量按步长抽取逐位置写尾缓冲,64 块归约 + Kahan;标量读 DMA 数据
+    // 前 MTE2_S 同步(r32 探针实证必需),SetValue 后 S_V(全部已验证原语)
+    __aicore__ inline void ProcessScalarTinyR(int64_t cPos, float meanVal, float rstdVal)
+    {
+        int64_t plane = tl_->numN * tl_->numC;
+        DataCopyExtParams cpIn{1, static_cast<uint32_t>(plane * sizeof(T)), 0, 0, 0};
+        uint32_t misalign = cpIn.blockLen & 31U;
+        uint8_t rightPad = static_cast<uint8_t>(misalign == 0U ? 0U : (32U - misalign) / sizeof(T));
+        DataCopyPadExtParams<T> padIn{true, 0, rightPad, static_cast<T>(0)};
+
+        LocalTensor<T> gUb = gQue_.AllocTensor<T>();
+        DataCopyPad(gUb, gradsGm_[0], cpIn, padIn);
+        gQue_.EnQue(gUb);
+        gUb = gQue_.DeQue<T>();
+        LocalTensor<T> xUb = xQue_.AllocTensor<T>();
+        DataCopyPad(xUb, xGm_[0], cpIn, padIn);
+        xQue_.EnQue(xUb);
+        xUb = xQue_.DeQue<T>();
+
+        event_t eventMS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(eventMS);
+        WaitFlag<HardEvent::MTE2_S>(eventMS);
+
+        LocalTensor<float> tailG = expMean_.Get<float>();
+        LocalTensor<float> tailP = expRstd_.Get<float>();
+        LocalTensor<float> dstGTensor = dstG_.Get<float>();
+        LocalTensor<float> dstPTensor = dstP_.Get<float>();
+        LocalTensor<uint8_t> reduceTmpTensor = reduceTmp_.Get<uint8_t>();
+        for (int64_t n0 = 0; n0 < tl_->numN; n0 += VL_FP32) {
+            int64_t cnt = (tl_->numN - n0 < static_cast<int64_t>(VL_FP32)) ? (tl_->numN - n0)
+                                                                           : static_cast<int64_t>(VL_FP32);
+            for (int64_t k = 0; k < cnt; k++) {
+                int64_t idx = (n0 + k) * tl_->numC + cPos;
+                float gv = ScalarToFp32(gUb, static_cast<uint32_t>(idx));
+                float xv = ScalarToFp32(xUb, static_cast<uint32_t>(idx));
+                tailG.SetValue(static_cast<uint32_t>(k), gv);
+                tailP.SetValue(static_cast<uint32_t>(k), gv * ((xv - meanVal) * rstdVal)); // 运算序对齐
+            }
+            for (int64_t k = cnt; k < static_cast<int64_t>(VL_FP32); k++) {
+                tailG.SetValue(static_cast<uint32_t>(k), 0.0f);
+                tailP.SetValue(static_cast<uint32_t>(k), 0.0f);
+            }
+            event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+            SetFlag<HardEvent::S_V>(eventSV);
+            WaitFlag<HardEvent::S_V>(eventSV);
+            uint32_t tailShape[2] = {1, VL_FP32};
+            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(dstGTensor, tailG, reduceTmpTensor,
+                                                                          tailShape, false);
+            AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(dstPTensor, tailP, reduceTmpTensor,
+                                                                          tailShape, false);
+            PipeBarrier<PIPE_V>();
+            KahanAdd((__ubuf__ float*)accOff_.Get<float>().GetPhyAddr(),
+                     (__ubuf__ float*)kahanOff_.Get<float>().GetPhyAddr(),
+                     (__ubuf__ float*)dstG_.Get<float>().GetPhyAddr());
+            KahanAdd((__ubuf__ float*)accScale_.Get<float>().GetPhyAddr(),
+                     (__ubuf__ float*)kahanScale_.Get<float>().GetPhyAddr(),
+                     (__ubuf__ float*)dstP_.Get<float>().GetPhyAddr());
+        }
+        gQue_.FreeTensor(gUb);
+        xQue_.FreeTensor(xUb);
+    }
+
+    // 小 R 大 N 批处理(R<VL 且 N>1):按 [nRows,R] 2D 整批搬入(行距 C*R,行间连续),
+    // nRows = sliceR/R;批内 rows*R 元素与 AccumChunk 同款处理(主部满块归约+尾部独立 64 槽)
+    __aicore__ inline void ProcessSmallR(int64_t cPos, float meanVal, float rstdVal)
+    {
+        int64_t rSize = tl_->innerSize;
+        int64_t nRowsCap = tl_->sliceR / ((rSize * static_cast<int64_t>(sizeof(T)) + 31) / 32 * 32 /
+                                          static_cast<int64_t>(sizeof(T))); // 按 32B 对齐行距反推
+        if (nRowsCap < 1) {
+            nRowsCap = 1;
+        }
+        // 2D DataCopyPad 的行内 rightPad 按 32B 对齐逐行填充(padValue=0),UB 行距为
+        // pitchElems(慢路同款);批内元素按 rows*pitchElems 计,pad 零经 (0-mean)*rstd*0=0
+        // 恒无贡献,数学等价(实测:按 rows*rSize 线性读会把 pad 当数据,256x1 例全错)
+        int64_t pitchElems = (rSize * static_cast<int64_t>(sizeof(T)) + 31) / 32 * 32 /
+                             static_cast<int64_t>(sizeof(T));
+        for (int64_t n0 = 0; n0 < tl_->numN; n0 += nRowsCap) {
+            int64_t rows = (tl_->numN - n0 < nRowsCap) ? (tl_->numN - n0) : nRowsCap;
+            int64_t elems = rows * pitchElems;
+            int64_t gmOff = (n0 * tl_->numC + cPos) * rSize;
+            DataCopyExtParams cpIn{static_cast<uint16_t>(rows), static_cast<uint32_t>(rSize * sizeof(T)),
+                                   (tl_->numC * rSize - rSize) * static_cast<int64_t>(sizeof(T)), 0, 0};
+            uint32_t misalign = cpIn.blockLen & 31U;
+            uint8_t rightPad = static_cast<uint8_t>(misalign == 0U ? 0U : (32U - misalign) / sizeof(T));
+            DataCopyPadExtParams<T> padIn{true, 0, rightPad, static_cast<T>(0)};
+
+            LocalTensor<T> gUb = gQue_.AllocTensor<T>();
+            DataCopyPad(gUb, gradsGm_[gmOff], cpIn, padIn);
+            gQue_.EnQue(gUb);
+            gUb = gQue_.DeQue<T>();
+            LocalTensor<T> xUb = xQue_.AllocTensor<T>();
+            DataCopyPad(xUb, xGm_[gmOff], cpIn, padIn);
+            xQue_.EnQue(xUb);
+            xUb = xQue_.DeQue<T>();
+
+            int64_t eff64 = elems / static_cast<int64_t>(VL_FP32) * static_cast<int64_t>(VL_FP32);
+            if (eff64 > 0) {
+                __ubuf__ T* gAddr = (__ubuf__ T*)gUb.GetPhyAddr();
+                __ubuf__ T* xAddr = (__ubuf__ T*)xUb.GetPhyAddr();
+                __ubuf__ float* scrGAddr = (__ubuf__ float*)accRowG_.Get<float>().GetPhyAddr();
+                __ubuf__ float* scrPAddr = (__ubuf__ float*)accRowP_.Get<float>().GetPhyAddr();
+                uint16_t blocks = static_cast<uint16_t>(eff64 / static_cast<int64_t>(VL_FP32));
+                float negMean = -meanVal;
+                __VEC_SCOPE__
+                {
+                    RegTensor<float> gReg, xReg, tReg;
+                    MaskReg fullMask = CreateMask<float, MaskPattern::ALL>();
+                    for (uint16_t i = 0; i < blocks; i++) {
+                        uint32_t offset = i * VL_FP32;
+                        LoadToFp32(gAddr, gReg, fullMask, offset);
+                        LoadToFp32(xAddr, xReg, fullMask, offset);
+                        Adds(tReg, xReg, negMean, fullMask);
+                        Muls(tReg, tReg, rstdVal, fullMask);
+                        Mul(tReg, gReg, tReg, fullMask);
+                        DataCopy<float, StoreDist::DIST_NORM>(scrGAddr + offset, gReg, fullMask);
+                        DataCopy<float, StoreDist::DIST_NORM>(scrPAddr + offset, tReg, fullMask);
+                    }
+                }
+                LocalTensor<float> scrG = accRowG_.Get<float>();
+                LocalTensor<float> scrP = accRowP_.Get<float>();
+                LocalTensor<float> dstGTensor = dstG_.Get<float>();
+                LocalTensor<float> dstPTensor = dstP_.Get<float>();
+                LocalTensor<uint8_t> reduceTmpTensor = reduceTmp_.Get<uint8_t>();
+                uint32_t srcShape[2] = {1, static_cast<uint32_t>(eff64)};
+                AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(dstGTensor, scrG, reduceTmpTensor,
+                                                                              srcShape, false);
+                AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(dstPTensor, scrP, reduceTmpTensor,
+                                                                              srcShape, false);
+                PipeBarrier<PIPE_V>();
+                KahanAdd((__ubuf__ float*)accOff_.Get<float>().GetPhyAddr(),
+                         (__ubuf__ float*)kahanOff_.Get<float>().GetPhyAddr(),
+                         (__ubuf__ float*)dstG_.Get<float>().GetPhyAddr());
+                KahanAdd((__ubuf__ float*)accScale_.Get<float>().GetPhyAddr(),
+                         (__ubuf__ float*)kahanScale_.Get<float>().GetPhyAddr(),
+                         (__ubuf__ float*)dstP_.Get<float>().GetPhyAddr());
+            }
+            // 尾部 elems%64(每批至多 63 元素):独立 64 槽尾缓冲(AccumChunk 同款已验证形态)
+            int64_t rem = elems - eff64;
+            if (rem > 0) {
+                event_t eventMS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+                SetFlag<HardEvent::MTE2_S>(eventMS);
+                WaitFlag<HardEvent::MTE2_S>(eventMS);
+                LocalTensor<float> tailG = expMean_.Get<float>();
+                LocalTensor<float> tailP = expRstd_.Get<float>();
+                for (int64_t k = eff64; k < elems; k++) {
+                    float gv = ScalarToFp32(gUb, static_cast<uint32_t>(k));
+                    float xv = ScalarToFp32(xUb, static_cast<uint32_t>(k));
+                    tailG.SetValue(static_cast<uint32_t>(k - eff64), gv);
+                    tailP.SetValue(static_cast<uint32_t>(k - eff64), gv * ((xv - meanVal) * rstdVal));
+                }
+                for (int64_t k = rem; k < static_cast<int64_t>(VL_FP32); k++) {
+                    tailG.SetValue(static_cast<uint32_t>(k), 0.0f);
+                    tailP.SetValue(static_cast<uint32_t>(k), 0.0f);
+                }
+                event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
+                SetFlag<HardEvent::S_V>(eventSV);
+                WaitFlag<HardEvent::S_V>(eventSV);
+                LocalTensor<float> dstGTensor = dstG_.Get<float>();
+                LocalTensor<float> dstPTensor = dstP_.Get<float>();
+                LocalTensor<uint8_t> reduceTmpTensor = reduceTmp_.Get<uint8_t>();
+                uint32_t tailShape[2] = {1, VL_FP32};
+                AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(dstGTensor, tailG, reduceTmpTensor,
+                                                                              tailShape, false);
+                AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(dstPTensor, tailP, reduceTmpTensor,
+                                                                              tailShape, false);
+                PipeBarrier<PIPE_V>();
+                KahanAdd((__ubuf__ float*)accOff_.Get<float>().GetPhyAddr(),
+                         (__ubuf__ float*)kahanOff_.Get<float>().GetPhyAddr(),
+                         (__ubuf__ float*)dstG_.Get<float>().GetPhyAddr());
+                KahanAdd((__ubuf__ float*)accScale_.Get<float>().GetPhyAddr(),
+                         (__ubuf__ float*)kahanScale_.Get<float>().GetPhyAddr(),
+                         (__ubuf__ float*)dstP_.Get<float>().GetPhyAddr());
+            }
+            gQue_.FreeTensor(gUb);
+            xQue_.FreeTensor(xUb);
         }
     }
 
@@ -521,11 +927,13 @@ private:
     TBuf<> accRowP_; // grads*xnorm 二维累加器
     TBuf<> dstG_;    // ReduceSum AR 结果 [cLen]
     TBuf<> dstP_;
-    TBuf<> accOff_;   // 核内 diff_offset 部分和 [cLen]（跨 rSlice 累加）
-    TBuf<> accScale_; // 核内 diff_scale 部分和 [cLen]
-    TBuf<> rstdBuf_;  // 每 chunk 的 rstd [cLen]
-    TBuf<> expMean_;  // 展开系数 [cLen*sliceR]
-    TBuf<> expRstd_;
+    TBuf<> accOff_;     // 核内 diff_offset 部分和 [cLen]（跨 rSlice 累加）
+    TBuf<> accScale_;   // 核内 diff_scale 部分和 [cLen]
+    TBuf<> rstdBuf_;    // 每 chunk 的 rstd [cLen]
+    TBuf<> expMean_;    // 展开系数 [cLen*sliceR](快路:尾部 64 槽 G)
+    TBuf<> expRstd_;    // (快路:尾部 64 槽 P)
+    TBuf<> kahanOff_;   // Kahan 补偿位(diff_offset 累加,快路)
+    TBuf<> kahanScale_; // Kahan 补偿位(diff_scale 累加,快路)
     TBuf<> reduceTmp_;
 };
 

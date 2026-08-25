@@ -216,6 +216,15 @@ TEST_F(BNTrainingUpdateGradTilingUT, accept_huge_r_slice)
     EXPECT_EQ(key, 0U);
 }
 
+// 深 R 触发快路(cLenCap=1、sliceR 为 1D chunk;小 C 时 channelCores=C)
+TEST_F(BNTrainingUpdateGradTilingUT, accept_deep_r_fast_path)
+{
+    uint64_t key = 0;
+    EXPECT_EQ(RunTiling({1, 3, 100000}, 3, key), ge::GRAPH_SUCCESS);          // C=3 深 R
+    EXPECT_EQ(RunTiling({2, 24, 15, 128, 7, 3}, 24, key), ge::GRAPH_SUCCESS); // C=24 深 R
+    EXPECT_EQ(RunTiling({1, 1, 65}, 1, key), ge::GRAPH_SUCCESS);              // 尾块路径(eff%64!=0)
+}
+
 // fp16 / bf16 grads+x（二者同型）
 TEST_F(BNTrainingUpdateGradTilingUT, accept_fp16_bf16)
 {

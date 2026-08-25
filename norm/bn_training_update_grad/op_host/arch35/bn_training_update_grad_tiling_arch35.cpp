@@ -230,6 +230,26 @@ ge::graphStatus BNTrainingUpdateGradTiling::CalcCoreSplit()
     int64_t qCapActual = cLenCap_ * sliceR_;
     int64_t pitchElems = (qCapActual * xDtypeSize_ + 31) / 32 * 32 / xDtypeSize_;
     int64_t cLenPad = (cLenCap_ + 7) / 8 * 8;
+    if (cLenCap_ == 1) {
+        // 快路(单 channel chunk):每 (n,c) 段连续 1D,sliceR 改作 1D chunk 元素数;
+        // buffer = g/x 双缓冲队列 + 两路 fp32 scratch + 小固定项(无 qCap 级展开系数/二维累加器)
+        //   小固定 = stat 2 路 + rstd + acc 2 路 + outQue(各 1+VL)+ dst 2 路(8+VL) + reduceTmp + 尾槽
+        int64_t fastFixed = (4 * (1 + VL) + (1 + VL) + 2 * (8 + VL)) * FLOAT_BYTES + REDUCE_TMP_RESERVE +
+                            2 * VL * FLOAT_BYTES /* 尾部 64 槽 */ + 4 * VL * FLOAT_BYTES /* Kahan 补偿 2 块 */ + 256;
+        // 精确预算:4 个队列缓冲(双缓冲 g/x,各 chunk+VL)+ 2 路 fp32 scratch(各 chunk+2VL)
+        int64_t fastAvail = ubAvail - fastFixed - 4 * VL * xDtypeSize_ - 4 * VL * FLOAT_BYTES;
+        int64_t chunk = fastAvail / (2 * 2 * xDtypeSize_ + 2 * FLOAT_BYTES); // 双缓冲队列 + 两路 fp32 scratch
+        chunk = chunk / 64 * 64;                                             // 64 对齐:多数 chunk 免尾部标量路径
+        // 不按 innerSize 钳制:sliceR 同时是 C==1 摊平段/R==1 整平面/小 R 批处理的缓冲
+        // 容量依据(实测 256x3 例钳到 8 后标量路径失效);chunk 由 UB 精确预算,大了不越界
+        OP_CHECK_IF(chunk < 8,
+                    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "chunk",
+                                                          std::to_string(chunk).c_str(), "ub too small for fast path"),
+                    return ge::GRAPH_FAILED);
+        sliceR_ = chunk;
+        rowsPerTile_ = 1;
+        return ge::GRAPH_SUCCESS;
+    }
     int64_t perRowBytes = 2 * 2 * pitchElems * xDtypeSize_;
     int64_t vlSlackBytes = VL * (4 * xDtypeSize_ + 11 * FLOAT_BYTES); // 各缓冲 +VL 槽位
     int64_t fixedBytes = 4 * qCapActual * FLOAT_BYTES + 2 * cLenPad * FLOAT_BYTES + 6 * cLenCap_ * FLOAT_BYTES +
