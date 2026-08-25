@@ -114,7 +114,7 @@ static bool CheckDimension(const aclTensor* grad_output, const aclTensor* input,
                            const aclTensor* shift)
 {
     auto gradoutput_Shape = grad_output->GetViewShape();
-    //检查Format
+    // 检查Format
     if (input->GetStorageFormat() != Format::FORMAT_ND || grad_output->GetStorageFormat() != Format::FORMAT_ND ||
         (scale != nullptr && scale->GetStorageFormat() != Format::FORMAT_ND) ||
         (shift != nullptr && shift->GetStorageFormat() != Format::FORMAT_ND)) {

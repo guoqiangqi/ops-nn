@@ -53,8 +53,7 @@ TEST_F(l2_modulate_backward_test, ascend910B_optional_scale_null)
     auto grad_input_desc = TensorDesc({2, 3, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-10, 10);
     auto grad_shift_desc = TensorDesc({2, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-10, 10);
 
-    auto ut = OP_API_UT(aclnnModulateBackward,
-                        INPUT(grad_output_desc, input_desc, (aclTensor*)nullptr, shift_desc),
+    auto ut = OP_API_UT(aclnnModulateBackward, INPUT(grad_output_desc, input_desc, (aclTensor*)nullptr, shift_desc),
                         OUTPUT(grad_input_desc, (aclTensor*)nullptr, grad_shift_desc));
     uint64_t workspace_size = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
@@ -68,8 +67,7 @@ TEST_F(l2_modulate_backward_test, ascend910B_optional_shift_null)
     auto grad_input_desc = TensorDesc({2, 3, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-10, 10);
     auto grad_scale_desc = TensorDesc({2, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-10, 10);
 
-    auto ut = OP_API_UT(aclnnModulateBackward,
-                        INPUT(grad_output_desc, input_desc, scale_desc, (aclTensor*)nullptr),
+    auto ut = OP_API_UT(aclnnModulateBackward, INPUT(grad_output_desc, input_desc, scale_desc, (aclTensor*)nullptr),
                         OUTPUT(grad_input_desc, grad_scale_desc, (aclTensor*)nullptr));
     uint64_t workspace_size = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspace_size), ACLNN_SUCCESS);
