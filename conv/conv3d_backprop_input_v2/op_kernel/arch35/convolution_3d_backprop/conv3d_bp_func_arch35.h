@@ -459,9 +459,7 @@ __aicore__ inline void InitTque(Intf* self, const bool hasBias)
         self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
         if (unlikely(hasBias)) {
             InitBiasTque(self);
-            if (!self->ctx.tiling_->isBiasFullLoad) {
-                SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
-            }
+            SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
         }
         InitScaleTque(self);
     }
@@ -1067,7 +1065,9 @@ struct IterateAll {
         bool hasBias = self->ctx.hasBias_;
         if (unlikely(hasBias && self->ctx.tiling_->isBiasFullLoad)) {
             if (freeBiasFlag_) {
-                // TQue→TBuf: 无需 FreeTensor
+                if ASCEND_IS_AIC_SCALAR {
+                    SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
+                }
             }
             if (fullLoadBiasFlag_) {
                 Convolution3DBackpropFunc::FullLoadBias<Intf>(self);

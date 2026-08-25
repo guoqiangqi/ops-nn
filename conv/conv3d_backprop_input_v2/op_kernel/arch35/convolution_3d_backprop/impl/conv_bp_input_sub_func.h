@@ -229,6 +229,7 @@ __aicore__ inline void FullLoadBias(Intf* self)
         dataCopyParams.fixShiftVal = SHIFT_VALUE_LEN - static_cast<uint8_t>(self->ctx.tiling_->fixedShiftVal);
     }
 #endif
+    WaitFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
     SetFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);
     WaitFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);
