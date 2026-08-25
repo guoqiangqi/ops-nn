@@ -112,25 +112,25 @@ double GetL2BW(fe::PlatFormInfos* platformInfo)
 
 bool WeightQuantBatchMatmulV2TilingAswCmct::IsCapable()
 {
-    // 仅承接 batchA == batchB == batchC 场景，batch 广播由其它模板兜底
-    bool isEqualBatch = matmulInfoPtr_->batchX0 == matmulInfoPtr_->batchWeight0 &&
-                        matmulInfoPtr_->batchX1 == matmulInfoPtr_->batchWeight1 &&
-                        matmulInfoPtr_->batchX2 == matmulInfoPtr_->batchWeight2 &&
-                        matmulInfoPtr_->batchX3 == matmulInfoPtr_->batchWeight3 &&
-                        matmulInfoPtr_->batchX0 == matmulInfoPtr_->batchY0 &&
-                        matmulInfoPtr_->batchX1 == matmulInfoPtr_->batchY1 &&
-                        matmulInfoPtr_->batchX2 == matmulInfoPtr_->batchY2 &&
-                        matmulInfoPtr_->batchX3 == matmulInfoPtr_->batchY3;
-    OP_TILING_CHECK(
-        !isEqualBatch,
-        OP_LOGI(opName_, "The ASW CMCT template only supports the scenario where batchA == batchB == batchC."),
-        return false);
-    OP_TILING_CHECK(matmulInfoPtr_->biasWithBatch,
-                    OP_LOGI(opName_, "The ASW CMCT template does not support bias with batch."), return false);
-    // K 须按 B 侧 C0 对齐（int8 为 32 元素），否则回退其它模板
-    uint64_t kC0B = GetShapeWithDataType(BASIC_BLOCK_K_32_BYTE, matmulInfoPtr_->bDtype);
-    OP_TILING_CHECK(matmulInfoPtr_->kSize % kC0B != 0,
-                    OP_LOGI(opName_, "The ASW CMCT template requires K aligned to %lu elements.", kC0B), return false);
+    // // 仅承接 batchA == batchB == batchC 场景，batch 广播由其它模板兜底
+    // bool isEqualBatch = matmulInfoPtr_->batchX0 == matmulInfoPtr_->batchWeight0 &&
+    //                     matmulInfoPtr_->batchX1 == matmulInfoPtr_->batchWeight1 &&
+    //                     matmulInfoPtr_->batchX2 == matmulInfoPtr_->batchWeight2 &&
+    //                     matmulInfoPtr_->batchX3 == matmulInfoPtr_->batchWeight3 &&
+    //                     matmulInfoPtr_->batchX0 == matmulInfoPtr_->batchY0 &&
+    //                     matmulInfoPtr_->batchX1 == matmulInfoPtr_->batchY1 &&
+    //                     matmulInfoPtr_->batchX2 == matmulInfoPtr_->batchY2 &&
+    //                     matmulInfoPtr_->batchX3 == matmulInfoPtr_->batchY3;
+    // OP_TILING_CHECK(
+    //     !isEqualBatch,
+    //     OP_LOGI(opName_, "The ASW CMCT template only supports the scenario where batchA == batchB == batchC."),
+    //     return false);
+    // OP_TILING_CHECK(matmulInfoPtr_->biasWithBatch,
+    //                 OP_LOGI(opName_, "The ASW CMCT template does not support bias with batch."), return false);
+    // // K 须按 B 侧 C0 对齐（int8 为 32 元素），否则回退其它模板
+    // uint64_t kC0B = GetShapeWithDataType(BASIC_BLOCK_K_32_BYTE, matmulInfoPtr_->bDtype);
+    // OP_TILING_CHECK(matmulInfoPtr_->kSize % kC0B != 0,
+    //                 OP_LOGI(opName_, "The ASW CMCT template requires K aligned to %lu elements.", kC0B), return false);
     return true;
 }
 
