@@ -260,6 +260,7 @@ __aicore__ inline void LoadBiasToBT(Intf* self)
 
     LocalTensor<typename Intf::L0cT> useBT = self->ctx.biasBTTbuf_.template Get<typename Intf::L0cT>();
     dataCopyParams.blockLen = DivCeil(blockBytes, 64) << 1;
+    WaitFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
     DataCopy(useBT, self->ctx.biasL1Buf_, dataCopyParams);
     SetFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);
     WaitFlag<HardEvent::MTE1_M>(EVENT_ID_BIAS_BT);

@@ -294,6 +294,11 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
             WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);
             CalcParamsMmad<Intf>(self, kIdx, isFirstDk);
             MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
+            if constexpr (hasBias) {
+                if (!self->ctx.tiling_->isBiasFullLoad) {
+                    SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
+                }
+            }
             SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
 
             l0PingPongFlag ^= self->ctx.enableL0PingPong_;
@@ -327,6 +332,11 @@ static __aicore__ inline void ComputeForBias(Intf* self, LocalTensor<typename In
         self->ctx.mmad_.k = GetDataBlockSizeInBytes() / sizeof(typename Intf::SrcBT);
         MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
         self->ctx.mmad_.k = self->ctx.tiling_->baseK;
+        if constexpr (hasBias) {
+            if (!self->ctx.tiling_->isBiasFullLoad) {
+                SetFlag<HardEvent::M_MTE1>(EVENT_ID_BIAS_BT);
+            }
+        }
         SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
         l0PingPongFlag ^= self->ctx.enableL0PingPong_;
     }
