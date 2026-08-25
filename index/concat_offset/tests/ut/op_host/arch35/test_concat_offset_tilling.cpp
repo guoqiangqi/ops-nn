@@ -173,9 +173,5 @@ TEST_F(ConcatOffsetTiling, concat_offset_simt_tiling_1)
 
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    auto block_dim = tiling_context->GetBlockDim();
-    auto raw_tiling_data = tiling_context->GetRawTilingData();
-    auto tiling_data_result = to_string<int64_t>(raw_tiling_data->GetData(), raw_tiling_data->GetDataSize());
     EXPECT_EQ(tiling_key, 1000);
-    (void)tiling_data_result;
 }
