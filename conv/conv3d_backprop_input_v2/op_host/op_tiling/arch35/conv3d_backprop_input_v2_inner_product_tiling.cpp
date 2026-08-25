@@ -218,8 +218,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
 
     auto biasShape = context_->GetOptionalInputShape(BAIS_INDEX);
     auto scale0Shape = context_->GetOptionalInputShape(SCALE0_INDEX);
-    const auto scale1Shape = IsSocVersionFuse(context_) ? context_->GetOptionalInputShape(SCALE1_INDEX) :
-                                                                     nullptr;
+    const auto scale1Shape = IsSocVersionFuse(context_) ? context_->GetOptionalInputShape(SCALE1_INDEX) : nullptr;
     hasBiasFlag_ = biasShape != nullptr && biasShape->GetStorageShape().GetShapeSize() != 0;
     if (scale0Shape != nullptr && scale0Shape->GetStorageShape().GetShapeSize() != 0) {
         runInfo_.quantMode0 = scale0Shape->GetStorageShape().GetDim(0) == 1 ?
