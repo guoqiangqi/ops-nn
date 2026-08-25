@@ -1067,10 +1067,21 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_DETERM) inline void SimtCompute(
     for (uint32_t i = threadIdx.x; i < ubProcess; i += blockDim.x) {
         IDX_T sValue = sortedKey[i];
         uint32_t a0Idx = sortedIdx[i] / processS;
-        if (i > 0) {
-            uint32_t a0PreIdx = sortedIdx[i - 1] / processS;
-            if (sValue == sortedKey[i - 1] && a0PreIdx == a0Idx) {
-                continue;
+        if constexpr (REDU == REDU_ADD) {
+            if (i > 0) {
+                uint32_t a0PreIdx = sortedIdx[i - 1] / processS;
+                if (sValue == sortedKey[i - 1] && a0PreIdx == a0Idx) {
+                    continue;
+                }
+            }
+        } else {
+            // Radix sort preserves original order for equal keys.
+            // Keep the group tail so replacement follows last-writer-wins semantics.
+            if (i + 1 < ubProcess) {
+                uint32_t a0NextIdx = sortedIdx[i + 1] / processS;
+                if (sValue == sortedKey[i + 1] && a0NextIdx == a0Idx) {
+                    continue;
+                }
             }
         }
         COMP_T yOffset = 0;
@@ -1084,8 +1095,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_DETERM) inline void SimtCompute(
         }
         CalcOffset<COMP_T, RANK, DIM>(origIndicesOffset, static_cast<COMP_T>(sValue), yOffset, updatesOffset,
                                       TilingUint64Ub, params);
+        float accumulatedValue;
         if constexpr (REDU == REDU_ADD) {
-            y[yOffset] += updates[updatesOffset];
+            accumulatedValue = static_cast<float>(y[yOffset]) + static_cast<float>(updates[updatesOffset]);
         } else {
             y[yOffset] = updates[updatesOffset];
             continue;
@@ -1101,11 +1113,12 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_DETERM) inline void SimtCompute(
                 }
                 CalcOffset<COMP_T, RANK, DIM>(origIndicesOffset, static_cast<COMP_T>(sValue), yOffset, updatesOffset,
                                               TilingUint64Ub, params);
-                y[yOffset] += updates[updatesOffset];
+                accumulatedValue += static_cast<float>(updates[updatesOffset]);
             } else {
                 break;
             }
         }
+        y[yOffset] = static_cast<DATA_T>(accumulatedValue);
     }
 }
 
@@ -1122,12 +1135,25 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_DETERM) inline void SimtComputeA
         uint32_t a1Idx = sortedIdx[i] / (processS * processA0);
         uint32_t a1Rem = sortedIdx[i] - a1Idx * (processS * processA0);
         uint32_t a0Idx = a1Rem / processS;
-        if (i > 0) {
-            uint32_t a1PreIdx = sortedIdx[i - 1] / (processS * processA0);
-            uint32_t a1PreRem = sortedIdx[i - 1] - a1PreIdx * (processS * processA0);
-            uint32_t a0PreIdx = a1PreRem / processS;
-            if (sValue == sortedKey[i - 1] && a0PreIdx == a0Idx && a1PreIdx == a1Idx) {
-                continue;
+        if constexpr (REDU == REDU_ADD) {
+            if (i > 0) {
+                uint32_t a1PreIdx = sortedIdx[i - 1] / (processS * processA0);
+                uint32_t a1PreRem = sortedIdx[i - 1] - a1PreIdx * (processS * processA0);
+                uint32_t a0PreIdx = a1PreRem / processS;
+                if (sValue == sortedKey[i - 1] && a0PreIdx == a0Idx && a1PreIdx == a1Idx) {
+                    continue;
+                }
+            }
+        } else {
+            // Radix sort preserves original order for equal keys.
+            // Keep the group tail so replacement follows last-writer-wins semantics.
+            if (i + 1 < ubProcess) {
+                uint32_t a1NextIdx = sortedIdx[i + 1] / (processS * processA0);
+                uint32_t a1NextRem = sortedIdx[i + 1] - a1NextIdx * (processS * processA0);
+                uint32_t a0NextIdx = a1NextRem / processS;
+                if (sValue == sortedKey[i + 1] && a0NextIdx == a0Idx && a1NextIdx == a1Idx) {
+                    continue;
+                }
             }
         }
         COMP_T yOffset = 0;
@@ -1136,8 +1162,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_DETERM) inline void SimtComputeA
         COMP_T origIndicesOffset = offset + a1Idx * midAxis * afterAxis + sIdx * afterAxis + a0Idx;
         CalcOffset<COMP_T, RANK, DIM>(origIndicesOffset, static_cast<COMP_T>(sValue), yOffset, updatesOffset,
                                       TilingUint64Ub, params);
+        float accumulatedValue;
         if constexpr (REDU == REDU_ADD) {
-            y[yOffset] += updates[updatesOffset];
+            accumulatedValue = static_cast<float>(y[yOffset]) + static_cast<float>(updates[updatesOffset]);
         } else {
             y[yOffset] = updates[updatesOffset];
             continue;
@@ -1151,11 +1178,12 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(USED_THREAD_DETERM) inline void SimtComputeA
                 origIndicesOffset = offset + a1LoopIdx * midAxis * afterAxis + sLoopIdx * afterAxis + a0LoopIdx;
                 CalcOffset<COMP_T, RANK, DIM>(origIndicesOffset, static_cast<COMP_T>(sValue), yOffset, updatesOffset,
                                               TilingUint64Ub, params);
-                y[yOffset] += updates[updatesOffset];
+                accumulatedValue += static_cast<float>(updates[updatesOffset]);
             } else {
                 break;
             }
         }
+        y[yOffset] = static_cast<DATA_T>(accumulatedValue);
     }
 }
 
