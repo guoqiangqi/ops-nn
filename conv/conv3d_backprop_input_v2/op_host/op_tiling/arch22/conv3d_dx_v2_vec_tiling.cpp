@@ -39,12 +39,14 @@ namespace Conv {
 
 bool Conv3DDXV2VecTiling::IsCapable()
 {
-    // arch3510 拥有独立的 tiling 模板（priority 96~101），Vec 模板不介入
     auto compileInfo = context_->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>();
     if (compileInfo == nullptr) {
         return false;
     }
-    if (compileInfo->npuArch == NpuArch::DAV_3510) {
+    // Vec 模板仅服务于 910B/910_93（npuArch 2201），与 aclnn IsConv3DVecFallbackCase
+    // 及二进制部署范围（AddConfig ascend910b/ascend910_93）保持一致；其余代际一律不介入
+    // （arch3510 拥有独立的 priority 96~101 tiling 模板）
+    if (compileInfo->npuArch != NpuArch::DAV_2201) {
         return false;
     }
 
