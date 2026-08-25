@@ -72,7 +72,7 @@ public:
         }
         ComputeScalarTiling();
         if constexpr (groupMode == TPL_GROUP_MODE_ENLARGE) {
-            if ASCEND_IS_AIV {
+            if ASCEND_IS_AIV_SCALAR {
                 if (GetSubBlockIdx() == 0) {
                     pipe_.InitBuffer(ndVecBuf_, SMALL_KERNEL_GROUP_HALF_UB_SIZE);
                     pipe_.InitBuffer(nzVecBuf_, SMALL_KERNEL_GROUP_HALF_UB_SIZE);
@@ -85,7 +85,7 @@ public:
     __aicore__ inline void Process()
     {
         if constexpr (groupMode == TPL_GROUP_MODE_ENLARGE) {
-            if ASCEND_IS_AIV {
+            if ASCEND_IS_AIV_SCALAR {
                 if (GetSubBlockIdx() == 0 && GetAicBlockIdx() < usedCoreNum_) {
                     ProcessGroupVector();
                 }
