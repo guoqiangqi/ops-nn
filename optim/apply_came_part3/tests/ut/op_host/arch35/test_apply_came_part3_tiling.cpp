@@ -47,8 +47,10 @@ std::vector<TensorDesc> MakeOutputs(int64_t n, int64_t m, ge::DataType momentDty
     gert::StorageShape row = {{n}, {n}};
     gert::StorageShape col = {{m}, {m}};
     gert::StorageShape total = {{1}, {1}};
-    return {{matrix, momentDtype, ge::FORMAT_ND}, {row, ge::DT_FLOAT, ge::FORMAT_ND},
-            {col, ge::DT_FLOAT, ge::FORMAT_ND}, {total, ge::DT_FLOAT, ge::FORMAT_ND}};
+    return {{matrix, momentDtype, ge::FORMAT_ND},
+            {row, ge::DT_FLOAT, ge::FORMAT_ND},
+            {col, ge::DT_FLOAT, ge::FORMAT_ND},
+            {total, ge::DT_FLOAT, ge::FORMAT_ND}};
 }
 
 std::vector<OpAttr> MakeAttrs(bool useFirstMoment)
@@ -60,8 +62,8 @@ bool RunTiling(int64_t n, int64_t m, ge::DataType momentDtype, bool hasGlobalSha
                TilingInfo& info)
 {
     gert::TilingContextPara para("ApplyCamePart3", MakeInputs({n, m}, momentDtype, hasGlobalShape),
-                                 MakeOutputs(n, m, momentDtype), MakeAttrs(useFirstMoment), &gCompileInfo,
-                                 CORE_NUM, UB_SIZE, TILING_CAPACITY);
+                                 MakeOutputs(n, m, momentDtype), MakeAttrs(useFirstMoment), &gCompileInfo, CORE_NUM,
+                                 UB_SIZE, TILING_CAPACITY);
     return ExecuteTiling(para, info);
 }
 
@@ -129,8 +131,8 @@ TEST_F(ApplyCamePart3TilingTest, RejectsInvalidShapeAndDtype)
     EXPECT_FALSE(ExecuteTiling(badRank, info));
 
     gert::TilingContextPara badDtype("ApplyCamePart3", MakeInputs({64, 32}, ge::DT_INT32, false),
-                                     MakeOutputs(64, 32, ge::DT_INT32), MakeAttrs(false), &gCompileInfo,
-                                     CORE_NUM, UB_SIZE, TILING_CAPACITY);
+                                     MakeOutputs(64, 32, ge::DT_INT32), MakeAttrs(false), &gCompileInfo, CORE_NUM,
+                                     UB_SIZE, TILING_CAPACITY);
     EXPECT_FALSE(ExecuteTiling(badDtype, info));
 }
 

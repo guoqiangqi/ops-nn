@@ -66,21 +66,6 @@ makeself
 # tbetoolkits log files
 tbetoolkits-*.log
 *_result.csv
-*_results.csv
-
-# ApplyCamePart3 generated test outputs (keep ttk_*.csv fixed inputs tracked)
-/optim/apply_came_part3/tests/**/*_raw*.csv
-/optim/apply_came_part3/tests/**/*_raw.log
-/optim/apply_came_part3/tests/**/*_summary.csv
-/optim/apply_came_part3/tests/**/*_summary.json
-/optim/apply_came_part3/tests/**/*_summary.txt
-/optim/apply_came_part3/tests/**/*_gpu_cuda_events_*.csv
-/optim/apply_came_part3/tests/**/*_performance_comparison_*.csv
-/optim/apply_came_part3/tests/**/*_npu_*.csv
-/optim/apply_came_part3/tests/**/*_vf_aba_*.csv
-/optim/apply_came_part3/tests/**/ApplyCamePart3_*_detail.csv
-/optim/apply_came_part3/tests/**/*_invoke_path.csv
-/optim/apply_came_part3/tests/**/*_scalar_shape_dfx.csv
 
 # local build package
 single/

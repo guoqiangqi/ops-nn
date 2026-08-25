@@ -4,14 +4,24 @@
 
 ## 产品支持情况
 
-| 产品 | 是否支持 |
-| :----------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term> | √ |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | √ |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | √ |
-| <term>Atlas 200I/500 A2 推理产品</term> | × |
-| <term>Atlas 推理系列产品</term> | × |
-| <term>Atlas 训练系列产品</term> | × |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas 推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas 训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -175,7 +185,7 @@ aclnnStatus aclnnApplyCamePart3(
       <td>globalShapeOptional（aclTensor*）</td>
       <td>可选输入</td>
       <td>计算全局裁剪系数时使用的原始矩阵shape，内容为[N<sub>g</sub>,M<sub>g</sub>]。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape必须为[2]。</li><li>传入空指针时使用u的shape。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape必须为[2]，内容中的N<sub>g</sub>和M<sub>g</sub>均大于0。</li><li>传入空指针时使用u的shape。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -316,7 +326,7 @@ aclnnStatus aclnnApplyCamePart3(
 
 ## 调用示例
 
-Ascend 950完整示例请参见[test_aclnn_apply_came_part3.cpp](../examples/arch35/test_aclnn_apply_came_part3.cpp)，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。两段式接口的核心调用如下：
+<term>Ascend 950PR/Ascend 950DT</term>完整示例请参见[test_aclnn_apply_came_part3.cpp](../examples/arch35/test_aclnn_apply_came_part3.cpp)，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。两段式接口的核心调用如下：
 
 ```Cpp
 uint64_t workspaceSize = 0;
@@ -324,12 +334,23 @@ aclOpExecutor *executor = nullptr;
 auto ret = aclnnApplyCamePart3GetWorkspaceSize(
     u, mIn, eps, beta1, clipThreshold, sumSquareU, globalShapeOptional,
     useFirstMoment, mOut, sumUR, sumUC, sumURc, &workspaceSize, &executor);
+if (ret != ACL_SUCCESS) {
+    return ret;
+}
 
 void *workspace = nullptr;
-if (ret == ACL_SUCCESS && workspaceSize > 0) {
+if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+    if (ret != ACL_SUCCESS) {
+        return ret;
+    }
 }
+ret = aclnnApplyCamePart3(workspace, workspaceSize, executor, stream);
 if (ret == ACL_SUCCESS) {
-    ret = aclnnApplyCamePart3(workspace, workspaceSize, executor, stream);
+    ret = aclrtSynchronizeStream(stream);
 }
+if (workspace != nullptr) {
+    aclrtFree(workspace);
+}
+return ret;
 ```
