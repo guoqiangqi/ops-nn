@@ -57,6 +57,18 @@ constexpr uint32_t NO_PAD_LEN = 0;
 
 constexpr float POW_FLOOR_EPS = 1e-30f; // Power-floor guard: |n| + eps before Ln
 
+// Special lr_power values for fast-path branching in ComputePow
+constexpr float LR_POWER_ZERO = 0.0f;
+constexpr float LR_POWER_NEG_ONE = -1.0f;
+constexpr float LR_POWER_NEG_TWO = -2.0f;
+constexpr float LR_POWER_NEG_HALF = -0.5f;
+
+// Scalar multipliers used in FTRL chain
+constexpr float NEG_ONE_F = -1.0f;
+constexpr float TWO_F = 2.0f;
+constexpr float ONE_F = 1.0f;
+constexpr float ZERO_F = 0.0f;
+
 template <typename T>
 class InplaceApplyFtrl {
     static constexpr bool IS_FLOAT = std::is_same<T, float>::value;
@@ -150,7 +162,7 @@ private:
 __simd_vf__ inline void FtrlVFZeroInit(__ubuf__ float* dst, int32_t n)
 {
     for (int32_t i = 0; i < n; ++i) {
-        dst[i] = 0.0f;
+        dst[i] = ZERO_F;
     }
 }
 
@@ -250,9 +262,9 @@ __aicore__ inline void InplaceApplyFtrl<T>::Init(GM_ADDR var, GM_ADDR accum, GM_
     l1Scalar_ = LoadScalar(l1);
     l2Scalar_ = LoadScalar(l2);
     lrPowerScalar_ = LoadScalar(lrPower);
-    invLr_ = 1.0f / lrScalar_;
-    negLrPower_ = -lrPowerScalar_;
-    twoL2_ = 2.0f * l2Scalar_;
+    invLr_ = ONE_F / lrScalar_;
+    negLrPower_ = NEG_ONE_F * lrPowerScalar_;
+    twoL2_ = TWO_F * l2Scalar_;
 }
 
 // ============================================================================
@@ -273,8 +285,8 @@ __aicore__ inline void InplaceApplyFtrl<T>::CopyInTile(int64_t gmOffset, int64_t
     copyParams.dstStride = ZERO_STRIDE;
 
     uint8_t rightPad = static_cast<uint8_t>(nDma - currentNum);
-    DataCopyPadExtParams<T> padZero{ENABLE_PAD, NO_PAD_LEN, rightPad, static_cast<T>(0)};
-    DataCopyPadExtParams<T> padOne{ENABLE_PAD, NO_PAD_LEN, rightPad, static_cast<T>(1.0f)};
+    DataCopyPadExtParams<T> padZero{ENABLE_PAD, NO_PAD_LEN, rightPad, static_cast<T>(ZERO_F)};
+    DataCopyPadExtParams<T> padOne{ENABLE_PAD, NO_PAD_LEN, rightPad, static_cast<T>(ONE_F)};
 
     DataCopyPad(varLocal, varGm_[gmOffset], copyParams, padZero);
     DataCopyPad(accumLocal, accumGm_[gmOffset], copyParams, padOne);
@@ -330,10 +342,10 @@ __aicore__ inline void InplaceApplyFtrl<T>::PrepareFp32Sources(int64_t nDma, int
         srcGrad_ = gradLocal_.template ReinterpretCast<float>();
         if (nComp > nDma) {
             int32_t gap = static_cast<int32_t>(nComp - nDma);
-            Duplicate(srcAccum_[nDma], 1.0f, gap);
-            Duplicate(srcVar_[nDma], 0.0f, gap);
-            Duplicate(srcLinear_[nDma], 0.0f, gap);
-            Duplicate(srcGrad_[nDma], 0.0f, gap);
+            Duplicate(srcAccum_[nDma], ONE_F, gap);
+            Duplicate(srcVar_[nDma], ZERO_F, gap);
+            Duplicate(srcLinear_[nDma], ZERO_F, gap);
+            Duplicate(srcGrad_[nDma], ZERO_F, gap);
         }
     } else {
         srcVar_ = bVarF_.template Get<float>();
@@ -341,10 +353,10 @@ __aicore__ inline void InplaceApplyFtrl<T>::PrepareFp32Sources(int64_t nDma, int
         srcLinear_ = bLinearF_.template Get<float>();
         srcGrad_ = bGradF_.template Get<float>();
         if (nComp > nDma) {
-            Duplicate(srcAccum_, 1.0f, n);
-            Duplicate(srcVar_, 0.0f, n);
-            Duplicate(srcLinear_, 0.0f, n);
-            Duplicate(srcGrad_, 0.0f, n);
+            Duplicate(srcAccum_, ONE_F, n);
+            Duplicate(srcVar_, ZERO_F, n);
+            Duplicate(srcLinear_, ZERO_F, n);
+            Duplicate(srcGrad_, ZERO_F, n);
         }
         Cast(srcVar_, varLocal_, RoundMode::CAST_NONE, nd);
         Cast(srcAccum_, accumLocal_, RoundMode::CAST_NONE, nd);
@@ -365,22 +377,22 @@ __aicore__ inline void InplaceApplyFtrl<T>::ComputePow(int32_t n)
     Add(accumNew_, srcAccum_, accumNew_, n);
 
     // S2/S3: pow_new / pow_old
-    if (lrPowerScalar_ == 0.0f) {
-        Duplicate(powNew_, 1.0f, n);
-        Duplicate(tmpB_, 1.0f, n);
-    } else if (lrPowerScalar_ == -1.0f) {
+    if (lrPowerScalar_ == LR_POWER_ZERO) {
+        Duplicate(powNew_, ONE_F, n);
+        Duplicate(tmpB_, ONE_F, n);
+    } else if (lrPowerScalar_ == LR_POWER_NEG_ONE) {
         Abs(powNew_, accumNew_, n);
         Adds(powNew_, powNew_, POW_FLOOR_EPS, n);
         Abs(tmpB_, srcAccum_, n);
         Adds(tmpB_, tmpB_, POW_FLOOR_EPS, n);
-    } else if (lrPowerScalar_ == -2.0f) {
+    } else if (lrPowerScalar_ == LR_POWER_NEG_TWO) {
         Abs(tmpA_, accumNew_, n);
         Adds(tmpA_, tmpA_, POW_FLOOR_EPS, n);
         Mul(powNew_, tmpA_, tmpA_, n);
         Abs(tmpB_, srcAccum_, n);
         Adds(tmpB_, tmpB_, POW_FLOOR_EPS, n);
         Mul(tmpB_, tmpB_, tmpB_, n);
-    } else if (lrPowerScalar_ == -0.5f) {
+    } else if (lrPowerScalar_ == LR_POWER_NEG_HALF) {
         Abs(tmpA_, accumNew_, n);
         Adds(tmpA_, tmpA_, POW_FLOOR_EPS, n);
         Sqrt(powNew_, tmpA_, n);
@@ -418,11 +430,11 @@ template <typename T>
 __aicore__ inline void InplaceApplyFtrl<T>::ComputeVarOut(int32_t n)
 {
     // x_res = sign(linear_t)*l1 - linear_t
-    Muls(tmpA_, linearNew_, -1.0f, n);
+    Muls(tmpA_, linearNew_, NEG_ONE_F, n);
     Adds(tmpA_, tmpA_, l1Scalar_, n);
     Adds(tmpB_, linearNew_, l1Scalar_, n);
-    Muls(tmpB_, tmpB_, -1.0f, n);
-    CompareScalar(mask_, linearNew_, 0.0f, CMPMODE::GE, n);
+    Muls(tmpB_, tmpB_, NEG_ONE_F, n);
+    CompareScalar(mask_, linearNew_, ZERO_F, CMPMODE::GE, n);
     Select(powNew_, mask_, tmpA_, tmpB_, SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
 
     // var_true = x_res / quadratic
@@ -442,9 +454,9 @@ template <typename T>
 __aicore__ inline void InplaceApplyFtrl<T>::CastOutputs(int32_t n)
 {
     if constexpr (IS_FLOAT) {
-        Adds(accumOutLocal_.template ReinterpretCast<float>(), accumNew_, 0.0f, n);
-        Adds(linearOutLocal_.template ReinterpretCast<float>(), linearNew_, 0.0f, n);
-        Adds(varOutLocal_.template ReinterpretCast<float>(), tmpB_, 0.0f, n);
+        Adds(accumOutLocal_.template ReinterpretCast<float>(), accumNew_, ZERO_F, n);
+        Adds(linearOutLocal_.template ReinterpretCast<float>(), linearNew_, ZERO_F, n);
+        Adds(varOutLocal_.template ReinterpretCast<float>(), tmpB_, ZERO_F, n);
     } else {
         Cast(accumOutLocal_, accumNew_, RoundMode::CAST_RINT, n);
         Cast(linearOutLocal_, linearNew_, RoundMode::CAST_RINT, n);

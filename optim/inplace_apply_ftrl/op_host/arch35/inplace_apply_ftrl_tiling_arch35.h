@@ -24,6 +24,7 @@
 #include "exe_graph/runtime/shape.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
+#include "op_common/op_host/tiling_base_util.h"
 #include "../../op_kernel/arch35/inplace_apply_ftrl_tiling_data.h"
 
 namespace gert {
@@ -34,6 +35,7 @@ namespace optiling {
 
 using Ops::Base::CeilAlign;
 using Ops::Base::CeilDiv;
+using Ops::Base::EnsureNotScalar;
 using Ops::Base::FloorAlign;
 using Ops::Base::FloorDiv;
 
@@ -84,15 +86,6 @@ inline bool ShapeEqual(const gert::Shape& a, const gert::Shape& b)
         }
     }
     return true;
-}
-
-constexpr int64_t SCALAR_SHAPE_DIM = 1;
-inline gert::Shape EnsureNotScalar(const gert::Shape& inShape)
-{
-    if (inShape.GetDimNum() == 0) {
-        return gert::Shape{SCALAR_SHAPE_DIM};
-    }
-    return inShape;
 }
 
 constexpr int32_t SHAPE_STATUS_OK = 0;

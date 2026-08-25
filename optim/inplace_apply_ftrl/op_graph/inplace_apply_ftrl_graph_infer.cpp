@@ -20,13 +20,18 @@
 namespace ops {
 
 using namespace ge;
+
+constexpr size_t VAR_INDEX = 0;
+constexpr size_t ACCUM_INDEX = 1;
+constexpr size_t LINEAR_INDEX = 2;
+constexpr size_t TOTAL_INPUT_COUNT = 8;
+constexpr size_t FIRST_EXTRA_INPUT_IDX = 1;
+
 static ge::graphStatus InferDataTypeForInplaceApplyFtrl(gert::InferDataTypeContext* context)
 {
-    const ge::DataType varDataType = context->GetInputDataType(0);
+    const ge::DataType varDataType = context->GetInputDataType(VAR_INDEX);
 
-    constexpr size_t kInputCount = 8;
-    constexpr size_t kFirstExtraInputIdx = 1;
-    for (size_t i = kFirstExtraInputIdx; i < kInputCount; ++i) {
+    for (size_t i = FIRST_EXTRA_INPUT_IDX; i < TOTAL_INPUT_COUNT; ++i) {
         if (context->GetInputDataType(i) != varDataType) {
             return ge::GRAPH_FAILED;
         }
@@ -36,9 +41,9 @@ static ge::graphStatus InferDataTypeForInplaceApplyFtrl(gert::InferDataTypeConte
         return ge::GRAPH_FAILED;
     }
 
-    context->SetOutputDataType(0, varDataType);
-    context->SetOutputDataType(1, varDataType);
-    context->SetOutputDataType(2, varDataType);
+    context->SetOutputDataType(VAR_INDEX, varDataType);
+    context->SetOutputDataType(ACCUM_INDEX, varDataType);
+    context->SetOutputDataType(LINEAR_INDEX, varDataType);
     return ge::GRAPH_SUCCESS;
 }
 

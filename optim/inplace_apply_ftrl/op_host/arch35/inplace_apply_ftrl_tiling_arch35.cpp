@@ -40,18 +40,9 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* u
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     *coreNum = ascendcPlatform.GetCoreNumAiv();
-    if (*coreNum == 0) {
-        *coreNum = ascendcPlatform.GetCoreNumAic();
-    }
-    if (*coreNum == 0) {
-        *coreNum = 1;
-        OP_LOGW(context->GetNodeName(), "GetCoreNumAiv/Aic both 0, fallback to coreNum=1");
-    }
+    OP_CHECK_IF(*coreNum == 0, OP_LOGE(context->GetNodeName(), "coreNum is 0"), return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, *ubSize);
-    if (*ubSize == 0) {
-        OP_LOGW(context->GetNodeName(), "ubSize is 0, fallback to 0");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(*ubSize == 0, OP_LOGE(context->GetNodeName(), "ubSize is 0"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -73,7 +64,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     *dataType = inputDesc->GetDataType();
 
     const char* inputNames[] = {"var", "accum", "linear", "grad"};
-    for (int64_t i = 1; i < TOTAL_ELEMENTWISE_INPUTS; ++i) {
+    for (int64_t i = IDX_ACCUM; i < TOTAL_ELEMENTWISE_INPUTS; ++i) {
         auto desc = context->GetInputDesc(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, desc);
         auto dt = desc->GetDataType();
