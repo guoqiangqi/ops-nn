@@ -1,0 +1,36 @@
+{
+  "rows": 11,
+  "minimum_rows": 100,
+  "expected_rows": 11,
+  "case_list_rows": 11,
+  "case_list_exact_match": true,
+  "coverage_pass": true,
+  "unique_names": 11,
+  "duplicate_names": [],
+  "binary_match": {
+    "BINARY_MATCH": 11
+  },
+  "precision": {
+    "PASS": 10,
+    "FAIL": 1
+  },
+  "cross_check_output_counts": {
+    "4": 11
+  },
+  "cross_check_real_output_counts": {
+    "4": 11
+  },
+  "cross_check_pass_output_counts": {
+    "4": 10,
+    "3": 1
+  },
+  "cross_check_l1_output_counts": {
+    "4": 11
+  },
+  "cross_check_data_rows": 11,
+  "valid_rows": 10,
+  "failed_cases": [
+    "ApplyCamePart3_bf16_r1r5_m1048576_0230"
+  ],
+  "audit_pass": false
+}

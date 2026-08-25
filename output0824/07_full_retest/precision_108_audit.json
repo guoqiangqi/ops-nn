@@ -1,0 +1,45 @@
+{
+  "rows": 108,
+  "minimum_rows": 100,
+  "expected_rows": 108,
+  "case_list_rows": 108,
+  "case_list_exact_match": true,
+  "coverage_pass": true,
+  "unique_names": 108,
+  "duplicate_names": [],
+  "binary_match": {
+    "BINARY_MATCH": 108
+  },
+  "precision": {
+    "PASS": 99,
+    "FAIL": 9
+  },
+  "cross_check_output_counts": {
+    "4": 108
+  },
+  "cross_check_real_output_counts": {
+    "4": 108
+  },
+  "cross_check_pass_output_counts": {
+    "4": 99,
+    "3": 6,
+    "2": 3
+  },
+  "cross_check_l1_output_counts": {
+    "4": 108
+  },
+  "cross_check_data_rows": 108,
+  "valid_rows": 99,
+  "failed_cases": [
+    "ApplyCamePart3_bf16_r3r6_cross02_0293",
+    "ApplyCamePart3_f32_r1r5_m1048576_0228",
+    "ApplyCamePart3_bf16_r1r5_m1048576_0230",
+    "ApplyCamePart3_f32_r1r5_m65535_0210",
+    "ApplyCamePart3_f16_r1r5_n65536_0214",
+    "ApplyCamePart3_f16_r3r6_eq1024_1_0277",
+    "ApplyCamePart3_f16_r3r6_cross21_0349",
+    "ApplyCamePart3_bf16_r2_optattr_0_0381",
+    "ApplyCamePart3_bf16_r3r6_eq2048_1_0280"
+  ],
+  "audit_pass": false
+}

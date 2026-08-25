@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "created_at_utc": "2026-08-24T13:43:46.166356+00:00",
+  "audit_pass": true,
+  "expected": 108,
+  "cases_rows": 108,
+  "archive_rows": 108,
+  "unique_names": 108,
+  "missing_names": [],
+  "extra_names": [],
+  "duplicate_names": [],
+  "problems": [],
+  "frozen_problems": [],
+  "frozen_rows": 108,
+  "input_tensor_bytes": 1299626360,
+  "a100_output_tensor_bytes": 549070352,
+  "cases_sha256": "a0ba146cfc2d9de02827113542124a3179f9ee418b360ab0e6e9cf9c24b2d750",
+  "plugin_sha256": "74e2198f9702fee8399cc0a73afbbf83be18ac90bab33f6f85d39d92b027388b",
+  "frozen_cases_sha256": "a5b5cd545788e8beccc8c9707d16df9f117dd8e1788b714b12623f64006cb9b3",
+  "replay_hook_sha256": "fc1731473bc91e9af9704b5380dad4ee319e9b324b5f797a64f72ca553805849",
+  "seed": 20260821,
+  "provider": "torch/cuda",
+  "hardware": "NVIDIA A100-PCIE-40GB",
+  "strict_compile": {
+    "fullgraph": true,
+    "dynamic": true,
+    "backend": "inductor",
+    "eager_fallback": false
+  },
+  "index": "output0824/09_latest_code_replay/a100_archive_abs_paths_index.csv"
+}

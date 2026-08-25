@@ -1,0 +1,1 @@
+{"status": "ok", "device_count": 1, "hardware": "gpu", "providers": ["torch", "tf"]}

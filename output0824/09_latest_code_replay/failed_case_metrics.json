@@ -1,0 +1,635 @@
+[
+  {
+    "testcase_name": "ApplyCamePart3_bf16_r1r5_m1048576_0230",
+    "precision_metrics": {
+      "dyn": {},
+      "cst": {},
+      "bin": {
+        "0": {
+          "standard": "cross_check",
+          "level": "L1",
+          "config": {
+            "mare": 5.0,
+            "mere": 1.5,
+            "rmse": 1.5,
+            "small_value": 0.00390625,
+            "small_value_atol": 1.52587890625e-05
+          },
+          "result": {
+            "mare": 1.0,
+            "mere": 1.0,
+            "rmse": 1.0,
+            "small_err_cnt_target": 0,
+            "small_err_cnt_third": 0,
+            "small_err_ratio": 0.0
+          },
+          "pass": true
+        },
+        "1": {
+          "standard": "cross_check",
+          "level": "L1",
+          "config": {
+            "mare": 5.0,
+            "mere": 1.5,
+            "rmse": 1.5,
+            "small_value": 6.103515625e-05,
+            "small_value_atol": 9.313225746154785e-10
+          },
+          "result": {
+            "mare": 0.0007910572860527506,
+            "mere": 0.0007910572860527506,
+            "rmse": 0.32245347817101083,
+            "small_err_cnt_target": 0,
+            "small_err_cnt_third": 0,
+            "small_err_ratio": 0.0
+          },
+          "pass": true
+        },
+        "2": {
+          "standard": "cross_check",
+          "level": "L1",
+          "config": {
+            "mare": 5.0,
+            "mere": 1.5,
+            "rmse": 1.5,
+            "small_value": 6.103515625e-05,
+            "small_value_atol": 9.313225746154785e-10
+          },
+          "result": {
+            "mare": 0.5710099396455022,
+            "mere": 0.003370504617698253,
+            "rmse": 0.001891902724863766,
+            "small_err_cnt_target": 174,
+            "small_err_cnt_third": 77,
+            "small_err_ratio": 2.25974025974026
+          },
+          "pass": false,
+          "reason": "small value ErrorCount ratio exceeded: 2.26>2.0"
+        },
+        "3": {
+          "standard": "cross_check",
+          "level": "L1",
+          "config": {
+            "mare": 5.0,
+            "mere": 1.5,
+            "rmse": 1.5,
+            "small_value": 6.103515625e-05,
+            "small_value_atol": 9.313225746154785e-10
+          },
+          "result": {
+            "mare": 0.0007910572860527506,
+            "mere": 0.0007910572860527506,
+            "rmse": 0.32245347817101083,
+            "small_err_cnt_target": 0,
+            "small_err_cnt_third": 0,
+            "small_err_ratio": 0.0
+          },
+          "pass": true
+        }
+      }
+    }
+  },
+  {
+    "testcase_name": "ApplyCamePart3_f32_r3r6_cross16_0333",
+    "precision_metrics": {
+      "dyn": {},
+      "cst": {},
+      "bin": {
+        "0": {
+          "standard": "cross_check",
+          "level": "L1",
+          "config": {
+            "mare": 5.0,
+            "mere": 1.5,
+            "rmse": 1.5,
+            "small_value": 6.103515625e-05,
+            "small_value_atol": 9.313225746154785e-10
+          },
+          "result": {
+            "mare": 1.0,
+            "mere": 1.0,
+            "rmse": 1.0,
+            "small_err_cnt_target": 0,
+            "small_err_cnt_third": 0,
+            "small_err_ratio": 0.0
+          },
+          "pass": true
+        },
+        "1": {
+          "standard": "cross_check",
+          "level": "L1",
+          "config": {
+            "mare": 5.0,
+            "mere": 1.5,
+            "rmse": 1.5,
+            "small_value": 6.103515625e-05,
+            "small_value_atol": 9.313225746154785e-10
+          },
+          "result": {
+            "mare": 0.0022420214697620113,
+            "mere": 0.0005555500321782025,
+            "rmse": 0.5443307367685817,
+            "small_err_cnt_target": 0,
+            "small_err_cnt_third": 0,
+            "small_err_ratio": 0.0
+          },
+          "pass": true
+        },
+        "2": {
+          "standard": "cross_check",
+          "level": "L1",
+          "config": {
+            "mare": 5.0,
+            "mere": 1.5,
+            "rmse": 1.5,
+            "small_value": 6.103515625e-05,
+            "small_value_atol": 9.313225746154785e-10
+          },
+          "result": {
+            "mare": 0.0022446992950254283,
+            "mere": 0.0005221386017475571,
+            "rmse": 0.3623244145530279,
+            "small_err_cnt_target": 0,
+            "small_err_cnt_third": 0,
+            "small_err_ratio": 0.0
+          },
+          "pass": true
+        },
+        "3": {
+          "standard": "cross_check",
+          "level": "L1",
+          "config": {
+            "mare": 5.0,
+            "mere": 1.5,
+            "rmse": 1.5,
+            "small_value": 6.103515625e-05,
+            "small_value_atol": 9.313225746154785e-10
+          },
+          "result": {
+            "mare": 0.0010213895473804317,
+            "mere": 0.0010213895473804317,
+            "rmse": 3.906252886086683,
+            "small_err_cnt_target": 0,
+            "small_err_cnt_third": 0,
+            "small_err_ratio": 0.0
+          },
+          "pass": false,
+          "reason": "ratio exceeded: rmse(3.91>1.5)"
+        }
+      }
+    }
+  },
+  {
+    "testcase_name": "ApplyCamePart3_f32_r1r5_m65535_0210",
+    "precision_metrics": {
+      "dyn": {},
+      "cst": {},
+      "bin": {
+        "0": {
+          "standard": "cross_check",
+          "level": "L1",
+          "config": {
+            "mare": 5.0,
+            "mere": 1.5,
+            "rmse": 1.5,
+            "small_value": 6.103515625e-05,
+            "small_value_atol": 9.313225746154785e-10
+          },
+          "result": {
+            "mare": 0.02749809016740514,
+            "mere": 0.0003639563482167883,
+            "rmse": 0.0005434878586408765,
+            "small_err_cnt_target": 0,
+            "small_err_cnt_third": 0,
+            "small_err_ratio": 0.0
+          },
+          "pass": true
+        },
+        "1": {
+          "standard": "cross_check",
+          "level": "L1",
+          "config": {
+            "mare": 5.0,
+            "mere": 1.5,
+            "rmse": 1.5,
+            "small_value": 6.103515625e-05,
+            "small_value_atol": 9.313225746154785e-10
+          },
+          "result": {
+            "mare": 0.0006900253889515023,
+            "mere": 0.0006900253889515023,
+            "rmse": 2.4078470917660564,
+            "small_err_cnt_target": 0,
+            "small_err_cnt_third": 0,
+            "small_err_ratio": 0.0
+          },
+          "pass": false,
+          "reason": "ratio exceeded: rmse(2.41>1.5)"
+        },
+        "2": {
+          "standard": "cross_check",
+          "level": "L1",
+          "config": {
+            "mare": 5.0,
+            "mere": 1.5,
+            "rmse": 1.5,
+            "small_value": 6.103515625e-05,
+            "small_value_atol": 9.313225746154785e-10
+          },
+          "result": {
+            "mare": 0.06775601020582818,
+            "mere": 0.0017301557282316412,
+            "rmse": 0.005456917570618312,
+            "small_err_cnt_target": 0,
+            "small_err_cnt_third": 0,
+            "small_err_ratio": 0.0
+          },
+          "pass": true
+        },
+        "3": {
+          "standard": "cross_check",
+          "level": "L1",
+          "config": {
+            "mare": 5.0,
+            "mere": 1.5,
+            "rmse": 1.5,
+            "small_value": 6.103515625e-05,
+            "small_value_atol": 9.313225746154785e-10
+          },
+          "result": {
+            "mare": 0.0006900253889515023,
+            "mere": 0.0006900253889515023,
+            "rmse": 2.4078470917660564,
+            "small_err_cnt_target": 0,
+            "small_err_cnt_third": 0,
+            "small_err_ratio": 0.0
+          },
+          "pass": false,
+          "reason": "ratio exceeded: rmse(2.41>1.5)"
+        }
+      }
+    }
+  },
+  {
+    "testcase_name": "ApplyCamePart3_f16_r1r5_n65535_0208",
+    "precision_metrics": {
+      "dyn": {},
+      "cst": {},
+      "bin": {
+        "0": {
+          "standard": "cross_check",
+          "level": "L1",
+          "config": {
+            "mare": 5.0,
+            "mere": 1.5,
+            "rmse": 1.5,
+            "small_value": 0.00048828125,
+            "small_value_atol": 1.52587890625e-05
+          },
+          "result": {
+            "mare": 1.0,
+            "mere": 1.0,
+            "rmse": 1.0,
+            "small_err_cnt_target": 0,
+            "small_err_cnt_third": 0,
+            "small_err_ratio": 0.0
+          },
+          "pass": true
+        },
+        "1": {
+          "standard": "cross_check",
+          "level": "L1",
+          "config": {
+            "mare": 5.0,
+            "mere": 1.5,
+            "rmse": 1.5,
+            "small_value": 6.103515625e-05,
+            "small_value_atol": 9.313225746154785e-10
+          },
+          "result": {
+            "mare": 0.002749655030418081,
+            "mere": 0.000665721349449546,
+            "rmse": 0.0015123788717876395,
+            "small_err_cnt_target": 0,
+            "small_err_cnt_third": 0,
+            "small_err_ratio": 0.0
+          },
+          "pass": true
+        },
+        "2": {
+          "standard": "cross_check",
+          "level": "L1",
+          "config": {
+            "mare": 5.0,
+            "mere": 1.5,
+            "rmse": 1.5,
+            "small_value": 6.103515625e-05,
+            "small_value_atol": 9.313225746154785e-10
+          },
+          "result": {
+            "mare": 0.001470338293137294,
+            "mere": 0.001470338293137294,
+            "rmse": 3.008093387707973,
+            "small_err_cnt_target": 0,
+            "small_err_cnt_third": 0,
+            "small_err_ratio": 0.0
+          },
+          "pass": false,
+          "reason": "ratio exceeded: rmse(3.01>1.5)"
+        },
+        "3": {
+          "standard": "cross_check",
+          "level": "L1",
+          "config": {
+            "mare": 5.0,
+            "mere": 1.5,
+            "rmse": 1.5,
+            "small_value": 6.103515625e-05,
+            "small_value_atol": 9.313225746154785e-10
+          },
+          "result": {
+            "mare": 0.001470338293137294,
+            "mere": 0.001470338293137294,
+            "rmse": 3.008093387707973,
+            "small_err_cnt_target": 0,
+            "small_err_cnt_third": 0,
+            "small_err_ratio": 0.0
+          },
+          "pass": false,
+          "reason": "ratio exceeded: rmse(3.01>1.5)"
+        }
+      }
+    }
+  },
+  {
+    "testcase_name": "ApplyCamePart3_f16_r1r5_n65536_0214",
+    "precision_metrics": {
+      "dyn": {},
+      "cst": {},
+      "bin": {
+        "0": {
+          "standard": "cross_check",
+          "level": "L1",
+          "config": {
+            "mare": 5.0,
+            "mere": 1.5,
+            "rmse": 1.5,
+            "small_value": 0.00048828125,
+            "small_value_atol": 1.52587890625e-05
+          },
+          "result": {
+            "mare": 1.0,
+            "mere": 1.0,
+            "rmse": 1.0,
+            "small_err_cnt_target": 0,
+            "small_err_cnt_third": 0,
+            "small_err_ratio": 0.0
+          },
+          "pass": true
+        },
+        "1": {
+          "standard": "cross_check",
+          "level": "L1",
+          "config": {
+            "mare": 5.0,
+            "mere": 1.5,
+            "rmse": 1.5,
+            "small_value": 6.103515625e-05,
+            "small_value_atol": 9.313225746154785e-10
+          },
+          "result": {
+            "mare": 0.08563265960807684,
+            "mere": 0.0023994250600456405,
+            "rmse": 0.0024704370850386938,
+            "small_err_cnt_target": 0,
+            "small_err_cnt_third": 0,
+            "small_err_ratio": 0.0
+          },
+          "pass": true
+        },
+        "2": {
+          "standard": "cross_check",
+          "level": "L1",
+          "config": {
+            "mare": 5.0,
+            "mere": 1.5,
+            "rmse": 1.5,
+            "small_value": 6.103515625e-05,
+            "small_value_atol": 9.313225746154785e-10
+          },
+          "result": {
+            "mare": 0.0010002605716051926,
+            "mere": 0.0010002605716051926,
+            "rmse": 3.533091231136751,
+            "small_err_cnt_target": 0,
+            "small_err_cnt_third": 0,
+            "small_err_ratio": 0.0
+          },
+          "pass": false,
+          "reason": "ratio exceeded: rmse(3.53>1.5)"
+        },
+        "3": {
+          "standard": "cross_check",
+          "level": "L1",
+          "config": {
+            "mare": 5.0,
+            "mere": 1.5,
+            "rmse": 1.5,
+            "small_value": 6.103515625e-05,
+            "small_value_atol": 9.313225746154785e-10
+          },
+          "result": {
+            "mare": 0.0010002605716051926,
+            "mere": 0.0010002605716051926,
+            "rmse": 3.533091231136751,
+            "small_err_cnt_target": 0,
+            "small_err_cnt_third": 0,
+            "small_err_ratio": 0.0
+          },
+          "pass": false,
+          "reason": "ratio exceeded: rmse(3.53>1.5)"
+        }
+      }
+    }
+  },
+  {
+    "testcase_name": "ApplyCamePart3_bf16_r2_optattr_0_0381",
+    "precision_metrics": {
+      "dyn": {},
+      "cst": {},
+      "bin": {
+        "0": {
+          "standard": "cross_check",
+          "level": "L1",
+          "config": {
+            "mare": 5.0,
+            "mere": 1.5,
+            "rmse": 1.5,
+            "small_value": 0.00390625,
+            "small_value_atol": 1.52587890625e-05
+          },
+          "result": {
+            "mare": 1.0,
+            "mere": 1.0,
+            "rmse": 1.0,
+            "small_err_cnt_target": 0,
+            "small_err_cnt_third": 0,
+            "small_err_ratio": 0.0
+          },
+          "pass": true
+        },
+        "1": {
+          "standard": "cross_check",
+          "level": "L1",
+          "config": {
+            "mare": 5.0,
+            "mere": 1.5,
+            "rmse": 1.5,
+            "small_value": 6.103515625e-05,
+            "small_value_atol": 9.313225746154785e-10
+          },
+          "result": {
+            "mare": 0.0016361512471501042,
+            "mere": 0.0005248493361196047,
+            "rmse": 0.8703327126527826,
+            "small_err_cnt_target": 0,
+            "small_err_cnt_third": 0,
+            "small_err_ratio": 0.0
+          },
+          "pass": true
+        },
+        "2": {
+          "standard": "cross_check",
+          "level": "L1",
+          "config": {
+            "mare": 5.0,
+            "mere": 1.5,
+            "rmse": 1.5,
+            "small_value": 6.103515625e-05,
+            "small_value_atol": 9.313225746154785e-10
+          },
+          "result": {
+            "mare": 0.0030664433658988133,
+            "mere": 0.0006462464322911155,
+            "rmse": 0.4324186198483756,
+            "small_err_cnt_target": 0,
+            "small_err_cnt_third": 0,
+            "small_err_ratio": 0.0
+          },
+          "pass": true
+        },
+        "3": {
+          "standard": "cross_check",
+          "level": "L1",
+          "config": {
+            "mare": 5.0,
+            "mere": 1.5,
+            "rmse": 1.5,
+            "small_value": 6.103515625e-05,
+            "small_value_atol": 9.313225746154785e-10
+          },
+          "result": {
+            "mare": 0.0014997129575539008,
+            "mere": 0.0014997129575539008,
+            "rmse": 3.425941564562698,
+            "small_err_cnt_target": 0,
+            "small_err_cnt_third": 0,
+            "small_err_ratio": 0.0
+          },
+          "pass": false,
+          "reason": "ratio exceeded: rmse(3.43>1.5)"
+        }
+      }
+    }
+  },
+  {
+    "testcase_name": "ApplyCamePart3_bf16_r3r6_cross02_0293",
+    "precision_metrics": {
+      "dyn": {},
+      "cst": {},
+      "bin": {
+        "0": {
+          "standard": "cross_check",
+          "level": "L1",
+          "config": {
+            "mare": 5.0,
+            "mere": 1.5,
+            "rmse": 1.5,
+            "small_value": 0.00390625,
+            "small_value_atol": 1.52587890625e-05
+          },
+          "result": {
+            "mare": 1.0,
+            "mere": 1.0,
+            "rmse": 1.0,
+            "small_err_cnt_target": 0,
+            "small_err_cnt_third": 0,
+            "small_err_ratio": 0.0
+          },
+          "pass": true
+        },
+        "1": {
+          "standard": "cross_check",
+          "level": "L1",
+          "config": {
+            "mare": 5.0,
+            "mere": 1.5,
+            "rmse": 1.5,
+            "small_value": 6.103515625e-05,
+            "small_value_atol": 9.313225746154785e-10
+          },
+          "result": {
+            "mare": 0.0016039239436960095,
+            "mere": 0.0005202762977028938,
+            "rmse": 0.08148557939476186,
+            "small_err_cnt_target": 0,
+            "small_err_cnt_third": 0,
+            "small_err_ratio": 0.0
+          },
+          "pass": true
+        },
+        "2": {
+          "standard": "cross_check",
+          "level": "L1",
+          "config": {
+            "mare": 5.0,
+            "mere": 1.5,
+            "rmse": 1.5,
+            "small_value": 6.103515625e-05,
+            "small_value_atol": 9.313225746154785e-10
+          },
+          "result": {
+            "mare": 0.001713572809233953,
+            "mere": 0.0006025742354078478,
+            "rmse": 0.10223614443168834,
+            "small_err_cnt_target": 0,
+            "small_err_cnt_third": 0,
+            "small_err_ratio": 0.0
+          },
+          "pass": true
+        },
+        "3": {
+          "standard": "cross_check",
+          "level": "L1",
+          "config": {
+            "mare": 5.0,
+            "mere": 1.5,
+            "rmse": 1.5,
+            "small_value": 6.103515625e-05,
+            "small_value_atol": 9.313225746154785e-10
+          },
+          "result": {
+            "mare": 0.0014966944430317665,
+            "mere": 0.0014966944430317665,
+            "rmse": 3.0421878956280355,
+            "small_err_cnt_target": 0,
+            "small_err_cnt_third": 0,
+            "small_err_ratio": 0.0
+          },
+          "pass": false,
+          "reason": "ratio exceeded: rmse(3.04>1.5)"
+        }
+      }
+    }
+  }
+]
