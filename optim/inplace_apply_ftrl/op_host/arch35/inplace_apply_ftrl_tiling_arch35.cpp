@@ -44,11 +44,11 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* u
     }
     if (*coreNum == 0) {
         *coreNum = 1;
-        OP_LOGW(context, "GetCoreNumAiv/Aic both 0, fallback to coreNum=1");
+        OP_LOGW(context->GetNodeName(), "GetCoreNumAiv/Aic both 0, fallback to coreNum=1");
     }
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, *ubSize);
     if (*ubSize == 0) {
-        OP_LOGW(context, "ubSize is 0, fallback to 0");
+        OP_LOGW(context->GetNodeName(), "ubSize is 0, fallback to 0");
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -78,7 +78,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
         OP_CHECK_NULL_WITH_CONTEXT(context, desc);
         auto dt = desc->GetDataType();
         OP_CHECK_IF(dt != *dataType,
-                    OP_LOGE(context, "InplaceApplyFtrl: input %s dtype %d mismatch with var dtype %d",
+                    OP_LOGE(context->GetNodeName(), "InplaceApplyFtrl: input %s dtype %d mismatch with var dtype %d",
                             inputNames[i], static_cast<int>(dt), static_cast<int>(*dataType)),
                     return ge::GRAPH_FAILED);
     }
@@ -87,7 +87,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
                                          inputLinear->GetStorageShape(),
                                          inputGrad->GetStorageShape(), *dataType);
     OP_CHECK_IF(r.status != SHAPE_STATUS_OK,
-                OP_LOGE(context, "InplaceApplyFtrl: GetShapeInfoPure failed, status=%d", r.status),
+                OP_LOGE(context->GetNodeName(), "InplaceApplyFtrl: GetShapeInfoPure failed, status=%d", r.status),
                 return ge::GRAPH_FAILED);
     *totalElements = r.totalElements;
 
@@ -109,21 +109,21 @@ ge::graphStatus InplaceApplyFtrlTilingFunc(gert::TilingContext* context)
     uint64_t ubSize;
     int64_t coreNum;
     OP_CHECK_IF(GetPlatformInfo(context, &ubSize, &coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     int64_t totalElements;
     ge::DataType dataType;
     OP_CHECK_IF(GetShapeAttrsInfo(context, &totalElements, &dataType) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
 
     InplaceApplyFtrlTilingData* tiling = context->GetTilingData<InplaceApplyFtrlTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(
         memset_s(tiling, sizeof(InplaceApplyFtrlTilingData), 0, sizeof(InplaceApplyFtrlTilingData)) != EOK,
-        OP_LOGE(context, "memset tiling error"), return ge::GRAPH_FAILED);
+        OP_LOGE(context->GetNodeName(), "memset tiling error"), return ge::GRAPH_FAILED);
     tiling->totalElements = totalElements;
 
     if (totalElements == 0) {
@@ -135,7 +135,7 @@ ge::graphStatus InplaceApplyFtrlTilingFunc(gert::TilingContext* context)
     int64_t blockFactor = CalcBlockFactor(totalElements, coreNum, ubBlockSize);
     int64_t ubFactor = CalcUbFactor(ubSize, blockFactor);
     OP_CHECK_IF(ubFactor < 0,
-                OP_LOGE(context, "CalcUbFactor error: ubFactor=%ld", ubFactor),
+                OP_LOGE(context->GetNodeName(), "CalcUbFactor error: ubFactor=%ld", ubFactor),
                 return ge::GRAPH_FAILED);
 
     tiling->blockFactor = blockFactor;
