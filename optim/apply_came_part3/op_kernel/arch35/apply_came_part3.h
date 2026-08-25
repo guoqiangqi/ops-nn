@@ -25,10 +25,12 @@ using namespace AscendC;
 
 constexpr uint32_t VECTOR_ELEMENTS_FP32 = 64;
 constexpr uint32_t UB_BLOCK_BYTES = 32;
-constexpr uint32_t FINAL_REDUCTION_ELEMENTS =
-    APPLY_CAME_PART3_MAX_CORE_NUM * APPLY_CAME_PART3_WS_SLOT_ELEMENTS;
+constexpr uint32_t CORE_TOTAL_SLOT_ELEMENTS = APPLY_CAME_PART3_MAX_CORE_NUM * APPLY_CAME_PART3_WS_SLOT_ELEMENTS;
 constexpr uint32_t LOCAL_SCALAR_TREE_ELEMENTS = 64;
-constexpr uint32_t ROW_REDUCTION_PARTIAL_ELEMENTS = FINAL_REDUCTION_ELEMENTS - LOCAL_SCALAR_TREE_ELEMENTS;
+constexpr uint32_t ROW_REDUCTION_PARTIAL_ELEMENTS = CORE_TOTAL_SLOT_ELEMENTS - LOCAL_SCALAR_TREE_ELEMENTS;
+// Keep one vector of guard space behind the core slots. The extra space also
+// leaves room for future vectorized final-reduction implementations.
+constexpr uint32_t FINAL_REDUCTION_ELEMENTS = CORE_TOTAL_SLOT_ELEMENTS + VECTOR_ELEMENTS_FP32;
 constexpr uint32_t MAX_COLUMN_TILE_ELEMENTS = ROW_REDUCTION_PARTIAL_ELEMENTS * VECTOR_ELEMENTS_FP32;
 constexpr uint32_t FP32_EXPONENT_MASK = 0x7F800000U;
 constexpr uint32_t FP32_MANTISSA_MASK = 0x007FFFFFU;
@@ -43,14 +45,12 @@ __aicore__ inline bool IsNanFp32(float value)
     return ((bits & FP32_EXPONENT_MASK) == FP32_EXPONENT_MASK) && ((bits & FP32_MANTISSA_MASK) != 0U);
 }
 
-constexpr AscendC::Reg::CastTrait CAST_B16_TO_FP32 = {AscendC::Reg::RegLayout::ZERO,
-                                                       AscendC::Reg::SatMode::UNKNOWN,
-                                                       AscendC::Reg::MaskMergeMode::ZEROING,
-                                                       AscendC::RoundMode::UNKNOWN};
-constexpr AscendC::Reg::CastTrait CAST_FP32_TO_B16 = {AscendC::Reg::RegLayout::ZERO,
-                                                       AscendC::Reg::SatMode::NO_SAT,
-                                                       AscendC::Reg::MaskMergeMode::ZEROING,
-                                                       AscendC::RoundMode::CAST_RINT};
+constexpr AscendC::Reg::CastTrait CAST_B16_TO_FP32 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+                                                      AscendC::Reg::MaskMergeMode::ZEROING,
+                                                      AscendC::RoundMode::UNKNOWN};
+constexpr AscendC::Reg::CastTrait CAST_FP32_TO_B16 = {AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::NO_SAT,
+                                                      AscendC::Reg::MaskMergeMode::ZEROING,
+                                                      AscendC::RoundMode::CAST_RINT};
 
 template <typename T>
 __simd_callee__ inline void LoadAsFp32(AscendC::Reg::RegTensor<float>& dst, __ubuf__ T* src, uint32_t offset,
@@ -86,43 +86,69 @@ __simd_vf__ inline void AddFp32Vf(__ubuf__ float* dst, __ubuf__ float* src, uint
     for (uint16_t i = 0; i < repeatTimes; ++i) {
         AscendC::Reg::MaskReg mask = AscendC::Reg::UpdateMask<float>(remain);
         const uint32_t offset = static_cast<uint32_t>(i) * VECTOR_ELEMENTS_FP32;
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::LoadAlign(dstReg, dst + offset);
-            AscendC::Reg::LoadAlign(srcReg, src + offset);
-            AscendC::Reg::Add(dstReg, dstReg, srcReg, mask);
-            AscendC::Reg::StoreAlign(dst + offset, dstReg, mask);
-        }
+        AscendC::Reg::LoadAlign(dstReg, dst + offset);
+        AscendC::Reg::LoadAlign(srcReg, src + offset);
+        AscendC::Reg::Add(dstReg, dstReg, srcReg, mask);
+        AscendC::Reg::StoreAlign(dst + offset, dstReg, mask);
     }
 }
 
-__simd_vf__ inline void CopyFp32Vf(__ubuf__ float* dst, __ubuf__ float* src, uint32_t count,
-                                    uint16_t repeatTimes)
+__simd_vf__ inline void CopyFp32Vf(__ubuf__ float* dst, __ubuf__ float* src, uint32_t count, uint16_t repeatTimes)
 {
     AscendC::Reg::RegTensor<float> valueReg;
     uint32_t remain = count;
     for (uint16_t i = 0; i < repeatTimes; ++i) {
         AscendC::Reg::MaskReg mask = AscendC::Reg::UpdateMask<float>(remain);
         const uint32_t offset = static_cast<uint32_t>(i) * VECTOR_ELEMENTS_FP32;
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::LoadAlign(valueReg, src + offset);
-            AscendC::Reg::StoreAlign(dst + offset, valueReg, mask);
-        }
+        AscendC::Reg::LoadAlign(valueReg, src + offset);
+        AscendC::Reg::StoreAlign(dst + offset, valueReg, mask);
     }
 }
 
-__simd_vf__ inline void ReduceFp32Vf(__ubuf__ float* src, __ubuf__ float* dst, uint32_t foldPoint,
-                                     uint32_t upperRemain, uint16_t pairedBlocks, uint16_t directStages,
-                                     uint16_t genericStages, uint32_t finalCount)
+__simd_callee__ inline void PairwiseReduceFp32Reg(AscendC::Reg::RegTensor<float>& dstReg,
+                                                  AscendC::Reg::RegTensor<float> srcReg, uint32_t active)
+{
+    AscendC::Reg::RegTensor<float> stage0Reg;
+    AscendC::Reg::RegTensor<float> stage1Reg;
+    uint32_t maskCount = active;
+    AscendC::Reg::MaskReg mask = AscendC::Reg::UpdateMask<float>(maskCount);
+    AscendC::Reg::PairReduceElem<AscendC::Reg::PairReduce::SUM>(stage0Reg, srcReg, mask);
+
+    active = (active + 1U) >> 1U;
+    maskCount = active;
+    mask = AscendC::Reg::UpdateMask<float>(maskCount);
+    AscendC::Reg::PairReduceElem<AscendC::Reg::PairReduce::SUM>(stage1Reg, stage0Reg, mask);
+
+    active = (active + 1U) >> 1U;
+    maskCount = active;
+    mask = AscendC::Reg::UpdateMask<float>(maskCount);
+    AscendC::Reg::PairReduceElem<AscendC::Reg::PairReduce::SUM>(stage0Reg, stage1Reg, mask);
+
+    active = (active + 1U) >> 1U;
+    maskCount = active;
+    mask = AscendC::Reg::UpdateMask<float>(maskCount);
+    AscendC::Reg::PairReduceElem<AscendC::Reg::PairReduce::SUM>(stage1Reg, stage0Reg, mask);
+
+    active = (active + 1U) >> 1U;
+    maskCount = active;
+    mask = AscendC::Reg::UpdateMask<float>(maskCount);
+    AscendC::Reg::PairReduceElem<AscendC::Reg::PairReduce::SUM>(stage0Reg, stage1Reg, mask);
+
+    active = (active + 1U) >> 1U;
+    maskCount = active;
+    mask = AscendC::Reg::UpdateMask<float>(maskCount);
+    AscendC::Reg::PairReduceElem<AscendC::Reg::PairReduce::SUM>(dstReg, stage0Reg, mask);
+}
+
+__simd_vf__ inline void ReduceFp32Vf(__ubuf__ float* src, __ubuf__ float* dst, uint32_t foldPoint, uint32_t upperRemain,
+                                     uint16_t pairedBlocks, uint16_t directStages, uint16_t genericStages,
+                                     uint32_t finalCount)
 {
     AscendC::Reg::RegTensor<float> lowerReg;
     AscendC::Reg::RegTensor<float> upperReg;
     AscendC::Reg::RegTensor<float> resultReg;
-    AscendC::Reg::MaskReg fullMask =
-        AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
-    AscendC::Reg::MaskReg upperMask =
-        AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+    AscendC::Reg::MaskReg fullMask = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
+    AscendC::Reg::MaskReg upperMask = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::ALL>();
     AscendC::Reg::MaskReg oneMask = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::VL1>();
 
     // A one-stage fold always contains one vector pair, so keep it in a single
@@ -144,8 +170,7 @@ __simd_vf__ inline void ReduceFp32Vf(__ubuf__ float* src, __ubuf__ float* dst, u
             upperMask = AscendC::Reg::UpdateMask<float>(upperRemain);
             AscendC::Reg::LoadAlign(lowerReg, src + offset);
             AscendC::Reg::LoadAlign(upperReg, src + foldPoint + offset);
-            AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::MERGING>(lowerReg, lowerReg, upperReg,
-                                                                           upperMask);
+            AscendC::Reg::Add<float, AscendC::Reg::MaskMergeMode::MERGING>(lowerReg, lowerReg, upperReg, upperMask);
             AscendC::Reg::StoreAlign(src + offset, lowerReg, fullMask);
         }
         AscendC::Reg::LocalMemBar<AscendC::Reg::MemType::VEC_STORE, AscendC::Reg::MemType::VEC_LOAD>();
@@ -154,17 +179,16 @@ __simd_vf__ inline void ReduceFp32Vf(__ubuf__ float* src, __ubuf__ float* dst, u
         pairedBlocks = static_cast<uint16_t>(foldPoint / VECTOR_ELEMENTS_FP32);
     }
 
-    AscendC::Reg::MaskReg finalMask = AscendC::Reg::UpdateMask<float>(finalCount);
     AscendC::Reg::LoadAlign(lowerReg, src);
-    AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(resultReg, lowerReg, finalMask);
+    PairwiseReduceFp32Reg(resultReg, lowerReg, finalCount);
     AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(dst, resultReg, oneMask);
 }
 
-template <typename T, bool WRITE_UPDATED_MOMENT>
+template <typename T, bool WRITE_UPDATED_MOMENT, bool WRITE_OUTPUTS = true>
 __simd_vf__ inline void ComputeVf(__ubuf__ float* u, __ubuf__ T* moment, __ubuf__ T* momentOut,
-                                  __ubuf__ float* statOutput,
-                                  __ubuf__ float* rowPartials, uint32_t count, uint16_t repeatTimes,
-                                  float inverseClip, float beta1, float oneMinusBeta1, float epsilon)
+                                  __ubuf__ float* statOutput, __ubuf__ float* rowPartials, uint32_t count,
+                                  uint16_t repeatTimes, float inverseClip, float beta1, float oneMinusBeta1,
+                                  float epsilon)
 {
     AscendC::Reg::RegTensor<float> uReg;
     AscendC::Reg::RegTensor<float> momentReg;
@@ -174,37 +198,40 @@ __simd_vf__ inline void ComputeVf(__ubuf__ float* u, __ubuf__ T* moment, __ubuf_
     AscendC::Reg::RegTensor<float> tmpReg;
     AscendC::Reg::RegTensor<float> statReg;
     AscendC::Reg::RegTensor<float> partialReg;
-    AscendC::Reg::MaskReg oneMask =
-        AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::VL1>();
+    AscendC::Reg::MaskReg oneMask = AscendC::Reg::CreateMask<float, AscendC::Reg::MaskPattern::VL1>();
 
     uint32_t remain = count;
     for (uint16_t i = 0; i < repeatTimes; ++i) {
+        const uint32_t activeCount = remain > VECTOR_ELEMENTS_FP32 ? VECTOR_ELEMENTS_FP32 : remain;
         AscendC::Reg::MaskReg mask = AscendC::Reg::UpdateMask<float>(remain);
         const uint32_t offset = static_cast<uint32_t>(i) * VECTOR_ELEMENTS_FP32;
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::LoadAlign(uReg, u + offset);
-            LoadAsFp32<T>(momentReg, moment, offset, mask);
+        AscendC::Reg::LoadAlign(uReg, u + offset);
+        LoadAsFp32<T>(momentReg, moment, offset, mask);
 
-            AscendC::Reg::Muls(hatUReg, uReg, inverseClip, mask);
-            AscendC::Reg::Muls(updatedMomentReg, momentReg, beta1, mask);
-            AscendC::Reg::Muls(tmpReg, hatUReg, oneMinusBeta1, mask);
-            AscendC::Reg::Add(updatedMomentReg, updatedMomentReg, tmpReg, mask);
+        AscendC::Reg::Muls(hatUReg, uReg, inverseClip, mask);
+        // Match the A100/Inductor pointwise topology observed on frozen
+        // cross-check outputs: round u_hat * (1 - beta1), then fuse
+        // moment * beta1 into that rounded addend.
+        AscendC::Reg::Muls(updatedMomentReg, hatUReg, oneMinusBeta1, mask);
+        AscendC::Reg::Duplicate(tmpReg, beta1, mask);
+        AscendC::Reg::MulAddDst(updatedMomentReg, momentReg, tmpReg, mask);
+        if constexpr (WRITE_OUTPUTS) {
             if constexpr (WRITE_UPDATED_MOMENT) {
                 AscendC::Reg::Muls(momentOutReg, updatedMomentReg, 1.0f, mask);
             } else {
                 AscendC::Reg::Muls(momentOutReg, momentReg, 1.0f, mask);
             }
+        }
 
-            AscendC::Reg::Sub(statReg, hatUReg, updatedMomentReg, mask);
-            // Compute stat = difference * difference + epsilon with one fused
-            // rounding boundary on arch35.
-            AscendC::Reg::Duplicate(tmpReg, epsilon, mask);
-            AscendC::Reg::MulAddDst(tmpReg, statReg, statReg, mask);
-            AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(partialReg, tmpReg, mask);
-            AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(
-                rowPartials + i, partialReg, oneMask);
+        AscendC::Reg::Sub(statReg, hatUReg, updatedMomentReg, mask);
+        // The compiled A100 pointwise kernel fuses difference^2 + epsilon.
+        AscendC::Reg::Duplicate(tmpReg, epsilon, mask);
+        AscendC::Reg::MulAddDst(tmpReg, statReg, statReg, mask);
+        PairwiseReduceFp32Reg(partialReg, tmpReg, activeCount);
+        AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(rowPartials + i, partialReg,
+                                                                                         oneMask);
 
+        if constexpr (WRITE_OUTPUTS) {
             AscendC::Reg::StoreAlign(statOutput + offset, tmpReg, mask);
             StoreFromFp32<T>(momentOut, momentOutReg, offset, mask);
         }
@@ -248,6 +275,9 @@ public:
         }
         mergeStart_ = blockIdx_ * tiling_->mergeFactor;
         mergeCount_ = MinCount(mergeAxisSize_, mergeStart_, tiling_->mergeFactor);
+        const int64_t flatElementCount = tiling_->n * tiling_->m;
+        flatStart_ = blockIdx_ * tiling_->flatSplitFactor;
+        flatCount_ = MinCount(flatElementCount, flatStart_, tiling_->flatSplitFactor);
         ConfigureColumnTree();
 
         pipe_->InitBuffer(uQueue_, 1, tiling_->ubFactor * static_cast<int64_t>(sizeof(float)));
@@ -255,7 +285,7 @@ public:
         pipe_->InitBuffer(momentOutQueue_, 1, tiling_->ubFactor * static_cast<int64_t>(sizeof(T)));
         pipe_->InitBuffer(mergeInputQueue_, 1, tiling_->ubFactor * static_cast<int64_t>(sizeof(float)));
         pipe_->InitBuffer(accumulatorBuf_, tiling_->ubFactor * static_cast<int64_t>(sizeof(float)));
-        pipe_->InitBuffer(scalarBuf_, UB_BLOCK_BYTES);
+        pipe_->InitBuffer(scalarBuf_, VECTOR_ELEMENTS_FP32 * static_cast<int64_t>(sizeof(float)));
         pipe_->InitBuffer(finalReductionBuf_, FINAL_REDUCTION_ELEMENTS * static_cast<int64_t>(sizeof(float)));
 
         epsilon_ = LoadFp32Scalar(eps);
@@ -280,8 +310,15 @@ public:
     {
         InitializePartialDestination();
         SyncAll();
-        const float coreTotal = ProcessLocalRectangle();
+        const float coreTotal = ProcessFlattenedTotal();
         WriteCoreTotal(coreTotal);
+        // m_in and m_out are allowed to alias. All flattened reads must finish
+        // before any core starts updating moment output through the 2-D path.
+        SyncAll();
+        const float rectangleCoreTotal = ProcessLocalRectangle();
+        if (tiling_->n != 1 && tiling_->m != 1 && tiling_->flatSplitFactor > tiling_->ubFactor) {
+            WriteCoreTotal(rectangleCoreTotal);
+        }
         SyncAll();
         MergePartialResults();
         SyncAll();
@@ -418,12 +455,12 @@ private:
         const uint16_t repeatTimes = RepeatTimes(count);
         if (tiling_->useFirstMoment != 0U) {
             asc_vf_call<ComputeVf<T, true>>(uAddr, momentAddr, momentOutAddr, accumulatorAddr, rowPartialsAddr,
-                                           static_cast<uint32_t>(count), repeatTimes, inverseClip_, beta1_,
-                                           oneMinusBeta1_, epsilon_);
-        } else {
-            asc_vf_call<ComputeVf<T, false>>(uAddr, momentAddr, momentOutAddr, accumulatorAddr, rowPartialsAddr,
                                             static_cast<uint32_t>(count), repeatTimes, inverseClip_, beta1_,
                                             oneMinusBeta1_, epsilon_);
+        } else {
+            asc_vf_call<ComputeVf<T, false>>(uAddr, momentAddr, momentOutAddr, accumulatorAddr, rowPartialsAddr,
+                                             static_cast<uint32_t>(count), repeatTimes, inverseClip_, beta1_,
+                                             oneMinusBeta1_, epsilon_);
         }
         ReduceFp32ToScalar(rowPartialsAddr, repeatTimes);
         momentOutQueue_.EnQue(momentOutLocal);
@@ -487,6 +524,49 @@ private:
         SyncPipe<HardEvent::MTE3_V>();
     }
 
+    __aicore__ inline float ProcessLocalRectangle()
+    {
+        const int64_t colEnd = colStart_ + colCount_;
+        const int64_t rowEnd = rowStart_ + rowCount_;
+        uint64_t tileOrdinal = 0;
+        for (int64_t col = colStart_; col < colEnd; col += columnTileCapacity_) {
+            const int64_t count = MinCount(colEnd, col, columnTileCapacity_);
+            for (int64_t row = rowStart_; row < rowEnd; ++row) {
+                ComputeOneRow(row, col, count);
+                AccumulateColumnTree(count, static_cast<uint64_t>(row - rowStart_));
+            }
+            FinalizeColumnTree(count);
+            CopyAccumulatorOut(col, count);
+            AccumulateScalarTree(ReduceAccumulator(count), tileOrdinal);
+            ++tileOrdinal;
+        }
+        return FinalizeScalarTree(tileOrdinal);
+    }
+
+    __aicore__ inline float ComputeFlatTileTotal(int64_t linearOffset, int64_t count)
+    {
+        LocalTensor<float> uLocal;
+        LocalTensor<T> momentLocal;
+        CopyIn(linearOffset, count, uLocal, momentLocal);
+        uLocal = uQueue_.template DeQue<float>();
+        momentLocal = momentQueue_.template DeQue<T>();
+
+        LocalTensor<float> rowPartials = accumulatorBuf_.Get<float>();
+        auto* uAddr = reinterpret_cast<__ubuf__ float*>(uLocal.GetPhyAddr());
+        auto* momentAddr = reinterpret_cast<__ubuf__ T*>(momentLocal.GetPhyAddr());
+        auto* rowPartialsAddr = reinterpret_cast<__ubuf__ float*>(rowPartials.GetPhyAddr());
+        const uint16_t repeatTimes = RepeatTimes(count);
+        asc_vf_call<ComputeVf<T, false, false>>(uAddr, momentAddr, momentAddr, rowPartialsAddr, rowPartialsAddr,
+                                                static_cast<uint32_t>(count), repeatTimes, inverseClip_, beta1_,
+                                                oneMinusBeta1_, epsilon_);
+        ReduceFp32ToScalar(rowPartialsAddr, repeatTimes);
+        uQueue_.FreeTensor(uLocal);
+        momentQueue_.FreeTensor(momentLocal);
+        SyncPipe<HardEvent::V_S>();
+        LocalTensor<float> scalar = scalarBuf_.Get<float>();
+        return scalar.GetValue(0);
+    }
+
     __aicore__ inline void AccumulateScalarTree(float value, uint64_t ordinal)
     {
         LocalTensor<float> levels = finalReductionBuf_.Get<float>();
@@ -517,20 +597,13 @@ private:
         return total;
     }
 
-    __aicore__ inline float ProcessLocalRectangle()
+    __aicore__ inline float ProcessFlattenedTotal()
     {
-        const int64_t colEnd = colStart_ + colCount_;
-        const int64_t rowEnd = rowStart_ + rowCount_;
+        const int64_t flatEnd = flatStart_ + flatCount_;
         uint64_t tileOrdinal = 0;
-        for (int64_t col = colStart_; col < colEnd; col += columnTileCapacity_) {
-            const int64_t count = MinCount(colEnd, col, columnTileCapacity_);
-            for (int64_t row = rowStart_; row < rowEnd; ++row) {
-                ComputeOneRow(row, col, count);
-                AccumulateColumnTree(count, static_cast<uint64_t>(row - rowStart_));
-            }
-            FinalizeColumnTree(count);
-            CopyAccumulatorOut(col, count);
-            AccumulateScalarTree(ReduceAccumulator(count), tileOrdinal);
+        for (int64_t offset = flatStart_; offset < flatEnd; offset += tiling_->ubFactor) {
+            const int64_t count = MinCount(flatEnd, offset, tiling_->ubFactor);
+            AccumulateScalarTree(ComputeFlatTileTotal(offset, count), tileOrdinal);
             ++tileOrdinal;
         }
         return FinalizeScalarTree(tileOrdinal);
@@ -555,8 +628,8 @@ private:
         input = mergeInputQueue_.template DeQue<float>();
         LocalTensor<float> accumulator = accumulatorBuf_.Get<float>();
         asc_vf_call<AddFp32Vf>(reinterpret_cast<__ubuf__ float*>(accumulator.GetPhyAddr()),
-                               reinterpret_cast<__ubuf__ float*>(input.GetPhyAddr()),
-                               static_cast<uint32_t>(count), RepeatTimes(count));
+                               reinterpret_cast<__ubuf__ float*>(input.GetPhyAddr()), static_cast<uint32_t>(count),
+                               RepeatTimes(count));
         mergeInputQueue_.FreeTensor(input);
     }
 
@@ -571,9 +644,9 @@ private:
 
     __aicore__ inline void PairwiseMergePartials(int64_t axisOffset, int64_t count)
     {
-        const int64_t localStride =
-            ((count + APPLY_CAME_PART3_WS_SLOT_ELEMENTS - 1) / APPLY_CAME_PART3_WS_SLOT_ELEMENTS) *
-            APPLY_CAME_PART3_WS_SLOT_ELEMENTS;
+        const int64_t localStride = ((count + APPLY_CAME_PART3_WS_SLOT_ELEMENTS - 1) /
+                                     APPLY_CAME_PART3_WS_SLOT_ELEMENTS) *
+                                    APPLY_CAME_PART3_WS_SLOT_ELEMENTS;
         if (tiling_->usedCoreNum * localStride <= tiling_->ubFactor) {
             PairwiseMergePartialsInUb(axisOffset, count, localStride);
             return;
@@ -602,9 +675,8 @@ private:
         LocalTensor<float> partials = uQueue_.template AllocTensor<float>();
         DataCopyExtParams params{1, static_cast<uint32_t>(count * static_cast<int64_t>(sizeof(float))), 0, 0, 0};
         for (int64_t producer = 0; producer < tiling_->usedCoreNum; ++producer) {
-            DataCopyPad(partials[producer * localStride],
-                        workspaceGm_[producer * tiling_->partialStride + axisOffset], params,
-                        DataCopyPadExtParams<float>{false, 0, 0, 0.0f});
+            DataCopyPad(partials[producer * localStride], workspaceGm_[producer * tiling_->partialStride + axisOffset],
+                        params, DataCopyPadExtParams<float>{false, 0, 0, 0.0f});
         }
         uQueue_.EnQue(partials);
         partials = uQueue_.template DeQue<float>();
@@ -619,8 +691,7 @@ private:
             }
             const int64_t upperCount = active - foldPoint;
             for (int64_t lower = 0; lower < upperCount; ++lower) {
-                asc_vf_call<AddFp32Vf>(base + lower * localStride,
-                                       base + (foldPoint + lower) * localStride,
+                asc_vf_call<AddFp32Vf>(base + lower * localStride, base + (foldPoint + lower) * localStride,
                                        static_cast<uint32_t>(count), RepeatTimes(count));
             }
             active = foldPoint;
@@ -639,11 +710,10 @@ private:
         const uint16_t repeatTimes = RepeatTimes(elementCount);
         const uint32_t folded = static_cast<uint32_t>(repeatTimes > 1U);
         const uint32_t stageSource = (static_cast<uint32_t>(repeatTimes) - 1U) | 1U;
-        const uint16_t foldStages = static_cast<uint16_t>(
-            (32U - static_cast<uint32_t>(__builtin_clz(stageSource))) * folded);
+        const uint16_t foldStages = static_cast<uint16_t>((32U - static_cast<uint32_t>(__builtin_clz(stageSource))) *
+                                                          folded);
         const uint16_t directStages = static_cast<uint16_t>(foldStages == 1U);
-        const uint16_t genericStages =
-            static_cast<uint16_t>(foldStages * static_cast<uint16_t>(foldStages > 1U));
+        const uint16_t genericStages = static_cast<uint16_t>(foldStages * static_cast<uint16_t>(foldStages > 1U));
         const uint32_t foldPoint = VECTOR_ELEMENTS_FP32 << (static_cast<uint32_t>(foldStages) - folded);
         const uint32_t upperRemain = elementCount * folded - foldPoint * folded;
         const uint16_t pairedBlocks = RepeatTimes(upperRemain);
@@ -655,8 +725,8 @@ private:
     __aicore__ inline float ReduceAccumulator(int64_t count)
     {
         LocalTensor<float> accumulator = accumulatorBuf_.Get<float>();
-        auto* src = reinterpret_cast<__ubuf__ float*>(accumulator.GetPhyAddr());
-        ReduceFp32ToScalar(src, static_cast<uint32_t>(count));
+        ReduceFp32ToScalar(reinterpret_cast<__ubuf__ float*>(accumulator.GetPhyAddr()),
+                          static_cast<uint32_t>(count));
         SyncPipe<HardEvent::V_S>();
         LocalTensor<float> scalar = scalarBuf_.Get<float>();
         return scalar.GetValue(0);
@@ -691,9 +761,8 @@ private:
         scalar.SetValue(0, value);
         SyncPipe<HardEvent::S_MTE3>();
         DataCopyExtParams params{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
-        DataCopyPad(workspaceGm_[tiling_->globalPartialOffset +
-                                 blockIdx_ * APPLY_CAME_PART3_WS_SLOT_ELEMENTS],
-                    scalar, params);
+        DataCopyPad(workspaceGm_[tiling_->globalPartialOffset + blockIdx_ * APPLY_CAME_PART3_WS_SLOT_ELEMENTS], scalar,
+                    params);
         SyncPipe<HardEvent::MTE3_S>();
     }
 
@@ -707,30 +776,56 @@ private:
                         DataCopyPadExtParams<float>{false, 0, 0, 0.0f});
         }
         SyncPipe<HardEvent::MTE2_S>();
-
-        //? 这一个while块是在做什么？在做二分累加吗？能否用VF或是SIMT实现？SetValue/GetValue性能差
+        // The final reduction contains at most 64 per-core scalars. Keep the
+        // scalar SetValue/GetValue control flow here; both branches below use
+        // logarithmic-stage pairwise accumulation. Singleton-axis matrices use
+        // adjacent pairs to match their validated A100 reduction topology,
+        // while general 2-D matrices retain the validated power-of-two fold.
         int64_t active = tiling_->usedCoreNum;
-        while (active > 1) {
-            const int64_t half = (active + 1) / 2;
-            int64_t foldPoint = 1;
-            while (foldPoint < half) {
-                foldPoint <<= 1;
+        if (tiling_->n == 1 || tiling_->m == 1) {
+            while (active > 1) {
+                const int64_t pairCount = active / 2;
+                for (int64_t pair = 0; pair < pairCount; ++pair) {
+                    const int64_t dstOffset = pair * APPLY_CAME_PART3_WS_SLOT_ELEMENTS;
+                    const int64_t lowerOffset = pair * 2 * APPLY_CAME_PART3_WS_SLOT_ELEMENTS;
+                    const int64_t upperOffset = lowerOffset + APPLY_CAME_PART3_WS_SLOT_ELEMENTS;
+                    partials.SetValue(dstOffset, partials.GetValue(lowerOffset) + partials.GetValue(upperOffset));
+                }
+                if ((active & 1) != 0) {
+                    const int64_t tailOffset = (active - 1) * APPLY_CAME_PART3_WS_SLOT_ELEMENTS;
+                    const int64_t dstOffset = pairCount * APPLY_CAME_PART3_WS_SLOT_ELEMENTS;
+                    partials.SetValue(dstOffset, partials.GetValue(tailOffset));
+                }
+                active = pairCount + (active & 1);
             }
-            const int64_t upperCount = active - foldPoint;
-            for (int64_t lower = 0; lower < upperCount; ++lower) {
-                const int64_t lowerOffset = lower * APPLY_CAME_PART3_WS_SLOT_ELEMENTS;
-                const int64_t upperOffset = (foldPoint + lower) * APPLY_CAME_PART3_WS_SLOT_ELEMENTS;
-                partials.SetValue(lowerOffset,
-                                  partials.GetValue(lowerOffset) + partials.GetValue(upperOffset));
+        } else {
+            while (active > 1) {
+                const int64_t half = (active + 1) / 2;
+                int64_t foldPoint = 1;
+                while (foldPoint < half) {
+                    foldPoint <<= 1;
+                }
+                const int64_t upperCount = active - foldPoint;
+                for (int64_t lower = 0; lower < upperCount; ++lower) {
+                    const int64_t lowerOffset = lower * APPLY_CAME_PART3_WS_SLOT_ELEMENTS;
+                    const int64_t upperOffset = (foldPoint + lower) * APPLY_CAME_PART3_WS_SLOT_ELEMENTS;
+                    partials.SetValue(lowerOffset,
+                                      partials.GetValue(lowerOffset) + partials.GetValue(upperOffset));
+                }
+                active = foldPoint;
             }
-            active = foldPoint;
         }
-
         LocalTensor<float> scalar = scalarBuf_.Get<float>();
         scalar.SetValue(0, partials.GetValue(0));
         SyncPipe<HardEvent::S_MTE3>();
         DataCopyExtParams outputParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
         DataCopyPad(sumURCGm_, scalar, outputParams);
+        if (tiling_->n == 1) {
+            DataCopyPad(sumURGm_, scalar, outputParams);
+        }
+        if (tiling_->m == 1) {
+            DataCopyPad(sumUCGm_, scalar, outputParams);
+        }
     }
 
 private:
@@ -744,6 +839,8 @@ private:
     int64_t mergeAxisSize_ = 0;
     int64_t mergeStart_ = 0;
     int64_t mergeCount_ = 0;
+    int64_t flatStart_ = 0;
+    int64_t flatCount_ = 0;
     int64_t columnTreeLevelCount_ = 1;
     int64_t columnTileCapacity_ = VECTOR_ELEMENTS_FP32;
     float epsilon_ = 0.0f;

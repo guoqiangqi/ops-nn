@@ -99,8 +99,8 @@ int64_t DtypeBytes(ge::DataType dtype)
     return dtype == ge::DT_FLOAT ? static_cast<int64_t>(sizeof(float)) : static_cast<int64_t>(sizeof(uint16_t));
 }
 
-ge::graphStatus CheckRankAndShape(gert::TilingContext* context, const gert::Shape& shape, const char* name,
-                                  size_t rank, int64_t dim0 = -1, int64_t dim1 = -1)
+ge::graphStatus CheckRankAndShape(gert::TilingContext* context, const gert::Shape& shape, const char* name, size_t rank,
+                                  int64_t dim0 = -1, int64_t dim1 = -1)
 {
     if (shape.GetDimNum() != rank) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), name,
@@ -108,8 +108,7 @@ ge::graphStatus CheckRankAndShape(gert::TilingContext* context, const gert::Shap
                                                  (std::string(name) + " has an invalid rank").c_str());
         return ge::GRAPH_FAILED;
     }
-    if ((rank > 0 && dim0 >= 0 && shape.GetDim(0) != dim0) ||
-        (rank > 1 && dim1 >= 0 && shape.GetDim(1) != dim1)) {
+    if ((rank > 0 && dim0 >= 0 && shape.GetDim(0) != dim0) || (rank > 1 && dim1 >= 0 && shape.GetDim(1) != dim1)) {
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), name, Ops::Base::ToString(shape).c_str(),
                                               (std::string(name) + " has an invalid shape").c_str());
         return ge::GRAPH_FAILED;
@@ -141,9 +140,9 @@ ge::graphStatus CheckDtypes(gert::TilingContext* context, bool hasGlobalShape, g
         auto desc = context->GetInputDesc(index);
         OP_CHECK_NULL_WITH_CONTEXT(context, desc);
         if (desc->GetDataType() != ge::DT_FLOAT) {
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                context->GetNodeName(), kScalarNames[index - INPUT_EPS],
-                ge::TypeUtils::DataTypeToSerialString(desc->GetDataType()).c_str(), "dtype should be float32");
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), kScalarNames[index - INPUT_EPS],
+                                                  ge::TypeUtils::DataTypeToSerialString(desc->GetDataType()).c_str(),
+                                                  "dtype should be float32");
             return ge::GRAPH_FAILED;
         }
     }
@@ -151,9 +150,9 @@ ge::graphStatus CheckDtypes(gert::TilingContext* context, bool hasGlobalShape, g
         auto desc = context->GetInputDesc(INPUT_GLOBAL_SHAPE);
         OP_CHECK_NULL_WITH_CONTEXT(context, desc);
         if (desc->GetDataType() != ge::DT_INT64) {
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                context->GetNodeName(), "global_shape",
-                ge::TypeUtils::DataTypeToSerialString(desc->GetDataType()).c_str(), "dtype should be int64");
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "global_shape",
+                                                  ge::TypeUtils::DataTypeToSerialString(desc->GetDataType()).c_str(),
+                                                  "dtype should be int64");
             return ge::GRAPH_FAILED;
         }
     }
@@ -161,12 +160,11 @@ ge::graphStatus CheckDtypes(gert::TilingContext* context, bool hasGlobalShape, g
     auto mOutDesc = context->GetOutputDesc(OUTPUT_M);
     OP_CHECK_NULL_WITH_CONTEXT(context, mOutDesc);
     if (mOutDesc->GetDataType() != momentDtype) {
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-            context->GetNodeName(), "input m and output m",
-            (ge::TypeUtils::DataTypeToSerialString(momentDtype) + " and " +
-             ge::TypeUtils::DataTypeToSerialString(mOutDesc->GetDataType()))
-                .c_str(),
-            "output m should have the same dtype as input m");
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context->GetNodeName(), "input m and output m",
+                                               (ge::TypeUtils::DataTypeToSerialString(momentDtype) + " and " +
+                                                ge::TypeUtils::DataTypeToSerialString(mOutDesc->GetDataType()))
+                                                   .c_str(),
+                                               "output m should have the same dtype as input m");
         return ge::GRAPH_FAILED;
     }
     constexpr const char* kOutputNames[] = {"sum_u_r", "sum_u_c", "sum_u_rc"};
@@ -174,9 +172,9 @@ ge::graphStatus CheckDtypes(gert::TilingContext* context, bool hasGlobalShape, g
         auto desc = context->GetOutputDesc(index);
         OP_CHECK_NULL_WITH_CONTEXT(context, desc);
         if (desc->GetDataType() != ge::DT_FLOAT) {
-            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-                context->GetNodeName(), kOutputNames[index - OUTPUT_R],
-                ge::TypeUtils::DataTypeToSerialString(desc->GetDataType()).c_str(), "dtype should be float32");
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), kOutputNames[index - OUTPUT_R],
+                                                  ge::TypeUtils::DataTypeToSerialString(desc->GetDataType()).c_str(),
+                                                  "dtype should be float32");
             return ge::GRAPH_FAILED;
         }
     }
@@ -222,11 +220,10 @@ static ge::graphStatus TilingForApplyCamePart3(gert::TilingContext* context)
     const int64_t n = uShape.GetDim(0);
     const int64_t m = uShape.GetDim(1);
     if (n <= 0 || m <= 0 || mShape.GetDim(0) != n || mShape.GetDim(1) != m) {
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "u and m",
-                                               (Ops::Base::ToString(uShape) + " and " +
-                                                Ops::Base::ToString(mShape))
-                                                   .c_str(),
-                                               "u and m should have the same non-empty rank-2 shape");
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            context->GetNodeName(), "u and m",
+            (Ops::Base::ToString(uShape) + " and " + Ops::Base::ToString(mShape)).c_str(),
+            "u and m should have the same non-empty rank-2 shape");
         return ge::GRAPH_FAILED;
     }
 
@@ -277,9 +274,9 @@ static ge::graphStatus TilingForApplyCamePart3(gert::TilingContext* context)
     const int64_t splitAxis = splitMode == APPLY_CAME_PART3_SPLIT_ROW ? n : m;
     const int64_t partialAxis = splitMode == APPLY_CAME_PART3_SPLIT_ROW ? m : n;
     const int64_t momentBlockElements = 32 / DtypeBytes(momentDtype);
-    const int64_t splitAlignment = splitMode == APPLY_CAME_PART3_SPLIT_ROW
-                                       ? momentBlockElements / std::gcd(m, momentBlockElements)
-                                       : momentBlockElements;
+    const int64_t splitAlignment = splitMode == APPLY_CAME_PART3_SPLIT_ROW ?
+                                       momentBlockElements / std::gcd(m, momentBlockElements) :
+                                       momentBlockElements;
     int64_t splitFactorRaw = 0;
     int64_t splitFactor = 0;
     if (!CeilDiv(splitAxis, coreNum, splitFactorRaw) || !AlignUp(splitFactorRaw, splitAlignment, splitFactor)) {
@@ -291,6 +288,18 @@ static ge::graphStatus TilingForApplyCamePart3(gert::TilingContext* context)
     if (!CeilDiv(splitAxis, splitFactor, usedCoreNum)) {
         OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "u", "invalid shape size",
                                                   "failed to calculate used core num");
+        return ge::GRAPH_FAILED;
+    }
+
+    size_t flatElementCount = 0;
+    int64_t flatSplitRaw = 0;
+    int64_t flatSplitFactor = 0;
+    if (!CheckedMulSize(static_cast<size_t>(n), static_cast<size_t>(m), flatElementCount) ||
+        flatElementCount > static_cast<size_t>(std::numeric_limits<int64_t>::max()) ||
+        !CeilDiv(static_cast<int64_t>(flatElementCount), usedCoreNum, flatSplitRaw) ||
+        !AlignUp(flatSplitRaw, momentBlockElements, flatSplitFactor)) {
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context->GetNodeName(), "u", "invalid shape size",
+                                                  "failed to calculate flattened reduction split");
         return ge::GRAPH_FAILED;
     }
 
@@ -321,8 +330,8 @@ static ge::graphStatus TilingForApplyCamePart3(gert::TilingContext* context)
     size_t userBytes = 0;
     size_t workspaceBytes = 0;
     if (!CheckedMulSize(static_cast<size_t>(usedCoreNum), static_cast<size_t>(partialStride), partialElements) ||
-        !CheckedMulSize(static_cast<size_t>(usedCoreNum),
-                        static_cast<size_t>(APPLY_CAME_PART3_WS_SLOT_ELEMENTS), globalElements) ||
+        !CheckedMulSize(static_cast<size_t>(usedCoreNum), static_cast<size_t>(APPLY_CAME_PART3_WS_SLOT_ELEMENTS),
+                        globalElements) ||
         !CheckedAddSize(partialElements, globalElements, userElements) ||
         !CheckedMulSize(userElements, sizeof(float), userBytes) ||
         !CheckedAddSize(SYS_WORKSPACE_BYTES, userBytes, workspaceBytes) ||
@@ -347,6 +356,7 @@ static ge::graphStatus TilingForApplyCamePart3(gert::TilingContext* context)
     tiling->partialStride = partialStride;
     tiling->globalPartialOffset = static_cast<int64_t>(partialElements);
     tiling->ubFactor = ubFactor;
+    tiling->flatSplitFactor = flatSplitFactor;
     tiling->splitMode = splitMode;
     tiling->hasGlobalShape = hasGlobalShape ? 1U : 0U;
     auto attrs = context->GetAttrs();
@@ -361,9 +371,9 @@ static ge::graphStatus TilingForApplyCamePart3(gert::TilingContext* context)
     context->SetTilingKey(0);
     OP_LOGD(context->GetNodeName(),
             "ApplyCamePart3 tiling: shape=[%ld,%ld], mode=%u, cores=%ld, split=%ld, merge=%ld, partial=%ld, "
-            "ub=%ld, workspace=%zu, global=%u, moment=%u",
-            n, m, splitMode, usedCoreNum, splitFactor, mergeFactor, partialStride, ubFactor, workspaceBytes,
-            tiling->hasGlobalShape, tiling->useFirstMoment);
+            "ub=%ld, flat_split=%ld, workspace=%zu, global=%u, moment=%u",
+            n, m, splitMode, usedCoreNum, splitFactor, mergeFactor, partialStride, ubFactor, flatSplitFactor,
+            workspaceBytes, tiling->hasGlobalShape, tiling->useFirstMoment);
     return ge::GRAPH_SUCCESS;
 }
 

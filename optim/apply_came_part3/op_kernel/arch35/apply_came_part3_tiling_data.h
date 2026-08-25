@@ -31,6 +31,7 @@ struct ApplyCamePart3TilingData {
     int64_t partialStride = 0;
     int64_t globalPartialOffset = 0;
     int64_t ubFactor = 0;
+    int64_t flatSplitFactor = 0;
     uint32_t splitMode = APPLY_CAME_PART3_SPLIT_ROW;
     uint32_t hasGlobalShape = 0;
     uint32_t useFirstMoment = 0;
