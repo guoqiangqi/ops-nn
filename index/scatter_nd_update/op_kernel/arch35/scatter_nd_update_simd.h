@@ -123,13 +123,6 @@ __aicore__ inline void ScatterNdUpdateSimd<T, U, OFFSET_T>::CopyIndiceInSplitInd
 
     int64_t rankSize = tilingData_.indexRankSize;
     int64_t indicesOfset = GetBlockIdx() * tilingData_.eachCoreIndexCount + rowIdx * tilingData_.indicesFactor;
-    for (int64_t row = 0; row < rowLen; row++) {
-        for (int64_t dim = 0; dim < rankSize; dim++) {
-            int64_t gmOffset = (indicesOfset + row) * rankSize + dim;
-            AscendC::printf("[ScatterNdUpdate] block=%u row=%d dim=%d index=%d\n", GetBlockIdx(),
-                            indicesOfset + row, dim, indicesGm_.GetValue(gmOffset));
-        }
-    }
     this->template CopyIn<U>(indicesLocal, indicesGm_[indicesOfset * rankSize], rowLen * rankSize);
     event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
     SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
@@ -166,9 +159,11 @@ __aicore__ inline void ScatterNdUpdateSimd<T, U, OFFSET_T>::CopyOutSplitIndices(
                                                                                 int64_t colIdx)
 {
     LocalTensor<T> dataLocal = this->dataQueue_.template DeQue<T>();
+    LocalTensor<U> indicesLocal = this->indicesBuf_.template Get<U>();
     LocalTensor<OFFSET_T> outOfstLocal = this->outOfstBuf_.template Get<OFFSET_T>();
     int64_t colLenAlignSize = Ops::Base::CeilAlign(colLen * sizeof(T), UB_AGLIN_VALUE) / sizeof(T);
     int64_t varInAxis = tilingData_.outputStorageShapeSize;
+    int64_t rankSize = tilingData_.indexRankSize;
 
     event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
     SetFlag<HardEvent::V_S>(eventIdVToS);
@@ -177,6 +172,8 @@ __aicore__ inline void ScatterNdUpdateSimd<T, U, OFFSET_T>::CopyOutSplitIndices(
         int64_t indicesValue = outOfstLocal(i);
         int64_t outOfset = indicesValue + colIdx * tilingData_.afterAxisFactor;
         if (indicesValue >= 0 && indicesValue < varInAxis) {
+            AscendC::printf("[ScatterNdUpdate] block=%u index=(%d,%d) stridedIndex=%d outOffset=%d\n", GetBlockIdx(),
+                            indicesLocal(i * rankSize), indicesLocal(i * rankSize + 1), indicesValue, outOfset);
             this->template CopyOut<T>(yGm_[outOfset], dataLocal[i * colLenAlignSize], colLen);
         }
     }
