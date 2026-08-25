@@ -54,6 +54,7 @@ private:
     ge::graphStatus ParseOptionalInputs();
     ge::graphStatus ParseAttrs();
     ge::graphStatus CalcTilingStrategy();
+    int64_t CalcSplitHiddenBytes(int64_t chunkH, int64_t alignedHiddenSize, int64_t dt, bool useUltraWideSimd) const;
 
     gert::TilingContext* tilingContext = nullptr;
     SwigluGroupGradTilingData* tiling = nullptr;
