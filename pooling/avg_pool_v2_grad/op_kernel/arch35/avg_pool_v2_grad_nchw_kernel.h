@@ -287,10 +287,10 @@ __aicore__ inline void GenIndicesToUbForT3(__ubuf__ T3* helpAddrT3, T3 whFullBat
         AscendC::Reg::RegTensor<T3, Trait> initial3DRegHIdxOne;
         AscendC::Reg::RegTensor<T3, Trait> initial2DRegWIdx;
 
-        GenGatterIndex3D<T3, Trait>(initial3DRegWIdx, 0, whFullBatchCount, 0, wFullBatchCount, wProBatchSize);
-        GenGatterIndex3D<T3, Trait>(initial3DRegHIdx, 0, whFullBatchCount, hProBatchSize, wFullBatchCount, 0);
-        GenGatterIndex2D<T3, Trait>(initial3DRegHIdxOne, 0, hFullBatchCount, hProBatchSize);
-        GenGatterIndex2D<T3, Trait>(initial2DRegWIdx, 0, wFullBatchCount, wProBatchSize);
+        GenerateGatherIndex3D<T3, Trait>(initial3DRegWIdx, 0, whFullBatchCount, 0, wFullBatchCount, wProBatchSize);
+        GenerateGatherIndex3D<T3, Trait>(initial3DRegHIdx, 0, whFullBatchCount, hProBatchSize, wFullBatchCount, 0);
+        GenerateGatherIndex2D<T3, Trait>(initial3DRegHIdxOne, 0, hFullBatchCount, hProBatchSize);
+        GenerateGatherIndex2D<T3, Trait>(initial2DRegWIdx, 0, wFullBatchCount, wProBatchSize);
 
         AscendC::Reg::MaskReg allMaskT3 = AscendC::Reg::CreateMask<T3, AscendC::Reg::MaskPattern::ALL, Trait>();
         AscendC::Reg::StoreAlign(helpAddrT3, initial3DRegWIdx, allMaskT3);
@@ -749,8 +749,8 @@ __aicore__ inline void AvgPoolV2GradNCHWKernel<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
             AscendC::Reg::RegTensor<T3, Trait> initialWRegIdx;
             AscendC::Reg::RegTensor<T3, Trait> initialHRegIdx;
             AscendC::Reg::RegTensor<T3, Trait> initialHRegIdxOne;
-            GenGatterIndex2D<T3, Trait>(initialWRegIdx, 0, wFullBatchCount, wProBatchSize);
-            GenGatterIndex2D<T3, Trait>(initialHRegIdx, hProBatchSize, wFullBatchCount, 0);
+            GenerateGatherIndex2D<T3, Trait>(initialWRegIdx, 0, wFullBatchCount, wProBatchSize);
+            GenerateGatherIndex2D<T3, Trait>(initialHRegIdx, hProBatchSize, wFullBatchCount, 0);
             GenInitial1DIndices<T3, Trait>(initialHRegIdxOne, hProBatchSize);
 
             AscendC::Reg::MaskReg allMaskT3 = AscendC::Reg::CreateMask<T3, AscendC::Reg::MaskPattern::ALL, Trait>();
@@ -1077,7 +1077,7 @@ __aicore__ inline void AvgPoolV2GradNCHWKernel<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                 // 整batch
                 T3 hGradOffset = hProBatchIdx + hGradActualStart;
                 ComputeOutRegStart<T3, Trait>(outHStart, initial3DRegHIdx, hGradOffset, strideH);
-                GenGatterIndex2D<int32_t>(highIdxReg, highOutStride, whFullBatchCount, 0);
+                GenerateGatherIndex2D<int32_t>(highIdxReg, highOutStride, whFullBatchCount, 0);
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                     T3 wGradOffset = wBatchIdx + wGradActualStart;
                     uint32_t offset = wBatchIdx + hProBatchIdx * wGradAligned + highGradOffset;
@@ -1096,7 +1096,7 @@ __aicore__ inline void AvgPoolV2GradNCHWKernel<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
 
                 // 尾段零散点
                 ComputeOutRegStart<T3, Trait>(outHStart, initial3DRegHIdxOne, hGradOffset, strideH);
-                GenGatterIndex2D<int32_t>(highIdxReg, highOutStride, hFullBatchCount, 0);
+                GenerateGatherIndex2D<int32_t>(highIdxReg, highOutStride, hFullBatchCount, 0);
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                     T3 wGradOffset = wBatchIdx + wProBatchSize * wFullBatchCount + wGradActualStart;
                     uint32_t offset = wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wGradAligned +
@@ -1119,7 +1119,7 @@ __aicore__ inline void AvgPoolV2GradNCHWKernel<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
             for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; hProBatchIdx++) {
                 T3 hGradOffset = hProBatchIdx + hProBatchSize * hFullBatchCount + hGradActualStart;
                 AscendC::Reg::Duplicate(outHStart, static_cast<T3>(hGradOffset * strideH));
-                GenGatterIndex2D<int32_t>(highIdxReg, highOutStride, wFullBatchCount, 0);
+                GenerateGatherIndex2D<int32_t>(highIdxReg, highOutStride, wFullBatchCount, 0);
                 // 整batch
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                     T3 wGradOffset = wBatchIdx + wGradActualStart;
@@ -1139,7 +1139,7 @@ __aicore__ inline void AvgPoolV2GradNCHWKernel<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
                 }
 
                 // 尾段零散点
-                GenGatterIndex2D<int32_t>(highIdxReg, highOutStride, 1, 0);
+                GenerateGatherIndex2D<int32_t>(highIdxReg, highOutStride, 1, 0);
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                     T3 wGradOffset = wBatchIdx + wProBatchSize * wFullBatchCount + wGradActualStart;
                     uint32_t offset = wBatchIdx + wProBatchSize * wFullBatchCount +
@@ -1211,7 +1211,7 @@ __aicore__ inline void AvgPoolV2GradNCHWKernel<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
             // 整batch
             T3 hGradOffset = hProBatchIdx + hGradActualStart;
             ComputeOutRegStart<T3, Trait>(outHStart, initial3DRegHIdx, hGradOffset, strideH);
-            GenGatterIndex2D<int32_t>(highIdxReg, highOutStride, whFullBatchCount, 0);
+            GenerateGatherIndex2D<int32_t>(highIdxReg, highOutStride, whFullBatchCount, 0);
             for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                 T3 wGradOffset = wBatchIdx + wGradActualStart;
                 uint32_t offset = wBatchIdx + hProBatchIdx * wGradAligned + highGradOffset;
@@ -1230,7 +1230,7 @@ __aicore__ inline void AvgPoolV2GradNCHWKernel<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
 
             // 尾段零散点
             ComputeOutRegStart<T3, Trait>(outHStart, initial3DRegHIdxOne, hGradOffset, strideH);
-            GenGatterIndex2D<int32_t>(highIdxReg, highOutStride, hFullBatchCount, 0);
+            GenerateGatherIndex2D<int32_t>(highIdxReg, highOutStride, hFullBatchCount, 0);
             for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                 T3 wGradOffset = wBatchIdx + wProBatchSize * wFullBatchCount + wGradActualStart;
                 uint32_t offset = wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wGradAligned +
@@ -1253,7 +1253,7 @@ __aicore__ inline void AvgPoolV2GradNCHWKernel<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
         for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; hProBatchIdx++) {
             T3 hGradOffset = hProBatchIdx + hProBatchSize * hFullBatchCount + hGradActualStart;
             AscendC::Reg::Duplicate(outHStart, static_cast<T3>(hGradOffset * strideH));
-            GenGatterIndex2D<int32_t>(highIdxReg, highOutStride, wFullBatchCount, 0);
+            GenerateGatherIndex2D<int32_t>(highIdxReg, highOutStride, wFullBatchCount, 0);
             // 整batch
             for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                 T3 wGradOffset = wBatchIdx + wGradActualStart;
@@ -1273,7 +1273,7 @@ __aicore__ inline void AvgPoolV2GradNCHWKernel<T1, T3, HAS_DIVISOR, IS_CHECK_RAN
             }
 
             // 尾段零散点
-            GenGatterIndex2D<int32_t>(highIdxReg, highOutStride, 1, 0);
+            GenerateGatherIndex2D<int32_t>(highIdxReg, highOutStride, 1, 0);
             for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                 T3 wGradOffset = wBatchIdx + wProBatchSize * wFullBatchCount + wGradActualStart;
                 uint32_t offset = wBatchIdx + wProBatchSize * wFullBatchCount +
@@ -1399,7 +1399,7 @@ AvgPoolV2GradNCHWKernel<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::multipl
                 // 整batch
                 T3 hGradOffset = hProBatchIdx + hGradActualStart;
                 ComputeOutRegStart<T3, Trait>(outHStart, initial3DRegHIdx, hGradOffset, strideH);
-                GenGatterIndex2D<int32_t>(highIdxReg, highOutStride, whFullBatchCount, 0);
+                GenerateGatherIndex2D<int32_t>(highIdxReg, highOutStride, whFullBatchCount, 0);
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                     T3 wGradOffset = wBatchIdx + wGradActualStart;
                     uint32_t offset = (wBatchIdx + hProBatchIdx * wGradAligned + highGradOffset);
@@ -1418,7 +1418,7 @@ AvgPoolV2GradNCHWKernel<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::multipl
 
                 // 尾段零散点
                 ComputeOutRegStart<T3, Trait>(outHStart, initial3DRegHIdxOne, hGradOffset, strideH);
-                GenGatterIndex2D<int32_t>(highIdxReg, highOutStride, hFullBatchCount, 0);
+                GenerateGatherIndex2D<int32_t>(highIdxReg, highOutStride, hFullBatchCount, 0);
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                     T3 wGradOffset = wBatchIdx + wProBatchSize * wFullBatchCount + wGradActualStart;
                     uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wGradAligned +
@@ -1477,7 +1477,7 @@ AvgPoolV2GradNCHWKernel<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::multipl
 
                 T3 hGradOffset = hProBatchIdx + hProBatchSize * hFullBatchCount + hGradActualStart;
                 AscendC::Reg::Duplicate(outHStart, static_cast<T3>(hGradOffset * strideH));
-                GenGatterIndex2D<int32_t>(highIdxReg, highOutStride, wFullBatchCount, 0);
+                GenerateGatherIndex2D<int32_t>(highIdxReg, highOutStride, wFullBatchCount, 0);
                 // 整batch
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                     T3 wGradOffset = wBatchIdx + wGradActualStart;
@@ -1497,7 +1497,7 @@ AvgPoolV2GradNCHWKernel<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::multipl
                 }
 
                 // 尾段零散点
-                GenGatterIndex2D<int32_t>(highIdxReg, highOutStride, 1, 0);
+                GenerateGatherIndex2D<int32_t>(highIdxReg, highOutStride, 1, 0);
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                     T3 wGradOffset = wBatchIdx + wProBatchSize * wFullBatchCount + wGradActualStart;
                     uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
@@ -1565,7 +1565,7 @@ AvgPoolV2GradNCHWKernel<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::multipl
             // 整batch
             T3 hGradOffset = hProBatchIdx + hGradActualStart;
             ComputeOutRegStart<T3, Trait>(outHStart, initial3DRegHIdx, hGradOffset, strideH);
-            GenGatterIndex2D<int32_t>(highIdxReg, highOutStride, whFullBatchCount, 0);
+            GenerateGatherIndex2D<int32_t>(highIdxReg, highOutStride, whFullBatchCount, 0);
             for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                 T3 wGradOffset = wBatchIdx + wGradActualStart;
                 uint32_t offset = (wBatchIdx + hProBatchIdx * wGradAligned + highGradOffset);
@@ -1584,7 +1584,7 @@ AvgPoolV2GradNCHWKernel<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::multipl
 
             // 尾段零散点
             ComputeOutRegStart<T3, Trait>(outHStart, initial3DRegHIdxOne, hGradOffset, strideH);
-            GenGatterIndex2D<int32_t>(highIdxReg, highOutStride, hFullBatchCount, 0);
+            GenerateGatherIndex2D<int32_t>(highIdxReg, highOutStride, hFullBatchCount, 0);
             for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                 T3 wGradOffset = wBatchIdx + wProBatchSize * wFullBatchCount + wGradActualStart;
                 uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wGradAligned +
@@ -1642,7 +1642,7 @@ AvgPoolV2GradNCHWKernel<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::multipl
 
             T3 hGradOffset = hProBatchIdx + hProBatchSize * hFullBatchCount + hGradActualStart;
             AscendC::Reg::Duplicate(outHStart, static_cast<T3>(hGradOffset * strideH));
-            GenGatterIndex2D<int32_t>(highIdxReg, highOutStride, wFullBatchCount, 0);
+            GenerateGatherIndex2D<int32_t>(highIdxReg, highOutStride, wFullBatchCount, 0);
             // 整batch
             for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                 T3 wGradOffset = wBatchIdx + wGradActualStart;
@@ -1662,7 +1662,7 @@ AvgPoolV2GradNCHWKernel<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::multipl
             }
 
             // 尾段零散点
-            GenGatterIndex2D<int32_t>(highIdxReg, highOutStride, 1, 0);
+            GenerateGatherIndex2D<int32_t>(highIdxReg, highOutStride, 1, 0);
             for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                 T3 wGradOffset = wBatchIdx + wProBatchSize * wFullBatchCount + wGradActualStart;
                 uint32_t offset = (wBatchIdx + wProBatchSize * wFullBatchCount +

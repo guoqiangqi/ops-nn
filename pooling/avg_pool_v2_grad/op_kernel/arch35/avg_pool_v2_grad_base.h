@@ -16,8 +16,12 @@
 #ifndef AVG_POOL_V2_GRAD_BASE_H_
 #define AVG_POOL_V2_GRAD_BASE_H_
 
+#include "pool_utils/arch35/index/pool_grad_scatter_index.h"
+
 namespace AvgPoolV2Grad {
 using namespace AscendC;
+using PoolCommon::FilterMask;
+using PoolCommon::FilterMaskForMergeW;
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr int64_t DOUBLE = 2;
 constexpr uint32_t HELP_BUFFER = 1024;
@@ -101,7 +105,7 @@ __aicore__ inline void GenDivisor(Reg::RegTensor<int32_t>& divisorReg, Reg::RegT
 }
 
 template <typename T, const AscendC::Reg::RegTrait& Trait = AscendC::Reg::RegTraitNumOne>
-__aicore__ inline void GenGatterIndex2D(Reg::RegTensor<T, Trait>& indexReg, T rate2D, T num1D, T rate1D = 1)
+__aicore__ inline void GenerateGatherIndex2D(Reg::RegTensor<T, Trait>& indexReg, T rate2D, T num1D, T rate1D = 1)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::RegTensor<T, Trait> segmentScalarReg;
@@ -119,8 +123,8 @@ __aicore__ inline void GenGatterIndex2D(Reg::RegTensor<T, Trait>& indexReg, T ra
 }
 
 template <typename T, const AscendC::Reg::RegTrait& Trait = AscendC::Reg::RegTraitNumOne>
-__aicore__ inline void GenGatterIndex3D(Reg::RegTensor<T, Trait>& indexReg, T rate3D, T num2D, T rate2D, T num1D,
-                                        T rate1D = 1)
+__aicore__ inline void GenerateGatherIndex3D(Reg::RegTensor<T, Trait>& indexReg, T rate3D, T num2D, T rate2D,
+                                             T num1D, T rate1D = 1)
 {
     AscendC::Reg::Arange(indexReg, 0);
     AscendC::Reg::RegTensor<T, Trait> segmentScalarReg;
@@ -153,31 +157,6 @@ __aicore__ inline int64_t PEnd(int64_t index, int64_t pad, int64_t stride, int64
 {
     int64_t tmp = ops::FloorDiv(index + pad, stride) + 1;
     return tmp < pooledSize ? tmp : pooledSize;
-}
-
-__aicore__ inline void FilterMask(Reg::MaskReg& preg, Reg::RegTensor<int32_t>& hIndexReg,
-                                  Reg::RegTensor<int32_t>& wIndexReg, Reg::RegTensor<int32_t>& zeroConstReg,
-                                  Reg::RegTensor<int32_t>& wMaxReg, Reg::RegTensor<int32_t>& hMaxReg)
-{
-    AscendC::Reg::MaskReg gtMask = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
-    AscendC::Reg::MaskReg allMask = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
-    AscendC::Reg::Compare<int32_t, CMPMODE::GE>(gtMask, hIndexReg, zeroConstReg, gtMask);
-    AscendC::Reg::Compare<int32_t, CMPMODE::GT>(gtMask, hMaxReg, hIndexReg, gtMask);
-
-    AscendC::Reg::Compare<int32_t, CMPMODE::GE>(gtMask, wIndexReg, zeroConstReg, gtMask);
-    AscendC::Reg::Compare<int32_t, CMPMODE::GT>(gtMask, wMaxReg, wIndexReg, gtMask);
-    AscendC::Reg::And(preg, preg, gtMask, allMask);
-}
-
-__aicore__ inline void FilterMaskForMergeW(Reg::MaskReg& preg, Reg::RegTensor<int32_t>& wIndexReg,
-                                           Reg::RegTensor<int32_t>& zeroConstReg, Reg::RegTensor<int32_t>& wMaxReg)
-{
-    AscendC::Reg::MaskReg gtMask = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
-    AscendC::Reg::MaskReg allMask = AscendC::Reg::CreateMask<int32_t, AscendC::Reg::MaskPattern::ALL>();
-
-    AscendC::Reg::Compare<int32_t, CMPMODE::GE>(gtMask, wIndexReg, zeroConstReg, gtMask);
-    AscendC::Reg::Compare<int32_t, CMPMODE::GT>(gtMask, wMaxReg, wIndexReg, gtMask);
-    AscendC::Reg::And(preg, preg, gtMask, allMask);
 }
 
 template <typename T>

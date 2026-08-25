@@ -17,10 +17,10 @@
 #define AIR_CXX_RUNTIME_V2_OP_IMPL_MAX_POOL_GRAD_WITH_AGRMAX_TILING_H_
 
 #include "../../op_kernel/arch35/max_pool_grad_struct.h"
-#include "../../../pool_grad_common/op_host/arch35/max_pool_grad_with_argmax_tiling_common.h"
-#include "../../../pool_grad_common/op_kernel/arch35/max_pool_grad_with_argmax_struct_common.h"
-#include "../../../pool_grad_common/op_host/arch35/max_pool_grad_nchw_tiling_common.h"
-#include "../../../pool_grad_common/op_host/arch35/util.h"
+#include "../../../pool_utils/op_host/arch35/max_pool_grad_with_argmax_tiling_common.h"
+#include "../../../pool_utils/op_kernel/arch35/max_pool/max_pool_grad_with_argmax_struct_common.h"
+#include "../../../pool_utils/op_host/arch35/max_pool_grad_nchw_tiling_common.h"
+#include "../../../pool_utils/op_host/arch35/util.h"
 #include "platform/platform_info.h"
 #include "atvoss/broadcast/broadcast_tiling.h"
 #include "op_common/op_host/util/platform_util.h"

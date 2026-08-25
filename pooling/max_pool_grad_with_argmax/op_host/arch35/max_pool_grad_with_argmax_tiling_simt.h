@@ -17,7 +17,7 @@
 
 #include <array>
 #include "max_pool_grad_with_argmax_tiling.h"
-#include "../../../pool_grad_common/op_host/arch35/max_pool_grad_with_argmax_simt_tiling_common.h"
+#include "../../../pool_utils/op_host/arch35/max_pool_grad_with_argmax_simt_tiling_common.h"
 namespace optiling {
 
 class MaxPoolGradWithArgmaxTilingSIMT : public MaxPoolGradWithArgmaxBaseTiling {
