@@ -550,7 +550,7 @@ bool CheckAntiQuantShape(WeightQuantBatchMatmulInfo* inputParams, const gert::St
                          const gert::StorageShape* antiQuantOffsetShape)
 {
     OP_TILING_CHECK(!CheckAntiQuantScaleShape(inputParams, antiQuantScaleShape),
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "Check antiquantsacle shape failed"),
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "Check antiquant scale shape failed"),
                     return false);
     OP_TILING_CHECK(!CheckAntiQuantOffsetShape(inputParams, antiQuantScaleShape, antiQuantOffsetShape),
                     VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "Check antiquantoffset shape failed"),

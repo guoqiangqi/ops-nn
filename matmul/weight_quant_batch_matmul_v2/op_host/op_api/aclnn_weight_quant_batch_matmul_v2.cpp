@@ -220,7 +220,7 @@ static bool CheckShapeValid(const aclTensor* x, const aclTensor* weight, const a
     for (size_t i = 0; i < outDimNum; i++) {
         OP_CHECK(outBroadcastShape.GetDim(i) == broadcastShape.GetDim(i),
                  OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                         "Output dim %ld is not equal to infered output dim %ld at shape index %zu.",
+                         "Output dim %ld is not equal to inferred output dim %ld at shape index %zu.",
                          outBroadcastShape.GetDim(i), broadcastShape.GetDim(i), i),
                  return false);
     }

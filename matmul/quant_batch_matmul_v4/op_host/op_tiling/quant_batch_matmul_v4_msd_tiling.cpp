@@ -46,7 +46,7 @@ ge::graphStatus QuantBatchMatmulV4MsdTiling::GetShapeAttrsInfo()
     OP_TILING_CHECK(CheckContext() != ge::GRAPH_SUCCESS,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid context_."), return ge::GRAPH_PARAM_INVALID);
     OP_TILING_CHECK(!AnalyzeAttrs() || !AnalyzeDtype() || !AnalyzeInputs(),
-                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Fail to analyze context_ info."),
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to analyze context_ info."),
                     return ge::GRAPH_FAILED);
     OP_LOGD(inputParams_.opName, "Input params: M K N [%ld, %ld, %ld], transposeA[%s], transposeB[%s]",
             inputParams_.mSize, inputParams_.kSize, inputParams_.nSize, inputParams_.transA ? "true" : "false",
@@ -116,7 +116,7 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeAttrs()
     // check transposeX2
     auto transposeX2 = attrs->GetAttrPointer<bool>(TRANSPOSE_X2_IDX);
     OP_TILING_CHECK(transposeX2 == nullptr,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "TransposeX2 false can not be nullptr."),
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "TransposeX2 should not be nullptr."),
                     return false);
     inputParams_.transB = transposeX2 != nullptr && *transposeX2;
 
@@ -127,7 +127,7 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeAttrs()
         OP_TILING_CHECK(inputParams_.groupSize != 256,
                         VECTOR_INNER_ERR_REPORT_TILIING(
                             inputParams_.opName,
-                            "Group size only support group k 256 on the A8W4 scenario, actual group sizeN is [%lu]",
+                            "Group size only support group k 256 on the A8W4 scenario, actual group sizeK is [%lu]",
                             inputParams_.groupSize),
                         return false);
         OP_TILING_CHECK(*transposeX2 != false,
@@ -188,12 +188,12 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeInputs()
     inputParams_.aFormat = static_cast<ge::Format>(
         ge::GetPrimaryFormat(context_->GetInputDesc(X1_IDX)->GetStorageFormat()));
     OP_TILING_CHECK(inputParams_.aFormat != ge::FORMAT_ND,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "aFormat Only support Nd"), return false);
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "aFormat only supports ND"), return false);
     inputParams_.bFormat = static_cast<ge::Format>(
         ge::GetPrimaryFormat(context_->GetInputDesc(X2_IDX)->GetStorageFormat()));
     if (antiQuantType == QuantBatchMatmulV4QuantType::K_G) {
         OP_TILING_CHECK(inputParams_.bFormat != ge::FORMAT_ND,
-                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "bFormat Only support Nd"), return false);
+                        VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "bFormat only supports ND"), return false);
     }
     auto x1Shape = GetShape(X1_IDX);
     auto x1ShapeLen = x1Shape.GetDimNum();
@@ -216,7 +216,7 @@ bool QuantBatchMatmulV4MsdTiling::AnalyzeInputs()
         OP_TILING_CHECK(
             x2ShapeLen != SUPPORT_DIM,
             VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                            "Inputx2 dimension should equal to 2, but x2 dimension: %zu.", x2ShapeLen),
+                                            "Input x2 dimension should equal to 2, but x2 dimension: %zu.", x2ShapeLen),
             return false);
         size_t bKSize = 0;
         size_t bNSize = 0;
@@ -438,8 +438,8 @@ bool QuantBatchMatmulV4MsdTiling::DoOpTilingPerGroup()
 
 bool QuantBatchMatmulV4MsdTiling::SetMatmulTilingPerGroup()
 {
-    constexpr uint32_t baseM = 16;  //基本块大小，参考设计文档
-    constexpr uint32_t baseK = 256; //基本块大小，参考设计文档
+    constexpr uint32_t baseM = 16;  // 基本块大小，参考设计文档
+    constexpr uint32_t baseK = 256; // 基本块大小，参考设计文档
     uint64_t baseMNum = ops::CeilDiv(inputParams_.mSize, static_cast<uint64_t>(baseM));
     uint64_t aicNumN = ops::CeilDiv(static_cast<uint64_t>(compileInfo_.aicNum), baseMNum);
     uint64_t baseN = ops::CeilDiv(inputParams_.nSize, aicNumN);
