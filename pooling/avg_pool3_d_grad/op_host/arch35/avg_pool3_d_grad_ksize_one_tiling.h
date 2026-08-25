@@ -40,7 +40,7 @@ protected:
 private:
     void DoBlockTiling();
     void CalcDivisor();
-    void SetTilingData();
+    ge::graphStatus SetTilingData();
 
     int64_t ubBufferSize_ = 0;
     int64_t elementsPerCore_ = 0;

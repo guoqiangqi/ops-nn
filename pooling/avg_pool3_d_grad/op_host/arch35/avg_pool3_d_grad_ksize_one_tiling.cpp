@@ -29,7 +29,7 @@ using namespace AvgPool3DGrad;
 static constexpr int64_t UB_RESERVED_BYTES = 1024;
 static constexpr int64_t DOUBLE_BUFFER = 2;
 static constexpr int64_t INPUT_OUTPUT_COEXIST = 2;
-static constexpr int64_t MIN_ELEMENTS_PER_CORE = 2048;
+static constexpr int64_t MIN_BYTES_PER_CORE = 2048;
 
 bool AvgPool3DGradKsizeOneTiling::IsCapable()
 {
@@ -65,31 +65,35 @@ void AvgPool3DGradKsizeOneTiling::DoBlockTiling()
     totalElements_ = inputData.batches * inputData.outShape[D_DIM] * inputData.outShape[H_DIM] *
                      inputData.outShape[W_DIM] * inputData.channels;
 
-    usedCoreNum_ = std::min(static_cast<int64_t>(coreNum),
-                            std::max(int64_t(1), totalElements_ / MIN_ELEMENTS_PER_CORE));
+    int64_t minElementsPerCore = MIN_BYTES_PER_CORE / inputData.dtypeSize;
+    if (minElementsPerCore < 1) {
+        minElementsPerCore = 1;
+    }
+    usedCoreNum_ = std::min(static_cast<int64_t>(coreNum), std::max(int64_t(1), totalElements_ / minElementsPerCore));
     elementsPerCore_ = totalElements_ / usedCoreNum_;
     tailCoreElements_ = totalElements_ - elementsPerCore_ * usedCoreNum_;
     int64_t ubElements = std::min(elementsPerCore_ + 1, availableUbElements);
-    ubBufferSize_ = Ops::Base::CeilAlign(std::max(ubElements, MIN_ELEMENTS_PER_CORE), ubBlockSize);
+    ubBufferSize_ = Ops::Base::CeilAlign(std::max(ubElements, minElementsPerCore), ubBlockSize);
 }
 
-void AvgPool3DGradKsizeOneTiling::SetTilingData()
+ge::graphStatus AvgPool3DGradKsizeOneTiling::SetTilingData()
 {
     AvgPool3DGradKsizeOneTilingData* tilingData = context_->GetTilingData<AvgPool3DGradKsizeOneTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData);
     tilingData->ubBufferSize = ubBufferSize_;
     tilingData->elementsPerCore = elementsPerCore_;
     tilingData->tailCoreElements = tailCoreElements_;
     tilingData->totalElements = totalElements_;
     tilingData->divisor = divisor_;
     tilingData->usedCoreNum = usedCoreNum_;
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus AvgPool3DGradKsizeOneTiling::DoOpTiling()
 {
     DoBlockTiling();
     CalcDivisor();
-    SetTilingData();
-    return ge::GRAPH_SUCCESS;
+    return SetTilingData();
 }
 
 ge::graphStatus AvgPool3DGradKsizeOneTiling::PostTiling()
