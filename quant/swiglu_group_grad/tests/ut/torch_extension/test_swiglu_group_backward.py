@@ -37,7 +37,7 @@ _REQUIRED_SCHEMA_FRAGMENTS = (
     "Tensor? weight=None",
     "Tensor? y_origin=None",
     "Tensor? group_index=None",
-    "float clamp_limit=0.0",
+    "float clamp_limit=-1.0",
     "(Tensor, Tensor?)",
 )
 
@@ -76,7 +76,7 @@ def test_meta_without_weight_returns_none_grad_weight():
     x = torch.empty((8, 256), dtype=torch.float16, device="meta")
 
     grad_x, grad_weight = torch.ops.cann_ops_nn.swiglu_group_backward(
-        grad_output, x, clamp_limit=0.0
+        grad_output, x, clamp_limit=-1.0
     )
 
     assert grad_x.shape == x.shape
@@ -126,7 +126,7 @@ def test_meta_accepts_3d_input_with_all_optional_inputs():
 
     grad_output = torch.empty((2, 4, 16), dtype=torch.float32, device="meta")
     x = torch.empty((2, 4, 32), dtype=torch.float32, device="meta")
-    weight = torch.empty((2, 4, 1), dtype=torch.float32, device="meta")
+    weight = torch.empty((8,), dtype=torch.float32, device="meta")
     y_origin = torch.empty((2, 4, 16), dtype=torch.float32, device="meta")
     group_index = torch.empty((2,), dtype=torch.int64, device="meta")
 
@@ -216,7 +216,7 @@ def test_eager_without_optional_pair_returns_none_grad_weight():
     x = torch.randn((8, 32), dtype=torch.float16).to(device)
 
     grad_x, grad_weight = torch.ops.cann_ops_nn.swiglu_group_backward(
-        grad_output, x, clamp_limit=0.0
+        grad_output, x, clamp_limit=-1.0
     )
 
     assert grad_x.shape == x.shape

@@ -29,6 +29,7 @@ struct InferShapeCase {
     bool hasWeight = false;
     bool hasYOrigin = false;
     bool hasGroupIndex = false;
+    gert::Shape weightShape = {};
     gert::Shape groupIndexShape = {2};
     ge::graphStatus expectedStatus = ge::GRAPH_SUCCESS;
 };
@@ -54,8 +55,11 @@ void ExecuteInferShapeCase(const InferShapeCase& testCase)
 
     gert::Shape gradYShape = testCase.gradYShape;
     gert::Shape xShape = testCase.xShape;
-    gert::Shape weightShape = gradYShape;
-    weightShape.SetDim(weightShape.GetDimNum() - 1, 1);
+    gert::Shape weightShape = testCase.weightShape;
+    if (weightShape.GetDimNum() == 0) {
+        weightShape = gradYShape;
+        weightShape.SetDim(weightShape.GetDimNum() - 1, 1);
+    }
     gert::Shape yOriginShape = gradYShape;
     gert::Shape groupIndexShape = testCase.groupIndexShape;
     gert::Shape gradXShape = {};
@@ -145,6 +149,7 @@ TEST_F(SwigluGroupGradInferShapeTest, infershape_all_optional_inputs)
     testCase.hasWeight = true;
     testCase.hasYOrigin = true;
     testCase.hasGroupIndex = true;
+    testCase.weightShape = {4};
     ExecuteInferShapeCase(testCase);
 }
 
@@ -181,11 +186,19 @@ TEST_F(SwigluGroupGradInferShapeTest, infershape_rejects_zero_hidden_size)
     ExecuteInferShapeCase(testCase);
 }
 
-TEST_F(SwigluGroupGradInferShapeTest, infershape_rejects_4d_input)
+TEST_F(SwigluGroupGradInferShapeTest, infershape_accepts_4d_input)
 {
     InferShapeCase testCase;
     testCase.gradYShape = {2, 4, 16, 32};
-    testCase.xShape = {2, 4, 32, 64};
+    testCase.xShape = {128, 64};
+    ExecuteInferShapeCase(testCase);
+}
+
+TEST_F(SwigluGroupGradInferShapeTest, infershape_rejects_mismatched_outer_numel)
+{
+    InferShapeCase testCase;
+    testCase.gradYShape = {2, 4, 16, 32};
+    testCase.xShape = {2, 8, 32, 64};
     testCase.expectedStatus = ge::GRAPH_FAILED;
     ExecuteInferShapeCase(testCase);
 }

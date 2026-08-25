@@ -651,6 +651,286 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 
 示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
+<!-- npu="950" id19 -->
+- <term>Ascend 950PR/Ascend 950DT</term>：
+  MM_MX_A8W4场景下，先调用`aclnnWeightQuantPreprocess`同步预处理weight和weightScale，再调用本接口完成矩阵乘。
+
+  ```cpp
+  #include <cstring>
+  #include <iostream>
+  #include <memory>
+  #include <vector>
+
+  #include "acl/acl.h"
+  #include "aclnn/opdev/float4_e2m1.h"
+  #include "aclnnop/aclnn_quant_matmul_weight_nz.h"
+  #include "aclnnop/aclnn_weight_quant_preprocess.h"
+
+  #define CHECK_RET(cond, return_expr) \
+      do {                             \
+          if (!(cond)) {               \
+              return_expr;             \
+          }                            \
+      } while (0)
+
+  #define LOG_PRINT(message, ...)         \
+      do {                                \
+          printf(message, ##__VA_ARGS__); \
+      } while (0)
+
+  #define CEIL_DIV(x, y) (((x) + (y) - 1) / (y))
+
+  int64_t GetShapeSize(const std::vector<int64_t>& shape)
+  {
+      int64_t shapeSize = 1;
+      for (auto dim : shape) {
+          shapeSize *= dim;
+      }
+      return shapeSize;
+  }
+
+  class AclRuntimeGuard {
+  public:
+      explicit AclRuntimeGuard(int32_t deviceId) : deviceId_(deviceId) {}
+
+      ~AclRuntimeGuard()
+      {
+          if (stream_ != nullptr) {
+              aclrtDestroyStream(stream_);
+          }
+          if (deviceSet_) {
+              aclrtResetDevice(deviceId_);
+          }
+          if (aclInited_) {
+              aclFinalize();
+          }
+      }
+
+      int Init(aclrtStream* stream)
+      {
+          auto ret = aclInit(nullptr);
+          CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
+          aclInited_ = true;
+
+          ret = aclrtSetDevice(deviceId_);
+          CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+          deviceSet_ = true;
+
+          ret = aclrtCreateStream(stream);
+          CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+          stream_ = *stream;
+          return ACL_SUCCESS;
+      }
+
+  private:
+      int32_t deviceId_;
+      aclrtStream stream_ = nullptr;
+      bool aclInited_ = false;
+      bool deviceSet_ = false;
+  };
+
+  template <typename T>
+  int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& viewShape,
+                      const std::vector<int64_t>& viewStrides, const std::vector<int64_t>& storageShape,
+                      aclDataType dataType, aclFormat format, void** deviceAddr, aclTensor** tensor)
+  {
+      auto size = hostData.size() * sizeof(T);
+      auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
+
+      ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+
+      const int64_t* strides = viewStrides.empty() ? nullptr : viewStrides.data();
+      *tensor = aclCreateTensor(viewShape.data(), viewShape.size(), dataType, strides, 0, format, storageShape.data(),
+                                storageShape.size(), *deviceAddr);
+      CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); return ACL_ERROR_INVALID_PARAM);
+      return ACL_SUCCESS;
+  }
+
+  std::vector<uint8_t> PackFp4(const std::vector<float>& data)
+  {
+      std::vector<uint8_t> packedData((data.size() + 1) / 2, 0);
+      for (size_t i = 0; i < data.size(); i += 2) {
+          uint8_t low = op::Float4E2M1(data[i]).value;
+          uint8_t high = i + 1 < data.size() ? op::Float4E2M1(data[i + 1]).value : 0;
+          packedData[i / 2] = static_cast<uint8_t>((high << 4) | low);
+      }
+      return packedData;
+  }
+
+  float Bf16ToFloat(uint16_t value)
+  {
+      uint32_t bits = static_cast<uint32_t>(value) << 16;
+      float result;
+      std::memcpy(&result, &bits, sizeof(result));
+      return result;
+  }
+
+  int AclnnQuantMatmulWeightNzA8W4PreprocessTest(int32_t deviceId)
+  {
+      aclrtStream stream = nullptr;
+      AclRuntimeGuard runtime(deviceId);
+      auto ret = runtime.Init(&stream);
+      CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+      const int64_t m = 5;
+      const int64_t k = 64;
+      const int64_t n = 128;
+      const int64_t kGroupSize = 32;
+      const int64_t scaleK = CEIL_DIV(k, 64);
+      const bool transposeX1 = false;
+      const bool transposeX2 = false;
+
+      std::vector<int64_t> x1Shape = {m, k};
+      std::vector<int64_t> x1Strides = {k, 1};
+      std::vector<int64_t> weightViewShape = {k, n};
+      std::vector<int64_t> weightStorageShape = {n, k};
+      std::vector<int64_t> weightStrides = {1, k};
+      std::vector<int64_t> x1ScaleShape = {m, scaleK, 2};
+      std::vector<int64_t> x1ScaleStrides = {scaleK * 2, 2, 1};
+      std::vector<int64_t> weightScaleViewShape = {scaleK, n, 2};
+      std::vector<int64_t> weightScaleStorageShape = {n, scaleK, 2};
+      std::vector<int64_t> weightScaleStrides = {2, scaleK * 2, 1};
+      std::vector<int64_t> outWeightStorageShape = {CEIL_DIV(k, 32), CEIL_DIV(n, 16), 16, 32};
+      std::vector<int64_t> outShape = {m, n};
+      std::vector<int64_t> outStrides = {n, 1};
+
+      std::vector<uint8_t> x1HostData(GetShapeSize(x1Shape), 0b00111000); // FLOAT8_E4M3FN 1.0
+      std::vector<float> weightFloatData(GetShapeSize(weightStorageShape), 1.0f);
+      std::vector<uint8_t> weightHostData = PackFp4(weightFloatData);
+      std::vector<uint8_t> x1ScaleHostData(GetShapeSize(x1ScaleShape), 0b01111111); // FLOAT8_E8M0 1.0
+      std::vector<uint8_t> weightScaleHostData(GetShapeSize(weightScaleStorageShape),
+                                               0b10000101); // FLOAT8_E8M0 64.0
+      std::vector<uint8_t> outWeightHostData(GetShapeSize(outWeightStorageShape) / 2, 0);
+      std::vector<uint8_t> outWeightScaleHostData(GetShapeSize(weightScaleStorageShape), 0);
+      std::vector<uint16_t> outHostData(GetShapeSize(outShape), 0);
+
+      void* x1DeviceAddr = nullptr;
+      void* weightDeviceAddr = nullptr;
+      void* x1ScaleDeviceAddr = nullptr;
+      void* weightScaleDeviceAddr = nullptr;
+      void* outWeightDeviceAddr = nullptr;
+      void* outWeightScaleDeviceAddr = nullptr;
+      void* outDeviceAddr = nullptr;
+      aclTensor* x1 = nullptr;
+      aclTensor* weight = nullptr;
+      aclTensor* x1Scale = nullptr;
+      aclTensor* weightScale = nullptr;
+      aclTensor* outWeight = nullptr;
+      aclTensor* outWeightScale = nullptr;
+      aclTensor* out = nullptr;
+
+      ret = CreateAclTensor(x1HostData, x1Shape, x1Strides, x1Shape, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND, &x1DeviceAddr,
+                            &x1);
+      std::unique_ptr<void, aclError (*)(void*)> x1DeviceAddrPtr(x1DeviceAddr, aclrtFree);
+      std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x1Ptr(x1, aclDestroyTensor);
+      CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+      ret = CreateAclTensor(weightHostData, weightViewShape, weightStrides, weightStorageShape, ACL_FLOAT4_E2M1,
+                            ACL_FORMAT_ND, &weightDeviceAddr, &weight);
+      std::unique_ptr<void, aclError (*)(void*)> weightDeviceAddrPtr(weightDeviceAddr, aclrtFree);
+      std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> weightPtr(weight, aclDestroyTensor);
+      CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+      ret = CreateAclTensor(x1ScaleHostData, x1ScaleShape, x1ScaleStrides, x1ScaleShape, ACL_FLOAT8_E8M0, ACL_FORMAT_ND,
+                            &x1ScaleDeviceAddr, &x1Scale);
+      std::unique_ptr<void, aclError (*)(void*)> x1ScaleDeviceAddrPtr(x1ScaleDeviceAddr, aclrtFree);
+      std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x1ScalePtr(x1Scale, aclDestroyTensor);
+      CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+      ret = CreateAclTensor(weightScaleHostData, weightScaleViewShape, weightScaleStrides, weightScaleStorageShape,
+                            ACL_FLOAT8_E8M0, ACL_FORMAT_ND, &weightScaleDeviceAddr, &weightScale);
+      std::unique_ptr<void, aclError (*)(void*)> weightScaleDeviceAddrPtr(weightScaleDeviceAddr, aclrtFree);
+      std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> weightScalePtr(weightScale, aclDestroyTensor);
+      CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+      // 保留weight的转置stride，使QuantMatmul在transposeX2=false时能从tensor元数据识别转置布局。
+      ret = CreateAclTensor(outWeightHostData, weightViewShape, weightStrides, outWeightStorageShape, ACL_FLOAT4_E2M1,
+                            ACL_FORMAT_FRACTAL_NZ_C0_32, &outWeightDeviceAddr, &outWeight);
+      std::unique_ptr<void, aclError (*)(void*)> outWeightDeviceAddrPtr(outWeightDeviceAddr, aclrtFree);
+      std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> outWeightPtr(outWeight, aclDestroyTensor);
+      CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+      ret = CreateAclTensor(outWeightScaleHostData, weightScaleViewShape, weightScaleStrides, weightScaleStorageShape,
+                            ACL_FLOAT8_E8M0, ACL_FORMAT_ND, &outWeightScaleDeviceAddr, &outWeightScale);
+      std::unique_ptr<void, aclError (*)(void*)> outWeightScaleDeviceAddrPtr(outWeightScaleDeviceAddr, aclrtFree);
+      std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> outWeightScalePtr(outWeightScale, aclDestroyTensor);
+      CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+      ret = CreateAclTensor(outHostData, outShape, outStrides, outShape, ACL_BF16, ACL_FORMAT_ND, &outDeviceAddr, &out);
+      std::unique_ptr<void, aclError (*)(void*)> outDeviceAddrPtr(outDeviceAddr, aclrtFree);
+      std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> outPtr(out, aclDestroyTensor);
+      CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+      uint64_t workspaceSize = 0;
+      aclOpExecutor* executor = nullptr;
+      ret = aclnnWeightQuantPreprocessGetWorkspaceSize(weight, weightScale, nullptr, nullptr, ACL_FLOAT8_E4M3FN,
+                                                       ACL_FLOAT8_E8M0, kGroupSize, outWeight, outWeightScale, nullptr,
+                                                       nullptr, &workspaceSize, &executor);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnWeightQuantPreprocessGetWorkspaceSize failed. ERROR: %d\n", ret);
+                return ret);
+
+      void* preprocessWorkspaceAddr = nullptr;
+      std::unique_ptr<void, aclError (*)(void*)> preprocessWorkspacePtr(nullptr, aclrtFree);
+      if (workspaceSize > 0) {
+          ret = aclrtMalloc(&preprocessWorkspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+          CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate preprocess workspace failed. ERROR: %d\n", ret); return ret);
+          preprocessWorkspacePtr.reset(preprocessWorkspaceAddr);
+      }
+
+      ret = aclnnWeightQuantPreprocess(preprocessWorkspaceAddr, workspaceSize, executor, stream);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnWeightQuantPreprocess failed. ERROR: %d\n", ret); return ret);
+      ret = aclrtSynchronizeStream(stream);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream after preprocess failed. ERROR: %d\n", ret);
+                return ret);
+
+      workspaceSize = 0;
+      executor = nullptr;
+      // WeightQuantPreprocess的输出已满足QuantMatmul输入要求，直接作为x2和x2Scale使用。
+      ret = aclnnQuantMatmulWeightNzGetWorkspaceSize(x1, outWeight, x1Scale, outWeightScale, nullptr, nullptr, nullptr,
+                                                     nullptr, nullptr, transposeX1, transposeX2, kGroupSize, out,
+                                                     &workspaceSize, &executor);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret);
+                return ret);
+
+      void* matmulWorkspaceAddr = nullptr;
+      std::unique_ptr<void, aclError (*)(void*)> matmulWorkspacePtr(nullptr, aclrtFree);
+      if (workspaceSize > 0) {
+          ret = aclrtMalloc(&matmulWorkspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+          CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate matmul workspace failed. ERROR: %d\n", ret); return ret);
+          matmulWorkspacePtr.reset(matmulWorkspaceAddr);
+      }
+
+      ret = aclnnQuantMatmulWeightNz(matmulWorkspaceAddr, workspaceSize, executor, stream);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulWeightNz failed. ERROR: %d\n", ret); return ret);
+      ret = aclrtSynchronizeStream(stream);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream after matmul failed. ERROR: %d\n", ret);
+                return ret);
+
+      std::vector<uint16_t> resultData(GetShapeSize(outShape), 0);
+      ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
+                        resultData.size() * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+      for (size_t i = 0; i < resultData.size(); ++i) {
+          LOG_PRINT("result[%zu] is: %.1f\n", i, Bf16ToFloat(resultData[i]));
+      }
+      return ACL_SUCCESS;
+  }
+
+  int main()
+  {
+      // WeightQuantPreprocess当前仅支持Ascend 950PR/Ascend 950DT。
+      int32_t deviceId = 0;
+      auto ret = AclnnQuantMatmulWeightNzA8W4PreprocessTest(deviceId);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("AclnnQuantMatmulWeightNzA8W4PreprocessTest failed. ERROR: %d\n", ret);
+                return ret);
+      return 0;
+  }
+  ```
+
+<!-- end id19 -->
+
 <!-- npu="A3,910b" id13 -->
 - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
 
@@ -1253,14 +1533,14 @@ aclnnStatus aclnnQuantMatmulWeightNz(
   x2为NZ格式场景下的示例代码如下(transposeX2=true)。
 
   ```cpp
+  #include <cstring>
   #include <iostream>
   #include <memory>
   #include <vector>
-
   #include "acl/acl.h"
-  #include "aclnnop/aclnn_cast.h"
   #include "aclnnop/aclnn_npu_format_cast.h"
   #include "aclnnop/aclnn_quant_matmul_weight_nz.h"
+  #include "aclnn/opdev/float4_e2m1.h"
 
   #define CHECK_RET(cond, return_expr) \
       do {                             \
@@ -1304,9 +1584,8 @@ aclnnStatus aclnnQuantMatmulWeightNz(
   }
 
   template <typename T>
-  int CreateAclTensor(
-      const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
-      aclTensor** tensor)
+  int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                      aclDataType dataType, aclTensor** tensor)
   {
       auto size = GetShapeSize(shape) * sizeof(T);
       // 调用aclrtMalloc申请device侧内存
@@ -1323,9 +1602,9 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       }
 
       // 调用aclCreateTensor接口创建aclTensor
-      *tensor = aclCreateTensor(
-          shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
-          *deviceAddr);
+      *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                                shape.data(), shape.size(), *deviceAddr);
+      CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); return ACL_ERROR_INVALID_PARAM);
       return 0;
   }
 
@@ -1345,8 +1624,10 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       // 指数偏移不变
       // mantissa左移23 - 7 ，其余补0
       uint32_t fBits = sign | (exponent << 23) | (mantissa << (23 - 7));
-      // 强转float
-      return *reinterpret_cast<float*>(&fBits);
+      // 使用memcpy避免严格别名违规
+      float result;
+      std::memcpy(&result, &fBits, sizeof(float));
+      return result;
   }
 
   uint64_t GetStorageTensorSize(const int64_t* storageShape, uint64_t storageShapeSize, aclDataType dataType)
@@ -1364,9 +1645,34 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       return 0;
   }
 
-  int CreateAclTensorWithFormat(
-      const std::vector<int64_t>& shape, int64_t** storageShape, uint64_t* storageShapeSize, void** deviceAddr,
-      aclDataType dataType, aclTensor** tensor, aclFormat format)
+  int CreateAclTensorFp4(const std::vector<float>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                         aclTensor** tensor)
+  {
+      auto elementCount = GetShapeSize(shape);
+      auto size = (elementCount + 1) / 2;
+      std::vector<uint8_t> packedData(size, 0);
+      for (int64_t i = 0; i < elementCount; i += 2) {
+          uint8_t low = op::Float4E2M1(hostData[i]).value;
+          uint8_t high = (i + 1 < elementCount) ? op::Float4E2M1(hostData[i + 1]).value : 0;
+          packedData[i / 2] = (high << 4) | low;
+      }
+      auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
+      ret = aclrtMemcpy(*deviceAddr, size, packedData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+
+      std::vector<int64_t> strides(shape.size(), 1);
+      for (int64_t i = shape.size() - 2; i >= 0; i--) {
+          strides[i] = shape[i + 1] * strides[i + 1];
+      }
+      *tensor = aclCreateTensor(shape.data(), shape.size(), aclDataType::ACL_FLOAT4_E2M1, strides.data(), 0,
+                                aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(), *deviceAddr);
+      CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); return ACL_ERROR_INVALID_PARAM);
+      return 0;
+  }
+
+  int CreateAclTensorWithFormat(const std::vector<int64_t>& shape, int64_t** storageShape, uint64_t* storageShapeSize,
+                                void** deviceAddr, aclDataType dataType, aclTensor** tensor, aclFormat format)
   {
       auto size = GetStorageTensorSize(*storageShape, *storageShapeSize, dataType);
       CHECK_RET(size > 0, LOG_PRINT("unsupported data type. ERROR: %d\n", static_cast<int>(dataType));
@@ -1385,8 +1691,9 @@ aclnnStatus aclnnQuantMatmulWeightNz(
           strides[i] = shape[i + 1] * strides[i + 1];
       }
 
-      *tensor = aclCreateTensor(
-          shape.data(), shape.size(), dataType, strides.data(), 0, format, *storageShape, *storageShapeSize, *deviceAddr);
+      *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, format, *storageShape,
+                                *storageShapeSize, *deviceAddr);
+      CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); return ACL_ERROR_INVALID_PARAM);
       return 0;
   }
 
@@ -1402,14 +1709,15 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       bool transposeX1 = false;
       bool transposeX2 = true;
       int64_t groupSize = 32;
+      int64_t numGroups = (k + groupSize - 1) / groupSize;
+      int64_t scaleMidDim = (numGroups + 1) / 2;
       std::vector<int64_t> x1Shape = {m, k};
       std::vector<int64_t> x2Shape = {n, k};
-      std::vector<int64_t> x1ScaleShape = {m, k / groupSize / 2, 2};
-      std::vector<int64_t> x2ScaleShape = {n, k / groupSize / 2, 2};
+      std::vector<int64_t> x1ScaleShape = {m, scaleMidDim, 2};
+      std::vector<int64_t> x2ScaleShape = {n, scaleMidDim, 2};
       std::vector<int64_t> outShape = {m, n};
       void* x1DeviceAddr = nullptr;
       void* x2DeviceAddr = nullptr;
-      void* x2NzDeviceAddr = nullptr;
       void* x2NzFp4DeviceAddr = nullptr;
       void* x1ScaleDeviceAddr = nullptr;
       void* x2ScaleDeviceAddr = nullptr;
@@ -1420,14 +1728,14 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       aclTensor* x2Scale = nullptr;
       aclTensor* bias = nullptr;
       aclTensor* out = nullptr;
-      std::vector<uint8_t> x1HostData(m * k, 0b00111000);                  // float8_e4m3的1.0
-      std::vector<float> x2HostData(n * k, 1);                             // 输入为fp32，转Nz后再Cast成fp4
-      std::vector<uint8_t> x1ScaleHostData(m * k / groupSize, 0b01111111); // float8_e8m0的1.0
-      std::vector<uint8_t> x2ScaleHostData(n * k / groupSize, 0b10000101); // float8_e8m0的1.0*64，参考文档需要扩大64倍输入
-      std::vector<uint16_t> outHostData(m * n, 0);                         // 实际上是bfloat16
+      std::vector<uint8_t> x1HostData(m * k, 0b00111000);                    // float8_e4m3的1.0
+      std::vector<float> x2HostData(n * k, 1);                               // 输入为fp32，打包成fp4后转Nz
+      std::vector<uint8_t> x1ScaleHostData(m * scaleMidDim * 2, 0b01111111); // float8_e8m0的1.0
+      std::vector<uint8_t> x2ScaleHostData(n * scaleMidDim * 2,
+                                           0b10000101); // float8_e8m0的1.0*64，参考文档需要扩大64倍输入
+      std::vector<uint16_t> outHostData(m * n, 0);      // 实际上是bfloat16
       int64_t* dstShape = nullptr;
       uint64_t dstShapeSize = 0;
-      aclTensor* x2Nz = nullptr;
       aclTensor* x2NzFp4 = nullptr;
       int actualFormat;
 
@@ -1436,8 +1744,8 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x1TensorPtr(x1, aclDestroyTensor);
       std::unique_ptr<void, aclError (*)(void*)> x1DeviceAddrPtr(x1DeviceAddr, aclrtFree);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
-      // 创建x2 aclTensor
-      ret = CreateAclTensor(x2HostData, x2Shape, &x2DeviceAddr, aclDataType::ACL_FLOAT, &x2);
+      // 创建x2 aclTensor (直接构建为fp4_e2m1 ND格式)
+      ret = CreateAclTensorFp4(x2HostData, x2Shape, &x2DeviceAddr, &x2);
       std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x2TensorPtr(x2, aclDestroyTensor);
       std::unique_ptr<void, aclError (*)(void*)> x2DeviceAddrPtr(x2DeviceAddr, aclrtFree);
       CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -1460,30 +1768,22 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       // 3. 调用CANN算子库API，需要修改为具体的Api名称
       uint64_t workspaceSize = 0;
       aclOpExecutor* executor = nullptr;
-      // x2转Nz
-      // 计算目标tensor的shape和format
-      aclDataType srcDtype = aclDataType::ACL_FLOAT;
-      aclDataType additionalDtype = aclDataType::ACL_FLOAT;
+      // x2已经是fp4_e2m1 ND格式，用NpuFormatCast转为fp4 NZ格式
+      // 使用ACL_FLOAT8_E4M3FN推断C0=32，与fp4的Ascend亲和格式一致
+      aclDataType additionalDtype = aclDataType::ACL_FLOAT8_E4M3FN;
       ret = aclnnNpuFormatCastCalculateSizeAndFormat(x2, 29, additionalDtype, &dstShape, &dstShapeSize, &actualFormat);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastCalculateSizeAndFormat failed. ERROR: %d\n", ret);
                 return ret);
 
-      ret = CreateAclTensorWithFormat(
-          x2Shape, &dstShape, &dstShapeSize, &x2NzDeviceAddr, srcDtype, &x2Nz,
-          static_cast<aclFormat>(actualFormat));
-      std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x2NzTensorPtr(x2Nz, aclDestroyTensor);
-      std::unique_ptr<void, aclError (*)(void*)> x2NzDeviceAddrPtr(x2NzDeviceAddr, aclrtFree);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("CreateAclTensorWithFormat failed. ERROR: %d\n", ret); return ret);
-
-      ret = CreateAclTensorWithFormat(
-          x2Shape, &dstShape, &dstShapeSize, &x2NzFp4DeviceAddr, aclDataType::ACL_FLOAT4_E2M1, &x2NzFp4,
-          static_cast<aclFormat>(actualFormat));
+      // 创建fp4 NZ格式的输出tensor
+      ret = CreateAclTensorWithFormat(x2Shape, &dstShape, &dstShapeSize, &x2NzFp4DeviceAddr, aclDataType::ACL_FLOAT4_E2M1,
+                                      &x2NzFp4, static_cast<aclFormat>(actualFormat));
       std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> x2NzFp4TensorPtr(x2NzFp4, aclDestroyTensor);
       std::unique_ptr<void, aclError (*)(void*)> x2NzFp4DeviceAddrPtr(x2NzFp4DeviceAddr, aclrtFree);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("CreateAclTensorWithFormat failed. ERROR: %d\n", ret); return ret);
 
-      // 调用aclnnNpuFormatCastGetWorkspaceSize第一段接口
-      ret = aclnnNpuFormatCastGetWorkspaceSize(x2, x2Nz, &workspaceSize, &executor);
+      // 调用aclnnNpuFormatCast直接将x2从fp32 ND转为fp4 NZ
+      ret = aclnnNpuFormatCastGetWorkspaceSize(x2, x2NzFp4, &workspaceSize, &executor);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCastGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
       // 根据第一段接口计算出的workspaceSize申请device内存
       void* workspaceNzAddr = nullptr;
@@ -1494,7 +1794,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
           workspaceNzAddrPtr.reset(workspaceNzAddr);
       }
 
-      // 调用aclnnNpuFormatCastGetWorkspaceSize第二段接口
+      // 调用aclnnNpuFormatCast第二段接口
       ret = aclnnNpuFormatCast(workspaceNzAddr, workspaceSize, executor, stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnNpuFormatCast failed. ERROR: %d\n", ret); return ret);
 
@@ -1502,29 +1802,14 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-      // 调用cast把x2的fp32转为fp4_e2m1
-      ret = aclnnCastGetWorkspaceSize(x2Nz, aclDataType::ACL_FLOAT4_E2M1, x2NzFp4, &workspaceSize, &executor);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCastGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
-      // 根据第一段接口计算出的workspaceSize申请device内存
-      void* workspaceCastAddr = nullptr;
-      std::unique_ptr<void, aclError (*)(void*)> workspaceCastAddrPtr(nullptr, aclrtFree);
-      if (workspaceSize > 0) {
-          ret = aclrtMalloc(&workspaceCastAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-          CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
-          workspaceCastAddrPtr.reset(workspaceCastAddr);
-      }
-      ret = aclnnCast(workspaceCastAddr, workspaceSize, executor, stream);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCast failed. ERROR: %d\n", ret); return ret);
-      ret = aclrtSynchronizeStream(stream);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
-
       // 调用aclnnQuantMatmulWeightNz第一段接口
       workspaceSize = 0;
       executor = nullptr;
-      ret = aclnnQuantMatmulWeightNzGetWorkspaceSize(
-          x1, x2NzFp4, x1Scale, x2Scale, nullptr, nullptr, nullptr, nullptr, bias, transposeX1, transposeX2, groupSize,
-          out, &workspaceSize, &executor);
-      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+      ret = aclnnQuantMatmulWeightNzGetWorkspaceSize(x1, x2NzFp4, x1Scale, x2Scale, nullptr, nullptr, nullptr, nullptr,
+                                                     bias, transposeX1, transposeX2, groupSize, out, &workspaceSize,
+                                                     &executor);
+      CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnQuantMatmulWeightNzGetWorkspaceSize failed. ERROR: %d\n", ret);
+                return ret);
       // 根据第一段接口计算出的workspaceSize申请device内存
       void* workspaceAddr = nullptr;
       std::unique_ptr<void, aclError (*)(void*)> workspaceAddrPtr(nullptr, aclrtFree);
@@ -1543,11 +1828,10 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 
       // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
       auto size = GetShapeSize(outShape);
-      std::vector<uint16_t> resultData(
-          size, 0); // C语言中无法直接打印fp16的数据，需要用uint16读出来，自行通过二进制转成fp16
-      ret = aclrtMemcpy(
-          resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr, size * sizeof(resultData[0]),
-          ACL_MEMCPY_DEVICE_TO_HOST);
+      std::vector<uint16_t> resultData(size,
+                                       0); // C语言中无法直接打印fp16的数据，需要用uint16读出来，自行通过二进制转成fp16
+      ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
+                        size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
       for (int64_t i = 0; i < size; i++) {
           LOG_PRINT("result[%ld] is: %.1f\n", i, Bf16ToFloat(resultData[i]));
