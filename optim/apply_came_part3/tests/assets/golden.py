@@ -102,7 +102,9 @@ def apply_came_part3_golden(
         elif len(aclnn_tail) == 1:
             use_first_moment = aclnn_tail[0]
         else:
-            raise TypeError(f"unexpected ACLNN callback tail of length {len(aclnn_tail)}")
+            raise TypeError(
+                f"unexpected ACLNN callback tail of length {len(aclnn_tail)}"
+            )
     del kwargs
     import torch
 
@@ -137,12 +139,18 @@ def apply_came_part3_golden(
     beta = _reference_tensor(beta1).reshape(-1)[0].to(compute_dtype)
     updated_m = m_compute * beta + u_hat * (1.0 - beta)
     difference = u_hat - updated_m
-    stat = difference * difference + _reference_tensor(eps).reshape(-1)[0].to(compute_dtype)
+    stat = difference * difference + _reference_tensor(eps).reshape(-1)[0].to(
+        compute_dtype
+    )
 
     if bool(np.asarray(use_first_moment).reshape(-1)[0]):
         m_out = _cast_moment_output(updated_m, m)
     else:
-        m_out = m.detach().cpu().clone() if isinstance(m, torch.Tensor) else np.array(m_array, copy=True)
+        m_out = (
+            m.detach().cpu().clone()
+            if isinstance(m, torch.Tensor)
+            else np.array(m_array, copy=True)
+        )
     sum_u_r = stat.sum(dim=1)
     sum_u_c = stat.sum(dim=0)
     sum_u_rc = stat.sum().reshape(1)
@@ -169,7 +177,9 @@ class ApplyCamePart3TorchBenchmark:
 
             self._compute_impl = torch.compile(self._compute, fullgraph=True)
 
-    def _compute(self, u, m, eps, beta1, clip_threshold, sum_square_u, global_shape=None):
+    def _compute(
+        self, u, m, eps, beta1, clip_threshold, sum_square_u, global_shape=None
+    ):
         import torch
 
         u_fp32 = u.to(torch.float32)
@@ -203,8 +213,12 @@ class ApplyCamePart3TorchBenchmark:
         m_out = updated_m.to(m.dtype) if self.use_first_moment else m.clone()
         return [m_out, stat.sum(dim=1), stat.sum(dim=0), stat.sum().reshape(1)]
 
-    def __call__(self, u, m, eps, beta1, clip_threshold, sum_square_u, global_shape=None):
-        return self._compute_impl(u, m, eps, beta1, clip_threshold, sum_square_u, global_shape)
+    def __call__(
+        self, u, m, eps, beta1, clip_threshold, sum_square_u, global_shape=None
+    ):
+        return self._compute_impl(
+            u, m, eps, beta1, clip_threshold, sum_square_u, global_shape
+        )
 
 
 class ApplyCamePart3TestSpec:
