@@ -180,8 +180,12 @@ protected:
             }
             this->nCoreIdx_ = basicBlockIdx;
         } else if (this->loopDirect_ == LOOP_DMN) {
-            this->dCoreIdx_ = basicBlockIdx / mnCnt;
-            basicBlockIdx -= this->dCoreIdx_ * mnCnt;
+            if (this->dinCnt_ > 1) {
+                this->dCoreIdx_ = basicBlockIdx / mnCnt;
+                basicBlockIdx -= this->dCoreIdx_ * mnCnt;
+            } else {
+                this->dCoreIdx_ = 0;
+            }
             this->mCoreIdx_ = basicBlockIdx / this->nCnt_;
             basicBlockIdx -= this->mCoreIdx_ * this->nCnt_;
             this->nCoreIdx_ = basicBlockIdx;
