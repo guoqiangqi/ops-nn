@@ -22,7 +22,7 @@
 #include "op_host/tiling_templates_registry.h"
 #include "util/math_util.h"
 #include "max_pool_grad_tiling.h"
-#include "../../pool_grad_common/op_kernel/arch35/max_pool_grad_with_argmax_struct_common.h"
+#include "../../../pool_utils/op_kernel/arch35/max_pool/max_pool_grad_with_argmax_struct_common.h"
 
 namespace optiling {
 using namespace MaxPoolGradWithArgmaxNHWCNameSpace;
