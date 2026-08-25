@@ -486,22 +486,25 @@ private:
     // 非有限的 c 清零，见该函数的说明。
     // FP16 的平方在 FP32 中可精确表示；把每个朴素块的偶/奇 chunk 拆成两条独立链再合并，
     // 可把块内 Σx² 依赖链减半，而每块只增加一次 Duplicate + Add。该策略覆盖两类实测
-    // 精度瓶颈：full-R 多 tile/多槽，以及普通 channel 独占的 sub-R。split-reduce 已通过
-    // 多核缩短链长，调用点显式保留原实现；其他 dtype 和 C0 packed 也继续走原实现。
+    // 精度瓶颈：full-R 多 tile/多槽，以及普通 channel 独占的 sub-R。C0 packed 的每个
+    // 64-lane chunk 也保持 lane % C0 的映射，因此 sub-R 可安全复用同一双链策略。
+    // split-reduce 已通过多核缩短链长，调用点显式保留原实现；其他 dtype 继续走原实现。
     __aicore__ inline void AccumulateRowsByPrecisionPolicy(__ubuf__ T_X* xUb, __ubuf__ float* accUb,
                                                            __ubuf__ float* compUb, uint16_t rows, uint32_t rowStride,
                                                            uint32_t validLen)
     {
-        if constexpr (!C0_PACKED && IsSameType<T_X, half>::value) {
-            const bool longFullR = isSubR_ == 0 && nTile_ < numN_ && numAccSlots_ > 1 && numR0_ > VL_FP32;
+        if constexpr (IsSameType<T_X, half>::value) {
             const bool longSubR = isSubR_ != 0 && validLen > VL_FP32;
             if (longSubR) {
                 AccumulateRows<true, SUBR_FP16_BLOCK_CHUNKS>(xUb, accUb, compUb, rows, rowStride, validLen);
                 return;
             }
-            if (longFullR) {
-                AccumulateRows<true>(xUb, accUb, compUb, rows, rowStride, validLen);
-                return;
+            if constexpr (!C0_PACKED) {
+                const bool longFullR = isSubR_ == 0 && nTile_ < numN_ && numAccSlots_ > 1 && numR0_ > VL_FP32;
+                if (longFullR) {
+                    AccumulateRows<true>(xUb, accUb, compUb, rows, rowStride, validLen);
+                    return;
+                }
             }
         }
         AccumulateRows<false>(xUb, accUb, compUb, rows, rowStride, validLen);
@@ -1015,12 +1018,13 @@ private:
         }
     }
 
+    template <bool KEEP_FP16_SIMPLE = true>
     __aicore__ inline void MergeAccRegisters(RegTensor<float>& lhs, RegTensor<float>& rhs, RegTensor<float>& comp,
                                              RegTensor<float>& rhsComp, RegTensor<float>& t, RegTensor<float>& bb,
                                              RegTensor<float>& err, RegTensor<float>& tmp, RegTensor<float>& zeroReg,
                                              MaskReg& pregFull)
     {
-        if constexpr (IsSameType<T_X, half>::value) {
+        if constexpr (KEEP_FP16_SIMPLE && IsSameType<T_X, half>::value) {
             Add(lhs, lhs, rhs, pregFull);
             Add(comp, comp, rhsComp, pregFull);
         } else {
@@ -1198,42 +1202,43 @@ private:
         __ubuf__ float* compUb = CompSlot(accUb, 0);
         __VEC_SCOPE__
         {
-            RegTensor<float> accSum;
-            RegTensor<float> accSq;
-            RegTensor<float> partSum;
-            RegTensor<float> partSq;
-            RegTensor<float> compSum;
-            RegTensor<float> compSq;
+            RegTensor<float> acc;
+            RegTensor<float> partAcc;
+            RegTensor<float> comp;
+            RegTensor<float> partComp;
+            RegTensor<float> t;
+            RegTensor<float> bb;
+            RegTensor<float> err;
+            RegTensor<float> tmp;
+            RegTensor<float> zeroReg;
             // 取前 c0 个 lane 的掩码。UpdateMask 按引用消耗 width，此处只取一次。
             uint32_t width = c0;
             MaskReg pregC0 = UpdateMask<float>(width);
+            Duplicate(zeroReg, static_cast<float>(0.0), pregC0);
 
-            DataCopy<float, LoadDist::DIST_NORM>(accSum, accUb);
-            DataCopy<float, LoadDist::DIST_NORM>(accSq, accUb + VL_FP32);
-            // 每次全宽载入偏移 k * c0 处的数据，只把前 c0 个 lane 累进结果；
-            // 掩码外的 lane 被 ZEROING 清零，不影响结果（后续只写回前 c0 个 lane）。
+            // 累加器与补偿量组成 value = acc - comp 的双分量数。C0 折叠时必须成对
+            // 归并，否则分别普通求和会在 BF16 大规约的临界舍入点丢失 1 ULP。
+            DataCopy<float, LoadDist::DIST_NORM>(acc, accUb);
+            DataCopy<float, LoadDist::DIST_NORM>(comp, compUb);
             for (uint16_t k = 1; k < folds; ++k) {
                 const uint32_t foldOffset = static_cast<uint32_t>(k) * c0;
-                DataCopy<float, LoadDist::DIST_NORM>(partSum, accUb + foldOffset);
-                Add(accSum, accSum, partSum, pregC0);
-                DataCopy<float, LoadDist::DIST_NORM>(partSq, accUb + VL_FP32 + foldOffset);
-                Add(accSq, accSq, partSq, pregC0);
+                DataCopy<float, LoadDist::DIST_NORM>(partAcc, accUb + foldOffset);
+                DataCopy<float, LoadDist::DIST_NORM>(partComp, compUb + foldOffset);
+                MergeAccRegisters<false>(acc, partAcc, comp, partComp, t, bb, err, tmp, zeroReg, pregC0);
             }
-            // 补偿量按同一套 C0 折叠（lane L 对应 c0 = L % numC0 的映射对 acc 与 c 一致），
-            // 折完再逐 c0 位置扣除。口径与 FinalizeChannel 相同：先归约、后扣除。
-            DataCopy<float, LoadDist::DIST_NORM>(compSum, compUb);
-            DataCopy<float, LoadDist::DIST_NORM>(compSq, compUb + VL_FP32);
+            Sub(acc, acc, comp, pregC0);
+            DataCopy<float, StoreDist::DIST_NORM>(sumUb + dstOffset, acc, pregC0);
+
+            DataCopy<float, LoadDist::DIST_NORM>(acc, accUb + VL_FP32);
+            DataCopy<float, LoadDist::DIST_NORM>(comp, compUb + VL_FP32);
             for (uint16_t k = 1; k < folds; ++k) {
                 const uint32_t foldOffset = static_cast<uint32_t>(k) * c0;
-                DataCopy<float, LoadDist::DIST_NORM>(partSum, compUb + foldOffset);
-                Add(compSum, compSum, partSum, pregC0);
-                DataCopy<float, LoadDist::DIST_NORM>(partSq, compUb + VL_FP32 + foldOffset);
-                Add(compSq, compSq, partSq, pregC0);
+                DataCopy<float, LoadDist::DIST_NORM>(partAcc, accUb + VL_FP32 + foldOffset);
+                DataCopy<float, LoadDist::DIST_NORM>(partComp, compUb + VL_FP32 + foldOffset);
+                MergeAccRegisters<false>(acc, partAcc, comp, partComp, t, bb, err, tmp, zeroReg, pregC0);
             }
-            Sub(accSum, accSum, compSum, pregC0);
-            Sub(accSq, accSq, compSq, pregC0);
-            DataCopy<float, StoreDist::DIST_NORM>(sumUb + dstOffset, accSum, pregC0);
-            DataCopy<float, StoreDist::DIST_NORM>(squareSumUb + dstOffset, accSq, pregC0);
+            Sub(acc, acc, comp, pregC0);
+            DataCopy<float, StoreDist::DIST_NORM>(squareSumUb + dstOffset, acc, pregC0);
         }
     }
 
