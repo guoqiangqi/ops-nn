@@ -1,0 +1,652 @@
+2026-08-21 02:22:14,047 [INFO] [508006 MainProcess MainThread] [patch_getenv.py:15]: get env ASCEND_TOOLKIT_HOME = /usr/local/Ascend/cann-9.0.0 
+2026-08-21 02:22:14,047 [INFO] [508006 MainProcess MainThread] [patch_getenv.py:15]: get env ASCEND_TOOLKIT_HOME = /usr/local/Ascend/cann-9.0.0 
+2026-08-21 02:22:14,047 [INFO] [508006 MainProcess MainThread] [patch_getenv.py:15]: get env ASCEND_TOOLKIT_HOME = /usr/local/Ascend/cann-9.0.0 
+2026-08-21 02:22:14,047 [INFO] [508006 MainProcess MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:14,047 [INFO] [508006 MainProcess MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:14,047 [INFO] [508006 MainProcess MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:14,047 [INFO] [508006 MainProcess MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:14,047 [INFO] [508006 MainProcess MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:14,047 [INFO] [508006 MainProcess MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:14,047 [INFO] [508006 MainProcess MainThread] [patch_getenv.py:15]: get env PATH = /mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/Ascend/cann-9.0.0/tools/bishengir/bin:/usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:14,047 [INFO] [508006 MainProcess MainThread] [patch_getenv.py:15]: get env PATH = /mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/Ascend/cann-9.0.0/tools/bishengir/bin:/usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:14,047 [INFO] [508006 MainProcess MainThread] [patch_getenv.py:15]: get env PATH = /mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/Ascend/cann-9.0.0/tools/bishengir/bin:/usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:14,092 [INFO] [508006 MainProcess MainThread] [patch_getenv.py:15]: get env ASCEND_CUSTOM_OPP_PATH = /tmp/inplace_ftrl_ttk_workspace_opp 
+2026-08-21 02:22:14,092 [INFO] [508006 MainProcess MainThread] [patch_getenv.py:15]: get env ASCEND_CUSTOM_OPP_PATH = /tmp/inplace_ftrl_ttk_workspace_opp 
+2026-08-21 02:22:14,092 [INFO] [508006 MainProcess MainThread] [patch_getenv.py:15]: get env ASCEND_CUSTOM_OPP_PATH = /tmp/inplace_ftrl_ttk_workspace_opp 
+2026-08-21 02:22:14,093 [INFO] [508006 MainProcess MainThread] [patch_getenv.py:15]: get env PYTHONPATH = /usr/local/Ascend/cann-9.0.0/python/site-packages:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe:/home/z00982109/reference/ops-test-kit-latest:/home/z00982109/reference/ops-nn/optim/inplace_apply_ftrl/tests: 
+2026-08-21 02:22:14,093 [INFO] [508006 MainProcess MainThread] [patch_getenv.py:15]: get env PYTHONPATH = /usr/local/Ascend/cann-9.0.0/python/site-packages:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe:/home/z00982109/reference/ops-test-kit-latest:/home/z00982109/reference/ops-nn/optim/inplace_apply_ftrl/tests: 
+2026-08-21 02:22:14,093 [INFO] [508006 MainProcess MainThread] [patch_getenv.py:15]: get env PYTHONPATH = /usr/local/Ascend/cann-9.0.0/python/site-packages:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe:/home/z00982109/reference/ops-test-kit-latest:/home/z00982109/reference/ops-nn/optim/inplace_apply_ftrl/tests: 
+2026-08-21 02:22:14,101 [INFO] [508006 MP MT] [bridge.py:299]: Command: ttk aclnn -i /home/z00982109/reference/ops-nn/optim/inplace_apply_ftrl/tests/blackbox_all.csv 
+2026-08-21 02:22:14,101 [INFO] [508006 MP MT] [instance_base.py:108]: TTK Profiling Start! 
+2026-08-21 02:22:14,102 [INFO] [508006 MP MT] [instance_base.py:109]: Mode: ASCEND_ONBOARD 
+2026-08-21 02:22:14,103 [INFO] [508006 MP MT] [instance_base.py:112]: Device Platform: Ascend950PR_9579 
+2026-08-21 02:22:14,103 [INFO] [508006 MP MT] [instance_base.py:119]: Device Count: 8 
+2026-08-21 02:22:14,103 [INFO] [508006 MP MT] [instance_base.py:345]: Preparing testcases ... 
+2026-08-21 02:22:14,103 [INFO] [508006 MP MT] [instance_base.py:347]: Reading testcase file /home/z00982109/reference/ops-nn/optim/inplace_apply_ftrl/tests/blackbox_all.csv ... 
+2026-08-21 02:22:14,103 [INFO] [508006 MP MT] [instance_base.py:410]: Input testcase file is not a valid zip file, switch to normal csv mode... 
+2026-08-21 02:22:14,103 [INFO] [508006 MP MT] [instance_base.py:600]: Reading normal csv testcases... 
+2026-08-21 02:22:14,189 [INFO] [508006 TestcaseManager aclnnInplaceApplyFtrl_L1_032] [patch_getenv.py:15]: get env TTK_FULL_SOC_VERSION = Ascend950PR_9579 
+2026-08-21 02:22:14,189 [INFO] [508006 TestcaseManager aclnnInplaceApplyFtrl_L1_032] [patch_getenv.py:15]: get env TTK_FULL_SOC_VERSION = Ascend950PR_9579 
+2026-08-21 02:22:14,189 [INFO] [508006 TestcaseManager aclnnInplaceApplyFtrl_L1_032] [patch_getenv.py:15]: get env TTK_FULL_SOC_VERSION = Ascend950PR_9579 
+2026-08-21 02:22:14,189 [INFO] [508006 TestcaseManager aclnnInplaceApplyFtrl_L1_032] [op_info_keeper.py:329]: Loading vendor op info from: /usr/local/Ascend/cann-9.0.0/opp/vendors/InplaceApplyFtrl_nn/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-08-21 02:22:14,189 [INFO] [508006 TestcaseManager aclnnInplaceApplyFtrl_L1_032] [op_info_keeper.py:329]: Loading vendor op info from: /usr/local/Ascend/cann-9.0.0/opp/vendors/InplaceApplyFtrl/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-08-21 02:22:14,189 [INFO] [508006 TestcaseManager aclnnInplaceApplyFtrl_L1_032] [op_info_keeper.py:329]: Loading vendor op info from: /usr/local/Ascend/cann-9.0.0/opp/vendors/custom_cv/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-08-21 02:22:14,189 [INFO] [508006 TestcaseManager aclnnInplaceApplyFtrl_L1_032] [op_info_keeper.py:329]: Loading custom op info from: /tmp/inplace_ftrl_ttk_workspace_opp/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-08-21 02:22:14,214 [INFO] [508006 MP MT] [instance_base.py:351]: Checking testcase name... 
+2026-08-21 02:22:14,214 [INFO] [508006 MP MT] [instance_base.py:354]: Case number: 4 
+2026-08-21 02:22:14,869 [INFO] [508006 MP MT] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:14,869 [INFO] [508006 MP MT] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:14,869 [INFO] [508006 MP MT] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:15,226 [INFO] [508006 MP MT] [object.py:138]: Launching knowledge base Server process 
+2026-08-21 02:22:17,446 [INFO] [508152 MainProcess MainThread] [patch_getenv.py:15]: get env TTK_TENANT_ID = 65ede7bcee5f 
+2026-08-21 02:22:17,446 [INFO] [508152 MainProcess MainThread] [patch_getenv.py:15]: get env TTK_TENANT_ID = 65ede7bcee5f 
+2026-08-21 02:22:17,446 [INFO] [508152 MainProcess MainThread] [patch_getenv.py:15]: get env TTK_TENANT_ID = 65ede7bcee5f 
+2026-08-21 02:22:17,458 [INFO] [508153 MainProcess MainThread] [patch_getenv.py:15]: get env TTK_TENANT_ID = 65ede7bcee5f 
+2026-08-21 02:22:17,458 [INFO] [508153 MainProcess MainThread] [patch_getenv.py:15]: get env TTK_TENANT_ID = 65ede7bcee5f 
+2026-08-21 02:22:17,458 [INFO] [508153 MainProcess MainThread] [patch_getenv.py:15]: get env TTK_TENANT_ID = 65ede7bcee5f 
+2026-08-21 02:22:17,474 [INFO] [508006 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.CREATED !!! Update ... 
+2026-08-21 02:22:17.609172: I tensorflow/core/util/port.cc:113] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+2026-08-21 02:22:17.628146: I tensorflow/core/platform/cpu_feature_guard.cc:182] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+To enable the following instructions: AVX2 AVX512F AVX512_VNNI AVX512_BF16 AVX_VNNI FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+2026-08-21 02:22:18,302 [INFO] [508183 KBS MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:18,302 [INFO] [508183 KBS MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:18,302 [INFO] [508183 KBS MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:18,475 [INFO] [508006 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.CREATED !!! Update ... 
+2026-08-21 02:22:19,475 [INFO] [508006 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.LAUNCHED !!! Update ... 
+2026-08-21 02:22:19,478 [INFO] [508183 KBS MT] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:19,478 [INFO] [508183 KBS MT] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:19,478 [INFO] [508183 KBS MT] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:19,702 [INFO] [508183 KBS MT] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:19,702 [INFO] [508183 KBS MT] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:19,702 [INFO] [508183 KBS MT] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:20,255 [INFO] [508183 KBS MT] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:20,255 [INFO] [508183 KBS MT] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:20,255 [INFO] [508183 KBS MT] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:20,300 [INFO] [508183 KBS MT] [knowledge_base.py:33]: KnowledgeBaseInterface init success. 
+2026-08-21 02:22:20,301 [INFO] [508183 KBS MT] [patch_getenv.py:15]: get env TTK_FULL_SOC_VERSION = Ascend950PR_9579 
+2026-08-21 02:22:20,301 [INFO] [508183 KBS MT] [patch_getenv.py:15]: get env TTK_FULL_SOC_VERSION = Ascend950PR_9579 
+2026-08-21 02:22:20,301 [INFO] [508183 KBS MT] [patch_getenv.py:15]: get env TTK_FULL_SOC_VERSION = Ascend950PR_9579 
+2026-08-21 02:22:20,476 [INFO] [508006 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.WAITING !!! Update ... 
+2026-08-21 02:22:21,476 [INFO] [508006 MP MT] [object.py:149]: Knowledge base Server Pid: 508183 
+2026-08-21 02:22:21,477 [INFO] [508006 MP MT] [instance_base.py:427]: Initialize output csv file... 
+2026-08-21 02:22:21,521 [INFO] [508006 MP MT] [instance_base.py:158]: Process per device: 1 
+2026-08-21 02:22:21,522 [INFO] [508006 MP MT] [instance_base.py:160]: Preparing Task Executors... 
+2026-08-21 02:22:21.668159: I tensorflow/core/util/port.cc:113] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+2026-08-21 02:22:21.679643: I tensorflow/core/util/port.cc:113] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+2026-08-21 02:22:21.687669: I tensorflow/core/platform/cpu_feature_guard.cc:182] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+To enable the following instructions: AVX2 AVX512F AVX512_VNNI AVX512_BF16 AVX_VNNI FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+2026-08-21 02:22:21.689408: I tensorflow/core/util/port.cc:113] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+2026-08-21 02:22:21.699431: I tensorflow/core/platform/cpu_feature_guard.cc:182] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+To enable the following instructions: AVX2 AVX512F AVX512_VNNI AVX512_BF16 AVX_VNNI FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+2026-08-21 02:22:21.709649: I tensorflow/core/platform/cpu_feature_guard.cc:182] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+To enable the following instructions: AVX2 AVX512F AVX512_VNNI AVX512_BF16 AVX_VNNI FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+2026-08-21 02:22:21.711704: I tensorflow/core/util/port.cc:113] oneDNN custom operations are on. You may see slightly different numerical results due to floating-point round-off errors from different computation orders. To turn them off, set the environment variable `TF_ENABLE_ONEDNN_OPTS=0`.
+2026-08-21 02:22:21.731307: I tensorflow/core/platform/cpu_feature_guard.cc:182] This TensorFlow binary is optimized to use available CPU instructions in performance-critical operations.
+To enable the following instructions: AVX2 AVX512F AVX512_VNNI AVX512_BF16 AVX_VNNI FMA, in other operations, rebuild TensorFlow with the appropriate compiler flags.
+2026-08-21 02:22:22,380 [INFO] [508242 D0P0 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,380 [INFO] [508242 D0P0 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,380 [INFO] [508242 D0P0 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,391 [INFO] [508244 D1P0 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,391 [INFO] [508244 D1P0 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,391 [INFO] [508244 D1P0 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,397 [INFO] [508248 D3P0 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,397 [INFO] [508248 D3P0 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,397 [INFO] [508248 D3P0 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,407 [INFO] [508246 D2P0 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,407 [INFO] [508246 D2P0 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,407 [INFO] [508246 D2P0 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,491 [INFO] [508187 MainProcess MainThread] [patch_getenv.py:15]: get env TTK_TENANT_ID = 65ede7bcee5f 
+2026-08-21 02:22:22,491 [INFO] [508187 MainProcess MainThread] [patch_getenv.py:15]: get env TTK_TENANT_ID = 65ede7bcee5f 
+2026-08-21 02:22:22,491 [INFO] [508187 MainProcess MainThread] [patch_getenv.py:15]: get env TTK_TENANT_ID = 65ede7bcee5f 
+2026-08-21 02:22:22,582 [INFO] [508183 KBS MT] [patch_getenv.py:15]: get env HOME = /root 
+2026-08-21 02:22:22,582 [INFO] [508183 KBS MT] [patch_getenv.py:15]: get env HOME = /root 
+2026-08-21 02:22:22,582 [INFO] [508183 KBS MT] [patch_getenv.py:15]: get env HOME = /root 
+2026-08-21 02:22:22,618 [INFO] [508314 ForkServerProcess-1:2 MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:22,630 [INFO] [508316 ForkServerProcess-1:3 MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:22,643 [INFO] [508318 ForkServerProcess-1:4 MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:22,618 [INFO] [508314 ForkServerProcess-1:2 MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:22,643 [INFO] [508318 ForkServerProcess-1:4 MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:22,643 [INFO] [508318 ForkServerProcess-1:4 MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:22,618 [INFO] [508314 ForkServerProcess-1:2 MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:22,644 [INFO] [508318 ForkServerProcess-1:4 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,644 [INFO] [508318 ForkServerProcess-1:4 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,630 [INFO] [508316 ForkServerProcess-1:3 MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:22,644 [INFO] [508318 ForkServerProcess-1:4 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,644 [INFO] [508314 ForkServerProcess-1:2 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,630 [INFO] [508316 ForkServerProcess-1:3 MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:22,644 [INFO] [508314 ForkServerProcess-1:2 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,644 [INFO] [508314 ForkServerProcess-1:2 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,644 [INFO] [508316 ForkServerProcess-1:3 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,644 [INFO] [508316 ForkServerProcess-1:3 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,644 [INFO] [508316 ForkServerProcess-1:3 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,653 [INFO] [508320 ForkServerProcess-1:5 MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:22,653 [INFO] [508320 ForkServerProcess-1:5 MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:22,653 [INFO] [508320 ForkServerProcess-1:5 MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:22,654 [INFO] [508320 ForkServerProcess-1:5 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,654 [INFO] [508320 ForkServerProcess-1:5 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,654 [INFO] [508320 ForkServerProcess-1:5 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,665 [INFO] [508322 ForkServerProcess-1:6 MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:22,665 [INFO] [508322 ForkServerProcess-1:6 MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:22,665 [INFO] [508322 ForkServerProcess-1:6 MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:22,665 [INFO] [508322 ForkServerProcess-1:6 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,665 [INFO] [508322 ForkServerProcess-1:6 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,665 [INFO] [508322 ForkServerProcess-1:6 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,674 [INFO] [508324 ForkServerProcess-1:7 MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:22,674 [INFO] [508324 ForkServerProcess-1:7 MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:22,674 [INFO] [508324 ForkServerProcess-1:7 MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:22,675 [INFO] [508324 ForkServerProcess-1:7 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,675 [INFO] [508324 ForkServerProcess-1:7 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,675 [INFO] [508324 ForkServerProcess-1:7 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,682 [INFO] [508326 ForkServerProcess-1:8 MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:22,682 [INFO] [508326 ForkServerProcess-1:8 MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:22,682 [INFO] [508326 ForkServerProcess-1:8 MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:22,682 [INFO] [508326 ForkServerProcess-1:8 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,682 [INFO] [508326 ForkServerProcess-1:8 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,682 [INFO] [508326 ForkServerProcess-1:8 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,688 [INFO] [508328 ForkServerProcess-1:9 MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:22,688 [INFO] [508328 ForkServerProcess-1:9 MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:22,688 [INFO] [508328 ForkServerProcess-1:9 MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:22,688 [INFO] [508328 ForkServerProcess-1:9 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,688 [INFO] [508328 ForkServerProcess-1:9 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,688 [INFO] [508328 ForkServerProcess-1:9 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,694 [INFO] [508330 ForkServerProcess-1:10 MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:22,694 [INFO] [508330 ForkServerProcess-1:10 MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:22,694 [INFO] [508330 ForkServerProcess-1:10 MainThread] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:22,694 [INFO] [508330 ForkServerProcess-1:10 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,694 [INFO] [508330 ForkServerProcess-1:10 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,694 [INFO] [508330 ForkServerProcess-1:10 MainThread] [patch_getenv.py:15]: get env PATH = /usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/mnt/docker/common/miniconda3/bin:/mnt/docker/common/miniconda3/condabin:/root/.nvm/versions/node/v24.16.0/bin:/root/.local/bin:/root/.local/bin:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin 
+2026-08-21 02:22:22,869 [INFO] [508314 ForkServerProcess-1:2 MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:22,869 [INFO] [508314 ForkServerProcess-1:2 MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:22,869 [INFO] [508314 ForkServerProcess-1:2 MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:22,878 [INFO] [508320 ForkServerProcess-1:5 MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:22,878 [INFO] [508320 ForkServerProcess-1:5 MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:22,878 [INFO] [508320 ForkServerProcess-1:5 MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:22,880 [INFO] [508316 ForkServerProcess-1:3 MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:22,880 [INFO] [508316 ForkServerProcess-1:3 MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:22,880 [INFO] [508316 ForkServerProcess-1:3 MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:22,886 [INFO] [508318 ForkServerProcess-1:4 MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:22,886 [INFO] [508318 ForkServerProcess-1:4 MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:22,886 [INFO] [508318 ForkServerProcess-1:4 MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:22,887 [INFO] [508322 ForkServerProcess-1:6 MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:22,887 [INFO] [508322 ForkServerProcess-1:6 MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:22,887 [INFO] [508322 ForkServerProcess-1:6 MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:22,891 [INFO] [508324 ForkServerProcess-1:7 MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:22,891 [INFO] [508324 ForkServerProcess-1:7 MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:22,891 [INFO] [508324 ForkServerProcess-1:7 MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:22,904 [INFO] [508328 ForkServerProcess-1:9 MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:22,904 [INFO] [508328 ForkServerProcess-1:9 MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:22,904 [INFO] [508328 ForkServerProcess-1:9 MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:22,906 [INFO] [508326 ForkServerProcess-1:8 MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:22,906 [INFO] [508326 ForkServerProcess-1:8 MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:22,906 [INFO] [508326 ForkServerProcess-1:8 MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:22,911 [INFO] [508330 ForkServerProcess-1:10 MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:22,911 [INFO] [508330 ForkServerProcess-1:10 MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:22,911 [INFO] [508330 ForkServerProcess-1:10 MainThread] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:23,306 [INFO] [508320 ForkServerProcess-1:5 MainThread] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:23,306 [INFO] [508320 ForkServerProcess-1:5 MainThread] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:23,306 [INFO] [508320 ForkServerProcess-1:5 MainThread] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:23,312 [INFO] [508314 ForkServerProcess-1:2 MainThread] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:23,312 [INFO] [508314 ForkServerProcess-1:2 MainThread] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:23,312 [INFO] [508314 ForkServerProcess-1:2 MainThread] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:23,346 [INFO] [508324 ForkServerProcess-1:7 MainThread] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:23,346 [INFO] [508324 ForkServerProcess-1:7 MainThread] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:23,346 [INFO] [508324 ForkServerProcess-1:7 MainThread] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:23,347 [INFO] [508316 ForkServerProcess-1:3 MainThread] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:23,347 [INFO] [508316 ForkServerProcess-1:3 MainThread] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:23,347 [INFO] [508316 ForkServerProcess-1:3 MainThread] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:23,362 [INFO] [508322 ForkServerProcess-1:6 MainThread] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:23,362 [INFO] [508322 ForkServerProcess-1:6 MainThread] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:23,362 [INFO] [508322 ForkServerProcess-1:6 MainThread] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:23,379 [INFO] [508330 ForkServerProcess-1:10 MainThread] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:23,379 [INFO] [508330 ForkServerProcess-1:10 MainThread] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:23,379 [INFO] [508330 ForkServerProcess-1:10 MainThread] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:23,380 [INFO] [508318 ForkServerProcess-1:4 MainThread] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:23,380 [INFO] [508318 ForkServerProcess-1:4 MainThread] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:23,380 [INFO] [508318 ForkServerProcess-1:4 MainThread] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:23,388 [INFO] [508328 ForkServerProcess-1:9 MainThread] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:23,388 [INFO] [508328 ForkServerProcess-1:9 MainThread] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:23,388 [INFO] [508328 ForkServerProcess-1:9 MainThread] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:23,418 [INFO] [508326 ForkServerProcess-1:8 MainThread] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:23,418 [INFO] [508326 ForkServerProcess-1:8 MainThread] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:23,418 [INFO] [508326 ForkServerProcess-1:8 MainThread] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:24,130 [INFO] [508006 MP MT] [instance_base.py:287]: 
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 8) Progress: 0% 0 / 4 ET: 8s Rev: 8823b9f                                                                                                                             |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_9579 V100 ???C OK        | 508242 D0P0             UNKNOWN              IDLE     0s  | 1   Ascend950PR_9579 V100 ???C OK        | 508244 D1P0             UNKNOWN              IDLE     1s  |
+| AIC   0  % 100  Mhz / 1650 Mhz           |                                                           | AIC   0  % 100  Mhz / 1650 Mhz           |                                                           |
+| VEC   0  % ???? Mhz                      |                                                           | VEC   0  % ???? Mhz                      |                                                           |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      |                                                           | HBM   5  % 3200 Mhz Bandwidth: 0  %      |                                                           |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+
+| 2   Ascend950PR_9579 V100 ???C OK        | 508246 D2P0             UNKNOWN              IDLE     1s  | 3   Ascend950PR_9579 V100 ???C OK        | 508248 D3P0             UNKNOWN              IDLE     1s  |
+| AIC   100% 1650 Mhz / 1650 Mhz           |                                                           | AIC   100% 1650 Mhz / 1650 Mhz           |                                                           |
+| VEC   40 % ???? Mhz                      |                                                           | VEC   38 % ???? Mhz                      |                                                           |
+| HBM   94 % 3200 Mhz Bandwidth: 33 %      |                                                           | HBM   93 % 3200 Mhz Bandwidth: 32 %      |                                                           |
++-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------+ 
+2026-08-21 02:22:24,144 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 DynEstablishInterface] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:24,144 [INFO] [508242 aclnnInplaceApplyFtrl_L1_445 DynEstablishInterface] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:24,144 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 DynEstablishInterface] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:24,144 [INFO] [508246 aclnnInplaceApplyFtrl_L1_476 DynEstablishInterface] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:24,144 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 DynEstablishInterface] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:24,144 [INFO] [508242 aclnnInplaceApplyFtrl_L1_445 DynEstablishInterface] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:24,144 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 DynEstablishInterface] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:24,144 [INFO] [508246 aclnnInplaceApplyFtrl_L1_476 DynEstablishInterface] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:24,144 [INFO] [508242 aclnnInplaceApplyFtrl_L1_445 DynEstablishInterface] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:24,144 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 DynEstablishInterface] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:24,144 [INFO] [508246 aclnnInplaceApplyFtrl_L1_476 DynEstablishInterface] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:24,144 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 DynEstablishInterface] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /usr/local/Ascend/cann-9.0.0/lib64:/usr/local/Ascend/cann-9.0.0/lib64/plugin/opskernel:/usr/local/Ascend/cann-9.0.0/lib64/plugin/nnengine:/usr/local/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/lib:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/examples:/usr/local/Ascend/nnal/atb/latest/atb/cxx_abi_1/tests/atbopstest:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-21 02:22:24,368 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 DynEstablishInterface] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:24,368 [INFO] [508246 aclnnInplaceApplyFtrl_L1_476 DynEstablishInterface] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:24,368 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 DynEstablishInterface] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:24,368 [INFO] [508246 aclnnInplaceApplyFtrl_L1_476 DynEstablishInterface] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:24,368 [INFO] [508246 aclnnInplaceApplyFtrl_L1_476 DynEstablishInterface] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:24,368 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 DynEstablishInterface] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:24,369 [INFO] [508242 aclnnInplaceApplyFtrl_L1_445 DynEstablishInterface] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:24,369 [INFO] [508242 aclnnInplaceApplyFtrl_L1_445 DynEstablishInterface] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:24,369 [INFO] [508242 aclnnInplaceApplyFtrl_L1_445 DynEstablishInterface] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:24,369 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 DynEstablishInterface] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:24,369 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 DynEstablishInterface] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:24,369 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 DynEstablishInterface] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /usr/local/Ascend/cann-9.0.0/opp 
+2026-08-21 02:22:24,790 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 DynEstablishInterface] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:24,790 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 DynEstablishInterface] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:24,790 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 DynEstablishInterface] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:24,851 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 OnDynCompilation] [patch_getenv.py:15]: get env TTK_FULL_SOC_VERSION = Ascend950PR_9579 
+2026-08-21 02:22:24,851 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 OnDynCompilation] [patch_getenv.py:15]: get env TTK_FULL_SOC_VERSION = Ascend950PR_9579 
+2026-08-21 02:22:24,851 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 OnDynCompilation] [patch_getenv.py:15]: get env TTK_FULL_SOC_VERSION = Ascend950PR_9579 
+2026-08-21 02:22:24,852 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 OnDynCompilation] [op_info_keeper.py:329]: Loading vendor op info from: /usr/local/Ascend/cann-9.0.0/opp/vendors/InplaceApplyFtrl_nn/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-08-21 02:22:24,852 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 OnDynCompilation] [op_info_keeper.py:329]: Loading vendor op info from: /usr/local/Ascend/cann-9.0.0/opp/vendors/InplaceApplyFtrl/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-08-21 02:22:24,852 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 OnDynCompilation] [op_info_keeper.py:329]: Loading vendor op info from: /usr/local/Ascend/cann-9.0.0/opp/vendors/custom_cv/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-08-21 02:22:24,852 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_CUSTOM_OPP_PATH = /tmp/inplace_ftrl_ttk_workspace_opp 
+2026-08-21 02:22:24,852 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_CUSTOM_OPP_PATH = /tmp/inplace_ftrl_ttk_workspace_opp 
+2026-08-21 02:22:24,852 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_CUSTOM_OPP_PATH = /tmp/inplace_ftrl_ttk_workspace_opp 
+2026-08-21 02:22:24,852 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 OnDynCompilation] [op_info_keeper.py:329]: Loading custom op info from: /tmp/inplace_ftrl_ttk_workspace_opp/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+start compile Ascend C operator InplaceApplyFtrl. kernel name is dyn_op_aclnnInplaceApplyFtrl_L1_242
+2026-08-21 02:22:24,877 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_GLOBAL_EVENT_ENABLE = 0 
+2026-08-21 02:22:24,877 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_GLOBAL_EVENT_ENABLE = 0 
+2026-08-21 02:22:24,877 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_GLOBAL_EVENT_ENABLE = 0 
+2026-08-21 02:22:24,878 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_SLOG_PRINT_TO_STDOUT = 0 
+2026-08-21 02:22:24,878 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_SLOG_PRINT_TO_STDOUT = 0 
+2026-08-21 02:22:24,878 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_SLOG_PRINT_TO_STDOUT = 0 
+2026-08-21 02:22:24,878 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_GLOBAL_LOG_LEVEL = 3 
+2026-08-21 02:22:24,878 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_GLOBAL_LOG_LEVEL = 3 
+2026-08-21 02:22:24,878 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_GLOBAL_LOG_LEVEL = 3 
+2026-08-21 02:22:24,908 [INFO] [508246 aclnnInplaceApplyFtrl_L1_476 DynEstablishInterface] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:24,908 [INFO] [508246 aclnnInplaceApplyFtrl_L1_476 DynEstablishInterface] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:24,908 [INFO] [508246 aclnnInplaceApplyFtrl_L1_476 DynEstablishInterface] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:24,935 [INFO] [508242 aclnnInplaceApplyFtrl_L1_445 DynEstablishInterface] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:24,935 [INFO] [508242 aclnnInplaceApplyFtrl_L1_445 DynEstablishInterface] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:24,935 [INFO] [508242 aclnnInplaceApplyFtrl_L1_445 DynEstablishInterface] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:24,935 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 DynEstablishInterface] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:24,935 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 DynEstablishInterface] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:24,935 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 DynEstablishInterface] [patch_getenv.py:15]: get env USER = root 
+2026-08-21 02:22:24,993 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 OnDynCompilation] [patch_getenv.py:15]: get env TTK_FULL_SOC_VERSION = Ascend950PR_9579 
+2026-08-21 02:22:24,993 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 OnDynCompilation] [patch_getenv.py:15]: get env TTK_FULL_SOC_VERSION = Ascend950PR_9579 
+2026-08-21 02:22:24,993 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 OnDynCompilation] [patch_getenv.py:15]: get env TTK_FULL_SOC_VERSION = Ascend950PR_9579 
+2026-08-21 02:22:24,995 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 OnDynCompilation] [op_info_keeper.py:329]: Loading vendor op info from: /usr/local/Ascend/cann-9.0.0/opp/vendors/InplaceApplyFtrl_nn/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-08-21 02:22:24,995 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 OnDynCompilation] [op_info_keeper.py:329]: Loading vendor op info from: /usr/local/Ascend/cann-9.0.0/opp/vendors/InplaceApplyFtrl/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-08-21 02:22:24,995 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 OnDynCompilation] [op_info_keeper.py:329]: Loading vendor op info from: /usr/local/Ascend/cann-9.0.0/opp/vendors/custom_cv/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-08-21 02:22:24,995 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_CUSTOM_OPP_PATH = /tmp/inplace_ftrl_ttk_workspace_opp 
+2026-08-21 02:22:24,995 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_CUSTOM_OPP_PATH = /tmp/inplace_ftrl_ttk_workspace_opp 
+2026-08-21 02:22:24,995 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_CUSTOM_OPP_PATH = /tmp/inplace_ftrl_ttk_workspace_opp 
+2026-08-21 02:22:24,995 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 OnDynCompilation] [op_info_keeper.py:329]: Loading custom op info from: /tmp/inplace_ftrl_ttk_workspace_opp/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+start compile Ascend C operator InplaceApplyFtrl. kernel name is dyn_op_aclnnInplaceApplyFtrl_L1_032
+2026-08-21 02:22:25,022 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_GLOBAL_EVENT_ENABLE = 0 
+2026-08-21 02:22:25,022 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_GLOBAL_EVENT_ENABLE = 0 
+2026-08-21 02:22:25,022 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_GLOBAL_EVENT_ENABLE = 0 
+2026-08-21 02:22:25,022 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_SLOG_PRINT_TO_STDOUT = 0 
+2026-08-21 02:22:25,022 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_SLOG_PRINT_TO_STDOUT = 0 
+2026-08-21 02:22:25,022 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_SLOG_PRINT_TO_STDOUT = 0 
+2026-08-21 02:22:25,022 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_GLOBAL_LOG_LEVEL = 3 
+2026-08-21 02:22:25,022 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_GLOBAL_LOG_LEVEL = 3 
+2026-08-21 02:22:25,022 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 OnDynCompilation] [patch_getenv.py:15]: get env ASCEND_GLOBAL_LOG_LEVEL = 3 
+[2026-08-21 02:22:26] [ERROR] [ascend950] 0_dyn In file included from /tmp/inplace_ftrl_ttk_workspace_opp/op_impl/ai_core/tbe/impl/dynamic/../ascendc/inplace_apply_ftrl/inplace_apply_ftrl.cpp:18:
+/tmp/inplace_ftrl_ttk_workspace_opp/op_impl/ai_core/tbe/impl/dynamic/../ascendc/inplace_apply_ftrl/./arch35/inplace_apply_ftrl.h:420:5: error: no matching function for call to 'Exp'
+    Exp<float, false, DEFAULT_EXP_CONFIG>(powNew_, powNew_, static_cast<uint32_t>(n));
+    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_unary_intf_impl.h:217:24: note: candidate template ignored: invalid explicitly-specified argument for template parameter 'config'
+__aicore__ inline void Exp(const LocalTensor<T>& dst, const LocalTensor<T>& src, const int32_t& count)
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/adv_api/math/exp.h:51:24: note: candidate template ignored: invalid explicitly-specified argument for template parameter 'isReuseSource'
+__aicore__ inline void Exp(const LocalTensor<T>& dstLocal, const LocalTensor<T>& srcLocal, const uint32_t calCount)
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/adv_api/math/exp.h:81:24: note: candidate function template not viable: requires 4 arguments, but 3 were provided
+__aicore__ inline void Exp(const LocalTensor<T>& dstLocal, const LocalTensor<T>& srcLocal,
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_unary_intf_impl.h:134:24: note: candidate function template not viable: requires 5 arguments, but 3 were provided
+__aicore__ inline void Exp(const LocalTensor<T>& dst, const LocalTensor<T>& src, uint64_t mask[],
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_unary_intf_impl.h:152:24: note: candidate function template not viable: requires 5 arguments, but 3 were provided
+__aicore__ inline void Exp(const LocalTensor<T>& dst, const LocalTensor<T>& src, uint64_t mask,
+                       ^
+In file included from /tmp/inplace_ftrl_ttk_workspace_opp/op_impl/ai_core/tbe/impl/dynamic/../ascendc/inplace_apply_ftrl/inplace_apply_ftrl.cpp:18:
+/tmp/inplace_ftrl_ttk_workspace_opp/op_impl/ai_core/tbe/impl/dynamic/../ascendc/inplace_apply_ftrl/./arch35/inplace_apply_ftrl.h:424:5: error: no matching function for call to 'Exp'
+    Exp<float, false, DEFAULT_EXP_CONFIG>(tmpB_, tmpB_, static_cast<uint32_t>(n));
+    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_unary_intf_impl.h:217:24: note: candidate template ignored: invalid explicitly-specified argument for template parameter 'config'
+__aicore__ inline void Exp(const LocalTensor<T>& dst, const LocalTensor<T>& src, const int32_t& count)
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/adv_api/math/exp.h:51:24: note: candidate template ignored: invalid explicitly-specified argument for template parameter 'isReuseSource'
+__aicore__ inline void Exp(const LocalTensor<T>& dstLocal, const LocalTensor<T>& srcLocal, const uint32_t calCount)
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/adv_api/math/exp.h:81:24: note: candidate function template not viable: requires 4 arguments, but 3 were provided
+__aicore__ inline void Exp(const LocalTensor<T>& dstLocal, const LocalTensor<T>& srcLocal,
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_unary_intf_impl.h:134:24: note: candidate function template not viable: requires 5 arguments, but 3 were provided
+__aicore__ inline void Exp(const LocalTensor<T>& dst, const LocalTensor<T>& src, uint64_t mask[],
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_unary_intf_impl.h:152:24: note: candidate function template not viable: requires 5 arguments, but 3 were provided
+__aicore__ inline void Exp(const LocalTensor<T>& dst, const LocalTensor<T>& src, uint64_t mask,
+                       ^
+2 errors generated.
+
+2026-08-21 02:22:26,349 [ERROR] [508248 aclnnInplaceApplyFtrl_L1_242 OnDynCompilation] [op_interface.py:357]: dynamic operator compile failure, mode: Dyn
+Operator: inplace_apply_ftrl
+***Params***
+var_in__ <class 'dict'>:
+{'shape': (-1, -1, -1, -1), 'ori_shape': (-1, -1, -1, -1), 'range': ((1, None), (1, None), (1, None), (1, None)), 'dtype': 'float16', 'format': 'ND', 'ori_format': 'ND'}
+accum_in__ <class 'dict'>:
+{'shape': (-1, -1, -1, -1), 'ori_shape': (-1, -1, -1, -1), 'range': ((1, None), (1, None), (1, None), (1, None)), 'dtype': 'float16', 'format': 'ND', 'ori_format': 'ND'}
+linear_in__ <class 'dict'>:
+{'shape': (-1, -1, -1, -1), 'ori_shape': (-1, -1, -1, -1), 'range': ((1, None), (1, None), (1, None), (1, None)), 'dtype': 'float16', 'format': 'ND', 'ori_format': 'ND'}
+grad_in__ <class 'dict'>:
+{'shape': (-1, -1, -1, -1), 'ori_shape': (-1, -1, -1, -1), 'range': ((1, None), (1, None), (1, None), (1, None)), 'dtype': 'float16', 'format': 'ND', 'ori_format': 'ND'}
+lr_in__ <class 'dict'>:
+{'shape': (-1,), 'ori_shape': (-1,), 'range': ((1, None),), 'dtype': 'float16', 'format': 'ND', 'ori_format': 'ND'}
+l1_in__ <class 'dict'>:
+{'shape': (-1,), 'ori_shape': (-1,), 'range': ((1, None),), 'dtype': 'float16', 'format': 'ND', 'ori_format': 'ND'}
+l2_in__ <class 'dict'>:
+{'shape': (-1,), 'ori_shape': (-1,), 'range': ((1, None),), 'dtype': 'float16', 'format': 'ND', 'ori_format': 'ND'}
+lr_power_in__ <class 'dict'>:
+{'shape': (-1,), 'ori_shape': (-1,), 'range': ((1, None),), 'dtype': 'float16', 'format': 'ND', 'ori_format': 'ND'}
+var_out_ <class 'dict'>:
+{'shape': (-1, -1, -1, -1), 'ori_shape': (-1, -1, -1, -1), 'range': ((1, None), (1, None), (1, None), (1, None)), 'dtype': 'float16', 'format': 'ND', 'ori_format': 'ND'}
+accum_out_ <class 'dict'>:
+{'shape': (-1, -1, -1, -1), 'ori_shape': (-1, -1, -1, -1), 'range': ((1, None), (1, None), (1, None), (1, None)), 'dtype': 'float16', 'format': 'ND', 'ori_format': 'ND'}
+linear_out_ <class 'dict'>:
+{'shape': (-1, -1, -1, -1), 'ori_shape': (-1, -1, -1, -1), 'range': ((1, None), (1, None), (1, None), (1, None)), 'dtype': 'float16', 'format': 'ND', 'ori_format': 'ND'}
+use_locking <class 'bool'>:
+False
+multiply_linear_by_lr <class 'bool'>:
+False
+kernel_name <class 'str'>:
+dyn_op_aclnnInplaceApplyFtrl_L1_242
+impl_mode <class 'str'>:
+UNKNOWN
+***Params*** 
+2026-08-21 02:22:26,349 [ERROR] [508248 aclnnInplaceApplyFtrl_L1_242 OnDynCompilation] [dynamic_compilation.py:201]: Compilation of Dyn operator dyn_op_aclnnInplaceApplyFtrl_L1_242 failed 
+Traceback (most recent call last):
+  File "/home/z00982109/reference/ops-test-kit-latest/ttk/core_modules/npu/op/compilation/dynamic_compilation.py", line 176, in dyn_compile
+    compile_ret_struct = interface.compile_dynamic_shape(ipt + opt, testcase, kernel_name, mode)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/z00982109/reference/ops-test-kit-latest/ttk/core_modules/operator/op_interface.py", line 275, in compile_dynamic_shape
+    return _compile_dynamic_shape()
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/z00982109/reference/ops-test-kit-latest/ttk/core_modules/operator/op_interface.py", line 265, in _compile_dynamic_shape
+    compile_time = self._compile_op(mode, testcase.op_name,
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/z00982109/reference/ops-test-kit-latest/ttk/core_modules/operator/op_interface.py", line 351, in _compile_op
+    op_func(*copy.deepcopy(tensor_list), **copy.deepcopy(op_kwargs))
+  File "/usr/local/Ascend/cann-9.0.0/python/site-packages/asc_op_compile_base/common/register/operation_func_mgr.py", line 55, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/Ascend/cann-9.0.0/python/site-packages/asc_op_compile_base/common/utils/para_check.py", line 527, in _in_wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/inplace_ftrl_ttk_workspace_opp/op_impl/ai_core/tbe/impl/dynamic/inplace_apply_ftrl.py", line 233, in inplace_apply_ftrl
+    compile_op(src, origin_func_name, op_info, options, code_channel, '{}')
+  File "/usr/local/Ascend/cann-9.0.0/python/site-packages/asc_op_compile_base/asc_op_compiler/compile_op.py", line 1422, in compile_op
+    compile_op_common_part(cce_file, origin_func_name, op_info, compile_option_tuple, infered_info_from_ifile,
+  File "/usr/local/Ascend/cann-9.0.0/python/site-packages/asc_op_compile_base/asc_op_compiler/compile_op.py", line 1257, in compile_op_common_part
+    code_channel, hardware_sync_in_asm = get_code_channel_v220_by_first_tiling_key(
+                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/Ascend/cann-9.0.0/python/site-packages/asc_op_compile_base/asc_op_compiler/ascendc_compile_v220.py", line 650, in get_code_channel_v220_by_first_tiling_key
+    CommonUtility.dump_build_log(out.decode(), compile_cmd, CompileStage.INFERCHANNEL, proc.returncode)
+  File "/usr/local/Ascend/cann-9.0.0/python/site-packages/asc_op_compile_base/asc_op_compiler/ascendc_common_utility.py", line 617, in dump_build_log
+    raise Exception("An error occurred during compile phases of {}, msg is {}".\
+Exception: An error occurred during compile phases of CompileStage.INFERCHANNEL, msg is In file included from /tmp/inplace_ftrl_ttk_workspace_opp/op_impl/ai_core/tbe/impl/dynamic/../ascendc/inplace_apply_ftrl/inplace_apply_ftrl.cpp:18:
+/tmp/inplace_ftrl_ttk_workspace_opp/op_impl/ai_core/tbe/impl/dynamic/../ascendc/inplace_apply_ftrl/./arch35/inplace_apply_ftrl.h:420:5: error: no matching function for call to 'Exp'
+    Exp<float, false, DEFAULT_EXP_CONFIG>(powNew_, powNew_, static_cast<uint32_t>(n));
+    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_unary_intf_impl.h:217:24: note: candidate template ignored: invalid explicitly-specified argument for template parameter 'config'
+__aicore__ inline void Exp(const LocalTensor<T>& dst, const LocalTensor<T>& src, const int32_t& count)
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/adv_api/math/exp.h:51:24: note: candidate template ignored: invalid explicitly-specified argument for template parameter 'isReuseSource'
+__aicore__ inline void Exp(const LocalTensor<T>& dstLocal, const LocalTensor<T>& srcLocal, const uint32_t calCount)
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/adv_api/math/exp.h:81:24: note: candidate function template not viable: requires 4 arguments, but 3 were provided
+__aicore__ inline void Exp(const LocalTensor<T>& dstLocal, const LocalTensor<T>& srcLocal,
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_unary_intf_impl.h:134:24: note: candidate function template not viable: requires 5 arguments, but 3 were provided
+__aicore__ inline void Exp(const LocalTensor<T>& dst, const LocalTensor<T>& src, uint64_t mask[],
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_unary_intf_impl.h:152:24: note: candidate function template not viable: requires 5 arguments, but 3 were provided
+__aicore__ inline void Exp(const LocalTensor<T>& dst, const LocalTensor<T>& src, uint64_t mask,
+                       ^
+In file included from /tmp/inplace_ftrl_ttk_workspace_opp/op_impl/ai_core/tbe/impl/dynamic/../ascendc/inplace_apply_ftrl/inplace_apply_ftrl.cpp:18:
+/tmp/inplace_ftrl_ttk_workspace_opp/op_impl/ai_core/tbe/impl/dynamic/../ascendc/inplace_apply_ftrl/./arch35/inplace_apply_ftrl.h:424:5: error: no matching function for call to 'Exp'
+    Exp<float, false, DEFAULT_EXP_CONFIG>(tmpB_, tmpB_, static_cast<uint32_t>(n));
+    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_unary_intf_impl.h:217:24: note: candidate template ignored: invalid explicitly-specified argument for template parameter 'config'
+__aicore__ inline void Exp(const LocalTensor<T>& dst, const LocalTensor<T>& src, const int32_t& count)
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/adv_api/math/exp.h:51:24: note: candidate template ignored: invalid explicitly-specified argument for template parameter 'isReuseSource'
+__aicore__ inline void Exp(const LocalTensor<T>& dstLocal, const LocalTensor<T>& srcLocal, const uint32_t calCount)
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/adv_api/math/exp.h:81:24: note: candidate function template not viable: requires 4 arguments, but 3 were provided
+__aicore__ inline void Exp(const LocalTensor<T>& dstLocal, const LocalTensor<T>& srcLocal,
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_unary_intf_impl.h:134:24: note: candidate function template not viable: requires 5 arguments, but 3 were provided
+__aicore__ inline void Exp(const LocalTensor<T>& dst, const LocalTensor<T>& src, uint64_t mask[],
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_unary_intf_impl.h:152:24: note: candidate function template not viable: requires 5 arguments, but 3 were provided
+__aicore__ inline void Exp(const LocalTensor<T>& dst, const LocalTensor<T>& src, uint64_t mask,
+                       ^
+2 errors generated.
+
+[2026-08-21 02:22:26] [ERROR] [ascend950] 0_dyn In file included from /tmp/inplace_ftrl_ttk_workspace_opp/op_impl/ai_core/tbe/impl/dynamic/../ascendc/inplace_apply_ftrl/inplace_apply_ftrl.cpp:18:
+/tmp/inplace_ftrl_ttk_workspace_opp/op_impl/ai_core/tbe/impl/dynamic/../ascendc/inplace_apply_ftrl/./arch35/inplace_apply_ftrl.h:420:5: error: no matching function for call to 'Exp'
+    Exp<float, false, DEFAULT_EXP_CONFIG>(powNew_, powNew_, static_cast<uint32_t>(n));
+    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_unary_intf_impl.h:217:24: note: candidate template ignored: invalid explicitly-specified argument for template parameter 'config'
+__aicore__ inline void Exp(const LocalTensor<T>& dst, const LocalTensor<T>& src, const int32_t& count)
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/adv_api/math/exp.h:51:24: note: candidate template ignored: invalid explicitly-specified argument for template parameter 'isReuseSource'
+__aicore__ inline void Exp(const LocalTensor<T>& dstLocal, const LocalTensor<T>& srcLocal, const uint32_t calCount)
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/adv_api/math/exp.h:81:24: note: candidate function template not viable: requires 4 arguments, but 3 were provided
+__aicore__ inline void Exp(const LocalTensor<T>& dstLocal, const LocalTensor<T>& srcLocal,
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_unary_intf_impl.h:134:24: note: candidate function template not viable: requires 5 arguments, but 3 were provided
+__aicore__ inline void Exp(const LocalTensor<T>& dst, const LocalTensor<T>& src, uint64_t mask[],
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_unary_intf_impl.h:152:24: note: candidate function template not viable: requires 5 arguments, but 3 were provided
+__aicore__ inline void Exp(const LocalTensor<T>& dst, const LocalTensor<T>& src, uint64_t mask,
+                       ^
+In file included from /tmp/inplace_ftrl_ttk_workspace_opp/op_impl/ai_core/tbe/impl/dynamic/../ascendc/inplace_apply_ftrl/inplace_apply_ftrl.cpp:18:
+/tmp/inplace_ftrl_ttk_workspace_opp/op_impl/ai_core/tbe/impl/dynamic/../ascendc/inplace_apply_ftrl/./arch35/inplace_apply_ftrl.h:424:5: error: no matching function for call to 'Exp'
+    Exp<float, false, DEFAULT_EXP_CONFIG>(tmpB_, tmpB_, static_cast<uint32_t>(n));
+    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_unary_intf_impl.h:217:24: note: candidate template ignored: invalid explicitly-specified argument for template parameter 'config'
+__aicore__ inline void Exp(const LocalTensor<T>& dst, const LocalTensor<T>& src, const int32_t& count)
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/adv_api/math/exp.h:51:24: note: candidate template ignored: invalid explicitly-specified argument for template parameter 'isReuseSource'
+__aicore__ inline void Exp(const LocalTensor<T>& dstLocal, const LocalTensor<T>& srcLocal, const uint32_t calCount)
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/adv_api/math/exp.h:81:24: note: candidate function template not viable: requires 4 arguments, but 3 were provided
+__aicore__ inline void Exp(const LocalTensor<T>& dstLocal, const LocalTensor<T>& srcLocal,
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_unary_intf_impl.h:134:24: note: candidate function template not viable: requires 5 arguments, but 3 were provided
+__aicore__ inline void Exp(const LocalTensor<T>& dst, const LocalTensor<T>& src, uint64_t mask[],
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_unary_intf_impl.h:152:24: note: candidate function template not viable: requires 5 arguments, but 3 were provided
+__aicore__ inline void Exp(const LocalTensor<T>& dst, const LocalTensor<T>& src, uint64_t mask,
+                       ^
+2 errors generated.
+
+2026-08-21 02:22:26,509 [ERROR] [508244 aclnnInplaceApplyFtrl_L1_032 OnDynCompilation] [op_interface.py:357]: dynamic operator compile failure, mode: Dyn
+Operator: inplace_apply_ftrl
+***Params***
+var_in__ <class 'dict'>:
+{'shape': (-1, -1, -1, -1, -1, -1, -1), 'ori_shape': (-1, -1, -1, -1, -1, -1, -1), 'range': ((1, None), (1, None), (1, None), (1, None), (1, None), (1, None), (1, None)), 'dtype': 'bfloat16', 'format': 'ND', 'ori_format': 'ND'}
+accum_in__ <class 'dict'>:
+{'shape': (-1, -1, -1, -1, -1, -1, -1), 'ori_shape': (-1, -1, -1, -1, -1, -1, -1), 'range': ((1, None), (1, None), (1, None), (1, None), (1, None), (1, None), (1, None)), 'dtype': 'bfloat16', 'format': 'ND', 'ori_format': 'ND'}
+linear_in__ <class 'dict'>:
+{'shape': (-1, -1, -1, -1, -1, -1, -1), 'ori_shape': (-1, -1, -1, -1, -1, -1, -1), 'range': ((1, None), (1, None), (1, None), (1, None), (1, None), (1, None), (1, None)), 'dtype': 'bfloat16', 'format': 'ND', 'ori_format': 'ND'}
+grad_in__ <class 'dict'>:
+{'shape': (-1, -1, -1, -1, -1, -1, -1), 'ori_shape': (-1, -1, -1, -1, -1, -1, -1), 'range': ((1, None), (1, None), (1, None), (1, None), (1, None), (1, None), (1, None)), 'dtype': 'bfloat16', 'format': 'ND', 'ori_format': 'ND'}
+lr_in__ <class 'dict'>:
+{'shape': (-1,), 'ori_shape': (-1,), 'range': ((1, None),), 'dtype': 'bfloat16', 'format': 'ND', 'ori_format': 'ND'}
+l1_in__ <class 'dict'>:
+{'shape': (-1,), 'ori_shape': (-1,), 'range': ((1, None),), 'dtype': 'bfloat16', 'format': 'ND', 'ori_format': 'ND'}
+l2_in__ <class 'dict'>:
+{'shape': (-1,), 'ori_shape': (-1,), 'range': ((1, None),), 'dtype': 'bfloat16', 'format': 'ND', 'ori_format': 'ND'}
+lr_power_in__ <class 'dict'>:
+{'shape': (-1,), 'ori_shape': (-1,), 'range': ((1, None),), 'dtype': 'bfloat16', 'format': 'ND', 'ori_format': 'ND'}
+var_out_ <class 'dict'>:
+{'shape': (-1, -1, -1, -1, -1, -1, -1), 'ori_shape': (-1, -1, -1, -1, -1, -1, -1), 'range': ((1, None), (1, None), (1, None), (1, None), (1, None), (1, None), (1, None)), 'dtype': 'bfloat16', 'format': 'ND', 'ori_format': 'ND'}
+accum_out_ <class 'dict'>:
+{'shape': (-1, -1, -1, -1, -1, -1, -1), 'ori_shape': (-1, -1, -1, -1, -1, -1, -1), 'range': ((1, None), (1, None), (1, None), (1, None), (1, None), (1, None), (1, None)), 'dtype': 'bfloat16', 'format': 'ND', 'ori_format': 'ND'}
+linear_out_ <class 'dict'>:
+{'shape': (-1, -1, -1, -1, -1, -1, -1), 'ori_shape': (-1, -1, -1, -1, -1, -1, -1), 'range': ((1, None), (1, None), (1, None), (1, None), (1, None), (1, None), (1, None)), 'dtype': 'bfloat16', 'format': 'ND', 'ori_format': 'ND'}
+use_locking <class 'bool'>:
+False
+multiply_linear_by_lr <class 'bool'>:
+True
+kernel_name <class 'str'>:
+dyn_op_aclnnInplaceApplyFtrl_L1_032
+impl_mode <class 'str'>:
+UNKNOWN
+***Params*** 
+2026-08-21 02:22:26,509 [ERROR] [508244 aclnnInplaceApplyFtrl_L1_032 OnDynCompilation] [dynamic_compilation.py:201]: Compilation of Dyn operator dyn_op_aclnnInplaceApplyFtrl_L1_032 failed 
+Traceback (most recent call last):
+  File "/home/z00982109/reference/ops-test-kit-latest/ttk/core_modules/npu/op/compilation/dynamic_compilation.py", line 176, in dyn_compile
+    compile_ret_struct = interface.compile_dynamic_shape(ipt + opt, testcase, kernel_name, mode)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/z00982109/reference/ops-test-kit-latest/ttk/core_modules/operator/op_interface.py", line 275, in compile_dynamic_shape
+    return _compile_dynamic_shape()
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/z00982109/reference/ops-test-kit-latest/ttk/core_modules/operator/op_interface.py", line 265, in _compile_dynamic_shape
+    compile_time = self._compile_op(mode, testcase.op_name,
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/z00982109/reference/ops-test-kit-latest/ttk/core_modules/operator/op_interface.py", line 351, in _compile_op
+    op_func(*copy.deepcopy(tensor_list), **copy.deepcopy(op_kwargs))
+  File "/usr/local/Ascend/cann-9.0.0/python/site-packages/asc_op_compile_base/common/register/operation_func_mgr.py", line 55, in wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/Ascend/cann-9.0.0/python/site-packages/asc_op_compile_base/common/utils/para_check.py", line 527, in _in_wrapper
+    return func(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/inplace_ftrl_ttk_workspace_opp/op_impl/ai_core/tbe/impl/dynamic/inplace_apply_ftrl.py", line 233, in inplace_apply_ftrl
+    compile_op(src, origin_func_name, op_info, options, code_channel, '{}')
+  File "/usr/local/Ascend/cann-9.0.0/python/site-packages/asc_op_compile_base/asc_op_compiler/compile_op.py", line 1422, in compile_op
+    compile_op_common_part(cce_file, origin_func_name, op_info, compile_option_tuple, infered_info_from_ifile,
+  File "/usr/local/Ascend/cann-9.0.0/python/site-packages/asc_op_compile_base/asc_op_compiler/compile_op.py", line 1257, in compile_op_common_part
+    code_channel, hardware_sync_in_asm = get_code_channel_v220_by_first_tiling_key(
+                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/Ascend/cann-9.0.0/python/site-packages/asc_op_compile_base/asc_op_compiler/ascendc_compile_v220.py", line 650, in get_code_channel_v220_by_first_tiling_key
+    CommonUtility.dump_build_log(out.decode(), compile_cmd, CompileStage.INFERCHANNEL, proc.returncode)
+  File "/usr/local/Ascend/cann-9.0.0/python/site-packages/asc_op_compile_base/asc_op_compiler/ascendc_common_utility.py", line 617, in dump_build_log
+    raise Exception("An error occurred during compile phases of {}, msg is {}".\
+Exception: An error occurred during compile phases of CompileStage.INFERCHANNEL, msg is In file included from /tmp/inplace_ftrl_ttk_workspace_opp/op_impl/ai_core/tbe/impl/dynamic/../ascendc/inplace_apply_ftrl/inplace_apply_ftrl.cpp:18:
+/tmp/inplace_ftrl_ttk_workspace_opp/op_impl/ai_core/tbe/impl/dynamic/../ascendc/inplace_apply_ftrl/./arch35/inplace_apply_ftrl.h:420:5: error: no matching function for call to 'Exp'
+    Exp<float, false, DEFAULT_EXP_CONFIG>(powNew_, powNew_, static_cast<uint32_t>(n));
+    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_unary_intf_impl.h:217:24: note: candidate template ignored: invalid explicitly-specified argument for template parameter 'config'
+__aicore__ inline void Exp(const LocalTensor<T>& dst, const LocalTensor<T>& src, const int32_t& count)
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/adv_api/math/exp.h:51:24: note: candidate template ignored: invalid explicitly-specified argument for template parameter 'isReuseSource'
+__aicore__ inline void Exp(const LocalTensor<T>& dstLocal, const LocalTensor<T>& srcLocal, const uint32_t calCount)
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/adv_api/math/exp.h:81:24: note: candidate function template not viable: requires 4 arguments, but 3 were provided
+__aicore__ inline void Exp(const LocalTensor<T>& dstLocal, const LocalTensor<T>& srcLocal,
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_unary_intf_impl.h:134:24: note: candidate function template not viable: requires 5 arguments, but 3 were provided
+__aicore__ inline void Exp(const LocalTensor<T>& dst, const LocalTensor<T>& src, uint64_t mask[],
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_unary_intf_impl.h:152:24: note: candidate function template not viable: requires 5 arguments, but 3 were provided
+__aicore__ inline void Exp(const LocalTensor<T>& dst, const LocalTensor<T>& src, uint64_t mask,
+                       ^
+In file included from /tmp/inplace_ftrl_ttk_workspace_opp/op_impl/ai_core/tbe/impl/dynamic/../ascendc/inplace_apply_ftrl/inplace_apply_ftrl.cpp:18:
+/tmp/inplace_ftrl_ttk_workspace_opp/op_impl/ai_core/tbe/impl/dynamic/../ascendc/inplace_apply_ftrl/./arch35/inplace_apply_ftrl.h:424:5: error: no matching function for call to 'Exp'
+    Exp<float, false, DEFAULT_EXP_CONFIG>(tmpB_, tmpB_, static_cast<uint32_t>(n));
+    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_unary_intf_impl.h:217:24: note: candidate template ignored: invalid explicitly-specified argument for template parameter 'config'
+__aicore__ inline void Exp(const LocalTensor<T>& dst, const LocalTensor<T>& src, const int32_t& count)
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/adv_api/math/exp.h:51:24: note: candidate template ignored: invalid explicitly-specified argument for template parameter 'isReuseSource'
+__aicore__ inline void Exp(const LocalTensor<T>& dstLocal, const LocalTensor<T>& srcLocal, const uint32_t calCount)
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/adv_api/math/exp.h:81:24: note: candidate function template not viable: requires 4 arguments, but 3 were provided
+__aicore__ inline void Exp(const LocalTensor<T>& dstLocal, const LocalTensor<T>& srcLocal,
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_unary_intf_impl.h:134:24: note: candidate function template not viable: requires 5 arguments, but 3 were provided
+__aicore__ inline void Exp(const LocalTensor<T>& dst, const LocalTensor<T>& src, uint64_t mask[],
+                       ^
+/usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include/basic_api/../../impl/basic_api/kernel_operator_vec_unary_intf_impl.h:152:24: note: candidate function template not viable: requires 5 arguments, but 3 were provided
+__aicore__ inline void Exp(const LocalTensor<T>& dst, const LocalTensor<T>& src, uint64_t mask,
+                       ^
+2 errors generated.
+
+2026-08-21 02:22:26,822 [INFO] [508248 aclnnInplaceApplyFtrl_L1_242 OnParseParameters] [profiling.py:436]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_COMPILE_FAILURE      DYN_GOLD: DYN_COMPILE_FAILURE      DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+########################
+ 
+2026-08-21 02:22:26,985 [INFO] [508244 aclnnInplaceApplyFtrl_L1_032 OnParseParameters] [profiling.py:436]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_COMPILE_FAILURE      DYN_GOLD: DYN_COMPILE_FAILURE      DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+########################
+ 
+2026-08-21 02:22:27,224 [INFO] [508248 aclnnInplaceApplyFtrl_L1_476 OnParseParameters] [profiling.py:436]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_COMPILE_FAILURE      DYN_GOLD: DYN_COMPILE_FAILURE      DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+########################
+ 
+2026-08-21 02:22:27,224 [INFO] [508248 aclnnInplaceApplyFtrl_L1_476 OnParseParameters] [profiling.py:436]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_COMPILE_FAILURE      DYN_GOLD: DYN_COMPILE_FAILURE      DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+########################
+ 
+2026-08-21 02:22:27,371 [INFO] [508244 aclnnInplaceApplyFtrl_L1_445 OnParseParameters] [profiling.py:436]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_COMPILE_FAILURE      DYN_GOLD: DYN_COMPILE_FAILURE      DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+########################
+ 
+2026-08-21 02:22:27,371 [INFO] [508244 aclnnInplaceApplyFtrl_L1_445 OnParseParameters] [profiling.py:436]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_COMPILE_FAILURE      DYN_GOLD: DYN_COMPILE_FAILURE      DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: FAIL                       PRECISION_STATUS: FAIL
+########################
+ 
+2026-08-21 02:22:27,376 [INFO] [508006 MP MT] [instance_base.py:136]: ttk Profiling complete 
+2026-08-21 02:22:29,973 [INFO] [508006 MP MT] [instance_base.py:311]: 
+==================== TTK Test Summary ===================
+  Total    : 4
+  PASS     : 0
+  FAIL     : 4
+  SKIP/NA  : 0
+  PassRate : 0.00%  (0/4)
+========================================================= 
