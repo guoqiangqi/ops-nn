@@ -24,9 +24,6 @@
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "util/math_util.h"
-
-// SortLib host 公开 API（SortTilingCompute / SortParams / SortTilingResult）——公共库 index/sort_lib：
-// 相对路径从 op_host/arch35/ 上溯至 index/ 再入 sort_lib/op_host/arch35/（与官方 PR 8922 一致）
 #include "../../../sort_lib/op_host/arch35/sort_lib_tiling.h"
 
 namespace optiling {
@@ -56,20 +53,20 @@ TILING_DATA_FIELD_DEF(int64_t, isDeterministic);
 TILING_DATA_FIELD_DEF(int16_t, rank);
 TILING_DATA_FIELD_DEF(int16_t, dim);
 TILING_DATA_FIELD_DEF(uint32_t, sortSharedBufSize);
-// === WithSorted (确定性按索引总数切核) 新增字段 ===
-TILING_DATA_FIELD_DEF(int64_t, indicesTotalNum);   // 索引总数 N（SortInvoke 需要）
+// === WithSorted (确定性按索引总数切核)
+TILING_DATA_FIELD_DEF(int64_t, indicesTotalNum);   // 索引总数 N
 TILING_DATA_FIELD_DEF(int64_t, keySize);           // Sort key 字节宽 2/4/8
 TILING_DATA_FIELD_DEF(int32_t, countMode);         // 0=uint32, 1=int64 计数（SortInvoke CountT 运行时 dispatch）
-TILING_DATA_FIELD_DEF(int32_t, shapeMode);         // 0=SAME, 1=SUBSET（indices.size<=updates.size 判得）
-TILING_DATA_FIELD_DEF(int32_t, dimNormalized);     // 归一化 scatter 轴（对齐 dim_）
+TILING_DATA_FIELD_DEF(int32_t, shapeMode);         // 0=SAME, 1=SUBSET
+TILING_DATA_FIELD_DEF(int32_t, dimNormalized);     // 归一化 scatter 轴
 TILING_DATA_FIELD_DEF(int64_t, varAxisDim);        // data 在 scatter 轴的尺寸（index 负值归一化/clamp 界）
-// SortLib 分块参数（见 sort_lib_tiling.h SortParams）
+// SortLib 分块参数
 TILING_DATA_FIELD_DEF(uint32_t, numTileData);
 TILING_DATA_FIELD_DEF(uint32_t, tileCount);
 TILING_DATA_FIELD_DEF(uint32_t, activeCores);
 TILING_DATA_FIELD_DEF(uint32_t, tmpUbSize);
 TILING_DATA_FIELD_DEF(uint32_t, isSingleCore);
-// GM workspace 偏移（5 段线性布局，host GetWorkspaceSize 与 kernel Init 严格对应）
+// GM workspace 偏移
 TILING_DATA_FIELD_DEF(uint64_t, wsLinearIdxOff);
 TILING_DATA_FIELD_DEF(uint64_t, wsSortedOff);
 TILING_DATA_FIELD_DEF(uint64_t, wsPermOff);

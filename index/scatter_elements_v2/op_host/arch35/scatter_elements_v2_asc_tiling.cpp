@@ -433,7 +433,13 @@ int64_t ScatterElementsV2AscTiling::CalBestBaseSize(int64_t baseXoStart, int64_t
 }
 
 // WithSorted 排序模板准入判定。在 dtype 白名单（原有）基础上叠加两项收紧条件：
-//   1) int 类型（int8/uint8/int16/int32/int64）：仅一维（rank_ == 1）准入；
+//   1) int 类型：int8/uint8 放宽至 rank_ <= 7（多维），但封顶 7 —— 排序模板 WithSortedProcess 的
+//      stride 局部缓冲按 TILING_ARRAY_LEN(=7) 宣告，其坐标反解循环 for(d < rank) 在 rank_=8 时
+//      会越界读 dataStridesBuf[7]/updatesStridesBuf[7]，故 rank_=8 的 int8/uint8 不接管（回落原
+//      确定性模板，它的 CalcOffset 只取前端 rank_-1 个 stride、末维 stride 隐含为 1，可支持
+//      rank_=8）；uint8 仅经 NONE 进入排序模板（SCAT_ELE_ADD_DETERM_DTYPE 排除 uint8），NONE 走
+//      REDU_LAST 纯字节拷贝、与 int8 共用 B8 模板实例（符号无关，语义正确），故与 int8 同样放宽；
+//      int16/int32/int64 仍仅一维（rank_ == 1）准入；
 //   2) float 类型（fp32/fp16/bf16）：要求原确定性模板的 A 轴分核数不足总核数一半，
 //      即排序模板只在原模板明显吃不满核（分核数 < totalCoreNum_/2）时才接管。
 // 该判定的结果同时决定 useIndexNumSplit_（是否覆写共用切核字段）与 tilingKey 前缀提升，
@@ -450,7 +456,13 @@ bool ScatterElementsV2AscTiling::IsWithSortedAdmitted(int64_t aAxisCoreNum) cons
     bool isIntDtype = dtype_ == ge::DT_INT8 || dtype_ == ge::DT_UINT8 || dtype_ == ge::DT_INT16 ||
                       dtype_ == ge::DT_INT32 || dtype_ == ge::DT_INT64;
     if (isIntDtype) {
-        return rank_ == 1; // 条件1：int 仅一维准入
+        // int8/uint8 放宽：多维（rank_<=7）准入；rank_=8 不接管（排序模板 stride 缓冲 7 维上限，见上方注释）。
+        // uint8 仅经 NONE 进入排序模板（add 白名单排除 uint8），NONE 持 REDU_LAST 纯拷贝，与 int8
+        // 共用 B8 模板实例，故放宽条件与 int8 完全一致。
+        if (dtype_ == ge::DT_INT8 || dtype_ == ge::DT_UINT8) {
+            return rank_ <= 7;
+        }
+        return rank_ == 1;
     }
     bool isFloatDtype = dtype_ == ge::DT_FLOAT || dtype_ == ge::DT_FLOAT16 || dtype_ == ge::DT_BF16;
     // 条件2：float 需原确定性模板分核数 < 总核数一半（乘 2 比较避免整除截断）
