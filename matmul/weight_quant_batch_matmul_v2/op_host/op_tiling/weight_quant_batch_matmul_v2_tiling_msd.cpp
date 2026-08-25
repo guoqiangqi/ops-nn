@@ -473,12 +473,13 @@ bool WeightQuantBatchMatmulV2Msd::CheckCacheTiling()
 {
     if (tilingData_->cubeBlockDimM != 1) {
         // 切k模板未实现m分核逻辑，导致性能裂化。mult core模板不支持m分核场景
-        OP_LOGW(opName_, "cubeBlockDimM must be 1");
+        OP_LOGW(opName_, "cubeBlockDimM must be 1, actual is %u", static_cast<uint32_t>(tilingData_->cubeBlockDimM));
         return false;
     }
     // 为了单独适配 multi core 下，transW 对齐了 Kb 的场景
     if (tilingData_->matmulTiling.Ka != tilingData_->matmulTiling.Kb) {
-        OP_LOGW(opName_, "param Ka Kb in matmulTiling should be equal");
+        OP_LOGW(opName_, "param Ka Kb in matmulTiling should be equal, Ka is %d, Kb is %d",
+                tilingData_->matmulTiling.Ka, tilingData_->matmulTiling.Kb);
         return false;
     }
 
