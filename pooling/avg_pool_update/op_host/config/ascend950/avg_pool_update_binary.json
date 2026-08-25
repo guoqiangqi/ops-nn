@@ -1,0 +1,621 @@
+{
+    "op_type": "AvgPoolUpdate",
+    "op_list": [
+      {
+        "bin_filename": "AvgPoolUpdate_aa39a01270e5cc309f704228d56100aa",
+        "inputs": [
+          {
+            "name": "x1",
+            "index": 0,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatAgnostic"
+          },
+          {
+            "name": "x2",
+            "index": 1,
+            "dtype": "int4",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatAgnostic"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "y",
+            "index": 0,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatAgnostic"
+          }
+        ],
+        "attrs": [
+          {
+            "name": "ksize",
+            "dtype": "list_int",
+            "value": null
+          },
+          {
+            "name": "strides",
+            "dtype": "list_int",
+            "value": null
+          },
+          {
+            "name": "padding_mode",
+            "dtype": "string",
+            "value": null
+          },
+          {
+            "name": "pads",
+            "dtype": "list_int",
+            "value": null
+          },
+          {
+            "name": "data_format",
+            "dtype": "string",
+            "value": null
+          },
+          {
+            "name": "ceil_mode",
+            "dtype": "bool",
+            "value": null
+          },
+          {
+            "name": "exclusive",
+            "dtype": "bool",
+            "value": null
+          }
+        ]
+      },
+      {
+        "bin_filename": "AvgPoolUpdate_bb9c950763acb46236b38d30f1a100bb",
+        "inputs": [
+          {
+            "name": "x1",
+            "index": 0,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatAgnostic"
+          },
+          {
+            "name": "x2",
+            "index": 1,
+            "dtype": "int8",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatAgnostic"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "y",
+            "index": 0,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatAgnostic"
+          }
+        ],
+        "attrs": [
+          {
+            "name": "ksize",
+            "dtype": "list_int",
+            "value": null
+          },
+          {
+            "name": "strides",
+            "dtype": "list_int",
+            "value": null
+          },
+          {
+            "name": "padding_mode",
+            "dtype": "string",
+            "value": null
+          },
+          {
+            "name": "pads",
+            "dtype": "list_int",
+            "value": null
+          },
+          {
+            "name": "data_format",
+            "dtype": "string",
+            "value": null
+          },
+          {
+            "name": "ceil_mode",
+            "dtype": "bool",
+            "value": null
+          },
+          {
+            "name": "exclusive",
+            "dtype": "bool",
+            "value": null
+          }
+        ]
+      },
+      {
+        "bin_filename": "AvgPoolUpdate_cc333e1910a01784d66f7e60fd0200cc",
+        "inputs": [
+          {
+            "name": "x1",
+            "index": 0,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatAgnostic"
+          },
+          {
+            "name": "x2",
+            "index": 1,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatAgnostic"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "y",
+            "index": 0,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatAgnostic"
+          }
+        ],
+        "attrs": [
+          {
+            "name": "ksize",
+            "dtype": "list_int",
+            "value": null
+          },
+          {
+            "name": "strides",
+            "dtype": "list_int",
+            "value": null
+          },
+          {
+            "name": "padding_mode",
+            "dtype": "string",
+            "value": null
+          },
+          {
+            "name": "pads",
+            "dtype": "list_int",
+            "value": null
+          },
+          {
+            "name": "data_format",
+            "dtype": "string",
+            "value": null
+          },
+          {
+            "name": "ceil_mode",
+            "dtype": "bool",
+            "value": null
+          },
+          {
+            "name": "exclusive",
+            "dtype": "bool",
+            "value": null
+          }
+        ]
+      },
+      {
+        "bin_filename": "AvgPoolUpdate_dd444f200b1f289577808f71ae0300dd",
+        "inputs": [
+          {
+            "name": "x1",
+            "index": 0,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatAgnostic"
+          },
+          {
+            "name": "x2",
+            "index": 1,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatAgnostic"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "y",
+            "index": 0,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatAgnostic"
+          }
+        ],
+        "attrs": [
+          {
+            "name": "ksize",
+            "dtype": "list_int",
+            "value": null
+          },
+          {
+            "name": "strides",
+            "dtype": "list_int",
+            "value": null
+          },
+          {
+            "name": "padding_mode",
+            "dtype": "string",
+            "value": null
+          },
+          {
+            "name": "pads",
+            "dtype": "list_int",
+            "value": null
+          },
+          {
+            "name": "data_format",
+            "dtype": "string",
+            "value": null
+          },
+          {
+            "name": "ceil_mode",
+            "dtype": "bool",
+            "value": null
+          },
+          {
+            "name": "exclusive",
+            "dtype": "bool",
+            "value": null
+          }
+        ]
+      },
+      {
+        "bin_filename": "AvgPoolUpdate_ee555a211c2f39a688919082bf1400ee",
+        "inputs": [
+          {
+            "name": "x1",
+            "index": 0,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatAgnostic"
+          },
+          {
+            "name": "x2",
+            "index": 1,
+            "dtype": "int4",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatAgnostic"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "y",
+            "index": 0,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatAgnostic"
+          }
+        ],
+        "attrs": [
+          {
+            "name": "ksize",
+            "dtype": "list_int",
+            "value": null
+          },
+          {
+            "name": "strides",
+            "dtype": "list_int",
+            "value": null
+          },
+          {
+            "name": "padding_mode",
+            "dtype": "string",
+            "value": null
+          },
+          {
+            "name": "pads",
+            "dtype": "list_int",
+            "value": null
+          },
+          {
+            "name": "data_format",
+            "dtype": "string",
+            "value": null
+          },
+          {
+            "name": "ceil_mode",
+            "dtype": "bool",
+            "value": null
+          },
+          {
+            "name": "exclusive",
+            "dtype": "bool",
+            "value": null
+          }
+        ]
+      },
+      {
+        "bin_filename": "AvgPoolUpdate_ff666b222d3f4ab799020193c02500ff",
+        "inputs": [
+          {
+            "name": "x1",
+            "index": 0,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatAgnostic"
+          },
+          {
+            "name": "x2",
+            "index": 1,
+            "dtype": "int8",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatAgnostic"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "y",
+            "index": 0,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatAgnostic"
+          }
+        ],
+        "attrs": [
+          {
+            "name": "ksize",
+            "dtype": "list_int",
+            "value": null
+          },
+          {
+            "name": "strides",
+            "dtype": "list_int",
+            "value": null
+          },
+          {
+            "name": "padding_mode",
+            "dtype": "string",
+            "value": null
+          },
+          {
+            "name": "pads",
+            "dtype": "list_int",
+            "value": null
+          },
+          {
+            "name": "data_format",
+            "dtype": "string",
+            "value": null
+          },
+          {
+            "name": "ceil_mode",
+            "dtype": "bool",
+            "value": null
+          },
+          {
+            "name": "exclusive",
+            "dtype": "bool",
+            "value": null
+          }
+        ]
+      },
+      {
+        "bin_filename": "AvgPoolUpdate_88777c333e4f5bc80013104ad0360088",
+        "inputs": [
+          {
+            "name": "x1",
+            "index": 0,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatAgnostic"
+          },
+          {
+            "name": "x2",
+            "index": 1,
+            "dtype": "float16",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatAgnostic"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "y",
+            "index": 0,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatAgnostic"
+          }
+        ],
+        "attrs": [
+          {
+            "name": "ksize",
+            "dtype": "list_int",
+            "value": null
+          },
+          {
+            "name": "strides",
+            "dtype": "list_int",
+            "value": null
+          },
+          {
+            "name": "padding_mode",
+            "dtype": "string",
+            "value": null
+          },
+          {
+            "name": "pads",
+            "dtype": "list_int",
+            "value": null
+          },
+          {
+            "name": "data_format",
+            "dtype": "string",
+            "value": null
+          },
+          {
+            "name": "ceil_mode",
+            "dtype": "bool",
+            "value": null
+          },
+          {
+            "name": "exclusive",
+            "dtype": "bool",
+            "value": null
+          }
+        ]
+      },
+      {
+        "bin_filename": "AvgPoolUpdate_99888d444f5b6cd91124105ab0470099",
+        "inputs": [
+          {
+            "name": "x1",
+            "index": 0,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatAgnostic"
+          },
+          {
+            "name": "x2",
+            "index": 1,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatAgnostic"
+          }
+        ],
+        "outputs": [
+          {
+            "name": "y",
+            "index": 0,
+            "dtype": "float32",
+            "format": "ND",
+            "paramType": "required",
+            "shape": [
+              -2
+            ],
+            "format_match_mode": "FormatAgnostic"
+          }
+        ],
+        "attrs": [
+          {
+            "name": "ksize",
+            "dtype": "list_int",
+            "value": null
+          },
+          {
+            "name": "strides",
+            "dtype": "list_int",
+            "value": null
+          },
+          {
+            "name": "padding_mode",
+            "dtype": "string",
+            "value": null
+          },
+          {
+            "name": "pads",
+            "dtype": "list_int",
+            "value": null
+          },
+          {
+            "name": "data_format",
+            "dtype": "string",
+            "value": null
+          },
+          {
+            "name": "ceil_mode",
+            "dtype": "bool",
+            "value": null
+          },
+          {
+            "name": "exclusive",
+            "dtype": "bool",
+            "value": null
+          }
+        ]
+      }
+    ]
+  }
