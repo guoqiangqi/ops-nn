@@ -45,12 +45,10 @@ private:
                                      __ubuf__ uint16_t* halfScaleLocalAddr, int64_t dim0Size, int64_t dim1AlignSize);
     __aicore__ inline void ComputeVfSwigluV2(__ubuf__ T* x1UbAddr, __ubuf__ T* x2UbAddr, __ubuf__ T* swigluUbAddr,
                                              int64_t dim0OnceSize, int64_t dim1OnceSize, int64_t dim1AlignSize);
-    __aicore__ inline void ComputeVfSwigluV3(__ubuf__ T* x1UbAddr, __ubuf__ T* x2UbAddr,
-                                             __ubuf__ T* swigluUbAddr, int64_t dim0OnceSize, int64_t dim1OnceSize,
-                                             int64_t dim1AlignSize);
-    __aicore__ inline void ComputeVfSwigluV4(__ubuf__ T* x1UbAddr, __ubuf__ T* x2UbAddr,
-                                             __ubuf__ T* swigluUbAddr, int64_t dim0OnceSize, int64_t dim1OnceSize,
-                                             int64_t dim1AlignSize);
+    __aicore__ inline void ComputeVfSwigluV3(__ubuf__ T* x1UbAddr, __ubuf__ T* x2UbAddr, __ubuf__ T* swigluUbAddr,
+                                             int64_t dim0OnceSize, int64_t dim1OnceSize, int64_t dim1AlignSize);
+    __aicore__ inline void ComputeVfSwigluV4(__ubuf__ T* x1UbAddr, __ubuf__ T* x2UbAddr, __ubuf__ T* swigluUbAddr,
+                                             int64_t dim0OnceSize, int64_t dim1OnceSize, int64_t dim1AlignSize);
 
     __aicore__ inline void CopyIn(int64_t rowOffset, int64_t colBlockStart, int64_t dim0OnceSize, int64_t dim1OnceSize);
     __aicore__ inline void CopyOut(int64_t rowOffset, int64_t colBlockStart, int64_t dim0OnceSize, int64_t dim1OnceSize,
@@ -540,8 +538,8 @@ __aicore__ inline void SwigluMxQuantAxisLast<T, U, T_IDX, isGroupIndex, roundMod
 // y = x_glu * sigmoid(glu_alpha * x_glu) * (x_linear + glu_bias)
 template <typename T, typename U, typename T_IDX, bool isGroupIndex, RoundMode roundMode, bool isLast>
 __aicore__ inline void SwigluMxQuantAxisLast<T, U, T_IDX, isGroupIndex, roundMode, isLast>::ComputeVfSwigluV3(
-    __ubuf__ T* x1UbAddr, __ubuf__ T* x2UbAddr, __ubuf__ T* swigluUbAddr, int64_t dim0OnceSize,
-    int64_t dim1OnceSize, int64_t dim1AlignSize)
+    __ubuf__ T* x1UbAddr, __ubuf__ T* x2UbAddr, __ubuf__ T* swigluUbAddr, int64_t dim0OnceSize, int64_t dim1OnceSize,
+    int64_t dim1AlignSize)
 {
     uint16_t dim0VfTimes = dim0OnceSize;
     uint16_t dim1VfTimes = dim1OnceSize / VF_LEN_FP32;
@@ -665,8 +663,8 @@ __aicore__ inline void SwigluMxQuantAxisLast<T, U, T_IDX, isGroupIndex, roundMod
 // y = x_glu * x_linear                        (no glu_bias)
 template <typename T, typename U, typename T_IDX, bool isGroupIndex, RoundMode roundMode, bool isLast>
 __aicore__ inline void SwigluMxQuantAxisLast<T, U, T_IDX, isGroupIndex, roundMode, isLast>::ComputeVfSwigluV4(
-    __ubuf__ T* x1UbAddr, __ubuf__ T* x2UbAddr, __ubuf__ T* swigluUbAddr, int64_t dim0OnceSize,
-    int64_t dim1OnceSize, int64_t dim1AlignSize)
+    __ubuf__ T* x1UbAddr, __ubuf__ T* x2UbAddr, __ubuf__ T* swigluUbAddr, int64_t dim0OnceSize, int64_t dim1OnceSize,
+    int64_t dim1AlignSize)
 {
     uint16_t dim0VfTimes = dim0OnceSize;
     uint16_t dim1VfTimes = dim1OnceSize / VF_LEN_FP32;
