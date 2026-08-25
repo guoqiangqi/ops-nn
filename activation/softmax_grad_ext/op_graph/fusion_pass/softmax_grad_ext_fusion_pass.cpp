@@ -29,6 +29,7 @@ const int64_t kSubgraphInputGrad = 0;
 const int64_t kSubgraphInputX1 = 1;
 const int64_t kSubgraphInputX2 = 2;
 const int32_t kReduceSumAxesInputIdx = 1;
+const size_t kMinSubgraphInputCount = 3UL;
 
 bool IsUnknownShape(const std::vector<int64_t>& dims)
 {
@@ -108,9 +109,13 @@ bool GetAxisFromReduceSum(const GNode& sum_node, int64_t& axis_value, bool& keep
         return false;
     }
     if (dtype == DT_INT64) {
-        axis_value = static_cast<int64_t>(*reinterpret_cast<const int64_t*>(data));
+        int64_t tmp = 0;
+        (void)memcpy(&tmp, data, sizeof(int64_t));
+        axis_value = tmp;
     } else if (dtype == DT_INT32) {
-        axis_value = static_cast<int64_t>(*reinterpret_cast<const int32_t*>(data));
+        int32_t tmp = 0;
+        (void)memcpy(&tmp, data, sizeof(int32_t));
+        axis_value = tmp;
     } else {
         OPS_LOG_D(kPassName.c_str(), "ReduceSum axes dtype %d is not supported.", static_cast<int32_t>(dtype));
         return false;
@@ -120,7 +125,7 @@ bool GetAxisFromReduceSum(const GNode& sum_node, int64_t& axis_value, bool& keep
         OPS_LOG_D(kPassName.c_str(), "Failed to get keep_dims attr from ReduceSum.");
         return false;
     }
-    OPS_LOG_D(kPassName.c_str(), "ReduceSum axis=%ld, keep_dims=%d.", axis_value, static_cast<int32_t>(keep_dims));
+    OPS_LOG_D(kPassName.c_str(), "ReduceSum axis=%lld, keep_dims=%d.", axis_value, static_cast<int32_t>(keep_dims));
     return true;
 }
 
@@ -199,8 +204,10 @@ es::EsTensorHolder BuildBinaryNode(es::EsGraphBuilder& graph_builder, const es::
                      .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
                      .Build();
 #endif
-    es::AddEdgeAndUpdatePeerDesc(*graph, *input0.GetProducer(), input0.GetProducerOutIndex(), node, 0);
-    es::AddEdgeAndUpdatePeerDesc(*graph, *input1.GetProducer(), input1.GetProducerOutIndex(), node, 1);
+    ES_ASSERT_GRAPH_SUCCESS(
+        es::AddEdgeAndUpdatePeerDesc(*graph, *input0.GetProducer(), input0.GetProducerOutIndex(), node, 0));
+    ES_ASSERT_GRAPH_SUCCESS(
+        es::AddEdgeAndUpdatePeerDesc(*graph, *input1.GetProducer(), input1.GetProducerOutIndex(), node, 1));
     return es::EsTensorHolder(c_builder->GetTensorHolderFromNode(node, 0));
 }
 
@@ -235,8 +242,10 @@ es::EsTensorHolder BuildPatternReduceSum(es::EsGraphBuilder& graph_builder, cons
                            es::CreateFrom(true)}})
                      .Build();
 #endif
-    es::AddEdgeAndUpdatePeerDesc(*graph, *input.GetProducer(), input.GetProducerOutIndex(), node, 0);
-    es::AddEdgeAndUpdatePeerDesc(*graph, *axes.GetProducer(), axes.GetProducerOutIndex(), node, 1);
+    ES_ASSERT_GRAPH_SUCCESS(
+        es::AddEdgeAndUpdatePeerDesc(*graph, *input.GetProducer(), input.GetProducerOutIndex(), node, 0));
+    ES_ASSERT_GRAPH_SUCCESS(
+        es::AddEdgeAndUpdatePeerDesc(*graph, *axes.GetProducer(), axes.GetProducerOutIndex(), node, 1));
     return es::EsTensorHolder(c_builder->GetTensorHolderFromNode(node, 0));
 }
 
@@ -322,12 +331,13 @@ GraphUniqPtr SoftmaxGradExtReplacementCommon(const std::unique_ptr<MatchResult>&
 
     std::vector<SubgraphInput> subgraph_inputs;
     match_result->ToSubgraphBoundary()->GetAllInputs(subgraph_inputs);
-    OP_LOGE_IF(subgraph_inputs.size() < 3UL, nullptr, pass_name.c_str(), "Subgraph inputs size %zu is less than 3.",
-               subgraph_inputs.size());
+    OP_LOGE_IF(subgraph_inputs.size() < kMinSubgraphInputCount, nullptr, pass_name.c_str(),
+               "Subgraph inputs size %zu is less than 3.", subgraph_inputs.size());
 
     auto graph_builder = es::EsGraphBuilder("replacement");
     auto replacement_inputs = CreateReplacementInputs(graph_builder, subgraph_inputs);
-    OP_LOGE_IF(replacement_inputs.size() < 3UL, nullptr, pass_name.c_str(), "Create replacement inputs failed.");
+    OP_LOGE_IF(replacement_inputs.size() < kMinSubgraphInputCount, nullptr, pass_name.c_str(),
+               "Create replacement inputs failed.");
 
     // SoftmaxGradExt(grad, x1, x2): grad=input0, x1=input1, x2=input2.
     auto softmax_grad_ext = es::SoftmaxGradExt(replacement_inputs[kSubgraphInputGrad],
