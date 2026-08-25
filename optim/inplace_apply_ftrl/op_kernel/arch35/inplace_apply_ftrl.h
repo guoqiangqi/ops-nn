@@ -218,13 +218,13 @@ __aicore__ inline void InplaceApplyFtrl<T>::Init(
     accumOutGM.SetGlobalBuffer((__gm__ T*)accum_out + blockOffset_, blockLen_);
     linearOutGM.SetGlobalBuffer((__gm__ T*)linear_out + blockOffset_, blockLen_);
 
-    pipe_.InitBuffer(qVar_, 1, ubFactor_ * sizeof(T));
-    pipe_.InitBuffer(qAccum_, 1, ubFactor_ * sizeof(T));
-    pipe_.InitBuffer(qLinear_, 1, ubFactor_ * sizeof(T));
-    pipe_.InitBuffer(qGrad_, 1, ubFactor_ * sizeof(T));
-    pipe_.InitBuffer(qVarOut_, 1, ubFactor_ * sizeof(T));
-    pipe_.InitBuffer(qAccumOut_, 1, ubFactor_ * sizeof(T));
-    pipe_.InitBuffer(qLinearOut_, 1, ubFactor_ * sizeof(T));
+    pipe_.InitBuffer(qVar_, 2, ubFactor_ * sizeof(T));
+    pipe_.InitBuffer(qAccum_, 2, ubFactor_ * sizeof(T));
+    pipe_.InitBuffer(qLinear_, 2, ubFactor_ * sizeof(T));
+    pipe_.InitBuffer(qGrad_, 2, ubFactor_ * sizeof(T));
+    pipe_.InitBuffer(qVarOut_, 2, ubFactor_ * sizeof(T));
+    pipe_.InitBuffer(qAccumOut_, 2, ubFactor_ * sizeof(T));
+    pipe_.InitBuffer(qLinearOut_, 2, ubFactor_ * sizeof(T));
 
     if constexpr (!IS_FLOAT) {
         pipe_.InitBuffer(bVarF_, ubFactor_ * sizeof(float));
