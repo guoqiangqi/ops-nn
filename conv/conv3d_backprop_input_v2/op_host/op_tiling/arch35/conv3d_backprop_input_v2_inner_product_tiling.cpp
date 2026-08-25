@@ -64,6 +64,8 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPlatformInfo() { return ge::GRA
 
 void Conv3DDXV2InnerProductTiling::Reset()
 {
+    hasBiasFlag_ = false;
+    hasDualOutput_ = false;
     OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), 1,
                              context_->GetRawTilingData()->GetCapacity()) != EOK,
                     CUBE_INNER_ERR_REPORT(opName_, "Fail to clear tiling data"), return);
@@ -90,7 +92,8 @@ void Conv3DDXV2InnerProductTiling::Reset()
     dxt.set_isBiasFullLoad(1);
     dxt.set_enableVecTrans(1);
     dxt.set_enableFullLoad(0);
-    dxt.set_quantMode(0);
+    dxt.set_quantMode0(0);
+    dxt.set_quantMode1(0);
     dxt.set_batch(1);
     dxt.set_cin(1);
     dxt.set_cout(1);
@@ -214,29 +217,37 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
     }
 
     auto biasShape = context_->GetOptionalInputShape(BAIS_INDEX);
-    auto scaleShape = context_->GetOptionalInputShape(SCALE_INDEX);
+    auto scale0Shape = context_->GetOptionalInputShape(SCALE0_INDEX);
+    const auto scale1Shape = IsSocVersionFuse(context_) ? context_->GetOptionalInputShape(SCALE1_INDEX) : nullptr;
     hasBiasFlag_ = biasShape != nullptr && biasShape->GetStorageShape().GetShapeSize() != 0;
-    hasScaleFlag_ = scaleShape != nullptr && scaleShape->GetStorageShape().GetShapeSize() != 0;
-    if (hasScaleFlag_) {
-        if (scaleShape->GetStorageShape().GetDim(0) == 1) {
-            runInfo_.quantMode = static_cast<uint8_t>(QuantMode::SCALAR_QUANT);
-        } else {
-            runInfo_.quantMode = static_cast<uint8_t>(QuantMode::VECTOR_QUANT);
-        }
+    if (scale0Shape != nullptr && scale0Shape->GetStorageShape().GetShapeSize() != 0) {
+        runInfo_.quantMode0 = scale0Shape->GetStorageShape().GetDim(0) == 1 ?
+                                  static_cast<uint8_t>(QuantMode::SCALAR_QUANT) :
+                                  static_cast<uint8_t>(QuantMode::VECTOR_QUANT);
+    }
+    if (scale1Shape != nullptr && scale1Shape->GetStorageShape().GetShapeSize() != 0) {
+        runInfo_.quantMode1 = scale1Shape->GetStorageShape().GetDim(0) == 1 ?
+                                  static_cast<uint8_t>(QuantMode::SCALAR_QUANT) :
+                                  static_cast<uint8_t>(QuantMode::VECTOR_QUANT);
     }
 
     const auto offset = context_->GetAttrs()->GetAttrPointer<int64_t>(OFFSET_X_INDEX);
     runInfo_.offsetX = (offset != nullptr) ? static_cast<int8_t>(*offset) : 0;
     runInfo_.fixedShiftVal = 0;
     if (IsSocVersionFuse(context_)) {
-        auto fixedShiftVal = context_->GetAttrs()->GetAttrPointer<int64_t>(FIXED_SHIFT_VAL_INDEX);
+        const auto fixedShiftVal = context_->GetAttrs()->GetAttrPointer<int64_t>(FIXED_SHIFT_VAL_INDEX);
         auto fixedShiftValDefault = runInfo_.b_dtype_bytes == 1 ? DEFAULT_FIXED_SHIFT_VAL_A16W8 :
                                                                   DEFAULT_FIXED_SHIFT_VAL;
-        if (fixedShiftVal == nullptr || static_cast<uint8_t>(*fixedShiftVal) == 0) {
+        if (fixedShiftVal == nullptr || *fixedShiftVal <= 0 ||
+            *fixedShiftVal > static_cast<int64_t>(fixedShiftValDefault)) {
             runInfo_.fixedShiftVal = fixedShiftValDefault;
         } else {
             runInfo_.fixedShiftVal = static_cast<uint8_t>(*fixedShiftVal);
         }
+
+        const auto dualOutput = context_->GetAttrs()->GetAttrPointer<bool>(DUAL_OUTPUT_EXTEND_CONV_TRANSPOSE_INDEX);
+        hasDualOutput_ = dualOutput != nullptr && *dualOutput;
+        tilingData_.set_dualOutput(hasDualOutput_);
     }
     blockSize_ = BYTE_BLOCK / runInfo_.b_dtype_bytes;
     dtypeByteL0a_ = runInfo_.a_dtype_bytes;
@@ -250,7 +261,6 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
                               coreNum_),
         return ge::GRAPH_FAILED);
     SetRunInfoTiling(tilingData_);
-
     return ge::GRAPH_SUCCESS;
 }
 
@@ -1006,7 +1016,7 @@ void Conv3DDXV2InnerProductTiling::TranslateTilingData(
     dxt.set_isBiasFullLoad(tunerTiling->isBiasFullLoad);
     dxt.set_enableVecTrans(tunerTiling->enableVecTrans);
     dxt.set_enableFullLoad(tunerTiling->enableFullLoad);
-    dxt.set_quantMode(tunerTiling->quantMode);
+    dxt.set_quantMode0(tunerTiling->quantMode0);
     dxt.set_cinG(tunerTiling->cinG);
     dxt.set_coutG(tunerTiling->coutG);
     dxt.set_cout1(tunerTiling->cout1);
@@ -1030,7 +1040,7 @@ void Conv3DDXV2InnerProductTiling::TranslateTilingData(
     dxt.set_singleIterateDk(tunerTiling->singleIterateDk);
     dxt.set_singleCoreBatch(tunerTiling->singleCoreBatch);
     dxt.set_singleCoreM(tunerTiling->singleCoreM);
-    dxt.set_enRelu(tunerTiling->enRelu);
+    dxt.set_enRelu0(tunerTiling->enRelu0);
     dxt.set_kSegment(tunerTiling->kSegment);
     dxt.set_kSegmentTail(tunerTiling->kSegmentTail);
     dxt.set_kValueSegment(tunerTiling->kValueSegment);
@@ -1228,8 +1238,9 @@ bool Conv3DDXV2InnerProductTiling::IsL1ParamsValid(const L1TilingParams& l1Param
 
     uint64_t biasSize = 0;
     uint64_t scaleSize = 0;
-    if (hasScaleFlag_ && runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)) {
-        scaleSize = ge::GetSizeByDataType(ge::DT_INT64) * l0Params.baseN;
+    const uint32_t vectorScaleCount = GetVectorScaleCount();
+    if (vectorScaleCount != 0U) {
+        scaleSize = ge::GetSizeByDataType(ge::DT_INT64) * l0Params.baseN * vectorScaleCount;
     }
     if (hasBiasFlag_) {
         uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
@@ -1856,8 +1867,10 @@ void Conv3DDXV2InnerProductTiling::SetRunInfoTiling(optiling::Conv3DBackpropInpu
     dxt.set_initOutputFlag(runInfo_.initOutputFlag);
     dxt.set_isBiasFullLoad(isBiasFullLoad_);
     dxt.set_singleIterateDk(singleIterateDk_);
-    dxt.set_enRelu(runInfo_.enRelu);
-    dxt.set_quantMode(runInfo_.quantMode);
+    dxt.set_enRelu0(runInfo_.enRelu0);
+    dxt.set_enRelu1(runInfo_.enRelu1);
+    dxt.set_quantMode0(runInfo_.quantMode0);
+    dxt.set_quantMode1(runInfo_.quantMode1);
     dxt.set_offsetX(runInfo_.offsetX);
     dxt.set_fixedShiftVal(runInfo_.fixedShiftVal);
 }
@@ -1993,7 +2006,7 @@ void Conv3DDXV2InnerProductTiling::PrintOpAttrs(const std::string& opName,
     OP_CHECK_IF(groups == nullptr, CUBE_INNER_ERR_REPORT(opName, "get groups from context fail."), return);
     if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2) {
         auto output_paddingShape = GetAttrVector(context_, OUTPUT_PADDING_INDEX, kConv3DbpDim, "output_padding");
-        const auto offset = attrs->GetAttrPointer<bool>(OFFSET_X_INDEX);
+        const auto offset = attrs->GetAttrPointer<int64_t>(OFFSET_X_INDEX);
         OP_LOGD(
             opName,
             "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, enable_hf32: %d, output_padding: %s, offset_x: %ld",
@@ -2001,9 +2014,9 @@ void Conv3DDXV2InnerProductTiling::PrintOpAttrs(const std::string& opName,
             *groups, *enableHf32, DebugString(output_paddingShape).c_str(), *offset);
     } else if (opType_ == optiling::OpTypeV2::kExtendConvTranspose) {
         auto output_paddingShape = GetAttrVector(context_, OUTPUT_PADDING_INDEX, kConv3DbpDim, "output_padding");
-        const auto offset = attrs->GetAttrPointer<bool>(OFFSET_X_INDEX);
-        const auto fusion_mode = attrs->GetAttrPointer<int32_t>(K_FUSION_MODE_CONV3D_TRANSPOSE_IDX);
-        const auto y_quant_mode = attrs->GetAttrPointer<int32_t>(K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX);
+        const auto offset = attrs->GetAttrPointer<int64_t>(OFFSET_X_INDEX);
+        const auto fusion_mode = attrs->GetAttrPointer<int64_t>(K_FUSION_MODE_CONV3D_TRANSPOSE_IDX);
+        const auto y_quant_mode = attrs->GetAttrPointer<int64_t>(K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX);
         OP_LOGD(opName,
                 "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, output_padding: %s, offset_x: %ld, "
                 "fusion_mode: %s, y_quant_mode: %s",
@@ -2049,7 +2062,6 @@ void Conv3DDXV2InnerProductTiling::PrintTilingData()
        << " enableVecTrans: " << static_cast<uint32_t>(tiling.get_enableVecTrans())
        << " kSCoutFullLoad: " << tiling.get_kSCoutFullLoad() << " kSUseWorkSpace: " << tiling.get_kSUseWorkSpace()
        << " enableFullLoad: " << static_cast<uint32_t>(tiling.get_enableFullLoad())
-       << " quantMode: " << static_cast<uint32_t>(tiling.get_quantMode()) << " enRelu: " << tiling.get_enRelu()
        << " enableSplitK: " << static_cast<uint32_t>(tiling.get_enableSplitK())
        << " useUbAccumForSplitK: " << static_cast<uint32_t>(tiling.get_useUbAccumForSplitK())
        << " kSegment: " << tiling.get_kSegment() << " kSegmentTail: " << tiling.get_kSegmentTail()
@@ -2079,13 +2091,16 @@ void Conv3DDXV2InnerProductTiling::PrintRunInfoData()
        << " dilation_w:" << runInfo_.dilation_w << " enlarge: " << runInfo_.enlarge
        << " hf32_flag: " << runInfo_.hf32_flag << " a_dtype_bytes:" << runInfo_.a_dtype_bytes
        << " b_dtype_bytes: " << runInfo_.b_dtype_bytes << " c_dtype_bytes: " << runInfo_.c_dtype_bytes
-       << " initOutputFlag: " << runInfo_.initOutputFlag << " enRelu: " << static_cast<uint32_t>(runInfo_.enRelu)
-       << " quantMode: " << static_cast<uint32_t>(runInfo_.quantMode)
+       << " initOutputFlag: " << runInfo_.initOutputFlag << " enRelu0: " << static_cast<uint32_t>(runInfo_.enRelu0)
+       << " enRelu1: " << static_cast<uint32_t>(runInfo_.enRelu1)
+       << " quantMode0: " << static_cast<uint32_t>(runInfo_.quantMode0)
+       << " quantMode1: " << static_cast<uint32_t>(runInfo_.quantMode1)
+       << " hasDualOutput: " << static_cast<uint32_t>(hasDualOutput_)
+       << " offsetX: " << static_cast<int32_t>(runInfo_.offsetX)
+       << " fixedShiftVal: " << static_cast<uint32_t>(runInfo_.fixedShiftVal)
        << " outBackpropFormat: " << static_cast<uint32_t>(runInfo_.outBackpropFormat)
        << " filterFormat: " << static_cast<uint32_t>(runInfo_.filterFormat)
-       << " yFormat: " << static_cast<uint32_t>(runInfo_.yFormat)
-       << " offsetX: " << static_cast<uint32_t>(runInfo_.offsetX)
-       << " fixedShiftVal: " << static_cast<uint32_t>(runInfo_.fixedShiftVal);
+       << " yFormat: " << static_cast<uint32_t>(runInfo_.yFormat);
     OP_LOGD(opName_, "runInfo Data: %s", ss.str().c_str());
 }
 
