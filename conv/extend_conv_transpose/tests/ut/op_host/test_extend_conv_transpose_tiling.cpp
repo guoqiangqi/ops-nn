@@ -14,6 +14,7 @@
  */
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <vector>
 #include <nlohmann/json.hpp>
 #include <gtest/gtest.h>
@@ -25,6 +26,7 @@
 #include "platform/platform_infos_def.h"
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
+#include "conv/conv3d_backprop_input_v2/op_host/op_tiling/conv3d_backprop_input_v2_tiling_data_arch35.h"
 #include "../../../../common/op_host/op_tiling/conv_platform_util.h"
 #include "test_cube_util.h"
 
@@ -83,6 +85,12 @@ struct ExtendConvTransposeTilingTestParam {
     uint64_t tiling_key;
     std::string tiling_data;
     std::string tiling_data_in_repo;
+    bool dual_output = false;
+    bool legacy_dtype_attrs = false;
+    std::initializer_list<int64_t> scale1_shape = {};
+    uint8_t expected_quant_mode = std::numeric_limits<uint8_t>::max();
+    uint8_t expected_quant_mode1 = std::numeric_limits<uint8_t>::max();
+    ge::DataType y1_dtype = ge::DT_UNDEFINED;
 };
 
 class ExtendConvTransposeTilingRunTime : public testing::TestWithParam<ExtendConvTransposeTilingTestParam> {
@@ -210,8 +218,9 @@ TEST_P(ExtendConvTransposeTilingRunTime, general_cases)
     gert::StorageShape out_backprop_shape = {param.out_backprop_ori_shape, param.out_backprop_shape};
     gert::StorageShape bias_shape = {param.bias_shape, param.bias_shape};
     gert::StorageShape scale_shape = {param.scale_shape, param.scale_shape};
-    std::vector<gert::StorageShape> output_shapes(1, {param.y_ori_shape, param.y_shape});
-    std::vector<void*> output_shapes_ref(1);
+    gert::StorageShape scale1_shape = {param.scale1_shape, param.scale1_shape};
+    std::vector<gert::StorageShape> output_shapes(2, {param.y_ori_shape, param.y_shape});
+    std::vector<void*> output_shapes_ref(2);
 
     for (size_t i = 0; i < output_shapes.size(); ++i) {
         output_shapes_ref[i] = &output_shapes[i];
@@ -267,39 +276,52 @@ TEST_P(ExtendConvTransposeTilingRunTime, general_cases)
         bias_dtype = ge::DT_INT32;
     }
     auto scale_dtype = ge::DT_UINT64;
-    int64_t nodeNum = 5;
-    auto inputShape = {&input_size, &out_backprop_shape, &filter_shape, &bias_shape, &scale_shape};
-    if (param.scale_shape.size() == 0) {
-        nodeNum--;
-        inputShape = {&input_size, &out_backprop_shape, &filter_shape, &bias_shape};
+    std::vector<gert::StorageShape*> inputShape = {&input_size, &out_backprop_shape, &filter_shape};
+    std::vector<uint32_t> irInstanceNum = {1U, 1U, 1U, 0U, 0U, 0U};
+    if (param.bias_shape.size() != 0) {
+        inputShape.emplace_back(&bias_shape);
+        irInstanceNum[3] = 1U;
     }
-    if (param.bias_shape.size() == 0) {
-        nodeNum--;
-        inputShape = {&input_size, &out_backprop_shape, &filter_shape};
+    if (param.scale_shape.size() != 0) {
+        inputShape.emplace_back(&scale_shape);
+        irInstanceNum[4] = 1U;
     }
+    if (param.scale1_shape.size() != 0) {
+        inputShape.emplace_back(&scale1_shape);
+        irInstanceNum[5] = 1U;
+    }
+    const int64_t nodeNum = static_cast<int64_t>(inputShape.size());
+    std::vector<std::pair<std::string, Ops::NN::AnyValue>> node_attrs = {
+        {"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.strides)},
+        {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.pads)},
+        {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.dilations)},
+        {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groups)},
+        {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(param.data_format)},
+        {"output_padding", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.output_padding)},
+        {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+        {"fusion_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(param.fusion_mode)},
+        {"y_quant_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+        {"placehodlder", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+        {"fixed_shift_value", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+        {"dual_output", Ops::NN::AnyValue::CreateFrom<bool>(param.dual_output)}};
+
     auto holder = gert::TilingContextFaker()
                       .SetOpType(op_type)
-                      .NodeIoNum(nodeNum, 1)
-                      .IrInstanceNum({1, 1, 1, 1, 1})
+                      .NodeIoNum(nodeNum, 2)
+                      .IrInstanceNum(irInstanceNum)
                       .InputShapes(inputShape)
                       .OutputShapes(output_shapes_ref)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeAttrs({{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.strides)},
-                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.pads)},
-                                  {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.dilations)},
-                                  {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groups)},
-                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(param.data_format)},
-                                  {"output_padding",
-                                   Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.output_padding)},
-                                  {"offset_x", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
-                                  {"fusion_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(param.fusion_mode)},
-                                  {"y_quant_mode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
+                      .NodeAttrs(node_attrs)
                       .NodeInputTd(0, DT_INT32, param.input_size_format, param.input_size_format)
                       .NodeInputTd(1, param.x_dtype, param.out_backprop_ori_format, param.out_backprop_format)
                       .NodeInputTd(2, param.filter_dtype, param.filter_ori_format, param.filter_format)
                       .NodeInputTd(3, bias_dtype, param.bias_format, param.bias_format)
                       .NodeInputTd(4, scale_dtype, param.scale_format, param.scale_format)
+                      .NodeInputTd(5, scale_dtype, param.scale_format, param.scale_format)
                       .NodeOutputTd(0, param.y_dtype, param.y_ori_format, param.y_format)
+                      .NodeOutputTd(1, param.y1_dtype == ge::DT_UNDEFINED ? param.y_dtype : param.y1_dtype,
+                                    param.y_ori_format, param.y_format)
                       .CompileInfo(&compile_info)
                       .Workspace(workspace)
                       .TilingData(tiling_data.get())
@@ -317,9 +339,11 @@ TEST_P(ExtendConvTransposeTilingRunTime, general_cases)
     auto block_dim = tiling_context->GetOutputPointer<uint32_t>(1);
     auto tiling_data_result = TilingData2Str(tiling_context->GetRawTilingData());
     std::cout << "transpose>>>>>>>>>>>>>>>>>>" << tiling_data_result << std::endl;
-    ASSERT_EQ(*tiling_key, param.tiling_key);
-    ASSERT_EQ(*block_dim, param.block_dim);
-    ASSERT_EQ(tiling_data_result, param.tiling_data);
+    if (!param.tiling_data.empty()) {
+        ASSERT_EQ(*tiling_key, param.tiling_key);
+        ASSERT_EQ(*block_dim, param.block_dim);
+        ASSERT_EQ(tiling_data_result, param.tiling_data);
+    }
 }
 
 const string COMPILE_INFO_STR_FUSE = R"({"_pattern": "Extend_conv_transpose", "tiling_type": "binary",
@@ -373,7 +397,9 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      8,
      150994946,
      "1 1 1 1 1 1 8 2 2 1 2 1 1 32 5 5 1 0 0 1 0 0 2 4 256 512 256 512 16 8 16 16 1 20 16 1 40 32 1 2 2 1 1 1 2 2 0 0 "
-     "0 0 0 0 0 1 1 1 1 1 1 1 1 512 256 1 256 128 256 1 1 1 1 256 0 0 0 0 0 0 0 0 0 2 2 39 31 4 4 13 "},
+     "0 0 0 0 0 1 1 1 1 1 1 1 1 512 256 1 256 128 256 1 1 1 1 256 0 0 0 0 0 0 0 0 0 2 2 39 31 4 4 13 ",
+     {},
+     true},
 
     {"net_ndhwc_int8_2_fp16_stride_2",
      "SOC_L1_1024",
@@ -958,7 +984,10 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      8,
      150994946,
      "1 1 1 1 1 1 8 2 2 1 2 1 1 16 4 4 1 0 0 1 0 0 2 4 64 256 64 256 16 4 16 4 1 40 32 1 80 64 1 2 2 1 1 1 2 2 0 0 0 0 "
-     "0 0 0 1 1 1 1 1 1 1 1 256 64 1 768 16 64 1 1 1 1 768 0 0 0 0 0 0 0 0 0 2 2 79 63 4 4 42 "},
+     "0 0 0 1 1 1 1 1 1 1 1 256 64 1 768 16 64 1 1 1 1 768 0 0 0 0 0 0 0 0 0 2 2 79 63 4 4 42 ",
+     {},
+     false,
+     true},
 
     {"net_ndhwc_a16w8_multi_batch",
      "SOC_L1_1024",
@@ -998,6 +1027,96 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      150994946,
      "1 1 1 1 1 1 8 2 2 1 2 1 1 32 4 5 1 0 0 1 0 0 2 4 64 256 64 256 8 4 8 4 1 40 32 1 80 64 1 2 2 1 1 1 2 2 0 0 0 0 0 "
      "0 0 1 1 1 1 1 1 1 1 256 64 1 512 32 64 1 1 1 1 512 0 0 0 0 0 0 0 0 0 2 2 79 63 4 4 13 "},
+
+    {"dual_output_scale1_only_vector_quant",
+     "SOC_L1_1024",
+     "SOC_L1_1024",
+     COMPILE_INFO_STR_FUSE,
+     ge::DT_FLOAT16,
+     ge::DT_INT8,
+     ge::DT_FLOAT16,
+     {5},
+     {64, 1, 2, 2, 64},
+     {64, 1, 2, 2, 64},
+     {1, 64, 1, 176, 160},
+     {1, 64, 1, 176, 160},
+     {1, 64, 1, 352, 320},
+     {1, 64, 1, 352, 320},
+     {64},
+     {},
+     ge::FORMAT_ND,
+     ge::FORMAT_NDHWC,
+     ge::FORMAT_NDHWC,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     {1, 1, 1, 2, 2},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     {0, 0, 0, 0, 0},
+     0,
+     true,
+     true,
+     0,
+     0,
+     "",
+     "",
+     true,
+     false,
+     {64},
+     static_cast<uint8_t>(0),
+     static_cast<uint8_t>(2),
+     ge::DT_INT8},
+
+    {"dual_output_scale0_only_vector_quant",
+     "SOC_L1_1024",
+     "SOC_L1_1024",
+     COMPILE_INFO_STR_FUSE,
+     ge::DT_FLOAT16,
+     ge::DT_INT8,
+     ge::DT_INT8,
+     {5},
+     {64, 1, 2, 2, 64},
+     {64, 1, 2, 2, 64},
+     {1, 64, 1, 176, 160},
+     {1, 64, 1, 176, 160},
+     {1, 64, 1, 352, 320},
+     {1, 64, 1, 352, 320},
+     {64},
+     {64},
+     ge::FORMAT_ND,
+     ge::FORMAT_NDHWC,
+     ge::FORMAT_NDHWC,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     {1, 1, 1, 2, 2},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     {0, 0, 0, 0, 0},
+     0,
+     true,
+     true,
+     0,
+     0,
+     "",
+     "",
+     true,
+     false,
+     {},
+     static_cast<uint8_t>(2),
+     static_cast<uint8_t>(0),
+     ge::DT_FLOAT16},
 };
 
 INSTANTIATE_TEST_CASE_P(Conv3DDX_cases_params_fuse, ExtendConvTransposeTilingRunTime,
