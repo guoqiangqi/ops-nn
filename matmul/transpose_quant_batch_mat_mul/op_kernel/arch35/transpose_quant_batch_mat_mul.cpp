@@ -27,7 +27,7 @@ using namespace matmul;
 #define DTYPE_LOC_LOCAL float
 
 #ifndef DTYPE_BIAS
-#define DTYPE_BIAS half
+#define DTYPE_BIAS DTYPE_X1
 #endif
 
 #ifndef DTYPE_X1_SCALE
