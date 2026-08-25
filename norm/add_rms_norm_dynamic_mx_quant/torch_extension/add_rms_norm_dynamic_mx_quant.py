@@ -29,7 +29,7 @@ class AddRmsNormDynamicMxQuantOpBuilder(OpBuilder):
         super().__init__("add_rms_norm_dynamic_mx_quant")
 
     def sources(self) -> list:
-        return ["csrc/norm/add_rms_norm_dynamic_mx_quant.cpp"]
+        return [self.resolve_source("add_rms_norm_dynamic_mx_quant.cpp")]
 
     def schema(self) -> str:
         return (
@@ -106,6 +106,7 @@ class AddRmsNormDynamicMxQuantOpBuilder(OpBuilder):
             y_shape = list(x1.shape)
             if is_fp4:
                 y_dtype = torch.uint8
+                y_shape[-1] //= 2
             elif dst_type == 35:
                 y_dtype = torch.float8_e5m2
             elif dst_type == 36:
