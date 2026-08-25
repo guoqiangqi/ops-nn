@@ -50,7 +50,10 @@ __simt_callee__ inline __gm__ T* SimtGetTensorAddr(GM_ADDR tensorListPtr, int64_
  * \brief Promote half/bf16 to float32 for precision
  */
 template <typename T>
-__simt_callee__ inline float PromoteToFloat(T val);
+__simt_callee__ inline float PromoteToFloat(T val)
+{
+    return static_cast<float>(val);
+}
 
 template <>
 __simt_callee__ inline float PromoteToFloat<half>(half val)
@@ -74,7 +77,10 @@ __simt_callee__ inline float PromoteToFloat<float>(float val)
  * \brief Cast float32 back to half/bf16
  */
 template <typename T>
-__simt_callee__ inline T CastFromFloat(float val);
+__simt_callee__ inline T CastFromFloat(float val)
+{
+    return static_cast<T>(val);
+}
 
 template <>
 __simt_callee__ inline half CastFromFloat<half>(float val)
