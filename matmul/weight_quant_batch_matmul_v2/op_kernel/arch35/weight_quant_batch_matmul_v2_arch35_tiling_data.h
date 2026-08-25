@@ -105,6 +105,47 @@ struct WeightQuantBatchMatmulV2ASWTilingDataParams {
 #pragma pack(pop)
 
 #pragma pack(push, 8)
+// ASW 自研 cmct 风格 kernel 的基础 tiling 结构，字段语义对齐 mat_mul_v3 的 MatMulV3BasicTilingData
+struct WqbmmV2AswBasicTilingData {
+    uint32_t usedCoreNum = 0;
+    uint32_t m = 0;
+    uint32_t n = 0;
+    uint32_t k = 0;
+    uint32_t mL1 = 0;
+    uint32_t nL1 = 0;
+    uint32_t kL1 = 0;
+    uint32_t baseM = 0;
+    uint32_t baseN = 0;
+    uint32_t baseK = 0;
+    uint32_t skSingleCoreK = 0;
+    uint32_t mTailCnt = 0;
+    uint32_t nTailCnt = 0;
+    uint32_t mBaseTailSplitCnt = 1;
+    uint32_t nBaseTailSplitCnt = 1;
+    uint32_t mTailMain = 1;
+    uint32_t nTailMain = 1;
+    uint8_t mmadParam = 0;
+    // NPU_ARCH==5102场景mmadParam含义为定点化计算使用的fixedShiftValue，其余场景为是否使能HF32的标志isHf32Flag
+    uint8_t l1BufferNum = 0;
+    uint8_t l0cDB = 1; // 默认不开db为1
+    uint8_t ubDB = 1;  // 默认不开db为1
+    L2CacheMode l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT; // L2Cache默认使能
+    uint32_t sliceM = 1;                                      // 非连续场景m轴
+    uint32_t srcNdStride = 1;                                 // 非连续场景m轴stride
+    uint32_t innerBatch = 1;                                  // 非连续transpose场景内轴batch值
+};
+#pragma pack(pop)
+
+#pragma pack(push, 8)
+// ASW 自研 cmct 风格 kernel 的完整 tiling 结构，字段语义对齐 batch_mat_mul_v3 的 BatchMatMulV3BasicTilingData
+struct WqbmmV2AswTilingData {
+    WqbmmV2AswBasicTilingData matMulTilingData;
+    uint32_t batchDimAll = 1; // batchC，ASW cmct 路径仅支持 batchA == batchB == batchC
+    uint32_t batchX3 = 1;
+};
+#pragma pack(pop)
+
+#pragma pack(push, 8)
 // 8 means 8 bytes aligned
 struct alignas(8) WeightQuantBatchMatmulV2TilingData {
     uint8_t vecBlockDimN;

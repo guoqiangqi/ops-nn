@@ -35,7 +35,7 @@ constexpr uint32_t NUM_HALF = 2;
 constexpr uint32_t DB_SIZE = 2;
 constexpr uint32_t DATA_SIZE_L0C = 4;
 constexpr uint64_t WORKSPACE_SIZE = 16 * 1024 * 1024;
-constexpr int32_t ASW_PRIORITY = 10;
+constexpr int32_t ASW_PRIORITY = 11; // 由 10 改为 11，10 让位给 ASW CMCT 模板，与 tiling_registry.cpp 保持一致
 
 ge::graphStatus WeightQuantBatchMatmulV2TilingASW::DoOpTiling()
 {
@@ -160,13 +160,13 @@ void WeightQuantBatchMatmulV2TilingASW::CalcTailBasicBlock()
     auto& secSplitValid = adaptiveWin_.mTail >= adaptiveWin_.nTail ? nTile : mTile;
     while (CalUsedCoreNum(preSplit + 1, secSplit) <= compileInfoPtr_->aicNum) {
         preSplit += 1UL;
-        if (IsValidWeightNzTailSplit(preSplit, true)) {
+        if (IsValidWeighNzTailSplit(preSplit, true)) {
             preSplitValid = preSplit;
         }
 
         if (CalUsedCoreNum(preSplit, secSplit + 1) <= compileInfoPtr_->aicNum) {
             secSplit += 1UL;
-            if (IsValidWeightNzTailSplit(secSplit, false)) {
+            if (IsValidWeighNzTailSplit(secSplit, false)) {
                 secSplitValid = secSplit;
             }
         }
@@ -175,7 +175,7 @@ void WeightQuantBatchMatmulV2TilingASW::CalcTailBasicBlock()
     adaptiveWin_.nTailTile = nTile;
 }
 
-bool WeightQuantBatchMatmulV2TilingASW::IsValidWeightNzTailSplit(uint64_t splitCnt, bool isPreSplit) const
+bool WeightQuantBatchMatmulV2TilingASW::IsValidWeighNzTailSplit(uint64_t splitCnt, bool isPreSplit) const
 {
     if (matmulInfoPtr_->bFormat != ge::FORMAT_FRACTAL_NZ ||
         (((isPreSplit && adaptiveWin_.mTail >= adaptiveWin_.nTail) ||
