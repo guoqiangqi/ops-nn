@@ -31,19 +31,7 @@ using PoolCommon::GenerateGatherIndex4D;
 template <typename T>
 __aicore__ inline void DuplicateLowestReg(MicroAPI::RegTensor<T>& negInfReg)
 {
-    // min
-    constexpr uint32_t FLOAT32_MIN = 0xFF7FFFFF;
-    constexpr uint16_t FLOAT16_MIN = 0xFBFF;
-    constexpr uint16_t BFLOAT16_MIN = 0xFF7F;
-    using computeType = std::conditional_t<std::is_same<T, float>::value, uint32_t, uint16_t>;
-
-    if constexpr (std::is_same<T, float>::value) {
-        AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT32_MIN));
-    } else if constexpr (std::is_same<T, half>::value) {
-        AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT16_MIN));
-    } else {
-        AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (BFLOAT16_MIN));
-    }
+    PoolCommon::DuplicateNegInfReg<T, true>(negInfReg);
 }
 
 #endif // MAX_POOL_WITH_ARGMAX_BASE_H_
