@@ -88,7 +88,7 @@ void FlatQuantArch22Tiling::DetermineMmMode(ge::DataType outDtype)
         .SetShapeMode(shapeMode);
 }
 
-void FlatQuantArch22Tiling::CalculateWorkspace(int64_t aivNum, ge::DataType outDtype)
+ge::graphStatus FlatQuantArch22Tiling::CalculateWorkspace(int64_t aivNum, ge::DataType outDtype)
 {
     (void)outDtype;
     int64_t N = xShape_.GetDim(INDEX_TWO);
@@ -96,6 +96,7 @@ void FlatQuantArch22Tiling::CalculateWorkspace(int64_t aivNum, ge::DataType outD
     int64_t K = xShape_.GetDim(INDEX_ZERO);
 
     size_t* workspaces = tilingContext_->GetWorkspaceSizes(WORKSPACE_NUM);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, workspaces);
 
     int64_t alignedK = K;
     if (mmMode_ == MM_HIGH_MODE) {
@@ -111,6 +112,7 @@ void FlatQuantArch22Tiling::CalculateWorkspace(int64_t aivNum, ge::DataType outD
     } else {
         workspaces[0] = (alignedK * mAlign_ * N) * BYTE_LEN_2 + WORK_SPACE_SIZE;
     }
+    return ge::GRAPH_SUCCESS;
 }
 
 bool FlatQuantArch22Tiling::CheckGroupList()

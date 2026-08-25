@@ -68,7 +68,9 @@ public:
         }
         auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
         OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, compileInfo);
-        GetKernelMode(compileInfo->aivNum);
+        if (GetKernelMode(compileInfo->aivNum) != ge::GRAPH_SUCCESS) {
+            return ge::GRAPH_FAILED;
+        }
         if (NeedHighApi() && GetTCubeTiling() != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
         }
@@ -95,6 +97,9 @@ protected:
         int64_t K = xShape_.GetDim(INDEX_ZERO);
         int64_t M = xShape_.GetDim(INDEX_ONE);
         int64_t N = xShape_.GetDim(INDEX_TWO);
+        OP_CHECK_IF(K <= 0 || M <= 0 || N <= 0,
+                    OP_LOGE(tilingContext_->GetNodeName(), "K[%ld]/M[%ld]/N[%ld] must be positive.", K, M, N),
+                    return false);
         OP_CHECK_IF(K > MAX_K_SIZE || M > MAX_MN_SIZE || N > MAX_MN_SIZE,
                     OP_LOGE(tilingContext_->GetNodeName(), "K[%ld]/M[%ld]/N[%ld] exceeds limit %d/%d/%d.", K, M, N,
                             MAX_K_SIZE, MAX_MN_SIZE, MAX_MN_SIZE),
@@ -168,16 +173,16 @@ protected:
         return ge::GRAPH_SUCCESS;
     }
 
-    void GetKernelMode(int64_t aivNum)
+    ge::graphStatus GetKernelMode(int64_t aivNum)
     {
         auto outDesc = tilingContext_->GetOutputDesc(INDEX_ZERO);
         if (outDesc == nullptr) {
             OP_LOGE(tilingContext_->GetNodeName(), "output desc is nullptr.");
-            return;
+            return ge::GRAPH_FAILED;
         }
         auto outDtype = outDesc->GetDataType();
         DetermineMmMode(outDtype);
-        CalculateWorkspace(aivNum, outDtype);
+        return CalculateWorkspace(aivNum, outDtype);
     }
 
     void SetDstTypeMax()
@@ -246,7 +251,7 @@ protected:
     virtual ge::graphStatus InitializeInputsAndAttributes() = 0;
     virtual ge::graphStatus SetBasicTilingData() = 0;
     virtual void DetermineMmMode(ge::DataType outDtype) = 0;
-    virtual void CalculateWorkspace(int64_t aivNum, ge::DataType outDtype) = 0;
+    virtual ge::graphStatus CalculateWorkspace(int64_t aivNum, ge::DataType outDtype) = 0;
     virtual bool ValidateAll() = 0;
     virtual bool NeedHighApi() const { return false; }
     virtual bool NeedIterBatch() const { return false; }

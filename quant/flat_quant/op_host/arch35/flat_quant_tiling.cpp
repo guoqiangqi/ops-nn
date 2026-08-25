@@ -72,20 +72,21 @@ void FlatQuantArch35Tiling::DetermineMmMode(ge::DataType outDtype)
         .SetShapeMode(FlatQuantShapeMode::DEFAULT);
 }
 
-void FlatQuantArch35Tiling::CalculateWorkspace(int64_t aivNum, ge::DataType outDtype)
+ge::graphStatus FlatQuantArch35Tiling::CalculateWorkspace(int64_t aivNum, ge::DataType outDtype)
 {
     int64_t N = xShape_.GetDim(INDEX_TWO);
     int64_t M = xShape_.GetDim(INDEX_ONE);
     int64_t K = xShape_.GetDim(INDEX_ZERO);
 
     size_t* workspaces = tilingContext_->GetWorkspaceSizes(WORKSPACE_NUM);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, workspaces);
 
     if (outDtype == ge::DT_FLOAT4_E2M1) {
         int64_t useAivNum = CeilA2B(K, K_PER_VEC) <= aivNum ? CeilA2B(K, K_PER_VEC) : aivNum;
         workspaces[0] = useAivNum *
                             (K_PER_VEC * M * N * BYTE_LEN_2 + FACTOR_TWO * K_PER_VEC * mAlign_ * N * BYTE_LEN_4) +
                         WORK_SPACE_SIZE_APT;
-        return;
+        return ge::GRAPH_SUCCESS;
     }
 
     int64_t alignedK = K;
@@ -97,11 +98,13 @@ void FlatQuantArch35Tiling::CalculateWorkspace(int64_t aivNum, ge::DataType outD
     } else {
         workspaces[0] = (alignedK * mAlign_ * N) * BYTE_LEN_2 + WORK_SPACE_SIZE;
     }
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus FlatQuantArch35Tiling::CalculateIterBatch()
 {
     auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, compileInfo);
     int64_t aicNum = compileInfo->aicNum;
     uint64_t p1Size = nAlign_ * nAlign_ * DATA_TYPE_SIZE;
     uint64_t p2Size = mAlign_ * mAlign_ * DATA_TYPE_SIZE;

@@ -30,7 +30,7 @@ protected:
     ge::graphStatus InitializeInputsAndAttributes() override;
     ge::graphStatus SetBasicTilingData() override;
     void DetermineMmMode(ge::DataType outDtype) override;
-    void CalculateWorkspace(int64_t aivNum, ge::DataType outDtype) override;
+    ge::graphStatus CalculateWorkspace(int64_t aivNum, ge::DataType outDtype) override;
     bool ValidateAll() override;
     bool NeedHighApi() const override { return mmMode_ == MM_HIGH_MODE; }
     bool NeedIterBatch() const override { return mmMode_ == MM_HIGH_MODE_ALIGN; }
