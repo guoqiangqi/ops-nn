@@ -15,6 +15,7 @@
 #include "opdev/op_dfx.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
+#include "opdev/format_utils.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/platform.h"
 #include "aclnn_kernels/common/op_error_check.h"
@@ -70,6 +71,12 @@ static bool CheckShape(const aclTensor* self, const aclTensor* out)
 
 static bool CheckFormat(const aclTensor* self, const aclTensor* out)
 {
+    if (op::IsPrivateFormat(self->GetStorageFormat()) || op::IsPrivateFormat(out->GetStorageFormat())) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Private format is not supported, self [%s], out [%s].",
+                op::ToString(self->GetStorageFormat()).GetString(), op::ToString(out->GetStorageFormat()).GetString());
+        return false;
+    }
+
     // self、out的数据格式必须相同
     if (self->GetStorageFormat() != out->GetStorageFormat()) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format of self and out can't be different, self [%s], out [%s].",
