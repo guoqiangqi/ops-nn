@@ -20,8 +20,7 @@ namespace {
 class ApplyCamePart3InferTest : public testing::Test {};
 
 gert::KernelRunContextHolder BuildShapeContext(gert::Shape& uShape, gert::Shape& mShape, gert::Shape& mOutShape,
-                                               gert::Shape& rowShape, gert::Shape& colShape,
-                                               gert::Shape& totalShape)
+                                               gert::Shape& rowShape, gert::Shape& colShape, gert::Shape& totalShape)
 {
     static gert::Shape scalarShape = {1};
     static gert::Shape globalShape = {2};

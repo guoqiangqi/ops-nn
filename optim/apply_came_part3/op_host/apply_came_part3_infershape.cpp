@@ -28,10 +28,7 @@ constexpr size_t OUTPUT_R = 1;
 constexpr size_t OUTPUT_C = 2;
 constexpr size_t OUTPUT_RC = 3;
 
-bool CompatibleDim(int64_t lhs, int64_t rhs)
-{
-    return lhs < 0 || rhs < 0 || lhs == rhs;
-}
+bool CompatibleDim(int64_t lhs, int64_t rhs) { return lhs < 0 || rhs < 0 || lhs == rhs; }
 } // namespace
 
 static ge::graphStatus InferShapeApplyCamePart3(gert::InferShapeContext* context)
@@ -57,15 +54,13 @@ static ge::graphStatus InferShapeApplyCamePart3(gert::InferShapeContext* context
         return ge::GRAPH_SUCCESS;
     }
     if (uShape->GetDimNum() != 2 || mShape->GetDimNum() != 2) {
-        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "u and m",
-                                                 (std::to_string(uShape->GetDimNum()) + " and " +
-                                                  std::to_string(mShape->GetDimNum()))
-                                                     .c_str(),
-                                                 "u and m should both have rank 2");
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            context->GetNodeName(), "u and m",
+            (std::to_string(uShape->GetDimNum()) + " and " + std::to_string(mShape->GetDimNum())).c_str(),
+            "u and m should both have rank 2");
         return ge::GRAPH_FAILED;
     }
-    if (!CompatibleDim(uShape->GetDim(0), mShape->GetDim(0)) ||
-        !CompatibleDim(uShape->GetDim(1), mShape->GetDim(1))) {
+    if (!CompatibleDim(uShape->GetDim(0), mShape->GetDim(0)) || !CompatibleDim(uShape->GetDim(1), mShape->GetDim(1))) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context->GetNodeName(), "u and m", "different shapes",
                                                "u and m should have the same shape");
         return ge::GRAPH_FAILED;
@@ -87,7 +82,5 @@ static ge::graphStatus InferDataTypeApplyCamePart3(gert::InferDataTypeContext* c
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(ApplyCamePart3)
-    .InferShape(InferShapeApplyCamePart3)
-    .InferDataType(InferDataTypeApplyCamePart3);
+IMPL_OP_INFERSHAPE(ApplyCamePart3).InferShape(InferShapeApplyCamePart3).InferDataType(InferDataTypeApplyCamePart3);
 } // namespace ops

@@ -4,14 +4,24 @@
 
 ## 产品支持情况
 
-| 产品 | 是否支持 |
-| :----------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term> | √ |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | √ |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | √ |
-| <term>Atlas 200I/500 A2 推理产品</term> | × |
-| <term>Atlas 推理系列产品</term> | × |
-| <term>Atlas 训练系列产品</term> | × |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas 推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas 训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -67,21 +77,21 @@ aclnnStatus aclnnApplyCamePart3GetWorkspaceSize(
     const aclTensor *clipThreshold,
     const aclTensor *sumSquareU,
     const aclTensor *globalShapeOptional,
-    bool useFirstMoment,
+    bool             useFirstMoment,
     const aclTensor *mOutOut,
     const aclTensor *sumUROut,
     const aclTensor *sumUCOut,
     const aclTensor *sumURcOut,
-    uint64_t *workspaceSize,
-    aclOpExecutor **executor)
+    uint64_t        *workspaceSize,
+    aclOpExecutor  **executor)
 ```
 
 ```Cpp
 aclnnStatus aclnnApplyCamePart3(
-    void *workspace,
-    uint64_t workspaceSize,
-    aclOpExecutor *executor,
-    aclrtStream stream)
+    void            *workspace,
+    uint64_t         workspaceSize,
+    aclOpExecutor   *executor,
+    aclrtStream      stream)
 ```
 
 ## aclnnApplyCamePart3GetWorkspaceSize
@@ -119,7 +129,7 @@ aclnnStatus aclnnApplyCamePart3(
       <td>FLOAT</td>
       <td>ND</td>
       <td>2</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>mIn（aclTensor*）</td>
@@ -129,7 +139,7 @@ aclnnStatus aclnnApplyCamePart3(
       <td>FLOAT16、BFLOAT16、FLOAT</td>
       <td>ND</td>
       <td>2</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>eps（aclTensor*）</td>
@@ -139,7 +149,7 @@ aclnnStatus aclnnApplyCamePart3(
       <td>FLOAT</td>
       <td>ND</td>
       <td>1</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>beta1（aclTensor*）</td>
@@ -149,7 +159,7 @@ aclnnStatus aclnnApplyCamePart3(
       <td>FLOAT</td>
       <td>ND</td>
       <td>1</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>clipThreshold（aclTensor*）</td>
@@ -159,7 +169,7 @@ aclnnStatus aclnnApplyCamePart3(
       <td>FLOAT</td>
       <td>ND</td>
       <td>1</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>sumSquareU（aclTensor*）</td>
@@ -169,23 +179,23 @@ aclnnStatus aclnnApplyCamePart3(
       <td>FLOAT</td>
       <td>ND</td>
       <td>1</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>globalShapeOptional（aclTensor*）</td>
       <td>可选输入</td>
       <td>计算全局裁剪系数时使用的原始矩阵shape，内容为[N<sub>g</sub>,M<sub>g</sub>]。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape必须为[2]。</li><li>传入空指针时使用u的shape。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>shape必须为[2]，内容中的N<sub>g</sub>和M<sub>g</sub>均大于0。</li><li>传入空指针时使用u的shape。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>useFirstMoment（bool）</td>
       <td>输入</td>
       <td>是否将更新后的一阶矩估计输出到mOutOut。</td>
-      <td>可选属性，默认值为false。</td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -199,7 +209,7 @@ aclnnStatus aclnnApplyCamePart3(
       <td>FLOAT16、BFLOAT16、FLOAT</td>
       <td>ND</td>
       <td>2</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>sumUROut（aclTensor*）</td>
@@ -209,7 +219,7 @@ aclnnStatus aclnnApplyCamePart3(
       <td>FLOAT</td>
       <td>ND</td>
       <td>1</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>sumUCOut（aclTensor*）</td>
@@ -219,7 +229,7 @@ aclnnStatus aclnnApplyCamePart3(
       <td>FLOAT</td>
       <td>ND</td>
       <td>1</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>sumURcOut（aclTensor*）</td>
@@ -229,7 +239,7 @@ aclnnStatus aclnnApplyCamePart3(
       <td>FLOAT</td>
       <td>ND</td>
       <td>1</td>
-      <td>√</td>
+      <td>×</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
@@ -252,6 +262,8 @@ aclnnStatus aclnnApplyCamePart3(
       <td>-</td>
     </tr>
   </tbody></table>
+
+  > 上述Tensor仅支持连续的ND Tensor，不支持非连续Tensor。
 
 - **返回值：**
 
@@ -311,25 +323,213 @@ aclnnStatus aclnnApplyCamePart3(
 - `u`和`mIn`必须为shape相同的非空二维Tensor。
 - `globalShapeOptional`未传入时，全局矩阵shape使用`u`的shape。
 - `useFirstMoment`为`false`时，算子仍使用$m_{new}$计算二阶统计量，但`mOutOut`输出`mIn`。
+<!-- npu="950" id7 -->
 - <term>Ascend 950PR/Ascend 950DT</term>：aclnnApplyCamePart3默认确定性实现。
+<!-- end id7 -->
+<!-- npu="A3" id8 -->
+<!-- npu="910b" id9 -->
 - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：aclnnApplyCamePart3默认非确定性实现，支持通过aclrtCtxSetSysParamOpt开启确定性。
+<!-- end id9 -->
+<!-- end id8 -->
 
 ## 调用示例
 
-Ascend 950完整示例请参见[test_aclnn_apply_came_part3.cpp](../examples/arch35/test_aclnn_apply_came_part3.cpp)，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。两段式接口的核心调用如下：
+<term>Ascend 950PR/Ascend 950DT</term>示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```Cpp
-uint64_t workspaceSize = 0;
-aclOpExecutor *executor = nullptr;
-auto ret = aclnnApplyCamePart3GetWorkspaceSize(
-    u, mIn, eps, beta1, clipThreshold, sumSquareU, globalShapeOptional,
-    useFirstMoment, mOut, sumUR, sumUC, sumURc, &workspaceSize, &executor);
+#include "acl/acl.h"
+#include "aclnnop/aclnn_apply_came_part3.h"
 
-void *workspace = nullptr;
-if (ret == ACL_SUCCESS && workspaceSize > 0) {
-    ret = aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+#include <cstdint>
+#include <cstdio>
+#include <vector>
+
+#define CHECK_RET(cond, returnExpr) \
+    do {                            \
+        if (!(cond)) {              \
+            returnExpr;             \
+        }                           \
+    } while (0)
+
+#define LOG_PRINT(message, ...)         \
+    do {                                \
+        printf(message, ##__VA_ARGS__); \
+    } while (0)
+
+int64_t GetShapeSize(const std::vector<int64_t>& shape)
+{
+    int64_t shapeSize = 1;
+    for (const auto dim : shape) {
+        shapeSize *= dim;
+    }
+    return shapeSize;
 }
-if (ret == ACL_SUCCESS) {
-    ret = aclnnApplyCamePart3(workspace, workspaceSize, executor, stream);
+
+int Init(int32_t deviceId, aclrtStream* stream)
+{
+    auto ret = aclInit(nullptr);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
+    ret = aclrtSetDevice(deviceId);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+    ret = aclrtCreateStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+    return ACL_SUCCESS;
+}
+
+template <typename T>
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                    aclDataType dataType, aclTensor** tensor)
+{
+    const auto size = GetShapeSize(shape) * static_cast<int64_t>(sizeof(T));
+    auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
+    ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+
+    std::vector<int64_t> strides(shape.size(), 1);
+    for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; --i) {
+        strides[i] = shape[i + 1] * strides[i + 1];
+    }
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, ACL_FORMAT_ND, shape.data(),
+                              shape.size(), *deviceAddr);
+    CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); return ACL_ERROR_FAILURE);
+    return ACL_SUCCESS;
+}
+
+int PrintFloatTensor(const char* name, const std::vector<int64_t>& shape, const void* deviceAddr)
+{
+    std::vector<float> hostData(GetShapeSize(shape), 0.0F);
+    const auto size = hostData.size() * sizeof(float);
+    auto ret = aclrtMemcpy(hostData.data(), size, deviceAddr, size, ACL_MEMCPY_DEVICE_TO_HOST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy %s to host failed. ERROR: %d\n", name, ret); return ret);
+    for (size_t i = 0; i < hostData.size(); ++i) {
+        LOG_PRINT("%s[%zu] is: %f\n", name, i, hostData[i]);
+    }
+    return ACL_SUCCESS;
+}
+
+int main()
+{
+    constexpr int32_t deviceId = 0;
+    aclrtStream stream = nullptr;
+    auto ret = Init(deviceId, &stream);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    const std::vector<int64_t> matrixShape = {2, 3};
+    const std::vector<int64_t> scalarShape = {1};
+    const std::vector<int64_t> globalShapeTensorShape = {2};
+    const std::vector<int64_t> rowOutputShape = {2};
+    const std::vector<int64_t> colOutputShape = {3};
+
+    const std::vector<float> uData = {1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F};
+    const std::vector<float> mInData(matrixShape[0] * matrixShape[1], 0.5F);
+    const std::vector<float> epsData = {0.01F};
+    const std::vector<float> beta1Data = {0.9F};
+    const std::vector<float> clipThresholdData = {1.0F};
+    const std::vector<float> sumSquareUData = {91.0F};
+    const std::vector<int64_t> globalShapeData = {2, 3};
+    const std::vector<float> mOutData(matrixShape[0] * matrixShape[1], 0.0F);
+    const std::vector<float> sumURData(rowOutputShape[0], 0.0F);
+    const std::vector<float> sumUCData(colOutputShape[0], 0.0F);
+    const std::vector<float> sumURcData(1, 0.0F);
+
+    void* uAddr = nullptr;
+    void* mInAddr = nullptr;
+    void* epsAddr = nullptr;
+    void* beta1Addr = nullptr;
+    void* clipThresholdAddr = nullptr;
+    void* sumSquareUAddr = nullptr;
+    void* globalShapeAddr = nullptr;
+    void* mOutAddr = nullptr;
+    void* sumURAddr = nullptr;
+    void* sumUCAddr = nullptr;
+    void* sumURcAddr = nullptr;
+    aclTensor* u = nullptr;
+    aclTensor* mIn = nullptr;
+    aclTensor* eps = nullptr;
+    aclTensor* beta1 = nullptr;
+    aclTensor* clipThreshold = nullptr;
+    aclTensor* sumSquareU = nullptr;
+    aclTensor* globalShape = nullptr;
+    aclTensor* mOut = nullptr;
+    aclTensor* sumUR = nullptr;
+    aclTensor* sumUC = nullptr;
+    aclTensor* sumURc = nullptr;
+
+    ret = CreateAclTensor(uData, matrixShape, &uAddr, ACL_FLOAT, &u);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(mInData, matrixShape, &mInAddr, ACL_FLOAT, &mIn);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(epsData, scalarShape, &epsAddr, ACL_FLOAT, &eps);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(beta1Data, scalarShape, &beta1Addr, ACL_FLOAT, &beta1);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(clipThresholdData, scalarShape, &clipThresholdAddr, ACL_FLOAT, &clipThreshold);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(sumSquareUData, scalarShape, &sumSquareUAddr, ACL_FLOAT, &sumSquareU);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(globalShapeData, globalShapeTensorShape, &globalShapeAddr, ACL_INT64, &globalShape);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(mOutData, matrixShape, &mOutAddr, ACL_FLOAT, &mOut);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(sumURData, rowOutputShape, &sumURAddr, ACL_FLOAT, &sumUR);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(sumUCData, colOutputShape, &sumUCAddr, ACL_FLOAT, &sumUC);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    ret = CreateAclTensor(sumURcData, scalarShape, &sumURcAddr, ACL_FLOAT, &sumURc);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+    constexpr bool useFirstMoment = true;
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor = nullptr;
+    ret = aclnnApplyCamePart3GetWorkspaceSize(u, mIn, eps, beta1, clipThreshold, sumSquareU, globalShape,
+                                              useFirstMoment, mOut, sumUR, sumUC, sumURc, &workspaceSize, &executor);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnApplyCamePart3GetWorkspaceSize failed. ERROR: %d\n", ret);
+              return ret);
+
+    void* workspaceAddr = nullptr;
+    if (workspaceSize > 0) {
+        ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+    }
+    ret = aclnnApplyCamePart3(workspaceAddr, workspaceSize, executor, stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnApplyCamePart3 failed. ERROR: %d\n", ret); return ret);
+    ret = aclrtSynchronizeStream(stream);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+
+    CHECK_RET(PrintFloatTensor("mOut", matrixShape, mOutAddr) == ACL_SUCCESS, return ACL_ERROR_FAILURE);
+    CHECK_RET(PrintFloatTensor("sumUR", rowOutputShape, sumURAddr) == ACL_SUCCESS, return ACL_ERROR_FAILURE);
+    CHECK_RET(PrintFloatTensor("sumUC", colOutputShape, sumUCAddr) == ACL_SUCCESS, return ACL_ERROR_FAILURE);
+    CHECK_RET(PrintFloatTensor("sumURc", scalarShape, sumURcAddr) == ACL_SUCCESS, return ACL_ERROR_FAILURE);
+
+    aclDestroyTensor(u);
+    aclDestroyTensor(mIn);
+    aclDestroyTensor(eps);
+    aclDestroyTensor(beta1);
+    aclDestroyTensor(clipThreshold);
+    aclDestroyTensor(sumSquareU);
+    aclDestroyTensor(globalShape);
+    aclDestroyTensor(mOut);
+    aclDestroyTensor(sumUR);
+    aclDestroyTensor(sumUC);
+    aclDestroyTensor(sumURc);
+    aclrtFree(uAddr);
+    aclrtFree(mInAddr);
+    aclrtFree(epsAddr);
+    aclrtFree(beta1Addr);
+    aclrtFree(clipThresholdAddr);
+    aclrtFree(sumSquareUAddr);
+    aclrtFree(globalShapeAddr);
+    aclrtFree(mOutAddr);
+    aclrtFree(sumURAddr);
+    aclrtFree(sumUCAddr);
+    aclrtFree(sumURcAddr);
+    if (workspaceAddr != nullptr) {
+        aclrtFree(workspaceAddr);
+    }
+    aclrtDestroyStream(stream);
+    aclrtResetDevice(deviceId);
+    aclFinalize();
+    return ACL_SUCCESS;
 }
 ```
