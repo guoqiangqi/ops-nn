@@ -333,29 +333,6 @@ __aicore__ inline void ComputeDivisor(MicroAPI::RegTensor<int32_t>& divisorW, Mi
                            (AscendC::MicroAPI::RegTensor<int32_t>&)wStartReg, maskT);
 }
 
-template <typename T, const MicroAPI::RegTrait& Trait, const uint32_t HAS_DIVISOR, const uint32_t IS_CHECK_RANGE,
-          const uint32_t COUNT_PAD>
-__aicore__ inline void GenDivisor(MicroAPI::RegTensor<int32_t>& divisorReg, MicroAPI::RegTensor<T, Trait>& outWStart,
-                                  MicroAPI::RegTensor<T, Trait>& outHStart,
-                                  MicroAPI::RegTensor<T, Trait>& zeroConstRegT, int32_t hOutput, int32_t wOutput,
-                                  uint16_t padH, uint16_t padW, uint16_t padDownH, uint16_t padRightW, uint16_t kH,
-                                  uint16_t kW, int32_t divisorOverride, uint32_t count)
-{
-    if constexpr (HAS_DIVISOR == 1) {
-        AscendC::MicroAPI::Duplicate(divisorReg, divisorOverride);
-    } else if constexpr (IS_CHECK_RANGE == 1) {
-        AscendC::MicroAPI::RegTensor<int32_t> divisorW;
-        AscendC::MicroAPI::RegTensor<int32_t> divisorH;
-        uint32_t numI32 = count;
-        AscendC::MicroAPI::MaskReg maskI32 = AscendC::MicroAPI::UpdateMask<int32_t>(numI32);
-        ComputeDivisor<T, Trait, COUNT_PAD>(divisorW, outWStart, zeroConstRegT, wOutput, padW, padRightW, kW, count);
-        ComputeDivisor<T, Trait, COUNT_PAD>(divisorH, outHStart, zeroConstRegT, hOutput, padH, padDownH, kH, count);
-        AscendC::MicroAPI::Mul(divisorReg, divisorW, divisorH, maskI32);
-    } else {
-        AscendC::MicroAPI::Duplicate(divisorReg, int32_t(kH * kW));
-    }
-}
-
 template <typename T>
 __aicore__ inline void GradientAccBigC(__ubuf__ computeType* yAddr, MicroAPI::RegTensor<computeType>& gradReg,
                                        T scatterIndex, MicroAPI::RegTensor<int32_t> divisorReg,

@@ -95,11 +95,11 @@ __aicore__ inline void FilterMaskForMergeW(MicroAPI::MaskReg& preg, MicroAPI::Re
 /*!
  * \brief Generate initial 1D indices scaled by colGenRate
  */
-template <typename T>
-__aicore__ inline void GenInitial1DIndices(MicroAPI::RegTensor<T>& indexReg, int64_t colGenRate)
+template <typename T, const AscendC::MicroAPI::RegTrait& Trait = AscendC::MicroAPI::RegTraitNumOne>
+__aicore__ inline void GenInitial1DIndices(MicroAPI::RegTensor<T, Trait>& indexReg, int64_t colGenRate)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);
-    AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL>();
+    AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
     AscendC::MicroAPI::Muls(indexReg, indexReg, T(colGenRate), preg);
 }
 

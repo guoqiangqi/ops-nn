@@ -23,24 +23,25 @@ namespace PoolCommon {
 using namespace AscendC;
 
 /*!
- * \brief Duplicate negative infinity into a register
+ * \brief Duplicate an extreme value (negative infinity or lowest finite value) into a register
  * \tparam T float, half, or bfloat16_t
+ * \tparam LOWEST true for lowest finite value, false for negative infinity
  * \param negInfReg Destination register
  */
-template <typename T>
+template <typename T, bool LOWEST = false>
 __simd_callee__ inline void DuplicateNegInfReg(MicroAPI::RegTensor<T>& negInfReg)
 {
-    constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000;
-    constexpr uint16_t FLOAT16_NEG_INF = 0xFC00;
-    constexpr uint16_t BFLOAT16_NEG_INF = 0xFF80;
+    constexpr uint32_t FLOAT32_EXTREME = LOWEST ? 0xFF7FFFFF : 0xFF800000;
+    constexpr uint16_t FLOAT16_EXTREME = LOWEST ? 0xFBFF : 0xFC00;
+    constexpr uint16_t BFLOAT16_EXTREME = LOWEST ? 0xFF7F : 0xFF80;
     using computeType = std::conditional_t<std::is_same<T, float>::value, uint32_t, uint16_t>;
 
     if constexpr (std::is_same<T, float>::value) {
-        AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT32_NEG_INF));
+        AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT32_EXTREME));
     } else if constexpr (std::is_same<T, half>::value) {
-        AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT16_NEG_INF));
+        AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (FLOAT16_EXTREME));
     } else {
-        AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (BFLOAT16_NEG_INF));
+        AscendC::MicroAPI::Duplicate((AscendC::MicroAPI::RegTensor<computeType>&)negInfReg, (BFLOAT16_EXTREME));
     }
 }
 

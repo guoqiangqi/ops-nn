@@ -34,12 +34,13 @@ using namespace AscendC;
  * \param num1D Number of elements per 1st-dimension segment
  * \param rate1D Stride for the 1st dimension (default 1)
  */
-template <typename T>
-__simd_callee__ inline void GenerateGatherIndex2D(MicroAPI::RegTensor<T>& indexReg, T rate2D, T num1D, T rate1D = 1)
+template <typename T, const AscendC::MicroAPI::RegTrait& Trait = AscendC::MicroAPI::RegTraitNumOne>
+__simd_callee__ inline void GenerateGatherIndex2D(MicroAPI::RegTensor<T, Trait>& indexReg, T rate2D, T num1D,
+                                                  T rate1D = 1)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);
-    AscendC::MicroAPI::RegTensor<T> segmentScalarReg, tmpReg, constReg;
-    AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL>();
+    AscendC::MicroAPI::RegTensor<T, Trait> segmentScalarReg, tmpReg, constReg;
+    AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
     AscendC::MicroAPI::Duplicate(constReg, T(num1D));
     AscendC::MicroAPI::Div(segmentScalarReg, indexReg, constReg, preg);
     AscendC::MicroAPI::Muls(tmpReg, segmentScalarReg, T(num1D), preg);
@@ -59,13 +60,13 @@ __simd_callee__ inline void GenerateGatherIndex2D(MicroAPI::RegTensor<T>& indexR
  * \param num1D Number of elements per 1st-dimension segment
  * \param rate1D Stride for the 1st dimension (default 1)
  */
-template <typename T>
-__simd_callee__ inline void GenerateGatherIndex3D(MicroAPI::RegTensor<T>& indexReg, T rate3D, T num2D, T rate2D,
+template <typename T, const AscendC::MicroAPI::RegTrait& Trait = AscendC::MicroAPI::RegTraitNumOne>
+__simd_callee__ inline void GenerateGatherIndex3D(MicroAPI::RegTensor<T, Trait>& indexReg, T rate3D, T num2D, T rate2D,
                                                   T num1D, T rate1D = 1)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);
-    AscendC::MicroAPI::RegTensor<T> segmentScalarReg, segmentScalarReg2, tmpReg, constReg;
-    AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL>();
+    AscendC::MicroAPI::RegTensor<T, Trait> segmentScalarReg, segmentScalarReg2, tmpReg, constReg;
+    AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
     AscendC::MicroAPI::Duplicate(constReg, T(num2D));
     AscendC::MicroAPI::Div(segmentScalarReg2, indexReg, constReg, preg);
     AscendC::MicroAPI::Muls(tmpReg, segmentScalarReg2, T(num2D), preg);
