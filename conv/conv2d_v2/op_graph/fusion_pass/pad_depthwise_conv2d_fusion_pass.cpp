@@ -292,6 +292,12 @@ bool PadDepthwiseConv2dFusionPass::ConvFusionReplaceImpl(GraphPtr& graph, GNode&
     AscendString samePadding = SAME_PADDING;
     FUSION_PASS_CHECK(convNode.SetAttr(PADDING, samePadding) != GRAPH_SUCCESS,
                       OP_LOGE(convDescInfo.nodeNameStr, "Set padding attr failed."), return false);
+                      
+#if GE_COMPILER_VERSION_NUM >= 90100000U
+    FUSION_PASS_CHECK(ge::fusion::GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, nodesBeforeFuse, passContext) !=
+                          SUCCESS,
+                      OP_LOGE(convDescInfo.nodeNameStr, "ReportFuse failed."), return false);
+#endif
 
     auto remainingConsumers = padNode->GetOutDataNodesAndPortIndexs(OUTPUT_INDEX);
     for (const auto& consumerPair : remainingConsumers) {
@@ -305,11 +311,6 @@ bool PadDepthwiseConv2dFusionPass::ConvFusionReplaceImpl(GraphPtr& graph, GNode&
     FUSION_PASS_CHECK(graph->RemoveNode(*padNode) != GRAPH_SUCCESS,
                       OP_LOGE(convDescInfo.nodeNameStr, "Remove Pad node failed."), return false);
 
-#if GE_COMPILER_VERSION_NUM >= 90100000U
-    FUSION_PASS_CHECK(ge::fusion::GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, nodesBeforeFuse, passContext) !=
-                          SUCCESS,
-                      OP_LOGE(convDescInfo.nodeNameStr, "ReportFuse failed."), return false);
-#endif
     return true;
 }
 
