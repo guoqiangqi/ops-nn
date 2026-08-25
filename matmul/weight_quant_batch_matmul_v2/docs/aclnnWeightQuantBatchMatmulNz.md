@@ -23,7 +23,7 @@
 
 ## 功能说明
 
-- **接口功能**：完成一个输入为伪量化场景的矩阵乘计算。此接口仅支持矩阵乘的右输入矩阵为FRACTAL_NZ格式。
+- **接口功能**：完成一个输入为伪量化场景的矩阵乘计算。此接口仅支持矩阵乘的右输入矩阵为FRACTAL_NZ或FRACTAL_NZ_C0_16格式，其中FRACTAL_NZ_C0_16格式仅支持<term>Ascend 950PR/Ascend 950DT</term>，且weight数据类型仅支持INT4。
 - **计算公式**：
   - 基础计算公式：
 
@@ -115,9 +115,9 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
         <td>weight</td>
         <td>输入</td>
         <td>矩阵乘的右输入矩阵，公式中的输入<code>weight</code>。</td>
-        <td>支持转置、非转置。</td>
+        <td>支持转置、非转置。<br>数据格式为FRACTAL_NZ_C0_16时仅支持非转置。</td>
         <td>INT4、FLOAT4_E2M1、INT32、FLOAT、INT8</td>
-        <td>FRACTAL_NZ</td>
+        <td>FRACTAL_NZ、FRACTAL_NZ_C0_16</td>
         <td>4</td>
         <td>√</td>
       </tr>
@@ -333,6 +333,10 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
         - 在调用本接口前，必须配合`aclnnConvertWeightToINT4Pack`接口完成从ND到FRACTAL_NZ的转换，[详情可参考样例](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack.md)；
         - 传入本接口的FRACTAL_NZ矩阵的shape为(ceil(n/16), ceil(k/16), 16, 16)。
         - weight仅支持非转置，原始ND矩阵的shape均为(k, n)。
+      - weight的数据类型为INT4且数据格式为FRACTAL_NZ_C0_16时，需要满足以下约束：
+        - FRACTAL_NZ_C0_16格式的weight由`aclnnWeightQuantPreprocess`接口的非转置路径产生，不需要经过`aclnnConvertWeightToINT4Pack`接口转换；
+        - 传入本接口的FRACTAL_NZ_C0_16矩阵的shape为(ceil(n/16), ceil(k/16), 16, 16)；
+        - weight仅支持非转置，原始ND矩阵的shape为(k, n)。
       - weight的数据类型为INT8时，需要满足以下约束：
         - 传入本接口的FRACTAL_NZ矩阵的shape为(ceil(n/32), ceil(k/16), 16, 32)。
         - k大小在[1, 65535]范围内，n大小在[2, 65535]范围内；
@@ -344,6 +348,8 @@ aclnnStatus aclnnWeightQuantBatchMatmulNz(
 ## 调用示例
 
   仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
+
+- x为FLOAT16，weight为INT4且数据格式为FRACTAL_NZ_C0_16的调用示例，请参考[test_aclnn_weight_quant_batch_matmul_v2_f16s4_nz_c0_16.cpp](../examples/arch35/test_aclnn_weight_quant_batch_matmul_v2_f16s4_nz_c0_16.cpp)。
 
 - x为FLOAT16，weight为FLOAT32调用示例，需要调用`aclnnConvertWeightToINT4Pack`接口辅助完成调用：
 
