@@ -119,6 +119,7 @@ __simd_vf__ inline void UpdateParamFP32(__ubuf__ float* paramAddr, __ubuf__ floa
     Reg::RegTensor<float> paramReg;
     Reg::RegTensor<float> mReg;
     Reg::RegTensor<float> vReg;
+    Reg::RegTensor<float> tReg;
     Reg::MaskReg mask;
     for (uint16_t i = 0; i < repeatTimes; ++i) {
         mask = Reg::UpdateMask<float>(count);
@@ -126,7 +127,8 @@ __simd_vf__ inline void UpdateParamFP32(__ubuf__ float* paramAddr, __ubuf__ floa
         Reg::LoadAlign(mReg, mAddr + i * oneRepeatSize);
         Reg::LoadAlign(vReg, vAddr + i * oneRepeatSize);
         Reg::Sqrt(vReg, vReg, mask);
-        Reg::Adds(vReg, vReg, sqrtbc2, mask);
+        Reg::Duplicate(tReg, sqrtbc2, mask);
+        Reg::Div(vReg, vReg, tReg, mask);
         Reg::Adds(vReg, vReg, eps, mask);
         Reg::Div(mReg, mReg, vReg, mask);
         Reg::Axpy(paramReg, mReg, negStepSizeDivBC1, mask);

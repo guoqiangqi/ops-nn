@@ -287,24 +287,24 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::Process() {
             ProcessSingleFP32(tensorStart, tensorStartOffset, tensorEndOffset - tensorStartOffset);
         } else {
             ProcessSingleFP32(tensorStart, tensorStartOffset, tensorDataCountList_[tensorStart] - tensorStartOffset);
-            // for (uint32_t idx = tensorStart + 1; idx < tensorEnd; idx++) {
-            //     ProcessSingleFP32(idx, 0, tensorDataCountList_[idx]);
-            // }
+            for (uint32_t idx = tensorStart + 1; idx < tensorEnd; idx++) {
+                ProcessSingleFP32(idx, 0, tensorDataCountList_[idx]);
+            }
             ProcessSingleFP32(tensorEnd, 0, tensorEndOffset);
         }
     } else {
-        // if ((tensorStart == tensorEnd) && (tensorEndOffset == tensorStartOffset)) {
-        //     return;
-        // }
-        // else if (tensorStart == tensorEnd) {
-        //     ProcessSingleFP16BF16(tensorStart, tensorStartOffset, tensorEndOffset - tensorStartOffset);
-        // } else {
-        //     ProcessSingleFP16BF16(tensorStart, tensorStartOffset, tensorDataCountList_[tensorStart] - tensorStartOffset);
-        //     for (uint32_t idx = tensorStart + 1; idx < tensorEnd; idx++) {
-        //         ProcessSingleFP16BF16(idx, 0, tensorDataCountList_[idx]);
-        //     }
-        //     ProcessSingleFP16BF16(tensorEnd, 0, tensorEndOffset);
-        // }
+        if ((tensorStart == tensorEnd) && (tensorEndOffset == tensorStartOffset)) {
+            return;
+        }
+        else if (tensorStart == tensorEnd) {
+            ProcessSingleFP16BF16(tensorStart, tensorStartOffset, tensorEndOffset - tensorStartOffset);
+        } else {
+            ProcessSingleFP16BF16(tensorStart, tensorStartOffset, tensorDataCountList_[tensorStart] - tensorStartOffset);
+            for (uint32_t idx = tensorStart + 1; idx < tensorEnd; idx++) {
+                ProcessSingleFP16BF16(idx, 0, tensorDataCountList_[idx]);
+            }
+            ProcessSingleFP16BF16(tensorEnd, 0, tensorEndOffset);
+        }
     }
     PipeBarrier<PIPE_ALL>();
 }
@@ -368,7 +368,7 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ProcessSingleFP32(uint32_t idx
 
         WaitFlag<HardEvent::MTE2_V>(gradSyncID);
         if (useGradScale_) {
-            Muls(gradBuf, gradBuf, 0.01f, dataCount);
+            Muls(gradBuf, gradBuf, invGradScaleValue_, dataCount);
         }
 
         WaitFlag<HardEvent::MTE3_MTE2>(paramSyncID);
@@ -386,7 +386,7 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ProcessSingleFP32(uint32_t idx
 
         WaitFlag<HardEvent::V_MTE3>(gradSyncID);
         if (useGradScale_) {
-            DataCopyPad(gmGrads_[offset], gradBuf, copyParams);
+            DataCopyPad(gmGradsOut_[offset], gradBuf, copyParams);
         }
         SetFlag<HardEvent::MTE3_MTE2>(gradSyncID);
 
@@ -416,18 +416,18 @@ __aicore__ inline void FusedAdamKernelRegBase<T>::ProcessSingleFP32(uint32_t idx
         SetFlag<HardEvent::V_MTE3>(paramSyncID);
 
         WaitFlag<HardEvent::V_MTE3>(mvmaxvSyncID);
-        DataCopyPad(gmExpAvg_[offset], mBuf, copyParams);
-        DataCopyPad(gmExpAvgSqs_[offset], vBuf, copyParams);
+        DataCopyPad(gmExpAvgOut_[offset], mBuf, copyParams);
+        DataCopyPad(gmExpAvgSqsOut_[offset], vBuf, copyParams);
         if (amsgrad_) {
-            DataCopyPad(gmMaxExpAvgSqs_[offset], maxvBuf, copyParams);
+            DataCopyPad(gmMaxExpAvgSqsOut_[offset], maxvBuf, copyParams);
         }
         SetFlag<HardEvent::MTE3_MTE2>(mvmaxvSyncID);
 
         WaitFlag<HardEvent::V_MTE3>(paramSyncID);
-        DataCopyPad(gmParams_[offset], paramBuf, copyParams);
+        DataCopyPad(gmParamsOut_[offset], paramBuf, copyParams);
         SetFlag<HardEvent::MTE3_MTE2>(paramSyncID);
 
-        // pingpongflag = !pingpongflag;
+        pingpongflag = !pingpongflag;
     }
     WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
     WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID1);

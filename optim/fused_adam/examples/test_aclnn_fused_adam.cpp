@@ -195,22 +195,15 @@ int main()
 
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
-    LOG_PRINT("SUCCESSFULLY GO HERE\n");
-
-    std::cout << "hello world" << std::endl;
 
     ret = aclnnFusedAdamGetWorkspaceSize(paramsRefList, gradsList, expavgsList, expavgsqsList, maxexpavgsqsList, stepsList, gradScaleOptional, foundInfOptional, lr, beta1, beta2, weightDecay, eps, amsgrad, maximize, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFusedAdamGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
-
-    LOG_PRINT("SUCCESSFULLY GO HERE\n");
 
     void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
     }
-
-    LOG_PRINT("SUCCESSFULLY GO HERE\n");
 
     ret = aclnnFusedAdam(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnFusedAdam failed. ERROR: %d\n", ret); return ret);

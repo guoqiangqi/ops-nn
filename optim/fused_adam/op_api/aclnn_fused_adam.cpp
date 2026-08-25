@@ -29,7 +29,6 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
 #include "op_api/aclnn_util.h"
-#include <iostream>
 
 using namespace op;
 #ifdef __cplusplus
@@ -265,12 +264,9 @@ static void ViewCopyTensorList(const aclTensorList* src, const aclTensorList* ds
 
 aclnnStatus aclnnFusedAdamGetWorkspaceSize(const aclTensorList* paramsRef, const aclTensorList* gradsRef, const aclTensorList* expAvgsRef, const aclTensorList* expAvgSqsRef, const aclTensorList* maxExpAvgSqsRef, const aclTensorList* stateSteps, const aclTensor* gradScaleOptional, const aclTensor* foundInfOptional, double lr, double beta1, double beta2, double weightDecay, double eps, bool amsgrad, bool maximize, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    std::cout << "aclnnFusedAdamGetWorkspace in" << std::endl;
-    OP_LOGI("aclnnFusedAdamGetWorkspace in\n");
     L2_DFX_PHASE_1(aclnnFusedAdam,
                    DFX_IN(paramsRef, gradsRef, expAvgsRef, expAvgSqsRef, maxExpAvgSqsRef, stateSteps, gradScaleOptional, foundInfOptional, lr, beta1, beta2, weightDecay, eps, amsgrad, maximize),
                    DFX_OUT(paramsRef, gradsRef, expAvgsRef, expAvgSqsRef, maxExpAvgSqsRef));
-    OP_LOGI("aclnnFusedAdamGetWorkspace L2_DFX_PHASE_1 end\n");
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     auto ret = CheckParams(paramsRef, gradsRef, expAvgsRef, expAvgSqsRef, maxExpAvgSqsRef, stateSteps, lr, beta1, beta2, weightDecay, eps, amsgrad);
@@ -285,19 +281,15 @@ aclnnStatus aclnnFusedAdamGetWorkspaceSize(const aclTensorList* paramsRef, const
 
     auto paramsContiguous = MakeContiguousTensorList(paramsRef, uniqueExecutor.get());
     CHECK_RET(paramsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    OP_LOGI("paramsContiguous in\n");
 
     auto gradsContiguous = MakeContiguousTensorList(gradsRef, uniqueExecutor.get());
     CHECK_RET(gradsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    OP_LOGI("gradsContiguous in\n");
 
     auto expAvgsRefContiguous = MakeContiguousTensorList(expAvgsRef, uniqueExecutor.get());
     CHECK_RET(expAvgsRefContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    OP_LOGI("expAvgsRefContiguous in\n");
 
     auto expAvgSqsRefContiguous = MakeContiguousTensorList(expAvgSqsRef, uniqueExecutor.get());
     CHECK_RET(expAvgSqsRefContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    OP_LOGI("expAvgSqsRefContiguous in\n");
 
     const aclTensorList* maxExpAvgSqsRefContiguous = nullptr;
     if (maxExpAvgSqsRef != nullptr) {
@@ -312,13 +304,9 @@ aclnnStatus aclnnFusedAdamGetWorkspaceSize(const aclTensorList* paramsRef, const
         paramsContiguous, gradsContiguous, expAvgsRefContiguous, expAvgSqsRefContiguous, maxExpAvgSqsRefContiguous, stateStepsFloat, gradScaleOptional, foundInfOptional, static_cast<float>(lr), static_cast<float>(beta1),
         static_cast<float>(beta2), static_cast<float>(weightDecay), static_cast<float>(eps), amsgrad, maximize, uniqueExecutor.get());
     CHECK_RET(paramsOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    OP_LOGI("paramsOut in\n");
     CHECK_RET(gradsOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    OP_LOGI("gradsOut in\n");
     CHECK_RET(expAvgsOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    OP_LOGI("expAvgsOut in\n");
     CHECK_RET(expAvgSqsOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    OP_LOGI("expAvgSqsOut in\n");
 
     ViewCopyTensorList(paramsOut, paramsRef, uniqueExecutor.get());
     ViewCopyTensorList(gradsOut, gradsRef, uniqueExecutor.get());
@@ -336,9 +324,7 @@ aclnnStatus aclnnFusedAdamGetWorkspaceSize(const aclTensorList* paramsRef, const
 
 aclnnStatus aclnnFusedAdam(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
-    std::cout << "aclnnFusedAdam in" << std::endl;
     L2_DFX_PHASE_2(aclnnFusedAdam);
-    std::cout << "aclnnFusedAdam L2_DFX_PHASE_2" << std::endl;
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 

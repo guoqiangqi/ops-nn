@@ -51,28 +51,33 @@ static constexpr uint64_t TILING_KEY_HALF = 1;
 static constexpr uint64_t TILING_KEY_BF16 = 2;
 
 std::string FusedAdamTiling::TilingDataToString() {
-    return "lr = " + std::to_string(lr_) + ", beta1 = " + std::to_string(beta1_) +
+    std::string ans = "lr = " + std::to_string(lr_) + ", beta1 = " + std::to_string(beta1_) +
            ", beta2 = " + std::to_string(beta2_) + ", weightDecay = " + std::to_string(weightDecay_) +
            ", eps = " + std::to_string(eps_) + ", amsgrad = " + std::to_string(amsgrad_) +
            ", maximize = " + std::to_string(maximize_) + ", useGradScale = " + std::to_string(useGradScale_) +
-           ", useFoundInf = " + std::to_string(useFoundInf_);
+           ", useFoundInf = " + std::to_string(useFoundInf_) + ", tensorNum = " + std::to_string(tensorNum_) + ", usedCoreNum = " + std::to_string(usedCoreNum_);
+    ans += "\ni\tcnt\t\n";
+    for (uint32_t i = 0; i< tensorNum_; i++) {
+        ans += std::to_string(i) + "\t" + std::to_string(tensorDataCountList_[i]) + "\n";
+    }
+    ans += "i\tstart\tend\tso\teo\n";
+    for (uint32_t i = 0; i< usedCoreNum_; i++) {
+        ans += std::to_string(i) + "\t" + std::to_string(tensorStartList_[i]) + "\t" + std::to_string(tensorEndList_[i]) + "\t" + std::to_string(tensorStartOffsetList_[i]) + "\t" + std::to_string(tensorEndOffsetList_[i]) + "\n";
+    }
+    ans += "TilingKey: " + std::to_string(CalcTilingKey()) + "\n";
+    return ans;
 }
 
 // get coreNum_, ubSize_, sysWorkspaceSize_
 ge::graphStatus FusedAdamTiling::GetPlatformInfo() {
-    std::cout << "Z" << std::endl;
     auto platformInfo = tilingContext_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, platformInfo);
-    std::cout << "A" << std::endl;
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     coreNum_ = static_cast<uint32_t>(ascendcPlatform.GetCoreNumAiv());
-    std::cout << "B" << std::endl;
     OP_CHECK_IF(coreNum_ == 0, OP_LOGE(tilingContext_, "coreNum is 0"), return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize_);
-    std::cout << "C" << std::endl;
     OP_CHECK_IF(ubSize_ == 0, OP_LOGE(tilingContext_, "ubSize is 0"), return ge::GRAPH_FAILED);
     sysWorkspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
-    std::cout << "D" << std::endl;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -202,11 +207,9 @@ ge::graphStatus FusedAdamTiling::CheckStateSteps() {
 ge::graphStatus FusedAdamTiling::GetInputTensorInfo() {
     auto computeNodeInfo = tilingContext_->GetComputeNodeInfo();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, computeNodeInfo);
-    std::cout << "AA" << std::endl;
 
     auto anchorInstanceInfo = computeNodeInfo->GetInputInstanceInfo(INPUT_PARAMS_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, anchorInstanceInfo);
-    std::cout << "BB" << std::endl;
 
     tensorNum_ = anchorInstanceInfo->GetInstanceNum();
     OP_CHECK_IF(tensorNum_ > MAX_TENSOR_CONT_950 || tensorNum_ <= 0,
@@ -217,12 +220,10 @@ ge::graphStatus FusedAdamTiling::GetInputTensorInfo() {
 
     useGradScale_ = GetOptionalInput(INPUT_GRAD_SCALE_IDX);
     useFoundInf_ = GetOptionalInput(INPUT_FOUND_INF_IDX);
-    std::cout << "CC" << std::endl;
 
     totalDataCount_ = 0;
     dataType_ = ge::DT_UNDEFINED;
     for (uint32_t i = 0; i < tensorNum_; i++) {
-        std::cout << "DD" << std::endl;
         auto tempDesc = tilingContext_->GetDynamicInputDesc(INPUT_PARAMS_IDX, i);
         OP_CHECK_IF(tempDesc == nullptr, OP_LOGE(tilingContext_, "The input %u desc is null.", i), return ge::GRAPH_FAILED);
         auto paramsDtype = tempDesc->GetDataType();
@@ -243,7 +244,6 @@ ge::graphStatus FusedAdamTiling::GetInputTensorInfo() {
                     .c_str());
             return ge::GRAPH_FAILED;
         }
-        std::cout << "EE" << std::endl;
         auto paramsShape = tilingContext_->GetDynamicInputShape(0, i);
         OP_CHECK_IF(paramsShape == nullptr, OP_LOGE(tilingContext_, "The input %u shape is null.", i), return ge::GRAPH_FAILED);
         // check max dim
@@ -268,11 +268,9 @@ ge::graphStatus FusedAdamTiling::GetInputTensorInfo() {
                 return ge::GRAPH_FAILED;
             }
         }
-        std::cout << "FF" << std::endl;
         if (CheckStateSteps() != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
         }
-        std::cout << "GG" << std::endl;
 
         // Make a 32-byte alignment for each Tensor
         tensorDataCountList_[i] = paramsShape->GetStorageShape().GetShapeSize();
@@ -280,7 +278,6 @@ ge::graphStatus FusedAdamTiling::GetInputTensorInfo() {
             return ge::GRAPH_FAILED;
         }
         totalDataCount_ += tensorDataCountList_[i];
-        std::cout << "HH" << std::endl;
     }
 
     return ge::GRAPH_SUCCESS;
@@ -302,8 +299,6 @@ void FusedAdamTiling::CalcTilingData() {
     uint32_t tempBlockPerCore = (totalBlocks + usedCoreNum_ - 1)/usedCoreNum_;
     blocksPerCore = max(blocksPerCore, static_cast<int64_t>(tempBlockPerCore));
     usedCoreNum_ = (totalBlocks + blocksPerCore - 1)/blocksPerCore;
-    std::cout << "blocksPerCore: " << blocksPerCore << std::endl;
-    std::cout << "totalBlocks: " << totalBlocks << std::endl;
     if (totalDataCount_ == 0) {
         usedCoreNum_ = 1;
         tensorStartList_[0] = 0;
@@ -322,11 +317,9 @@ void FusedAdamTiling::CalcTilingData() {
         tensorStartOffsetList_[coreIdx] = blockOffsetInTensor * elementsPerBlock;
         // 消耗 coreBlocks 个块
         while ( (tensorBlockCount[tensorIdx] - blockOffsetInTensor) < remainingBlocks ) {
-            std::cout << "remainingBlocks: " << remainingBlocks << std::endl;
             remainingBlocks -= tensorBlockCount[tensorIdx] - blockOffsetInTensor;
             blockOffsetInTensor = 0;
             tensorIdx++;
-            std::cout << "tensorIdx: " << tensorIdx << std::endl;
         }
         // here tensorBlockCount[tensorIdx] >= remainingBlocks
         tensorEndList_[coreIdx] = tensorIdx;
@@ -359,42 +352,27 @@ uint64_t FusedAdamTiling::CalcTilingKey() {
 void FusedAdamTiling::SetTilingData(FusedAdamTilingData* tilingData)
 {
     tilingData->lr = lr_;
-    std::cout << "lr: " << tilingData->lr << std::endl;
     tilingData->beta1 = beta1_;
-    std::cout << "beta1: " << tilingData->beta1 << std::endl;
     tilingData->beta2 = beta2_;
-    std::cout << "beta2: " << tilingData->beta2 << std::endl;
     tilingData->weightDecay = weightDecay_;
-    std::cout << "weightDecay: " << tilingData->weightDecay << std::endl;
     tilingData->eps = eps_;
-    std::cout << "eps: " << tilingData->eps << std::endl;
     tilingData->amsgrad = amsgrad_;
-    std::cout << "amsgrad: " << tilingData->amsgrad << std::endl;
     tilingData->maximize = maximize_;
-    std::cout << "maximize: " << tilingData->maximize << std::endl;
     tilingData->useGradScale = useGradScale_;
-    std::cout << "useGradScale: " << tilingData->useGradScale << std::endl;
     tilingData->useFoundInf = useFoundInf_;
-    std::cout << "useFoundInf: " << tilingData->useFoundInf << std::endl;
     tilingData->tensorNum = tensorNum_;
-    std::cout << "tensorNum: " << tilingData->tensorNum << std::endl;
     tilingData->usedCoreNum = usedCoreNum_;
-    std::cout << "usedCoreNum: " << tilingData->usedCoreNum << std::endl;
-    std::cout << "i\tcnt\t"<< std::endl;
     for (uint32_t i = 0; i< tensorNum_; i++) {
         tilingData->tensorDataCountList_[i] = tensorDataCountList_[i];
-        std::cout << i << "\t" << tilingData->tensorDataCountList_[i] << std::endl;
     }
     for (uint32_t i = tensorNum_; i< MAX_TENSOR_CONT_950; i++) {
         tilingData->tensorDataCountList_[i] = 0;
     }
-    std::cout << "i\tstart\tend\tso\teo"<< std::endl;
     for (uint32_t i = 0; i< usedCoreNum_; i++) {
         tilingData->tensorStartList_[i] = tensorStartList_[i];
         tilingData->tensorEndList_[i] = tensorEndList_[i];
         tilingData->tensorStartOffsetList_[i] = tensorStartOffsetList_[i];
         tilingData->tensorEndOffsetList_[i] = tensorEndOffsetList_[i];
-        std::cout << i << "\t" << tilingData->tensorStartList_[i] << "\t" << tensorEndList_[i] << "\t" << tensorStartOffsetList_[i] << "\t" << tensorEndOffsetList_[i] << std::endl;
     }
     for (uint32_t i = usedCoreNum_; i< MAX_CORE_CONT_950; i++) {
         tilingData->tensorStartList_[i] = 0;
@@ -405,33 +383,26 @@ void FusedAdamTiling::SetTilingData(FusedAdamTilingData* tilingData)
 
     size_t* workspaceSize = tilingContext_->GetWorkspaceSizes(1);
     *workspaceSize = sysWorkspaceSize_;
-    std::cout << "CalcTilingKey: " << CalcTilingKey() << std::endl;
     tilingContext_->SetTilingKey(CalcTilingKey());
     tilingContext_->SetBlockDim(usedCoreNum_);
 }
 
 ge::graphStatus FusedAdamTilingFunc(gert::TilingContext* context)
 {
-    std::cout << "FusedAdamTilingFunc" << std::endl;
     OP_LOGD(context, "FusedAdamTilingFunc");
     FusedAdamTiling tilingGenerator(context);
-    std::cout << "FusedAdamTilingFunc01" << std::endl;
 
     OP_CHECK_IF(tilingGenerator.GetPlatformInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
-    std::cout << "FusedAdamTilingFunc11" << std::endl;
     OP_CHECK_IF(tilingGenerator.GetAttrInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetAttrInfo error"), return ge::GRAPH_FAILED);
-    std::cout << "FusedAdamTilingFunc12" << std::endl;
     OP_CHECK_IF(tilingGenerator.GetInputTensorInfo() != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetInputTensorInfo error"), return ge::GRAPH_FAILED);
 
     // no need to check outputinfo, because all outputs is just some of inputs.
-    std::cout << "FusedAdamTilingFunc2" << std::endl;
 
     tilingGenerator.CalcTilingData();
 
     FusedAdamTilingData* tilingData = context->GetTilingData<FusedAdamTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tilingData);
     OP_CHECK_IF(memset_s(tilingData, sizeof(FusedAdamTilingData), 0, sizeof(FusedAdamTilingData)) != EOK, OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-    std::cout << "FusedAdamTilingFunc3" << std::endl;
     tilingGenerator.SetTilingData(tilingData);
     OP_LOGD(context, "tiling data: %s", tilingGenerator.TilingDataToString().c_str());
     return ge::GRAPH_SUCCESS;
