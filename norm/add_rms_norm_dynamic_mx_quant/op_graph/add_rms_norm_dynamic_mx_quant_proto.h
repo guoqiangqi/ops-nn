@@ -37,14 +37,14 @@ namespace ge {
 * The shape must be the same as x1.
 * @li gamma: A tensor for rms norm weight params. Support dtype: float32, float16, bfloat16, support format: ND.
 * The shape must match the normalized dimension of x1.
- * @li beta: An optional tensor for rms norm weight params. Support dtype: float32, float16, bfloat16, support format:
- ND.
- * The shape must match the normalized dimension of x1.
- * @li x3: An optional tensor for add compute. Support dtype: float16, bfloat16, support format: ND.
- * The shape and dtype must be the same as x1. Supports non-contiguous Tensor. When x3 is present,
- * the computation becomes x = x3 + x1 + x2 instead of x = x1 + x2.
+* @li beta: An optional tensor for rms norm weight params. Support dtype: float32, float16, bfloat16, support format:
+* ND.
+* The shape must match the normalized dimension of x1.
+* @li x3: An optional tensor for add compute. Support dtype: float16, bfloat16, support format: ND.
+* The shape and dtype must be the same as x1. Supports non-contiguous Tensor. When x3 is present,
+* the computation becomes x = x3 + x1 + x2 instead of x = x1 + x2.
 
- * @par Attributes:
+* @par Attributes:
 * @li epsilon: An optional attribute for numerical stability in rms norm, the type is float32. Defaults to 1e-6.
 * @li scale_alg: An optional int.The algorithm for the scale in quantization. Default to 0.
 * Support (OCP , count 0) or (nvidia-cuBLAS , count 1).

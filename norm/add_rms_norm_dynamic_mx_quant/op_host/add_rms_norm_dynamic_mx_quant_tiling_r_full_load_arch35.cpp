@@ -40,7 +40,10 @@ uint64_t AddRmsNormDynamicMxQuantRFullLoadTiling::CalUBTotalSize()
     uint64_t x2Buf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
     uint64_t x3Buf = hasX3_ ? DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_) : 0;
 
-    // OutQue: xOut per row; quantY/rstd are rowFactor-dependent fixed costs (handled in CalFixedCost)
+    // OutQue: xOut per row; quantY/rstd are rowFactor-dependent fixed costs (handled in CalFixedCost).
+    // The original code used fixed UB_RESERVE constants (1024+1536) to cover the gap between per-row
+    // estimates and actual rowFactor-scaled buffer sizes. CalFixedCost computes the exact cost instead,
+    // avoiding UB overflow when numCol is not aligned to MX_STEP_PROCESS_NUM (256) and rowFactor=1.
     uint64_t xOutBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(R_Align * xDtypeSize_, ubBlockSize_);
     uint64_t mxscaleBuf = DOUBLE_BUFFER * Ops::Base::CeilAlign(mxscaleBufPerRow, ubBlockSize_);
 

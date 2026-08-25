@@ -205,9 +205,74 @@
   - 当输入是Inf时：1、输出y为0；2、输出x为Inf；3、输出mxscale为255，偶数pad填充值为0；4、输出rstd为0。
   - 当输入是NaN时：1、输出y为0；2、输出x为Nan；3、输出mxscale为255，偶数pad填充值为0；4、输出rstd为NaN。
 
+## Torch Extension FP4 输出打包机制
+
+当通过 torch_extension（`cann_ops_nn_custom`）调用算子且 `dst_type` 为 FP4（40=FLOAT4_E2M1 / 41=FLOAT4_E1M2）时，输出 `y` 的数据类型和形状与 ACLNN/GE 层不同，需要特别关注：
+
+### 问题背景
+
+ACLNN 层和 GE 图算子层面，FP4 输出的 `aclDataType` 为 `DT_FLOAT4_E2M1` 或 `DT_FLOAT4_E1M2`，每个 FP4 值占据完整字节（未打包），输出 shape 与输入 x1 相同。
+
+但 PyTorch 没有原生 FP4 dtype，无法直接表达 FP4 tensor。因此 torch_extension 层需要将两个 FP4 值打包为一个 `uint8`（每 4 bit 存一个 FP4），输出 shape 的尾轴减半。
+
+### C++ 层打包实现（csrc）
+
+`torch_extension/csrc/add_rms_norm_dynamic_mx_quant.cpp` 中的处理：
+
+1. **分配 uint8 tensor，shape 减半**：
+   ```cpp
+   auto y_shape = x1.sizes().vec();
+   if (IsFp4DstType(dst_type)) {
+       y_shape.back() /= 2;  // 两个 FP4 打包为一个 uint8
+   }
+   at::Tensor y = at::empty(y_shape, x1.options().dtype(at::kByte));  // uint8
+   ```
+
+2. **TensorWrapper 覆盖 aclDataType**：
+   ```cpp
+   TensorWrapper y_wrapper = {y, y_acltype};  // 告诉 ACLNN 按 FP4 写入
+   ```
+   `TensorWrapper` 让 ACLNN 在 `uint8` 内存上按 `ACL_FLOAT4_E2M1` 格式写入数据，实现"底层 FP4 存储、上层 uint8 表达"。
+
+### 输出对照表
+
+| dst_type | ACLNN/GE 输出 dtype | ACLNN/GE 输出 shape | torch_extension 输出 dtype | torch_extension 输出 shape |
+|----------|---------------------|---------------------|---------------------------|---------------------------|
+| 40 (FP4_E2M1) | DT_FLOAT4_E2M1 | 与 x1 相同 | **uint8** | **x1.shape[-1] / 2** |
+| 41 (FP4_E1M2) | DT_FLOAT4_E1M2 | 与 x1 相同 | **uint8** | **x1.shape[-1] / 2** |
+| 36 (FP8_E4M3FN) | DT_FLOAT8_E4M3FN | 与 x1 相同 | float8_e4m3fn | 与 x1 相同 |
+| 35 (FP8_E5M2) | DT_FLOAT8_E5M2 | 与 x1 相同 | float8_e5m2 | 与 x1 相同 |
+
+> **注意**：FP8 输出使用 PyTorch 原生 `float8_e4m3fn` / `float8_e5m2` dtype，无需打包，shape 与输入一致。仅 FP4 需要打包为 uint8。
+
+### mxscale 输出说明
+
+`mxscale` 的 dtype 在 ACLNN 层为 `DT_FLOAT8_E8M0`，PyTorch 同样没有原生 E8M0 dtype，因此 torch_extension 层统一用 `uint8` 表达，通过 `TensorWrapper` 覆盖。所有 dst_type 场景下 mxscale 的 torch dtype 均为 `uint8`。
+
+### 图模式 FP4 打包后处理（graph_convert）
+
+图模式（`torch.compile` + `torchair`）通过 `graph_convert` 中的 `_pack_fp4_output_to_uint8` 函数处理 FP4 输出打包：
+
+- GE 算子的 infershape 将 y 的 shape 设为与 x1 相同（未打包，R 个 FP4 元素）。
+- `graph_convert` 在 GE 算子输出后链式添加三个 GE 图算子完成打包：
+  1. `Reshape`：(…, R) → (…, R//2, 2)
+  2. `Bitcast`：DT_FLOAT4 → DT_UINT8
+  3. `Reshape`：(…, R//2, 2) → (…, R//2)
+- 该实现参照 `swiglu_group_quant` 的 graph_convert 中的同类处理。
+
+对于 `output_rstd=False` 场景，`graph_convert` 始终向 GE 算子传递 `output_rstd=True`（确保 rstd 输出 shape 正确），rstd tensor 照常返回但包含未定义数据，与单算子模式（csrc）行为一致。
+
+### 使用建议
+
+| 调用方式 | FP4 (dst_type=40/41) | FP8 (dst_type=35/36) | output_rstd=False |
+|----------|----------------------|----------------------|-------------------|
+| 单算子模式（`torch.ops`） | 完全支持 | 完全支持 | 完全支持 |
+| 图模式（`torch.compile`） | 完全支持 | 完全支持 | 完全支持 |
+
 ## 调用说明
 
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_add_rms_norm_dynamic_mx_quant](examples/test_aclnn_add_rms_norm_dynamic_mx_quant.cpp) | 通过[aclnnAddRmsNormDynamicMxQuant](docs/aclnnAddRmsNormDynamicMxQuant.md)接口方式调用AddRmsNormDynamicMxQuant算子。 |
+| torch_extension | [test_torch_extension](tests/st/test_torch_extension.py) | 通过`cann_ops_nn_custom` whl 包方式调用，支持单算子模式和图模式。 |
 | 图模式 | -  | 通过[算子IR](op_graph/add_rms_norm_dynamic_mx_quant_proto.h)构图方式调用AddRmsNormDynamicMxQuant算子。         |
