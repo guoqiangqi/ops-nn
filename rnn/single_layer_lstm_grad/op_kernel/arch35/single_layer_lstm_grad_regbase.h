@@ -23,6 +23,42 @@ using AscendC::LocalTensor;
 using AscendC::MicroAPI::MaskReg;
 using AscendC::MicroAPI::RegTensor;
 
+constexpr uint32_t ELEMENTS_PER_REG = AscendC::VECTOR_REG_WIDTH / sizeof(float);
+constexpr uint16_t REDUCE_UNROLL = 4;
+
+namespace Micro = AscendC::MicroAPI;
+constexpr Micro::MaskMergeMode ZEROING = Micro::MaskMergeMode::ZEROING;
+constexpr Micro::LoadDist LOAD_F32 = Micro::LoadDist::DIST_NORM;
+constexpr Micro::StoreDist STORE_F32 = Micro::StoreDist::DIST_NORM_B32;
+
+// Loads a fp32 vector register from UB.
+__aicore__ inline void LoadF32(RegTensor<float>& dstReg, __ubuf__ float* srcAddr)
+{
+    Micro::LoadAlign<float, LOAD_F32>(dstReg, srcAddr);
+}
+
+// Stores a fp32 vector register to UB under mask.
+__aicore__ inline void StoreF32(__ubuf__ float* dstAddr, RegTensor<float>& srcReg, MaskReg& mask)
+{
+    Micro::StoreAlign<float, STORE_F32>(dstAddr, srcReg, mask);
+}
+
+/*
+ * Computes one LSTM cell backward step entirely in vector registers:
+ *   dh_t    = dy + dh_next
+ *   gh      = o * dh_t
+ *   dc_t    = dc_next + (1 - tanh_c^2) * gh
+ *   do_t    = gh * tanh_c * (1 - o)
+ *   dj_t    = dc_t * i * (1 - j^2)
+ *   di_t    = dc_t * i * j * (1 - i)
+ *   df_t    = dc_t * c_prev * f * (1 - f)
+ *   dc_prev = dc_t * f            (+ (1 - mask) * dc_next when seq_length is used)
+ *
+ * A 950-specific rewrite of the 220x elementwise chain: every "1 - x" term becomes a single
+ * Sub against a hoisted ones register instead of a Muls(-1)/Adds(1) pair, and dc_t is
+ * accumulated onto the loaded dc_next with a fused multiply-add. That takes the no-seq body
+ * from 26 to 20 vector ops and the seq body from 35 to 27.
+ */
 __aicore__ inline void ComputeDgates(LocalTensor<float>& itTensor, LocalTensor<float>& jtTensor,
                                      LocalTensor<float>& ftTensor, LocalTensor<float>& otTensor,
                                      LocalTensor<float>& ctPreTensor, LocalTensor<float>& dyTensor,
@@ -59,111 +95,97 @@ __aicore__ inline void ComputeDgates(LocalTensor<float>& itTensor, LocalTensor<f
         RegTensor<float> oReg;
         RegTensor<float> ctPreReg;
         RegTensor<float> dyReg;
-        RegTensor<float> dhNextReg;
-        RegTensor<float> dcNextReg;
         RegTensor<float> tanhReg;
         RegTensor<float> tmpReg;
+        RegTensor<float> auxReg;
         RegTensor<float> dctReg;
+        RegTensor<float> dcNextReg;
         RegTensor<float> ditReg;
         RegTensor<float> djtReg;
         RegTensor<float> dftReg;
         RegTensor<float> dotReg;
         RegTensor<float> dcPrevReg;
         RegTensor<float> seqReg;
+        RegTensor<float> oneReg;
         MaskReg mask;
+        MaskReg fullMask = Micro::CreateMask<float>();
+        Micro::Duplicate<float, ZEROING, float>(oneReg, 1.0f, fullMask);
+
         uint32_t remaining = elementCount;
-        constexpr uint32_t elementsPerReg = AscendC::VECTOR_REG_WIDTH / sizeof(float);
-        uint16_t loopCount = static_cast<uint16_t>((elementCount + elementsPerReg - 1) / elementsPerReg);
+        uint16_t loopCount = static_cast<uint16_t>((elementCount + ELEMENTS_PER_REG - 1) / ELEMENTS_PER_REG);
         for (uint16_t loopIdx = 0; loopIdx < loopCount; ++loopIdx) {
-            const uint32_t offset = loopIdx * elementsPerReg;
-            mask = AscendC::MicroAPI::UpdateMask<float>(remaining);
-            AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(iReg, itAddr + offset);
-            AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(jReg, jtAddr + offset);
-            AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(fReg, ftAddr + offset);
-            AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(oReg, otAddr + offset);
-            AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(ctPreReg, ctPreAddr + offset);
-            AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(dyReg, dyAddr + offset);
-            AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(dhNextReg, dhNextAddr + offset);
-            AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(dcNextReg, dcNextAddr + offset);
-            AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(tanhReg, tanhAddr + offset);
+            const uint32_t offset = loopIdx * ELEMENTS_PER_REG;
+            mask = Micro::UpdateMask<float>(remaining);
+            LoadF32(iReg, itAddr + offset);
+            LoadF32(jReg, jtAddr + offset);
+            LoadF32(fReg, ftAddr + offset);
+            LoadF32(oReg, otAddr + offset);
+            LoadF32(ctPreReg, ctPreAddr + offset);
+            LoadF32(dyReg, dyAddr + offset);
+            LoadF32(tanhReg, tanhAddr + offset);
+            // dc_t accumulates onto dc_next in place, so seed dctReg with it.
+            LoadF32(dctReg, dcNextAddr + offset);
+            LoadF32(tmpReg, dhNextAddr + offset);
 
-            // dht = dy + dh_next; tmp = o * dht
-            AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(tmpReg, dyReg, dhNextReg, mask);
-            AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(tmpReg, oReg, tmpReg, mask);
+            // gh = o * (dy + dh_next)
+            Micro::Add<float, ZEROING>(tmpReg, dyReg, tmpReg, mask);
+            Micro::Mul<float, ZEROING>(tmpReg, oReg, tmpReg, mask);
 
-            // dct = (1 - tanh(c)^2) * tmp + dc_next
-            AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dctReg, tanhReg, tanhReg, mask);
-            AscendC::MicroAPI::Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dctReg, dctReg, -1.0f,
-                                                                                             mask);
-            AscendC::MicroAPI::Adds<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dctReg, dctReg, 1.0f,
-                                                                                             mask);
-            AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dctReg, dctReg, tmpReg, mask);
-            AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dctReg, dctReg, dcNextReg, mask);
+            // do = gh * tanh_c * (1 - o)
+            Micro::Mul<float, ZEROING>(dotReg, tmpReg, tanhReg, mask);
+            Micro::Sub<float, ZEROING>(auxReg, oneReg, oReg, mask);
+            Micro::Mul<float, ZEROING>(dotReg, dotReg, auxReg, mask);
 
-            // do = tmp * tanh(c) * o * (1 - o)
-            AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dotReg, tmpReg, tanhReg, mask);
-            AscendC::MicroAPI::Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(tmpReg, oReg, -1.0f, mask);
-            AscendC::MicroAPI::Adds<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(tmpReg, tmpReg, 1.0f,
-                                                                                             mask);
-            AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dotReg, dotReg, tmpReg, mask);
+            // dc_t = dc_next + (1 - tanh_c^2) * gh
+            Micro::Mul<float, ZEROING>(auxReg, tanhReg, tanhReg, mask);
+            Micro::Sub<float, ZEROING>(auxReg, oneReg, auxReg, mask);
+            Micro::MulAddDst<float, ZEROING>(dctReg, auxReg, tmpReg, mask);
 
-            // dj = dct * i * (1 - j^2)
-            AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(djtReg, jReg, jReg, mask);
-            AscendC::MicroAPI::Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(djtReg, djtReg, -1.0f,
-                                                                                             mask);
-            AscendC::MicroAPI::Adds<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(djtReg, djtReg, 1.0f,
-                                                                                             mask);
-            AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(ditReg, dctReg, iReg, mask);
-            AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(djtReg, ditReg, djtReg, mask);
+            // dj = dc_t * i * (1 - j^2)
+            Micro::Mul<float, ZEROING>(ditReg, dctReg, iReg, mask);
+            Micro::Mul<float, ZEROING>(djtReg, jReg, jReg, mask);
+            Micro::Sub<float, ZEROING>(djtReg, oneReg, djtReg, mask);
+            Micro::Mul<float, ZEROING>(djtReg, ditReg, djtReg, mask);
 
-            // di = dct * i * j * (1 - i)
-            AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(ditReg, ditReg, jReg, mask);
-            AscendC::MicroAPI::Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(tmpReg, iReg, -1.0f, mask);
-            AscendC::MicroAPI::Adds<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(tmpReg, tmpReg, 1.0f,
-                                                                                             mask);
-            AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(ditReg, ditReg, tmpReg, mask);
+            // di = dc_t * i * j * (1 - i)
+            Micro::Mul<float, ZEROING>(ditReg, ditReg, jReg, mask);
+            Micro::Sub<float, ZEROING>(auxReg, oneReg, iReg, mask);
+            Micro::Mul<float, ZEROING>(ditReg, ditReg, auxReg, mask);
 
-            // df = dct * c_prev * f * (1 - f); dc_prev = dct * f
-            AscendC::MicroAPI::Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(tmpReg, fReg, -1.0f, mask);
-            AscendC::MicroAPI::Adds<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(tmpReg, tmpReg, 1.0f,
-                                                                                             mask);
-            AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dftReg, tmpReg, fReg, mask);
-            AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dftReg, dftReg, dctReg, mask);
-            AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dftReg, dftReg, ctPreReg, mask);
-            AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dcPrevReg, dctReg, fReg, mask);
+            // df = dc_t * c_prev * f * (1 - f); dc_prev = dc_t * f
+            Micro::Sub<float, ZEROING>(dftReg, oneReg, fReg, mask);
+            Micro::Mul<float, ZEROING>(dftReg, dftReg, fReg, mask);
+            Micro::Mul<float, ZEROING>(dftReg, dftReg, dctReg, mask);
+            Micro::Mul<float, ZEROING>(dftReg, dftReg, ctPreReg, mask);
+            Micro::Mul<float, ZEROING>(dcPrevReg, dctReg, fReg, mask);
 
             if (useSeqLength) {
-                AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(seqReg, seqAddr + offset);
-                AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(ditReg, ditReg, seqReg, mask);
-                AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(djtReg, djtReg, seqReg, mask);
-                AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dftReg, dftReg, seqReg, mask);
-                AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dotReg, dotReg, seqReg, mask);
-                AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dcPrevReg, dcPrevReg, seqReg,
-                                                                                         mask);
-                AscendC::MicroAPI::Muls<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(seqReg, seqReg, -1.0f,
-                                                                                                 mask);
-                AscendC::MicroAPI::Adds<float, float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(seqReg, seqReg, 1.0f,
-                                                                                                 mask);
-                AscendC::MicroAPI::Mul<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dcNextReg, dcNextReg, seqReg,
-                                                                                         mask);
-                AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(dcPrevReg, dcPrevReg,
-                                                                                         dcNextReg, mask);
+                LoadF32(seqReg, seqAddr + offset);
+                LoadF32(dcNextReg, dcNextAddr + offset);
+                Micro::Mul<float, ZEROING>(ditReg, ditReg, seqReg, mask);
+                Micro::Mul<float, ZEROING>(djtReg, djtReg, seqReg, mask);
+                Micro::Mul<float, ZEROING>(dftReg, dftReg, seqReg, mask);
+                Micro::Mul<float, ZEROING>(dotReg, dotReg, seqReg, mask);
+                Micro::Mul<float, ZEROING>(dcPrevReg, dcPrevReg, seqReg, mask);
+                // dc_prev += (1 - mask) * dc_next, dc_t degenerates to dc_next on padded steps.
+                Micro::Sub<float, ZEROING>(seqReg, oneReg, seqReg, mask);
+                Micro::MulAddDst<float, ZEROING>(dcPrevReg, dcNextReg, seqReg, mask);
             }
 
-            AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(ditAddr + offset, ditReg,
-                                                                                              mask);
-            AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(djtAddr + offset, djtReg,
-                                                                                              mask);
-            AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(dftAddr + offset, dftReg,
-                                                                                              mask);
-            AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(dotAddr + offset, dotReg,
-                                                                                              mask);
-            AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(dcPrevAddr + offset,
-                                                                                              dcPrevReg, mask);
+            StoreF32(ditAddr + offset, ditReg, mask);
+            StoreF32(djtAddr + offset, djtReg, mask);
+            StoreF32(dftAddr + offset, dftReg, mask);
+            StoreF32(dotAddr + offset, dotReg, mask);
+            StoreF32(dcPrevAddr + offset, dcPrevReg, mask);
         }
     }
 }
 
+/*
+ * Sums rowCount rows of columnCount fp32 values (rowStride apart) into row 0.
+ * The 4-way accumulator split is kept, but the unrolled body no longer carries a per-row
+ * bounds test: the aligned rows run branch-free and only the <4 leftover rows are guarded.
+ */
 __aicore__ inline void ReduceRows(LocalTensor<float>& dataTensor, uint16_t rowCount, uint32_t rowStride,
                                   uint32_t columnCount)
 {
@@ -171,6 +193,7 @@ __aicore__ inline void ReduceRows(LocalTensor<float>& dataTensor, uint16_t rowCo
         return;
     }
     __ubuf__ float* dataAddr = reinterpret_cast<__ubuf__ float*>(dataTensor.GetPhyAddr());
+    const uint16_t mainRowCount = static_cast<uint16_t>(rowCount & ~(REDUCE_UNROLL - 1));
     __VEC_SCOPE__
     {
         RegTensor<float> sum0Reg;
@@ -178,47 +201,35 @@ __aicore__ inline void ReduceRows(LocalTensor<float>& dataTensor, uint16_t rowCo
         RegTensor<float> sum2Reg;
         RegTensor<float> sum3Reg;
         RegTensor<float> valueReg;
-        RegTensor<float> tmpReg;
         MaskReg mask;
         uint32_t remaining = columnCount;
-        constexpr uint32_t elementsPerReg = AscendC::VECTOR_REG_WIDTH / sizeof(float);
-        uint16_t loopCount = static_cast<uint16_t>((columnCount + elementsPerReg - 1) / elementsPerReg);
+        uint16_t loopCount = static_cast<uint16_t>((columnCount + ELEMENTS_PER_REG - 1) / ELEMENTS_PER_REG);
         for (uint16_t loopIdx = 0; loopIdx < loopCount; ++loopIdx) {
-            const uint32_t offset = loopIdx * elementsPerReg;
-            mask = AscendC::MicroAPI::UpdateMask<float>(remaining);
-            AscendC::MicroAPI::Duplicate<float, AscendC::MicroAPI::MaskMergeMode::ZEROING, float>(sum0Reg, 0.0f, mask);
-            AscendC::MicroAPI::Duplicate<float, AscendC::MicroAPI::MaskMergeMode::ZEROING, float>(sum1Reg, 0.0f, mask);
-            AscendC::MicroAPI::Duplicate<float, AscendC::MicroAPI::MaskMergeMode::ZEROING, float>(sum2Reg, 0.0f, mask);
-            AscendC::MicroAPI::Duplicate<float, AscendC::MicroAPI::MaskMergeMode::ZEROING, float>(sum3Reg, 0.0f, mask);
-            for (uint16_t rowIdx = 0; rowIdx < rowCount; rowIdx += 4) {
-                AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(
-                    valueReg, dataAddr + rowIdx * rowStride + offset);
-                AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(sum0Reg, sum0Reg, valueReg,
-                                                                                         mask);
-                if (rowIdx + 1 < rowCount) {
-                    AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(
-                        valueReg, dataAddr + (rowIdx + 1) * rowStride + offset);
-                    AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(sum1Reg, sum1Reg, valueReg,
-                                                                                             mask);
-                }
-                if (rowIdx + 2 < rowCount) {
-                    AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(
-                        valueReg, dataAddr + (rowIdx + 2) * rowStride + offset);
-                    AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(sum2Reg, sum2Reg, valueReg,
-                                                                                             mask);
-                }
-                if (rowIdx + 3 < rowCount) {
-                    AscendC::MicroAPI::LoadAlign<float, AscendC::MicroAPI::LoadDist::DIST_NORM>(
-                        valueReg, dataAddr + (rowIdx + 3) * rowStride + offset);
-                    AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(sum3Reg, sum3Reg, valueReg,
-                                                                                             mask);
-                }
+            const uint32_t offset = loopIdx * ELEMENTS_PER_REG;
+            mask = Micro::UpdateMask<float>(remaining);
+            Micro::Duplicate<float, ZEROING, float>(sum0Reg, 0.0f, mask);
+            Micro::Duplicate<float, ZEROING, float>(sum1Reg, 0.0f, mask);
+            Micro::Duplicate<float, ZEROING, float>(sum2Reg, 0.0f, mask);
+            Micro::Duplicate<float, ZEROING, float>(sum3Reg, 0.0f, mask);
+            for (uint16_t rowIdx = 0; rowIdx < mainRowCount; rowIdx += REDUCE_UNROLL) {
+                __ubuf__ float* rowAddr = dataAddr + rowIdx * rowStride + offset;
+                LoadF32(valueReg, rowAddr);
+                Micro::Add<float, ZEROING>(sum0Reg, sum0Reg, valueReg, mask);
+                LoadF32(valueReg, rowAddr + rowStride);
+                Micro::Add<float, ZEROING>(sum1Reg, sum1Reg, valueReg, mask);
+                LoadF32(valueReg, rowAddr + 2 * rowStride);
+                Micro::Add<float, ZEROING>(sum2Reg, sum2Reg, valueReg, mask);
+                LoadF32(valueReg, rowAddr + 3 * rowStride);
+                Micro::Add<float, ZEROING>(sum3Reg, sum3Reg, valueReg, mask);
             }
-            AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(sum0Reg, sum0Reg, sum1Reg, mask);
-            AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(sum2Reg, sum2Reg, sum3Reg, mask);
-            AscendC::MicroAPI::Add<float, AscendC::MicroAPI::MaskMergeMode::ZEROING>(tmpReg, sum0Reg, sum2Reg, mask);
-            AscendC::MicroAPI::StoreAlign<float, AscendC::MicroAPI::StoreDist::DIST_NORM_B32>(dataAddr + offset, tmpReg,
-                                                                                              mask);
+            for (uint16_t rowIdx = mainRowCount; rowIdx < rowCount; ++rowIdx) {
+                LoadF32(valueReg, dataAddr + rowIdx * rowStride + offset);
+                Micro::Add<float, ZEROING>(sum0Reg, sum0Reg, valueReg, mask);
+            }
+            Micro::Add<float, ZEROING>(sum0Reg, sum0Reg, sum1Reg, mask);
+            Micro::Add<float, ZEROING>(sum2Reg, sum2Reg, sum3Reg, mask);
+            Micro::Add<float, ZEROING>(sum0Reg, sum0Reg, sum2Reg, mask);
+            StoreF32(dataAddr + offset, sum0Reg, mask);
         }
     }
 }
