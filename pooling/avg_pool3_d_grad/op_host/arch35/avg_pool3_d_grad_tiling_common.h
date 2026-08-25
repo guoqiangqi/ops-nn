@@ -37,6 +37,7 @@ namespace optiling {
 
 // Backward semantics: gradShape is the pooled (forward output) shape,
 // outShape equals inputShape (the original input restored by orig_input_shape).
+static constexpr int64_t MAX_INPUT_ELEMENTS = std::numeric_limits<uint16_t>::max();
 struct AvgPool3DGradInputInfo {
     int64_t batches;
     int64_t channels;

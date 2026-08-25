@@ -121,6 +121,10 @@ void AvgPool3DGradNDHWCTiling::DoBufferCalculate()
 bool AvgPool3DGradNDHWCTiling::IsMeetUBSize()
 {
     DoBufferCalculate();
+    if (baseData.inputBytes == ge::GetSizeByDataType(ge::DT_FLOAT16)) {
+        return splitData.totalBufferSize <= baseData.availableUb &&
+               splitData.inputGradBufferSize <= MAX_INPUT_ELEMENTS * baseData.inputBytes;
+    }
     return splitData.totalBufferSize <= baseData.availableUb;
 }
 
@@ -507,6 +511,6 @@ ge::graphStatus AvgPool3DGradNDHWCTiling::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(AvgPool3DGrad, AvgPool3DGradNDHWCTiling, 1);
+REGISTER_OPS_TILING_TEMPLATE(AvgPool3DGrad, AvgPool3DGradNDHWCTiling, 3);
 
 } // namespace optiling
