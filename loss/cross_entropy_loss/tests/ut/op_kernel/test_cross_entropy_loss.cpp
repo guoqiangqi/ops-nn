@@ -17,6 +17,9 @@
 #include <iostream>
 #include <string>
 #include <cstdint>
+#include <cmath>
+#include <cstring>
+#include <limits>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
 #include "cross_entropy_loss_tiling_def.h"
@@ -583,6 +586,71 @@ TEST_F(cross_entropy_loss_test, test_case_fp32_mean_no_weight_big_shape)
     AscendC::GmFree(weight);
     AscendC::GmFree(loss);
     AscendC::GmFree(log_prob);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+TEST_F(cross_entropy_loss_test, test_case_fp32_extreme_logits)
+{
+    constexpr uint64_t batchNum = 2;
+    constexpr uint64_t targetNum = 3;
+    constexpr uint64_t inputSize = batchNum * targetNum * sizeof(float);
+    constexpr uint64_t targetSize = batchNum * sizeof(int64_t);
+    constexpr uint64_t weightSize = targetNum * sizeof(float);
+    constexpr uint64_t lossOutSize = batchNum * sizeof(float);
+    constexpr uint64_t logProbOutSize = batchNum * targetNum * sizeof(float);
+    constexpr uint64_t workspaceSize = 4096;
+    const size_t tilingSize = sizeof(CrossEntropyLossTilingData);
+
+    uint8_t* input = (uint8_t*)AscendC::GmAlloc(inputSize);
+    uint8_t* target = (uint8_t*)AscendC::GmAlloc(targetSize);
+    uint8_t* weight = (uint8_t*)AscendC::GmAlloc(weightSize);
+    uint8_t* loss = (uint8_t*)AscendC::GmAlloc(lossOutSize);
+    uint8_t* logProb = (uint8_t*)AscendC::GmAlloc(logProbOutSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingSize);
+
+    const float minFloat = std::numeric_limits<float>::lowest();
+    const float inputData[batchNum * targetNum] = {0.0f, minFloat, 1.0f, minFloat, minFloat, minFloat};
+    const int64_t targetData[batchNum] = {2, 0};
+    const float weightData[targetNum] = {1.0f, 1.0f, 1.0f};
+    std::memcpy(input, inputData, inputSize);
+    std::memcpy(target, targetData, targetSize);
+    std::memcpy(weight, weightData, weightSize);
+
+    CrossEntropyLossTilingData* tilingData = reinterpret_cast<CrossEntropyLossTilingData*>(tiling);
+    std::memset(tilingData, 0, tilingSize);
+    tilingData->targetNum = targetNum;
+    tilingData->frontCoreNum = 1;
+    tilingData->frontBatchNum = batchNum;
+    tilingData->inputUbSize = 8;
+    tilingData->castTmpBufByte = 32;
+    tilingData->lnTmpBufSize = 8;
+    tilingData->weightTmpBufSize = 8;
+    tilingData->totalTmpBufByte = 4224 + 32;
+    tilingData->ubTailNum = targetNum;
+    tilingData->vecTailNum = targetNum;
+    tilingData->tailVecTailNum = targetNum;
+    tilingData->reduction = 0;
+    tilingData->ignoreIndex = -100;
+    tilingData->labelSmoothing = 0.0f;
+    tilingData->defaultWeight = 1;
+
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_SET_TILING_KEY(3);
+    ICPU_RUN_KF(cross_entropy_loss, 1, input, target, weight, loss, logProb, loss, loss, workspace, tiling);
+
+    const float* lossData = reinterpret_cast<const float*>(loss);
+    EXPECT_TRUE(std::isfinite(lossData[0]));
+    EXPECT_TRUE(std::isfinite(lossData[1]));
+    EXPECT_NEAR(lossData[0], 0.3132617f, 1e-5f);
+    EXPECT_NEAR(lossData[1], std::log(3.0f), 1e-5f);
+
+    AscendC::GmFree(input);
+    AscendC::GmFree(target);
+    AscendC::GmFree(weight);
+    AscendC::GmFree(loss);
+    AscendC::GmFree(logProb);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
 }
