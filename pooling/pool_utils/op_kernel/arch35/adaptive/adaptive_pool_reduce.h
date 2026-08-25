@@ -94,9 +94,9 @@ __aicore__ inline void ComputeSumCommon(LocalTensor<T> xLocal, TBuf<QuePosition:
  * \param rowNum Row count for transpose
  * \param colNum Column count for transpose
  */
-template <typename KernelT, typename T>
-__aicore__ inline void TransInputCommon(KernelT& kernel, TQue<QuePosition::VECIN, BUFFER_NUM>& inputQue,
-                                        TQue<QuePosition::VECOUT, BUFFER_NUM>& transQue, uint32_t rowNum,
+template <typename KernelT, typename T, int32_t INPUT_DEPTH, int32_t OUTPUT_DEPTH>
+__aicore__ inline void TransInputCommon(KernelT& kernel, TQue<QuePosition::VECIN, INPUT_DEPTH>& inputQue,
+                                        TQue<QuePosition::VECOUT, OUTPUT_DEPTH>& transQue, uint32_t rowNum,
                                         uint32_t colNum)
 {
     LocalTensor<T> srcLocal = inputQue.template DeQue<T>();
