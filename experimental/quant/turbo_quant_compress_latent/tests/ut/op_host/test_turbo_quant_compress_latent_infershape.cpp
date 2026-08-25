@@ -51,6 +51,7 @@ static void RunInferShape(const std::vector<int64_t>& latentDims, const std::vec
     op.UpdateInputDesc("centroids", centDesc);
 
     Runtime2TestParam param;
+    param.attrs = {"output_mode"};
     EXPECT_EQ(InferShapeTest(op, param), ge::GRAPH_SUCCESS);
     EXPECT_EQ(op.GetOutputDesc(0).GetShape().GetDims(), expectSlotDims);
 }

@@ -190,14 +190,39 @@ private:
         if (compactCorrected_) {
             // The read side reconstructs centroid[nibble] * scale. Correct the original latent norm by
             // the selected codebook vector norm so the reconstructed row retains the intended magnitude.
-            Muls(tmp, nib, CENTROID_BYTE_STRIDE, elems);
-            PipeBarrier<PIPE_V>();
-            LocalTensor<int32_t> codeOffsets = sel.ReinterpretCast<int32_t>();
-            LocalTensor<uint32_t> unsignedCodeOffsets = sel.ReinterpretCast<uint32_t>();
-            Cast(codeOffsets, tmp, RoundMode::CAST_ROUND, elems);
-            PipeBarrier<PIPE_V>();
             LocalTensor<float> cent = centBuf_.Get<float>();
-            Gather(tmp, cent, unsignedCodeOffsets, 0, elems);
+            // Select the codebook value through vector masks.  Ascend C Gather
+            // interprets its index tensor as a byte-offset stream on some
+            // CANN 9.0.1 simulator paths and rejects the compact 16-entry
+            // source buffer; mask/select has the same semantics without that
+            // ABI-dependent offset requirement.
+            Duplicate(tmp, cent.GetValue(0), elems);
+            // Keep scalar thresholds as compile-time floating constants: the A2 bisheng
+            // frontend rejects converting a loop variable from unsigned to float in an
+            // aicore function, although the simulator accepts it.
+#define TQ_SELECT_CENTROID(C) \
+            CompareScalar(mask, nib, static_cast<float>(C), CMPMODE::GE, elems); \
+            PipeBarrier<PIPE_V>(); \
+            Duplicate(sel, cent.GetValue(C), elems); \
+            PipeBarrier<PIPE_V>(); \
+            Select(tmp, mask, sel, tmp, SELMODE::VSEL_TENSOR_TENSOR_MODE, elems); \
+            PipeBarrier<PIPE_V>();
+            TQ_SELECT_CENTROID(1)
+            TQ_SELECT_CENTROID(2)
+            TQ_SELECT_CENTROID(3)
+            TQ_SELECT_CENTROID(4)
+            TQ_SELECT_CENTROID(5)
+            TQ_SELECT_CENTROID(6)
+            TQ_SELECT_CENTROID(7)
+            TQ_SELECT_CENTROID(8)
+            TQ_SELECT_CENTROID(9)
+            TQ_SELECT_CENTROID(10)
+            TQ_SELECT_CENTROID(11)
+            TQ_SELECT_CENTROID(12)
+            TQ_SELECT_CENTROID(13)
+            TQ_SELECT_CENTROID(14)
+            TQ_SELECT_CENTROID(15)
+#undef TQ_SELECT_CENTROID
             PipeBarrier<PIPE_V>();
             Mul(tmp, tmp, tmp, elems);
             PipeBarrier<PIPE_V>();
