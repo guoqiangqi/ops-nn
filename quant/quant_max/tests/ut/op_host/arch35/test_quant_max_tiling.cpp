@@ -51,7 +51,6 @@ TEST_F(QuantMaxTilingTest, quant_max_op_impl_registered)
     // Check if tiling_parse function is registered
     auto tiling_parse_func = op_impl->tiling_parse;
     ASSERT_NE(tiling_parse_func, nullptr);
-
 }
 
 // DISABLED: These tests require real hardware platform info (coreNum, ubSize)

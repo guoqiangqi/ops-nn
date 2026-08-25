@@ -54,7 +54,7 @@ using std::vector;
     ret = GenOnesDataInt64(placeholder##inputIndex##_shape, tensor_placeholder##inputIndex,                       \
                            placeholder##inputIndex##_desc, val);                                                  \
     if (ret != SUCCESS) {                                                                                         \
-        LOG_PRINT("%s - ERROR - [REVERSE_SEQUENCE_GE_IR]: Generate input data failed\n", GetTime().c_str());                            \
+        LOG_PRINT("%s - ERROR - [REVERSE_SEQUENCE_GE_IR]: Generate input data failed\n", GetTime().c_str());      \
         return FAILED;                                                                                            \
     }                                                                                                             \
     placeholder##inputIndex.update_input_desc_x(placeholder##inputIndex##_desc);                                  \
@@ -74,7 +74,7 @@ using std::vector;
     ret = GenOnesDataDouble(placeholder##inputIndex##_shape, tensor_placeholder##inputIndex,                      \
                             placeholder##inputIndex##_desc, val);                                                 \
     if (ret != SUCCESS) {                                                                                         \
-        LOG_PRINT("%s - ERROR - [REVERSE_SEQUENCE_GE_IR]: Generate input data failed\n", GetTime().c_str());                            \
+        LOG_PRINT("%s - ERROR - [REVERSE_SEQUENCE_GE_IR]: Generate input data failed\n", GetTime().c_str());      \
         return FAILED;                                                                                            \
     }                                                                                                             \
     placeholder##inputIndex.update_input_desc_x(placeholder##inputIndex##_desc);                                  \
@@ -179,7 +179,8 @@ bool InitEnv()
     std::map<AscendString, AscendString> global_options = {{"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
     Status ret = ge::GEInitialize(global_options);
     if (ret != SUCCESS) {
-        LOG_PRINT("%s - ERROR - [REVERSE_SEQUENCE_GE_IR]: Initialize ge using ge global options failed\n", GetTime().c_str());
+        LOG_PRINT("%s - ERROR - [REVERSE_SEQUENCE_GE_IR]: Initialize ge using ge global options failed\n",
+                  GetTime().c_str());
         return false;
     }
     return true;
@@ -192,7 +193,8 @@ bool CreateAndConfigGraph(Graph& graph, std::vector<ge::Tensor>& input)
 
     Status ret = CreateOppInGraph(DT_DOUBLE, DT_INT64, input, inputs, outputs, graph);
     if (ret != SUCCESS) {
-        LOG_PRINT("%s - ERROR - [REVERSE_SEQUENCE_GE_IR]: Create ir session using build options failed\n", GetTime().c_str());
+        LOG_PRINT("%s - ERROR - [REVERSE_SEQUENCE_GE_IR]: Create ir session using build options failed\n",
+                  GetTime().c_str());
         return false;
     }
 
