@@ -190,10 +190,11 @@ private:
                 auto idx = tilingData.V * i + maskedTarget1d;
                 SetFlag<HardEvent::MTE3_S>(evtIDMTE3ToS);
                 WaitFlag<HardEvent::MTE3_S>(evtIDMTE3ToS);
-                auto updateVal = softmaxForUpdateGM.GetValue(idx) - 1.0f;
+                updateUB.SetValue(0, softmaxForUpdateGM.GetValue(idx) - 1.0f);
                 SetFlag<HardEvent::S_MTE3>(evtIDSToMTE3);
                 WaitFlag<HardEvent::S_MTE3>(evtIDSToMTE3);
-                softmaxForUpdateGM.SetValue(idx, updateVal);
+                DataCopyExtParams copyParams{1, IN_BYTE_SIZE, 0, 0, 0};
+                DataCopyPad(softmaxForUpdateGM[idx], updateUB, copyParams);
             }
         }
     }
@@ -463,7 +464,7 @@ private:
         GlobalTensor<HalfType>& A1NZGM = A1NZGMs[numNzGM];
         uint64_t gmInOffset = baseKIdx * tilingData.mm2Tiling.baseK * tilingData.VOut512BAlignedSize +
                               baseMIdx * tilingData.mm2Tiling.baseM;
-        uint64_t wsOutOffset = (uint64_t)C0BlockCntPerBaseM * tilingData.BT_16ALIGNED * baseKIdx;
+        uint64_t wsOutOffset = OUT_SIZE_PER_32B * tilingData.mm2Tiling.baseK * baseKIdx;
         uint16_t realK = (baseKIdx + mm2BaseCurrent != tilingData.mm2BaseKCnt) ?
                              tilingData.mm2Tiling.baseK :
                              tilingData.mm2TailK; // 本次实际处理行数

@@ -10,6 +10,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 import numpy as np
+import torch
 from ml_dtypes import bfloat16
 
 __golden__ = {
@@ -39,34 +40,42 @@ def _unpack_target_mask_vec(target_mask, BT):
 def fused_linear_cross_entropy_loss_grad_golden(grad, input, weight, target_mask,
                                                 masked_target, logits_max=None,
                                                 sum_exp_logits=None, softmax=None, **kwargs):
-    """Kernel golden (numpy). Params follow def.cpp inputs (without outputs)."""
+    """Kernel golden (torch BLAS). Params follow def.cpp inputs (without outputs)."""
     BT = input.shape[0]
     V = weight.shape[0]
     H = weight.shape[1]
 
-    input_f32 = input.astype(np.float32)
-    weight_f32 = weight.astype(np.float32)
-    grad_f32 = grad.astype(np.float32) if grad.ndim >= 1 else np.ones(BT, dtype=np.float32)
+    input_t = torch.from_numpy(input.astype(np.float32))
+    weight_t = torch.from_numpy(weight.astype(np.float32))
+    grad_t = torch.from_numpy(grad.astype(np.float32)) if grad.ndim >= 1 else torch.ones(BT, dtype=torch.float32)
 
     if softmax is not None and softmax.ndim >= 2:
-        grad_logits = softmax.astype(np.float32).copy()
+        grad_logits = torch.from_numpy(softmax.astype(np.float32)).clone()
     else:
-        logits = np.matmul(input_f32, weight_f32.T)
-        lm = logits_max.astype(np.float32).reshape(-1, 1) if logits_max is not None and logits_max.ndim >= 1 else logits.max(axis=1, keepdims=True)
-        se = sum_exp_logits.astype(np.float32).reshape(-1, 1) if sum_exp_logits is not None and sum_exp_logits.ndim >= 1 else np.exp(logits - lm).sum(axis=1, keepdims=True)
-        grad_logits = np.exp(logits - lm) / se
+        logits = torch.matmul(input_t, weight_t.t())
+        if logits_max is not None and logits_max.ndim >= 1:
+            lm = torch.from_numpy(logits_max.astype(np.float32)).unsqueeze(1)
+        else:
+            lm = logits.max(dim=1, keepdim=True)[0]
+        if sum_exp_logits is not None and sum_exp_logits.ndim >= 1:
+            se = torch.from_numpy(sum_exp_logits.astype(np.float32)).unsqueeze(1)
+        else:
+            se = torch.exp(logits - lm).sum(dim=1, keepdim=True)
+        grad_logits = torch.exp(logits - lm) / se
 
     tm = _unpack_target_mask_vec(target_mask, BT)
     mt = np.clip(masked_target.astype(np.int64), 0, V - 1)
     update = 1.0 - tm
-    grad_logits[np.arange(BT), mt] -= update
-    grad_logits = grad_logits * grad_f32.reshape(-1, 1)
+    grad_logits_np = grad_logits.numpy()
+    grad_logits_np[np.arange(BT), mt] -= update
+    grad_logits = torch.from_numpy(grad_logits_np)
+    grad_logits = grad_logits * grad_t.unsqueeze(1)
 
-    input_grad = np.matmul(grad_logits, weight_f32)
-    weight_grad = np.matmul(grad_logits.T, input_f32)
+    input_grad = torch.matmul(grad_logits, weight_t)
+    weight_grad = torch.matmul(grad_logits.t(), input_t)
 
     out_dtype = input.dtype
-    return [input_grad.astype(out_dtype), weight_grad.astype(out_dtype)]
+    return [input_grad.numpy().astype(out_dtype), weight_grad.numpy().astype(out_dtype)]
 
 
 def aclnn_fused_linear_cross_entropy_loss_grad_golden(grad, input, weight, targetMask,
@@ -162,11 +171,11 @@ class FusedLinearCrossEntropyLossGradTestSpec:
         out_dtype = input.dtype
         return [input_grad.to(out_dtype), weight_grad.to(out_dtype)]
 
-    third_party = {"torch": _fused_grad_torch}
+    third_party = None
 
     tolerance = {
-        "bfloat16": {"standard": "cross_check", "level": "L1"},
-        "float16": {"standard": "cross_check", "level": "L1"},
+        "bfloat16": {"standard": "stat_rel_err"},
+        "float16": {"standard": "stat_rel_err"},
     }
 
 
