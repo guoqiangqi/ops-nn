@@ -77,19 +77,19 @@ inline static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2, con
 inline static bool CheckShape(const aclTensor* x1, const aclTensor* x2, const aclTensor* y1, const aclTensor* y2)
 {
     if (x1->GetViewShape().GetDimNum() != 1) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1 must be 1D tensor, but got %ldD.", x1->GetViewShape().GetDimNum());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1 must be 1D tensor, but got %zuD.", x1->GetViewShape().GetDimNum());
         return false;
     }
     if (x2->GetViewShape().GetDimNum() != 1) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x2 must be 1D tensor, but got %ldD.", x2->GetViewShape().GetDimNum());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x2 must be 1D tensor, but got %zuD.", x2->GetViewShape().GetDimNum());
         return false;
     }
     if (y1->GetViewShape().GetDimNum() != 1) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "y1 must be 1D tensor, but got %ldD.", y1->GetViewShape().GetDimNum());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "y1 must be 1D tensor, but got %zuD.", y1->GetViewShape().GetDimNum());
         return false;
     }
     if (y2->GetViewShape().GetDimNum() != 1) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "y2 must be 1D tensor, but got %ldD.", y2->GetViewShape().GetDimNum());
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "y2 must be 1D tensor, but got %zuD.", y2->GetViewShape().GetDimNum());
         return false;
     }
     int64_t x1Len = x1->GetViewShape().GetDim(0);
