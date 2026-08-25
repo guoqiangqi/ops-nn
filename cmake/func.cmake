@@ -133,12 +133,25 @@ function(add_tiling_modules)
       add_dependencies(${OPHOST_NAME}_tiling_obj json)
     endif()
     target_include_directories(${OPHOST_NAME}_tiling_obj PRIVATE ${OP_TILING_INCLUDE})
+    # 始终编译 QueryBank 知识库查询实现相关源文件
+    set(RUNTIME_KB_SRC
+        ${OPS_NN_DIR}/common/src/op_host/runtime_kb_api.cpp
+        ${OPS_NN_DIR}/common/src/op_host/runtime_bank_manager.cpp
+        ${OPS_NN_DIR}/common/src/op_host/op_runtime_bank.cpp
+        ${OPS_NN_DIR}/common/src/op_host/op_hash.cpp
+        ${OPS_NN_DIR}/common/src/op_host/configuration.cpp
+        ${OPS_NN_DIR}/common/src/op_host/file_utils.cpp
+        ${OPS_NN_DIR}/common/src/op_host/system_utils.cpp)
+    target_sources(${OPHOST_NAME}_tiling_obj PRIVATE ${RUNTIME_KB_SRC})
+
+    # 子包模式：额外编译需要 LegacyCommonMgr 的源文件
     set(ENABLE_DLOPEN_LEGACY OFF)
     if (BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG AND NOT ENABLE_STATIC)
       file(GLOB COMMON_SRC ${OPS_NN_DIR}/common/src/*.cpp ${OPS_NN_DIR}/common/src/op_host/*.cpp)
       if(UT_TEST_ALL OR OP_HOST_UT)  # ut场景下LegacyCommonMgr要打桩，通过环境变量查找legacy so
         file(GLOB COMMON_SRC ${OPS_NN_DIR}/common/src/op_host/*.cpp)
       endif()
+      list(REMOVE_ITEM COMMON_SRC ${RUNTIME_KB_SRC})
       target_sources(${OPHOST_NAME}_tiling_obj PRIVATE ${COMMON_SRC})
       set(ENABLE_DLOPEN_LEGACY ON)
     endif()
