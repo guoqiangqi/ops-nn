@@ -58,7 +58,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsertOptDim
                         reinterpret_cast<__gm__ float2*>(pValues + i * EMBEDDING_DIM)[0] = make_float2(defaultValue,
                                                                                                        defaultValue);
                     } else {
-                        pValues[i * EMBEDDING_DIM] = defaultValue; // 写回i行
+                        pValues[i * EMBEDDING_DIM + threadXIdx] = defaultValue; // 写回i行j列
                     }
                     continue;
                 } else {
@@ -146,7 +146,9 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM) void ComputeLookupOrInsertOptDim
                     reinterpret_cast<__gm__ float2*>(pCurrBucket + VALUES_OFFSET));
             } else {
                 // TX_NUM==1（threadXIdx 恒 0）：标量 float(B32)
-                pValues[i * EMBEDDING_DIM] = *reinterpret_cast<__gm__ float*>(pCurrBucket + VALUES_OFFSET);
+                __gm__ float* pCurrValue = reinterpret_cast<__gm__ float*>(pCurrBucket + VALUES_OFFSET) +
+                                           threadXIdx;                 // 读取pCurrBucket的j列
+                pValues[i * EMBEDDING_DIM + threadXIdx] = *pCurrValue; // 写回i行j列
             }
         }
     } // threadY的for循环
