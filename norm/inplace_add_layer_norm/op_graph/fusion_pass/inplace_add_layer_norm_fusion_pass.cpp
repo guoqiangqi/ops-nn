@@ -12,9 +12,7 @@
  * \file inplace_add_layer_norm_fusion_pass.cpp
  * \brief AddLayerNorm --> InplaceAddLayerNorm (graph base route)
  *
- * 只使用 graph_metadef 的原生 Graph/GNode 接口改图，刻意不引入 PatternFusionPass、
- * Pattern/MatchResult、es::*、SubgraphRewriter、InferShapeUtil —— 这些接口的符号或
- * vtable 由 libge 侧解析，是「高版本编译、低版本运行」失败的来源。
+ * 只使用 graph_metadef 的原生 Graph/GNode 接口改图，刻意不引入会导致版本兼容性问题的接口。
  */
 #include "inplace_add_layer_norm_fusion_pass.h"
 
@@ -32,21 +30,15 @@
 #include "graph/operator_factory.h"
 #include "platform/platform_info.h"
 #include "version/ge-compiler_version.h"
-// REG_FUSION_PASS 宏定义在 pattern_fusion_pass.h（不在 fusion_pass_reg.h）。
-// 这里只用到宏与其中的类声明，不继承也不实例化 PatternFusionPass，不产生指向它的外部符号。
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 
 namespace ops {
 namespace {
-// CustomPassContext::GetOptionValue @since 9.0.0，按《Fusion Pass 对外接口清单》D4
-// 场景走 dlsym（该类的新增成员方法被明确列为不可用弱符号）。直接调会留下强未定义符号，
-// 而 GE 以 dlopen(RTLD_NOW) 加载 op_graph .so，8.5.0 上解析不到会让整个
-// libopgraph_nn.so 加载失败，连累同包所有算子。
-// mangled name 以实测为准（实际是 ge::CustomPassContext，非文档示例的 ge::fusion::）。
+// GetOptionValue @since 9.0.0，按 D4 走 dlsym。
 const char* const kGetOptionValueSymbol = "_ZNK2ge17CustomPassContext14GetOptionValueERKNS_12AscendStringERS1_";
 using GetOptionValueFn = graphStatus (*)(const void*, const AscendString&, AscendString&);
 
-// GE 库以 RTLD_GLOBAL 加载，故查全局符号表；dlsym 有开销，结果缓存。
+// GE 库以 RTLD_GLOBAL 加载，故查全局符号表；
 GetOptionValueFn ResolveGetOptionValue()
 {
     static GetOptionValueFn fn = reinterpret_cast<GetOptionValueFn>(dlsym(RTLD_DEFAULT, kGetOptionValueSymbol));
@@ -71,12 +63,11 @@ const size_t kOutputNum = 4U;
 // 只有 x1/x2 会被原地写回，独占性只需检查这两个输入
 const int32_t kInputRefNums = 2;
 
-// x1 与 y/x 共 4 份主数据，用于下界估算
+// 等大的主数据 x1/x2/y/x 共四份，用于 L2 收益带的下界估算
 const int64_t kMainPartsNums = 4L;
 const int64_t kL2UpperFactor = 2L;
 const int64_t kL2LowerFactor = 2L;
 
-// 动态 shape 下的经验归约轴：末维等于它才认为原地有收益（沿用老规则常量，不改动）
 const int64_t kReduceAxisValue = 5120L;
 
 const char* const kAttrEpsilon = "epsilon";
@@ -86,7 +77,6 @@ const char* const kOptionGraphRunMode = "ge.graphRunMode";
 const int32_t kGraphRunModeTrain = 1;
 const int32_t kDecimalBase = 10;
 
-// 9.0.0 是 8 位的 90000000，不是文档示例里的 7 位 9000000（照抄会让判断恒为假）。
 const int32_t kMinGeCompilerVersion = 90000000;
 
 // DFX 事件：一行一个 JSON。guard_rejected/skip/replacement_failed 必须带非空 reason。
@@ -112,17 +102,15 @@ bool IsDynamicShape(const Shape& shape)
 }
 
 enum class SceneCheckResult {
-    INFERENCE,      // 判定为推理场景，可以原地
-    TRAIN,          // 判定为训练场景，不可原地
+    INFERENCE,
+    TRAIN,
     API_UNAVAILABLE // 运行时 < 9.0.0，判不出来
 };
 
-// 守卫 G1：训练场景不做原地改写。
-// 运行时 < 9.0.0 时读不到 option，返回 API_UNAVAILABLE，由调用方让位给老规则。
+// 守卫 G1：训练场景不做原地改写；读不到 option 则返回 API_UNAVAILABLE 保持静默。
 SceneCheckResult CheckScene(CustomPassContext& passContext)
 {
-    // 闸一：运行期 GE 版本。查询失败会返回 0 —— 那是「查不到」不是「低版本」，
-    // 此时不据此下结论，交给闸二判定，避免误伤正常环境。
+    // 运行期check
     int32_t runtimeVersion = 0;
     char geCompilerName[] = "ge_compiler";
     (void)aclsysGetVersionNum(geCompilerName, &runtimeVersion);
@@ -130,7 +118,7 @@ SceneCheckResult CheckScene(CustomPassContext& passContext)
         return SceneCheckResult::API_UNAVAILABLE;
     }
 
-    // 闸二：符号可达性。这是真正决定能不能调的条件。
+    // 符号可达性
     const GetOptionValueFn getOptionValue = ResolveGetOptionValue();
     if (getOptionValue == nullptr) {
         return SceneCheckResult::API_UNAVAILABLE;
@@ -138,7 +126,6 @@ SceneCheckResult CheckScene(CustomPassContext& passContext)
 
     AscendString value;
     if (getOptionValue(&passContext, AscendString(kOptionGraphRunMode), value) != GRAPH_SUCCESS) {
-        // key 没设：ATC 离线推理即如此，按推理场景放行
         std::cout << kPassName << ": option " << kOptionGraphRunMode << " not set, treat as inference." << std::endl;
         return SceneCheckResult::INFERENCE;
     }
@@ -152,8 +139,7 @@ SceneCheckResult CheckScene(CustomPassContext& passContext)
     return SceneCheckResult::INFERENCE;
 }
 
-// 守卫 G2：平台白名单。老规则拿全名 soc_version 比对，白名单里却混了短名 "Ascend910_93"，
-// 故它在 910_93 上从未生效；这里统一用 short_soc_version，并纳入 950。
+// 守卫 G2：平台白名单。
 bool IsSupportedPlatform(int64_t& l2Size)
 {
     fe::PlatformInfo platformInfo;
@@ -208,7 +194,7 @@ bool IsInplaceSafe(const GNode& node)
     return true;
 }
 
-// 守卫 G6：原地收益与 L2 容量相关。太大装不下，太小又不值得。
+// 守卫 G6：原地收益与 L2 容量相关。太大装不下，太小不值得。
 bool IsShapeSupport(const GNode& node, int64_t l2Size)
 {
     TensorDesc x1Desc;
@@ -305,8 +291,7 @@ bool MeetGuards(const GNode& node, int64_t l2Size)
     return true;
 }
 
-// 建新节点走 OperatorFactory，避免 include proto 头 —— 其 OP_END_FACTORY_REG 展开出
-// 内部链接的静态注册对象，第二个 TU 包含会重复注册同一 op type。
+// 按 op type 建点，避免 include proto 头：其 OP_END_FACTORY_REG 会让第二个 TU 重复注册。
 bool CreateInplaceNode(Graph& graph, const GNode& oldNode, GNode& newNode)
 {
     AscendString oldName;
@@ -326,9 +311,9 @@ bool CreateInplaceNode(Graph& graph, const GNode& oldNode, GNode& newNode)
         return false;
     }
 
-    // attr 从被替换节点原样读出后透传；读不到时保留算子 IR 的默认值。
-    // GNode::SetAttr 的形参是非 const 左值引用，必须先落到具名变量。
-    float32_t epsilon = 0.0F;
+    // attr 原样透传，读不到则保留 IR 默认值。
+    // SetAttr 形参是非 const 左值引用，必须先落到具名变量。
+    float32_t epsilon = 1e-5F;
     if (oldNode.GetAttr(AscendString(kAttrEpsilon), epsilon) == GRAPH_SUCCESS) {
         (void)newNode.SetAttr(AscendString(kAttrEpsilon), epsilon);
     }
@@ -392,8 +377,7 @@ bool RewireOutputs(Graph& graph, GNode& oldNode, GNode& newNode)
     return true;
 }
 
-// 控制边搬运。老规则由 FusionTurbo::MultiInOne 代劳，这里逐边改图必须显式补上，
-// 否则 RemoveNode 会连同控制依赖一起丢掉 —— 图不断连，坏的是执行序。
+// 控制边搬运。
 bool RewireControlEdges(Graph& graph, const GNode& oldNode, GNode& newNode)
 {
     for (const GNodePtr& src : oldNode.GetInControlNodes()) {
@@ -483,8 +467,7 @@ Status ZInplaceAddLayerNormFusionPass::Run(GraphPtr& graph, CustomPassContext& p
     // 全局守卫：与具体节点无关，只判一次
     const SceneCheckResult scene = CheckScene(passContext);
     if (scene == SceneCheckResult::API_UNAVAILABLE) {
-        // 判不出训练场景则整体让位。老规则在更早的 FE 内置批次已跑过，
-        // 此处不动图即由它兜底；其白名单外的平台（如 950）则不融合。
+        // 兼容，保持静默
         std::cout << kPassName << ": skip, GetOptionValue is unavailable below CANN 9.0.0, "
                   << "stay silent and fall back to the built-in FE rule." << std::endl;
         EmitEvent("skip", "option_api_unavailable_below_9_0_0");
@@ -504,7 +487,7 @@ Status ZInplaceAddLayerNormFusionPass::Run(GraphPtr& graph, CustomPassContext& p
         return GRAPH_NOT_CHANGED;
     }
 
-    // 扫图取候选。AddLayerNorm 由 FE 内置规则生成，注册阶段的约束见文末。
+    // 扫图取候选。
     std::vector<GNode> candidates;
     for (auto& node : graph->GetDirectNode()) {
         AscendString nodeType;
@@ -548,9 +531,6 @@ Status ZInplaceAddLayerNormFusionPass::Run(GraphPtr& graph, CustomPassContext& p
     return changed ? SUCCESS : GRAPH_NOT_CHANGED;
 }
 
-// 阶段必须晚于 FE 内置 AddLayerNormFusionPass，否则 AddLayerNorm 尚未生成，匹配静默落空。
-// 低于 9.0.0 的头文件编译时整条规则不注册：守卫 G1 依赖的 GetOptionValue 在 8.5.0 上
-// 无对外替代，判不出训练场景就不做原地改写，与运行期 API_UNAVAILABLE 分支同一取向。
 #if defined(GE_COMPILER_VERSION_NUM) && (GE_COMPILER_VERSION_NUM >= 90000000)
 REG_FUSION_PASS(ZInplaceAddLayerNormFusionPass).Stage(CustomPassStage::kAfterBuiltinFusionPass);
 #endif
