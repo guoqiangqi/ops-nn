@@ -306,7 +306,6 @@ __aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingD
     inQueueDy.EnQue(dgammaData);
     dgammaData = inQueueDy.template DeQue<float>();
 
-    uint32_t srcShape[2] = {static_cast<uint32_t>(blockDim), static_cast<uint32_t>(NAlign)};
     LocalTensor<PD_GAMMA_TYPE> dgammaOut = outQueueDgamma.template AllocTensor<PD_GAMMA_TYPE>();
     if constexpr (IsSameType<PD_GAMMA_TYPE, float>::value) {
         AscendC::ReduceSum<float, AscendC::Pattern::Reduce::RA, false>(
@@ -425,6 +424,7 @@ __aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingD
         CeilDiv(static_cast<int64_t>(colSize * sizeof(float)), static_cast<int64_t>(GetVRegSize())));
     uint32_t outerLoopStride = static_cast<uint32_t>(stride);
     uint32_t outerLoopStrideDtypeT = static_cast<uint32_t>(IsSameType<T, float>::value ? stride : stride * 2);
+    uint32_t dtypeTOffset = static_cast<uint32_t>(IsSameType<T, float>::value ? 0 : stride);
     uint32_t innerLoopStride = VL_FP32;
     if (innerLoopTimes == 1) {
         __VEC_SCOPE__
@@ -433,8 +433,8 @@ __aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingD
             __ubuf__ float* mean = (__ubuf__ float*)meanTensor.GetPhyAddr();
             __ubuf__ float* rstd = (__ubuf__ float*)rstdTensor.GetPhyAddr();
             __ubuf__ float* dy = (__ubuf__ float*)dyTensor.GetPhyAddr();
-            __ubuf__ T* dyT = (__ubuf__ T*)dyTensor.GetPhyAddr();
-            __ubuf__ T* xT = (__ubuf__ T*)xTensor.GetPhyAddr();
+            __ubuf__ T* dyT = (__ubuf__ T*)dyTensor.GetPhyAddr() + dtypeTOffset;
+            __ubuf__ T* xT = (__ubuf__ T*)xTensor.GetPhyAddr() + dtypeTOffset;
             uint32_t count = static_cast<uint32_t>(colSize);
             AscendC::MicroAPI::MaskReg pMask = AscendC::MicroAPI::UpdateMask<float>(count);
             AscendC::MicroAPI::RegTensor<float> xReg, dyReg, meanReg, rstdReg, tmpReg, resultReg;
@@ -457,8 +457,8 @@ __aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingD
             __ubuf__ float* mean = (__ubuf__ float*)meanTensor.GetPhyAddr();
             __ubuf__ float* rstd = (__ubuf__ float*)rstdTensor.GetPhyAddr();
             __ubuf__ float* dy = (__ubuf__ float*)dyTensor.GetPhyAddr();
-            __ubuf__ T* dyT = (__ubuf__ T*)dyTensor.GetPhyAddr();
-            __ubuf__ T* xT = (__ubuf__ T*)xTensor.GetPhyAddr();
+            __ubuf__ T* dyT = (__ubuf__ T*)dyTensor.GetPhyAddr() + dtypeTOffset;
+            __ubuf__ T* xT = (__ubuf__ T*)xTensor.GetPhyAddr() + dtypeTOffset;
             AscendC::MicroAPI::MaskReg pMask;
             AscendC::MicroAPI::RegTensor<float> xReg, dyReg, meanReg, rstdReg, tmpReg, resultReg;
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
@@ -499,6 +499,7 @@ __aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingD
         CeilDiv(static_cast<int64_t>(colSize * sizeof(float)), static_cast<int64_t>(GetVRegSize())));
     uint32_t outerLoopStride = static_cast<uint32_t>(stride);
     uint32_t outerLoopStrideDtypeT = static_cast<uint32_t>(IsSameType<T, float>::value ? stride : stride * 2);
+    uint32_t dtypeTOffset = static_cast<uint32_t>(IsSameType<T, float>::value ? 0 : stride);
     uint32_t innerLoopStride = VL_FP32;
     if (innerLoopTimes == 1) {
         __VEC_SCOPE__
@@ -509,8 +510,8 @@ __aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingD
             __ubuf__ float* dy = (__ubuf__ float*)dyTensor.GetPhyAddr();
             __ubuf__ float* xMain = (__ubuf__ float*)xMainTensor.GetPhyAddr();
             __ubuf__ float* dyMain = (__ubuf__ float*)dyMainTensor.GetPhyAddr();
-            __ubuf__ T* dyT = (__ubuf__ T*)dyTensor.GetPhyAddr();
-            __ubuf__ T* xT = (__ubuf__ T*)xTensor.GetPhyAddr();
+            __ubuf__ T* dyT = (__ubuf__ T*)dyTensor.GetPhyAddr() + dtypeTOffset;
+            __ubuf__ T* xT = (__ubuf__ T*)xTensor.GetPhyAddr() + dtypeTOffset;
             uint32_t count = static_cast<uint32_t>(colSize);
             AscendC::MicroAPI::MaskReg pMask = AscendC::MicroAPI::UpdateMask<float>(count);
             AscendC::MicroAPI::RegTensor<float> xReg, dyReg, meanReg, rstdReg, tmpReg, resultReg, xMainReg, dyMainReg;
@@ -539,8 +540,8 @@ __aicore__ inline void LayerNormGradTransposeGammaBeta<T, PD_GAMMA_TYPE, TilingD
             __ubuf__ float* dy = (__ubuf__ float*)dyTensor.GetPhyAddr();
             __ubuf__ float* xMain = (__ubuf__ float*)xMainTensor.GetPhyAddr();
             __ubuf__ float* dyMain = (__ubuf__ float*)dyMainTensor.GetPhyAddr();
-            __ubuf__ T* dyT = (__ubuf__ T*)dyTensor.GetPhyAddr();
-            __ubuf__ T* xT = (__ubuf__ T*)xTensor.GetPhyAddr();
+            __ubuf__ T* dyT = (__ubuf__ T*)dyTensor.GetPhyAddr() + dtypeTOffset;
+            __ubuf__ T* xT = (__ubuf__ T*)xTensor.GetPhyAddr() + dtypeTOffset;
             AscendC::MicroAPI::MaskReg pMask;
             AscendC::MicroAPI::RegTensor<float> xReg, dyReg, meanReg, rstdReg, tmpReg, resultReg, xMainReg, dyMainReg;
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {

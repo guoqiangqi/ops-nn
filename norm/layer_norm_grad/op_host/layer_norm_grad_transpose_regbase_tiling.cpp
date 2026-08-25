@@ -220,6 +220,7 @@ ge::graphStatus LayerNormGradTransposeRegBaseTiling::DoOpTiling()
 {
     td_.set_row(static_cast<int64_t>(commonParams.rowSize));
     td_.set_col(static_cast<int64_t>(commonParams.colSize));
+    td_.set_pdxIsRequire(static_cast<int32_t>(commonParams.pdxIsRequire));
     td_.set_epsilon(commonParams.epsilon);
 
     ge::graphStatus statusGammaBeta = GammaBetaKernelTiling();
