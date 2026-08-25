@@ -130,6 +130,11 @@ def _to_fp32(arr):
     return arr.astype(np.float32)
 
 
+def _np_to_torch_fp32(arr):
+    """numpy array (incl ml_dtypes.bfloat16) -> torch.float32 tensor."""
+    return torch.from_numpy(_to_fp32(arr))
+
+
 def add_rms_norm_dynamic_mx_quant_golden(
     x1,
     x2,
@@ -156,40 +161,40 @@ def add_rms_norm_dynamic_mx_quant_golden(
         when output_rstd is False (TTK skips None outputs).
     """
     in_dtype = x1.dtype
+    norm_dim = x1.shape[-1]
 
-    x1_f = _to_fp32(x1)
-    x2_f = _to_fp32(x2)
-    gamma_f = _to_fp32(gamma)
+    x1_t = _np_to_torch_fp32(x1)
+    x2_t = _np_to_torch_fp32(x2)
+    gamma_t = _np_to_torch_fp32(gamma)
 
     if x3 is not None:
-        x = (_to_fp32(x3) + x1_f) + x2_f
+        x = (_np_to_torch_fp32(x3) + x1_t) + x2_t
     else:
-        x = x1_f + x2_f
+        x = x1_t + x2_t
 
-    # x_out is cast to input dtype (fp16/bf16) — this is the truncation point.
-    # The kernel writes x_out to GM in Phase 1 and re-reads it in Phase 2 (SPLIT_R).
-    # Both FULL_LOAD and SPLIT_R cast x to in_dtype for x_out output.
-    x_out = x.astype(in_dtype)
+    x_out = x.numpy().astype(in_dtype)
 
-    # Variance is computed from fp32 x (Phase 1 uses fp32 x² accumulation).
-    var = np.mean(x * x, axis=-1, keepdims=True)
-    rstd = 1.0 / np.sqrt(var + float(epsilon))
-
-    # FULL_LOAD (numCol < 16384): kernel keeps fp32 x in UB, normed = fp32 x * rstd * gamma
-    # SPLIT_R (numCol >= 16384): kernel re-reads fp16 x_out from GM, normed = fp16_x_out * rstd * gamma
-    # Threshold 16384 = DOUBLE_BUFFER(2) * vecLengthFP32(64)² * NUM_TWO(2).
-    # At numCol=16384, UB cannot fit DOUBLE_BUFFER of x1/x2/x3 + gamma + outputs → falls back to SPLIT_R.
+    # torch.nn.functional.rms_norm implements the standard RMS norm formula.
+    # rstd = rsqrt(mean(x², -1) + eps); normed = x * rstd * gamma
+    # The kernel produces genuinely different numerical results depending on tiling mode:
+    # FULL_LOAD keeps fp32 x in UB → normed computed from fp32 x (high precision)
+    # SPLIT_R re-reads fp16 x_out from GM → normed computed from fp16 x_out (lower precision)
+    # Using fp32 for both would make the golden more precise than the SPLIT_R kernel,
+    # causing FP4 (tolerance 2^-10) to mismatch at quantization boundaries.
     FULL_LOAD_R_MAX = 16384
-    if x1.shape[-1] >= FULL_LOAD_R_MAX:
-        x_for_normed = x_out.astype(np.float32)
+    if norm_dim >= FULL_LOAD_R_MAX:
+        x_for_norm = _np_to_torch_fp32(x_out)
     else:
-        x_for_normed = x
-    normed = x_for_normed * rstd * gamma_f
-    if beta is not None:
-        normed = normed + _to_fp32(beta)
+        x_for_norm = x
 
-    normed_cast = normed.astype(in_dtype)
-    normed_f = _to_fp32(normed_cast)
+    normed = torch.nn.functional.rms_norm(x_for_norm, [norm_dim], weight=gamma_t, eps=float(epsilon))
+    if beta is not None:
+        normed = normed + _np_to_torch_fp32(beta)
+
+    normed_f = _to_fp32(normed.numpy().astype(in_dtype))
+
+    var = torch.mean(x_for_norm * x_for_norm, dim=-1, keepdim=True)
+    rstd = torch.rsqrt(var + float(epsilon))
 
     dst_type_str = DATA_TYPE_INT_TO_STR[dst_type]
     scale_array, ele_array = _mx_quantize(
@@ -201,7 +206,7 @@ def add_rms_norm_dynamic_mx_quant_golden(
         scale_alg=scale_alg,
     )
 
-    rstd_out = rstd.astype(np.float32) if output_rstd else None
+    rstd_out = rstd.numpy().astype(np.float32) if output_rstd else None
 
     return ele_array, x_out, scale_array, rstd_out
 
@@ -228,16 +233,16 @@ def aclnn_add_rms_norm_dynamic_mx_quant_golden(*args, **kwargs):
     def _to_np(t):
         if t is None:
             return None
-        if hasattr(t, "detach"):
-            t = t.detach().cpu()
         if hasattr(t, "numpy"):
-            try:
-                return t.numpy()
-            except (TypeError, RuntimeError):
-                if t.element_size() == 1:
-                    return t.view(torch.uint8).numpy()
-                return t.float().numpy()
-        return np.asarray(t)
+            # torch.bfloat16 has no direct numpy conversion; view as int16 → ml_dtypes.bfloat16
+            if hasattr(t, "dtype") and str(t.dtype) == "torch.bfloat16":
+                from ml_dtypes import bfloat16 as _bf16
+
+                return t.view(torch.int16).cpu().numpy().view(_bf16)
+            return t.numpy()
+        if hasattr(t, "detach"):
+            return t.detach().cpu().numpy()
+        return t
 
     testcase_name = kwargs.get("testcase_name", "")
     has_x3_in_name = "x31" in testcase_name
@@ -305,17 +310,9 @@ def aclnn_add_rms_norm_dynamic_mx_quant_golden(*args, **kwargs):
 # golden function above.  Param-plan registration is needed because
 # torch_extension OpOverloadPacket can't be parsed by inspect.signature.
 
-
 __spec__ = {
     "cann_ops_nn_custom.add_rms_norm_dynamic_mx_quant": "AddRmsNormDynamicMxQuantE2ESpec",
-    "aclnnAddRmsNormDynamicMxQuant": "AddRmsNormDynamicMxQuantAclnnSpec",
-    "aclnnAddRmsNormDynamicMxQuantV2": "AddRmsNormDynamicMxQuantAclnnSpec",
 }
-
-
-class AddRmsNormDynamicMxQuantAclnnSpec:
-    golden = aclnn_add_rms_norm_dynamic_mx_quant_golden
-
 
 try:
     from ttk.utilities.simple_param_extractor import (
@@ -427,30 +424,6 @@ except ImportError:
     pass
 
 
-def _np_to_torch(arr):
-    """numpy array -> torch tensor (handles fp8/fp4/e8m0/bfloat16 view types)."""
-    if arr is None:
-        return None
-    dt = str(arr.dtype)
-    if "float8_e4m3fn" in dt:
-        raw = np.ascontiguousarray(arr).view(np.uint8)
-        return torch.from_numpy(raw.copy()).view(torch.float8_e4m3fn)
-    if "float8_e5m2" in dt:
-        raw = np.ascontiguousarray(arr).view(np.uint8)
-        return torch.from_numpy(raw.copy()).view(torch.float8_e5m2)
-    if "float8_e8m0" in dt:
-        raw = np.ascontiguousarray(arr).view(np.uint8)
-        return torch.from_numpy(raw.copy())
-    if "float4" in dt:
-        raw = np.ascontiguousarray(arr).view(np.uint8)
-        packed = raw[..., ::2] | (raw[..., 1::2] << np.uint8(4))
-        return torch.from_numpy(np.ascontiguousarray(packed).copy())
-    if "bfloat16" in dt:
-        raw = np.ascontiguousarray(arr).view(np.int16)
-        return torch.from_numpy(raw.copy()).view(torch.bfloat16)
-    return torch.from_numpy(np.ascontiguousarray(arr).copy())
-
-
 class AddRmsNormDynamicMxQuantE2ESpec:
     """E2E spec: torch<->numpy adapter + delegates to golden function."""
 
@@ -464,8 +437,8 @@ class AddRmsNormDynamicMxQuantE2ESpec:
         epsilon=1e-6,
         scale_alg=0,
         round_mode="rint",
-        dst_type=40,
-        output_rstd=False,
+        dst_type=36,
+        output_rstd=True,
         **kwargs,
     ):
         def _to_np(t):
@@ -478,15 +451,7 @@ class AddRmsNormDynamicMxQuantE2ESpec:
                     return t.numpy()
                 except (TypeError, RuntimeError):
                     if t.dtype == torch.bfloat16:
-                        from ml_dtypes import bfloat16 as np_bf16
-
-                        return (
-                            t.contiguous()
-                            .view(torch.int16)
-                            .numpy()
-                            .copy()
-                            .view(np_bf16)
-                        )
+                        return t.float().numpy()
                     return (
                         t.view(torch.uint8).numpy()
                         if t.element_size() == 1
@@ -517,12 +482,9 @@ class AddRmsNormDynamicMxQuantE2ESpec:
             testcase_name=testcase_name,
         )
 
-        return [
-            _np_to_torch(y_np),
-            _np_to_torch(x_np),
-            _np_to_torch(mx_np),
-            _np_to_torch(rstd_np) if rstd_np is not None else None,
-        ]
+        # Return numpy directly; TTK result_to_numpy handles torch<->numpy
+        # conversion (incl. FP4/Fp8). Returning torch here would double-convert.
+        return [y_np, x_np, mx_np, rstd_np if rstd_np is not None else None]
 
     tolerance = {
         "float16": {
@@ -606,7 +568,7 @@ if __name__ == "__main__":
     assert not np.allclose(rstd1, rstd2), "x3 did NOT affect rstd!"
 
     # Case 3: FP4 E2M1, output_rstd=False -> rstd should be None
-    y3, x3_out, mx3, rstd3 = add_rms_norm_dynamic_mx_quant_golden(
+    y3, x3, mx3, rstd3 = add_rms_norm_dynamic_mx_quant_golden(
         x1,
         x2,
         gamma,

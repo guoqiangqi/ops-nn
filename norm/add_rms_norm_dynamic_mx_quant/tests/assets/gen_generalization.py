@@ -20,8 +20,43 @@ TilingKey matrix (10 variants):
   SPLIT_R     × FP4 × x3=False/True   (2)
   REDUCE_EMPTY× FP8 × x3=False/True   (2, covers FP4 too)
 
-Boundary scenarios:
-  - Shapes: 1D, 2D, 3D, 7D(max), aligned/non-aligned, single/multi-row, small/large/empty
+Shape generalization (R axis and non-R axis both span tiny→huge):
+  R axis (last dim):
+    - 32 (MX block minimum, 1 block)
+    - 33 (non-aligned, 1 block + 1)
+    - 64 (2 blocks, aligned)
+    - 65 (non-aligned, 2 blocks + 1)
+    - 1024 (32 blocks, aligned)
+    - 1025 (non-aligned)
+    - 8192 (256 blocks, UB step boundary)
+    - 8193 (non-aligned UB step)
+    - 16383 (just below FULL_LOAD threshold, non-aligned)
+    - 16384 (FULL_LOAD/SPLIT_R boundary, aligned)
+    - 16385 (just above threshold, non-aligned)
+    - 32768 (2× threshold, aligned)
+    - 32769 (non-aligned)
+    - 65536 (large SPLIT_R, aligned)
+    - 65537 (non-aligned)
+    - 131072 (very large SPLIT_R)
+    - 262144 (extreme SPLIT_R, 256K elements per row)
+  Non-R axis (batch dims):
+    - 1 (single row, boundary)
+    - 2 (minimal multi-row)
+    - 3 (non-power-of-2)
+    - 4 (common small batch)
+    - 7 (prime, non-aligned for multi-core)
+    - 8 (power of 2)
+    - 16 (multi-core boundary)
+    - 17 (non-aligned multi-core)
+    - 32 (medium batch)
+    - 33 (non-aligned)
+    - 64 (large batch)
+    - 128 (very large batch)
+    - 256 (extreme batch)
+    - 1024 (huge batch, stress multi-core)
+  Dimensions: 1D, 2D, 3D, 4D, 5D, 6D, 7D(max)
+
+Other coverage:
   - Dtypes: fp16, bf16, fp32 gamma
   - beta: present/absent
   - output_rstd: true/false
@@ -38,7 +73,35 @@ OUTPUT_DIR = os.path.dirname(os.path.realpath(__file__))
 
 MX_BLOCK_SIZE = 32
 ALIGN_NUM = 2
+# FULL_LOAD IsCapable: numCol <= 2 * vecLengthFP32^2 * 2 = 2 * 64^2 * 2 = 32768
+# But binary add requires numColAlign <= 16384; above that FULL_LOAD fails.
+# SPLIT_R is the fallback for R > 16384 (aligned) or when 1 row won't fit UB.
 FULL_LOAD_R_MAX = 16384
+# SPLIT_R has no hard R upper limit (bounded by GM memory only).
+SPLIT_R_R_MAX = 262144
+
+# R axis values: tiny → huge, aligned and non-aligned pairs
+R_AXIS_VALUES = [
+    32, 33,       # 1 MX block (min), non-aligned
+    64, 65,       # 2 blocks, non-aligned
+    128, 129,     # 4 blocks, non-aligned
+    256, 257,     # 8 blocks, UB step boundary
+    512, 513,     # 16 blocks
+    1024, 1025,   # 32 blocks, non-aligned
+    2048, 2049,   # 64 blocks
+    4096, 4097,   # 128 blocks
+    8192, 8193,   # 256 blocks (MX_STEP_PROCESS_NUM), non-aligned
+    16383, 16384, 16385,  # FULL_LOAD/SPLIT_R boundary ±1
+    32768, 32769, # 2× threshold
+    65536, 65537, # large SPLIT_R
+    131072,       # very large SPLIT_R
+    262144,       # extreme SPLIT_R (256K elements/row)
+]
+
+# Non-R axis (batch) values: tiny → huge, aligned and non-aligned
+BATCH_AXIS_VALUES = [
+    1, 2, 3, 4, 7, 8, 16, 17, 32, 33, 64, 128, 256, 1024,
+]
 
 DST_TYPE_MAP = {
     40: ("float4_e2m1", 0.0009765625),
@@ -224,20 +287,28 @@ class Case:
 
 
 def generate_tilingkey_matrix():
-    """Generate exactly 1 case per tilingKey variant (10 total)."""
+    """1 case per tilingKey variant, each with a distinct shape for broader coverage."""
     cases = []
 
-    # FULL_LOAD: shape (4, 64) — numCol=64 < 16384
-    fl_shape = (4, 64)
+    # FULL_LOAD: R < 16384 (aligned). Use different R and batch for each variant.
+    fl_shapes = [
+        (4, 64),      # small, 2D
+        (8, 256),     # medium R, 2D
+        (2, 4, 1024), # 3D
+        (4, 8, 512),  # 3D, larger batch
+    ]
+    fl_si = 0
     for has_x3 in [False, True]:
         for dst_type in ALL_DST_TYPES:
             scale_algs = [0, 1] if dst_type in FP8_DST_TYPES else [0]
             for sa in scale_algs:
+                shape = fl_shapes[fl_si % len(fl_shapes)]
+                fl_si += 1
                 x3s = "x31" if has_x3 else "x30"
                 cases.append(
                     Case(
                         f"tk_fl_{x3s}_dt{dst_type}_alg{sa}",
-                        fl_shape,
+                        shape,
                         "float16",
                         "float16",
                         has_x3,
@@ -249,15 +320,23 @@ def generate_tilingkey_matrix():
                     )
                 )
 
-    # SPLIT_R: shape (2, 16384) — numCol=16384 >= 16384
-    sr_shape = (2, 16384)
+    # SPLIT_R: R >= 16384. Use different large R for each variant.
+    sr_shapes = [
+        (2, 16384),    # boundary, 2D
+        (4, 16385),    # non-aligned boundary, 2D
+        (2, 4, 32768), # 3D, 2× threshold
+        (8, 65536),    # large R, 2D
+    ]
+    sr_si = 0
     for has_x3 in [False, True]:
         for dst_type in ALL_DST_TYPES:
+            shape = sr_shapes[sr_si % len(sr_shapes)]
+            sr_si += 1
             x3s = "x31" if has_x3 else "x30"
             cases.append(
                 Case(
                     f"tk_sr_{x3s}_dt{dst_type}",
-                    sr_shape,
+                    shape,
                     "float16",
                     "float16",
                     has_x3,
@@ -268,15 +347,14 @@ def generate_tilingkey_matrix():
                 )
             )
 
-    # REDUCE_EMPTY: shape (0, 64) — numRow=0
-    re_shape = (0, 64)
+    # REDUCE_EMPTY: numRow=0 or numCol=0. FP8/FP4 share same tilingKey (no quantization on empty).
     for has_x3 in [False, True]:
         for dst_type in [36, 40]:
             x3s = "x31" if has_x3 else "x30"
             cases.append(
                 Case(
                     f"tk_re_{x3s}_dt{dst_type}",
-                    re_shape,
+                    (0, 64),
                     "float16",
                     "float16",
                     has_x3,
@@ -291,17 +369,72 @@ def generate_tilingkey_matrix():
 
 
 def generate_boundary_cases():
-    """Generate boundary scenario cases beyond the tilingKey matrix."""
+    """Boundary scenarios: shape generalization (R and non-R axes), dtype, attr, edge data."""
     cases = []
 
-    # === Shape boundaries ===
-    # 1D shapes
-    for R in [32, 64, 1024, 8192]:
+    # === R axis generalization (2D, batch=4, dst_type=36) ===
+    # Covers aligned/non-aligned pairs from 32 to 262144
+    for R in R_AXIS_VALUES:
+        for has_x3 in [False, True]:
+            x3s = "x31" if has_x3 else "x30"
+            mode = "sr" if R >= FULL_LOAD_R_MAX else "fl"
+            cases.append(
+                Case(
+                    f"bnd_{mode}_r{R}_{x3s}_dt36",
+                    (4, R),
+                    "float16",
+                    "float16",
+                    has_x3,
+                    has_beta=True,
+                    output_rstd=True,
+                    dst_type=36,
+                    priority=2,
+                )
+            )
+
+    # === Non-R axis (batch) generalization (2D, R=1024, dst_type=36) ===
+    # Covers batch from 1 to 1024
+    for M in BATCH_AXIS_VALUES:
         for has_x3 in [False, True]:
             x3s = "x31" if has_x3 else "x30"
             cases.append(
                 Case(
-                    f"bnd_1d_{x3s}_r{R}_dt36",
+                    f"bnd_fl_m{M}_{x3s}_dt36",
+                    (M, 1024),
+                    "float16",
+                    "float16",
+                    has_x3,
+                    has_beta=True,
+                    output_rstd=True,
+                    dst_type=36,
+                    priority=2,
+                )
+            )
+
+    # === Large batch × large R (stress SPLIT_R multi-core) ===
+    for M, R in [(32, 65536), (64, 32768), (128, 16384)]:
+        cases.append(
+            Case(
+                f"bnd_sr_m{M}_r{R}_dt36",
+                (M, R),
+                "float16",
+                "float16",
+                has_x3=True,
+                has_beta=True,
+                output_rstd=True,
+                dst_type=36,
+                priority=2,
+            )
+        )
+
+    # === 1D shapes (R only, no batch dim) ===
+    for R in [32, 33, 1024, 1025, 16384, 16385, 65536, 65537]:
+        for has_x3 in [False, True]:
+            x3s = "x31" if has_x3 else "x30"
+            mode = "sr" if R >= FULL_LOAD_R_MAX else "fl"
+            cases.append(
+                Case(
+                    f"bnd_1d_{mode}_r{R}_{x3s}_dt36",
                     (R,),
                     "float16",
                     "float16",
@@ -313,14 +446,29 @@ def generate_boundary_cases():
                 )
             )
 
-    # 3D shapes
-    for shape in [(2, 4, 64), (2, 4, 1024), (2, 4, 16384)]:
+    # === Multi-dimensional (3D-7D) ===
+    multi_dim_shapes = [
+        (2, 4, 64),          # 3D small
+        (2, 4, 1024),        # 3D medium
+        (2, 4, 16384),       # 3D SPLIT_R
+        (2, 4, 16385),       # 3D non-aligned SPLIT_R
+        (2, 4, 65536),       # 3D large SPLIT_R
+        (1, 2, 4, 1024),     # 4D
+        (1, 2, 4, 16384),    # 4D SPLIT_R
+        (2, 1, 4, 8, 256),   # 5D
+        (1, 2, 1, 4, 2, 64), # 6D
+        (1, 1, 2, 1, 4, 2, 1024), # 7D (max dim)
+    ]
+    for shape in multi_dim_shapes:
         for has_x3 in [False, True]:
             x3s = "x31" if has_x3 else "x30"
-            mode = "sr" if shape[-1] >= FULL_LOAD_R_MAX else "fl"
+            R = shape[-1]
+            mode = "sr" if R >= FULL_LOAD_R_MAX else "fl"
+            dim = f"{len(shape)}d"
+            batch_str = "x".join(str(d) for d in shape[:-1])
             cases.append(
                 Case(
-                    f"bnd_3d_{mode}_{x3s}_{shape[0]}x{shape[1]}x{shape[2]}_dt36",
+                    f"bnd_{dim}_{mode}_{batch_str}_r{R}_{x3s}_dt36",
                     shape,
                     "float16",
                     "float16",
@@ -332,93 +480,44 @@ def generate_boundary_cases():
                 )
             )
 
-    # Non-aligned SPLIT_R shapes (boundary: 16384±1, 32768±1)
-    for R in [16385, 32768, 32769, 65536]:
-        for has_x3 in [False, True]:
-            x3s = "x31" if has_x3 else "x30"
-            cases.append(
-                Case(
-                    f"bnd_sr_nonalign_{x3s}_r{R}_dt36",
-                    (2, R),
-                    "float16",
-                    "float16",
-                    has_x3,
-                    has_beta=True,
-                    output_rstd=True,
-                    dst_type=36,
-                    priority=2,
-                )
-            )
-
-    # Single-row large (boundary: SPLIT_R with curM=1)
-    cases.append(
-        Case(
-            "bnd_sr_1row_r65536_dt36",
-            (1, 65536),
-            "float16",
-            "float16",
-            has_x3=True,
-            has_beta=False,
-            output_rstd=False,
-            dst_type=36,
-            priority=2,
-        )
-    )
-    cases.append(
-        Case(
-            "bnd_sr_1row_r65536_dt40",
-            (1, 65536),
-            "float16",
-            "float16",
-            has_x3=True,
-            has_beta=False,
-            output_rstd=False,
-            dst_type=40,
-            priority=2,
-        )
-    )
-
-    # Multi-row large (boundary: SPLIT_R with multi-row, race-prone)
-    for M in [2, 4, 8]:
+    # === Single-row SPLIT_R (boundary: SPLIT_R with numRow=1) ===
+    for R in [16384, 16385, 32768, 65536, 131072]:
         cases.append(
             Case(
-                f"bnd_sr_multi_{M}x32768_dt36",
-                (M, 32768),
+                f"bnd_sr_1row_r{R}_dt36",
+                (1, R),
                 "float16",
                 "float16",
                 has_x3=True,
-                has_beta=True,
-                output_rstd=True,
+                has_beta=False,
+                output_rstd=False,
                 dst_type=36,
                 priority=2,
             )
         )
-
-    # Small shapes (FULL_LOAD boundary: R=32 minimum, R=128, R=8192)
-    for R in [32, 128, 8192]:
         cases.append(
             Case(
-                f"bnd_fl_small_r{R}_dt40",
-                (4, R),
+                f"bnd_sr_1row_r{R}_dt40",
+                (1, R),
                 "float16",
                 "float16",
                 has_x3=True,
-                has_beta=True,
-                output_rstd=True,
+                has_beta=False,
+                output_rstd=False,
                 dst_type=40,
                 priority=2,
             )
         )
 
     # === Dtype variants ===
-    for x_dt, g_dt in [("bfloat16", "bfloat16"), ("float16", "float32")]:
+    for x_dt, g_dt in [("bfloat16", "bfloat16"), ("float16", "float32"), ("bfloat16", "float32")]:
         for has_x3 in [False, True]:
             x3s = "x31" if has_x3 else "x30"
             for dst_type in [36, 40]:
                 cases.append(
                     Case(
                         f"bnd_fl_dtype_{x_dt}_{g_dt}_{x3s}_dt{dst_type}",
-                        (4, 64),
+                        (4, 1024),
                         x_dt,
                         g_dt,
                         has_x3,
@@ -428,46 +527,64 @@ def generate_boundary_cases():
                         priority=2,
                     )
                 )
-
-    # === Attribute combos (beta × output_rstd × round_mode) ===
-    # FP8 only supports rint; round/floor are FP4-only
-    for has_beta in [False, True]:
-        for output_rstd in [False, True]:
-            for rm in ["rint", "round", "floor"]:
-                for has_x3 in [False, True]:
-                    x3s = "x31" if has_x3 else "x30"
-                    dt = 36 if rm == "rint" else 40
-                    cases.append(
-                        Case(
-                            f"bnd_fl_attr_beta{int(has_beta)}_rstd{int(output_rstd)}_{rm}_{x3s}_dt{dt}",
-                            (4, 64),
-                            "float16",
-                            "float16",
-                            has_x3,
-                            has_beta=has_beta,
-                            output_rstd=output_rstd,
-                            dst_type=dt,
-                            round_mode=rm,
-                            priority=2,
-                        )
-                    )
-
-    # === Epsilon variations ===
-    for eps in [0, 1e-10, 1e-3, 1.0]:
+    # bfloat16 with SPLIT_R
+    for has_x3 in [False, True]:
+        x3s = "x31" if has_x3 else "x30"
         cases.append(
             Case(
-                f"bnd_fl_eps{eps}_dt36",
-                (4, 64),
-                "float16",
-                "float16",
-                has_x3=True,
+                f"bnd_sr_dtype_bf16_{x3s}_dt36",
+                (4, 32768),
+                "bfloat16",
+                "bfloat16",
+                has_x3,
                 has_beta=True,
                 output_rstd=True,
                 dst_type=36,
-                epsilon=eps,
-                priority=3,
+                priority=2,
             )
         )
+
+    # === Attribute combos (beta × output_rstd × round_mode) ===
+    # Use R=1024 (FULL_LOAD) and R=16384 (SPLIT_R) for both modes
+    for mode, R in [("fl", 1024), ("sr", 16384)]:
+        for has_beta in [False, True]:
+            for output_rstd in [False, True]:
+                for rm in ["rint", "round", "floor"]:
+                    for has_x3 in [False, True]:
+                        x3s = "x31" if has_x3 else "x30"
+                        dt = 36 if rm == "rint" else 40
+                        cases.append(
+                            Case(
+                                f"bnd_{mode}_attr_beta{int(has_beta)}_rstd{int(output_rstd)}_{rm}_{x3s}_dt{dt}",
+                                (4, R),
+                                "float16",
+                                "float16",
+                                has_x3,
+                                has_beta=has_beta,
+                                output_rstd=output_rstd,
+                                dst_type=dt,
+                                round_mode=rm,
+                                priority=2,
+                            )
+                        )
+
+    # === Epsilon variations (FULL_LOAD and SPLIT_R) ===
+    for mode, R in [("fl", 1024), ("sr", 16384)]:
+        for eps in [0, 1e-10, 1e-3, 1.0]:
+            cases.append(
+                Case(
+                    f"bnd_{mode}_eps{eps}_dt36",
+                    (4, R),
+                    "float16",
+                    "float16",
+                    has_x3=True,
+                    has_beta=True,
+                    output_rstd=True,
+                    dst_type=36,
+                    epsilon=eps,
+                    priority=3,
+                )
+            )
 
     # === Edge data values ===
     edge_ranges = [
@@ -477,52 +594,43 @@ def generate_boundary_cases():
         ("zerohvy", (0.0, 0.0)),
         ("neghvy", (-2.0, -0.5)),
     ]
-    for edge_name, edge_range in edge_ranges:
-        cases.append(
-            Case(
-                f"bnd_fl_edge_{edge_name}_dt36",
-                (4, 64),
-                "float16",
-                "float16",
-                has_x3=True,
-                has_beta=True,
-                output_rstd=True,
-                dst_type=36,
-                data_range=edge_range,
-                priority=3,
+    for mode, R in [("fl", 1024), ("sr", 16384)]:
+        for edge_name, edge_range in edge_ranges:
+            cases.append(
+                Case(
+                    f"bnd_{mode}_edge_{edge_name}_dt36",
+                    (4, R),
+                    "float16",
+                    "float16",
+                    has_x3=True,
+                    has_beta=True,
+                    output_rstd=True,
+                    dst_type=36,
+                    data_range=edge_range,
+                    priority=3,
+                )
             )
-        )
 
-    # === FP4 non-aligned boundary (R must be even) ===
-    cases.append(
-        Case(
-            "bnd_fl_fp4_r66_dt40",
-            (4, 66),
-            "float16",
-            "float16",
-            has_x3=True,
-            has_beta=True,
-            output_rstd=True,
-            dst_type=40,
-            priority=3,
-        )
-    )
-    cases.append(
-        Case(
-            "bnd_sr_fp4_r32770_dt40",
-            (2, 32770),
-            "float16",
-            "float16",
-            has_x3=True,
-            has_beta=True,
-            output_rstd=True,
-            dst_type=40,
-            priority=3,
-        )
-    )
+    # === FP4 non-aligned R boundary (R must be even for FP4 packing) ===
+    for R in [33, 65, 129, 257, 513, 1025, 2049, 4097, 8193, 16383, 16385, 32769, 65537]:
+        for dst_type in [40, 41]:
+            mode = "sr" if R >= FULL_LOAD_R_MAX else "fl"
+            cases.append(
+                Case(
+                    f"bnd_{mode}_fp4_r{R}_dt{dst_type}",
+                    (4, R),
+                    "float16",
+                    "float16",
+                    has_x3=True,
+                    has_beta=True,
+                    output_rstd=True,
+                    dst_type=dst_type,
+                    priority=3,
+                )
+            )
 
-    # === REDUCE_EMPTY variants ===
-    for R in [32, 1024]:
+    # === REDUCE_EMPTY variants (numRow=0 with different R) ===
+    for R in [32, 33, 1024, 1025, 16384, 16385, 65536]:
         for has_x3 in [False, True]:
             x3s = "x31" if has_x3 else "x30"
             for dst_type in [36, 40]:
@@ -539,6 +647,23 @@ def generate_boundary_cases():
                         priority=3,
                     )
                 )
+
+    # === REDUCE_EMPTY: numCol=0 (R=0 edge) ===
+    for has_x3 in [False, True]:
+        x3s = "x31" if has_x3 else "x30"
+        cases.append(
+            Case(
+                f"bnd_re_r0_{x3s}_dt36",
+                (4, 0),
+                "float16",
+                "float16",
+                has_x3,
+                has_beta=False,
+                output_rstd=False,
+                dst_type=36,
+                priority=3,
+            )
+        )
 
     return cases
 
