@@ -203,6 +203,7 @@ GraphUniqPtr Conv3DTransposeToV2FusionPass::Replacement(const GNode& convTranspo
 
     v2Node->SetAttr("_op_impl_mode_enum", convBpAttr.opImplModeEnum);
     v2Node->SetAttr("enable_hf32", convBpAttr.hf32);
+    v2Node->SetAttr("padding", convBpAttr.padding);
 
     v2Node->UpdateInputDesc(INPUT_SIZE_INDEX, input0Desc);
     v2Node->UpdateInputDesc(X_INDEX, input1Desc);
