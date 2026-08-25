@@ -47,15 +47,15 @@ def gen_data_and_golden(shape_str, d_type="float32"):
             tmp_input = np.random.rand(*shape) * 2 - 1
 
         if d_type in ["int16", "int8", "uint8"]:
-            tmp_golden = np.round(np.expm1(tmp_input.astype(np.float64))).astype(
-                np_type
-            )
+            # 整进浮出: 整数输入在 float32 域计算, 输出 float32(对齐 PyTorch 语义)
+            tmp_golden = np.expm1(tmp_input.astype(np.float32)).astype(np.float32)
         else:
             tmp_golden = np.exp(tmp_input.astype(np_type)) - 1
             tmp_golden = tmp_golden.astype(np_type)
 
+        golden_dtype = np.float32 if d_type in ["int16", "int8", "uint8"] else np_type
         tmp_input.astype(np_type).tofile(f"{d_type}_input_t_foreach_expm1_{index}.bin")
-        tmp_golden.astype(np_type).tofile(
+        tmp_golden.astype(golden_dtype).tofile(
             f"{d_type}_golden_t_foreach_expm1_{index}.bin"
         )
 

@@ -28,7 +28,7 @@ inline T1 CeilA2B(T1 a, T2 b)
 }
 
 template <typename T>
-uint8_t* CreateTensorListForeachExp(const std::vector<std::vector<uint64_t>>& shapeInfos, char* d_type)
+uint8_t* CreateTensorListForeachExp(const std::vector<std::vector<uint64_t>>& shapeInfos, char* d_type, bool isOutput = false)
 {
     uint64_t tensorListDescCount = 1 + shapeInfos.size() * 2;
     for (auto s : shapeInfos) {
@@ -54,9 +54,11 @@ uint8_t* CreateTensorListForeachExp(const std::vector<std::vector<uint64_t>>& sh
         addrIndex++;
         uint64_t dataSize = shapeSizeList[i] * sizeof(T);
         uint8_t* dataPtr = (uint8_t*)AscendC::GmAlloc(CeilA2B(dataSize, 32) * 32);
-        std::stringstream fileName;
-        fileName << "./exp_data/" << d_type << "_input_t_foreach_exp_" << i << ".bin";
-        ReadFile(fileName.str(), dataSize, dataPtr, dataSize);
+        if (!isOutput) {
+            std::stringstream fileName;
+            fileName << "./exp_data/" << d_type << "_input_t_foreach_exp_" << i << ".bin";
+            ReadFile(fileName.str(), dataSize, dataPtr, dataSize);
+        }
         *(tensorListDesc + addrIndex) = (uint64_t)dataPtr;
     }
     return (uint8_t*)tensorListDesc;

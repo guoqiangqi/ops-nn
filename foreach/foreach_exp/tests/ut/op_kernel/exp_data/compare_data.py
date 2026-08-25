@@ -26,10 +26,9 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
     elif d_type == "float32":
         precision = 1 / 10000
     elif d_type in ["int16", "int8", "uint8"]:
-        np_dtype = (
-            np.int16 if d_type == "int16" else np.int8 if d_type == "int8" else np.uint8
-        )
-        precision = 0
+        # 整进浮出: 整数输入的输出为 float32
+        np_dtype = np.float32
+        precision = 1 / 1000
     else:
         precision = 1 / 10
 

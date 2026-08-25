@@ -18,7 +18,9 @@ namespace optiling {
 static ge::graphStatus Tiling4ForeachExpm1Tiling(gert::TilingContext* context)
 {
     ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(ZERO_OP_CODE) != ge::GRAPH_SUCCESS) {
+    // 整进浮出: 整型输入输出 DT_FLOAT 的 tiling 校验放行
+    if (tilingObject.Init(ZERO_OP_CODE, ForeachInputType::TYPE_TENSORS,
+                          ForeachReturnType::TYPE_BASE, true) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     return tilingObject.RunBigKernelTiling();

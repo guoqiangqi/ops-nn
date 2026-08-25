@@ -151,11 +151,12 @@ public:
      ** function: Init
      */
     ge::graphStatus Init(uint8_t theCode = 0, ForeachInputType inputType = ForeachInputType::TYPE_TENSORS,
-                         ForeachReturnType returnType = ForeachReturnType::TYPE_BASE)
+                         ForeachReturnType returnType = ForeachReturnType::TYPE_BASE, bool intToFloatOutput = false)
     {
         opCode = theCode;
         opInputType = inputType;
         opReturnType = returnType;
+        opIntToFloatOutput = intToFloatOutput;
         int dynamicIdx = opCode == FOREACH_POW_SCALAR_AND_TENSOR_OP_CODE ? 1 : 0;
         for (uint32_t i = 0; i < MAX_TENSOR_CONT; i++) {
             auto srcTensor = tilingContext->GetDynamicInputTensor(dynamicIdx, i);
@@ -323,12 +324,15 @@ private:
             OP_CHECK_IF(tempDesc == nullptr, OP_LOGE(tilingContext->GetNodeName(), "The output %u desc is null.", i),
                         return ge::GRAPH_FAILED);
             auto dstDtype = tempDesc->GetDataType();
+            // 整进浮出: 整型输入 + DT_FLOAT 输出仅在显式开启的算子(exp/expm1)放行
+            bool intToFloatDtypeOk = opIntToFloatOutput && (dataType == ge::DT_INT16 || dataType == ge::DT_INT8 ||
+                                                            dataType == ge::DT_UINT8) && dstDtype == ge::DT_FLOAT;
             if (opCode == FOREACH_COPY_OP_CODE) {
                 OP_CHECK_IF(CheckForeachCopyDtype(dstDtype) != ge::GRAPH_SUCCESS,
                             OP_LOGE(tilingContext->GetNodeName(),
                                     "The tensor %u of output datatype should meet the conditions with input.", i),
                             return ge::GRAPH_FAILED);
-            } else {
+            } else if (!intToFloatDtypeOk) {
                 OP_CHECK_IF(
                     dstDtype != dataType,
                     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "y",
@@ -1227,6 +1231,7 @@ private:
     uint8_t opCode = 0;
     ForeachInputType opInputType = ForeachInputType::TYPE_TENSORS;
     ForeachReturnType opReturnType = ForeachReturnType::TYPE_BASE;
+    bool opIntToFloatOutput = false;
 };
 
 } // namespace optiling

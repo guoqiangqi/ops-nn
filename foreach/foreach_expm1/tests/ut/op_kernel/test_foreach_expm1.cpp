@@ -85,12 +85,12 @@ TEST_F(foreach_expm1_test, test_case_int16_5)
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateTensorListForeachExpm1<int16_t>(shapeInfos, "int16"); // input tensor
-    uint8_t* x2 = CreateTensorListForeachExpm1<int16_t>(shapeInfos, "int16"); // output tensor
+    uint8_t* x2 = CreateTensorListForeachExpm1<float>(shapeInfos, "int16", true); // output tensor
 
     ICPU_SET_TILING_KEY(5);
     ICPU_RUN_KF(foreach_expm1, blockDim, x1, x2, workspace, tiling);
 
-    FreeTensorListForeachExpm1<int16_t>(x2, shapeInfos, "int16");
+    FreeTensorListForeachExpm1<float>(x2, shapeInfos, "int16");
     AscendC::GmFree((void*)x1);
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
@@ -118,12 +118,12 @@ TEST_F(foreach_expm1_test, test_case_int8_7)
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateTensorListForeachExpm1<int8_t>(shapeInfos, "int8"); // input tensor
-    uint8_t* x2 = CreateTensorListForeachExpm1<int8_t>(shapeInfos, "int8"); // output tensor
+    uint8_t* x2 = CreateTensorListForeachExpm1<float>(shapeInfos, "int8", true); // output tensor
 
     ICPU_SET_TILING_KEY(7);
     ICPU_RUN_KF(foreach_expm1, blockDim, x1, x2, workspace, tiling);
 
-    FreeTensorListForeachExpm1<int8_t>(x2, shapeInfos, "int8");
+    FreeTensorListForeachExpm1<float>(x2, shapeInfos, "int8");
     AscendC::GmFree((void*)x1);
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
@@ -151,12 +151,12 @@ TEST_F(foreach_expm1_test, test_case_uint8_8)
     tilingFuncObj.FillTilingData(reinterpret_cast<ForeachCommonTilingData*>(tiling));
 
     uint8_t* x1 = CreateTensorListForeachExpm1<uint8_t>(shapeInfos, "uint8"); // input tensor
-    uint8_t* x2 = CreateTensorListForeachExpm1<uint8_t>(shapeInfos, "uint8"); // output tensor
+    uint8_t* x2 = CreateTensorListForeachExpm1<float>(shapeInfos, "uint8", true); // output tensor
 
     ICPU_SET_TILING_KEY(8);
     ICPU_RUN_KF(foreach_expm1, blockDim, x1, x2, workspace, tiling);
 
-    FreeTensorListForeachExpm1<uint8_t>(x2, shapeInfos, "uint8");
+    FreeTensorListForeachExpm1<float>(x2, shapeInfos, "uint8");
     AscendC::GmFree((void*)x1);
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);

@@ -22,6 +22,9 @@ public:
     {
         std::vector<ge::DataType> tensor_dtype_list = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16,
                                                        ge::DT_INT16,   ge::DT_INT8,  ge::DT_UINT8};
+        // 整进浮出: 整数输入(int16/int8/uint8)按索引配对提升 float32 输出, 浮点输入输出同 dtype
+        std::vector<ge::DataType> output_dtype_list = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16,
+                                                       ge::DT_FLOAT,   ge::DT_FLOAT, ge::DT_FLOAT};
         std::vector<ge::Format> format_list(tensor_dtype_list.size(), ge::FORMAT_ND);
         this->Input("x")
             .ParamType(DYNAMIC)
@@ -31,7 +34,7 @@ public:
             .AutoContiguous();
         this->Output("y")
             .ParamType(DYNAMIC)
-            .DataType(tensor_dtype_list)
+            .DataType(output_dtype_list)
             .Format(format_list)
             .UnknownShapeFormat(format_list)
             .AutoContiguous();

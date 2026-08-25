@@ -55,8 +55,8 @@
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>表示进行指数运算然后减1运算的输出张量列表，对应公式中的`y`。该参数中所有Tensor的数据类型保持一致。数据类型和数据格式与入参`x`的数据类型和数据格式一致，shape size大于等于入参`x`的shape size。</td>
-      <td>FLOAT32、FLOAT16、BFLOAT16、INT16、INT8、UINT8</td>
+      <td>表示进行指数运算然后减1运算的输出张量列表，对应公式中的`y`。该参数中所有Tensor的数据类型保持一致。浮点输入（FLOAT32、FLOAT16、BFLOAT16）时数据类型与入参`x`一致；整数输入（INT16、INT8、UINT8）时输出数据类型为FLOAT32。shape size大于等于入参`x`的shape size。</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
   </tbody></table>
