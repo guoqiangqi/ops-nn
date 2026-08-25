@@ -543,6 +543,8 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
 {
     uint32_t localOneBlockNum = oneBlockCountB16_;
     uint32_t outAllNum = rowWidth;
+    uint32_t validRowWidth = dataLenAB * DIGIT_TWO;
+    uint32_t paddingLen = outAllNum - validRowWidth;
 
     uint16_t dim0VfTimes = blockCount;
     uint32_t localVfLenFp32 = VF_LEN_FP32;
@@ -602,6 +604,15 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
 
                 MicroAPI::Cast<xDtype, float, CAST_FP32_TO_FP16_BF16>(regHalf, regSig, mask);
                 DataCopy<xDtype, MicroAPI::StoreDist::DIST_PACK_B32>(gradXAddr + dataLenAB, regHalf, outOffsetA, mask);
+            }
+        }
+
+        if (paddingLen > 0) {
+            MicroAPI::Duplicate(regHalf, static_cast<xDtype>(0));
+            mask = MicroAPI::UpdateMask<xDtype>(paddingLen);
+            for (uint16_t rowIdx = 0; rowIdx < dim0VfTimes; rowIdx++) {
+                MicroAPI::AddrReg paddingOffset = MicroAPI::CreateAddrReg<xDtype>(rowIdx, outAllNum);
+                MicroAPI::DataCopy<xDtype>(gradXAddr + validRowWidth, regHalf, paddingOffset, mask);
             }
         }
     }
@@ -681,7 +692,7 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
 
         MicroAPI::MaskReg maskB8 = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::ALL>();
         MicroAPI::MaskReg maskReduceB8 = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::VL8>();
-        MicroAPI::MaskReg maskReduceB16 = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::VL16>();
+        MicroAPI::MaskReg maskReduceB16 = MicroAPI::CreateMask<uint16_t, MicroAPI::MaskPattern::VL16>();
 
         MicroAPI::Duplicate(expMaskBF16, EXP_MASK_BF16);
         MicroAPI::Duplicate(expMaskFP16, EXP_MASK_FP16);
@@ -789,7 +800,8 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
 template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode roundMode, uint64_t scaleAlg,
           uint64_t isGroupIdx>
 __aicore__ inline void
-SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::ComputeScaleCuBLASForSlot(
+SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::
+    ComputeScaleCuBLASForSlot(
     __ubuf__ uint16_t* maxReadAddr, __ubuf__ uint16_t* reciprocalWriteAddr,
     MicroAPI::RegTensor<uint8_t>& scale8, MicroAPI::RegTensor<uint32_t>& invMax,
     MicroAPI::RegTensor<uint32_t>& manMaskReg, MicroAPI::RegTensor<uint32_t>& expMaskReg,
@@ -799,10 +811,17 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
 {
     MicroAPI::RegTensor<uint16_t> max16Reg;
     MicroAPI::RegTensor<uint32_t> max32Reg;
-    MicroAPI::RegTensor<uint32_t> exp32Reg, man32Reg, expOne32Reg, extractExp;
+    MicroAPI::RegTensor<uint32_t> exp32Reg;
+    MicroAPI::RegTensor<uint32_t> man32Reg;
+    MicroAPI::RegTensor<uint32_t> expOne32Reg;
+    MicroAPI::RegTensor<uint32_t> extractExp;
     MicroAPI::RegTensor<uint32_t> halfScale;
-    MicroAPI::RegTensor<uint16_t> scale16, recip16;
-    MicroAPI::MaskReg cmpResult, zeroMask, p0, p1;
+    MicroAPI::RegTensor<uint16_t> scale16;
+    MicroAPI::RegTensor<uint16_t> recip16;
+    MicroAPI::MaskReg cmpResult;
+    MicroAPI::MaskReg zeroMask;
+    MicroAPI::MaskReg p0;
+    MicroAPI::MaskReg p1;
 
     MicroAPI::DataCopy<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE, MicroAPI::LoadDist::DIST_UNPACK_B16>(
         max16Reg, maxReadAddr, VF_LEN_FP32);
@@ -845,9 +864,15 @@ __aicore__ inline void SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mo
     uint16_t times = dataLen / VF_LEN_FP32;
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<uint32_t> invMax, manMaskReg, expMaskReg, zero32Reg, scaleBiasReg;
-        MicroAPI::RegTensor<uint32_t> nan32Reg, fp8Nan32Reg;
-        MicroAPI::RegTensor<uint8_t> scale8Slot0, scale8Slot1;
+        MicroAPI::RegTensor<uint32_t> invMax;
+        MicroAPI::RegTensor<uint32_t> manMaskReg;
+        MicroAPI::RegTensor<uint32_t> expMaskReg;
+        MicroAPI::RegTensor<uint32_t> zero32Reg;
+        MicroAPI::RegTensor<uint32_t> scaleBiasReg;
+        MicroAPI::RegTensor<uint32_t> nan32Reg;
+        MicroAPI::RegTensor<uint32_t> fp8Nan32Reg;
+        MicroAPI::RegTensor<uint8_t> scale8Slot0;
+        MicroAPI::RegTensor<uint8_t> scale8Slot1;
         MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<xDtype, MicroAPI::MaskPattern::ALL>();
         MicroAPI::MaskReg maskAll32 = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
         MicroAPI::MaskReg maskB16 = MicroAPI::CreateMask<uint16_t, MicroAPI::MaskPattern::VL64>();
@@ -888,25 +913,41 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
 
     __VEC_SCOPE__
     {
-        MicroAPI::RegTensor<xDtype> regA, regB;
-        MicroAPI::RegTensor<uint16_t> regU16_0, regU16_1;
+        MicroAPI::RegTensor<xDtype> regA;
+        MicroAPI::RegTensor<xDtype> regB;
+        MicroAPI::RegTensor<uint16_t> regU16_0;
+        MicroAPI::RegTensor<uint16_t> regU16_1;
         MicroAPI::RegTensor<uint16_t> regU16_2;
-        MicroAPI::RegTensor<uint16_t> absMax1Dim2, absMax2Dim2;
+        MicroAPI::RegTensor<uint16_t> absMax1Dim2;
+        MicroAPI::RegTensor<uint16_t> absMax2Dim2;
 
-        MicroAPI::RegTensor<uint32_t> expAddOne32, extractExp, halfScale;
-        MicroAPI::RegTensor<uint32_t> invMax, manMaskReg, expMaskReg, zeroReg32, scaleBiasReg;
-        MicroAPI::RegTensor<uint32_t> nanReg32, fp8NanReg32;
+        MicroAPI::RegTensor<uint32_t> expAddOne32;
+        MicroAPI::RegTensor<uint32_t> extractExp;
+        MicroAPI::RegTensor<uint32_t> halfScale;
+        MicroAPI::RegTensor<uint32_t> invMax;
+        MicroAPI::RegTensor<uint32_t> manMaskReg;
+        MicroAPI::RegTensor<uint32_t> expMaskReg;
+        MicroAPI::RegTensor<uint32_t> zeroReg32;
+        MicroAPI::RegTensor<uint32_t> scaleBiasReg;
+        MicroAPI::RegTensor<uint32_t> nanReg32;
+        MicroAPI::RegTensor<uint32_t> fp8NanReg32;
 
-        MicroAPI::RegTensor<uint8_t> scale8Reg, scale8Row, scale8Swapped;
+        MicroAPI::RegTensor<uint8_t> scale8Reg;
+        MicroAPI::RegTensor<uint8_t> scale8Row;
+        MicroAPI::RegTensor<uint8_t> scale8Swapped;
         MicroAPI::RegTensor<uint16_t> recip16Row;
-        MicroAPI::RegTensor<int8_t> indexShiftS8, extractIdx;
+        MicroAPI::RegTensor<int8_t> indexShiftS8;
+        MicroAPI::RegTensor<int8_t> extractIdx;
         MicroAPI::RegTensor<uint16_t> absMask;
 
-        MicroAPI::MaskReg cmpResult, zeroMask, p0, p1;
+        MicroAPI::MaskReg cmpResult;
+        MicroAPI::MaskReg zeroMask;
+        MicroAPI::MaskReg p0;
+        MicroAPI::MaskReg p1;
         MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<xDtype, MicroAPI::MaskPattern::ALL>();
         MicroAPI::MaskReg maskAll32 = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
         MicroAPI::MaskReg maskReduceB8 = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::VL8>();
-        MicroAPI::MaskReg maskReduceB16 = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::VL16>();
+        MicroAPI::MaskReg maskReduceB16 = MicroAPI::CreateMask<uint16_t, MicroAPI::MaskPattern::VL16>();
         MicroAPI::UnalignReg ureg;
 
         MicroAPI::Duplicate(absMask, ABS_MASK_FOR_16BIT);
@@ -1018,8 +1059,14 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
         MicroAPI::MaskReg maskAllB8 = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::ALL>();
         MicroAPI::RegTensor<uint16_t> scaleForMulFP16;
         MicroAPI::RegTensor<float> scaleForMulFP32;
-        MicroAPI::RegTensor<float> x0ZeroFP32, x0OneFP32, x1ZeroFP32, x1OneFP32;
-        MicroAPI::RegTensor<y1Dtype> fp8Part0, fp8Part1, fp8Part2, fp8Part3;
+        MicroAPI::RegTensor<float> x0ZeroFP32;
+        MicroAPI::RegTensor<float> x0OneFP32;
+        MicroAPI::RegTensor<float> x1ZeroFP32;
+        MicroAPI::RegTensor<float> x1OneFP32;
+        MicroAPI::RegTensor<y1Dtype> fp8Part0;
+        MicroAPI::RegTensor<y1Dtype> fp8Part1;
+        MicroAPI::RegTensor<y1Dtype> fp8Part2;
+        MicroAPI::RegTensor<y1Dtype> fp8Part3;
 
         __ubuf__ xDtype* xReadAddr = xAddrBase;
         __ubuf__ uint16_t* recipReadAddr = recipBase;
