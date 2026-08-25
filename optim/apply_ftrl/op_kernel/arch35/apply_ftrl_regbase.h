@@ -316,8 +316,9 @@ private:
 template <typename T>
 __aicore__ inline void ApplyFtrl<T>::LoadAllScalars()
 {
-    constexpr int32_t SL = 32 / static_cast<int32_t>(sizeof(T)); // elems per 32B slot
-    LocalTensor<T> buf = scalarBatchBuf_.template Get<T>();      // 4*SL elems (128B)
+    // elems per data-block slot (block size from GetDataBlockSizeInBytes, not a literal 32)
+    constexpr int32_t SL = static_cast<int32_t>(AscendC::GetDataBlockSizeInBytes()) / static_cast<int32_t>(sizeof(T));
+    LocalTensor<T> buf = scalarBatchBuf_.template Get<T>(); // 4*SL elems (4 data blocks)
 
     DataCopyExtParams params;
     params.blockCount = 1;
@@ -381,13 +382,16 @@ __aicore__ inline void ApplyFtrl<T>::InitUbBuffers()
         pipe_.InitBuffer(gradF32Buf_, ubFactor_ * sizeof(float));
     }
 
-    // Batched scalar buffer: 4 aligned 32B slots (128B), all dtypes.
-    pipe_.InitBuffer(scalarBatchBuf_, 4 * 32);
+    // Batched scalar buffer: 4 aligned data-block slots (block size from
+    // GetDataBlockSizeInBytes, not a literal 32), all dtypes.
+    constexpr int32_t kBlockBytes = static_cast<int32_t>(AscendC::GetDataBlockSizeInBytes());
+    pipe_.InitBuffer(scalarBatchBuf_, 4 * kBlockBytes);
     if constexpr (std::is_same_v<T, bfloat16_t>) {
-        // bf16 Cast dst: 4 slots x 16 bf16 elem = 64 f32 elem = 256B (also reused
-        // as the fp32 scratch for BuildBf16OneConstant).
-        pipe_.InitBuffer(scalarBatchF32Buf_, 4 * 16 * static_cast<int32_t>(sizeof(float)));
-        pipe_.InitBuffer(bf16ConstBuf_, 32);
+        // bf16 Cast dst: 4 slots x (block/sizeof(bf16)) bf16 elem, cast to fp32 (also
+        // reused as the fp32 scratch for BuildBf16OneConstant).
+        constexpr int32_t kBf16PerBlock = kBlockBytes / static_cast<int32_t>(sizeof(T));
+        pipe_.InitBuffer(scalarBatchF32Buf_, 4 * kBf16PerBlock * static_cast<int32_t>(sizeof(float)));
+        pipe_.InitBuffer(bf16ConstBuf_, kBlockBytes);
     }
 
     // Fused Power: src/dst each span both halves ([accum_new|accum] / [anp|ap]).
@@ -410,7 +414,7 @@ __aicore__ inline void ApplyFtrl<T>::BuildBf16OneConstant()
     if constexpr (std::is_same_v<T, bfloat16_t>) {
         LocalTensor<float> oneF32 = scalarBatchF32Buf_.template Get<float>();
         LocalTensor<T> oneConst = bf16ConstBuf_.template Get<T>();
-        constexpr int32_t kBlockF32 = 32 / sizeof(float);
+        constexpr int32_t kBlockF32 = static_cast<int32_t>(AscendC::GetDataBlockSizeInBytes()) / sizeof(float);
         Duplicate(oneF32, 1.0f, kBlockF32);
         PipeBarrier<PIPE_V>();
         Cast(oneConst, oneF32, RoundMode::CAST_ROUND, kBlockF32);
@@ -487,7 +491,7 @@ __aicore__ inline void ApplyFtrl<T>::CopyInTile(int64_t gmOffset, int64_t curren
     copyParams.srcStride = 0;
     copyParams.dstStride = 0;
 
-    constexpr int64_t kAlignBlock = 32 / sizeof(T);
+    constexpr int64_t kAlignBlock = static_cast<int64_t>(AscendC::GetDataBlockSizeInBytes()) / sizeof(T);
     int64_t alignedNum = ((currentNum + kAlignBlock - 1) / kAlignBlock) * kAlignBlock;
     uint8_t rightPadCount = static_cast<uint8_t>(alignedNum - currentNum);
 
@@ -552,11 +556,12 @@ __aicore__ inline void ApplyFtrl<T>::ComputeFp32Core(const LocalTensor<float>& v
     const uint32_t count = static_cast<uint32_t>(n);
     constexpr uint32_t VL_F = AscendC::GetVecLen() / sizeof(float);
     const uint16_t rep = AscendC::CeilDivision(count, VL_F);
-    // Second Power operand starts at a 32B(=8 fp32)-aligned offset so its base
-    // pointer is LoadAlign/StoreAlign-legal. For full tiles (count multiple of 8)
-    // alignedN == count and the two halves are packed back-to-back; only the last
-    // partial tile leaves a <8-element unused gap (stale finite data, never read).
-    constexpr uint32_t kAlign8 = 32 / sizeof(float);
+    // Second Power operand starts at a data-block-aligned offset (block size from
+    // GetDataBlockSizeInBytes) so its base pointer is LoadAlign/StoreAlign-legal. For
+    // full tiles (count multiple of the per-block fp32 count) alignedN == count and the
+    // two halves are packed back-to-back; only the last partial tile leaves a sub-block
+    // unused gap (stale finite data, never read).
+    constexpr uint32_t kAlign8 = static_cast<uint32_t>(AscendC::GetDataBlockSizeInBytes()) / sizeof(float);
     const uint32_t alignedN = ((count + kAlign8 - 1) / kAlign8) * kAlign8;
     __ubuf__ float* powSrcA = (__ubuf__ float*)powSrc.GetPhyAddr(); // accum_new half
     __ubuf__ float* powSrcB = powSrcA + alignedN;                   // accum half
@@ -616,7 +621,7 @@ __aicore__ inline void ApplyFtrl<T>::Compute(int64_t currentNum)
     LocalTensor<T> accumOutLocal = accumOutQue_.template AllocTensor<T>();
     LocalTensor<T> linearOutLocal = linearOutQue_.template AllocTensor<T>();
 
-    constexpr int64_t kAlignBlockF32 = 32 / sizeof(float);
+    constexpr int64_t kAlignBlockF32 = static_cast<int64_t>(AscendC::GetDataBlockSizeInBytes()) / sizeof(float);
     int64_t alignedNum = ((currentNum + kAlignBlockF32 - 1) / kAlignBlockF32) * kAlignBlockF32;
     // Register VFs process the real element count and mask their own tails; Cast
     // still runs over the 32B-aligned block so the fp32 cast-buffers stay well

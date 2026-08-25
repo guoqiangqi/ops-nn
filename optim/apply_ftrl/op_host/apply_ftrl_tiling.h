@@ -34,19 +34,22 @@ protected:
     ge::graphStatus CheckSameDtype(int32_t inputIdx, const ge::DataType& input0Dtype);
     ge::graphStatus CheckShapeAndType();
 
-    // Platform / shape acquisition.
-    ge::graphStatus GetPlatformInfo(uint64_t& ubSize, int64_t& coreNum);
+    // Platform / shape acquisition. vecRegBytes = vector-register width in bytes
+    // (platform GetVecRegLen), the source of every UB/block alignment granularity.
+    ge::graphStatus GetPlatformInfo(uint64_t& ubSize, int64_t& coreNum, uint32_t& vecRegBytes);
     ge::graphStatus GetShapeInfo(int64_t& totalElements, ge::DataType& dataType);
 
-    // Multi-core split then UB split.
-    ge::graphStatus ComputeMultiCoreSplit(int64_t totalElements, int64_t coreNum, int64_t& blockFactor,
-                                          int64_t& usedCoreNum);
-    ge::graphStatus ComputeUbSplit(uint64_t ubSize, ge::DataType dataType, int64_t blockFactor, int64_t& ubFactor,
-                                   int64_t& powTmpBytes);
+    // Multi-core split then UB split. Alignment granularities (blockAlignElem /
+    // ubAlignElem, in elements) are derived from the fetched vector-register width,
+    // never hard-coded.
+    ge::graphStatus ComputeMultiCoreSplit(int64_t totalElements, int64_t coreNum, int64_t blockAlignElem,
+                                          int64_t& blockFactor, int64_t& usedCoreNum);
+    ge::graphStatus ComputeUbSplit(uint64_t ubSize, ge::DataType dataType, int64_t blockFactor, int64_t ubAlignElem,
+                                   int64_t& ubFactor, int64_t& powTmpBytes);
 
     void SetTilingKey(ge::DataType dataType);
     ge::graphStatus FillTiling(int64_t totalElements, ge::DataType dataType, uint64_t ubSize, int64_t coreNum,
-                               ApplyFtrlTilingData* tiling);
+                               uint32_t vecRegBytes, ApplyFtrlTilingData* tiling);
 
 private:
     gert::TilingContext* tilingContext_;

@@ -14,11 +14,13 @@
  *
  * Tiling strategy (承接 DESIGN §3 / hard-constraint 3):
  *   1. Multi-core split first: blockFactor = CeilAlign(CeilDiv(total, coreNum),
- *      512) — 512-element aligned so each active core owns a contiguous,
- *      DMA-aligned GM slice; coreNum is fetched dynamically from the platform
- *      (GetCoreNumAiv), never hard-coded.
- *   2. UB split next: ubFactor = 256B(=64 fp32 elem)-aligned tile count, derived
- *      DYNAMICALLY from the real UB size. The per-element footprint is built from
+ *      blockAlignElem) so each active core owns a contiguous, DMA-aligned GM slice.
+ *      blockAlignElem is derived from the vector-register width (GetVecRegLen), NOT
+ *      a literal; coreNum is fetched dynamically (GetCoreNumAiv). Both come from the
+ *      platform, never hard-coded.
+ *   2. UB split next: ubFactor = register-aligned tile count (ubAlignElem =
+ *      GetVecRegLen()/sizeof(fp32)), derived DYNAMICALLY from the real UB size
+ *      (GetCoreMemSize). The per-element footprint is built from
  *      the actual buffer layout PLUS the fused-Power temporary space, whose size
  *      is obtained from the documented Power tiling API
  *      (AscendC::GetPowerTmpBufferFactorSize, adv_api/math/power_tiling.h) rather
@@ -43,9 +45,15 @@ using namespace ge;
 namespace optiling {
 
 constexpr size_t SYS_WORKSPACE = 16777216; // 16MB system workspace
-constexpr int64_t BLOCK_ALIGN_ELEM = 512;  // multi-core block factor alignment (elements)
-constexpr int64_t UB_ALIGN_ELEM = 64;      // UB tile alignment: 256B / sizeof(fp32)
-constexpr int64_t SIZE_FP32 = 4;
+
+// Alignment granularities are NOT hard-coded: the base (register-aligned) tile
+// granularity ubAlignElem is derived at runtime from the platform vector-register
+// width (PlatformAscendC::GetVecRegLen, in bytes) divided by sizeof(fp32), and the
+// multi-core block granularity is that base scaled by the tiling-policy multiple
+// below. BLOCK_ALIGN_VL_MULTIPLE is a SPLIT POLICY (each active core owns at least
+// this many register-lengths for a contiguous, cache-friendly GM slice), not a
+// hardware size — so it stays an explicit named constant rather than a magic 512.
+constexpr int64_t BLOCK_ALIGN_VL_MULTIPLE = 8;
 
 // -----------------------------------------------------------------------------
 // Per-element UB footprint, derived STRUCTURALLY from the kernel buffer layout
@@ -168,7 +176,7 @@ ge::graphStatus ApplyFtrlRegbaseTiling::CheckShapeAndType()
 // -----------------------------------------------------------------------------
 // Platform / shape acquisition.
 // -----------------------------------------------------------------------------
-ge::graphStatus ApplyFtrlRegbaseTiling::GetPlatformInfo(uint64_t& ubSize, int64_t& coreNum)
+ge::graphStatus ApplyFtrlRegbaseTiling::GetPlatformInfo(uint64_t& ubSize, int64_t& coreNum, uint32_t& vecRegBytes)
 {
     fe::PlatFormInfos* platformInfoPtr = tilingContext_->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, platformInfoPtr);
@@ -177,6 +185,12 @@ ge::graphStatus ApplyFtrlRegbaseTiling::GetPlatformInfo(uint64_t& ubSize, int64_
     OP_CHECK_IF(coreNum <= 0, OP_LOGE(tilingContext_, "coreNum is 0"), return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     OP_CHECK_IF(ubSize == 0, OP_LOGE(tilingContext_, "ubSize is 0"), return ge::GRAPH_FAILED);
+    // Vector-register width (bytes) — the hardware source of every UB/block tile
+    // alignment granularity (see ComputeMultiCoreSplit / ComputeUbSplit). Must be a
+    // whole number of fp32 elements so the derived element granularity is exact.
+    vecRegBytes = ascendcPlatform.GetVecRegLen();
+    OP_CHECK_IF(vecRegBytes == 0 || (vecRegBytes % sizeof(float)) != 0,
+                OP_LOGE(tilingContext_, "invalid vector register length: %u", vecRegBytes), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -201,9 +215,10 @@ ge::graphStatus ApplyFtrlRegbaseTiling::GetShapeInfo(int64_t& totalElements, ge:
 // Split: multi-core first (512-element aligned), then UB (256B aligned).
 // -----------------------------------------------------------------------------
 ge::graphStatus ApplyFtrlRegbaseTiling::ComputeMultiCoreSplit(int64_t totalElements, int64_t coreNum,
-                                                              int64_t& blockFactor, int64_t& usedCoreNum)
+                                                              int64_t blockAlignElem, int64_t& blockFactor,
+                                                              int64_t& usedCoreNum)
 {
-    blockFactor = CeilAlignI64(CeilDivI64(totalElements, coreNum), BLOCK_ALIGN_ELEM);
+    blockFactor = CeilAlignI64(CeilDivI64(totalElements, coreNum), blockAlignElem);
     OP_CHECK_IF(blockFactor <= 0, OP_LOGE(tilingContext_, "invalid blockFactor=%ld", blockFactor),
                 return ge::GRAPH_FAILED);
     usedCoreNum = CeilDivI64(totalElements, blockFactor);
@@ -213,11 +228,12 @@ ge::graphStatus ApplyFtrlRegbaseTiling::ComputeMultiCoreSplit(int64_t totalEleme
 }
 
 ge::graphStatus ApplyFtrlRegbaseTiling::ComputeUbSplit(uint64_t ubSize, ge::DataType dataType, int64_t blockFactor,
-                                                       int64_t& ubFactor, int64_t& powTmpBytes)
+                                                       int64_t ubAlignElem, int64_t& ubFactor, int64_t& powTmpBytes)
 {
     const bool isFp32 = (dataType == ge::DT_FLOAT);
     const bool isBf16 = (dataType == ge::DT_BF16);
-    const int64_t typeSize = isFp32 ? SIZE_FP32 : 2; // fp16/bf16 = 2 bytes
+    const int64_t fp32Size = static_cast<int64_t>(sizeof(float));
+    const int64_t typeSize = isFp32 ? fp32Size : 2; // fp16/bf16 = 2 bytes
 
     // Query the Power temporary-space requirement from the documented tiling API
     // (adv_api/math/power_tiling.h). base is a Tensor, exponent is a scalar, float.
@@ -225,16 +241,17 @@ ge::graphStatus ApplyFtrlRegbaseTiling::ComputeUbSplit(uint64_t ubSize, ge::Data
     uint32_t powMaxLiveNode = 0;
     uint32_t powExtraBuffer = 0;
     AscendC::GetPowerTmpBufferFactorSize(/*baseIsTensor=*/true, /*expIsTensor=*/false, /*typeIsInt=*/false,
-                                         /*typeSize=*/static_cast<uint32_t>(SIZE_FP32), powMaxLiveNode, powExtraBuffer);
+                                         /*typeSize=*/static_cast<uint32_t>(sizeof(float)), powMaxLiveNode,
+                                         powExtraBuffer);
 
     // Per-element footprint (bytes), scaling linearly with ubFactor:
     //   queues + (half cast) + powSrc/powDst(fp32) + Power tmp(fp32, over 2*ubFactor span)
     int64_t bytesPerElem = QUEUE_COUNT * DOUBLE_BUFFER_DEPTH * typeSize;
     if (!isFp32) {
-        bytesPerElem += HALF_CAST_BUF_COUNT * SIZE_FP32;
+        bytesPerElem += HALF_CAST_BUF_COUNT * fp32Size;
     }
-    bytesPerElem += POW_SRCDST_FLOATS_PER_ELEM * SIZE_FP32;
-    bytesPerElem += static_cast<int64_t>(powMaxLiveNode) * POW_SPAN_FACTOR * SIZE_FP32;
+    bytesPerElem += POW_SRCDST_FLOATS_PER_ELEM * fp32Size;
+    bytesPerElem += static_cast<int64_t>(powMaxLiveNode) * POW_SPAN_FACTOR * fp32Size;
 
     // Fixed (per-core) scratch, subtracted once: scalar batch buffers + Power extra.
     int64_t fixedBytes = SCALAR_BATCH_FIXED_BYTES + (isBf16 ? BF16_EXTRA_FIXED_BYTES : 0) +
@@ -244,8 +261,9 @@ ge::graphStatus ApplyFtrlRegbaseTiling::ComputeUbSplit(uint64_t ubSize, ge::Data
                 OP_LOGE(tilingContext_, "UB too small: ubSize=%lu <= fixedBytes=%ld", ubSize, fixedBytes),
                 return ge::GRAPH_FAILED);
 
-    // Dynamic tile: fill the UB left after the fixed scratch, aligned down to 64 elems.
-    int64_t ubCapacityElem = FloorAlignI64((static_cast<int64_t>(ubSize) - fixedBytes) / bytesPerElem, UB_ALIGN_ELEM);
+    // Dynamic tile: fill the UB left after the fixed scratch, aligned down to the
+    // register-derived granularity (ubAlignElem = vecRegBytes / sizeof(fp32)).
+    int64_t ubCapacityElem = FloorAlignI64((static_cast<int64_t>(ubSize) - fixedBytes) / bytesPerElem, ubAlignElem);
     OP_CHECK_IF(ubCapacityElem <= 0, OP_LOGE(tilingContext_, "UB too small: ubCapacityElem=%ld", ubCapacityElem),
                 return ge::GRAPH_FAILED);
 
@@ -253,16 +271,16 @@ ge::graphStatus ApplyFtrlRegbaseTiling::ComputeUbSplit(uint64_t ubSize, ge::Data
 
     // Never allocate more per-core UB than a core will ever process.
     if (ubFactor > blockFactor) {
-        ubFactor = FloorAlignI64(blockFactor, UB_ALIGN_ELEM);
+        ubFactor = FloorAlignI64(blockFactor, ubAlignElem);
         if (ubFactor <= 0) {
-            ubFactor = UB_ALIGN_ELEM;
+            ubFactor = ubAlignElem;
         }
     }
 
     // Reserve the Power sharedTmpBuffer for the full fused span (2*ubFactor) so the
     // Power runs in a single (non-chunked, peak-performance) pass. Sized exactly per
     // the API formula; the kernel InitBuffers this many bytes.
-    powTmpBytes = static_cast<int64_t>(powMaxLiveNode) * (POW_SPAN_FACTOR * ubFactor) * SIZE_FP32 +
+    powTmpBytes = static_cast<int64_t>(powMaxLiveNode) * (POW_SPAN_FACTOR * ubFactor) * fp32Size +
                   static_cast<int64_t>(powExtraBuffer);
     return ge::GRAPH_SUCCESS;
 }
@@ -274,16 +292,25 @@ void ApplyFtrlRegbaseTiling::SetTilingKey(ge::DataType dataType)
 }
 
 ge::graphStatus ApplyFtrlRegbaseTiling::FillTiling(int64_t totalElements, ge::DataType dataType, uint64_t ubSize,
-                                                   int64_t coreNum, ApplyFtrlTilingData* tiling)
+                                                   int64_t coreNum, uint32_t vecRegBytes, ApplyFtrlTilingData* tiling)
 {
+    // Alignment granularities derived from the fetched vector-register width:
+    //   ubAlignElem    = vecRegBytes / sizeof(fp32)   (register-aligned UB tile)
+    //   blockAlignElem = ubAlignElem * split-policy multiple (contiguous core slice)
+    // Both are whole numbers of 32B blocks for every supported dtype, so GM offsets
+    // stay DMA-aligned. No 64 / 512 / 256B literals.
+    const int64_t ubAlignElem = static_cast<int64_t>(vecRegBytes) / static_cast<int64_t>(sizeof(float));
+    const int64_t blockAlignElem = ubAlignElem * BLOCK_ALIGN_VL_MULTIPLE;
+
     int64_t blockFactor = 0;
     int64_t usedCoreNum = 0;
-    OP_CHECK_IF(ComputeMultiCoreSplit(totalElements, coreNum, blockFactor, usedCoreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(tilingContext_, "ComputeMultiCoreSplit error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        ComputeMultiCoreSplit(totalElements, coreNum, blockAlignElem, blockFactor, usedCoreNum) != ge::GRAPH_SUCCESS,
+        OP_LOGE(tilingContext_, "ComputeMultiCoreSplit error"), return ge::GRAPH_FAILED);
 
     int64_t ubFactor = 0;
     int64_t powTmpBytes = 0;
-    OP_CHECK_IF(ComputeUbSplit(ubSize, dataType, blockFactor, ubFactor, powTmpBytes) != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(ComputeUbSplit(ubSize, dataType, blockFactor, ubAlignElem, ubFactor, powTmpBytes) != ge::GRAPH_SUCCESS,
                 OP_LOGE(tilingContext_, "ComputeUbSplit error"), return ge::GRAPH_FAILED);
 
     tiling->totalElements = totalElements;
@@ -308,8 +335,9 @@ ge::graphStatus ApplyFtrlRegbaseTiling::RunTiling()
 
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
-    OP_CHECK_IF(GetPlatformInfo(ubSize, coreNum) != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext_, "GetPlatformInfo error"),
-                return ge::GRAPH_FAILED);
+    uint32_t vecRegBytes = 0;
+    OP_CHECK_IF(GetPlatformInfo(ubSize, coreNum, vecRegBytes) != ge::GRAPH_SUCCESS,
+                OP_LOGE(tilingContext_, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     int64_t totalElements = 0;
     ge::DataType dataType = ge::DT_FLOAT;
@@ -337,7 +365,7 @@ ge::graphStatus ApplyFtrlRegbaseTiling::RunTiling()
         return ge::GRAPH_SUCCESS;
     }
 
-    return FillTiling(totalElements, dataType, ubSize, coreNum, tiling);
+    return FillTiling(totalElements, dataType, ubSize, coreNum, vecRegBytes, tiling);
 }
 
 ge::graphStatus Tiling4ApplyFtrl(gert::TilingContext* context)
