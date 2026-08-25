@@ -51,19 +51,16 @@ __global__ __aicore__ void apply_came_part1(GM_ADDR grad, GM_ADDR eps, GM_ADDR s
         GM_ADDR batchSumGradR = sum_grad_r;
         GM_ADDR batchSumGradC = sum_grad_c;
         GM_ADDR batchSumGradRC = sum_grad_rc;
-        const bool unalignedBatch = ((batchIdx * tilingData.N * tilingData.M * sizeof(D_T)) % 32) != 0;
         if constexpr (sizeof(D_T) == sizeof(float)) {
             ApplyCamePart1::ApplyCamePart1FP32<float> op;
-            op.Init(batchGrad, eps, batchSumGradR, batchSumGradC, batchSumGradRC, userWS, &tilingData, unalignedBatch,
-                    batchIdx);
+            op.Init(batchGrad, eps, batchSumGradR, batchSumGradC, batchSumGradRC, userWS, &tilingData, batchIdx);
             op.Process();
             ApplyCamePart1::ApplyCamePart1Post<float> opPost;
             opPost.Init(batchGrad, eps, batchSumGradR, batchSumGradC, batchSumGradRC, userWS, &tilingData, batchIdx);
             opPost.Process();
         } else {
             ApplyCamePart1::ApplyCamePart1FP16<D_T> op;
-            op.Init(batchGrad, eps, batchSumGradR, batchSumGradC, batchSumGradRC, userWS, &tilingData, unalignedBatch,
-                    batchIdx);
+            op.Init(batchGrad, eps, batchSumGradR, batchSumGradC, batchSumGradRC, userWS, &tilingData, batchIdx);
             op.Process();
             ApplyCamePart1::ApplyCamePart1Post<float> opPost;
             opPost.Init(batchGrad, eps, batchSumGradR, batchSumGradC, batchSumGradRC, userWS, &tilingData, batchIdx);

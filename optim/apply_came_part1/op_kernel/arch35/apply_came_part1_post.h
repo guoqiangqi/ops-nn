@@ -1,5 +1,5 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2025. All rights reserved.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2023-2024. All rights reserved.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -69,8 +69,6 @@ private:
     GlobalTensor<float> workspaceSumGradRC_;
     GlobalTensor<float> workspaceSumGradRCLow_;
 
-    // multi-core sync
-    GlobalTensor<int32_t> syncGlobal_;
     GM_ADDR workspaceAddr_;
 
     // tiling params
@@ -93,13 +91,6 @@ private:
     int64_t mCoreNum_{0};
     int64_t mLoopNumCore_{0};
 
-    int64_t ubInputSize_{0};
-    int64_t ubOutputSize_{0};
-
-    int64_t inputIdx_{0};
-    int64_t inputNum_{0};
-
-    int64_t workspace_{0};
     bool IsContainsTailN{false};
     bool IsContainsTailM{false};
     int64_t batchIdx_{0};
@@ -107,10 +98,6 @@ private:
     const int64_t ONCE_HANDLE_NUM64{64};
     const int64_t ONCE_HANDLE_NUM512{512};
     const int64_t ONCE_ONE_SIZE8{8};
-    const int64_t ONCE_ALGN_NUM{32 / sizeof(float)};
-    const int64_t MAX_BOUND_VAL{65535};
-
-    constexpr static uint32_t SYNC_GLOBAL_WORKSPACE_SIZE = 16 * 1024;
 };
 
 template <typename T>
@@ -140,13 +127,6 @@ __aicore__ inline void ApplyCamePart1Post<T>::ParseTilingData(const ApplyCamePar
     // 行列方向的核 [nCoreNum_, mCoreNum_]
     nCoreNum_ = tilingData->nCoreNum;
     mCoreNum_ = tilingData->mCoreNum;
-
-    // 分配的UB
-    ubInputSize_ = tilingData->ubInputSize;
-    ubOutputSize_ = tilingData->ubOutputSize;
-
-    inputNum_ = tilingData->inputNum;
-    workspace_ = tilingData->userWorkspaceSize;
 }
 
 template <typename T>
@@ -164,7 +144,6 @@ __aicore__ inline void ApplyCamePart1Post<T>::Init(GM_ADDR grad, GM_ADDR eps, GM
     gmSumGradRC_.SetGlobalBuffer((__gm__ float*)sum_grad_rc);
 
     // workspace地址
-    int64_t syncOffsets = SYNC_GLOBAL_WORKSPACE_SIZE / sizeof(int32_t);
     int64_t workspaceOffsets = 0;
     workspaceSumGradRC_.SetGlobalBuffer((__gm__ float*)workspace + workspaceOffsets);
     int64_t nLoopCount = (usedCoreNum_ / mCoreNum_ - 1) * nLoopNormCore_ + nLoopTailCore_;
