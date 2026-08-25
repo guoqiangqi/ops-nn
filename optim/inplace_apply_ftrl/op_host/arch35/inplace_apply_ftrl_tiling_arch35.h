@@ -22,18 +22,26 @@
 #include "graph/types.h"
 #include "graph/ge_error_codes.h"
 #include "exe_graph/runtime/shape.h"
+#include "op_common/op_host/util/math_util.h"
+#include "op_common/op_host/util/platform_util.h"
 #include "../../op_kernel/arch35/inplace_apply_ftrl_tiling_data.h"
 
 namespace gert { class TilingContext; }
 
 namespace optiling {
 
-constexpr int64_t TYPE_SIZE_FP32 = 4;                          // internal compute dtype = fp32
-constexpr int64_t CMP_ALIGN_ELEM = 256 / TYPE_SIZE_FP32;       // = 64 (256B alignment rule)
-constexpr int64_t TILE_ELEM_NUM_TARGET = 2048;                 // per-tile target cap (32x64)
-constexpr int64_t SELECT_TMP_BYTES = 8192;                     // Select mode1/2 framework tmp
-constexpr int64_t MIN_ELEM_PER_CORE = 512;                     // adaptive block-dim floor
-constexpr uint32_t USER_WORKSPACE_SIZE = 0;                    // UB-only kernel, no GM workspace
+using Ops::Base::CeilDiv;
+using Ops::Base::CeilAlign;
+using Ops::Base::FloorDiv;
+using Ops::Base::FloorAlign;
+using Ops::Base::GetUbBlockSize;
+
+constexpr int64_t TYPE_SIZE_FP32 = 4;
+constexpr int64_t CMP_ALIGN_ELEM = 256 / TYPE_SIZE_FP32;
+constexpr int64_t TILE_ELEM_NUM_TARGET = 2048;
+constexpr int64_t SELECT_TMP_BYTES = 8192;
+constexpr int64_t MIN_ELEM_PER_CORE = 512;
+constexpr uint32_t USER_WORKSPACE_SIZE = 0;
 
 constexpr size_t IDX_VAR = 0;
 constexpr size_t IDX_ACCUM = 1;
@@ -41,22 +49,10 @@ constexpr size_t IDX_LINEAR = 2;
 constexpr size_t IDX_GRAD = 3;
 constexpr size_t IDX_LR_POWER = 7;
 
-inline int64_t CeilDiv(int64_t a, int64_t b) { return (a + b - 1) / b; }
-inline int64_t CeilAlign(int64_t v, int64_t f) { return CeilDiv(v, f) * f; }
-inline int64_t FloorDiv(int64_t a, int64_t b) { return a / b; }
-inline int64_t FloorAlign(int64_t v, int64_t f) { return (v / f) * f; }
+constexpr int64_t DMA_ALIGN_BYTES = 32;
 
 inline bool IsSupportedDtype(ge::DataType dt) {
     return dt == ge::DT_FLOAT || dt == ge::DT_FLOAT16 || dt == ge::DT_BF16;
-}
-
-inline int64_t DtypeSize(ge::DataType dt) {
-    switch (dt) {
-        case ge::DT_FLOAT: return sizeof(float);
-        case ge::DT_FLOAT16: return sizeof(int16_t);
-        case ge::DT_BF16: return sizeof(int16_t);
-        default: return sizeof(float);
-    }
 }
 
 inline bool ShapeEqual(const gert::Shape& a, const gert::Shape& b) {
@@ -87,9 +83,6 @@ inline ShapeInfoResult GetShapeInfoPure(const gert::Shape& var, const gert::Shap
     if (!IsSupportedDtype(dataType)) { return ShapeInfoResult{SHAPE_STATUS_BAD_DTYPE, 0}; }
     return ShapeInfoResult{SHAPE_STATUS_OK, EnsureNotScalar(var).GetShapeSize()};
 }
-
-constexpr int64_t DMA_ALIGN_BYTES = 32;
-inline int64_t GetUbBlockSize(ge::DataType dt) { return DMA_ALIGN_BYTES / DtypeSize(dt); }
 
 inline int64_t CalcBlockFactor(int64_t totalElements, int64_t coreNum, int64_t ubBlockSize) {
     int64_t blockFactor = CeilAlign(CeilDiv(totalElements, coreNum), ubBlockSize);

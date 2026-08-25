@@ -19,7 +19,6 @@
 #include <cstring>
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
-#include "op_common/op_host/util/platform_util.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "exe_graph/runtime/tiling_context.h"
 #include "optim/inplace_apply_ftrl/op_kernel/arch35/inplace_apply_ftrl_tiling_data.h"
