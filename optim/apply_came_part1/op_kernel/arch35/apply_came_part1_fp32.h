@@ -1,17 +1,11 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2023-2025. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See
+ * LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -34,8 +28,7 @@ class ApplyCamePart1FP32 {
 public:
     __aicore__ inline ApplyCamePart1FP32(){};
     __aicore__ inline void Init(GM_ADDR grad, GM_ADDR eps, GM_ADDR sum_grad_r, GM_ADDR sum_grad_c, GM_ADDR sum_grad_rc,
-                                GM_ADDR workspace, const ApplyCamePart1TilingData* tilingData, bool unalignedBatch,
-                                int64_t batchIdx);
+                                GM_ADDR workspace, const ApplyCamePart1TilingData* tilingData, int64_t batchIdx);
     __aicore__ inline void Process();
     __aicore__ inline void ProcessTile(int64_t nLoopIdx, int64_t mLoopIdx, int64_t curRepeatTimes);
 
@@ -50,9 +43,9 @@ private:
     __aicore__ inline void Compute(int64_t nLoopIdx, int64_t mLoopIdx, int64_t curRepeatTimes);
     __aicore__ inline void CopyOut(int64_t nLoopIdx, int64_t mLoopIdx, int64_t curRepeatTimes);
     __aicore__ inline void CopyInNormal(int64_t nLoopIdx, int64_t mLoopIdx, int64_t curRepeatTimes,
-                                        LocalTensor<float> gradLocal, LocalTensor<float> scratch);
+                                        LocalTensor<float> gradLocal);
     __aicore__ inline void CopyInLast(int64_t nLoopIdx, int64_t mLoopIdx, int64_t curRepeatTimes,
-                                      LocalTensor<float> gradLocal, LocalTensor<float> scratch);
+                                      LocalTensor<float> gradLocal);
     __aicore__ inline void ComputeR(int64_t mLoopIdx, int64_t curRepeatTimes, LocalTensor<float> gradSqrtTmpUb,
                                     LocalTensor<float> rowTree, LocalTensor<float> workLocal);
     __aicore__ inline void ComputeC(int64_t curRepeatTimes, LocalTensor<float> gradSqrtTmpUb);
@@ -70,7 +63,6 @@ private:
     TBuf<QuePosition::VECCALC> gradCastTmpBuf_;
     TBuf<QuePosition::VECCALC> gradSqrtTmpBuf_;
     TBuf<QuePosition::VECCALC> mComTmpBuf_;
-    TQue<QuePosition::VECIN, 1> unalignedScratchQueue_;
 
     GlobalTensor<float> gmGrad_;
     GlobalTensor<float> gmEps_;
@@ -84,7 +76,6 @@ private:
     GlobalTensor<float> workspaceSumGradRCLow_;
 
     // multi-core sync
-    GlobalTensor<int32_t> syncGlobal_;
     TQue<QuePosition::VECIN, 1> syncWorkQueue_;
     GM_ADDR workspaceAddr_;
 
@@ -108,21 +99,11 @@ private:
     int64_t mCoreNum_{0};
     int64_t mLoopNumCore_{0};
 
-    int64_t ubInputSize_{0};
-    int64_t ubOutputSize_{0};
-
-    int64_t inputIdx_{0};
-    int64_t inputNum_{0};
-
-    int64_t workspace_{0};
     bool hasColumnTail_{false};
-    bool unalignedBatch_{false};
     int64_t inputBase_{0};
 
     const int64_t ONCE_HANDLE_NUM64{64};
     const int64_t ONCE_ONE_SIZE8{8};
-    const int64_t ONCE_ALGN_NUM{32 / sizeof(float)};
-    const int64_t MAX_BOUND_VAL{65535};
 };
 
 template <typename T>
@@ -152,24 +133,15 @@ __aicore__ inline void ApplyCamePart1FP32<T>::ParseTilingData(const ApplyCamePar
     // 行列方向的核 [nCoreNum_, mCoreNum_]
     nCoreNum_ = tilingData->nCoreNum;
     mCoreNum_ = tilingData->mCoreNum;
-
-    // 分配的UB
-    ubInputSize_ = tilingData->ubInputSize;
-    ubOutputSize_ = tilingData->ubOutputSize;
-
-    inputNum_ = tilingData->inputNum;
-    workspace_ = tilingData->userWorkspaceSize;
 }
 
 template <typename T>
 __aicore__ inline void ApplyCamePart1FP32<T>::Init(GM_ADDR grad, GM_ADDR eps, GM_ADDR sum_grad_r, GM_ADDR sum_grad_c,
                                                    GM_ADDR sum_grad_rc, GM_ADDR workspace,
-                                                   const ApplyCamePart1TilingData* tilingData, bool unalignedBatch,
-                                                   int64_t batchIdx)
+                                                   const ApplyCamePart1TilingData* tilingData, int64_t batchIdx)
 {
     // 初始化tiling
     ParseTilingData(tilingData);
-    unalignedBatch_ = unalignedBatch;
     const int64_t batchElements = batchIdx * N * M;
     const int64_t batchBytes = batchElements * sizeof(float);
     const int64_t alignedBatchBytes = batchBytes / 32 * 32;
@@ -185,8 +157,6 @@ __aicore__ inline void ApplyCamePart1FP32<T>::Init(GM_ADDR grad, GM_ADDR eps, GM
     gmSumGradRC_.SetGlobalBuffer((__gm__ float*)sum_grad_rc + batchIdx);
 
     // gmInput分核 && 输入偏移初始化
-    inputIdx_ = batchIdx * N * M + GetBlockIdx() / mCoreNum_ * ONCE_HANDLE_NUM64 * nLoopNormCore_ * M +
-                GetBlockIdx() % mCoreNum_ * mNormalCoreNum_;
     GM_ADDR alignedGrad = grad + alignedBatchBytes;
     gmGrad_.SetGlobalBuffer((__gm__ float*)alignedGrad +
                             GetBlockIdx() / mCoreNum_ * ONCE_HANDLE_NUM64 * nLoopNormCore_ * M +
@@ -200,8 +170,6 @@ __aicore__ inline void ApplyCamePart1FP32<T>::Init(GM_ADDR grad, GM_ADDR eps, GM
     pipe.InitBuffer(sumGradRQueue_, 1, ONCE_HANDLE_NUM64 * sizeof(float));
     pipe.InitBuffer(sumGradCQueue_, 1, ONCE_HANDLE_NUM64 * sizeof(float));
     pipe.InitBuffer(sumGradRCQueue_, 1, 2 * ONCE_ONE_SIZE8 * sizeof(float));
-    pipe.InitBuffer(unalignedScratchQueue_, 1, ONCE_HANDLE_NUM64 * ONCE_HANDLE_NUM64 * sizeof(float));
-
     hasColumnTail_ = HasApplyCamePart1Tail(mNormalCoreNum_, ONCE_HANDLE_NUM64) || (mTailCoreNum_ > 0);
 
     // 缓存buf空间清零
@@ -221,36 +189,34 @@ __aicore__ inline void ApplyCamePart1FP32<T>::SyncAllCore(GM_ADDR sum_grad_r, GM
 
 template <typename T>
 __aicore__ inline void ApplyCamePart1FP32<T>::CopyInLast(int64_t nLoopIdx, int64_t mLoopIdx, int64_t curRepeatTimes,
-                                                         LocalTensor<float> gradLocal, LocalTensor<float> scratch)
+                                                         LocalTensor<float> gradLocal)
 {
     CopyInApplyCamePart1Last(gmGrad_, gradLocal, nLoopIdx, mLoopIdx, curRepeatTimes, mNormalCoreNum_, mTailCoreNum_, M,
-                             ONCE_HANDLE_NUM64, ONCE_ALGN_NUM, MAX_BOUND_VAL, unalignedBatch_, inputBase_, scratch);
+                             ONCE_HANDLE_NUM64, inputBase_);
 }
 
 template <typename T>
 __aicore__ inline void ApplyCamePart1FP32<T>::CopyInNormal(int64_t nLoopIdx, int64_t mLoopIdx, int64_t curRepeatTimes,
-                                                           LocalTensor<float> gradLocal, LocalTensor<float> scratch)
+                                                           LocalTensor<float> gradLocal)
 {
-    CopyInApplyCamePart1Normal(gmGrad_, gradLocal, nLoopIdx, mLoopIdx, curRepeatTimes, mNormalCoreNum_, M,
-                               ONCE_HANDLE_NUM64, MAX_BOUND_VAL, unalignedBatch_, inputBase_, scratch);
+    CopyInApplyCamePart1Normal(gmGrad_, gradLocal, nLoopIdx, mLoopIdx, curRepeatTimes, M, ONCE_HANDLE_NUM64,
+                               inputBase_);
 }
 
 template <typename T>
 __aicore__ inline void ApplyCamePart1FP32<T>::CopyIn(int64_t nLoopIdx, int64_t mLoopIdx, int64_t curRepeatTimes)
 {
     LocalTensor<float> gradLocal = gradQueue_.AllocTensor<float>();
-    LocalTensor<float> scratch = unalignedScratchQueue_.AllocTensor<float>();
     LocalTensor<float> epsLocal = epsQueue_.AllocTensor<float>();
 
     if (mLoopIdx == (mLoopNumCore_ - 1) && hasColumnTail_) {
-        CopyInLast(nLoopIdx, mLoopIdx, curRepeatTimes, gradLocal, scratch);
+        CopyInLast(nLoopIdx, mLoopIdx, curRepeatTimes, gradLocal);
     } else {
-        CopyInNormal(nLoopIdx, mLoopIdx, curRepeatTimes, gradLocal, scratch);
+        CopyInNormal(nLoopIdx, mLoopIdx, curRepeatTimes, gradLocal);
     }
     DataCopyPad(epsLocal, gmEps_, {1, sizeof(float), 0, 0, 0}, {false, 0, 0, 0});
     gradQueue_.EnQue(gradLocal);
     epsQueue_.EnQue(epsLocal);
-    unalignedScratchQueue_.FreeTensor(scratch);
 }
 
 template <typename T>
@@ -406,13 +372,9 @@ __aicore__ inline void ApplyCamePart1FP32<T>::ClearAcculateMatrix()
     LocalTensor<float> accuComTmpUb = accuComTmpBuf_.Get<float>(ONCE_HANDLE_NUM64 * ONCE_HANDLE_NUM64);
     Duplicate(accuComTmpUb, scalarValue, ONCE_HANDLE_NUM64 * ONCE_HANDLE_NUM64);
 
-    pipe.InitBuffer(mComTmpBuf_, 136 * ONCE_HANDLE_NUM64 * sizeof(float));
+    pipe.InitBuffer(mComTmpBuf_, 4 * ONCE_HANDLE_NUM64 * sizeof(float));
     LocalTensor<float> reductionTmpUb = mComTmpBuf_.Get<float>();
     Duplicate(reductionTmpUb, scalarValue, 4 * ONCE_HANDLE_NUM64);
-    LocalTensor<float> compensation = mComTmpBuf_.Get<float>(4 * ONCE_HANDLE_NUM64);
-    Duplicate(compensation, scalarValue, ONCE_HANDLE_NUM64 * ONCE_HANDLE_NUM64);
-    LocalTensor<float> compensationScratch = mComTmpBuf_.Get<float>(68 * ONCE_HANDLE_NUM64);
-    Duplicate(compensationScratch, scalarValue, ONCE_HANDLE_NUM64 * ONCE_HANDLE_NUM64);
 }
 
 } // namespace ApplyCamePart1

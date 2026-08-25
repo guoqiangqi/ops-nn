@@ -1,17 +1,11 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2023-2025. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See
+ * LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -41,6 +35,8 @@ constexpr int64_t N_NUM_PER_CORE = 64;
 constexpr int64_t M_NUM_PER_CORE = 64;
 constexpr int64_t BLOCK_SIZE = 8;
 constexpr int32_t BATCH_MODE = 1;
+constexpr uint64_t FLOAT16_TILING_KEY = 1;
+constexpr uint64_t BF16_TILING_KEY = 27;
 
 inline static int64_t CeilDiv(int64_t value, int64_t factor)
 {
@@ -129,6 +125,9 @@ static inline ge::graphStatus CalcMdimTiling(const gert::TilingContext* context,
         tilingData.set_mTailCoreNum(0);
         tilingData.set_mCoreNum(1);
     } else {
+        // CeilMul currently keeps nCoreNum above totalCoreNum / 2 whenever
+        // this branch could be selected. The m-axis split remains explicit
+        // here so the layout stays extensible if the n-axis policy changes.
         int64_t mShapeLength = tilingData.get_M();
         OP_TILING_CHECK(
             tilingData.get_nCoreNum() == 0,
@@ -158,24 +157,11 @@ static inline ge::graphStatus UpdateTilingMsg(const gert::TilingContext* context
     int64_t totalCoreNum = static_cast<int64_t>(ascendcPlatform.GetCoreNumAiv());
     tilingData.set_totalCoreNum(totalCoreNum);
 
-    // set ubSize
-    uint64_t ubSize;
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     auto N = tilingData.get_N();
     auto M = tilingData.get_M();
     OP_TILING_CHECK((M == 0 || N == 0),
                     VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "TilingApplyCamePart1 m or n is 0."),
                     return ge::GRAPH_FAILED);
-    auto singleUbSize = ubSize / (N * M + N + M);
-    auto input = context->GetInputDesc(0);
-    OPS_CHECK_NULL_WITH_CONTEXT(context, input);
-    auto dataType = input->GetDataType();
-    const int64_t dtypeBytes = ge::GetSizeByDataType(dataType);
-    auto ubInputSize = singleUbSize * N * M * dtypeBytes;
-    auto ubOutputSize = singleUbSize * N * dtypeBytes;
-    tilingData.set_ubInputSize(ubInputSize);
-    tilingData.set_ubOutputSize(ubOutputSize);
-
     return ge::GRAPH_SUCCESS;
 }
 
@@ -272,7 +258,6 @@ static ge::graphStatus CalculateApplyCamePart1Workspace(gert::TilingContext* con
     size_t* userWorkspaceSize = context->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context, userWorkspaceSize);
     userWorkspaceSize[0] = userSize + sysWorkspaceSize;
-    tilingData.set_userWorkspaceSize(userWorkspaceSize[0]);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -308,7 +293,6 @@ static ge::graphStatus InitializeApplyCamePart1Tiling(gert::TilingContext* conte
     tilingData.set_N(N);
     tilingData.set_M(M);
     tilingData.set_batchCount(inputNum / (N * M));
-    tilingData.set_inputNum(inputNum);
 
     OP_TILING_CHECK(UpdateTilingMsg(context, tilingData) != ge::GRAPH_SUCCESS,
                     VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "UpdateTilingMsg fail."),
@@ -348,7 +332,6 @@ static void LogApplyCamePart1Tiling(const ApplyCamePart1TilingData& tilingData, 
     OP_LOGI("[ApplyCamePart1]", "[totalCoreNum]: %ld", tilingData.get_totalCoreNum());
     OP_LOGI("[ApplyCamePart1]", "[N]: %ld", tilingData.get_N());
     OP_LOGI("[ApplyCamePart1]", "[M]: %ld", tilingData.get_M());
-    OP_LOGI("[ApplyCamePart1]", "[inputNum]: %ld", tilingData.get_inputNum());
     OP_LOGI("[ApplyCamePart1]", "[nNormalCoreNum]: %ld", tilingData.get_nNormalCoreNum());
     OP_LOGI("[ApplyCamePart1]", "[nTailCoreNum]: %ld", tilingData.get_nTailCoreNum());
     OP_LOGI("[ApplyCamePart1]", "[nLoopTailCore]: %ld", tilingData.get_nLoopTailCore());
@@ -381,9 +364,9 @@ ge::graphStatus TilingApplyCamePart1(gert::TilingContext* context)
     // Ascend950 kernel objects shipped in the package.
     uint64_t canonicalKey = 0;
     if (dataType == ge::DT_FLOAT16) {
-        canonicalKey = 1;
+        canonicalKey = FLOAT16_TILING_KEY;
     } else if (dataType == ge::DT_BF16) {
-        canonicalKey = 27;
+        canonicalKey = BF16_TILING_KEY;
     }
     context->SetTilingKey(canonicalKey);
     return ge::GRAPH_SUCCESS;

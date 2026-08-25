@@ -1,17 +1,11 @@
 /**
- * Copyright (c) Huawei Technologies Co., Ltd. 2023-2024. All rights reserved.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. See
+ * LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
@@ -51,19 +45,16 @@ __global__ __aicore__ void apply_came_part1(GM_ADDR grad, GM_ADDR eps, GM_ADDR s
         GM_ADDR batchSumGradR = sum_grad_r;
         GM_ADDR batchSumGradC = sum_grad_c;
         GM_ADDR batchSumGradRC = sum_grad_rc;
-        const bool unalignedBatch = ((batchIdx * tilingData.N * tilingData.M * sizeof(D_T)) % 32) != 0;
         if constexpr (sizeof(D_T) == sizeof(float)) {
             ApplyCamePart1::ApplyCamePart1FP32<float> op;
-            op.Init(batchGrad, eps, batchSumGradR, batchSumGradC, batchSumGradRC, userWS, &tilingData, unalignedBatch,
-                    batchIdx);
+            op.Init(batchGrad, eps, batchSumGradR, batchSumGradC, batchSumGradRC, userWS, &tilingData, batchIdx);
             op.Process();
             ApplyCamePart1::ApplyCamePart1Post<float> opPost;
             opPost.Init(batchGrad, eps, batchSumGradR, batchSumGradC, batchSumGradRC, userWS, &tilingData, batchIdx);
             opPost.Process();
         } else {
             ApplyCamePart1::ApplyCamePart1FP16<D_T> op;
-            op.Init(batchGrad, eps, batchSumGradR, batchSumGradC, batchSumGradRC, userWS, &tilingData, unalignedBatch,
-                    batchIdx);
+            op.Init(batchGrad, eps, batchSumGradR, batchSumGradC, batchSumGradRC, userWS, &tilingData, batchIdx);
             op.Process();
             ApplyCamePart1::ApplyCamePart1Post<float> opPost;
             opPost.Init(batchGrad, eps, batchSumGradR, batchSumGradC, batchSumGradRC, userWS, &tilingData, batchIdx);
