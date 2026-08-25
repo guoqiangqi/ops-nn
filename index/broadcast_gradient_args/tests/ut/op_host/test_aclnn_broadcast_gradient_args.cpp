@@ -501,7 +501,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_28_
     ExpectArchCond(aclRet, ACL_SUCCESS);
 }
 
-// 输出shape为1（最小申请）
+// 输出shape为1（容量不足，y1/y2长度小于max(x1_len, x2_len)）
 TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_29_output_shape_one)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
@@ -514,7 +514,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_29_
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    ExpectArchCond(aclRet, ACL_SUCCESS);
+    ExpectArchCond(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 // ==================== 泛化用例：非连续输入 ====================
