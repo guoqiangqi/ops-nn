@@ -56,6 +56,16 @@ constexpr int64_t SEQ_FP32_OFFSET = 10;
 constexpr int64_t DH_FP32_OFFSET = 14;
 constexpr int64_t DOUBLE = 2;
 constexpr int64_t MAX_COPY_LINES = 4095;
+// 950 UB slot layout for the dgates phase, see InitializeDgatesTensors().
+constexpr int64_t DGATE_SLOT_FT = 2;
+constexpr int64_t DGATE_SLOT_OT = 3;
+constexpr int64_t DGATE_SLOT_CT = 4;
+constexpr int64_t DGATE_SLOT_CT_PRE = 5;
+constexpr int64_t DGATE_SLOT_DC_NEXT = 6;
+constexpr int64_t DGATE_SLOT_DH_NEXT = 7;
+constexpr int64_t DGATE_SLOT_TANH = 8;
+constexpr int64_t DGATE_SLOT_DY = 9;
+constexpr int64_t DGATE_SLOT_SEQ = 10;
 
 struct TRnnOffsets {
     int64_t AOffset{0};
@@ -180,6 +190,11 @@ public:
         InitGlobalBuffers(x, weight, bias, y, initH, initC, h, c, dy, dh, dc, i, j, f, o, tanhct, seq_length, dw, db,
                           dx, dhPrev, dcPrev, workspace);
         InitVars();
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        // 950: carve the whole UB once here. The per-time-step phases then only recompute offsets
+        // into it, which keeps TPipe reset/alloc scalar work out of the time-step loop.
+        pipe->InitBuffer(subDataBuf, tiling.ubSize);
+#endif
     }
 
 public:
@@ -343,10 +358,17 @@ private:
     {
         int64_t maxCalcNum = (tiling.ubSize - UB_RESERVED_SIZE) / (sizeof(T) + FLOAT_BYTES) / VECTOR_ALIGN_SIZE *
                              VECTOR_ALIGN_SIZE;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        // 950: reuse the one-time UB allocation; 2 * n + 4 * n bytes matches maxCalcNum's divisor.
+        LocalTensor<uint8_t> castUb = subDataBuf.Get<uint8_t>();
+        LocalTensor<T> wTensor = castUb.ReinterpretCast<T>();
+        LocalTensor<float> wCastTensor = castUb[HALF_BYTES * maxCalcNum].ReinterpretCast<float>();
+#else
         pipe->InitBuffer(wBuf, HALF_BYTES * maxCalcNum);
         pipe->InitBuffer(wCastBuf, FLOAT_BYTES * maxCalcNum);
         LocalTensor<T> wTensor = wBuf.Get<T>();
         LocalTensor<float> wCastTensor = wCastBuf.Get<float>();
+#endif
         int64_t totalNum = (tiling.hiddenSize + tiling.inputSize) * tiling.hiddenSize * LSTM_GATE_SIZE;
         int64_t totalLoops = CeilDiv(totalNum, maxCalcNum);
         int64_t calcTail = totalNum - (totalLoops - 1) * maxCalcNum;
@@ -368,13 +390,19 @@ private:
 
     __aicore__ inline void CastDwBack()
     {
-        pipe->Reset();
         int64_t maxCalcNum = (tiling.ubSize - UB_RESERVED_SIZE) / (sizeof(T) + FLOAT_BYTES) / VECTOR_ALIGN_SIZE *
                              VECTOR_ALIGN_SIZE;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        LocalTensor<uint8_t> castUb = subDataBuf.Get<uint8_t>();
+        LocalTensor<T> dwTensor = castUb.ReinterpretCast<T>();
+        LocalTensor<float> dwCastTensor = castUb[HALF_BYTES * maxCalcNum].ReinterpretCast<float>();
+#else
+        pipe->Reset();
         pipe->InitBuffer(wBuf, HALF_BYTES * maxCalcNum);
         pipe->InitBuffer(wCastBuf, FLOAT_BYTES * maxCalcNum);
         LocalTensor<T> dwTensor = wBuf.Get<T>();
         LocalTensor<float> dwCastTensor = wCastBuf.Get<float>();
+#endif
         int64_t totalNum = (tiling.hiddenSize + tiling.inputSize) * tiling.hiddenSize * LSTM_GATE_SIZE;
         int64_t totalLoops = CeilDiv(totalNum, maxCalcNum);
         int64_t calcTail = totalNum - (totalLoops - 1) * maxCalcNum;
@@ -406,6 +434,10 @@ private:
 
     __aicore__ inline void InitVectorBuf()
     {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        // 950: buffers are slices of the one-time UB allocation, see Init().
+        return;
+#else
         // Apply by fp32
         pipe->Reset();
         pipe->InitBuffer(itBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN); // BaseN is aligned.
@@ -432,12 +464,18 @@ private:
         pipe->InitBuffer(tmpJBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN);
         pipe->InitBuffer(tmpCBuf, FLOAT_BYTES * tiling.baseM * tiling.baseN);
 #endif
+#endif
     }
 
     __aicore__ inline void InitSubDataBuf()
     {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        // 950: subDataBuf already spans the whole UB, see Init().
+        return;
+#else
         pipe->Reset();
         pipe->InitBuffer(subDataBuf, tiling.ubSize);
+#endif
     }
 
     __aicore__ inline void InitGmOffsets()
@@ -733,6 +771,32 @@ private:
 
     __aicore__ inline void InitializeDgatesTensors()
     {
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        // 950: slice the single UB allocation instead of re-creating 10~11 TBufs per time step.
+        // The slot count matches REGBASE_HIDDEN_UB_NUM_* in the tiling, so baseM * baseN always fits.
+        const int64_t slotSize = tiling.baseM * tiling.baseN;
+        LocalTensor<float> ubBase = subDataBuf.Get<float>();
+        itTensor = ubBase[0];
+        jtTensor = ubBase[slotSize];
+        ftTensor = ubBase[DGATE_SLOT_FT * slotSize];
+        otTensor = ubBase[DGATE_SLOT_OT * slotSize];
+        ctTensor = ubBase[DGATE_SLOT_CT * slotSize];
+        ctPreTensor = ubBase[DGATE_SLOT_CT_PRE * slotSize];
+        dcnextTensor = ubBase[DGATE_SLOT_DC_NEXT * slotSize];
+        dhnextTensor = ubBase[DGATE_SLOT_DH_NEXT * slotSize];
+        tanhTensor = ubBase[DGATE_SLOT_TANH * slotSize];
+        dyTensor = ubBase[DGATE_SLOT_DY * slotSize];
+        if (tiling.isSeqLength == SEQ_LENGTH_ENABLED) {
+            seqTensor = ubBase[DGATE_SLOT_SEQ * slotSize];
+        }
+        // All operands are loaded to registers before these buffers are overwritten.
+        ditTensor = itTensor;
+        djtTensor = jtTensor;
+        dftTensor = ftTensor;
+        dotTensor = otTensor;
+        dctTensor = ctTensor;
+        return;
+#else
         itTensor = itBuf.Get<float>();
         jtTensor = jtBuf.Get<float>();
         ftTensor = ftBuf.Get<float>();
@@ -741,14 +805,6 @@ private:
         ctPreTensor = ctPreBuf.Get<float>();
 
         dyTensor = dyBuf.Get<float>();
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-        // All operands are loaded to registers before these buffers are overwritten.
-        ditTensor = itTensor;
-        djtTensor = jtTensor;
-        dftTensor = ftTensor;
-        dotTensor = otTensor;
-        dctTensor = ctTensor;
-#else
         ditTensor = ditBuf.Get<float>();
         djtTensor = djtBuf.Get<float>();
         dftTensor = dftBuf.Get<float>();
@@ -757,13 +813,13 @@ private:
         dctTensor = dctBuf.Get<float>();
         tmpJTensor = tmpJBuf.Get<float>();
         tmpCTensor = tmpCBuf.Get<float>();
-#endif
         dcnextTensor = dcnextBuf.Get<float>();
         dhnextTensor = dhnextBuf.Get<float>();
         tanhTensor = tanhBuf.Get<float>();
         if (tiling.isSeqLength == SEQ_LENGTH_ENABLED) {
             seqTensor = seqBuf.Get<float>();
         }
+#endif
     }
 
     __aicore__ inline void ProcessDgates(int64_t tIdx, bool firstLoop, bool useInitCH)
