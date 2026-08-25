@@ -27,9 +27,6 @@ constexpr uint32_t HELP_BUFFER = 1024;
 constexpr uint32_t HELP_BUFFER_T3 = 2048;
 constexpr uint32_t HELP_BUFFER_T3_NDHWC = 9216;
 
-constexpr uint32_t INDEX_TWO = 2;
-constexpr uint32_t INDEX_THREE = 3;
-constexpr uint32_t INDEX_FOUR = 4;
 constexpr uint32_t V_REG_SIZE = 256;
 
 constexpr uint32_t ZERO = 0;
