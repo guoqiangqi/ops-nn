@@ -345,7 +345,7 @@ void GetBatchSplitFactor(const GNode& bmmNode, int64_t batch, int64_t& batchSpli
         outputDescTrans3.GetShape().GetDimNum() != kAllowDim || outputDescTrans4.GetShape().GetDimNum() != kAllowDim,
         OPS_LOG_W(kPassName, "output dim num of trans_node should be 3"), return);
     FUSION_PASS_CHECK(outShapeTrans4[kBatchDimIdx] == 0 || batch % outShapeTrans4[kBatchDimIdx] != 0 ||
-                          outShapeTrans3[kBatchDimIdx] != outShapeTrans4[kMDimIdx],
+                          outShapeTrans3[0] != outShapeTrans4[kMDimIdx],
                       OPS_LOG_W(kPassName,
                                 "the first dim of out_shape[%ld] should be a factor of batch[%ld], "
                                 "and m_dim[%ld] should not be split.",
@@ -509,7 +509,7 @@ bool CheckBatchMatMulNodePattern1(const GNode& bmmNode, GNodePtr& transNode1, co
                       OPS_LOG_W(kPassName, "tbmm does not support bias"), return false);
 
     if (currentPlat != kPlatAscend950) {
-        int64_t inputK = inputShapeX2[kMDimIdx];
+        int64_t inputK = inputShapeX2[1];
         int64_t inputN = inputShapeX2[kNDimIdx];
         bool isFp32 = x1Desc.GetDataType() == ge::DT_FLOAT && x1Desc.GetDataType() == x2Desc.GetDataType() &&
                       x1Desc.GetDataType() == outputDesc.GetDataType();
