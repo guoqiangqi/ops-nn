@@ -110,10 +110,7 @@ double GetL2BW(fe::PlatFormInfos* platformInfo)
 }
 } // namespace
 
-bool WeightQuantBatchMatmulV2TilingAswCmct::IsCapable()
-{
-    return true;
-}
+bool WeightQuantBatchMatmulV2TilingAswCmct::IsCapable() { return true; }
 
 ge::graphStatus WeightQuantBatchMatmulV2TilingAswCmct::DoOpTiling()
 {
