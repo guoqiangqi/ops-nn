@@ -100,11 +100,14 @@
 
 ## 约束说明
 
-无
+- 仅支持Ascend 950PR/Ascend 950DT，不支持其他架构。
+- 输入x1和x2需满足广播规则：对应维度要么相等，要么至少一个为1，不满足时算子会报错。
+- y1和y2为动态shape输出，输出内存需按max(x1长度, x2长度)预分配，实际输出元素数可能小于此值。
+- x1和x2的数据类型需一致，y1和y2的数据类型需与x1一致，仅支持INT32、INT64。
 
 ## 调用说明
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | 图模式调用 | [test_geir_broadcast_gradient_args](./examples/test_geir_broadcast_gradient_args.cpp)   | 通过[算子IR](./op_graph/broadcast_gradient_args_proto.h)构图方式调用BroadcastGradientArgs算子。 |
-| aclnn调用 | [test_aclnn_broadcast_gradient_args](./examples/test_aclnn_broadcast_gradient_args.cpp)   | 通过aclnnBroadcastGradientArgs接口调用BroadcastGradientArgs算子。 |
+| aclnn调用 | [test_aclnn_broadcast_gradient_args](./examples/test_aclnn_broadcast_gradient_args.cpp)   | 通过[aclnnBroadcastGradientArgs](./docs/aclnnBroadcastGradientArgs.md)接口方式调用BroadcastGradientArgs算子。 |
