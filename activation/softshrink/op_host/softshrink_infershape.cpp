@@ -49,6 +49,12 @@ static ge::graphStatus InferShape4Softshrink(gert::InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(Softshrink).InferShape(InferShape4Softshrink);
+static ge::graphStatus InferDataType4Softshrink(gert::InferDataTypeContext* context)
+{
+    context->SetOutputDataType(0, context->GetInputDataType(0));
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(Softshrink).InferShape(InferShape4Softshrink).InferDataType(InferDataType4Softshrink);
 
 } // namespace ops
