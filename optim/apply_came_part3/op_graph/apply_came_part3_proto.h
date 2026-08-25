@@ -39,10 +39,9 @@ namespace ge {
  * @li sum_u_r: A float32 tensor with shape [N].
  * @li sum_u_c: A float32 tensor with shape [M].
  * @li sum_u_rc: A float32 tensor with shape [1].
- *
- * @par Restrictions:
- * Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
  */
+#ifndef OPS_PROTO_DEF_APPLYCAMEPART3
+#define OPS_PROTO_DEF_APPLYCAMEPART3
 REG_OP(ApplyCamePart3)
     .INPUT(u, TensorType({DT_FLOAT}))
     .INPUT(m, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
@@ -57,6 +56,7 @@ REG_OP(ApplyCamePart3)
     .OUTPUT(sum_u_rc, TensorType({DT_FLOAT}))
     .ATTR(use_first_moment, Bool, false)
     .OP_END_FACTORY_REG(ApplyCamePart3)
+#endif // OPS_PROTO_DEF_APPLYCAMEPART3
 } // namespace ge
 
 #endif // OPS_NN_APPLY_CAME_PART3_PROTO_H_

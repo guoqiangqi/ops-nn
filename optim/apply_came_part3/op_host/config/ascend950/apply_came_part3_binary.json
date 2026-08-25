@@ -16,7 +16,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "m_in",
+          "name": "m",
           "index": 1,
           "dtype": "float32",
           "format": "ND",
@@ -84,7 +84,7 @@
       ],
       "outputs": [
         {
-          "name": "m_out",
+          "name": "m",
           "index": 0,
           "dtype": "float32",
           "format": "ND",
@@ -151,7 +151,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "m_in",
+          "name": "m",
           "index": 1,
           "dtype": "float16",
           "format": "ND",
@@ -219,7 +219,7 @@
       ],
       "outputs": [
         {
-          "name": "m_out",
+          "name": "m",
           "index": 0,
           "dtype": "float16",
           "format": "ND",
@@ -286,7 +286,7 @@
           "format_match_mode": "FormatAgnostic"
         },
         {
-          "name": "m_in",
+          "name": "m",
           "index": 1,
           "dtype": "bfloat16",
           "format": "ND",
@@ -354,7 +354,7 @@
       ],
       "outputs": [
         {
-          "name": "m_out",
+          "name": "m",
           "index": 0,
           "dtype": "bfloat16",
           "format": "ND",
