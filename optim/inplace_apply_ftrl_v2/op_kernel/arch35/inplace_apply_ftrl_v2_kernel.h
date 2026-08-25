@@ -75,13 +75,13 @@ private:
 
 private:
     TPipe pipe_;
-    TQue<QuePosition::VECIN, 2> qVar_;
-    TQue<QuePosition::VECIN, 2> qAccum_;
-    TQue<QuePosition::VECIN, 2> qLinear_;
-    TQue<QuePosition::VECIN, 2> qGrad_;
-    TQue<QuePosition::VECOUT, 2> qVarOut_;
-    TQue<QuePosition::VECOUT, 2> qAccumOut_;
-    TQue<QuePosition::VECOUT, 2> qLinearOut_;
+    TQue<QuePosition::VECIN, 1> qVar_;
+    TQue<QuePosition::VECIN, 1> qAccum_;
+    TQue<QuePosition::VECIN, 1> qLinear_;
+    TQue<QuePosition::VECIN, 1> qGrad_;
+    TQue<QuePosition::VECOUT, 1> qVarOut_;
+    TQue<QuePosition::VECOUT, 1> qAccumOut_;
+    TQue<QuePosition::VECOUT, 1> qLinearOut_;
 
     TBuf<QuePosition::VECCALC> bVarF_;
     TBuf<QuePosition::VECCALC> bAccumF_;
