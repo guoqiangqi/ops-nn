@@ -112,25 +112,6 @@ double GetL2BW(fe::PlatFormInfos* platformInfo)
 
 bool WeightQuantBatchMatmulV2TilingAswCmct::IsCapable()
 {
-    // // 仅承接 batchA == batchB == batchC 场景，batch 广播由其它模板兜底
-    // bool isEqualBatch = matmulInfoPtr_->batchX0 == matmulInfoPtr_->batchWeight0 &&
-    //                     matmulInfoPtr_->batchX1 == matmulInfoPtr_->batchWeight1 &&
-    //                     matmulInfoPtr_->batchX2 == matmulInfoPtr_->batchWeight2 &&
-    //                     matmulInfoPtr_->batchX3 == matmulInfoPtr_->batchWeight3 &&
-    //                     matmulInfoPtr_->batchX0 == matmulInfoPtr_->batchY0 &&
-    //                     matmulInfoPtr_->batchX1 == matmulInfoPtr_->batchY1 &&
-    //                     matmulInfoPtr_->batchX2 == matmulInfoPtr_->batchY2 &&
-    //                     matmulInfoPtr_->batchX3 == matmulInfoPtr_->batchY3;
-    // OP_TILING_CHECK(
-    //     !isEqualBatch,
-    //     OP_LOGI(opName_, "The ASW CMCT template only supports the scenario where batchA == batchB == batchC."),
-    //     return false);
-    // OP_TILING_CHECK(matmulInfoPtr_->biasWithBatch,
-    //                 OP_LOGI(opName_, "The ASW CMCT template does not support bias with batch."), return false);
-    // // K 须按 B 侧 C0 对齐（int8 为 32 元素），否则回退其它模板
-    // uint64_t kC0B = GetShapeWithDataType(BASIC_BLOCK_K_32_BYTE, matmulInfoPtr_->bDtype);
-    // OP_TILING_CHECK(matmulInfoPtr_->kSize % kC0B != 0,
-    //                 OP_LOGI(opName_, "The ASW CMCT template requires K aligned to %lu elements.", kC0B), return false);
     return true;
 }
 
@@ -443,13 +424,13 @@ void WeightQuantBatchMatmulV2TilingAswCmct::CalTailBasicBlock()
         if (runInfo_.mTailCnt * (runInfo_.nTailCnt + 1UL) * tailCnt <= compileInfoPtr_->aicNum &&
             (matmulInfoPtr_->transB || GetSizeWithDataType(ops::CeilDiv(runInfo_.baseN, runInfo_.nTailCnt),
                                                            matmulInfoPtr_->bDtype) > BASIC_BLOCK_K_128_BYTE) &&
-            IsValidWeighNzTailSplit(runInfo_.nTailCnt + 1UL)) {
+            IsValidWeightNzTailSplit(runInfo_.nTailCnt + 1UL)) {
             runInfo_.nTailCnt += 1UL;
         }
     }
 }
 
-bool WeightQuantBatchMatmulV2TilingAswCmct::IsValidWeighNzTailSplit(uint64_t splitCnt) const
+bool WeightQuantBatchMatmulV2TilingAswCmct::IsValidWeightNzTailSplit(uint64_t splitCnt) const
 {
     if (matmulInfoPtr_->bFormat != ge::FORMAT_FRACTAL_NZ) {
         return true; // weight ND 场景直接放行
@@ -636,43 +617,6 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingAswCmct::GetWorkspaceSize()
 ge::graphStatus WeightQuantBatchMatmulV2TilingAswCmct::PostTiling()
 {
     OP_LOGD(opName_, "final tiling data size: %zu", tilingDataSize_);
-    const auto& mt = tilingData_->matMulTilingData;
-    OP_LOGI(opName_,
-            "WqbmmV2AswTilingData: batchDimAll=%u batchX3=%u usedCoreNum=%u m=%u n=%u k=%u mL1=%u nL1=%u kL1=%u "
-            "baseM=%u baseN=%u baseK=%u skSingleCoreK=%u",
-            tilingData_->batchDimAll, tilingData_->batchX3, mt.usedCoreNum, mt.m, mt.n, mt.k, mt.mL1, mt.nL1, mt.kL1,
-            mt.baseM, mt.baseN, mt.baseK, mt.skSingleCoreK);
-    OP_LOGI(opName_,
-            "WqbmmV2AswTilingData: mTailCnt=%u nTailCnt=%u mBaseTailSplitCnt=%u nBaseTailSplitCnt=%u mTailMain=%u "
-            "nTailMain=%u mmadParam=%u l1BufferNum=%u l0cDB=%u ubDB=%u l2CacheDisable=%u sliceM=%u srcNdStride=%u "
-            "innerBatch=%u",
-            mt.mTailCnt, mt.nTailCnt, mt.mBaseTailSplitCnt, mt.nBaseTailSplitCnt, mt.mTailMain, mt.nTailMain,
-            mt.mmadParam, mt.l1BufferNum, mt.l0cDB, mt.ubDB, static_cast<uint32_t>(mt.l2CacheDisable), mt.sliceM,
-            mt.srcNdStride, mt.innerBatch);
-    OP_LOGI(opName_,
-            "WqbmmV2AswTilingData json: {\"batchDimAll\": %u, \"batchX3\": %u, "
-            "\"matMulTilingData\": {\"usedCoreNum\": %u, \"m\": %u, \"n\": %u, \"k\": %u, \"mL1\": %u, \"nL1\": %u, "
-            "\"kL1\": %u, \"baseM\": %u, \"baseN\": %u, \"baseK\": %u, \"skSingleCoreK\": %u, \"mTailCnt\": %u, "
-            "\"nTailCnt\": %u, \"mBaseTailSplitCnt\": %u, \"nBaseTailSplitCnt\": %u, \"mTailMain\": %u, "
-            "\"nTailMain\": %u, \"mmadParam\": %u, \"l1BufferNum\": %u, \"l0cDB\": %u, \"ubDB\": %u, "
-            "\"l2CacheDisable\": %u, \"sliceM\": %u, \"srcNdStride\": %u, \"innerBatch\": %u}}",
-            tilingData_->batchDimAll, tilingData_->batchX3, mt.usedCoreNum, mt.m, mt.n, mt.k, mt.mL1, mt.nL1, mt.kL1,
-            mt.baseM, mt.baseN, mt.baseK, mt.skSingleCoreK, mt.mTailCnt, mt.nTailCnt, mt.mBaseTailSplitCnt,
-            mt.nBaseTailSplitCnt, mt.mTailMain, mt.nTailMain, mt.mmadParam, mt.l1BufferNum, mt.l0cDB, mt.ubDB,
-            static_cast<uint32_t>(mt.l2CacheDisable), mt.sliceM, mt.srcNdStride, mt.innerBatch);
-    // 打印 tilingKey 及其组成字段，便于定位 kernel 模板实例
-    OP_LOGI(opName_,
-            "WqbmmV2AswTilingData tilingKey: %lu (socVersionType=%lu subSocVersionType=%lu antiquantScenario=%lu "
-            "algorithm=%lu subAlgorithm=%u templateCustom=%u apiConstexpr=%u transA=%d transB=%d antiquantType=%u "
-            "quantType=%u hasAntiquantOffset=%d hasBias=%d isBiasFp32=%d isWeightNz=%d)",
-            GetTilingKey(), static_cast<uint64_t>(WQBMMV2_SOC_SUPPORT_MMAD_S8S4),
-            static_cast<uint64_t>(WQBMMV2_DEFAULT), static_cast<uint64_t>(WQBMMV2_DEFAULT),
-            static_cast<uint64_t>(WQBMMV2_ALGO_FIXPIPE_ANTIQUANT), static_cast<uint32_t>(algorithmSubCategory_),
-            static_cast<uint32_t>(mte2Config_), 0U, static_cast<int32_t>(matmulInfoPtr_->transA),
-            static_cast<int32_t>(matmulInfoPtr_->transB), static_cast<uint32_t>(matmulInfoPtr_->antiQuantType),
-            static_cast<uint32_t>(matmulInfoPtr_->quantType), static_cast<int32_t>(matmulInfoPtr_->hasAntiQuantOffset),
-            static_cast<int32_t>(matmulInfoPtr_->hasBias),
-            static_cast<int32_t>(matmulInfoPtr_->biasDtype == ge::DT_FLOAT && matmulInfoPtr_->hasBias), 0);
     OP_TILING_CHECK(tilingDataSize_ % sizeof(uint64_t) != 0,
                     OP_LOGE(opName_, "tiling data size[%zu] is not aligned to 8", tilingDataSize_),
                     return ge::GRAPH_FAILED);

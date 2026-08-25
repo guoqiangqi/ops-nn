@@ -81,7 +81,7 @@ __aicore__ inline void WeightQuantBatchMatmulV2AswCmctKernel<LOCAL_TEMPLATE_FUNC
     if ASCEND_IS_AIV {
         return;
     }
-    // 自研 mmad 不实现 antiquantOffset 路径，host 侧保证 ASW 场景无 offset
+    // mmad 不实现 antiquantOffset 路径，host 侧保证 ASW 场景无 offset
     static_assert(!hasAntiQuantOffset, "WQBMMV2 ASW cmct kernel does not support antiquantOffset");
     // layout tag 由 trans 推导（仅 ND 格式）
     using LayoutA = AscendC::Std::conditional_t<aTrans, Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajor>;

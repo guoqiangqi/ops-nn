@@ -20,8 +20,7 @@
 
 namespace optiling {
 namespace weight_quant_batch_matmul_v2 {
-// ASW CMCT tiling 生成的中间结果，字段语义对齐 mat_mul_v3 的 MatMulV3RunInfo（本类自研实现，不依赖 mat_mul_v3 host
-// 代码）
+
 struct AswBasicRunInfo {
     uint64_t usedCoreNum = 1;
     uint64_t baseM = 1;
@@ -75,7 +74,7 @@ protected:
     double GetBalanceRateWithTail(uint64_t baseM, uint64_t baseN) const;
     void CalBaseK();
     void CalTailBasicBlock();
-    bool IsValidWeighNzTailSplit(uint64_t splitCnt) const;
+    bool IsValidWeightNzTailSplit(uint64_t splitCnt) const;
     void CalL1Tiling();
     void CalL1BufferNum();
     bool CheckAntiQuantScale(uint64_t baseN, uint64_t dbL0c = 1) const;

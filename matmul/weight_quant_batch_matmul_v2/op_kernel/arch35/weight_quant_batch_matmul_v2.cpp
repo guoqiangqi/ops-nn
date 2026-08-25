@@ -131,7 +131,7 @@ static constexpr VecAntiQuantConfig VEC_ANTIQUANT_CONFIG_5 = VEC_ANTIQUANT_CONFI
         op.Process();                                                                                                \
     } while (0)
 
-// 自研 cmct 风格 ASW kernel（SUB_ALGO_ASW_CMCT，仅承接 batchA == batchB == batchC 场景）
+// cmct 风格 ASW kernel（SUB_ALGO_ASW_CMCT，仅承接 batchA == batchB == batchC 场景）
 #define INVOKE_WEIGHT_QUANT_BMM_OP_ASW_CMCT_IMPL(templateClass, ...)                                                  \
     do {                                                                                                              \
         GET_TILING_DATA_WITH_STRUCT(wqbmmv2_tiling::WqbmmV2AswTilingData, tilingDataIn, tiling);                      \
