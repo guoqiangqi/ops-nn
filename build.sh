@@ -1806,9 +1806,9 @@ build_torch_extension_whl() {
         fi
 
         python3 -m build --wheel -n 2>&1 || {
-            echo "[WARNING] Failed to build torch_extension whl package (python3 -m build not available), skipping whl build"
+            echo "[ERROR] Failed to build torch_extension whl package"
             cd "${original_dir}"
-            return 0
+            return 1
         }
         cd "${original_dir}"
         echo "[INFO] torch_extension whl package built successfully"

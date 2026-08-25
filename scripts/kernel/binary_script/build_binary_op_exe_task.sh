@@ -1,11 +1,11 @@
 #!/bin/bash
 # ----------------------------------------------------------------------------
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
-# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE. 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
@@ -44,23 +44,9 @@ main() {
 
     log_file="${output_path}/build_logs/${key}.log"
 
-    # Extract kernel name from cmd to create per-kernel lock
-    kernel_name=$(echo "${cmd_task}" | grep -oP '(?<=--output=)[^ ]+' | head -1)
-    if [ -z "${kernel_name}" ]; then
-      kernel_name="default"
-    fi
-    lock_dir="${TMPDIR:-/tmp}/asc_opc_lock_$(basename ${kernel_name})_$(whoami)"
-    mkdir -p "${lock_dir}" 2>/dev/null || lock_dir="${HOME}/asc_opc_lock_$(basename ${kernel_name})"
-    mkdir -p "${lock_dir}" 2>/dev/null || { echo "[ERROR] Cannot create lock dir: ${lock_dir}"; exit 1; }
-    lock_file="${lock_dir}/kernel.lock"
-
     start_timestamp=$(date '+%Y-%m-%d %H:%M:%S')
     echo "[$start_timestamp] Build started: ${cmd_task}" > "$log_file"
-    # Use flock to serialize asc_opc calls that share the same kernel_meta directory
-    (
-      flock -x 200
-      timeout --foreground 2h ${cmd_task} >> "$log_file" 2>&1
-    ) 200>"${lock_file}"
+    timeout --foreground 2h ${cmd_task} >> "$log_file" 2>&1
     compile_rc=$?
     set -e
     end_time=$(date +%s)
