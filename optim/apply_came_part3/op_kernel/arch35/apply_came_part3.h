@@ -78,6 +78,57 @@ __simd_callee__ inline void StoreFromFp32(__ubuf__ T* dst, AscendC::Reg::RegTens
     }
 }
 
+// Evaluate m * beta1 + hatU * (1 - beta1) as a compensated sum of two FP32
+// products. MulAddDst recovers each product residual with one fused operation;
+// TwoSum then preserves the addition residual before the final FP32 rounding.
+// Keep this helper isolated from the stat path so the three reduction outputs
+// retain their existing values and accumulation order.
+__simd_callee__ inline void ComputeUpdatedMoment(AscendC::Reg::RegTensor<float>& dstReg,
+                                                  AscendC::Reg::RegTensor<float>& momentReg,
+                                                  AscendC::Reg::RegTensor<float>& hatUReg,
+                                                  float beta1, float oneMinusBeta1,
+                                                  AscendC::Reg::MaskReg mask)
+{
+    AscendC::Reg::RegTensor<float> betaReg;
+    AscendC::Reg::RegTensor<float> oneMinusBetaReg;
+    AscendC::Reg::RegTensor<float> product0Reg;
+    AscendC::Reg::RegTensor<float> product1Reg;
+    AscendC::Reg::RegTensor<float> residual0Reg;
+    AscendC::Reg::RegTensor<float> residual1Reg;
+    AscendC::Reg::RegTensor<float> highReg;
+    AscendC::Reg::RegTensor<float> virtualReg;
+    AscendC::Reg::RegTensor<float> errorReg;
+    AscendC::Reg::RegTensor<float> correctionReg;
+    AscendC::Reg::RegTensor<float> temporaryReg;
+    AscendC::Reg::MaskReg specialMask;
+
+    AscendC::Reg::Duplicate(betaReg, beta1, mask);
+    AscendC::Reg::Duplicate(oneMinusBetaReg, oneMinusBeta1, mask);
+    AscendC::Reg::Muls(product0Reg, momentReg, beta1, mask);
+    AscendC::Reg::Muls(product1Reg, hatUReg, oneMinusBeta1, mask);
+
+    AscendC::Reg::Muls(residual0Reg, product0Reg, -1.0f, mask);
+    AscendC::Reg::MulAddDst(residual0Reg, momentReg, betaReg, mask);
+    AscendC::Reg::Muls(residual1Reg, product1Reg, -1.0f, mask);
+    AscendC::Reg::MulAddDst(residual1Reg, hatUReg, oneMinusBetaReg, mask);
+
+    AscendC::Reg::Add(highReg, product0Reg, product1Reg, mask);
+    AscendC::Reg::Sub(virtualReg, highReg, product0Reg, mask);
+    AscendC::Reg::Sub(temporaryReg, highReg, virtualReg, mask);
+    AscendC::Reg::Sub(errorReg, product0Reg, temporaryReg, mask);
+    AscendC::Reg::Sub(temporaryReg, product1Reg, virtualReg, mask);
+    AscendC::Reg::Add(errorReg, errorReg, temporaryReg, mask);
+    AscendC::Reg::Add(correctionReg, residual0Reg, residual1Reg, mask);
+    AscendC::Reg::Add(correctionReg, correctionReg, errorReg, mask);
+    AscendC::Reg::Add(dstReg, highReg, correctionReg, mask);
+
+    // Product residuals are undefined for NaN/Inf. In those cases preserve the
+    // original two-product FP32 result and its IEEE classification.
+    AscendC::Reg::Sub(temporaryReg, highReg, highReg, mask);
+    AscendC::Reg::Compare<float, AscendC::CMPMODE::NE>(specialMask, temporaryReg, temporaryReg, mask);
+    AscendC::Reg::Select<float>(dstReg, highReg, dstReg, specialMask);
+}
+
 __simd_vf__ inline void AddFp32Vf(__ubuf__ float* dst, __ubuf__ float* src, uint32_t count, uint16_t repeatTimes)
 {
     AscendC::Reg::RegTensor<float> dstReg;
@@ -232,7 +283,6 @@ __simd_vf__ inline void ComputeVf(__ubuf__ float* u, __ubuf__ T* moment, __ubuf_
     AscendC::Reg::RegTensor<float> uReg;
     AscendC::Reg::RegTensor<float> momentReg;
     AscendC::Reg::RegTensor<float> hatUReg;
-    AscendC::Reg::RegTensor<float> updatedMomentReg;
     AscendC::Reg::RegTensor<float> momentOutReg;
     AscendC::Reg::RegTensor<float> tmpReg;
     AscendC::Reg::RegTensor<float> statReg;
@@ -248,13 +298,9 @@ __simd_vf__ inline void ComputeVf(__ubuf__ float* u, __ubuf__ T* moment, __ubuf_
         {
             AscendC::Reg::LoadAlign(uReg, u + offset);
             LoadAsFp32<T>(momentReg, moment, offset, mask);
-            // 计算新的m矩阵（m_out）,未作FMA
             AscendC::Reg::Muls(hatUReg, uReg, inverseClip, mask);
-            AscendC::Reg::Muls(updatedMomentReg, momentReg, beta1, mask);
-            AscendC::Reg::Muls(tmpReg, hatUReg, oneMinusBeta1, mask);
-            AscendC::Reg::Add(updatedMomentReg, updatedMomentReg, tmpReg, mask);
             if constexpr (WRITE_UPDATED_MOMENT) {
-                AscendC::Reg::Muls(momentOutReg, updatedMomentReg, 1.0f, mask);
+                ComputeUpdatedMoment(momentOutReg, momentReg, hatUReg, beta1, oneMinusBeta1, mask);
             } else {
                 AscendC::Reg::Muls(momentOutReg, momentReg, 1.0f, mask);
             }
