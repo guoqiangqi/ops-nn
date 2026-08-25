@@ -133,13 +133,10 @@ __simd_vf__ inline void AddFp32Vf(__ubuf__ float* dst, __ubuf__ float* src, uint
     for (uint16_t i = 0; i < repeatTimes; ++i) {
         AscendC::Reg::MaskReg mask = AscendC::Reg::UpdateMask<float>(remain);
         const uint32_t offset = static_cast<uint32_t>(i) * VECTOR_ELEMENTS_FP32;
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::LoadAlign(dstReg, dst + offset);
-            AscendC::Reg::LoadAlign(srcReg, src + offset);
-            AscendC::Reg::Add(dstReg, dstReg, srcReg, mask);
-            AscendC::Reg::StoreAlign(dst + offset, dstReg, mask);
-        }
+        AscendC::Reg::LoadAlign(dstReg, dst + offset);
+        AscendC::Reg::LoadAlign(srcReg, src + offset);
+        AscendC::Reg::Add(dstReg, dstReg, srcReg, mask);
+        AscendC::Reg::StoreAlign(dst + offset, dstReg, mask);
     }
 }
 
@@ -150,11 +147,8 @@ __simd_vf__ inline void CopyFp32Vf(__ubuf__ float* dst, __ubuf__ float* src, uin
     for (uint16_t i = 0; i < repeatTimes; ++i) {
         AscendC::Reg::MaskReg mask = AscendC::Reg::UpdateMask<float>(remain);
         const uint32_t offset = static_cast<uint32_t>(i) * VECTOR_ELEMENTS_FP32;
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::LoadAlign(valueReg, src + offset);
-            AscendC::Reg::StoreAlign(dst + offset, valueReg, mask);
-        }
+        AscendC::Reg::LoadAlign(valueReg, src + offset);
+        AscendC::Reg::StoreAlign(dst + offset, valueReg, mask);
     }
 }
 
@@ -165,11 +159,8 @@ __simd_vf__ inline void ZeroFp32Vf(__ubuf__ float* dst, uint32_t count, uint16_t
     for (uint16_t i = 0; i < repeatTimes; ++i) {
         AscendC::Reg::MaskReg mask = AscendC::Reg::UpdateMask<float>(remain);
         const uint32_t offset = static_cast<uint32_t>(i) * VECTOR_ELEMENTS_FP32;
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::Duplicate(zeroReg, 0.0f, mask);
-            AscendC::Reg::StoreAlign(dst + offset, zeroReg, mask);
-        }
+        AscendC::Reg::Duplicate(zeroReg, 0.0f, mask);
+        AscendC::Reg::StoreAlign(dst + offset, zeroReg, mask);
     }
 }
 
@@ -283,32 +274,28 @@ __simd_vf__ inline void ComputeVf(__ubuf__ float* u, __ubuf__ T* moment, __ubuf_
     for (uint16_t i = 0; i < repeatTimes; ++i) {
         AscendC::Reg::MaskReg mask = AscendC::Reg::UpdateMask<float>(remain);
         const uint32_t offset = static_cast<uint32_t>(i) * VECTOR_ELEMENTS_FP32;
-        __VEC_SCOPE__
-        {
-            AscendC::Reg::LoadAlign(uReg, u + offset);
-            LoadAsFp32<T>(momentReg, moment, offset, mask);
-            AscendC::Reg::Muls(hatUReg, uReg, inverseClip, mask);
-            if constexpr (WRITE_UPDATED_MOMENT) {
-                ComputeUpdatedMoment(momentOutReg, momentReg, hatUReg, beta1, oneMinusBeta1, mask);
-            } else {
-                AscendC::Reg::Muls(momentOutReg, momentReg, 1.0f, mask);
-            }
-
-            // Compute stat = beta1^2 * (hat_u - m_in)^2 + epsilon. Keep the
-            // m_out expression above unchanged so only the stat path adopts
-            // the algebraic simplification.
-            AscendC::Reg::Sub(statReg, hatUReg, momentReg, mask);
-            AscendC::Reg::Muls(statReg, statReg, beta1, mask);
-            // Square and add epsilon with one fused rounding boundary on arch35.
-            AscendC::Reg::Duplicate(tmpReg, epsilon, mask);
-            AscendC::Reg::MulAddDst(tmpReg, statReg, statReg, mask);
-            AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(partialReg, tmpReg, mask);
-            AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(rowPartials + i,
-                                                                                             partialReg, oneMask);
-
-            AscendC::Reg::StoreAlign(statOutput + offset, tmpReg, mask);
-            StoreFromFp32<T>(momentOut, momentOutReg, offset, mask);
+        AscendC::Reg::LoadAlign(uReg, u + offset);
+        LoadAsFp32<T>(momentReg, moment, offset, mask);
+        AscendC::Reg::Muls(hatUReg, uReg, inverseClip, mask);
+        if constexpr (WRITE_UPDATED_MOMENT) {
+            ComputeUpdatedMoment(momentOutReg, momentReg, hatUReg, beta1, oneMinusBeta1, mask);
+        } else {
+            AscendC::Reg::Muls(momentOutReg, momentReg, 1.0f, mask);
         }
+
+        // Compute stat independently so m_out compensation does not affect the
+        // three reduction outputs.
+        AscendC::Reg::Sub(statReg, hatUReg, momentReg, mask);
+        AscendC::Reg::Muls(statReg, statReg, beta1, mask);
+        // Square and add epsilon with one fused rounding boundary on arch35.
+        AscendC::Reg::Duplicate(tmpReg, epsilon, mask);
+        AscendC::Reg::MulAddDst(tmpReg, statReg, statReg, mask);
+        AscendC::Reg::Reduce<AscendC::Reg::ReduceType::SUM>(partialReg, tmpReg, mask);
+        AscendC::Reg::StoreAlign<float, AscendC::Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(rowPartials + i, partialReg,
+                                                                                         oneMask);
+
+        AscendC::Reg::StoreAlign(statOutput + offset, tmpReg, mask);
+        StoreFromFp32<T>(momentOut, momentOutReg, offset, mask);
     }
 }
 
@@ -641,29 +628,20 @@ private:
         const int64_t rowEnd = rowStart_ + rowCount_;
         uint64_t tileOrdinal = 0;
 
-        // 当前核负责矩形 [rowStart_, rowEnd) x [colStart_, colEnd)。列 tile 放在外层，是因为
-        // accumulatorBuf_ 只能容纳一个列段的 scratch 和列归约树，无法常驻完整 M 维列和。
-        // 因此先固定 [col, col + count)，再扫描本核所有行，得到这 count 列的局部列和。
         for (int64_t col = colStart_; col < colEnd; col += columnTileCapacity_) {
             const int64_t count = MinCount(colEnd, col, columnTileCapacity_);
             for (int64_t row = rowStart_; row < rowEnd; ++row) {
-                // ComputeOneRow 将当前行段的 stat 写到 accumulatorBuf_ 的 scratch 区；下一行会覆盖它。
-                // 所以必须立即把当前行 stat 折叠进 ColumnTree。行方向 partial 也在该函数内同步累积。
                 ComputeOneRow(row, col, count);
                 AccumulateColumnTree(count, static_cast<uint64_t>(row - rowStart_));
             }
 
-            // 扫完所有本地行后，将 ColumnTree 中的各层 partial 合并到 accumulatorBuf_ 首段。
-            // 此时 accumulatorBuf_[0:count] 表示当前列 tile 的逐列局部和。
             FinalizeColumnTree(count);
             CopyAccumulatorOut(col, count);
 
-            // 对逐列局部和再求和，得到当前列 tile 的总和，并放入本核的 scalar reduction tree。
             AccumulateScalarTree(ReduceAccumulator(count), tileOrdinal);
             ++tileOrdinal;
         }
 
-        // 合并本核的全部列 tile total，返回当前核负责矩形内所有 stat 的总和。
         return FinalizeScalarTree(tileOrdinal);
     }
 

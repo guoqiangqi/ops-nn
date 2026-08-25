@@ -1,5 +1,13 @@
 # ApplyCamePart3 详细设计
 
+## 修订记录
+
+| 版本 | 日期 | 修改人 | 修改内容 |
+|---|---|---|---|
+| V1.0 | 2026-08-17 | chensi79 | 初始 arch35 设计 |
+| V1.1 | 2026-08-24 | yanzhi2024、chensi79 | 增补 ACLNN 接入、二分归约与 FP32 归约顺序 |
+| V1.2 | 2026-08-25 | chensi79 | 增补 A5 轴/总和精度方案与 `m_out` 补偿路径，统一 `__simd_vf__` 结构 |
+
 ## 1. 总体结构
 
 ```text
@@ -61,17 +69,24 @@ merge_factor = align_up(ceil_div(partial_axis, used_cores), 8)
 1. 通过 `DataCopyPad` 将四个 FP32 标量搬入 UB 后读取；缺省 `global_shape` 时使用 tiling 中的本地 `N/M`，否则同样先将 `[2]` 搬入 UB。
 2. 计算 `inverse_clip = 1 / max(1, sum_square_u/(global_N*global_M)/clip_threshold)`。
 3. 初始化本核的直接输出或 partial workspace，并执行 `SyncAll`。
-4. 按 UB tile 搬入一行中的连续列段，使用 RegBase API 计算 `u_hat`、`m_new`
-   和 `stat`。`stat` 路径按等价式 `beta1 * (u_hat - m_in)` 后平方并加
-   `epsilon`，减少 `u_hat - m_new` 路径的中间舍入。
-5. moment 为 FP16/BF16 时先解包并转换为 FP32；仅输出 `m` 在写回前按 RINT 转回原 dtype。
-6. 行方向先对每个 64 元素 repeat 执行 `Reduce(SUM)`，再将这些 partial
+4. 按 UB tile 搬入一行中的连续列段，计算 `u_hat` 和 `stat`。`stat`
+   路径按等价式 `beta1 * (u_hat - m_in)` 后平方，再以 `MulAddDst`
+   融合加入 `epsilon`，减少 `u_hat - m_new` 路径的中间舍入。
+5. `use_first_moment=true` 时，计算
+   `m_out = m_in * beta1 + u_hat * (1 - beta1)`：先以 `Muls` 得到两个 FP32
+   乘积高位，再以 `MulAddDst` 恢复两个乘积残差，使用 TwoSum 恢复
+   高位和的加法残差，最后统一规整到 FP32。NaN/Inf 场景选择未补偿的
+   两乘积高位和，保留 IEEE 分类。`use_first_moment=false` 时跳过该补偿路径，
+   `m_out` 返回 `m_in`，`stat` 路径不受输出选择影响。
+6. moment 为 FP16/BF16 时先解包并转换为 FP32；输出 `m` 在写回前按
+   RINT 转回原 dtype。FP32 输出直接写回补偿规整结果。
+7. 行方向先对每个 64 元素 repeat 执行 `Reduce(SUM)`，再将这些 partial
    按固定二分树折叠；列方向使用二进制层级槽在线两两折叠行 partial。
    完成的列 partial 写入 workspace。
-7. `SyncAll` 后，各核合并其负责的跨核归约输出。通用二维 shape 保留既有
+8. `SyncAll` 后，各核合并其负责的跨核归约输出。通用二维 shape 保留既有
    power-of-two fold；一维 shape 采用相邻 producer 两两折叠，使直接输出轴和
    跨核轴的累加顺序一致。
-8. 再次 `SyncAll` 后，核 0 从已完成的 `sum_u_r` 生成 `[1]` 的 `sum_u_rc`：
+9. 再次 `SyncAll` 后，核 0 从已完成的 `sum_u_r` 生成 `[1]` 的 `sum_u_rc`：
    整 64 元素段以 64 路 FP32 TwoSum high/low 状态跨 tile 累加，最后对 lane
    和尾部再做补偿合并。这使行切和列切统一使用同一个完整行投影。
    `beta1=0` 时 `stat` 退化为常量项，行和已发生一次舍入；该场景使用本地
@@ -95,9 +110,11 @@ tile total slot 保留给 `beta1=0` 的平衡树退化路径。
 ## 5. RegBase API 与同步
 
 - 搬运：`DataCopyPad`，用于非 32B 对齐尾块。
-- 向量：`LoadAlign`、`Cast`、`Muls`、`Mul`、`Adds`、`Add`、`Sub`、`Reduce`、`StoreAlign`。
+- 向量：`CreateMask`、`UpdateMask`、`LoadAlign`、`StoreAlign`、`Cast`、`Duplicate`、`Muls`、
+  `MulAddDst`、`Add`、`Sub`、`Compare`、`Select`、`Reduce`、`LocalMemBar`。
 - 尾块：`UpdateMask(remain)`控制有效元素，padding不参与计算。
-- VF控制流：按 [SIMD VF 编程约束](https://gitcode.com/cann/cann-samples/blob/master/Samples/1_Features/hardware_features/simd_vf_constraints/README.md)，Scalar侧预计算初始`foldPoint`、stage数和paired-block数；六个`__simd_vf__`及两个`__simd_callee__`调用链内不含运行时`if`、`while`、三元表达式、`break`或`continue`，只保留`uint16_t`规范`for`和编译期`if constexpr`，最大语法嵌套两层。内层边界在该次内层循环期间不变，已消除直接 mutable-bound 违规；后续 stage 的边界仍由外层 loop-carried 状态计算，因此只声称源码约束和 arch35 目标构建通过，不凭源码声称已生成特定的嵌套 VLOOP。
+- VF结构：寄存器操作直接位于 `__simd_vf__` 函数体，不额外嵌套 `__VEC_SCOPE__`。
+- VF控制流：按 [SIMD VF 编程约束](https://gitcode.com/cann/cann-samples/blob/master/Samples/1_Features/hardware_features/simd_vf_constraints/README.md)，Scalar侧预计算初始`foldPoint`、stage数和paired-block数；六个`__simd_vf__`及三个`__simd_callee__`调用链内不含运行时`if`、`while`、三元表达式、`break`或`continue`，只保留`uint16_t`规范`for`和编译期`if constexpr`，最大语法嵌套两层。内层边界在该次内层循环期间不变，已消除直接 mutable-bound 违规；后续 stage 的边界仍由外层 loop-carried 状态计算，因此只声称源码约束和 arch35 目标构建通过，不凭源码声称已生成特定的嵌套 VLOOP。
 - 同步：队列 EnQue/DeQue 管理 MTE2/V；显式 event 同步 V/MTE3、V/S、S/MTE3；跨核阶段使用 `SyncAll`。
 - 确定性：`ENABLE_DETERMINISTIC()`、schedule mode 1、固定 producer 合并顺序。
 
@@ -105,7 +122,9 @@ tile total slot 保留给 `beta1=0` 的平衡树退化路径。
 
 - 行切分时每个 `sum_u_r[row]` 只有一个核写；列切分时每个 `sum_u_c[col]` 只有一个核写。
 - 需要跨核合并的轴只写 workspace，合并阶段每个输出段仅由一个核写。
-- `use_first_moment=false` 只改变输出 `m` 的选择，不跳过 `m_new`，从而与 A2 语义一致。
+- `use_first_moment=true` 仅在 `m_out` 路径启用 TwoProduct/TwoSum 补偿计算；
+  `use_first_moment=false` 跳过更新计算并返回 `m_in`。两条路径的 `stat` 和三个
+  归约输出完全一致。
 - 每个有效矩阵元素恰好参与一次 `stat` 计算，三个输出由同一份 `stat` 派生。
 
 ## 7. 边界与验证口径
@@ -116,6 +135,9 @@ tile total slot 保留给 `beta1=0` 的平衡树退化路径。
   `sum_u_rc=[1]` 为合法契约；旧 canndev GE shape UT 使用的标量 `[]` 会在
   ACLNN `GetWorkspaceSize` 阶段被拒绝。
 - 跨核partial使用workspace和全核同步，以保证通用shape与确定性。
+- `m_out` 补偿路径经 1000 个 CPU 公式 case、6 个严格判据 A/B case 和 108 个
+  冻结 case 回放验证；三个归约输出在修改前后 bytewise 一致。详见
+  [精度调试总结](./precision-debug-summary.md)。
 - GEIR以动态图构图、编译、执行、四输出三方cross-check和XPU `device_us`作为通路证据。GEIR runner不产出kernel runner的binary OOB token；内存/OOB由800条release-kernel泛化用例单独覆盖。
 - 本仓ACLNN接口仅对shape为`[1]`的`sum_u_rc`及其余合法契约声称执行支持；shape为`[]`的负例用于验证参数拒绝，不计入合法通路数。
 - 性能以Ascend 950发布二进制上板数据为准；A100对照使用等价PyTorch Tensor组合的`torch.compile(fullgraph=True)`结果，不把它描述为融合ApplyCamePart3 API。
