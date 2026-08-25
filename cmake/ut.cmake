@@ -218,7 +218,7 @@ function(add_op_graph_ut_modules OP_GRAPH_MODULE_NAME)
         ${JSON_INCLUDE}
         ${GTEST_INCLUDE}
         ${OPBASE_INC_DIRS}
-        ${PROJECT_SOURCE_DIR}/common/graph_fusion
+        ${PROJECT_SOURCE_DIR}/common/inc/op_graph
         ${PROJECT_SOURCE_DIR}/common/inc
         ${ASCEND_DIR}/include
         ${ASCEND_DIR}/include/external
@@ -614,6 +614,7 @@ function(AddOpTestCase)
         target_compile_definitions(${opName}_${socVersion}_tiling_tmp PRIVATE
                 LOG_CPP
                 _GLIBCXX_USE_CXX11_ABI=0
+                ASCEND_COMPUTE_UNIT="${ASCEND_COMPUTE_UNIT}"
                 )
         target_link_libraries(${opName}_${socVersion}_tiling_tmp PRIVATE
                 $<BUILD_INTERFACE:dlog_headers>
@@ -736,6 +737,8 @@ function(AddOpTestCase)
                 gtest
             )
             target_include_directories(opkernel_${opName} PRIVATE
+                ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api/include
+                ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api
                 ${ASCEND_DIR}/${SYSTEM_PREFIX}/asc/include
                 ${ASCEND_DIR}/include/base/context_builder
                 ${PROJECT_SOURCE_DIR}/tests/ut/op_kernel
@@ -761,6 +764,8 @@ function(AddOpTestCase)
                     gtest
                 )
                 target_include_directories(opkernel_${src_name} PRIVATE
+                    ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api/include
+                    ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api
                     ${ASCEND_DIR}/${SYSTEM_PREFIX}/asc/include
                     ${ASCEND_DIR}/include/base/context_builder
                     ${PROJECT_SOURCE_DIR}/tests/ut/op_kernel
