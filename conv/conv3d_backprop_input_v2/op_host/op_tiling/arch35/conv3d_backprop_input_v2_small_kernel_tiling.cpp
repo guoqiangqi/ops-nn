@@ -169,19 +169,6 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
     uint64_t coutAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedy_cout_g),
                                               static_cast<uint64_t>(tilingRunInfo_.k0));
     uint64_t kTotal = coutAlign * runInfo_.kernel_h * runInfo_.kernel_w;
-    // Segmented-K uses ping/pong L0A/L0B buffers. Do not select an M tile that makes one L0A half end exactly at
-    // one K0 block: that boundary has triggered a Cube L0A ECC error on Ascend 950. Requiring capacity for at
-    // least K0 + 1 elements per M row derives the legal M limit from the actual L0 size, dtype and hardware K0.
-    uint64_t maxMBySegmentedKL0aDb = UINT64_MAX;
-    if (kTotal > tilingRunInfo_.k0) {
-        if (dtypeByteL0a_ == 0) {
-            maxMBySegmentedKL0aDb = 0;
-        } else {
-            uint64_t l0aElementsPerDbBuffer = platformInfo_.l0_ab_size / DB_ON / dtypeByteL0a_;
-            maxMBySegmentedKL0aDb = Ops::Base::FloorAlign(
-                l0aElementsPerDbBuffer / (static_cast<uint64_t>(tilingRunInfo_.k0) + 1), m0);
-        }
-    }
     struct CoreMNCandidate {
         uint64_t singleCoreM = 0;
         uint64_t singleCoreN = 0;
@@ -206,13 +193,6 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
             Ops::Base::CeilDiv(cinAlign, requestedNDim), static_cast<uint64_t>(tilingRunInfo_.n0));
         uint64_t nDim = Ops::Base::CeilDiv(cinAlign, singleCoreN);
         uint64_t maxSingleCoreMByL0C = CalcSmallKernelMaxMByL0C(singleCoreN, l0Params.cl0Pbuffer);
-        if (kTotal > tilingRunInfo_.k0) {
-            if (dtypeByteL0b_ == 0 ||
-                platformInfo_.l0_ab_size / DB_ON / dtypeByteL0b_ / singleCoreN <= tilingRunInfo_.k0) {
-                return;
-            }
-            maxSingleCoreMByL0C = std::min(maxSingleCoreMByL0C, maxMBySegmentedKL0aDb);
-        }
         bool requireFullKInL0 = runInfo_.groups == 1 &&
                                 singleCoreN > SMALL_KERNEL_SEGMENTED_K_MAX_N_BLOCKS * tilingRunInfo_.n0;
         if (requireFullKInL0) {

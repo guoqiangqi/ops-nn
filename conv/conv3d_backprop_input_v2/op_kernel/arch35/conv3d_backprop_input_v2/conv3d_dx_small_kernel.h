@@ -245,7 +245,7 @@ private:
             WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PING);
             PreloadSmallBlockA1(batchIdx, mIdx, 0);
             SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID_A1_PING);
-            CalSmallBlockCore(batchIdx, mIdx, nIdx, 0, needReuseA1, false);
+            CalSmallBlockCore(batchIdx, mIdx, nIdx, 0, needReuseA1, false, roundIdx > 0);
             if (needReuseA1) {
                 uint32_t currentNIdx = nIdx;
                 basicIdx += usedCoreNum_;
@@ -267,7 +267,7 @@ private:
             uint32_t curA1Buf = static_cast<uint32_t>(roundIdx & 1U);
             bool hasNext = roundIdx + 1 < curRound;
             bool needReuseA1 = roundIdx + 2 < curRound;
-            CalSmallBlockCore(batchIdx, mIdx, nIdx, curA1Buf, needReuseA1, hasNext);
+            CalSmallBlockCore(batchIdx, mIdx, nIdx, curA1Buf, needReuseA1, hasNext, roundIdx > 0);
             uint32_t nextBatchIdx = 0;
             uint32_t nextMIdx = 0;
             uint32_t nextNIdx = 0;
@@ -364,7 +364,8 @@ private:
     __aicore__ inline void CalSmallBlockMmad(const LocalTensor<dedyType>& a1, const LocalTensor<filterType>& b1,
                                              LocalTensor<L0cT>& c0, uint32_t localHoSize, uint32_t localPadUp,
                                              uint32_t localMStart, uint32_t computeM, uint32_t computeN,
-                                             event_t a1EventId, bool needReuseA1, bool syncMte1ToMte2)
+                                             event_t a1EventId, bool needReuseA1, bool syncMte1ToMte2,
+                                             bool needLoadWarmup)
     {
         MmadParams mmCommand;
         mmCommand.m = computeM;
@@ -375,6 +376,19 @@ private:
             mmCommand.fixShiftVal = tiling_->fixedShiftVal;
         }
 #endif
+        // When a core starts a later work item with segmented K, prime the first L0A/L0B buffer before entering
+        // the Mmad loop. This preserves the inter-work MTE1/Cube pipeline contract while the actual calculation
+        // still traverses the tiling-selected baseM/baseN/baseK rectangle.
+        if (needLoadWarmup && kIter_ > 1) {
+            uint32_t warmupK = min(tiling_->baseK, kTotal_);
+            LocalTensor<dedyType> a0(TPosition::A2, 0, al0BufBytes_ / sizeof(dedyType));
+            LocalTensor<filterType> b0(TPosition::B2, 0, bl0BufBytes_ / sizeof(filterType));
+            WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_0);
+            LoadAL0(a0, a1, localHoSize, localPadUp, localMStart, 0, warmupK);
+            LoadBL0(b0, b1, 0, warmupK, computeN);
+            PipeBarrier<PIPE_MTE1>();
+            SetFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_0);
+        }
         // Traverse K by the tiling-selected baseK; only the final iteration contracts to the valid K tail.
         for (uint32_t kIter = 0; kIter < kIter_; ++kIter) {
             uint32_t kOff = kIter * tiling_->baseK;
@@ -416,7 +430,7 @@ private:
     }
 
     __aicore__ inline void CalSmallBlockCore(uint32_t batchIdx, uint32_t mIdx, uint32_t nIdx, uint32_t a1Buf,
-                                             bool needReuseA1, bool syncMte1ToMte2)
+                                             bool needReuseA1, bool syncMte1ToMte2, bool needLoadWarmup)
     {
         uint32_t mStart = 0;
         uint32_t nStart = 0;
@@ -444,7 +458,7 @@ private:
         PrepareSmallBlockChannelWise();
 
         CalSmallBlockMmad(a1, b1, c0, localHoSize, localPadUp, localMStart, computeM, computeN, a1EventId,
-                          needReuseA1, syncMte1ToMte2);
+                          needReuseA1, syncMte1ToMte2, needLoadWarmup);
 
         WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_0);
         WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_1);
@@ -493,7 +507,8 @@ private:
     }
 
     __aicore__ inline void CalSmallBlockGroupCore(uint32_t batchIdx, uint32_t groupIdx, uint32_t mIdx,
-                                                  uint32_t a1Buf, bool needReuseA1, bool syncMte1ToMte2)
+                                                  uint32_t a1Buf, bool needReuseA1, bool syncMte1ToMte2,
+                                                  bool needLoadWarmup)
     {
         uint32_t mStart = mIdx * tiling_->singleCoreM;
         uint32_t curM = min(static_cast<uint32_t>(tiling_->singleCoreM), static_cast<uint32_t>(hiWi_ - mStart));
@@ -520,7 +535,7 @@ private:
         }
         PrepareSmallBlockChannelWise();
         CalSmallBlockMmad(a1, b1, c0, localHoSize, localPadUp, localMStart, computeM, computeN, a1EventId,
-                          needReuseA1, syncMte1ToMte2);
+                          needReuseA1, syncMte1ToMte2, needLoadWarmup);
         if constexpr (groupMode == TPL_GROUP_MODE_ENLARGE) {
             CrossCoreSetFlag<Convolution3DBackpropFunc::SYNC_MODE, PIPE_MTE1>(
                 Convolution3DBackpropFunc::FLAG_MTE1_ID_2);
@@ -543,7 +558,7 @@ private:
             PreloadSmallBlockGroupA1(batchIdx, groupIdx, mIdx, 0);
             PrepareSmallBlockGroupWeight(groupIdx);
             SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID_A1_PING);
-            CalSmallBlockGroupCore(batchIdx, groupIdx, mIdx, 0, needReuseA1, false);
+            CalSmallBlockGroupCore(batchIdx, groupIdx, mIdx, 0, needReuseA1, false, roundIdx > 0);
             if (needReuseA1) {
                 basicIdx += usedCoreNum_;
                 CalSmallBlockGroupIdx(basicIdx, batchIdx, groupIdx, mIdx);
@@ -561,7 +576,7 @@ private:
             uint32_t curA1Buf = static_cast<uint32_t>(roundIdx & 1U);
             bool hasNext = roundIdx + 1 < curRound;
             bool needReuseA1 = roundIdx + 2 < curRound;
-            CalSmallBlockGroupCore(batchIdx, groupIdx, mIdx, curA1Buf, needReuseA1, hasNext);
+            CalSmallBlockGroupCore(batchIdx, groupIdx, mIdx, curA1Buf, needReuseA1, hasNext, roundIdx > 0);
             uint32_t nextBatchIdx = 0;
             uint32_t nextGroupIdx = 0;
             uint32_t nextMIdx = 0;
