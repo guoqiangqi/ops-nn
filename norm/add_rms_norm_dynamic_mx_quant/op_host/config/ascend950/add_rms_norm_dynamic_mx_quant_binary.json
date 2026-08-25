@@ -43,6 +43,16 @@
           "shape": [
             -2
           ]
+        },
+        {
+          "name": "x3",
+          "index": 4,
+          "dtype": "float16",
+          "format": "ND",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -151,6 +161,16 @@
         {
           "name": "beta",
           "index": 3,
+          "dtype": "float16",
+          "format": "ND",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "x3",
+          "index": 4,
           "dtype": "float16",
           "format": "ND",
           "paramType": "optional",
@@ -271,6 +291,16 @@
           "shape": [
             -2
           ]
+        },
+        {
+          "name": "x3",
+          "index": 4,
+          "dtype": "float16",
+          "format": "ND",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -379,6 +409,16 @@
         {
           "name": "beta",
           "index": 3,
+          "dtype": "float16",
+          "format": "ND",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "x3",
+          "index": 4,
           "dtype": "float16",
           "format": "ND",
           "paramType": "optional",
@@ -499,6 +539,16 @@
           "shape": [
             -2
           ]
+        },
+        {
+          "name": "x3",
+          "index": 4,
+          "dtype": "bfloat16",
+          "format": "ND",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -607,6 +657,16 @@
         {
           "name": "beta",
           "index": 3,
+          "dtype": "bfloat16",
+          "format": "ND",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "x3",
+          "index": 4,
           "dtype": "bfloat16",
           "format": "ND",
           "paramType": "optional",
@@ -727,6 +787,16 @@
           "shape": [
             -2
           ]
+        },
+        {
+          "name": "x3",
+          "index": 4,
+          "dtype": "bfloat16",
+          "format": "ND",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -835,6 +905,16 @@
         {
           "name": "beta",
           "index": 3,
+          "dtype": "bfloat16",
+          "format": "ND",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "x3",
+          "index": 4,
           "dtype": "bfloat16",
           "format": "ND",
           "paramType": "optional",
@@ -955,6 +1035,16 @@
           "shape": [
             -2
           ]
+        },
+        {
+          "name": "x3",
+          "index": 4,
+          "dtype": "float16",
+          "format": "ND",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -1064,6 +1154,16 @@
           "name": "beta",
           "index": 3,
           "dtype": "float32",
+          "format": "ND",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "x3",
+          "index": 4,
+          "dtype": "float16",
           "format": "ND",
           "paramType": "optional",
           "shape": [
@@ -1183,6 +1283,16 @@
           "shape": [
             -2
           ]
+        },
+        {
+          "name": "x3",
+          "index": 4,
+          "dtype": "float16",
+          "format": "ND",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -1292,6 +1402,16 @@
           "name": "beta",
           "index": 3,
           "dtype": "float32",
+          "format": "ND",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "x3",
+          "index": 4,
+          "dtype": "float16",
           "format": "ND",
           "paramType": "optional",
           "shape": [
@@ -1411,6 +1531,16 @@
           "shape": [
             -2
           ]
+        },
+        {
+          "name": "x3",
+          "index": 4,
+          "dtype": "bfloat16",
+          "format": "ND",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -1520,6 +1650,16 @@
           "name": "beta",
           "index": 3,
           "dtype": "float32",
+          "format": "ND",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "x3",
+          "index": 4,
+          "dtype": "bfloat16",
           "format": "ND",
           "paramType": "optional",
           "shape": [
@@ -1639,6 +1779,16 @@
           "shape": [
             -2
           ]
+        },
+        {
+          "name": "x3",
+          "index": 4,
+          "dtype": "bfloat16",
+          "format": "ND",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
         }
       ],
       "outputs": [
@@ -1748,6 +1898,16 @@
           "name": "beta",
           "index": 3,
           "dtype": "float32",
+          "format": "ND",
+          "paramType": "optional",
+          "shape": [
+            -2
+          ]
+        },
+        {
+          "name": "x3",
+          "index": 4,
+          "dtype": "bfloat16",
           "format": "ND",
           "paramType": "optional",
           "shape": [
