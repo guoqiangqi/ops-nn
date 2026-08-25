@@ -8,7 +8,9 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
 
 namespace domi {
 static Status ParseParamsSize(const ge::Operator&, ge::Operator& op_dest)

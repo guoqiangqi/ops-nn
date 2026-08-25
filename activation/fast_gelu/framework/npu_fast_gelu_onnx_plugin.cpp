@@ -13,7 +13,9 @@
  * \brief
  */
 
-#include "onnx_common.h"
+#include "plugin_util.h"
+#include "register/register.h"
+#include "graph/operator.h"
 
 namespace domi {
 static Status ParseParamsNpuFastGelu(const ge::Operator&, ge::Operator&) { return SUCCESS; }
