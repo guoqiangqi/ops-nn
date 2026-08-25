@@ -30,8 +30,7 @@ template <typename T1, typename T2, int NDIM, const uint32_t IS_PAD = 1, typenam
           typename CAL_INDEXT = int32_t>
 class MaxPoolWithArgmaxGatherKernel {
 public:
-    __aicore__ inline MaxPoolWithArgmaxGatherKernel(
-        TPipe& pipeIn, const MaxPoolWithArgmaxGatherParams& params)
+    __aicore__ inline MaxPoolWithArgmaxGatherKernel(TPipe& pipeIn, const MaxPoolWithArgmaxGatherParams& params)
         : pipe_(pipeIn), params_(params){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, GM_ADDR argmax);
     __aicore__ inline void Process();
@@ -154,15 +153,15 @@ private:
 
 template <typename T1, typename T2, int NDIM, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
 __aicore__ inline void MaxPoolWithArgmaxGatherKernel<T1, T2, NDIM, IS_PAD, UB_INDEXT, CAL_INDEXT>::Init(GM_ADDR x,
-                                                                                                      GM_ADDR y,
-                                                                                                      GM_ADDR argmax)
+                                                                                                        GM_ADDR y,
+                                                                                                        GM_ADDR argmax)
 {
     blockIdx_ = GetBlockIdx();
     if (blockIdx_ >= params_.usedCoreNum) {
         return;
     }
     curCoreProcessNum_ = (blockIdx_ + 1 == params_.usedCoreNum) ? params_.tailCoreProcessNum :
-                                                                      params_.normalCoreProcessNum;
+                                                                  params_.normalCoreProcessNum;
     xGm_.SetGlobalBuffer((__gm__ T1*)x);
     yGm_.SetGlobalBuffer((__gm__ T1*)y);
     argmaxGm_.SetGlobalBuffer((__gm__ T2*)argmax);
@@ -199,8 +198,7 @@ __aicore__ inline void MaxPoolWithArgmaxGatherKernel<T1, T2, NDIM, IS_PAD, UB_IN
     int64_t baseBlockIdx = blockIdx_ * params_.normalCoreProcessNum + loopNum;
 
     highAxisIndex_ = baseBlockIdx / d_h_w_outer;
-    highAxisActual_ = highAxisIndex_ == (params_.highAxisOuter - 1) ? params_.highAxisTail :
-                                                                          params_.highAxisInner;
+    highAxisActual_ = highAxisIndex_ == (params_.highAxisOuter - 1) ? params_.highAxisTail : params_.highAxisInner;
 
     int64_t base_mod_dhw = baseBlockIdx - d_h_w_outer * highAxisIndex_;
     dAxisIndex_ = base_mod_dhw / h_w_outer;
@@ -231,14 +229,14 @@ __aicore__ inline void MaxPoolWithArgmaxGatherKernel<T1, T2, NDIM, IS_PAD, UB_IN
         int64_t dBase = dAxisIndex_ * params_.dOutputInner * params_.dStride;
 
         int64_t tRelBoundDistance = hBase - params_.padTop;
-        int64_t dRelBoundDistance = hBase + (hOutputReal_ - 1) * params_.hStride + params_.hKernel -
-                                    params_.hInput - params_.padTop;
+        int64_t dRelBoundDistance = hBase + (hOutputReal_ - 1) * params_.hStride + params_.hKernel - params_.hInput -
+                                    params_.padTop;
         int64_t lRelBoundDistance = wBase - params_.padLeft;
-        int64_t rRelBoundDistance = wBase + (wOutputReal_ - 1) * params_.wStride + params_.wKernel -
-                                    params_.wInput - params_.padLeft;
+        int64_t rRelBoundDistance = wBase + (wOutputReal_ - 1) * params_.wStride + params_.wKernel - params_.wInput -
+                                    params_.padLeft;
         int64_t frontRelBoundDistance = dBase - params_.padFront;
-        int64_t backRelBoundDistance = dBase + (dOutputReal_ - 1) * params_.dStride + params_.dKernel -
-                                       params_.dInput - params_.padFront;
+        int64_t backRelBoundDistance = dBase + (dOutputReal_ - 1) * params_.dStride + params_.dKernel - params_.dInput -
+                                       params_.padFront;
         leftOffsetToInputLeft_ = lRelBoundDistance >= 0 ? 0 : -lRelBoundDistance;
         rightOffsetToInputRight_ = rRelBoundDistance >= 0 ? rRelBoundDistance : 0;
         topOffsetToInputTop_ = tRelBoundDistance >= 0 ? 0 : -tRelBoundDistance;
@@ -368,8 +366,9 @@ __aicore__ inline void MaxPoolWithArgmaxGatherKernel<T1, T2, NDIM, IS_PAD, UB_IN
 }
 
 template <typename T1, typename T2, int NDIM, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
-__aicore__ inline void MaxPoolWithArgmaxGatherKernel<T1, T2, NDIM, IS_PAD, UB_INDEXT, CAL_INDEXT>::DupAndCopyToCalcBuffer(
-    __ubuf__ T1* dstAddr, __ubuf__ T1* srcAddr)
+__aicore__ inline void
+MaxPoolWithArgmaxGatherKernel<T1, T2, NDIM, IS_PAD, UB_INDEXT, CAL_INDEXT>::DupAndCopyToCalcBuffer(__ubuf__ T1* dstAddr,
+                                                                                                   __ubuf__ T1* srcAddr)
 {
     uint16_t loopCols = wInputActualNoPad_ / vlT1_;
     uint16_t tailCols = wInputActualNoPad_ - loopCols * vlT1_;
@@ -890,6 +889,7 @@ __aicore__ inline void MaxPoolWithArgmaxGatherKernel<T1, T2, NDIM, IS_PAD, UB_IN
     MicroAPI::RegTensor<T1> maxReg;
     MicroAPI::MaskReg neMask;
     MicroAPI::MaskReg gtMask;
+    MicroAPI::MaskReg tmpMask;
     MicroAPI::UnalignRegForStore u0;
 
     __ubuf__ T1* maxValueAddrLocal = maxValueAddr + outputOffset;
@@ -903,14 +903,26 @@ __aicore__ inline void MaxPoolWithArgmaxGatherKernel<T1, T2, NDIM, IS_PAD, UB_IN
                 UB_INDEXT offset = static_cast<UB_INDEXT>(hOffset + relIndex);
                 MicroAPI::Adds(indexWithOffset, indexReg, offset, allMaskU16);
                 if constexpr (std::is_same<T1, bfloat16_t>::value || std::is_same<T1, float16_t>::value) {
-                    MicroAPI::Gather(calcReg, computeAddr, (MicroAPI::RegTensor<uint16_t>&)indexWithOffset, gatherMask);
+                    if constexpr (sizeof(UB_INDEXT) == sizeof(uint16_t)) {
+                        MicroAPI::Gather(calcReg, computeAddr, (MicroAPI::RegTensor<uint16_t>&)indexWithOffset,
+                                         gatherMask);
+                    } else {
+                        MicroAPI::RegTensor<uint16_t> indexConvert;
+                        MicroAPI::Pack(indexConvert, indexWithOffset);
+                        MicroAPI::Gather(calcReg, computeAddr, indexConvert, gatherMask);
+                    }
                 } else {
                     MicroAPI::Gather(calcReg, computeAddr, (MicroAPI::RegTensor<uint32_t>&)indexWithOffset, gatherMask);
                 }
                 MicroAPI::Compare<T1, CMPMODE::GT>(gtMask, calcReg, maxReg, gatherMask);
                 MicroAPI::Compare<T1, CMPMODE::NE>(neMask, calcReg, calcReg, gatherMask);
                 MicroAPI::Or(gtMask, gtMask, neMask, gatherMask);
-                MicroAPI::Select(maxIndexReg, indexWithOffset, maxIndexReg, gtMask);
+                if constexpr (sizeof(int32_t) / sizeof(T1) == 1) {
+                    MicroAPI::Select(maxIndexReg, indexWithOffset, maxIndexReg, gtMask);
+                } else {
+                    MicroAPI::UnPack(tmpMask, gtMask);
+                    MicroAPI::Select(maxIndexReg, indexWithOffset, maxIndexReg, tmpMask);
+                }
 
                 MicroAPI::Max(maxReg, maxReg, calcReg, gatherMask);
             }
@@ -1273,8 +1285,8 @@ __aicore__ inline void MaxPoolWithArgmaxGatherKernel<T1, T2, NDIM, IS_PAD, UB_IN
 template <typename T1, typename T2, int NDIM, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
 __aicore__ inline void MaxPoolWithArgmaxGatherKernel<T1, T2, NDIM, IS_PAD, UB_INDEXT,
                                                      CAL_INDEXT>::SingleRowGatherForInt64(__ubuf__ T1* computeAddr,
-                                                                                              __ubuf__ T1* maxValueAddr,
-                                                                                              __ubuf__ T2* argmaxAddr)
+                                                                                          __ubuf__ T1* maxValueAddr,
+                                                                                          __ubuf__ T2* argmaxAddr)
 {
     uint16_t loopW = wOutputReal_ / vlWeight_;
     uint16_t repeatsElem = vlWeight_;
@@ -1381,8 +1393,10 @@ __aicore__ inline void MaxPoolWithArgmaxGatherKernel<T1, T2, NDIM, IS_PAD, UB_IN
 }
 
 template <typename T1, typename T2, int NDIM, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
-__aicore__ inline void MaxPoolWithArgmaxGatherKernel<T1, T2, NDIM, IS_PAD, UB_INDEXT, CAL_INDEXT>::MultiRowGatherForInt64(
-    __ubuf__ T1* computeAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr)
+__aicore__ inline void MaxPoolWithArgmaxGatherKernel<T1, T2, NDIM, IS_PAD, UB_INDEXT,
+                                                     CAL_INDEXT>::MultiRowGatherForInt64(__ubuf__ T1* computeAddr,
+                                                                                         __ubuf__ T1* maxValueAddr,
+                                                                                         __ubuf__ T2* argmaxAddr)
 {
     uint16_t dKernel = params_.dKernel;
     uint32_t wStride = params_.wStride;
@@ -1478,8 +1492,10 @@ __aicore__ inline void MaxPoolWithArgmaxGatherKernel<T1, T2, NDIM, IS_PAD, UB_IN
 }
 
 template <typename T1, typename T2, int NDIM, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
-__aicore__ inline void MaxPoolWithArgmaxGatherKernel<T1, T2, NDIM, IS_PAD, UB_INDEXT, CAL_INDEXT>::MultiDepGatherForInt64(
-    __ubuf__ T1* computeAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr)
+__aicore__ inline void MaxPoolWithArgmaxGatherKernel<T1, T2, NDIM, IS_PAD, UB_INDEXT,
+                                                     CAL_INDEXT>::MultiDepGatherForInt64(__ubuf__ T1* computeAddr,
+                                                                                         __ubuf__ T1* maxValueAddr,
+                                                                                         __ubuf__ T2* argmaxAddr)
 {
     uint16_t wKernel = params_.wKernel;
     uint16_t hKernel = params_.hKernel;
@@ -1573,8 +1589,10 @@ __aicore__ inline void MaxPoolWithArgmaxGatherKernel<T1, T2, NDIM, IS_PAD, UB_IN
 }
 
 template <typename T1, typename T2, int NDIM, const uint32_t IS_PAD, typename UB_INDEXT, typename CAL_INDEXT>
-__aicore__ inline void MaxPoolWithArgmaxGatherKernel<T1, T2, NDIM, IS_PAD, UB_INDEXT, CAL_INDEXT>::MultiNcGatherForInt64(
-    __ubuf__ T1* computeAddr, __ubuf__ T1* maxValueAddr, __ubuf__ T2* argmaxAddr)
+__aicore__ inline void MaxPoolWithArgmaxGatherKernel<T1, T2, NDIM, IS_PAD, UB_INDEXT,
+                                                     CAL_INDEXT>::MultiNcGatherForInt64(__ubuf__ T1* computeAddr,
+                                                                                        __ubuf__ T1* maxValueAddr,
+                                                                                        __ubuf__ T2* argmaxAddr)
 {
     uint16_t dKernel = params_.dKernel;
     uint16_t hKernel = params_.hKernel;
