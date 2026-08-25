@@ -339,6 +339,23 @@ static bool SetOutputShape(gert::InferShapeContext* context, const Conv3DInputSh
     }
     return true;
 }
+
+static ge::graphStatus CopyOutputShapeToY1(gert::InferShapeContext* context)
+{
+    const auto y0Shape = context->GetOutputShape(0);
+    OP_CHECK_IF(y0Shape == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "y0 shape is null"),
+                return ge::GRAPH_FAILED);
+
+    // y1 is optional for legacy single-output graphs. When it exists, keep its
+    // shape identical to y0 so the dual-output information-library entry remains valid.
+    auto y1Shape = context->GetOutputShape(1);
+    if (y1Shape == nullptr) {
+        return ge::GRAPH_SUCCESS;
+    }
+    *y1Shape = *y0Shape;
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus InferShapeForExtendConvTranspose(gert::InferShapeContext* context)
 {
     OP_CHECK_IF(context == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "get null context"),
@@ -382,12 +399,12 @@ static ge::graphStatus InferShapeForExtendConvTranspose(gert::InferShapeContext*
             }
 
             OP_LOGD(context->GetNodeName(), "y_shape: %s", Ops::Base::ToString(*y_shape).c_str());
-            return ge::GRAPH_SUCCESS;
+            return CopyOutputShapeToY1(context);
         }
 
         return ge::GRAPH_FAILED;
     }
-    return ge::GRAPH_SUCCESS;
+    return CopyOutputShapeToY1(context);
 }
 
 } // namespace Conv
@@ -396,7 +413,8 @@ IMPL_OP_INFERSHAPE(ExtendConvTranspose)
     .InferShape(Ops::NN::Conv::InferShapeForExtendConvTranspose)
     .InferDataType(Ops::NN::Conv::InferDataTypeForConvTransposeV2)
     .InputsDataDependency({0})
-    .PrivateAttr(FIXED_SHIFT_VALUE, static_cast<int64_t>(0));
+    .PrivateAttr(FIXED_SHIFT_VALUE, static_cast<int64_t>(0))
+    .PrivateAttr("dual_output", false);
 
 } // namespace NN
 } // namespace Ops
