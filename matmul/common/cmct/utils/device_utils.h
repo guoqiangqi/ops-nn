@@ -38,9 +38,9 @@ __aicore__ inline int64_t AlignBlock(const int64_t& t)
 }
 
 // L2 cache 关闭策略（仅 __NPU_ARCH__ == 5102 生效）
-template <typename xType, typename wType>
-__aicore__ inline void SetL2CacheHint(bool aL2CacheDisable, bool bL2CacheDisable, AscendC::GlobalTensor<xType>& aGlobal,
-                                      AscendC::GlobalTensor<wType>& bGlobal)
+template <typename XType, typename WType>
+__aicore__ inline void SetL2CacheHint(bool aL2CacheDisable, bool bL2CacheDisable, AscendC::GlobalTensor<XType>& aGlobal,
+                                      AscendC::GlobalTensor<WType>& bGlobal)
 {
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
     if (aL2CacheDisable) {

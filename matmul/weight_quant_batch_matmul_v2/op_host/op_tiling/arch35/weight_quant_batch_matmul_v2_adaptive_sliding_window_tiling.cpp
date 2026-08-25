@@ -35,7 +35,7 @@ constexpr uint32_t NUM_HALF = 2;
 constexpr uint32_t DB_SIZE = 2;
 constexpr uint32_t DATA_SIZE_L0C = 4;
 constexpr uint64_t WORKSPACE_SIZE = 16 * 1024 * 1024;
-constexpr int32_t ASW_PRIORITY = 11; // 由 10 改为 11，10 让位给 ASW CMCT 模板，与 tiling_registry.cpp 保持一致
+constexpr int32_t ASW_PRIORITY = 11; // ASW CMCT 模板使用优先级 10，ASW 使用 11，与 tiling_registry.cpp 保持一致
 
 ge::graphStatus WeightQuantBatchMatmulV2TilingASW::DoOpTiling()
 {

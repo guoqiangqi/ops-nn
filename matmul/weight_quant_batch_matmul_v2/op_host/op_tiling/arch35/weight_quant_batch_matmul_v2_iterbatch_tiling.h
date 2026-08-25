@@ -19,7 +19,6 @@
 namespace optiling {
 namespace weight_quant_batch_matmul_v2 {
 
-// 以下两个结构体及本类中带注释的方法由原 WeightQuantBatchMatmulV2TilingASW 基类整体搬移，逻辑保持 bit 级不变
 struct AdaptiveSlidingWindow {
     uint64_t baseM = 0; // 主窗口基本块大小
     uint64_t baseN = 0; // 主窗口基本块大小
@@ -80,7 +79,6 @@ protected:
     uint32_t CalcIterBatch();
     uint32_t GetGcd(uint32_t numA, uint32_t numB) const;
 
-    // 以下方法由原 ASW 基类搬移，逻辑保持不变
     ge::graphStatus InstantiateTilingData();
     void SetBatchParams();
     void CalL1TilingDepth(uint64_t leftL1Size);
