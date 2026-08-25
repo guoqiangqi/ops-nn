@@ -193,10 +193,9 @@ const aclTensor* MatmulCommonProcess(const aclTensor* self, const aclTensor* mat
                                      const aclTensor* out, const int8_t cubeMathType, MmOpInfo& mmOpInfo,
                                      aclOpExecutor* executor, bool transposeX2, bool isFusion = false);
 
-bool IsCapableForToMultiMul(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType);
+bool IsCapableForMultiMul(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType);
 
-const aclTensor* TryToMultiMulTranspose(const aclTensor* self, const aclTensor* mat2, const aclTensor* out,
-                                        int8_t cubeMathType, aclOpExecutor* executor);
+bool MultiMulTranspose(const aclTensor*& self, const aclTensor*& mat2, int8_t cubeMathType, aclOpExecutor* executor);
 
 bool CheckGemmV3Support(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out,
                         MmOpInfo& mmOpInfo, int8_t cubeMathType);
