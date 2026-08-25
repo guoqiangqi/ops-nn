@@ -113,24 +113,20 @@ __aicore__ inline void InvokeLayerNormGradTransposeRegBaseImpl(GM_ADDR dy, GM_AD
     GET_TILING_DATA_WITH_STRUCT(LayerNormGradTilingDataTransposeRegBase, tiling_data_in, tiling);
     const LayerNormGradTilingDataTransposeRegBase* __restrict tilingData = &tiling_data_in;
 
-    if (tilingData->pdxIsRequire) {
-        PRELOAD(4);
-        TPipe pipeIn;
-        LayerNormGradTransposeRegBaseBackward<DY_TYPE, GAMMA_TYPE, LayerNormGradTilingDataTransposeRegBase>
-            opBackward;
-        opBackward.Init(dy, x, var, mean, gamma, pd_x, workspace, tilingData, &pipeIn);
-        opBackward.Process();
-        pipeIn.Destroy();
-    }
+    PRELOAD(4);
+    TPipe pipeIn;
+    LayerNormGradTransposeRegBaseBackward<DY_TYPE, GAMMA_TYPE, LayerNormGradTilingDataTransposeRegBase>
+        opBackward;
+    opBackward.Init(dy, x, var, mean, gamma, pd_x, workspace, tilingData, &pipeIn);
+    opBackward.Process();
+    pipeIn.Destroy();
 
-    if (tilingData->pdbetaIsRequire || tilingData->pdgammaIsRequire) {
-        PRELOAD(4);
-        TPipe pipeGammaBetaBackward;
-        LayerNormGradTransposeGammaBeta<DY_TYPE, PD_GAMMA_TYPE, LayerNormGradTilingDataTransposeRegBase>
-            opGammaBetaBackward;
-        opGammaBetaBackward.Init(dy, x, var, mean, pd_gamma, pd_beta, workspace, tilingData, &pipeGammaBetaBackward);
-        opGammaBetaBackward.Process();
-    }
+    PRELOAD(4);
+    TPipe pipeGammaBetaBackward;
+    LayerNormGradTransposeGammaBeta<DY_TYPE, PD_GAMMA_TYPE, LayerNormGradTilingDataTransposeRegBase>
+        opGammaBetaBackward;
+    opGammaBetaBackward.Init(dy, x, var, mean, pd_gamma, pd_beta, workspace, tilingData, &pipeGammaBetaBackward);
+    opGammaBetaBackward.Process();
 }
 
 extern "C" __global__ __aicore__ void layer_norm_grad(GM_ADDR dy, GM_ADDR x, GM_ADDR var, GM_ADDR mean, GM_ADDR gamma,
