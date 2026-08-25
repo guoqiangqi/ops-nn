@@ -239,6 +239,13 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeAttrs()
     OP_TILING_CHECK(inputParams_.trans == true, OP_LOGE(inputParams_.opName, "The trans only support false."),
                     return ge::GRAPH_FAILED);
 
+    const auto& xShapeForAxis = context_->GetInputShape(X_INDEX)->GetStorageShape();
+    OP_TILING_CHECK(
+        inputParams_.axis != DEFAULT_AXIS && inputParams_.axis != static_cast<int32_t>(xShapeForAxis.GetDimNum() - 1),
+        OP_LOGE(inputParams_.opName, "axis should be %d or %d, got %d.", DEFAULT_AXIS,
+                static_cast<int32_t>(xShapeForAxis.GetDimNum() - 1), inputParams_.axis),
+        return ge::GRAPH_FAILED);
+
     OP_LOGD(inputParams_.opName, "Attrs: yDtype=%d, axis=%d, roundMode=%d, scaleAlg=%d, dstTypeMax=%f, trans=%d",
             inputParams_.yDtype, inputParams_.axis, inputParams_.roundMode, inputParams_.scaleAlg,
             inputParams_.dstTypeMax, inputParams_.trans);
@@ -384,17 +391,16 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeShapes()
                             MAX_X_DIM_NUM, xShape.GetDimNum()),
                     return ge::GRAPH_FAILED);
 
-    OP_TILING_CHECK(
-        inputParams_.axis != DEFAULT_AXIS && inputParams_.axis != static_cast<int32_t>(xShape.GetDimNum() - 1),
-        OP_LOGE(inputParams_.opName, "axis should be %d or %d.", DEFAULT_AXIS,
-                static_cast<int32_t>(xShape.GetDimNum() - 1)),
-        return ge::GRAPH_FAILED);
-
     inputParams_.M = INIT_ACCUMULATE_VALUE;
     for (size_t i = 0; i < xShape.GetDimNum() - 1; i++) {
         inputParams_.M *= xShape.GetDim(i);
     }
     inputParams_.N = xShape.GetDim(xShape.GetDimNum() - 1);
+
+    OP_TILING_CHECK(inputParams_.M <= 0 || inputParams_.N <= 0,
+                    OP_LOGE(inputParams_.opName, "M[%ld] and N[%ld] must be positive.", inputParams_.M,
+                            inputParams_.N),
+                    return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(ValidateRotShape(rotShape) != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid rot shape."),
                     return ge::GRAPH_FAILED);
