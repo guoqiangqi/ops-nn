@@ -4,14 +4,24 @@
 
 ## 产品支持情况
 
-|产品             |  是否支持  |
-|:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     ×    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
-|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+<!-- npu="950" id1 -->
+- <term>Ascend 950PR/Ascend 950DT</term>：支持
+<!-- end id1 -->
+<!-- npu="A3" id2 -->
+- <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：不支持
+<!-- end id2 -->
+<!-- npu="910b" id3 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持
+<!-- end id3 -->
+<!-- npu="310b" id4 -->
+- <term>Atlas 200I/500 A2 推理产品</term>：不支持
+<!-- end id4 -->
+<!-- npu="310p" id5 -->
+- <term>Atlas 推理系列产品</term>：不支持
+<!-- end id5 -->
+<!-- npu="910" id6 -->
+- <term>Atlas 训练系列产品</term>：不支持
+<!-- end id6 -->
 
 ## 功能说明
 
@@ -34,7 +44,7 @@
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnDequantSwigluQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnDequantSwigluQuant”接口执行计算。
+每个算子分为[两段式接口](../../../docs/zh/context/two_phase_api.md)，必须先调用“aclnnDequantSwigluQuantGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnDequantSwigluQuant”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnDequantSwigluQuantGetWorkspaceSize(
@@ -91,7 +101,7 @@ aclnnStatus aclnnDequantSwigluQuant(
       <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>输入待处理的数据，公式中的x。</td>
-      <td>shape为(N...,H)，最后一维需要是2的倍数，且x的维度必须大于1维。不支持空Tensor。输入不支持包含±inf或nan。</td>
+      <td>shape为(N...,H)，最后一维需要是2的倍数，且x的维度必须大于1维。</td>
       <td>FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>2-8</td>
@@ -101,7 +111,7 @@ aclnnStatus aclnnDequantSwigluQuant(
       <td>weightScaleOptional（aclTensor*）</td>
       <td>输入</td>
       <td>weight的反量化scale，公式中的weightScaleOptional。</td>
-      <td><ul><li><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：shape表示为[H]，且取值H和x最后一维保持一致。</li><li><term>Ascend 950PR/Ascend 950DT</term>：shape表示为[H]或[groupNum, H]，且取值H和x最后一维保持一致。当groupIndexOptional为空指针时，shape为[H]；当groupIndexOptional不为空指针时，shape为[groupNum, H]。</li><li>可选参数，支持传空指针。</li><li>不支持空Tensor。输入不支持包含±inf或nan。</li></ul></td>
+      <td><ul><li>可选参数，支持传空指针。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>1或2</td>
@@ -111,7 +121,7 @@ aclnnStatus aclnnDequantSwigluQuant(
       <td>activationScaleOptional（aclTensor*）</td>
       <td>输入</td>
       <td>激活函数的反量化scale，公式中的activationScaleOptional。</td>
-      <td><ul><li><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：shape为[N..., 1]，最后一维为1，其余和x保持一致。</li><li><term>Ascend 950PR/Ascend 950DT</term>：shape为[N,...]，shape不超过7维不小于1维，维度比x的维度少一维，且shape与对应维度的x的shape一致。</li><li>可选参数，支持传空指针。</li><li>不支持空Tensor。输入不支持包含±inf或nan。</li></ul></td>
+      <td><ul><li>可选参数，支持传空指针。</li></ul></td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>1</td>
@@ -121,7 +131,7 @@ aclnnStatus aclnnDequantSwigluQuant(
       <td>biasOptional（aclTensor*）</td>
       <td>输入</td>
       <td>Matmul的bias，公式中的biasOptional。</td>
-      <td><ul><li>shape支持1维或2维，shape表示为[H]或[groupNum, H]，且取值H和x最后一维保持一致。当groupIndexOptional为空指针时，shape为[H]；当groupIndexOptional不为空指针时，shape为[groupNum, H]。</li><li>可选参数，支持传空指针。</li><li>不支持空Tensor。输入不支持包含±inf或nan。</li></ul></td>
+      <td><ul><li>shape支持1维或2维，shape表示为[H]或[groupNum, H]，且取值H和x最后一维保持一致。当groupIndexOptional为空指针时，shape为[H]；当groupIndexOptional不为空指针时，shape为[groupNum, H]。</li><li>可选参数，支持传空指针。</li></ul></td>
       <td>FLOAT、FLOAT16、BFLOAT16、INT32</td>
       <td>ND</td>
       <td>1</td>
@@ -131,8 +141,8 @@ aclnnStatus aclnnDequantSwigluQuant(
       <td>quantScaleOptional（aclTensor*）</td>
       <td>输入</td>
       <td>量化的scale，公式中的quantScaleOptional。</td>
-      <td><ul><li><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：当quantModeOptional为static时，shape表示为shape[1]；quantModeOptional为dynamic时，shape维数为1维，值为x的最后一维的二分之一，shape表示为shape[H/2]。可选参数，支持传空指针。</li><li><term>Ascend 950PR/Ascend 950DT</term>：仅支持FLOAT，仅支持quantModeOptional为dynamic的场景。当quantModeOptional为dynamic时，shape表示为[H/2]或[groupNum, H/2]。当groupIndexOptional为空指针时，shape为[H/2]；当groupIndexOptional不为空指针时，shape为[groupNum, H/2]。</li><li>不支持空Tensor。输入不支持包含±inf或nan。</li></ul></td>
-      <td>FLOAT、FLOAT16</td>
+      <td>-</td>
+      <td>FLOAT</td>
       <td>ND</td>
       <td>1或2</td>
       <td>x</td>
@@ -141,7 +151,7 @@ aclnnStatus aclnnDequantSwigluQuant(
       <td>quantOffsetOptional（aclTensor*）</td>
       <td>输入</td>
       <td>量化的offset，公式中的quantOffsetOptional。</td>
-      <td><ul><li><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：当quantModeOptional为static时，shape为1维，值为1，shape表示为shape[1]：quantModeOptional为dynamic时，shape维数为1维，值为x的最后一维的二分之一，shape表示为shape[H/2]。可选参数，支持传空指针。</li><li><term>Ascend 950PR/Ascend 950DT</term>：暂时不支持此参数。</li><li>不支持空Tensor。输入不支持包含±inf或nan。</li></ul></td>
+      <td>-</td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>-</td>
@@ -151,7 +161,7 @@ aclnnStatus aclnnDequantSwigluQuant(
       <td>groupIndexOptional（aclTensor*）</td>
       <td>输入</td>
       <td>MoE分组需要的group_index。</td>
-      <td><ul><li><term>Ascend 950PR/Ascend 950DT</term>：仅支持INT64。shape为[groupNum]，groupNum大于等于1。可选参数，支持传空指针。</li><li>可选参数，支持传空指针。</li><li>不支持空Tensor。输入不支持包含±inf或nan。</li></ul></td>
+      <td><ul><li>可选参数，支持传空指针。</li></ul></td>
       <td>INT32、INT64</td>
       <td>ND</td>
       <td>1</td>
@@ -171,7 +181,7 @@ aclnnStatus aclnnDequantSwigluQuant(
       <td>quantModeOptional（char*）</td>
       <td>输入</td>
       <td>表示使用动态量化还是静态量化。</td>
-      <td><ul><li><term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：支持“dynamic”和“static"。</li><li><term>Ascend 950PR/Ascend 950DT</term>：仅支持“dynamic”，支持传入空指针，传入空指针时，则默认使用“static”。</li></ul></td>
+      <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -181,7 +191,7 @@ aclnnStatus aclnnDequantSwigluQuant(
       <td>yOut（aclTensor*）</td>
       <td>输出</td>
       <td>-</td>
-      <td><ul><li><term>Ascend 950PR/Ascend 950DT</term>：shape为[N...,H/2]，yOut的尾轴需要小超过5120。</li><li>不支持空Tensor。</li></ul></td>
+      <td>-</td>
       <td>INT8</td>
       <td>ND</td>
       <td>-</td>
@@ -191,7 +201,7 @@ aclnnStatus aclnnDequantSwigluQuant(
       <td>scaleOut（aclTensor*）</td>
       <td>输出</td>
       <td>-</td>
-      <td><ul><li><term>Ascend 950PR/Ascend 950DT</term>：shape不超过7维，不小于1维，shape为[N,...]，shape与yOut去除尾轴后的shape一致。</li><li>不支持空Tensor。</li></ul></td>
+      <td>-</td>
       <td>FLOAT</td>
       <td>ND</td>
       <td>-</td>
@@ -220,9 +230,29 @@ aclnnStatus aclnnDequantSwigluQuant(
   </tbody>
   </table>
 
+  <!-- npu="910b" id7 -->
+  - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：
+    - weightScaleOptional参数中，shape表示为[H]，且取值H和x最后一维保持一致。
+    - activationScaleOptional参数中，shape为[N..., 1]，最后一维为1，其余和x保持一致。
+    - quantScaleOptional参数中，当quantModeOptional为static时，shape表示为shape[1]；quantModeOptional为dynamic时，shape维数为1维，值为x的最后一维的二分之一，shape表示为shape[H/2]。可选参数，支持传空指针。
+    - quantOffsetOptional参数中，当quantModeOptional为static时，shape为1维，值为1，shape表示为shape[1]：quantModeOptional为dynamic时，shape维数为1维，值为x的最后一维的二分之一，shape表示为shape[H/2]。可选参数，支持传空指针。
+    - quantModeOptional参数中，支持“dynamic”和“static"。
+  <!-- end id7 -->
+  <!-- npu="950" id8 -->
+  - <term>Ascend 950PR/Ascend 950DT</term>：
+    - weightScaleOptional参数中，shape表示为[H]或[groupNum, H]，且取值H和x最后一维保持一致。当groupIndexOptional为空指针时，shape为[H]，[1, H]；当groupIndexOptional不为空指针时，shape为[groupNum, H]。
+    - activationScaleOptional参数中，shape为[N,...]，shape不超过7维不小于1维，维度比x的维度少一维，且shape与对应维度的x的shape一致。
+    - quantScaleOptional参数中，仅支持FLOAT，仅支持quantModeOptional为dynamic的场景。当quantModeOptional为dynamic时，shape表示为[H/2]或[groupNum, H/2]。当groupIndexOptional为空指针时，shape为[H/2]；当groupIndexOptional不为空指针时，shape为[groupNum, H/2]。
+    - quantOffsetOptional参数中，暂时不支持该参数。
+    - groupIndexOptional参数中，仅支持INT64。shape为[groupNum]，groupNum大于等于1。可选参数，支持传空指针。
+    - quantModeOptional参数中，仅支持“dynamic”，支持传入空指针，传入空指针时，则默认使用“static”。
+    - yOut参数中，shape为[N...,H/2]，yOut的尾轴需要小超过5120。
+    - scaleOut参数中，shape不超过7维，不小于1维，shape为[N,...]，shape与yOut去除尾轴后的shape一致。
+  <!-- end id8 -->
+
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
   第一段接口会完成入参校验，出现以下场景时报错：
 
@@ -306,28 +336,34 @@ aclnnStatus aclnnDequantSwigluQuant(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn_return_code.md)。
 
 ## 约束说明
 
 - 确定性计算：
   - aclnnDequantSwigluQuant默认确定性实现。
 
+<!-- npu="910b" id9 -->
 - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：
   - x的最后一维需要是2的倍数，且x的维数必须大于1维。
   - 当quantModeOptional为static时，quantScaleOptional和quantOffsetOptional为1维，值为1；quantModeOptional为dynamic时，quantScaleOptional和quantOffsetOptional的维数为1维，值为x的最后一维除以2。
+<!-- end id9 -->
+<!-- npu="950" id10 -->
 - <term>Ascend 950PR/Ascend 950DT</term>：
   - 输入x的最后一维需要是2的倍数，且x的维数必须大于1维。
   - 当输入x的数据类型为INT32时，weightScaleOptional不能为空；当输入x的数据类型不为INT32时，weightScaleOptional不允许输入，传入空指针。
   - 当输入x的数据类型不为INT32时，activationScaleOptional不允许输入，传入空指针。
   - 当输入x的数据类型不为INT32时，biasOptional不允许输入，传入空指针。
   - 输出yOut的尾轴不超过5120。
+<!-- end id10 -->
 
-- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：算子支持的输入张量的内存大小有上限，校验公式：weightScaleOptional张量内存大小+biasOptional张量内存大小+quantScaleOptional张量内存大小+quantOffsetOptional张量内存大小 + （activationScaleOptional张量内存大小 + scaleOut张量内存大小）/40  + x张量最后一维H内存大小 * 10 < 192KB。
+<!-- npu="A3,910b" id11 -->
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：算子支持的输入张量的内存大小有上限，校验公式：weightScaleOptional张量内存大小+biasOptional张量内存大小+quantScaleOptional张量内存大小+quantOffsetOptional张量内存大小 +（activationScaleOptional张量内存大小 + scaleOut张量内存大小）/40  + x张量最后一维H内存大小 * 10 < 192KB。
+<!-- end id11 -->
 
 ## 调用示例
 
-示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。
+示例代码如下，仅供参考，具体编译和执行过程请参考[编译与运行样例](../../../docs/zh/context/compile_and_run_sample.md)。
 
 ```C++
 #include <iostream>

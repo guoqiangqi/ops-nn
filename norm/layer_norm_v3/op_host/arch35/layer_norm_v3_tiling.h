@@ -129,7 +129,6 @@ TILING_DATA_FIELD_DEF(int32_t, powerOfTwoForR);
 TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(int8_t, nullptrGamma);
 TILING_DATA_FIELD_DEF(int8_t, nullptrBeta);
-TILING_DATA_FIELD_DEF(int64_t, binaryTmpSize);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(LayerNormV3_500, LayerNormV3TilingDataRegBaseTwoPassPerf)
@@ -344,15 +343,15 @@ protected:
     ge::graphStatus PostTiling() override;
 
 protected:
-    ge::graphStatus InputDtypeCheck(ge::DataType xDtype, ge::DataType gammaDtype, ge::DataType betaDtype);
+    ge::graphStatus InputDtypeCheck(ge::DataType xDtype, ge::DataType gammaDtype, ge::DataType betaDtype) const;
     bool isFloatDtype(ge::DataType dtype) const;
     int64_t GetDTypeKey(ge::DataType tensorDtype, ge::DataType paramDtype) const;
     ge::graphStatus InputShapeAndAxisCheck(const gert::Shape& xShape, const gert::Shape& gammaShape,
                                            const gert::Shape& betaShape, int64_t& beginNormAxis,
-                                           int64_t& beginParamsAxis);
+                                           int64_t& beginParamsAxis) const;
     ge::graphStatus OutputShapeCheck(const gert::Shape& xShape, int64_t beginNormAxis);
     ge::graphStatus OutputDtypeCheck(ge::DataType xDtype, ge::DataType gammaDtype, ge::DataType yDtype,
-                                     ge::DataType meanDtype, ge::DataType rstdDtype);
+                                     ge::DataType meanDtype, ge::DataType rstdDtype) const;
     bool isIndexValid(const gert::Shape& xShape, int64_t beginAxis) const;
     ge::graphStatus GetCommonPlatformInfo(const LayerNormV3CompileInfo* compileInfo);
 };
@@ -403,7 +402,6 @@ public:
 protected:
     int64_t GetUBCanUseSize();
     int64_t GetRowWeight();
-    int64_t CalcBinaryTmpPerRow();
     bool CanFitInBuffer(int64_t curA);
     bool IsCapable() override;
     uint64_t GetTilingKey() const override;
@@ -412,7 +410,6 @@ protected:
     ge::graphStatus PostTiling() override;
 
     int64_t blockNum_;
-    int64_t binaryTmpPerRow_ = 0;
 };
 
 class LayerNormV3RegBaseNoReduceTiling : public LayerNormV3TilingBase {

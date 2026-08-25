@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -13,31 +13,14 @@
  * \brief
  */
 #include "register/op_impl_registry.h"
-#include "log/log.h"
+#include "op_common/op_host/infershape_elewise_util.h"
 
 using namespace ge;
-
 namespace ops {
-static constexpr int64_t IDX_0 = 0;
 
-static ge::graphStatus InferShapeSigmoid(gert::InferShapeContext* context)
+static ge::graphStatus InferShape4Sigmoid(gert::InferShapeContext* context)
 {
-    OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
-    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeSigmoid");
-
-    // get input shapes
-    const gert::Shape* xShape = context->GetInputShape(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
-
-    // get output shapes
-    gert::Shape* yShape = context->GetOutputShape(IDX_0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
-
-    // 填充输出shape大小
-    *yShape = *xShape;
-    OP_LOGD(context->GetNodeName(), "End to do InferShapeSigmoid");
-    return GRAPH_SUCCESS;
+    return Ops::Base::InferShape4Elewise(context);
 }
-
-IMPL_OP_INFERSHAPE(Sigmoid).InferShape(InferShapeSigmoid);
+IMPL_OP_INFERSHAPE(Sigmoid).InferShape(InferShape4Sigmoid);
 } // namespace ops

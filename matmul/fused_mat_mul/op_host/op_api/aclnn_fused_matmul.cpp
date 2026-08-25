@@ -43,6 +43,7 @@ const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_BUILT_IN = {
 static constexpr size_t DIM_LEN_MIN = 2;
 static constexpr size_t DIM_LEN_MAX = 3;
 static constexpr size_t DIM_LEN_MAX_RELU = 6;
+static constexpr float FUSED_MATMUL_DEFAULT_SCALE_VALUE = 1.0F;
 
 static const std::vector<const char*> kAllSupportedOpTypes = {"",         "16cast32",  "add", "mul",
                                                               "gelu_erf", "gelu_tanh", "relu"};
@@ -69,13 +70,17 @@ bool IsInSupportedOpTypes(const char* fusedOpType, const std::vector<const char*
     return false;
 }
 
-// inner_precise默认为1；仅普通2D matmul在cubeMathType是USE_FP32_ADD，且fusedOpType为add/mul，
+// inner_precise默认为1；2D MatMul和3D BatchMatMul在cubeMathType为USE_FP32_ADD，且fusedOpType为add/mul，
 // x/x2/x3均为同一种fp16或bf16类型时，inner_precise取0。
 static int64_t GetInnerPrecise(const aclTensor* x, const aclTensor* x2, const aclTensor* x3, const char* fusedOpType,
                                int8_t cubeMathType)
 {
-    bool isPlainMatmul = x->GetViewShape().GetDimNum() == DIM_LEN_MIN && x2->GetViewShape().GetDimNum() == DIM_LEN_MIN;
-    if (isPlainMatmul && cubeMathType == USE_FP32_ADD && IsInSupportedOpTypes(fusedOpType, kSupportedX3OpTypes) &&
+    int64_t xDimNum = x->GetViewShape().GetDimNum();
+    int64_t x2DimNum = x2->GetViewShape().GetDimNum();
+    bool isMatmulOrBatchMatmul = (xDimNum == DIM_LEN_MIN && x2DimNum == DIM_LEN_MIN) ||
+                                 (xDimNum == DIM_LEN_MAX && x2DimNum == DIM_LEN_MAX);
+    if (isMatmulOrBatchMatmul && cubeMathType == USE_FP32_ADD &&
+        IsInSupportedOpTypes(fusedOpType, kSupportedX3OpTypes) &&
         (x->GetDataType() == DataType::DT_FLOAT16 || x->GetDataType() == DataType::DT_BF16) &&
         x->GetDataType() == x2->GetDataType() && x3 != nullptr && x3->GetDataType() == x->GetDataType()) {
         return INNER_PRECISE_HIGH_PRECISION;
@@ -182,18 +187,20 @@ static bool CheckDtypeValid(const aclTensor* x, const aclTensor* x2, const aclTe
     return true;
 }
 
-static bool CheckNoBroadcastBatchShape(const aclTensor* x, const aclTensor* x2, const aclTensor* y)
+static bool CheckNoBroadcastBatchShape(const aclTensor* x, const aclTensor* x2, const aclTensor* y,
+                                       const char* fusedOpType)
 {
     const auto& xShape = x->GetViewShape();
     const auto& x2Shape = x2->GetViewShape();
     const auto& yShape = y->GetViewShape();
+    const char* opTypeForLog = strcmp(fusedOpType, "") == 0 ? "empty" : fusedOpType;
     size_t batchDimNum = xShape.GetDimNum() - DIM_LEN_MIN;
     for (size_t i = 0; i < batchDimNum; ++i) {
         if (xShape[i] != x2Shape[i] || xShape[i] != yShape[i]) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "relu or empty op type only supports no-broadcast batch shape, but x batch dim[%zu] is %ld, "
+                    "%s op type only supports no-broadcast batch shape, but x batch dim[%zu] is %ld, "
                     "x2 batch dim[%zu] is %ld, y batch dim[%zu] is %ld.",
-                    i, xShape[i], i, x2Shape[i], i, yShape[i]);
+                    opTypeForLog, i, xShape[i], i, x2Shape[i], i, yShape[i]);
             return false;
         }
     }
@@ -266,6 +273,22 @@ static bool CheckBiasShape(const aclTensor* bias)
     return true;
 }
 
+static bool CheckKZeroBias(const aclTensor* x, const aclTensor* bias)
+{
+    if (bias == nullptr) {
+        return true;
+    }
+    const auto& xShape = x->GetViewShape();
+    const size_t xDimNum = xShape.GetDimNum();
+    if (xDimNum == 0 || xShape[xDimNum - 1] != 0) {
+        return true;
+    }
+    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+        "aclnnFusedMatmul", "x1", op::ToString(xShape).GetString(),
+        "When optional parameter bias exists, the K-axis of x1 must be a positive number");
+    return false;
+}
+
 static inline bool CheckShape(const aclTensor* x, const aclTensor* x2, const aclTensor* x3, const char* fusedOpType,
                               const aclTensor* y)
 {
@@ -296,9 +319,7 @@ static inline bool CheckShape(const aclTensor* x, const aclTensor* x2, const acl
         return false;
     }
 
-    if (isReluOrEmpty) {
-        CHECK_RET(CheckNoBroadcastBatchShape(x, x2, y), false);
-    }
+    CHECK_RET(CheckNoBroadcastBatchShape(x, x2, y, fusedOpType), false);
     if (isGelu) {
         CHECK_RET(CheckGeluBatchShape(x), false);
     }
@@ -308,8 +329,88 @@ static inline bool CheckShape(const aclTensor* x, const aclTensor* x2, const acl
     return true;
 }
 
+static bool HasNonDefaultScale(const aclScalar* scaleOptional)
+{
+    return scaleOptional != nullptr && scaleOptional->ToFloat() != FUSED_MATMUL_DEFAULT_SCALE_VALUE;
+}
+
+static bool CheckScaleParam(const aclScalar* scaleOptional, const char* name)
+{
+    if (scaleOptional == nullptr) {
+        return true;
+    }
+    const auto scaleType = scaleOptional->GetDataType();
+    if (scaleType != DataType::DT_FLOAT && scaleType != DataType::DT_FLOAT16 && scaleType != DataType::DT_BF16) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "%s only supports float32, float16 or bfloat16.", name);
+        return false;
+    }
+    return true;
+}
+
+static bool CheckScaleParams(const aclScalar* alphaOptional, const aclScalar* betaOptional)
+{
+    return CheckScaleParam(alphaOptional, "alphaOptional") && CheckScaleParam(betaOptional, "betaOptional");
+}
+
+static bool CheckFmmWithScaleAddScenario(const aclTensor* x, const aclTensor* x2, const aclTensor* bias,
+                                         const aclTensor* x3, const char* fusedOpType, const aclTensor* y)
+{
+    if (std::strcmp(fusedOpType, "add") != 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Alpha or beta scale is only supported when fusedOpType is add.");
+        return false;
+    }
+    if (!IsNpuArch3510Series()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Alpha or beta scale is only supported on Ascend 950.");
+        return false;
+    }
+    if (bias != nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The scale_add scenario does not support bias.");
+        return false;
+    }
+    if (x3 == nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The scale_add scenario requires x3.");
+        return false;
+    }
+    auto dataType = x->GetDataType();
+    if ((dataType != DataType::DT_FLOAT16 && dataType != DataType::DT_BF16) || x2->GetDataType() != dataType ||
+        x3->GetDataType() != dataType || y->GetDataType() != dataType) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The scale_add scenario requires x, x2, x3 and y to have the same FP16 or BF16 dtype.");
+        return false;
+    }
+    if (IsTransposeLastTwoDims(x) || IsTransposeLastTwoDims(x2)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The scale_add scenario does not support transposed x or x2; expected x[B,M,K] and "
+                "x2[B,K,N].");
+        return false;
+    }
+
+    const auto& xShape = x->GetViewShape();
+    const auto& x2Shape = x2->GetViewShape();
+    const auto& x3Shape = x3->GetViewShape();
+    const auto& yShape = y->GetViewShape();
+    if (xShape.GetDimNum() != DIM_LEN_MAX || x2Shape.GetDimNum() != DIM_LEN_MAX || x3Shape.GetDimNum() != DIM_LEN_MAX ||
+        yShape.GetDimNum() != DIM_LEN_MAX) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The scale_add scenario requires 3D x, x2, x3 and y.");
+        return false;
+    }
+
+    bool batchMatched = xShape[0] == x2Shape[0] && xShape[0] == x3Shape[0] && xShape[0] == yShape[0];
+    bool matmulMatched = xShape[2] == x2Shape[1];
+    bool outputMatched = xShape[1] == x3Shape[1] && xShape[1] == yShape[1] && x2Shape[2] == x3Shape[2] &&
+                         x2Shape[2] == yShape[2];
+    bool positiveShape = xShape[0] > 0 && xShape[1] > 0 && xShape[2] > 0 && x2Shape[2] > 0;
+    if (!batchMatched || !matmulMatched || !outputMatched || !positiveShape) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The scale_add scenario requires x[B,M,K] * x2[B,K,N] + x3[B,M,N] -> y[B,M,N].");
+        return false;
+    }
+    return true;
+}
+
 static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* x2, const aclTensor* bias, const aclTensor* x3,
-                               const char* fusedOpType, int8_t cubeMathType, const aclTensor* y)
+                               const aclScalar* alphaOptional, const aclScalar* betaOptional, const char* fusedOpType,
+                               int8_t cubeMathType, const aclTensor* y)
 {
     // 检验fusedOpType类型是否合法
     CHECK_RET(CheckFusedOpType(fusedOpType), ACLNN_ERR_PARAM_INVALID);
@@ -318,6 +419,7 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* x2, const ac
 
     // 2. 检查A和B是否为2维，且是否满足matmul shape MN 与传入的x3 shape Mn相同
     CHECK_RET(CheckShape(x, x2, x3, fusedOpType, y), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckKZeroBias(x, bias), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckBiasShape(bias), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查输入的数据类型是否在支持的数据类型之内
@@ -329,11 +431,15 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* x2, const ac
     // 5. 检查cubeMathType
     CHECK_RET(CheckMathType(x, x2, cubeMathType), ACLNN_ERR_PARAM_INVALID);
 
+    CHECK_RET(CheckScaleParams(alphaOptional, betaOptional), ACLNN_ERR_PARAM_INVALID);
+    if (HasNonDefaultScale(alphaOptional) || HasNonDefaultScale(betaOptional)) {
+        CHECK_RET(CheckFmmWithScaleAddScenario(x, x2, bias, x3, fusedOpType, y), ACLNN_ERR_PARAM_INVALID);
+    }
+
     return ACLNN_SUCCESS;
 }
 
 static constexpr int64_t SMALL_THRESHOLD = 16;
-
 static bool IsX3NoBatch(const aclTensor* x, const aclTensor* x2, const aclTensor* x3)
 {
     if (x3 == nullptr) {
@@ -373,6 +479,10 @@ static const aclTensor* BuildSplitEpilogueOp(const aclTensor* splitMmOut, const 
     CHECK_RET(contiguousMmOut != nullptr, nullptr);
     const aclTensor* fusionOut = nullptr;
     if (contiguousX3 != nullptr) {
+        if (contiguousMmOut->GetDataType() == DataType::DT_FLOAT && contiguousX3->GetDataType() != DataType::DT_FLOAT) {
+            contiguousX3 = l0op::Cast(contiguousX3, DataType::DT_FLOAT, executor);
+            CHECK_RET(contiguousX3 != nullptr, nullptr);
+        }
         int64_t x3Numel = contiguousX3->GetViewShape().GetShapeSize();
         int64_t mmOutNumel = contiguousMmOut->GetViewShape().GetShapeSize();
         if (x3Numel <= 0 || mmOutNumel % x3Numel != 0) {
@@ -418,12 +528,17 @@ static const aclTensor* BuildSplitEpilogueOp(const aclTensor* splitMmOut, const 
 */
 static const aclTensor* BuildSplitFusedMatMulGraph(const aclTensor* x, const aclTensor* x2, const aclTensor* bias,
                                                    const aclTensor* x3, const aclTensor* y, const MmOpInfo& mmOpInfo,
-                                                   const char* fusedOpType, int8_t cubeMathType,
+                                                   const char* fusedOpType, int8_t cubeMathType, bool isHighPrecision,
                                                    aclOpExecutor* executor)
 {
     bool is2D = (x->GetViewShape().GetDimNum() == static_cast<int64_t>(DIM_LEN_MIN) &&
                  x2->GetViewShape().GetDimNum() == static_cast<int64_t>(DIM_LEN_MIN));
-    auto splitMmOut = BuildSplitMatmulOp(x, x2, bias, y, is2D, cubeMathType, executor);
+    const aclTensor* splitMmDesc = y;
+    if (isHighPrecision) {
+        splitMmDesc = executor->AllocTensor(y->GetViewShape(), DataType::DT_FLOAT, Format::FORMAT_ND);
+        CHECK_RET(splitMmDesc != nullptr, nullptr);
+    }
+    auto splitMmOut = BuildSplitMatmulOp(x, x2, bias, splitMmDesc, is2D, cubeMathType, executor);
     CHECK_RET(splitMmOut != nullptr, nullptr);
     auto contiguousX3 = x3;
     if (contiguousX3 != nullptr) {
@@ -436,12 +551,16 @@ static const aclTensor* BuildSplitFusedMatMulGraph(const aclTensor* x, const acl
 }
 
 static const aclTensor* BuildDirectFusedMatMulOutput(const aclTensor* x, const aclTensor* x2, const aclTensor* bias,
-                                                     const aclTensor* x3, const aclTensor* y, const MmOpInfo& mmOpInfo,
-                                                     const char* fusedOpType, int64_t innerPrecise,
-                                                     aclOpExecutor* executor)
+                                                     const aclTensor* x3, float alpha, float beta, const aclTensor* y,
+                                                     const MmOpInfo& mmOpInfo, const char* fusedOpType,
+                                                     int64_t innerPrecise, aclOpExecutor* executor)
 {
     const aclTensor* mmOut = nullptr;
-    if (std::strcmp(fusedOpType, "16cast32") == 0) {
+    if (std::strcmp(fusedOpType, "scale_add") == 0) {
+        mmOut = l0op::FusedMatMulWithScaleAddNd(x, x2, bias, x3, alpha, beta, mmOpInfo.shapeInfo.transposeX1,
+                                                mmOpInfo.shapeInfo.transposeX2, mmOpInfo.enableHf32, innerPrecise,
+                                                executor);
+    } else if (std::strcmp(fusedOpType, "16cast32") == 0) {
         mmOut = l0op::FusedMatMul16Cast32(x, x2, bias, x3, mmOpInfo.shapeInfo.transposeX1,
                                           mmOpInfo.shapeInfo.transposeX2, mmOpInfo.enableHf32, fusedOpType,
                                           innerPrecise, executor);
@@ -460,9 +579,9 @@ static const aclTensor* BuildDirectFusedMatMulOutput(const aclTensor* x, const a
 }
 
 static const aclTensor* BuildDirectFusedMatMulGraph(const aclTensor* x, const aclTensor* x2, const aclTensor* bias,
-                                                    const aclTensor* x3, const aclTensor* y, MmOpInfo mmOpInfo,
-                                                    const char* fusedOpType, int8_t cubeMathType,
-                                                    aclOpExecutor* executor)
+                                                    const aclTensor* x3, float alpha, float beta, const aclTensor* y,
+                                                    MmOpInfo mmOpInfo, const char* fusedOpType, int8_t cubeMathType,
+                                                    bool hasScaleInput, aclOpExecutor* executor)
 {
     auto selfCastOut = x;
     bool selfCastRes = ContiguousAndCast(x, selfCastOut, mmOpInfo.shapeInfo.transposeX1,
@@ -479,14 +598,15 @@ static const aclTensor* BuildDirectFusedMatMulGraph(const aclTensor* x, const ac
         contiguousBias = ContiguousBias(x, bias, executor);
         CHECK_RET(contiguousBias != nullptr, nullptr);
     }
-    // Reuse MatMul/BMM handling for k/m/n == 1 reshape and transpose normalization.
     auto selfReshapeOutput = selfCastOut;
     auto mat2ReshapeOutput = mat2CastOut;
     bool ifKEqual1 = false;
     if (x->GetViewShape().GetDimNum() > DIM_LEN_MIN) {
+        // scale_add tiling currently does not support transposed x2. Keep the original x2 layout when N=1.
+        const bool enableNEqual1Transpose = !hasScaleInput;
         CHECK_RET(ProcessEqual1Cases(selfCastOut, mat2CastOut, mmOpInfo, contiguousBias, mmOpInfo.shapeInfo.transposeX1,
                                      mmOpInfo.shapeInfo.transposeX2, selfReshapeOutput, mat2ReshapeOutput, executor,
-                                     ifKEqual1) != -1,
+                                     ifKEqual1, enableNEqual1Transpose) != -1,
                   nullptr);
     } else {
         CHECK_RET(ProcessSpecialCases(selfCastOut, mat2CastOut, mmOpInfo, contiguousBias, selfReshapeOutput,
@@ -507,13 +627,15 @@ static const aclTensor* BuildDirectFusedMatMulGraph(const aclTensor* x, const ac
         CHECK_RET(contiguousX3 != nullptr, nullptr);
     }
     int64_t innerPrecise = GetInnerPrecise(x, x2, x3, fusedOpType, cubeMathType);
-    return BuildDirectFusedMatMulOutput(selfCastOut, mat2CastOut, contiguousBias, contiguousX3, y, mmOpInfo,
-                                        fusedOpType, innerPrecise, executor);
+    const char* internalFusedOpType = hasScaleInput ? "scale_add" : fusedOpType;
+    return BuildDirectFusedMatMulOutput(selfCastOut, mat2CastOut, contiguousBias, contiguousX3, alpha, beta, y,
+                                        mmOpInfo, internalFusedOpType, innerPrecise, executor);
 }
 
 static const aclTensor* BuildFusedMatMulGraph(const aclTensor* x, const aclTensor* x2, const aclTensor* bias,
-                                              const aclTensor* x3, const aclTensor* y, const char* fusedOpType,
-                                              int8_t cubeMathType, aclOpExecutor* executor)
+                                              const aclTensor* x3, float alpha, float beta, const aclTensor* y,
+                                              const char* fusedOpType, int8_t cubeMathType, bool hasScaleInput,
+                                              aclOpExecutor* executor)
 {
     // 空tensor 处理，对于非16Cast32放开空tensor
     bool allowEmptyTensor = IsInSupportedOpTypes(fusedOpType, kSupportedEmptyTensorOpTypes);
@@ -529,10 +651,12 @@ static const aclTensor* BuildFusedMatMulGraph(const aclTensor* x, const aclTenso
     }
     int64_t innerPrecise = GetInnerPrecise(x, x2, x3, fusedOpType, cubeMathType);
     // Split small cases through common MatMul/BMM graph builders.
-    if (IsNpuArch3510Series() && IsInSupportedOpTypes(fusedOpType, kSupportedX3OpTypes) &&
-        innerPrecise == INNER_PRECISE_HIGH_PERFORMANCE) {
-        int64_t selfDimNum = x->GetViewShape().GetDimNum();
-        int64_t mat2DimNum = x2->GetViewShape().GetDimNum();
+    int64_t selfDimNum = x->GetViewShape().GetDimNum();
+    int64_t mat2DimNum = x2->GetViewShape().GetDimNum();
+    bool isHighPrecisionBmm = innerPrecise == INNER_PRECISE_HIGH_PRECISION && selfDimNum == DIM_LEN_MAX &&
+                              mat2DimNum == DIM_LEN_MAX;
+    if (!hasScaleInput && IsNpuArch3510Series() && IsInSupportedOpTypes(fusedOpType, kSupportedX3OpTypes) &&
+        (innerPrecise == INNER_PRECISE_HIGH_PERFORMANCE || isHighPrecisionBmm)) {
         const auto& selfShape = x->GetViewShape();
         const auto& mat2Shape = x2->GetViewShape();
         int64_t realM = selfShape[selfDimNum - 2];
@@ -540,10 +664,12 @@ static const aclTensor* BuildFusedMatMulGraph(const aclTensor* x, const aclTenso
         int64_t realN = mat2Shape[mat2DimNum - 1];
         bool needSplit = (realK == 1) || (realN < SMALL_THRESHOLD || realM < SMALL_THRESHOLD) || IsX3NoBatch(x, x2, x3);
         if (needSplit) {
-            return BuildSplitFusedMatMulGraph(x, x2, bias, x3, y, mmOpInfo, fusedOpType, cubeMathType, executor);
+            return BuildSplitFusedMatMulGraph(x, x2, bias, x3, y, mmOpInfo, fusedOpType, cubeMathType,
+                                              isHighPrecisionBmm, executor);
         }
     }
-    return BuildDirectFusedMatMulGraph(x, x2, bias, x3, y, mmOpInfo, fusedOpType, cubeMathType, executor);
+    return BuildDirectFusedMatMulGraph(x, x2, bias, x3, alpha, beta, y, mmOpInfo, fusedOpType, cubeMathType,
+                                       hasScaleInput, executor);
 }
 
 } // namespace
@@ -553,14 +679,19 @@ aclnnStatus aclnnFusedMatmulGetWorkspaceSize(const aclTensor* x1, const aclTenso
                                              const aclTensor* y, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnFusedMatmul, DFX_IN(x1, x2, bias, x3, fusedOpType, cubeMathType), DFX_OUT(y));
+    OP_LOGW("aclnnFusedMatmul is being phased out. Use the fused_matmul Torch API or "
+            "aclnnFusedMatmulV2 instead.");
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     // 固定写法，参数检查
-    auto ret = CheckParams(x1, x2, bias, x3, fusedOpType, cubeMathType, y);
+    auto ret = CheckParams(x1, x2, bias, x3, nullptr, nullptr, fusedOpType, cubeMathType, y);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
     // 构造fusedmatmul计算器
-    auto matmulOut = BuildFusedMatMulGraph(x1, x2, bias, x3, y, fusedOpType, cubeMathType, uniqueExecutor.get());
+    auto matmulOut = BuildFusedMatMulGraph(x1, x2, bias, x3, FUSED_MATMUL_DEFAULT_SCALE_VALUE,
+                                           FUSED_MATMUL_DEFAULT_SCALE_VALUE, y, fusedOpType, cubeMathType, false,
+                                           uniqueExecutor.get());
     CHECK_RET(matmulOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     if (matmulOut->IsEmpty()) {
         // 当输出为空tensor的场景，空tensor处理
@@ -580,5 +711,42 @@ aclnnStatus aclnnFusedMatmul(void* workspace, uint64_t workspaceSize, aclOpExecu
 {
     L2_DFX_PHASE_2(aclnnFusedMatmul);
     // 固定写法，调用框架能力，完成计算
+    return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
+}
+
+aclnnStatus aclnnFusedMatmulV2GetWorkspaceSize(const aclTensor* x1, const aclTensor* x2, const aclTensor* bias,
+                                               const aclTensor* x3, const aclScalar* alphaOptional,
+                                               const aclScalar* betaOptional, const char* fusedOpType,
+                                               int8_t cubeMathType, const aclTensor* y, uint64_t* workspaceSize,
+                                               aclOpExecutor** executor)
+{
+    L2_DFX_PHASE_1(aclnnFusedMatmulV2, DFX_IN(x1, x2, bias, x3, alphaOptional, betaOptional, fusedOpType, cubeMathType),
+                   DFX_OUT(y));
+    auto uniqueExecutor = CREATE_EXECUTOR();
+    CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+    OP_CHECK_COMM_INPUT(workspaceSize, executor);
+    auto ret = CheckParams(x1, x2, bias, x3, alphaOptional, betaOptional, fusedOpType, cubeMathType, y);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    const float alphaValue = alphaOptional == nullptr ? FUSED_MATMUL_DEFAULT_SCALE_VALUE : alphaOptional->ToFloat();
+    const float betaValue = betaOptional == nullptr ? FUSED_MATMUL_DEFAULT_SCALE_VALUE : betaOptional->ToFloat();
+    const bool hasScaleInput = HasNonDefaultScale(alphaOptional) || HasNonDefaultScale(betaOptional);
+    auto matmulOut = BuildFusedMatMulGraph(x1, x2, bias, x3, alphaValue, betaValue, y, fusedOpType, cubeMathType,
+                                           hasScaleInput, uniqueExecutor.get());
+    CHECK_RET(matmulOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    if (matmulOut->IsEmpty()) {
+        *workspaceSize = 0;
+        uniqueExecutor.ReleaseTo(executor);
+        return ACLNN_SUCCESS;
+    }
+    CHECK_RET(l0op::ViewCopy(matmulOut, y, uniqueExecutor.get()) != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+    uniqueExecutor.ReleaseTo(executor);
+    return ACLNN_SUCCESS;
+}
+
+aclnnStatus aclnnFusedMatmulV2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+{
+    L2_DFX_PHASE_2(aclnnFusedMatmulV2);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }

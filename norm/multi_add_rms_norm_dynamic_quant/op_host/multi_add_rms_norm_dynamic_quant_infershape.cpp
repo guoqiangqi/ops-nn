@@ -18,6 +18,8 @@
 #include "register/op_def_registry.h"
 #include "log/log.h"
 #include "util/math_util.h"
+#include "util/shape_util.h"
+#include "platform/platform_info.h"
 
 using namespace ge;
 
@@ -40,11 +42,12 @@ static bool InferReduceShape(const gert::Shape* xShape, const gert::Shape* gamma
 {
     size_t xDimNum = xShape->GetDimNum();
     size_t gammaDimNum = gammaShape->GetDimNum();
+    // 保护必须在相减之前:size_t 下溢会把 SetDimNum 的入参变成天文数字 → GeShape 分配巨型维度数组 → bad_alloc
+    OP_CHECK_IF(xDimNum < gammaDimNum, OP_LOGD("InferReduceShape", "Get invalid x and gamma DimNum"), return false);
     reduceShape->SetDimNum(xDimNum - gammaDimNum);
 
     int64_t xDimValue = 0;
 
-    OP_CHECK_IF(xDimNum < gammaDimNum, OP_LOGD("InferReduceShape", "Get invalid x and gamma DimNum"), return false);
     for (size_t i = 0; i < xDimNum - gammaDimNum; i++) {
         xDimValue = xShape->GetDim(i);
         reduceShape->SetDim(i, xDimValue);
@@ -72,9 +75,13 @@ static ge::graphStatus InferShape4MultiAddRmsNormDynamicQuant(gert::InferShapeCo
     int64_t x1Num = inputInfo->GetInstanceNum();
 
     // get input shapes
-    const gert::Shape* x2Shape = context->GetInputShape(X2_IDX + x1Num - 1);
+    // 按 IR 索引取,不要用 GetInputShape(IR_IDX + x1Num - 1) 手算展平偏移:
+    // GE 的 create_dynamic_input_x1() 会把动态输入【追加到静态输入之后】(实测端口序 x2,gamma,x1),
+    // 手算偏移会把 x2/gamma 取反 → InferReduceShape 拿到 x=[64]/gamma=[4,64]。
+    (void)x1Num;
+    const gert::Shape* x2Shape = context->GetRequiredInputShape(X2_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, x2Shape);
-    const gert::Shape* gammaShape = context->GetInputShape(GAMMA_IDX + x1Num - 1);
+    const gert::Shape* gammaShape = context->GetRequiredInputShape(GAMMA_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, gammaShape);
     // get output shapes
     gert::Shape* y1Shape = context->GetOutputShape(Y1_IDX);
@@ -98,6 +105,49 @@ static ge::graphStatus InferShape4MultiAddRmsNormDynamicQuant(gert::InferShapeCo
     bool smooth1Exist = CheckOptionalShapeExisting(smooth1Shape);
     const gert::Shape* smooth2Shape = context->GetOptionalInputShape(SMOOTH2_IDX);
     bool smooth2Exist = CheckOptionalShapeExisting(smooth2Shape);
+
+    // A5(Ascend950/arch35)独立 infershape 分支:处理完直接 return,不落入下方 A2 代码;
+    // A2(910b/910_93/310p)逻辑逐字保持不变(见下方原始 gamma/smooth 校验与 InferReduceShape)。
+    // 注:拿不到 platform 或非 Ascend950 一律走 ascend910b 分支——ascend910b 行为不因 ascend950 适配而改变(含 UT faker
+    // 未灌 platform 场景)。
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optionalInfo;
+    bool isAscend950 = (fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(
+                            platformInfo, optionalInfo) == ge::GRAPH_SUCCESS) &&
+                       (platformInfo.str_info.short_soc_version == "Ascend950");
+    if (isAscend950) {
+        // gamma 与 smooth 一致性校验交给 regbase tiling(CheckInputShapeValue);此处不做以避免 GE 图 prepare
+        // 阶段 optional smooth 占位/索引 shape 误判(对齐姊妹算子 add_rms_norm_dynamic_quant 的 infershape)。
+        bool onlyScale2 = (!smooth1Exist) && smooth2Exist;
+        OP_CHECK_IF(
+            onlyScale2,
+            OP_LOGE(context->GetNodeName(), "Dynamic MultiAddRmsNormDynamicQuant Not support only have scale2."),
+            return ge::GRAPH_FAILED);
+        // GE 图编译期未知 rank:提前设输出 shape 并 return,否则 InferReduceShape 用未知 rank 误算、tiling 见未知 rank
+        // 挂。
+        if (Ops::Base::IsUnknownRank(*x2Shape) || Ops::Base::IsUnknownRank(*gammaShape)) {
+            Ops::Base::SetUnknownRank(*outScale1Shape);
+            if (smooth2Exist) {
+                *outScale2Shape = *outScale1Shape;
+                *y2Shape = *x2Shape;
+            } else {
+                *y2Shape = gert::Shape({1});
+                *outScale2Shape = gert::Shape({1});
+            }
+            OP_LOGI(context, "End to do InferShape4MultiAddRmsNormDynamicQuant with unknown rank.");
+            return ge::GRAPH_SUCCESS;
+        }
+        InferReduceShape(x2Shape, gammaShape, outScale1Shape);
+        if (smooth2Exist) {
+            *y2Shape = *x2Shape;
+            *outScale2Shape = *outScale1Shape;
+        } else {
+            *y2Shape = gert::Shape({1});
+            *outScale2Shape = gert::Shape({1});
+        }
+        OP_LOGI(context, "End to do InferShape4MultiAddRmsNormDynamicQuant (Ascend950)");
+        return ge::GRAPH_SUCCESS;
+    }
 
     OP_CHECK_IF(smooth1Exist && (*gammaShape != *smooth1Shape),
                 OP_LOGE(context->GetNodeName(), "GammaShape is not same to smooth1Shape."), return ge::GRAPH_FAILED);

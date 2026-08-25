@@ -12,7 +12,7 @@
 #include "foreach_mul_list.h"
 #include "../../foreach_utils/op_host/foreach_contiguous_helper.h"
 #include "aclnn_kernels/contiguous.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "op_api/aclnn_util.h"
 #include "opdev/op_dfx.h"
@@ -29,7 +29,8 @@ extern "C" {
 static const std::initializer_list<DataType> EMPTY_LIST = {};
 
 static const std::initializer_list<DataType> ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST = {
-    DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_INT32, DataType::DT_BF16};
+    DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_INT32, DataType::DT_BF16,
+    DataType::DT_INT16, DataType::DT_INT8,    DataType::DT_UINT8};
 
 static inline bool CheckNotNull(const aclTensorList* x1, const aclTensorList* x2, const aclTensorList* out)
 {

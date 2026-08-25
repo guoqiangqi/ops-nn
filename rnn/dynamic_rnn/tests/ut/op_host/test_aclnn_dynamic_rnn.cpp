@@ -12,7 +12,7 @@
  * \file test_aclnn_dynamic_rnn.cpp
  * \brief
  */
-#include "../../../op_host/op_api/aclnn_lstm.h"
+#include "../../../op_api/aclnn_lstm.h"
 
 #include <vector>
 #include <array>
@@ -22,7 +22,7 @@
 #include "op_api_ut_common/tensor_desc.h"
 #include "op_api_ut_common/scalar_desc.h"
 #include "op_api_ut_common/op_api_ut.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 
 #include "opdev/platform.h"
 

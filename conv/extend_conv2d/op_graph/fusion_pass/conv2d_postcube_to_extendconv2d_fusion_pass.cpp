@@ -39,7 +39,7 @@ void Conv2DPostCubeToExtendConv2DFusionPass::InitMember()
 
 bool Conv2DPostCubeToExtendConv2DFusionPass::MeetRequirements(const GNode& convNode)
 {
-    FUSION_PASS_CHECK(!ConvFusionUtilsPass::CheckSocList(SUPPORT_SOC_LIST, npuArch),
+    FUSION_PASS_CHECK(!ConvFusionUtilsPass::CheckSocList(SUPPORT_SOC_LIST, npuArch, true),
                       OP_LOGD(FUSION_NAME, "Current soc not supported, no fusion."), return false);
 
     OP_LOGD(convDescInfo.nodeNameStr, "Begin to do Conv2DPostCubeToExtendConv2DFusionPass.");
@@ -58,15 +58,14 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::MeetRequirements(const GNode& convN
 
     // Check cur node's formats whether it is supported.
     std::vector<Format> convFormats = {convDescInfo.fmapFormat, convDescInfo.filterFormat, convDescInfo.outputFormat};
-    auto convSupportFormats = npuArch == NpuArch::DAV_5102 ? CONV_SUPPORT_FORMATS_DAV_5102 :
-                                                             CONV_SUPPORT_FORMATS_DAV_3510;
+    auto convSupportFormats = CONV_SUPPORT_FORMATS_MAP.at(ConvFusionUtilsPass::GetArchKey());
     FUSION_PASS_CHECK(!ConvFusionUtilsPass::CheckSupportList<Format>(convSupportFormats, convFormats),
                       OP_LOGD(convDescInfo.nodeNameStr, "Conv2D format not supported, no fusion."), return false);
 
     return true;
 }
 
-AscendString Conv2DPostCubeToExtendConv2DFusionPass::GetNodeType() const { return ConvFusionUtils::CONV2D; }
+std::set<AscendString> Conv2DPostCubeToExtendConv2DFusionPass::GetNodeTypes() const { return {CONV2D}; }
 
 void Conv2DPostCubeToExtendConv2DFusionPass::PrintGraphStructure() const
 {
@@ -103,14 +102,14 @@ void Conv2DPostCubeToExtendConv2DFusionPass::PrintGraphStructure() const
 }
 
 Status Conv2DPostCubeToExtendConv2DFusionPass::ConvFusionPreImpl(GraphPtr& graph, GNode& convNode,
-                                                                 const CustomPassContext& pass_context)
+                                                                 CustomPassContext& passContext)
 {
     GNodePtr nodePtr = ConvFusionUtilsPass::GetNodePtr(convNode, convDescInfo);
     FUSION_PASS_CHECK(nodePtr == nullptr, OP_LOGD(convDescInfo.nodeNameStr, "GetNodePtr failed, no fusion."),
                       return CONV_NOT_CHANGED);
 
     ops::PostCubeUtils postCubeUtils;
-    FUSION_PASS_CHECK(postCubeUtils.GetPostCubeNodeList(nodePtr, pass_context) != GRAPH_SUCCESS,
+    FUSION_PASS_CHECK(postCubeUtils.GetPostCubeNodeList(nodePtr, passContext) != GRAPH_SUCCESS,
                       OP_LOGD(convDescInfo.nodeNameStr, "GetPostCubeNodeList failed, no fusion."),
                       return CONV_NOT_CHANGED);
 
@@ -128,9 +127,10 @@ Status Conv2DPostCubeToExtendConv2DFusionPass::ConvFusionPreImpl(GraphPtr& graph
     return SUCCESS;
 }
 
-bool Conv2DPostCubeToExtendConv2DFusionPass::ConvFusionReplaceImpl(GraphPtr& graph, const GNode& convNode)
+bool Conv2DPostCubeToExtendConv2DFusionPass::ConvFusionReplaceImpl(GraphPtr& graph, GNode& convNode,
+                                                                   CustomPassContext& passContext)
 {
-    return DefaultConvFusionReplaceImpl(convNode);
+    return DefaultConvFusionReplaceImpl(convNode, passContext);
 }
 
 std::unique_ptr<SubgraphBoundary> Conv2DPostCubeToExtendConv2DFusionPass::ConstructBoundary(const GNode& convNode)
@@ -274,8 +274,7 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::CheckConvPostCubeDtype(const GNodeP
             TypeUtils::DataTypeToSerialString(postCubeInDtype).c_str(),
             TypeUtils::DataTypeToSerialString(postCubeOutDtype).c_str());
 
-    auto supportedDtypes = npuArch == NpuArch::DAV_5102 ? SUPPORTED_DTYPES_WITH_POST_CUBE_DAV_5102 :
-                                                          SUPPORTED_DTYPES_WITH_POST_CUBE_DAV_3510;
+    auto supportedDtypes = SUPPORTED_DTYPES_WITH_POST_CUBE_MAP.at(ConvFusionUtilsPass::GetArchKey());
     if (!ConvFusionUtilsPass::CheckSupportList<DataType>(supportedDtypes, checkDtypes)) {
         std::string incorrectDtypes = VectorToString(checkDtypes);
         std::string reason = "The dtypes of these parameters support only the following combinations: " +
@@ -450,7 +449,7 @@ void Conv2DPostCubeToExtendConv2DFusionPass::SelectPostCubePassByWhiteList(
         for (uint32_t index = 0; index < postCubePass.m_opnodes.size(); ++index) {
             auto curNode = postCubePass.m_opnodes[index].GetNode();
             FUSION_PASS_CHECK(curNode == nullptr, OP_LOGD(convDescInfo.nodeNameStr, "Node is nullptr in postCubePass."),
-                              return );
+                              return);
             AscendString nodeType;
             curNode->GetType(nodeType);
             nodeTypeList.push_back(nodeType);

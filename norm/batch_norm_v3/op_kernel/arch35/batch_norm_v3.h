@@ -36,6 +36,7 @@ constexpr static int64_t BLOCK_SIZE = 32;
 constexpr static uint32_t FLOAT_BYTES = 4;
 constexpr static int64_t MAX_STRIDE = 65535;
 constexpr static int64_t DOUBLE_BUFFER = 2;
+constexpr static int64_t SINGLE_BUFFER = 1;
 constexpr static int64_t LOOP_HIGH_SHIFT = 21;
 constexpr static int64_t LOOP_STRIDE_HIGH_SHIFT = 40;
 constexpr static float POS_INF = 3.40282366920938E+38;
@@ -83,6 +84,8 @@ public:
         return 0;
     }
 
+    __aicore__ inline uint32_t CEIL_ALIGN(uint32_t x, uint32_t y) { return CEIL_DIV(x, y) * y; }
+
     __aicore__ inline BatchNormV3FullReduce(const BatchNormV3FullReduceRegbaseTilingData* tilingData)
     {
         this->r1 = tilingData->r1;
@@ -129,18 +132,19 @@ public:
         runningMeanOutGm.SetGlobalBuffer((__gm__ T_RUNNING_MEAN*)mean_out + aGmOffset);
         runningVarOutGm.SetGlobalBuffer((__gm__ T_RUNNING_MEAN*)var_out + aGmOffset);
 
-        int64_t aFactorAlign = (((this->aFactor * sizeof(T) + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE) / sizeof(T);
-        pipe.InitBuffer(betaQueue, DOUBLE_BUFFER, aFactorAlign * sizeof(T_BETA));
-        pipe.InitBuffer(gammaQueue, DOUBLE_BUFFER, aFactorAlign * sizeof(T_BETA));
-        int64_t aFactorAlignF32 = (((this->aFactor * FLOAT_BYTES + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE) /
-                                  FLOAT_BYTES;
-        pipe.InitBuffer(batchMeanQueue, DOUBLE_BUFFER, aFactorAlignF32 * sizeof(float));
-        pipe.InitBuffer(batchRstdQueue, DOUBLE_BUFFER, aFactorAlignF32 * sizeof(float));
+        // 同生命周期的成对 que 合并:各按自身 dtype 的 block 对齐算 half,保证第二段起点 32B 对齐。
+        this->betaGammaHalf = CEIL_ALIGN(static_cast<uint32_t>(this->aFactor), BLOCK_SIZE / sizeof(T_BETA));
+        pipe.InitBuffer(betaGammaQueue, SINGLE_BUFFER, MERGED_QUE_NODE_NUM * this->betaGammaHalf * sizeof(T_BETA));
 
-        pipe.InitBuffer(runningMeanInQueue, DOUBLE_BUFFER, aFactorAlignF32 * sizeof(float));
-        pipe.InitBuffer(runningVarInQueue, DOUBLE_BUFFER, aFactorAlignF32 * sizeof(float));
-        pipe.InitBuffer(runningMeanOutQueue, DOUBLE_BUFFER, aFactorAlignF32 * sizeof(float));
-        pipe.InitBuffer(runningVarOutQueue, DOUBLE_BUFFER, aFactorAlignF32 * sizeof(float));
+        this->batchMeanRstdHalf = CEIL_ALIGN(static_cast<uint32_t>(this->aFactor), BLOCK_SIZE / FLOAT_BYTES);
+        pipe.InitBuffer(batchMeanRstdQueue, SINGLE_BUFFER,
+                        MERGED_QUE_NODE_NUM * this->batchMeanRstdHalf * sizeof(float));
+
+        this->runningHalf = CEIL_ALIGN(static_cast<uint32_t>(this->aFactor), BLOCK_SIZE / sizeof(T_RUNNING_MEAN));
+        pipe.InitBuffer(runningMeanVarInQueue, SINGLE_BUFFER,
+                        MERGED_QUE_NODE_NUM * this->runningHalf * sizeof(T_RUNNING_MEAN));
+        pipe.InitBuffer(runningMeanVarOutQueue, SINGLE_BUFFER,
+                        MERGED_QUE_NODE_NUM * this->runningHalf * sizeof(T_RUNNING_MEAN));
 
         int64_t xBufferSize = this->aFactor * this->r1r0Align;
         pipe.InitBuffer(xQueue, DOUBLE_BUFFER, xBufferSize * sizeof(T));
@@ -171,60 +175,59 @@ private:
         CopyInX(raOffset, currentANum);
 
         LocalTensor<T> xInUb = xQueue.template DeQue<T>();
-        __local_mem__ T* xInUbAddr = (__local_mem__ T*)xInUb.GetPhyAddr();
-        LocalTensor<float> batchMeanOutUb = batchMeanQueue.AllocTensor<float>();
-        LocalTensor<float> batchRstdOutUb = batchRstdQueue.AllocTensor<float>();
-        __local_mem__ float* batchMeanInUbAddr = (__local_mem__ float*)batchMeanOutUb.GetPhyAddr();
-        __local_mem__ float* batchRstdInUbAddr = (__local_mem__ float*)batchRstdOutUb.GetPhyAddr();
+        __ubuf__ T* xInUbAddr = (__ubuf__ T*)xInUb.GetPhyAddr();
+        // batchMean + batchRstd 同生命周期,合并为一个 que:一次 alloc,rstd 在 mean 之上按 half 偏移
+        LocalTensor<float> batchMeanRstdUb = batchMeanRstdQueue.AllocTensor<float>();
+        LocalTensor<float> batchMeanOutUb = batchMeanRstdUb;
+        LocalTensor<float> batchRstdOutUb = batchMeanRstdUb[this->batchMeanRstdHalf];
+        __ubuf__ float* batchMeanInUbAddr = (__ubuf__ float*)batchMeanOutUb.GetPhyAddr();
+        __ubuf__ float* batchRstdInUbAddr = (__ubuf__ float*)batchRstdOutUb.GetPhyAddr();
         if (this->r1 * this->r0 <= VL_F32) {
             CalculateMeanVarRLessThanVL64VF(xInUbAddr, batchMeanInUbAddr, batchRstdInUbAddr, currentANum);
         } else {
             CalculateMeanVarVF(xInUbAddr, batchMeanInUbAddr, batchRstdInUbAddr, currentANum);
         }
 
-        CopyInGammaBetaCommon(betaQueue, gammaQueue, betaGm, gammaGm, aOffset, currentANum);
-        CopyInRunningMeanVarCommon(runningMeanInQueue, runningVarInQueue, runningMeanGm, runningVarGm, aOffset,
-                                   currentANum);
+        CopyInBetaGammaMerged(aOffset, currentANum);
+        CopyInRunningMeanVarMerged(aOffset, currentANum);
 
-        LocalTensor<T_BETA> betaInUb = betaQueue.template DeQue<T_BETA>();
-        LocalTensor<T_BETA> gammaInUb = gammaQueue.template DeQue<T_BETA>();
-        LocalTensor<T_RUNNING_MEAN> runningMeanInUb = runningMeanInQueue.template DeQue<T_RUNNING_MEAN>();
-        LocalTensor<T_RUNNING_MEAN> runningVarInUb = runningVarInQueue.template DeQue<T_RUNNING_MEAN>();
+        LocalTensor<T_BETA> betaGammaInUb = betaGammaQueue.template DeQue<T_BETA>();
+        LocalTensor<T_BETA> betaInUb = betaGammaInUb;
+        LocalTensor<T_BETA> gammaInUb = betaGammaInUb[this->betaGammaHalf];
+        LocalTensor<T_RUNNING_MEAN> runningMeanVarInUb = runningMeanVarInQueue.template DeQue<T_RUNNING_MEAN>();
+        LocalTensor<T_RUNNING_MEAN> runningMeanInUb = runningMeanVarInUb;
+        LocalTensor<T_RUNNING_MEAN> runningVarInUb = runningMeanVarInUb[this->runningHalf];
 
         LocalTensor<T> yInUb = yQueue.AllocTensor<T>();
-        LocalTensor<T_RUNNING_MEAN> runningMeanOutUb = runningMeanOutQueue.AllocTensor<T_RUNNING_MEAN>();
-        LocalTensor<T_RUNNING_MEAN> runningVarOutUb = runningVarOutQueue.AllocTensor<T_RUNNING_MEAN>();
-        __local_mem__ T* yInUbAddr = (__local_mem__ T*)yInUb.GetPhyAddr();
-        __local_mem__ T_BETA* betaInUbAddr = (__local_mem__ T_BETA*)betaInUb.GetPhyAddr();
-        __local_mem__ T_BETA* gammaInUbAddr = (__local_mem__ T_BETA*)gammaInUb.GetPhyAddr();
+        LocalTensor<T_RUNNING_MEAN> runningMeanVarOutUb = runningMeanVarOutQueue.AllocTensor<T_RUNNING_MEAN>();
+        LocalTensor<T_RUNNING_MEAN> runningMeanOutUb = runningMeanVarOutUb;
+        LocalTensor<T_RUNNING_MEAN> runningVarOutUb = runningMeanVarOutUb[this->runningHalf];
+        __ubuf__ T* yInUbAddr = (__ubuf__ T*)yInUb.GetPhyAddr();
+        __ubuf__ T_BETA* betaInUbAddr = (__ubuf__ T_BETA*)betaInUb.GetPhyAddr();
+        __ubuf__ T_BETA* gammaInUbAddr = (__ubuf__ T_BETA*)gammaInUb.GetPhyAddr();
 
-        __local_mem__ T_RUNNING_MEAN* runningMeanInUbAddr = (__local_mem__ T_RUNNING_MEAN*)runningMeanInUb.GetPhyAddr();
-        __local_mem__ T_RUNNING_MEAN* runningVarInUbAddr = (__local_mem__ T_RUNNING_MEAN*)runningVarInUb.GetPhyAddr();
-        __local_mem__ T_RUNNING_MEAN* runningMeanOutUbAddr = (__local_mem__ T_RUNNING_MEAN*)
-                                                                 runningMeanOutUb.GetPhyAddr();
-        __local_mem__ T_RUNNING_MEAN* runningVarOutUbAddr = (__local_mem__ T_RUNNING_MEAN*)runningVarOutUb.GetPhyAddr();
+        __ubuf__ T_RUNNING_MEAN* runningMeanInUbAddr = (__ubuf__ T_RUNNING_MEAN*)runningMeanInUb.GetPhyAddr();
+        __ubuf__ T_RUNNING_MEAN* runningVarInUbAddr = (__ubuf__ T_RUNNING_MEAN*)runningVarInUb.GetPhyAddr();
+        __ubuf__ T_RUNNING_MEAN* runningMeanOutUbAddr = (__ubuf__ T_RUNNING_MEAN*)runningMeanOutUb.GetPhyAddr();
+        __ubuf__ T_RUNNING_MEAN* runningVarOutUbAddr = (__ubuf__ T_RUNNING_MEAN*)runningVarOutUb.GetPhyAddr();
         uint16_t aLoop = static_cast<uint16_t>(CEIL_DIV(currentANum, VL_F32));
         CalculateRunningMeanVarWithRstdVF<T_RUNNING_MEAN>(batchMeanInUbAddr, batchRstdInUbAddr, runningMeanInUbAddr,
                                                           runningVarInUbAddr, runningMeanOutUbAddr, runningVarOutUbAddr,
                                                           currentANum, aLoop, VL_F32, this->besselCorrectionFactor,
                                                           this->momentum, this->oneSubMomentum, this->epsilon);
 
-        runningMeanInQueue.FreeTensor(runningMeanInUb);
-        runningVarInQueue.FreeTensor(runningVarInUb);
-        batchMeanQueue.EnQue(batchMeanOutUb);
-        batchRstdQueue.EnQue(batchRstdOutUb);
-        runningMeanOutQueue.EnQue(runningMeanOutUb);
-        runningVarOutQueue.EnQue(runningVarOutUb);
+        runningMeanVarInQueue.FreeTensor(runningMeanVarInUb);
+        batchMeanRstdQueue.EnQue(batchMeanRstdUb);
+        runningMeanVarOutQueue.EnQue(runningMeanVarOutUb);
 
-        CopyOutBatchMeanRstdCommon(batchMeanQueue, batchRstdQueue, batchMeanGm, batchRstdGm, aOffset, currentANum);
+        CopyOutBatchMeanRstdMerged(aOffset, currentANum);
         CopyOutRunningMeanVar(aOffset, currentANum);
 
         CalculateNormalizeVF(xInUbAddr, yInUbAddr, betaInUbAddr, gammaInUbAddr, batchMeanInUbAddr, batchRstdInUbAddr,
                              currentANum);
 
         xQueue.FreeTensor(xInUb);
-        betaQueue.FreeTensor(betaInUb);
-        gammaQueue.FreeTensor(gammaInUb);
+        betaGammaQueue.FreeTensor(betaGammaInUb);
         yQueue.EnQue(yInUb);
 
         CopyOutY(raOffset, currentANum);
@@ -235,9 +238,9 @@ private:
         LocalTensor<T> xInUb = xQueue.AllocTensor<T>();
         if (this->r0 * sizeof(T) <= NDDMA_THRESHOLD) {
             T constValue = 0;
-            static constexpr MultiCopyConfig config = {false};
+            static constexpr NdDmaConfig config = {false};
 
-            MultiCopyLoopInfo<NDDMA_DIM_NUM> loopInfo;
+            NdDmaLoopInfo<NDDMA_DIM_NUM> loopInfo;
             loopInfo.loopSize[0] = this->r0;
             loopInfo.loopSrcStride[0] = 1;
             loopInfo.loopDstStride[0] = 1;
@@ -255,7 +258,7 @@ private:
             loopInfo.loopDstStride[NDDMA_THIRD_DIM] = this->r0;
             loopInfo.loopLpSize[NDDMA_THIRD_DIM] = 0;
             loopInfo.loopRpSize[NDDMA_THIRD_DIM] = 0;
-            MultiCopyParams<T, NDDMA_DIM_NUM> paramsMain = {loopInfo, constValue};
+            NdDmaParams<T, NDDMA_DIM_NUM> paramsMain = {loopInfo, constValue};
             DataCopy<T, NDDMA_DIM_NUM, config>(xInUb, xGm[offset], paramsMain);
         } else {
             uint64_t r1LoopSrcStride = this->r0 * sizeof(T);
@@ -308,10 +311,42 @@ private:
         yQueue.FreeTensor(yOutUb);
     }
 
+    // beta + gamma 同生命周期,合并 que:一次 alloc,gamma 在 beta 之上按 betaGammaHalf 偏移
+    __aicore__ inline void CopyInBetaGammaMerged(int64_t gmOffset, int64_t currentANum)
+    {
+        LocalTensor<T_BETA> betaGammaInUb = betaGammaQueue.template AllocTensor<T_BETA>();
+        LocalTensor<T_BETA> betaInUb = betaGammaInUb;
+        LocalTensor<T_BETA> gammaInUb = betaGammaInUb[this->betaGammaHalf];
+        CopyInGammaBetaPad(gammaInUb, betaInUb, gammaGm, betaGm, gmOffset, static_cast<uint32_t>(currentANum));
+        betaGammaQueue.EnQue(betaGammaInUb);
+    }
+
+    // running mean + var 同生命周期,合并 que:一次 alloc,var 在 mean 之上按 runningHalf 偏移
+    __aicore__ inline void CopyInRunningMeanVarMerged(int64_t gmOffset, int64_t currentANum)
+    {
+        LocalTensor<T_RUNNING_MEAN> runningMeanVarInUb = runningMeanVarInQueue.template AllocTensor<T_RUNNING_MEAN>();
+        LocalTensor<T_RUNNING_MEAN> runningMeanInUb = runningMeanVarInUb;
+        LocalTensor<T_RUNNING_MEAN> runningVarInUb = runningMeanVarInUb[this->runningHalf];
+        CopyInRunningMeanVarPad(runningMeanInUb, runningVarInUb, runningMeanGm, runningVarGm, gmOffset,
+                                static_cast<uint32_t>(currentANum));
+        runningMeanVarInQueue.EnQue(runningMeanVarInUb);
+    }
+
+    __aicore__ inline void CopyOutBatchMeanRstdMerged(int64_t gmOffset, int64_t currentANum)
+    {
+        LocalTensor<float> batchMeanRstdUb = batchMeanRstdQueue.template DeQue<float>();
+        LocalTensor<float> batchMeanInUb = batchMeanRstdUb;
+        LocalTensor<float> batchRstdInUb = batchMeanRstdUb[this->batchMeanRstdHalf];
+        CopyOutBatchMeanRstdPad(batchMeanInUb, batchRstdInUb, batchMeanGm, batchRstdGm, gmOffset,
+                                static_cast<uint32_t>(currentANum));
+        batchMeanRstdQueue.FreeTensor(batchMeanRstdUb);
+    }
+
     __aicore__ inline void CopyOutRunningMeanVar(int64_t offset, int64_t currentANum)
     {
-        LocalTensor<T_RUNNING_MEAN> runningMeanOutUb = runningMeanOutQueue.template DeQue<T_RUNNING_MEAN>();
-        LocalTensor<T_RUNNING_MEAN> runningVarOutUb = runningVarOutQueue.template DeQue<T_RUNNING_MEAN>();
+        LocalTensor<T_RUNNING_MEAN> runningMeanVarOutUb = runningMeanVarOutQueue.template DeQue<T_RUNNING_MEAN>();
+        LocalTensor<T_RUNNING_MEAN> runningMeanOutUb = runningMeanVarOutUb;
+        LocalTensor<T_RUNNING_MEAN> runningVarOutUb = runningMeanVarOutUb[this->runningHalf];
         DataCopyExtParams copyInParams;
         copyInParams.blockCount = 1;
         copyInParams.srcStride = 0;
@@ -319,36 +354,35 @@ private:
         copyInParams.dstStride = 0;
         DataCopyPad(runningMeanOutGm[offset], runningMeanOutUb, copyInParams);
         DataCopyPad(runningVarOutGm[offset], runningVarOutUb, copyInParams);
-        runningMeanOutQueue.FreeTensor(runningMeanOutUb);
-        runningVarOutQueue.FreeTensor(runningVarOutUb);
+        runningMeanVarOutQueue.FreeTensor(runningMeanVarOutUb);
     }
 
-    __aicore__ inline void LoadTwoTensorForDtypeT(__local_mem__ T* src1, __local_mem__ T* src2, RegTensor<float>& dst1,
+    __aicore__ inline void LoadTwoTensorForDtypeT(__ubuf__ T* src1, __ubuf__ T* src2, RegTensor<float>& dst1,
                                                   RegTensor<float>& dst2, MaskReg& dst1Preg, MaskReg& dst2Preg,
                                                   uint32_t src1Offset, uint32_t src2Offset)
     {
         if constexpr (IsSameType<T, half>::value) {
             RegTensor<half> xFp16Q;
             RegTensor<half> xFp16R;
-            DataCopy<half, LoadDist::DIST_UNPACK_B16>(xFp16Q, ((__local_mem__ half*)(src1) + (src1Offset)));
-            DataCopy<half, LoadDist::DIST_UNPACK_B16>(xFp16R, ((__local_mem__ half*)(src2) + (src2Offset)));
+            LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16Q, ((__ubuf__ half*)(src1) + (src1Offset)));
+            LoadAlign<half, LoadDist::DIST_UNPACK_B16>(xFp16R, ((__ubuf__ half*)(src2) + (src2Offset)));
             Cast<float, half, NormCommon::castTraitB162B32>(dst1, xFp16Q, dst1Preg);
             Cast<float, half, NormCommon::castTraitB162B32>(dst2, xFp16R, dst2Preg);
         } else if constexpr (IsSameType<T, bfloat16_t>::value) {
             RegTensor<bfloat16_t> xFp16Q;
             RegTensor<bfloat16_t> xFp16R;
-            DataCopy<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xFp16Q, ((__local_mem__ bfloat16_t*)(src1) + (src1Offset)));
-            DataCopy<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xFp16R, ((__local_mem__ bfloat16_t*)(src2) + (src2Offset)));
+            LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xFp16Q, ((__ubuf__ bfloat16_t*)(src1) + (src1Offset)));
+            LoadAlign<bfloat16_t, LoadDist::DIST_UNPACK_B16>(xFp16R, ((__ubuf__ bfloat16_t*)(src2) + (src2Offset)));
             Cast<float, bfloat16_t, NormCommon::castTraitB162B32>(dst1, xFp16Q, dst1Preg);
             Cast<float, bfloat16_t, NormCommon::castTraitB162B32>(dst2, xFp16R, dst2Preg);
         } else {
-            DataCopy(dst1, ((__local_mem__ float*)(src1) + (src1Offset)));
-            DataCopy(dst2, ((__local_mem__ float*)(src2) + (src2Offset)));
+            LoadAlign(dst1, ((__ubuf__ float*)(src1) + (src1Offset)));
+            LoadAlign(dst2, ((__ubuf__ float*)(src2) + (src2Offset)));
         }
     }
 
-    __aicore__ inline void CalculateMeanVarRLessThanVL64VF(__local_mem__ T* xInUb, __local_mem__ float* batchMeanInUb,
-                                                           __local_mem__ float* batchRstdInUb, uint16_t currentANum)
+    __aicore__ inline void CalculateMeanVarRLessThanVL64VF(__ubuf__ T* xInUb, __ubuf__ float* batchMeanInUb,
+                                                           __ubuf__ float* batchRstdInUb, uint16_t currentANum)
     {
         int64_t calcNum = this->r1 * this->r0;
         float n = static_cast<float>(1) / static_cast<float>(this->powerOfTwoForR);
@@ -374,12 +408,12 @@ private:
             for (uint16_t k = 0; k < currentANum; k++) {
                 LoadOneTensorForDtypeT(xInUb, x, pregLoop, (k * xyUbOffset));
                 Muls(mean_sum, x, n, pregLoop);
-                ReduceSum(mean, mean_sum, pregLoop);
+                Reduce<AscendC::Reg::ReduceType::SUM>(mean, mean_sum, pregLoop);
                 Muls(mean, mean, nCorrectionFactor, pregMerge);
 
                 // save mean
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__local_mem__ float*)batchMeanInUb + k), mean,
-                                                                   pregMerge);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)batchMeanInUb + k), mean,
+                                                                     pregMerge);
                 Duplicate(mean, mean, pregMain);
                 Muls(mean, mean, (float)-1.0, pregMain);
 
@@ -387,16 +421,16 @@ private:
                 Add(y1, x1, mean, pregLoop);
                 Mul(y1Pow, y1, y1, pregLoop);
                 Muls(var_sum, y1Pow, n, pregLoop);
-                ReduceSum(var, var_sum, pregLoop);
+                Reduce<AscendC::Reg::ReduceType::SUM>(var, var_sum, pregLoop);
                 Muls(var, var, nCorrectionFactor, pregMerge);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__local_mem__ float*)batchRstdInUb + k), var,
-                                                                   pregMerge);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)batchRstdInUb + k), var,
+                                                                     pregMerge);
             }
         }
     }
 
-    __aicore__ inline void CalculateMeanVarVF(__local_mem__ T* xInUb, __local_mem__ float* batchMeanInUb,
-                                              __local_mem__ float* batchRstdInUb, uint16_t currentANum)
+    __aicore__ inline void CalculateMeanVarVF(__ubuf__ T* xInUb, __ubuf__ float* batchMeanInUb,
+                                              __ubuf__ float* batchRstdInUb, uint16_t currentANum)
     {
         int64_t reduceNum = this->r1 * this->r0;
         float n = static_cast<float>(1) / static_cast<float>(this->powerOfTwoForR);
@@ -412,7 +446,7 @@ private:
         uint16_t binaryAddLoopMean = ((this->binaryAddQuotient / VL_F32) / VL_F32);
         uint16_t binaryAddLoopVar = binaryAddLoopMean;
         LocalTensor<float> binaryAddTensor = binaryAddBuf.Get<float>();
-        __local_mem__ float* binaryAddTensorAddr = (__local_mem__ float*)binaryAddTensor.GetPhyAddr();
+        __ubuf__ float* binaryAddTensorAddr = (__ubuf__ float*)binaryAddTensor.GetPhyAddr();
         __VEC_SCOPE__
         {
             RegTensor<float> var_sum;
@@ -449,9 +483,9 @@ private:
                     Muls(binaryAddQ, binaryAddQ, n, pregLoop);
                     Muls(binaryAddR, binaryAddR, n, pregLoop);
                     Add(binaryAddQ, binaryAddQ, binaryAddR, pregLoop);
-                    ReduceSum(vlMean, binaryAddQ, pregLoop);
-                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__local_mem__ float*)binaryAddTensorAddr + i),
-                                                                       vlMean, pregMerge);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(vlMean, binaryAddQ, pregLoop);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)binaryAddTensorAddr + i),
+                                                                         vlMean, pregMerge);
                 }
                 {
                     pregLoop = UpdateMask<float>(sreg0);
@@ -462,42 +496,42 @@ private:
                     Muls(binaryAddQ, binaryAddQ, n, pregMain);
                     Muls(binaryAddR, binaryAddR, n, pregLoop);
                     Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-                    ReduceSum(vlMean, binaryAddQ, pregMain);
-                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        ((__local_mem__ float*)binaryAddTensorAddr + binaryAddRemainderLoop - 1), vlMean, pregMerge);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(vlMean, binaryAddQ, pregMain);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                        ((__ubuf__ float*)binaryAddTensorAddr + binaryAddRemainderLoop - 1), vlMean, pregMerge);
                 }
                 for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
                     LoadOneTensorForDtypeT(xInUb, x, pregMain,
                                            ((i + binaryAddRemainderLoop) * VL_F32 + k * xyUbOffset));
                     Muls(x, x, n, pregMain);
-                    ReduceSum(vlMean, x, pregMain);
-                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        ((__local_mem__ float*)binaryAddTensorAddr + binaryAddRemainderLoop + i), vlMean, pregMerge);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(vlMean, x, pregMain);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                        ((__ubuf__ float*)binaryAddTensorAddr + binaryAddRemainderLoop + i), vlMean, pregMerge);
                 }
                 LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
                 uint16_t curBinaryAddLoopMean = binaryAddLoopMean;
                 for (uint16_t i = 0; i < binaryAddKLoop; i++) {
                     curBinaryAddLoopMean = curBinaryAddLoopMean / DICHOTOMY_ADD_COEFF;
                     for (uint16_t j = 0; j < curBinaryAddLoopMean; j++) {
-                        DataCopy(binaryAddQ, ((__local_mem__ float*)binaryAddTensorAddr + j * VL_F32));
-                        DataCopy(binaryAddR,
-                                 ((__local_mem__ float*)binaryAddTensorAddr + (j + curBinaryAddLoopMean) * VL_F32));
+                        LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAddTensorAddr + j * VL_F32));
+                        LoadAlign(binaryAddR,
+                                  ((__ubuf__ float*)binaryAddTensorAddr + (j + curBinaryAddLoopMean) * VL_F32));
                         Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-                        DataCopy(((__local_mem__ float*)binaryAddTensorAddr + j * VL_F32), binaryAddQ, pregMain);
+                        StoreAlign(((__ubuf__ float*)binaryAddTensorAddr + j * VL_F32), binaryAddQ, pregMain);
                     }
                     LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
                 }
                 {
                     uint32_t binaryAddLastNum = this->binaryAddLastNum;
                     pregLoop = UpdateMask<float>(binaryAddLastNum);
-                    DataCopy(mean_sum, ((__local_mem__ float*)binaryAddTensorAddr));
-                    ReduceSum(mean, mean_sum, pregLoop);
+                    LoadAlign(mean_sum, ((__ubuf__ float*)binaryAddTensorAddr));
+                    Reduce<AscendC::Reg::ReduceType::SUM>(mean, mean_sum, pregLoop);
                     Muls(mean, mean, nCorrectionFactor, pregMerge);
                 }
 
                 // batch mean
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__local_mem__ float*)batchMeanInUb + k), mean,
-                                                                   pregMerge);
+                StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)batchMeanInUb + k), mean,
+                                                                     pregMerge);
                 Duplicate(mean, mean, pregMain);
                 LocalMemBar<MemType::VEC_LOAD, MemType::VEC_STORE>();
 
@@ -514,9 +548,9 @@ private:
                     Muls(binaryAddQPow, binaryAddQPow, n, pregLoop);
                     Muls(binaryAddRPow, binaryAddRPow, n, pregLoop);
                     Add(binaryAddQPow, binaryAddQPow, binaryAddRPow, pregLoop);
-                    ReduceSum(vlVar, binaryAddQPow, pregLoop);
-                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__local_mem__ float*)binaryAddTensorAddr + i),
-                                                                       vlVar, pregMerge);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(vlVar, binaryAddQPow, pregLoop);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)binaryAddTensorAddr + i),
+                                                                         vlVar, pregMerge);
                 }
                 {
                     pregLoop = UpdateMask<float>(sreg1);
@@ -531,9 +565,9 @@ private:
                     Muls(binaryAddQPow, binaryAddQPow, n, pregMain);
                     Muls(binaryAddRPow, binaryAddRPow, n, pregLoop);
                     Add(binaryAddQPow, binaryAddQPow, binaryAddRPow, pregMain);
-                    ReduceSum(vlVar, binaryAddQPow, pregMain);
-                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        ((__local_mem__ float*)binaryAddTensorAddr + binaryAddRemainderLoop - 1), vlVar, pregMerge);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(vlVar, binaryAddQPow, pregMain);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                        ((__ubuf__ float*)binaryAddTensorAddr + binaryAddRemainderLoop - 1), vlVar, pregMerge);
                 }
                 for (uint16_t i = 0; i < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderLoop); i++) {
                     LoadOneTensorForDtypeT(xInUb, x1, pregMain,
@@ -541,41 +575,40 @@ private:
                     Sub(y1, x1, mean, pregMain);
                     Mul(y1Pow, y1, y1, pregMain);
                     Muls(y1Pow, y1Pow, n, pregMain);
-                    ReduceSum(vlVar, y1Pow, pregMain);
-                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        ((__local_mem__ float*)binaryAddTensorAddr + binaryAddRemainderLoop + i), vlVar, pregMerge);
+                    Reduce<AscendC::Reg::ReduceType::SUM>(vlVar, y1Pow, pregMain);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
+                        ((__ubuf__ float*)binaryAddTensorAddr + binaryAddRemainderLoop + i), vlVar, pregMerge);
                 }
                 LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
                 uint16_t curBinaryAddLoopVar = binaryAddLoopVar;
                 for (uint16_t i = 0; i < binaryAddKLoop; i++) {
                     curBinaryAddLoopVar = curBinaryAddLoopVar / DICHOTOMY_ADD_COEFF;
                     for (uint16_t j = 0; j < curBinaryAddLoopVar; j++) {
-                        DataCopy(binaryAddQ, ((__local_mem__ float*)binaryAddTensorAddr + j * VL_F32));
-                        DataCopy(binaryAddR,
-                                 ((__local_mem__ float*)binaryAddTensorAddr + (j + curBinaryAddLoopVar) * VL_F32));
+                        LoadAlign(binaryAddQ, ((__ubuf__ float*)binaryAddTensorAddr + j * VL_F32));
+                        LoadAlign(binaryAddR,
+                                  ((__ubuf__ float*)binaryAddTensorAddr + (j + curBinaryAddLoopVar) * VL_F32));
                         Add(binaryAddQ, binaryAddQ, binaryAddR, pregMain);
-                        DataCopy(((__local_mem__ float*)binaryAddTensorAddr + j * VL_F32), binaryAddQ, pregMain);
+                        StoreAlign(((__ubuf__ float*)binaryAddTensorAddr + j * VL_F32), binaryAddQ, pregMain);
                     }
                     LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
                 }
                 {
                     uint32_t sreg2 = this->binaryAddLastNum;
                     pregLoop = UpdateMask<float>(sreg2);
-                    DataCopy(var_sum, ((__local_mem__ float*)binaryAddTensorAddr));
-                    ReduceSum(var, var_sum, pregLoop);
+                    LoadAlign(var_sum, ((__ubuf__ float*)binaryAddTensorAddr));
+                    Reduce<AscendC::Reg::ReduceType::SUM>(var, var_sum, pregLoop);
                     Muls(var, var, nCorrectionFactor, pregMerge);
-                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__local_mem__ float*)batchRstdInUb + k), var,
-                                                                       pregMerge);
+                    StoreAlign<float, StoreDist::DIST_FIRST_ELEMENT_B32>(((__ubuf__ float*)batchRstdInUb + k), var,
+                                                                         pregMerge);
                 }
                 LocalMemBar<MemType::VEC_LOAD, MemType::VEC_STORE>();
             }
         }
     }
 
-    __aicore__ inline void CalculateNormalizeVF(__local_mem__ T* xInUb, __local_mem__ T* yInUb,
-                                                __local_mem__ T_BETA* betaInUb, __local_mem__ T_BETA* gammaInUb,
-                                                __local_mem__ float* batchMeanInUb, __local_mem__ float* batchRstdInUb,
-                                                uint16_t currentANum)
+    __aicore__ inline void CalculateNormalizeVF(__ubuf__ T* xInUb, __ubuf__ T* yInUb, __ubuf__ T_BETA* betaInUb,
+                                                __ubuf__ T_BETA* gammaInUb, __ubuf__ float* batchMeanInUb,
+                                                __ubuf__ float* batchRstdInUb, uint16_t currentANum)
     {
         int64_t calcNum = this->r1 * this->r0;
         uint32_t xyUbOffset = this->r1r0Align;
@@ -600,24 +633,24 @@ private:
                 for (uint16_t i = 0; i < loopCount; i++) {
                     pregLoop = UpdateMask<float>(sreg3);
                     LoadOneTensorForDtypeT(xInUb, x2, pregLoop, (i * VL_F32 + k * xyUbOffset));
-                    DataCopy<float, LoadDist::DIST_BRC_B32>(mean, ((__local_mem__ float*)batchMeanInUb + k));
+                    LoadAlign<float, LoadDist::DIST_BRC_B32>(mean, ((__ubuf__ float*)batchMeanInUb + k));
                     Sub(x2, x2, mean, pregLoop);
-                    DataCopy<float, LoadDist::DIST_BRC_B32>(rsqrtVar, ((__local_mem__ float*)batchRstdInUb + k));
+                    LoadAlign<float, LoadDist::DIST_BRC_B32>(rsqrtVar, ((__ubuf__ float*)batchRstdInUb + k));
                     Mul(y2, x2, rsqrtVar, pregLoop);
                     Mul(y2, y2, beta, pregLoop);
                     Add(y2, y2, gamma, pregLoop);
                     if constexpr (IsSameType<T, half>::value) {
                         RegTensor<half> yFp16;
                         Cast<half, float, NormCommon::castTraitB322B16>(yFp16, y2, pregLoop);
-                        DataCopy<half, StoreDist::DIST_PACK_B32>(
-                            ((__local_mem__ half*)yInUb + i * VL_F32 + k * xyUbOffset), yFp16, pregLoop);
+                        StoreAlign<half, StoreDist::DIST_PACK_B32>(
+                            ((__ubuf__ half*)yInUb + i * VL_F32 + k * xyUbOffset), yFp16, pregLoop);
                     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
                         RegTensor<bfloat16_t> xBf16;
                         Cast<bfloat16_t, float, NormCommon::castTraitB322B16>(xBf16, y2, pregLoop);
-                        DataCopy<bfloat16_t, StoreDist::DIST_PACK_B32>(
-                            ((__local_mem__ bfloat16_t*)yInUb + i * VL_F32 + k * xyUbOffset), xBf16, pregLoop);
+                        StoreAlign<bfloat16_t, StoreDist::DIST_PACK_B32>(
+                            ((__ubuf__ bfloat16_t*)yInUb + i * VL_F32 + k * xyUbOffset), xBf16, pregLoop);
                     } else {
-                        DataCopy(((__local_mem__ float*)yInUb + i * VL_F32 + k * xyUbOffset), y2, pregLoop);
+                        StoreAlign(((__ubuf__ float*)yInUb + i * VL_F32 + k * xyUbOffset), y2, pregLoop);
                     }
                 }
             }
@@ -662,19 +695,23 @@ private:
     float besselCorrectionFactor;
     float oneSubMomentum;
 
+    // 合并 que 中第二个张量相对第一个的对齐偏移(元素数),各按自身 dtype 对齐保证 32B 边界
+    int64_t betaGammaHalf = 0;
+    int64_t batchMeanRstdHalf = 0;
+    int64_t runningHalf = 0;
+
     /* ascendc variable */
     TPipe pipe;
-    TQue<QuePosition::VECIN, DOUBLE_BUFFER> xQueue;
-    TQue<QuePosition::VECIN, DOUBLE_BUFFER> betaQueue;
-    TQue<QuePosition::VECIN, DOUBLE_BUFFER> gammaQueue;
-    TQue<QuePosition::VECIN, DOUBLE_BUFFER> runningMeanInQueue;
-    TQue<QuePosition::VECIN, DOUBLE_BUFFER> runningVarInQueue;
+    // x/y 跨 ubLoop 搬运大块数据,保留双缓冲做 MTE2/VEC 流水重叠。
+    TQue<QuePosition::VECIN, 1> xQueue;
+    TQue<QuePosition::VECOUT, 1> yQueue;
 
-    TQue<QuePosition::VECOUT, DOUBLE_BUFFER> yQueue;
-    TQue<QuePosition::VECOUT, DOUBLE_BUFFER> batchMeanQueue;
-    TQue<QuePosition::VECOUT, DOUBLE_BUFFER> batchRstdQueue;
-    TQue<QuePosition::VECOUT, DOUBLE_BUFFER> runningMeanOutQueue;
-    TQue<QuePosition::VECOUT, DOUBLE_BUFFER> runningVarOutQueue;
+    // 以下 A 轴小量 que:同生命周期的成对合并(一次 alloc,第二个按 half 偏移);
+    // 每轮 ProcessUB 内是 alloc→copyIn→enque→立即 deque 的串行结构,无重叠可言,故单缓冲。
+    TQue<QuePosition::VECIN, 1> betaGammaQueue;
+    TQue<QuePosition::VECIN, 1> runningMeanVarInQueue;
+    TQue<QuePosition::VECOUT, 1> batchMeanRstdQueue;
+    TQue<QuePosition::VECOUT, 1> runningMeanVarOutQueue;
 
     TBuf<TPosition::VECCALC> binaryAddBuf;
 };
