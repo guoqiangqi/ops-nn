@@ -282,7 +282,13 @@ aclnnStatus aclnnBroadcastGradientArgs(
 
 ## 约束说明
 
+- 确定性计算：
+  - aclnnBroadcastGradientArgs默认确定性实现。
+
+- 仅支持<term>Ascend 950PR/Ascend 950DT</term>，不支持其他架构。
 - 输入x1和x2需满足广播规则：对应维度要么相等，要么至少一个为1。
+- y1和y2为动态shape输出，输出内存需按max(x1长度, x2长度)预分配，实际输出元素数可能小于此值，执行完成后需通过aclGetViewShape获取实际输出shape。
+- y1和y2不支持非连续Tensor。
 
 ## 调用示例
 
