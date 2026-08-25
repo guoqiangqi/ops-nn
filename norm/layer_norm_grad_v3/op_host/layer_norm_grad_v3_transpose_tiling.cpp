@@ -51,16 +51,7 @@ uint32_t LayerNormGradV3TransposeTiling::FindDichotomizeAddDiffSize()
 }
 bool LayerNormGradV3TransposeTiling::IsCapable()
 {
-    if (commonParams.isRegBase) {
-        return false;
-    }
-    if ((commonParams.colSize > TRANSPOSE_COL_LIMIT) || (commonParams.colSize == commonParams.colAlign)) {
-        OP_LOGI(context_->GetNodeName(),
-                "LayerNormGradV3Transpose Template only support colSize <= 64 and not 32B align, colSize: %u",
-                static_cast<uint32_t>(commonParams.colSize));
-        return false;
-    }
-    return true;
+    return false;
 }
 
 uint64_t LayerNormGradV3TransposeTiling::GetTilingKey() const

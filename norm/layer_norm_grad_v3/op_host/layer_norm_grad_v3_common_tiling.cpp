@@ -26,7 +26,6 @@ static const int64_t COMMON_LNG_LAST_R_BUFFER_NUM = 3;
 static const int64_t COMMON_LNG_BRCB_ALIGN_FACTOR = 8;
 static const int64_t COMMON_LNG_WORKSPACE_NUM = 2;
 static const size_t COMMON_LNG_WORKSPACE_RESERVED = 16 * 1024 * 1024;
-static const int64_t COMMON_LNG_MAX_COL = 768;
 
 static inline int64_t CommonCeilDiv(int64_t value, int64_t factor)
 {
@@ -35,17 +34,7 @@ static inline int64_t CommonCeilDiv(int64_t value, int64_t factor)
 
 bool LayerNormGradV3CommonTiling::IsCapable()
 {
-    if (commonParams.isRegBase) {
-        return false;
-    }
-    if (commonParams.colSize > COMMON_LNG_MAX_COL) {
-        OP_LOGI(context_,
-                "LayerNormGradV3CommonTiling: col value(=%ld) is not support now, "
-                "please check.",
-                commonParams.colSize);
-        return false;
-    }
-    return true;
+    return false;
 }
 
 uint64_t LayerNormGradV3CommonTiling::GetTilingKey() const

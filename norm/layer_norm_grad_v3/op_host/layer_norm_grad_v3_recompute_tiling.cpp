@@ -40,7 +40,7 @@ constexpr int64_t DEFAULT_BACKWARD_N_FACTOR = 1024;
 constexpr int64_t DEFAULT_BACKWARD_N_FACTOR = 1024 * 6;
 #endif
 
-bool LayerNormGradV3RecomputeTiling::IsCapable() { return true; }
+bool LayerNormGradV3RecomputeTiling::IsCapable() { return false; }
 
 ge::graphStatus LayerNormGradV3RecomputeTiling::GammaBetaKernelTiling()
 {
