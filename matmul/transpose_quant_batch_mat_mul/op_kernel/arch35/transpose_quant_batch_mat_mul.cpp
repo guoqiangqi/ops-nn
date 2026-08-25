@@ -76,8 +76,8 @@ __global__ __aicore__ void transpose_quant_batch_mat_mul(GM_ADDR aGM, GM_ADDR bG
                                                          GM_ADDR x2_scaleGM, GM_ADDR cGM, GM_ADDR workspaceGM,
                                                          GM_ADDR tilingGM)
 {
-    constexpr bool isMxfp8 = std::is_same_v<DTYPE_X1, __fp8e4m3>;
-    constexpr bool isMxfp4 = std::is_same_v<DTYPE_X1, __fp4e2m1x2>;
+    constexpr bool isMxfp8 = std::is_same_v<DTYPE_X1, __fp8e4m3> && std::is_same_v<DTYPE_X2_SCALE, __fp8e8m0>;
+    constexpr bool isMxfp4 = std::is_same_v<DTYPE_X1, __fp4e2m1x2> && std::is_same_v<DTYPE_X2_SCALE, __fp8e8m0>;
     constexpr bool aTran = false;
     constexpr bool bTran = (PERM_X2 == 1);
     TPipe pipe;
