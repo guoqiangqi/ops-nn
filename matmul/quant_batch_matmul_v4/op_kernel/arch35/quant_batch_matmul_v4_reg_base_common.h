@@ -44,11 +44,11 @@ using AscendC::TPosition;
 using AscendC::TQue;
 using AscendC::VECTOR_REG_WIDTH;
 using AscendC::WaitFlag;
-namespace MicroAPI = AscendC::MicroAPI;
+namespace MicroAPI = AscendC::Reg;
 using AscendC::Dn2NzParams;
-using AscendC::MicroAPI::GetRound;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::MicroAPI::TypeGet;
+using AscendC::Reg::GetRound;
+using AscendC::Reg::MaskReg;
+using AscendC::Reg::TypeGet;
 using matmul::MatmulType;
 using matmul::MatmulTypeWithScale;
 
@@ -574,7 +574,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             }
         } else {
 #ifdef __CCE_KT_TEST__
-            ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "not support yet"); });
+            ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "not supported yet"); });
 #endif
         }
     } else {                                           // B 矩阵非转置
@@ -652,7 +652,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                                                                                   int32_t bubKOffset,
                                                                                   int32_t outerExtend)
 {
-    static_assert(SupportType<wType, fp4x2_e2m1_t>(), "only support fp4x2_e2m1_t");
+    static_assert(SupportType<wType, fp4x2_e2m1_t>(), "only supports fp4x2_e2m1_t");
 
     if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value) {
         uint32_t calTailCount_ = innerExtend % VECTOR_REG_WIDTH;
@@ -734,7 +734,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
         params.weightOutBaseAddr = weightOutUbAddr_;
         AscendC::VF_CALL<AntiquantW4Pergroup32NK<xType, wType, scaleType, hasAntiQuantOffset>>(params);
     } else {
-        // not support yet
+        // not supported yet
     }
 }
 
@@ -799,7 +799,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                 DataCopy(l1Local_[l1Offset], ubLocal, params);
             }
         } else {
-            // "only support transpose_weight=True in s8"
+            // "only supports transpose_weight=True in s8"
         }
     } else { // B 矩阵非转置
         if constexpr (IsSameType<wType, int8_t>::value) {
@@ -1197,7 +1197,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             }
         } else { // 仅使用 AIV-0 核
 #ifdef __CCE_KT_TEST__
-            ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "just use a single aiv core is not supported yet"); });
+            ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "using a single aiv core is not supported yet"); });
 #endif
         }
     } else {
@@ -1221,7 +1221,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
             }
         } else { // 仅使用 AIV-0 核
 #ifdef __CCE_KT_TEST__
-            ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "just use a single aiv core is not supported yet"); });
+            ASCENDC_ASSERT(false, { KERNEL_LOG(KERNEL_ERROR, "using a single aiv core is not supported yet"); });
 #endif
         }
     }
@@ -1409,7 +1409,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                                       scaleType, weightNz>::AntiQuantComputeNormal(int32_t bubKOffset, int32_t bubNLen,
                                                                                    int32_t bubKLen)
 {
-    static_assert(SupportType<wType, fp4x2_e2m1_t>(), "only support fp4x2_e2m1_t");
+    static_assert(SupportType<wType, fp4x2_e2m1_t>(), "only supports fp4x2_e2m1_t");
 
     uint16_t outExtend;
     uint32_t scaleExtend;
@@ -1453,12 +1453,12 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
         MicroAPI::RegTensor<uint8_t> wDIntlv0, wDIntlv1, wLoad0, wLoad1, wLoad2, wLoad3, sAnd0, sAnd1, wShr, wShl, s1,
             wOr0, wOr1, wdup1, wdup4;
         MicroAPI::RegTensor<int8_t> wdup0, wdup2, wdup3;
-        MicroAPI::MaskReg preg = MicroAPI::CreateMask<uint8_t, AscendC::MicroAPI::MaskPattern::ALL>();
-        MicroAPI::Duplicate<int8_t, AscendC::MicroAPI::MaskMergeMode::ZEROING>(wdup0, DUP_CONFIG_2, preg);
-        MicroAPI::Duplicate<uint8_t, AscendC::MicroAPI::MaskMergeMode::ZEROING>(wdup1, DUP_CONFIG_MODE_1C, preg);
-        MicroAPI::Duplicate<int8_t, AscendC::MicroAPI::MaskMergeMode::ZEROING>(wdup2, DUP_CONFIG_2, preg);
-        MicroAPI::Duplicate<int8_t, AscendC::MicroAPI::MaskMergeMode::ZEROING>(wdup3, DUP_CONFIG_4, preg);
-        MicroAPI::Duplicate<uint8_t, AscendC::MicroAPI::MaskMergeMode::ZEROING>(wdup4, DUP_FLAG_80, preg);
+        MicroAPI::MaskReg preg = MicroAPI::CreateMask<uint8_t, AscendC::Reg::MaskPattern::ALL>();
+        MicroAPI::Duplicate<int8_t, AscendC::Reg::MaskMergeMode::ZEROING>(wdup0, DUP_CONFIG_2, preg);
+        MicroAPI::Duplicate<uint8_t, AscendC::Reg::MaskMergeMode::ZEROING>(wdup1, DUP_CONFIG_MODE_1C, preg);
+        MicroAPI::Duplicate<int8_t, AscendC::Reg::MaskMergeMode::ZEROING>(wdup2, DUP_CONFIG_2, preg);
+        MicroAPI::Duplicate<int8_t, AscendC::Reg::MaskMergeMode::ZEROING>(wdup3, DUP_CONFIG_4, preg);
+        MicroAPI::Duplicate<uint8_t, AscendC::Reg::MaskMergeMode::ZEROING>(wdup4, DUP_FLAG_80, preg);
         // 一次处理一个N轴
         for (uint16_t outIdx = 0; outIdx < outExtend; ++outIdx) {
             // 一次处理K轴512个element groupSize=32,需要加载16个Scale
@@ -1504,7 +1504,7 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
                                       scaleType, weightNz>::AntiQuantComputeNKMxNz(int32_t bubKOffset, int32_t bubNLen,
                                                                                    int32_t bubKLen)
 {
-    static_assert(SupportType<wType, fp4x2_e2m1_t>(), "only support fp4x2_e2m1_t");
+    static_assert(SupportType<wType, fp4x2_e2m1_t>(), "only supports fp4x2_e2m1_t");
     uint32_t shiftLeftSize = 0;
     uint32_t andMask = 0;
     if constexpr (IsSameType<wType, fp4x2_e2m1_t>::value) {
@@ -1527,12 +1527,12 @@ QuantBatchMatmulV4RegBaseCommonKernel<xType, wType, biasType, yType, aTrans, bTr
     __VEC_SCOPE__
     {
         MicroAPI::RegTensor<int8_t> wdup0, wdup1, wdup2, wLoad0, wShl, wShr0, wShr1, wSel0, sAnd0;
-        MicroAPI::MaskReg preg = MicroAPI::CreateMask<uint8_t, AscendC::MicroAPI::MaskPattern::ALL>();
-        MicroAPI::MaskReg pregVsel = MicroAPI::CreateMask<uint16_t, AscendC::MicroAPI::MaskPattern::ALL>();
+        MicroAPI::MaskReg preg = MicroAPI::CreateMask<uint8_t, AscendC::Reg::MaskPattern::ALL>();
+        MicroAPI::MaskReg pregVsel = MicroAPI::CreateMask<uint16_t, AscendC::Reg::MaskPattern::ALL>();
 
-        MicroAPI::Duplicate<int8_t, AscendC::MicroAPI::MaskMergeMode::ZEROING>(wdup0, shiftLeftSize, preg);
-        MicroAPI::Duplicate<int8_t, AscendC::MicroAPI::MaskMergeMode::ZEROING>(wdup1, SHIFT_RIGHT_SIZE, preg);
-        MicroAPI::Duplicate<int8_t, AscendC::MicroAPI::MaskMergeMode::ZEROING>(wdup2, andMask, preg);
+        MicroAPI::Duplicate<int8_t, AscendC::Reg::MaskMergeMode::ZEROING>(wdup0, shiftLeftSize, preg);
+        MicroAPI::Duplicate<int8_t, AscendC::Reg::MaskMergeMode::ZEROING>(wdup1, SHIFT_RIGHT_SIZE, preg);
+        MicroAPI::Duplicate<int8_t, AscendC::Reg::MaskMergeMode::ZEROING>(wdup2, andMask, preg);
 
         // 一次处理一个N轴
         for (uint16_t repeatIdx = 0; repeatIdx < innerExtend; ++repeatIdx) {

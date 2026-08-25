@@ -147,6 +147,7 @@ function(add_tiling_modules)
       ${OPHOST_NAME}_tiling_obj PRIVATE OPS_UTILS_LOG_SUB_MOD_NAME="OP_TILING" OP_SUBMOD_NAME="OPS_NN"
                                         $<$<BOOL:${ENABLE_TEST}>:ASCEND_OPTILING_UT> LOG_CPP
                                         $<$<BOOL:${ENABLE_DLOPEN_LEGACY}>:NN_ENABLE_DLOPEN_LEGACY>
+                                        ASCEND_COMPUTE_UNIT="${ASCEND_COMPUTE_UNIT}"
       )
     target_compile_options(
       ${OPHOST_NAME}_tiling_obj PRIVATE $<$<NOT:$<BOOL:${ENABLE_TEST}>>:-DDISABLE_COMPILE_V1> -Dgoogle=ascend_private
@@ -194,6 +195,7 @@ function(add_opapi_modules)
     target_compile_definitions(${OPHOST_NAME}_opapi_obj PRIVATE
                                LOG_CPP
                                $<$<BOOL:${ENABLE_DLOPEN_LEGACY}>:NN_ENABLE_DLOPEN_LEGACY>
+                               ASCEND_COMPUTE_UNIT="${ASCEND_COMPUTE_UNIT}"
     )
     target_link_libraries(
       ${OPHOST_NAME}_opapi_obj
@@ -333,7 +335,7 @@ function(add_graph_plugin_modules)
       ${OP_PROTO_INCLUDE}
       ${JSON_INCLUDE}
       ${PROJECT_SOURCE_DIR}/common/inc
-      ${PROJECT_SOURCE_DIR}/common/graph_fusion
+      ${PROJECT_SOURCE_DIR}/common/inc/op_graph
       ${ASCEND_DIR}/include
       ${ASCEND_DIR}/include/external
       ${ASCEND_DIR}/include/exe_graph
@@ -482,7 +484,7 @@ endfunction()
 # usage: add_modules_sources(DIR OPTYPE ACLNNTYPE DEPENDENCIES COMPUTE_UNIT TILING_DIR DISABLE_IN_OPP) ACLNNTYPE 支持类型aclnn/aclnn_inner/aclnn_exclude OPTYPE 和 ACLNNTYPE
 # DEPENDENCIES 算子依赖
 # COMPUTE_UNIT 设置支持芯片版本号，必须与TILING_DIR一一对应，示例：ascend910b ascend950
-# TILING_DIR 设置所支持芯片类型对应的tiling文件目录，必须与COMPUTE_UNIT一一对应，示例：arch32 arch35
+# TILING_DIR 设置所支持芯片类型对应的tiling文件目录，必须与COMPUTE_UNIT一一对应，示例：arch22 arch35
 # DISABLE_IN_OPP 设置是否在opp包中编译tiling文件，布尔类型：TRUE，FALSE
 # 需一一对应
 function(add_modules_sources)
@@ -979,7 +981,7 @@ function(add_cube_utils_plugin_modules)
     target_include_directories(${CUBE_UTILS_PLUGIN_NAME}_obj PRIVATE
       ${OP_PROTO_INCLUDE}
       ${ASCEND_DIR}/include
-      ${CMAKE_CURRENT_SOURCE_DIR}
+      ${PROJECT_SOURCE_DIR}/common/inc/op_graph
       ${PROJECT_SOURCE_DIR}/common/inc
     )
 
@@ -1106,10 +1108,8 @@ endfunction()
 
 # 添加 cube_utils 插件源文件
 macro(add_cube_utils_plugin_sources)
-  set(SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
-
-  # 收集所有 cube_utils/*.cc 文件
-  file(GLOB CUBE_UTILS_PLUGIN_SRCS ${SOURCE_DIR}/cube_utils/*.cc)
+  # 收集当前目录（cube_utils 源码目录）下所有 .cc 文件
+  file(GLOB CUBE_UTILS_PLUGIN_SRCS ${CMAKE_CURRENT_SOURCE_DIR}/*.cc)
   if(CUBE_UTILS_PLUGIN_SRCS)
     add_cube_utils_plugin_modules()
     target_sources(${CUBE_UTILS_PLUGIN_NAME}_obj PRIVATE ${CUBE_UTILS_PLUGIN_SRCS})
