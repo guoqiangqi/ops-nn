@@ -44,7 +44,7 @@ __aicore__ inline void MatMulInputKEqZeroClearOutput(GM_ADDR biasGM, GM_ADDR cGM
 
     uint64_t AivNum = tilingData.aivNum;
     uint64_t totalDataAmount = tilingData.totalDataAmount;
-    uint64_t everyAivDataCount = Ceil(totalDataAmount, AivNum);
+    uint64_t everyAivDataCount = MMV3DivCeil(totalDataAmount, AivNum);
     uint64_t noTailAivNum = MMV3DivFloor(totalDataAmount, everyAivDataCount);
     uint64_t tailDataCount = totalDataAmount - everyAivDataCount * noTailAivNum;
     uint64_t usedAivNum = noTailAivNum + static_cast<uint64_t>(tailDataCount != 0);
