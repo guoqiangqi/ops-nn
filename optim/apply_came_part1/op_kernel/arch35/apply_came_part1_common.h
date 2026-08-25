@@ -44,6 +44,37 @@ __aicore__ inline void AddEpsApplyCamePart1(LocalTensor<float> values, float eps
     }
 }
 
+__aicore__ inline void CompensatedAccumulateApplyCamePart1(LocalTensor<float> values, LocalTensor<float> accumulator,
+                                                           LocalTensor<float> compensation, LocalTensor<float> work,
+                                                           LocalTensor<float> scratch, uint64_t count)
+{
+    (void)work;
+    (void)scratch;
+    event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(eventIdVToS);
+    WaitFlag<HardEvent::V_S>(eventIdVToS);
+    for (uint64_t i = 0; i < count; ++i) {
+        const float oldSum = accumulator.GetValue(i);
+        const float corrected = values.GetValue(i) - compensation.GetValue(i);
+        const float newSum = oldSum + corrected;
+        compensation.SetValue(i, (newSum - oldSum) - corrected);
+        accumulator.SetValue(i, newSum);
+    }
+    PipeBarrier<PIPE_ALL>();
+}
+
+__aicore__ inline void AccumulateTileApplyCamePart1(LocalTensor<float> values, LocalTensor<float> accumulator,
+                                                    uint64_t count)
+{
+    event_t eventIdVToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(eventIdVToS);
+    WaitFlag<HardEvent::V_S>(eventIdVToS);
+    for (uint64_t i = 0; i < count; ++i) {
+        accumulator.SetValue(i, accumulator.GetValue(i) + values.GetValue(i));
+    }
+    PipeBarrier<PIPE_ALL>();
+}
+
 template <typename Op>
 __aicore__ inline void ProcessApplyCamePart1(Op& op, int64_t blockIdx, int64_t usedCoreNum, int64_t nCoreNum,
                                              int64_t mCoreNum, int64_t nLoopNormCore, int64_t nLoopTailCore,
@@ -77,9 +108,14 @@ template <typename T>
 __aicore__ inline void CopyInApplyCamePart1Last(GlobalTensor<T>& gmGrad, LocalTensor<T> gradLocal, int64_t nLoopIdx,
                                                 int64_t mLoopIdx, int64_t curRepeatTimes, int64_t mNormalCoreNum,
                                                 int64_t mTailCoreNum, int64_t columnCount, int64_t onceHandleNum,
-                                                int64_t inputBase)
+                                                int64_t onceAlignNum, int64_t maxBoundValue, bool unalignedBatch,
+                                                int64_t inputBase, LocalTensor<T> scratch)
 {
+    (void)maxBoundValue;
+    (void)unalignedBatch;
+    (void)scratch;
     const int64_t tailNum = (mTailCoreNum > 0) ? mTailCoreNum : (mNormalCoreNum % onceHandleNum);
+    (void)onceAlignNum;
     const int64_t baseOffset = inputBase + nLoopIdx * onceHandleNum * columnCount + mLoopIdx * onceHandleNum;
     Duplicate(gradLocal, static_cast<T>(0), curRepeatTimes * onceHandleNum);
     // Match Part3's exact tail contract. Scalar GM loads are used for the
@@ -97,9 +133,14 @@ __aicore__ inline void CopyInApplyCamePart1Last(GlobalTensor<T>& gmGrad, LocalTe
 
 template <typename T>
 __aicore__ inline void CopyInApplyCamePart1Normal(GlobalTensor<T>& gmGrad, LocalTensor<T> gradLocal, int64_t nLoopIdx,
-                                                  int64_t mLoopIdx, int64_t curRepeatTimes, int64_t columnCount,
-                                                  int64_t onceHandleNum, int64_t inputBase)
+                                                  int64_t mLoopIdx, int64_t curRepeatTimes, int64_t mNormalCoreNum,
+                                                  int64_t columnCount, int64_t onceHandleNum, int64_t maxBoundValue,
+                                                  bool unalignedBatch, int64_t inputBase, LocalTensor<T> scratch)
 {
+    (void)mNormalCoreNum;
+    (void)maxBoundValue;
+    (void)unalignedBatch;
+    (void)scratch;
     const int64_t baseOffset = inputBase + nLoopIdx * onceHandleNum * columnCount + mLoopIdx * onceHandleNum;
     // Match Part3's per-row DataCopyPad semantics. A 2D transfer with a
     // synthetic stride is avoided because the row start may be unaligned even
