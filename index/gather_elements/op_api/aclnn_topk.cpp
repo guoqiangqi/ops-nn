@@ -78,12 +78,11 @@ constexpr int64_t SMALL_ROW_LARGE_OUTER_THRESHOLD = 1024;
 constexpr int64_t MIN_DIM_LEN = 2;
 constexpr int32_t BITONIC_SORT_MAX_K_THRESTHOD = 32;
 constexpr int32_t BITONIC_SORT_MIN_K_THRESTHOD = 2;
-constexpr int32_t TOP_K_BITONIC_SORT_POLICY = 1
+constexpr int32_t TOP_K_BITONIC_SORT_POLICY = 1;
 
-    static const std::initializer_list<op::DataType>
-        DTYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT,   op::DataType::DT_INT32, op::DataType::DT_INT64,
-                              op::DataType::DT_FLOAT16, op::DataType::DT_INT16, op::DataType::DT_INT8,
-                              op::DataType::DT_UINT8,   op::DataType::DT_DOUBLE};
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT, op::DataType::DT_INT32, op::DataType::DT_INT64, op::DataType::DT_FLOAT16,
+    op::DataType::DT_INT16, op::DataType::DT_INT8,  op::DataType::DT_UINT8, op::DataType::DT_DOUBLE};
 
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_WITH_BF16 = {
     op::DataType::DT_FLOAT,   op::DataType::DT_INT32,  op::DataType::DT_INT64,
