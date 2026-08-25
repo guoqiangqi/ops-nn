@@ -22,6 +22,8 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "adaptive_avg_pool3d_grad_struct.h"
 #include "adaptive_avg_pool3d_grad_ncdhw_big_kernel.h"
+#include "pool_utils/arch35/adaptive/adaptive_pool_data_move.h"
+#include "pool_utils/arch35/adaptive/adaptive_pool_reduce.h"
 
 namespace AdaptiveAvgPool3dGradOp {
 using namespace AscendC;
@@ -432,19 +434,8 @@ __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::Transpos
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>::TransInput(uint32_t rowNum, uint32_t colNum)
 {
-    LocalTensor<T> srcLocal = inputQue_.DeQue<T>();
-    LocalTensor<T> dstLocal = transQue_.AllocTensor<T>();
-
-    if constexpr (IsSameType<T, float>::value) {
-        this->template TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
-    } else {
-        this->TransposeB16(dstLocal, srcLocal, rowNum, colNum);
-    }
-
-    PIPE_V_S();
-
-    inputQue_.FreeTensor(srcLocal);
-    transQue_.EnQue(dstLocal);
+    PoolCommon::TransInputCommon<AdaptiveAvgPool3dGradNCDHWSmallKernel<T, INDEX>, T>(*this, inputQue_, transQue_,
+                                                                                     rowNum, colNum);
 }
 
 template <typename T, typename INDEX>

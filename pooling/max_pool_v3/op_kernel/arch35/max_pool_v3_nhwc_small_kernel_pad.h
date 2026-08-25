@@ -16,6 +16,9 @@
 #define MAX_POOL_V3_NHWC_SMALL_KERNEL_PAD_H_
 
 #include "max_pool_v3_common.h"
+#include "pool_utils/arch35/data_move/pool_copy_2d.h"
+#include "pool_utils/arch35/max_pool/max_pool_argmax_copy.h"
+#include "pool_utils/arch35/max_pool/max_pool_value.h"
 
 namespace MaxPoolV3 {
 using namespace AscendC;
@@ -219,19 +222,7 @@ template <typename T>
 __aicore__ inline void MaxPoolV3NHWCSmallPadKernel<T>::CopyInSingleRow(int64_t offset, int64_t blockLen)
 {
     LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-
-    DataCopyPadExtParams<T> padExtParams;
-    padExtParams.isPad = false;
-    padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = 0;
-    padExtParams.paddingValue = 0;
-
-    DataCopyExtParams extParams;
-    extParams.blockCount = 1;
-    extParams.blockLen = blockLen * sizeof(T);
-    extParams.srcStride = 0;
-    extParams.dstStride = 0;
-    DataCopyPad(xLocal, xGm_[offset], extParams, padExtParams);
+    PoolCommon::CopyInSingleRowCore(xGm_, xLocal, {offset, blockLen});
     inputQue_.EnQue(xLocal);
 }
 
@@ -240,35 +231,10 @@ __aicore__ inline void MaxPoolV3NHWCSmallPadKernel<T>::CopyInMultiRows(int64_t o
                                                                        int64_t blockLen, uint32_t inColsElms,
                                                                        uint32_t channels)
 {
-    LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-    int32_t elemNum = Ops::Base::GetUbBlockSize() / sizeof(T);
-    int64_t batchStride = blockCount * inColsElms;
-    DataCopyPadExtParams<T> padExtParams;
-    padExtParams.isPad = false;
-    padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = 0;
-    padExtParams.paddingValue = 0;
-    uint32_t dstStride = (inColsElms - blockLen * channels) * sizeof(T) / Ops::Base::GetUbBlockSize();
-    DataCopyExtParams extParams;
-    extParams.blockCount = blockCount;
-    extParams.blockLen = blockLen * channels * sizeof(T);
-    extParams.srcStride = (tilingData_->wInDim - blockLen) * channels * sizeof(T);
-    extParams.dstStride = dstStride;
-    if (n > 1) {
-        LoopModeParams loopParams;
-        loopParams.loop2Size = 1;
-        loopParams.loop1Size = n;
-        loopParams.loop2SrcStride = 0;
-        loopParams.loop2DstStride = 0;
-        loopParams.loop1SrcStride = tilingData_->wInDim * tilingData_->hInDim * channels * sizeof(T);
-        loopParams.loop1DstStride = batchStride * sizeof(T);
-        SetLoopModePara(loopParams, DataCopyMVType::OUT_TO_UB);
-        DataCopyPad<T>(xLocal, xGm_[offset], extParams, padExtParams);
-        ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
-    } else {
-        DataCopyPad<T>(xLocal, xGm_[offset], extParams, padExtParams);
-    }
-    inputQue_.EnQue(xLocal);
+    PoolCommon::CopyInMultiRowsNHWCCommon(
+        inputQue_, xGm_,
+        {offset, n, blockCount, blockLen, static_cast<int64_t>(inColsElms), static_cast<int64_t>(channels),
+         tilingData_->wInDim, tilingData_->splitMode, tilingData_->hInDim, true});
 }
 
 template <typename T>
@@ -276,62 +242,23 @@ __aicore__ inline void MaxPoolV3NHWCSmallPadKernel<T>::CopyInMultiChannels(int64
                                                                            int64_t cols, int64_t channels,
                                                                            int64_t alignChannels, int64_t winDim)
 {
-    LocalTensor<T> xLocal = inputQue_.AllocTensor<T>();
-    DataCopyPadExtParams<T> padExtParams;
-    padExtParams.isPad = false;
-    padExtParams.leftPadding = 0;
-    padExtParams.rightPadding = 0;
-    padExtParams.paddingValue = 0;
-    uint32_t dstStride = (alignChannels - channels) * sizeof(T) / Ops::Base::GetUbBlockSize();
-    DataCopyExtParams extParams;
-    extParams.blockCount = n * rows * cols;
-    extParams.blockLen = channels * sizeof(T);
-    extParams.srcStride = 0;
-    extParams.dstStride = dstStride;
-    if (tilingData_->splitMode != SPLIT_COLS) {
-        DataCopyPad<T>(xLocal, xGm_[offset], extParams, padExtParams);
-    } else {
-        LoopModeParams loopParams;
-        loopParams.loop2Size = 1;
-        loopParams.loop1Size = rows;
-        loopParams.loop2SrcStride = 0;
-        loopParams.loop2DstStride = 0;
-        loopParams.loop1SrcStride = winDim * channels * sizeof(T);
-        loopParams.loop1DstStride = cols * alignChannels * sizeof(T);
-        SetLoopModePara(loopParams, DataCopyMVType::OUT_TO_UB);
-        extParams.blockCount = cols;
-        DataCopyPad<T>(xLocal, xGm_[offset], extParams, padExtParams);
-        ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
-    }
-    inputQue_.EnQue(xLocal);
+    PoolCommon::CopyInMultiChannelsCommon(
+        inputQue_, xGm_, {offset, n, rows, cols, channels, alignChannels, winDim, tilingData_->splitMode});
 }
 
 template <typename T>
 __aicore__ inline void MaxPoolV3NHWCSmallPadKernel<T>::CopyMaxOut(int64_t offset, int64_t n, int64_t blockCount,
                                                                   int64_t blockLen, uint32_t channels)
 {
-    LocalTensor<T> maxOutLocal = maxUBOutput_.DeQue<T>();
-    DataCopyExtParams extParams;
-    extParams.blockCount = 1;
-    extParams.blockLen = (n * blockCount * blockLen * channels) * sizeof(T);
-    extParams.srcStride = 0;
-    extParams.dstStride = 0;
-    DataCopyPad<T>(maxGm_[offset], maxOutLocal, extParams);
-    maxUBOutput_.FreeTensor<T>(maxOutLocal);
+    PoolCommon::CopyMaxOutCommon(maxUBOutput_, maxGm_,
+                                 {offset, n, blockCount, blockLen, static_cast<int64_t>(channels)});
 }
 
 template <typename T>
 __aicore__ inline void MaxPoolV3NHWCSmallPadKernel<T>::CopyOutMultiChannels(int64_t offset, int64_t n, int64_t rows,
                                                                             int64_t cols, int64_t channels)
 {
-    LocalTensor<T> maxOutLocal = maxUBOutput_.DeQue<T>();
-    DataCopyExtParams extParams;
-    extParams.blockCount = n * rows * cols;
-    extParams.blockLen = channels * sizeof(T);
-    extParams.srcStride = 0;
-    extParams.dstStride = 0;
-    DataCopyPad<T>(maxGm_[offset], maxOutLocal, extParams);
-    maxUBOutput_.FreeTensor<T>(maxOutLocal);
+    PoolCommon::CopyOutMultiChannelsCommon(maxUBOutput_, maxGm_, {offset, n, rows, cols, channels});
 }
 
 template <typename T>
