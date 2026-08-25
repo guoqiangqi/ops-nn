@@ -93,7 +93,9 @@ private:
     void SearchBestTiling();
     void DoUBTiling();
     void DoBlockTiling();
-    void SetTilingData();
+    void SearchOuterSingle(int64_t& inner, int64_t step);
+    void AdjustInnerSplitForMultiCore();
+    ge::graphStatus SetTilingData();
     void PrintBaseData() const;
     void PrintSplitData() const;
 
