@@ -225,6 +225,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV2(
   - <term>Ascend 950PR/Ascend 950DT</term>：
 
     - 上表数据类型列中的角标“1”代表该系列不支持的数据类型；
+    - weight的数据格式仅支持ND；数据格式为FRACTAL_NZ或FRACTAL_NZ_C0_16的weight请使用[aclnnWeightQuantBatchMatmulNz](./aclnnWeightQuantBatchMatmulNz.md)接口。
 
   <!-- end id7 -->
   <!-- npu="A3,910b" id8 -->
