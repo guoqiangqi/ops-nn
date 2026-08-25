@@ -141,7 +141,8 @@ private:
                                            __ubuf__ uint8_t* mxScale1Addr, __ubuf__ uint16_t* mxScale1ReciprocalAddr,
                                            __ubuf__ uint8_t* mxScale2Addr, __ubuf__ uint16_t* mxScale2ReciprocalAddr);
     __aicore__ inline void ComputeScaleCuBLAS(uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr,
-                                              __ubuf__ uint8_t* mxScale1Addr, __ubuf__ uint16_t* mxScale1ReciprocalAddr,
+                                              __ubuf__ uint8_t* y1Addr, __ubuf__ uint8_t* mxScale1Addr,
+                                              __ubuf__ uint16_t* mxScale1ReciprocalAddr,
                                               __ubuf__ uint8_t* mxScale2Addr,
                                               __ubuf__ uint16_t* mxScale2ReciprocalAddr);
     __aicore__ inline void ComputeScaleCuBLASSecondLast(uint16_t dataLen, uint32_t localInvDtypeMax,
@@ -450,7 +451,7 @@ __aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roun
 
             if constexpr (scaleAlg != TPL_SCALE_ALG_0) {
                 ComputeScaleCuBLAS(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(calcPadRowAlgin),
-                                   swigluAddr, ms1Addr, ms1RecipAddr, ms2Addr, ms2RecipAddr);
+                                   swigluAddr, y1Addr, ms1Addr, ms1RecipAddr, ms2Addr, ms2RecipAddr);
             }
 
             for (int64_t blk = 0; blk < calcBlockLoop; blk++) { // 多少个32，这里一次只计算32行
@@ -480,8 +481,10 @@ __aicore__ inline void SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roun
                                    swigluAddr + sOff + VF_LEN_B16, ms2RecipAddr + r2Off + VF_LEN_B16,
                                    y2Addr + yOff + VF_LEN_B16 / DIGIT_TWO);
                 } else {
-                    ComputeY1ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
-                                   swigluAddr + sOff, ms1RecipAddr + r1Off, y1Addr + yOff);
+                    if constexpr (scaleAlg == TPL_SCALE_ALG_0) {
+                        ComputeY1ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
+                                       swigluAddr + sOff, ms1RecipAddr + r1Off, y1Addr + yOff);
+                    }
                     ComputeY2ToFP8(static_cast<uint16_t>(ubRowLen_), static_cast<uint16_t>(BLOCK_SIZE),
                                    swigluAddr + sOff, ms2RecipAddr + r2Off, y2Addr + yOff);
                 }
@@ -1043,12 +1046,14 @@ template <typename xDtype, typename y1Dtype, uint64_t mode, AscendC::RoundMode r
           uint64_t isGroupIdx>
 __aicore__ inline void
 SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGroupIdx>::ComputeScaleCuBLAS(
-    uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint8_t* mxScale1Addr,
-    __ubuf__ uint16_t* mxScale1ReciprocalAddr, __ubuf__ uint8_t* mxScale2Addr,
-    __ubuf__ uint16_t* mxScale2ReciprocalAddr)
+    uint16_t dataLen, uint16_t blockCount, __ubuf__ xDtype* xAddr, __ubuf__ uint8_t* y1Addr,
+    __ubuf__ uint8_t* mxScale1Addr, __ubuf__ uint16_t* mxScale1ReciprocalAddr,
+    __ubuf__ uint8_t* mxScale2Addr, __ubuf__ uint16_t* mxScale2ReciprocalAddr)
 {
     uint32_t localInvDtypeMax = invDtypeMax_;
     __ubuf__ uint16_t* tempMaxAddr = mxScale2ReciprocalAddr;
+    __ubuf__ xDtype* xAddrBase = xAddr;
+    __ubuf__ uint16_t* reciprocalBase = mxScale1ReciprocalAddr;
 
     __VEC_SCOPE__
     {
@@ -1181,6 +1186,65 @@ SwigluMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg, isGrou
                 MicroAPI::StoreAlign<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE>(
                     mxScale1ReciprocalAddr, recip16Row, SCALE1_RECIPROCAL_ROW_ELEMS, maskReduceB16);
             }
+        }
+
+        // Generate y1 immediately after scale1 while staying in the same vector scope.
+        MicroAPI::MaskReg maskAllB8 = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::ALL>();
+        MicroAPI::RegTensor<uint16_t> scaleForMulFP16;
+        MicroAPI::RegTensor<float> scaleForMulFP32;
+        MicroAPI::RegTensor<float> x0ZeroFP32;
+        MicroAPI::RegTensor<float> x0OneFP32;
+        MicroAPI::RegTensor<float> x1ZeroFP32;
+        MicroAPI::RegTensor<float> x1OneFP32;
+        MicroAPI::RegTensor<y1Dtype> x0ZeroFP8;
+        MicroAPI::RegTensor<y1Dtype> x0OneFP8;
+        MicroAPI::RegTensor<y1Dtype> x1ZeroFP8;
+        MicroAPI::RegTensor<y1Dtype> x1OneFP8;
+        __ubuf__ xDtype* xReadAddr = xAddrBase;
+        __ubuf__ uint16_t* recipReadAddr = reciprocalBase;
+
+        for (uint16_t i = 0; i < blockCount; i++) {
+            MicroAPI::LoadAlign<xDtype, MicroAPI::PostLiteral::POST_MODE_UPDATE,
+                                MicroAPI::LoadDist::DIST_DINTLV_B16>(x0, x1, xReadAddr, dataLen);
+            MicroAPI::LoadAlign<uint16_t, MicroAPI::PostLiteral::POST_MODE_UPDATE,
+                                MicroAPI::LoadDist::DIST_E2B_B16>(
+                scaleForMulFP16, recipReadAddr, SCALE1_RECIPROCAL_ROW_ELEMS);
+
+            if constexpr (IsSameType<xDtype, half>::value) {
+                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(x0ZeroFP32, x0, maskAll);
+                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(x0OneFP32, x0, maskAll);
+                MicroAPI::Cast<float, bfloat16_t, CAST_X_TO_FP32_ZERO>(
+                    scaleForMulFP32, (MicroAPI::RegTensor<bfloat16_t>&)scaleForMulFP16, maskAll);
+                MicroAPI::Mul(x0ZeroFP32, x0ZeroFP32, scaleForMulFP32, maskAll);
+                MicroAPI::Mul(x0OneFP32, x0OneFP32, scaleForMulFP32, maskAll);
+                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(x1ZeroFP32, x1, maskAll);
+                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(x1OneFP32, x1, maskAll);
+                MicroAPI::Mul(x1ZeroFP32, x1ZeroFP32, scaleForMulFP32, maskAll);
+                MicroAPI::Mul(x1OneFP32, x1OneFP32, scaleForMulFP32, maskAll);
+            } else {
+                MicroAPI::Mul(x0, x0, (MicroAPI::RegTensor<xDtype>&)scaleForMulFP16, maskAll);
+                MicroAPI::Mul(x1, x1, (MicroAPI::RegTensor<xDtype>&)scaleForMulFP16, maskAll);
+                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(x0ZeroFP32, x0, maskAll);
+                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(x0OneFP32, x0, maskAll);
+                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(x1ZeroFP32, x1, maskAll);
+                MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(x1OneFP32, x1, maskAll);
+            }
+            MicroAPI::Cast<y1Dtype, float, CAST_32_TO_80>(x0ZeroFP8, x0ZeroFP32, maskAll);
+            MicroAPI::Cast<y1Dtype, float, CAST_32_TO_82>(x0OneFP8, x0OneFP32, maskAll);
+            MicroAPI::Cast<y1Dtype, float, CAST_32_TO_81>(x1ZeroFP8, x1ZeroFP32, maskAll);
+            MicroAPI::Cast<y1Dtype, float, CAST_32_TO_83>(x1OneFP8, x1OneFP32, maskAll);
+            MicroAPI::Add((MicroAPI::RegTensor<uint8_t>&)x0ZeroFP8,
+                          (MicroAPI::RegTensor<uint8_t>&)x0ZeroFP8,
+                          (MicroAPI::RegTensor<uint8_t>&)x0OneFP8, maskAllB8);
+            MicroAPI::Add((MicroAPI::RegTensor<uint8_t>&)x0ZeroFP8,
+                          (MicroAPI::RegTensor<uint8_t>&)x0ZeroFP8,
+                          (MicroAPI::RegTensor<uint8_t>&)x1ZeroFP8, maskAllB8);
+            MicroAPI::Add((MicroAPI::RegTensor<uint8_t>&)x0ZeroFP8,
+                          (MicroAPI::RegTensor<uint8_t>&)x0ZeroFP8,
+                          (MicroAPI::RegTensor<uint8_t>&)x1OneFP8, maskAllB8);
+            MicroAPI::StoreAlign<uint8_t, MicroAPI::PostLiteral::POST_MODE_UPDATE,
+                                 MicroAPI::StoreDist::DIST_NORM_B8>(
+                y1Addr, (MicroAPI::RegTensor<uint8_t>&)x0ZeroFP8, dataLen, maskAllB8);
         }
 
         // Reuse the temporary area for the normal axis=-2 maxima output.
