@@ -10,7 +10,7 @@
 
 /*!
  * \file conv3d_backprop_input_v2_small_kernel_tiling.h
- * \brief small kernel tiling template: N-axis full load, M-axis split, maximize core utilization
+ * \brief small kernel tiling template: baseM/baseN/baseK physical block, M-axis split, maximize core utilization
  */
 #ifndef CONV3D_BACKPROP_INPUT_V2_SMALL_KERNEL_TILING_H
 #define CONV3D_BACKPROP_INPUT_V2_SMALL_KERNEL_TILING_H

@@ -18,7 +18,7 @@ namespace AscendC {
 
 constexpr uint64_t CONV3D_DX_SMALL_DQ_SCALAR_QF_ONE = 0x37800000;
 constexpr uint8_t EVENT_ID_FIX_M = 4;
-constexpr uint8_t EVENT_ID_MTE2_FIX = 3;
+constexpr uint8_t EVENT_ID_CHANNEL_WISE = 3;
 constexpr uint8_t EVENT_ID_M_FIX = 5;
 constexpr uint8_t EVENT_ID_M_MTE1_0 = 0;
 constexpr uint8_t EVENT_ID_M_MTE1_1 = 1;
@@ -30,6 +30,7 @@ constexpr uint32_t SMALL_KERNEL_L0C_BUF_SIZE = 256 * 1024;
 constexpr uint8_t SHIFT_VALUE_LEN = 58;
 constexpr uint8_t FILTER_SIZE_BIT_SHIFT = 8;
 constexpr uint8_t FILTER_SIZE_BIT_MASK = 0xFF;
+constexpr uint32_t SMALL_KERNEL_MN_PIPE_BARRIER_THRESHOLD = 2560;
 constexpr uint8_t PAD_LIST_IDX_LEFT = 0;
 constexpr uint8_t PAD_LIST_IDX_RIGHT = 1;
 constexpr uint8_t PAD_LIST_IDX_UP = 2;
@@ -152,8 +153,6 @@ private:
         uint32_t smallCout = tiling_->oriGroup > 1 ? tiling_->coutG : tiling_->cout;
         coutAlign_ = static_cast<uint32_t>(
             DivCeil(static_cast<uint64_t>(smallCout), static_cast<uint64_t>(tiling_->c0)) * tiling_->c0);
-        uint32_t smallCinAlign = Convolution3DBackpropFunc::AlignUp16(tiling_->singleCoreCin);
-
         kTotal_ = static_cast<uint32_t>(static_cast<uint64_t>(coutAlign_) * tiling_->hk * tiling_->wk);
         kIter_ = static_cast<uint32_t>(DivCeil(static_cast<uint64_t>(kTotal_), static_cast<uint64_t>(tiling_->baseK)));
         mCnt_ = DivCeil(hiWi_, tiling_->singleCoreM);
@@ -170,7 +169,7 @@ private:
         a1Pbuffer_ = tiling_->al1Pbuffer == 0 ? 1 : tiling_->al1Pbuffer;
         a1BufBytes_ = a1ElemCount_ * sizeof(dedyType);
         b1OffBytes_ = a1Pbuffer_ * a1BufBytes_;
-        b1ElemCount_ = static_cast<uint32_t>(hkWk_ * coutAlign_ * smallCinAlign);
+        b1ElemCount_ = static_cast<uint32_t>(hkWk_ * coutAlign_ * tiling_->baseN);
         l0Pbuffer_ = min(tiling_->al0Pbuffer, tiling_->bl0Pbuffer);
         if (l0Pbuffer_ == 0) {
             l0Pbuffer_ = 1;
@@ -196,7 +195,7 @@ private:
     __aicore__ inline uint32_t GetBiasL1SizeBytes() const
     {
         // bias 区按 64B 对齐，保证后续 scale 起始地址 64B 对齐，避免 AIC error。
-        return DivCeil(tiling_->singleCoreCin * sizeof(biasType), SMALL_KERNEL_BIAS_L1_ALIGN_BYTES) *
+        return DivCeil(tiling_->baseN * sizeof(biasType), SMALL_KERNEL_BIAS_L1_ALIGN_BYTES) *
                SMALL_KERNEL_BIAS_L1_ALIGN_BYTES;
     }
 
@@ -216,25 +215,19 @@ private:
         if (nStart + curN > tiling_->cin) {
             curN = tiling_->cin - nStart;
         }
-        uint32_t curNAlign = Convolution3DBackpropFunc::AlignUp16(curN);
         LocalTensor<filterType> b1(TPosition::B1, b1OffBytes_, b1ElemCount_);
-        LoadWeightL1(b1, nStart, curN, curNAlign);
+        LoadWeightL1(b1, nStart, curN, tiling_->baseN);
         LoadBiasScaleL1(nStart, curN);
     }
 
     __aicore__ inline void PreloadSmallBlockA1(uint32_t batchIdx, uint32_t mIdx, uint32_t a1Buf)
     {
         uint32_t mStart = mIdx * tiling_->singleCoreM;
-        uint32_t curM = tiling_->singleCoreM;
-        if (mStart + curM > hiWi_) {
-            curM = hiWi_ - mStart;
-        }
-        uint32_t curMAlign = Convolution3DBackpropFunc::AlignUp16(curM);
         uint32_t localHoStart = 0;
         uint32_t localHoSize = 0;
         uint32_t localPadUp = 0;
         uint32_t localMStart = 0;
-        CalcLocalA1Params(mStart, curMAlign, localHoStart, localHoSize, localPadUp, localMStart);
+        CalcLocalA1Params(mStart, tiling_->baseM, localHoStart, localHoSize, localPadUp, localMStart);
         LocalTensor<dedyType> a1(TPosition::A1, a1Buf * a1BufBytes_, a1ElemCount_);
         LoadDedyL1(a1, batchIdx, localHoStart, localHoSize);
     }
@@ -252,10 +245,14 @@ private:
             WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_PING);
             PreloadSmallBlockA1(batchIdx, mIdx, 0);
             SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID_A1_PING);
-            CalSmallBlockCore(batchIdx, mIdx, nIdx, 0, needReuseA1, false, roundIdx > 0);
+            CalSmallBlockCore(batchIdx, mIdx, nIdx, 0, needReuseA1, false);
             if (needReuseA1) {
+                uint32_t currentNIdx = nIdx;
                 basicIdx += usedCoreNum_;
                 CalSmallBlockIdx(basicIdx, batchIdx, mIdx, nIdx);
+                if (nIdx != currentNIdx) {
+                    InitStaticL1(nIdx);
+                }
             }
         }
     }
@@ -270,7 +267,7 @@ private:
             uint32_t curA1Buf = static_cast<uint32_t>(roundIdx & 1U);
             bool hasNext = roundIdx + 1 < curRound;
             bool needReuseA1 = roundIdx + 2 < curRound;
-            CalSmallBlockCore(batchIdx, mIdx, nIdx, curA1Buf, needReuseA1, hasNext, roundIdx > 0);
+            CalSmallBlockCore(batchIdx, mIdx, nIdx, curA1Buf, needReuseA1, hasNext);
             uint32_t nextBatchIdx = 0;
             uint32_t nextMIdx = 0;
             uint32_t nextNIdx = 0;
@@ -280,6 +277,9 @@ private:
                 CalSmallBlockIdx(basicIdx, nextBatchIdx, nextMIdx, nextNIdx);
                 event_t nextA1EventId = GetA1EventId(curA1Buf ^ 1U);
                 WaitFlag<HardEvent::MTE1_MTE2>(nextA1EventId);
+                if (nextNIdx != nIdx) {
+                    InitStaticL1(nextNIdx);
+                }
                 PreloadSmallBlockA1(nextBatchIdx, nextMIdx, curA1Buf ^ 1U);
                 SetFlag<HardEvent::MTE2_MTE1>(nextA1EventId);
                 batchIdx = nextBatchIdx;
@@ -342,88 +342,81 @@ private:
         return true;
     }
 
-    __aicore__ inline void PrepareSmallBlockChannelWise(uint32_t curN)
+    __aicore__ inline void PrepareSmallBlockChannelWise()
     {
-        if (hasBias_) {
-            LoadBiasToBT(curN);
-        }
+        bool needMte2ToFixSync = hasBias_;
         if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            if (tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
-                SetFlag<HardEvent::MTE2_FIX>(EVENT_ID_MTE2_FIX);
-                WaitFlag<HardEvent::MTE2_FIX>(EVENT_ID_MTE2_FIX);
-            }
+            needMte2ToFixSync = needMte2ToFixSync ||
+                                tiling_->quantMode ==
+                                    static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT);
+        }
+        if (needMte2ToFixSync) {
+            SetFlag<HardEvent::MTE2_FIX>(EVENT_ID_CHANNEL_WISE);
+            WaitFlag<HardEvent::MTE2_FIX>(EVENT_ID_CHANNEL_WISE);
+        }
+        if (hasBias_) {
+            LoadBiasToBT(tiling_->baseN);
+            SetFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M);
+            WaitFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M);
         }
     }
 
     __aicore__ inline void CalSmallBlockMmad(const LocalTensor<dedyType>& a1, const LocalTensor<filterType>& b1,
                                              LocalTensor<L0cT>& c0, uint32_t localHoSize, uint32_t localPadUp,
-                                             uint32_t localMStart, uint32_t curMAlign, uint32_t curNAlign,
-                                             uint32_t curN, event_t a1EventId, bool needReuseA1,
-                                             bool syncMte1ToMte2, bool needLoadWarmup)
+                                             uint32_t localMStart, uint32_t computeM, uint32_t computeN,
+                                             event_t a1EventId, bool needReuseA1, bool syncMte1ToMte2)
     {
         MmadParams mmCommand;
-        mmCommand.m = curMAlign;
+        mmCommand.m = computeM;
+        mmCommand.n = computeN;
+        bool firstMmad = true;
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
         if constexpr (std::is_same<dedyType, half>::value) {
             mmCommand.fixShiftVal = tiling_->fixedShiftVal;
         }
 #endif
-        uint32_t nBlockCnt = DivCeil(curN, 16U);
-        if (needLoadWarmup && kIter_ > 1) {
-            uint32_t warmupK = min(tiling_->baseK, kTotal_);
-            LocalTensor<dedyType> a0(TPosition::A2, 0, al0BufBytes_ / sizeof(dedyType));
-            LocalTensor<filterType> b0(TPosition::B2, 0, bl0BufBytes_ / sizeof(filterType));
-            WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_0);
-            LoadAL0(a0, a1, localHoSize, localPadUp, localMStart, curMAlign, 0, warmupK);
-            LoadBL0(b0, b1, 0, warmupK, curNAlign, 0);
-            PipeBarrier<PIPE_MTE1>();
-            SetFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_0);
-        }
-        for (uint32_t nBlockIdx = 0; nBlockIdx < nBlockCnt; ++nBlockIdx) {
-            uint32_t nBlockStart = nBlockIdx * 16U;
-            mmCommand.n = min(16U, curN - nBlockStart);
-            bool firstMmad = true;
-            LocalTensor<L0cT> c0Block = c0[nBlockStart * curMAlign];
-            for (uint32_t kIter = 0; kIter < kIter_; ++kIter) {
-                uint32_t kOff = kIter * tiling_->baseK;
-                uint32_t curK = min(tiling_->baseK, kTotal_ - kOff);
-                uint32_t buf = l0Pbuffer_ == 1 ? 0 : (kIter & 1);
-                event_t eventId = static_cast<event_t>(buf);
-                LocalTensor<dedyType> a0(TPosition::A2, buf * al0BufBytes_, al0BufBytes_ / sizeof(dedyType));
-                LocalTensor<filterType> b0(TPosition::B2, buf * bl0BufBytes_, bl0BufBytes_ / sizeof(filterType));
-                WaitFlag<HardEvent::M_MTE1>(eventId);
-                LoadAL0(a0, a1, localHoSize, localPadUp, localMStart, curMAlign, kOff, curK);
-                LoadBL0(b0, b1, kOff, curK, curNAlign, nBlockIdx);
-                SetFlag<HardEvent::MTE1_M>(eventId);
-                WaitFlag<HardEvent::MTE1_M>(eventId);
-                bool isLastLoad = nBlockIdx + 1 == nBlockCnt && kIter + 1 == kIter_;
-                if (isLastLoad && needReuseA1) {
-                    SetFlag<HardEvent::MTE1_MTE2>(a1EventId);
-                }
-                if (isLastLoad && syncMte1ToMte2) {
-                    SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_SERIAL);
-                }
-                mmCommand.k = curK;
-                if (firstMmad && hasBias_) {
-                    LocalTensor<L0cT> biasBT(TPosition::C2, 0, Convolution3DBackpropFunc::AlignUp16(curN));
-                    mmCommand.cmatrixInitVal = false;
-                    mmCommand.cmatrixSource = true;
-                    mmCommand.isBias = true;
-                    Mmad(c0Block, a0, b0, biasBT[nBlockStart], mmCommand);
-                } else {
-                    mmCommand.cmatrixInitVal = firstMmad;
-                    mmCommand.cmatrixSource = false;
-                    mmCommand.isBias = false;
-                    Mmad(c0Block, a0, b0, mmCommand);
-                }
-                firstMmad = false;
-                SetFlag<HardEvent::M_MTE1>(eventId);
+        // Traverse K by the tiling-selected baseK; only the final iteration contracts to the valid K tail.
+        for (uint32_t kIter = 0; kIter < kIter_; ++kIter) {
+            uint32_t kOff = kIter * tiling_->baseK;
+            uint32_t curK = min(tiling_->baseK, kTotal_ - kOff);
+            uint32_t buf = l0Pbuffer_ == 1 ? 0 : (kIter & 1);
+            event_t eventId = static_cast<event_t>(buf);
+            LocalTensor<dedyType> a0(TPosition::A2, buf * al0BufBytes_, al0BufBytes_ / sizeof(dedyType));
+            LocalTensor<filterType> b0(TPosition::B2, buf * bl0BufBytes_, bl0BufBytes_ / sizeof(filterType));
+            WaitFlag<HardEvent::M_MTE1>(eventId);
+            LoadAL0(a0, a1, localHoSize, localPadUp, localMStart, kOff, curK);
+            LoadBL0(b0, b1, kOff, curK, computeN);
+            SetFlag<HardEvent::MTE1_M>(eventId);
+            WaitFlag<HardEvent::MTE1_M>(eventId);
+            if (kIter + 1 == kIter_ && needReuseA1) {
+                SetFlag<HardEvent::MTE1_MTE2>(a1EventId);
             }
+            if (kIter + 1 == kIter_ && syncMte1ToMte2) {
+                SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_A1_SERIAL);
+            }
+            mmCommand.k = curK;
+            if (firstMmad && hasBias_) {
+                LocalTensor<L0cT> biasBT(TPosition::C2, 0, computeN);
+                mmCommand.cmatrixInitVal = false;
+                mmCommand.cmatrixSource = true;
+                mmCommand.isBias = true;
+                Mmad(c0, a0, b0, biasBT, mmCommand);
+            } else {
+                mmCommand.cmatrixInitVal = firstMmad;
+                mmCommand.cmatrixSource = false;
+                mmCommand.isBias = false;
+                Mmad(c0, a0, b0, mmCommand);
+            }
+            if (computeM * computeN < SMALL_KERNEL_MN_PIPE_BARRIER_THRESHOLD) {
+                PipeBarrier<PIPE_M>();
+            }
+            firstMmad = false;
+            SetFlag<HardEvent::M_MTE1>(eventId);
         }
     }
 
     __aicore__ inline void CalSmallBlockCore(uint32_t batchIdx, uint32_t mIdx, uint32_t nIdx, uint32_t a1Buf,
-                                             bool needReuseA1, bool syncMte1ToMte2, bool needLoadWarmup)
+                                             bool needReuseA1, bool syncMte1ToMte2)
     {
         uint32_t mStart = 0;
         uint32_t nStart = 0;
@@ -436,8 +429,9 @@ private:
         LocalTensor<dedyType> a1(TPosition::A1, a1Buf * a1BufBytes_, a1ElemCount_);
         LocalTensor<filterType> b1(TPosition::B1, b1OffBytes_, b1ElemCount_);
         LocalTensor<L0cT> c0(TPosition::CO1, 0, SMALL_KERNEL_L0C_BUF_SIZE / sizeof(L0cT));
-        uint32_t curMAlign = Convolution3DBackpropFunc::AlignUp16(curM);
-        uint32_t curNAlign = Convolution3DBackpropFunc::AlignUp16(curN);
+        // Tiling owns the physical L0 rectangle. curM/curN below only describe the valid GM write-back region.
+        uint32_t computeM = tiling_->baseM;
+        uint32_t computeN = tiling_->baseN;
         event_t a1EventId = GetA1EventId(a1Buf);
         SetFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_0);
         SetFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_1);
@@ -445,12 +439,12 @@ private:
         uint32_t localHoSize = 0;
         uint32_t localPadUp = 0;
         uint32_t localMStart = 0;
-        CalcLocalA1Params(mStart, curMAlign, localHoStart, localHoSize, localPadUp, localMStart);
+        CalcLocalA1Params(mStart, computeM, localHoStart, localHoSize, localPadUp, localMStart);
         WaitFlag<HardEvent::MTE2_MTE1>(a1EventId);
-        PrepareSmallBlockChannelWise(curN);
+        PrepareSmallBlockChannelWise();
 
-        CalSmallBlockMmad(a1, b1, c0, localHoSize, localPadUp, localMStart, curMAlign, curNAlign, curN, a1EventId,
-                          needReuseA1, syncMte1ToMte2, needLoadWarmup);
+        CalSmallBlockMmad(a1, b1, c0, localHoSize, localPadUp, localMStart, computeM, computeN, a1EventId,
+                          needReuseA1, syncMte1ToMte2);
 
         WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_0);
         WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_1);
@@ -458,7 +452,7 @@ private:
         SetFlag<HardEvent::M_FIX>(EVENT_ID_M_FIX);
         WaitFlag<HardEvent::M_FIX>(EVENT_ID_M_FIX);
 
-        CopyOut(c0, batchIdx, mStart, nStart, curM, curMAlign, curN);
+        CopyOut(c0, batchIdx, mStart, nStart, curM, computeM, curN);
 
         SetFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M);
         WaitFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M);
@@ -478,13 +472,11 @@ private:
                                                     uint32_t a1Buf)
     {
         uint32_t mStart = mIdx * tiling_->singleCoreM;
-        uint32_t curM = min(static_cast<uint32_t>(tiling_->singleCoreM), static_cast<uint32_t>(hiWi_ - mStart));
-        uint32_t curMAlign = Convolution3DBackpropFunc::AlignUp16(curM);
         uint32_t localHoStart = 0;
         uint32_t localHoSize = 0;
         uint32_t localPadUp = 0;
         uint32_t localMStart = 0;
-        CalcLocalA1Params(mStart, curMAlign, localHoStart, localHoSize, localPadUp, localMStart);
+        CalcLocalA1Params(mStart, tiling_->baseM, localHoStart, localHoSize, localPadUp, localMStart);
         LocalTensor<dedyType> a1(TPosition::A1, a1Buf * a1BufBytes_, a1ElemCount_);
         LoadDedyL1Group(a1, batchIdx, groupIdx, localHoStart, localHoSize);
     }
@@ -501,20 +493,19 @@ private:
     }
 
     __aicore__ inline void CalSmallBlockGroupCore(uint32_t batchIdx, uint32_t groupIdx, uint32_t mIdx,
-                                                  uint32_t a1Buf, bool needReuseA1, bool syncMte1ToMte2,
-                                                  bool needLoadWarmup)
+                                                  uint32_t a1Buf, bool needReuseA1, bool syncMte1ToMte2)
     {
         uint32_t mStart = mIdx * tiling_->singleCoreM;
         uint32_t curM = min(static_cast<uint32_t>(tiling_->singleCoreM), static_cast<uint32_t>(hiWi_ - mStart));
         uint32_t cinStart = groupIdx * tiling_->cinG;
         uint32_t curN = min(tiling_->cinG, tiling_->cin - cinStart);
-        uint32_t computeN = Convolution3DBackpropFunc::AlignUp16(tiling_->cinG);
-        uint32_t curMAlign = Convolution3DBackpropFunc::AlignUp16(curM);
+        uint32_t computeM = tiling_->baseM;
+        uint32_t computeN = tiling_->baseN;
         uint32_t localHoStart = 0;
         uint32_t localHoSize = 0;
         uint32_t localPadUp = 0;
         uint32_t localMStart = 0;
-        CalcLocalA1Params(mStart, curMAlign, localHoStart, localHoSize, localPadUp, localMStart);
+        CalcLocalA1Params(mStart, computeM, localHoStart, localHoSize, localPadUp, localMStart);
 
         LocalTensor<dedyType> a1(TPosition::A1, a1Buf * a1BufBytes_, a1ElemCount_);
         LocalTensor<filterType> b1(TPosition::B1, b1OffBytes_, b1ElemCount_);
@@ -527,9 +518,9 @@ private:
             CrossCoreWaitFlag<Convolution3DBackpropFunc::SYNC_MODE, PIPE_MTE1>(
                 Convolution3DBackpropFunc::FLAG_MTE1_ID_1);
         }
-        PrepareSmallBlockChannelWise(curN);
-        CalSmallBlockMmad(a1, b1, c0, localHoSize, localPadUp, localMStart, curMAlign, computeN, curN, a1EventId,
-                          needReuseA1, syncMte1ToMte2, needLoadWarmup);
+        PrepareSmallBlockChannelWise();
+        CalSmallBlockMmad(a1, b1, c0, localHoSize, localPadUp, localMStart, computeM, computeN, a1EventId,
+                          needReuseA1, syncMte1ToMte2);
         if constexpr (groupMode == TPL_GROUP_MODE_ENLARGE) {
             CrossCoreSetFlag<Convolution3DBackpropFunc::SYNC_MODE, PIPE_MTE1>(
                 Convolution3DBackpropFunc::FLAG_MTE1_ID_2);
@@ -538,7 +529,7 @@ private:
         WaitFlag<HardEvent::M_MTE1>(EVENT_ID_M_MTE1_1);
         SetFlag<HardEvent::M_FIX>(EVENT_ID_M_FIX);
         WaitFlag<HardEvent::M_FIX>(EVENT_ID_M_FIX);
-        CopyOutGroup(c0, batchIdx, groupIdx, mStart, curM, curMAlign, curN);
+        CopyOutGroup(c0, batchIdx, groupIdx, mStart, curM, computeM, curN);
         SetFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M);
         WaitFlag<HardEvent::FIX_M>(EVENT_ID_FIX_M);
     }
@@ -552,7 +543,7 @@ private:
             PreloadSmallBlockGroupA1(batchIdx, groupIdx, mIdx, 0);
             PrepareSmallBlockGroupWeight(groupIdx);
             SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID_A1_PING);
-            CalSmallBlockGroupCore(batchIdx, groupIdx, mIdx, 0, needReuseA1, false, roundIdx > 0);
+            CalSmallBlockGroupCore(batchIdx, groupIdx, mIdx, 0, needReuseA1, false);
             if (needReuseA1) {
                 basicIdx += usedCoreNum_;
                 CalSmallBlockGroupIdx(basicIdx, batchIdx, groupIdx, mIdx);
@@ -570,7 +561,7 @@ private:
             uint32_t curA1Buf = static_cast<uint32_t>(roundIdx & 1U);
             bool hasNext = roundIdx + 1 < curRound;
             bool needReuseA1 = roundIdx + 2 < curRound;
-            CalSmallBlockGroupCore(batchIdx, groupIdx, mIdx, curA1Buf, needReuseA1, hasNext, roundIdx > 0);
+            CalSmallBlockGroupCore(batchIdx, groupIdx, mIdx, curA1Buf, needReuseA1, hasNext);
             uint32_t nextBatchIdx = 0;
             uint32_t nextGroupIdx = 0;
             uint32_t nextMIdx = 0;
@@ -620,7 +611,7 @@ private:
         LocalTensor<GroupGatherIndexT> index = idxVecBuf_.Get<GroupGatherIndexT>();
         GroupGatherIndexT value = 0;
         GroupGatherIndexT coutStride =
-            static_cast<GroupGatherIndexT>(Convolution3DBackpropFunc::AlignUp16(tiling_->cinG) * hkWk_);
+            static_cast<GroupGatherIndexT>(tiling_->baseN * hkWk_);
         for (uint8_t idx = 0; idx < 16; ++idx) {
             index.SetValue(idx, value);
             value = static_cast<GroupGatherIndexT>(value + coutStride);
@@ -645,7 +636,7 @@ private:
         auto dstAddr = reinterpret_cast<__ubuf__ filterType*>(nz.GetPhyAddr());
         constexpr uint32_t coutValuesPerRegister = VECTOR_REG_WIDTH / (sizeof(GroupGatherIndexT) * 16);
         constexpr uint32_t coutLoops = 16 / coutValuesPerRegister;
-        uint32_t computeN = Convolution3DBackpropFunc::AlignUp16(tiling_->cinG);
+        uint32_t computeN = tiling_->baseN;
         uint32_t srcCoutBlockStride = 16 * computeN * hkWk_;
         uint32_t srcCinIterStride = coutValuesPerRegister * hkWk_;
         uint32_t dstCoutBlockStride = hkWk_ * computeN * 16;
@@ -682,7 +673,7 @@ private:
         uint32_t firstLogicalGroup = groupIdx * tiling_->enlarge;
         uint32_t validLogicalGroups = min(static_cast<uint32_t>(tiling_->enlarge),
                                           tiling_->oriGroup - firstLogicalGroup);
-        uint32_t computeN = Convolution3DBackpropFunc::AlignUp16(tiling_->cinG);
+        uint32_t computeN = tiling_->baseN;
         uint64_t srcOffset = static_cast<uint64_t>(firstLogicalGroup) * coutPerGroup * hkWk_ * cinPerGroup;
         NdDmaParams<filterType, Convolution3DBackpropFunc::GROUP_NDDMA_DIM_NUM> copyParams;
         copyParams.loopInfo.loopSize[0] = cinPerGroup;

@@ -10,7 +10,7 @@
 
 /*!
  * \file conv3d_backprop_input_v2_small_kernel_tiling.cpp
- * \brief small kernel tiling template: N-axis full load, M-axis split, maximize core utilization
+ * \brief small kernel tiling template: baseM/baseN/baseK physical block, M-axis split, maximize core utilization
  */
 
 #include <map>
@@ -110,6 +110,8 @@ void Conv3DDXV2SmallKernelTiling::InitBaseMNK(L0TilingParams& l0Params)
         return maxBaseK == 0 ? tilingRunInfo_.k0 : maxBaseK;
     };
 
+    // baseM/baseN are the physical L0C rectangle selected by tiling. baseK is derived from the same rectangle so
+    // both group=1 and group>1 kernels use one consistent L0A/L0B/L0C contract.
     l0Params.baseK = calcMaxBaseK();
 
     uint32_t kIter = static_cast<uint32_t>(Ops::Base::CeilDiv(kTotal, static_cast<uint64_t>(l0Params.baseK)));
@@ -170,6 +172,7 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
 
     coreParams.singleCoreM = bestSingleCoreM;
     l0Params.baseM = static_cast<uint32_t>(Ops::Base::CeilAlign(bestSingleCoreM, m0));
+    OP_LOGD(opName_, "Small-kernel physical block selected: baseM=%u, baseN=%u.", l0Params.baseM, l0Params.baseN);
 }
 
 uint64_t Conv3DDXV2SmallKernelTiling::SelectSmallKernelCoreMWithBuffering(uint64_t hwI, uint64_t batchDepth,
