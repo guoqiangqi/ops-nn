@@ -84,13 +84,13 @@ private:
 
 private:
     TPipe pipe_;
-    TQue<QuePosition::VECIN, 2> qVar_;
-    TQue<QuePosition::VECIN, 2> qAccum_;
-    TQue<QuePosition::VECIN, 2> qLinear_;
-    TQue<QuePosition::VECIN, 2> qGrad_;
-    TQue<QuePosition::VECOUT, 2> qVarOut_;
-    TQue<QuePosition::VECOUT, 2> qAccumOut_;
-    TQue<QuePosition::VECOUT, 2> qLinearOut_;
+    TQue<QuePosition::VECIN, 1> qVar_;
+    TQue<QuePosition::VECIN, 1> qAccum_;
+    TQue<QuePosition::VECIN, 1> qLinear_;
+    TQue<QuePosition::VECIN, 1> qGrad_;
+    TQue<QuePosition::VECOUT, 1> qVarOut_;
+    TQue<QuePosition::VECOUT, 1> qAccumOut_;
+    TQue<QuePosition::VECOUT, 1> qLinearOut_;
 
     TBuf<QuePosition::VECCALC> bVarF_;
     TBuf<QuePosition::VECCALC> bAccumF_;
@@ -173,10 +173,16 @@ __aicore__ inline float InplaceApplyFtrl<T>::LoadScalar(GM_ADDR gmAddr)
         params.srcStride = ZERO_STRIDE;
         params.dstStride = ZERO_STRIDE;
         DataCopyPad(rawUb, gm, params, DataCopyPadExtParams<T>{NO_LEFT_PAD, NO_PAD_LEN, NO_PAD_LEN, static_cast<T>(0)});
-        PipeBarrier<PIPE_ALL>();
+        event_t eventMte2V = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE2_V>());
+        SetFlag<HardEvent::MTE2_V>(eventMte2V);
+        WaitFlag<HardEvent::MTE2_V>(eventMte2V);
+        GetTPipePtr()->ReleaseEventID<HardEvent::MTE2_V>(eventMte2V);
         constexpr int32_t SCALAR_CAST_ELEM_COUNT = DMA_ALIGN_BYTES_KERNEL / static_cast<int32_t>(sizeof(float));
         Cast(f32Ub, rawUb, RoundMode::CAST_NONE, SCALAR_CAST_ELEM_COUNT);
-        PipeBarrier<PIPE_ALL>();
+        event_t eventVS = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::V_S>());
+        SetFlag<HardEvent::V_S>(eventVS);
+        WaitFlag<HardEvent::V_S>(eventVS);
+        GetTPipePtr()->ReleaseEventID<HardEvent::V_S>(eventVS);
         return f32Ub.GetValue(0);
     }
 }
@@ -212,13 +218,13 @@ __aicore__ inline void InplaceApplyFtrl<T>::Init(
     accumOutGM.SetGlobalBuffer((__gm__ T*)accum_out + blockOffset_, blockLen_);
     linearOutGM.SetGlobalBuffer((__gm__ T*)linear_out + blockOffset_, blockLen_);
 
-    pipe_.InitBuffer(qVar_, 2, ubFactor_ * sizeof(T));
-    pipe_.InitBuffer(qAccum_, 2, ubFactor_ * sizeof(T));
-    pipe_.InitBuffer(qLinear_, 2, ubFactor_ * sizeof(T));
-    pipe_.InitBuffer(qGrad_, 2, ubFactor_ * sizeof(T));
-    pipe_.InitBuffer(qVarOut_, 2, ubFactor_ * sizeof(T));
-    pipe_.InitBuffer(qAccumOut_, 2, ubFactor_ * sizeof(T));
-    pipe_.InitBuffer(qLinearOut_, 2, ubFactor_ * sizeof(T));
+    pipe_.InitBuffer(qVar_, 1, ubFactor_ * sizeof(T));
+    pipe_.InitBuffer(qAccum_, 1, ubFactor_ * sizeof(T));
+    pipe_.InitBuffer(qLinear_, 1, ubFactor_ * sizeof(T));
+    pipe_.InitBuffer(qGrad_, 1, ubFactor_ * sizeof(T));
+    pipe_.InitBuffer(qVarOut_, 1, ubFactor_ * sizeof(T));
+    pipe_.InitBuffer(qAccumOut_, 1, ubFactor_ * sizeof(T));
+    pipe_.InitBuffer(qLinearOut_, 1, ubFactor_ * sizeof(T));
 
     if constexpr (!IS_FLOAT) {
         pipe_.InitBuffer(bVarF_, ubFactor_ * sizeof(float));
