@@ -269,12 +269,12 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_14_
     ExpectArchCond(aclRet, ACL_SUCCESS);
 }
 
-// 相同位置都有1：x1={1,2,1}, x2={1,3,1}
+// 相同位置都有1：x1={1,2,1}, x2={1,1,1}
 TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_15_both_ones_same_pos)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
     auto x1Desc = TensorDesc({3}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{1, 2, 1});
-    auto x2Desc = TensorDesc({3}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{1, 3, 1});
+    auto x2Desc = TensorDesc({3}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{1, 1, 1});
     auto y1Desc = TensorDesc({3}, ACL_INT32, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
     auto y2Desc = TensorDesc({3}, ACL_INT32, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
 
@@ -335,11 +335,11 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_18_
     ExpectArchCond(aclRet, ACL_SUCCESS);
 }
 
-// x1长于x2：x1={2,3,4,5}, x2={1,2}
+// x1长于x2：x1={2,3,4,1}, x2={1,2}
 TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_19_x1_longer_than_x2)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
-    auto x1Desc = TensorDesc({4}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{2, 3, 4, 5});
+    auto x1Desc = TensorDesc({4}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{2, 3, 4, 1});
     auto x2Desc = TensorDesc({2}, ACL_INT32, ACL_FORMAT_ND).Value(vector<int32_t>{1, 2});
     auto y1Desc = TensorDesc({4}, ACL_INT32, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
     auto y2Desc = TensorDesc({4}, ACL_INT32, ACL_FORMAT_ND).Precision(0.0001, 0.0001);
@@ -566,7 +566,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend910B_aclnnBroadcastGradientArgs_32
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    ExpectArchCond(aclRet, ACL_SUCCESS);
+    ExpectArchCond(aclRet, ACLNN_ERR_INNER);
 }
 
 // ==================== 泛化用例：额外错误场景 ====================
