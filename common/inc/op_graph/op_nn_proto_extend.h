@@ -2781,44 +2781,6 @@ REG_OP(AdaptiveMaxPool2d)
     .OP_END_FACTORY_REG(ROIPooling)
 
     /**
-    *@brief Performs Position Sensitive PS ROI Pooling . \n
-
-    *@par Inputs:
-    * Two inputs, including:
-    *@li x: A tensor of type float16 or float32, describing the feature
-    * map, dimension C1 must be equal to
-    * (int(output_dim+15)/C0))*group_size*group_size.
-    *@li rois: A tensor of type float16 or float32, with shape
-    * [batch, 5, rois_num], describing the ROIs, each ROI consists of five
-    * elements: "batch_id", "x1", "y1", "x2", and "y2", which "batch_id" indicates
-    * the index of the input feature map, "x1", "y1", "x2", or "y2" must be
-    * greater than or equal to "0.0" . \n
-
-    *@par Attributes:
-    *@li output_dim: A required int32, specifying the number of output channels,
-    * must be greater than 0.
-    *@li group_size: A required int32, specifying the number of groups to encode
-    * position-sensitive score maps, must be within the range (0, 128).
-    *@li spatial_scale: A required float32, scaling factor for mapping the input
-    * coordinates to the ROI coordinates . \n
-
-    *@par Outputs:
-    *y: A tensor of type float16 or float32, describing the result
-    * feature map . \n
-
-    *@attention Constraints:
-    * HC1HWC0: channel must be Group_size squared, rois_num is a multiple of 16
-    */
-    REG_OP(PSROIPoolingV2)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .INPUT(rois, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .REQUIRED_ATTR(spatial_scale, Float)
-    .REQUIRED_ATTR(output_dim, Int)
-    .REQUIRED_ATTR(group_size, Int)
-    .OP_END_FACTORY_REG(PSROIPoolingV2)
-
-    /**
     * @brief Performs max_pool_ext2 on the input .
 
     * @par Inputs:
@@ -3742,38 +3704,6 @@ REG_OP(AdaptiveMaxPool2d)
     .OUTPUT(batch_mean, TensorType({DT_FLOAT}))
     .OUTPUT(batch_variance, TensorType({DT_FLOAT}))
     .OP_END_FACTORY_REG(BNTrainingUpdate)
-
-    /**
-    * @brief Performs batch normalization for inference .
-
-    * @par Inputs:
-    * Five inputs, including:
-    * @li x: A 4D tensor of type float16 or float32 or bfloat16, with format NHWC or NCHW.
-    * @li scale: A 1D tensor of type float32, for the scaling factor, the shape is same as dim C of input x.
-    * @li offset: A 1D tensor of type float32, for the scaling offset, the shape is same as dim C of input x.
-    * @li mean: A 1D tensor of type float32, for the mean, the shape is same as dim C of input x.
-    * @li variance: A 1D tensor of type float32, for the variance, the shape is same as dim C of input x. \n
-
-    * @par Attributes:
-    * epsilon: An optional float32, specifying the small value added to variance to
-    * avoid dividing by zero. Defaults to "0.0001" . \n
-
-    * @par Outputs:
-    * y: A 4D tensor of type float16 or float32 or bfloat16 for the normalized "x", with format NHWC or NCHW. \n
-
-    * @attention Constraints:
-    * For Atlas 200/300/500 Inference Product, the result accuracy fails to reach 1/1000 due to the
-    * square root instruction.
-    */
-    REG_OP(BNInfer)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .INPUT(scale, TensorType({DT_FLOAT}))
-    .INPUT(offset, TensorType({DT_FLOAT}))
-    .INPUT(mean, TensorType({DT_FLOAT}))
-    .INPUT(variance, TensorType({DT_FLOAT}))
-    .REQUIRED_ATTR(epsilon, Float)
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OP_END_FACTORY_REG(BNInfer)
 
     /**
     * @brief Performs the backpropagation of BatchNorm .
