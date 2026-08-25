@@ -209,7 +209,7 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
         return CONV_SMALL_KERNEL_FM_PARTLOAD;
     }
 
-    if (!(al1Fullload && bl1Fullload && groupOk)) {
+    if (!(al1Fullload && bl1Fullload)) {
         return CONV_NOT_SMALL_KERNEL;
     }
 
@@ -225,7 +225,7 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
                     descInfo_.fMapDtype == ge::DataType::DT_FLOAT);
     if (flagInfo_.mSplitModeFlag && descInfo_.fMapFormat == ge::FORMAT_NCHW && paramInfo_.nodeType == "Conv2DV2" &&
         flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV && dtypeOk &&
-        descInfo_.fMapDtype == descInfo_.weightDtype && static_cast<uint64_t>(tilingData_.get_singleCoreBatch()) == 1) {
+        descInfo_.fMapDtype == descInfo_.weightDtype && tilingData_.get_singleCoreBatch() == 1) {
         return CONV_SMALL_KERNEL;
     }
     return CONV_NOT_SMALL_KERNEL;
