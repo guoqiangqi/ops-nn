@@ -54,7 +54,7 @@ TEST_F(InplaceApplyFtrlV2InferShapeTest, infershape_1d_fp32_test)
                       .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .Build();
 
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<0>()), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
     EXPECT_EQ(outVarShape.GetDimNum(), 1);
     EXPECT_EQ(outVarShape.GetDim(0), 128);
     EXPECT_EQ(outAccumShape.GetDimNum(), 1);
