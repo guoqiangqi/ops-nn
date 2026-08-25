@@ -40,6 +40,8 @@ constexpr float FLOAT_ZERO = 0.0f;
 constexpr float FLOAT_ONE = 1.0f;
 constexpr float FLOAT_NEG_ONE = -1.0f;
 constexpr float LR_POWER_ZERO = 0.0f;
+
+static constexpr PowerConfig kDoubleFloatPowerConfig = {PowerAlgo::DOUBLE_FLOAT_TECH};
 constexpr float LR_POWER_NEG_HALF = -0.5f;
 constexpr float LR_POWER_NEG_ONE = -1.0f;
 constexpr float LR_POWER_NEG_TWO = -2.0f;
@@ -114,10 +116,11 @@ private:
     float l2Scalar_ = 0.0f;
     float l2sScalar_ = 0.0f;
     float lrPowerScalar_ = 0.0f;
-    float invLr_ = 0.0f;
     float negLrPower_ = 0.0f;
     float twoL2_ = 0.0f;
     float twoL2s_ = 0.0f;
+    float twoL2Lr_ = 0.0f;
+    float l1Lr_ = 0.0f;
 
     int64_t blockOffset_ = 0;
     int64_t blockLen_ = 0;
@@ -236,10 +239,10 @@ __aicore__ inline void InplaceApplyFtrlV2<T>::LoadScalars(GM_ADDR lr, GM_ADDR l1
     l2Scalar_ = LoadScalar(l2);
     l2sScalar_ = LoadScalar(l2_shrinkage);
     lrPowerScalar_ = LoadScalar(lrPower);
-    invLr_ = FLOAT_ONE / lrScalar_;
     negLrPower_ = -lrPowerScalar_;
-    twoL2_ = 2.0f * l2Scalar_;
     twoL2s_ = 2.0f * l2sScalar_;
+    twoL2Lr_ = 2.0f * l2Scalar_ * lrScalar_;
+    l1Lr_ = l1Scalar_ * lrScalar_;
 }
 template <typename T>
 __aicore__ inline void InplaceApplyFtrlV2<T>::Init(GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_ADDR grad, GM_ADDR lr,
@@ -378,11 +381,13 @@ __aicore__ inline void InplaceApplyFtrlV2<T>::ComputePow(int32_t n)
         Mul(powNew_, accumNew_, accumNew_, n);
         Mul(tmpB_, srcAccum_, srcAccum_, n);
     } else if (lrPowerScalar_ == LR_POWER_NEG_HALF) {
-        Sqrt<float, SQRT_0ULP_CONFIG>(powNew_, accumNew_, n);
-        Sqrt<float, SQRT_0ULP_CONFIG>(tmpB_, srcAccum_, n);
+        Sqrt(powNew_, accumNew_, n);
+        Sqrt(tmpB_, srcAccum_, n);
     } else {
-        Power(powNew_, accumNew_, negLrPower_, static_cast<uint32_t>(n));
-        Power(tmpB_, srcAccum_, negLrPower_, static_cast<uint32_t>(n));
+        Adds(tmpA_, accumNew_, POW_FLOOR_EPS, n);
+        Power<float, false, kDoubleFloatPowerConfig>(powNew_, tmpA_, negLrPower_, static_cast<uint32_t>(n));
+        Adds(tmpB_, srcAccum_, POW_FLOOR_EPS, n);
+        Power<float, false, kDoubleFloatPowerConfig>(tmpB_, tmpB_, negLrPower_, static_cast<uint32_t>(n));
     }
 }
 
@@ -390,18 +395,17 @@ template <typename T>
 __aicore__ inline void InplaceApplyFtrlV2<T>::ComputeLinearAndQuad(int32_t n)
 {
     Sub(tmpA_, powNew_, tmpB_, n);
-    Muls(tmpA_, tmpA_, invLr_, n);
     Mul(tmpA_, tmpA_, srcVar_, n);
-    Sub(tmpB_, gs_, tmpA_, n);
+    Muls(tmpB_, gs_, lrScalar_, n);
+    Sub(tmpB_, tmpB_, tmpA_, n);
     Add(linearNew_, srcLinear_, tmpB_, n);
-    Muls(quad_, powNew_, invLr_, n);
-    Adds(quad_, quad_, twoL2_, n);
+    Adds(quad_, powNew_, twoL2Lr_, n);
 }
 
 template <typename T>
 __aicore__ inline void InplaceApplyFtrlV2<T>::ComputeVarOut(int32_t n)
 {
-    float threshold = l1Scalar_;
+    float threshold = l1Lr_;
 
     Muls(tmpA_, linearNew_, FLOAT_NEG_ONE, n);
     Adds(tmpA_, tmpA_, threshold, n);
