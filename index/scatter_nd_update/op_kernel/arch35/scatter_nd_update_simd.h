@@ -123,6 +123,13 @@ __aicore__ inline void ScatterNdUpdateSimd<T, U, OFFSET_T>::CopyIndiceInSplitInd
 
     int64_t rankSize = tilingData_.indexRankSize;
     int64_t indicesOfset = GetBlockIdx() * tilingData_.eachCoreIndexCount + rowIdx * tilingData_.indicesFactor;
+    for (int64_t row = 0; row < rowLen; row++) {
+        for (int64_t dim = 0; dim < rankSize; dim++) {
+            int64_t gmOffset = (indicesOfset + row) * rankSize + dim;
+            AscendC::printf("[ScatterNdUpdate] block=%u row=%d dim=%d index=%d\n", GetBlockIdx(),
+                            indicesOfset + row, dim, indicesGm_.GetValue(gmOffset));
+        }
+    }
     this->template CopyIn<U>(indicesLocal, indicesGm_[indicesOfset * rankSize], rowLen * rankSize);
     event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
     SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
