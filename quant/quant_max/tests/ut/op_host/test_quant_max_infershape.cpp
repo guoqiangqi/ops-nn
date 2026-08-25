@@ -28,9 +28,9 @@ using namespace ge;
 
 class QuantMaxInferShapeTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "QuantMaxInferShapeTest SetUp" << std::endl; }
+    static void SetUpTestCase() {}
 
-    static void TearDownTestCase() { std::cout << "QuantMaxInferShapeTest TearDown" << std::endl; }
+    static void TearDownTestCase() {}
 };
 
 TEST_F(QuantMaxInferShapeTest, quant_max_infershape_basic)

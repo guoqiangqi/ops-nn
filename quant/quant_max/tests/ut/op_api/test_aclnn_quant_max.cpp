@@ -15,9 +15,9 @@
 
 class l2QuantMaxTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "l2QuantMaxTest SetUp" << std::endl; }
+    static void SetUpTestCase() {}
 
-    static void TearDownTestCase() { std::cout << "l2QuantMaxTest TearDown" << std::endl; }
+    static void TearDownTestCase() {}
 };
 
 // Test null input x

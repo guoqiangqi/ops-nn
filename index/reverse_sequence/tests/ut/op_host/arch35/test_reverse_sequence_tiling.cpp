@@ -36,9 +36,9 @@ using namespace ge;
 
 class ReverseSequenceTiling : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ReverseSequenceTiling SetUp" << std::endl; }
+    static void SetUpTestCase() {}
 
-    static void TearDownTestCase() { std::cout << "ReverseSequenceTiling TearDown" << std::endl; }
+    static void TearDownTestCase() {}
 };
 
 template <typename T>

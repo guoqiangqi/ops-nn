@@ -26,8 +26,8 @@ using namespace ut_util;
 
 class ForeachAsinTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachAsinTilingTest SetUp" << std::endl; }
-    static void TearDownTestCase() { std::cout << "ForeachAsinTilingTest TearDown" << std::endl; }
+    static void SetUpTestCase() {}
+    static void TearDownTestCase() {}
 };
 
 TEST_F(ForeachAsinTilingTest, test_tiling_float16)

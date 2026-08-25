@@ -39,8 +39,8 @@ extern "C" __global__ __aicore__ void quant_max(GM_ADDR x, GM_ADDR scale, GM_ADD
 
 class quant_max_test : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "quant_max_test SetUp" << std::endl; }
-    static void TearDownTestCase() { std::cout << "quant_max_test TearDown" << std::endl; }
+    static void SetUpTestCase() {}
+    static void TearDownTestCase() {}
 };
 
 // Helper function to generate test data
