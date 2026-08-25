@@ -49,9 +49,10 @@ merge_factor = align_up(ceil_div(partial_axis, used_cores), 8)
 - FP32 merge 输入；
 - FP32 列归约树。树的第 0 段为当前行的 `stat`，后续各段分别保存
   `1/2/4/...` 行规模的普通 FP32 partial；
-- 32B scalar buffer 和 2 KiB（64 个 32B 对齐 slot）UB 最终归约状态；
-  其中前 64 个 FP32 元素保存 tile scalar tree，剩余 448 个元素复用为
-  行方向每个 64 元素 repeat 的 FP32 partial scratch。
+- 32B scalar buffer 和 2 KiB 分阶段复用的 UB 归约状态。主体计算阶段前
+  64 个 FP32 元素保存 tile scalar tree，其余 448 个元素作为行方向
+  repeat partial scratch；最终总和阶段前 128 个元素改为 64 路
+  high/low 补偿累加状态。
 
 主 buffer 单元素字节数为 `3 * sizeof(float) + 2 * sizeof(moment)`，从 UB 总量中预留 4 KiB 后计算 `ubFactor`，并向下对齐到 64 个 FP32 元素。
 
@@ -60,17 +61,21 @@ merge_factor = align_up(ceil_div(partial_axis, used_cores), 8)
 1. 通过 `DataCopyPad` 将四个 FP32 标量搬入 UB 后读取；缺省 `global_shape` 时使用 tiling 中的本地 `N/M`，否则同样先将 `[2]` 搬入 UB。
 2. 计算 `inverse_clip = 1 / max(1, sum_square_u/(global_N*global_M)/clip_threshold)`。
 3. 初始化本核的直接输出或 partial workspace，并执行 `SyncAll`。
-4. 按 UB tile 搬入一行中的连续列段，使用 RegBase API 计算 `u_hat`、`m_new` 和 `stat`。
+4. 按 UB tile 搬入一行中的连续列段，使用 RegBase API 计算 `u_hat`、`m_new`
+   和 `stat`。`stat` 路径按等价式 `beta1 * (u_hat - m_in)` 后平方并加
+   `epsilon`，减少 `u_hat - m_new` 路径的中间舍入。
 5. moment 为 FP16/BF16 时先解包并转换为 FP32；仅输出 `m` 在写回前按 RINT 转回原 dtype。
 6. 行方向先对每个 64 元素 repeat 执行 `Reduce(SUM)`，再将这些 partial
    按固定二分树折叠；列方向使用二进制层级槽在线两两折叠行 partial。
-   两条路径都只使用普通 FP32 累加，不使用 Kahan、TwoSum 或 high/low
-   correction。完成的列 partial 写入 workspace。
-7. `SyncAll` 后，各核按固定的 `producer=0..used_cores-1` 顺序合并其负责的归约输出。
-8. 每核将其本地 tile total 以普通 FP32 树形折叠后写入 workspace；再次
-   `SyncAll` 后由核 0 按固定 producer 顺序对这些 partial 做两两折叠，生成
-   `[1]` 的 `sum_u_rc`。该拓扑与 A2 的“tile partial → workspace → post
-   ReduceSum”一致。
+   完成的列 partial 写入 workspace。
+7. `SyncAll` 后，各核合并其负责的跨核归约输出。通用二维 shape 保留既有
+   power-of-two fold；一维 shape 采用相邻 producer 两两折叠，使直接输出轴和
+   跨核轴的累加顺序一致。
+8. 再次 `SyncAll` 后，核 0 从已完成的 `sum_u_r` 生成 `[1]` 的 `sum_u_rc`：
+   整 64 元素段以 64 路 FP32 TwoSum high/low 状态跨 tile 累加，最后对 lane
+   和尾部再做补偿合并。这使行切和列切统一使用同一个完整行投影。
+   `beta1=0` 时 `stat` 退化为常量项，行和已发生一次舍入；该场景使用本地
+   tile total 的 producer 平衡树，避免精确地再次归约行和导致系统性双重舍入。
 
 ## 4. Workspace 布局
 
@@ -84,14 +89,15 @@ host 返回的 workspace 大小为：
 
 kernel 通过 `GetUserWorkspace` 跳过系统区。用户区前半段存每核的行/列
 partial，后半段按 8 个 FP32 元素一个 slot 保存每核 tile total，保证每个
-slot 32B 对齐；最终总和只归约这些 tile partial，不再重新扫描 `sum_u_r`。
+slot 32B 对齐。通用总和路径在跨核行和完成后重新扫描 `sum_u_r`；
+tile total slot 保留给 `beta1=0` 的平衡树退化路径。
 
 ## 5. RegBase API 与同步
 
 - 搬运：`DataCopyPad`，用于非 32B 对齐尾块。
 - 向量：`LoadAlign`、`Cast`、`Muls`、`Mul`、`Adds`、`Add`、`Sub`、`Reduce`、`StoreAlign`。
 - 尾块：`UpdateMask(remain)`控制有效元素，padding不参与计算。
-- VF控制流：按 [SIMD VF 编程约束](https://gitcode.com/cann/cann-samples/blob/master/Samples/1_Features/hardware_features/simd_vf_constraints/README.md)，Scalar侧预计算初始`foldPoint`、stage数和paired-block数；五个`__simd_vf__`及两个`__simd_callee__`调用链内不含运行时`if`、`while`、三元表达式、`break`或`continue`，只保留`uint16_t`规范`for`和编译期`if constexpr`，最大语法嵌套两层。内层边界在该次内层循环期间不变，已消除直接 mutable-bound 违规；后续 stage 的边界仍由外层 loop-carried 状态计算，因此只声称源码约束和 arch35 目标构建通过，不凭源码声称已生成特定的嵌套 VLOOP。
+- VF控制流：按 [SIMD VF 编程约束](https://gitcode.com/cann/cann-samples/blob/master/Samples/1_Features/hardware_features/simd_vf_constraints/README.md)，Scalar侧预计算初始`foldPoint`、stage数和paired-block数；六个`__simd_vf__`及两个`__simd_callee__`调用链内不含运行时`if`、`while`、三元表达式、`break`或`continue`，只保留`uint16_t`规范`for`和编译期`if constexpr`，最大语法嵌套两层。内层边界在该次内层循环期间不变，已消除直接 mutable-bound 违规；后续 stage 的边界仍由外层 loop-carried 状态计算，因此只声称源码约束和 arch35 目标构建通过，不凭源码声称已生成特定的嵌套 VLOOP。
 - 同步：队列 EnQue/DeQue 管理 MTE2/V；显式 event 同步 V/MTE3、V/S、S/MTE3；跨核阶段使用 `SyncAll`。
 - 确定性：`ENABLE_DETERMINISTIC()`、schedule mode 1、固定 producer 合并顺序。
 
