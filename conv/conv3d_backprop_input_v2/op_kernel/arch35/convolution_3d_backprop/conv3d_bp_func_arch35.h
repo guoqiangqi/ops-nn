@@ -970,9 +970,6 @@ static __aicore__ inline bool ProcessKernelSplitIteration(Intf* self, bool hasBi
         if (IterateForKernelSplit<Intf>(self)) {
             UpdateFullLoadL1Status<Intf>(self);
             if (unlikely(self->ctx.tiling_->hk == 1)) {
-                // RecalcBaseUseMForKernelSplit marks a non-existent tail sub-row as no-compute.
-                // Keep that state: forcing a bias-only MMAD here would write the padded row
-                // past the logical output when Hi is not divisible by strideH.
                 if (unlikely(hasBias && self->ctx.needComputeFlag_)) {
                     self->ctx.needComputeFlag_ = false;
                     Compute<Intf, true>(self);
