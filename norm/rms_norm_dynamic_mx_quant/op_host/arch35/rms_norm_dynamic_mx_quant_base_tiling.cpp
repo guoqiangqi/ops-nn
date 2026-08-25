@@ -119,10 +119,10 @@ ge::graphStatus RmsNormDynamicMxQuantTilingBase::CheckDtype()
 
     int checkDstType = static_cast<int>(dstType_);
     OP_CHECK_IF(
-        (yDtype_ == ge::DT_FLOAT4_E2M1 && checkDstType != 40) ||
-            (yDtype_ == ge::DT_FLOAT4_E1M2 && checkDstType != 41) ||
-            (yDtype_ == ge::DT_FLOAT8_E4M3FN && checkDstType != 36) ||
-            (yDtype_ == ge::DT_FLOAT8_E5M2 && checkDstType != 35),
+        (yDtype_ == ge::DT_FLOAT4_E2M1 && checkDstType != ge::DT_FLOAT4_E2M1) ||
+            (yDtype_ == ge::DT_FLOAT4_E1M2 && checkDstType != ge::DT_FLOAT4_E1M2) ||
+            (yDtype_ == ge::DT_FLOAT8_E4M3FN && checkDstType != ge::DT_FLOAT8_E4M3FN) ||
+            (yDtype_ == ge::DT_FLOAT8_E5M2 && checkDstType != ge::DT_FLOAT8_E5M2),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "dst_type", std::to_string(checkDstType).c_str(),
                                               "40/41/36/35 for float4_e2m1/float4_e1m2/float8_e4m3fn/float8_e5m2"),
         return ge::GRAPH_FAILED);
