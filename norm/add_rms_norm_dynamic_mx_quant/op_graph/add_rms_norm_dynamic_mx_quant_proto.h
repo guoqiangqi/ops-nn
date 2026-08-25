@@ -82,7 +82,7 @@ REG_OP(AddRmsNormDynamicMxQuant)
     .ATTR(epsilon, Float, 1e-6)
     .ATTR(scale_alg, Int, 0)
     .ATTR(round_mode, String, "rint")
-    .ATTR(dst_type, Int, DT_FLOAT4_E2M1)
+    .ATTR(dst_type, Int, 40)
     .ATTR(output_rstd, Bool, false)
     .OP_END_FACTORY_REG(AddRmsNormDynamicMxQuant)
 
