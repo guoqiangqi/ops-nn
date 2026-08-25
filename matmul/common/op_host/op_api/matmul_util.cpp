@@ -1583,6 +1583,73 @@ const aclTensor* MatmulCommonProcess(const aclTensor* self, const aclTensor* mat
     return mmTransdataOut;
 }
 
+bool IsCapableForToMultiMul(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType)
+{
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    bool enableForceGrpAccForFp32 = cubeMathType == USE_FP32_ADD &&
+                                    (npuArch == NpuArch::DAV_2201 || IsNpuArch3510Series());
+    if (!enableForceGrpAccForFp32) {
+        return false;
+    }
+    if (self->GetStorageShape().GetDimNum() == 1 && self->GetViewShape().GetDimNum() == 3 &&
+        mat2->GetViewShape().GetDimNum() == 2) {
+        return false;
+    }
+    if (self->GetDataType() != DataType::DT_FLOAT || mat2->GetDataType() != DataType::DT_FLOAT) {
+        return false;
+    }
+    return true;
+}
+
+const aclTensor* TryToMultiMulTranspose(const aclTensor* self, const aclTensor* mat2, const aclTensor* out,
+                                        int8_t cubeMathType, aclOpExecutor* executor)
+{
+    if (!IsCapableForToMultiMul(self, mat2, cubeMathType)) {
+        return nullptr;
+    }
+
+    bool isATrans = IsTransposeLastTwoDims(self);
+    bool isBTrans = IsTransposeLastTwoDims(mat2);
+    if (!isATrans && isBTrans) {
+        return nullptr;
+    }
+
+    const aclTensor* newSelf = self;
+    if (isATrans) {
+        newSelf = l0op::Contiguous(self, executor);
+        CHECK_RET(newSelf != nullptr, nullptr);
+    }
+
+    const aclTensor* newMat2 = mat2;
+    if (!isBTrans) {
+        int64_t dimSize = mat2->GetViewShape().GetDimNum();
+        std::vector<int64_t> permVec(dimSize);
+        for (int64_t i = 0; i < dimSize; i++) {
+            permVec[i] = i;
+        }
+        std::swap(permVec[dimSize - 1], permVec[dimSize - 2]);
+        auto perm = executor->AllocIntArray(permVec.data(), dimSize);
+        CHECK_RET(perm != nullptr, nullptr);
+        newMat2 = l0op::Transpose(mat2, perm, executor);
+        CHECK_RET(newMat2 != nullptr, nullptr);
+    }
+
+    newSelf = l0op::ReFormat(newSelf, op::Format::FORMAT_ND);
+    CHECK_RET(newSelf != nullptr, nullptr);
+    newMat2 = l0op::ReFormat(newMat2, op::Format::FORMAT_ND);
+    CHECK_RET(newMat2 != nullptr, nullptr);
+
+    constexpr int64_t OP_IMPL_MODE_HIGH_PRECISION = 0x4;
+    const aclTensor* mmOut = l0op::MatMulV3Nd(newSelf, newMat2, nullptr, false, true, false,
+                                              OP_IMPL_MODE_HIGH_PRECISION, executor);
+    CHECK_RET(mmOut != nullptr, nullptr);
+
+    auto mmTransdataOut = l0op::TransData(mmOut, op::Format::FORMAT_ND, 0, executor);
+    CHECK_RET(mmTransdataOut != nullptr, nullptr);
+
+    return mmTransdataOut;
+}
+
 /*
 计算MatMul，输入根据 transSelf和transMat2决定是否转置
 */
