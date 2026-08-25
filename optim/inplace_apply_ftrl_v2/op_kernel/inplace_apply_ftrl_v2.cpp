@@ -16,7 +16,7 @@
 
 #include "kernel_operator.h"
 #include "arch35/inplace_apply_ftrl_v2_kernel.h"
-#include "arch35/inplace_apply_ftrl_v2_tiling_struct.h"
+#include "arch35/inplace_apply_ftrl_v2_tiling_key.h"
 
 extern "C" __global__ __aicore__ void inplace_apply_ftrl_v2(GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_ADDR grad,
                                                             GM_ADDR lr, GM_ADDR l1, GM_ADDR l2, GM_ADDR l2_shrinkage,
