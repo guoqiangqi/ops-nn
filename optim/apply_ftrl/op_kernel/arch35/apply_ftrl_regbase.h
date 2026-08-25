@@ -263,6 +263,12 @@ private:
     // whole span (each 2 * ubFactor floats). Non-overlapping src/dst (hard-constraint 2).
     TBuf<QuePosition::VECCALC> powSrcBuf_; // [accum_new | accum]  (Power src, 2*ubFactor)
     TBuf<QuePosition::VECCALC> powDstBuf_; // [anp | ap]           (Power dst, 2*ubFactor)
+    // Explicitly reserved Power sharedTmpBuffer. Its byte size (powTmpBytes_) is
+    // computed on the host from the documented Power tiling API
+    // (GetPowerTmpBufferFactorSize) and passed via TilingData, so the fused Power's
+    // temporary space is sized exactly for a single, non-chunked (peak-performance)
+    // pass instead of being implicitly popped from whatever UB happens to be free.
+    TBuf<QuePosition::VECCALC> powTmpBuf_;
 
     // Batched scalar prefetch: lr / l1 / l2 / lr_power staged in 4 aligned 32B
     // slots of one UB buffer so the 4 GM reads issue back-to-back and settle on a
@@ -292,6 +298,8 @@ private:
     int64_t blockOffset_ = 0;
     int64_t blockLen_ = 0;
     int64_t ubFactor_ = 0;
+    // Bytes for the fused Power sharedTmpBuffer (host-computed, see TilingData).
+    int64_t powTmpBytes_ = 0;
 };
 
 // =============================================================================
@@ -385,6 +393,11 @@ __aicore__ inline void ApplyFtrl<T>::InitUbBuffers()
     // Fused Power: src/dst each span both halves ([accum_new|accum] / [anp|ap]).
     pipe_.InitBuffer(powSrcBuf_, 2 * ubFactor_ * sizeof(float));
     pipe_.InitBuffer(powDstBuf_, 2 * ubFactor_ * sizeof(float));
+
+    // Explicitly reserve the fused-Power sharedTmpBuffer (host-computed size). The
+    // fused Power span is 2*ubFactor floats; powTmpBytes_ was sized on the host from
+    // GetPowerTmpBufferFactorSize for exactly that span, so the Power runs in one pass.
+    pipe_.InitBuffer(powTmpBuf_, static_cast<int32_t>(powTmpBytes_));
 }
 
 // =============================================================================
@@ -416,6 +429,7 @@ __aicore__ inline void ApplyFtrl<T>::Init(GM_ADDR var, GM_ADDR accum, GM_ADDR li
                                           GM_ADDR linearOut, const ApplyFtrlTilingData* tilingData)
 {
     ubFactor_ = tilingData->ubFactor;
+    powTmpBytes_ = tilingData->powTmpBytes;
 
     // Empty tensor / degenerate tiling: record zero length, Process() short-circuits.
     if (tilingData->totalElements == 0 || tilingData->blockFactor == 0) {
@@ -571,7 +585,10 @@ __aicore__ inline void ApplyFtrl<T>::ComputeFp32Core(const LocalTensor<float>& v
     // VEC-bound; the VEC-side Power cost is fully overlapped. So INTRINSIC only forfeits
     // bit-exactness for no gain — DOUBLE_FLOAT_TECH is kept.
     static constexpr AscendC::PowerConfig kPowerCfg = {AscendC::PowerAlgo::DOUBLE_FLOAT_TECH};
-    Power<float, false, kPowerCfg>(powDst, powSrc, index, alignedN + count);
+    // Pass the explicitly-reserved sharedTmpBuffer (host-sized via GetPowerTmpBufferFactorSize)
+    // rather than letting Power implicitly PopStackBuffer from leftover UB, so the temporary
+    // space is guaranteed present and sized for a single, non-chunked (peak) Power pass.
+    Power<float, false, kPowerCfg>(powDst, powSrc, index, powTmpBuf_.template Get<uint8_t>(), alignedN + count);
     PipeBarrier<PIPE_V>();
 
     // VF2 (register-fused, post-Power): linear_new / quadratic / sign / var_new,

@@ -41,7 +41,8 @@ protected:
     // Multi-core split then UB split.
     ge::graphStatus ComputeMultiCoreSplit(int64_t totalElements, int64_t coreNum, int64_t& blockFactor,
                                           int64_t& usedCoreNum);
-    ge::graphStatus ComputeUbSplit(uint64_t ubSize, ge::DataType dataType, int64_t blockFactor, int64_t& ubFactor);
+    ge::graphStatus ComputeUbSplit(uint64_t ubSize, ge::DataType dataType, int64_t blockFactor, int64_t& ubFactor,
+                                   int64_t& powTmpBytes);
 
     void SetTilingKey(ge::DataType dataType);
     ge::graphStatus FillTiling(int64_t totalElements, ge::DataType dataType, uint64_t ubSize, int64_t coreNum,

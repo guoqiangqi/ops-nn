@@ -17,9 +17,13 @@
  *      512) — 512-element aligned so each active core owns a contiguous,
  *      DMA-aligned GM slice; coreNum is fetched dynamically from the platform
  *      (GetCoreNumAiv), never hard-coded.
- *   2. UB split next: ubFactor = 256B(=64 fp32 elem)-aligned tile count, capped
- *      by a per-tile target and by blockFactor. fp16/bf16 co-reside fp32 cast
- *      buffers, so their per-element footprint differs from fp32.
+ *   2. UB split next: ubFactor = 256B(=64 fp32 elem)-aligned tile count, derived
+ *      DYNAMICALLY from the real UB size. The per-element footprint is built from
+ *      the actual buffer layout PLUS the fused-Power temporary space, whose size
+ *      is obtained from the documented Power tiling API
+ *      (AscendC::GetPowerTmpBufferFactorSize, adv_api/math/power_tiling.h) rather
+ *      than a hand-tuned magic constant. fp16/bf16 co-reside fp32 cast buffers,
+ *      so their per-element footprint differs from fp32.
  *
  * TilingKey: single datatype dimension (D_T_VAR) via ASCENDC_TPL_SEL_PARAM.
  * Workspace: 16MB system workspace. Empty tensor (N=0) -> single idle core.
@@ -32,6 +36,7 @@
 #include "register/op_def_registry.h"
 #include "register/tilingdata_base.h"
 #include "tiling/platform/platform_ascendc.h"
+#include "adv_api/math/power_tiling.h" // AscendC::GetPowerTmpBufferFactorSize
 
 using namespace ge;
 
@@ -40,24 +45,29 @@ namespace optiling {
 constexpr size_t SYS_WORKSPACE = 16777216; // 16MB system workspace
 constexpr int64_t BLOCK_ALIGN_ELEM = 512;  // multi-core block factor alignment (elements)
 constexpr int64_t UB_ALIGN_ELEM = 64;      // UB tile alignment: 256B / sizeof(fp32)
-// Per-tile element target (elements). Kept intentionally SMALL: this kernel is
-// double-buffered (queue depth 2), so many small tiles let CopyIn(tile n+1)
-// overlap Compute(tile n) — the MTE2/VEC cross-tile overlap that keeps the vector
-// pipeline fed. Enlarging this (measured at 8192) fills UB to ~100%, collapses the
-// double-buffering headroom, serialises MTE↔VEC and regressed fp32 large shapes
-// ~2.2x while overflowing UB for fp16/bf16. So the per-tile overhead is instead
-// attacked inside the kernel (fusing the two double-float Power calls), not by
-// growing the tile. Do not raise this without re-checking UB_BUFFER_COUNT_HALF.
-constexpr int64_t TILE_ELEM_NUM_TARGET = 1024;
 constexpr int64_t SIZE_FP32 = 4;
-// Per-element UB footprint in 4-byte (fp32) units. See apply_ftrl_regbase.h.
-// The fused-Power rewrite replaces the 5 old fp32 scratch buffers (anp/ap/t0/t1/
-// mask) with 2 double-width buffers (powSrc/powDst, each 2*ubFactor floats), i.e.
-// 4 units of per-element footprint — one unit LESS than before.
-//   fp32 : 4 IN q x2 + 3 OUT q x2 + (powSrc 2 + powDst 2)           = 18
-//   half : (4 IN + 3 OUT) x2 half-queues (7u) + 4 cast + (2+2) pow  = 15
-constexpr int64_t UB_BUFFER_COUNT_FP32 = 18;
-constexpr int64_t UB_BUFFER_COUNT_HALF = 15;
+
+// -----------------------------------------------------------------------------
+// Per-element UB footprint, derived STRUCTURALLY from the kernel buffer layout
+// (apply_ftrl_regbase.h InitUbBuffers), NOT a hand-tuned tile constant.
+//
+// Explicit per-element buffers (bytes, scale linearly with ubFactor):
+//   - 7 double-buffered queues (4 IN + 3 OUT), depth 2, each sizeof(T)
+//   - fp16/bf16 only: 4 fp32 up-cast scratch buffers (var/accum/linear/grad)
+//   - powSrc + powDst : each spans 2*ubFactor floats (the fused [a|b] layout),
+//                       i.e. 2 floats per element each -> 16 bytes/element total
+// The fused-Power temporary space is added on top, sized via the documented
+// Power tiling API (GetPowerTmpBufferFactorSize) — see ComputeUbSplit.
+constexpr int64_t QUEUE_COUNT = 7;                // 4 IN + 3 OUT
+constexpr int64_t DOUBLE_BUFFER_DEPTH = 2;        // queue depth
+constexpr int64_t HALF_CAST_BUF_COUNT = 4;        // var/accum/linear/grad fp32 up-cast (half path only)
+constexpr int64_t POW_SRCDST_FLOATS_PER_ELEM = 4; // powSrc(2) + powDst(2) fp32 per element
+constexpr int64_t POW_SPAN_FACTOR = 2;            // Power runs over the fused 2*ubFactor span
+// Fixed (per-core, NOT per-element) UB scratch, subtracted once from UB size:
+//   scalarBatchBuf_ = 4 aligned 32B slots = 128B (all dtypes)
+//   bf16 extra      = scalarBatchF32Buf_(256B) + bf16ConstBuf_(32B) = 288B
+constexpr int64_t SCALAR_BATCH_FIXED_BYTES = 128;
+constexpr int64_t BF16_EXTRA_FIXED_BYTES = 288;
 
 constexpr int32_t SCALAR_INPUT_LR_INDEX = 4;
 constexpr int32_t INPUT_NUM = 8;
@@ -203,14 +213,43 @@ ge::graphStatus ApplyFtrlRegbaseTiling::ComputeMultiCoreSplit(int64_t totalEleme
 }
 
 ge::graphStatus ApplyFtrlRegbaseTiling::ComputeUbSplit(uint64_t ubSize, ge::DataType dataType, int64_t blockFactor,
-                                                       int64_t& ubFactor)
+                                                       int64_t& ubFactor, int64_t& powTmpBytes)
 {
-    int64_t ubBufCount = (dataType == ge::DT_FLOAT) ? UB_BUFFER_COUNT_FP32 : UB_BUFFER_COUNT_HALF;
-    int64_t ubCapacityElem = FloorAlignI64(static_cast<int64_t>(ubSize) / SIZE_FP32 / ubBufCount, UB_ALIGN_ELEM);
+    const bool isFp32 = (dataType == ge::DT_FLOAT);
+    const bool isBf16 = (dataType == ge::DT_BF16);
+    const int64_t typeSize = isFp32 ? SIZE_FP32 : 2; // fp16/bf16 = 2 bytes
+
+    // Query the Power temporary-space requirement from the documented tiling API
+    // (adv_api/math/power_tiling.h). base is a Tensor, exponent is a scalar, float.
+    //   maxTmpBuffer = maxLiveNodeCount * inputSize * typeSize + extraBuffer
+    uint32_t powMaxLiveNode = 0;
+    uint32_t powExtraBuffer = 0;
+    AscendC::GetPowerTmpBufferFactorSize(/*baseIsTensor=*/true, /*expIsTensor=*/false, /*typeIsInt=*/false,
+                                         /*typeSize=*/static_cast<uint32_t>(SIZE_FP32), powMaxLiveNode, powExtraBuffer);
+
+    // Per-element footprint (bytes), scaling linearly with ubFactor:
+    //   queues + (half cast) + powSrc/powDst(fp32) + Power tmp(fp32, over 2*ubFactor span)
+    int64_t bytesPerElem = QUEUE_COUNT * DOUBLE_BUFFER_DEPTH * typeSize;
+    if (!isFp32) {
+        bytesPerElem += HALF_CAST_BUF_COUNT * SIZE_FP32;
+    }
+    bytesPerElem += POW_SRCDST_FLOATS_PER_ELEM * SIZE_FP32;
+    bytesPerElem += static_cast<int64_t>(powMaxLiveNode) * POW_SPAN_FACTOR * SIZE_FP32;
+
+    // Fixed (per-core) scratch, subtracted once: scalar batch buffers + Power extra.
+    int64_t fixedBytes = SCALAR_BATCH_FIXED_BYTES + (isBf16 ? BF16_EXTRA_FIXED_BYTES : 0) +
+                         static_cast<int64_t>(powExtraBuffer);
+
+    OP_CHECK_IF(static_cast<int64_t>(ubSize) <= fixedBytes,
+                OP_LOGE(tilingContext_, "UB too small: ubSize=%lu <= fixedBytes=%ld", ubSize, fixedBytes),
+                return ge::GRAPH_FAILED);
+
+    // Dynamic tile: fill the UB left after the fixed scratch, aligned down to 64 elems.
+    int64_t ubCapacityElem = FloorAlignI64((static_cast<int64_t>(ubSize) - fixedBytes) / bytesPerElem, UB_ALIGN_ELEM);
     OP_CHECK_IF(ubCapacityElem <= 0, OP_LOGE(tilingContext_, "UB too small: ubCapacityElem=%ld", ubCapacityElem),
                 return ge::GRAPH_FAILED);
 
-    ubFactor = (TILE_ELEM_NUM_TARGET < ubCapacityElem) ? TILE_ELEM_NUM_TARGET : ubCapacityElem;
+    ubFactor = ubCapacityElem;
 
     // Never allocate more per-core UB than a core will ever process.
     if (ubFactor > blockFactor) {
@@ -219,6 +258,12 @@ ge::graphStatus ApplyFtrlRegbaseTiling::ComputeUbSplit(uint64_t ubSize, ge::Data
             ubFactor = UB_ALIGN_ELEM;
         }
     }
+
+    // Reserve the Power sharedTmpBuffer for the full fused span (2*ubFactor) so the
+    // Power runs in a single (non-chunked, peak-performance) pass. Sized exactly per
+    // the API formula; the kernel InitBuffers this many bytes.
+    powTmpBytes = static_cast<int64_t>(powMaxLiveNode) * (POW_SPAN_FACTOR * ubFactor) * SIZE_FP32 +
+                  static_cast<int64_t>(powExtraBuffer);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -237,12 +282,14 @@ ge::graphStatus ApplyFtrlRegbaseTiling::FillTiling(int64_t totalElements, ge::Da
                 OP_LOGE(tilingContext_, "ComputeMultiCoreSplit error"), return ge::GRAPH_FAILED);
 
     int64_t ubFactor = 0;
-    OP_CHECK_IF(ComputeUbSplit(ubSize, dataType, blockFactor, ubFactor) != ge::GRAPH_SUCCESS,
+    int64_t powTmpBytes = 0;
+    OP_CHECK_IF(ComputeUbSplit(ubSize, dataType, blockFactor, ubFactor, powTmpBytes) != ge::GRAPH_SUCCESS,
                 OP_LOGE(tilingContext_, "ComputeUbSplit error"), return ge::GRAPH_FAILED);
 
     tiling->totalElements = totalElements;
     tiling->blockFactor = blockFactor;
     tiling->ubFactor = ubFactor;
+    tiling->powTmpBytes = powTmpBytes;
     tilingContext_->SetBlockDim(static_cast<uint32_t>(usedCoreNum));
     SetTilingKey(dataType);
     return ge::GRAPH_SUCCESS;
@@ -284,6 +331,7 @@ ge::graphStatus ApplyFtrlRegbaseTiling::RunTiling()
         tiling->totalElements = 0;
         tiling->blockFactor = 0;
         tiling->ubFactor = 0;
+        tiling->powTmpBytes = 0;
         tilingContext_->SetBlockDim(1);
         SetTilingKey(dataType);
         return ge::GRAPH_SUCCESS;

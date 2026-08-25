@@ -36,6 +36,15 @@ struct ApplyFtrlTilingData {
     int64_t blockFactor = 0;
     // Number of elements processed per UB iteration.
     int64_t ubFactor = 0;
+    // Bytes reserved for the fused Power sharedTmpBuffer. Computed on the host
+    // from the documented Power tiling API (GetPowerTmpBufferFactorSize):
+    //   powTmpBytes = maxLiveNodeCount * (Power span = 2*ubFactor) * sizeof(float)
+    //                 + extraBuffer
+    // The kernel InitBuffers exactly this many bytes and passes the buffer to the
+    // sharedTmpBuffer Power overload, so the Power temporary space is explicitly
+    // reserved (never implicitly popped from leftover UB) and sized for a single,
+    // non-chunked (peak-performance) Power pass.
+    int64_t powTmpBytes = 0;
 };
 
 #endif // APPLY_FTRL_TILING_DATA_H
