@@ -111,7 +111,7 @@ constexpr int64_t CONST_SIXTY_THREE = 63;
 constexpr float EPSILON_DEFAULT = 1e-6f;
 constexpr int64_t SCALE_ALG_DEFAULT = 0;
 constexpr int64_t ROUND_MODE_DEFAULT = static_cast<int64_t>(RoundModeList::MODE_RINT);
-constexpr int64_t DST_TYPE_DEFAULT = ge::DT_FLOAT4_E2M1;
+constexpr int64_t DST_TYPE_DEFAULT = 40; // DT_FLOAT4_E2M1
 
 // ============== Priority ==============
 constexpr int32_t TEMPLATE_REDUCE_EMPTY_PRIORITY = 50;

@@ -490,7 +490,7 @@ bool AddRmsNormDynamicQuantTilingHelper::CheckUbSliceDTiling()
     OP_LOGI(this->context_->GetNodeName(), "CheckUbSliceDTiling success. Compute tiling by yourself.");
     this->ubTilingPolicy_ = UB_TILING_POLICY::SLICE_D;
     this->firstDimPerLoop_ = 1;
-    if (this->dstType_ == ge::DT_INT4) {
+    if (this->dstType_ == 29) {
         this->lastDimSliceLen_ = SLICE_COL_LEN_INT4;
     } else {
         this->lastDimSliceLen_ = SLICE_COL_LEN;
