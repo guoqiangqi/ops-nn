@@ -323,7 +323,7 @@ __aicore__ inline void CopyOut(const LocalTensor<L0cT>& c0, uint32_t batchIdx, u
         Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR>(yGm_[dstOffset], c0, params);
     }
     if (hasSecondOutput_) {
-        FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> params1 = params;
+        FixpipeParamsArch3510<CO2Layout::COLUMN_MAJOR> params1 = params;
         SetFixpipeQuant<y1Type, true>(params1);
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
         // 第二路输出（y1）独立 relu：覆盖为 enRelu1（params 继承的是 y0 的 enRelu）。
