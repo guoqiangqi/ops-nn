@@ -29,10 +29,10 @@ TEST_F(InplaceApplyFtrlV2InferShapeTest, infershape_1d_fp32_test)
 {
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceApplyFtrlV2")->infer_shape;
 
-    gert::Shape varShape = {128};
-    gert::Shape outVarShape = {};
-    gert::Shape outAccumShape = {};
-    gert::Shape outLinearShape = {};
+    gert::StorageShape varShape = {{128}, {128}};
+    gert::StorageShape outVarShape = {{}, {}};
+    gert::StorageShape outAccumShape = {{}, {}};
+    gert::StorageShape outLinearShape = {{}, {}};
 
     auto holder = gert::InferShapeContextFaker()
                       .NodeIoNum(9, 3)
@@ -54,11 +54,18 @@ TEST_F(InplaceApplyFtrlV2InferShapeTest, infershape_1d_fp32_test)
                       .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
                       .Build();
 
-    ASSERT_EQ(inferShapeFunc(holder.GetContext<gert::InferShapeContext>()), ge::GRAPH_SUCCESS);
-    EXPECT_EQ(outVarShape.GetDimNum(), 1);
-    EXPECT_EQ(outVarShape.GetDim(0), 128);
-    EXPECT_EQ(outAccumShape.GetDimNum(), 1);
-    EXPECT_EQ(outAccumShape.GetDim(0), 128);
-    EXPECT_EQ(outLinearShape.GetDimNum(), 1);
-    EXPECT_EQ(outLinearShape.GetDim(0), 128);
+    auto* context = holder.GetContext<gert::InferShapeContext>();
+    ASSERT_EQ(inferShapeFunc(context), ge::GRAPH_SUCCESS);
+    const auto* actualVarShape = context->GetOutputShape(0);
+    const auto* actualAccumShape = context->GetOutputShape(1);
+    const auto* actualLinearShape = context->GetOutputShape(2);
+    ASSERT_NE(actualVarShape, nullptr);
+    ASSERT_NE(actualAccumShape, nullptr);
+    ASSERT_NE(actualLinearShape, nullptr);
+    EXPECT_EQ(actualVarShape->GetDimNum(), 1);
+    EXPECT_EQ(actualVarShape->GetDim(0), 128);
+    EXPECT_EQ(actualAccumShape->GetDimNum(), 1);
+    EXPECT_EQ(actualAccumShape->GetDim(0), 128);
+    EXPECT_EQ(actualLinearShape->GetDimNum(), 1);
+    EXPECT_EQ(actualLinearShape->GetDim(0), 128);
 }
