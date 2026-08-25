@@ -25,12 +25,10 @@
   $$
 
   $$
-  inverse\_clip=\begin{cases}
-  1,&clip\_threshold=0\ \land\ sum\_square\_u=0\\
-  0,&clip\_threshold=0\ \land\ sum\_square\_u\ne0\\
-  1/scale,&clip\_threshold\ne0\ \land\ scale>1\\
+  divisor=\begin{cases}
+  scale,&scale>1\\
   1,&\text{otherwise}
-  \end{cases},\qquad \hat{u}=u\times inverse\_clip
+  \end{cases},\qquad \hat{u}=u/divisor
   $$
 
   $$
@@ -95,10 +93,3 @@ bash build.sh --run_example apply_came_part3 graph --soc=ascend950
 ```
 
 示例运行成功时，`m_out`、`sum_u_r`、`sum_u_c`和`sum_u_rc`均会输出`[PASS]`校验信息，命令最终输出`Run test_geir_apply_came_part3 success.`。
-
-## 参考资源
-
-- [算子设计说明](docs/DESIGN.md)
-
-正式验收主表统一归档在 myOpen 交付件
-`changwei_deliverables/august/ApplyCamePart3/05_test_result/`。ops-nn 仅保留可复现的测试源码、脚本与固定输入用例。
