@@ -759,7 +759,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_44_
     ExpectArchCond(aclRet, ACL_SUCCESS);
 }
 
-// 双空输入时workspace应为0
+// 双空输入时workspace应大于0（outShapeTensor无条件分配）
 TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_45_workspace_zero_empty)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
@@ -770,10 +770,10 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_45_
 
     auto ut = OP_API_UT(aclnnBroadcastGradientArgs, INPUT(x1Desc, x2Desc), OUTPUT(y1Desc, y2Desc));
 
-    uint64_t workspace_size = 1;
+    uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     ExpectArchCond(aclRet, ACL_SUCCESS);
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
-        EXPECT_EQ(workspace_size, 0UL);
+        EXPECT_GT(workspace_size, 0UL);
     }
 }
