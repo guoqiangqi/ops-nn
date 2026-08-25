@@ -32,11 +32,6 @@ constexpr static int64_t BACKWARD_BIG_R_FACTOR_THRES = 16;
 
 bool LayerNormGradV3GroupedReduceBigNTiling::IsCapable()
 {
-    constexpr static int64_t ROW_THRESHOLD_MIN = 512;
-    constexpr static int64_t COL_THRESHOLD_MAX = 8192;
-    if (commonParams.rowSize < ROW_THRESHOLD_MIN && commonParams.colSize > COL_THRESHOLD_MAX) {
-        return true;
-    }
     return false;
 }
 

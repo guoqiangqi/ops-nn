@@ -26,22 +26,10 @@ static const int64_t LNG_CONSTANT_TWO = 2;
 static const int64_t LNG_CONSTANT_FIVE = 5;
 static const size_t LNG_WORKSPACE_RESERVED = 16 * 1024 * 1024;
 static const uint64_t LNG_WEIGHT = 10;
-static const int64_t LNG_MIN_COL = 768;
-static const int64_t LNG_MAX_COL = 12176;
 
 bool LayerNormGradV3SingleReadTiling::IsCapable()
 {
-    if (commonParams.isRegBase) {
-        return false;
-    }
-    if (LNG_MIN_COL > commonParams.colSize || commonParams.colSize > LNG_MAX_COL) {
-        OP_LOGI(context_->GetNodeName(),
-                "LayerNormGradV3SingleReadTiling: col value(=%ld) is not support now, "
-                "please check.",
-                commonParams.colSize);
-        return false;
-    }
-    return true;
+    return false;
 }
 
 ge::graphStatus LayerNormGradV3SingleReadTiling::DoOpTiling()
