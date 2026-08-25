@@ -744,7 +744,6 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_43_
 
 // ==================== 泛化用例：workspace验证 ====================
 
-// 非空输入时GetWorkspaceSize应成功（UT stub环境workspace为0，实际NPU上才>0）
 TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_44_workspace_nonzero)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
