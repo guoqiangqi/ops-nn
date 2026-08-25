@@ -54,84 +54,84 @@ $$
 <td>输入</td>
 <td>待更新的模型参数，对应公式中var；与输出var同名，是否复用buffer由图编译器决定。</td>
 <td>BFLOAT16、FLOAT16、FLOAT</td>
-<td>ND</td>
+<td>ND、NCHW、NHWC</td>
 </tr>
 <tr>
 <td>accum</td>
 <td>输入</td>
 <td>梯度平方累积（FTRL自适应学习率状态，跨调用持久），对应公式中accum。</td>
 <td>BFLOAT16、FLOAT16、FLOAT</td>
-<td>ND</td>
+<td>ND、NCHW、NHWC</td>
 </tr>
 <tr>
 <td>linear</td>
 <td>输入</td>
 <td>线性项（FTRL状态变量，跨调用持久），对应公式中linear。</td>
 <td>BFLOAT16、FLOAT16、FLOAT</td>
-<td>ND</td>
+<td>ND、NCHW、NHWC</td>
 </tr>
 <tr>
 <td>grad</td>
 <td>输入</td>
 <td>当前batch梯度（只读），对应公式中grad。</td>
 <td>BFLOAT16、FLOAT16、FLOAT</td>
-<td>ND</td>
+<td>ND、NCHW、NHWC</td>
 </tr>
 <tr>
 <td>lr</td>
 <td>输入</td>
 <td>学习率（标量），对应公式中lr；按numpy规则广播到var.shape。</td>
 <td>BFLOAT16、FLOAT16、FLOAT</td>
-<td>ND</td>
+<td>ND、NCHW、NHWC</td>
 </tr>
 <tr>
 <td>l1</td>
 <td>输入</td>
 <td>L1正则化系数（标量），控制稀疏性，对应公式中l1。</td>
 <td>BFLOAT16、FLOAT16、FLOAT</td>
-<td>ND</td>
+<td>ND、NCHW、NHWC</td>
 </tr>
 <tr>
 <td>l2</td>
 <td>输入</td>
 <td>L2正则化系数（标量），影响分母y，对应公式中l2。</td>
 <td>BFLOAT16、FLOAT16、FLOAT</td>
-<td>ND</td>
+<td>ND、NCHW、NHWC</td>
 </tr>
 <tr>
 <td>l2_shrinkage</td>
 <td>输入</td>
 <td>L2收缩系数（标量），对应公式中l2_shrinkage；为0时退化为V1行为。</td>
 <td>BFLOAT16、FLOAT16、FLOAT</td>
-<td>ND</td>
+<td>ND、NCHW、NHWC</td>
 </tr>
 <tr>
 <td>lr_power</td>
 <td>输入</td>
 <td>lr幂次（标量，通常-0.5），对应公式中lr_power。</td>
 <td>BFLOAT16、FLOAT16、FLOAT</td>
-<td>ND</td>
+<td>ND、NCHW、NHWC</td>
 </tr>
 <tr>
 <td>var</td>
 <td>输出</td>
 <td>更新后的权重，对应公式中var；与var同名inplace。</td>
 <td>BFLOAT16、FLOAT16、FLOAT</td>
-<td>ND</td>
+<td>ND、NCHW、NHWC</td>
 </tr>
 <tr>
 <td>accum</td>
 <td>输出</td>
 <td>更新后的累积，对应公式中accum；与accum同名inplace。</td>
 <td>BFLOAT16、FLOAT16、FLOAT</td>
-<td>ND</td>
+<td>ND、NCHW、NHWC</td>
 </tr>
 <tr>
 <td>linear</td>
 <td>输出</td>
 <td>更新后的线性项，对应公式中linear；与linear同名inplace。</td>
 <td>BFLOAT16、FLOAT16、FLOAT</td>
-<td>ND</td>
+<td>ND、NCHW、NHWC</td>
 </tr>
 <tr>
 <td>use_locking</td>
@@ -145,8 +145,20 @@ $$
 
 ## 约束说明
 
-- 仅支持ND数据格式。
-- 全部输入与输出张量的数据类型必须相同（以var为准，same_as_first_input），不支持混合精度；幂运算等中间计算在FLOAT32下进行后回降为输入类型。
+- 支持ND、NCHW、NHWC数据格式，由图编译阶段完成格式适配后以ND格式进入Kernel。
+- 数据类型约束：
+  - 支持BFLOAT16、FLOAT16、FLOAT三种数据类型。
+  - 全部9路输入（var/accum/linear/grad + lr/l1/l2/l2_shrinkage/lr_power）与3路输出的数据类型必须完全相同（以var为准，不支持混合精度）。
+  - 幂运算等中间计算在FLOAT32下进行后回降为输入类型。
+  - 不支持FLOAT64及整型（INT8/INT16/INT32/INT64等）。
+- Shape约束：
+  - var/accum/linear/grad四路张量的shape必须完全一致，不支持张量间广播。
+  - 四路张量的rank范围为[1, 8]。
+  - lr/l1/l2/l2_shrinkage/lr_power五路标量输入为rank-0，按numpy规则广播到var.shape。
+  - 支持空Tensor（shape含0维，如[0, N]），短路返回空输出。
+  - 支持动态Shape（-1未知维度）与动态Rank（-2未知秩）。
+- 属性约束：
+  - use_locking：仅支持false（NPU无Ref语义）。
 - 仅在Ascend 950PR/Ascend 950DT上注册，其他产品不支持。
 
 ## 调用说明
