@@ -22,6 +22,7 @@
 #include "max_pool3d_grad_with_argmax_struct.h"
 #include "pool_utils/arch35/data_move/pool_3d_common.h"
 #include "pool_utils/arch35/index/pool_grad_scatter_index.h"
+#include "pool_utils/arch35/max_pool/max_pool_grad_with_argmax_base_common.h"
 
 using namespace AscendC;
 using Pool3D::FastDivImpl;
@@ -32,51 +33,12 @@ using PoolCommon::GenInitial1DIndices;
 using PoolCommon::GenInitial2DIndices;
 using PoolCommon::GenInitial3DHighIndices;
 using PoolCommon::GenInitial4DIndices;
-constexpr uint32_t BUFFER_NUM = 2;
-constexpr int64_t DOUBLE = 2;
 
-constexpr uint32_t INDEX_TWO = 2;
-constexpr uint32_t INDEX_THREE = 3;
 constexpr uint32_t INDEX_FOUR = 4;
 constexpr uint32_t INDEX_FIVE = 5;
 constexpr uint32_t INDEX_SIX = 6;
 constexpr uint32_t INDEX_SEVEN = 7;
 using computeType = float;
-
-constexpr uint32_t VER_NORMAL = 0;
-constexpr uint32_t VER_V3 = 1;
-
-constexpr AscendC::MicroAPI::CastTrait castTraitT1ComputeType = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::UNKNOWN,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::UNKNOWN,
-};
-
-constexpr AscendC::MicroAPI::CastTrait castTraitI64I32 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::NO_SAT,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_ROUND,
-};
-
-constexpr AscendC::MicroAPI::CastTrait castTraitU32U16 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::NO_SAT,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT,
-};
-
-__aicore__ inline constexpr uint32_t GetUbBlockSize() { return 32U; }
-
-__aicore__ inline constexpr uint32_t GetVRegSize()
-{
-#if __CCE_AICORE__ == 310 || __NPU_ARCH == 5102
-    return AscendC::VECTOR_REG_WIDTH;
-#else
-    return 256U;
-#endif
-}
 template <typename T2>
 __aicore__ inline MicroAPI::MaskReg GenT2Mask(uint32_t& maskCount)
 {
@@ -87,17 +49,6 @@ __aicore__ inline MicroAPI::MaskReg GenT2Mask(uint32_t& maskCount)
         reg = AscendC::MicroAPI::UpdateMask<T2>(maskCount);
     }
     return reg;
-}
-
-template <typename T>
-__aicore__ inline void GradientAcc(__ubuf__ computeType* yAddr, MicroAPI::RegTensor<computeType>& gradReg,
-                                   MicroAPI::RegTensor<T>& argmaxReg, MicroAPI::MaskReg& pregArgmax)
-{
-    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
-    AscendC::MicroAPI::RegTensor<computeType> scatterAccResReg;
-    AscendC::MicroAPI::Gather(scatterAccResReg, yAddr, (AscendC::MicroAPI::RegTensor<uint32_t>&)argmaxReg, pregArgmax);
-    AscendC::MicroAPI::Add(scatterAccResReg, scatterAccResReg, gradReg, pregArgmax);
-    AscendC::MicroAPI::Scatter(yAddr, scatterAccResReg, (AscendC::MicroAPI::RegTensor<uint32_t>&)argmaxReg, pregArgmax);
 }
 
 template <typename T1, typename T2>
@@ -131,6 +82,17 @@ __aicore__ inline void GetConCurrentInput(MicroAPI::RegTensor<int32_t>& argmaxRe
 }
 
 namespace MaxPool3DGradWithArgmaxNCDHWNameSpace {
+
+template <typename T>
+__aicore__ inline void GradientAcc(__ubuf__ computeType* yAddr, MicroAPI::RegTensor<computeType>& gradReg,
+                                   MicroAPI::RegTensor<T>& argmaxReg, MicroAPI::MaskReg& pregArgmax)
+{
+    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
+    AscendC::MicroAPI::RegTensor<computeType> scatterAccResReg;
+    AscendC::MicroAPI::Gather(scatterAccResReg, yAddr, (AscendC::MicroAPI::RegTensor<uint32_t>&)argmaxReg, pregArgmax);
+    AscendC::MicroAPI::Add(scatterAccResReg, scatterAccResReg, gradReg, pregArgmax);
+    AscendC::MicroAPI::Scatter(yAddr, scatterAccResReg, (AscendC::MicroAPI::RegTensor<uint32_t>&)argmaxReg, pregArgmax);
+}
 
 template <const uint32_t IS_MUL_NC = 0>
 __aicore__ inline void IndexConvNcdhwFastDiv(
@@ -170,20 +132,8 @@ __aicore__ inline void IndexConvNcdhwFastDiv(
     }
 }
 
-__aicore__ inline int64_t PStart(int64_t index, int64_t pad, int64_t kernel, int64_t dilation, int64_t stride)
-{
-    if (stride == 0) {
-        return 0;
-    }
-    return (index + pad < (kernel - 1) * dilation + 1) ? 0 : (index + pad - ((kernel - 1) * dilation + 1)) / stride + 1;
-};
-__aicore__ inline int64_t PEnd(int64_t index, int64_t pad, int64_t stride, int64_t pooledSize)
-{
-    if (stride == 0) {
-        return 0;
-    }
-    return (index + pad) / stride + 1 < pooledSize ? (index + pad) / stride + 1 : pooledSize;
-};
+using ::PEnd;
+using ::PStart;
 
 __aicore__ inline void FilterMask3D(MicroAPI::MaskReg& preg, MicroAPI::RegTensor<uint32_t>& dTmpReg,
                                     MicroAPI::RegTensor<uint32_t>& hTmpReg, MicroAPI::RegTensor<uint32_t>& wTmpReg,
