@@ -47,10 +47,10 @@ constexpr uint32_t kBlockF32 = kBlockBytes / sizeof(float); // = 8
 
 // UB 内一根轴的描述（innermost-first 排列）
 struct UBAxisDesc {
-    int32_t gmIdx;      // 该轴在 tilingdata.axisShape / axisStride 中的下标
-    int64_t ubSize;     // 该轴在 UB 中的有效长度（split 轴为 aLen/rLen，其它为整根 axisShape）
+    int32_t gmIdx;  // 该轴在 tilingdata.axisShape / axisStride 中的下标
+    int64_t ubSize; // 该轴在 UB 中的有效长度（split 轴为 aLen/rLen，其它为整根 axisShape）
     int64_t paddedSize; // 该轴在 UB 中的占位长度（含 LastA/LastR 行宽 CeilAlign / split 轴 rUbFactor·aUbFactor[Align]）
-    int64_t gmStride;   // 该轴在 GM 上的 stride（元素，来自 axisStride）
+    int64_t gmStride; // 该轴在 GM 上的 stride（元素，来自 axisStride）
 };
 
 template <typename DType, bool isTailR>
@@ -1049,15 +1049,22 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::ProcessGroup()
     int64_t aChunkIdx = blockIdx / rGroupCnt_; // 0 .. aOuter-1
     int64_t rChunkIdx = blockIdx % rGroupCnt_; // 0 .. rGroupCnt_-1
 
-    // ── 本核 R 区间 = rGroupCnt_ 等分 rOuter ──
-    int64_t rPerCore = (rOuter + rGroupCnt_ - 1) / rGroupCnt_; // CeilDiv
-    int64_t rStart = rChunkIdx * rPerCore;
-    int64_t rEnd = rStart + rPerCore;
-    if (rEnd > rOuter) {
-        rEnd = rOuter; // 末核兜底
+    // ── 本核 R 区间：R 方向大小核式均匀分配（rGroupCnt_ ≤ rOuter 恒成立，tiling 保证），每组 ≥1 chunk，无空组 ──
+    int64_t rSmallGroupLoopCnt = rOuter / rGroupCnt_;
+    int64_t rBigGroupCnt = rOuter % rGroupCnt_;
+    int64_t rBigGroupLoopCnt = rSmallGroupLoopCnt + (rBigGroupCnt > 0 ? 1 : 0);
+    int64_t rStart = 0;
+    int64_t rCount = 0;
+    if (rChunkIdx < rBigGroupCnt) {
+        rStart = rChunkIdx * rBigGroupLoopCnt;
+        rCount = rBigGroupLoopCnt;
+    } else {
+        rStart = rBigGroupCnt * rBigGroupLoopCnt + (rChunkIdx - rBigGroupCnt) * rSmallGroupLoopCnt;
+        rCount = rSmallGroupLoopCnt;
     }
+    int64_t rEnd = rStart + rCount;
     if (rStart >= rOuter) {
-        return; // rGroupCnt_ > rOuter 时空闲核
+        return; // 防御性早退（理论上不可达）
     }
 
     int64_t aLoopIdx = aChunkIdx; // aPerCore=1，直接映射
@@ -1092,8 +1099,6 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::ProcessGroup()
 
     chunkGmOff += aChunkStart * aSplitStride;  // xGm_ 中 aSplit chunk 的起始偏移
     chunkOutOff += aChunkStart * aSplitOutStr; // workspace 中 aSplit chunk 的列偏移
-
-    int64_t rCount = rEnd - rStart; // 本核实际处理的 R chunk 数
 
     // ── Phase 1: CopyIn → CastSquare → 局部 R 段 cache-tree reduce → 写 workspace ──
     DoOneAChunkGroup(chunkGmOff, aLen, rStart, rEnd);
@@ -1313,7 +1318,7 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::Phase2Kernel()
         int64_t a_off = aSplitChunkIdx * aUbFactorP2; // workspace 列偏移（fp32 元素）
         int64_t a_len = aUbFactorP2;
         if (a_off + a_len > aTotal_) {
-            a_len = aTotal_ - a_off;                                    // 尾 chunk 兜底
+            a_len = aTotal_ - a_off; // 尾 chunk 兜底
         }
         int64_t a_len_ub = ((a_len + BS_FP32 - 1) / BS_FP32) * BS_FP32; // CeilAlign，preIn 行宽
 
