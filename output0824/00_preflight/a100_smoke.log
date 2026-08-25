@@ -1,3 +1,0 @@
-2026-08-24 14:26:31,633 [WARNING] [1160051 MainProcess MainThread] [dispatcher.py:518]: 424 retry (1/5): {"error": "missing spec dependency: apply_came_part3_xpu_plugin", "missing": "apply_came_part3_xpu_plugin"} 
-2026-08-24 14:26:31,754 [INFO] [1160051 MainProcess MainThread] [dispatcher.py:322]: 424: synced 'apply_came_part3_xpu_plugin.py' for missing module 'apply_came_part3_xpu_plugin' 
-{'outputs': [(2, 3), (2,), (3,), (1,)], 'perf': {'device_us': 10.6, 'peak_memory_mb': 0.008192}, 'api': 'ApplyCamePart3TestSpec', 'fullgraph_required': True, 'eager_fallback': False}
