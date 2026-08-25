@@ -74,7 +74,7 @@ bool WeightQuantBatchMatmulV2TilingCustom::IsCapable()
                         OP_LOGI(opName_, "Custom Nz cannot support weight transpose for per-group scene"),
                         return false);
         OP_TILING_CHECK(matmulInfoPtr_->kSize > MAX_SHAPE_DIM || matmulInfoPtr_->nSize > MAX_SHAPE_DIM,
-                        OP_LOGI(opName_, "Custom Nz only support and n < 65536 and k < 65536"), return false);
+                        OP_LOGI(opName_, "Custom Nz only supports n < 65536 and k < 65536"), return false);
     }
     OP_LOGI(opName_, "Check custom succ");
     return true;

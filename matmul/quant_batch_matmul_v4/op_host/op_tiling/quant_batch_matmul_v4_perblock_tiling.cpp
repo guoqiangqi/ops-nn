@@ -207,10 +207,10 @@ bool QuantBatchMatmulV4PerblockTiling::AnalyzeInputs()
 
     auto aFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(X1_IDX)->GetStorageFormat()));
     OP_TILING_CHECK(aFormat != ge::FORMAT_ND,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "aFormat Only support Nd"), return false);
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "aFormat only supports ND"), return false);
     auto bFormat = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(X2_IDX)->GetStorageFormat()));
     OP_TILING_CHECK(bFormat != ge::FORMAT_ND,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "bFormat Only support Nd"), return false);
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "bFormat only supports ND"), return false);
     return AnalyzeScaleInputs() && AnalyzeBiasInputs();
 }
 
@@ -317,7 +317,7 @@ ge::graphStatus QuantBatchMatmulV4PerblockTiling::SetBasicTilingValue()
     tilingData_->matmulTiling.dbL0A = DB_L0A;
     tilingData_->matmulTiling.dbL0B = DB_L0B;
 
-    OP_LOGE_IF(basicTiling_.baseN % ALIGN32 != 0, ge::GRAPH_FAILED, inputParams_.opName, "BaseN aligns with 32.");
+    OP_LOGE_IF(basicTiling_.baseN % ALIGN32 != 0, ge::GRAPH_FAILED, inputParams_.opName, "baseN [%lu] should align with 32.", basicTiling_.baseN);
 
     QuantBatchMatmulV3BasicTiling::DoL2CacheTiling();
     if (basicTiling_.mTileCntl2 == 1 && basicTiling_.nTileCntl2 == 1) {

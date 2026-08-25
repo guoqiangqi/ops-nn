@@ -87,7 +87,7 @@ ge::graphStatus QuantBatchMatmulV4PergroupTiling::CalcDequantTiling(uint32_t bas
     uint32_t ubCalcM = elesize / (4 * ubCalcN + numGroupSizeK * groupSizeK);
     tilingData_.params.ubCalcN = ubCalcN;
     tilingData_.params.ubCalcM = ubCalcM;
-    OP_LOGD(inputParams_.opName, "UbTiling ubCalcM: %u,  ubCalcM: %u", ubCalcM, ubCalcN);
+    OP_LOGD(inputParams_.opName, "UbTiling ubCalcM: %u,  ubCalcN: %u", ubCalcM, ubCalcN);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -193,7 +193,7 @@ bool QuantBatchMatmulV4PergroupTiling::AnalyzeAttrs()
     OP_TILING_CHECK(inputParams_.groupSizeK != 256,
                     VECTOR_INNER_ERR_REPORT_TILIING(
                         inputParams_.opName,
-                        "Group size only support group k 256 on the A4W4 scenario, actual group sizeN is [%lu]",
+                        "Group size only support group k 256 on the A4W4 scenario, actual group sizeK is [%lu]",
                         inputParams_.groupSize),
                     return false);
     auto transposeX1 = attrs->GetAttrPointer<bool>(TRANSPOSE_X1_IDX);
@@ -241,7 +241,7 @@ bool QuantBatchMatmulV4PergroupTiling::AnalyzeDtype()
     OP_TILING_CHECK(inputParamsPergroup_.x2OffsetDtype != ge::DT_FLOAT16,
                     VECTOR_INNER_ERR_REPORT_TILIING(
                         inputParams_.opName, "Input dtype of x2Offset should be float16, actual dtype is %s",
-                        ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str()),
+                        ge::TypeUtils::DataTypeToSerialString(inputParamsPergroup_.x2OffsetDtype).c_str()),
                     return false);
 
     return true;
@@ -306,7 +306,7 @@ bool QuantBatchMatmulV4PergroupTiling::CheckInputsShape(const gert::Shape& x1Sha
     OP_TILING_CHECK(
         x2ScaleInner != n || x2ScaleOuter != nkgroup,
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                        "Input x1Scale's shape should be [%ld, %ld], but actual shape is [%ld, %ld]",
+                                        "Input x2Scale's shape should be [%ld, %ld], but actual shape is [%ld, %ld]",
                                         nkgroup, n, x2ScaleOuter, x2ScaleInner),
         return false);
 
@@ -315,7 +315,7 @@ bool QuantBatchMatmulV4PergroupTiling::CheckInputsShape(const gert::Shape& x1Sha
     OP_TILING_CHECK(
         x2OffsetInner != n || x2OffsetOuter != nkgroup,
         VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName,
-                                        "Input x1Scale's shape should be [%ld, %ld], but actual shape is [%ld, %ld]",
+                                        "Input x2Offset's shape should be [%ld, %ld], but actual shape is [%ld, %ld]",
                                         nkgroup, n, x2OffsetOuter, x2OffsetInner),
         return false);
 
@@ -326,24 +326,24 @@ bool QuantBatchMatmulV4PergroupTiling::CheckFormat()
 {
     auto x1Format = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(X1_IDX)->GetStorageFormat()));
     OP_TILING_CHECK(x1Format != ge::FORMAT_ND,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x1Format Only support Nd"), return false);
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x1Format only supports ND"), return false);
     auto x2Format = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(X2_IDX)->GetStorageFormat()));
     OP_TILING_CHECK(x2Format != ge::FORMAT_ND,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x2Format Only support Nd"), return false);
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x2Format only supports ND"), return false);
     auto x1ScaleFormat = static_cast<ge::Format>(
         ge::GetPrimaryFormat(context_->GetOptionalInputDesc(X1_SCALE_IDX)->GetStorageFormat()));
     OP_TILING_CHECK(x1ScaleFormat != ge::FORMAT_ND,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x1ScaleFormat Only support Nd"),
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x1ScaleFormat only supports ND"),
                     return false);
     auto x2ScaleFormat = static_cast<ge::Format>(
         ge::GetPrimaryFormat(context_->GetOptionalInputDesc(X2_SCALE_IDX)->GetStorageFormat()));
     OP_TILING_CHECK(x2ScaleFormat != ge::FORMAT_ND,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x2ScaleFormat Only support Nd"),
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x2ScaleFormat only supports ND"),
                     return false);
     auto x2OffsetFormat = static_cast<ge::Format>(
         ge::GetPrimaryFormat(context_->GetOptionalInputDesc(X2_OFFSET_IDX)->GetStorageFormat()));
     OP_TILING_CHECK(x2OffsetFormat != ge::FORMAT_ND,
-                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x2OffsetFormat Only support Nd"),
+                    VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "x2OffsetFormat only supports ND"),
                     return false);
 
     return true;
