@@ -106,8 +106,8 @@ private:
     __aicore__ inline void ComputeFloat32(LocalTensor<float>& xFloat, LocalTensor<float>& yFloat, int64_t alignedNum);
     // 数值稳定 expm1 负分支：tmp1 = expm1(u) (u = min(x,0))。
     // tmp3/4/5 为 scratch：泰勒结果、朴素 e-1、|u| 掩码。
-    __aicore__ inline void ComputeExpm1(LocalTensor<float>& tmp1, LocalTensor<float>& tmp3,
-                                        LocalTensor<float>& tmp4, LocalTensor<float>& tmp5, int64_t alignedNum);
+    __aicore__ inline void ComputeExpm1(LocalTensor<float>& tmp1, LocalTensor<float>& tmp3, LocalTensor<float>& tmp4,
+                                        LocalTensor<float>& tmp5, int64_t alignedNum);
     // 非 fp32 dtype（half/bf16/int32）走 cast-to-fp32 路径
     template <typename SrcT>
     __aicore__ inline void ComputeCastFp32(LocalTensor<SrcT>& xLocal, LocalTensor<SrcT>& yLocal, int64_t currentNum,
@@ -222,7 +222,7 @@ __aicore__ inline void Selu<T>::ComputeFloat32(LocalTensor<float>& xFloat, Local
 
     // Step 1: tmp1 = expm1(min(x, 0))
     // Clamp exp 输入到 <= 0 防止上溢（SELU 只在 x<=0 区域用 exp）
-    Mins(tmp1, xFloat, 0.0f, alignedNum); // tmp1 = min(x, 0)
+    Mins(tmp1, xFloat, 0.0f, alignedNum);             // tmp1 = min(x, 0)
     ComputeExpm1(tmp1, tmp3, tmp4, tmp5, alignedNum); // tmp1 = expm1(min(x,0))，数值稳定
     Muls(tmp1, tmp1, ALPHA_F32, alignedNum);
     Mins(tmp1, tmp1, 0.0f, alignedNum);
@@ -252,31 +252,31 @@ __aicore__ inline void Selu<T>::ComputeExpm1(LocalTensor<float>& tmp1, LocalTens
 {
     // ---- 泰勒支路（小区间，绕开 Exp）----
     // tmp3 = u * (1 + u*(1/2 + u*(1/6 + u*(1/24 + u*(1/120 + u*(1/720))))))
-    Muls(tmp3, tmp1, (1.0f / 720.0f), alignedNum);     // tmp3 = u/720
-    Adds(tmp3, tmp3, (1.0f / 120.0f), alignedNum);     //      + 1/120
-    Mul(tmp3, tmp3, tmp1, alignedNum);                 // *u
-    Adds(tmp3, tmp3, (1.0f / 24.0f), alignedNum);      // + 1/24
-    Mul(tmp3, tmp3, tmp1, alignedNum);                 // *u
-    Adds(tmp3, tmp3, (1.0f / 6.0f), alignedNum);       // + 1/6
-    Mul(tmp3, tmp3, tmp1, alignedNum);                 // *u
-    Adds(tmp3, tmp3, 0.5f, alignedNum);                // + 1/2
-    Mul(tmp3, tmp3, tmp1, alignedNum);                 // *u
-    Adds(tmp3, tmp3, 1.0f, alignedNum);                // + 1
-    Mul(tmp3, tmp3, tmp1, alignedNum);                 // tmp3 = expm1(u) 泰勒
+    Muls(tmp3, tmp1, (1.0f / 720.0f), alignedNum); // tmp3 = u/720
+    Adds(tmp3, tmp3, (1.0f / 120.0f), alignedNum); //      + 1/120
+    Mul(tmp3, tmp3, tmp1, alignedNum);             // *u
+    Adds(tmp3, tmp3, (1.0f / 24.0f), alignedNum);  // + 1/24
+    Mul(tmp3, tmp3, tmp1, alignedNum);             // *u
+    Adds(tmp3, tmp3, (1.0f / 6.0f), alignedNum);   // + 1/6
+    Mul(tmp3, tmp3, tmp1, alignedNum);             // *u
+    Adds(tmp3, tmp3, 0.5f, alignedNum);            // + 1/2
+    Mul(tmp3, tmp3, tmp1, alignedNum);             // *u
+    Adds(tmp3, tmp3, 1.0f, alignedNum);            // + 1
+    Mul(tmp3, tmp3, tmp1, alignedNum);             // tmp3 = expm1(u) 泰勒
 
     // ---- 朴素支路（大区间）----
-    Exp(tmp5, tmp1, alignedNum);                       // tmp5 = e = exp(u)
+    Exp(tmp5, tmp1, alignedNum); // tmp5 = e = exp(u)
     PipeBarrier<PIPE_V>();
-    Adds(tmp4, tmp5, -1.0f, alignedNum);               // tmp4 = e - 1 (naive)
+    Adds(tmp4, tmp5, -1.0f, alignedNum); // tmp4 = e - 1 (naive)
 
     // ---- 分段选择：|u| < U_TAYLOR ? 泰勒 : 朴素 ----
     PipeBarrier<PIPE_V>();
-    Abs(tmp5, tmp1, alignedNum);                       // tmp5 = |u|
+    Abs(tmp5, tmp1, alignedNum); // tmp5 = |u|
     PipeBarrier<PIPE_V>();
     CompareScalar(tmp5.ReinterpretCast<uint8_t>(), tmp5, U_TAYLOR, CMPMODE::LT, alignedNum);
     PipeBarrier<PIPE_V>();
-    Select(tmp1, tmp5.ReinterpretCast<uint8_t>(), tmp3, tmp4,
-           SELMODE::VSEL_TENSOR_TENSOR_MODE, alignedNum); // tmp1 = 选支结果
+    Select(tmp1, tmp5.ReinterpretCast<uint8_t>(), tmp3, tmp4, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+           alignedNum); // tmp1 = 选支结果
     PipeBarrier<PIPE_V>();
 }
 

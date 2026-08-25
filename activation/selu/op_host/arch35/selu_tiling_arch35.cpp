@@ -52,10 +52,10 @@ constexpr int64_t BLOCK_ALIGN_BYTES = 32; // UB 32 字节对齐
 constexpr int64_t FP32_BYTE_SIZE = 4;     // cast-to-fp32 中间计算字节宽
 constexpr int64_t FP16_BYTE_SIZE = 2;
 constexpr int64_t INT8_BYTE_SIZE = 1;
-constexpr int64_t IO_BUF_NUM = 2;  // inputQueue + outputQueue
+constexpr int64_t IO_BUF_NUM = 2; // inputQueue + outputQueue
 // 非 int8 dtype 走数值稳定 expm1（泰勒），需要 5 个 fp32 tmp buffer：
 //   tmpBuf1/tmpBuf2 原有 + tmpBuf3/tmpBuf4/tmpBuf5 新增
-constexpr int64_t TMP_BUF_NUM = 5; // tmpBuf1 + tmpBuf2 + tmpBuf3 + tmpBuf4 + tmpBuf5
+constexpr int64_t TMP_BUF_NUM = 5;      // tmpBuf1 + tmpBuf2 + tmpBuf3 + tmpBuf4 + tmpBuf5
 constexpr int64_t TMP_BUF_NUM_INT8 = 3; // int8: tmpBuf1 + tmpBuf2 + tmpBuf3
 
 static const gert::Shape g_vec_1_shape = {1};
