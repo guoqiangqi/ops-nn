@@ -43,6 +43,7 @@ uint64_t AvgPool3DGradSimtTiling::GetTilingKey() const
 ge::graphStatus AvgPool3DGradSimtTiling::DoOpTiling()
 {
     AvgPool3DGradSimtTilingData* tilingData = context_->GetTilingData<AvgPool3DGradSimtTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData);
     AvgPool3DCommon c;
     if (inputData.inputFormat == ge::Format::FORMAT_NCDHW) {
         c.nDim = 0;
@@ -86,8 +87,6 @@ ge::graphStatus AvgPool3DGradSimtTiling::DoOpTiling()
     int64_t blockNum = Ops::Base::CeilDiv(outputDataCount, threads);
     blockNum = std::min(blockNum, static_cast<int64_t>(coreNum));
     context_->SetBlockDim(blockNum);
-    // SIMT kernel requires AIV scheduling mode (same as other SIMT pooling ops).
-    context_->SetScheduleMode(1);
     DumpTilingInfo();
     return ge::GRAPH_SUCCESS;
 }
@@ -106,6 +105,7 @@ ge::graphStatus AvgPool3DGradSimtTiling::PostTiling()
 void AvgPool3DGradSimtTiling::DumpTilingInfo()
 {
     AvgPool3DGradSimtTilingData* tilingData = context_->GetTilingData<AvgPool3DGradSimtTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData);
     std::string str;
     str += "nDim:" + std::to_string(tilingData->nDim);
     str += ",cDim:" + std::to_string(tilingData->cDim);

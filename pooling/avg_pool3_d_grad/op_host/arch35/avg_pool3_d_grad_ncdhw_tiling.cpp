@@ -362,6 +362,7 @@ void AvgPool3DGradNCDHWTiling::DoBlockTiling()
 void AvgPool3DGradNCDHWTiling::SetTilingData()
 {
     AvgPool3DGradNCDHWTilingData* tilingData = context_->GetTilingData<AvgPool3DGradNCDHWTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context_, tilingData);
     tilingData->ncTotal = baseData.inputNCSize;
     tilingData->dGrad = inputData.gradShape[D_DIM];
     tilingData->hGrad = inputData.gradShape[H_DIM];

@@ -65,7 +65,7 @@ static inline bool IsInvalidType(const ge::DataType& dtype)
     return supportedDtype.count(dtype) == 0;
 }
 
-static inline bool IsGreaterThanInt32Max(const AvgPool3DGradInputInfo& inputData)
+bool AvgPool3DGradTilingBase::IsGreaterThanInt32Max() const
 {
     int64_t totalSize = inputData.batches * inputData.channels * inputData.inputShape[D_DIM] *
                         inputData.inputShape[H_DIM] * inputData.inputShape[W_DIM];
@@ -245,9 +245,8 @@ static AvgPool3DCommon ResolveOrigDims(const ge::Format format, const int32_t* s
     return origDims;
 }
 
-static void SetBatchChannelInfo(const ge::Format format, const bool is5d, const int32_t* shapeValue,
-                                const AvgPool3DCommon& origDims, const gert::Shape& gradShape,
-                                AvgPool3DGradInputInfo& inputData)
+void AvgPool3DGradTilingBase::SetBatchChannelInfo(const ge::Format format, const bool is5d, const int32_t* shapeValue,
+                                                  const AvgPool3DCommon& origDims, const gert::Shape& gradShape)
 {
     if (format == ge::Format::FORMAT_NCDHW) {
         inputData.batches = is5d ? shapeValue[origDims.nDim] * shapeValue[origDims.cDim] : shapeValue[origDims.cDim];
@@ -293,7 +292,7 @@ ge::graphStatus AvgPool3DGradTilingBase::SetInputParams()
         return ge::GRAPH_FAILED;
     }
 
-    SetBatchChannelInfo(inputData.inputFormat, is5d, shapeValue, origDims, gradShape, inputData);
+    SetBatchChannelInfo(inputData.inputFormat, is5d, shapeValue, origDims, gradShape);
 
     inputData.inputShape = {shapeValue[origDims.dDim], shapeValue[origDims.hDim], shapeValue[origDims.wDim]};
     inputData.gradShape = {gradShape.GetDim(gradDims.dDim), gradShape.GetDim(gradDims.hDim),
@@ -302,8 +301,7 @@ ge::graphStatus AvgPool3DGradTilingBase::SetInputParams()
     return ge::GRAPH_SUCCESS;
 }
 
-static void SetKernelSizeInfo(const gert::RuntimeAttrs* runtimeAttrs, const AvgPool3DCommon& commInfo,
-                              AvgPool3DGradInputInfo& inputData)
+void AvgPool3DGradTilingBase::SetKernelSizeInfo(const gert::RuntimeAttrs* runtimeAttrs, const AvgPool3DCommon& commInfo)
 {
     auto kernelSize = runtimeAttrs->GetListInt(KERNEL_POS);
     auto kSizeDim = kernelSize->GetSize();
@@ -326,8 +324,7 @@ static void SetKernelSizeInfo(const gert::RuntimeAttrs* runtimeAttrs, const AvgP
     inputData.kernelSize = {dKernelSize, hKernelSize, wKernelSize};
 }
 
-static void SetStrideInfo(const gert::RuntimeAttrs* runtimeAttrs, const AvgPool3DCommon& commInfo,
-                          AvgPool3DGradInputInfo& inputData)
+void AvgPool3DGradTilingBase::SetStrideInfo(const gert::RuntimeAttrs* runtimeAttrs, const AvgPool3DCommon& commInfo)
 {
     auto stride = runtimeAttrs->GetListInt(STRIDE_POS);
     auto strideDim = stride->GetSize();
@@ -350,7 +347,7 @@ static void SetStrideInfo(const gert::RuntimeAttrs* runtimeAttrs, const AvgPool3
     inputData.stride = {dStride, hStride, wStride};
 }
 
-static void SetPadInfo(const gert::RuntimeAttrs* runtimeAttrs, AvgPool3DGradInputInfo& inputData)
+void AvgPool3DGradTilingBase::SetPadInfo(const gert::RuntimeAttrs* runtimeAttrs)
 {
     auto padding = runtimeAttrs->GetListInt(PADS_POS);
     auto padDim = padding->GetSize();
@@ -385,7 +382,7 @@ static void SetPadInfo(const gert::RuntimeAttrs* runtimeAttrs, AvgPool3DGradInpu
     inputData.pad = {frontPad, backendPad, topPad, bottomPad, leftPad, rightPad};
 }
 
-static void SetMiscAttrs(const gert::RuntimeAttrs* runtimeAttrs, AvgPool3DGradInputInfo& inputData)
+void AvgPool3DGradTilingBase::SetMiscAttrs(const gert::RuntimeAttrs* runtimeAttrs)
 {
     inputData.ceilMode = false;
     const bool* ceilMode = runtimeAttrs->GetAttrPointer<bool>(CEIL_MODE_POS);
@@ -417,20 +414,20 @@ ge::graphStatus AvgPool3DGradTilingBase::SetAttrParams()
     AvgPool3DCommon commInfo;
     SetGradDims(inputData.inputFormat, NCDHW_DIMS_, commInfo);
 
-    SetKernelSizeInfo(runtimeAttrs, commInfo, inputData);
-    SetStrideInfo(runtimeAttrs, commInfo, inputData);
-    SetPadInfo(runtimeAttrs, inputData);
-    SetMiscAttrs(runtimeAttrs, inputData);
+    SetKernelSizeInfo(runtimeAttrs, commInfo);
+    SetStrideInfo(runtimeAttrs, commInfo);
+    SetPadInfo(runtimeAttrs);
+    SetMiscAttrs(runtimeAttrs);
     return ge::GRAPH_SUCCESS;
 }
 
-static bool IsKernelStrideValid(const AvgPool3DGradInputInfo& inputData)
+bool AvgPool3DGradTilingBase::IsKernelStrideValid() const
 {
     return inputData.kernelSize[D_DIM] > 0 && inputData.kernelSize[H_DIM] > 0 && inputData.kernelSize[W_DIM] > 0 &&
            inputData.stride[D_DIM] > 0 && inputData.stride[H_DIM] > 0 && inputData.stride[W_DIM] > 0;
 }
 
-static bool IsPadValid(const AvgPool3DGradInputInfo& inputData)
+bool AvgPool3DGradTilingBase::IsPadValid() const
 {
     return inputData.pad[FRONT_PAD_INDEX] >= 0 && inputData.pad[BACKEND_PAD_INDEX] >= 0 &&
            inputData.pad[TOP_PAD_INDEX] >= 0 && inputData.pad[BOTTOM_PAD_INDEX] >= 0 &&
@@ -443,8 +440,7 @@ static bool IsPadValid(const AvgPool3DGradInputInfo& inputData)
            inputData.pad[RIGHT_PAD_INDEX] < inputData.kernelSize[W_DIM];
 }
 
-static void ComputeExpectedShape(const AvgPool3DGradInputInfo& inputData, int64_t& expectedD, int64_t& expectedH,
-                                 int64_t& expectedW)
+void AvgPool3DGradTilingBase::ComputeExpectedShape(int64_t& expectedD, int64_t& expectedH, int64_t& expectedW) const
 {
     // ceil_mode adds (stride - 1) to the numerator before the floor division.
     expectedD = (inputData.inputShape[D_DIM] - inputData.kernelSize[D_DIM] + inputData.pad[FRONT_PAD_INDEX] +
@@ -476,13 +472,13 @@ static void ComputeExpectedShape(const AvgPool3DGradInputInfo& inputData, int64_
 
 ge::graphStatus AvgPool3DGradTilingBase::CheckGradValid()
 {
-    if (!IsKernelStrideValid(inputData)) {
+    if (!IsKernelStrideValid()) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "ksize and strides",
                                                "kernel/stride should be greater than 0",
                                                "ksize and strides must be greater than 0");
         return ge::GRAPH_FAILED;
     }
-    if (!IsPadValid(inputData)) {
+    if (!IsPadValid()) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "pads",
                                                "pad should be >= 0 and smaller than kernel size",
                                                "pads must be >= 0 and smaller than kernel size");
@@ -491,7 +487,7 @@ ge::graphStatus AvgPool3DGradTilingBase::CheckGradValid()
     int64_t expectedD = 0;
     int64_t expectedH = 0;
     int64_t expectedW = 0;
-    ComputeExpectedShape(inputData, expectedD, expectedH, expectedW);
+    ComputeExpectedShape(expectedD, expectedH, expectedW);
     if (inputData.gradShape[D_DIM] != expectedD || inputData.gradShape[H_DIM] != expectedH ||
         inputData.gradShape[W_DIM] != expectedW) {
         OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
@@ -507,7 +503,7 @@ ge::graphStatus AvgPool3DGradTilingBase::CheckGradValid()
 
 void AvgPool3DGradTilingBase::SetOtherInputParams()
 {
-    inputData.isInt32Meet = IsGreaterThanInt32Max(inputData) ? 0 : ONE;
+    inputData.isInt32Meet = IsGreaterThanInt32Max() ? 0 : ONE;
     inputData.hasDivisor = inputData.divisorOverride ? ONE : 0;
 }
 

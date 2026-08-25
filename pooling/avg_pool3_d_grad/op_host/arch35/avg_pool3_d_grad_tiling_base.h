@@ -77,6 +77,19 @@ public:
     AvgPool3DGradInputInfo inputData;
     uint64_t coreNum = 1;
     uint64_t ubSize = 0;
+
+private:
+    // Helpers operating on the member inputData (parsed attrs/shapes).
+    bool IsGreaterThanInt32Max() const;
+    void SetBatchChannelInfo(const ge::Format format, const bool is5d, const int32_t* shapeValue,
+                             const AvgPool3DCommon& origDims, const gert::Shape& gradShape);
+    void SetKernelSizeInfo(const gert::RuntimeAttrs* runtimeAttrs, const AvgPool3DCommon& commInfo);
+    void SetStrideInfo(const gert::RuntimeAttrs* runtimeAttrs, const AvgPool3DCommon& commInfo);
+    void SetPadInfo(const gert::RuntimeAttrs* runtimeAttrs);
+    void SetMiscAttrs(const gert::RuntimeAttrs* runtimeAttrs);
+    bool IsKernelStrideValid() const;
+    bool IsPadValid() const;
+    void ComputeExpectedShape(int64_t& expectedD, int64_t& expectedH, int64_t& expectedW) const;
 };
 
 ge::graphStatus Tiling4AvgPool3DGrad(gert::TilingContext* context);
