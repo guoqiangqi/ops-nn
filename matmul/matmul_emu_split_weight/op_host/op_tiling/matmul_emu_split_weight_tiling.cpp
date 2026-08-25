@@ -1,6 +1,6 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
@@ -10,11 +10,13 @@
 
 #include "arch35/matmul_emu_split_weight_tiling.h"
 #include "arch35/matmul_emu_split_weight_compile_info.h"
+#include "matmul_emu_split_weight_tiling_a2.h"
 
 #include "register/op_impl_registry.h"
 #include "error_util.h"
 #include "op_host/tiling_templates_registry.h"
 
+using optiling::matmul_emu_split_weight::MatmulEmuSplitWeightA2Tiling;
 using optiling::matmul_emu_split_weight::MatmulEmuSplitWeightTiling;
 
 namespace {
@@ -34,12 +36,11 @@ static ge::graphStatus MatmulEmuSplitWeightTilingFunc(gert::TilingContext* conte
                     return ge::GRAPH_FAILED);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     auto socVersion = ascendcPlatform.GetSocVersion();
-    OP_TILING_CHECK(socVersion != platform_ascendc::SocVersion::ASCEND950,
-                    CUBE_INNER_ERR_REPORT("MatmulEmuSplitWeight",
-                                          "MatmulEmuSplitWeight only supports Ascend950, current socVersion is %d",
-                                          static_cast<int32_t>(socVersion)),
-                    return ge::GRAPH_FAILED);
-    return MatmulEmuSplitWeightTiling(context).DoTiling();
+    if (socVersion == platform_ascendc::SocVersion::ASCEND950) {
+        return MatmulEmuSplitWeightTiling(context).DoTiling();
+    }
+    // Atlas A2/A3 (CATLASS_ARCH=2201) execution route.
+    return MatmulEmuSplitWeightA2Tiling(context).DoTiling();
 }
 
 static ge::graphStatus TilingPrepareForMatmulEmuSplitWeight(gert::TilingParseContext* context)
