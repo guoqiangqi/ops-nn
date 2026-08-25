@@ -22,42 +22,39 @@
 #include "op_common/log/log.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
+#include "graph/utils/type_utils.h"
+#include "op_host/tiling_util.h"
 #include "../../op_kernel/arch35/inplace_apply_ftrl_v2_tiling_data.h"
 
 namespace optiling {
 
 using Ops::Base::CeilAlign;
 using Ops::Base::CeilDiv;
+using Ops::NN::OpTiling::EnsureNotScalar;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr size_t WORKSPACE_NUM = 1;
-constexpr uint32_t ELEM_ALIGN_FACTOR = 512;
-constexpr uint32_t UB_ALIGN_BITS = 256 * 8;
-constexpr uint64_t DEFAULT_UB_SIZE = 192 * 1024;
-constexpr uint32_t UB_USAGE_PERCENT = 90;
+constexpr uint32_t ELEM_ALIGN_FACTOR = 512;          // 512 elements, vector compute alignment on arch35
+constexpr uint32_t UB_ALIGN_BITS = 256 * 8;          // 256-byte UB alignment, in bits
+constexpr uint32_t UB_USAGE_PERCENT = 90;            // reserve 90% of UB for tiling buffers
 constexpr uint32_t PERCENTAGE_BASE = 100;
-constexpr uint32_t MIN_TILING_BITS = 32768;
-constexpr uint32_t FP32_DTYPE_SIZE = 4;
-constexpr uint32_t HALF_DTYPE_SIZE = 2;
+constexpr uint32_t MIN_TILING_BITS = 32768;          // 32K bits, min granularity for multi-core split
+constexpr uint32_t FP32_DTYPE_SIZE = 4;              // sizeof(float32) in bytes
+constexpr uint32_t HALF_DTYPE_SIZE = 2;              // sizeof(float16/bfloat16) in bytes
 constexpr size_t ATTR_MULTIPLY_LINEAR_BY_LR_INDEX = 0;
 constexpr size_t ATTR_USE_LOCKING_INDEX = 1;
 constexpr size_t MAX_DIM_NUM = 8;
 constexpr size_t NUM_INPUTS = 9;
 constexpr size_t NUM_DTYPE_BITS = 8;
-constexpr int64_t FALLBACK_CORE_NUM = 1;
+constexpr size_t INPUT_INDEX_VAR = 0;
+constexpr size_t INPUT_INDEX_ACCUM = 1;
+constexpr size_t INPUT_INDEX_LINEAR = 2;
+constexpr size_t INPUT_INDEX_GRAD = 3;
 
+// UB bytes per element: derived from kernel UB buffer layout
+// (I/O queues + FP32 temp buffers + uint8 mask buffer), see kernel.h InitTBufs.
 constexpr uint32_t FP32_UB_BYTES_PER_ELEM = 88;
 constexpr uint32_t HALF_UB_BYTES_PER_ELEM = 76;
-
-static const gert::Shape g_vec_1_shape = {1};
-
-static inline const gert::Shape EnsureNotScalar(const gert::Shape& inShape)
-{
-    if (inShape.GetDimNum() == 0) {
-        return g_vec_1_shape;
-    }
-    return inShape;
-}
 
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* ubSize, int64_t* coreNum)
 {
@@ -69,13 +66,13 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* u
         *coreNum = ascendcPlatform.GetCoreNumAic();
     }
     if (*coreNum == 0) {
-        *coreNum = FALLBACK_CORE_NUM;
-        OP_LOGW(context, "GetCoreNumAiv/Aic both 0, fallback to coreNum=1");
+        OP_LOGE(context, "GetCoreNumAiv/Aic both 0, invalid platform");
+        return ge::GRAPH_FAILED;
     }
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, *ubSize);
     if (*ubSize == 0) {
-        *ubSize = DEFAULT_UB_SIZE;
-        OP_LOGW(context, "ubSize is 0, fallback to 192KB");
+        OP_LOGE(context, "ubSize is 0, invalid platform");
+        return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -83,15 +80,15 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* u
 static ge::graphStatus ValidateInputShapes(gert::TilingContext* context, const char* opName,
                                            const gert::Shape& varShape)
 {
-    auto inputAccum = context->GetInputShape(1);
+    auto inputAccum = context->GetInputShape(INPUT_INDEX_ACCUM);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputAccum);
-    auto accumShape = inputAccum->GetStorageShape();
-    auto inputLinear = context->GetInputShape(2);
+    auto accumShape = EnsureNotScalar(inputAccum->GetStorageShape());
+    auto inputLinear = context->GetInputShape(INPUT_INDEX_LINEAR);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputLinear);
-    auto linearShape = inputLinear->GetStorageShape();
-    auto inputGrad = context->GetInputShape(3);
+    auto linearShape = EnsureNotScalar(inputLinear->GetStorageShape());
+    auto inputGrad = context->GetInputShape(INPUT_INDEX_GRAD);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputGrad);
-    auto gradShape = inputGrad->GetStorageShape();
+    auto gradShape = EnsureNotScalar(inputGrad->GetStorageShape());
 
     if (varShape != accumShape || varShape != linearShape || varShape != gradShape) {
         OP_LOGE(opName, "var, accum, linear, grad shapes must be identical");
@@ -108,7 +105,9 @@ static ge::graphStatus ValidateInputDtypes(gert::TilingContext* context, const c
 
     const std::set<ge::DataType> supportedDtypes = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
     if (supportedDtypes.count(*dataType) == 0) {
-        OP_LOGE_WITH_INVALID_INPUT_DTYPE(opName, "var", "unsupported", "DT_FLOAT, DT_FLOAT16, DT_BF16");
+        OP_LOGE_WITH_INVALID_INPUT_DTYPE(opName, "var",
+                                         ge::TypeUtils::DataTypeToSerialString(*dataType).c_str(),
+                                         "DT_FLOAT, DT_FLOAT16, DT_BF16");
         return ge::GRAPH_FAILED;
     }
 
@@ -134,7 +133,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
 
     auto inputVar = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputVar);
-    auto varShape = inputVar->GetStorageShape();
+    auto varShape = EnsureNotScalar(inputVar->GetStorageShape());
     *totalElements = varShape.GetShapeSize();
 
     if (varShape.GetDimNum() > MAX_DIM_NUM) {
