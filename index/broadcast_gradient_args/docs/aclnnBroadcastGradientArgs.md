@@ -215,8 +215,8 @@ aclnnStatus aclnnBroadcastGradientArgs(
       <td>传入的x1、x2、y1或y2是空指针时。</td>
     </tr>
     <tr>
-      <td rowspan="6">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="6">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>x1或x2的数据类型不在支持的范围之内（仅支持INT32、INT64）。</td>
     </tr>
     <tr>
@@ -230,9 +230,6 @@ aclnnStatus aclnnBroadcastGradientArgs(
     </tr>
     <tr>
       <td>当前设备不是Ascend 950PR/Ascend 950DT，算子不支持该架构。</td>
-    </tr>
-    <tr>
-      <td>x1和x2的对应维度不满足广播规则（对应维度既不相等也不存在1）。</td>
     </tr>
   </tbody>
   </table>
