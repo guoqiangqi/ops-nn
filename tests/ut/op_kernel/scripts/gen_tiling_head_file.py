@@ -24,6 +24,14 @@ import subprocess
 import re
 from pathlib import Path
 from collections import namedtuple
+try:
+    import scipy.sparse  # noqa: F401
+except (ImportError, ValueError):
+    import types
+    if 'scipy' not in sys.modules:
+        sys.modules['scipy'] = types.ModuleType('scipy')
+    sys.modules['scipy.sparse'] = types.ModuleType('scipy.sparse')
+    sys.modules['scipy'].sparse = sys.modules['scipy.sparse']
 import tbe
 from tbe.common.platform.platform_info import get_soc_spec
 from tbe.common.utils.op_tiling import do_op_tiling, _ASCEND_OPP_PATH_ENV, _ASCEND_OPP_PATH_DEFAULT, \
