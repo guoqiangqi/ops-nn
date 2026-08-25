@@ -37,8 +37,8 @@ struct VciTypeGet {
 /*!
  * \brief Fast integer division using magic number multiplication
  */
-__aicore__ inline void FastDivImpl(MicroAPI::RegTensor<uint32_t>& res, MicroAPI::RegTensor<uint32_t>& src,
-                                   MicroAPI::RegTensor<uint32_t>& magic, int16_t shift, MicroAPI::MaskReg& mask)
+__simd_callee__ inline void FastDivImpl(MicroAPI::RegTensor<uint32_t>& res, MicroAPI::RegTensor<uint32_t>& src,
+                                        MicroAPI::RegTensor<uint32_t>& magic, int16_t shift, MicroAPI::MaskReg& mask)
 {
     MicroAPI::RegTensor<uint32_t> tmp;
     MicroAPI::Mull(tmp, res, src, magic, mask);
