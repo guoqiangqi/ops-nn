@@ -39,17 +39,19 @@ protected:
     ge::graphStatus CheckContext() override;
     bool CheckDtype() const override;
     bool CheckShape(const std::vector<gert::Shape*>& mandatoryShape, const gert::StorageShape* biasShape,
-                    const gert::StorageShape* pertokenShape,
-                    const std::vector<int64_t>& dimValueOfMKN) const override;
+                    const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const override;
 
 private:
     void Reset();
     bool IsMxInput() const;
+    bool IsPertensorStreamKInput() const;
+    bool IsPostDequantBiasInput() const;
+    bool IsAllSkScheduleSupported(uint64_t mnCnt) const;
     bool CalcBaseBlock();
     bool CalcL1Tiling();
     void SetTilingData();
     void CalculateNBufferNum4MX();
-    uint64_t GetBiasMode() const;
+    uint64_t GetBatchMode() const;
     uint64_t GetKernelType() const;
 
     DequantBmm::QuantBatchMatmulV3StreamKBasicAPITilingData tilingDataSelf_;

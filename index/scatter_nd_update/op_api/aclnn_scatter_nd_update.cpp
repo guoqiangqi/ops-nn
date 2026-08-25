@@ -99,7 +99,7 @@ static aclnnStatus CheckParams(aclTensor* varRef, const aclTensor* indices, cons
 // 判断指定轴范围是否连续
 // startAxis: 起始轴（包含），endAxis: 结束轴（不包含）
 // 当 startAxis == endAxis 时区间为空，视为平凡连续返回 true（不影响 arch35 的调用点，
-// 那两个点外层都已 guard 住空区间；专门给 arch32 的 1D 场景放行非连续优化路径）。
+// 那两个点外层都已 guard 住空区间；专门给 arch22 的 1D 场景放行非连续优化路径）。
 static bool IsAxesContiguous(const aclTensor* tensor, int64_t startAxis, int64_t endAxis)
 {
     if (tensor == nullptr || startAxis < 0 || endAxis < 0 || startAxis > endAxis) {
@@ -129,9 +129,9 @@ static bool IsAxesContiguous(const aclTensor* tensor, int64_t startAxis, int64_t
     return true;
 }
 
-// arch32 (910b/910_93) 仅支持 var.stride[0] 非连续、其余 stride 全部连续的窄子集。
+// arch22 (910b/910_93) 仅支持 var.stride[0] 非连续、其余 stride 全部连续的窄子集。
 // 校验：dim>=1 全连续，dim 0 stride 大于 contiguous 期望值。
-static bool IsSupportNonContiguousArch32(const aclTensor* varRef, int64_t indexAxisNum)
+static bool IsSupportNonContiguousArch22(const aclTensor* varRef, int64_t indexAxisNum)
 {
     if (varRef == nullptr || indexAxisNum < 1) {
         return false;
@@ -184,7 +184,7 @@ static bool IsSupportNonContiguous(const aclTensor* varRef, int64_t indexAxisNum
 // 执行 ScatterNdUpdate 算子计算（公共实现）
 static aclnnStatus ExecuteScatterNdUpdate(const aclTensor* varRef, const aclTensor* indices, const aclTensor* updates,
                                           bool needViewCopy, uint64_t* workspaceSize, aclOpExecutor** executor,
-                                          auto& uniqueExecutor)
+                                          UniqueExecutor& uniqueExecutor)
 {
     // 将 indices 转换成连续的 tensor
     auto indicesContiguous = l0op::Contiguous(indices, uniqueExecutor.get());
@@ -213,7 +213,8 @@ static aclnnStatus ExecuteScatterNdUpdate(const aclTensor* varRef, const aclTens
 
 // 非连续优化路径：indices 与 updates 转连续，varRef 使用 CreateView 设置 stride
 static aclnnStatus ProcessNonContiguousCase(aclTensor* varRef, const aclTensor* indices, const aclTensor* updates,
-                                            uint64_t* workspaceSize, aclOpExecutor** executor, auto& uniqueExecutor)
+                                            uint64_t* workspaceSize, aclOpExecutor** executor,
+                                            UniqueExecutor& uniqueExecutor)
 {
     // 将 indices 转换成连续的 tensor
     auto indicesContiguous = l0op::Contiguous(indices, uniqueExecutor.get());
@@ -239,7 +240,8 @@ static aclnnStatus ProcessNonContiguousCase(aclTensor* varRef, const aclTensor* 
 
 // 常规路径：将所有输入转换成连续的 tensor
 static aclnnStatus ProcessContiguousCase(aclTensor* varRef, const aclTensor* indices, const aclTensor* updates,
-                                         uint64_t* workspaceSize, aclOpExecutor** executor, auto& uniqueExecutor)
+                                         uint64_t* workspaceSize, aclOpExecutor** executor,
+                                         UniqueExecutor& uniqueExecutor)
 {
     // 将输入 varRef 转换成连续的 tensor
     auto varRefContiguous = l0op::Contiguous(varRef, uniqueExecutor.get());
@@ -297,8 +299,8 @@ aclnnStatus aclnnScatterNdUpdateGetWorkspaceSize(aclTensor* varRef, const aclTen
             // arch35：非索引轴连续，索引轴非连续 → 通用 view 优化路径
             return ProcessNonContiguousCase(varRef, indices, updates, workspaceSize, executor, uniqueExecutor);
         }
-        if (socVersion == NpuArch::DAV_2201 && IsSupportNonContiguousArch32(varRef, indexAxisNum)) {
-            // arch32：仅支持 var.stride[0] 非连续、其余 stride 连续 → 透传给 arch32 tiling/kernel
+        if (socVersion == NpuArch::DAV_2201 && IsSupportNonContiguousArch22(varRef, indexAxisNum)) {
+            // arch22：仅支持 var.stride[0] 非连续、其余 stride 连续 → 透传给 arch22 tiling/kernel
             return ProcessNonContiguousCase(varRef, indices, updates, workspaceSize, executor, uniqueExecutor);
         }
     }

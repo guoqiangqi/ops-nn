@@ -84,17 +84,26 @@ uint64_t AdaptiveSlidingWindowMixBasicAPITiling::GetApiLevel(NpuArch) const
     return static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL);
 }
 
+uint64_t AdaptiveSlidingWindowMixBasicAPITiling::GetBatchMode() const
+{
+    return IsWithoutBatchTilingData() ? static_cast<uint64_t>(BatchMode::WITHOUT_BATCH) :
+                                        static_cast<uint64_t>(BatchMode::WITH_BATCH);
+}
+
+uint64_t AdaptiveSlidingWindowMixBasicAPITiling::GetKernelType() const
+{
+    return isAFullLoad_ ? static_cast<uint64_t>(QMMKernelType::VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) :
+                          static_cast<uint64_t>(QMMKernelType::VEC_EPILOGUE_WITH_MMAPI);
+}
+
 bool AdaptiveSlidingWindowMixBasicAPITiling::IsCapable()
 {
     SetBf16Compat();
     bool isScaleVecPostProcess = inputParams_.isPerChannel &&
                                  !(inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64);
     bool isFp8OrHif8TTBiasMix = IsFp8OrHif8TTFloatBiasMix(inputParams_);
-    bool isMixType = ((inputParams_.aDtype == ge::DT_INT8 && inputParams_.cDtype == ge::DT_BF16) ||
-                      inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.aDtype == ge::DT_HIFLOAT8) &&
-                     inputParams_.aDtype == inputParams_.bDtype;
     bool capable = (isScaleVecPostProcess || inputParams_.isPertoken || isBf16Mix_ || isFp8OrHif8TTBiasMix) &&
-                   inputParams_.transA == 0 && isMixType && inputParams_.cDtype != ge::DT_INT32 &&
+                   inputParams_.transA == 0 && IsMixTensorapi(inputParams_) &&
                    inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && IsTensorapiCapable();
     return capable;
 }
@@ -407,6 +416,8 @@ void AdaptiveSlidingWindowMixBasicAPITiling::SetTilingData()
                           sizeof(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData) :
                           sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
     QuantBatchMatMulV3TilingUtil::SetCommonTilingData(inputParams_, tilingData_);
+    tilingData_.matmulTiling.weightMustHitL2 = static_cast<uint8_t>(
+        IsWeightMustHitL2(inputParams_, basicTiling_.baseM));
     if (inputParams_.isDoubleScale) {
         tilingData_.params.x1QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERTENSOR_MODE);
     } else if (inputParams_.isPertoken) {
@@ -462,6 +473,7 @@ void AdaptiveSlidingWindowMixBasicAPITiling::SetWithoutBatchTilingData()
     withoutBatchTilingData_.dbL0C = tilingData_.matmulTiling.dbL0C;
     withoutBatchTilingData_.isBias = tilingData_.matmulTiling.isBias;
     withoutBatchTilingData_.biasDtype = static_cast<uint8_t>(inputParams_.biasDtype);
+    withoutBatchTilingData_.weightMustHitL2 = tilingData_.matmulTiling.weightMustHitL2;
 }
 REGISTER_TILING_TEMPLATE_WITH_ARCH(QuantBatchMatmulV3, AdaptiveSlidingWindowMixBasicAPITiling, supportedNpuArch,
                                    TILING_PRIORITY);

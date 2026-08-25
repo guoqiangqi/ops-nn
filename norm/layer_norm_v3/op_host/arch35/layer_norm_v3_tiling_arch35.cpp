@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -18,7 +18,7 @@
 #include "register/tilingdata_base.h"
 #include "layer_norm_v3_tiling.h"
 #include "../../../../matmul/common/op_host/op_tiling/tiling_cache.h"
-#include "op_api/runtime2_util.h"
+#include "op_api/runtime2_util_nn.h"
 #include "../../../../matmul/common/op_host/op_tiling/hash.h"
 #include "op_host/cache_runinfo.h"
 #include <nlohmann/json.hpp>
@@ -58,9 +58,9 @@ static inline const gert::Shape& EnsureNotScalar(const gert::Shape& in_shape)
     return in_shape;
 }
 
-static ge::graphStatus LayerNormV3UnknowAxisTiling(gert::TilingContext* context, const LayerNormV3OpInfo* op_info)
+static ge::graphStatus LayerNormV3UnknownAxisTiling(gert::TilingContext* context, const LayerNormV3OpInfo* op_info)
 {
-    OP_LOGD(context->GetNodeName(), "LayerNormV3UnknowAxisTiling running.");
+    OP_LOGD(context->GetNodeName(), "LayerNormV3UnknownAxisTiling running.");
     const gert::StorageShape* input_shape_cls = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, input_shape_cls);
     auto src_td = context->GetInputDesc(0);
@@ -108,16 +108,16 @@ static ge::graphStatus LayerNormV3UnknowAxisTiling(gert::TilingContext* context,
     gert::TilingData* tiling_data = context->GetRawTilingData();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling_data);
     OP_CHECK_IF(op_info->reduce_mean_cof_dtype.empty(),
-                OP_LOGD(context->GetNodeName(), "LayerNormV3UnknowAxisTiling end"), return ge::GRAPH_SUCCESS);
+                OP_LOGD(context->GetNodeName(), "LayerNormV3UnknownAxisTiling end"), return ge::GRAPH_SUCCESS);
 
-    OP_LOGD(context->GetNodeName(), "LayerNormV3UnknowAxisTiling will do AddReduceMeanCof");
+    OP_LOGD(context->GetNodeName(), "LayerNormV3UnknownAxisTiling will do AddReduceMeanCof");
     OP_CHECK_IF(!AddReduceMeanCof(input_shape, op_info->reduce_mean_cof_ge_dtype, reduce_axis, tiling_data),
                 OP_LOGE(context->GetNodeName(), "do AddReduceMeanCof failed"), return ge::GRAPH_FAILED);
 
     if (hash_item.SetContext(*context, hash_input)) {
         op_tiling_cache.Add(hash_key, hash_input, hash_item);
     };
-    OP_LOGD(context->GetNodeName(), "LayerNormV3UnknowAxisTiling end.");
+    OP_LOGD(context->GetNodeName(), "LayerNormV3UnknownAxisTiling end.");
     return ge::GRAPH_SUCCESS;
 }
 

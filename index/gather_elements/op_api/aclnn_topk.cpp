@@ -24,7 +24,7 @@
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_kernels/common/op_error_check.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "op_api/aclnn_util.h"
 #include "aclnn/aclnn_base.h"
 #include "opdev/common_types.h"
@@ -75,6 +75,7 @@ constexpr int64_t RADIX_TOP_K_MIN_K = 1000;
 static const int64_t NON_TRANSPOSE_DIM_MAX = 8;
 const int64_t TOPK_NON_TRANSPOSE_AXIS_THRESHOLD = 2048;
 constexpr int64_t SMALL_ROW_LARGE_OUTER_THRESHOLD = 1024;
+constexpr int64_t MIN_DIM_LEN = 2;
 
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_INT32, op::DataType::DT_INT64, op::DataType::DT_FLOAT16,
@@ -160,6 +161,17 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* values, cons
     return true;
 }
 
+// 检查Format
+static void CheckFormat(const aclTensor* self)
+{
+    if (op::IsPrivateFormat(self->GetViewFormat())) {
+        if (!Ops::NN::AclnnUtil::IsRegbase()) {
+            OP_LOGW("Format of self gets [%s], this format may lead to precision failure.",
+                    ToString(self->GetViewFormat()).GetString());
+        }
+    }
+}
+
 static bool CheckShape(const aclTensor* self)
 {
     OP_CHECK_MAX_DIM(self, MAX_SUPPORT_DIMS_NUMS, return false);
@@ -172,13 +184,16 @@ static aclnnStatus CheckParams(const aclTensor* self, int64_t k, int64_t dim, co
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(self, values, indices), ACLNN_ERR_PARAM_NULLPTR);
 
-    // 2. 检查参数k和dim是否合法
+    // 2. 检查format是否支持
+    CheckFormat(self);
+
+    // 3. 检查参数k和dim是否合法
     CHECK_RET(CheckParamValid(self, k, dim), ACLNN_ERR_PARAM_INVALID);
 
-    // 3. 检查self、values和indices的数据类型是否合法
+    // 4. 检查self、values和indices的数据类型是否合法
     CHECK_RET(CheckDtypeValid(self, values, indices), ACLNN_ERR_PARAM_INVALID);
 
-    // 4. 查输入tensor的shape是否为异常
+    // 5. 查输入tensor的shape是否为异常
     CHECK_RET(CheckShape(self), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
@@ -306,7 +321,7 @@ static const aclTensor* CopyContiguousOrView(const aclTensor* src, aclTensor* ds
 
 static const aclTensor* GenIndicesNonLastDim(const aclScalar* start, const aclScalar* step, int64_t k,
                                              int64_t positiveDim, int64_t tmpDim, const op::Shape& inputShape,
-                                             aclTensor* indices, aclOpExecutor* executor)
+                                             const aclTensor* indices, aclOpExecutor* executor)
 {
     // 排序轴positiveDim是非尾轴的情况
     auto end = executor->AllocScalar(k);
@@ -634,7 +649,7 @@ static bool IsTopKUseNoTranspose(const aclTensor* self, int64_t dim)
     }
     auto selfShape = self->GetViewShape();
     int64_t axisLen = selfShape[dim];
-    if (axisLen < 2 || axisLen > TOPK_NON_TRANSPOSE_AXIS_THRESHOLD) {
+    if (axisLen < MIN_DIM_LEN || axisLen > TOPK_NON_TRANSPOSE_AXIS_THRESHOLD) {
         return false;
     }
     return IsNoTransposeProfitable(self, dim);
