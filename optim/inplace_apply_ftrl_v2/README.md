@@ -156,24 +156,6 @@ $$
 
 ## 调用说明
 
-<table style="table-layout: fixed; width: 1000px">
-<colgroup>
-<col style="width: 180px">
-<col style="width: 170px">
-<col style="width: 650px">
-</colgroup>
-<thead>
-<tr>
-<th>调用方式</th>
-<th>样例代码</th>
-<th>说明</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>GE图模式</td>
-<td>-</td>
-<td>图模式经算子IR定义 <a href="op_graph/inplace_apply_ftrl_v2_proto.h">InplaceApplyFtrlV2算子IR</a> 注册并编译。</td>
-</tr>
-</tbody>
-</table>
+| 调用方式 | 调用样例 | 说明 |
+|:---------|:---------|:-----|
+| 图模式 | [test_geir_inplace_apply_ftrl_v2](./examples/test_geir_inplace_apply_ftrl_v2.cpp) | 通过 [算子IR](./op_graph/inplace_apply_ftrl_v2_proto.h) 构图方式调用 InplaceApplyFtrlV2 算子。 |
