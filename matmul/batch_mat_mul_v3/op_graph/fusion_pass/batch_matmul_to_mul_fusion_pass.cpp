@@ -372,22 +372,17 @@ bool CheckPlatformSupport(const TensorDesc& inputDescX1, const TensorDesc& input
     FUSION_PASS_CHECK(
         PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
         OPS_LOG_W(kPassName, "Failed to get platform info."), return false);
-    if (platformInfo.ai_core_intrinsic_dtype_map.find("Intrinsic_fix_pipe_l0c2out") ==
-        platformInfo.ai_core_intrinsic_dtype_map.end()) {
-        OPS_LOG_W(kPassName, "Platform does not support Intrinsic_fix_pipe_l0c2out, skip fusion.");
-        return false;
-    }
-
-    // shape 校验
-    if (IsUnknownShape(inputDescX1.GetShape()) || IsUnknownShape(inputDescX2.GetShape()) ||
-        IsUnknownShape(outputDesc.GetShape())) {
-        OPS_LOG_D(kPassName, "Not support dynamic shape.");
-        return false;
-    }
-    if (bmmNode.GetInputsSize() > kInputSizeWithoutBias) {
-        OPS_LOG_D(kPassName, "Input node of bmm_node size is [%zu], which not equal to 2.", bmmNode.GetInputsSize());
-        return false;
-    }
+    FUSION_PASS_CHECK(platformInfo.ai_core_intrinsic_dtype_map.find("Intrinsic_fix_pipe_l0c2out") ==
+                          platformInfo.ai_core_intrinsic_dtype_map.end(),
+                      OPS_LOG_W(kPassName, "Platform does not support Intrinsic_fix_pipe_l0c2out, skip fusion."),
+                      return false);
+    FUSION_PASS_CHECK(IsUnknownShape(inputDescX1.GetShape()) || IsUnknownShape(inputDescX2.GetShape()) ||
+                          IsUnknownShape(outputDesc.GetShape()),
+                      OPS_LOG_D(kPassName, "Not support dynamic shape."), return false);
+    FUSION_PASS_CHECK(
+        bmmNode.GetInputsSize() > kInputSizeWithoutBias,
+        OPS_LOG_D(kPassName, "Input node of bmm_node size is [%zu], which not equal to 2.", bmmNode.GetInputsSize()),
+        return false);
     return true;
 }
 
@@ -396,15 +391,12 @@ bool CheckSocCondition(const PlatformInfo& platformInfo, const BatchMatMulToMulA
 {
     std::vector<int64_t> inputShapeX1 = inputDescX1.GetShape().GetDims();
     std::vector<int64_t> inputShapeX2 = inputDescX2.GetShape().GetDims();
-    if (!CheckSocNeedBatchMatMulToMul(platformInfo, args, inputDescX1.GetDataType(), inputDescX2.GetDataType(),
-                                      outputDesc.GetDataType(), inputShapeX1, inputShapeX2)) {
-        OPS_LOG_I(kPassName, "Some conditions are not satisfied to convert bmm to mul in this socversion.");
-        return false;
-    }
-    if (args.k != 1) {
-        OPS_LOG_D(kPassName, "K != 1, no need to convert bmm to mul.");
-        return false;
-    }
+    FUSION_PASS_CHECK(
+        !CheckSocNeedBatchMatMulToMul(platformInfo, args, inputDescX1.GetDataType(), inputDescX2.GetDataType(),
+                                      outputDesc.GetDataType(), inputShapeX1, inputShapeX2),
+        OPS_LOG_I(kPassName, "Some conditions are not satisfied to convert bmm to mul in this socversion."),
+        return false);
+    FUSION_PASS_CHECK(args.k != 1, OPS_LOG_D(kPassName, "K != 1, no need to convert bmm to mul."), return false);
     return true;
 }
 
@@ -521,10 +513,8 @@ bool BatchMatMul2MulFusionPass::MeetRequirements(const std::unique_ptr<MatchResu
 {
     OPS_LOG_D(kPassName, "Begin to do BatchMatMul2MulFusionPass MeetRequirements.");
 
-    if (GetGeCompilerVersionNum() < kGeCompilerVersion900) {
-        OPS_LOG_D(kPassName, "GE runtime < 9.0.0, skip fusion.");
-        return false;
-    }
+    FUSION_PASS_CHECK(GetGeCompilerVersionNum() < kGeCompilerVersion900,
+                      OPS_LOG_D(kPassName, "GE runtime < 9.0.0, skip fusion."), return false);
 
     NodeIo nodeIo;
     FUSION_PASS_CHECK(matchResult->GetCapturedTensor(kCaptureTensorIdx, nodeIo) != SUCCESS,
@@ -537,10 +527,8 @@ bool BatchMatMul2MulFusionPass::MeetRequirements(const std::unique_ptr<MatchResu
     }
 
     // BatchMatMulReduceFusion fusion b,k,m --> b*k,m, in those cases, BatchMatMul2MulFusionPass must not be trigged.
-    if (!args.matmulFlag && BatchMatMulReduceFusionCheck(matchedNode, args)) {
-        OPS_LOG_W(kPassName, "Parameter[bmm_node] should not be changed.");
-        return false;
-    }
+    FUSION_PASS_CHECK(!args.matmulFlag && BatchMatMulReduceFusionCheck(matchedNode, args),
+                      OPS_LOG_W(kPassName, "Parameter[bmm_node] should not be changed."), return false);
     return true;
 }
 

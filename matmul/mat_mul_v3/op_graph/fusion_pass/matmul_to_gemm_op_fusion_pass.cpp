@@ -210,10 +210,7 @@ bool CheckShapeInWhiteList(const std::vector<int64_t>& aShape, const std::vector
 {
     uint64_t aKDim = transA ? aShape[kShapeDim - kOuterAxis] : aShape[kShapeDim - kInnerAxis];
     uint64_t bKDim = transB ? bShape[kShapeDim - kInnerAxis] : bShape[kShapeDim - kOuterAxis];
-    if (aKDim != bKDim) {
-        OPS_LOG_I(kPassName, "mm input aK != bK can not support GemmOp.");
-        return false;
-    }
+    FUSION_PASS_CHECK(aKDim != bKDim, OPS_LOG_I(kPassName, "mm input aK != bK can not support GemmOp."), return false);
 
     std::stringstream ss;
     for (size_t i = 0; i < aShape.size(); i++) {
@@ -278,10 +275,10 @@ bool CheckShapeValid(const GemmOpArgs& args, uint32_t aiCoreCnt)
 bool ValidateMatMulDesc(const GNode& nodeMatmul, bool supportL12btBf16, TensorDesc& aTensor, TensorDesc& bTensor,
                         TensorDesc& mmOutTensor)
 {
-    if (nodeMatmul.GetInputsSize() != static_cast<size_t>(kBaseNodeNum)) {
-        OPS_LOG_I(kPassName, "nodeMatmul should only have 2 input, actual %zu.", nodeMatmul.GetInputsSize());
-        return false;
-    }
+    FUSION_PASS_CHECK(
+        nodeMatmul.GetInputsSize() != static_cast<size_t>(kBaseNodeNum),
+        OPS_LOG_I(kPassName, "nodeMatmul should only have 2 input, actual %zu.", nodeMatmul.GetInputsSize()),
+        return false);
 
     FUSION_PASS_CHECK(nodeMatmul.GetInputDesc(0, aTensor) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Get matmul input 0 desc failed."), return false);
@@ -291,10 +288,9 @@ bool ValidateMatMulDesc(const GNode& nodeMatmul, bool supportL12btBf16, TensorDe
                       OPS_LOG_E(kPassName, "Get matmul output 0 desc failed."), return false);
 
     auto outNodes = nodeMatmul.GetOutDataNodesAndPortIndexs(0);
-    if (outNodes.size() != 1) {
-        OPS_LOG_I(kPassName, "nodeMatmul should only have 1 output, actual %zu.", outNodes.size());
-        return false;
-    }
+    FUSION_PASS_CHECK(outNodes.size() != 1,
+                      OPS_LOG_I(kPassName, "nodeMatmul should only have 1 output, actual %zu.", outNodes.size()),
+                      return false);
 
     bool isDynamic = IsUnknownShape(aTensor.GetShape()) || IsUnknownShape(bTensor.GetShape()) ||
                      IsUnknownShape(mmOutTensor.GetShape());
@@ -318,21 +314,14 @@ bool CheckMatMulShape(const TensorDesc& aTensor, const TensorDesc& bTensor, bool
 {
     auto aShape = aTensor.GetShape().GetDims();
     auto bShape = bTensor.GetShape().GetDims();
-    if (aShape.size() != static_cast<size_t>(kShapeDim)) {
-        OPS_LOG_E(kPassName, "mm input 0 dims must be 2.");
-        return false;
-    }
-    if (bShape.size() != static_cast<size_t>(kShapeDim)) {
-        OPS_LOG_E(kPassName, "mm input 1 dims must be 2.");
-        return false;
-    }
+    FUSION_PASS_CHECK(aShape.size() != static_cast<size_t>(kShapeDim),
+                      OPS_LOG_E(kPassName, "mm input 0 dims must be 2."), return false);
+    FUSION_PASS_CHECK(bShape.size() != static_cast<size_t>(kShapeDim),
+                      OPS_LOG_E(kPassName, "mm input 1 dims must be 2."), return false);
 
     uint64_t aKDim = args.isATrans ? aShape[kShapeDim - kOuterAxis] : aShape[kShapeDim - kInnerAxis];
     uint64_t bKDim = args.isBTrans ? bShape[kShapeDim - kInnerAxis] : bShape[kShapeDim - kOuterAxis];
-    if (aKDim != bKDim) {
-        OPS_LOG_I(kPassName, "mm input aK != bK can not support GemmOp.");
-        return false;
-    }
+    FUSION_PASS_CHECK(aKDim != bKDim, OPS_LOG_I(kPassName, "mm input aK != bK can not support GemmOp."), return false);
 
     if (!supportL12btBf16) {
         if (!CheckShapeInWhiteList(aShape, bShape, args.isATrans, args.isBTrans)) {
@@ -381,21 +370,15 @@ bool CheckNodeCast(const GNode* nodeCast)
     FUSION_PASS_CHECK(nodeCast->GetOutputDesc(0, castOut) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Get cast output desc failed."), return false);
 
-    if (castIn.GetFormat() != FORMAT_ND || castOut.GetFormat() != FORMAT_ND) {
-        OPS_LOG_I(kPassName, "cast format can not support GemmOp.");
-        return false;
-    }
+    FUSION_PASS_CHECK(castIn.GetFormat() != FORMAT_ND || castOut.GetFormat() != FORMAT_ND,
+                      OPS_LOG_I(kPassName, "cast format can not support GemmOp."), return false);
     DataType castDtype = castIn.GetDataType();
     DataType castOutDtype = castOut.GetDataType();
-    if ((castDtype != DT_FLOAT16 && castDtype != DT_BF16) || (castOutDtype != DT_FLOAT)) {
-        OPS_LOG_I(kPassName, "cast dtype can not support GemmOp.");
-        return false;
-    }
-    if (castIn.GetShape().GetDims().size() != static_cast<size_t>(kShapeDim) ||
-        castOut.GetShape().GetDims().size() != static_cast<size_t>(kShapeDim)) {
-        OPS_LOG_I(kPassName, "cast shape dim can not support GemmOp.");
-        return false;
-    }
+    FUSION_PASS_CHECK((castDtype != DT_FLOAT16 && castDtype != DT_BF16) || (castOutDtype != DT_FLOAT),
+                      OPS_LOG_I(kPassName, "cast dtype can not support GemmOp."), return false);
+    FUSION_PASS_CHECK(castIn.GetShape().GetDims().size() != static_cast<size_t>(kShapeDim) ||
+                          castOut.GetShape().GetDims().size() != static_cast<size_t>(kShapeDim),
+                      OPS_LOG_I(kPassName, "cast shape dim can not support GemmOp."), return false);
     return true;
 }
 
@@ -411,32 +394,25 @@ bool CheckNodeAssignAdd(const GNode& nodeAssignAdd)
     FUSION_PASS_CHECK(nodeAssignAdd.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Get assignadd output desc failed."), return false);
 
-    if (input0Desc.GetFormat() != FORMAT_ND || input1Desc.GetFormat() != FORMAT_ND ||
-        outputDesc.GetFormat() != FORMAT_ND) {
-        OPS_LOG_I(kPassName, "AssignAdd format can not support GemmOp.");
-        return false;
-    }
-    if (input0Desc.GetDataType() != DT_FLOAT || !CheckDtypeSupport(input1Desc) ||
-        outputDesc.GetDataType() != DT_FLOAT) {
-        OPS_LOG_I(kPassName, "AssignAdd dtype can not support GemmOp.");
-        return false;
-    }
+    FUSION_PASS_CHECK(input0Desc.GetFormat() != FORMAT_ND || input1Desc.GetFormat() != FORMAT_ND ||
+                          outputDesc.GetFormat() != FORMAT_ND,
+                      OPS_LOG_I(kPassName, "AssignAdd format can not support GemmOp."), return false);
+    FUSION_PASS_CHECK(
+        input0Desc.GetDataType() != DT_FLOAT || !CheckDtypeSupport(input1Desc) || outputDesc.GetDataType() != DT_FLOAT,
+        OPS_LOG_I(kPassName, "AssignAdd dtype can not support GemmOp."), return false);
     auto input0Shape = input0Desc.GetShape().GetDims();
     auto input1Shape = input1Desc.GetShape().GetDims();
     auto outputShape = outputDesc.GetShape().GetDims();
-    if (input0Shape.size() != static_cast<size_t>(kShapeDim) || input1Shape.size() != static_cast<size_t>(kShapeDim) ||
-        outputShape.size() != static_cast<size_t>(kShapeDim)) {
-        OPS_LOG_I(kPassName, "AssignAdd shape dim can not support GemmOp.");
-        return false;
-    }
+    FUSION_PASS_CHECK(input0Shape.size() != static_cast<size_t>(kShapeDim) ||
+                          input1Shape.size() != static_cast<size_t>(kShapeDim) ||
+                          outputShape.size() != static_cast<size_t>(kShapeDim),
+                      OPS_LOG_I(kPassName, "AssignAdd shape dim can not support GemmOp."), return false);
     int64_t input0M = input0Shape[kShapeDim - 2];
     int64_t input0N = input0Shape[kShapeDim - 1];
     int64_t input1M = input1Shape[kShapeDim - 2];
     int64_t input1N = input1Shape[kShapeDim - 1];
-    if (input0M != input1M || input0N != input1N) {
-        OPS_LOG_I(kPassName, "AssignAdd input0 != input1 can not support GemmOp.");
-        return false;
-    }
+    FUSION_PASS_CHECK(input0M != input1M || input0N != input1N,
+                      OPS_LOG_I(kPassName, "AssignAdd input0 != input1 can not support GemmOp."), return false);
     return true;
 }
 
@@ -695,10 +671,8 @@ std::vector<PatternUniqPtr> MatmulToGemmOpFusionPass::Patterns()
 bool MatmulToGemmOpFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
 {
     OPS_LOG_D(kPassName, "Begin to do MatmulToGemmOpFusionPass MeetRequirements.");
-    if (GetGeCompilerVersionNum() < kGeCompilerVersion900) {
-        OPS_LOG_D(kPassName, "GE runtime < 9.0.0, skip fusion.");
-        return false;
-    }
+    FUSION_PASS_CHECK(GetGeCompilerVersionNum() < kGeCompilerVersion900,
+                      OPS_LOG_D(kPassName, "GE runtime < 9.0.0, skip fusion."), return false);
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
     FUSION_PASS_CHECK(
