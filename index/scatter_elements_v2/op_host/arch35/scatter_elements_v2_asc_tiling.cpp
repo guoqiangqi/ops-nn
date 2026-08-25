@@ -36,17 +36,14 @@ constexpr uint64_t REDUCTION_MUL = 2;
 constexpr int64_t DB_BUFFER = 1;
 constexpr int64_t ACTIVE_NODES_NUM = 2;
 constexpr int64_t GM_ALIGN = 512;
-constexpr int64_t USE_UB_MAX_SIZE = 65536; // 64K
+constexpr int64_t NON_DETERM_UB_MAX_SIZE = 65536; // 64K
 constexpr int64_t MAX_THREAD_NUM = 512;
 constexpr int64_t MAX_INT32_NUM = 2147483647;
 constexpr int64_t DCACHE_SIZE = 131072;               // 128K
 constexpr int64_t ASCENDC_TOOLS_WORKSPACE = 16777216; // 16M
 constexpr int64_t DETERM_DB_BUFFER = 2;
-constexpr int64_t DOUBLE_COUNT = 2;
-constexpr int64_t BASE_S_MAX = 256;
 constexpr int64_t UB_MIN_FACTOR = 1024;
 constexpr int64_t SIMT_UB_RES_SIZE = 640;
-constexpr uint32_t MAX_SORT_SPACE = 10240;
 
 static const std::set<ge::DataType> SCAT_ELE_NONE_DTYPE = {ge::DT_FLOAT,  ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT64,
                                                            ge::DT_INT32,  ge::DT_INT16,   ge::DT_INT8, ge::DT_UINT8,
@@ -84,7 +81,7 @@ ge::graphStatus ScatterElementsV2AscTiling::GetPlatformInfo()
             context_->GetNodeName(), "ubSize_, DCACHE_SIZE",
             (std::to_string(static_cast<int32_t>(ubSize_)) + ", " + std::to_string(static_cast<int32_t>(DCACHE_SIZE)))
                 .c_str(),
-            "ubSize must be less than Dcache Size");
+            "ubSize must be greater than Dcache Size");
         return ge::GRAPH_FAILED;
     }
     ubSize_ = ubSize_ - DCACHE_SIZE;
@@ -370,29 +367,48 @@ uint32_t ScatterElementsV2AscTiling::GetMaxSortTmpBuf(int64_t sortDim)
     return maxValue;
 }
 
-/**
- * @brief Find best baseSize in range [baseXoStart, baseXoEnd], use dichotomy algorithm.
- */
-int64_t ScatterElementsV2AscTiling::CalBestBaseSize(int64_t baseXoStart, int64_t baseXoEnd)
+int64_t ScatterElementsV2AscTiling::GetSortTileBufferSize(int64_t sortDim, uint32_t* sortSharedBufSize)
 {
-    int64_t baseXoMid;
-    int64_t tmpTotalSize = 0;
-    baseXoEnd = baseXoEnd + 1;
-    while (baseXoEnd - baseXoStart > 1) {
-        baseXoMid = (baseXoStart + baseXoEnd) / DOUBLE_COUNT;
-        int64_t sortDim = baseS_ * baseXoMid;
-        int64_t sortNeedTmpSize = static_cast<int64_t>(GetMaxSortTmpBuf(sortDim));
-        tmpTotalSize = sortDim * indicesTypeSize_ * DETERM_DB_BUFFER + ubBlockSize_ + // indocesQue
-                       sortDim * indicesTypeSize_ + ubBlockSize_ +                    // sortedkeyBuf
-                       sortDim * sizeof(uint32_t) + ubBlockSize_ +                    // sortedIdxBuf
-                       sortNeedTmpSize + ubBlockSize_;                                // sort shared buf size
-        if (tmpTotalSize <= ubSize_) {
-            baseXoStart = baseXoMid;
+    if (sortDim <= 0) {
+        return -1;
+    }
+    uint32_t sortTmpSize = GetMaxSortTmpBuf(sortDim);
+    if (sortSharedBufSize != nullptr) {
+        *sortSharedBufSize = sortTmpSize;
+    }
+    return Ops::Base::CeilAlign(sortDim * indicesTypeSize_, ubBlockSize_) * DETERM_DB_BUFFER + // indicesQue
+           Ops::Base::CeilAlign(sortDim * indicesTypeSize_, ubBlockSize_) +                    // sortedKeyBuf
+           Ops::Base::CeilAlign(sortDim * static_cast<int64_t>(sizeof(uint32_t)), ubBlockSize_) +
+           Ops::Base::CeilAlign(static_cast<int64_t>(sortTmpSize), ubBlockSize_); // sharedTmpBuf
+}
+
+bool ScatterElementsV2AscTiling::CanFitSortDim(int64_t sortDim, uint32_t* sortSharedBufSize)
+{
+    int64_t requiredSize = GetSortTileBufferSize(sortDim, sortSharedBufSize);
+    return requiredSize > 0 && requiredSize <= ubSize_;
+}
+
+/**
+ * @brief Find the largest candidate in [baseSizeStart, baseSizeEnd] for which
+ *        candidate * fixedFactor and its radix-sort temporary buffers fit in UB.
+ */
+int64_t ScatterElementsV2AscTiling::FindMaxBaseSize(int64_t baseSizeStart, int64_t baseSizeEnd, int64_t fixedFactor)
+{
+    if (baseSizeStart <= 0 || baseSizeEnd < baseSizeStart || fixedFactor <= 0) {
+        return 0;
+    }
+    int64_t bestBaseSize = 0;
+    while (baseSizeStart <= baseSizeEnd) {
+        int64_t baseSizeMid = baseSizeStart + (baseSizeEnd - baseSizeStart) / 2;
+        int64_t sortDim = baseSizeMid * fixedFactor;
+        if (CanFitSortDim(sortDim)) {
+            bestBaseSize = baseSizeMid;
+            baseSizeStart = baseSizeMid + 1;
         } else {
-            baseXoEnd = baseXoMid;
+            baseSizeEnd = baseSizeMid - 1;
         }
     }
-    return baseXoStart;
+    return bestBaseSize;
 }
 
 ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
@@ -406,7 +422,15 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
 
     usedCoreNum_ = usedCoreNumAlignTotal > usedCoreNumAlignData ? usedCoreNumAlignTotal : usedCoreNumAlignData;
 
-    ubSize_ = std::min(ubSize_, USE_UB_MAX_SIZE);
+    if (ubSize_ <= SIMT_UB_RES_SIZE) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "ubSize_", std::to_string(ubSize_).c_str(),
+                                              "ubSize must be greater than the reserved local memory size");
+        return ge::GRAPH_FAILED;
+    }
+    ubSize_ -= SIMT_UB_RES_SIZE;
+    if (!isDeterministic_) {
+        ubSize_ = std::min(ubSize_, NON_DETERM_UB_MAX_SIZE);
+    }
     GetCastTypeSize();
     int64_t ubLength = 0;
     if (reduction_ == REDUCTION_ADD &&
@@ -427,7 +451,14 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
             return ge::GRAPH_FAILED;
         }
         ubBlockSize_ = Ops::Base::GetUbBlockSize(context_);
-        baseS_ = std::min(midAxis_, static_cast<int64_t>(BASE_S_MAX / indicesTypeSize_));
+        int64_t sortElementSize = indicesTypeSize_ * (DETERM_DB_BUFFER + 1) + sizeof(uint32_t);
+        int64_t maxSortDim = ubSize_ / sortElementSize;
+        baseS_ = FindMaxBaseSize(1, std::min(midAxis_, maxSortDim), 1);
+        if (baseS_ <= 0) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "baseS_", std::to_string(baseS_).c_str(),
+                                                  "cannot fit the minimum deterministic sort tile in local memory");
+            return ge::GRAPH_FAILED;
+        }
         int64_t aSplitDim = afterAxis_;
         if (preAxis_ > afterAxis_) {
             aSplitDim = preAxis_;
@@ -454,9 +485,19 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
                 aDim *= preAxis_;
             }
         }
-        baseA_ = CalBestBaseSize(1, aDim);
+        int64_t maxBaseA = std::min(aDim, maxSortDim / baseS_);
+        baseA_ = FindMaxBaseSize(1, maxBaseA, baseS_);
+        if (baseA_ <= 0) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "baseA_", std::to_string(baseA_).c_str(),
+                                                  "cannot fit the minimum deterministic sort tile in local memory");
+            return ge::GRAPH_FAILED;
+        }
         int64_t sortDim = baseS_ * baseA_;
-        sortSharedBufSize_ = GetMaxSortTmpBuf(sortDim);
+        if (!CanFitSortDim(sortDim, &sortSharedBufSize_)) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "sortDim", std::to_string(sortDim).c_str(),
+                                                  "deterministic sort tile exceeds local memory");
+            return ge::GRAPH_FAILED;
+        }
     }
 
     tilingData_.set_dim(dim_);
@@ -536,6 +577,7 @@ ge::graphStatus ScatterElementsV2AscTiling::PostTiling()
     if (res != ge::GRAPH_SUCCESS) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "ubSize_", std::to_string(ubSize_).c_str(),
                                               "SetLocalMemorySize failed");
+        return res;
     }
     tilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
