@@ -76,6 +76,6 @@ REG_OP(InplaceApplyFtrlV2)
     .ATTR(multiply_linear_by_lr, Bool, false)
     .ATTR(use_locking, Bool, false)
     .OP_END_FACTORY_REG(InplaceApplyFtrlV2)
-}
+} // namespace ge
 
 #endif

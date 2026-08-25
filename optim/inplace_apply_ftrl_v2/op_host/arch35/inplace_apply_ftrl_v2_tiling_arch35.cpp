@@ -34,13 +34,13 @@ using Ops::NN::OpTiling::EnsureNotScalar;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr size_t WORKSPACE_NUM = 1;
-constexpr uint32_t ELEM_ALIGN_FACTOR = 512;          // 512 elements, vector compute alignment on arch35
-constexpr uint32_t UB_ALIGN_BITS = 256 * 8;          // 256-byte UB alignment, in bits
-constexpr uint32_t UB_USAGE_PERCENT = 90;            // reserve 90% of UB for tiling buffers
+constexpr uint32_t ELEM_ALIGN_FACTOR = 512; // 512 elements, vector compute alignment on arch35
+constexpr uint32_t UB_ALIGN_BITS = 256 * 8; // 256-byte UB alignment, in bits
+constexpr uint32_t UB_USAGE_PERCENT = 90;   // reserve 90% of UB for tiling buffers
 constexpr uint32_t PERCENTAGE_BASE = 100;
-constexpr uint32_t MIN_TILING_BITS = 32768;          // 32K bits, min granularity for multi-core split
-constexpr uint32_t FP32_DTYPE_SIZE = 4;              // sizeof(float32) in bytes
-constexpr uint32_t HALF_DTYPE_SIZE = 2;              // sizeof(float16/bfloat16) in bytes
+constexpr uint32_t MIN_TILING_BITS = 32768; // 32K bits, min granularity for multi-core split
+constexpr uint32_t FP32_DTYPE_SIZE = 4;     // sizeof(float32) in bytes
+constexpr uint32_t HALF_DTYPE_SIZE = 2;     // sizeof(float16/bfloat16) in bytes
 constexpr size_t ATTR_MULTIPLY_LINEAR_BY_LR_INDEX = 0;
 constexpr size_t ATTR_USE_LOCKING_INDEX = 1;
 constexpr size_t MAX_DIM_NUM = 8;
@@ -105,8 +105,7 @@ static ge::graphStatus ValidateInputDtypes(gert::TilingContext* context, const c
 
     const std::set<ge::DataType> supportedDtypes = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
     if (supportedDtypes.count(*dataType) == 0) {
-        OP_LOGE_WITH_INVALID_INPUT_DTYPE(opName, "var",
-                                         ge::TypeUtils::DataTypeToSerialString(*dataType).c_str(),
+        OP_LOGE_WITH_INVALID_INPUT_DTYPE(opName, "var", ge::TypeUtils::DataTypeToSerialString(*dataType).c_str(),
                                          "DT_FLOAT, DT_FLOAT16, DT_BF16");
         return ge::GRAPH_FAILED;
     }
