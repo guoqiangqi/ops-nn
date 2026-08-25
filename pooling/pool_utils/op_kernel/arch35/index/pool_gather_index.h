@@ -35,7 +35,7 @@ using namespace AscendC;
  * \param rate1D Stride for the 1st dimension (default 1)
  */
 template <typename T>
-__aicore__ inline void GenerateGatherIndex2D(MicroAPI::RegTensor<T>& indexReg, T rate2D, T num1D, T rate1D = 1)
+__simd_callee__ inline void GenerateGatherIndex2D(MicroAPI::RegTensor<T>& indexReg, T rate2D, T num1D, T rate1D = 1)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);
     AscendC::MicroAPI::RegTensor<T> segmentScalarReg, tmpReg, constReg;
@@ -50,27 +50,6 @@ __aicore__ inline void GenerateGatherIndex2D(MicroAPI::RegTensor<T>& indexReg, T
 }
 
 /*!
- * \brief GenerateGatherIndex2D variant for simd_callee (VF) context
- */
-template <typename T>
-__simd_callee__ inline void GenerateGatherIndex2DVF(MicroAPI::RegTensor<T>& indexReg, T rate2D, T num1D, T rate1D = 1)
-{
-    MicroAPI::Arange(indexReg, 0);
-    MicroAPI::RegTensor<T> segmentScalarReg;
-    MicroAPI::RegTensor<T> tmpReg;
-    MicroAPI::RegTensor<T> constReg;
-    MicroAPI::MaskReg preg = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
-    MicroAPI::Duplicate(constReg, T(num1D));
-    MicroAPI::Div(segmentScalarReg, indexReg, constReg, preg);
-    MicroAPI::Muls(tmpReg, segmentScalarReg, T(num1D), preg);
-    MicroAPI::Sub(indexReg, indexReg, tmpReg, preg);
-    MicroAPI::Muls(indexReg, indexReg, T(rate1D), preg);
-    MicroAPI::Muls(segmentScalarReg, segmentScalarReg, T(rate2D), preg);
-
-    MicroAPI::Add(indexReg, indexReg, segmentScalarReg, preg);
-}
-
-/*!
  * \brief Generate 3D gather index: decompose linear index into 3D segments
  * \tparam T Index type
  * \param indexReg Output register
@@ -81,8 +60,8 @@ __simd_callee__ inline void GenerateGatherIndex2DVF(MicroAPI::RegTensor<T>& inde
  * \param rate1D Stride for the 1st dimension (default 1)
  */
 template <typename T>
-__aicore__ inline void GenerateGatherIndex3D(MicroAPI::RegTensor<T>& indexReg, T rate3D, T num2D, T rate2D, T num1D,
-                                             T rate1D = 1)
+__simd_callee__ inline void GenerateGatherIndex3D(MicroAPI::RegTensor<T>& indexReg, T rate3D, T num2D, T rate2D,
+                                                  T num1D, T rate1D = 1)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);
     AscendC::MicroAPI::RegTensor<T> segmentScalarReg, segmentScalarReg2, tmpReg, constReg;
@@ -100,36 +79,6 @@ __aicore__ inline void GenerateGatherIndex3D(MicroAPI::RegTensor<T>& indexReg, T
     AscendC::MicroAPI::Muls(segmentScalarReg, segmentScalarReg, T(rate2D), preg);
     AscendC::MicroAPI::Add(indexReg, indexReg, segmentScalarReg, preg);
     AscendC::MicroAPI::Add(indexReg, indexReg, segmentScalarReg2, preg);
-}
-
-/*!
- * \brief GenerateGatherIndex3D variant for simd_callee (VF) context
- */
-template <typename T>
-__simd_callee__ inline void GenerateGatherIndex3DVF(MicroAPI::RegTensor<T>& indexReg, T rate3D, T num2D, T rate2D,
-                                                    T num1D, T rate1D = 1)
-{
-    MicroAPI::Arange(indexReg, 0);
-    MicroAPI::RegTensor<T> segmentScalarReg;
-    MicroAPI::RegTensor<T> segmentScalarReg2;
-    MicroAPI::RegTensor<T> tmpReg;
-    MicroAPI::RegTensor<T> constReg;
-    MicroAPI::MaskReg preg = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
-    MicroAPI::Duplicate(constReg, T(num2D));
-    MicroAPI::Div(segmentScalarReg2, indexReg, constReg, preg);
-    MicroAPI::Muls(tmpReg, segmentScalarReg2, T(num2D), preg);
-    MicroAPI::Sub(indexReg, indexReg, tmpReg, preg);
-    MicroAPI::Muls(segmentScalarReg2, segmentScalarReg2, T(rate3D), preg);
-
-    MicroAPI::Duplicate(constReg, T(num1D));
-    MicroAPI::Div(segmentScalarReg, indexReg, constReg, preg);
-    MicroAPI::Muls(tmpReg, segmentScalarReg, T(num1D), preg);
-    MicroAPI::Sub(indexReg, indexReg, tmpReg, preg);
-    MicroAPI::Muls(indexReg, indexReg, T(rate1D), preg);
-    MicroAPI::Muls(segmentScalarReg, segmentScalarReg, T(rate2D), preg);
-
-    MicroAPI::Add(indexReg, indexReg, segmentScalarReg, preg);
-    MicroAPI::Add(indexReg, indexReg, segmentScalarReg2, preg);
 }
 
 /*!

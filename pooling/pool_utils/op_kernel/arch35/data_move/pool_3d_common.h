@@ -20,9 +20,11 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "pool_utils/arch35/avg_pool/avg_pool_divisor.h"
+#include "pool_utils/arch35/index/pool_gather_scatter_2d.h"
 
 namespace Pool3D {
 using namespace AscendC;
+using PoolCommon::FastDivImpl;
 using PoolCommon::PoolDivisorParams;
 
 constexpr int32_t DIM_D = 0;
@@ -851,15 +853,6 @@ __aicore__ inline void Pool3DWithOneLoop(__ubuf__ Z* dstAddr, __ubuf__ T* srcAdd
         }
         MicroAPI::StoreUnAlignPost(tmpDstAddr, u0, 0);
     }
-}
-
-__aicore__ inline void FastDivImpl(MicroAPI::RegTensor<uint32_t>& res, MicroAPI::RegTensor<uint32_t>& src,
-                                   MicroAPI::RegTensor<uint32_t>& magic, int16_t shift, MicroAPI::MaskReg& mask)
-{
-    MicroAPI::RegTensor<uint32_t> tmp;
-    MicroAPI::Mull(tmp, res, src, magic, mask);
-    MicroAPI::Add(tmp, src, res, mask);
-    MicroAPI::ShiftRights(res, tmp, shift, mask);
 }
 
 template <typename T, bool INCLUDE_PAD, typename RegT>

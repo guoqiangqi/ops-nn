@@ -26,11 +26,8 @@
 using namespace AscendC;
 using Pool3D::FastDivImpl;
 using PoolCommon::DuplicateNegInfReg;
-using PoolCommon::DuplicateNegInfRegVF;
 using PoolCommon::GenerateGatherIndex2D;
-using PoolCommon::GenerateGatherIndex2DVF;
 using PoolCommon::GenerateGatherIndex3D;
-using PoolCommon::GenerateGatherIndex3DVF;
 using PoolCommon::GenerateGatherIndex4D;
 
 /**

@@ -23,10 +23,9 @@
 
 namespace MaxPoolGradNCHWSmallKernelNameSpace {
 using namespace AscendC;
-using ::DuplicateNegInfRegVF;
-using ::GenerateGatherIndex3DVF;
+using ::DuplicateNegInfReg;
+using ::GenerateGatherIndex3D;
 using MaxPoolGradNCHWNameSpace::ConvertIndexInt32FastDiv;
-using MaxPoolGradNCHWNameSpace::ConvertIndexInt32FastDivVF;
 using MaxPoolGradNCHWNameSpace::ConvertIndexNcInt32FastDivVF;
 using MaxPoolGradNCHWNameSpace::GenInitial1DIndices;
 using MaxPoolGradWithArgmaxNHWCNameSpace::MaxPoolGradWithArgmaxNCHWTilingCommonData;
@@ -52,9 +51,6 @@ public:
                                                             uint32_t wStrideOffset, int32_t left, int32_t wInput,
                                                             int32_t hIndexBase, MicroAPI::RegTensor<int32_t>& dstReg,
                                                             int32_t ncInputOffset, uint32_t magic, uint32_t shift);
-    __simd_callee__ inline void ConvertIndexWithoutPadAlignInt32VF(
-        MicroAPI::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset, int32_t left, int32_t wInput, int32_t hIndexBase,
-        MicroAPI::RegTensor<int32_t>& dstReg, int32_t ncInputOffset, uint32_t magic, uint32_t shift);
     __simd_callee__ inline void ConvertIndexWithoutPadAlignNcInt32(
         MicroAPI::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset, int32_t left, int32_t wInput, int32_t hIndexBase,
         MicroAPI::RegTensor<int32_t>& dstReg, int32_t ncInputOffset, int32_t ncOutputCount, int32_t inputNcSize,
@@ -324,20 +320,6 @@ __aicore__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>::Pro
 }
 
 template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
-__simd_callee__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>::ConvertIndexWithoutPadAlignInt32VF(
-    MicroAPI::RegTensor<int32_t>& srcReg, uint32_t wStrideOffset, int32_t left, int32_t wInput, int32_t hIndexBase,
-    MicroAPI::RegTensor<int32_t>& dstReg, int32_t ncInputOffset, uint32_t magic, uint32_t shift)
-{
-    if (isPad_) {
-        ConvertIndexInt32FastDivVF<1>(srcReg, wStrideOffset, left, wInput, hIndexBase, dstReg, ncInputOffset, magic,
-                                      shift);
-    } else {
-        ConvertIndexInt32FastDivVF<0>(srcReg, wStrideOffset, left, wInput, hIndexBase, dstReg, ncInputOffset, magic,
-                                      shift);
-    }
-}
-
-template <typename TYPE_ORIG_X, const uint32_t IS_CHECK_RANGE>
 __simd_callee__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>::ProcessW(
     __local_mem__ TYPE_ORIG_X* computeAddr, int32_t hOffset, uint16_t wStrideOffset,
     MicroAPI::RegTensor<int32_t>& indexReg, uint16_t hKernel, uint16_t wKernel, uint16_t repeatElem,
@@ -355,7 +337,7 @@ __simd_callee__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>
     MicroAPI::MaskReg gtMask;
     MicroAPI::MaskReg tmpMask;
     MicroAPI::UnalignReg u0;
-    DuplicateNegInfRegVF<TYPE_ORIG_X>(maxReg);
+    DuplicateNegInfReg<TYPE_ORIG_X>(maxReg);
 
     MicroAPI::Adds(maxIndexReg, indexReg, hOffset, allMaskU32);
     for (int32_t hIndex = 0; hIndex < hKernel; hIndex++) {
@@ -563,7 +545,7 @@ __simd_vf__ inline void PoolGradNCHWSmallKernel<TYPE_ORIG_X, IS_CHECK_RANGE>::Pr
     MicroAPI::RegTensor<int32_t> maxIndexConvertReg;
     MicroAPI::UnalignReg u1;
 
-    GenerateGatherIndex3DVF<int32_t>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
+    GenerateGatherIndex3D<int32_t>(indexReg, rate3D, num2D, rate2D, wOutputActual, wStride);
 
     ProcessW((__local_mem__ TYPE_ORIG_X*)computeAddr, hOffset, wInputActualAlignedPad, indexReg, hKernel, wKernel,
              repeatsElem, maxIndexReg, hDilation, wDilation);
