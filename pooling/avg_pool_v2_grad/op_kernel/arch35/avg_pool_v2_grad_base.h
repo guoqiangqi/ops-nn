@@ -18,9 +18,18 @@
 
 #include "pool_utils/arch35/index/pool_gather_index.h"
 #include "pool_utils/arch35/index/pool_grad_scatter_index.h"
+#include "pool_utils/arch35/max_pool/max_pool_grad_with_argmax_base_common.h"
 
 namespace AvgPoolV2Grad {
 using namespace AscendC;
+using ::BUFFER_NUM;
+using ::castTraitI64I32;
+using ::castTraitT1ComputeType;
+using ::castTraitU32U16;
+using ::DOUBLE;
+using ::HELP_BUFFER;
+using ::INDEX_THREE;
+using ::INDEX_TWO;
 using PoolCommon::FilterMask;
 using PoolCommon::FilterMaskForMergeW;
 using PoolCommon::Gen2DIndexOne;
@@ -30,37 +39,11 @@ using PoolCommon::GenerateGatherIndex3D;
 using PoolCommon::GenInitial1DIndices;
 using PoolCommon::GenInitial2DIndices;
 using PoolCommon::GenInitial3DIndices;
-constexpr uint32_t BUFFER_NUM = 2;
-constexpr int64_t DOUBLE = 2;
-constexpr uint32_t HELP_BUFFER = 1024;
 constexpr uint32_t HELP_BUFFER_T3 = 2048;
 
-constexpr uint32_t INDEX_TWO = 2;
-constexpr uint32_t INDEX_THREE = 3;
 constexpr uint32_t INDEX_FOUR = 4;
 
 using computeType = float;
-
-constexpr AscendC::MicroAPI::CastTrait castTraitT1ComputeType = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::UNKNOWN,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::UNKNOWN,
-};
-
-constexpr AscendC::MicroAPI::CastTrait castTraitI64I32 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::NO_SAT,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_ROUND,
-};
-
-constexpr AscendC::MicroAPI::CastTrait castTraitU32U16 = {
-    AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::NO_SAT,
-    AscendC::MicroAPI::MaskMergeMode::ZEROING,
-    AscendC::RoundMode::CAST_RINT,
-};
 
 constexpr AscendC::MicroAPI::CastTrait castTraitI32F32 = {
     AscendC::MicroAPI::RegLayout::UNKNOWN, AscendC::MicroAPI::SatMode::UNKNOWN,
@@ -116,11 +99,6 @@ __aicore__ inline void GenDivisor(MicroAPI::RegTensor<int32_t>& divisorReg, Micr
 __aicore__ inline int64_t PStart(int64_t index, int64_t pad, int64_t kernel, int64_t stride)
 {
     return (index + pad < kernel) ? 0 : ops::FloorDiv(index + pad - kernel, stride) + 1;
-}
-__aicore__ inline int64_t PEnd(int64_t index, int64_t pad, int64_t stride, int64_t pooledSize)
-{
-    int64_t tmp = ops::FloorDiv(index + pad, stride) + 1;
-    return tmp < pooledSize ? tmp : pooledSize;
 }
 
 template <typename T>
