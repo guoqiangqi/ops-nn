@@ -61,6 +61,16 @@ __aicore__ inline event_t GetA1EventIdByFlag(bool flag) { return flag ? EVENT_ID
 __aicore__ inline event_t GetB1EventIdByFlag(bool flag) { return flag ? EVENT_ID_L1_B1_PING : EVENT_ID_L1_B1_PONG; }
 
 __aicore__ inline event_t GetL0cEventIdByFlag(bool flag) { return flag ? EVENT_ID_L0C_PING : EVENT_ID_L0C_PONG; }
+
+template <class Intf>
+__aicore__ inline LocalTensor<typename Intf::SrcBT> GetB1Tbuf(Intf* self, const uint64_t kIdx)
+{
+    bool flag = true;
+    if (self->ctx.tiling_->bl1Pbuffer > 1) {
+        flag = (1 + kIdx / self->ctx.tiling_->stepKb) & 1;
+    }
+    return GetB1TbufByFlag<Intf>(self, flag);
+}
 const static uint64_t DQ_SCALAR_ONE = 0x3F800000;    // float 1.0
 const static uint64_t DQ_SCALAR_QF_ONE = 0x37800000; // 1 / 2 ^ 16
 constexpr uint8_t FLAG_MTE1_ID_1 = 6;

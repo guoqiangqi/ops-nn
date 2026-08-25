@@ -205,7 +205,7 @@ static __aicore__ inline void ComputeL0BForTQueData(Intf* self, uint32_t l0bKIdx
 
 template <class Intf>
 static __aicore__ inline void ComputeL0BForTBufData(Intf* self, uint32_t l0bKIdx, uint64_t curKdIdx, uint32_t curStepKb,
-                                                    LocalTensor<typename Intf::SrcBT>& l0b)
+                                                    LocalTensor<typename Intf::SrcBT>& l0b, uint64_t kIdx)
 {
     if (unlikely(l0bKIdx == 0 &&
                  (!self->ctx.isB1FullLoadFlag_ || (self->ctx.isB1FullLoadFlag_ && self->ctx.isLoadB1_)))) {
@@ -213,7 +213,7 @@ static __aicore__ inline void ComputeL0BForTBufData(Intf* self, uint32_t l0bKIdx
         if ASCEND_IS_AIC_SCALAR {
             WaitForVecBeforeLoadToB2<Intf>(self);
         }
-        self->ctx.cacheB1Buf_ = GetB1TbufByFlag<Intf>(self, self->ctx.b1PingPongFlag_);
+        self->ctx.cacheB1Buf_ = GetB1Tbuf<Intf>(self, kIdx);
     }
 
     if ASCEND_IS_AIC_SCALAR {
@@ -231,7 +231,7 @@ static __aicore__ inline void ComputeL0BForTBufData(Intf* self, uint32_t l0bKIdx
 
 template <class Intf, bool hasBias, bool ksCoutFullLoad>
 static __aicore__ inline void ComputeL0B(Intf* self, uint32_t l0bKIdx, uint64_t curKdIdx, uint32_t curStepKb,
-                                         LocalTensor<typename Intf::SrcBT>& l0b)
+                                         LocalTensor<typename Intf::SrcBT>& l0b, uint64_t kIdx)
 {
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         if (ksCoutFullLoad) {
@@ -247,7 +247,7 @@ static __aicore__ inline void ComputeL0B(Intf* self, uint32_t l0bKIdx, uint64_t 
         }
         ComputeL0BForTQueData<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curStepKb, l0b);
     } else {
-        ComputeL0BForTBufData<Intf>(self, l0bKIdx, curKdIdx, curStepKb, l0b);
+        ComputeL0BForTBufData<Intf>(self, l0bKIdx, curKdIdx, curStepKb, l0b, kIdx);
     }
 }
 
@@ -288,7 +288,7 @@ static __aicore__ inline void ComputeForKIter(Intf* self, LocalTensor<typename I
             }
         }
 
-        ComputeL0B<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b);
+        ComputeL0B<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIdx);
         if ASCEND_IS_AIC_SCALAR {
             SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
             WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);
