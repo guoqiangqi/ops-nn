@@ -17,10 +17,6 @@
 #include "ge/es_graph_builder.h"
 #include "platform/platform_info.h"
 #include "register/register_custom_pass.h"
-// 实现里用 OperatorFactory::CreateOperator 按 op type 建新节点，这依赖 IR proto 已注册到
-// OperatorFactory。UT 进程不像 ATC 那样加载 libopgraph_nn.so 的 proto 注册 TU，
-// 这里显式 include proto 头，让 OP_END_FACTORY_REG 的静态注册在本进程生效。
-// 仓内先例：pooling/*/examples/**/test_geir_*.cpp 同样直接 include proto 头。
 #include "../../../op_graph/inplace_add_layer_norm_proto.h"
 #include "../../../op_graph/fusion_pass/inplace_add_layer_norm_fusion_pass.h"
 
@@ -36,9 +32,8 @@ constexpr int64_t kGammaIdx = 2;
 constexpr int64_t kBetaIdx = 3;
 constexpr int64_t kBiasIdx = 4;
 
-// 守卫 G6 要求 l2/8 <= x1_bytes <= 2*l2。UT 里平台 l2_size 由 SetPlatform 显式给定，
-// 下面几组 shape 据此挑选，避免依赖真实硬件。
-constexpr int64_t kL2Size = 134217728L;    // 128MB，与 Ascend950PR_95xx 一致
+// 守卫 G6 要求 l2/8 <= x1_bytes <= 2*l2。
+constexpr int64_t kL2Size = 134217728L;
 constexpr int64_t kRowsInBand = 16384L;    // fp16 [16384,1024] = 32MB，落在 [16MB,256MB]
 constexpr int64_t kRowsTooSmall = 256L;    // 0.5MB，低于下界
 constexpr int64_t kRowsTooLarge = 262144L; // 512MB，高于上界
@@ -65,8 +60,6 @@ protected:
     }
 
     // 构造单个 AddLayerNorm 节点的图。
-    // withBias 决定 4 输入还是 5 输入；extraConsumerOnX1 触发守卫 G4；
-    // extraConsumerOnY 用于验证输出侧消费者被正确改接。
     static std::shared_ptr<Graph> BuildGraph(bool withBias, int64_t rows = kRowsInBand, int64_t cols = kCols,
                                              DataType xDtype = DT_FLOAT16, DataType gammaDtype = DT_FLOAT16,
                                              bool extraConsumerOnX1 = false, bool extraConsumerOnY = false)
@@ -88,8 +81,6 @@ protected:
             out = es::AddLayerNorm(x1, x2, gamma, beta, nullptr, kEpsilon, false);
         }
 
-        // EsGraphBuilder 的 CreateInput 只描述图输入，算子节点自身的 TensorDesc 仍是空的
-        // （实测 x1 dims=0）。守卫要读 x1 的 shape，必须显式落 desc。
         UpdateInputDesc(out.y, 0, xDtype, xShape);
         UpdateInputDesc(out.y, 1, xDtype, xShape);
         UpdateInputDesc(out.y, 2, gammaDtype, pShape);
@@ -168,8 +159,6 @@ protected:
     }
 };
 
-// 老规则的 FusionTurbo::MultiInOne 会转移控制边，手工改图必须显式搬。
-// 漏搬的表现是执行序依赖被静默丢弃，图上看不出断连，只有跑起来才炸。
 TEST_F(ZInplaceAddLayerNormFusionPassTest, control_edges_transferred_to_new_node)
 {
     auto graph = BuildGraph(false, kRowsInBand, kCols, DT_FLOAT16, DT_FLOAT16, false, true);
@@ -194,7 +183,6 @@ TEST_F(ZInplaceAddLayerNormFusionPassTest, control_edges_transferred_to_new_node
 }
 
 // ---------- 正向：两种 bias 形态 ----------
-
 TEST_F(ZInplaceAddLayerNormFusionPassTest, fusion_success_without_bias)
 {
     auto graph = BuildGraph(false);
@@ -219,7 +207,6 @@ TEST_F(ZInplaceAddLayerNormFusionPassTest, fusion_success_bf16)
 }
 
 // ---------- graph 路线特有：接线与 attr 必须逐位保住 ----------
-
 TEST_F(ZInplaceAddLayerNormFusionPassTest, inputs_and_outputs_rewired)
 {
     auto graph = BuildGraph(true);
@@ -263,8 +250,7 @@ TEST_F(ZInplaceAddLayerNormFusionPassTest, attrs_transferred_to_new_node)
     EXPECT_FALSE(additionalOutput);
 }
 
-// ---------- 守卫 G2：平台白名单 ----------
-
+// ---------- 守卫 G2：平台校验 ----------
 TEST_F(ZInplaceAddLayerNormFusionPassTest, guard_reject_unsupported_platform)
 {
     SetPlatform("Ascend310P");
@@ -283,7 +269,6 @@ TEST_F(ZInplaceAddLayerNormFusionPassTest, platform_ascend910b_supported)
 }
 
 // ---------- 守卫 G4：x1 被其它节点消费时不可原地 ----------
-
 TEST_F(ZInplaceAddLayerNormFusionPassTest, guard_reject_input_shared_by_other_consumers)
 {
     auto graph = BuildGraph(false, kRowsInBand, kCols, DT_FLOAT16, DT_FLOAT16, true);
@@ -293,7 +278,6 @@ TEST_F(ZInplaceAddLayerNormFusionPassTest, guard_reject_input_shared_by_other_co
 }
 
 // ---------- 守卫 G6：shape 必须落在 L2 区间 ----------
-
 TEST_F(ZInplaceAddLayerNormFusionPassTest, guard_reject_shape_below_l2_band)
 {
     auto graph = BuildGraph(false, kRowsTooSmall);
@@ -309,7 +293,6 @@ TEST_F(ZInplaceAddLayerNormFusionPassTest, guard_reject_shape_above_l2_band)
 }
 
 // ---------- 守卫 G6：动态 shape 走末维判定 ----------
-
 TEST_F(ZInplaceAddLayerNormFusionPassTest, fusion_success_dynamic_shape_on_reduce_axis)
 {
     auto graph = BuildGraph(false, -1L, kDynamicReduceAxis);
@@ -325,7 +308,6 @@ TEST_F(ZInplaceAddLayerNormFusionPassTest, guard_reject_dynamic_shape_other_axis
 }
 
 // ---------- 守卫 G7：x1/x2/gamma dtype 必须一致 ----------
-
 TEST_F(ZInplaceAddLayerNormFusionPassTest, guard_reject_mixed_input_dtype)
 {
     auto graph = BuildGraph(false, kRowsInBand, kCols, DT_FLOAT16, DT_FLOAT);
