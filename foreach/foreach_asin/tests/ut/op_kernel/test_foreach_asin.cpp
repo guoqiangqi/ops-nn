@@ -28,8 +28,8 @@ extern "C" __global__ __aicore__ void foreach_asin(GM_ADDR inputs_1, GM_ADDR out
 
 class foreach_asin_test : public testing::Test {
 protected:
-    static void SetUpTestCase() {}
-    static void TearDownTestCase() {}
+    static void SetUpTestCase() { std::cout << "foreach_asin_test SetUp\n" << std::endl; }
+    static void TearDownTestCase() { std::cout << "foreach_asin_test TearDown\n" << std::endl; }
 };
 
 TEST_F(foreach_asin_test, test_case_float_1)
