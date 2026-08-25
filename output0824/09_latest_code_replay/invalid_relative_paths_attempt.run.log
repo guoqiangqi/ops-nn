@@ -1,0 +1,1058 @@
+2026-08-24 21:42:00,783 [INFO] [2022232 MP MT] [bridge.py:358]: Command: ttk op -i /home/c00947812/ops-nn/output0824/a100_reuse/frozen_108.csv 
+2026-08-24 21:42:00,783 [INFO] [2022232 MP MT] [instance_base.py:108]: TTK Profiling Start! 
+2026-08-24 21:42:00,783 [INFO] [2022232 MP MT] [instance_base.py:109]: Mode: ASCEND_ONBOARD 
+2026-08-24 21:42:00,794 [INFO] [2022232 MP MT] [instance_base.py:112]: Device Platform: Ascend950PR_9589 
+2026-08-24 21:42:00,794 [INFO] [2022232 MP MT] [instance_base.py:119]: Device Count: 1 
+2026-08-24 21:42:00,794 [INFO] [2022232 MP MT] [instance_base.py:345]: Preparing testcases ... 
+2026-08-24 21:42:00,794 [INFO] [2022232 MP MT] [instance_base.py:347]: Reading testcase file /home/c00947812/ops-nn/output0824/a100_reuse/frozen_108.csv ... 
+2026-08-24 21:42:00,795 [INFO] [2022232 MP MT] [instance_base.py:410]: Input testcase file is not a valid zip file, switch to normal csv mode... 
+2026-08-24 21:42:00,795 [INFO] [2022232 MP MT] [instance_base.py:600]: Reading normal csv testcases... 
+2026-08-24 21:42:00,925 [INFO] [2022232 TestcaseManager ApplyCamePart3_f32_r1r5_n4095_0153] [op_info_keeper.py:327]: Loading vendor op info from: /home/c00947812/Ascend_9.1.0/cann-9.1.0/opp/vendors/custom_nn/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-08-24 21:42:00,925 [INFO] [2022232 TestcaseManager ApplyCamePart3_f32_r1r5_n4095_0153] [op_info_keeper.py:327]: Loading custom op info from: /home/c00947812/ops-nn/output0824/09_latest_code_replay/package_install/vendors/custom_nn/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-08-24 21:42:01,142 [INFO] [2022232 MP MT] [instance_base.py:351]: Checking testcase name... 
+2026-08-24 21:42:01,142 [INFO] [2022232 MP MT] [instance_base.py:354]: Case number: 108 
+2026-08-24 21:42:03,475 [INFO] [2022232 MP MT] [object.py:138]: Launching knowledge base Server process 
+2026-08-24 21:42:03,774 [INFO] [2022232 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.CREATED !!! Update ... 
+2026-08-24 21:42:04,775 [INFO] [2022232 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.CREATED !!! Update ... 
+2026-08-24 21:42:05,775 [INFO] [2022232 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.LAUNCHED !!! Update ... 
+2026-08-24 21:42:06,776 [INFO] [2022232 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.LAUNCHED !!! Update ... 
+2026-08-24 21:42:07,776 [INFO] [2022232 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.LAUNCHED !!! Update ... 
+2026-08-24 21:42:08,777 [INFO] [2022232 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.LAUNCHED !!! Update ... 
+2026-08-24 21:42:09,666 [INFO] [2022562 KBS MainThread] [patch_getenv.py:15]: get env ASCEND_HOME_PATH = /home/c00947812/Ascend_9.1.0/cann-9.1.0 
+2026-08-24 21:42:09,778 [INFO] [2022232 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.LAUNCHED !!! Update ... 
+2026-08-24 21:42:10,778 [INFO] [2022232 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.LAUNCHED !!! Update ... 
+2026-08-24 21:42:11,779 [INFO] [2022232 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.LAUNCHED !!! Update ... 
+2026-08-24 21:42:11,786 [INFO] [2022562 KBS MT] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /home/c00947812/Ascend_9.1.0/cann-9.1.0/lib64:/home/c00947812/Ascend_9.1.0/cann-9.1.0/lib64/plugin/opskernel:/home/c00947812/Ascend_9.1.0/cann-9.1.0/lib64/plugin/nnengine:/home/c00947812/Ascend_9.1.0/cann-9.1.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/home/c00947812/Ascend/cann-9.0.0/lib64:/home/c00947812/Ascend/cann-9.0.0/lib64/plugin/opskernel:/home/c00947812/Ascend/cann-9.0.0/lib64/plugin/nnengine:/home/c00947812/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-24 21:42:11,786 [INFO] [2022562 KBS MT] [patch_getenv.py:15]: get env PATH = /home/c00947812/Ascend_9.1.0/cann-9.1.0/bin:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/ccec_compiler/bin:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/profiler/bin:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/ascend_system_advisor/asys:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/show_kernel_debug_data:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/msobjdump:/home/c00947812/.codex/packages/standalone/releases/0.149.0-x86_64-unknown-linux-musl/codex-path:/home/c00947812/.local/bin:/home/c00947812/.codex/tmp/arg0/codex-arg0H3iei9:/home/c00947812/.codex/packages/standalone/releases/0.149.0-x86_64-unknown-linux-musl/codex-path:/home/c00947812/Ascend/cann-9.0.0/bin:/home/c00947812/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/home/c00947812/Ascend/cann-9.0.0/tools/profiler/bin:/home/c00947812/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/home/c00947812/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/home/c00947812/Ascend/cann-9.0.0/tools/msobjdump:/home/c00947812/.local/bin:/root/miniconda3/bin:/root/miniconda3/condabin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin 
+2026-08-24 21:42:12,780 [INFO] [2022232 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.WAITING !!! Update ... 
+2026-08-24 21:42:12,906 [INFO] [2022562 KBS MT] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /home/c00947812/Ascend_9.1.0/cann-9.1.0/opp 
+2026-08-24 21:42:13,781 [INFO] [2022232 MP MT] [object.py:149]: Knowledge base Server Pid: 2022562 
+2026-08-24 21:42:13,781 [INFO] [2022232 MP MT] [instance_base.py:427]: Initialize output csv file... 
+2026-08-24 21:42:13,823 [INFO] [2022232 MP MT] [instance_base.py:158]: Process per device: 1 
+2026-08-24 21:42:13,824 [INFO] [2022232 MP MT] [instance_base.py:160]: Preparing Task Executors... 
+2026-08-24 21:42:13,899 [INFO] [2022562 KBS MT] [patch_getenv.py:15]: get env LOGNAME = root 
+2026-08-24 21:42:14,042 [INFO] [2022562 KBS MT] [knowledge_base.py:33]: KnowledgeBaseInterface init success. 
+2026-08-24 21:42:14,042 [INFO] [2022562 KBS MT] [patch_getenv.py:15]: get env TTK_FULL_SOC_VERSION = Ascend950PR_9589 
+2026-08-24 21:42:14,396 [INFO] [2022562 KBS MT] [patch_getenv.py:15]: get env HOME = /home/c00947812 
+2026-08-24 21:42:19,663 [INFO] [2022914 D0P0 MainThread] [patch_getenv.py:15]: get env ASCEND_HOME_PATH = /home/c00947812/Ascend_9.1.0/cann-9.1.0 
+2026-08-24 21:42:20,961 [INFO] [2022232 MP MT] [instance_base.py:287]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 108 ET: 20s Rev: ed3cef1c4                   |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_9589 V100 ???C IMPORTANT  | 2022914 D0P0             UNKNOWN              IDLE     0s  |
+| AIC   0  % 100  Mhz / 1650 Mhz            |                                                            |
+| VEC   0  % ???? Mhz                       |                                                            |
+| HBM   3  % 3200 Mhz Bandwidth: 0  %       |                                                            |
++--------------------------------------------------------------------------------------------------------+ 
+2026-08-24 21:42:20,979 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross11_0320 BinEstablishInterface] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /home/c00947812/Ascend_9.1.0/cann-9.1.0/lib64:/home/c00947812/Ascend_9.1.0/cann-9.1.0/lib64/plugin/opskernel:/home/c00947812/Ascend_9.1.0/cann-9.1.0/lib64/plugin/nnengine:/home/c00947812/Ascend_9.1.0/cann-9.1.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/home/c00947812/Ascend/cann-9.0.0/lib64:/home/c00947812/Ascend/cann-9.0.0/lib64/plugin/opskernel:/home/c00947812/Ascend/cann-9.0.0/lib64/plugin/nnengine:/home/c00947812/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-24 21:42:20,979 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross11_0320 BinEstablishInterface] [patch_getenv.py:15]: get env PATH = /home/c00947812/Ascend_9.1.0/cann-9.1.0/bin:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/ccec_compiler/bin:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/profiler/bin:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/ascend_system_advisor/asys:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/show_kernel_debug_data:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/msobjdump:/home/c00947812/.codex/packages/standalone/releases/0.149.0-x86_64-unknown-linux-musl/codex-path:/home/c00947812/.local/bin:/home/c00947812/.codex/tmp/arg0/codex-arg0H3iei9:/home/c00947812/.codex/packages/standalone/releases/0.149.0-x86_64-unknown-linux-musl/codex-path:/home/c00947812/Ascend/cann-9.0.0/bin:/home/c00947812/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/home/c00947812/Ascend/cann-9.0.0/tools/profiler/bin:/home/c00947812/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/home/c00947812/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/home/c00947812/Ascend/cann-9.0.0/tools/msobjdump:/home/c00947812/.local/bin:/root/miniconda3/bin:/root/miniconda3/condabin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin 
+2026-08-24 21:42:21,946 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross11_0320 BinEstablishInterface] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /home/c00947812/Ascend_9.1.0/cann-9.1.0/opp 
+2026-08-24 21:42:22,920 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross11_0320 BinEstablishInterface] [patch_getenv.py:15]: get env LOGNAME = root 
+2026-08-24 21:42:23,097 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross11_0320 OnBinCompilation] [patch_getenv.py:15]: get env TTK_FULL_SOC_VERSION = Ascend950PR_9589 
+2026-08-24 21:42:23,106 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross11_0320 OnBinCompilation] [op_info_keeper.py:327]: Loading vendor op info from: /home/c00947812/Ascend_9.1.0/cann-9.1.0/opp/vendors/custom_nn/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-08-24 21:42:23,107 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross11_0320 OnBinCompilation] [patch_getenv.py:15]: get env ASCEND_CUSTOM_OPP_PATH = /home/c00947812/ops-nn/output0824/09_latest_code_replay/package_install/vendors/custom_nn 
+2026-08-24 21:42:23,107 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross11_0320 OnBinCompilation] [op_info_keeper.py:327]: Loading custom op info from: /home/c00947812/ops-nn/output0824/09_latest_code_replay/package_install/vendors/custom_nn/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-08-24 21:42:23,303 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross11_0320 OnBinCompilation] [binary_kernel_match.py:274]: simplified_key is ApplyCamePart3/d=0,p=0/0,2/27,2/0,2/0,2/0,2/0,2/27,2/0,2/0,2/0,2 Explain:ApplyCamePart3/determination=0,impl_mode=/float32,ND/bfloat16,ND/float32,ND/float32,ND/float32,ND/float32,ND/bfloat16,ND/float32,ND/float32,ND/float32,ND 
+2026-08-24 21:42:24,923 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross11_0320 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:42:24,923 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross11_0320 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_cross11_0320/inputs/input_0_u.npy ... 
+2026-08-24 21:42:24,923 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross11_0320 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_cross11_0320/inputs/input_1_m_in.npy ... 
+2026-08-24 21:42:24,924 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross11_0320 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_cross11_0320/inputs/input_2_eps.npy ... 
+2026-08-24 21:42:24,924 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross11_0320 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_cross11_0320/inputs/input_3_beta1.npy ... 
+2026-08-24 21:42:24,924 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross11_0320 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_cross11_0320/inputs/input_4_clip_threshold.npy ... 
+2026-08-24 21:42:24,925 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross11_0320 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_cross11_0320/inputs/input_5_sum_square_u.npy ... 
+2026-08-24 21:42:25,544 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross11_0320 OnProfilingPrint] [profiling.py:645]: 
+====================================================================
+=======================================================
+==================================
+Op Name: apply_came_part3
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1), (-1, -1), (-1,), (-1,), (-1,), (-1,), None)
+Input Dtype: ('float32', 'bfloat16', 'float32', 'float32', 'float32', 'float32', None)
+Input Actual Shape: ((128, 32), (128, 32), (1,), (1,), (1,), (1,), None)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyCamePart3_fp32_950_v3_high_performance
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16787456,)
+Tiling Data Parsed Dict: (np.int32(128), np.int32(0), np.int32(32), np.int32(0), np.int32(64), np.int32(0), np.int32(2), np.int32(0), np.int32(8), np.int32(0), np.int32(32), np.int32(0), np.int32(2048), np.int32(0), np.int32(15616), np.int32(0), np.int32(0), np.int32(0), np.int32(0), np.int32(0))
+Tiling Data Parsed Tuple(int32): (np.int32(128), np.int32(0), np.int32(32), np.int32(0), np.int32(64), np.int32(0), np.int32(2), np.int32(0), np.int32(8), np.int32(0), np.int32(32), np.int32(0), np.int32(2048), np.int32(0), np.int32(15616), np.int32(0), np.int32(0), np.int32(0), np.int32(0), np.int32(0))
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((128, 32), (128,), (32,), (1,))
+Golden Dtype: ('float32', 'float64', 'float64', 'float64')
+Output Shape: ((128, 32), (128,), (32,), (1,))
+Output Dtype: ('bfloat16', 'float32', 'float32', 'float32')
+Input Data Range: ((None, None), (None, None), (None, None), (None, None), (None, None), (None, None), (None, None))
+Precision Tolerance: ((0.004, 0.004), (0.0001, 0.0001), (0.0001, 0.0001), (0.0001, 0.0001))
+Mode: ASCEND_ONBOARD
+PID: 2022914
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-08-24 21:42:30,961 [INFO] [2022232 MP MT] [instance_base.py:287]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 108 ET: 30s Rev: ed3cef1c4                   |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_9589 V100 ???C IMPORTANT  | 2022914 3r6_cross11_0320 OnBinProfiling       RUNNING  5s  |
+| AIC   0  % 100  Mhz / 1650 Mhz            |                                                            |
+| VEC   0  % ???? Mhz                       |                                                            |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %       |                                                            |
++--------------------------------------------------------------------------------------------------------+ 
+2026-08-24 21:42:40,964 [INFO] [2022232 MP MT] [instance_base.py:287]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 108 ET: 40s Rev: ed3cef1c4                   |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_9589 V100 ???C IMPORTANT  | 2022914 3r6_cross11_0320 OnComparison         RUNNING  0s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz            |                                                            |
+| VEC   0  % ???? Mhz                       |                                                            |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %       |                                                            |
++--------------------------------------------------------------------------------------------------------+ 
+2026-08-24 21:42:42,674 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross11_0320 OnReturning] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: OK                       BIN_GOLD: PASS,PASS,PASS,PASS      BIN_MEM: OK,OK,OK,OK,OK          
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-08-24 21:42:42,955 [INFO] [2022914 ApplyCamePart3_f32_r3r6_cross19_0342 OnBinCompilation] [binary_kernel_match.py:274]: simplified_key is ApplyCamePart3/d=0,p=0/0,2/0,2/0,2/0,2/0,2/0,2/0,2/0,2/0,2/0,2 Explain:ApplyCamePart3/determination=0,impl_mode=/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND 
+2026-08-24 21:42:44,008 [INFO] [2022914 ApplyCamePart3_f32_r3r6_cross19_0342 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:42:44,008 [INFO] [2022914 ApplyCamePart3_f32_r3r6_cross19_0342 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_f32_r3r6_cross19_0342/inputs/input_0_u.npy ... 
+2026-08-24 21:42:44,008 [ERROR] [2022914 ApplyCamePart3_f32_r3r6_cross19_0342 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_f32_r3r6_cross19_0342/inputs/input_0_u.npy'
+2026-08-24 21:42:44,011 [INFO] [2022914 ApplyCamePart3_f32_r3r6_cross19_0342 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:42:44,333 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross02_0293 OnBinCompilation] [binary_kernel_match.py:274]: simplified_key is ApplyCamePart3/d=0,p=0/0,2/27,2/0,2/0,2/0,2/0,2/27,2/0,2/0,2/0,2 Explain:ApplyCamePart3/determination=0,impl_mode=/float32,ND/bfloat16,ND/float32,ND/float32,ND/float32,ND/float32,ND/bfloat16,ND/float32,ND/float32,ND/float32,ND 
+2026-08-24 21:42:45,427 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross02_0293 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:42:45,427 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross02_0293 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_cross02_0293/inputs/input_0_u.npy ... 
+2026-08-24 21:42:45,427 [ERROR] [2022914 ApplyCamePart3_bf16_r3r6_cross02_0293 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_cross02_0293/inputs/input_0_u.npy'
+2026-08-24 21:42:45,429 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross02_0293 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:42:45,711 [INFO] [2022914 ApplyCamePart3_f16_r3r6_eq64_0_0252 OnBinCompilation] [binary_kernel_match.py:274]: simplified_key is ApplyCamePart3/d=0,p=0/0,2/1,2/0,2/0,2/0,2/0,2/1,2/0,2/0,2/0,2 Explain:ApplyCamePart3/determination=0,impl_mode=/float32,ND/float16,ND/float32,ND/float32,ND/float32,ND/float32,ND/float16,ND/float32,ND/float32,ND/float32,ND 
+2026-08-24 21:42:46,633 [INFO] [2022914 ApplyCamePart3_f16_r3r6_eq64_0_0252 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:42:46,633 [INFO] [2022914 ApplyCamePart3_f16_r3r6_eq64_0_0252 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_eq64_0_0252/inputs/input_0_u.npy ... 
+2026-08-24 21:42:46,633 [ERROR] [2022914 ApplyCamePart3_f16_r3r6_eq64_0_0252 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_eq64_0_0252/inputs/input_0_u.npy'
+2026-08-24 21:42:46,635 [INFO] [2022914 ApplyCamePart3_f16_r3r6_eq64_0_0252 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:42:46,949 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross16_0335 OnBinCompilation] [binary_kernel_match.py:274]: simplified_key is ApplyCamePart3/d=0,p=0/0,2/27,2/0,2/0,2/0,2/0,2/27,2/0,2/0,2/0,2 Explain:ApplyCamePart3/determination=0,impl_mode=/float32,ND/bfloat16,ND/float32,ND/float32,ND/float32,ND/float32,ND/bfloat16,ND/float32,ND/float32,ND/float32,ND 
+2026-08-24 21:42:47,910 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross16_0335 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:42:47,910 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross16_0335 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_cross16_0335/inputs/input_0_u.npy ... 
+2026-08-24 21:42:47,910 [ERROR] [2022914 ApplyCamePart3_bf16_r3r6_cross16_0335 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_cross16_0335/inputs/input_0_u.npy'
+2026-08-24 21:42:47,912 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross16_0335 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:42:48,186 [INFO] [2022914 ApplyCamePart3_f16_r1r5_m65536_0217 OnBinCompilation] [binary_kernel_match.py:274]: simplified_key is ApplyCamePart3/d=0,p=0/0,2/1,2/0,2/0,2/0,2/0,2/1,2/0,2/0,2/0,2 Explain:ApplyCamePart3/determination=0,impl_mode=/float32,ND/float16,ND/float32,ND/float32,ND/float32,ND/float32,ND/float16,ND/float32,ND/float32,ND/float32,ND 
+2026-08-24 21:42:49,452 [INFO] [2022914 ApplyCamePart3_f16_r1r5_m65536_0217 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:42:49,453 [INFO] [2022914 ApplyCamePart3_f16_r1r5_m65536_0217 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_f16_r1r5_m65536_0217/inputs/input_0_u.npy ... 
+2026-08-24 21:42:49,453 [ERROR] [2022914 ApplyCamePart3_f16_r1r5_m65536_0217 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_f16_r1r5_m65536_0217/inputs/input_0_u.npy'
+2026-08-24 21:42:49,454 [INFO] [2022914 ApplyCamePart3_f16_r1r5_m65536_0217 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:42:49,737 [INFO] [2022914 ApplyCamePart3_f32_r3r6_eq1024_0_0276 OnBinCompilation] [binary_kernel_match.py:274]: simplified_key is ApplyCamePart3/d=0,p=0/0,2/0,2/0,2/0,2/0,2/0,2/0,2/0,2/0,2/0,2 Explain:ApplyCamePart3/determination=0,impl_mode=/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND 
+2026-08-24 21:42:50,780 [INFO] [2022914 ApplyCamePart3_f32_r3r6_eq1024_0_0276 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:42:50,780 [INFO] [2022914 ApplyCamePart3_f32_r3r6_eq1024_0_0276 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_f32_r3r6_eq1024_0_0276/inputs/input_0_u.npy ... 
+2026-08-24 21:42:50,780 [ERROR] [2022914 ApplyCamePart3_f32_r3r6_eq1024_0_0276 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_f32_r3r6_eq1024_0_0276/inputs/input_0_u.npy'
+2026-08-24 21:42:50,782 [INFO] [2022914 ApplyCamePart3_f32_r3r6_eq1024_0_0276 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:42:50,968 [INFO] [2022232 MP MT] [instance_base.py:287]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 6% 7 / 108 ET: 50s Rev: ed3cef1c4                   |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_9589 V100 ???C IMPORTANT  | 2022914 D0P0             UNKNOWN              RUNNING  0s  |
+| AIC   0  % 100  Mhz / 1650 Mhz            |                                                            |
+| VEC   0  % ???? Mhz                       |                                                            |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %       |                                                            |
++--------------------------------------------------------------------------------------------------------+ 
+2026-08-24 21:42:51,052 [INFO] [2022914 ApplyCamePart3_bf16_r1r5_n65535_0209 OnBinCompilation] [binary_kernel_match.py:274]: simplified_key is ApplyCamePart3/d=0,p=0/0,2/27,2/0,2/0,2/0,2/0,2/27,2/0,2/0,2/0,2 Explain:ApplyCamePart3/determination=0,impl_mode=/float32,ND/bfloat16,ND/float32,ND/float32,ND/float32,ND/float32,ND/bfloat16,ND/float32,ND/float32,ND/float32,ND 
+2026-08-24 21:42:51,882 [INFO] [2022914 ApplyCamePart3_bf16_r1r5_n65535_0209 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:42:51,882 [INFO] [2022914 ApplyCamePart3_bf16_r1r5_n65535_0209 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_bf16_r1r5_n65535_0209/inputs/input_0_u.npy ... 
+2026-08-24 21:42:51,882 [ERROR] [2022914 ApplyCamePart3_bf16_r1r5_n65535_0209 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_bf16_r1r5_n65535_0209/inputs/input_0_u.npy'
+2026-08-24 21:42:51,883 [INFO] [2022914 ApplyCamePart3_bf16_r1r5_n65535_0209 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:42:52,137 [INFO] [2022914 ApplyCamePart3_f16_r3r6_cross19_0343 OnBinCompilation] [binary_kernel_match.py:274]: simplified_key is ApplyCamePart3/d=0,p=0/0,2/1,2/0,2/0,2/0,2/0,2/1,2/0,2/0,2/0,2 Explain:ApplyCamePart3/determination=0,impl_mode=/float32,ND/float16,ND/float32,ND/float32,ND/float32,ND/float32,ND/float16,ND/float32,ND/float32,ND/float32,ND 
+2026-08-24 21:42:53,118 [INFO] [2022914 ApplyCamePart3_f16_r3r6_cross19_0343 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:42:53,118 [INFO] [2022914 ApplyCamePart3_f16_r3r6_cross19_0343 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_cross19_0343/inputs/input_0_u.npy ... 
+2026-08-24 21:42:53,118 [ERROR] [2022914 ApplyCamePart3_f16_r3r6_cross19_0343 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_cross19_0343/inputs/input_0_u.npy'
+2026-08-24 21:42:53,120 [INFO] [2022914 ApplyCamePart3_f16_r3r6_cross19_0343 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:42:53,423 [INFO] [2022914 ApplyCamePart3_f32_r3r6_eq255_1_0265 OnBinCompilation] [binary_kernel_match.py:274]: simplified_key is ApplyCamePart3/d=0,p=0/0,2/0,2/0,2/0,2/0,2/0,2/0,2/0,2/0,2/0,2 Explain:ApplyCamePart3/determination=0,impl_mode=/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND 
+2026-08-24 21:42:54,465 [INFO] [2022914 ApplyCamePart3_f32_r3r6_eq255_1_0265 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:42:54,465 [INFO] [2022914 ApplyCamePart3_f32_r3r6_eq255_1_0265 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_f32_r3r6_eq255_1_0265/inputs/input_0_u.npy ... 
+2026-08-24 21:42:54,465 [ERROR] [2022914 ApplyCamePart3_f32_r3r6_eq255_1_0265 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_f32_r3r6_eq255_1_0265/inputs/input_0_u.npy'
+2026-08-24 21:42:54,466 [INFO] [2022914 ApplyCamePart3_f32_r3r6_eq255_1_0265 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:42:54,770 [INFO] [2022914 ApplyCamePart3_f16_r3r6_cross00_0286 OnBinCompilation] [binary_kernel_match.py:274]: simplified_key is ApplyCamePart3/d=0,p=0/0,2/1,2/0,2/0,2/0,2/0,2/1,2/0,2/0,2/0,2 Explain:ApplyCamePart3/determination=0,impl_mode=/float32,ND/float16,ND/float32,ND/float32,ND/float32,ND/float32,ND/float16,ND/float32,ND/float32,ND/float32,ND 
+2026-08-24 21:42:55,792 [INFO] [2022914 ApplyCamePart3_f16_r3r6_cross00_0286 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:42:55,792 [INFO] [2022914 ApplyCamePart3_f16_r3r6_cross00_0286 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_cross00_0286/inputs/input_0_u.npy ... 
+2026-08-24 21:42:55,792 [ERROR] [2022914 ApplyCamePart3_f16_r3r6_cross00_0286 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_cross00_0286/inputs/input_0_u.npy'
+2026-08-24 21:42:55,794 [INFO] [2022914 ApplyCamePart3_f16_r3r6_cross00_0286 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:42:56,077 [INFO] [2022914 ApplyCamePart3_f32_r3r6_cross16_0333 OnBinCompilation] [binary_kernel_match.py:274]: simplified_key is ApplyCamePart3/d=0,p=0/0,2/0,2/0,2/0,2/0,2/0,2/0,2/0,2/0,2/0,2 Explain:ApplyCamePart3/determination=0,impl_mode=/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND 
+2026-08-24 21:42:57,203 [INFO] [2022914 ApplyCamePart3_f32_r3r6_cross16_0333 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:42:57,204 [INFO] [2022914 ApplyCamePart3_f32_r3r6_cross16_0333 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_f32_r3r6_cross16_0333/inputs/input_0_u.npy ... 
+2026-08-24 21:42:57,204 [ERROR] [2022914 ApplyCamePart3_f32_r3r6_cross16_0333 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_f32_r3r6_cross16_0333/inputs/input_0_u.npy'
+2026-08-24 21:42:57,206 [INFO] [2022914 ApplyCamePart3_f32_r3r6_cross16_0333 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:42:57,579 [INFO] [2022914 ApplyCamePart3_bf16_r2_optattr_0_0379 OnBinCompilation] [binary_kernel_match.py:274]: simplified_key is ApplyCamePart3/d=0,p=0/0,2/27,2/0,2/0,2/0,2/0,2/27,2/0,2/0,2/0,2 Explain:ApplyCamePart3/determination=0,impl_mode=/float32,ND/bfloat16,ND/float32,ND/float32,ND/float32,ND/float32,ND/bfloat16,ND/float32,ND/float32,ND/float32,ND 
+2026-08-24 21:42:58,664 [INFO] [2022914 ApplyCamePart3_bf16_r2_optattr_0_0379 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:42:58,664 [INFO] [2022914 ApplyCamePart3_bf16_r2_optattr_0_0379 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_bf16_r2_optattr_0_0379/inputs/input_0_u.npy ... 
+2026-08-24 21:42:58,664 [ERROR] [2022914 ApplyCamePart3_bf16_r2_optattr_0_0379 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_bf16_r2_optattr_0_0379/inputs/input_0_u.npy'
+2026-08-24 21:42:58,666 [INFO] [2022914 ApplyCamePart3_bf16_r2_optattr_0_0379 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:42:58,969 [INFO] [2022914 ApplyCamePart3_f16_r1r5_m4096_0163 OnBinCompilation] [binary_kernel_match.py:274]: simplified_key is ApplyCamePart3/d=0,p=0/0,2/1,2/0,2/0,2/0,2/0,2/1,2/0,2/0,2/0,2 Explain:ApplyCamePart3/determination=0,impl_mode=/float32,ND/float16,ND/float32,ND/float32,ND/float32,ND/float32,ND/float16,ND/float32,ND/float32,ND/float32,ND 
+2026-08-24 21:43:00,002 [INFO] [2022914 ApplyCamePart3_f16_r1r5_m4096_0163 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:43:00,003 [INFO] [2022914 ApplyCamePart3_f16_r1r5_m4096_0163 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_f16_r1r5_m4096_0163/inputs/input_0_u.npy ... 
+2026-08-24 21:43:00,003 [ERROR] [2022914 ApplyCamePart3_f16_r1r5_m4096_0163 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_f16_r1r5_m4096_0163/inputs/input_0_u.npy'
+2026-08-24 21:43:00,004 [INFO] [2022914 ApplyCamePart3_f16_r1r5_m4096_0163 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:43:00,307 [INFO] [2022914 ApplyCamePart3_f32_r3r6_eq63_0_0249 OnBinCompilation] [binary_kernel_match.py:274]: simplified_key is ApplyCamePart3/d=0,p=0/0,2/0,2/0,2/0,2/0,2/0,2/0,2/0,2/0,2/0,2 Explain:ApplyCamePart3/determination=0,impl_mode=/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND 
+2026-08-24 21:43:00,976 [INFO] [2022232 MP MT] [instance_base.py:287]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 12% 14 / 108 ET: 60s Rev: ed3cef1c4                 |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_9589 V100 ???C IMPORTANT  | 2022914 r3r6_eq63_0_0249 OnBinOpTiling        RUNNING  0s  |
+| AIC   0  % 100  Mhz / 1650 Mhz            |                                                            |
+| VEC   0  % ???? Mhz                       |                                                            |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %       |                                                            |
++--------------------------------------------------------------------------------------------------------+ 
+2026-08-24 21:43:01,321 [INFO] [2022914 ApplyCamePart3_f32_r3r6_eq63_0_0249 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:43:01,321 [INFO] [2022914 ApplyCamePart3_f32_r3r6_eq63_0_0249 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_f32_r3r6_eq63_0_0249/inputs/input_0_u.npy ... 
+2026-08-24 21:43:01,321 [ERROR] [2022914 ApplyCamePart3_f32_r3r6_eq63_0_0249 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_f32_r3r6_eq63_0_0249/inputs/input_0_u.npy'
+2026-08-24 21:43:01,324 [INFO] [2022914 ApplyCamePart3_f32_r3r6_eq63_0_0249 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:43:01,693 [INFO] [2022914 ApplyCamePart3_bf16_r2_optattr_0_0383 OnBinCompilation] [binary_kernel_match.py:274]: simplified_key is ApplyCamePart3/d=0,p=0/0,2/27,2/0,2/0,2/0,2/0,2/27,2/0,2/0,2/0,2 Explain:ApplyCamePart3/determination=0,impl_mode=/float32,ND/bfloat16,ND/float32,ND/float32,ND/float32,ND/float32,ND/bfloat16,ND/float32,ND/float32,ND/float32,ND 
+2026-08-24 21:43:02,737 [INFO] [2022914 ApplyCamePart3_bf16_r2_optattr_0_0383 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:43:02,737 [INFO] [2022914 ApplyCamePart3_bf16_r2_optattr_0_0383 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_bf16_r2_optattr_0_0383/inputs/input_0_u.npy ... 
+2026-08-24 21:43:02,738 [ERROR] [2022914 ApplyCamePart3_bf16_r2_optattr_0_0383 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_bf16_r2_optattr_0_0383/inputs/input_0_u.npy'
+2026-08-24 21:43:02,740 [INFO] [2022914 ApplyCamePart3_bf16_r2_optattr_0_0383 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:43:03,091 [INFO] [2022914 ApplyCamePart3_f16_r3r6_cross16_0334 OnBinCompilation] [binary_kernel_match.py:274]: simplified_key is ApplyCamePart3/d=0,p=0/0,2/1,2/0,2/0,2/0,2/0,2/1,2/0,2/0,2/0,2 Explain:ApplyCamePart3/determination=0,impl_mode=/float32,ND/float16,ND/float32,ND/float32,ND/float32,ND/float32,ND/float16,ND/float32,ND/float32,ND/float32,ND 
+2026-08-24 21:43:04,116 [INFO] [2022914 ApplyCamePart3_f16_r3r6_cross16_0334 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:43:04,116 [INFO] [2022914 ApplyCamePart3_f16_r3r6_cross16_0334 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_cross16_0334/inputs/input_0_u.npy ... 
+2026-08-24 21:43:04,116 [ERROR] [2022914 ApplyCamePart3_f16_r3r6_cross16_0334 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_cross16_0334/inputs/input_0_u.npy'
+2026-08-24 21:43:04,118 [INFO] [2022914 ApplyCamePart3_f16_r3r6_cross16_0334 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:43:04,458 [INFO] [2022914 ApplyCamePart3_f32_r1r5_n4095_0153 OnBinCompilation] [binary_kernel_match.py:274]: simplified_key is ApplyCamePart3/d=0,p=0/0,2/0,2/0,2/0,2/0,2/0,2/0,2/0,2/0,2/0,2 Explain:ApplyCamePart3/determination=0,impl_mode=/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND 
+2026-08-24 21:43:05,520 [INFO] [2022914 ApplyCamePart3_f32_r1r5_n4095_0153 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:43:05,521 [INFO] [2022914 ApplyCamePart3_f32_r1r5_n4095_0153 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_f32_r1r5_n4095_0153/inputs/input_0_u.npy ... 
+2026-08-24 21:43:05,521 [ERROR] [2022914 ApplyCamePart3_f32_r1r5_n4095_0153 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_f32_r1r5_n4095_0153/inputs/input_0_u.npy'
+2026-08-24 21:43:05,522 [INFO] [2022914 ApplyCamePart3_f32_r1r5_n4095_0153 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:43:06,817 [INFO] [2022914 ApplyCamePart3_f32_r1r5_m1048576_0228 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:43:06,817 [INFO] [2022914 ApplyCamePart3_f32_r1r5_m1048576_0228 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_f32_r1r5_m1048576_0228/inputs/input_0_u.npy ... 
+2026-08-24 21:43:06,817 [ERROR] [2022914 ApplyCamePart3_f32_r1r5_m1048576_0228 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_f32_r1r5_m1048576_0228/inputs/input_0_u.npy'
+2026-08-24 21:43:06,819 [INFO] [2022914 ApplyCamePart3_f32_r1r5_m1048576_0228 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:43:08,033 [INFO] [2022914 ApplyCamePart3_f32_r3r6_cross20_0345 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:43:08,033 [INFO] [2022914 ApplyCamePart3_f32_r3r6_cross20_0345 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_f32_r3r6_cross20_0345/inputs/input_0_u.npy ... 
+2026-08-24 21:43:08,033 [ERROR] [2022914 ApplyCamePart3_f32_r3r6_cross20_0345 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_f32_r3r6_cross20_0345/inputs/input_0_u.npy'
+2026-08-24 21:43:08,034 [INFO] [2022914 ApplyCamePart3_f32_r3r6_cross20_0345 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:43:09,198 [INFO] [2022914 ApplyCamePart3_f32_r1r5_m4095_0156 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:43:09,198 [INFO] [2022914 ApplyCamePart3_f32_r1r5_m4095_0156 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_f32_r1r5_m4095_0156/inputs/input_0_u.npy ... 
+2026-08-24 21:43:09,199 [ERROR] [2022914 ApplyCamePart3_f32_r1r5_m4095_0156 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_f32_r1r5_m4095_0156/inputs/input_0_u.npy'
+2026-08-24 21:43:09,200 [INFO] [2022914 ApplyCamePart3_f32_r1r5_m4095_0156 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:43:10,443 [INFO] [2022914 ApplyCamePart3_f32_r3r6_cross02_0291 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:43:10,443 [INFO] [2022914 ApplyCamePart3_f32_r3r6_cross02_0291 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_f32_r3r6_cross02_0291/inputs/input_0_u.npy ... 
+2026-08-24 21:43:10,443 [ERROR] [2022914 ApplyCamePart3_f32_r3r6_cross02_0291 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_f32_r3r6_cross02_0291/inputs/input_0_u.npy'
+2026-08-24 21:43:10,445 [INFO] [2022914 ApplyCamePart3_f32_r3r6_cross02_0291 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:43:10,980 [INFO] [2022232 MP MT] [instance_base.py:287]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 20% 22 / 108 ET: 70s Rev: ed3cef1c4                 |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_9589 V100 ???C IMPORTANT  | 2022914 r5_n1048576_0225 OnBinOpTiling        RUNNING  0s  |
+| AIC   0  % 100  Mhz / 1650 Mhz            |                                                            |
+| VEC   0  % ???? Mhz                       |                                                            |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %       |                                                            |
++--------------------------------------------------------------------------------------------------------+ 
+2026-08-24 21:43:11,738 [INFO] [2022914 ApplyCamePart3_f32_r1r5_n1048576_0225 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:43:11,738 [INFO] [2022914 ApplyCamePart3_f32_r1r5_n1048576_0225 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_f32_r1r5_n1048576_0225/inputs/input_0_u.npy ... 
+2026-08-24 21:43:11,738 [ERROR] [2022914 ApplyCamePart3_f32_r1r5_n1048576_0225 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_f32_r1r5_n1048576_0225/inputs/input_0_u.npy'
+2026-08-24 21:43:11,740 [INFO] [2022914 ApplyCamePart3_f32_r1r5_n1048576_0225 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:43:12,852 [INFO] [2022914 ApplyCamePart3_f16_r2_optattr_0_0363 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:43:12,852 [INFO] [2022914 ApplyCamePart3_f16_r2_optattr_0_0363 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_f16_r2_optattr_0_0363/inputs/input_0_u.npy ... 
+2026-08-24 21:43:12,852 [ERROR] [2022914 ApplyCamePart3_f16_r2_optattr_0_0363 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_f16_r2_optattr_0_0363/inputs/input_0_u.npy'
+2026-08-24 21:43:12,853 [INFO] [2022914 ApplyCamePart3_f16_r2_optattr_0_0363 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:43:14,119 [INFO] [2022914 ApplyCamePart3_f16_r1r5_m4095_0157 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:43:14,119 [INFO] [2022914 ApplyCamePart3_f16_r1r5_m4095_0157 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_f16_r1r5_m4095_0157/inputs/input_0_u.npy ... 
+2026-08-24 21:43:14,120 [ERROR] [2022914 ApplyCamePart3_f16_r1r5_m4095_0157 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_f16_r1r5_m4095_0157/inputs/input_0_u.npy'
+2026-08-24 21:43:14,121 [INFO] [2022914 ApplyCamePart3_f16_r1r5_m4095_0157 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:43:15,253 [INFO] [2022914 ApplyCamePart3_f16_r3r6_cross10_0316 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:43:15,253 [INFO] [2022914 ApplyCamePart3_f16_r3r6_cross10_0316 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_cross10_0316/inputs/input_0_u.npy ... 
+2026-08-24 21:43:15,253 [ERROR] [2022914 ApplyCamePart3_f16_r3r6_cross10_0316 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_cross10_0316/inputs/input_0_u.npy'
+2026-08-24 21:43:15,255 [INFO] [2022914 ApplyCamePart3_f16_r3r6_cross10_0316 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:43:16,457 [INFO] [2022914 ApplyCamePart3_f16_r1r5_n4095_0154 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:43:16,457 [INFO] [2022914 ApplyCamePart3_f16_r1r5_n4095_0154 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_f16_r1r5_n4095_0154/inputs/input_0_u.npy ... 
+2026-08-24 21:43:16,457 [ERROR] [2022914 ApplyCamePart3_f16_r1r5_n4095_0154 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_f16_r1r5_n4095_0154/inputs/input_0_u.npy'
+2026-08-24 21:43:16,459 [INFO] [2022914 ApplyCamePart3_f16_r1r5_n4095_0154 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:43:17,631 [INFO] [2022914 ApplyCamePart3_f16_r1r5_n1048576_0226 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:43:17,632 [INFO] [2022914 ApplyCamePart3_f16_r1r5_n1048576_0226 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_f16_r1r5_n1048576_0226/inputs/input_0_u.npy ... 
+2026-08-24 21:43:17,632 [ERROR] [2022914 ApplyCamePart3_f16_r1r5_n1048576_0226 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_f16_r1r5_n1048576_0226/inputs/input_0_u.npy'
+2026-08-24 21:43:17,633 [INFO] [2022914 ApplyCamePart3_f16_r1r5_n1048576_0226 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:43:18,765 [INFO] [2022914 ApplyCamePart3_f16_r1r5_m1048576_0229 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:43:18,765 [INFO] [2022914 ApplyCamePart3_f16_r1r5_m1048576_0229 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_f16_r1r5_m1048576_0229/inputs/input_0_u.npy ... 
+2026-08-24 21:43:18,765 [ERROR] [2022914 ApplyCamePart3_f16_r1r5_m1048576_0229 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_f16_r1r5_m1048576_0229/inputs/input_0_u.npy'
+2026-08-24 21:43:18,767 [INFO] [2022914 ApplyCamePart3_f16_r1r5_m1048576_0229 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:43:19,868 [INFO] [2022914 ApplyCamePart3_bf16_r1r5_m4095_0158 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:43:19,868 [INFO] [2022914 ApplyCamePart3_bf16_r1r5_m4095_0158 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_bf16_r1r5_m4095_0158/inputs/input_0_u.npy ... 
+2026-08-24 21:43:19,868 [ERROR] [2022914 ApplyCamePart3_bf16_r1r5_m4095_0158 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_bf16_r1r5_m4095_0158/inputs/input_0_u.npy'
+2026-08-24 21:43:19,870 [INFO] [2022914 ApplyCamePart3_bf16_r1r5_m4095_0158 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:43:20,988 [INFO] [2022232 MP MT] [instance_base.py:287]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 27% 30 / 108 ET: 80s Rev: ed3cef1c4                 |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_9589 V100 ???C IMPORTANT  | 2022914 D0P0             UNKNOWN              RUNNING  0s  |
+| AIC   0  % 100  Mhz / 1650 Mhz            |                                                            |
+| VEC   0  % ???? Mhz                       |                                                            |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %       |                                                            |
++--------------------------------------------------------------------------------------------------------+ 
+2026-08-24 21:43:21,064 [INFO] [2022914 ApplyCamePart3_bf16_r1r5_n4095_0155 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:43:21,064 [INFO] [2022914 ApplyCamePart3_bf16_r1r5_n4095_0155 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_bf16_r1r5_n4095_0155/inputs/input_0_u.npy ... 
+2026-08-24 21:43:21,064 [ERROR] [2022914 ApplyCamePart3_bf16_r1r5_n4095_0155 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_bf16_r1r5_n4095_0155/inputs/input_0_u.npy'
+2026-08-24 21:43:21,066 [INFO] [2022914 ApplyCamePart3_bf16_r1r5_n4095_0155 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 
+2026-08-24 21:43:22,159 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross00_0287 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 21:43:22,159 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross00_0287 OnGenInput] [input_generation.py:40]: Reading manual input file: output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_cross00_0287/inputs/input_0_u.npy ... 
+2026-08-24 21:43:22,160 [ERROR] [2022914 ApplyCamePart3_bf16_r3r6_cross00_0287 OnGenInput] [profiling.py:280]: Input data generation failure: 
+Traceback (most recent call last):
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/profiling.py", line 276, in _generate_input
+    __gen_input(context)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 264, in __gen_input
+    __use_manual_input(context)
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/core_modules/npu/op/input_generation.py", line 41, in __use_manual_input
+    input_arrays.append(load_numpy_data(fp, get(flat_dtypes, idx), shape))
+                        ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/c00947812/ops-test-kit/ttk/utilities/file_utils.py", line 69, in load_numpy_data
+    array = numpy.load(file_name, allow_pickle=True)
+  File "/root/miniconda3/lib/python3.13/site-packages/numpy/lib/_npyio_impl.py", line 454, in load
+    fid = stack.enter_context(open(os.fspath(file), "rb"))
+                              ~~~~^^^^^^^^^^^^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_cross00_0287/inputs/input_0_u.npy'
+2026-08-24 21:43:22,161 [INFO] [2022914 ApplyCamePart3_bf16_r3r6_cross00_0287 OnGenInput] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: INPUT_GEN_FAILURE        DYN_GOLD: INPUT_GEN_FAILURE        DYN_MEM: UNKNOWN                 
+CST_PERF: INPUT_GEN_FAILURE        CST_GOLD: INPUT_GEN_FAILURE        CST_MEM: UNKNOWN                 
+BIN_PERF: INPUT_GEN_FAILURE        BIN_GOLD: INPUT_GEN_FAILURE        BIN_MEM: UNKNOWN                 
+STATUS: INPUT_GEN_FAILURE          PRECISION_STATUS: INPUT_GEN_FAILURE
+########################
+ 

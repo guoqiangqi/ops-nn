@@ -1,0 +1,853 @@
+2026-08-24 16:24:13,021 [INFO] [2384979 MP MT] [bridge.py:358]: Command: ttk op -i /home/c00947812/ops-nn/output0824/03_muladd_retest/failed11_frozen_abs.csv 
+2026-08-24 16:24:13,042 [INFO] [2384979 MP MT] [instance_base.py:108]: TTK Profiling Start! 
+2026-08-24 16:24:13,042 [INFO] [2384979 MP MT] [instance_base.py:109]: Mode: ASCEND_ONBOARD 
+2026-08-24 16:24:13,054 [INFO] [2384979 MP MT] [instance_base.py:112]: Device Platform: Ascend950PR_9589 
+2026-08-24 16:24:13,054 [INFO] [2384979 MP MT] [instance_base.py:119]: Device Count: 1 
+2026-08-24 16:24:13,054 [INFO] [2384979 MP MT] [instance_base.py:345]: Preparing testcases ... 
+2026-08-24 16:24:13,054 [INFO] [2384979 MP MT] [instance_base.py:347]: Reading testcase file /home/c00947812/ops-nn/output0824/03_muladd_retest/failed11_frozen_abs.csv ... 
+2026-08-24 16:24:13,054 [INFO] [2384979 MP MT] [instance_base.py:410]: Input testcase file is not a valid zip file, switch to normal csv mode... 
+2026-08-24 16:24:13,054 [INFO] [2384979 MP MT] [instance_base.py:600]: Reading normal csv testcases... 
+2026-08-24 16:24:13,069 [INFO] [2384979 TestcaseManager ApplyCamePart3_f32_r2_optattr_0_0353] [op_info_keeper.py:327]: Loading vendor op info from: /home/c00947812/Ascend_9.1.0/cann-9.1.0/opp/vendors/custom_nn/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-08-24 16:24:13,069 [INFO] [2384979 TestcaseManager ApplyCamePart3_f32_r2_optattr_0_0353] [op_info_keeper.py:327]: Loading custom op info from: /home/c00947812/ops-nn/output0824/04_row_reduce_retest/package_install/vendors/custom_nn/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-08-24 16:24:13,274 [INFO] [2384979 MP MT] [instance_base.py:351]: Checking testcase name... 
+2026-08-24 16:24:13,274 [INFO] [2384979 MP MT] [instance_base.py:354]: Case number: 11 
+2026-08-24 16:24:15,873 [INFO] [2384979 MP MT] [object.py:138]: Launching knowledge base Server process 
+2026-08-24 16:24:16,250 [INFO] [2384979 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.CREATED !!! Update ... 
+2026-08-24 16:24:17,251 [INFO] [2384979 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.CREATED !!! Update ... 
+2026-08-24 16:24:18,251 [INFO] [2384979 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.LAUNCHED !!! Update ... 
+2026-08-24 16:24:19,252 [INFO] [2384979 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.LAUNCHED !!! Update ... 
+2026-08-24 16:24:20,253 [INFO] [2384979 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.LAUNCHED !!! Update ... 
+2026-08-24 16:24:21,253 [INFO] [2384979 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.LAUNCHED !!! Update ... 
+2026-08-24 16:24:22,254 [INFO] [2384979 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.LAUNCHED !!! Update ... 
+2026-08-24 16:24:22,286 [INFO] [2386132 KBS MainThread] [patch_getenv.py:15]: get env ASCEND_HOME_PATH = /home/c00947812/Ascend_9.1.0/cann-9.1.0 
+2026-08-24 16:24:23,254 [INFO] [2384979 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.LAUNCHED !!! Update ... 
+2026-08-24 16:24:24,255 [INFO] [2384979 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.LAUNCHED !!! Update ... 
+2026-08-24 16:24:24,261 [INFO] [2386132 KBS MT] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /home/c00947812/Ascend_9.1.0/cann-9.1.0/lib64:/home/c00947812/Ascend_9.1.0/cann-9.1.0/lib64/plugin/opskernel:/home/c00947812/Ascend_9.1.0/cann-9.1.0/lib64/plugin/nnengine:/home/c00947812/Ascend_9.1.0/cann-9.1.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/home/c00947812/Ascend/cann-9.0.0/lib64:/home/c00947812/Ascend/cann-9.0.0/lib64/plugin/opskernel:/home/c00947812/Ascend/cann-9.0.0/lib64/plugin/nnengine:/home/c00947812/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-24 16:24:24,261 [INFO] [2386132 KBS MT] [patch_getenv.py:15]: get env PATH = /home/c00947812/Ascend_9.1.0/cann-9.1.0/bin:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/ccec_compiler/bin:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/profiler/bin:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/ascend_system_advisor/asys:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/show_kernel_debug_data:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/msobjdump:/home/c00947812/.codex/packages/standalone/releases/0.149.0-x86_64-unknown-linux-musl/codex-path:/home/c00947812/.codex/tmp/arg0/codex-arg0C4Dech:/home/c00947812/Ascend/cann-9.0.0/bin:/home/c00947812/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/home/c00947812/Ascend/cann-9.0.0/tools/profiler/bin:/home/c00947812/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/home/c00947812/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/home/c00947812/Ascend/cann-9.0.0/tools/msobjdump:/home/c00947812/.local/bin:/root/miniconda3/bin:/root/miniconda3/condabin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin 
+2026-08-24 16:24:25,256 [INFO] [2384979 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.WAITING !!! Update ... 
+2026-08-24 16:24:25,335 [INFO] [2386132 KBS MT] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /home/c00947812/Ascend_9.1.0/cann-9.1.0/opp 
+2026-08-24 16:24:26,257 [INFO] [2384979 MP MT] [object.py:149]: Knowledge base Server Pid: 2386132 
+2026-08-24 16:24:26,257 [INFO] [2384979 MP MT] [instance_base.py:427]: Initialize output csv file... 
+2026-08-24 16:24:26,290 [INFO] [2384979 MP MT] [instance_base.py:158]: Process per device: 1 
+2026-08-24 16:24:26,290 [INFO] [2384979 MP MT] [instance_base.py:160]: Preparing Task Executors... 
+2026-08-24 16:24:26,408 [INFO] [2386132 KBS MT] [patch_getenv.py:15]: get env LOGNAME = root 
+2026-08-24 16:24:26,552 [INFO] [2386132 KBS MT] [knowledge_base.py:33]: KnowledgeBaseInterface init success. 
+2026-08-24 16:24:26,552 [INFO] [2386132 KBS MT] [patch_getenv.py:15]: get env TTK_FULL_SOC_VERSION = Ascend950PR_9589 
+2026-08-24 16:24:26,900 [INFO] [2386132 KBS MT] [patch_getenv.py:15]: get env HOME = /home/c00947812 
+2026-08-24 16:24:32,467 [INFO] [2388634 D0P0 MainThread] [patch_getenv.py:15]: get env ASCEND_HOME_PATH = /home/c00947812/Ascend_9.1.0/cann-9.1.0 
+2026-08-24 16:24:33,779 [INFO] [2384979 MP MT] [instance_base.py:287]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 11 ET: 20s Rev: ac745b3                      |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_9589 V100 ???C IMPORTANT  | 2388634 D0P0             UNKNOWN              IDLE     0s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz            |                                                            |
+| VEC   0  % ???? Mhz                       |                                                            |
+| HBM   12 % 3200 Mhz Bandwidth: 0  %       |                                                            |
++--------------------------------------------------------------------------------------------------------+ 
+2026-08-24 16:24:33,797 [INFO] [2388634 ApplyCamePart3_f16_r3r6_eq127_1_0259 BinEstablishInterface] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /home/c00947812/Ascend_9.1.0/cann-9.1.0/lib64:/home/c00947812/Ascend_9.1.0/cann-9.1.0/lib64/plugin/opskernel:/home/c00947812/Ascend_9.1.0/cann-9.1.0/lib64/plugin/nnengine:/home/c00947812/Ascend_9.1.0/cann-9.1.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/home/c00947812/Ascend/cann-9.0.0/lib64:/home/c00947812/Ascend/cann-9.0.0/lib64/plugin/opskernel:/home/c00947812/Ascend/cann-9.0.0/lib64/plugin/nnengine:/home/c00947812/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-24 16:24:33,797 [INFO] [2388634 ApplyCamePart3_f16_r3r6_eq127_1_0259 BinEstablishInterface] [patch_getenv.py:15]: get env PATH = /home/c00947812/Ascend_9.1.0/cann-9.1.0/bin:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/ccec_compiler/bin:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/profiler/bin:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/ascend_system_advisor/asys:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/show_kernel_debug_data:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/msobjdump:/home/c00947812/.codex/packages/standalone/releases/0.149.0-x86_64-unknown-linux-musl/codex-path:/home/c00947812/.codex/tmp/arg0/codex-arg0C4Dech:/home/c00947812/Ascend/cann-9.0.0/bin:/home/c00947812/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/home/c00947812/Ascend/cann-9.0.0/tools/profiler/bin:/home/c00947812/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/home/c00947812/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/home/c00947812/Ascend/cann-9.0.0/tools/msobjdump:/home/c00947812/.local/bin:/root/miniconda3/bin:/root/miniconda3/condabin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin 
+2026-08-24 16:24:34,750 [INFO] [2388634 ApplyCamePart3_f16_r3r6_eq127_1_0259 BinEstablishInterface] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /home/c00947812/Ascend_9.1.0/cann-9.1.0/opp 
+2026-08-24 16:24:35,757 [INFO] [2388634 ApplyCamePart3_f16_r3r6_eq127_1_0259 BinEstablishInterface] [patch_getenv.py:15]: get env LOGNAME = root 
+2026-08-24 16:24:35,943 [INFO] [2388634 ApplyCamePart3_f16_r3r6_eq127_1_0259 OnBinCompilation] [patch_getenv.py:15]: get env TTK_FULL_SOC_VERSION = Ascend950PR_9589 
+2026-08-24 16:24:35,952 [INFO] [2388634 ApplyCamePart3_f16_r3r6_eq127_1_0259 OnBinCompilation] [op_info_keeper.py:327]: Loading vendor op info from: /home/c00947812/Ascend_9.1.0/cann-9.1.0/opp/vendors/custom_nn/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-08-24 16:24:35,953 [INFO] [2388634 ApplyCamePart3_f16_r3r6_eq127_1_0259 OnBinCompilation] [patch_getenv.py:15]: get env ASCEND_CUSTOM_OPP_PATH = /home/c00947812/ops-nn/output0824/04_row_reduce_retest/package_install/vendors/custom_nn 
+2026-08-24 16:24:35,953 [INFO] [2388634 ApplyCamePart3_f16_r3r6_eq127_1_0259 OnBinCompilation] [op_info_keeper.py:327]: Loading custom op info from: /home/c00947812/ops-nn/output0824/04_row_reduce_retest/package_install/vendors/custom_nn/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-08-24 16:24:36,153 [INFO] [2388634 ApplyCamePart3_f16_r3r6_eq127_1_0259 OnBinCompilation] [binary_kernel_match.py:274]: simplified_key is ApplyCamePart3/d=0,p=0/0,2/1,2/0,2/0,2/0,2/0,2/1,2/0,2/0,2/0,2 Explain:ApplyCamePart3/determination=0,impl_mode=/float32,ND/float16,ND/float32,ND/float32,ND/float32,ND/float32,ND/float16,ND/float32,ND/float32,ND/float32,ND 
+2026-08-24 16:24:37,771 [INFO] [2388634 ApplyCamePart3_f16_r3r6_eq127_1_0259 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 16:24:37,771 [INFO] [2388634 ApplyCamePart3_f16_r3r6_eq127_1_0259 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_eq127_1_0259/inputs/input_0_u.npy ... 
+2026-08-24 16:24:37,772 [INFO] [2388634 ApplyCamePart3_f16_r3r6_eq127_1_0259 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_eq127_1_0259/inputs/input_1_m_in.npy ... 
+2026-08-24 16:24:37,772 [INFO] [2388634 ApplyCamePart3_f16_r3r6_eq127_1_0259 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_eq127_1_0259/inputs/input_2_eps.npy ... 
+2026-08-24 16:24:37,773 [INFO] [2388634 ApplyCamePart3_f16_r3r6_eq127_1_0259 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_eq127_1_0259/inputs/input_3_beta1.npy ... 
+2026-08-24 16:24:37,773 [INFO] [2388634 ApplyCamePart3_f16_r3r6_eq127_1_0259 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_eq127_1_0259/inputs/input_4_clip_threshold.npy ... 
+2026-08-24 16:24:37,773 [INFO] [2388634 ApplyCamePart3_f16_r3r6_eq127_1_0259 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_eq127_1_0259/inputs/input_5_sum_square_u.npy ... 
+2026-08-24 16:24:38,520 [INFO] [2388634 ApplyCamePart3_f16_r3r6_eq127_1_0259 OnProfilingPrint] [profiling.py:645]: 
+====================================================================
+=======================================================
+==================================
+Op Name: apply_came_part3
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1), (-1, -1), (-1,), (-1,), (-1,), (-1,), None)
+Input Dtype: ('float32', 'float16', 'float32', 'float32', 'float32', 'float32', None)
+Input Actual Shape: ((128, 127), (128, 127), (1,), (1,), (1,), (1,), None)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyCamePart3_fp32_950_v2_high_performance
+Compilation Result: SUCC
+BlockDim: 8
+Workspace Bytes: (16781568,)
+Tiling Data Parsed Dict: (np.int32(128), np.int32(0), np.int32(127), np.int32(0), np.int32(8), np.int32(0), np.int32(16), np.int32(0), np.int32(16), np.int32(0), np.int32(128), np.int32(0), np.int32(1024), np.int32(0), np.int32(15616), np.int32(0), np.int32(0), np.int32(0), np.int32(0), np.int32(0))
+Tiling Data Parsed Tuple(int32): (np.int32(128), np.int32(0), np.int32(127), np.int32(0), np.int32(8), np.int32(0), np.int32(16), np.int32(0), np.int32(16), np.int32(0), np.int32(128), np.int32(0), np.int32(1024), np.int32(0), np.int32(15616), np.int32(0), np.int32(0), np.int32(0), np.int32(0), np.int32(0))
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((128, 127), (128,), (127,), (1,))
+Golden Dtype: ('float32', 'float64', 'float64', 'float64')
+Output Shape: ((128, 127), (128,), (127,), (1,))
+Output Dtype: ('float16', 'float32', 'float32', 'float32')
+Input Data Range: ((None, None), (None, None), (None, None), (None, None), (None, None), (None, None), (None, None))
+Precision Tolerance: ((0.001, 0.001), (0.0001, 0.0001), (0.0001, 0.0001), (0.0001, 0.0001))
+Mode: ASCEND_ONBOARD
+PID: 2388634
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-08-24 16:24:43,752 [INFO] [2384979 MP MT] [instance_base.py:287]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 11 ET: 30s Rev: ac745b3                      |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_9589 V100 ???C IMPORTANT  | 2388634 3r6_eq127_1_0259 OnBinProfiling       RUNNING  5s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz            |                                                            |
+| VEC   0  % ???? Mhz                       |                                                            |
+| HBM   12 % 3200 Mhz Bandwidth: 0  %       |                                                            |
++--------------------------------------------------------------------------------------------------------+ 
+2026-08-24 16:24:53,746 [INFO] [2384979 MP MT] [instance_base.py:287]: 
++---------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 11 ET: 40s Rev: ac745b3                       |
++---------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_9589 V100 ???C IMPORTANT  | 2388634 3r6_eq127_1_0259 OnBinProfiling       RUNNING  15s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz            |                                                             |
+| VEC   0  % ???? Mhz                       |                                                             |
+| HBM   12 % 3200 Mhz Bandwidth: 0  %       |                                                             |
++---------------------------------------------------------------------------------------------------------+ 
+2026-08-24 16:25:01,996 [INFO] [2388634 ApplyCamePart3_f16_r3r6_eq127_1_0259 OnReturning] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: OK                       BIN_GOLD: PASS,PASS,PASS,PASS      BIN_MEM: OK,OK,OK,OK,OK          
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-08-24 16:25:02,300 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_cross21_0350 OnBinCompilation] [binary_kernel_match.py:274]: simplified_key is ApplyCamePart3/d=0,p=0/0,2/27,2/0,2/0,2/0,2/0,2/27,2/0,2/0,2/0,2 Explain:ApplyCamePart3/determination=0,impl_mode=/float32,ND/bfloat16,ND/float32,ND/float32,ND/float32,ND/float32,ND/bfloat16,ND/float32,ND/float32,ND/float32,ND 
+2026-08-24 16:25:03,447 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_cross21_0350 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 16:25:03,447 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_cross21_0350 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_cross21_0350/inputs/input_0_u.npy ... 
+2026-08-24 16:25:03,480 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_cross21_0350 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_cross21_0350/inputs/input_1_m_in.npy ... 
+2026-08-24 16:25:03,495 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_cross21_0350 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_cross21_0350/inputs/input_2_eps.npy ... 
+2026-08-24 16:25:03,496 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_cross21_0350 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_cross21_0350/inputs/input_3_beta1.npy ... 
+2026-08-24 16:25:03,496 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_cross21_0350 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_cross21_0350/inputs/input_4_clip_threshold.npy ... 
+2026-08-24 16:25:03,496 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_cross21_0350 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_cross21_0350/inputs/input_5_sum_square_u.npy ... 
+2026-08-24 16:25:03,767 [INFO] [2384979 MP MT] [instance_base.py:287]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 9% 1 / 11 ET: 50s Rev: ac745b3                      |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_9589 V100 ???C IMPORTANT  | 2388634 3r6_cross21_0350 OnGenGolden          RUNNING  0s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz            |                                                            |
+| VEC   0  % ???? Mhz                       |                                                            |
+| HBM   12 % 3200 Mhz Bandwidth: 0  %       |                                                            |
++--------------------------------------------------------------------------------------------------------+ 
+2026-08-24 16:25:05,137 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_cross21_0350 OnProfilingPrint] [profiling.py:645]: 
+====================================================================
+=======================================================
+==================================
+Op Name: apply_came_part3
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1), (-1, -1), (-1,), (-1,), (-1,), (-1,), None)
+Input Dtype: ('float32', 'bfloat16', 'float32', 'float32', 'float32', 'float32', None)
+Input Actual Shape: ((4098, 4097), (4098, 4097), (1,), (1,), (1,), (1,), None)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyCamePart3_fp32_950_v3_high_performance
+Compilation Result: SUCC
+BlockDim: 52
+Workspace Bytes: (17632512,)
+Tiling Data Parsed Dict: (np.int32(4098), np.int32(0), np.int32(4097), np.int32(0), np.int32(52), np.int32(0), np.int32(80), np.int32(0), np.int32(80), np.int32(0), np.int32(4104), np.int32(0), np.int32(213408), np.int32(0), np.int32(15616), np.int32(0), np.int32(0), np.int32(0), np.int32(0), np.int32(0))
+Tiling Data Parsed Tuple(int32): (np.int32(4098), np.int32(0), np.int32(4097), np.int32(0), np.int32(52), np.int32(0), np.int32(80), np.int32(0), np.int32(80), np.int32(0), np.int32(4104), np.int32(0), np.int32(213408), np.int32(0), np.int32(15616), np.int32(0), np.int32(0), np.int32(0), np.int32(0), np.int32(0))
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((4098, 4097), (4098,), (4097,), (1,))
+Golden Dtype: ('float32', 'float64', 'float64', 'float64')
+Output Shape: ((4098, 4097), (4098,), (4097,), (1,))
+Output Dtype: ('bfloat16', 'float32', 'float32', 'float32')
+Input Data Range: ((None, None), (None, None), (None, None), (None, None), (None, None), (None, None), (None, None))
+Precision Tolerance: ((0.004, 0.004), (0.0001, 0.0001), (0.0001, 0.0001), (0.0001, 0.0001))
+Mode: ASCEND_ONBOARD
+PID: 2388634
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-08-24 16:25:09,158 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_cross21_0350 OnReturning] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: OK                       BIN_GOLD: PASS,PASS,PASS,PASS      BIN_MEM: OK,OK,OK,OK,OK          
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-08-24 16:25:09,465 [INFO] [2388634 ApplyCamePart3_f16_r3r6_eq2048_0_0279 OnBinCompilation] [binary_kernel_match.py:274]: simplified_key is ApplyCamePart3/d=0,p=0/0,2/1,2/0,2/0,2/0,2/0,2/1,2/0,2/0,2/0,2 Explain:ApplyCamePart3/determination=0,impl_mode=/float32,ND/float16,ND/float32,ND/float32,ND/float32,ND/float32,ND/float16,ND/float32,ND/float32,ND/float32,ND 
+2026-08-24 16:25:10,388 [INFO] [2388634 ApplyCamePart3_f16_r3r6_eq2048_0_0279 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 16:25:10,388 [INFO] [2388634 ApplyCamePart3_f16_r3r6_eq2048_0_0279 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_eq2048_0_0279/inputs/input_0_u.npy ... 
+2026-08-24 16:25:10,398 [INFO] [2388634 ApplyCamePart3_f16_r3r6_eq2048_0_0279 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_eq2048_0_0279/inputs/input_1_m_in.npy ... 
+2026-08-24 16:25:10,402 [INFO] [2388634 ApplyCamePart3_f16_r3r6_eq2048_0_0279 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_eq2048_0_0279/inputs/input_2_eps.npy ... 
+2026-08-24 16:25:10,402 [INFO] [2388634 ApplyCamePart3_f16_r3r6_eq2048_0_0279 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_eq2048_0_0279/inputs/input_3_beta1.npy ... 
+2026-08-24 16:25:10,403 [INFO] [2388634 ApplyCamePart3_f16_r3r6_eq2048_0_0279 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_eq2048_0_0279/inputs/input_4_clip_threshold.npy ... 
+2026-08-24 16:25:10,403 [INFO] [2388634 ApplyCamePart3_f16_r3r6_eq2048_0_0279 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_eq2048_0_0279/inputs/input_5_sum_square_u.npy ... 
+2026-08-24 16:25:11,450 [INFO] [2388634 ApplyCamePart3_f16_r3r6_eq2048_0_0279 OnProfilingPrint] [profiling.py:645]: 
+====================================================================
+=======================================================
+==================================
+Op Name: apply_came_part3
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1), (-1, -1), (-1,), (-1,), (-1,), (-1,), None)
+Input Dtype: ('float32', 'float16', 'float32', 'float32', 'float32', 'float32', None)
+Input Actual Shape: ((2048, 2048), (2048, 2048), (1,), (1,), (1,), (1,), None)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyCamePart3_fp32_950_v2_high_performance
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (17303552,)
+Tiling Data Parsed Dict: (np.int32(2048), np.int32(0), np.int32(2048), np.int32(0), np.int32(64), np.int32(0), np.int32(32), np.int32(0), np.int32(32), np.int32(0), np.int32(2048), np.int32(0), np.int32(131072), np.int32(0), np.int32(15616), np.int32(0), np.int32(0), np.int32(0), np.int32(1), np.int32(0))
+Tiling Data Parsed Tuple(int32): (np.int32(2048), np.int32(0), np.int32(2048), np.int32(0), np.int32(64), np.int32(0), np.int32(32), np.int32(0), np.int32(32), np.int32(0), np.int32(2048), np.int32(0), np.int32(131072), np.int32(0), np.int32(15616), np.int32(0), np.int32(0), np.int32(0), np.int32(1), np.int32(0))
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((2048, 2048), (2048,), (2048,), (1,))
+Golden Dtype: ('float32', 'float64', 'float64', 'float64')
+Output Shape: ((2048, 2048), (2048,), (2048,), (1,))
+Output Dtype: ('float16', 'float32', 'float32', 'float32')
+Input Data Range: ((None, None), (None, None), (None, None), (None, None), (None, None), (None, None), (None, None))
+Precision Tolerance: ((0.001, 0.001), (0.0001, 0.0001), (0.0001, 0.0001), (0.0001, 0.0001))
+Mode: ASCEND_ONBOARD
+PID: 2388634
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-08-24 16:25:13,767 [INFO] [2384979 MP MT] [instance_base.py:287]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 18% 2 / 11 ET: 60s Rev: ac745b3                     |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_9589 V100 ???C IMPORTANT  | 2388634 r6_eq2048_0_0279 OnComparison         RUNNING  2s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz            |                                                            |
+| VEC   0  % ???? Mhz                       |                                                            |
+| HBM   12 % 3200 Mhz Bandwidth: 0  %       |                                                            |
++--------------------------------------------------------------------------------------------------------+ 
+2026-08-24 16:25:14,113 [INFO] [2388634 ApplyCamePart3_f16_r3r6_eq2048_0_0279 OnReturning] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: OK                       BIN_GOLD: PASS,PASS,PASS,PASS      BIN_MEM: OK,OK,OK,OK,OK          
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-08-24 16:25:14,465 [INFO] [2388634 ApplyCamePart3_bf16_r1r5_m4096_0164 OnBinCompilation] [binary_kernel_match.py:274]: simplified_key is ApplyCamePart3/d=0,p=0/0,2/27,2/0,2/0,2/0,2/0,2/27,2/0,2/0,2/0,2 Explain:ApplyCamePart3/determination=0,impl_mode=/float32,ND/bfloat16,ND/float32,ND/float32,ND/float32,ND/float32,ND/bfloat16,ND/float32,ND/float32,ND/float32,ND 
+2026-08-24 16:25:15,462 [INFO] [2388634 ApplyCamePart3_bf16_r1r5_m4096_0164 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 16:25:15,462 [INFO] [2388634 ApplyCamePart3_bf16_r1r5_m4096_0164 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r1r5_m4096_0164/inputs/input_0_u.npy ... 
+2026-08-24 16:25:15,463 [INFO] [2388634 ApplyCamePart3_bf16_r1r5_m4096_0164 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r1r5_m4096_0164/inputs/input_1_m_in.npy ... 
+2026-08-24 16:25:15,463 [INFO] [2388634 ApplyCamePart3_bf16_r1r5_m4096_0164 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r1r5_m4096_0164/inputs/input_2_eps.npy ... 
+2026-08-24 16:25:15,463 [INFO] [2388634 ApplyCamePart3_bf16_r1r5_m4096_0164 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r1r5_m4096_0164/inputs/input_3_beta1.npy ... 
+2026-08-24 16:25:15,464 [INFO] [2388634 ApplyCamePart3_bf16_r1r5_m4096_0164 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r1r5_m4096_0164/inputs/input_4_clip_threshold.npy ... 
+2026-08-24 16:25:15,464 [INFO] [2388634 ApplyCamePart3_bf16_r1r5_m4096_0164 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r1r5_m4096_0164/inputs/input_5_sum_square_u.npy ... 
+2026-08-24 16:25:16,177 [INFO] [2388634 ApplyCamePart3_bf16_r1r5_m4096_0164 OnProfilingPrint] [profiling.py:645]: 
+====================================================================
+=======================================================
+==================================
+Op Name: apply_came_part3
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1), (-1, -1), (-1,), (-1,), (-1,), (-1,), None)
+Input Dtype: ('float32', 'bfloat16', 'float32', 'float32', 'float32', 'float32', None)
+Input Actual Shape: ((1, 4096), (1, 4096), (1,), (1,), (1,), (1,), None)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyCamePart3_fp32_950_v3_high_performance
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16781312,)
+Tiling Data Parsed Dict: (np.int32(1), np.int32(0), np.int32(4096), np.int32(0), np.int32(64), np.int32(0), np.int32(64), np.int32(0), np.int32(8), np.int32(0), np.int32(8), np.int32(0), np.int32(512), np.int32(0), np.int32(15616), np.int32(0), np.int32(1), np.int32(0), np.int32(1), np.int32(0))
+Tiling Data Parsed Tuple(int32): (np.int32(1), np.int32(0), np.int32(4096), np.int32(0), np.int32(64), np.int32(0), np.int32(64), np.int32(0), np.int32(8), np.int32(0), np.int32(8), np.int32(0), np.int32(512), np.int32(0), np.int32(15616), np.int32(0), np.int32(1), np.int32(0), np.int32(1), np.int32(0))
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1, 4096), (1,), (4096,), (1,))
+Golden Dtype: ('float32', 'float64', 'float64', 'float64')
+Output Shape: ((1, 4096), (1,), (4096,), (1,))
+Output Dtype: ('bfloat16', 'float32', 'float32', 'float32')
+Input Data Range: ((None, None), (None, None), (None, None), (None, None), (None, None), (None, None), (None, None))
+Precision Tolerance: ((0.004, 0.004), (0.0001, 0.0001), (0.0001, 0.0001), (0.0001, 0.0001))
+Mode: ASCEND_ONBOARD
+PID: 2388634
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-08-24 16:25:18,446 [INFO] [2388634 ApplyCamePart3_bf16_r1r5_m4096_0164 OnReturning] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: OK                       BIN_GOLD: PASS,PASS,PASS,PASS      BIN_MEM: OK,OK,OK,OK,OK          
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-08-24 16:25:18,733 [INFO] [2388634 ApplyCamePart3_f16_r2_optattr_0_0371 OnBinCompilation] [binary_kernel_match.py:274]: simplified_key is ApplyCamePart3/d=0,p=0/0,2/1,2/0,2/0,2/0,2/0,2/1,2/0,2/0,2/0,2 Explain:ApplyCamePart3/determination=0,impl_mode=/float32,ND/float16,ND/float32,ND/float32,ND/float32,ND/float32,ND/float16,ND/float32,ND/float32,ND/float32,ND 
+2026-08-24 16:25:19,573 [INFO] [2388634 ApplyCamePart3_f16_r2_optattr_0_0371 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 16:25:19,573 [INFO] [2388634 ApplyCamePart3_f16_r2_optattr_0_0371 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r2_optattr_0_0371/inputs/input_0_u.npy ... 
+2026-08-24 16:25:19,575 [INFO] [2388634 ApplyCamePart3_f16_r2_optattr_0_0371 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r2_optattr_0_0371/inputs/input_1_m_in.npy ... 
+2026-08-24 16:25:19,576 [INFO] [2388634 ApplyCamePart3_f16_r2_optattr_0_0371 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r2_optattr_0_0371/inputs/input_2_eps.npy ... 
+2026-08-24 16:25:19,576 [INFO] [2388634 ApplyCamePart3_f16_r2_optattr_0_0371 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r2_optattr_0_0371/inputs/input_3_beta1.npy ... 
+2026-08-24 16:25:19,576 [INFO] [2388634 ApplyCamePart3_f16_r2_optattr_0_0371 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r2_optattr_0_0371/inputs/input_4_clip_threshold.npy ... 
+2026-08-24 16:25:19,577 [INFO] [2388634 ApplyCamePart3_f16_r2_optattr_0_0371 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r2_optattr_0_0371/inputs/input_5_sum_square_u.npy ... 
+2026-08-24 16:25:19,577 [INFO] [2388634 ApplyCamePart3_f16_r2_optattr_0_0371 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r2_optattr_0_0371/inputs/input_6_global_shape.npy ... 
+2026-08-24 16:25:20,410 [INFO] [2388634 ApplyCamePart3_f16_r2_optattr_0_0371 OnProfilingPrint] [profiling.py:645]: 
+====================================================================
+=======================================================
+==================================
+Op Name: apply_came_part3
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1), (-1, -1), (-1,), (-1,), (-1,), (-1,), (-1,))
+Input Dtype: ('float32', 'float16', 'float32', 'float32', 'float32', 'float32', 'int64')
+Input Actual Shape: ((128, 4099), (128, 4099), (1,), (1,), (1,), (1,), (2,))
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyCamePart3_fp32_950_v2_high_performance
+Compilation Result: SUCC
+BlockDim: 52
+Workspace Bytes: (16805504,)
+Tiling Data Parsed Dict: (np.int32(128), np.int32(0), np.int32(4099), np.int32(0), np.int32(52), np.int32(0), np.int32(80), np.int32(0), np.int32(8), np.int32(0), np.int32(128), np.int32(0), np.int32(6656), np.int32(0), np.int32(15616), np.int32(0), np.int32(1), np.int32(1), np.int32(0), np.int32(0))
+Tiling Data Parsed Tuple(int32): (np.int32(128), np.int32(0), np.int32(4099), np.int32(0), np.int32(52), np.int32(0), np.int32(80), np.int32(0), np.int32(8), np.int32(0), np.int32(128), np.int32(0), np.int32(6656), np.int32(0), np.int32(15616), np.int32(0), np.int32(1), np.int32(1), np.int32(0), np.int32(0))
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((128, 4099), (128,), (4099,), (1,))
+Golden Dtype: ('float32', 'float64', 'float64', 'float64')
+Output Shape: ((128, 4099), (128,), (4099,), (1,))
+Output Dtype: ('float16', 'float32', 'float32', 'float32')
+Input Data Range: ((None, None), (None, None), (None, None), (None, None), (None, None), (None, None), (None, None))
+Precision Tolerance: ((0.001, 0.001), (0.0001, 0.0001), (0.0001, 0.0001), (0.0001, 0.0001))
+Mode: ASCEND_ONBOARD
+PID: 2388634
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-08-24 16:25:22,549 [INFO] [2388634 ApplyCamePart3_f16_r2_optattr_0_0371 OnReturning] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: OK                       BIN_GOLD: PASS,PASS,PASS,PASS      BIN_MEM: OK,OK,OK,OK,OK          
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-08-24 16:25:22,829 [INFO] [2388634 ApplyCamePart3_bf16_r1r5_m1048576_0230 OnBinCompilation] [binary_kernel_match.py:274]: simplified_key is ApplyCamePart3/d=0,p=0/0,2/27,2/0,2/0,2/0,2/0,2/27,2/0,2/0,2/0,2 Explain:ApplyCamePart3/determination=0,impl_mode=/float32,ND/bfloat16,ND/float32,ND/float32,ND/float32,ND/float32,ND/bfloat16,ND/float32,ND/float32,ND/float32,ND 
+2026-08-24 16:25:23,607 [INFO] [2388634 ApplyCamePart3_bf16_r1r5_m1048576_0230 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 16:25:23,607 [INFO] [2388634 ApplyCamePart3_bf16_r1r5_m1048576_0230 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r1r5_m1048576_0230/inputs/input_0_u.npy ... 
+2026-08-24 16:25:23,609 [INFO] [2388634 ApplyCamePart3_bf16_r1r5_m1048576_0230 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r1r5_m1048576_0230/inputs/input_1_m_in.npy ... 
+2026-08-24 16:25:23,610 [INFO] [2388634 ApplyCamePart3_bf16_r1r5_m1048576_0230 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r1r5_m1048576_0230/inputs/input_2_eps.npy ... 
+2026-08-24 16:25:23,610 [INFO] [2388634 ApplyCamePart3_bf16_r1r5_m1048576_0230 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r1r5_m1048576_0230/inputs/input_3_beta1.npy ... 
+2026-08-24 16:25:23,610 [INFO] [2388634 ApplyCamePart3_bf16_r1r5_m1048576_0230 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r1r5_m1048576_0230/inputs/input_4_clip_threshold.npy ... 
+2026-08-24 16:25:23,610 [INFO] [2388634 ApplyCamePart3_bf16_r1r5_m1048576_0230 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r1r5_m1048576_0230/inputs/input_5_sum_square_u.npy ... 
+2026-08-24 16:25:23,611 [INFO] [2388634 ApplyCamePart3_bf16_r1r5_m1048576_0230 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r1r5_m1048576_0230/inputs/input_6_global_shape.npy ... 
+2026-08-24 16:25:23,778 [INFO] [2384979 MP MT] [instance_base.py:287]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 45% 5 / 11 ET: 70s Rev: ac745b3                     |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_9589 V100 ???C IMPORTANT  | 2388634 r5_m1048576_0230 OnGenGolden          RUNNING  0s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz            |                                                            |
+| VEC   0  % ???? Mhz                       |                                                            |
+| HBM   12 % 3200 Mhz Bandwidth: 0  %       |                                                            |
++--------------------------------------------------------------------------------------------------------+ 
+2026-08-24 16:25:24,466 [INFO] [2388634 ApplyCamePart3_bf16_r1r5_m1048576_0230 OnProfilingPrint] [profiling.py:645]: 
+====================================================================
+=======================================================
+==================================
+Op Name: apply_came_part3
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1), (-1, -1), (-1,), (-1,), (-1,), (-1,), (-1,))
+Input Dtype: ('float32', 'bfloat16', 'float32', 'float32', 'float32', 'float32', 'int64')
+Input Actual Shape: ((1, 1048576), (1, 1048576), (1,), (1,), (1,), (1,), (2,))
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyCamePart3_fp32_950_v3_high_performance
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16781312,)
+Tiling Data Parsed Dict: (np.int32(1), np.int32(0), np.int32(1048576), np.int32(0), np.int32(64), np.int32(0), np.int32(16384), np.int32(0), np.int32(8), np.int32(0), np.int32(8), np.int32(0), np.int32(512), np.int32(0), np.int32(15616), np.int32(0), np.int32(1), np.int32(1), np.int32(0), np.int32(0))
+Tiling Data Parsed Tuple(int32): (np.int32(1), np.int32(0), np.int32(1048576), np.int32(0), np.int32(64), np.int32(0), np.int32(16384), np.int32(0), np.int32(8), np.int32(0), np.int32(8), np.int32(0), np.int32(512), np.int32(0), np.int32(15616), np.int32(0), np.int32(1), np.int32(1), np.int32(0), np.int32(0))
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1, 1048576), (1,), (1048576,), (1,))
+Golden Dtype: ('float32', 'float64', 'float64', 'float64')
+Output Shape: ((1, 1048576), (1,), (1048576,), (1,))
+Output Dtype: ('bfloat16', 'float32', 'float32', 'float32')
+Input Data Range: ((None, None), (None, None), (None, None), (None, None), (None, None), (None, None), (None, None))
+Precision Tolerance: ((0.004, 0.004), (0.0001, 0.0001), (0.0001, 0.0001), (0.0001, 0.0001))
+Mode: ASCEND_ONBOARD
+PID: 2388634
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-08-24 16:25:27,126 [INFO] [2388634 ApplyCamePart3_bf16_r1r5_m1048576_0230 OnReturning] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: OK                       BIN_GOLD: PASS,PASS,FAIL,PASS      BIN_MEM: OK,OK,OK,OK,OK          
+STATUS: PASS                       PRECISION_STATUS: FAIL
+########################
+ 
+2026-08-24 16:25:27,445 [INFO] [2388634 ApplyCamePart3_f16_r3r6_cross21_0349 OnBinCompilation] [binary_kernel_match.py:274]: simplified_key is ApplyCamePart3/d=0,p=0/0,2/1,2/0,2/0,2/0,2/0,2/1,2/0,2/0,2/0,2 Explain:ApplyCamePart3/determination=0,impl_mode=/float32,ND/float16,ND/float32,ND/float32,ND/float32,ND/float32,ND/float16,ND/float32,ND/float32,ND/float32,ND 
+2026-08-24 16:25:28,364 [INFO] [2388634 ApplyCamePart3_f16_r3r6_cross21_0349 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 16:25:28,364 [INFO] [2388634 ApplyCamePart3_f16_r3r6_cross21_0349 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_cross21_0349/inputs/input_0_u.npy ... 
+2026-08-24 16:25:28,401 [INFO] [2388634 ApplyCamePart3_f16_r3r6_cross21_0349 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_cross21_0349/inputs/input_1_m_in.npy ... 
+2026-08-24 16:25:28,413 [INFO] [2388634 ApplyCamePart3_f16_r3r6_cross21_0349 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_cross21_0349/inputs/input_2_eps.npy ... 
+2026-08-24 16:25:28,414 [INFO] [2388634 ApplyCamePart3_f16_r3r6_cross21_0349 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_cross21_0349/inputs/input_3_beta1.npy ... 
+2026-08-24 16:25:28,414 [INFO] [2388634 ApplyCamePart3_f16_r3r6_cross21_0349 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_cross21_0349/inputs/input_4_clip_threshold.npy ... 
+2026-08-24 16:25:28,414 [INFO] [2388634 ApplyCamePart3_f16_r3r6_cross21_0349 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_cross21_0349/inputs/input_5_sum_square_u.npy ... 
+2026-08-24 16:25:28,415 [INFO] [2388634 ApplyCamePart3_f16_r3r6_cross21_0349 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_cross21_0349/inputs/input_6_global_shape.npy ... 
+2026-08-24 16:25:30,389 [INFO] [2388634 ApplyCamePart3_f16_r3r6_cross21_0349 OnProfilingPrint] [profiling.py:645]: 
+====================================================================
+=======================================================
+==================================
+Op Name: apply_came_part3
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1), (-1, -1), (-1,), (-1,), (-1,), (-1,), (-1,))
+Input Dtype: ('float32', 'float16', 'float32', 'float32', 'float32', 'float32', 'int64')
+Input Actual Shape: ((4098, 4097), (4098, 4097), (1,), (1,), (1,), (1,), (2,))
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyCamePart3_fp32_950_v2_high_performance
+Compilation Result: SUCC
+BlockDim: 52
+Workspace Bytes: (17632512,)
+Tiling Data Parsed Dict: (np.int32(4098), np.int32(0), np.int32(4097), np.int32(0), np.int32(52), np.int32(0), np.int32(80), np.int32(0), np.int32(80), np.int32(0), np.int32(4104), np.int32(0), np.int32(213408), np.int32(0), np.int32(15616), np.int32(0), np.int32(0), np.int32(1), np.int32(1), np.int32(0))
+Tiling Data Parsed Tuple(int32): (np.int32(4098), np.int32(0), np.int32(4097), np.int32(0), np.int32(52), np.int32(0), np.int32(80), np.int32(0), np.int32(80), np.int32(0), np.int32(4104), np.int32(0), np.int32(213408), np.int32(0), np.int32(15616), np.int32(0), np.int32(0), np.int32(1), np.int32(1), np.int32(0))
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((4098, 4097), (4098,), (4097,), (1,))
+Golden Dtype: ('float32', 'float64', 'float64', 'float64')
+Output Shape: ((4098, 4097), (4098,), (4097,), (1,))
+Output Dtype: ('float16', 'float32', 'float32', 'float32')
+Input Data Range: ((None, None), (None, None), (None, None), (None, None), (None, None), (None, None), (None, None))
+Precision Tolerance: ((0.001, 0.001), (0.0001, 0.0001), (0.0001, 0.0001), (0.0001, 0.0001))
+Mode: ASCEND_ONBOARD
+PID: 2388634
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-08-24 16:25:33,782 [INFO] [2384979 MP MT] [instance_base.py:287]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 54% 6 / 11 ET: 80s Rev: ac745b3                     |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_9589 V100 ???C IMPORTANT  | 2388634 3r6_cross21_0349 OnComparison         RUNNING  3s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz            |                                                            |
+| VEC   0  % ???? Mhz                       |                                                            |
+| HBM   12 % 3200 Mhz Bandwidth: 0  %       |                                                            |
++--------------------------------------------------------------------------------------------------------+ 
+2026-08-24 16:25:34,753 [INFO] [2388634 ApplyCamePart3_f16_r3r6_cross21_0349 OnReturning] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: OK                       BIN_GOLD: PASS,PASS,PASS,PASS      BIN_MEM: OK,OK,OK,OK,OK          
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-08-24 16:25:35,038 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_eq2048_1_0280 OnBinCompilation] [binary_kernel_match.py:274]: simplified_key is ApplyCamePart3/d=0,p=0/0,2/27,2/0,2/0,2/0,2/0,2/27,2/0,2/0,2/0,2 Explain:ApplyCamePart3/determination=0,impl_mode=/float32,ND/bfloat16,ND/float32,ND/float32,ND/float32,ND/float32,ND/bfloat16,ND/float32,ND/float32,ND/float32,ND 
+2026-08-24 16:25:36,102 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_eq2048_1_0280 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 16:25:36,103 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_eq2048_1_0280 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_eq2048_1_0280/inputs/input_0_u.npy ... 
+2026-08-24 16:25:36,110 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_eq2048_1_0280 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_eq2048_1_0280/inputs/input_1_m_in.npy ... 
+2026-08-24 16:25:36,114 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_eq2048_1_0280 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_eq2048_1_0280/inputs/input_2_eps.npy ... 
+2026-08-24 16:25:36,115 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_eq2048_1_0280 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_eq2048_1_0280/inputs/input_3_beta1.npy ... 
+2026-08-24 16:25:36,115 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_eq2048_1_0280 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_eq2048_1_0280/inputs/input_4_clip_threshold.npy ... 
+2026-08-24 16:25:36,116 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_eq2048_1_0280 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_eq2048_1_0280/inputs/input_5_sum_square_u.npy ... 
+2026-08-24 16:25:36,116 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_eq2048_1_0280 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_eq2048_1_0280/inputs/input_6_global_shape.npy ... 
+2026-08-24 16:25:36,952 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_eq2048_1_0280 OnProfilingPrint] [profiling.py:645]: 
+====================================================================
+=======================================================
+==================================
+Op Name: apply_came_part3
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1), (-1, -1), (-1,), (-1,), (-1,), (-1,), (-1,))
+Input Dtype: ('float32', 'bfloat16', 'float32', 'float32', 'float32', 'float32', 'int64')
+Input Actual Shape: ((2049, 2048), (2049, 2048), (1,), (1,), (1,), (1,), (2,))
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyCamePart3_fp32_950_v3_high_performance
+Compilation Result: SUCC
+BlockDim: 63
+Workspace Bytes: (17295328,)
+Tiling Data Parsed Dict: (np.int32(2049), np.int32(0), np.int32(2048), np.int32(0), np.int32(63), np.int32(0), np.int32(33), np.int32(0), np.int32(40), np.int32(0), np.int32(2048), np.int32(0), np.int32(129024), np.int32(0), np.int32(15616), np.int32(0), np.int32(0), np.int32(1), np.int32(0), np.int32(0))
+Tiling Data Parsed Tuple(int32): (np.int32(2049), np.int32(0), np.int32(2048), np.int32(0), np.int32(63), np.int32(0), np.int32(33), np.int32(0), np.int32(40), np.int32(0), np.int32(2048), np.int32(0), np.int32(129024), np.int32(0), np.int32(15616), np.int32(0), np.int32(0), np.int32(1), np.int32(0), np.int32(0))
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((2049, 2048), (2049,), (2048,), (1,))
+Golden Dtype: ('float32', 'float64', 'float64', 'float64')
+Output Shape: ((2049, 2048), (2049,), (2048,), (1,))
+Output Dtype: ('bfloat16', 'float32', 'float32', 'float32')
+Input Data Range: ((None, None), (None, None), (None, None), (None, None), (None, None), (None, None), (None, None))
+Precision Tolerance: ((0.004, 0.004), (0.0001, 0.0001), (0.0001, 0.0001), (0.0001, 0.0001))
+Mode: ASCEND_ONBOARD
+PID: 2388634
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-08-24 16:25:39,596 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_eq2048_1_0280 OnReturning] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: OK                       BIN_GOLD: PASS,PASS,PASS,PASS      BIN_MEM: OK,OK,OK,OK,OK          
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-08-24 16:25:39,910 [INFO] [2388634 ApplyCamePart3_f32_r2_optattr_0_0353 OnBinCompilation] [binary_kernel_match.py:274]: simplified_key is ApplyCamePart3/d=0,p=0/0,2/0,2/0,2/0,2/0,2/0,2/0,2/0,2/0,2/0,2 Explain:ApplyCamePart3/determination=0,impl_mode=/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND 
+2026-08-24 16:25:40,782 [INFO] [2388634 ApplyCamePart3_f32_r2_optattr_0_0353 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 16:25:40,783 [INFO] [2388634 ApplyCamePart3_f32_r2_optattr_0_0353 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f32_r2_optattr_0_0353/inputs/input_0_u.npy ... 
+2026-08-24 16:25:40,784 [INFO] [2388634 ApplyCamePart3_f32_r2_optattr_0_0353 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f32_r2_optattr_0_0353/inputs/input_1_m_in.npy ... 
+2026-08-24 16:25:40,785 [INFO] [2388634 ApplyCamePart3_f32_r2_optattr_0_0353 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f32_r2_optattr_0_0353/inputs/input_2_eps.npy ... 
+2026-08-24 16:25:40,785 [INFO] [2388634 ApplyCamePart3_f32_r2_optattr_0_0353 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f32_r2_optattr_0_0353/inputs/input_3_beta1.npy ... 
+2026-08-24 16:25:40,785 [INFO] [2388634 ApplyCamePart3_f32_r2_optattr_0_0353 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f32_r2_optattr_0_0353/inputs/input_4_clip_threshold.npy ... 
+2026-08-24 16:25:40,785 [INFO] [2388634 ApplyCamePart3_f32_r2_optattr_0_0353 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f32_r2_optattr_0_0353/inputs/input_5_sum_square_u.npy ... 
+2026-08-24 16:25:41,490 [INFO] [2388634 ApplyCamePart3_f32_r2_optattr_0_0353 OnProfilingPrint] [profiling.py:645]: 
+====================================================================
+=======================================================
+==================================
+Op Name: apply_came_part3
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1), (-1, -1), (-1,), (-1,), (-1,), (-1,), None)
+Input Dtype: ('float32', 'float32', 'float32', 'float32', 'float32', 'float32', None)
+Input Actual Shape: ((127, 4097), (127, 4097), (1,), (1,), (1,), (1,), None)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyCamePart3_fp32_950_high_performance
+Compilation Result: SUCC
+BlockDim: 57
+Workspace Bytes: (16808224,)
+Tiling Data Parsed Dict: (np.int32(127), np.int32(0), np.int32(4097), np.int32(0), np.int32(57), np.int32(0), np.int32(72), np.int32(0), np.int32(8), np.int32(0), np.int32(128), np.int32(0), np.int32(7296), np.int32(0), np.int32(12480), np.int32(0), np.int32(1), np.int32(0), np.int32(0), np.int32(0))
+Tiling Data Parsed Tuple(int32): (np.int32(127), np.int32(0), np.int32(4097), np.int32(0), np.int32(57), np.int32(0), np.int32(72), np.int32(0), np.int32(8), np.int32(0), np.int32(128), np.int32(0), np.int32(7296), np.int32(0), np.int32(12480), np.int32(0), np.int32(1), np.int32(0), np.int32(0), np.int32(0))
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((127, 4097), (127,), (4097,), (1,))
+Golden Dtype: ('float64', 'float64', 'float64', 'float64')
+Output Shape: ((127, 4097), (127,), (4097,), (1,))
+Output Dtype: ('float32', 'float32', 'float32', 'float32')
+Input Data Range: ((None, None), (None, None), (None, None), (None, None), (None, None), (None, None), (None, None))
+Precision Tolerance: ((0.0001, 0.0001), (0.0001, 0.0001), (0.0001, 0.0001), (0.0001, 0.0001))
+Mode: ASCEND_ONBOARD
+PID: 2388634
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-08-24 16:25:43,789 [INFO] [2384979 MP MT] [instance_base.py:287]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 72% 8 / 11 ET: 90s Rev: ac745b3                     |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_9589 V100 ???C IMPORTANT  | 2388634 2_optattr_0_0353 OnComparison         RUNNING  2s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz            |                                                            |
+| VEC   0  % ???? Mhz                       |                                                            |
+| HBM   12 % 3200 Mhz Bandwidth: 0  %       |                                                            |
++--------------------------------------------------------------------------------------------------------+ 
+2026-08-24 16:25:43,960 [INFO] [2388634 ApplyCamePart3_f32_r2_optattr_0_0353 OnReturning] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: OK                       BIN_GOLD: PASS,PASS,PASS,PASS      BIN_MEM: OK,OK,OK,OK,OK          
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-08-24 16:25:45,111 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_cross20_0347 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 16:25:45,111 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_cross20_0347 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_cross20_0347/inputs/input_0_u.npy ... 
+2026-08-24 16:25:45,145 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_cross20_0347 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_cross20_0347/inputs/input_1_m_in.npy ... 
+2026-08-24 16:25:45,153 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_cross20_0347 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_cross20_0347/inputs/input_2_eps.npy ... 
+2026-08-24 16:25:45,154 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_cross20_0347 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_cross20_0347/inputs/input_3_beta1.npy ... 
+2026-08-24 16:25:45,154 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_cross20_0347 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_cross20_0347/inputs/input_4_clip_threshold.npy ... 
+2026-08-24 16:25:45,154 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_cross20_0347 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_cross20_0347/inputs/input_5_sum_square_u.npy ... 
+2026-08-24 16:25:45,154 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_cross20_0347 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_bf16_r3r6_cross20_0347/inputs/input_6_global_shape.npy ... 
+2026-08-24 16:25:46,529 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_cross20_0347 OnProfilingPrint] [profiling.py:645]: 
+====================================================================
+=======================================================
+==================================
+Op Name: apply_came_part3
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1), (-1, -1), (-1,), (-1,), (-1,), (-1,), (-1,))
+Input Dtype: ('float32', 'bfloat16', 'float32', 'float32', 'float32', 'float32', 'int64')
+Input Actual Shape: ((4097, 4097), (4097, 4097), (1,), (1,), (1,), (1,), (2,))
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyCamePart3_fp32_950_v3_high_performance
+Compilation Result: SUCC
+BlockDim: 52
+Workspace Bytes: (17632512,)
+Tiling Data Parsed Dict: (np.int32(4097), np.int32(0), np.int32(4097), np.int32(0), np.int32(52), np.int32(0), np.int32(80), np.int32(0), np.int32(80), np.int32(0), np.int32(4104), np.int32(0), np.int32(213408), np.int32(0), np.int32(15616), np.int32(0), np.int32(0), np.int32(1), np.int32(0), np.int32(0))
+Tiling Data Parsed Tuple(int32): (np.int32(4097), np.int32(0), np.int32(4097), np.int32(0), np.int32(52), np.int32(0), np.int32(80), np.int32(0), np.int32(80), np.int32(0), np.int32(4104), np.int32(0), np.int32(213408), np.int32(0), np.int32(15616), np.int32(0), np.int32(0), np.int32(1), np.int32(0), np.int32(0))
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((4097, 4097), (4097,), (4097,), (1,))
+Golden Dtype: ('float32', 'float64', 'float64', 'float64')
+Output Shape: ((4097, 4097), (4097,), (4097,), (1,))
+Output Dtype: ('bfloat16', 'float32', 'float32', 'float32')
+Input Data Range: ((None, None), (None, None), (None, None), (None, None), (None, None), (None, None), (None, None))
+Precision Tolerance: ((0.004, 0.004), (0.0001, 0.0001), (0.0001, 0.0001), (0.0001, 0.0001))
+Mode: ASCEND_ONBOARD
+PID: 2388634
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-08-24 16:25:50,411 [INFO] [2388634 ApplyCamePart3_bf16_r3r6_cross20_0347 OnReturning] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: OK                       BIN_GOLD: PASS,PASS,PASS,PASS      BIN_MEM: OK,OK,OK,OK,OK          
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-08-24 16:25:51,734 [INFO] [2388634 ApplyCamePart3_f16_r3r6_cross02_0292 OnGenInput] [input_generation.py:28]: Using manually configured input data 
+2026-08-24 16:25:51,734 [INFO] [2388634 ApplyCamePart3_f16_r3r6_cross02_0292 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_cross02_0292/inputs/input_0_u.npy ... 
+2026-08-24 16:25:51,735 [INFO] [2388634 ApplyCamePart3_f16_r3r6_cross02_0292 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_cross02_0292/inputs/input_1_m_in.npy ... 
+2026-08-24 16:25:51,735 [INFO] [2388634 ApplyCamePart3_f16_r3r6_cross02_0292 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_cross02_0292/inputs/input_2_eps.npy ... 
+2026-08-24 16:25:51,735 [INFO] [2388634 ApplyCamePart3_f16_r3r6_cross02_0292 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_cross02_0292/inputs/input_3_beta1.npy ... 
+2026-08-24 16:25:51,736 [INFO] [2388634 ApplyCamePart3_f16_r3r6_cross02_0292 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_cross02_0292/inputs/input_4_clip_threshold.npy ... 
+2026-08-24 16:25:51,736 [INFO] [2388634 ApplyCamePart3_f16_r3r6_cross02_0292 OnGenInput] [input_generation.py:40]: Reading manual input file: /home/c00947812/ops-nn/output0824/a100_reuse/cases/ApplyCamePart3_f16_r3r6_cross02_0292/inputs/input_5_sum_square_u.npy ... 
+2026-08-24 16:25:52,479 [INFO] [2388634 ApplyCamePart3_f16_r3r6_cross02_0292 OnProfilingPrint] [profiling.py:645]: 
+====================================================================
+=======================================================
+==================================
+Op Name: apply_came_part3
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1), (-1, -1), (-1,), (-1,), (-1,), (-1,), None)
+Input Dtype: ('float32', 'float16', 'float32', 'float32', 'float32', 'float32', None)
+Input Actual Shape: ((65, 63), (65, 63), (1,), (1,), (1,), (1,), None)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: ApplyCamePart3_fp32_950_v2_high_performance
+Compilation Result: SUCC
+BlockDim: 5
+Workspace Bytes: (16778656,)
+Tiling Data Parsed Dict: (np.int32(65), np.int32(0), np.int32(63), np.int32(0), np.int32(5), np.int32(0), np.int32(16), np.int32(0), np.int32(16), np.int32(0), np.int32(64), np.int32(0), np.int32(320), np.int32(0), np.int32(15616), np.int32(0), np.int32(0), np.int32(0), np.int32(0), np.int32(0))
+Tiling Data Parsed Tuple(int32): (np.int32(65), np.int32(0), np.int32(63), np.int32(0), np.int32(5), np.int32(0), np.int32(16), np.int32(0), np.int32(16), np.int32(0), np.int32(64), np.int32(0), np.int32(320), np.int32(0), np.int32(15616), np.int32(0), np.int32(0), np.int32(0), np.int32(0), np.int32(0))
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((65, 63), (65,), (63,), (1,))
+Golden Dtype: ('float32', 'float64', 'float64', 'float64')
+Output Shape: ((65, 63), (65,), (63,), (1,))
+Output Dtype: ('float16', 'float32', 'float32', 'float32')
+Input Data Range: ((None, None), (None, None), (None, None), (None, None), (None, None), (None, None), (None, None))
+Precision Tolerance: ((0.001, 0.001), (0.0001, 0.0001), (0.0001, 0.0001), (0.0001, 0.0001))
+Mode: ASCEND_ONBOARD
+PID: 2388634
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-08-24 16:25:53,797 [INFO] [2384979 MP MT] [instance_base.py:287]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 90% 10 / 11 ET: 100s Rev: ac745b3                   |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_9589 V100 ???C IMPORTANT  | 2388634 3r6_cross02_0292 OnComparison         RUNNING  1s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz            |                                                            |
+| VEC   0  % ???? Mhz                       |                                                            |
+| HBM   12 % 3200 Mhz Bandwidth: 0  %       |                                                            |
++--------------------------------------------------------------------------------------------------------+ 
+2026-08-24 16:25:54,752 [INFO] [2388634 ApplyCamePart3_f16_r3r6_cross02_0292 OnReturning] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: OK                       BIN_GOLD: PASS,PASS,PASS,PASS      BIN_MEM: OK,OK,OK,OK,OK          
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-08-24 16:25:54,757 [INFO] [2384979 MP MT] [instance_base.py:136]: ttk Profiling complete 
+2026-08-24 16:26:00,512 [INFO] [2384979 MP MT] [instance_base.py:311]: 
+==================== TTK Test Summary ===================
+  Total    : 11
+  PASS     : 10
+  FAIL     : 1
+  SKIP/NA  : 0
+  PassRate : 90.91%  (10/11)
+========================================================= 

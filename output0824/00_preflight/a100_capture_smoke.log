@@ -1,0 +1,90 @@
+2026-08-24 15:02:17,416 [INFO] [1223146 MP MT] [bridge.py:358]: Command: ttk op -i /home/c00947812/ops-nn/output0824/harness/ttk_apply_came_part3_precision_108.csv 
+2026-08-24 15:02:17,416 [INFO] [1223146 MP MT] [instance_base.py:108]: TTK Profiling Start! 
+2026-08-24 15:02:17,416 [INFO] [1223146 MP MT] [instance_base.py:109]: Mode: ASCEND_ONBOARD 
+2026-08-24 15:02:17,427 [INFO] [1223146 MP MT] [instance_base.py:112]: Device Platform: Ascend950PR_9589 
+2026-08-24 15:02:17,427 [INFO] [1223146 MP MT] [instance_base.py:119]: Device Count: 1 
+2026-08-24 15:02:17,427 [INFO] [1223146 MP MT] [instance_base.py:345]: Preparing testcases ... 
+2026-08-24 15:02:17,427 [INFO] [1223146 MP MT] [instance_base.py:347]: Reading testcase file /home/c00947812/ops-nn/output0824/harness/ttk_apply_came_part3_precision_108.csv ... 
+2026-08-24 15:02:17,427 [INFO] [1223146 MP MT] [instance_base.py:410]: Input testcase file is not a valid zip file, switch to normal csv mode... 
+2026-08-24 15:02:17,428 [INFO] [1223146 MP MT] [instance_base.py:600]: Reading normal csv testcases... 
+2026-08-24 15:02:17,555 [INFO] [1223146 TestcaseManager ApplyCamePart3_f32_r3r6_cross00_0285] [op_info_keeper.py:327]: Loading vendor op info from: /home/c00947812/Ascend_9.1.0/cann-9.1.0/opp/vendors/custom_nn/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-08-24 15:02:17,555 [INFO] [1223146 TestcaseManager ApplyCamePart3_f32_r3r6_cross00_0285] [op_info_keeper.py:327]: Loading custom op info from: /home/c00947812/ops-nn/output0824/vendor_iso/vendors/custom_nn/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-08-24 15:02:17,750 [INFO] [1223146 MP MT] [instance_base.py:351]: Checking testcase name... 
+2026-08-24 15:02:17,750 [INFO] [1223146 MP MT] [instance_base.py:354]: Case number: 1 
+2026-08-24 15:02:17,786 [INFO] [1223146 MP MT] [heartbeat_manager.py:80]: Heartbeat subprocess started: pid=1223322, health_path=/home/c00947812/ops-test-kit/.ttk/xpu_health_fac7f5018f03.json 
+2026-08-24 15:02:17,788 [INFO] [1223322 HB MT] [heartbeat.py:48]: HB started: tenant=fac7f5018f03 health_path=/home/c00947812/ops-test-kit/.ttk/xpu_health_fac7f5018f03.json n_endpoints=1 tls=False 
+2026-08-24 15:02:20,063 [INFO] [1223146 MP MT] [object.py:138]: Launching knowledge base Server process 
+2026-08-24 15:02:20,359 [INFO] [1223146 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.CREATED !!! Update ... 
+2026-08-24 15:02:21,359 [INFO] [1223146 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.CREATED !!! Update ... 
+2026-08-24 15:02:22,360 [INFO] [1223146 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.LAUNCHED !!! Update ... 
+2026-08-24 15:02:23,361 [INFO] [1223146 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.LAUNCHED !!! Update ... 
+2026-08-24 15:02:24,361 [INFO] [1223146 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.LAUNCHED !!! Update ... 
+2026-08-24 15:02:25,362 [INFO] [1223146 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.LAUNCHED !!! Update ... 
+2026-08-24 15:02:25,997 [INFO] [1223378 KBS MainThread] [patch_getenv.py:15]: get env ASCEND_HOME_PATH = /home/c00947812/Ascend_9.1.0/cann-9.1.0 
+2026-08-24 15:02:26,362 [INFO] [1223146 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.LAUNCHED !!! Update ... 
+2026-08-24 15:02:27,363 [INFO] [1223146 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.LAUNCHED !!! Update ... 
+2026-08-24 15:02:27,375 [INFO] [1223378 KBS MT] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /home/c00947812/Ascend_9.1.0/cann-9.1.0/lib64:/home/c00947812/Ascend_9.1.0/cann-9.1.0/lib64/plugin/opskernel:/home/c00947812/Ascend_9.1.0/cann-9.1.0/lib64/plugin/nnengine:/home/c00947812/Ascend_9.1.0/cann-9.1.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/home/c00947812/Ascend/cann-9.0.0/lib64:/home/c00947812/Ascend/cann-9.0.0/lib64/plugin/opskernel:/home/c00947812/Ascend/cann-9.0.0/lib64/plugin/nnengine:/home/c00947812/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-24 15:02:27,375 [INFO] [1223378 KBS MT] [patch_getenv.py:15]: get env PATH = /home/c00947812/Ascend_9.1.0/cann-9.1.0/bin:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/ccec_compiler/bin:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/profiler/bin:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/ascend_system_advisor/asys:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/show_kernel_debug_data:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/msobjdump:/home/c00947812/.codex/packages/standalone/releases/0.149.0-x86_64-unknown-linux-musl/codex-path:/home/c00947812/.local/bin:/home/c00947812/.codex/tmp/arg0/codex-arg0C4Dech:/home/c00947812/.codex/packages/standalone/releases/0.149.0-x86_64-unknown-linux-musl/codex-path:/home/c00947812/Ascend/cann-9.0.0/bin:/home/c00947812/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/home/c00947812/Ascend/cann-9.0.0/tools/profiler/bin:/home/c00947812/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/home/c00947812/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/home/c00947812/Ascend/cann-9.0.0/tools/msobjdump:/home/c00947812/.local/bin:/root/miniconda3/bin:/root/miniconda3/condabin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin 
+2026-08-24 15:02:28,318 [INFO] [1223378 KBS MT] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /home/c00947812/Ascend_9.1.0/cann-9.1.0/opp 
+2026-08-24 15:02:28,364 [INFO] [1223146 MP MT] [object.py:143]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.WAITING !!! Update ... 
+2026-08-24 15:02:29,315 [INFO] [1223378 KBS MT] [patch_getenv.py:15]: get env LOGNAME = root 
+2026-08-24 15:02:29,365 [INFO] [1223146 MP MT] [object.py:149]: Knowledge base Server Pid: 1223378 
+2026-08-24 15:02:29,365 [INFO] [1223146 MP MT] [instance_base.py:427]: Initialize output csv file... 
+2026-08-24 15:02:29,405 [INFO] [1223146 MP MT] [instance_base.py:158]: Process per device: 1 
+2026-08-24 15:02:29,405 [INFO] [1223146 MP MT] [instance_base.py:160]: Preparing Task Executors... 
+2026-08-24 15:02:29,447 [INFO] [1223378 KBS MT] [knowledge_base.py:33]: KnowledgeBaseInterface init success. 
+2026-08-24 15:02:29,447 [INFO] [1223378 KBS MT] [patch_getenv.py:15]: get env TTK_FULL_SOC_VERSION = Ascend950PR_9589 
+2026-08-24 15:02:29,792 [INFO] [1223378 KBS MT] [patch_getenv.py:15]: get env HOME = /home/c00947812 
+2026-08-24 15:02:35,200 [INFO] [1223723 D0P0 MainThread] [patch_getenv.py:15]: get env ASCEND_HOME_PATH = /home/c00947812/Ascend_9.1.0/cann-9.1.0 
+2026-08-24 15:02:36,458 [INFO] [1223146 MP MT] [instance_base.py:287]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 18s Rev: 8ce88708a                     |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_9589 V100 ???C IMPORTANT  | 1223723 D0P0             UNKNOWN              IDLE     0s  |
+| AIC   0  % 100  Mhz / 1650 Mhz            |                                                            |
+| VEC   0  % ???? Mhz                       |                                                            |
+| HBM   11 % 3200 Mhz Bandwidth: 0  %       |                                                            |
++--------------------------------------------------------------------------------------------------------+ 
+2026-08-24 15:02:36,475 [INFO] [1223723 ApplyCamePart3_f32_r3r6_cross00_0285 BinEstablishInterface] [patch_getenv.py:15]: get env LD_LIBRARY_PATH = /home/c00947812/Ascend_9.1.0/cann-9.1.0/lib64:/home/c00947812/Ascend_9.1.0/cann-9.1.0/lib64/plugin/opskernel:/home/c00947812/Ascend_9.1.0/cann-9.1.0/lib64/plugin/nnengine:/home/c00947812/Ascend_9.1.0/cann-9.1.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/home/c00947812/Ascend/cann-9.0.0/lib64:/home/c00947812/Ascend/cann-9.0.0/lib64/plugin/opskernel:/home/c00947812/Ascend/cann-9.0.0/lib64/plugin/nnengine:/home/c00947812/Ascend/cann-9.0.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/x86_64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver 
+2026-08-24 15:02:36,475 [INFO] [1223723 ApplyCamePart3_f32_r3r6_cross00_0285 BinEstablishInterface] [patch_getenv.py:15]: get env PATH = /home/c00947812/Ascend_9.1.0/cann-9.1.0/bin:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/ccec_compiler/bin:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/profiler/bin:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/ascend_system_advisor/asys:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/show_kernel_debug_data:/home/c00947812/Ascend_9.1.0/cann-9.1.0/tools/msobjdump:/home/c00947812/.codex/packages/standalone/releases/0.149.0-x86_64-unknown-linux-musl/codex-path:/home/c00947812/.local/bin:/home/c00947812/.codex/tmp/arg0/codex-arg0C4Dech:/home/c00947812/.codex/packages/standalone/releases/0.149.0-x86_64-unknown-linux-musl/codex-path:/home/c00947812/Ascend/cann-9.0.0/bin:/home/c00947812/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/home/c00947812/Ascend/cann-9.0.0/tools/profiler/bin:/home/c00947812/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/home/c00947812/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/home/c00947812/Ascend/cann-9.0.0/tools/msobjdump:/home/c00947812/.local/bin:/root/miniconda3/bin:/root/miniconda3/condabin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin 
+2026-08-24 15:02:37,411 [INFO] [1223723 ApplyCamePart3_f32_r3r6_cross00_0285 BinEstablishInterface] [patch_getenv.py:15]: get env ASCEND_OPP_PATH = /home/c00947812/Ascend_9.1.0/cann-9.1.0/opp 
+2026-08-24 15:02:38,402 [INFO] [1223723 ApplyCamePart3_f32_r3r6_cross00_0285 BinEstablishInterface] [patch_getenv.py:15]: get env LOGNAME = root 
+2026-08-24 15:02:38,576 [INFO] [1223723 ApplyCamePart3_f32_r3r6_cross00_0285 OnBinCompilation] [patch_getenv.py:15]: get env TTK_FULL_SOC_VERSION = Ascend950PR_9589 
+2026-08-24 15:02:38,585 [INFO] [1223723 ApplyCamePart3_f32_r3r6_cross00_0285 OnBinCompilation] [op_info_keeper.py:327]: Loading vendor op info from: /home/c00947812/Ascend_9.1.0/cann-9.1.0/opp/vendors/custom_nn/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-08-24 15:02:38,585 [INFO] [1223723 ApplyCamePart3_f32_r3r6_cross00_0285 OnBinCompilation] [patch_getenv.py:15]: get env ASCEND_CUSTOM_OPP_PATH = /home/c00947812/ops-nn/output0824/vendor_iso/vendors/custom_nn 
+2026-08-24 15:02:38,586 [INFO] [1223723 ApplyCamePart3_f32_r3r6_cross00_0285 OnBinCompilation] [op_info_keeper.py:327]: Loading custom op info from: /home/c00947812/ops-nn/output0824/vendor_iso/vendors/custom_nn/op_impl/ai_core/tbe/config/ascend950/aic-ascend950-ops-info.json 
+2026-08-24 15:02:38,781 [INFO] [1223723 ApplyCamePart3_f32_r3r6_cross00_0285 OnBinCompilation] [binary_kernel_match.py:274]: simplified_key is ApplyCamePart3/d=0,p=0/0,2/0,2/0,2/0,2/0,2/0,2/0,2/0,2/0,2/0,2 Explain:ApplyCamePart3/determination=0,impl_mode=/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND/float32,ND 
+2026-08-24 15:02:40,375 [INFO] [1223723 ApplyCamePart3_f32_r3r6_cross00_0285 OnGenInput] [custom_plugin_manager.py:74]: CustomPluginManager initialized with plugin_path: (PosixPath('/home/c00947812/ops-nn/output0824/harness/apply_came_part3_xpu_plugin.py'),) 
+2026-08-24 15:02:40,375 [INFO] [1223723 ApplyCamePart3_f32_r3r6_cross00_0285 OnGenInput] [custom_plugin_manager.py:109]: Scanning custom input for type: kernel 
+2026-08-24 15:02:40,381 [INFO] [1223723 ApplyCamePart3_f32_r3r6_cross00_0285 OnGenInput] [custom_plugin_manager.py:115]: Scanned 0 custom input.kernel functions 
+2026-08-24 15:02:40,812 [INFO] [1223723 ApplyCamePart3_f32_r3r6_cross00_0285 OnXpuProfiling] [patch_getenv.py:15]: get env TTK_XPU_HEALTH_PATH = /home/c00947812/ops-test-kit/.ttk/xpu_health_fac7f5018f03.json 
+2026-08-24 15:02:44,466 [WARNING] [1223723 ApplyCamePart3_f32_r3r6_cross00_0285 OnXpuProfiling] [dispatcher.py:518]: 424 retry (1/5): {"error": "missing spec dependency: apply_came_part3_xpu_plugin", "missing": "apply_came_part3_xpu_plugin"} 
+2026-08-24 15:02:44,587 [INFO] [1223723 ApplyCamePart3_f32_r3r6_cross00_0285 OnXpuProfiling] [dispatcher.py:322]: 424: synced 'apply_came_part3_xpu_plugin.py' for missing module 'apply_came_part3_xpu_plugin' 
+2026-08-24 15:02:46,460 [INFO] [1223146 MP MT] [instance_base.py:287]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 1 ET: 28s Rev: 8ce88708a                     |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_9589 V100 ???C IMPORTANT  | 1223723 3r6_cross00_0285 OnXpuProfiling       RUNNING  5s  |
+| AIC   0  % 100  Mhz / 1650 Mhz            |                                                            |
+| VEC   0  % ???? Mhz                       |                                                            |
+| HBM   11 % 3200 Mhz Bandwidth: 0  %       |                                                            |
++--------------------------------------------------------------------------------------------------------+ 
+2026-08-24 15:02:53,872 [INFO] [1223723 ApplyCamePart3_f32_r3r6_cross00_0285 OnReturning] [profiling.py:505]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-08-24 15:02:53,875 [INFO] [1223146 MP MT] [instance_base.py:136]: ttk Profiling complete 
+2026-08-24 15:02:53,914 [INFO] [1223146 MP MT] [heartbeat_manager.py:141]: tenant fac7f5018f03 deleted on 127.0.0.1:19094 
+2026-08-24 15:02:56,553 [INFO] [1223146 MP MT] [instance_base.py:311]: 
+==================== TTK Test Summary ===================
+  Total    : 1
+  PASS     : 1
+  FAIL     : 0
+  SKIP/NA  : 0
+  PassRate : 100.00%  (1/1)
+========================================================= 

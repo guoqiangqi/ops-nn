@@ -1,0 +1,8 @@
+testcase_name	failed_outputs	reasons
+ApplyCamePart3_bf16_r1r5_m1048576_0230	2	out2:small value ErrorCount ratio exceeded: 2.26>2.0
+ApplyCamePart3_f32_r3r6_cross16_0333	3	out3:ratio exceeded: rmse(3.91>1.5)
+ApplyCamePart3_f32_r1r5_m65535_0210	1,3	out1:ratio exceeded: rmse(2.41>1.5); out3:ratio exceeded: rmse(2.41>1.5)
+ApplyCamePart3_f16_r1r5_n65535_0208	2,3	out2:ratio exceeded: rmse(3.01>1.5); out3:ratio exceeded: rmse(3.01>1.5)
+ApplyCamePart3_f16_r1r5_n65536_0214	2,3	out2:ratio exceeded: rmse(3.53>1.5); out3:ratio exceeded: rmse(3.53>1.5)
+ApplyCamePart3_bf16_r2_optattr_0_0381	3	out3:ratio exceeded: rmse(3.43>1.5)
+ApplyCamePart3_bf16_r3r6_cross02_0293	3	out3:ratio exceeded: rmse(3.04>1.5)
