@@ -60,8 +60,8 @@ bool CheckHardwareSupport()
 {
     const char* socName = aclrtGetSocName();
     if (socName == nullptr) {
-        LOG_PRINT("Warning: Cannot get SOC name, skip hardware check\n");
-        return true;
+        LOG_PRINT("Warning: Cannot get SOC name, skip test\n");
+        return false;
     }
 
     LOG_PRINT("Current SOC: %s\n", socName);
