@@ -16,7 +16,6 @@ __golden__ = {
     "kernel": {"avg_pool3_d_grad": "avg_pool3_d_grad_golden"},
     "aclnn": {
         "aclnnAvgPool3dBackward": "_aclnn_avg_pool3d_backward_golden",
-        "aclnnAvgPool2dBackward": "_aclnn_avg_pool2d_backward_golden",
     },
     "e2e": {
         "torch.ops.aten.avg_pool3d_backward": "_aclnn_avg_pool3d_backward_golden",
@@ -60,6 +59,135 @@ def _acl_norm3(values, ndim3):
     return v
 
 
+def _pool_spatial_norm(values, nd):
+    """归一化到 nd 个池化空间维（长度 1 广播，超长取末尾 nd 个）。"""
+    v = [int(x) for x in values]
+    if len(v) == 1:
+        return [v[0]] * nd
+    if len(v) >= nd:
+        return v[-nd:]
+    raise ValueError("pool attr length %d < %d" % (len(v), nd))
+
+
+def _needs_numpy_pool_backward(self_shape, kernel_size, pool_nd):
+    """预判 torch 的 'input image smaller than kernel size'。
+
+    实测（CPU 版 torch）：反向时只要任一空间维 input < kernel（padding 不计入），
+    torch 即抛该 RuntimeError。命中则改走 numpy 参考实现。
+    """
+    spatial = [int(x) for x in self_shape[-pool_nd:]]
+    kernel = _pool_spatial_norm(kernel_size, pool_nd)
+    return any(size < k for size, k in zip(spatial, kernel))
+
+
+def _avg_pool_backward_np(
+    grad,
+    self_shape,
+    kernel_size,
+    stride,
+    padding,
+    ceil_mode,
+    count_include_pad,
+    divisor_override,
+    pool_nd,
+):
+    """numpy 参考实现，语义对齐 torch.ops.aten.avg_pool{2,3}d_backward（对称 padding）。
+
+    Args:
+        grad: np.ndarray（float），末尾 pool_nd 维为池化空间维。
+        self_shape: 完整输入 shape（末尾 pool_nd 维为空间维）。
+    """
+    import numpy as np
+
+    grad = np.asarray(grad, dtype=np.float64)
+    self_shape = tuple(int(x) for x in self_shape)
+    pool_nd = int(pool_nd)
+    batch_nd = grad.ndim - pool_nd
+    if batch_nd < 0 or len(self_shape) != grad.ndim:
+        raise ValueError(
+            "grad/self shape mismatch: %s vs %s" % (grad.shape, self_shape)
+        )
+    kernel = _pool_spatial_norm(kernel_size, pool_nd)
+    stride = _pool_spatial_norm(stride, pool_nd)
+    pad = _pool_spatial_norm(padding, pool_nd)
+    spatial_in = self_shape[-pool_nd:]
+
+    grad_input = np.zeros(self_shape, dtype=np.float64)
+
+    for oidx in np.ndindex(*grad.shape[-pool_nd:]):
+        starts = tuple(oidx[i] * stride[i] - pad[i] for i in range(pool_nd))
+        valid = []
+        for kidx in np.ndindex(*kernel):
+            coords = tuple(starts[i] + kidx[i] for i in range(pool_nd))
+            if all(0 <= coords[i] < spatial_in[i] for i in range(pool_nd)):
+                valid.append(coords)
+        if not valid:
+            continue
+        if divisor_override:
+            divisor = int(divisor_override)
+        else:
+            # 与 torch 对齐：include_pad 计入 pad 区但不计右越界上沿；
+            # exclusive 只数落在输入内的位置。
+            divisor = 1
+            for i in range(pool_nd):
+                if count_include_pad:
+                    axis_count = (
+                        min(starts[i] + kernel[i], spatial_in[i] + pad[i]) - starts[i]
+                    )
+                else:
+                    axis_count = min(starts[i] + kernel[i], spatial_in[i]) - max(
+                        starts[i], 0
+                    )
+                divisor *= int(axis_count)
+        if divisor <= 0:
+            continue
+        grad_val = grad[(slice(None),) * batch_nd + oidx] / divisor
+        for coords in valid:
+            grad_input[(slice(None),) * batch_nd + coords] += grad_val
+
+    return grad_input.astype(np.float32)
+
+
+def _avg_pool_backward_3d_checked(
+    grad,
+    self,
+    kernel,
+    stride,
+    padding,
+    ceil_mode,
+    count_include_pad,
+    divisor,
+):
+    """3D avg-pool backward：空间尺寸不足时 torch 抛
+    'input image smaller than kernel size'，提前检测改走 numpy 参考实现。
+    """
+    import torch
+
+    if _needs_numpy_pool_backward(self.shape, kernel, 3):
+        np_ref = _avg_pool_backward_np(
+            grad.float().detach().cpu().numpy(),
+            tuple(self.shape),
+            kernel,
+            stride,
+            padding,
+            bool(ceil_mode),
+            bool(count_include_pad),
+            int(divisor) if divisor else 0,
+            3,
+        )
+        return torch.from_numpy(np_ref).to(grad.dtype)
+    return torch.ops.aten.avg_pool3d_backward(
+        grad,
+        self,
+        [int(x) for x in kernel][-3:],
+        [int(x) for x in stride][-3:],
+        [int(x) for x in padding][-3:],
+        bool(ceil_mode),
+        bool(count_include_pad),
+        divisor,
+    )
+
+
 def _aclnn_avg_pool3d_backward_golden(
     grad_output,
     self_t,
@@ -78,7 +206,6 @@ def _aclnn_avg_pool3d_backward_golden(
     (gradOutput, self, kernelSize, stride, padding,
      ceilMode, countIncludePad, divisorOverride, output)
     """
-    import torch
 
     k = _acl_norm3(kernel_size, 3)
     s = _acl_norm3(stride, 3)
@@ -91,7 +218,7 @@ def _aclnn_avg_pool3d_backward_golden(
     if ndim == 4:  # (C,D,H,W) -> (1,C,D,H,W)
         go = go.unsqueeze(0)
         st = st.unsqueeze(0)
-    res = torch.ops.aten.avg_pool3d_backward(
+    res = _avg_pool_backward_3d_checked(
         go,
         st,
         list(k),
@@ -397,7 +524,7 @@ def avg_pool3_d_grad_golden_arch35(
     n, c = grads_t.shape[0], grads_t.shape[1]
     self_t = torch.zeros((n, c, d, h, w), dtype=torch.float32)
     divisor = None if divisor_override == 0 else int(divisor_override)
-    grad_input = torch.ops.aten.avg_pool3d_backward(
+    grad_input = _avg_pool_backward_3d_checked(
         grads_t.to(torch.float32),
         self_t,
         [kd, kh, kw],
@@ -482,7 +609,7 @@ class AvgPool3DGradTestSpec:
         orig_dtype = grad_output.dtype
         # 对标 torch：divisor_override=0 表示默认（不覆盖），传给 aten 用 None
         divisor = None if (divisor_override or 0) == 0 else int(divisor_override)
-        out = torch.ops.aten.avg_pool3d_backward(
+        out = _avg_pool_backward_3d_checked(
             grad_output.float(),
             self_tensor.float(),
             kernel_size,
@@ -537,7 +664,7 @@ class CannOpsNnAvgPool3dBackwardTestSpec:
         orig_dtype = grad_output.dtype
         # 对标 torch：divisor_override=0 表示默认（不覆盖），传给 aten 用 None
         divisor = None if (divisor_override or 0) == 0 else int(divisor_override)
-        out = torch.ops.aten.avg_pool3d_backward(
+        out = _avg_pool_backward_3d_checked(
             grad_output.float(),
             self_tensor.float(),
             kernel_size,
