@@ -34,6 +34,8 @@ constexpr const uint32_t STREAMK_BATCHDOUT = 1;
 constexpr const uint32_t STREAMK_HWOUT = 2;
 constexpr const uint64_t ONE_DIM = 1;
 constexpr uint32_t L0C_DTYPE_BYTE = 4; // 注意，修改此处值需要联动修改其它cc文件中同名的定义，后续优化，一份定义
+constexpr uint32_t PURE_MAIN_ROUND_RATIO = 90; // 纯主轮利用率阈值(%)，blockTotalCnt需达到core_num的90%方可采纳
+constexpr uint32_t PERCENT_BASE = 100; // 百分比基数，配合PURE_MAIN_ROUND_RATIO做整数运算避免浮点
 
 bool Conv3DBackpropFilterV2StreamKTiling::IsCapable()
 {
@@ -116,8 +118,16 @@ ge::graphStatus Conv3DBackpropFilterV2StreamKTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-void Conv3DBackpropFilterV2StreamKTiling::AdjustSmallCaseBaseBlockForStreamK(uint64_t nBlockCnt)
+void Conv3DBackpropFilterV2StreamKTiling::AdjustSmallCaseBaseBlockForStreamK(uint64_t totalCnt, uint64_t nBlockCnt)
 {
+    // 若HWout和BatchDout不满足StreamK的分核，则不调整基本块
+    uint64_t splitCoreNum = platformInfo_.core_num / totalCnt;
+    if ((platformInfo_.core_num % totalCnt == 0) &&
+        ((static_cast<uint64_t>(runInfo_.batch * runInfo_.dout) >= splitCoreNum) ||
+         (static_cast<uint64_t>(runInfo_.ho) >= splitCoreNum))) {
+        return;
+    }
+
     int64_t mCntMax = std::min(Ops::Base::CeilDiv(mmInfo_.mValue, static_cast<uint64_t>(BLOCK_CUBE)),
                                static_cast<uint64_t>(platformInfo_.core_num)) /
                       runInfo_.kd / runInfo_.real_g / nBlockCnt;
@@ -160,8 +170,17 @@ void Conv3DBackpropFilterV2StreamKTiling::AdjustSmallCaseBaseBlockForStreamK(uin
     }
 }
 
-void Conv3DBackpropFilterV2StreamKTiling::AdjustSmallCaseBaseBlockForSingleCoreN(uint64_t mBlockCnt, uint64_t nBlockCnt)
+void Conv3DBackpropFilterV2StreamKTiling::AdjustSmallCaseBaseBlockForSingleCoreN()
 {
+    uint64_t mBlockCnt = Ops::Base::CeilDiv(mmInfo_.mValue, static_cast<uint64_t>(blockTiling_.singleCoreM));
+    uint64_t nBlockCnt = Ops::Base::CeilDiv(mmInfo_.nValue, static_cast<uint64_t>(blockTiling_.singleCoreN));
+    uint64_t totalCnt = mBlockCnt * nBlockCnt * runInfo_.kd * runInfo_.real_g;
+    if (totalCnt < (platformInfo_.core_num >> 1) || totalCnt >= platformInfo_.core_num ||
+        blockTiling_.blockBaseN < blockTiling_.blockBaseM) {
+        return;
+    }
+
+    OP_LOGD(opName_, "begin adjust the block baseN: totalCnt[%lu]", totalCnt);
     int64_t hkwkc0 = static_cast<int64_t>(runInfo_.kh) * runInfo_.kw * BLOCK_CUBE;
     int64_t nCntMax = std::min(Ops::Base::CeilDiv(mmInfo_.nValue, static_cast<uint64_t>(hkwkc0)),
                                platformInfo_.core_num / runInfo_.kd / runInfo_.real_g / mBlockCnt);
@@ -207,28 +226,119 @@ void Conv3DBackpropFilterV2StreamKTiling::AdjustSmallCaseBaseBlock()
     uint64_t nBlockCnt = Ops::Base::CeilDiv(mmInfo_.nValue, static_cast<uint64_t>(blockTiling_.singleCoreN));
     uint64_t totalCnt = mBlockCnt * nBlockCnt * runInfo_.kd * runInfo_.real_g;
     // 若基本块数量能够做一轮计算，则不调整基本块大小，保持最优基本块
-    if ((totalCnt >= platformInfo_.core_num)) {
+    if (totalCnt >= platformInfo_.core_num) {
         return;
     }
 
-    // 若HWout和BatchDout不满足StreamK的分核，则不调整基本块
-    uint64_t splitCoreNum = platformInfo_.core_num / totalCnt;
-    if ((platformInfo_.core_num % totalCnt == 0) &&
-        ((static_cast<uint64_t>(runInfo_.batch * runInfo_.dout) >= splitCoreNum) ||
-         (static_cast<uint64_t>(runInfo_.ho) >= splitCoreNum))) {
+    // 调整baseM，使核间切K时能分满核
+    AdjustSmallCaseBaseBlockForStreamK(totalCnt, nBlockCnt);
+    // 调整baseN，是core_num/2 < totalCnt < core_num场景下能更多分满核
+    AdjustSmallCaseBaseBlockForSingleCoreN();
+    // 调整baseM/baseN，使totalCnt < core_num/2走一轮纯主轮且核利用率超90%
+    AdjustSmallCaseBaseBlockForPureMainRound();
+}
+
+void Conv3DBackpropFilterV2StreamKTiling::AdjustSmallCaseBaseBlockForPureMainRound()
+{
+    uint64_t mBlockCnt = Ops::Base::CeilDiv(mmInfo_.mValue, static_cast<uint64_t>(blockTiling_.singleCoreM));
+    uint64_t nBlockCnt = Ops::Base::CeilDiv(mmInfo_.nValue, static_cast<uint64_t>(blockTiling_.singleCoreN));
+    uint64_t totalCnt = mBlockCnt * nBlockCnt * runInfo_.kd * runInfo_.real_g;
+    // 已是纯主轮或格式不支持确定性计算时，DoStreamKTiling会设NO_STREAMK_CALC，无需调整
+    if (totalCnt > (platformInfo_.core_num >> 1) || deterNotSupportFormat_) {
         return;
     }
 
-    AdjustSmallCaseBaseBlockForStreamK(nBlockCnt);
+    // 第一阶段：尝试调整baseM，使totalCnt达到core_num的90%以上
+    if (AdjustBaseMForPureMainRound(nBlockCnt)) {
+        return;
+    }
 
+    // 第二阶段：baseM调整后仍不足，尝试调整baseN
     mBlockCnt = Ops::Base::CeilDiv(mmInfo_.mValue, static_cast<uint64_t>(blockTiling_.singleCoreM));
     nBlockCnt = Ops::Base::CeilDiv(mmInfo_.nValue, static_cast<uint64_t>(blockTiling_.singleCoreN));
     totalCnt = mBlockCnt * nBlockCnt * runInfo_.kd * runInfo_.real_g;
-    if (totalCnt > (platformInfo_.core_num >> 1) && totalCnt < platformInfo_.core_num &&
-        blockTiling_.blockBaseN >= blockTiling_.blockBaseM) {
-        OP_LOGD(opName_, "begin adjust the block baseN: totalCnt[%lu]", totalCnt);
-        AdjustSmallCaseBaseBlockForSingleCoreN(mBlockCnt, nBlockCnt);
+    if (totalCnt > (platformInfo_.core_num >> 1)) {
+        return;
     }
+
+    AdjustBaseNForPureMainRound(mBlockCnt, nBlockCnt);
+}
+
+bool Conv3DBackpropFilterV2StreamKTiling::AdjustBaseMForPureMainRound(uint64_t nBlockCnt)
+{
+    // 保证mCnt不超M维物理块数且totalCnt不超core_num
+    int64_t mCntMax = std::min(Ops::Base::CeilDiv(mmInfo_.mValue, static_cast<uint64_t>(BLOCK_CUBE)),
+                               platformInfo_.core_num / runInfo_.kd / runInfo_.real_g / nBlockCnt);
+    for (int64_t mCnt = mCntMax; mCnt >= 1; mCnt--) {
+        // 调整singleShapeM使基本块数量落入纯主轮区间，避免核间切K的累加和同步开销
+        uint64_t singleShapeM = Ops::Base::CeilAlign(Ops::Base::CeilDiv(mmInfo_.mValue, static_cast<uint64_t>(mCnt)),
+                                                     static_cast<uint64_t>(BLOCK_CUBE));
+        uint64_t mCntFixed = Ops::Base::CeilDiv(mmInfo_.mValue, singleShapeM);
+        uint64_t blockTotalCnt = mCntFixed * nBlockCnt * runInfo_.kd * runInfo_.real_g;
+        if (blockTotalCnt * PERCENT_BASE < platformInfo_.core_num * PURE_MAIN_ROUND_RATIO ||
+            blockTotalCnt > platformInfo_.core_num) {
+            continue;
+        }
+
+        if (singleShapeM * blockTiling_.blockBaseN * L0C_DTYPE_BYTE > platformInfo_.l0c_size) {
+            OP_LOGD(opName_, "pure main round adjust baseM exceed L0C size, stop adjust block baseM");
+            break;
+        }
+
+        OP_LOGD(opName_, "Adjust the block baseM for pure main round from [%u] to [%lu]", blockTiling_.blockBaseM,
+                singleShapeM);
+        blockTiling_.blockBaseK = GetBaseK(singleShapeM, blockTiling_.blockBaseN);
+        blockTiling_.blockBaseM = singleShapeM;
+        if (blockTiling_.blockBaseM * blockTiling_.blockBaseN * DB_ON * L0C_DTYPE_BYTE <= platformInfo_.l0c_size) {
+            blockTiling_.dbL0C = DB_ON;
+        } else {
+            blockTiling_.dbL0C = DB_OFF;
+        }
+
+        SetStepK4SplitMN();
+        if (!IsCurBlockL1Invalid()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool Conv3DBackpropFilterV2StreamKTiling::AdjustBaseNForPureMainRound(uint64_t mBlockCnt, uint64_t nBlockCnt)
+{
+    int64_t hkwkc0 = static_cast<int64_t>(runInfo_.kh) * runInfo_.kw * BLOCK_CUBE;
+    int64_t nCntMax = std::min(Ops::Base::CeilDiv(mmInfo_.nValue, static_cast<uint64_t>(hkwkc0)),
+                               platformInfo_.core_num / runInfo_.kd / runInfo_.real_g / mBlockCnt);
+    for (int64_t nCnt = nCntMax; nCnt > nBlockCnt; nCnt--) {
+        uint64_t singleCoreN = Ops::Base::CeilAlign(Ops::Base::CeilDiv(mmInfo_.nValue, static_cast<uint64_t>(nCnt)),
+                                                    static_cast<uint64_t>(hkwkc0));
+        uint64_t nCntFixed = Ops::Base::CeilDiv(mmInfo_.nValue, singleCoreN);
+        uint64_t blockTotalCnt = nCntFixed * mBlockCnt * runInfo_.kd * runInfo_.real_g;
+        if (blockTotalCnt * PERCENT_BASE < platformInfo_.core_num * PURE_MAIN_ROUND_RATIO ||
+            blockTotalCnt > platformInfo_.core_num) {
+            continue;
+        }
+
+        if (singleCoreN * blockTiling_.blockBaseM * L0C_DTYPE_BYTE > platformInfo_.l0c_size) {
+            OP_LOGD(opName_, "pure main round adjust baseN exceed L0C size, singleCoreN[%lu].", singleCoreN);
+            continue;
+        }
+
+        OP_LOGD(opName_, "Adjust the block baseN for pure main round from [%u] to [%lu]", blockTiling_.blockBaseN,
+                singleCoreN);
+        blockTiling_.blockBaseK = GetBaseK(blockTiling_.blockBaseM, singleCoreN);
+        blockTiling_.blockBaseN = singleCoreN;
+        if (blockTiling_.blockBaseM * blockTiling_.blockBaseN * DB_ON * L0C_DTYPE_BYTE <= platformInfo_.l0c_size) {
+            blockTiling_.dbL0C = DB_ON;
+        } else {
+            blockTiling_.dbL0C = DB_OFF;
+        }
+
+        SetStepK4SplitMN();
+        if (!IsCurBlockL1Invalid()) {
+            return true;
+        }
+    }
+    return false;
 }
 
 uint64_t Conv3DBackpropFilterV2StreamKTiling::GetSingleShapeKByStreamK()

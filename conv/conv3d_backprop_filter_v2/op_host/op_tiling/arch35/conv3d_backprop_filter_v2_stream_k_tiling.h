@@ -43,11 +43,17 @@ protected:
 private:
     void InitSplitWOI();
 
-    void AdjustSmallCaseBaseBlockForStreamK(uint64_t nBlockCnt);
+    void AdjustSmallCaseBaseBlockForStreamK(uint64_t totalCnt, uint64_t nBlockCnt);
 
-    void AdjustSmallCaseBaseBlockForSingleCoreN(uint64_t mBlockCnt, uint64_t nBlockCnt);
+    void AdjustSmallCaseBaseBlockForSingleCoreN();
 
     void AdjustSmallCaseBaseBlock();
+
+    void AdjustSmallCaseBaseBlockForPureMainRound();
+
+    bool AdjustBaseMForPureMainRound(uint64_t nBlockCnt);
+
+    bool AdjustBaseNForPureMainRound(uint64_t mBlockCnt, uint64_t nBlockCnt);
 
     uint64_t GetSingleShapeKByStreamK();
 
