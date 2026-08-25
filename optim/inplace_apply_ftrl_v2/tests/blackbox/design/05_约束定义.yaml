@@ -1,0 +1,324 @@
+# 隐式约束定义
+# 生成时间: 2026-08-05 21:19:22
+
+constraints:
+  - id: "IMPLICIT-SHAPE-var"
+    type: calculate
+    sources: [var.dimensions]
+    target: "var.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成var.shape"
+    implicit: True
+  - id: "IMPLICIT-RANGE-var"
+    type: calculate
+    sources: [var.dtype]
+    target: "var.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择var.value_range"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-accum"
+    type: calculate
+    sources: [accum.dimensions]
+    target: "accum.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成accum.shape"
+    implicit: True
+  - id: "IMPLICIT-RANGE-accum"
+    type: calculate
+    sources: [accum.dtype]
+    target: "accum.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择accum.value_range"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-linear"
+    type: calculate
+    sources: [linear.dimensions]
+    target: "linear.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成linear.shape"
+    implicit: True
+  - id: "IMPLICIT-RANGE-linear"
+    type: calculate
+    sources: [linear.dtype]
+    target: "linear.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择linear.value_range"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-grad"
+    type: calculate
+    sources: [grad.dimensions]
+    target: "grad.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成grad.shape"
+    implicit: True
+  - id: "IMPLICIT-RANGE-grad"
+    type: calculate
+    sources: [grad.dtype]
+    target: "grad.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择grad.value_range"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-lr"
+    type: calculate
+    sources: [lr.dimensions]
+    target: "lr.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成lr.shape"
+    implicit: True
+  - id: "IMPLICIT-RANGE-lr"
+    type: calculate
+    sources: [lr.dtype]
+    target: "lr.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择lr.value_range"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-l1"
+    type: calculate
+    sources: [l1.dimensions]
+    target: "l1.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成l1.shape"
+    implicit: True
+  - id: "IMPLICIT-RANGE-l1"
+    type: calculate
+    sources: [l1.dtype]
+    target: "l1.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择l1.value_range"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-l2"
+    type: calculate
+    sources: [l2.dimensions]
+    target: "l2.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成l2.shape"
+    implicit: True
+  - id: "IMPLICIT-RANGE-l2"
+    type: calculate
+    sources: [l2.dtype]
+    target: "l2.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择l2.value_range"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-l2_shrinkage"
+    type: calculate
+    sources: [l2_shrinkage.dimensions]
+    target: "l2_shrinkage.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成l2_shrinkage.shape"
+    implicit: True
+  - id: "IMPLICIT-RANGE-l2_shrinkage"
+    type: calculate
+    sources: [l2_shrinkage.dtype]
+    target: "l2_shrinkage.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择l2_shrinkage.value_range"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-lr_power"
+    type: calculate
+    sources: [lr_power.dimensions]
+    target: "lr_power.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成lr_power.shape"
+    implicit: True
+  - id: "IMPLICIT-RANGE-lr_power"
+    type: calculate
+    sources: [lr_power.dtype]
+    target: "lr_power.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择lr_power.value_range"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-var"
+    type: calculate
+    sources: [var.dimensions]
+    target: "var.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成var.shape"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-accum"
+    type: calculate
+    sources: [accum.dimensions]
+    target: "accum.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成accum.shape"
+    implicit: True
+  - id: "IMPLICIT-SHAPE-linear"
+    type: calculate
+    sources: [linear.dimensions]
+    target: "linear.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成linear.shape"
+    implicit: True
+  - id: "IMPLICIT-RANGE-multiplyLinearByLr"
+    type: calculate
+    sources: [multiplyLinearByLr.dtype]
+    target: "multiplyLinearByLr.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择multiplyLinearByLr.value_range"
+    implicit: True
+  - id: "IMPLICIT-VALUE-multiplyLinearByLr"
+    type: calculate
+    sources: [multiplyLinearByLr.value_range]
+    target: "multiplyLinearByLr.value"
+    expression: "derive_value_from_range(sources[0])"
+    description: "根据value_range生成multiplyLinearByLr.value"
+    implicit: True
+  - id: "IMPLICIT-RANGE-useLocking"
+    type: calculate
+    sources: [useLocking.dtype]
+    target: "useLocking.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择useLocking.value_range"
+    implicit: True
+  - id: "IMPLICIT-VALUE-useLocking"
+    type: calculate
+    sources: [useLocking.value_range]
+    target: "useLocking.value"
+    expression: "derive_value_from_range(sources[0])"
+    description: "根据value_range生成useLocking.value"
+    implicit: True
+
+  # ============================================================
+  # 显式跨张量约束 (proto.md §4 Shape 契约 + §2 dtype 组合)
+  # 必须排在隐式约束之后: 求解器对同一 target 取最后一个成功约束
+  # ============================================================
+
+  # ── dtype 等值: 9 输入 + 3 输出全部 = var.dtype (proto.md §2 same_as_first_input) ──
+  - id: "EXPLICIT-TYPE-accum"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "accum.dtype"
+    expression: "sources[0]"
+    description: "accum.dtype = var.dtype (proto.md §2: all 9 inputs share dtype)"
+  - id: "EXPLICIT-TYPE-linear"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "linear.dtype"
+    expression: "sources[0]"
+    description: "linear.dtype = var.dtype"
+  - id: "EXPLICIT-TYPE-grad"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "grad.dtype"
+    expression: "sources[0]"
+    description: "grad.dtype = var.dtype"
+  - id: "EXPLICIT-TYPE-lr"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "lr.dtype"
+    expression: "sources[0]"
+    description: "lr.dtype = var.dtype"
+  - id: "EXPLICIT-TYPE-l1"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "l1.dtype"
+    expression: "sources[0]"
+    description: "l1.dtype = var.dtype"
+  - id: "EXPLICIT-TYPE-l2"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "l2.dtype"
+    expression: "sources[0]"
+    description: "l2.dtype = var.dtype"
+  - id: "EXPLICIT-TYPE-l2_shrinkage"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "l2_shrinkage.dtype"
+    expression: "sources[0]"
+    description: "l2_shrinkage.dtype = var.dtype"
+  - id: "EXPLICIT-TYPE-lr_power"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "lr_power.dtype"
+    expression: "sources[0]"
+    description: "lr_power.dtype = var.dtype"
+  - id: "EXPLICIT-TYPE-var"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "var.dtype"
+    expression: "sources[0]"
+    description: "var.dtype = var.dtype"
+  - id: "EXPLICIT-TYPE-accum"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "accum.dtype"
+    expression: "sources[0]"
+    description: "accum.dtype = var.dtype"
+  - id: "EXPLICIT-TYPE-linear"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "linear.dtype"
+    expression: "sources[0]"
+    description: "linear.dtype = var.dtype"
+
+  # ── shape 等值: 4 路 data tensor shape 完全一致 (proto.md §4) ──
+  - id: "EXPLICIT-SHAPE-accum"
+    type: calculate
+    sources: ["var.shape"]
+    target: "accum.shape"
+    expression: "sources[0]"
+    description: "accum.shape = var.shape (proto.md §4: var/accum/linear/grad shape 一致)"
+  - id: "EXPLICIT-SHAPE-linear"
+    type: calculate
+    sources: ["var.shape"]
+    target: "linear.shape"
+    expression: "sources[0]"
+    description: "linear.shape = var.shape"
+  - id: "EXPLICIT-SHAPE-grad"
+    type: calculate
+    sources: ["var.shape"]
+    target: "grad.shape"
+    expression: "sources[0]"
+    description: "grad.shape = var.shape"
+
+  # ── 5 个标量 hyperparam shape 固定为 (1,) (proto.md §4: rank-0 标量广播到 var.shape) ──
+  - id: "EXPLICIT-SHAPE-lr"
+    type: calculate
+    sources: ["lr.shape"]
+    target: "lr.shape"
+    expression: "[1]"
+    description: "lr.shape 固定 (1,) (标量 hyperparam, 广播到 var.shape)"
+  - id: "EXPLICIT-SHAPE-l1"
+    type: calculate
+    sources: ["l1.shape"]
+    target: "l1.shape"
+    expression: "[1]"
+    description: "l1.shape 固定 (1,)"
+  - id: "EXPLICIT-SHAPE-l2"
+    type: calculate
+    sources: ["l2.shape"]
+    target: "l2.shape"
+    expression: "[1]"
+    description: "l2.shape 固定 (1,)"
+  - id: "EXPLICIT-SHAPE-l2_shrinkage"
+    type: calculate
+    sources: ["l2_shrinkage.shape"]
+    target: "l2_shrinkage.shape"
+    expression: "[1]"
+    description: "l2_shrinkage.shape 固定 (1,)"
+  - id: "EXPLICIT-SHAPE-lr_power"
+    type: calculate
+    sources: ["lr_power.shape"]
+    target: "lr_power.shape"
+    expression: "[1]"
+    description: "lr_power.shape 固定 (1,)"
+
+  # ── 输出 shape = 对应输入 shape (proto.md §4: 三路输出与对应输入同名 inplace, shape 直传) ──
+  - id: "EXPLICIT-SHAPE-var"
+    type: calculate
+    sources: ["var.shape"]
+    target: "var.shape"
+    expression: "sources[0]"
+    description: "var.shape = var.shape (inplace 输出 shape 直传)"
+  - id: "EXPLICIT-SHAPE-accum"
+    type: calculate
+    sources: ["accum.shape"]
+    target: "accum.shape"
+    expression: "sources[0]"
+    description: "accum.shape = accum.shape"
+  - id: "EXPLICIT-SHAPE-linear"
+    type: calculate
+    sources: ["linear.shape"]
+    target: "linear.shape"
+    expression: "sources[0]"
+    description: "linear.shape = linear.shape"
