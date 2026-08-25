@@ -138,6 +138,9 @@ REGISTER_TILING_DATA_CLASS(LayerNormGrad_600, LayerNormGradTilingDataGroupedRedu
 BEGIN_TILING_DATA_DEF(LayerNormGradTilingDataTransposeRegBase)
 TILING_DATA_FIELD_DEF(int64_t, row);
 TILING_DATA_FIELD_DEF(int64_t, col);
+TILING_DATA_FIELD_DEF(int32_t, pdxIsRequire);
+TILING_DATA_FIELD_DEF(int32_t, pdgammaIsRequire);
+TILING_DATA_FIELD_DEF(int32_t, pdbetaIsRequire);
 TILING_DATA_FIELD_DEF(float, epsilon);
 // Transpose backward (dx) fields
 TILING_DATA_FIELD_DEF(int64_t, transposeNfactorBlockAligned);
