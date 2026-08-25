@@ -31,8 +31,7 @@ protected:
     static void TearDownTestCase() { std::cout << "InplaceApplyFtrlV2TilingTest TearDown" << std::endl; }
 };
 
-static void DoTilingTest(ge::DataType varDtype, gert::StorageShape& varShape, gert::StorageShape& scalarShape,
-                         bool mulLinearByLr)
+static void DoTilingTest(ge::DataType varDtype, gert::StorageShape& varShape, gert::StorageShape& scalarShape)
 {
     std::string opType("InplaceApplyFtrlV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
@@ -76,8 +75,7 @@ static void DoTilingTest(ge::DataType varDtype, gert::StorageShape& varShape, ge
                       .NodeOutputTd(0, varDtype, fmt, fmt)
                       .NodeOutputTd(1, varDtype, fmt, fmt)
                       .NodeOutputTd(2, varDtype, fmt, fmt)
-                      .NodeAttrs({{"multiply_linear_by_lr", Ops::NN::AnyValue::CreateFrom<bool>(mulLinearByLr)},
-                                  {"use_locking", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
+                      .NodeAttrs({{"use_locking", Ops::NN::AnyValue::CreateFrom<bool>(false)}})
                       .TilingData(param.get())
                       .Workspace(wsSize)
                       .Build();
@@ -89,19 +87,40 @@ TEST_F(InplaceApplyFtrlV2TilingTest, tiling_fp32_1d_std)
 {
     gert::StorageShape varShape = {128};
     gert::StorageShape scalarShape = {1};
-    DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, false);
+    DoTilingTest(ge::DT_FLOAT, varShape, scalarShape);
 }
 
-TEST_F(InplaceApplyFtrlV2TilingTest, tiling_fp32_1d_mul_lr)
+TEST_F(InplaceApplyFtrlV2TilingTest, tiling_fp32_1d_large)
 {
     gert::StorageShape varShape = {1024};
     gert::StorageShape scalarShape = {1};
-    DoTilingTest(ge::DT_FLOAT, varShape, scalarShape, true);
+    DoTilingTest(ge::DT_FLOAT, varShape, scalarShape);
 }
 
 TEST_F(InplaceApplyFtrlV2TilingTest, tiling_fp16_2d)
 {
     gert::StorageShape varShape = {4, 128};
     gert::StorageShape scalarShape = {1};
-    DoTilingTest(ge::DT_FLOAT16, varShape, scalarShape, false);
+    DoTilingTest(ge::DT_FLOAT16, varShape, scalarShape);
+}
+
+TEST_F(InplaceApplyFtrlV2TilingTest, tiling_fp16_1d_large)
+{
+    gert::StorageShape varShape = {1024};
+    gert::StorageShape scalarShape = {1};
+    DoTilingTest(ge::DT_FLOAT16, varShape, scalarShape);
+}
+
+TEST_F(InplaceApplyFtrlV2TilingTest, tiling_bf16_1d_std)
+{
+    gert::StorageShape varShape = {512};
+    gert::StorageShape scalarShape = {1};
+    DoTilingTest(ge::DT_BF16, varShape, scalarShape);
+}
+
+TEST_F(InplaceApplyFtrlV2TilingTest, tiling_bf16_1d_large)
+{
+    gert::StorageShape varShape = {2048};
+    gert::StorageShape scalarShape = {1};
+    DoTilingTest(ge::DT_BF16, varShape, scalarShape);
 }

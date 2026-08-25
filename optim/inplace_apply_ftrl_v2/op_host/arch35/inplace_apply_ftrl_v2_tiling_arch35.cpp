@@ -41,8 +41,7 @@ constexpr uint32_t PERCENTAGE_BASE = 100;
 constexpr uint32_t MIN_TILING_BITS = 32768; // 32K bits, min granularity for multi-core split
 constexpr uint32_t FP32_DTYPE_SIZE = 4;     // sizeof(float32) in bytes
 constexpr uint32_t HALF_DTYPE_SIZE = 2;     // sizeof(float16/bfloat16) in bytes
-constexpr size_t ATTR_MULTIPLY_LINEAR_BY_LR_INDEX = 0;
-constexpr size_t ATTR_USE_LOCKING_INDEX = 1;
+constexpr size_t ATTR_USE_LOCKING_INDEX = 0;
 constexpr size_t MAX_DIM_NUM = 8;
 constexpr size_t NUM_INPUTS = 9;
 constexpr size_t NUM_DTYPE_BITS = 8;
@@ -111,8 +110,8 @@ static ge::graphStatus ValidateInputDtypes(gert::TilingContext* context, const c
     }
 
     auto varFormat = inputDesc->GetFormat().GetStorageFormat();
-    OP_CHECK_IF(varFormat != ge::FORMAT_ND,
-                OP_LOGE(opName, "var format must be ND, got %d", static_cast<int32_t>(varFormat)),
+    OP_CHECK_IF(varFormat != ge::FORMAT_ND && varFormat != ge::FORMAT_NCHW && varFormat != ge::FORMAT_NHWC,
+                OP_LOGE(opName, "var format must be ND/NCHW/NHWC, got %d", static_cast<int32_t>(varFormat)),
                 return ge::GRAPH_FAILED);
 
     for (size_t i = 1; i < NUM_INPUTS; i++) {
@@ -199,17 +198,6 @@ static uint32_t CalcBlockTiling(InplaceApplyFtrlV2TilingData* tiling, int64_t to
     return blockNum;
 }
 
-static void ReadMulLinearByLrAttr(gert::TilingContext* context, InplaceApplyFtrlV2TilingData* tiling)
-{
-    const gert::RuntimeAttrs* attrs = context->GetAttrs();
-    if (attrs != nullptr) {
-        const bool* mlblPtr = attrs->GetAttrPointer<bool>(ATTR_MULTIPLY_LINEAR_BY_LR_INDEX);
-        if (mlblPtr != nullptr) {
-            tiling->mulLinearByLr = *mlblPtr ? 1 : 0;
-        }
-    }
-}
-
 static ge::graphStatus InplaceApplyFtrlV2TilingFunc(gert::TilingContext* context)
 {
     OP_LOGI(context->GetNodeName(), "Enter InplaceApplyFtrlV2TilingFunc");
@@ -249,7 +237,6 @@ static ge::graphStatus InplaceApplyFtrlV2TilingFunc(gert::TilingContext* context
     uint32_t blockNum = CalcBlockTiling(tiling, totalElements, minDtypeBits, coreNum);
 
     tiling->totalElements = totalElements;
-    ReadMulLinearByLrAttr(context, tiling);
 
     context->SetBlockDim(blockNum);
 

@@ -45,8 +45,6 @@ namespace ge {
  * @li lr_power: A Tensor of the same type as "var", for the scaling factor. Must be a scalar.
  *
  *@par Attributes:
- * @li multiply_linear_by_lr: An optional bool. Defaults to "False".
- *     If "True", the gradient is scaled by lr before applying.
  * @li use_locking: An optional bool. Defaults to "False".
  *     If "True", updating of the "var" and "accum" tensors will be
  *     protected by a lock; otherwise the behavior is undefined,
@@ -76,7 +74,6 @@ REG_OP(InplaceApplyFtrlV2)
     .OUTPUT(var, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
     .OUTPUT(accum, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
     .OUTPUT(linear, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
-    .ATTR(multiply_linear_by_lr, Bool, false)
     .ATTR(use_locking, Bool, false)
     .OP_END_FACTORY_REG(InplaceApplyFtrlV2)
 

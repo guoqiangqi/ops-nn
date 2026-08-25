@@ -15,7 +15,7 @@
 
 InplaceApplyFtrlV2是FTRL-Proximal（Follow The Regularized Leader - Proximal）在线学习优化算法的单步参数更新算子，用于推荐系统与CTR预估等大规模稀疏特征训练阶段。算子根据当前batch梯度`grad`与一组超参，原地更新模型参数`var`、梯度平方累积`accum`、线性项`linear`三个跨调用持久的状态张量，并显式输出更新后的三者；通过L1正则化将`|linear| ≤ threshold`的权重直接置零，产生稀疏解。
 
-记 `gs = grad + 2.0 * l2_shrinkage * var`，`accum_new = accum + grad * grad`，`Δpow = accum_new^(-lr_power) - accum^(-lr_power)`。`multiply_linear_by_lr=false`时更新公式为：
+记 `gs = grad + 2.0 * l2_shrinkage * var`，`accum_new = accum + grad * grad`，`Δpow = accum_new^(-lr_power) - accum^(-lr_power)`。更新公式为：
 
 $$
 linear_{new} = linear + gs - \frac{\Delta pow \cdot var}{lr}
@@ -25,7 +25,7 @@ $$
 var_{new} = \begin{cases} \frac{l1 \cdot sign(linear_{new}) - linear_{new}}{accum_{new}^{(-lr\_power)}/lr + 2.0 \cdot l2}, & |linear_{new}| > l1 \\ 0, & |linear_{new}| \le l1 \end{cases}
 $$
 
-`multiply_linear_by_lr=true`时将`linear`重缩放到`lr`尺度空间，`out_linear = linear + gs \cdot lr - \Delta pow \cdot var`，分母改为 `accum_new^{(-lr\_power)} + 2.0 \cdot l2 \cdot lr`，阈值为 `l1 \cdot lr`，消除两处除以`lr`的运算；两条路径在`lr>0`时数学等价。`l2_shrinkage=0`时`gs=grad`，退化为FTRL V1行为。`out_accum = accum_new`（使用原始`grad`，非`gs`）。
+`l2_shrinkage=0`时`gs=grad`，退化为FTRL V1行为。`out_accum = accum_new`（使用原始`grad`，非`gs`）。
 
 ## 参数说明
 
@@ -130,13 +130,6 @@ $$
 <td>更新后的线性项，对应公式中linear；与linear同名inplace。</td>
 <td>BFLOAT16、FLOAT16、FLOAT</td>
 <td>ND</td>
-</tr>
-<tr>
-<td>multiply_linear_by_lr</td>
-<td>可选属性</td>
-<td>数值稳定性变体开关，默认false；true时linear更新用乘lr替代除lr，消除lr极小时的除法数值失稳。</td>
-<td>-</td>
-<td>-</td>
 </tr>
 <tr>
 <td>use_locking</td>
