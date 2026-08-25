@@ -203,8 +203,8 @@ class ApplyCamePart3TorchBenchmark:
         m_out = updated_m.to(m.dtype) if self.use_first_moment else m.clone()
         return [m_out, stat.sum(dim=1), stat.sum(dim=0), stat.sum().reshape(1)]
 
-    def __call__(self, u, m, eps, beta1, clip_threshold, sum_square_u, global_shape=None):
-        return self._compute_impl(u, m, eps, beta1, clip_threshold, sum_square_u, global_shape)
+    def __call__(self, u, m_in, eps, beta1, clip_threshold, sum_square_u, global_shape=None):
+        return self._compute_impl(u, m_in, eps, beta1, clip_threshold, sum_square_u, global_shape)
 
 
 class ApplyCamePart3TestSpec:
