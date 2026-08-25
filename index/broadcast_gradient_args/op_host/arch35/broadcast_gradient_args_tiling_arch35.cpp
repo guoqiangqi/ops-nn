@@ -105,6 +105,9 @@ public:
         int64_t tilingKey = maxRank <= ubMaxRank ? 0 : 1;
         context_->SetTilingKey(tilingKey);
 
+        // OutputShapeDependOnCompute 的 outShapeTensor 由框架挂在 workspace 上分配（nnopbase 中 workspaceLen +=
+        // outPutShapeSize）， tiling 必须调用 GetWorkspaceSizes(1) 预留 workspace 槽位，否则 args 参数整体错位， kernel
+        // 末尾的 tiling 形参会取到地址 0，GET_TILING_DATA 读 GM 地址 0，上板报 507035 / errcode 95。
         size_t* workspaces = context_->GetWorkspaceSizes(1);
         OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
         workspaces[0] = 0;
