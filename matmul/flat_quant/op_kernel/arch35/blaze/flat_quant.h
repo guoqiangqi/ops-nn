@@ -15,9 +15,9 @@
 
 #pragma once
 
-#include "blaze/attention/block/block_mmad_flat_quant.h"
+#include "blaze/attention/kernel/kernel_universal.h"
+#include "blaze/attention/block/block_mmad.h"
 #include "blaze/attention/block/block_scheduler_flat_quant.h"
-#include "blaze/attention/kernel/kernel_flat_quant.h"
 #include "blaze/attention/policy/dispatch_policy.h"
 #include "blaze/epilogue/block/block_epilogue_flat_quant.h"
 #include "blaze/epilogue/fusion/default_fusion_op.h"
@@ -45,9 +45,9 @@ __aicore__ inline void FlatQuantBlazeKernel(GM_ADDR aGM, GM_ADDR p1GM, GM_ADDR p
 
     using BlockScheduler = Blaze::Attention::Block::BlockSchedulerFlatQuant<
         AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>>;
-    using DispatchPolicy = Blaze::Attention::MatmulFlatQuant<Blaze::Attention::KernelFlatQuant>;
+    using DispatchPolicy = Blaze::Attention::BlockFlatQuant<Blaze::Attention::KernelFlatQuant>;
     using BlockMmad = Blaze::Attention::Block::BlockMmad<DispatchPolicy, AMatmulType, LayoutA, BMatmulType, LayoutB,
-                                                         CMatmulType, LayoutC, BiasMatmulType, LayoutC>;
+                                                         BiasMatmulType, LayoutC, CMatmulType, LayoutC>;
     using BlockEpilogue = Blaze::Epilogue::Block::BlockEpilogueFlatQuant<AType, OutType, BiasType>;
     using FusionOp = Blaze::Epilogue::Fusion::DefaultFusion<OutType, AType>;
 
