@@ -362,7 +362,7 @@ static ge::graphStatus Tiling4CrossEntropyLossGrad(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingPrepare4CrossEntropyLossGrad(gert::TilingParseContext* context)
+static ge::graphStatus TilingPrepare4CrossEntropyLossGrad(const gert::TilingParseContext* context)
 {
     if (context == nullptr) {
         OP_LOGE("CrossEntropyLossGrad", "Tiling context is nullptr");
