@@ -133,15 +133,15 @@ aclnnStatus aclnnBroadcastGradientArgsGetWorkspaceSize(const aclTensor* x1, cons
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    // 仅支持 ascend950（Regbase架构）
-    if (!Ops::NN::AclnnUtil::IsRegbase()) {
-        OP_LOGE(ACLNN_ERR_INNER, "BroadcastGradientArgs only support ascend950.");
-        return ACLNN_ERR_INNER;
-    }
-
     // 参数校验
     auto ret = CheckParams(x1, x2, y1, y2);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    // 仅支持 ascend950（Regbase架构）
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "BroadcastGradientArgs only support ascend950.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
 
     // 将输入转换为连续tensor
     auto x1Contiguous = l0op::Contiguous(x1, uniqueExecutor.get());

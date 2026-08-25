@@ -21,13 +21,14 @@
 using namespace op;
 using namespace std;
 
-// 根据真实架构设置期望值：950上期望archExpect，非950架构因IsRegbase检查在参数校验之前，统一期望ACLNN_ERR_INNER
+// 根据真实架构设置期望值：950上期望archExpect，非950架构因IsRegbase检查在参数校验之后，
+// 正常用例(archExpect=ACL_SUCCESS)期望ACLNN_ERR_PARAM_INVALID（架构检查），错误用例期望各自错误码
 static void ExpectArchCond(aclnnStatus aclRet, aclnnStatus archExpect)
 {
     if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) {
         EXPECT_EQ(aclRet, archExpect);
     } else {
-        EXPECT_EQ(aclRet, ACLNN_ERR_INNER);
+        EXPECT_EQ(aclRet, archExpect == ACL_SUCCESS ? ACLNN_ERR_PARAM_INVALID : archExpect);
     }
 }
 
@@ -553,7 +554,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend950_aclnnBroadcastGradientArgs_31_
 
 // ==================== 泛化用例：平台检查 ====================
 
-// 非Regbase平台（Ascend910B），应返回ACLNN_ERR_INNER
+// 非Regbase平台（Ascend910B），应返回ACLNN_ERR_PARAM_INVALID
 TEST_F(l2_broadcast_gradient_args_test, Ascend910B_aclnnBroadcastGradientArgs_32_non_regbase_platform)
 {
     op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
@@ -566,7 +567,7 @@ TEST_F(l2_broadcast_gradient_args_test, Ascend910B_aclnnBroadcastGradientArgs_32
 
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    ExpectArchCond(aclRet, ACLNN_ERR_INNER);
+    ExpectArchCond(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
 
 // ==================== 泛化用例：额外错误场景 ====================
