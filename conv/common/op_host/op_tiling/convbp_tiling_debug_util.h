@@ -47,7 +47,7 @@ std::string DebugString(const std::vector<T>& v)
 
 inline void DebugShape(gert::TilingContext* context, const int64_t index, std::vector<int64_t>& shape, bool isInput)
 {
-    const gert::Shape* shapePtr = isInput ? context->GetInputShape(index) : context->GetOutputShape(index);
+    auto shapePtr = isInput ? context->GetInputShape(index) : context->GetOutputShape(index);
     OP_CHECK_IF(shapePtr == nullptr, OP_LOGE(context->GetNodeName(), "get shape from context fail."), return);
     auto geShape = shapePtr->GetStorageShape();
     int32_t dimNum = geShape.GetDimNum();
@@ -64,7 +64,7 @@ inline TensorInfo GetTensorInfo(gert::TilingContext* context, int64_t index, boo
     OP_CHECK_IF(tensor == nullptr, OP_LOGE(context->GetNodeName(), "get tensor desc from context fail."), return info);
 
     if (dimCount == 1) {
-        const gert::Shape* shapePtr = context->GetInputShape(index);
+        auto shapePtr = context->GetInputShape(index);
         OP_CHECK_IF(shapePtr == nullptr, OP_LOGE(context->GetNodeName(), "get shape from context fail."), return info);
         info.shape = {shapePtr->GetStorageShape().GetDim(0)};
     } else {
