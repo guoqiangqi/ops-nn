@@ -19,10 +19,10 @@
 using namespace AscendC;
 
 extern "C" __global__ __aicore__ void apply_came_part3(GM_ADDR u, GM_ADDR m_in, GM_ADDR eps, GM_ADDR beta1,
-                                                        GM_ADDR clip_threshold, GM_ADDR sum_square_u,
-                                                        GM_ADDR global_shape, GM_ADDR m_out, GM_ADDR sum_u_r,
-                                                        GM_ADDR sum_u_c, GM_ADDR sum_u_rc, GM_ADDR workspace,
-                                                        GM_ADDR tiling)
+                                                       GM_ADDR clip_threshold, GM_ADDR sum_square_u,
+                                                       GM_ADDR global_shape, GM_ADDR m_out, GM_ADDR sum_u_r,
+                                                       GM_ADDR sum_u_c, GM_ADDR sum_u_rc, GM_ADDR workspace,
+                                                       GM_ADDR tiling)
 {
     if (workspace == nullptr) {
         return;
@@ -38,8 +38,8 @@ extern "C" __global__ __aicore__ void apply_came_part3(GM_ADDR u, GM_ADDR m_in, 
 
     TPipe pipe;
     NsApplyCamePart3::ApplyCamePart3Kernel<DTYPE_M_IN> op;
-    op.Init(u, m_in, eps, beta1, clip_threshold, sum_square_u, global_shape, m_out, sum_u_r, sum_u_c,
-            sum_u_rc, userWorkspace, &tilingData, &pipe);
+    op.Init(u, m_in, eps, beta1, clip_threshold, sum_square_u, global_shape, m_out, sum_u_r, sum_u_c, sum_u_rc,
+            userWorkspace, &tilingData, &pipe);
     op.Process();
     pipe.Destroy();
 }
