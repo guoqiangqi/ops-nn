@@ -1595,27 +1595,36 @@ bool IsCapableForToMultiMul(const aclTensor* self, const aclTensor* mat2, int8_t
     return true;
 }
 
-const aclTensor* TryToMultiMulTranspose(const aclTensor* self, const aclTensor* mat2, const aclTensor* out,
-                                        int8_t cubeMathType, aclOpExecutor* executor)
+void TryToMultiMulTranspose(const aclTensor*& self, const aclTensor*& mat2, int8_t cubeMathType,
+                            aclOpExecutor* executor)
 {
-    if (!IsCapableForToMultiMul(self, mat2, cubeMathType)) {
-        return nullptr;
-    }
-
     bool isATrans = IsTransposeLastTwoDims(self);
     bool isBTrans = IsTransposeLastTwoDims(mat2);
     if (!isATrans && isBTrans) {
-        return nullptr;
+        return;
     }
 
-    const aclTensor* newSelf = self;
-    if (isATrans) {
-        newSelf = l0op::Contiguous(self, executor);
-        CHECK_RET(newSelf != nullptr, nullptr);
+    auto selfShape = self->GetViewShape();
+    auto mat2Shape = mat2->GetViewShape();
+    int64_t mDim = isATrans ? selfShape.GetDim(1) : selfShape.GetDim(0);
+    int64_t kDim = isATrans ? selfShape.GetDim(0) : selfShape.GetDim(1);
+    int64_t nDim = isBTrans ? mat2Shape.GetDim(0) : mat2Shape.GetDim(1);
+    if (kDim == 1) {
+        return;
     }
 
-    const aclTensor* newMat2 = mat2;
-    if (!isBTrans) {
+    bool needFixA = isATrans && mDim != 1;
+    bool needFixB = !isBTrans && nDim != 1;
+    if (!needFixA && !needFixB) {
+        return;
+    }
+
+    if (needFixA) {
+        self = l0op::Contiguous(self, executor);
+        CHECK_RET(self != nullptr, return);
+    }
+
+    if (needFixB) {
         int64_t dimSize = mat2->GetViewShape().GetDimNum();
         std::vector<int64_t> permVec(dimSize);
         for (int64_t i = 0; i < dimSize; i++) {
@@ -1623,25 +1632,10 @@ const aclTensor* TryToMultiMulTranspose(const aclTensor* self, const aclTensor* 
         }
         std::swap(permVec[dimSize - 1], permVec[dimSize - 2]);
         auto perm = executor->AllocIntArray(permVec.data(), dimSize);
-        CHECK_RET(perm != nullptr, nullptr);
-        newMat2 = l0op::Transpose(mat2, perm, executor);
-        CHECK_RET(newMat2 != nullptr, nullptr);
+        CHECK_RET(perm != nullptr, return);
+        mat2 = l0op::Transpose(mat2, perm, executor);
+        CHECK_RET(mat2 != nullptr, return);
     }
-
-    newSelf = l0op::ReFormat(newSelf, op::Format::FORMAT_ND);
-    CHECK_RET(newSelf != nullptr, nullptr);
-    newMat2 = l0op::ReFormat(newMat2, op::Format::FORMAT_ND);
-    CHECK_RET(newMat2 != nullptr, nullptr);
-
-    constexpr int64_t OP_IMPL_MODE_HIGH_PRECISION = 0x4;
-    const aclTensor* mmOut = l0op::MatMulV3Nd(newSelf, newMat2, nullptr, false, true, false,
-                                              OP_IMPL_MODE_HIGH_PRECISION, executor);
-    CHECK_RET(mmOut != nullptr, nullptr);
-
-    auto mmTransdataOut = l0op::TransData(mmOut, op::Format::FORMAT_ND, 0, executor);
-    CHECK_RET(mmTransdataOut != nullptr, nullptr);
-
-    return mmTransdataOut;
 }
 
 /*
