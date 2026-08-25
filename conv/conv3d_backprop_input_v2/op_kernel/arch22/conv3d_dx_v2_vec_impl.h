@@ -88,7 +88,7 @@ public:
         weightGm.SetGlobalBuffer((__gm__ T*)weight, totalWeight);
         gradInputGm.SetGlobalBuffer((__gm__ T*)gradInput, totalGradIn);
 
-        pipe.InitBuffer(tmpBufWeightDilated, kernelH * alignedDilatedW * sizeof(T));
+        pipe.InitBuffer(tmpBufWeightDilated, dilatedHk * alignedDilatedW * sizeof(T));
         if constexpr (std::is_same<T, bfloat16_t>::value) {
             pipe.InitBuffer(tmpBufRowAcc, alignedWi * sizeof(float));
             pipe.InitBuffer(tmpBufProd, alignedWi * sizeof(float));
@@ -299,7 +299,7 @@ private:
                                        static_cast<int32_t>(dk) * dilationD - padFront;
                     if (di != static_cast<int32_t>(diRow)) continue;
 
-                    for (uint32_t i = 0; i < kernelH * alignedDilatedW; i++) {
+                    for (uint32_t i = 0; i < dilatedHk * alignedDilatedW; i++) {
                         weightDilated.SetValue(i, static_cast<T>(0));
                     }
                     const uint64_t wBase = (static_cast<uint64_t>(co) * cinPerGroup + ciLocal) *
@@ -433,7 +433,7 @@ private:
                                        static_cast<int32_t>(dk) * dilationD - padFront;
                     if (di != static_cast<int32_t>(diRow)) continue;
 
-                    for (uint32_t i = 0; i < kernelH * alignedDilatedW; i++) {
+                    for (uint32_t i = 0; i < dilatedHk * alignedDilatedW; i++) {
                         weightDilated.SetValue(i, T(0));
                     }
                     const uint64_t wBase = (static_cast<uint64_t>(co) * cinPerGroup + ciLocal) *
