@@ -165,8 +165,10 @@ static __aicore__ inline void LoadL0c2GmDual(Intf* self, const GlobalTensor<type
     L0CDeQue<Intf>(self, useC1Buf);
     SetEnAtomic<Intf>(self, enAtomic);
     using Intf1 = Convolution3DBackprop::Output1Intf<Intf>;
-    bool hasVectorScale = tiling_->quantMode0 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT) ||
-                          tiling_->quantMode1 == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT);
+    bool hasVectorScale = self->ctx.tiling_->quantMode0 ==
+                              static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT) ||
+                          self->ctx.tiling_->quantMode1 ==
+                              static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT);
     if (hasVectorScale) {
         event_t eventId = static_cast<event_t>(self->ctx.pipe_.FetchEventID(HardEvent::MTE2_FIX));
         SetFlag<HardEvent::MTE2_FIX>(eventId);
