@@ -242,6 +242,28 @@ REPLAY_OP_API = '''
 '''
 
 COMPILE_OP_API = '''
+    # check for prebuilt binary kernel before online compilation
+    _bin_info_cfg = os.path.join(PYF_PATH, "..", "..", "kernel", "config", soc_short, "binary_info_config.json")
+    if os.path.exists(_bin_info_cfg):
+        try:
+            import json as _json
+            with open(_bin_info_cfg) as _bf:
+                _bin_cfg = _json.load(_bf)
+            _op_bin = _bin_cfg.get("{}", {{}})
+            _bin_list = _op_bin.get("binaryList", [])
+            if _bin_list:
+                _json_rel = _bin_list[0].get("jsonPath", "")
+                _bin_json = os.path.join(PYF_PATH, "..", "..", "kernel", _json_rel)
+                _bin_json = os.path.abspath(_bin_json)
+                if os.path.exists(_bin_json):
+                    from asc_op_compile_base.common.context import get_context as _get_ctx
+                    _ctx = _get_ctx()
+                    if _ctx is not None:
+                        _ctx.add_build_res("json_file_path", _bin_json)
+                        print("use prebuilt binary kernel: " + _bin_json)
+                        return
+        except Exception as _e:
+            print("binary kernel check failed: " + str(_e))
     print("start compile Ascend C operator {}. kernel name is " + kernel_name)
     op_type = "{}"
     code_channel = get_code_channel(src, kernel_name, op_type, options)
@@ -607,7 +629,7 @@ class AdpBuilder(opdesc_parser.OpDesc):
                     self.input_type + self.output_type, self.output_init_value, self.output_shape_depend_on_compute,\
                     self.op_compile_option, abs_rel_kernel_src_path))
             else:
-                fd.write(COMPILE_OP_API.format(self.op_type, self.op_type, ', '.join(self.input_name),\
+                fd.write(COMPILE_OP_API.format(self.op_type, self.op_type, self.op_type, ', '.join(self.input_name),\
                     ', '.join(self.output_name), self.param_type_dynamic, self._build_mc2_ctx(),\
                     self.input_type + self.output_type, self.output_init_value, self.output_shape_depend_on_compute,\
                     self.op_compile_option))

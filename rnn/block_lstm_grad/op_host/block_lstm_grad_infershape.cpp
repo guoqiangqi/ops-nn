@@ -1,0 +1,37 @@
+/*!
+ * \file block_lstm_grad_infershape.cpp
+ * \brief InferShape for BlockLstmGrad.
+ */
+#include "log/log.h"
+#include "register/op_impl_registry.h"
+#include "exe_graph/runtime/infer_shape_context.h"
+#include "exe_graph/runtime/infer_datatype_context.h"
+
+namespace ge {
+
+static ge::graphStatus InferShape4BlockLstmGrad(gert::InferShapeContext* context)
+{
+    const int mapIn[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+    for (int k = 0; k < 8; ++k) {
+        const gert::Shape* in = context->GetInputShape(mapIn[k]);
+        gert::Shape* out = context->GetOutputShape(k);
+        if (in == nullptr || out == nullptr) {
+            return GRAPH_FAILED;
+        }
+        *out = *in;
+    }
+    return GRAPH_SUCCESS;
+}
+
+static ge::graphStatus InferDataType4BlockLstmGrad(gert::InferDataTypeContext* context)
+{
+    const auto dt = context->GetInputDataType(1);
+    for (size_t k = 0; k < 8; ++k) {
+        context->SetOutputDataType(k, dt);
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(BlockLstmGrad).InferShape(InferShape4BlockLstmGrad).InferDataType(InferDataType4BlockLstmGrad);
+
+}   // namespace ge

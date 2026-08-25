@@ -1,0 +1,141 @@
+/*!
+ * \file block_lstm_grad_tiling.cpp
+ * \brief Unified BlockLSTMGrad (V1+V2) -- TilingFunc. fp32, Ascend 950PR.
+ */
+#include <cstdio>
+#include <cstring>
+#include "register/tilingdata_base.h"
+#include "register/op_impl_registry.h"
+#include "tiling/platform/platform_ascendc.h"
+#include "../op_kernel/arch35/block_lstm_grad_tiling.h"
+#include "../../block_lstm/op_host/proj_budget.h"
+#include "grad_budget.h"
+
+namespace optiling {
+
+BEGIN_TILING_DATA_DEF(BlockLstmGradTilingDataRaw)
+    TILING_DATA_FIELD_DEF_ARR(uint8_t, sizeof(BlockLstmGradTilingData), raw);
+END_TILING_DATA_DEF;
+REGISTER_TILING_DATA_CLASS(BlockLstmGrad, BlockLstmGradTilingDataRaw)
+
+#define BLSTM_REFUSE(why)                                                                          \
+    do {                                                                                           \
+        fprintf(stderr, "[BlockLstmGrad tiling] refused: %s (%s:%d)\n", (why), __FILE__,           \
+                __LINE__);                                                                         \
+        return ge::GRAPH_FAILED;                                                                   \
+    } while (0)
+
+static ge::graphStatus TilingFuncGrad(gert::TilingContext* context)
+{
+    auto* td = context->GetTilingData<BlockLstmGradTilingData>();
+    const gert::StorageShape* xs = context->GetInputShape(1);
+    const gert::StorageShape* cs = context->GetInputShape(2);
+    const gert::StorageShape* ws = context->GetInputShape(4);
+    if (td == nullptr) {
+        BLSTM_REFUSE("tiling data buffer is null");
+    }
+    if (xs == nullptr || cs == nullptr || ws == nullptr) {
+        BLSTM_REFUSE("x / cs_prev / w shape missing");
+    }
+    if (xs->GetStorageShape().GetDimNum() != 3 || cs->GetStorageShape().GetDimNum() != 2) {
+        BLSTM_REFUSE("expected x rank 3 and cs_prev rank 2");
+    }
+    const uint32_t T = (uint32_t)xs->GetStorageShape().GetDim(0);
+    const uint32_t B = (uint32_t)xs->GetStorageShape().GetDim(1);
+    const uint32_t I = (uint32_t)xs->GetStorageShape().GetDim(2);
+    const uint32_t H = (uint32_t)cs->GetStorageShape().GetDim(1);
+    if (T == 0 || B == 0 || I == 0 || H == 0) {
+        BLSTM_REFUSE("a zero extent in T / B / I / H");
+    }
+    if (ws->GetStorageShape().GetDim(0) != (int64_t)(I + H) ||
+        ws->GetStorageShape().GetDim(1) != (int64_t)(blv2::GATES * H)) {
+        BLSTM_REFUSE("w is not [I+H, 4H]");
+    }
+
+    auto* attrs = context->GetAttrs();
+    bool usePeephole = false;
+    uint32_t gateOrder = 0;
+    if (attrs != nullptr) {
+        const bool* up = attrs->GetAttrPointer<bool>(0);
+        if (up != nullptr) { usePeephole = *up; }
+        const char* go = attrs->GetAttrPointer<char>(1);
+        if (go != nullptr) {
+            if (strcmp(go, "icfo") == 0 || strcmp(go, "ICFO") == 0) {
+                gateOrder = 1;
+            } else if (strcmp(go, "ifco") == 0 || strcmp(go, "IFCO") == 0) {
+                gateOrder = 0;
+            } else {
+                BLSTM_REFUSE("gate_order must be 'icfo' or 'ifco'");
+            }
+        }
+    }
+
+    uint32_t seqLenMax = T;
+    const gert::Tensor* slm = context->GetInputTensor(0);
+    if (slm != nullptr && slm->GetShapeSize() >= 1) {
+        const int64_t* p = slm->GetData<int64_t>();
+        if (p != nullptr && *p >= 0 && *p <= (int64_t)T) {
+            seqLenMax = (uint32_t)*p;
+        }
+    }
+
+    const uint32_t mBlk = fwd::PickRowsPerBlock(B, blg::MAX_CLUSTERS);
+    uint32_t tcX = 0, iChunk = 0, tcW = 0, jChunk = 0;
+    if (mBlk == 0 || B % mBlk != 0) {
+        BLSTM_REFUSE("no rows-per-cluster that divides B exactly");
+    }
+    if (!blg::RecurrenceFits(B, I, H, T, mBlk)) {
+        BLSTM_REFUSE("the reverse recurrence does not fit on chip at this H");
+    }
+    if (!blg::PickGradTiling(B, I, H, T, seqLenMax, mBlk, &tcX, &iChunk, &tcW, &jChunk)) {
+        BLSTM_REFUSE("no tiling for the dX / dW phases fits on chip");
+    }
+
+    td->batch = B; td->inputSize = I; td->hiddenSize = H; td->timeStep = T;
+    td->seqLenMax = seqLenMax;
+    td->rowsPerBlock = mBlk;
+    td->blockDim = B / mBlk;
+    td->tChunkX = tcX;
+    td->iChunk = iChunk;
+    td->tChunkW = tcW;
+    td->jChunk = jChunk;
+    td->reduceMode = 1;
+    td->usePeephole = usePeephole ? 1 : 0;
+    td->gateOrder = gateOrder;
+
+    td->offDg = 0;
+    td->offXhT = T * B * blv2::GATES * H;
+
+    const size_t xhTSize = (size_t)td->blockDim * (I + H) * T * mBlk;
+    td->offWPar = td->offXhT + xhTSize;
+    td->offBPar = td->offWPar + (size_t)td->blockDim * (I + H) * blv2::GATES * H;
+    td->offPeepPar = td->offBPar + (size_t)td->blockDim * 2 * blv2::GATES * H;
+
+    const size_t wsFloats = (size_t)td->offPeepPar + (size_t)td->blockDim * 2 * 3 * H;
+    context->SetBlockDim(td->blockDim);
+    (void)context->SetScheduleMode(1U);
+    size_t sysWs = 16UL * 1024 * 1024;
+    if (context->GetPlatformInfo() != nullptr) {
+        auto plat = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+        sysWs = (size_t)plat.GetLibApiWorkSpaceSize();
+    }
+    size_t* wsSizes = context->GetWorkspaceSizes(1);
+    if (wsSizes == nullptr) {
+        BLSTM_REFUSE("the tiling context returned no workspace slot");
+    }
+    wsSizes[0] = sysWs + wsFloats * sizeof(float);
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus TilingParseGrad([[maybe_unused]] gert::TilingParseContext* context)
+{
+    return ge::GRAPH_SUCCESS;
+}
+
+}   // namespace optiling
+
+struct BlockLstmGradCompileInfo {};
+
+IMPL_OP_OPTILING(BlockLstmGrad)
+    .Tiling(optiling::TilingFuncGrad)
+    .TilingParse<BlockLstmGradCompileInfo>(optiling::TilingParseGrad);

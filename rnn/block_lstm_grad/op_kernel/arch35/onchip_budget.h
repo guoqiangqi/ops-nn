@@ -1,0 +1,94 @@
+/* onchip_budget.h -- the on-chip capacities and the pure-scalar layout arithmetic built on them.
+ *
+ * WHY THIS IS A SEPARATE HEADER FROM cube_helper.h
+ * -----------------------------------------------
+ * The host has to compute the SAME buffer layout the kernel does, so it can refuse a shape before
+ * launching rather than let the kernel overflow a buffer on chip -- the one failure mode with no
+ * error message at all. `CH_BOTH` (below) already lets one definition serve both passes of a
+ * bisheng-compiled `.asc`.
+ *
+ * ⚠ But an operator's `op_host` is compiled by **g++**, not by bisheng, and cube_helper.h includes
+ * `kernel_operator.h` unconditionally. So a host that lives outside the `.asc` cannot reach that
+ * arithmetic at all, and would have to keep its own copy -- which is precisely the drift this
+ * mechanism exists to prevent. Everything in this file is plain C++ with no AscendC dependency, so
+ * BOTH kinds of host can include it.
+ *
+ * Nothing here may acquire an AscendC dependency. If something needs one, it belongs in
+ * cube_helper.h instead.
+ */
+#ifndef ONCHIP_BUDGET_H
+#define ONCHIP_BUDGET_H
+
+#include <cstdint>
+
+namespace ch {
+
+/* ⚠ HOW ONE PIECE OF ARITHMETIC SERVES BOTH THE KERNEL AND THE HOST.
+ *
+ * bisheng compiles each .asc TWICE -- a device pass with __CCE_AICORE__ defined, then a host pass.
+ * A plain function is implicitly __host__ and CANNOT be called from a __global__ __aicore__ body
+ * ("call to __host__ function from __global__ __aicore__ function"), while an __aicore__ function
+ * is harmless to merely define on the host pass. The asymmetry is one-directional, so this macro
+ * gives each pass the decoration it needs from a SINGLE definition. */
+#ifdef __CCE_AICORE__
+#define CH_BOTH __aicore__ inline
+#else
+#define CH_BOTH inline
+#endif
+
+constexpr uint32_t CUBE_BLOCK = 16;     // the M-side fractal edge -- NOT type dependent
+constexpr uint32_t C0_BYTES = 32;       // ⚠ BYTES. AscendC also has a `C0_SIZE = 16` in
+                                        // matmul_tiling_base.h which is in ELEMENTS and assumes
+                                        // a 2-byte type. Always annotate the unit.
+constexpr uint32_t BT_ALIGN = 64;       // bias-table burst granularity
+
+/* On-chip capacities for dav_3510, from the toolkit's own header rather than from memory:
+ * $ASCEND_HOME_PATH/<arch>/include/pto/common/buffer_limits.hpp, PTO_NPU_ARCH_A5 branch.
+ * ⚠ L0C is 256KB on Ascend 950PR but only 128KB on A2/A3 -- one more thing that does not port backwards. */
+constexpr uint32_t CAP_L1 = 512 * 1024;
+constexpr uint32_t CAP_L0A = 64 * 1024;
+constexpr uint32_t CAP_L0B = 64 * 1024;
+constexpr uint32_t CAP_L0C = 256 * 1024;
+constexpr uint32_t CAP_BT = 4 * 1024;
+constexpr uint32_t CAP_UB = 248 * 1024;   // per AIV, and there are two of them
+
+CH_BOTH uint32_t CeilDiv(uint32_t a, uint32_t b) { return (a + b - 1) / b; }
+CH_BOTH uint32_t CeilAlign(uint32_t a, uint32_t b) { return CeilDiv(a, b) * b; }
+
+/* C0 in ELEMENTS for T. This is the one place the fractal's type dependence lives. */
+template <typename T>
+CH_BOTH constexpr uint32_t C0() { return C0_BYTES / sizeof(T); }
+
+/* ---------------------------------------------------------------------------------------------
+ * Bump -- runtime layout of one on-chip buffer.
+ *
+ * With compile-time shapes the offsets were a column of `constexpr` expressions, each of which had
+ * to be right by inspection. With runtime shapes they must be computed, and an offset that is one
+ * plane short ALIASES TWO BUFFERS SILENTLY. A bump allocator makes that unrepresentable, and its
+ * high-water mark `cur` is exactly what the capacity check needs -- so the check reads the real
+ * layout instead of a re-derivation of it.
+ *
+ * ⚠ Every allocation is rounded up to 32 BYTES. The DataCopy family expresses lengths and strides
+ * in 32-byte blocks, so a tensor that does not start on that boundary shifts by a whole block.
+ * ------------------------------------------------------------------------------------------- */
+struct Bump {
+    uint32_t cur;
+
+    CH_BOTH explicit Bump(uint32_t base = 0) : cur(base) {}
+    CH_BOTH uint32_t Take(uint32_t bytes)
+    {
+        uint32_t o = cur;
+        cur += CeilAlign(bytes, C0_BYTES);
+        return o;
+    }
+    // convenience: `elems` of T
+    template <typename T>
+    CH_BOTH uint32_t TakeT(uint32_t elems)
+    {
+        return Take(elems * sizeof(T));
+    }
+};
+
+}   // namespace ch
+
+#endif   // ONCHIP_BUDGET_H
