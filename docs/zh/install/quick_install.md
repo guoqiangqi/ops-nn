@@ -106,7 +106,7 @@
 
     2. **安装CANN包**
 
-        请单击[下载链接](https://ascend.devcloud.huaweicloud.com/artifactory/cann-run-mirror/software/master/)，选择最新时间版本，并根据产品型号和环境架构下载对应包。安装命令如下，更多指导参考《[CANN快速安装](https://www.hiascend.com/cann/download)》。
+        请单击[下载链接](https://www.hiascend.com/cann/download?versionId=782&ids=d806%2Ch0501%2Ch0601%2Ch0703)，选择最新时间版本，并根据产品型号和环境架构下载对应包。安装命令如下，更多指导参考《[CANN快速安装](https://www.hiascend.com/cann/download)》。
 
         - 安装CANN toolkit包
 
