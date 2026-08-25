@@ -244,6 +244,29 @@ ge::graphStatus SwigluGroupGradArch35Tiling::ParseAttrs()
     return ge::GRAPH_SUCCESS;
 }
 
+int64_t SwigluGroupGradArch35Tiling::CalcSplitHiddenBytes(int64_t chunkH, int64_t alignedHiddenSize, int64_t dt,
+                                                          bool useUltraWideSimd) const
+{
+    int64_t chunks = CeilDivHost(alignedHiddenSize, chunkH);
+    int64_t dyQBytes = chunkH * dt;
+    int64_t xQBytes = 2 * chunkH * dt;
+    int64_t dxOutQBytes = 2 * chunkH * dt;
+    int64_t veccalcBytes = dt < FP32_BYTES_HOST ? 3 * chunkH * FP32_BYTES_HOST : 0;
+    int64_t yOriginBytes = 0;
+    if (isWeight_ && isYOrigin_) {
+        yOriginBytes = chunkH * dt;
+        if (dt < FP32_BYTES_HOST) {
+            yOriginBytes += chunkH * FP32_BYTES_HOST;
+        }
+    }
+    int64_t dwAccumBytes = useUltraWideSimd ?
+                               0 :
+                               AlignUpHost(AlignUpHost(chunks, VEC_ALIGN_HOST) * FP32_BYTES_HOST, ubAlignBytes_);
+    int64_t weightBytes = isWeight_ ? AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, ubAlignBytes_) : 0;
+    int64_t dwOutBytes = isWeight_ ? AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, ubAlignBytes_) : 0;
+    return dyQBytes + xQBytes + dxOutQBytes + veccalcBytes + yOriginBytes + dwAccumBytes + weightBytes + dwOutBytes;
+}
+
 ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
 {
     int64_t alignedHiddenSize = AlignUpHost(hiddenSize_, VEC_ALIGN_HOST);
@@ -361,32 +384,6 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
     }
 
     if (splitHidden == 1) {
-        auto calcSplitBytes = [&](int64_t chunkH) -> int64_t {
-            int64_t chunks = CeilDivHost(alignedHiddenSize, chunkH);
-            int64_t dyQBytes = chunkH * dt;
-            int64_t xQBytes = 2 * chunkH * dt;
-            int64_t dxOutQBytes = 2 * chunkH * dt;
-            int64_t veccalcBytes = 0;
-            if (dt < FP32_BYTES_HOST) {
-                veccalcBytes += chunkH * FP32_BYTES_HOST;
-                veccalcBytes += 2 * chunkH * FP32_BYTES_HOST;
-            }
-            int64_t yOriginBytes = 0;
-            if (isWeight_ && isYOrigin_) {
-                yOriginBytes += chunkH * dt;
-                if (dt < FP32_BYTES_HOST) {
-                    yOriginBytes += chunkH * FP32_BYTES_HOST;
-                }
-            }
-            int64_t dwAccumBytes = useUltraWideSimd ? 0 :
-                                                      AlignUpHost(AlignUpHost(chunks, VEC_ALIGN_HOST) * FP32_BYTES_HOST,
-                                                                  ubAlignBytes_);
-            int64_t weightBytes = isWeight_ ? AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, ubAlignBytes_) : 0;
-            int64_t dwOutBytes = isWeight_ ? AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, ubAlignBytes_) : 0;
-            return dyQBytes + xQBytes + dxOutQBytes + veccalcBytes + yOriginBytes + dwAccumBytes + weightBytes +
-                   dwOutBytes;
-        };
-
         int64_t perElementBytes = 5 * dt;
         if (dt < FP32_BYTES_HOST) {
             perElementBytes += 3 * FP32_BYTES_HOST;
@@ -413,7 +410,8 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
         if (ubChunkH < VEC_ALIGN_HOST) {
             ubChunkH = VEC_ALIGN_HOST;
         }
-        while (ubChunkH >= VEC_ALIGN_HOST && calcSplitBytes(ubChunkH) > ubUsable) {
+        while (ubChunkH >= VEC_ALIGN_HOST &&
+               CalcSplitHiddenBytes(ubChunkH, alignedHiddenSize, dt, useUltraWideSimd) > ubUsable) {
             ubChunkH -= VEC_ALIGN_HOST;
         }
         OP_CHECK_IF(
@@ -460,12 +458,13 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
                 alignedMaxTaskElements = AlignUpHost(maxTaskElements, VEC_ALIGN_HOST);
             }
 
-            OP_CHECK_IF(fixedTreeTaskCount <= 0 || alignedMaxTaskElements <= 0 ||
-                            calcSplitBytes(alignedMaxTaskElements) > ubUsable,
-                        OP_LOGE(tilingContext->GetNodeName(),
-                                "ultra-wide fixed-tree tile does not fit UB: tasks=%ld, tile=%ld, ub=%ld",
-                                fixedTreeTaskCount, alignedMaxTaskElements, ubUsable),
-                        return ge::GRAPH_FAILED);
+            OP_CHECK_IF(
+                fixedTreeTaskCount <= 0 || alignedMaxTaskElements <= 0 ||
+                    CalcSplitHiddenBytes(alignedMaxTaskElements, alignedHiddenSize, dt, useUltraWideSimd) > ubUsable,
+                OP_LOGE(tilingContext->GetNodeName(),
+                        "ultra-wide fixed-tree tile does not fit UB: tasks=%ld, tile=%ld, ub=%ld", fixedTreeTaskCount,
+                        alignedMaxTaskElements, ubUsable),
+                return ge::GRAPH_FAILED);
             splitHidden = SIMD_ULTRAWIDE_SPLIT_MODE_HOST;
             ubChunkH = alignedMaxTaskElements;
             numChunksPerRow = fixedTreeTaskCount;
@@ -542,22 +541,55 @@ bool SwigluGroupGradArch35Tiling::IsCapable()
     // shapes no longer fall through to SIMT.
     bool useUltraWideSimd = totalRows_ > 0 && totalRows_ <= SIMD_ULTRAWIDE_MAX_ROWS_HOST &&
                             hiddenSize_ >= SIMD_ULTRAWIDE_MIN_H_HOST && isWeight_ == 1 && isYOrigin_ == 1;
-    if (useUltraWideSimd) {
-        return true;
-    }
 
     // Short rows are better handled by SIMT: each thread owns one row and the
     // scalar lanes are not wasted. H == 1 also has a dedicated SIMT fast path.
     bool vectorLaneUsable = hiddenSize_ >= VL_FP32_ARCH35 / 2;
-    if (!vectorLaneUsable || totalRows_ <= 0) {
+    if ((!useUltraWideSimd && !vectorLaneUsable) || totalRows_ <= 0) {
         return false;
     }
 
     int64_t usefulCoreTarget = std::max<int64_t>(1, CeilDivHost(coreNumAll_, 2));
     int64_t hiddenVectorTileNum = CeilDivHost(hiddenSize_, VEC_ALIGN_HOST);
     int64_t hiddenTilesNeededPerRow = CeilDivHost(usefulCoreTarget, totalRows_);
+    if (!useUltraWideSimd && hiddenVectorTileNum < hiddenTilesNeededPerRow) {
+        return false;
+    }
 
-    return hiddenVectorTileNum >= hiddenTilesNeededPerRow;
+    int64_t alignedHiddenSize = AlignUpHost(hiddenSize_, VEC_ALIGN_HOST);
+    int64_t dt = gradYDtype == ge::DT_FLOAT ? FP32_BYTES_HOST : FP16_BYTES_HOST;
+    int64_t ubUsable = static_cast<int64_t>(ubSize_) - UB_MARGIN_BYTES;
+    if (ubUsable <= 0) {
+        return false;
+    }
+
+    int64_t perElementBytes = 5 * dt;
+    if (dt < FP32_BYTES_HOST) {
+        perElementBytes += 3 * FP32_BYTES_HOST;
+    }
+    if (isWeight_ && isYOrigin_) {
+        perElementBytes += dt;
+        if (dt < FP32_BYTES_HOST) {
+            perElementBytes += FP32_BYTES_HOST;
+        }
+    }
+    int64_t minFixedBytes = AlignUpHost(VEC_ALIGN_HOST * FP32_BYTES_HOST, ubAlignBytes_) +
+                            (isWeight_ ? 2 * AlignUpHost(FP32_ALIGN_HOST * FP32_BYTES_HOST, ubAlignBytes_) : 0);
+    if (perElementBytes <= 0 || ubUsable <= minFixedBytes) {
+        return false;
+    }
+
+    int64_t ubChunkH = FloorAlignHost((ubUsable - minFixedBytes) / perElementBytes, VEC_ALIGN_HOST);
+    ubChunkH = std::min(ubChunkH, alignedHiddenSize);
+    if (ubChunkH < VEC_ALIGN_HOST) {
+        return false;
+    }
+    while (ubChunkH >= VEC_ALIGN_HOST &&
+           CalcSplitHiddenBytes(ubChunkH, alignedHiddenSize, dt, useUltraWideSimd) > ubUsable) {
+        ubChunkH -= VEC_ALIGN_HOST;
+    }
+
+    return ubChunkH >= VEC_ALIGN_HOST;
 }
 
 ge::graphStatus SwigluGroupGradArch35Tiling::DoOpTiling()
