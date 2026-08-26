@@ -31,7 +31,7 @@ public:
     explicit ExtendConvTransposeV2Tiling(gert::TilingContext* context) : Conv3DDXV2InnerProductTiling(context)
     {
         Reset();
-        opType_ = optiling::OpTypeV2::kExtendConvTranspose;
+        opType_ = optiling::OpTypeV2::kExtendConvTransposeV2;
     }
     ~ExtendConvTransposeV2Tiling() override = default;
 };
@@ -41,7 +41,7 @@ public:
     explicit ExtendConvTransposeV2SmallKernelTiling(gert::TilingContext* context) : Conv3DDXV2SmallKernelTiling(context)
     {
         Reset();
-        opType_ = optiling::OpTypeV2::kExtendConvTranspose;
+        opType_ = optiling::OpTypeV2::kExtendConvTransposeV2;
     }
     ~ExtendConvTransposeV2SmallKernelTiling() override = default;
 };
@@ -51,7 +51,7 @@ public:
     explicit ExtendConvTransposeV2SmallShapeTiling(gert::TilingContext* context) : Conv3DDXV2SmallShapeTiling(context)
     {
         Reset();
-        opType_ = optiling::OpTypeV2::kExtendConvTranspose;
+        opType_ = optiling::OpTypeV2::kExtendConvTransposeV2;
     }
     ~ExtendConvTransposeV2SmallShapeTiling() override = default;
 };
@@ -61,7 +61,7 @@ public:
     explicit ExtendConvTransposeV2FullLoadTiling(gert::TilingContext* context) : Conv3DDXV2FullLoadTiling(context)
     {
         Reset();
-        opType_ = optiling::OpTypeV2::kExtendConvTranspose;
+        opType_ = optiling::OpTypeV2::kExtendConvTransposeV2;
     }
     ~ExtendConvTransposeV2FullLoadTiling() override = default;
 };
@@ -72,7 +72,7 @@ public:
         : Conv3DDXV2InnerProductTiling(context)
     {
         Reset();
-        opType_ = optiling::OpTypeV2::kExtendConvTranspose;
+        opType_ = optiling::OpTypeV2::kExtendConvTransposeV2;
     }
     ~ExtendConvTransposeV2InnerProductTiling() override = default;
 };
@@ -82,7 +82,7 @@ public:
     explicit ExtendConvTransposeV2KernelSplitTiling(gert::TilingContext* context) : Conv3DDXV2KernelSplitTiling(context)
     {
         Reset();
-        opType_ = optiling::OpTypeV2::kExtendConvTranspose;
+        opType_ = optiling::OpTypeV2::kExtendConvTransposeV2;
     }
     ~ExtendConvTransposeV2KernelSplitTiling() override = default;
 };
@@ -93,7 +93,7 @@ public:
         : Conv3DDXV2KernelSplitFullLoadTiling(context)
     {
         Reset();
-        opType_ = optiling::OpTypeV2::kExtendConvTranspose;
+        opType_ = optiling::OpTypeV2::kExtendConvTransposeV2;
     }
     ~ExtendConvTransposeV2KernelSplitFullLoadTiling() override = default;
 };

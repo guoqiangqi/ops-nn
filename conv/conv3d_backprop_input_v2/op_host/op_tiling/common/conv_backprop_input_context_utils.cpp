@@ -549,7 +549,8 @@ static bool UpdateDtypeParams(const gert::TilingContext* context, Conv3dBpInputV
 {
     const auto op_name = context->GetNodeName();
 
-    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose ||
+        op_type == optiling::OpTypeV2::kExtendConvTransposeV2) {
         // Conv3DTranspose, index of x is 1, index of filter is 2
         otherParams.a_dtype = context->GetInputDesc(FILTER_INDEX)->GetDataType();
         otherParams.b_dtype = context->GetInputDesc(OUT_BACKPROP_INDEX)->GetDataType();
@@ -652,7 +653,9 @@ static bool CheckStorageFormat(const gert::TilingContext* context, size_t filter
     const auto op_name = context->GetNodeName();
 
     std::unordered_set<ge::Format> valid_out_bp_format;
-    if ((IsArchAfter35(context) || IsSocVersionFuse(context)) && op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+    if ((IsArchAfter35(context) || IsSocVersionFuse(context)) &&
+        (op_type == optiling::OpTypeV2::kExtendConvTranspose ||
+         op_type == optiling::OpTypeV2::kExtendConvTransposeV2)) {
         valid_out_bp_format = {ge::FORMAT_NCDHW};
     } else {
         valid_out_bp_format = {ge::FORMAT_NCDHW, ge::FORMAT_NDHWC};
@@ -661,14 +664,17 @@ static bool CheckStorageFormat(const gert::TilingContext* context, size_t filter
     std::unordered_set<ge::Format> valid_filter_format;
     if (IsSocVersionFuse(context)) {
         valid_filter_format = {ge::FORMAT_NDHWC, ge::FORMAT_FRACTAL_Z};
-    } else if (op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+    } else if (op_type == optiling::OpTypeV2::kExtendConvTranspose ||
+               op_type == optiling::OpTypeV2::kExtendConvTransposeV2) {
         valid_filter_format = {ge::FORMAT_NCDHW};
     } else {
         valid_filter_format = {ge::FORMAT_NCDHW, ge::FORMAT_NDHWC, ge::FORMAT_DHWCN};
     }
 
     std::unordered_set<ge::Format> valid_y_format;
-    if ((IsArchAfter35(context) || IsSocVersionFuse(context)) && op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+    if ((IsArchAfter35(context) || IsSocVersionFuse(context)) &&
+        (op_type == optiling::OpTypeV2::kExtendConvTranspose ||
+         op_type == optiling::OpTypeV2::kExtendConvTransposeV2)) {
         valid_y_format = {ge::FORMAT_NCDHW};
     } else {
         valid_y_format = {ge::FORMAT_NCDHW, ge::FORMAT_NDHWC};
@@ -844,7 +850,8 @@ static bool GetShapeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo&
     size_t out_backprop_input_index = static_cast<size_t>(OUT_BACKPROP_INDEX);
     size_t filter_input_index = static_cast<size_t>(FILTER_INDEX);
     // 转置的话，filter和out_backprop进行交换
-    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose ||
+        op_type == optiling::OpTypeV2::kExtendConvTransposeV2) {
         out_backprop_input_index = FILTER_INDEX;
         filter_input_index = OUT_BACKPROP_INDEX;
     }
@@ -906,7 +913,8 @@ static bool GetShapeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo&
                         "The formats of out_backprop and filter must be NDC1HWC0 and FRACTAL_Z_3D"),
                     return false);
         if (!isV2Impl || op_type == optiling::OpTypeV2::kConv3DTransposeV2 ||
-            op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+            op_type == optiling::OpTypeV2::kExtendConvTranspose ||
+            op_type == optiling::OpTypeV2::kExtendConvTransposeV2) {
             OP_CHECK_IF(y_format != ge::FORMAT_NDC1HWC0,
                         OP_LOGE_FOR_INVALID_FORMAT(op_name, "y", ge::TypeUtils::FormatToSerialString(y_format).c_str(),
                                                    "NDC1HWC0"),
@@ -1088,7 +1096,8 @@ static bool CheckCalPads(const gert::TilingContext* context, const Conv3dBpInput
                             runInfoV2.stride_w +
                         1;
     std::string check_input_name = (op_type == optiling::OpTypeV2::kConv3DTransposeV2 ||
-                                    op_type == optiling::OpTypeV2::kExtendConvTranspose) ?
+                                    op_type == optiling::OpTypeV2::kExtendConvTranspose ||
+                                    op_type == optiling::OpTypeV2::kExtendConvTransposeV2) ?
                                        "x" :
                                        "out_backprop";
     OP_CHECK_IF(
@@ -1120,7 +1129,8 @@ static bool CalPads(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
 {
     auto attrs = context->GetAttrs();
     size_t padding_attr_idx = kPaddingConv3dBpInputIdx;
-    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose ||
+        op_type == optiling::OpTypeV2::kExtendConvTransposeV2) {
         if (IsSocVersionFuse(context)) {
             padding_attr_idx = kPaddingExtendConvTransposeIdx;
         } else {
@@ -1161,7 +1171,8 @@ static bool CalPads(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
         runInfoV2.pad_r = pad_right;
     }
 
-    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose ||
+        op_type == optiling::OpTypeV2::kExtendConvTransposeV2) {
         OP_CHECK_IF(!HandleConv3DTranspose(context, runInfoV2, otherParams),
                     OP_LOGE(context, "Failed to process Conv3DTranspose."), return false);
     }
@@ -1694,7 +1705,8 @@ bool GetAttrAndDtypeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo&
     Shape strides_ncdhw;
     Shape dilations_ncdhw;
     ge::Format data_format = context->GetInputDesc(OUT_BACKPROP_INDEX)->GetOriginFormat();
-    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose ||
+        op_type == optiling::OpTypeV2::kExtendConvTransposeV2) {
         OP_CHECK_IF(!CheckTransposeAttr(context, otherParams), OP_LOGW(context, "check transpose attr failed"),
                     return false);
         data_format = context->GetInputDesc(FILTER_INDEX)->GetOriginFormat();
@@ -1710,7 +1722,8 @@ bool GetAttrAndDtypeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo&
                 OP_LOGE_FOR_INVALID_VALUE(op_name, "strides C", std::to_string(strides_ncdhw.c), "1"), return false);
 
     SetConvAttrs(runInfoV2, pads_data, strides_ncdhw, dilations_ncdhw, groups, otherParams);
-    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+    if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose ||
+        op_type == optiling::OpTypeV2::kExtendConvTransposeV2) {
         OP_CHECK_IF(!CheckTransposeOutputdingRange(context, runInfoV2, otherParams),
                     OP_LOGW(context, "check transpose attr failed"), return false);
     }
@@ -1724,7 +1737,8 @@ bool GetInputOutputFormat(const gert::TilingContext* context, Conv3dBpInputV2Run
     size_t bMatrixIndex = FILTER_INDEX;
     const char* opName = context->GetNodeName(); // 日志打印用，允许为空
 
-    if (opType == optiling::OpTypeV2::kConv3DTransposeV2 || opType == optiling::OpTypeV2::kExtendConvTranspose) {
+    if (opType == optiling::OpTypeV2::kConv3DTransposeV2 || opType == optiling::OpTypeV2::kExtendConvTranspose ||
+        op_type == optiling::OpTypeV2::kExtendConvTransposeV2) {
         aMatrixIndex = FILTER_INDEX;
         bMatrixIndex = OUT_BACKPROP_INDEX;
     }
@@ -1789,7 +1803,7 @@ bool Conv3DBackpropInputParseFunc(gert::TilingContext* context, optiling::OpType
 bool GetFusionMode(Conv3dBpInputV2RunInfo& runInfoV2, const char* opName, const gert::TilingContext* context,
                    optiling::OpTypeV2 opType)
 {
-    if (opType != optiling::OpTypeV2::kExtendConvTranspose) {
+    if (opType != optiling::OpTypeV2::kExtendConvTranspose && opType != optiling::OpTypeV2::kExtendConvTransposeV2) {
         return true;
     }
     auto attrs = context->GetAttrs();
@@ -1813,7 +1827,7 @@ bool GetFusionMode(Conv3dBpInputV2RunInfo& runInfoV2, const char* opName, const 
 bool GetImplMode(Conv3dBpInputV2RunInfo& runInfoV2, const char* opName, const gert::TilingContext* context,
                  optiling::OpTypeV2 opType)
 {
-    if (opType == optiling::OpTypeV2::kExtendConvTranspose) {
+    if (opType == optiling::OpTypeV2::kExtendConvTranspose || opType == optiling::OpTypeV2::kExtendConvTransposeV2) {
         return true;
     }
 
@@ -2607,7 +2621,8 @@ void SetInitOutput(Conv3dBpInputV2RunInfo& runInfoV2, const optiling::OpTypeV2 o
     int32_t doModulo = (otherParams.fmap_d_padding - otherParams.filter_d_dilation) % runInfoV2.stride_d;
     int32_t hoModulo = (otherParams.fmap_h_padding - otherParams.filter_h_dilation) % runInfoV2.stride_h;
     if (doModulo > runInfoV2.pad_t || hoModulo > runInfoV2.pad_d || runInfoV2.stride_h > otherParams.b_shape.h ||
-        ((opType == optiling::OpTypeV2::kConv3DTransposeV2 || opType == optiling::OpTypeV2::kExtendConvTranspose) &&
+        ((opType == optiling::OpTypeV2::kConv3DTransposeV2 || opType == optiling::OpTypeV2::kExtendConvTranspose ||
+          opType == optiling::OpTypeV2::kExtendConvTransposeV2) &&
          (otherParams.output_padding.output_padding_d > 0 || otherParams.output_padding.output_padding_h > 0)) ||
         runInfoV2.dilation_d > 1) {
         // 1 is init output with l0C, 2 is init output with l1, defualt is 0 means not init output
@@ -2662,7 +2677,8 @@ bool SetRunInfoToV2(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
         return false;
     }
 
-    if ((opType == optiling::OpTypeV2::kConv3DTransposeV2 || opType == optiling::OpTypeV2::kExtendConvTranspose) &&
+    if ((opType == optiling::OpTypeV2::kConv3DTransposeV2 || opType == optiling::OpTypeV2::kExtendConvTranspose ||
+         opType == optiling::OpTypeV2::kExtendConvTransposeV2) &&
         (!CheckTranspose(context->GetNodeName(), context) || !CheckBiasParams(context, otherParams))) {
         OP_LOGW(context, "params is invalid");
         return false;
