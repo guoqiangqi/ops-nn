@@ -52,9 +52,11 @@ static ge::graphStatus ValidateKsizeAttrs(gert::InferShapeContext* context, size
         return GRAPH_FAILED;
     }
     auto ksizeData = static_cast<const int64_t*>(ksize->GetData());
-    OP_CHECK_IF(ksizeData[0] != 1, OP_LOGE(opName_, "ksize[0] must be 1"), return GRAPH_FAILED);
-    size_t cDim = (hDim == 1) ? 3 : 1;  // NHWC: C=3, NCHW: C=1
-    OP_CHECK_IF(ksizeData[cDim] != 1, OP_LOGE(opName_, "ksize[C_dim] must be 1"), return GRAPH_FAILED);
+    OP_CHECK_IF(ksizeData[0] != 1, OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "ksize[0]",
+                std::to_string(ksizeData[0]).c_str(), "ksize[0] must be 1"), return GRAPH_FAILED);
+    size_t cDim = (hDim == 1) ? 3 : 1;
+    OP_CHECK_IF(ksizeData[cDim] != 1, OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "ksize[C_dim]",
+                std::to_string(ksizeData[cDim]).c_str(), "ksize[C_dim] must be 1"), return GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -163,9 +165,9 @@ static ge::graphStatus InferShape4MaxPoolExt2(gert::InferShapeContext* context)
         return ge::GRAPH_SUCCESS;
     }
 
-    // 校验输入维度 == 4（MDE §7.5 要求 infershape + tiling 双重校验）
     OP_CHECK_IF(inShape->GetDimNum() != INSHAPE_DIM_NUM,
-                OP_LOGE(opName_, "input shape dim must be 4, got %zu", inShape->GetDimNum()),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "input shape dim",
+                std::to_string(inShape->GetDimNum()).c_str(), "must be 4"),
                 return GRAPH_FAILED);
 
     // 从 data_format 属性确定 h_dim/w_dim
@@ -176,9 +178,10 @@ static ge::graphStatus InferShape4MaxPoolExt2(gert::InferShapeContext* context)
     size_t hDim = (fmtStr == "NHWC") ? 1 : 2;
     size_t wDim = (fmtStr == "NHWC") ? 2 : 3;
 
-    // 校验 ksize 属性（ksize 长度==4, ksize[0]==1, ksize[C_dim]==1）
+    // 校验 ksize 属性
     OP_CHECK_IF(ValidateKsizeAttrs(context, hDim) != ge::GRAPH_SUCCESS,
-                OP_LOGE(opName_, "ValidateKsizeAttrs error"), return GRAPH_FAILED);
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "ksize", "invalid", "ValidateKsizeAttrs error"),
+                return GRAPH_FAILED);
     auto paddingMode = attrs->GetAttrPointer<char>(EXT2_INDEX_PADDING);
     OP_CHECK_NULL_WITH_CONTEXT(context, paddingMode);
     auto it = std::find_if(kFuncMap.begin(), kFuncMap.end(),
@@ -195,15 +198,11 @@ static ge::graphStatus InferShape4MaxPoolExt2(gert::InferShapeContext* context)
 
 static ge::graphStatus InferDtype4MaxPoolExt2(gert::InferDataTypeContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "MaxPoolExt2InferDtype enter");
     auto inputDtype = context->GetInputDataType(0);
     context->SetOutputDataType(0, inputDtype);
-    OP_LOGD(context->GetNodeName(), "MaxPoolExt2InferDtype end");
     return GRAPH_SUCCESS;
 }
 
-// 无 InputsDataDependency（ksize/strides 是 ATTR，不是 INPUT tensor）
 IMPL_OP_INFERSHAPE(MaxPoolExt2)
-    .InferShape(InferShape4MaxPoolExt2)
-    .InferDataType(InferDtype4MaxPoolExt2);
+    .InferShape(InferShape4MaxPoolExt2);
 } // namespace ops

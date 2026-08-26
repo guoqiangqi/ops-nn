@@ -15,8 +15,8 @@
  *        Direct GM access for kH*kW window scan, small UB for UintDiv params.
  */
 
-#ifndef MAX_POOL_EXT2_V2_SIMT_H_
-#define MAX_POOL_EXT2_V2_SIMT_H_
+#ifndef MAX_POOL_EXT2_SIMT_H_
+#define MAX_POOL_EXT2_SIMT_H_
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
@@ -56,8 +56,10 @@ constexpr uint32_t OFF_NDIM      = 16;
 constexpr uint32_t OFF_CDIM      = 17;
 constexpr uint32_t PARAMS_UB_ELEMS = 24;  // 24 * 8B = 192B, 32B aligned
 
-// half -inf 位模式: 0xFC00
+// half -inf 位模式
 constexpr uint16_t FLOAT16_NEG_INF_BITS = 0xFC00;
+// float -inf 位模式
+constexpr uint32_t FLOAT32_NEG_INF_BITS = 0xFF800000u;
 
 /*!
  * \brief 获取类型最小值（padding 填充值），确保不干扰 max 结果
@@ -67,12 +69,10 @@ template <typename T>
 __simt_callee__ __aicore__ inline T GetNegInfValue()
 {
     if constexpr (std::is_same_v<T, float>) {
-        // float -inf: 0xFF800000
         union { uint32_t bits; float val; } u;
-        u.bits = 0xFF800000u;
+        u.bits = FLOAT32_NEG_INF_BITS;
         return u.val;
     } else if constexpr (std::is_same_v<T, half>) {
-        // half -inf: 0xFC00
         union { uint16_t bits; half val; } u;
         u.bits = FLOAT16_NEG_INF_BITS;
         return u.val;
@@ -279,4 +279,4 @@ __aicore__ inline void Process(
 }
 
 }  // namespace NsMaxPoolExt2
-#endif  // MAX_POOL_EXT2_V2_SIMT_H_
+#endif  // MAX_POOL_EXT2_SIMT_H_

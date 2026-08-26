@@ -20,16 +20,18 @@
 
 #include "arch35/max_pool_ext2_simt.h"
 
+using namespace AscendC;
+
 template <uint32_t schMode>
 __global__ __aicore__ void max_pool_ext2(GM_ADDR x, GM_ADDR y,
-                                             GM_ADDR workspace, GM_ADDR tiling)
+                                              GM_ADDR workspace, GM_ADDR tiling)
 {
-    AscendC::TPipe pipeBase;
+    TPipe pipeBase;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(MaxPoolExt2TilingData);
     GET_TILING_DATA_WITH_STRUCT(MaxPoolExt2TilingData, tilingData, tiling);
 
-    if constexpr (schMode == MAX_POOL_EXT2_V2_FORMAT_NCHW) {
+    if constexpr (schMode == MAX_POOL_EXT2_FORMAT_NCHW) {
         NsMaxPoolExt2::Process<DTYPE_X, false>(x, y, &tilingData);
     } else {
         NsMaxPoolExt2::Process<DTYPE_X, true>(x, y, &tilingData);

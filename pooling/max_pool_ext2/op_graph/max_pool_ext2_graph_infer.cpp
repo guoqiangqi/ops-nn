@@ -114,10 +114,8 @@ static ge::graphStatus InferShape4MaxPoolExt2(gert::InferShapeContext* context)
 
 static ge::graphStatus InferDtype4MaxPoolExt2(gert::InferDataTypeContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Begin to do InferDtype4MaxPoolExt2");
     auto inputDtype = context->GetInputDataType(IDX_0);
     context->SetOutputDataType(IDX_0, inputDtype);
-    OP_LOGD(context->GetNodeName(), "End to do InferDtype4MaxPoolExt2");
     return GRAPH_SUCCESS;
 }
 

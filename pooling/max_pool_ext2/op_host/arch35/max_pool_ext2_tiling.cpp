@@ -70,9 +70,11 @@ static ge::graphStatus ValidateAttrs(gert::TilingContext* context, size_t hDim, 
     auto ksizeData = static_cast<const int64_t*>(ksize->GetData());
     kH = ksizeData[hDim];
     kW = ksizeData[wDim];
-    OP_CHECK_IF(ksizeData[0] != 1, OP_LOGE(opName_, "ksize[0] must be 1"), return ge::GRAPH_FAILED);
-    size_t cDim = (hDim == 1) ? 3 : 1;  // NHWC: C=3, NCHW: C=1
-    OP_CHECK_IF(ksizeData[cDim] != 1, OP_LOGE(opName_, "ksize[C_dim] must be 1"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ksizeData[0] != 1, OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "ksize[0]",
+                std::to_string(ksizeData[0]).c_str(), "ksize[0] must be 1"), return ge::GRAPH_FAILED);
+    size_t cDim = (hDim == 1) ? 3 : 1;
+    OP_CHECK_IF(ksizeData[cDim] != 1, OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "ksize[C_dim]",
+                std::to_string(ksizeData[cDim]).c_str(), "ksize[C_dim] must be 1"), return ge::GRAPH_FAILED);
 
     // 校验 strides
     auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(EXT2_INDEX_STRIDES);
@@ -91,6 +93,11 @@ static ge::graphStatus ValidateAttrs(gert::TilingContext* context, size_t hDim, 
                     (std::to_string(sH) + ", " + std::to_string(sW)).c_str(),
                     "strides must be greater than 0"),
                 return ge::GRAPH_FAILED);
+    OP_CHECK_IF(stridesData[0] != 1, OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "strides[0]",
+                std::to_string(stridesData[0]).c_str(), "strides[0] must be 1"), return ge::GRAPH_FAILED);
+    size_t sCDim = (hDim == 1) ? 3 : 1;
+    OP_CHECK_IF(stridesData[sCDim] != 1, OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "strides[C_dim]",
+                std::to_string(stridesData[sCDim]).c_str(), "strides[C_dim] must be 1"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -123,7 +130,8 @@ static ge::graphStatus ComputeOutputShapeAndPadding(gert::TilingContext* context
     }
     // 输出维度不能为负
     OP_CHECK_IF(outH < 0 || outW < 0,
-                OP_LOGE(opName_, "outH=%ld or outW=%ld is negative", outH, outW),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "outH/outW",
+                (std::to_string(outH) + ", " + std::to_string(outW)).c_str(), "output dimension is negative"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -142,7 +150,8 @@ static ge::graphStatus Tiling4MaxPoolExt2(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, inputShapePtr);
     auto inputShape = inputShapePtr->GetStorageShape();
     OP_CHECK_IF(inputShape.GetDimNum() != INSHAPE_DIM_NUM,
-                OP_LOGE(opName_, "input shape dim must be 4, got %zu", inputShape.GetDimNum()),
+                OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "input shape dim",
+                std::to_string(inputShape.GetDimNum()).c_str(), "must be 4"),
                 return ge::GRAPH_FAILED);
 
     // 3. 从 data_format 属性确定 H/W 维度位置
@@ -208,8 +217,8 @@ static ge::graphStatus Tiling4MaxPoolExt2(gert::TilingContext* context)
     // 8. 设置 BlockDim 和 TilingKey
     context->SetBlockDim(needCoreNum);
     uint64_t tilingKey = isNHWC ?
-        GET_TPL_TILING_KEY(MAX_POOL_EXT2_V2_FORMAT_NHWC) :
-        GET_TPL_TILING_KEY(MAX_POOL_EXT2_V2_FORMAT_NCHW);
+        GET_TPL_TILING_KEY(MAX_POOL_EXT2_FORMAT_NHWC) :
+        GET_TPL_TILING_KEY(MAX_POOL_EXT2_FORMAT_NCHW);
     context->SetTilingKey(tilingKey);
 
     // 9. 设置 workspace（仅系统 workspace）

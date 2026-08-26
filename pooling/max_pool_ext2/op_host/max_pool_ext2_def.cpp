@@ -10,7 +10,7 @@
 
 /*!
  * \file max_pool_ext2_def.cpp
- * \brief OpDef for MaxPoolExt2 (compatible with TensorFlow tf.nn.max_pool2d)
+ * \brief OpDef for MaxPoolExt2
  */
 
 #include "register/op_def_registry.h"
@@ -18,28 +18,26 @@
 namespace ops {
 class MaxPoolExt2 : public OpDef {
 public:
-    // 8 种 dtype（与 SE 文档 5.3 节数据类型组合一致）
-    const std::vector<ge::DataType> maxPoolExt2V2XDataType = {ge::DT_FLOAT16, ge::DT_FLOAT,   ge::DT_INT8,
-                                                              ge::DT_INT16,   ge::DT_INT32,   ge::DT_INT64,
-                                                              ge::DT_UINT8,   ge::DT_UINT16};
-    const std::vector<ge::Format> maxPoolExt2V2XFormat = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
-                                                           ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
+    const std::vector<ge::DataType> maxPoolExt2XDataType = {ge::DT_FLOAT16, ge::DT_FLOAT,   ge::DT_INT8,
+                                                             ge::DT_INT16,   ge::DT_INT32,   ge::DT_INT64,
+                                                             ge::DT_UINT8,   ge::DT_UINT16};
+    const std::vector<ge::Format> maxPoolExt2XFormat = {ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND,
+                                                        ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND};
 
     explicit MaxPoolExt2(const char* name) : OpDef(name)
     {
         this->Input("x")
             .ParamType(REQUIRED)
-            .DataType(maxPoolExt2V2XDataType)
-            .Format(maxPoolExt2V2XFormat)
-            .UnknownShapeFormat(maxPoolExt2V2XFormat)
+            .DataType(maxPoolExt2XDataType)
+            .Format(maxPoolExt2XFormat)
+            .UnknownShapeFormat(maxPoolExt2XFormat)
             .AutoContiguous();
         this->Output("y")
             .ParamType(REQUIRED)
-            .DataType(maxPoolExt2V2XDataType)
-            .Format(maxPoolExt2V2XFormat)
-            .UnknownShapeFormat(maxPoolExt2V2XFormat)
+            .DataType(maxPoolExt2XDataType)
+            .Format(maxPoolExt2XFormat)
+            .UnknownShapeFormat(maxPoolExt2XFormat)
             .AutoContiguous();
-        // ATTR 布局: ksize(0), strides(1), padding(2), data_format(3)
         this->Attr("ksize").AttrType(REQUIRED).ListInt();
         this->Attr("strides").AttrType(REQUIRED).ListInt();
         this->Attr("padding").AttrType(REQUIRED).String();
