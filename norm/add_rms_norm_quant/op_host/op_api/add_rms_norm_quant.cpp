@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -78,12 +78,13 @@ OP_TYPE_REGISTER(AddRmsNormQuantV2);
 const std::array<aclTensor*, ADD_RMS_NORM_QUANT_OUT_NUM_V2> AddRmsNormQuantV2(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma, const aclTensor* bias, const aclTensor* scales1,
     const aclTensor* scales2Optional, const aclTensor* zeroPoints1Optional, const aclTensor* zeroPoints2Optional,
-    aclTensor* resOut, aclTensor* xOut, int64_t axis, double epsilon, bool divMode, int dstType,
+    aclTensor* xOut, aclTensor* resOut, int64_t axis, double epsilon, bool divMode, int dstType,
     aclOpExecutor* executor)
 {
     OP_LOGD("AddRmsNormQuantV2 L0 Start.");
-    bool isDual = Ops::NN::AclnnUtil::IsRegbase() ? ((nullptr != scales2Optional) || (nullptr != zeroPoints2Optional)) :
-                                                    (nullptr != scales2Optional);
+    const bool isRegbase = Ops::NN::AclnnUtil::IsRegbase();
+    bool isDual = isRegbase ? ((nullptr != scales2Optional) || (nullptr != zeroPoints2Optional)) :
+                              (nullptr != scales2Optional);
     Shape dummyShape({1});
 
     L0_DFX(AddRmsNormQuantV2, x1, x2, gamma, bias, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional,
@@ -92,7 +93,9 @@ const std::array<aclTensor*, ADD_RMS_NORM_QUANT_OUT_NUM_V2> AddRmsNormQuantV2(
 
     auto y1Out = executor->AllocTensor(x1->GetViewShape(), op::DataType(dstType), op::Format::FORMAT_ND);
 
-    bool outputRes = (resOut != nullptr);
+    // output_res is consumed only by the RegBase kernel. Preserve the historical non-RegBase attribute value,
+    // which was derived from xOut because the former L0 parameter names were reversed.
+    bool outputRes = isRegbase ? (resOut != nullptr) : (xOut != nullptr);
     resOut = executor->AllocTensor(x1->GetViewShape(), x1->GetDataType(), op::Format::FORMAT_ND);
     OP_LOGD("resOut shape=[%s].", op::ToString(resOut->GetViewShape()).GetString());
 

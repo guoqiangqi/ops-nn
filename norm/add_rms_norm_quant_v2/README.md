@@ -154,7 +154,7 @@
     <tr>
       <td>y2</td>
       <td>输出</td>
-      <td>表示量化输出Tensor，对应公式中的`y2`。shape需要与输入`x1`/`x2`一致。当`scales2`为空时，该输出的值无效。</td>
+      <td>表示量化输出Tensor，对应公式中的`y2`。shape需要与输入`x1`/`x2`一致。Ascend 950PR/Ascend 950DT上，当`scales2`和`zero_points2`均为空时该输出的值无效；其他支持产品上，当`scales2`为空时该输出的值无效。</td>
       <td>INT8、HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN</td>
       <td>ND</td>
     </tr>
@@ -180,10 +180,12 @@
 
 - <term>Atlas 推理系列产品</term>：`x1`、`x2`需要Norm的维度数据个数不能小于32。`gamma`、`bias`、`scales1`、`scales2`、`zero_points1`、`zero_points2`的数据个数不能小于32。
 
-- 可选输出`x`和`resOut`，必须且只能选择其一进行输出。
-- 当需要输出`y2`时，此时要求`gamma`与`scale1`的shape保持一致，且需要与`x1`需要Norm的维度保持一致，可选输出只能输出`x`。
-- 当需要输出`x`时，且参数`scales1`和`zero_points1`的shape为[1]，且`gamma`的shape为1维且与x1的最后一维相等或者`gamma`的shape为2维且第一维为1、第二维为`x1`的最后一维时，此时`scales2`和`zero_points2`不生效。
-- 当需要输出`resOut`时，参数`scales1`和`zero_points1`的shape为[1]，且`gamma`的shape为1维且与x1的最后一维相等或者`gamma`的shape为2维且第一维为1、第二维为`x1`的最后一维，且`bias`和`x`必须传空指针，此时`scales2`和`zero_points2`不生效。
+- <term>Ascend 950PR/Ascend 950DT</term>：输出`x`为必选，`resOut`为可选；`bias`与`resOut`相互独立，可以任意组合使用。`x1`、`x2`、`gamma`、`bias`（非空）、`x`和`resOut`（非空）的数据类型必须一致；`scales1`与`scales2`（非空）的数据类型必须一致；`zero_points1`与`zero_points2`同时非空时数据类型必须一致；`y1`与`y2`的数据类型必须一致。
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas 推理系列产品</term>：
+  - 可选输出`x`和`resOut`必须且只能选择其一。
+  - 当需要输出`y2`时，要求`gamma`与`scales1`的shape保持一致，且需要与`x1`需要Norm的维度保持一致，可选输出只能输出`x`。
+  - 当需要输出`x`，且参数`scales1`和`zero_points1`的shape为[1]，`gamma`的shape为1维且与`x1`的最后一维相等，或者`gamma`的shape为2维且第一维为1、第二维为`x1`的最后一维时，`scales2`和`zero_points2`不生效。
+  - 当需要输出`resOut`时，参数`scales1`和`zero_points1`的shape为[1]，且`gamma`的shape为1维且与`x1`的最后一维相等，或者`gamma`的shape为2维且第一维为1、第二维为`x1`的最后一维；此时`bias`和`x`必须传空指针，`scales2`和`zero_points2`不生效。
 
 - **边界值场景说明**
 
@@ -193,7 +195,7 @@
 - **维度的边界说明**
 
   参数`x1`、`x2`、`gamma`、`bias`、`scales1`、`scales2`、`zero_points1`、`zero_points2`、`y1`、`y2`、`x`、`resOut`的shape中每一维大小都不大于INT32的最大值2147483647。
-  
+
 - **数据格式说明**
 
     所有输入输出Tensor的数据格式推荐使用ND格式，其他数据格式会由框架默认转换成ND格式进行处理。

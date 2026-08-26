@@ -51,6 +51,80 @@ static aclnnStatus RunGammaShapeCase(op::SocVersion socVersion, const vector<int
     return ut.TestGetWorkspaceSize(&workspaceSize);
 }
 
+struct Ascend950V2Case {
+    explicit Ascend950V2Case(aclDataType x = ACL_FLOAT16) : xDtype(x), betaDtype(x), xOutDtype(x), resOutDtype(x) {}
+
+    aclDataType xDtype;
+    aclDataType scales1Dtype{ACL_FLOAT};
+    aclDataType scales2Dtype{ACL_FLOAT};
+    aclDataType zeroPoints1Dtype{ACL_INT32};
+    aclDataType zeroPoints2Dtype{ACL_INT32};
+    aclDataType betaDtype;
+    aclDataType y1Dtype{ACL_INT8};
+    aclDataType y2Dtype{ACL_INT8};
+    aclDataType xOutDtype;
+    aclDataType resOutDtype;
+    bool hasScales2{false};
+    bool hasZeroPoints1{false};
+    bool hasZeroPoints2{false};
+    bool hasBeta{false};
+    bool hasXOut{true};
+    bool hasResOut{false};
+};
+
+static aclnnStatus RunAscend950V2Case(const Ascend950V2Case& testCase)
+{
+    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    auto x1 = TensorDesc({8, 64}, testCase.xDtype, ACL_FORMAT_ND);
+    auto x2 = TensorDesc({8, 64}, testCase.xDtype, ACL_FORMAT_ND);
+    auto gamma = TensorDesc({64}, testCase.xDtype, ACL_FORMAT_ND);
+    auto scales1 = TensorDesc({64}, testCase.scales1Dtype, ACL_FORMAT_ND);
+    auto scales2 = TensorDesc({64}, testCase.scales2Dtype, ACL_FORMAT_ND);
+    auto zeroPoints1 = TensorDesc({64}, testCase.zeroPoints1Dtype, ACL_FORMAT_ND);
+    auto zeroPoints2 = TensorDesc({64}, testCase.zeroPoints2Dtype, ACL_FORMAT_ND);
+    auto beta = TensorDesc({64}, testCase.betaDtype, ACL_FORMAT_ND);
+    auto y1 = TensorDesc({8, 64}, testCase.y1Dtype, ACL_FORMAT_ND);
+    auto y2 = TensorDesc({8, 64}, testCase.y2Dtype, ACL_FORMAT_ND);
+    auto xOut = TensorDesc({8, 64}, testCase.xOutDtype, ACL_FORMAT_ND);
+    auto resOut = TensorDesc({8, 64}, testCase.resOutDtype, ACL_FORMAT_ND);
+
+    aclTensor* scales2Ptr = testCase.hasScales2 ? scales2.ToAclTypeRawPtr() : nullptr;
+    aclTensor* zeroPoints1Ptr = testCase.hasZeroPoints1 ? zeroPoints1.ToAclTypeRawPtr() : nullptr;
+    aclTensor* zeroPoints2Ptr = testCase.hasZeroPoints2 ? zeroPoints2.ToAclTypeRawPtr() : nullptr;
+    aclTensor* betaPtr = testCase.hasBeta ? beta.ToAclTypeRawPtr() : nullptr;
+    aclTensor* xOutPtr = testCase.hasXOut ? xOut.ToAclTypeRawPtr() : nullptr;
+    aclTensor* resOutPtr = testCase.hasResOut ? resOut.ToAclTypeRawPtr() : nullptr;
+
+    auto ut = OP_API_UT(
+        aclnnAddRmsNormQuantV2,
+        INPUT(x1, x2, gamma, scales1, scales2Ptr, zeroPoints1Ptr, zeroPoints2Ptr, betaPtr, -1L, 1e-5, true),
+        OUTPUT(y1, y2, xOutPtr, resOutPtr));
+
+    uint64_t workspaceSize = 0;
+    return ut.TestGetWorkspaceSize(&workspaceSize);
+}
+
+static aclnnStatus RunLegacyResOnlyCase(op::SocVersion socVersion)
+{
+    op::SocVersionManager versionManager(socVersion);
+    auto x1 = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto x2 = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto gamma = TensorDesc({64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto scales1 = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto zeroPoints1 = TensorDesc({1}, ACL_INT32, ACL_FORMAT_ND);
+    auto y1 = TensorDesc({8, 64}, ACL_INT8, ACL_FORMAT_ND);
+    auto y2 = TensorDesc({8, 64}, ACL_INT8, ACL_FORMAT_ND);
+    auto resOut = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnAddRmsNormQuantV2,
+                        INPUT(x1, x2, gamma, scales1, (aclTensor*)nullptr, zeroPoints1, (aclTensor*)nullptr,
+                              (aclTensor*)nullptr, -1L, 1e-5, true),
+                        OUTPUT(y1, y2, (aclTensor*)nullptr, resOut));
+
+    uint64_t workspaceSize = 0;
+    return ut.TestGetWorkspaceSize(&workspaceSize);
+}
+
 TEST_F(l2_add_rms_norm_quant_v2_test, gamma_2d_leading_one_keeps_910b_compatibility)
 {
     EXPECT_EQ(RunGammaShapeCase(op::SocVersion::ASCEND910B, {1, 64}, {1}), ACLNN_SUCCESS);
@@ -79,6 +153,105 @@ TEST_F(l2_add_rms_norm_quant_v2_test, gamma_2d_matching_x_is_not_squeezed_on_asc
 TEST_F(l2_add_rms_norm_quant_v2_test, gamma_2d_not_matching_x_is_rejected_on_ascend950)
 {
     EXPECT_EQ(RunGammaShapeCase(op::SocVersion::ASCEND950, {2, 64}, {2, 64}), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_requires_x_out)
+{
+    Ascend950V2Case testCase;
+    testCase.hasXOut = false;
+    testCase.hasResOut = true;
+    EXPECT_EQ(RunAscend950V2Case(testCase), ACLNN_ERR_PARAM_NULLPTR);
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_accepts_x_only)
+{
+    EXPECT_EQ(RunAscend950V2Case(Ascend950V2Case()), ACLNN_SUCCESS);
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_accepts_x_and_res)
+{
+    Ascend950V2Case testCase;
+    testCase.hasResOut = true;
+    EXPECT_EQ(RunAscend950V2Case(testCase), ACLNN_SUCCESS);
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, legacy_res_only_output_remains_supported)
+{
+    EXPECT_EQ(RunLegacyResOnlyCase(op::SocVersion::ASCEND910B), ACLNN_SUCCESS);
+    EXPECT_EQ(RunLegacyResOnlyCase(op::SocVersion::ASCEND910_93), ACLNN_SUCCESS);
+    EXPECT_EQ(RunLegacyResOnlyCase(op::SocVersion::ASCEND310P), ACLNN_SUCCESS);
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_accepts_binary_dtype_tuple)
+{
+    Ascend950V2Case testCase;
+    testCase.scales1Dtype = ACL_FLOAT16;
+    testCase.zeroPoints1Dtype = ACL_FLOAT16;
+    testCase.hasZeroPoints1 = true;
+    EXPECT_EQ(RunAscend950V2Case(testCase), ACLNN_SUCCESS);
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_accepts_zero_points2_without_scales2)
+{
+    Ascend950V2Case testCase;
+    testCase.hasZeroPoints2 = true;
+    EXPECT_EQ(RunAscend950V2Case(testCase), ACLNN_SUCCESS);
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_rejects_unsupported_binary_dtype_tuple)
+{
+    Ascend950V2Case testCase(ACL_BF16);
+    testCase.scales1Dtype = ACL_BF16;
+    testCase.zeroPoints1Dtype = ACL_FLOAT;
+    testCase.hasZeroPoints1 = true;
+    EXPECT_EQ(RunAscend950V2Case(testCase), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_rejects_beta_dtype_mismatch)
+{
+    Ascend950V2Case testCase;
+    testCase.hasBeta = true;
+    testCase.betaDtype = ACL_FLOAT;
+    EXPECT_EQ(RunAscend950V2Case(testCase), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_rejects_y_dtype_mismatch)
+{
+    Ascend950V2Case testCase;
+    testCase.y2Dtype = ACL_HIFLOAT8;
+    EXPECT_EQ(RunAscend950V2Case(testCase), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_rejects_scales_dtype_mismatch)
+{
+    Ascend950V2Case testCase;
+    testCase.hasScales2 = true;
+    testCase.scales2Dtype = ACL_FLOAT16;
+    EXPECT_EQ(RunAscend950V2Case(testCase), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_rejects_zero_points_dtype_mismatch)
+{
+    Ascend950V2Case testCase;
+    testCase.hasZeroPoints1 = true;
+    testCase.hasZeroPoints2 = true;
+    testCase.zeroPoints2Dtype = ACL_FLOAT;
+    EXPECT_EQ(RunAscend950V2Case(testCase), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_rejects_x_out_dtype_mismatch)
+{
+    Ascend950V2Case testCase;
+    testCase.xOutDtype = ACL_FLOAT;
+    EXPECT_EQ(RunAscend950V2Case(testCase), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_rejects_res_out_dtype_mismatch)
+{
+    Ascend950V2Case testCase;
+    testCase.hasResOut = true;
+    testCase.resOutDtype = ACL_FLOAT;
+    EXPECT_EQ(RunAscend950V2Case(testCase), ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(l2_add_rms_norm_quant_v2_test, ascend950PR_9589_case_dyn_001)
