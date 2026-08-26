@@ -53,7 +53,7 @@ namespace aicpu {
 namespace detail {
 
 template <typename T>
-uint32_t MultiAxesComputeResult(T* input, T* output, T* dims_maximum, T* dims_exp_sum, int64_t total,
+uint32_t MultiAxesComputeResult(const T* input, T* output, T* dims_maximum, T* dims_exp_sum, int64_t total,
                                 int64_t inner_size, int64_t outer_size)
 {
     Eigen::TensorMap<Eigen::Tensor<T, kDimType2>> logits(input, outer_size, inner_size);
@@ -143,7 +143,7 @@ uint32_t MultiAxesComputeSoftmaxV2Kernel(const CpuKernelContext& ctx)
 }
 
 template <typename T>
-void ComputeSoftmaxV2Serial(T* input, T* output, T* dims_exp_sum, T* dims_maximum, int64_t total, int64_t inner_size,
+void ComputeSoftmaxV2Serial(const T* input, T* output, T* dims_exp_sum, T* dims_maximum, int64_t total, int64_t inner_size,
                             int64_t outer_size, int64_t length, int64_t pivot_len)
 {
     // Note: the shape of Eigen::Tensor logits and softmax is reverse of input Tensor
@@ -182,7 +182,7 @@ void ComputeSoftmaxV2Serial(T* input, T* output, T* dims_exp_sum, T* dims_maximu
 }
 
 template <typename T>
-uint32_t ComputeSoftmaxV2Parallel(const CpuKernelContext& ctx, T* input, T* output, T* dims_exp_sum, T* dims_maximum,
+uint32_t ComputeSoftmaxV2Parallel(const CpuKernelContext& ctx, const T* input, T* output, T* dims_exp_sum, T* dims_maximum,
                                   int64_t length, int64_t inner_size, int64_t pivot_len, uint32_t cores)
 {
     int64_t per_unit_size{length / std::min(std::max(1L, static_cast<int64_t>(cores) - 2L), length)};

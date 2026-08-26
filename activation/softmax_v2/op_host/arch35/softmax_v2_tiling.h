@@ -234,8 +234,8 @@ protected:
     ge::graphStatus GetDimsAndCheckShapeValid();
     ge::graphStatus GetAndCheckAxes();
 
-    std::string VectorToString(const std::vector<int64_t>& s);
-    std::string VectorToString(const int64_t* s, int64_t size);
+    std::string VectorToString(const std::vector<int64_t>& s) const;
+    std::string VectorToString(const int64_t* s, int64_t size) const;
 
     int64_t usedCoreNums_;
     int64_t blockSize_;
@@ -312,9 +312,9 @@ protected:
     ge::graphStatus PostTiling() override;
 
     ge::graphStatus BinarySummationTiling();
-    int64_t Lcm(const int64_t a, const int64_t b);
-    int64_t FindNearestPower2(const int64_t value);
-    int64_t Gcd(int64_t a, int64_t b);
+    int64_t Lcm(const int64_t a, const int64_t b) const;
+    int64_t FindNearestPower2(const int64_t value) const;
+    int64_t Gcd(int64_t a, int64_t b) const;
 
 private:
     SoftmaxV2ArRecomputeTilingData tilingData_;
@@ -366,7 +366,7 @@ protected:
     ge::graphStatus PostTiling() override;
 
     ge::graphStatus ComputeBinaryAddParams();
-    int64_t GetCacheID(const int64_t idx);
+    int64_t GetCacheID(const int64_t idx) const;
 
 private:
     SoftmaxV2ARARecomputeTilingData tilingData_;

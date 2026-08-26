@@ -31,9 +31,9 @@ public:
 protected:
     ge::graphStatus CalcOutputDtype();
     ge::graphStatus CalcInputDtype();
-    ge::graphStatus CheckShape();
+    ge::graphStatus CheckShape() const;
     ge::graphStatus SetTilingData() const;
-    ge::graphStatus SetAttr();
+    ge::graphStatus SetAttr() const;
 
 private:
     gert::TilingContext* tilingContext;

@@ -26,7 +26,7 @@ static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
 static bool IsAiCoreSupport(const aclTensor* self) { return CheckType(self->GetDataType(), AICORE_DTYPE_SUPPORT_LIST); }
 
 // AICORE算子kernel
-static const aclTensor* SoftmaxAiCore(const aclTensor* self, aclIntArray* dimList, aclTensor* out,
+static const aclTensor* SoftmaxAiCore(const aclTensor* self, const aclIntArray* dimList, aclTensor* out,
                                       aclOpExecutor* executor)
 {
     L0_DFX(SoftmaxAiCore);
@@ -35,7 +35,7 @@ static const aclTensor* SoftmaxAiCore(const aclTensor* self, aclIntArray* dimLis
 }
 
 // AICPU算子kernel
-static const aclTensor* SoftmaxAiCpu(const aclTensor* self, aclIntArray* dimList, aclTensor* out,
+static const aclTensor* SoftmaxAiCpu(const aclTensor* self, const aclIntArray* dimList, aclTensor* out,
                                      aclOpExecutor* executor)
 {
     L0_DFX(SoftmaxAiCpu);
