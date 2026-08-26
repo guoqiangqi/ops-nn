@@ -43,7 +43,7 @@ protected:
     ge::graphStatus GetWorkspaceSize() override;
 
 private:
-    bool ComputeVecTiling();
+    void ComputeVecTiling();
     // 原始输入 dtype，用于区分 FP16/BF16/FP32。注意 SetRunInfoToV2 会把 BF16
     // 归一到 FP16，因此不能依赖 runInfo_.a_dtype_bytes 区分这两种 2 字节类型。
     ge::DataType vecDtype_ = ge::DT_FLOAT16;
