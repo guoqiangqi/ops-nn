@@ -57,7 +57,6 @@ const std::array<aclTensor*, QUANT_MATMUL_ACTIVATION_QUANT_OUT_NUM> QuantMatmulA
 
     auto yOut = executor->AllocTensor(yOutShape, x1->GetDataType(), format);
     auto yScaleOut = executor->AllocTensor(yScaleOutShape, x1Scale->GetDataType(), format);
-
     if (yOut == nullptr || yScaleOut == nullptr) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "alloc tensor failed.");
         return {yOut, yScaleOut};

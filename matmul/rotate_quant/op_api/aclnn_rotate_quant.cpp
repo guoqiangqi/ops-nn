@@ -11,6 +11,8 @@
 #include "aclnn_rotate_quant.h"
 #include "rotate_quant.h"
 #include "acl/acl.h"
+#include <cmath>
+#include <limits>
 #include "aclnn/aclnn_base.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "matmul/common/op_host/log_format_util.h"
@@ -442,7 +444,7 @@ static bool CheckDstTypeMaxValid(double dstTypeMax, int64_t scaleAlg, const aclT
                          .c_str()),
                  return false);
     } else {
-        OP_CHECK(dstTypeMax == ZERO,
+        OP_CHECK(std::fabs(dstTypeMax - ZERO) < std::numeric_limits<double>::epsilon(),
                  OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                      kOpName, "dstTypeMax", FormatString("%.17g", dstTypeMax).c_str(),
                      FormatString("The value of %s must be %.1f when scaleAlg is not 2", "dstTypeMax", ZERO).c_str()),
