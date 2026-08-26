@@ -175,6 +175,7 @@ uint64_t WeightQuantBatchMatmulV2TilingAswCmct::GetSizeWithDataType(uint64_t sha
     }
 }
 
+
 void WeightQuantBatchMatmulV2TilingAswCmct::ResetBaseTiling()
 {
     runInfo_.usedCoreNum = compileInfoPtr_->aicNum;
@@ -326,8 +327,8 @@ uint64_t WeightQuantBatchMatmulV2TilingAswCmct::GetMaxBaseWithLimit(uint64_t bas
     uint64_t kAlignUnit = (!matmulInfoPtr_->transA || matmulInfoPtr_->transB) ?
                               GetShapeWithDataType(BASIC_BLOCK_K_512_BYTE, dtype) :
                               CUBE_BLOCK;
-    uint64_t maxBaseMNWithKInner = compileInfoPtr_->l1Size /
-                                   (NUM_TWO * DB_SIZE * GetSizeWithDataType(std::min(kAlignUnit, kAlignValue), dtype));
+    uint64_t maxBaseMNWithKInner =
+        compileInfoPtr_->l1Size / (NUM_TWO * DB_SIZE * GetSizeWithDataType(std::min(kAlignUnit, kAlignValue), dtype));
     maxBaseBlock = std::min(maxBaseBlock, maxBaseMNWithKInner);
     // 输入shape约束
     maxBaseBlock = std::min(ops::CeilAlign(shapeValue, baseAlignUnit), ops::FloorAlign(maxBaseBlock, baseAlignUnit));
