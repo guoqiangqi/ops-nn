@@ -21,6 +21,9 @@
 
 class ForeachMinimumScalarTest : public testing::Test {
 protected:
+    static void SetUpTestCase() { std::cout << "ForeachMinimumScalar SetUp" << std::endl; }
+
+    static void TearDownTestCase() { std::cout << "ForeachMinimumScalar TearDown" << std::endl; }
 };
 
 TEST_F(ForeachMinimumScalarTest, infer_shape_known_success)

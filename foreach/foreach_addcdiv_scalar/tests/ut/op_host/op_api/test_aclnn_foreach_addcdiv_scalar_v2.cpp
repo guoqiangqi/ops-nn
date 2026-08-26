@@ -25,6 +25,9 @@ using namespace std;
 
 class l2_foreach_addcdiv_scalar_v2_test : public testing::Test {
 protected:
+    static void SetUpTestCase() { cout << "foreach_addcdiv_scalar_test SetUp" << endl; }
+
+    static void TearDownTestCase() { cout << "foreach_addcdiv_scalar_test TearDown" << endl; }
 };
 
 /*TEST_F(l2_foreach_addcdiv_scalar_v2_test, ascend910_foreach_addcdiv_scalar_v2_test_fp32) {

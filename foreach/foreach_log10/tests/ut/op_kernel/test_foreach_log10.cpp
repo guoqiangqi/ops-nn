@@ -27,6 +27,8 @@ extern "C" __global__ __aicore__ void foreach_log10(GM_ADDR inputs, GM_ADDR outp
 
 class foreach_log10_test : public testing::Test {
 protected:
+    static void SetUpTestCase() { std::cout << "foreach_log10_test SetUp\n" << std::endl; }
+    static void TearDownTestCase() { std::cout << "foreach_log10_test TearDown\n" << std::endl; }
 };
 
 TEST_F(foreach_log10_test, test_case_float_1)

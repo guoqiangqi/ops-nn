@@ -23,6 +23,9 @@
 
 class ForeachNonFiniteCheckAndUnscaleTiling : public testing::Test {
 protected:
+    static void SetUpTestCase() { std::cout << "ForeachNonFiniteCheckAndUnscaleTiling SetUp" << std::endl; }
+
+    static void TearDownTestCase() { std::cout << "ForeachNonFiniteCheckAndUnscaleTiling TearDown" << std::endl; }
 };
 
 static string to_string(const std::stringstream& tiling_data)

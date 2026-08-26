@@ -22,6 +22,9 @@ using namespace ge;
 
 class ForeachLog2Tiling : public testing::Test {
 protected:
+    static void SetUpTestCase() { std::cout << "ForeachLog2Tiling SetUp" << std::endl; }
+
+    static void TearDownTestCase() { std::cout << "ForeachLog2Tiling TearDown" << std::endl; }
 };
 
 namespace {

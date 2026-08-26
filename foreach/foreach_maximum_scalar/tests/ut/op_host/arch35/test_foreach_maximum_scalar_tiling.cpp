@@ -25,6 +25,8 @@ using namespace ut_util;
 
 class ForeachMaximumScalarTilingTest : public testing::Test {
 protected:
+    static void SetUpTestCase() { std::cout << "ForeachMaximumScalarTilingTest SetUp" << std::endl; }
+    static void TearDownTestCase() { std::cout << "ForeachMaximumScalarTilingTest TearDown" << std::endl; }
 };
 
 static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType inputDt, uint64_t expectKey)

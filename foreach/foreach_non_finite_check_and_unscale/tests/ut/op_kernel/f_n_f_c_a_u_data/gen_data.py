@@ -45,6 +45,7 @@ def gen_data_and_golden(shape_str, scale_value="2", tiling_key="1"):
 
 if __name__ == "__main__":
     if len(sys.argv) != 4:
+        print("Param num must be 4.")
         exit(1)
     # 清理bin文件
     os.system("rm -rf *.bin")

@@ -41,6 +41,9 @@ constexpr int32_t TILING_KEY_INT32 = 3;
 
 class ForeachMinimumListTilingTest : public testing::Test {
 protected:
+    static void SetUpTestCase() { std::cout << "ForeachMinimumListTilingTest SetUp" << std::endl; }
+
+    static void TearDownTestCase() { std::cout << "ForeachMinimumListTilingTest TearDown" << std::endl; }
 };
 
 TEST_F(ForeachMinimumListTilingTest, test_tiling_float32_001)

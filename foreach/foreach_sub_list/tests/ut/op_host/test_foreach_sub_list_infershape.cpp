@@ -21,6 +21,9 @@
 
 class ForeachSubListTest : public testing::Test {
 protected:
+    static void SetUpTestCase() { std::cout << "ForeachSubList SetUp" << std::endl; }
+
+    static void TearDownTestCase() { std::cout << "ForeachSubList TearDown" << std::endl; }
 };
 
 TEST_F(ForeachSubListTest, infer_shape_known_success)

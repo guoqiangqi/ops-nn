@@ -25,6 +25,9 @@ using namespace std;
 
 class l2_foreach_lerp_scalar_test : public testing::Test {
 protected:
+    static void SetUpTestCase() { cout << "foreach_lerp_scalar_test SetUp" << endl; }
+
+    static void TearDownTestCase() { cout << "foreach_lerp_scalar_test TearDown" << endl; }
 };
 
 // support non-contiguous input and output

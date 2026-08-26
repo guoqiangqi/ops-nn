@@ -32,6 +32,8 @@ uint8_t* CreateTensorListForeachSubScalarList(const std::vector<std::vector<uint
 {
     uint64_t tensorListDescCount = 1 + shapeInfos.size() * 2;
 
+    std::cout << "shapeInfos.size() = " << shapeInfos.size() << "\n" << std::endl;
+
     for (auto s : shapeInfos) {
         tensorListDescCount += s.size();
     }

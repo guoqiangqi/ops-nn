@@ -25,6 +25,9 @@
 
 class ForeachPowScalarListArch35Tiling : public testing::Test {
 protected:
+    static void SetUpTestCase() { std::cout << "ForeachPowScalarListArch35Tiling SetUp" << std::endl; }
+
+    static void TearDownTestCase() { std::cout << "ForeachPowScalarListArch35Tiling TearDown" << std::endl; }
 };
 
 struct ForeachPowScalarListCompileInfo {};

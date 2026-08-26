@@ -29,6 +29,8 @@ extern "C" __global__ __aicore__ void foreach_div_scalar(GM_ADDR x, GM_ADDR scal
 
 class foreach_div_scalar_apt_test : public testing::Test {
 protected:
+    static void SetUpTestCase() { std::cout << "foreach_div_scalar_apt_test SetUp\n" << std::endl; }
+    static void TearDownTestCase() { std::cout << "foreach_div_scalar_apt_test TearDown\n" << std::endl; }
 };
 
 TEST_F(foreach_div_scalar_apt_test, test_case_float_1)
@@ -71,7 +73,8 @@ TEST_F(foreach_div_scalar_apt_test, test_case_float_1)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./div_scalar_data && python compare_data.py 3 'float32'");
+    int ret = system("cd ./div_scalar_data && python compare_data.py 3 'float32'");
+    std::cout << "exit = " << ret << std::endl;
 }
 
 TEST_F(foreach_div_scalar_apt_test, test_case_float16_2)
@@ -118,5 +121,6 @@ TEST_F(foreach_div_scalar_apt_test, test_case_float16_2)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    system("cd ./div_scalar_data && python compare_data.py 'float16'");
+    int ret = system("cd ./div_scalar_data && python compare_data.py 'float16'");
+    std::cout << "exit = " << ret << std::endl;
 }

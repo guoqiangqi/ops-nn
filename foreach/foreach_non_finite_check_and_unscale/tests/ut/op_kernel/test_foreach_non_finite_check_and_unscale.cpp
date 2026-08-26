@@ -31,6 +31,9 @@ extern "C" __global__ __aicore__ void foreach_non_finite_check_and_unscale(GM_AD
 
 class foreach_non_finite_check_and_unscale_test : public testing::Test {
 protected:
+    static void SetUpTestCase() { std::cout << "foreach_non_finite_check_and_unscale_test SetUp\n" << std::endl; }
+
+    static void TearDownTestCase() { std::cout << "foreach_non_finite_check_and_unscale_test TearDown\n" << std::endl; }
 };
 
 TEST_F(foreach_non_finite_check_and_unscale_test, test_case_half_1)

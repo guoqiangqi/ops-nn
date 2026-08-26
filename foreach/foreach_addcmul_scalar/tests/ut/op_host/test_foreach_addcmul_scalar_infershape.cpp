@@ -21,6 +21,9 @@
 
 class ForeachAddcmulScalarTest : public testing::Test {
 protected:
+    static void SetUpTestCase() { std::cout << "ForeachAddcmulScalar SetUp" << std::endl; }
+
+    static void TearDownTestCase() { std::cout << "ForeachAddcmulScalar TearDown" << std::endl; }
 };
 
 TEST_F(ForeachAddcmulScalarTest, infer_shape_known_success)

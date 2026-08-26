@@ -21,6 +21,9 @@
 
 class ForeachAddcmulListTest : public testing::Test {
 protected:
+    static void SetUpTestCase() { std::cout << "ForeachAddcmulList SetUp" << std::endl; }
+
+    static void TearDownTestCase() { std::cout << "ForeachAddcmulList TearDown" << std::endl; }
 };
 
 TEST_F(ForeachAddcmulListTest, infer_shape_known_success)

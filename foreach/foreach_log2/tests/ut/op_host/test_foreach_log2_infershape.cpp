@@ -21,6 +21,9 @@
 
 class ForeachLog2Test : public testing::Test {
 protected:
+    static void SetUpTestCase() { std::cout << "ForeachLog2 SetUp" << std::endl; }
+
+    static void TearDownTestCase() { std::cout << "ForeachLog2 TearDown" << std::endl; }
 };
 
 TEST_F(ForeachLog2Test, infer_shape_known_success)

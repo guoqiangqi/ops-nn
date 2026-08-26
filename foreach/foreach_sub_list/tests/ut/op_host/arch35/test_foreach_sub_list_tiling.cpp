@@ -36,6 +36,9 @@ using namespace ge;
 
 class ForeachSubListTilingTest : public testing::Test {
 protected:
+    static void SetUpTestCase() { std::cout << "ForeachSubListTilingTest SetUp" << std::endl; }
+
+    static void TearDownTestCase() { std::cout << "ForeachSubListTilingTest TearDown" << std::endl; }
 };
 
 TEST_F(ForeachSubListTilingTest, test_tiling_float32_001)

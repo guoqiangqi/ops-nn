@@ -22,6 +22,9 @@ using namespace std;
 
 class l2_foreach_add_scalar_v2_test : public testing::Test {
 protected:
+    static void SetUpTestCase() { cout << "l2_foreach_add_scalar_v2_test SetUp" << endl; }
+
+    static void TearDownTestCase() { cout << "l2_foreach_add_scalar_v2_test TearDown" << endl; }
 };
 
 // dtype DOUBLE

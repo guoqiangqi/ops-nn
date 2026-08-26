@@ -25,6 +25,9 @@ using namespace std;
 
 class l2_foreach_round_off_number_v2_test : public testing::Test {
 protected:
+    static void SetUpTestCase() { cout << "l2 foreach_round_off_number_test SetUp" << endl; }
+
+    static void TearDownTestCase() { cout << "l2 foreach_round_off_number_test TearDown" << endl; }
 };
 
 // private format

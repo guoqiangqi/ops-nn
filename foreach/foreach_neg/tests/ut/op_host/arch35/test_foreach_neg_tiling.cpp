@@ -31,6 +31,8 @@ using namespace ut_util;
 
 class ForeachNegTilingTest : public testing::Test {
 protected:
+    static void SetUpTestCase() { std::cout << "ForeachNegTilingTest SetUp" << std::endl; }
+    static void TearDownTestCase() { std::cout << "ForeachNegTilingTest TearDown" << std::endl; }
 };
 
 static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint64_t expectKey)

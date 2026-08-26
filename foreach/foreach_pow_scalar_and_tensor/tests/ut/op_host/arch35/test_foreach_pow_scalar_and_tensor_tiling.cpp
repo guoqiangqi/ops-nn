@@ -27,6 +27,8 @@ using namespace ut_util;
 
 class ForeachPowScalarAndTensorArch35TilingTest : public testing::Test {
 protected:
+    static void SetUpTestCase() { std::cout << "ForeachPowScalarAndTensorArch35TilingTest SetUp" << std::endl; }
+    static void TearDownTestCase() { std::cout << "ForeachPowScalarAndTensorArch35TilingTest TearDown" << std::endl; }
 };
 
 static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType scalarDt, ge::DataType tensorDt,

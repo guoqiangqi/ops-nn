@@ -73,6 +73,8 @@ static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint6
 
 class ForeachExpTiling35 : public testing::Test {
 protected:
+    static void SetUpTestCase() { std::cout << "ForeachExpTiling35 SetUp" << std::endl; }
+    static void TearDownTestCase() { std::cout << "ForeachExpTiling35 TearDown" << std::endl; }
 };
 
 TEST_F(ForeachExpTiling35, foreach_exp_float32) { DoCase({4, 4}, ge::DT_FLOAT, 0); }

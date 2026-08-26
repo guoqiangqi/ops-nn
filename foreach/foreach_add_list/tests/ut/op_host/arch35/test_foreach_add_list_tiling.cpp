@@ -25,6 +25,9 @@
 
 class ForeachAddListTilingArch35 : public testing::Test {
 protected:
+    static void SetUpTestCase() { std::cout << "ForeachAddListTilingArch35 SetUp" << std::endl; }
+
+    static void TearDownTestCase() { std::cout << "ForeachAddListTilingArch35 TearDown" << std::endl; }
 };
 
 static string to_string(const std::stringstream& tiling_data)

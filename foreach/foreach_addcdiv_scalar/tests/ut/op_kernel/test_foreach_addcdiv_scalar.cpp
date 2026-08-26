@@ -29,6 +29,8 @@ extern "C" __global__ __aicore__ void foreach_addcdiv_scalar(GM_ADDR inputs, GM_
 
 class foreach_addcdiv_scalar_test : public testing::Test {
 protected:
+    static void SetUpTestCase() { std::cout << "foreach_addcdiv_scalar_test SetUp\n" << std::endl; }
+    static void TearDownTestCase() { std::cout << "foreach_addcdiv_scalar_test TearDown\n" << std::endl; }
 };
 
 TEST_F(foreach_addcdiv_scalar_test, test_case_float_1)

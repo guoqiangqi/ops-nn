@@ -23,6 +23,9 @@
 
 class ForeachCommonTiling : public testing::Test {
 protected:
+    static void SetUpTestCase() { std::cout << "ForeachCommonTiling SetUp" << std::endl; }
+
+    static void TearDownTestCase() { std::cout << "ForeachCommonTiling TearDown" << std::endl; }
 };
 
 static string to_string(const std::stringstream& tiling_data)

@@ -34,6 +34,8 @@ using namespace ge;
 
 class ForeachBinaryOpTilingArch35 : public testing::Test {
 protected:
+    static void SetUpTestCase() { std::cout << "ForeachBinaryOpTilingArch35 SetUp" << std::endl; }
+    static void TearDownTestCase() { std::cout << "ForeachBinaryOpTilingArch35 TearDown" << std::endl; }
 };
 
 // dtypeIdx: FP16=0, FP32=1, INT32=2, BF16=3  (must match GetDtypeIdx in tiling impl)

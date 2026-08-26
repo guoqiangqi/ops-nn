@@ -21,6 +21,9 @@
 
 class ForeachAddListTest : public testing::Test {
 protected:
+    static void SetUpTestCase() { std::cout << "ForeachAddList SetUp" << std::endl; }
+
+    static void TearDownTestCase() { std::cout << "ForeachAddList TearDown" << std::endl; }
 };
 
 TEST_F(ForeachAddListTest, infer_shape_known_success)

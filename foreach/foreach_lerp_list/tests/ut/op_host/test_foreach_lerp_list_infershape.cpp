@@ -21,6 +21,9 @@
 
 class ForeachLerpListTest : public testing::Test {
 protected:
+    static void SetUpTestCase() { std::cout << "ForeachLerpList SetUp" << std::endl; }
+
+    static void TearDownTestCase() { std::cout << "ForeachLerpList TearDown" << std::endl; }
 };
 
 TEST_F(ForeachLerpListTest, infer_shape_known_success)
@@ -57,6 +60,7 @@ TEST_F(ForeachLerpListTest, infer_shape_known_success)
     output_shape_ref[1] = &y_shape_1;
     output_shape_ref[2] = &y_shape_2;
 
+    printf("--- 89 ---\n");
     auto holder = gert::InferShapeContextFaker()
                       .IrInstanceNum({3, 3, 1}, {3})
                       .InputShapes(input_shape_ref)

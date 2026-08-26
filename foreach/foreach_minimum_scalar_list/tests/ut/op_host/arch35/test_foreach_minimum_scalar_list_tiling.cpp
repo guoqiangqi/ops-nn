@@ -41,6 +41,9 @@ constexpr int32_t TILING_KEY_BF16 = 3;
 
 class ForeachMinimumScalarListTilingTest : public testing::Test {
 protected:
+    static void SetUpTestCase() { std::cout << "ForeachMinimumScalarListTilingTest SetUp" << std::endl; }
+
+    static void TearDownTestCase() { std::cout << "ForeachMinimumScalarListTilingTest TearDown" << std::endl; }
 };
 
 TEST_F(ForeachMinimumScalarListTilingTest, test_tiling_float32_001)

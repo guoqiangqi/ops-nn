@@ -21,6 +21,9 @@
 
 class ForeachNegTest : public testing::Test {
 protected:
+    static void SetUpTestCase() { std::cout << "ForeachNeg SetUp" << std::endl; }
+
+    static void TearDownTestCase() { std::cout << "ForeachNeg TearDown" << std::endl; }
 };
 
 static void DoInferDtypeCase(ge::DataType dtype)

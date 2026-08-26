@@ -25,6 +25,9 @@ using namespace std;
 
 class l2_foreach_addcdiv_scalar_list_test : public testing::Test {
 protected:
+    static void SetUpTestCase() { cout << "foreach_addcdiv_scalar_list_test SetUp" << endl; }
+
+    static void TearDownTestCase() { cout << "foreach_addcdiv_scalar_list_test TearDown" << endl; }
 };
 
 // support non-contiguous input and output

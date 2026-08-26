@@ -21,6 +21,9 @@
 
 class ForeachPowScalarAndTensorTest : public testing::Test {
 protected:
+    static void SetUpTestCase() { std::cout << "ForeachPowScalarAndTensor SetUp" << std::endl; }
+
+    static void TearDownTestCase() { std::cout << "ForeachPowScalarAndTensor TearDown" << std::endl; }
 };
 
 TEST_F(ForeachPowScalarAndTensorTest, infer_shape_known_success)

@@ -27,6 +27,8 @@ using namespace ut_util;
 
 class ForeachTanTilingArch35 : public testing::Test {
 protected:
+    static void SetUpTestCase() { std::cout << "ForeachTanTilingArch35 SetUp" << std::endl; }
+    static void TearDownTestCase() { std::cout << "ForeachTanTilingArch35 TearDown" << std::endl; }
 };
 
 static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint64_t expectKey)

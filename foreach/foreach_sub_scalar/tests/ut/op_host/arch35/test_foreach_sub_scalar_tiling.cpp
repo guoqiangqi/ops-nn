@@ -26,6 +26,9 @@
 
 class foreach_sub_scalar_tiling_arch35_test : public testing::Test {
 protected:
+    static void SetUpTestCase() { std::cout << "foreach_sub_scalar_tiling_arch35_test SetUp" << std::endl; }
+
+    static void TearDownTestCase() { std::cout << "foreach_sub_scalar_tiling_arch35_test TearDown" << std::endl; }
 };
 
 TEST_F(foreach_sub_scalar_tiling_arch35_test, test_ascend950_tiling_registration)
