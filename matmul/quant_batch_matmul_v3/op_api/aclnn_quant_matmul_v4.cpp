@@ -431,7 +431,7 @@ static inline bool CheckDimRange(const aclTensor* x1, const aclTensor* x2, const
 
 static int64_t InferOutputShape(const aclTensor* x1, const aclTensor* x2, std::vector<int64_t>& batchRecord)
 {
-    int64_t inferedOutbatchValue = 1;
+    int64_t inferredOutbatchValue = 1;
     auto x1DimNum = x1->GetViewShape().GetDimNum();
     auto x2DimNum = x2->GetViewShape().GetDimNum();
     auto outDimNum = std::max(x1DimNum, x2DimNum);
@@ -448,14 +448,14 @@ static int64_t InferOutputShape(const aclTensor* x1, const aclTensor* x2, std::v
             return OUTPUT_INFER_FAIL;
         }
         int64_t curBatchValue = static_cast<int64_t>(std::max(shortDimValue, longDimValue));
-        inferedOutbatchValue = inferedOutbatchValue * curBatchValue;
+        inferredOutbatchValue = inferredOutbatchValue * curBatchValue;
         batchRecord.push_back(curBatchValue);
     }
-    return inferedOutbatchValue;
+    return inferredOutbatchValue;
 }
 
 static inline bool CheckBiasShape(const aclTensor* bias, int64_t x2NDim, const std::vector<int64_t> batchRecord,
-                                  int64_t inferedOutbatchValue)
+                                  int64_t inferredOutbatchValue)
 {
     auto biasDimNum = bias->GetViewShape().GetDimNum();
     // 3 is bias with batch dim-num
@@ -482,10 +482,10 @@ static inline bool CheckBiasShape(const aclTensor* bias, int64_t x2NDim, const s
             batchRecord.size());
         return false;
     }
-    OP_CHECK(biasFirstDim == inferedOutbatchValue,
+    OP_CHECK(biasFirstDim == inferredOutbatchValue,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                      "Bias 1st dim should be equal to out batch dim, but it is %ld and inferred out batch dim is %ld.",
-                     biasFirstDim, inferedOutbatchValue),
+                     biasFirstDim, inferredOutbatchValue),
              return false);
     OP_CHECK(biasSecondDim == 1,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Bias 2nd dim should be equal to 1, but it is %ld.", biasFirstDim),
@@ -503,15 +503,15 @@ static inline bool CheckOutShape(const aclTensor* out, bool twoDimMatmulCaseFlag
     auto outDimNum = out->GetViewShape().GetDimNum();
     int64_t outMDim = out->GetViewShape().GetDim(outDimNum - PENULTIMATE_DIM);
     int64_t outNDim = out->GetViewShape().GetDim(outDimNum - 1);
-    size_t inferedOutDimNum = batchRecord.size() + 2;
+    size_t inferredOutDimNum = batchRecord.size() + 2;
     // x1 and x2 are 2 dim and out is 3 dim speical case
-    if (outMDim == 1 && inferedOutDimNum == 2 && outDimNum == 3 && twoDimMatmulCaseFlag) {
+    if (outMDim == 1 && inferredOutDimNum == 2 && outDimNum == 3 && twoDimMatmulCaseFlag) {
         outDimNum -= 1;
         outMDim = out->GetViewShape().GetDim(0);
     }
-    if (inferedOutDimNum != outDimNum) {
+    if (inferredOutDimNum != outDimNum) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Inferred output dim-num %zu is not equal to actual out dim-num %zu.",
-                inferedOutDimNum, outDimNum);
+                inferredOutDimNum, outDimNum);
         return false;
     }
     OP_CHECK(
@@ -715,12 +715,12 @@ static inline bool CheckShape(TupleTensor& mandatoryTensors, TupleOptional& opti
     CHECK_RET(CheckDimValue(scale, offset, pertokenScaleOptional, x2NDim, x1MDim), false);
 
     std::vector<int64_t> batchRecord;
-    int64_t inferedOutbatchValue = InferOutputShape(x1, x2, batchRecord);
-    if (inferedOutbatchValue == OUTPUT_INFER_FAIL) {
+    int64_t inferredOutbatchValue = InferOutputShape(x1, x2, batchRecord);
+    if (inferredOutbatchValue == OUTPUT_INFER_FAIL) {
         return false;
     }
     if (bias != nullptr) {
-        if (!CheckBiasShape(bias, x2NDim, batchRecord, inferedOutbatchValue)) {
+        if (!CheckBiasShape(bias, x2NDim, batchRecord, inferredOutbatchValue)) {
             return false;
         }
     }

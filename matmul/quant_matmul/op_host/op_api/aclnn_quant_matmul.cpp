@@ -138,7 +138,7 @@ inline static bool CheckDimVaild(const aclTensor* x1, const aclTensor* x2, const
 
 static int64_t InferOutputShape(const aclTensor* x1, const aclTensor* x2, std::vector<int64_t>& batchRecord)
 {
-    int64_t inferedOutbatchValue = 1;
+    int64_t inferredOutbatchValue = 1;
     auto x1DimNum = x1->GetViewShape().GetDimNum();
     auto x2DimNum = x2->GetViewShape().GetDimNum();
     auto outDimNum = std::max(x1DimNum, x2DimNum);
@@ -155,10 +155,10 @@ static int64_t InferOutputShape(const aclTensor* x1, const aclTensor* x2, std::v
             return OUTPUT_INFER_FAIL;
         }
         int64_t curBatchValue = static_cast<int64_t>(std::max(shortDimValue, longDimValue));
-        inferedOutbatchValue = inferedOutbatchValue * curBatchValue;
+        inferredOutbatchValue = inferredOutbatchValue * curBatchValue;
         batchRecord.push_back(curBatchValue);
     }
-    return inferedOutbatchValue;
+    return inferredOutbatchValue;
 }
 
 static inline bool CheckOutShape(const aclTensor* out, int64_t x1MDim, int64_t x2NDim,
@@ -167,10 +167,10 @@ static inline bool CheckOutShape(const aclTensor* out, int64_t x1MDim, int64_t x
     auto outDimNum = out->GetViewShape().GetDimNum();
     int64_t outMDim = out->GetViewShape().GetDim(outDimNum - PENULTIMATE_DIM);
     int64_t outNDim = out->GetViewShape().GetDim(outDimNum - 1);
-    size_t inferedOutDimNum = batchRecord.size() + 2;
-    if (inferedOutDimNum != outDimNum) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Infered output dim num %zu is not equal to actual out dim num %zu.",
-                inferedOutDimNum, outDimNum);
+    size_t inferredOutDimNum = batchRecord.size() + 2;
+    if (inferredOutDimNum != outDimNum) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Inferred output dim num %zu is not equal to actual out dim num %zu.",
+                inferredOutDimNum, outDimNum);
         return false;
     }
     if (outMDim != x1MDim) {
@@ -186,7 +186,7 @@ static inline bool CheckOutShape(const aclTensor* out, int64_t x1MDim, int64_t x
     for (size_t i = 0; i < outDimNum - PENULTIMATE_DIM; i++) {
         if (out->GetViewShape().GetDim(i) != batchRecord[i]) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                    "Output dim %ld is not equal to infered output dim num %ld at dim index %zu.",
+                    "Output dim %ld is not equal to inferred output dim num %ld at dim index %zu.",
                     out->GetViewShape().GetDim(i), batchRecord[i], i);
             return false;
         }
@@ -249,8 +249,8 @@ static bool CheckShapeValid(tupleTensor mandatoryTensors, bool adjX1, bool adjX2
     }
 
     std::vector<int64_t> batchRecord;
-    int64_t inferedOutbatchValue = InferOutputShape(x1, x2, batchRecord);
-    if (inferedOutbatchValue == OUTPUT_INFER_FAIL) {
+    int64_t inferredOutbatchValue = InferOutputShape(x1, x2, batchRecord);
+    if (inferredOutbatchValue == OUTPUT_INFER_FAIL) {
         return false;
     }
 

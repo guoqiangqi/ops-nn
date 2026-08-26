@@ -301,9 +301,9 @@ TEST_F(l2_quant_matmul_test, ascend910B2_test_abnormal_input_biasN)
 }
 
 // checkout out shape
-TEST_F(l2_quant_matmul_test, ascend910B2_test_abnormal_inferedOutDimNum_outDimNum)
+TEST_F(l2_quant_matmul_test, ascend910B2_test_abnormal_inferredOutDimNum_outDimNum)
 {
-    // inferedOutDimNum != outDimNum
+    // inferredOutDimNum != outDimNum
     TensorDesc x1_desc = TensorDesc({1, 512}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
     TensorDesc x2_desc = TensorDesc({512, 128}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-1, 1);
     TensorDesc bias_desc = TensorDesc({128}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);
