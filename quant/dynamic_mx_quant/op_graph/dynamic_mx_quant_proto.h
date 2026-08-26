@@ -38,7 +38,7 @@ namespace ge {
 * @li blocksize: An optional int. Block size for quantization scaling factors.Defaults to 32.
 * When scale_alg is 2, blocksize must be 32.
 * @li scale_alg: An optional int.The algorithm for the scale in quantization.Default to 0.
-* Support MxFP8/MxFP4(OCP Microscaling Formats (Mx) Specification , count 0) or MxFP8(nvidia-cuBLAS , count 1) or
+* Support MxFP8/MxFP4(OCP Microscaling Formats (Mx) Specification , count 0) or MxFP8(Ceil rounding scheme , count 1) or
 MxFP4(Dynamic Dtype Range , count 2).
 * @li dst_type_max: An optional Float.Max_dtype takes the maximum value of the quant_data_type, or the provided
 value.Defaults to 0.
