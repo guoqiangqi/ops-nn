@@ -167,45 +167,83 @@ constexpr int M1 = MID_ROWS * WO1; // 448, unchanged. 16-aligned -> constraint (
 constexpr int M2 = HB * WO2;       // 336, unchanged. 16-aligned -> img2col mStartPt legal.
 
 // ---------------------------------------------------------------------------
-// Cin blocking. conv1's K is walked in CIN_BLOCKS halves so that only half the
-// input channels need to be resident at once.
+// Cin blocking -- CHANGED 2 -> 1, i.e. the split is REMOVED. Both NC1HWC0
+// strips of the feature-map band are staged before any K tile runs.
 //
-// CIN_BLOCKS = 2 -- unchanged.
-// STRIPS_PER_BLOCK -- CHANGED 2 -> 1:  C1 / CIN_BLOCKS = 2 / 2 = 1.
+// Why it went away. The split existed so that conv1's K could be walked in
+// halves with only half the input channels resident, the intent being that the
+// GM->L1 fill of block 1 would overlap the MTE1+MMAD of block 0. It never did:
+// blocks 0 and 1 share ONE SEvent pair (l1Free1 / l1Ready1) in
+// fused_conv2d_impl.h, so block 1's DMA waits for block 0's whole tile loop and
+// block 0's compute waits for block 0's DMA. Two blocks, strictly serial --
+// the same bytes as one block, plus an extra sync round trip.
 //
-// THE TRAP. With C1 = 2 the "half the input channels" split is now one NC1HWC0
-// strip per block instead of two. Three places in fused_conv2d_impl.h read
-// these and all three still hold, but only because the identity
-//     KBLK == STRIPS_PER_BLOCK * KH * KW * C0
-// survived the change (1 * 3 * 3 * 32 = 288 == 2 * 3 * 3 * 16). Concretely:
-//   * `strip = blk * STRIPS_PER_BLOCK + s` degenerates to `strip = blk`, so the
-//     s-loop runs once and issues ONE 1904 x 32 Nd2Nz per block -- 60,928 B per
-//     DMA instead of two of 60,928. Still exactly the whole of strip `blk`.
-//   * the K range of block blk is [blk*288, blk*288+288), and K/288 == c1, so
-//     block blk still touches exactly the strip it just loaded. blk = 1 never
-//     reads strip 0's bytes, and strip 1 is not read while blk = 0 runs.
-//   * fm[strip * C0 * (XROWS * WI)] with C0 = 32 lands at 0 and 60,928, and the
-//     buffer is XROWS*WI*CI = 121,856 elements. Exact fit, no overlap.
-// CIN_BLOCKS = 2 is now the MAXIMUM legal split (a strip is indivisible), and
-// CIN_BLOCKS must divide C1 as well as K1 -- with C1 = 2 that is a real
-// constraint where with C1 = 4 it was slack. static_assert'ed below.
+// What removing it buys. With CIN_BLOCKS = 2, KBLK = 288 and the only legal
+// TILE_K1 is 32 (see below), which forces TILES1 = 18. With CIN_BLOCKS = 1,
+// KBLK = K1 = 576 and TILE_K1 = 64 becomes legal, halving conv1's inner loop to
+// TILES1 = 9. That halves the per-tile scalar address arithmetic, the L0B
+// reloads and the mmad issues -- measured on 5102 hardware, `scalar` was the
+// single largest line item in the fused kernel's profile (5.219 us of 22.73,
+// against 0.980 us for the two convolutions run separately).
+//
+// What it costs. Nothing in bytes: the same 121,856 B of feature map crosses
+// GM->L1 either way, and it was already fully exposed. The one thing given up
+// is the PLACE to put a real 2-deep AL1 ping-pong later. If that is ever
+// implemented, it should NOT come back as a K-axis split -- it should be a
+// second `fm` buffer with its own event pair, which is what actually overlaps
+// and which L1 has room for (220.5 KB used of 512 KB).
+//
+// STRIPS_PER_BLOCK is now 2, so the s-loop in fused_conv2d_impl.h issues both
+// 1904 x 32 Nd2Nz calls back to back. `strip = blk * STRIPS_PER_BLOCK + s`
+// degenerates to `strip = s`, landing at fm[0] and fm[60,928]; the buffer is
+// XROWS*WI*CI = 121,856 elements, an exact fit for the two.
+//
+// The identity KBLK == STRIPS_PER_BLOCK * KH * KW * C0 still holds
+// (2 * 3 * 3 * 32 = 576) and is static_assert'ed below. What no longer holds is
+// "block blk touches exactly the strip it just staged" -- with one block that
+// statement is vacuous, and a K tile is now free to straddle the c1 seam at
+// K = 288. That is safe, and for the same reason conv2's TILE_K2 tiles have
+// always been allowed to straddle it: L12L0A_IMG2COL issues one load3d per C0
+// fractal, each with its own kStartPt, and the hardware derives the strip from
+// kStartPt against the whole `fm` tensor. Both strips are resident before the
+// first tile runs, which is precisely what the removal of the split guarantees.
 // ---------------------------------------------------------------------------
-constexpr int CIN_BLOCKS = 2;
-constexpr int STRIPS_PER_BLOCK = C1 / CIN_BLOCKS; // 1  (was 2)
-constexpr int KBLK = K1 / CIN_BLOCKS;             // 288, unchanged value
+constexpr int CIN_BLOCKS = 1;
+constexpr int STRIPS_PER_BLOCK = C1 / CIN_BLOCKS; // 2  (was 1 at CIN_BLOCKS=2)
+constexpr int KBLK = K1 / CIN_BLOCKS;             // 576 (was 288)
 
 // ---------------------------------------------------------------------------
-// TILE_K1 = 32 -- value unchanged, but now FORCED rather than chosen.
-// Legal values must (a) be a multiple of K0 = 32 and (b) divide KBLK = 288.
-// The divisors of 288 that are multiples of 32: {32, 96, 288}.
-//   TILE_K1 =  32 -> L0A 448 *  32 = 14,336 B   fits the 32,768 B slot
-//   TILE_K1 =  96 -> L0A 448 *  96 = 43,008 B   DOES NOT FIT
-//   TILE_K1 = 288 -> L0A 448 * 288 = 129,024 B  DOES NOT FIT
-// So 32 is the only option, and it is exactly ONE C0 fractal per tile (with
-// fp16 it was two, so L12L0A_IMG2COL now issues one load3d per tile instead of
-// two). L0B: align16(64) * 32 = 2,048 B.
+// TILE_K1 -- CHANGED 32 -> 64, unlocked by CIN_BLOCKS going 2 -> 1.
+//
+// Legal values must (a) be a multiple of K0 = 32, (b) divide KBLK, and (c) fit
+// the 32,768 B L0A slot as align16(M1) * TILE_K1 = 448 * TILE_K1.
+//
+// At the old KBLK = 288 the divisors that are multiples of 32 were {32, 96,
+// 288}, and 448*96 = 43,008 already overflows the slot -- 32 was the only
+// option, which is why the previous revision called it "forced" rather than
+// chosen. At KBLK = 576 the candidates become {32, 64, 96, 192, 288, 576}
+// intersected with TILE_K1 <= 32768/448 = 73:
+//     TILE_K1 = 32 -> TILES1 = 18, L0A 448*32 = 14,336 B
+//     TILE_K1 = 64 -> TILES1 =  9, L0A 448*64 = 28,672 B   <- chosen
+// 64 halves conv1's inner-loop trip count. The mmad arithmetic is IDENTICAL:
+// the accumulator is int32 and exact (576 * 127 * 127 = 9.29e6 << 2^31), so
+// regrouping the K sum cannot change a single output bit. That is what makes
+// this change verifiable against the golden without a device.
+//
+// What halves and what does not:
+//   * L0B loads (L0NZ2NZ):        18 -> 9   per chunk
+//   * mmad issues + PipeBarrier:  18 -> 9   per chunk
+//   * l0Free1/l0Ready1 round trips: 18 -> 9 per chunk
+//   * img2col load3d calls:       18 -> 18  UNCHANGED. L12L0A_IMG2COL issues
+//     one load3d per C0 fractal, so a 64-wide tile issues two where a 32-wide
+//     tile issued one. Same MTE1 bytes, same instruction count on the A side.
+// So this is a scalar / issue-rate optimisation, not a bandwidth one -- which
+// is what the hardware profile asked for.
+//
+// Tile 4 spans K = [256, 320) and crosses the c1 seam at 288. Safe: see the
+// Cin-blocking comment above.
 // ---------------------------------------------------------------------------
-constexpr int TILE_K1 = 32;
+constexpr int TILE_K1 = 64;
 
 // ---------------------------------------------------------------------------
 // TILE_K2 -- CHANGED 48 -> 64.
@@ -215,7 +253,14 @@ constexpr int TILE_K1 = 32;
 //     TILE_K2 = 32 -> TILES2 = 18, L0A 336*32 = 10,752 B
 //     TILE_K2 = 64 -> TILES2 =  9, L0A 336*64 = 21,504 B   <- chosen
 //     TILE_K2 = 96 -> TILES2 =  6, L0A 336*96 = 32,256 B
-// 64 halves the L0 reload count versus 32 while leaving 11 KB of slot headroom.
+// CHANGED 64 -> 96. 96 was already listed as legal and fitting above; 64 was
+// picked for slot headroom, but headroom is not what this kernel is short of.
+// 96 takes TILES2 from 9 to 6, which is another 33% off conv2's inner-loop
+// scalar work, L0B reloads and mmad issues, for 512 B of remaining slack in the
+// 32,768 B L0A slot. As with TILE_K1, the int32 accumulator makes the result
+// bit-identical, so the change is verifiable against the golden.
+// (The old note read: "64 halves the L0 reload count versus 32 while leaving
+// 11 KB of slot headroom." That headroom is now spent, deliberately.)
 //
 // One thing 64 does that 48 did not: 288 (the c1 stride in K-order) is not a
 // multiple of 64, so tile t = 4 spans K = [256, 320) and CROSSES the c1
@@ -228,11 +273,11 @@ constexpr int TILE_K1 = 32;
 // that would have desynchronised the L0A/L0B ping-pong from chunk 1 onwards;
 // see constraint (3) in the file header for why it no longer can.
 // ---------------------------------------------------------------------------
-constexpr int TILE_K2 = 64;
+constexpr int TILE_K2 = 96;
 
-constexpr int TILES_PER_BLOCK = KBLK / TILE_K1; // 9, unchanged value (288/32)
-constexpr int TILES1 = K1 / TILE_K1;            // 18, unchanged value (576/32)
-constexpr int TILES2 = K2 / TILE_K2;            // 9   (was 12: 576/48)
+constexpr int TILES_PER_BLOCK = KBLK / TILE_K1; // 9  (576/64; was 288/32, same value)
+constexpr int TILES1 = K1 / TILE_K1;            // 9   (was 18: 576/32)
+constexpr int TILES2 = K2 / TILE_K2;            // 6   (was 9: 576/64)
 
 // PLANE_IN -- value unchanged at 32,256. It is a ROW count in the
 // [C1*HI*WI, C0] GM layout, not a byte count, so it does not scale with C0.
@@ -266,8 +311,8 @@ constexpr int L0B_SLOT_BYTES = L0B_BYTES / 2; // 32,768
 
 // L0A holds align16(M) * TILE_K elements of 1 byte (img2col writes
 // nChunk = TILE_K/C0 fractals of align16(mExt)*C0).
-constexpr int L0A1_BYTES = geom_detail::Ceil16(M1) * TILE_K1 * (int)sizeof(FmT); // 448*32 = 14,336
-constexpr int L0A2_BYTES = geom_detail::Ceil16(M2) * TILE_K2 * (int)sizeof(FmT); // 336*64 = 21,504
+constexpr int L0A1_BYTES = geom_detail::Ceil16(M1) * TILE_K1 * (int)sizeof(FmT); // 448*64 = 28,672
+constexpr int L0A2_BYTES = geom_detail::Ceil16(M2) * TILE_K2 * (int)sizeof(FmT); // 336*96 = 32,256
 // L0B holds align16(Cout) * TILE_K elements of 1 byte.
 constexpr int L0B1_BYTES = geom_detail::Ceil16(COUT1) * TILE_K1 * (int)sizeof(WtT); // 64*32 = 2,048
 constexpr int L0B2_BYTES = geom_detail::Ceil16(COUT2) * TILE_K2 * (int)sizeof(WtT); // 64*64 = 4,096
