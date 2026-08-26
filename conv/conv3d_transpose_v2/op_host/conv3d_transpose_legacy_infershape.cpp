@@ -41,7 +41,17 @@ static ge::graphStatus InferShape4Conv2DTranspose(gert::InferShapeContext* conte
 
 static ge::graphStatus InferShape4Conv3DTranspose(gert::InferShapeContext* context)
 {
-    auto ret = InferShapeForConvBackprop(context, 0, "input_size", kConv3dDimSizeLimit);
+    auto const_tensor = context->GetInputTensor(0);
+    OP_CHECK_IF(const_tensor == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "get null tensor"),
+                return ge::GRAPH_FAILED);
+    size_t const_tensor_dim_num = static_cast<size_t>(const_tensor->GetOriginShape().GetShapeSize());
+
+    auto ret = ge::GRAPH_SUCCESS;
+    if (const_tensor_dim_num == kConv2dDimSizeLimit) {
+        ret = InferShapeForConvBackpropExtend3D(context, 0, "input_size");
+    } else {
+        ret = InferShapeForConvBackprop(context, 0, "input_size", kConv3dDimSizeLimit);
+    }
     if (ret == ge::GRAPH_SUCCESS) {
         auto yShape = context->GetOutputShape(0);
         if (yShape != nullptr) {
