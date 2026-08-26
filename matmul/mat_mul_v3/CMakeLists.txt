@@ -38,6 +38,7 @@ add_kernel_sources(
 )
 
 add_kernel_sources(
+    KERNEL_SRC arch31/mat_mul_v3.cpp
     COMPUTE_UNITS kirin9030
     AUTO_SYNC false
 )

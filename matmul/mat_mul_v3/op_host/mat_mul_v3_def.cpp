@@ -166,13 +166,14 @@ public:
         this->AICore().AddConfig("ascend950", aicConfig);
         this->AICore().AddConfig("ascend350", aicConfig);
 
-        OpAICoreConfig config_kirin = GetKirinCoreConfig();
-        this->AICore().AddConfig("kirinx90", config_kirin);
-        this->AICore().AddConfig("kirin9030", config_kirin);
+        OpAICoreConfig configKirinX90 = GetKirinX90CoreConfig();
+        OpAICoreConfig configArch31 = GetArch31CoreConfig();
+        this->AICore().AddConfig("kirinx90", configKirinX90);
+        this->AICore().AddConfig("kirin9030", configArch31);
     }
 
 private:
-    OpAICoreConfig GetKirinCoreConfig() const
+    OpAICoreConfig GetKirinX90CoreConfig() const
     {
         OpAICoreConfig config_kirin;
         config_kirin.DynamicCompileStaticFlag(true)
@@ -207,6 +208,43 @@ private:
             .Format({ge::FORMAT_FRACTAL_NZ, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_FRACTAL_NZ, ge::FORMAT_ND, ge::FORMAT_ND});
         return config_kirin;
+    }
+
+    OpAICoreConfig GetArch31CoreConfig() const
+    {
+        OpAICoreConfig config;
+        config.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(false)
+            .DynamicRankSupportFlag(false)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .PrecisionReduceFlag(false);
+        config.Input("x1")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT16})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND});
+        config.Input("x2")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT16})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND});
+        config.Input("bias")
+            .ParamType(OPTIONAL)
+            .DataType({ge::DT_FLOAT16})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND});
+        config.Input("offset_w")
+            .ParamType(OPTIONAL)
+            .DataType({ge::DT_INT8})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND});
+        config.Output("y")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT16})
+            .Format({ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND});
+        return config;
     }
 };
 
