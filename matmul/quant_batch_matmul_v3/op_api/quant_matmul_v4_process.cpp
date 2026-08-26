@@ -509,10 +509,9 @@ static inline aclnnStatus TransdataX1Process(bool isX1TransdataFlag, const aclTe
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor mandatoryTensors,
-                                                                 TupleOptional optionalTensors, TupleAttr boolsTrans,
-                                                                 const aclTensor* out, aclOpExecutor* executor,
-                                                                 const char* apiName)
+aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor mandatoryTensors, TupleOptional optionalTensors,
+                                                          TupleAttr boolsTrans, const aclTensor* out,
+                                                          aclOpExecutor* executor, const char* apiName)
 {
     auto& x1 = std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto& x2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(mandatoryTensors);

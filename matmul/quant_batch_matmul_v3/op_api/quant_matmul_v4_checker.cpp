@@ -477,9 +477,10 @@ static inline bool CheckBiasShape(const aclTensor* bias, int64_t x2NDim, const s
     auto biasThirdDim = bias->GetViewShape().GetDim(2);
     // output batch need to be only 1 dim when bias dim is 3
     if (batchRecord.size() != 1) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "When bias dim-num is 3, inferred out batch dim-num should be 1, but inferred out batch dim-num is %zu.",
-                batchRecord.size());
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "When bias dim-num is 3, inferred out batch dim-num should be 1, but inferred out batch dim-num is %zu.",
+            batchRecord.size());
         return false;
     }
     OP_CHECK(biasFirstDim == inferedOutbatchValue,
@@ -742,7 +743,7 @@ static inline bool CheckEmptyTensor(TupleTensor mandatoryTensors)
 }
 
 bool CheckA8W4FloatQuantType(const aclTensor* x1, const aclTensor* x2, const aclTensor* perTokenScale,
-                                           const aclTensor* scale)
+                             const aclTensor* scale)
 {
     if (isA8W4Float(x1, x2)) {
         if (!IsMicroScaling(perTokenScale, scale) && !IsTCG(perTokenScale, scale)) {
@@ -1160,8 +1161,8 @@ aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor* x1, const aclTensor* x2,
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus CheckParams(TupleTensor mandatoryTensors, TupleOptional optionalTensors, TupleAttr boolsTrans,
-                               bool isA4W4, const aclTensor* out, const char* apiName)
+aclnnStatus CheckParams(TupleTensor mandatoryTensors, TupleOptional optionalTensors, TupleAttr boolsTrans, bool isA4W4,
+                        const aclTensor* out, const char* apiName)
 {
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
         return CheckParamsDAV3510(mandatoryTensors, optionalTensors, boolsTrans, out, apiName);
@@ -1183,7 +1184,7 @@ aclnnStatus CheckParams(TupleTensor mandatoryTensors, TupleOptional optionalTens
 }
 
 bool CheckInputAttrExistence(const TupleAttr& boolsTrans, const TupleTensor& mandatoryTensors,
-                                           const TupleOptional& optionalTensors)
+                             const TupleOptional& optionalTensors)
 {
     auto& x2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(mandatoryTensors);
     int64_t groupSize = std::get<INDEX_GROUP_SIZE_IN_OPTIONAL_TUPLE>(optionalTensors);
@@ -1229,8 +1230,7 @@ bool CheckInputAttrExistence(const TupleAttr& boolsTrans, const TupleTensor& man
     return true;
 }
 
-bool CheckDimRangeA8W4(const TupleTensor& mandatoryTensors, const TupleOptional& optionalTensors,
-                                     const aclTensor* out)
+bool CheckDimRangeA8W4(const TupleTensor& mandatoryTensors, const TupleOptional& optionalTensors, const aclTensor* out)
 {
     auto x1 = std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto x2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(mandatoryTensors);
