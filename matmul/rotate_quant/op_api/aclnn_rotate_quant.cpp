@@ -251,9 +251,8 @@ static bool CheckIntRotationShape(const aclTensor* x, const aclTensor* rotation)
     int64_t N = xShape.GetDim(1);
     int64_t K = rotShape.GetDim(1);
     OP_CHECK(M > 0 && N > 0,
-             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                 kOpName, "M, N", FormatString("%ld, %ld", M, N).c_str(),
-                 FormatString("The value of %s must be positive", "M and N").c_str()),
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "M, N", FormatString("%ld, %ld", M, N).c_str(),
+                                                   FormatString("The value of %s must be positive", "M and N").c_str()),
              return false);
     OP_CHECK(N % N_DIM_ALIGNMENT == 0,
              OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(

@@ -398,8 +398,7 @@ ge::graphStatus RotateQuantAptTiling::AnalyzeShapes()
     inputParams_.N = xShape.GetDim(xShape.GetDimNum() - 1);
 
     OP_TILING_CHECK(inputParams_.M <= 0 || inputParams_.N <= 0,
-                    OP_LOGE(inputParams_.opName, "M[%ld] and N[%ld] must be positive.", inputParams_.M,
-                            inputParams_.N),
+                    OP_LOGE(inputParams_.opName, "M[%ld] and N[%ld] must be positive.", inputParams_.M, inputParams_.N),
                     return ge::GRAPH_FAILED);
 
     OP_TILING_CHECK(ValidateRotShape(rotShape) != ge::GRAPH_SUCCESS, OP_LOGE(inputParams_.opName, "Invalid rot shape."),
