@@ -614,10 +614,39 @@ def _build_entries():
     return entries
 
 
+def _mode_for_case(index, item):
+    """Allocate exactly 500 pre-folded and 500 historical-mode cases."""
+    # mode=0 offset-only is deliberately unsupported.  For the other masks,
+    # keep two of every three cases on the pre-folded path while rotating the
+    # excluded remainder so mask-0 still covers scalar/[1]/[C] momentum shapes
+    # on the historical path.
+    excluded_remainder = {0: 2, 1: 1, 3: 2}
+    mask = item["mask"]
+    if mask in excluded_remainder and index % 3 != excluded_remainder[mask]:
+        return 0
+    return 1 if index % 2 else 2
+
+
+def _scale_zero_for_case(index, item, mode):
+    """Keep scale==0 coverage complete after splitting the two mode families."""
+    if item["mask"] != 3 or item["family"] == "empty":
+        return False
+    # These two deterministic slices each cover all four corresponding tiling
+    # families and all 11 dtype rows.  _validate checks the actual (mode-aware)
+    # keys so a future case-order change cannot silently weaken the matrix.
+    return index % 12 == (9 if mode == 0 else 8)
+
+
+def _pre_folded_beta_zero_for_case(index, item, mode):
+    """Select exact beta==0 cases across every pre-folded key and dtype row."""
+    return mode == 0 and item["family"] != "empty" and index % 17 == 0
+
+
 def _make_case(index, item):
     kind = item["kind"]
     shape = item["shape"]
     mask = item["mask"]
+    mode = _mode_for_case(index, item)
     channel = _channel_count(item)
     x_dtype, statistics_dtype, momentum_dtype, affine_dtype = DTYPE_COMBINATIONS[
         index % len(DTYPE_COMBINATIONS)
@@ -637,7 +666,7 @@ def _make_case(index, item):
 
     momentum_control_tag = None
     momentum_control_value = None
-    if mask == 0:
+    if mask == 0 and mode != 0:
         momentum_control_tag, momentum_control_value = MOMENTUM_CONTROL_VALUES[
             index % len(MOMENTUM_CONTROL_VALUES)
         ]
@@ -680,11 +709,14 @@ def _make_case(index, item):
     else:
         momentum_range = (momentum_control_value, momentum_control_value)
 
-    scale_zero = mask == 3 and item["family"] != "empty" and index % 7 == 0
+    scale_zero = _scale_zero_for_case(index, item, mode)
+    pre_folded_beta_zero = _pre_folded_beta_zero_for_case(index, item, mode)
     input_ranges = [
         (-3.0, 3.0),
         (-1.0, 1.0),
-        (0.125, 2.0),
+        (0.0, 0.0)
+        if pre_folded_beta_zero
+        else ((-2.0, 2.0) if mode == 0 else (0.125, 2.0)),
         momentum_range,
         (0.0, 0.0)
         if scale_zero
@@ -694,21 +726,25 @@ def _make_case(index, item):
     attributes = {
         "epsilon": EPSILON_VALUES[index % len(EPSILON_VALUES)],
         "use_global_stats": index % 2 == 0,
-        "mode": index % 3,
+        "mode": mode,
     }
     expected_key = item["expected_key"]
+    if mode == 0 and item["family"] != "empty":
+        expected_key += 2000
     semantic_tags = []
     if momentum_control_tag is not None:
         semantic_tags.append(momentum_control_tag)
     if scale_zero:
         semantic_tags.append("scale0")
+    if pre_folded_beta_zero:
+        semantic_tags.append("beta0")
     tag_suffix = "_" + "_".join(semantic_tags) if semantic_tags else ""
     name = (
-        f"case{index + 1:04d}_key{expected_key}_m{mask}{tag_suffix}_"
+        f"case{index + 1:04d}_key{expected_key}_mode{mode}_m{mask}{tag_suffix}_"
         f"{kind.lower()}_ori_{feature_origin_format.lower()}_d{dtype_id:02d}"
     )
     remark = (
-        f"{item['family']}; expected_key={expected_key}; mask={mask}; "
+        f"{item['family']}; expected_key={expected_key}; mode={mode}; mask={mask}; "
         f"storage={feature_format}; format_rank={kind}; origin={feature_origin_format}; "
         f"dtype_row={dtype_id}; momentum={momentum_label}"
     )
@@ -725,6 +761,8 @@ def _make_case(index, item):
                 remark += "; momentum_tail_differs_for_channel=true"
     if scale_zero:
         remark += "; scale_exact_zero=true"
+    if pre_folded_beta_zero:
+        remark += "; pre_folded_beta_exact_zero=true"
     output_shapes = [shape]
     output_dtypes = [x_dtype]
     output_formats = [feature_format]
@@ -820,19 +858,71 @@ def _validate(entries, rows):
     if momentum_counts != Counter({0: 334, 1: 333, 2: 333}):
         raise RuntimeError(f"Unexpected momentum quota: {momentum_counts}")
 
+    mode_counts = Counter(
+        _mode_for_case(index, item) for index, item in enumerate(entries)
+    )
+    if mode_counts != Counter({0: 500, 1: 247, 2: 253}):
+        raise RuntimeError(f"Unexpected mode quota: {mode_counts}")
+    pre_folded_mask_counts = Counter(
+        item["mask"]
+        for index, item in enumerate(entries)
+        if _mode_for_case(index, item) == 0
+    )
+    if pre_folded_mask_counts != Counter({0: 167, 1: 166, 3: 167}):
+        raise RuntimeError(
+            f"Unexpected pre-folded optional-mask quota: {pre_folded_mask_counts}"
+        )
+    pre_folded_keys = {
+        item["expected_key"] + 2000
+        for index, item in enumerate(entries)
+        if _mode_for_case(index, item) == 0 and item["family"] != "empty"
+    }
+    if pre_folded_keys != {
+        4000,
+        4001,
+        4003,
+        4100,
+        4101,
+        4103,
+        5000,
+        5001,
+        5003,
+        5100,
+        5101,
+        5103,
+    }:
+        raise RuntimeError(f"Missing pre-folded tiling-key coverage: {pre_folded_keys}")
+
     momentum_control_counts = Counter()
     vector_first_control_counts = Counter()
-    scale_zero_keys = Counter()
-    scale_zero_dtype_rows = Counter()
+    full_scale_zero_keys = Counter()
+    full_scale_zero_dtype_rows = Counter()
+    pre_folded_scale_zero_keys = Counter()
+    pre_folded_scale_zero_dtype_rows = Counter()
+    pre_folded_beta_zero_keys = Counter()
+    pre_folded_beta_zero_dtype_rows = Counter()
+    pre_folded_beta_zero_masks = Counter()
     for index, item in enumerate(entries):
-        if item["mask"] == 0:
+        mode = _mode_for_case(index, item)
+        if item["mask"] == 0 and mode != 0:
             tag, _ = MOMENTUM_CONTROL_VALUES[index % len(MOMENTUM_CONTROL_VALUES)]
             momentum_control_counts[tag] += 1
             if index % 3 == 2 and _channel_count(item) > 1:
                 vector_first_control_counts[tag] += 1
-        if item["mask"] == 3 and item["family"] != "empty" and index % 7 == 0:
-            scale_zero_keys[item["expected_key"]] += 1
-            scale_zero_dtype_rows[index % len(DTYPE_COMBINATIONS) + 1] += 1
+        if _scale_zero_for_case(index, item, mode):
+            actual_key = item["expected_key"] + (2000 if mode == 0 else 0)
+            if mode == 0:
+                pre_folded_scale_zero_keys[actual_key] += 1
+                pre_folded_scale_zero_dtype_rows[
+                    index % len(DTYPE_COMBINATIONS) + 1
+                ] += 1
+            else:
+                full_scale_zero_keys[actual_key] += 1
+                full_scale_zero_dtype_rows[index % len(DTYPE_COMBINATIONS) + 1] += 1
+        if _pre_folded_beta_zero_for_case(index, item, mode):
+            pre_folded_beta_zero_keys[item["expected_key"] + 2000] += 1
+            pre_folded_beta_zero_dtype_rows[index % len(DTYPE_COMBINATIONS) + 1] += 1
+            pre_folded_beta_zero_masks[item["mask"]] += 1
     expected_momentum_tags = {tag for tag, _ in MOMENTUM_CONTROL_VALUES}
     if set(momentum_control_counts) != expected_momentum_tags:
         raise RuntimeError(
@@ -843,13 +933,52 @@ def _validate(entries, rows):
             "Missing nontrivial [C] momentum[0] controls: "
             f"{vector_first_control_counts}"
         )
-    if set(scale_zero_keys) != {2003, 2103, 3003, 3103}:
+    if set(full_scale_zero_keys) != {2003, 2103, 3003, 3103}:
         raise RuntimeError(
-            f"Missing mask-3 scale==0 tiling families: {scale_zero_keys}"
+            f"Missing full-BN mask-3 scale==0 tiling families: {full_scale_zero_keys}"
         )
-    if set(scale_zero_dtype_rows) != set(range(1, len(DTYPE_COMBINATIONS) + 1)):
+    if set(full_scale_zero_dtype_rows) != set(range(1, len(DTYPE_COMBINATIONS) + 1)):
         raise RuntimeError(
-            f"Missing mask-3 scale==0 dtype rows: {scale_zero_dtype_rows}"
+            f"Missing full-BN mask-3 scale==0 dtype rows: {full_scale_zero_dtype_rows}"
+        )
+    if set(pre_folded_scale_zero_keys) != {4003, 4103, 5003, 5103}:
+        raise RuntimeError(
+            "Missing pre-folded mask-3 scale==0 tiling families: "
+            f"{pre_folded_scale_zero_keys}"
+        )
+    if set(pre_folded_scale_zero_dtype_rows) != set(
+        range(1, len(DTYPE_COMBINATIONS) + 1)
+    ):
+        raise RuntimeError(
+            "Missing pre-folded mask-3 scale==0 dtype rows: "
+            f"{pre_folded_scale_zero_dtype_rows}"
+        )
+    if set(pre_folded_beta_zero_keys) != {
+        4000,
+        4001,
+        4003,
+        4100,
+        4101,
+        4103,
+        5000,
+        5001,
+        5003,
+        5100,
+        5101,
+        5103,
+    }:
+        raise RuntimeError(
+            f"Missing pre-folded beta==0 tiling keys: {pre_folded_beta_zero_keys}"
+        )
+    if set(pre_folded_beta_zero_dtype_rows) != set(
+        range(1, len(DTYPE_COMBINATIONS) + 1)
+    ):
+        raise RuntimeError(
+            f"Missing pre-folded beta==0 dtype rows: {pre_folded_beta_zero_dtype_rows}"
+        )
+    if set(pre_folded_beta_zero_masks) != {0, 1, 3}:
+        raise RuntimeError(
+            f"Missing pre-folded beta==0 optional masks: {pre_folded_beta_zero_masks}"
         )
 
     names = [row["testcase_name"] for row in rows]

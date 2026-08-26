@@ -46,10 +46,10 @@ __aicore__ inline int64_t AlignUpBlock(int64_t bytes)
 }
 
 template <typename T>
-__aicore__ inline void LoadToFp32(RegTensor<float>& dst, __local_mem__ T* src, MaskReg& mask, uint32_t offset)
+__aicore__ inline void LoadToFp32(RegTensor<float>& dst, __ubuf__ T* src, MaskReg& mask, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
-        AscendC::Reg::LoadAlign<float, LoadDist::DIST_NORM>(dst, (__local_mem__ float*)src + offset);
+        AscendC::Reg::LoadAlign<float, LoadDist::DIST_NORM>(dst, (__ubuf__ float*)src + offset);
     } else {
         RegTensor<T> b16;
         AscendC::Reg::LoadAlign<T, LoadDist::DIST_UNPACK_B16>(b16, src + offset);
@@ -58,10 +58,10 @@ __aicore__ inline void LoadToFp32(RegTensor<float>& dst, __local_mem__ T* src, M
 }
 
 template <typename T>
-__aicore__ inline void LoadBroadcastToFp32(RegTensor<float>& dst, __local_mem__ T* src, MaskReg& mask, uint32_t offset)
+__aicore__ inline void LoadBroadcastToFp32(RegTensor<float>& dst, __ubuf__ T* src, MaskReg& mask, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
-        AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(dst, (__local_mem__ float*)src + offset);
+        AscendC::Reg::LoadAlign<float, LoadDist::DIST_BRC_B32>(dst, (__ubuf__ float*)src + offset);
     } else {
         RegTensor<T> b16;
         AscendC::Reg::LoadAlign<T, LoadDist::DIST_BRC_B16>(b16, src + offset);
@@ -70,10 +70,10 @@ __aicore__ inline void LoadBroadcastToFp32(RegTensor<float>& dst, __local_mem__ 
 }
 
 template <typename T>
-__aicore__ inline void StoreFromFp32(__local_mem__ T* dst, RegTensor<float>& src, MaskReg& mask, uint32_t offset)
+__aicore__ inline void StoreFromFp32(__ubuf__ T* dst, RegTensor<float>& src, MaskReg& mask, uint32_t offset)
 {
     if constexpr (IsSameType<T, float>::value) {
-        AscendC::Reg::StoreAlign<float, StoreDist::DIST_NORM>((__local_mem__ float*)dst + offset, src, mask);
+        AscendC::Reg::StoreAlign<float, StoreDist::DIST_NORM>((__ubuf__ float*)dst + offset, src, mask);
     } else {
         RegTensor<T> b16;
         AscendC::Reg::Cast<T, float, CAST_FP32_TO_B16>(b16, src, mask);
@@ -92,7 +92,7 @@ __aicore__ inline void RoundTripFp32(RegTensor<float>& value, MaskReg& mask)
 }
 
 template <typename T>
-__aicore__ inline void LoadUnalignedToFp32(__local_mem__ T*& src, RegTensor<float>& dst,
+__aicore__ inline void LoadUnalignedToFp32(__ubuf__ T*& src, RegTensor<float>& dst,
                                            AscendC::MicroAPI::UnalignReg& state, MaskReg& mask,
                                            uint32_t postUpdateStride)
 {
@@ -110,7 +110,7 @@ __aicore__ inline void LoadUnalignedToFp32(__local_mem__ T*& src, RegTensor<floa
 }
 
 template <typename T>
-__aicore__ inline void StoreUnalignedFromFp32(__local_mem__ T*& dst, RegTensor<float>& src,
+__aicore__ inline void StoreUnalignedFromFp32(__ubuf__ T*& dst, RegTensor<float>& src,
                                               AscendC::MicroAPI::UnalignReg& state, MaskReg& mask,
                                               uint32_t postUpdateStride)
 {
@@ -128,29 +128,29 @@ __aicore__ inline void StoreUnalignedFromFp32(__local_mem__ T*& dst, RegTensor<f
 }
 
 template <typename T>
-__aicore__ inline void LoadUnalignedOnce(__local_mem__ T* src, RegTensor<float>& dst, MaskReg& mask, uint32_t count)
+__aicore__ inline void LoadUnalignedOnce(__ubuf__ T* src, RegTensor<float>& dst, MaskReg& mask, uint32_t count)
 {
     AscendC::MicroAPI::UnalignReg state;
-    __local_mem__ T* current = src;
+    __ubuf__ T* current = src;
     AscendC::MicroAPI::DataCopyUnAlignPre(state, current);
     LoadUnalignedToFp32(current, dst, state, mask, count);
 }
 
-__aicore__ inline void LoadOffsetUnaligned(__local_mem__ uint32_t* src, RegTensor<uint32_t>& dst, uint32_t count)
+__aicore__ inline void LoadOffsetUnaligned(__ubuf__ uint32_t* src, RegTensor<uint32_t>& dst, uint32_t count)
 {
     AscendC::MicroAPI::UnalignReg state;
-    __local_mem__ uint32_t* current = src;
+    __ubuf__ uint32_t* current = src;
     AscendC::MicroAPI::DataCopyUnAlignPre(state, current);
     AscendC::MicroAPI::DataCopyUnAlign<uint32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(dst, state, current,
                                                                                                    count);
 }
 
 template <typename T>
-__aicore__ inline void GatherToFp32(__local_mem__ T* src, RegTensor<float>& dst, RegTensor<uint32_t>& offsets,
+__aicore__ inline void GatherToFp32(__ubuf__ T* src, RegTensor<float>& dst, RegTensor<uint32_t>& offsets,
                                     MaskReg& fp32Mask, uint32_t count)
 {
     if constexpr (IsSameType<T, float>::value) {
-        AscendC::MicroAPI::Gather(dst, (__local_mem__ float*)src, offsets, fp32Mask);
+        AscendC::MicroAPI::Gather(dst, (__ubuf__ float*)src, offsets, fp32Mask);
     } else {
         uint32_t maskCount = count;
         MaskReg b16Mask = AscendC::MicroAPI::UpdateMask<T>(maskCount);
@@ -167,23 +167,35 @@ __aicore__ inline void GatherToFp32(__local_mem__ T* src, RegTensor<float>& dst,
 __aicore__ inline void ComputeRstdExact(RegTensor<float>& variance, RegTensor<float>& rstd, MaskReg& mask,
                                         float epsilon)
 {
+    // The intrinsic FP32 division may differ by 1 ULP.  That difference is
+    // observable around zero after the affine add, so use the 0-ULP division
+    // mode for the reciprocal while retaining Sqrt's full input range.
+    static constexpr AscendC::Reg::DivSpecificMode kHighPrecisionDiv = {AscendC::Reg::MaskMergeMode::ZEROING, true};
     RegTensor<float> epsilonReg;
     RegTensor<float> oneReg;
     AscendC::Reg::Duplicate(epsilonReg, epsilon, mask);
     AscendC::Reg::Add(variance, variance, epsilonReg, mask);
     AscendC::Reg::Sqrt(rstd, variance, mask);
     AscendC::Reg::Duplicate(oneReg, 1.0f, mask);
-    AscendC::Reg::Div(rstd, oneReg, rstd, mask);
+    AscendC::Reg::Div<float, &kHighPrecisionDiv>(rstd, oneReg, rstd, mask);
 }
 
-__aicore__ inline void NormalizeExact(RegTensor<float>& x, RegTensor<float>& mean, RegTensor<float>& rstd,
-                                      RegTensor<float>& gamma, RegTensor<float>& beta, RegTensor<float>& y,
-                                      MaskReg& mask)
+template <bool HAS_SCALE, bool HAS_OFFSET>
+__aicore__ inline void NormalizeOneSided(RegTensor<float>& x, RegTensor<float>& mean, RegTensor<float>& rstd,
+                                         RegTensor<float>& gamma, RegTensor<float>& beta, RegTensor<float>& y,
+                                         MaskReg& mask)
 {
+    static_assert(HAS_SCALE != HAS_OFFSET, "NormalizeOneSided requires exactly one affine input");
     AscendC::Reg::Sub(y, x, mean, mask);
-    AscendC::Reg::Mul(y, y, rstd, mask);
-    AscendC::Reg::Mul(y, y, gamma, mask);
-    AscendC::Reg::Add(y, y, beta, mask);
+    if constexpr (HAS_OFFSET) {
+        // Native inference BatchNorm evaluates (x - mean) * rstd + offset as
+        // one fused multiply-add.  MulDstAdd preserves that rounding and also
+        // removes the redundant multiplication by the implicit scale 1.
+        AscendC::Reg::MulDstAdd(y, rstd, beta, mask);
+    } else {
+        AscendC::Reg::Mul(y, y, rstd, mask);
+        AscendC::Reg::Mul(y, y, gamma, mask);
+    }
 }
 
 template <typename T_MEAN, typename T_VARIANCE>
@@ -234,6 +246,24 @@ __aicore__ inline void ApplyFoldedAffine(RegTensor<float>& x, RegTensor<float>& 
     AscendC::Reg::Add(y, x, alpha, mask);
     RoundTripFp32<T_X>(y, mask);
     AscendC::Reg::Mul(y, y, beta, mask);
+}
+
+template <typename T_X, bool HAS_SCALE, bool HAS_OFFSET>
+__aicore__ inline void ApplyPreFoldedAffine(RegTensor<float>& x, RegTensor<float>& alpha, RegTensor<float>& beta,
+                                            RegTensor<float>& scale, RegTensor<float>& offset, RegTensor<float>& y,
+                                            MaskReg& mask)
+{
+    static_assert(!HAS_OFFSET || HAS_SCALE, "mode=0 does not support offset without scale");
+    ApplyFoldedAffine<T_X>(x, alpha, beta, y, mask);
+    if constexpr (HAS_SCALE) {
+        // BNInferenceD materializes the base Mul in x.dtype before the optional
+        // affine stage promotes it back to FP32 on supported products.
+        RoundTripFp32<T_X>(y, mask);
+        AscendC::Reg::Mul(y, y, scale, mask);
+        if constexpr (HAS_OFFSET) {
+            AscendC::Reg::Add(y, y, offset, mask);
+        }
+    }
 }
 } // namespace BNInferenceOps
 

@@ -47,7 +47,8 @@ bool RunCase(const std::vector<int64_t>& xDims, ge::Format xFormat, ge::DataType
              ge::DataType momentumDtype, ge::graphStatus expected, int64_t parameterLength = -1,
              const std::vector<int64_t>& yDims = {}, ge::Format yFormat = ge::FORMAT_RESERVED,
              int64_t expectedTilingKey = -1, size_t expectedBlockNum = 0,
-             ge::Format xOriginFormat = ge::FORMAT_RESERVED, ge::Format yOriginFormat = ge::FORMAT_RESERVED)
+             ge::Format xOriginFormat = ge::FORMAT_RESERVED, ge::Format yOriginFormat = ge::FORMAT_RESERVED,
+             int64_t mode = 1, bool hasScale = false, bool hasOffset = false)
 {
     const ge::Format resolvedXOrigin = xOriginFormat == ge::FORMAT_RESERVED ? xFormat : xOriginFormat;
     const ge::Format logicalFormat = xFormat == ge::FORMAT_ND ? resolvedXOrigin : xFormat;
@@ -67,15 +68,21 @@ bool RunCase(const std::vector<int64_t>& xDims, ge::Format xFormat, ge::DataType
         {parameterShape, statisticsDtype, ge::FORMAT_ND},
         {momentumShape, momentumDtype, ge::FORMAT_ND},
     };
+    if (hasScale) {
+        inputs.push_back({parameterShape, statisticsDtype, ge::FORMAT_ND});
+    }
+    if (hasOffset) {
+        inputs.push_back({parameterShape, statisticsDtype, ge::FORMAT_ND});
+    }
     std::vector<gert::TilingContextPara::TensorDescription> outputs = {
         {outputShape, xDtype, outputFormat, false, nullptr, resolvedYOrigin},
     };
     std::vector<gert::TilingContextPara::OpAttr> attrs = {
         {"epsilon", Ops::NN::AnyValue::CreateFrom<float>(1e-5F)},
         {"use_global_stats", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-        {"mode", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+        {"mode", Ops::NN::AnyValue::CreateFrom<int64_t>(mode)},
     };
-    const std::vector<uint32_t> inputInstances = {1, 1, 1, 1, 0, 0};
+    const std::vector<uint32_t> inputInstances = {1, 1, 1, 1, hasScale ? 1U : 0U, hasOffset ? 1U : 0U};
     const std::vector<uint32_t> outputInstances = {1};
     optiling::BNInferenceCompileInfo compileInfo{static_cast<int64_t>(CORE_NUM), static_cast<int64_t>(UB_SIZE), 256,
                                                  32};
@@ -96,6 +103,13 @@ bool RunCase(const std::vector<int64_t>& xDims, ge::Format xFormat, ge::DataType
     return succeeded;
 }
 
+bool RunModeCase(const std::vector<int64_t>& xDims, ge::Format xFormat, int64_t mode, bool hasScale, bool hasOffset,
+                 ge::graphStatus expected, int64_t expectedTilingKey)
+{
+    return RunCase(xDims, xFormat, ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT, expected, -1, {}, ge::FORMAT_RESERVED,
+                   expectedTilingKey, 0, ge::FORMAT_RESERVED, ge::FORMAT_RESERVED, mode, hasScale, hasOffset);
+}
+
 SimplifiedKeyResult RunSimplifiedKeyCase(ge::DataType xDtype, ge::DataType statisticsDtype, ge::DataType momentumDtype,
                                          bool hasScale, ge::DataType scaleDtype, bool hasOffset,
                                          ge::DataType offsetDtype, ge::Format featureFormat = ge::FORMAT_NCHW)
@@ -106,8 +120,12 @@ SimplifiedKeyResult RunSimplifiedKeyCase(ge::DataType xDtype, ge::DataType stati
     gert::StorageShape outputShape = MakeShape({2, 3, 4, 5});
     optiling::BNInferenceCompileInfo compileInfo{static_cast<int64_t>(CORE_NUM), static_cast<int64_t>(UB_SIZE), 256,
                                                  32};
+    SimplifiedKeyResult result;
     fe::PlatFormInfos platformInfo;
-    platformInfo.Init();
+    if (!platformInfo.Init()) {
+        ADD_FAILURE() << "Failed to initialize platform information";
+        return result;
+    }
     std::vector<uint32_t> inputInstances = {1, 1, 1, 1, hasScale ? 1U : 0U, hasOffset ? 1U : 0U};
     std::vector<gert::StorageShape*> inputShapes = {&xShape, &parameterShape, &parameterShape, &momentumShape};
     if (hasScale) {
@@ -139,7 +157,6 @@ SimplifiedKeyResult RunSimplifiedKeyCase(ge::DataType xDtype, ge::DataType stati
     faker.NodeOutputTd(0, xDtype, featureFormat, featureFormat);
 
     auto holder = faker.Build();
-    SimplifiedKeyResult result;
     const auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl("BNInference");
     result.callbackRegistered = opImpl != nullptr && opImpl->gen_simplifiedkey != nullptr;
     if (!result.callbackRegistered) {
@@ -213,6 +230,38 @@ TEST(BNInferenceTilingTest, AcceptsNchwWithoutAffine)
 {
     EXPECT_TRUE(RunCase({2, 3, 4, 5}, ge::FORMAT_NCHW, ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_FLOAT, ge::GRAPH_SUCCESS,
                         -1, {}, ge::FORMAT_RESERVED, BNInferenceKey::CF_GENERIC_BASE, 6));
+}
+
+TEST(BNInferenceTilingTest, SelectsPreFoldedKeysForAllKernelFamilies)
+{
+    EXPECT_TRUE(RunModeCase({2, 3, 4, 5}, ge::FORMAT_NCHW, 0, false, false, ge::GRAPH_SUCCESS,
+                            BNInferenceKey::CF_GENERIC_PRE_FOLDED_BASE));
+    EXPECT_TRUE(RunModeCase({129, 3, 1, 1}, ge::FORMAT_NCHW, 0, true, false, ge::GRAPH_SUCCESS,
+                            BNInferenceKey::CF_PACKED_PRE_FOLDED_BASE + 1));
+    EXPECT_TRUE(RunModeCase({2, 4, 5, 16}, ge::FORMAT_NHWC, 0, true, true, ge::GRAPH_SUCCESS,
+                            BNInferenceKey::CL_GENERIC_PRE_FOLDED_BASE + 3));
+    EXPECT_TRUE(RunModeCase({1, 256, 256, 3}, ge::FORMAT_NHWC, 0, false, false, ge::GRAPH_SUCCESS,
+                            BNInferenceKey::CL_PACKED_PRE_FOLDED_BASE));
+}
+
+TEST(BNInferenceTilingTest, SelectsPreFoldedKeysForPublicFiveDimensionalLayouts)
+{
+    EXPECT_TRUE(RunModeCase({2, 3, 2, 4, 5}, ge::FORMAT_NCDHW, 0, true, false, ge::GRAPH_SUCCESS,
+                            BNInferenceKey::CF_GENERIC_PRE_FOLDED_BASE + 1));
+    EXPECT_TRUE(RunModeCase({2, 2, 4, 5, 3}, ge::FORMAT_NDHWC, 0, true, true, ge::GRAPH_SUCCESS,
+                            BNInferenceKey::CL_GENERIC_PRE_FOLDED_BASE + 3));
+}
+
+TEST(BNInferenceTilingTest, RejectsOffsetOnlyInPreFoldedModeIncludingEmptyTensor)
+{
+    EXPECT_FALSE(RunModeCase({2, 3, 4, 5}, ge::FORMAT_NCHW, 0, false, true, ge::GRAPH_FAILED, -1));
+    EXPECT_FALSE(RunModeCase({0, 3, 4, 5}, ge::FORMAT_NCHW, 0, false, true, ge::GRAPH_FAILED, -1));
+}
+
+TEST(BNInferenceTilingTest, KeepsHistoricalNonzeroModeOnFullBnPath)
+{
+    EXPECT_TRUE(RunModeCase({2, 3, 4, 5}, ge::FORMAT_NCHW, 2, false, false, ge::GRAPH_SUCCESS,
+                            BNInferenceKey::CF_GENERIC_BASE));
 }
 
 TEST(BNInferenceTilingTest, AcceptsEmptyChannel)

@@ -13,8 +13,6 @@
 
 #include <cstdint>
 #include "register/op_impl_registry.h"
-#include "tiling/platform/platform_ascendc.h"
-#include "../../op_kernel/arch35/bn_inference_tiling_data.h"
 
 namespace optiling {
 struct BNInferenceCompileInfo {
@@ -95,6 +93,7 @@ private:
     bool empty_ = false;
     bool hasScale_ = false;
     bool hasOffset_ = false;
+    bool preFolded_ = false;
 };
 } // namespace optiling
 

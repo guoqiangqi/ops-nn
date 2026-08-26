@@ -32,26 +32,26 @@ using namespace BNInferenceOps;
 #define DTYPE_OFFSET DTYPE_X
 #endif
 
-#define BN_INFERENCE_RUN_GENERIC(HAS_SCALE, HAS_OFFSET, CHANNEL_LAST)                                                 \
+#define BN_INFERENCE_RUN_GENERIC(HAS_SCALE, HAS_OFFSET, CHANNEL_LAST, PRE_FOLDED)                                     \
     do {                                                                                                              \
-        GET_TILING_DATA_WITH_STRUCT(BNInferenceTilingData, tilingData, tiling);                                       \
-        TPipe pipe;                                                                                                   \
+        GET_TILING_DATA_WITH_STRUCT(BNInferenceTilingData, bnInferenceTilingData, tiling);                            \
+        TPipe bnInferencePipe;                                                                                        \
         BNInferenceGeneric<DTYPE_X, DTYPE_MEAN, DTYPE_VARIANCE, DTYPE_MOMENTUM, DTYPE_SCALE, DTYPE_OFFSET, HAS_SCALE, \
-                           HAS_OFFSET, CHANNEL_LAST>                                                                  \
-            op;                                                                                                       \
-        op.Init(x, mean, variance, momentum, scale, offset, y, &tilingData, &pipe);                                   \
-        op.Process();                                                                                                 \
+                           HAS_OFFSET, CHANNEL_LAST, PRE_FOLDED>                                                      \
+            bnInferenceOp;                                                                                            \
+        bnInferenceOp.Init(x, mean, variance, momentum, scale, offset, y, &bnInferenceTilingData, &bnInferencePipe);  \
+        bnInferenceOp.Process();                                                                                      \
     } while (0)
 
-#define BN_INFERENCE_RUN_PACKED(HAS_SCALE, HAS_OFFSET, CHANNEL_LAST)                                                 \
+#define BN_INFERENCE_RUN_PACKED(HAS_SCALE, HAS_OFFSET, CHANNEL_LAST, PRE_FOLDED)                                     \
     do {                                                                                                             \
-        GET_TILING_DATA_WITH_STRUCT(BNInferenceTilingData, tilingData, tiling);                                      \
-        TPipe pipe;                                                                                                  \
+        GET_TILING_DATA_WITH_STRUCT(BNInferenceTilingData, bnInferenceTilingData, tiling);                           \
+        TPipe bnInferencePipe;                                                                                       \
         BNInferencePacked<DTYPE_X, DTYPE_MEAN, DTYPE_VARIANCE, DTYPE_MOMENTUM, DTYPE_SCALE, DTYPE_OFFSET, HAS_SCALE, \
-                          HAS_OFFSET, CHANNEL_LAST>                                                                  \
-            op;                                                                                                      \
-        op.Init(x, mean, variance, momentum, scale, offset, y, &tilingData, &pipe);                                  \
-        op.Process();                                                                                                \
+                          HAS_OFFSET, CHANNEL_LAST, PRE_FOLDED>                                                      \
+            bnInferenceOp;                                                                                           \
+        bnInferenceOp.Init(x, mean, variance, momentum, scale, offset, y, &bnInferenceTilingData, &bnInferencePipe); \
+        bnInferenceOp.Process();                                                                                     \
     } while (0)
 
 extern "C" __global__ __aicore__ void bn_inference(GM_ADDR x, GM_ADDR mean, GM_ADDR variance, GM_ADDR momentum,
@@ -68,37 +68,61 @@ extern "C" __global__ __aicore__ void bn_inference(GM_ADDR x, GM_ADDR mean, GM_A
 
     REGISTER_TILING_DEFAULT(BNInferenceTilingData);
     if (TILING_KEY_IS(BN_INFERENCE_KEY_CF_GENERIC_0)) {
-        BN_INFERENCE_RUN_GENERIC(false, false, false);
+        BN_INFERENCE_RUN_GENERIC(false, false, false, false);
     } else if (TILING_KEY_IS(BN_INFERENCE_KEY_CF_GENERIC_1)) {
-        BN_INFERENCE_RUN_GENERIC(true, false, false);
+        BN_INFERENCE_RUN_GENERIC(true, false, false, false);
     } else if (TILING_KEY_IS(BN_INFERENCE_KEY_CF_GENERIC_2)) {
-        BN_INFERENCE_RUN_GENERIC(false, true, false);
+        BN_INFERENCE_RUN_GENERIC(false, true, false, false);
     } else if (TILING_KEY_IS(BN_INFERENCE_KEY_CF_GENERIC_3)) {
-        BN_INFERENCE_RUN_GENERIC(true, true, false);
+        BN_INFERENCE_RUN_GENERIC(true, true, false, false);
     } else if (TILING_KEY_IS(BN_INFERENCE_KEY_CF_PACKED_0)) {
-        BN_INFERENCE_RUN_PACKED(false, false, false);
+        BN_INFERENCE_RUN_PACKED(false, false, false, false);
     } else if (TILING_KEY_IS(BN_INFERENCE_KEY_CF_PACKED_1)) {
-        BN_INFERENCE_RUN_PACKED(true, false, false);
+        BN_INFERENCE_RUN_PACKED(true, false, false, false);
     } else if (TILING_KEY_IS(BN_INFERENCE_KEY_CF_PACKED_2)) {
-        BN_INFERENCE_RUN_PACKED(false, true, false);
+        BN_INFERENCE_RUN_PACKED(false, true, false, false);
     } else if (TILING_KEY_IS(BN_INFERENCE_KEY_CF_PACKED_3)) {
-        BN_INFERENCE_RUN_PACKED(true, true, false);
+        BN_INFERENCE_RUN_PACKED(true, true, false, false);
     } else if (TILING_KEY_IS(BN_INFERENCE_KEY_CL_GENERIC_0)) {
-        BN_INFERENCE_RUN_GENERIC(false, false, true);
+        BN_INFERENCE_RUN_GENERIC(false, false, true, false);
     } else if (TILING_KEY_IS(BN_INFERENCE_KEY_CL_GENERIC_1)) {
-        BN_INFERENCE_RUN_GENERIC(true, false, true);
+        BN_INFERENCE_RUN_GENERIC(true, false, true, false);
     } else if (TILING_KEY_IS(BN_INFERENCE_KEY_CL_GENERIC_2)) {
-        BN_INFERENCE_RUN_GENERIC(false, true, true);
+        BN_INFERENCE_RUN_GENERIC(false, true, true, false);
     } else if (TILING_KEY_IS(BN_INFERENCE_KEY_CL_GENERIC_3)) {
-        BN_INFERENCE_RUN_GENERIC(true, true, true);
+        BN_INFERENCE_RUN_GENERIC(true, true, true, false);
     } else if (TILING_KEY_IS(BN_INFERENCE_KEY_CL_PACKED_0)) {
-        BN_INFERENCE_RUN_PACKED(false, false, true);
+        BN_INFERENCE_RUN_PACKED(false, false, true, false);
     } else if (TILING_KEY_IS(BN_INFERENCE_KEY_CL_PACKED_1)) {
-        BN_INFERENCE_RUN_PACKED(true, false, true);
+        BN_INFERENCE_RUN_PACKED(true, false, true, false);
     } else if (TILING_KEY_IS(BN_INFERENCE_KEY_CL_PACKED_2)) {
-        BN_INFERENCE_RUN_PACKED(false, true, true);
+        BN_INFERENCE_RUN_PACKED(false, true, true, false);
     } else if (TILING_KEY_IS(BN_INFERENCE_KEY_CL_PACKED_3)) {
-        BN_INFERENCE_RUN_PACKED(true, true, true);
+        BN_INFERENCE_RUN_PACKED(true, true, true, false);
+    } else if (TILING_KEY_IS(BN_INFERENCE_KEY_CF_GENERIC_PRE_FOLDED_0)) {
+        BN_INFERENCE_RUN_GENERIC(false, false, false, true);
+    } else if (TILING_KEY_IS(BN_INFERENCE_KEY_CF_GENERIC_PRE_FOLDED_1)) {
+        BN_INFERENCE_RUN_GENERIC(true, false, false, true);
+    } else if (TILING_KEY_IS(BN_INFERENCE_KEY_CF_GENERIC_PRE_FOLDED_3)) {
+        BN_INFERENCE_RUN_GENERIC(true, true, false, true);
+    } else if (TILING_KEY_IS(BN_INFERENCE_KEY_CF_PACKED_PRE_FOLDED_0)) {
+        BN_INFERENCE_RUN_PACKED(false, false, false, true);
+    } else if (TILING_KEY_IS(BN_INFERENCE_KEY_CF_PACKED_PRE_FOLDED_1)) {
+        BN_INFERENCE_RUN_PACKED(true, false, false, true);
+    } else if (TILING_KEY_IS(BN_INFERENCE_KEY_CF_PACKED_PRE_FOLDED_3)) {
+        BN_INFERENCE_RUN_PACKED(true, true, false, true);
+    } else if (TILING_KEY_IS(BN_INFERENCE_KEY_CL_GENERIC_PRE_FOLDED_0)) {
+        BN_INFERENCE_RUN_GENERIC(false, false, true, true);
+    } else if (TILING_KEY_IS(BN_INFERENCE_KEY_CL_GENERIC_PRE_FOLDED_1)) {
+        BN_INFERENCE_RUN_GENERIC(true, false, true, true);
+    } else if (TILING_KEY_IS(BN_INFERENCE_KEY_CL_GENERIC_PRE_FOLDED_3)) {
+        BN_INFERENCE_RUN_GENERIC(true, true, true, true);
+    } else if (TILING_KEY_IS(BN_INFERENCE_KEY_CL_PACKED_PRE_FOLDED_0)) {
+        BN_INFERENCE_RUN_PACKED(false, false, true, true);
+    } else if (TILING_KEY_IS(BN_INFERENCE_KEY_CL_PACKED_PRE_FOLDED_1)) {
+        BN_INFERENCE_RUN_PACKED(true, false, true, true);
+    } else if (TILING_KEY_IS(BN_INFERENCE_KEY_CL_PACKED_PRE_FOLDED_3)) {
+        BN_INFERENCE_RUN_PACKED(true, true, true, true);
     }
 }
 

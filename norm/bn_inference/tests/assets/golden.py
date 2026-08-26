@@ -35,14 +35,18 @@ The CPU golden follows the two observable canndev ``BnHost`` foldings::
       alpha = (offset / scale) * s - mean
       y = (x + alpha) * beta
 
-The scale-only and offset-only combinations are an Ascend950-compatible
-extension and retain the standard inference BatchNorm expression with the
-missing affine parameter replaced by one or zero.  TTK-promoted inputs retain
-their promoted precision in the golden core.  The independent competitor path
-uses native PyTorch tensor primitives for the two folded paths, including the
-typed intermediate tensors exposed by ``BnHost + BNInferenceD``, and native
-inference BatchNorm for the one-sided extension paths.  ``use_global_stats``
-and ``mode`` are ABI-compatible attributes and do not affect the result.
+For nonzero ``mode``, the scale-only and offset-only combinations are an
+Ascend950-compatible extension and retain the standard inference BatchNorm
+expression with the missing affine parameter replaced by one or zero.  With
+``mode == 0``, ``mean`` and ``variance`` carry pre-folded alpha and beta and
+the golden evaluates ``(x + alpha) * beta`` followed by optional scale and
+offset.  Offset without scale is rejected in this mode.  This is an intentional
+Ascend950 extension: canndev ignores ``mode`` and therefore still executes the
+full BN path for ``mode == 0``.  TTK-promoted inputs retain their promoted
+precision.  The independent competitor uses native PyTorch tensor primitives
+for the ordered pointwise paths and native inference BatchNorm for the
+nonzero-mode one-sided paths.  ``use_global_stats`` remains an ABI-compatible
+attribute and does not affect the result.
 """
 
 import ast
@@ -125,6 +129,15 @@ def _sequence_value(value):
         return ast.literal_eval(stripped)
     except (SyntaxError, ValueError):
         return value
+
+
+def _attribute_value(kwargs, name, default):
+    """Resolve a direct attribute and the nested CSV/TestSpec representation."""
+    value = kwargs.get(name, default)
+    nested_attributes = _sequence_value(kwargs.get("attributes"))
+    if isinstance(nested_attributes, dict):
+        value = nested_attributes.get(name, value)
+    return value
 
 
 def _format_name(values):
@@ -292,9 +305,10 @@ def _compute(
     scale=None,
     offset=None,
     epsilon=1e-5,
+    mode=1,
     **kwargs,
 ):
-    """Single high-precision Torch golden core for all four optional masks."""
+    """Single high-precision Torch golden core for both mode families."""
     x_tensor = _as_torch_tensor(x)
     mean_tensor = _as_torch_tensor(mean)
     variance_tensor = _as_torch_tensor(variance)
@@ -305,15 +319,18 @@ def _compute(
         raise ValueError("mean and variance must have the same C elements")
 
     channel_count = mean_tensor.numel()
+    optional_mask = int(scale_tensor is not None) | (
+        int(offset_tensor is not None) << 1
+    )
+    pre_folded = int(mode) == 0
+    if pre_folded and optional_mask == 2:
+        raise ValueError("mode=0 requires scale when offset is present")
     if x_tensor.numel() == 0:
         _validate_empty_input(
             x_tensor, channel_count, scale_tensor, offset_tensor, kwargs
         )
         return [x_tensor.clone()]
     channel_axis = _channel_axis(x_tensor, channel_count, kwargs)
-    optional_mask = int(scale_tensor is not None) | (
-        int(offset_tensor is not None) << 1
-    )
     compute_inputs = [
         x_tensor,
         mean_tensor,
@@ -321,7 +338,7 @@ def _compute(
         scale_tensor,
         offset_tensor,
     ]
-    if optional_mask == 0:
+    if not pre_folded and optional_mask == 0:
         compute_inputs.append(momentum_tensor)
     compute_dtype = _golden_compute_dtype(*compute_inputs)
     x_compute = x_tensor.to(dtype=compute_dtype)
@@ -361,6 +378,14 @@ def _compute(
         x_compute,
         compute_dtype,
     )
+    if pre_folded:
+        base = torch.mul(torch.add(x_compute, mean_compute), variance_compute)
+        if gamma_compute is not None:
+            base = torch.mul(base, gamma_compute)
+            if beta_compute is not None:
+                base = torch.add(base, beta_compute)
+        return [base]
+
     # The attribute itself is Float, so preserve its FP32 value even when TTK
     # promotes tensor inputs to FP64 for the cross-check reference.
     epsilon_compute = variance_compute.new_tensor(np.float32(epsilon).item())
@@ -413,14 +438,9 @@ def _kernel_golden(
     **kwargs,
 ):
     """Kernel/GEIR adapter: NumPy inputs and a one-element NumPy list out."""
-    nested_attributes = kwargs.get("attributes")
-    epsilon_value = (
-        nested_attributes.get("epsilon", epsilon)
-        if isinstance(nested_attributes, dict)
-        else epsilon
-    )
-    epsilon_value = float(epsilon_value)
-    del use_global_stats, mode  # Compatibility attributes do not enter the DAG.
+    epsilon_value = float(_attribute_value(kwargs, "epsilon", epsilon))
+    mode_value = int(_attribute_value(kwargs, "mode", mode))
+    del use_global_stats
     outputs = _compute(
         x,
         mean,
@@ -429,6 +449,7 @@ def _kernel_golden(
         scale,
         offset,
         epsilon=epsilon_value,
+        mode=mode_value,
         **kwargs,
     )
     dtype_names = _output_dtype_names(kwargs)
@@ -456,15 +477,11 @@ class _BNInferenceNative:
         mode=1,
         **kwargs,
     ):
-        nested_attributes = kwargs.get("attributes")
-        epsilon_value = (
-            nested_attributes.get("epsilon", epsilon)
-            if isinstance(nested_attributes, dict)
-            else epsilon
-        )
+        epsilon_value = _attribute_value(kwargs, "epsilon", epsilon)
         self.epsilon = float(
             torch.tensor(float(epsilon_value), dtype=torch.float32).item()
         )
+        self.mode = int(_attribute_value(kwargs, "mode", mode))
         self._layout_kwargs = {
             key: kwargs[key]
             for key in (
@@ -474,7 +491,7 @@ class _BNInferenceNative:
             )
             if key in kwargs
         }
-        del use_global_stats, mode
+        del use_global_stats
 
     def __call__(
         self,
@@ -491,6 +508,9 @@ class _BNInferenceNative:
         channel_count = mean.numel()
         if variance.numel() != channel_count:
             raise ValueError("mean and variance must have the same C elements")
+        optional_mask = int(scale is not None) | (int(offset is not None) << 1)
+        if self.mode == 0 and optional_mask == 2:
+            raise ValueError("mode=0 requires scale when offset is present")
         if x.numel() == 0:
             _validate_empty_input(x, channel_count, scale, offset, layout_kwargs)
             return [x.clone()]
@@ -509,7 +529,53 @@ class _BNInferenceNative:
                     f"{name} must contain C={channel_count} elements, "
                     f"got {value.numel()}"
                 )
-        optional_mask = int(scale is not None) | (int(offset is not None) << 1)
+
+        def channel_parameter(value):
+            shape = [1] * x_channel_first.ndim
+            shape[1] = channel_count
+            return value.reshape(shape)
+
+        if self.mode == 0:
+            pre_folded_inputs = [x, mean, variance, scale, offset]
+            compute_dtype = (
+                torch.float64
+                if any(
+                    value is not None and value.dtype == torch.float64
+                    for value in pre_folded_inputs
+                )
+                else torch.float32
+            )
+            alpha = channel_parameter(
+                mean.to(device=x.device, dtype=compute_dtype).reshape(channel_count)
+            )
+            beta = channel_parameter(
+                variance.to(device=x.device, dtype=compute_dtype).reshape(channel_count)
+            )
+            add_output = torch.add(x_channel_first.to(dtype=compute_dtype), alpha).to(
+                dtype=x.dtype
+            )
+            output_cf = torch.mul(add_output.to(dtype=compute_dtype), beta)
+            if scale is not None:
+                # The BNInferenceD graph exposes the base Mul in x.dtype before
+                # its optional affine stage; this is a tensor boundary, not an
+                # NPU implementation detail.
+                output_cf = output_cf.to(dtype=x.dtype).to(dtype=compute_dtype)
+                native_scale = channel_parameter(
+                    scale.to(device=x.device, dtype=compute_dtype).reshape(
+                        channel_count
+                    )
+                )
+                output_cf = torch.mul(output_cf, native_scale)
+                if offset is not None:
+                    native_offset = channel_parameter(
+                        offset.to(device=x.device, dtype=compute_dtype).reshape(
+                            channel_count
+                        )
+                    )
+                    output_cf = torch.add(output_cf, native_offset)
+            output_cf = output_cf.to(dtype=x.dtype)
+            output = output_cf.movedim(1, -1) if channel_axis == -1 else output_cf
+            return [output]
 
         if optional_mask in (0, 3):
             if optional_mask == 0 and momentum.numel() == 0:
@@ -584,11 +650,6 @@ class _BNInferenceNative:
             folded_alpha = folded_alpha.to(dtype=mean.dtype).to(dtype=fold_dtype)
             folded_beta = folded_beta.to(dtype=variance.dtype).to(dtype=fold_dtype)
 
-            def channel_parameter(value):
-                shape = [1] * x_channel_first.ndim
-                shape[1] = channel_count
-                return value.reshape(shape)
-
             add_output = torch.add(
                 x_channel_first.to(dtype=fold_dtype),
                 channel_parameter(folded_alpha),
@@ -625,11 +686,6 @@ class _BNInferenceNative:
         native_scale = native_parameter(scale)
         native_offset = native_parameter(offset)
 
-        def channel_parameter(value):
-            shape = [1] * x_channel_first.ndim
-            shape[1] = channel_count
-            return value.reshape(shape)
-
         # Scale-only and offset-only are the standard BatchNorm extensions and
         # therefore use the competitor's optimized native BatchNorm API.
         output_cf = torch.nn.functional.batch_norm(
@@ -665,14 +721,14 @@ def _customize_inputs(
     **kwargs,
 ):
     """Make momentum[0] deterministic for tagged mask-0 regression cases."""
-    del kwargs
+    mode = int(_attribute_value(kwargs, "mode", 1))
     name = testcase_name or ""
     name_tokens = set(name.split("_"))
     controlled_value = next(
         (value for tag, value in _MOMENTUM_CONTROL_TAGS.items() if tag in name_tokens),
         None,
     )
-    if controlled_value is not None and scale is None and offset is None:
+    if controlled_value is not None and mode != 0 and scale is None and offset is None:
         flat_momentum = momentum.reshape(-1)
         if flat_momentum.size:
             flat_momentum[0] = controlled_value

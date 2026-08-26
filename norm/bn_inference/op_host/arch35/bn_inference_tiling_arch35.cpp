@@ -14,16 +14,19 @@
  */
 #include <algorithm>
 #include <array>
+#include <cinttypes>
 #include <cstdint>
 #include <limits>
 #include <string>
 #include "bn_inference_tiling_arch35.h"
 #include "../bn_inference_dtype.h"
+#include "../../op_kernel/arch35/bn_inference_tiling_data.h"
 #include "../../op_kernel/arch35/bn_inference_tiling_key.h"
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "register/tilingdata_base.h"
+#include "tiling/platform/platform_ascendc.h"
 
 using namespace optiling;
 
@@ -60,6 +63,18 @@ REGISTER_TILING_DATA_CLASS(BNInference_3100, BNInferenceTilingDataDef);
 REGISTER_TILING_DATA_CLASS(BNInference_3101, BNInferenceTilingDataDef);
 REGISTER_TILING_DATA_CLASS(BNInference_3102, BNInferenceTilingDataDef);
 REGISTER_TILING_DATA_CLASS(BNInference_3103, BNInferenceTilingDataDef);
+REGISTER_TILING_DATA_CLASS(BNInference_4000, BNInferenceTilingDataDef);
+REGISTER_TILING_DATA_CLASS(BNInference_4001, BNInferenceTilingDataDef);
+REGISTER_TILING_DATA_CLASS(BNInference_4003, BNInferenceTilingDataDef);
+REGISTER_TILING_DATA_CLASS(BNInference_4100, BNInferenceTilingDataDef);
+REGISTER_TILING_DATA_CLASS(BNInference_4101, BNInferenceTilingDataDef);
+REGISTER_TILING_DATA_CLASS(BNInference_4103, BNInferenceTilingDataDef);
+REGISTER_TILING_DATA_CLASS(BNInference_5000, BNInferenceTilingDataDef);
+REGISTER_TILING_DATA_CLASS(BNInference_5001, BNInferenceTilingDataDef);
+REGISTER_TILING_DATA_CLASS(BNInference_5003, BNInferenceTilingDataDef);
+REGISTER_TILING_DATA_CLASS(BNInference_5100, BNInferenceTilingDataDef);
+REGISTER_TILING_DATA_CLASS(BNInference_5101, BNInferenceTilingDataDef);
+REGISTER_TILING_DATA_CLASS(BNInference_5103, BNInferenceTilingDataDef);
 
 namespace {
 constexpr int64_t INPUT_X = 0;
@@ -70,6 +85,7 @@ constexpr int64_t INPUT_SCALE = 4;
 constexpr int64_t INPUT_OFFSET = 5;
 constexpr int64_t OUTPUT_Y = 0;
 constexpr int64_t ATTR_EPSILON = 0;
+constexpr int64_t ATTR_MODE = 2;
 constexpr int64_t PIPE_META_RESERVE = 16 * 1024;
 constexpr int64_t MAX_GENERIC_C_VECTORS = 8;
 constexpr int64_t SMALL_CF_Q_LIMIT = 32;
@@ -171,13 +187,16 @@ ge::graphStatus BNInferenceTiling::GetPlatformInfo()
         vectorLength_ = compileInfo->vectorLength;
         blockSize_ = compileInfo->blockSize;
     }
-    OP_CHECK_IF(coreNum_ <= 0 || ubSize_ <= PIPE_META_RESERVE || vectorLength_ <= 0 || blockSize_ <= 0,
-                OP_LOGE(context_, "BNInference: invalid platform values core=%ld ub=%ld vreg=%ld block=%ld", coreNum_,
-                        ubSize_, vectorLength_, blockSize_),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(vectorLength_ % FP32_BYTES != 0,
-                OP_LOGE(context_, "BNInference: vector length %ld is not divisible by fp32 bytes", vectorLength_),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        coreNum_ <= 0 || ubSize_ <= PIPE_META_RESERVE || vectorLength_ <= 0 || blockSize_ <= 0,
+        OP_LOGE(context_,
+                "BNInference: invalid platform values core=%" PRId64 " ub=%" PRId64 " vreg=%" PRId64 " block=%" PRId64,
+                coreNum_, ubSize_, vectorLength_, blockSize_),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        vectorLength_ % FP32_BYTES != 0,
+        OP_LOGE(context_, "BNInference: vector length %" PRId64 " is not divisible by fp32 bytes", vectorLength_),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -406,6 +425,13 @@ ge::graphStatus BNInferenceTiling::ReadAttributesAndShape(const BNInferenceInput
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     const float* epsilon = attrs->GetFloat(ATTR_EPSILON);
     epsilon_ = epsilon == nullptr ? 1e-5f : *epsilon;
+    const int64_t* mode = attrs->GetInt(ATTR_MODE);
+    preFolded_ = mode != nullptr && *mode == 0;
+    if (preFolded_ && hasOffset_ && !hasScale_) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "offset", "present while scale is absent",
+                                              "mode=0 requires scale when offset is present");
+        return ge::GRAPH_FAILED;
+    }
     empty_ = hasZeroDim;
     if (empty_) {
         totalElements_ = 0;
@@ -466,7 +492,7 @@ bool BNInferenceTiling::GetParamLedger(int64_t paramLen, int64_t cacheLen, bool 
         return false;
     }
 
-    if (!hasScale_ && !hasOffset_) {
+    if (!preFolded_ && !hasScale_ && !hasOffset_) {
         int64_t momentumBytes = 0;
         int64_t total = 0;
         if (!TryAlignedTensorBytes(1, momentumBytes_, blockSize_, momentumBytes) ||
@@ -547,7 +573,8 @@ bool BNInferenceTiling::TrySelectPackedChannelFirst()
     paramCacheLen_ = cacheLen;
     innerTileCount_ = tiles;
     totalTiles_ = tiles;
-    tilingKey_ = BNInferenceKey::CF_PACKED_BASE + BNInferenceKey::OptionalMask(hasScale_, hasOffset_);
+    const uint64_t base = preFolded_ ? BNInferenceKey::CF_PACKED_PRE_FOLDED_BASE : BNInferenceKey::CF_PACKED_BASE;
+    tilingKey_ = base + BNInferenceKey::OptionalMask(hasScale_, hasOffset_);
     return true;
 }
 
@@ -583,7 +610,8 @@ bool BNInferenceTiling::TrySelectPackedChannelLast()
     paramCacheLen_ = cacheLen;
     innerTileCount_ = tiles;
     totalTiles_ = tiles;
-    tilingKey_ = BNInferenceKey::CL_PACKED_BASE + BNInferenceKey::OptionalMask(hasScale_, hasOffset_);
+    const uint64_t base = preFolded_ ? BNInferenceKey::CL_PACKED_PRE_FOLDED_BASE : BNInferenceKey::CL_PACKED_BASE;
+    tilingKey_ = base + BNInferenceKey::OptionalMask(hasScale_, hasOffset_);
     return true;
 }
 
@@ -630,7 +658,8 @@ bool BNInferenceTiling::SelectGenericChannelFirst()
     paramCacheLen_ = 1;
     innerTileCount_ = innerTiles;
     totalTiles_ = total;
-    tilingKey_ = BNInferenceKey::CF_GENERIC_BASE + BNInferenceKey::OptionalMask(hasScale_, hasOffset_);
+    const uint64_t base = preFolded_ ? BNInferenceKey::CF_GENERIC_PRE_FOLDED_BASE : BNInferenceKey::CF_GENERIC_BASE;
+    tilingKey_ = base + BNInferenceKey::OptionalMask(hasScale_, hasOffset_);
     return true;
 }
 
@@ -690,7 +719,9 @@ bool BNInferenceTiling::SelectGenericChannelLast()
             paramCacheLen_ = cTile;
             innerTileCount_ = bBlocks;
             totalTiles_ = total;
-            tilingKey_ = BNInferenceKey::CL_GENERIC_BASE + BNInferenceKey::OptionalMask(hasScale_, hasOffset_);
+            const uint64_t base = preFolded_ ? BNInferenceKey::CL_GENERIC_PRE_FOLDED_BASE :
+                                               BNInferenceKey::CL_GENERIC_BASE;
+            tilingKey_ = base + BNInferenceKey::OptionalMask(hasScale_, hasOffset_);
             return true;
         }
         if (cTile <= vlFp32) {
@@ -716,7 +747,8 @@ ge::graphStatus BNInferenceTiling::SelectTiling()
                 return ge::GRAPH_FAILED);
     usedCoreNum_ = std::min(coreNum_, totalTiles_);
     OP_CHECK_IF(usedCoreNum_ <= 0 || static_cast<uint64_t>(usedCoreNum_) > std::numeric_limits<uint32_t>::max(),
-                OP_LOGE(context_, "BNInference: invalid used core count %ld", usedCoreNum_), return ge::GRAPH_FAILED);
+                OP_LOGE(context_, "BNInference: invalid used core count %" PRId64, usedCoreNum_),
+                return ge::GRAPH_FAILED);
     baseTilesPerCore_ = totalTiles_ / usedCoreNum_;
     extraCoreCount_ = totalTiles_ % usedCoreNum_;
     return ge::GRAPH_SUCCESS;
@@ -745,15 +777,18 @@ ge::graphStatus BNInferenceTiling::FillTilingData()
     data->reserved = 0;
     raw->SetDataSize(sizeof(BNInferenceTilingData));
     OP_CHECK_IF(context_->SetTilingKey(tilingKey_) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_, "BNInference: failed to set tiling key %lu", tilingKey_), return ge::GRAPH_FAILED);
+                OP_LOGE(context_, "BNInference: failed to set tiling key %" PRIu64, tilingKey_),
+                return ge::GRAPH_FAILED);
     OP_CHECK_IF(context_->SetBlockDim(static_cast<uint32_t>(usedCoreNum_)) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context_, "BNInference: failed to set block dim %ld", usedCoreNum_), return ge::GRAPH_FAILED);
+                OP_LOGE(context_, "BNInference: failed to set block dim %" PRId64, usedCoreNum_),
+                return ge::GRAPH_FAILED);
     size_t* workspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspace);
     workspace[0] = 0;
     OP_LOGI(context_,
-            "BNInference tiling key=%lu tiles=%ld cores=%ld base=%ld extra=%ld N=%ld C=%ld inner=%ld "
-            "tileElements=%ld tileRows=%ld param=%ld cache=%ld epsilon=%f",
+            "BNInference tiling key=%" PRIu64 " tiles=%" PRId64 " cores=%" PRId64 " base=%" PRId64 " extra=%" PRId64
+            " N=%" PRId64 " C=%" PRId64 " inner=%" PRId64 " tileElements=%" PRId64 " tileRows=%" PRId64
+            " param=%" PRId64 " cache=%" PRId64 " epsilon=%f",
             tilingKey_, totalTiles_, usedCoreNum_, baseTilesPerCore_, extraCoreCount_, n_, c_, inner_, tileElements_,
             tileRows_, paramTileLen_, paramCacheLen_, epsilon_);
     return ge::GRAPH_SUCCESS;
@@ -770,12 +805,14 @@ ge::graphStatus BNInferenceTiling::DoTiling()
 
 static ge::graphStatus TilingForBNInference(gert::TilingContext* context)
 {
+    OP_CHECK_IF(context == nullptr, OP_LOGE("BNInference", "Tiling context is null"), return ge::GRAPH_FAILED);
     BNInferenceTiling tiling(context);
     return tiling.DoTiling();
 }
 
 static ge::graphStatus TilingPrepareForBNInference(gert::TilingParseContext* context)
 {
+    OP_CHECK_IF(context == nullptr, OP_LOGE("BNInference", "Tiling parse context is null"), return ge::GRAPH_FAILED);
     auto compileInfo = context->GetCompiledInfo<BNInferenceCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     auto platformInfo = context->GetPlatformInfo();

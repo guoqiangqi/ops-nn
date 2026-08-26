@@ -16,7 +16,7 @@
 
 namespace BNInferenceOps {
 template <typename T_X, typename T_MEAN, typename T_VARIANCE, typename T_MOMENTUM, typename T_SCALE, typename T_OFFSET,
-          bool HAS_SCALE, bool HAS_OFFSET, bool CHANNEL_LAST>
+          bool HAS_SCALE, bool HAS_OFFSET, bool CHANNEL_LAST, bool PRE_FOLDED>
 class BNInferenceGeneric {
 public:
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR mean, GM_ADDR variance, GM_ADDR momentum, GM_ADDR scale,
@@ -27,7 +27,7 @@ public:
         xGm_.SetGlobalBuffer((__gm__ T_X*)x);
         meanGm_.SetGlobalBuffer((__gm__ T_MEAN*)mean);
         varianceGm_.SetGlobalBuffer((__gm__ T_VARIANCE*)variance);
-        if constexpr (!HAS_SCALE && !HAS_OFFSET) {
+        if constexpr (!PRE_FOLDED && !HAS_SCALE && !HAS_OFFSET) {
             momentumGm_.SetGlobalBuffer((__gm__ T_MOMENTUM*)momentum, 1);
         }
         if constexpr (HAS_SCALE) {
@@ -44,7 +44,7 @@ public:
         pipe_->InitBuffer(yQueue_, BUFFER_NUM, AlignUpBlock(maxXElements * sizeof(T_X)));
         pipe_->InitBuffer(meanQueue_, BUFFER_NUM, AlignUpBlock(tilingData_->paramTileLen * sizeof(T_MEAN)));
         pipe_->InitBuffer(varianceQueue_, BUFFER_NUM, AlignUpBlock(tilingData_->paramTileLen * sizeof(T_VARIANCE)));
-        if constexpr (!HAS_SCALE && !HAS_OFFSET) {
+        if constexpr (!PRE_FOLDED && !HAS_SCALE && !HAS_OFFSET) {
             pipe_->InitBuffer(momentumBuffer_, UB_BLOCK_BYTES);
         }
         if constexpr (HAS_SCALE) {
@@ -61,7 +61,7 @@ public:
 
     __aicore__ inline void Process()
     {
-        if constexpr (!HAS_SCALE && !HAS_OFFSET) {
+        if constexpr (!PRE_FOLDED && !HAS_SCALE && !HAS_OFFSET) {
             LoadMomentumFactor();
         }
         const int64_t blockIdx = GetBlockIdx();
@@ -103,7 +103,7 @@ private:
     }
 
     template <typename T>
-    __aicore__ inline LocalTensor<T> StageParameter(TQue<QuePosition::VECIN, 1>& queue, GlobalTensor<T>& gm,
+    __aicore__ inline LocalTensor<T> StageParameter(TQue<QuePosition::VECIN, 1>& queue, const GlobalTensor<T>& gm,
                                                     int64_t offset, int64_t count)
     {
         LocalTensor<T> local = queue.template AllocTensor<T>();
@@ -120,22 +120,22 @@ private:
         LocalTensor<T_VARIANCE> variance = StageParameter(varianceQueue_, varianceGm_, cBegin, cLen);
         LocalTensor<T_SCALE> scale;
         LocalTensor<T_OFFSET> offset;
-        __local_mem__ T_SCALE* scaleAddr = nullptr;
-        __local_mem__ T_OFFSET* offsetAddr = nullptr;
+        __ubuf__ T_SCALE* scaleAddr = nullptr;
+        __ubuf__ T_OFFSET* offsetAddr = nullptr;
         if constexpr (HAS_SCALE) {
             scale = StageParameter(scaleQueue_, scaleGm_, cBegin, cLen);
-            scaleAddr = (__local_mem__ T_SCALE*)scale.GetPhyAddr();
+            scaleAddr = (__ubuf__ T_SCALE*)scale.GetPhyAddr();
         }
         if constexpr (HAS_OFFSET) {
             offset = StageParameter(offsetQueue_, offsetGm_, cBegin, cLen);
-            offsetAddr = (__local_mem__ T_OFFSET*)offset.GetPhyAddr();
+            offsetAddr = (__ubuf__ T_OFFSET*)offset.GetPhyAddr();
         }
 
-        VFPrepareParameters((__local_mem__ T_MEAN*)mean.GetPhyAddr(), (__local_mem__ T_VARIANCE*)variance.GetPhyAddr(),
-                            scaleAddr, offsetAddr, (__local_mem__ float*)meanCache_.Get<float>().GetPhyAddr(),
-                            (__local_mem__ float*)rstdCache_.Get<float>().GetPhyAddr(),
-                            HAS_SCALE ? (__local_mem__ float*)scaleCache_.Get<float>().GetPhyAddr() : nullptr,
-                            HAS_OFFSET ? (__local_mem__ float*)offsetCache_.Get<float>().GetPhyAddr() : nullptr,
+        VFPrepareParameters((__ubuf__ T_MEAN*)mean.GetPhyAddr(), (__ubuf__ T_VARIANCE*)variance.GetPhyAddr(), scaleAddr,
+                            offsetAddr, (__ubuf__ float*)meanCache_.Get<float>().GetPhyAddr(),
+                            (__ubuf__ float*)rstdCache_.Get<float>().GetPhyAddr(),
+                            HAS_SCALE ? (__ubuf__ float*)scaleCache_.Get<float>().GetPhyAddr() : nullptr,
+                            HAS_OFFSET ? (__ubuf__ float*)offsetCache_.Get<float>().GetPhyAddr() : nullptr,
                             static_cast<uint16_t>(cLen));
 
         meanQueue_.FreeTensor(mean);
@@ -148,11 +148,10 @@ private:
         }
     }
 
-    __aicore__ inline void VFPrepareParameters(__local_mem__ T_MEAN* mean, __local_mem__ T_VARIANCE* variance,
-                                               __local_mem__ T_SCALE* scale, __local_mem__ T_OFFSET* offset,
-                                               __local_mem__ float* meanCache, __local_mem__ float* rstdCache,
-                                               __local_mem__ float* scaleCache, __local_mem__ float* offsetCache,
-                                               uint16_t count)
+    __aicore__ inline void VFPrepareParameters(__ubuf__ T_MEAN* mean, __ubuf__ T_VARIANCE* variance,
+                                               __ubuf__ T_SCALE* scale, __ubuf__ T_OFFSET* offset,
+                                               __ubuf__ float* meanCache, __ubuf__ float* rstdCache,
+                                               __ubuf__ float* scaleCache, __ubuf__ float* offsetCache, uint16_t count)
     {
         __VEC_SCOPE__
         {
@@ -177,19 +176,21 @@ private:
                 if constexpr (HAS_OFFSET) {
                     LoadUnalignedOnce(offset + processed, offsetReg, mask, active);
                 }
-                if constexpr (!HAS_SCALE && !HAS_OFFSET) {
+                if constexpr (PRE_FOLDED) {
+                    StoreFromFp32(meanCache, meanReg, mask, processed);
+                    StoreFromFp32(rstdCache, varianceReg, mask, processed);
+                } else if constexpr (!HAS_SCALE && !HAS_OFFSET) {
                     FoldWithoutAffine<T_MEAN, T_VARIANCE>(meanReg, varianceReg, alphaReg, betaReg, mask,
                                                           tilingData_->epsilon, factor_);
+                    StoreFromFp32(meanCache, alphaReg, mask, processed);
+                    StoreFromFp32(rstdCache, betaReg, mask, processed);
                 } else if constexpr (HAS_SCALE && HAS_OFFSET) {
                     FoldWithAffine<T_MEAN, T_VARIANCE>(meanReg, varianceReg, scaleReg, offsetReg, alphaReg, betaReg,
                                                        mask, tilingData_->epsilon);
-                } else {
-                    ComputeRstdExact(varianceReg, rstdReg, mask, tilingData_->epsilon);
-                }
-                if constexpr (HAS_SCALE == HAS_OFFSET) {
                     StoreFromFp32(meanCache, alphaReg, mask, processed);
                     StoreFromFp32(rstdCache, betaReg, mask, processed);
                 } else {
+                    ComputeRstdExact(varianceReg, rstdReg, mask, tilingData_->epsilon);
                     StoreFromFp32(meanCache, meanReg, mask, processed);
                     StoreFromFp32(rstdCache, rstdReg, mask, processed);
                 }
@@ -252,22 +253,20 @@ private:
     {
         LocalTensor<T_X> x = xQueue_.DeQue<T_X>();
         LocalTensor<T_X> y = yQueue_.AllocTensor<T_X>();
-        __local_mem__ T_X* xAddr = (__local_mem__ T_X*)x.GetPhyAddr();
-        __local_mem__ T_X* yAddr = (__local_mem__ T_X*)y.GetPhyAddr();
-        __local_mem__ float* meanAddr = (__local_mem__ float*)meanCache_.Get<float>().GetPhyAddr();
-        __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdCache_.Get<float>().GetPhyAddr();
-        __local_mem__ float* scaleAddr = HAS_SCALE ? (__local_mem__ float*)scaleCache_.Get<float>().GetPhyAddr() :
-                                                     nullptr;
-        __local_mem__ float* offsetAddr = HAS_OFFSET ? (__local_mem__ float*)offsetCache_.Get<float>().GetPhyAddr() :
-                                                       nullptr;
+        __ubuf__ T_X* xAddr = (__ubuf__ T_X*)x.GetPhyAddr();
+        __ubuf__ T_X* yAddr = (__ubuf__ T_X*)y.GetPhyAddr();
+        __ubuf__ float* meanAddr = (__ubuf__ float*)meanCache_.Get<float>().GetPhyAddr();
+        __ubuf__ float* rstdAddr = (__ubuf__ float*)rstdCache_.Get<float>().GetPhyAddr();
+        __ubuf__ float* scaleAddr = HAS_SCALE ? (__ubuf__ float*)scaleCache_.Get<float>().GetPhyAddr() : nullptr;
+        __ubuf__ float* offsetAddr = HAS_OFFSET ? (__ubuf__ float*)offsetCache_.Get<float>().GetPhyAddr() : nullptr;
         VFComputeChannelFirst(xAddr, yAddr, meanAddr, rstdAddr, scaleAddr, offsetAddr, count);
         yQueue_.EnQue(y);
         xQueue_.FreeTensor(x);
     }
 
-    __aicore__ inline void VFComputeChannelFirst(__local_mem__ T_X* x, __local_mem__ T_X* y, __local_mem__ float* mean,
-                                                 __local_mem__ float* rstd, __local_mem__ float* scale,
-                                                 __local_mem__ float* offset, uint16_t count)
+    __aicore__ inline void VFComputeChannelFirst(__ubuf__ T_X* x, __ubuf__ T_X* y, __ubuf__ float* mean,
+                                                 __ubuf__ float* rstd, __ubuf__ float* scale, __ubuf__ float* offset,
+                                                 uint16_t count)
     {
         __VEC_SCOPE__
         {
@@ -292,8 +291,8 @@ private:
             }
             AscendC::MicroAPI::UnalignReg xState;
             AscendC::MicroAPI::UnalignReg yState;
-            __local_mem__ T_X* xCurrent = x;
-            __local_mem__ T_X* yCurrent = y;
+            __ubuf__ T_X* xCurrent = x;
+            __ubuf__ T_X* yCurrent = y;
             AscendC::MicroAPI::DataCopyUnAlignPre(xState, xCurrent);
             const uint16_t loopCount = (count + VL_FP32 - 1) / VL_FP32;
             for (uint16_t i = 0; i < loopCount; ++i) {
@@ -302,10 +301,13 @@ private:
                 uint32_t maskCount = active;
                 MaskReg mask = AscendC::MicroAPI::UpdateMask<float>(maskCount);
                 LoadUnalignedToFp32(xCurrent, xReg, xState, mask, active);
-                if constexpr (HAS_SCALE == HAS_OFFSET) {
+                if constexpr (PRE_FOLDED) {
+                    ApplyPreFoldedAffine<T_X, HAS_SCALE, HAS_OFFSET>(xReg, meanReg, rstdReg, scaleReg, offsetReg, yReg,
+                                                                     mask);
+                } else if constexpr (HAS_SCALE == HAS_OFFSET) {
                     ApplyFoldedAffine<T_X>(xReg, meanReg, rstdReg, yReg, mask);
                 } else {
-                    NormalizeExact(xReg, meanReg, rstdReg, scaleReg, offsetReg, yReg, mask);
+                    NormalizeOneSided<HAS_SCALE, HAS_OFFSET>(xReg, meanReg, rstdReg, scaleReg, offsetReg, yReg, mask);
                 }
                 StoreUnalignedFromFp32(yCurrent, yReg, yState, mask, active);
             }
@@ -317,19 +319,19 @@ private:
     {
         LocalTensor<T_X> x = xQueue_.DeQue<T_X>();
         LocalTensor<T_X> y = yQueue_.AllocTensor<T_X>();
-        VFComputeChannelLast((__local_mem__ T_X*)x.GetPhyAddr(), (__local_mem__ T_X*)y.GetPhyAddr(),
-                             (__local_mem__ float*)meanCache_.Get<float>().GetPhyAddr(),
-                             (__local_mem__ float*)rstdCache_.Get<float>().GetPhyAddr(),
-                             HAS_SCALE ? (__local_mem__ float*)scaleCache_.Get<float>().GetPhyAddr() : nullptr,
-                             HAS_OFFSET ? (__local_mem__ float*)offsetCache_.Get<float>().GetPhyAddr() : nullptr, rows,
+        VFComputeChannelLast((__ubuf__ T_X*)x.GetPhyAddr(), (__ubuf__ T_X*)y.GetPhyAddr(),
+                             (__ubuf__ float*)meanCache_.Get<float>().GetPhyAddr(),
+                             (__ubuf__ float*)rstdCache_.Get<float>().GetPhyAddr(),
+                             HAS_SCALE ? (__ubuf__ float*)scaleCache_.Get<float>().GetPhyAddr() : nullptr,
+                             HAS_OFFSET ? (__ubuf__ float*)offsetCache_.Get<float>().GetPhyAddr() : nullptr, rows,
                              cLen);
         yQueue_.EnQue(y);
         xQueue_.FreeTensor(x);
     }
 
-    __aicore__ inline void VFComputeChannelLast(__local_mem__ T_X* x, __local_mem__ T_X* y, __local_mem__ float* mean,
-                                                __local_mem__ float* rstd, __local_mem__ float* scale,
-                                                __local_mem__ float* offset, uint16_t rows, uint16_t cLen)
+    __aicore__ inline void VFComputeChannelLast(__ubuf__ T_X* x, __ubuf__ T_X* y, __ubuf__ float* mean,
+                                                __ubuf__ float* rstd, __ubuf__ float* scale, __ubuf__ float* offset,
+                                                uint16_t rows, uint16_t cLen)
     {
         __VEC_SCOPE__
         {
@@ -340,8 +342,8 @@ private:
             RegTensor<float> scaleReg;
             RegTensor<float> offsetReg;
             for (uint16_t row = 0; row < rows; ++row) {
-                __local_mem__ T_X* xCurrent = x + row * cLen;
-                __local_mem__ T_X* yCurrent = y + row * cLen;
+                __ubuf__ T_X* xCurrent = x + row * cLen;
+                __ubuf__ T_X* yCurrent = y + row * cLen;
                 AscendC::MicroAPI::UnalignReg xState;
                 AscendC::MicroAPI::UnalignReg yState;
                 AscendC::MicroAPI::DataCopyUnAlignPre(xState, xCurrent);
@@ -364,10 +366,14 @@ private:
                     } else {
                         AscendC::Reg::Duplicate(offsetReg, 0.0f, mask);
                     }
-                    if constexpr (HAS_SCALE == HAS_OFFSET) {
+                    if constexpr (PRE_FOLDED) {
+                        ApplyPreFoldedAffine<T_X, HAS_SCALE, HAS_OFFSET>(xReg, meanReg, rstdReg, scaleReg, offsetReg,
+                                                                         yReg, mask);
+                    } else if constexpr (HAS_SCALE == HAS_OFFSET) {
                         ApplyFoldedAffine<T_X>(xReg, meanReg, rstdReg, yReg, mask);
                     } else {
-                        NormalizeExact(xReg, meanReg, rstdReg, scaleReg, offsetReg, yReg, mask);
+                        NormalizeOneSided<HAS_SCALE, HAS_OFFSET>(xReg, meanReg, rstdReg, scaleReg, offsetReg, yReg,
+                                                                 mask);
                     }
                     StoreUnalignedFromFp32(yCurrent, yReg, yState, mask, active);
                 }

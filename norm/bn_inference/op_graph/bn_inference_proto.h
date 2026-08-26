@@ -25,15 +25,22 @@ namespace ge {
  * @li x: A 4-D NCHW/NHWC/ND tensor or a 5-D NCDHW/NDHWC/ND tensor. NCHW/NCDHW use channel axis 1,
  *     and NHWC/NDHWC use the last axis. For ND storage, the corresponding public origin format selects
  *     the same channel axis, while an ND origin uses axis 1.
- * @li mean: A one-dimensional tensor of length C.
- * @li variance: A one-dimensional tensor of length C.
+ * @li mean: A one-dimensional tensor of length C. It is the original mean for nonzero mode, or pre-folded alpha for
+ *     mode 0.
+ * @li variance: A one-dimensional tensor of length C. It is the original variance for nonzero mode, or pre-folded
+ *     beta for mode 0.
  * @li momentum: A rank-0 tensor with shape [], or a rank-1 tensor with shape [1]/[C]. When scale and offset are both
- *     absent, only its first flattened element is used by the canndev-compatible folded expression. Otherwise its
- *     value does not affect y.
+ *     absent in nonzero mode, only its first flattened element is used by the canndev-compatible folded expression.
+ *     Otherwise its value does not affect y.
  * @li scale: Optional one-dimensional tensor of length C. Scale-only is an Ascend 950 standard BatchNorm extension;
  *     when scale and offset are both present, the canndev-compatible folded expression is used.
- * @li offset: Optional one-dimensional tensor of length C. Offset-only is an Ascend 950 standard BatchNorm extension;
- *     when scale and offset are both present, the canndev-compatible folded expression is used.
+ * @li offset: Optional one-dimensional tensor of length C. Offset-only is an Ascend 950 standard BatchNorm extension
+ *     for nonzero mode. Mode 0 requires scale when offset is present.
+ *
+ * @par Attributes:
+ * @li mode: Mode 0 evaluates the pre-folded expression (x + mean) * variance, followed by optional scale and offset.
+ *     Every nonzero integer retains the complete BNInference behavior. Mode 0 reuses this REG_OP and does not register
+ *     or provide graph-ABI compatibility for a BNInferenceD node.
  *
  * @par Outputs:
  * @li y: A tensor with the same shape, data type, and format as x.
