@@ -33,6 +33,23 @@ if(UT_TEST_ALL OR OP_GRAPH_UT)
 
     ## add opgraph ut exe:  nn_op_graph_ut
     set(OP_GRAPH_UT_EXE ${PKG_NAME}_op_graph_ut)
+
+    add_library(fallback_opapi_stub SHARED stub/fallback_opapi_stub.cpp)
+    set_target_properties(fallback_opapi_stub PROPERTIES
+        OUTPUT_NAME cust_opapi
+        LIBRARY_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+    )
+    target_include_directories(fallback_opapi_stub PRIVATE
+        ${PROJECT_SOURCE_DIR}
+        ${PROJECT_SOURCE_DIR}/tests/ut/common
+        ${PROJECT_SOURCE_DIR}/common/inc/op_api
+        ${ASCEND_DIR}/include
+        ${ASCEND_DIR}/include/aclnn
+        ${ASCEND_DIR}/include/external
+    )
+    target_link_libraries(fallback_opapi_stub PRIVATE
+        $<BUILD_INTERFACE:intf_llt_pub_asan_cxx17>
+    )
     
     set(INFERSHAPE_STUB_DIR ${CMAKE_CURRENT_SOURCE_DIR}/stub)
     file(GLOB INFERSHAPE_STUB_FILES ${INFERSHAPE_STUB_DIR}/*_infershape.cpp)
@@ -54,6 +71,7 @@ if(UT_TEST_ALL OR OP_GRAPH_UT)
         build_es_math 
         build_es_nn
         ophost_${PKG_NAME}_ut
+        fallback_opapi_stub
     )
     target_link_directories(${OP_GRAPH_UT_EXE} PRIVATE ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64)
     target_link_libraries(${OP_GRAPH_UT_EXE} PRIVATE
@@ -66,6 +84,7 @@ if(UT_TEST_ALL OR OP_GRAPH_UT)
         $<$<TARGET_EXISTS:${OP_GRAPH_MODULE_NAME}_static_lib>:${OP_GRAPH_MODULE_NAME}_static_lib>
         -Wl,--no-whole-archive
         -Wl,--no-as-needed
+        fallback_opapi_stub
         metadef
         -Wl,--as-needed
         error_manager
@@ -91,14 +110,14 @@ if(UT_TEST_ALL OR OP_GRAPH_UT)
         if(${ENABLE_ASAN} STREQUAL "TRUE")
             add_custom_command(
                 TARGET ${OP_GRAPH_UT_EXE} POST_BUILD
-                COMMAND export LD_LIBRARY_PATH=${CMAKE_BINARY_DIR}/tests/ut/op_host:${CMAKE_BINARY_DIR}/es_packages_math/lib64:${CMAKE_BINARY_DIR}/es_packages/lib64:${LIB_OP_TILING_SO_PATH}:$ENV{LD_LIBRARY_PATH} && BUILD_PATH=${BUILD_PATH}
+                COMMAND export LD_LIBRARY_PATH=${CMAKE_CURRENT_BINARY_DIR}:${CMAKE_BINARY_DIR}/tests/ut/op_host:${CMAKE_BINARY_DIR}/es_packages_math/lib64:${CMAKE_BINARY_DIR}/es_packages/lib64:${LIB_OP_TILING_SO_PATH}:$ENV{LD_LIBRARY_PATH} && BUILD_PATH=${BUILD_PATH}
                 LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libasan.so.4:/usr/lib/x86_64-linux-gnu/libstdc++.so.6 ASAN_OPTIONS=detect_leaks=0 && ./${OP_GRAPH_UT_EXE}
                 COMMENT "Run ops op_host utest with asan"
             )
         else()
             add_custom_command(
                 TARGET ${OP_GRAPH_UT_EXE} POST_BUILD
-                COMMAND export LD_LIBRARY_PATH=${CMAKE_BINARY_DIR}/tests/ut/op_host:${CMAKE_BINARY_DIR}/es_packages_math/lib64:${CMAKE_BINARY_DIR}/es_packages/lib64:${LIB_OP_TILING_SO_PATH}:$ENV{LD_LIBRARY_PATH}:${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64 && ./${OP_GRAPH_UT_EXE}
+                COMMAND export LD_LIBRARY_PATH=${CMAKE_CURRENT_BINARY_DIR}:${CMAKE_BINARY_DIR}/tests/ut/op_host:${CMAKE_BINARY_DIR}/es_packages_math/lib64:${CMAKE_BINARY_DIR}/es_packages/lib64:${LIB_OP_TILING_SO_PATH}:$ENV{LD_LIBRARY_PATH}:${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64 && ./${OP_GRAPH_UT_EXE}
                 COMMENT "Run ops op_host utest"
             )
         endif()
@@ -111,7 +130,7 @@ if(UT_TEST_ALL OR OP_GRAPH_UT)
         endif()
         add_custom_command(
             TARGET ${OP_GRAPH_UT_EXE} POST_BUILD
-            COMMAND export LD_LIBRARY_PATH=${LIB_OP_TILING_SO_PATH}:$ENV{LD_LIBRARY_PATH} &&
+            COMMAND export LD_LIBRARY_PATH=${CMAKE_CURRENT_BINARY_DIR}:${LIB_OP_TILING_SO_PATH}:$ENV{LD_LIBRARY_PATH} &&
             valgrind --undef-value-errors=no --leak-check=full ./${OP_GRAPH_UT_EXE}
             COMMENT "Run ops op_host utest by valgrind"
         )
