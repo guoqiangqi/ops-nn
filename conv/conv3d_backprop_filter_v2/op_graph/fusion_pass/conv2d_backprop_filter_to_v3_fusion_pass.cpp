@@ -39,6 +39,14 @@ bool Conv2DBackpropFilterToV3FusionPass::GetNodeAttrs(const ge::GNode& node)
                 OP_LOGE(GetNodeType().GetString(), "Base GetNodeAttrs failed"), return false);
     ConvBackpropFusionUtilsPass::ExpandAttrs(convBpAttr.strides, convBpAttr.pads, convBpAttr.dilations,
                                              convBpAttr.dataFormat);
+
+    // Conv3DBackpropFilter (non-V2) does not support non-zero output_padding
+    for (const auto& v : convBpAttr.outputPadding) {
+        OP_CHECK_IF(v != 0,
+                    OP_LOGE(GetNodeType().GetString(),
+                            "Conv2DBackpropFilterToV3FusionPass (non-V2) does not support non-zero output_padding"),
+                    return false);
+    }
     return true;
 }
 
