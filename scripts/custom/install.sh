@@ -24,6 +24,14 @@ vendordir=vendors/$vendor_name
 
 QUIET="y"
 
+if [ "$(id -u)" = "0" ]; then
+    _FILE_PERM="644"
+    _DIR_PERM="755"
+else
+    _FILE_PERM="640"
+    _DIR_PERM="750"
+fi
+
 architecture=$(uname -m)
 export LD_LIBRARY_PATH=${ASCEND_CANN_PACKAGE_PATH}/opp/built-in/op_impl/ai_core/tbe/op_api/lib/linux/${architecture}/:${LD_LIBRARY_PATH}
 export LD_LIBRARY_PATH=${ASCEND_CANN_PACKAGE_PATH}/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/${architecture}/:${LD_LIBRARY_PATH}
@@ -320,7 +328,7 @@ else
     config_file=${targetdir}/vendors/config.ini
     if [ ! -f ${config_file} ]; then
         touch ${config_file}
-        chmod 640 ${config_file}
+        chmod ${_FILE_PERM} ${config_file}
         echo "load_priority=$vendor_name" > ${config_file}
         if [ $? -ne 0 ];then
             echo "echo load_priority failed"
@@ -338,20 +346,17 @@ else
         execute the command [ export LD_LIBRARY_PATH=${_ASCEND_CUSTOM_OPP_PATH}/op_api/lib/:\${LD_LIBRARY_PATH} ] to set the environment path"
 fi
 
-chmod u-w ${targetdir}/vendors
-chmod u-w ${targetdir}/${vendordir}
-
 if [ -d ${targetdir}/$vendordir/op_impl/cpu/aicpu_kernel/impl/ ]; then
-    chmod -R 440 ${targetdir}/$vendordir/op_impl/cpu/aicpu_kernel/impl/* >/dev/null 2>&1
+    chmod -R ${_FILE_PERM} ${targetdir}/$vendordir/op_impl/cpu/aicpu_kernel/impl/* >/dev/null 2>&1
 fi
 if [ -f ${targetdir}/ascend_install.info ]; then
-    chmod -R 440 ${targetdir}/ascend_install.info
+    chmod ${_FILE_PERM} ${targetdir}/ascend_install.info
 fi
 if [ -f ${targetdir}/scene.info ]; then
-    chmod -R 440 ${targetdir}/scene.info
+    chmod ${_FILE_PERM} ${targetdir}/scene.info
 fi
 if [ -f ${targetdir}/version.info ]; then
-    chmod -R 440 ${targetdir}/version.info
+    chmod ${_FILE_PERM} ${targetdir}/version.info
 fi
 
 echo "SUCCESS"

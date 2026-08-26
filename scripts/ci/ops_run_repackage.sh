@@ -268,7 +268,7 @@ merge_all_jsons() {
         fi
         # 修正binary_info_config.json权限
         if [[ "$base" == "binary_info_config" ]]; then
-            chmod 755 "$target_file"
+            chmod 644 "$target_file"
         fi
     done
 }
