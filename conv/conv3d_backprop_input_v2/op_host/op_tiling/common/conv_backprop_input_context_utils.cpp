@@ -30,6 +30,13 @@ namespace Ops {
 namespace NN {
 namespace Conv {
 
+// Direct FZG storage: [Gopt * N1 * D * H * W, C1, C0, N0].
+constexpr size_t kDirectFzgDim = 4;
+constexpr size_t kGoptN1DhwDirectFzgIdx = 0;
+constexpr size_t kC1DirectFzgIdx = 1;
+constexpr size_t kC0DirectFzgIdx = 2;
+constexpr size_t kN0DirectFzgIdx = 3;
+
 static ge::Format NormalizePrimaryFormat(const ge::Format format)
 {
     return static_cast<ge::Format>(ge::GetPrimaryFormat(format));
@@ -66,8 +73,7 @@ static bool IsDirectFzEnabled(const gert::TilingContext* context, const optiling
 static bool IsExtendDirectFzMetadata(const gert::TilingContext* context, const optiling::OpTypeV2 opType,
                                      const ge::Format filterFormat)
 {
-    return opType == optiling::OpTypeV2::kExtendConvTranspose &&
-           IsDirectFzEnabled(context, opType, filterFormat);
+    return opType == optiling::OpTypeV2::kExtendConvTranspose && IsDirectFzEnabled(context, opType, filterFormat);
 }
 
 bool IsSupportedDtypeForOutputPadding(const ge::DataType dtype)
@@ -774,10 +780,9 @@ bool GetShapeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
         OP_CHECK_IF(filter_ori_format != ge::FORMAT_NDHWC && filter_ori_format != ge::FORMAT_NCDHW &&
                         filter_ori_format != ge::FORMAT_DHWCN &&
                         !(isExtendDirectFz && filter_ori_format == ge::FORMAT_NCHW),
-                    OP_LOGE_FOR_INVALID_FORMAT(op_name, "filter",
-                                               ge::TypeUtils::FormatToSerialString(filter_ori_format).c_str(),
-                                               isExtendDirectFz ? "NDHWC or NCDHW or DHWCN or NCHW"
-                                                                : "NDHWC or NCDHW or DHWCN"),
+                    OP_LOGE_FOR_INVALID_FORMAT(
+                        op_name, "filter", ge::TypeUtils::FormatToSerialString(filter_ori_format).c_str(),
+                        isExtendDirectFz ? "NDHWC or NCDHW or DHWCN or NCHW" : "NDHWC or NCDHW or DHWCN"),
                     return false);
         OP_CHECK_IF(!CheckStorageFormat(context, filter_input_index, out_backprop_input_index, op_type),
                     OP_LOGE(op_name, "Check storage format From Desc fail."), return false);
@@ -815,9 +820,9 @@ bool GetShapeParams(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
         }
     }
 
-    OP_CHECK_IF(!CalShapeInfoFromDesc(context, filter_input_index, out_backprop_input_index, runInfoV2, op_type,
-                                     otherParams),
-                OP_LOGE(op_name, "Cal Shape Info From Desc fail."), return false);
+    OP_CHECK_IF(
+        !CalShapeInfoFromDesc(context, filter_input_index, out_backprop_input_index, runInfoV2, op_type, otherParams),
+        OP_LOGE(op_name, "Cal Shape Info From Desc fail."), return false);
     return true;
 }
 
@@ -1159,6 +1164,68 @@ static bool SafeMulU64(uint64_t lhs, uint64_t rhs, uint64_t& result)
     return true;
 }
 
+static bool ValidateDirectFzStorageShape(const gert::TilingContext* context, const Conv3dBpInputV2RunInfo& runInfoV2,
+                                         const OtherParams& otherParams, const optiling::OpTypeV2 opType)
+{
+    if (!IsDirectFzEnabled(context, opType, runInfoV2.filterFormat)) {
+        return true;
+    }
+
+    size_t filterInputIndex = FILTER_INDEX;
+    if (opType == optiling::OpTypeV2::kConv3DTransposeV2 || opType == optiling::OpTypeV2::kExtendConvTranspose) {
+        filterInputIndex = OUT_BACKPROP_INDEX;
+    }
+    const auto filterShape = context->GetInputShape(filterInputIndex);
+    OP_CHECK_IF(filterShape == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "filter shape is null"),
+                return false);
+
+    const auto& storageShape = filterShape->GetStorageShape();
+    OP_CHECK_IF(storageShape.GetDimNum() != kDirectFzgDim,
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context->GetNodeName(), "filter storage shape",
+                                                         std::to_string(storageShape.GetDimNum()).c_str(),
+                                                         "Direct FRACTAL_Z filter storage shape must be 4D: "
+                                                         "[Gopt*N1*D*H*W, C1, C0, N0]"),
+                return false);
+
+    uint64_t expectedFirstDim = static_cast<uint64_t>(runInfoV2.real_g);
+    const bool shapeSizeValid = runInfoV2.real_g > 0 && otherParams.co1g > 0 && otherParams.ci1g > 0 &&
+                                otherParams.b_shape.d > 0 && otherParams.b_shape.h > 0 && otherParams.b_shape.w > 0 &&
+                                otherParams.b_shape.c0 > 0 &&
+                                SafeMulU64(expectedFirstDim, static_cast<uint64_t>(otherParams.co1g),
+                                           expectedFirstDim) &&
+                                SafeMulU64(expectedFirstDim, static_cast<uint64_t>(otherParams.b_shape.d),
+                                           expectedFirstDim) &&
+                                SafeMulU64(expectedFirstDim, static_cast<uint64_t>(otherParams.b_shape.h),
+                                           expectedFirstDim) &&
+                                SafeMulU64(expectedFirstDim, static_cast<uint64_t>(otherParams.b_shape.w),
+                                           expectedFirstDim) &&
+                                expectedFirstDim <= static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
+    OP_CHECK_IF(!shapeSizeValid,
+                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "Direct FRACTAL_Z storage shape calculation overflow."),
+                return false);
+
+    const int64_t expectedShape[kDirectFzgDim] = {static_cast<int64_t>(expectedFirstDim), otherParams.ci1g, kBlockSize,
+                                                  otherParams.b_shape.c0};
+    const bool shapeMismatch = storageShape.GetDim(kGoptN1DhwDirectFzgIdx) != expectedShape[kGoptN1DhwDirectFzgIdx] ||
+                               storageShape.GetDim(kC1DirectFzgIdx) != expectedShape[kC1DirectFzgIdx] ||
+                               storageShape.GetDim(kC0DirectFzgIdx) != expectedShape[kC0DirectFzgIdx] ||
+                               storageShape.GetDim(kN0DirectFzgIdx) != expectedShape[kN0DirectFzgIdx];
+    const std::string actualShape = FormatString(
+        "[%ld, %ld, %ld, %ld]", storageShape.GetDim(kGoptN1DhwDirectFzgIdx), storageShape.GetDim(kC1DirectFzgIdx),
+        storageShape.GetDim(kC0DirectFzgIdx), storageShape.GetDim(kN0DirectFzgIdx));
+    const std::string expectedShapeStr = FormatString("[%ld, %ld, %ld, %ld]", expectedShape[kGoptN1DhwDirectFzgIdx],
+                                                      expectedShape[kC1DirectFzgIdx], expectedShape[kC0DirectFzgIdx],
+                                                      expectedShape[kN0DirectFzgIdx]);
+    OP_CHECK_IF(
+        shapeMismatch,
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+            context->GetNodeName(), "filter storage shape", actualShape.c_str(),
+            ("Direct FRACTAL_Z filter storage shape must be [Gopt*N1*D*H*W, C1, C0, N0], expected " + expectedShapeStr)
+                .c_str()),
+        return false);
+    return true;
+}
+
 static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, OtherParams& otherParams,
                      const optiling::OpTypeV2 opType)
 {
@@ -1172,8 +1239,7 @@ static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runIn
                 return false);
     // Direct FZ 仅支持完整加载 Hk/Wk。
     OP_CHECK_IF(isDirectFz && IsNeedTilingHkWk(context, runInfoV2, otherParams),
-                CUBE_INNER_ERR_REPORT(context->GetNodeName(),
-                                      "FRACTAL_Z filter does not support tiling Hk/Wk."),
+                CUBE_INNER_ERR_REPORT(context->GetNodeName(), "FRACTAL_Z filter does not support tiling Hk/Wk."),
                 return false);
 
     // calc real g and check shape
@@ -1217,16 +1283,21 @@ static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runIn
             constexpr uint32_t ENLARGE_BUFFER_NUM = 2;
             constexpr uint32_t REG_SIZE = 256;
             uint64_t enlargeBufferBytes = ENLARGE_BUFFER_NUM;
-            const bool enlargeSizeValid =
-                SafeMulU64(enlargeBufferBytes, static_cast<uint64_t>(otherParams.co1g), enlargeBufferBytes) &&
-                SafeMulU64(enlargeBufferBytes, static_cast<uint64_t>(otherParams.b_shape.h), enlargeBufferBytes) &&
-                SafeMulU64(enlargeBufferBytes, static_cast<uint64_t>(otherParams.b_shape.w), enlargeBufferBytes) &&
-                SafeMulU64(enlargeBufferBytes, static_cast<uint64_t>(otherParams.ci1g), enlargeBufferBytes) &&
-                SafeMulU64(enlargeBufferBytes, static_cast<uint64_t>(kBlockSize), enlargeBufferBytes) &&
-                SafeMulU64(enlargeBufferBytes, static_cast<uint64_t>(otherParams.b_shape.c0), enlargeBufferBytes) &&
-                SafeMulU64(enlargeBufferBytes, static_cast<uint64_t>(runInfoV2.b_dtype_bytes), enlargeBufferBytes);
-            const uint64_t ubSize =
-                context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->ub_size;
+            const bool enlargeSizeValid = SafeMulU64(enlargeBufferBytes, static_cast<uint64_t>(otherParams.co1g),
+                                                     enlargeBufferBytes) &&
+                                          SafeMulU64(enlargeBufferBytes, static_cast<uint64_t>(otherParams.b_shape.h),
+                                                     enlargeBufferBytes) &&
+                                          SafeMulU64(enlargeBufferBytes, static_cast<uint64_t>(otherParams.b_shape.w),
+                                                     enlargeBufferBytes) &&
+                                          SafeMulU64(enlargeBufferBytes, static_cast<uint64_t>(otherParams.ci1g),
+                                                     enlargeBufferBytes) &&
+                                          SafeMulU64(enlargeBufferBytes, static_cast<uint64_t>(kBlockSize),
+                                                     enlargeBufferBytes) &&
+                                          SafeMulU64(enlargeBufferBytes, static_cast<uint64_t>(otherParams.b_shape.c0),
+                                                     enlargeBufferBytes) &&
+                                          SafeMulU64(enlargeBufferBytes, static_cast<uint64_t>(runInfoV2.b_dtype_bytes),
+                                                     enlargeBufferBytes);
+            const uint64_t ubSize = context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>()->ub_size;
             const bool disableGroupEnlarge = !enlargeSizeValid || enlargeBufferBytes > ubSize ||
                                              REG_SIZE > ubSize - enlargeBufferBytes;
 
@@ -1240,8 +1311,8 @@ static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runIn
                 otherParams.multiple_extend = 1;
                 runInfoV2.real_g = runInfoV2.groups;
                 otherParams.ci1g = Ops::Base::CeilDiv(otherParams.b_shape.c, static_cast<int64_t>(kBlockSize));
-                otherParams.co1g =
-                    Ops::Base::CeilDiv(otherParams.b_shape.batch / runInfoV2.groups, otherParams.b_shape.c0);
+                otherParams.co1g = Ops::Base::CeilDiv(otherParams.b_shape.batch / runInfoV2.groups,
+                                                      otherParams.b_shape.c0);
             }
         }
     }
@@ -1251,6 +1322,8 @@ static bool CalRealG(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runIn
         !CheckFilterFractalShape(context, runInfoV2, otherParams, co1g)) {
         return false;
     }
+    OP_CHECK_IF(!ValidateDirectFzStorageShape(context, runInfoV2, otherParams, opType),
+                OP_LOGW(context->GetNodeName(), "Validate Direct FRACTAL_Z storage shape failed."), return false);
     return true;
 }
 
