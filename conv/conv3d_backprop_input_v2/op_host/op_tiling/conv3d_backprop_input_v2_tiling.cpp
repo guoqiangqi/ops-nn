@@ -35,7 +35,7 @@ static ge::graphStatus Conv3DBackpropInputV2TilingFunc(gert::TilingContext* cont
     auto compileInfoPtr = context->GetCompileInfo<Ops::NN::Conv::Conv3DBackpropV2CompileInfo>();
     OP_CHECK_IF(compileInfoPtr == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "compileInfo is null"),
                 return ge::GRAPH_FAILED);
-    return tTilingRegistry::GetInstance().DoTilingImpl(context);
+    return TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
 static ge::graphStatus TilingParseForConv3DBackpropInputV2(gert::TilingParseContext* context)
