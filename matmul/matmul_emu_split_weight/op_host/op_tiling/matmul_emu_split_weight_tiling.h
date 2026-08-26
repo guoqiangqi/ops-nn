@@ -16,10 +16,10 @@
 namespace optiling {
 namespace matmul_emu_split_weight {
 
-class MatmulEmuSplitWeightA2Tiling : public Ops::NN::Optiling::TilingBaseClass {
+class MatmulEmuSplitWeightBaseTiling : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit MatmulEmuSplitWeightA2Tiling(gert::TilingContext* context) : TilingBaseClass(context) {}
-    ~MatmulEmuSplitWeightA2Tiling() override = default;
+    explicit MatmulEmuSplitWeightBaseTiling(gert::TilingContext* context) : TilingBaseClass(context) {}
+    ~MatmulEmuSplitWeightBaseTiling() override = default;
 
 protected:
     bool IsCapable() override;
@@ -52,7 +52,7 @@ private:
     uint64_t aicNum_{0};
     uint64_t tilingKey_{0};
     uint64_t usedCoreNum_{0};
-    // Fixed A2 (AtlasA2/A3) block tile: L1 <128, 256, 256>.
+    //block tile: L1 <128, 256, 256>.
     uint64_t baseM_{128};
     uint64_t baseN_{256};
     uint64_t baseK_{256};

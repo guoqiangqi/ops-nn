@@ -22,15 +22,15 @@ namespace matmul_emu_split_weight {
 namespace strategy {
 constexpr int32_t BASE = 999;
 
-const static std::map<NpuArch, std::vector<int32_t>> MatmulEmuSplitWeightA2PrioritiesMap = {
+const static std::map<NpuArch, std::vector<int32_t>> MatmulEmuSplitWeightPrioritiesMap = {
     {NpuArch::DAV_2201, {strategy::BASE}},
 };
 
-inline std::vector<int32_t> GetMatmulEmuSplitWeightA2Priorities(NpuArch npuArch)
+inline std::vector<int32_t> GetMatmulEmuSplitWeightPriorities(NpuArch npuArch)
 {
     std::vector<int32_t> priorities = {};
-    if (MatmulEmuSplitWeightA2PrioritiesMap.find(npuArch) != MatmulEmuSplitWeightA2PrioritiesMap.end()) {
-        priorities = MatmulEmuSplitWeightA2PrioritiesMap.at(npuArch);
+    if (MatmulEmuSplitWeightPrioritiesMap.find(npuArch) != MatmulEmuSplitWeightPrioritiesMap.end()) {
+        priorities = MatmulEmuSplitWeightPrioritiesMap.at(npuArch);
     }
     return priorities;
 };

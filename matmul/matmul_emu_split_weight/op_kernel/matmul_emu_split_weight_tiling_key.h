@@ -15,11 +15,7 @@
 #define MATMUL_EMU_SPLIT_WEIGHT_NO_TRANS 0
 #define MATMUL_EMU_SPLIT_WEIGHT_TRANS 1
 
-// A2 (AtlasA2/A3, CATLASS_ARCH=2201) execution route. Unlike the Arch35 route
-// (MatmulEmuSplitWeight), the swizzle direction is baked into the tiling key so
-// that GemmIdentityBlockSwizzle<3, SwizzleDir> selects the block scheduling
-// permutation at compile time: A_TRANS x B_TRANS x SWIZZLE_DIR = 8 kernels.
-ASCENDC_TPL_ARGS_DECL(MatmulEmuSplitWeightA2,
+ASCENDC_TPL_ARGS_DECL(MatmulEmuSplitWeight,
                       ASCENDC_TPL_UINT_DECL(API_LEVEL, ASCENDC_TPL_2_BW, ASCENDC_TPL_UI_LIST, 0, 1),
                       ASCENDC_TPL_UINT_DECL(A_TRANS, ASCENDC_TPL_2_BW, ASCENDC_TPL_UI_LIST,
                                             MATMUL_EMU_SPLIT_WEIGHT_NO_TRANS, MATMUL_EMU_SPLIT_WEIGHT_TRANS),
