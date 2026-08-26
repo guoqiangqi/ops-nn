@@ -19,12 +19,15 @@
 #include "../../max_pool_with_argmax_v3/arch35/max_pool_with_argmax_v3_base.h"
 #include "pool_utils/arch35/data_move/pool_3d_big_kernel_utils.h"
 #include "pool_utils/arch35/data_move/pool_3d_common.h"
+#include "pool_utils/arch35/index/pool_gather_index.h"
+#include "pool_utils/arch35/max_pool/max_pool_value.h"
 #include "simt_api/asc_simt.h"
 
 namespace MaxPoolGradNCHWSmallKernelNameSpace {
 using namespace AscendC;
-using ::DuplicateNegInfRegVF;
-using ::GenerateGatherIndex3DVF;
+using PoolCommon::DuplicateNegInfRegVF;
+using PoolCommon::GenerateGatherIndex2D;
+using PoolCommon::GenerateGatherIndex3DVF;
 using MaxPoolGradNCHWNameSpace::ConvertIndexInt32FastDiv;
 using MaxPoolGradNCHWNameSpace::ConvertIndexInt32FastDivVF;
 using MaxPoolGradNCHWNameSpace::ConvertIndexNcInt32FastDivVF;
