@@ -1,4 +1,14 @@
 #!/usr/bin/env python3
+# -*- coding: UTF-8 -*-
+# ----------------------------------------------------------------------------
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------
 """Convert grouped transposed-convolution filters from NCDHW to direct FZG.
 
 The logical input is ``[N, C, D, H, W]`` where ``N`` contains all groups and
@@ -6,10 +16,10 @@ The logical input is ``[N, C, D, H, W]`` where ``N`` contains all groups and
 split into the two transformations used by the graph contract:
 
 1. ``(NCDHW, groups) -> [G, C, N/G, D, H, W]`` (group-local C/N transpose).
-2. Diagonal group packing into ``[Gopt, N1, D, H, W, C1, C0, N0]``.
+2. Diagonal group packing through ``[Gopt, N1, D, H, W, C1, C0, N0]``.
 
 For D=1 this is the requested ``g(N1HWC1C0N0)`` layout.  The hardware-facing
-4-D view is ``[Gopt*N1*D*H*W, C1, C0, N0]``; both views have identical bytes.
+output is ``[Gopt*N1*D*H*W, C1, C0, N0]``; both views have identical bytes.
 """
 
 import argparse
@@ -55,7 +65,9 @@ def ncdhw_to_cndhw_grouped(filter_ncdhw, groups):
 
     dim_n, dim_c, dim_d, dim_h, dim_w = filter_ncdhw.shape
     if dim_n <= 0 or dim_c <= 0 or dim_d <= 0 or dim_h <= 0 or dim_w <= 0:
-        raise ValueError(f"all filter dimensions must be positive, got {filter_ncdhw.shape}")
+        raise ValueError(
+            f"all filter dimensions must be positive, got {filter_ncdhw.shape}"
+        )
     if dim_n % groups != 0:
         raise ValueError(f"filter N ({dim_n}) must be divisible by groups ({groups})")
 
@@ -92,7 +104,7 @@ def _packing_meta(filter_gcndhw, dtype):
 
 
 def cndhw_grouped_to_fzg(filter_gcndhw):
-    """Pack ``[G,C,N,D,H,W]`` into ``[Gopt,N1,D,H,W,C1,C0,N0]``."""
+    """Pack ``[G,C,N,D,H,W]`` into hardware-facing 4-D FZG."""
     if filter_gcndhw.ndim != 6:
         raise ValueError(f"grouped CNDHW filter must be 6-D, got {filter_gcndhw.shape}")
 
@@ -116,11 +128,11 @@ def cndhw_grouped_to_fzg(filter_gcndhw):
         n_end = n_begin + meta["n_per_group"]
         c_begin = inner_group * meta["c_per_group"]
         c_end = c_begin + meta["c_per_group"]
-        dense[physical_group, n_begin:n_end, :, :, :, c_begin:c_end] = filter_gcndhw[group_idx].transpose(
-            1, 2, 3, 4, 0
-        )
+        dense[physical_group, n_begin:n_end, :, :, :, c_begin:c_end] = filter_gcndhw[
+            group_idx
+        ].transpose(1, 2, 3, 4, 0)
 
-    fzg = dense.reshape(
+    expanded_fzg = dense.reshape(
         meta["group_opt"],
         meta["n_opt"] // meta["n0"],
         meta["n0"],
@@ -131,15 +143,20 @@ def cndhw_grouped_to_fzg(filter_gcndhw):
         meta["c0"],
     ).transpose(0, 1, 3, 4, 5, 6, 7, 2)
 
-    meta["expanded_shape"] = list(fzg.shape)
+    meta["expanded_shape"] = list(expanded_fzg.shape)
     meta["hardware_shape"] = [
-        meta["group_opt"] * (meta["n_opt"] // meta["n0"]) * meta["d"] * meta["h"] * meta["w"],
+        meta["group_opt"]
+        * (meta["n_opt"] // meta["n0"])
+        * meta["d"]
+        * meta["h"]
+        * meta["w"],
         meta["c_opt"] // meta["c0"],
         meta["c0"],
         meta["n0"],
     ]
     meta["direct_kernel_supported"] = meta["d"] == 1
-    return np.ascontiguousarray(fzg), meta
+    fzg = np.ascontiguousarray(expanded_fzg).reshape(meta["hardware_shape"])
+    return fzg, meta
 
 
 def ncdhw_to_fzg(filter_ncdhw, groups):
@@ -152,11 +169,14 @@ def ncdhw_to_fzg(filter_ncdhw, groups):
 
 def fzg_to_ncdhw(fzg, meta):
     """Decode the diagonal blocks; intended for exact layout self-checks."""
-    expected_shape = tuple(meta["expanded_shape"])
+    expected_shape = tuple(meta["hardware_shape"])
     if tuple(fzg.shape) != expected_shape:
-        raise ValueError(f"FZG shape {fzg.shape} does not match metadata {expected_shape}")
+        raise ValueError(
+            f"FZG shape {fzg.shape} does not match metadata {expected_shape}"
+        )
 
-    dense = fzg.transpose(0, 1, 7, 2, 3, 4, 5, 6).reshape(
+    expanded_fzg = fzg.reshape(meta["expanded_shape"])
+    dense = expanded_fzg.transpose(0, 1, 7, 2, 3, 4, 5, 6).reshape(
         meta["group_opt"], meta["n_opt"], meta["d"], meta["h"], meta["w"], meta["c_opt"]
     )
     decoded = np.empty(tuple(meta["input_shape"]), dtype=fzg.dtype)
@@ -167,7 +187,9 @@ def fzg_to_ncdhw(fzg, meta):
         n_end = n_begin + meta["n_per_group"]
         c_begin = inner_group * meta["c_per_group"]
         c_end = c_begin + meta["c_per_group"]
-        group_ncdhw = dense[physical_group, n_begin:n_end, :, :, :, c_begin:c_end].transpose(0, 4, 1, 2, 3)
+        group_ncdhw = dense[
+            physical_group, n_begin:n_end, :, :, :, c_begin:c_end
+        ].transpose(0, 4, 1, 2, 3)
         out_begin = group_idx * meta["n_per_group"]
         decoded[out_begin : out_begin + meta["n_per_group"]] = group_ncdhw
     return decoded
@@ -177,10 +199,16 @@ def _parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", required=True, help="input NCDHW filter .bin")
     parser.add_argument("--output", required=True, help="output direct-FZG .bin")
-    parser.add_argument("--shape", required=True, type=int, nargs=5, metavar=("N", "C", "D", "H", "W"))
+    parser.add_argument(
+        "--shape", required=True, type=int, nargs=5, metavar=("N", "C", "D", "H", "W")
+    )
     parser.add_argument("--groups", required=True, type=int)
     parser.add_argument("--dtype", required=True, choices=("float16", "int8"))
-    parser.add_argument("--skip-verify", action="store_true", help="skip exact FZG decode/round-trip verification")
+    parser.add_argument(
+        "--skip-verify",
+        action="store_true",
+        help="skip exact FZG decode/round-trip verification",
+    )
     return parser.parse_args()
 
 
@@ -202,8 +230,13 @@ def main():
     if not args.skip_verify:
         decoded = fzg_to_ncdhw(fzg, meta)
         if decoded.tobytes() != filter_ncdhw.tobytes():
-            mismatch = np.flatnonzero(decoded.view(np.uint8).reshape(-1) != filter_ncdhw.view(np.uint8).reshape(-1))
-            raise AssertionError(f"FZG round-trip byte mismatch at byte offset {int(mismatch[0])}")
+            mismatch = np.flatnonzero(
+                decoded.view(np.uint8).reshape(-1)
+                != filter_ncdhw.view(np.uint8).reshape(-1)
+            )
+            raise AssertionError(
+                f"FZG round-trip byte mismatch at byte offset {int(mismatch[0])}"
+            )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     fzg.tofile(output_path)
