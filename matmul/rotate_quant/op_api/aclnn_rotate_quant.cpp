@@ -242,7 +242,6 @@ static bool CheckIntRotationShape(const aclTensor* x, const aclTensor* rotation)
                  kOpName, "rotation", FormatString("%zu", rotShape.GetDimNum()).c_str(),
                  FormatString("The shape dim of %s must be %d", "rotation", DIM_MIN).c_str()),
              return false);
-    int64_t M = xShape.GetDim(0);
     int64_t N = xShape.GetDim(1);
     int64_t K = rotShape.GetDim(1);
     OP_CHECK(N % N_DIM_ALIGNMENT == 0,

@@ -15,7 +15,6 @@
 #include "quant_matmul_activation_quant_helper.h"
 
 #include <string>
-#include "../quant_matmul_activation_quant_host_utils.h"
 #include "matmul/quant_batch_matmul_v3/op_host/op_tiling/arch35/adaptive_sliding_window_mx_basic_api_tiling.h"
 
 namespace optiling {
