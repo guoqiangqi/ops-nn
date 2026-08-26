@@ -210,12 +210,13 @@ public:
                                                            LB_WS_INVALID;
 
         // ===== 单 TPipe：一次 InitBuffer 分配所有 buffer =====
-        pipe_->InitBuffer(wsIndexBuf_, wsIndexBufSize_);                                 // B1: 动态
-        pipe_->InitBuffer(indexQue_, 1, LB_NUM_TWO * LB_INDEX_UB_NUM * sizeof(int32_t)); // B4+B5 合并
-        pipe_->InitBuffer(updateQue_, LB_BUFFER_NUM, maxSize_ * sizeof(float));          // B6: NK9 fp32
-        pipe_->InitBuffer(varInQue_, LB_BUFFER_NUM, maxSize_ * sizeof(float));           // B7: NK9 fp32
-        pipe_->InitBuffer(accumBuf_, maxSize_ * sizeof(float));                          // B8: 累加器
-        pipe_->InitBuffer(outQue_, LB_BUFFER_NUM, maxSize_ * sizeof(T));                 // B10: T 类型
+        pipe_->InitBuffer(wsIndexBuf_, wsIndexBufSize_); // B1: 动态
+        pipe_->InitBuffer(indexQue_, 1,
+                          CeilAlignLb(LB_NUM_TWO * LB_INDEX_UB_NUM * sizeof(int32_t), LB_BLOCK_SIZE)); // B4+B5 合并
+        pipe_->InitBuffer(updateQue_, LB_BUFFER_NUM, maxSize_ * sizeof(float));                        // B6: NK9 fp32
+        pipe_->InitBuffer(varInQue_, LB_BUFFER_NUM, maxSize_ * sizeof(float));                         // B7: NK9 fp32
+        pipe_->InitBuffer(accumBuf_, maxSize_ * sizeof(float));                                        // B8: 累加器
+        pipe_->InitBuffer(outQue_, LB_BUFFER_NUM, maxSize_ * sizeof(T));                               // B10: T 类型
 
         // Publish index metadata through MTE3 so Stage B observes it after SyncAll.
         WriteWorkspaceIndex(0, LB_WS_INVALID);

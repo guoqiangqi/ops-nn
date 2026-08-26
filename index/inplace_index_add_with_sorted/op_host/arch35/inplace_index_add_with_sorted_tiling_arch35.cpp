@@ -45,7 +45,7 @@ const int32_t BUF_CNT = 6;
 const int32_t BLOCK_SIZE = 32;
 const int32_t ELEMENTS_PER_BLOCK = BLOCK_SIZE / SIZE_OF_FP16;
 const int64_t UB_INDEX_NUM = 1536;
-const int64_t INDEX_BUFFER_SIZE = UB_INDEX_NUM * 2 * SIZE_OF_INT32;
+const int64_t INDEX_BUFFER_SIZE = CeilAlign<int64_t>(UB_INDEX_NUM * 2 * SIZE_OF_INT32, BLOCK_SIZE);
 const int64_t WS_ROWS_PER_CORE = 2; // 每核 workspace 行数：前哨兵 + 后哨兵
 // 默认 workspace 大小（与 PR #8205 cross_entropy_sumexp_and_index_logit 同款处理）
 // Init() 不再依赖 compileInfo->workspaceSize / GetLibApiWorkSpaceSize()，
@@ -132,8 +132,7 @@ bool InplaceIndexAddWithSortedTiling::CheckParam()
         return false;
     }
     if (posDtype != ge::DT_INT32) {
-        OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "pos",
-                                  Ops::Base::ToString(posDtype).c_str(), "int32");
+        OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "pos", Ops::Base::ToString(posDtype).c_str(), "int32");
         return false;
     }
     auto inputShape = tilingContext->GetInputShape(INPUT_0)->GetStorageShape();
@@ -147,17 +146,15 @@ bool InplaceIndexAddWithSortedTiling::CheckParam()
         return false;
     }
     if (inputDimNum != updatesShape.GetDimNum()) {
-        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
-            tilingContext->GetNodeName(), "input/updates",
-            "the dimNum of input must equal the dimNum of updates");
+        OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(tilingContext->GetNodeName(), "input/updates",
+                                                 "the dimNum of input must equal the dimNum of updates");
         return false;
     }
     const int64_t* ptrDim = tilingContext->GetAttrs()->GetAttrPointer<int64_t>(0);
     dimAttr = *ptrDim;
     dimAttr = dimAttr < 0 ? inputDimNum + dimAttr : dimAttr;
     if (dimAttr != 0) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext->GetNodeName(), "dim",
-                                              std::to_string(dimAttr).c_str(),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext->GetNodeName(), "dim", std::to_string(dimAttr).c_str(),
                                               "Dim only support 0 on the current version");
         return false;
     }
@@ -165,8 +162,7 @@ bool InplaceIndexAddWithSortedTiling::CheckParam()
         if (dimAttr != idx) {
             if (inputShape.GetDim(idx) != updatesShape.GetDim(idx)) {
                 OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-                    tilingContext->GetNodeName(), "self/updates",
-                    std::to_string(inputShape.GetDim(idx)).c_str(),
+                    tilingContext->GetNodeName(), "self/updates", std::to_string(inputShape.GetDim(idx)).c_str(),
                     "The size of self must match the size of source at dimension " + std::to_string(idx));
                 return false;
             }
@@ -200,15 +196,13 @@ ge::graphStatus InplaceIndexAddWithSortedTiling::Init()
     }
 
     if (coreNum <= 0) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext->GetNodeName(), "coreNum",
-                                              std::to_string(coreNum).c_str(),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext->GetNodeName(), "coreNum", std::to_string(coreNum).c_str(),
                                               "coreNum must be greater than 0");
         return ge::GRAPH_FAILED;
     }
 
     if (ubSize <= 0) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext->GetNodeName(), "ubSize",
-                                              std::to_string(ubSize).c_str(),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext->GetNodeName(), "ubSize", std::to_string(ubSize).c_str(),
                                               "ubSize must be greater than 0");
         return ge::GRAPH_FAILED;
     }
@@ -254,8 +248,8 @@ ge::graphStatus InplaceIndexAddWithSortedTiling::RunKernelTiling()
     }
     indicesCount = indicesShape.GetDim(INPUT_0);
     if (inputCount == 0 || updatesCount == 0 || indicesCount == 0) {
-        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(tilingContext->GetNodeName(), "input/updates/indices",
-                                                  "0", "shape size cannot equal 0");
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(tilingContext->GetNodeName(), "input/updates/indices", "0",
+                                                  "shape size cannot equal 0");
         return ge::GRAPH_FAILED;
     }
     tilingKey = SORTED_TILING_KEY;
@@ -290,8 +284,7 @@ bool InplaceIndexAddWithSortedTiling::processFirstDimTilingData()
     maxSize /= SIZE_OF_FP32;                                       // 转为 element
     maxSize = (maxSize / ELEMENTS_PER_BLOCK) * ELEMENTS_PER_BLOCK; // 对齐到 32B block（fp16/bf16 16 elements）
     if (maxSize <= 0) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext->GetNodeName(), "maxSize",
-                                              std::to_string(maxSize).c_str(),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(tilingContext->GetNodeName(), "maxSize", std::to_string(maxSize).c_str(),
                                               "maxSize must be greater than 0");
         return false;
     }
@@ -363,7 +356,8 @@ bool InplaceIndexAddWithSortedTiling::TilingDataSet()
         OP_LOGE_FOR_INVALID_ARGUMENT_WITH_REASON(
             tilingContext->GetNodeName(), "workspace",
             ("Workspace data size overflow, usedCoreNum=" + std::to_string(usedCoreNum) +
-             ", updatesOneTime=" + std::to_string(updatesOneTime)).c_str());
+             ", updatesOneTime=" + std::to_string(updatesOneTime))
+                .c_str());
         return false;
     }
     int64_t wsDataSize = usedCoreNum * wsDataFactor * updatesOneTime;
