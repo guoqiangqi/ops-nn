@@ -573,6 +573,10 @@ function(gen_norm_symbol)
   gen_tf_plugin_symbol()
 
   gen_aicpu_const_symbol()
+
+  gen_aicpu_json_symbol(TRUE)
+
+  gen_aicpu_kernel_symbol(TRUE)
 endfunction()
 
 function(gen_cust_symbol)
