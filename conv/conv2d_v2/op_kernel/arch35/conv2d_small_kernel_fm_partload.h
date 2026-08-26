@@ -166,7 +166,7 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
 
     // kL0 from tiling directly (N axis fullload L0: nl0 = nbl1, no per-chunk recomputation).
     uint32_t kL0 = this->tiling_->kL0;
-    uint32_t kL0Iters = CeilDiv(this->kTotal_, kL0);
+    uint32_t kL0Iters = CeilDiv(this->kTotalFmap_, kL0);
     uint32_t kernelHxW = this->tiling_->kh * this->tiling_->kw;
 
     LocalTensor<weightType> bl1Full(TPosition::B1, this->bl1OffBytes_, this->bl1ElemCount_);
@@ -225,6 +225,9 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
     // HW-mode: nested Ho/Wo-chunk loop; each chunk accumulates over all cin blocks.
     // Weight already fully loaded into L1 (one-shot), so loadWeight = false.
     bool needRowSplit = (this->actualWo_ < static_cast<uint32_t>(this->tiling_->wout));
+    SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
+    SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
+    this->l1Pingpong_ = 0;
     for (uint32_t hoOff = 0; hoOff < this->actualHo_; hoOff += this->hoL0_) {
         uint32_t curHo = this->hoL0_;
         if (hoOff + curHo > this->actualHo_) {
@@ -270,6 +273,8 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
             this->CopyOutResult(cl0, y, extendParams, outOff, fpMSize, curMAlign, fpDnNum, fpDstDnStride);
         }
     }
+    WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
+    WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
@@ -285,6 +290,9 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
     // M-mode: M-loop -> CinL1 chunk loop -> KL0 inner loop -> Fixpipe.
     // Weight already fully loaded into L1 (one-shot), so loadWeight = false.
     this->curGroupCoutOff_ = 0;
+        SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
+    SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
+    this->l1Pingpong_ = 0;
     // N axis fullload L0: actualCo_ used in full (no per-group reload).
     for (uint32_t mOff = 0; mOff < this->actualM_; mOff += this->hoL0_) {
         uint32_t curM = this->hoL0_;
@@ -318,6 +326,8 @@ __aicore__ inline void Conv2dSmallKernelFmPartload<FmapType, weightType, biasTyp
         this->CopyOutResult(cl0, y, extendParams, this->mIdxStart_ + mOff, curM, curMAlign, 1,
                             static_cast<uint32_t>(hwOut));
     }
+    WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
+    WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
 }
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type,
@@ -332,8 +342,6 @@ Conv2dSmallKernelFmPartload<FmapType, weightType, biasType, out0Type, out1Type, 
                                                         uint32_t setupMOff, uint32_t setupWoOff, int32_t padLeft,
                                                         int32_t padRight, bool loadWeight)
 {
-    SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
-    SetFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
     uint32_t batchBufBase = 0;
     for (uint32_t kl1 = 0; kl1 < this->cinL1Blocks_; kl1++) {
         uint32_t cinOff;
@@ -344,7 +352,8 @@ Conv2dSmallKernelFmPartload<FmapType, weightType, biasType, out0Type, out1Type, 
         uint32_t kl1Buf;
         event_t kl1Ev;
         this->PrepareCinBlock(kl1, kernelHxW, batchBufBase, cinOff, curCin, curCinOri, kOff, curKL1, kl1Buf, kl1Ev);
-
+        kl1Buf = this->l1Pingpong_ % 2;
+        kl1Ev = (kl1Buf == 0) ? EVT_FMAP_BUF0 : EVT_FMAP_BUF1;
         WaitFlag<HardEvent::MTE1_MTE2>(kl1Ev);
 
         this->LoadFmapL1Chunk(kl1Buf, curHi, hiLoadOff, padTop, padBottom, curWi, wiLoadOff, cinOff, curCinOri);
@@ -354,20 +363,18 @@ Conv2dSmallKernelFmPartload<FmapType, weightType, biasType, out0Type, out1Type, 
 
         SetFlag<HardEvent::MTE2_MTE1>(kl1Ev);
         WaitFlag<HardEvent::MTE2_MTE1>(kl1Ev);
-
+        uint32_t curCinOriAlign = AlignB(curCinOri, this->GK0Fmap);
         this->SetupLoad3DForChunk(curHi, setupMOff, curM, padTop, padBottom, setupWoOff, padLeft, padRight, curWi,
-                                  curCin);
+                                  curCinOriAlign);
 
-        uint32_t al1ElemCount = curHi * curWi * curCin;
+        uint32_t al1ElemCount = curHi * curWi * curCinOriAlign;
         uint32_t al1BufOff = kl1Buf * this->al1BufBytes_;
         LocalTensor<FmapType> al1(TPosition::A1, al1BufOff, al1ElemCount);
-
-        this->RunKL0Loop(al1, bl1Full, cl0, mp, kOff, curKL1, kl1, kL0, kL0Iters);
+        uint32_t curKL1Fmap = curCinOriAlign * kernelHxW;
+        this->RunKL0Loop(al1, bl1Full, cl0, mp, kOff, curKL1Fmap, kl1, kL0, kL0Iters);
 
         SetFlag<HardEvent::MTE1_MTE2>(kl1Ev);
+        this->l1Pingpong_++;
     }
-
-    WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF0);
-    WaitFlag<HardEvent::MTE1_MTE2>(EVT_FMAP_BUF1);
 }
 #endif // CONV2D_SMALL_KERNEL_FM_PARTLOAD_H
