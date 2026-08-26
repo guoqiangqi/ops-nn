@@ -38,6 +38,13 @@ extern "C" __global__ __aicore__ void scatter_nd_update(GM_ADDR var, GM_ADDR ind
     TPipe pipe;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     using updateType = typename GetComputeType<DTYPE_UPDATES>::type;
+    if (GetBlockIdx() == 0) {
+        AscendC::printf(
+            "[ScatterNdUpdate][APT] mask=%d deterministic=%d deterministicSimt=%d simdNonDeterministic=%d\n",
+            static_cast<int32_t>(tilingData.isMask),
+            static_cast<int32_t>(tilingData.isDeterminstic), static_cast<int32_t>(tilingData.isDeterminSimt),
+            static_cast<int32_t>(tilingData.isSimdNonDeterminstic));
+    }
     if (TILING_KEY_IS(TILING_KEY_NOT_EXCEED_INT32)) {
         if (tilingData.isMask == 1) {
             ScatterNdUpdateSimdMask<updateType, DTYPE_INDICES> op(tilingData, pipe);

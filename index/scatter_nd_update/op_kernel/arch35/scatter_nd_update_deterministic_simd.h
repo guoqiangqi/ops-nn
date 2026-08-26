@@ -104,6 +104,14 @@ __aicore__ inline void ScatterNdUpdateDeterministicSimd<PARAMS_T, INDICES_T, TYP
             CopyInUpdate(updateLocal);
             inQueue_.EnQue(updateLocal);
             updateLocal = inQueue_.DeQue<PARAMS_T>();
+            if (this->tiling_.rankSize == INDICE_RANK_TWO) {
+                AscendC::printf(
+                    "[ScatterNdUpdate][DeterministicSimd] block=%u index=(%ld,%ld) stridedIndex=%ld outOffset=%ld\n",
+                    GetBlockIdx(),
+                    static_cast<int64_t>(this->idxGm(this->indiceOffSet * this->tiling_.rankSize)),
+                    static_cast<int64_t>(this->idxGm(this->indiceOffSet * this->tiling_.rankSize + 1)),
+                    static_cast<int64_t>(globalValRowIdx), static_cast<int64_t>(varGmOffSet));
+            }
             CopyOutUpdate(updateLocal, varGmOffSet);
             inQueue_.template FreeTensor(updateLocal);
         }
