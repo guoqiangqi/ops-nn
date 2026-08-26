@@ -27,7 +27,7 @@ constexpr size_t INPUT_X1_OFFSET_IDX = 6;
 constexpr size_t INPUT_X2_OFFSET_IDX = 7;
 constexpr size_t INPUT_Y_OFFSET_IDX = 8;
 constexpr size_t OUTPUT_Y_IDX = 0;
-constexpr int64_t DEFAULT_GROUP_SIZE = 32;
+constexpr int64_t DEFAULT_GROUP_SIZE = -1;
 
 static graphStatus QuantBatchMatmulV4ExecuteFunc(OpExecuteContext* host_api_ctx)
 {
@@ -43,6 +43,7 @@ static graphStatus QuantBatchMatmulV4ExecuteFunc(OpExecuteContext* host_api_ctx)
     auto x2Scale = host_api_ctx->GetOptionalInputTensor(INPUT_X2_SCALE_IDX);
     auto bias = host_api_ctx->GetOptionalInputTensor(INPUT_BIAS_IDX);
     auto yScale = host_api_ctx->GetOptionalInputTensor(INPUT_Y_SCALE_IDX);
+    auto x2Offset = host_api_ctx->GetOptionalInputTensor(INPUT_X2_OFFSET_IDX);
     auto output = host_api_ctx->GetOutputTensor(OUTPUT_Y_IDX);
     OP_CHECK_IF(output == nullptr, OP_LOGE("aclnnfallback quant_batch_matmul_v4", "output is null"),
                 return GRAPH_FAILED);
@@ -56,12 +57,10 @@ static graphStatus QuantBatchMatmulV4ExecuteFunc(OpExecuteContext* host_api_ctx)
     const bool transposeX2 = (transposeX2Ptr != nullptr ? *transposeX2Ptr : false);
     // in QuantBatchMatmulV4 groupSize attr idx is 4
     const int64_t* groupSizePtr = attrs->GetInt(4);
-    // group size default is 32
     int64_t groupSize = (groupSizePtr != nullptr ? *groupSizePtr : DEFAULT_GROUP_SIZE);
 
     graphStatus apiRet = GRAPH_SUCCESS;
     const gert::Tensor* x1Offset = nullptr;
-    const gert::Tensor* x2Offset = nullptr;
     const gert::Tensor* yOffset = nullptr;
     // execute opapi
     apiRet = CANN_OPS_OPB_SYN_EXEC_ACLNN(host_api_ctx, aclnnQuantMatmulV5, x1, x2, x1Scale, x2Scale, yScale, x1Offset,

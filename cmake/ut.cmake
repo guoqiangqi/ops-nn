@@ -380,7 +380,7 @@ function(add_modules_ut_sources)
 
     string(FIND "${MODULE_HOSTNAME}_cases_obj" "op_graph" OPGRAPH_FOUND_INDEX)
     if(${OPGRAPH_FOUND_INDEX} GREATER_EQUAL 0)
-        file(GLOB OPHOST_OPGRAPH_SRCS ${MODULE_DIR}/test_*_pass.cpp)
+        file(GLOB OPHOST_OPGRAPH_SRCS ${MODULE_DIR}/test_*_pass.cpp ${MODULE_DIR}/test_*_fallback.cpp)
         if (NOT TARGET ${MODULE_HOSTNAME}_cases_obj)
             add_op_graph_ut_modules(${OP_GRAPH_MODULE_NAME})
         endif()
