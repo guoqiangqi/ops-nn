@@ -21,8 +21,6 @@
 #include "../inc/platform.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "adaptive_avg_pool2d_grad_struct.h"
-#include "pool_utils/arch35/adaptive/adaptive_pool_data_move.h"
-#include "pool_utils/arch35/adaptive/adaptive_pool_reduce.h"
 #include <type_traits>
 
 namespace AdaptiveAvgPool2dGradOp {
@@ -330,8 +328,19 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Transpose
 template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::TransInput(uint32_t rowNum, uint32_t colNum)
 {
-    PoolCommon::TransInputCommon<AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>, T>(*this, inputQue_, transQue_, rowNum,
-                                                                                    colNum);
+    LocalTensor<T> srcLocal = inputQue_.DeQue<T>();
+    LocalTensor<T> dstLocal = transQue_.AllocTensor<T>();
+
+    if constexpr (IsSameType<T, float>::value) {
+        this->template TransposeB32<T>(dstLocal, srcLocal, rowNum, colNum);
+    } else {
+        this->TransposeB16(dstLocal, srcLocal, rowNum, colNum);
+    }
+
+    PIPE_V_S();
+
+    inputQue_.FreeTensor(srcLocal);
+    transQue_.EnQue(dstLocal);
 }
 
 template <typename T, typename INDEX>

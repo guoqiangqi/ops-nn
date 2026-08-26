@@ -16,16 +16,78 @@
 #define ADAPTIVE_AVG_POOL3D_BIG_KERNEL_H_
 
 #include "adaptive_pool3d_big_kernel.h"
-#include "pool_utils/arch35/adaptive/adaptive_pool_data_move.h"
-#include "pool_utils/arch35/adaptive/adaptive_pool_reduce.h"
 
 namespace AdaptivePool3d {
 using namespace AscendC;
-using PoolCommon::LoadOneValue;
-using PoolCommon::LoadXLocalToReg;
-using PoolCommon::StoreOneValue;
-using PoolCommon::UpdateSum;
 constexpr int32_t STORE_ADD_BUFFER = 1024;
+
+template <typename T, typename U>
+__aicore__ inline void StoreOneValue(const __ubuf__ void* dstAddr, Reg::RegTensor<U>& srcReg, Reg::MaskReg& maskReg,
+                                     uint32_t offset)
+{
+    auto addr = (__ubuf__ T*)dstAddr + offset;
+    if constexpr (IsSameType<T, half>::value) {
+        Reg::RegTensor<half> regfp16;
+        Reg::Cast<half, float, CASTB4TOB2>(regfp16, srcReg, maskReg);
+        Reg::StoreAlign<half, Reg::StoreDist::DIST_FIRST_ELEMENT_B16>(addr, regfp16, maskReg);
+    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+        Reg::RegTensor<bfloat16_t> regBf16;
+        Reg::Cast<bfloat16_t, float, CASTB4TOB2>(regBf16, srcReg, maskReg);
+        Reg::StoreAlign<bfloat16_t, Reg::StoreDist::DIST_FIRST_ELEMENT_B16>(addr, regBf16, maskReg);
+    } else if constexpr (sizeof(T) == DIGHT4) {
+        Reg::StoreAlign<T, Reg::StoreDist::DIST_FIRST_ELEMENT_B32>(addr, (Reg::RegTensor<T>&)srcReg, maskReg);
+    } else {
+        Reg::UnalignRegForStore uReg;
+        Reg::StoreUnAlign(addr, srcReg, uReg, 1);
+        Reg::StoreUnAlignPost(addr, uReg, 0);
+    }
+}
+
+template <typename U>
+__aicore__ inline void LoadOneValue(const __ubuf__ void* srcAddr, Reg::RegTensor<U>& dstReg, Reg::MaskReg& preg,
+                                    uint32_t offset)
+{
+    auto addr = (__ubuf__ U*)srcAddr + offset;
+    if constexpr (sizeof(U) == DIGHT4) {
+        Reg::LoadAlign<U, Reg::LoadDist::DIST_BRC_B32>(dstReg, addr);
+    } else {
+        Reg::UnalignRegForLoad ureg;
+        Reg::LoadUnAlignPre(ureg, addr);
+        Reg::LoadUnAlign(dstReg, ureg, addr, 1);
+    }
+}
+
+template <typename T, typename U>
+__aicore__ inline void LoadXLocalToReg(const __ubuf__ void* srcAddr, Reg::RegTensor<U>& dstReg, Reg::MaskReg& preg,
+                                       Reg::AddrReg& offset)
+{
+    if constexpr (IsSameType<T, half>::value) {
+        Reg::RegTensor<half> regfp16;
+        Reg::LoadAlign<half, Reg::LoadDist::DIST_UNPACK_B16>(regfp16, (__ubuf__ half*)srcAddr, offset);
+        Reg::Cast<float, half, CASTB2TOB4>(dstReg, regfp16, preg);
+    } else if constexpr (IsSameType<T, bfloat16_t>::value) {
+        Reg::RegTensor<bfloat16_t> regBf16;
+        Reg::LoadAlign<bfloat16_t, Reg::LoadDist::DIST_UNPACK_B16>(regBf16, (__ubuf__ bfloat16_t*)srcAddr, offset);
+        Reg::Cast<float, bfloat16_t, CASTB2TOB4>(dstReg, regBf16, preg);
+    } else {
+        Reg::LoadAlign(dstReg, (__ubuf__ float*)srcAddr, offset);
+    }
+}
+
+template <typename U>
+__aicore__ inline void UpdateSum(Reg::RegTensor<U>& res, const __ubuf__ U* storeLocalAddr, int32_t offset)
+{
+    // get data from local mem
+    Reg::MaskReg pregOne = Reg::CreateMask<U, Reg::MaskPattern::VL1>();
+    Reg::RegTensor<U> lastRes;
+
+    // get last res from local mem
+    LoadOneValue<U>(storeLocalAddr, lastRes, pregOne, offset);
+
+    // calc sum
+    Reg::Add(res, res, lastRes, pregOne);
+    Reg::LocalMemBar<Reg::MemType::VEC_LOAD, Reg::MemType::VEC_STORE>();
+}
 
 template <typename T>
 class AdaptiveAvgPool3dBigKernel : public AdaptivePool3dBigKernel<T> {
