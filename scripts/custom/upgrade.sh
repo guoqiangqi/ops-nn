@@ -16,6 +16,14 @@ target_custom=0
 sourcedir=$PWD/packages
 vendordir=vendors/$vendor_name
 
+if [ "$(id -u)" = "0" ]; then
+    _FILE_PERM="644"
+    _DIR_PERM="755"
+else
+    _FILE_PERM="640"
+    _DIR_PERM="750"
+fi
+
 log() {
     cur_date=`date +"%Y-%m-%d %H:%M:%S"`
     echo "[runtime] [$cur_date] "$1
@@ -152,7 +160,8 @@ fi
 changemode()
 {
     if [ -d ${targetdir} ];then
-        chmod -R 550 ${targetdir}>/dev/null 2>&1
+        find "${targetdir}" -type d -exec chmod ${_DIR_PERM} {} + >/dev/null 2>&1
+        find "${targetdir}" -type f -exec chmod ${_FILE_PERM} {} + >/dev/null 2>&1
     fi
 
     return 0
