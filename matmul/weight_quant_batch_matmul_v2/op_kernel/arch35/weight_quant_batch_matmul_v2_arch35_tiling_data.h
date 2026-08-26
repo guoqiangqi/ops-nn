@@ -105,7 +105,7 @@ struct WeightQuantBatchMatmulV2ASWTilingDataParams {
 #pragma pack(pop)
 
 #pragma pack(push, 8)
-// ASW cmct kernel 的基础 tiling 结构，字段语义对齐 MatMulV3BasicTilingData
+// ASW cmct kernel 的基础 tiling 结构
 struct WqbmmV2AswBasicTilingData {
     uint32_t usedCoreNum = 0;
     uint32_t m = 0;
