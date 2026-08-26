@@ -185,8 +185,10 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     l0b.Init(L0B_SLOT_ELEMS);
     DBuff<BiasT, TPosition::C2> bt;
     bt.Init(BT_SLOT_ELEMS);
-    LocalTensor<AccT> l0c1 = AllocateLocalTensor<TPosition::CO1, AccT>(L0C1_ELEMS);
-    LocalTensor<AccT> l0c2 = AllocateLocalTensor<TPosition::CO1, AccT>(L0C2_ELEMS);
+    // 一块共享 L0C：conv1 的 M 子块用它的前缀，conv2 用整块。两者在时间上互不
+    // 重叠（conv1 最后一个子块 fixpipe 完才轮到 conv2），由 fixFree / fixReady 守。
+    // 以前两个累加器必须并存，是把 HB 卡在 8 以内的那条约束；拆成两阶段之后没了。
+    LocalTensor<AccT> l0c = AllocateLocalTensor<TPosition::CO1, AccT>(L0C_SHARED_ELEMS);
 
     // mid is written by FIX (conv1's fixpipe) and read by MTE1 (conv2's
     // img2col), so it needs its own pair. midFree starts set because the first
@@ -258,122 +260,77 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         int b = Max(0, bRaw);
         int padT1 = b - bRaw;
 
-        // ---- conv1: M = M1 rows, K walked in CIN_BLOCKS halves ----
-        for (int blk = 0; blk < CIN_BLOCKS; ++blk) {
-            if (blk > 0) {
-                l1Free1.set();
-            }
-            l1Free1.wait();
-            // CIN_BLOCKS is 1, so the blk loop runs once, STRIPS_PER_BLOCK is 2
-            // and this body runs TWICE: `strip` is just `s`, and both NC1HWC0
-            // strips are staged before the first K tile. That is what lets a
-            // 64-wide K tile straddle the c1 seam at K = 288 (tile 4 does).
-            // Kept in loop form because the block -> strip mapping, not the trip
-            // count, is what the rest of the kernel depends on.
-            //
-            // Both offsets scale with C0 and are therefore correct unchanged:
-            //   dst  fm[strip * C0 * (XROWS*WI)]  = strip * 32 * 1904 = strip * 60,928
-            //        and the buffer is XROWS*WI*CI = 121,856 int8 -- exact fit.
-            //   src  x[(WI*b + strip*PLANE_IN) * C0]: the GM feature map is
-            //        [C1*HI*WI, C0] = [64512, 32] int8, so a strip is
-            //        PLANE_IN*C0 = 1,032,192 elements apart (it was 516,096
-            //        half). Row b of strip `strip` is at (WI*b + strip*PLANE_IN)*C0.
-            // The Nd2Nz itself moves h = XROWS*WI = 1904 rows of w = C0 = 32
-            // elements with srcDValue = C0: exactly one C0-wide NZ column, so
-            // dstNzC0Stride never comes into play and the copy is contiguous.
-            for (int s = 0; s < STRIPS_PER_BLOCK; ++s) {
-                int strip = blk * STRIPS_PER_BLOCK + s;
-                GM2L1_ND2NZ(fm[strip * C0 * (XROWS * WI)], x[(WI * b + strip * PLANE_IN) * C0], XROWS * WI, C0, C0,
-                            XROWS * WI);
-            }
-            l1Ready1.set();
-            l1Ready1.wait();
+        // ---- conv1：先把整条 band 的 x 灌进 L1，再分 M 子块产出 ----
+        //
+        // CIN_BLOCKS 已经是 1，两个 NC1HWC0 strip 一次灌完 —— 这是 64 宽的 K tile
+        // 可以跨 c1 接缝的前提。
+        l1Free1.wait();
+        for (int strip = 0; strip < C1; ++strip) {
+            // dst  fm[strip * C0 * (XROWS*WI)]  = strip * 60,928，缓冲 XROWS*WI*CI
+            //      = 121,856 int8，两个 strip 精确占满。
+            // src  x[(WI*b + strip*PLANE_IN) * C0]：GM 上是 [C1*HI*WI, C0]。
+            GM2L1_ND2NZ(fm[strip * C0 * (XROWS * WI)], x[(WI * b + strip * PLANE_IN) * C0], XROWS * WI, C0, C0,
+                        XROWS * WI);
+        }
+        l1Ready1.set();
+        l1Ready1.wait();
 
-            for (int t = 0; t < TILES_PER_BLOCK; ++t) {
-                int g = blk * TILES_PER_BLOCK + t; // global K-tile index, 0..TILES1-1
+        // mid 整块由 FIX 写、由 MTE1（conv2 的 img2col）读，所以这一对守的是整条
+        // band，不是单个子块。
+        midFree.wait();
+
+        for (int ct = 0; ct < CONV1_M_TILES; ++ct) {
+            // 这个子块产出 mid 的第 [ct*MID_TILE_ROWS_MAX, +rowsCt) 行。MID_ROWS = 20
+            // 不是 8 的倍数，所以末块只有 4 行 —— 20 = 8 + 8 + 4。
+            const int rowsCt = Min(MID_TILE_ROWS_MAX, MID_ROWS - ct * MID_TILE_ROWS_MAX);
+            const int mCt = rowsCt * WO1;              // 448 / 448 / 224，都 16 对齐
+            // img2col 的 mStartPt 就是子块在 conv1 输出里的 M 偏移；fm 窗口、padT1
+            // 都不变 —— 硬件按 mStartPt 自己算该读哪几行 x。
+            const int m0_1 = ct * MID_TILE_ROWS_MAX * WO1;
+            for (int g = 0; g < TILES1; ++g) {
                 int k0 = g * TILE_K1;
                 if (g > 0) {
                     l0Free1.set();
                 }
                 l0Free1.wait();
                 int sl = l0Slot++;
-                // TILE_K1 = 64 = two C0 fractals, so L12L0A_IMG2COL issues two
-                // load3d per tile at kStartPt k0 and k0+32. The A-side MTE1
-                // instruction count is therefore UNCHANGED by the 32 -> 64
-                // move (9 tiles x 2 == 18 tiles x 1); what halves is the L0B
-                // reload, the mmad issue, the l0Free1/l0Ready1 round trip and
-                // the scalar address arithmetic. k0 walks the (c1, kh, kw, c0)
-                // K-order, and tile 4 spans [256, 320), straddling the c1 seam
-                // at 288 -- legal because both strips are resident and each
-                // load3d carries its own kStartPt.
+                // TILE_K1 = 64 = 两个 C0 fractal，每个 tile 发两条 load3d。
                 L12L0A_IMG2COL(l0a.get(sl), fm, XROWS, WI, CI, KH, KW, PAD, PAD, padT1, 0, STRIDE1, STRIDE1, 1, 1, k0,
-                               0, TILE_K1, M1);
-                // w1l1[k0 * COUT1]: NZ column k0/C0 starts at
-                // (k0/C0) * align16(COUT1) * C0 == k0 * COUT1 elements, because
-                // align16(COUT1) == COUT1. Dtype-generic, so unchanged.
+                               m0_1, TILE_K1, mCt);
                 L0NZ2NZ(l0b.get(sl), w1l1[k0 * COUT1], COUT1, TILE_K1, COUT1, K1);
                 l0Ready1.set();
                 l0Ready1.wait();
                 if (g == 0) {
-                    // int32 bias enters through the BT table on the initialising
-                    // tile; every later tile accumulates into the same L0C.
+                    // 每个子块都要自己的 bias 初始化：它们是各自独立的一次累加，
+                    // 不是同一个 L0C 的续算。
                     fixFree.wait();
-                    MMAD_BIAS(l0c1, l0a.get(sl), l0b.get(sl), bt.get(0), M1, TILE_K1, COUT1);
+                    MMAD_BIAS(l0c, l0a.get(sl), l0b.get(sl), bt.get(0), mCt, TILE_K1, COUT1);
                 } else {
-                    MMAD(l0c1, l0a.get(sl), l0b.get(sl), M1, TILE_K1, COUT1, false);
+                    MMAD(l0c, l0a.get(sl), l0b.get(sl), mCt, TILE_K1, COUT1, false);
                 }
                 PipeBarrier<PIPE_M>();
             }
+
+            // ---- 融合点：int32 L0C -> 逐通道重量化 -> int8 L1 的一个行区间 ----
+            //
+            // 目标带偏移，源不带：子块自己从 L0C 偏移 0 起算。
+            //   dst  mid[ct*MID_TILE_ROWS_MAX*WO1*C0] —— NZ 布局
+            //        off(m,n) = (n/32)*dstStride + m*32 + (n%32)，行偏移
+            //        ct*MID_TILE_ROWS_MAX*WO1 对应元素偏移再乘 C0。
+            //   dst_M 传 M1（整块 mid 的 M）而不是 M1T：dstStride 必须是整块的
+            //        strip 间距，否则第二个子块的 strip 1 会落错地方。
+            //   nz_M  传 mCt：srcStride 是这个 L0C 子块自己的 M。
+            //
+            // AscendC 的 Fixpipe 走 dst.GetPhyAddr()，偏移是认的
+            // （kernel_operator_fixpipe_intf_impl.h:114）。设计文档里"切片被忽略、
+            // 整块清零"那条说的是 easyasc 仿真器，不是这条 AscendC 路径。
+            fixReady.set();
+            fixReady.wait();
+            L0C2L1_VREQ8(mid[ct * MID_TILE_ROWS_MAX * WO1 * C0], l0c, s1l1, mCt, COUT1, M1, mCt);
+            // 把 L0C 还给 M 流水：下一个子块，或者 conv2。
+            fixFree.set();
         }
 
-        // ---- the fusion point: int32 L0C -> per-channel requant -> int8 L1 ----
-        //
-        // This is the whole operator in one instruction. scale1 is a table of
-        // COUT1 uint64 entries staged in L1; AscendC does the L1 -> FB hop
-        // itself inside Fixpipe (CopyDeqTensorToFbuf), so nothing here manages
-        // the fixpipe buffer. Entry encoding, measured bit by bit on 5102:
-        //     [31:13] fp32 bit pattern of the scale, low 13 mantissa bits
-        //             DROPPED (effective value = bitcast<float>(u & 0xFFFFE000));
-        //             the sign bit IS honoured
-        //     [45:37] signed 9-bit offset, added to the ROUNDED integer
-        //     [46]    1 = saturate signed to [-128,127]; 0 = unsigned [0,255].
-        //             It is NOT inferred from the dst type -- an int8 output
-        //             REQUIRES bit 46 set. The caller packs this.
-        // Rounding is round-half-to-even.
-        //
-        // The dstStride the wrapper computes is align16(M1)*C0 = 14,336 int8
-        // ELEMENTS -- the NZ strip-to-strip distance. MEASURED in the 5102 CPU
-        // simulation, not read off the API doc: with mSize = 32 and nSize = 64
-        // the destination map came out as
-        //     off(m, n) = (n/32) * dstStride + m*32 + (n%32)
-        // with dstStride in elements of the DESTINATION dtype (the impl header's
-        // 'unit of C0' comment applies only to the multi-n-iteration path, which
-        // nSize <= 1024 never takes). Getting it wrong does not fail: strip 0
-        // comes out right and strip 1 is displaced.
-        //
-        // 14,336 is exactly conv2's Hi*Wi*C0 = MID_ROWS*WO1*C0, which is what
-        // makes this NZ tile readable as a flat NC1HWC0 image by conv2's
-        // img2col. static_assert'ed in the geometry header.
-        //
-        // NOTE ON CANN 9.2.0. As shipped, ccec rejects this hop for
-        // --cce-aicore-arch=dav-510r2 with "does not support the given target
-        // feature". That is NOT a hardware limit and NOT a reason to route
-        // around it: the two architectures simply take different arities for the
-        // copy_matrix_cc_to_cbuf builtin -- 23 operands on dav-510r2, 25 on
-        // dav-c310-cube -- and CANN's own dav_m510/kernel_operator_fixpipe_impl.h
-        // emits the 25-operand (3510) form. Measured, with the sibling
-        // copy_matrix_cc_to_gm as the control: at 25 operands cc_to_cbuf is
-        // rejected on dav-510r2 and accepted on dav-c310-cube, at 23 it is the
-        // exact mirror, while cc_to_gm takes 25 on both. The 23-operand form
-        // emits real instructions on 5102 (two more than an empty kernel).
-        // The fix is to drop two operands in that CANN header, not to change
-        // anything here; it is written up separately as a CANN issue. Until that
-        // lands upstream, a device build of this operator needs the patched
-        // header, and the verification target is the CPU simulation.
-        midFree.wait();
-        fixReady.set();
-        fixReady.wait();
-        L0C2L1_VREQ8(mid, l0c1, s1l1, M1, COUT1, M1, M1);
         midReady.set();
         midReady.wait();
 
@@ -395,11 +352,11 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             l0Ready1.set();
             l0Ready1.wait();
             if (t == 0) {
-                fixFree.set();
+                // fixFree 的 credit 由 conv1 最后一个 M 子块的 fixpipe 给出。
                 fixFree.wait();
-                MMAD_BIAS(l0c2, l0a.get(sl), l0b.get(sl), bt.get(1), M2, TILE_K2, COUT2);
+                MMAD_BIAS(l0c, l0a.get(sl), l0b.get(sl), bt.get(1), M2, TILE_K2, COUT2);
             } else {
-                MMAD(l0c2, l0a.get(sl), l0b.get(sl), M2, TILE_K2, COUT2, false);
+                MMAD(l0c, l0a.get(sl), l0b.get(sl), M2, TILE_K2, COUT2, false);
             }
             PipeBarrier<PIPE_M>();
         }
@@ -412,7 +369,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
         // M2 = 336 rows start at element M2*chunk*COUT2 and the ND row pitch is
         // COUT2 elements. Same scale-entry encoding as the fusion point, from
         // the caller's scale2 table.
-        L0C2GM_NZ2ND_VREQ8(y[M2 * chunk * COUT2], l0c2, s2l1, M2, COUT2, COUT2, M2);
+        L0C2GM_NZ2ND_VREQ8(y[M2 * chunk * COUT2], l0c, s2l1, M2, COUT2, COUT2, M2);
 
         l1Free1.set();
         l0Free1.set();
