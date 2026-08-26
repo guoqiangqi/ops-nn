@@ -12,83 +12,61 @@
 #define OPS_NN_PROTO_H_
 
 namespace ge {
-/**
- * @brief Applies a 2D adaptive max pooling over an input signal conposed of several input planes.
- * The output is of size H x W, for any input size.
- * @par Inputs:
- * One input, including:
- * @li x: A Tensor. Must be one of the following data types:
- *     float16, float32, float64. \n
- * @par Attributes:
- * @li output_size: A required list of 2 ints
- *    specifying the size (H,W) of the output tensor. \n
- * @par Outputs:
- * @li y: A Tensor. Has the same data type as "x".
- * @li argmax: A Tensor. Describing the index of outputs.
- * @par Third-party framework compatibility
- * Compatible with the Pytorch operator AdaptiveMaxPool2d.
- */
-REG_OP(AdaptiveMaxPool2d)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT32, DT_DOUBLE}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT32, DT_DOUBLE}))
-    .OUTPUT(argmax, TensorType::IndexNumberType())
-    .REQUIRED_ATTR(output_size, ListInt)
-    .OP_END_FACTORY_REG(AdaptiveMaxPool2d)
 
-    /**
-     *@brief Updates '*var' according to the Adam algorithm..
-     *   lr_t := {learning_rate} * sqrt{1 - beta_2^t} / (1 - beta_1^t)
-     *   m_t := beta_1 * m_{t-1} + (1 - beta_1) * g
-     *   v_t := beta_2 * v_{t-1} + (1 - beta_2) * g * g
-     *   vhat_t := max{vhat_{t-1}, v_t}
-     *   variable := variable - lr_t * m_t / (sqrt{vhat_t} + epsilon)
-     *
-     *@par Inputs:
-     *Eleven inputs, including:
-     *@li var: A mutable tensor of type float32 (DT_FLOAT only). Should be from a
-     *    Variable().
-     *@li m: A mutable tensor. Has the same type as "var". Should be from a
-     *    Variable().
-     *@li v: A mutable tensor. Has the same type as "var". Should be from a
-     *    Variable().
-     *@li vhat: A mutable tensor. Has the same type as "var". Should be from a
-     *    Variable().
-     *@li beta1_power: A mutable tensor. Has the same type as "var". Should be from a
-     *    Variable().
-     *@li beta2_power: A mutable tensor. Has the same type as "var". Should be from a
-     *    Variable().
-     *@li lr: A tensor for the learning rate. Has the same type as "var". Should be
-     *    from a Variable().
-     *@li beta1: A mutable tensor. Has the same type as "var". Should be
-     *    from a Variable().
-     *@li beta2: A mutable tensor. Has the same type as "var". Should be
-     *    from a Variable().
-     *@li epsilon: A mutable tensor. Has the same type as "var". Should be
-     *    from a Variable().
-     *@li grad: A tensor for the gradient. Has the same type as "var". Should be
-     *    from a Variable().
-     *
-     *@par Attribute:
-     *one attribute, including:
-     *@li use_locking: An optional bool. Defaults to "False".
-     *    If "True", updating of the "var" tensor is protected by a lock;
-     *    otherwise the behavior is undefined, but may exhibit less contention.
-     *
-     *@par Outputs:
-     *four outputs, including:
-     *@li var: A mutable tensor. Has the same type as input "var".
-     *@li m: A mutable tensor. Has the same type as input "var"
-     *@li v: A mutable tensor. Has the same type as input "var"
-     *@li vhat: A mutable tensor. Has the same type as input "var"
-     *
-     *@attention Constraints:
-     * The input tensors must have the same shape.
-     *
-     *@par Third-party framework compatibility
-     * Compatible with the TensorFlow operator ResourceApplyKerasMomentum.
-     *
-     */
-    REG_OP(ApplyAdamWithAmsgradV2)
+/**
+ *@brief Updates '*var' according to the Adam algorithm..
+ *   lr_t := {learning_rate} * sqrt{1 - beta_2^t} / (1 - beta_1^t)
+ *   m_t := beta_1 * m_{t-1} + (1 - beta_1) * g
+ *   v_t := beta_2 * v_{t-1} + (1 - beta_2) * g * g
+ *   vhat_t := max{vhat_{t-1}, v_t}
+ *   variable := variable - lr_t * m_t / (sqrt{vhat_t} + epsilon)
+ *
+ *@par Inputs:
+ *Eleven inputs, including:
+ *@li var: A mutable tensor of type float32 (DT_FLOAT only). Should be from a
+ *    Variable().
+ *@li m: A mutable tensor. Has the same type as "var". Should be from a
+ *    Variable().
+ *@li v: A mutable tensor. Has the same type as "var". Should be from a
+ *    Variable().
+ *@li vhat: A mutable tensor. Has the same type as "var". Should be from a
+ *    Variable().
+ *@li beta1_power: A mutable tensor. Has the same type as "var". Should be from a
+ *    Variable().
+ *@li beta2_power: A mutable tensor. Has the same type as "var". Should be from a
+ *    Variable().
+ *@li lr: A tensor for the learning rate. Has the same type as "var". Should be
+ *    from a Variable().
+ *@li beta1: A mutable tensor. Has the same type as "var". Should be
+ *    from a Variable().
+ *@li beta2: A mutable tensor. Has the same type as "var". Should be
+ *    from a Variable().
+ *@li epsilon: A mutable tensor. Has the same type as "var". Should be
+ *    from a Variable().
+ *@li grad: A tensor for the gradient. Has the same type as "var". Should be
+ *    from a Variable().
+ *
+ *@par Attribute:
+ *one attribute, including:
+ *@li use_locking: An optional bool. Defaults to "False".
+ *    If "True", updating of the "var" tensor is protected by a lock;
+ *    otherwise the behavior is undefined, but may exhibit less contention.
+ *
+ *@par Outputs:
+ *four outputs, including:
+ *@li var: A mutable tensor. Has the same type as input "var".
+ *@li m: A mutable tensor. Has the same type as input "var"
+ *@li v: A mutable tensor. Has the same type as input "var"
+ *@li vhat: A mutable tensor. Has the same type as input "var"
+ *
+ *@attention Constraints:
+ * The input tensors must have the same shape.
+ *
+ *@par Third-party framework compatibility
+ * Compatible with the TensorFlow operator ResourceApplyKerasMomentum.
+ *
+ */
+REG_OP(ApplyAdamWithAmsgradV2)
     .INPUT(var, TensorType({DT_FLOAT}))
     .INPUT(m, TensorType({DT_FLOAT}))
     .INPUT(v, TensorType({DT_FLOAT}))
@@ -157,86 +135,94 @@ REG_OP(AdaptiveMaxPool2d)
     .OP_END_FACTORY_REG(ApplyAddSign)
 #endif
 
-    /**
-     * @brief Dequantizes the input of int16 . \n
-     * @par Inputs:
-     * @li x0: A tensor of type int32, specifying the input.
-     * The format support NC1HWC0, FRACTAL_NZ. Shape support 4D ~ 8D.
-     * @li deq_scale: A tensor of type uint64, specifying the scaling ratio.
-     * The format support NC1HWC0. Shape support 5D, must be 1 in n, h, w.
-     * @li x1: A tensor of type int16, specifying the input.
-     * The format support NC1HWC0, ND. Shape support 1D or 5D.
-     * When the format of x1 is ND, the shape length of x1 must be 1. \n
-     * @par Attributes:
-     * relu_flag: An optional bool, specifying whether to perform ReLU,
-     * either "True" or "False". Defaults to "False" . \n
-     * @par Outputs:
-     * y: The dequantized output tensor of type int16.
-     * The format support NC1HWC0, FRACTAL_NZ. Shape support 4D ~ 8D.
-     * The shape and format are the same as input "x0". \n
-     * @par Third-party framework compatibility
-     * It is a custom operator. It has no corresponding operator in Caffe.
-     */
-    REG_OP(AscendDequantS16)
+/**
+ * @brief Dequantizes the input of int16 . \n
+ * @par Inputs:
+ * @li x0: A tensor of type int32, specifying the input.
+ * The format support NC1HWC0, FRACTAL_NZ. Shape support 4D ~ 8D.
+ * @li deq_scale: A tensor of type uint64, specifying the scaling ratio.
+ * The format support NC1HWC0. Shape support 5D, must be 1 in n, h, w.
+ * @li x1: A tensor of type int16, specifying the input.
+ * The format support NC1HWC0, ND. Shape support 1D or 5D.
+ * When the format of x1 is ND, the shape length of x1 must be 1. \n
+ * @par Attributes:
+ * relu_flag: An optional bool, specifying whether to perform ReLU,
+ * either "True" or "False". Defaults to "False" . \n
+ * @par Outputs:
+ * y: The dequantized output tensor of type int16.
+ * The format support NC1HWC0, FRACTAL_NZ. Shape support 4D ~ 8D.
+ * The shape and format are the same as input "x0". \n
+ * @par Third-party framework compatibility
+ * It is a custom operator. It has no corresponding operator in Caffe.
+ */
+#ifndef OPS_PROTO_DEF_ASCENDDEQUANTS16
+#define OPS_PROTO_DEF_ASCENDDEQUANTS16
+        REG_OP(AscendDequantS16)
     .INPUT(x0, TensorType({DT_INT32}))
     .INPUT(deq_scale, TensorType({DT_UINT64}))
     .OPTIONAL_INPUT(x1, TensorType({DT_INT16}))
     .OUTPUT(y, TensorType({DT_INT16}))
     .ATTR(relu_flag, Bool, false)
     .OP_END_FACTORY_REG(AscendDequantS16)
+#endif
 
-    /**
-     * @brief Requantizes the input.
-     * @par Inputs:
-     * @li x: A tensor of type int32, specifying the input. The format must be
-     * FRACTAL_NZ, NC1HWC0 or DNC1HWC0. Shape support 4D ~ 6D.
-     * @li req_scale:A required Tensor. The type only support uint64. The format
-     * must be NC1HWC0 or NDC1HWC0. If req_scale is 1D tensor, shape must be same as
-     * the last dimension of x. Otherwise the number of dimensions should be equal to
-     * x, the last dimension of shape should be same as x, others must be 1.
-     * Shape support 5D ~ 6D. Shape must be 1 in n,d,h,w. \n
-     * @par Attributes:
-     * relu_flag: An optional bool, specifying whether to perform ReLU,
-     * either "True" or "False". Defaults to "False" . \n
-     * @par Outputs:
-     * y: The dequantized output tensor of type int8. The format must be FRACTAL_NZ,
-     * NC1HWC0 or NDC1HWC0. The shape is same as x. \n
-     * @par Third-party framework compatibility
-     * It is a custom operator. It has no corresponding operator in Caffe.
-     */
-    REG_OP(AscendRequant)
+/**
+ * @brief Requantizes the input.
+ * @par Inputs:
+ * @li x: A tensor of type int32, specifying the input. The format must be
+ * FRACTAL_NZ, NC1HWC0 or DNC1HWC0. Shape support 4D ~ 6D.
+ * @li req_scale:A required Tensor. The type only support uint64. The format
+ * must be NC1HWC0 or NDC1HWC0. If req_scale is 1D tensor, shape must be same as
+ * the last dimension of x. Otherwise the number of dimensions should be equal to
+ * x, the last dimension of shape should be same as x, others must be 1.
+ * Shape support 5D ~ 6D. Shape must be 1 in n,d,h,w. \n
+ * @par Attributes:
+ * relu_flag: An optional bool, specifying whether to perform ReLU,
+ * either "True" or "False". Defaults to "False" . \n
+ * @par Outputs:
+ * y: The dequantized output tensor of type int8. The format must be FRACTAL_NZ,
+ * NC1HWC0 or NDC1HWC0. The shape is same as x. \n
+ * @par Third-party framework compatibility
+ * It is a custom operator. It has no corresponding operator in Caffe.
+ */
+#ifndef OPS_PROTO_DEF_ASCENDREQUANT
+#define OPS_PROTO_DEF_ASCENDREQUANT
+        REG_OP(AscendRequant)
     .INPUT(x, TensorType({DT_INT32}))
     .INPUT(req_scale, TensorType({DT_UINT64}))
     .OUTPUT(y, TensorType({DT_INT8}))
     .ATTR(relu_flag, Bool, false)
     .OP_END_FACTORY_REG(AscendRequant)
+#endif
 
-    /**
-     * @brief Requantizes the input of int16 . \n
-     * @par Inputs:
-     * @li x0: A tensor of type int16, specifying the input. The format must be
-     * FRACTAL_NZ or NC1HWC0. Shape support 4D ~ 8D.
-     * @li req_scale: A tensor of type uint64, specifying the scaling ratio.
-     * The format support NC1HWC0. Shape support 5D, must be 1 in n, h, w.
-     * @li x1: A tensor of type int16, specifying the input.
-     * The format support NC1HWC0, FRACTAL_NZ. Shape support 4D ~ 8D.
-     * Has the same format as x. \n
-     * @par Attributes:
-     * @li dual_output: An optional bool, specifying whether to perform dual ouput,
-     * either "True" or "False". Defaults to "False".
-     * @li relu_flag: An optional bool, specifying whether to perform ReLU,
-     * either "True" or "False". Defaults to "False" . \n
-     * @par Outputs:
-     * @li y0: The dequantized output tensor of type int8.
-     * The format support FRACTAL_NZ and NC1HWC0. Shape support 4D ~ 8D.
-     * Has the same format and shape as input "x0".
-     * @li y1: The dequantized output tensor of type int16.
-     * The format support FRACTAL_NZ and NC1HWC0. Shape support 4D ~ 8D.
-     * Has the same format and shape as input "x0". \n
-     * @par Third-party framework compatibility
-     * It is a custom operator. It has no corresponding operator in Caffe.
-     */
-    REG_OP(AscendRequantS16)
+/**
+ * @brief Requantizes the input of int16 . \n
+ * @par Inputs:
+ * @li x0: A tensor of type int16, specifying the input. The format must be
+ * FRACTAL_NZ or NC1HWC0. Shape support 4D ~ 8D.
+ * @li req_scale: A tensor of type uint64, specifying the scaling ratio.
+ * The format support NC1HWC0. Shape support 5D, must be 1 in n, h, w.
+ * @li x1: A tensor of type int16, specifying the input.
+ * The format support NC1HWC0, FRACTAL_NZ. Shape support 4D ~ 8D.
+ * Has the same format as x. \n
+ * @par Attributes:
+ * @li dual_output: An optional bool, specifying whether to perform dual ouput,
+ * either "True" or "False". Defaults to "False".
+ * @li relu_flag: An optional bool, specifying whether to perform ReLU,
+ * either "True" or "False". Defaults to "False" . \n
+ * @par Outputs:
+ * @li y0: The dequantized output tensor of type int8.
+ * The format support FRACTAL_NZ and NC1HWC0. Shape support 4D ~ 8D.
+ * Has the same format and shape as input "x0".
+ * @li y1: The dequantized output tensor of type int16.
+ * The format support FRACTAL_NZ and NC1HWC0. Shape support 4D ~ 8D.
+ * Has the same format and shape as input "x0". \n
+ * @par Third-party framework compatibility
+ * It is a custom operator. It has no corresponding operator in Caffe.
+ */
+#ifndef OPS_PROTO_DEF_ASCENDREQUANTS16
+#define OPS_PROTO_DEF_ASCENDREQUANTS16
+        REG_OP(AscendRequantS16)
     .INPUT(x0, TensorType({DT_INT16}))
     .INPUT(req_scale, TensorType({DT_UINT64}))
     .OPTIONAL_INPUT(x1, TensorType({DT_INT16}))
@@ -245,6 +231,7 @@ REG_OP(AdaptiveMaxPool2d)
     .ATTR(dual_output, Bool, false)
     .ATTR(relu_flag, Bool, false)
     .OP_END_FACTORY_REG(AscendRequantS16)
+#endif
 
     /**
      * @brief Multiplies matrix "a" by matrix "b", producing "a @ b".
@@ -273,31 +260,6 @@ REG_OP(AdaptiveMaxPool2d)
     .ATTR(adj_x1, Bool, false)
     .ATTR(adj_x2, Bool, false)
     .OP_END_FACTORY_REG(BatchMatMul)
-
-    /**
-     * @brief Continuously Differentiable Exponential Linear Uints:
-     * Perform the linear uint element-wise on the input tensor X using formula:
-     * max(0, x) + min(0, alpha * (exp(x/alpha) - 1)).
-     * @par Inputs:
-     * x: A ND tensor. Support 1D~8D. Must be one of the following types: float16, float32.
-     * @par Attributes:
-     * @li alpha1: An optional float32. Defines at which negative value the ELU saturates. Defaults to "1.0".
-     * @li alpha2: An optional float32. Defines at which negative value the ELU saturates. Defaults to "1.0".
-     * @li alpha3: An optional float32. Defines at which positive value the ELU saturates. Defaults to "1.0".
-     * if x >= 0: y = alpha3 * 3 else: y = alpha1 * (exp(x/alpha2)-1)
-     * @par Outputs:
-     * y: A float16, float32, for the normalized result.
-     * Has the same type, shape and format as input x.
-     * @par Third-party framework compatibility
-     * @li Compatible with ONNX's Celu operator
-     */
-    REG_OP(Celu)
-    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .ATTR(alpha1, Float, 1.0)
-    .ATTR(alpha2, Float, 1.0)
-    .ATTR(alpha3, Float, 1.0)
-    .OP_END_FACTORY_REG(Celu)
 
     /**
      * @brief Computes a 2D deformable convolution given 4D "x", "filter" and
@@ -403,29 +365,32 @@ REG_OP(AdaptiveMaxPool2d)
     .ATTR(modulated, Bool, true)
     .OP_END_FACTORY_REG(DeformableConv2D)
 
-    /**
-     * @brief Computes GlobalLpPool, GlobalLpPool consumes an input tensor X and applies lp pool pooling across the
-     * values in the same channel.
-     * @par Inputs:
-     * x: A 4D or 5D Tensor of type float16 or float32, with format ND. \n
-     * @par Attributes:
-     * @li p: p value of the Lp norm used to pool over the input data. Must be one of the following types: float32.
-     * Defaults to 2.0. \n
-     * @par Outputs:
-     * y: A 4D or 5D Tensor. Has the same type and format as "x".
-     * When x is a 4D Tensor, the shape of y is [x.shape[0],x.shape[1],1,1].
-     * When x is a 5D Tensor, the shape of y is [x.shape[0],x.shape[1],1,1,1].
-     * @par Third-party framework compatibility
-     * Compatible with the onnx operator GlobalLpPool.
-     * @par Restrictions:
-     * Warning: THIS FUNCTION IS DEPRECATED.
-     * Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
-     */
-    REG_OP(GlobalLpPool)
+/**
+ * @brief Computes GlobalLpPool, GlobalLpPool consumes an input tensor X and applies lp pool pooling across the
+ * values in the same channel.
+ * @par Inputs:
+ * x: A 4D or 5D Tensor of type float16 or float32, with format ND. \n
+ * @par Attributes:
+ * @li p: p value of the Lp norm used to pool over the input data. Must be one of the following types: float32.
+ * Defaults to 2.0. \n
+ * @par Outputs:
+ * y: A 4D or 5D Tensor. Has the same type and format as "x".
+ * When x is a 4D Tensor, the shape of y is [x.shape[0],x.shape[1],1,1].
+ * When x is a 5D Tensor, the shape of y is [x.shape[0],x.shape[1],1,1,1].
+ * @par Third-party framework compatibility
+ * Compatible with the onnx operator GlobalLpPool.
+ * @par Restrictions:
+ * Warning: THIS FUNCTION IS DEPRECATED.
+ * Warning: THIS FUNCTION IS EXPERIMENTAL. Please do not use.
+ */
+#ifndef OPS_PROTO_DEF_GLOBALLPPOOL
+#define OPS_PROTO_DEF_GLOBALLPPOOL
+        REG_OP(GlobalLpPool)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
     .ATTR(p, Float, 2.0)
     .OP_END_FACTORY_REG(GlobalLpPool)
+#endif
 
     /**
      *@brief GroupNorm and Reul operator \n
@@ -548,25 +513,6 @@ REG_OP(AdaptiveMaxPool2d)
     .GRAPH(then_branch)
     .GRAPH(else_branch)
     .OP_END_FACTORY_REG(If)
-
-    /**
-     *@brief Computes log softmax activations .
-     *@par Inputs:
-     *One input:
-     * logits: A ND tensor. Must be one of the following data types: double, bfloat16, float16, float32 . \n
-     *@par Attributes:
-     * axes: An optional list of ints. Multi-axis reduction is supported. Defaults to "{-1}" .
-     * In Ascend 950 AI Processor, only single-axis reduction is supported. \n
-     *@par Outputs:
-     * logsoftmax: A ND tensor. Has the same data type as "logits" . \n
-     *@par Third-party framework compatibility
-     *Compatible with the TensorFlow operator LogSoftmax.
-     */
-    REG_OP(LogSoftmaxV2)
-    .INPUT(logits, TensorType({DT_DOUBLE, DT_FLOAT16, DT_BF16, DT_FLOAT}))
-    .OUTPUT(logsoftmax, TensorType({DT_DOUBLE, DT_FLOAT16, DT_BF16, DT_FLOAT}))
-    .ATTR(axes, ListInt, {-1})
-    .OP_END_FACTORY_REG(LogSoftmaxV2)
 
     /**
      *@brief Local Response Normalization .
@@ -758,43 +704,6 @@ REG_OP(AdaptiveMaxPool2d)
     .OUTPUT(y, TensorType::BasicType())
     .REQUIRED_ATTR(ksize, Int)
     .OP_END_FACTORY_REG(MovingSumWithSigmoid)
-
-    /**
-     * @brief Compute the GeGluV2,
-     * where the activations function in GLU is Gelu.
-     * @par Inputs:
-     * x: A Tensor. Must be one of the following types: bfloat16, float16, float32.
-     * Shape supports at least 1 dimensions, and at most 8 dimensions.
-     * The length of the split dimension in x must be an even number.
-     * @par Outputs:
-     * Two outputs, including:
-     * @li y: A Tensor. Must be one of the following types: bfloat16, float16, float32.
-     * The dtype of y must exactly same with input x.
-     * The shape of y matches the shape of x in all dimensions except for the split dimension,
-     * where its length is half of length of x's split dimension.
-     * @li gelu: A Tensor. Must be one of the following types: bfloat16, float16, float32.
-     * The dtype of gelu must exactly same with input x.
-     * The shape of gelu matches the shape of x in all dimensions except for the split dimension,
-     * where its length is half of length of x's split dimension.
-     * @par Attributes:
-     * Three attributes, including:
-     * @li dim: An optional int. The dimension to be split, default is -1.
-     * @li approximate: An optional int. Which formula used for the activation computation.
-     * The gelu approximation algorithm to use: 'none'(0) or 'tanh'(1), default is 'tanh'(1).
-     * Atlas Inference Series Product only support 'tanh'(1).
-     * @li activate_left: An optional bool.
-     * The gelu activate_left algorithm to use:
-     *     'false'(activate right) or 'true'(activate left), defalut is 'false'(activate right).
-     */
-    REG_OP(GeGluV2)
-    .INPUT(x, "T")
-    .OUTPUT(y, "T")
-    .OUTPUT(gelu, "T")
-    .DATATYPE(T, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
-    .ATTR(dim, Int, -1)
-    .ATTR(approximate, Int, 1)
-    .ATTR(activate_left, Bool, false)
-    .OP_END_FACTORY_REG(GeGluV2)
 
     /**
     *@brief Returns the size of a tensor, that is, an integer of the number of elements of the tensor. \n
@@ -1010,136 +919,6 @@ REG_OP(AdaptiveMaxPool2d)
     .ATTR(largest, Bool, true)
     .ATTR(dim, Int, -1)
     .OP_END_FACTORY_REG(TopK)
-
-    /**
-    * @brief Performs average pooling on the input.
-
-    * @par Inputs:
-    * x: A tensor of shape [N, C, H, W] or [N, H, W, C] which supports data type float16, float32, double.
-
-    * @par Attributes:
-    * @li ksize: A required ListInt, list of 4 ints, specifying the size (N, C, H, and W)
-    * of the sliding window, where N = C = 1,
-        * and H and W are positive integers within the range [1, 255].
-    * @li strides: A required ListInt, list of 4 ints, specifying the stride of the
-        * sliding window. The strides of the N and C dimensions are 1.
-        * The strides of the H and W dimensions are positive integers within
-        * the range [1, 63].
-    * @li padding_mode: An optional String, specifying the padding algorithm,
-        * either "VALID", "SAME" and "CALCULATED".
-        * With "SAME" means that the outputs will have the same spatial dimensions
-        * as its inputs. With "VALID" means no padding.
-    * @li pads: A optional ListInt. Pad value when padding_mode is "CALCULATED".
-    * @li data_format: An optional String, specifying the data format of "ksize"
-        * and "strides", either "NHWC", or "NCHW" (default).
-    * @li global_pooling: An optional Bool. Global or not. If true, pads will change to {0,0,0,0}
-    * and ksize will change to [input_h, input_w].
-    * @li ceil_mode: An optional Bool. Use ceil or floor to calculate the output size when
-    * padding_mode is "CALCULATED".
-    * @li exclusive: An optional Bool. Ignore padding area or not when calculating average.
-    * @li divisor_override: An optional Int, its valid range is [1, 255], and the default value is zero.
-    * if specified, it will be used as divisor, otherwise size of the pooling region will be used.
-
-    * @par Outputs:
-    * y: The average pooled output tensor. Has the same type and format as
-    * input "x".
-
-    * @attention Constraints:
-    * @li Only single input and single output are supported.
-    * @li Global pooling is supported.
-    * @li "ksize_H" and "ksize_W" are positive integers within the range [1, 255].
-    * ksize_H * ksize_W < 256
-    * @li Due to instruction restrictions,
-        * the values of "strides_h" and "strides_w" are positive integers within
-        * the range [1, 63].
-    * @li If the sliding window range exceeds the original width and height of the input feature map,
-        * and the calculation result of count_include_pad is False, the behavior of dividing by 0 will appear.
-        * This scenario does not conform to the normal logic of the operator.
-        * It is recommended to modify attributes such as ceil_mode or stride to satisfy that the sliding window
-        * always has an intersection with the input feature map. In this abnormal scenario,
-        * different chips may return different results, and four abnormal results may appear: 0, 65504, Nan, and INF.
-    * @li When the C axis is greater than 1, if points with the same H and W dimensions in x contain one INF input
-        * on the C axis, the output of the INF input covered by the sliding window on this C axis is INF, and the
-        * outputs of other C axis without INF input covered by the sliding window are Nan. If points with the same
-        * H and W dimensions in x contain more than one INF input on the C axis, the outputs of all INF input data
-        * covered by the sliding window on the C axis are Nan.
-    * @par Third-party framework compatibility
-    * Compatible with the TensorFlow operator AvgPoolV2.
-    */
-    REG_OP(AvgPoolV2)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_DOUBLE}))
-    .REQUIRED_ATTR(ksize, ListInt)
-    .REQUIRED_ATTR(strides, ListInt)
-    .ATTR(padding_mode, String, "CALCULATED")
-    .ATTR(pads, ListInt, {0, 0, 0, 0})
-    .ATTR(data_format, String, "NCHW")
-    .ATTR(global_pooling, Bool, false)
-    .ATTR(ceil_mode, Bool, false)
-    .ATTR(exclusive, Bool, true)
-    .ATTR(divisor_override, Int, 0)
-    .OP_END_FACTORY_REG(AvgPoolV2)
-
-    /**
-    * @brief Performs average pooling on the input.
-
-    * @par Inputs:
-    * x: A tensor of shape [N, C, H, W] or [N, H, W, C] which supports data type float16, float32, bfloat16, double. \n
-
-    * @par Attributes:
-    * @li ksize: A required list of 4 ints, specifying the size of the sliding window,
-    * The ksize of the N and C dimensions are 1.
-    * @li strides: A required list of 4 ints, specifying the stride of the
-    * sliding window. The strides of the N and C dimensions are 1.
-    * @li padding: A required string, specifying the padding algorithm,
-        * either "VALID" or "SAME". With "SAME" means that the outputs will have the
-        * same spatial dimensions as its inputs. With "VALID" means no padding.
-    * @li data_format: An optional string, specifying the data format of "ksize"
-    * and "strides", either "NCHW", or "NHWC" (default). \n
-
-    * @par Outputs:
-    * y: The average pooled output tensor. Has the same type and format
-    * as input "x". \n
-
-    * @attention Constraints:
-    * @li This operator applies only to a TensorFlow network.
-    * @li Only single input and single output are supported.
-    * @li For Atlas Training Series Product, Atlas A2 Training Series Product/Atlas 800I A2 Inference Product,
-    * Atlas A3 Training Series Product: "ksize_H" and "ksize_W" are positive integers within the range [1, 255].
-    * ksize_H * ksize_W < 256. \n
-    * For Ascend 950 AI Processor: The ksize of the H and W dimensions should be greater than 0.
-    * @li For Atlas Training Series Product, Atlas A2 Training Series Product/Atlas 800I A2 Inference Product,
-    * Atlas A3 Training Series Product: the values of "strides_h" and "strides_w" are positive integers within
-    * the range [1, 63]. \n
-    * For Ascend 950 AI Processor: The stride of the H and W dimensions should be greater than 0.
-    * @li When the C axis is greater than 1, if points with the same H and W dimensions in x contain one INF input
-    * on the C axis, the output of the INF input covered by the sliding window on this C axis is INF, and the
-    * outputs of other C axis without INF input covered by the sliding window are Nan. If points with the same
-    * H and W dimensions in x contain more than one INF input on the C axis, the outputs of all INF input data
-    * covered by the sliding window on the C axis are Nan. this constraints not for Ascend 950 AI Processor.
-    * @li The ouput "y" shape at the N and C dimensions should be equal with input "x" shape at same dimensions. The
-    output
-    * shape at the H and W dimensions is calculated by below formula: \n
-    * @code{.c}
-        when "padding_mode" is "SAME":
-                    out_height = (in_height + stride_h - 1) / stride_h
-                    out_width = (in_width + stride_w - 1) / stride_w
-        when "padding_mode" is "VALID":
-                    out_height = (in_height + stride_h - ksize_h) / stride_h
-                    out_width = (in_width + stride_w - ksize_w) / stride_w
-        It not support out_height < 0 or out_width < 0.
-    * @endcode
-        * @par Third-party framework compatibility
-    * Compatible with the TensorFlow operator AvgPool.
-    */
-    REG_OP(AvgPool)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT32, DT_BF16, DT_DOUBLE}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT32, DT_BF16, DT_DOUBLE}))
-    .REQUIRED_ATTR(ksize, ListInt)
-    .REQUIRED_ATTR(strides, ListInt)
-    .REQUIRED_ATTR(padding, String)
-    .ATTR(data_format, String, "NHWC")
-    .OP_END_FACTORY_REG(AvgPool)
 
     /**
     * @brief Computes a 2D convolution given 4D "x", "filter" and "bias" tensors.
@@ -1609,28 +1388,6 @@ REG_OP(AdaptiveMaxPool2d)
     .ATTR(output_padding, ListInt, {0, 0, 0, 0, 0})
     .ATTR(offset_x, Int, 0)
     .OP_END_FACTORY_REG(Conv3DTranspose)
-
-    /**
-     * @brief Computes rectified linear: "max(x, 0)".
-     *
-     * @par Inputs:
-     * x: An ND or 5HD tensor. support 1D ~ 8D. Must be one of the following types:
-     * float32, float64, int32, uint8, int16, int8, int64, uint16, float16, qint8, bfloat16.
-     *
-     * @par Outputs:
-     * y: A tensor. Has the same type as "x".
-     *
-     * @par Third-party framework compatibility
-     * @li Compatible with the TensorFlow operator Relu.
-     * @li Compatible with the Caffe operator ReLULayer.
-     *
-     */
-    REG_OP(Relu)
-    .INPUT(x, TensorType({DT_FLOAT, DT_FLOAT16, DT_DOUBLE, DT_INT8, DT_INT32, DT_INT16, DT_INT64, DT_UINT8, DT_UINT16,
-                          DT_QINT8, DT_BF16}))
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_DOUBLE, DT_INT8, DT_INT32, DT_INT16, DT_INT64, DT_UINT8, DT_UINT16,
-                           DT_QINT8, DT_BF16}))
-    .OP_END_FACTORY_REG(Relu)
 
     /**
     *@brief Computes reciprocal of square root of "x" element-wise: y = 1/sqrt{x}.
@@ -2287,121 +2044,6 @@ REG_OP(AdaptiveMaxPool2d)
     .OP_END_FACTORY_REG(L2NormalizeGrad)
 
     /**
-    *@brief Performs batch normalization .
-
-    *@par Inputs:
-    * Five inputs, including: (NDHWC, NCDHW)
-    *@li x: A 5D Tensor of type float16 or float32, with format NDHWC or NCDHW.
-    *@li scale: A Tensor of type float32. Must be 1D if input "x" is with format NDHWC or NCDHW.
-    Specifies the scaling factor.
-    *@li offset: A Tensor of type float32. Must be 3D if input "x" is with format NDHWC or NCDHW.
-    Specifies the offset.
-    *@li mean: A Tensor of type float32. Must be 3D if input "x" is with format NDHWC or NCDHW.
-    Specifies the mean used for inference. Must be "None" if the
-    operation is used for training.
-    *@li variance: A Tensor of type float32. Must be 3D if input "x" is with format NHWC or NCHW.
-    Specifies the variance used for inference. Must be "None"
-    if the operation is used for training . \n
-
-    *@par Attributes:
-    *@li epsilon: An optional float32, specifying the small value added to variance to avoid dividing by zero. Defaults
-    to "0.0001".
-    *@li data_format: An optional string, specifying the format of "x". Defaults to "NCDHW".
-    *@li is_training: An optional bool, specifying if the operation is used for training or inference. Defaults to
-    "True" . \n
-
-    *@par Outputs:
-    * Five outputs, including: (NDHWC, NCDHW)
-    *@li y: A 5D Tensor of type float16 or float32 for the normalized "x", with format NDHWC or NCDHW.
-    *@li batch_mean: A Tensor of type float32. Must be 3D if input "x" is with format NDHWC or NCDHW.
-    Specifies the mean of "x".
-    *@li batch_variance: A Tensor of type float32. Must be 1D if input "x" is with format NDHWC or NCDHW.
-    Specifies the variance of "x".
-    *@li reserve_space_1: An optional Tensor of type float32. Must be 1D if input "x" is with format NDHWC or NCDHW.
-    Specifies the mean of "x" for gradient computation. Pass "None" to skip this output.
-    *@li reserve_space_2: An optional Tensor of type float32. Must be 1D if input "x" is with format NHWC or NCHW.
-    Specifies the variance of "x" for gradient computation. Pass "None" to skip this output . \n
-
-    *@attention Constraints:
-    *@li If the operation is used for inference and outputs "reserve_space_1" and "reserve_space_2" are available,
-    then "reserve_space_1" has the same value as "mean" and "reserve_space_2" has the same value as "variance".
-    *@li For Atlas 200/300/500 Inference Product, the result accuracy fails to reach 1‰ due to the square root
-    instruction . \n
-
-    *@par Third-party framework compatibility
-    *@li Compatible with the TensorFlow operator fused_batch_norm.
-    *@li Compatible with the TensorFlow operator fused_batch_norm_v2.
-    */
-    REG_OP(BatchNorm3D)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .INPUT(scale, TensorType({DT_FLOAT}))
-    .INPUT(offset, TensorType({DT_FLOAT}))
-    .OPTIONAL_INPUT(mean, TensorType({DT_FLOAT}))
-    .OPTIONAL_INPUT(variance, TensorType({DT_FLOAT}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .OUTPUT(batch_mean, TensorType({DT_FLOAT}))
-    .OUTPUT(batch_variance, TensorType({DT_FLOAT}))
-    .OUTPUT(reserve_space_1, TensorType({DT_FLOAT}))
-    .OUTPUT(reserve_space_2, TensorType({DT_FLOAT}))
-    .ATTR(epsilon, Float, 0.0001f)
-    .ATTR(data_format, String, "NCDHW")
-    .ATTR(is_training, Bool, true)
-    .OP_END_FACTORY_REG(BatchNorm3D)
-
-    /**
-    *@brief Performs batch normalization .
-
-    *@par Inputs:
-    * Five inputs, including: (NHWC or NCHW supported)
-    *@li input_x: A 4D Tensor of type float16 or float32.
-    *@li input_scale: A 1D Tensor of type float32, for the scaling factor.
-    *@li input_offset: A 1D Tensor of type float32, for the scaling offset.
-    *@li input_mean: A 1D Tensor of type float32, for the mean used for inference.
-    * This cannot be used if the operation is used for training.
-    *@li input_variance: A 1D Tensor of type float32, for the variance used for inference.
-    * This cannot be used if the operation is used for training . \n
-
-    *@par Attributes:
-    *@li epsilon: An optional float32, specifying the small value
-    added to variance to avoid dividing by zero. Defaults to "0.0001".
-    *@li data_format: An optional string, specifying the format of "x". Defaults to "NHWC".
-    *@li is_training: An optional bool, specifying if the operation
-    is used for training or inference. Defaults to "True" . \n
-
-    *@par Outputs:
-    * Five outputs, including: (NHWC or NCHW supported)
-    *@li output_y: A 4D Tensor of type float16 or float32, for the normalized "x".
-    *@li output_mean: A 1D Tensor of type float32, for the mean of "x".
-    *@li output_variance: A 1D Tensor of type float32, for the variance of "x".
-    *@li output_reserve_space_1: A 1D Tensor of type float32, for the mean of "x" for gradient computation.
-    *@li output_reserve_space_2: A 1D Tensor of type float32, for the variance of "x" for gradient computation . \n
-
-    *@attention Constraints:
-    *@li If the operation is used for inference, then output "reserve_space_1"
-    has the same value as "mean" and output "reserve_space_2" has the same value as "variance".
-    *@li For Atlas 200/300/500 Inference Product, the result accuracy fails to reach 1‰ due to the square root
-    instruction . \n
-
-    *@par Third-party framework compatibility
-    * Compatible with the TensorFlow operator fused_batch_norm_v2.
-    */
-    REG_OP(BatchNormExt2)
-    .INPUT(input_x, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .INPUT(input_scale, TensorType({DT_FLOAT}))
-    .INPUT(input_offset, TensorType({DT_FLOAT}))
-    .OPTIONAL_INPUT(input_mean, TensorType({DT_FLOAT}))
-    .OPTIONAL_INPUT(input_variance, TensorType({DT_FLOAT}))
-    .OUTPUT(output_y, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .OUTPUT(output_mean, TensorType({DT_FLOAT}))
-    .OUTPUT(output_variance, TensorType({DT_FLOAT}))
-    .OUTPUT(output_reserve_space_1, TensorType({DT_FLOAT}))
-    .OUTPUT(output_reserve_space_2, TensorType({DT_FLOAT}))
-    .ATTR(epsilon, Float, 0.0001f)
-    .ATTR(data_format, String, "NHWC")
-    .ATTR(is_training, Bool, true)
-    .OP_END_FACTORY_REG(BatchNormExt2)
-
-    /**
     *@brief Performs the backpropagation of BatchNorm .
 
     *@par Inputs:
@@ -2420,82 +2062,6 @@ REG_OP(AdaptiveMaxPool2d)
 
     *@par Outputs:
     *@li x_backprop: A Tensor of type float16 or float32, with format NDHWC, NCDHW, for the offset of "x".
-    *@li scale_backprop: A Tensor of type float32, with format NDHWC, NCDHW, for the offset of "scale".
-    *@li *offset_backprop: A Tensor of type float32, with format NDHWC, NCDHW, for the offset of "offset".
-    *@li *reserve_space_4: A Tensor of type float32, with shape NDHWC, NCDHW. Pass "None" to skip this output.
-    *@li *reserve_space_5: A Tensor of type float32, with shape NDHWC, NCDHW. Pass "None" to skip this output . \n
-
-    *@attention Constraints:
-    * The preceding layer of this operator must be operator BatchNorm . \n
-
-    *@see BatchNorm
-    *@par Third-party framework compatibility
-    * Compatible with the TensorFlow operators FusedBatchNormGradV2 and FusedBatchNorm3DGrad.
-    */
-    REG_OP(BatchNorm3DGrad)
-    .INPUT(y_backprop, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .INPUT(scale, TensorType({DT_FLOAT}))
-    .INPUT(reserve_space_1, TensorType({DT_FLOAT}))
-    .INPUT(reserve_space_2, TensorType({DT_FLOAT}))
-    .OUTPUT(x_backprop, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .OUTPUT(scale_backprop, TensorType({DT_FLOAT}))
-    .OUTPUT(offset_backprop, TensorType({DT_FLOAT}))
-    .OUTPUT(reserve_space_4, TensorType({DT_FLOAT}))
-    .OUTPUT(reserve_space_5, TensorType({DT_FLOAT}))
-    .ATTR(epsilon, Float, 0.0001f)
-    .ATTR(data_format, String, "NCDHW")
-    .ATTR(is_training, Bool, true)
-    .OP_END_FACTORY_REG(BatchNorm3DGrad)
-
-    /**
-    *@brief Performs the backpropagation of BatchNorm .
-
-    *@par Inputs:
-    * Five inputs, including:
-    *@li y_backprop: A 4D Tensor of type float16 or float32, with format NHWC or NCHW, for the gradient.
-    *@li x: A 4D Tensor of type float16 or float32, with format NHWC or NCHW, the shape is same as input y_backprop.
-    *@li scale: A 4D Tensor of type float32, with format NHWC or NCHW, the shape is same as input y_backprop.
-    *@li reserve_space_1: A 4D Tensor of type float32, with format NHWC or NCHW, the shape is same as input y_backprop,
-    * it is an output of BatchNormExt2.
-    *@li reserve_space_2: A 4D Tensor of type float32, with format NHWC or NCHW, the shape is same as input y_backprop,
-    * it is an output of BatchNormExt2 . \n
-
-    *@par Attributes:
-    *@li epsilon: A required float32. A small float number added to the variance of "x".
-    *@li data_format: A required string for the format.
-    *@li is_training: A required bool for specifying the operation is for training (true) or inference (false) . \n
-
-    *@par Outputs:
-    *@li x_backprop: A Tensor of type float16 or float32, with format NHWC or NCHW, for the offset of "x".
-    *@li scale_backprop: A Tensor of type float32, with format NHWC or NCHW, for the offset of "scale".
-    *@li offset_backprop: A Tensor of type float32, with format NHWC or NCHW, for the offset of "offset".
-    *@li reserve_space_3: A Tensor of type float32, with format NHWC or NCHW.
-    *@li reserve_space_4: A Tensor of type float32, with format NHWC or NCHW . \n
-
-    *@attention Constraints:
-    * The preceding layer of this operator must be BatchNormExt2 . \n
-
-    *@see BatchNormExt2
-    *@par Third-party framework compatibility
-    * Compatible with the TensorFlow operator FusedBatchNormGradV2.
-    */
-    REG_OP(BatchNormGradExt2)
-    .INPUT(y_backprop, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .INPUT(scale, TensorType({DT_FLOAT}))
-    .INPUT(reserve_space_1, TensorType({DT_FLOAT}))
-    .INPUT(reserve_space_2, TensorType({DT_FLOAT}))
-    .ATTR(epsilon, Float, 0.0001f)
-    .ATTR(data_format, String, "NHWC")
-    .ATTR(is_training, Bool, true)
-    .OUTPUT(x_backprop, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .OUTPUT(scale_backprop, TensorType({DT_FLOAT}))
-    .OUTPUT(offset_backprop, TensorType({DT_FLOAT}))
-    .OUTPUT(reserve_space_3, TensorType({DT_FLOAT}))
-    .OUTPUT(reserve_space_4, TensorType({DT_FLOAT}))
-    .OP_END_FACTORY_REG(BatchNormGradExt2)
-
     /**
     * @brief Calculate the hard sigmoid function.
 
@@ -2970,44 +2536,6 @@ REG_OP(AdaptiveMaxPool2d)
     .REQUIRED_ATTR(spatial_scale_w, Float)
     .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16}))
     .OP_END_FACTORY_REG(ROIPooling)
-
-    /**
-    *@brief Performs Position Sensitive PS ROI Pooling . \n
-
-    *@par Inputs:
-    * Two inputs, including:
-    *@li x: A tensor of type float16 or float32, describing the feature
-    * map, dimension C1 must be equal to
-    * (int(output_dim+15)/C0))*group_size*group_size.
-    *@li rois: A tensor of type float16 or float32, with shape
-    * [batch, 5, rois_num], describing the ROIs, each ROI consists of five
-    * elements: "batch_id", "x1", "y1", "x2", and "y2", which "batch_id" indicates
-    * the index of the input feature map, "x1", "y1", "x2", or "y2" must be
-    * greater than or equal to "0.0" . \n
-
-    *@par Attributes:
-    *@li output_dim: A required int32, specifying the number of output channels,
-    * must be greater than 0.
-    *@li group_size: A required int32, specifying the number of groups to encode
-    * position-sensitive score maps, must be within the range (0, 128).
-    *@li spatial_scale: A required float32, scaling factor for mapping the input
-    * coordinates to the ROI coordinates . \n
-
-    *@par Outputs:
-    *y: A tensor of type float16 or float32, describing the result
-    * feature map . \n
-
-    *@attention Constraints:
-    * HC1HWC0: channel must be Group_size squared, rois_num is a multiple of 16
-    */
-    REG_OP(PSROIPoolingV2)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .INPUT(rois, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
-    .REQUIRED_ATTR(spatial_scale, Float)
-    .REQUIRED_ATTR(output_dim, Int)
-    .REQUIRED_ATTR(group_size, Int)
-    .OP_END_FACTORY_REG(PSROIPoolingV2)
 
     /**
     * @brief Performs max_pool_ext2 on the input .
@@ -3933,90 +3461,6 @@ REG_OP(AdaptiveMaxPool2d)
     .OUTPUT(batch_mean, TensorType({DT_FLOAT}))
     .OUTPUT(batch_variance, TensorType({DT_FLOAT}))
     .OP_END_FACTORY_REG(BNTrainingUpdate)
-
-    /**
-    * @brief Performs reduced batch normalization .
-
-    * @par Inputs:
-    * Seven inputs, including:
-    * @li x: A 5D tensor of type float16 or float32 or bfloat16, with format NDHWC or NCDHW.
-    * @li sum: A 1D tensor of type float32 for the output of operator BN3DTrainingUpdate. shape must be C channel.
-    * @li square_sum: A 1D tensor of type float32 for the output of operator BN3DTrainingUpdate. shape must be C
-    channel.
-    * @li scale: A 1D tensor of type float32, for the scaling factor. shape must be C channel.
-    * @li offset: A 1D tensor of type float32, for the scaling offset. shape must be C channel.
-    * @li mean: A 1D tensor of type float32, for the updated mean. shape must be C channel.
-    * @li variance: A 1D tensor of type float32, for the updated variance . shape must be C channel. \n
-
-    * @par Attributes:
-    * @li epsilon: A required float32, specifying the small value added to variance
-    * to avoid dividing by zero.
-    * @li factor: A required float32, specifying the weight for updating the mean
-    * and variance . \n
-
-    * @par Outputs:
-    * Five outputs, including:
-    * @li y: A 5D tensor of type float16 or float32 or bfloat16, for normalized "x", with format NDHWC or NCDHW.
-    * @li mean: A 1D tensor of type float32, for the updated mean. shape must be C channel.
-    * @li variance: A 1D tensor of type float32, for the updated variance. shape must be C channel.
-    * @li batch_mean: A 1D tensor of type float32, for the mean of "x". shape must be C channel.
-    * @li batch_variance: A 1D tensor of type float32, for the variance of "x" . shape must be C channel. \n
-
-    * @attention Constraints:
-    * @li This operator is a BatchNorm fusion operator for updating the moving
-      averages for training.
-    * This operator is used in conjunction with BN3DTrainingUpdate.
-    * @li For Atlas 200/300/500 Inference Product, the result accuracy fails to reach 1/1000 due to the square
-    * root instruction.
-    */
-    REG_OP(BN3DTrainingUpdate)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .INPUT(sum, TensorType({DT_FLOAT}))
-    .INPUT(square_sum, TensorType({DT_FLOAT}))
-    .INPUT(scale, TensorType({DT_FLOAT}))
-    .INPUT(offset, TensorType({DT_FLOAT}))
-    .INPUT(mean, TensorType({DT_FLOAT}))
-    .INPUT(variance, TensorType({DT_FLOAT}))
-    .REQUIRED_ATTR(factor, Float)
-    .REQUIRED_ATTR(epsilon, Float)
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OUTPUT(mean, TensorType({DT_FLOAT}))
-    .OUTPUT(variance, TensorType({DT_FLOAT}))
-    .OUTPUT(batch_mean, TensorType({DT_FLOAT}))
-    .OUTPUT(batch_variance, TensorType({DT_FLOAT}))
-    .OP_END_FACTORY_REG(BN3DTrainingUpdate)
-
-    /**
-    * @brief Performs batch normalization for inference .
-
-    * @par Inputs:
-    * Five inputs, including:
-    * @li x: A 4D tensor of type float16 or float32 or bfloat16, with format NHWC or NCHW.
-    * @li scale: A 1D tensor of type float32, for the scaling factor, the shape is same as dim C of input x.
-    * @li offset: A 1D tensor of type float32, for the scaling offset, the shape is same as dim C of input x.
-    * @li mean: A 1D tensor of type float32, for the mean, the shape is same as dim C of input x.
-    * @li variance: A 1D tensor of type float32, for the variance, the shape is same as dim C of input x. \n
-
-    * @par Attributes:
-    * epsilon: An optional float32, specifying the small value added to variance to
-    * avoid dividing by zero. Defaults to "0.0001" . \n
-
-    * @par Outputs:
-    * y: A 4D tensor of type float16 or float32 or bfloat16 for the normalized "x", with format NHWC or NCHW. \n
-
-    * @attention Constraints:
-    * For Atlas 200/300/500 Inference Product, the result accuracy fails to reach 1/1000 due to the
-    * square root instruction.
-    */
-    REG_OP(BNInfer)
-    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .INPUT(scale, TensorType({DT_FLOAT}))
-    .INPUT(offset, TensorType({DT_FLOAT}))
-    .INPUT(mean, TensorType({DT_FLOAT}))
-    .INPUT(variance, TensorType({DT_FLOAT}))
-    .REQUIRED_ATTR(epsilon, Float)
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OP_END_FACTORY_REG(BNInfer)
 
     /**
     * @brief Performs the backpropagation of BatchNorm .
