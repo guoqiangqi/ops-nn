@@ -313,7 +313,8 @@ private:
         __ubuf__ float* accumUb = reinterpret_cast<__ubuf__ float*>(accumLocal.GetPhyAddr());
         __ubuf__ float* valueUb = reinterpret_cast<__ubuf__ float*>(valueLocal.GetPhyAddr());
         DoAccum(accumUb, valueUb, currentEachNumAlign_, /*isInit=*/true);
-
+        // 等 VF_CALL 读完 valueUb，再释放，避免下次 CopyValueIn 的 MTE2 覆盖
+        PipeBarrier<PIPE_V>();
         updateQue_.FreeTensor(valueLocal);
     }
 
@@ -327,7 +328,8 @@ private:
         __ubuf__ float* accumUb = reinterpret_cast<__ubuf__ float*>(accumLocal.GetPhyAddr());
         __ubuf__ float* valueUb = reinterpret_cast<__ubuf__ float*>(valueLocal.GetPhyAddr());
         DoAccum(accumUb, valueUb, currentEachNumAlign_, /*isInit=*/false);
-
+        // 等 VF_CALL 读完 valueUb，再释放，避免下次 CopyValueIn 的 MTE2 覆盖
+        PipeBarrier<PIPE_V>();
         updateQue_.FreeTensor(valueLocal);
     }
 
@@ -388,10 +390,11 @@ private:
         uint32_t cnt = static_cast<uint32_t>(currentEachNumAlign_);
         uint16_t repeat = static_cast<uint16_t>(AscendC::CeilDivision(cnt, LB_B32_REP_SIZE));
         AscendC::VF_CALL<LbAddVarVf<T>>(accumUb, varUb, cnt, LB_B32_REP_SIZE, repeat);
+        // 等 VF_CALL 读完 varUb、写完 accumUb，再释放 varLocal
+        PipeBarrier<PIPE_V>();
         varInQue_.FreeTensor(varLocal);
 
         // Cast fp32 → T 并写回 GM
-        PipeBarrier<PIPE_V>();
         auto accumLocal = accumBuf_.Get<float>();
         LocalTensor<T> outT = outQue_.template AllocTensor<T>();
         Cast(outT, accumLocal, RoundMode::CAST_RINT, currentEachNumAlign_);
@@ -570,6 +573,12 @@ private:
                                            int64_t totalWsRows, int64_t dLoop)
     {
         auto accumLocal = accumBuf_.Get<float>();
+        // 确保上一轮（Stage A 末组 / 上一 dLoop 的 WriteBackToDstGm）对 accumBuf_ 的 V 读（Cast/VF_CALL）
+        // 已完成，MTE2 才能覆盖 accumBuf_；否则尾轴分块循环时会出现 V 读与 MTE2 写的 WAR 冲突
+        event_t eventIdVToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
+        SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
+        WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
+
         // 首行：accum := workspace data[startRow][dLoop tile]
         DataCopyExtParams extParams = {(uint16_t)1, static_cast<uint32_t>(currentEachNum_ * sizeof(float)), 0, 0, 0};
         DataCopyPad(accumLocal, wsDataGm_[startRow * updatesOneTime_ + dLoop * maxSize_], extParams,
@@ -601,7 +610,8 @@ private:
             uint32_t cnt = static_cast<uint32_t>(currentEachNumAlign_);
             uint16_t repeat = static_cast<uint16_t>(AscendC::CeilDivision(cnt, LB_B32_REP_SIZE));
             AscendC::VF_CALL<LbAccumAddVf<T>>(accumUb, dataUb, cnt, LB_B32_REP_SIZE, repeat);
-
+            // 等 VF_CALL 读完 dataUb，再释放，避免下一行 MTE2 覆盖
+            PipeBarrier<PIPE_V>();
             updateQue_.FreeTensor(dataLocal);
         }
     }
@@ -618,10 +628,11 @@ private:
         uint32_t cnt = static_cast<uint32_t>(currentEachNumAlign_);
         uint16_t repeat = static_cast<uint16_t>(AscendC::CeilDivision(cnt, LB_B32_REP_SIZE));
         AscendC::VF_CALL<LbAddVarVf<T>>(accumUb, varUb, cnt, LB_B32_REP_SIZE, repeat);
+        // 等 VF_CALL 读完 varUb、写完 accumUb，再释放 varLocal
+        PipeBarrier<PIPE_V>();
         varInQue_.FreeTensor(varLocal);
 
         // Cast fp32 → T 并写回 GM
-        PipeBarrier<PIPE_V>();
         LocalTensor<T> outT = outQue_.template AllocTensor<T>();
         Cast(outT, accumLocal, RoundMode::CAST_RINT, currentEachNumAlign_);
         outQue_.EnQue(outT);
