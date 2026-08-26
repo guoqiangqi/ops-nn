@@ -97,8 +97,6 @@ REG_OP(ExtendConvTransposeV2)
     .ATTR(data_format, String, "NDHWC")
     .ATTR(output_padding, ListInt, {0, 0, 0, 0, 0})
     .ATTR(offset_x, Int, 0)
-    // fusion_mode 位编码 relu 使能：bit0 = y0 relu, bit1 = y1 relu
-    // （0=都关, 1=只y0, 2=只y1, 3=都开）。单输出场景仅 bit0 生效，与历史 0/1 语义兼容。
     .ATTR(fusion_mode, Int, 0)
     .ATTR(y_quant_mode, Int, 0)
     .OP_END_FACTORY_REG(ExtendConvTransposeV2)
