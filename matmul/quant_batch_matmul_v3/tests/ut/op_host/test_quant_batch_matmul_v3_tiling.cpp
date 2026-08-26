@@ -36,6 +36,7 @@
 #include "../../../op_host/op_tiling/quant_batch_matmul_v3_basic_tiling.h"
 #include "../../../op_host/op_tiling/quant_batch_matmul_v3_tiling.h"
 #include "../../../op_host/op_tiling/arch35/quant_batch_matmul_v3_tiling_util.h"
+#include "../../../op_host/op_tiling/arch35/adaptive_sliding_window_cube_basic_api_tiling.h"
 #include "../../../op_host/op_tiling/arch35/base_block_calculator.h"
 #include "../../../op_host/op_tiling/arch35/qbmm_streamk_tiling.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
@@ -949,6 +950,76 @@ TEST(QuantBatchMatmulV3StreamKSingleCoreKAlign, CubeStreamKKeepsByteAlignmentWhe
     EXPECT_EQ(result.singleCoreK, 768UL);
     EXPECT_EQ(GetSizeWithDataType(result.singleCoreK, ge::DT_INT8) % 256UL, 0UL);
     EXPECT_NE(result.singleCoreK % result.baseK, 0UL);
+}
+
+static void ConfigureCubeFourBufferTiling(AdaptiveSlidingWindowCubeBasicAPITiling& tiling, uint64_t kSize,
+                                          NpuArch npuArch)
+{
+    tiling.inputParams_.kSize = kSize;
+    tiling.inputParams_.aDtype = ge::DT_INT8;
+    tiling.inputParams_.bDtype = ge::DT_INT8;
+    tiling.inputParams_.transA = false;
+    tiling.inputParams_.transB = false;
+    tiling.inputParams_.isPerChannel = false;
+    tiling.inputParams_.hasBias = false;
+    tiling.basicTiling_.baseM = 256U;
+    tiling.basicTiling_.baseN = 256U;
+    tiling.basicTiling_.baseK = 128U;
+    tiling.basicTiling_.stepKa = 4U;
+    tiling.basicTiling_.stepKb = 4U;
+    tiling.tilingData_.matmulTiling.baseK = tiling.basicTiling_.baseK;
+    tiling.aicoreParams_.l1Size = 512UL * 1024UL;
+    tiling.compileInfo_.npuArch = npuArch;
+    tiling.isAFullLoad_ = false;
+    tiling.isBFullLoad_ = false;
+}
+
+TEST(QuantBatchMatmulV3CubeFourBuffer, ReducesStepKToTwoOnDav3510)
+{
+    AdaptiveSlidingWindowCubeBasicAPITiling tiling(nullptr);
+    ConfigureCubeFourBufferTiling(tiling, 2048UL, NpuArch::DAV_3510);
+
+    tiling.CalculateNBufferNum4Cube();
+
+    EXPECT_EQ(tiling.tilingData_.matmulTiling.nBufferNum, qmmv3_tiling_const::L1_FOUR_BUFFER);
+    EXPECT_EQ(tiling.tilingData_.matmulTiling.kAL1, 256U);
+    EXPECT_EQ(tiling.tilingData_.matmulTiling.kBL1, 256U);
+}
+
+TEST(QuantBatchMatmulV3CubeFourBuffer, KeepsCurrentStepKWhenDoubleBufferCoversK)
+{
+    AdaptiveSlidingWindowCubeBasicAPITiling tiling(nullptr);
+    ConfigureCubeFourBufferTiling(tiling, 1024UL, NpuArch::DAV_3510);
+
+    tiling.CalculateNBufferNum4Cube();
+
+    EXPECT_EQ(tiling.tilingData_.matmulTiling.nBufferNum, qmmv3_tiling_const::L1_TWO_BUFFER);
+    EXPECT_EQ(tiling.tilingData_.matmulTiling.kAL1, 512U);
+    EXPECT_EQ(tiling.tilingData_.matmulTiling.kBL1, 512U);
+}
+
+TEST(QuantBatchMatmulV3CubeFourBuffer, KeepsCurrentStepKWhenInnerKIsUnaligned)
+{
+    AdaptiveSlidingWindowCubeBasicAPITiling tiling(nullptr);
+    ConfigureCubeFourBufferTiling(tiling, 2049UL, NpuArch::DAV_3510);
+
+    tiling.CalculateNBufferNum4Cube();
+
+    EXPECT_EQ(tiling.tilingData_.matmulTiling.nBufferNum, qmmv3_tiling_const::L1_TWO_BUFFER);
+    EXPECT_EQ(tiling.tilingData_.matmulTiling.kAL1, 512U);
+    EXPECT_EQ(tiling.tilingData_.matmulTiling.kBL1, 512U);
+}
+
+TEST(QuantBatchMatmulV3CubeFourBuffer, DoesNotChangeDavResvSelection)
+{
+    AdaptiveSlidingWindowCubeBasicAPITiling tiling(nullptr);
+    ConfigureCubeFourBufferTiling(tiling, 2048UL, NpuArch::DAV_RESV);
+
+    tiling.CalculateNBufferNum4Cube();
+
+    EXPECT_EQ(tiling.tilingData_.matmulTiling.nBufferNum, qmmv3_tiling_const::L1_TWO_BUFFER);
+    EXPECT_EQ(tiling.tilingData_.matmulTiling.kAL1, 512U);
+    EXPECT_EQ(tiling.tilingData_.matmulTiling.kBL1, 512U);
 }
 
 TEST(QuantBatchMatmulV3StreamKAllSk, DoubleFp32ScaleRequiresAllSkOnlyWithPostBias)
