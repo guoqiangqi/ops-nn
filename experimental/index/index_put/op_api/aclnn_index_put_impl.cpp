@@ -19,7 +19,7 @@
  * 不使用 v2 的 sort / LinearIndexV2 / IndexPutWithSort 组合链路。
  */
 #include "aclnn_index_put_impl.h"
-#include "index_put.h" // 本工程 experimental l0op::IndexPut（AICORE 单算子）
+#include "index_put.h"                            // 本工程 experimental l0op::IndexPut（AICORE 单算子）
 #include "../../index_check/op_api/index_check.h" // 同 PR 从算子，用相对路径避免依赖仓库根 -I(CI 暂存树)
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/cast.h"
