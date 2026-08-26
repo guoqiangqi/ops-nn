@@ -107,17 +107,25 @@ int main()
     // 3. Call aclnnIndexPutImpl two-phase API.
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
+    LOG_PRINT("[STEP] before aclnnIndexPutImplGetWorkspaceSize\n");
     ret = aclnnIndexPutImplGetWorkspaceSize(self, indicesList, values, false, false, &workspaceSize, &executor);
+    LOG_PRINT("[STEP] after GetWorkspaceSize, ret=%d, workspaceSize=%llu, executor=%p\n", ret,
+              (unsigned long long)workspaceSize, (void*)executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexPutImplGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
     void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        LOG_PRINT("[STEP] after aclrtMalloc workspace, ret=%d, addr=%p\n", ret, workspaceAddr);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc workspace failed. ERROR: %d\n", ret); return ret);
     }
+    LOG_PRINT("[STEP] before aclnnIndexPutImpl\n");
     ret = aclnnIndexPutImpl(workspaceAddr, workspaceSize, executor, stream);
+    LOG_PRINT("[STEP] after aclnnIndexPutImpl, ret=%d\n", ret);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnIndexPutImpl failed. ERROR: %d\n", ret); return ret);
+    LOG_PRINT("[STEP] before aclrtSynchronizeStream\n");
     ret = aclrtSynchronizeStream(stream);
+    LOG_PRINT("[STEP] after aclrtSynchronizeStream, ret=%d\n", ret);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     // 4. Check output: self[0]=10, self[3]=20, self[7]=30
