@@ -254,7 +254,7 @@ fp16_t& fp16_t::operator=(const float& fVal)
 
     sRet = static_cast<uint16_t>((ui32V & FP32_SIGN_MASK) >> FP32_SIGN_INDEX); // 4Byte->2Byte
     eF = (ui32V & FP32_EXP_MASK) >> FP32_MAN_LEN;                              // 8 bit exponent
-    mF = (ui32V & FP32_MAN_MASK); // 23 bit mantissa don't need to care about denormal
+    mF = (ui32V & FP32_MAN_MASK); // 23 bit mantissa dont't need to care about denormal
     mLenDelta = FP32_MAN_LEN - FP16_MAN_LEN;
 
     bool needRound = false;
