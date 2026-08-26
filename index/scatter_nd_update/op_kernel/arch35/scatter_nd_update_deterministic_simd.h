@@ -82,6 +82,13 @@ __aicore__ inline void ScatterNdUpdateDeterministicSimd<PARAMS_T, INDICES_T, TYP
         this->indiceOffSet = this->indiceBlockOffSet + i;
 
         int64_t globalValRowIdx = this->varIdxGm(this->indiceOffSet);
+        if (this->tiling_.rankSize == INDICE_RANK_TWO) {
+            AscendC::printf("[ScatterNdUpdate][DeterministicSimd] block=%u index=(%ld,%ld) stridedIndex=%ld\n",
+                            GetBlockIdx(),
+                            static_cast<int64_t>(this->idxGm(this->indiceOffSet * this->tiling_.rankSize)),
+                            static_cast<int64_t>(this->idxGm(this->indiceOffSet * this->tiling_.rankSize + 1)),
+                            static_cast<int64_t>(globalValRowIdx));
+        }
         // 越界校验
         if (globalValRowIdx < 0 || globalValRowIdx >= this->tiling_.outputStorageShapeSize) {
             continue;
@@ -104,14 +111,6 @@ __aicore__ inline void ScatterNdUpdateDeterministicSimd<PARAMS_T, INDICES_T, TYP
             CopyInUpdate(updateLocal);
             inQueue_.EnQue(updateLocal);
             updateLocal = inQueue_.DeQue<PARAMS_T>();
-            if (this->tiling_.rankSize == INDICE_RANK_TWO) {
-                AscendC::printf(
-                    "[ScatterNdUpdate][DeterministicSimd] block=%u index=(%ld,%ld) stridedIndex=%ld outOffset=%ld\n",
-                    GetBlockIdx(),
-                    static_cast<int64_t>(this->idxGm(this->indiceOffSet * this->tiling_.rankSize)),
-                    static_cast<int64_t>(this->idxGm(this->indiceOffSet * this->tiling_.rankSize + 1)),
-                    static_cast<int64_t>(globalValRowIdx), static_cast<int64_t>(varGmOffSet));
-            }
             CopyOutUpdate(updateLocal, varGmOffSet);
             inQueue_.template FreeTensor(updateLocal);
         }
