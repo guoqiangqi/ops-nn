@@ -9,7 +9,7 @@
  */
 
 
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 2201)
+#if (defined(__CCE_AICORE__) && (__CCE_AICORE__ == 220)) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 2201))
 
 #ifndef CATLASS_ARCH
 #define CATLASS_ARCH 2201

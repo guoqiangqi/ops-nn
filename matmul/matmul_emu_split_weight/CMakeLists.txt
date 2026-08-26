@@ -23,6 +23,7 @@ add_kernel_sources(
     COMPUTE_UNITS ascend910b ascend910_93
     SIMPLIFIED_KEY None
     AUTO_SYNC false
+    OPTIONS "-I${MATMUL_EMU_SPLIT_WEIGHT_CATLASS_INCLUDE_DIR}"
 )
 
 add_kernel_sources(
