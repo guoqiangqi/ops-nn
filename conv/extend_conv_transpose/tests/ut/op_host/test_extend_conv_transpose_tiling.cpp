@@ -287,16 +287,14 @@ TEST_P(ExtendConvTransposeTilingRunTime, general_cases)
         bias_dtype = ge::DT_INT32;
     }
     auto scale_dtype = ge::DT_UINT64;
-    int64_t nodeNum = 5;
-    auto inputShape = {&input_size, &out_backprop_shape, &filter_shape, &bias_shape, &scale_shape};
-    if (param.scale_shape.size() == 0) {
-        nodeNum--;
-        inputShape = {&input_size, &out_backprop_shape, &filter_shape, &bias_shape};
+    std::vector<void*> inputShape = {&input_size, &out_backprop_shape, &filter_shape};
+    if (param.bias_shape.size() != 0) {
+        inputShape.push_back(&bias_shape);
     }
-    if (param.bias_shape.size() == 0) {
-        nodeNum--;
-        inputShape = {&input_size, &out_backprop_shape, &filter_shape};
+    if (param.scale_shape.size() != 0) {
+        inputShape.push_back(&scale_shape);
     }
+    const int64_t nodeNum = static_cast<int64_t>(inputShape.size());
     auto holder = gert::TilingContextFaker()
                       .SetOpType(op_type)
                       .NodeIoNum(nodeNum, 1)
@@ -349,13 +347,11 @@ TEST_P(ExtendConvTransposeTilingRunTime, general_cases)
             auto raw_tiling_data = tiling_context->GetRawTilingData();
             ASSERT_NE(raw_tiling_data, nullptr);
             ASSERT_GE(raw_tiling_data->GetDataSize(), kOriGroupOffset + sizeof(uint32_t));
-            EXPECT_EQ(ReadTilingField<uint8_t>(raw_tiling_data, kEnlargeOffset),
-                      param.direct_fz_expect.enlarge);
+            EXPECT_EQ(ReadTilingField<uint8_t>(raw_tiling_data, kEnlargeOffset), param.direct_fz_expect.enlarge);
             EXPECT_EQ(ReadTilingField<uint32_t>(raw_tiling_data, kCinGOffset), param.direct_fz_expect.cin_g);
             EXPECT_EQ(ReadTilingField<uint32_t>(raw_tiling_data, kCoutGOffset), param.direct_fz_expect.cout_g);
             EXPECT_EQ(ReadTilingField<uint32_t>(raw_tiling_data, kGroupOffset), param.direct_fz_expect.group);
-            EXPECT_EQ(ReadTilingField<uint32_t>(raw_tiling_data, kOriGroupOffset),
-                      param.direct_fz_expect.ori_group);
+            EXPECT_EQ(ReadTilingField<uint32_t>(raw_tiling_data, kOriGroupOffset), param.direct_fz_expect.ori_group);
         }
         return;
     }
@@ -1206,6 +1202,44 @@ ExtendConvTransposeTilingTestParam cases_params_fuse[] = {
      "",
      false,
      {true, 1, 1, 1, 16, 16}},
+
+    {"direct_fz_rejects_expanded_8d_storage",
+     "SOC_L1_1024",
+     "SOC_L1_1024",
+     COMPILE_INFO_STR_FUSE,
+     ge::DT_FLOAT16,
+     ge::DT_FLOAT16,
+     ge::DT_FLOAT16,
+     {5},
+     {8, 24, 1, 1},
+     {2, 1, 1, 1, 1, 1, 16, 16},
+     {1, 24, 1, 5, 5},
+     {1, 24, 1, 5, 5},
+     {1, 24, 1, 5, 5},
+     {1, 24, 1, 5, 5},
+     {},
+     {},
+     ge::FORMAT_ND,
+     ge::FORMAT_NCHW,
+     ge::FORMAT_FRACTAL_Z,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_ND,
+     ge::FORMAT_ND,
+     {1, 1, 1, 1, 1},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     3,
+     "NCDHW",
+     {0, 0, 0, 0, 0},
+     0,
+     true,
+     false,
+     0,
+     0,
+     ""},
 
     {"direct_fz_rejects_kernel_depth_greater_than_one",
      "SOC_L1_1024",
