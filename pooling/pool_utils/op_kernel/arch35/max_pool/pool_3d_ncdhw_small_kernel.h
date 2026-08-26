@@ -77,7 +77,6 @@ private:
                                             int64_t hout, int64_t wout);
     __aicore__ inline void SetSparseParam(NdDmaLoopInfo<Pool3D::FIVE>& loopInfo, int64_t nout, int64_t dout,
                                           int64_t hout, int64_t wout);
-    __aicore__ inline int64_t min(int64_t a, int64_t b) { return (a > b) ? b : a; }
 
     TPipe* pipe_;
     // 输入队列

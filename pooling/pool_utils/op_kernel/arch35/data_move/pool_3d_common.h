@@ -85,6 +85,14 @@ constexpr int32_t SPARSE_WH = 3;
 constexpr int32_t SPARSE_WD = 5;
 constexpr int32_t SPARSE_HD = 6;
 
+/*!
+ * \brief Return the smaller of two int64_t values (device-safe helper, avoids std::min host/device overload risk)
+ * \param lhs Left-hand operand
+ * \param rhs Right-hand operand
+ * \return The smaller of lhs and rhs
+ */
+__aicore__ inline int64_t Pool3DMin(int64_t lhs, int64_t rhs) { return lhs < rhs ? lhs : rhs; }
+
 struct TensorDescInfo {
     uint32_t size[5] = {1};
     uint32_t dstStride[5] = {1};

@@ -60,7 +60,6 @@ private:
     template <typename U, int32_t GATHER_MODE>
     __aicore__ inline void GenGatherIndex(const GatherIndexImpl::ShapeInfo& param, LocalTensor<U>& indexLocal,
                                           uint16_t loopNum = 1);
-    __aicore__ inline int64_t min(int64_t a, int64_t b) { return (a > b) ? b : a; }
 
     TPipe* pipe_;
     // 输入队列
