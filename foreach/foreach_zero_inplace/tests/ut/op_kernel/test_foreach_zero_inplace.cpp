@@ -27,8 +27,6 @@ extern "C" __global__ __aicore__ void foreach_zero_inplace(GM_ADDR x, GM_ADDR wo
 
 class foreach_zero_inplace_test : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "foreach_zero_inplace_test SetUp\n" << std::endl; }
-    static void TearDownTestCase() { std::cout << "foreach_zero_inplace_test TearDown\n" << std::endl; }
 };
 
 TEST_F(foreach_zero_inplace_test, test_case_float_1)

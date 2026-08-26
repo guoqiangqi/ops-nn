@@ -24,8 +24,6 @@
 // InferDataType4ForeachCommon): y[i] shape/dtype == x1[i] shape/dtype.
 class ForeachBinaryOpInferShapeTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachBinaryOpInferShape SetUp" << std::endl; }
-    static void TearDownTestCase() { std::cout << "ForeachBinaryOpInferShape TearDown" << std::endl; }
 };
 
 TEST_F(ForeachBinaryOpInferShapeTest, infer_shape_known_success)

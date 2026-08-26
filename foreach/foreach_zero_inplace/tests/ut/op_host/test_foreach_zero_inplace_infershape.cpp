@@ -21,9 +21,6 @@
 
 class ForeachZeroInplaceTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachZeroInplace SetUp" << std::endl; }
-
-    static void TearDownTestCase() { std::cout << "ForeachZeroInplace TearDown" << std::endl; }
 };
 
 TEST_F(ForeachZeroInplaceTest, infer_shape_known_success)

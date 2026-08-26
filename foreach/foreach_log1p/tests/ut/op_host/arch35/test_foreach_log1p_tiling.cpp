@@ -27,8 +27,6 @@ using namespace ut_util;
 
 class ForeachLog1pTiling : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachLog1pTiling SetUp" << std::endl; }
-    static void TearDownTestCase() { std::cout << "ForeachLog1pTiling TearDown" << std::endl; }
 };
 
 struct ForeachLog1pCompileInfo {

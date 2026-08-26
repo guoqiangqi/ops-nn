@@ -30,8 +30,6 @@ using namespace ut_util;
 
 class ForeachRoundOffNumberTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachRoundOffNumberTilingTest SetUp" << std::endl; }
-    static void TearDownTestCase() { std::cout << "ForeachRoundOffNumberTilingTest TearDown" << std::endl; }
 };
 
 static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint64_t expectKey)

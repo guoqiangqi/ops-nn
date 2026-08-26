@@ -27,8 +27,6 @@ using namespace ut_util;
 
 class ForeachErfcTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachErfcTilingTest SetUp" << std::endl; }
-    static void TearDownTestCase() { std::cout << "ForeachErfcTilingTest TearDown" << std::endl; }
 };
 
 static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint64_t expectKey)

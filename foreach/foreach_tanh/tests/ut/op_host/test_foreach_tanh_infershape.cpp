@@ -21,9 +21,6 @@
 
 class ForeachTanhTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachTanh SetUp" << std::endl; }
-
-    static void TearDownTestCase() { std::cout << "ForeachTanh TearDown" << std::endl; }
 };
 
 TEST_F(ForeachTanhTest, infer_shape_known_success)

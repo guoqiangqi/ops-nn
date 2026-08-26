@@ -25,9 +25,6 @@
 
 class foreach_div_list_arch35_tiling_test : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "foreach_div_list_arch35_tiling_test SetUp" << std::endl; }
-
-    static void TearDownTestCase() { std::cout << "foreach_div_list_arch35_tiling_test TearDown" << std::endl; }
 };
 
 static std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};

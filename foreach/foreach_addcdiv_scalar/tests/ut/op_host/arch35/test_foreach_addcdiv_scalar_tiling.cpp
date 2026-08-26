@@ -25,9 +25,6 @@
 
 class ForeachAddcdivScalarTilingArch35 : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachAddcdivScalarTilingArch35 SetUp" << std::endl; }
-
-    static void TearDownTestCase() { std::cout << "ForeachAddcdivScalarTilingArch35 TearDown" << std::endl; }
 };
 
 namespace {

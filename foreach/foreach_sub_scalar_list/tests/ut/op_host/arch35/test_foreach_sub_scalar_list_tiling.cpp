@@ -26,9 +26,6 @@ using namespace ge;
 
 class ForeachSubScalarListTiling : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachSubScalarListTiling SetUp" << std::endl; }
-
-    static void TearDownTestCase() { std::cout << "ForeachSubScalarListTiling TearDown" << std::endl; }
 };
 
 static std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};

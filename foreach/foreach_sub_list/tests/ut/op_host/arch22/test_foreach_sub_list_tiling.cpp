@@ -23,9 +23,6 @@
 
 class ForeachSubListTiling : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachSubListTiling SetUp" << std::endl; }
-
-    static void TearDownTestCase() { std::cout << "ForeachSubListTiling TearDown" << std::endl; }
 };
 
 static string to_string(const std::stringstream& tiling_data)

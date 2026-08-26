@@ -23,7 +23,6 @@ def compare_data(tensor_count, tiling_key="1"):
     else:
         d_type = np.float32
     data_same = True
-    print("===============compare data start==============")
     for i in range(int(tensor_count)):
         tmp_output = np.fromfile(f"output_t{i}.bin", d_type)
         tmp_golden = np.fromfile(f"golden_t{i}.bin", d_type)
@@ -31,12 +30,9 @@ def compare_data(tensor_count, tiling_key="1"):
             precision_value = 1 / 10000
         else:
             precision_value = 1 / 1000
-        print(f"===============tensor[{i}]==============")
         for j in range(len(tmp_golden)):
             if abs(tmp_golden[j] - tmp_output[j]) > precision_value:
-                print(f"index:{j}, golden:{tmp_golden[j]}, output:{tmp_output[j]}")
                 data_same = False
-    print("===============compare data finish==============")
     return data_same
 
 

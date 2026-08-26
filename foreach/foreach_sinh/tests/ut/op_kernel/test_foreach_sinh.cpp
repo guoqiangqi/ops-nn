@@ -27,8 +27,6 @@ extern "C" __global__ __aicore__ void foreach_sinh(GM_ADDR inputs, GM_ADDR outpu
 
 class foreach_sinh_test : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "foreach_sinh_test SetUp\n" << std::endl; }
-    static void TearDownTestCase() { std::cout << "foreach_sinh_test TearDown\n" << std::endl; }
 };
 
 TEST_F(foreach_sinh_test, test_case_float16_2)

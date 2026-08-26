@@ -25,9 +25,6 @@ static std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_versi
 
 class ForeachExpm1Arch35Tiling : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachExpm1Arch35Tiling SetUp" << std::endl; }
-
-    static void TearDownTestCase() { std::cout << "ForeachExpm1Arch35Tiling TearDown" << std::endl; }
 };
 
 static string to_string(const std::stringstream& tiling_data)

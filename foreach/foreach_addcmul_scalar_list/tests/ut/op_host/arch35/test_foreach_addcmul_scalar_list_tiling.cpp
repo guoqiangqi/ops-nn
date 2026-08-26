@@ -21,9 +21,6 @@ using namespace ge;
 
 class ForeachAddcmulScalarListTiling : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachAddcmulScalarListTiling SetUp" << std::endl; }
-
-    static void TearDownTestCase() { std::cout << "ForeachAddcmulScalarListTiling TearDown" << std::endl; }
 };
 
 static std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};

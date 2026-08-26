@@ -21,9 +21,6 @@ using namespace ge;
 // scalars dtype 与 x 一致（所有 soc 统一原型）。 TilingKey: FP16=10001 FP32=10002 INT32=10003 BF16=10004.
 class ForeachAddcdivListRegbaseTiling : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachAddcdivListRegbaseTiling SetUp" << std::endl; }
-    static void TearDownTestCase() { std::cout << "ForeachAddcdivListRegbaseTiling TearDown" << std::endl; }
-
     static optiling::ForeachCompileInfo MakeCompileInfo()
     {
         optiling::ForeachCompileInfo info{};

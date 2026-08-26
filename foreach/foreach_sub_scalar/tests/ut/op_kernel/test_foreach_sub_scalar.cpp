@@ -28,8 +28,6 @@ extern "C" __global__ __aicore__ void foreach_sub_scalar(GM_ADDR x, GM_ADDR scal
 
 class foreach_sub_scalar_test : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "foreach_sub_scalar_test SetUp\n" << std::endl; }
-    static void TearDownTestCase() { std::cout << "foreach_sub_scalar_test TearDown\n" << std::endl; }
 };
 
 TEST_F(foreach_sub_scalar_test, test_case_float_1)
@@ -67,8 +65,7 @@ TEST_F(foreach_sub_scalar_test, test_case_float_1)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    int ret = system("cd ./sub_scalar_data && python compare_data.py 'float32'");
-    std::cout << "exit = " << ret << std::endl;
+    system("cd ./sub_scalar_data && python compare_data.py 'float32'");
 }
 
 TEST_F(foreach_sub_scalar_test, test_case_float16_2)
@@ -106,6 +103,5 @@ TEST_F(foreach_sub_scalar_test, test_case_float16_2)
     AscendC::GmFree((void*)workspace);
     AscendC::GmFree((void*)tiling);
 
-    int ret = system("cd ./sub_scalar_data && python compare_data.py 'float16'");
-    std::cout << "exit = " << ret << std::endl;
+    system("cd ./sub_scalar_data && python compare_data.py 'float16'");
 }

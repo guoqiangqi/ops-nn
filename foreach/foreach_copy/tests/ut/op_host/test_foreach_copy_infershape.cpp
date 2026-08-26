@@ -21,9 +21,6 @@
 
 class ForeachCopy : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachCopy SetUp" << std::endl; }
-
-    static void TearDownTestCase() { std::cout << "ForeachCopy TearDown" << std::endl; }
 };
 
 TEST_F(ForeachCopy, infer_shape_known_success)

@@ -21,9 +21,6 @@
 
 class ForeachMinimumListTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachMinimumList SetUp" << std::endl; }
-
-    static void TearDownTestCase() { std::cout << "ForeachMinimumList TearDown" << std::endl; }
 };
 
 TEST_F(ForeachMinimumListTest, infer_shape_known_success)

@@ -23,9 +23,6 @@
 
 class ForeachMinimumListTilingArch22 : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachMinimumListTilingArch22 SetUp" << std::endl; }
-
-    static void TearDownTestCase() { std::cout << "ForeachMinimumListTilingArch22 TearDown" << std::endl; }
 };
 
 static string to_string(const std::stringstream& tiling_data)

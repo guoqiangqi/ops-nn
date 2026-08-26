@@ -21,9 +21,6 @@
 
 class ForeachExpTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachExp SetUp" << std::endl; }
-
-    static void TearDownTestCase() { std::cout << "ForeachExp TearDown" << std::endl; }
 };
 
 TEST_F(ForeachExpTest, infer_shape_known_success)

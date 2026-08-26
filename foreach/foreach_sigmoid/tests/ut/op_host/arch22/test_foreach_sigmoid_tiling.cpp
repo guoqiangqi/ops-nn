@@ -25,9 +25,6 @@
 
 class ForeachSoloTiling : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachSoloTiling SetUp" << std::endl; }
-
-    static void TearDownTestCase() { std::cout << "ForeachSoloTiling TearDown" << std::endl; }
 };
 
 static string to_string(const std::stringstream& tiling_data)

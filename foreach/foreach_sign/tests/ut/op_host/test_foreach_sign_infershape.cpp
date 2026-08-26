@@ -21,9 +21,6 @@
 
 class ForeachSign : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachSign SetUp" << std::endl; }
-
-    static void TearDownTestCase() { std::cout << "ForeachSign TearDown" << std::endl; }
 };
 
 TEST_F(ForeachSign, infer_shape_known_success)

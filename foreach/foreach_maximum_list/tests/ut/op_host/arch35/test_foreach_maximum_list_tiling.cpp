@@ -41,9 +41,6 @@ constexpr int32_t TILING_KEY_INT32 = 3;
 
 class ForeachMaximumListTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachMaximumListTilingTest SetUp" << std::endl; }
-
-    static void TearDownTestCase() { std::cout << "ForeachMaximumListTilingTest TearDown" << std::endl; }
 };
 
 TEST_F(ForeachMaximumListTilingTest, test_tiling_float32_001)

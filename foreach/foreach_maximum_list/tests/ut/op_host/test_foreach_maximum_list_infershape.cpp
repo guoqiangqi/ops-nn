@@ -21,9 +21,6 @@
 
 class ForeachMaximumListTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachMaximumList SetUp" << std::endl; }
-
-    static void TearDownTestCase() { std::cout << "ForeachMaximumList TearDown" << std::endl; }
 };
 
 TEST_F(ForeachMaximumListTest, infer_shape_known_success)

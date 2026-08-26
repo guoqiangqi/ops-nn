@@ -26,9 +26,6 @@
 
 class ForeachLerpListArch35Tiling : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachLerpListArch35Tiling SetUp" << std::endl; }
-
-    static void TearDownTestCase() { std::cout << "ForeachLerpListArch35Tiling TearDown" << std::endl; }
 };
 
 static string to_string(const std::stringstream& tiling_data)

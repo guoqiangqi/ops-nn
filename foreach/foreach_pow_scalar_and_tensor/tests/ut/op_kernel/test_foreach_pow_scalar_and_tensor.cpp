@@ -28,8 +28,6 @@ extern "C" __global__ __aicore__ void foreach_pow_scalar_and_tensor(GM_ADDR scal
 
 class foreach_pow_scalar_and_tensor_test : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "foreach_pow_scalar_and_tensor_test SetUp\n" << std::endl; }
-    static void TearDownTestCase() { std::cout << "foreach_pow_scalar_and_tensor_test TearDown\n" << std::endl; }
 };
 
 TEST_F(foreach_pow_scalar_and_tensor_test, test_case_float_1)

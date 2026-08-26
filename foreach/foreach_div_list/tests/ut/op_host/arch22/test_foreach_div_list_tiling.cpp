@@ -25,9 +25,6 @@
 
 class foreach_div_list_ltiling_test : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "foreach_div_list_ltiling_test SetUp" << std::endl; }
-
-    static void TearDownTestCase() { std::cout << "foreach_div_list_ltiling_test TearDown" << std::endl; }
 };
 
 static string to_string(const std::stringstream& tiling_data)

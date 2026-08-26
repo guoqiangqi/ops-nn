@@ -27,8 +27,6 @@ extern "C" __global__ __aicore__ void foreach_neg(GM_ADDR inputs, GM_ADDR output
 
 class foreach_neg_test : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "foreach_neg_test SetUp\n" << std::endl; }
-    static void TearDownTestCase() { std::cout << "foreach_neg_test TearDown\n" << std::endl; }
 };
 
 static void RunCastTiling(optiling::ForeachCommonTiling& tilingFuncObj, uint32_t blockDim)

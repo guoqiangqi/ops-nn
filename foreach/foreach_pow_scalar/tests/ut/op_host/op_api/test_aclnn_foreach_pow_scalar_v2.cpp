@@ -25,9 +25,6 @@ using namespace std;
 
 class l2_foreach_pow_scalar_v2_test : public testing::Test {
 protected:
-    static void SetUpTestCase() { cout << "foreach_pow_scalar_test SetUp" << endl; }
-
-    static void TearDownTestCase() { cout << "foreach_pow_scalar_test TearDown" << endl; }
 };
 
 // out and self different dtype

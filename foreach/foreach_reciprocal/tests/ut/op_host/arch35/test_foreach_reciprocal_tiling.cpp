@@ -31,8 +31,6 @@ using namespace ut_util;
 
 class ForeachReciprocalTilingTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachReciprocalTilingTest SetUp" << std::endl; }
-    static void TearDownTestCase() { std::cout << "ForeachReciprocalTilingTest TearDown" << std::endl; }
 };
 
 static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint64_t expectKey)

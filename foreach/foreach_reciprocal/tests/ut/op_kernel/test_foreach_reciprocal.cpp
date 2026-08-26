@@ -28,8 +28,6 @@ extern "C" __global__ __aicore__ void foreach_reciprocal(GM_ADDR inputs, GM_ADDR
 
 class foreach_reciprocal_test : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "foreach_reciprocal_test SetUp\n" << std::endl; }
-    static void TearDownTestCase() { std::cout << "foreach_reciprocal_test TearDown\n" << std::endl; }
 };
 
 TEST_F(foreach_reciprocal_test, test_case_float_1)

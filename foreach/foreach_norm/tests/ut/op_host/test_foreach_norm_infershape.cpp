@@ -21,9 +21,6 @@
 
 class ForeachNormTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachNorm SetUp" << std::endl; }
-
-    static void TearDownTestCase() { std::cout << "ForeachNorm TearDown" << std::endl; }
 };
 
 TEST_F(ForeachNormTest, infer_shape_known_success)

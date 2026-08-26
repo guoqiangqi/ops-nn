@@ -26,8 +26,6 @@
 
 class ForeachAddListInplaceTilingArch35 : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachAddListInplaceTilingArch35 SetUp" << std::endl; }
-    static void TearDownTestCase() { std::cout << "ForeachAddListInplaceTilingArch35 TearDown" << std::endl; }
 };
 
 // Sink buffer for the TilingParse callback's optiling::ForeachCompileInfo output (9 x uint64_t).

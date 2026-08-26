@@ -21,9 +21,6 @@
 
 class ForeachAcosTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachAcos SetUp" << std::endl; }
-
-    static void TearDownTestCase() { std::cout << "ForeachAcos TearDown" << std::endl; }
 };
 
 TEST_F(ForeachAcosTest, infer_shape_known_success)

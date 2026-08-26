@@ -21,9 +21,6 @@
 
 class ForeachDivScalarTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachDivScalar SetUp" << std::endl; }
-
-    static void TearDownTestCase() { std::cout << "ForeachDivScalar TearDown" << std::endl; }
 };
 
 TEST_F(ForeachDivScalarTest, infer_shape_known_success)

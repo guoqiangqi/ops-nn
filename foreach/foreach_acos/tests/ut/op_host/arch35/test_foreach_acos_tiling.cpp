@@ -22,9 +22,6 @@
 
 class ForeachAcosArch35Tiling : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachAcosArch35Tiling SetUp" << std::endl; }
-
-    static void TearDownTestCase() { std::cout << "ForeachAcosArch35Tiling TearDown" << std::endl; }
 };
 
 using namespace std;

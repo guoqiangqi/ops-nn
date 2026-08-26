@@ -27,8 +27,6 @@ extern "C" __global__ __aicore__ void foreach_sigmoid(GM_ADDR x, GM_ADDR y, GM_A
 
 class foreach_sigmoid_test : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "foreach_sigmoid_test SetUp\n" << std::endl; }
-    static void TearDownTestCase() { std::cout << "foreach_sigmoid_test TearDown\n" << std::endl; }
 };
 
 TEST_F(foreach_sigmoid_test, test_case_float_1)

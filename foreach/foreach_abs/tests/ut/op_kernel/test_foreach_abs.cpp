@@ -27,8 +27,6 @@ extern "C" __global__ __aicore__ void foreach_abs(GM_ADDR x, GM_ADDR y, GM_ADDR 
 
 class foreach_abs_test : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "foreach_abs_test SetUp\n" << std::endl; }
-    static void TearDownTestCase() { std::cout << "foreach_abs_test TearDown\n" << std::endl; }
 };
 
 TEST_F(foreach_abs_test, test_case_float_1)

@@ -23,9 +23,6 @@ using namespace std;
 
 class l2_foreach_copy_test : public testing::Test {
 protected:
-    static void SetUpTestCase() { cout << "foreach_copy_test SetUp" << endl; }
-
-    static void TearDownTestCase() { cout << "foreach_copy_test TearDown" << endl; }
 };
 
 // dtype float32 same dtype

@@ -21,9 +21,6 @@
 
 class ForeachErfTest : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "ForeachErf SetUp" << std::endl; }
-
-    static void TearDownTestCase() { std::cout << "ForeachErf TearDown" << std::endl; }
 };
 
 TEST_F(ForeachErfTest, infer_shape_known_success)
