@@ -106,11 +106,12 @@ template <class DType>
 static __aicore__ inline uint32_t DivDtypeByte(uint32_t a)
 {
     if constexpr (std::is_same<DType, bfloat16_t>::value || std::is_same<DType, half>::value ||
-                  std::is_same<DType, uint16_t>::value) {
+                  std::is_same<DType, uint16_t>::value || std::is_same<DType, int16_t>::value) {
         return a >> 1; // 除以2字节
-    } else if constexpr (std::is_same<DType, float>::value || std::is_same<DType, uint32_t>::value) {
+    } else if constexpr (std::is_same<DType, float>::value || std::is_same<DType, uint32_t>::value ||
+                         std::is_same<DType, int32_t>::value) {
         return a >> 2; // 2: 除以4字节
-    } else {           // hifloat8_t || fp8_e4m3fn_t
+    } else {           // hifloat8_t || fp8_e4m3fn_t || int8_t
         return a;
     }
 }
