@@ -22,6 +22,7 @@ constexpr size_t kMOutIndex = 0;
 constexpr size_t kSumURIndex = 1;
 constexpr size_t kSumUCIndex = 2;
 constexpr size_t kSumURCIndex = 3;
+constexpr size_t kGlobalShapeIndex = 6;
 constexpr size_t kRank = 2;
 } // namespace
 
@@ -29,6 +30,31 @@ static bool IsScalarShape(const gert::Shape& shape)
 {
     return shape.GetDimNum() == 0 ||
            (shape.GetDimNum() == 1 && (shape.GetDim(0) == 1 || shape.GetDim(0) == UNKNOWN_DIM));
+}
+
+static ge::graphStatus CheckScalarInputs(gert::InferShapeContext* context)
+{
+    for (size_t i = 2; i < 6; ++i) {
+        const gert::Shape* scalarShape = context->GetInputShape(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, scalarShape);
+        if (!IsScalarShape(*scalarShape)) {
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "scalar inputs", "non-scalar shape",
+                                                  "scalar inputs must be scalar or one-element tensors");
+            return ge::GRAPH_FAILED;
+        }
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus CheckGlobalShape(gert::InferShapeContext* context)
+{
+    const gert::Shape* globalShape = context->GetOptionalInputShape(kGlobalShapeIndex);
+    if (globalShape != nullptr && (globalShape->GetDimNum() != 1 || globalShape->GetDim(0) != 2)) {
+        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "global_shape", "rank or length",
+                                              "global_shape must be a 1D tensor with 2 elements");
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus InferShape4ApplyCamePart3(gert::InferShapeContext* context)
@@ -56,19 +82,7 @@ static ge::graphStatus InferShape4ApplyCamePart3(gert::InferShapeContext* contex
             return ge::GRAPH_FAILED;
         }
     }
-    for (size_t i = 2; i < 6; ++i) {
-        const gert::Shape* scalarShape = context->GetInputShape(i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, scalarShape);
-        if (!IsScalarShape(*scalarShape)) {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "scalar inputs", "non-scalar shape",
-                                                  "scalar inputs must be scalar or one-element tensors");
-            return ge::GRAPH_FAILED;
-        }
-    }
-    const gert::Shape* globalShape = context->GetOptionalInputShape(kGlobalShapeIndex);
-    if (globalShape != nullptr && (globalShape->GetDimNum() != 1 || globalShape->GetDim(0) != 2)) {
-        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context->GetNodeName(), "global_shape", "rank or length",
-                                              "global_shape must be a 1D tensor with 2 elements");
+    if (CheckScalarInputs(context) != ge::GRAPH_SUCCESS || CheckGlobalShape(context) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 
