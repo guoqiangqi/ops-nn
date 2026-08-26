@@ -21,7 +21,7 @@
     $$
     self[indices] = values
     $$
-    
+
   - accumulate = True:
 
     $$
