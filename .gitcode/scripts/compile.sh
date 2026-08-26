@@ -47,9 +47,9 @@ else
 fi
 
 case "${task_name}" in
-    x86_compile*)
+    x86_compile)
         bash build.sh --pkg --jit -f --cann_3rd_lib_path=/home/jenkins/opensource -j16
-        echo "exec cmd: [bash build.sh --pkg -f --soc=kirinx90 --cann_3rd_lib_path=${ASCEND_3RD_LIB_PATH} -j16]"
+        echo "exec cmd: [bash build.sh --pkg --jit -f --cann_3rd_lib_path=/home/jenkins/opensource -j16]"
         ;;
     x86_compile_ubuntu24)
         sed -i "1i set(CMAKE_EXPORT_COMPILE_COMMANDS ON)" "CMakeLists.txt"
