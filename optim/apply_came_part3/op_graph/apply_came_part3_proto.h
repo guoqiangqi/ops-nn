@@ -34,7 +34,7 @@ namespace ge {
  * @li sum_square_u: A 1-dimensional float32 tensor, shape must be [1].
  * @li global_shape: An optional 1-dimensional int64 tensor, shape must be [2],
  * value specifies the original shape (n, m), corresponding to N, M in the formula. \n
- * Default equals to u's shape. \n
+ * Default equals to grad's shape. \n
  *
  * @par Attributes:
  * use_first_moment: An optional Bool. If true, update the computed output m.

@@ -23,6 +23,8 @@
   s = \max\left(1,\frac{sum\_square\_u}{global\_n \times global\_m \times clip\_threshold}\right)
   $$
 
+  实现遵循A2的条件分支语义：仅当缩放值大于1时使用该值，其余情况使用1。
+
   $$
   m\_update_{i,j} = (1 - beta1) \times \frac{u_{i,j}}{s} + beta1 \times m_{i,j}
   $$
