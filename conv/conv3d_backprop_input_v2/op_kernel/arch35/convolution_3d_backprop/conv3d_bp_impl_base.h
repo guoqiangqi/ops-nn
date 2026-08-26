@@ -17,8 +17,8 @@
 #define CONV3D_BP_IMPL_ADVANCE_H
 
 #include "conv3d_bp_config_base.h"
-#include "conv3d_bp_func.h"
-#include "conv3d_bp_util.h"
+#include "conv3d_bp_func_arch35.h"
+#include "conv3d_bp_util_arch35.h"
 #include "basic_api/kernel_basic_intf.h"
 #include "kernel_common.h"
 
@@ -66,6 +66,7 @@ public:
         __aicore__ inline ContextData(){};
         DEFINE_STUCT_FIELD(TPipe, pipe_);
         DEFINE_STUCT_FIELD(const Conv3DBackpropInputArch35TilingData*, tiling_);
+        DEFINE_STUCT_FIELD(uint8_t, curEnableFullLoad_);
         DEFINE_STUCT_FIELD(uint64_t, mIter_);
         DEFINE_STUCT_FIELD(uint32_t, nIter_);
         DEFINE_STUCT_FIELD(uint64_t, kIter_);

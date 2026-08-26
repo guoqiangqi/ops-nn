@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -9,7 +9,7 @@
  */
 #include "aclnn_selu_backward.h"
 
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
@@ -59,6 +59,9 @@ static inline bool CheckNotNull(const aclTensor* gradOutput, const aclTensor* re
 
 static bool CheckDtypeValid(const aclTensor* gradOutput, const aclTensor* result, aclTensor* gradInput)
 {
+    OP_CHECK_DTYPE_NOT_SAME(gradOutput, result, return false);
+    OP_CHECK_DTYPE_NOT_SAME(gradOutput, gradInput, return false);
+
     auto supportList = GetDtypeSupportList();
     OP_CHECK_DTYPE_NOT_SUPPORT(gradOutput, supportList, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(result, supportList, return false);

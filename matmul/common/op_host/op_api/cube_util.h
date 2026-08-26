@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -10,7 +10,7 @@
 #pragma once
 
 #include "aclnn/aclnn_base.h"
-#include "op_api/op_api_def.h"
+#include "op_api/op_api_def_nn.h"
 #include "opdev/common_types.h"
 #include "opdev/platform.h"
 
@@ -26,12 +26,11 @@ bool CheckCubeMathType(const op::DataType cubeTensorDtype, int8_t cubeMathType);
 // 校验针对mm算子 tensor的dtype，cubeMathType的值是否符合预期
 bool CheckCubeMathTypeForMm(const op::DataType cubeTensorDtype, int8_t cubeMathType);
 
-// 校验针对addmm算子的输入shape检验其是否需要广播，是否可以广播需要预先校验
+// 校验Addmm/Baddbmm的bias是否需要相对矩阵乘输出进行广播
 bool CheckAddmmTensorShapeNeedBroadcast(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* self);
 
 // 校验针对Addmm算子的cubeMathType和平台是否符合预期
-bool CheckCubeMathTypeForAddMm(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* self,
-                               const aclTensor* out, int8_t cubeMathType);
+bool CheckCubeMathTypeForAddMm(int8_t cubeMathType);
 
 // 返回芯片对应支持的数据类型
 const std::initializer_list<op::DataType>& GetDtypeSupportListBySocVersion();
