@@ -601,7 +601,7 @@ bool Gatherv2TilingBase::IsSimtTwoDim()
 
 bool Gatherv2TilingBase::IsPcieThrough()
 {
-#ifdef METADEF_VERSION_NUM >= 90200000
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
     bool result = context_->GetPcieThroughFlag();
     OP_LOGI(context_, "------------IsPcieThrough:%s", (result ? "true" : "false"));
     return context_->GetPcieThroughFlag();

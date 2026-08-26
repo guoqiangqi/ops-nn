@@ -523,7 +523,7 @@ void ScatterTiling::SetTilingData()
 
 bool ScatterTiling::IsPcieThrough()
 {
-#ifdef METADEF_VERSION_NUM >= 90200000
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
     return context_->GetPcieThroughFlag();
 #else
     return false;
