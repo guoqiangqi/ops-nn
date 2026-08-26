@@ -618,8 +618,6 @@ static aclnnStatus CheckParams(const aclTensor* input, const aclTensorList* para
     CHECK_RET(CheckNotNull(input, params, train, output, hy, cy, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut),
               ACLNN_ERR_PARAM_NULLPTR);
 
-    // numLayers 必须为正整数：负值/0 经 (uint64_t) 转换后会让后续校验循环上界变为天文数字级，
-    // 导致校验卡死或超时，这里在入口处提前拦截
     OP_CHECK(
         numLayers > 0,
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "numLayers should be a positive integer, but %lld was obtained.", numLayers),
