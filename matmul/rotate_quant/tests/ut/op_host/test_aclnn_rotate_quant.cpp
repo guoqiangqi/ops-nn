@@ -335,8 +335,8 @@ TEST_F(l2_rotate_quant_test, ascend910B1_rotate_quant_n_not_divisible_fail)
     EXPECT_NE(aclRet, ACLNN_SUCCESS);
 }
 
-// empty tensor should be intercepted
-TEST_F(l2_rotate_quant_test, ascend910B1_rotate_quant_empty_tensor_fail)
+// empty tensor
+TEST_F(l2_rotate_quant_test, ascend910B1_rotate_quant_empty_tensor)
 {
     TensorDesc x_desc = TensorDesc({0, 64}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc rot_desc = TensorDesc({64, 64}, ACL_BF16, ACL_FORMAT_ND);
@@ -354,7 +354,7 @@ TEST_F(l2_rotate_quant_test, ascend910B1_rotate_quant_empty_tensor_fail)
                         OUTPUT(y_desc, scale_desc));
     uint64_t workspace_size = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
-    EXPECT_NE(aclRet, ACLNN_SUCCESS);
+    EXPECT_EQ(aclRet, ACLNN_SUCCESS);
 }
 
 // SoC 版本错误
