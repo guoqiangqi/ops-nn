@@ -40,7 +40,8 @@ c10::SmallVector<int64_t, op_infer::SIZE> GetSituGluOutputShape(const at::Tensor
 }
 } // namespace
 
-at::Tensor situ_glu(const at::Tensor& x, const int64_t dim, const double beta, const double linear_beta, const bool activate_left)
+at::Tensor situ_glu(const at::Tensor& x, const int64_t dim, const double beta, const double linear_beta,
+                    const bool activate_left)
 {
     CheckNpuTensor(x, "x");
 
