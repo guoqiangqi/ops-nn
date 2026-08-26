@@ -110,13 +110,13 @@ static bool CheckShape(const aclTensor* selfTensor, const aclTensor* otherTensor
     }
     if (self[selfDimNum - 1] != other[otherDimNum - PENULTIMATE_DIM]) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "self's last dim and mat2's penultimate dim shoule be same, self [%ld], mat2 [%ld].",
+                "self's last dim and mat2's penultimate dim should be same, self [%ld], mat2 [%ld].",
                 self[selfDimNum - LAST_DIM], other[otherDimNum - PENULTIMATE_DIM]);
         return false;
     }
     if (self[FIRST_DIM] != other[FIRST_DIM] && self[FIRST_DIM] != 1 && other[FIRST_DIM] != 1) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "self's first dim and mat2's first dim shoule be same, or at least one of the self's first dim and "
+                "self's first dim and mat2's first dim should be same, or at least one of the self's first dim and "
                 "mat2's first dim is 1.Now self [%ld], mat2 [%ld].",
                 self[FIRST_DIM], other[FIRST_DIM]);
         return false;

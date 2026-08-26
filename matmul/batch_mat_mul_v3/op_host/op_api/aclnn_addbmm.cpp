@@ -110,7 +110,7 @@ static bool CheckShape(const aclTensor* selfTensor, const aclTensor* batch1Tenso
     // check batch1 last dim and batch2 penultimate dim is equal or not
     if (batch1[THIRD_DIM] != batch2[SECOND_DIM]) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "batch1's last dim and batch2's penultimate dim shoule be same, batch1 [%ld], batch2 [%ld].",
+                "batch1's last dim and batch2's penultimate dim should be same, batch1 [%ld], batch2 [%ld].",
                 batch1[THIRD_DIM], batch2[SECOND_DIM]);
         return false;
     }

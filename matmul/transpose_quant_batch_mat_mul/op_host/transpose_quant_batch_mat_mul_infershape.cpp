@@ -100,7 +100,7 @@ static bool CheckPerm(const TypedContinuousVector<int64_t>* permX1, const TypedC
 
     const auto permYAttr = permY->GetData();
     auto checkPermY = *permYAttr == 1 && *(permYAttr + 1) == 0 && *(permYAttr + 2) == 2;
-    CHECK(!checkPermY, CUBE_INNER_ERR_REPORT("TQBMM", "[InferShape] perm_y should {1, 0, 2}"), return false);
+    CHECK(!checkPermY, CUBE_INNER_ERR_REPORT("TQBMM", "[InferShape] perm_y should be {1, 0, 2}"), return false);
     return true;
 }
 
