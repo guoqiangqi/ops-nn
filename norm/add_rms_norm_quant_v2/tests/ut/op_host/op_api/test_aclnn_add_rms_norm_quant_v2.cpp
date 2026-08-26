@@ -28,19 +28,19 @@ protected:
     static void TearDownTestCase() { cout << "add_rms_norm_quant_v2_test TearDown" << endl; }
 };
 
-static aclnnStatus RunGammaShapeCase(op::SocVersion socVersion, const vector<int64_t>& gammaShape,
-                                     const vector<int64_t>& quantParamShape)
+static aclnnStatus RunGammaShapeCase(op::SocVersion socVersion, const vector<int64_t>& xShape,
+                                     const vector<int64_t>& gammaShape, const vector<int64_t>& quantParamShape)
 {
     op::SocVersionManager versionManager(socVersion);
-    auto x1 = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
-    auto x2 = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto x1 = TensorDesc(xShape, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto x2 = TensorDesc(xShape, ACL_FLOAT16, ACL_FORMAT_ND);
     auto gamma = TensorDesc(gammaShape, ACL_FLOAT16, ACL_FORMAT_ND);
     auto beta = TensorDesc(gammaShape, ACL_FLOAT16, ACL_FORMAT_ND);
     auto scales1 = TensorDesc(quantParamShape, ACL_FLOAT, ACL_FORMAT_ND);
     auto zeroPoints1 = TensorDesc(quantParamShape, ACL_INT32, ACL_FORMAT_ND);
-    auto y1 = TensorDesc({8, 64}, ACL_INT8, ACL_FORMAT_ND);
-    auto y2 = TensorDesc({8, 64}, ACL_INT8, ACL_FORMAT_ND);
-    auto xOut = TensorDesc({8, 64}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto y1 = TensorDesc(xShape, ACL_INT8, ACL_FORMAT_ND);
+    auto y2 = TensorDesc(xShape, ACL_INT8, ACL_FORMAT_ND);
+    auto xOut = TensorDesc(xShape, ACL_FLOAT16, ACL_FORMAT_ND);
 
     auto ut = OP_API_UT(
         aclnnAddRmsNormQuantV2,
@@ -127,32 +127,47 @@ static aclnnStatus RunLegacyResOnlyCase(op::SocVersion socVersion)
 
 TEST_F(l2_add_rms_norm_quant_v2_test, gamma_2d_leading_one_keeps_910b_compatibility)
 {
-    EXPECT_EQ(RunGammaShapeCase(op::SocVersion::ASCEND910B, {1, 64}, {1}), ACLNN_SUCCESS);
+    EXPECT_EQ(RunGammaShapeCase(op::SocVersion::ASCEND910B, {8, 64}, {1, 64}, {1}), ACLNN_SUCCESS);
 }
 
 TEST_F(l2_add_rms_norm_quant_v2_test, gamma_2d_leading_one_keeps_910_93_compatibility)
 {
-    EXPECT_EQ(RunGammaShapeCase(op::SocVersion::ASCEND910_93, {1, 64}, {1}), ACLNN_SUCCESS);
+    EXPECT_EQ(RunGammaShapeCase(op::SocVersion::ASCEND910_93, {8, 64}, {1, 64}, {1}), ACLNN_SUCCESS);
 }
 
 TEST_F(l2_add_rms_norm_quant_v2_test, gamma_2d_leading_one_keeps_310p_compatibility)
 {
-    EXPECT_EQ(RunGammaShapeCase(op::SocVersion::ASCEND310P, {1, 64}, {1}), ACLNN_SUCCESS);
+    EXPECT_EQ(RunGammaShapeCase(op::SocVersion::ASCEND310P, {8, 64}, {1, 64}, {1}), ACLNN_SUCCESS);
 }
 
 TEST_F(l2_add_rms_norm_quant_v2_test, gamma_2d_leading_one_keeps_ascend950_compatibility)
 {
-    EXPECT_EQ(RunGammaShapeCase(op::SocVersion::ASCEND950, {1, 64}, {64}), ACLNN_SUCCESS);
+    EXPECT_EQ(RunGammaShapeCase(op::SocVersion::ASCEND950, {8, 64}, {1, 64}, {64}), ACLNN_SUCCESS);
 }
 
 TEST_F(l2_add_rms_norm_quant_v2_test, gamma_2d_matching_x_is_not_squeezed_on_ascend950)
 {
-    EXPECT_EQ(RunGammaShapeCase(op::SocVersion::ASCEND950, {8, 64}, {8, 64}), ACLNN_SUCCESS);
+    EXPECT_EQ(RunGammaShapeCase(op::SocVersion::ASCEND950, {8, 64}, {8, 64}, {8, 64}), ACLNN_SUCCESS);
 }
 
 TEST_F(l2_add_rms_norm_quant_v2_test, gamma_2d_not_matching_x_is_rejected_on_ascend950)
 {
-    EXPECT_EQ(RunGammaShapeCase(op::SocVersion::ASCEND950, {2, 64}, {2, 64}), ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(RunGammaShapeCase(op::SocVersion::ASCEND950, {8, 64}, {2, 64}, {2, 64}), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_accepts_multi_axis_gamma_suffix_through_rank7)
+{
+    const vector<int64_t> xShape = {2, 1, 2, 2, 2, 2, 2, 8};
+    for (size_t gammaRank = 1; gammaRank < xShape.size(); ++gammaRank) {
+        SCOPED_TRACE("gammaRank=" + to_string(gammaRank));
+        const vector<int64_t> gammaShape(xShape.end() - gammaRank, xShape.end());
+        EXPECT_EQ(RunGammaShapeCase(op::SocVersion::ASCEND950, xShape, gammaShape, gammaShape), ACLNN_SUCCESS);
+    }
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_rejects_gamma_rank_greater_than_x)
+{
+    EXPECT_EQ(RunGammaShapeCase(op::SocVersion::ASCEND950, {8, 64}, {1, 8, 64}, {1, 8, 64}), ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_requires_x_out)
@@ -189,6 +204,67 @@ TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_accepts_binary_dtype_tuple)
     testCase.zeroPoints1Dtype = ACL_FLOAT16;
     testCase.hasZeroPoints1 = true;
     EXPECT_EQ(RunAscend950V2Case(testCase), ACLNN_SUCCESS);
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_accepts_all_binary_dtype_tuples)
+{
+    struct QuantDtypeTuple {
+        aclDataType x;
+        aclDataType scales;
+        aclDataType zeroPoints;
+        bool hasZeroPoints;
+    };
+    const array<QuantDtypeTuple, 12> validTuples = {{
+        {ACL_FLOAT16, ACL_FLOAT16, ACL_INT32, false},
+        {ACL_FLOAT16, ACL_FLOAT, ACL_INT32, false},
+        {ACL_BF16, ACL_BF16, ACL_INT32, false},
+        {ACL_BF16, ACL_FLOAT, ACL_INT32, false},
+        {ACL_FLOAT, ACL_FLOAT, ACL_INT32, false},
+        {ACL_FLOAT16, ACL_FLOAT, ACL_INT32, true},
+        {ACL_BF16, ACL_FLOAT, ACL_INT32, true},
+        {ACL_FLOAT, ACL_FLOAT, ACL_FLOAT, true},
+        {ACL_FLOAT16, ACL_FLOAT16, ACL_FLOAT16, true},
+        {ACL_BF16, ACL_BF16, ACL_BF16, true},
+        {ACL_FLOAT16, ACL_FLOAT, ACL_FLOAT, true},
+        {ACL_BF16, ACL_FLOAT, ACL_FLOAT, true},
+    }};
+
+    for (size_t index = 0; index < validTuples.size(); ++index) {
+        SCOPED_TRACE("validTupleIndex=" + to_string(index));
+        const auto& tuple = validTuples[index];
+        Ascend950V2Case testCase(tuple.x);
+        testCase.scales1Dtype = tuple.scales;
+        testCase.zeroPoints1Dtype = tuple.zeroPoints;
+        testCase.hasZeroPoints1 = tuple.hasZeroPoints;
+        EXPECT_EQ(RunAscend950V2Case(testCase), ACLNN_SUCCESS);
+    }
+}
+
+TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_rejects_invalid_binary_dtype_tuples)
+{
+    struct QuantDtypeTuple {
+        aclDataType x;
+        aclDataType scales;
+        aclDataType zeroPoints;
+        bool hasZeroPoints;
+    };
+    const array<QuantDtypeTuple, 5> invalidTuples = {{
+        {ACL_FLOAT, ACL_FLOAT16, ACL_INT32, false},
+        {ACL_FLOAT16, ACL_BF16, ACL_INT32, false},
+        {ACL_BF16, ACL_BF16, ACL_FLOAT, true},
+        {ACL_FLOAT, ACL_FLOAT, ACL_INT32, true},
+        {ACL_FLOAT16, ACL_FLOAT16, ACL_INT32, true},
+    }};
+
+    for (size_t index = 0; index < invalidTuples.size(); ++index) {
+        SCOPED_TRACE("invalidTupleIndex=" + to_string(index));
+        const auto& tuple = invalidTuples[index];
+        Ascend950V2Case testCase(tuple.x);
+        testCase.scales1Dtype = tuple.scales;
+        testCase.zeroPoints1Dtype = tuple.zeroPoints;
+        testCase.hasZeroPoints1 = tuple.hasZeroPoints;
+        EXPECT_EQ(RunAscend950V2Case(testCase), ACLNN_ERR_PARAM_INVALID);
+    }
 }
 
 TEST_F(l2_add_rms_norm_quant_v2_test, ascend950_accepts_zero_points2_without_scales2)
