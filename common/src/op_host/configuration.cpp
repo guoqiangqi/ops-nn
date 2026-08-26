@@ -16,8 +16,7 @@
 #include "configuration.h"
 #include <fstream>
 #include <sstream>
-
-#include "mmpa/mmpa_api.h"
+#include <dlfcn.h>
 
 #include "kb_log.h"
 #include "file_utils.h"
@@ -36,10 +35,10 @@ Configuration& Configuration::Instance() {
 }
 
 Status Configuration::InitCannKbLibPath() {
-  mmDlInfo dlinfo;
+  Dl_info dlinfo;
   Configuration& (*instance_ptr)() = &Configuration::Instance;
   RTKB_CHECK(instance_ptr == nullptr, CANNKB_LOGE("Get configuration instance failed."), return FAILED);
-  if (mmDladdr(reinterpret_cast<void*>(instance_ptr), &dlinfo) != EN_OK) {
+  if (dladdr(reinterpret_cast<void*>(instance_ptr), &dlinfo) == 0) {
     CANNKB_LOGE("Can not find cannkb lib");
     return FAILED;
   }
