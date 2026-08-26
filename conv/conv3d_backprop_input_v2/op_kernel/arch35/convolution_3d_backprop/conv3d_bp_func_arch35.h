@@ -950,8 +950,6 @@ static __aicore__ inline void InitFirstIterState(Intf* self)
     self->ctx.isFirstIter_ = false;
     self->ctx.isLoadA1_ = true;
     self->ctx.isFreeA1_ = false;
-    self->ctx.a1PingPongFlag_ = true;
-    self->ctx.b1PingPongFlag_ = true;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         self->ctx.rearrangeHIndex_ = 0;
         self->ctx.rearrangeWIndex_ = 0;
@@ -1171,6 +1169,23 @@ struct End {
             if (self->ctx.tiling_->cl0Pbuffer > 1) {
                 WaitFlag<HardEvent::FIX_M>(GetL0cEventIdByFlag(!self->ctx.l0cPingPongFlag_));
                 SetFlag<HardEvent::FIX_M>(GetL0cEventIdByFlag(!self->ctx.l0cPingPongFlag_));
+            }
+        }
+
+        if ASCEND_IS_AIC_SCALAR {
+            WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PING);
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PING);
+            if (self->ctx.tiling_->al1Pbuffer > 1) {
+                WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PONG);
+                SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_A1_PONG);
+            }
+            if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
+                WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PING);
+                SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PING);
+                if (self->ctx.tiling_->bl1Pbuffer > 1) {
+                    WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PONG);
+                    SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID_L1_B1_PONG);
+                }
             }
         }
 
