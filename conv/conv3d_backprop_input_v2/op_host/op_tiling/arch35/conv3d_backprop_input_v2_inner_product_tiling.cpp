@@ -806,7 +806,7 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(const CoreTilingParams& c
     dxt.set_iterateOrder(l1Params.iterateOrder);
     dxt.set_enableVecTrans(tilingRunInfo_.enableVecTransFlag);
     dxt.set_enableFullLoad(tilingRunInfo_.enableFullLoadTiling);
-    if ((tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK || runInfo_.stride_d > runInfo_.kernel_d) && !hasBiasFlag_) {
+    if (tilingRunInfo_.tilingHkWkMode != NO_TILING_HWK || runInfo_.stride_d > runInfo_.kernel_d) {
         dxt.set_initOutputFlag(runInfo_.initOutputFlag);
     }
     dxt.set_isBiasFullLoad(l1Params.isBiasFullLoad);
@@ -1060,9 +1060,6 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::DoLibApiTiling()
 {
     OP_LOGD(opName_, "Enable inneProduct tiling");
     if (isGetTilingFromRepo) {
-        if (hasBiasFlag_) {
-            tilingData_.set_initOutputFlag(0);
-        }
         OP_LOGD(context_->GetNodeName(),
                 "Conv3DBackpropInputV2 AscendC: InnerProduct get tiling from knowledge_tiling success.");
         PrintTilingSummary();
