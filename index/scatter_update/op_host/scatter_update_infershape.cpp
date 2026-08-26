@@ -59,7 +59,7 @@ static ge::graphStatus InferShape4ScatterUpdate(gert::InferShapeContext* context
 IMPL_OP(ScatterUpdate)
     .InferShape(InferShape4ScatterUpdate)
     .InferDataType(InferDataType4ScatterUpdate)
-#ifdef METADEF_VERSION_NUM >= 90200000
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
     .SetSupportPcieThrough()
 #endif
     ;

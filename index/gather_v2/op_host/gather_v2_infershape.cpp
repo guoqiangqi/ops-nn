@@ -15,6 +15,7 @@
 #include "log/log.h"
 #include "register/op_impl_registry.h"
 #include "util/const_util.h"
+#include "version/metadef_version.h"
 #include <string>
 #include <sstream>
 
@@ -217,7 +218,7 @@ static ge::graphStatus InferShapeForGather(gert::InferShapeContext* context)
 IMPL_OP_INFERSHAPE(GatherV2)
     .InferShape(InferShapeForGatherV2)
     .InputsDataDependency({INPUT_IDX_AXIS})
-#ifdef METADEF_VERSION_NUM >= 90200000
+#if defined(METADEF_VERSION_NUM) && METADEF_VERSION_NUM >= 90200000
     .SetSupportPcieThrough()
 #endif
     ;
