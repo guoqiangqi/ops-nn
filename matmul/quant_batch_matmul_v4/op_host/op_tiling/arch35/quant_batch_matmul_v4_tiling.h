@@ -73,10 +73,6 @@ constexpr uint64_t N_ALIGN_SIZE = 8;
 
 constexpr int64_t B64_BITS = 64;
 constexpr int64_t B8_BITS = 8;
-constexpr int64_t BLK_NUM_V100 = 32;
-constexpr int64_t L0A_SIZE_V100 = 65536;
-constexpr int64_t L0B_SIZE_V100 = 65536;
-constexpr int64_t L0C_SIZE_V100 = 262144;
 constexpr int64_t MTE2_MIN_LOAD_SIZE_V100 = 32768; // 实测16KB带宽较差，此处取32KB
 constexpr int64_t MIN_CACHE_LINE_V100 = 128;
 constexpr int64_t CACHE_LINE_V100 = 256;
@@ -175,6 +171,7 @@ protected:
     matmul_v4::QuantBatchMatmulInfo inputParams_;
     uint32_t aivNum_;
     uint32_t aicNum_;
+    uint32_t vecRegLen_;
     std::unique_ptr<QuantBatchMatmulV4CompileInfo> compileInfoPtr_;
 
 private:

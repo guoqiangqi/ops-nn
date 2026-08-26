@@ -29,6 +29,7 @@ struct WeightQuantMxSwatPlatformParam {
     uint64_t l0aSize = 0UL;
     uint64_t l0bSize = 0UL;
     uint64_t l0cSize = 0UL;
+    uint64_t vecRegLen = 0UL;
 };
 
 struct WeightQuantMxSwatShapeParam {

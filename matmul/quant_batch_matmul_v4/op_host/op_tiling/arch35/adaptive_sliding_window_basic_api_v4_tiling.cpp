@@ -40,7 +40,6 @@ constexpr uint64_t PER_BLOCK_SIZE = 128;
 constexpr size_t DIM_NUM_TWO = 2;
 
 // 控核比例
-constexpr uint32_t CORE_RATIO = 2U;
 } // namespace
 
 namespace optiling {
@@ -336,10 +335,10 @@ bool AdaptiveSlidingWindowBasicTilingV4::CheckCoreNum() const
 {
     auto aicNum = compileInfoPtr_->aicNum;
     auto aivNum = compileInfoPtr_->aivNum;
-    if (aivNum != CORE_RATIO * aicNum) {
+    if (aicNum == 0 || aivNum == 0) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(inputParams_.opName, "aicNum, aivNum",
                                                std::to_string(aicNum) + ", " + std::to_string(aivNum),
-                                               "aicNum:aivNum must be 1:2");
+                                               "aicNum and aivNum must be greater than 0");
         return false;
     }
     return true;

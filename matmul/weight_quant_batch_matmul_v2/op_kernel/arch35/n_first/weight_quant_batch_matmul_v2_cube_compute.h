@@ -364,10 +364,13 @@ __aicore__ inline void WQBMM_CUBE_COMPUTE_CLASS::Init(uint64_t totalSize, uint64
     uint64_t biasL1Space = matmulTiling->isBias ? 4 * KB_UNIT : 0; // bias单块分配4K空间
     uint64_t aF16L1Offset = weightL1Space + biasL1Space;           // A要跳过WeightL1_P0 + Bias_P0
     if constexpr (IsSameType<yType, int8_t>::value) {
-        uint64_t aF16L1Space = 504 * KB_UNIT - DOUBLE_BUFFER_NUM * aF16L1Offset; // L1上A可占据剩余空间
+        constexpr uint64_t quantScaleL1Space = 8 * 1024;
+        uint64_t aF16L1Space = (ASC_L1_SIZE - quantScaleL1Space) / sizeof(xType) -
+                               DOUBLE_BUFFER_NUM * aF16L1Offset; // L1上A可占据剩余空间
         aF16L1DbOffset_ = aF16L1Space >> 1;
     } else if (matmulTiling->isBias) {
-        uint64_t aF16L1Space = L1_SIZE * KB_UNIT - DOUBLE_BUFFER_NUM * aF16L1Offset; // L1上A可占据剩余空间
+        uint64_t aF16L1Space = ASC_L1_SIZE / sizeof(xType) -
+                               DOUBLE_BUFFER_NUM * aF16L1Offset; // L1上A可占据剩余空间
         aF16L1DbOffset_ = aF16L1Space >> 1;
         if constexpr (IsSameType<biasType, float>::value) {
             biasL1_ = LocalTensor<biasType>(TPosition::TSCM, (weightL1Space >> 1) * sizeof(biasType),
@@ -379,7 +382,7 @@ __aicore__ inline void WQBMM_CUBE_COMPUTE_CLASS::Init(uint64_t totalSize, uint64
             biasL1DbOffset_ = aF16L1Space + biasL1Space;
         }
     } else {
-        aF16L1DbOffset_ = 256 * KB_UNIT - weightL1Space;
+        aF16L1DbOffset_ = ASC_L1_SIZE / DOUBLE_BUFFER_NUM / sizeof(xType) - weightL1Space;
     }
     aF16L1_ = LocalTensor<xType>(TPosition::TSCM, aF16L1Offset * sizeof(xType),
                                  totalSize / sizeof(xType) - aF16L1Offset);

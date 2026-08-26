@@ -111,7 +111,8 @@ ge::graphStatus QuantBatchMatmulV4WeightQuantMxSwatTiling::DoOpTiling()
                                                aicoreParams_.l1Size,
                                                aicoreParams_.l0aSize,
                                                aicoreParams_.l0bSize,
-                                               aicoreParams_.l0cSize};
+                                               aicoreParams_.l0cSize,
+                                               vecRegLen_};
     WeightQuantMxSwatShapeParam shape = {inputParams_.mSize, inputParams_.nSize, inputParams_.kSize};
     std::string reason;
     WeightQuantMxSwatTilingSolver doubleBufferSolver(DB_SIZE);

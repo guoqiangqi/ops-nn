@@ -30,10 +30,6 @@ constexpr int32_t DB_BUFFER = 2;
 constexpr int32_t EXTRA_GROUP_NUM = 2;
 constexpr uint64_t NK_ALIGN_SIZE = 64; // 当前仅支持B矩阵64对齐
 
-constexpr int64_t BLK_NUM_V100 = 32;
-constexpr int64_t L0A_SIZE_V100 = 64 * 1024;
-constexpr int64_t L0C_SIZE_V100 = 256 * 1024;
-constexpr int64_t UB_SIZE_V100 = 248 * 1024;           // 当前框架获取的UB空间为240KB，问题解决后删除
 constexpr int64_t MTE2_MIN_LOAD_SIZE_V100 = 32 * 1024; // 实测16KB带宽较差，此处取32KB
 constexpr int64_t MIN_CACHE_LINE_V100 = 128;
 constexpr int64_t CACHE_LINE_V100 = 256;
@@ -96,9 +92,18 @@ ge::graphStatus WeightQuantBatchMatmulV2RegBase::DoOpTiling()
     tilingData_->mSize = matmulInfoPtr_->mSize;
 
     PlatformParam platformParam = {
-        compileInfoPtr_->aicNum, compileInfoPtr_->aicNum, UB_SIZE_V100,  static_cast<int64_t>(compileInfoPtr_->l1Size),
-        L0A_SIZE_V100,           L0A_SIZE_V100,           L0C_SIZE_V100, CACHE_LINE_V100,
-        MIN_CACHE_LINE_V100,     FREQUENCY_v100,          HBM_BW_V100,   L2_BW_V100};
+        compileInfoPtr_->aicNum,
+        compileInfoPtr_->aicNum,
+        static_cast<int64_t>(compileInfoPtr_->ubSize),
+        static_cast<int64_t>(compileInfoPtr_->l1Size),
+        static_cast<int64_t>(compileInfoPtr_->l0aSize),
+        static_cast<int64_t>(compileInfoPtr_->l0bSize),
+        static_cast<int64_t>(compileInfoPtr_->l0cSize),
+        CACHE_LINE_V100,
+        MIN_CACHE_LINE_V100,
+        FREQUENCY_v100,
+        HBM_BW_V100,
+        L2_BW_V100};
     tilingSolver_.SetPlatformParam(platformParam);
     tilingSolver_.SetShape(matmulInfoPtr_->mSize, matmulInfoPtr_->nSize, matmulInfoPtr_->kSize,
                            matmulInfoPtr_->groupSize);
@@ -215,7 +220,7 @@ void WeightQuantBatchMatmulV2RegBase::SetMatmulTiling()
     tilingData_->matmulTiling.dbL0A = DB_BUFFER;
     tilingData_->matmulTiling.dbL0B = DB_BUFFER;
     int32_t dbL0C = tilingRes.basicBlock.baseM * tilingRes.basicBlock.baseN * sizeof(float) * DB_BUFFER <=
-                            L0C_SIZE_V100 ?
+                            compileInfoPtr_->l0cSize ?
                         DB_BUFFER :
                         1;
     tilingData_->matmulTiling.dbL0C = dbL0C;

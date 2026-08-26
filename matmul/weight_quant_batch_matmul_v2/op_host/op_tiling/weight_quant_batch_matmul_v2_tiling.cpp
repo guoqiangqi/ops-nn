@@ -24,7 +24,6 @@ using Ops::NN::TilingPrepareForOpCache;
 
 namespace {
 // aiv和aic核数比例
-constexpr uint32_t CORE_RATIO = 2U;
 } // namespace
 
 constexpr int64_t ENABLE_UNCACHE_INDEX = 6;
@@ -930,10 +929,11 @@ bool CheckCoreNum(const WeightQuantBatchMatmulInfo* inputParams, const gert::Til
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     auto aivNum = ascendcPlatform.GetCoreNumAiv();
     auto aicNum = ascendcPlatform.GetCoreNumAic();
-    OP_TILING_CHECK(
-        aivNum != CORE_RATIO * aicNum,
-        OP_LOGE(inputParams->opName, "aicNum:aivNum should be 1:2, actual aicNum: %u, aivNum: %u.", aicNum, aivNum),
-        return false);
+    OP_TILING_CHECK(aicNum == 0 || aivNum == 0,
+                    OP_LOGE(inputParams->opName, "aicNum and aivNum must be greater than 0, actual aicNum: %u, "
+                                                     "aivNum: %u.",
+                            aicNum, aivNum),
+                    return false);
 
     return true;
 }

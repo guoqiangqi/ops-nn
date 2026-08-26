@@ -166,10 +166,10 @@ public:
         //  L1 (0~512KB): WeightL1_P0(128KB) | AL1_P0(128KB) | AL1_P1(128KB) | WeightL1_P1(128KB)
         uint64_t biasL1Space = isBias_ ? 4 * KB_ELEM<ElementA> : 0; // bias单块分配4K空间
         uint64_t weightL1Space = Get<1>(params.tileShapeL1) * Get<3>(params.tileShapeL1);
-        weightF16L1DbOffset_ = L1_SIZE * KB_ELEM<half> - weightL1Space;
+        weightF16L1DbOffset_ = ASC_L1_SIZE / sizeof(half) - weightL1Space;
         uint64_t aF16L1Offset = weightL1Space + biasL1Space; // A要跳过WeightL1_P0 + Bias_P0
         if (isBias_) {
-            uint64_t aF16L1Space = L1_SIZE * KB_ELEM<ElementA> -
+            uint64_t aF16L1Space = ASC_L1_SIZE / sizeof(ElementA) -
                                    DOUBLE_BUFFER_NUM * aF16L1Offset; // L1上A可占据剩余空间
             aF16L1DbOffset_ = aF16L1Space >> 1;
             if constexpr (IsSameType<ElementBias, float>::value) {
@@ -180,8 +180,7 @@ public:
                 biasL1DbOffset_ = aF16L1Space + biasL1Space;
             }
         } else {
-            // 256KB
-            aF16L1DbOffset_ = 256 * KB_ELEM<ElementA> - weightL1Space;
+            aF16L1DbOffset_ = ASC_L1_SIZE / DOUBLE_BUFFER_NUM / sizeof(ElementA) - weightL1Space;
         }
         // 3、kbL1
         aL1Count_ = CeilDiv(kSize_, static_cast<uint64_t>(Get<3>(params.tileShapeL1)));
@@ -453,7 +452,6 @@ private:
     }
 
     static constexpr uint8_t AIV_NUM = AivNum;
-    static constexpr int64_t L1_SIZE = 512;
     static constexpr uint64_t SINGLE_BUFFER_NUM = 1;
     static constexpr uint64_t DOUBLE_BUFFER_NUM = 2;
     static constexpr uint64_t SYNC_AIV_AIC_FLAG = 8;

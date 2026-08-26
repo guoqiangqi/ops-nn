@@ -15,6 +15,7 @@
 #pragma once
 
 #include "tool.h"
+#include "utils/base/sys_constants.h"
 
 using AscendC::GlobalTensor;
 using AscendC::LocalTensor;
@@ -70,11 +71,11 @@ private:
     TEventID eventIdsMToFix_[2];
     TEventID eventIdsFixToM_[2];
 
-    static constexpr int32_t L0C_BUFFER_SIZE = 262144;
-    static constexpr int32_t L0A_BUFFER_SIZE = 65536;
-    static constexpr int32_t L0B_BUFFER_SIZE = 65536;
-    static constexpr int32_t BIAS_TABLE_SIZE = 4096;
-    static constexpr int32_t BUFFER_HALF_SHL = 15;
+    static constexpr int32_t L0C_BUFFER_SIZE = static_cast<int32_t>(ASC_L0C_SIZE);
+    static constexpr int32_t L0A_BUFFER_SIZE = static_cast<int32_t>(ASC_L0A_SIZE);
+    static constexpr int32_t L0B_BUFFER_SIZE = static_cast<int32_t>(ASC_L0B_SIZE);
+    static constexpr int32_t BIAS_TABLE_SIZE = static_cast<int32_t>(ASC_BT_SIZE);
+    static constexpr int32_t DOUBLE_BUFFER = 2;
 
     int64_t madLoopIdx_ = 0;
     int64_t totalKLoopIdx_ = 0; // 第几次K的循环，由外部控制, 用于获取当前iterate实际的K方向计算量
@@ -217,7 +218,8 @@ template <typename xType, typename wType, typename biasType, typename yType, typ
 __aicore__ inline void MatmulCustomImpl<xType, wType, biasType, yType, scaleType, aTrans, bTrans, inputWType>::Iterate(
     bool enPartialSum)
 {
-    LocalTensor<float> cL0Tensor = cL0Tensor_[(madLoopIdx_ & 1) << BUFFER_HALF_SHL];
+    LocalTensor<float> cL0Tensor =
+        cL0Tensor_[(madLoopIdx_ & 1) * L0C_BUFFER_SIZE / DOUBLE_BUFFER / sizeof(float)];
     LocalTensor<aL0DataType> aL0Tensor;
     LocalTensor<bL0DataType> bL0Tensor;
     LocalTensor<float> biasBtTensor;
@@ -233,8 +235,8 @@ __aicore__ inline void MatmulCustomImpl<xType, wType, biasType, yType, scaleType
     for (int32_t kL0Idx = 0; kL0Idx < stepK; kL0Idx++) {
         int32_t baseK = (kL0Idx == stepK - 1) ? kAL1Size_ - kL0Idx * matmulTiling_->baseK : matmulTiling_->baseK;
         kFractalIdx += kL0Idx;
-        aL0Tensor = aL0Tensor_[(kFractalIdx & 1) << BUFFER_HALF_SHL];
-        bL0Tensor = bL0Tensor_[(kFractalIdx & 1) << BUFFER_HALF_SHL];
+        aL0Tensor = aL0Tensor_[(kFractalIdx & 1) * L0A_BUFFER_SIZE / DOUBLE_BUFFER / sizeof(aL0DataType)];
+        bL0Tensor = bL0Tensor_[(kFractalIdx & 1) * L0B_BUFFER_SIZE / DOUBLE_BUFFER / sizeof(bL0DataType)];
         WaitFlag<HardEvent::M_MTE1>(eventIdsMToMte1_[kFractalIdx & 1]);
         CopyAMatrixL1ToL0A(aL0Tensor, kL0Idx, baseK);
         CopyBMatrixL1ToL0B(bL0Tensor, kL0Idx, baseK);
@@ -271,7 +273,8 @@ template <typename xType, typename wType, typename biasType, typename yType, typ
 __aicore__ inline void MatmulCustomImpl<xType, wType, biasType, yType, scaleType, aTrans, bTrans,
                                         inputWType>::GetTensorC(const GlobalTensor<yType>& outTensor)
 {
-    LocalTensor<float> cL0Tensor = cL0Tensor_[(madLoopIdx_ & 1) << BUFFER_HALF_SHL];
+    LocalTensor<float> cL0Tensor =
+        cL0Tensor_[(madLoopIdx_ & 1) * L0C_BUFFER_SIZE / DOUBLE_BUFFER / sizeof(float)];
     AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixParams;
     fixParams.nSize = singleN_;
     fixParams.mSize = singleM_;

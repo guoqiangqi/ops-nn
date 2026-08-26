@@ -83,18 +83,33 @@ private:
     static constexpr uint32_t L0AB_B4_OFFSET_ELEM = 128 * 512;
     static constexpr uint32_t L0C_B32_OFFSET_ELEM = 128 * 128;
 
-    // L1共512KB，分完B和A/B scale之后剩余空间全部分给A
-    //   0 ~ 256KB: | B_P0 (64KB)  | A_SCALE_P0 (32KB) | B_SCALE_P0 (32KB) | A_P0 (128KB) |
-    // 256 ~ 512KB: | A_P1 (128KB) | B_SCALE_P1 (32KB) | A_SCALE_P1 (32KB) | B_P1 (64KB)  |
-    static constexpr uint32_t A_B4_L1_BUFFER_OFFSET_ELEM = 128 * 1024 * 2;
-    static constexpr uint32_t B_B4_L1_BUFFER_OFFSET_ELEM = 448 * 1024 * 2;
-    static constexpr uint32_t A_SCALE_B8_L1_BUFFER_OFFSET_ELEM = 352 * 1024;
-    static constexpr uint32_t B_SCALE_B8_L1_BUFFER_OFFSET_ELEM = 288 * 1024;
+    // L1分成两个对称半区，每个半区按 B:A_SCALE:B_SCALE:A = 2:1:1:4 布局。
+    static constexpr uint64_t B_L1_BUFFER_SIZE_BYTE = L1_BUFFER_SIZE_BYTE / 8;
+    static constexpr uint64_t SCALE_L1_BUFFER_SIZE_BYTE = L1_BUFFER_SIZE_BYTE / 16;
+    static constexpr uint64_t A_SCALE_L1_BUFFER_BASE_BYTE = B_L1_BUFFER_SIZE_BYTE;
+    static constexpr uint64_t B_SCALE_L1_BUFFER_BASE_BYTE =
+        A_SCALE_L1_BUFFER_BASE_BYTE + SCALE_L1_BUFFER_SIZE_BYTE;
+    static constexpr uint64_t A_L1_BUFFER_BASE_BYTE = B_SCALE_L1_BUFFER_BASE_BYTE + SCALE_L1_BUFFER_SIZE_BYTE;
+    static constexpr uint64_t B4_ELEM_PER_BYTE = 2;
+
+    static constexpr uint64_t A_B4_L1_BUFFER_OFFSET_ELEM =
+        (L1_BUFFER_SIZE_BYTE / DOUBLE_BUFFER_NUM - A_L1_BUFFER_BASE_BYTE) * B4_ELEM_PER_BYTE;
+    static constexpr uint64_t B_B4_L1_BUFFER_OFFSET_ELEM =
+        (L1_BUFFER_SIZE_BYTE - B_L1_BUFFER_SIZE_BYTE) * B4_ELEM_PER_BYTE;
+    static constexpr uint64_t A_SCALE_B8_L1_BUFFER_OFFSET_ELEM =
+        L1_BUFFER_SIZE_BYTE - B_L1_BUFFER_SIZE_BYTE - SCALE_L1_BUFFER_SIZE_BYTE -
+        A_SCALE_L1_BUFFER_BASE_BYTE;
+    static constexpr uint64_t B_SCALE_B8_L1_BUFFER_OFFSET_ELEM =
+        L1_BUFFER_SIZE_BYTE - B_L1_BUFFER_SIZE_BYTE - SCALE_L1_BUFFER_SIZE_BYTE * DOUBLE_BUFFER_NUM -
+        B_SCALE_L1_BUFFER_BASE_BYTE;
 
     LocalTensor<wType> bL1_{AscendC::TPosition::B1, 0, L1_BUFFER_SIZE_BYTE};
-    LocalTensor<xScaleType> aScaleL1_{AscendC::TPosition::A1, 64 * 1024, L1_BUFFER_SIZE_BYTE - 64 * 1024};
-    LocalTensor<wScaleType> bScaleL1_{AscendC::TPosition::B1, 96 * 1024, L1_BUFFER_SIZE_BYTE - 96 * 1024};
-    LocalTensor<xType> aL1_{AscendC::TPosition::A1, 128 * 1024, L1_BUFFER_SIZE_BYTE - 128 * 1024};
+    LocalTensor<xScaleType> aScaleL1_{AscendC::TPosition::A1, A_SCALE_L1_BUFFER_BASE_BYTE,
+                                     L1_BUFFER_SIZE_BYTE - A_SCALE_L1_BUFFER_BASE_BYTE};
+    LocalTensor<wScaleType> bScaleL1_{AscendC::TPosition::B1, B_SCALE_L1_BUFFER_BASE_BYTE,
+                                     L1_BUFFER_SIZE_BYTE - B_SCALE_L1_BUFFER_BASE_BYTE};
+    LocalTensor<xType> aL1_{AscendC::TPosition::A1, A_L1_BUFFER_BASE_BYTE,
+                            L1_BUFFER_SIZE_BYTE - A_L1_BUFFER_BASE_BYTE};
 
     LocalTensor<xType> aL0_{AscendC::TPosition::A2, 0, L0A_BUFFER_SIZE_BYTE};
     LocalTensor<wType> bL0_{AscendC::TPosition::B2, 0, L0B_BUFFER_SIZE_BYTE};

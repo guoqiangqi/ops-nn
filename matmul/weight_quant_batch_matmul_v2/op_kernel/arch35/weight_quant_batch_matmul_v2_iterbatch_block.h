@@ -21,11 +21,11 @@
 #include "kernel_operator.h"
 #endif
 #include "lib/matmul_intf.h"
+#include "utils/base/sys_constants.h"
 #include "../tool.h"
 #include "weight_quant_batch_matmul_v2_arch35_tiling_data.h"
 
 namespace WeightQuantBatchMatmulV2::Arch35 {
-constexpr uint64_t L0C_SIZE_256K = 256 * 1024UL;
 constexpr uint8_t NO_NEED_BROADCAST = 0;
 constexpr uint8_t A_NEED_BROADCAST = 1;
 constexpr uint8_t B_NEED_BROADCAST = 2;
@@ -101,8 +101,8 @@ __aicore__ inline void WeightQuantBmmIterBatchBlock::Init(
 
     params_.useCoreNum = tilingData_->matmulTiling.usedCoreNum;
     params_.mainLoopPerCoreBatchNum = tilingData_->matmulTiling.BatchNum;
-    params_.nBatchOutNum = Min(L0C_SIZE_256K / (tilingData_->matmulTiling.baseM * tilingData_->matmulTiling.baseN *
-                                                tilingData_->matmulTiling.dbL0C * sizeof(int32_t)),
+    params_.nBatchOutNum = Min(ASC_L0C_SIZE / (tilingData_->matmulTiling.baseM * tilingData_->matmulTiling.baseN *
+                                              tilingData_->matmulTiling.dbL0C * sizeof(int32_t)),
                                static_cast<uint64_t>(tilingData_->matmulTiling.BatchNum));
     UpdateBatchInfo();
     params_.loopTimes = CeilDiv(params_.calcBatchNum, params_.mainLoopPerCoreBatchNum * params_.useCoreNum);

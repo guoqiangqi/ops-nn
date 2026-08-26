@@ -41,7 +41,6 @@ using namespace Ops::NN;
 namespace optiling {
 constexpr uint64_t B4_IN_B32_NUMS = 8UL;
 constexpr uint64_t GROUP_MKN_BIT_SIZE = 0xFFFF;
-constexpr uint32_t CORE_RATIO = 2U;
 using namespace matmul_v4;
 
 inline bool IsNotEmptyShape(const gert::StorageShape* storageShape)
@@ -92,6 +91,7 @@ void QuantBatchMatmulV4TilingBase::InitCompileInfo()
 
     compileInfoPtr_->aivNum = ascendcPlatform.GetCoreNumAiv();
     compileInfoPtr_->aicNum = ascendcPlatform.GetCoreNumAic();
+    compileInfoPtr_->vecRegLen = ascendcPlatform.GetVecRegLen();
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr_->ubSize);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, compileInfoPtr_->l1Size);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, compileInfoPtr_->l0aSize);
@@ -144,6 +144,7 @@ void QuantBatchMatmulV4TilingBase::Reset()
     inputParams_.opName = nullptr;
     aivNum_ = 0;
     aicNum_ = 0;
+    vecRegLen_ = 0;
 }
 
 ge::graphStatus QuantBatchMatmulV4TilingBase::GetShapeAttrsInfo()
@@ -314,12 +315,6 @@ bool QuantBatchMatmulV4TilingBase::CheckCoreNum() const
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(inputParams_.opName, "aicNum, aivNum",
                                                std::to_string(aicNum_) + ", " + std::to_string(aivNum_),
                                                "aicNum and aivNum must be greater than 0");
-        return false;
-    }
-    if (aivNum_ != CORE_RATIO * aicNum_) {
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(inputParams_.opName, "aicNum, aivNum",
-                                               std::to_string(aicNum_) + ", " + std::to_string(aivNum_),
-                                               "aicNum:aivNum must be 1:2");
         return false;
     }
     return true;
@@ -869,6 +864,7 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::GetPlatformInfo()
 
     aivNum_ = compileInfoPtr->aivNum;
     aicNum_ = compileInfoPtr->aicNum;
+    vecRegLen_ = compileInfoPtr->vecRegLen;
     aicoreParams_.blockDim = 0;
     aicoreParams_.ubSize = compileInfoPtr->ubSize;
     aicoreParams_.l1Size = compileInfoPtr->l1Size;

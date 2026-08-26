@@ -27,6 +27,7 @@ struct QuantBatchMatmulV4CompileInfo {
     uint32_t workspaceNum;
     uint32_t aivNum;
     uint32_t aicNum;
+    uint32_t vecRegLen;
     bool supportL0c2Out;
     bool supportL12BtBf16;
     bool supportMmadS8S4;
