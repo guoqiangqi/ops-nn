@@ -72,9 +72,44 @@
  * an explicit audit are called out at their use sites below.
  *
  * CHANGED: every dtype; TILE_K2 48 -> 64 (48 is not a multiple of the int8 cube
- * K0 = 32); STRIPS_PER_BLOCK 2 -> 1; two new uint64 scale tables staged in L1;
- * both fixpipes became requantising; and the L0A/L0B slot index is now a
- * running counter instead of the K-tile index (see `l0Slot`).
+ * K0 = 32); two new uint64 scale tables staged in L1; both fixpipes became
+ * requantising; and the L0A/L0B slot index is now a running counter instead of
+ * the K-tile index (see `l0Slot`).
+ *
+ * K tiling, and why it is what it is
+ * ----------------------------------
+ * Driven by a hardware profile, not by a capacity bound. On 5102 the fused
+ * kernel measured 22.73 us against 9.14 + 7.21 = 16.35 us for the two
+ * convolutions run separately, and the breakdown said where it went:
+ *
+ *     us         mac     scalar    mte1     mte2   fixpipe   total
+ *     conv1+2   7.449     0.980   6.936    4.103    7.833   16.35
+ *     fused    11.265     5.219  10.368    4.979    2.316   22.73
+ *
+ * The fusion works -- fixpipe fell 70%, which is conv1's output not going to
+ * GM. What ate the win is `scalar`, up 5.3x and the single largest regression,
+ * with mte1's instruction count behind it. Both scale with the inner-loop trip
+ * count, so the trip count is what this revision attacks:
+ *
+ *     TILES1  18 -> 9   (CIN_BLOCKS 2 -> 1 unlocks TILE_K1 32 -> 64)
+ *     TILES2   9 -> 6   (TILE_K2 64 -> 96)
+ *     per chunk: 27 -> 15 iterations, -44%
+ *
+ * Bit-exactness is not an assumption here: both accumulators are int32 and
+ * provably non-overflowing, so regrouping the K sum cannot change an output
+ * bit. The kernel UT compares against the same golden and must stay at
+ * mismatches = 0 -- and does.
+ *
+ * NOT done in this revision, and the reason:
+ *   * The `PipeBarrier<PIPE_ALL>()` at the top of the chunk loop drains every
+ *     pipe at each band boundary and is the obvious next target -- it stops
+ *     band b+1's 119 KB GM->L1 fill from overlapping band b's compute. It is
+ *     left alone because removing a full barrier is a SYNCHRONISATION change,
+ *     and the CPU simulation is functional-only: a race it introduces would not
+ *     show up as a mismatch. That one needs the device.
+ *   * The halo (conv1 computes 192 output rows for 144, +33%) is the other
+ *     structural cost. Removing it needs the rolling L1 window, which is a
+ *     different kernel, not a tuning change.
  */
 
 #ifndef FUSED_CONV2D_IMPL_H
@@ -201,7 +236,7 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
     // acquiring). The fp16 kernel got that by writing l0a.get(g) in conv1 and
     // l0a.get(t) in conv2, which only stays in step across chunks when the
     // per-chunk wait count TILES1 + TILES2 is even -- true by luck for
-    // 18 + 12 = 30, false for the int8 18 + 9 = 27. Deriving the slot from a
+    // 18 + 12 = 30, false for the int8 9 + 6 = 15. Deriving the slot from a
     // counter that advances with the waits makes the invariant hold by
     // construction, for any TILES1/TILES2, and it survives the conv1 -> conv2
     // seam and the chunk boundary without a compensating set/wait pair.
@@ -229,10 +264,12 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                 l1Free1.set();
             }
             l1Free1.wait();
-            // STRIPS_PER_BLOCK is 1 now (C1 = 2 / CIN_BLOCKS = 2), so this loop
-            // body runs ONCE per block and `strip` is just `blk`. It is kept in
-            // loop form because the block -> strip mapping, not the trip count,
-            // is what the rest of the kernel depends on.
+            // CIN_BLOCKS is 1, so the blk loop runs once, STRIPS_PER_BLOCK is 2
+            // and this body runs TWICE: `strip` is just `s`, and both NC1HWC0
+            // strips are staged before the first K tile. That is what lets a
+            // 64-wide K tile straddle the c1 seam at K = 288 (tile 4 does).
+            // Kept in loop form because the block -> strip mapping, not the trip
+            // count, is what the rest of the kernel depends on.
             //
             // Both offsets scale with C0 and are therefore correct unchanged:
             //   dst  fm[strip * C0 * (XROWS*WI)]  = strip * 32 * 1904 = strip * 60,928
@@ -260,11 +297,15 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
                 }
                 l0Free1.wait();
                 int sl = l0Slot++;
-                // TILE_K1 = 32 = exactly one C0 fractal, so L12L0A_IMG2COL
-                // issues ONE load3d per tile (it was two at C0 = 16). k0 walks
-                // the (c1, kh, kw, c0) K-order in steps of C0, and with
-                // KH*KW*C0 = 288 == KBLK, tile g belongs to c1 = g / 9 -- the
-                // strip this block just staged.
+                // TILE_K1 = 64 = two C0 fractals, so L12L0A_IMG2COL issues two
+                // load3d per tile at kStartPt k0 and k0+32. The A-side MTE1
+                // instruction count is therefore UNCHANGED by the 32 -> 64
+                // move (9 tiles x 2 == 18 tiles x 1); what halves is the L0B
+                // reload, the mmad issue, the l0Free1/l0Ready1 round trip and
+                // the scalar address arithmetic. k0 walks the (c1, kh, kw, c0)
+                // K-order, and tile 4 spans [256, 320), straddling the c1 seam
+                // at 288 -- legal because both strips are resident and each
+                // load3d carries its own kStartPt.
                 L12L0A_IMG2COL(l0a.get(sl), fm, XROWS, WI, CI, KH, KW, PAD, PAD, padT1, 0, STRIDE1, STRIDE1, 1, 1, k0,
                                0, TILE_K1, M1);
                 // w1l1[k0 * COUT1]: NZ column k0/C0 starts at
@@ -342,10 +383,12 @@ __aicore__ inline void FusedConv2dKernel(GM_ADDR x_, GM_ADDR w1_, GM_ADDR b1_, G
             l0Free1.set();
             l0Free1.wait();
             int sl = l0Slot++;
-            // TILE_K2 = 64 = two C0 fractals, so this issues two load3d calls at
-            // kStartPt k0 and k0+32. Tile t = 4 spans K = [256, 320) and crosses
-            // the c1 seam at 288; harmless, because each call carries its own
-            // kStartPt and the matching L0B columns are contiguous either way.
+            // TILE_K2 = 96 = three C0 fractals, so this issues three load3d
+            // calls at kStartPt k0, k0+32, k0+64. Tile t = 3 spans
+            // K = [288, 384) and tile 2 spans [192, 288): the c1 seam at 288
+            // now falls on a tile boundary rather than inside one. Either way is
+            // harmless -- each call carries its own kStartPt and the matching
+            // L0B columns are contiguous.
             L12L0A_IMG2COL(l0a.get(sl), mid, MID_ROWS, WO1, COUT1, KH, KW, PAD, PAD, padT2, padB2, STRIDE2, STRIDE2, 1,
                            1, k0, m0_2, TILE_K2, M2);
             L0NZ2NZ(l0b.get(sl), w2l1[k0 * COUT2], COUT2, TILE_K2, COUT2, K2);
