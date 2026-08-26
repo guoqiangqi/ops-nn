@@ -111,6 +111,8 @@ static __aicore__ inline uint32_t DivDtypeByte(uint32_t a)
     } else if constexpr (std::is_same<DType, float>::value || std::is_same<DType, uint32_t>::value ||
                          std::is_same<DType, int32_t>::value) {
         return a >> 2; // 2: 除以4字节
+    } else if constexpr (std::is_same<DType, uint64_t>::value || std::is_same<DType, int64_t>::value) {
+        return a >> 3; // 3: 除以8字节
     } else {           // hifloat8_t || fp8_e4m3fn_t || int8_t
         return a;
     }
