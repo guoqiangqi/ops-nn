@@ -41,6 +41,12 @@ public:
     // 7、保存Tiling数据
     ge::graphStatus PostTiling() override;
 
+    void Reset(gert::TilingContext* context) override
+    {
+        TilingBaseClass::Reset(context);
+        Reset();
+    }
+
 private:
     void Reset();
 
