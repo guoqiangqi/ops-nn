@@ -101,13 +101,11 @@ ge::graphStatus Conv3DDXV2VecTiling::DoLibApiTiling()
 {
     // ComputeVecTiling 会设置 useVecMode_=true、loadB2Condition_=0
     // 并填充 tilingData_ 的所有 Vec 专用字段
-    if (!ComputeVecTiling()) {
-        return ge::GRAPH_FAILED;
-    }
+    ComputeVecTiling();
     return ge::GRAPH_SUCCESS;
 }
 
-bool Conv3DDXV2VecTiling::ComputeVecTiling()
+void Conv3DDXV2VecTiling::ComputeVecTiling()
 {
     opName_ = context_->GetNodeName();
 
@@ -211,20 +209,30 @@ bool Conv3DDXV2VecTiling::ComputeVecTiling()
     uint32_t ubNeeded = hwWindowSize * dtypeByte_ * 3;
     dx.useWholeWindow = (ubNeeded <= ubSize / 2) ? 1 : 0;
 
-    // BF16 vector path row-buffer UB budget check:
-    // rowAcc/prod (FP32) + gradRow/outH (BF16) + weightDilated (BF16).
-    // Fail fast with a clear error instead of overflowing UB in kernel InitBuffer.
+    // BF16 vector path UB budget check（与 kernel InitBuffer 一致的口径）：
+    //   行缓冲 rowAcc/prod(FP32) + gradRow/outH(BF16) = alignedWi*12B；
+    //   strideW>1 相位分解路径只分配类缓冲（≈alignedWi/strideW*12B）；
+    //   weightDilated 按 dilatedHk*alignedDilatedW（不能用 hk，dilationH>1 会低估）。
+    // 超限不再 GRAPH_FAILED：降级为标量路径（vecScalarOnly=1，kernel 只保留
+    // weightDilated 缓冲），保证大 shape 用例可正常执行而不在 tiling 处被拦截。
     if (vecDtype_ == ge::DT_BF16) {
         const uint32_t alignedWi =
             ((static_cast<uint32_t>(dx.wi) + dx.dataPerBlock - 1) / dx.dataPerBlock) * dx.dataPerBlock;
-        uint64_t bf16UbNeed = static_cast<uint64_t>(alignedWi) * (sizeof(float) * 2 + sizeof(uint16_t) * 2) +
-                              static_cast<uint64_t>(dx.hk) * dx.alignedDilatedW * sizeof(uint16_t);
+        const uint32_t sW = static_cast<uint32_t>(dx.strideW > 1 ? dx.strideW : 1);
+        const uint32_t classAlignedWi =
+            (sW > 1) ? (((static_cast<uint32_t>(dx.wi) + sW - 1) / sW + dx.dataPerBlock - 1) /
+                        dx.dataPerBlock) *
+                           dx.dataPerBlock
+                     : 0;
+        uint64_t bf16UbNeed = static_cast<uint64_t>(alignedWi) * 12 +
+                              static_cast<uint64_t>(classAlignedWi) * 12 +
+                              static_cast<uint64_t>(dx.dilatedHk) * dx.alignedDilatedW * sizeof(uint16_t);
         if (bf16UbNeed > ubSize / 2) {
-            CUBE_INNER_ERR_REPORT(opName_,
-                                  "vec BF16 row buffer %zuB exceeds UB budget %zuB, wi=%u, alignedWi=%u",
-                                  static_cast<size_t>(bf16UbNeed), static_cast<size_t>(ubSize / 2), dx.wi,
-                                  alignedWi);
-            return false;
+            OP_LOGI(opName_, "vec BF16 row buffer %uKB exceeds UB budget %uKB (wi=%u, strideW=%u, "
+                             "dilatedHk=%u): degrade to scalar-only path",
+                    static_cast<uint32_t>(bf16UbNeed / 1024), static_cast<uint32_t>((ubSize / 2) / 1024),
+                    dx.wi, dx.strideW, dx.dilatedHk);
+            dx.vecScalarOnly = 1;
         }
     }
 
@@ -281,7 +289,6 @@ bool Conv3DDXV2VecTiling::ComputeVecTiling()
             dx.batch, dx.dout, dx.ho, dx.wo, dx.cin, dx.di, dx.hi, dx.wi,
             dx.dk, dx.hk, dx.wk, dx.padHDx, dx.padUDx, dx.padLDx,
             dx.gradOutPadD, dx.gradOutPadH, dx.gradOutPadW);
-    return true;
 }
 
 ge::graphStatus Conv3DDXV2VecTiling::GetWorkspaceSize()
