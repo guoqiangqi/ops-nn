@@ -22,15 +22,15 @@
 
 namespace RuntimeKb {
 class SystemUtils {
- public:
-  static std::string RealPath(const std::string& path);
-  static std::string GetParentDir(const std::string& path);
-  static bool CheckDirExistenceAndPermission(const std::string& path);
-  static bool IsDirExist(const std::string& path);
-  static std::string GetEnv(const std::string& k);
-  static Status CreateMultiDirectory(const std::string& dir);
-  static int32_t GetCpuCoreNum();
-  static uint32_t GetPid();
+public:
+    static std::string RealPath(const std::string& path);
+    static std::string GetParentDir(const std::string& path);
+    static bool CheckDirExistenceAndPermission(const std::string& path);
+    static bool IsDirExist(const std::string& path);
+    static std::string GetEnv(const std::string& k);
+    static Status CreateMultiDirectory(const std::string& dir);
+    static int32_t GetCpuCoreNum();
+    static uint32_t GetPid();
 };
-}  // namespace RuntimeKb
+} // namespace RuntimeKb
 #endif

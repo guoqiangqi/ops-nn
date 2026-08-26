@@ -20,13 +20,13 @@
 namespace RuntimeKb {
 using Status = uint32_t;
 
-#define KB_DEF_ERRORNO(sysid, modid, name, value, desc)                                                           \
-  constexpr RuntimeKb::Status name = ((((static_cast<uint32_t>(0xFFU & (static_cast<uint8_t>(sysid)))) << 24U) |  \
-                                        ((static_cast<uint32_t>(0xFFU & (static_cast<uint8_t>(modid)))) << 16U)) | \
-                                       (0xFFFFU & (static_cast<uint16_t>(value))));
+#define KB_DEF_ERRORNO(sysid, modid, name, value, desc)                                                             \
+    constexpr RuntimeKb::Status name = ((((static_cast<uint32_t>(0xFFU & (static_cast<uint8_t>(sysid)))) << 24U) |  \
+                                         ((static_cast<uint32_t>(0xFFU & (static_cast<uint8_t>(modid)))) << 16U)) | \
+                                        (0xFFFFU & (static_cast<uint16_t>(value))));
 
 KB_DEF_ERRORNO(0U, 0U, SUCCESS, 0U, "Success");
 KB_DEF_ERRORNO(1U, 1U, KEY_NOT_EXIST, 1U, "Key not exists");
 KB_DEF_ERRORNO(0xFFU, 0xFFU, FAILED, 0xFFFFU, "Failed");
-}  // namespace RuntimeKb
+} // namespace RuntimeKb
 #endif

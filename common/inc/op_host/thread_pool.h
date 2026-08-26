@@ -30,19 +30,19 @@
 #include "system_utils.h"
 
 namespace RuntimeKb {
-constexpr int32_t MAX_THREAD_POOL_NUM           = 64;
-constexpr int32_t DEFAULT_THREAD_POOL_NUM       = 8;
+constexpr int32_t MAX_THREAD_POOL_NUM = 64;
+constexpr int32_t DEFAULT_THREAD_POOL_NUM = 8;
 
-class ThreadPool
-{
+class ThreadPool {
 public:
-    static ThreadPool *GetInstance() {
-     static ThreadPool instance;
-     return &instance;
-   }
+    static ThreadPool* GetInstance()
+    {
+        static ThreadPool instance;
+        return &instance;
+    }
 
-    template<typename F, typename... Args>
-    auto Submit(F &&func, Args &&...args)->std::future<decltype(func(args...))>
+    template <typename F, typename... Args>
+    auto Submit(F&& func, Args&&... args) -> std::future<decltype(func(args...))>
     {
         using RetType = decltype(func(args...));
         std::lock_guard<std::mutex> lk(workerMtx_);
@@ -55,9 +55,7 @@ public:
         std::future<RetType> future = task->get_future();
         if (idle_ == 0 && running_.load() < size_) {
             running_++;
-            static_cast <void>(workers_.emplace_back([this] {
-                PushTask();
-            }));
+            static_cast<void>(workers_.emplace_back([this] { PushTask(); }));
         }
         if (this->idle_.load() > 0) {
             this->idle_--;
@@ -65,20 +63,18 @@ public:
 
         {
             std::unique_lock<std::mutex> lock(queTaskMtx_);
-            static_cast <void>(taskQueue_.emplace([task]() { (*task)(); }));
+            static_cast<void>(taskQueue_.emplace([task]() { (*task)(); }));
         }
         cvRun_.notify_one();
         return future;
     }
 
-    int32_t GetSize() {
-        return size_;
-    }
+    int32_t GetSize() { return size_; }
 
 private:
     ThreadPool() {};
-    ThreadPool(const ThreadPool &) = delete;
-    ThreadPool &operator=(const ThreadPool &) = delete;
+    ThreadPool(const ThreadPool&) = delete;
+    ThreadPool& operator=(const ThreadPool&) = delete;
 
     void PushTask()
     {
@@ -91,8 +87,7 @@ private:
             std::function<void()> doTask;
             {
                 std::unique_lock<std::mutex> lock(this->queTaskMtx_);
-                this->cvRun_.wait(lock,
-                    [this] { return this->stop_.load() || !this->taskQueue_.empty(); });
+                this->cvRun_.wait(lock, [this] { return this->stop_.load() || !this->taskQueue_.empty(); });
                 if (this->stop_.load() && this->taskQueue_.empty()) {
                     return;
                 }
@@ -106,7 +101,7 @@ private:
 
     void Join()
     {
-        for (auto &it : workers_) {
+        for (auto& it : workers_) {
             if (it.joinable()) {
                 it.join();
             }
@@ -125,17 +120,13 @@ private:
         }
     }
 
-    ~ThreadPool()
-    {
-        Stop();
-    }
+    ~ThreadPool() { Stop(); }
 
     std::atomic<bool> stop_;
     std::atomic<int32_t> running_;
     std::atomic<int32_t> idle_;
-    int32_t size_ = std::min(
-        SystemUtils::GetCpuCoreNum() > 0 ? SystemUtils::GetCpuCoreNum() : DEFAULT_THREAD_POOL_NUM,
-        MAX_THREAD_POOL_NUM);
+    int32_t size_ = std::min(SystemUtils::GetCpuCoreNum() > 0 ? SystemUtils::GetCpuCoreNum() : DEFAULT_THREAD_POOL_NUM,
+                             MAX_THREAD_POOL_NUM);
     std::mutex queTaskMtx_;
     std::mutex workerMtx_;
     std::queue<std::function<void()>> taskQueue_;

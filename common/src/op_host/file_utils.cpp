@@ -24,51 +24,55 @@
 
 namespace RuntimeKb {
 template <typename T>
-Status FileUtils::OpenWithSafePermission(T& filestream, const std::string& filename, std::ios_base::openmode mode) {
-  RTKB_CHECK(filename.empty() || filename.size() >= PATH_MAX, CANNKB_LOGE("Invalid filename"), return FAILED);
-  char resolved_path[PATH_MAX] = {0x00};
-  if (realpath(filename.c_str(), resolved_path) == nullptr) {
-    CANNKB_LOGD("Real path file failed: %s", filename.c_str());
-  }
-  int fd = open(resolved_path, O_RDWR | O_CREAT, kSafePermission);
-  if (fd < 0) {
-    CANNKB_LOGE("Open file: %s failed", filename.c_str());
-    return FAILED;
-  }
-  close(fd);
+Status FileUtils::OpenWithSafePermission(T& filestream, const std::string& filename, std::ios_base::openmode mode)
+{
+    RTKB_CHECK(filename.empty() || filename.size() >= PATH_MAX, CANNKB_LOGE("Invalid filename"), return FAILED);
+    char resolved_path[PATH_MAX] = {0x00};
+    if (realpath(filename.c_str(), resolved_path) == nullptr) {
+        CANNKB_LOGD("Real path file failed: %s", filename.c_str());
+    }
+    int fd = open(resolved_path, O_RDWR | O_CREAT, kSafePermission);
+    if (fd < 0) {
+        CANNKB_LOGE("Open file: %s failed", filename.c_str());
+        return FAILED;
+    }
+    close(fd);
 
-  filestream.open(resolved_path, mode);
+    filestream.open(resolved_path, mode);
 
-  if (!filestream.good()) {
-    CANNKB_LOGW("Open file: %s failed", filename.c_str());
-    return FAILED;
-  }
-  return SUCCESS;
+    if (!filestream.good()) {
+        CANNKB_LOGW("Open file: %s failed", filename.c_str());
+        return FAILED;
+    }
+    return SUCCESS;
 }
 
-bool FileUtils::IsFileAccessedWithSafePermission(const std::string& filepath) {
-  RTKB_CHECK(filepath.empty() || filepath.size() >= PATH_MAX, CANNKB_LOGE("Invalid filepath"), return false);
-  int fd = FileUtils::Open(filepath, O_RDWR, kSafePermission);
-  if (fd < 0) {
-    return false;
-  }
-  close(fd);
-  return true;
+bool FileUtils::IsFileAccessedWithSafePermission(const std::string& filepath)
+{
+    RTKB_CHECK(filepath.empty() || filepath.size() >= PATH_MAX, CANNKB_LOGE("Invalid filepath"), return false);
+    int fd = FileUtils::Open(filepath, O_RDWR, kSafePermission);
+    if (fd < 0) {
+        return false;
+    }
+    close(fd);
+    return true;
 }
 
-bool FileUtils::IsFileExist(const std::string& path) {
-  if (access(path.c_str(), F_OK) != 0) {
-    return false;
-  }
-  return true;
+bool FileUtils::IsFileExist(const std::string& path)
+{
+    if (access(path.c_str(), F_OK) != 0) {
+        return false;
+    }
+    return true;
 }
 
-int32_t FileUtils::Open(const std::string& path, const int32_t flags, const mode_t mode) {
-  RTKB_CHECK(path.empty(), CANNKB_LOGE("Path %s is empty.", path.c_str()), return -1);
-  auto fd = open(path.c_str(), flags, mode);
-  return fd;
+int32_t FileUtils::Open(const std::string& path, const int32_t flags, const mode_t mode)
+{
+    RTKB_CHECK(path.empty(), CANNKB_LOGE("Path %s is empty.", path.c_str()), return -1);
+    auto fd = open(path.c_str(), flags, mode);
+    return fd;
 }
 
 template Status FileUtils::OpenWithSafePermission(std::fstream&, const std::string&, std::ios_base::openmode);
 template Status FileUtils::OpenWithSafePermission(std::ofstream&, const std::string&, std::ios_base::openmode);
-}  // namespace RuntimeKb
+} // namespace RuntimeKb
