@@ -37,7 +37,6 @@ private:
     __aicore__ inline void CopyMaxOut(int64_t offset, uint32_t blockLen);
     __aicore__ inline void ComputeAvg(uint32_t datalen);
     __aicore__ inline void Compute(uint32_t datalen);
-    __aicore__ inline int64_t min(int64_t a, int64_t b) { return (a > b) ? b : a; }
 
     TPipe* pipe_;
     // 输入队列

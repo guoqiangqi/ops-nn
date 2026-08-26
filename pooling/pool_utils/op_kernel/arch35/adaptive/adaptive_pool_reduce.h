@@ -88,15 +88,17 @@ __aicore__ inline void ComputeSumCommon(LocalTensor<T> xLocal, TBuf<QuePosition:
  * \brief Transpose input from inputQue to transQue, dispatching by element size
  * \tparam KernelT Kernel type providing TransposeB32/TransposeB16
  * \tparam T Element type
+ * \tparam INPUT_QUEUE_DEPTH Queue depth of inputQue, deduced from the caller's TQue type
+ * \tparam TRANS_QUEUE_DEPTH Queue depth of transQue, deduced from the caller's TQue type
  * \param kernel Kernel instance
  * \param inputQue Input queue
  * \param transQue Output queue
  * \param rowNum Row count for transpose
  * \param colNum Column count for transpose
  */
-template <typename KernelT, typename T>
-__aicore__ inline void TransInputCommon(KernelT& kernel, TQue<QuePosition::VECIN, BUFFER_NUM>& inputQue,
-                                        TQue<QuePosition::VECOUT, BUFFER_NUM>& transQue, uint32_t rowNum,
+template <typename KernelT, typename T, int32_t INPUT_QUEUE_DEPTH, int32_t TRANS_QUEUE_DEPTH>
+__aicore__ inline void TransInputCommon(KernelT& kernel, TQue<QuePosition::VECIN, INPUT_QUEUE_DEPTH>& inputQue,
+                                        TQue<QuePosition::VECOUT, TRANS_QUEUE_DEPTH>& transQue, uint32_t rowNum,
                                         uint32_t colNum)
 {
     LocalTensor<T> srcLocal = inputQue.template DeQue<T>();

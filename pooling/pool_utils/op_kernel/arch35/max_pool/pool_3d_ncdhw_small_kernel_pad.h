@@ -68,7 +68,6 @@ private:
     template <typename U, int32_t GATHER_MODE>
     __aicore__ inline void GenIndexInfo(CopyPad::CopyPadShapeInfo& padInfo, uint32_t& realOneRowElements,
                                         uint32_t& realOnePlaneElements, uint32_t& realOneBatchElements);
-    __aicore__ inline int64_t min(int64_t a, int64_t b) { return (a > b) ? b : a; }
 
     TPipe* pipe_;
     // 输入队列
@@ -168,7 +167,7 @@ __aicore__ inline void Pool3DNcdhwSmallKernelPad<T, OP_TYPE, OUT_DIV>::GenIndexI
     if (tilingData_->splitMode == SPLIT_COLS || copyMode_ == CopyPad::COPY_SINGLE_ROW ||
         copyMode_ == CopyPad::SCATTER_ONE_DIM) {
         expectOneRowElements = realOneRowElements;
-        uint32_t maxColsElement = min(static_cast<int64_t>(realOneRowElements), tilingData_->wInDim);
+        uint32_t maxColsElement = Pool3DMin(static_cast<int64_t>(realOneRowElements), tilingData_->wInDim);
         realOneRowElements = ops::Aligned(maxColsElement, eleInBlk_);
         expectOnePlaneElements = expectOneRowElements * ((outUbFactorH - 1) * sH + effectiveKh_);
         realOnePlaneElements = realOneRowElements * ((outUbFactorH - 1) * sH + effectiveKh_);
@@ -295,12 +294,12 @@ __aicore__ inline void Pool3DNcdhwSmallKernelPad<T, OP_TYPE, OUT_DIV>::BaseCompu
         int64_t expectDepthStart = dIdx * sD * outUbFactorD;
         int64_t expectRowStart = hIdx * sH * outUbFactorH;
         int64_t expectColStart = wIdx * sW * outUbFactorW;
-        int64_t dUpper = min(expectDepthStart + (depths - 1) * sD + effectiveKd_ - tilingData_->frontPad,
-                             tilingData_->dInDim);
-        int64_t hUpper = min(expectRowStart + (rows - 1) * sH + effectiveKh_ - tilingData_->topPad,
-                             tilingData_->hInDim);
-        int64_t wUpper = min(expectColStart + (cols - 1) * sW + effectiveKw_ - tilingData_->leftPad,
-                             tilingData_->wInDim);
+        int64_t dUpper = Pool3DMin(expectDepthStart + (depths - 1) * sD + effectiveKd_ - tilingData_->frontPad,
+                                   tilingData_->dInDim);
+        int64_t hUpper = Pool3DMin(expectRowStart + (rows - 1) * sH + effectiveKh_ - tilingData_->topPad,
+                                   tilingData_->hInDim);
+        int64_t wUpper = Pool3DMin(expectColStart + (cols - 1) * sW + effectiveKw_ - tilingData_->leftPad,
+                                   tilingData_->wInDim);
 
         int64_t dLower = max(dIdx * sD * outUbFactorD - tilingData_->frontPad, (int64_t)0);
         int64_t hLower = max(hIdx * sH * outUbFactorH - tilingData_->topPad, (int64_t)0);

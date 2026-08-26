@@ -74,7 +74,6 @@ private:
     __aicore__ inline void InitOutLocal(int32_t localCurIdx);
     __aicore__ inline void ComputeSum(LocalTensor<T>& xLocal, int64_t dataCount);
     __aicore__ inline void ComputeAvg(int64_t length);
-    __aicore__ inline int64_t min(int64_t a, int64_t b) { return (a > b) ? b : a; }
 
     TPipe* pipe_;
     TQue<QuePosition::VECIN, BUFFER_NUM> inputQue_;
@@ -118,7 +117,7 @@ __aicore__ inline void Pool3DNDHWCBigKernel<T, OP_TYPE>::Init(GM_ADDR x, GM_ADDR
         beginIdx_ = GetBlockIdx() * tilingData_->blockFactor + tilingData_->blockTail;
         endIdx_ = beginIdx_ + tilingData_->blockFactor;
     }
-    maxOutLen_ = min(static_cast<int64_t>((endIdx_ - beginIdx_) * tilingData_->channel), tilingData_->outUbSize);
+    maxOutLen_ = Pool3DMin(static_cast<int64_t>((endIdx_ - beginIdx_) * tilingData_->channel), tilingData_->outUbSize);
     inStrideW_ = (tilingData_->dW - 1) * tilingData_->channel * byteWidth;
     inStrideH_ = tilingData_->dH * tilingData_->wInDim * tilingData_->channel * byteWidth;
     inStrideD_ = tilingData_->dD * tilingData_->hInDim * tilingData_->wInDim * tilingData_->channel * byteWidth;
