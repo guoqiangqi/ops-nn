@@ -173,8 +173,6 @@ template <typename channelWiseType>
 __aicore__ inline void LoadChannelWiseL1(const LocalTensor<channelWiseType>& dst,
                                          const GlobalTensor<channelWiseType>& src, uint32_t loadNum)
 {
-    // Channel-wise data shares the base-N physical rectangle with B1/C0. Clear the whole rectangle so an N-tail
-    // can still be consumed safely by a base-N Mmad while Fixpipe only writes the logical curN columns.
     InitL1ZeroValue(dst);
     uint16_t blockBytes = loadNum * sizeof(channelWiseType);
     if (blockBytes == 0) {
@@ -196,7 +194,7 @@ __aicore__ inline void LoadBiasScaleL1(uint32_t nStart, uint32_t curN)
                                 static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT);
     }
     if (needFixToMte2Sync) {
-        // The previous Fixpipe may still consume this L1 region. Finish that read before MTE2 overwrites it.
+        // MTE2搬运前必须等待上一轮Fixpipe读取完成
         SetFlag<HardEvent::FIX_MTE2>(EVENT_ID_CHANNEL_WISE);
         WaitFlag<HardEvent::FIX_MTE2>(EVENT_ID_CHANNEL_WISE);
     }
@@ -227,7 +225,8 @@ __aicore__ inline void LoadBiasToBT(uint32_t computeN)
 }
 
 __aicore__ inline void LoadAL0(LocalTensor<dedyType>& a0, const LocalTensor<dedyType>& a1, uint32_t localHoSize,
-                               uint32_t localPadUp, uint32_t localMStart, uint32_t kOff, uint32_t curK)
+                               uint32_t localPadUp, uint32_t localMStart, uint32_t validM, uint32_t kOff,
+                               uint32_t curK)
 {
     LoadData3DParamsV2<dedyType> params;
     params.filterW = tiling_->wk;
@@ -246,21 +245,22 @@ __aicore__ inline void LoadAL0(LocalTensor<dedyType>& a0, const LocalTensor<dedy
     params.strideW = 1;
     params.strideH = 1;
     params.mStartPt = localMStart;
-    params.mExtension = tiling_->baseM;
+    // Load3D 只加载逻辑有效 M，L0A 的物理占用由向上对齐后的 repeat 次数确定。
+    params.mExtension = validM;
     params.kStartPt = kOff;
     params.kExtension = curK;
     params.enTranspose = 0;
     params.fMatrixCtrl = 0;
-    // 非对称量化计算场景需要在load3d时传入offsetX
+    // 非对称量化场景需要在 Load3D 时传入 offsetX。
     if constexpr (std::is_same<L0cT, int32_t>::value) {
         params.padValue = tiling_->offsetX;
     }
 #if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
-    LoadDataRepeatParamWithStride repeatParam = {0, 1, 0, static_cast<uint16_t>(DivCeil(tiling_->baseM, 16))};
+    LoadDataRepeatParamWithStride repeatParam = {0, 1, 0, static_cast<uint16_t>(DivCeil(validM, 16))};
     SetLoadDataRepeatWithStride(repeatParam);
     LoadDataWithStride(a0, a1, params);
 #else
-    LoadDataRepeatParam repeatParam = {0, 1, 0, static_cast<uint16_t>(DivCeil(tiling_->baseM, 16))};
+    LoadDataRepeatParam repeatParam = {0, 1, 0, static_cast<uint16_t>(DivCeil(validM, 16))};
     SetLoadDataRepeat(repeatParam);
     LoadData(a0, a1, params);
 #endif
@@ -269,7 +269,6 @@ __aicore__ inline void LoadAL0(LocalTensor<dedyType>& a0, const LocalTensor<dedy
 __aicore__ inline void LoadBL0(LocalTensor<filterType>& b0, const LocalTensor<filterType>& b1, uint32_t kOff,
                                uint32_t curK, uint32_t computeN)
 {
-    // 16 is the hardware N0 fractal granularity; computeN is the tiling-selected baseN compute width.
     uint32_t blockBaseN = DivCeil(computeN, 16);
     uint32_t blockSize = tiling_->c0 << 4;
     LoadData2DParamsV2 params;
