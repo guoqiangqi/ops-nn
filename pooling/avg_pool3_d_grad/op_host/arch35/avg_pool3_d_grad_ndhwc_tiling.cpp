@@ -121,6 +121,10 @@ void AvgPool3DGradNDHWCTiling::DoBufferCalculate()
 bool AvgPool3DGradNDHWCTiling::IsMeetUBSize()
 {
     DoBufferCalculate();
+    if (baseData.inputBytes == ge::GetSizeByDataType(ge::DT_FLOAT16)) {
+        return splitData.totalBufferSize <= baseData.availableUb &&
+               splitData.inputGradBufferSize <= MAX_INPUT_ELEMENTS * baseData.inputBytes;
+    }
     return splitData.totalBufferSize <= baseData.availableUb;
 }
 
@@ -431,10 +435,6 @@ void AvgPool3DGradNDHWCTiling::DoBlockTiling()
 void AvgPool3DGradNDHWCTiling::SetTilingData()
 {
     AvgPool3DGradNDHWCTilingData* tilingData = context_->GetTilingData<AvgPool3DGradNDHWCTilingData>();
-    if (tilingData == nullptr) {
-        OP_LOGE(context_->GetNodeName(), "tilingData is nullptr!");
-        return;
-    }
     tilingData->nTotal = inputData.batches;
     tilingData->dGrad = inputData.gradShape[D_DIM];
     tilingData->hGrad = inputData.gradShape[H_DIM];

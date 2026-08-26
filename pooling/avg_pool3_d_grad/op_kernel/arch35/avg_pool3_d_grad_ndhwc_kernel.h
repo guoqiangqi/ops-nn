@@ -510,28 +510,26 @@ template <typename T1, typename T3, const uint32_t HAS_DIVISOR, const uint32_t I
 __aicore__ inline void AvgPool3DGradNDHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>::CopyIn()
 {
     LocalTensor<T1> gradLocal = gradQue_.AllocTensor<T1>();
-    DataCopyPadExtParams<T1> paramsT1 = {false, 0, 0, 0};
-    LoopModeParams loopModeParamsT1;
-    loopModeParamsT1.loop1Size = hGradActual_;
-    loopModeParamsT1.loop2Size = dGradActual_;
-    loopModeParamsT1.loop1SrcStride = tilingData_->wGrad * tilingData_->cOutput * sizeof(T1);
-    loopModeParamsT1.loop2SrcStride = tilingData_->hGrad * tilingData_->wGrad * tilingData_->cOutput * sizeof(T1);
-    loopModeParamsT1.loop1DstStride = wGradActual_ * cOutputAligned_ * sizeof(T1);
-    loopModeParamsT1.loop2DstStride = hGradActual_ * wGradActual_ * cOutputAligned_ * sizeof(T1);
-
-    DataCopyExtParams copyOutParamT1 = {static_cast<uint16_t>(wGradActual_),
-                                        static_cast<uint32_t>(cOutputActual_ * sizeof(T1)),
-                                        static_cast<uint32_t>((tilingData_->cOutput - cOutputActual_) * sizeof(T1)),
-                                        static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
-
-    for (int64_t nIdx = 0; nIdx < nOutputActual_; nIdx++) {
-        int64_t gradGmOffset = nOutputGradOffset_ + nIdx * gradPlaneSize_ * tilingData_->cOutput + dAxisGradOffset_ +
-                               hAxisGradOffset_ + wAxisGradOffset_ + cAxisGradOffset_;
-        int64_t gradLocalOffset = nIdx * dGradActual_ * hGradActual_ * wGradActual_ * cOutputAligned_;
-        SetLoopModePara(loopModeParamsT1, DataCopyMVType::OUT_TO_UB);
-        DataCopyPad(gradLocal[gradLocalOffset], gradGm_[gradGmOffset], copyOutParamT1, paramsT1);
-        ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
-    }
+    int64_t gradGmOffset = nOutputGradOffset_ + dAxisGradOffset_ + hAxisGradOffset_ + wAxisGradOffset_ + cAxisGradOffset_;
+    MultiCopyLoopInfo<DIGIT_FIVE> loopInfo;
+    loopInfo.loopSize[ZERO] = cOutputActual_;
+    loopInfo.loopSize[DIGIT_ONE] = wGradActual_;
+    loopInfo.loopSize[DIGIT_TWO] = hGradActual_;
+    loopInfo.loopSize[DIGIT_THREE] = dGradActual_;
+    loopInfo.loopSize[DIGIT_FOUR] = nOutputActual_;
+    loopInfo.loopSrcStride[ZERO] = 1;
+    loopInfo.loopSrcStride[DIGIT_ONE] = tilingData_->cOutput;
+    loopInfo.loopSrcStride[DIGIT_TWO] = tilingData_->wGrad * tilingData_->cOutput;
+    loopInfo.loopSrcStride[DIGIT_THREE] = tilingData_->hGrad * tilingData_->wGrad * tilingData_->cOutput;
+    loopInfo.loopSrcStride[DIGIT_FOUR] = gradPlaneSize_ * tilingData_->cOutput;
+    loopInfo.loopDstStride[ZERO] = 1;
+    loopInfo.loopDstStride[DIGIT_ONE] = cOutputAligned_;
+    loopInfo.loopDstStride[DIGIT_TWO] = wGradActual_ * cOutputAligned_;
+    loopInfo.loopDstStride[DIGIT_THREE] = hGradActual_ * wGradActual_ * cOutputAligned_;
+    loopInfo.loopDstStride[DIGIT_FOUR] = dGradActual_ * hGradActual_ * wGradActual_ * cOutputAligned_;
+    static constexpr MultiCopyConfig config = {false};
+    MultiCopyParams<T1, DIGIT_FIVE> paramsMain = {loopInfo};
+    DataCopy<T1, DIGIT_FIVE, config>(gradLocal, gradGm_[gradGmOffset], paramsMain);
     gradQue_.EnQue(gradLocal);
 }
 
@@ -709,6 +707,10 @@ __aicore__ inline void AvgPool3DGradNDHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, C
                         AscendC::MicroAPI::Duplicate(outWStart, wGradOffsetMulStrideW);
                         AscendC::MicroAPI::RegTensor<T3, Trait> zeroConstRegT;
                         AscendC::MicroAPI::Duplicate(zeroConstRegT, T3(0));
+                        GenDivisor3D<T3, Trait, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(
+                            divisorReg, outDStart, outHStart, outWStart, zeroConstRegT, dOutput, hOutput, wOutput,
+                            padD, padH, padW, padBackD, padDownH, padRightW, kD, kH, kW, divisorOverride,
+                            uint32_t(computeSizeFP32));
 
                         for (uint16_t cIdx = 0; cIdx < cRepeatimes; ++cIdx) {
                             uint32_t cOffset = cIdx * computeSizeFP32;
@@ -716,10 +718,6 @@ __aicore__ inline void AvgPool3DGradNDHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, C
                                                    wIdx) *
                                                       cOutputAligned +
                                                   cOffset;
-                            GenDivisor3D<T3, Trait, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(
-                                divisorReg, outDStart, outHStart, outWStart, zeroConstRegT, dOutput, hOutput, wOutput,
-                                padD, padH, padW, padBackD, padDownH, padRightW, kD, kH, kW, divisorOverride,
-                                uint32_t(computeSizeFP32));
                             DoSingleCNdhwc<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(
                                 yAddr, gradAddr, gradOffset, computeSizeFP32, dOutputActual, hOutputActual,
                                 wOutputActual, cOutputAligned, cOffset, nOffset, dkStart, dkEnd, hkStart, hkEnd,
@@ -731,14 +729,10 @@ __aicore__ inline void AvgPool3DGradNDHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, C
                                                    wIdx) *
                                                       cOutputAligned +
                                                   cOffset;
-                            GenDivisor3D<T3, Trait, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(
-                                divisorReg, outDStart, outHStart, outWStart, zeroConstRegT, dOutput, hOutput, wOutput,
-                                padD, padH, padW, padBackD, padDownH, padRightW, kD, kH, kW, divisorOverride,
-                                uint32_t(cRemain));
                             DoSingleCNdhwc<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, COUNT_PAD>(
-                                yAddr, gradAddr, gradOffset, cRemain, dOutputActual, hOutputActual, wOutputActual,
-                                cOutputAligned, cOffset, nOffset, dkStart, dkEnd, hkStart, hkEnd, wkStart, wkEnd,
-                                divisorReg, dIndex, hIndex, wIndex);
+                                yAddr, gradAddr, gradOffset, cRemain, dOutputActual, hOutputActual,
+                                wOutputActual, cOutputAligned, cOffset, nOffset, dkStart, dkEnd, hkStart, hkEnd,
+                                wkStart, wkEnd, divisorReg, dIndex, hIndex, wIndex);
                         }
                     }
                 }
@@ -1439,17 +1433,17 @@ __aicore__ inline void AvgPool3DGradNDHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, C
         GenInitial4DIndicesForNDHWC<int32_t>((AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndex, wProBatchSize,
                                              hProBatchSize, dProBatchSize, wGradActual, wFullBatchCount,
                                              hFullBatchCount, cOutputActual, cOutputAligned, hGradActual);
+        AscendC::MicroAPI::DataCopy(helpAddr, initialRegIndex, allMaskU32);
         Gen4DIndexOneForNDHWC<int32_t>((AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndexOne, hProBatchSize,
                                        dProBatchSize, wGradActual, hFullBatchCount, cOutputActual, cOutputAligned,
                                        hGradActual);
+        AscendC::MicroAPI::DataCopy(helpAddr + vecElemCountU32, initialRegIndexOne, allMaskU32);
         GenInitial4DIndicesForNDHWC<int32_t>((AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndexHRemain,
                                              wProBatchSize, hProBatchSize, dProBatchSize, wGradActual, wFullBatchCount,
                                              1, cOutputActual, cOutputAligned, hGradActual);
+        AscendC::MicroAPI::DataCopy(helpAddr + INDEX_TWO * vecElemCountU32, initialRegIndexHRemain, allMaskU32);
         Gen4DIndexOneForNDHWC<int32_t>((AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndexHRemainOne, hProBatchSize,
                                        dProBatchSize, wGradActual, 1, cOutputActual, cOutputAligned, hGradActual);
-        AscendC::MicroAPI::DataCopy(helpAddr, initialRegIndex, allMaskU32);
-        AscendC::MicroAPI::DataCopy(helpAddr + vecElemCountU32, initialRegIndexOne, allMaskU32);
-        AscendC::MicroAPI::DataCopy(helpAddr + INDEX_TWO * vecElemCountU32, initialRegIndexHRemain, allMaskU32);
         AscendC::MicroAPI::DataCopy(helpAddr + INDEX_THREE * vecElemCountU32, initialRegIndexHRemainOne, allMaskU32);
     }
 
@@ -1462,13 +1456,13 @@ __aicore__ inline void AvgPool3DGradNDHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, C
         AscendC::MicroAPI::MaskReg
             allMaskT3 = AscendC::MicroAPI::CreateMask<T3, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
         GenRepeatIndices<T3, Trait>(initialDRegIdx, dProBatchSize, hFullBatchCount * wFullBatchCount * cOutputActual);
+        AscendC::MicroAPI::DataCopy(helpAddrT3, initialDRegIdx, allMaskT3);
         GenRepeatIndicesWithLoop<T3, Trait>(initialHRegIdx, hFullBatchCount, wFullBatchCount * cOutputActual,
                                             hProBatchSize);
-        GenRepeatIndicesWithLoop<T3, Trait>(initialWRegIdx, wFullBatchCount, cOutputActual, wProBatchSize);
-        GenRepeatIndices<T3, Trait>(initialDRegIdxOne, dProBatchSize, hFullBatchCount * cOutputActual);
-        AscendC::MicroAPI::DataCopy(helpAddrT3, initialDRegIdx, allMaskT3);
         AscendC::MicroAPI::DataCopy(helpAddrT3 + INDEX_TWO * vecElemCountT3, initialHRegIdx, allMaskT3);
+        GenRepeatIndicesWithLoop<T3, Trait>(initialWRegIdx, wFullBatchCount, cOutputActual, wProBatchSize);
         AscendC::MicroAPI::DataCopy(helpAddrT3 + INDEX_TWO * INDEX_TWO * vecElemCountT3, initialWRegIdx, allMaskT3);
+        GenRepeatIndices<T3, Trait>(initialDRegIdxOne, dProBatchSize, hFullBatchCount * cOutputActual);
         AscendC::MicroAPI::DataCopy(helpAddrT3 + INDEX_THREE * INDEX_TWO * vecElemCountT3, initialDRegIdxOne,
                                     allMaskT3);
     }
@@ -1482,13 +1476,13 @@ __aicore__ inline void AvgPool3DGradNDHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, C
         AscendC::MicroAPI::MaskReg
             allMaskT3 = AscendC::MicroAPI::CreateMask<T3, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
         GenRepeatIndicesWithLoop<T3, Trait>(initialHRegIdxOne, hFullBatchCount, cOutputActual, hProBatchSize);
-        GenRepeatIndicesWithLoop<T3, Trait>(initialWRegIdxOne, 1, cOutputActual, wProBatchSize);
-        GenRepeatIndices<T3, Trait>(initialDRegIdxHRemain, dProBatchSize, wFullBatchCount * cOutputActual);
-        GenRepeatIndicesWithLoop<T3, Trait>(initialHRegIdxHRemain, 1, wFullBatchCount * cOutputActual, hProBatchSize);
         AscendC::MicroAPI::DataCopy(helpAddrT3 + INDEX_FOUR * INDEX_TWO * vecElemCountT3, initialHRegIdxOne, allMaskT3);
+        GenRepeatIndicesWithLoop<T3, Trait>(initialWRegIdxOne, 1, cOutputActual, wProBatchSize);
         AscendC::MicroAPI::DataCopy(helpAddrT3 + INDEX_FIVE * INDEX_TWO * vecElemCountT3, initialWRegIdxOne, allMaskT3);
+        GenRepeatIndices<T3, Trait>(initialDRegIdxHRemain, dProBatchSize, wFullBatchCount * cOutputActual);
         AscendC::MicroAPI::DataCopy(helpAddrT3 + INDEX_SIX * INDEX_TWO * vecElemCountT3, initialDRegIdxHRemain,
                                     allMaskT3);
+        GenRepeatIndicesWithLoop<T3, Trait>(initialHRegIdxHRemain, 1, wFullBatchCount * cOutputActual, hProBatchSize);
         AscendC::MicroAPI::DataCopy(helpAddrT3 + INDEX_SEVEN * INDEX_TWO * vecElemCountT3, initialHRegIdxHRemain,
                                     allMaskT3);
     }
@@ -1502,15 +1496,15 @@ __aicore__ inline void AvgPool3DGradNDHWC<T1, T3, HAS_DIVISOR, IS_CHECK_RANGE, C
         AscendC::MicroAPI::MaskReg
             allMaskT3 = AscendC::MicroAPI::CreateMask<T3, AscendC::MicroAPI::MaskPattern::ALL, Trait>();
         GenRepeatIndicesWithLoop<T3, Trait>(initialWRegIdxHRemain, wFullBatchCount, cOutputActual, wProBatchSize);
-        GenRepeatIndices<T3, Trait>(initialDRegIdxHRemainOne, dProBatchSize, cOutputActual);
-        GenRepeatIndicesWithLoop<T3, Trait>(initialHRegIdxHRemainOne, 1, cOutputActual, hProBatchSize);
-        GenRepeatIndicesWithLoop<T3, Trait>(initialWRegIdxHRemainOne, 1, cOutputActual, wProBatchSize);
         AscendC::MicroAPI::DataCopy(helpAddrT3 + INDEX_EIGHT * INDEX_TWO * vecElemCountT3, initialWRegIdxHRemain,
                                     allMaskT3);
+        GenRepeatIndices<T3, Trait>(initialDRegIdxHRemainOne, dProBatchSize, cOutputActual);
         AscendC::MicroAPI::DataCopy(helpAddrT3 + INDEX_NINE * INDEX_TWO * vecElemCountT3, initialDRegIdxHRemainOne,
                                     allMaskT3);
+        GenRepeatIndicesWithLoop<T3, Trait>(initialHRegIdxHRemainOne, 1, cOutputActual, hProBatchSize);
         AscendC::MicroAPI::DataCopy(helpAddrT3 + INDEX_TEN * INDEX_TWO * vecElemCountT3, initialHRegIdxHRemainOne,
                                     allMaskT3);
+        GenRepeatIndicesWithLoop<T3, Trait>(initialWRegIdxHRemainOne, 1, cOutputActual, wProBatchSize);
         AscendC::MicroAPI::DataCopy(helpAddrT3 + INDEX_ELEVEN * INDEX_TWO * vecElemCountT3, initialWRegIdxHRemainOne,
                                     allMaskT3);
     }
