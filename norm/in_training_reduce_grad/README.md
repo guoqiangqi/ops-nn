@@ -4,14 +4,12 @@
 
 | 产品 | 是否支持 |
 |:-----|:-------:|
-| <term>Ascend 950PR/Ascend 950DT</term>（Atlas 350 加速卡，ascend950 arch35） | √ |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>（ascend910_93 arch22） | √ |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>（ascend910b arch22） | √ |
-| <term>Atlas 200I/500 A2 推理产品</term>（ascend310b arch30） | √ |
-| <term>Atlas 推理系列产品</term>（ascend310p arch20） | √ |
-| <term>Atlas 训练系列产品</term>（ascend910 arch10） | √ |
-
-<!-- ascend950 仅支持 NCHW/NHWC 格式 -->
+| <term>Ascend 950PR/Ascend 950DT</term> | √ |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | √ |
+| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | √ |
+| <term>Atlas 200I/500 A2 推理产品</term> | √ |
+| <term>Atlas 推理系列产品</term> | √ |
+| <term>Atlas 训练系列产品</term> | √ |
 
 ## 功能说明
 
