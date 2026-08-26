@@ -417,7 +417,7 @@ static bool CheckDims(const aclTensor* input, const aclTensorList* params, const
     uint64_t bScale = hasBias == true ? 2 : 1;
     uint64_t dScale = bidirectional == true ? 2 : 1;
     uint64_t oneLayerParams = 2 * bScale * dScale;
-    for (uint64_t i = 0; i < (uint64_t)numLayers; i++) {
+    for (int64_t i = 0; i < numLayers; i++) {
         for (uint64_t j = 0; j < dScale; j++) {
             uint64_t offsets = i * oneLayerParams + j * oneLayerParams / 2;
             OP_CHECK_WRONG_DIMENSION((*params)[offsets], WEIGHT_DIMS, return false);
@@ -489,7 +489,7 @@ static bool CheckShape(const aclTensor* input, const aclTensorList* params, cons
     auto bScale = has_biases == true ? 2 : 1;
     uint64_t oneLayerParams = 2 * bScale * dScale;
 
-    for (uint64_t i = 0; i < (uint64_t)numLayers; i++) {
+    for (int64_t i = 0; i < numLayers; i++) {
         op::Shape expWiShape = {4 * hiddenSize, curLayerInputSize};
         op::Shape expWhShape = {4 * hiddenSize, hiddenSize};
         op::Shape expBShape = {4 * hiddenSize};
@@ -605,6 +605,12 @@ static aclnnStatus CheckParams(const aclTensor* input, const aclTensorList* para
     CHECK_RET(CheckNotNull(input, params, train, output, hy, cy, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut),
               ACLNN_ERR_PARAM_NULLPTR);
 
+    // numLayers 必须为正整数：负值/0 经 (uint64_t) 转换后会让后续校验循环上界变为天文数字级，
+    // 导致校验卡死或超时，这里在入口处提前拦截
+    OP_CHECK(
+        numLayers > 0,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "numLayers should be a positive integer, but %lld was obtained.", numLayers),
+        return ACLNN_ERR_PARAM_INVALID);
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
     CHECK_RET(CheckDtypeValid(input, params, hx, train, output, hy, cy, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut),
               ACLNN_ERR_PARAM_INVALID);
@@ -1342,7 +1348,7 @@ aclnnStatus aclnnLSTMGetWorkspaceSize(const aclTensor* input, const aclTensorLis
 
     // isTraing = True
     if (train == true) {
-        for (uint64_t i = 0U; i < uint64_t(numLayers); ++i) {
+        for (int64_t i = 0; i < numLayers; ++i) {
             auto yOutForward = uniqueExecutor.get()->AllocTensor(outShape, input->GetDataType(), op::Format::FORMAT_ND);
             CHECK_RET(yOutForward != nullptr, ACLNN_ERR_INNER_NULLPTR);
             auto iOutForward = uniqueExecutor.get()->AllocTensor(outShape, input->GetDataType(), op::Format::FORMAT_ND);
@@ -1454,7 +1460,7 @@ aclnnStatus aclnnLSTMGetWorkspaceSize(const aclTensor* input, const aclTensorLis
             CHECK_RET(tanhCOutBackward != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
 
-        for (uint64_t i = 0U; i < uint64_t(numLayers); ++i) {
+        for (int64_t i = 0; i < numLayers; ++i) {
             auto yOutForward = uniqueExecutor.get()->AllocTensor(outShape, input->GetDataType(), op::Format::FORMAT_ND);
             CHECK_RET(yOutForward != nullptr, ACLNN_ERR_INNER_NULLPTR);
             auto hOutForward = uniqueExecutor.get()->AllocTensor(outShape, input->GetDataType(), op::Format::FORMAT_ND);
