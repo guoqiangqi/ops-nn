@@ -21,11 +21,11 @@
 #include "test_cube_util.h"
 #include "../../../../foreach_utils/op_host/foreach_tiling_def.h"
 
-class foreach_div_scalar_ltiling_test : public testing::Test {
+class foreach_div_scalar_tiling_test : public testing::Test {
 protected:
-    static void SetUpTestCase() { std::cout << "foreach_div_scalar_ltiling_test SetUp" << std::endl; }
+    static void SetUpTestCase() { std::cout << "foreach_div_scalar_tiling_test SetUp" << std::endl; }
 
-    static void TearDownTestCase() { std::cout << "foreach_div_scalar_ltiling_test TearDown" << std::endl; }
+    static void TearDownTestCase() { std::cout << "foreach_div_scalar_tiling_test TearDown" << std::endl; }
 };
 
 static string to_string(const std::stringstream& tiling_data)
@@ -42,7 +42,7 @@ static string to_string(const std::stringstream& tiling_data)
     return result;
 }
 
-TEST_F(foreach_div_scalar_ltiling_test, test_tiling_float16_1)
+TEST_F(foreach_div_scalar_tiling_test, test_tiling_float16_1)
 {
     std::string op_type("ForeachDivScalar");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -132,7 +132,7 @@ TEST_F(foreach_div_scalar_ltiling_test, test_tiling_float16_1)
     ASSERT_EQ(tiling_key, 1);
 }
 
-TEST_F(foreach_div_scalar_ltiling_test, test_tiling_float32_2)
+TEST_F(foreach_div_scalar_tiling_test, test_tiling_float32_2)
 {
     std::string op_type("ForeachDivScalar");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -222,7 +222,7 @@ TEST_F(foreach_div_scalar_ltiling_test, test_tiling_float32_2)
     ASSERT_EQ(tiling_key, 2);
 }
 
-TEST_F(foreach_div_scalar_ltiling_test, test_tiling_float16_950_3)
+TEST_F(foreach_div_scalar_tiling_test, test_tiling_float16_950_3)
 {
     std::string op_type("ForeachDivScalar");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -312,7 +312,7 @@ TEST_F(foreach_div_scalar_ltiling_test, test_tiling_float16_950_3)
     ASSERT_EQ(tiling_key, 10001);
 }
 
-TEST_F(foreach_div_scalar_ltiling_test, test_tiling_float32_950_4)
+TEST_F(foreach_div_scalar_tiling_test, test_tiling_float32_950_4)
 {
     std::string op_type("ForeachDivScalar");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -402,7 +402,7 @@ TEST_F(foreach_div_scalar_ltiling_test, test_tiling_float32_950_4)
     ASSERT_EQ(tiling_key, 10002);
 }
 
-TEST_F(foreach_div_scalar_ltiling_test, test_tiling_bfloat16_950_5)
+TEST_F(foreach_div_scalar_tiling_test, test_tiling_bfloat16_950_5)
 {
     std::string op_type("ForeachDivScalar");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
