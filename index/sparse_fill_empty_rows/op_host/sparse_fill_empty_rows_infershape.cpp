@@ -31,6 +31,7 @@ constexpr size_t kEmptyRowIdx = 2U;
 constexpr size_t kReverseIdxMap = 3U;
 constexpr size_t kIndicesRank = 2U;
 constexpr size_t kValuesRank = 1U;
+constexpr int64_t kMinNonEmptyElements = 1;
 } // namespace
 
 static ge::graphStatus CheckInputDtype(gert::InferShapeRangeContext* context, size_t index, ge::DataType expectType,
@@ -90,28 +91,53 @@ static ge::graphStatus InferShapeRangeSparseFillEmptyRows(gert::InferShapeRangeC
     OP_CHECK_NULL_WITH_CONTEXT(context, yReverseIndexMapRange->GetMax());
     OP_CHECK_NULL_WITH_CONTEXT(context, yReverseIndexMapRange->GetMin());
 
+    const gert::Shape* indicesMaxShape = indicesShapeRange->GetMax();
+    if (indicesMaxShape->GetDimNum() != kIndicesRank) {
+        OP_LOGE(context->GetNodeName(), "indices must be 2D, but got %zuD", indicesMaxShape->GetDimNum());
+        return ge::GRAPH_FAILED;
+    }
+
     auto denseShapeTensor = denseShapeTensorRange->GetMax();
     auto shapeData = denseShapeTensor->GetData<int64_t>();
     OP_CHECK_NULL_WITH_CONTEXT(context, shapeData);
     auto shapeSize = denseShapeTensor->GetShapeSize();
+    if (denseShapeTensor->GetOriginShape().GetDimNum() != kValuesRank || shapeSize <= 0 ||
+        static_cast<size_t>(shapeSize) > gert::Shape::kMaxDimNum) {
+        OP_LOGE(context->GetNodeName(), "dense_shape must be a non-empty 1D tensor with at most %zu elements",
+                gert::Shape::kMaxDimNum);
+        return ge::GRAPH_FAILED;
+    }
+
     gert::Shape denseShape;
-    denseShape.SetDimNum(shapeSize);
+    denseShape.SetDimNum(static_cast<size_t>(shapeSize));
     for (size_t i = 0U; i < static_cast<size_t>(shapeSize); ++i) {
+        if (shapeData[i] < 0) {
+            OP_LOGE(context->GetNodeName(), "dense_shape[%zu] must be non-negative, but got %ld", i, shapeData[i]);
+            return ge::GRAPH_FAILED;
+        }
         denseShape.SetDim(i, shapeData[i]);
     }
 
     auto elementsNum = denseShape.GetShapeSize();
+    if (elementsNum == gert::Shape::kInvalidDimValue) {
+        OP_LOGE(context->GetNodeName(), "The product of dense_shape elements overflows int64");
+        return ge::GRAPH_FAILED;
+    }
+    const int64_t minElementsNum = (elementsNum == 0) ? 0 : kMinNonEmptyElements;
+    const int64_t indicesNum = indicesMaxShape->GetDim(0);
+    const int64_t indicesRankDim = indicesMaxShape->GetDim(1);
+
     yIndicesShapeRange->GetMax()->SetDimNum(kIndicesRank);
     yIndicesShapeRange->GetMax()->SetDim(0, elementsNum);
-    yIndicesShapeRange->GetMax()->SetDim(1, indicesShapeRange->GetMax()->GetDim(1));
+    yIndicesShapeRange->GetMax()->SetDim(1, indicesRankDim);
     yIndicesShapeRange->GetMin()->SetDimNum(kIndicesRank);
-    yIndicesShapeRange->GetMin()->SetDim(0, 1);
-    yIndicesShapeRange->GetMin()->SetDim(1, indicesShapeRange->GetMax()->GetDim(1));
+    yIndicesShapeRange->GetMin()->SetDim(0, minElementsNum);
+    yIndicesShapeRange->GetMin()->SetDim(1, indicesRankDim);
 
     yValuesShapeRange->GetMax()->SetDimNum(kValuesRank);
     yValuesShapeRange->GetMax()->SetDim(0, elementsNum);
     yValuesShapeRange->GetMin()->SetDimNum(kValuesRank);
-    yValuesShapeRange->GetMin()->SetDim(0, 1);
+    yValuesShapeRange->GetMin()->SetDim(0, minElementsNum);
 
     yEmptyRowIndicatorRange->GetMax()->SetDimNum(kValuesRank);
     yEmptyRowIndicatorRange->GetMax()->SetDim(0, denseShape.GetDim(0));
@@ -119,9 +145,9 @@ static ge::graphStatus InferShapeRangeSparseFillEmptyRows(gert::InferShapeRangeC
     yEmptyRowIndicatorRange->GetMin()->SetDim(0, denseShape.GetDim(0));
 
     yReverseIndexMapRange->GetMax()->SetDimNum(kValuesRank);
-    yReverseIndexMapRange->GetMax()->SetDim(0, indicesShapeRange->GetMax()->GetDim(0));
+    yReverseIndexMapRange->GetMax()->SetDim(0, indicesNum);
     yReverseIndexMapRange->GetMin()->SetDimNum(kValuesRank);
-    yReverseIndexMapRange->GetMin()->SetDim(0, indicesShapeRange->GetMax()->GetDim(0));
+    yReverseIndexMapRange->GetMin()->SetDim(0, indicesNum);
     return ge::GRAPH_SUCCESS;
 }
 
