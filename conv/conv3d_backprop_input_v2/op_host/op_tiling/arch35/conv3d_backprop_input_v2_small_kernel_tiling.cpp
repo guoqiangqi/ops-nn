@@ -28,7 +28,6 @@ namespace {
 constexpr uint8_t ENABLE_SMALL_KERNEL = 4;
 constexpr uint8_t REVERSE_ONLY = 2;
 constexpr uint8_t NO_SPLIT_KERNEL = 0;
-constexpr int32_t SMALL_KERNEL_CORE_NUM = 8;
 constexpr uint64_t SMALL_KERNEL_COMPUTE_THRESHOLD = 144 * 2048 * 2048;
 constexpr uint64_t CORE_SCORE_TAIL_WEIGHT = 1000;
 constexpr uint64_t CORE_SCORE_IDLE_WEIGHT = 10;
@@ -50,10 +49,6 @@ bool Conv3DDXV2SmallKernelTiling::IsCapable()
     if (!CheckSmallKernelEnable()) {
         return false;
     }
-
-    // Small-kernel validation focuses on the 8-AIC schedule. coreNum_ participates in both the physical block
-    // selection and the final blockDim, so constrain it before querying the knowledge base or calculating tiling.
-    coreNum_ = std::min(coreNum_, SMALL_KERNEL_CORE_NUM);
 
     uint64_t cinAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedx_cin_g),
                                              static_cast<uint64_t>(tilingRunInfo_.n0));
@@ -123,8 +118,6 @@ void Conv3DDXV2SmallKernelTiling::InitBaseMNK(L0TilingParams& l0Params)
         return maxBaseK == 0 ? tilingRunInfo_.k0 : maxBaseK;
     };
 
-    // baseM/baseN are the physical L0C rectangle selected by tiling. baseK is derived from the same rectangle so
-    // both group=1 and group>1 kernels use one consistent L0A/L0B/L0C contract.
     l0Params.baseK = calcMaxBaseK();
 
     uint32_t kIter = static_cast<uint32_t>(Ops::Base::CeilDiv(kTotal, static_cast<uint64_t>(l0Params.baseK)));
@@ -169,9 +162,7 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
     uint64_t coutAlign = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.dedy_cout_g),
                                               static_cast<uint64_t>(tilingRunInfo_.k0));
     uint64_t kTotal = coutAlign * runInfo_.kernel_h * runInfo_.kernel_w;
-    // Segmented-K uses ping/pong L0A/L0B buffers. Do not select an M tile that makes one L0A half end exactly at
-    // one K0 block: that boundary has triggered a Cube L0A ECC error on Ascend 950. Requiring capacity for at
-    // least K0 + 1 elements per M row derives the legal M limit from the actual L0 size, dtype and hardware K0.
+    // 分段 K 使用 ping/pong L0A/L0B buffer
     uint64_t maxMBySegmentedKL0aDb = UINT64_MAX;
     if (kTotal > tilingRunInfo_.k0) {
         if (dtypeByteL0a_ == 0) {
@@ -246,10 +237,8 @@ void Conv3DDXV2SmallKernelTiling::SetSmallKernelCoreInfo(CoreTilingParams& coreP
         uint64_t totalCnt = fCut * nDim;
         uint64_t activeCoreNum = std::min(coreNum, totalCnt);
 
-        // 按 kernel 的扁平 work 调度估算真实 L1 搬运：A1 每个 work 搬一次；B1 仅在每核首个
-        // work 或 basicIdx += usedCoreNum 后 nIdx 改变时重载。这样 nDim 非核数因子时不会低估 B1 重载。
-        // 相邻轮次相差 activeCoreNum：若其为 nDim 的倍数，每核始终复用同一块 B1；否则每轮 nIdx
-        // 都变化。由此可 O(1) 得到与逐 work 模拟完全相同的 B1 搬运次数。
+        // 搬运估算：A1 每轮计算搬一次；B1 仅在每核首次计算或 basicIdx += usedCoreNum 后 nIdx 改变时重载
+        // 相邻轮次相差 activeCoreNum：若其为 nDim 的倍数，每核始终复用同一块 B1；否则每轮 nIdx都变化
         uint64_t bReloadCnt = activeCoreNum % nDim == 0 ? activeCoreNum : totalCnt;
         uint64_t kernelHW = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
         uint64_t weightCoeff = kernelHW == ONE_U64 ? ONE_U64 : (kernelHW > 9 ? 6 : 4);
@@ -484,8 +473,7 @@ uint64_t Conv3DDXV2SmallKernelTiling::CalcSmallKernelL1FixedSize(uint64_t single
         uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
                                          ge::GetSizeByDataType(ge::DT_INT32) :
                                          ge::GetSizeByDataType(ge::DT_FLOAT);
-        // bias L1 区按 64B 对齐，与 kernel 侧 GetBiasL1SizeBytes 保持一致（scale 起始地址需 64B 对齐，否则 AIC
-        // error）。
+        // bias L1 区按 64B 对齐，与 kernel 侧 GetBiasL1SizeBytes 保持一致（scale 起始地址需 64B 对齐，否则 AIC error。
         biasSize = Ops::Base::CeilAlign(cinAlign * dtypeByteBtBuffer, BYTE_64);
     }
     uint64_t scaleSize = 0;
@@ -563,8 +551,6 @@ bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelGroupProfile() const
 
 bool Conv3DDXV2SmallKernelTiling::HasSupportedSmallKernelPadding() const
 {
-    // 与 SetBackpropPadInfo() 保持一致，按输出形状计算有效右 padding。
-    // 原始 backprop_pad_r 可能为负，但有效值仍可为 0。
     const int64_t effectiveRightPad =
         static_cast<int64_t>(runInfo_.dedx_w) -
         (static_cast<int64_t>(runInfo_.dedy_w - 1) * runInfo_.stride_w + 1) +
@@ -597,7 +583,6 @@ bool Conv3DDXV2SmallKernelTiling::HasSmallKernelBufferBudget() const
     if (tilingRunInfo_.n0 == 0 || tilingRunInfo_.m0 == 0) {
         return false;
     }
-    // The scheduling overhead of small kernel causes a severe performance regression in single-core scenarios.
     if (coreNum_ == 1) {
         return false;
     }
@@ -654,8 +639,7 @@ bool Conv3DDXV2SmallKernelTiling::HasSmallKernelGroupUbBudget() const
     const bool apiRangeValid = cinAlign * hkwk * tilingRunInfo_.k0 < GATHER_OFFSET_LIMIT &&
                                cinAlign / tilingRunInfo_.n0 <= LOAD2D_STEP_LIMIT && hkwk <= LOAD2D_STEP_LIMIT;
 
-    // 四维 NDDMA 直接读取 NDHWC group filter，循环和源步长须满足硬件范围。
-    // 相关乘积同时受 UB 容量限制。
+    // 四维 NDDMA 直接读取 NDHWC group filter，须满足硬件范围，相关乘积同时受 UB 容量限制。
     const uint64_t cinPerGroup = static_cast<uint64_t>(runInfo_.dedx_cin) / runInfo_.groups;
     const uint64_t coutPerGroup = static_cast<uint64_t>(runInfo_.dedy_cout) / runInfo_.groups;
     const bool nddmaRangeValid = cinPerGroup < NDDMA_LOOP_SIZE_LIMIT && coutPerGroup < NDDMA_LOOP_SIZE_LIMIT &&
